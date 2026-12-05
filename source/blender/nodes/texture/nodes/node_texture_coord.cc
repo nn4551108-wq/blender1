@@ -6,10 +6,12 @@
  * \ingroup texnodes
  */
 
-#include "BLI_math_vector.h"
+#include "BLI_math_vector_c.hh"
 #include "node_texture_util.hh"
 
-static bNodeSocketTemplate outputs[] = {
+namespace blender {
+
+static bke::bNodeSocketTemplate outputs[] = {
     {SOCK_VECTOR, N_("Coordinates")},
     {-1, ""},
 };
@@ -32,11 +34,16 @@ static void exec(void *data,
 
 void register_node_type_tex_coord()
 {
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  tex_node_type_base(&ntype, TEX_NODE_COORD, "Coordinates", NODE_CLASS_INPUT);
-  blender::bke::node_type_socket_templates(&ntype, nullptr, outputs);
+  tex_node_type_base(&ntype, "TextureNodeCoordinates"_ustr, TEX_NODE_COORD);
+  ntype.ui_name = "Coordinates";
+  ntype.enum_name_legacy = "COORD";
+  ntype.nclass = NODE_CLASS_INPUT;
+  bke::node_type_socket_templates(&ntype, nullptr, outputs);
   ntype.exec_fn = exec;
 
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 }
+
+}  // namespace blender

@@ -4,49 +4,50 @@
 
 #pragma once
 
-#include "MEM_guardedalloc.h"
+#include <optional>
+
+#include "MEM_guardedalloc.h"  // IWYU pragma: export
 
 #include "BKE_node.hh"
-#include "BKE_node_socket_value.hh"
+#include "BKE_node_legacy_types.hh"  // IWYU pragma: export
+#include "BKE_node_socket_value.hh"  // IWYU pragma: export
 
-#include "NOD_geometry_exec.hh"
-#include "NOD_register.hh"
-#include "NOD_socket_declarations.hh"
-#include "NOD_socket_declarations_geometry.hh"
+#include "NOD_geometry_exec.hh"                 // IWYU pragma: export
+#include "NOD_register.hh"                      // IWYU pragma: export
+#include "NOD_socket_declarations.hh"           // IWYU pragma: export
+#include "NOD_socket_declarations_geometry.hh"  // IWYU pragma: export
 
-#include "node_util.hh"
+#include "node_util.hh"  // IWYU pragma: export
 
+namespace blender {
+
+namespace bke {
 struct BVHTreeFromMesh;
-struct GeometrySet;
-namespace blender::nodes {
+}
+namespace nodes {
 class GatherAddNodeSearchParams;
 class GatherLinkSearchOpParams;
-}  // namespace blender::nodes
+}  // namespace nodes
 
-void geo_node_type_base(bNodeType *ntype, int type, const char *name, short nclass);
-bool geo_node_poll_default(const bNodeType *ntype,
+void geo_node_type_base(bke::bNodeType *ntype,
+                        UString idname,
+                        std::optional<int16_t> legacy_type = std::nullopt);
+bool geo_node_poll_default(const bke::bNodeType *ntype,
                            const bNodeTree *ntree,
                            const char **r_disabled_hint);
 
-namespace blender::nodes {
+/* Same as geo_node_type_base but allows node use in the compositor by allowing compositor node
+ * trees in the poll function. */
+void geo_cmp_node_type_base(bke::bNodeType *ntype,
+                            UString idname,
+                            std::optional<int16_t> legacy_type = std::nullopt);
+
+namespace nodes {
 
 bool check_tool_context_and_error(GeoNodeExecParams &params);
 void search_link_ops_for_tool_node(GatherLinkSearchOpParams &params);
-void search_link_ops_for_volume_grid_node(GatherLinkSearchOpParams &params);
 
-void get_closest_in_bvhtree(BVHTreeFromMesh &tree_data,
-                            const VArray<float3> &positions,
-                            const IndexMask &mask,
-                            MutableSpan<int> r_indices,
-                            MutableSpan<float> r_distances_sq,
-                            MutableSpan<float3> r_positions);
-
-int apply_offset_in_cyclic_range(IndexRange range, int start_index, int offset);
-
-void mix_baked_data_item(eNodeSocketDatatype socket_type,
-                         void *prev,
-                         const void *next,
-                         const float factor);
+void node_geo_sdf_grid_error_not_levelset(GeoNodeExecParams &params);
 
 namespace enums {
 
@@ -57,18 +58,9 @@ const EnumPropertyItem *attribute_type_type_with_socket_fn(bContext * /*C*/,
 
 bool generic_attribute_type_supported(const EnumPropertyItem &item);
 
-const EnumPropertyItem *domain_experimental_grease_pencil_version3_fn(bContext * /*C*/,
-                                                                      PointerRNA * /*ptr*/,
-                                                                      PropertyRNA * /*prop*/,
-                                                                      bool *r_free);
-
-const EnumPropertyItem *domain_without_corner_experimental_grease_pencil_version3_fn(
-    bContext * /*C*/, PointerRNA * /*ptr*/, PropertyRNA * /*prop*/, bool *r_free);
-
 }  // namespace enums
 
-bool custom_data_type_supports_grids(eCustomDataType data_type);
-const EnumPropertyItem *grid_custom_data_type_items_filter_fn(bContext *C,
+const EnumPropertyItem *grid_data_type_socket_items_filter_fn(bContext *C,
                                                               PointerRNA *ptr,
                                                               PropertyRNA *prop,
                                                               bool *r_free);
@@ -79,6 +71,9 @@ const EnumPropertyItem *grid_socket_type_items_filter_fn(bContext *C,
 
 void node_geo_exec_with_missing_openvdb(GeoNodeExecParams &params);
 
-void draw_data_blocks(const bContext *C, uiLayout *layout, PointerRNA &bake_rna);
+void node_geo_exec_with_too_old_openvdb(GeoNodeExecParams &params);
 
-}  // namespace blender::nodes
+void draw_data_blocks(const bContext *C, ui::Layout &layout, PointerRNA &bake_rna);
+
+}  // namespace nodes
+}  // namespace blender

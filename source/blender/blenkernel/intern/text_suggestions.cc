@@ -13,9 +13,11 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_string.h"
+#include "BLI_string.hh"
 
 #include "BKE_text_suggestions.h" /* Own include. */
+
+namespace blender {
 
 /**********************/
 /* Static definitions */
@@ -31,7 +33,7 @@ static void txttl_free_suggest()
   SuggItem *item, *prev;
   for (item = suggestions.last; item; item = prev) {
     prev = item->prev;
-    MEM_freeN(item);
+    MEM_delete(item);
   }
   suggestions.first = suggestions.last = nullptr;
   suggestions.firstmatch = suggestions.lastmatch = nullptr;
@@ -41,7 +43,7 @@ static void txttl_free_suggest()
 
 static void txttl_free_docs()
 {
-  MEM_SAFE_FREE(documentation);
+  MEM_SAFE_DELETE(documentation);
 }
 
 /**************************/
@@ -84,7 +86,7 @@ void texttool_suggest_add(const char *name, char type)
   int cmp;
   SuggItem *newitem, *item;
 
-  newitem = static_cast<SuggItem *>(MEM_mallocN(sizeof(SuggItem) + len + 1, "SuggItem"));
+  newitem = static_cast<SuggItem *>(MEM_new_uninitialized(sizeof(SuggItem) + len + 1, "SuggItem"));
   if (!newitem) {
     printf("Failed to allocate memory for suggestion.\n");
     return;
@@ -103,7 +105,7 @@ void texttool_suggest_add(const char *name, char type)
     for (item = suggestions.last; item; item = item->prev) {
       cmp = BLI_strncasecmp(name, item->name, len);
 
-      /* Newitem comes after this item, insert here */
+      /* `newitem` comes after this item, insert here */
       if (cmp >= 0) {
         newitem->prev = item;
         if (item->next) {
@@ -206,3 +208,5 @@ int *texttool_suggest_top()
 {
   return &suggestions.top;
 }
+
+}  // namespace blender

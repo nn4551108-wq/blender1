@@ -6,7 +6,7 @@
 
 #include "DNA_mesh_types.h"
 
-#include "BLI_task.hh"
+#include "BLI_index_mask.hh"
 
 #include "BKE_curves.hh"
 #include "BKE_grease_pencil.hh"
@@ -15,8 +15,8 @@ namespace blender::nodes::node_geo_material_selection_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Material>("Material").hide_label(true);
-  b.add_output<decl::Bool>("Selection").field_source();
+  b.add_input<decl::Material>("Material"_ustr).optional_label(true);
+  b.add_output<decl::Bool>("Selection"_ustr).structure_type(StructureType::Field);
 }
 
 static VArray<bool> select_by_material(const Span<Material *> materials,
@@ -33,22 +33,24 @@ static VArray<bool> select_by_material(const Span<Material *> materials,
     }
   }
   if (slots.is_empty()) {
-    return VArray<bool>::ForSingle(false, domain_size);
+    return VArray<bool>::from_single(false, domain_size);
   }
 
   const VArray<int> material_indices = *attributes.lookup_or_default<int>(
       "material_index", domain, 0);
   if (const std::optional<int> single = material_indices.get_if_single()) {
-    return VArray<bool>::ForSingle(slots.contains(*single), domain_size);
+    return VArray<bool>::from_single(slots.contains(*single), domain_size);
   }
 
   const VArraySpan<int> material_indices_span(material_indices);
   Array<bool> domain_selection(domain_mask.min_array_size());
-  domain_mask.foreach_index_optimized<int>(GrainSize(1024), [&](const int domain_index) {
-    const int slot_i = material_indices_span[domain_index];
-    domain_selection[domain_index] = slots.contains(slot_i);
-  });
-  return VArray<bool>::ForContainer(std::move(domain_selection));
+  domain_mask.foreach_index_optimized<int>(
+      [&](const int domain_index) {
+        const int slot_i = material_indices_span[domain_index];
+        domain_selection[domain_index] = slots.contains(slot_i);
+      },
+      exec_mode::grain_size(4096));
+  return VArray<bool>::from_container(std::move(domain_selection));
 }
 
 class MaterialSelectionFieldInput final : public bke::GeometryFieldInput {
@@ -59,7 +61,6 @@ class MaterialSelectionFieldInput final : public bke::GeometryFieldInput {
       : bke::GeometryFieldInput(CPPType::get<bool>(), "Material Selection node"),
         material_(material)
   {
-    category_ = Category::Generated;
   }
 
   GVArray get_varray_for_context(const bke::GeometryFieldContext &context,
@@ -100,24 +101,39 @@ class MaterialSelectionFieldInput final : public bke::GeometryFieldInput {
             domain_mask);
         return attributes.adapt_domain<bool>(std::move(selection), AttrDomain::Curve, domain);
       }
+      case GeometryComponent::Type::Curve: {
+        const Curves *curves_id = context.curves_id();
+        if (!curves_id) {
+          return {};
+        }
+        const bke::CurvesGeometry *curves = context.curves_or_strokes();
+        if (!curves) {
+          return {};
+        }
+        const AttrDomain domain = context.domain();
+        const IndexMask domain_mask = (domain == AttrDomain::Curve) ?
+                                          mask :
+                                          IndexMask(curves->curves_num());
+        const AttributeAccessor attributes = curves->attributes();
+        const VArray<int> material_indices = *attributes.lookup_or_default<int>(
+            "material_index", AttrDomain::Curve, 0);
+        VArray<bool> selection = select_by_material({curves_id->mat, curves_id->totcol},
+                                                    material_,
+                                                    attributes,
+                                                    AttrDomain::Curve,
+                                                    domain_mask);
+        return attributes.adapt_domain<bool>(std::move(selection), AttrDomain::Curve, domain);
+      }
       default:
         return {};
     }
   }
 
-  uint64_t hash() const override
+  void hash_unique(UniqueHashBytes &hash, fn::FieldHashDeep & /*deep_hash_cache*/) const override
   {
-    return get_default_hash(material_);
-  }
-
-  bool is_equal_to(const fn::FieldNode &other) const override
-  {
-    if (const MaterialSelectionFieldInput *other_material_selection =
-            dynamic_cast<const MaterialSelectionFieldInput *>(&other))
-    {
-      return material_ == other_material_selection->material_;
-    }
-    return false;
+    static constexpr int8_t id = 0;
+    hash.add(&id);
+    hash.add(material_);
   }
 
   std::optional<AttrDomain> preferred_domain(
@@ -125,24 +141,31 @@ class MaterialSelectionFieldInput final : public bke::GeometryFieldInput {
   {
     return AttrDomain::Face;
   }
+  bke::NativeFieldDomain native_domain_info(const GeometryComponent & /*component*/) const override
+  {
+    return bke::NativeFieldDomain::Domain{AttrDomain::Face};
+  }
 };
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  Material *material = params.extract_input<Material *>("Material");
-  Field<bool> material_field{std::make_shared<MaterialSelectionFieldInput>(material)};
-  params.set_output("Selection", std::move(material_field));
+  Material *material = params.extract_input<Material *>("Material"_ustr);
+  params.set_output("Selection"_ustr,
+                    Field<bool>::from_input<MaterialSelectionFieldInput>(material));
 }
 
 static void node_register()
 {
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  geo_node_type_base(
-      &ntype, GEO_NODE_MATERIAL_SELECTION, "Material Selection", NODE_CLASS_GEOMETRY);
+  geo_node_type_base(&ntype, "GeometryNodeMaterialSelection"_ustr, GEO_NODE_MATERIAL_SELECTION);
+  ntype.ui_name = "Material Selection";
+  ntype.ui_description = "Provide a selection of faces that use the specified material";
+  ntype.enum_name_legacy = "MATERIAL_SELECTION";
+  ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)
 

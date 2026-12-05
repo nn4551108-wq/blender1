@@ -12,19 +12,21 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "BLI_math_base.h"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
-#include "BLI_string_utf8_symbols.h"
-#include "BLI_sys_types.h"
+#include "BLI_math_base_c.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_string_utf8_symbols.hh"
+#include "BLI_sys_types.hh"
 
 #include "DNA_scene_types.h"
 
 #include "BKE_unit.hh" /* own include */
 
 #ifdef WIN32
-#  include "BLI_winstuff.h"
+#  include "BLI_winstuff.hh"
 #endif
+
+namespace blender {
 
 /* No BKE or DNA includes! */
 
@@ -84,7 +86,7 @@
 /* Define a single unit.
  * When changing the format, please check that the PYGETTEXT_KEYWORDS regex
  * used to extract the unit names for translation still works
- * in scripts/modules/bl_i18n_utils/settings.py. */
+ * in scripts/modules/_bl_i18n_utils/settings.py. */
 struct bUnitDef {
   const char *name;
   /** Abused a bit for the display name. */
@@ -387,6 +389,107 @@ static bUnitCollection buImperialLenCollection = {
     /*length*/ UNIT_COLLECTION_LENGTH(buImperialLenDef),
 };
 
+/* Wavelengths (scene-independent, with nm as the base unit). */
+static bUnitDef buWavelengthLenDef[] = {
+    {
+        /*name*/ "millimeter",
+        /*name_plural*/ "millimeters",
+        /*name_short*/ "mm",
+        /*name_alt*/ nullptr,
+        /*name_display*/ "Millimeters",
+        /*identifier*/ nullptr,
+        /*scalar*/ 1e6f,
+        /*bias*/ 0.0,
+        /*flag*/ B_UNIT_DEF_NONE,
+    },
+    {
+        /*name*/ "micrometer",
+        /*name_plural*/ "micrometers",
+        /*name_short*/ "µm",
+        /*name_alt*/ "um",
+        /*name_display*/ "Micrometers",
+        /*identifier*/ nullptr,
+        /*scalar*/ 1e3f,
+        /*bias*/ 0.0,
+        /*flag*/ B_UNIT_DEF_NONE,
+    },
+    /* Base unit. */
+    {
+        /*name*/ "nanometer",
+        /*name_plural*/ "nanometers",
+        /*name_short*/ "nm",
+        /*name_alt*/ nullptr,
+        /*name_display*/ "Nanometers",
+        /*identifier*/ nullptr,
+        /*scalar*/ 1.0f,
+        /*bias*/ 0.0,
+        /*flag*/ B_UNIT_DEF_NONE,
+    },
+    {
+        /*name*/ "picometer",
+        /*name_plural*/ "picometers",
+        /*name_short*/ "pm",
+        /*name_alt*/ nullptr,
+        /*name_display*/ "Picometers",
+        /*identifier*/ nullptr,
+        /*scalar*/ 1e-3f,
+        /*bias*/ 0.0,
+        /*flag*/ B_UNIT_DEF_NONE,
+    },
+    NULL_UNIT,
+};
+static bUnitCollection buWavelengthLenCollection = {
+    /*units*/ buWavelengthLenDef,
+    /*base_unit*/ 2,
+    /*flag*/ 0,
+    /*length*/ UNIT_COLLECTION_LENGTH(buWavelengthLenDef),
+};
+
+/* Wavelengths (scene-independent, with um as the base unit). */
+static bUnitDef buWavelengthUmLenDef[] = {
+    /* Base unit. */
+    {
+        /*name*/ "micrometer",
+        /*name_plural*/ "micrometers",
+        /*name_short*/ "µm",
+        /*name_alt*/ "um",
+        /*name_display*/ "Micrometers",
+        /*identifier*/ nullptr,
+        /*scalar*/ 1.0f,
+        /*bias*/ 0.0,
+        /*flag*/ B_UNIT_DEF_TENTH,
+    },
+    {
+        /*name*/ "nanometer",
+        /*name_plural*/ "nanometers",
+        /*name_short*/ "nm",
+        /*name_alt*/ nullptr,
+        /*name_display*/ "Nanometers",
+        /*identifier*/ nullptr,
+        /*scalar*/ 1e-3f,
+        /*bias*/ 0.0,
+        /*flag*/ B_UNIT_DEF_NONE,
+    },
+    {
+        /*name*/ "picometer",
+        /*name_plural*/ "picometers",
+        /*name_short*/ "pm",
+        /*name_alt*/ nullptr,
+        /*name_display*/ "Picometers",
+        /*identifier*/ nullptr,
+        /*scalar*/ 1e-6f,
+        /*bias*/ 0.0,
+        /*flag*/ B_UNIT_DEF_NONE,
+    },
+    NULL_UNIT,
+};
+static bUnitCollection buWavelengthLenUmCollection = {
+    /*units*/ buWavelengthUmLenDef,
+    /*base_unit*/ 0,
+    /*flag*/ 0,
+    /*length*/ UNIT_COLLECTION_LENGTH(buWavelengthUmLenDef),
+};
+
 /* Areas. */
 static bUnitDef buMetricAreaDef[] = {
     {
@@ -396,7 +499,7 @@ static bUnitDef buMetricAreaDef[] = {
         /*name_alt*/ "km2",
         /*name_display*/ "Square Kilometers",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_KM *UN_SC_KM,
+        /*scalar*/ UN_SC_KM * UN_SC_KM,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -407,7 +510,7 @@ static bUnitDef buMetricAreaDef[] = {
         /*name_alt*/ "hm2",
         /*name_display*/ "Square Hectometers",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_HM *UN_SC_HM,
+        /*scalar*/ UN_SC_HM * UN_SC_HM,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_SUPPRESS,
     }, /* Hectare. */
@@ -418,7 +521,7 @@ static bUnitDef buMetricAreaDef[] = {
         /*name_alt*/ "dam2",
         /*name_display*/ "Square Dekameters",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_DAM *UN_SC_DAM,
+        /*scalar*/ UN_SC_DAM * UN_SC_DAM,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_SUPPRESS,
     },
@@ -430,18 +533,18 @@ static bUnitDef buMetricAreaDef[] = {
         /*name_alt*/ "m2",
         /*name_display*/ "Square Meters",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_M *UN_SC_M,
+        /*scalar*/ UN_SC_M * UN_SC_M,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
     {
         /*name*/ "square decimeter",
-        /*name_plural*/ "square decimetees",
+        /*name_plural*/ "square decimeters",
         /*name_short*/ "dm" BLI_STR_UTF8_SUPERSCRIPT_2,
         /*name_alt*/ "dm2",
         /*name_display*/ "Square Decimeters",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_DM *UN_SC_DM,
+        /*scalar*/ UN_SC_DM * UN_SC_DM,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_SUPPRESS,
     },
@@ -452,7 +555,7 @@ static bUnitDef buMetricAreaDef[] = {
         /*name_alt*/ "cm2",
         /*name_display*/ "Square Centimeters",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_CM *UN_SC_CM,
+        /*scalar*/ UN_SC_CM * UN_SC_CM,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -463,7 +566,7 @@ static bUnitDef buMetricAreaDef[] = {
         /*name_alt*/ "mm2",
         /*name_display*/ "Square Millimeters",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_MM *UN_SC_MM,
+        /*scalar*/ UN_SC_MM * UN_SC_MM,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE | B_UNIT_DEF_TENTH,
     },
@@ -474,7 +577,7 @@ static bUnitDef buMetricAreaDef[] = {
         /*name_alt*/ "um2",
         /*name_display*/ "Square Micrometers",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_UM *UN_SC_UM,
+        /*scalar*/ UN_SC_UM * UN_SC_UM,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -495,7 +598,7 @@ static bUnitDef buImperialAreaDef[] = {
         /*name_alt*/ nullptr,
         /*name_display*/ "Square Miles",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_MI *UN_SC_MI,
+        /*scalar*/ UN_SC_MI * UN_SC_MI,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -506,7 +609,7 @@ static bUnitDef buImperialAreaDef[] = {
         /*name_alt*/ nullptr,
         /*name_display*/ "Square Furlongs",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_FUR *UN_SC_FUR,
+        /*scalar*/ UN_SC_FUR * UN_SC_FUR,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_SUPPRESS,
     },
@@ -517,7 +620,7 @@ static bUnitDef buImperialAreaDef[] = {
         /*name_alt*/ nullptr,
         /*name_display*/ "Square Chains",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_CH *UN_SC_CH,
+        /*scalar*/ UN_SC_CH * UN_SC_CH,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_SUPPRESS,
     },
@@ -528,7 +631,7 @@ static bUnitDef buImperialAreaDef[] = {
         /*name_alt*/ nullptr,
         /*name_display*/ "Square Yards",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_YD *UN_SC_YD,
+        /*scalar*/ UN_SC_YD * UN_SC_YD,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -540,7 +643,7 @@ static bUnitDef buImperialAreaDef[] = {
         /*name_alt*/ nullptr,
         /*name_display*/ "Square Feet",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_FT *UN_SC_FT,
+        /*scalar*/ UN_SC_FT * UN_SC_FT,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -551,7 +654,7 @@ static bUnitDef buImperialAreaDef[] = {
         /*name_alt*/ nullptr,
         /*name_display*/ "Square Inches",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_IN *UN_SC_IN,
+        /*scalar*/ UN_SC_IN * UN_SC_IN,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -562,7 +665,7 @@ static bUnitDef buImperialAreaDef[] = {
         /*name_alt*/ nullptr,
         /*name_display*/ "Square Thou",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_MIL *UN_SC_MIL,
+        /*scalar*/ UN_SC_MIL * UN_SC_MIL,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -584,7 +687,7 @@ static bUnitDef buMetricVolDef[] = {
         /*name_alt*/ "km3",
         /*name_display*/ "Cubic Kilometers",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_KM *UN_SC_KM *UN_SC_KM,
+        /*scalar*/ UN_SC_KM * UN_SC_KM * UN_SC_KM,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -595,7 +698,7 @@ static bUnitDef buMetricVolDef[] = {
         /*name_alt*/ "hm3",
         /*name_display*/ "Cubic Hectometers",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_HM *UN_SC_HM *UN_SC_HM,
+        /*scalar*/ UN_SC_HM * UN_SC_HM * UN_SC_HM,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_SUPPRESS,
     },
@@ -606,7 +709,7 @@ static bUnitDef buMetricVolDef[] = {
         /*name_alt*/ "dam3",
         /*name_display*/ "Cubic Dekameters",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_DAM *UN_SC_DAM *UN_SC_DAM,
+        /*scalar*/ UN_SC_DAM * UN_SC_DAM * UN_SC_DAM,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_SUPPRESS,
     },
@@ -618,7 +721,7 @@ static bUnitDef buMetricVolDef[] = {
         /*name_alt*/ "m3",
         /*name_display*/ "Cubic Meters",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_M *UN_SC_M *UN_SC_M,
+        /*scalar*/ UN_SC_M * UN_SC_M * UN_SC_M,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -629,7 +732,7 @@ static bUnitDef buMetricVolDef[] = {
         /*name_alt*/ "dm3",
         /*name_display*/ "Cubic Decimeters",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_DM *UN_SC_DM *UN_SC_DM,
+        /*scalar*/ UN_SC_DM * UN_SC_DM * UN_SC_DM,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_SUPPRESS,
     },
@@ -640,7 +743,7 @@ static bUnitDef buMetricVolDef[] = {
         /*name_alt*/ "cm3",
         /*name_display*/ "Cubic Centimeters",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_CM *UN_SC_CM *UN_SC_CM,
+        /*scalar*/ UN_SC_CM * UN_SC_CM * UN_SC_CM,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -651,7 +754,7 @@ static bUnitDef buMetricVolDef[] = {
         /*name_alt*/ "mm3",
         /*name_display*/ "Cubic Millimeters",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_MM *UN_SC_MM *UN_SC_MM,
+        /*scalar*/ UN_SC_MM * UN_SC_MM * UN_SC_MM,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE | B_UNIT_DEF_TENTH,
     },
@@ -662,7 +765,7 @@ static bUnitDef buMetricVolDef[] = {
         /*name_alt*/ "um3",
         /*name_display*/ "Cubic Micrometers",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_UM *UN_SC_UM *UN_SC_UM,
+        /*scalar*/ UN_SC_UM * UN_SC_UM * UN_SC_UM,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -683,7 +786,7 @@ static bUnitDef buImperialVolDef[] = {
         /*name_alt*/ nullptr,
         /*name_display*/ "Cubic Miles",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_MI *UN_SC_MI *UN_SC_MI,
+        /*scalar*/ UN_SC_MI * UN_SC_MI * UN_SC_MI,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -694,7 +797,7 @@ static bUnitDef buImperialVolDef[] = {
         /*name_alt*/ nullptr,
         /*name_display*/ "Cubic Furlongs",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_FUR *UN_SC_FUR *UN_SC_FUR,
+        /*scalar*/ UN_SC_FUR * UN_SC_FUR * UN_SC_FUR,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_SUPPRESS,
     },
@@ -705,7 +808,7 @@ static bUnitDef buImperialVolDef[] = {
         /*name_alt*/ nullptr,
         /*name_display*/ "Cubic Chains",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_CH *UN_SC_CH *UN_SC_CH,
+        /*scalar*/ UN_SC_CH * UN_SC_CH * UN_SC_CH,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_SUPPRESS,
     },
@@ -716,7 +819,7 @@ static bUnitDef buImperialVolDef[] = {
         /*name_alt*/ nullptr,
         /*name_display*/ "Cubic Yards",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_YD *UN_SC_YD *UN_SC_YD,
+        /*scalar*/ UN_SC_YD * UN_SC_YD * UN_SC_YD,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -728,7 +831,7 @@ static bUnitDef buImperialVolDef[] = {
         /*name_alt*/ nullptr,
         /*name_display*/ "Cubic Feet",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_FT *UN_SC_FT *UN_SC_FT,
+        /*scalar*/ UN_SC_FT * UN_SC_FT * UN_SC_FT,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -739,7 +842,7 @@ static bUnitDef buImperialVolDef[] = {
         /*name_alt*/ nullptr,
         /*name_display*/ "Cubic Inches",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_IN *UN_SC_IN *UN_SC_IN,
+        /*scalar*/ UN_SC_IN * UN_SC_IN * UN_SC_IN,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -750,7 +853,7 @@ static bUnitDef buImperialVolDef[] = {
         /*name_alt*/ nullptr,
         /*name_display*/ "Cubic Thou",
         /*identifier*/ nullptr,
-        /*scalar*/ UN_SC_MIL *UN_SC_MIL *UN_SC_MIL,
+        /*scalar*/ UN_SC_MIL * UN_SC_MIL * UN_SC_MIL,
         /*bias*/ 0.0,
         /*flag*/ B_UNIT_DEF_NONE,
     },
@@ -1403,9 +1506,92 @@ static bUnitCollection buImperialTempCollection = {
     /*length*/ UNIT_COLLECTION_LENGTH(buImperialTempDef),
 };
 
+/* Color Temperature */
+static bUnitDef buColorTempDef[] = {
+    /* Base unit. */
+    {
+        /*name*/ "kelvin",
+        /*name_plural*/ "kelvin",
+        /*name_short*/ "K",
+        /*name_alt*/ nullptr,
+        /*name_display*/ "Kelvin",
+        /*identifier*/ "KELVIN",
+        /*scalar*/ 1.0f,
+        /*bias*/ 0.0,
+        /*flag*/ B_UNIT_DEF_NONE,
+    },
+    NULL_UNIT,
+};
+static bUnitCollection buColorTempCollection = {
+    /*units*/ buColorTempDef,
+    /*base_unit*/ 0,
+    /*flag*/ 0,
+    /*length*/ UNIT_COLLECTION_LENGTH(buColorTempDef),
+};
+
+/* Frequency */
+static bUnitDef buFrequencyDef[] = {
+    /* Base unit. */
+    {
+        /*name*/ "hertz",
+        /*name_plural*/ "hertz",
+        /*name_short*/ "Hz",
+        /*name_alt*/ nullptr,
+        /*name_display*/ "Hertz",
+        /*identifier*/ "HERTZ",
+        /*scalar*/ 1.0f,
+        /*bias*/ 0.0,
+        /*flag*/ B_UNIT_DEF_NONE,
+    },
+    {
+        /*name*/ "kilohertz",
+        /*name_plural*/ "kilohertz",
+        /*name_short*/ "kHz",
+        /*name_alt*/ nullptr,
+        /*name_display*/ "Kilohertz",
+        /*identifier*/ "KILOHERTZ",
+        /*scalar*/ 1e3f,
+        /*bias*/ 0.0,
+        /*flag*/ B_UNIT_DEF_NONE,
+    },
+    NULL_UNIT,
+};
+static bUnitCollection buFrequencyCollection = {
+    /*units*/ buFrequencyDef,
+    /*base_unit*/ 0,
+    /*flag*/ 0,
+    /*length*/ UNIT_COLLECTION_LENGTH(buFrequencyDef),
+};
+
+/* Decibels */
+static bUnitDef buDecibelDef[] = {
+    /* Base unit. */
+    {
+        /*name*/ "decibel",
+        /*name_plural*/ "decibels",
+        /*name_short*/ "dB",
+        /*name_alt*/ nullptr,
+        /*name_display*/ "Decibels",
+        /*identifier*/ "DECIBELS",
+        /*scalar*/ 1.0,
+        /*bias*/ 0.0,
+        /*flag*/ B_UNIT_DEF_NONE,
+    },
+    NULL_UNIT,
+};
+static bUnitCollection buAudioLevelCollection = {
+    /*units*/ buDecibelDef,
+    /*base_unit*/ 0,
+    /*flag*/ 0,
+    /*length*/ UNIT_COLLECTION_LENGTH(buDecibelDef),
+};
+
 #define UNIT_SYSTEM_TOT (((sizeof(bUnitSystems) / B_UNIT_TYPE_TOT) / sizeof(void *)) - 1)
 static const bUnitCollection *bUnitSystems[][B_UNIT_TYPE_TOT] = {
-    /* Natural. */
+    /* Natural.
+     *
+     * Only units that don't depend on the scene's unit system or scale
+     * (see #BKE_unit_value_scale), others are displayed without units. */
     {
         /*B_UNIT_NONE*/ nullptr,
         /*B_UNIT_LENGTH*/ nullptr,
@@ -1417,9 +1603,14 @@ static const bUnitCollection *bUnitSystems[][B_UNIT_TYPE_TOT] = {
         /*B_UNIT_TIME_ABSOLUTE*/ &buNaturalTimeCollection,
         /*B_UNIT_VELOCITY*/ nullptr,
         /*B_UNIT_ACCELERATION*/ nullptr,
-        /*B_UNIT_CAMERA*/ nullptr,
+        /*B_UNIT_CAMERA*/ &buCameraLenCollection,
         /*B_UNIT_POWER*/ nullptr,
         /*B_UNIT_TEMPERATURE*/ nullptr,
+        /*B_UNIT_WAVELENGTH*/ &buWavelengthLenCollection,
+        /*B_UNIT_COLOR_TEMPERATURE*/ &buColorTempCollection,
+        /*B_UNIT_FREQUENCY*/ &buFrequencyCollection,
+        /*B_UNIT_WAVELENGTH_UM*/ &buWavelengthLenUmCollection,
+        /*B_UNIT_AUDIO_LEVEL*/ &buAudioLevelCollection,
     },
     /* Metric. */
     {
@@ -1436,6 +1627,11 @@ static const bUnitCollection *bUnitSystems[][B_UNIT_TYPE_TOT] = {
         /*B_UNIT_CAMERA*/ &buCameraLenCollection,
         /*B_UNIT_POWER*/ &buPowerCollection,
         /*B_UNIT_TEMPERATURE*/ &buMetricTempCollection,
+        /*B_UNIT_WAVELENGTH*/ &buWavelengthLenCollection,
+        /*B_UNIT_COLOR_TEMPERATURE*/ &buColorTempCollection,
+        /*B_UNIT_FREQUENCY*/ &buFrequencyCollection,
+        /*B_UNIT_WAVELENGTH_UM*/ &buWavelengthLenUmCollection,
+        /*B_UNIT_AUDIO_LEVEL*/ &buAudioLevelCollection,
     },
     /* Imperial. */
     {
@@ -1452,6 +1648,11 @@ static const bUnitCollection *bUnitSystems[][B_UNIT_TYPE_TOT] = {
         /*B_UNIT_CAMERA*/ &buCameraLenCollection,
         /*B_UNIT_POWER*/ &buPowerCollection,
         /*B_UNIT_TEMPERATURE*/ &buImperialTempCollection,
+        /*B_UNIT_WAVELENGTH*/ &buWavelengthLenCollection,
+        /*B_UNIT_COLOR_TEMPERATURE*/ &buColorTempCollection,
+        /*B_UNIT_FREQUENCY*/ &buFrequencyCollection,
+        /*B_UNIT_WAVELENGTH_UM*/ &buWavelengthLenUmCollection,
+        /*B_UNIT_AUDIO_LEVEL*/ &buAudioLevelCollection,
     },
     {nullptr},
 };
@@ -1482,7 +1683,7 @@ static const bUnitDef *unit_best_fit(double value,
     }
 
     /* Scale down scalar so 1cm doesn't convert to 10mm because of float error. */
-    if (UNLIKELY(unit->flag & B_UNIT_DEF_TENTH)) {
+    if (unit->flag & B_UNIT_DEF_TENTH) [[unlikely]] {
       if (value_abs >= unit->scalar * (0.1 - EPS)) {
         return unit;
       }
@@ -1509,22 +1710,25 @@ static void unit_dual_convert(double value,
   const bUnitDef *unit = (main_unit) ? main_unit : unit_best_fit(value, usys, nullptr, 1);
 
   const double scaled_value = value / unit->scalar;
-  *r_value_a = (value < 0.0 ? ceil(scaled_value) : floor(scaled_value)) * unit->scalar;
+  *r_value_a = std::trunc(scaled_value) * unit->scalar;
   *r_value_b = value - (*r_value_a);
 
   *r_unit_a = unit;
   *r_unit_b = unit_best_fit(*r_value_b, usys, *r_unit_a, 1);
 }
 
-static size_t unit_as_string(char *str,
-                             int str_maxncpy,
+static size_t unit_as_string(MutableCStr str,
                              double value,
                              int prec,
+                             const bool variable_width,
                              const bUnitCollection *usys,
                              /* Non exposed options. */
                              const bUnitDef *unit,
-                             char pad)
+                             char pad,
+                             bool do_unit_suffix)
 {
+  BLI_assert(prec >= 0);
+  const int str_maxncpy = str.size();
   if (unit == nullptr) {
     if (value == 0.0) {
       /* Use the default units since there is no way to convert. */
@@ -1536,34 +1740,29 @@ static size_t unit_as_string(char *str,
   }
 
   double value_conv = (value / unit->scalar) - unit->bias;
-  bool strip_skip = false;
-
-  /* Negative precision is used to disable stripping of zeroes.
-   * This reduces text jumping when changing values. */
-  if (prec < 0) {
-    strip_skip = true;
-    prec *= -1;
-  }
 
   /* Adjust precision to expected number of significant digits.
    * Note that here, we shall not have to worry about very big/small numbers, units are expected
-   * to replace 'scientific notation' in those cases. */
-  prec -= integer_digits_d(value_conv);
+   * to replace 'scientific notation' in those cases.
+   * Fixed width mode skips this to preserve the exact decimal place count. */
+  if (variable_width) {
+    prec -= integer_digits_d(value_conv);
+  }
 
   CLAMP(prec, 0, 6);
 
   /* Convert to a string. */
-  size_t len = BLI_snprintf_rlen(str, str_maxncpy, "%.*f", prec, value_conv);
+  size_t len = SNPRINTF_RLEN(str, "%.*f", prec, value_conv);
 
   /* Add unit prefix and strip zeros. */
 
-  /* Replace trailing zero's with spaces so the number
+  /* Replace trailing zeros with spaces so the number
    * is less complicated but alignment in a button won't
    * jump about while dragging. */
   size_t i = len - 1;
 
   if (prec > 0) {
-    if (!strip_skip) {
+    if (variable_width) {
       while (i > 0 && str[i] == '0') { /* 4.300 -> 4.3 */
         str[i--] = pad;
       }
@@ -1575,16 +1774,18 @@ static size_t unit_as_string(char *str,
   }
 
   /* Now add a space for all units except foot, inch, degree, arcminute, arcsecond. */
-  if (!(unit->flag & B_UNIT_DEF_NO_SPACE)) {
+  if (!(unit->flag & B_UNIT_DEF_NO_SPACE) && do_unit_suffix) {
     str[++i] = ' ';
   }
 
-  /* Now add the suffix. */
   if (i < str_maxncpy) {
-    int j = 0;
     i++;
-    while (unit->name_short[j] && (i < str_maxncpy)) {
-      str[i++] = unit->name_short[j++];
+    if (do_unit_suffix) {
+      /* Now add the suffix. */
+      int j = 0;
+      while (unit->name_short[j] && (i < str_maxncpy)) {
+        str[i++] = unit->name_short[j++];
+      }
     }
   }
 
@@ -1599,7 +1800,13 @@ static size_t unit_as_string(char *str,
 
 static bool unit_should_be_split(int type)
 {
-  return ELEM(type, B_UNIT_LENGTH, B_UNIT_MASS, B_UNIT_TIME, B_UNIT_CAMERA);
+  return ELEM(type,
+              B_UNIT_LENGTH,
+              B_UNIT_MASS,
+              B_UNIT_TIME,
+              B_UNIT_CAMERA,
+              B_UNIT_WAVELENGTH,
+              B_UNIT_WAVELENGTH_UM);
 }
 
 struct PreferredUnits {
@@ -1612,43 +1819,49 @@ struct PreferredUnits {
   int temperature;
 };
 
-static PreferredUnits preferred_units_from_UnitSettings(const UnitSettings *settings)
+static PreferredUnits preferred_units_from_UnitSettings(const UnitSettings &settings)
 {
   PreferredUnits units = {0};
-  units.system = settings->system;
-  units.rotation = settings->system_rotation;
-  units.length = settings->length_unit;
-  units.mass = settings->mass_unit;
-  units.time = settings->time_unit;
-  units.temperature = settings->temperature_unit;
+  units.system = settings.system;
+  units.rotation = settings.system_rotation;
+  units.length = settings.length_unit;
+  units.mass = settings.mass_unit;
+  units.time = settings.time_unit;
+  units.temperature = settings.temperature_unit;
   return units;
 }
 
-static size_t unit_as_string_split_pair(char *str,
-                                        int str_maxncpy,
+static size_t unit_as_string_split_pair(MutableCStr str,
                                         double value,
                                         int prec,
+                                        const bool variable_width,
                                         const bUnitCollection *usys,
                                         const bUnitDef *main_unit)
 {
+  BLI_assert(prec >= 0);
   const bUnitDef *unit_a, *unit_b;
   double value_a, value_b;
   unit_dual_convert(value, usys, &unit_a, &unit_b, &value_a, &value_b, main_unit);
 
   /* Check the 2 is a smaller unit. */
   if (unit_b > unit_a) {
-    size_t i = unit_as_string(str, str_maxncpy, value_a, prec, usys, unit_a, '\0');
+    /* Always strip zeros for the larger unit, since it is truncated and won't ever "jitter". */
+    size_t i = unit_as_string(str, value_a, prec, true, usys, unit_a, '\0', true);
 
-    prec -= integer_digits_d(value_a / unit_b->scalar) -
-            integer_digits_d(value_b / unit_b->scalar);
-    prec = max_ii(prec, 0);
+    /* Fixed width mode skips this to preserve the exact decimal place count. */
+    if (variable_width) {
+      prec -= integer_digits_d(value_a / unit_b->scalar) -
+              integer_digits_d(value_b / unit_b->scalar);
+      prec = max_ii(prec, 0);
+    }
 
     /* Is there enough space for at least 1 char of the next unit? */
-    if (i + 2 < str_maxncpy) {
+    if (i + 2 < str.size()) {
       str[i++] = ' ';
 
       /* Use low precision since this is a smaller unit. */
-      i += unit_as_string(str + i, str_maxncpy - i, value_b, prec, usys, unit_b, '\0');
+      i += unit_as_string(
+          str.drop_front(i), value_b, prec, variable_width, usys, unit_b, '\0', true);
     }
     return i;
   }
@@ -1661,11 +1874,33 @@ static bool is_valid_unit_collection(const bUnitCollection *usys)
   return usys != nullptr && usys->units[0].name != nullptr;
 }
 
-static const bUnitDef *get_preferred_display_unit_if_used(int type, PreferredUnits units)
+static bool is_unit_adaptive(const int type, const PreferredUnits &units)
+{
+  switch (type) {
+    case B_UNIT_LENGTH:
+    case B_UNIT_AREA:
+    case B_UNIT_VOLUME:
+      return units.length == USER_UNIT_ADAPTIVE;
+    case B_UNIT_MASS:
+      return units.mass == USER_UNIT_ADAPTIVE;
+    case B_UNIT_TIME:
+      return units.time == USER_UNIT_ADAPTIVE;
+    case B_UNIT_TEMPERATURE:
+      return units.temperature == USER_UNIT_ADAPTIVE;
+    default:
+      break;
+  }
+  return false;
+}
+
+static int get_preferred_display_unit_index_if_used(int type, const PreferredUnits &units)
 {
   const bUnitCollection *usys = unit_get_system(units.system, type);
   if (!is_valid_unit_collection(usys)) {
-    return nullptr;
+    return -1;
+  }
+  if (is_unit_adaptive(type, units)) {
+    return -1;
   }
 
   int max_offset = usys->length - 1;
@@ -1674,48 +1909,46 @@ static const bUnitDef *get_preferred_display_unit_if_used(int type, PreferredUni
     case B_UNIT_LENGTH:
     case B_UNIT_AREA:
     case B_UNIT_VOLUME:
-      if (units.length == USER_UNIT_ADAPTIVE) {
-        return nullptr;
-      }
-      return usys->units + std::min(units.length, max_offset);
+      return std::min(units.length, max_offset);
     case B_UNIT_MASS:
-      if (units.mass == USER_UNIT_ADAPTIVE) {
-        return nullptr;
-      }
-      return usys->units + std::min(units.mass, max_offset);
+      return std::min(units.mass, max_offset);
     case B_UNIT_TIME:
-      if (units.time == USER_UNIT_ADAPTIVE) {
-        return nullptr;
-      }
-      return usys->units + std::min(units.time, max_offset);
+      return std::min(units.time, max_offset);
     case B_UNIT_ROTATION:
       if (units.rotation == 0) {
-        return usys->units + 0;
+        return 0;
       }
       else if (units.rotation == USER_UNIT_ROT_RADIANS) {
-        return usys->units + 3;
+        return 3;
       }
       break;
     case B_UNIT_TEMPERATURE:
-      if (units.temperature == USER_UNIT_ADAPTIVE) {
-        return nullptr;
-      }
-      return usys->units + std::min(units.temperature, max_offset);
+      return std::min(units.temperature, max_offset);
     default:
       break;
   }
-  return nullptr;
+  return -1;
+}
+
+static const bUnitDef *get_preferred_display_unit_if_used(int type, const PreferredUnits &units)
+{
+  const bUnitCollection *usys = unit_get_system(units.system, type);
+  const int index = get_preferred_display_unit_index_if_used(type, units);
+  if (index == -1) {
+    return nullptr;
+  }
+  return &usys->units[index];
 }
 
 /* Return the length of the generated string. */
-static size_t unit_as_string_main(char *str,
-                                  int str_maxncpy,
+static size_t unit_as_string_main(MutableCStr str,
                                   double value,
                                   int prec,
                                   int type,
                                   bool split,
                                   bool pad,
-                                  PreferredUnits units)
+                                  bool do_unit_suffix,
+                                  const PreferredUnits &units)
 {
   const bUnitCollection *usys = unit_get_system(units.system, type);
   const bUnitDef *main_unit = nullptr;
@@ -1727,19 +1960,32 @@ static size_t unit_as_string_main(char *str,
     main_unit = get_preferred_display_unit_if_used(type, units);
   }
 
+  bool variable_width = true;
+  if (prec < 0) {
+    prec = -prec;
+    variable_width = false;
+  }
+
   if (split && unit_should_be_split(type)) {
-    int length = unit_as_string_split_pair(str, str_maxncpy, value, prec, usys, main_unit);
-    /* Failed when length is negative, fallback to no split. */
+    int length = unit_as_string_split_pair(str, value, prec, variable_width, usys, main_unit);
+    /* Split failed when length is negative, fall back to no split. */
     if (length >= 0) {
       return length;
     }
   }
 
-  return unit_as_string(str, str_maxncpy, value, prec, usys, main_unit, pad ? ' ' : '\0');
+  return unit_as_string(
+      str, value, prec, variable_width, usys, main_unit, pad ? ' ' : '\0', do_unit_suffix);
 }
 
-size_t BKE_unit_value_as_string_adaptive(
-    char *str, int str_maxncpy, double value, int prec, int system, int type, bool split, bool pad)
+size_t BKE_unit_value_as_string_adaptive(MutableCStr str,
+                                         double value,
+                                         int prec,
+                                         int system,
+                                         int type,
+                                         bool split,
+                                         bool pad,
+                                         bool do_unit_suffix)
 {
   PreferredUnits units;
   units.system = system;
@@ -1748,20 +1994,59 @@ size_t BKE_unit_value_as_string_adaptive(
   units.mass = USER_UNIT_ADAPTIVE;
   units.time = USER_UNIT_ADAPTIVE;
   units.temperature = USER_UNIT_ADAPTIVE;
-  return unit_as_string_main(str, str_maxncpy, value, prec, type, split, pad, units);
+  return unit_as_string_main(str, value, prec, type, split, pad, do_unit_suffix, units);
 }
 
-size_t BKE_unit_value_as_string(char *str,
-                                int str_maxncpy,
+size_t BKE_unit_value_as_string(MutableCStr str,
                                 double value,
                                 int prec,
                                 int type,
-                                const UnitSettings *settings,
-                                bool pad)
+                                const UnitSettings &settings,
+                                bool pad,
+                                bool do_unit_suffix)
 {
-  bool do_split = (settings->flag & USER_UNIT_OPT_SPLIT) != 0;
+  bool do_split = (settings.flag & USER_UNIT_OPT_SPLIT) != 0;
   PreferredUnits units = preferred_units_from_UnitSettings(settings);
-  return unit_as_string_main(str, str_maxncpy, value, prec, type, do_split, pad, units);
+  return unit_as_string_main(str, value, prec, type, do_split, pad, do_unit_suffix, units);
+}
+
+size_t BKE_unit_value_as_string_scaled(MutableCStr str,
+                                       double value,
+                                       int prec,
+                                       int type,
+                                       const UnitSettings &settings,
+                                       bool pad,
+                                       bool do_unit_suffix)
+{
+  return BKE_unit_value_as_string(
+      str, BKE_unit_value_scale(settings, type, value), prec, type, settings, pad, do_unit_suffix);
+}
+
+double BKE_unit_value_scale(const UnitSettings &settings, const int unit_type, double value)
+{
+  if (settings.system == USER_UNIT_NONE) {
+    /* Never apply scale_length when not using a unit setting! */
+    return value;
+  }
+
+  switch (unit_type) {
+    case B_UNIT_LENGTH:
+    case B_UNIT_VELOCITY:
+    case B_UNIT_ACCELERATION:
+      return value * double(settings.scale_length);
+    case B_UNIT_AREA:
+    case B_UNIT_POWER:
+      return value * pow(settings.scale_length, 2);
+    case B_UNIT_VOLUME:
+      return value * pow(settings.scale_length, 3);
+    case B_UNIT_MASS:
+      return value * pow(settings.scale_length, 3);
+    case B_UNIT_CAMERA: /* *Do not* use scene's unit scale for camera focal lens! See #42026. */
+    case B_UNIT_WAVELENGTH: /* Wavelength values are independent of the scene scale. */
+    case B_UNIT_WAVELENGTH_UM:
+    default:
+      return value;
+  }
 }
 
 BLI_INLINE bool isalpha_or_utf8(const int ch)
@@ -1789,10 +2074,10 @@ static const char *unit_find_str(const char *str, const char *substr, bool case_
       /* Previous char cannot be a letter. */
       if (str_found == str ||
           /* Weak unicode support!, so "µm" won't match up be replaced by "m"
-           * since non ascii utf8 values will NEVER return true */
+           * since non ASCII UTF8 values will NEVER return true. */
           isalpha_or_utf8(*BLI_str_find_prev_char_utf8(str_found, str)) == 0)
       {
-        /* Next char cannot be alpha-numeric. */
+        /* Next char cannot be alphanumeric. */
         int len_name = strlen(substr);
 
         if (!isalpha_or_utf8(*(str_found + len_name))) {
@@ -1920,7 +2205,7 @@ static char *find_next_op(const char *str, char *remaining_str, int remaining_st
       return remaining_str + i;
     }
   }
-  BLI_assert_msg(0, "String should be nullptr terminated");
+  BLI_assert_msg(0, "String should be null terminated");
   return remaining_str + i;
 }
 
@@ -1942,29 +2227,33 @@ static char *skip_unary_op(char *str)
  *
  * "-1m50cm + 1 - 2m50cm"  ->  "-(1m50cm) + 1 - (2m50cm)"
  */
-static bool unit_distribute_negatives(char *str, const int str_maxncpy)
+static bool unit_distribute_negatives(MutableCStr str)
 {
+  const int str_maxncpy = str.size();
   bool changed = false;
 
-  char *remaining_str = str;
-  while ((remaining_str = const_cast<char *>(find_next_negative(str, remaining_str))) != nullptr) {
+  char *remaining_str = str.data();
+  while ((remaining_str = const_cast<char *>(find_next_negative(str.data(), remaining_str))) !=
+         nullptr)
+  {
     int remaining_str_maxncpy;
     /* Exit early in the unlikely situation that we've run out of length to add the parentheses. */
-    remaining_str_maxncpy = str_maxncpy - int(remaining_str - str);
+    remaining_str_maxncpy = str_maxncpy - int(remaining_str - str.data());
     if (remaining_str_maxncpy <= 2) {
       return changed;
     }
 
     changed = true;
 
-    /* Add '(', shift the following characters to the right to make space. */
+    /* Add `(`, shift the following characters to the right to make space. */
     memmove(remaining_str + 1, remaining_str, remaining_str_maxncpy - 2);
     *remaining_str = '(';
 
-    /* Add the ')' before the next operation or at the end.
+    /* Add the `)` before the next operation or at the end.
      * Unary operators are skipped to allow `--` to be a supported prefix. */
-    remaining_str = find_next_op(str, skip_unary_op(remaining_str + 1), remaining_str_maxncpy);
-    remaining_str_maxncpy = str_maxncpy - int(remaining_str - str);
+    remaining_str = find_next_op(
+        str.data(), skip_unary_op(remaining_str + 1), remaining_str_maxncpy);
+    remaining_str_maxncpy = str_maxncpy - int(remaining_str - str.data());
     memmove(remaining_str + 1, remaining_str, remaining_str_maxncpy - 2);
     *remaining_str = ')';
 
@@ -1994,10 +2283,10 @@ static int find_previous_non_value_char(const char *str, const int start_ofs)
  * Helper for #unit_scale_str for the process of correctly applying the order of operations
  * for the unit's bias term.
  */
-static int find_end_of_value_chars(const char *str, const int str_maxncpy, const int start_ofs)
+static int find_end_of_value_chars(Span<char> str, const int start_ofs)
 {
   int i;
-  for (i = start_ofs; i < str_maxncpy; i++) {
+  for (i = start_ofs; i < str.size(); i++) {
     if (!strchr("0123456789eE.", str[i])) {
       return i;
     }
@@ -2005,28 +2294,25 @@ static int find_end_of_value_chars(const char *str, const int str_maxncpy, const
   return i;
 }
 
-static int unit_scale_str(char *str,
-                          int str_maxncpy,
+static int unit_scale_str(MutableCStr str,
                           char *str_tmp,
                           double scale_pref,
                           const bUnitDef *unit,
                           const char *replace_str,
                           bool case_sensitive)
 {
-  if (str_maxncpy < 0) {
-    return 0;
-  }
+  const int str_maxncpy = str.size();
 
   /* XXX: investigate, does not respect str_maxncpy properly. */
-  char *str_found = (char *)unit_find_str(str, replace_str, case_sensitive);
+  char *str_found = const_cast<char *>(unit_find_str(str.data(), replace_str, case_sensitive));
 
   if (str_found == nullptr) {
     return 0;
   }
 
-  int found_ofs = int(str_found - str);
+  int found_ofs = int(str_found - str.data());
 
-  int len = strlen(str);
+  int len = strlen(str.data());
 
   /* Deal with unit bias for temperature units. Order of operations is important, so we
    * have to add parentheses, add the bias, then multiply by the scalar like usual.
@@ -2035,9 +2321,9 @@ static int unit_scale_str(char *str,
    * just try not to destroy anything while failing. */
   if (unit->bias != 0.0) {
     /* Add the open parenthesis. */
-    int prev_op_ofs = find_previous_non_value_char(str, found_ofs);
+    int prev_op_ofs = find_previous_non_value_char(str.data(), found_ofs);
     if (len + 1 < str_maxncpy) {
-      memmove(str + prev_op_ofs + 1, str + prev_op_ofs, len - prev_op_ofs + 1);
+      memmove(str.data() + prev_op_ofs + 1, str.data() + prev_op_ofs, len - prev_op_ofs + 1);
       str[prev_op_ofs] = '(';
       len++;
       found_ofs++;
@@ -2045,11 +2331,14 @@ static int unit_scale_str(char *str,
     } /* If this doesn't fit, we have failed. */
 
     /* Add the addition sign, the bias, and the close parenthesis after the value. */
-    int value_end_ofs = find_end_of_value_chars(str, str_maxncpy, prev_op_ofs + 2);
+    int value_end_ofs = find_end_of_value_chars(str, prev_op_ofs + 2);
+    value_end_ofs = std::min(value_end_ofs, found_ofs);
     int len_bias_num = BLI_snprintf_rlen(str_tmp, TEMP_STR_SIZE, "+%.9g)", unit->bias);
     if (value_end_ofs + len_bias_num < str_maxncpy) {
-      memmove(str + value_end_ofs + len_bias_num, str + value_end_ofs, len - value_end_ofs + 1);
-      memcpy(str + value_end_ofs, str_tmp, len_bias_num);
+      memmove(str.data() + value_end_ofs + len_bias_num,
+              str.data() + value_end_ofs,
+              len - value_end_ofs + 1);
+      memcpy(str.data() + value_end_ofs, str_tmp, len_bias_num);
       len += len_bias_num;
       found_ofs += len_bias_num;
       str_found += len_bias_num;
@@ -2063,9 +2352,7 @@ static int unit_scale_str(char *str,
   int len_num = BLI_snprintf_rlen(
       str_tmp, TEMP_STR_SIZE, "*%.9g" SEP_STR, unit->scalar / scale_pref);
 
-  if (len_num > str_maxncpy) {
-    len_num = str_maxncpy;
-  }
+  len_num = std::min(len_num, str_maxncpy);
 
   if (found_ofs + len_num + len_move > str_maxncpy) {
     /* Can't move the whole string, move just as much as will fit. */
@@ -2094,19 +2381,16 @@ static int unit_scale_str(char *str,
   return found_ofs + len_num;
 }
 
-static int unit_replace(
-    char *str, int str_maxncpy, char *str_tmp, double scale_pref, const bUnitDef *unit)
+static int unit_replace(MutableCStr str, char *str_tmp, double scale_pref, const bUnitDef *unit)
 {
   const bool case_sensitive = (unit->flag & B_UNIT_DEF_CASE_SENSITIVE) != 0;
   int ofs = 0;
   ofs += unit_scale_str(
-      str + ofs, str_maxncpy - ofs, str_tmp, scale_pref, unit, unit->name_short, case_sensitive);
+      str.drop_front(ofs), str_tmp, scale_pref, unit, unit->name_short, case_sensitive);
+  ofs += unit_scale_str(str.drop_front(ofs), str_tmp, scale_pref, unit, unit->name_plural, false);
   ofs += unit_scale_str(
-      str + ofs, str_maxncpy - ofs, str_tmp, scale_pref, unit, unit->name_plural, false);
-  ofs += unit_scale_str(
-      str + ofs, str_maxncpy - ofs, str_tmp, scale_pref, unit, unit->name_alt, case_sensitive);
-  ofs += unit_scale_str(
-      str + ofs, str_maxncpy - ofs, str_tmp, scale_pref, unit, unit->name, false);
+      str.drop_front(ofs), str_tmp, scale_pref, unit, unit->name_alt, case_sensitive);
+  ofs += unit_scale_str(str.drop_front(ofs), str_tmp, scale_pref, unit, unit->name, false);
   return ofs;
 }
 
@@ -2178,7 +2462,7 @@ bool BKE_unit_string_contains_unit(const char *str, int type)
   return false;
 }
 
-double BKE_unit_apply_preferred_unit(const UnitSettings *settings, int type, double value)
+double BKE_unit_apply_preferred_unit(const UnitSettings &settings, int type, double value)
 {
   PreferredUnits units = preferred_units_from_UnitSettings(settings);
   const bUnitDef *unit = get_preferred_display_unit_if_used(type, units);
@@ -2191,7 +2475,7 @@ double BKE_unit_apply_preferred_unit(const UnitSettings *settings, int type, dou
 }
 
 bool BKE_unit_replace_string(
-    char *str, int str_maxncpy, const char *str_prev, double scale_pref, int system, int type)
+    MutableCStr str, const char *str_prev, double scale_pref, int system, int type)
 {
   const bUnitCollection *usys = unit_get_system(system, type);
   if (!is_valid_unit_collection(usys)) {
@@ -2203,10 +2487,10 @@ bool BKE_unit_replace_string(
   bool changed = false;
 
   /* Fix cases like "-1m50cm" which would evaluate to -0.5m without this. */
-  changed |= unit_distribute_negatives(str, str_maxncpy);
+  changed |= unit_distribute_negatives(str);
 
   /* Try to find a default unit from current or previous string. */
-  const bUnitDef *default_unit = unit_detect_from_str(usys, str, str_prev);
+  const bUnitDef *default_unit = unit_detect_from_str(usys, str.data(), str_prev);
 
   /* We apply the default unit to the whole expression (default unit is now the reference
    * '1.0' one). */
@@ -2214,8 +2498,8 @@ bool BKE_unit_replace_string(
 
   /* Apply the default unit on the whole expression, this allows to handle nasty cases like
    * '2+2in'. */
-  if (SNPRINTF(str_tmp, "(%s)*%.9g", str, default_unit->scalar) < sizeof(str_tmp)) {
-    BLI_strncpy(str, str_tmp, str_maxncpy);
+  if (SNPRINTF(str_tmp, "(%s)*%.9g", str.data(), default_unit->scalar) < sizeof(str_tmp)) {
+    STRNCPY(str, str_tmp);
   }
   else {
     /* BLI_snprintf would not fit into str_tmp, can't do much in this case.
@@ -2225,7 +2509,7 @@ bool BKE_unit_replace_string(
 
   for (const bUnitDef *unit = usys->units; unit->name; unit++) {
     /* In case there are multiple instances. */
-    while (unit_replace(str, str_maxncpy, str_tmp, scale_pref_base, unit)) {
+    while (unit_replace(str, str_tmp, scale_pref_base, unit)) {
       changed = true;
     }
   }
@@ -2247,7 +2531,7 @@ bool BKE_unit_replace_string(
     for (const bUnitDef *unit = usys_iter->units; unit->name; unit++) {
       int ofs = 0;
       /* In case there are multiple instances. */
-      while ((ofs = unit_replace(str + ofs, str_maxncpy - ofs, str_tmp, scale_pref_base, unit))) {
+      while ((ofs = unit_replace(str.drop_front(ofs), str_tmp, scale_pref_base, unit))) {
         changed = true;
       }
     }
@@ -2258,7 +2542,7 @@ bool BKE_unit_replace_string(
    * "1*1# 3*100# * 3"  ->  "1*1+ 3*100  * 3"
    */
   {
-    char *str_found = str;
+    char *str_found = str.data();
 
     while ((str_found = strchr(str_found, SEP_CHR))) {
       bool op_found = false;
@@ -2280,12 +2564,12 @@ bool BKE_unit_replace_string(
   return changed;
 }
 
-void BKE_unit_name_to_alt(char *str, int str_maxncpy, const char *orig_str, int system, int type)
+void BKE_unit_name_to_alt(MutableCStr str, const char *orig_str, int system, int type)
 {
   const bUnitCollection *usys = unit_get_system(system, type);
 
   /* Find and substitute all units. */
-  for (const bUnitDef *unit = usys->units; unit->name && (str_maxncpy > 0); unit++) {
+  for (const bUnitDef *unit = usys->units; unit->name && !str.is_empty(); unit++) {
     if (unit->name_alt == nullptr) {
       continue;
     }
@@ -2298,27 +2582,25 @@ void BKE_unit_name_to_alt(char *str, int str_maxncpy, const char *orig_str, int 
     int offset = int(found - orig_str);
 
     /* Copy everything before the unit. */
-    if (offset < str_maxncpy) {
-      memcpy(str, orig_str, offset);
+    if (offset < str.size()) {
+      memcpy(str.data(), orig_str, offset);
     }
     else {
-      BLI_strncpy(str, orig_str, str_maxncpy);
-      offset = str_maxncpy;
+      STRNCPY(str, orig_str);
+      offset = str.size();
     }
 
-    str += offset;
+    str = str.drop_front(offset);
     orig_str += offset + strlen(unit->name_short);
-    str_maxncpy -= offset;
 
     /* Print the alt_name. */
-    const int len_name = BLI_strncpy_rlen(str, unit->name_alt, str_maxncpy);
-    BLI_assert(len_name < str_maxncpy);
-    str += len_name;
-    str_maxncpy -= len_name;
+    const int len_name = STRNCPY_RLEN(str, unit->name_alt);
+    BLI_assert(len_name < str.size());
+    str = str.drop_front(len_name);
   }
 
   /* Finally copy the rest of the string. */
-  BLI_strncpy(str, orig_str, str_maxncpy);
+  STRNCPY(str, orig_str);
 }
 
 double BKE_unit_closest_scalar(double value, int system, int type)
@@ -2352,6 +2634,11 @@ bool BKE_unit_is_valid(int system, int type)
   return !(system < 0 || system > UNIT_SYSTEM_TOT || type < 0 || type > B_UNIT_TYPE_TOT);
 }
 
+bool BKE_unit_system_has_type(int system, int type)
+{
+  return unit_get_system(system, type) != nullptr;
+}
+
 void BKE_unit_system_get(int system, int type, void const **r_usys_pt, int *r_len)
 {
   const bUnitCollection *usys = unit_get_system(system, type);
@@ -2367,12 +2654,22 @@ void BKE_unit_system_get(int system, int type, void const **r_usys_pt, int *r_le
 
 int BKE_unit_base_get(const void *usys_pt)
 {
-  return ((bUnitCollection *)usys_pt)->base_unit;
+  return (static_cast<bUnitCollection *>(const_cast<void *>(usys_pt)))->base_unit;
 }
 
 int BKE_unit_base_of_type_get(int system, int type)
 {
   return unit_get_system(system, type)->base_unit;
+}
+
+int BKE_preffered_unit_of_type_or_base_get(const UnitSettings &settings, int type)
+{
+  PreferredUnits units = preferred_units_from_UnitSettings(settings);
+  const int unit_index = get_preferred_display_unit_index_if_used(type, units);
+  if (unit_index == -1) {
+    return BKE_unit_base_of_type_get(units.system, type);
+  }
+  return unit_index;
 }
 
 const char *BKE_unit_name_get(const void *usys_pt, int index)
@@ -2386,6 +2683,12 @@ const char *BKE_unit_display_name_get(const void *usys_pt, int index)
   const bUnitCollection *usys = static_cast<const bUnitCollection *>(usys_pt);
   BLI_assert(uint(index) < uint(usys->length));
   return usys->units[index].name_display;
+}
+const char *BKE_unit_display_name_short_get(const void *usys_pt, int index)
+{
+  const bUnitCollection *usys = static_cast<const bUnitCollection *>(usys_pt);
+  BLI_assert(uint(index) < uint(usys->length));
+  return usys->units[index].name_short;
 }
 const char *BKE_unit_identifier_get(const void *usys_pt, int index)
 {
@@ -2411,3 +2714,28 @@ bool BKE_unit_is_suppressed(const void *usys_pt, int index)
   BLI_assert(uint(index) < uint(usys->length));
   return (usys->units[index].flag & B_UNIT_DEF_SUPPRESS) != 0;
 }
+
+bool BKE_unit_is_adaptive(const UnitSettings &settings, int type)
+{
+  PreferredUnits units = preferred_units_from_UnitSettings(settings);
+  return is_unit_adaptive(type, units);
+}
+
+UnitConversion BKE_unit_preferred_conversion_get(const UnitSettings &settings, int unit_type)
+{
+  const PreferredUnits units = preferred_units_from_UnitSettings(settings);
+  const bUnitCollection *usys = unit_get_system(units.system, unit_type);
+
+  if (!is_valid_unit_collection(usys)) {
+    return {};
+  }
+
+  const bUnitDef *unit = get_preferred_display_unit_if_used(unit_type, units);
+  if (unit == nullptr) {
+    /* The preferred unit is adaptive, which picks a unit per value at display time. */
+    unit = unit_default(usys);
+  }
+  return {unit->scalar, unit->bias};
+}
+
+}  // namespace blender

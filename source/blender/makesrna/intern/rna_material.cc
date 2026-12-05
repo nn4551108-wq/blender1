@@ -11,13 +11,13 @@
 
 #include "DNA_material_types.h"
 #include "DNA_mesh_types.h"
-#include "DNA_texture_types.h"
 
-#include "BLI_math_rotation.h"
+#include "BLI_math_rotation_c.hh"
 
 #include "BLT_translation.hh"
 
 #include "BKE_customdata.hh"
+#include "BKE_image.hh"
 
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
@@ -26,6 +26,8 @@
 
 #include "WM_api.hh"
 #include "WM_types.hh"
+
+namespace blender {
 
 const EnumPropertyItem rna_enum_ramp_blend_items[] = {
     {MA_RAMP_BLEND, "MIX", 0, "Mix", ""},
@@ -55,28 +57,37 @@ const EnumPropertyItem rna_enum_ramp_blend_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
+}
+
 #ifdef RNA_RUNTIME
 
 #  include "MEM_guardedalloc.h"
 
 #  include "DNA_gpencil_legacy_types.h"
+#  include "DNA_meshdata_types.h"
 #  include "DNA_node_types.h"
 #  include "DNA_object_types.h"
 #  include "DNA_screen_types.h"
 #  include "DNA_space_types.h"
 
+#  include "BLI_string_utf8.hh"
+
+#  include "BKE_attribute.h"
 #  include "BKE_attribute.hh"
 #  include "BKE_colorband.hh"
 #  include "BKE_context.hh"
-#  include "BKE_gpencil_legacy.h"
+#  include "BKE_editmesh.hh"
 #  include "BKE_grease_pencil.hh"
+#  include "BKE_lib_id.hh"
 #  include "BKE_main.hh"
-#  include "BKE_material.h"
+#  include "BKE_material.hh"
+#  include "BKE_mesh.hh"
+#  include "BKE_mesh_types.hh"
 #  include "BKE_node.hh"
 #  include "BKE_paint.hh"
 #  include "BKE_scene.hh"
 #  include "BKE_texture.h"
-#  include "BKE_workspace.h"
+#  include "BKE_workspace.hh"
 
 #  include "DEG_depsgraph.hh"
 #  include "DEG_depsgraph_build.hh"
@@ -86,9 +97,14 @@ const EnumPropertyItem rna_enum_ramp_blend_items[] = {
 #  include "ED_node.hh"
 #  include "ED_screen.hh"
 
+/* Stroke and Fill - Alpha Visibility Threshold */
+#  define GPENCIL_ALPHA_OPACITY_THRESH 0.001f
+
+namespace blender {
+
 static void rna_Material_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Material *ma = (Material *)ptr->owner_id;
+  Material *ma = id_cast<Material *>(ptr->owner_id);
 
   DEG_id_tag_update(&ma->id, ID_RECALC_SHADING);
   WM_main_add_notifier(NC_MATERIAL | ND_SHADING, ma);
@@ -96,26 +112,20 @@ static void rna_Material_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA 
 
 static void rna_Material_update_previews(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Material *ma = (Material *)ptr->owner_id;
+  Material *ma = id_cast<Material *>(ptr->owner_id);
 
   WM_main_add_notifier(NC_MATERIAL | ND_SHADING_PREVIEW, ma);
 }
 
 static void rna_MaterialGpencil_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  Material *ma = (Material *)ptr->owner_id;
+  Material *ma = id_cast<Material *>(ptr->owner_id);
   rna_Material_update(bmain, scene, ptr);
 
   /* Need set all caches as dirty. */
-  for (Object *ob = static_cast<Object *>(bmain->objects.first); ob;
-       ob = static_cast<Object *>(ob->id.next))
-  {
-    if (ob->type == OB_GPENCIL_LEGACY) {
-      bGPdata *gpd = (bGPdata *)ob->data;
-      DEG_id_tag_update(&gpd->id, ID_RECALC_GEOMETRY);
-    }
+  for (Object *ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
     if (ob->type == OB_GREASE_PENCIL) {
-      GreasePencil &grease_pencil = *static_cast<GreasePencil *>(ob->data);
+      GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob->data);
       DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
     }
   }
@@ -125,7 +135,7 @@ static void rna_MaterialGpencil_update(Main *bmain, Scene *scene, PointerRNA *pt
 
 static void rna_MaterialLineArt_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Material *ma = (Material *)ptr->owner_id;
+  Material *ma = id_cast<Material *>(ptr->owner_id);
   /* Need to tag geometry for line art modifier updates. */
   DEG_id_tag_update(&ma->id, ID_RECALC_GEOMETRY);
   WM_main_add_notifier(NC_MATERIAL | ND_SHADING_DRAW, ma);
@@ -138,7 +148,7 @@ static std::optional<std::string> rna_MaterialLineArt_path(const PointerRNA * /*
 
 static void rna_Material_draw_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Material *ma = (Material *)ptr->owner_id;
+  Material *ma = id_cast<Material *>(ptr->owner_id);
 
   DEG_id_tag_update(&ma->id, ID_RECALC_SHADING);
   WM_main_add_notifier(NC_MATERIAL | ND_SHADING_DRAW, ma);
@@ -146,21 +156,32 @@ static void rna_Material_draw_update(Main * /*bmain*/, Scene * /*scene*/, Pointe
 
 static void rna_Material_texpaint_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Material *ma = (Material *)ptr->data;
-  rna_iterator_array_begin(
-      iter, (void *)ma->texpaintslot, sizeof(TexPaintSlot), ma->tot_slots, 0, nullptr);
+  Material *ma = static_cast<Material *>(ptr->data);
+  rna_iterator_array_begin(iter,
+                           ptr,
+                           static_cast<void *>(ma->texpaintslot),
+                           sizeof(TexPaintSlot),
+                           ma->tot_slots,
+                           0,
+                           nullptr);
 }
 
 static void rna_Material_active_paint_texture_index_update(bContext *C, PointerRNA *ptr)
 {
   Main *bmain = CTX_data_main(C);
-  Material *ma = (Material *)ptr->owner_id;
+  Material *ma = id_cast<Material *>(ptr->owner_id);
 
-  if (ma->use_nodes && ma->nodetree) {
-    bNode *node = BKE_texpaint_slot_material_find_node(ma, ma->paint_active_slot);
+  if (ma->nodetree) {
+    std::pair<bNodeTree *, bNode *> found = BKE_texpaint_slot_material_find_node(
+        ma, ma->paint_active_slot);
 
-    if (node) {
-      nodeSetActive(ma->nodetree, node);
+    if (found.second) {
+      BLI_assert(found.first != nullptr);
+      bke::node_set_active(*found.first, *found.second);
+      /* Tag nodetree for viewport update (if node is found in a nested group). */
+      if (ma->nodetree != found.first) {
+        DEG_id_tag_update(&found.first->id, ID_RECALC_SYNC_TO_EVAL);
+      }
     }
   }
 
@@ -172,14 +193,20 @@ static void rna_Material_active_paint_texture_index_update(bContext *C, PointerR
     }
 
     /* For compatibility reasons with vertex paint we activate the color attribute. */
-    if (slot->attribute_name) {
+    if (const char *name = slot->attribute_name) {
       Object *ob = CTX_data_active_object(C);
       if (ob != nullptr && ob->type == OB_MESH) {
-        Mesh *mesh = static_cast<Mesh *>(ob->data);
-        const CustomDataLayer *layer = BKE_id_attributes_color_find(&mesh->id,
-                                                                    slot->attribute_name);
-        if (layer != nullptr) {
-          BKE_id_attributes_active_color_set(&mesh->id, layer->name);
+        Mesh *mesh = id_cast<Mesh *>(ob->data);
+        if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
+          if (const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name)) {
+            BKE_id_attributes_active_color_set(&mesh->id, name);
+          }
+        }
+        else {
+          const bke::AttributeAccessor attributes = mesh->attributes();
+          if (bke::mesh::is_color_attribute(attributes.lookup_meta_data(name))) {
+            BKE_id_attributes_active_color_set(&mesh->id, name);
+          }
         }
         DEG_id_tag_update(&ob->id, 0);
         WM_main_add_notifier(NC_GEOM | ND_DATA, &ob->id);
@@ -191,18 +218,68 @@ static void rna_Material_active_paint_texture_index_update(bContext *C, PointerR
   WM_main_add_notifier(NC_MATERIAL | ND_SHADING, ma);
 }
 
-static void rna_Material_use_nodes_update(bContext *C, PointerRNA *ptr)
+static int rna_Material_blend_method_get(PointerRNA *ptr)
 {
-  Material *ma = (Material *)ptr->data;
-  Main *bmain = CTX_data_main(C);
-
-  if (ma->use_nodes && ma->nodetree == nullptr) {
-    ED_node_shader_default(C, &ma->id);
+  Material *material = id_cast<Material *>(ptr->owner_id);
+  switch (material->surface_render_method) {
+    case MA_SURFACE_METHOD_DEFERRED:
+      return MA_BM_HASHED;
+    case MA_SURFACE_METHOD_FORWARD:
+      return MA_BM_BLEND;
   }
+  return MA_BM_HASHED;
+}
 
-  DEG_id_tag_update(&ma->id, ID_RECALC_SYNC_TO_EVAL);
-  DEG_relations_tag_update(bmain);
-  rna_Material_draw_update(bmain, CTX_data_scene(C), ptr);
+static void rna_Material_blend_method_set(PointerRNA *ptr, int new_blend_method)
+{
+  Material *material = id_cast<Material *>(ptr->owner_id);
+  switch (new_blend_method) {
+    case MA_BM_SOLID:
+    case MA_BM_CLIP:
+    case MA_BM_HASHED:
+      material->surface_render_method = MA_SURFACE_METHOD_DEFERRED;
+      break;
+    case MA_BM_BLEND:
+      material->surface_render_method = MA_SURFACE_METHOD_FORWARD;
+      break;
+  }
+}
+
+static void rna_Material_render_method_set(PointerRNA *ptr, int new_render_method)
+{
+  Material *material = id_cast<Material *>(ptr->owner_id);
+  material->surface_render_method = eMaterial_SurfaceRenderMethod(new_render_method);
+
+  /* Still sets the legacy property for forward compatibility. */
+  switch (new_render_method) {
+    case MA_SURFACE_METHOD_DEFERRED:
+      material->blend_method = MA_BM_HASHED;
+      break;
+    case MA_SURFACE_METHOD_FORWARD:
+      material->blend_method = MA_BM_BLEND;
+      break;
+  }
+}
+static void rna_Material_transparent_shadow_set(PointerRNA *ptr, bool new_value)
+{
+  Material *material = id_cast<Material *>(ptr->owner_id);
+  SET_FLAG_FROM_TEST(material->blend_flag, new_value, MA_BL_TRANSPARENT_SHADOW);
+  /* Still sets the legacy property for forward compatibility. */
+  material->blend_shadow = new_value ? MA_BS_HASHED : MA_BS_SOLID;
+}
+
+static bool rna_Material_use_nodes_get(PointerRNA * /*ptr*/)
+{
+  /* #use_nodes is deprecated. All materials now use nodes. */
+  return true;
+}
+
+static void rna_Material_use_nodes_set(PointerRNA * /*ptr*/, bool /*new_value*/)
+{
+  /* #use_nodes is deprecated. Setting the property has no effect.
+   * Note: Users will get a warning through the RNA deprecation warning, so no need to log a
+   * warning here. */
+  return;
 }
 
 MTex *rna_mtex_texture_slots_add(ID *self_id, bContext *C, ReportList *reports)
@@ -254,8 +331,8 @@ void rna_mtex_texture_slots_clear(ID *self_id, bContext *C, ReportList *reports,
   }
 
   if (mtex_ar[index]) {
-    id_us_min((ID *)mtex_ar[index]->tex);
-    MEM_freeN(mtex_ar[index]);
+    id_us_min(id_cast<ID *>(mtex_ar[index]->tex));
+    MEM_delete(mtex_ar[index]);
     mtex_ar[index] = nullptr;
     DEG_id_tag_update(self_id, 0);
   }
@@ -266,7 +343,7 @@ void rna_mtex_texture_slots_clear(ID *self_id, bContext *C, ReportList *reports,
 
 static void rna_TexPaintSlot_uv_layer_get(PointerRNA *ptr, char *value)
 {
-  TexPaintSlot *data = (TexPaintSlot *)(ptr->data);
+  TexPaintSlot *data = static_cast<TexPaintSlot *>(ptr->data);
 
   if (data->uvname != nullptr) {
     strcpy(value, data->uvname);
@@ -278,22 +355,22 @@ static void rna_TexPaintSlot_uv_layer_get(PointerRNA *ptr, char *value)
 
 static int rna_TexPaintSlot_uv_layer_length(PointerRNA *ptr)
 {
-  TexPaintSlot *data = (TexPaintSlot *)(ptr->data);
+  TexPaintSlot *data = static_cast<TexPaintSlot *>(ptr->data);
   return data->uvname == nullptr ? 0 : strlen(data->uvname);
 }
 
 static void rna_TexPaintSlot_uv_layer_set(PointerRNA *ptr, const char *value)
 {
-  TexPaintSlot *data = (TexPaintSlot *)(ptr->data);
+  TexPaintSlot *data = static_cast<TexPaintSlot *>(ptr->data);
 
   if (data->uvname != nullptr) {
-    BLI_strncpy_utf8(data->uvname, value, 64);
+    BLI_strncpy_utf8(data->uvname, value, MAX_CUSTOMDATA_LAYER_NAME_NO_PREFIX);
   }
 }
 
 static void rna_TexPaintSlot_name_get(PointerRNA *ptr, char *value)
 {
-  TexPaintSlot *data = (TexPaintSlot *)(ptr->data);
+  TexPaintSlot *data = static_cast<TexPaintSlot *>(ptr->data);
 
   if (data->ima != nullptr) {
     strcpy(value, data->ima->id.name + 2);
@@ -310,7 +387,7 @@ static void rna_TexPaintSlot_name_get(PointerRNA *ptr, char *value)
 
 static int rna_TexPaintSlot_name_length(PointerRNA *ptr)
 {
-  TexPaintSlot *data = (TexPaintSlot *)(ptr->data);
+  TexPaintSlot *data = static_cast<TexPaintSlot *>(ptr->data);
   if (data->ima != nullptr) {
     return strlen(data->ima->id.name) - 2;
   }
@@ -323,7 +400,7 @@ static int rna_TexPaintSlot_name_length(PointerRNA *ptr)
 
 static int rna_TexPaintSlot_icon_get(PointerRNA *ptr)
 {
-  TexPaintSlot *data = (TexPaintSlot *)(ptr->data);
+  TexPaintSlot *data = static_cast<TexPaintSlot *>(ptr->data);
   if (data->ima != nullptr) {
     return ICON_IMAGE;
   }
@@ -336,7 +413,7 @@ static int rna_TexPaintSlot_icon_get(PointerRNA *ptr)
 
 static bool rna_is_grease_pencil_get(PointerRNA *ptr)
 {
-  Material *ma = (Material *)ptr->data;
+  Material *ma = static_cast<Material *>(ptr->data);
   if (ma->gp_style != nullptr) {
     return true;
   }
@@ -344,13 +421,47 @@ static bool rna_is_grease_pencil_get(PointerRNA *ptr)
   return false;
 }
 
-static void rna_gpcolordata_uv_update(Main *bmain, Scene *scene, PointerRNA *ptr)
+static void rna_grease_pencil_stroke_style_set(PointerRNA *ptr, int value)
 {
-  /* update all uv strokes of this color */
-  Material *ma = (Material *)ptr->owner_id;
-  ED_gpencil_update_color_uv(bmain, ma);
+  MaterialGPencilStyle *pcolor = static_cast<MaterialGPencilStyle *>(ptr->data);
+  pcolor->stroke_style = eMaterialGPencilStyle_StrokeStyle(value);
 
-  rna_MaterialGpencil_update(bmain, scene, ptr);
+  if ((pcolor->stroke_style == GP_MATERIAL_STROKE_STYLE_TEXTURE) &&
+      pcolor->stroke_iuser == nullptr)
+  {
+    pcolor->stroke_iuser = MEM_new<ImageUser>("stroke image user");
+    pcolor->stroke_iuser->flag |= IMA_ANIM_ALWAYS;
+    pcolor->stroke_iuser->frames = 100;
+    pcolor->stroke_iuser->sfra = 1;
+  }
+}
+
+static void rna_grease_pencil_fill_style_set(PointerRNA *ptr, int value)
+{
+  MaterialGPencilStyle *pcolor = static_cast<MaterialGPencilStyle *>(ptr->data);
+  pcolor->fill_style = eMaterialGPencilStyle_FillStyle(value);
+
+  if ((pcolor->fill_style == GP_MATERIAL_FILL_STYLE_GRADIENT) && pcolor->gradient == nullptr) {
+    pcolor->gradient = BKE_colorband_add(true);
+  }
+
+  if ((pcolor->fill_style == GP_MATERIAL_FILL_STYLE_TEXTURE) && pcolor->fill_iuser == nullptr) {
+    pcolor->fill_iuser = MEM_new<ImageUser>("fill image user");
+    pcolor->fill_iuser->flag |= IMA_ANIM_ALWAYS;
+    pcolor->fill_iuser->frames = 100;
+    pcolor->fill_iuser->sfra = 1;
+  }
+}
+
+static PointerRNA rna_grease_pencil_gradient_get(PointerRNA *ptr)
+{
+  MaterialGPencilStyle *pcolor = static_cast<MaterialGPencilStyle *>(ptr->data);
+
+  if (pcolor->gradient == nullptr) {
+    pcolor->gradient = BKE_colorband_add(true);
+  }
+
+  return RNA_pointer_create_discrete(ptr->owner_id, RNA_ColorRamp, pcolor->gradient);
 }
 
 static std::optional<std::string> rna_GpencilColorData_path(const PointerRNA * /*ptr*/)
@@ -366,7 +477,7 @@ static bool rna_GpencilColorData_is_stroke_visible_get(PointerRNA *ptr)
 
 static bool rna_GpencilColorData_is_fill_visible_get(PointerRNA *ptr)
 {
-  MaterialGPencilStyle *pcolor = (MaterialGPencilStyle *)ptr->data;
+  MaterialGPencilStyle *pcolor = static_cast<MaterialGPencilStyle *>(ptr->data);
   return ((pcolor->fill_rgba[3] > GPENCIL_ALPHA_OPACITY_THRESH) || (pcolor->fill_style > 0));
 }
 
@@ -377,22 +488,28 @@ static void rna_GpencilColorData_stroke_image_set(PointerRNA *ptr,
   MaterialGPencilStyle *pcolor = static_cast<MaterialGPencilStyle *>(ptr->data);
   ID *id = static_cast<ID *>(value.data);
 
+  id_us_min(id_cast<ID *>(pcolor->sima));
   id_us_plus(id);
-  pcolor->sima = (Image *)id;
+  pcolor->sima = id_cast<Image *>(id);
 }
 
 static void rna_GpencilColorData_fill_image_set(PointerRNA *ptr,
                                                 PointerRNA value,
                                                 ReportList * /*reports*/)
 {
-  MaterialGPencilStyle *pcolor = (MaterialGPencilStyle *)ptr->data;
+  MaterialGPencilStyle *pcolor = static_cast<MaterialGPencilStyle *>(ptr->data);
   ID *id = static_cast<ID *>(value.data);
 
+  id_us_min(id_cast<ID *>(pcolor->ima));
   id_us_plus(id);
-  pcolor->ima = (Image *)id;
+  pcolor->ima = id_cast<Image *>(id);
 }
 
+}  // namespace blender
+
 #else
+
+namespace blender {
 
 static void rna_def_material_display(StructRNA *srna)
 {
@@ -403,6 +520,10 @@ static void rna_def_material_display(StructRNA *srna)
   RNA_def_property_array(prop, 4);
   RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Diffuse Color", "Diffuse color of the material");
+  /* See #82514 for details, for now re-define defaults here. Keep in sync with
+   * #DNA_material_defaults.h */
+  static const float diffuse_color_default[4] = {0.8f, 0.8f, 0.8f, 1.0f};
+  RNA_def_property_float_array_default(prop, diffuse_color_default);
   RNA_def_property_update(prop, 0, "rna_Material_draw_update");
 
   prop = RNA_def_property(srna, "specular_color", PROP_FLOAT, PROP_COLOR);
@@ -454,7 +575,7 @@ static void rna_def_material_greasepencil(BlenderRNA *brna)
   PropertyRNA *prop;
 
   /* mode type styles */
-  static EnumPropertyItem gpcolordata_mode_types_items[] = {
+  static const EnumPropertyItem gpcolordata_mode_types_items[] = {
       {GP_MATERIAL_MODE_LINE, "LINE", 0, "Line", "Draw strokes using a continuous line"},
       {GP_MATERIAL_MODE_DOT, "DOTS", 0, "Dots", "Draw strokes using separated dots"},
       {GP_MATERIAL_MODE_SQUARE, "BOX", 0, "Squares", "Draw strokes using separated squares"},
@@ -462,14 +583,14 @@ static void rna_def_material_greasepencil(BlenderRNA *brna)
   };
 
   /* stroke styles */
-  static EnumPropertyItem stroke_style_items[] = {
+  static const EnumPropertyItem stroke_style_items[] = {
       {GP_MATERIAL_STROKE_STYLE_SOLID, "SOLID", 0, "Solid", "Draw strokes with solid color"},
       {GP_MATERIAL_STROKE_STYLE_TEXTURE, "TEXTURE", 0, "Texture", "Draw strokes using texture"},
       {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* fill styles */
-  static EnumPropertyItem fill_style_items[] = {
+  static const EnumPropertyItem fill_style_items[] = {
       {GP_MATERIAL_FILL_STYLE_SOLID, "SOLID", 0, "Solid", "Fill area with solid color"},
       {GP_MATERIAL_FILL_STYLE_GRADIENT,
        "GRADIENT",
@@ -480,13 +601,13 @@ static void rna_def_material_greasepencil(BlenderRNA *brna)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  static EnumPropertyItem fill_gradient_items[] = {
+  static const EnumPropertyItem fill_gradient_items[] = {
       {GP_MATERIAL_GRADIENT_LINEAR, "LINEAR", 0, "Linear", "Fill area with gradient color"},
       {GP_MATERIAL_GRADIENT_RADIAL, "RADIAL", 0, "Radial", "Fill area with radial gradient"},
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  static EnumPropertyItem alignment_draw_items[] = {
+  static const EnumPropertyItem alignment_draw_items[] = {
       {GP_MATERIAL_FOLLOW_PATH,
        "PATH",
        0,
@@ -501,15 +622,35 @@ static void rna_def_material_greasepencil(BlenderRNA *brna)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
+  static EnumPropertyItem placement_mode_items[] = {
+      {GP_MATERIAL_PLACEMENT_COUNT,
+       "COUNT",
+       0,
+       "Count",
+       "Place dots evenly along each segment of the stroke"},
+      {GP_MATERIAL_PLACEMENT_RADIUS,
+       "RADIUS",
+       0,
+       "Radius",
+       "Place dots evenly with respect to radius"},
+      {GP_MATERIAL_PLACEMENT_DENSITY,
+       "DENSITY",
+       0,
+       "Density",
+       "Place dots evenly along the length of the stroke"},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+
   srna = RNA_def_struct(brna, "MaterialGPencilStyle", nullptr);
   RNA_def_struct_sdna(srna, "MaterialGPencilStyle");
   RNA_def_struct_ui_text(srna, "Grease Pencil Color", "");
   RNA_def_struct_path_func(srna, "rna_GpencilColorData_path");
 
   prop = RNA_def_property(srna, "color", PROP_FLOAT, PROP_COLOR);
-  RNA_def_property_range(prop, 0.0, 1.0);
   RNA_def_property_float_sdna(prop, nullptr, "stroke_rgba");
   RNA_def_property_array(prop, 4);
+  RNA_def_property_range(prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 0.1f, 3);
   RNA_def_property_ui_text(prop, "Color", "");
   RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
 
@@ -517,7 +658,8 @@ static void rna_def_material_greasepencil(BlenderRNA *brna)
   prop = RNA_def_property(srna, "fill_color", PROP_FLOAT, PROP_COLOR);
   RNA_def_property_float_sdna(prop, nullptr, "fill_rgba");
   RNA_def_property_array(prop, 4);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 0.1f, 3);
   RNA_def_property_ui_text(prop, "Fill Color", "Color for filling region bounded by each stroke");
   RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
 
@@ -525,8 +667,20 @@ static void rna_def_material_greasepencil(BlenderRNA *brna)
   prop = RNA_def_property(srna, "mix_color", PROP_FLOAT, PROP_COLOR);
   RNA_def_property_float_sdna(prop, nullptr, "mix_rgba");
   RNA_def_property_array(prop, 4);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 0.1f, 3);
   RNA_def_property_ui_text(prop, "Mix Color", "Color for mixing with primary filling color");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+  RNA_def_property_deprecated(
+      prop, "Unused but kept for compatibility with older versions of Blender.", 503, 600);
+
+  /* Gradient */
+  prop = RNA_def_property(srna, "gradient", PROP_POINTER, PROP_NEVER_NULL);
+  RNA_def_property_pointer_sdna(prop, nullptr, "gradient");
+  RNA_def_property_pointer_funcs(
+      prop, "rna_grease_pencil_gradient_get", nullptr, nullptr, nullptr);
+  RNA_def_property_struct_type(prop, "ColorRamp");
+  RNA_def_property_ui_text(prop, "Gradient", "");
   RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
 
   /* Mix factor */
@@ -570,7 +724,7 @@ static void rna_def_material_greasepencil(BlenderRNA *brna)
   RNA_def_property_float_sdna(prop, nullptr, "texture_pixsize");
   RNA_def_property_range(prop, 1, 5000);
   RNA_def_property_ui_text(prop, "UV Factor", "Texture Pixel Size factor along the stroke");
-  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_gpcolordata_uv_update");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
 
   /* Flags */
   prop = RNA_def_property(srna, "hide", PROP_BOOLEAN, PROP_NONE);
@@ -602,6 +756,8 @@ static void rna_def_material_greasepencil(BlenderRNA *brna)
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", GP_MATERIAL_FLIP_FILL);
   RNA_def_property_ui_text(prop, "Flip", "Flip filling colors");
   RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+  RNA_def_property_deprecated(
+      prop, "Unused but kept for compatibility with older versions of Blender.", 503, 600);
 
   prop = RNA_def_property(srna, "use_overlap_strokes", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", GP_MATERIAL_DISABLE_STENCIL);
@@ -625,11 +781,15 @@ static void rna_def_material_greasepencil(BlenderRNA *brna)
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", GP_MATERIAL_STROKE_SHOW);
   RNA_def_property_ui_text(prop, "Show Stroke", "Show stroke lines of this material");
   RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+  RNA_def_property_deprecated(
+      prop, "Unused but kept for compatibility with older versions of Blender.", 501, 600);
 
   prop = RNA_def_property(srna, "show_fill", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", GP_MATERIAL_FILL_SHOW);
   RNA_def_property_ui_text(prop, "Show Fill", "Show stroke fills of this material");
   RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+  RNA_def_property_deprecated(
+      prop, "Unused but kept for compatibility with older versions of Blender.", 501, 600);
 
   /* Mode to align Dots and Boxes to drawing path and object rotation */
   prop = RNA_def_property(srna, "alignment_mode", PROP_ENUM, PROP_NONE);
@@ -645,16 +805,120 @@ static void rna_def_material_greasepencil(BlenderRNA *brna)
   RNA_def_property_float_default(prop, 0.0f);
   RNA_def_property_range(prop, -DEG2RADF(90.0f), DEG2RADF(90.0f));
   RNA_def_property_ui_range(prop, -DEG2RADF(90.0f), DEG2RADF(90.0f), 10, 3);
-  RNA_def_property_ui_text(prop,
-                           "Rotation",
-                           "Additional rotation applied to dots and square texture of strokes. "
-                           "Only applies in texture shading mode");
+  RNA_def_property_ui_text(
+      prop, "Rotation", "Additional rotation applied to dots and square texture of strokes");
   RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
 
-  /* pass index for future compositing and editing tools */
+  /* Placement mode for Dots and Squares. */
+  prop = RNA_def_property(srna, "placement_mode", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_bitflag_sdna(prop, nullptr, "placement_mode");
+  RNA_def_property_enum_items(prop, placement_mode_items);
+  RNA_def_property_enum_default(prop, GP_MATERIAL_PLACEMENT_RADIUS);
+  RNA_def_property_ui_text(
+      prop, "Placement", "Defines how Dots or Squares are placed along strokes");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+
+  /* Placement count. */
+  prop = RNA_def_property(srna, "placement_count", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "placement_count");
+  RNA_def_property_range(prop, 1, INT_MAX);
+  RNA_def_property_ui_text(prop, "Count", "Number of dots placed per segment");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+
+  /* Placement radius factor. */
+  prop = RNA_def_property(srna, "placement_radius_spacing", PROP_FLOAT, PROP_PERCENTAGE);
+  RNA_def_property_float_sdna(prop, nullptr, "placement_radius_spacing");
+  RNA_def_property_float_default(prop, 100.0f);
+  RNA_def_property_range(prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(prop, 1.0f, 200.0f, 10, 0);
+  RNA_def_property_ui_text(
+      prop, "Spacing", "Spacing between dots as a percentage of the diameter");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+
+  /* Placement density. */
+  prop = RNA_def_property(srna, "placement_density", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "placement_density");
+  RNA_def_property_float_default(prop, 10.0f);
+  RNA_def_property_range(prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_text(prop, "Density", "Density of dots along the stroke");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+
+  /* Use Randomization. */
+  prop = RNA_def_property(srna, "use_randomization", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", GP_MATERIAL_USE_DOTS_RANDOMIZATION);
+  RNA_def_property_ui_text(prop, "Randomization", "Use material randomization");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+
+  /* Random Size. */
+  prop = RNA_def_property(srna, "random_size_factor", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "random_size_factor");
+  RNA_def_property_float_default(prop, 0.0f);
+  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_ui_text(prop, "Size", "Randomize the size");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+
+  /* Random Strength. */
+  prop = RNA_def_property(srna, "random_strength_factor", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "random_strength_factor");
+  RNA_def_property_float_default(prop, 0.0f);
+  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_ui_text(prop, "Strength", "Randomize strength");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+
+  /* Random Rotation. */
+  prop = RNA_def_property(srna, "random_rotation_factor", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "random_rotation_factor");
+  RNA_def_property_float_default(prop, 0.0f);
+  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_ui_text(prop, "Rotation", "Randomize texture rotation");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+
+  /* Random Color Hue. */
+  prop = RNA_def_property(srna, "random_hue_factor", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "random_hue_factor");
+  RNA_def_property_float_default(prop, 0.0f);
+  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_ui_text(prop, "Hue", "Randomize color hue");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+
+  /* Random Color Saturation. */
+  prop = RNA_def_property(srna, "random_saturation_factor", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "random_saturation_factor");
+  RNA_def_property_float_default(prop, 0.0f);
+  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_ui_text(prop, "Saturation", "Randomize color saturation");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+
+  /* Random Color Value. */
+  prop = RNA_def_property(srna, "random_value_factor", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "random_value_factor");
+  RNA_def_property_float_default(prop, 0.0f);
+  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_ui_text(prop, "Value", "Randomize color value");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+
+  /* Random Noise Scale. */
+  prop = RNA_def_property(srna, "random_noise_scale", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "random_noise_scale");
+  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_range(prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(prop, 0.0f, 2.0f, 0.1f, 3);
+  RNA_def_property_ui_text(prop, "Noise Scale", "Scale the noise frequency");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+
+  /* Random Noise Seed. */
+  prop = RNA_def_property(srna, "random_noise_seed", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "random_noise_seed");
+  RNA_def_property_ui_text(prop, "Seed", "Seed for the random pattern");
+  RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+
+  /* Pass index for modifiers. */
   prop = RNA_def_property(srna, "pass_index", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_sdna(prop, nullptr, "index");
-  RNA_def_property_ui_text(prop, "Pass Index", "Index number for the \"Color Index\" pass");
+  RNA_def_property_ui_text(prop,
+                           "Pass Index",
+                           "Identifier that can be used with some modifiers to restrict their "
+                           "influence to only certain materials");
   RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
 
   /* mode type */
@@ -668,6 +932,7 @@ static void rna_def_material_greasepencil(BlenderRNA *brna)
   prop = RNA_def_property(srna, "stroke_style", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "stroke_style");
   RNA_def_property_enum_items(prop, stroke_style_items);
+  RNA_def_property_enum_funcs(prop, nullptr, "rna_grease_pencil_stroke_style_set", nullptr);
   RNA_def_property_ui_text(prop, "Stroke Style", "Select style used to draw strokes");
   RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_GPENCIL);
   RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
@@ -686,6 +951,7 @@ static void rna_def_material_greasepencil(BlenderRNA *brna)
   prop = RNA_def_property(srna, "fill_style", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "fill_style");
   RNA_def_property_enum_items(prop, fill_style_items);
+  RNA_def_property_enum_funcs(prop, nullptr, "rna_grease_pencil_fill_style_set", nullptr);
   RNA_def_property_ui_text(prop, "Fill Style", "Select style used to fill strokes");
   RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_GPENCIL);
   RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
@@ -706,6 +972,24 @@ static void rna_def_material_greasepencil(BlenderRNA *brna)
   RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Image", "");
   RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialGpencil_update");
+
+  prop = RNA_def_property(srna, "stroke_image_user", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_UNLINK);
+  RNA_def_property_pointer_sdna(prop, nullptr, "stroke_iuser");
+  RNA_def_property_ui_text(
+      prop,
+      "Stroke Image User",
+      "Parameters defining which layer, pass and frame of the stroke image is displayed");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
+
+  prop = RNA_def_property(srna, "fill_image_user", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_UNLINK);
+  RNA_def_property_pointer_sdna(prop, nullptr, "fill_iuser");
+  RNA_def_property_ui_text(
+      prop,
+      "Fill Image User",
+      "Parameters defining which layer, pass and frame of the fill image is displayed");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
 
   /* Read-only state props (for simpler UI code) */
   prop = RNA_def_property(srna, "is_stroke_visible", PROP_BOOLEAN, PROP_NONE);
@@ -739,13 +1023,11 @@ static void rna_def_material_lineart(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "use_material_mask_bits", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_default(prop, false);
-  RNA_def_property_boolean_sdna(prop, nullptr, "material_mask_bits", 1);
-  RNA_def_property_array(prop, 8);
+  RNA_def_property_boolean_bitset_array_sdna(prop, nullptr, "material_mask_bits", 1 << 0, 8);
   RNA_def_property_ui_text(prop, "Mask", "");
   RNA_def_property_update(prop, NC_GPENCIL | ND_SHADING, "rna_MaterialLineArt_update");
 
   prop = RNA_def_property(srna, "mat_occlusion", PROP_INT, PROP_NONE);
-  RNA_def_property_int_default(prop, 1);
   RNA_def_property_ui_range(prop, 0.0f, 5.0f, 1.0f, 1);
   RNA_def_property_ui_text(
       prop,
@@ -787,25 +1069,40 @@ void RNA_def_material(BlenderRNA *brna)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  static EnumPropertyItem prop_eevee_volume_isect_method_items[] = {
+  static const EnumPropertyItem prop_eevee_volume_isect_method_items[] = {
       {MA_VOLUME_ISECT_FAST,
        "FAST",
        0,
        "Fast",
        "Each face is considered as a medium interface. Gives correct results for manifold "
-       "geometry that contains no inner parts"},
+       "geometry that contains no inner parts."},
       {MA_VOLUME_ISECT_ACCURATE,
        "ACCURATE",
        0,
        "Accurate",
        "Faces are considered as medium interface only when they have different consecutive "
        "facing. Gives correct results as long as the max ray depth is not exceeded. Have "
-       "significant memory overhead compared to the fast method"},
+       "significant memory overhead compared to the fast method."},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+
+  static const EnumPropertyItem prop_eevee_thickness_method_items[] = {
+      {MA_THICKNESS_SPHERE,
+       "SPHERE",
+       0,
+       "Sphere",
+       "Approximate the object as a sphere whose diameter is equal to the thickness defined by "
+       "the node tree"},
+      {MA_THICKNESS_SLAB,
+       "SLAB",
+       0,
+       "Slab",
+       "Approximate the object as an infinite slab of thickness defined by the node tree"},
       {0, nullptr, 0, nullptr, nullptr},
   };
 
 #  if 1 /* Delete this section once we remove old eevee. */
-  static EnumPropertyItem prop_eevee_blend_items[] = {
+  static const EnumPropertyItem prop_eevee_blend_items[] = {
       {MA_BM_SOLID, "OPAQUE", 0, "Opaque", "Render surface without transparency"},
       {MA_BM_CLIP,
        "CLIP",
@@ -824,41 +1121,25 @@ void RNA_def_material(BlenderRNA *brna)
        "Render polygon transparent, depending on alpha channel of the texture"},
       {0, nullptr, 0, nullptr, nullptr},
   };
-
-  static EnumPropertyItem prop_eevee_blend_shadow_items[] = {
-      {MA_BS_NONE, "NONE", 0, "None", "Material will cast no shadow"},
-      {MA_BS_SOLID, "OPAQUE", 0, "Opaque", "Material will cast shadows without transparency"},
-      {MA_BS_CLIP,
-       "CLIP",
-       0,
-       "Alpha Clip",
-       "Use the alpha threshold to clip the visibility (binary visibility)"},
-      {MA_BS_HASHED,
-       "HASHED",
-       0,
-       "Alpha Hashed",
-       "Use noise to dither the binary visibility and use filtering to reduce the noise"},
-      {0, nullptr, 0, nullptr, nullptr},
-  };
 #  endif
 
-  static EnumPropertyItem prop_eevee_surface_render_method_items[] = {
+  static const EnumPropertyItem prop_eevee_surface_render_method_items[] = {
       {MA_SURFACE_METHOD_DEFERRED,
        "DITHERED",
        0,
        "Dithered",
        "Allows for grayscale hashed transparency, and compatible with render passes and "
-       "raytracing. Also known as deferred rendering"},
+       "raytracing. Also known as deferred rendering."},
       {MA_SURFACE_METHOD_FORWARD,
        "BLENDED",
        0,
        "Blended",
        "Allows for colored transparency, but incompatible with render passes and raytracing. Also "
-       "known as forward rendering"},
+       "known as forward rendering."},
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  static EnumPropertyItem prop_displacement_method_items[] = {
+  static const EnumPropertyItem prop_displacement_method_items[] = {
       {MA_DISPLACEMENT_BUMP,
        "BUMP",
        0,
@@ -889,6 +1170,8 @@ void RNA_def_material(BlenderRNA *brna)
   RNA_def_property_ui_text(prop,
                            "Surface Render Method",
                            "Controls the blending and the compatibility with certain features");
+  /* Setter function for forward compatibility. */
+  RNA_def_property_enum_funcs(prop, nullptr, "rna_Material_render_method_set", nullptr);
   RNA_def_property_update(prop, 0, "rna_Material_draw_update");
 
   prop = RNA_def_property(srna, "displacement_method", PROP_ENUM, PROP_NONE);
@@ -900,14 +1183,13 @@ void RNA_def_material(BlenderRNA *brna)
   /* Blending (only Eevee for now) */
   prop = RNA_def_property(srna, "blend_method", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_items(prop, prop_eevee_blend_items);
-  RNA_def_property_ui_text(prop, "Blend Mode", "Blend Mode for Transparent Faces");
+  RNA_def_property_ui_text(
+      prop,
+      "Blend Mode",
+      "Blend Mode for Transparent Faces (Deprecated: use 'surface_render_method')");
+  RNA_def_property_enum_funcs(
+      prop, "rna_Material_blend_method_get", "rna_Material_blend_method_set", nullptr);
   RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MATERIAL);
-  RNA_def_property_update(prop, 0, "rna_Material_draw_update");
-
-  prop = RNA_def_property(srna, "shadow_method", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_sdna(prop, nullptr, "blend_shadow");
-  RNA_def_property_enum_items(prop, prop_eevee_blend_shadow_items);
-  RNA_def_property_ui_text(prop, "Shadow Mode", "Shadow mapping method");
   RNA_def_property_update(prop, 0, "rna_Material_draw_update");
 
   prop = RNA_def_property(srna, "alpha_threshold", PROP_FLOAT, PROP_FACTOR);
@@ -918,14 +1200,24 @@ void RNA_def_material(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Material_draw_update");
 #  endif
 
-  /* TODO(fclem): Should be renamed to use_transparency_overlap. */
-  prop = RNA_def_property(srna, "show_transparent_back", PROP_BOOLEAN, PROP_NONE);
+  prop = RNA_def_property(srna, "use_transparency_overlap", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_negative_sdna(prop, nullptr, "blend_flag", MA_BL_HIDE_BACKFACE);
   RNA_def_property_ui_text(prop,
-                           "Show Backface",
+                           "Use Transparency Overlap",
                            "Render multiple transparent layers "
                            "(may introduce transparency sorting problems)");
+
+#  if 1 /* This should be deleted in Blender 4.5 */
   RNA_def_property_update(prop, 0, "rna_Material_draw_update");
+  prop = RNA_def_property(srna, "show_transparent_back", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_negative_sdna(prop, nullptr, "blend_flag", MA_BL_HIDE_BACKFACE);
+  RNA_def_property_ui_text(
+      prop,
+      "Show Backface",
+      "Render multiple transparent layers "
+      "(may introduce transparency sorting problems) (Deprecated: use 'use_tranparency_overlap')");
+  RNA_def_property_update(prop, 0, "rna_Material_draw_update");
+#  endif
 
   prop = RNA_def_property(srna, "use_backface_culling", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "blend_flag", MA_BL_CULL_BACKFACE);
@@ -939,8 +1231,19 @@ void RNA_def_material(BlenderRNA *brna)
       prop, "Shadow Backface Culling", "Use back face culling when casting shadows");
   RNA_def_property_update(prop, 0, "rna_Material_draw_update");
 
+  prop = RNA_def_property(srna, "use_backface_culling_lightprobe_volume", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_negative_sdna(
+      prop, nullptr, "blend_flag", MA_BL_LIGHTPROBE_VOLUME_DOUBLE_SIDED);
+  RNA_def_property_ui_text(
+      prop,
+      "Light Probe Volume Backface Culling",
+      "Consider material single sided for light probe volume capture. "
+      "Additionally helps rejecting probes inside the object to avoid light leaks.");
+  RNA_def_property_update(prop, 0, "rna_Material_draw_update");
+
   prop = RNA_def_property(srna, "use_transparent_shadow", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "blend_flag", MA_BL_TRANSPARENT_SHADOW);
+  RNA_def_property_boolean_funcs(prop, nullptr, "rna_Material_transparent_shadow_set");
   RNA_def_property_ui_text(
       prop,
       "Transparent Shadows",
@@ -948,32 +1251,31 @@ void RNA_def_material(BlenderRNA *brna)
       "disabling will render faster but not give accurate shadows");
   RNA_def_property_update(prop, 0, "rna_Material_draw_update");
 
-  prop = RNA_def_property(srna, "lightprobe_volume_single_sided", PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_negative_sdna(
-      prop, nullptr, "blend_flag", MA_BL_LIGHTPROBE_VOLUME_DOUBLE_SIDED);
+  prop = RNA_def_property(srna, "use_raytrace_refraction", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "blend_flag", MA_BL_SS_REFRACTION);
   RNA_def_property_ui_text(
       prop,
-      "Light Probe Volume Single Sided",
-      "Consider material single sided for light probe volume capture. "
-      "Additionally helps rejecting probes inside the object to avoid light leaks");
+      "Raytrace Transmission",
+      "Use raytracing to determine transmitted color instead of using only light probes. "
+      "This prevents the surface from contributing to the lighting of surfaces not using this "
+      "setting.");
   RNA_def_property_update(prop, 0, "rna_Material_draw_update");
 
-  /* TODO(fclem): Should be renamed to use_raytraced_refraction. */
+#  if 1 /* This should be deleted in Blender 4.5 */
   prop = RNA_def_property(srna, "use_screen_refraction", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "blend_flag", MA_BL_SS_REFRACTION);
   RNA_def_property_ui_text(
       prop,
-      "Raytrace Refraction",
-      "Use raytracing to determine refracted color instead of using only light probes. "
+      "Raytrace Transmission",
+      "Use raytracing to determine transmitted color instead of using only light probes. "
       "This prevents the surface from contributing to the lighting of surfaces not using this "
-      "setting");
+      "setting. Deprecated: use 'use_raytrace_refraction'.");
   RNA_def_property_update(prop, 0, "rna_Material_draw_update");
 
-#  if 1 /* Delete this section once we remove old eevee. */
   prop = RNA_def_property(srna, "use_sss_translucency", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "blend_flag", MA_BL_TRANSLUCENCY);
   RNA_def_property_ui_text(
-      prop, "Subsurface Translucency", "Add translucency effect to subsurface");
+      prop, "Subsurface Translucency", "Add translucency effect to subsurface (Deprecated)");
   RNA_def_property_update(prop, 0, "rna_Material_draw_update");
 
   prop = RNA_def_property(srna, "refraction_depth", PROP_FLOAT, PROP_DISTANCE);
@@ -982,9 +1284,24 @@ void RNA_def_material(BlenderRNA *brna)
   RNA_def_property_ui_text(prop,
                            "Refraction Depth",
                            "Approximate the thickness of the object to compute two refraction "
-                           "events (0 is disabled)");
+                           "events (0 is disabled) (Deprecated)");
   RNA_def_property_update(prop, 0, "rna_Material_draw_update");
 #  endif
+
+  prop = RNA_def_property(srna, "thickness_mode", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_items(prop, prop_eevee_thickness_method_items);
+  RNA_def_property_ui_text(prop,
+                           "Thickness Mode",
+                           "Approximation used to model the light interactions inside the object");
+  RNA_def_property_update(prop, 0, "rna_Material_draw_update");
+
+  prop = RNA_def_property(srna, "use_thickness_from_shadow", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "blend_flag", MA_BL_THICKNESS_FROM_SHADOW);
+  RNA_def_property_ui_text(prop,
+                           "Thickness From Shadow",
+                           "Use the shadow maps from shadow casting lights "
+                           "to refine the thickness defined by the material node tree");
+  RNA_def_property_update(prop, 0, "rna_Material_draw_update");
 
   prop = RNA_def_property(srna, "volume_intersection_method", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_items(prop, prop_eevee_volume_isect_method_items);
@@ -1000,7 +1317,7 @@ void RNA_def_material(BlenderRNA *brna)
   RNA_def_property_ui_text(prop,
                            "Max Vertex Displacement",
                            "The max distance a vertex can be displaced. "
-                           "Displacements over this threshold may cause visibility issues");
+                           "Displacements over this threshold may cause visibility issues.");
   RNA_def_property_update(prop, 0, "rna_Material_draw_update");
 
   /* For Preview Render */
@@ -1033,9 +1350,13 @@ void RNA_def_material(BlenderRNA *brna)
   prop = RNA_def_property(srna, "use_nodes", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "use_nodes", 1);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
   RNA_def_property_ui_text(prop, "Use Nodes", "Use shader nodes to render the material");
-  RNA_def_property_update(prop, 0, "rna_Material_use_nodes_update");
+  RNA_def_property_boolean_funcs(prop, "rna_Material_use_nodes_get", "rna_Material_use_nodes_set");
+  RNA_def_property_deprecated(prop,
+                              "Unused but kept for compatibility reasons. Setting the property "
+                              "has no effect, and getting it always returns True.",
+                              500,
+                              600);
 
   /* common */
   rna_def_animdata_common(srna);
@@ -1047,18 +1368,18 @@ void RNA_def_material(BlenderRNA *brna)
   prop = RNA_def_property(srna, "grease_pencil", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "gp_style");
   RNA_def_property_ui_text(
-      prop, "Grease Pencil Settings", "Grease pencil color settings for material");
+      prop, "Grease Pencil Settings", "Grease Pencil color settings for material");
 
   prop = RNA_def_property(srna, "is_grease_pencil", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_funcs(prop, "rna_is_grease_pencil_get", nullptr);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(
-      prop, "Is Grease Pencil", "True if this material has grease pencil data");
+      prop, "Is Grease Pencil", "True if this material has Grease Pencil data");
 
   /* line art */
   prop = RNA_def_property(srna, "lineart", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "lineart");
-  RNA_def_property_ui_text(prop, "Line Art Settings", "Line art settings for material");
+  RNA_def_property_ui_text(prop, "Line Art Settings", "Line Art settings for material");
 
   rna_def_material_greasepencil(brna);
   rna_def_material_lineart(brna);
@@ -1086,6 +1407,7 @@ static void rna_def_texture_slots(BlenderRNA *brna,
   RNA_def_function_flag(func,
                         FUNC_USE_SELF_ID | FUNC_NO_SELF | FUNC_USE_CONTEXT | FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func, "mtex", structname, "", "The newly initialized mtex");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
   RNA_def_function_return(func, parm);
 
   func = RNA_def_function(srna, "create", "rna_mtex_texture_slots_create");
@@ -1095,6 +1417,7 @@ static void rna_def_texture_slots(BlenderRNA *brna,
       func, "index", 0, 0, INT_MAX, "Index", "Slot index to initialize", 0, INT_MAX);
   RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_pointer(func, "mtex", structname, "", "The newly initialized mtex");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
   RNA_def_function_return(func, parm);
 
   func = RNA_def_function(srna, "clear", "rna_mtex_texture_slots_clear");
@@ -1135,7 +1458,7 @@ void rna_def_mtex_common(BlenderRNA *brna,
 
   prop = RNA_def_property(srna, "active_texture", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "Texture");
-  RNA_def_property_flag(prop, PROP_EDITABLE);
+  RNA_def_property_flag(prop, PROP_EDITABLE | PROP_ID_REFCOUNT);
   if (activeeditable) {
     RNA_def_property_editable_func(prop, activeeditable);
   }
@@ -1172,7 +1495,8 @@ static void rna_def_tex_slot(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Icon", "Paint slot icon");
 
   prop = RNA_def_property(srna, "uv_layer", PROP_STRING, PROP_NONE);
-  RNA_def_property_string_maxlength(prop, 64); /* else it uses the pointer size! */
+  RNA_def_property_string_maxlength(
+      prop, MAX_CUSTOMDATA_LAYER_NAME_NO_PREFIX); /* Else it uses the pointer size! */
   RNA_def_property_string_sdna(prop, nullptr, "uvname");
   RNA_def_property_string_funcs(prop,
                                 "rna_TexPaintSlot_uv_layer_get",
@@ -1236,5 +1560,7 @@ void rna_def_texpaint_slots(BlenderRNA *brna, StructRNA *srna)
   RNA_def_property_ui_text(prop, "Clone Paint Texture Index", "Index of clone texture paint slot");
   RNA_def_property_update(prop, NC_MATERIAL | ND_SHADING_LINKS, nullptr);
 }
+
+}  // namespace blender
 
 #endif

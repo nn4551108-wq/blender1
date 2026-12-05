@@ -2,6 +2,8 @@
  *
  * SPDX-License-Identifier: Apache-2.0 */
 
+#include <algorithm>
+
 #include "testing/testing.h"
 
 /* Use to write out OBJ files, handy for checking output */
@@ -13,22 +15,23 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_array_utils.h"
 #include "BLI_map.hh"
-#include "BLI_math_geom.h"
+#include "BLI_math_geom_c.hh"
 #include "BLI_ordered_edge.hh"
-#include "BLI_polyfill_2d.h"
-#include "BLI_utildefines.h"
+#include "BLI_polyfill_2d.hh"
+#include "BLI_utildefines.hh"
 
 #ifdef USE_OBJ_PREVIEW
-#  include "BLI_string.h"
+#  include "BLI_string.hh"
 #endif
 
 #ifdef USE_BEAUTIFY
-#  include "BLI_heap.h"
-#  include "BLI_memarena.h"
-#  include "BLI_polyfill_2d_beautify.h"
+#  include "BLI_heap.hh"
+#  include "BLI_memarena.hh"
+#  include "BLI_polyfill_2d_beautify.hh"
 #endif
+
+namespace blender {
 
 static void polyfill_to_obj(const char *id,
                             const float poly[][2],
@@ -36,7 +39,7 @@ static void polyfill_to_obj(const char *id,
                             const uint tris[][3],
                             const uint tris_num);
 
-using ePolyFill2DTestFlag = enum ePolyFill2DTestFlag {
+enum ePolyFill2DTestFlag {
   POLYFILL2D_TEST_IS_DEGENERATE = (1 << 0),
   POLYFILL2D_TEST_NO_ZERO_AREA_TRIS = (1 << 1),
   POLYFILL2D_TEST_NOP = 0,
@@ -71,7 +74,7 @@ static void test_polyfill_simple(const float /*poly*/[][2],
                                  const uint tris_num)
 {
   uint i;
-  int *used_num = (int *)MEM_callocN(poly_num * sizeof(int), __func__);
+  int *used_num = MEM_new_array_zeroed<int>(poly_num, __func__);
   for (i = 0; i < tris_num; i++) {
     uint j;
     for (j = 0; j < 3; j++) {
@@ -85,7 +88,7 @@ static void test_polyfill_simple(const float /*poly*/[][2],
   for (i = 0; i < poly_num; i++) {
     EXPECT_NE(0, used_num[i]);
   }
-  MEM_freeN(used_num);
+  MEM_delete(used_num);
 }
 
 static void test_polyfill_topology(const float /*poly*/[][2],
@@ -93,7 +96,7 @@ static void test_polyfill_topology(const float /*poly*/[][2],
                                    const uint tris[][3],
                                    const uint tris_num)
 {
-  blender::Map<blender::OrderedEdge, int> edgehash;
+  Map<OrderedEdge, int> edgehash;
   uint i;
   for (i = 0; i < tris_num; i++) {
     uint j;
@@ -238,7 +241,7 @@ static void test_polyfill_template_flip_sign(const char *id,
                                              uint tris[][3],
                                              const uint tris_num)
 {
-  float(*poly_copy)[2] = (float(*)[2])MEM_mallocN(sizeof(float[2]) * poly_num, id);
+  float (*poly_copy)[2] = MEM_new_array_uninitialized<float[2]>(poly_num, id);
   for (int flip_x = 0; flip_x < 2; flip_x++) {
     for (int flip_y = 0; flip_y < 2; flip_y++) {
       float sign_x = flip_x ? -1.0f : 1.0f;
@@ -250,7 +253,7 @@ static void test_polyfill_template_flip_sign(const char *id,
       test_polyfill_template(id, test_flag, poly_copy, poly_num, tris, tris_num);
     }
   }
-  MEM_freeN(poly_copy);
+  MEM_delete(poly_copy);
 }
 
 #ifdef USE_COMBINATIONS_ALL
@@ -263,7 +266,7 @@ static void test_polyfill_template_main(const char *id,
 {
   /* overkill? - try at _every_ offset & reverse */
   uint poly_reverse;
-  float(*poly_copy)[2] = (float(*)[2])MEM_mallocN(sizeof(float[2]) * poly_num, id);
+  float (*poly_copy)[2] = MEM_new_array_uninitialized<float[2]>(poly_num, id);
   float tmp[2];
 
   memcpy(poly_copy, poly, sizeof(float[2]) * poly_num);
@@ -272,7 +275,7 @@ static void test_polyfill_template_main(const char *id,
     uint poly_cycle;
 
     if (poly_reverse) {
-      BLI_array_reverse(poly_copy, poly_num);
+      std::reverse(poly_copy, poly_copy + poly_num);
     }
 
     for (poly_cycle = 0; poly_cycle < poly_num; poly_cycle++) {
@@ -286,7 +289,7 @@ static void test_polyfill_template_main(const char *id,
     }
   }
 
-  MEM_freeN(poly_copy);
+  MEM_delete(poly_copy);
 }
 #else  /* USE_COMBINATIONS_ALL */
 static void test_polyfill_template_main(const char *id,
@@ -395,7 +398,7 @@ static void polyfill_to_obj(const char *id,
  * \endcode
  */
 
-#define POLY_TRI_COUNT(len) ((len)-2)
+#define POLY_TRI_COUNT(len) ((len) - 2)
 
 /* A counterclockwise triangle */
 TEST(polyfill2d, TriangleCCW)
@@ -784,3 +787,5 @@ TEST(polyfill2d, Issue103913_axis_align_co_linear_no_zero_area_tri)
   };
   TEST_POLYFILL_TEMPLATE_STATIC(poly, POLYFILL2D_TEST_NO_ZERO_AREA_TRIS);
 }
+
+}  // namespace blender

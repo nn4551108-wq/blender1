@@ -4,18 +4,30 @@
 #ifndef __BLENDER_TESTING_H__
 #define __BLENDER_TESTING_H__
 
+#include <cstdint>
 #include <vector>
 
-#include "gflags/gflags.h"
-#include "glog/logging.h"
-#include "gtest/gtest.h"
+#include <gflags/gflags.h>  // IWYU pragma: export
+#include <glog/logging.h>   // IWYU pragma: export
+#include <gtest/gtest.h>    // IWYU pragma: export
+
+/* Fwd.
+ */
+namespace blender {
+
+template<typename T> class Span;
+
+}  // namespace blender
 
 namespace blender::tests {
 
 /* These strings are passed on the CLI with the --test-asset-dir and --test-release-dir arguments.
  * The arguments are added automatically when invoking tests via `ctest`. */
-const std::string &flags_test_asset_dir();   /* tests/data in the Blender repository. */
+const std::string &flags_test_asset_dir();   /* tests/files in the Blender repository. */
 const std::string &flags_test_release_dir(); /* bin/{blender version} in the build directory. */
+
+/* Returns true if the `BLENDER_TEST_IGNORE_BLOCKLIST` environment variable is set. */
+bool should_ignore_blocklist(bool is_all_gpu_vendors);
 
 }  // namespace blender::tests
 
@@ -135,6 +147,30 @@ inline void EXPECT_EQ_VECTOR(const std::vector<T> &expected, const std::vector<T
 }
 
 template<typename T>
+inline void EXPECT_EQ_SPAN(const blender::Span<T> expected, const blender::Span<T> actual)
+{
+  EXPECT_EQ(expected.size(), actual.size());
+  if (expected.size() == actual.size()) {
+    for (const int64_t i : expected.index_range()) {
+      EXPECT_EQ(expected[i], actual[i]) << "Element mismatch at index " << i;
+    }
+  }
+}
+
+template<typename T, typename U>
+inline void EXPECT_NEAR_SPAN(const blender::Span<T> expected,
+                             const blender::Span<T> actual,
+                             const U tolerance)
+{
+  EXPECT_EQ(expected.size(), actual.size());
+  if (expected.size() == actual.size()) {
+    for (const int64_t i : expected.index_range()) {
+      EXPECT_NEAR(expected[i], actual[i], tolerance) << "Element mismatch at index " << i;
+    }
+  }
+}
+
+template<typename T>
 inline void EXPECT_EQ_ARRAY(const T *expected, const T *actual, const size_t N)
 {
   for (size_t i = 0; i < N; ++i) {
@@ -163,6 +199,45 @@ inline void EXPECT_NEAR_ARRAY_ND(
           << "Element mismatch at index " << i << ", component index " << j;
     }
   }
+}
+
+template<typename T, typename U>
+inline void EXPECT_NEAR_ARRAY_ND_WITH_FAILURE_RATE(const T *expected,
+                                                   const T *actual,
+                                                   const size_t N,
+                                                   const size_t D,
+                                                   const U tolerance,
+                                                   const U failure_percentage)
+{
+  const size_t max_allowed_failure = failure_percentage * N * D * 0.01f;
+  size_t failure_count = 0;
+  std::stringstream failure_log;
+  for (size_t i = 0; i < N; ++i) {
+    for (size_t j = 0; j < D; ++j) {
+      const U diff = abs(expected[i][j] - actual[i][j]);
+      /* Negated comparison so NaN counts as failure, like `EXPECT_NEAR`. */
+      if (!(diff <= tolerance)) {
+        failure_count++;
+        failure_log << "\nThe difference between expected[" << i << "][" << j << "] and actual["
+                    << i << "][" << j << "] is " << diff << ", which exceeds tolerance "
+                    << tolerance << ", where\nexpected[" << i << "][" << j << "] evaluates to "
+                    << expected[i][j] << ",\nactual[" << i << "][" << j << "] evaluates to "
+                    << actual[i][j] << ".\n";
+      }
+    }
+  }
+
+  ::testing::AssertionResult test_result = ::testing::AssertionSuccess();
+
+  if (failure_count > max_allowed_failure) {
+    test_result = ::testing::AssertionFailure()
+                  << failure_count
+                  << " elements exceeded tolerance, (max allowed: " << max_allowed_failure
+                  << ").\n"
+                  << failure_log.str();
+  }
+
+  EXPECT_TRUE(test_result);
 }
 
 #ifdef _WIN32

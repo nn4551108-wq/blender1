@@ -9,28 +9,29 @@
  * \brief General operations for point clouds.
  */
 
-#include <mutex>
+#include "MEM_guardedalloc.h" /* For `MEM_CXX_CLASS_ALLOC_FUNCS`. */
 
 #include "BLI_bounds_types.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_shared_cache.hh"
+#include "BLI_string_ref.hh"
+
+#include "BKE_bvh.hh"
 
 #include "DNA_pointcloud_types.h"
+
+namespace blender {
 
 struct Depsgraph;
 struct Main;
 struct Object;
 struct PointCloud;
 struct Scene;
-namespace blender::bke::bake {
+namespace bke::bake {
 struct BakeMaterialsList;
 }
 
-/* PointCloud datablock */
-extern const char *POINTCLOUD_ATTR_POSITION;
-extern const char *POINTCLOUD_ATTR_RADIUS;
-
-namespace blender::bke {
+namespace bke {
 
 struct PointCloudRuntime {
   /**
@@ -39,21 +40,38 @@ struct PointCloudRuntime {
    * See #SharedCache comments.
    */
   mutable SharedCache<Bounds<float3>> bounds_cache;
+  mutable SharedCache<Bounds<float3>> bounds_with_radius_cache;
 
   /** Stores weak references to material data blocks. */
   std::unique_ptr<bake::BakeMaterialsList> bake_materials;
 
+  SharedCache<bke::bvh::Tree> bvh_cache;
+
   MEM_CXX_CLASS_ALLOC_FUNCS("PointCloudRuntime");
 };
 
-}  // namespace blender::bke
+PointCloud *pointcloud_new_no_attributes(PointCloudType type, int totpoint);
 
-void *BKE_pointcloud_add(Main *bmain, const char *name);
-void *BKE_pointcloud_add_default(Main *bmain, const char *name);
-PointCloud *BKE_pointcloud_new_nomain(int totpoint);
+}  // namespace bke
+
+PointCloud *BKE_pointcloud_add(Main *bmain, const char *name);
+PointCloud *BKE_pointcloud_new_nomain(PointCloudType type, int totpoint);
 void BKE_pointcloud_nomain_to_pointcloud(PointCloud *pointcloud_src, PointCloud *pointcloud_dst);
 
-bool BKE_pointcloud_attribute_required(const PointCloud *pointcloud, const char *name);
+bool BKE_pointcloud_attribute_required(const PointCloud *pointcloud, StringRef name);
+
+void BKE_pointcloud_material_remap(PointCloud *pointcloud,
+                                   const unsigned int *remap,
+                                   int remap_num);
+
+/**
+ * Copy data from #src to #dst, except the geometry and attributes. Typically used to
+ * copy high-level parameters when a geometry-altering operation creates a new point cloud
+ * data-block.
+ */
+void pointcloud_copy_parameters(const PointCloud &src, PointCloud &dst);
+
+void pointcloud_resize(PointCloud &pointcloud, int size);
 
 /* Dependency Graph */
 
@@ -72,3 +90,11 @@ void BKE_pointcloud_batch_cache_free(PointCloud *pointcloud);
 
 extern void (*BKE_pointcloud_batch_cache_dirty_tag_cb)(PointCloud *pointcloud, int mode);
 extern void (*BKE_pointcloud_batch_cache_free_cb)(PointCloud *pointcloud);
+extern void (*BKE_gsplat_batch_cache_dirty_tag_cb)(PointCloud *pointcloud, int mode);
+extern void (*BKE_gsplat_batch_cache_free_cb)(PointCloud *pointcloud);
+
+namespace bke {
+struct AttributeAccessorFunctions;
+const AttributeAccessorFunctions &pointcloud_attribute_accessor_functions();
+}  // namespace bke
+}  // namespace blender

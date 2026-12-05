@@ -17,9 +17,11 @@
 
 #include "gpu_capabilities_private.hh"
 
-namespace blender::gpu {
+namespace blender {
 
-GPUCapabilities GCaps;
+namespace gpu {
+
+GPUCapabilities GCaps = {};
 
 }
 
@@ -39,6 +41,11 @@ int GPU_max_texture_3d_size()
   return GCaps.max_texture_3d_size;
 }
 
+uint32_t GPU_max_buffer_texture_size()
+{
+  return GCaps.max_buffer_texture_size;
+}
+
 int GPU_texture_size_with_limit(int res)
 {
   int size = GPU_max_texture_size();
@@ -46,24 +53,15 @@ int GPU_texture_size_with_limit(int res)
   return min_ii(reslimit, res);
 }
 
+bool GPU_is_safe_texture_size(int width, int height)
+{
+  const int max_texture_size = GPU_max_texture_size();
+  return size_t(width) * height <= size_t(max_texture_size) * max_texture_size / 4;
+}
+
 int GPU_max_texture_layers()
 {
   return GCaps.max_texture_layers;
-}
-
-int GPU_max_textures_vert()
-{
-  return GCaps.max_textures_vert;
-}
-
-int GPU_max_textures_geom()
-{
-  return GCaps.max_textures_geom;
-}
-
-int GPU_max_textures_frag()
-{
-  return GCaps.max_textures_frag;
 }
 
 int GPU_max_textures()
@@ -126,14 +124,14 @@ const char *GPU_extension_get(int i)
   return GCaps.extension_get ? GCaps.extension_get(i) : "\0";
 }
 
-int GPU_max_samplers()
+bool GPU_use_subprocess_compilation()
 {
-  return GCaps.max_samplers;
+  return GCaps.use_subprocess_shader_compilations;
 }
 
-bool GPU_mip_render_workaround()
+int GPU_max_parallel_compilations()
 {
-  return GCaps.mip_render_workaround;
+  return GCaps.max_parallel_compilations;
 }
 
 bool GPU_depth_blitting_workaround()
@@ -146,25 +144,19 @@ bool GPU_use_main_context_workaround()
   return GCaps.use_main_context_workaround;
 }
 
-bool GPU_crappy_amd_driver()
-{
-  /* Currently are the same drivers with the `unused_fb_slot` problem. */
-  return GCaps.broken_amd_driver;
-}
-
 bool GPU_use_hq_normals_workaround()
 {
   return GCaps.use_hq_normals_workaround;
 }
 
-bool GPU_clear_viewport_workaround()
+bool GPU_frontbuffer_read_workaround()
 {
-  return GCaps.clear_viewport_workaround;
+  return GCaps.frontbuffer_read_workaround;
 }
 
-bool GPU_compute_shader_support()
+bool GPU_stencil_classify_buffer_workaround()
 {
-  return GCaps.compute_shader_support;
+  return GCaps.stencil_classify_buffer_workaround;
 }
 
 bool GPU_geometry_shader_support()
@@ -172,24 +164,29 @@ bool GPU_geometry_shader_support()
   return GCaps.geometry_shader_support;
 }
 
-bool GPU_shader_draw_parameters_support()
-{
-  return GCaps.shader_draw_parameters_support;
-}
-
 bool GPU_hdr_support()
 {
   return GCaps.hdr_viewport_support;
 }
 
-bool GPU_texture_view_support()
+bool GPU_multi_viewport_support()
 {
-  return GCaps.texture_view_support;
+  return GCaps.multi_viewport_support;
 }
 
 bool GPU_stencil_export_support()
 {
   return GCaps.stencil_export_support;
+}
+
+bool GPU_ray_query_support()
+{
+  return GCaps.ray_query_support;
+}
+
+bool GPU_vertex_pipeline_stores_and_atomics_support()
+{
+  return GCaps.vertex_pipeline_stores_and_atomics_support;
 }
 
 int GPU_max_shader_storage_buffer_bindings()
@@ -207,14 +204,19 @@ int GPU_minimum_per_vertex_stride()
   return GCaps.minimum_per_vertex_stride;
 }
 
-bool GPU_transform_feedback_support()
+size_t GPU_max_uniform_buffer_size()
 {
-  return GCaps.transform_feedback_support;
+  return GCaps.max_uniform_buffer_size;
 }
 
 size_t GPU_max_storage_buffer_size()
 {
   return GCaps.max_storage_buffer_size;
+}
+
+size_t GPU_storage_buffer_alignment()
+{
+  return GCaps.storage_buffer_alignment;
 }
 
 /** \} */
@@ -239,3 +241,17 @@ bool GPU_stereo_quadbuffer_support()
 }
 
 /** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Creator arguments overrides
+ * \{ */
+
+void GPU_compilation_subprocess_override_set(int count)
+{
+  BLI_assert(GCaps.max_parallel_compilations == -1);
+  GCaps.max_parallel_compilations = count;
+}
+
+/** \} */
+
+}  // namespace blender

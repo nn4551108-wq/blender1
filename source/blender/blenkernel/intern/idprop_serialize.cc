@@ -2,13 +2,17 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup bke
+ */
+
 #include <optional>
 
 #include "DNA_ID.h"
 
 #include "BKE_idprop.hh"
 
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_serialize.hh"
 
 namespace blender::bke::idprop {
@@ -29,6 +33,15 @@ static const IDPropertySerializer &serializer_for(StringRef idprop_typename);
 static constexpr StringRef IDP_KEY_NAME("name");
 static constexpr StringRef IDP_KEY_TYPE("type");
 static constexpr StringRef IDP_KEY_SUBTYPE("subtype");
+/**
+ * Remote asset listings use this name for the array element type.
+ *
+ * See blender_asset_library_openapi.yaml for the spec.
+ *
+ * In the future this could be handled by the remote asset listing downloader, translating from the
+ * OpenAPI data to the form the C++ code in this file expects ("subtype").
+ */
+static constexpr StringRef IDP_KEY_ITEMTYPE("itemtype");
 static constexpr StringRef IDP_KEY_VALUE("value");
 
 static constexpr StringRef IDP_PROPERTY_TYPENAME_STRING("IDP_STRING");
@@ -51,7 +64,7 @@ class IDPropertySerializer {
 
   /**
    * \brief return the type name for (de)serializing.
-   * Type name  is stored in the `type` or `subtype` attribute of the serialized id_property.
+   * Type name is stored in the `type` or `subtype` attribute of the serialized id_property.
    */
   virtual std::string type_name() const = 0;
 
@@ -113,7 +126,12 @@ struct DictionaryEntryParser {
 
   std::optional<eIDPropertyType> get_subtype() const
   {
-    return get_id_property_type(IDP_KEY_SUBTYPE);
+    /* The "subtype" key is the expected one, but in certain cases an "itemtype" key is used. See
+     * the documentation of #IDP_KEY_ITEMTYPE for more info. */
+    if (std::optional<eIDPropertyType> subtype = get_id_property_type(IDP_KEY_SUBTYPE)) {
+      return subtype;
+    }
+    return get_id_property_type(IDP_KEY_ITEMTYPE);
   }
 
   std::optional<std::string> get_name() const
@@ -300,7 +318,7 @@ class IDPStringSerializer : public IDPropertySerializer {
       const IDProperty *id_property) const override
   {
     std::shared_ptr<DictionaryValue> result = create_dictionary(id_property);
-    result->append_str(IDP_KEY_VALUE, IDP_String(id_property));
+    result->append_str(IDP_KEY_VALUE, IDP_string_get(id_property));
     return result;
   }
 
@@ -339,7 +357,7 @@ class IDPBoolSerializer : public IDPropertySerializer {
       const IDProperty *id_property) const override
   {
     std::shared_ptr<DictionaryValue> result = create_dictionary(id_property);
-    result->append(IDP_KEY_VALUE, std::make_shared<BooleanValue>(IDP_Bool(id_property) != 0));
+    result->append(IDP_KEY_VALUE, std::make_shared<BooleanValue>(IDP_bool_get(id_property) != 0));
     return result;
   }
 
@@ -378,7 +396,7 @@ class IDPIntSerializer : public IDPropertySerializer {
       const IDProperty *id_property) const override
   {
     std::shared_ptr<DictionaryValue> result = create_dictionary(id_property);
-    result->append_int(IDP_KEY_VALUE, IDP_Int(id_property));
+    result->append_int(IDP_KEY_VALUE, IDP_int_get(id_property));
     return result;
   }
 
@@ -417,7 +435,7 @@ class IDPFloatSerializer : public IDPropertySerializer {
       const IDProperty *id_property) const override
   {
     std::shared_ptr<DictionaryValue> result = create_dictionary(id_property);
-    result->append_double(IDP_KEY_VALUE, IDP_Float(id_property));
+    result->append_double(IDP_KEY_VALUE, IDP_float_get(id_property));
     return result;
   }
 
@@ -456,7 +474,7 @@ class IDPDoubleSerializer : public IDPropertySerializer {
       const IDProperty *id_property) const override
   {
     std::shared_ptr<DictionaryValue> result = create_dictionary(id_property);
-    result->append_double(IDP_KEY_VALUE, IDP_Double(id_property));
+    result->append_double(IDP_KEY_VALUE, IDP_double_get(id_property));
     return result;
   }
 
@@ -502,23 +520,25 @@ class IDPArraySerializer : public IDPropertySerializer {
     ArrayValue &array = *result->append_array(IDP_KEY_VALUE);
     switch (static_cast<eIDPropertyType>(id_property->subtype)) {
       case IDP_INT: {
-        int32_t *values = static_cast<int32_t *>(IDP_Array(id_property));
+        int32_t *values = IDP_array_int_get(id_property);
         add_values<int32_t, IntValue>(array, Span<int32_t>(values, id_property->len));
         break;
       }
       case IDP_FLOAT: {
-        float *values = static_cast<float *>(IDP_Array(id_property));
+        float *values = IDP_array_float_get(id_property);
         add_values<float, DoubleValue>(array, Span<float>(values, id_property->len));
         break;
       }
       case IDP_DOUBLE: {
-        double *values = static_cast<double *>(IDP_Array(id_property));
+        double *values = IDP_array_double_get(id_property);
         add_values<double, DoubleValue>(array, Span<double>(values, id_property->len));
         break;
       }
       case IDP_GROUP: {
-        IDProperty *values = static_cast<IDProperty *>(IDP_Array(id_property));
-        add_values(array, Span<IDProperty>(values, id_property->len));
+        /* Arrays of groups store pointers to the groups. */
+        const IDProperty *const *values = static_cast<const IDProperty *const *>(
+            IDP_array_voidp_get(id_property));
+        add_values(array, Span<const IDProperty *>(values, id_property->len));
         break;
       }
       default: {
@@ -566,15 +586,18 @@ class IDPArraySerializer : public IDPropertySerializer {
     }
   }
 
-  void add_values(ArrayValue &array, Span<IDProperty> values) const
+  void add_values(ArrayValue &array, Span<const IDProperty *> values) const
   {
-    for (const IDProperty &id_property : values) {
+    for (const IDProperty *id_property : values) {
+      if (id_property == nullptr) {
+        continue;
+      }
       const IDPropertySerializer &value_serializer = serializer_for(
-          static_cast<eIDPropertyType>(id_property.type));
+          static_cast<eIDPropertyType>(id_property->type));
       if (!value_serializer.supports_serializing()) {
         continue;
       }
-      array.append(value_serializer.idprop_to_dictionary(&id_property));
+      array.append(value_serializer.idprop_to_dictionary(id_property));
     }
   }
 
@@ -648,10 +671,13 @@ class IDPGroupSerializer : public IDPropertySerializer {
     std::shared_ptr<DictionaryValue> result = create_dictionary(id_property);
 
     std::shared_ptr<ArrayValue> array = std::make_shared<ArrayValue>();
-    LISTBASE_FOREACH (IDProperty *, sub_property, &id_property->data.group) {
+    for (IDProperty &sub_property : id_property->data.group) {
       const IDPropertySerializer &sub_property_serializer = serializer_for(
-          static_cast<eIDPropertyType>(sub_property->type));
-      array->append(sub_property_serializer.idprop_to_dictionary(sub_property));
+          static_cast<eIDPropertyType>(sub_property.type));
+      if (!sub_property_serializer.supports_serializing()) {
+        continue;
+      }
+      array->append(sub_property_serializer.idprop_to_dictionary(&sub_property));
     }
 
     result->append(IDP_KEY_VALUE, std::move(array));
@@ -679,7 +705,13 @@ class IDPGroupSerializer : public IDPropertySerializer {
       }
       const DictionaryValue *subobject = element->as_dictionary_value();
       IDProperty *subproperty = idprop_from_value(*subobject);
-      IDP_AddToGroup(result.get(), subproperty);
+      if (subproperty == nullptr) {
+        continue;
+      }
+      if (!IDP_AddToGroup(result.get(), subproperty)) {
+        /* Duplicate name: the group did not take ownership. */
+        IDP_FreeProperty(subproperty);
+      }
     }
 
     return result;
@@ -756,7 +788,7 @@ static const IDPropertySerializer &serializer_for(eIDPropertyType property_type)
       return IDP_SERIALIZER_GROUP;
 
     default:
-      BLI_assert_msg(false, "Trying to convert an unsupported/unknown property type to a string");
+      /* Callers check #supports_serializing before serializing. */
       return IDP_SERIALIZER_UNKNOWN;
   }
 }
@@ -788,11 +820,12 @@ static const IDPropertySerializer &serializer_for(StringRef idprop_typename)
   return IDP_SERIALIZER_UNKNOWN;
 }
 
-/* \} */
+/** \} */
 
 /* -------------------------------------------------------------------- */
 /** \name IDProperty to Value
  * \{ */
+
 std::unique_ptr<ArrayValue> convert_to_serialize_values(const IDProperty *properties)
 {
   BLI_assert(properties != nullptr);
@@ -810,7 +843,7 @@ std::unique_ptr<ArrayValue> convert_to_serialize_values(const IDProperty *proper
   return result;
 }
 
-/* \} */
+/** \} */
 
 /* -------------------------------------------------------------------- */
 /** \name IDProperty from Value
@@ -866,6 +899,6 @@ IDProperty *convert_from_serialize_value(const Value &value)
   return idprop_from_value(*value.as_array_value());
 }
 
-/* \} */
+/** \} */
 
 }  // namespace blender::bke::idprop

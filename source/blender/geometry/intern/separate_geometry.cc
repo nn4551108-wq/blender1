@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup geo
+ */
+
 #include "GEO_separate_geometry.hh"
 
 #include "BKE_curves.hh"
@@ -26,7 +30,7 @@ static std::optional<bke::CurvesGeometry> separate_curves_selection(
     const fn::FieldContext &field_context,
     const fn::Field<bool> &selection_field,
     const AttrDomain domain,
-    const bke::AnonymousAttributePropagationInfo &propagation_info)
+    const bke::AttributeFilter &attribute_filter)
 {
   const int domain_size = src_curves.attributes().domain_size(domain);
   fn::FieldEvaluator evaluator{field_context, domain_size};
@@ -41,20 +45,20 @@ static std::optional<bke::CurvesGeometry> separate_curves_selection(
   }
 
   if (domain == AttrDomain::Point) {
-    return bke::curves_copy_point_selection(src_curves, selection, propagation_info);
+    return bke::curves_copy_point_selection(src_curves, selection, attribute_filter);
   }
-  else if (domain == AttrDomain::Curve) {
-    return bke::curves_copy_curve_selection(src_curves, selection, propagation_info);
+  if (domain == AttrDomain::Curve) {
+    return bke::curves_copy_curve_selection(src_curves, selection, attribute_filter);
   }
   BLI_assert_unreachable();
   return std::nullopt;
 }
 
 /** \return std::nullopt if the geometry should remain unchanged. */
-static std::optional<PointCloud *> separate_point_cloud_selection(
+static std::optional<PointCloud *> separate_pointcloud_selection(
     const PointCloud &src_pointcloud,
     const fn::Field<bool> &selection_field,
-    const bke::AnonymousAttributePropagationInfo &propagation_info)
+    const bke::AttributeFilter &attribute_filter)
 {
   const bke::PointCloudFieldContext context{src_pointcloud};
   fn::FieldEvaluator evaluator{context, src_pointcloud.totpoint};
@@ -68,20 +72,19 @@ static std::optional<PointCloud *> separate_point_cloud_selection(
     return nullptr;
   }
 
-  PointCloud *pointcloud = BKE_pointcloud_new_nomain(selection.size());
+  PointCloud *pointcloud = BKE_pointcloud_new_nomain(src_pointcloud.type, selection.size());
   bke::gather_attributes(src_pointcloud.attributes(),
                          AttrDomain::Point,
-                         propagation_info,
-                         {},
+                         AttrDomain::Point,
+                         attribute_filter,
                          selection,
                          pointcloud->attributes_for_write());
   return pointcloud;
 }
 
-static void delete_selected_instances(
-    bke::GeometrySet &geometry_set,
-    const fn::Field<bool> &selection_field,
-    const bke::AnonymousAttributePropagationInfo &propagation_info)
+static void delete_selected_instances(bke::GeometrySet &geometry_set,
+                                      const fn::Field<bool> &selection_field,
+                                      const bke::AttributeFilter &attribute_filter)
 {
   bke::Instances &instances = *geometry_set.get_instances_for_write();
   bke::InstancesFieldContext field_context{instances};
@@ -95,15 +98,14 @@ static void delete_selected_instances(
     return;
   }
 
-  instances.remove(selection, propagation_info);
+  instances.remove(selection, attribute_filter);
 }
 
-static std::optional<Mesh *> separate_mesh_selection(
-    const Mesh &mesh,
-    const fn::Field<bool> &selection_field,
-    const AttrDomain selection_domain,
-    const GeometryNodeDeleteGeometryMode mode,
-    const bke::AnonymousAttributePropagationInfo &propagation_info)
+static std::optional<Mesh *> separate_mesh_selection(const Mesh &mesh,
+                                                     const fn::Field<bool> &selection_field,
+                                                     const AttrDomain selection_domain,
+                                                     const GeometryNodeDeleteGeometryMode mode,
+                                                     const bke::AttributeFilter &attribute_filter)
 {
   const bke::AttributeAccessor attributes = mesh.attributes();
   const bke::MeshFieldContext context(mesh, selection_domain);
@@ -114,11 +116,11 @@ static std::optional<Mesh *> separate_mesh_selection(
 
   switch (mode) {
     case GEO_NODE_DELETE_GEOMETRY_MODE_ALL:
-      return mesh_copy_selection(mesh, selection, selection_domain, propagation_info);
+      return mesh_copy_selection(mesh, selection, selection_domain, attribute_filter);
     case GEO_NODE_DELETE_GEOMETRY_MODE_EDGE_FACE:
-      return mesh_copy_selection_keep_verts(mesh, selection, selection_domain, propagation_info);
+      return mesh_copy_selection_keep_verts(mesh, selection, selection_domain, attribute_filter);
     case GEO_NODE_DELETE_GEOMETRY_MODE_ONLY_FACE:
-      return mesh_copy_selection_keep_edges(mesh, selection, selection_domain, propagation_info);
+      return mesh_copy_selection_keep_edges(mesh, selection, selection_domain, attribute_filter);
   }
   return nullptr;
 }
@@ -126,7 +128,7 @@ static std::optional<Mesh *> separate_mesh_selection(
 static std::optional<GreasePencil *> separate_grease_pencil_layer_selection(
     const GreasePencil &src_grease_pencil,
     const fn::Field<bool> &selection_field,
-    const bke::AnonymousAttributePropagationInfo &propagation_info)
+    const bke::AttributeFilter &attribute_filter)
 {
   const bke::AttributeAccessor attributes = src_grease_pencil.attributes();
   const bke::GeometryFieldContext context(src_grease_pencil);
@@ -143,18 +145,31 @@ static std::optional<GreasePencil *> separate_grease_pencil_layer_selection(
     return nullptr;
   }
 
+  const int dst_layers_num = selection.size();
+
   GreasePencil *dst_grease_pencil = BKE_grease_pencil_new_nomain();
-  BKE_grease_pencil_duplicate_drawing_array(&src_grease_pencil, dst_grease_pencil);
-  selection.foreach_index([&](const int index) {
-    const bke::greasepencil::Layer &src_layer = *src_grease_pencil.layers()[index];
-    dst_grease_pencil->add_layer(src_layer);
+  BKE_grease_pencil_copy_parameters(src_grease_pencil, *dst_grease_pencil);
+  dst_grease_pencil->add_layers_with_empty_drawings_for_eval(dst_layers_num);
+
+  selection.foreach_index([&](const int src_layer_i, const int dst_layer_i) {
+    const bke::greasepencil::Layer &src_layer = src_grease_pencil.layer(src_layer_i);
+    const bke::greasepencil::Drawing *src_drawing = src_grease_pencil.get_eval_drawing(src_layer);
+
+    bke::greasepencil::Layer &dst_layer = dst_grease_pencil->layer(dst_layer_i);
+    bke::greasepencil::Drawing &dst_drawing = *dst_grease_pencil->get_eval_drawing(dst_layer);
+
+    BKE_grease_pencil_copy_layer_parameters(src_layer, dst_layer);
+    dst_layer.set_name(src_layer.name());
+
+    if (src_drawing) {
+      dst_drawing = *src_drawing;
+    }
   });
-  dst_grease_pencil->remove_drawings_with_no_users();
 
   bke::gather_attributes(src_grease_pencil.attributes(),
                          AttrDomain::Layer,
-                         propagation_info,
-                         {},
+                         AttrDomain::Layer,
+                         attribute_filter,
                          selection,
                          dst_grease_pencil->attributes_for_write());
 
@@ -165,14 +180,14 @@ void separate_geometry(bke::GeometrySet &geometry_set,
                        const AttrDomain domain,
                        const GeometryNodeDeleteGeometryMode mode,
                        const fn::Field<bool> &selection,
-                       const bke::AnonymousAttributePropagationInfo &propagation_info,
+                       const bke::AttributeFilter &attribute_filter,
                        bool &r_is_error)
 {
   bool some_valid_domain = false;
   if (const PointCloud *points = geometry_set.get_pointcloud()) {
     if (domain == AttrDomain::Point) {
-      std::optional<PointCloud *> dst_points = separate_point_cloud_selection(
-          *points, selection, propagation_info);
+      std::optional<PointCloud *> dst_points = separate_pointcloud_selection(
+          *points, selection, attribute_filter);
       if (dst_points) {
         geometry_set.replace_pointcloud(*dst_points);
       }
@@ -182,29 +197,8 @@ void separate_geometry(bke::GeometrySet &geometry_set,
   if (const Mesh *mesh = geometry_set.get_mesh()) {
     if (ELEM(domain, AttrDomain::Point, AttrDomain::Edge, AttrDomain::Face)) {
       std::optional<Mesh *> dst_mesh = separate_mesh_selection(
-          *mesh, selection, domain, mode, propagation_info);
+          *mesh, selection, domain, mode, attribute_filter);
       if (dst_mesh) {
-        if (*dst_mesh) {
-          const char *active_layer = CustomData_get_active_layer_name(&mesh->corner_data,
-                                                                      CD_PROP_FLOAT2);
-          if (active_layer != nullptr) {
-            int id = CustomData_get_named_layer(
-                &((*dst_mesh)->corner_data), CD_PROP_FLOAT2, active_layer);
-            if (id >= 0) {
-              CustomData_set_layer_active(&((*dst_mesh)->corner_data), CD_PROP_FLOAT2, id);
-            }
-          }
-
-          const char *render_layer = CustomData_get_render_layer_name(&mesh->corner_data,
-                                                                      CD_PROP_FLOAT2);
-          if (render_layer != nullptr) {
-            int id = CustomData_get_named_layer(
-                &((*dst_mesh)->corner_data), CD_PROP_FLOAT2, render_layer);
-            if (id >= 0) {
-              CustomData_set_layer_render(&((*dst_mesh)->corner_data), CD_PROP_FLOAT2, id);
-            }
-          }
-        }
         geometry_set.replace_mesh(*dst_mesh);
       }
       some_valid_domain = true;
@@ -213,11 +207,11 @@ void separate_geometry(bke::GeometrySet &geometry_set,
   if (const Curves *src_curves_id = geometry_set.get_curves()) {
     if (ELEM(domain, AttrDomain::Point, AttrDomain::Curve)) {
       const bke::CurvesGeometry &src_curves = src_curves_id->geometry.wrap();
-      const bke::CurvesFieldContext field_context{src_curves, domain};
+      const bke::CurvesFieldContext field_context{*src_curves_id, domain};
       std::optional<bke::CurvesGeometry> dst_curves = separate_curves_selection(
-          src_curves, field_context, selection, domain, propagation_info);
+          src_curves, field_context, selection, domain, attribute_filter);
       if (dst_curves) {
-        if (dst_curves->points_num() == 0) {
+        if (dst_curves->is_empty()) {
           geometry_set.remove<bke::CurveComponent>();
         }
         else {
@@ -234,7 +228,7 @@ void separate_geometry(bke::GeometrySet &geometry_set,
     if (domain == AttrDomain::Layer) {
       const GreasePencil &grease_pencil = *geometry_set.get_grease_pencil();
       std::optional<GreasePencil *> dst_grease_pencil = separate_grease_pencil_layer_selection(
-          grease_pencil, selection, propagation_info);
+          grease_pencil, selection, attribute_filter);
       if (dst_grease_pencil) {
         geometry_set.replace_grease_pencil(*dst_grease_pencil);
       }
@@ -243,15 +237,14 @@ void separate_geometry(bke::GeometrySet &geometry_set,
     else if (ELEM(domain, AttrDomain::Point, AttrDomain::Curve)) {
       GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
       for (const int layer_index : grease_pencil.layers().index_range()) {
-        Drawing *drawing = get_eval_grease_pencil_layer_drawing_for_write(grease_pencil,
-                                                                          layer_index);
+        Drawing *drawing = grease_pencil.get_eval_drawing(grease_pencil.layer(layer_index));
         if (drawing == nullptr) {
           continue;
         }
         const bke::CurvesGeometry &src_curves = drawing->strokes();
         const bke::GreasePencilLayerFieldContext field_context(grease_pencil, domain, layer_index);
         std::optional<bke::CurvesGeometry> dst_curves = separate_curves_selection(
-            src_curves, field_context, selection, domain, propagation_info);
+            src_curves, field_context, selection, domain, attribute_filter);
         if (!dst_curves) {
           continue;
         }
@@ -263,7 +256,7 @@ void separate_geometry(bke::GeometrySet &geometry_set,
   }
   if (geometry_set.has_instances()) {
     if (domain == AttrDomain::Instance) {
-      delete_selected_instances(geometry_set, selection, propagation_info);
+      delete_selected_instances(geometry_set, selection, attribute_filter);
       some_valid_domain = true;
     }
   }

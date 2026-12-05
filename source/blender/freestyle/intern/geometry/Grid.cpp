@@ -12,7 +12,7 @@
 #include "BBox.h"
 #include "Grid.h"
 
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 namespace Freestyle {
 
@@ -54,10 +54,11 @@ void firstIntersectionGridVisitor::examineOccluder(Polygon3r *occ)
 #if 0
         Vec3d bboxdiag(_scene3d->bbox().getMax() - _scene3d->bbox().getMin());
         if ((t > 1.0e-06 * (min(min(bboxdiag.x(), bboxdiag.y()), bboxdiag.z()))) &&
-            (t < raylength)) {
+            (t < raylength))
 #else
-        if (tmp_t < t_) {
+        if (tmp_t < t_)
 #endif
+        {
           occluder_ = occ;
           u_ = tmp_u;
           v_ = tmp_v;
@@ -187,7 +188,7 @@ void Grid::insertOccluder(Polygon3r *occluder)
           coord[2] = z;
           // We retrieve the box coordinates of the current cell
           getCellBox(coord, boxmin, boxmax);
-          // We check whether the triangle and the box ovewrlap:
+          // We check whether the triangle and the box overlap:
           Vec3r boxcenter((boxmin + boxmax) / 2.0);
           Vec3r boxhalfsize(_cell_size / 2.0);
           if (GeomUtils::overlapTriangleBox(boxcenter, boxhalfsize, triverts)) {

@@ -4,35 +4,37 @@
 
 #pragma once
 
+#ifndef __KERNEL_GPU__
+#  include "kernel/device/cpu/compat.h"
+#endif
+
 #if (!defined(__KERNEL_GPU__) || (defined(__KERNEL_ONEAPI__) && defined(WITH_EMBREE_GPU))) && \
     defined(WITH_EMBREE)
-#  if EMBREE_MAJOR_VERSION == 4
-#    include <embree4/rtcore.h>
-#    include <embree4/rtcore_scene.h>
-#  else
-#    include <embree3/rtcore.h>
-#    include <embree3/rtcore_scene.h>
-#  endif
+#  include <embree4/rtcore.h>
+#  include <embree4/rtcore_scene.h>
 #  define __EMBREE__
 #endif
 
-#include "util/math.h"
-#include "util/math_fast.h"
-#include "util/math_intersect.h"
+#ifdef __APPLE__
+#  include <TargetConditionals.h>
+#endif
+
 #include "util/projection.h"
 #include "util/static_assert.h"
-#include "util/texture.h"
-#include "util/transform.h"
 
+#include "kernel/features.h"
 #include "kernel/svm/types.h"
 
 CCL_NAMESPACE_BEGIN
+
+// NOLINTBEGIN
 
 /* Constants */
 #define OBJECT_MOTION_PASS_SIZE 2
 #define FILTER_TABLE_SIZE 1024
 #define RAMP_TABLE_SIZE 256
 #define SHUTTER_TABLE_SIZE 256
+#define THIN_FILM_TABLE_SIZE 512
 
 #define BSSRDF_MIN_RADIUS 1e-8f
 #define BSSRDF_MAX_HITS 4
@@ -62,106 +64,16 @@ CCL_NAMESPACE_BEGIN
 #  define INTEGRATOR_SHADOW_ISECT_SIZE INTEGRATOR_SHADOW_ISECT_SIZE_CPU
 #endif
 
-/* Kernel features */
-#define __AO__
-#define __CAUSTICS_TRICKS__
-#define __CLAMP_SAMPLE__
-#define __DENOISING_FEATURES__
-#define __DPDU__
-#define __HAIR__
-#define __LIGHT_LINKING__
-#define __SHADOW_LINKING__
-#define __LIGHT_TREE__
-#define __OBJECT_MOTION__
-#define __PASSES__
-#define __PATCH_EVAL__
-#define __POINTCLOUD__
-#define __PRINCIPLED_HAIR__
-#define __RAY_DIFFERENTIALS__
-#define __SHADER_RAYTRACE__
-#define __SHADOW_CATCHER__
-#define __SHADOW_RECORD_ALL__
-#define __SUBSURFACE__
-#define __SVM__
-#define __TRANSPARENT_SHADOWS__
-#define __VISIBILITY_FLAG__
-#define __VOLUME__
-
-/* Device specific features */
-#ifdef WITH_OSL
-#  define __OSL__
-#  ifdef __KERNEL_OPTIX__
-/* Kernels with OSL support are built separately in OptiX and don't need SVM. */
-#    undef __SVM__
-#  endif
-#endif
-#ifndef __KERNEL_GPU__
-#  ifdef WITH_PATH_GUIDING
-#    define __PATH_GUIDING__
-#  endif
-#  define __VOLUME_RECORD_ALL__
-#endif /* !__KERNEL_GPU__ */
-
-/* MNEE caused "Compute function exceeds available temporary registers" in macOS < 13 due to a bug
- * in spill buffer allocation sizing. */
-#if !defined(__KERNEL_METAL__) || (__KERNEL_METAL_MACOS__ >= 13)
-#  define __MNEE__
+/* All ShaderData structs need to have the same alignment. */
+#ifdef __KERNEL_ONEAPI__
+/* On Intel GPUs, for large structs in private memory, an alignment of 64 gives the best
+ * performance. */
+#  define SHADER_DATA_ALIGNMENT 64
+#else
+#  define SHADER_DATA_ALIGNMENT 16
 #endif
 
-#if defined(__KERNEL_METAL_AMD__)
-/* Disabled due to internal compiler perf issue and enable light tree on Metal/AMD. */
-#  undef __LIGHT_TREE__
-/* Disabled due to compiler crash on Metal/AMD. */
-#  undef __MNEE__
-/* Disable due to performance regression on Metal/AMD. */
-#  ifndef WITH_PRINCIPLED_HAIR
-#    undef __PRINCIPLED_HAIR__
-#  endif
-#  ifndef WITH_PATCH_EVAL
-#    undef __PATCH_EVAL__
-#  endif
-#endif
-
-/* Scene-based selective features compilation. */
-#ifdef __KERNEL_FEATURES__
-#  if !(__KERNEL_FEATURES & KERNEL_FEATURE_OBJECT_MOTION)
-#    undef __OBJECT_MOTION__
-#  endif
-#  if !(__KERNEL_FEATURES & KERNEL_FEATURE_HAIR)
-#    undef __HAIR__
-#  endif
-#  if !(__KERNEL_FEATURES & KERNEL_FEATURE_POINTCLOUD)
-#    undef __POINTCLOUD__
-#  endif
-#  if !(__KERNEL_FEATURES & KERNEL_FEATURE_VOLUME)
-#    undef __VOLUME__
-#  endif
-#  if !(__KERNEL_FEATURES & KERNEL_FEATURE_SUBSURFACE)
-#    undef __SUBSURFACE__
-#  endif
-#  if !(__KERNEL_FEATURES & KERNEL_FEATURE_PATCH_EVALUATION)
-#    undef __PATCH_EVAL__
-#  endif
-#  if !(__KERNEL_FEATURES & KERNEL_FEATURE_TRANSPARENT)
-#    undef __TRANSPARENT_SHADOWS__
-#  endif
-#  if !(__KERNEL_FEATURES & KERNEL_FEATURE_SHADOW_CATCHER)
-#    undef __SHADOW_CATCHER__
-#  endif
-#  if !(__KERNEL_FEATURES & KERNEL_FEATURE_DENOISING)
-#    undef __DENOISING_FEATURES__
-#  endif
-#endif
-
-#ifdef WITH_CYCLES_DEBUG_NAN
-#  define __KERNEL_DEBUG_NAN__
-#endif
-
-/* Features that enable others */
-
-#if defined(__SUBSURFACE__) || defined(__SHADER_RAYTRACE__)
-#  define __BVH_LOCAL__
-#endif
+// NOLINTEND
 
 /* Sampling Patterns */
 
@@ -187,16 +99,18 @@ enum PathTraceDimension {
 
   /* Volume */
   PRNG_VOLUME_PHASE = 3,
-  PRNG_VOLUME_PHASE_CHANNEL = 4,
+  PRNG_VOLUME_RESERVOIR = 4,
   PRNG_VOLUME_SCATTER_DISTANCE = 5,
-  PRNG_VOLUME_OFFSET = 6,
+  PRNG_VOLUME_EXPANSION_ORDER = 6,
   PRNG_VOLUME_SHADE_OFFSET = 7,
   PRNG_VOLUME_PHASE_GUIDING_DISTANCE = 8,
   PRNG_VOLUME_PHASE_GUIDING_EQUIANGULAR = 9,
+  PRNG_VOLUME_COLOR_CHANNEL = 4,
+  PRNG_VOLUME_OFFSET = 6,
 
   /* Subsurface random walk bounces */
   PRNG_SUBSURFACE_BSDF = 0,
-  PRNG_SUBSURFACE_PHASE_CHANNEL = 1,
+  PRNG_SUBSURFACE_COLOR_CHANNEL = 1,
   PRNG_SUBSURFACE_SCATTER_DISTANCE = 2,
   PRNG_SUBSURFACE_GUIDE_STRATEGY = 3,
   PRNG_SUBSURFACE_GUIDE_DIRECTION = 4,
@@ -204,6 +118,12 @@ enum PathTraceDimension {
   /* Subsurface disk bounce */
   PRNG_SUBSURFACE_DISK = 0,
   PRNG_SUBSURFACE_DISK_RESAMPLE = 1,
+
+  /* Volume density baking. */
+  PRNG_BAKE_VOLUME_DENSITY_EVAL = 0,
+
+  /* Sample wavelength for dispersion. */
+  PRNG_WAVELENGTH = 12,
 
   /* High enough number so we don't need to change it when adding new dimensions,
    * low enough so there is no uint16_t overflow with many bounces. */
@@ -213,118 +133,174 @@ enum PathTraceDimension {
 enum SamplingPattern {
   SAMPLING_PATTERN_SOBOL_BURLEY = 0,
   SAMPLING_PATTERN_TABULATED_SOBOL = 1,
+  SAMPLING_PATTERN_BLUE_NOISE_PURE = 2,
+  SAMPLING_PATTERN_BLUE_NOISE_FIRST = 3,
+  SAMPLING_PATTERN_BLUE_NOISE_ROUND = 4,
+  /* Never used in kernel. */
+  SAMPLING_PATTERN_AUTOMATIC = 5,
 
   SAMPLING_NUM_PATTERNS,
 };
 
-/* These flags values correspond to `raytypes` in `osl.cpp`, so keep them in sync! */
+/* --------------------------------------------------------------------
+ * Path and ray visibility.
+ *
+ * Path visibility is essentially ray visibility when it comes to ray tracing, but it carries a bit
+ * of extra semantic information in the wavefront state. For example, a path that has visibility
+ * set to PATH_RAY_VISIBILITY_CAMERA means that this is a primary path (comes directly from the
+ * camera or only went through transparency).
+ *
+ * The underlying storage matches PathRayVisibility, to avoid possible narrowing when applying bit
+ * shifts when calculating ray visibility from a path.
+ *
+ * NOTE: State (both main and shadow) stores a limited subset of this enum, limited to bits in
+ * the PATH_RAY_VISIBILITY_ALL (but it is not checked at compile time).
+ *
+ * NOTE: Both PathRayVisibilityFlag and PathRayFlag flags are packed into ShaderGlobals::raytype.
+ * Keep in sync with the raytype mapping in the osl.cpp OSLManager::shading_system_init().
+ *
+ * NOTE: Recalculated after a surface bounce. */
+enum PathRayVisibilityFlag : uint32_t {
+  PATH_RAY_VISIBILITY_NONE = 0,
 
-enum PathRayFlag : uint32_t {
-  /* --------------------------------------------------------------------
-   * Ray visibility.
-   *
-   * NOTE: Recalculated after a surface bounce.
-   */
-
-  PATH_RAY_CAMERA = (1U << 0U),
-  PATH_RAY_REFLECT = (1U << 1U),
-  PATH_RAY_TRANSMIT = (1U << 2U),
-  PATH_RAY_DIFFUSE = (1U << 3U),
-  PATH_RAY_GLOSSY = (1U << 4U),
-  PATH_RAY_SINGULAR = (1U << 5U),
-  PATH_RAY_TRANSPARENT = (1U << 6U),
-  PATH_RAY_VOLUME_SCATTER = (1U << 7U),
-  PATH_RAY_IMPORTANCE_BAKE = (1U << 8U),
+  PATH_RAY_VISIBILITY_CAMERA = (1U << 0U),
+  PATH_RAY_VISIBILITY_TRANSMIT = (1U << 1U),
+  PATH_RAY_VISIBILITY_DIFFUSE = (1U << 2U),
+  PATH_RAY_VISIBILITY_GLOSSY = (1U << 3U),
+  PATH_RAY_VISIBILITY_VOLUME_SCATTER = (1U << 4U),
 
   /* Shadow ray visibility. */
-  PATH_RAY_SHADOW_OPAQUE = (1U << 9U),
-  PATH_RAY_SHADOW_TRANSPARENT = (1U << 10U),
-  PATH_RAY_SHADOW = (PATH_RAY_SHADOW_OPAQUE | PATH_RAY_SHADOW_TRANSPARENT),
+  PATH_RAY_VISIBILITY_SHADOW_OPAQUE = (1U << 5U),
+  PATH_RAY_VISIBILITY_SHADOW_TRANSPARENT = (1U << 6U),
+  PATH_RAY_VISIBILITY_SHADOW = (PATH_RAY_VISIBILITY_SHADOW_OPAQUE |
+                                PATH_RAY_VISIBILITY_SHADOW_TRANSPARENT),
 
-  /* Subset of flags used for ray visibility for intersection.
+  /* Set of flags used for path ray visibility. */
+  PATH_RAY_VISIBILITY_ALL = ((1U << 7U) - 1U),
+
+  /* Raycast shader node rays, not part of the path. */
+  PATH_RAY_VISIBILITY_RAYCAST = (1U << 7U),
+
+  /* Set of all flags an object can be visible to.
    *
-   * NOTE: SHADOW_CATCHER macros below assume there are no more than
-   * 16 visibility bits. */
-  PATH_RAY_ALL_VISIBILITY = ((1U << 11U) - 1U),
+   * NOTE: SHADOW_CATCHER and OSL macros below assume there are no more than 16 visibility bits. */
+  PATH_RAY_VISIBILITY_OBJECT_ALL = (PATH_RAY_VISIBILITY_ALL | PATH_RAY_VISIBILITY_RAYCAST),
 
   /* Special flag to tag unaligned BVH nodes.
    * Only set and used in BVH nodes to distinguish how to interpret bounding box information stored
-   * in the node (either it should be intersected as AABB or as OBBU).
-   * So this can overlap with path flags. */
-  PATH_RAY_NODE_UNALIGNED = (1U << 11U),
+   * in the node (either it should be intersected as AABB or as OBB). */
+  PATH_RAY_VISIBILITY_NODE_UNALIGNED = (1U << 15U),
+};
 
-  /* --------------------------------------------------------------------
-   * Path flags.
-   */
+/* Stored as uint8_t in the integrator state. */
+static_assert(PATH_RAY_VISIBILITY_ALL <= 0xff);
 
-  /* Surface had transmission component at previous bounce. Used for light tree
-   * traversal and culling to be consistent with MIS PDF at the next bounce. */
-  PATH_RAY_MIS_HAD_TRANSMISSION = (1U << 11U),
+/* Type that is used to pass visibility flags around in the kernel.
+ * It is a wider type than the number of bits required by the PathRayVisibilityFlag enum values
+ * due to shadow catcher visibility (see shadow catcher utilities below). */
+using PathRayVisibility = uint32_t;
 
-  /* Don't apply multiple importance sampling weights to emission from
-   * lamp or surface hits, because they were not direct light sampled. */
-  PATH_RAY_MIS_SKIP = (1U << 12U),
+/* --------------------------------------------------------------------
+ * Path flags.
+ */
+enum PathRayFlag : uint32_t {
+  PATH_RAY_FLAG_NONE = 0,
+
+  /* NOTE: These are the bits that have to be packed into the high word of OSL's raytype and that
+   * are actually checked by the OSL integration. */
+
+  PATH_RAY_REFLECT = (1U << 0U),
+  PATH_RAY_SINGULAR = (1U << 1U),
+  PATH_RAY_TRANSPARENT = (1U << 2U),
+  PATH_RAY_IMPORTANCE_BAKE = (1U << 3U),
 
   /* Diffuse bounce earlier in the path, skip SSS to improve performance
    * and avoid branching twice with disk sampling SSS. */
-  PATH_RAY_DIFFUSE_ANCESTOR = (1U << 13U),
+  PATH_RAY_DIFFUSE_ANCESTOR = (1U << 4U),
+
+  /* Path and shader is being evaluated for direct lighting emission. */
+  PATH_RAY_EMISSION = (1U << 5U),
+
+  /* NOTE: Some of these bits might be packed into the OSL's raytype (up to 16 bit in total for the
+   * path flag), but their presence is not important as it is not checked. */
+
+  /* Surface had transmission component at previous bounce. Used for light tree
+   * traversal and culling to be consistent with MIS PDF at the next bounce. */
+  PATH_RAY_MIS_HAD_TRANSMISSION = (1U << 6U),
+
+  /* Don't apply multiple importance sampling weights to emission from
+   * lamp or surface hits, because they were not direct light sampled. */
+  PATH_RAY_MIS_SKIP = (1U << 7U),
 
   /* Single pass has been written. */
-  PATH_RAY_SINGLE_PASS_DONE = (1U << 14U),
+  PATH_RAY_SINGLE_PASS_DONE = (1U << 8U),
 
   /* Zero background alpha, for camera or transparent glass rays. */
-  PATH_RAY_TRANSPARENT_BACKGROUND = (1U << 15U),
+  PATH_RAY_TRANSPARENT_BACKGROUND = (1U << 9U),
 
   /* Terminate ray immediately at next bounce. */
-  PATH_RAY_TERMINATE_ON_NEXT_SURFACE = (1U << 16U),
-  PATH_RAY_TERMINATE_IN_NEXT_VOLUME = (1U << 17U),
+  PATH_RAY_TERMINATE_ON_NEXT_SURFACE = (1U << 10U),
+  PATH_RAY_TERMINATE_IN_NEXT_VOLUME = (1U << 11U),
 
-  /* Ray is to be terminated, but continue with transparent bounces and
-   * emission as long as we encounter them. This is required to make the
-   * MIS between direct and indirect light rays match, as shadow rays go
-   * through transparent surfaces to reach emission too. */
-  PATH_RAY_TERMINATE_AFTER_TRANSPARENT = (1U << 18U),
+  /* Ray is to be terminated, but continue with transparent bounces and emission as long as we
+   * encounter them. This is required to make the MIS between direct and indirect light rays match,
+   * as shadow rays go through transparent surfaces to reach emission too. */
+  PATH_RAY_TERMINATE_AFTER_TRANSPARENT = (1U << 12U),
 
   /* Terminate ray immediately after volume shading. */
-  PATH_RAY_TERMINATE_AFTER_VOLUME = (1U << 19U),
+  PATH_RAY_TERMINATE_AFTER_VOLUME = (1U << 13U),
 
   /* Ray is to be terminated. */
   PATH_RAY_TERMINATE = (PATH_RAY_TERMINATE_ON_NEXT_SURFACE | PATH_RAY_TERMINATE_IN_NEXT_VOLUME |
                         PATH_RAY_TERMINATE_AFTER_TRANSPARENT | PATH_RAY_TERMINATE_AFTER_VOLUME),
 
-  /* Path and shader is being evaluated for direct lighting emission. */
-  PATH_RAY_EMISSION = (1U << 20U),
-
   /* Perform subsurface scattering. */
-  PATH_RAY_SUBSURFACE_RANDOM_WALK = (1U << 21U),
-  PATH_RAY_SUBSURFACE_DISK = (1U << 22U),
-  PATH_RAY_SUBSURFACE_BACKFACING = (1U << 24U),
+  PATH_RAY_SUBSURFACE_RANDOM_WALK = (1U << 14U),
+  PATH_RAY_SUBSURFACE_DISK = (1U << 15U),
+  PATH_RAY_SUBSURFACE_BACKFACING = (1U << 16U),
   PATH_RAY_SUBSURFACE = (PATH_RAY_SUBSURFACE_RANDOM_WALK | PATH_RAY_SUBSURFACE_DISK |
                          PATH_RAY_SUBSURFACE_BACKFACING),
 
   /* Contribute to denoising features. */
-  PATH_RAY_DENOISING_FEATURES = (1U << 25U),
+  PATH_RAY_DENOISING_FEATURES = (1U << 17U),
 
   /* Render pass categories. */
-  PATH_RAY_SURFACE_PASS = (1U << 26U),
-  PATH_RAY_VOLUME_PASS = (1U << 27U),
+  PATH_RAY_SURFACE_PASS = (1U << 18U),
+  PATH_RAY_VOLUME_PASS = (1U << 19U),
   PATH_RAY_ANY_PASS = (PATH_RAY_SURFACE_PASS | PATH_RAY_VOLUME_PASS),
 
   /* Shadow ray is for AO. */
-  PATH_RAY_SHADOW_FOR_AO = (1U << 28U),
+  PATH_RAY_SHADOW_FOR_AO = (1U << 20U),
 
   /* A shadow catcher object was hit and the path was split into two. */
-  PATH_RAY_SHADOW_CATCHER_HIT = (1U << 29U),
+  PATH_RAY_SHADOW_CATCHER_HIT = (1U << 21U),
 
   /* A shadow catcher object was hit and this path traces only shadow catchers, writing them into
    * their dedicated pass for later division.
    *
    * NOTE: Is not covered with `PATH_RAY_ANY_PASS` because shadow catcher does special handling
    * which is separate from the light passes. */
-  PATH_RAY_SHADOW_CATCHER_PASS = (1U << 30U),
+  PATH_RAY_SHADOW_CATCHER_PASS = (1U << 22U),
 
   /* Path is evaluating background for an approximate shadow catcher with non-transparent film. */
-  PATH_RAY_SHADOW_CATCHER_BACKGROUND = (1U << 31U),
+  PATH_RAY_SHADOW_CATCHER_BACKGROUND = (1U << 23U),
+
+  /* TODO(weizhen): should add another flag to record only the primary scatter, but then we need to
+   * change the flag to 64 bits or split path_flags in two. Right now we also write volume scatter
+   * if the primary hit is surface, but that seems fine. */
+
+  /* Volume scattering probability guiding. This flag is added to path where the primary ray passed
+   * through the volume without scattering. */
+  PATH_RAY_VOLUME_PRIMARY_TRANSMIT = (1U << 24U),
+
+  /* The current shadow ray is a light linking (forward) and not next-event shadow ray. */
+  PATH_RAY_SHADOW_FOR_LIGHT_LINKING = (1U << 25U),
+
+  /* Path and shader is being evaluated for volume extinction. */
+  PATH_RAY_EXTINCTION = (1U << 26U),
+
+  /* Path has associated wavelength. */
+  PATH_RAY_SPECTRAL = (1U << 27U),
 };
 
 // 8bit enum, just in case we need to move more variables in it
@@ -334,6 +310,9 @@ enum PathRayMNEE {
   PATH_MNEE_VALID = (1U << 0U),
   PATH_MNEE_RECEIVER_ANCESTOR = (1U << 1U),
   PATH_MNEE_CULL_LIGHT_CONNECTION = (1U << 2U),
+
+  /* MNEE path was successfully sampled in intersect_mnee. */
+  PATH_MNEE_SAMPLED = (1U << 3U),
 };
 
 /* Configure ray visibility bits for rays and objects respectively,
@@ -342,18 +321,36 @@ enum PathRayMNEE {
  * On shadow catcher paths we want to ignore any intersections with non-catchers,
  * whereas on regular paths we want to intersect all objects. */
 
-#define SHADOW_CATCHER_VISIBILITY_SHIFT(visibility) ((visibility) << 16)
+static_assert(PATH_RAY_VISIBILITY_OBJECT_ALL <= 0xffff);
+
+#define SHADOW_CATCHER_VISIBILITY_SHIFT(visibility) (uint32_t(visibility) << 16)
 
 #define SHADOW_CATCHER_PATH_VISIBILITY(path_flag, visibility) \
   (((path_flag) & PATH_RAY_SHADOW_CATCHER_PASS) ? SHADOW_CATCHER_VISIBILITY_SHIFT(visibility) : \
-                                                  (visibility))
+                                                  uint32_t(visibility))
 
 #define SHADOW_CATCHER_OBJECT_VISIBILITY(is_shadow_catcher, visibility) \
-  (((is_shadow_catcher) ? SHADOW_CATCHER_VISIBILITY_SHIFT(visibility) : 0) | (visibility))
+  (((is_shadow_catcher) ? SHADOW_CATCHER_VISIBILITY_SHIFT(visibility) : 0) | uint32_t(visibility))
+
+/* Helpers to pack and unpack path information into a single 32bit integer.
+ *
+ * The packed result is stored in the OSL's ShaderGlobals::raytype. It is used by the raytype()
+ * OSL function in shaders, as well as attribute fetching functionality.
+ *
+ * Note that while the entire PathRayVisibilityFlag flags are stored in the rayrtype, only part of
+ * the PathRayFlag is stored. */
+
+static_assert(PATH_RAY_VISIBILITY_OBJECT_ALL <= 0xffff);
+
+#define OSL_RAYTYPE_PACK(visibility, path_flag) \
+  (int((uint32_t((path_flag) & 0xffff) << 16) | uint32_t((visibility) & 0xffff)))
+
+#define OSL_RAYTYPE_TO_VISIBILITY(raytype) ((raytype) & 0xffff)
+#define OSL_RAYTYPE_TO_PARTIAL_PATH_FLAG(raytype) ((raytype) >> 16)
 
 /* Closure Label */
 
-typedef enum ClosureLabel {
+enum ClosureLabel {
   LABEL_NONE = 0,
   LABEL_TRANSMIT = 1,
   LABEL_REFLECT = 2,
@@ -364,7 +361,9 @@ typedef enum ClosureLabel {
   LABEL_VOLUME_SCATTER = 64,
   LABEL_TRANSMIT_TRANSPARENT = 128,
   LABEL_SUBSURFACE_SCATTER = 256,
-} ClosureLabel;
+  LABEL_RAY_PORTAL = 512,
+  LABEL_CACHE_MISS = 1024,
+};
 
 /* Render Passes */
 
@@ -372,7 +371,7 @@ typedef enum ClosureLabel {
 #define PASSMASK(pass) (1 << ((PASS_NAME_JOIN(PASS, pass)) % 32))
 
 // NOTE: Keep in sync with `Pass::get_type_enum()`.
-typedef enum PassType {
+enum PassType {
   PASS_NONE = 0,
 
   /* Light Passes */
@@ -392,6 +391,8 @@ typedef enum PassType {
   PASS_VOLUME,
   PASS_VOLUME_DIRECT,
   PASS_VOLUME_INDIRECT,
+  PASS_VOLUME_SCATTER,
+  PASS_VOLUME_TRANSMIT,
   PASS_CATEGORY_LIGHT_END = 31,
 
   /* Data passes */
@@ -414,10 +415,7 @@ typedef enum PassType {
   PASS_TRANSMISSION_COLOR,
   /* No Scatter color since it's tricky to define what it would even mean. */
   PASS_MIST,
-  PASS_DENOISING_NORMAL,
-  PASS_DENOISING_ALBEDO,
-  PASS_DENOISING_DEPTH,
-  PASS_DENOISING_PREVIOUS,
+  PASS_RENDER_TIME,
 
   /* PASS_SHADOW_CATCHER accumulates contribution of shadow catcher object which is not affected by
    * any other object. The pass accessor will divide the combined pass by the shadow catcher. The
@@ -441,48 +439,71 @@ typedef enum PassType {
   PASS_GUIDING_PROBABILITY,
   /* The avg. roughness at the first bounce. */
   PASS_GUIDING_AVG_ROUGHNESS,
+  /* The majorant optical depth along the ray, for volume scattering probability guiding.
+   * When reading this pass, it is converted to majorant transmittance */
+  PASS_VOLUME_MAJORANT,
+  PASS_VOLUME_MAJORANT_SAMPLE_COUNT,
   PASS_CATEGORY_DATA_END = 63,
 
+  /* Denoising passes */
+  PASS_DENOISING_ALBEDO,
+  PASS_DENOISING_SPECULAR_ALBEDO,
+  PASS_DENOISING_NORMAL,
+  PASS_DENOISING_ROUGHNESS,
+  PASS_DENOISING_DEPTH,
+  PASS_DENOISING_BACKWARD_MOTION,
+  PASS_DENOISING_SPECULAR_MOTION,
+  PASS_CATEGORY_DENOISING_END = 95,
+
   PASS_BAKE_PRIMITIVE,
+  PASS_BAKE_SEED,
   PASS_BAKE_DIFFERENTIAL,
-  PASS_CATEGORY_BAKE_END = 95,
+  PASS_CATEGORY_BAKE_END = 127,
+
+  PASS_DENOISING_PREVIOUS,
 
   PASS_NUM,
-} PassType;
+};
 
-#define PASS_ANY (~0)
+#define PASS_ANY (~0)  // NOLINT
 
-typedef enum CryptomatteType {
+enum CryptomatteType {
   CRYPT_NONE = 0,
   CRYPT_OBJECT = (1 << 0),
   CRYPT_MATERIAL = (1 << 1),
   CRYPT_ASSET = (1 << 2),
   CRYPT_ACCURATE = (1 << 3),
-} CryptomatteType;
+};
 
-typedef struct BsdfEval {
+struct BsdfEval {
   Spectrum diffuse;
   Spectrum glossy;
   Spectrum sum;
-} BsdfEval;
+};
+
+enum DenoisingPassFlag {
+  /* Whether to follow reflections for the denoising passes. */
+  DENOISING_PASS_FOLLOW_REFLECTIONS = (1 << 0),
+  /* Whether to use roughness-based weighting for the albedo or split by the BSDF type. */
+  DENOISING_PASS_USE_ALBEDO_ROUGHNESS_WEIGHTING = (1 << 1),
+};
 
 /* Closure Filter */
 
-typedef enum FilterClosures {
+enum FilterClosures {
   FILTER_CLOSURE_EMISSION = (1 << 0),
   FILTER_CLOSURE_DIFFUSE = (1 << 1),
   FILTER_CLOSURE_GLOSSY = (1 << 2),
   FILTER_CLOSURE_TRANSMISSION = (1 << 3),
   FILTER_CLOSURE_TRANSPARENT = (1 << 4),
   FILTER_CLOSURE_DIRECT_LIGHT = (1 << 5),
-} FilterClosures;
+};
 
 /* Shader Flag */
 
-typedef enum ShaderFlag {
+enum ShaderFlag {
   SHADER_SMOOTH_NORMAL = (1 << 31),
   SHADER_CAST_SHADOW = (1 << 30),
-  SHADER_AREA_LIGHT = (1 << 29),
   SHADER_USE_MIS = (1 << 28),
   SHADER_EXCLUDE_DIFFUSE = (1 << 27),
   SHADER_EXCLUDE_GLOSSY = (1 << 26),
@@ -494,9 +515,8 @@ typedef enum ShaderFlag {
                         SHADER_EXCLUDE_CAMERA | SHADER_EXCLUDE_SCATTER |
                         SHADER_EXCLUDE_SHADOW_CATCHER),
 
-  SHADER_MASK = ~(SHADER_SMOOTH_NORMAL | SHADER_CAST_SHADOW | SHADER_AREA_LIGHT | SHADER_USE_MIS |
-                  SHADER_EXCLUDE_ANY)
-} ShaderFlag;
+  SHADER_MASK = ~(SHADER_SMOOTH_NORMAL | SHADER_CAST_SHADOW | SHADER_USE_MIS | SHADER_EXCLUDE_ANY)
+};
 
 enum EmissionSampling {
   EMISSION_SAMPLING_NONE = 0,
@@ -510,38 +530,38 @@ enum EmissionSampling {
 
 /* Light Type */
 
-typedef enum LightType {
+enum LightType {
   LIGHT_POINT,
-  LIGHT_DISTANT,
+  LIGHT_SUN,
   LIGHT_BACKGROUND,
   LIGHT_AREA,
   LIGHT_SPOT,
   LIGHT_TRIANGLE
-} LightType;
+};
 
 /* Guiding Distribution Type */
 
-typedef enum GuidingDistributionType {
+enum GuidingDistributionType {
   GUIDING_TYPE_PARALLAX_AWARE_VMM = 0,
   GUIDING_TYPE_DIRECTIONAL_QUAD_TREE = 1,
   GUIDING_TYPE_VMM = 2,
 
   GUIDING_NUM_TYPES,
-} GuidingDistributionType;
+};
 
 /* Guiding Directional Sampling Type */
 
-typedef enum GuidingDirectionalSamplingType {
+enum GuidingDirectionalSamplingType {
   GUIDING_DIRECTIONAL_SAMPLING_TYPE_PRODUCT_MIS = 0,
   GUIDING_DIRECTIONAL_SAMPLING_TYPE_RIS = 1,
   GUIDING_DIRECTIONAL_SAMPLING_TYPE_ROUGHNESS = 2,
 
   GUIDING_DIRECTIONAL_SAMPLING_NUM_TYPES,
-} GuidingDirectionalSamplingType;
+};
 
 /* Camera Type */
 
-enum CameraType { CAMERA_PERSPECTIVE, CAMERA_ORTHOGRAPHIC, CAMERA_PANORAMA };
+enum CameraType { CAMERA_PERSPECTIVE, CAMERA_ORTHOGRAPHIC, CAMERA_PANORAMA, CAMERA_CUSTOM };
 
 /* Panorama Type */
 
@@ -552,7 +572,7 @@ enum PanoramaType {
   PANORAMA_MIRRORBALL = 3,
   PANORAMA_FISHEYE_LENS_POLYNOMIAL = 4,
   PANORAMA_EQUIANGULAR_CUBEMAP_FACE = 5,
-
+  PANORAMA_CENTRAL_CYLINDRICAL = 6,
   PANORAMA_NUM_TYPES,
 };
 
@@ -580,76 +600,148 @@ enum DirectLightSamplingType {
 
 /* Differential */
 
-typedef struct differential3 {
+struct differential3 {
   float3 dx;
   float3 dy;
-} differential3;
+};
 
-typedef struct differential {
+struct differential {
   float dx;
   float dy;
-} differential;
+};
 
 /* Ray */
 
-typedef struct RaySelfPrimitives {
+struct RaySelfPrimitives {
   int prim;         /* Primitive the ray is starting from */
   int object;       /* Instance prim is a part of */
   int light_prim;   /* Light primitive */
   int light_object; /* Light object */
-  int light;        /* Light ID (the light the shadow ray is traced towards to) */
-} RaySelfPrimitives;
+};
 
-typedef struct Ray {
+struct Ray {
   float3 P;   /* origin */
   float3 D;   /* direction */
   float tmin; /* start distance */
   float tmax; /* end distance */
   float time; /* time (for motion blur) */
 
-  RaySelfPrimitives self;
-
 #ifdef __RAY_DIFFERENTIALS__
   float dP;
   float dD;
 #endif
-} Ray;
+
+  RaySelfPrimitives self;
+};
 
 /* Intersection */
 
-typedef struct Intersection {
+struct Intersection {
   float t, u, v;
   int prim;
   int object;
   int type;
-} Intersection;
+};
+
+/* On certain GPUs (Apple Silicon), splitting every integrator state field into its own separate
+ * array can be detrimental for cache utilization. By enabling __INTEGRATOR_GPU_PACKED_STATE__, we
+ * specify that certain fields should be packed together. This improves cache hit ratios in cases
+ * where fields are often accessed together (e.g. "ray" and "isect").
+ */
+#if (defined(__APPLE__) && TARGET_CPU_ARM64) || \
+    (defined(__KERNEL_METAL_APPLE__) && defined(__KERNEL_METAL_TARGET_CPU_ARM64__))
+#  define __INTEGRATOR_GPU_PACKED_STATE__
+
+/* Generate packed layouts for structs declared with KERNEL_STRUCT_BEGIN_PACKED. For example the
+ * following template...
+ *
+ *    KERNEL_STRUCT_BEGIN_PACKED(shadow_ray, KERNEL_FEATURE_PATH_TRACING)
+ *    KERNEL_STRUCT_MEMBER_PACKED(shadow_ray, packed_float3, P, KERNEL_FEATURE_PATH_TRACING)
+ *    KERNEL_STRUCT_MEMBER_PACKED(shadow_ray, packed_float3, D, KERNEL_FEATURE_PATH_TRACING)
+ *    KERNEL_STRUCT_MEMBER_PACKED(shadow_ray, float, tmin, KERNEL_FEATURE_PATH_TRACING)
+ *    KERNEL_STRUCT_MEMBER_PACKED(shadow_ray, float, tmax, KERNEL_FEATURE_PATH_TRACING)
+ *    KERNEL_STRUCT_MEMBER_PACKED(shadow_ray, float, time, KERNEL_FEATURE_PATH_TRACING)
+ *    KERNEL_STRUCT_MEMBER_PACKED(shadow_ray, float, dP, KERNEL_FEATURE_PATH_TRACING)
+ *    KERNEL_STRUCT_MEMBER_PACKED(shadow_ray, int, self_light, KERNEL_FEATURE_SHADOW_LINKING)
+ *    KERNEL_STRUCT_END(shadow_ray)
+ *
+ * ...will produce the following packed struct:
+ *
+ *    struct packed_shadow_ray {
+ *      packed_float3 P;
+ *      packed_float3 D;
+ *      float tmin;
+ *      float tmax;
+ *      float time;
+ *      float dP;
+ *      int self_light;
+ *    };
+ */
+
+#  define KERNEL_STRUCT_BEGIN(name) struct dummy_##name {
+#  define KERNEL_STRUCT_BEGIN_PACKED(parent_struct, feature) struct packed_##parent_struct {
+#  define KERNEL_STRUCT_MEMBER(parent_struct, type, name, feature)
+#  ifdef __KERNEL_GPU__
+#    define KERNEL_STRUCT_MEMBER_PACKED(parent_struct, type, name, feature) type name;
+#  else
+#    define KERNEL_STRUCT_MEMBER_PACKED(parent_struct, type, name, feature) \
+      gpu_state_storage<type>::gpu_type name;
+#  endif
+#  define KERNEL_STRUCT_ARRAY_MEMBER(parent_struct, type, name, feature) type name;
+#  define KERNEL_STRUCT_END(name) \
+    } \
+    ;
+#  define KERNEL_STRUCT_END_ARRAY(name, cpu_size, gpu_size) \
+    } \
+    ;
+#  define KERNEL_STRUCT_VOLUME_STACK_SIZE MAX_VOLUME_STACK_SIZE
+
+#  include "kernel/integrator/shadow_state_template.h"
+#  include "kernel/integrator/state_template.h"
+
+#  undef KERNEL_STRUCT_BEGIN
+#  undef KERNEL_STRUCT_BEGIN_PACKED
+#  undef KERNEL_STRUCT_MEMBER
+#  undef KERNEL_STRUCT_MEMBER_PACKED
+#  undef KERNEL_STRUCT_ARRAY_MEMBER
+#  undef KERNEL_STRUCT_END
+#  undef KERNEL_STRUCT_END_ARRAY
+#  undef KERNEL_STRUCT_VOLUME_STACK_SIZE
+
+#endif
 
 /* Primitives */
 
-typedef enum PrimitiveType {
+enum PrimitiveType {
   PRIMITIVE_NONE = 0,
   PRIMITIVE_TRIANGLE = (1 << 0),
   PRIMITIVE_CURVE_THICK = (1 << 1),
   PRIMITIVE_CURVE_RIBBON = (1 << 2),
+  PRIMITIVE_CURVE_THICK_LINEAR = PRIMITIVE_CURVE_THICK | PRIMITIVE_CURVE_RIBBON,
   PRIMITIVE_POINT = (1 << 3),
   PRIMITIVE_VOLUME = (1 << 4),
   PRIMITIVE_LAMP = (1 << 5),
+  PRIMITIVE_GSPLAT = (1 << 6),
 
-  PRIMITIVE_MOTION = (1 << 6),
+  PRIMITIVE_MOTION = (1 << 7),
   PRIMITIVE_MOTION_TRIANGLE = (PRIMITIVE_TRIANGLE | PRIMITIVE_MOTION),
   PRIMITIVE_MOTION_CURVE_THICK = (PRIMITIVE_CURVE_THICK | PRIMITIVE_MOTION),
   PRIMITIVE_MOTION_CURVE_RIBBON = (PRIMITIVE_CURVE_RIBBON | PRIMITIVE_MOTION),
+  PRIMITIVE_MOTION_CURVE_THICK_LINEAR = (PRIMITIVE_CURVE_THICK_LINEAR | PRIMITIVE_MOTION),
   PRIMITIVE_MOTION_POINT = (PRIMITIVE_POINT | PRIMITIVE_MOTION),
+  PRIMITIVE_MOTION_GSPLAT = (PRIMITIVE_GSPLAT | PRIMITIVE_MOTION),
 
   PRIMITIVE_CURVE = (PRIMITIVE_CURVE_THICK | PRIMITIVE_CURVE_RIBBON),
 
   PRIMITIVE_ALL = (PRIMITIVE_TRIANGLE | PRIMITIVE_CURVE | PRIMITIVE_POINT | PRIMITIVE_VOLUME |
-                   PRIMITIVE_LAMP | PRIMITIVE_MOTION),
+                   PRIMITIVE_LAMP | PRIMITIVE_GSPLAT | PRIMITIVE_MOTION),
 
-  PRIMITIVE_NUM_SHAPES = 6,
+  PRIMITIVE_ANY_POINT = (PRIMITIVE_POINT | PRIMITIVE_GSPLAT),
+
+  PRIMITIVE_NUM_SHAPES = 7,
   PRIMITIVE_NUM_BITS = PRIMITIVE_NUM_SHAPES + 1, /* All shapes + motion bit. */
   PRIMITIVE_NUM = PRIMITIVE_NUM_SHAPES * 2,      /* With and without motion. */
-} PrimitiveType;
+};
 
 /* Convert type to index in range 0..PRIMITIVE_NUM-1. */
 #define PRIMITIVE_INDEX(type) \
@@ -659,51 +751,69 @@ typedef enum PrimitiveType {
 #define PRIMITIVE_PACK_SEGMENT(type, segment) ((segment << PRIMITIVE_NUM_BITS) | (type))
 #define PRIMITIVE_UNPACK_SEGMENT(type) (type >> PRIMITIVE_NUM_BITS)
 
-typedef enum CurveShapeType {
+enum CurveShapeType {
   CURVE_RIBBON = 0,
   CURVE_THICK = 1,
+  CURVE_THICK_LINEAR = 2,
 
   CURVE_NUM_SHAPE_TYPES,
-} CurveShapeType;
+};
 
 /* Attributes */
 
-typedef enum AttributePrimitive {
+enum AttributePrimitive {
   ATTR_PRIM_GEOMETRY = 0,
   ATTR_PRIM_SUBD,
 
   ATTR_PRIM_TYPES
-} AttributePrimitive;
+};
 
-typedef enum AttributeElement {
+enum AttributeElement {
+  /* Elements for regular domains. */
   ATTR_ELEMENT_NONE = 0,
   ATTR_ELEMENT_OBJECT = (1 << 0),
   ATTR_ELEMENT_MESH = (1 << 1),
   ATTR_ELEMENT_FACE = (1 << 2),
   ATTR_ELEMENT_VERTEX = (1 << 3),
-  ATTR_ELEMENT_VERTEX_MOTION = (1 << 4),
-  ATTR_ELEMENT_CORNER = (1 << 5),
-  ATTR_ELEMENT_CORNER_BYTE = (1 << 6),
-  ATTR_ELEMENT_CURVE = (1 << 7),
-  ATTR_ELEMENT_CURVE_KEY = (1 << 8),
-  ATTR_ELEMENT_CURVE_KEY_MOTION = (1 << 9),
-  ATTR_ELEMENT_VOXEL = (1 << 10)
-} AttributeElement;
+  ATTR_ELEMENT_CORNER = (1 << 4),
+  ATTR_ELEMENT_CURVE = (1 << 5),
+  ATTR_ELEMENT_CURVE_KEY = (1 << 6),
+  ATTR_ELEMENT_VOXEL = (1 << 7),
 
-typedef enum AttributeStandard {
+  /* Elements with special encoding where the data type for storage does not
+   * match the data type returned when reading the attribute and needs a
+   * conversion or interpolation when reading. */
+  ATTR_ELEMENT_IS_MOTION = (1 << 8),
+  ATTR_ELEMENT_IS_NORMAL = (1 << 9),
+  ATTR_ELEMENT_IS_BYTE = (1 << 10),
+
+  /* Only these combinations are supported by the kernel and can be
+   * created on geometry. */
+  ATTR_ELEMENT_VERTEX_NORMAL = ATTR_ELEMENT_VERTEX | ATTR_ELEMENT_IS_NORMAL,
+
+  ATTR_ELEMENT_CORNER_BYTE = ATTR_ELEMENT_CORNER | ATTR_ELEMENT_IS_BYTE,
+  ATTR_ELEMENT_CORNER_NORMAL = ATTR_ELEMENT_CORNER | ATTR_ELEMENT_IS_NORMAL,
+
+  ATTR_ELEMENT_CURVE_KEY_NORMAL = ATTR_ELEMENT_CURVE_KEY | ATTR_ELEMENT_IS_NORMAL,
+};
+
+enum AttributeStandard : int {
   ATTR_STD_NONE = 0,
+  ATTR_STD_POSITION,
+  ATTR_STD_RADIUS,
   ATTR_STD_VERTEX_NORMAL,
-  ATTR_STD_FACE_NORMAL,
+  ATTR_STD_CORNER_NORMAL,
   ATTR_STD_UV,
   ATTR_STD_UV_TANGENT,
   ATTR_STD_UV_TANGENT_SIGN,
+  ATTR_STD_UV_TANGENT_UNDISPLACED,
+  ATTR_STD_UV_TANGENT_SIGN_UNDISPLACED,
   ATTR_STD_VERTEX_COLOR,
   ATTR_STD_GENERATED,
   ATTR_STD_GENERATED_TRANSFORM,
   ATTR_STD_POSITION_UNDEFORMED,
   ATTR_STD_POSITION_UNDISPLACED,
-  ATTR_STD_MOTION_VERTEX_POSITION,
-  ATTR_STD_MOTION_VERTEX_NORMAL,
+  ATTR_STD_NORMAL_UNDISPLACED,
   ATTR_STD_PARTICLE,
   ATTR_STD_CURVE_INTERCEPT,
   ATTR_STD_CURVE_LENGTH,
@@ -723,31 +833,36 @@ typedef enum AttributeStandard {
   ATTR_STD_POINTINESS,
   ATTR_STD_RANDOM_PER_ISLAND,
   ATTR_STD_SHADOW_TRANSPARENCY,
+  ATTR_STD_GSPLAT_RADIANCE_BASE,
+  ATTR_STD_GSPLAT_RADIANCE_SPHERICAL_HARMONICS_REST,
+  ATTR_STD_GSPLAT_RADIANCE,
+  ATTR_STD_GSPLAT_ROTATION,
+  ATTR_STD_GSPLAT_SCALE,
+
   ATTR_STD_NUM,
 
-  ATTR_STD_NOT_FOUND = ~0
-} AttributeStandard;
+  ATTR_STD_NOT_FOUND = -0x7fffffff
+};
 
-typedef enum AttributeFlag {
-  ATTR_FINAL_SIZE = (1 << 0),
-  ATTR_SUBDIVIDED = (1 << 1),
-} AttributeFlag;
+enum AttributeFlag {
+  ATTR_SUBDIVIDE_SMOOTH_FVAR = (1 << 0), /* This attribute is face-varying and requires smooth
+                                          * subdivision (typically UV map). */
+};
 
-typedef struct AttributeDescriptor {
+struct AttributeDescriptor {
   AttributeElement element;
   NodeAttributeType type;
-  uint flags; /* see enum AttributeFlag */
   int offset;
-} AttributeDescriptor;
+};
 
 /* For looking up attributes on objects and geometry. */
-typedef struct AttributeMap {
+struct AttributeMap {
   uint64_t id;      /* Global unique identifier. */
   int offset;       /* Offset into __attributes global arrays. */
   uint16_t element; /* AttributeElement. */
   uint8_t type;     /* NodeAttributeType. */
-  uint8_t flags;    /* AttributeFlag. */
-} AttributeMap;
+  uint8_t pad;
+};
 
 /* Closure data */
 
@@ -774,7 +889,9 @@ typedef struct AttributeMap {
 #  define MAX_VOLUME_STACK_SIZE __MAX_VOLUME_STACK_SIZE__
 #endif
 
-#define MAX_VOLUME_CLOSURE 8
+#define MAX_VOLUME_CLOSURE 8  // NOLINT
+/* Set the maximal resolution to be 128 (2^7) to limit traversing overhead. */
+#define VOLUME_OCTREE_MAX_DEPTH 7
 
 /* This struct is the base class for all closures. The common members are
  * duplicated in all derived classes since we don't have C++ in the kernel
@@ -794,15 +911,22 @@ typedef struct AttributeMap {
   float sample_weight; \
   float3 N
 
-typedef struct ccl_align(16) ShaderClosure
-{
+/* To save some space, volume closures (phase functions) don't store a normal.
+ * They are still allocated as ShaderClosures first, but get assigned to
+ * slots of type ShaderVolumeClosure later, so make sure to keep the layout
+ * in sync. */
+#define SHADER_CLOSURE_VOLUME_BASE \
+  Spectrum weight; \
+  ClosureType type; \
+  float sample_weight
+
+struct ccl_align(16) ShaderClosure {
   SHADER_CLOSURE_BASE;
 
   /* Extra space for closures to store data, somewhat arbitrary but closures
    * assert that their size fits. */
   char pad[sizeof(Spectrum) * 2 + sizeof(float) * 4];
-}
-ShaderClosure;
+};
 
 /* Shader Data
  *
@@ -810,38 +934,53 @@ ShaderClosure;
  * are in world space.
  */
 
-enum ShaderDataFlag {
-  /* Runtime flags. */
-
+/* Shader runtime flags, determined during rendering. */
+enum ShaderRuntimeFlag {
   /* Set when ray hits backside of surface. */
-  SD_BACKFACING = (1 << 0),
+  SR_BACKFACING = (1 << 0),
+  /* Shader evaluation needs to be redone, because of texture cache miss */
+  SR_CACHE_MISS = (1 << 1),
+
   /* Shader has non-zero emission. */
-  SD_EMISSION = (1 << 1),
+  SR_EMISSION = (1 << 2),
   /* Shader has BSDF closure. */
-  SD_BSDF = (1 << 2),
+  SR_BSDF = (1 << 3),
   /* Shader has non-singular BSDF closure. */
-  SD_BSDF_HAS_EVAL = (1 << 3),
+  SR_BSDF_HAS_EVAL = (1 << 4),
   /* Shader has BSSRDF closure. */
-  SD_BSSRDF = (1 << 4),
+  SR_BSSRDF = (1 << 5),
   /* Shader has holdout closure. */
-  SD_HOLDOUT = (1 << 5),
+  SR_HOLDOUT = (1 << 6),
   /* Shader has non-zero volume extinction. */
-  SD_EXTINCTION = (1 << 6),
-  /* Shader has have volume phase (scatter) closure. */
-  SD_SCATTER = (1 << 7),
+  SR_EXTINCTION = (1 << 7),
+  /* Shader has a volume phase (scatter) closure. */
+  SR_SCATTER = (1 << 8),
+  /* Shader is being evaluated in a volume. */
+  SR_IS_VOLUME_SHADER_EVAL = (1 << 9),
   /* Shader has transparent closure. */
-  SD_TRANSPARENT = (1 << 9),
-  /* BSDF requires LCG for evaluation. */
-  SD_BSDF_NEEDS_LCG = (1 << 10),
+  SR_TRANSPARENT = (1 << 10),
   /* BSDF has a transmissive component. */
-  SD_BSDF_HAS_TRANSMISSION = (1 << 11),
+  SR_BSDF_HAS_TRANSMISSION = (1 << 11),
+  /* Shader has ray portal closure. */
+  SR_RAY_PORTAL = (1 << 12),
+  /* BSDF has dispersion. */
+  SR_BSDF_HAS_DISPERSION = (1 << 13),
 
-  SD_CLOSURE_FLAGS = (SD_EMISSION | SD_BSDF | SD_BSDF_HAS_EVAL | SD_BSSRDF | SD_HOLDOUT |
-                      SD_EXTINCTION | SD_SCATTER | SD_BSDF_NEEDS_LCG | SD_BSDF_HAS_TRANSMISSION),
+  /* Flags that indicate the presence of closures. */
+  SR_CLOSURE_FLAG = (SR_EMISSION | SR_BSDF | SR_BSDF_HAS_EVAL | SR_BSSRDF | SR_HOLDOUT |
+                     SR_EXTINCTION | SR_SCATTER | SR_IS_VOLUME_SHADER_EVAL | SR_TRANSPARENT |
+                     SR_BSDF_HAS_TRANSMISSION | SR_RAY_PORTAL | SR_BSDF_HAS_DISPERSION)
+};
 
-  /* Shader flags. */
-
-  /* Apply a correction term to smooth illumination on grazing angles when using bump mapping.. */
+/* Shader flags that are set after compiling the shaders. */
+enum ShaderDataFlag {
+  /* If the shader is wavelength-dependent. */
+  SD_REQUIRES_WAVELENGTH = (1 << 12),
+  /* If Light Path Node is present in the shader graph. */
+  SD_HAS_LIGHT_PATH_NODE = (1 << 13),
+  /* Has bump mapping from BSDF connected to surface socket. */
+  SD_HAS_BUMP_FROM_SURFACE = (1 << 14),
+  /* Apply a correction term to smooth illumination on grazing angles when using bump mapping. */
   SD_USE_BUMP_MAP_CORRECTION = (1 << 15),
   /* Use front side for direct light sampling. */
   SD_MIS_FRONT = (1 << 16),
@@ -861,8 +1000,9 @@ enum ShaderDataFlag {
   SD_VOLUME_MIS = (1 << 23),
   /* Use cubic interpolation for voxels. */
   SD_VOLUME_CUBIC = (1 << 24),
-  /* Has data connected to the displacement input or uses bump map. */
-  SD_HAS_BUMP = (1 << 25),
+  /* Has bump mapping from the displacement socket. */
+  SD_HAS_BUMP_FROM_DISPLACEMENT = (1 << 25),
+  SD_HAS_BUMP = (SD_HAS_BUMP_FROM_DISPLACEMENT | SD_HAS_BUMP_FROM_SURFACE),
   /* Has true displacement. */
   SD_HAS_DISPLACEMENT = (1 << 26),
   /* Has constant emission (value stored in __shaders) */
@@ -875,40 +1015,36 @@ enum ShaderDataFlag {
   SD_HAS_RAYTRACE = (1 << 30),
   /* Use back side for direct light sampling. */
   SD_MIS_BACK = (1 << 31),
-
-  SD_SHADER_FLAGS = (SD_MIS_FRONT | SD_HAS_TRANSPARENT_SHADOW | SD_HAS_VOLUME |
-                     SD_HAS_ONLY_VOLUME | SD_HETEROGENEOUS_VOLUME | SD_HAS_BSSRDF_BUMP |
-                     SD_VOLUME_EQUIANGULAR | SD_VOLUME_MIS | SD_VOLUME_CUBIC | SD_HAS_BUMP |
-                     SD_HAS_DISPLACEMENT | SD_HAS_CONSTANT_EMISSION | SD_NEED_VOLUME_ATTRIBUTES |
-                     SD_HAS_EMISSION | SD_HAS_RAYTRACE | SD_MIS_BACK)
 };
 
 /* Object flags. */
-enum ShaderDataObjectFlag {
+enum ShaderDataObjectFlag : uint {
   /* Holdout for camera rays. */
-  SD_OBJECT_HOLDOUT_MASK = (1 << 0),
+  SD_OBJECT_HOLDOUT_MASK = (1u << 0),
   /* Has object motion blur. */
-  SD_OBJECT_MOTION = (1 << 1),
+  SD_OBJECT_MOTION = (1u << 1),
   /* Vertices have transform applied. */
-  SD_OBJECT_TRANSFORM_APPLIED = (1 << 2),
+  SD_OBJECT_TRANSFORM_APPLIED = (1u << 2),
   /* The object's transform applies a negative scale. */
-  SD_OBJECT_NEGATIVE_SCALE = (1 << 3),
+  SD_OBJECT_NEGATIVE_SCALE = (1u << 3),
   /* Object has a volume shader. */
-  SD_OBJECT_HAS_VOLUME = (1 << 4),
+  SD_OBJECT_HAS_VOLUME = (1u << 4),
   /* Object intersects AABB of an object with volume shader. */
-  SD_OBJECT_INTERSECTS_VOLUME = (1 << 5),
+  SD_OBJECT_INTERSECTS_VOLUME = (1u << 5),
   /* Has position for motion vertices. */
-  SD_OBJECT_HAS_VERTEX_MOTION = (1 << 6),
+  SD_OBJECT_HAS_VERTEX_MOTION = (1u << 6),
   /* object is used to catch shadows */
-  SD_OBJECT_SHADOW_CATCHER = (1 << 7),
+  SD_OBJECT_SHADOW_CATCHER = (1u << 7),
   /* object has volume attributes */
-  SD_OBJECT_HAS_VOLUME_ATTRIBUTES = (1 << 8),
+  SD_OBJECT_HAS_VOLUME_ATTRIBUTES = (1u << 8),
   /* object is caustics caster */
-  SD_OBJECT_CAUSTICS_CASTER = (1 << 9),
+  SD_OBJECT_CAUSTICS_CASTER = (1u << 9),
   /* object is caustics receiver */
-  SD_OBJECT_CAUSTICS_RECEIVER = (1 << 10),
+  SD_OBJECT_CAUSTICS_RECEIVER = (1u << 10),
   /* object has attribute for volume motion */
-  SD_OBJECT_HAS_VOLUME_MOTION = (1 << 11),
+  SD_OBJECT_HAS_VOLUME_MOTION = (1u << 11),
+  /* Geometry has per-corner normals instead of per-vertex. */
+  SD_OBJECT_HAS_CORNER_NORMALS = (1u << 12),
 
   /* object is using caustics */
   SD_OBJECT_CAUSTICS = (SD_OBJECT_CAUSTICS_CASTER | SD_OBJECT_CAUSTICS_RECEIVER),
@@ -917,11 +1053,10 @@ enum ShaderDataObjectFlag {
                      SD_OBJECT_NEGATIVE_SCALE | SD_OBJECT_HAS_VOLUME |
                      SD_OBJECT_INTERSECTS_VOLUME | SD_OBJECT_SHADOW_CATCHER |
                      SD_OBJECT_HAS_VOLUME_ATTRIBUTES | SD_OBJECT_CAUSTICS |
-                     SD_OBJECT_HAS_VOLUME_MOTION)
+                     SD_OBJECT_HAS_VOLUME_MOTION | SD_OBJECT_HAS_CORNER_NORMALS)
 };
 
-typedef struct ccl_align(16) ShaderData
-{
+struct ccl_align(SHADER_DATA_ALIGNMENT) ShaderData {
   /* position */
   float3 P;
   /* smooth normal for shading */
@@ -930,18 +1065,25 @@ typedef struct ccl_align(16) ShaderData
   float3 Ng;
   /* view/incoming direction */
   float3 wi;
-  /* shader id */
-  int shader;
-  /* booleans describing shader, see ShaderDataFlag */
-  int flag;
-  /* booleans describing object of the shader, see ShaderDataObjectFlag */
-  int object_flag;
-
-  /* primitive id if there is one, ~0 otherwise */
-  int prim;
 
   /* combined type and curve segment for hair */
   int type;
+
+  /* shader id */
+  int shader;
+  /* booleans describing shader, see ShaderRuntimeFlag */
+  int runtime_flag;
+  /* booleans describing shader, see ShaderDataFlag */
+  int shader_flag;
+  /* booleans describing object of the shader, see ShaderDataObjectFlag */
+  uint object_flag;
+
+  /* Closure data, we store a fixed array of closures */
+  int num_closure;
+  int num_closure_left;
+
+  /* primitive id if there is one, ~0 otherwise */
+  int prim;
 
   /* parametric coordinates
    * - barycentric weights for triangles */
@@ -949,8 +1091,6 @@ typedef struct ccl_align(16) ShaderData
   float v;
   /* object id if there is one, ~0 otherwise */
   int object;
-  /* lamp id if there is one, ~0 otherwise */
-  int lamp;
 
   /* motion blur sample time */
   float time;
@@ -985,22 +1125,12 @@ typedef struct ccl_align(16) ShaderData
   float3 ray_P;
   float ray_dP;
 
-#ifdef __OSL__
-#  ifdef __KERNEL_GPU__
-  ccl_private uint8_t *osl_closure_pool;
-#  else
-  const struct KernelGlobalsCPU *osl_globals;
-  const struct IntegratorStateCPU *osl_path_state;
-  const struct IntegratorShadowStateCPU *osl_shadow_path_state;
-#  endif
-#endif
-
   /* LCG state for closures that require additional random numbers. */
   uint lcg_state;
-
-  /* Closure data, we store a fixed array of closures */
-  int num_closure;
-  int num_closure_left;
+#ifdef __SPECTRAL__
+  /* Random number for sampling the wavelength. */
+  float rand_wavelength;
+#endif
 
   /* Closure weights summed directly, so we can evaluate
    * emission and shadow transparency with MAX_CLOSURE 0. */
@@ -1009,58 +1139,65 @@ typedef struct ccl_align(16) ShaderData
 
   /* At the end so we can adjust size in ShaderDataTinyStorage. */
   struct ShaderClosure closure[MAX_CLOSURE];
-}
-ShaderData;
+};
 
+#ifdef __KERNEL_GPU__
 /* ShaderDataTinyStorage needs the same alignment as ShaderData, or else
  * the pointer cast in AS_SHADER_DATA invokes undefined behavior. */
-typedef struct ccl_align(16) ShaderDataTinyStorage
-{
+struct ccl_align(SHADER_DATA_ALIGNMENT) ShaderDataTinyStorage {
   char pad[sizeof(ShaderData) - sizeof(ShaderClosure) * MAX_CLOSURE];
-}
-ShaderDataTinyStorage;
+};
 
 /* ShaderDataCausticsStorage needs the same alignment as ShaderData, or else
  * the pointer cast in AS_SHADER_DATA invokes undefined behavior. */
-typedef struct ccl_align(16) ShaderDataCausticsStorage
-{
+struct ccl_align(SHADER_DATA_ALIGNMENT) ShaderDataCausticsStorage {
   char pad[sizeof(ShaderData) - sizeof(ShaderClosure) * (MAX_CLOSURE - CAUSTICS_MAX_CLOSURE)];
-}
-ShaderDataCausticsStorage;
+};
+#else
+/* On the CPU use full size, to avoid compiler and ASAN warnings. */
+using ShaderDataTinyStorage = ShaderData;
+using ShaderDataCausticsStorage = ShaderData;
+#endif
 
 #define AS_SHADER_DATA(shader_data_tiny_storage) \
   ((ccl_private ShaderData *)shader_data_tiny_storage)
 
 /* Compact volume closures storage.
  *
- * Used for decoupled direct/indirect light closure storage. */
-
-typedef struct ShaderVolumeClosure {
+ * Used for decoupled direct/indirect light closure storage.
+ *
+ * This shares its basic layout with SHADER_CLOSURE_VOLUME_BASE and ShaderClosure,
+ * just without the normal and with less space for closure-specific parameters.
+ * That way, we can just cast ShaderClosure* to ShaderVolumeClosure* and assign it.
+ */
+struct ShaderVolumeClosure {
   Spectrum weight;
+  ClosureType type;
   float sample_weight;
-  float g;
-} ShaderVolumeClosure;
+  /* Space for closure-specific parameters. */
+  float param[3];
+};
 
-typedef struct ShaderVolumePhases {
+struct ShaderVolumePhases {
   ShaderVolumeClosure closure[MAX_VOLUME_CLOSURE];
   int num_closure;
-} ShaderVolumePhases;
+};
 
 /* Volume Stack */
 
 #ifdef __VOLUME__
-typedef struct VolumeStack {
+struct VolumeStack {
   int object;
   int shader;
-} VolumeStack;
+};
 #endif
 
 /* Struct to gather multiple nearby intersections. */
-typedef struct LocalIntersection {
+struct LocalIntersection {
   int num_hits;
-  struct Intersection hits[LOCAL_MAX_HITS];
+  Intersection hits[LOCAL_MAX_HITS];
   float3 Ng[LOCAL_MAX_HITS];
-} LocalIntersection;
+};
 
 /* Constant Kernel Data
  *
@@ -1068,7 +1205,7 @@ typedef struct LocalIntersection {
  * must match exactly. Structs are padded to ensure 16 byte alignment, and we
  * do not use float3 because its size may not be the same on all devices. */
 
-typedef struct KernelCamera {
+struct KernelCamera {
   /* type */
   int type;
   int use_dof_or_motion_blur;
@@ -1094,6 +1231,7 @@ typedef struct KernelCamera {
   float fisheye_lens_polynomial_bias;
   float4 equirectangular_range;
   float4 fisheye_lens_polynomial_coefficients;
+  float4 central_cylindrical_range;
 
   /* stereo */
   float interocular_offset;
@@ -1108,6 +1246,10 @@ typedef struct KernelCamera {
   /* differentials */
   float4 dx;
   float4 dy;
+
+  /* Scale up differentials for progressive rendering, so that mip levels for the
+   * full resolution are used rather than loading unnecessary lower levels. */
+  float differential_scale;
 
   /* clipping */
   float nearclip;
@@ -1150,10 +1292,10 @@ typedef struct KernelCamera {
   float rolling_shutter_duration;
 
   int motion_position;
-} KernelCamera;
+};
 static_assert_align(KernelCamera, 16);
 
-typedef struct KernelFilmConvert {
+struct KernelFilmConvert {
   int pass_offset;
   int pass_stride;
 
@@ -1191,10 +1333,10 @@ typedef struct KernelFilmConvert {
 
   /* Padding. */
   int pad1;
-} KernelFilmConvert;
+};
 static_assert_align(KernelFilmConvert, 16);
 
-typedef enum KernelBVHLayout {
+enum KernelBVHLayout {
   BVH_LAYOUT_NONE = 0,
 
   BVH_LAYOUT_BVH2 = (1 << 0),
@@ -1218,12 +1360,10 @@ typedef enum KernelBVHLayout {
                    BVH_LAYOUT_HIPRT | BVH_LAYOUT_MULTI_HIPRT | BVH_LAYOUT_MULTI_HIPRT_EMBREE |
                    BVH_LAYOUT_EMBREEGPU | BVH_LAYOUT_MULTI_EMBREEGPU |
                    BVH_LAYOUT_MULTI_EMBREEGPU_EMBREE,
-} KernelBVHLayout;
+};
 
 /* Specialized struct that can become constants in dynamic compilation. */
-#define KERNEL_STRUCT_BEGIN(name, parent) \
-  struct ccl_align(16) name \
-  {
+#define KERNEL_STRUCT_BEGIN(name, parent) struct ccl_align(16) name {
 #define KERNEL_STRUCT_END(name) \
   } \
   ; \
@@ -1237,7 +1377,7 @@ typedef enum KernelBVHLayout {
 
 #include "kernel/data_template.h"
 
-typedef struct KernelTables {
+struct KernelTables {
   int filter_table_offset;
   int ggx_E;
   int ggx_Eavg;
@@ -1248,27 +1388,31 @@ typedef struct KernelTables {
   int sheen_ltc;
   int ggx_gen_schlick_ior_s;
   int ggx_gen_schlick_s;
-  int pad1;
+  int thin_film_table;
   int pad2;
-} KernelTables;
+};
 static_assert_align(KernelTables, 16);
 
-typedef struct KernelBake {
+struct KernelBake {
   int use;
   int object_index;
   int tri_offset;
   int use_camera;
-} KernelBake;
+};
 static_assert_align(KernelBake, 16);
 
-typedef struct KernelLightLinkSet {
+struct KernelLightLinkSet {
   uint light_tree_root;
-} KernelLightLinkSet;
+};
 
-typedef struct ccl_align(16) KernelData
-{
+struct KernelSceneTime {
+  float time;
+  float frame;
+};
+
+struct ccl_align(16) KernelData {
   /* Features and limits. */
-  uint kernel_features;
+  uint64_t kernel_features;
   uint max_closures;
   uint max_shaders;
   uint volume_stack_size;
@@ -1278,6 +1422,7 @@ typedef struct ccl_align(16) KernelData
   KernelBake bake;
   KernelTables tables;
   KernelLightLinkSet light_link_sets[LIGHT_LINK_SET_MAX];
+  KernelSceneTime scene_time;
 
   /* Potentially specialized data members. */
 #define KERNEL_STRUCT_BEGIN(name, parent) name parent;
@@ -1286,13 +1431,17 @@ typedef struct ccl_align(16) KernelData
   /* Device specific BVH. */
 #ifdef __KERNEL_OPTIX__
   OptixTraversableHandle device_bvh;
-#elif defined __METALRT__
+#elif defined __KERNEL_METALRT__
   metalrt_as_type device_bvh;
-#elif defined(__HIPRT__)
+#elif defined(__KERNEL_HIPRT__)
   void *device_bvh;
 #else
 #  ifdef __EMBREE__
+#    if RTC_VERSION >= 40400
+  RTCTraversable device_bvh;
+#    else
   RTCScene device_bvh;
+#    endif
 #    ifndef __KERNEL_64_BIT__
   int pad1;
 #    endif
@@ -1301,17 +1450,15 @@ typedef struct ccl_align(16) KernelData
 #  endif
 #endif
   int pad2, pad3;
-}
-KernelData;
+};
 static_assert_align(KernelData, 16);
 
 /* Kernel data structures. */
 
-typedef struct KernelObject {
+struct KernelObject {
   Transform tfm;
   Transform itfm;
 
-  float volume_density;
   float pass_id;
   float random_number;
   float color[3];
@@ -1321,13 +1468,38 @@ typedef struct KernelObject {
   float dupli_generated[3];
   float dupli_uv[2];
 
-  int numkeys;
-  int numsteps;
+  uint16_t num_geom_steps;
+  uint16_t num_tfm_steps;
   int numverts;
 
-  uint patch_map_offset;
   uint attribute_map_offset;
   uint motion_offset;
+
+  /* Cached offset into attribute arrays, as these are accessed often. */
+  int position_offset;
+
+  union {
+    /* Information about mesh and volume objects. */
+    struct {
+      int num_prims;
+
+      float volume_density;
+      float volume_velocity_scale;
+
+      int normal_offset;
+    } mesh_volume;
+
+    /* Information about Gaussian splat objects. */
+    struct {
+      /* Offset for the attributes.
+       * The least significant bit denotes whether the attribute has motion. */
+      int scale_offset_and_flag;
+      int rotation_offset_and_flag;
+      int radiance_base_offset_and_flag;
+
+      int radiance_spherical_harmonics_rest_offset;
+    } gsplat;
+  };
 
   float cryptomatte_object;
   float cryptomatte_asset;
@@ -1342,32 +1514,29 @@ typedef struct KernelObject {
   uint visibility;
   int primitive_type;
 
-  /* Volume velocity scale. */
-  float velocity_scale;
-
   /* TODO: separate array to avoid memory overhead when not used. */
   uint64_t light_set_membership;
   uint receiver_light_set;
   uint64_t shadow_set_membership;
   uint blocker_shadow_set;
-} KernelObject;
+};
 static_assert_align(KernelObject, 16);
 
-typedef struct KernelCurve {
+struct KernelCurve {
   int shader_id;
   int first_key;
   int num_keys;
   int type;
-} KernelCurve;
+};
 static_assert_align(KernelCurve, 16);
 
-typedef struct KernelCurveSegment {
+struct KernelCurveSegment {
   int prim;
   int type;
-} KernelCurveSegment;
+};
 static_assert_align(KernelCurveSegment, 8);
 
-typedef struct KernelSpotLight {
+struct KernelSpotLight {
   packed_float3 dir;
   float radius;
   float eval_fac;
@@ -1379,11 +1548,11 @@ typedef struct KernelSpotLight {
   float cos_half_larger_spread;
   /* Distance from the apex of the smallest enclosing cone of the light spread to light center. */
   float ray_segment_dp;
-} KernelSpotLight;
+};
 
 /* PointLight is SpotLight with only radius and invarea being used. */
 
-typedef struct KernelAreaLight {
+struct KernelAreaLight {
   packed_float3 axis_u;
   float len_u;
   packed_float3 axis_v;
@@ -1393,57 +1562,49 @@ typedef struct KernelAreaLight {
   float tan_half_spread;
   float normalize_spread;
   float pad[2];
-} KernelAreaLight;
+};
 
-typedef struct KernelDistantLight {
+struct KernelSunLight {
   float angle;
   float one_minus_cosangle;
   float half_inv_sin_half_angle;
   float pdf;
   float eval_fac;
   float pad[3];
-} KernelDistantLight;
+};
 
-typedef struct KernelLight {
+struct KernelLight {
   int type;
   packed_float3 co;
   int shader_id;
+  int object_id;
   float max_bounces;
-  float random;
   float strength[3];
   int use_caustics;
-  int lightgroup;
-  Transform tfm;
-  Transform itfm;
+  int pad;
   union {
     KernelSpotLight spot;
     KernelAreaLight area;
-    KernelDistantLight distant;
+    KernelSunLight sun;
   };
-  uint64_t light_set_membership;
-  uint64_t shadow_set_membership;
-} KernelLight;
+};
 static_assert_align(KernelLight, 16);
 
-using MeshLight = struct MeshLight {
-  int shader_flag;
-  int object_id;
-};
-
-typedef struct KernelLightDistribution {
+struct KernelLightDistribution {
   float totarea;
   int prim;
-  MeshLight mesh_light;
-} KernelLightDistribution;
+  int visibility_flag;
+  int object_id;
+};
 static_assert_align(KernelLightDistribution, 16);
 
 /* Bounding box. */
-using BoundingBox = struct BoundingBox {
+struct KernelBoundingBox {
   packed_float3 min;
   packed_float3 max;
 };
 
-using BoundingCone = struct BoundingCone {
+struct KernelBoundingCone {
   packed_float3 axis;
   float theta_o;
   float theta_e;
@@ -1456,12 +1617,12 @@ enum LightTreeNodeType : uint8_t {
   LIGHT_TREE_DISTANT = (1 << 3),
 };
 
-typedef struct KernelLightTreeNode {
+struct KernelLightTreeNode {
   /* Bounding box. */
-  BoundingBox bbox;
+  KernelBoundingBox bbox;
 
   /* Bounding cone. */
-  BoundingCone bcone;
+  KernelBoundingCone bcone;
 
   /* Energy. */
   float energy;
@@ -1493,10 +1654,31 @@ typedef struct KernelLightTreeNode {
 
   /* Padding. */
   uint8_t pad[11];
-} KernelLightTreeNode;
+};
 static_assert_align(KernelLightTreeNode, 16);
 
-typedef struct KernelLightTreeEmitter {
+struct KernelOctreeRoot {
+  packed_float3 scale;
+  int id;
+  packed_float3 translation;
+  int shader;
+};
+
+struct KernelOctreeNode {
+  /* Index of the parent node in device vector `volume_tree_nodes`. */
+  int parent;
+
+  /* Index of the first child node in device vector `volume_tree_nodes`. All children of the same
+   * node are stored in contiguous memory. */
+  int first_child;
+
+  /* Minimal and maximal volume density inside the node. */
+  /* TODO(weizhen): we can make sigma Spectral for better accuracy. Since only root and leaf nodes
+   * need sigma, we can introduce `KernelOctreeInnerNode` to reduce the size of the struct. */
+  Extrema<float> sigma;
+};
+
+struct KernelLightTreeEmitter {
   /* Bounding cone. */
   float theta_o;
   float theta_e;
@@ -1520,38 +1702,41 @@ typedef struct KernelLightTreeEmitter {
     } mesh;
   };
 
-  MeshLight mesh_light;
+  /* Object and shader. */
+  int object_id;
+  int visibility_flag;
 
   /* Bit trail from root node to leaf node containing emitter. */
   int bit_trail;
-} KernelLightTreeEmitter;
+};
 static_assert_align(KernelLightTreeEmitter, 16);
 
-typedef struct KernelParticle {
+struct KernelParticle {
   int index;
   float age;
   float lifetime;
   float size;
   float4 rotation;
-  /* Only xyz are used of the following. float4 instead of float3 are used
+  /* Only XYZ are used of the following. float4 instead of float3 are used
    * to ensure consistent padding/alignment across devices. */
   float4 location;
   float4 velocity;
   float4 angular_velocity;
-} KernelParticle;
+};
 static_assert_align(KernelParticle, 16);
 
-typedef struct KernelShader {
+struct KernelShader {
   float constant_emission[3];
   float cryptomatte_id;
   int flags;
   int pass_id;
   int pad2, pad3;
-} KernelShader;
+};
 static_assert_align(KernelShader, 16);
 
 /* Patches */
 
+// NOLINTBEGIN
 #define PATCH_MAX_CONTROL_VERTS 16
 
 /* Patch map node flags */
@@ -1559,10 +1744,11 @@ static_assert_align(KernelShader, 16);
 #define PATCH_MAP_NODE_IS_SET (1 << 30)
 #define PATCH_MAP_NODE_IS_LEAF (1u << 31)
 #define PATCH_MAP_NODE_INDEX_MASK (~(PATCH_MAP_NODE_IS_SET | PATCH_MAP_NODE_IS_LEAF))
+// NOLINTEND
 
 /* Work Tiles */
 
-typedef struct KernelWorkTile {
+struct KernelWorkTile {
   uint x, y, w, h;
 
   uint start_sample;
@@ -1575,29 +1761,39 @@ typedef struct KernelWorkTile {
   /* Precalculated parameters used by init_from_camera kernel on GPU. */
   int path_index_offset;
   int work_size;
-} KernelWorkTile;
+};
 
 /* Shader Evaluation.
  *
  * Position on a primitive on an object at which we want to evaluate the
- * shader for e.g. mesh displacement or light importance map. */
+ * shader for example mesh displacement or light importance map. */
 
-typedef struct KernelShaderEvalInput {
+struct KernelShaderEvalInput {
   int object;
   int prim;
   float u, v;
-} KernelShaderEvalInput;
+};
 static_assert_align(KernelShaderEvalInput, 16);
 
+enum ShaderEvalResult {
+  /* Shader evaluation is empty (e.g. no volume density, no emission from light, ..). */
+  SHADER_EVAL_EMPTY = 0,
+  /* Shader evaluation succeeded. */
+  SHADER_EVAL_OK = 1,
+  /* Cache miss means shader evaluation can not be used. */
+  SHADER_EVAL_CACHE_MISS = 2,
+};
 /* Pre-computed sample table sizes for the tabulated Sobol sampler.
  *
  * NOTE: min and max samples *must* be a power of two, and patterns
  * ideally should be as well.
  */
+// NOLINTBEGIN
 #define MIN_TAB_SOBOL_SAMPLES 256
 #define MAX_TAB_SOBOL_SAMPLES 8192
 #define NUM_TAB_SOBOL_DIMENSIONS 4
 #define NUM_TAB_SOBOL_PATTERNS 256
+// NOLINTEND
 
 /* Device kernels.
  *
@@ -1608,7 +1804,7 @@ static_assert_align(KernelShaderEvalInput, 16);
  * If the kernel uses shared CUDA memory, `CUDADeviceQueue::enqueue` is to be modified.
  * The path iteration kernels are handled in `PathTraceWorkGPU::enqueue_path_iteration`. */
 
-typedef enum DeviceKernel : int {
+enum DeviceKernel : int {
   DEVICE_KERNEL_INTEGRATOR_INIT_FROM_CAMERA = 0,
   DEVICE_KERNEL_INTEGRATOR_INIT_FROM_BAKE,
   DEVICE_KERNEL_INTEGRATOR_INTERSECT_CLOSEST,
@@ -1616,14 +1812,17 @@ typedef enum DeviceKernel : int {
   DEVICE_KERNEL_INTEGRATOR_INTERSECT_SUBSURFACE,
   DEVICE_KERNEL_INTEGRATOR_INTERSECT_VOLUME_STACK,
   DEVICE_KERNEL_INTEGRATOR_INTERSECT_DEDICATED_LIGHT,
+  DEVICE_KERNEL_INTEGRATOR_INTERSECT_MNEE,
   DEVICE_KERNEL_INTEGRATOR_SHADE_BACKGROUND,
-  DEVICE_KERNEL_INTEGRATOR_SHADE_LIGHT,
+  DEVICE_KERNEL_INTEGRATOR_SHADE_LIGHT_NEE,
+  DEVICE_KERNEL_INTEGRATOR_SHADE_LIGHT_FORWARD,
   DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE,
   DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE_RAYTRACE,
-  DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE_MNEE,
   DEVICE_KERNEL_INTEGRATOR_SHADE_VOLUME,
+  DEVICE_KERNEL_INTEGRATOR_SHADE_VOLUME_RAY_MARCHING,
   DEVICE_KERNEL_INTEGRATOR_SHADE_SHADOW,
   DEVICE_KERNEL_INTEGRATOR_SHADE_DEDICATED_LIGHT,
+  DEVICE_KERNEL_INTEGRATOR_SHADOW_PATH_MNEE_PENDING,
   DEVICE_KERNEL_INTEGRATOR_MEGAKERNEL,
 
   DEVICE_KERNEL_INTEGRATOR_QUEUED_PATHS_ARRAY,
@@ -1644,15 +1843,18 @@ typedef enum DeviceKernel : int {
   DEVICE_KERNEL_SHADER_EVAL_DISPLACE,
   DEVICE_KERNEL_SHADER_EVAL_BACKGROUND,
   DEVICE_KERNEL_SHADER_EVAL_CURVE_SHADOW_TRANSPARENCY,
+  DEVICE_KERNEL_SHADER_EVAL_VOLUME_DENSITY,
 
 #define DECLARE_FILM_CONVERT_KERNEL(variant) \
   DEVICE_KERNEL_FILM_CONVERT_##variant, DEVICE_KERNEL_FILM_CONVERT_##variant##_HALF_RGBA
 
   DECLARE_FILM_CONVERT_KERNEL(DEPTH),
   DECLARE_FILM_CONVERT_KERNEL(MIST),
+  DECLARE_FILM_CONVERT_KERNEL(VOLUME_MAJORANT),
   DECLARE_FILM_CONVERT_KERNEL(SAMPLE_COUNT),
   DECLARE_FILM_CONVERT_KERNEL(FLOAT),
   DECLARE_FILM_CONVERT_KERNEL(LIGHT_PATH),
+  DECLARE_FILM_CONVERT_KERNEL(RGBE),
   DECLARE_FILM_CONVERT_KERNEL(FLOAT3),
   DECLARE_FILM_CONVERT_KERNEL(MOTION),
   DECLARE_FILM_CONVERT_KERNEL(CRYPTOMATTE),
@@ -1668,121 +1870,27 @@ typedef enum DeviceKernel : int {
   DEVICE_KERNEL_ADAPTIVE_SAMPLING_CONVERGENCE_FILTER_Y,
 
   DEVICE_KERNEL_FILTER_GUIDING_PREPROCESS,
+  DEVICE_KERNEL_FILTER_GUIDING_PREPROCESS_TO_SURFACE,
   DEVICE_KERNEL_FILTER_GUIDING_SET_FAKE_ALBEDO,
   DEVICE_KERNEL_FILTER_COLOR_PREPROCESS,
+  DEVICE_KERNEL_FILTER_COLOR_PREPROCESS_TO_SURFACE,
   DEVICE_KERNEL_FILTER_COLOR_POSTPROCESS,
+  DEVICE_KERNEL_FILTER_COLOR_POSTPROCESS_FROM_SURFACE,
+  DEVICE_KERNEL_FILTER_COLOR_FLIP_Y,
+
+  DEVICE_KERNEL_VOLUME_GUIDING_FILTER_X,
+  DEVICE_KERNEL_VOLUME_GUIDING_FILTER_Y,
 
   DEVICE_KERNEL_CRYPTOMATTE_POSTPROCESS,
 
   DEVICE_KERNEL_PREFIX_SUM,
 
   DEVICE_KERNEL_NUM,
-} DeviceKernel;
+};
 
 enum {
-  DEVICE_KERNEL_INTEGRATOR_NUM = DEVICE_KERNEL_INTEGRATOR_MEGAKERNEL + 1,
+  /* Megakernel is the first kernel not used by GPU integrator. */
+  DEVICE_GPU_KERNEL_INTEGRATOR_NUM = DEVICE_KERNEL_INTEGRATOR_MEGAKERNEL,
 };
-
-/* Kernel Features */
-
-enum KernelFeatureFlag : uint32_t {
-  /* Shader nodes. */
-  KERNEL_FEATURE_NODE_BSDF = (1U << 0U),
-  KERNEL_FEATURE_NODE_EMISSION = (1U << 1U),
-  KERNEL_FEATURE_NODE_VOLUME = (1U << 2U),
-  KERNEL_FEATURE_NODE_BUMP = (1U << 3U),
-  KERNEL_FEATURE_NODE_BUMP_STATE = (1U << 4U),
-  KERNEL_FEATURE_NODE_VORONOI_EXTRA = (1U << 5U),
-  KERNEL_FEATURE_NODE_RAYTRACE = (1U << 6U),
-  KERNEL_FEATURE_NODE_AOV = (1U << 7U),
-  KERNEL_FEATURE_NODE_LIGHT_PATH = (1U << 8U),
-  KERNEL_FEATURE_NODE_PRINCIPLED_HAIR = (1U << 9U),
-
-  /* Use path tracing kernels. */
-  KERNEL_FEATURE_PATH_TRACING = (1U << 10U),
-
-  /* BVH/sampling kernel features. */
-  KERNEL_FEATURE_POINTCLOUD = (1U << 11U),
-  KERNEL_FEATURE_HAIR = (1U << 12U),
-  KERNEL_FEATURE_HAIR_THICK = (1U << 13U),
-  KERNEL_FEATURE_OBJECT_MOTION = (1U << 14U),
-
-  /* Denotes whether baking functionality is needed. */
-  KERNEL_FEATURE_BAKING = (1U << 15U),
-
-  /* Use subsurface scattering materials. */
-  KERNEL_FEATURE_SUBSURFACE = (1U << 16U),
-
-  /* Use volume materials. */
-  KERNEL_FEATURE_VOLUME = (1U << 17U),
-
-  /* Use OpenSubdiv patch evaluation */
-  KERNEL_FEATURE_PATCH_EVALUATION = (1U << 18U),
-
-  /* Use Transparent shadows */
-  KERNEL_FEATURE_TRANSPARENT = (1U << 19U),
-
-  /* Use shadow catcher. */
-  KERNEL_FEATURE_SHADOW_CATCHER = (1U << 20U),
-
-  /* Light render passes. */
-  KERNEL_FEATURE_LIGHT_PASSES = (1U << 21U),
-
-  /* AO. */
-  KERNEL_FEATURE_AO_PASS = (1U << 22U),
-  KERNEL_FEATURE_AO_ADDITIVE = (1U << 23U),
-  KERNEL_FEATURE_AO = (KERNEL_FEATURE_AO_PASS | KERNEL_FEATURE_AO_ADDITIVE),
-
-  /* MNEE. */
-  KERNEL_FEATURE_MNEE = (1U << 24U),
-
-  /* Path guiding. */
-  KERNEL_FEATURE_PATH_GUIDING = (1U << 25U),
-
-  /* OSL. */
-  KERNEL_FEATURE_OSL = (1U << 26U),
-
-  /* Light and shadow linking. */
-  KERNEL_FEATURE_LIGHT_LINKING = (1U << 27U),
-  KERNEL_FEATURE_SHADOW_LINKING = (1U << 28U),
-
-  /* Use denoising kernels and output denoising passes. */
-  KERNEL_FEATURE_DENOISING = (1U << 29U),
-};
-
-/* Shader node feature mask, to specialize shader evaluation for kernels. */
-
-#define KERNEL_FEATURE_NODE_MASK_SURFACE_LIGHT \
-  (KERNEL_FEATURE_NODE_EMISSION | KERNEL_FEATURE_NODE_VORONOI_EXTRA | \
-   KERNEL_FEATURE_NODE_LIGHT_PATH)
-#define KERNEL_FEATURE_NODE_MASK_SURFACE_BACKGROUND \
-  (KERNEL_FEATURE_NODE_MASK_SURFACE_LIGHT | KERNEL_FEATURE_NODE_AOV)
-#define KERNEL_FEATURE_NODE_MASK_SURFACE_SHADOW \
-  (KERNEL_FEATURE_NODE_BSDF | KERNEL_FEATURE_NODE_EMISSION | KERNEL_FEATURE_NODE_BUMP | \
-   KERNEL_FEATURE_NODE_BUMP_STATE | KERNEL_FEATURE_NODE_VORONOI_EXTRA | \
-   KERNEL_FEATURE_NODE_LIGHT_PATH | KERNEL_FEATURE_NODE_PRINCIPLED_HAIR)
-#define KERNEL_FEATURE_NODE_MASK_SURFACE \
-  (KERNEL_FEATURE_NODE_MASK_SURFACE_SHADOW | KERNEL_FEATURE_NODE_RAYTRACE | \
-   KERNEL_FEATURE_NODE_AOV | KERNEL_FEATURE_NODE_LIGHT_PATH)
-#define KERNEL_FEATURE_NODE_MASK_VOLUME \
-  (KERNEL_FEATURE_NODE_EMISSION | KERNEL_FEATURE_NODE_VOLUME | \
-   KERNEL_FEATURE_NODE_VORONOI_EXTRA | KERNEL_FEATURE_NODE_LIGHT_PATH)
-#define KERNEL_FEATURE_NODE_MASK_DISPLACEMENT \
-  (KERNEL_FEATURE_NODE_VORONOI_EXTRA | KERNEL_FEATURE_NODE_BUMP | KERNEL_FEATURE_NODE_BUMP_STATE)
-#define KERNEL_FEATURE_NODE_MASK_BUMP KERNEL_FEATURE_NODE_MASK_DISPLACEMENT
-
-/* Must be constexpr on the CPU to avoid compile errors because the state types
- * are different depending on the main, shadow or null path. For GPU we don't have
- * C++17 everywhere so need to check it. */
-#if __cplusplus < 201703L
-#  define IF_KERNEL_FEATURE(feature) if ((node_feature_mask & (KERNEL_FEATURE_##feature)) != 0U)
-#  define IF_KERNEL_NODES_FEATURE(feature) \
-    if ((node_feature_mask & (KERNEL_FEATURE_NODE_##feature)) != 0U)
-#else
-#  define IF_KERNEL_FEATURE(feature) \
-    if constexpr ((node_feature_mask & (KERNEL_FEATURE_##feature)) != 0U)
-#  define IF_KERNEL_NODES_FEATURE(feature) \
-    if constexpr ((node_feature_mask & (KERNEL_FEATURE_NODE_##feature)) != 0U)
-#endif
 
 CCL_NAMESPACE_END

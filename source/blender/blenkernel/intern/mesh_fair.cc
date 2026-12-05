@@ -9,24 +9,17 @@
  */
 
 #include "BLI_map.hh"
-#include "BLI_math_geom.h"
-#include "BLI_math_vector.h"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_vector.hh"
 
 #include "BKE_mesh.hh"
 #include "BKE_mesh_fair.hh"
 
-#include "bmesh.hh"
-
-#include "MEM_guardedalloc.h"
 #include "eigen_capi.h"
 
-using blender::Array;
-using blender::float3;
-using blender::Map;
-using blender::MutableSpan;
-using blender::Span;
-using blender::Vector;
+namespace blender {
+
 using std::array;
 
 class VertexWeight {
@@ -75,10 +68,9 @@ class FairingContext {
 
   void fair_verts(const bool affected_verts[],
                   const eMeshFairingDepth depth,
-                  const VertexWeight *vertex_weight,
-                  const LoopWeight *loop_weight)
+                  const VertexWeight &vertex_weight,
+                  const LoopWeight &loop_weight)
   {
-
     fair_verts_ex(affected_verts, int(depth), vertex_weight, loop_weight);
   }
 
@@ -88,7 +80,7 @@ class FairingContext {
   int totvert_;
   int totloop_;
 
-  blender::GroupedSpan<int> vlmap_;
+  GroupedSpan<int> vlmap_;
 
  private:
   void fair_setup_fairing(const int v,
@@ -97,8 +89,8 @@ class FairingContext {
                           float multiplier,
                           const int depth,
                           Map<int, int> &vert_col_map,
-                          const VertexWeight *vertex_weight,
-                          const LoopWeight *loop_weight)
+                          const VertexWeight &vertex_weight,
+                          const LoopWeight &loop_weight)
   {
     if (depth == 0) {
       if (vert_col_map.contains(v)) {
@@ -113,12 +105,12 @@ class FairingContext {
     }
 
     float w_ij_sum = 0;
-    const float w_i = vertex_weight->weight_at_index(v);
+    const float w_i = vertex_weight.weight_at_index(v);
     const Span<int> vlmap_elem = vlmap_[v];
     for (const int l : vlmap_elem.index_range()) {
       const int l_index = vlmap_elem[l];
       const int other_vert = other_vertex_index_from_loop(l_index, v);
-      const float w_ij = loop_weight->weight_at_index(l_index);
+      const float w_ij = loop_weight.weight_at_index(l_index);
       w_ij_sum += w_ij;
       fair_setup_fairing(other_vert,
                          i,
@@ -141,8 +133,8 @@ class FairingContext {
 
   void fair_verts_ex(const bool affected_verts[],
                      const int order,
-                     const VertexWeight *vertex_weight,
-                     const LoopWeight *loop_weight)
+                     const VertexWeight &vertex_weight,
+                     const LoopWeight &loop_weight)
   {
     Map<int, int> vert_col_map;
     int affected_verts_num = 0;
@@ -218,9 +210,8 @@ class MeshFairingContext : public FairingContext {
                                   float r_adj_next[3],
                                   float r_adj_prev[3]) override
   {
-    using namespace blender;
     const int vert = corner_verts_[loop];
-    const blender::IndexRange face = faces[loop_to_face_map_[loop]];
+    const IndexRange face = faces[loop_to_face_map_[loop]];
     const int2 adjacent_verts = bke::mesh::face_find_adjacent_verts(face, corner_verts_, vert);
     copy_v3_v3(r_adj_next, co_[adjacent_verts[0]]);
     copy_v3_v3(r_adj_prev, co_[adjacent_verts[1]]);
@@ -228,92 +219,27 @@ class MeshFairingContext : public FairingContext {
 
   int other_vertex_index_from_loop(const int loop, const int v) override
   {
-    const blender::int2 &edge = edges_[corner_edges_[loop]];
-    return blender::bke::mesh::edge_other_vert(edge, v);
+    const int2 &edge = edges_[corner_edges_[loop]];
+    return bke::mesh::edge_other_vert(edge, v);
   }
 
  protected:
   Mesh *mesh_;
   Span<int> corner_verts_;
   Span<int> corner_edges_;
-  blender::OffsetIndices<int> faces;
-  Span<blender::int2> edges_;
+  OffsetIndices<int> faces;
+  Span<int2> edges_;
   Span<int> loop_to_face_map_;
-};
-
-class BMeshFairingContext : public FairingContext {
- public:
-  BMeshFairingContext(BMesh *bm)
-  {
-    this->bm = bm;
-    totvert_ = bm->totvert;
-    totloop_ = bm->totloop;
-
-    BM_mesh_elem_table_ensure(bm, BM_VERT);
-    BM_mesh_elem_index_ensure(bm, BM_LOOP);
-
-    /* Deformation coords. */
-    co_.resize(bm->totvert);
-    for (int i = 0; i < bm->totvert; i++) {
-      BMVert *v = BM_vert_at_index(bm, i);
-      co_[i] = v->co;
-    }
-
-    bmloop_.reinitialize(bm->totloop);
-    vert_to_loop_offsets_ = Array<int>(bm->totvert, 0);
-    vert_to_loop_indices_.reinitialize(bm->totloop);
-
-    BMVert *v;
-    BMLoop *l;
-    BMIter iter;
-    BMIter loop_iter;
-    int index_iter = 0;
-
-    /* This initializes both the bmloop and the vlmap for bmesh in a single loop. */
-    BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
-      const int vert_index = BM_elem_index_get(v);
-      vert_to_loop_offsets_[vert_index] = index_iter;
-      BM_ITER_ELEM (l, &loop_iter, v, BM_LOOPS_OF_VERT) {
-        const int loop_index = BM_elem_index_get(l);
-        bmloop_[loop_index] = l;
-        vert_to_loop_indices_[index_iter] = loop_index;
-        index_iter++;
-      }
-    }
-    vert_to_loop_offsets_.last() = index_iter;
-  }
-
-  void adjacents_coords_from_loop(const int loop,
-                                  float r_adj_next[3],
-                                  float r_adj_prev[3]) override
-  {
-    copy_v3_v3(r_adj_next, bmloop_[loop]->next->v->co);
-    copy_v3_v3(r_adj_prev, bmloop_[loop]->prev->v->co);
-  }
-
-  int other_vertex_index_from_loop(const int loop, const int v) override
-  {
-    BMLoop *l = bmloop_[loop];
-    BMVert *bmvert = BM_vert_at_index(bm, v);
-    BMVert *bm_other_vert = BM_edge_other_vert(l->e, bmvert);
-    return BM_elem_index_get(bm_other_vert);
-  }
-
- protected:
-  BMesh *bm;
-  Array<BMLoop *> bmloop_;
-  Array<int> vert_to_loop_offsets_;
-  Array<int> vert_to_loop_indices_;
 };
 
 class UniformVertexWeight : public VertexWeight {
  public:
-  UniformVertexWeight(FairingContext *fairing_context)
+  UniformVertexWeight(FairingContext &fairing_context)
   {
-    const int totvert = fairing_context->vertex_count_get();
+    const int totvert = fairing_context.vertex_count_get();
     vertex_weights_.resize(totvert);
     for (int i = 0; i < totvert; i++) {
-      const int tot_loop = fairing_context->vertex_loop_map_get(i).size();
+      const int tot_loop = fairing_context.vertex_loop_map_get(i).size();
       if (tot_loop != 0) {
         vertex_weights_[i] = 1.0f / tot_loop;
       }
@@ -335,26 +261,26 @@ class UniformVertexWeight : public VertexWeight {
 class VoronoiVertexWeight : public VertexWeight {
 
  public:
-  VoronoiVertexWeight(FairingContext *fairing_context)
+  VoronoiVertexWeight(FairingContext &fairing_context)
   {
 
-    const int totvert = fairing_context->vertex_count_get();
+    const int totvert = fairing_context.vertex_count_get();
     vertex_weights_.resize(totvert);
     for (int i = 0; i < totvert; i++) {
 
       float area = 0.0f;
       float a[3];
-      copy_v3_v3(a, fairing_context->vertex_deformation_co_get(i));
+      copy_v3_v3(a, fairing_context.vertex_deformation_co_get(i));
       const float acute_threshold = M_PI_2;
 
-      const Span<int> vlmap_elem = fairing_context->vertex_loop_map_get(i);
+      const Span<int> vlmap_elem = fairing_context.vertex_loop_map_get(i);
       for (const int l : vlmap_elem.index_range()) {
         const int l_index = vlmap_elem[l];
 
         float b[3], c[3], d[3];
-        fairing_context->adjacents_coords_from_loop(l_index, b, c);
+        fairing_context.adjacents_coords_from_loop(l_index, b, c);
 
-        if (angle_v3v3v3(c, fairing_context->vertex_deformation_co_get(i), b) < acute_threshold) {
+        if (angle_v3v3v3(c, fairing_context.vertex_deformation_co_get(i), b) < acute_threshold) {
           calc_circumcenter(d, a, b, c);
         }
         else {
@@ -423,27 +349,23 @@ class UniformLoopWeight : public LoopWeight {
   }
 };
 
-static void prefair_and_fair_verts(FairingContext *fairing_context,
+static void prefair_and_fair_verts(FairingContext &fairing_context,
                                    const bool affected_verts[],
                                    const eMeshFairingDepth depth)
 {
   /* Pre-fair. */
-  UniformVertexWeight *uniform_vertex_weights = new UniformVertexWeight(fairing_context);
-  UniformLoopWeight *uniform_loop_weights = new UniformLoopWeight();
-  fairing_context->fair_verts(affected_verts, depth, uniform_vertex_weights, uniform_loop_weights);
-  delete uniform_vertex_weights;
+  UniformVertexWeight uniform_vertex_weights(fairing_context);
+  UniformLoopWeight uniform_loop_weights;
+  fairing_context.fair_verts(affected_verts, depth, uniform_vertex_weights, uniform_loop_weights);
 
   /* Fair. */
-  VoronoiVertexWeight *voronoi_vertex_weights = new VoronoiVertexWeight(fairing_context);
+  VoronoiVertexWeight voronoi_vertex_weights(fairing_context);
   /* TODO: Implement cotangent loop weights. */
-  fairing_context->fair_verts(affected_verts, depth, voronoi_vertex_weights, uniform_loop_weights);
-
-  delete uniform_loop_weights;
-  delete voronoi_vertex_weights;
+  fairing_context.fair_verts(affected_verts, depth, voronoi_vertex_weights, uniform_loop_weights);
 }
 
 void BKE_mesh_prefair_and_fair_verts(Mesh *mesh,
-                                     blender::MutableSpan<float3> deform_vert_positions,
+                                     MutableSpan<float3> deform_vert_positions,
                                      const bool affected_verts[],
                                      const eMeshFairingDepth depth)
 {
@@ -451,16 +373,8 @@ void BKE_mesh_prefair_and_fair_verts(Mesh *mesh,
   if (!deform_vert_positions.is_empty()) {
     deform_positions_span = deform_vert_positions;
   }
-  MeshFairingContext *fairing_context = new MeshFairingContext(mesh, deform_positions_span);
+  MeshFairingContext fairing_context(mesh, deform_positions_span);
   prefair_and_fair_verts(fairing_context, affected_verts, depth);
-  delete fairing_context;
 }
 
-void BKE_bmesh_prefair_and_fair_verts(BMesh *bm,
-                                      const bool affected_verts[],
-                                      const eMeshFairingDepth depth)
-{
-  BMeshFairingContext *fairing_context = new BMeshFairingContext(bm);
-  prefair_and_fair_verts(fairing_context, affected_verts, depth);
-  delete fairing_context;
-}
+}  // namespace blender

@@ -6,6 +6,7 @@
  * \ingroup bke
  */
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -13,39 +14,38 @@
 #include <ctime>
 #include <memory.h>
 
-#include "DNA_gpencil_modifier_types.h"
+#include "DNA_grease_pencil_modifier_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
 
-#include "BLI_math_geom.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_solvers.h"
-#include "BLI_math_vector.h"
-#include "BLI_task.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_solvers.hh"
+#include "BLI_math_vector.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_utildefines.hh"
 
-#include "BKE_DerivedMesh.hh"
 #include "BKE_attribute.hh"
-#include "BKE_cdderivedmesh.h"
 #include "BKE_modifier.hh"
 #include "BKE_shrinkwrap.hh"
+#include "BKE_subdiv.hh"
 
 #include "BKE_deform.hh"
 #include "BKE_editmesh.hh"
 #include "BKE_mesh.hh" /* for OMP limits. */
 #include "BKE_mesh_wrapper.hh"
-#include "BKE_subsurf.hh"
+#include "BKE_subdiv_deform.hh"
 
 #include "DEG_depsgraph_query.hh"
 
-#include "MEM_guardedalloc.h"
+#include "BLI_strict_flags.hh" /* IWYU pragma: keep. Keep last. */
 
-#include "BLI_strict_flags.h" /* Keep last. */
+namespace blender {
 
 /* for timing... */
 #if 0
-#  include "BLI_time_utildefines.h"
+#  include "BLI_time_utildefines.hh"
 #else
 #  define TIMEIT_BENCH(expr, id) (expr)
 #endif
@@ -59,7 +59,7 @@ struct ShrinkwrapCalcData {
   Object *ob; /* object we are applying shrinkwrap to */
 
   float (*vert_positions)[3]; /* Array of verts being projected. */
-  blender::Span<blender::float3> vert_normals;
+  Span<float3> vert_normals;
   /* Vertices being shrink-wrapped. */
   float (*vertexCos)[3];
   int numVerts;
@@ -75,16 +75,6 @@ struct ShrinkwrapCalcData {
   Object *aux_target;
 
   float keepDist; /* Distance to keep above target surface (units are in local space) */
-};
-
-struct ShrinkwrapCalcCBData {
-  ShrinkwrapCalcData *calc;
-
-  ShrinkwrapTreeData *tree;
-  ShrinkwrapTreeData *aux_tree;
-
-  float *proj_axis;
-  SpaceTransform *local2aux;
 };
 
 bool BKE_shrinkwrap_needs_normals(int shrinkType, int shrinkMode)
@@ -114,6 +104,7 @@ bool BKE_shrinkwrap_init_tree(
   }
 
   data->mesh = mesh;
+  data->edges = mesh->edges();
   data->faces = mesh->faces();
   data->corner_edges = mesh->corner_edges();
   data->vert_normals = mesh->vert_normals();
@@ -121,16 +112,16 @@ bool BKE_shrinkwrap_init_tree(
   data->sharp_faces = *attributes.lookup<bool>("sharp_face", AttrDomain::Face);
 
   if (shrinkType == MOD_SHRINKWRAP_NEAREST_VERTEX) {
-    data->bvh = BKE_bvhtree_from_mesh_get(&data->treeData, mesh, BVHTREE_FROM_VERTS, 2);
-
-    return data->bvh != nullptr;
+    data->vert_tree = &mesh->bvh_verts();
+    return true;
   }
 
   if (mesh->faces_num <= 0) {
     return false;
   }
 
-  data->bvh = BKE_bvhtree_from_mesh_get(&data->treeData, mesh, BVHTREE_FROM_CORNER_TRIS, 4);
+  data->treeData = mesh->bvh_corner_tris();
+  data->bvh = data->treeData.tree;
 
   if (data->bvh == nullptr) {
     return false;
@@ -138,24 +129,21 @@ bool BKE_shrinkwrap_init_tree(
 
   if (force_normals || BKE_shrinkwrap_needs_normals(shrinkType, shrinkMode)) {
     data->face_normals = mesh->face_normals();
-    if (mesh->normals_domain() == blender::bke::MeshNormalDomain::Corner) {
+    if (mesh->normals_domain() == bke::MeshNormalDomain::Corner) {
       data->corner_normals = mesh->corner_normals();
     }
   }
 
   if (shrinkType == MOD_SHRINKWRAP_TARGET_PROJECT) {
-    data->boundary = &blender::bke::shrinkwrap::boundary_cache_ensure(*mesh);
+    data->boundary = &bke::shrinkwrap::boundary_cache_ensure(*mesh);
   }
 
   return true;
 }
 
-void BKE_shrinkwrap_free_tree(ShrinkwrapTreeData *data)
-{
-  free_bvhtree_from_mesh(&data->treeData);
-}
+void BKE_shrinkwrap_free_tree(ShrinkwrapTreeData * /*data*/) {}
 
-namespace blender::bke::shrinkwrap {
+namespace bke::shrinkwrap {
 
 /* Accumulate edge for average boundary edge direction. */
 static void merge_vert_dir(ShrinkwrapBoundaryVertData *vdata,
@@ -298,7 +286,7 @@ const ShrinkwrapBoundaryData &boundary_cache_ensure(const Mesh &mesh)
   return mesh.runtime->shrinkwrap_boundary_cache.data();
 }
 
-}  // namespace blender::bke::shrinkwrap
+}  // namespace bke::shrinkwrap
 
 /**
  * Shrink-wrap to the nearest vertex
@@ -306,23 +294,14 @@ const ShrinkwrapBoundaryData &boundary_cache_ensure(const Mesh &mesh)
  * it builds a BVH-tree of vertices we can attach to and then
  * for each vertex performs a nearest vertex search on the tree.
  */
-static void shrinkwrap_calc_nearest_vertex_cb_ex(void *__restrict userdata,
-                                                 const int i,
-                                                 const TaskParallelTLS *__restrict tls)
+static void shrinkwrap_calc_nearest_vertex_cb_ex(ShrinkwrapCalcData *calc,
+                                                 const bke::bvh::Tree &tree,
+                                                 const int i)
 {
-  ShrinkwrapCalcCBData *data = static_cast<ShrinkwrapCalcCBData *>(userdata);
-
-  ShrinkwrapCalcData *calc = data->calc;
-  BVHTreeFromMesh *treeData = &data->tree->treeData;
-  BVHTreeNearest *nearest = static_cast<BVHTreeNearest *>(tls->userdata_chunk);
-
   float *co = calc->vertexCos[i];
-  float tmp_co[3];
-  float weight = BKE_defvert_array_find_weight_safe(calc->dvert, i, calc->vgroup);
-
-  if (calc->invert_vgroup) {
-    weight = 1.0f - weight;
-  }
+  float3 tmp_co;
+  float weight = BKE_defvert_array_find_weight_safe(
+      calc->dvert, i, calc->vgroup, calc->invert_vgroup);
 
   if (weight == 0.0f) {
     return;
@@ -330,38 +309,27 @@ static void shrinkwrap_calc_nearest_vertex_cb_ex(void *__restrict userdata,
 
   /* Convert the vertex to tree coordinates */
   if (calc->vert_positions) {
-    copy_v3_v3(tmp_co, calc->vert_positions[i]);
+    tmp_co = calc->vert_positions[i];
   }
   else {
-    copy_v3_v3(tmp_co, co);
+    tmp_co = float3(co);
   }
   BLI_space_transform_apply(&calc->local2target, tmp_co);
 
-  /* Use local proximity heuristics (to reduce the nearest search)
-   *
-   * If we already had an hit before.. we assume this vertex is going to have a close hit to that
-   * other vertex so we can initiate the "nearest.dist" with the expected value to that last hit.
-   * This will lead in pruning of the search tree. */
-  if (nearest->index != -1) {
-    nearest->dist_sq = len_squared_v3v3(tmp_co, nearest->co);
-  }
-  else {
-    nearest->dist_sq = FLT_MAX;
-  }
-
-  BLI_bvhtree_find_nearest(treeData->tree, tmp_co, nearest, treeData->nearest_callback, treeData);
+  const std::optional<bke::bvh::ClosestPointResult> nearest = tree.closest_point(tmp_co);
 
   /* Found the nearest vertex */
-  if (nearest->index != -1) {
+  if (nearest) {
     /* Adjusting the vertex weight,
      * so that after interpolating it keeps a certain distance from the nearest position */
-    if (nearest->dist_sq > FLT_EPSILON) {
-      const float dist = sqrtf(nearest->dist_sq);
+    const float dist_sq = math::distance_squared(tmp_co, nearest->position);
+    if (dist_sq > FLT_EPSILON) {
+      const float dist = sqrtf(dist_sq);
       weight *= (dist - calc->keepDist) / dist;
     }
 
     /* Convert the coordinates back to mesh coordinates */
-    copy_v3_v3(tmp_co, nearest->co);
+    tmp_co = nearest->position;
     BLI_space_transform_invert(&calc->local2target, tmp_co);
 
     interp_v3_v3v3(co, co, tmp_co, weight); /* linear interpolation */
@@ -370,28 +338,17 @@ static void shrinkwrap_calc_nearest_vertex_cb_ex(void *__restrict userdata,
 
 static void shrinkwrap_calc_nearest_vertex(ShrinkwrapCalcData *calc)
 {
-  BVHTreeNearest nearest = NULL_BVHTreeNearest;
-
-  /* Setup nearest */
-  nearest.index = -1;
-  nearest.dist_sq = FLT_MAX;
-
-  ShrinkwrapCalcCBData data{};
-  data.calc = calc;
-  data.tree = calc->tree;
-  TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
-  settings.use_threading = (calc->numVerts > 10000);
-  settings.userdata_chunk = &nearest;
-  settings.userdata_chunk_size = sizeof(nearest);
-  BLI_task_parallel_range(
-      0, calc->numVerts, &data, shrinkwrap_calc_nearest_vertex_cb_ex, &settings);
+  const bke::bvh::Tree &tree = *calc->tree->vert_tree;
+  threading::parallel_for(IndexRange(calc->numVerts), 512, [&](const IndexRange range) {
+    for (const int64_t i : range) {
+      shrinkwrap_calc_nearest_vertex_cb_ex(calc, tree, int(i));
+    }
+  });
 }
 
 bool BKE_shrinkwrap_project_normal(char options,
                                    const float vert[3],
                                    const float dir[3],
-                                   const float ray_radius,
                                    const SpaceTransform *transf,
                                    ShrinkwrapTreeData *tree,
                                    BVHTreeRayHit *hit)
@@ -405,7 +362,7 @@ bool BKE_shrinkwrap_project_normal(char options,
   const float *co, *no;
   BVHTreeRayHit hit_tmp;
 
-  /* Copy from hit (we need to convert hit rays from one space coordinates to the other */
+  /* Copy from hit (we need to convert hit rays from one space coordinates to the other) */
   memcpy(&hit_tmp, hit, sizeof(hit_tmp));
 
   /* Apply space transform (TODO readjust dist) */
@@ -430,7 +387,7 @@ bool BKE_shrinkwrap_project_normal(char options,
   hit_tmp.index = -1;
 
   BLI_bvhtree_ray_cast(
-      tree->bvh, co, no, ray_radius, &hit_tmp, tree->treeData.raycast_callback, &tree->treeData);
+      tree->bvh, co, no, 0.0f, &hit_tmp, tree->treeData.raycast_callback, &tree->treeData);
 
   if (hit_tmp.index != -1) {
     /* invert the normal first so face culling works on rotated objects */
@@ -464,29 +421,20 @@ bool BKE_shrinkwrap_project_normal(char options,
   return false;
 }
 
-static void shrinkwrap_calc_normal_projection_cb_ex(void *__restrict userdata,
+static void shrinkwrap_calc_normal_projection_cb_ex(ShrinkwrapCalcData *calc,
+                                                    ShrinkwrapTreeData *aux_tree,
+                                                    const float *proj_axis,
+                                                    SpaceTransform *local2aux,
                                                     const int i,
-                                                    const TaskParallelTLS *__restrict tls)
+                                                    BVHTreeRayHit *hit)
 {
-  ShrinkwrapCalcCBData *data = static_cast<ShrinkwrapCalcCBData *>(userdata);
-
-  ShrinkwrapCalcData *calc = data->calc;
-  ShrinkwrapTreeData *tree = data->tree;
-  ShrinkwrapTreeData *aux_tree = data->aux_tree;
-
-  float *proj_axis = data->proj_axis;
-  SpaceTransform *local2aux = data->local2aux;
-
-  BVHTreeRayHit *hit = static_cast<BVHTreeRayHit *>(tls->userdata_chunk);
+  ShrinkwrapTreeData *tree = calc->tree;
 
   const float proj_limit_squared = calc->smd->projLimit * calc->smd->projLimit;
   float *co = calc->vertexCos[i];
   const float *tmp_co, *tmp_no;
-  float weight = BKE_defvert_array_find_weight_safe(calc->dvert, i, calc->vgroup);
-
-  if (calc->invert_vgroup) {
-    weight = 1.0f - weight;
-  }
+  float weight = BKE_defvert_array_find_weight_safe(
+      calc->dvert, i, calc->vgroup, calc->invert_vgroup);
 
   if (weight == 0.0f) {
     return;
@@ -516,13 +464,13 @@ static void shrinkwrap_calc_normal_projection_cb_ex(void *__restrict userdata,
   /* Project over positive direction of axis. */
   if (calc->smd->shrinkOpts & MOD_SHRINKWRAP_PROJECT_ALLOW_POS_DIR) {
     if (aux_tree) {
-      if (BKE_shrinkwrap_project_normal(0, tmp_co, tmp_no, 0.0, local2aux, aux_tree, hit)) {
+      if (BKE_shrinkwrap_project_normal(0, tmp_co, tmp_no, local2aux, aux_tree, hit)) {
         is_aux = true;
       }
     }
 
     if (BKE_shrinkwrap_project_normal(
-            calc->smd->shrinkOpts, tmp_co, tmp_no, 0.0, &calc->local2target, tree, hit))
+            calc->smd->shrinkOpts, tmp_co, tmp_no, &calc->local2target, tree, hit))
     {
       is_aux = false;
     }
@@ -542,14 +490,12 @@ static void shrinkwrap_calc_normal_projection_cb_ex(void *__restrict userdata,
     }
 
     if (aux_tree) {
-      if (BKE_shrinkwrap_project_normal(0, tmp_co, inv_no, 0.0, local2aux, aux_tree, hit)) {
+      if (BKE_shrinkwrap_project_normal(0, tmp_co, inv_no, local2aux, aux_tree, hit)) {
         is_aux = true;
       }
     }
 
-    if (BKE_shrinkwrap_project_normal(
-            options, tmp_co, inv_no, 0.0, &calc->local2target, tree, hit))
-    {
+    if (BKE_shrinkwrap_project_normal(options, tmp_co, inv_no, &calc->local2target, tree, hit)) {
       is_aux = false;
     }
   }
@@ -596,11 +542,6 @@ static void shrinkwrap_calc_normal_projection(ShrinkwrapCalcData *calc)
   float proj_axis[3] = {0.0f, 0.0f, 0.0f};
 
   /* Ray-cast and tree stuff. */
-
-  /** \note 'hit.dist' is kept in the targets space, this is only used
-   * for finding the best hit, to get the real dist,
-   * measure the len_v3v3() from the input coord to hit.co */
-  BVHTreeRayHit hit;
 
   /* auxiliary target */
   Mesh *auxMesh = nullptr;
@@ -658,19 +599,17 @@ static void shrinkwrap_calc_normal_projection(ShrinkwrapCalcData *calc)
   }
 
   /* After successfully build the trees, start projection vertices. */
-  ShrinkwrapCalcCBData data{};
-  data.calc = calc;
-  data.tree = calc->tree;
-  data.aux_tree = aux_tree;
-  data.proj_axis = proj_axis;
-  data.local2aux = &local2aux;
-  TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
-  settings.use_threading = (calc->numVerts > 10000);
-  settings.userdata_chunk = &hit;
-  settings.userdata_chunk_size = sizeof(hit);
-  BLI_task_parallel_range(
-      0, calc->numVerts, &data, shrinkwrap_calc_normal_projection_cb_ex, &settings);
+  threading::parallel_for(IndexRange(calc->numVerts), 512, [&](const IndexRange range) {
+    /**
+     * \note 'hit.dist' is kept in the targets space, this is only used
+     * for finding the best hit, to get the real dist,
+     * measure the len_v3v3() from the input coord to hit.co
+     */
+    BVHTreeRayHit hit{};
+    for (const int64_t i : range) {
+      shrinkwrap_calc_normal_projection_cb_ex(calc, aux_tree, proj_axis, &local2aux, int(i), &hit);
+    }
+  });
 
   /* free data structures */
   if (aux_tree) {
@@ -735,12 +674,8 @@ static void target_project_tri_jacobian(void *userdata, const float x[3], float 
 /* Clamp barycentric weights to the triangle. */
 static void target_project_tri_clamp(float x[3])
 {
-  if (x[0] < 0.0f) {
-    x[0] = 0.0f;
-  }
-  if (x[1] < 0.0f) {
-    x[1] = 0.0f;
-  }
+  x[0] = std::max(x[0], 0.0f);
+  x[1] = std::max(x[1], 0.0f);
   if (x[0] + x[1] > 1.0f) {
     x[0] = x[0] / (x[0] + x[1]);
     x[1] = 1.0f - x[0];
@@ -913,8 +848,8 @@ static void target_project_edge(const ShrinkwrapTreeData *tree,
                                 BVHTreeNearest *nearest,
                                 int eidx)
 {
-  const BVHTreeFromMesh *data = &tree->treeData;
-  const blender::int2 &edge = data->edges[eidx];
+  const bke::BVHTreeFromMesh *data = &tree->treeData;
+  const int2 &edge = tree->edges[eidx];
   const float *vedge_co[2] = {data->vert_positions[edge[0]], data->vert_positions[edge[1]]};
 
 #ifdef TRACE_TARGET_PROJECT
@@ -926,7 +861,7 @@ static void target_project_edge(const ShrinkwrapTreeData *tree,
 
   /* Retrieve boundary vertex IDs */
   const int *vert_boundary_id = tree->boundary->vert_boundary_id.data();
-  int bid1 = vert_boundary_id[edge[0]], bid2 = vert_boundary_id[edge[1]];
+  const int bid1 = vert_boundary_id[edge[0]], bid2 = vert_boundary_id[edge[1]];
 
   if (bid1 < 0 || bid2 < 0) {
     return;
@@ -948,35 +883,40 @@ static void target_project_edge(const ShrinkwrapTreeData *tree,
     negate_v3(vedge_dir[1]);
   }
 
-  /* Solve a quadratic equation: lerp(d0,d1,x) * (co - lerp(v0,v1,x)) = 0 */
-  float d0v0 = dot_v3v3(vedge_dir[0], vedge_co[0]), d0v1 = dot_v3v3(vedge_dir[0], vedge_co[1]);
-  float d1v0 = dot_v3v3(vedge_dir[1], vedge_co[0]), d1v1 = dot_v3v3(vedge_dir[1], vedge_co[1]);
-  float d0co = dot_v3v3(vedge_dir[0], co);
+  /* Solve a quadratic equation: `lerp(d0,d1,x) * (co - lerp(v0,v1,x)) = 0`. */
+  const float d0v0 = dot_v3v3(vedge_dir[0], vedge_co[0]),
+              d0v1 = dot_v3v3(vedge_dir[0], vedge_co[1]);
+  const float d1v0 = dot_v3v3(vedge_dir[1], vedge_co[0]),
+              d1v1 = dot_v3v3(vedge_dir[1], vedge_co[1]);
+  const float d0co = dot_v3v3(vedge_dir[0], co);
 
-  float a = d0v1 - d0v0 + d1v0 - d1v1;
-  float b = 2 * d0v0 - d0v1 - d0co - d1v0 + dot_v3v3(vedge_dir[1], co);
-  float c = d0co - d0v0;
-  float det = b * b - 4 * a * c;
+  /* Checked for non-zero prevent divide by zero when calculating `x`. */
+  const float a = d0v1 - d0v0 + d1v0 - d1v1;
+  if (a != 0.0f) {
+    const float b = 2 * d0v0 - d0v1 - d0co - d1v0 + dot_v3v3(vedge_dir[1], co);
+    const float c = d0co - d0v0;
+    const float det = b * b - 4 * a * c;
 
-  if (det >= 0) {
-    const float epsilon = 1e-6f;
-    float sdet = sqrtf(det);
-    float hit_co[3], hit_no[3];
+    if (det >= 0) {
+      const float epsilon = 1e-6f;
+      const float sdet = sqrtf(det);
+      float hit_co[3], hit_no[3];
 
-    for (int i = (det > 0 ? 2 : 0); i >= 0; i -= 2) {
-      float x = (-b + (float(i) - 1) * sdet) / (2 * a);
+      for (int i = (det > 0 ? 2 : 0); i >= 0; i -= 2) {
+        float x = (-b + float(i - 1) * sdet) / (2.0f * a);
 
-      if (x >= -epsilon && x <= 1.0f + epsilon) {
-        CLAMP(x, 0, 1);
+        if (x >= -epsilon && x <= 1.0f + epsilon) {
+          CLAMP(x, 0.0f, 1.0f);
 
-        float vedge_no[2][3];
-        copy_v3_v3(vedge_no[0], tree->vert_normals[edge[0]]);
-        copy_v3_v3(vedge_no[1], tree->vert_normals[edge[1]]);
+          float vedge_no[2][3];
+          copy_v3_v3(vedge_no[0], tree->vert_normals[edge[0]]);
+          copy_v3_v3(vedge_no[1], tree->vert_normals[edge[1]]);
 
-        interp_v3_v3v3(hit_co, vedge_co[0], vedge_co[1], x);
-        interp_v3_v3v3(hit_no, vedge_no[0], vedge_no[1], x);
+          interp_v3_v3v3(hit_co, vedge_co[0], vedge_co[1], x);
+          interp_v3_v3v3(hit_no, vedge_no[0], vedge_no[1], x);
 
-        update_hit(nearest, index, co, hit_co, hit_no);
+          update_hit(nearest, index, co, hit_co, hit_no);
+        }
       }
     }
   }
@@ -988,9 +928,8 @@ static void mesh_corner_tris_target_project(void *userdata,
                                             const float co[3],
                                             BVHTreeNearest *nearest)
 {
-  using namespace blender;
-  const ShrinkwrapTreeData *tree = (ShrinkwrapTreeData *)userdata;
-  const BVHTreeFromMesh *data = &tree->treeData;
+  const ShrinkwrapTreeData *tree = static_cast<ShrinkwrapTreeData *>(userdata);
+  const bke::BVHTreeFromMesh *data = &tree->treeData;
   const int3 &tri = data->corner_tris[index];
   const int tri_verts[3] = {
       data->corner_verts[tri[0]],
@@ -1037,7 +976,7 @@ static void mesh_corner_tris_target_project(void *userdata,
   {
     const BitSpan is_boundary = tree->boundary->edge_is_boundary;
     const int3 edges = bke::mesh::corner_tri_get_real_edges(
-        data->edges, data->corner_verts, tree->corner_edges, tri);
+        tree->edges, data->corner_verts, tree->corner_edges, tri);
 
     for (int i = 0; i < 3; i++) {
       if (edges[i] >= 0 && is_boundary[edges[i]]) {
@@ -1052,7 +991,18 @@ void BKE_shrinkwrap_find_nearest_surface(ShrinkwrapTreeData *tree,
                                          float co[3],
                                          int type)
 {
-  BVHTreeFromMesh *treeData = &tree->treeData;
+  bke::BVHTreeFromMesh *treeData = &tree->treeData;
+
+  if (type == MOD_SHRINKWRAP_NEAREST_VERTEX) {
+    const std::optional<bke::bvh::ClosestPointResult> result = tree->vert_tree->closest_point(
+        co, sqrtf(nearest->dist_sq));
+    if (result) {
+      nearest->index = int(result->index);
+      nearest->dist_sq = math::distance_squared(float3(co), result->position);
+      copy_v3_v3(nearest->co, result->position);
+    }
+    return;
+  }
 
   if (type == MOD_SHRINKWRAP_TARGET_PROJECT) {
 #ifdef TRACE_TARGET_PROJECT
@@ -1067,7 +1017,7 @@ void BKE_shrinkwrap_find_nearest_surface(ShrinkwrapTreeData *tree,
 #endif
 
     if (nearest->index < 0) {
-      /* fallback to simple nearest */
+      /* fall back to simple nearest */
       BLI_bvhtree_find_nearest(tree->bvh, co, nearest, treeData->nearest_callback, treeData);
     }
   }
@@ -1082,22 +1032,14 @@ void BKE_shrinkwrap_find_nearest_surface(ShrinkwrapTreeData *tree,
  * It builds a #BVHTree from the target mesh and then performs a
  * NN matches for each vertex
  */
-static void shrinkwrap_calc_nearest_surface_point_cb_ex(void *__restrict userdata,
+static void shrinkwrap_calc_nearest_surface_point_cb_ex(ShrinkwrapCalcData *calc,
                                                         const int i,
-                                                        const TaskParallelTLS *__restrict tls)
+                                                        BVHTreeNearest *nearest)
 {
-  ShrinkwrapCalcCBData *data = static_cast<ShrinkwrapCalcCBData *>(userdata);
-
-  ShrinkwrapCalcData *calc = data->calc;
-  BVHTreeNearest *nearest = static_cast<BVHTreeNearest *>(tls->userdata_chunk);
-
   float *co = calc->vertexCos[i];
   float tmp_co[3];
-  float weight = BKE_defvert_array_find_weight_safe(calc->dvert, i, calc->vgroup);
-
-  if (calc->invert_vgroup) {
-    weight = 1.0f - weight;
-  }
+  float weight = BKE_defvert_array_find_weight_safe(
+      calc->dvert, i, calc->vgroup, calc->invert_vgroup);
 
   if (weight == 0.0f) {
     return;
@@ -1131,11 +1073,11 @@ static void shrinkwrap_calc_nearest_surface_point_cb_ex(void *__restrict userdat
     nearest->dist_sq = FLT_MAX;
   }
 
-  BKE_shrinkwrap_find_nearest_surface(data->tree, nearest, tmp_co, calc->smd->shrinkType);
+  BKE_shrinkwrap_find_nearest_surface(calc->tree, nearest, tmp_co, calc->smd->shrinkType);
 
   /* Found the nearest vertex */
   if (nearest->index != -1) {
-    BKE_shrinkwrap_snap_point_to_surface(data->tree,
+    BKE_shrinkwrap_snap_point_to_surface(calc->tree,
                                          nullptr,
                                          calc->smd->shrinkMode,
                                          nearest->index,
@@ -1158,8 +1100,7 @@ void BKE_shrinkwrap_compute_smooth_normal(const ShrinkwrapTreeData *tree,
                                           const float hit_no[3],
                                           float r_no[3])
 {
-  using namespace blender;
-  const BVHTreeFromMesh *treeData = &tree->treeData;
+  const bke::BVHTreeFromMesh *treeData = &tree->treeData;
   const int3 &tri = treeData->corner_tris[corner_tri_idx];
   const int face_i = tree->mesh->corner_tri_faces()[corner_tri_idx];
 
@@ -1170,7 +1111,7 @@ void BKE_shrinkwrap_compute_smooth_normal(const ShrinkwrapTreeData *tree,
                                  treeData->corner_verts[tri[2]]};
     float w[3], no[3][3], tmp_co[3];
 
-    /* Custom and auto smooth split normals. */
+    /* Custom normals. */
     if (!tree->corner_normals.is_empty()) {
       copy_v3_v3(no[0], tree->corner_normals[tri[0]]);
       copy_v3_v3(no[1], tree->corner_normals[tri[1]]);
@@ -1213,7 +1154,7 @@ void BKE_shrinkwrap_compute_smooth_normal(const ShrinkwrapTreeData *tree,
       BLI_space_transform_invert_normal(transform, r_no);
     }
   }
-  /* Finally fallback to the corner_tris normal. */
+  /* Finally fall back to the corner_tris normal. */
   else {
     copy_v3_v3(r_no, hit_no);
   }
@@ -1332,28 +1273,48 @@ void BKE_shrinkwrap_snap_point_to_surface(const ShrinkwrapTreeData *tree,
 
 static void shrinkwrap_calc_nearest_surface_point(ShrinkwrapCalcData *calc)
 {
-  BVHTreeNearest nearest = NULL_BVHTreeNearest;
-
-  /* Setup nearest */
-  nearest.index = -1;
-  nearest.dist_sq = FLT_MAX;
-
   /* Find the nearest vertex */
-  ShrinkwrapCalcCBData data{};
-  data.calc = calc;
-  data.tree = calc->tree;
-  TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
-  settings.use_threading = (calc->numVerts > 10000);
-  settings.userdata_chunk = &nearest;
-  settings.userdata_chunk_size = sizeof(nearest);
-  BLI_task_parallel_range(
-      0, calc->numVerts, &data, shrinkwrap_calc_nearest_surface_point_cb_ex, &settings);
+  threading::parallel_for(IndexRange(calc->numVerts), 512, [&](const IndexRange range) {
+    BVHTreeNearest nearest{};
+    nearest.index = -1;
+    nearest.dist_sq = FLT_MAX;
+    for (const int64_t i : range) {
+      shrinkwrap_calc_nearest_surface_point_cb_ex(calc, int(i), &nearest);
+    }
+  });
+}
+
+static Array<float3> shrinkwrap_calc_subdivided_positions(Mesh *mesh, const int subdivision_level)
+{
+  using namespace blender::bke;
+
+  Array<float3> positions = mesh->vert_positions();
+
+  subdiv::Settings settings{};
+  settings.is_simple = false;
+  settings.is_adaptive = false;
+  settings.level = subdivision_level;
+  settings.use_creases = true;
+
+  /* Default subdivision surface modifier settings:
+   * - UV Smooth:Keep Corners.
+   * - BoundarySmooth: All. */
+  settings.vtx_boundary_interpolation = subdiv::SUBDIV_VTX_BOUNDARY_EDGE_ONLY;
+  settings.fvar_linear_interpolation =
+      subdiv::SUBDIV_FVAR_LINEAR_INTERPOLATION_CORNERS_AND_JUNCTIONS;
+
+  subdiv::Subdiv *subdiv = subdiv::update_from_mesh(nullptr, &settings, mesh);
+  if (subdiv) {
+    subdiv::deform_coarse_vertices(subdiv, mesh, positions);
+    subdiv::free(subdiv);
+  }
+
+  return positions;
 }
 
 void shrinkwrapModifier_deform(ShrinkwrapModifierData *smd,
                                const ModifierEvalContext *ctx,
-                               Scene *scene,
+                               Scene * /*scene*/,
                                Object *ob,
                                Mesh *mesh,
                                const MDeformVert *dvert,
@@ -1361,9 +1322,8 @@ void shrinkwrapModifier_deform(ShrinkwrapModifierData *smd,
                                float (*vertexCos)[3],
                                int numVerts)
 {
-
-  DerivedMesh *ss_mesh = nullptr;
   ShrinkwrapCalcData calc = NULL_ShrinkwrapCalcData;
+  Array<float3> subdivided_positions;
 
   /* remove loop dependencies on derived meshes (TODO should this be done elsewhere?) */
   if (smd->target == ob) {
@@ -1383,7 +1343,7 @@ void shrinkwrapModifier_deform(ShrinkwrapModifierData *smd,
   calc.invert_vgroup = (smd->shrinkOpts & MOD_SHRINKWRAP_INVERT_VGROUP) != 0;
 
   if (smd->target != nullptr) {
-    Object *ob_target = DEG_get_evaluated_object(ctx->depsgraph, smd->target);
+    Object *ob_target = DEG_get_evaluated(ctx->depsgraph, smd->target);
     calc.target = BKE_modifier_get_evaluated_mesh_from_evaluated_object(ob_target);
 
     /* TODO: there might be several "bugs" with non-uniform scales matrices
@@ -1394,44 +1354,17 @@ void shrinkwrapModifier_deform(ShrinkwrapModifierData *smd,
     /* TODO: smd->keepDist is in global units.. must change to local */
     calc.keepDist = smd->keepDist;
   }
-  calc.aux_target = DEG_get_evaluated_object(ctx->depsgraph, smd->auxTarget);
+  calc.aux_target = DEG_get_evaluated(ctx->depsgraph, smd->auxTarget);
 
   if (mesh != nullptr && smd->shrinkType == MOD_SHRINKWRAP_PROJECT) {
     /* Setup arrays to get vertex positions, normals and deform weights */
-    calc.vert_positions = reinterpret_cast<float(*)[3]>(mesh->vert_positions_for_write().data());
+    calc.vert_positions = reinterpret_cast<float (*)[3]>(mesh->vert_positions_for_write().data());
     calc.vert_normals = mesh->vert_normals();
 
     /* Using vertices positions/normals as if a subsurface was applied */
     if (smd->subsurfLevels) {
-      SubsurfModifierData ssmd = {{nullptr}};
-      ssmd.subdivType = ME_CC_SUBSURF;  /* catmull clark */
-      ssmd.levels = smd->subsurfLevels; /* levels */
-
-      /* TODO: to be moved to Mesh once we are done with changes in subsurf code. */
-      DerivedMesh *dm = CDDM_from_mesh(mesh);
-
-      ss_mesh = subsurf_make_derived_from_derived(
-          dm,
-          &ssmd,
-          scene,
-          nullptr,
-          (ob->mode & OB_MODE_EDIT) ? SUBSURF_IN_EDIT_MODE : SubsurfFlags(0));
-
-      if (ss_mesh) {
-        calc.vert_positions = reinterpret_cast<float(*)[3]>(ss_mesh->getVertArray(ss_mesh));
-        if (calc.vert_positions) {
-          /* TRICKY: this code assumes subsurface will have the transformed original vertices
-           * in their original order at the end of the vert array. */
-          calc.vert_positions = calc.vert_positions + ss_mesh->getNumVerts(ss_mesh) -
-                                dm->getNumVerts(dm);
-        }
-      }
-
-      /* Just to make sure we are not leaving any memory behind */
-      BLI_assert(ssmd.emCache == nullptr);
-      BLI_assert(ssmd.mCache == nullptr);
-
-      dm->release(dm);
+      subdivided_positions = shrinkwrap_calc_subdivided_positions(mesh, smd->subsurfLevels);
+      calc.vert_positions = reinterpret_cast<float (*)[3]>(subdivided_positions.data());
     }
   }
 
@@ -1458,68 +1391,14 @@ void shrinkwrapModifier_deform(ShrinkwrapModifierData *smd,
 
     BKE_shrinkwrap_free_tree(&tree);
   }
-
-  /* free memory */
-  if (ss_mesh) {
-    ss_mesh->release(ss_mesh);
-  }
-}
-
-void shrinkwrapGpencilModifier_deform(ShrinkwrapGpencilModifierData *mmd,
-                                      Object *ob,
-                                      MDeformVert *dvert,
-                                      const int defgrp_index,
-                                      float (*vertexCos)[3],
-                                      int numVerts)
-{
-
-  ShrinkwrapCalcData calc = NULL_ShrinkwrapCalcData;
-  /* Convert gpencil struct to use the same struct and function used with meshes. */
-  ShrinkwrapModifierData smd;
-  smd.target = mmd->target;
-  smd.auxTarget = mmd->aux_target;
-  smd.keepDist = mmd->keep_dist;
-  smd.shrinkType = mmd->shrink_type;
-  smd.shrinkOpts = mmd->shrink_opts;
-  smd.shrinkMode = mmd->shrink_mode;
-  smd.projLimit = mmd->proj_limit;
-  smd.projAxis = mmd->proj_axis;
-
-  /* Configure Shrinkwrap calc data. */
-  calc.smd = &smd;
-  calc.ob = ob;
-  calc.numVerts = numVerts;
-  calc.vertexCos = vertexCos;
-  calc.dvert = dvert;
-  calc.vgroup = defgrp_index;
-  calc.invert_vgroup = (mmd->flag & GP_SHRINKWRAP_INVERT_VGROUP) != 0;
-
-  BLI_SPACE_TRANSFORM_SETUP(&calc.local2target, ob, mmd->target);
-  calc.keepDist = mmd->keep_dist;
-  calc.tree = mmd->cache_data;
-
-  switch (mmd->shrink_type) {
-    case MOD_SHRINKWRAP_NEAREST_SURFACE:
-    case MOD_SHRINKWRAP_TARGET_PROJECT:
-      TIMEIT_BENCH(shrinkwrap_calc_nearest_surface_point(&calc), gpdeform_surface);
-      break;
-
-    case MOD_SHRINKWRAP_PROJECT:
-      TIMEIT_BENCH(shrinkwrap_calc_normal_projection(&calc), gpdeform_project);
-      break;
-
-    case MOD_SHRINKWRAP_NEAREST_VERTEX:
-      TIMEIT_BENCH(shrinkwrap_calc_nearest_vertex(&calc), gpdeform_vertex);
-      break;
-  }
 }
 
 void shrinkwrapParams_deform(const ShrinkwrapParams &params,
                              Object &object,
                              ShrinkwrapTreeData &tree,
-                             const blender::Span<MDeformVert> dvert,
+                             const Span<MDeformVert> dvert,
                              const int defgrp_index,
-                             const blender::MutableSpan<blender::float3> positions)
+                             const MutableSpan<float3> positions)
 {
   using namespace blender::bke;
 
@@ -1539,7 +1418,7 @@ void shrinkwrapParams_deform(const ShrinkwrapParams &params,
   calc.smd = &smd;
   calc.ob = &object;
   calc.numVerts = int(positions.size());
-  calc.vertexCos = reinterpret_cast<float(*)[3]>(positions.data());
+  calc.vertexCos = reinterpret_cast<float (*)[3]>(positions.data());
   calc.dvert = dvert.is_empty() ? nullptr : dvert.data();
   calc.vgroup = defgrp_index;
   calc.invert_vgroup = params.invert_vertex_weights;
@@ -1577,7 +1456,7 @@ void BKE_shrinkwrap_mesh_nearest_surface_deform(Depsgraph *depsgraph,
   ssmd.shrinkMode = MOD_SHRINKWRAP_ON_SURFACE;
   ssmd.keepDist = 0.0f;
 
-  Mesh *src_me = static_cast<Mesh *>(ob_source->data);
+  Mesh *src_me = id_cast<Mesh *>(ob_source->data);
 
   shrinkwrapModifier_deform(
       &ssmd,
@@ -1587,7 +1466,7 @@ void BKE_shrinkwrap_mesh_nearest_surface_deform(Depsgraph *depsgraph,
       src_me,
       nullptr,
       -1,
-      reinterpret_cast<float(*)[3]>(src_me->vert_positions_for_write().data()),
+      reinterpret_cast<float (*)[3]>(src_me->vert_positions_for_write().data()),
       src_me->verts_num);
   src_me->tag_positions_changed();
 }
@@ -1611,12 +1490,12 @@ void BKE_shrinkwrap_remesh_target_project(Mesh *src_me, Mesh *target_me, Object 
 
   calc.smd = &ssmd;
   calc.numVerts = src_me->verts_num;
-  calc.vertexCos = reinterpret_cast<float(*)[3]>(src_me->vert_positions_for_write().data());
+  calc.vertexCos = reinterpret_cast<float (*)[3]>(src_me->vert_positions_for_write().data());
   calc.vert_normals = src_me->vert_normals();
   calc.vgroup = -1;
   calc.target = target_me;
   calc.keepDist = ssmd.keepDist;
-  calc.vert_positions = reinterpret_cast<float(*)[3]>(src_me->vert_positions_for_write().data());
+  calc.vert_positions = reinterpret_cast<float (*)[3]>(src_me->vert_positions_for_write().data());
   BLI_SPACE_TRANSFORM_SETUP(&calc.local2target, ob_target, ob_target);
 
   ShrinkwrapTreeData tree;
@@ -1628,3 +1507,5 @@ void BKE_shrinkwrap_remesh_target_project(Mesh *src_me, Mesh *target_me, Object 
 
   src_me->tag_positions_changed();
 }
+
+}  // namespace blender

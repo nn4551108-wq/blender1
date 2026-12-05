@@ -8,6 +8,8 @@
 
 #include "GPU_texture.hh"
 
+#include "gpu_validation.hh"
+
 #include "gl_context.hh"
 
 #include "gl_vertex_buffer.hh"
@@ -21,17 +23,8 @@ void GLVertBuf::acquire_data()
   }
 
   /* Discard previous data if any. */
-  MEM_SAFE_FREE(data);
-  data = (uchar *)MEM_mallocN(sizeof(uchar) * this->size_alloc_get(), __func__);
-}
-
-void GLVertBuf::resize_data()
-{
-  if (usage_ == GPU_USAGE_DEVICE_ONLY) {
-    return;
-  }
-
-  data = (uchar *)MEM_reallocN(data, sizeof(uchar) * this->size_alloc_get());
+  MEM_SAFE_DELETE(data_);
+  data_ = MEM_new_array_uninitialized<uchar>(this->size_alloc_get(), __func__);
 }
 
 void GLVertBuf::release_data()
@@ -42,38 +35,12 @@ void GLVertBuf::release_data()
 
   if (vbo_id_ != 0) {
     GPU_TEXTURE_FREE_SAFE(buffer_texture_);
-    GLContext::buf_free(vbo_id_);
+    GLContext::buffer_free(vbo_id_);
     vbo_id_ = 0;
     memory_usage -= vbo_size_;
   }
 
-  MEM_SAFE_FREE(data);
-}
-
-void GLVertBuf::duplicate_data(VertBuf *dst_)
-{
-  BLI_assert(GLContext::get() != nullptr);
-  GLVertBuf *src = this;
-  GLVertBuf *dst = static_cast<GLVertBuf *>(dst_);
-  dst->buffer_texture_ = nullptr;
-
-  if (src->vbo_id_ != 0) {
-    dst->vbo_size_ = src->size_used_get();
-
-    glGenBuffers(1, &dst->vbo_id_);
-    glBindBuffer(GL_COPY_WRITE_BUFFER, dst->vbo_id_);
-    glBufferData(GL_COPY_WRITE_BUFFER, dst->vbo_size_, nullptr, to_gl(dst->usage_));
-
-    glBindBuffer(GL_COPY_READ_BUFFER, src->vbo_id_);
-
-    glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 0, dst->vbo_size_);
-
-    memory_usage += dst->vbo_size_;
-  }
-
-  if (data != nullptr) {
-    dst->data = (uchar *)MEM_dupallocN(src->data);
-  }
+  MEM_SAFE_DELETE(data_);
 }
 
 void GLVertBuf::upload_data()
@@ -93,16 +60,19 @@ void GLVertBuf::bind()
 
   if (flag & GPU_VERTBUF_DATA_DIRTY) {
     vbo_size_ = this->size_used_get();
+
+    /* This is fine on some systems but will crash on others. */
+    BLI_assert(vbo_size_ != 0);
     /* Orphan the vbo to avoid sync then upload data. */
-    glBufferData(GL_ARRAY_BUFFER, vbo_size_, nullptr, to_gl(usage_));
+    glBufferData(GL_ARRAY_BUFFER, ceil_to_multiple_ul(vbo_size_, 16), nullptr, to_gl(usage_));
     /* Do not transfer data from host to device when buffer is device only. */
     if (usage_ != GPU_USAGE_DEVICE_ONLY) {
-      glBufferSubData(GL_ARRAY_BUFFER, 0, vbo_size_, data);
+      glBufferSubData(GL_ARRAY_BUFFER, 0, vbo_size_, data_);
     }
     memory_usage += vbo_size_;
 
     if (usage_ == GPU_USAGE_STATIC) {
-      MEM_SAFE_FREE(data);
+      MEM_SAFE_DELETE(data_);
     }
     flag &= ~GPU_VERTBUF_DATA_DIRTY;
     flag |= GPU_VERTBUF_DATA_UPLOADED;
@@ -114,6 +84,11 @@ void GLVertBuf::bind_as_ssbo(uint binding)
   bind();
   BLI_assert(vbo_id_ != 0);
   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, binding, vbo_id_);
+
+#ifndef NDEBUG
+  BLI_assert(binding < 16);
+  GLContext::get()->bound_ssbo_slots |= 1 << binding;
+#endif
 }
 
 void GLVertBuf::bind_as_texture(uint binding)
@@ -157,6 +132,60 @@ bool GLVertBuf::is_active() const
 void GLVertBuf::update_sub(uint start, uint len, const void *data)
 {
   glBufferSubData(GL_ARRAY_BUFFER, start, len, data);
+}
+
+void GLVertBuf::copy_sub(VertBuf &source_buf, Span<VertBufCopyRange> ranges)
+{
+  GLVertBuf &src = static_cast<GLVertBuf &>(source_buf);
+#ifndef NDEBUG
+  for (const VertBufCopyRange &range : ranges) {
+    BLI_assert(format.stride == source_buf.format.stride);
+    BLI_assert_msg(size_t(range.source_first_vertex) + range.vertex_len <= source_buf.vertex_len,
+                   "Copy source range exceeds the source vertex buffer bounds");
+    BLI_assert_msg(size_t(range.dest_first_vertex) + range.vertex_len <= this->vertex_len,
+                   "Copy destination range exceeds the vertex buffer bounds");
+  }
+  BLI_assert_msg(vbo_id_, "GPU_vertbuf_use() not called on this buffer");
+  BLI_assert_msg(src.vbo_id_, "GPU_vertbuf_use() not called on the source buffer");
+#endif
+
+  if (G.debug & G_DEBUG_GPU) {
+    gpu_vertbuf_validate_non_overlapping_copy_ranges(*this, source_buf, ranges);
+  }
+
+  if (GLContext::direct_state_access_support) {
+    for (const VertBufCopyRange &range : ranges) {
+      const size_t src_offset = size_t(range.source_first_vertex) * src.format.stride;
+      const size_t dst_offset = size_t(range.dest_first_vertex) * format.stride;
+      const size_t copy_size = size_t(range.vertex_len) * format.stride;
+      if (copy_size == 0) {
+        continue;
+      }
+      glCopyNamedBufferSubData(src.vbo_id_, vbo_id_, src_offset, dst_offset, copy_size);
+    }
+    return;
+  }
+
+  bool bound = false;
+  for (const VertBufCopyRange &range : ranges) {
+    const size_t src_offset = size_t(range.source_first_vertex) * src.format.stride;
+    const size_t dst_offset = size_t(range.dest_first_vertex) * format.stride;
+    const size_t copy_size = size_t(range.vertex_len) * format.stride;
+    if (copy_size == 0) {
+      continue;
+    }
+    if (!bound) {
+      glBindBuffer(GL_COPY_READ_BUFFER, src.vbo_id_);
+      glBindBuffer(GL_COPY_WRITE_BUFFER, vbo_id_);
+      bound = true;
+    }
+    glCopyBufferSubData(
+        GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, src_offset, dst_offset, copy_size);
+  }
+  if (bound) {
+    glBindBuffer(GL_COPY_READ_BUFFER, 0);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+  }
 }
 
 }  // namespace blender::gpu

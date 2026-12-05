@@ -18,11 +18,9 @@
 
 #include "../system/FreestyleConfig.h"
 
-#include "BLI_math_base.h"
+#include "BLI_math_base_c.hh"
 
-#ifdef WITH_CXX_GUARDEDALLOC
-#  include "MEM_guardedalloc.h"
-#endif
+#include "MEM_guardedalloc.h"
 
 using namespace std;
 
@@ -45,7 +43,7 @@ class WFace;
 
 class WVertex {
  protected:
-  int _Id;  // an identificator
+  int _Id;  // an identifier
   Vec3f _Vertex;
   vector<WEdge *> _EdgeList;
   WShape *_Shape;  // the shape to which the vertex belongs
@@ -195,7 +193,7 @@ class WVertex {
       return tmp;
     }
 
-    // comparibility
+    // comparability
     virtual bool operator!=(const incoming_edge_iterator &b) const
     {
       return ((_current) != (b._current));
@@ -212,9 +210,7 @@ class WVertex {
    protected:
     virtual void increment();
 
-#ifdef WITH_CXX_GUARDEDALLOC
     MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:WVertex:incoming_edge_iterator")
-#endif
   };
 
   class face_iterator {
@@ -262,7 +258,7 @@ class WVertex {
       return tmp;
     }
 
-    // comparibility
+    // comparability
     virtual bool operator!=(const face_iterator &b) const
     {
       return ((_edge_it) != (b._edge_it));
@@ -283,9 +279,7 @@ class WVertex {
       ++_edge_it;
     }
 
-#ifdef WITH_CXX_GUARDEDALLOC
     MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:WVertex:face_iterator")
-#endif
   };
 
  public:
@@ -303,9 +297,7 @@ class WVertex {
     return face_iterator(incoming_edges_end());
   }
 
-#ifdef WITH_CXX_GUARDEDALLOC
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:WVertex")
-#endif
 };
 
 /**********************************
@@ -355,7 +347,7 @@ class WOEdge {
     userdata = nullptr;
   }
 
-  virtual ~WOEdge(){};  // soc
+  virtual ~WOEdge() {};  // soc
 
   /** copy constructor */
   WOEdge(WOEdge &iBrother);
@@ -414,7 +406,7 @@ class WOEdge {
     return _vec;
   }
 
-  inline const float GetAngle()
+  inline float GetAngle()
   {
     return _angle;
   }
@@ -484,9 +476,7 @@ class WOEdge {
     userdata = nullptr;
   }
 
-#ifdef WITH_CXX_GUARDEDALLOC
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:WOEdge")
-#endif
 };
 
 /**********************************
@@ -673,9 +663,7 @@ class WEdge {
     userdata = nullptr;
   }
 
-#ifdef WITH_CXX_GUARDEDALLOC
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:WEdge")
-#endif
 };
 
 /**********************************
@@ -972,9 +960,7 @@ class WFace {
     userdata = nullptr;
   }
 
-#ifdef WITH_CXX_GUARDEDALLOC
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:WFace")
-#endif
 };
 
 /**********************************
@@ -1284,9 +1270,7 @@ class WShape {
                           uint iMaterialIndex,
                           WFace *face);
 
-#ifdef WITH_CXX_GUARDEDALLOC
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:WShape")
-#endif
 };
 
 /**********************************
@@ -1338,9 +1322,7 @@ class WingedEdge {
   vector<WShape *> _wshapes;
   uint _numFaces;
 
-#ifdef WITH_CXX_GUARDEDALLOC
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:WingedEdge")
-#endif
 };
 
 /*

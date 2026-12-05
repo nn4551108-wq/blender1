@@ -4,11 +4,11 @@
 
 #include "BKE_curves.hh"
 
-#include "BLI_math_geom.h"
+#include "BLI_math_geom_c.hh"
 
 #include "NOD_rna_define.hh"
 
-#include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
 #include "node_geometry_util.hh"
@@ -26,78 +26,67 @@ static void node_declare(NodeDeclarationBuilder &b)
     node_storage(node).mode = GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_RADIUS;
   };
 
-  b.add_input<decl::Int>("Resolution")
+  b.add_input<decl::Int>("Resolution"_ustr)
       .default_value(32)
       .min(3)
       .max(512)
       .description("Number of points on the circle");
-  b.add_input<decl::Vector>("Point 1")
-      .default_value({-1.0f, 0.0f, 0.0f})
-      .subtype(PROP_TRANSLATION)
-      .description(
-          "One of the three points on the circle. The point order determines the circle's "
-          "direction")
-      .make_available(endable_points);
-  b.add_input<decl::Vector>("Point 2")
-      .default_value({0.0f, 1.0f, 0.0f})
-      .subtype(PROP_TRANSLATION)
-      .description(
-          "One of the three points on the circle. The point order determines the circle's "
-          "direction")
-      .make_available(endable_points);
-  b.add_input<decl::Vector>("Point 3")
-      .default_value({1.0f, 0.0f, 0.0f})
-      .subtype(PROP_TRANSLATION)
-      .description(
-          "One of the three points on the circle. The point order determines the circle's "
-          "direction")
-      .make_available(endable_points);
-  b.add_input<decl::Float>("Radius")
-      .default_value(1.0f)
-      .min(0.0f)
-      .subtype(PROP_DISTANCE)
-      .description("Distance of the points from the origin")
-      .make_available(enable_radius);
-  b.add_output<decl::Geometry>("Curve");
-  b.add_output<decl::Vector>("Center").make_available(endable_points);
+  auto &start = b.add_input<decl::Vector>("Point 1"_ustr)
+                    .default_value({-1.0f, 0.0f, 0.0f})
+                    .subtype(PROP_TRANSLATION)
+                    .description(
+                        "One of the three points on the circle. The point order determines the "
+                        "circle's direction")
+                    .make_available(endable_points);
+  auto &middle = b.add_input<decl::Vector>("Point 2"_ustr)
+                     .default_value({0.0f, 1.0f, 0.0f})
+                     .subtype(PROP_TRANSLATION)
+                     .description(
+                         "One of the three points on the circle. The point order determines the "
+                         "circle's direction")
+                     .make_available(endable_points);
+  auto &end = b.add_input<decl::Vector>("Point 3"_ustr)
+                  .default_value({1.0f, 0.0f, 0.0f})
+                  .subtype(PROP_TRANSLATION)
+                  .description(
+                      "One of the three points on the circle. The point order determines the "
+                      "circle's direction")
+                  .make_available(endable_points);
+  auto &radius = b.add_input<decl::Float>("Radius"_ustr)
+                     .default_value(1.0f)
+                     .min(0.0f)
+                     .subtype(PROP_DISTANCE)
+                     .description("Distance of the points from the origin")
+                     .make_available(enable_radius);
+  b.add_output<decl::Geometry>("Curve"_ustr);
+  auto &center = b.add_output<decl::Vector>("Center"_ustr).make_available(endable_points);
+
+  const bNode *node = b.node_or_null();
+  if (node != nullptr) {
+    const NodeGeometryCurvePrimitiveCircle &storage = node_storage(*node);
+    const GeometryNodeCurvePrimitiveCircleMode mode = GeometryNodeCurvePrimitiveCircleMode(
+        storage.mode);
+
+    start.available(mode == GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_POINTS);
+    middle.available(mode == GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_POINTS);
+    end.available(mode == GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_POINTS);
+    center.available(mode == GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_POINTS);
+
+    radius.available(mode == GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_RADIUS);
+  }
 }
 
-static void node_layout(uiLayout *layout, bContext * /*C*/, PointerRNA *ptr)
+static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  uiItemR(layout, ptr, "mode", UI_ITEM_R_EXPAND, nullptr, ICON_NONE);
+  layout.prop(ptr, "mode", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryCurvePrimitiveCircle *data = MEM_cnew<NodeGeometryCurvePrimitiveCircle>(__func__);
+  NodeGeometryCurvePrimitiveCircle *data = MEM_new<NodeGeometryCurvePrimitiveCircle>(__func__);
 
   data->mode = GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_RADIUS;
   node->storage = data;
-}
-
-static void node_update(bNodeTree *ntree, bNode *node)
-{
-  const NodeGeometryCurvePrimitiveCircle &storage = node_storage(*node);
-  const GeometryNodeCurvePrimitiveCircleMode mode = (GeometryNodeCurvePrimitiveCircleMode)
-                                                        storage.mode;
-
-  bNodeSocket *start_socket = static_cast<bNodeSocket *>(node->inputs.first)->next;
-  bNodeSocket *middle_socket = start_socket->next;
-  bNodeSocket *end_socket = middle_socket->next;
-  bNodeSocket *radius_socket = end_socket->next;
-
-  bNodeSocket *center_socket = static_cast<bNodeSocket *>(node->outputs.first)->next;
-
-  bke::nodeSetSocketAvailability(
-      ntree, start_socket, mode == GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_POINTS);
-  bke::nodeSetSocketAvailability(
-      ntree, middle_socket, mode == GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_POINTS);
-  bke::nodeSetSocketAvailability(
-      ntree, end_socket, mode == GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_POINTS);
-  bke::nodeSetSocketAvailability(
-      ntree, center_socket, mode == GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_POINTS);
-  bke::nodeSetSocketAvailability(
-      ntree, radius_socket, mode == GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_RADIUS);
 }
 
 static bool colinear_f3_f3_f3(const float3 p1, const float3 p2, const float3 p3)
@@ -188,26 +177,26 @@ static Curves *create_radius_circle_curve(const int resolution, const float radi
 static void node_geo_exec(GeoNodeExecParams params)
 {
   const NodeGeometryCurvePrimitiveCircle &storage = node_storage(params.node());
-  const GeometryNodeCurvePrimitiveCircleMode mode = (GeometryNodeCurvePrimitiveCircleMode)
-                                                        storage.mode;
+  const GeometryNodeCurvePrimitiveCircleMode mode = GeometryNodeCurvePrimitiveCircleMode(
+      storage.mode);
 
   Curves *curves = nullptr;
   if (mode == GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_POINTS) {
     float3 center_point;
-    curves = create_point_circle_curve(params.extract_input<float3>("Point 1"),
-                                       params.extract_input<float3>("Point 2"),
-                                       params.extract_input<float3>("Point 3"),
-                                       std::max(params.extract_input<int>("Resolution"), 3),
+    curves = create_point_circle_curve(params.extract_input<float3>("Point 1"_ustr),
+                                       params.extract_input<float3>("Point 2"_ustr),
+                                       params.extract_input<float3>("Point 3"_ustr),
+                                       std::max(params.extract_input<int>("Resolution"_ustr), 3),
                                        center_point);
-    params.set_output("Center", center_point);
+    params.set_output("Center"_ustr, center_point);
   }
   else if (mode == GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_RADIUS) {
-    curves = create_radius_circle_curve(std::max(params.extract_input<int>("Resolution"), 3),
-                                        params.extract_input<float>("Radius"));
+    curves = create_radius_circle_curve(std::max(params.extract_input<int>("Resolution"_ustr), 3),
+                                        params.extract_input<float>("Radius"_ustr));
   }
 
   if (curves) {
-    params.set_output("Curve", GeometrySet::from_curves(curves));
+    params.set_output("Curve"_ustr, GeometrySet::from_curves(curves));
   }
   else {
     params.set_default_remaining_outputs();
@@ -241,19 +230,22 @@ static void node_rna(StructRNA *srna)
 
 static void node_register()
 {
-  static bNodeType ntype;
-  geo_node_type_base(&ntype, GEO_NODE_CURVE_PRIMITIVE_CIRCLE, "Curve Circle", NODE_CLASS_GEOMETRY);
-
+  static bke::bNodeType ntype;
+  geo_node_type_base(
+      &ntype, "GeometryNodeCurvePrimitiveCircle"_ustr, GEO_NODE_CURVE_PRIMITIVE_CIRCLE);
+  ntype.ui_name = "Curve Circle";
+  ntype.ui_description = "Generate a poly spline circle";
+  ntype.enum_name_legacy = "CURVE_PRIMITIVE_CIRCLE";
+  ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.initfunc = node_init;
-  ntype.updatefunc = node_update;
-  node_type_storage(&ntype,
-                    "NodeGeometryCurvePrimitiveCircle",
-                    node_free_standard_storage,
-                    node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryCurvePrimitiveCircle",
+                         node_free_standard_storage<NodeGeometryCurvePrimitiveCircle>,
+                         node_copy_standard_storage<NodeGeometryCurvePrimitiveCircle>);
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.draw_buttons = node_layout;
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 
   node_rna(ntype.rna_ext.srna);
 }

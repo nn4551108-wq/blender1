@@ -6,47 +6,89 @@
  * \ingroup nodes
  */
 
-#include <cstdio>
-
-#include "BLI_string.h"
-
-#include "DNA_color_types.h"
 #include "DNA_node_types.h"
 #include "DNA_scene_types.h"
+#include "DNA_space_types.h"
 
+#include "BLI_listbase.hh"
+
+#include "BKE_compositor.hh"
 #include "BKE_context.hh"
 #include "BKE_global.hh"
-#include "BKE_image.h"
+#include "BKE_image.hh"
 #include "BKE_main.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_node_tree_update.hh"
-#include "BKE_tracking.h"
+#include "BKE_tracking.hh"
 
 #include "UI_resources.hh"
 
+#include "SEQ_modifier.hh"
+#include "SEQ_select.hh"
+#include "SEQ_sequencer.hh"
+
 #include "node_common.h"
 
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
 #include "NOD_composite.hh"
 #include "node_composite_util.hh"
 
-#ifdef WITH_COMPOSITOR_CPU
-#  include "COM_compositor.hh"
-#endif
+namespace blender {
 
-static void composite_get_from_context(
-    const bContext *C, bNodeTreeType * /*treetype*/, bNodeTree **r_ntree, ID **r_id, ID **r_from)
+static void composite_get_from_context(const bContext *C,
+                                       bke::bNodeTreeType * /*treetype*/,
+                                       bNodeTree **r_ntree,
+                                       ID **r_id,
+                                       ID **r_from)
 {
-  Scene *scene = CTX_data_scene(C);
+  const SpaceNode *snode = CTX_wm_space_node(C);
+  if (snode->node_tree_sub_type == SNODE_COMPOSITOR_SEQUENCER) {
+    *r_ntree = nullptr;
+    Scene *sequencer_scene = CTX_data_sequencer_scene(C);
+    if (!sequencer_scene) {
+      return;
+    }
+    Strip *strip = seq::select_active_get(sequencer_scene);
+    if (!strip) {
+      return;
+    }
 
-  *r_from = nullptr;
+    bNodeTree *node_group = nullptr;
+    if (strip->type == STRIP_TYPE_COMPOSITOR && strip->effectdata) {
+      CompositorEffectVars *comp_data = static_cast<CompositorEffectVars *>(strip->effectdata);
+      node_group = comp_data->node_group;
+    }
+    else {
+      StripModifierData *smd = seq::modifier_get_active(strip);
+      if (smd && smd->type == eSeqModifierType_Compositor) {
+        SequencerCompositorModifierData *scmd =
+            reinterpret_cast<SequencerCompositorModifierData *>(smd);
+        node_group = scmd->node_group;
+      }
+    }
+
+    if (node_group) {
+      *r_from = nullptr;
+      *r_id = &sequencer_scene->id;
+      *r_ntree = node_group;
+    }
+    return;
+  }
+
+  Scene *scene = CTX_data_scene(C);
+  SceneCompositorEffect *effect = bke::compositor::get_active_effect(*scene);
+  if (!effect || !effect->node_group || ID_MISSING(effect->node_group)) {
+    return;
+  }
+
+  *r_from = &scene->id;
   *r_id = &scene->id;
-  *r_ntree = scene->nodetree;
+  *r_ntree = effect->node_group;
 }
 
-static void foreach_nodeclass(Scene * /*scene*/, void *calldata, bNodeClassCallback func)
+static void foreach_nodeclass(void *calldata, bke::bNodeClassCallback func)
 {
   func(calldata, NODE_CLASS_INPUT, N_("Input"));
   func(calldata, NODE_CLASS_OUTPUT, N_("Output"));
@@ -61,149 +103,96 @@ static void foreach_nodeclass(Scene * /*scene*/, void *calldata, bNodeClassCallb
   func(calldata, NODE_CLASS_LAYOUT, N_("Layout"));
 }
 
-/* local tree then owns all compbufs */
-static void localize(bNodeTree *localtree, bNodeTree *ntree)
-{
-
-  bNode *node = (bNode *)ntree->nodes.first;
-  bNode *local_node = (bNode *)localtree->nodes.first;
-  while (node != nullptr) {
-
-    /* Ensure new user input gets handled ok. */
-    node->runtime->need_exec = 0;
-    local_node->runtime->original = node;
-
-    /* move over the compbufs */
-    /* right after #blender::bke::ntreeCopyTree() `oldsock` pointers are valid */
-
-    if (node->type == CMP_NODE_VIEWER) {
-      if (node->id) {
-        if (node->flag & NODE_DO_OUTPUT) {
-          local_node->id = (ID *)node->id;
-        }
-        else {
-          local_node->id = nullptr;
-        }
-      }
-    }
-
-    node = node->next;
-    local_node = local_node->next;
-  }
-}
-
-static void local_merge(Main *bmain, bNodeTree *localtree, bNodeTree *ntree)
-{
-  /* move over the compbufs and previews */
-  blender::bke::node_preview_merge_tree(ntree, localtree, true);
-
-  LISTBASE_FOREACH (bNode *, lnode, &localtree->nodes) {
-    if (bNode *orig_node = nodeFindNodebyName(ntree, lnode->name)) {
-      if (lnode->type == CMP_NODE_VIEWER) {
-        if (lnode->id && (lnode->flag & NODE_DO_OUTPUT)) {
-          /* image_merge does sanity check for pointers */
-          BKE_image_merge(bmain, (Image *)orig_node->id, (Image *)lnode->id);
-        }
-      }
-      else if (lnode->type == CMP_NODE_MOVIEDISTORTION) {
-        /* special case for distortion node: distortion context is allocating in exec function
-         * and to achieve much better performance on further calls this context should be
-         * copied back to original node */
-        if (lnode->storage) {
-          if (orig_node->storage) {
-            BKE_tracking_distortion_free((MovieDistortion *)orig_node->storage);
-          }
-
-          orig_node->storage = BKE_tracking_distortion_copy((MovieDistortion *)lnode->storage);
-        }
-      }
-    }
-  }
-}
-
 static void update(bNodeTree *ntree)
 {
-  ntreeSetOutput(ntree);
+  bke::node_tree_set_output(*ntree);
 
   ntree_update_reroute_nodes(ntree);
 }
 
-static void composite_node_add_init(bNodeTree * /*bnodetree*/, bNode *bnode)
+static bool composite_node_tree_socket_type_valid(bke::bNodeTreeType * /*ntreetype*/,
+                                                  const bke::bNodeSocketType *socket_type)
 {
-  /* Composite node will only show previews for input classes
-   * by default, other will be hidden
-   * but can be made visible with the show_preview option */
-  if (bnode->typeinfo->nclass != NODE_CLASS_INPUT) {
-    bnode->flag &= ~NODE_PREVIEW;
+  return bke::node_is_static_socket_type(*socket_type) && ELEM(socket_type->type,
+                                                               SOCK_FLOAT,
+                                                               SOCK_INT,
+                                                               SOCK_BOOLEAN,
+                                                               SOCK_VECTOR,
+                                                               SOCK_INT_VECTOR,
+                                                               SOCK_RGBA,
+                                                               SOCK_MATRIX,
+                                                               SOCK_MENU,
+                                                               SOCK_ROTATION,
+                                                               SOCK_STRING,
+                                                               SOCK_OBJECT,
+                                                               SOCK_FONT,
+                                                               SOCK_BUNDLE,
+                                                               SOCK_CLOSURE);
+}
+
+/**
+ * Keep consistent with the #is_conversion_supported function in #compositor::ConversionOperation
+ * on the compositor side.
+ */
+static bool composite_validate_link(eNodeSocketDatatype from_type, eNodeSocketDatatype to_type)
+{
+  /* Basic math types can be implicitly converted to each other. */
+  if (ELEM(from_type,
+           SOCK_FLOAT,
+           SOCK_VECTOR,
+           SOCK_INT_VECTOR,
+           SOCK_RGBA,
+           SOCK_BOOLEAN,
+           SOCK_INT) &&
+      ELEM(to_type, SOCK_FLOAT, SOCK_VECTOR, SOCK_INT_VECTOR, SOCK_RGBA, SOCK_BOOLEAN, SOCK_INT))
+  {
+    return true;
   }
+
+  if (ELEM(from_type, SOCK_FLOAT, SOCK_VECTOR) && to_type == SOCK_ROTATION) {
+    return true;
+  }
+
+  if (from_type == SOCK_MATRIX && to_type == SOCK_ROTATION) {
+    return true;
+  }
+  if (from_type == SOCK_ROTATION && to_type == SOCK_MATRIX) {
+    return true;
+  }
+
+  if (from_type == SOCK_ROTATION && to_type == SOCK_VECTOR) {
+    return true;
+  }
+
+  return from_type == to_type;
 }
 
-static bool composite_node_tree_socket_type_valid(bNodeTreeType * /*ntreetype*/,
-                                                  bNodeSocketType *socket_type)
-{
-  return blender::bke::nodeIsStaticSocketType(socket_type) &&
-         ELEM(socket_type->type, SOCK_FLOAT, SOCK_VECTOR, SOCK_RGBA);
-}
-
-bNodeTreeType *ntreeType_Composite;
+bke::bNodeTreeType *ntreeType_Composite;
 
 void register_node_tree_type_cmp()
 {
-  bNodeTreeType *tt = ntreeType_Composite = MEM_cnew<bNodeTreeType>(__func__);
+  bke::bNodeTreeType *tt = ntreeType_Composite = MEM_new<bke::bNodeTreeType>(__func__);
 
   tt->type = NTREE_COMPOSIT;
-  STRNCPY(tt->idname, "CompositorNodeTree");
-  STRNCPY(tt->group_idname, "CompositorNodeGroup");
-  STRNCPY(tt->ui_name, N_("Compositor"));
+  tt->idname = "CompositorNodeTree"_ustr;
+  tt->group_idname = "CompositorNodeGroup"_ustr;
+  tt->ui_name = N_("Compositor");
   tt->ui_icon = ICON_NODE_COMPOSITING;
-  STRNCPY(tt->ui_description, N_("Compositing nodes"));
+  tt->ui_description = N_("Create effects and post-process renders, images, and the 3D Viewport");
+  tt->asset_catalog_path_prefix = "Compositing";
 
   tt->foreach_nodeclass = foreach_nodeclass;
-  tt->localize = localize;
-  tt->local_merge = local_merge;
   tt->update = update;
   tt->get_from_context = composite_get_from_context;
-  tt->node_add_init = composite_node_add_init;
+  tt->validate_link = composite_validate_link;
   tt->valid_socket_type = composite_node_tree_socket_type_valid;
 
-  tt->rna_ext.srna = &RNA_CompositorNodeTree;
+  tt->rna_ext.srna = RNA_CompositorNodeTree;
 
-  ntreeTypeAdd(tt);
-}
-
-void ntreeCompositExecTree(Render *render,
-                           Scene *scene,
-                           bNodeTree *ntree,
-                           RenderData *rd,
-                           bool rendering,
-                           int do_preview,
-                           const char *view_name,
-                           blender::realtime_compositor::RenderContext *render_context,
-                           blender::compositor::ProfilerData &profiler_data)
-{
-#ifdef WITH_COMPOSITOR_CPU
-  COM_execute(render, rd, scene, ntree, rendering, view_name, render_context, profiler_data);
-#else
-  UNUSED_VARS(render, scene, ntree, rd, rendering, view_name, render_context, profiler_data);
-#endif
-
-  UNUSED_VARS(do_preview);
+  bke::node_tree_type_add(*tt);
 }
 
 /* *********************************************** */
-
-void ntreeCompositUpdateRLayers(bNodeTree *ntree)
-{
-  if (ntree == nullptr) {
-    return;
-  }
-
-  for (bNode *node : ntree->all_nodes()) {
-    if (node->type == CMP_NODE_R_LAYERS) {
-      node_cmp_rlayers_outputs(ntree, node);
-    }
-  }
-}
 
 void ntreeCompositTagRender(Scene *scene)
 {
@@ -212,40 +201,20 @@ void ntreeCompositTagRender(Scene *scene)
    * This is still rather weak though,
    * ideally render struct would store its own main AND original G_MAIN. */
 
-  for (Scene *sce_iter = (Scene *)G_MAIN->scenes.first; sce_iter;
-       sce_iter = (Scene *)sce_iter->id.next)
+  for (Scene *sce_iter = G_MAIN->scenes.first(); sce_iter;
+       sce_iter = static_cast<Scene *>(sce_iter->id.next))
   {
-    if (sce_iter->nodetree) {
-      for (bNode *node : sce_iter->nodetree->all_nodes()) {
-        if (node->id == (ID *)scene || node->type == CMP_NODE_COMPOSITE) {
-          BKE_ntree_update_tag_node_property(sce_iter->nodetree, node);
-        }
-        else if (node->type == CMP_NODE_TEXTURE) /* uses scene size_x/size_y */ {
-          BKE_ntree_update_tag_node_property(sce_iter->nodetree, node);
+    for (const SceneCompositorEffect &effect : sce_iter->compositor_effects) {
+      if (effect.node_group && !ID_MISSING(effect.node_group)) {
+        for (bNode *node : effect.node_group->all_nodes()) {
+          if (node->id == (ID *)scene) {
+            BKE_ntree_update_tag_node_property(effect.node_group, node);
+          }
         }
       }
     }
   }
-  BKE_ntree_update_main(G_MAIN, nullptr);
+  BKE_ntree_update(*G_MAIN);
 }
 
-void ntreeCompositClearTags(bNodeTree *ntree)
-{
-  /* XXX: after render animation system gets a refresh, this call allows composite to end clean. */
-
-  if (ntree == nullptr) {
-    return;
-  }
-
-  for (bNode *node : ntree->all_nodes()) {
-    node->runtime->need_exec = 0;
-    if (node->type == NODE_GROUP) {
-      ntreeCompositClearTags((bNodeTree *)node->id);
-    }
-  }
-}
-
-void ntreeCompositTagNeedExec(bNode *node)
-{
-  node->runtime->need_exec = true;
-}
+}  // namespace blender

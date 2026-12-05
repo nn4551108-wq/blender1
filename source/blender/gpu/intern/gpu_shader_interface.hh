@@ -15,12 +15,14 @@
 
 #include <cstring> /* required for STREQ later on. */
 
-#include "BLI_hash.h"
-#include "BLI_utildefines.h"
+#include "BLI_hash_c.hh"
+#include "BLI_sys_types.hh"
 
+#include "GPU_format.hh"
 #include "GPU_shader.hh"
 #include "GPU_vertex_format.hh" /* GPU_VERT_ATTR_MAX_LEN */
 #include "gpu_shader_create_info.hh"
+#include "gpu_texture_private.hh"
 
 namespace blender::gpu {
 
@@ -46,8 +48,19 @@ struct ShaderInput {
  */
 class ShaderInterface {
   friend shader::ShaderCreateInfo;
-  /* TODO(fclem): should be protected. */
+
  public:
+  using Key = uint64_t;
+
+  /**
+   * Unique id for identifying this shader interface. It is unique for the whole runtime of
+   * Blender.
+   */
+  Key uid = 0;
+
+  /* TODO(fclem): should be protected. */
+  static std::atomic<Key> next_uid_;
+
   /** Flat array. In this order: Attributes, Ubos, Uniforms, SSBOs, Constants. */
   ShaderInput *inputs_ = nullptr;
   /** Buffer containing all inputs names separated by '\0'. */
@@ -57,6 +70,7 @@ class ShaderInterface {
   uint ubo_len_ = 0;
   uint uniform_len_ = 0;
   uint ssbo_len_ = 0;
+  uint tlas_len_ = 0;
   uint constant_len_ = 0;
   /** Enabled bind-points that needs to be fed with data. */
   uint16_t enabled_attr_mask_ = 0;
@@ -64,6 +78,8 @@ class ShaderInterface {
   uint8_t enabled_ima_mask_ = 0;
   uint64_t enabled_tex_mask_ = 0;
   uint16_t enabled_ssbo_mask_ = 0;
+  /* Bitmask to apply to enabled_ssbo_mask_ to get attributes that are sourced from SSBOs. */
+  uint16_t ssbo_attr_mask_ = 0;
   /** Location of builtin uniforms. Fast access, no lookup needed. */
   int32_t builtins_[GPU_NUM_UNIFORMS];
   int32_t builtin_blocks_[GPU_NUM_UNIFORM_BLOCKS];
@@ -75,72 +91,122 @@ class ShaderInterface {
    */
   uint8_t attr_types_[GPU_VERT_ATTR_MAX_LEN];
 
- public:
+  /* Formats of all image units. */
+  std::array<TextureWriteFormat, GPU_MAX_IMAGE> image_formats_;
+
+  /** Builtins used by the shader, declared in its `ShaderCreateInfo`. */
+  shader::BuiltinBits shader_builtins_ = shader::BuiltinBits::NONE;
+
   ShaderInterface();
   virtual ~ShaderInterface();
 
+  /** Return true if the shader is a point shader, i.e. it writes `gl_PointSize`. */
+  bool is_point_shader() const
+  {
+    return (shader_builtins_ & shader::BuiltinBits::POINT_SIZE) == shader::BuiltinBits::POINT_SIZE;
+  }
+
   void debug_print() const;
 
-  inline const ShaderInput *attr_get(const char *name) const
+  const ShaderInput *attr_get(const StringRefNull name) const
   {
     return input_lookup(inputs_, attr_len_, name);
   }
-  inline const ShaderInput *attr_get(const int binding) const
+  const ShaderInput *attr_get(const int binding) const
   {
     return input_lookup(inputs_, attr_len_, binding);
   }
 
-  inline const ShaderInput *ubo_get(const char *name) const
+  const ShaderInput *ubo_get(const StringRefNull name) const
   {
     return input_lookup(inputs_ + attr_len_, ubo_len_, name);
   }
-  inline const ShaderInput *ubo_get(const int binding) const
+  const ShaderInput *ubo_get(const int binding) const
   {
     return input_lookup(inputs_ + attr_len_, ubo_len_, binding);
   }
 
-  inline const ShaderInput *uniform_get(const char *name) const
+  const ShaderInput *uniform_get(const StringRefNull name) const
   {
     return input_lookup(inputs_ + attr_len_ + ubo_len_, uniform_len_, name);
   }
 
-  inline const ShaderInput *texture_get(const int binding) const
+  const ShaderInput *texture_get(const int binding) const
   {
     return input_lookup(inputs_ + attr_len_ + ubo_len_, uniform_len_, binding);
   }
 
-  inline const ShaderInput *ssbo_get(const char *name) const
+  const ShaderInput *ssbo_get(const StringRefNull name) const
   {
     return input_lookup(inputs_ + attr_len_ + ubo_len_ + uniform_len_, ssbo_len_, name);
   }
-  inline const ShaderInput *ssbo_get(const int binding) const
+  const ShaderInput *ssbo_get(const int binding) const
   {
     return input_lookup(inputs_ + attr_len_ + ubo_len_ + uniform_len_, ssbo_len_, binding);
   }
 
-  inline const ShaderInput *constant_get(const char *name) const
+  const ShaderInput *tlas_get(const StringRefNull name) const
   {
     return input_lookup(
-        inputs_ + attr_len_ + ubo_len_ + uniform_len_ + ssbo_len_, constant_len_, name);
+        inputs_ + attr_len_ + ubo_len_ + uniform_len_ + ssbo_len_, tlas_len_, name);
+  }
+  const ShaderInput *tlas_get(const int binding) const
+  {
+    return input_lookup(
+        inputs_ + attr_len_ + ubo_len_ + uniform_len_ + ssbo_len_, tlas_len_, binding);
   }
 
-  inline const char *input_name_get(const ShaderInput *input) const
+  const ShaderInput *constant_get(const StringRefNull name) const
+  {
+    return input_lookup(inputs_ + attr_len_ + ubo_len_ + uniform_len_ + ssbo_len_ + tlas_len_,
+                        constant_len_,
+                        name);
+  }
+
+  const char *input_name_get(const ShaderInput *input) const
   {
     return name_buffer_ + input->name_offset;
   }
 
   /* Returns uniform location. */
-  inline int32_t uniform_builtin(const GPUUniformBuiltin builtin) const
+  int32_t uniform_builtin(const GPUUniformBuiltin builtin) const
   {
     BLI_assert(builtin >= 0 && builtin < GPU_NUM_UNIFORMS);
     return builtins_[builtin];
   }
 
   /* Returns binding position. */
-  inline int32_t ubo_builtin(const GPUUniformBlockBuiltin builtin) const
+  int32_t ubo_builtin(const GPUUniformBlockBuiltin builtin) const
   {
     BLI_assert(builtin >= 0 && builtin < GPU_NUM_UNIFORM_BLOCKS);
     return builtin_blocks_[builtin];
+  }
+
+  inline uint valid_bindings_get(const ShaderInput *const inputs, const uint inputs_len) const;
+
+  bool attr_len_get() const
+  {
+    return attr_len_;
+  }
+
+  bool ubo_len_get() const
+  {
+    return ubo_len_;
+  }
+
+  bool uniform_len_get() const
+  {
+    return uniform_len_;
+  }
+
+  bool ssbo_len_get() const
+  {
+    return ssbo_len_;
+  }
+
+  bool constant_len_get() const
+  {
+    return constant_len_;
   }
 
  protected:
@@ -158,10 +224,12 @@ class ShaderInterface {
    */
   void sort_inputs();
 
+  void set_image_formats_from_info(const shader::ShaderCreateInfo &info);
+
  private:
   inline const ShaderInput *input_lookup(const ShaderInput *const inputs,
                                          uint inputs_len,
-                                         const char *name) const;
+                                         StringRefNull name) const;
 
   inline const ShaderInput *input_lookup(const ShaderInput *const inputs,
                                          uint inputs_len,
@@ -197,8 +265,6 @@ inline const char *ShaderInterface::builtin_uniform_name(GPUUniformBuiltin u)
 
     case GPU_UNIFORM_NORMAL:
       return "NormalMatrix";
-    case GPU_UNIFORM_ORCO:
-      return "OrcoTexCoFactors";
     case GPU_UNIFORM_CLIPPLANES:
       return "WorldClipPlanes";
 
@@ -206,12 +272,10 @@ inline const char *ShaderInterface::builtin_uniform_name(GPUUniformBuiltin u)
       return "color";
     case GPU_UNIFORM_BASE_INSTANCE:
       return "gpu_BaseInstance";
-    case GPU_UNIFORM_RESOURCE_CHUNK:
-      return "drw_resourceChunk";
-    case GPU_UNIFORM_RESOURCE_ID:
-      return "drw_ResourceID";
     case GPU_UNIFORM_SRGB_TRANSFORM:
       return "srgbTarget";
+    case GPU_UNIFORM_SCENE_LINEAR_XFORM:
+      return "gpu_scene_linear_to_rec709";
 
     default:
       return nullptr;
@@ -256,7 +320,7 @@ inline uint32_t ShaderInterface::set_input_name(ShaderInput *input,
     }
   }
 
-  input->name_offset = (uint32_t)(name - name_buffer_);
+  input->name_offset = uint32_t(name - name_buffer_);
   input->name_hash = BLI_hash_string(name);
   return name_len + 1; /* include NULL terminator */
 }
@@ -274,16 +338,16 @@ inline void ShaderInterface::copy_input_name(ShaderInput *input,
 
 inline const ShaderInput *ShaderInterface::input_lookup(const ShaderInput *const inputs,
                                                         const uint inputs_len,
-                                                        const char *name) const
+                                                        const StringRefNull name) const
 {
-  const uint name_hash = BLI_hash_string(name);
+  const uint name_hash = BLI_hash_string(name.c_str());
   /* Simple linear search for now. */
   for (int i = inputs_len - 1; i >= 0; i--) {
     if (inputs[i].name_hash == name_hash) {
       if ((i > 0) && UNLIKELY(inputs[i - 1].name_hash == name_hash)) {
         /* Hash collision resolve. */
         for (; i >= 0 && inputs[i].name_hash == name_hash; i--) {
-          if (STREQ(name, name_buffer_ + inputs[i].name_offset)) {
+          if (name == (name_buffer_ + inputs[i].name_offset)) {
             return inputs + i; /* not found */
           }
         }
@@ -293,7 +357,7 @@ inline const ShaderInput *ShaderInterface::input_lookup(const ShaderInput *const
       /* This is a bit dangerous since we could have a hash collision.
        * where the asked uniform that does not exist has the same hash
        * as a real uniform. */
-      BLI_assert(STREQ(name, name_buffer_ + inputs[i].name_offset));
+      BLI_assert(name == (name_buffer_ + inputs[i].name_offset));
       return inputs + i;
     }
   }
@@ -311,6 +375,19 @@ inline const ShaderInput *ShaderInterface::input_lookup(const ShaderInput *const
     }
   }
   return nullptr; /* not found */
+}
+
+inline uint ShaderInterface::valid_bindings_get(const ShaderInput *const inputs,
+                                                const uint inputs_len) const
+{
+  /* Simple linear search for now. */
+  int valid_bindings = 0;
+  for (int i = inputs_len - 1; i >= 0; i--) {
+    if (inputs[i].binding > -1) {
+      valid_bindings++;
+    }
+  }
+  return valid_bindings;
 }
 
 }  // namespace blender::gpu

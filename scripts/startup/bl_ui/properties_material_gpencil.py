@@ -6,94 +6,70 @@ import bpy
 from bpy.types import Menu, Panel, UIList
 from rna_prop_ui import PropertyPanel
 from bl_ui.utils import PresetPanel
+from bl_ui.space_properties import PropertiesAnimationMixin
 
 from bl_ui.properties_grease_pencil_common import (
     GreasePencilMaterialsPanel,
 )
 
 
-class GPENCIL_MT_material_context_menu(Menu):
+class GREASE_PENCIL_MT_material_context_menu(Menu):
     bl_label = "Material Specials"
 
-    def draw(self, context):
+    def draw(self, _context):
         layout = self.layout
-        if context.preferences.experimental.use_grease_pencil_version3:
-            layout.operator("grease_pencil.material_reveal", icon='RESTRICT_VIEW_OFF', text="Show All")
-            layout.operator("grease_pencil.material_hide", icon='RESTRICT_VIEW_ON', text="Hide Others").invert = True
+        layout.operator("grease_pencil.material_reveal", icon='RESTRICT_VIEW_OFF', text="Show All")
+        layout.operator("grease_pencil.material_hide", icon='RESTRICT_VIEW_ON', text="Hide Others").invert = True
 
-            layout.separator()
+        layout.separator()
 
-            layout.operator("grease_pencil.material_lock_all", icon='LOCKED', text="Lock All")
-            layout.operator("grease_pencil.material_unlock_all", icon='UNLOCKED', text="Unlock All")
-            layout.operator("grease_pencil.material_lock_unselected", text="Lock Unselected")
-            layout.operator("grease_pencil.material_lock_unused", text="Lock Unused")
+        layout.operator("grease_pencil.material_lock_all", icon='LOCKED', text="Lock All")
+        layout.operator("grease_pencil.material_unlock_all", icon='UNLOCKED', text="Unlock All")
+        layout.operator("grease_pencil.material_lock_unselected", text="Lock Unselected")
+        layout.operator("grease_pencil.material_lock_unused", text="Lock Unused")
 
-            layout.separator()
+        layout.separator()
 
-            layout.operator(
-                "grease_pencil.material_copy_to_object",
-                text="Copy Material to Selected").only_active = True
-            layout.operator("grease_pencil.material_copy_to_object",
-                            text="Copy All Materials to Selected").only_active = False
-
-        else:
-            layout.operator("gpencil.material_reveal", icon='RESTRICT_VIEW_OFF', text="Show All")
-            layout.operator("gpencil.material_hide", icon='RESTRICT_VIEW_ON', text="Hide Others").unselected = True
-
-            layout.separator()
-
-            layout.operator("gpencil.material_lock_all", icon='LOCKED', text="Lock All")
-            layout.operator("gpencil.material_unlock_all", icon='UNLOCKED', text="Unlock All")
-
-            layout.operator("gpencil.material_lock_unused", text="Lock Unselected")
-            layout.operator("gpencil.lock_layer", text="Lock Unused")
-
-            layout.separator()
-
-            layout.operator("gpencil.material_to_vertex_color", text="Convert Materials to Color Attribute")
-            layout.operator("gpencil.extract_palette_vertex", text="Extract Palette from Color Attribute")
-
-            layout.separator()
-
-            layout.operator("gpencil.materials_copy_to_object", text="Copy Material to Selected").only_active = True
-            layout.operator("gpencil.materials_copy_to_object",
-                            text="Copy All Materials to Selected").only_active = False
-
-            layout.separator()
-
-            layout.operator("gpencil.stroke_merge_material", text="Merge Similar")
+        layout.operator(
+            "grease_pencil.material_copy_to_object",
+            text="Copy Material to Selected",
+        ).only_active = True
+        layout.operator(
+            "grease_pencil.material_copy_to_object",
+            text="Copy All Materials to Selected",
+        ).only_active = False
 
         layout.operator("object.material_slot_remove_unused")
+        layout.operator("object.material_slot_remove_all")
 
 
 class GPENCIL_UL_matslots(UIList):
     def draw_item(self, _context, layout, _data, item, icon, _active_data, _active_propname, _index):
         slot = item
         ma = slot.material
-        if (ma is not None) and (ma.grease_pencil is not None):
-            gpcolor = ma.grease_pencil
 
-            if self.layout_type in {'DEFAULT', 'COMPACT'}:
-                if gpcolor.lock:
-                    layout.active = False
+        row = layout.row(align=True)
+        row.label(text="", icon_value=icon)
 
-                row = layout.row(align=True)
-                row.enabled = not gpcolor.lock
-                row.prop(ma, "name", text="", emboss=False, icon_value=icon)
+        if ma is None:
+            return
 
-                row = layout.row(align=True)
+        if (gpcolor := ma.grease_pencil) is None:
+            return
 
-                if gpcolor.ghost is True:
-                    icon = 'ONIONSKIN_OFF'
-                else:
-                    icon = 'ONIONSKIN_ON'
-                row.prop(gpcolor, "ghost", text="", icon=icon, emboss=False)
-                row.prop(gpcolor, "hide", text="", emboss=False)
-                row.prop(gpcolor, "lock", text="", emboss=False)
+        row = layout.row(align=True)
+        row.enabled = not gpcolor.lock
+        row.prop(ma, "name", text="", emboss=False, icon='NONE')
 
-            elif self.layout_type == 'GRID':
-                layout.alignment = 'CENTER'
-                layout.label(text="", icon_value=icon)
+        row = layout.row(align=True)
+
+        if gpcolor.ghost is True:
+            icon = 'ONIONSKIN_OFF'
+        else:
+            icon = 'ONIONSKIN_ON'
+        row.prop(gpcolor, "ghost", text="", icon=icon, emboss=False)
+        row.prop(gpcolor, "hide", text="", emboss=False)
+        row.prop(gpcolor, "lock", text="", emboss=False)
 
 
 class GPMaterialButtonsPanel:
@@ -116,10 +92,10 @@ class MATERIAL_PT_gpencil_slots(GreasePencilMaterialsPanel, Panel):
 
     @classmethod
     def poll(cls, context):
-        ob = context.object
         ma = context.material
-
-        return (ma and ma.grease_pencil) or (ob and ob.type == 'GPENCIL')
+        found_material = ma and ma.grease_pencil
+        found_object = context.object and context.object.type == 'GREASEPENCIL'
+        return found_material or found_object
 
 
 # Used as parent for "Stroke" and "Fill" panels
@@ -134,6 +110,25 @@ class MATERIAL_PT_gpencil_surface(GPMaterialButtonsPanel, Panel):
         layout.use_property_split = True
 
 
+def draw_image_settings(layout, gpcolor, image, image_name, image_user):
+    layout.template_ID(gpcolor, image_name, open="image.open")
+    layout.prop(image, "source")
+
+    if image.source in ["SEQUENCE", "MOVIE"]:
+        col = layout.column(align=True)
+        row = col.row()
+        row.prop(image_user, "frame_duration")
+        row.operator("IMAGE_OT_match_movie_length", icon='FILE_REFRESH', text="")
+        col.prop(image_user, "frame_start")
+        col.prop(image_user, "frame_offset")
+
+        col.prop(image_user, "use_cyclic")
+        col.prop(image_user, "use_auto_refresh")
+
+    layout.template_colorspace_settings(image, "colorspace_settings")
+    layout.prop(image, "alpha_mode")
+
+
 class MATERIAL_PT_gpencil_strokecolor(GPMaterialButtonsPanel, Panel):
     bl_label = "Stroke"
     bl_parent_id = "MATERIAL_PT_gpencil_surface"
@@ -143,7 +138,6 @@ class MATERIAL_PT_gpencil_strokecolor(GPMaterialButtonsPanel, Panel):
         if ma is not None and ma.grease_pencil is not None:
             gpcolor = ma.grease_pencil
             self.layout.enabled = not gpcolor.lock
-            self.layout.prop(gpcolor, "show_stroke", text="")
 
     def draw(self, context):
         layout = self.layout
@@ -154,20 +148,32 @@ class MATERIAL_PT_gpencil_strokecolor(GPMaterialButtonsPanel, Panel):
             gpcolor = ma.grease_pencil
 
             col = layout.column()
-            col.enabled = not gpcolor.lock
 
             col.prop(gpcolor, "mode")
 
             col.prop(gpcolor, "stroke_style", text="Style")
+
+            if gpcolor.mode in {'DOTS', 'BOX'}:
+                col.prop(gpcolor, "placement_mode")
+                if gpcolor.placement_mode == 'COUNT':
+                    col.prop(gpcolor, "placement_count")
+                    col.separator()
+                elif gpcolor.placement_mode == 'DENSITY':
+                    col.prop(gpcolor, "placement_density")
+                    col.separator()
+                elif gpcolor.placement_mode == 'RADIUS':
+                    col.prop(gpcolor, "placement_radius_spacing")
+                    col.separator()
 
             col.prop(gpcolor, "color", text="Base Color")
             col.prop(gpcolor, "use_stroke_holdout")
 
             if gpcolor.stroke_style == 'TEXTURE':
                 row = col.row()
-                row.enabled = not gpcolor.lock
                 col = row.column(align=True)
-                col.template_ID(gpcolor, "stroke_image", open="image.open")
+
+                draw_image_settings(col, gpcolor, gpcolor.stroke_image, "stroke_image", gpcolor.stroke_image_user)
+                col.separator()
 
             if gpcolor.stroke_style == 'TEXTURE':
                 row = col.row()
@@ -183,6 +189,55 @@ class MATERIAL_PT_gpencil_strokecolor(GPMaterialButtonsPanel, Panel):
                 col.prop(gpcolor, "use_overlap_strokes")
 
 
+class MATERIAL_PT_gpencil_random(GPMaterialButtonsPanel, Panel):
+    bl_label = "Randomize"
+    bl_parent_id = "MATERIAL_PT_gpencil_strokecolor"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    @classmethod
+    def poll(cls, context):
+        ma = context.material
+        gpcolor = ma.grease_pencil
+        if ma is not None and gpcolor is not None:
+            return gpcolor.mode in {'DOTS', 'BOX'}
+        return False
+
+    def draw_header(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+
+        ma = context.material
+        gpcolor = ma.grease_pencil
+        if ma is not None and gpcolor is not None:
+            layout.use_property_split = False
+            layout.prop(gpcolor, "use_randomization", text=self.bl_label if self.is_popover else "")
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+
+        ma = context.material
+        gpcolor = ma.grease_pencil
+        if ma is not None and gpcolor is not None:
+            col = layout.column()
+            col.enabled = gpcolor.use_randomization
+
+            col.prop(gpcolor, "random_size_factor", slider=True)
+            col.prop(gpcolor, "random_strength_factor", slider=True)
+            col.prop(gpcolor, "random_rotation_factor", slider=True)
+
+            col.separator()
+
+            col.prop(gpcolor, "random_hue_factor", slider=True)
+            col.prop(gpcolor, "random_saturation_factor", slider=True)
+            col.prop(gpcolor, "random_value_factor", slider=True)
+
+            col.separator()
+
+            col.prop(gpcolor, "random_noise_scale", slider=True)
+            col.prop(gpcolor, "random_noise_seed")
+
+
 class MATERIAL_PT_gpencil_fillcolor(GPMaterialButtonsPanel, Panel):
     bl_label = "Fill"
     bl_parent_id = "MATERIAL_PT_gpencil_surface"
@@ -191,7 +246,6 @@ class MATERIAL_PT_gpencil_fillcolor(GPMaterialButtonsPanel, Panel):
         ma = context.material
         gpcolor = ma.grease_pencil
         self.layout.enabled = not gpcolor.lock
-        self.layout.prop(gpcolor, "show_fill", text="")
 
     def draw(self, context):
         layout = self.layout
@@ -202,7 +256,6 @@ class MATERIAL_PT_gpencil_fillcolor(GPMaterialButtonsPanel, Panel):
 
         # color settings
         col = layout.column()
-        col.enabled = not gpcolor.lock
         col.prop(gpcolor, "fill_style", text="Style")
 
         if gpcolor.fill_style == 'SOLID':
@@ -210,14 +263,15 @@ class MATERIAL_PT_gpencil_fillcolor(GPMaterialButtonsPanel, Panel):
             col.prop(gpcolor, "use_fill_holdout")
 
         elif gpcolor.fill_style == 'GRADIENT':
-            col.prop(gpcolor, "gradient_type")
-
             col.prop(gpcolor, "fill_color", text="Base Color")
-            col.prop(gpcolor, "mix_color", text="Secondary Color")
+
+            col.prop(gpcolor, "gradient_type")
+            col.template_color_ramp(gpcolor, "gradient", expand=True)
+
+            col.separator()
+
             col.prop(gpcolor, "use_fill_holdout")
             col.prop(gpcolor, "mix_factor", text="Blend", slider=True)
-            col.prop(gpcolor, "flip", text="Flip Colors")
-
             col.prop(gpcolor, "texture_offset", text="Location")
 
             row = col.row()
@@ -230,7 +284,8 @@ class MATERIAL_PT_gpencil_fillcolor(GPMaterialButtonsPanel, Panel):
             col.prop(gpcolor, "fill_color", text="Base Color")
             col.prop(gpcolor, "use_fill_holdout")
 
-            col.template_ID(gpcolor, "fill_image", open="image.open")
+            draw_image_settings(col, gpcolor, gpcolor.fill_image, "fill_image", gpcolor.fill_image_user)
+            col.separator()
 
             col.prop(gpcolor, "mix_factor", text="Blend", slider=True)
 
@@ -240,19 +295,21 @@ class MATERIAL_PT_gpencil_fillcolor(GPMaterialButtonsPanel, Panel):
             col.prop(gpcolor, "texture_clamp", text="Clip Image")
 
 
+class MATERIAL_PT_gpencil_animation(GPMaterialButtonsPanel, PropertiesAnimationMixin, PropertyPanel, Panel):
+    _animated_id_context_property = "material"
+
+
 class MATERIAL_PT_gpencil_preview(GPMaterialButtonsPanel, Panel):
     bl_label = "Preview"
-    COMPAT_ENGINES = {'BLENDER_EEVEE'}
     bl_options = {'DEFAULT_CLOSED'}
 
     def draw(self, context):
         ma = context.material
-        self.layout.label(text=ma.name)
         self.layout.template_preview(ma)
 
 
 class MATERIAL_PT_gpencil_custom_props(GPMaterialButtonsPanel, PropertyPanel, Panel):
-    COMPAT_ENGINES = {'BLENDER_EEVEE', 'BLENDER_WORKBENCH'}
+    COMPAT_ENGINES = {'BLENDER_WORKBENCH'}
     _context_path = "object.active_material"
     _property_type = bpy.types.Material
 
@@ -280,14 +337,16 @@ class MATERIAL_PT_gpencil_material_presets(PresetPanel, Panel):
 
 classes = (
     GPENCIL_UL_matslots,
-    GPENCIL_MT_material_context_menu,
+    GREASE_PENCIL_MT_material_context_menu,
     MATERIAL_PT_gpencil_slots,
     MATERIAL_PT_gpencil_preview,
     MATERIAL_PT_gpencil_material_presets,
     MATERIAL_PT_gpencil_surface,
     MATERIAL_PT_gpencil_strokecolor,
+    MATERIAL_PT_gpencil_random,
     MATERIAL_PT_gpencil_fillcolor,
     MATERIAL_PT_gpencil_settings,
+    MATERIAL_PT_gpencil_animation,
     MATERIAL_PT_gpencil_custom_props,
 )
 

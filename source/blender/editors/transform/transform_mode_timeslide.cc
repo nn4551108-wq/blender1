@@ -11,23 +11,27 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_math_vector.h"
-#include "BLI_string.h"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string_utf8.hh"
 
-#include "BKE_nla.h"
+#include "BKE_nla.hh"
+#include "BKE_scene.hh"
 #include "BKE_unit.hh"
 
 #include "ED_screen.hh"
 
-#include "UI_interface.hh"
 #include "UI_view2d.hh"
 
 #include "BLT_translation.hh"
+
+#include "UI_interface_types.hh"
 
 #include "transform.hh"
 #include "transform_convert.hh"
 
 #include "transform_mode.hh"
+
+namespace blender::ed::transform {
 
 /* -------------------------------------------------------------------- */
 /** \name Transform (Animation Time Slide)
@@ -38,7 +42,7 @@ static void headerTimeSlide(TransInfo *t, const float sval, char str[UI_MAX_DRAW
   char tvec[NUM_STR_REP_LEN * 3];
 
   if (hasNumInput(&t->num)) {
-    outputNumInput(&(t->num), tvec, &t->scene->unit);
+    outputNumInput(&(t->num), tvec, t->scene->unit);
   }
   else {
     const float *range = static_cast<const float *>(t->custom.mode.data);
@@ -50,10 +54,10 @@ static void headerTimeSlide(TransInfo *t, const float sval, char str[UI_MAX_DRAW
     val = 2.0f * (cval - sval) / (maxx - minx);
     CLAMP(val, -1.0f, 1.0f);
 
-    BLI_snprintf(&tvec[0], NUM_STR_REP_LEN, "%.4f", val);
+    BLI_snprintf_utf8(&tvec[0], NUM_STR_REP_LEN, "%.4f", val);
   }
 
-  BLI_snprintf(str, UI_MAX_DRAW_STR, IFACE_("TimeSlide: %s"), &tvec[0]);
+  BLI_snprintf_utf8(str, UI_MAX_DRAW_STR, IFACE_("TimeSlide: %s"), &tvec[0]);
 }
 
 static void applyTimeSlideValue(TransInfo *t, float sval, float cval)
@@ -65,7 +69,7 @@ static void applyTimeSlideValue(TransInfo *t, float sval, float cval)
 
   /* Set value for drawing black line. */
   if (t->spacetype == SPACE_ACTION) {
-    SpaceAction *saction = (SpaceAction *)t->area->spacedata.first;
+    SpaceAction *saction = t->area->spacedata.first_as<SpaceAction>();
     saction->timeslide = cval;
   }
 
@@ -127,7 +131,7 @@ static void applyTimeSlideValue(TransInfo *t, float sval, float cval)
 
 static void applyTimeSlide(TransInfo *t)
 {
-  View2D *v2d = (View2D *)t->view;
+  View2D *v2d = static_cast<View2D *>(t->view);
   float cval[2], sval[2];
   const float *range = static_cast<const float *>(t->custom.mode.data);
   float minx = range[0];
@@ -135,8 +139,8 @@ static void applyTimeSlide(TransInfo *t)
   char str[UI_MAX_DRAW_STR];
 
   /* Calculate mouse co-ordinates. */
-  UI_view2d_region_to_view(v2d, t->mval[0], t->mval[1], &cval[0], &cval[1]);
-  UI_view2d_region_to_view(v2d, t->mouse.imval[0], t->mouse.imval[1], &sval[0], &sval[1]);
+  ui::view2d_region_to_view(v2d, t->mval[0], t->mval[1], &cval[0], &cval[1]);
+  ui::view2d_region_to_view(v2d, t->mouse.imval[0], t->mouse.imval[1], &sval[0], &sval[1]);
 
   /* `t->values_final[0]` stores `cval[0]`,
    * which is the current mouse-pointer location (in frames). */
@@ -160,7 +164,7 @@ static void initTimeSlide(TransInfo *t, wmOperator * /*op*/)
 {
   /* This tool is only really available in the Action Editor. */
   if (t->spacetype == SPACE_ACTION) {
-    SpaceAction *saction = (SpaceAction *)t->area->spacedata.first;
+    SpaceAction *saction = t->area->spacedata.first_as<SpaceAction>();
 
     /* Set flag for drawing stuff. */
     saction->flag |= SACTION_MOVING;
@@ -176,8 +180,7 @@ static void initTimeSlide(TransInfo *t, wmOperator * /*op*/)
   {
     Scene *scene = t->scene;
     float *range;
-    t->custom.mode.data = range = static_cast<float *>(
-        MEM_mallocN(sizeof(float[2]), "TimeSlide Min/Max"));
+    t->custom.mode.data = range = MEM_new_array_uninitialized<float>(2, "TimeSlide Min/Max");
     t->custom.mode.use_free = true;
 
     float min = 999999999.0f, max = -999999999.0f;
@@ -193,19 +196,15 @@ static void initTimeSlide(TransInfo *t, wmOperator * /*op*/)
           val = BKE_nla_tweakedit_remap(adt, val, NLATIME_CONVERT_MAP);
         }
 
-        if (min > val) {
-          min = val;
-        }
-        if (max < val) {
-          max = val;
-        }
+        min = std::min(min, val);
+        max = std::max(max, val);
       }
     }
 
     if (min == max) {
       /* Just use the current frame ranges. */
-      min = float(PSFRA);
-      max = float(PEFRA);
+      min = float(scene->playback_start());
+      max = float(scene->playback_end());
     }
 
     range[0] = min;
@@ -218,9 +217,10 @@ static void initTimeSlide(TransInfo *t, wmOperator * /*op*/)
   t->num.idx_max = t->idx_max;
 
   /* Initialize snap like for everything else. */
-  t->snap[0] = t->snap[1] = 1.0f;
+  t->increment[0] = 1.0f;
+  t->increment_precision = 1.0f;
 
-  copy_v3_fl(t->num.val_inc, t->snap[0]);
+  copy_v3_fl(t->num.val_inc, t->increment[0]);
   t->num.unit_sys = t->scene->unit.system;
   /* No time unit supporting frames currently. */
   t->num.unit_type[0] = B_UNIT_NONE;
@@ -237,4 +237,7 @@ TransModeInfo TransMode_timeslide = {
     /*snap_distance_fn*/ nullptr,
     /*snap_apply_fn*/ nullptr,
     /*draw_fn*/ nullptr,
+    /*status_fn*/ nullptr,
 };
+
+}  // namespace blender::ed::transform

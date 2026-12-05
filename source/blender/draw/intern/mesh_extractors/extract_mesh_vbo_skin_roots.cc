@@ -6,73 +6,82 @@
  * \ingroup draw
  */
 
-#include "DNA_meshdata_types.h"
+#include "BKE_attribute.hh"
 
 #include "extract_mesh.hh"
 
 namespace blender::draw {
 
-/* ---------------------------------------------------------------------- */
-/** \name Extract Skin Modifier Roots
- * \{ */
-
 struct SkinRootData {
   float size;
-  float local_pos[3];
+  float3 local_pos;
 };
 
-static void extract_skin_roots_init(const MeshRenderData &mr,
-                                    MeshBatchCache & /*cache*/,
-                                    void *buf,
-                                    void * /*tls_data*/)
+static void extract_skin_roots_bmesh(const MeshRenderData &mr, Vector<SkinRootData> &skin_roots)
 {
-  gpu::VertBuf *vbo = static_cast<gpu::VertBuf *>(buf);
-  /* Exclusively for edit mode. */
-  BLI_assert(mr.bm);
-
-  static GPUVertFormat format = {0};
-  if (format.attr_len == 0) {
-    GPU_vertformat_attr_add(&format, "size", GPU_COMP_F32, 1, GPU_FETCH_FLOAT);
-    GPU_vertformat_attr_add(&format, "local_pos", GPU_COMP_F32, 3, GPU_FETCH_FLOAT);
+  const int radius_offset = CustomData_get_offset_named(
+      &mr.bm->vdata, CD_PROP_FLOAT2, "skin_modifier_radius");
+  const int root_offset = CustomData_get_offset_named(
+      &mr.bm->vdata, CD_PROP_BOOL, "skin_modifier_root");
+  if (radius_offset == -1 || root_offset == -1) {
+    return;
   }
-
-  GPU_vertbuf_init_with_format(vbo, &format);
-  GPU_vertbuf_data_alloc(vbo, mr.bm->totvert);
-
-  SkinRootData *vbo_data = (SkinRootData *)GPU_vertbuf_get_data(vbo);
-
-  int root_len = 0;
-  int cd_ofs = CustomData_get_offset(&mr.bm->vdata, CD_MVERT_SKIN);
 
   BMIter iter;
-  BMVert *eve;
-  BM_ITER_MESH (eve, &iter, mr.bm, BM_VERTS_OF_MESH) {
-    const MVertSkin *vs = (const MVertSkin *)BM_ELEM_CD_GET_VOID_P(eve, cd_ofs);
-    if (vs->flag & MVERT_SKIN_ROOT) {
-      vbo_data->size = (vs->radius[0] + vs->radius[1]) * 0.5f;
-      copy_v3_v3(vbo_data->local_pos, bm_vert_co_get(mr, eve));
-      vbo_data++;
-      root_len++;
+  BMVert *vert;
+  BM_ITER_MESH (vert, &iter, mr.bm, BM_VERTS_OF_MESH) {
+    if (BM_ELEM_CD_GET_BOOL(vert, root_offset)) {
+      const float2 *radius = static_cast<const float2 *>(
+          BM_ELEM_CD_GET_VOID_P(vert, radius_offset));
+      skin_roots.append({((*radius)[0] + (*radius)[1]) * 0.5f, bm_vert_co_get(mr, vert)});
     }
   }
-
-  /* It's really unlikely that all verts will be roots. Resize to avoid losing VRAM. */
-  GPU_vertbuf_data_len_set(vbo, root_len);
 }
 
-constexpr MeshExtract create_extractor_skin_roots()
+static void extract_skin_roots_mesh(const MeshRenderData &mr, Vector<SkinRootData> &skin_roots)
 {
-  MeshExtract extractor = {nullptr};
-  extractor.init = extract_skin_roots_init;
-  extractor.data_type = MR_DATA_NONE;
-  extractor.data_size = 0;
-  extractor.use_threading = false;
-  extractor.mesh_buffer_offset = offsetof(MeshBufferList, vbo.skin_roots);
-  return extractor;
+  const bke::AttributeAccessor attributes = mr.orig_mesh->attributes();
+  const VArraySpan<float2> radius = *attributes.lookup<float2>("skin_modifier_radius",
+                                                               bke::AttrDomain::Point);
+  const VArraySpan<bool> root = *attributes.lookup<bool>("skin_modifier_root",
+                                                         bke::AttrDomain::Point);
+  if (radius.is_empty() || root.is_empty()) {
+    return;
+  }
+
+  for (const int vert : IndexRange(mr.verts_num)) {
+    const int vert_orig = orig_index_get(mr.orig_index_vert, vert);
+    if (vert_orig == ORIGINDEX_NONE) {
+      continue;
+    }
+    if (root[vert_orig]) {
+      skin_roots.append(
+          {(radius[vert_orig][0] + radius[vert_orig][1]) * 0.5f, mr.vert_positions[vert]});
+    }
+  }
 }
 
-/** \} */
+gpu::VertBufPtr extract_skin_roots(const MeshRenderData &mr)
+{
+  static const GPUVertFormat format = []() {
+    GPUVertFormat format{};
+    GPU_vertformat_attr_add(&format, "size", gpu::VertAttrType::SFLOAT_32);
+    GPU_vertformat_attr_add(&format, "local_pos", gpu::VertAttrType::SFLOAT_32_32_32);
+    return format;
+  }();
 
-const MeshExtract extract_skin_roots = create_extractor_skin_roots();
+  Vector<SkinRootData> skin_roots;
+  if (mr.bm) {
+    extract_skin_roots_bmesh(mr, skin_roots);
+  }
+  else {
+    extract_skin_roots_mesh(mr, skin_roots);
+  }
+
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+  GPU_vertbuf_data_alloc(*vbo, skin_roots.size());
+  vbo->data<SkinRootData>().copy_from(skin_roots);
+  return vbo;
+}
 
 }  // namespace blender::draw

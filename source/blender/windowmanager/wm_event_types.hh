@@ -13,6 +13,10 @@
 
 #pragma once
 
+#include <cstdint>
+
+namespace blender {
+
 /** #wmEvent.customdata type. */
 enum {
   EVT_DATA_TIMER = 2,
@@ -38,7 +42,7 @@ enum {
  * \note Also used for #wmKeyMapItem.type which is saved in key-map files,
  * do not change the values of existing values which can be used in key-maps.
  */
-enum {
+enum wmEventType : int16_t {
   /* Non-event, for example disabled timer. */
   EVENT_NONE = 0x0000,
 
@@ -48,51 +52,55 @@ enum {
 #define _EVT_MOUSE_MIN 0x0001
 
   /* MOUSE: 0x000x, 0x001x. */
-  LEFTMOUSE = 0x0001,
-  MIDDLEMOUSE = 0x0002,
-  RIGHTMOUSE = 0x0003,
-  MOUSEMOVE = 0x0004,
+  LEFTMOUSE = 0x0001,   /* 1 */
+  MIDDLEMOUSE = 0x0002, /* 2 */
+  RIGHTMOUSE = 0x0003,  /* 3 */
+  MOUSEMOVE = 0x0004,   /* 4 */
   /* Extra mouse buttons. */
-  BUTTON4MOUSE = 0x0007,
-  BUTTON5MOUSE = 0x0008,
+  BUTTON4MOUSE = 0x0007, /* 7 */
+  BUTTON5MOUSE = 0x0008, /* 8 */
   /* More mouse buttons - can't use 9 and 10 here (wheel). */
-  BUTTON6MOUSE = 0x0012,
-  BUTTON7MOUSE = 0x0013,
+  BUTTON6MOUSE = 0x0012, /* 18 */
+  BUTTON7MOUSE = 0x0013, /* 19 */
   /* Extra trackpad gestures (check #WM_EVENT_IS_CONSECUTIVE to detect motion events). */
-  MOUSEPAN = 0x000e,
-  MOUSEZOOM = 0x000f,
-  MOUSEROTATE = 0x0010,
-  MOUSESMARTZOOM = 0x0017,
+  MOUSEPAN = 0x000e,       /* 14 */
+  MOUSEZOOM = 0x000f,      /* 15 */
+  MOUSEROTATE = 0x0010,    /* 13 */
+  MOUSESMARTZOOM = 0x0017, /* 23 */
 
   /* Defaults from ghost. */
-  WHEELUPMOUSE = 0x000a,
-  WHEELDOWNMOUSE = 0x000b,
-  /* Mapped with userdef. */
-  WHEELINMOUSE = 0x000c,
-  WHEELOUTMOUSE = 0x000d,
+  WHEELUPMOUSE = 0x000a,   /* 10 */
+  WHEELDOWNMOUSE = 0x000b, /* 11 */
+  /* Mapped based on #USER_WHEELZOOMDIR. */
+  WHEELINMOUSE = 0x000c,  /* 12 */
+  WHEELOUTMOUSE = 0x000d, /* 13 */
   /* Successive MOUSEMOVE's are converted to this, so we can easily
    * ignore all but the most recent MOUSEMOVE (for better performance),
    * paint and drawing tools however will want to handle these. */
-  INBETWEEN_MOUSEMOVE = 0x0011,
+  INBETWEEN_MOUSEMOVE = 0x0011, /* 17 */
+  /* Horizontal scrolling events. */
+  WHEELLEFTMOUSE = 0x0014,  /* 20 */
+  WHEELRIGHTMOUSE = 0x0015, /* 21 */
 
-/* Maximum keyboard value (inclusive). */
-#define _EVT_MOUSE_MAX 0x0011 /* 17 */
+/* Maximum mouse value (inclusive). */
+#define _EVT_MOUSE_MAX 0x0015 /* 21 */
 
   /* IME event, GHOST_kEventImeCompositionStart in ghost. */
-  WM_IME_COMPOSITE_START = 0x0014,
+  WM_IME_COMPOSITE_START = 0x0016, /* 22 */
+  /* 0x0017 is MOUSESMARTZOOM. */
   /* IME event, GHOST_kEventImeComposition in ghost. */
-  WM_IME_COMPOSITE_EVENT = 0x0015,
+  WM_IME_COMPOSITE_EVENT = 0x0018, /* 24 */
   /* IME event, GHOST_kEventImeCompositionEnd in ghost. */
-  WM_IME_COMPOSITE_END = 0x0016,
+  WM_IME_COMPOSITE_END = 0x0019, /* 25 */
 
   /* Tablet/Pen Specific Events. */
-  TABLET_STYLUS = 0x001a,
-  TABLET_ERASER = 0x001b,
+  TABLET_STYLUS = 0x001a, /* 26 */
+  TABLET_ERASER = 0x001b, /* 27 */
 
 /* *** Start of keyboard codes. *** */
 
 /* Minimum keyboard value (inclusive). */
-#define _EVT_KEYBOARD_MIN 0x0020
+#define _EVT_KEYBOARD_MIN 0x0020 /* 32 */
 
   /* Standard keyboard.
    * - 0x0020 to 0x00ff [#_EVT_KEYBOARD_MIN to #_EVT_KEYBOARD_MAX] inclusive - for keys.
@@ -166,8 +174,9 @@ enum {
   EVT_ENDKEY = 0x00aa,      /* 170 */
   /* Note that 'PADPERIOD' is defined out-of-order. */
   EVT_UNKNOWNKEY = 0x00ab, /* 171 */
-  EVT_OSKEY = 0x00ac,      /* 172 */
-  EVT_GRLESSKEY = 0x00ad,  /* 173 */
+  /** OS modifier, see: #KM_OSKEY for details. */
+  EVT_OSKEY = 0x00ac,     /* 172 */
+  EVT_GRLESSKEY = 0x00ad, /* 173 */
   /* Media keys. */
   EVT_MEDIAPLAY = 0x00ae,  /* 174 */
   EVT_MEDIASTOP = 0x00af,  /* 175 */
@@ -175,6 +184,9 @@ enum {
   EVT_MEDIALAST = 0x00b1,  /* 177 */
   /* Menu/App key. */
   EVT_APPKEY = 0x00b2, /* 178 */
+
+  /** Additional modifier, see: #KM_HYPER for details. */
+  EVT_HYPER = 0x00b3, /* 179 */
 
   EVT_PADPERIOD = 0x00c7, /* 199 */
 
@@ -281,7 +293,7 @@ enum {
   NDOF_BUTTON_DOMINANT = 0x01a3, /* 419 */
   NDOF_BUTTON_PLUS = 0x01a4,     /* 420 */
   NDOF_BUTTON_MINUS = 0x01a5,    /* 421 */
-  /* Store/restore views. */
+  /* Restore views. */
   NDOF_BUTTON_V1 = 0x01a6, /* 422 */
   NDOF_BUTTON_V2 = 0x01a7, /* 423 */
   NDOF_BUTTON_V3 = 0x01a8, /* 424 */
@@ -297,9 +309,8 @@ enum {
   NDOF_BUTTON_9 = 0x01b2,  /* 434 */
   NDOF_BUTTON_10 = 0x01b3, /* 435 */
   /* More general-purpose buttons. */
-  NDOF_BUTTON_A = 0x01b4, /* 436 */
-  NDOF_BUTTON_B = 0x01b5, /* 437 */
-  NDOF_BUTTON_C = 0x01b6, /* 438 */
+  NDOF_BUTTON_11 = 0x01b4, /* 436 */
+  NDOF_BUTTON_12 = 0x01b5, /* 437 */
 
 /* Disabled as GHOST converts these to keyboard events
  * which use regular keyboard event handling logic. */
@@ -315,8 +326,13 @@ enum {
   NDOF_BUTTON_CTRL = 0x01bd,   /* 445 */
 #endif
 
-#define _NDOF_MAX NDOF_BUTTON_C
-#define _NDOF_BUTTON_MAX NDOF_BUTTON_C
+  /* Store views. */
+  NDOF_BUTTON_SAVE_V1 = 0x01be, /* 446 */
+  NDOF_BUTTON_SAVE_V2 = 0x01bf, /* 447 */
+  NDOF_BUTTON_SAVE_V3 = 0x01c0, /* 448 */
+
+#define _NDOF_MAX NDOF_BUTTON_SAVE_V3
+#define _NDOF_BUTTON_MAX NDOF_BUTTON_SAVE_V3
 
   /* ********** End of Input devices. ********** */
 
@@ -341,9 +357,10 @@ enum {
 
   /* Action-zones, tweak, gestures: 0x500x, 0x501x
    * Keep in sync with #IS_EVENT_ACTIONZONE(...). */
-  EVT_ACTIONZONE_AREA = 0x5000,       /* 20480 */
-  EVT_ACTIONZONE_REGION = 0x5001,     /* 20481 */
-  EVT_ACTIONZONE_FULLSCREEN = 0x5011, /* 20497 */
+  EVT_ACTIONZONE_AREA = 0x5000,        /* 20480 */
+  EVT_ACTIONZONE_REGION = 0x5001,      /* 20481 */
+  EVT_ACTIONZONE_REGION_QUAD = 0x5002, /* 20482 */
+  EVT_ACTIONZONE_FULLSCREEN = 0x5011,  /* 20497 */
 
   /* NOTE: these values are saved in key-map files, do not change them but just add new ones. */
 
@@ -356,9 +373,6 @@ enum {
   EVT_DROP = 0x5023,       /* 20515 */
   /* When value is 0, re-activate, when 1, don't re-activate the button under the cursor. */
   EVT_BUT_CANCEL = 0x5024, /* 20516 */
-
-  /* Could become gizmo callback. */
-  EVT_GIZMO_UPDATE = 0x5025, /* 20517 */
 
   /* XR events: 0x503x. */
   EVT_XR_ACTION = 0x5030, /* 20528 */
@@ -391,7 +405,7 @@ enum {
 /** Test whether the event is a modifier key. */
 #define ISKEYMODIFIER(event_type) \
   (((event_type) >= EVT_LEFTCTRLKEY && (event_type) <= EVT_LEFTSHIFTKEY) || \
-   (event_type) == EVT_OSKEY)
+   ELEM((event_type), EVT_OSKEY, EVT_HYPER))
 
 /**
  * Test whether the event is any kind:
@@ -414,7 +428,9 @@ enum {
         BUTTON6MOUSE, \
         BUTTON7MOUSE))
 /** Test whether the event is a mouse wheel. */
-#define ISMOUSE_WHEEL(event_type) ((event_type) >= WHEELUPMOUSE && (event_type) <= WHEELOUTMOUSE)
+#define ISMOUSE_WHEEL(event_type) \
+  (((event_type) >= WHEELUPMOUSE && (event_type) <= WHEELOUTMOUSE) || \
+   ELEM((event_type), WHEELLEFTMOUSE, WHEELRIGHTMOUSE))
 /** Test whether the event is a mouse (trackpad) gesture. */
 #define ISMOUSE_GESTURE(event_type) ((event_type) >= MOUSEPAN && (event_type) <= MOUSESMARTZOOM)
 
@@ -423,8 +439,20 @@ enum {
 #define ISNDOF_BUTTON(event_type) \
   ((event_type) >= _NDOF_BUTTON_MIN && (event_type) <= _NDOF_BUTTON_MAX)
 
+/** Test whether the event is an IME input event. */
+#define IS_EVENT_IME_ANY(event_type) \
+  ((event_type) >= WM_IME_COMPOSITE_START && (event_type) <= WM_IME_COMPOSITE_END)
+
+/** Test whether the event is a keyboard or IME text input event. */
+#define ISTEXTINPUT_OR_IME(event_type) \
+  ((event_type) == KM_TEXTINPUT || IS_EVENT_IME_ANY(event_type))
+
 #define IS_EVENT_ACTIONZONE(event_type) \
-  ELEM(event_type, EVT_ACTIONZONE_AREA, EVT_ACTIONZONE_REGION, EVT_ACTIONZONE_FULLSCREEN)
+  ELEM(event_type, \
+       EVT_ACTIONZONE_AREA, \
+       EVT_ACTIONZONE_REGION, \
+       EVT_ACTIONZONE_REGION_QUAD, \
+       EVT_ACTIONZONE_FULLSCREEN)
 
 /** Test whether event type is acceptable as hotkey (excluding modifiers). */
 #define ISHOTKEY(event_type) \
@@ -457,8 +485,6 @@ enum eEventType_Mask {
   (EVT_TYPE_MASK_KEYBOARD | EVT_TYPE_MASK_MOUSE | EVT_TYPE_MASK_NDOF)
 #define EVT_TYPE_MASK_HOTKEY_EXCLUDE EVT_TYPE_MASK_KEYBOARD_MODIFIER
 
-#define NDOF_BUTTON_INDEX_AS_EVENT(i) (_NDOF_BUTTON_MIN + (i))
-
 bool WM_event_type_mask_test(int event_type, enum eEventType_Mask mask);
 
 /** \} */
@@ -469,7 +495,10 @@ bool WM_event_type_mask_test(int event_type, enum eEventType_Mask mask);
 
 /* Gestures. */
 
-/* File select. */
+/**
+ * File selector.
+ * When #wmEvent::type is #EVT_FILESELECT, this value is stored in #wmEvent::val.
+ */
 enum {
   EVT_FILESELECT_FULL_OPEN = 1,
   EVT_FILESELECT_EXEC = 2,
@@ -521,3 +550,5 @@ enum {
 };
 
 /** \} */
+
+}  // namespace blender

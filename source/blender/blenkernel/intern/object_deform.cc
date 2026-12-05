@@ -6,6 +6,7 @@
  * \ingroup bke
  */
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 
@@ -13,15 +14,14 @@
 
 #include "BLT_translation.hh"
 
-#include "BLI_ghash.h"
-#include "BLI_listbase.h"
+#include "BLI_ghash.hh"
+#include "BLI_listbase.hh"
 #include "BLI_string_utils.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 #include "DNA_armature_types.h"
 #include "DNA_cloth_types.h"
 #include "DNA_curve_types.h"
-#include "DNA_gpencil_legacy_types.h"
 #include "DNA_grease_pencil_types.h"
 #include "DNA_lattice_types.h"
 #include "DNA_mesh_types.h"
@@ -32,15 +32,17 @@
 #include "DNA_particle_types.h"
 #include "DNA_scene_types.h"
 
-#include "BKE_action.h"
+#include "BKE_action.hh"
+#include "BKE_armature.hh"
 #include "BKE_deform.hh"
 #include "BKE_editmesh.hh"
-#include "BKE_gpencil_legacy.h"
 #include "BKE_grease_pencil_vertex_groups.hh"
 #include "BKE_mesh.hh"
 #include "BKE_modifier.hh"
 #include "BKE_object.hh"
 #include "BKE_object_deform.h" /* own include */
+
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Misc helpers
@@ -48,7 +50,7 @@
 
 static Lattice *object_defgroup_lattice_get(ID *id)
 {
-  Lattice *lt = (Lattice *)id;
+  Lattice *lt = id_cast<Lattice *>(id);
   BLI_assert(GS(id->name) == ID_LT);
   return (lt->editlatt) ? lt->editlatt->latt : lt;
 }
@@ -62,13 +64,13 @@ void BKE_object_defgroup_remap_update_users(Object *ob, const int *map)
     ob->soft->vertgroup = map[ob->soft->vertgroup];
   }
 
-  LISTBASE_FOREACH (ModifierData *, md, &ob->modifiers) {
-    if (md->type == eModifierType_Explode) {
-      ExplodeModifierData *emd = (ExplodeModifierData *)md;
+  for (ModifierData &md : ob->modifiers) {
+    if (md.type == eModifierType_Explode) {
+      ExplodeModifierData *emd = reinterpret_cast<ExplodeModifierData *>(&md);
       emd->vgroup = map[emd->vgroup];
     }
-    else if (md->type == eModifierType_Cloth) {
-      ClothModifierData *clmd = (ClothModifierData *)md;
+    else if (md.type == eModifierType_Cloth) {
+      ClothModifierData *clmd = reinterpret_cast<ClothModifierData *>(&md);
       ClothSimSettings *clsim = clmd->sim_parms;
       ClothCollSettings *clcoll = clmd->coll_parms;
 
@@ -86,9 +88,9 @@ void BKE_object_defgroup_remap_update_users(Object *ob, const int *map)
     }
   }
 
-  LISTBASE_FOREACH (ParticleSystem *, psys, &ob->particlesystem) {
+  for (ParticleSystem &psys : ob->particlesystem) {
     for (int a = 0; a < PSYS_TOT_VG; a++) {
-      psys->vgroup[a] = map[psys->vgroup[a]];
+      psys.vgroup[a] = map[psys.vgroup[a]];
     }
   }
 }
@@ -121,12 +123,12 @@ bDeformGroup *BKE_object_defgroup_add(Object *ob)
 MDeformVert *BKE_object_defgroup_data_create(ID *id)
 {
   if (GS(id->name) == ID_ME) {
-    return ((Mesh *)id)->deform_verts_for_write().data();
+    return (id_cast<Mesh *>(id))->deform_verts_for_write().data();
   }
   if (GS(id->name) == ID_LT) {
-    Lattice *lt = (Lattice *)id;
-    lt->dvert = static_cast<MDeformVert *>(MEM_callocN(
-        sizeof(MDeformVert) * lt->pntsu * lt->pntsv * lt->pntsw, "lattice deformVert"));
+    Lattice *lt = id_cast<Lattice *>(id);
+    lt->dvert = MEM_new_array_zeroed<MDeformVert>(
+        size_t(lt->pntsu) * size_t(lt->pntsv) * size_t(lt->pntsw), "lattice deformVert");
     return lt->dvert;
   }
 
@@ -141,23 +143,23 @@ MDeformVert *BKE_object_defgroup_data_create(ID *id)
 
 bool BKE_object_defgroup_clear(Object *ob, bDeformGroup *dg, const bool use_selection)
 {
+  using namespace blender::bke;
   MDeformVert *dv;
-  const ListBase *defbase = BKE_object_defgroup_list(ob);
+  const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob);
   const int def_nr = BLI_findindex(defbase, dg);
   bool changed = false;
 
   if (ob->type == OB_MESH) {
-    Mesh *mesh = static_cast<Mesh *>(ob->data);
+    Mesh *mesh = id_cast<Mesh *>(ob->data);
 
-    if (mesh->runtime->edit_mesh) {
-      BMEditMesh *em = mesh->runtime->edit_mesh;
-      const int cd_dvert_offset = CustomData_get_offset(&em->bm->vdata, CD_MDEFORMVERT);
+    if (BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh)) {
+      const int cd_dvert_offset = CustomData_get_offset(&bm->vdata, CD_MDEFORMVERT);
 
       if (cd_dvert_offset != -1) {
         BMVert *eve;
         BMIter iter;
 
-        BM_ITER_MESH (eve, &iter, em->bm, BM_VERTS_OF_MESH) {
+        BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
           dv = static_cast<MDeformVert *>(BM_ELEM_CD_GET_VOID_P(eve, cd_dvert_offset));
 
           if (dv && dv->dw && (!use_selection || BM_elem_flag_test(eve, BM_ELEM_SELECT))) {
@@ -169,15 +171,16 @@ bool BKE_object_defgroup_clear(Object *ob, bDeformGroup *dg, const bool use_sele
       }
     }
     else {
-      if (!mesh->deform_verts().data()) {
-        const bool *select_vert = (const bool *)CustomData_get_layer_named(
-            &mesh->vert_data, CD_PROP_BOOL, ".select_vert");
+      if (mesh->deform_verts().data()) {
+        const AttributeAccessor attributes = mesh->attributes();
+        const VArray select_vert = *attributes.lookup_or_default<bool>(
+            ".select_vert", AttrDomain::Point, false);
         int i;
 
         dv = mesh->deform_verts_for_write().data();
 
         for (i = 0; i < mesh->verts_num; i++, dv++) {
-          if (dv->dw && (!use_selection || (select_vert && select_vert[i]))) {
+          if (dv->dw && (!use_selection || select_vert[i])) {
             MDeformWeight *dw = BKE_defvert_find_index(dv, def_nr);
             BKE_defvert_remove_group(dv, dw); /* dw can be nullptr */
             changed = true;
@@ -187,7 +190,7 @@ bool BKE_object_defgroup_clear(Object *ob, bDeformGroup *dg, const bool use_sele
     }
   }
   else if (ob->type == OB_LATTICE) {
-    Lattice *lt = object_defgroup_lattice_get((ID *)(ob->data));
+    Lattice *lt = object_defgroup_lattice_get(ob->data);
 
     if (lt->dvert) {
       BPoint *bp;
@@ -206,11 +209,6 @@ bool BKE_object_defgroup_clear(Object *ob, bDeformGroup *dg, const bool use_sele
       }
     }
   }
-  else if (ob->type == OB_GREASE_PENCIL) {
-    GreasePencil *grease_pencil = static_cast<GreasePencil *>(ob->data);
-    changed = blender::bke::greasepencil::remove_from_vertex_group(
-        *grease_pencil, dg->name, use_selection);
-  }
 
   return changed;
 }
@@ -219,10 +217,10 @@ bool BKE_object_defgroup_clear_all(Object *ob, const bool use_selection)
 {
   bool changed = false;
 
-  const ListBase *defbase = BKE_object_defgroup_list(ob);
+  const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob);
 
-  LISTBASE_FOREACH (bDeformGroup *, dg, defbase) {
-    if (BKE_object_defgroup_clear(ob, dg, use_selection)) {
+  for (bDeformGroup &dg : *defbase) {
+    if (BKE_object_defgroup_clear(ob, &dg, use_selection)) {
       changed = true;
     }
   }
@@ -239,7 +237,7 @@ bool BKE_object_defgroup_clear_all(Object *ob, const bool use_selection)
 static void object_defgroup_remove_update_users(Object *ob, const int idx)
 {
   int i, defbase_tot = BKE_object_defgroup_count(ob) + 1;
-  int *map = static_cast<int *>(MEM_mallocN(sizeof(int) * defbase_tot, "vgroup del"));
+  int *map = MEM_new_array_uninitialized<int>(size_t(defbase_tot), "vgroup del");
 
   map[idx] = map[0] = 0;
   for (i = 1; i < idx; i++) {
@@ -250,7 +248,7 @@ static void object_defgroup_remove_update_users(Object *ob, const int idx)
   }
 
   BKE_object_defgroup_remap_update_users(ob, map);
-  MEM_freeN(map);
+  MEM_delete(map);
 }
 
 static void object_defgroup_remove_common(Object *ob, bDeformGroup *dg, const int def_nr)
@@ -258,7 +256,7 @@ static void object_defgroup_remove_common(Object *ob, bDeformGroup *dg, const in
   object_defgroup_remove_update_users(ob, def_nr + 1);
 
   /* Remove the group */
-  ListBase *defbase = BKE_object_defgroup_list_mutable(ob);
+  ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list_mutable(ob);
 
   BLI_freelinkN(defbase, dg);
 
@@ -269,18 +267,18 @@ static void object_defgroup_remove_common(Object *ob, bDeformGroup *dg, const in
   }
 
   /* Remove all deform-verts. */
-  if (BLI_listbase_is_empty(defbase)) {
+  if (defbase->is_empty()) {
     if (ob->type == OB_MESH) {
-      Mesh *mesh = static_cast<Mesh *>(ob->data);
-      CustomData_free_layer_active(&mesh->vert_data, CD_MDEFORMVERT, mesh->verts_num);
+      Mesh *mesh = id_cast<Mesh *>(ob->data);
+      CustomData_free_layer_active(&mesh->vert_data, CD_MDEFORMVERT);
     }
     else if (ob->type == OB_LATTICE) {
-      Lattice *lt = object_defgroup_lattice_get((ID *)(ob->data));
-      MEM_SAFE_FREE(lt->dvert);
+      Lattice *lt = object_defgroup_lattice_get(ob->data);
+      MEM_SAFE_DELETE(lt->dvert);
     }
     else if (ob->type == OB_GREASE_PENCIL) {
-      GreasePencil *grease_pencil = static_cast<GreasePencil *>(ob->data);
-      blender::bke::greasepencil::clear_vertex_groups(*grease_pencil);
+      GreasePencil *grease_pencil = id_cast<GreasePencil *>(ob->data);
+      bke::greasepencil::clear_vertex_groups(*grease_pencil);
     }
   }
   else if (BKE_object_defgroup_active_index_get(ob) < 1) {
@@ -293,36 +291,30 @@ static void object_defgroup_remove_object_mode(Object *ob, bDeformGroup *dg)
 {
   MDeformVert *dvert_array = nullptr;
   int dvert_tot = 0;
-  const ListBase *defbase = BKE_object_defgroup_list(ob);
+  const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob);
 
   const int def_nr = BLI_findindex(defbase, dg);
 
   BLI_assert(def_nr != -1);
 
-  if (ob->type == OB_GREASE_PENCIL) {
-    GreasePencil *grease_pencil = static_cast<GreasePencil *>(ob->data);
-    blender::bke::greasepencil::remove_from_vertex_group(*grease_pencil, dg->name, false);
-  }
-  else {
-    BKE_object_defgroup_array_get(static_cast<ID *>(ob->data), &dvert_array, &dvert_tot);
+  BKE_object_defgroup_array_get(ob->data, &dvert_array, &dvert_tot);
 
-    if (dvert_array) {
-      int i, j;
-      MDeformVert *dv;
-      for (i = 0, dv = dvert_array; i < dvert_tot; i++, dv++) {
-        MDeformWeight *dw;
+  if (dvert_array) {
+    int i, j;
+    MDeformVert *dv;
+    for (i = 0, dv = dvert_array; i < dvert_tot; i++, dv++) {
+      MDeformWeight *dw;
 
-        dw = BKE_defvert_find_index(dv, def_nr);
-        BKE_defvert_remove_group(dv, dw); /* dw can be nullptr */
+      dw = BKE_defvert_find_index(dv, def_nr);
+      BKE_defvert_remove_group(dv, dw); /* dw can be nullptr */
 
-        /* inline, make into a function if anything else needs to do this */
-        for (j = 0; j < dv->totweight; j++) {
-          if (dv->dw[j].def_nr > def_nr) {
-            dv->dw[j].def_nr--;
-          }
+      /* inline, make into a function if anything else needs to do this */
+      for (j = 0; j < dv->totweight; j++) {
+        if (dv->dw[j].def_nr > def_nr) {
+          dv->dw[j].def_nr--;
         }
-        /* done */
       }
+      /* done */
     }
   }
 
@@ -332,7 +324,7 @@ static void object_defgroup_remove_object_mode(Object *ob, bDeformGroup *dg)
 static void object_defgroup_remove_edit_mode(Object *ob, bDeformGroup *dg)
 {
   int i;
-  const ListBase *defbase = BKE_object_defgroup_list(ob);
+  const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob);
   const int def_nr = BLI_findindex(defbase, dg);
 
   BLI_assert(def_nr != -1);
@@ -344,15 +336,15 @@ static void object_defgroup_remove_edit_mode(Object *ob, bDeformGroup *dg)
   }
   /* Else, make sure that any groups with higher indices are adjusted accordingly */
   else if (ob->type == OB_MESH) {
-    Mesh *mesh = static_cast<Mesh *>(ob->data);
-    BMEditMesh *em = mesh->runtime->edit_mesh;
-    const int cd_dvert_offset = CustomData_get_offset(&em->bm->vdata, CD_MDEFORMVERT);
+    Mesh *mesh = id_cast<Mesh *>(ob->data);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
+    const int cd_dvert_offset = CustomData_get_offset(&bm->vdata, CD_MDEFORMVERT);
 
     BMIter iter;
     BMVert *eve;
     MDeformVert *dvert;
 
-    BM_ITER_MESH (eve, &iter, em->bm, BM_VERTS_OF_MESH) {
+    BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
       dvert = static_cast<MDeformVert *>(BM_ELEM_CD_GET_VOID_P(eve, cd_dvert_offset));
 
       if (dvert) {
@@ -365,14 +357,13 @@ static void object_defgroup_remove_edit_mode(Object *ob, bDeformGroup *dg)
     }
   }
   else if (ob->type == OB_LATTICE) {
-    Lattice *lt = ((Lattice *)(ob->data))->editlatt->latt;
-    BPoint *bp;
+    Lattice *lt = (id_cast<Lattice *>(ob->data))->editlatt->latt;
     MDeformVert *dvert = lt->dvert;
     int a, tot;
 
     if (dvert) {
       tot = lt->pntsu * lt->pntsv * lt->pntsw;
-      for (a = 0, bp = lt->def; a < tot; a++, bp++, dvert++) {
+      for (a = 0; a < tot; a++, dvert++) {
         for (i = 0; i < dvert->totweight; i++) {
           if (dvert->dw[i].def_nr > def_nr) {
             dvert->dw[i].def_nr--;
@@ -381,41 +372,31 @@ static void object_defgroup_remove_edit_mode(Object *ob, bDeformGroup *dg)
       }
     }
   }
-  else if (ob->type == OB_GREASE_PENCIL) {
-    GreasePencil *grease_pencil = static_cast<GreasePencil *>(ob->data);
-    blender::bke::greasepencil::remove_from_vertex_group(*grease_pencil, dg->name, false);
-  }
 
   object_defgroup_remove_common(ob, dg, def_nr);
 }
 
 void BKE_object_defgroup_remove(Object *ob, bDeformGroup *defgroup)
 {
-  if (ob->type == OB_GPENCIL_LEGACY) {
-    BKE_gpencil_vgroup_remove(ob, defgroup);
+  if (BKE_object_is_in_editmode_vgroup(ob)) {
+    object_defgroup_remove_edit_mode(ob, defgroup);
   }
   else {
-    if (BKE_object_is_in_editmode_vgroup(ob)) {
-      object_defgroup_remove_edit_mode(ob, defgroup);
-    }
-    else {
-      object_defgroup_remove_object_mode(ob, defgroup);
-    }
-
-    if (ob->type == OB_GREASE_PENCIL) {
-      blender::bke::greasepencil::validate_drawing_vertex_groups(
-          *static_cast<GreasePencil *>(ob->data));
-    }
-
-    BKE_object_batch_cache_dirty_tag(ob);
+    object_defgroup_remove_object_mode(ob, defgroup);
   }
+
+  if (ob->type == OB_GREASE_PENCIL) {
+    bke::greasepencil::validate_drawing_vertex_groups(*id_cast<GreasePencil *>(ob->data));
+  }
+
+  BKE_object_batch_cache_dirty_tag(ob);
 }
 
 void BKE_object_defgroup_remove_all_ex(Object *ob, bool only_unlocked)
 {
-  ListBase *defbase = BKE_object_defgroup_list_mutable(ob);
+  ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list_mutable(ob);
 
-  bDeformGroup *dg = (bDeformGroup *)defbase->first;
+  bDeformGroup *dg = defbase->first();
   const bool edit_mode = BKE_object_is_in_editmode_vgroup(ob);
 
   if (dg) {
@@ -437,16 +418,16 @@ void BKE_object_defgroup_remove_all_ex(Object *ob, bool only_unlocked)
   else { /* `defbase` is empty. */
     /* Remove all deform-verts. */
     if (ob->type == OB_MESH) {
-      Mesh *mesh = static_cast<Mesh *>(ob->data);
-      CustomData_free_layer_active(&mesh->vert_data, CD_MDEFORMVERT, mesh->verts_num);
+      Mesh *mesh = id_cast<Mesh *>(ob->data);
+      CustomData_free_layer_active(&mesh->vert_data, CD_MDEFORMVERT);
     }
     else if (ob->type == OB_LATTICE) {
-      Lattice *lt = object_defgroup_lattice_get((ID *)(ob->data));
-      MEM_SAFE_FREE(lt->dvert);
+      Lattice *lt = object_defgroup_lattice_get(ob->data);
+      MEM_SAFE_DELETE(lt->dvert);
     }
     else if (ob->type == OB_GREASE_PENCIL) {
-      GreasePencil *grease_pencil = static_cast<GreasePencil *>(ob->data);
-      blender::bke::greasepencil::clear_vertex_groups(*grease_pencil);
+      GreasePencil *grease_pencil = id_cast<GreasePencil *>(ob->data);
+      bke::greasepencil::clear_vertex_groups(*grease_pencil);
     }
     /* Fix counters/indices */
     BKE_object_defgroup_active_index_set(ob, 0);
@@ -460,31 +441,29 @@ void BKE_object_defgroup_remove_all(Object *ob)
 
 int *BKE_object_defgroup_index_map_create(Object *ob_src, Object *ob_dst, int *r_map_len)
 {
-  const ListBase *src_defbase = BKE_object_defgroup_list(ob_src);
-  const ListBase *dst_defbase = BKE_object_defgroup_list(ob_dst);
+  const ListBaseT<bDeformGroup> *src_defbase = BKE_object_defgroup_list(ob_src);
+  const ListBaseT<bDeformGroup> *dst_defbase = BKE_object_defgroup_list(ob_dst);
 
   /* Build src to merged mapping of vgroup indices. */
-  if (BLI_listbase_is_empty(src_defbase) || BLI_listbase_is_empty(dst_defbase)) {
+  if (src_defbase->is_empty() || dst_defbase->is_empty()) {
     *r_map_len = 0;
     return nullptr;
   }
 
   bDeformGroup *dg_src;
-  *r_map_len = BLI_listbase_count(src_defbase);
-  int *vgroup_index_map = static_cast<int *>(
-      MEM_malloc_arrayN(*r_map_len, sizeof(*vgroup_index_map), "defgroup index map create"));
+  *r_map_len = src_defbase->count();
+  int *vgroup_index_map = MEM_new_array_uninitialized<int>(size_t(*r_map_len),
+                                                           "defgroup index map create");
   bool is_vgroup_remap_needed = false;
   int i;
 
-  for (dg_src = static_cast<bDeformGroup *>(src_defbase->first), i = 0; dg_src;
-       dg_src = dg_src->next, i++)
-  {
+  for (dg_src = src_defbase->first(), i = 0; dg_src; dg_src = dg_src->next, i++) {
     vgroup_index_map[i] = BKE_object_defgroup_name_index(ob_dst, dg_src->name);
     is_vgroup_remap_needed = is_vgroup_remap_needed || (vgroup_index_map[i] != i);
   }
 
   if (!is_vgroup_remap_needed) {
-    MEM_freeN(vgroup_index_map);
+    MEM_delete(vgroup_index_map);
     vgroup_index_map = nullptr;
     *r_map_len = 0;
   }
@@ -517,10 +496,13 @@ void BKE_object_defgroup_index_map_apply(MDeformVert *dvert,
     }
     if (totweight != dv->totweight) {
       if (totweight) {
-        dv->dw = static_cast<MDeformWeight *>(MEM_reallocN(dv->dw, sizeof(*dv->dw) * totweight));
+        MDeformWeight *new_dw = MEM_new_array_uninitialized<MDeformWeight>(totweight, __func__);
+        std::copy_n(dv->dw, totweight, new_dw);
+        MEM_delete(dv->dw);
+        dv->dw = new_dw;
       }
       else {
-        MEM_SAFE_FREE(dv->dw);
+        MEM_SAFE_DELETE(dv->dw);
       }
       dv->totweight = totweight;
     }
@@ -532,7 +514,7 @@ bool BKE_object_defgroup_array_get(ID *id, MDeformVert **dvert_arr, int *dvert_t
   if (id) {
     switch (GS(id->name)) {
       case ID_ME: {
-        Mesh *mesh = (Mesh *)id;
+        Mesh *mesh = id_cast<Mesh *>(id);
         *dvert_arr = mesh->deform_verts_for_write().data();
         *dvert_tot = mesh->verts_num;
         return true;
@@ -544,9 +526,9 @@ bool BKE_object_defgroup_array_get(ID *id, MDeformVert **dvert_arr, int *dvert_t
         return true;
       }
       case ID_GP:
-        /* Should not be used with grease pencil objects.*/
-        BLI_assert_unreachable();
-        break;
+        /* Should not be used with grease pencil objects. */
+        dvert_arr = nullptr;
+        return false;
       default:
         break;
     }
@@ -565,11 +547,11 @@ bool *BKE_object_defgroup_lock_flags_get(Object *ob, const int defbase_tot)
 {
   bool is_locked = false;
   int i;
-  ListBase *defbase = BKE_object_defgroup_list_mutable(ob);
-  bool *lock_flags = static_cast<bool *>(MEM_mallocN(defbase_tot * sizeof(bool), "defflags"));
+  ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list_mutable(ob);
+  bool *lock_flags = MEM_new_array_uninitialized<bool>(size_t(defbase_tot), "defflags");
   bDeformGroup *defgroup;
 
-  for (i = 0, defgroup = static_cast<bDeformGroup *>(defbase->first); i < defbase_tot && defgroup;
+  for (i = 0, defgroup = defbase->first(); i < defbase_tot && defgroup;
        defgroup = defgroup->next, i++)
   {
     lock_flags[i] = ((defgroup->flag & DG_LOCK_WEIGHT) != 0);
@@ -579,7 +561,7 @@ bool *BKE_object_defgroup_lock_flags_get(Object *ob, const int defbase_tot)
     return lock_flags;
   }
 
-  MEM_freeN(lock_flags);
+  MEM_delete(lock_flags);
   return nullptr;
 }
 
@@ -590,45 +572,46 @@ bool *BKE_object_defgroup_validmap_get(Object *ob, const int defbase_tot)
   bool *defgroup_validmap;
   GHash *gh;
   int i, step1 = 1;
-  const ListBase *defbase = BKE_object_defgroup_list(ob);
+  const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob);
   VirtualModifierData virtual_modifier_data;
 
-  if (BLI_listbase_is_empty(defbase)) {
+  if (defbase->is_empty()) {
     return nullptr;
   }
 
   gh = BLI_ghash_str_new_ex(__func__, defbase_tot);
 
   /* add all names to a hash table */
-  LISTBASE_FOREACH (bDeformGroup *, dg, defbase) {
-    BLI_ghash_insert(gh, dg->name, nullptr);
+  for (bDeformGroup &dg : *defbase) {
+    BLI_ghash_insert(gh, dg.name, nullptr);
   }
 
   BLI_assert(BLI_ghash_len(gh) == defbase_tot);
 
   /* now loop through the armature modifiers and identify deform bones */
-  for (md = static_cast<ModifierData *>(ob->modifiers.first); md;
-       md = !md->next && step1 ? (step1 = 0),
+  for (md = ob->modifiers.first(); md; md = !md->next && step1 ? (step1 = 0),
       BKE_modifiers_get_virtual_modifierlist(ob, &virtual_modifier_data) :
-       md->next)
+                                       md->next)
   {
     if (!(md->mode & (eModifierMode_Realtime | eModifierMode_Virtual))) {
       continue;
     }
 
-    if (md->type == eModifierType_Armature) {
-      ArmatureModifierData *amd = (ArmatureModifierData *)md;
-
-      if (amd->object && amd->object->pose) {
-        bPose *pose = amd->object->pose;
-
-        LISTBASE_FOREACH (bPoseChannel *, chan, &pose->chanbase) {
+    if (ELEM(md->type, eModifierType_Armature, eModifierType_GreasePencilArmature)) {
+      Object *object = (md->type == eModifierType_Armature) ?
+                           (reinterpret_cast<ArmatureModifierData *>(md))->object :
+                           (reinterpret_cast<GreasePencilArmatureModifierData *>(md))->object;
+      if (object && object->pose) {
+        bPose *pose = object->pose;
+        bArmature *armature = id_cast<bArmature *>(object->data);
+        BKE_pose_ensure_bone_indices(*object);
+        for (bPoseChannel &chan : pose->chanbase) {
           void **val_p;
-          if (chan->bone->flag & BONE_NO_DEFORM) {
+          if (chan.bone_get(*armature)->flag & BONE_NO_DEFORM) {
             continue;
           }
 
-          val_p = BLI_ghash_lookup_p(gh, chan->name);
+          val_p = BLI_ghash_lookup_p(gh, chan.name);
           if (val_p) {
             *val_p = POINTER_FROM_INT(1);
           }
@@ -637,11 +620,10 @@ bool *BKE_object_defgroup_validmap_get(Object *ob, const int defbase_tot)
     }
   }
 
-  defgroup_validmap = static_cast<bool *>(
-      MEM_mallocN(sizeof(*defgroup_validmap) * defbase_tot, "wpaint valid map"));
+  defgroup_validmap = MEM_new_array_uninitialized<bool>(size_t(defbase_tot), "wpaint valid map");
 
   /* add all names to a hash table */
-  for (dg = static_cast<bDeformGroup *>(defbase->first), i = 0; dg; dg = dg->next, i++) {
+  for (dg = defbase->first(), i = 0; dg; dg = dg->next, i++) {
     defgroup_validmap[i] = (BLI_ghash_lookup(gh, dg->name) != nullptr);
   }
 
@@ -654,22 +636,21 @@ bool *BKE_object_defgroup_validmap_get(Object *ob, const int defbase_tot)
 
 bool *BKE_object_defgroup_selected_get(Object *ob, int defbase_tot, int *r_dg_flags_sel_tot)
 {
-  bool *dg_selection = static_cast<bool *>(MEM_mallocN(defbase_tot * sizeof(bool), __func__));
+  bool *dg_selection = MEM_new_array_uninitialized<bool>(size_t(defbase_tot), __func__);
   bDeformGroup *defgroup;
   uint i;
   Object *armob = BKE_object_pose_armature_get(ob);
   (*r_dg_flags_sel_tot) = 0;
 
-  const ListBase *defbase = BKE_object_defgroup_list(ob);
+  const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob);
 
   if (armob) {
     bPose *pose = armob->pose;
-    for (i = 0, defgroup = static_cast<bDeformGroup *>(defbase->first);
-         i < defbase_tot && defgroup;
+    for (i = 0, defgroup = defbase->first(); i < defbase_tot && defgroup;
          defgroup = defgroup->next, i++)
     {
       bPoseChannel *pchan = BKE_pose_channel_find_name(pose, defgroup->name);
-      if (pchan && (pchan->bone->flag & BONE_SELECTED)) {
+      if (pchan && (pchan->flag & POSE_SELECTED)) {
         dg_selection[i] = true;
         (*r_dg_flags_sel_tot) += 1;
       }
@@ -716,9 +697,21 @@ bool BKE_object_defgroup_check_lock_relative_multi(int defbase_tot,
 
 bool BKE_object_defgroup_active_is_locked(const Object *ob)
 {
-  Mesh *mesh = static_cast<Mesh *>(ob->data);
-  bDeformGroup *dg = static_cast<bDeformGroup *>(
-      BLI_findlink(&mesh->vertex_group_names, mesh->vertex_group_active_index - 1));
+  bDeformGroup *dg;
+  switch (ob->type) {
+    case OB_GREASE_PENCIL: {
+      GreasePencil *grease_pencil = id_cast<GreasePencil *>(ob->data);
+      dg = static_cast<bDeformGroup *>(BLI_findlink(&grease_pencil->vertex_group_names,
+                                                    grease_pencil->vertex_group_active_index - 1));
+      break;
+    }
+    default: {
+      Mesh *mesh = id_cast<Mesh *>(ob->data);
+      dg = static_cast<bDeformGroup *>(
+          BLI_findlink(&mesh->vertex_group_names, mesh->vertex_group_active_index - 1));
+      break;
+    }
+  }
   return dg->flag & DG_LOCK_WEIGHT;
 }
 
@@ -750,19 +743,19 @@ void BKE_object_defgroup_mirror_selection(Object *ob,
                                           bool *dg_flags_sel,
                                           int *r_dg_flags_sel_tot)
 {
-  const ListBase *defbase = BKE_object_defgroup_list(ob);
+  const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob);
 
   bDeformGroup *defgroup;
   uint i;
   int i_mirr;
 
-  for (i = 0, defgroup = static_cast<bDeformGroup *>(defbase->first); i < defbase_tot && defgroup;
+  for (i = 0, defgroup = defbase->first(); i < defbase_tot && defgroup;
        defgroup = defgroup->next, i++)
   {
     if (dg_selection[i]) {
       char name_flip[MAXBONENAME];
 
-      BLI_string_flip_side_name(name_flip, defgroup->name, false, sizeof(name_flip));
+      BLI_string_flip_side_name(name_flip, defgroup->name, false);
       i_mirr = STREQ(name_flip, defgroup->name) ? i :
                                                   BKE_object_defgroup_name_index(ob, name_flip);
 
@@ -786,8 +779,7 @@ bool *BKE_object_defgroup_subset_from_select_type(Object *ob,
   switch (subset_type) {
     case WT_VGROUP_ACTIVE: {
       const int def_nr_active = BKE_object_defgroup_active_index_get(ob) - 1;
-      defgroup_validmap = static_cast<bool *>(
-          MEM_mallocN(*r_defgroup_tot * sizeof(*defgroup_validmap), __func__));
+      defgroup_validmap = MEM_new_array_uninitialized<bool>(size_t(*r_defgroup_tot), __func__);
       memset(defgroup_validmap, false, *r_defgroup_tot * sizeof(*defgroup_validmap));
       if ((def_nr_active >= 0) && (def_nr_active < *r_defgroup_tot)) {
         *r_subset_count = 1;
@@ -827,8 +819,7 @@ bool *BKE_object_defgroup_subset_from_select_type(Object *ob,
     }
     case WT_VGROUP_ALL:
     default: {
-      defgroup_validmap = static_cast<bool *>(
-          MEM_mallocN(*r_defgroup_tot * sizeof(*defgroup_validmap), __func__));
+      defgroup_validmap = MEM_new_array_uninitialized<bool>(size_t(*r_defgroup_tot), __func__);
       memset(defgroup_validmap, true, *r_defgroup_tot * sizeof(*defgroup_validmap));
       *r_subset_count = *r_defgroup_tot;
       break;
@@ -849,3 +840,5 @@ void BKE_object_defgroup_subset_to_index_array(const bool *defgroup_validmap,
     }
   }
 }
+
+}  // namespace blender

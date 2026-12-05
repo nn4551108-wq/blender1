@@ -8,19 +8,14 @@
 
 #pragma once
 
-#include "DNA_listBase.h"
+#include <string>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace blender {
 
 struct bNodeTree;
 
 /** Groups display their internal tree name as label. */
-void node_group_label(const struct bNodeTree *ntree,
-                      const struct bNode *node,
-                      char *label,
-                      int label_maxncpy);
+void node_group_label(const struct bNodeTree *ntree, const struct bNode *node, MutableCStr label);
 bool node_group_poll_instance(const struct bNode *node,
                               const struct bNodeTree *nodetree,
                               const char **r_disabled_hint);
@@ -31,6 +26,6 @@ bool node_group_poll_instance(const struct bNode *node,
  */
 void ntree_update_reroute_nodes(struct bNodeTree *ntree);
 
-#ifdef __cplusplus
-}
-#endif
+std::string node_group_ui_description(const bNode &node);
+
+}  // namespace blender

@@ -14,6 +14,7 @@
  * limitations under the License.
  ******************************************************************************/
 
+#include "PyAnimateableProperty.h"
 #include "PySound.h"
 #include "PySource.h"
 #include "PyThreadPool.h"
@@ -59,9 +60,19 @@
 #include "sequence/PingPong.h"
 #include "sequence/Superpose.h"
 
+#include "fx/Echo.h"
+#include "fx/Compressor.h"
+#include "fx/PeakDetector.h"
+
 #ifdef WITH_CONVOLUTION
 #include "fx/BinauralSound.h"
 #include "fx/ConvolverSound.h"
+#endif
+
+
+#ifdef WITH_RUBBERBAND
+#include "fx/AnimateableTimeStretchPitchScale.h"
+#include "fx/TimeStretchPitchScale.h"
 #endif
 
 #include <cstring>
@@ -124,25 +135,33 @@ PyDoc_STRVAR(M_aud_Sound_data_doc,
 static PyObject *
 Sound_data(Sound* self)
 {
-	std::shared_ptr<ISound> sound = *reinterpret_cast<std::shared_ptr<ISound>*>(self->sound);
+	try
+	{
+		std::shared_ptr<ISound> sound = *reinterpret_cast<std::shared_ptr<ISound>*>(self->sound);
 
-	auto stream_buffer = std::dynamic_pointer_cast<StreamBuffer>(sound);
-	if(!stream_buffer)
-		stream_buffer = std::make_shared<StreamBuffer>(sound);
-	Specs specs = stream_buffer->getSpecs();
-	auto buffer = stream_buffer->getBuffer();
+		auto stream_buffer = std::dynamic_pointer_cast<StreamBuffer>(sound);
+		if(!stream_buffer)
+			stream_buffer = std::make_shared<StreamBuffer>(sound);
+		Specs specs = stream_buffer->getSpecs();
+		auto buffer = stream_buffer->getBuffer();
 
-	npy_intp dimensions[2];
-	dimensions[0] = buffer->getSize() / AUD_SAMPLE_SIZE(specs);
-	dimensions[1] = specs.channels;
+		npy_intp dimensions[2];
+		dimensions[0] = buffer->getSize() / AUD_SAMPLE_SIZE(specs);
+		dimensions[1] = specs.channels;
 
-	PyArrayObject* array = reinterpret_cast<PyArrayObject*>(PyArray_SimpleNew(2, dimensions, NPY_FLOAT));
+		PyArrayObject* array = reinterpret_cast<PyArrayObject*>(PyArray_SimpleNew(2, dimensions, NPY_FLOAT));
 
-	sample_t* data = reinterpret_cast<sample_t*>(PyArray_DATA(array));
+		sample_t* data = reinterpret_cast<sample_t*>(PyArray_DATA(array));
 
-	std::memcpy(data, buffer->getBuffer(), buffer->getSize());
+		std::memcpy(data, buffer->getBuffer(), buffer->getSize());
 
-	return reinterpret_cast<PyObject*>(array);
+		return reinterpret_cast<PyObject*>(array);
+	}
+	catch(Exception& e)
+	{
+		PyErr_SetString(AUDError, e.what());
+		return nullptr;
+	}
 }
 
 PyDoc_STRVAR(M_aud_Sound_write_doc,
@@ -233,6 +252,8 @@ Sound_write(Sound* self, PyObject* args, PyObject* kwds)
 				container = CONTAINER_OGG;
 			else if(extension == ".wav")
 				container = CONTAINER_WAV;
+			else if(extension == ".aac")
+				container = CONTAINER_AAC;
 			else
 			{
 				PyErr_SetString(AUDError, invalid_container_error);
@@ -264,6 +285,9 @@ Sound_write(Sound* self, PyObject* args, PyObject* kwds)
 				break;
 			case CONTAINER_WAV:
 				codec = CODEC_PCM;
+				break;
+			case CONTAINER_AAC:
+				codec = CODEC_AAC;
 				break;
 			default:
 				PyErr_SetString(AUDError, "Unknown container, cannot select default codec.");
@@ -439,7 +463,7 @@ PyDoc_STRVAR(M_aud_Sound_sawtooth_doc,
 			 "   :arg frequency: The frequency of the sawtooth wave in Hz.\n"
 			 "   :type frequency: float\n"
 			 "   :arg rate: The sampling rate in Hz. It's recommended to set this\n"
-			 "      value to the playback device's samling rate to avoid resamping.\n"
+			 "      value to the playback device's sampling rate to avoid resampling.\n"
 			 "   :type rate: int\n"
 			 "   :return: The created :class:`Sound` object.\n"
 			 "   :rtype: :class:`Sound`");
@@ -477,7 +501,7 @@ PyDoc_STRVAR(M_aud_Sound_silence_doc,
 			 ".. classmethod:: silence(rate=48000)\n\n"
 			 "   Creates a silence sound which plays simple silence.\n\n"
 			 "   :arg rate: The sampling rate in Hz. It's recommended to set this\n"
-			 "      value to the playback device's samling rate to avoid resamping.\n"
+			 "      value to the playback device's sampling rate to avoid resampling.\n"
 			 "   :type rate: int\n"
 			 "   :return: The created :class:`Sound` object.\n"
 			 "   :rtype: :class:`Sound`");
@@ -516,7 +540,7 @@ PyDoc_STRVAR(M_aud_Sound_sine_doc,
 			 "   :arg frequency: The frequency of the sine wave in Hz.\n"
 			 "   :type frequency: float\n"
 			 "   :arg rate: The sampling rate in Hz. It's recommended to set this\n"
-			 "      value to the playback device's samling rate to avoid resamping.\n"
+			 "      value to the playback device's sampling rate to avoid resampling.\n"
 			 "   :type rate: int\n"
 			 "   :return: The created :class:`Sound` object.\n"
 			 "   :rtype: :class:`Sound`");
@@ -556,7 +580,7 @@ PyDoc_STRVAR(M_aud_Sound_square_doc,
 			 "   :arg frequency: The frequency of the square wave in Hz.\n"
 			 "   :type frequency: float\n"
 			 "   :arg rate: The sampling rate in Hz. It's recommended to set this\n"
-			 "      value to the playback device's samling rate to avoid resamping.\n"
+			 "      value to the playback device's sampling rate to avoid resampling.\n"
 			 "   :type rate: int\n"
 			 "   :return: The created :class:`Sound` object.\n"
 			 "   :rtype: :class:`Sound`");
@@ -596,7 +620,7 @@ PyDoc_STRVAR(M_aud_Sound_triangle_doc,
 			 "   :arg frequency: The frequency of the triangle wave in Hz.\n"
 			 "   :type frequency: float\n"
 			 "   :arg rate: The sampling rate in Hz. It's recommended to set this\n"
-			 "      value to the playback device's samling rate to avoid resamping.\n"
+			 "      value to the playback device's sampling rate to avoid resampling.\n"
 			 "   :type rate: int\n"
 			 "   :return: The created :class:`Sound` object.\n"
 			 "   :rtype: :class:`Sound`");
@@ -886,7 +910,7 @@ Sound_fadeout(Sound* self, PyObject* args)
 }
 
 PyDoc_STRVAR(M_aud_Sound_filter_doc,
-			 ".. method:: filter(b, a = (1))\n\n"
+			 ".. method:: filter(b, a = (1,))\n\n"
 			 "   Filters a sound with the supplied IIR filter coefficients.\n"
 			 "   Without the second parameter you'll get a FIR filter.\n\n"
 			 "   If the first value of the a sequence is 0,\n"
@@ -1673,6 +1697,143 @@ Sound_list_addSound(Sound* self, PyObject* object)
 	}
 }
 
+PyDoc_STRVAR(M_aud_Sound_echo_doc, ".. method:: Echo(delay, feedback, mix)\n\n"
+                                                    "   Adds Echo effect to the sound.\n\n"
+                                                    "   :arg delay: The delay time in seconds.\n"
+                                                    "   :type delay: float\n"
+                                                    "   :arg feedback: The feedback amount (0.0 to 1.0).\n"
+                                                    "   :type feedback: float\n"
+                                                    "   :arg mix: The wet/dry mix (0.0 to 1.0).\n"
+                                                    "   :type mix: float\n"
+                                                    "   :arg reset_buffer: Whether to reset the delay buffer on seek.\n"
+                                                    "   :type reset_buffer: bool\n"
+                                                    "   :return: The created :class:`Sound` object.\n"
+                                                    "   :rtype: :class:`Sound`");
+static PyObject* Sound_echo(Sound* self, PyObject* args, PyObject* kwds)
+{
+	float delay = 0.5;
+	float feedback = 0.5;
+	float mix = 0.5;
+	bool reset_buffer = true;
+	static const char* kwlist[] = {"delay", "feedback", "mix", "reset_buffer", nullptr};
+
+	if(!PyArg_ParseTupleAndKeywords(args, kwds, "fff|b:echo", const_cast<char**>(kwlist), &delay, &feedback, &mix, &reset_buffer))
+	{
+		return nullptr;
+	}
+
+	PyTypeObject* type = Py_TYPE(self);
+	Sound* parent = (Sound*) type->tp_alloc(type, 0);
+
+	if(parent != nullptr)
+	{
+		try
+		{
+			auto input = *reinterpret_cast<std::shared_ptr<ISound>*>(self->sound);
+			auto echo = std::make_shared<Echo>(input, delay, feedback, mix, reset_buffer);
+			parent->sound = new std::shared_ptr<ISound>(echo);
+		}
+		catch(Exception& e)
+		{
+			Py_DECREF(parent);
+			PyErr_SetString(AUDError, e.what());
+			return nullptr;
+		}
+	}
+
+	return (PyObject*)parent;
+}
+
+PyDoc_STRVAR(M_aud_Sound_compress_doc, ".. method:: compress(sidechain, threshold, ratio, attack, release, makeup_gain)\n\n"
+                                       "   Applies a dynamic range compressor to the sound.\n\n"
+                                       "   :arg sidechain: The sidechain sound whose amplitude determines the amount of compression (usually the output of a peak or RMS detector).\n"
+                                       "   :type sidechain: :class:`Sound`\n"
+                                       "   :arg threshold: The threshold ratio (0.0 to 1.0) over which to start compression.\n"
+                                       "   :type threshold: float\n"
+                                       "   :arg ratio: The compression ratio (e.g., 4.0 for 4:1).\n"
+                                       "   :type ratio: float\n"
+                                       "   :arg attack: The attack time in seconds.\n"
+                                       "   :type attack: float\n"
+                                       "   :arg release: The release time in seconds.\n"
+                                       "   :type release: float\n"
+                                       "   :arg makeup_gain: The output gain ratio to apply after compression (1.0 for no gain).\n"
+                                       "   :type makeup_gain: float\n"
+                                       "   :arg knee: The knee ratio (1.0 for hard knee, higher for soft knee).\n"
+                                       "   :type knee: float\n"
+                                       "   :return: The created :class:`Sound` object.\n"
+                                       "   :rtype: :class:`Sound`");
+static PyObject* Sound_compress(Sound* self, PyObject* args, PyObject* kwds)
+{
+	PyObject* sidechain_obj = nullptr;
+	float threshold = 0.063f;
+	float ratio = 4.0f;
+	float attack_sec = 0.01f;
+	float release_sec = 0.1f;
+	float makeup_gain = 1.0f;
+	float knee = 1.0f;
+
+	static const char* kwlist[] = {"sidechain", "threshold", "ratio", "attack", "release", "makeup_gain", "knee", nullptr};
+
+	if(!PyArg_ParseTupleAndKeywords(args, kwds, "Offffff:compress", const_cast<char**>(kwlist), &sidechain_obj, &threshold, &ratio, &attack_sec, &release_sec, &makeup_gain, &knee))
+	{
+		return nullptr;
+	}
+
+	Sound* sidechain_sound = checkSound(sidechain_obj);
+	if(!sidechain_sound)
+	{
+		return nullptr;
+	}
+
+	PyTypeObject* type = Py_TYPE(self);
+	Sound* parent = (Sound*) type->tp_alloc(type, 0);
+
+	if(parent != nullptr)
+	{
+		try
+		{
+			auto sound = *reinterpret_cast<std::shared_ptr<ISound>*>(self->sound);
+			auto sidechain = *reinterpret_cast<std::shared_ptr<ISound>*>(sidechain_sound->sound);
+			auto compressor = std::make_shared<Compressor>(sound, sidechain, threshold, ratio, attack_sec, release_sec, makeup_gain, knee);
+			parent->sound = new std::shared_ptr<ISound>(compressor);
+		}
+		catch(Exception& e)
+		{
+			Py_DECREF(parent);
+			PyErr_SetString(AUDError, e.what());
+			return nullptr;
+		}
+	}
+
+	return (PyObject*) parent;
+}
+
+PyDoc_STRVAR(M_aud_Sound_peakDetector_doc, ".. method:: peakDetector()\n\n"
+                                           "   Calculates the peak amplitude of the sound across all channels for each frame.\n\n"
+                                           "   :return: The created mono :class:`Sound` object containing the peak amplitude for each frame.\n"
+                                           "   :rtype: :class:`Sound`");
+static PyObject* Sound_peakDetector(Sound* self)
+{
+	PyTypeObject* type = Py_TYPE(self);
+	Sound* parent = (Sound*)type->tp_alloc(type, 0);
+
+	if(parent != nullptr)
+	{
+		try
+		{
+			parent->sound = new std::shared_ptr<ISound>(new PeakDetector(*reinterpret_cast<std::shared_ptr<ISound>*>(self->sound)));
+		}
+		catch(Exception& e)
+		{
+			Py_DECREF(parent);
+			PyErr_SetString(AUDError, e.what());
+			return nullptr;
+		}
+	}
+
+	return (PyObject*)parent;
+}
+
 #ifdef WITH_CONVOLUTION
 
 PyDoc_STRVAR(M_aud_Sound_convolver_doc,
@@ -1778,6 +1939,163 @@ Sound_binaural(Sound* self, PyObject* args)
 	}
 
 	return (PyObject *)parent;
+}
+
+#endif
+
+#ifdef WITH_RUBBERBAND
+
+PyDoc_STRVAR(M_aud_Sound_timeStretchPitchScale_doc, ".. method:: timeStretchPitchScale(time_stretch, pitch_scale, quality, preserve_formant)\n\n"
+                                                    "   Applies time-stretching and pitch-scaling to the sound.\n\n"
+                                                    "   :arg time_stretch: The factor by which to stretch or compress time.\n"
+                                                    "   :type time_stretch: float\n"
+                                                    "   :arg pitch_scale: The factor by which to adjust the pitch.\n"
+                                                    "   :type pitch_scale: float\n"
+                                                    "   :arg quality: Rubberband stretcher quality (STRETCHER_QUALITY_*).\n"
+                                                    "   :type quality: int\n"
+                                                    "   :arg preserve_formant: Whether to preserve the vocal formants during pitch-shifting.\n"
+                                                    "   :type preserve_formant: bool\n"
+                                                    "   :return: The created :class:`Sound` object.\n"
+                                                    "   :rtype: :class:`Sound`");
+static PyObject* Sound_timeStretchPitchScale(Sound* self, PyObject* args, PyObject* kwds)
+{
+	double time_stretch = 1.0;
+	double pitch_scale = 1.0;
+	int quality = 0;
+	int preserve_formant = 0;
+	static const char* kwlist[] = {"time_stretch", "pitch_scale", "quality", "preserve_formant", nullptr};
+
+	if(!PyArg_ParseTupleAndKeywords(args, kwds, "|ddip:timeStretchPitchScale", const_cast<char**>(kwlist), &time_stretch, &pitch_scale, &quality, &preserve_formant))
+	{
+		return nullptr;
+	}
+
+	if(quality < 0 || quality > 2)
+	{
+		PyErr_WarnEx(PyExc_UserWarning, "Invalid quality value: using default (0 = STRETCHER_QUALITY_HIGH)", 1);
+		quality = 0;
+	}
+
+	PyTypeObject* type = Py_TYPE(self);
+	Sound* parent = (Sound*) type->tp_alloc(type, 0);
+
+	if(parent != nullptr)
+	{
+		try
+		{
+			parent->sound = new std::shared_ptr<ISound>(new TimeStretchPitchScale(*reinterpret_cast<std::shared_ptr<ISound>*>(self->sound), time_stretch, pitch_scale,
+			                                                                      static_cast<StretcherQuality>(quality), preserve_formant != 0));
+		}
+		catch(Exception& e)
+		{
+			Py_DECREF(parent);
+			PyErr_SetString(AUDError, e.what());
+			return nullptr;
+		}
+	}
+
+	return (PyObject*)parent;
+}
+
+PyDoc_STRVAR(M_aud_Sound_animateableTimeStretchPitchScale_doc, ".. method:: animateableTimeStretchPitchScale(fps[, time_stretch, pitch_scale, quality, preserve_formant])\n\n"
+                                                               "   Applies time-stretching and pitch-scaling to the sound.\n\n"
+                                                               "   :arg fps: The FPS of the animation system.\n"
+                                                               "   :type fps: float\n"
+                                                               "   :arg time_stretch: The factor by which to stretch or compress time.\n"
+                                                               "   :type time_stretch: float or :class:`AnimateablePropertyP`\n"
+                                                               "   :arg pitch_scale: The factor by which to adjust the pitch.\n"
+                                                               "   :type pitch_scale: float or :class:`AnimateablePropertyP`\n "
+                                                               "   :arg quality: Rubberband stretcher quality (STRETCHER_QUALITY_*).\n"
+                                                               "   :type quality: int\n"
+                                                               "   :arg preserve_formant: Whether to preserve the vocal formants during pitch-shifting.\n"
+                                                               "   :type preserve_formant: bool\n"
+                                                               "   :return: The created :class:`Sound` object.\n"
+                                                               "   :rtype: :class:`Sound`");
+static PyObject* Sound_animateableTimeStretchPitchScale(Sound* self, PyObject* args, PyObject* kwds)
+{
+	float fps;
+	PyObject* object1 = Py_None;
+	PyObject* object2 = Py_None;
+	int quality = 0;
+	int preserve_formant = 0;
+
+	static const char* kwlist[] = {"fps", "time_stretch", "pitch_scale", "quality", "preserve_formant", nullptr};
+
+	if(!PyArg_ParseTupleAndKeywords(args, kwds, "f|OOip:animateableTimeStretchPitchScale", const_cast<char**>(kwlist), &fps, &object1, &object2, &quality, &preserve_formant))
+	{
+		return nullptr;
+	}
+
+	std::shared_ptr<aud::AnimateableProperty> time_stretch;
+	std::shared_ptr<aud::AnimateableProperty> pitch_scale;
+
+	if(fps <= 0)
+	{
+		PyErr_SetString(PyExc_ValueError, "FPS must be greater 0!");
+		return nullptr;
+	}
+
+	if(object1 == Py_None)
+	{
+		time_stretch = std::make_shared<aud::AnimateableProperty>(1, 1.0);
+	}
+	else if(PyNumber_Check(object1))
+	{
+		time_stretch = std::make_shared<aud::AnimateableProperty>(1, PyFloat_AsDouble(object1));
+	}
+	else
+	{
+		AnimateablePropertyP* time_stretch_prop = checkAnimateableProperty(object1);
+		if(!time_stretch_prop)
+		{
+			return nullptr;
+		}
+		time_stretch = *reinterpret_cast<std::shared_ptr<aud::AnimateableProperty>*>(time_stretch_prop->animateableProperty);
+	}
+
+	if(object2 == Py_None)
+	{
+		pitch_scale = std::make_shared<aud::AnimateableProperty>(1, 1.0);
+	}
+	else if(PyNumber_Check(object2))
+	{
+		pitch_scale = std::make_shared<aud::AnimateableProperty>(1, PyFloat_AsDouble(object2));
+	}
+	else
+	{
+		AnimateablePropertyP* pitch_scale_prop = checkAnimateableProperty(object2);
+		if(!pitch_scale_prop)
+		{
+			return nullptr;
+		}
+		pitch_scale = *reinterpret_cast<std::shared_ptr<aud::AnimateableProperty>*>(pitch_scale_prop->animateableProperty);
+	}
+
+	if(quality < 0 || quality > 2)
+	{
+		PyErr_WarnEx(PyExc_UserWarning, "Invalid quality value: using default (0 = STRETCHER_QUALITY_HIGH)", 1);
+		quality = 0;
+	}
+
+	PyTypeObject* type = Py_TYPE(self);
+	Sound* parent = (Sound*) type->tp_alloc(type, 0);
+
+	if(parent != nullptr)
+	{
+		try
+		{
+			parent->sound = new std::shared_ptr<ISound>(new AnimateableTimeStretchPitchScale(*reinterpret_cast<std::shared_ptr<ISound>*>(self->sound), fps, time_stretch,
+			                                                                                 pitch_scale, static_cast<StretcherQuality>(quality), preserve_formant != 0));
+		}
+		catch(Exception& e)
+		{
+			Py_DECREF(parent);
+			PyErr_SetString(AUDError, e.what());
+			return nullptr;
+		}
+	}
+
+	return (PyObject*) parent;
 }
 
 #endif
@@ -1888,6 +2206,13 @@ static PyMethodDef Sound_methods[] = {
 	{ "addSound", (PyCFunction)Sound_list_addSound, METH_O,
 	M_aud_Sound_list_addSound_doc
 	},
+	{"echo", (PyCFunction)Sound_echo, METH_VARARGS | METH_KEYWORDS,
+	M_aud_Sound_echo_doc},
+	{"compress", (PyCFunction)Sound_compress, METH_VARARGS | METH_KEYWORDS,
+	M_aud_Sound_compress_doc},
+	{"peakDetector", (PyCFunction)Sound_peakDetector, METH_NOARGS,
+	M_aud_Sound_peakDetector_doc},
+
 #ifdef WITH_CONVOLUTION
 	{ "convolver", (PyCFunction)Sound_convolver, METH_VARARGS,
 	M_aud_Sound_convolver_doc
@@ -1895,6 +2220,12 @@ static PyMethodDef Sound_methods[] = {
 	{ "binaural", (PyCFunction)Sound_binaural, METH_VARARGS,
 	M_aud_Sound_binaural_doc
 	},
+#endif
+#ifdef WITH_RUBBERBAND
+	{"timeStretchPitchScale", (PyCFunction)Sound_timeStretchPitchScale, METH_VARARGS | METH_KEYWORDS,
+	M_aud_Sound_timeStretchPitchScale_doc},
+	{"animateableTimeStretchPitchScale", (PyCFunction) Sound_animateableTimeStretchPitchScale, METH_VARARGS | METH_KEYWORDS, 
+	M_aud_Sound_animateableTimeStretchPitchScale_doc},
 #endif
 	{nullptr}  /* Sentinel */
 };
@@ -1944,10 +2275,16 @@ static PyGetSetDef Sound_properties[] = {
 };
 
 PyDoc_STRVAR(M_aud_Sound_doc,
-			 "Sound objects are immutable and represent a sound that can be "
+			 ".. class:: Sound(filename, stream=0)\n\n"
+			 "   Sound objects are immutable and represent a sound that can be "
 			 "played simultaneously multiple times. They are called factories "
 			 "because they create reader objects internally that are used for "
-			 "playback.");
+			 "playback.\n\n"
+			 "   :arg filename: Path of the file.\n"
+			 "   :type filename: string\n"
+			 "   :arg stream: The index of the audio stream within the file if it\n"
+			 "      contains multiple audio streams, 0 by default.\n"
+			 "   :type stream: int\n");
 
 PyTypeObject SoundType = {
 	PyVarObject_HEAD_INIT(nullptr, 0)

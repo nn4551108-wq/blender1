@@ -6,38 +6,45 @@
 /** \file
  * \ingroup bke
  */
-#include "BLI_compiler_attrs.h"
+#include "BLI_compiler_attrs.hh"
+#include "BLI_enum_flags.hh"
 #include "BLI_function_ref.hh"
 #include "BLI_math_matrix_types.hh"
 #include "BLI_span.hh"
 
-#include "DNA_modifier_types.h" /* Needed for all enum type definitions. */
+#include "BKE_lib_query.hh" /* For LibraryForeachIDCallbackFlag. */
 
 #include "DNA_customdata_types.h"
+#include "DNA_listBase.h"
+#include "DNA_modifier_types.h" /* Needed for all enum type definitions. */
 
-namespace blender::bke {
+namespace blender {
+
+namespace bke {
 struct GeometrySet;
 }
 struct ARegionType;
 struct bArmature;
-struct BMEditMesh;
+struct EditMesh;
 struct BlendDataReader;
 struct BlendWriter;
 struct CustomData_MeshMasks;
 struct DepsNodeHandle;
 struct Depsgraph;
 struct ID;
-struct ListBase;
+struct IDTypeForeachColorFunctionCallback;
 struct Main;
 struct Mesh;
 struct ModifierData;
 struct Object;
+struct PointerRNA;
+struct PropertyRNA;
 struct Scene;
 struct StructRNA;
 struct IDCacheKey;
 
 enum class ModifierTypeType {
-  /* Should not be used, only for None modifier type */
+  /** Should not be used, only for None modifier type. */
   None,
 
   /**
@@ -50,7 +57,7 @@ enum class ModifierTypeType {
 
   /** Modifier adds geometry. */
   Constructive,
-  /* Modifier can add and remove geometry. */
+  /** Modifier can add and remove geometry. */
   Nonconstructive,
 
   /**
@@ -63,7 +70,8 @@ enum class ModifierTypeType {
   /**
    * Like Nonconstructive, but does not affect the geometry
    * of the object, rather some of its CustomData layers.
-   * E.g. UVProject and WeightVG modifiers. */
+   * E.g. UVProject and WeightVG modifiers.
+   */
   NonGeometrical,
 };
 
@@ -124,29 +132,42 @@ enum ModifierTypeFlag {
   /** Accepts #GreasePencil data input. */
   eModifierTypeFlag_AcceptsGreasePencil = (1 << 12),
 };
-ENUM_OPERATORS(ModifierTypeFlag, eModifierTypeFlag_AcceptsGreasePencil)
+ENUM_OPERATORS(ModifierTypeFlag)
 
-using IDWalkFunc = void (*)(void *user_data, Object *ob, ID **idpoin, int cb_flag);
-using TexWalkFunc = void (*)(void *user_data, Object *ob, ModifierData *md, const char *propname);
+using IDWalkFunc = void (*)(void *user_data,
+                            Object *ob,
+                            ID **idpoin,
+                            LibraryForeachIDCallbackFlag cb_flag);
+using TexWalkFunc = void (*)(void *user_data,
+                             Object *ob,
+                             ModifierData *md,
+                             const PointerRNA *ptr,
+                             PropertyRNA *texture_prop);
 
 enum ModifierApplyFlag {
   /** Render time. */
   MOD_APPLY_RENDER = 1 << 0,
-  /** Result of evaluation will be cached, so modifier might
-   * want to cache data for quick updates (used by subdivision-surface) */
+  /**
+   * Result of evaluation will be cached, so modifier might
+   * want to cache data for quick updates (used by subdivision-surface).
+   */
   MOD_APPLY_USECACHE = 1 << 1,
   /** Modifier evaluated for undeformed texture coordinates */
   MOD_APPLY_ORCO = 1 << 2,
-  /** Ignore scene simplification flag and use subdivisions
-   * level set in multires modifier. */
+  /**
+   * Ignore scene simplification flag and use subdivisions
+   * level set in multires modifier.
+   */
   MOD_APPLY_IGNORE_SIMPLIFY = 1 << 3,
-  /** The effect of this modifier will be applied to the base mesh
+  /**
+   * The effect of this modifier will be applied to the original geometry
    * The modifier itself will be removed from the modifier stack.
    * This flag can be checked to ignore rendering display data to the mesh.
-   * See `OBJECT_OT_modifier_apply` operator. */
-  MOD_APPLY_TO_BASE_MESH = 1 << 4,
+   * See `OBJECT_OT_modifier_apply` operator.
+   */
+  MOD_APPLY_TO_ORIGINAL = 1 << 4,
 };
-ENUM_OPERATORS(ModifierApplyFlag, MOD_APPLY_TO_BASE_MESH);
+ENUM_OPERATORS(ModifierApplyFlag);
 
 struct ModifierUpdateDepsgraphContext {
   Scene *scene;
@@ -154,8 +175,10 @@ struct ModifierUpdateDepsgraphContext {
   DepsNodeHandle *node;
 };
 
-/* Contains the information for deformXXX and applyXXX functions below that
- * doesn't change between consecutive modifiers. */
+/**
+ * Contains the information for deformXXX and applyXXX functions below that
+ * doesn't change between consecutive modifiers.
+ */
 struct ModifierEvalContext {
   Depsgraph *depsgraph;
   Object *object;
@@ -163,28 +186,35 @@ struct ModifierEvalContext {
 };
 
 struct ModifierTypeInfo {
-  /* A unique identifier for this modifier. Used to generate the panel id type name.
-   * See #BKE_modifier_type_panel_id. */
+  /**
+   * A unique identifier for this modifier. Used to generate the panel id type name.
+   * See #BKE_modifier_type_panel_id.
+   */
   char idname[64];
 
-  /* The user visible name for this modifier */
+  /** The user visible name for this modifier. */
   char name[64];
 
-  /* The DNA struct name for the modifier data type, used to
-   * write the DNA data out.
+  /**
+   * The DNA struct name for the modifier data type,
+   * used to write the DNA data out.
    */
   char struct_name[64];
 
-  /* The size of the modifier data type, used by allocation. */
+  /** The size of the modifier data type, used by allocation. */
   int struct_size;
 
-  /* StructRNA of this modifier. This is typically something like RNA_*Modifier. */
-  StructRNA *srna;
+  /**
+   * StructRNA of this modifier. This is typically something like `RNA_*Modifier`.
+   * Use a pointer to the struct pointer because #ModifierTypeInfo is statically initialized, when
+   * the corresponding `StructRNA` pointers aren't set yet.
+   */
+  StructRNA **srna;
 
   ModifierTypeType type;
   ModifierTypeFlag flags;
 
-  /* Icon of the modifier. Usually something like ICON_MOD_*. */
+  /** Icon of the modifier. Usually something like ICON_MOD_*. */
   int icon;
 
   /********************* Non-optional functions *********************/
@@ -207,7 +237,7 @@ struct ModifierTypeInfo {
   void (*deform_verts)(ModifierData *md,
                        const ModifierEvalContext *ctx,
                        Mesh *mesh,
-                       blender::MutableSpan<blender::float3> positions);
+                       MutableSpan<float3> positions);
 
   /**
    * Like deform_matrices_EM but called from object mode (for supporting modifiers in sculpt mode).
@@ -215,25 +245,23 @@ struct ModifierTypeInfo {
   void (*deform_matrices)(ModifierData *md,
                           const ModifierEvalContext *ctx,
                           Mesh *mesh,
-                          blender::MutableSpan<blender::float3> positions,
-                          blender::MutableSpan<blender::float3x3> matrices);
+                          MutableSpan<float3> positions,
+                          MutableSpan<float3x3> matrices);
   /**
    * Like deform_verts but called during edit-mode if supported. The \a mesh argument might be a
-   * wrapper around edit BMesh data.
+   * wrapper around edit BMesh data (#ME_WRAPPER_TYPE_BMESH).
    */
   void (*deform_verts_EM)(ModifierData *md,
                           const ModifierEvalContext *ctx,
-                          BMEditMesh *em,
                           Mesh *mesh,
-                          blender::MutableSpan<blender::float3> positions);
+                          MutableSpan<float3> positions);
 
-  /* Set deform matrix per vertex for crazy-space correction */
+  /** Set deform matrix per vertex for crazy-space correction. */
   void (*deform_matrices_EM)(ModifierData *md,
                              const ModifierEvalContext *ctx,
-                             BMEditMesh *em,
                              Mesh *mesh,
-                             blender::MutableSpan<blender::float3> positions,
-                             blender::MutableSpan<blender::float3x3> matrices);
+                             MutableSpan<float3> positions,
+                             MutableSpan<float3x3> matrices);
 
   /********************* Non-deform modifier functions *********************/
 
@@ -257,7 +285,7 @@ struct ModifierTypeInfo {
    */
   void (*modify_geometry_set)(ModifierData *md,
                               const ModifierEvalContext *ctx,
-                              blender::bke::GeometrySet *geometry_set);
+                              bke::GeometrySet *geometry_set);
 
   /********************* Optional functions *********************/
 
@@ -322,12 +350,9 @@ struct ModifierTypeInfo {
   bool (*depends_on_time)(Scene *scene, ModifierData *md);
 
   /**
-   * True when a deform modifier uses normals, the required_data_mask
-   * can't be used here because that refers to a normal layer whereas
-   * in this case we need to know if the deform modifier uses normals.
-   *
-   * this is needed because applying 2 deform modifiers will give the
-   * second modifier bogus normals.
+   * Returns true when a deform modifier uses mesh normals as input. This callback is only required
+   * for deform modifiers that support deforming positions with an edit mesh (when #deform_verts_EM
+   * is implemented).
    */
   bool (*depends_on_normals)(ModifierData *md);
 
@@ -390,13 +415,19 @@ struct ModifierTypeInfo {
   void (*foreach_cache)(
       Object *object,
       ModifierData *md,
-      blender::FunctionRef<void(const IDCacheKey &cache_key, void **cache_p, uint flags)> fn);
+      FunctionRef<void(const IDCacheKey &cache_key, void **cache_p, uint flags)> fn);
+
+  /**
+   * Iterate over all working space colors.
+   */
+  void (*foreach_working_space_color)(ModifierData *md,
+                                      const IDTypeForeachColorFunctionCallback &fn);
 };
 
-/* Used to set a modifier's panel type. */
+/** Used to set a modifier's panel type. */
 #define MODIFIER_TYPE_PANEL_PREFIX "MOD_PT_"
 
-/* Initialize modifier's global data (type info and some common global storage). */
+/** Initialize modifier's global data (type info and some common global storage). */
 void BKE_modifier_init();
 
 const ModifierTypeInfo *BKE_modifier_get_info(ModifierType type);
@@ -409,7 +440,8 @@ const ModifierTypeInfo *BKE_modifier_get_info(ModifierType type);
 void BKE_modifier_type_panel_id(ModifierType type, char *r_idname);
 void BKE_modifier_panel_expand(ModifierData *md);
 
-/* Modifier utility calls, do call through type pointer and return
+/**
+ * Modifier utility calls, do call through type pointer and return
  * default values if pointer is optional.
  */
 ModifierData *BKE_modifier_new(int type);
@@ -421,7 +453,7 @@ void BKE_modifier_free(ModifierData *md);
  */
 void BKE_modifier_remove_from_list(Object *ob, ModifierData *md);
 
-void BKE_modifier_unique_name(ListBase *modifiers, ModifierData *md);
+void BKE_modifier_unique_name(ListBaseT<ModifierData> *modifiers, ModifierData *md);
 
 ModifierData *BKE_modifier_copy_ex(const ModifierData *md, int flag);
 
@@ -434,7 +466,7 @@ void BKE_modifier_copydata_ex(const ModifierData *md, ModifierData *target, int 
 bool BKE_modifier_depends_ontime(Scene *scene, ModifierData *md);
 bool BKE_modifier_supports_mapping(ModifierData *md);
 bool BKE_modifier_supports_cage(Scene *scene, ModifierData *md);
-bool BKE_modifier_couldbe_cage(Scene *scene, ModifierData *md);
+bool BKE_modifier_could_be_cage(Scene *scene, ModifierData *md);
 bool BKE_modifier_is_correctable_deformed(ModifierData *md);
 bool BKE_modifier_is_same_topology(ModifierData *md);
 bool BKE_modifier_is_non_geometrical(ModifierData *md);
@@ -453,14 +485,18 @@ bool BKE_modifier_is_enabled(const Scene *scene, ModifierData *md, int required_
  */
 bool BKE_modifier_is_nonlocal_in_liboverride(const Object *ob, const ModifierData *md);
 
-/* Set modifier execution error.
- * The message will be shown in the interface and will be logged as an error to the console. */
+/**
+ * Set modifier execution error.
+ * The message will be shown in the interface and will be logged as an error to the console.
+ */
 void BKE_modifier_set_error(const Object *ob, ModifierData *md, const char *format, ...)
     ATTR_PRINTF_FORMAT(3, 4);
 
-/* Set modifier execution warning, which does not prevent the modifier from being applied but which
- * might need an attention. The message will only be shown in the interface, but will not appear in
- * the logs. */
+/**
+ * Set modifier execution warning, which does not prevent the modifier from being applied but which
+ * might need an attention. The message will only be shown in the interface,
+ * but will not appear in the logs.
+ */
 void BKE_modifier_set_warning(const Object *ob, ModifierData *md, const char *format, ...)
     ATTR_PRINTF_FORMAT(3, 4);
 
@@ -514,9 +550,16 @@ bool BKE_modifiers_uses_multires(Object *ob);
 bool BKE_modifiers_uses_armature(Object *ob, bArmature *arm);
 bool BKE_modifiers_is_correctable_deformed(const Scene *scene, Object *ob);
 void BKE_modifier_free_temporary_data(ModifierData *md);
+/**
+ * Add a modifier at the end of the stack, but respect if there are modifiers which are "pinned to
+ * last" (put the new modifier before then). Also take into account that some modifiers can only be
+ * added after "only-deforming" modifiers (but need to stay before e.g. "generating" modifiers).
+ * Shares logic with #object_modifier_check_move_after().
+ */
+void BKE_modifiers_add_at_end_if_possible(Object *ob, ModifierData *new_md);
 
 struct CDMaskLink {
-  CDMaskLink *next;
+  CDMaskLink *next = nullptr;
   CustomData_MeshMasks mask;
 };
 
@@ -557,7 +600,7 @@ void BKE_modifier_mdef_compact_influences(ModifierData *md);
 /**
  * Initializes `path` with either the blend file or temporary directory.
  */
-void BKE_modifier_path_init(char *path, int path_maxncpy, const char *name);
+void BKE_modifier_path_init(MutableCStr path, const char *name);
 const char *BKE_modifier_path_relbase(Main *bmain, Object *ob);
 const char *BKE_modifier_path_relbase_from_global(Object *ob);
 
@@ -574,16 +617,18 @@ ModifierData *BKE_modifier_get_evaluated(Depsgraph *depsgraph, Object *object, M
 
 Mesh *BKE_modifier_modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh);
 
-void BKE_modifier_deform_verts(ModifierData *md,
+/**
+ * \return False if the modifier did not support deforming the positions.
+ */
+bool BKE_modifier_deform_verts(ModifierData *md,
                                const ModifierEvalContext *ctx,
                                Mesh *mesh,
-                               blender::MutableSpan<blender::float3> positions);
+                               MutableSpan<float3> positions);
 
 void BKE_modifier_deform_vertsEM(ModifierData *md,
                                  const ModifierEvalContext *ctx,
-                                 BMEditMesh *em,
                                  Mesh *mesh,
-                                 blender::MutableSpan<blender::float3> positions);
+                                 MutableSpan<float3> positions);
 
 /**
  * Get evaluated mesh for other evaluated object, which is used as an operand for the modifier,
@@ -593,10 +638,14 @@ void BKE_modifier_deform_vertsEM(ModifierData *md,
  */
 Mesh *BKE_modifier_get_evaluated_mesh_from_evaluated_object(Object *ob_eval);
 
-void BKE_modifier_blend_write(BlendWriter *writer, const ID *id_owner, ListBase *modbase);
-void BKE_modifier_blend_read_data(BlendDataReader *reader, ListBase *lb, Object *ob);
+void BKE_modifier_blend_write(BlendWriter *writer,
+                              const ID *id_owner,
+                              ListBaseT<ModifierData> *modbase);
+void BKE_modifier_blend_read_data(BlendDataReader *reader,
+                                  ListBaseT<ModifierData> *lb,
+                                  Object *ob);
 
-namespace blender::bke {
+namespace bke {
 
 /**
  * A convenience class that can be used to set `ModifierData::execution_time` based on the lifetime
@@ -612,4 +661,5 @@ class ScopedModifierTimer {
   ~ScopedModifierTimer();
 };
 
-}  // namespace blender::bke
+}  // namespace bke
+}  // namespace blender

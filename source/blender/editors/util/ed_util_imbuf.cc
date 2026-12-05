@@ -11,11 +11,12 @@
 #include "MEM_guardedalloc.h"
 
 #include "BLI_math_vector_types.hh"
-#include "BLI_rect.h"
+#include "BLI_rect.hh"
 
 #include "BKE_colortools.hh"
 #include "BKE_context.hh"
-#include "BKE_image.h"
+#include "BKE_image.hh"
+#include "BKE_screen.hh"
 
 #include "ED_image.hh"
 #include "ED_screen.hh"
@@ -40,6 +41,8 @@
 
 /* Own define. */
 #include "ED_util_imbuf.hh"
+
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Image Pixel Sample Struct (Operator Custom Data)
@@ -81,7 +84,7 @@ static void image_sample_pixel_color_ubyte(const ImBuf *ibuf,
                                            uchar r_col[4],
                                            float r_col_linear[4])
 {
-  const uchar *cp = ibuf->byte_buffer.data + 4 * (coord[1] * ibuf->x + coord[0]);
+  const uchar *cp = ibuf->byte_data() + 4 * (coord[1] * ibuf->x + coord[0]);
   copy_v4_v4_uchar(r_col, cp);
   rgba_uchar_to_float(r_col_linear, r_col);
   IMB_colormanagement_colorspace_to_scene_linear_v4(
@@ -90,7 +93,7 @@ static void image_sample_pixel_color_ubyte(const ImBuf *ibuf,
 
 static void image_sample_pixel_color_float(ImBuf *ibuf, const int coord[2], float r_col[4])
 {
-  const float *cp = ibuf->float_buffer.data + (ibuf->channels) * (coord[1] * ibuf->x + coord[0]);
+  const float *cp = ibuf->float_data() + (ibuf->channels) * (coord[1] * ibuf->x + coord[0]);
   copy_v4_v4(r_col, cp);
 }
 
@@ -159,11 +162,11 @@ static void image_sample_apply(bContext *C, wmOperator *op, const wmEvent *event
   Image *image = ED_space_image(sima);
 
   float uv[2];
-  UI_view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &uv[0], &uv[1]);
+  ui::view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &uv[0], &uv[1]);
   int tile = BKE_image_get_tile_from_pos(sima->image, uv, uv, nullptr);
 
   void *lock;
-  ImBuf *ibuf = ED_space_image_acquire_buffer(sima, &lock, tile);
+  ImBuf *ibuf = ED_space_image_acquire_buffer(sima, &lock, tile, true);
   ImageSampleInfo *info = static_cast<ImageSampleInfo *>(op->customdata);
   Scene *scene = CTX_data_scene(C);
   CurveMapping *curve_mapping = scene->view_settings.curve_mapping;
@@ -174,12 +177,12 @@ static void image_sample_apply(bContext *C, wmOperator *op, const wmEvent *event
     return;
   }
 
-  if (uv[0] >= 0.0f && uv[1] >= 0.0f && uv[0] < 1.0f && uv[1] < 1.0f) {
-    int x = int(uv[0] * ibuf->x), y = int(uv[1] * ibuf->y);
+  const float2 offset = flag_is_set(ibuf->flags, ImBufFlags::HasDisplayWindow) ?
+                            float2(ibuf->display_offset) :
+                            float2(0.0f);
+  int x = int(uv[0] * ibuf->x), y = int(uv[1] * ibuf->y);
 
-    CLAMP(x, 0, ibuf->x - 1);
-    CLAMP(y, 0, ibuf->y - 1);
-
+  if (x >= offset[0] && y >= offset[1] && x < (ibuf->x + offset[0]) && y < (ibuf->y + offset[1])) {
     info->width = ibuf->x;
     info->height = ibuf->y;
     info->x = x;
@@ -196,12 +199,13 @@ static void image_sample_apply(bContext *C, wmOperator *op, const wmEvent *event
     info->use_default_view = (image->flag & IMA_VIEW_AS_RENDER) ? false : true;
 
     rcti sample_rect;
-    sample_rect.xmin = max_ii(0, x - info->sample_size / 2);
-    sample_rect.ymin = max_ii(0, y - info->sample_size / 2);
-    sample_rect.xmax = min_ii(ibuf->x, sample_rect.xmin + info->sample_size) - 1;
-    sample_rect.ymax = min_ii(ibuf->y, sample_rect.ymin + info->sample_size) - 1;
+    sample_rect.xmin = max_ii(0, x - offset[0] - info->sample_size / 2);
+    sample_rect.ymin = max_ii(0, y - offset[1] - info->sample_size / 2);
 
-    if (ibuf->byte_buffer.data) {
+    sample_rect.xmax = min_ii(ibuf->x - 1, x - offset[0] + info->sample_size / 2);
+    sample_rect.ymax = min_ii(ibuf->y - 1, y - offset[1] + info->sample_size / 2);
+
+    if (ibuf->byte_data()) {
       image_sample_rect_color_ubyte(ibuf, &sample_rect, info->col, info->linearcol);
       rgba_uchar_to_float(info->colf, info->col);
 
@@ -209,7 +213,7 @@ static void image_sample_apply(bContext *C, wmOperator *op, const wmEvent *event
       info->colfp = info->colf;
       info->color_manage = true;
     }
-    if (ibuf->float_buffer.data) {
+    if (ibuf->float_data()) {
       image_sample_rect_color_float(ibuf, &sample_rect, info->colf);
 
       if (ibuf->channels == 4) {
@@ -272,13 +276,9 @@ static void image_sample_apply(bContext *C, wmOperator *op, const wmEvent *event
 
 static void sequencer_sample_apply(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  Main *bmain = CTX_data_main(C);
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Scene *scene = CTX_data_scene(C);
-  SpaceSeq *sseq = (SpaceSeq *)CTX_wm_space_data(C);
+  Scene *scene = CTX_data_sequencer_scene(C);
   ARegion *region = CTX_wm_region(C);
-  ImBuf *ibuf = sequencer_ibuf_get(
-      bmain, region, depsgraph, scene, sseq, scene->r.cfra, 0, nullptr);
+  ImBuf *ibuf = ed::vse::sequencer_ibuf_get(C, scene->r.cfra, nullptr);
   ImageSampleInfo *info = static_cast<ImageSampleInfo *>(op->customdata);
   float fx, fy;
 
@@ -287,7 +287,7 @@ static void sequencer_sample_apply(bContext *C, wmOperator *op, const wmEvent *e
     return;
   }
 
-  UI_view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &fx, &fy);
+  ui::view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &fx, &fy);
 
   fx /= scene->r.xasp / scene->r.yasp;
 
@@ -298,7 +298,7 @@ static void sequencer_sample_apply(bContext *C, wmOperator *op, const wmEvent *e
 
   if (fx >= 0.0f && fy >= 0.0f && fx < ibuf->x && fy < ibuf->y) {
     const float *fp;
-    uchar *cp;
+    const uchar *cp;
     int x = int(fx), y = int(fy);
 
     info->x = x;
@@ -309,8 +309,8 @@ static void sequencer_sample_apply(bContext *C, wmOperator *op, const wmEvent *e
     info->colp = nullptr;
     info->colfp = nullptr;
 
-    if (ibuf->byte_buffer.data) {
-      cp = ibuf->byte_buffer.data + 4 * (y * ibuf->x + x);
+    if (ibuf->byte_data()) {
+      cp = ibuf->byte_data() + 4 * (y * ibuf->x + x);
 
       info->col[0] = cp[0];
       info->col[1] = cp[1];
@@ -330,8 +330,8 @@ static void sequencer_sample_apply(bContext *C, wmOperator *op, const wmEvent *e
 
       info->color_manage = true;
     }
-    if (ibuf->float_buffer.data) {
-      fp = (ibuf->float_buffer.data + (ibuf->channels) * (y * ibuf->x + x));
+    if (ibuf->float_data()) {
+      fp = (ibuf->float_data() + (ibuf->channels) * (y * ibuf->x + x));
 
       info->colf[0] = fp[0];
       info->colf[1] = fp[1];
@@ -339,9 +339,9 @@ static void sequencer_sample_apply(bContext *C, wmOperator *op, const wmEvent *e
       info->colf[3] = fp[3];
       info->colfp = info->colf;
 
-      /* sequencer's image buffers are in non-linear space, need to make them linear */
       copy_v4_v4(info->linearcol, info->colf);
-      SEQ_render_pixel_from_sequencer_space_v4(scene, info->linearcol);
+      IMB_colormanagement_colorspace_to_scene_linear_v4(
+          info->linearcol, true, ibuf->float_buffer.colorspace);
 
       info->color_manage = true;
     }
@@ -406,11 +406,11 @@ void ED_imbuf_sample_draw(const bContext *C, ARegion *region, void *arg_info)
     if (area && area->spacetype == SPACE_IMAGE) {
 
       const wmWindow *win = CTX_wm_window(C);
-      const wmEvent *event = win->eventstate;
+      const wmEvent *event = win->runtime->eventstate;
 
       SpaceImage *sima = CTX_wm_space_image(C);
       GPUVertFormat *format = immVertexFormat();
-      uint pos = GPU_vertformat_attr_add(format, "pos", GPU_COMP_F32, 2, GPU_FETCH_FLOAT);
+      uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
       const float color[3] = {1, 1, 1};
       immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -419,17 +419,18 @@ void ED_imbuf_sample_draw(const bContext *C, ARegion *region, void *arg_info)
       /* TODO(@ideasman42): lock to pixels. */
       rctf sample_rect_fl;
       BLI_rctf_init_pt_radius(&sample_rect_fl,
-                              blender::float2{float(event->xy[0] - region->winrct.xmin),
-                                              float(event->xy[1] - region->winrct.ymin)},
+                              float2{float(event->xy[0] - region->winrct.xmin),
+                                     float(event->xy[1] - region->winrct.ymin)},
                               float(info->sample_size / 2.0f) * sima->zoom);
 
-      GPU_logic_op_xor_set(true);
+      /* Use invert blend mode for highly visible border */
+      GPU_blend(GPU_BLEND_INVERT);
 
       GPU_line_width(1.0f);
       imm_draw_box_wire_2d(
           pos, sample_rect_fl.xmin, sample_rect_fl.ymin, sample_rect_fl.xmax, sample_rect_fl.ymax);
 
-      GPU_logic_op_xor_set(false);
+      GPU_blend(GPU_BLEND_NONE);
 
       immUnbindProgram();
     }
@@ -442,17 +443,17 @@ void ED_imbuf_sample_exit(bContext *C, wmOperator *op)
 
   ED_region_draw_cb_exit(info->art, info->draw_handle);
   ED_area_tag_redraw(CTX_wm_area(C));
-  MEM_freeN(info);
+  MEM_delete(info);
 }
 
-int ED_imbuf_sample_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+wmOperatorStatus ED_imbuf_sample_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   ARegion *region = CTX_wm_region(C);
   ScrArea *area = CTX_wm_area(C);
   if (area) {
     switch (area->spacetype) {
       case SPACE_IMAGE: {
-        SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+        SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
         if (region->regiontype == RGN_TYPE_WINDOW) {
           if (ED_space_image_show_cache_and_mval_over(sima, region, event->mval)) {
             return OPERATOR_PASS_THROUGH;
@@ -470,12 +471,11 @@ int ED_imbuf_sample_invoke(bContext *C, wmOperator *op, const wmEvent *event)
     }
   }
 
-  ImageSampleInfo *info = static_cast<ImageSampleInfo *>(
-      MEM_callocN(sizeof(ImageSampleInfo), "ImageSampleInfo"));
+  ImageSampleInfo *info = MEM_new_zeroed<ImageSampleInfo>("ImageSampleInfo");
 
-  info->art = region->type;
+  info->art = region->runtime->type;
   info->draw_handle = ED_region_draw_cb_activate(
-      region->type, ED_imbuf_sample_draw, info, REGION_DRAW_POST_PIXEL);
+      region->runtime->type, ED_imbuf_sample_draw, info, REGION_DRAW_POST_PIXEL);
   info->sample_size = RNA_int_get(op->ptr, "size");
   op->customdata = info;
 
@@ -483,15 +483,25 @@ int ED_imbuf_sample_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 
   WM_event_add_modal_handler(C, op);
 
+  ED_area_hud_region_set_padding_flag(area, region, true);
+
   return OPERATOR_RUNNING_MODAL;
 }
 
-int ED_imbuf_sample_modal(bContext *C, wmOperator *op, const wmEvent *event)
+wmOperatorStatus ED_imbuf_sample_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
   switch (event->type) {
     case LEFTMOUSE:
     case RIGHTMOUSE: /* XXX hardcoded */
       if (event->val == KM_RELEASE) {
+        ScrArea *area = CTX_wm_area(C);
+        ARegion *region = CTX_wm_region(C);
+
+        if (SpaceImage *sima = CTX_wm_space_image(C)) {
+          if (!ED_space_image_show_cache(sima)) {
+            ED_area_hud_region_set_padding_flag(area, region);
+          }
+        }
         ED_imbuf_sample_exit(C, op);
         return OPERATOR_CANCELLED;
       }
@@ -499,6 +509,9 @@ int ED_imbuf_sample_modal(bContext *C, wmOperator *op, const wmEvent *event)
     case MOUSEMOVE:
       ed_imbuf_sample_apply(C, op, event);
       break;
+    default: {
+      break;
+    }
   }
 
   return OPERATOR_RUNNING_MODAL;
@@ -518,7 +531,7 @@ bool ED_imbuf_sample_poll(bContext *C)
 
   switch (area->spacetype) {
     case SPACE_IMAGE: {
-      SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+      SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
       Object *obedit = CTX_data_edit_object(C);
       if (obedit) {
         /* Disable when UV editing so it doesn't swallow all click events
@@ -533,12 +546,12 @@ bool ED_imbuf_sample_poll(bContext *C)
       return true;
     }
     case SPACE_SEQ: {
-      SpaceSeq *sseq = static_cast<SpaceSeq *>(area->spacedata.first);
+      SpaceSeq *sseq = area->spacedata.first_as<SpaceSeq>();
 
       if (sseq->mainb != SEQ_DRAW_IMG_IMBUF) {
         return false;
       }
-      if (SEQ_editing_get(CTX_data_scene(C)) == nullptr) {
+      if (seq::editing_get(CTX_data_sequencer_scene(C)) == nullptr) {
         return false;
       }
       ARegion *region = CTX_wm_region(C);
@@ -553,3 +566,5 @@ bool ED_imbuf_sample_poll(bContext *C)
 }
 
 /** \} */
+
+}  // namespace blender

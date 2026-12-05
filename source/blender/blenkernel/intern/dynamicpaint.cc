@@ -8,28 +8,32 @@
 
 #include "MEM_guardedalloc.h"
 
+#include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 
-#include "BLI_blenlib.h"
-#include "BLI_kdtree.h"
-#include "BLI_math_color.h"
-#include "BLI_math_geom.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
+#include "BLI_array.hh"
+#include "BLI_assert.hh"
+#include "BLI_fileops.hh"
+#include "BLI_kdtree_new.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_color_c.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_mutex.hh"
+#include "BLI_path_utils.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_string_utils.hh"
-#include "BLI_task.h"
-#include "BLI_threads.h"
-#include "BLI_utildefines.h"
+#include "BLI_task_c.hh"
+#include "BLI_threads.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
-#include "DNA_anim_types.h"
-#include "DNA_armature_types.h"
-#include "DNA_collection_types.h"
-#include "DNA_constraint_types.h"
 #include "DNA_dynamicpaint_types.h"
-#include "DNA_material_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_meshdata_types.h"
 #include "DNA_modifier_types.h"
@@ -40,7 +44,6 @@
 
 #include "BKE_armature.hh"
 #include "BKE_bvhutils.hh" /* bvh tree */
-#include "BKE_collection.hh"
 #include "BKE_collision.h"
 #include "BKE_colorband.hh"
 #include "BKE_constraint.h"
@@ -48,11 +51,11 @@
 #include "BKE_deform.hh"
 #include "BKE_dynamicpaint.h"
 #include "BKE_effect.h"
-#include "BKE_image.h"
-#include "BKE_image_format.h"
+#include "BKE_image.hh"
+#include "BKE_image_format.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_main.hh"
-#include "BKE_material.h"
+#include "BKE_material.hh"
 #include "BKE_mesh.hh"
 #include "BKE_mesh_mapping.hh"
 #include "BKE_mesh_runtime.hh"
@@ -71,18 +74,16 @@
 
 #include "RE_texture.h"
 
-#include "atomic_ops.h"
-
 #include "CLG_log.h"
 
-using blender::int3;
+namespace blender {
 
 /* could enable at some point but for now there are far too many conversions */
 #ifdef __GNUC__
 // #  pragma GCC diagnostic ignored "-Wdouble-promotion"
 #endif
 
-static CLG_LogRef LOG = {"bke.dynamicpaint"};
+static CLG_LogRef LOG = {"object.dynamicpaint"};
 
 /* precalculated gaussian factors for 5x super sampling */
 static const float gaussianFactors[5] = {
@@ -103,7 +104,7 @@ static int neighStraightX[8] = {1, 0, -1, 0, 1, -1, -1, 1};
 static int neighStraightY[8] = {0, 1, 0, -1, 1, 1, -1, -1};
 
 /* subframe_updateObject() flags */
-#define SUBFRAME_RECURSION 5
+#define SUBFRAME_RECURSION OBJECT_MODIFIER_UPDATE_SUBFRAME_RECURSION_DEFAULT
 /* #surface_getBrushFlags() return values. */
 #define BRUSH_USES_VELOCITY (1 << 0)
 /* Brush mesh ray-cast status. */
@@ -121,6 +122,17 @@ static int neighStraightY[8] = {0, 1, 0, -1, 1, 1, -1, -1};
 /* drying limits */
 #define MIN_WETNESS 0.001f
 #define MAX_WETNESS 5.0f
+
+/** Stored in ModifierData.runtime. */
+struct DynamicPaintRuntime {
+  Mesh *canvas_mesh = nullptr;
+  Mesh *brush_mesh = nullptr;
+  /**
+   * Multiple threads may access `brush_mesh` so locking is needed
+   * to ensure access is thread safe, see: #143958.
+   */
+  Mutex brush_mutex;
+};
 
 /* dissolve inline function */
 BLI_INLINE void value_dissolve(float *r_value,
@@ -204,8 +216,10 @@ struct PaintBakeData {
   /** speed vector in global space movement per frame, if required */
   Vec3f *velocity;
   Vec3f *prev_velocity;
-  /** special temp data for post-p velocity based brushes like smudge
-   * 3 float dir vec + 1 float str */
+  /**
+   * Special temp data for post-p velocity based brushes like smudge
+   * 3 float dir vec + 1 float str.
+   */
   float *brush_velocity;
   /** copy of previous frame vertices. used to observe surface movement. */
   float (*prev_positions)[3];
@@ -264,18 +278,21 @@ void dynamicPaint_Modifier_free_runtime(DynamicPaintRuntime *runtime_data)
   if (runtime_data->canvas_mesh) {
     BKE_id_free(nullptr, runtime_data->canvas_mesh);
   }
-  if (runtime_data->brush_mesh) {
-    BKE_id_free(nullptr, runtime_data->brush_mesh);
+  {
+    std::lock_guard lock(runtime_data->brush_mutex);
+    if (runtime_data->brush_mesh) {
+      BKE_id_free(nullptr, runtime_data->brush_mesh);
+    }
   }
-  MEM_freeN(runtime_data);
+  MEM_delete(runtime_data);
 }
 
 static DynamicPaintRuntime *dynamicPaint_Modifier_runtime_ensure(DynamicPaintModifierData *pmd)
 {
   if (pmd->modifier.runtime == nullptr) {
-    pmd->modifier.runtime = MEM_callocN(sizeof(DynamicPaintRuntime), "dynamic paint runtime");
+    pmd->modifier.runtime = MEM_new<DynamicPaintRuntime>("dynamic paint runtime");
   }
-  return (DynamicPaintRuntime *)pmd->modifier.runtime;
+  return static_cast<DynamicPaintRuntime *>(pmd->modifier.runtime);
 }
 
 static Mesh *dynamicPaint_canvas_mesh_get(DynamicPaintCanvasSettings *canvas)
@@ -283,17 +300,9 @@ static Mesh *dynamicPaint_canvas_mesh_get(DynamicPaintCanvasSettings *canvas)
   if (canvas->pmd->modifier.runtime == nullptr) {
     return nullptr;
   }
-  DynamicPaintRuntime *runtime_data = (DynamicPaintRuntime *)canvas->pmd->modifier.runtime;
+  DynamicPaintRuntime *runtime_data = static_cast<DynamicPaintRuntime *>(
+      canvas->pmd->modifier.runtime);
   return runtime_data->canvas_mesh;
-}
-
-static Mesh *dynamicPaint_brush_mesh_get(DynamicPaintBrushSettings *brush)
-{
-  if (brush->pmd->modifier.runtime == nullptr) {
-    return nullptr;
-  }
-  DynamicPaintRuntime *runtime_data = (DynamicPaintRuntime *)brush->pmd->modifier.runtime;
-  return runtime_data->brush_mesh;
 }
 
 /***************************** General Utils ******************************/
@@ -328,6 +337,7 @@ DynamicPaintSurface *get_activeSurface(DynamicPaintCanvasSettings *canvas)
 
 bool dynamicPaint_outputLayerExists(DynamicPaintSurface *surface, Object *ob, int output)
 {
+  using namespace blender::bke;
   const char *name;
 
   if (output == 0) {
@@ -342,9 +352,10 @@ bool dynamicPaint_outputLayerExists(DynamicPaintSurface *surface, Object *ob, in
 
   if (surface->format == MOD_DPAINT_SURFACE_F_VERTEX) {
     if (surface->type == MOD_DPAINT_SURFACE_T_PAINT) {
-      Mesh *mesh = static_cast<Mesh *>(ob->data);
-      return (CustomData_get_named_layer_index(&mesh->corner_data, CD_PROP_BYTE_COLOR, name) !=
-              -1);
+      Mesh *mesh = id_cast<Mesh *>(ob->data);
+      const AttributeAccessor attributes = mesh->attributes();
+      const std::optional<AttributeMetaData> meta_data = attributes.lookup_meta_data(name);
+      return meta_data == AttributeMetaData{AttrDomain::Corner, AttrType::ColorByte};
     }
     if (surface->type == MOD_DPAINT_SURFACE_T_WEIGHT) {
       return (BKE_object_defgroup_name_index(ob, name) != -1);
@@ -354,18 +365,17 @@ bool dynamicPaint_outputLayerExists(DynamicPaintSurface *surface, Object *ob, in
   return false;
 }
 
-static bool surface_duplicateOutputExists(void *arg, const char *name)
+static bool surface_duplicateOutputExists(DynamicPaintSurface *t_surface, const StringRefNull name)
 {
-  DynamicPaintSurface *t_surface = static_cast<DynamicPaintSurface *>(arg);
   DynamicPaintSurface *surface = static_cast<DynamicPaintSurface *>(
-      t_surface->canvas->surfaces.first);
+      t_surface->canvas->surfaces.first());
 
   for (; surface; surface = surface->next) {
     if (surface != t_surface && surface->type == t_surface->type &&
         surface->format == t_surface->format)
     {
-      if ((surface->output_name[0] != '\0' && !BLI_path_cmp(name, surface->output_name)) ||
-          (surface->output_name2[0] != '\0' && !BLI_path_cmp(name, surface->output_name2)))
+      if ((surface->output_name[0] != '\0' && !BLI_path_cmp(name.c_str(), surface->output_name)) ||
+          (surface->output_name2[0] != '\0' && !BLI_path_cmp(name.c_str(), surface->output_name2)))
       {
         return true;
       }
@@ -376,34 +386,27 @@ static bool surface_duplicateOutputExists(void *arg, const char *name)
 
 static void surface_setUniqueOutputName(DynamicPaintSurface *surface, char *basename, int output)
 {
+  auto is_unique_fn = [&](const StringRefNull check_name) {
+    return surface_duplicateOutputExists(surface, check_name);
+  };
+
   char name[64];
   STRNCPY(name, basename); /* in case basename is surface->name use a copy */
   if (output == 0) {
-    BLI_uniquename_cb(surface_duplicateOutputExists,
-                      surface,
-                      name,
-                      '.',
-                      surface->output_name,
-                      sizeof(surface->output_name));
+    BLI_uniquename_cb(is_unique_fn, name, '.', surface->output_name);
   }
   else if (output == 1) {
-    BLI_uniquename_cb(surface_duplicateOutputExists,
-                      surface,
-                      name,
-                      '.',
-                      surface->output_name2,
-                      sizeof(surface->output_name2));
+    BLI_uniquename_cb(is_unique_fn, name, '.', surface->output_name2);
   }
 }
 
-static bool surface_duplicateNameExists(void *arg, const char *name)
+static bool surface_duplicateNameExists(DynamicPaintSurface *t_surface, const StringRefNull name)
 {
-  DynamicPaintSurface *t_surface = static_cast<DynamicPaintSurface *>(arg);
   DynamicPaintSurface *surface = static_cast<DynamicPaintSurface *>(
-      t_surface->canvas->surfaces.first);
+      t_surface->canvas->surfaces.first());
 
   for (; surface; surface = surface->next) {
-    if (surface != t_surface && STREQ(name, surface->name)) {
+    if (surface != t_surface && STREQ(name.c_str(), surface->name)) {
       return true;
     }
   }
@@ -415,7 +418,12 @@ void dynamicPaintSurface_setUniqueName(DynamicPaintSurface *surface, const char 
   char name[64];
   STRNCPY_UTF8(name, basename); /* in case basename is surface->name use a copy */
   BLI_uniquename_cb(
-      surface_duplicateNameExists, surface, name, '.', surface->name, sizeof(surface->name));
+      [&](const StringRefNull check_name) {
+        return surface_duplicateNameExists(surface, check_name);
+      },
+      name,
+      '.',
+      surface->name);
 }
 
 void dynamicPaintSurface_updateType(DynamicPaintSurface *surface)
@@ -547,7 +555,7 @@ static int surface_getBrushFlags(DynamicPaintSurface *surface, Depsgraph *depsgr
 
     ModifierData *md = BKE_modifiers_findby_type(brushObj, eModifierType_DynamicPaint);
     if (md && md->mode & (eModifierMode_Realtime | eModifierMode_Render)) {
-      DynamicPaintModifierData *pmd2 = (DynamicPaintModifierData *)md;
+      DynamicPaintModifierData *pmd2 = reinterpret_cast<DynamicPaintModifierData *>(md);
 
       if (pmd2->brush) {
         DynamicPaintBrushSettings *brush = pmd2->brush;
@@ -622,7 +630,8 @@ static void boundInsert(Bounds3D *b, const float point[3])
 static float getSurfaceDimension(PaintSurfaceData *sData)
 {
   Bounds3D *mb = &sData->bData->mesh_bounds;
-  return max_fff((mb->max[0] - mb->min[0]), (mb->max[1] - mb->min[1]), (mb->max[2] - mb->min[2]));
+  return std::max(
+      {(mb->max[0] - mb->min[0]), (mb->max[1] - mb->min[1]), (mb->max[2] - mb->min[2])});
 }
 
 static void freeGrid(PaintSurfaceData *data)
@@ -631,19 +640,19 @@ static void freeGrid(PaintSurfaceData *data)
   DynamicPaintVolumeGrid *grid = bData->grid;
 
   if (grid->bounds) {
-    MEM_freeN(grid->bounds);
+    MEM_delete(grid->bounds);
   }
   if (grid->s_pos) {
-    MEM_freeN(grid->s_pos);
+    MEM_delete(grid->s_pos);
   }
   if (grid->s_num) {
-    MEM_freeN(grid->s_num);
+    MEM_delete(grid->s_num);
   }
   if (grid->t_index) {
-    MEM_freeN(grid->t_index);
+    MEM_delete(grid->t_index);
   }
 
-  MEM_freeN(bData->grid);
+  MEM_delete(bData->grid);
   bData->grid = nullptr;
 }
 
@@ -743,7 +752,7 @@ static void surfaceGenerateGrid(DynamicPaintSurface *surface)
     freeGrid(sData);
   }
 
-  bData->grid = MEM_cnew<DynamicPaintVolumeGrid>(__func__);
+  bData->grid = MEM_new_zeroed<DynamicPaintVolumeGrid>(__func__);
   grid = bData->grid;
 
   {
@@ -768,7 +777,7 @@ static void surfaceGenerateGrid(DynamicPaintSurface *surface)
     sub_v3_v3v3(dim, grid->grid_bounds.max, grid->grid_bounds.min);
     copy_v3_v3(td, dim);
     copy_v3_v3(bData->dim, dim);
-    min_dim = max_fff(td[0], td[1], td[2]) / 1000.0f;
+    min_dim = std::max({td[0], td[1], td[2]}) / 1000.0f;
 
     /* deactivate zero axes */
     for (i = 0; i < 3; i++) {
@@ -778,8 +787,8 @@ static void surfaceGenerateGrid(DynamicPaintSurface *surface)
       }
     }
 
-    if (axis == 0 || max_fff(td[0], td[1], td[2]) < 0.0001f) {
-      MEM_freeN(bData->grid);
+    if (axis == 0 || std::max({td[0], td[1], td[2]}) < 0.0001f) {
+      MEM_delete(bData->grid);
       bData->grid = nullptr;
       return;
     }
@@ -799,18 +808,14 @@ static void surfaceGenerateGrid(DynamicPaintSurface *surface)
     grid_cells = grid->dim[0] * grid->dim[1] * grid->dim[2];
 
     /* allocate memory for grids */
-    grid->bounds = static_cast<Bounds3D *>(
-        MEM_callocN(sizeof(Bounds3D) * grid_cells, "Surface Grid Bounds"));
-    grid->s_pos = static_cast<int *>(
-        MEM_callocN(sizeof(int) * grid_cells, "Surface Grid Position"));
+    grid->bounds = MEM_new_array_zeroed<Bounds3D>(grid_cells, "Surface Grid Bounds");
+    grid->s_pos = MEM_new_array_zeroed<int>(grid_cells, "Surface Grid Position");
 
-    grid->s_num = static_cast<int *>(MEM_callocN(sizeof(int) * grid_cells, "Surface Grid Points"));
-    temp_s_num = static_cast<int *>(
-        MEM_callocN(sizeof(int) * grid_cells, "Temp Surface Grid Points"));
-    grid->t_index = static_cast<int *>(
-        MEM_callocN(sizeof(int) * sData->total_points, "Surface Grid Target Ids"));
-    grid->temp_t_index = temp_t_index = static_cast<int *>(
-        MEM_callocN(sizeof(int) * sData->total_points, "Temp Surface Grid Target Ids"));
+    grid->s_num = MEM_new_array_zeroed<int>(grid_cells, "Surface Grid Points");
+    temp_s_num = MEM_new_array_zeroed<int>(grid_cells, "Temp Surface Grid Points");
+    grid->t_index = MEM_new_array_zeroed<int>(sData->total_points, "Surface Grid Target Ids");
+    grid->temp_t_index = temp_t_index = MEM_new_array_zeroed<int>(sData->total_points,
+                                                                  "Temp Surface Grid Target Ids");
 
     /* in case of an allocation failure abort here */
     if (!grid->bounds || !grid->s_pos || !grid->s_num || !grid->t_index || !temp_s_num ||
@@ -854,9 +859,9 @@ static void surfaceGenerateGrid(DynamicPaintSurface *surface)
     }
 
     if (temp_s_num) {
-      MEM_freeN(temp_s_num);
+      MEM_delete(temp_s_num);
     }
-    MEM_SAFE_FREE(temp_t_index);
+    MEM_SAFE_DELETE(temp_t_index);
 
     if (error || !grid->s_num) {
       setError(surface->canvas, N_("Not enough free memory"));
@@ -871,13 +876,13 @@ void dynamicPaint_freeBrush(DynamicPaintModifierData *pmd)
 {
   if (pmd->brush) {
     if (pmd->brush->paint_ramp) {
-      MEM_freeN(pmd->brush->paint_ramp);
+      MEM_delete(pmd->brush->paint_ramp);
     }
     if (pmd->brush->vel_ramp) {
-      MEM_freeN(pmd->brush->vel_ramp);
+      MEM_delete(pmd->brush->vel_ramp);
     }
 
-    MEM_freeN(pmd->brush);
+    MEM_delete(pmd->brush);
     pmd->brush = nullptr;
   }
 }
@@ -886,21 +891,21 @@ static void dynamicPaint_freeAdjData(PaintSurfaceData *data)
 {
   if (data->adj_data) {
     if (data->adj_data->n_index) {
-      MEM_freeN(data->adj_data->n_index);
+      MEM_delete(data->adj_data->n_index);
     }
     if (data->adj_data->n_num) {
-      MEM_freeN(data->adj_data->n_num);
+      MEM_delete(data->adj_data->n_num);
     }
     if (data->adj_data->n_target) {
-      MEM_freeN(data->adj_data->n_target);
+      MEM_delete(data->adj_data->n_target);
     }
     if (data->adj_data->flags) {
-      MEM_freeN(data->adj_data->flags);
+      MEM_delete(data->adj_data->flags);
     }
     if (data->adj_data->border) {
-      MEM_freeN(data->adj_data->border);
+      MEM_delete(data->adj_data->border);
     }
-    MEM_freeN(data->adj_data);
+    MEM_delete(data->adj_data);
     data->adj_data = nullptr;
   }
 }
@@ -910,34 +915,34 @@ static void free_bakeData(PaintSurfaceData *data)
   PaintBakeData *bData = data->bData;
   if (bData) {
     if (bData->bNormal) {
-      MEM_freeN(bData->bNormal);
+      MEM_delete(bData->bNormal);
     }
     if (bData->s_pos) {
-      MEM_freeN(bData->s_pos);
+      MEM_delete(bData->s_pos);
     }
     if (bData->s_num) {
-      MEM_freeN(bData->s_num);
+      MEM_delete(bData->s_num);
     }
     if (bData->realCoord) {
-      MEM_freeN(bData->realCoord);
+      MEM_delete(bData->realCoord);
     }
     if (bData->bNeighs) {
-      MEM_freeN(bData->bNeighs);
+      MEM_delete(bData->bNeighs);
     }
     if (bData->grid) {
       freeGrid(data);
     }
     if (bData->prev_positions) {
-      MEM_freeN(bData->prev_positions);
+      MEM_delete(bData->prev_positions);
     }
     if (bData->velocity) {
-      MEM_freeN(bData->velocity);
+      MEM_delete(bData->velocity);
     }
     if (bData->prev_velocity) {
-      MEM_freeN(bData->prev_velocity);
+      MEM_delete(bData->prev_velocity);
     }
 
-    MEM_freeN(data->bData);
+    MEM_delete(data->bData);
     data->bData = nullptr;
   }
 }
@@ -967,25 +972,36 @@ void dynamicPaint_freeSurfaceData(DynamicPaintSurface *surface)
   if (data->format_data) {
     /* format specific free */
     if (surface->format == MOD_DPAINT_SURFACE_F_IMAGESEQ) {
-      ImgSeqFormatData *format_data = (ImgSeqFormatData *)data->format_data;
+      ImgSeqFormatData *format_data = data->format_data;
       if (format_data->uv_p) {
-        MEM_freeN(format_data->uv_p);
+        MEM_delete(format_data->uv_p);
       }
       if (format_data->barycentricWeights) {
-        MEM_freeN(format_data->barycentricWeights);
+        MEM_delete(format_data->barycentricWeights);
       }
     }
-    MEM_freeN(data->format_data);
+    MEM_delete(data->format_data);
   }
   /* type data */
   if (data->type_data) {
-    MEM_freeN(data->type_data);
+    switch (surface->type) {
+      case MOD_DPAINT_SURFACE_T_PAINT:
+        MEM_delete(static_cast<PaintPoint *>(data->type_data));
+        break;
+      case MOD_DPAINT_SURFACE_T_DISPLACE:
+      case MOD_DPAINT_SURFACE_T_WEIGHT:
+        MEM_delete(static_cast<float *>(data->type_data));
+        break;
+      case MOD_DPAINT_SURFACE_T_WAVE:
+        MEM_delete(static_cast<PaintWavePoint *>(data->type_data));
+        break;
+    }
   }
   dynamicPaint_freeAdjData(data);
   /* bake data */
   free_bakeData(data);
 
-  MEM_freeN(surface->data);
+  MEM_delete(surface->data);
   surface->data = nullptr;
 }
 
@@ -997,18 +1013,18 @@ void dynamicPaint_freeSurface(const DynamicPaintModifierData *pmd, DynamicPaintS
   }
   surface->pointcache = nullptr;
 
-  MEM_SAFE_FREE(surface->effector_weights);
+  MEM_SAFE_DELETE(surface->effector_weights);
 
   BLI_remlink(&(surface->canvas->surfaces), surface);
   dynamicPaint_freeSurfaceData(surface);
-  MEM_freeN(surface);
+  MEM_delete(surface);
 }
 
 void dynamicPaint_freeCanvas(DynamicPaintModifierData *pmd)
 {
   if (pmd->canvas) {
     /* Free surface data */
-    DynamicPaintSurface *surface = static_cast<DynamicPaintSurface *>(pmd->canvas->surfaces.first);
+    DynamicPaintSurface *surface = pmd->canvas->surfaces.first();
     DynamicPaintSurface *next_surface = nullptr;
 
     while (surface) {
@@ -1017,7 +1033,7 @@ void dynamicPaint_freeCanvas(DynamicPaintModifierData *pmd)
       surface = next_surface;
     }
 
-    MEM_freeN(pmd->canvas);
+    MEM_delete(pmd->canvas);
     pmd->canvas = nullptr;
   }
 }
@@ -1037,7 +1053,7 @@ void dynamicPaint_Modifier_free(DynamicPaintModifierData *pmd)
 DynamicPaintSurface *dynamicPaint_createNewSurface(DynamicPaintCanvasSettings *canvas,
                                                    Scene *scene)
 {
-  DynamicPaintSurface *surface = MEM_cnew<DynamicPaintSurface>(__func__);
+  DynamicPaintSurface *surface = MEM_new<DynamicPaintSurface>(__func__);
   if (!surface) {
     return nullptr;
   }
@@ -1055,7 +1071,7 @@ DynamicPaintSurface *dynamicPaint_createNewSurface(DynamicPaintCanvasSettings *c
   surface->flags = MOD_DPAINT_ANTIALIAS | MOD_DPAINT_MULALPHA | MOD_DPAINT_DRY_LOG |
                    MOD_DPAINT_DISSOLVE_LOG | MOD_DPAINT_ACTIVE | MOD_DPAINT_OUT1 |
                    MOD_DPAINT_USE_DRYING;
-  surface->effect = 0;
+  surface->effect = eDynamicPaint_EffectFlags{};
   surface->effect_ui = 1;
 
   surface->diss_speed = 250;
@@ -1096,8 +1112,7 @@ DynamicPaintSurface *dynamicPaint_createNewSurface(DynamicPaintCanvasSettings *c
   surface->wave_spring = 0.20f;
   surface->wave_smoothness = 1.0f;
 
-  BKE_modifier_path_init(
-      surface->image_output_path, sizeof(surface->image_output_path), "cache_dynamicpaint");
+  BKE_modifier_path_init(surface->image_output_path, "cache_dynamicpaint");
 
   /* Using ID_BRUSH i18n context, as we have no physics/dynamic-paint one for now. */
   dynamicPaintSurface_setUniqueName(surface, CTX_DATA_(BLT_I18NCONTEXT_ID_BRUSH, "Surface"));
@@ -1120,7 +1135,7 @@ bool dynamicPaint_createType(DynamicPaintModifierData *pmd, int type, Scene *sce
         dynamicPaint_freeCanvas(pmd);
       }
 
-      canvas = pmd->canvas = MEM_cnew<DynamicPaintCanvasSettings>(__func__);
+      canvas = pmd->canvas = MEM_new<DynamicPaintCanvasSettings>(__func__);
       if (!canvas) {
         return false;
       }
@@ -1137,7 +1152,7 @@ bool dynamicPaint_createType(DynamicPaintModifierData *pmd, int type, Scene *sce
         dynamicPaint_freeBrush(pmd);
       }
 
-      brush = pmd->brush = MEM_cnew<DynamicPaintBrushSettings>(__func__);
+      brush = pmd->brush = MEM_new<DynamicPaintBrushSettings>(__func__);
       if (!brush) {
         return false;
       }
@@ -1223,17 +1238,14 @@ void dynamicPaint_Modifier_copy(const DynamicPaintModifierData *pmd,
     DynamicPaintSurface *surface;
     tpmd->canvas->pmd = tpmd;
     /* free default surface */
-    if (tpmd->canvas->surfaces.first) {
-      dynamicPaint_freeSurface(tpmd,
-                               static_cast<DynamicPaintSurface *>(tpmd->canvas->surfaces.first));
+    if (tpmd->canvas->surfaces.first()) {
+      dynamicPaint_freeSurface(tpmd, tpmd->canvas->surfaces.first());
     }
 
     tpmd->canvas->active_sur = pmd->canvas->active_sur;
 
     /* copy existing surfaces */
-    for (surface = static_cast<DynamicPaintSurface *>(pmd->canvas->surfaces.first); surface;
-         surface = surface->next)
-    {
+    for (surface = pmd->canvas->surfaces.first(); surface; surface = surface->next) {
       DynamicPaintSurface *t_surface = dynamicPaint_createNewSurface(tpmd->canvas, nullptr);
       if (flag & LIB_ID_COPY_SET_COPIED_ON_WRITE) {
         /* TODO(sergey): Consider passing some tips to the surface
@@ -1246,9 +1258,9 @@ void dynamicPaint_Modifier_copy(const DynamicPaintModifierData *pmd,
 
       /* surface settings */
       t_surface->brush_group = surface->brush_group;
-      MEM_freeN(t_surface->effector_weights);
+      MEM_delete(t_surface->effector_weights);
       t_surface->effector_weights = static_cast<EffectorWeights *>(
-          MEM_dupallocN(surface->effector_weights));
+          MEM_dupalloc(surface->effector_weights));
 
       STRNCPY(t_surface->name, surface->name);
       t_surface->format = surface->format;
@@ -1314,16 +1326,14 @@ void dynamicPaint_Modifier_copy(const DynamicPaintModifierData *pmd,
     t_brush->paint_distance = brush->paint_distance;
 
     /* NOTE: This is dangerous, as it will generate invalid data in case we are copying between
-     * different objects. Extra external code has to be called then to ensure proper remapping of
+     * different objects. Extra external code has to be called to ensure proper remapping of
      * that pointer. See e.g. `BKE_object_copy_particlesystems` or `BKE_object_copy_modifier`. */
     t_brush->psys = brush->psys;
 
-    if (brush->paint_ramp) {
-      memcpy(t_brush->paint_ramp, brush->paint_ramp, sizeof(ColorBand));
-    }
-    if (brush->vel_ramp) {
-      memcpy(t_brush->vel_ramp, brush->vel_ramp, sizeof(ColorBand));
-    }
+    MEM_SAFE_DELETE(t_brush->paint_ramp);
+    t_brush->paint_ramp = BKE_colorband_copy_or_null(brush->paint_ramp);
+    MEM_SAFE_DELETE(t_brush->vel_ramp);
+    t_brush->vel_ramp = BKE_colorband_copy_or_null(brush->vel_ramp);
 
     t_brush->proximity_falloff = brush->proximity_falloff;
     t_brush->wave_type = brush->wave_type;
@@ -1343,20 +1353,20 @@ static void dynamicPaint_allocateSurfaceType(DynamicPaintSurface *surface)
 
   switch (surface->type) {
     case MOD_DPAINT_SURFACE_T_PAINT:
-      sData->type_data = MEM_callocN(sizeof(PaintPoint) * sData->total_points,
-                                     "DynamicPaintSurface Data");
+      sData->type_data = MEM_new_array_zeroed<PaintPoint>(sData->total_points,
+                                                          "DynamicPaintSurface Data");
       break;
     case MOD_DPAINT_SURFACE_T_DISPLACE:
-      sData->type_data = MEM_callocN(sizeof(float) * sData->total_points,
-                                     "DynamicPaintSurface DepthData");
+      sData->type_data = MEM_new_array_zeroed<float>(sData->total_points,
+                                                     "DynamicPaintSurface DepthData");
       break;
     case MOD_DPAINT_SURFACE_T_WEIGHT:
-      sData->type_data = MEM_callocN(sizeof(float) * sData->total_points,
-                                     "DynamicPaintSurface WeightData");
+      sData->type_data = MEM_new_array_zeroed<float>(sData->total_points,
+                                                     "DynamicPaintSurface WeightData");
       break;
     case MOD_DPAINT_SURFACE_T_WAVE:
-      sData->type_data = MEM_callocN(sizeof(PaintWavePoint) * sData->total_points,
-                                     "DynamicPaintSurface WaveData");
+      sData->type_data = MEM_new_array_zeroed<PaintWavePoint>(sData->total_points,
+                                                              "DynamicPaintSurface WaveData");
       break;
   }
 
@@ -1403,19 +1413,15 @@ static void dynamicPaint_initAdjacencyData(DynamicPaintSurface *surface, const b
   }
 
   /* allocate memory */
-  ad = sData->adj_data = MEM_cnew<PaintAdjData>(__func__);
+  ad = sData->adj_data = MEM_new_zeroed<PaintAdjData>(__func__);
   if (!ad) {
     return;
   }
-  ad->n_index = static_cast<int *>(
-      MEM_callocN(sizeof(int) * sData->total_points, "Surface Adj Index"));
-  ad->n_num = static_cast<int *>(
-      MEM_callocN(sizeof(int) * sData->total_points, "Surface Adj Counts"));
-  temp_data = static_cast<int *>(MEM_callocN(sizeof(int) * sData->total_points, "Temp Adj Data"));
-  ad->n_target = static_cast<int *>(
-      MEM_callocN(sizeof(int) * neigh_points, "Surface Adj Targets"));
-  ad->flags = static_cast<int *>(
-      MEM_callocN(sizeof(int) * sData->total_points, "Surface Adj Flags"));
+  ad->n_index = MEM_new_array_zeroed<int>(sData->total_points, "Surface Adj Index");
+  ad->n_num = MEM_new_array_zeroed<int>(sData->total_points, "Surface Adj Counts");
+  temp_data = MEM_new_array_zeroed<int>(sData->total_points, "Temp Adj Data");
+  ad->n_target = MEM_new_array_zeroed<int>(neigh_points, "Surface Adj Targets");
+  ad->flags = MEM_new_array_zeroed<int>(sData->total_points, "Surface Adj Flags");
   ad->total_targets = neigh_points;
   ad->border = nullptr;
   ad->total_border = 0;
@@ -1424,7 +1430,7 @@ static void dynamicPaint_initAdjacencyData(DynamicPaintSurface *surface, const b
   if (!ad->n_index || !ad->n_num || !ad->n_target || !temp_data) {
     dynamicPaint_freeAdjData(sData);
     if (temp_data) {
-      MEM_freeN(temp_data);
+      MEM_delete(temp_data);
     }
     setError(surface->canvas, N_("Not enough free memory"));
     return;
@@ -1434,9 +1440,9 @@ static void dynamicPaint_initAdjacencyData(DynamicPaintSurface *surface, const b
     /* For vertex format, count every vertex that is connected by an edge */
     int numOfEdges = mesh->edges_num;
     int numOfPolys = mesh->faces_num;
-    const blender::Span<blender::int2> edges = mesh->edges();
-    const blender::OffsetIndices faces = mesh->faces();
-    const blender::Span<int> corner_verts = mesh->corner_verts();
+    const Span<int2> edges = mesh->edges();
+    const OffsetIndices faces = mesh->faces();
+    const Span<int> corner_verts = mesh->corner_verts();
 
     /* count number of edges per vertex */
     for (int i = 0; i < numOfEdges; i++) {
@@ -1493,16 +1499,16 @@ static void dynamicPaint_initAdjacencyData(DynamicPaintSurface *surface, const b
      * bake initialization takes care of rest */
   }
 
-  MEM_freeN(temp_data);
+  MEM_delete(temp_data);
 }
 
 struct DynamicPaintSetInitColorData {
   const DynamicPaintSurface *surface;
 
-  blender::Span<int> corner_verts;
-  const float (*mloopuv)[2];
-  blender::Span<int3> corner_tris;
-  const MLoopCol *mloopcol;
+  Span<int> corner_verts;
+  Span<float2> uv_map;
+  Span<int3> corner_tris;
+  Span<ColorGeometry4b> mloopcol;
   ImagePool *pool;
 };
 
@@ -1513,11 +1519,11 @@ static void dynamic_paint_set_init_color_tex_to_vcol_cb(void *__restrict userdat
   const DynamicPaintSetInitColorData *data = static_cast<DynamicPaintSetInitColorData *>(userdata);
 
   const PaintSurfaceData *sData = data->surface->data;
-  PaintPoint *pPoint = (PaintPoint *)sData->type_data;
+  PaintPoint *pPoint = static_cast<PaintPoint *>(sData->type_data);
 
-  const blender::Span<int> corner_verts = data->corner_verts;
-  const blender::Span<int3> corner_tris = data->corner_tris;
-  const float(*mloopuv)[2] = data->mloopuv;
+  const Span<int> corner_verts = data->corner_verts;
+  const Span<int3> corner_tris = data->corner_tris;
+  const Span<float2> uv_map = data->uv_map;
   ImagePool *pool = data->pool;
   Tex *tex = data->surface->init_texture;
 
@@ -1528,8 +1534,8 @@ static void dynamic_paint_set_init_color_tex_to_vcol_cb(void *__restrict userdat
     const int vert = corner_verts[corner_tris[i][j]];
 
     /* remap to [-1.0, 1.0] */
-    uv[0] = mloopuv[corner_tris[i][j]][0] * 2.0f - 1.0f;
-    uv[1] = mloopuv[corner_tris[i][j]][1] * 2.0f - 1.0f;
+    uv[0] = uv_map[corner_tris[i][j]][0] * 2.0f - 1.0f;
+    uv[1] = uv_map[corner_tris[i][j]][1] * 2.0f - 1.0f;
 
     multitex_ext_safe(tex, uv, &texres, pool, true, false);
 
@@ -1547,12 +1553,12 @@ static void dynamic_paint_set_init_color_tex_to_imseq_cb(void *__restrict userda
   const DynamicPaintSetInitColorData *data = static_cast<DynamicPaintSetInitColorData *>(userdata);
 
   const PaintSurfaceData *sData = data->surface->data;
-  PaintPoint *pPoint = (PaintPoint *)sData->type_data;
+  PaintPoint *pPoint = static_cast<PaintPoint *>(sData->type_data);
 
-  const blender::Span<int3> corner_tris = data->corner_tris;
-  const float(*mloopuv)[2] = data->mloopuv;
+  const Span<int3> corner_tris = data->corner_tris;
+  const Span<float2> uv_map = data->uv_map;
   Tex *tex = data->surface->init_texture;
-  ImgSeqFormatData *f_data = (ImgSeqFormatData *)sData->format_data;
+  ImgSeqFormatData *f_data = sData->format_data;
   const int samples = (data->surface->flags & MOD_DPAINT_ANTIALIAS) ? 5 : 1;
 
   float uv[9] = {0.0f};
@@ -1562,7 +1568,7 @@ static void dynamic_paint_set_init_color_tex_to_imseq_cb(void *__restrict userda
 
   /* collect all uvs */
   for (int j = 3; j--;) {
-    copy_v2_v2(&uv[j * 3], mloopuv[corner_tris[f_data->uv_p[i].tri_index][j]]);
+    copy_v2_v2(&uv[j * 3], uv_map[corner_tris[f_data->uv_p[i].tri_index][j]]);
   }
 
   /* interpolate final uv pos */
@@ -1584,11 +1590,11 @@ static void dynamic_paint_set_init_color_vcol_to_imseq_cb(
   const DynamicPaintSetInitColorData *data = static_cast<DynamicPaintSetInitColorData *>(userdata);
 
   const PaintSurfaceData *sData = data->surface->data;
-  PaintPoint *pPoint = (PaintPoint *)sData->type_data;
+  PaintPoint *pPoint = static_cast<PaintPoint *>(sData->type_data);
 
-  const blender::Span<int3> corner_tris = data->corner_tris;
-  const MLoopCol *mloopcol = data->mloopcol;
-  ImgSeqFormatData *f_data = (ImgSeqFormatData *)sData->format_data;
+  const Span<int3> corner_tris = data->corner_tris;
+  const Span<ColorGeometry4b> mloopcol = data->mloopcol;
+  ImgSeqFormatData *f_data = sData->format_data;
   const int samples = (data->surface->flags & MOD_DPAINT_ANTIALIAS) ? 5 : 1;
 
   const int tri_idx = f_data->uv_p[i].tri_index;
@@ -1597,7 +1603,8 @@ static void dynamic_paint_set_init_color_vcol_to_imseq_cb(
 
   /* collect color values */
   for (int j = 3; j--;) {
-    rgba_uchar_to_float(colors[j], (const uchar *)&mloopcol[corner_tris[tri_idx][j]].r);
+    rgba_uchar_to_float(colors[j],
+                        static_cast<const uchar *>(&mloopcol[corner_tris[tri_idx][j]].r));
   }
 
   /* interpolate final color */
@@ -1609,8 +1616,9 @@ static void dynamic_paint_set_init_color_vcol_to_imseq_cb(
 static void dynamicPaint_setInitialColor(const Scene * /*scene*/, DynamicPaintSurface *surface)
 {
   PaintSurfaceData *sData = surface->data;
-  PaintPoint *pPoint = (PaintPoint *)sData->type_data;
+  PaintPoint *pPoint = static_cast<PaintPoint *>(sData->type_data);
   Mesh *mesh = dynamicPaint_canvas_mesh_get(surface->canvas);
+  const bke::AttributeAccessor attributes = mesh->attributes();
 
   if (surface->type != MOD_DPAINT_SURFACE_T_PAINT) {
     return;
@@ -1631,22 +1639,20 @@ static void dynamicPaint_setInitialColor(const Scene * /*scene*/, DynamicPaintSu
   else if (surface->init_color_type == MOD_DPAINT_INITIAL_TEXTURE) {
     Tex *tex = surface->init_texture;
 
-    const blender::Span<int> corner_verts = mesh->corner_verts();
-    const blender::Span<int3> corner_tris = mesh->corner_tris();
-
-    char uvname[MAX_CUSTOMDATA_LAYER_NAME];
+    const Span<int> corner_verts = mesh->corner_verts();
+    const Span<int3> corner_tris = mesh->corner_tris();
 
     if (!tex) {
       return;
     }
 
     /* get uv map */
-    CustomData_validate_layer_name(
-        &mesh->corner_data, CD_PROP_FLOAT2, surface->init_layername, uvname);
-    const float(*mloopuv)[2] = static_cast<const float(*)[2]>(
-        CustomData_get_layer_named(&mesh->corner_data, CD_PROP_FLOAT2, uvname));
+    const StringRef uvname = mesh->uv_map_names().contains(surface->init_layername) ?
+                                 surface->init_layername :
+                                 mesh->active_uv_map_name();
+    const VArraySpan uv_map = *attributes.lookup<float2>(uvname, bke::AttrDomain::Corner);
 
-    if (!mloopuv) {
+    if (uv_map.is_empty()) {
       return;
     }
 
@@ -1659,7 +1665,7 @@ static void dynamicPaint_setInitialColor(const Scene * /*scene*/, DynamicPaintSu
       data.surface = surface;
       data.corner_verts = corner_verts;
       data.corner_tris = corner_tris;
-      data.mloopuv = mloopuv;
+      data.uv_map = uv_map;
       data.pool = pool;
 
       TaskParallelSettings settings;
@@ -1673,7 +1679,7 @@ static void dynamicPaint_setInitialColor(const Scene * /*scene*/, DynamicPaintSu
       DynamicPaintSetInitColorData data{};
       data.surface = surface;
       data.corner_tris = corner_tris;
-      data.mloopuv = mloopuv;
+      data.uv_map = uv_map;
 
       TaskParallelSettings settings;
       BLI_parallel_range_settings_defaults(&settings);
@@ -1687,22 +1693,22 @@ static void dynamicPaint_setInitialColor(const Scene * /*scene*/, DynamicPaintSu
 
     /* For vertex surface, just copy colors from #MLoopCol. */
     if (surface->format == MOD_DPAINT_SURFACE_F_VERTEX) {
-      const blender::Span<int> corner_verts = mesh->corner_verts();
-      const MLoopCol *col = static_cast<const MLoopCol *>(CustomData_get_layer_named(
-          &mesh->corner_data, CD_PROP_BYTE_COLOR, surface->init_layername));
-      if (!col) {
+      const Span<int> corner_verts = mesh->corner_verts();
+      const VArraySpan col = *attributes.lookup<ColorGeometry4b>(surface->init_layername,
+                                                                 bke::AttrDomain::Corner);
+      if (col.is_empty()) {
         return;
       }
 
       for (const int i : corner_verts.index_range()) {
-        rgba_uchar_to_float(pPoint[corner_verts[i]].color, (const uchar *)&col[i].r);
+        rgba_uchar_to_float(pPoint[corner_verts[i]].color, static_cast<const uchar *>(&col[i].r));
       }
     }
     else if (surface->format == MOD_DPAINT_SURFACE_F_IMAGESEQ) {
-      const blender::Span<int3> corner_tris = mesh->corner_tris();
-      const MLoopCol *col = static_cast<const MLoopCol *>(CustomData_get_layer_named(
-          &mesh->corner_data, CD_PROP_BYTE_COLOR, surface->init_layername));
-      if (!col) {
+      const Span<int3> corner_tris = mesh->corner_tris();
+      const VArraySpan col = *attributes.lookup<ColorGeometry4b>(surface->init_layername,
+                                                                 bke::AttrDomain::Corner);
+      if (col.is_empty()) {
         return;
       }
 
@@ -1766,7 +1772,7 @@ bool dynamicPaint_resetSurface(const Scene *scene, DynamicPaintSurface *surface)
   }
 
   /* allocate memory */
-  surface->data = MEM_cnew<PaintSurfaceData>(__func__);
+  surface->data = MEM_new_zeroed<PaintSurfaceData>(__func__);
   if (!surface->data) {
     return false;
   }
@@ -1800,14 +1806,14 @@ struct DynamicPaintModifierApplyData {
   const DynamicPaintSurface *surface;
   Object *ob;
 
-  blender::MutableSpan<blender::float3> vert_positions;
-  blender::Span<blender::float3> vert_normals;
-  blender::OffsetIndices<int> faces;
-  blender::Span<int> corner_verts;
+  MutableSpan<float3> vert_positions;
+  Span<float3> vert_normals;
+  OffsetIndices<int> faces;
+  Span<int> corner_verts;
 
   float (*fcolor)[4];
-  MLoopCol *mloopcol;
-  MLoopCol *mloopcol_wet;
+  MutableSpan<ColorGeometry4b> mloopcol;
+  MutableSpan<ColorGeometry4b> mloopcol_wet;
 };
 
 static void dynamic_paint_apply_surface_displace_cb(void *__restrict userdata,
@@ -1819,7 +1825,7 @@ static void dynamic_paint_apply_surface_displace_cb(void *__restrict userdata,
 
   const DynamicPaintSurface *surface = data->surface;
 
-  const float *value = (float *)surface->data->type_data;
+  const float *value = static_cast<float *>(surface->data->type_data);
   const float val = value[i] * surface->disp_factor;
 
   madd_v3_v3fl(data->vert_positions[i], data->vert_normals[i], -val);
@@ -1856,8 +1862,8 @@ static void dynamic_paint_apply_surface_vpaint_blend_cb(void *__restrict userdat
   const DynamicPaintModifierApplyData *data = static_cast<DynamicPaintModifierApplyData *>(
       userdata);
 
-  PaintPoint *pPoint = (PaintPoint *)data->surface->data->type_data;
-  float(*fcolor)[4] = data->fcolor;
+  PaintPoint *pPoint = static_cast<PaintPoint *>(data->surface->data->type_data);
+  float (*fcolor)[4] = data->fcolor;
 
   /* blend dry and wet layer */
   blendColors(
@@ -1871,25 +1877,25 @@ static void dynamic_paint_apply_surface_vpaint_cb(void *__restrict userdata,
   const DynamicPaintModifierApplyData *data = static_cast<DynamicPaintModifierApplyData *>(
       userdata);
 
-  const blender::Span<int> corner_verts = data->corner_verts;
+  const Span<int> corner_verts = data->corner_verts;
 
   const DynamicPaintSurface *surface = data->surface;
-  PaintPoint *pPoint = (PaintPoint *)surface->data->type_data;
-  float(*fcolor)[4] = data->fcolor;
+  PaintPoint *pPoint = static_cast<PaintPoint *>(surface->data->type_data);
+  float (*fcolor)[4] = data->fcolor;
 
-  MLoopCol *mloopcol = data->mloopcol;
-  MLoopCol *mloopcol_wet = data->mloopcol_wet;
+  MutableSpan<ColorGeometry4b> mloopcol = data->mloopcol;
+  MutableSpan<ColorGeometry4b> mloopcol_wet = data->mloopcol_wet;
 
   for (const int l_index : data->faces[p_index]) {
     const int v_index = corner_verts[l_index];
 
     /* save layer data to output layer */
     /* apply color */
-    if (mloopcol) {
-      rgba_float_to_uchar((uchar *)&mloopcol[l_index].r, fcolor[v_index]);
+    if (!mloopcol.is_empty()) {
+      rgba_float_to_uchar(mloopcol[l_index], fcolor[v_index]);
     }
     /* apply wetness */
-    if (mloopcol_wet) {
+    if (!mloopcol_wet.is_empty()) {
       const char c = unit_float_to_uchar_clamp(pPoint[v_index].wetness);
       mloopcol_wet[l_index].r = c;
       mloopcol_wet[l_index].g = c;
@@ -1906,7 +1912,7 @@ static void dynamic_paint_apply_surface_wave_cb(void *__restrict userdata,
   const DynamicPaintModifierApplyData *data = static_cast<DynamicPaintModifierApplyData *>(
       userdata);
 
-  PaintWavePoint *wPoint = (PaintWavePoint *)data->surface->data->type_data;
+  PaintWavePoint *wPoint = static_cast<PaintWavePoint *>(data->surface->data->type_data);
 
   madd_v3_v3fl(data->vert_positions[i], data->vert_normals[i], wPoint[i].height);
 }
@@ -1916,7 +1922,8 @@ static void dynamic_paint_apply_surface_wave_cb(void *__restrict userdata,
  */
 static Mesh *dynamicPaint_Modifier_apply(DynamicPaintModifierData *pmd, Object *ob, Mesh *mesh)
 {
-  Mesh *result = BKE_mesh_copy_for_eval(mesh);
+  using namespace blender::bke;
+  Mesh *result = BKE_mesh_copy_for_eval(*mesh);
 
   if (pmd->canvas && !(pmd->canvas->flags & MOD_DPAINT_BAKING) &&
       pmd->type == MOD_DYNAMICPAINT_TYPE_CANVAS)
@@ -1925,9 +1932,7 @@ static Mesh *dynamicPaint_Modifier_apply(DynamicPaintModifierData *pmd, Object *
     DynamicPaintSurface *surface;
 
     /* loop through surfaces */
-    for (surface = static_cast<DynamicPaintSurface *>(pmd->canvas->surfaces.first); surface;
-         surface = surface->next)
-    {
+    for (surface = pmd->canvas->surfaces.first(); surface; surface = surface->next) {
       PaintSurfaceData *sData = surface->data;
 
       if (surface->format != MOD_DPAINT_SURFACE_F_IMAGESEQ && sData) {
@@ -1940,12 +1945,12 @@ static Mesh *dynamicPaint_Modifier_apply(DynamicPaintModifierData *pmd, Object *
 
           /* vertex color paint */
           if (surface->type == MOD_DPAINT_SURFACE_T_PAINT) {
-            const blender::OffsetIndices faces = result->faces();
-            const blender::Span<int> corner_verts = result->corner_verts();
+            const OffsetIndices faces = result->faces();
+            const Span<int> corner_verts = result->corner_verts();
 
             /* paint is stored on dry and wet layers, so mix final color first */
-            float(*fcolor)[4] = static_cast<float(*)[4]>(
-                MEM_callocN(sizeof(*fcolor) * sData->total_points, "Temp paint color"));
+            float (*fcolor)[4] = MEM_new_array_zeroed<float[4]>(sData->total_points,
+                                                                "Temp paint color");
 
             DynamicPaintModifierApplyData data{};
             data.surface = surface;
@@ -1962,68 +1967,64 @@ static Mesh *dynamicPaint_Modifier_apply(DynamicPaintModifierData *pmd, Object *
                                       &settings);
             }
 
+            MutableAttributeAccessor attributes = result->attributes_for_write();
+
             /* paint layer */
-            MLoopCol *mloopcol = static_cast<MLoopCol *>(
-                CustomData_get_layer_named_for_write(&result->corner_data,
-                                                     CD_PROP_BYTE_COLOR,
-                                                     surface->output_name,
-                                                     result->corners_num));
+            SpanAttributeWriter<ColorGeometry4b> mloopcol;
+            if (attributes.lookup_meta_data(surface->output_name) ==
+                AttributeMetaData{AttrDomain::Corner, AttrType::ColorByte})
+            {
+              mloopcol = attributes.lookup_for_write_span<ColorGeometry4b>(surface->output_name);
+            }
             /* if output layer is lost from a constructive modifier, re-add it */
             if (!mloopcol && dynamicPaint_outputLayerExists(surface, ob, 0)) {
-              mloopcol = static_cast<MLoopCol *>(CustomData_add_layer_named(&result->corner_data,
-                                                                            CD_PROP_BYTE_COLOR,
-                                                                            CD_SET_DEFAULT,
-                                                                            corner_verts.size(),
-                                                                            surface->output_name));
+              mloopcol = attributes.lookup_or_add_for_write_span<ColorGeometry4b>(
+                  surface->output_name, AttrDomain::Corner);
             }
 
-            /* wet layer */
-            MLoopCol *mloopcol_wet = static_cast<MLoopCol *>(
-                CustomData_get_layer_named_for_write(&result->corner_data,
-                                                     CD_PROP_BYTE_COLOR,
-                                                     surface->output_name2,
-                                                     result->corners_num));
+            SpanAttributeWriter<ColorGeometry4b> mloopcol_wet;
+            if (attributes.lookup_meta_data(surface->output_name2) ==
+                AttributeMetaData{AttrDomain::Corner, AttrType::ColorByte})
+            {
+              mloopcol_wet = attributes.lookup_for_write_span<ColorGeometry4b>(
+                  surface->output_name2);
+            }
             /* if output layer is lost from a constructive modifier, re-add it */
             if (!mloopcol_wet && dynamicPaint_outputLayerExists(surface, ob, 1)) {
-              mloopcol_wet = static_cast<MLoopCol *>(
-                  CustomData_add_layer_named(&result->corner_data,
-                                             CD_PROP_BYTE_COLOR,
-                                             CD_SET_DEFAULT,
-                                             corner_verts.size(),
-                                             surface->output_name2));
+              mloopcol_wet = attributes.lookup_or_add_for_write_span<ColorGeometry4b>(
+                  surface->output_name2, AttrDomain::Corner);
             }
 
-            data.ob = ob;
-            data.corner_verts = corner_verts;
-            data.faces = faces;
-            data.mloopcol = mloopcol;
-            data.mloopcol_wet = mloopcol_wet;
+            if (mloopcol || mloopcol_wet) {
+              data.ob = ob;
+              data.corner_verts = corner_verts;
+              data.faces = faces;
+              data.mloopcol = mloopcol.span;
+              data.mloopcol_wet = mloopcol_wet.span;
 
-            {
-              TaskParallelSettings settings;
-              BLI_parallel_range_settings_defaults(&settings);
-              settings.use_threading = (faces.size() > 1000);
-              BLI_task_parallel_range(
-                  0, faces.size(), &data, dynamic_paint_apply_surface_vpaint_cb, &settings);
+              {
+                TaskParallelSettings settings;
+                BLI_parallel_range_settings_defaults(&settings);
+                settings.use_threading = (faces.size() > 1000);
+                BLI_task_parallel_range(
+                    0, faces.size(), &data, dynamic_paint_apply_surface_vpaint_cb, &settings);
+              }
+
+              mloopcol.finish();
+              mloopcol_wet.finish();
             }
-
-            MEM_freeN(fcolor);
+            MEM_delete(fcolor);
           }
           /* vertex group paint */
           else if (surface->type == MOD_DPAINT_SURFACE_T_WEIGHT) {
             int defgrp_index = BKE_object_defgroup_name_index(ob, surface->output_name);
-            MDeformVert *dvert = static_cast<MDeformVert *>(CustomData_get_layer_for_write(
-                &result->vert_data, CD_MDEFORMVERT, result->verts_num));
-            float *weight = (float *)sData->type_data;
+            float *weight = static_cast<float *>(sData->type_data);
 
             /* apply weights into a vertex group, if doesn't exists add a new layer */
-            if (defgrp_index != -1 && !dvert && (surface->output_name[0] != '\0')) {
-              dvert = static_cast<MDeformVert *>(CustomData_add_layer(
-                  &result->vert_data, CD_MDEFORMVERT, CD_SET_DEFAULT, sData->total_points));
-            }
-            if (defgrp_index != -1 && dvert) {
+            MutableSpan<MDeformVert> dverts = result->deform_verts_for_write();
+            if (defgrp_index != -1) {
               for (int i = 0; i < sData->total_points; i++) {
-                MDeformVert *dv = &dvert[i];
+                MDeformVert *dv = &dverts[i];
                 MDeformWeight *def_weight = BKE_defvert_find_index(dv, defgrp_index);
 
                 /* skip if weight value is 0 and no existing weight is found */
@@ -2066,10 +2067,12 @@ static Mesh *dynamicPaint_Modifier_apply(DynamicPaintModifierData *pmd, Object *
   /* make a copy of mesh to use as brush data */
   else if (pmd->brush && pmd->type == MOD_DYNAMICPAINT_TYPE_BRUSH) {
     DynamicPaintRuntime *runtime_data = dynamicPaint_Modifier_runtime_ensure(pmd);
+    BLI_assert(runtime_data != nullptr);
+    std::lock_guard lock(runtime_data->brush_mutex);
     if (runtime_data->brush_mesh != nullptr) {
       BKE_id_free(nullptr, runtime_data->brush_mesh);
     }
-    runtime_data->brush_mesh = BKE_mesh_copy_for_eval(result);
+    runtime_data->brush_mesh = BKE_mesh_copy_for_eval(*result);
   }
 
   return result;
@@ -2090,7 +2093,7 @@ static void canvas_copyMesh(DynamicPaintCanvasSettings *canvas, Mesh *mesh)
     BKE_id_free(nullptr, runtime->canvas_mesh);
   }
 
-  runtime->canvas_mesh = BKE_mesh_copy_for_eval(mesh);
+  runtime->canvas_mesh = BKE_mesh_copy_for_eval(*mesh);
 }
 
 /*
@@ -2101,7 +2104,7 @@ static void dynamicPaint_frameUpdate(
 {
   if (pmd->canvas) {
     DynamicPaintCanvasSettings *canvas = pmd->canvas;
-    DynamicPaintSurface *surface = static_cast<DynamicPaintSurface *>(canvas->surfaces.first);
+    DynamicPaintSurface *surface = canvas->surfaces.first();
 
     /* update evaluated-mesh copy */
     canvas_copyMesh(canvas, mesh);
@@ -2113,7 +2116,7 @@ static void dynamicPaint_frameUpdate(
 
     /* loop through surfaces */
     for (; surface; surface = surface->next) {
-      int current_frame = int(scene->r.cfra);
+      int current_frame = scene->r.cfra;
       bool no_surface_data;
 
       /* free bake data if not required anymore */
@@ -2136,7 +2139,7 @@ static void dynamicPaint_frameUpdate(
       CLAMP(current_frame, surface->start_frame, surface->end_frame);
 
       if (no_surface_data || current_frame != surface->current_frame ||
-          int(scene->r.cfra) == surface->start_frame)
+          scene->r.cfra == surface->start_frame)
       {
         PointCache *cache = surface->pointcache;
         PTCacheID pid;
@@ -2149,18 +2152,17 @@ static void dynamicPaint_frameUpdate(
         BKE_ptcache_id_time(&pid, scene, float(scene->r.cfra), nullptr, nullptr, nullptr);
 
         /* reset non-baked cache at first frame */
-        if (int(scene->r.cfra) == surface->start_frame && !(cache->flag & PTCACHE_BAKED)) {
+        if (scene->r.cfra == surface->start_frame && !(cache->flag & PTCACHE_BAKED)) {
           cache->flag |= PTCACHE_REDO_NEEDED;
           BKE_ptcache_id_reset(scene, &pid, PTCACHE_RESET_OUTDATED);
           cache->flag &= ~PTCACHE_REDO_NEEDED;
         }
 
         /* try to read from cache */
-        bool can_simulate = (int(scene->r.cfra) == current_frame) &&
-                            !(cache->flag & PTCACHE_BAKED);
+        bool can_simulate = (scene->r.cfra == current_frame) && !(cache->flag & PTCACHE_BAKED);
 
         if (BKE_ptcache_read(&pid, float(scene->r.cfra), can_simulate)) {
-          BKE_ptcache_validate(cache, int(scene->r.cfra));
+          BKE_ptcache_validate(cache, scene->r.cfra);
         }
         /* if read failed and we're on surface range do recalculate */
         else if (can_simulate) {
@@ -2201,7 +2203,16 @@ Mesh *dynamicPaint_Modifier_do(
 /* Create a surface for uv image sequence format. */
 #define JITTER_SAMPLES \
   { \
-    0.0f, 0.0f, -0.2f, -0.4f, 0.2f, 0.4f, 0.4f, -0.2f, -0.4f, 0.3f, \
+      0.0f, \
+      0.0f, \
+      -0.2f, \
+      -0.4f, \
+      0.2f, \
+      0.4f, \
+      0.4f, \
+      -0.2f, \
+      -0.4f, \
+      0.3f, \
   }
 
 struct DynamicPaintCreateUVSurfaceData {
@@ -2210,9 +2221,9 @@ struct DynamicPaintCreateUVSurfaceData {
   PaintUVPoint *tempPoints;
   Vec3f *tempWeights;
 
-  blender::Span<int3> corner_tris;
-  const float (*mloopuv)[2];
-  blender::Span<int> corner_verts;
+  Span<int3> corner_tris;
+  Span<float2> uv_map;
+  Span<int> corner_verts;
 
   const Bounds2D *faceBB;
   uint32_t *active_points;
@@ -2229,9 +2240,9 @@ static void dynamic_paint_create_uv_surface_direct_cb(void *__restrict userdata,
   PaintUVPoint *tempPoints = data->tempPoints;
   Vec3f *tempWeights = data->tempWeights;
 
-  const blender::Span<int3> corner_tris = data->corner_tris;
-  const float(*mloopuv)[2] = data->mloopuv;
-  const blender::Span<int> corner_verts = data->corner_verts;
+  const Span<int3> corner_tris = data->corner_tris;
+  const Span<float2> uv_map = data->uv_map;
+  const Span<int> corner_verts = data->corner_verts;
 
   const Bounds2D *faceBB = data->faceBB;
 
@@ -2283,9 +2294,9 @@ static void dynamic_paint_create_uv_surface_direct_cb(void *__restrict userdata,
           continue;
         }
 
-        const float *uv1 = mloopuv[corner_tris[i][0]];
-        const float *uv2 = mloopuv[corner_tris[i][1]];
-        const float *uv3 = mloopuv[corner_tris[i][2]];
+        const float *uv1 = uv_map[corner_tris[i][0]];
+        const float *uv2 = uv_map[corner_tris[i][1]];
+        const float *uv3 = uv_map[corner_tris[i][2]];
 
         /* If point is inside the face */
         if (isect_point_tri_v2(point[sample], uv1, uv2, uv3) != 0) {
@@ -2326,9 +2337,9 @@ static void dynamic_paint_create_uv_surface_neighbor_cb(void *__restrict userdat
   PaintUVPoint *tempPoints = data->tempPoints;
   Vec3f *tempWeights = data->tempWeights;
 
-  const blender::Span<int3> corner_tris = data->corner_tris;
-  const float(*mloopuv)[2] = data->mloopuv;
-  const blender::Span<int> corner_verts = data->corner_verts;
+  const Span<int3> corner_tris = data->corner_tris;
+  const Span<float2> uv_map = data->uv_map;
+  const Span<int> corner_verts = data->corner_verts;
 
   uint32_t *active_points = data->active_points;
 
@@ -2368,9 +2379,9 @@ static void dynamic_paint_create_uv_surface_neighbor_cb(void *__restrict userdat
             if (tempPoints[ind].neighbor_pixel == -1 && tempPoints[ind].tri_index != -1) {
               float uv[2];
               const int i = tempPoints[ind].tri_index;
-              const float *uv1 = mloopuv[corner_tris[i][0]];
-              const float *uv2 = mloopuv[corner_tris[i][1]];
-              const float *uv3 = mloopuv[corner_tris[i][2]];
+              const float *uv1 = uv_map[corner_tris[i][0]];
+              const float *uv2 = uv_map[corner_tris[i][1]];
+              const float *uv3 = uv_map[corner_tris[i][2]];
 
               /* tri index */
               /* There is a low possibility of actually having a neighbor point which tri is
@@ -2381,7 +2392,7 @@ static void dynamic_paint_create_uv_surface_neighbor_cb(void *__restrict userdat
                * to non--1 *before* its tri_index is set (i.e. that it cannot be used a neighbor).
                */
               tPoint->neighbor_pixel = ind - 1;
-              atomic_add_and_fetch_uint32(&tPoint->neighbor_pixel, 1);
+              std::atomic_ref(tPoint->neighbor_pixel).fetch_add(1);
               tPoint->tri_index = i;
 
               /* Now calculate pixel data for this pixel as it was on face surface */
@@ -2406,15 +2417,15 @@ static void dynamic_paint_create_uv_surface_neighbor_cb(void *__restrict userdat
 
     /* Increase the final number of active surface points if relevant. */
     if (tPoint->tri_index != -1) {
-      atomic_add_and_fetch_uint32(active_points, 1);
+      std::atomic_ref(*active_points).fetch_add(1);
     }
   }
 }
 
 #undef JITTER_SAMPLES
 
-static float dist_squared_to_corner_tris_uv_edges(const blender::Span<int3> corner_tris,
-                                                  const float (*mloopuv)[2],
+static float dist_squared_to_corner_tris_uv_edges(const Span<int3> corner_tris,
+                                                  const Span<float2> uv_map,
                                                   int tri_index,
                                                   const float point[2])
 {
@@ -2425,12 +2436,10 @@ static float dist_squared_to_corner_tris_uv_edges(const blender::Span<int3> corn
   for (int i = 0; i < 3; i++) {
     const float dist_squared = dist_squared_to_line_segment_v2(
         point,
-        mloopuv[corner_tris[tri_index][(i + 0)]],
-        mloopuv[corner_tris[tri_index][(i + 1) % 3]]);
+        uv_map[corner_tris[tri_index][(i + 0)]],
+        uv_map[corner_tris[tri_index][(i + 1) % 3]]);
 
-    if (dist_squared < min_distance) {
-      min_distance = dist_squared;
-    }
+    min_distance = std::min(dist_squared, min_distance);
   }
 
   return min_distance;
@@ -2467,7 +2476,7 @@ static int dynamic_paint_find_neighbor_pixel(const DynamicPaintCreateUVSurfaceDa
 {
   /* NOTE: Current method only uses face edges to detect neighboring pixels.
    *       -> It doesn't always lead to the optimum pixel but is accurate enough
-   *          and faster/simpler than including possible face tip point links)
+   *          and faster/simpler than including possible face tip point links.
    */
 
   /* shift position by given n_index */
@@ -2536,9 +2545,9 @@ static void dynamic_paint_find_island_border(const DynamicPaintCreateUVSurfaceDa
                                              int in_edge,
                                              int depth)
 {
-  const blender::Span<int> corner_verts = data->corner_verts;
-  const blender::Span<int3> corner_tris = data->corner_tris;
-  const float(*mloopuv)[2] = data->mloopuv;
+  const Span<int> corner_verts = data->corner_verts;
+  const Span<int3> corner_tris = data->corner_tris;
+  const Span<float2> uv_map = data->uv_map;
 
   const int3 loop_idx = corner_tris[tri_index];
 
@@ -2551,9 +2560,9 @@ static void dynamic_paint_find_island_border(const DynamicPaintCreateUVSurfaceDa
 
     float uv0[2], uv1[2], uv2[2];
 
-    copy_v2_v2(uv0, mloopuv[loop_idx[(edge_idx + 0)]]);
-    copy_v2_v2(uv1, mloopuv[loop_idx[(edge_idx + 1) % 3]]);
-    copy_v2_v2(uv2, mloopuv[loop_idx[(edge_idx + 2) % 3]]);
+    copy_v2_v2(uv0, uv_map[loop_idx[(edge_idx + 0)]]);
+    copy_v2_v2(uv1, uv_map[loop_idx[(edge_idx + 1) % 3]]);
+    copy_v2_v2(uv2, uv_map[loop_idx[(edge_idx + 2) % 3]]);
 
     /* Verify the target point is on the opposite side of the edge from the third triangle
      * vertex, to ensure that we always move closer to the goal point. */
@@ -2604,13 +2613,13 @@ static void dynamic_paint_find_island_border(const DynamicPaintCreateUVSurfaceDa
         /* Allow for swapped vertex order */
         if (overt0 == vert0 && overt1 == vert1) {
           found_other = true;
-          copy_v2_v2(ouv0, mloopuv[other_tri[(j + 0)]]);
-          copy_v2_v2(ouv1, mloopuv[other_tri[(j + 1) % 3]]);
+          copy_v2_v2(ouv0, uv_map[other_tri[(j + 0)]]);
+          copy_v2_v2(ouv1, uv_map[other_tri[(j + 1) % 3]]);
         }
         else if (overt0 == vert1 && overt1 == vert0) {
           found_other = true;
-          copy_v2_v2(ouv1, mloopuv[other_tri[(j + 0)]]);
-          copy_v2_v2(ouv0, mloopuv[other_tri[(j + 1) % 3]]);
+          copy_v2_v2(ouv1, uv_map[other_tri[(j + 0)]]);
+          copy_v2_v2(ouv0, uv_map[other_tri[(j + 1) % 3]]);
         }
 
         if (found_other) {
@@ -2697,7 +2706,7 @@ static void dynamic_paint_find_island_border(const DynamicPaintCreateUVSurfaceDa
       const float final_pt[2] = {((final_index % w) + 0.5f) / w, ((final_index / w) + 0.5f) / h};
       const float threshold = square_f(0.7f) / (w * h);
 
-      if (dist_squared_to_corner_tris_uv_edges(corner_tris, mloopuv, final_tri_index, final_pt) >
+      if (dist_squared_to_corner_tris_uv_edges(corner_tris, uv_map, final_tri_index, final_pt) >
           threshold)
       {
         continue;
@@ -2726,10 +2735,8 @@ static bool dynamicPaint_pointHasNeighbor(PaintAdjData *ed, int index, int neigh
  * I.e. if A is neighbor of B, B is neighbor of A. */
 static bool dynamicPaint_symmetrizeAdjData(PaintAdjData *ed, int active_points)
 {
-  int *new_n_index = static_cast<int *>(
-      MEM_callocN(sizeof(int) * active_points, "Surface Adj Index"));
-  int *new_n_num = static_cast<int *>(
-      MEM_callocN(sizeof(int) * active_points, "Surface Adj Counts"));
+  int *new_n_index = MEM_new_array_zeroed<int>(active_points, "Surface Adj Index");
+  int *new_n_num = MEM_new_array_zeroed<int>(active_points, "Surface Adj Counts");
 
   if (new_n_num && new_n_index) {
     /* Count symmetrized neighbors */
@@ -2758,8 +2765,7 @@ static bool dynamicPaint_symmetrizeAdjData(PaintAdjData *ed, int active_points)
     }
 
     /* Allocate a new target map */
-    int *new_n_target = static_cast<int *>(
-        MEM_callocN(sizeof(int) * total_targets, "Surface Adj Targets"));
+    int *new_n_target = MEM_new_array_zeroed<int>(total_targets, "Surface Adj Targets");
 
     if (new_n_target) {
       /* Copy existing neighbors to the new map */
@@ -2795,13 +2801,13 @@ static bool dynamicPaint_symmetrizeAdjData(PaintAdjData *ed, int active_points)
       }
 
       /* Swap maps */
-      MEM_freeN(ed->n_target);
+      MEM_delete(ed->n_target);
       ed->n_target = new_n_target;
 
-      MEM_freeN(ed->n_index);
+      MEM_delete(ed->n_index);
       ed->n_index = new_n_index;
 
-      MEM_freeN(ed->n_num);
+      MEM_delete(ed->n_num);
       ed->n_num = new_n_num;
 
       ed->total_targets = total_targets;
@@ -2810,10 +2816,10 @@ static bool dynamicPaint_symmetrizeAdjData(PaintAdjData *ed, int active_points)
   }
 
   if (new_n_index) {
-    MEM_freeN(new_n_index);
+    MEM_delete(new_n_index);
   }
   if (new_n_num) {
-    MEM_freeN(new_n_num);
+    MEM_delete(new_n_num);
   }
 
   return false;
@@ -2826,7 +2832,6 @@ int dynamicPaint_createUVSurface(Scene *scene,
 {
   /* Anti-alias jitter point relative coords. */
   const int aa_samples = (surface->flags & MOD_DPAINT_ANTIALIAS) ? 5 : 1;
-  char uvname[MAX_CUSTOMDATA_LAYER_NAME];
   uint32_t active_points = 0;
   bool error = false;
 
@@ -2836,7 +2841,7 @@ int dynamicPaint_createUVSurface(Scene *scene,
 
   PaintUVPoint *tempPoints = nullptr;
   Vec3f *tempWeights = nullptr;
-  const float(*mloopuv)[2] = nullptr;
+  VArraySpan<float2> uv_map;
 
   Bounds2D *faceBB = nullptr;
   int *final_index;
@@ -2851,19 +2856,21 @@ int dynamicPaint_createUVSurface(Scene *scene,
     return setError(canvas, N_("Cannot bake non-'image sequence' formats"));
   }
 
-  const blender::Span<int> corner_verts = mesh->corner_verts();
-  const blender::Span<int3> corner_tris = mesh->corner_tris();
+  const Span<int> corner_verts = mesh->corner_verts();
+  const Span<int3> corner_tris = mesh->corner_tris();
 
   /* get uv map */
-  if (CustomData_has_layer(&mesh->corner_data, CD_PROP_FLOAT2)) {
-    CustomData_validate_layer_name(
-        &mesh->corner_data, CD_PROP_FLOAT2, surface->uvlayer_name, uvname);
-    mloopuv = static_cast<const float(*)[2]>(
-        CustomData_get_layer_named(&mesh->corner_data, CD_PROP_FLOAT2, uvname));
+  const VectorSet<StringRefNull> uv_map_names = mesh->uv_map_names();
+  if (!uv_map_names.is_empty()) {
+    const StringRef uvname = uv_map_names.contains(surface->uvlayer_name) ?
+                                 surface->uvlayer_name :
+                                 mesh->active_uv_map_name();
+    const bke::AttributeAccessor attributes = mesh->attributes();
+    uv_map = *attributes.lookup<float2>(uvname, bke::AttrDomain::Corner);
   }
 
   /* Check for validity */
-  if (!mloopuv) {
+  if (uv_map.is_empty()) {
     return setError(canvas, N_("No UV data on canvas"));
   }
   if (surface->image_resolution < 16 || surface->image_resolution > 8192) {
@@ -2876,32 +2883,30 @@ int dynamicPaint_createUVSurface(Scene *scene,
   /*
    * Start generating the surface
    */
-  CLOG_INFO(
-      &LOG, 1, "Preparing UV surface of %ix%i pixels and %i tris.", w, h, int(corner_tris.size()));
+  CLOG_DEBUG(
+      &LOG, "Preparing UV surface of %ix%i pixels and %i tris.", w, h, int(corner_tris.size()));
 
   /* Init data struct */
   if (surface->data) {
     dynamicPaint_freeSurfaceData(surface);
   }
-  sData = surface->data = MEM_cnew<PaintSurfaceData>(__func__);
+  sData = surface->data = MEM_new_zeroed<PaintSurfaceData>(__func__);
   if (!surface->data) {
     return setError(canvas, N_("Not enough free memory"));
   }
 
-  tempPoints = static_cast<PaintUVPoint *>(
-      MEM_callocN(w * h * sizeof(*tempPoints), "Temp PaintUVPoint"));
+  tempPoints = MEM_new_array_zeroed<PaintUVPoint>(size_t(w) * size_t(h), "Temp PaintUVPoint");
   if (!tempPoints) {
     error = true;
   }
 
-  final_index = static_cast<int *>(
-      MEM_callocN(w * h * sizeof(*final_index), "Temp UV Final Indexes"));
+  final_index = MEM_new_array_zeroed<int>(size_t(w) * size_t(h), "Temp UV Final Indexes");
   if (!final_index) {
     error = true;
   }
 
-  tempWeights = static_cast<Vec3f *>(
-      MEM_mallocN(w * h * aa_samples * sizeof(*tempWeights), "Temp bWeights"));
+  tempWeights = MEM_new_array_uninitialized<Vec3f>(size_t(w) * size_t(h) * size_t(aa_samples),
+                                                   "Temp bWeights");
   if (!tempWeights) {
     error = true;
   }
@@ -2911,8 +2916,7 @@ int dynamicPaint_createUVSurface(Scene *scene,
    * the pixel-inside-a-face search.
    */
   if (!error) {
-    faceBB = static_cast<Bounds2D *>(
-        MEM_malloc_arrayN(corner_tris.size(), sizeof(*faceBB), "MPCanvasFaceBB"));
+    faceBB = MEM_new_array_uninitialized<Bounds2D>(size_t(corner_tris.size()), "MPCanvasFaceBB");
     if (!faceBB) {
       error = true;
     }
@@ -2923,11 +2927,11 @@ int dynamicPaint_createUVSurface(Scene *scene,
 
   if (!error) {
     for (const int i : corner_tris.index_range()) {
-      copy_v2_v2(faceBB[i].min, mloopuv[corner_tris[i][0]]);
-      copy_v2_v2(faceBB[i].max, mloopuv[corner_tris[i][0]]);
+      copy_v2_v2(faceBB[i].min, uv_map[corner_tris[i][0]]);
+      copy_v2_v2(faceBB[i].max, uv_map[corner_tris[i][0]]);
 
       for (int j = 1; j < 3; j++) {
-        minmax_v2v2_v2(faceBB[i].min, faceBB[i].max, mloopuv[corner_tris[i][j]]);
+        minmax_v2v2_v2(faceBB[i].min, faceBB[i].max, uv_map[corner_tris[i][j]]);
       }
     }
 
@@ -2940,7 +2944,7 @@ int dynamicPaint_createUVSurface(Scene *scene,
     data.tempPoints = tempPoints;
     data.tempWeights = tempWeights;
     data.corner_tris = corner_tris;
-    data.mloopuv = mloopuv;
+    data.uv_map = uv_map;
     data.corner_verts = corner_verts;
     data.faceBB = faceBB;
 
@@ -3040,8 +3044,8 @@ int dynamicPaint_createUVSurface(Scene *scene,
           }
         }
 
-        MEM_freeN(vert_to_tri_map);
-        MEM_freeN(vert_to_tri_map_mem);
+        MEM_delete(vert_to_tri_map);
+        MEM_delete(vert_to_tri_map_mem);
 
         /* Make neighbors symmetric */
         if (!dynamicPaint_symmetrizeAdjData(ed, active_points)) {
@@ -3049,8 +3053,7 @@ int dynamicPaint_createUVSurface(Scene *scene,
         }
 
         /* Create a list of border pixels */
-        ed->border = static_cast<int *>(
-            MEM_callocN(sizeof(int) * total_border, "Border Pixel Index"));
+        ed->border = MEM_new_array_zeroed<int>(total_border, "Border Pixel Index");
 
         if (ed->border) {
           ed->total_border = total_border;
@@ -3067,7 +3070,7 @@ int dynamicPaint_createUVSurface(Scene *scene,
          * For debug, write a dump of adjacency data to a file.
          * ----------------------------------------------------------------- */
         FILE *dump_file = fopen("dynpaint-adj-data.txt", "w");
-        int *tmp = MEM_callocN(sizeof(int) * active_points, "tmp");
+        int *tmp = MEM_new_array_zeroed<int>(active_points, "tmp");
         for (int ty = 0; ty < h; ty++) {
           for (int tx = 0; tx < w; tx++) {
             const int index = tx + w * ty;
@@ -3100,7 +3103,7 @@ int dynamicPaint_createUVSurface(Scene *scene,
             }
           }
         }
-        MEM_freeN(tmp);
+        MEM_delete(tmp);
         fclose(dump_file);
 #endif
       }
@@ -3110,12 +3113,11 @@ int dynamicPaint_createUVSurface(Scene *scene,
     *do_update = true;
 
     /* Create final surface data without inactive points */
-    ImgSeqFormatData *f_data = MEM_cnew<ImgSeqFormatData>(__func__);
+    ImgSeqFormatData *f_data = MEM_new_zeroed<ImgSeqFormatData>(__func__);
     if (f_data) {
-      f_data->uv_p = static_cast<PaintUVPoint *>(
-          MEM_callocN(active_points * sizeof(*f_data->uv_p), "PaintUVPoint"));
-      f_data->barycentricWeights = static_cast<Vec3f *>(MEM_callocN(
-          active_points * aa_samples * sizeof(*f_data->barycentricWeights), "PaintUVPoint"));
+      f_data->uv_p = MEM_new_array_zeroed<PaintUVPoint>(active_points, "PaintUVPoint");
+      f_data->barycentricWeights = MEM_new_array_zeroed<Vec3f>(active_points * size_t(aa_samples),
+                                                               "PaintUVPoint");
 
       if (!f_data->uv_p || !f_data->barycentricWeights) {
         error = true;
@@ -3129,12 +3131,12 @@ int dynamicPaint_createUVSurface(Scene *scene,
     if (error) {
       if (f_data) {
         if (f_data->uv_p) {
-          MEM_freeN(f_data->uv_p);
+          MEM_delete(f_data->uv_p);
         }
         if (f_data->barycentricWeights) {
-          MEM_freeN(f_data->barycentricWeights);
+          MEM_delete(f_data->barycentricWeights);
         }
-        MEM_freeN(f_data);
+        MEM_delete(f_data);
       }
       sData->total_points = 0;
     }
@@ -3158,16 +3160,16 @@ int dynamicPaint_createUVSurface(Scene *scene,
   }
 
   if (faceBB) {
-    MEM_freeN(faceBB);
+    MEM_delete(faceBB);
   }
   if (tempPoints) {
-    MEM_freeN(tempPoints);
+    MEM_delete(tempPoints);
   }
   if (tempWeights) {
-    MEM_freeN(tempWeights);
+    MEM_delete(tempWeights);
   }
   if (final_index) {
-    MEM_freeN(final_index);
+    MEM_delete(final_index);
   }
 
   /* Init surface type data */
@@ -3179,7 +3181,7 @@ int dynamicPaint_createUVSurface(Scene *scene,
      * For debug, output pixel statuses to the color map
      * ----------------------------------------------------------------- */
     for (index = 0; index < sData->total_points; index++) {
-      ImgSeqFormatData *f_data = (ImgSeqFormatData *)sData->format_data;
+      ImgSeqFormatData *f_data = sData->format_data;
       PaintUVPoint *uvPoint = &((PaintUVPoint *)f_data->uv_p)[index];
       PaintPoint *pPoint = &((PaintPoint *)sData->type_data)[index];
       pPoint->alpha = 1.0f;
@@ -3211,7 +3213,7 @@ int dynamicPaint_createUVSurface(Scene *scene,
  */
 struct DynamicPaintOutputSurfaceImageData {
   const DynamicPaintSurface *surface;
-  ImBuf *ibuf;
+  float *ibuf_float_data;
 };
 
 static void dynamic_paint_output_surface_image_paint_cb(void *__restrict userdata,
@@ -3222,22 +3224,21 @@ static void dynamic_paint_output_surface_image_paint_cb(void *__restrict userdat
       static_cast<const DynamicPaintOutputSurfaceImageData *>(userdata);
 
   const DynamicPaintSurface *surface = data->surface;
-  const PaintPoint *point = &((PaintPoint *)surface->data->type_data)[index];
+  const PaintPoint *point = &(static_cast<PaintPoint *>(surface->data->type_data))[index];
 
-  ImBuf *ibuf = data->ibuf;
   /* image buffer position */
-  const int pos = ((ImgSeqFormatData *)(surface->data->format_data))->uv_p[index].pixel_index * 4;
+  const int pos = surface->data->format_data->uv_p[index].pixel_index * 4;
 
   /* blend wet and dry layers */
   blendColors(point->color,
               point->color[3],
               point->e_color,
               point->e_color[3],
-              &ibuf->float_buffer.data[pos]);
+              &data->ibuf_float_data[pos]);
 
   /* Multiply color by alpha if enabled */
   if (surface->flags & MOD_DPAINT_MULALPHA) {
-    mul_v3_fl(&ibuf->float_buffer.data[pos], ibuf->float_buffer.data[pos + 3]);
+    mul_v3_fl(&data->ibuf_float_data[pos], data->ibuf_float_data[pos + 3]);
   }
 }
 
@@ -3248,11 +3249,10 @@ static void dynamic_paint_output_surface_image_displace_cb(
       static_cast<const DynamicPaintOutputSurfaceImageData *>(userdata);
 
   const DynamicPaintSurface *surface = data->surface;
-  float depth = ((float *)surface->data->type_data)[index];
+  float depth = (static_cast<float *>(surface->data->type_data))[index];
 
-  ImBuf *ibuf = data->ibuf;
   /* image buffer position */
-  const int pos = ((ImgSeqFormatData *)(surface->data->format_data))->uv_p[index].pixel_index * 4;
+  const int pos = surface->data->format_data->uv_p[index].pixel_index * 4;
 
   if (surface->depth_clamp) {
     depth /= surface->depth_clamp;
@@ -3264,8 +3264,8 @@ static void dynamic_paint_output_surface_image_displace_cb(
 
   CLAMP(depth, 0.0f, 1.0f);
 
-  copy_v3_fl(&ibuf->float_buffer.data[pos], depth);
-  ibuf->float_buffer.data[pos + 3] = 1.0f;
+  copy_v3_fl(&data->ibuf_float_data[pos], depth);
+  data->ibuf_float_data[pos + 3] = 1.0f;
 }
 
 static void dynamic_paint_output_surface_image_wave_cb(void *__restrict userdata,
@@ -3276,12 +3276,11 @@ static void dynamic_paint_output_surface_image_wave_cb(void *__restrict userdata
       static_cast<const DynamicPaintOutputSurfaceImageData *>(userdata);
 
   const DynamicPaintSurface *surface = data->surface;
-  const PaintWavePoint *wPoint = &((PaintWavePoint *)surface->data->type_data)[index];
+  const PaintWavePoint *wPoint = &(static_cast<PaintWavePoint *>(surface->data->type_data))[index];
   float depth = wPoint->height;
 
-  ImBuf *ibuf = data->ibuf;
   /* image buffer position */
-  const int pos = ((ImgSeqFormatData *)(surface->data->format_data))->uv_p[index].pixel_index * 4;
+  const int pos = surface->data->format_data->uv_p[index].pixel_index * 4;
 
   if (surface->depth_clamp) {
     depth /= surface->depth_clamp;
@@ -3290,8 +3289,8 @@ static void dynamic_paint_output_surface_image_wave_cb(void *__restrict userdata
   depth = (0.5f + depth / 2.0f);
   CLAMP(depth, 0.0f, 1.0f);
 
-  copy_v3_fl(&ibuf->float_buffer.data[pos], depth);
-  ibuf->float_buffer.data[pos + 3] = 1.0f;
+  copy_v3_fl(&data->ibuf_float_data[pos], depth);
+  data->ibuf_float_data[pos + 3] = 1.0f;
 }
 
 static void dynamic_paint_output_surface_image_wetmap_cb(void *__restrict userdata,
@@ -3302,14 +3301,13 @@ static void dynamic_paint_output_surface_image_wetmap_cb(void *__restrict userda
       static_cast<const DynamicPaintOutputSurfaceImageData *>(userdata);
 
   const DynamicPaintSurface *surface = data->surface;
-  const PaintPoint *point = &((PaintPoint *)surface->data->type_data)[index];
+  const PaintPoint *point = &(static_cast<PaintPoint *>(surface->data->type_data))[index];
 
-  ImBuf *ibuf = data->ibuf;
   /* image buffer position */
-  const int pos = ((ImgSeqFormatData *)(surface->data->format_data))->uv_p[index].pixel_index * 4;
+  const int pos = surface->data->format_data->uv_p[index].pixel_index * 4;
 
-  copy_v3_fl(&ibuf->float_buffer.data[pos], (point->wetness > 1.0f) ? 1.0f : point->wetness);
-  ibuf->float_buffer.data[pos + 3] = 1.0f;
+  copy_v3_fl(&data->ibuf_float_data[pos], (point->wetness > 1.0f) ? 1.0f : point->wetness);
+  data->ibuf_float_data[pos + 3] = 1.0f;
 }
 
 void dynamicPaint_outputSurfaceImage(DynamicPaintSurface *surface,
@@ -3327,21 +3325,16 @@ void dynamicPaint_outputSurfaceImage(DynamicPaintSurface *surface,
     setError(surface->canvas, N_("Image save failed: invalid surface"));
     return;
   }
-  /* if selected format is openexr, but current build doesn't support one */
-#ifndef WITH_OPENEXR
-  if (format == R_IMF_IMTYPE_OPENEXR) {
-    format = R_IMF_IMTYPE_PNG;
-  }
-#endif
   STRNCPY(output_file, filepath);
-  BKE_image_path_ext_from_imtype_ensure(output_file, sizeof(output_file), format);
+  BKE_image_path_ext_from_imtype_ensure(output_file, format);
 
   /* Validate output file path */
   BLI_path_abs(output_file, BKE_main_blendfile_path_from_global());
   BLI_file_ensure_parent_dir_exists(output_file);
 
   /* Init image buffer */
-  ibuf = IMB_allocImBuf(surface->image_resolution, surface->image_resolution, 32, IB_rectfloat);
+  ibuf = IMB_allocImBuf(
+      surface->image_resolution, surface->image_resolution, ImBufFlags::FloatData);
   if (ibuf == nullptr) {
     setError(surface->canvas, N_("Image save failed: not enough free memory"));
     return;
@@ -3349,7 +3342,7 @@ void dynamicPaint_outputSurfaceImage(DynamicPaintSurface *surface,
 
   DynamicPaintOutputSurfaceImageData data{};
   data.surface = surface;
-  data.ibuf = ibuf;
+  data.ibuf_float_data = ibuf->float_data_for_write();
 
   switch (surface->type) {
     case MOD_DPAINT_SURFACE_T_PAINT:
@@ -3426,92 +3419,23 @@ void dynamicPaint_outputSurfaceImage(DynamicPaintSurface *surface,
       break;
   }
 
-    /* Set output format, PNG in case EXR isn't supported. */
-#ifdef WITH_OPENEXR
+  /* Set output format, PNG in case EXR isn't supported. */
   if (format == R_IMF_IMTYPE_OPENEXR) { /* OpenEXR 32-bit float */
     ibuf->ftype = IMB_FTYPE_OPENEXR;
-    ibuf->foptions.flag |= OPENEXR_COMPRESS;
+    ibuf->foptions.flag = R_IMF_EXR_CODEC_ZIP;
   }
-  else
-#endif
-  {
+  else {
     ibuf->ftype = IMB_FTYPE_PNG;
-    ibuf->foptions.quality = 15;
   }
 
   /* Save image */
-  IMB_saveiff(ibuf, output_file, IB_rectfloat);
+  IMB_save_image(ibuf, output_file, ImBufFlags::FloatData);
   IMB_freeImBuf(ibuf);
 }
 
 /** \} */
 
 /***************************** Ray / Nearest Point Utils ******************************/
-
-/* A modified callback to bvh tree ray-cast.
- * The tree must have been built using bvhtree_from_mesh_corner_tri.
- * userdata must be a BVHMeshCallbackUserdata built from the same mesh as the tree.
- *
- * To optimize brush detection speed this doesn't calculate hit coordinates or normal.
- */
-static void mesh_tris_spherecast_dp(void *userdata,
-                                    int index,
-                                    const BVHTreeRay *ray,
-                                    BVHTreeRayHit *hit)
-{
-  const BVHTreeFromMesh *data = (BVHTreeFromMesh *)userdata;
-  const blender::Span<blender::float3> positions = data->vert_positions;
-  const int3 *corner_tris = data->corner_tris.data();
-  const int *corner_verts = data->corner_verts.data();
-
-  const float *t0, *t1, *t2;
-  float dist;
-
-  t0 = positions[corner_verts[corner_tris[index][0]]];
-  t1 = positions[corner_verts[corner_tris[index][1]]];
-  t2 = positions[corner_verts[corner_tris[index][2]]];
-
-  dist = bvhtree_ray_tri_intersection(ray, hit->dist, t0, t1, t2);
-
-  if (dist >= 0 && dist < hit->dist) {
-    hit->index = index;
-    hit->dist = dist;
-    hit->no[0] = 0.0f;
-  }
-}
-
-/* A modified callback to bvh tree nearest point.
- * The tree must have been built using bvhtree_from_mesh_corner_tri.
- * userdata must be a BVHMeshCallbackUserdata built from the same mesh as the tree.
- *
- * To optimize brush detection speed this doesn't calculate hit normal.
- */
-static void mesh_tris_nearest_point_dp(void *userdata,
-                                       int index,
-                                       const float co[3],
-                                       BVHTreeNearest *nearest)
-{
-  const BVHTreeFromMesh *data = (BVHTreeFromMesh *)userdata;
-  const blender::Span<blender::float3> positions = data->vert_positions;
-  const int3 *corner_tris = data->corner_tris.data();
-  const int *corner_verts = data->corner_verts.data();
-  float nearest_tmp[3], dist_sq;
-
-  const float *t0, *t1, *t2;
-  t0 = positions[corner_verts[corner_tris[index][0]]];
-  t1 = positions[corner_verts[corner_tris[index][1]]];
-  t2 = positions[corner_verts[corner_tris[index][2]]];
-
-  closest_on_tri_to_point_v3(nearest_tmp, co, t0, t1, t2);
-  dist_sq = len_squared_v3v3(co, nearest_tmp);
-
-  if (dist_sq < nearest->dist_sq) {
-    nearest->index = index;
-    nearest->dist_sq = dist_sq;
-    copy_v3_v3(nearest->co, nearest_tmp);
-    nearest->no[0] = 0.0f;
-  }
-}
 
 /***************************** Brush Painting Calls ******************************/
 
@@ -3521,7 +3445,7 @@ static void mesh_tris_nearest_point_dp(void *userdata,
  * \param surface: Canvas surface
  * \param index: Surface point index
  * \param paintFlags: paint object flags
- * \param paintColor,paintAlpha,paintWetness: To be mixed paint values
+ * \param paintColor, paintAlpha, paintWetness: To be mixed paint values
  * \param timescale: Value used to adjust time dependent
  * operations when using substeps
  */
@@ -3533,7 +3457,7 @@ static void dynamicPaint_mixPaintColors(const DynamicPaintSurface *surface,
                                         const float paintWetness,
                                         const float timescale)
 {
-  PaintPoint *pPoint = &((PaintPoint *)surface->data->type_data)[index];
+  PaintPoint *pPoint = &(static_cast<PaintPoint *>(surface->data->type_data))[index];
 
   /* Add paint */
   if (!(paintFlags & MOD_DPAINT_ERASE)) {
@@ -3693,7 +3617,7 @@ static void dynamicPaint_updatePointData(const DynamicPaintSurface *surface,
   }
   /* displace surface */
   else if (surface->type == MOD_DPAINT_SURFACE_T_DISPLACE) {
-    float *value = (float *)sData->type_data;
+    float *value = static_cast<float *>(sData->type_data);
 
     if (surface->flags & MOD_DPAINT_DISP_INCREMENTAL) {
       depth = value[index] + depth;
@@ -3713,7 +3637,7 @@ static void dynamicPaint_updatePointData(const DynamicPaintSurface *surface,
   }
   /* vertex weight group surface */
   else if (surface->type == MOD_DPAINT_SURFACE_T_WEIGHT) {
-    float *value = (float *)sData->type_data;
+    float *value = static_cast<float *>(sData->type_data);
 
     if (brush->flags & MOD_DPAINT_ERASE) {
       value[index] *= (1.0f - strength);
@@ -3729,7 +3653,8 @@ static void dynamicPaint_updatePointData(const DynamicPaintSurface *surface,
       CLAMP(depth, 0.0f - brush->wave_clamp, brush->wave_clamp);
     }
 
-    dynamicPaint_mixWaveHeight(&((PaintWavePoint *)sData->type_data)[index], brush, 0.0f - depth);
+    dynamicPaint_mixWaveHeight(
+        &(static_cast<PaintWavePoint *>(sData->type_data))[index], brush, 0.0f - depth);
   }
 
   /* doing velocity based painting */
@@ -3775,11 +3700,11 @@ static void dynamic_paint_brush_velocity_compute_cb(void *__restrict userdata,
 
   Vec3f *brush_vel = data->brush_vel;
 
-  const float(*positions_p)[3] = data->positions_p;
-  const float(*positions_c)[3] = data->positions_c;
+  const float (*positions_p)[3] = data->positions_p;
+  const float (*positions_c)[3] = data->positions_c;
 
-  const float(*obmat)[4] = data->obmat;
-  float(*prev_obmat)[4] = data->prev_obmat;
+  const float (*obmat)[4] = data->obmat;
+  float (*prev_obmat)[4] = data->prev_obmat;
 
   const float timescale = data->timescale;
 
@@ -3827,10 +3752,18 @@ static void dynamicPaint_brushMeshCalculateVelocity(Depsgraph *depsgraph,
                                       SUBFRAME_RECURSION,
                                       BKE_scene_ctime_get(scene),
                                       eModifierType_DynamicPaint);
-  mesh_p = BKE_mesh_copy_for_eval(dynamicPaint_brush_mesh_get(brush));
+
+  {
+    auto *runtime_data = static_cast<DynamicPaintRuntime *>(brush->pmd->modifier.runtime);
+    if (!runtime_data) {
+      return;
+    }
+    std::lock_guard lock(runtime_data->brush_mutex);
+    mesh_p = BKE_mesh_copy_for_eval(*runtime_data->brush_mesh);
+  }
   numOfVerts_p = mesh_p->verts_num;
 
-  float(*positions_p)[3] = reinterpret_cast<float(*)[3]>(
+  float (*positions_p)[3] = reinterpret_cast<float (*)[3]>(
       mesh_p->vert_positions_for_write().data());
   copy_m4_m4(prev_obmat, ob->object_to_world().ptr());
 
@@ -3845,12 +3778,19 @@ static void dynamicPaint_brushMeshCalculateVelocity(Depsgraph *depsgraph,
                                       SUBFRAME_RECURSION,
                                       BKE_scene_ctime_get(scene),
                                       eModifierType_DynamicPaint);
-  mesh_c = dynamicPaint_brush_mesh_get(brush);
+  auto *runtime_data = static_cast<DynamicPaintRuntime *>(brush->pmd->modifier.runtime);
+  if (!runtime_data) {
+    return;
+  }
+  std::lock_guard lock(runtime_data->brush_mutex);
+  mesh_c = runtime_data->brush_mesh;
+
   numOfVerts_c = mesh_c->verts_num;
-  float(*positions_c)[3] = reinterpret_cast<float(*)[3]>(
+  float (*positions_c)[3] = reinterpret_cast<float (*)[3]>(
       mesh_c->vert_positions_for_write().data());
 
-  (*brushVel) = (Vec3f *)MEM_mallocN(numOfVerts_c * sizeof(Vec3f), "Dynamic Paint brush velocity");
+  (*brushVel) = MEM_new_array_uninitialized<Vec3f>(size_t(numOfVerts_c),
+                                                   "Dynamic Paint brush velocity");
   if (!(*brushVel)) {
     return;
   }
@@ -3936,9 +3876,9 @@ struct DynamicPaintPaintData {
   int c_index;
 
   Mesh *mesh;
-  blender::Span<blender::float3> positions;
-  blender::Span<int> corner_verts;
-  blender::Span<int3> corner_tris;
+  Span<float3> positions;
+  Span<int> corner_verts;
+  Span<int3> corner_tris;
   float brush_radius;
   const float *avg_brushNor;
   const Vec3f *brushVelocity;
@@ -3970,14 +3910,14 @@ static void dynamic_paint_paint_mesh_cell_point_cb_ex(void *__restrict userdata,
   const float timescale = data->timescale;
   const int c_index = data->c_index;
 
-  const blender::Span<blender::float3> positions = data->positions;
-  const blender::Span<int> corner_verts = data->corner_verts;
-  const blender::Span<int3> corner_tris = data->corner_tris;
+  const Span<float3> positions = data->positions;
+  const Span<int> corner_verts = data->corner_verts;
+  const Span<int3> corner_tris = data->corner_tris;
   const float brush_radius = data->brush_radius;
   const float *avg_brushNor = data->avg_brushNor;
   const Vec3f *brushVelocity = data->brushVelocity;
 
-  BVHTreeFromMesh *treeData = static_cast<BVHTreeFromMesh *>(data->treeData);
+  const auto &treeData = *static_cast<bke::bvh::Tree *>(data->treeData);
 
   const int index = grid->t_index[grid->s_pos[c_index] + id];
   const int samples = bData->s_num[index];
@@ -3997,11 +3937,9 @@ static void dynamic_paint_paint_mesh_cell_point_cb_ex(void *__restrict userdata,
 
   /* Super-sampling */
   for (ss = 0; ss < samples; ss++) {
-    float ray_start[3], ray_dir[3];
+    float3 ray_start, ray_dir;
     float sample_factor = 0.0f;
     float sampleStrength = 0.0f;
-    BVHTreeRayHit hit;
-    BVHTreeNearest nearest;
     short hit_found = 0;
 
     /* volume sample */
@@ -4031,45 +3969,25 @@ static void dynamic_paint_paint_mesh_cell_point_cb_ex(void *__restrict userdata,
     /* a simple hack to minimize chance of ray leaks at identical ray <-> edge locations */
     add_v3_fl(ray_start, 0.001f);
 
-    hit.index = -1;
-    hit.dist = BVH_RAYCAST_DIST_MAX;
-    nearest.index = -1;
-    nearest.dist_sq = brush_radius * brush_radius; /* find_nearest uses squared distance */
-
     /* Check volume collision */
     if (ELEM(brush->collision, MOD_DPAINT_COL_VOLUME, MOD_DPAINT_COL_VOLDIST)) {
-      BLI_bvhtree_ray_cast(
-          treeData->tree, ray_start, ray_dir, 0.0f, &hit, mesh_tris_spherecast_dp, treeData);
-      if (hit.index != -1) {
+      const bke::bvh::Ray ray(ray_start, ray_dir);
+      if (const std::optional<bke::bvh::RayHit> hit = treeData.ray_intersect(ray)) {
         /* We hit a triangle, now check if collision point normal is facing the point */
-
-        /* For optimization sake, hit point normal isn't calculated in ray cast loop */
-        const int vtri[3] = {
-            corner_verts[corner_tris[hit.index][0]],
-            corner_verts[corner_tris[hit.index][1]],
-            corner_verts[corner_tris[hit.index][2]],
-        };
-        float dot;
-
-        normal_tri_v3(hit.no, positions[vtri[0]], positions[vtri[1]], positions[vtri[2]]);
-        dot = dot_v3v3(ray_dir, hit.no);
+        float dot = dot_v3v3(ray_dir, math::normalize(hit->normal));
 
         /* If ray and hit face normal are facing same direction
          * hit point is inside a closed mesh. */
         if (dot >= 0.0f) {
-          const float dist = hit.dist;
-          const int f_index = hit.index;
+          const float dist = hit->distance;
+          const int f_index = hit->index;
 
           /* Also cast a ray in opposite direction to make sure
            * point is at least surrounded by two brush faces */
           negate_v3(ray_dir);
-          hit.index = -1;
-          hit.dist = BVH_RAYCAST_DIST_MAX;
-
-          BLI_bvhtree_ray_cast(
-              treeData->tree, ray_start, ray_dir, 0.0f, &hit, mesh_tris_spherecast_dp, treeData);
-
-          if (hit.index != -1) {
+          const bke::bvh::Ray other_ray(ray_start, ray_dir);
+          if (const std::optional<bke::bvh::RayHit> hit_other = treeData.ray_intersect(other_ray))
+          {
             /* Add factor on super-sample filter. */
             volume_factor = 1.0f;
             hit_found = HIT_VOLUME;
@@ -4077,7 +3995,7 @@ static void dynamic_paint_paint_mesh_cell_point_cb_ex(void *__restrict userdata,
             /* Mark hit info */
 
             /* Calculate final hit coordinates */
-            madd_v3_v3v3fl(hitCoord, ray_start, ray_dir, hit.dist);
+            madd_v3_v3v3fl(hitCoord, ray_start, ray_dir, hit_other->distance);
 
             depth += dist * sample_factor;
             hitTri = f_index;
@@ -4101,12 +4019,12 @@ static void dynamic_paint_paint_mesh_cell_point_cb_ex(void *__restrict userdata,
 
       /* If pure distance proximity, find the nearest point on the mesh */
       if (!(brush->flags & MOD_DPAINT_PROX_PROJECT)) {
-        BLI_bvhtree_find_nearest(
-            treeData->tree, ray_start, &nearest, mesh_tris_nearest_point_dp, treeData);
-        if (nearest.index != -1) {
-          proxDist = sqrtf(nearest.dist_sq);
-          copy_v3_v3(hitCo, nearest.co);
-          tri = nearest.index;
+        if (const std::optional<bke::bvh::ClosestPointResult> nearest = treeData.closest_point(
+                ray_start, brush_radius))
+        {
+          proxDist = math::distance(nearest->position, ray_start);
+          copy_v3_v3(hitCo, nearest->position);
+          tri = nearest->index;
         }
       }
       else { /* else cast a ray in defined projection direction */
@@ -4122,19 +4040,16 @@ static void dynamic_paint_paint_mesh_cell_point_cb_ex(void *__restrict userdata,
         else { /* MOD_DPAINT_RAY_ZPLUS */
           proj_ray[2] = 1.0f;
         }
-        hit.index = -1;
-        hit.dist = brush_radius;
 
         /* Do a face normal directional ray-cast, and use that distance. */
-        BLI_bvhtree_ray_cast(
-            treeData->tree, ray_start, proj_ray, 0.0f, &hit, mesh_tris_spherecast_dp, treeData);
-        if (hit.index != -1) {
-          proxDist = hit.dist;
+        const bke::bvh::Ray ray(ray_start, proj_ray, brush_radius);
+        if (const std::optional<bke::bvh::RayHit> hit = treeData.ray_intersect(ray)) {
+          proxDist = hit->distance;
 
           /* Calculate final hit coordinates */
-          madd_v3_v3v3fl(hitCo, ray_start, proj_ray, hit.dist);
+          madd_v3_v3v3fl(hitCo, ray_start, proj_ray, hit->distance);
 
-          tri = hit.index;
+          tri = hit->index;
         }
       }
 
@@ -4305,13 +4220,17 @@ static bool dynamicPaint_paintMesh(Depsgraph *depsgraph,
         depsgraph, scene, brushOb, brush, &brushVelocity, timescale);
   }
 
-  Mesh *brush_mesh = dynamicPaint_brush_mesh_get(brush);
+  auto *runtime_data = static_cast<DynamicPaintRuntime *>(brush->pmd->modifier.runtime);
+  if (!runtime_data) {
+    return false;
+  }
+  std::lock_guard lock(runtime_data->brush_mutex);
+  const Mesh *brush_mesh = runtime_data->brush_mesh;
   if (brush_mesh == nullptr) {
     return false;
   }
 
   {
-    BVHTreeFromMesh treeData = {nullptr};
     float avg_brushNor[3] = {0.0f};
     const float brush_radius = brush->paint_distance * surface->radius_scale;
     int numOfVerts;
@@ -4319,11 +4238,11 @@ static bool dynamicPaint_paintMesh(Depsgraph *depsgraph,
     Bounds3D mesh_bb = {{0}};
     DynamicPaintVolumeGrid *grid = bData->grid;
 
-    mesh = BKE_mesh_copy_for_eval(brush_mesh);
-    blender::MutableSpan<blender::float3> positions = mesh->vert_positions_for_write();
-    const blender::Span<blender::float3> vert_normals = mesh->vert_normals();
-    const blender::Span<int> corner_verts = mesh->corner_verts();
-    const blender::Span<int3> corner_tris = mesh->corner_tris();
+    mesh = BKE_mesh_copy_for_eval(*brush_mesh);
+    MutableSpan<float3> positions = mesh->vert_positions_for_write();
+    const Span<float3> vert_normals = mesh->vert_normals();
+    const Span<int> corner_verts = mesh->corner_verts();
+    const Span<int3> corner_tris = mesh->corner_tris();
     numOfVerts = mesh->verts_num;
 
     /* Transform collider vertices to global space
@@ -4344,10 +4263,12 @@ static bool dynamicPaint_paintMesh(Depsgraph *depsgraph,
       }
     }
 
+    mesh->tag_positions_changed();
+
     if (brush->flags & MOD_DPAINT_PROX_PROJECT && brush->collision != MOD_DPAINT_COL_VOLUME) {
       mul_v3_fl(avg_brushNor, 1.0f / float(numOfVerts));
       /* instead of null vector use positive z */
-      if (UNLIKELY(normalize_v3(avg_brushNor) == 0.0f)) {
+      if (normalize_v3(avg_brushNor) == 0.0f) [[unlikely]] {
         avg_brushNor[2] = 1.0f;
       }
     }
@@ -4355,7 +4276,9 @@ static bool dynamicPaint_paintMesh(Depsgraph *depsgraph,
     /* check bounding box collision */
     if (grid && meshBrush_boundsIntersect(&grid->grid_bounds, &mesh_bb, brush, brush_radius)) {
       /* Build a bvh tree from transformed vertices */
-      if (BKE_bvhtree_from_mesh_get(&treeData, mesh, BVHTREE_FROM_CORNER_TRIS, 4)) {
+      if (mesh->faces_num != 0) {
+        const bke::bvh::Tree &tree = mesh->bvh_tris();
+
         int c_index;
         int total_cells = grid->dim[0] * grid->dim[1] * grid->dim[2];
 
@@ -4383,7 +4306,7 @@ static bool dynamicPaint_paintMesh(Depsgraph *depsgraph,
           data.brush_radius = brush_radius;
           data.avg_brushNor = avg_brushNor;
           data.brushVelocity = brushVelocity;
-          data.treeData = &treeData;
+          data.treeData = &const_cast<bke::bvh::Tree &>(tree);
 
           TaskParallelSettings settings;
           BLI_parallel_range_settings_defaults(&settings);
@@ -4396,14 +4319,12 @@ static bool dynamicPaint_paintMesh(Depsgraph *depsgraph,
         }
       }
     }
-    /* free bvh tree */
-    free_bvhtree_from_mesh(&treeData);
     BKE_id_free(nullptr, mesh);
   }
 
   /* free brush velocity data */
   if (brushVelocity) {
-    MEM_freeN(brushVelocity);
+    MEM_delete(brushVelocity);
   }
 
   return true;
@@ -4429,7 +4350,7 @@ static void dynamic_paint_paint_particle_cell_point_cb_ex(
   const float timescale = data->timescale;
   const int c_index = data->c_index;
 
-  KDTree_3d *tree = static_cast<KDTree_3d *>(data->treeData);
+  const KDTree<float3> &tree = *static_cast<const KDTree<float3> *>(data->treeData);
 
   const float solidradius = data->solidradius;
   const float smooth = brush->particle_smooth * surface->radius_scale;
@@ -4447,36 +4368,39 @@ static void dynamic_paint_paint_particle_cell_point_cb_ex(
    * It's enough to just find the nearest one.
    */
   {
-    KDTreeNearest_3d nearest;
     float smooth_range, part_solidradius;
 
     /* Find nearest particle and get distance to it */
-    BLI_kdtree_3d_find_nearest(tree, bData->realCoord[bData->s_pos[index]].v, &nearest);
+    float nearest_dist_sq;
+    const int nearest_index = tree.find_nearest(bData->realCoord[bData->s_pos[index]].v,
+                                                std::numeric_limits<float>::max(),
+                                                &nearest_dist_sq);
+    const float nearest_dist = std::sqrt(nearest_dist_sq);
     /* if outside maximum range, no other particle can influence either */
-    if (nearest.dist > range) {
+    if (nearest_dist > range) {
       return;
     }
 
     if (brush->flags & MOD_DPAINT_PART_RAD) {
       /* use particles individual size */
-      ParticleData *pa = psys->particles + nearest.index;
+      ParticleData *pa = psys->particles + nearest_index;
       part_solidradius = pa->size;
     }
     else {
       part_solidradius = solidradius;
     }
     radius = part_solidradius + smooth;
-    if (nearest.dist < radius) {
+    if (nearest_dist < radius) {
       /* distances inside solid radius has maximum influence -> dist = 0 */
-      smooth_range = max_ff(0.0f, (nearest.dist - part_solidradius));
+      smooth_range = max_ff(0.0f, (nearest_dist - part_solidradius));
       /* do smoothness if enabled */
       if (smooth) {
         smooth_range /= smooth;
       }
 
       strength = 1.0f - smooth_range;
-      disp_intersect = radius - nearest.dist;
-      part_index = nearest.index;
+      disp_intersect = radius - nearest_dist;
+      part_index = nearest_index;
     }
   }
   /* If using random per particle radius and closest particle didn't give max influence */
@@ -4485,7 +4409,7 @@ static void dynamic_paint_paint_particle_cell_point_cb_ex(
      * If we use per particle radius, we have to sample all particles
      * within max radius range
      */
-    KDTreeNearest_3d *nearest;
+    Vector<KDTree<float3>::Nearest> nearest;
 
     float smooth_range = smooth * (1.0f - strength), dist;
     /* calculate max range that can have particles with higher influence than the nearest one */
@@ -4493,20 +4417,20 @@ static void dynamic_paint_paint_particle_cell_point_cb_ex(
     /* Make gcc happy! */
     dist = max_range;
 
-    const int particles = BLI_kdtree_3d_range_search(
-        tree, bData->realCoord[bData->s_pos[index]].v, &nearest, max_range);
+    tree.find_in_radius(bData->realCoord[bData->s_pos[index]].v, max_range, nearest);
 
     /* Find particle that produces highest influence */
-    for (int n = 0; n < particles; n++) {
-      ParticleData *pa = &psys->particles[nearest[n].index];
+    for (const KDTree<float3>::Nearest &item : nearest) {
+      ParticleData *pa = &psys->particles[item.index];
+      const float item_dist = std::sqrt(item.distance_sq);
 
       /* skip if out of range */
-      if (nearest[n].dist > (pa->size + smooth)) {
+      if (item_dist > (pa->size + smooth)) {
         continue;
       }
 
       /* update hit data */
-      const float s_range = nearest[n].dist - pa->size;
+      const float s_range = item_dist - pa->size;
       /* skip if higher influence is already found */
       if (smooth_range < s_range) {
         continue;
@@ -4514,8 +4438,8 @@ static void dynamic_paint_paint_particle_cell_point_cb_ex(
 
       /* update hit data */
       smooth_range = s_range;
-      dist = nearest[n].dist;
-      part_index = nearest[n].index;
+      dist = item_dist;
+      part_index = item.index;
 
       /* If inside solid range and no disp depth required, no need to seek further */
       if ((s_range < 0.0f) &&
@@ -4523,10 +4447,6 @@ static void dynamic_paint_paint_particle_cell_point_cb_ex(
       {
         break;
       }
-    }
-
-    if (nearest) {
-      MEM_freeN(nearest);
     }
 
     /* now calculate influence for this particle */
@@ -4544,9 +4464,7 @@ static void dynamic_paint_paint_particle_cell_point_cb_ex(
 
     const float str = 1.0f - smooth_range;
     /* if influence is greater, use this one */
-    if (str > strength) {
-      strength = str;
-    }
+    strength = std::max(str, strength);
   }
 
   if (strength > 0.001f) {
@@ -4599,7 +4517,6 @@ static bool dynamicPaint_paintParticles(DynamicPaintSurface *surface,
   PaintBakeData *bData = sData->bData;
   DynamicPaintVolumeGrid *grid = bData->grid;
 
-  KDTree_3d *tree;
   int particlesAdded = 0;
   int invalidParticles = 0;
   int p = 0;
@@ -4617,10 +4534,9 @@ static bool dynamicPaint_paintParticles(DynamicPaintSurface *surface,
     return true;
   }
 
-  /*
-   * Build a KD-tree to optimize distance search
-   */
-  tree = BLI_kdtree_3d_new(psys->totpart);
+  /* The coordinates of the valid particles, indexed by particle. */
+  Array<float3> positions(psys->totpart);
+  Vector<int> particle_indices;
 
   /* loop through particles and insert valid ones to the tree */
   p = 0;
@@ -4644,7 +4560,8 @@ static bool dynamicPaint_paintParticles(DynamicPaintSurface *surface,
       continue;
     }
 
-    BLI_kdtree_3d_insert(tree, p, pa->state.co);
+    positions[p] = pa->state.co;
+    particle_indices.append(p);
 
     /* calc particle system bounds */
     boundInsert(&part_bb, pa->state.co);
@@ -4657,7 +4574,6 @@ static bool dynamicPaint_paintParticles(DynamicPaintSurface *surface,
 
   /* If no suitable particles were found, exit */
   if (particlesAdded < 1) {
-    BLI_kdtree_3d_free(tree);
     return true;
   }
 
@@ -4666,8 +4582,7 @@ static bool dynamicPaint_paintParticles(DynamicPaintSurface *surface,
     int c_index;
     int total_cells = grid->dim[0] * grid->dim[1] * grid->dim[2];
 
-    /* balance tree */
-    BLI_kdtree_3d_balance(tree);
+    KDTree<float3> tree(positions, particle_indices);
 
     /* loop through space partitioning grid */
     for (c_index = 0; c_index < total_cells; c_index++) {
@@ -4684,7 +4599,7 @@ static bool dynamicPaint_paintParticles(DynamicPaintSurface *surface,
       data.solidradius = solidradius;
       data.timescale = timescale;
       data.c_index = c_index;
-      data.treeData = tree;
+      data.treeData = &tree;
 
       TaskParallelSettings settings;
       BLI_parallel_range_settings_defaults(&settings);
@@ -4696,7 +4611,6 @@ static bool dynamicPaint_paintParticles(DynamicPaintSurface *surface,
                               &settings);
     }
   }
-  BLI_kdtree_3d_free(tree);
 
   return true;
 }
@@ -4815,7 +4729,9 @@ static bool dynamicPaint_paintSinglePoint(
     dynamicPaint_brushObjectCalculateVelocity(depsgraph, scene, brushOb, &brushVel, timescale);
   }
 
-  const Mesh *brush_mesh = dynamicPaint_brush_mesh_get(brush);
+  auto *runtime_data = static_cast<DynamicPaintRuntime *>(brush->pmd->modifier.runtime);
+  std::lock_guard lock(runtime_data->brush_mutex);
+  const Mesh *brush_mesh = runtime_data->brush_mesh;
 
   /*
    * Loop through every surface point
@@ -4885,10 +4801,10 @@ static void dynamicPaint_prepareAdjacencyData(DynamicPaintSurface *surface, cons
   }
 
   if (bData->bNeighs) {
-    MEM_freeN(bData->bNeighs);
+    MEM_delete(bData->bNeighs);
   }
-  bNeighs = bData->bNeighs = static_cast<BakeAdjPoint *>(
-      MEM_mallocN(sData->adj_data->total_targets * sizeof(*bNeighs), "PaintEffectBake"));
+  bNeighs = bData->bNeighs = MEM_new_array_uninitialized<BakeAdjPoint>(
+      size_t(sData->adj_data->total_targets), "PaintEffectBake");
   if (!bNeighs) {
     return;
   }
@@ -5026,7 +4942,7 @@ static void dynamicPaint_doSmudge(DynamicPaintSurface *surface,
         continue;
       }
 
-      PaintPoint *pPoint = &((PaintPoint *)sData->type_data)[index];
+      PaintPoint *pPoint = &(static_cast<PaintPoint *>(sData->type_data))[index];
       float smudge_str = bData->brush_velocity[index * 4 + 3];
 
       /* force targets */
@@ -5048,7 +4964,7 @@ static void dynamicPaint_doSmudge(DynamicPaintSurface *surface,
           float dir_dot = closest_d[i], dir_factor;
           float speed_scale = eff_scale * smudge_str / bNeighs[n_index].dist;
           PaintPoint *ePoint = &(
-              (PaintPoint *)sData->type_data)[sData->adj_data->n_target[n_index]];
+              static_cast<PaintPoint *>(sData->type_data))[sData->adj_data->n_target[n_index]];
 
           /* just skip if angle is too extreme */
           if (dir_dot <= 0.0f) {
@@ -5083,7 +4999,7 @@ struct DynamicPaintEffectData {
   Scene *scene;
 
   float *force;
-  ListBase *effectors;
+  ListBaseT<EffectorCache> *effectors;
   const void *prevPoint;
   float eff_scale;
 
@@ -5117,7 +5033,7 @@ static void dynamic_paint_prepare_effect_cb(void *__restrict userdata,
   Scene *scene = data->scene;
 
   float *force = data->force;
-  ListBase *effectors = data->effectors;
+  ListBaseT<EffectorCache> *effectors = data->effectors;
 
   float forc[3] = {0};
   float vel[3] = {0};
@@ -5176,12 +5092,12 @@ static int dynamicPaint_prepareEffectStep(Depsgraph *depsgraph,
 
   /* Init force data if required */
   if (surface->effect & MOD_DPAINT_EFFECT_DO_DRIP) {
-    ListBase *effectors = BKE_effectors_create(
+    ListBaseT<EffectorCache> *effectors = BKE_effectors_create(
         depsgraph, ob, nullptr, surface->effector_weights, false);
 
     /* allocate memory for force data (dir vector + strength) */
-    *force = static_cast<float *>(
-        MEM_mallocN(sizeof(float[4]) * sData->total_points, "PaintEffectForces"));
+    *force = MEM_new_array_uninitialized<float>(4 * size_t(sData->total_points),
+                                                "PaintEffectForces");
 
     if (*force) {
       DynamicPaintEffectData data{};
@@ -5216,7 +5132,7 @@ static int dynamicPaint_prepareEffectStep(Depsgraph *depsgraph,
     shrink_speed = surface->shrink_speed;
   }
 
-  fastest_effect = max_fff(spread_speed, shrink_speed, average_force);
+  fastest_effect = std::max({spread_speed, shrink_speed, float(average_force)});
   avg_dist = bData->average_dist * double(CANVAS_REL_SIZE) / double(getSurfaceDimension(sData));
 
   steps = int(ceilf(1.5f * EFF_MOVEMENT_PER_FRAME * fastest_effect / avg_dist * timescale));
@@ -5243,7 +5159,7 @@ static void dynamic_paint_effect_spread_cb(void *__restrict userdata,
 
   const int numOfNeighs = sData->adj_data->n_num[index];
   BakeAdjPoint *bNeighs = sData->bData->bNeighs;
-  PaintPoint *pPoint = &((PaintPoint *)sData->type_data)[index];
+  PaintPoint *pPoint = &(static_cast<PaintPoint *>(sData->type_data))[index];
   const PaintPoint *prevPoint = static_cast<const PaintPoint *>(data->prevPoint);
   const float eff_scale = data->eff_scale;
 
@@ -5257,7 +5173,7 @@ static void dynamic_paint_effect_spread_cb(void *__restrict userdata,
     const PaintPoint *pPoint_prev = &prevPoint[n_target[n_idx]];
     const float speed_scale = (bNeighs[n_idx].dist < eff_scale) ? 1.0f :
                                                                   eff_scale / bNeighs[n_idx].dist;
-    const float color_mix = min_fff(pPoint_prev->wetness, pPoint->wetness, 1.0f) * 0.25f *
+    const float color_mix = std::min({pPoint_prev->wetness, pPoint->wetness, 1.0f}) * 0.25f *
                             surface->color_spread_speed;
 
     /* do color mixing */
@@ -5302,7 +5218,7 @@ static void dynamic_paint_effect_shrink_cb(void *__restrict userdata,
 
   const int numOfNeighs = sData->adj_data->n_num[index];
   BakeAdjPoint *bNeighs = sData->bData->bNeighs;
-  PaintPoint *pPoint = &((PaintPoint *)sData->type_data)[index];
+  PaintPoint *pPoint = &(static_cast<PaintPoint *>(sData->type_data))[index];
   const PaintPoint *prevPoint = static_cast<const PaintPoint *>(data->prevPoint);
   const float eff_scale = data->eff_scale;
 
@@ -5359,7 +5275,7 @@ static void dynamic_paint_effect_drip_cb(void *__restrict userdata,
   }
 
   BakeAdjPoint *bNeighs = sData->bData->bNeighs;
-  PaintPoint *pPoint = &((PaintPoint *)sData->type_data)[index];
+  PaintPoint *pPoint = &(static_cast<PaintPoint *>(sData->type_data))[index];
   const PaintPoint *prevPoint = static_cast<const PaintPoint *>(data->prevPoint);
   const PaintPoint *pPoint_prev = &prevPoint[index];
   const float *force = data->force;
@@ -5405,13 +5321,13 @@ static void dynamic_paint_effect_drip_cb(void *__restrict userdata,
        * this is much more efficient than a global spin lock. */
       const uint epointlock_idx = n_trgt / 8;
       const uint8_t epointlock_bitmask = 1 << (n_trgt & 7); /* 7 == 0b111 */
-      while (atomic_fetch_and_or_uint8(&point_locks[epointlock_idx], epointlock_bitmask) &
+      while (std::atomic_ref(point_locks[epointlock_idx]).fetch_or(epointlock_bitmask) &
              epointlock_bitmask)
       {
         /* pass */
       }
 
-      PaintPoint *ePoint = &((PaintPoint *)sData->type_data)[n_trgt];
+      PaintPoint *ePoint = &(static_cast<PaintPoint *>(sData->type_data))[n_trgt];
       const float e_wet = ePoint->wetness;
 
       dir_factor = min_ff(0.5f, dir_dot * min_ff(speed_scale, 1.0f) * w_factor);
@@ -5440,12 +5356,11 @@ static void dynamic_paint_effect_drip_cb(void *__restrict userdata,
 
 #ifndef NDEBUG
       {
-        uint8_t ret = atomic_fetch_and_and_uint8(&point_locks[epointlock_idx],
-                                                 ~epointlock_bitmask);
+        uint8_t ret = std::atomic_ref(point_locks[epointlock_idx]).fetch_and(~epointlock_bitmask);
         BLI_assert(ret & epointlock_bitmask);
       }
 #else
-      atomic_fetch_and_and_uint8(&point_locks[epointlock_idx], ~epointlock_bitmask);
+      std::atomic_ref(point_locks[epointlock_idx]).fetch_and(~epointlock_bitmask);
 #endif
     }
   }
@@ -5453,7 +5368,7 @@ static void dynamic_paint_effect_drip_cb(void *__restrict userdata,
   {
     const uint ppointlock_idx = index / 8;
     const uint8_t ppointlock_bitmask = 1 << (index & 7); /* 7 == 0b111 */
-    while (atomic_fetch_and_or_uint8(&point_locks[ppointlock_idx], ppointlock_bitmask) &
+    while (std::atomic_ref(point_locks[ppointlock_idx]).fetch_or(ppointlock_bitmask) &
            ppointlock_bitmask)
     {
       /* pass */
@@ -5464,11 +5379,11 @@ static void dynamic_paint_effect_drip_cb(void *__restrict userdata,
 
 #ifndef NDEBUG
     {
-      uint8_t ret = atomic_fetch_and_and_uint8(&point_locks[ppointlock_idx], ~ppointlock_bitmask);
+      uint8_t ret = std::atomic_ref(point_locks[ppointlock_idx]).fetch_and(~ppointlock_bitmask);
       BLI_assert(ret & ppointlock_bitmask);
     }
 #else
-    atomic_fetch_and_and_uint8(&point_locks[ppointlock_idx], ~ppointlock_bitmask);
+    std::atomic_ref(point_locks[ppointlock_idx]).fetch_and(~ppointlock_bitmask);
 #endif
   }
 }
@@ -5543,8 +5458,7 @@ static void dynamicPaint_doEffectStep(
 
     /* Same as #BLI_bitmask, but handled atomically as 'ePoint' locks. */
     const size_t point_locks_size = (sData->total_points / 8) + 1;
-    uint8_t *point_locks = static_cast<uint8_t *>(
-        MEM_callocN(sizeof(*point_locks) * point_locks_size, __func__));
+    uint8_t *point_locks = MEM_new_array_zeroed<uint8_t>(point_locks_size, __func__);
 
     /* Copy current surface to the previous points array to read unmodified values */
     memcpy(prevPoint, sData->type_data, sData->total_points * sizeof(PaintPoint));
@@ -5562,7 +5476,7 @@ static void dynamicPaint_doEffectStep(
     BLI_task_parallel_range(
         0, sData->total_points, &data, dynamic_paint_effect_drip_cb, &settings);
 
-    MEM_freeN(point_locks);
+    MEM_delete(point_locks);
   }
 }
 
@@ -5578,7 +5492,7 @@ static void dynamic_paint_border_cb(void *__restrict userdata,
   const int index = sData->adj_data->border[b_index];
 
   const int numOfNeighs = sData->adj_data->n_num[index];
-  PaintPoint *pPoint = &((PaintPoint *)sData->type_data)[index];
+  PaintPoint *pPoint = &(static_cast<PaintPoint *>(sData->type_data))[index];
 
   const int *n_index = sData->adj_data->n_index;
   const int *n_target = sData->adj_data->n_target;
@@ -5592,7 +5506,7 @@ static void dynamic_paint_border_cb(void *__restrict userdata,
     const int n_idx = n_index[index] + i;
     const int target = n_target[n_idx];
 
-    PaintPoint *pPoint2 = &((PaintPoint *)sData->type_data)[target];
+    PaintPoint *pPoint2 = &(static_cast<PaintPoint *>(sData->type_data))[target];
 
     BLI_assert(!(sData->adj_data->flags[target] & ADJ_BORDER_PIXEL));
 
@@ -5664,7 +5578,7 @@ static void dynamic_paint_wave_step_cb(void *__restrict userdata,
   const float min_dist = data->min_dist;
   const float damp_factor = data->damp_factor;
 
-  PaintWavePoint *wPoint = &((PaintWavePoint *)sData->type_data)[index];
+  PaintWavePoint *wPoint = &(static_cast<PaintWavePoint *>(sData->type_data))[index];
   const int numOfNeighs = sData->adj_data->n_num[index];
   float force = 0.0f, avg_dist = 0.0f, avg_height = 0.0f, avg_n_height = 0.0f;
   int numOfN = 0, numOfRN = 0;
@@ -5760,8 +5674,8 @@ static void dynamicPaint_doWaveStep(DynamicPaintSurface *surface, float timescal
   const float wave_scale = CANVAS_REL_SIZE / canvas_size;
 
   /* allocate memory */
-  PaintWavePoint *prevPoint = static_cast<PaintWavePoint *>(
-      MEM_mallocN(sData->total_points * sizeof(PaintWavePoint), __func__));
+  PaintWavePoint *prevPoint = MEM_new_array_uninitialized<PaintWavePoint>(
+      size_t(sData->total_points), __func__);
   if (!prevPoint) {
     return;
   }
@@ -5808,7 +5722,7 @@ static void dynamicPaint_doWaveStep(DynamicPaintSurface *surface, float timescal
     BLI_task_parallel_range(0, sData->total_points, &data, dynamic_paint_wave_step_cb, &settings);
   }
 
-  MEM_freeN(prevPoint);
+  MEM_delete(prevPoint);
 }
 
 /* Do dissolve and fading effects */
@@ -5838,7 +5752,7 @@ static void dynamic_paint_surface_pre_step_cb(void *__restrict userdata,
 
   /* Do drying dissolve effects */
   if (surface->type == MOD_DPAINT_SURFACE_T_PAINT) {
-    PaintPoint *pPoint = &((PaintPoint *)sData->type_data)[index];
+    PaintPoint *pPoint = &(static_cast<PaintPoint *>(sData->type_data))[index];
     /* drying */
     if (surface->flags & MOD_DPAINT_USE_DRYING) {
       if (pPoint->wetness >= MIN_WETNESS) {
@@ -5912,7 +5826,7 @@ static void dynamic_paint_surface_pre_step_cb(void *__restrict userdata,
   else if (surface->flags & MOD_DPAINT_DISSOLVE &&
            ELEM(surface->type, MOD_DPAINT_SURFACE_T_DISPLACE, MOD_DPAINT_SURFACE_T_WEIGHT))
   {
-    float *point = &((float *)sData->type_data)[index];
+    float *point = &(static_cast<float *>(sData->type_data))[index];
     /* log or linear */
     value_dissolve(
         point, surface->diss_speed, timescale, (surface->flags & MOD_DPAINT_DISSOLVE_LOG) != 0);
@@ -5925,7 +5839,7 @@ static bool dynamicPaint_surfaceHasMoved(DynamicPaintSurface *surface, Object *o
   PaintSurfaceData *sData = surface->data;
   PaintBakeData *bData = sData->bData;
   Mesh *mesh = dynamicPaint_canvas_mesh_get(surface->canvas);
-  const blender::Span<blender::float3> positions = mesh->vert_positions();
+  const Span<float3> positions = mesh->vert_positions();
 
   int numOfVerts = mesh->verts_num;
 
@@ -5953,8 +5867,8 @@ struct DynamicPaintGenerateBakeData {
   const DynamicPaintSurface *surface;
   Object *ob;
 
-  blender::Span<blender::float3> positions;
-  blender::Span<blender::float3> vert_normals;
+  Span<float3> positions;
+  Span<float3> vert_normals;
   const Vec3f *canvas_verts;
 
   bool do_velocity_data;
@@ -5992,8 +5906,8 @@ static void dynamic_paint_generate_bake_data_cb(void *__restrict userdata,
    */
   if (surface->format == MOD_DPAINT_SURFACE_F_IMAGESEQ) {
     float n1[3], n2[3], n3[3];
-    const ImgSeqFormatData *f_data = (ImgSeqFormatData *)sData->format_data;
-    const PaintUVPoint *tPoint = &((PaintUVPoint *)f_data->uv_p)[index];
+    const ImgSeqFormatData *f_data = sData->format_data;
+    const PaintUVPoint *tPoint = &(static_cast<PaintUVPoint *>(f_data->uv_p))[index];
 
     bData->s_num[index] = (surface->flags & MOD_DPAINT_ANTIALIAS) ? 5 : 1;
     bData->s_pos[index] = index * bData->s_num[index];
@@ -6086,7 +6000,7 @@ static bool dynamicPaint_generateBakeData(DynamicPaintSurface *surface,
   const bool do_accel_data = (surface->effect & MOD_DPAINT_EFFECT_DO_DRIP) != 0;
 
   int canvasNumOfVerts = mesh->verts_num;
-  const blender::Span<blender::float3> positions = mesh->vert_positions();
+  const Span<float3> positions = mesh->vert_positions();
   Vec3f *canvas_verts;
 
   if (bData) {
@@ -6108,51 +6022,50 @@ static bool dynamicPaint_generateBakeData(DynamicPaintSurface *surface,
     }
   }
 
-  canvas_verts = (Vec3f *)MEM_mallocN(canvasNumOfVerts * sizeof(Vec3f),
-                                      "Dynamic Paint transformed canvas verts");
+  canvas_verts = MEM_new_array_uninitialized<Vec3f>(size_t(canvasNumOfVerts),
+                                                    "Dynamic Paint transformed canvas verts");
   if (!canvas_verts) {
     return false;
   }
 
   /* allocate memory if required */
   if (!bData) {
-    sData->bData = bData = (PaintBakeData *)MEM_callocN(sizeof(PaintBakeData),
-                                                        "Dynamic Paint bake data");
+    sData->bData = bData = MEM_new_zeroed<PaintBakeData>("Dynamic Paint bake data");
     if (!bData) {
       if (canvas_verts) {
-        MEM_freeN(canvas_verts);
+        MEM_delete(canvas_verts);
       }
       return false;
     }
 
     /* Init bdata */
-    bData->bNormal = (PaintBakeNormal *)MEM_mallocN(sData->total_points * sizeof(PaintBakeNormal),
-                                                    "Dynamic Paint step data");
-    bData->s_pos = static_cast<int *>(
-        MEM_mallocN(sData->total_points * sizeof(uint), "Dynamic Paint bData s_pos"));
-    bData->s_num = static_cast<int *>(
-        MEM_mallocN(sData->total_points * sizeof(uint), "Dynamic Paint bData s_num"));
-    bData->realCoord = (Vec3f *)MEM_mallocN(surface_totalSamples(surface) * sizeof(Vec3f),
-                                            "Dynamic Paint point coords");
-    bData->prev_positions = static_cast<float(*)[3]>(
-        MEM_mallocN(canvasNumOfVerts * sizeof(float[3]), "Dynamic Paint bData prev_positions"));
+    bData->bNormal = MEM_new_array_uninitialized<PaintBakeNormal>(size_t(sData->total_points),
+                                                                  "Dynamic Paint step data");
+    bData->s_pos = MEM_new_array_uninitialized<int>(size_t(sData->total_points),
+                                                    "Dynamic Paint bData s_pos");
+    bData->s_num = MEM_new_array_uninitialized<int>(size_t(sData->total_points),
+                                                    "Dynamic Paint bData s_num");
+    bData->realCoord = MEM_new_array_uninitialized<Vec3f>(size_t(surface_totalSamples(surface)),
+                                                          "Dynamic Paint point coords");
+    bData->prev_positions = MEM_new_array_uninitialized<float[3]>(
+        size_t(canvasNumOfVerts), "Dynamic Paint bData prev_positions");
 
     /* if any allocation failed, free everything */
     if (!bData->bNormal || !bData->s_pos || !bData->s_num || !bData->realCoord || !canvas_verts) {
       if (bData->bNormal) {
-        MEM_freeN(bData->bNormal);
+        MEM_delete(bData->bNormal);
       }
       if (bData->s_pos) {
-        MEM_freeN(bData->s_pos);
+        MEM_delete(bData->s_pos);
       }
       if (bData->s_num) {
-        MEM_freeN(bData->s_num);
+        MEM_delete(bData->s_num);
       }
       if (bData->realCoord) {
-        MEM_freeN(bData->realCoord);
+        MEM_delete(bData->realCoord);
       }
       if (canvas_verts) {
-        MEM_freeN(canvas_verts);
+        MEM_delete(canvas_verts);
       }
 
       return setError(surface->canvas, N_("Not enough free memory"));
@@ -6162,12 +6075,11 @@ static bool dynamicPaint_generateBakeData(DynamicPaintSurface *surface,
   }
 
   if (do_velocity_data && !bData->velocity) {
-    bData->velocity = (Vec3f *)MEM_callocN(sData->total_points * sizeof(Vec3f),
-                                           "Dynamic Paint velocity");
+    bData->velocity = MEM_new_array_zeroed<Vec3f>(sData->total_points, "Dynamic Paint velocity");
   }
   if (do_accel_data && !bData->prev_velocity) {
-    bData->prev_velocity = (Vec3f *)MEM_mallocN(sData->total_points * sizeof(Vec3f),
-                                                "Dynamic Paint prev velocity");
+    bData->prev_velocity = MEM_new_array_uninitialized<Vec3f>(size_t(sData->total_points),
+                                                              "Dynamic Paint prev velocity");
     /* copy previous vel */
     if (bData->prev_velocity && bData->velocity) {
       memcpy(bData->prev_velocity, bData->velocity, sData->total_points * sizeof(Vec3f));
@@ -6202,7 +6114,7 @@ static bool dynamicPaint_generateBakeData(DynamicPaintSurface *surface,
   BLI_task_parallel_range(
       0, sData->total_points, &data, dynamic_paint_generate_bake_data_cb, &settings);
 
-  MEM_freeN(canvas_verts);
+  MEM_delete(canvas_verts);
 
   /* generate surface space partitioning grid */
   surfaceGenerateGrid(surface);
@@ -6268,15 +6180,15 @@ static int dynamicPaint_doStep(Depsgraph *depsgraph,
       /* check if target has an active dp modifier */
       ModifierData *md = BKE_modifiers_findby_type(brushObj, eModifierType_DynamicPaint);
       if (md && md->mode & (eModifierMode_Realtime | eModifierMode_Render)) {
-        DynamicPaintModifierData *pmd2 = (DynamicPaintModifierData *)md;
+        DynamicPaintModifierData *pmd2 = reinterpret_cast<DynamicPaintModifierData *>(md);
         /* make sure we're dealing with a brush */
         if (pmd2->brush && pmd2->type == MOD_DYNAMICPAINT_TYPE_BRUSH) {
           DynamicPaintBrushSettings *brush = pmd2->brush;
 
           /* calculate brush speed vectors if required */
           if (surface->type == MOD_DPAINT_SURFACE_T_PAINT && brush->flags & MOD_DPAINT_DO_SMUDGE) {
-            bData->brush_velocity = static_cast<float *>(MEM_callocN(
-                sizeof(float[4]) * sData->total_points, "Dynamic Paint brush velocity"));
+            bData->brush_velocity = MEM_new_array_zeroed<float>(4 * size_t(sData->total_points),
+                                                                "Dynamic Paint brush velocity");
             /* init adjacency data if not already */
             if (!sData->adj_data) {
               dynamicPaint_initAdjacencyData(surface, true);
@@ -6346,7 +6258,7 @@ static int dynamicPaint_doStep(Depsgraph *depsgraph,
             {
               dynamicPaint_doSmudge(surface, brush, timescale);
             }
-            MEM_freeN(bData->brush_velocity);
+            MEM_delete(bData->brush_velocity);
             bData->brush_velocity = nullptr;
           }
         }
@@ -6370,8 +6282,8 @@ static int dynamicPaint_doStep(Depsgraph *depsgraph,
       float *force = nullptr;
 
       /* Allocate memory for surface previous points to read unchanged values from */
-      prevPoint = static_cast<PaintPoint *>(
-          MEM_mallocN(sData->total_points * sizeof(PaintPoint), "PaintSurfaceDataCopy"));
+      prevPoint = MEM_new_array_uninitialized<PaintPoint>(size_t(sData->total_points),
+                                                          "PaintSurfaceDataCopy");
       if (!prevPoint) {
         return setError(canvas, N_("Not enough free memory"));
       }
@@ -6384,10 +6296,10 @@ static int dynamicPaint_doStep(Depsgraph *depsgraph,
 
       /* Free temporary effect data */
       if (prevPoint) {
-        MEM_freeN(prevPoint);
+        MEM_delete(prevPoint);
       }
       if (force) {
-        MEM_freeN(force);
+        MEM_delete(force);
       }
     }
 
@@ -6428,3 +6340,5 @@ int dynamicPaint_calculateFrame(
 
   return dynamicPaint_doStep(depsgraph, scene, cObject, surface, timescale, 0.0f);
 }
+
+}  // namespace blender

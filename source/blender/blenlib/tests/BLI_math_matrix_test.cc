@@ -4,10 +4,17 @@
 
 #include "testing/testing.h"
 
-#include "BLI_math_matrix.h"
+#include "BLI_array.hh"
+#include "BLI_math_base_c.hh"
 #include "BLI_math_matrix.hh"
-#include "BLI_math_rotation.h"
+#include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_rand.hh"
+
+namespace blender::tests {
+
+using namespace blender::math;
 
 TEST(math_matrix, interp_m4_m4m4_regular)
 {
@@ -136,10 +143,6 @@ TEST(math_matrix, mul_m4_series)
   };
   EXPECT_M4_NEAR(matrix, expect, 1e-5);
 }
-
-namespace blender::tests {
-
-using namespace blender::math;
 
 TEST(math_matrix, MatrixInverse)
 {
@@ -560,6 +563,13 @@ TEST(math_matrix, MatrixTransform)
   result = transform_direction(m3, p);
   EXPECT_V3_NEAR(result, expect, 1e-5);
 
+  expect = {-3, 2, 1};
+  result = transform_direction_transposed(m3, p);
+  EXPECT_V3_NEAR(result, expect, 1e-5);
+
+  result = transform_direction_transposed(m4, p);
+  EXPECT_V3_NEAR(result, expect, 1e-5);
+
   expect = {-0.333333, -0.666666, -1.14814};
   result = project_point(pers4, p);
   EXPECT_V3_NEAR(result, expect, 1e-5);
@@ -567,6 +577,18 @@ TEST(math_matrix, MatrixTransform)
   float2 expect2 = {0.76923, 1.61538};
   float2 result2 = project_point(pers3, float2(p));
   EXPECT_V2_NEAR(result2, expect2, 1e-5);
+}
+
+TEST(math_matrix, MatrixTransform2D)
+{
+  const float2 sample_point = float2(2.0f, 3.0f);
+  const float3x3 transformation = math::from_loc_rot_scale<float3x3>(
+      float2(2.0f, 0.5f), AngleRadian(M_PI_2), float2(1.5f, 1.0f));
+
+  EXPECT_V2_NEAR(transform_point(transformation, sample_point), float2(-1.0f, 3.5f), 1e-3f);
+
+  const float2x2 transformation_2d = float2x2(transformation);
+  EXPECT_V2_NEAR(transform_point(transformation_2d, sample_point), float2(-3.0f, 3.0f), 1e-3f);
 }
 
 TEST(math_matrix, MatrixProjection)
@@ -595,6 +617,62 @@ TEST(math_matrix, MatrixProjection)
                               {0.0f, 0.0f, -2.33333f, 0.666667f},
                               {0.0f, 0.0f, -1.0f, 0.0f}));
   EXPECT_M4_NEAR(pers2, expect, 1e-5);
+}
+
+TEST(math_matrix, ToQuaternionSafe)
+{
+  float3x3 mat;
+  mat[0] = {0.493316412f, -0.0f, 0.869849861f};
+  mat[1] = {-0.0f, 1.0f, 0.0f};
+  mat[2] = {-0.0176299568f, -0.0f, 0.999844611f};
+
+  float3x3 expect;
+  expect[0] = {0.493316f, 0.000000f, 0.869850f};
+  expect[1] = {-0.000000f, 1.000000f, 0.000000f};
+  expect[2] = {-0.869850f, -0.000000f, 0.493316f};
+
+  /* This is mainly testing if there are any asserts hit because the matrix has shearing. */
+  Quaternion rotation = math::normalized_to_quaternion_safe(normalize(mat));
+  EXPECT_M3_NEAR(from_rotation<float3x3>(rotation), expect, 1e-5);
+}
+
+static void transform_normals_test(const float3x3 &transform, const Span<float3> normals)
+{
+  Array<float3, 10> transformed_normals(normals.size());
+  transform_normals(normals, transform, transformed_normals);
+  /* Input unit vectors should still be unit length. */
+  for (const int64_t i : transformed_normals.index_range()) {
+    EXPECT_NEAR(math::length(transformed_normals[i]), 1.0f, 1e-6f);
+  }
+  /* Make sure any optimization inside #transform_normals that skips the final vector normalization
+   * doesn't change the result. */
+  const float3x3 normal_transform = math::transpose(math::invert(transform));
+  for (const int64_t i : normals.index_range()) {
+    const float3 transformed_then_normalized = math::normalize(normal_transform * normals[i]);
+    EXPECT_V3_NEAR(transformed_normals[i], transformed_then_normalized, 1e-6f);
+  }
+}
+
+TEST(math_matrix, TransformNormals)
+{
+  RandomNumberGenerator rng;
+  Array<float3, 10> normals(10);
+  for (const int64_t i : normals.index_range()) {
+    normals[i] = rng.get_unit_float3();
+  }
+  for (const int64_t i : normals.index_range()) {
+    EXPECT_NEAR(math::length(normals[i]), 1.0f, 1e-6f);
+  }
+
+  transform_normals_test(float3x3::identity(), normals);
+  transform_normals_test(from_rotation<float3x3>(EulerXYZ(4.2f, 0.2f, -3.2f)), normals);
+  transform_normals_test(float3x3::diagonal(0.5f), normals);
+  transform_normals_test(float3x3::diagonal(10.5f), normals);
+  transform_normals_test(from_scale<float3x3>(float3(0.5f, 1.5f, 5.7f)), normals);
+  transform_normals_test(from_rot_scale<float3x3>(EulerXYZ(0.0f, 7.1f, 3.14f), float3(2.15f)),
+                         normals);
+  transform_normals_test(
+      from_rot_scale<float3x3>(EulerXYZ(0.0f, 7.1f, 3.14f), float3(0.5f, 1.5f, 5.7f)), normals);
 }
 
 }  // namespace blender::tests

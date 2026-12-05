@@ -22,33 +22,33 @@ namespace blender::nodes::node_geo_volume_cube_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Float>("Density")
+  b.add_input<decl::Float>("Density"_ustr)
       .default_value(1.0f)
       .description("Volume density per voxel")
-      .supports_field();
-  b.add_input<decl::Float>("Background").description("Value for voxels outside of the cube");
+      .structure_type(StructureType::Field);
+  b.add_input<decl::Float>("Background"_ustr).description("Value for voxels outside of the cube");
 
-  b.add_input<decl::Vector>("Min")
+  b.add_input<decl::Vector>("Min"_ustr)
       .default_value(float3(-1.0f))
       .description("Minimum boundary of volume");
-  b.add_input<decl::Vector>("Max")
+  b.add_input<decl::Vector>("Max"_ustr)
       .default_value(float3(1.0f))
       .description("Maximum boundary of volume");
 
-  b.add_input<decl::Int>("Resolution X")
+  b.add_input<decl::Int>("Resolution X"_ustr)
       .default_value(32)
       .min(2)
       .description("Number of voxels in the X axis");
-  b.add_input<decl::Int>("Resolution Y")
+  b.add_input<decl::Int>("Resolution Y"_ustr)
       .default_value(32)
       .min(2)
       .description("Number of voxels in the Y axis");
-  b.add_input<decl::Int>("Resolution Z")
+  b.add_input<decl::Int>("Resolution Z"_ustr)
       .default_value(32)
       .min(2)
       .description("Number of voxels in the Z axis");
 
-  b.add_output<decl::Geometry>("Volume").translation_context(BLT_I18NCONTEXT_ID_ID);
+  b.add_output<decl::Geometry>("Volume"_ustr).translation_context(BLT_I18NCONTEXT_ID_ID);
 }
 
 static float map(const float x,
@@ -79,7 +79,7 @@ class Grid3DFieldContext : public FieldContext {
 
   GVArray get_varray_for_input(const FieldInput &field_input,
                                const IndexMask & /*mask*/,
-                               ResourceScope & /*scope*/) const
+                               ResourceScope & /*scope*/) const override
   {
     const bke::AttributeFieldInput *attribute_field_input =
         dynamic_cast<const bke::AttributeFieldInput *>(&field_input);
@@ -107,19 +107,19 @@ class Grid3DFieldContext : public FieldContext {
         }
       }
     });
-    return VArray<float3>::ForContainer(std::move(positions));
+    return VArray<float3>::from_container(std::move(positions));
   }
 };
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
 #ifdef WITH_OPENVDB
-  const float3 bounds_min = params.extract_input<float3>("Min");
-  const float3 bounds_max = params.extract_input<float3>("Max");
+  const float3 bounds_min = params.extract_input<float3>("Min"_ustr);
+  const float3 bounds_max = params.extract_input<float3>("Max"_ustr);
 
-  const int3 resolution = int3(params.extract_input<int>("Resolution X"),
-                               params.extract_input<int>("Resolution Y"),
-                               params.extract_input<int>("Resolution Z"));
+  const int3 resolution = int3(params.extract_input<int>("Resolution X"_ustr),
+                               params.extract_input<int>("Resolution Y"_ustr),
+                               params.extract_input<int>("Resolution Z"_ustr));
 
   if (resolution.x < 2 || resolution.y < 2 || resolution.z < 2) {
     params.error_message_add(NodeWarningType::Error, TIP_("Resolution must be greater than 1"));
@@ -136,14 +136,14 @@ static void node_geo_exec(GeoNodeExecParams params)
   }
 
   const double3 scale_fac = double3(bounds_max - bounds_min) / double3(resolution - 1);
-  if (!BKE_volume_grid_determinant_valid(scale_fac.x * scale_fac.y * scale_fac.z)) {
+  if (!BKE_volume_voxel_size_valid(float3(scale_fac))) {
     params.error_message_add(NodeWarningType::Warning,
                              TIP_("Volume scale is lower than permitted by OpenVDB"));
     params.set_default_remaining_outputs();
     return;
   }
 
-  Field<float> input_field = params.extract_input<Field<float>>("Density");
+  Field<float> input_field = params.extract_input<Field<float>>("Density"_ustr);
 
   /* Evaluate input field on a 3D grid. */
   Grid3DFieldContext context(resolution, bounds_min, bounds_max);
@@ -153,7 +153,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   evaluator.evaluate();
 
   /* Store resulting values in openvdb grid. */
-  const float background = params.extract_input<float>("Background");
+  const float background = params.extract_input<float>("Background"_ustr);
   openvdb::FloatGrid::Ptr grid = openvdb::FloatGrid::create(background);
   grid->setGridClass(openvdb::GRID_FOG_VOLUME);
 
@@ -162,17 +162,16 @@ static void node_geo_exec(GeoNodeExecParams params)
       densities.data()};
   openvdb::tools::copyFromDense(dense_grid, *grid, 0.0f);
 
-  grid->transform().preTranslate(openvdb::math::Vec3<float>(-0.5f));
   grid->transform().postScale(openvdb::math::Vec3<double>(scale_fac.x, scale_fac.y, scale_fac.z));
   grid->transform().postTranslate(
       openvdb::math::Vec3<float>(bounds_min.x, bounds_min.y, bounds_min.z));
 
-  Volume *volume = reinterpret_cast<Volume *>(BKE_id_new_nomain(ID_VO, nullptr));
+  Volume *volume = BKE_id_new_nomain<Volume>(nullptr);
   BKE_volume_grid_add_vdb(*volume, "density", std::move(grid));
 
   GeometrySet r_geometry_set;
   r_geometry_set.replace_volume(volume);
-  params.set_output("Volume", r_geometry_set);
+  params.set_output("Volume"_ustr, r_geometry_set);
 #else
   node_geo_exec_with_missing_openvdb(params);
 #endif
@@ -180,13 +179,18 @@ static void node_geo_exec(GeoNodeExecParams params)
 
 static void node_register()
 {
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, GEO_NODE_VOLUME_CUBE, "Volume Cube", NODE_CLASS_GEOMETRY);
-
+  geo_node_type_base(&ntype, "GeometryNodeVolumeCube"_ustr, GEO_NODE_VOLUME_CUBE);
+  ntype.ui_name = "Volume Cube";
+  ntype.ui_description =
+      "Generate a dense volume with a field that controls the density at each grid voxel based on "
+      "its position";
+  ntype.enum_name_legacy = "VOLUME_CUBE";
+  ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)
 

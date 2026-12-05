@@ -7,19 +7,18 @@
  */
 
 #include <cstring>
-#include <limits>
 
 #include "BLI_math_vector.hh"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_string.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
 #include "DNA_cachefile_types.h"
-#include "DNA_defaults.h"
 #include "DNA_mesh_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
+#include "DNA_pointcloud_types.h"
 #include "DNA_scene_types.h"
 #include "DNA_screen_types.h"
 
@@ -31,10 +30,11 @@
 #include "BKE_mesh.hh"
 
 #include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
 #include "RNA_access.hh"
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
 #include "DEG_depsgraph_build.hh"
 #include "DEG_depsgraph_query.hh"
@@ -53,22 +53,16 @@
 #endif
 
 #ifdef WITH_USD
-#  include "usd.hh"
+#  include "usd_api_modifier.hh"
 #endif
 
-using namespace blender;
+namespace blender {
 
 static void init_data(ModifierData *md)
 {
   MeshSeqCacheModifierData *mcmd = reinterpret_cast<MeshSeqCacheModifierData *>(md);
-
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(mcmd, modifier));
-
-  mcmd->cache_file = nullptr;
-  mcmd->object_path[0] = '\0';
+  INIT_DEFAULT_STRUCT_AFTER(mcmd, modifier);
   mcmd->read_flag = MOD_MESHSEQ_READ_ALL;
-
-  MEMCPY_STRUCT_AFTER(mcmd, DNA_struct_default_get(MeshSeqCacheModifierData), modifier);
 }
 
 static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
@@ -76,7 +70,7 @@ static void copy_data(const ModifierData *md, ModifierData *target, const int fl
 #if 0
   const MeshSeqCacheModifierData *mcmd = (const MeshSeqCacheModifierData *)md;
 #endif
-  MeshSeqCacheModifierData *tmcmd = (MeshSeqCacheModifierData *)target;
+  MeshSeqCacheModifierData *tmcmd = reinterpret_cast<MeshSeqCacheModifierData *>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
 
@@ -110,8 +104,9 @@ static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_re
 static bool can_use_mesh_for_orco_evaluation(MeshSeqCacheModifierData *mcmd,
                                              const ModifierEvalContext *ctx,
                                              const Mesh *mesh,
-                                             const float time,
-                                             const char **err_str)
+                                             const double frame_offset,
+                                             const double time_offset,
+                                             const char **r_err_str)
 {
   if ((ctx->flag & MOD_APPLY_ORCO) == 0) {
     return false;
@@ -122,18 +117,22 @@ static bool can_use_mesh_for_orco_evaluation(MeshSeqCacheModifierData *mcmd,
   switch (cache_file->type) {
     case CACHEFILE_TYPE_ALEMBIC:
 #  ifdef WITH_ALEMBIC
-      if (!ABC_mesh_topology_changed(mcmd->reader, ctx->object, mesh, time, err_str)) {
+      if (!ABC_mesh_topology_changed(mcmd->reader, ctx->object, mesh, time_offset, r_err_str)) {
         return true;
       }
+#  else
+      UNUSED_VARS(time_offset);
 #  endif
       break;
     case CACHEFILE_TYPE_USD:
 #  ifdef WITH_USD
-      if (!blender::io::usd::USD_mesh_topology_changed(
-              mcmd->reader, ctx->object, mesh, time, err_str))
+      if (!io::usd::USD_mesh_topology_changed(
+              mcmd->reader, ctx->object, mesh, frame_offset, r_err_str))
       {
         return true;
       }
+#  else
+      UNUSED_VARS(frame_offset);
 #  endif
       break;
     case CACHE_FILE_TYPE_INVALID:
@@ -142,25 +141,6 @@ static bool can_use_mesh_for_orco_evaluation(MeshSeqCacheModifierData *mcmd,
 
   return false;
 }
-
-static Mesh *generate_bounding_box_mesh(const Mesh *org_mesh)
-{
-  using namespace blender;
-  const std::optional<Bounds<float3>> bounds = org_mesh->bounds_min_max();
-  if (!bounds) {
-    return nullptr;
-  }
-
-  Mesh *result = geometry::create_cuboid_mesh(bounds->max - bounds->min, 2, 2, 2);
-  if (org_mesh->mat) {
-    result->mat = static_cast<Material **>(MEM_dupallocN(org_mesh->mat));
-    result->totcol = org_mesh->totcol;
-  }
-  BKE_mesh_translate(result, math::midpoint(bounds->min, bounds->max), false);
-
-  return result;
-}
-
 #endif
 
 static void modify_geometry_set(ModifierData *md,
@@ -172,8 +152,10 @@ static void modify_geometry_set(ModifierData *md,
 
   Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
   CacheFile *cache_file = mcmd->cache_file;
-  const float frame = DEG_get_ctime(ctx->depsgraph);
-  const float time = BKE_cachefile_time_offset(cache_file, frame, FPS);
+  const double frame = double(DEG_get_ctime(ctx->depsgraph));
+  const double frame_offset = BKE_cachefile_frame_offset(cache_file, frame);
+  const double time_offset = BKE_cachefile_time_offset(
+      cache_file, frame, scene->frames_per_second());
   const char *err_str = nullptr;
 
   if (!mcmd->reader || !STREQ(mcmd->reader_object_path, mcmd->object_path)) {
@@ -188,36 +170,25 @@ static void modify_geometry_set(ModifierData *md,
 
   if (geometry_set->has_mesh()) {
     const Mesh *mesh = geometry_set->get_mesh();
-    if (can_use_mesh_for_orco_evaluation(mcmd, ctx, mesh, time, &err_str)) {
+    if (can_use_mesh_for_orco_evaluation(mcmd, ctx, mesh, frame_offset, time_offset, &err_str)) {
       return;
     }
   }
 
-  /* Do not process data if using a render procedural, return a box instead for displaying in the
-   * viewport. */
-  if (BKE_cache_file_uses_render_procedural(cache_file, scene)) {
-    const Mesh *org_mesh = nullptr;
-    if (geometry_set->has_mesh()) {
-      org_mesh = geometry_set->get_mesh();
-    }
-
-    Mesh *bbox = generate_bounding_box_mesh(org_mesh);
-    *geometry_set = bke::GeometrySet::from_mesh(bbox, bke::GeometryOwnershipType::Editable);
-    return;
-  }
-
   /* Time (in frames or seconds) between two velocity samples. Automatically computed to
    * scale the velocity vectors at render time for generating proper motion blur data. */
+#  ifdef WITH_ALEMBIC
   float velocity_scale = mcmd->velocity_scale;
   if (mcmd->cache_file->velocity_unit == CACHEFILE_VELOCITY_UNIT_FRAME) {
-    velocity_scale *= FPS;
+    velocity_scale *= scene->frames_per_second();
   }
+#  endif
 
   switch (cache_file->type) {
     case CACHEFILE_TYPE_ALEMBIC: {
 #  ifdef WITH_ALEMBIC
       ABCReadParams params;
-      params.time = time;
+      params.time = time_offset;
       params.read_flags = mcmd->read_flag;
       params.velocity_name = mcmd->cache_file->velocity_name;
       params.velocity_scale = velocity_scale;
@@ -227,10 +198,9 @@ static void modify_geometry_set(ModifierData *md,
     }
     case CACHEFILE_TYPE_USD: {
 #  ifdef WITH_USD
-      const blender::io::usd::USDMeshReadParams params = blender::io::usd::create_mesh_read_params(
-          time * FPS, mcmd->read_flag);
-      blender::io::usd::USD_read_geometry(
-          mcmd->reader, ctx->object, *geometry_set, params, &err_str);
+      const io::usd::USDMeshReadParams params = io::usd::create_mesh_read_params(frame_offset,
+                                                                                 mcmd->read_flag);
+      io::usd::USD_read_geometry(mcmd->reader, ctx->object, *geometry_set, params, &err_str);
 #  endif
       break;
     }
@@ -254,14 +224,16 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   MeshSeqCacheModifierData *mcmd = reinterpret_cast<MeshSeqCacheModifierData *>(md);
 
   /* Only used to check whether we are operating on org data or not... */
-  Mesh *object_mesh = (ctx->object->type == OB_MESH) ? static_cast<Mesh *>(ctx->object->data) :
+  Mesh *object_mesh = (ctx->object->type == OB_MESH) ? id_cast<Mesh *>(ctx->object->data) :
                                                        nullptr;
   Mesh *org_mesh = mesh;
 
   Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
   CacheFile *cache_file = mcmd->cache_file;
-  const float frame = DEG_get_ctime(ctx->depsgraph);
-  const double time = BKE_cachefile_time_offset(cache_file, double(frame), FPS);
+  const double frame = double(DEG_get_ctime(ctx->depsgraph));
+  const double frame_offset = BKE_cachefile_frame_offset(cache_file, frame);
+  const double time_offset = BKE_cachefile_time_offset(
+      cache_file, frame, scene->frames_per_second());
   const char *err_str = nullptr;
 
   if (!mcmd->reader || !STREQ(mcmd->reader_object_path, mcmd->object_path)) {
@@ -274,25 +246,19 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
     }
   }
 
-  /* Do not process data if using a render procedural, return a box instead for displaying in the
-   * viewport. */
-  if (BKE_cache_file_uses_render_procedural(cache_file, scene)) {
-    return generate_bounding_box_mesh(org_mesh);
-  }
-
   /* If this invocation is for the ORCO mesh, and the mesh hasn't changed topology, we
    * must return the mesh as-is instead of deforming it. */
-  if (can_use_mesh_for_orco_evaluation(mcmd, ctx, mesh, time, &err_str)) {
+  if (can_use_mesh_for_orco_evaluation(mcmd, ctx, mesh, frame_offset, time_offset, &err_str)) {
     return mesh;
   }
 
   if (object_mesh != nullptr) {
     const Span<float3> mesh_positions = mesh->vert_positions();
-    const Span<blender::int2> mesh_edges = mesh->edges();
-    const blender::OffsetIndices mesh_faces = mesh->faces();
+    const Span<int2> mesh_edges = mesh->edges();
+    const OffsetIndices mesh_faces = mesh->faces();
     const Span<float3> me_positions = object_mesh->vert_positions();
-    const Span<blender::int2> me_edges = object_mesh->edges();
-    const blender::OffsetIndices me_faces = object_mesh->faces();
+    const Span<int2> me_edges = object_mesh->edges();
+    const OffsetIndices me_faces = object_mesh->faces();
 
     /* TODO(sybren+bastien): possibly check relevant custom data layers (UV/color depending on
      * flags) and duplicate those too.
@@ -327,15 +293,13 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 #endif
 }
 
-static bool depends_on_time(Scene *scene, ModifierData *md)
+static bool depends_on_time(Scene * /*scene*/, ModifierData *md)
 {
 #if defined(WITH_USD) || defined(WITH_ALEMBIC)
   MeshSeqCacheModifierData *mcmd = reinterpret_cast<MeshSeqCacheModifierData *>(md);
-  /* Do not evaluate animations if using the render engine procedural. */
-  return (mcmd->cache_file != nullptr) &&
-         !BKE_cache_file_uses_render_procedural(mcmd->cache_file, scene);
+  return (mcmd->cache_file != nullptr);
 #else
-  UNUSED_VARS(scene, md);
+  UNUSED_VARS(md);
   return false;
 #endif
 }
@@ -359,94 +323,81 @@ static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphCont
 
 static void panel_draw(const bContext *C, Panel *panel)
 {
-  uiLayout *layout = panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
 
   PointerRNA cache_file_ptr = RNA_pointer_get(ptr, "cache_file");
-  bool has_cache_file = !RNA_pointer_is_null(&cache_file_ptr);
+  bool has_cache_file = cache_file_ptr.has_data();
 
-  uiLayoutSetPropSep(layout, true);
+  layout.use_property_split_set(true);
 
-  uiTemplateCacheFile(layout, C, ptr, "cache_file");
+  template_cache_file(&layout, C, ptr, "cache_file");
 
   if (has_cache_file) {
-    uiItemPointerR(
-        layout, ptr, "object_path", &cache_file_ptr, "object_paths", nullptr, ICON_NONE);
+    layout.prop_search(
+        ptr, "object_path", &cache_file_ptr, "object_paths", std::nullopt, ICON_NONE);
   }
 
   if (RNA_enum_get(&ob_ptr, "type") == OB_MESH) {
-    uiItemR(layout, ptr, "read_data", UI_ITEM_R_EXPAND, nullptr, ICON_NONE);
-    uiItemR(layout, ptr, "use_vertex_interpolation", UI_ITEM_NONE, nullptr, ICON_NONE);
+    layout.prop(ptr, "read_data", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
+    layout.prop(ptr, "use_vertex_interpolation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+  else if (RNA_enum_get(&ob_ptr, "type") == OB_CURVES) {
+    layout.prop(ptr, "use_vertex_interpolation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
-  modifier_panel_end(layout, ptr);
+  modifier_error_message_draw(layout, ptr);
 }
 
 static void velocity_panel_draw(const bContext * /*C*/, Panel *panel)
 {
-  uiLayout *layout = panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
 
   PointerRNA fileptr;
-  if (!uiTemplateCacheFilePointer(ptr, "cache_file", &fileptr)) {
+  if (!ui::template_cache_file_pointer(ptr, "cache_file", &fileptr)) {
     return;
   }
 
-  uiLayoutSetPropSep(layout, true);
-  uiTemplateCacheFileVelocity(layout, &fileptr);
-  uiItemR(layout, ptr, "velocity_scale", UI_ITEM_NONE, nullptr, ICON_NONE);
+  layout.use_property_split_set(true);
+  template_cache_file_velocity(&layout, &fileptr);
+  layout.prop(ptr, "velocity_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
 static void time_panel_draw(const bContext * /*C*/, Panel *panel)
 {
-  uiLayout *layout = panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
 
   PointerRNA fileptr;
-  if (!uiTemplateCacheFilePointer(ptr, "cache_file", &fileptr)) {
+  if (!ui::template_cache_file_pointer(ptr, "cache_file", &fileptr)) {
     return;
   }
 
-  uiLayoutSetPropSep(layout, true);
-  uiTemplateCacheFileTimeSettings(layout, &fileptr);
-}
-
-static void render_procedural_panel_draw(const bContext *C, Panel *panel)
-{
-  uiLayout *layout = panel->layout;
-
-  PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
-
-  PointerRNA fileptr;
-  if (!uiTemplateCacheFilePointer(ptr, "cache_file", &fileptr)) {
-    return;
-  }
-
-  uiLayoutSetPropSep(layout, true);
-  uiTemplateCacheFileProcedural(layout, C, &fileptr);
+  layout.use_property_split_set(true);
+  template_cache_file_time_settings(&layout, &fileptr);
 }
 
 static void override_layers_panel_draw(const bContext *C, Panel *panel)
 {
-  uiLayout *layout = panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
 
   PointerRNA fileptr;
-  if (!uiTemplateCacheFilePointer(ptr, "cache_file", &fileptr)) {
+  if (!ui::template_cache_file_pointer(ptr, "cache_file", &fileptr)) {
     return;
   }
 
-  uiLayoutSetPropSep(layout, true);
-  uiTemplateCacheFileLayers(layout, C, &fileptr);
+  layout.use_property_split_set(true);
+  template_uilist_flags(&layout, C, &fileptr);
 }
 
 static void panel_register(ARegionType *region_type)
@@ -454,12 +405,6 @@ static void panel_register(ARegionType *region_type)
   PanelType *panel_type = modifier_panel_register(
       region_type, eModifierType_MeshSequenceCache, panel_draw);
   modifier_subpanel_register(region_type, "time", "Time", nullptr, time_panel_draw, panel_type);
-  modifier_subpanel_register(region_type,
-                             "render_procedural",
-                             "Render Procedural",
-                             nullptr,
-                             render_procedural_panel_draw,
-                             panel_type);
   modifier_subpanel_register(
       region_type, "velocity", "Velocity", nullptr, velocity_panel_draw, panel_type);
   modifier_subpanel_register(region_type,
@@ -485,7 +430,7 @@ ModifierTypeInfo modifierType_MeshSequenceCache = {
     /*srna*/ &RNA_MeshSequenceCacheModifier,
     /*type*/ ModifierTypeType::Constructive,
     /*flags*/
-    static_cast<ModifierTypeFlag>(eModifierTypeFlag_AcceptsMesh | eModifierTypeFlag_AcceptsCVs),
+    (eModifierTypeFlag_AcceptsMesh | eModifierTypeFlag_AcceptsCVs),
     /*icon*/ ICON_MOD_MESHDEFORM, /* TODO: Use correct icon. */
 
     /*copy_data*/ copy_data,
@@ -511,4 +456,7 @@ ModifierTypeInfo modifierType_MeshSequenceCache = {
     /*blend_write*/ nullptr,
     /*blend_read*/ blend_read,
     /*foreach_cache*/ nullptr,
+    /*foreach_working_space_color*/ nullptr,
 };
+
+}  // namespace blender

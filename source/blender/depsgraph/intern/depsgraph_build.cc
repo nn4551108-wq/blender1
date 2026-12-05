@@ -8,21 +8,21 @@
  * Methods for constructing depsgraph.
  */
 
-#include "MEM_guardedalloc.h"
-
-#include "BLI_listbase.h"
-#include "BLI_utildefines.h"
-
-#include "BLI_time.h"
-#include "BLI_time_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_utildefines.hh"
 
 #include "DNA_cachefile_types.h"
+#include "DNA_camera_types.h"
 #include "DNA_collection_types.h"
+#include "DNA_layer_types.h"
 #include "DNA_node_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
+#include "DNA_sound_types.h"
+#include "DNA_vfont_types.h"
 
 #include "BKE_collection.hh"
+#include "BKE_global.hh"
 #include "BKE_main.hh"
 #include "BKE_scene.hh"
 
@@ -50,10 +50,10 @@
 #include "intern/depsgraph_tag.hh"
 #include "intern/depsgraph_type.hh"
 
+namespace blender {
+
 /* ****************** */
 /* External Build API */
-
-namespace deg = blender::deg;
 
 static deg::NodeType deg_build_scene_component_type(eDepsSceneComponentType component)
 {
@@ -64,6 +64,8 @@ static deg::NodeType deg_build_scene_component_type(eDepsSceneComponentType comp
       return deg::NodeType::ANIMATION;
     case DEG_SCENE_COMP_SEQUENCER:
       return deg::NodeType::SEQUENCER;
+    case DEG_SCENE_COMP_COMPOSITOR:
+      return deg::NodeType::COMPOSITOR;
   }
   return deg::NodeType::UNDEFINED;
 }
@@ -84,6 +86,15 @@ void DEG_add_scene_relation(DepsNodeHandle *node_handle,
   deg_node_handle->builder->add_node_handle_relation(comp_key, deg_node_handle, description);
 }
 
+static void add_camera_parameters_relation(DepsNodeHandle *node_handle,
+                                           Camera *camera,
+                                           const char *description)
+{
+  deg::DepsNodeHandle *deg_node_handle = get_node_handle(node_handle);
+  deg::ComponentKey parameters_key(&camera->id, deg::NodeType::PARAMETERS);
+  deg_node_handle->builder->add_node_handle_relation(parameters_key, deg_node_handle, description);
+}
+
 void DEG_add_scene_camera_relation(DepsNodeHandle *node_handle,
                                    Scene *scene,
                                    eDepsObjectComponentType component,
@@ -91,13 +102,21 @@ void DEG_add_scene_camera_relation(DepsNodeHandle *node_handle,
 {
   if (scene->camera != nullptr) {
     DEG_add_object_relation(node_handle, scene->camera, component, description);
+    if (scene->camera->type == OB_CAMERA) {
+      add_camera_parameters_relation(
+          node_handle, reinterpret_cast<Camera *>(scene->camera->data), description);
+    }
   }
 
   /* Like DepsgraphNodeBuilder::build_scene_camera(), we also need to account for other cameras
    * referenced by markers. */
-  LISTBASE_FOREACH (TimeMarker *, marker, &scene->markers) {
-    if (!ELEM(marker->camera, nullptr, scene->camera)) {
-      DEG_add_object_relation(node_handle, marker->camera, component, description);
+  for (TimeMarker &marker : scene->markers) {
+    if (!ELEM(marker.camera, nullptr, scene->camera)) {
+      DEG_add_object_relation(node_handle, marker.camera, component, description);
+      if (marker.camera->type == OB_CAMERA) {
+        add_camera_parameters_relation(
+            node_handle, reinterpret_cast<Camera *>(marker.camera->data), description);
+      }
     }
   }
 }
@@ -180,6 +199,22 @@ void DEG_add_bone_relation(DepsNodeHandle *node_handle,
   deg_node_handle->builder->add_node_handle_relation(comp_key, deg_node_handle, description);
 }
 
+void DEG_add_vfont_relation(DepsNodeHandle *handle, VFont *vfont, const char *description)
+{
+  deg::OperationKey operation_key(
+      &vfont->id, deg::NodeType::PARAMETERS, deg::OperationCode::PARAMETERS_EXIT);
+  deg::DepsNodeHandle *deg_node_handle = get_node_handle(handle);
+  deg_node_handle->builder->add_node_handle_relation(operation_key, deg_node_handle, description);
+}
+
+void DEG_add_sound_relation(DepsNodeHandle *handle, bSound *sound, const char *description)
+{
+  deg::OperationKey operation_key(
+      &sound->id, deg::NodeType::AUDIO, deg::OperationCode::SOUND_EVAL);
+  deg::DepsNodeHandle *deg_node_handle = get_node_handle(handle);
+  deg_node_handle->builder->add_node_handle_relation(operation_key, deg_node_handle, description);
+}
+
 void DEG_add_object_pointcache_relation(DepsNodeHandle *node_handle,
                                         Object *object,
                                         eDepsObjectComponentType component,
@@ -215,6 +250,13 @@ void DEG_add_depends_on_transform_relation(DepsNodeHandle *node_handle, const ch
 {
   deg::DepsNodeHandle *deg_node_handle = get_node_handle(node_handle);
   deg_node_handle->builder->add_depends_on_transform_relation(deg_node_handle, description);
+}
+
+void DEG_add_time_source_relation(DepsNodeHandle *node_handle, const char *description)
+{
+  const deg::TimeSourceKey time_src_key;
+  deg::DepsNodeHandle *deg_node_handle = get_node_handle(node_handle);
+  deg_node_handle->builder->add_node_handle_relation(time_src_key, deg_node_handle, description);
 }
 
 void DEG_add_special_eval_flag(DepsNodeHandle *node_handle, ID *id, uint32_t flag)
@@ -265,15 +307,15 @@ void DEG_graph_build_for_render_pipeline(Depsgraph *graph)
   builder.build();
 }
 
-void DEG_graph_build_for_compositor_preview(Depsgraph *graph, bNodeTree *nodetree)
+void DEG_graph_build_for_compositor_preview(Depsgraph *graph)
 {
-  deg::CompositorBuilderPipeline builder(graph, nodetree);
+  deg::CompositorBuilderPipeline builder(graph);
   builder.build();
 }
 
-void DEG_graph_build_from_ids(Depsgraph *graph, ID **ids, const int num_ids)
+void DEG_graph_build_from_ids(Depsgraph *graph, Span<ID *> ids)
 {
-  deg::FromIDsBuilderPipeline builder(graph, blender::Span(ids, num_ids));
+  deg::FromIDsBuilderPipeline builder(graph, ids);
   builder.build();
 }
 
@@ -306,7 +348,7 @@ void DEG_graph_tag_relations_update(Depsgraph *graph)
 
 void DEG_graph_relations_update(Depsgraph *graph)
 {
-  deg::Depsgraph *deg_graph = (deg::Depsgraph *)graph;
+  deg::Depsgraph *deg_graph = reinterpret_cast<deg::Depsgraph *>(graph);
   if (!deg_graph->need_update_relations) {
     /* Graph is up to date, nothing to do. */
     return;
@@ -321,3 +363,5 @@ void DEG_relations_tag_update(Main *bmain)
     DEG_graph_tag_relations_update(reinterpret_cast<Depsgraph *>(depsgraph));
   }
 }
+
+}  // namespace blender

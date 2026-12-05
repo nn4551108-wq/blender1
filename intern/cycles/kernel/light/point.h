@@ -4,7 +4,14 @@
 
 #pragma once
 
+#include "kernel/globals.h"
+
+#include "kernel/geom/object.h"
+
 #include "kernel/light/common.h"
+
+#include "util/defines.h"
+#include "util/math_intersect.h"
 
 CCL_NAMESPACE_BEGIN
 
@@ -12,7 +19,7 @@ ccl_device_inline bool point_light_sample(const ccl_global KernelLight *klight,
                                           const float2 rand,
                                           const float3 P,
                                           const float3 N,
-                                          const int shader_flags,
+                                          const int runtime_flags,
                                           ccl_private LightSample *ls)
 {
   const float r_sq = sqr(klight->spot.radius);
@@ -34,7 +41,7 @@ ccl_device_inline bool point_light_sample(const ccl_global KernelLight *klight,
     }
     else {
       /* Inside sphere. */
-      const bool has_transmission = (shader_flags & SD_BSDF_HAS_TRANSMISSION);
+      const bool has_transmission = (runtime_flags & SR_BSDF_HAS_TRANSMISSION);
       if (has_transmission) {
         ls->D = sample_uniform_sphere(rand);
         ls->pdf = M_1_2PI_F * 0.5f;
@@ -61,20 +68,13 @@ ccl_device_inline bool point_light_sample(const ccl_global KernelLight *klight,
       ls->P += disk_light_sample(lightN, rand) * klight->spot.radius;
     }
 
-    ls->D = normalize_len(ls->P - P, &ls->t);
+    ls->D = safe_normalize_len(ls->P - P, &ls->t);
     ls->Ng = -ls->D;
 
     /* PDF. */
     const float invarea = (r_sq > 0.0f) ? 1.0f / (r_sq * M_PI_F) : 1.0f;
     ls->pdf = invarea * light_pdf_area_to_solid_angle(lightN, -ls->D, ls->t);
   }
-
-  /* Texture coordinates. */
-  const Transform itfm = klight->itfm;
-  const float2 uv = map_to_sphere(transform_direction(&itfm, ls->Ng));
-  /* NOTE: Return barycentric coordinates in the same notation as Embree and OptiX. */
-  ls->u = uv.y;
-  ls->v = 1.0f - uv.x - uv.y;
 
   return true;
 }
@@ -90,13 +90,24 @@ ccl_device_forceinline float sphere_light_pdf(
   return has_transmission ? M_1_2PI_F * 0.5f : pdf_cos_hemisphere(N, D);
 }
 
+ccl_device_forceinline float2 point_light_uv(KernelGlobals kg,
+                                             const ccl_global KernelLight *klight,
+                                             const float3 Ng)
+{
+  /* Texture coordinates. */
+  const Transform itfm = lamp_get_inverse_transform(kg, klight);
+  const float2 uv = map_to_sphere(transform_direction(&itfm, Ng));
+  /* NOTE: Return barycentric coordinates in the same notation as Embree and OptiX. */
+  return make_float2(uv.y, 1.0f - uv.x - uv.y);
+}
+
 ccl_device_forceinline void point_light_mnee_sample_update(const ccl_global KernelLight *klight,
                                                            ccl_private LightSample *ls,
                                                            const float3 P,
                                                            const float3 N,
                                                            const uint32_t path_flag)
 {
-  ls->D = normalize_len(ls->P - P, &ls->t);
+  ls->D = safe_normalize_len(ls->P - P, &ls->t);
 
   const float radius = klight->spot.radius;
 
@@ -118,13 +129,6 @@ ccl_device_forceinline void point_light_mnee_sample_update(const ccl_global Kern
 
     ls->Ng = -ls->D;
   }
-
-  /* Texture coordinates. */
-  const Transform itfm = klight->itfm;
-  const float2 uv = map_to_sphere(transform_direction(&itfm, ls->Ng));
-  /* NOTE: Return barycentric coordinates in the same notation as Embree and OptiX. */
-  ls->u = uv.y;
-  ls->v = 1.0f - uv.x - uv.y;
 }
 
 ccl_device_inline bool point_light_intersect(const ccl_global KernelLight *klight,
@@ -140,52 +144,38 @@ ccl_device_inline bool point_light_intersect(const ccl_global KernelLight *kligh
     float3 P;
     return ray_sphere_intersect(ray->P, ray->D, ray->tmin, ray->tmax, klight->co, radius, &P, t);
   }
-  else {
-    float3 P;
-    const float3 diskN = normalize(ray->P - klight->co);
-    return ray_disk_intersect(
-        ray->P, ray->D, ray->tmin, ray->tmax, klight->co, diskN, radius, &P, t);
-  }
+
+  float3 P;
+  const float3 diskN = normalize(ray->P - klight->co);
+  return ray_disk_intersect(
+      ray->P, ray->D, ray->tmin, ray->tmax, klight->co, diskN, radius, &P, t);
 }
 
-ccl_device_inline bool point_light_sample_from_intersection(
-    const ccl_global KernelLight *klight,
-    ccl_private const Intersection *ccl_restrict isect,
-    const float3 ray_P,
-    const float3 ray_D,
-    const float3 N,
-    const uint32_t path_flag,
-    ccl_private LightSample *ccl_restrict ls)
+ccl_device_inline LightEval
+point_light_eval_from_intersection(const ccl_global KernelLight *klight,
+                                   const float3 ray_P,
+                                   const float3 ray_D,
+                                   const float t,
+                                   const float3 N,
+                                   const uint32_t path_flag)
 {
   const float r_sq = sqr(klight->spot.radius);
 
-  ls->eval_fac = klight->spot.eval_fac;
+  LightEval light_eval = {klight->spot.eval_fac, 0.0f};
 
   if (klight->spot.is_sphere) {
     const float d_sq = len_squared(ray_P - klight->co);
-    ls->pdf = sphere_light_pdf(d_sq, r_sq, N, ray_D, path_flag);
-    ls->Ng = normalize(ls->P - klight->co);
+    light_eval.pdf = sphere_light_pdf(d_sq, r_sq, N, ray_D, path_flag);
   }
   else {
-    if (ls->t != FLT_MAX) {
+    if (t != FLT_MAX) {
       const float3 lightN = normalize(ray_P - klight->co);
       const float invarea = (r_sq > 0.0f) ? 1.0f / (r_sq * M_PI_F) : 1.0f;
-      ls->pdf = invarea * light_pdf_area_to_solid_angle(lightN, -ray_D, ls->t);
+      light_eval.pdf = invarea * light_pdf_area_to_solid_angle(lightN, -ray_D, t);
     }
-    else {
-      ls->pdf = 0.0f;
-    }
-    ls->Ng = -ray_D;
   }
 
-  /* Texture coordinates. */
-  const Transform itfm = klight->itfm;
-  const float2 uv = map_to_sphere(transform_direction(&itfm, ls->Ng));
-  /* NOTE: Return barycentric coordinates in the same notation as Embree and OptiX. */
-  ls->u = uv.y;
-  ls->v = 1.0f - uv.x - uv.y;
-
-  return true;
+  return light_eval;
 }
 
 template<bool in_volume_segment>
@@ -221,10 +211,10 @@ ccl_device_forceinline bool point_light_tree_parameters(const ccl_global KernelL
     }
   }
   else {
-    const float hypotenus = sqrtf(sqr(radius) + sqr(min_distance));
-    cos_theta_u = min_distance / hypotenus;
+    const float hypotenuse = sqrtf(sqr(radius) + sqr(min_distance));
+    cos_theta_u = min_distance / hypotenuse;
 
-    distance.x = hypotenus;
+    distance.x = hypotenuse;
   }
 
   return true;

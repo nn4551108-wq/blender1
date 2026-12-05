@@ -10,11 +10,18 @@
 
 #pragma once
 
+#include "BLI_span.hh"
+
 #include "GPU_primitive.hh"
+
+namespace blender {
 
 #define GPU_TRACK_INDEX_RANGE 1
 
-namespace blender::gpu {
+namespace gpu {
+
+/** Value for invisible elements in a #GPU_PRIM_POINTS index buffer. */
+constexpr uint32_t RESTART_INDEX = 0xFFFFFFFF;
 
 enum GPUIndexBufType {
   GPU_INDEX_U16,
@@ -25,6 +32,16 @@ inline size_t to_bytesize(GPUIndexBufType type)
 {
   return (type == GPU_INDEX_U32) ? sizeof(uint32_t) : sizeof(uint16_t);
 }
+
+/** A source/destination index range for #gpu::IndexBuf::copy_sub. */
+struct IndexBufCopyRange {
+  /** Index of the first index to read from the source buffer. */
+  uint source_first_index;
+  /** Index of the first index to overwrite in the destination buffer. */
+  uint dest_first_index;
+  /** Number of indices to copy. */
+  uint index_len;
+};
 
 /**
  * Base class which is then specialized for each implementation (GL, VK, ...).
@@ -57,7 +74,7 @@ class IndexBuf {
   };
 
  public:
-  IndexBuf(){};
+  IndexBuf() {};
   virtual ~IndexBuf();
 
   void init(uint indices_len,
@@ -84,6 +101,14 @@ class IndexBuf {
   {
     return index_base_;
   }
+  bool is_32bit() const
+  {
+    return index_type_ == GPU_INDEX_U32;
+  }
+  GPUIndexBufType index_type() const
+  {
+    return index_type_;
+  }
   /* Return size in byte of the drawable data buffer range. Actual buffer size might be bigger. */
   size_t size_get() const
   {
@@ -103,12 +128,39 @@ class IndexBuf {
 
   virtual void update_sub(uint start, uint len, const void *data) = 0;
 
+  /**
+   * \brief Copy part of source index buffer into this index buffer.
+   *
+   * \note: index type of both buffers must be identical.
+   * \note: asserts when the copy range exceeds the bounds of either buffer.
+   * \note: both index buffers must be uploaded with #GPU_indexbuf_use before calling.
+   *
+   * \param source_buf: source index buffer to copy data from.
+   * \param ranges: the non-empty list of ranges to copy; all ranges must be mutually
+   *        non-overlapping in both source and destination.
+   */
+  virtual void copy_sub(IndexBuf &source_buf, Span<IndexBufCopyRange> ranges) = 0;
+  /**
+   * Convenience overload copying a single source/destination range.
+   *
+   * \note The ranged #copy_sub overload above is preferred: passing all copies of a group as one
+   * range array lets the backends record them as a single command with a single set of barriers.
+   * This forwards to it with a one-element range list.
+   */
+  void copy_sub(IndexBuf &source_buf,
+                uint source_first_index,
+                uint dest_first_index,
+                uint index_len)
+  {
+    const IndexBufCopyRange range = {source_first_index, dest_first_index, index_len};
+    copy_sub(source_buf, Span<IndexBufCopyRange>(&range, 1));
+  }
+
  private:
   inline void squeeze_indices_short(uint min_idx,
                                     uint max_idx,
                                     GPUPrimType prim_type,
                                     bool clamp_indices_in_range);
-  inline uint index_range(uint *r_min, uint *r_max);
   virtual void strip_restart_indices() = 0;
 };
 
@@ -123,14 +175,24 @@ inline int indices_per_primitive(GPUPrimType prim_type)
       return 3;
     case GPU_PRIM_LINES_ADJ:
       return 4;
+    case GPU_PRIM_TRIS_ADJ:
+      return 6;
+    /* IMPORTANT: These last two expects no restart primitive.
+     * Asserting for this would be too slow. Just don't be stupid.
+     * This is needed for polylines but should be deprecated.
+     * See GPU_batch_draw_expanded_parameter_get */
+    case GPU_PRIM_LINE_STRIP:
+      return 1; /* Minus one for the whole length. */
+    case GPU_PRIM_LINE_LOOP:
+      return 1;
     default:
       return -1;
   }
 }
 
-}  // namespace blender::gpu
+}  // namespace gpu
 
-blender::gpu::IndexBuf *GPU_indexbuf_calloc();
+gpu::IndexBuf *GPU_indexbuf_calloc();
 
 struct GPUIndexBufBuilder {
   uint max_allowed_index;
@@ -150,16 +212,11 @@ void GPU_indexbuf_init_ex(GPUIndexBufBuilder *, GPUPrimType, uint index_len, uin
 
 /** Supports only #GPU_PRIM_POINTS, #GPU_PRIM_LINES and #GPU_PRIM_TRIS. */
 void GPU_indexbuf_init(GPUIndexBufBuilder *, GPUPrimType, uint prim_len, uint vertex_len);
-blender::gpu::IndexBuf *GPU_indexbuf_build_on_device(uint index_len);
+gpu::IndexBuf *GPU_indexbuf_build_on_device(uint index_len);
 
-void GPU_indexbuf_init_build_on_device(blender::gpu::IndexBuf *elem, uint index_len);
+void GPU_indexbuf_init_build_on_device(gpu::IndexBuf *elem, uint index_len);
 
-/*
- * Thread safe.
- *
- * Function inspired by the reduction directives of multi-thread work API's.
- */
-void GPU_indexbuf_join(GPUIndexBufBuilder *builder, const GPUIndexBufBuilder *builder_from);
+MutableSpan<uint32_t> GPU_indexbuf_get_data(GPUIndexBufBuilder *);
 
 void GPU_indexbuf_add_generic_vert(GPUIndexBufBuilder *, uint v);
 void GPU_indexbuf_add_primitive_restart(GPUIndexBufBuilder *);
@@ -169,40 +226,63 @@ void GPU_indexbuf_add_line_verts(GPUIndexBufBuilder *, uint v1, uint v2);
 void GPU_indexbuf_add_tri_verts(GPUIndexBufBuilder *, uint v1, uint v2, uint v3);
 void GPU_indexbuf_add_line_adj_verts(GPUIndexBufBuilder *, uint v1, uint v2, uint v3, uint v4);
 
-void GPU_indexbuf_set_point_vert(GPUIndexBufBuilder *builder, uint elem, uint v1);
-void GPU_indexbuf_set_line_verts(GPUIndexBufBuilder *builder, uint elem, uint v1, uint v2);
-void GPU_indexbuf_set_tri_verts(GPUIndexBufBuilder *builder, uint elem, uint v1, uint v2, uint v3);
+gpu::IndexBuf *GPU_indexbuf_build(GPUIndexBufBuilder *);
+gpu::IndexBuf *GPU_indexbuf_build_ex(GPUIndexBufBuilder *builder,
+                                     uint index_min,
+                                     uint index_max,
+                                     bool uses_restart_indices);
+void GPU_indexbuf_build_in_place(GPUIndexBufBuilder *, gpu::IndexBuf *);
+void GPU_indexbuf_build_in_place_ex(GPUIndexBufBuilder *builder,
+                                    uint index_min,
+                                    uint index_max,
+                                    bool uses_restart_indices,
+                                    gpu::IndexBuf *elem);
 
-/* Skip primitive rendering at the given index. */
-void GPU_indexbuf_set_point_restart(GPUIndexBufBuilder *builder, uint elem);
-void GPU_indexbuf_set_line_restart(GPUIndexBufBuilder *builder, uint elem);
-void GPU_indexbuf_set_tri_restart(GPUIndexBufBuilder *builder, uint elem);
+/**
+ * Fill an IBO by uploading the referenced data directly to the GPU, bypassing the separate storage
+ * in the IBO. This should be used whenever the equivalent indices already exist in a contiguous
+ * array on the CPU.
+ *
+ * \todo The optimization to avoid the local copy currently isn't implemented.
+ */
+gpu::IndexBuf *GPU_indexbuf_build_from_memory(GPUPrimType prim_type,
+                                              const uint32_t *data,
+                                              int32_t data_len,
+                                              int32_t index_min,
+                                              int32_t index_max,
+                                              bool uses_restart_indices);
 
-blender::gpu::IndexBuf *GPU_indexbuf_build(GPUIndexBufBuilder *);
-void GPU_indexbuf_build_in_place(GPUIndexBufBuilder *, blender::gpu::IndexBuf *);
-
-void GPU_indexbuf_bind_as_ssbo(blender::gpu::IndexBuf *elem, int binding);
-
-blender::gpu::IndexBuf *GPU_indexbuf_build_curves_on_device(GPUPrimType prim_type,
-                                                            uint curves_num,
-                                                            uint verts_per_curve);
+/**
+ * \note Sub-ranges are not taken into account, the whole buffer will be bound without any offset.
+ */
+void GPU_indexbuf_bind_as_ssbo(gpu::IndexBuf *elem, int binding);
 
 /* Upload data to the GPU (if not built on the device) and bind the buffer to its default target.
  */
-void GPU_indexbuf_use(blender::gpu::IndexBuf *elem);
+void GPU_indexbuf_use(gpu::IndexBuf *elem);
 
-/* Partially update the blender::gpu::IndexBuf which was already sent to the device, or built
+/* Partially update the gpu::IndexBuf which was already sent to the device, or built
  * directly on the device. The data needs to be compatible with potential compression applied to
  * the original indices when the index buffer was built, i.e., if the data was compressed to use
  * shorts instead of ints, shorts should passed here. */
-void GPU_indexbuf_update_sub(blender::gpu::IndexBuf *elem, uint start, uint len, const void *data);
+void GPU_indexbuf_update_sub(gpu::IndexBuf *elem, uint start, uint len, const void *data);
+
+/**
+ * \brief Copy index data from part of a source index buffer into this index buffer.
+ *
+ * \note: index type of both buffers must be identical.
+ * \note: both index buffers must be uploaded with #GPU_indexbuf_use before calling.
+ */
+void GPU_indexbuf_copy_sub(gpu::IndexBuf *dst,
+                           gpu::IndexBuf *src,
+                           uint source_first_index,
+                           uint dest_first_index,
+                           uint index_len);
 
 /* Create a sub-range of an existing index-buffer. */
-blender::gpu::IndexBuf *GPU_indexbuf_create_subrange(blender::gpu::IndexBuf *elem_src,
-                                                     uint start,
-                                                     uint length);
-void GPU_indexbuf_create_subrange_in_place(blender::gpu::IndexBuf *elem,
-                                           blender::gpu::IndexBuf *elem_src,
+gpu::IndexBuf *GPU_indexbuf_create_subrange(gpu::IndexBuf *elem_src, uint start, uint length);
+void GPU_indexbuf_create_subrange_in_place(gpu::IndexBuf *elem,
+                                           gpu::IndexBuf *elem_src,
                                            uint start,
                                            uint length);
 
@@ -211,11 +291,11 @@ void GPU_indexbuf_create_subrange_in_place(blender::gpu::IndexBuf *elem,
  *
  * NOTE: caller is responsible to reserve enough memory.
  */
-void GPU_indexbuf_read(blender::gpu::IndexBuf *elem, uint32_t *data);
+void GPU_indexbuf_read(gpu::IndexBuf *elem, uint32_t *data);
 
-void GPU_indexbuf_discard(blender::gpu::IndexBuf *elem);
+void GPU_indexbuf_discard(gpu::IndexBuf *elem);
 
-bool GPU_indexbuf_is_init(blender::gpu::IndexBuf *elem);
+bool GPU_indexbuf_is_init(gpu::IndexBuf *elem);
 
 int GPU_indexbuf_primitive_len(GPUPrimType prim_type);
 
@@ -228,3 +308,18 @@ int GPU_indexbuf_primitive_len(GPUPrimType prim_type);
       elem = nullptr; \
     } \
   } while (0)
+
+namespace gpu {
+
+class IndexBufDeleter {
+ public:
+  void operator()(IndexBuf *ibo)
+  {
+    GPU_indexbuf_discard(ibo);
+  }
+};
+
+using IndexBufPtr = std::unique_ptr<IndexBuf, IndexBufDeleter>;
+
+}  // namespace gpu
+}  // namespace blender

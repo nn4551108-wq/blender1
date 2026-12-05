@@ -8,24 +8,40 @@
 
 #include <array>
 #include <cstdlib>
-#include <iostream>
+#include <fmt/format.h>
 
+#include "DNA_collection_types.h"
+#include "DNA_image_types.h"
+#include "DNA_mask_types.h"
+#include "DNA_material_types.h"
 #include "DNA_node_types.h"
+#include "DNA_object_types.h"
+#include "DNA_sound_types.h"
+#include "DNA_text_types.h"
+#include "DNA_vfont_types.h"
 #include "DNA_windowmanager_types.h"
 
 #include "BLI_lasso_2d.hh"
-#include "BLI_listbase.h"
-#include "BLI_rect.h"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_rect.hh"
+#include "BLI_resource_scope.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_context.hh"
+#include "BKE_idtype.hh"
+#include "BKE_lib_id.hh"
 #include "BKE_main.hh"
+#include "BKE_main_invariants.hh"
 #include "BKE_node.hh"
+#include "BKE_node_legacy_types.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_node_tree_update.hh"
-#include "BKE_workspace.h"
+#include "BKE_screen.hh"
+#include "BKE_viewer_path.hh"
+#include "BKE_workspace.hh"
 
 #include "ED_node.hh" /* own include */
 #include "ED_screen.hh"
@@ -39,14 +55,15 @@
 #include "WM_api.hh"
 #include "WM_types.hh"
 
-#include "UI_interface.hh"
 #include "UI_resources.hh"
 #include "UI_string_search.hh"
 #include "UI_view2d.hh"
 
 #include "DEG_depsgraph.hh"
 
-#include "MEM_guardedalloc.h"
+#include "BLT_translation.hh"
+
+#include "NOD_eval_log.hh"
 
 #include "node_intern.hh" /* own include */
 
@@ -67,14 +84,14 @@ static bool has_workbench_in_texture_color(const wmWindowManager *wm,
                                            const Scene *scene,
                                            const Object *ob)
 {
-  LISTBASE_FOREACH (wmWindow *, win, &wm->windows) {
-    if (win->scene != scene) {
+  for (wmWindow &win : wm->windows) {
+    if (win.scene != scene) {
       continue;
     }
-    const bScreen *screen = BKE_workspace_active_screen_get(win->workspace_hook);
-    LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-      if (area->spacetype == SPACE_VIEW3D) {
-        const View3D *v3d = (const View3D *)area->spacedata.first;
+    const bScreen *screen = BKE_workspace_active_screen_get(win.workspace_hook);
+    for (ScrArea &area : screen->areabase) {
+      if (area.spacetype == SPACE_VIEW3D) {
+        const View3D *v3d = area.spacedata.first_as<View3D>();
 
         if (ED_view3d_has_workbench_in_texture_color(scene, ob, v3d)) {
           return true;
@@ -93,10 +110,10 @@ rctf node_frame_rect_inside(const SpaceNode &snode, const bNode &node)
 {
   const float margin = 4.0f * NODE_RESIZE_MARGIN * math::max(snode.runtime->aspect, 1.0f);
   rctf frame_inside = {
-      node.runtime->totr.xmin,
-      node.runtime->totr.xmax,
-      node.runtime->totr.ymin,
-      node.runtime->totr.ymax,
+      node.runtime->draw_bounds.xmin,
+      node.runtime->draw_bounds.xmax,
+      node.runtime->draw_bounds.ymin,
+      node.runtime->draw_bounds.ymax,
   };
 
   BLI_rctf_pad(&frame_inside, -margin, -margin);
@@ -116,7 +133,7 @@ static bool node_frame_select_isect_mouse(const SpaceNode &snode,
   /* Frame nodes are selectable by their borders (including their whole rect - as for other nodes -
    * would prevent e.g. box selection of nodes inside that frame). */
   const rctf frame_inside = node_frame_rect_inside(snode, node);
-  if (BLI_rctf_isect_pt(&node.runtime->totr, mouse.x, mouse.y) &&
+  if (BLI_rctf_isect_pt(&node.runtime->draw_bounds, mouse.x, mouse.y) &&
       !BLI_rctf_isect_pt(&frame_inside, mouse.x, mouse.y))
   {
     return true;
@@ -125,10 +142,10 @@ static bool node_frame_select_isect_mouse(const SpaceNode &snode,
   return false;
 }
 
-static bNode *node_under_mouse_select(const SpaceNode &snode, const float2 mouse)
+bNode *node_under_mouse_get(const SpaceNode &snode, const float2 mouse)
 {
   for (bNode *node : tree_draw_order_calc_nodes_reversed(*snode.edittree)) {
-    switch (node->type) {
+    switch (node->type_legacy) {
       case NODE_FRAME: {
         if (node_frame_select_isect_mouse(snode, *node, mouse)) {
           return node;
@@ -136,7 +153,7 @@ static bNode *node_under_mouse_select(const SpaceNode &snode, const float2 mouse
         break;
       }
       default: {
-        if (BLI_rctf_isect_pt(&node->runtime->totr, int(mouse.x), int(mouse.y))) {
+        if (BLI_rctf_isect_pt(&node->runtime->draw_bounds, int(mouse.x), int(mouse.y))) {
           return node;
         }
         break;
@@ -146,37 +163,9 @@ static bNode *node_under_mouse_select(const SpaceNode &snode, const float2 mouse
   return nullptr;
 }
 
-static bool node_under_mouse_tweak(const SpaceNode &snode, const float2 &mouse)
-{
-  for (bNode *node : tree_draw_order_calc_nodes_reversed(*snode.edittree)) {
-    switch (node->type) {
-      case NODE_REROUTE: {
-        const float2 location = node_to_view(*node, {node->locx, node->locy});
-        if (math::distance_squared(mouse, location) < square_f(24.0f)) {
-          return true;
-        }
-        break;
-      }
-      case NODE_FRAME: {
-        if (node_frame_select_isect_mouse(snode, *node, mouse)) {
-          return true;
-        }
-        break;
-      }
-      default: {
-        if (BLI_rctf_isect_pt(&node->runtime->totr, mouse.x, mouse.y)) {
-          return true;
-        }
-        break;
-      }
-    }
-  }
-  return false;
-}
-
 static bool is_position_over_node_or_socket(SpaceNode &snode, ARegion &region, const float2 &mouse)
 {
-  if (node_under_mouse_tweak(snode, mouse)) {
+  if (node_under_mouse_get(snode, mouse)) {
     return true;
   }
   if (node_find_indicated_socket(snode, region, mouse, SOCK_IN | SOCK_OUT)) {
@@ -194,43 +183,43 @@ static bool is_event_over_node_or_socket(const bContext &C, const wmEvent &event
   WM_event_drag_start_mval(&event, &region, mval);
 
   float2 mouse;
-  UI_view2d_region_to_view(&region.v2d, mval.x, mval.y, &mouse.x, &mouse.y);
+  ui::view2d_region_to_view(&region.v2d, mval.x, mval.y, &mouse.x, &mouse.y);
   return is_position_over_node_or_socket(snode, region, mouse);
 }
 
 void node_socket_select(bNode *node, bNodeSocket &sock)
 {
-  sock.flag |= SELECT;
+  sock.flag |= SOCK_SELECT;
 
   /* select node too */
   if (node) {
-    node->flag |= SELECT;
+    node->flag |= NODE_SELECT;
   }
 }
 
 void node_socket_deselect(bNode *node, bNodeSocket &sock, const bool deselect_node)
 {
-  sock.flag &= ~SELECT;
+  sock.flag &= ~SOCK_SELECT;
 
   if (node && deselect_node) {
     bool sel = false;
 
     /* if no selected sockets remain, also deselect the node */
-    LISTBASE_FOREACH (bNodeSocket *, input, &node->inputs) {
-      if (input->flag & SELECT) {
+    for (bNodeSocket &input : node->inputs) {
+      if (input.flag & SELECT) {
         sel = true;
         break;
       }
     }
-    LISTBASE_FOREACH (bNodeSocket *, output, &node->outputs) {
-      if (output->flag & SELECT) {
+    for (bNodeSocket &output : node->outputs) {
+      if (output.flag & SELECT) {
         sel = true;
         break;
       }
     }
 
     if (!sel) {
-      node->flag &= ~SELECT;
+      node->flag &= ~NODE_SELECT;
     }
   }
 }
@@ -245,11 +234,13 @@ static void node_socket_toggle(bNode *node, bNodeSocket &sock, bool deselect_nod
   }
 }
 
-void node_deselect_all(bNodeTree &node_tree)
+bool node_deselect_all(bNodeTree &node_tree)
 {
+  bool changed = false;
   for (bNode *node : node_tree.all_nodes()) {
-    nodeSetSelected(node, false);
+    changed |= bke::node_set_selected(*node, false);
   }
+  return changed;
 }
 
 void node_deselect_all_input_sockets(bNodeTree &node_tree, const bool deselect_nodes)
@@ -262,21 +253,21 @@ void node_deselect_all_input_sockets(bNodeTree &node_tree, const bool deselect_n
   for (bNode *node : node_tree.all_nodes()) {
     bool sel = false;
 
-    LISTBASE_FOREACH (bNodeSocket *, socket, &node->inputs) {
-      socket->flag &= ~SELECT;
+    for (bNodeSocket &socket : node->inputs) {
+      socket.flag &= ~SOCK_SELECT;
     }
 
     /* If no selected sockets remain, also deselect the node. */
     if (deselect_nodes) {
-      LISTBASE_FOREACH (bNodeSocket *, socket, &node->outputs) {
-        if (socket->flag & SELECT) {
+      for (bNodeSocket &socket : node->outputs) {
+        if (socket.flag & SELECT) {
           sel = true;
           break;
         }
       }
 
       if (!sel) {
-        node->flag &= ~SELECT;
+        node->flag &= ~NODE_SELECT;
       }
     }
   }
@@ -292,21 +283,21 @@ void node_deselect_all_output_sockets(bNodeTree &node_tree, const bool deselect_
   for (bNode *node : node_tree.all_nodes()) {
     bool sel = false;
 
-    LISTBASE_FOREACH (bNodeSocket *, socket, &node->outputs) {
-      socket->flag &= ~SELECT;
+    for (bNodeSocket &socket : node->outputs) {
+      socket.flag &= ~SOCK_SELECT;
     }
 
     /* if no selected sockets remain, also deselect the node */
     if (deselect_nodes) {
-      LISTBASE_FOREACH (bNodeSocket *, socket, &node->inputs) {
-        if (socket->flag & SELECT) {
+      for (bNodeSocket &socket : node->inputs) {
+        if (socket.flag & SELECT) {
           sel = true;
           break;
         }
       }
 
       if (!sel) {
-        node->flag &= ~SELECT;
+        node->flag &= ~NODE_SELECT;
       }
     }
   }
@@ -314,13 +305,14 @@ void node_deselect_all_output_sockets(bNodeTree &node_tree, const bool deselect_
 
 void node_select_paired(bNodeTree &node_tree)
 {
+  node_tree.ensure_topology_cache();
   for (const bke::bNodeZoneType *zone_type : bke::all_zone_types()) {
     for (bNode *input_node : node_tree.nodes_by_type(zone_type->input_idname)) {
       if (bNode *output_node = zone_type->get_corresponding_output(node_tree, *input_node)) {
-        if (input_node->flag & NODE_SELECT) {
+        if (input_node->is_selected()) {
           output_node->flag |= NODE_SELECT;
         }
-        if (output_node->flag & NODE_SELECT) {
+        if (output_node->is_selected()) {
           input_node->flag |= NODE_SELECT;
         }
       }
@@ -332,7 +324,7 @@ VectorSet<bNode *> get_selected_nodes(bNodeTree &node_tree)
 {
   VectorSet<bNode *> selected_nodes;
   for (bNode *node : node_tree.all_nodes()) {
-    if (node->flag & NODE_SELECT) {
+    if (node->is_selected()) {
       selected_nodes.add(node);
     }
   }
@@ -351,9 +343,9 @@ static bool node_select_grouped_type(bNodeTree &node_tree, bNode &node_act)
 {
   bool changed = false;
   for (bNode *node : node_tree.all_nodes()) {
-    if ((node->flag & SELECT) == 0) {
-      if (node->type == node_act.type) {
-        nodeSetSelected(node, true);
+    if (!node->is_selected()) {
+      if (node->type_legacy == node_act.type_legacy) {
+        bke::node_set_selected(*node, true);
         changed = true;
       }
     }
@@ -365,9 +357,9 @@ static bool node_select_grouped_color(bNodeTree &node_tree, bNode &node_act)
 {
   bool changed = false;
   for (bNode *node : node_tree.all_nodes()) {
-    if ((node->flag & SELECT) == 0) {
+    if (!node->is_selected()) {
       if (compare_v3v3(node->color, node_act.color, 0.005f)) {
-        nodeSetSelected(node, true);
+        bke::node_set_selected(*node, true);
         changed = true;
       }
     }
@@ -392,7 +384,7 @@ static bool node_select_grouped_name(bNodeTree &node_tree, bNode &node_act, cons
   }
 
   for (bNode *node : node_tree.all_nodes()) {
-    if (node->flag & SELECT) {
+    if (node->is_selected()) {
       continue;
     }
     pref_len_curr = BLI_str_partition_ex_utf8(
@@ -408,7 +400,7 @@ static bool node_select_grouped_name(bNodeTree &node_tree, bNode &node_act, cons
         (!from_right && (pref_len_act == pref_len_curr) &&
          STREQLEN(node_act.name, node->name, pref_len_act)))
     {
-      nodeSetSelected(node, true);
+      bke::node_set_selected(*node, true);
       changed = true;
     }
   }
@@ -423,11 +415,11 @@ enum {
   NODE_SELECT_GROUPED_SUFIX = 3,
 };
 
-static int node_select_grouped_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus node_select_grouped_exec(bContext *C, wmOperator *op)
 {
   SpaceNode &snode = *CTX_wm_space_node(C);
   bNodeTree &node_tree = *snode.edittree;
-  bNode *node_act = nodeGetActive(snode.edittree);
+  bNode *node_act = bke::node_get_active(*snode.edittree);
 
   if (node_act == nullptr) {
     return OPERATOR_CANCELLED;
@@ -440,7 +432,7 @@ static int node_select_grouped_exec(bContext *C, wmOperator *op)
   if (!extend) {
     node_deselect_all(node_tree);
   }
-  nodeSetSelected(node_act, true);
+  bke::node_set_selected(*node_act, true);
 
   switch (type) {
     case NODE_SELECT_GROUPED_TYPE:
@@ -484,7 +476,7 @@ void NODE_OT_select_grouped(wmOperatorType *ot)
   ot->description = "Select nodes with similar properties";
   ot->idname = "NODE_OT_select_grouped";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = WM_menu_invoke;
   ot->exec = node_select_grouped_exec;
   ot->poll = ED_operator_node_active;
@@ -520,10 +512,10 @@ void node_select_single(bContext &C, bNode &node)
 
   for (bNode *node_iter : node_tree.all_nodes()) {
     if (node_iter != &node) {
-      nodeSetSelected(node_iter, false);
+      bke::node_set_selected(*node_iter, false);
     }
   }
-  nodeSetSelected(&node, true);
+  bke::node_set_selected(node, true);
 
   ED_node_set_active(bmain, &snode, &node_tree, &node, &active_texture_changed);
   ED_node_set_active_viewer_key(&snode);
@@ -536,10 +528,79 @@ void node_select_single(bContext &C, bNode &node)
   WM_event_add_notifier(&C, NC_NODE | NA_SELECTED, nullptr);
 }
 
+static const bNodeSocket *find_socket_at_mouse_y(const Span<const bNodeSocket *> sockets,
+                                                 const float view_y)
+{
+  const bNodeSocket *best_socket = nullptr;
+  float best_distance = FLT_MAX;
+  for (const bNodeSocket *socket : sockets) {
+    if (!socket->is_icon_visible()) {
+      continue;
+    }
+    const float socket_y = socket->runtime->location.y;
+    const float distance = math::distance(socket_y, view_y);
+    if (distance < best_distance) {
+      best_distance = distance;
+      best_socket = socket;
+    }
+  }
+  return best_socket;
+}
+
+static void activate_interface_socket(bNodeTree &tree, bNodeTreeInterfaceSocket &io_socket)
+{
+  bNodeTreeInterfacePanel &io_panel = *tree.tree_interface.find_item_parent(io_socket.item, true);
+  bNodeTreeInterfaceItem *item_to_activate = nullptr;
+  if (io_panel.header_toggle_socket() == &io_socket) {
+    item_to_activate = &io_panel.item;
+  }
+  else {
+    item_to_activate = &io_socket.item;
+  }
+  tree.tree_interface.foreach_item([&](bNodeTreeInterfaceItem &item) {
+    item.set_selected(false);
+    return true;
+  });
+  tree.tree_interface.active_item_set(item_to_activate);
+}
+
+static void handle_group_input_node_selection(bNodeTree &tree,
+                                              const bNode &group_input_node,
+                                              const float2 &cursor)
+{
+
+  tree.ensure_topology_cache();
+  tree.ensure_interface_cache();
+  const bNodeSocket *indicated_socket = find_socket_at_mouse_y(
+      group_input_node.output_sockets().drop_back(1), cursor.y);
+  if (!indicated_socket) {
+    return;
+  }
+  const int group_input_i = indicated_socket->index();
+  bNodeTreeInterfaceSocket &io_socket = *tree.interface_inputs()[group_input_i];
+  activate_interface_socket(tree, io_socket);
+}
+
+static void handle_group_output_node_selection(bNodeTree &tree,
+                                               const bNode &group_output_node,
+                                               const float2 &cursor)
+{
+  tree.ensure_topology_cache();
+  tree.ensure_interface_cache();
+  const bNodeSocket *indicated_socket = find_socket_at_mouse_y(
+      group_output_node.input_sockets().drop_back(1), cursor.y);
+  if (!indicated_socket) {
+    return;
+  }
+  const int group_output_i = indicated_socket->index();
+  bNodeTreeInterfaceSocket &io_socket = *tree.interface_outputs()[group_output_i];
+  activate_interface_socket(tree, io_socket);
+}
+
 static bool node_mouse_select(bContext *C,
                               wmOperator *op,
                               const int2 mval,
-                              SelectPick_Params *params)
+                              const SelectPick_Params &params)
 {
   Main &bmain = *CTX_data_main(C);
   SpaceNode &snode = *CTX_wm_space_node(C);
@@ -552,7 +613,7 @@ static bool node_mouse_select(bContext *C,
   bNodeSocket *sock = nullptr;
 
   /* Always do socket_select when extending selection. */
-  const bool socket_select = (params->sel_op == SEL_OP_XOR) ||
+  const bool socket_select = (params.sel_op == SEL_OP_XOR) ||
                              RNA_boolean_get(op->ptr, "socket_select");
   bool changed = false;
   bool found = false;
@@ -560,17 +621,17 @@ static bool node_mouse_select(bContext *C,
 
   /* Get mouse coordinates in view2d space. */
   float2 cursor;
-  UI_view2d_region_to_view(&region.v2d, mval.x, mval.y, &cursor.x, &cursor.y);
+  ui::view2d_region_to_view(&region.v2d, mval.x, mval.y, &cursor.x, &cursor.y);
 
   /* First do socket selection, these generally overlap with nodes. */
   if (socket_select) {
     /* NOTE: unlike nodes #SelectPick_Params isn't fully supported. */
-    const bool extend = (params->sel_op == SEL_OP_XOR);
+    const bool extend = (params.sel_op == SEL_OP_XOR);
     sock = node_find_indicated_socket(snode, region, cursor, SOCK_IN);
     if (sock) {
       node = &sock->owner_node();
       found = true;
-      node_was_selected = node->flag & SELECT;
+      node_was_selected = node->is_selected();
 
       /* NOTE: SOCK_IN does not take into account the extend case...
        * This feature is not really used anyway currently? */
@@ -582,7 +643,7 @@ static bool node_mouse_select(bContext *C,
       if (sock) {
         node = &sock->owner_node();
         found = true;
-        node_was_selected = node->flag & SELECT;
+        node_was_selected = node->is_selected();
 
         if (sock->flag & SELECT) {
           if (extend) {
@@ -621,42 +682,48 @@ static bool node_mouse_select(bContext *C,
   if (!sock) {
 
     /* Find the closest visible node. */
-    node = node_under_mouse_select(snode, cursor);
+    node = node_under_mouse_get(snode, cursor);
     found = (node != nullptr);
-    node_was_selected = node && (node->flag & SELECT);
+    node_was_selected = node && node->is_selected();
 
-    if (params->sel_op == SEL_OP_SET) {
-      if ((found && params->select_passthrough) && (node->flag & SELECT)) {
+    if (params.sel_op == SEL_OP_SET) {
+      if ((found && params.select_passthrough) && node->is_selected()) {
         found = false;
       }
-      else if (found || params->deselect_all) {
+      else if (found || params.deselect_all) {
         /* Deselect everything. */
-        node_deselect_all(node_tree);
-        changed = true;
+        changed = node_deselect_all(node_tree);
       }
     }
 
     if (found) {
-      switch (params->sel_op) {
+      switch (params.sel_op) {
         case SEL_OP_ADD:
-          nodeSetSelected(node, true);
+          bke::node_set_selected(*node, true);
           break;
         case SEL_OP_SUB:
-          nodeSetSelected(node, false);
+          bke::node_set_selected(*node, false);
           break;
         case SEL_OP_XOR: {
           /* Check active so clicking on an inactive node activates it. */
-          bool is_selected = (node->flag & NODE_SELECT) && (node->flag & NODE_ACTIVE);
-          nodeSetSelected(node, !is_selected);
+          bool is_selected = node->is_selected() && (node->flag & NODE_ACTIVE);
+          bke::node_set_selected(*node, !is_selected);
           break;
         }
         case SEL_OP_SET:
-          nodeSetSelected(node, true);
+          bke::node_set_selected(*node, true);
           break;
         case SEL_OP_AND:
           /* Doesn't make sense for picking. */
           BLI_assert_unreachable();
           break;
+      }
+
+      if (node->is_group_input()) {
+        handle_group_input_node_selection(node_tree, *node, cursor);
+      }
+      if (node->is_group_output()) {
+        handle_group_output_node_selection(node_tree, *node, cursor);
       }
 
       changed = true;
@@ -667,6 +734,15 @@ static bool node_mouse_select(bContext *C,
     if (node == nullptr) {
       /* Disable existing active viewer. */
       WorkSpace *workspace = CTX_wm_workspace(C);
+      if (const std::optional<viewer_path::ViewerPathForGeometryNodesViewer> parsed_path =
+              viewer_path::parse_geometry_nodes_viewer(workspace->viewer_path))
+      {
+        /* The object needs to be reevaluated, because the viewer path is changed which means that
+         * the object may generate different viewer geometry as a side effect. */
+        Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
+        DEG_id_tag_update_for_side_effect_request(
+            depsgraph, &parsed_path->object->id, ID_RECALC_GEOMETRY);
+      }
       BKE_viewer_path_clear(&workspace->viewer_path);
       WM_event_add_notifier(C, NC_VIEWER_PATH, nullptr);
     }
@@ -678,11 +754,12 @@ static bool node_mouse_select(bContext *C,
 
   bool active_texture_changed = false;
   bool viewer_node_changed = false;
-  if ((node != nullptr) && (node_was_selected == false || params->select_passthrough == false)) {
-    viewer_node_changed = (node->flag & NODE_DO_OUTPUT) == 0 && node->type == GEO_NODE_VIEWER;
+  if ((node != nullptr) && (node_was_selected == false || params.select_passthrough == false)) {
+    viewer_node_changed = (node->flag & NODE_DO_OUTPUT) == 0 &&
+                          node->type_legacy == GEO_NODE_VIEWER;
     ED_node_set_active(&bmain, &snode, snode.edittree, node, &active_texture_changed);
   }
-  else if (node != nullptr && node->type == GEO_NODE_VIEWER) {
+  else if (node != nullptr && node->type_legacy == GEO_NODE_VIEWER) {
     viewer_path::activate_geometry_node(bmain, snode, *node);
   }
   ED_node_set_active_viewer_key(&snode);
@@ -694,21 +771,23 @@ static bool node_mouse_select(bContext *C,
   }
 
   WM_event_add_notifier(C, NC_NODE | NA_SELECTED, nullptr);
+  WM_event_add_notifier(C, NC_NODE | ND_NODE_GIZMO, nullptr);
+
+  BKE_main_ensure_invariants(bmain, node_tree.id);
 
   return true;
 }
 
-static int node_select_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus node_select_exec(bContext *C, wmOperator *op)
 {
   /* Get settings from RNA properties for operator. */
   int2 mval;
   RNA_int_get_array(op->ptr, "location", mval);
 
-  SelectPick_Params params = {};
-  ED_select_pick_params_from_operator(op->ptr, &params);
+  const SelectPick_Params params = ED_select_pick_params_from_operator(op->ptr);
 
   /* Perform the selection. */
-  const bool changed = node_mouse_select(C, op, mval, &params);
+  const bool changed = node_mouse_select(C, op, mval, params);
 
   if (changed) {
     return OPERATOR_PASS_THROUGH | OPERATOR_FINISHED;
@@ -717,11 +796,11 @@ static int node_select_exec(bContext *C, wmOperator *op)
   return OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED;
 }
 
-static int node_select_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus node_select_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   RNA_int_set_array(op->ptr, "location", event->mval);
 
-  const int retval = node_select_exec(C, op);
+  const wmOperatorStatus retval = node_select_exec(C, op);
 
   return WM_operator_flag_only_pass_through_on_press(retval, event);
 }
@@ -735,7 +814,7 @@ void NODE_OT_select(wmOperatorType *ot)
   ot->idname = "NODE_OT_select";
   ot->description = "Select the node under the cursor";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = node_select_exec;
   ot->invoke = node_select_invoke;
   ot->poll = ED_operator_node_active;
@@ -774,7 +853,7 @@ void NODE_OT_select(wmOperatorType *ot)
 /** \name Box Select Operator
  * \{ */
 
-static int node_box_select_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus node_box_select_exec(bContext *C, wmOperator *op)
 {
   SpaceNode &snode = *CTX_wm_space_node(C);
   bNodeTree &node_tree = *snode.edittree;
@@ -782,9 +861,9 @@ static int node_box_select_exec(bContext *C, wmOperator *op)
   rctf rectf;
 
   WM_operator_properties_border_to_rctf(op, &rectf);
-  UI_view2d_region_to_view_rctf(&region.v2d, &rectf, &rectf);
+  ui::view2d_region_to_view_rctf(&region.v2d, &rectf, &rectf);
 
-  const eSelectOp sel_op = (eSelectOp)RNA_enum_get(op->ptr, "mode");
+  const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const bool select = (sel_op != SEL_OP_SUB);
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
     node_deselect_all(node_tree);
@@ -793,38 +872,39 @@ static int node_box_select_exec(bContext *C, wmOperator *op)
   for (bNode *node : node_tree.all_nodes()) {
     bool is_inside = false;
 
-    switch (node->type) {
+    switch (node->type_legacy) {
       case NODE_FRAME: {
         /* Frame nodes are selectable by their borders (including their whole rect - as for other
-         * nodes - would prevent selection of other nodes inside that frame. */
+         * nodes - would prevent selection of other nodes inside that frame). */
         const rctf frame_inside = node_frame_rect_inside(snode, *node);
-        if (BLI_rctf_isect(&rectf, &node->runtime->totr, nullptr) &&
+        if (BLI_rctf_isect(&rectf, &node->runtime->draw_bounds, nullptr) &&
             !BLI_rctf_inside_rctf(&frame_inside, &rectf))
         {
-          nodeSetSelected(node, select);
+          bke::node_set_selected(*node, select);
           is_inside = true;
         }
         break;
       }
       default: {
-        is_inside = BLI_rctf_isect(&rectf, &node->runtime->totr, nullptr);
+        is_inside = BLI_rctf_isect(&rectf, &node->runtime->draw_bounds, nullptr);
         break;
       }
     }
 
     if (is_inside) {
-      nodeSetSelected(node, select);
+      bke::node_set_selected(*node, select);
     }
   }
 
   tree_draw_order_update(node_tree);
 
   WM_event_add_notifier(C, NC_NODE | NA_SELECTED, nullptr);
+  WM_event_add_notifier(C, NC_NODE | ND_NODE_GIZMO, nullptr);
 
   return OPERATOR_FINISHED;
 }
 
-static int node_box_select_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus node_box_select_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   const bool tweak = RNA_boolean_get(op->ptr, "tweak");
 
@@ -842,7 +922,7 @@ void NODE_OT_select_box(wmOperatorType *ot)
   ot->idname = "NODE_OT_select_box";
   ot->description = "Use box selection to select nodes";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = node_box_select_invoke;
   ot->exec = node_box_select_exec;
   ot->modal = WM_gesture_box_modal;
@@ -870,7 +950,7 @@ void NODE_OT_select_box(wmOperatorType *ot)
 /** \name Circle Select Operator
  * \{ */
 
-static int node_circleselect_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus node_circleselect_exec(bContext *C, wmOperator *op)
 {
   SpaceNode *snode = CTX_wm_space_node(C);
   ARegion *region = CTX_wm_region(C);
@@ -879,11 +959,11 @@ static int node_circleselect_exec(bContext *C, wmOperator *op)
   int x, y, radius;
   float2 offset;
 
-  float zoom = float(BLI_rcti_size_x(&region->winrct)) / float(BLI_rctf_size_x(&region->v2d.cur));
+  float zoom = float(BLI_rcti_size_x(&region->winrct)) / BLI_rctf_size_x(&region->v2d.cur);
 
   const eSelectOp sel_op = ED_select_op_modal(
-      (eSelectOp)RNA_enum_get(op->ptr, "mode"),
-      WM_gesture_is_modal_first((const wmGesture *)op->customdata));
+      RNA_enum_get<eSelectOp>(op->ptr, "mode"),
+      WM_gesture_is_modal_first(static_cast<const wmGesture *>(op->customdata)));
   const bool select = (sel_op != SEL_OP_SUB);
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
     node_deselect_all(node_tree);
@@ -894,26 +974,26 @@ static int node_circleselect_exec(bContext *C, wmOperator *op)
   y = RNA_int_get(op->ptr, "y");
   radius = RNA_int_get(op->ptr, "radius");
 
-  UI_view2d_region_to_view(&region->v2d, x, y, &offset.x, &offset.y);
+  ui::view2d_region_to_view(&region->v2d, x, y, &offset.x, &offset.y);
 
   for (bNode *node : node_tree.all_nodes()) {
-    switch (node->type) {
+    switch (node->type_legacy) {
       case NODE_FRAME: {
         /* Frame nodes are selectable by their borders (including their whole rect - as for other
-         * nodes - would prevent selection of _only_ other nodes inside that frame. */
+         * nodes - would prevent selection of _only_ other nodes inside that frame). */
         rctf frame_inside = node_frame_rect_inside(*snode, *node);
         const float radius_adjusted = float(radius) / zoom;
         BLI_rctf_pad(&frame_inside, -2.0f * radius_adjusted, -2.0f * radius_adjusted);
-        if (BLI_rctf_isect_circle(&node->runtime->totr, offset, radius_adjusted) &&
+        if (BLI_rctf_isect_circle(&node->runtime->draw_bounds, offset, radius_adjusted) &&
             !BLI_rctf_isect_circle(&frame_inside, offset, radius_adjusted))
         {
-          nodeSetSelected(node, select);
+          bke::node_set_selected(*node, select);
         }
         break;
       }
       default: {
-        if (BLI_rctf_isect_circle(&node->runtime->totr, offset, radius / zoom)) {
-          nodeSetSelected(node, select);
+        if (BLI_rctf_isect_circle(&node->runtime->draw_bounds, offset, radius / zoom)) {
+          bke::node_set_selected(*node, select);
         }
         break;
       }
@@ -921,6 +1001,7 @@ static int node_circleselect_exec(bContext *C, wmOperator *op)
   }
 
   WM_event_add_notifier(C, NC_NODE | NA_SELECTED, nullptr);
+  WM_event_add_notifier(C, NC_NODE | ND_NODE_GIZMO, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -932,7 +1013,7 @@ void NODE_OT_select_circle(wmOperatorType *ot)
   ot->idname = "NODE_OT_select_circle";
   ot->description = "Use circle selection to select nodes";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = WM_gesture_circle_invoke;
   ot->exec = node_circleselect_exec;
   ot->modal = WM_gesture_circle_modal;
@@ -953,7 +1034,7 @@ void NODE_OT_select_circle(wmOperatorType *ot)
 /** \name Lasso Select Operator
  * \{ */
 
-static int node_lasso_select_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus node_lasso_select_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   const bool tweak = RNA_boolean_get(op->ptr, "tweak");
 
@@ -984,38 +1065,38 @@ static bool do_lasso_select_node(bContext *C, const Span<int2> mcoords, eSelectO
   BLI_lasso_boundbox(&rect, mcoords);
 
   for (bNode *node : node_tree.all_nodes()) {
-    if (select && (node->flag & NODE_SELECT)) {
+    if (select && node->is_selected()) {
       continue;
     }
 
-    switch (node->type) {
+    switch (node->type_legacy) {
       case NODE_FRAME: {
         /* Frame nodes are selectable by their borders (including their whole rect - as for other
-         * nodes - would prevent selection of other nodes inside that frame. */
+         * nodes - would prevent selection of other nodes inside that frame). */
         rctf rectf;
         BLI_rctf_rcti_copy(&rectf, &rect);
-        UI_view2d_region_to_view_rctf(&region->v2d, &rectf, &rectf);
+        ui::view2d_region_to_view_rctf(&region->v2d, &rectf, &rectf);
         const rctf frame_inside = node_frame_rect_inside(*snode, *node);
-        if (BLI_rctf_isect(&rectf, &node->runtime->totr, nullptr) &&
+        if (BLI_rctf_isect(&rectf, &node->runtime->draw_bounds, nullptr) &&
             !BLI_rctf_inside_rctf(&frame_inside, &rectf))
         {
-          nodeSetSelected(node, select);
+          bke::node_set_selected(*node, select);
           changed = true;
         }
         break;
       }
       default: {
         int2 screen_co;
-        const float2 center = {BLI_rctf_cent_x(&node->runtime->totr),
-                               BLI_rctf_cent_y(&node->runtime->totr)};
+        const float2 center = {BLI_rctf_cent_x(&node->runtime->draw_bounds),
+                               BLI_rctf_cent_y(&node->runtime->draw_bounds)};
 
         /* marker in screen coords */
-        if (UI_view2d_view_to_region_clip(
+        if (ui::view2d_view_to_region_clip(
                 &region->v2d, center.x, center.y, &screen_co.x, &screen_co.y) &&
             BLI_rcti_isect_pt(&rect, screen_co.x, screen_co.y) &&
             BLI_lasso_is_point_inside(mcoords, screen_co.x, screen_co.y, INT_MAX))
         {
-          nodeSetSelected(node, select);
+          bke::node_set_selected(*node, select);
           changed = true;
         }
         break;
@@ -1025,12 +1106,13 @@ static bool do_lasso_select_node(bContext *C, const Span<int2> mcoords, eSelectO
 
   if (changed) {
     WM_event_add_notifier(C, NC_NODE | NA_SELECTED, nullptr);
+    WM_event_add_notifier(C, NC_NODE | ND_NODE_GIZMO, nullptr);
   }
 
   return changed;
 }
 
-static int node_lasso_select_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus node_lasso_select_exec(bContext *C, wmOperator *op)
 {
   const Array<int2> mcoords = WM_gesture_lasso_path_to_array(C, op);
 
@@ -1038,7 +1120,7 @@ static int node_lasso_select_exec(bContext *C, wmOperator *op)
     return OPERATOR_PASS_THROUGH;
   }
 
-  const eSelectOp sel_op = (eSelectOp)RNA_enum_get(op->ptr, "mode");
+  const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
 
   do_lasso_select_node(C, mcoords, sel_op);
 
@@ -1052,7 +1134,7 @@ void NODE_OT_select_lasso(wmOperatorType *ot)
   ot->description = "Select nodes using lasso selection";
   ot->idname = "NODE_OT_select_lasso";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = node_lasso_select_invoke;
   ot->modal = WM_gesture_lasso_modal;
   ot->exec = node_lasso_select_exec;
@@ -1082,14 +1164,14 @@ void NODE_OT_select_lasso(wmOperatorType *ot)
 static bool any_node_selected(const bNodeTree &node_tree)
 {
   for (const bNode *node : node_tree.all_nodes()) {
-    if (node->flag & NODE_SELECT) {
+    if (node->is_selected()) {
       return true;
     }
   }
   return false;
 }
 
-static int node_select_all_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus node_select_all_exec(bContext *C, wmOperator *op)
 {
   SpaceNode &snode = *CTX_wm_space_node(C);
   bNodeTree &node_tree = *snode.edittree;
@@ -1109,7 +1191,7 @@ static int node_select_all_exec(bContext *C, wmOperator *op)
   switch (action) {
     case SEL_SELECT:
       for (bNode *node : node_tree.all_nodes()) {
-        nodeSetSelected(node, true);
+        bke::node_set_selected(*node, true);
       }
       break;
     case SEL_DESELECT:
@@ -1117,7 +1199,7 @@ static int node_select_all_exec(bContext *C, wmOperator *op)
       break;
     case SEL_INVERT:
       for (bNode *node : node_tree.all_nodes()) {
-        nodeSetSelected(node, !(node->flag & SELECT));
+        bke::node_set_selected(*node, !node->is_selected());
       }
       break;
   }
@@ -1125,6 +1207,7 @@ static int node_select_all_exec(bContext *C, wmOperator *op)
   tree_draw_order_update(node_tree);
 
   WM_event_add_notifier(C, NC_NODE | NA_SELECTED, nullptr);
+  WM_event_add_notifier(C, NC_NODE | ND_NODE_GIZMO, nullptr);
   return OPERATOR_FINISHED;
 }
 
@@ -1135,7 +1218,7 @@ void NODE_OT_select_all(wmOperatorType *ot)
   ot->description = "(De)select all nodes";
   ot->idname = "NODE_OT_select_all";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = node_select_all_exec;
   ot->poll = ED_operator_node_active;
 
@@ -1151,7 +1234,7 @@ void NODE_OT_select_all(wmOperatorType *ot)
 /** \name Select Linked To Operator
  * \{ */
 
-static int node_select_linked_to_exec(bContext *C, wmOperator * /*op*/)
+static wmOperatorStatus node_select_linked_to_exec(bContext *C, wmOperator * /*op*/)
 {
   SpaceNode &snode = *CTX_wm_space_node(C);
   bNodeTree &node_tree = *snode.edittree;
@@ -1169,7 +1252,7 @@ static int node_select_linked_to_exec(bContext *C, wmOperator * /*op*/)
         if (!input_socket->is_available()) {
           continue;
         }
-        nodeSetSelected(&input_socket->owner_node(), true);
+        bke::node_set_selected(input_socket->owner_node(), true);
       }
     }
   }
@@ -1187,7 +1270,7 @@ void NODE_OT_select_linked_to(wmOperatorType *ot)
   ot->description = "Select nodes linked to the selected ones";
   ot->idname = "NODE_OT_select_linked_to";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = node_select_linked_to_exec;
   ot->poll = ED_operator_node_active;
 
@@ -1201,7 +1284,7 @@ void NODE_OT_select_linked_to(wmOperatorType *ot)
 /** \name Select Linked From Operator
  * \{ */
 
-static int node_select_linked_from_exec(bContext *C, wmOperator * /*op*/)
+static wmOperatorStatus node_select_linked_from_exec(bContext *C, wmOperator * /*op*/)
 {
   SpaceNode &snode = *CTX_wm_space_node(C);
   bNodeTree &node_tree = *snode.edittree;
@@ -1219,7 +1302,7 @@ static int node_select_linked_from_exec(bContext *C, wmOperator * /*op*/)
         if (!output_socket->is_available()) {
           continue;
         }
-        nodeSetSelected(&output_socket->owner_node(), true);
+        bke::node_set_selected(output_socket->owner_node(), true);
       }
     }
   }
@@ -1237,7 +1320,7 @@ void NODE_OT_select_linked_from(wmOperatorType *ot)
   ot->description = "Select nodes linked from the selected ones";
   ot->idname = "NODE_OT_select_linked_from";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = node_select_linked_from_exec;
   ot->poll = ED_operator_node_active;
 
@@ -1253,15 +1336,19 @@ void NODE_OT_select_linked_from(wmOperatorType *ot)
 
 static bool nodes_are_same_type_for_select(const bNode &a, const bNode &b)
 {
-  return a.type == b.type;
+  return a.type_legacy == b.type_legacy;
 }
 
-static int node_select_same_type_step_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus node_select_same_type_step_exec(bContext *C, wmOperator *op)
 {
   SpaceNode *snode = CTX_wm_space_node(C);
   ARegion *region = CTX_wm_region(C);
   const bool prev = RNA_boolean_get(op->ptr, "prev");
-  bNode &active_node = *nodeGetActive(snode->edittree);
+  bNode *active_node = bke::node_get_active(*snode->edittree);
+
+  if (active_node == nullptr) {
+    return OPERATOR_CANCELLED;
+  }
 
   bNodeTree &node_tree = *snode->edittree;
   node_tree.ensure_topology_cache();
@@ -1270,7 +1357,7 @@ static int node_select_same_type_step_exec(bContext *C, wmOperator *op)
   }
 
   const Span<const bNode *> toposort = node_tree.toposort_left_to_right();
-  const int index = toposort.first_index(&active_node);
+  const int index = toposort.first_index(active_node);
 
   int new_index = index;
   while (true) {
@@ -1278,19 +1365,19 @@ static int node_select_same_type_step_exec(bContext *C, wmOperator *op)
     if (!toposort.index_range().contains(new_index)) {
       return OPERATOR_CANCELLED;
     }
-    if (nodes_are_same_type_for_select(*toposort[new_index], active_node)) {
+    if (nodes_are_same_type_for_select(*toposort[new_index], *active_node)) {
       break;
     }
   }
 
   bNode *new_active_node = node_tree.all_nodes()[toposort[new_index]->index()];
-  if (new_active_node == &active_node) {
+  if (new_active_node == active_node) {
     return OPERATOR_CANCELLED;
   }
 
   node_select_single(*C, *new_active_node);
 
-  if (!BLI_rctf_inside_rctf(&region->v2d.cur, &new_active_node->runtime->totr)) {
+  if (!BLI_rctf_inside_rctf(&region->v2d.cur, &new_active_node->runtime->draw_bounds)) {
     const int smooth_viewtx = WM_operator_smooth_viewtx_get(op);
     space_node_view_flag(*C, *snode, *region, NODE_SELECT, smooth_viewtx);
   }
@@ -1305,7 +1392,7 @@ void NODE_OT_select_same_type_step(wmOperatorType *ot)
   ot->description = "Activate and view same node type, step by step";
   ot->idname = "NODE_OT_select_same_type_step";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = node_select_same_type_step_exec;
   ot->poll = ED_operator_node_active;
 
@@ -1321,39 +1408,188 @@ void NODE_OT_select_same_type_step(wmOperatorType *ot)
 /** \name Find Node by Name Operator
  * \{ */
 
-static void node_find_create_label(const bNode *node, char *str, int str_maxncpy)
+static std::string node_find_create_node_label(const bNodeTree &ntree, const bNode &node)
 {
-  if (node->label[0]) {
-    BLI_snprintf(str, str_maxncpy, "%s (%s)", node->name, node->label);
+  std::string label = bke::node_label(ntree, node);
+  if (label == node.name) {
+    return label;
   }
-  else {
-    BLI_strncpy(str, node->name, str_maxncpy);
+  return fmt::format("{} ({})", label, node.name);
+}
+
+static std::string node_find_create_group_input_label(const bNode &node, const bNodeSocket &socket)
+{
+  return fmt::format("{}: \"{}\" ({})", TIP_("Input"), socket.name, node.name);
+}
+
+static std::string node_find_create_string_value(const bNode &node, const StringRef str)
+{
+  return fmt::format("{}: \"{}\" ({})", TIP_("String"), str, node.name);
+}
+
+static std::string node_find_create_warning(const bNode &node, const nodes::NodeWarning warning)
+{
+  return fmt::format(
+      "{}: \"{}\" ({})", nodes::node_warning_type_name(warning.type), warning.message, node.name);
+}
+
+static std::string node_find_create_data_block_value(const bNode &node, const ID &id)
+{
+  const IDTypeInfo *type = BKE_idtype_get_info_from_id(&id);
+  BLI_assert(type);
+  StringRef type_name = TIP_(type->name);
+  if (GS(id.name) == ID_NT) {
+    type_name = TIP_("Node Group");
   }
+  return fmt::format("{}: \"{}\" ({})", type_name, BKE_id_name(id), node.name);
 }
 
 /* Generic search invoke. */
 static void node_find_update_fn(const bContext *C,
                                 void * /*arg*/,
                                 const char *str,
-                                uiSearchItems *items,
+                                ui::SearchItems *items,
                                 const bool /*is_first*/)
 {
+  Main *bmain = CTX_data_main(C);
   SpaceNode *snode = CTX_wm_space_node(C);
+  nodes::eval_log::ContextualNodeTreeLogs tree_logs =
+      nodes::eval_log::NodesEvalLog::get_contextual_tree_logs(*C);
+  tree_logs.foreach_tree_log(
+      [&](nodes::eval_log::NodeTreeLog &log) { log.ensure_node_warnings(*bmain); });
 
-  ui::string_search::StringSearch<bNode> search;
+  struct Item {
+    bNode *node;
+    std::string search_str;
+  };
 
+  ui::string_search::StringSearch<Item> search;
+  ResourceScope scope;
+
+  auto add_data_block_item = [&](bNode &node, const ID *id) {
+    if (!id) {
+      return;
+    }
+    const StringRef search_str = scope.add_value(node_find_create_data_block_value(node, *id));
+    search.add(search_str, &scope.construct<Item>(Item{&node, search_str}));
+  };
+
+  const bNodeTree &ntree = *snode->edittree;
+  ntree.ensure_topology_cache();
   for (bNode *node : snode->edittree->all_nodes()) {
-    char name[256];
-    node_find_create_label(node, name, ARRAY_SIZE(name));
-    search.add(name, node);
+    const StringRef name = scope.add_value(node_find_create_node_label(ntree, *node));
+    search.add(name, &scope.construct<Item>(Item{node, name}));
+
+    if (node->is_type("FunctionNodeInputString"_ustr)) {
+      const auto *storage = static_cast<const NodeInputString *>(node->storage);
+      const StringRef value_str = storage->string;
+      if (!value_str.is_empty()) {
+        const StringRef search_str = scope.add_value(
+            node_find_create_string_value(*node, value_str));
+        search.add(search_str, &scope.construct<Item>(Item{node, search_str}));
+      }
+    }
+    if (node->is_group_input()) {
+      for (const bNodeSocket *socket : node->output_sockets().drop_back(1)) {
+        if (!socket->is_directly_linked()) {
+          continue;
+        }
+        const StringRef search_str = scope.add_value(
+            node_find_create_group_input_label(*node, *socket));
+        search.add(search_str, &scope.construct<Item>(Item{node, search_str}));
+      }
+    }
+    if (node->id) {
+      /* Avoid showing referenced node group data-blocks twice. */
+      const bool skip_data_block =
+          node->is_group() &&
+          StringRef(bke::node_label(ntree, *node)).find(BKE_id_name(*node->id)) !=
+              StringRef::not_found;
+      if (!skip_data_block) {
+        add_data_block_item(*node, node->id);
+      }
+    }
+    if (nodes::eval_log::NodeTreeLog *tree_log = tree_logs.get_main_tree_log(*node)) {
+      if (nodes::eval_log::NodeLog *node_log = tree_log->find_node_log(node->identifier)) {
+        for (const nodes::NodeWarning &warning : node_log->warnings) {
+          const StringRef search_str = scope.add_value(node_find_create_warning(*node, warning));
+          search.add(search_str, &scope.construct<Item>(Item{node, search_str}));
+        }
+      }
+    }
+
+    for (const bNodeSocket *socket : node->input_sockets()) {
+      switch (socket->type) {
+        case SOCK_STRING: {
+          if (socket->is_logically_linked()) {
+            continue;
+          }
+          const bNodeSocketValueString *value =
+              socket->default_value_typed<bNodeSocketValueString>();
+          const StringRef value_str = value->value;
+          if (!value_str.is_empty()) {
+            const StringRef search_str = scope.add_value(
+                node_find_create_string_value(*node, value_str));
+            search.add(search_str, &scope.construct<Item>(Item{node, search_str}));
+          }
+          break;
+        }
+        case SOCK_OBJECT: {
+          add_data_block_item(
+              *node, id_cast<ID *>(socket->default_value_typed<bNodeSocketValueObject>()->value));
+          break;
+        }
+        case SOCK_MATERIAL: {
+          add_data_block_item(
+              *node,
+              id_cast<ID *>(socket->default_value_typed<bNodeSocketValueMaterial>()->value));
+          break;
+        }
+        case SOCK_COLLECTION: {
+          add_data_block_item(
+              *node,
+              id_cast<ID *>(socket->default_value_typed<bNodeSocketValueCollection>()->value));
+          break;
+        }
+        case SOCK_IMAGE: {
+          add_data_block_item(
+              *node, id_cast<ID *>(socket->default_value_typed<bNodeSocketValueImage>()->value));
+          break;
+        }
+        case SOCK_FONT: {
+          add_data_block_item(
+              *node, id_cast<ID *>(socket->default_value_typed<bNodeSocketValueFont>()->value));
+          break;
+        }
+        case SOCK_SCENE: {
+          add_data_block_item(
+              *node, id_cast<ID *>(socket->default_value_typed<bNodeSocketValueScene>()->value));
+          break;
+        }
+        case SOCK_TEXT_ID: {
+          add_data_block_item(
+              *node, id_cast<ID *>(socket->default_value_typed<bNodeSocketValueText>()->value));
+          break;
+        }
+        case SOCK_MASK: {
+          add_data_block_item(
+              *node, id_cast<ID *>(socket->default_value_typed<bNodeSocketValueMask>()->value));
+          break;
+        }
+        case SOCK_SOUND: {
+          add_data_block_item(
+              *node, id_cast<ID *>(socket->default_value_typed<bNodeSocketValueSound>()->value));
+          break;
+        }
+        default:
+          break;
+      }
+    }
   }
 
-  const Vector<bNode *> filtered_nodes = search.query(str);
-
-  for (bNode *node : filtered_nodes) {
-    char name[256];
-    node_find_create_label(node, name, ARRAY_SIZE(name));
-    if (!UI_search_item_add(items, name, node, ICON_NONE, 0, 0)) {
+  const Vector<Item *> filtered_items = search.query(str);
+  for (const Item *item : filtered_items) {
+    if (!search_item_add(items, item->search_str, item->node, ICON_NONE, 0, 0)) {
       break;
     }
   }
@@ -1362,67 +1598,62 @@ static void node_find_update_fn(const bContext *C,
 static void node_find_exec_fn(bContext *C, void * /*arg1*/, void *arg2)
 {
   SpaceNode *snode = CTX_wm_space_node(C);
-  bNode *active = (bNode *)arg2;
+  bNode *active = static_cast<bNode *>(arg2);
 
   if (active) {
     ARegion *region = CTX_wm_region(C);
     node_select_single(*C, *active);
 
-    if (!BLI_rctf_inside_rctf(&region->v2d.cur, &active->runtime->totr)) {
+    if (!BLI_rctf_inside_rctf(&region->v2d.cur, &active->runtime->draw_bounds)) {
       space_node_view_flag(*C, *snode, *region, NODE_SELECT, U.smooth_viewtx);
     }
   }
 }
 
-static uiBlock *node_find_menu(bContext *C, ARegion *region, void *arg_op)
+static ui::Block *node_find_menu(bContext *C, ARegion *region, void *arg_optype)
 {
   static char search[256] = "";
-  uiBlock *block;
-  uiBut *but;
-  wmOperator *op = (wmOperator *)arg_op;
+  ui::Block *block;
+  ui::Button *but;
+  wmOperatorType *optype = static_cast<wmOperatorType *>(arg_optype);
 
-  block = UI_block_begin(C, region, "_popup", UI_EMBOSS);
-  UI_block_flag_enable(block, UI_BLOCK_LOOP | UI_BLOCK_MOVEMOUSE_QUIT | UI_BLOCK_SEARCH_MENU);
-  UI_block_theme_style_set(block, UI_BLOCK_THEME_STYLE_POPUP);
+  block = block_begin(C, region, "_popup", ui::EmbossType::Emboss);
+  block_flag_enable(block, ui::BLOCK_LOOP | ui::BLOCK_MOVEMOUSE_QUIT | ui::BLOCK_SEARCH_MENU);
+  block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
 
-  but = uiDefSearchBut(block,
-                       search,
-                       0,
-                       ICON_VIEWZOOM,
-                       sizeof(search),
-                       10,
-                       10,
-                       UI_searchbox_size_x(),
-                       UI_UNIT_Y,
-                       "");
-  UI_but_func_search_set(
-      but, nullptr, node_find_update_fn, op->type, false, nullptr, node_find_exec_fn, nullptr);
-  UI_but_flag_enable(but, UI_BUT_ACTIVATE_ON_INIT);
+  const int box_width = ui::searchbox_size_x_guess(C, node_find_update_fn, nullptr);
+
+  but = uiDefSearchBut(block, search, ICON_VIEWZOOM, 0, 0, box_width, UI_UNIT_Y, "");
+  button_func_search_set(
+      but, nullptr, node_find_update_fn, optype, nullptr, nullptr, node_find_exec_fn, nullptr);
+  button_flag_enable(but, ui::BUT_ACTIVATE_ON_INIT);
 
   /* Fake button holds space for search items. */
+  const int height = ui::searchbox_size_y() - UI_SEARCHBOX_BOUNDS;
   uiDefBut(block,
-           UI_BTYPE_LABEL,
-           0,
+           ui::ButtonType::Label,
            "",
-           10,
-           10 - UI_searchbox_size_y(),
-           UI_searchbox_size_x(),
-           UI_searchbox_size_y(),
+           0,
+           -height,
+           box_width,
+           height,
            nullptr,
            0,
            0,
-           nullptr);
+           std::nullopt);
 
   /* Move it downwards, mouse over button. */
   std::array<int, 2> bounds_offset = {0, -UI_UNIT_Y};
-  UI_block_bounds_set_popup(block, 0.3f * U.widget_unit, bounds_offset.data());
+  block_bounds_set_popup(block, UI_SEARCHBOX_BOUNDS, bounds_offset.data());
 
   return block;
 }
 
-static int node_find_node_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
+static wmOperatorStatus node_find_node_invoke(bContext *C,
+                                              wmOperator *op,
+                                              const wmEvent * /*event*/)
 {
-  UI_popup_block_invoke(C, node_find_menu, op, nullptr);
+  ui::popup_block_invoke(C, node_find_menu, op->type, nullptr);
   return OPERATOR_CANCELLED;
 }
 
@@ -1433,7 +1664,7 @@ void NODE_OT_find_node(wmOperatorType *ot)
   ot->description = "Search for a node by name and focus and select it";
   ot->idname = "NODE_OT_find_node";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = node_find_node_invoke;
   ot->poll = ED_operator_node_active;
 

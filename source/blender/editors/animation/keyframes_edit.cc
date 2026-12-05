@@ -13,22 +13,28 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_blenlib.h"
 #include "BLI_function_ref.hh"
 #include "BLI_lasso_2d.hh"
-#include "BLI_math_vector.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_rect.hh"
+#include "BLI_utildefines.hh"
 
 #include "DNA_anim_types.h"
+#include "DNA_layer_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
 #include "BKE_fcurve.hh"
-#include "BKE_nla.h"
+#include "BKE_nla.hh"
 
 #include "ED_anim_api.hh"
 #include "ED_keyframes_edit.hh"
 #include "ED_markers.hh"
+
+#include "ANIM_action.hh"
+
+namespace blender {
 
 /* This file defines an API and set of callback-operators for
  * non-destructive editing of keyframe data.
@@ -129,7 +135,7 @@ short ANIM_fcurve_keyframes_loop(KeyframeEditData *ked,
 
   /* if fcu_cb (F-Curve post-editing callback) has been specified then execute it */
   if (fcu_cb) {
-    fcu_cb(fcu);
+    fcu_cb(*fcu);
   }
 
   /* done */
@@ -150,24 +156,47 @@ static short agrp_keyframes_loop(KeyframeEditData *ked,
     return 0;
   }
 
-  /* only iterate over the F-Curves that are in this group */
-  LISTBASE_FOREACH (FCurve *, fcu, &agrp->channels) {
-    if (fcu->grp == agrp) {
-      if (ANIM_fcurve_keyframes_loop(ked, fcu, key_ok, key_cb, fcu_cb)) {
-        return 1;
-      }
+  /* Layered actions. */
+  animrig::Channelbag &channelbag = agrp->channelbag->wrap();
+  Span<FCurve *> fcurves = channelbag.fcurves().slice(agrp->fcurve_range_start,
+                                                      agrp->fcurve_range_length);
+  for (FCurve *fcurve : fcurves) {
+    if (ANIM_fcurve_keyframes_loop(ked, fcurve, key_ok, key_cb, fcu_cb)) {
+      return 1;
     }
   }
 
   return 0;
 }
 
+/* Loop over all keyframes in the layered Action. */
+static short action_layered_keyframes_loop(KeyframeEditData *ked,
+                                           animrig::Action &action,
+                                           animrig::Slot *slot,
+                                           KeyframeEditFunc key_ok,
+                                           KeyframeEditFunc key_cb,
+                                           FcuEditFunc fcu_cb)
+{
+  if (!slot) {
+    /* Valid situation, and will not have any FCurves. */
+    return 0;
+  }
+
+  Span<FCurve *> fcurves = animrig::fcurves_for_action_slot(action, slot->handle);
+  for (FCurve *fcurve : fcurves) {
+    if (ANIM_fcurve_keyframes_loop(ked, fcurve, key_ok, key_cb, fcu_cb)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* This function is used to loop over the keyframe data in an Action */
-static short act_keyframes_loop(KeyframeEditData *ked,
-                                bAction *act,
-                                KeyframeEditFunc key_ok,
-                                KeyframeEditFunc key_cb,
-                                FcuEditFunc fcu_cb)
+static short action_legacy_keyframes_loop(KeyframeEditData *ked,
+                                          bAction *act,
+                                          KeyframeEditFunc key_ok,
+                                          KeyframeEditFunc key_cb,
+                                          FcuEditFunc fcu_cb)
 {
   /* sanity check */
   if (act == nullptr) {
@@ -175,8 +204,8 @@ static short act_keyframes_loop(KeyframeEditData *ked,
   }
 
   /* just loop through all F-Curves */
-  LISTBASE_FOREACH (FCurve *, fcu, &act->curves) {
-    if (ANIM_fcurve_keyframes_loop(ked, fcu, key_ok, key_cb, fcu_cb)) {
+  for (FCurve &fcu : act->curves) {
+    if (ANIM_fcurve_keyframes_loop(ked, &fcu, key_ok, key_cb, fcu_cb)) {
       return 1;
     }
   }
@@ -193,7 +222,7 @@ static short ob_keyframes_loop(KeyframeEditData *ked,
                                FcuEditFunc fcu_cb)
 {
   bAnimContext ac = {nullptr};
-  ListBase anim_data = {nullptr, nullptr};
+  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   int filter;
   int ret = 0;
 
@@ -215,6 +244,8 @@ static short ob_keyframes_loop(KeyframeEditData *ked,
   ac.ads = ads;
   ac.data = &dummy_chan;
   ac.datatype = ANIMCONT_CHANNEL;
+  ac.filters.flag = eDopeSheet_FilterFlag(ads->filterflag);
+  ac.filters.flag2 = eDopeSheet_FilterFlag2(ads->filterflag2);
 
   /* get F-Curves to take keyframes from */
   filter = ANIMFILTER_DATA_VISIBLE | ANIMFILTER_FCURVESONLY;
@@ -223,8 +254,8 @@ static short ob_keyframes_loop(KeyframeEditData *ked,
 
   /* Loop through each F-Curve, applying the operation as required,
    * but stopping on the first one. */
-  LISTBASE_FOREACH (bAnimListElem *, ale, &anim_data) {
-    if (ANIM_fcurve_keyframes_loop(ked, (FCurve *)ale->data, key_ok, key_cb, fcu_cb)) {
+  for (bAnimListElem &ale : anim_data) {
+    if (ANIM_fcurve_keyframes_loop(ked, static_cast<FCurve *>(ale.data), key_ok, key_cb, fcu_cb)) {
       ret = 1;
       break;
     }
@@ -245,7 +276,7 @@ static short scene_keyframes_loop(KeyframeEditData *ked,
                                   FcuEditFunc fcu_cb)
 {
   bAnimContext ac = {nullptr};
-  ListBase anim_data = {nullptr, nullptr};
+  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   int filter;
   int ret = 0;
 
@@ -264,6 +295,8 @@ static short scene_keyframes_loop(KeyframeEditData *ked,
   ac.ads = ads;
   ac.data = &dummy_chan;
   ac.datatype = ANIMCONT_CHANNEL;
+  ac.filters.flag = eDopeSheet_FilterFlag(ads->filterflag);
+  ac.filters.flag2 = eDopeSheet_FilterFlag2(ads->filterflag2);
 
   /* get F-Curves to take keyframes from */
   filter = ANIMFILTER_DATA_VISIBLE | ANIMFILTER_FCURVESONLY;
@@ -272,8 +305,8 @@ static short scene_keyframes_loop(KeyframeEditData *ked,
 
   /* Loop through each F-Curve, applying the operation as required,
    * but stopping on the first one. */
-  LISTBASE_FOREACH (bAnimListElem *, ale, &anim_data) {
-    if (ANIM_fcurve_keyframes_loop(ked, (FCurve *)ale->data, key_ok, key_cb, fcu_cb)) {
+  for (bAnimListElem &ale : anim_data) {
+    if (ANIM_fcurve_keyframes_loop(ked, static_cast<FCurve *>(ale.data), key_ok, key_cb, fcu_cb)) {
       ret = 1;
       break;
     }
@@ -292,7 +325,7 @@ static short summary_keyframes_loop(KeyframeEditData *ked,
                                     KeyframeEditFunc key_cb,
                                     FcuEditFunc fcu_cb)
 {
-  ListBase anim_data = {nullptr, nullptr};
+  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   int filter, ret_code = 0;
 
   /* sanity check */
@@ -301,15 +334,16 @@ static short summary_keyframes_loop(KeyframeEditData *ked,
   }
 
   /* get F-Curves to take keyframes from */
-  filter = ANIMFILTER_DATA_VISIBLE;
+  filter = ANIMFILTER_DATA_VISIBLE | ANIMFILTER_NODUPLIS;
   ANIM_animdata_filter(
       ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
 
   /* loop through each F-Curve, working on the keyframes until the first curve aborts */
-  LISTBASE_FOREACH (bAnimListElem *, ale, &anim_data) {
-    switch (ale->datatype) {
+  for (bAnimListElem &ale : anim_data) {
+    switch (ale.datatype) {
       case ALE_MASKLAY:
       case ALE_GPFRAME:
+      case ALE_GREASE_PENCIL_CEL:
         break;
 
       case ALE_FCURVE:
@@ -321,20 +355,16 @@ static short summary_keyframes_loop(KeyframeEditData *ked,
           float f1 = ked->f1;
           float f2 = ked->f2;
 
-          if (ked->iterflags & (KED_F1_NLA_UNMAP | KED_F2_NLA_UNMAP)) {
-            AnimData *adt = ANIM_nla_mapping_get(ac, ale);
-
-            if (ked->iterflags & KED_F1_NLA_UNMAP) {
-              ked->f1 = BKE_nla_tweakedit_remap(adt, f1, NLATIME_CONVERT_UNMAP);
-            }
-            if (ked->iterflags & KED_F2_NLA_UNMAP) {
-              ked->f2 = BKE_nla_tweakedit_remap(adt, f2, NLATIME_CONVERT_UNMAP);
-            }
+          if (ked->iterflags & KED_F1_NLA_UNMAP) {
+            ked->f1 = ANIM_nla_tweakedit_remap(&ale, f1, NLATIME_CONVERT_UNMAP);
+          }
+          if (ked->iterflags & KED_F2_NLA_UNMAP) {
+            ked->f2 = ANIM_nla_tweakedit_remap(&ale, f2, NLATIME_CONVERT_UNMAP);
           }
 
           /* now operate on the channel as per normal */
           ret_code = ANIM_fcurve_keyframes_loop(
-              ked, static_cast<FCurve *>(ale->data), key_ok, key_cb, fcu_cb);
+              ked, static_cast<FCurve *>(ale.data), key_ok, key_cb, fcu_cb);
 
           /* reset */
           ked->f1 = f1;
@@ -343,7 +373,7 @@ static short summary_keyframes_loop(KeyframeEditData *ked,
         else {
           /* no special handling required... */
           ret_code = ANIM_fcurve_keyframes_loop(
-              ked, static_cast<FCurve *>(ale->data), key_ok, key_cb, fcu_cb);
+              ked, static_cast<FCurve *>(ale.data), key_ok, key_cb, fcu_cb);
         }
         break;
       }
@@ -384,54 +414,44 @@ short ANIM_animchannel_keyframes_loop(KeyframeEditData *ked,
      * NOTE: must keep this code in sync with the drawing code and also the filtering code!
      */
     case ALE_GROUP: /* action group */
-      return agrp_keyframes_loop(ked, (bActionGroup *)ale->data, key_ok, key_cb, fcu_cb);
-    case ALE_ACT: /* action */
-      return act_keyframes_loop(ked, (bAction *)ale->key_data, key_ok, key_cb, fcu_cb);
+      return agrp_keyframes_loop(
+          ked, static_cast<bActionGroup *>(ale->data), key_ok, key_cb, fcu_cb);
+    case ALE_ACTION_LAYERED: { /* Layered Action. */
+      /* This assumes that the ALE_ACTION_LAYERED channel is shown in the dope-sheet context,
+       * underneath the data-block that owns `ale->adt`. So that means that the loop is limited to
+       * the keys that belong to that slot. */
+      animrig::Action &action = static_cast<bAction *>(ale->key_data)->wrap();
+      animrig::Slot *slot = action.slot_for_handle(ale->adt->slot_handle);
+      return action_layered_keyframes_loop(ked, action, slot, key_ok, key_cb, fcu_cb);
+    }
+    case ALE_ACTION_SLOT: {
+      animrig::Action *action = static_cast<animrig::Action *>(ale->key_data);
+      BLI_assert(action);
+      animrig::Slot *slot = static_cast<animrig::Slot *>(ale->data);
+      return action_layered_keyframes_loop(ked, *action, slot, key_ok, key_cb, fcu_cb);
+    }
 
+    case ALE_ACT: /* Legacy Action. */
+      return action_legacy_keyframes_loop(
+          ked, static_cast<bAction *>(ale->key_data), key_ok, key_cb, fcu_cb);
     case ALE_OB: /* object */
-      return ob_keyframes_loop(ked, ads, (Object *)ale->key_data, key_ok, key_cb, fcu_cb);
+      return ob_keyframes_loop(
+          ked, ads, static_cast<Object *>(ale->key_data), key_ok, key_cb, fcu_cb);
     case ALE_SCE: /* scene */
-      return scene_keyframes_loop(ked, ads, (Scene *)ale->data, key_ok, key_cb, fcu_cb);
+      return scene_keyframes_loop(
+          ked, ads, static_cast<Scene *>(ale->data), key_ok, key_cb, fcu_cb);
     case ALE_ALL: /* 'all' (DopeSheet summary) */
-      return summary_keyframes_loop(ked, (bAnimContext *)ale->data, key_ok, key_cb, fcu_cb);
-  }
+      return summary_keyframes_loop(
+          ked, static_cast<bAnimContext *>(ale->data), key_ok, key_cb, fcu_cb);
 
-  return 0;
-}
-
-short ANIM_animchanneldata_keyframes_loop(KeyframeEditData *ked,
-                                          bDopeSheet *ads,
-                                          void *data,
-                                          int keytype,
-                                          KeyframeEditFunc key_ok,
-                                          KeyframeEditFunc key_cb,
-                                          FcuEditFunc fcu_cb)
-{
-  /* sanity checks */
-  if (data == nullptr) {
-    return 0;
-  }
-
-  /* method to use depends on the type of keyframe data */
-  switch (keytype) {
-    /* direct keyframe data (these loops are exposed) */
-    case ALE_FCURVE: /* F-Curve */
-      return ANIM_fcurve_keyframes_loop(ked, static_cast<FCurve *>(data), key_ok, key_cb, fcu_cb);
-
-    /* indirect 'summaries' (these are not exposed directly)
-     * NOTE: must keep this code in sync with the drawing code and also the filtering code!
-     */
-    case ALE_GROUP: /* action group */
-      return agrp_keyframes_loop(ked, (bActionGroup *)data, key_ok, key_cb, fcu_cb);
-    case ALE_ACT: /* action */
-      return act_keyframes_loop(ked, (bAction *)data, key_ok, key_cb, fcu_cb);
-
-    case ALE_OB: /* object */
-      return ob_keyframes_loop(ked, ads, (Object *)data, key_ok, key_cb, fcu_cb);
-    case ALE_SCE: /* scene */
-      return scene_keyframes_loop(ked, ads, (Scene *)data, key_ok, key_cb, fcu_cb);
-    case ALE_ALL: /* 'all' (DopeSheet summary) */
-      return summary_keyframes_loop(ked, (bAnimContext *)data, key_ok, key_cb, fcu_cb);
+    case ALE_NONE:
+    case ALE_GPFRAME:
+    case ALE_MASKLAY:
+    case ALE_NLASTRIP:
+    case ALE_GREASE_PENCIL_CEL:
+    case ALE_GREASE_PENCIL_DATA:
+    case ALE_GREASE_PENCIL_GROUP:
+      break;
   }
 
   return 0;
@@ -441,18 +461,18 @@ void ANIM_animdata_keyframe_callback(bAnimContext *ac,
                                      eAnimFilter_Flags filter,
                                      KeyframeEditFunc callback_fn)
 {
-  ListBase anim_data = {nullptr, nullptr};
+  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   ANIM_animdata_filter(
       ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
 
-  LISTBASE_FOREACH (bAnimListElem *, ale, &anim_data) {
+  for (bAnimListElem &ale : anim_data) {
     ANIM_fcurve_keyframes_loop(nullptr,
-                               static_cast<FCurve *>(ale->key_data),
+                               static_cast<FCurve *>(ale.key_data),
                                nullptr,
                                callback_fn,
                                BKE_fcurve_handles_recalc);
-    ale->update |= ANIM_UPDATE_DEFAULT;
+    ale.update |= ANIM_UPDATE_DEFAULT;
   }
 
   ANIM_animdata_update(ac, &anim_data);
@@ -464,7 +484,7 @@ void ANIM_animdata_keyframe_callback(bAnimContext *ac,
 
 void ANIM_editkeyframes_refresh(bAnimContext *ac)
 {
-  ListBase anim_data = {nullptr, nullptr};
+  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   int filter;
 
   /* filter animation data */
@@ -474,8 +494,8 @@ void ANIM_editkeyframes_refresh(bAnimContext *ac)
 
   /* Loop over F-Curves that are likely to have been edited, and tag them to
    * ensure the keyframes are in order and handles are in a valid position. */
-  LISTBASE_FOREACH (bAnimListElem *, ale, &anim_data) {
-    ale->update |= ANIM_UPDATE_DEPS | ANIM_UPDATE_HANDLES | ANIM_UPDATE_ORDER;
+  for (bAnimListElem &ale : anim_data) {
+    ale.update |= ANIM_UPDATE_DEPS | ANIM_UPDATE_HANDLES | ANIM_UPDATE_ORDER;
   }
 
   /* free temp data */
@@ -488,21 +508,30 @@ void ANIM_editkeyframes_refresh(bAnimContext *ac)
 
 /* ------------------------ */
 
+static bool handles_visible(KeyframeEditData *ked, BezTriple *bezt)
+{
+  const bool handles_shown = (ked->iterflags & KEYFRAME_ITER_HANDLES_INVISIBLE) == 0;
+  if (!handles_shown) {
+    return false;
+  }
+  const bool handles_shown_only_selected = ked->iterflags &
+                                           KEYFRAME_ITER_HANDLES_DEFAULT_INVISIBLE;
+
+  return handles_shown_only_selected ? BEZT_ISSEL_ANY(bezt) : true;
+}
+
 static short keyframe_ok_checks(
     KeyframeEditData *ked,
     BezTriple *bezt,
-    blender::FunctionRef<bool(KeyframeEditData *ked, BezTriple *bezt, const int index)> check)
+    FunctionRef<bool(KeyframeEditData *ked, BezTriple *bezt, const int index)> check)
 {
   short ok = 0;
   if (check(ked, bezt, 1)) {
     ok |= KEYFRAME_OK_KEY;
   }
-  if (ked && (ked->iterflags & KEYFRAME_ITER_INCL_HANDLES))
-  { /* Only act on visible items, so check handle visibility state. */
-    const bool handles_visible = ((ked->iterflags & KEYFRAME_ITER_HANDLES_DEFAULT_INVISIBLE) ?
-                                      BEZT_ISSEL_ANY(bezt) :
-                                      true);
-    if (handles_visible) {
+  /* Only act on visible items, so check handle visibility state. */
+  if (ked && (ked->iterflags & KEYFRAME_ITER_INCL_HANDLES)) {
+    if (handles_visible(ked, bezt)) {
       if (check(ked, bezt, 0)) {
         ok |= KEYFRAME_OK_H1;
       }
@@ -544,6 +573,15 @@ static short ok_bezier_selected(KeyframeEditData * /*ked*/, BezTriple *bezt)
    */
   if (BEZT_ISSEL_ANY(bezt)) {
     return KEYFRAME_OK_ALL;
+  }
+  return 0;
+}
+
+static short ok_bezier_selected_key(KeyframeEditData * /*ked*/, BezTriple *bezt)
+{
+  /* This macro checks the beztriple key (f2) selection. */
+  if (BEZT_ISSEL_IDX(bezt, 1)) {
+    return KEYFRAME_OK_KEY;
   }
   return 0;
 }
@@ -707,7 +745,7 @@ static short ok_bezier_channel_circle(KeyframeEditData *ked, BezTriple *bezt)
   return 0;
 }
 
-KeyframeEditFunc ANIM_editkeyframes_ok(short mode)
+KeyframeEditFunc ANIM_editkeyframes_ok(const eEditKeyframes_Validate mode)
 {
   /* eEditKeyframes_Validate */
   switch (mode) {
@@ -718,8 +756,11 @@ KeyframeEditFunc ANIM_editkeyframes_ok(short mode)
       /* only if bezt falls within the specified frame range (floats) */
       return ok_bezier_framerange;
     case BEZT_OK_SELECTED:
-      /* only if bezt is selected (self) */
+      /* only if bezt is selected (any of f1, f2, f3) */
       return ok_bezier_selected;
+    case BEZT_OK_SELECTED_KEY:
+      /* only if bezt is selected (f2 is enough) */
+      return ok_bezier_selected_key;
     case BEZT_OK_VALUE:
       /* only if bezt value matches (float) */
       return ok_bezier_value;
@@ -771,10 +812,19 @@ short bezt_calc_average(KeyframeEditData *ked, BezTriple *bezt)
 short bezt_to_cfraelem(KeyframeEditData *ked, BezTriple *bezt)
 {
   /* only if selected */
-  if (bezt->f2 & SELECT) {
-    CfraElem *ce = static_cast<CfraElem *>(MEM_callocN(sizeof(CfraElem), "cfraElem"));
-    BLI_addtail(&ked->list, ce);
+  if ((bezt->f2 & SELECT) == 0) {
+    return 0;
+  }
 
+  CfraElem *ce = MEM_new_zeroed<CfraElem>("cfraElem");
+  BLI_addtail(&ked->cfra_elem_list, ce);
+
+  /* bAnimListElem so we can do NLA mapping, we want the cfra to be in "global" time */
+  bAnimListElem *ale = static_cast<bAnimListElem *>(ked->data);
+  if (ale != nullptr) {
+    ce->cfra = ANIM_nla_tweakedit_remap(ale, bezt->vec[1][0], NLATIME_CONVERT_MAP);
+  }
+  else {
     ce->cfra = bezt->vec[1][0];
   }
 
@@ -783,7 +833,7 @@ short bezt_to_cfraelem(KeyframeEditData *ked, BezTriple *bezt)
 
 void bezt_remap_times(KeyframeEditData *ked, BezTriple *bezt)
 {
-  KeyframeEditCD_Remap *rmap = (KeyframeEditCD_Remap *)ked->data;
+  KeyframeEditCD_Remap *rmap = static_cast<KeyframeEditCD_Remap *>(ked->data);
   const float scale = (rmap->newMax - rmap->newMin) / (rmap->oldMax - rmap->oldMin);
 
   /* perform transform on all three handles unless indicated otherwise */
@@ -801,7 +851,7 @@ void bezt_remap_times(KeyframeEditData *ked, BezTriple *bezt)
 static short snap_bezier_nearest(KeyframeEditData * /*ked*/, BezTriple *bezt)
 {
   if (bezt->f2 & SELECT) {
-    bezt->vec[1][0] = float(floorf(bezt->vec[1][0] + 0.5f));
+    BKE_fcurve_keyframe_move_time_with_handles(bezt, floorf(bezt->vec[1][0] + 0.5f));
   }
   return 0;
 }
@@ -810,10 +860,10 @@ static short snap_bezier_nearest(KeyframeEditData * /*ked*/, BezTriple *bezt)
 static short snap_bezier_nearestsec(KeyframeEditData *ked, BezTriple *bezt)
 {
   const Scene *scene = ked->scene;
-  const float secf = float(FPS);
+  const float secf = float(scene->frames_per_second());
 
   if (bezt->f2 & SELECT) {
-    bezt->vec[1][0] = float(floorf(bezt->vec[1][0] / secf + 0.5f)) * secf;
+    BKE_fcurve_keyframe_move_time_with_handles(bezt, floorf(bezt->vec[1][0] / secf + 0.5f) * secf);
   }
   return 0;
 }
@@ -823,7 +873,7 @@ static short snap_bezier_cframe(KeyframeEditData *ked, BezTriple *bezt)
 {
   const Scene *scene = ked->scene;
   if (bezt->f2 & SELECT) {
-    bezt->vec[1][0] = float(scene->r.cfra);
+    BKE_fcurve_keyframe_move_time_with_handles(bezt, float(scene->r.cfra));
   }
   return 0;
 }
@@ -832,7 +882,8 @@ static short snap_bezier_cframe(KeyframeEditData *ked, BezTriple *bezt)
 static short snap_bezier_nearmarker(KeyframeEditData *ked, BezTriple *bezt)
 {
   if (bezt->f2 & SELECT) {
-    bezt->vec[1][0] = float(ED_markers_find_nearest_marker_time(&ked->list, bezt->vec[1][0]));
+    BKE_fcurve_keyframe_move_time_with_handles(
+        bezt, float(ED_markers_find_nearest_marker_time(&ked->time_marker_list, bezt->vec[1][0])));
   }
   return 0;
 }
@@ -857,7 +908,7 @@ static short snap_bezier_horizontal(KeyframeEditData * /*ked*/, BezTriple *bezt)
 static short snap_bezier_time(KeyframeEditData *ked, BezTriple *bezt)
 {
   if (bezt->f2 & SELECT) {
-    bezt->vec[1][0] = ked->f1;
+    BKE_fcurve_keyframe_move_time_with_handles(bezt, ked->f1);
   }
   return 0;
 }
@@ -866,7 +917,7 @@ static short snap_bezier_time(KeyframeEditData *ked, BezTriple *bezt)
 static short snap_bezier_value(KeyframeEditData *ked, BezTriple *bezt)
 {
   if (bezt->f2 & SELECT) {
-    bezt->vec[1][1] = ked->f1;
+    BKE_fcurve_keyframe_move_value_with_handles(bezt, ked->f1);
   }
   return 0;
 }
@@ -1019,21 +1070,10 @@ KeyframeEditFunc ANIM_editkeyframes_mirror(short mode)
 /* Sets the selected bezier handles to type 'auto' */
 static short set_bezier_auto(KeyframeEditData * /*ked*/, BezTriple *bezt)
 {
-  /* If the key is selected, always apply to both handles. */
-  if (bezt->f2 & SELECT) {
+  if (BEZT_ISSEL_ANY(bezt)) {
+    /* Setting one handle to `HD_AUTO` is not a valid state. Both need to be the same. */
     bezt->h1 = bezt->h2 = HD_AUTO;
   }
-  else {
-    if (bezt->f1 & SELECT) {
-      bezt->h1 = HD_AUTO;
-    }
-    if (bezt->f3 & SELECT) {
-      bezt->h2 = HD_AUTO;
-    }
-
-    ENSURE_HANDLES_MATCH(bezt);
-  }
-
   return 0;
 }
 
@@ -1042,21 +1082,10 @@ static short set_bezier_auto(KeyframeEditData * /*ked*/, BezTriple *bezt)
  */
 static short set_bezier_auto_clamped(KeyframeEditData * /*ked*/, BezTriple *bezt)
 {
-  /* If the key is selected, always apply to both handles. */
-  if (bezt->f2 & SELECT) {
+  if (BEZT_ISSEL_ANY(bezt)) {
+    /* Setting one handle to `HD_AUTO_ANIM` is not a valid state. Both need to be the same. */
     bezt->h1 = bezt->h2 = HD_AUTO_ANIM;
   }
-  else {
-    if (bezt->f1 & SELECT) {
-      bezt->h1 = HD_AUTO_ANIM;
-    }
-    if (bezt->f3 & SELECT) {
-      bezt->h2 = HD_AUTO_ANIM;
-    }
-
-    ENSURE_HANDLES_MATCH(bezt);
-  }
-
   return 0;
 }
 
@@ -1070,9 +1099,11 @@ static short set_bezier_vector(KeyframeEditData * /*ked*/, BezTriple *bezt)
   else {
     if (bezt->f1 & SELECT) {
       bezt->h1 = HD_VECT;
+      BKE_fcurve_update_handle_flag_from_opposite(*bezt, HandleSide::LEFT);
     }
     if (bezt->f3 & SELECT) {
       bezt->h2 = HD_VECT;
+      BKE_fcurve_update_handle_flag_from_opposite(*bezt, HandleSide::RIGHT);
     }
   }
 
@@ -1099,19 +1130,19 @@ static short bezier_isfree(KeyframeEditData * /*ked*/, BezTriple *bezt)
 /* Sets selected bezier handles to type 'align' */
 static short set_bezier_align(KeyframeEditData * /*ked*/, BezTriple *bezt)
 {
-  /* If the key is selected, always apply to both handles. */
   if (bezt->f2 & SELECT) {
     bezt->h1 = bezt->h2 = HD_ALIGN;
   }
   else {
     if (bezt->f1 & SELECT) {
       bezt->h1 = HD_ALIGN;
+      BKE_fcurve_update_handle_flag_from_opposite(*bezt, HandleSide::LEFT);
     }
     if (bezt->f3 & SELECT) {
       bezt->h2 = HD_ALIGN;
+      BKE_fcurve_update_handle_flag_from_opposite(*bezt, HandleSide::RIGHT);
     }
   }
-
   return 0;
 }
 
@@ -1125,9 +1156,11 @@ static short set_bezier_free(KeyframeEditData * /*ked*/, BezTriple *bezt)
   else {
     if (bezt->f1 & SELECT) {
       bezt->h1 = HD_FREE;
+      BKE_fcurve_update_handle_flag_from_opposite(*bezt, HandleSide::LEFT);
     }
     if (bezt->f3 & SELECT) {
       bezt->h2 = HD_FREE;
+      BKE_fcurve_update_handle_flag_from_opposite(*bezt, HandleSide::RIGHT);
     }
   }
 
@@ -1282,6 +1315,11 @@ void ANIM_fcurve_equalize_keyframes_loop(FCurve *fcu,
                                          const float handle_length,
                                          const bool flatten)
 {
+  /* F-Curve must not have samples - samples are mutually exclusive of keyframes. */
+  if (fcu->fpt) {
+    return;
+  }
+
   uint i;
   BezTriple *bezt;
   const float flat_direction_left[2] = {-handle_length, 0.0f};
@@ -1371,7 +1409,7 @@ KeyframeEditFunc ANIM_editkeyframes_ipo(short mode)
 static short set_keytype_keyframe(KeyframeEditData * /*ked*/, BezTriple *bezt)
 {
   if (bezt->f2 & SELECT) {
-    BEZKEYTYPE(bezt) = BEZT_KEYTYPE_KEYFRAME;
+    BEZKEYTYPE_LVALUE(bezt) = BEZT_KEYTYPE_KEYFRAME;
   }
   return 0;
 }
@@ -1379,7 +1417,7 @@ static short set_keytype_keyframe(KeyframeEditData * /*ked*/, BezTriple *bezt)
 static short set_keytype_breakdown(KeyframeEditData * /*ked*/, BezTriple *bezt)
 {
   if (bezt->f2 & SELECT) {
-    BEZKEYTYPE(bezt) = BEZT_KEYTYPE_BREAKDOWN;
+    BEZKEYTYPE_LVALUE(bezt) = BEZT_KEYTYPE_BREAKDOWN;
   }
   return 0;
 }
@@ -1387,7 +1425,7 @@ static short set_keytype_breakdown(KeyframeEditData * /*ked*/, BezTriple *bezt)
 static short set_keytype_extreme(KeyframeEditData * /*ked*/, BezTriple *bezt)
 {
   if (bezt->f2 & SELECT) {
-    BEZKEYTYPE(bezt) = BEZT_KEYTYPE_EXTREME;
+    BEZKEYTYPE_LVALUE(bezt) = BEZT_KEYTYPE_EXTREME;
   }
   return 0;
 }
@@ -1395,7 +1433,7 @@ static short set_keytype_extreme(KeyframeEditData * /*ked*/, BezTriple *bezt)
 static short set_keytype_jitter(KeyframeEditData * /*ked*/, BezTriple *bezt)
 {
   if (bezt->f2 & SELECT) {
-    BEZKEYTYPE(bezt) = BEZT_KEYTYPE_JITTER;
+    BEZKEYTYPE_LVALUE(bezt) = BEZT_KEYTYPE_JITTER;
   }
   return 0;
 }
@@ -1403,30 +1441,43 @@ static short set_keytype_jitter(KeyframeEditData * /*ked*/, BezTriple *bezt)
 static short set_keytype_moving_hold(KeyframeEditData * /*ked*/, BezTriple *bezt)
 {
   if (bezt->f2 & SELECT) {
-    BEZKEYTYPE(bezt) = BEZT_KEYTYPE_MOVEHOLD;
+    BEZKEYTYPE_LVALUE(bezt) = BEZT_KEYTYPE_MOVEHOLD;
   }
   return 0;
 }
 
-KeyframeEditFunc ANIM_editkeyframes_keytype(short mode)
+static short set_keytype_generated(KeyframeEditData * /*ked*/, BezTriple *bezt)
 {
-  switch (mode) {
-    case BEZT_KEYTYPE_BREAKDOWN: /* breakdown */
+  if (bezt->f2 & SELECT) {
+    BEZKEYTYPE_LVALUE(bezt) = BEZT_KEYTYPE_GENERATED;
+  }
+  return 0;
+}
+
+KeyframeEditFunc ANIM_editkeyframes_keytype(const eBezTriple_KeyframeType keyframe_type)
+{
+  switch (keyframe_type) {
+    case BEZT_KEYTYPE_BREAKDOWN:
       return set_keytype_breakdown;
 
-    case BEZT_KEYTYPE_EXTREME: /* extreme keyframe */
+    case BEZT_KEYTYPE_EXTREME:
       return set_keytype_extreme;
 
-    case BEZT_KEYTYPE_JITTER: /* jitter keyframe */
+    case BEZT_KEYTYPE_JITTER:
       return set_keytype_jitter;
 
-    case BEZT_KEYTYPE_MOVEHOLD: /* moving hold */
+    case BEZT_KEYTYPE_MOVEHOLD:
       return set_keytype_moving_hold;
 
-    case BEZT_KEYTYPE_KEYFRAME: /* proper keyframe */
-    default:
+    case BEZT_KEYTYPE_KEYFRAME:
       return set_keytype_keyframe;
+
+    case BEZT_KEYTYPE_GENERATED:
+      return set_keytype_generated;
   }
+
+  BLI_assert_unreachable();
+  return nullptr;
 }
 
 /* ------- */
@@ -1486,20 +1537,16 @@ KeyframeEditFunc ANIM_editkeyframes_easing(short mode)
 static short select_bezier_add(KeyframeEditData *ked, BezTriple *bezt)
 {
   /* Only act on visible items, so check handle visibility state. */
-  const bool handles_visible = ked && ((ked->iterflags & KEYFRAME_ITER_HANDLES_DEFAULT_INVISIBLE) ?
-                                           BEZT_ISSEL_ANY(bezt) :
-                                           true);
-
   /* if we've got info on what to select, use it, otherwise select all */
-  if ((ked) && (ked->iterflags & KEYFRAME_ITER_INCL_HANDLES) && handles_visible) {
+  if ((ked) && (ked->iterflags & KEYFRAME_ITER_INCL_HANDLES) && handles_visible(ked, bezt)) {
     if (ked->curflags & KEYFRAME_OK_KEY) {
-      bezt->f2 |= SELECT;
+      bezt->f2 |= BEZT_FLAG_SELECT;
     }
     if (ked->curflags & KEYFRAME_OK_H1) {
-      bezt->f1 |= SELECT;
+      bezt->f1 |= BEZT_FLAG_SELECT;
     }
     if (ked->curflags & KEYFRAME_OK_H2) {
-      bezt->f3 |= SELECT;
+      bezt->f3 |= BEZT_FLAG_SELECT;
     }
   }
   else {
@@ -1512,20 +1559,16 @@ static short select_bezier_add(KeyframeEditData *ked, BezTriple *bezt)
 static short select_bezier_subtract(KeyframeEditData *ked, BezTriple *bezt)
 {
   /* Only act on visible items, so check handle visibility state. */
-  const bool handles_visible = ked && ((ked->iterflags & KEYFRAME_ITER_HANDLES_DEFAULT_INVISIBLE) ?
-                                           BEZT_ISSEL_ANY(bezt) :
-                                           true);
-
   /* if we've got info on what to deselect, use it, otherwise deselect all */
-  if ((ked) && (ked->iterflags & KEYFRAME_ITER_INCL_HANDLES) && handles_visible) {
+  if ((ked) && (ked->iterflags & KEYFRAME_ITER_INCL_HANDLES) && handles_visible(ked, bezt)) {
     if (ked->curflags & KEYFRAME_OK_KEY) {
-      bezt->f2 &= ~SELECT;
+      bezt->f2 &= ~BEZT_FLAG_SELECT;
     }
     if (ked->curflags & KEYFRAME_OK_H1) {
-      bezt->f1 &= ~SELECT;
+      bezt->f1 &= ~BEZT_FLAG_SELECT;
     }
     if (ked->curflags & KEYFRAME_OK_H2) {
-      bezt->f3 &= ~SELECT;
+      bezt->f3 &= ~BEZT_FLAG_SELECT;
     }
   }
   else {
@@ -1538,19 +1581,19 @@ static short select_bezier_subtract(KeyframeEditData *ked, BezTriple *bezt)
 static short select_bezier_invert(KeyframeEditData * /*ked*/, BezTriple *bezt)
 {
   /* Invert the selection for the whole bezier triple */
-  bezt->f2 ^= SELECT;
+  bezt->f2 ^= BEZT_FLAG_SELECT;
   if (bezt->f2 & SELECT) {
-    bezt->f1 |= SELECT;
-    bezt->f3 |= SELECT;
+    bezt->f1 |= BEZT_FLAG_SELECT;
+    bezt->f3 |= BEZT_FLAG_SELECT;
   }
   else {
-    bezt->f1 &= ~SELECT;
-    bezt->f3 &= ~SELECT;
+    bezt->f1 &= ~BEZT_FLAG_SELECT;
+    bezt->f3 &= ~BEZT_FLAG_SELECT;
   }
   return 0;
 }
 
-KeyframeEditFunc ANIM_editkeyframes_select(short selectmode)
+KeyframeEditFunc ANIM_editkeyframes_select(const eEditKeyframes_Select selectmode)
 {
   switch (selectmode) {
     case SELECT_ADD: /* add */
@@ -1577,7 +1620,7 @@ KeyframeEditFunc ANIM_editkeyframes_select(short selectmode)
 
 static short selmap_build_bezier_more(KeyframeEditData *ked, BezTriple *bezt)
 {
-  FCurve *fcu = ked->fcu;
+  const FCurve *fcu = ked->fcu;
   char *map = static_cast<char *>(ked->data);
   int i = ked->curIndex;
 
@@ -1612,7 +1655,7 @@ static short selmap_build_bezier_more(KeyframeEditData *ked, BezTriple *bezt)
 
 static short selmap_build_bezier_less(KeyframeEditData *ked, BezTriple *bezt)
 {
-  FCurve *fcu = ked->fcu;
+  const FCurve *fcu = ked->fcu;
   char *map = static_cast<char *>(ked->data);
   int i = ked->curIndex;
 
@@ -1682,3 +1725,5 @@ short bezt_selmap_flush(KeyframeEditData *ked, BezTriple *bezt)
 
   return 0;
 }
+
+}  // namespace blender

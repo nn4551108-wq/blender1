@@ -8,14 +8,19 @@
  * \ingroup bke
  */
 
-#include "DNA_boid_types.h"       /* for #BoidData */
+#include "BLI_function_ref.hh"
+#include "BLI_math_vector_types.hh"
+
+#include "DNA_boid_types.h" /* for #BoidData */
+#include "DNA_listBase.h"
+#include "DNA_particle_types.h"
 #include "DNA_pointcache_types.h" /* for #BPHYS_TOT_DATA */
 
 #include <stdio.h> /* for #FILE */
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace blender {
+
+template<typename T> class KDTree;
 
 /* Point cache clearing option, for BKE_ptcache_id_clear, before
  * and after are non-inclusive (they won't remove the cfra) */
@@ -66,19 +71,21 @@ struct BlendWriter;
 struct ClothModifierData;
 struct DynamicPaintSurface;
 struct FluidModifierData;
-struct ListBase;
+struct LinkData;
 struct Main;
+struct ModifierData;
 struct Object;
 struct ParticleKey;
 struct ParticleSystem;
 struct PointCache;
+struct PTCacheMem;
 struct RigidBodyWorld;
 struct Scene;
 struct SoftBody;
 struct ViewLayer;
 
 /* temp structure for read/write */
-typedef struct PTCacheData {
+struct PTCacheData {
   unsigned int index;
   float loc[3];
   float vel[3];
@@ -87,9 +94,9 @@ typedef struct PTCacheData {
   float size;
   float times[3];
   struct BoidData boids;
-} PTCacheData;
+};
 
-typedef struct PTCacheFile {
+struct PTCacheFile {
   FILE *fp;
 
   int frame, old_format;
@@ -98,7 +105,7 @@ typedef struct PTCacheFile {
 
   struct PTCacheData data;
   void *cur[BPHYS_TOT_DATA];
-} PTCacheFile;
+};
 
 #define PTCACHE_VEL_PER_SEC 1
 
@@ -106,7 +113,7 @@ enum {
   PTCACHE_FILE_PTCACHE = 0,
 };
 
-typedef struct PTCacheID {
+struct PTCacheID {
   struct PTCacheID *next, *prev;
 
   struct Scene *scene;
@@ -164,10 +171,10 @@ typedef struct PTCacheID {
   struct PointCache *cache;
   /** Used for setting the current cache from `ptcaches` list. */
   struct PointCache **cache_ptr;
-  struct ListBase *ptcaches;
-} PTCacheID;
+  ListBaseT<PointCache> *ptcaches;
+};
 
-typedef struct PTCacheBaker {
+struct PTCacheBaker {
   struct Main *bmain;
   struct Scene *scene;
   struct ViewLayer *view_layer;
@@ -180,7 +187,7 @@ typedef struct PTCacheBaker {
 
   void (*update_progress)(void *data, float progress, int *cancel);
   void *bake_job;
-} PTCacheBaker;
+};
 
 /* PTCacheEditKey->flag */
 #define PEK_SELECT 1
@@ -188,7 +195,7 @@ typedef struct PTCacheBaker {
 #define PEK_HIDE 4
 #define PEK_USE_WCO 8
 
-typedef struct PTCacheEditKey {
+struct PTCacheEditKey {
   float *co;
   float *vel;
   float *rot;
@@ -198,7 +205,7 @@ typedef struct PTCacheEditKey {
   float ftime;
   float length;
   short flag;
-} PTCacheEditKey;
+};
 
 /* PTCacheEditPoint->flag */
 #define PEP_TAG 1
@@ -206,28 +213,27 @@ typedef struct PTCacheEditKey {
 #define PEP_TRANSFORM 4
 #define PEP_HIDE 8
 
-typedef struct PTCacheEditPoint {
+struct PTCacheEditPoint {
   struct PTCacheEditKey *keys;
   int totkey;
   short flag;
-} PTCacheEditPoint;
+};
 
-typedef struct PTCacheUndo {
+struct PTCacheUndo {
   struct PTCacheEditPoint *points;
 
   /* particles stuff */
   struct ParticleData *particles;
-  struct KDTree_3d *emitter_field;
   float *emitter_cosnos;
-  int psys_flag;
+  eParticleSystem_Flag psys_flag;
 
   /* cache stuff */
-  struct ListBase mem_cache;
+  ListBaseT<PTCacheMem> mem_cache;
 
   int totpoint;
 
   size_t undo_size;
-} PTCacheUndo;
+};
 
 enum {
   /* Modifier stack got evaluated during particle edit mode, need to copy
@@ -236,7 +242,7 @@ enum {
   PT_CACHE_EDIT_UPDATE_PARTICLE_FROM_EVAL = (1 << 0),
 };
 
-typedef struct PTCacheEdit {
+struct PTCacheEdit {
   int flags;
 
   PTCacheEditPoint *points;
@@ -248,16 +254,19 @@ typedef struct PTCacheEdit {
   struct ParticleSystem *psys_eval;
   struct ParticleSystemModifierData *psmd;
   struct ParticleSystemModifierData *psmd_eval;
-  struct KDTree_3d *emitter_field;
-  /** Local-space face centers and normals (average of its verts), from the derived mesh. */
-  float *emitter_cosnos;
+  /** Tree of the #emitter_cos, which it references. */
+  KDTree<float3> *emitter_field;
+  /** Local-space face centers (average of its verts), from the derived mesh. */
+  float3 *emitter_cos;
+  /** Local-space face normals (average of its verts), from the derived mesh. */
+  float3 *emitter_nos;
   int *mirror_cache;
 
   struct ParticleCacheKey **pathcache; /* path cache (runtime) */
-  ListBase pathcachebufs;
+  ListBaseT<LinkData> pathcachebufs;
 
   int totpoint, totframes, totcached, edited;
-} PTCacheEdit;
+};
 
 void BKE_ptcache_make_particle_key(struct ParticleKey *key, int index, void **data, float time);
 
@@ -282,10 +291,16 @@ void BKE_ptcache_id_from_rigidbody(PTCacheID *pid, struct Object *ob, struct Rig
  * \param scene: Optional may be NULL.
  */
 PTCacheID BKE_ptcache_id_find(struct Object *ob, struct Scene *scene, struct PointCache *cache);
-void BKE_ptcache_ids_from_object(struct ListBase *lb,
+void BKE_ptcache_ids_from_object(ListBaseT<PTCacheID> *lb,
                                  struct Object *ob,
                                  struct Scene *scene,
                                  int duplis);
+
+using PointCacheIdFn = FunctionRef<bool(PTCacheID &pid, ModifierData *md)>;
+void BKE_ptcache_foreach_object_cache(struct Object &ob,
+                                      struct Scene &scene,
+                                      bool duplis,
+                                      PointCacheIdFn fn);
 
 /****************** Query functions ****************************/
 
@@ -296,9 +311,9 @@ bool BKE_ptcache_object_has(struct Scene *scene, struct Object *ob, int duplis);
 
 /************ ID specific functions ************************/
 
-void BKE_ptcache_id_clear(PTCacheID *id, int mode, unsigned int cfra);
-bool BKE_ptcache_id_exist(PTCacheID *id, int cfra);
-int BKE_ptcache_id_reset(struct Scene *scene, PTCacheID *id, int mode);
+void BKE_ptcache_id_clear(PTCacheID *pid, int mode, unsigned int cfra);
+bool BKE_ptcache_id_exist(PTCacheID *pid, int cfra);
+int BKE_ptcache_id_reset(struct Scene *scene, PTCacheID *pid, int mode);
 void BKE_ptcache_id_time(PTCacheID *pid,
                          struct Scene *scene,
                          float cfra,
@@ -308,6 +323,15 @@ void BKE_ptcache_id_time(PTCacheID *pid,
 int BKE_ptcache_object_reset(struct Scene *scene, struct Object *ob, int mode);
 
 void BKE_ptcache_update_info(PTCacheID *pid);
+
+/**
+ * Obtain the file path for this ptcache.
+ *
+ * \param dirname: pointer to write the cache path to, should be at least MAX_PTCACHE_PATH bytes
+ * (see pointcache.cc, at the moment of writing this is equal to FILE_MAX).
+ * \returns: `strlen(dirname)`.
+ */
+int BKE_ptcache_path(PTCacheID *pid, char *dirname);
 
 /*********** General cache reading/writing ******************/
 
@@ -331,6 +355,11 @@ int BKE_ptcache_mem_pointers_seek(int point_index,
                                   void *cur[BPHYS_TOT_DATA]);
 
 /**
+ * Replace the data arrays of a shallow copy of a #PTCacheMem with copies of the arrays.
+ */
+void BKE_ptcache_mem_data_duplicate(PTCacheMem *pm);
+
+/**
  * Main cache reading call which reads cache from disk or memory.
  * Possible to get old or interpolated result.
  */
@@ -344,13 +373,13 @@ int BKE_ptcache_write(PTCacheID *pid, unsigned int cfra);
 
 /******************* Allocate & free ***************/
 
-struct PointCache *BKE_ptcache_add(struct ListBase *ptcaches);
-void BKE_ptcache_free_mem(struct ListBase *mem_cache);
+struct PointCache *BKE_ptcache_add(ListBaseT<PointCache> *ptcaches);
+void BKE_ptcache_free_mem(ListBaseT<PTCacheMem> *mem_cache);
 void BKE_ptcache_free(struct PointCache *cache);
-void BKE_ptcache_free_list(struct ListBase *ptcaches);
+void BKE_ptcache_free_list(ListBaseT<PointCache> *ptcaches);
 /** Returns first point cache. */
-struct PointCache *BKE_ptcache_copy_list(struct ListBase *ptcaches_new,
-                                         const struct ListBase *ptcaches_old,
+struct PointCache *BKE_ptcache_copy_list(ListBaseT<PointCache> *ptcaches_new,
+                                         const ListBaseT<PointCache> *ptcaches_old,
                                          int flag);
 
 /********************** Baking *********************/
@@ -402,12 +431,10 @@ void BKE_ptcache_invalidate(struct PointCache *cache);
 
 /********************** .blend File I/O *********************/
 
-void BKE_ptcache_blend_write(struct BlendWriter *writer, struct ListBase *ptcaches);
+void BKE_ptcache_blend_write(struct BlendWriter *writer, ListBaseT<PointCache> *ptcaches);
 void BKE_ptcache_blend_read_data(struct BlendDataReader *reader,
-                                 struct ListBase *ptcaches,
+                                 ListBaseT<PointCache> *ptcaches,
                                  struct PointCache **ocache,
                                  int force_disk);
 
-#ifdef __cplusplus
-}
-#endif
+}  // namespace blender

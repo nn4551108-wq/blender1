@@ -10,6 +10,7 @@ set(SRC_OSL
   node_attribute.osl
   node_background.osl
   node_bevel.osl
+  node_boolean_math.osl
   node_brick_texture.osl
   node_brightness.osl
   node_bump.osl
@@ -17,8 +18,6 @@ set(SRC_OSL
   node_checker_texture.osl
   node_clamp.osl
   node_combine_color.osl
-  node_combine_rgb.osl
-  node_combine_hsv.osl
   node_combine_xyz.osl
   node_convert_from_color.osl
   node_convert_from_float.osl
@@ -33,15 +32,19 @@ set(SRC_OSL
   node_environment_texture.osl
   node_float_curve.osl
   node_fresnel.osl
+  node_gabor_texture.osl
   node_gamma.osl
   node_geometry.osl
+  node_get_vector_component.osl
   node_glass_bsdf.osl
   node_glossy_bsdf.osl
   node_gradient_texture.osl
   node_hair_info.osl
   node_point_info.osl
   node_scatter_volume.osl
+  node_scene_time.osl
   node_absorption_volume.osl
+  node_volume_coefficients.osl
   node_principled_volume.osl
   node_holdout.osl
   node_hsv.osl
@@ -55,6 +58,8 @@ set(SRC_OSL
   node_map_range.osl
   node_mapping.osl
   node_math.osl
+  node_integer_math.osl
+  node_metallic_bsdf.osl
   node_mix.osl
   node_mix_closure.osl
   node_mix_color.osl
@@ -69,12 +74,15 @@ set(SRC_OSL
   node_output_surface.osl
   node_output_volume.osl
   node_particle_info.osl
+  node_ray_portal_bsdf.osl
+  node_raycast.osl
+  node_raycast_attr_float.osl
+  node_raycast_attr_vector.osl
   node_refraction_bsdf.osl
   node_rgb_curves.osl
   node_rgb_ramp.osl
+  node_radial_tiling.osl
   node_separate_color.osl
-  node_separate_rgb.osl
-  node_separate_hsv.osl
   node_separate_xyz.osl
   node_set_normal.osl
   node_sheen_bsdf.osl
@@ -91,9 +99,7 @@ set(SRC_OSL
   node_vector_map_range.osl
   node_vector_rotate.osl
   node_vector_transform.osl
-  node_vertex_color.osl
   node_voronoi_texture.osl
-  node_voxel_texture.osl
   node_wavelength.osl
   node_blackbody.osl
   node_wave_texture.osl
@@ -104,13 +110,53 @@ set(SRC_OSL
   node_uv_map.osl
   node_principled_bsdf.osl
   node_rgb_to_bw.osl
+  node_open_pbr_bsdf.osl
 )
 
+get_filename_component(OSL_SHADER_HINT ${OSL_COMPILER} DIRECTORY)
+
+set(_osl_SEARCH_DIRS
+  ${OSL_SHADER_HINT}
+  ${OSL_SHADER_HINT}/../
+  /usr/share/OSL/
+  /usr/include/OSL/
+)
+
+if(DEFINED OSL_ROOT_DIR)
+  list(APPEND _osl_SEARCH_DIRS ${OSL_ROOT_DIR})
+endif()
+
+if(DEFINED OSL_HOME_DIR)
+  list(APPEND _osl_SEARCH_DIRS ${OSL_HOME_DIR})
+endif()
+
+find_path(OSL_SHADER_DIR
+  NAMES
+    stdosl.h
+  HINTS
+    ${_osl_SEARCH_DIRS}
+  PATH_SUFFIXES
+    share/OSL/shaders
+    share/openshadinglanguage/shaders
+    shaders
+)
+mark_as_advanced(OSL_SHADER_DIR)
+unset(_osl_SEARCH_DIRS)
+
+if(NOT EXISTS "${OSL_SHADER_DIR}")
+  if(WITH_STRICT_BUILD_OPTIONS)
+    message(SEND_ERROR "Precompiled OSL shader headers are not found, stopping")
+  else()
+    message(STATUS "Precompiled OSL shader headers are not found, continuing without")
+  endif()
+endif()
+
 # The headers that OSL ships differs per release so we can not
-# hardcode this.
+# hard-code this.
 file(GLOB SRC_OSL_HEADER_DIST ${OSL_SHADER_DIR}/*.h)
 
 set(SRC_OSL_HEADERS
+  int_vector_types.h
   node_color.h
   node_color_blend.h
   node_fractal_voronoi.h
@@ -119,6 +165,8 @@ set(SRC_OSL_HEADERS
   node_math.h
   node_noise.h
   node_ramp_util.h
+  node_radial_tiling_shared.h
+  node_scatter.h
   node_voronoi.h
   stdcycles.h
   ${SRC_OSL_HEADER_DIST}
@@ -136,7 +184,13 @@ foreach(_file ${SRC_OSL})
   string(REPLACE ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR} _OSO_FILE ${_OSO_FILE})
   add_custom_command(
     OUTPUT ${_OSO_FILE}
-    COMMAND ${CMAKE_COMMAND} -E env ${PLATFORM_ENV_BUILD} ${OSL_COMPILER} -q -O2 -I"${CMAKE_CURRENT_SOURCE_DIR}" -I"${OSL_SHADER_DIR}" -o ${_OSO_FILE} ${_OSL_FILE}
+    COMMAND
+      ${CMAKE_COMMAND} -E env ${PLATFORM_ENV_BUILD}
+      ${OSL_COMPILER} -q -O2
+        -I"${CMAKE_CURRENT_SOURCE_DIR}"
+        -I"${OSL_SHADER_DIR}"
+        -o ${_OSO_FILE}
+        ${_OSL_FILE}
     DEPENDS ${_OSL_FILE} ${SRC_OSL_HEADERS} ${OSL_COMPILER}
   )
   list(APPEND SRC_OSO

@@ -12,14 +12,18 @@
 #  include <sys/types.h>
 #endif
 
-#include "BLI_fileops.h"
-#include "BLI_mmap.h"
-#include "BLI_path_util.h" /* For assertions. */
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
 #include <cstdlib>
 
-#include "IMB_allocimbuf.hh"
+#include "DNA_color_types.h"
+
+#include "BLI_fileops.hh"
+#include "BLI_mmap.hh"
+#include "BLI_path_utils.hh" /* For assertions. */
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+
+#include "CLG_log.h"
+
 #include "IMB_filetype.hh"
 #include "IMB_imbuf.hh"
 #include "IMB_imbuf_types.hh"
@@ -30,37 +34,75 @@
 #include "IMB_colormanagement.hh"
 #include "IMB_colormanagement_intern.hh"
 
-static void imb_handle_alpha(ImBuf *ibuf,
-                             int flags,
-                             char colorspace[IM_MAX_SPACE],
-                             const char effective_colorspace[IM_MAX_SPACE])
+namespace blender {
+
+static CLG_LogRef LOG = {"image.read"};
+
+static void imb_handle_colorspace_and_alpha(ImBuf *ibuf,
+                                            const ImBufFlags flags,
+                                            const char *filepath,
+                                            const ImFileColorSpace &file_colorspace,
+                                            ColorManagedColorspaceSettings *colorspace_settings)
 {
-  if (colorspace) {
-    if (ibuf->byte_buffer.data != nullptr && ibuf->float_buffer.data == nullptr) {
+  /* Determine file colorspace. */
+  char new_colorspace[IM_MAX_SPACE];
+
+  if (colorspace_settings && colorspace_settings->name[0]) {
+    /* Existing configured colorspace has priority. */
+    STRNCPY_UTF8(new_colorspace, colorspace_settings->name);
+  }
+  else if (file_colorspace.metadata_colorspace[0] &&
+           colormanage_colorspace_get_named(file_colorspace.metadata_colorspace))
+  {
+    /* Use colorspace from file metadata if provided. */
+    STRNCPY_UTF8(new_colorspace, file_colorspace.metadata_colorspace);
+  }
+  else {
+    /* The color-space from the file-path (not a file-path). */
+    const char *filepath_colorspace = (filepath) ?
+                                          IMB_colormanagement_space_from_filepath_rules(filepath) :
+                                          nullptr;
+    if (filepath_colorspace) {
+      /* Use colorspace from OpenColorIO file rules. */
+      STRNCPY_UTF8(new_colorspace, filepath_colorspace);
+    }
+    else {
+      /* Use float colorspace if the image may contain HDR colors, byte otherwise. */
+      const char *role_colorspace = IMB_colormanagement_role_colorspace_name_get(
+          file_colorspace.is_hdr_float ? COLOR_ROLE_DEFAULT_FLOAT : COLOR_ROLE_DEFAULT_BYTE);
+      STRNCPY_UTF8(new_colorspace, role_colorspace);
+    }
+  }
+
+  if (colorspace_settings) {
+    /* Only set when empty, to keep the interop ID of an existing color space. */
+    if (colorspace_settings->name[0] == '\0') {
+      IMB_colormanagement_colorspace_settings_set(colorspace_settings, new_colorspace);
+    }
+
+    if (ibuf->byte_data() != nullptr && ibuf->float_data() == nullptr) {
       /* byte buffer is never internally converted to some standard space,
        * store pointer to its color space descriptor instead
        */
-      ibuf->byte_buffer.colorspace = colormanage_colorspace_get_named(effective_colorspace);
+      ibuf->byte_buffer.colorspace = colormanage_colorspace_get_named(new_colorspace);
     }
-
-    BLI_strncpy(colorspace, effective_colorspace, IM_MAX_SPACE);
   }
 
-  bool is_data = (colorspace && IMB_colormanagement_space_name_is_data(colorspace));
-  int alpha_flags = (flags & IB_alphamode_detect) ? ibuf->flags : flags;
+  bool is_data = (colorspace_settings && IMB_colormanagement_space_name_is_data(new_colorspace));
+  ImBufFlags alpha_flags = flag_is_set(flags, ImBufFlags::AlphaDetect) ? ibuf->flags : flags;
 
-  if (is_data || (flags & IB_alphamode_channel_packed)) {
+  if (is_data || flag_is_set(flags, ImBufFlags::AlphaChannelPacked)) {
     /* Don't touch alpha. */
-    ibuf->flags |= IB_alphamode_channel_packed;
+    ibuf->flags |= ImBufFlags::AlphaChannelPacked;
   }
-  else if (flags & IB_alphamode_ignore) {
+  else if (flag_is_set(flags, ImBufFlags::AlphaIgnore)) {
     /* Make opaque. */
     IMB_rectfill_alpha(ibuf, 1.0f);
-    ibuf->flags |= IB_alphamode_ignore;
+    ibuf->flags |= ImBufFlags::AlphaIgnore;
   }
   else {
-    if (alpha_flags & IB_alphamode_premul) {
-      if (ibuf->byte_buffer.data) {
+    if (flag_is_set(alpha_flags, ImBufFlags::AlphaPremul)) {
+      if (ibuf->byte_data()) {
         IMB_unpremultiply_alpha(ibuf);
       }
       else {
@@ -68,7 +110,7 @@ static void imb_handle_alpha(ImBuf *ibuf,
       }
     }
     else {
-      if (ibuf->float_buffer.data) {
+      if (ibuf->float_data()) {
         IMB_premultiply_alpha(ibuf);
       }
       else {
@@ -77,74 +119,88 @@ static void imb_handle_alpha(ImBuf *ibuf,
     }
   }
 
-  /* OCIO_TODO: in some cases it's faster to do threaded conversion,
-   *            but how to distinguish such cases */
-  colormanage_imbuf_make_linear(ibuf, effective_colorspace);
+  if (flag_is_set(flags, ImBufFlags::NoColorspaceConvert)) {
+    if (ibuf->float_data() != nullptr) {
+      ibuf->float_buffer.colorspace = colormanage_colorspace_get_named(new_colorspace);
+    }
+  }
+  else {
+    colormanage_imbuf_make_linear(ibuf, new_colorspace, ColorManagedFileOutput::Image);
+  }
 }
 
-ImBuf *IMB_ibImageFromMemory(
-    const uchar *mem, size_t size, int flags, char colorspace[IM_MAX_SPACE], const char *descr)
+ImBuf *IMB_load_image_from_memory(const uchar *mem,
+                                  const size_t size,
+                                  const ImBufFlags flags,
+                                  const char *descr,
+                                  const char *filepath,
+                                  ColorManagedColorspaceSettings *colorspace_settings)
 {
   ImBuf *ibuf;
   const ImFileType *type;
-  char effective_colorspace[IM_MAX_SPACE] = "";
 
   if (mem == nullptr) {
-    fprintf(stderr, "%s: nullptr pointer\n", __func__);
+    CLOG_ERROR(&LOG, "%s: nullptr pointer", __func__);
     return nullptr;
   }
 
-  if (colorspace) {
-    STRNCPY(effective_colorspace, colorspace);
-  }
+  ImFileColorSpace file_colorspace;
 
   for (type = IMB_FILE_TYPES; type < IMB_FILE_TYPES_LAST; type++) {
     if (type->load) {
-      ibuf = type->load(mem, size, flags, effective_colorspace);
+      ibuf = type->load(mem, size, flags, file_colorspace);
       if (ibuf) {
-        imb_handle_alpha(ibuf, flags, colorspace, effective_colorspace);
+        imb_handle_colorspace_and_alpha(
+            ibuf, flags, filepath, file_colorspace, colorspace_settings);
         return ibuf;
       }
     }
   }
 
-  if ((flags & IB_test) == 0) {
-    fprintf(stderr, "%s: unknown file-format (%s)\n", __func__, descr);
+  if (!flag_is_set(flags, ImBufFlags::Test)) {
+    CLOG_ERROR(&LOG, "%s: unknown file-format (%s)", __func__, descr);
   }
 
   return nullptr;
 }
 
-ImBuf *IMB_loadifffile(int file, int flags, char colorspace[IM_MAX_SPACE], const char *descr)
+ImBuf *IMB_load_image_from_file_descriptor(const int file,
+                                           const ImBufFlags flags,
+                                           const char *filepath,
+                                           ColorManagedColorspaceSettings *colorspace_settings)
 {
-  ImBuf *ibuf;
-  uchar *mem;
+  ImBuf *ibuf = nullptr;
 
   if (file == -1) {
     return nullptr;
   }
 
-  imb_mmap_lock();
   BLI_mmap_file *mmap_file = BLI_mmap_open(file);
-  imb_mmap_unlock();
   if (mmap_file == nullptr) {
-    fprintf(stderr, "%s: couldn't get mapping %s\n", __func__, descr);
+    CLOG_ERROR(&LOG, "%s: couldn't get mapping for \"%s\"", __func__, filepath);
     return nullptr;
   }
 
-  mem = static_cast<uchar *>(BLI_mmap_get_pointer(mmap_file));
+  const uchar *mem = static_cast<const uchar *>(BLI_mmap_get_pointer(mmap_file));
   const size_t size = BLI_mmap_get_length(mmap_file);
 
-  ibuf = IMB_ibImageFromMemory(mem, size, flags, colorspace, descr);
+  ibuf = IMB_load_image_from_memory(mem, size, flags, filepath, filepath, colorspace_settings);
 
-  imb_mmap_lock();
+  /* If we got an image but mmap encountered an error,
+   * free the image and return nullptr as it could be corrupted. */
+  if (ibuf != nullptr && BLI_mmap_any_io_error(mmap_file)) {
+    IMB_freeImBuf(ibuf);
+    ibuf = nullptr;
+  }
+
   BLI_mmap_free(mmap_file);
-  imb_mmap_unlock();
 
   return ibuf;
 }
 
-ImBuf *IMB_loadiffname(const char *filepath, int flags, char colorspace[IM_MAX_SPACE])
+ImBuf *IMB_load_image_from_filepath(const char *filepath,
+                                    const ImBufFlags flags,
+                                    ColorManagedColorspaceSettings *colorspace_settings)
 {
   ImBuf *ibuf;
   int file;
@@ -156,10 +212,10 @@ ImBuf *IMB_loadiffname(const char *filepath, int flags, char colorspace[IM_MAX_S
     return nullptr;
   }
 
-  ibuf = IMB_loadifffile(file, flags, colorspace, filepath);
+  ibuf = IMB_load_image_from_file_descriptor(file, flags, filepath, colorspace_settings);
 
   if (ibuf) {
-    STRNCPY(ibuf->filepath, filepath);
+    ibuf->filepath = filepath;
   }
 
   close(file);
@@ -168,36 +224,38 @@ ImBuf *IMB_loadiffname(const char *filepath, int flags, char colorspace[IM_MAX_S
 }
 
 ImBuf *IMB_thumb_load_image(const char *filepath,
-                            size_t max_thumb_size,
-                            char colorspace[IM_MAX_SPACE])
+                            const size_t max_thumb_size,
+                            ColorManagedColorspaceSettings *colorspace_settings,
+                            const IMBThumbLoadFlags load_flags)
 {
-  const ImFileType *type = IMB_file_type_from_ftype(IMB_ispic_type(filepath));
+  const ImFileType *type = IMB_file_type_from_ftype(IMB_test_image_type(filepath));
   if (type == nullptr) {
     return nullptr;
   }
 
   ImBuf *ibuf = nullptr;
-  int flags = IB_rect | IB_metadata;
+  ImBufFlags flags = ImBufFlags::ByteData | ImBufFlags::Metadata;
   /* Size of the original image. */
   size_t width = 0;
   size_t height = 0;
 
-  char effective_colorspace[IM_MAX_SPACE] = "";
-  if (colorspace) {
-    STRNCPY(effective_colorspace, colorspace);
-  }
-
   if (type->load_filepath_thumbnail) {
+    ImFileColorSpace file_colorspace;
     ibuf = type->load_filepath_thumbnail(
-        filepath, flags, max_thumb_size, colorspace, &width, &height);
+        filepath, flags, max_thumb_size, file_colorspace, &width, &height);
+    if (ibuf) {
+      imb_handle_colorspace_and_alpha(ibuf, flags, filepath, file_colorspace, colorspace_settings);
+    }
   }
   else {
     /* Skip images of other types if over 100MB. */
-    const size_t file_size = BLI_file_size(filepath);
-    if (file_size != size_t(-1) && file_size > THUMB_SIZE_MAX) {
-      return nullptr;
+    if (!flag_is_set(load_flags, IMBThumbLoadFlags::LoadLargeFiles)) {
+      const size_t file_size = BLI_file_size(filepath);
+      if (file_size != size_t(-1) && file_size > THUMB_SIZE_MAX) {
+        return nullptr;
+      }
     }
-    ibuf = IMB_loadiffname(filepath, flags, colorspace);
+    ibuf = IMB_load_image_from_filepath(filepath, flags, colorspace_settings);
     if (ibuf) {
       width = ibuf->x;
       height = ibuf->y;
@@ -205,43 +263,19 @@ ImBuf *IMB_thumb_load_image(const char *filepath,
   }
 
   if (ibuf) {
-    imb_handle_alpha(ibuf, flags, colorspace, effective_colorspace);
-
     if (width > 0 && height > 0) {
       /* Save dimensions of original image into the thumbnail metadata. */
       char cwidth[40];
       char cheight[40];
-      SNPRINTF(cwidth, "%zu", width);
-      SNPRINTF(cheight, "%zu", height);
-      IMB_metadata_ensure(&ibuf->metadata);
-      IMB_metadata_set_field(ibuf->metadata, "Thumb::Image::Width", cwidth);
-      IMB_metadata_set_field(ibuf->metadata, "Thumb::Image::Height", cheight);
+      SNPRINTF_UTF8(cwidth, "%zu", width);
+      SNPRINTF_UTF8(cheight, "%zu", height);
+      IDProperty *metadata = ibuf->metadata_for_write();
+      IMB_metadata_set_field(metadata, "Thumb::Image::Width", cwidth);
+      IMB_metadata_set_field(metadata, "Thumb::Image::Height", cheight);
     }
   }
 
   return ibuf;
 }
 
-ImBuf *IMB_testiffname(const char *filepath, int flags)
-{
-  ImBuf *ibuf;
-  int file;
-  char colorspace[IM_MAX_SPACE] = "\0";
-
-  BLI_assert(!BLI_path_is_rel(filepath));
-
-  file = BLI_open(filepath, O_BINARY | O_RDONLY, 0);
-  if (file == -1) {
-    return nullptr;
-  }
-
-  ibuf = IMB_loadifffile(file, flags | IB_test | IB_multilayer, colorspace, filepath);
-
-  if (ibuf) {
-    STRNCPY(ibuf->filepath, filepath);
-  }
-
-  close(file);
-
-  return ibuf;
-}
+}  // namespace blender

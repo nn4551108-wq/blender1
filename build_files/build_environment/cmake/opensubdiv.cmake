@@ -34,7 +34,8 @@ ExternalProject_Add(external_opensubdiv
 
   CMAKE_ARGS
     -DCMAKE_INSTALL_PREFIX=${LIBDIR}/opensubdiv
-    -Wno-dev ${DEFAULT_CMAKE_FLAGS}
+    -Wno-dev
+    ${DEFAULT_CMAKE_FLAGS}
     ${OPENSUBDIV_EXTRA_ARGS}
 
   INSTALL_DIR ${LIBDIR}/opensubdiv
@@ -65,6 +66,9 @@ if(WIN32)
       DEPENDEES install
     )
   endif()
+else()
+  harvest(external_opensubdiv opensubdiv/include opensubdiv/include "*.h")
+  harvest_rpath_lib(external_opensubdiv opensubdiv/lib opensubdiv/lib "*${SHAREDLIBEXT}*")
 endif()
 
 add_dependencies(

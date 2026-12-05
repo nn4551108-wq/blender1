@@ -10,10 +10,9 @@
 #include <cstdio>
 #include <cstring>
 
-#include "BLI_dynstr.h"
-#include "BLI_listbase.h"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_dynstr.hh"
+#include "BLI_listbase.hh"
+#include "BLI_string.hh"
 
 #include "DNA_ID.h"
 
@@ -22,7 +21,9 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_strict_flags.h" /* Keep last. */
+#include "BLI_strict_flags.hh" /* IWYU pragma: keep. Keep last. */
+
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name IDProp Repr
@@ -97,26 +98,29 @@ static void idp_repr_fn_recursive(ReprState *state, const IDProperty *prop)
 
   switch (prop->type) {
     case IDP_STRING: {
-      STR_APPEND_STR_LEN_QUOTE(IDP_String(prop), uint(std::max(0, prop->len - 1)));
+      STR_APPEND_STR_LEN_QUOTE(IDP_string_get(prop), uint(std::max(0, prop->len - 1)));
       break;
     }
     case IDP_INT: {
-      if (const IDPropertyUIDataEnumItem *item = IDP_EnumItemFind(prop)) {
-        STR_APPEND_FMT("%s", item->name);
+      if (const IDPropertyUIDataEnumItem *item = prop->ui_data ? IDP_EnumItemFind(prop) : nullptr)
+      {
+        STR_APPEND_STR_QUOTE(item->name);
       }
-      STR_APPEND_FMT("%d", IDP_Int(prop));
+      else {
+        STR_APPEND_FMT("%d", IDP_int_get(prop));
+      }
       break;
     }
     case IDP_FLOAT: {
-      STR_APPEND_FMT("%g", double(IDP_Float(prop)));
+      STR_APPEND_FMT("%g", double(IDP_float_get(prop)));
       break;
     }
     case IDP_DOUBLE: {
-      STR_APPEND_FMT("%g", IDP_Double(prop));
+      STR_APPEND_FMT("%g", IDP_double_get(prop));
       break;
     }
     case IDP_BOOLEAN: {
-      STR_APPEND_FMT("%s", IDP_Bool(prop) ? "True" : "False");
+      STR_APPEND_FMT("%s", IDP_bool_get(prop) ? "True" : "False");
       break;
     }
     case IDP_ARRAY: {
@@ -166,7 +170,7 @@ static void idp_repr_fn_recursive(ReprState *state, const IDProperty *prop)
             if (v != prop->data.pointer) {
               STR_APPEND_STR(", ");
             }
-            STR_APPEND_FMT("%s", IDP_Bool(prop) ? "True" : "False");
+            STR_APPEND_FMT("%s", IDP_bool_get(prop) ? "True" : "False");
           }
           break;
       }
@@ -190,13 +194,13 @@ static void idp_repr_fn_recursive(ReprState *state, const IDProperty *prop)
     }
     case IDP_GROUP: {
       STR_APPEND_STR("{");
-      LISTBASE_FOREACH (const IDProperty *, subprop, &prop->data.group) {
-        if (subprop != prop->data.group.first) {
+      for (const IDProperty &subprop : prop->data.group) {
+        if (&subprop != prop->data.group.first()) {
           STR_APPEND_STR(", ");
         }
-        STR_APPEND_STR_QUOTE(subprop->name);
+        STR_APPEND_STR_QUOTE(subprop.name);
         STR_APPEND_STR(": ");
-        idp_repr_fn_recursive(state, subprop);
+        idp_repr_fn_recursive(state, &subprop);
       }
       STR_APPEND_STR("}");
       break;
@@ -213,6 +217,17 @@ static void idp_repr_fn_recursive(ReprState *state, const IDProperty *prop)
       else {
         STR_APPEND_STR("None");
       }
+      break;
+    }
+    IDP_ANY_STRUCT_TYPE_CASE: {
+      STR_APPEND_STR("<");
+      if (const IDPropertyStructTypeInfo *info = IDP_struct_type_info(prop->type)) {
+        STR_APPEND_STR(info->rna_identifier.c_str());
+      }
+      else {
+        STR_APPEND_STR("Unknown Struct");
+      }
+      STR_APPEND_STR(">");
       break;
     }
     default: {
@@ -259,7 +274,65 @@ void IDP_print(const IDProperty *prop)
   char *repr = IDP_reprN(prop, nullptr);
   printf("IDProperty(%p): ", prop);
   puts(repr);
-  MEM_freeN(repr);
+  MEM_delete(repr);
+}
+
+const char *IDP_type_str(const eIDPropertyType type, const short sub_type)
+{
+  switch (type) {
+    case IDP_STRING:
+      switch (sub_type) {
+        case IDP_STRING_SUB_UTF8:
+          return "String";
+        case IDP_STRING_SUB_BYTE:
+          return "Bytes";
+        default:
+          return "String";
+      }
+    case IDP_INT:
+      return "Int";
+    case IDP_FLOAT:
+      return "Float";
+    case IDP_ARRAY:
+      switch (sub_type) {
+        case IDP_INT:
+          return "Array (Int)";
+        case IDP_FLOAT:
+          return "Array (Float)";
+        case IDP_DOUBLE:
+          return "Array (Double)";
+        case IDP_BOOLEAN:
+          return "Array (Boolean)";
+        default:
+          return "Array";
+      }
+    case IDP_GROUP:
+      return "Group";
+    case IDP_ID:
+      return "ID";
+    case IDP_DOUBLE:
+      return "Double";
+    case IDP_IDPARRAY:
+      return "Array of Properties";
+    case IDP_BOOLEAN:
+      return "Boolean";
+    IDP_ANY_STRUCT_TYPE_CASE: {
+      const IDPropertyStructTypeInfo *info = IDP_struct_type_info(type);
+      if (info) {
+        return info->rna_identifier.c_str();
+      }
+      break;
+    }
+  }
+  BLI_assert_unreachable();
+  return "Unknown";
+}
+
+const char *IDP_type_str(const IDProperty *prop)
+{
+  return IDP_type_str(eIDPropertyType(prop->type), prop->subtype);
 }
 
 /** \} */
+
+}  // namespace blender

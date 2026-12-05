@@ -11,8 +11,8 @@
 #include <cmath>
 
 #include "BLI_array.hh"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 
 #include "BKE_context.hh"
 #include "BKE_global.hh"
@@ -29,14 +29,14 @@
 #include "ED_object.hh"
 #include "ED_screen.hh"
 
-using blender::Array;
-using blender::Vector;
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Generic Utilities
  * \{ */
 
-int WM_operator_flag_only_pass_through_on_press(int retval, const wmEvent *event)
+wmOperatorStatus WM_operator_flag_only_pass_through_on_press(wmOperatorStatus retval,
+                                                             const wmEvent *event)
 {
   if (event->val != KM_PRESS) {
     if (retval & OPERATOR_PASS_THROUGH) {
@@ -129,7 +129,7 @@ static bool interactive_value_update(ValueInteraction *inter,
                       value_scale;
   if (event->modifier & KM_CTRL) {
     const double snap = 0.1;
-    value_delta = float(roundf(double(value_delta) / snap)) * snap;
+    value_delta = roundf(double(value_delta) / snap) * snap;
   }
   if (event->modifier & KM_SHIFT) {
     value_delta *= 0.1f;
@@ -140,7 +140,7 @@ static bool interactive_value_update(ValueInteraction *inter,
   if (changed) {
     /* Set the property for the operator and call its modal function. */
     char str[64];
-    SNPRINTF(str, "%.4f", value_final);
+    SNPRINTF_UTF8(str, "%.4f", value_final);
     ED_area_status_text(inter->context_vars.area, str);
   }
 
@@ -169,7 +169,7 @@ struct ObCustomData_ForEditMode {
   ValueInteraction inter;
 
   /** This could be split into a sub-type if we support different kinds of data. */
-  blender::Array<blender::ed::object::XFormObjectData *> objects_xform;
+  Array<std::unique_ptr<ed::object::XFormObjectData>> objects_xform;
 };
 
 /* Internal callback to free. */
@@ -178,12 +178,6 @@ static void op_generic_value_exit(wmOperator *op)
   ObCustomData_ForEditMode *cd = static_cast<ObCustomData_ForEditMode *>(op->customdata);
   if (cd) {
     interactive_value_exit(&cd->inter);
-
-    for (blender::ed::object::XFormObjectData *xod : cd->objects_xform) {
-      if (xod != nullptr) {
-        blender::ed::object::data_xform_destroy(xod);
-      }
-    }
     MEM_delete(cd);
   }
 
@@ -193,9 +187,9 @@ static void op_generic_value_exit(wmOperator *op)
 static void op_generic_value_restore(wmOperator *op)
 {
   ObCustomData_ForEditMode *cd = static_cast<ObCustomData_ForEditMode *>(op->customdata);
-  for (blender::ed::object::XFormObjectData *xod : cd->objects_xform) {
-    blender::ed::object::data_xform_restore(xod);
-    blender::ed::object::data_xform_tag_update(xod);
+  for (std::unique_ptr<ed::object::XFormObjectData> &xod : cd->objects_xform) {
+    ed::object::data_xform_restore(*xod);
+    ed::object::data_xform_tag_update(*xod);
   }
 }
 
@@ -204,16 +198,17 @@ static void op_generic_value_cancel(bContext * /*C*/, wmOperator *op)
   op_generic_value_exit(op);
 }
 
-static int op_generic_value_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus op_generic_value_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   if (RNA_property_is_set(op->ptr, op->type->prop)) {
     return WM_operator_call_notest(C, op);
   }
 
+  const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      scene, view_layer, CTX_wm_view3d(C));
+      *bmain, scene, view_layer, CTX_wm_view3d(C));
   if (objects.is_empty()) {
     return OPERATOR_CANCELLED;
   }
@@ -231,8 +226,7 @@ static int op_generic_value_invoke(bContext *C, wmOperator *op, const wmEvent *e
   cd->objects_xform.reinitialize(objects.size());
   for (const int i : objects.index_range()) {
     Object *obedit = objects[i];
-    cd->objects_xform[i] = blender::ed::object::data_xform_create_from_edit_mode(
-        static_cast<ID *>(obedit->data));
+    cd->objects_xform[i] = ed::object::data_xform_create_from_edit_mode(obedit->data);
   }
 
   op->customdata = cd;
@@ -243,7 +237,7 @@ static int op_generic_value_invoke(bContext *C, wmOperator *op, const wmEvent *e
   return OPERATOR_RUNNING_MODAL;
 }
 
-static int op_generic_value_modal(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus op_generic_value_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
   ObCustomData_ForEditMode *cd = static_cast<ObCustomData_ForEditMode *>(op->customdata);
 
@@ -271,7 +265,7 @@ static int op_generic_value_modal(bContext *C, wmOperator *op, const wmEvent *ev
         }
 
         wm->op_undo_depth++;
-        int retval = op->type->exec(C, op);
+        const wmOperatorStatus retval = op->type->exec(C, op);
         OPERATOR_RETVAL_CHECK(retval);
         wm->op_undo_depth--;
 
@@ -320,6 +314,9 @@ static int op_generic_value_modal(bContext *C, wmOperator *op, const wmEvent *ev
       }
       break;
     }
+    default: {
+      break;
+    }
   }
   return OPERATOR_RUNNING_MODAL;
 }
@@ -342,3 +339,5 @@ void WM_operator_type_modal_from_exec_for_object_edit_coords(wmOperatorType *ot)
 }
 
 /** \} */
+
+}  // namespace blender

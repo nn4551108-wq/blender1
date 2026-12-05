@@ -8,12 +8,14 @@
 
 #include "node_texture_util.hh"
 
-static bNodeSocketTemplate inputs[] = {
+namespace blender {
+
+static bke::bNodeSocketTemplate inputs[] = {
     {SOCK_RGBA, N_("Texture"), 0.0f, 0.0f, 0.0f, 1.0f},
     {SOCK_VECTOR, N_("Coordinates"), 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 1.0f, PROP_NONE},
     {-1, ""},
 };
-static bNodeSocketTemplate outputs[] = {
+static bke::bNodeSocketTemplate outputs[] = {
     {SOCK_RGBA, N_("Texture")},
     {-1, ""},
 };
@@ -40,12 +42,16 @@ static void exec(void *data,
 
 void register_node_type_tex_at()
 {
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  tex_node_type_base(&ntype, TEX_NODE_AT, "At", NODE_CLASS_DISTORT);
-  blender::bke::node_type_socket_templates(&ntype, inputs, outputs);
-  blender::bke::node_type_size(&ntype, 140, 100, 320);
+  tex_node_type_base(&ntype, "TextureNodeAt"_ustr, TEX_NODE_AT);
+  ntype.ui_name = "At";
+  ntype.enum_name_legacy = "AT";
+  ntype.nclass = NODE_CLASS_DISTORT;
+  bke::node_type_socket_templates(&ntype, inputs, outputs);
   ntype.exec_fn = exec;
 
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 }
+
+}  // namespace blender

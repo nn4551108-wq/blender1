@@ -9,14 +9,18 @@
 #pragma once
 
 #include "BLI_math_matrix.hh"
-#include "BLI_rect.h"
+#include "BLI_rect.hh"
 
 #include "GPU_batch.hh"
 #include "GPU_texture.hh"
 
-namespace blender::draw::image_engine {
+#include "DRW_gpu_wrapper.hh"
+#include "DRW_render.hh"
 
-struct TextureInfo {
+namespace blender::image_engine {
+using namespace blender::draw;
+
+struct TextureInfo : NonCopyable {
   /**
    * \brief does this texture need a full update.
    *
@@ -40,27 +44,17 @@ struct TextureInfo {
    * `pos` (2xI32) is relative to the origin of the space.
    * `uv` (2xF32) reflect the uv bounds.
    */
-  gpu::Batch *batch = nullptr;
+  BatchPtr batch;
 
   /**
    * \brief GPU Texture for a partial region of the image editor.
    */
-  GPUTexture *texture = nullptr;
+  Texture texture = {"Image.Tile"};
 
   int2 last_texture_size = int2(0);
 
-  ~TextureInfo()
-  {
-    if (batch != nullptr) {
-      GPU_batch_discard(batch);
-      batch = nullptr;
-    }
-
-    if (texture != nullptr) {
-      GPU_texture_free(texture);
-      texture = nullptr;
-    }
-  }
+  TextureInfo() = default;
+  TextureInfo(TextureInfo &&other) = default;
 
   /**
    * \brief return the offset of the texture with the area.
@@ -75,25 +69,21 @@ struct TextureInfo {
 
   void ensure_gpu_texture(int2 texture_size)
   {
-    const bool is_allocated = texture != nullptr;
+    const bool is_allocated = texture.is_valid();
     const bool resolution_changed = assign_if_different(last_texture_size, texture_size);
     const bool should_be_freed = is_allocated && resolution_changed;
     const bool should_be_created = !is_allocated || resolution_changed;
 
     if (should_be_freed) {
-      GPU_texture_free(texture);
-      texture = nullptr;
+      texture.free();
     }
 
     if (should_be_created) {
-      texture = DRW_texture_create_2d_ex(UNPACK2(texture_size),
-                                         GPU_RGBA16F,
-                                         GPU_TEXTURE_USAGE_GENERAL,
-                                         static_cast<DRWTextureFlag>(0),
-                                         nullptr);
+      texture.ensure_2d(
+          gpu::TextureFormat::SFLOAT_16_16_16_16, texture_size, GPU_TEXTURE_USAGE_SHADER_READ);
     }
     need_full_update |= should_be_created;
   }
 };
 
-}  // namespace blender::draw::image_engine
+}  // namespace blender::image_engine

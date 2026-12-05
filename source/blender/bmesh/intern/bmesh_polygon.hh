@@ -8,11 +8,15 @@
  * \ingroup bmesh
  */
 
+namespace blender {
+
 struct Heap;
 
-#include "BLI_compiler_attrs.h"
+#include "BLI_compiler_attrs.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_span.hh"
+
+#include "bmesh_class.hh"
 
 /**
  * For tools that insist on using triangles, ideally we would cache this data.
@@ -46,13 +50,10 @@ float BM_face_calc_normal(const BMFace *f, float r_no[3]) ATTR_NONNULL();
 float BM_face_calc_normal_vcos(const BMesh *bm,
                                const BMFace *f,
                                float r_no[3],
-                               float const (*vertexCos)[3]) ATTR_NONNULL();
+                               Span<float3> vertexCos) ATTR_NONNULL();
 
 /**
  * Calculate a normal from a vertex cloud.
- *
- * \note We could make a higher quality version that takes all vertices into account.
- * Currently it finds 4 outer most points returning its normal.
  */
 void BM_verts_calc_normal_from_cloud_ex(
     BMVert **varr, int varr_len, float r_normal[3], float r_center[3], int *r_index_tangent);
@@ -95,31 +96,43 @@ float BM_face_calc_perimeter_with_mat3(const BMFace *f,
 /**
  * Compute the tangent of the face, using the longest edge.
  */
-void BM_face_calc_tangent_edge(const BMFace *f, float r_tangent[3]) ATTR_NONNULL();
+void BM_face_calc_tangent_from_edge(const BMFace *f, float r_tangent[3]) ATTR_NONNULL();
+void BM_face_calc_tangent_pair_from_edge(const BMFace *f,
+                                         float r_tangent_a[3],
+                                         float r_tangent_b[3]);
+
 /**
  * Compute the tangent of the face, using the two longest disconnected edges.
  *
  * \param r_tangent: Calculated unit length tangent (return value).
  */
-void BM_face_calc_tangent_edge_pair(const BMFace *f, float r_tangent[3]) ATTR_NONNULL();
+void BM_face_calc_tangent_from_edge_pair(const BMFace *f, float r_tangent[3]) ATTR_NONNULL();
 /**
  * Compute the tangent of the face, using the edge farthest away from any vertex in the face.
  *
  * \param r_tangent: Calculated unit length tangent (return value).
  */
-void BM_face_calc_tangent_edge_diagonal(const BMFace *f, float r_tangent[3]) ATTR_NONNULL();
+void BM_face_calc_tangent_from_edge_diagonal(const BMFace *f, float r_tangent[3]) ATTR_NONNULL();
 /**
  * Compute the tangent of the face, using longest distance between vertices on the face.
  *
  * \note The logic is almost identical to #BM_face_calc_tangent_edge_diagonal
  */
-void BM_face_calc_tangent_vert_diagonal(const BMFace *f, float r_tangent[3]) ATTR_NONNULL();
+void BM_face_calc_tangent_from_vert_diagonal(const BMFace *f, float r_tangent[3]) ATTR_NONNULL();
 /**
  * Compute a meaningful direction along the face (use for gizmo axis).
  *
  * \note Callers shouldn't depend on the *exact* method used here.
  */
 void BM_face_calc_tangent_auto(const BMFace *f, float r_tangent[3]) ATTR_NONNULL();
+
+/**
+ * A version of BM_face_calc_tangent_auto that calculates two tangents.
+ * Useful when one may not be usable.
+ */
+void BM_face_calc_tangent_pair_auto(const BMFace *f, float r_tangent_a[3], float r_tangent_b[3])
+    ATTR_NONNULL();
+
 /**
  * computes center of face in 3d.  uses center of bounding box.
  */
@@ -130,7 +143,7 @@ void BM_face_calc_center_bounds(const BMFace *f, float r_cent[3]) ATTR_NONNULL()
 void BM_face_calc_center_bounds_vcos(const BMesh *bm,
                                      const BMFace *f,
                                      float r_center[3],
-                                     blender::Span<blender::float3> vert_positions) ATTR_NONNULL();
+                                     Span<float3> vert_positions) ATTR_NONNULL();
 /**
  * computes the center of a face, using the mean average
  */
@@ -139,8 +152,7 @@ void BM_face_calc_center_median(const BMFace *f, float r_center[3]) ATTR_NONNULL
 void BM_face_calc_center_median_vcos(const BMesh *bm,
                                      const BMFace *f,
                                      float r_center[3],
-                                     const blender::Span<blender::float3> vert_positions)
-    ATTR_NONNULL();
+                                     const Span<float3> vert_positions) ATTR_NONNULL();
 /**
  * computes the center of a face, using the mean average
  * weighted by edge length
@@ -277,7 +289,10 @@ void BM_face_as_array_loop_quad(BMFace *f, BMLoop *r_loops[4]) ATTR_NONNULL();
  *
  * \param r_tangent: Calculated unit length tangent (return value).
  */
-void BM_vert_tri_calc_tangent_edge(BMVert *verts[3], float r_tangent[3]);
+void BM_vert_tri_calc_tangent_from_edge(BMVert *verts[3], float r_tangent[3]);
+void BM_vert_tri_calc_tangent_pair_from_edge(BMVert *verts[3],
+                                             float r_tangent_a[3],
+                                             float r_tangent_b[3]);
 /**
  * Calculate a tangent from any 3 vertices,
  *
@@ -287,3 +302,5 @@ void BM_vert_tri_calc_tangent_edge(BMVert *verts[3], float r_tangent[3]);
  * \param r_tangent: Calculated unit length tangent (return value).
  */
 void BM_vert_tri_calc_tangent_edge_pair(BMVert *verts[3], float r_tangent[3]);
+
+}  // namespace blender

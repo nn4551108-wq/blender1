@@ -13,6 +13,9 @@
 // Constants
 #define FLT_MAX 3.402823466e+38  // max value
 
+/* Default offset of coordinates for evaluating bump node. Unit in pixel. */
+#define BUMP_FILTER_WIDTH 0.1
+
 // Declaration of built-in functions and closures, stdosl.h does not make
 // these available so we have to redefine them.
 #define BUILTIN [[int builtin = 1]]
@@ -23,8 +26,6 @@ closure color phong_ramp(normal N, float exponent, color colors[8]) BUILTIN;
 closure color diffuse_toon(normal N, float size, float smooth) BUILTIN;
 closure color glossy_toon(normal N, float size, float smooth) BUILTIN;
 closure color ashikhmin_velvet(normal N, float sigma) BUILTIN;
-closure color sheen(normal N, float roughness) BUILTIN;
-closure color ambient_occlusion() BUILTIN;
 
 closure color microfacet_f82_tint(
     string distribution, vector N, vector T, float ax, float ay, color f0, color f82) BUILTIN;
@@ -33,6 +34,24 @@ closure color microfacet_f82_tint(
  * otherwise could be replaced by microfacet() */
 closure color microfacet_multi_ggx_glass(normal N, float ag, float eta, color C) BUILTIN;
 closure color microfacet_multi_ggx_aniso(normal N, vector T, float ax, float ay, color C) BUILTIN;
+closure color thin_glass(normal N,
+                         color reflection,
+                         color transmission,
+                         float ior,
+                         float alpha,
+                         float thinfilm_thickness,
+                         float thinfilm_ior,
+                         int dielectric_tint) BUILTIN;
+closure color
+thin_subsurface(normal N, vector T, color C, float anisotropy, float roughness) BUILTIN;
+
+closure color coat_bsdf(color C,
+                        float ior,
+                        float roughness,
+                        float anisotropy,
+                        float darkening,
+                        normal N,
+                        normal T) BUILTIN;
 
 // BSSRDF
 closure color bssrdf(string method, normal N, vector radius, color albedo) BUILTIN;
@@ -61,6 +80,28 @@ closure color hair_huang(normal N,
 
 // Volume
 closure color henyey_greenstein(float g) BUILTIN;
+closure color fournier_forand(float B, float IOR) BUILTIN;
+closure color draine(float g, float alpha) BUILTIN;
+closure color rayleigh() BUILTIN;
 closure color absorption() BUILTIN;
+
+// Ray Portal
+closure color ray_portal_bsdf(vector position, vector direction) BUILTIN;
+
+point camera_shader_raster_position()
+{
+  return P;
+}
+
+vector camera_shader_random_sample()
+{
+  return vector(N);
+}
+
+/* Deprecated, should use `sheen_bsdf()` instead. Can remove in 6.0. */
+closure color sheen(normal N, float roughness)
+{
+  return sheen_bsdf(N, color(1.0), roughness);
+}
 
 #endif /* CCL_STDOSL_H */

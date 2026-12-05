@@ -5,6 +5,7 @@
 import bpy
 from bpy.types import Menu, Panel, UIList
 from rna_prop_ui import PropertyPanel
+from bl_ui.space_properties import PropertiesAnimationMixin
 
 from bpy.app.translations import (
     pgettext_iface as iface_,
@@ -34,15 +35,7 @@ class MESH_MT_vertex_group_context_menu(Menu):
         layout.separator()
         layout.operator("object.vertex_group_mirror", icon='ARROW_LEFTRIGHT').use_topology = False
         layout.operator("object.vertex_group_mirror", text="Mirror Vertex Group (Topology)").use_topology = True
-        layout.separator()
-        layout.operator(
-            "object.vertex_group_remove_from",
-            icon='X',
-            text="Remove from All Groups",
-        ).use_all_groups = True
-        layout.operator("object.vertex_group_remove_from", text="Clear Active Group").use_all_verts = True
-        layout.operator("object.vertex_group_remove", text="Delete All Unlocked Groups").all_unlocked = True
-        layout.operator("object.vertex_group_remove", text="Delete All Groups").all = True
+
         layout.separator()
         props = layout.operator("object.vertex_group_lock", icon='LOCKED', text="Lock All")
         props.action, props.mask = 'LOCK', 'ALL'
@@ -51,6 +44,12 @@ class MESH_MT_vertex_group_context_menu(Menu):
         props = layout.operator("object.vertex_group_lock", text="Lock Invert All")
         props.action, props.mask = 'INVERT', 'ALL'
 
+        layout.separator()
+        layout.operator("object.vertex_group_remove_from", text="Remove from All Groups",).use_all_groups = True
+        layout.operator("object.vertex_group_remove_from", text="Clear Active Group").use_all_verts = True
+        layout.operator("object.vertex_group_remove", text="Delete All Unlocked Groups").all_unlocked = True
+        layout.operator("object.vertex_group_remove", text="Delete All Groups", icon='X').all = True
+
 
 class MESH_MT_shape_key_context_menu(Menu):
     bl_label = "Shape Key Specials"
@@ -58,26 +57,43 @@ class MESH_MT_shape_key_context_menu(Menu):
     def draw(self, _context):
         layout = self.layout
 
-        layout.operator("object.shape_key_add", icon='ADD', text="New Shape from Mix").from_mix = True
+        layout.operator("object.shape_key_add", icon='ADD', text="New Combined").from_mix = True
+        layout.operator("object.shape_key_copy", icon='DUPLICATE', text="Duplicate")
+        layout.operator("object.shape_key_transfer", text="Copy from Objects")
         layout.separator()
-        layout.operator("object.shape_key_mirror", icon='ARROW_LEFTRIGHT').use_topology = False
-        layout.operator("object.shape_key_mirror", text="Mirror Shape Key (Topology)").use_topology = True
+        layout.operator("object.join_shapes", text="New from Objects")
+        layout.operator("object.join_shapes", text="New from Objects Flipped").use_mirror = True
+        layout.operator("object.update_shapes", icon='FILE_REFRESH')
+        layout.operator("object.update_shapes", text="Update from Objects Flipped").use_mirror = True
         layout.separator()
-        layout.operator("object.join_shapes")
-        layout.operator("object.shape_key_transfer")
-        layout.separator()
-        props = layout.operator("object.shape_key_remove", icon='X', text="Delete All Shape Keys")
-        props.all = True
-        props.apply_mix = False
-        props = layout.operator("object.shape_key_remove", text="Apply All Shape Keys")
-        props.all = True
-        props.apply_mix = True
+        layout.operator("object.shape_key_mirror", icon='ARROW_LEFTRIGHT', text="Flip").use_topology = False
+        layout.operator("object.shape_key_mirror", text="Flip (Topology)").use_topology = True
         layout.separator()
         layout.operator("object.shape_key_lock", icon='LOCKED', text="Lock All").action = 'LOCK'
         layout.operator("object.shape_key_lock", icon='UNLOCKED', text="Unlock All").action = 'UNLOCK'
         layout.separator()
-        layout.operator("object.shape_key_move", icon='TRIA_UP_BAR', text="Move to Top").type = 'TOP'
-        layout.operator("object.shape_key_move", icon='TRIA_DOWN_BAR', text="Move to Bottom").type = 'BOTTOM'
+        layout.operator("object.shape_key_make_basis", text="Make Basis")
+        layout.operator("object.shape_key_apply_to_basis", text="Apply to Basis")
+        layout.separator()
+        props = layout.operator("object.shape_key_remove", text="Apply All")
+        props.all = True
+        props.apply_mix = True
+        props = layout.operator("object.shape_key_remove", icon='X', text="Delete All")
+        props.all = True
+        props.apply_mix = False
+
+
+class MESH_MT_shape_key_tree_context_menu(Menu):
+    bl_label = "Shape Key context menu"
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("object.shape_key_make_basis", text="Make Basis")
+        layout.operator("object.shape_key_apply_to_basis", text="Apply to Basis")
+        layout.operator("object.shape_key_copy", icon='DUPLICATE', text="Duplicate")
+        layout.separator()
+        layout.operator("object.shape_key_move", icon='TRIA_UP_BAR', text="Move After Basis").type = 'TOP'
+        layout.operator("object.shape_key_move", icon='TRIA_DOWN_BAR', text="Move to Last").type = 'BOTTOM'
 
 
 class MESH_MT_color_attribute_context_menu(Menu):
@@ -106,51 +122,17 @@ class MESH_UL_vgroups(UIList):
     def draw_item(self, _context, layout, _data, item, icon, _active_data_, _active_propname, _index):
         # assert(isinstance(item, bpy.types.VertexGroup))
         vgroup = item
-        if self.layout_type in {'DEFAULT', 'COMPACT'}:
-            layout.prop(vgroup, "name", text="", emboss=False, icon_value=icon)
-            icon = 'LOCKED' if vgroup.lock_weight else 'UNLOCKED'
-            layout.prop(vgroup, "lock_weight", text="", icon=icon, emboss=False)
-        elif self.layout_type == 'GRID':
-            layout.alignment = 'CENTER'
-            layout.label(text="", icon_value=icon)
-
-
-class MESH_UL_shape_keys(UIList):
-    def draw_item(self, _context, layout, _data, item, icon, active_data, _active_propname, index):
-        # assert(isinstance(item, bpy.types.ShapeKey))
-        obj = active_data
-        # key = data
-        key_block = item
-        if self.layout_type in {'DEFAULT', 'COMPACT'}:
-            split = layout.split(factor=0.66, align=False)
-            split.prop(key_block, "name", text="", emboss=False, icon_value=icon)
-            row = split.row(align=True)
-            row.emboss = 'NONE_OR_STATUS'
-            if key_block.mute or (obj.mode == 'EDIT' and not (obj.use_shape_key_edit_mode and obj.type == 'MESH')):
-                split.active = False
-            if not item.id_data.use_relative:
-                row.prop(key_block, "frame", text="")
-            elif index > 0:
-                row.prop(key_block, "value", text="")
-            else:
-                row.label(text="")
-            row.prop(key_block, "mute", text="", emboss=False)
-            row.prop(key_block, "lock_shape", text="", emboss=False)
-        elif self.layout_type == 'GRID':
-            layout.alignment = 'CENTER'
-            layout.label(text="", icon_value=icon)
+        layout.prop(vgroup, "name", text="", emboss=False, icon_value=icon)
+        icon = 'LOCKED' if vgroup.lock_weight else 'UNLOCKED'
+        layout.prop(vgroup, "lock_weight", text="", icon=icon, emboss=False)
 
 
 class MESH_UL_uvmaps(UIList):
     def draw_item(self, _context, layout, _data, item, icon, _active_data, _active_propname, _index):
         # assert(isinstance(item, (bpy.types.MeshTexturePolyLayer, bpy.types.MeshLoopColorLayer)))
-        if self.layout_type in {'DEFAULT', 'COMPACT'}:
-            layout.prop(item, "name", text="", emboss=False, icon='GROUP_UVS')
-            icon = 'RESTRICT_RENDER_OFF' if item.active_render else 'RESTRICT_RENDER_ON'
-            layout.prop(item, "active_render", text="", icon=icon, emboss=False)
-        elif self.layout_type == 'GRID':
-            layout.alignment = 'CENTER'
-            layout.label(text="", icon_value=icon)
+        layout.prop(item, "name", text="", emboss=False, icon='GROUP_UVS')
+        icon = 'RESTRICT_RENDER_OFF' if item.active_render else 'RESTRICT_RENDER_ON'
+        layout.prop(item, "active_render", text="", icon=icon, emboss=False)
 
 
 class MeshButtonsPanel:
@@ -170,7 +152,6 @@ class DATA_PT_context_mesh(MeshButtonsPanel, Panel):
     COMPAT_ENGINES = {
         'BLENDER_RENDER',
         'BLENDER_EEVEE',
-        'BLENDER_EEVEE_NEXT',
         'BLENDER_WORKBENCH',
     }
 
@@ -193,7 +174,6 @@ class DATA_PT_texture_space(MeshButtonsPanel, Panel):
     COMPAT_ENGINES = {
         'BLENDER_RENDER',
         'BLENDER_EEVEE',
-        'BLENDER_EEVEE_NEXT',
         'BLENDER_WORKBENCH',
     }
 
@@ -218,7 +198,6 @@ class DATA_PT_vertex_groups(MeshButtonsPanel, Panel):
     COMPAT_ENGINES = {
         'BLENDER_RENDER',
         'BLENDER_EEVEE',
-        'BLENDER_EEVEE_NEXT',
         'BLENDER_WORKBENCH',
     }
 
@@ -271,9 +250,49 @@ class DATA_PT_vertex_groups(MeshButtonsPanel, Panel):
             sub.operator("object.vertex_group_select", text="Select")
             sub.operator("object.vertex_group_deselect", text="Deselect")
 
-            layout.prop(context.tool_settings, "vertex_group_weight", text="Weight")
+            col = layout.column(align=True)
+            col.separator()
+            col.use_property_split = True
+            col.use_property_decorate = False
+            col.prop(context.tool_settings, "vertex_group_weight", text="Weight")
+            col.prop(context.tool_settings, "use_auto_normalize", text="Auto Normalize")
 
-        draw_attribute_warnings(context, layout)
+        draw_attribute_warnings(context, layout, None)
+
+
+def draw_shape_key_properties(context, layout):
+    layout.use_property_split = True
+    ob = context.object
+    key = ob.data.shape_keys
+    kb = ob.active_shape_key
+    enable_edit = ob.mode != 'EDIT'
+    enable_edit_value = False
+
+    if enable_edit or (ob.use_shape_key_edit_mode and ob.type == 'MESH'):
+        if ob.show_only_shape_key is False:
+            enable_edit_value = True
+
+    layout.use_property_split = True
+    if key.use_relative:
+        if ob.active_shape_key_index != 0:
+            row = layout.row()
+            row.active = enable_edit_value
+            row.prop(kb, "value")
+
+            col = layout.column()
+            sub = col.column(align=True)
+            sub.active = enable_edit_value
+            sub.prop(kb, "slider_min", text="Range Min")
+            sub.prop(kb, "slider_max", text="Max")
+
+            col.prop_search(kb, "vertex_group", ob, "vertex_groups", text="Vertex Group")
+            col.prop_search(kb, "relative_key", key, "key_blocks", text="Relative To")
+
+    else:
+        layout.prop(kb, "interpolation")
+        row = layout.column()
+        row.active = enable_edit_value
+        row.prop(key, "eval_time")
 
 
 class DATA_PT_shape_keys(MeshButtonsPanel, Panel):
@@ -281,7 +300,6 @@ class DATA_PT_shape_keys(MeshButtonsPanel, Panel):
     COMPAT_ENGINES = {
         'BLENDER_RENDER',
         'BLENDER_EEVEE',
-        'BLENDER_EEVEE_NEXT',
         'BLENDER_WORKBENCH',
     }
 
@@ -299,21 +317,14 @@ class DATA_PT_shape_keys(MeshButtonsPanel, Panel):
         kb = ob.active_shape_key
 
         enable_edit = ob.mode != 'EDIT'
-        enable_edit_value = False
         enable_pin = False
 
         if enable_edit or (ob.use_shape_key_edit_mode and ob.type == 'MESH'):
             enable_pin = True
-            if ob.show_only_shape_key is False:
-                enable_edit_value = True
 
         row = layout.row()
 
-        rows = 3
-        if kb:
-            rows = 5
-
-        row.template_list("MESH_UL_shape_keys", "", key, "key_blocks", ob, "active_shape_key_index", rows=rows)
+        row.template_shape_key_tree()
 
         col = row.column(align=True)
 
@@ -324,6 +335,12 @@ class DATA_PT_shape_keys(MeshButtonsPanel, Panel):
 
         col.menu("MESH_MT_shape_key_context_menu", icon='DOWNARROW_HLT', text="")
 
+        if ob.type == 'MESH':
+            row = layout.row(align=True)
+            row.use_property_split = False
+            row.alignment = 'LEFT'
+            row.prop(ob, "add_rest_position_attribute")
+
         if kb:
             col.separator()
 
@@ -331,7 +348,7 @@ class DATA_PT_shape_keys(MeshButtonsPanel, Panel):
             sub.operator("object.shape_key_move", icon='TRIA_UP', text="").type = 'UP'
             sub.operator("object.shape_key_move", icon='TRIA_DOWN', text="").type = 'DOWN'
 
-            split = layout.split(factor=0.4)
+            split = layout.split(factor=layout.property_split_factor)
             row = split.row()
             row.enabled = enable_edit
             row.prop(key, "use_relative")
@@ -344,7 +361,8 @@ class DATA_PT_shape_keys(MeshButtonsPanel, Panel):
             subsub = sub.row(align=True)
             subsub.active = enable_pin
             subsub.prop(ob, "show_only_shape_key", text="")
-            sub.prop(ob, "use_shape_key_edit_mode", text="")
+            if ob.type == 'MESH':
+                sub.prop(ob, "use_shape_key_edit_mode", text="")
 
             sub = row.row()
             if key.use_relative:
@@ -352,29 +370,7 @@ class DATA_PT_shape_keys(MeshButtonsPanel, Panel):
             else:
                 sub.operator("object.shape_key_retime", icon='RECOVER_LAST', text="")
 
-            layout.use_property_split = True
-            if key.use_relative:
-                if ob.active_shape_key_index != 0:
-                    row = layout.row()
-                    row.active = enable_edit_value
-                    row.prop(kb, "value")
-
-                    col = layout.column()
-                    sub.active = enable_edit_value
-                    sub = col.column(align=True)
-                    sub.prop(kb, "slider_min", text="Range Min")
-                    sub.prop(kb, "slider_max", text="Max")
-
-                    col.prop_search(kb, "vertex_group", ob, "vertex_groups", text="Vertex Group")
-                    col.prop_search(kb, "relative_key", key, "key_blocks", text="Relative To")
-
-            else:
-                layout.prop(kb, "interpolation")
-                row = layout.column()
-                row.active = enable_edit_value
-                row.prop(key, "eval_time")
-
-        layout.prop(ob, "add_rest_position_attribute")
+            draw_shape_key_properties(context, layout)
 
 
 class DATA_PT_uv_texture(MeshButtonsPanel, Panel):
@@ -383,7 +379,6 @@ class DATA_PT_uv_texture(MeshButtonsPanel, Panel):
     COMPAT_ENGINES = {
         'BLENDER_RENDER',
         'BLENDER_EEVEE',
-        'BLENDER_EEVEE_NEXT',
         'BLENDER_WORKBENCH',
     }
 
@@ -401,7 +396,7 @@ class DATA_PT_uv_texture(MeshButtonsPanel, Panel):
         col.operator("mesh.uv_texture_add", icon='ADD', text="")
         col.operator("mesh.uv_texture_remove", icon='REMOVE', text="")
 
-        draw_attribute_warnings(context, layout)
+        draw_attribute_warnings(context, layout, me.uv_layers)
 
 
 class DATA_PT_remesh(MeshButtonsPanel, Panel):
@@ -410,7 +405,6 @@ class DATA_PT_remesh(MeshButtonsPanel, Panel):
     COMPAT_ENGINES = {
         'BLENDER_RENDER',
         'BLENDER_EEVEE',
-        'BLENDER_EEVEE_NEXT',
         'BLENDER_WORKBENCH',
     }
 
@@ -443,7 +437,6 @@ class DATA_PT_customdata(MeshButtonsPanel, Panel):
     COMPAT_ENGINES = {
         'BLENDER_RENDER',
         'BLENDER_EEVEE',
-        'BLENDER_EEVEE_NEXT',
         'BLENDER_WORKBENCH',
     }
 
@@ -456,19 +449,44 @@ class DATA_PT_customdata(MeshButtonsPanel, Panel):
         col = layout.column()
 
         col.operator("mesh.customdata_mask_clear", icon='X')
+        col.operator("mesh.customdata_face_sets_clear", icon='X')
         col.operator("mesh.customdata_skin_clear", icon='X')
-
+        col.operator("mesh.reorder_vertices_spatial")
         if me.has_custom_normals:
             col.operator("mesh.customdata_custom_splitnormals_clear", icon='X')
         else:
             col.operator("mesh.customdata_custom_splitnormals_add", icon='ADD')
 
 
+class DATA_PT_mesh_animation(MeshButtonsPanel, PropertiesAnimationMixin, PropertyPanel, Panel):
+    COMPAT_ENGINES = {
+        'BLENDER_RENDER',
+        'BLENDER_EEVEE',
+        'BLENDER_WORKBENCH',
+    }
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+
+        # MeshButtonsPanel.poll ensures this is not None.
+        mesh = context.mesh
+
+        col = layout.column(align=True)
+        col.label(text="Mesh")
+        self.draw_action_and_slot_selector(context, col, mesh)
+
+        if shape_keys := mesh.shape_keys:
+            col = layout.column(align=True)
+            col.label(text="Shape Keys")
+            self.draw_action_and_slot_selector(context, col, shape_keys)
+
+
 class DATA_PT_custom_props_mesh(MeshButtonsPanel, PropertyPanel, Panel):
     COMPAT_ENGINES = {
         'BLENDER_RENDER',
         'BLENDER_EEVEE',
-        'BLENDER_EEVEE_NEXT',
         'BLENDER_WORKBENCH',
     }
     _context_path = "object.data"
@@ -491,13 +509,14 @@ class MESH_UL_attributes(UIList):
         # Filtering by name
         if self.filter_name:
             flags = bpy.types.UI_UL_list.filter_items_by_name(
-                self.filter_name, self.bitflag_filter_item, attributes, "name", reverse=self.use_filter_invert)
+                self.filter_name, self.bitflag_filter_item, attributes, "name", reverse=self.use_filter_invert,
+            )
         if not flags:
             flags = [self.bitflag_filter_item] * len(attributes)
 
         # Filtering internal attributes
         for idx, item in enumerate(attributes):
-            flags[idx] = 0 if item.is_internal else flags[idx]
+            flags[idx] = self.bitflag_item_never_show if item.is_internal else flags[idx]
 
         # Reorder by name.
         if self.use_filter_sort_alpha:
@@ -516,8 +535,10 @@ class MESH_UL_attributes(UIList):
         sub = split.row()
         sub.alignment = 'RIGHT'
         sub.active = False
-        sub.label(text="%s ▶ %s" % (iface_(domain_name), iface_(data_type.name)),
-                  translate=False)
+        sub.label(
+            text="{:s} - {:s}".format(iface_(domain_name), iface_(data_type.name)),
+            translate=False,
+        )
 
 
 class DATA_PT_mesh_attributes(MeshButtonsPanel, Panel):
@@ -526,7 +547,6 @@ class DATA_PT_mesh_attributes(MeshButtonsPanel, Panel):
     COMPAT_ENGINES = {
         'BLENDER_RENDER',
         'BLENDER_EEVEE',
-        'BLENDER_EEVEE_NEXT',
         'BLENDER_WORKBENCH',
     }
 
@@ -555,10 +575,12 @@ class DATA_PT_mesh_attributes(MeshButtonsPanel, Panel):
 
         col.menu("MESH_MT_attribute_context_menu", icon='DOWNARROW_HLT', text="")
 
-        draw_attribute_warnings(context, layout)
+        draw_attribute_warnings(context, layout, None)
 
 
-def draw_attribute_warnings(context, layout):
+# `attribute` is list of attributes in current UI list
+# None for vgroup and mesh. Those are already utilized in comparison.
+def draw_attribute_warnings(context, layout, attributes):
     ob = context.object
     mesh = context.mesh
 
@@ -568,8 +590,6 @@ def draw_attribute_warnings(context, layout):
     unique_names = set()
     colliding_names = []
     for collection in (
-            # Built-in names.
-            {"crease": None},
             mesh.attributes,
             None if ob is None else ob.vertex_groups,
     ):
@@ -579,17 +599,23 @@ def draw_attribute_warnings(context, layout):
         for name in collection.keys():
             unique_names_len = len(unique_names)
             unique_names.add(name)
-            if len(unique_names) == unique_names_len:
-                colliding_names.append(name)
+            if (len(unique_names) == unique_names_len):
+                if (not attributes or attributes.get(name)):
+                    # Print colliding names if they exist in current attribute list, see: !135495
+                    colliding_names.append(name)
 
     if not colliding_names:
         return
 
-    layout.label(text=rpt_("Name collisions: ") + ", ".join(set(colliding_names)),
-                 icon='ERROR', translate=False)
+    layout.label_multiline(
+        text=rpt_("Name collisions: ") +
+        ", ".join(
+            set(colliding_names)),
+        icon='STATUS_WARNING',
+        translate=False)
 
 
-class ColorAttributesListBase():
+class ColorAttributesListBase:
     display_domain_names = {
         'POINT': "Vertex",
         'EDGE': "Edge",
@@ -605,7 +631,8 @@ class ColorAttributesListBase():
         # Filtering by name
         if self.filter_name:
             flags = bpy.types.UI_UL_list.filter_items_by_name(
-                self.filter_name, self.bitflag_filter_item, attributes, "name", reverse=self.use_filter_invert)
+                self.filter_name, self.bitflag_filter_item, attributes, "name", reverse=self.use_filter_invert,
+            )
         if not flags:
             flags = [self.bitflag_filter_item] * len(attributes)
 
@@ -637,7 +664,7 @@ class MESH_UL_color_attributes(UIList, ColorAttributesListBase):
         sub = split.row()
         sub.alignment = 'RIGHT'
         sub.active = False
-        sub.label(text="%s ▶ %s" % (iface_(domain_name), iface_(data_type.name)), translate=False)
+        sub.label(text="{:s} - {:s}".format(iface_(domain_name), iface_(data_type.name)), translate=False)
 
         active_render = _index == data.color_attributes.render_color_index
 
@@ -657,13 +684,12 @@ class MESH_UL_color_attributes_selector(UIList, ColorAttributesListBase):
         layout.prop(attribute, "name", text="", icon='GROUP_VCOL')
 
 
-class DATA_PT_vertex_colors(DATA_PT_mesh_attributes, Panel):
+class DATA_PT_vertex_colors(MeshButtonsPanel, Panel):
     bl_label = "Color Attributes"
     bl_options = {'DEFAULT_CLOSED'}
     COMPAT_ENGINES = {
         'BLENDER_RENDER',
         'BLENDER_EEVEE',
-        'BLENDER_EEVEE_NEXT',
         'BLENDER_WORKBENCH',
     }
 
@@ -692,16 +718,16 @@ class DATA_PT_vertex_colors(DATA_PT_mesh_attributes, Panel):
 
         col.menu("MESH_MT_color_attribute_context_menu", icon='DOWNARROW_HLT', text="")
 
-        draw_attribute_warnings(context, layout)
+        draw_attribute_warnings(context, layout, mesh.color_attributes)
 
 
 classes = (
     MESH_MT_vertex_group_context_menu,
     MESH_MT_shape_key_context_menu,
+    MESH_MT_shape_key_tree_context_menu,
     MESH_MT_color_attribute_context_menu,
     MESH_MT_attribute_context_menu,
     MESH_UL_vgroups,
-    MESH_UL_shape_keys,
     MESH_UL_uvmaps,
     MESH_UL_attributes,
     DATA_PT_context_mesh,
@@ -713,6 +739,7 @@ classes = (
     DATA_PT_texture_space,
     DATA_PT_remesh,
     DATA_PT_customdata,
+    DATA_PT_mesh_animation,
     DATA_PT_custom_props_mesh,
     MESH_UL_color_attributes,
     MESH_UL_color_attributes_selector,

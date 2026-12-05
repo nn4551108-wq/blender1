@@ -2,19 +2,24 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup bke
+ */
+
 #include <sstream>
 
 #include "BKE_bake_geometry_nodes_modifier.hh"
 #include "BKE_collection.hh"
+#include "BKE_library.hh"
 #include "BKE_main.hh"
+#include "BKE_path_templates.hh"
 
 #include "DNA_modifier_types.h"
 #include "DNA_node_types.h"
 
-#include "BLI_binary_search.hh"
-#include "BLI_fileops.hh"
-#include "BLI_path_util.h"
-#include "BLI_string.h"
+#include "BLI_listbase.hh"
+#include "BLI_path_utils.hh"
+#include "BLI_string.hh"
 
 #include "MOD_nodes.hh"
 
@@ -71,14 +76,24 @@ NodeBakeCache *ModifierCache::get_node_bake_cache(const int id)
   return nullptr;
 }
 
+void ModifierCache::reset_cache(const int id)
+{
+  if (SimulationNodeCache *cache = this->get_simulation_node_cache(id)) {
+    cache->reset();
+  }
+  if (BakeNodeCache *cache = this->get_bake_node_cache(id)) {
+    cache->reset();
+  }
+}
+
 void scene_simulation_states_reset(Scene &scene)
 {
   FOREACH_SCENE_OBJECT_BEGIN (&scene, ob) {
-    LISTBASE_FOREACH (ModifierData *, md, &ob->modifiers) {
-      if (md->type != eModifierType_Nodes) {
+    for (ModifierData &md : ob->modifiers) {
+      if (md.type != eModifierType_Nodes) {
         continue;
       }
-      NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(md);
+      NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
       if (!nmd->runtime->cache) {
         continue;
       }
@@ -90,21 +105,58 @@ void scene_simulation_states_reset(Scene &scene)
   FOREACH_SCENE_OBJECT_END;
 }
 
-std::optional<std::string> get_modifier_bake_path(const Main &bmain,
-                                                  const Object &object,
-                                                  const NodesModifierData &nmd)
+static std::optional<std::string> resolve_bake_directory(const Main &bmain,
+                                                         const Object &object,
+                                                         const StringRef directory)
 {
-  if (StringRef(nmd.bake_directory).is_empty()) {
+  if (directory.is_empty() || directory.size() >= FILE_MAX) {
     return std::nullopt;
+  }
+  char absolute_bake_dir[FILE_MAX];
+  directory.copy_bytes_truncated(absolute_bake_dir);
+  path_templates::VariableMap variables;
+  BKE_blender_project_read_callback(&bmain, [&](const BlenderProject *project) {
+    BKE_add_template_variables_general(variables, &object.id, project);
+  });
+  if (!BKE_path_apply_template(absolute_bake_dir, variables).is_empty()) {
+    return std::nullopt;
+  }
+  if (absolute_bake_dir[0] == '\0') {
+    return std::nullopt;
+  }
+  if (!BLI_path_is_rel(absolute_bake_dir)) {
+    return absolute_bake_dir;
   }
   const char *base_path = ID_BLEND_PATH(&bmain, &object.id);
   if (StringRef(base_path).is_empty()) {
     return std::nullopt;
   }
-  char absolute_bake_dir[FILE_MAX];
-  STRNCPY(absolute_bake_dir, nmd.bake_directory);
   BLI_path_abs(absolute_bake_dir, base_path);
   return absolute_bake_dir;
+}
+
+std::optional<std::string> get_modifier_bake_path(const Main &bmain,
+                                                  const Object &object,
+                                                  const NodesModifierData &nmd)
+{
+  return resolve_bake_directory(bmain, object, nmd.bake_directory);
+}
+
+std::optional<NodesModifierBakeTarget> get_node_bake_target(const Object & /*object*/,
+                                                            const NodesModifierData &nmd,
+                                                            int node_id)
+{
+  const NodesModifierBake *bake = nmd.find_bake(node_id);
+  if (!bake) {
+    return std::nullopt;
+  }
+  if (bake->bake_target != NODES_MODIFIER_BAKE_TARGET_INHERIT) {
+    return NodesModifierBakeTarget(bake->bake_target);
+  }
+  if (nmd.bake_target != NODES_MODIFIER_BAKE_TARGET_INHERIT) {
+    return NodesModifierBakeTarget(nmd.bake_target);
+  }
+  return NODES_MODIFIER_BAKE_TARGET_PACKED;
 }
 
 std::optional<bake::BakePath> get_node_bake_path(const Main &bmain,
@@ -117,25 +169,19 @@ std::optional<bake::BakePath> get_node_bake_path(const Main &bmain,
     return std::nullopt;
   }
   if (bake->flag & NODES_MODIFIER_BAKE_CUSTOM_PATH) {
-    if (StringRef(bake->directory).is_empty()) {
+    const std::optional<std::string> bake_dir = resolve_bake_directory(
+        bmain, object, bake->directory);
+    if (!bake_dir) {
       return std::nullopt;
     }
-    const char *base_path = ID_BLEND_PATH(&bmain, &object.id);
-    if (StringRef(base_path).is_empty()) {
-      return std::nullopt;
-    }
-    char absolute_bake_dir[FILE_MAX];
-    STRNCPY(absolute_bake_dir, bake->directory);
-    BLI_path_abs(absolute_bake_dir, base_path);
-    return bake::BakePath::from_single_root(absolute_bake_dir);
+    return BakePath::from_single_root(*bake_dir);
   }
   const std::optional<std::string> modifier_bake_path = get_modifier_bake_path(bmain, object, nmd);
   if (!modifier_bake_path) {
     return std::nullopt;
   }
   char bake_dir[FILE_MAX];
-  BLI_path_join(
-      bake_dir, sizeof(bake_dir), modifier_bake_path->c_str(), std::to_string(node_id).c_str());
+  BLI_path_join(bake_dir, modifier_bake_path->c_str(), std::to_string(node_id).c_str());
   return bake::BakePath::from_single_root(bake_dir);
 }
 
@@ -187,7 +233,7 @@ static std::string get_blend_file_name(const Main &bmain)
   const StringRefNull blend_file_path = BKE_main_blendfile_path(&bmain);
   char blend_name[FILE_MAX];
 
-  BLI_path_split_file_part(blend_file_path.c_str(), blend_name, sizeof(blend_name));
+  BLI_path_split_file_part(blend_file_path.c_str(), blend_name);
   const int64_t type_start_index = StringRef(blend_name).rfind(".");
   if (type_start_index == StringRef::not_found) {
     return "";
@@ -210,10 +256,23 @@ std::string get_default_modifier_bake_directory(const Main &bmain,
   char dir[FILE_MAX];
   /* Make path that's relative to the .blend file. */
   BLI_path_join(dir,
-                sizeof(dir),
                 "//",
                 get_blend_file_name(bmain).c_str(),
                 get_modifier_directory_name(object, nmd.modifier).c_str());
+  return dir;
+}
+
+std::string get_default_node_bake_directory(const Main &bmain,
+                                            const Object &object,
+                                            const NodesModifierData &nmd,
+                                            int node_id)
+{
+  char dir[FILE_MAX];
+  BLI_path_join(dir,
+                "//",
+                get_blend_file_name(bmain).c_str(),
+                get_modifier_directory_name(object, nmd.modifier).c_str(),
+                std::to_string(node_id).c_str());
   return dir;
 }
 

@@ -7,19 +7,10 @@
 #  import <Carbon/Carbon.h>
 #endif
 
-/* NSView subclass for drawing and handling input.
- *
- * COCOA_VIEW_BASE_CLASS will be either NSView or NSOpenGLView depending if
- * we use a Metal or OpenGL layer for drawing in the view. We use macros
- * to defined classes for each case, so we don't have to duplicate code as
- * Objective-C does not have multiple inheritance. */
-
+/* NSView subclass for drawing and handling input. */
 // We need to subclass it in order to give Cocoa the feeling key events are trapped
-@interface COCOA_VIEW_CLASS : COCOA_VIEW_BASE_CLASS <NSTextInputClient>
+@interface BlenderWindowView : NSView <NSTextInputClient>
 {
-  GHOST_SystemCocoa *systemCocoa;
-  GHOST_WindowCocoa *associatedWindow;
-
   bool composing;
   NSString *composing_text;
 
@@ -30,48 +21,64 @@
 
     /* Event data. */
     GHOST_TEventImeData event;
-    std::string result;
-    std::string composite;
     std::string combined_result;
   } ime;
 #endif
 }
-- (void)setSystemAndWindowCocoa:(GHOST_SystemCocoa *)sysCocoa
-                    windowCocoa:(GHOST_WindowCocoa *)winCocoa;
+
+@property(nonatomic, readonly, assign) GHOST_SystemCocoa *systemCocoa;
+@property(nonatomic, readonly, assign) GHOST_WindowCocoa *windowCocoa;
+
+- (instancetype)initWithSystemCocoa:(GHOST_SystemCocoa *)sysCocoa
+                        windowCocoa:(GHOST_WindowCocoa *)winCocoa
+                              frame:(NSRect)frameRect;
 
 #ifdef WITH_INPUT_IME
 - (void)beginIME:(int32_t)x y:(int32_t)y w:(int32_t)w h:(int32_t)h completed:(bool)completed;
 
 - (void)endIME;
 #endif
+
 @end
 
-@implementation COCOA_VIEW_CLASS
+@implementation BlenderWindowView
 
-- (void)setSystemAndWindowCocoa:(GHOST_SystemCocoa *)sysCocoa
-                    windowCocoa:(GHOST_WindowCocoa *)winCocoa
+@synthesize systemCocoa = system_cocoa_;
+@synthesize windowCocoa = window_cocoa_;
+
+- (instancetype)initWithSystemCocoa:(GHOST_SystemCocoa *)sysCocoa
+                        windowCocoa:(GHOST_WindowCocoa *)winCocoa
+                              frame:(NSRect)frameRect
 {
-  systemCocoa = sysCocoa;
-  associatedWindow = winCocoa;
+  self = [super init];
 
-  composing = false;
-  composing_text = nil;
+  if (self) {
+    system_cocoa_ = sysCocoa;
+    window_cocoa_ = winCocoa;
+
+    composing = false;
+    composing_text = nil;
 
 #ifdef WITH_INPUT_IME
-  ime.state_flag = 0;
-  ime.candidate_window_position = NSZeroRect;
-  ime.event.cursor_position = -1;
-  ime.event.target_start = -1;
-  ime.event.target_end = -1;
+    ime.state_flag = 0;
+    ime.candidate_window_position = NSZeroRect;
+    ime.event.cursor_position = -1;
+    ime.event.target_start = -1;
+    ime.event.target_end = -1;
 
-  /* Register a function to be executed when Input Method is changed using
-   * 'Control + Space' or language-specific keys (such as 'Eisu / Kana' key for Japanese). */
-  NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
-  [center addObserver:self
-             selector:@selector(ImeDidChangeCallback:)
-                 name:NSTextInputContextKeyboardSelectionDidChangeNotification
-               object:nil];
+    /* Register a function to be executed when Input Method is changed using
+     * "Control + Space" or language-specific keys (such as "EISU / KANA" key for Japanese). */
+    @autoreleasepool {
+      NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+      [center addObserver:self
+                 selector:@selector(ImeDidChangeCallback:)
+                     name:NSTextInputContextKeyboardSelectionDidChangeNotification
+                   object:nil];
+    }
 #endif
+  }
+
+  return self;
 }
 
 - (BOOL)acceptsFirstResponder
@@ -95,7 +102,7 @@
 #endif
 
   if (!ime_process) {
-    systemCocoa->handleKeyEvent(event);
+    system_cocoa_->handleKeyEvent(event);
   }
 
   /* Start or continue composing? */
@@ -104,15 +111,17 @@
   {
     composing = YES;
 
-    // interpret event to call insertText
-    [self interpretKeyEvents:[NSArray arrayWithObject:event]];  // calls insertText
+    /* Interpret event to call insertText. */
+    @autoreleasepool {
+      [self interpretKeyEvents:[NSArray arrayWithObject:event]]; /* Calls insertText. */
+    }
 
 #ifdef WITH_INPUT_IME
     // For Korean input, control characters are also processed by handleKeyEvent.
     const int controlCharForKorean = (GHOST_IME_COMPOSITION_EVENT | GHOST_IME_RESULT_EVENT |
                                       GHOST_IME_KEY_CONTROL_CHAR);
     if (((ime.state_flag & controlCharForKorean) == controlCharForKorean)) {
-      systemCocoa->handleKeyEvent(event);
+      system_cocoa_->handleKeyEvent(event);
     }
 
     ime.state_flag &= ~(GHOST_IME_COMPOSITION_EVENT | GHOST_IME_RESULT_EVENT);
@@ -124,95 +133,44 @@
   }
 }
 
-- (void)keyUp:(NSEvent *)event
-{
-  systemCocoa->handleKeyEvent(event);
-}
+#define HANDLE_KEY_EVENT(eventType) \
+  -(void)eventType : (NSEvent *)event \
+  { \
+    system_cocoa_->handleKeyEvent(event); \
+  }
 
-- (void)flagsChanged:(NSEvent *)event
-{
-  systemCocoa->handleKeyEvent(event);
-}
+#define HANDLE_MOUSE_EVENT(eventType) \
+  -(void)eventType : (NSEvent *)event \
+  { \
+    system_cocoa_->handleMouseEvent(event); \
+  }
 
-- (void)mouseDown:(NSEvent *)event
-{
-  systemCocoa->handleMouseEvent(event);
-}
+#define HANDLE_TABLET_EVENT(eventType) \
+  -(void)eventType : (NSEvent *)event \
+  { \
+    system_cocoa_->handleMouseEvent(event); \
+  }
 
-- (void)mouseUp:(NSEvent *)event
-{
-  systemCocoa->handleMouseEvent(event);
-}
+HANDLE_KEY_EVENT(keyUp)
+HANDLE_KEY_EVENT(flagsChanged)
 
-- (void)rightMouseDown:(NSEvent *)event
-{
-  systemCocoa->handleMouseEvent(event);
-}
+HANDLE_MOUSE_EVENT(mouseDown)
+HANDLE_MOUSE_EVENT(mouseUp)
+HANDLE_MOUSE_EVENT(rightMouseDown)
+HANDLE_MOUSE_EVENT(rightMouseUp)
+HANDLE_MOUSE_EVENT(mouseMoved)
+HANDLE_MOUSE_EVENT(mouseDragged)
+HANDLE_MOUSE_EVENT(rightMouseDragged)
+HANDLE_MOUSE_EVENT(scrollWheel)
+HANDLE_MOUSE_EVENT(otherMouseDown)
+HANDLE_MOUSE_EVENT(otherMouseUp)
+HANDLE_MOUSE_EVENT(otherMouseDragged)
+HANDLE_MOUSE_EVENT(magnifyWithEvent)
+HANDLE_MOUSE_EVENT(smartMagnifyWithEvent)
+HANDLE_MOUSE_EVENT(rotateWithEvent)
 
-- (void)rightMouseUp:(NSEvent *)event
-{
-  systemCocoa->handleMouseEvent(event);
-}
-
-- (void)mouseMoved:(NSEvent *)event
-{
-  systemCocoa->handleMouseEvent(event);
-}
-
-- (void)mouseDragged:(NSEvent *)event
-{
-  systemCocoa->handleMouseEvent(event);
-}
-
-- (void)rightMouseDragged:(NSEvent *)event
-{
-  systemCocoa->handleMouseEvent(event);
-}
-
-- (void)scrollWheel:(NSEvent *)event
-{
-  systemCocoa->handleMouseEvent(event);
-}
-
-- (void)otherMouseDown:(NSEvent *)event
-{
-  systemCocoa->handleMouseEvent(event);
-}
-
-- (void)otherMouseUp:(NSEvent *)event
-{
-  systemCocoa->handleMouseEvent(event);
-}
-
-- (void)otherMouseDragged:(NSEvent *)event
-{
-  systemCocoa->handleMouseEvent(event);
-}
-
-- (void)magnifyWithEvent:(NSEvent *)event
-{
-  systemCocoa->handleMouseEvent(event);
-}
-
-- (void)smartMagnifyWithEvent:(NSEvent *)event
-{
-  systemCocoa->handleMouseEvent(event);
-}
-
-- (void)rotateWithEvent:(NSEvent *)event
-{
-  systemCocoa->handleMouseEvent(event);
-}
-
-- (void)tabletPoint:(NSEvent *)event
-{
-  systemCocoa->handleTabletEvent(event, [event type]);
-}
-
-- (void)tabletProximity:(NSEvent *)event
-{
-  systemCocoa->handleTabletEvent(event, [event type]);
-}
+HANDLE_TABLET_EVENT(tabletPoint)
+HANDLE_TABLET_EVENT(tabletProximity)
 
 - (BOOL)isOpaque
 {
@@ -226,16 +184,17 @@
   }
   else {
     [super drawRect:rect];
-    systemCocoa->handleWindowEvent(GHOST_kEventWindowUpdate, associatedWindow);
+    system_cocoa_->handleWindowEvent(GHOST_kEventWindowUpdate, window_cocoa_);
 
     /* For some cases like entering full-screen we need to redraw immediately
      * so our window does not show blank during the animation */
-    if (associatedWindow->getImmediateDraw())
-      systemCocoa->dispatchEvents();
+    if (window_cocoa_->getImmediateDraw()) {
+      system_cocoa_->dispatchEvents();
+    }
   }
 }
 
-// Text input
+/* Text input. */
 
 - (void)composing_free
 {
@@ -258,7 +217,7 @@
       [self processImeEvent:GHOST_kEventImeCompositionStart];
     }
 
-    // For Chinese and Korean input, insertText may be executed twice with a single keyDown.
+    /* For Chinese and Korean input, insertText may be executed twice with a single keyDown. */
     if (ime.state_flag & GHOST_IME_RESULT_EVENT) {
       ime.combined_result += [self convertNSString:chars];
     }
@@ -281,7 +240,7 @@
 #endif
 }
 
-// Processes the Composition String sent from the Input Method.
+/* Processes the Composition String sent from the Input Method. */
 - (void)setMarkedText:(id)chars
         selectedRange:(NSRange)range
      replacementRange:(NSRange)replacementRange
@@ -290,7 +249,7 @@
 
   if ([chars length] == 0) {
 #ifdef WITH_INPUT_IME
-    // Processes when the last Composition String is deleted.
+    /* Processes when the last Composition String is deleted. */
     if (ime.state_flag & GHOST_IME_COMPOSING) {
       [self setImeResult:std::string()];
       [self processImeEvent:GHOST_kEventImeComposition];
@@ -302,18 +261,19 @@
     return;
   }
 
-  // start composing
+  /* Start composing. */
   composing = YES;
   composing_text = [chars copy];
 
-  // chars of markedText by Input Method is an instance of NSAttributedString
+  /* Chars of markedText by Input Method is an instance of NSAttributedString */
   if ([chars isKindOfClass:[NSAttributedString class]]) {
     composing_text = [[chars string] copy];
   }
 
-  // if empty, cancel
-  if ([composing_text length] == 0)
+  /* If empty, cancel. */
+  if ([composing_text length] == 0) {
     [self composing_free];
+  }
 
 #ifdef WITH_INPUT_IME
   if (ime.state_flag & GHOST_IME_ENABLED) {
@@ -324,7 +284,7 @@
 
     [self setImeComposition:composing_text selectedRange:range];
 
-    // For Korean input, setMarkedText may be executed twice with a single keyDown.
+    /* For Korean input, setMarkedText may be executed twice with a single keyDown. */
     if (![self ime_did_composition]) {
       ime.state_flag |= GHOST_IME_COMPOSITION_EVENT;
       [self processImeEvent:GHOST_kEventImeComposition];
@@ -362,8 +322,9 @@
 {
   unsigned int length = (composing_text) ? [composing_text length] : 0;
 
-  if (composing)
+  if (composing) {
     return NSMakeRange(0, length);
+  }
 
   return NSMakeRange(NSNotFound, 0);
 }
@@ -424,7 +385,7 @@
 - (void)setImeCandidateWinPos:(int32_t)x y:(int32_t)y w:(int32_t)w h:(int32_t)h
 {
   int32_t outX, outY;
-  associatedWindow->clientToScreen(x, y, outX, outY);
+  window_cocoa_->clientToScreen(x, y, outX, outY);
   ime.candidate_window_position = NSMakeRect((CGFloat)outX, (CGFloat)outY, (CGFloat)w, (CGFloat)h);
 }
 
@@ -438,56 +399,56 @@
 - (void)endIME
 {
   ime.state_flag = 0;
-  ime.result.clear();
-  ime.composite.clear();
+  ime.event.result.clear();
+  ime.event.composite.clear();
 
   [self unmarkText];
-  [[NSTextInputContext currentInputContext] discardMarkedText];
+  @autoreleasepool {
+    [[NSTextInputContext currentInputContext] discardMarkedText];
+  }
 }
 
 - (void)processImeEvent:(GHOST_TEventType)imeEventType
 {
-  ime.event.result_len = (GHOST_TUserDataPtr)ime.result.size();
-  ime.event.result = (GHOST_TUserDataPtr)ime.result.c_str();
-  ime.event.composite_len = (GHOST_TUserDataPtr)ime.composite.size();
-  ime.event.composite = (GHOST_TUserDataPtr)ime.composite.c_str();
-
-  GHOST_Event *event = new GHOST_EventIME(
-      systemCocoa->getMilliSeconds(), imeEventType, associatedWindow, &ime.event);
-  systemCocoa->pushEvent(event);
+  auto event = std::make_unique<GHOST_EventIME>(
+      system_cocoa_->getMilliSeconds(), imeEventType, window_cocoa_, &ime.event);
+  system_cocoa_->pushEvent(std::move(event));
 }
 
 - (std::string)convertNSString:(NSString *)inString
 {
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-  std::string str([inString UTF8String]);
-  [pool drain];
-  return str;
+  @autoreleasepool {
+    std::string str(inString.UTF8String);
+    return str;
+  }
 }
 
 - (void)setImeComposition:(NSString *)inString selectedRange:(NSRange)range
 {
-  ime.composite = [self convertNSString:inString];
+  ime.event.composite = [self convertNSString:inString];
 
-  // For Korean input, both "Result Event" and "Composition Event" can occur in a single keyDown.
+  /* For Korean input, both "Result Event" and "Composition Event" can occur in a single keyDown.
+   */
   if (!(ime.state_flag & GHOST_IME_RESULT_EVENT)) {
-    ime.result.clear();
+    ime.event.result.clear();
   }
 
   /* The target string is equivalent to the string in selectedRange of setMarkedText.
    * The cursor is displayed at the beginning of the target string. */
-  char *front_string = (char *)[[inString substringWithRange:NSMakeRange(0, range.location)]
-      UTF8String];
-  char *selected_string = (char *)[[inString substringWithRange:range] UTF8String];
-  ime.event.cursor_position = strlen(front_string);
-  ime.event.target_start = ime.event.cursor_position;
-  ime.event.target_end = ime.event.target_start + strlen(selected_string);
+  @autoreleasepool {
+    char *front_string = (char *)[[inString substringWithRange:NSMakeRange(0, range.location)]
+        UTF8String];
+    char *selected_string = (char *)[[inString substringWithRange:range] UTF8String];
+    ime.event.cursor_position = strlen(front_string);
+    ime.event.target_start = ime.event.cursor_position;
+    ime.event.target_end = ime.event.target_start + strlen(selected_string);
+  }
 }
 
 - (void)setImeResult:(std::string)result
 {
-  ime.result = result;
-  ime.composite.clear();
+  ime.event.result = result;
+  ime.event.composite.clear();
   ime.event.cursor_position = -1;
   ime.event.target_start = -1;
   ime.event.target_end = -1;
@@ -498,13 +459,13 @@
   ime.state_flag &= ~GHOST_IME_KEY_CONTROL_CHAR;
 
   /* Don't use IME for command and ctrl key combinations, these are shortcuts. */
-  if ([event modifierFlags] & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) {
+  if (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) {
     ime.state_flag |= GHOST_IME_KEY_CONTROL_CHAR;
     return;
   }
 
   /* Don't use IME for these control keys. */
-  switch ([event keyCode]) {
+  switch (event.keyCode) {
     case kVK_ANSI_KeypadEnter:
     case kVK_ANSI_KeypadClear:
     case kVK_F1:

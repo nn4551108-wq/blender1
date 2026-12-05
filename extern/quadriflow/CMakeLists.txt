@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # avoid noisy warnings
-if(CMAKE_COMPILER_IS_GNUCC OR CMAKE_C_COMPILER_ID MATCHES "Clang")
-  add_c_flag(
+if((CMAKE_C_COMPILER_ID STREQUAL "GNU") OR (CMAKE_C_COMPILER_ID MATCHES "Clang"))
+  add_cxx_flag(
     "-Wno-unused-result"
   )
-  remove_cc_flag(
+  remove_c_and_cxx_flag(
     "-Wmissing-declarations"
   )
 endif()
@@ -51,11 +51,10 @@ set(INC
 )
 
 set(INC_SYS
-  ${BOOST_INCLUDE_DIR}
-  ${EIGEN3_INCLUDE_DIRS}
 )
 
 set(SRC
+  patches/boykov_kolmogorov_max_flow.hpp
   src/adjacent-matrix.cpp
   src/adjacent-matrix.hpp
   src/compare-key.hpp
@@ -83,6 +82,7 @@ set(SRC
   src/parametrizer-scale.cpp
   src/parametrizer-sing.cpp
   src/parametrizer.hpp
+  src/post-solver.hpp
   src/serialize.hpp
   src/subdivide.cpp
   src/subdivide.hpp
@@ -90,7 +90,7 @@ set(SRC
 )
 
 set(LIB
-  ${BOOST_LIBRARIES}
+  PRIVATE bf::dependencies::eigen
 )
 
 blender_add_lib(extern_quadriflow "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")

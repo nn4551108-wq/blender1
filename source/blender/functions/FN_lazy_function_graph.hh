@@ -21,11 +21,15 @@
 
 #include "FN_lazy_function.hh"
 
-namespace blender::dot {
+#include <optional>
+
+namespace blender {
+
+namespace dot_export {
 class DirectedEdge;
 }
 
-namespace blender::fn::lazy_function {
+namespace fn::lazy_function {
 
 class Socket;
 class InputSocket;
@@ -209,6 +213,10 @@ class Graph : NonCopyable, NonMovable {
    */
   LinearAllocator<> allocator_;
   /**
+   * Name of the graph for debugging purposes.
+   */
+  StringRefNull name_;
+  /**
    * Contains all nodes in the graph so that it is efficient to iterate over them.
    * The first two nodes are the interface input and output nodes.
    */
@@ -227,8 +235,10 @@ class Graph : NonCopyable, NonMovable {
   int socket_num_ = 0;
 
  public:
-  Graph();
+  Graph(StringRef name = "unknown");
   ~Graph();
+
+  StringRefNull name() const;
 
   /**
    * Get all nodes in the graph. The index in the span corresponds to #Node::index_in_graph.
@@ -296,7 +306,7 @@ class Graph : NonCopyable, NonMovable {
     virtual std::optional<std::string> socket_font_color(const Socket &socket) const;
     virtual void add_edge_attributes(const OutputSocket &from,
                                      const InputSocket &to,
-                                     dot::DirectedEdge &dot_edge) const;
+                                     dot_export::DirectedEdge &dot_edge) const;
   };
 
   /**
@@ -489,6 +499,11 @@ inline const LazyFunction &FunctionNode::function() const
 /** \name #Graph Inline Methods
  * \{ */
 
+inline StringRefNull Graph::name() const
+{
+  return name_;
+}
+
 inline Span<const Node *> Graph::nodes() const
 {
   return nodes_;
@@ -536,4 +551,6 @@ inline int Graph::socket_num() const
 
 /** \} */
 
-}  // namespace blender::fn::lazy_function
+}  // namespace fn::lazy_function
+
+}  // namespace blender

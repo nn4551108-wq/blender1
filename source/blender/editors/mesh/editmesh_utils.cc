@@ -6,6 +6,9 @@
  * \ingroup edmesh
  */
 
+#include <algorithm>
+#include <optional>
+
 #include "MEM_guardedalloc.h"
 
 #include "DNA_key_types.h"
@@ -13,15 +16,16 @@
 #include "DNA_object_types.h"
 
 #include "BLI_array.hh"
-#include "BLI_kdtree.h"
-#include "BLI_listbase.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
+#include "BLI_kdtree_new.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
 
+#include "BKE_attribute.h"
 #include "BKE_context.hh"
 #include "BKE_customdata.hh"
 #include "BKE_editmesh.hh"
-#include "BKE_editmesh_bvh.h"
+#include "BKE_editmesh_bvh.hh"
 #include "BKE_layer.hh"
 #include "BKE_mesh.hh"
 #include "BKE_mesh_mapping.hh"
@@ -40,7 +44,7 @@
 
 #include "mesh_intern.hh" /* own include */
 
-using blender::Vector;
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Redo API
@@ -51,34 +55,37 @@ using blender::Vector;
  * just as the undo stack would.
  * So leaving this as an interface for further work */
 
-BMBackup EDBM_redo_state_store(BMEditMesh *em)
+BMBackup EDBM_redo_state_store(BMesh *bm)
 {
   BMBackup backup;
-  backup.bmcopy = BM_mesh_copy(em->bm);
+  backup.bmcopy = BM_mesh_copy(bm);
   return backup;
 }
 
-void EDBM_redo_state_restore(BMBackup *backup, BMEditMesh *em, bool recalc_looptris)
+void EDBM_redo_state_restore(BMBackup *backup, EditMesh *em, BMesh *bm, bool recalc_looptris)
 {
-  BM_mesh_data_free(em->bm);
+  BM_mesh_data_free(bm);
   BMesh *tmpbm = BM_mesh_copy(backup->bmcopy);
-  *em->bm = *tmpbm;
-  MEM_freeN(tmpbm);
+  *bm = *tmpbm;
+  MEM_delete(tmpbm);
   tmpbm = nullptr;
 
   if (recalc_looptris) {
-    BKE_editmesh_looptris_calc(em);
+    BKE_editmesh_looptris_calc(em, bm);
   }
 }
 
-void EDBM_redo_state_restore_and_free(BMBackup *backup, BMEditMesh *em, bool recalc_looptris)
+void EDBM_redo_state_restore_and_free(BMBackup *backup,
+                                      EditMesh *em,
+                                      BMesh *bm,
+                                      bool recalc_looptris)
 {
-  BM_mesh_data_free(em->bm);
-  *em->bm = *backup->bmcopy;
-  MEM_freeN(backup->bmcopy);
+  BM_mesh_data_free(bm);
+  *bm = *backup->bmcopy;
+  MEM_delete(backup->bmcopy);
   backup->bmcopy = nullptr;
   if (recalc_looptris) {
-    BKE_editmesh_looptris_calc(em);
+    BKE_editmesh_looptris_calc(em, bm);
   }
 }
 
@@ -86,7 +93,7 @@ void EDBM_redo_state_free(BMBackup *backup)
 {
   if (backup->bmcopy) {
     BM_mesh_data_free(backup->bmcopy);
-    MEM_freeN(backup->bmcopy);
+    MEM_delete(backup->bmcopy);
   }
 }
 
@@ -96,9 +103,8 @@ void EDBM_redo_state_free(BMBackup *backup)
 /** \name BMesh Operator (BMO) API Wrapper
  * \{ */
 
-bool EDBM_op_init(BMEditMesh *em, BMOperator *bmop, wmOperator *op, const char *fmt, ...)
+bool EDBM_op_init(BMesh *bm, BMOperator *bmop, wmOperator *op, const char *fmt, ...)
 {
-  BMesh *bm = em->bm;
   va_list list;
 
   va_start(list, fmt);
@@ -114,7 +120,7 @@ bool EDBM_op_init(BMEditMesh *em, BMOperator *bmop, wmOperator *op, const char *
   return true;
 }
 
-bool EDBM_op_finish(BMEditMesh *em, BMOperator *bmop, wmOperator *op, const bool do_report)
+bool EDBM_op_finish(BMesh *bm, BMOperator *bmop, wmOperator *op, const bool do_report)
 {
   const char *errmsg;
 
@@ -123,20 +129,20 @@ bool EDBM_op_finish(BMEditMesh *em, BMOperator *bmop, wmOperator *op, const bool
     int verts_len, edges_len, loops_len, faces_len;
   };
   StatePrev em_state_prev = {
-      em->bm->totvert,
-      em->bm->totedge,
-      em->bm->totloop,
-      em->bm->totface,
+      bm->totvert,
+      bm->totedge,
+      bm->totloop,
+      bm->totface,
   };
 #endif
 
-  BMO_op_finish(em->bm, bmop);
+  BMO_op_finish(bm, bmop);
 
   bool changed = false;
   bool changed_was_set = false;
 
   eBMOpErrorLevel level;
-  while (BMO_error_pop(em->bm, &errmsg, nullptr, &level)) {
+  while (BMO_error_pop(bm, &errmsg, nullptr, &level)) {
     eReportType type = RPT_INFO;
     switch (level) {
       case BMO_ERROR_CANCEL: {
@@ -167,19 +173,17 @@ bool EDBM_op_finish(BMEditMesh *em, BMOperator *bmop, wmOperator *op, const bool
 
 #ifndef NDEBUG
   if (changed == false) {
-    BLI_assert((em_state_prev.verts_len == em->bm->totvert) &&
-               (em_state_prev.edges_len == em->bm->totedge) &&
-               (em_state_prev.loops_len == em->bm->totloop) &&
-               (em_state_prev.faces_len == em->bm->totface));
+    BLI_assert(
+        (em_state_prev.verts_len == bm->totvert) && (em_state_prev.edges_len == bm->totedge) &&
+        (em_state_prev.loops_len == bm->totloop) && (em_state_prev.faces_len == bm->totface));
   }
 #endif
 
   return changed;
 }
 
-bool EDBM_op_callf(BMEditMesh *em, wmOperator *op, const char *fmt, ...)
+bool EDBM_op_callf(BMesh *bm, wmOperator *op, const char *fmt, ...)
 {
-  BMesh *bm = em->bm;
   BMOperator bmop;
   va_list list;
 
@@ -194,25 +198,20 @@ bool EDBM_op_callf(BMEditMesh *em, wmOperator *op, const char *fmt, ...)
   BMO_op_exec(bm, &bmop);
 
   va_end(list);
-  return EDBM_op_finish(em, &bmop, op, true);
+  return EDBM_op_finish(bm, &bmop, op, true);
 }
 
-bool EDBM_op_call_and_selectf(BMEditMesh *em,
-                              wmOperator *op,
-                              const char *select_slot_out,
-                              const bool select_extend,
-                              const char *fmt,
-                              ...)
+bool EDBM_op_vcall_and_selectf(BMesh *bm,
+                               wmOperator *op,
+                               const char *select_slot_out,
+                               const bool select_extend,
+                               const char *fmt,
+                               va_list list)
 {
-  BMesh *bm = em->bm;
   BMOperator bmop;
-  va_list list;
-
-  va_start(list, fmt);
 
   if (!BMO_op_vinitf(bm, &bmop, BMO_FLAG_DEFAULTS, fmt, list)) {
     BKE_reportf(op->reports, RPT_ERROR, "Parse error in %s", __func__);
-    va_end(list);
     return false;
   }
 
@@ -223,19 +222,30 @@ bool EDBM_op_call_and_selectf(BMEditMesh *em,
   BLI_assert(hflag != 0);
 
   if (select_extend == false) {
-    BM_mesh_elem_hflag_disable_all(em->bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
+    BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
   }
 
-  BMO_slot_buffer_hflag_enable(
-      em->bm, bmop.slots_out, select_slot_out, hflag, BM_ELEM_SELECT, true);
+  BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, select_slot_out, hflag, BM_ELEM_SELECT, true);
 
-  va_end(list);
-  return EDBM_op_finish(em, &bmop, op, true);
+  return EDBM_op_finish(bm, &bmop, op, true);
 }
 
-bool EDBM_op_call_silentf(BMEditMesh *em, const char *fmt, ...)
+bool EDBM_op_call_and_selectf(BMesh *bm,
+                              wmOperator *op,
+                              const char *select_slot_out,
+                              const bool select_extend,
+                              const char *fmt,
+                              ...)
 {
-  BMesh *bm = em->bm;
+  va_list list;
+  va_start(list, fmt);
+  const bool result = EDBM_op_vcall_and_selectf(bm, op, select_slot_out, select_extend, fmt, list);
+  va_end(list);
+  return result;
+}
+
+bool EDBM_op_call_silentf(BMesh *bm, const char *fmt, ...)
+{
   BMOperator bmop;
   va_list list;
 
@@ -249,7 +259,7 @@ bool EDBM_op_call_silentf(BMEditMesh *em, const char *fmt, ...)
   BMO_op_exec(bm, &bmop);
 
   va_end(list);
-  return EDBM_op_finish(em, &bmop, nullptr, false);
+  return EDBM_op_finish(bm, &bmop, nullptr, false);
 }
 
 /** \} */
@@ -260,9 +270,28 @@ bool EDBM_op_call_silentf(BMEditMesh *em, const char *fmt, ...)
  * Make/Clear/Free functions.
  * \{ */
 
+/**
+ * Return a 1-based index compatible with #Object::shapenr,
+ * ensuring the "Basis" index is *always* returned when the mesh has any shape keys.
+ *
+ * In this case it's important entering and exiting edit-mode both behave
+ * as if the basis shape key is active, see: #42360, #43998.
+ *
+ * \note While this could be handled by versioning, there is still the potential for
+ * the value to become zero at run-time, so clamp it at the point of toggling edit-mode.
+ */
+static int object_shapenr_basis_index_ensured(const Object *ob)
+{
+  const Mesh *mesh = id_cast<const Mesh *>(ob->data);
+  if ((ob->shapenr == 0) && (mesh->key && !mesh->key->block.is_empty())) [[unlikely]] {
+    return 1;
+  }
+  return ob->shapenr;
+}
+
 void EDBM_mesh_make(Object *ob, const int select_mode, const bool add_key_index)
 {
-  Mesh *mesh = static_cast<Mesh *>(ob->data);
+  Mesh *mesh = id_cast<Mesh *>(ob->data);
   EDBM_mesh_make_from_mesh(ob, mesh, select_mode, add_key_index);
 }
 
@@ -271,36 +300,67 @@ void EDBM_mesh_make_from_mesh(Object *ob,
                               const int select_mode,
                               const bool add_key_index)
 {
-  Mesh *mesh = static_cast<Mesh *>(ob->data);
+  Mesh *mesh = id_cast<Mesh *>(ob->data);
   BMeshCreateParams create_params{};
   create_params.use_toolflags = true;
-  BMesh *bm = BKE_mesh_to_bmesh(src_mesh, ob, add_key_index, &create_params);
+  /* Clamp the index, so the behavior of enter & exit edit-mode matches, see #43998. */
+  const int shapenr = object_shapenr_basis_index_ensured(ob);
+
+  AttributeOwner owner = AttributeOwner::from_id(const_cast<ID *>(&mesh->id));
+  const std::string attributes_active_name = BKE_attributes_active_name_get(owner).value_or("");
+
+  BMesh *bm = BKE_mesh_to_bmesh(src_mesh, shapenr, add_key_index, &create_params);
 
   if (mesh->runtime->edit_mesh) {
     /* this happens when switching shape keys */
-    EDBM_mesh_free_data(mesh->runtime->edit_mesh);
-    MEM_freeN(mesh->runtime->edit_mesh);
+    EDBM_mesh_free_data(mesh->runtime->edit_mesh.get());
+    mesh->runtime->edit_mesh.reset();
   }
 
   /* Executing operators re-tessellates,
    * so we can avoid doing here but at some point it may need to be added back. */
-  mesh->runtime->edit_mesh = BKE_editmesh_create(bm);
+  mesh->runtime->edit_mesh = std::make_shared<EditMesh>();
+  mesh->runtime->edit_mesh->bm = bm;
 
-  mesh->runtime->edit_mesh->selectmode = mesh->runtime->edit_mesh->bm->selectmode = select_mode;
+  mesh->runtime->edit_mesh->selectmode = bm->selectmode = select_mode;
   mesh->runtime->edit_mesh->mat_nr = (ob->actcol > 0) ? ob->actcol - 1 : 0;
 
   /* we need to flush selection because the mode may have changed from when last in editmode */
-  EDBM_selectmode_flush(mesh->runtime->edit_mesh);
+  EDBM_selectmode_flush(bm, select_mode);
+
+  if (bm->uv_select_sync_valid) {
+    if (select_mode & (SCE_SELECT_VERTEX | SCE_SELECT_EDGE)) {
+      /* Flush the UV selection too, so it matches the mesh. */
+      BM_mesh_uvselect_mode_flush(bm);
+    }
+    else {
+      /* The select mode may also have changed to face only, where a separate UV selection can't
+       * be represented, matching what #EDBM_selectmode_set does when switching mode in edit-mode.
+       */
+      EDBM_uvselect_clear(bm);
+    }
+  }
+
+  /* Conversion to edit-mesh may have modified the attribute layers.
+   * Re-resolve the active attribute by name to keep it stable. */
+  if (!attributes_active_name.empty()) {
+    BLI_assert(bke::allow_procedural_attribute_access(attributes_active_name));
+    BKE_attributes_active_set(owner, attributes_active_name);
+  }
+  else {
+    BLI_assert(mesh->attributes_active_index == -1);
+    mesh->attributes_active_index = -1;
+  }
 }
 
 void EDBM_mesh_load_ex(Main *bmain, Object *ob, bool free_data)
 {
-  Mesh *mesh = static_cast<Mesh *>(ob->data);
-  BMesh *bm = mesh->runtime->edit_mesh->bm;
+  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
 
   /* Workaround for #42360, 'ob->shapenr' should be 1 in this case.
    * however this isn't synchronized between objects at the moment. */
-  if (UNLIKELY((ob->shapenr == 0) && (mesh->key && !BLI_listbase_is_empty(&mesh->key->block)))) {
+  if ((ob->shapenr == 0) && (object_shapenr_basis_index_ensured(ob) > 0)) [[unlikely]] {
     bm->shapenr = 1;
   }
 
@@ -315,7 +375,7 @@ void EDBM_mesh_load(Main *bmain, Object *ob)
   EDBM_mesh_load_ex(bmain, ob, true);
 }
 
-void EDBM_mesh_free_data(BMEditMesh *em)
+void EDBM_mesh_free_data(EditMesh *em)
 {
   /* These tables aren't used yet, so it's not strictly necessary
    * to 'end' them but if someone tries to start using them,
@@ -336,7 +396,7 @@ void EDBM_selectmode_to_scene(bContext *C)
 {
   Scene *scene = CTX_data_scene(C);
   Object *obedit = CTX_data_edit_object(C);
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
+  EditMesh *em = BKE_editmesh_from_object(obedit);
 
   if (!em) {
     return;
@@ -348,36 +408,29 @@ void EDBM_selectmode_to_scene(bContext *C)
   WM_event_add_notifier(C, NC_SCENE | ND_TOOLSETTINGS, scene);
 }
 
-void EDBM_selectmode_flush_ex(BMEditMesh *em, const short selectmode)
+void EDBM_selectmode_flush_ex(BMesh *bm, const short selectmode)
 {
-  BM_mesh_select_mode_flush_ex(em->bm, selectmode, BM_SELECT_LEN_FLUSH_RECALC_ALL);
+  BM_mesh_select_mode_flush_ex(bm, selectmode, BMSelectFlushFlag_All);
 }
 
-void EDBM_selectmode_flush(BMEditMesh *em)
+void EDBM_selectmode_flush(BMesh *bm, const short selectmode)
 {
-  EDBM_selectmode_flush_ex(em, em->selectmode);
+  EDBM_selectmode_flush_ex(bm, selectmode);
 }
 
-void EDBM_deselect_flush(BMEditMesh *em)
+void EDBM_select_flush_from_verts(BMesh *bm, const short selectmode, const bool select)
 {
-  /* function below doesn't use. just do this to keep the values in sync */
-  em->bm->selectmode = em->selectmode;
-  BM_mesh_deselect_flush(em->bm);
+  /* Function below doesn't use. just do this to keep the values in sync. */
+  bm->selectmode = selectmode;
+  BM_mesh_select_flush_from_verts(bm, select);
 }
 
-void EDBM_select_flush(BMEditMesh *em)
-{
-  /* function below doesn't use. just do this to keep the values in sync */
-  em->bm->selectmode = em->selectmode;
-  BM_mesh_select_flush(em->bm);
-}
-
-void EDBM_select_more(BMEditMesh *em, const bool use_face_step)
+void EDBM_select_more(BMesh *bm, const short selectmode, const bool use_face_step)
 {
   BMOperator bmop;
-  const bool use_faces = (em->selectmode == SCE_SELECT_FACE);
+  const bool use_faces = (selectmode == SCE_SELECT_FACE);
 
-  BMO_op_initf(em->bm,
+  BMO_op_initf(bm,
                &bmop,
                BMO_FLAG_DEFAULTS,
                "region_extend geom=%hvef use_contract=%b use_faces=%b use_face_step=%b",
@@ -385,21 +438,22 @@ void EDBM_select_more(BMEditMesh *em, const bool use_face_step)
                false,
                use_faces,
                use_face_step);
-  BMO_op_exec(em->bm, &bmop);
+  BMO_op_exec(bm, &bmop);
   /* Don't flush selection in edge/vertex mode. */
   BMO_slot_buffer_hflag_enable(
-      em->bm, bmop.slots_out, "geom.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, use_faces ? true : false);
-  BMO_op_finish(em->bm, &bmop);
+      bm, bmop.slots_out, "geom.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, use_faces ? true : false);
+  BMO_op_finish(bm, &bmop);
 
-  EDBM_selectmode_flush(em);
+  EDBM_selectmode_flush(bm, selectmode);
+  EDBM_uvselect_clear(bm);
 }
 
-void EDBM_select_less(BMEditMesh *em, const bool use_face_step)
+void EDBM_select_less(BMesh *bm, const short selectmode, const bool use_face_step)
 {
   BMOperator bmop;
-  const bool use_faces = (em->selectmode == SCE_SELECT_FACE);
+  const bool use_faces = (selectmode == SCE_SELECT_FACE);
 
-  BMO_op_initf(em->bm,
+  BMO_op_initf(bm,
                &bmop,
                BMO_FLAG_DEFAULTS,
                "region_extend geom=%hvef use_contract=%b use_faces=%b use_face_step=%b",
@@ -407,26 +461,42 @@ void EDBM_select_less(BMEditMesh *em, const bool use_face_step)
                true,
                use_faces,
                use_face_step);
-  BMO_op_exec(em->bm, &bmop);
+  BMO_op_exec(bm, &bmop);
   /* Don't flush selection in edge/vertex mode. */
   BMO_slot_buffer_hflag_disable(
-      em->bm, bmop.slots_out, "geom.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, use_faces ? true : false);
-  BMO_op_finish(em->bm, &bmop);
+      bm, bmop.slots_out, "geom.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, use_faces ? true : false);
+  BMO_op_finish(bm, &bmop);
 
-  EDBM_selectmode_flush(em);
+  EDBM_selectmode_flush(bm, selectmode);
+  EDBM_uvselect_clear(bm);
 
   /* only needed for select less, ensure we don't have isolated elements remaining */
-  BM_mesh_select_mode_clean(em->bm);
+  BM_mesh_select_mode_clean(bm);
 }
 
-void EDBM_flag_disable_all(BMEditMesh *em, const char hflag)
+void EDBM_flag_disable_all(BMesh *bm, const char hflag)
 {
-  BM_mesh_elem_hflag_disable_all(em->bm, BM_VERT | BM_EDGE | BM_FACE, hflag, false);
+  BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, hflag, false);
+
+  /* Keep this as there is no need to maintain UV selection when all are disabled. */
+  if (hflag & BM_ELEM_SELECT) {
+    EDBM_uvselect_clear(bm);
+  }
 }
 
-void EDBM_flag_enable_all(BMEditMesh *em, const char hflag)
+void EDBM_flag_enable_all(BMesh *bm, const char hflag)
 {
-  BM_mesh_elem_hflag_enable_all(em->bm, BM_VERT | BM_EDGE | BM_FACE, hflag, true);
+  BM_mesh_elem_hflag_enable_all(bm, BM_VERT | BM_EDGE | BM_FACE, hflag, true);
+
+  /* Keep this as there is no need to maintain UV selection when all are enabled. */
+  if (hflag & BM_ELEM_SELECT) {
+    EDBM_uvselect_clear(bm);
+  }
+}
+
+bool EDBM_uvselect_clear(BMesh *bm)
+{
+  return BM_mesh_uvselect_clear(bm);
 }
 
 /** \} */
@@ -435,7 +505,7 @@ void EDBM_flag_enable_all(BMEditMesh *em, const char hflag)
 /** \name UV Vertex Map API
  * \{ */
 
-UvVertMap *BM_uv_vert_map_create(BMesh *bm, const bool use_select)
+UvVertMap *BM_uv_vert_map_create(BMesh *bm, const bool use_select, const bool respect_hide)
 {
   /* NOTE: delimiting on alternate face-winding was once supported and could be useful
    * in some cases. If this is need see: D17137 to restore support. */
@@ -453,39 +523,47 @@ UvVertMap *BM_uv_vert_map_create(BMesh *bm, const bool use_select)
 
   /* generate UvMapVert array */
   BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
-    if ((use_select == false) || BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
-      totuv += efa->len;
+    if (use_select && !BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
+      continue;
     }
+    if (respect_hide && BM_elem_flag_test(efa, BM_ELEM_HIDDEN)) {
+      continue;
+    }
+    totuv += efa->len;
   }
 
   if (totuv == 0) {
     return nullptr;
   }
-  UvVertMap *vmap = (UvVertMap *)MEM_callocN(sizeof(*vmap), "UvVertMap");
+  UvVertMap *vmap = MEM_new_zeroed<UvVertMap>("UvVertMap");
   if (!vmap) {
     return nullptr;
   }
 
-  vmap->vert = (UvMapVert **)MEM_callocN(sizeof(*vmap->vert) * totverts, "UvMapVert_pt");
-  UvMapVert *buf = vmap->buf = (UvMapVert *)MEM_callocN(sizeof(*vmap->buf) * totuv, "UvMapVert");
+  vmap->vert = MEM_new_array_zeroed<UvMapVert *>(totverts, "UvMapVert_pt");
+  UvMapVert *buf = vmap->buf = MEM_new_array_zeroed<UvMapVert>(totuv, "UvMapVert");
 
   if (!vmap->vert || !vmap->buf) {
-    BKE_mesh_uv_vert_map_free(vmap);
+    BM_uv_vert_map_free(vmap);
     return nullptr;
   }
 
   BM_ITER_MESH_INDEX (efa, &iter, bm, BM_FACES_OF_MESH, a) {
-    if ((use_select == false) || BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
-      int i;
-      BM_ITER_ELEM_INDEX (l, &liter, efa, BM_LOOPS_OF_FACE, i) {
-        buf->loop_of_face_index = i;
-        buf->face_index = a;
-        buf->separate = false;
+    if (use_select && !BM_elem_flag_test(efa, BM_ELEM_SELECT)) {
+      continue;
+    }
+    if (respect_hide && BM_elem_flag_test(efa, BM_ELEM_HIDDEN)) {
+      continue;
+    }
+    int i;
+    BM_ITER_ELEM_INDEX (l, &liter, efa, BM_LOOPS_OF_FACE, i) {
+      buf->loop_of_face_index = i;
+      buf->face_index = a;
+      buf->separate = false;
 
-        buf->next = vmap->vert[BM_elem_index_get(l->v)];
-        vmap->vert[BM_elem_index_get(l->v)] = buf;
-        buf++;
-      }
+      buf->next = vmap->vert[BM_elem_index_get(l->v)];
+      vmap->vert[BM_elem_index_get(l->v)] = buf;
+      buf++;
     }
   }
 
@@ -555,8 +633,8 @@ UvElement **BM_uv_element_map_ensure_head_table(UvElementMap *element_map)
   }
 
   /* For each UvElement, locate the "separate" UvElement that precedes it in the linked list. */
-  element_map->head_table = static_cast<UvElement **>(
-      MEM_mallocN(sizeof(*element_map->head_table) * element_map->total_uvs, __func__));
+  element_map->head_table = MEM_new_array_uninitialized<UvElement *>(element_map->total_uvs,
+                                                                     __func__);
   UvElement **head_table = element_map->head_table;
   for (int i = 0; i < element_map->total_uvs; i++) {
     UvElement *head = element_map->storage + i;
@@ -577,8 +655,7 @@ UvElement **BM_uv_element_map_ensure_head_table(UvElementMap *element_map)
 int *BM_uv_element_map_ensure_unique_index(UvElementMap *element_map)
 {
   if (!element_map->unique_index_table) {
-    element_map->unique_index_table = static_cast<int *>(
-        MEM_callocN(element_map->total_uvs * sizeof(*element_map->unique_index_table), __func__));
+    element_map->unique_index_table = MEM_new_array_zeroed<int>(element_map->total_uvs, __func__);
 
     int j = 0;
     for (int i = 0; i < element_map->total_uvs; i++) {
@@ -634,10 +711,11 @@ static void bm_uv_assign_island(UvElementMap *element_map,
 
 static int bm_uv_edge_select_build_islands(UvElementMap *element_map,
                                            const Scene *scene,
+                                           const BMesh *bm,
                                            UvElement *islandbuf,
                                            uint *map,
                                            bool uv_selected,
-                                           const BMUVOffsets offsets)
+                                           const BMUVOffsets &offsets)
 {
   BM_uv_element_map_ensure_head_table(element_map);
 
@@ -647,8 +725,7 @@ static int bm_uv_edge_select_build_islands(UvElementMap *element_map,
   int nislands = 0;
   int islandbufsize = 0;
   int stack_upper_bound = total_uvs;
-  UvElement **stack_uv = static_cast<UvElement **>(
-      MEM_mallocN(sizeof(*stack_uv) * stack_upper_bound, __func__));
+  UvElement **stack_uv = MEM_new_array_uninitialized<UvElement *>(stack_upper_bound, __func__);
   int stacksize_uv = 0;
   for (int i = 0; i < total_uvs; i++) {
     UvElement *element = element_map->storage + i;
@@ -678,7 +755,7 @@ static int bm_uv_edge_select_build_islands(UvElementMap *element_map,
       while (element) {
 
         /* Scan forwards around the BMFace that contains element->l. */
-        if (!uv_selected || uvedit_edge_select_test(scene, element->l, offsets)) {
+        if (!uv_selected || uvedit_edge_select_test(scene, bm, element->l, offsets)) {
           UvElement *next = BM_uv_element_get(element_map, element->l->next);
           if (next && next->island == INVALID_ISLAND) {
             UvElement *tail = element_map->head_table[next - element_map->storage];
@@ -694,7 +771,7 @@ static int bm_uv_edge_select_build_islands(UvElementMap *element_map,
         }
 
         /* Scan backwards around the BMFace that contains element->l. */
-        if (!uv_selected || uvedit_edge_select_test(scene, element->l->prev, offsets)) {
+        if (!uv_selected || uvedit_edge_select_test(scene, bm, element->l->prev, offsets)) {
           UvElement *prev = BM_uv_element_get(element_map, element->l->prev);
           if (prev && prev->island == INVALID_ISLAND) {
             UvElement *tail = element_map->head_table[prev - element_map->storage];
@@ -720,8 +797,8 @@ static int bm_uv_edge_select_build_islands(UvElementMap *element_map,
   }
   BLI_assert(islandbufsize == total_uvs);
 
-  MEM_SAFE_FREE(stack_uv);
-  MEM_SAFE_FREE(element_map->head_table);
+  MEM_SAFE_DELETE(stack_uv);
+  MEM_SAFE_DELETE(element_map->head_table);
 
   return nislands;
 }
@@ -736,23 +813,21 @@ static void bm_uv_build_islands(UvElementMap *element_map,
   int islandbufsize = 0;
 
   /* map holds the map from current vmap->buf to the new, sorted map */
-  uint *map = static_cast<uint *>(MEM_mallocN(sizeof(*map) * totuv, __func__));
-  BMFace **stack = static_cast<BMFace **>(MEM_mallocN(sizeof(*stack) * bm->totface, __func__));
-  UvElement *islandbuf = static_cast<UvElement *>(
-      MEM_callocN(sizeof(*islandbuf) * totuv, __func__));
+  uint *map = MEM_new_array_uninitialized<uint>(totuv, __func__);
+  BMFace **stack = MEM_new_array_uninitialized<BMFace *>(bm->totface, __func__);
+  UvElement *islandbuf = MEM_new_array_zeroed<UvElement>(totuv, __func__);
   /* Island number for BMFaces. */
-  int *island_number = static_cast<int *>(
-      MEM_callocN(sizeof(*island_number) * bm->totface, __func__));
-  copy_vn_i(island_number, bm->totface, INVALID_ISLAND);
+  int *island_number = MEM_new_array_zeroed<int>(bm->totface, __func__);
+  std::fill_n(island_number, bm->totface, INVALID_ISLAND);
 
-  const BMUVOffsets uv_offsets = BM_uv_map_get_offsets(bm);
+  const BMUVOffsets uv_offsets = BM_uv_map_offsets_get(bm);
 
-  const bool use_uv_edge_connectivity = scene->toolsettings->uv_flag & UV_SYNC_SELECTION ?
+  const bool use_uv_edge_connectivity = scene->toolsettings->uv_flag & UV_FLAG_SELECT_SYNC ?
                                             scene->toolsettings->selectmode & SCE_SELECT_EDGE :
                                             scene->toolsettings->uv_selectmode & UV_SELECT_EDGE;
   if (use_uv_edge_connectivity) {
     nislands = bm_uv_edge_select_build_islands(
-        element_map, scene, islandbuf, map, uv_selected, uv_offsets);
+        element_map, scene, bm, islandbuf, map, uv_selected, uv_offsets);
     islandbufsize = totuv;
   }
 
@@ -770,7 +845,7 @@ static void bm_uv_build_islands(UvElementMap *element_map,
         BMLoop *l;
         BMIter liter;
         BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
-          if (uv_selected && !uvedit_uv_select_test(scene, l, uv_offsets)) {
+          if (uv_selected && !uvedit_uv_select_test(scene, bm, l, uv_offsets)) {
             continue;
           }
 
@@ -806,7 +881,7 @@ static void bm_uv_build_islands(UvElementMap *element_map,
     }
   }
 
-  MEM_SAFE_FREE(island_number);
+  MEM_SAFE_DELETE(island_number);
 
   /* remap */
   for (int i = 0; i < bm->totvert; i++) {
@@ -816,12 +891,9 @@ static void bm_uv_build_islands(UvElementMap *element_map,
     }
   }
 
-  element_map->island_indices = static_cast<int *>(
-      MEM_callocN(sizeof(*element_map->island_indices) * nislands, __func__));
-  element_map->island_total_uvs = static_cast<int *>(
-      MEM_callocN(sizeof(*element_map->island_total_uvs) * nislands, __func__));
-  element_map->island_total_unique_uvs = static_cast<int *>(
-      MEM_callocN(sizeof(*element_map->island_total_unique_uvs) * nislands, __func__));
+  element_map->island_indices = MEM_new_array_zeroed<int>(nislands, __func__);
+  element_map->island_total_uvs = MEM_new_array_zeroed<int>(nislands, __func__);
+  element_map->island_total_unique_uvs = MEM_new_array_zeroed<int>(nislands, __func__);
   int j = 0;
   for (int i = 0; i < totuv; i++) {
     UvElement *next = element_map->storage[i].next;
@@ -838,12 +910,12 @@ static void bm_uv_build_islands(UvElementMap *element_map,
     }
   }
 
-  MEM_SAFE_FREE(element_map->storage);
+  MEM_SAFE_DELETE(element_map->storage);
   element_map->storage = islandbuf;
   islandbuf = nullptr;
   element_map->total_islands = nislands;
-  MEM_SAFE_FREE(stack);
-  MEM_SAFE_FREE(map);
+  MEM_SAFE_DELETE(stack);
+  MEM_SAFE_DELETE(map);
 }
 
 /** Return true if `loop` has UV co-ordinates which match `luv_a` and `luv_b`. */
@@ -880,7 +952,7 @@ static bool seam_connected_recursive(BMEdge *edge,
                                      const float luv_anchor[2],
                                      const float luv_fan[2],
                                      const BMLoop *needle,
-                                     GSet *visited,
+                                     Set<const BMEdge *> &visited,
                                      const int cd_loop_uv_offset)
 {
   BMVert *anchor = needle->v;
@@ -890,7 +962,7 @@ static bool seam_connected_recursive(BMEdge *edge,
     return false; /* Edge is a seam, don't traverse. */
   }
 
-  if (!BLI_gset_add(visited, edge)) {
+  if (!visited.add(edge)) {
     return false; /* Already visited. */
   }
 
@@ -941,13 +1013,16 @@ static bool seam_connected_recursive(BMEdge *edge,
  * \return true if there are edges that fan between them that are seam-free.
  * return false otherwise.
  */
-static bool seam_connected(BMLoop *loop_a, BMLoop *loop_b, GSet *visited, int cd_loop_uv_offset)
+static bool seam_connected(BMLoop *loop_a,
+                           BMLoop *loop_b,
+                           Set<const BMEdge *> &visited,
+                           int cd_loop_uv_offset)
 {
   BLI_assert(loop_a && loop_b);
   BLI_assert(loop_a != loop_b);
   BLI_assert(loop_a->v == loop_b->v);
 
-  BLI_gset_clear(visited, nullptr);
+  visited.clear();
 
   const float *luv_anchor = BM_ELEM_CD_GET_FLOAT_P(loop_a, cd_loop_uv_offset);
   const float *luv_next_fan = BM_ELEM_CD_GET_FLOAT_P(loop_a->next, cd_loop_uv_offset);
@@ -972,13 +1047,13 @@ UvElementMap *BM_uv_element_map_create(BMesh *bm,
                                        const bool do_islands)
 {
   /* In uv sync selection, all UVs (from unhidden geometry) are visible. */
-  const bool face_selected = !(scene->toolsettings->uv_flag & UV_SYNC_SELECTION);
+  const bool face_selected = !(scene->toolsettings->uv_flag & UV_FLAG_SELECT_SYNC);
 
   BMVert *ev;
   BMFace *efa;
   BMIter iter, liter;
 
-  const BMUVOffsets offsets = BM_uv_map_get_offsets(bm);
+  const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
   if (offsets.uv < 0) {
     return nullptr;
   }
@@ -1002,7 +1077,7 @@ UvElementMap *BM_uv_element_map_create(BMesh *bm,
     else {
       BMLoop *l;
       BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
-        if (uvedit_uv_select_test(scene, l, offsets)) {
+        if (uvedit_uv_select_test(scene, bm, l, offsets)) {
           totuv++;
         }
       }
@@ -1013,16 +1088,12 @@ UvElementMap *BM_uv_element_map_create(BMesh *bm,
     return nullptr;
   }
 
-  UvElementMap *element_map = (UvElementMap *)MEM_callocN(sizeof(*element_map), "UvElementMap");
+  UvElementMap *element_map = MEM_new_zeroed<UvElementMap>("UvElementMap");
   element_map->total_uvs = totuv;
-  element_map->vertex = (UvElement **)MEM_callocN(sizeof(*element_map->vertex) * bm->totvert,
-                                                  "UvElementVerts");
-  element_map->storage = (UvElement *)MEM_callocN(sizeof(*element_map->storage) * totuv,
-                                                  "UvElement");
+  element_map->vertex = MEM_new_array_zeroed<UvElement *>(bm->totvert, "UvElementVerts");
+  element_map->storage = MEM_new_array_zeroed<UvElement>(totuv, "UvElement");
 
-  bool *winding = use_winding ?
-                      static_cast<bool *>(MEM_callocN(sizeof(*winding) * bm->totface, "winding")) :
-                      nullptr;
+  bool *winding = use_winding ? MEM_new_array_zeroed<bool>(bm->totface, "winding") : nullptr;
 
   UvElement *buf = element_map->storage;
   int j;
@@ -1039,7 +1110,7 @@ UvElementMap *BM_uv_element_map_create(BMesh *bm,
     int i;
     BMLoop *l;
     BM_ITER_ELEM_INDEX (l, &liter, efa, BM_LOOPS_OF_FACE, i) {
-      if (uv_selected && !uvedit_uv_select_test(scene, l, offsets)) {
+      if (uv_selected && !uvedit_uv_select_test(scene, bm, l, offsets)) {
         continue;
       }
 
@@ -1059,7 +1130,7 @@ UvElementMap *BM_uv_element_map_create(BMesh *bm,
     }
   }
 
-  GSet *seam_visited_gset = use_seams ? BLI_gset_ptr_new(__func__) : nullptr;
+  Set<const BMEdge *> seam_visited_set;
 
   /* For each BMVert, sort associated linked list into unique uvs. */
   int ev_index;
@@ -1075,7 +1146,7 @@ UvElementMap *BM_uv_element_map_create(BMesh *bm,
       newvlist = v;
 
       const float *uv = static_cast<const float *>(BM_ELEM_CD_GET_VOID_P(v->l, offsets.uv));
-      bool uv_vert_sel = uvedit_uv_select_test(scene, v->l, offsets);
+      bool uv_vert_sel = uvedit_uv_select_test(scene, bm, v->l, offsets);
 
       UvElement *lastv = nullptr;
       UvElement *iterv = vlist;
@@ -1095,7 +1166,7 @@ UvElementMap *BM_uv_element_map_create(BMesh *bm,
         if (connected) {
           /* Check if the uv loops share the same selection state (if not, they are not connected
            * as they have been ripped or other edit commands have separated them). */
-          const bool uv2_vert_sel = uvedit_uv_select_test(scene, iterv->l, offsets);
+          const bool uv2_vert_sel = uvedit_uv_select_test(scene, bm, iterv->l, offsets);
           connected = (uv_vert_sel == uv2_vert_sel);
         }
 
@@ -1105,7 +1176,7 @@ UvElementMap *BM_uv_element_map_create(BMesh *bm,
         }
 
         if (connected && use_seams) {
-          connected = seam_connected(iterv->l, v->l, seam_visited_gset, offsets.uv);
+          connected = seam_connected(iterv->l, v->l, seam_visited_set, offsets.uv);
         }
 
         if (connected) {
@@ -1133,11 +1204,10 @@ UvElementMap *BM_uv_element_map_create(BMesh *bm,
     element_map->vertex[ev_index] = newvlist;
   }
 
-  if (seam_visited_gset) {
-    BLI_gset_free(seam_visited_gset, nullptr);
-    seam_visited_gset = nullptr;
+  if (!use_seams) {
+    BLI_assert(seam_visited_set.is_empty());
   }
-  MEM_SAFE_FREE(winding);
+  MEM_SAFE_DELETE(winding);
 
   /* at this point, every UvElement in vert points to a UvElement sharing the same vertex.
    * Now we should sort uv's in islands. */
@@ -1160,26 +1230,26 @@ void BM_uv_vert_map_free(UvVertMap *vmap)
 {
   if (vmap) {
     if (vmap->vert) {
-      MEM_freeN(vmap->vert);
+      MEM_delete(vmap->vert);
     }
     if (vmap->buf) {
-      MEM_freeN(vmap->buf);
+      MEM_delete(vmap->buf);
     }
-    MEM_freeN(vmap);
+    MEM_delete(vmap);
   }
 }
 
 void BM_uv_element_map_free(UvElementMap *element_map)
 {
   if (element_map) {
-    MEM_SAFE_FREE(element_map->storage);
-    MEM_SAFE_FREE(element_map->vertex);
-    MEM_SAFE_FREE(element_map->head_table);
-    MEM_SAFE_FREE(element_map->unique_index_table);
-    MEM_SAFE_FREE(element_map->island_indices);
-    MEM_SAFE_FREE(element_map->island_total_uvs);
-    MEM_SAFE_FREE(element_map->island_total_unique_uvs);
-    MEM_SAFE_FREE(element_map);
+    MEM_SAFE_DELETE(element_map->storage);
+    MEM_SAFE_DELETE(element_map->vertex);
+    MEM_SAFE_DELETE(element_map->head_table);
+    MEM_SAFE_DELETE(element_map->unique_index_table);
+    MEM_SAFE_DELETE(element_map->island_indices);
+    MEM_SAFE_DELETE(element_map->island_total_uvs);
+    MEM_SAFE_DELETE(element_map->island_total_unique_uvs);
+    MEM_SAFE_DELETE(element_map);
   }
 }
 
@@ -1211,29 +1281,19 @@ UvElement *BM_uv_element_get_head(UvElementMap *element_map, UvElement *child)
 /** \name Data Layer Checks
  * \{ */
 
-BMFace *EDBM_uv_active_face_get(BMEditMesh *em, const bool sloppy, const bool selected)
+bool EDBM_uv_check(const Mesh *mesh)
 {
-  if (!EDBM_uv_check(em)) {
-    return nullptr;
+  if (!mesh->runtime->edit_mesh) {
+    return false;
   }
-  BMFace *efa = BM_mesh_active_face_get(em->bm, sloppy, selected);
-  if (efa) {
-    return efa;
+  const BMesh *bm = BKE_editmesh_bmesh_get(mesh);
+  if (!bm->totface) {
+    return false;
   }
-
-  return nullptr;
-}
-
-bool EDBM_uv_check(BMEditMesh *em)
-{
-  /* some of these checks could be a touch overkill */
-  return em && em->bm->totface && CustomData_has_layer(&em->bm->ldata, CD_PROP_FLOAT2);
-}
-
-bool EDBM_vert_color_check(BMEditMesh *em)
-{
-  /* some of these checks could be a touch overkill */
-  return em && em->bm->totface && CustomData_has_layer(&em->bm->ldata, CD_PROP_BYTE_COLOR);
+  if (!CustomData_has_layer(&bm->ldata, CD_PROP_FLOAT2)) {
+    return false;
+  }
+  return true;
 }
 
 /** \} */
@@ -1245,7 +1305,7 @@ bool EDBM_vert_color_check(BMEditMesh *em)
 static BMVert *cache_mirr_intptr_as_bmvert(const intptr_t *index_lookup, int index)
 {
   intptr_t eve_i = index_lookup[index];
-  return (eve_i == -1) ? nullptr : (BMVert *)eve_i;
+  return (eve_i == -1) ? nullptr : reinterpret_cast<BMVert *>(eve_i);
 }
 
 /**
@@ -1254,7 +1314,7 @@ static BMVert *cache_mirr_intptr_as_bmvert(const intptr_t *index_lookup, int ind
  * \code{.c}
  * EDBM_verts_mirror_cache_begin(em, ...);
  *
- * BM_ITER_MESH (v, &iter, em->bm, BM_VERTS_OF_MESH) {
+ * BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
  *     v_mirror = EDBM_verts_mirror_get(em, v);
  *     e_mirror = EDBM_verts_mirror_get_edge(em, e);
  *     f_mirror = EDBM_verts_mirror_get_face(em, f);
@@ -1268,7 +1328,8 @@ static BMVert *cache_mirr_intptr_as_bmvert(const intptr_t *index_lookup, int ind
 #define BM_SEARCH_MAXDIST_MIRR 0.00002f
 #define BM_CD_LAYER_ID "__mirror_index"
 
-void EDBM_verts_mirror_cache_begin_ex(BMEditMesh *em,
+void EDBM_verts_mirror_cache_begin_ex(EditMesh *em,
+                                      BMesh *bm,
                                       const int axis,
                                       const bool use_self,
                                       const bool use_select,
@@ -1278,7 +1339,6 @@ void EDBM_verts_mirror_cache_begin_ex(BMEditMesh *em,
                                       float maxdist,
                                       int *r_index)
 {
-  BMesh *bm = em->bm;
   BMIter iter;
   BMVert *v;
   int cd_vmirr_offset = 0;
@@ -1286,7 +1346,8 @@ void EDBM_verts_mirror_cache_begin_ex(BMEditMesh *em,
   const float maxdist_sq = square_f(maxdist);
 
   /* one or the other is used depending if topo is enabled */
-  KDTree_3d *tree = nullptr;
+  Array<float3> positions;
+  std::optional<KDTree<float3>> tree;
   MirrTopoStore_t mesh_topo_store = {nullptr, -1, -1, false};
 
   BM_mesh_elem_table_ensure(bm, BM_VERT);
@@ -1310,18 +1371,20 @@ void EDBM_verts_mirror_cache_begin_ex(BMEditMesh *em,
   BM_mesh_elem_index_ensure(bm, BM_VERT);
 
   if (use_topology) {
-    ED_mesh_mirrtopo_init(em, nullptr, &mesh_topo_store, true);
+    ED_mesh_mirrtopo_init(bm, nullptr, &mesh_topo_store, true);
   }
   else {
-    tree = BLI_kdtree_3d_new(bm->totvert);
+    positions.reinitialize(bm->totvert);
+    Vector<int> indices;
     BM_ITER_MESH_INDEX (v, &iter, bm, BM_VERTS_OF_MESH, i) {
       if (respecthide && BM_elem_flag_test(v, BM_ELEM_HIDDEN)) {
         continue;
       }
 
-      BLI_kdtree_3d_insert(tree, i, v->co);
+      positions[i] = v->co;
+      indices.append(i);
     }
-    BLI_kdtree_3d_balance(tree);
+    tree.emplace(positions, indices.as_span());
   }
 
 #define VERT_INTPTR(_v, _i) \
@@ -1355,7 +1418,7 @@ void EDBM_verts_mirror_cache_begin_ex(BMEditMesh *em,
       co[axis] *= -1.0f;
 
       v_mirr = nullptr;
-      i_mirr = BLI_kdtree_3d_find_nearest(tree, co, nullptr);
+      i_mirr = tree->find_nearest(co);
       if (i_mirr != -1) {
         BMVert *v_test = BM_vert_at_index(bm, i_mirr);
         if (len_squared_v3v3(co, v_test->co) < maxdist_sq) {
@@ -1380,12 +1443,10 @@ void EDBM_verts_mirror_cache_begin_ex(BMEditMesh *em,
   if (use_topology) {
     ED_mesh_mirrtopo_free(&mesh_topo_store);
   }
-  else {
-    BLI_kdtree_3d_free(tree);
-  }
 }
 
-void EDBM_verts_mirror_cache_begin(BMEditMesh *em,
+void EDBM_verts_mirror_cache_begin(EditMesh *em,
+                                   BMesh *bm,
                                    const int axis,
                                    const bool use_self,
                                    const bool use_select,
@@ -1393,6 +1454,7 @@ void EDBM_verts_mirror_cache_begin(BMEditMesh *em,
                                    const bool use_topology)
 {
   EDBM_verts_mirror_cache_begin_ex(em,
+                                   bm,
                                    axis,
                                    use_self,
                                    use_select,
@@ -1403,32 +1465,32 @@ void EDBM_verts_mirror_cache_begin(BMEditMesh *em,
                                    nullptr);
 }
 
-BMVert *EDBM_verts_mirror_get(BMEditMesh *em, BMVert *v)
+BMVert *EDBM_verts_mirror_get(EditMesh *em, BMesh *bm, BMVert *v)
 {
   const int *mirr = static_cast<const int *>(
-      CustomData_bmesh_get_layer_n(&em->bm->vdata, v->head.data, em->mirror_cdlayer));
+      CustomData_bmesh_get_layer_n(&bm->vdata, v->head.data, em->mirror_cdlayer));
 
   BLI_assert(em->mirror_cdlayer != -1); /* invalid use */
 
-  if (mirr && *mirr >= 0 && *mirr < em->bm->totvert) {
-    if (!em->bm->vtable) {
+  if (mirr && *mirr >= 0 && *mirr < bm->totvert) {
+    if (!bm->vtable) {
       printf(
           "err: should only be called between "
           "EDBM_verts_mirror_cache_begin and EDBM_verts_mirror_cache_end");
       return nullptr;
     }
 
-    return em->bm->vtable[*mirr];
+    return bm->vtable[*mirr];
   }
 
   return nullptr;
 }
 
-BMEdge *EDBM_verts_mirror_get_edge(BMEditMesh *em, BMEdge *e)
+BMEdge *EDBM_verts_mirror_get_edge(EditMesh *em, BMesh *bm, BMEdge *e)
 {
   BMVert *v1_mirr, *v2_mirr;
-  if ((v1_mirr = EDBM_verts_mirror_get(em, e->v1)) &&
-      (v2_mirr = EDBM_verts_mirror_get(em, e->v2)) &&
+  if ((v1_mirr = EDBM_verts_mirror_get(em, bm, e->v1)) &&
+      (v2_mirr = EDBM_verts_mirror_get(em, bm, e->v2)) &&
       /* While highly unlikely, a zero length central edges vertices can match, see #89342. */
       LIKELY(v1_mirr != v2_mirr))
   {
@@ -1438,16 +1500,16 @@ BMEdge *EDBM_verts_mirror_get_edge(BMEditMesh *em, BMEdge *e)
   return nullptr;
 }
 
-BMFace *EDBM_verts_mirror_get_face(BMEditMesh *em, BMFace *f)
+BMFace *EDBM_verts_mirror_get_face(EditMesh *em, BMesh *bm, BMFace *f)
 {
-  blender::Array<BMVert *, BM_DEFAULT_NGON_STACK_SIZE> v_mirr_arr(f->len);
+  Array<BMVert *, BM_DEFAULT_NGON_STACK_SIZE> v_mirr_arr(f->len);
 
   BMLoop *l_iter, *l_first;
   uint i = 0;
 
   l_iter = l_first = BM_FACE_FIRST_LOOP(f);
   do {
-    if ((v_mirr_arr[i++] = EDBM_verts_mirror_get(em, l_iter->v)) == nullptr) {
+    if ((v_mirr_arr[i++] = EDBM_verts_mirror_get(em, bm, l_iter->v)) == nullptr) {
       return nullptr;
     }
   } while ((l_iter = l_iter->next) != l_first);
@@ -1455,10 +1517,10 @@ BMFace *EDBM_verts_mirror_get_face(BMEditMesh *em, BMFace *f)
   return BM_face_exists(v_mirr_arr.data(), v_mirr_arr.size());
 }
 
-void EDBM_verts_mirror_cache_clear(BMEditMesh *em, BMVert *v)
+void EDBM_verts_mirror_cache_clear(EditMesh *em, BMesh *bm, BMVert *v)
 {
   int *mirr = static_cast<int *>(
-      CustomData_bmesh_get_layer_n(&em->bm->vdata, v->head.data, em->mirror_cdlayer));
+      CustomData_bmesh_get_layer_n(&bm->vdata, v->head.data, em->mirror_cdlayer));
 
   BLI_assert(em->mirror_cdlayer != -1); /* invalid use */
 
@@ -1467,21 +1529,21 @@ void EDBM_verts_mirror_cache_clear(BMEditMesh *em, BMVert *v)
   }
 }
 
-void EDBM_verts_mirror_cache_end(BMEditMesh *em)
+void EDBM_verts_mirror_cache_end(EditMesh *em)
 {
   em->mirror_cdlayer = -1;
 }
 
-void EDBM_verts_mirror_apply(BMEditMesh *em, const int sel_from, const int sel_to)
+void EDBM_verts_mirror_apply(EditMesh *em, BMesh *bm, const int sel_from, const int sel_to)
 {
   BMIter iter;
   BMVert *v;
 
-  BLI_assert((em->bm->vtable != nullptr) && ((em->bm->elem_table_dirty & BM_VERT) == 0));
+  BLI_assert((bm->vtable != nullptr) && ((bm->elem_table_dirty & BM_VERT) == 0));
 
-  BM_ITER_MESH (v, &iter, em->bm, BM_VERTS_OF_MESH) {
+  BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
     if (BM_elem_flag_test(v, BM_ELEM_SELECT) == sel_from) {
-      BMVert *mirr = EDBM_verts_mirror_get(em, v);
+      BMVert *mirr = EDBM_verts_mirror_get(em, bm, v);
       if (mirr) {
         if (BM_elem_flag_test(mirr, BM_ELEM_SELECT) == sel_to) {
           copy_v3_v3(mirr->co, v->co);
@@ -1498,35 +1560,66 @@ void EDBM_verts_mirror_apply(BMEditMesh *em, const int sel_from, const int sel_t
 /** \name Hide/Reveal API
  * \{ */
 
-bool EDBM_mesh_hide(BMEditMesh *em, bool swap)
+bool EDBM_mesh_hide(BMesh *bm, const short selectmode, bool swap)
 {
   BMIter iter;
   BMElem *ele;
   int itermode;
   char hflag_swap = swap ? BM_ELEM_SELECT : 0;
-  bool changed = true;
+  bool changed = false;
 
-  if (em->selectmode & SCE_SELECT_VERTEX) {
+  if (selectmode & SCE_SELECT_VERTEX) {
     itermode = BM_VERTS_OF_MESH;
   }
-  else if (em->selectmode & SCE_SELECT_EDGE) {
+  else if (selectmode & SCE_SELECT_EDGE) {
     itermode = BM_EDGES_OF_MESH;
   }
   else {
     itermode = BM_FACES_OF_MESH;
   }
 
-  BM_ITER_MESH (ele, &iter, em->bm, itermode) {
+  BM_ITER_MESH (ele, &iter, bm, itermode) {
     if (!BM_elem_flag_test(ele, BM_ELEM_HIDDEN)) {
       if (BM_elem_flag_test(ele, BM_ELEM_SELECT) ^ hflag_swap) {
-        BM_elem_hide_set(em->bm, ele, true);
+        BM_elem_hide_set(bm, ele, true);
         changed = true;
       }
     }
   }
 
+  /* Hiding unselected. */
+  if (swap) {
+    /* In face select mode, also hide loose edges that aren't part of any visible face. */
+    if (itermode == BM_FACES_OF_MESH) {
+      BMEdge *e;
+      BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
+        if (!BM_edge_is_wire(e)) {
+          continue;
+        }
+        if (!BM_elem_flag_test(e, BM_ELEM_HIDDEN) && !BM_elem_flag_test(e, BM_ELEM_SELECT)) {
+          BM_elem_hide_set(bm, (BMElem *)e, true);
+          changed = true;
+        }
+      }
+    }
+    /* In edge or face select mode, also hide isolated verts that aren't connected to an edge. */
+    if (ELEM(itermode, BM_EDGES_OF_MESH, BM_FACES_OF_MESH)) {
+      BMVert *v;
+      BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
+        if (v->e) {
+          continue;
+        }
+        if (!BM_elem_flag_test(v, BM_ELEM_HIDDEN) && !BM_elem_flag_test(v, BM_ELEM_SELECT)) {
+          BM_elem_hide_set(bm, (BMElem *)v, true);
+          changed = true;
+        }
+      }
+    }
+  }
+
   if (changed) {
-    EDBM_selectmode_flush(em);
+    EDBM_selectmode_flush(bm, selectmode);
+    EDBM_uvselect_clear(bm);
   }
   return changed;
 
@@ -1540,7 +1633,7 @@ bool EDBM_mesh_hide(BMEditMesh *em, bool swap)
    */
 }
 
-bool EDBM_mesh_reveal(BMEditMesh *em, bool select)
+bool EDBM_mesh_reveal(BMesh *bm, const short selectmode, bool select)
 {
   const char iter_types[3] = {
       BM_VERTS_OF_MESH,
@@ -1549,9 +1642,9 @@ bool EDBM_mesh_reveal(BMEditMesh *em, bool select)
   };
 
   const bool sels[3] = {
-      (em->selectmode & SCE_SELECT_VERTEX) != 0,
-      (em->selectmode & SCE_SELECT_EDGE) != 0,
-      (em->selectmode & SCE_SELECT_FACE) != 0,
+      (selectmode & SCE_SELECT_VERTEX) != 0,
+      (selectmode & SCE_SELECT_EDGE) != 0,
+      (selectmode & SCE_SELECT_FACE) != 0,
   };
   int i;
   bool changed = false;
@@ -1562,7 +1655,7 @@ bool EDBM_mesh_reveal(BMEditMesh *em, bool select)
     BMIter iter;
     BMElem *ele;
 
-    BM_ITER_MESH (ele, &iter, em->bm, iter_types[i]) {
+    BM_ITER_MESH (ele, &iter, bm, iter_types[i]) {
       if (BM_elem_flag_test(ele, BM_ELEM_HIDDEN)) {
         BM_elem_flag_enable(ele, BM_ELEM_TAG);
         changed = true;
@@ -1578,7 +1671,7 @@ bool EDBM_mesh_reveal(BMEditMesh *em, bool select)
   }
 
   /* Reveal everything */
-  EDBM_flag_disable_all(em, BM_ELEM_HIDDEN);
+  EDBM_flag_disable_all(bm, BM_ELEM_HIDDEN);
 
   /* Select relevant just-revealed elements */
   for (i = 0; i < 3; i++) {
@@ -1589,17 +1682,63 @@ bool EDBM_mesh_reveal(BMEditMesh *em, bool select)
       continue;
     }
 
-    BM_ITER_MESH (ele, &iter, em->bm, iter_types[i]) {
+    BM_ITER_MESH (ele, &iter, bm, iter_types[i]) {
       if (BM_elem_flag_test(ele, BM_ELEM_TAG)) {
-        BM_elem_select_set(em->bm, ele, select);
+        BM_elem_select_set(bm, ele, select);
       }
     }
   }
 
-  EDBM_selectmode_flush(em);
+  if (bm->uv_select_sync_valid) {
+    /* NOTE(@ideasman42): this could/should use the "sticky" tool setting.
+     * Although in practice it's OK to assume "connected" sticky in this case. */
+    const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
+    if (cd_loop_uv_offset == -1) {
+      /* Not expected but not an error either, clear if the UV's have been removed. */
+      EDBM_uvselect_clear(bm);
+    }
+    else {
+      BMIter iter;
+      BMFace *f;
+
+      if (selectmode & SCE_SELECT_VERTEX) {
+        BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+          BMLoop *l_iter, *l_first;
+          l_iter = l_first = BM_FACE_FIRST_LOOP(f);
+          do {
+            if (BM_elem_flag_test(l_iter->v, BM_ELEM_TAG)) {
+              BM_loop_vert_uvselect_set_shared(bm, l_iter, select, cd_loop_uv_offset);
+            }
+          } while ((l_iter = l_iter->next) != l_first);
+        }
+      }
+      else if (selectmode & SCE_SELECT_EDGE) {
+        BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+          BMLoop *l_iter, *l_first;
+          l_iter = l_first = BM_FACE_FIRST_LOOP(f);
+          do {
+            if (BM_elem_flag_test(l_iter->e, BM_ELEM_TAG)) {
+              BM_loop_edge_uvselect_set_shared(bm, l_iter, select, cd_loop_uv_offset);
+            }
+          } while ((l_iter = l_iter->next) != l_first);
+        }
+      }
+      else {
+        BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+          if (BM_elem_flag_test(f, BM_ELEM_TAG)) {
+            BM_face_uvselect_set_shared(bm, f, select, cd_loop_uv_offset);
+          }
+        }
+      }
+
+      BM_mesh_uvselect_mode_flush(bm);
+    }
+  }
+
+  EDBM_selectmode_flush(bm, selectmode);
 
   /* hidden faces can have invalid normals */
-  EDBM_mesh_normals_update(em);
+  EDBM_mesh_normals_update(bm);
 
   return true;
 }
@@ -1610,19 +1749,19 @@ bool EDBM_mesh_reveal(BMEditMesh *em, bool select)
 /** \name Update API
  * \{ */
 
-void EDBM_mesh_normals_update_ex(BMEditMesh *em, const BMeshNormalsUpdate_Params *params)
+void EDBM_mesh_normals_update_ex(BMesh *bm, const BMeshNormalsUpdate_Params *params)
 {
-  BM_mesh_normals_update_ex(em->bm, params);
+  BM_mesh_normals_update_ex(bm, params);
 }
 
-void EDBM_mesh_normals_update(BMEditMesh *em)
+void EDBM_mesh_normals_update(BMesh *bm)
 {
   BMeshNormalsUpdate_Params params{};
   params.face_normals = true;
-  EDBM_mesh_normals_update_ex(em, &params);
+  EDBM_mesh_normals_update_ex(bm, &params);
 }
 
-void EDBM_stats_update(BMEditMesh *em)
+void EDBM_stats_update(BMesh *bm)
 {
   const char iter_types[3] = {
       BM_VERTS_OF_MESH,
@@ -1635,14 +1774,14 @@ void EDBM_stats_update(BMEditMesh *em)
   int *tots[3];
   int i;
 
-  tots[0] = &em->bm->totvertsel;
-  tots[1] = &em->bm->totedgesel;
-  tots[2] = &em->bm->totfacesel;
+  tots[0] = &bm->totvertsel;
+  tots[1] = &bm->totedgesel;
+  tots[2] = &bm->totfacesel;
 
-  em->bm->totvertsel = em->bm->totedgesel = em->bm->totfacesel = 0;
+  bm->totvertsel = bm->totedgesel = bm->totfacesel = 0;
 
   for (i = 0; i < 3; i++) {
-    ele = static_cast<BMElem *>(BM_iter_new(&iter, em->bm, iter_types[i], nullptr));
+    ele = static_cast<BMElem *>(BM_iter_new(&iter, bm, iter_types[i], nullptr));
     for (; ele; ele = static_cast<BMElem *>(BM_iter_step(&iter))) {
       if (BM_elem_flag_test(ele, BM_ELEM_SELECT)) {
         (*tots[i])++;
@@ -1653,42 +1792,43 @@ void EDBM_stats_update(BMEditMesh *em)
 
 void EDBM_update(Mesh *mesh, const EDBMUpdate_Params *params)
 {
-  BMEditMesh *em = mesh->runtime->edit_mesh;
+  EditMesh *em = mesh->runtime->edit_mesh.get();
+  BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh);
   /* Order of calling isn't important. */
   DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
   WM_main_add_notifier(NC_GEOM | ND_DATA, &mesh->id);
 
   if (params->calc_normals && params->calc_looptris) {
     /* Calculating both has some performance gains. */
-    BKE_editmesh_looptris_and_normals_calc(em);
+    BKE_editmesh_looptris_and_normals_calc(em, bm);
   }
   else {
     if (params->calc_normals) {
-      EDBM_mesh_normals_update(em);
+      EDBM_mesh_normals_update(bm);
     }
 
     if (params->calc_looptris) {
-      BKE_editmesh_looptris_calc(em);
+      BKE_editmesh_looptris_calc(em, bm);
     }
   }
 
   if (params->is_destructive) {
     /* TODO(@ideasman42): we may be able to remove this now! */
-    // BM_mesh_elem_table_free(em->bm, BM_ALL_NOLOOP);
+    // BM_mesh_elem_table_free(bm, BM_ALL_NOLOOP);
   }
   else {
     /* in debug mode double check we didn't need to recalculate */
-    BLI_assert(BM_mesh_elem_table_check(em->bm) == true);
+    BLI_assert(BM_mesh_elem_table_check(bm) == true);
   }
-  if (em->bm->spacearr_dirty & BM_SPACEARR_BMO_SET) {
-    BM_lnorspace_invalidate(em->bm, false);
-    em->bm->spacearr_dirty &= ~BM_SPACEARR_BMO_SET;
+  if (bm->spacearr_dirty & BM_SPACEARR_BMO_SET) {
+    BM_lnorspace_invalidate(bm, false);
+    bm->spacearr_dirty &= ~BM_SPACEARR_BMO_SET;
   }
 
 #ifndef NDEBUG
   {
-    LISTBASE_FOREACH (BMEditSelection *, ese, &em->bm->selected) {
-      BLI_assert(BM_elem_flag_test(ese->ele, BM_ELEM_SELECT));
+    for (BMEditSelection &ese : bm->selected) {
+      BLI_assert(BM_elem_flag_test(ese.ele, BM_ELEM_SELECT));
     }
   }
 #endif
@@ -1696,6 +1836,16 @@ void EDBM_update(Mesh *mesh, const EDBMUpdate_Params *params)
 
 void EDBM_update_extern(Mesh *mesh, const bool do_tessellation, const bool is_destructive)
 {
+  /* Python may assign `BMesh.select_mode`, apply it to the edit-mesh.
+   * Since Python doesn't expose the edit-mesh, see: #166007. */
+  EditMesh *em = mesh->runtime->edit_mesh.get();
+  const BMesh *bm = BKE_editmesh_bmesh_get(mesh);
+  if (em->selectmode != bm->selectmode) {
+    em->selectmode = bm->selectmode;
+    DEG_id_tag_update(&mesh->id, ID_RECALC_SELECT);
+    WM_main_add_notifier(NC_GEOM | ND_SELECT, &mesh->id);
+  }
+
   EDBMUpdate_Params params{};
   params.calc_looptris = do_tessellation;
   params.calc_normals = false;
@@ -1724,23 +1874,22 @@ bool EDBM_view3d_poll(bContext *C)
 /** \name BMesh Element API
  * \{ */
 
-BMElem *EDBM_elem_from_selectmode(BMEditMesh *em, BMVert *eve, BMEdge *eed, BMFace *efa)
+BMElem *EDBM_elem_from_selectmode(EditMesh *em, BMVert *eve, BMEdge *eed, BMFace *efa)
 {
   if ((em->selectmode & SCE_SELECT_VERTEX) && eve) {
-    return (BMElem *)eve;
+    return reinterpret_cast<BMElem *>(eve);
   }
   if ((em->selectmode & SCE_SELECT_EDGE) && eed) {
-    return (BMElem *)eed;
+    return reinterpret_cast<BMElem *>(eed);
   }
   if ((em->selectmode & SCE_SELECT_FACE) && efa) {
-    return (BMElem *)efa;
+    return reinterpret_cast<BMElem *>(efa);
   }
   return nullptr;
 }
 
-int EDBM_elem_to_index_any(BMEditMesh *em, BMElem *ele)
+int EDBM_elem_to_index_any(BMesh *bm, BMElem *ele)
 {
-  BMesh *bm = em->bm;
   int index = BM_elem_index_get(ele);
 
   if (ele->head.htype == BM_VERT) {
@@ -1761,54 +1910,60 @@ int EDBM_elem_to_index_any(BMEditMesh *em, BMElem *ele)
   return index;
 }
 
-BMElem *EDBM_elem_from_index_any(BMEditMesh *em, uint index)
+BMElem *EDBM_elem_from_index_any(BMesh *bm, uint index)
 {
-  BMesh *bm = em->bm;
-
   if (index < bm->totvert) {
-    return (BMElem *)BM_vert_at_index_find_or_table(bm, index);
+    return reinterpret_cast<BMElem *>(BM_vert_at_index_find_or_table(bm, index));
   }
   index -= bm->totvert;
   if (index < bm->totedge) {
-    return (BMElem *)BM_edge_at_index_find_or_table(bm, index);
+    return reinterpret_cast<BMElem *>(BM_edge_at_index_find_or_table(bm, index));
   }
   index -= bm->totedge;
   if (index < bm->totface) {
-    return (BMElem *)BM_face_at_index_find_or_table(bm, index);
+    return reinterpret_cast<BMElem *>(BM_face_at_index_find_or_table(bm, index));
   }
 
   return nullptr;
 }
 
-int EDBM_elem_to_index_any_multi(
-    const Scene *scene, ViewLayer *view_layer, BMEditMesh *em, BMElem *ele, int *r_object_index)
+int EDBM_elem_to_index_any_multi(const Main &bmain,
+                                 const Scene *scene,
+                                 ViewLayer *view_layer,
+                                 EditMesh *em,
+                                 BMElem *ele,
+                                 int *r_object_index)
 {
   int elem_index = -1;
   *r_object_index = -1;
-  Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode(scene, view_layer, nullptr);
+  Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode(
+      bmain, scene, view_layer, nullptr);
   for (const int base_index : bases.index_range()) {
     Base *base_iter = bases[base_index];
     if (BKE_editmesh_from_object(base_iter->object) == em) {
+      BMesh *bm = BKE_editmesh_bmesh_ensure(base_iter->object);
       *r_object_index = base_index;
-      elem_index = EDBM_elem_to_index_any(em, ele);
+      elem_index = EDBM_elem_to_index_any(bm, ele);
       break;
     }
   }
   return elem_index;
 }
 
-BMElem *EDBM_elem_from_index_any_multi(const Scene *scene,
+BMElem *EDBM_elem_from_index_any_multi(const Main &bmain,
+                                       const Scene *scene,
                                        ViewLayer *view_layer,
                                        uint object_index,
                                        uint elem_index,
                                        Object **r_obedit)
 {
-  Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode(scene, view_layer, nullptr);
+  Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode(
+      bmain, scene, view_layer, nullptr);
   *r_obedit = nullptr;
   Object *obedit = (object_index < bases.size()) ? bases[object_index]->object : nullptr;
   if (obedit != nullptr) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMElem *ele = EDBM_elem_from_index_any(em, elem_index);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    BMElem *ele = EDBM_elem_from_index_any(bm, elem_index);
     if (ele != nullptr) {
       *r_obedit = obedit;
       return ele;
@@ -1823,10 +1978,14 @@ BMElem *EDBM_elem_from_index_any_multi(const Scene *scene,
 /** \name BMesh BVH API
  * \{ */
 
-static BMFace *edge_ray_cast(
-    BMBVHTree *tree, const float co[3], const float dir[3], float *r_hitout, BMEdge *e)
+static BMFace *edge_ray_cast(const BMBVHTree *tree,
+                             const float co[3],
+                             const float dir[3],
+                             float *r_hitout,
+                             const BMEdge *e,
+                             float *r_dist)
 {
-  BMFace *f = BKE_bmbvh_ray_cast(tree, co, dir, 0.0f, nullptr, r_hitout, nullptr);
+  BMFace *f = BKE_bmbvh_ray_cast(tree, co, dir, 0.0f, r_dist, r_hitout, nullptr);
 
   if (f && BM_edge_in_face(e, f)) {
     return nullptr;
@@ -1842,8 +2001,12 @@ static void scale_point(float c1[3], const float p[3], const float s)
   add_v3_v3(c1, p);
 }
 
-bool BMBVH_EdgeVisible(
-    BMBVHTree *tree, BMEdge *e, Depsgraph *depsgraph, ARegion *region, View3D *v3d, Object *obedit)
+bool BMBVH_EdgeVisible(const BMBVHTree *tree,
+                       const BMEdge *e,
+                       const Depsgraph *depsgraph,
+                       const ARegion *region,
+                       const View3D *v3d,
+                       const Object *obedit)
 {
   BMFace *f;
   float co1[3], co2[3], co3[3], dir1[3], dir2[3], dir3[3];
@@ -1867,11 +2030,16 @@ bool BMBVH_EdgeVisible(
   scale_point(co1, co2, 0.99);
   scale_point(co3, co2, 0.99);
 
-  /* OK, idea is to generate rays going from the camera origin to the
-   * three points on the edge (v1, mid, v2). */
+  /* OK, idea is to generate rays going from the three points on the edge (v1, mid, v2) to the
+   * camera origin. */
   sub_v3_v3v3(dir1, origin, co1);
   sub_v3_v3v3(dir2, origin, co2);
   sub_v3_v3v3(dir3, origin, co3);
+
+  /* This prevents the ray shooting behind the camera. */
+  float dist1 = len_v3(dir1);
+  float dist2 = len_v3(dir2);
+  float dist3 = len_v3(dir3);
 
   normalize_v3_length(dir1, epsilon);
   normalize_v3_length(dir2, epsilon);
@@ -1888,11 +2056,11 @@ bool BMBVH_EdgeVisible(
   normalize_v3(dir3);
 
   /* do three samplings: left, middle, right */
-  f = edge_ray_cast(tree, co1, dir1, nullptr, e);
-  if (f && !edge_ray_cast(tree, co2, dir2, nullptr, e)) {
+  f = edge_ray_cast(tree, co1, dir1, nullptr, e, &dist1);
+  if (f && !edge_ray_cast(tree, co2, dir2, nullptr, e, &dist2)) {
     return true;
   }
-  if (f && !edge_ray_cast(tree, co3, dir3, nullptr, e)) {
+  if (f && !edge_ray_cast(tree, co3, dir3, nullptr, e, &dist3)) {
     return true;
   }
   if (!f) {
@@ -1908,16 +2076,17 @@ bool BMBVH_EdgeVisible(
 /** \name BMesh Vertex Projection API
  * \{ */
 
-void EDBM_project_snap_verts(
-    bContext *C, Depsgraph *depsgraph, ARegion *region, Object *obedit, BMEditMesh *em)
+void EDBM_project_snap_verts(bContext *C, Depsgraph *depsgraph, ARegion *region, Object *obedit)
 {
+  using namespace blender::ed;
   BMIter iter;
   BMVert *eve;
 
   ED_view3d_init_mats_rv3d(obedit, static_cast<RegionView3D *>(region->regiondata));
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
-  Scene *scene = CTX_data_scene(C);
-  SnapObjectContext *snap_context = ED_transform_snap_object_context_create(scene, 0);
+  const Scene *scene = CTX_data_scene(C);
+  transform::SnapObjectContext *snap_context = transform::snap_object_context_create();
 
   eSnapTargetOP target_op = SCE_SNAP_TARGET_NOT_ACTIVE;
   const int snap_flag = scene->toolsettings->snap_flag;
@@ -1929,28 +2098,28 @@ void EDBM_project_snap_verts(
   SET_FLAG_FROM_TEST(
       target_op, (snap_flag & SCE_SNAP_TO_ONLY_SELECTABLE), SCE_SNAP_TARGET_ONLY_SELECTABLE);
 
-  BM_ITER_MESH (eve, &iter, em->bm, BM_VERTS_OF_MESH) {
+  BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
     if (BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
       float mval[2], co_proj[3];
       if (ED_view3d_project_float_object(region, eve->co, mval, V3D_PROJ_TEST_NOP) ==
           V3D_PROJ_RET_OK)
       {
-        SnapObjectParams params{};
+        transform::SnapObjectParams params{};
         params.snap_target_select = target_op;
-        params.edit_mode_type = SNAP_GEOM_FINAL;
-        params.use_occlusion_test = true;
-        if (ED_transform_snap_object_project_view3d(snap_context,
-                                                    depsgraph,
-                                                    region,
-                                                    CTX_wm_view3d(C),
-                                                    SCE_SNAP_TO_FACE,
-                                                    &params,
-                                                    nullptr,
-                                                    mval,
-                                                    nullptr,
-                                                    nullptr,
-                                                    co_proj,
-                                                    nullptr))
+        params.edit_mode_type = transform ::SNAP_GEOM_FINAL;
+        params.occlusion_test = transform ::SNAP_OCCLUSION_AS_SEEM;
+        if (transform::snap_object_project_view3d(snap_context,
+                                                  depsgraph,
+                                                  region,
+                                                  CTX_wm_view3d(C),
+                                                  SCE_SNAP_TO_FACE,
+                                                  &params,
+                                                  nullptr,
+                                                  mval,
+                                                  nullptr,
+                                                  nullptr,
+                                                  co_proj,
+                                                  nullptr))
         {
           mul_v3_m4v3(eve->co, obedit->world_to_object().ptr(), co_proj);
         }
@@ -1958,7 +2127,27 @@ void EDBM_project_snap_verts(
     }
   }
 
-  ED_transform_snap_object_context_destroy(snap_context);
+  transform::snap_object_context_destroy(snap_context);
 }
 
 /** \} */
+
+bool EDBM_smooth_vert(BMesh *bm, wmOperator *op)
+{
+  return EDBM_op_callf(bm,
+                       op,
+                       "smooth_vert verts=%hv factor=%f mirror_clip_x=%b mirror_clip_y=%b "
+                       "mirror_clip_z=%b "
+                       "clip_dist=%f use_axis_x=%b use_axis_y=%b use_axis_z=%b",
+                       BM_ELEM_TAG,
+                       1.0,
+                       false,
+                       false,
+                       false,
+                       0.1,
+                       true,
+                       true,
+                       true);
+}
+
+}  // namespace blender

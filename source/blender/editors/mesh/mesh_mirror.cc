@@ -8,6 +8,8 @@
  * Mirror calculation for edit-mode and object mode.
  */
 
+#include <optional>
+
 #include "MEM_guardedalloc.h"
 
 #include "DNA_object_types.h"
@@ -16,9 +18,12 @@
 #include "BKE_mesh.hh"
 #include "BKE_mesh_types.hh"
 
-#include "BLI_kdtree.h"
+#include "BLI_array.hh"
+#include "BLI_kdtree_new.hh"
 
 #include "ED_mesh.hh"
+
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Mesh Spatial Mirror API
@@ -26,23 +31,35 @@
 
 #define KD_THRESH 0.00002f
 
-static struct {
-  KDTree_3d *tree;
-} MirrKdStore = {nullptr};
+struct MirrorSpatialTable {
+  Array<float3> positions;
+  KDTree<float3> tree;
 
-void ED_mesh_mirror_spatial_table_begin(Object *ob, BMEditMesh *em, Mesh *mesh_eval)
+  explicit MirrorSpatialTable(Array<float3> positions_)
+      : positions(std::move(positions_)), tree(positions)
+  {
+  }
+};
+
+static std::optional<MirrorSpatialTable> &mirror_spatial_table()
 {
-  Mesh *mesh = static_cast<Mesh *>(ob->data);
-  const bool use_em = (!mesh_eval && em && mesh->runtime->edit_mesh == em);
-  const int totvert = use_em    ? em->bm->totvert :
-                      mesh_eval ? mesh_eval->verts_num :
-                                  mesh->verts_num;
+  static std::optional<MirrorSpatialTable> table;
+  return table;
+}
 
-  if (MirrKdStore.tree) { /* happens when entering this call without ending it */
+void ED_mesh_mirror_spatial_table_begin(Object *ob, Mesh *mesh_eval)
+{
+  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  EditMesh *em = BKE_editmesh_from_object(ob);
+  const bool use_em = (!mesh_eval && em);
+  BMesh *bm = use_em ? BKE_editmesh_bmesh_ensure(ob) : nullptr;
+  const int totvert = use_em ? bm->totvert : mesh_eval ? mesh_eval->verts_num : mesh->verts_num;
+
+  if (mirror_spatial_table()) { /* happens when entering this call without ending it */
     ED_mesh_mirror_spatial_table_end(ob);
   }
 
-  MirrKdStore.tree = BLI_kdtree_3d_new(totvert);
+  Array<float3> positions(totvert);
 
   if (use_em) {
     BMVert *eve;
@@ -50,38 +67,32 @@ void ED_mesh_mirror_spatial_table_begin(Object *ob, BMEditMesh *em, Mesh *mesh_e
     int i;
 
     /* this needs to be valid for index lookups later (callers need) */
-    BM_mesh_elem_table_ensure(em->bm, BM_VERT);
+    BM_mesh_elem_table_ensure(bm, BM_VERT);
 
-    BM_ITER_MESH_INDEX (eve, &iter, em->bm, BM_VERTS_OF_MESH, i) {
-      BLI_kdtree_3d_insert(MirrKdStore.tree, i, eve->co);
+    BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, i) {
+      positions[i] = eve->co;
     }
   }
   else {
-    const blender::Span<blender::float3> positions = mesh_eval ? mesh_eval->vert_positions() :
-                                                                 mesh->vert_positions();
-    for (int i = 0; i < totvert; i++) {
-      BLI_kdtree_3d_insert(MirrKdStore.tree, i, positions[i]);
-    }
+    positions.as_mutable_span().copy_from(mesh_eval ? mesh_eval->vert_positions() :
+                                                      mesh->vert_positions());
   }
 
-  BLI_kdtree_3d_balance(MirrKdStore.tree);
+  mirror_spatial_table().emplace(std::move(positions));
 }
 
-int ED_mesh_mirror_spatial_table_lookup(Object *ob,
-                                        BMEditMesh *em,
-                                        Mesh *mesh_eval,
-                                        const float co[3])
+int ED_mesh_mirror_spatial_table_lookup(Object *ob, Mesh *mesh_eval, const float co[3])
 {
-  if (MirrKdStore.tree == nullptr) {
-    ED_mesh_mirror_spatial_table_begin(ob, em, mesh_eval);
+  if (!mirror_spatial_table()) {
+    ED_mesh_mirror_spatial_table_begin(ob, mesh_eval);
   }
 
-  if (MirrKdStore.tree) {
-    KDTreeNearest_3d nearest;
-    const int i = BLI_kdtree_3d_find_nearest(MirrKdStore.tree, co, &nearest);
+  if (const std::optional<MirrorSpatialTable> &table = mirror_spatial_table()) {
+    float distance_sq;
+    const int i = table->tree.find_nearest(co, std::numeric_limits<float>::max(), &distance_sq);
 
     if (i != -1) {
-      if (nearest.dist < KD_THRESH) {
+      if (distance_sq < math::square(KD_THRESH)) {
         return i;
       }
     }
@@ -92,10 +103,7 @@ int ED_mesh_mirror_spatial_table_lookup(Object *ob,
 void ED_mesh_mirror_spatial_table_end(Object * /*ob*/)
 {
   /* TODO: store this in object/object-data (keep unused argument for now). */
-  if (MirrKdStore.tree) {
-    BLI_kdtree_3d_free(MirrKdStore.tree);
-    MirrKdStore.tree = nullptr;
-  }
+  mirror_spatial_table().reset();
 }
 
 /** \} */
@@ -124,24 +132,28 @@ static int mirrtopo_hash_sort(const void *l1, const void *l2)
 
 static int mirrtopo_vert_sort(const void *v1, const void *v2)
 {
-  if (((MirrTopoVert_t *)v1)->hash > ((MirrTopoVert_t *)v2)->hash) {
+  if ((static_cast<MirrTopoVert_t *>(const_cast<void *>(v1)))->hash >
+      (static_cast<MirrTopoVert_t *>(const_cast<void *>(v2)))->hash)
+  {
     return 1;
   }
-  if (((MirrTopoVert_t *)v1)->hash < ((MirrTopoVert_t *)v2)->hash) {
+  if ((static_cast<MirrTopoVert_t *>(const_cast<void *>(v1)))->hash <
+      (static_cast<MirrTopoVert_t *>(const_cast<void *>(v2)))->hash)
+  {
     return -1;
   }
   return 0;
 }
 
-bool ED_mesh_mirrtopo_recalc_check(BMEditMesh *em, Mesh *mesh, MirrTopoStore_t *mesh_topo_store)
+bool ED_mesh_mirrtopo_recalc_check(BMesh *bm, Mesh *mesh, MirrTopoStore_t *mesh_topo_store)
 {
-  const bool is_editmode = em != nullptr;
+  const bool is_editmode = bm != nullptr;
   int totvert;
   int totedge;
 
-  if (em) {
-    totvert = em->bm->totvert;
-    totedge = em->bm->totedge;
+  if (bm) {
+    totvert = bm->totvert;
+    totedge = bm->totedge;
   }
   else {
     totvert = mesh->verts_num;
@@ -157,15 +169,15 @@ bool ED_mesh_mirrtopo_recalc_check(BMEditMesh *em, Mesh *mesh, MirrTopoStore_t *
   return false;
 }
 
-void ED_mesh_mirrtopo_init(BMEditMesh *em,
+void ED_mesh_mirrtopo_init(BMesh *bm,
                            Mesh *mesh,
                            MirrTopoStore_t *mesh_topo_store,
-                           const bool skip_em_vert_array_init)
+                           const bool skip_bm_vert_array_init)
 {
-  if (em) {
+  if (bm) {
     BLI_assert(mesh == nullptr);
   }
-  const bool is_editmode = (em != nullptr);
+  const bool is_editmode = (bm != nullptr);
 
   /* Edit-mode variables. */
   BMEdge *eed;
@@ -183,23 +195,22 @@ void ED_mesh_mirrtopo_init(BMEditMesh *em,
 
   mesh_topo_store->prev_is_editmode = is_editmode;
 
-  if (em) {
-    BM_mesh_elem_index_ensure(em->bm, BM_VERT);
+  if (bm) {
+    BM_mesh_elem_index_ensure(bm, BM_VERT);
 
-    totvert = em->bm->totvert;
+    totvert = bm->totvert;
   }
   else {
     totvert = mesh->verts_num;
   }
 
-  MirrTopoHash_t *topo_hash = static_cast<MirrTopoHash_t *>(
-      MEM_callocN(totvert * sizeof(MirrTopoHash_t), __func__));
+  MirrTopoHash_t *topo_hash = MEM_new_array_zeroed<MirrTopoHash_t>(totvert, __func__);
 
   /* Initialize the vert-edge-user counts used to detect unique topology */
-  if (em) {
-    totedge = em->bm->totedge;
+  if (bm) {
+    totedge = bm->totedge;
 
-    BM_ITER_MESH (eed, &iter, em->bm, BM_EDGES_OF_MESH) {
+    BM_ITER_MESH (eed, &iter, bm, BM_EDGES_OF_MESH) {
       const int i1 = BM_elem_index_get(eed->v1), i2 = BM_elem_index_get(eed->v2);
       topo_hash[i1]++;
       topo_hash[i2]++;
@@ -207,13 +218,13 @@ void ED_mesh_mirrtopo_init(BMEditMesh *em,
   }
   else {
     totedge = mesh->edges_num;
-    for (const blender::int2 &edge : mesh->edges()) {
+    for (const int2 &edge : mesh->edges()) {
       topo_hash[edge[0]]++;
       topo_hash[edge[1]]++;
     }
   }
 
-  MirrTopoHash_t *topo_hash_prev = static_cast<MirrTopoHash_t *>(MEM_dupallocN(topo_hash));
+  MirrTopoHash_t *topo_hash_prev = MEM_dupalloc(topo_hash);
 
   tot_unique_prev = -1;
   tot_unique_edges_prev = -1;
@@ -223,8 +234,8 @@ void ED_mesh_mirrtopo_init(BMEditMesh *em,
     tot_unique_edges = 0;
 
     /* This can make really big numbers, wrapping around here is fine */
-    if (em) {
-      BM_ITER_MESH (eed, &iter, em->bm, BM_EDGES_OF_MESH) {
+    if (bm) {
+      BM_ITER_MESH (eed, &iter, bm, BM_EDGES_OF_MESH) {
         const int i1 = BM_elem_index_get(eed->v1), i2 = BM_elem_index_get(eed->v2);
         topo_hash[i1] += topo_hash_prev[i2] * topo_pass;
         topo_hash[i2] += topo_hash_prev[i1] * topo_pass;
@@ -232,7 +243,7 @@ void ED_mesh_mirrtopo_init(BMEditMesh *em,
       }
     }
     else {
-      for (const blender::int2 &edge : mesh->edges()) {
+      for (const int2 &edge : mesh->edges()) {
         const int i1 = edge[0], i2 = edge[1];
         topo_hash[i1] += topo_hash_prev[i2] * topo_pass;
         topo_hash[i2] += topo_hash_prev[i1] * topo_pass;
@@ -265,16 +276,14 @@ void ED_mesh_mirrtopo_init(BMEditMesh *em,
   }
 
   /* Hash/Index pairs are needed for sorting to find index pairs */
-  MirrTopoVert_t *topo_pairs = static_cast<MirrTopoVert_t *>(
-      MEM_callocN(sizeof(MirrTopoVert_t) * totvert, "MirrTopoPairs"));
+  MirrTopoVert_t *topo_pairs = MEM_new_array_zeroed<MirrTopoVert_t>(totvert, "MirrTopoPairs");
 
   /* since we are looping through verts, initialize these values here too */
-  intptr_t *index_lookup = static_cast<intptr_t *>(
-      MEM_mallocN(totvert * sizeof(*index_lookup), "mesh_topo_lookup"));
+  intptr_t *index_lookup = MEM_new_array_uninitialized<intptr_t>(totvert, "mesh_topo_lookup");
 
-  if (em) {
-    if (skip_em_vert_array_init == false) {
-      BM_mesh_elem_table_ensure(em->bm, BM_VERT);
+  if (bm) {
+    if (skip_bm_vert_array_init == false) {
+      BM_mesh_elem_table_ensure(bm, BM_VERT);
     }
   }
 
@@ -293,8 +302,8 @@ void ED_mesh_mirrtopo_init(BMEditMesh *em,
   /* Get the pairs out of the sorted hashes.
    * NOTE: `totvert + 1` means we can use the previous 2,
    * but you can't ever access the last 'a' index of #MirrTopoPairs. */
-  if (em) {
-    BMVert **vtable = em->bm->vtable;
+  if (bm) {
+    BMVert **vtable = bm->vtable;
     for (a = 1; a <= totvert; a++) {
       // printf("I %d %ld %d\n",
       //        (a - last), MirrTopoPairs[a].hash, MirrTopoPairs[a].v_index);
@@ -334,11 +343,11 @@ void ED_mesh_mirrtopo_init(BMEditMesh *em,
     }
   }
 
-  MEM_freeN(topo_pairs);
+  MEM_delete(topo_pairs);
   topo_pairs = nullptr;
 
-  MEM_freeN(topo_hash);
-  MEM_freeN(topo_hash_prev);
+  MEM_delete(topo_hash);
+  MEM_delete(topo_hash_prev);
 
   mesh_topo_store->index_lookup = index_lookup;
   mesh_topo_store->prev_vert_tot = totvert;
@@ -347,9 +356,11 @@ void ED_mesh_mirrtopo_init(BMEditMesh *em,
 
 void ED_mesh_mirrtopo_free(MirrTopoStore_t *mesh_topo_store)
 {
-  MEM_SAFE_FREE(mesh_topo_store->index_lookup);
+  MEM_SAFE_DELETE(mesh_topo_store->index_lookup);
   mesh_topo_store->prev_vert_tot = -1;
   mesh_topo_store->prev_edge_tot = -1;
 }
 
 /** \} */
+
+}  // namespace blender

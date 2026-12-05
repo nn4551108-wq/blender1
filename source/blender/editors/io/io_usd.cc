@@ -10,15 +10,12 @@
 #  include "DNA_modifier_types.h"
 #  include "DNA_space_types.h"
 
-#  include <cstring>
-
 #  include "BKE_context.hh"
 #  include "BKE_file_handler.hh"
 #  include "BKE_report.hh"
 
-#  include "BLI_path_util.h"
-#  include "BLI_string.h"
-#  include "BLI_utildefines.h"
+#  include "BLI_path_utils.hh"
+#  include "BLI_string_utf8.hh"
 
 #  include "BLT_translation.hh"
 
@@ -29,8 +26,10 @@
 
 #  include "RNA_access.hh"
 #  include "RNA_define.hh"
+#  include "RNA_enum_types.hh"
 
 #  include "UI_interface.hh"
+#  include "UI_interface_layout.hh"
 #  include "UI_resources.hh"
 
 #  include "WM_api.hh"
@@ -38,13 +37,17 @@
 
 #  include "DEG_depsgraph.hh"
 
+#  include "IO_orientation.hh"
 #  include "io_usd.hh"
 #  include "io_utils.hh"
 #  include "usd.hh"
 
-#  include <cstdio>
+#  include <string>
+#  include <utility>
 
-using namespace blender::io::usd;
+namespace blender {
+
+using namespace io::usd;
 
 const EnumPropertyItem rna_enum_usd_export_evaluation_mode_items[] = {
     {DAG_EVAL_RENDER,
@@ -61,12 +64,12 @@ const EnumPropertyItem rna_enum_usd_export_evaluation_mode_items[] = {
 };
 
 const EnumPropertyItem rna_enum_usd_mtl_name_collision_mode_items[] = {
-    {USD_MTL_NAME_COLLISION_MAKE_UNIQUE,
+    {int(MtlNameCollisionMode::MakeUnique),
      "MAKE_UNIQUE",
      0,
      "Make Unique",
      "Import each USD material as a unique Blender material"},
-    {USD_MTL_NAME_COLLISION_REFERENCE_EXISTING,
+    {int(MtlNameCollisionMode::ReferenceExisting),
      "REFERENCE_EXISTING",
      0,
      "Reference Existing",
@@ -74,78 +77,175 @@ const EnumPropertyItem rna_enum_usd_mtl_name_collision_mode_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
+const EnumPropertyItem rna_enum_usd_property_import_mode_items[] = {
+    {int(PropertyImportMode::None), "NONE", 0, "None", "Do not import USD custom attributes"},
+    {int(PropertyImportMode::User),
+     "USER",
+     0,
+     "User",
+     "Import USD attributes in the 'userProperties' namespace as Blender custom "
+     "properties. The namespace will be stripped from the property names"},
+    {int(PropertyImportMode::All),
+     "ALL",
+     0,
+     "All Custom",
+     "Import all USD custom attributes as Blender custom properties. "
+     "Namespaces will be retained in the property names"},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
 const EnumPropertyItem rna_enum_usd_tex_import_mode_items[] = {
-    {USD_TEX_IMPORT_NONE, "IMPORT_NONE", 0, "None", "Don't import textures"},
-    {USD_TEX_IMPORT_PACK, "IMPORT_PACK", 0, "Packed", "Import textures as packed data"},
-    {USD_TEX_IMPORT_COPY, "IMPORT_COPY", 0, "Copy", "Copy files to textures directory"},
+    {int(TexImportMode::None), "IMPORT_NONE", 0, "None", "Don't import textures"},
+    {int(TexImportMode::Pack), "IMPORT_PACK", 0, "Packed", "Import textures as packed data"},
+    {int(TexImportMode::Copy), "IMPORT_COPY", 0, "Copy", "Copy files to textures directory"},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
 const EnumPropertyItem rna_enum_usd_tex_name_collision_mode_items[] = {
-    {USD_TEX_NAME_COLLISION_USE_EXISTING,
+    {int(TexNameCollisionMode::UseExisting),
      "USE_EXISTING",
      0,
      "Use Existing",
      "If a file with the same name already exists, use that instead of copying"},
-    {USD_TEX_NAME_COLLISION_OVERWRITE, "OVERWRITE", 0, "Overwrite", "Overwrite existing files"},
+    {int(TexNameCollisionMode::Overwrite),
+     "OVERWRITE",
+     0,
+     "Overwrite",
+     "Overwrite existing files"},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
 const EnumPropertyItem rna_enum_usd_export_subdiv_mode_items[] = {
-    {USD_SUBDIV_IGNORE,
+    {int(SubdivExportMode::Ignore),
      "IGNORE",
      0,
      "Ignore",
-     "Subdivision scheme = None, export base mesh without subdivision"},
-    {USD_SUBDIV_TESSELLATE,
+     "Scheme = None. Export base mesh without subdivision"},
+    {int(SubdivExportMode::Tessellate),
      "TESSELLATE",
      0,
      "Tessellate",
-     "Subdivision scheme = None, export subdivided mesh"},
-    {USD_SUBDIV_BEST_MATCH,
+     "Scheme = None. Export subdivided mesh"},
+    {int(SubdivExportMode::Match),
      "BEST_MATCH",
      0,
      "Best Match",
-     "Subdivision scheme = Catmull-Clark, when possible. "
-     "Reverts to exporting the subdivided mesh for the Simple subdivision type"},
+     "Scheme = Catmull-Clark or Bilinear, matching the subdivision type, when possible"},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-/* Stored in the wmOperator's customdata field to indicate it should run as a background job.
- * This is set when the operator is invoked, and not set when it is only executed. */
-enum { AS_BACKGROUND_JOB = 1 };
-struct eUSDOperatorOptions {
-  bool as_background_job;
+const EnumPropertyItem rna_enum_usd_xform_op_mode_items[] = {
+    {int(XformOpMode::TRS),
+     "TRS",
+     0,
+     "Translate, Rotate, Scale",
+     "Export with translate, rotate, and scale Xform operators"},
+    {int(XformOpMode::TOS),
+     "TOS",
+     0,
+     "Translate, Orient, Scale",
+     "Export with translate, orient quaternion, and scale Xform operators"},
+    {int(XformOpMode::MAT), "MAT", 0, "Matrix", "Export matrix operator"},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
+const EnumPropertyItem rna_enum_usdz_downscale_size[] = {
+    {int(TextureDownscaleSize::Keep), "KEEP", 0, "Keep", "Keep all current texture sizes"},
+    {int(TextureDownscaleSize::Size256), "256", 0, "256", "Resize to a maximum of 256 pixels"},
+    {int(TextureDownscaleSize::Size512), "512", 0, "512", "Resize to a maximum of 512 pixels"},
+    {int(TextureDownscaleSize::Size1024), "1024", 0, "1024", "Resize to a maximum of 1024 pixels"},
+    {int(TextureDownscaleSize::Size2048), "2048", 0, "2048", "Resize to a maximum of 2048 pixels"},
+    {int(TextureDownscaleSize::Size4096), "4096", 0, "4096", "Resize to a maximum of 4096 pixels"},
+    {int(TextureDownscaleSize::Custom), "CUSTOM", 0, "Custom", "Specify a custom size"},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
+const EnumPropertyItem rna_enum_usd_tex_export_mode_items[] = {
+    {int(TexExportMode::Keep), "KEEP", 0, "Keep", "Use original location of textures"},
+    {int(TexExportMode::Preserve),
+     "PRESERVE",
+     0,
+     "Preserve",
+     "Preserve file paths of textures from already imported USD files.\n"
+     "Export remaining textures to a 'textures' folder next to the USD file"},
+    {int(TexExportMode::NewPath),
+     "NEW",
+     0,
+     "New Path",
+     "Export textures to a 'textures' folder next to the USD file"},
+    {0, nullptr, 0, nullptr, nullptr}};
+
+const EnumPropertyItem rna_enum_usd_mtl_purpose_items[] = {
+    {int(MtlPurpose::All),
+     "MTL_ALL_PURPOSE",
+     0,
+     "All Purpose",
+     "Attempt to import 'allPurpose' materials."},
+    {int(MtlPurpose::Preview),
+     "MTL_PREVIEW",
+     0,
+     "Preview",
+     "Attempt to import 'preview' materials. "
+     "Load 'allPurpose' materials as a fallback"},
+    {int(MtlPurpose::Full),
+     "MTL_FULL",
+     0,
+     "Full",
+     "Attempt to import 'full' materials. "
+     "Load 'allPurpose' or 'preview' materials, in that order, as a fallback"},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
+const EnumPropertyItem rna_enum_usd_convert_scene_units_items[] = {
+    {int(SceneUnits::Meters), "METERS", 0, "Meters", "Scene meters per unit to 1.0"},
+    {int(SceneUnits::Kilometers),
+     "KILOMETERS",
+     0,
+     "Kilometers",
+     "Scene meters per unit to 1000.0"},
+    {int(SceneUnits::Centimeters),
+     "CENTIMETERS",
+     0,
+     "Centimeters",
+     "Scene meters per unit to 0.01"},
+    {int(SceneUnits::Millimeters),
+     "MILLIMETERS",
+     0,
+     "Millimeters",
+     "Scene meters per unit to 0.001"},
+    {int(SceneUnits::Inches), "INCHES", 0, "Inches", "Scene meters per unit to 0.0254"},
+    {int(SceneUnits::Feet), "FEET", 0, "Feet", "Scene meters per unit to 0.3048"},
+    {int(SceneUnits::Yards), "YARDS", 0, "Yards", "Scene meters per unit to 0.9144"},
+    {int(SceneUnits::Custom),
+     "CUSTOM",
+     0,
+     "Custom",
+     "Specify a custom scene meters per unit value"},
+    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* Ensure that the prim_path is not set to
  * the absolute root path '/'. */
-static void process_prim_path(char *prim_path)
+static void process_prim_path(std::string &prim_path)
 {
-  if (prim_path == nullptr || prim_path[0] == '\0') {
+  if (prim_path.empty()) {
     return;
   }
 
-  /* The absolute root "/" path indicates a no-op,
-   * so clear the string. */
-  if (prim_path[0] == '/' && prim_path[1] == '\0') {
-    prim_path[0] = '\0';
+  /* The absolute root "/" path indicates a no-op, so clear the string. */
+  if (prim_path == "/") {
+    prim_path.clear();
   }
-
-  /* If a prim path doesn't start with a "/" it
-   * is invalid when creating the prim. */
-  if (prim_path[0] != '/') {
-    const std::string prim_path_copy = std::string(prim_path);
-    BLI_snprintf(prim_path, FILE_MAX, "/%s", prim_path_copy.c_str());
+  /* If a prim path doesn't start with a "/" it is invalid when creating the prim. */
+  else if (prim_path[0] != '/') {
+    prim_path.insert(0, 1, '/');
   }
 }
 
-static int wm_usd_export_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
+static wmOperatorStatus wm_usd_export_invoke(bContext *C,
+                                             wmOperator *op,
+                                             const wmEvent * /*event*/)
 {
-  eUSDOperatorOptions *options = MEM_cnew<eUSDOperatorOptions>("eUSDOperatorOptions");
-  options->as_background_job = true;
-  op->customdata = options;
-
   ED_fileselect_ensure_default_filepath(C, op, ".usdc");
 
   WM_event_add_fileselect(C, op);
@@ -153,145 +253,249 @@ static int wm_usd_export_invoke(bContext *C, wmOperator *op, const wmEvent * /*e
   return OPERATOR_RUNNING_MODAL;
 }
 
-static int wm_usd_export_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus wm_usd_export_exec(bContext *C, wmOperator *op)
 {
   if (!RNA_struct_property_is_set_ex(op->ptr, "filepath", false)) {
     BKE_report(op->reports, RPT_ERROR, "No filepath given");
     return OPERATOR_CANCELLED;
   }
 
+  const bool as_background_job = (op->flag & OP_IS_INVOKE) != 0;
+
   char filepath[FILE_MAX];
   RNA_string_get(op->ptr, "filepath", filepath);
 
-  eUSDOperatorOptions *options = static_cast<eUSDOperatorOptions *>(op->customdata);
-  const bool as_background_job = (options != nullptr && options->as_background_job);
-  MEM_SAFE_FREE(op->customdata);
+  const TexExportMode textures_mode = RNA_enum_get<TexExportMode>(op->ptr, "export_textures_mode");
+  bool export_textures = false;
+  bool use_original_paths = false;
 
-  const bool selected_objects_only = RNA_boolean_get(op->ptr, "selected_objects_only");
-  const bool visible_objects_only = RNA_boolean_get(op->ptr, "visible_objects_only");
-  const bool export_animation = RNA_boolean_get(op->ptr, "export_animation");
-  const bool export_hair = RNA_boolean_get(op->ptr, "export_hair");
-  const bool export_uvmaps = RNA_boolean_get(op->ptr, "export_uvmaps");
-  const bool export_mesh_colors = RNA_boolean_get(op->ptr, "export_mesh_colors");
-  const bool export_normals = RNA_boolean_get(op->ptr, "export_normals");
-  const bool export_materials = RNA_boolean_get(op->ptr, "export_materials");
-  const eSubdivExportMode export_subdiv = eSubdivExportMode(
-      RNA_enum_get(op->ptr, "export_subdivision"));
-  const bool use_instancing = RNA_boolean_get(op->ptr, "use_instancing");
-  const bool evaluation_mode = RNA_enum_get(op->ptr, "evaluation_mode");
+  switch (textures_mode) {
+    case TexExportMode::Preserve:
+      export_textures = false;
+      use_original_paths = true;
+      break;
+    case TexExportMode::NewPath:
+      export_textures = true;
+      use_original_paths = false;
+      break;
+    case TexExportMode::Keep:
+      export_textures = false;
+      use_original_paths = false;
+      break;
+    default:
+      BLI_assert_unreachable();
+      break;
+  }
 
-  const bool generate_preview_surface = RNA_boolean_get(op->ptr, "generate_preview_surface");
-  const bool export_textures = RNA_boolean_get(op->ptr, "export_textures");
-  const bool overwrite_textures = RNA_boolean_get(op->ptr, "overwrite_textures");
-  const bool relative_paths = RNA_boolean_get(op->ptr, "relative_paths");
+  USDExportParams params;
+  params.export_animation = RNA_boolean_get(op->ptr, "export_animation");
+  params.incremental_frames = RNA_int_get(op->ptr, "incremental_frames");
+  params.selected_objects_only = RNA_boolean_get(op->ptr, "selected_objects_only");
 
-  const bool export_armatures = RNA_boolean_get(op->ptr, "export_armatures");
-  const bool export_shapekeys = RNA_boolean_get(op->ptr, "export_shapekeys");
-  const bool only_deform_bones = RNA_boolean_get(op->ptr, "only_deform_bones");
+  params.export_meshes = RNA_boolean_get(op->ptr, "export_meshes");
+  params.export_lights = RNA_boolean_get(op->ptr, "export_lights");
+  params.convert_world_material = params.export_lights &&
+                                  RNA_boolean_get(op->ptr, "convert_world_material");
+  params.export_cameras = RNA_boolean_get(op->ptr, "export_cameras");
+  params.export_curves = RNA_boolean_get(op->ptr, "export_curves");
+  params.export_points = RNA_boolean_get(op->ptr, "export_points");
+  params.export_volumes = RNA_boolean_get(op->ptr, "export_volumes");
+  params.export_hair = RNA_boolean_get(op->ptr, "export_hair");
+  params.export_uvmaps = RNA_boolean_get(op->ptr, "export_uvmaps");
+  params.rename_uvmaps = RNA_boolean_get(op->ptr, "rename_uvmaps");
+  params.export_normals = RNA_boolean_get(op->ptr, "export_normals");
+  params.export_mesh_colors = RNA_boolean_get(op->ptr, "export_mesh_colors");
+  params.export_materials = RNA_boolean_get(op->ptr, "export_materials");
 
-  char root_prim_path[FILE_MAX];
-  RNA_string_get(op->ptr, "root_prim_path", root_prim_path);
-  process_prim_path(root_prim_path);
+  params.export_armatures = RNA_boolean_get(op->ptr, "export_armatures");
+  params.export_shapekeys = RNA_boolean_get(op->ptr, "export_shapekeys");
+  params.only_deform_bones = RNA_boolean_get(op->ptr, "only_deform_bones");
 
-  USDExportParams params = {
-      export_animation,
-      export_hair,
-      export_uvmaps,
-      export_normals,
-      export_mesh_colors,
-      export_materials,
-      export_armatures,
-      export_shapekeys,
-      only_deform_bones,
-      export_subdiv,
-      selected_objects_only,
-      visible_objects_only,
-      use_instancing,
-      eEvaluationMode(evaluation_mode),
-      generate_preview_surface,
-      export_textures,
-      overwrite_textures,
-      relative_paths,
-  };
+  params.use_instancing = RNA_boolean_get(op->ptr, "use_instancing");
+  params.export_custom_properties = RNA_boolean_get(op->ptr, "export_custom_properties");
+  params.author_blender_name = RNA_boolean_get(op->ptr, "author_blender_name");
+  params.allow_unicode = RNA_boolean_get(op->ptr, "allow_unicode");
 
-  STRNCPY(params.root_prim_path, root_prim_path);
+  params.export_subdiv = RNA_enum_get<SubdivExportMode>(op->ptr, "export_subdivision");
+  params.evaluation_mode = RNA_enum_get<eEvaluationMode>(op->ptr, "evaluation_mode");
+
+  params.generate_preview_surface = RNA_boolean_get(op->ptr, "generate_preview_surface");
+  params.generate_materialx_network = RNA_boolean_get(op->ptr, "generate_materialx_network");
+  params.overwrite_textures = RNA_boolean_get(op->ptr, "overwrite_textures");
+  params.relative_paths = RNA_boolean_get(op->ptr, "relative_paths");
+  params.export_textures = export_textures;
+  params.use_original_paths = use_original_paths;
+
+  params.triangulate_meshes = RNA_boolean_get(op->ptr, "triangulate_meshes");
+  params.quad_method = RNA_enum_get(op->ptr, "quad_method");
+  params.ngon_method = RNA_enum_get(op->ptr, "ngon_method");
+
+  params.convert_orientation = RNA_boolean_get(op->ptr, "convert_orientation");
+  params.forward_axis = RNA_enum_get<eIOAxis>(op->ptr, "export_global_forward_selection");
+  params.up_axis = RNA_enum_get<eIOAxis>(op->ptr, "export_global_up_selection");
+  params.xform_op_mode = RNA_enum_get<XformOpMode>(op->ptr, "xform_op_mode");
+
+  params.usdz_downscale_size = RNA_enum_get<TextureDownscaleSize>(op->ptr, "usdz_downscale_size");
+  params.usdz_downscale_custom_size = RNA_int_get(op->ptr, "usdz_downscale_custom_size");
+  params.convert_scene_units = RNA_enum_get<SceneUnits>(op->ptr, "convert_scene_units");
+  params.custom_meters_per_unit = RNA_float_get(op->ptr, "meters_per_unit");
+
+  params.merge_parent_xform = RNA_boolean_get(op->ptr, "merge_parent_xform");
+
+  params.root_prim_path = RNA_string_get(op->ptr, "root_prim_path");
+  process_prim_path(params.root_prim_path);
+
+  RNA_string_get(op->ptr, "custom_properties_namespace", params.custom_properties_namespace);
+  RNA_string_get(op->ptr, "collection", params.collection);
+
+  params.accessibility_label = RNA_string_get(op->ptr, "accessibility_label");
+  params.accessibility_description = RNA_string_get(op->ptr, "accessibility_description");
 
   bool ok = USD_export(C, filepath, &params, as_background_job, op->reports);
 
   return as_background_job || ok ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
 
-static void wm_usd_export_draw(bContext * /*C*/, wmOperator *op)
+static void wm_usd_export_draw(bContext *C, wmOperator *op)
 {
-  uiLayout *layout = op->layout;
-  uiLayout *col;
+  ui::Layout &layout = *op->layout;
   PointerRNA *ptr = op->ptr;
 
-  uiLayoutSetPropSep(layout, true);
+  layout.use_property_split_set(true);
+  layout.use_property_decorate_set(false);
 
-  uiLayout *box = uiLayoutBox(layout);
+  if (ui::Layout *panel = layout.panel(C, "USD_export_general", false, IFACE_("General"))) {
+    ui::Layout *col = &panel->column(false);
+    col->prop(ptr, "root_prim_path", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  col = uiLayoutColumn(box, true);
-  uiItemR(col, ptr, "selected_objects_only", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "visible_objects_only", UI_ITEM_NONE, nullptr, ICON_NONE);
+    ui::Layout *sub = &col->column(true, IFACE_("Include"));
+    if (CTX_wm_space_file(C)) {
+      sub->prop(ptr, "selected_objects_only", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    }
+    sub->prop(ptr, "export_animation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    if (RNA_boolean_get(ptr, "export_animation")) {
+      sub->prop(ptr, "incremental_frames", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    }
 
-  col = uiLayoutColumn(box, true);
-  uiItemR(col, ptr, "export_animation", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "export_hair", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "export_uvmaps", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "export_normals", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "export_materials", UI_ITEM_NONE, nullptr, ICON_NONE);
+    sub = &col->column(true, IFACE_("Blender Data"));
+    sub->prop(ptr, "export_custom_properties", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    ui::Layout *props_col = &sub->column(true);
+    props_col->prop(ptr, "custom_properties_namespace", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    props_col->prop(ptr, "author_blender_name", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    props_col->active_set(RNA_boolean_get(op->ptr, "export_custom_properties"));
+    sub->prop(ptr, "allow_unicode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  col = uiLayoutColumnWithHeading(box, true, IFACE_("Rigging"));
-  uiItemR(col, ptr, "export_armatures", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiLayout *row = uiLayoutRow(col, true);
-  uiItemR(row, ptr, "only_deform_bones", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiLayoutSetActive(row, RNA_boolean_get(ptr, "export_armatures"));
-  uiItemR(col, ptr, "export_shapekeys", UI_ITEM_NONE, nullptr, ICON_NONE);
+    sub = &col->column(true, IFACE_("File References"));
+    sub->prop(ptr, "relative_paths", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  col = uiLayoutColumn(box, true);
-  uiItemR(col, ptr, "export_subdivision", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "root_prim_path", UI_ITEM_NONE, nullptr, ICON_NONE);
+    col = &panel->column(false);
+    col->prop(ptr, "convert_orientation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    if (RNA_boolean_get(ptr, "convert_orientation")) {
+      col->prop(ptr, "export_global_forward_selection", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      col->prop(ptr, "export_global_up_selection", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    }
 
-  col = uiLayoutColumn(box, true);
-  uiItemR(col, ptr, "evaluation_mode", UI_ITEM_NONE, nullptr, ICON_NONE);
+    col->prop(ptr, "convert_scene_units", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    if (RNA_enum_get<SceneUnits>(ptr, "convert_scene_units") == SceneUnits::Custom) {
+      col->prop(ptr, "meters_per_unit", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    }
 
-  box = uiLayoutBox(layout);
-  col = uiLayoutColumnWithHeading(box, true, IFACE_("Materials"));
-  uiItemR(col, ptr, "generate_preview_surface", UI_ITEM_NONE, nullptr, ICON_NONE);
-  const bool export_mtl = RNA_boolean_get(ptr, "export_materials");
-  uiLayoutSetActive(col, export_mtl);
+    col->prop(ptr, "xform_op_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  row = uiLayoutRow(col, true);
-  uiItemR(row, ptr, "export_textures", UI_ITEM_NONE, nullptr, ICON_NONE);
-  const bool preview = RNA_boolean_get(ptr, "generate_preview_surface");
-  uiLayoutSetActive(row, export_mtl && preview);
-
-  row = uiLayoutRow(col, true);
-  uiItemR(row, ptr, "overwrite_textures", UI_ITEM_NONE, nullptr, ICON_NONE);
-  const bool export_tex = RNA_boolean_get(ptr, "export_textures");
-  uiLayoutSetActive(row, export_mtl && preview && export_tex);
-
-  box = uiLayoutBox(layout);
-  col = uiLayoutColumnWithHeading(box, true, IFACE_("File References"));
-  uiItemR(col, ptr, "relative_paths", UI_ITEM_NONE, nullptr, ICON_NONE);
-
-  box = uiLayoutBox(layout);
-  uiItemL(box, IFACE_("Experimental"), ICON_NONE);
-  uiItemR(box, ptr, "use_instancing", UI_ITEM_NONE, nullptr, ICON_NONE);
-}
-
-static void free_operator_customdata(wmOperator *op)
-{
-  if (op->customdata) {
-    MEM_freeN(op->customdata);
-    op->customdata = nullptr;
+    col = &panel->column(false);
+    col->prop(ptr, "evaluation_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
-}
 
-static void wm_usd_export_cancel(bContext * /*C*/, wmOperator *op)
-{
-  free_operator_customdata(op);
+  if (ui::Layout *panel = layout.panel(C, "USD_export_types", false, IFACE_("Object Types"))) {
+    ui::Layout &col = panel->column(false);
+    col.prop(ptr, "export_meshes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "export_lights", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+    ui::Layout &row = col.row(true);
+    row.prop(ptr, "convert_world_material", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    const bool export_lights = RNA_boolean_get(ptr, "export_lights");
+    row.active_set(export_lights);
+
+    col.prop(ptr, "export_cameras", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "export_curves", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "export_points", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "export_volumes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "export_hair", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+
+  if (ui::Layout *panel = layout.panel(C, "USD_export_geometry", false, IFACE_("Geometry"))) {
+    ui::Layout &col = panel->column(false);
+    col.prop(ptr, "export_uvmaps", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "rename_uvmaps", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "export_normals", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+    col.prop(ptr, "merge_parent_xform", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "triangulate_meshes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    if (RNA_boolean_get(ptr, "triangulate_meshes")) {
+      col.prop(ptr, "quad_method", UI_ITEM_NONE, IFACE_("Method Quads"), ICON_NONE);
+      col.prop(ptr, "ngon_method", UI_ITEM_NONE, IFACE_("Polygons"), ICON_NONE);
+    }
+
+    col.prop(ptr, "export_subdivision", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+
+  if (ui::Layout *panel = layout.panel(C, "USD_export_rigging", true, IFACE_("Rigging"))) {
+    ui::Layout &col = panel->column(false);
+
+    col.prop(ptr, "export_shapekeys", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "export_armatures", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+    ui::Layout &row = col.row(true);
+    row.prop(ptr, "only_deform_bones", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    row.active_set(RNA_boolean_get(ptr, "export_armatures"));
+  }
+
+  {
+    ui::PanelLayout panel = layout.panel(C, "USD_export_materials", true);
+    panel.header->use_property_split_set(false);
+    panel.header->prop(ptr, "export_materials", UI_ITEM_NONE, "", ICON_NONE);
+    panel.header->label(IFACE_("Materials"), ICON_NONE);
+    if (panel.body) {
+      const bool export_materials = RNA_boolean_get(ptr, "export_materials");
+      panel.body->active_set(export_materials);
+
+      ui::Layout *col = &panel.body->column(false);
+      col->prop(ptr, "generate_preview_surface", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      col->prop(ptr, "generate_materialx_network", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+      col = &panel.body->column(true);
+      col->use_property_split_set(true);
+      col->prop(ptr, "export_textures_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+      const TexExportMode textures_mode = RNA_enum_get<TexExportMode>(op->ptr,
+                                                                      "export_textures_mode");
+
+      ui::Layout &sub_col = col->column(true);
+      sub_col.use_property_split_set(true);
+      sub_col.enabled_set(textures_mode == TexExportMode::NewPath);
+      sub_col.prop(ptr, "overwrite_textures", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      sub_col.prop(ptr, "usdz_downscale_size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      if (RNA_enum_get<TextureDownscaleSize>(ptr, "usdz_downscale_size") ==
+          TextureDownscaleSize::Custom)
+      {
+        sub_col.prop(ptr, "usdz_downscale_custom_size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      }
+    }
+  }
+
+  if (ui::Layout *panel = layout.panel(
+          C, "USD_export_accessibility", true, IFACE_("Accessibility")))
+  {
+    ui::Layout &col = panel->column(false);
+    col.prop(ptr, "accessibility_label", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "accessibility_description", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+
+  if (ui::Layout *panel = layout.panel(C, "USD_export_experimental", true, IFACE_("Experimental")))
+  {
+    ui::Layout &col = panel->column(false);
+    col.prop(ptr, "use_instancing", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
 }
 
 static bool wm_usd_export_check(bContext * /*C*/, wmOperator *op)
@@ -300,12 +504,30 @@ static bool wm_usd_export_check(bContext * /*C*/, wmOperator *op)
   RNA_string_get(op->ptr, "filepath", filepath);
 
   if (!BLI_path_extension_check_n(filepath, ".usd", ".usda", ".usdc", ".usdz", nullptr)) {
-    BLI_path_extension_ensure(filepath, FILE_MAX, ".usdc");
+    BLI_path_extension_ensure(filepath, ".usdc");
     RNA_string_set(op->ptr, "filepath", filepath);
     return true;
   }
 
   return false;
+}
+
+static void forward_axis_update(Main * /*main*/, Scene * /*scene*/, PointerRNA *ptr)
+{
+  int forward = RNA_enum_get(ptr, "export_global_forward_selection");
+  int up = RNA_enum_get(ptr, "export_global_up_selection");
+  if ((forward % 3) == (up % 3)) {
+    RNA_enum_set(ptr, "export_global_up_selection", (up + 1) % 6);
+  }
+}
+
+static void up_axis_update(Main * /*main*/, Scene * /*scene*/, PointerRNA *ptr)
+{
+  int forward = RNA_enum_get(ptr, "export_global_forward_selection");
+  int up = RNA_enum_get(ptr, "export_global_up_selection");
+  if ((forward % 3) == (up % 3)) {
+    RNA_enum_set(ptr, "export_global_forward_selection", (forward + 1) % 6);
+  }
 }
 
 void WM_OT_usd_export(wmOperatorType *ot)
@@ -318,7 +540,6 @@ void WM_OT_usd_export(wmOperatorType *ot)
   ot->exec = wm_usd_export_exec;
   ot->poll = WM_operator_winactive;
   ot->ui = wm_usd_export_draw;
-  ot->cancel = wm_usd_export_cancel;
   ot->check = wm_usd_export_check;
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_PRESET; /* No UNDO possible. */
@@ -341,12 +562,8 @@ void WM_OT_usd_export(wmOperatorType *ot)
                   "Only export selected objects. Unselected parents of selected objects are "
                   "exported as empty transform");
 
-  RNA_def_boolean(ot->srna,
-                  "visible_objects_only",
-                  true,
-                  "Visible Only",
-                  "Only export visible objects. Invisible parents of exported objects are "
-                  "exported as empty transforms");
+  prop = RNA_def_string(ot->srna, "collection", nullptr, MAX_ID_NAME - 2, "Collection", nullptr);
+  RNA_def_property_flag(prop, PROP_HIDDEN);
 
   RNA_def_boolean(
       ot->srna,
@@ -354,10 +571,27 @@ void WM_OT_usd_export(wmOperatorType *ot)
       false,
       "Animation",
       "Export all frames in the render frame range, rather than only the current frame");
+  RNA_def_int(ot->srna,
+              "incremental_frames",
+              0,
+              0,
+              INT_MAX,
+              "Incremental Save",
+              "Incrementally save after the specified number of frames to reduce peak memory "
+              "usage. Incremental saves can result in longer export times and potential issues "
+              "with some file synchronization services. Zero disables incremental save",
+              0,
+              INT_MAX);
+
   RNA_def_boolean(
       ot->srna, "export_hair", false, "Hair", "Export hair particle systems as USD curves");
   RNA_def_boolean(
       ot->srna, "export_uvmaps", true, "UV Maps", "Include all mesh UV maps in the export");
+  RNA_def_boolean(ot->srna,
+                  "rename_uvmaps",
+                  true,
+                  "Rename UV Maps",
+                  "Rename active render UV map to \"st\" to match USD conventions");
   RNA_def_boolean(ot->srna,
                   "export_mesh_colors",
                   true,
@@ -378,8 +612,8 @@ void WM_OT_usd_export(wmOperatorType *ot)
   RNA_def_enum(ot->srna,
                "export_subdivision",
                rna_enum_usd_export_subdiv_mode_items,
-               USD_SUBDIV_BEST_MATCH,
-               "Subdivision Scheme",
+               int(SubdivExportMode::Match),
+               "Subdivision",
                "Choose how subdivision modifiers will be mapped to the USD subdivision scheme "
                "during export");
 
@@ -416,16 +650,41 @@ void WM_OT_usd_export(wmOperatorType *ot)
   RNA_def_boolean(ot->srna,
                   "generate_preview_surface",
                   true,
-                  "To USD Preview Surface",
+                  "USD Preview Surface Network",
                   "Generate an approximate USD Preview Surface shader "
                   "representation of a Principled BSDF node network");
 
   RNA_def_boolean(ot->srna,
-                  "export_textures",
-                  true,
-                  "Export Textures",
-                  "If exporting materials, export textures referenced by material nodes "
-                  "to a 'textures' directory in the same directory as the USD file");
+                  "generate_materialx_network",
+                  false,
+                  "MaterialX Network",
+                  "Generate a MaterialX network representation of the materials");
+
+  RNA_def_boolean(
+      ot->srna,
+      "convert_orientation",
+      false,
+      "Convert Orientation",
+      "Convert orientation axis to a different convention to match other applications");
+
+  prop = RNA_def_enum(ot->srna,
+                      "export_global_forward_selection",
+                      io_transform_axis,
+                      IO_AXIS_NEGATIVE_Z,
+                      "Forward Axis",
+                      "");
+  RNA_def_property_update_runtime(prop, forward_axis_update);
+
+  prop = RNA_def_enum(
+      ot->srna, "export_global_up_selection", io_transform_axis, IO_AXIS_Y, "Up Axis", "");
+  RNA_def_property_update_runtime(prop, up_axis_update);
+
+  RNA_def_enum(ot->srna,
+               "export_textures_mode",
+               rna_enum_usd_tex_export_mode_items,
+               int(TexExportMode::NewPath),
+               "Export Textures",
+               "Texture export method");
 
   RNA_def_boolean(ot->srna,
                   "overwrite_textures",
@@ -440,49 +699,177 @@ void WM_OT_usd_export(wmOperatorType *ot)
                   "Use relative paths to reference external files (i.e. textures, volumes) in "
                   "USD, otherwise use absolute paths");
 
+  RNA_def_enum(ot->srna,
+               "xform_op_mode",
+               rna_enum_usd_xform_op_mode_items,
+               int(XformOpMode::TRS),
+               "Xform Ops",
+               "The type of transform operators to write");
+
   RNA_def_string(ot->srna,
                  "root_prim_path",
                  "/root",
-                 FILE_MAX,
+                 0,
                  "Root Prim",
                  "If set, add a transform primitive with the given path to the stage "
                  "as the parent of all exported data");
+
+  RNA_def_boolean(ot->srna,
+                  "export_custom_properties",
+                  true,
+                  "Custom Properties",
+                  "Export custom properties as USD attributes");
+
+  RNA_def_string(ot->srna,
+                 "custom_properties_namespace",
+                 "userProperties",
+                 MAX_IDPROP_NAME,
+                 "Namespace",
+                 "If set, add the given namespace as a prefix to exported custom property names. "
+                 "This only applies to property names that do not already have a prefix "
+                 "(e.g., it would apply to name 'bar' but not 'foo:bar') and does not apply "
+                 "to blender object and data names which are always exported in the "
+                 "'userProperties:blender' namespace");
+
+  prop = RNA_def_string(ot->srna,
+                        "accessibility_label",
+                        nullptr,
+                        0,
+                        "Label",
+                        "Set the accessibility label for the exported stage's default prim");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+
+  prop = RNA_def_string(ot->srna,
+                        "accessibility_description",
+                        nullptr,
+                        0,
+                        "Description",
+                        "Set the accessibility description for the exported stage's default prim");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+
+  RNA_def_boolean(ot->srna,
+                  "author_blender_name",
+                  true,
+                  "Blender Names",
+                  "Author USD custom attributes containing the original Blender object and "
+                  "object data names");
+
+  RNA_def_boolean(
+      ot->srna,
+      "convert_world_material",
+      true,
+      "World Dome Light",
+      "Convert the world material to a USD dome light. "
+      "Currently works for simple materials, consisting of an environment texture "
+      "connected to a background shader, with an optional vector multiply of the texture color");
+
+  RNA_def_boolean(
+      ot->srna,
+      "allow_unicode",
+      true,
+      "Allow Unicode",
+      "Preserve UTF-8 encoded characters when writing USD prim and property names "
+      "(requires software utilizing USD 24.03 or greater when opening the resulting files)");
+
+  RNA_def_boolean(ot->srna, "export_meshes", true, "Meshes", "Export all meshes");
+
+  RNA_def_boolean(ot->srna, "export_lights", true, "Lights", "Export all lights");
+
+  RNA_def_boolean(ot->srna, "export_cameras", true, "Cameras", "Export all cameras");
+
+  RNA_def_boolean(ot->srna, "export_curves", true, "Curves", "Export all curves");
+
+  RNA_def_boolean(ot->srna, "export_points", true, "Point Clouds", "Export all point clouds");
+
+  RNA_def_boolean(ot->srna, "export_volumes", true, "Volumes", "Export all volumes");
+
+  RNA_def_boolean(ot->srna,
+                  "triangulate_meshes",
+                  false,
+                  "Triangulate Meshes",
+                  "Triangulate meshes during export");
+
+  RNA_def_enum(ot->srna,
+               "quad_method",
+               rna_enum_modifier_triangulate_quad_method_items,
+               MOD_TRIANGULATE_QUAD_SHORTEDGE,
+               "Quad Method",
+               "Method for splitting the quads into triangles");
+
+  RNA_def_enum(ot->srna,
+               "ngon_method",
+               rna_enum_modifier_triangulate_ngon_method_items,
+               MOD_TRIANGULATE_NGON_BEAUTY,
+               "N-gon Method",
+               "Method for splitting the n-gons into triangles");
+
+  RNA_def_enum(ot->srna,
+               "usdz_downscale_size",
+               rna_enum_usdz_downscale_size,
+               DAG_EVAL_VIEWPORT,
+               "USDZ Texture Downsampling",
+               "Choose a maximum size for all exported textures");
+
+  RNA_def_int(ot->srna,
+              "usdz_downscale_custom_size",
+              128,
+              64,
+              16384,
+              "USDZ Custom Downscale Size",
+              "Custom size for downscaling exported textures",
+              128,
+              8192);
+
+  RNA_def_boolean(ot->srna,
+                  "merge_parent_xform",
+                  false,
+                  "Merge parent Xform",
+                  "Merge USD primitives with their Xform parent if possible. USD does not allow "
+                  "nested UsdGeomGprims, intermediary Xform prims will be defined to keep the USD "
+                  "file valid when encountering object hierarchies.");
+
+  RNA_def_enum(ot->srna,
+               "convert_scene_units",
+               rna_enum_usd_convert_scene_units_items,
+               int(SceneUnits::Meters),
+               "Units",
+               "Set the USD Stage meters per unit to the chosen measurement, or a custom value");
+
+  RNA_def_float(ot->srna,
+                "meters_per_unit",
+                1.0f,
+                0.0001f,
+                1000.0f,
+                "Meters Per Unit",
+                "Custom value for meters per unit in the USD Stage",
+                0.0001f,
+                1000.0f);
 }
 
 /* ====== USD Import ====== */
 
-static int wm_usd_import_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus wm_usd_import_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  eUSDOperatorOptions *options = MEM_cnew<eUSDOperatorOptions>("eUSDOperatorOptions");
-  options->as_background_job = true;
-  op->customdata = options;
-
-  return blender::ed::io::filesel_drop_import_invoke(C, op, event);
+  return ed::io::filesel_drop_import_invoke(C, op, event);
 }
 
-static int wm_usd_import_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus wm_usd_import_exec(bContext *C, wmOperator *op)
 {
   if (!RNA_struct_property_is_set_ex(op->ptr, "filepath", false)) {
     BKE_report(op->reports, RPT_ERROR, "No filepath given");
     return OPERATOR_CANCELLED;
   }
 
+  const bool as_background_job = (op->flag & OP_IS_INVOKE) != 0;
+
   char filepath[FILE_MAX];
   RNA_string_get(op->ptr, "filepath", filepath);
-
-  eUSDOperatorOptions *options = static_cast<eUSDOperatorOptions *>(op->customdata);
-  const bool as_background_job = (options != nullptr && options->as_background_job);
-  MEM_SAFE_FREE(op->customdata);
-
-  const float scale = RNA_float_get(op->ptr, "scale");
-
-  const bool set_frame_range = RNA_boolean_get(op->ptr, "set_frame_range");
 
   const bool read_mesh_uvs = RNA_boolean_get(op->ptr, "read_mesh_uvs");
   const bool read_mesh_colors = RNA_boolean_get(op->ptr, "read_mesh_colors");
   const bool read_mesh_attributes = RNA_boolean_get(op->ptr, "read_mesh_attributes");
 
-  char mesh_read_flag = MOD_MESHSEQ_READ_VERT | MOD_MESHSEQ_READ_POLY;
+  MeshSeqCacheModifierReadFlag mesh_read_flag = MOD_MESHSEQ_READ_VERT | MOD_MESHSEQ_READ_POLY;
   if (read_mesh_uvs) {
     mesh_read_flag |= MOD_MESHSEQ_READ_UV;
   }
@@ -493,170 +880,182 @@ static int wm_usd_import_exec(bContext *C, wmOperator *op)
     mesh_read_flag |= MOD_MESHSEQ_READ_ATTRIBUTES;
   }
 
-  const bool import_cameras = RNA_boolean_get(op->ptr, "import_cameras");
-  const bool import_curves = RNA_boolean_get(op->ptr, "import_curves");
-  const bool import_lights = RNA_boolean_get(op->ptr, "import_lights");
-  const bool import_materials = RNA_boolean_get(op->ptr, "import_materials");
-  const bool import_meshes = RNA_boolean_get(op->ptr, "import_meshes");
-  const bool import_volumes = RNA_boolean_get(op->ptr, "import_volumes");
-  const bool import_shapes = RNA_boolean_get(op->ptr, "import_shapes");
-  const bool import_skeletons = RNA_boolean_get(op->ptr, "import_skeletons");
-  const bool import_blendshapes = RNA_boolean_get(op->ptr, "import_blendshapes");
+  USDImportParams params{};
+  params.scale = RNA_float_get(op->ptr, "scale");
+  params.light_intensity_scale = RNA_float_get(op->ptr, "light_intensity_scale");
+  params.apply_unit_conversion_scale = RNA_boolean_get(op->ptr, "apply_unit_conversion_scale");
 
-  const bool import_subdiv = RNA_boolean_get(op->ptr, "import_subdiv");
-
-  const bool support_scene_instancing = RNA_boolean_get(op->ptr, "support_scene_instancing");
-
-  const bool import_visible_only = RNA_boolean_get(op->ptr, "import_visible_only");
-
-  const bool create_collection = RNA_boolean_get(op->ptr, "create_collection");
-
-  char *prim_path_mask = RNA_string_get_alloc(op->ptr, "prim_path_mask", nullptr, 0, nullptr);
-
-  const bool import_guide = RNA_boolean_get(op->ptr, "import_guide");
-  const bool import_proxy = RNA_boolean_get(op->ptr, "import_proxy");
-  const bool import_render = RNA_boolean_get(op->ptr, "import_render");
-
-  const bool import_all_materials = RNA_boolean_get(op->ptr, "import_all_materials");
-
-  const bool import_usd_preview = RNA_boolean_get(op->ptr, "import_usd_preview");
-  const bool set_material_blend = RNA_boolean_get(op->ptr, "set_material_blend");
-
-  const float light_intensity_scale = RNA_float_get(op->ptr, "light_intensity_scale");
-
-  const eUSDMtlNameCollisionMode mtl_name_collision_mode = eUSDMtlNameCollisionMode(
-      RNA_enum_get(op->ptr, "mtl_name_collision_mode"));
+  params.mesh_read_flag = mesh_read_flag;
+  params.set_frame_range = RNA_boolean_get(op->ptr, "set_frame_range");
 
   /* TODO(makowalski): Add support for sequences. */
-  const bool is_sequence = false;
-  int offset = 0;
-  int sequence_len = 1;
+  params.is_sequence = false;
+  params.sequence_len = 1;
+  params.offset = 0;
+  params.relative_path = RNA_boolean_get(op->ptr, "relative_path");
+
+  params.import_visible_only = RNA_boolean_get(op->ptr, "import_visible_only");
+  params.import_defined_only = RNA_boolean_get(op->ptr, "import_defined_only");
+
+  params.import_cameras = RNA_boolean_get(op->ptr, "import_cameras");
+  params.import_curves = RNA_boolean_get(op->ptr, "import_curves");
+  params.import_lights = RNA_boolean_get(op->ptr, "import_lights");
+  params.create_world_material = params.import_lights &&
+                                 RNA_boolean_get(op->ptr, "create_world_material");
+  params.import_materials = RNA_boolean_get(op->ptr, "import_materials");
+  params.import_all_materials = RNA_boolean_get(op->ptr, "import_all_materials");
+  params.import_meshes = RNA_boolean_get(op->ptr, "import_meshes");
+  params.import_points = RNA_boolean_get(op->ptr, "import_points");
+  params.import_subdivision = RNA_boolean_get(op->ptr, "import_subdivision");
+  params.import_volumes = RNA_boolean_get(op->ptr, "import_volumes");
+
+  params.create_collection = RNA_boolean_get(op->ptr, "create_collection");
+  params.support_scene_instancing = RNA_boolean_get(op->ptr, "support_scene_instancing");
+
+  params.import_shapes = RNA_boolean_get(op->ptr, "import_shapes");
+  params.import_skeletons = RNA_boolean_get(op->ptr, "import_skeletons");
+  params.import_blendshapes = RNA_boolean_get(op->ptr, "import_blendshapes");
+
+  params.validate_meshes = RNA_boolean_get(op->ptr, "validate_meshes");
+  params.merge_parent_xform = RNA_boolean_get(op->ptr, "merge_parent_xform");
+
+  params.import_guide = RNA_boolean_get(op->ptr, "import_guide");
+  params.import_proxy = RNA_boolean_get(op->ptr, "import_proxy");
+  params.import_render = RNA_boolean_get(op->ptr, "import_render");
+
+  params.import_usd_preview = RNA_boolean_get(op->ptr, "import_usd_preview");
+  params.set_material_blend = RNA_boolean_get(op->ptr, "set_material_blend");
+  params.mtl_purpose = RNA_enum_get<MtlPurpose>(op->ptr, "mtl_purpose");
+  params.mtl_name_collision_mode = RNA_enum_get<MtlNameCollisionMode>(op->ptr,
+                                                                      "mtl_name_collision_mode");
+  params.import_textures_mode = RNA_enum_get<TexImportMode>(op->ptr, "import_textures_mode");
+  params.tex_name_collision_mode = RNA_enum_get<TexNameCollisionMode>(op->ptr,
+                                                                      "tex_name_collision_mode");
+
+  params.property_import_mode = RNA_enum_get<PropertyImportMode>(op->ptr, "property_import_mode");
+
+  params.prim_path_mask = RNA_string_get(op->ptr, "prim_path_mask");
+
+  RNA_string_get(op->ptr, "import_textures_dir", params.import_textures_dir);
 
   /* Switch out of edit mode to avoid being stuck in it (#54326). */
-  Object *obedit = CTX_data_edit_object(C);
+  const Object *obedit = CTX_data_edit_object(C);
   if (obedit) {
-    blender::ed::object::mode_set(C, OB_MODE_EDIT);
+    ed::object::mode_set(C, OB_MODE_EDIT);
   }
-
-  const bool validate_meshes = false;
-  const bool use_instancing = false;
-
-  const eUSDTexImportMode import_textures_mode = eUSDTexImportMode(
-      RNA_enum_get(op->ptr, "import_textures_mode"));
-
-  char import_textures_dir[FILE_MAXDIR];
-  RNA_string_get(op->ptr, "import_textures_dir", import_textures_dir);
-
-  const eUSDTexNameCollisionMode tex_name_collision_mode = eUSDTexNameCollisionMode(
-      RNA_enum_get(op->ptr, "tex_name_collision_mode"));
-
-  USDImportParams params{};
-  params.scale = scale;
-  params.is_sequence = is_sequence;
-  params.set_frame_range = set_frame_range;
-  params.sequence_len = sequence_len;
-  params.offset = offset;
-  params.validate_meshes = validate_meshes;
-  params.mesh_read_flag = mesh_read_flag;
-  params.import_cameras = import_cameras;
-  params.import_curves = import_curves;
-  params.import_lights = import_lights;
-  params.import_materials = import_materials;
-  params.import_meshes = import_meshes;
-  params.import_volumes = import_volumes;
-  params.import_shapes = import_shapes;
-  params.import_skeletons = import_skeletons;
-  params.import_blendshapes = import_blendshapes;
-  params.prim_path_mask = prim_path_mask;
-  params.import_subdiv = import_subdiv;
-  params.support_scene_instancing = support_scene_instancing;
-  params.create_collection = create_collection;
-  params.import_guide = import_guide;
-  params.import_proxy = import_proxy;
-  params.import_render = import_render;
-  params.import_visible_only = import_visible_only;
-  params.use_instancing = use_instancing;
-  params.import_usd_preview = import_usd_preview;
-  params.set_material_blend = set_material_blend;
-  params.light_intensity_scale = light_intensity_scale;
-  params.mtl_name_collision_mode = mtl_name_collision_mode;
-  params.import_textures_mode = import_textures_mode;
-  params.tex_name_collision_mode = tex_name_collision_mode;
-  params.import_all_materials = import_all_materials;
-
-  STRNCPY(params.import_textures_dir, import_textures_dir);
 
   const bool ok = USD_import(C, filepath, &params, as_background_job, op->reports);
 
   return as_background_job || ok ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
 
-static void wm_usd_import_cancel(bContext * /*C*/, wmOperator *op)
+static void wm_usd_import_draw(bContext *C, wmOperator *op)
 {
-  free_operator_customdata(op);
-}
-
-static void wm_usd_import_draw(bContext * /*C*/, wmOperator *op)
-{
-  uiLayout *layout = op->layout;
+  ui::Layout &layout = *op->layout;
   PointerRNA *ptr = op->ptr;
 
-  uiLayoutSetPropSep(layout, true);
-  uiLayoutSetPropDecorate(layout, false);
-  uiLayout *box = uiLayoutBox(layout);
-  uiLayout *col = uiLayoutColumnWithHeading(box, true, IFACE_("Data Types"));
-  uiItemR(col, ptr, "import_cameras", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "import_curves", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "import_lights", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "import_materials", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "import_meshes", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "import_volumes", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "import_shapes", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "import_skeletons", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "import_blendshapes", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(box, ptr, "prim_path_mask", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(box, ptr, "scale", UI_ITEM_NONE, nullptr, ICON_NONE);
+  layout.use_property_split_set(true);
+  layout.use_property_decorate_set(false);
 
-  box = uiLayoutBox(layout);
-  col = uiLayoutColumnWithHeading(box, true, IFACE_("Mesh Data"));
-  uiItemR(col, ptr, "read_mesh_uvs", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "read_mesh_colors", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "read_mesh_attributes", UI_ITEM_NONE, nullptr, ICON_NONE);
-  col = uiLayoutColumnWithHeading(box, true, IFACE_("Include"));
-  uiItemR(col, ptr, "import_subdiv", UI_ITEM_NONE, IFACE_("Subdivision"), ICON_NONE);
-  uiItemR(col, ptr, "support_scene_instancing", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "import_visible_only", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "import_guide", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "import_proxy", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "import_render", UI_ITEM_NONE, nullptr, ICON_NONE);
+  if (ui::Layout *panel = layout.panel(C, "USD_import_general", false, IFACE_("General"))) {
+    ui::Layout *col = &panel->column(false);
 
-  col = uiLayoutColumnWithHeading(box, true, IFACE_("Options"));
-  uiItemR(col, ptr, "set_frame_range", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "relative_path", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "create_collection", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(box, ptr, "light_intensity_scale", UI_ITEM_NONE, nullptr, ICON_NONE);
+    col->prop(ptr, "prim_path_mask", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  box = uiLayoutBox(layout);
-  col = uiLayoutColumnWithHeading(box, true, IFACE_("Materials"));
-  uiItemR(col, ptr, "import_all_materials", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "import_usd_preview", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiLayoutSetEnabled(col, RNA_boolean_get(ptr, "import_materials"));
-  uiLayout *row = uiLayoutRow(col, true);
-  uiItemR(row, ptr, "set_material_blend", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiLayoutSetEnabled(row, RNA_boolean_get(ptr, "import_usd_preview"));
-  uiItemR(col, ptr, "mtl_name_collision_mode", UI_ITEM_NONE, nullptr, ICON_NONE);
+    ui::Layout &sub = col->column(true, IFACE_("Include"));
+    sub.prop(ptr, "import_visible_only", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    sub.prop(ptr, "import_defined_only", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  box = uiLayoutBox(layout);
-  col = uiLayoutColumn(box, true);
-  uiItemR(col, ptr, "import_textures_mode", UI_ITEM_NONE, nullptr, ICON_NONE);
-  bool copy_textures = RNA_enum_get(op->ptr, "import_textures_mode") == USD_TEX_IMPORT_COPY;
-  row = uiLayoutRow(col, true);
-  uiItemR(row, ptr, "import_textures_dir", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiLayoutSetEnabled(row, copy_textures);
-  row = uiLayoutRow(col, true);
-  uiItemR(row, ptr, "tex_name_collision_mode", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiLayoutSetEnabled(row, copy_textures);
-  uiLayoutSetEnabled(col, RNA_boolean_get(ptr, "import_materials"));
+    col = &panel->column(false);
+    col->prop(ptr, "set_frame_range", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col->prop(ptr, "create_collection", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col->prop(ptr, "relative_path", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+    col->prop(ptr, "apply_unit_conversion_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col->prop(ptr, "scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col->prop(ptr, "light_intensity_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col->prop(ptr, "property_import_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+
+  if (ui::Layout *panel = layout.panel(C, "USD_import_types", false, IFACE_("Object Types"))) {
+    ui::Layout &obj_col = panel->column(false);
+    obj_col.prop(ptr, "import_cameras", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    obj_col.prop(ptr, "import_curves", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    obj_col.prop(ptr, "import_lights", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+    ui::Layout &row = obj_col.row(true);
+    row.prop(ptr, "create_world_material", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    const bool import_lights = RNA_boolean_get(ptr, "import_lights");
+    row.active_set(import_lights);
+
+    obj_col.prop(ptr, "import_materials", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    obj_col.prop(ptr, "import_meshes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    obj_col.prop(ptr, "import_volumes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    obj_col.prop(ptr, "import_points", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    obj_col.prop(ptr, "import_shapes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+    ui::Layout &disp_col = panel->column(true, IFACE_("Display Purpose"));
+    disp_col.prop(ptr, "import_render", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    disp_col.prop(ptr, "import_proxy", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    disp_col.prop(ptr, "import_guide", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+    ui::Layout &mtl_col = panel->column(true, IFACE_("Material Purpose"));
+    mtl_col.prop(ptr, "mtl_purpose", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+
+  if (ui::Layout *panel = layout.panel(C, "USD_import_geometry", true, IFACE_("Geometry"))) {
+    ui::Layout *col = &panel->column(false);
+    col->prop(ptr, "read_mesh_uvs", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col->prop(ptr, "read_mesh_colors", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col->prop(ptr, "read_mesh_attributes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col->prop(ptr, "import_subdivision", UI_ITEM_NONE, IFACE_("Subdivision"), ICON_NONE);
+
+    col = &panel->column(false);
+    col->prop(ptr, "validate_meshes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col->prop(ptr, "merge_parent_xform", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+
+  if (ui::Layout *panel = layout.panel(C, "USD_import_rigging", true, IFACE_("Rigging"))) {
+    ui::Layout &col = panel->column(false);
+    col.prop(ptr, "import_blendshapes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "import_skeletons", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+
+  if (ui::Layout *panel = layout.panel(C, "USD_import_material", true, IFACE_("Materials"))) {
+    ui::Layout &col = panel->column(false);
+
+    col.prop(ptr, "import_all_materials", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.prop(ptr, "import_usd_preview", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col.enabled_set(RNA_boolean_get(ptr, "import_materials"));
+
+    ui::Layout &row = col.row(true);
+    row.prop(ptr, "set_material_blend", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    row.enabled_set(RNA_boolean_get(ptr, "import_usd_preview"));
+    col.prop(ptr, "mtl_name_collision_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+
+  if (ui::Layout *panel = layout.panel(C, "USD_import_texture", true, IFACE_("Textures"))) {
+    ui::Layout &col = panel->column(false);
+
+    col.prop(ptr, "import_textures_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    const bool copy_textures = RNA_enum_get<TexImportMode>(op->ptr, "import_textures_mode") ==
+                               TexImportMode::Copy;
+
+    ui::Layout *row = &col.row(true);
+    row->prop(ptr, "import_textures_dir", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    row->enabled_set(copy_textures);
+    row = &col.row(true);
+    row->prop(ptr, "tex_name_collision_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    row->enabled_set(copy_textures);
+    col.enabled_set(RNA_boolean_get(ptr, "import_materials"));
+  }
+
+  if (ui::Layout *panel = layout.panel(
+          C, "USD_import_instancing", true, IFACE_("Particles and Instancing")))
+  {
+    ui::Layout &col = panel->column(false);
+    col.prop(ptr, "support_scene_instancing", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
 }
 
 void WM_OT_usd_import(wmOperatorType *ot)
@@ -667,7 +1066,6 @@ void WM_OT_usd_import(wmOperatorType *ot)
 
   ot->invoke = wm_usd_import_invoke;
   ot->exec = wm_usd_import_exec;
-  ot->cancel = wm_usd_import_cancel;
   ot->poll = WM_operator_winactive;
   ot->ui = wm_usd_import_draw;
 
@@ -707,12 +1105,13 @@ void WM_OT_usd_import(wmOperatorType *ot)
   RNA_def_boolean(ot->srna, "import_materials", true, "Materials", "");
   RNA_def_boolean(ot->srna, "import_meshes", true, "Meshes", "");
   RNA_def_boolean(ot->srna, "import_volumes", true, "Volumes", "");
-  RNA_def_boolean(ot->srna, "import_shapes", true, "Shapes", "");
-  RNA_def_boolean(ot->srna, "import_skeletons", true, "Skeletons", "");
-  RNA_def_boolean(ot->srna, "import_blendshapes", true, "Blend Shapes", "");
+  RNA_def_boolean(ot->srna, "import_shapes", true, "USD Shapes", "");
+  RNA_def_boolean(ot->srna, "import_skeletons", true, "Armatures", "");
+  RNA_def_boolean(ot->srna, "import_blendshapes", true, "Shape Keys", "");
+  RNA_def_boolean(ot->srna, "import_points", true, "Point Clouds", "");
 
   RNA_def_boolean(ot->srna,
-                  "import_subdiv",
+                  "import_subdivision",
                   false,
                   "Import Subdivision Scheme",
                   "Create subdivision surface modifiers based on the USD "
@@ -759,7 +1158,7 @@ void WM_OT_usd_import(wmOperatorType *ot)
 
   RNA_def_boolean(ot->srna, "import_guide", false, "Guide", "Import guide geometry");
 
-  RNA_def_boolean(ot->srna, "import_proxy", true, "Proxy", "Import proxy geometry");
+  RNA_def_boolean(ot->srna, "import_proxy", false, "Proxy", "Import proxy geometry");
 
   RNA_def_boolean(ot->srna, "import_render", true, "Render", "Import final render geometry");
 
@@ -795,18 +1194,27 @@ void WM_OT_usd_import(wmOperatorType *ot)
                 0.0001f,
                 1000.0f);
 
+  RNA_def_enum(ot->srna,
+               "mtl_purpose",
+               rna_enum_usd_mtl_purpose_items,
+               int(MtlPurpose::Full),
+               "Material Purpose",
+               "Attempt to import materials with the given purpose. "
+               "If no material with this purpose is bound to the primitive, "
+               "fall back on loading any other bound material");
+
   RNA_def_enum(
       ot->srna,
       "mtl_name_collision_mode",
       rna_enum_usd_mtl_name_collision_mode_items,
-      USD_MTL_NAME_COLLISION_MAKE_UNIQUE,
+      int(MtlNameCollisionMode::MakeUnique),
       "Material Name Collision",
       "Behavior when the name of an imported material conflicts with an existing material");
 
   RNA_def_enum(ot->srna,
                "import_textures_mode",
                rna_enum_usd_tex_import_mode_items,
-               USD_TEX_IMPORT_PACK,
+               int(TexImportMode::Pack),
                "Import Textures",
                "Behavior when importing textures from a USDZ archive");
 
@@ -821,22 +1229,68 @@ void WM_OT_usd_import(wmOperatorType *ot)
       ot->srna,
       "tex_name_collision_mode",
       rna_enum_usd_tex_name_collision_mode_items,
-      USD_TEX_NAME_COLLISION_USE_EXISTING,
+      int(TexNameCollisionMode::UseExisting),
       "File Name Collision",
       "Behavior when the name of an imported texture file conflicts with an existing file");
+
+  RNA_def_enum(ot->srna,
+               "property_import_mode",
+               rna_enum_usd_property_import_mode_items,
+               int(PropertyImportMode::All),
+               "Custom Properties",
+               "Behavior when importing USD attributes as Blender custom properties");
+
+  RNA_def_boolean(
+      ot->srna,
+      "validate_meshes",
+      false,
+      "Validate Meshes",
+      "Ensure the data is valid "
+      "(when disabled, data may be imported which causes crashes displaying or editing)");
+
+  RNA_def_boolean(ot->srna,
+                  "create_world_material",
+                  true,
+                  "World Dome Light",
+                  "Convert the first discovered USD dome light to a world background shader");
+
+  RNA_def_boolean(ot->srna,
+                  "import_defined_only",
+                  true,
+                  "Defined Primitives Only",
+                  "Import only defined USD primitives. When disabled this allows importing USD "
+                  "primitives which are not defined, such as those with an override specifier");
+
+  RNA_def_boolean(ot->srna,
+                  "merge_parent_xform",
+                  true,
+                  "Merge parent Xform",
+                  "Allow USD primitives to merge with their Xform parent "
+                  "if they are the only child in the hierarchy");
+
+  RNA_def_boolean(
+      ot->srna,
+      "apply_unit_conversion_scale",
+      true,
+      "Apply Unit Conversion Scale",
+      "Scale the scene objects by the USD stage's meters per unit value. "
+      "This scaling is applied in addition to the value specified in the Scale option");
 }
 
-namespace blender::ed::io {
+namespace ed::io {
 void usd_file_handler_add()
 {
-  auto fh = std::make_unique<blender::bke::FileHandlerType>();
-  STRNCPY(fh->idname, "IO_FH_usd");
-  STRNCPY(fh->import_operator, "WM_OT_usd_import");
-  STRNCPY(fh->label, "Universal Scene Description");
-  STRNCPY(fh->file_extensions_str, ".usd;.usda;.usdc;.usdz");
+  auto fh = std::make_unique<bke::FileHandlerType>();
+  STRNCPY_UTF8(fh->idname, "IO_FH_usd");
+  STRNCPY_UTF8(fh->import_operator, "WM_OT_usd_import");
+  STRNCPY_UTF8(fh->export_operator, "WM_OT_usd_export");
+  STRNCPY_UTF8(fh->label, "Universal Scene Description");
+  STRNCPY_UTF8(fh->file_extensions_str, ".usd;.usda;.usdc;.usdz");
   fh->poll_drop = poll_file_object_drop;
+  fh->collection_import_enabled = true;
   bke::file_handler_add(std::move(fh));
 }
-}  // namespace blender::ed::io
+}  // namespace ed::io
+}  // namespace blender
 
 #endif /* WITH_USD */

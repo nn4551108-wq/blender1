@@ -11,13 +11,8 @@ CCL_NAMESPACE_BEGIN
  *
  * Shared memory requirement is `sizeof(int) * (number_of_warps + 1)`. */
 
+#include "kernel/device/gpu/block_sizes.h"
 #include "util/atomic.h"
-
-#ifdef __HIP__
-#  define GPU_PARALLEL_ACTIVE_INDEX_DEFAULT_BLOCK_SIZE 1024
-#else
-#  define GPU_PARALLEL_ACTIVE_INDEX_DEFAULT_BLOCK_SIZE 512
-#endif
 
 /* TODO: abstract more device differences, define `ccl_gpu_local_syncthreads`,
  * `ccl_gpu_thread_warp`, `ccl_gpu_warp_index`, `ccl_gpu_num_warps` for all devices
@@ -31,22 +26,12 @@ void gpu_parallel_active_index_array_impl(const uint num_states,
                                           ccl_global int *ccl_restrict num_indices,
                                           IsActiveOp is_active_op)
 {
-#  ifdef WITH_ONEAPI_SYCL_HOST_TASK
-  int write_index = 0;
-  for (int state_index = 0; state_index < num_states; state_index++) {
-    if (is_active_op(state_index))
-      indices[write_index++] = state_index;
-  }
-  *num_indices = write_index;
-  return;
-#  endif /* WITH_ONEAPI_SYCL_HOST_TASK */
-
-  const sycl::nd_item<1> &item_id = sycl::ext::oneapi::experimental::this_nd_item<1>();
+  const sycl::nd_item<1> &item_id = sycl::ext::oneapi::this_work_item::get_nd_item<1>();
   const uint blocksize = item_id.get_local_range(0);
 
   sycl::multi_ptr<int[GPU_PARALLEL_ACTIVE_INDEX_DEFAULT_BLOCK_SIZE + 1],
                   sycl::access::address_space::local_space>
-      ptr = sycl::ext::oneapi::group_local_memory<
+      ptr = sycl::ext::oneapi::group_local_memory_for_overwrite<
           int[GPU_PARALLEL_ACTIVE_INDEX_DEFAULT_BLOCK_SIZE + 1]>(item_id.get_group());
   int *warp_offset = *ptr;
 
@@ -70,20 +55,19 @@ void gpu_parallel_active_index_array_impl(const uint num_states,
 template<typename IsActiveOp>
 __device__
 #  endif
-    void
-    gpu_parallel_active_index_array_impl(const uint num_states,
-                                         ccl_global int *indices,
-                                         ccl_global int *num_indices,
+    void gpu_parallel_active_index_array_impl(const uint num_states,
+                                              ccl_global int *indices,
+                                              ccl_global int *num_indices,
 #  ifdef __KERNEL_METAL__
-                                         const uint is_active,
-                                         const uint blocksize,
-                                         const int thread_index,
-                                         const uint state_index,
-                                         const int ccl_gpu_warp_size,
-                                         const int thread_warp,
-                                         const int warp_index,
-                                         const int num_warps,
-                                         threadgroup int *warp_offset)
+                                              const uint is_active,
+                                              const uint blocksize,
+                                              const int thread_index,
+                                              const uint state_index,
+                                              const int ccl_gpu_warp_size,
+                                              const int thread_warp,
+                                              const int warp_index,
+                                              const int num_warps,
+                                              threadgroup int *warp_offset)
 {
 #  else
                                           IsActiveOp is_active_op)
@@ -180,15 +164,9 @@ __device__
                                          simd_group_index, \
                                          num_simd_groups, \
                                          (threadgroup int *)threadgroup_array)
-#elif defined(__KERNEL_ONEAPI__)
-
-#  define gpu_parallel_active_index_array(num_states, indices, num_indices, is_active_op) \
-    gpu_parallel_active_index_array_impl(num_states, indices, num_indices, is_active_op)
-
 #else
 
-#  define gpu_parallel_active_index_array(num_states, indices, num_indices, is_active_op) \
-    gpu_parallel_active_index_array_impl(num_states, indices, num_indices, is_active_op)
+#  define gpu_parallel_active_index_array gpu_parallel_active_index_array_impl
 
 #endif
 

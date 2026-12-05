@@ -13,7 +13,6 @@
 
 #include "BLI_generic_array.hh"
 #include "BLI_generic_span.hh"
-#include "BLI_timeit.hh"
 #include "BLI_virtual_array.hh"
 
 namespace blender {
@@ -46,11 +45,10 @@ class GVArrayImpl {
 
   virtual CommonVArrayInfo common_info() const;
 
-  virtual void materialize(const IndexMask &mask, void *dst) const;
-  virtual void materialize_to_uninitialized(const IndexMask &mask, void *dst) const;
-
-  virtual void materialize_compressed(const IndexMask &mask, void *dst) const;
-  virtual void materialize_compressed_to_uninitialized(const IndexMask &mask, void *dst) const;
+  virtual void materialize(const IndexMask &mask, void *dst, bool dst_is_uninitialized) const;
+  virtual void materialize_compressed(const IndexMask &mask,
+                                      void *dst,
+                                      bool dst_is_uninitialized) const;
 
   virtual bool try_assign_VArray(void *varray) const;
 };
@@ -75,14 +73,14 @@ class GVMutableArrayImpl : public GVArrayImpl {
 /** \name #GVArray and #GVMutableArray
  * \{ */
 
-namespace detail {
+namespace blenlib_detail {
 struct GVArrayAnyExtraInfo {
   const GVArrayImpl *(*get_varray)(const void *buffer) =
       [](const void * /*buffer*/) -> const GVArrayImpl * { return nullptr; };
 
   template<typename StorageT> static constexpr GVArrayAnyExtraInfo get();
 };
-}  // namespace detail
+}  // namespace blenlib_detail
 
 class GVMutableArray;
 
@@ -92,29 +90,13 @@ class GVMutableArray;
  */
 class GVArrayCommon {
  protected:
-  /**
-   * See #VArrayCommon for more information. The inline buffer is a bit larger here, because
-   * generic virtual array implementations often require a bit more space than typed ones.
-   */
-  using Storage = Any<detail::GVArrayAnyExtraInfo, 40, 8>;
+  AnyDerived<const GVArrayImpl, 40> impl_;
 
-  const GVArrayImpl *impl_ = nullptr;
-  Storage storage_;
-
- protected:
   GVArrayCommon() = default;
-  GVArrayCommon(const GVArrayCommon &other);
-  GVArrayCommon(GVArrayCommon &&other) noexcept;
   GVArrayCommon(const GVArrayImpl *impl);
   GVArrayCommon(std::shared_ptr<const GVArrayImpl> impl);
-  ~GVArrayCommon();
 
   template<typename ImplT, typename... Args> void emplace(Args &&...args);
-
-  void copy_from(const GVArrayCommon &other);
-  void move_from(GVArrayCommon &&other) noexcept;
-
-  const GVArrayImpl *impl_from_storage() const;
 
  public:
   const CPPType &type() const;
@@ -180,8 +162,6 @@ class GVArray : public GVArrayCommon {
  public:
   GVArray() = default;
 
-  GVArray(const GVArray &other);
-  GVArray(GVArray &&other) noexcept;
   GVArray(const GVArrayImpl *impl);
   GVArray(std::shared_ptr<const GVArrayImpl> impl);
 
@@ -190,25 +170,28 @@ class GVArray : public GVArrayCommon {
   GVArray(varray_tag::single /*tag*/, const CPPType &type, int64_t size, const void *value);
 
   template<typename T> GVArray(const VArray<T> &varray);
+  template<typename T> GVArray(VArray<T> &&varray);
   template<typename T> VArray<T> typed() const;
 
-  template<typename ImplT, typename... Args> static GVArray For(Args &&...args);
+  template<typename ImplT, typename... Args> static GVArray from(Args &&...args);
 
-  static GVArray ForSingle(const CPPType &type, int64_t size, const void *value);
-  static GVArray ForSingleRef(const CPPType &type, int64_t size, const void *value);
-  static GVArray ForSingleDefault(const CPPType &type, int64_t size);
-  static GVArray ForSpan(GSpan span);
-  static GVArray ForGArray(GArray<> array);
-  static GVArray ForEmpty(const CPPType &type);
+  static GVArray from_single(const CPPType &type, int64_t size, const void *value);
+  static GVArray from_single_ref(const CPPType &type, int64_t size, const void *value);
+  static GVArray from_single_default(const CPPType &type, int64_t size);
+  static GVArray from_span(GSpan span);
+  static GVArray from_garray(GArray<> array);
+  static GVArray from_empty(const CPPType &type);
+  template<typename GetToUninitFn>
+  static GVArray from_func(const CPPType &type, int64_t size, GetToUninitFn &&get_to_uninit);
+  static GVArray from_std_func(const CPPType &type,
+                               int64_t size,
+                               std::function<void(int64_t index, void *r_value)> get_to_uninit);
 
   GVArray slice(IndexRange slice) const;
 
-  GVArray &operator=(const GVArray &other);
-  GVArray &operator=(GVArray &&other) noexcept;
-
   const GVArrayImpl *get_implementation() const
   {
-    return impl_;
+    return impl_.get();
   }
 };
 
@@ -216,23 +199,18 @@ class GVArray : public GVArrayCommon {
 class GVMutableArray : public GVArrayCommon {
  public:
   GVMutableArray() = default;
-  GVMutableArray(const GVMutableArray &other);
-  GVMutableArray(GVMutableArray &&other) noexcept;
   GVMutableArray(GVMutableArrayImpl *impl);
   GVMutableArray(std::shared_ptr<GVMutableArrayImpl> impl);
 
   template<typename T> GVMutableArray(const VMutableArray<T> &varray);
   template<typename T> VMutableArray<T> typed() const;
 
-  template<typename ImplT, typename... Args> static GVMutableArray For(Args &&...args);
+  template<typename ImplT, typename... Args> static GVMutableArray from(Args &&...args);
 
-  static GVMutableArray ForSpan(GMutableSpan span);
+  static GVMutableArray from_span(GMutableSpan span);
 
   operator GVArray() const &;
   operator GVArray() && noexcept;
-
-  GVMutableArray &operator=(const GVMutableArray &other);
-  GVMutableArray &operator=(GVMutableArray &&other) noexcept;
 
   GMutableSpan get_internal_span() const;
 
@@ -269,6 +247,7 @@ class GVArraySpan : public GSpan {
  public:
   GVArraySpan();
   GVArraySpan(GVArray varray);
+  template<typename T> GVArraySpan(VArray<T> varray) : GVArraySpan(GVArray(varray)) {}
   GVArraySpan(GVArraySpan &&other);
   ~GVArraySpan();
   GVArraySpan &operator=(GVArraySpan &&other);
@@ -323,31 +302,24 @@ template<typename T> class GVArrayImpl_For_VArray : public GVArrayImpl {
     new (r_value) T(varray_[index]);
   }
 
-  void materialize(const IndexMask &mask, void *dst) const override
+  void materialize(const IndexMask &mask,
+                   void *dst,
+                   const bool dst_is_uninitialized) const override
   {
-    varray_.materialize(mask, MutableSpan(static_cast<T *>(dst), mask.min_array_size()));
+    varray_.get_implementation()->materialize(mask, static_cast<T *>(dst), dst_is_uninitialized);
   }
 
-  void materialize_to_uninitialized(const IndexMask &mask, void *dst) const override
+  void materialize_compressed(const IndexMask &mask,
+                              void *dst,
+                              const bool dst_is_uninitialized) const override
   {
-    varray_.materialize_to_uninitialized(
-        mask, MutableSpan(static_cast<T *>(dst), mask.min_array_size()));
-  }
-
-  void materialize_compressed(const IndexMask &mask, void *dst) const override
-  {
-    varray_.materialize_compressed(mask, MutableSpan(static_cast<T *>(dst), mask.size()));
-  }
-
-  void materialize_compressed_to_uninitialized(const IndexMask &mask, void *dst) const override
-  {
-    varray_.materialize_compressed_to_uninitialized(
-        mask, MutableSpan(static_cast<T *>(dst), mask.size()));
+    varray_.get_implementation()->materialize_compressed(
+        mask, static_cast<T *>(dst), dst_is_uninitialized);
   }
 
   bool try_assign_VArray(void *varray) const override
   {
-    *(VArray<T> *)varray = varray_;
+    *static_cast<VArray<T> *>(varray) = varray_;
     return true;
   }
 
@@ -388,24 +360,16 @@ template<typename T> class VArrayImpl_For_GVArray : public VArrayImpl<T> {
     return true;
   }
 
-  void materialize(const IndexMask &mask, T *dst) const override
+  void materialize(const IndexMask &mask, T *dst, const bool dst_is_uninitialized) const override
   {
-    varray_.materialize(mask, dst);
+    varray_.get_implementation()->materialize(mask, dst, dst_is_uninitialized);
   }
 
-  void materialize_to_uninitialized(const IndexMask &mask, T *dst) const override
+  void materialize_compressed(const IndexMask &mask,
+                              T *dst,
+                              const bool dst_is_uninitialized) const override
   {
-    varray_.materialize_to_uninitialized(mask, dst);
-  }
-
-  void materialize_compressed(const IndexMask &mask, T *dst) const override
-  {
-    varray_.materialize_compressed(mask, dst);
-  }
-
-  void materialize_compressed_to_uninitialized(const IndexMask &mask, T *dst) const override
-  {
-    varray_.materialize_compressed_to_uninitialized(mask, dst);
+    varray_.get_implementation()->materialize_compressed(mask, dst, dst_is_uninitialized);
   }
 };
 
@@ -423,7 +387,15 @@ template<typename T> class GVMutableArrayImpl_For_VMutableArray : public GVMutab
  protected:
   void get(const int64_t index, void *r_value) const override
   {
+/* Quiet false-positive warning in GCC. */
+#if defined(__GNUC__) && !defined(__clang__)
+#  pragma GCC diagnostic push
+#  pragma GCC diagnostic ignored "-Warray-bounds"
+#endif
     *static_cast<T *>(r_value) = varray_[index];
+#if defined(__GNUC__) && !defined(__clang__)
+#  pragma GCC diagnostic pop
+#endif
   }
 
   void get_to_uninitialized(const int64_t index, void *r_value) const override
@@ -438,15 +410,23 @@ template<typename T> class GVMutableArrayImpl_For_VMutableArray : public GVMutab
 
   void set_by_copy(const int64_t index, const void *value) override
   {
-    const T &value_ = *(const T *)value;
+    const T &value_ = *static_cast<const T *>(value);
     varray_.set(index, value_);
   }
 
   void set_by_relocate(const int64_t index, void *value) override
   {
+/* Quiet false-positive warning in GCC. */
+#if defined(__GNUC__) && !defined(__clang__)
+#  pragma GCC diagnostic push
+#  pragma GCC diagnostic ignored "-Warray-bounds"
+#endif
     T &value_ = *static_cast<T *>(value);
     varray_.set(index, std::move(value_));
     value_.~T();
+#if defined(__GNUC__) && !defined(__clang__)
+#  pragma GCC diagnostic pop
+#endif
   }
 
   void set_by_move(const int64_t index, void *value) override
@@ -460,37 +440,30 @@ template<typename T> class GVMutableArrayImpl_For_VMutableArray : public GVMutab
     varray_.set_all(Span(static_cast<const T *>(src), size_));
   }
 
-  void materialize(const IndexMask &mask, void *dst) const override
+  void materialize(const IndexMask &mask,
+                   void *dst,
+                   const bool dst_is_uninitialized) const override
   {
-    varray_.materialize(mask, MutableSpan(static_cast<T *>(dst), mask.min_array_size()));
+    varray_.get_implementation()->materialize(mask, static_cast<T *>(dst), dst_is_uninitialized);
   }
 
-  void materialize_to_uninitialized(const IndexMask &mask, void *dst) const override
+  void materialize_compressed(const IndexMask &mask,
+                              void *dst,
+                              const bool dst_is_uninitialized) const override
   {
-    varray_.materialize_to_uninitialized(
-        mask, MutableSpan(static_cast<T *>(dst), mask.min_array_size()));
-  }
-
-  void materialize_compressed(const IndexMask &mask, void *dst) const override
-  {
-    varray_.materialize_compressed(mask, MutableSpan(static_cast<T *>(dst), mask.size()));
-  }
-
-  void materialize_compressed_to_uninitialized(const IndexMask &mask, void *dst) const override
-  {
-    varray_.materialize_compressed_to_uninitialized(
-        mask, MutableSpan(static_cast<T *>(dst), mask.size()));
+    varray_.get_implementation()->materialize_compressed(
+        mask, static_cast<T *>(dst), dst_is_uninitialized);
   }
 
   bool try_assign_VArray(void *varray) const override
   {
-    *(VArray<T> *)varray = varray_;
+    *static_cast<VArray<T> *>(varray) = varray_;
     return true;
   }
 
   bool try_assign_VMutableArray(void *varray) const override
   {
-    *(VMutableArray<T> *)varray = varray_;
+    *static_cast<VMutableArray<T> *>(varray) = varray_;
     return true;
   }
 };
@@ -538,24 +511,16 @@ template<typename T> class VMutableArrayImpl_For_GVMutableArray : public VMutabl
     return true;
   }
 
-  void materialize(const IndexMask &mask, T *dst) const override
+  void materialize(const IndexMask &mask, T *dst, const bool dst_is_uninitialized) const override
   {
-    varray_.materialize(mask, dst);
+    varray_.get_implementation()->materialize(mask, dst, dst_is_uninitialized);
   }
 
-  void materialize_to_uninitialized(const IndexMask &mask, T *dst) const override
+  void materialize_compressed(const IndexMask &mask,
+                              T *dst,
+                              const bool dst_is_uninitialized) const override
   {
-    varray_.materialize_to_uninitialized(mask, dst);
-  }
-
-  void materialize_compressed(const IndexMask &mask, T *dst) const override
-  {
-    varray_.materialize_compressed(mask, dst);
-  }
-
-  void materialize_compressed_to_uninitialized(const IndexMask &mask, T *dst) const override
-  {
-    varray_.materialize_compressed_to_uninitialized(mask, dst);
+    varray_.get_implementation()->materialize_compressed(mask, dst, dst_is_uninitialized);
   }
 };
 
@@ -574,13 +539,13 @@ class GVArrayImpl_For_GSpan : public GVMutableArrayImpl {
   GVArrayImpl_For_GSpan(const GMutableSpan span)
       : GVMutableArrayImpl(span.type(), span.size()),
         data_(span.data()),
-        element_size_(span.type().size())
+        element_size_(span.type().size)
   {
   }
 
  protected:
   GVArrayImpl_For_GSpan(const CPPType &type, int64_t size)
-      : GVMutableArrayImpl(type, size), element_size_(type.size())
+      : GVMutableArrayImpl(type, size), element_size_(type.size)
   {
   }
 
@@ -594,12 +559,11 @@ class GVArrayImpl_For_GSpan : public GVMutableArrayImpl {
 
   CommonVArrayInfo common_info() const override;
 
-  virtual void materialize(const IndexMask &mask, void *dst) const override;
-  virtual void materialize_to_uninitialized(const IndexMask &mask, void *dst) const override;
+  void materialize(const IndexMask &mask, void *dst, bool dst_is_uninitialized) const override;
 
-  virtual void materialize_compressed(const IndexMask &mask, void *dst) const override;
-  virtual void materialize_compressed_to_uninitialized(const IndexMask &mask,
-                                                       void *dst) const override;
+  void materialize_compressed(const IndexMask &mask,
+                              void *dst,
+                              bool dst_is_uninitialized) const override;
 };
 
 class GVArrayImpl_For_GSpan_final final : public GVArrayImpl_For_GSpan {
@@ -636,10 +600,10 @@ class GVArrayImpl_For_SingleValueRef : public GVArrayImpl {
   void get(const int64_t index, void *r_value) const override;
   void get_to_uninitialized(const int64_t index, void *r_value) const override;
   CommonVArrayInfo common_info() const override;
-  void materialize(const IndexMask &mask, void *dst) const override;
-  void materialize_to_uninitialized(const IndexMask &mask, void *dst) const override;
-  void materialize_compressed(const IndexMask &mask, void *dst) const override;
-  void materialize_compressed_to_uninitialized(const IndexMask &mask, void *dst) const override;
+  void materialize(const IndexMask &mask, void *dst, bool dst_is_uninitialized) const override;
+  void materialize_compressed(const IndexMask &mask,
+                              void *dst,
+                              bool dst_is_uninitialized) const override;
 };
 
 class GVArrayImpl_For_SingleValueRef_final final : public GVArrayImpl_For_SingleValueRef {
@@ -652,6 +616,36 @@ class GVArrayImpl_For_SingleValueRef_final final : public GVArrayImpl_For_Single
 
 template<>
 inline constexpr bool is_trivial_extended_v<GVArrayImpl_For_SingleValueRef_final> = true;
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name #GVArrayImpl_For_Func.
+ * \{ */
+
+template<typename GetToUninitFn> class GVArrayImpl_For_Func final : public GVArrayImpl {
+ private:
+  GetToUninitFn get_to_uninit_;
+
+ public:
+  GVArrayImpl_For_Func(const CPPType &type, const int64_t size, GetToUninitFn get_to_uninit)
+      : GVArrayImpl(type, size), get_to_uninit_(std::move(get_to_uninit))
+  {
+  }
+
+  void get(const int64_t index, void *r_value) const override
+  {
+    if (!type_->is_trivially_destructible) {
+      type_->destruct(r_value);
+    }
+    return get_to_uninit_(index, r_value);
+  }
+
+  void get_to_uninitialized(const int64_t index, void *r_value) const override
+  {
+    return get_to_uninit_(index, r_value);
+  }
+};
 
 /** \} */
 
@@ -711,7 +705,12 @@ inline bool GVMutableArray::try_assign_VMutableArray(VMutableArray<T> &varray) c
 
 inline GVMutableArrayImpl *GVMutableArray::get_impl() const
 {
-  return const_cast<GVMutableArrayImpl *>(static_cast<const GVMutableArrayImpl *>(impl_));
+  return const_cast<GVMutableArrayImpl *>(static_cast<const GVMutableArrayImpl *>(impl_.get()));
+}
+
+inline GVMutableArrayImpl *GVMutableArray::get_implementation() const
+{
+  return this->get_impl();
 }
 
 /** \} */
@@ -722,15 +721,7 @@ inline GVMutableArrayImpl *GVMutableArray::get_impl() const
 
 template<typename ImplT, typename... Args> inline void GVArrayCommon::emplace(Args &&...args)
 {
-  static_assert(std::is_base_of_v<GVArrayImpl, ImplT>);
-  if constexpr (std::is_copy_constructible_v<ImplT> && Storage::template is_inline_v<ImplT>) {
-    impl_ = &storage_.template emplace<ImplT>(std::forward<Args>(args)...);
-  }
-  else {
-    std::shared_ptr<const GVArrayImpl> ptr = std::make_shared<ImplT>(std::forward<Args>(args)...);
-    impl_ = &*ptr;
-    storage_ = std::move(ptr);
-  }
+  impl_.emplace<ImplT>(std::forward<Args>(args)...);
 }
 
 /* Copies the value at the given index into the provided storage. The `r_value` pointer is
@@ -773,7 +764,7 @@ inline const CPPType &GVArrayCommon::type() const
 
 inline GVArrayCommon::operator bool() const
 {
-  return impl_ != nullptr;
+  return impl_;
 }
 
 inline CommonVArrayInfo GVArrayCommon::common_info() const
@@ -783,7 +774,7 @@ inline CommonVArrayInfo GVArrayCommon::common_info() const
 
 inline int64_t GVArrayCommon::size() const
 {
-  if (impl_ == nullptr) {
+  if (!impl_) {
     return 0;
   }
   return impl_->size();
@@ -795,28 +786,6 @@ inline bool GVArrayCommon::is_empty() const
 }
 
 /** \} */
-
-/** To be used with #call_with_devirtualized_parameters. */
-template<typename T, bool UseSingle, bool UseSpan> struct GVArrayDevirtualizer {
-  const GVArrayImpl &varray_impl;
-
-  template<typename Fn> bool devirtualize(const Fn &fn) const
-  {
-    const CommonVArrayInfo info = this->varray_impl.common_info();
-    const int64_t size = this->varray_impl.size();
-    if constexpr (UseSingle) {
-      if (info.type == CommonVArrayInfo::Type::Single) {
-        return fn(SingleAsSpan<T>(*static_cast<const T *>(info.data), size));
-      }
-    }
-    if constexpr (UseSpan) {
-      if (info.type == CommonVArrayInfo::Type::Span) {
-        return fn(Span<T>(static_cast<const T *>(info.data), size));
-      }
-    }
-    return false;
-  }
-};
 
 /* -------------------------------------------------------------------- */
 /** \name Inline methods for #GVArray.
@@ -838,7 +807,7 @@ inline GVArray::GVArray(varray_tag::single_ref /*tag*/,
   this->emplace<GVArrayImpl_For_SingleValueRef_final>(type, size, value);
 }
 
-namespace detail {
+namespace blenlib_detail {
 template<typename StorageT> constexpr GVArrayAnyExtraInfo GVArrayAnyExtraInfo::get()
 {
   static_assert(std::is_base_of_v<GVArrayImpl, StorageT> ||
@@ -846,23 +815,23 @@ template<typename StorageT> constexpr GVArrayAnyExtraInfo GVArrayAnyExtraInfo::g
 
   if constexpr (std::is_base_of_v<GVArrayImpl, StorageT>) {
     return {[](const void *buffer) {
-      return static_cast<const GVArrayImpl *>((const StorageT *)buffer);
+      return static_cast<const GVArrayImpl *>(static_cast<const StorageT *>(buffer));
     }};
   }
   else if constexpr (std::is_same_v<StorageT, const GVArrayImpl *>) {
-    return {[](const void *buffer) { return *(const StorageT *)buffer; }};
+    return {[](const void *buffer) { return *static_cast<const StorageT *>(buffer); }};
   }
   else if constexpr (std::is_same_v<StorageT, std::shared_ptr<const GVArrayImpl>>) {
-    return {[](const void *buffer) { return ((const StorageT *)buffer)->get(); }};
+    return {[](const void *buffer) { return (static_cast<const StorageT *>(buffer))->get(); }};
   }
   else {
     BLI_assert_unreachable();
     return {};
   }
 }
-}  // namespace detail
+}  // namespace blenlib_detail
 
-template<typename ImplT, typename... Args> inline GVArray GVArray::For(Args &&...args)
+template<typename ImplT, typename... Args> inline GVArray GVArray::from(Args &&...args)
 {
   static_assert(std::is_base_of_v<GVArrayImpl, ImplT>);
   GVArray varray;
@@ -870,26 +839,69 @@ template<typename ImplT, typename... Args> inline GVArray GVArray::For(Args &&..
   return varray;
 }
 
-template<typename T> inline GVArray::GVArray(const VArray<T> &varray)
+template<typename T> inline GVArray::GVArray(const VArray<T> &varray) : GVArray(VArray<T>(varray))
+{
+}
+
+template<typename T> inline GVArray::GVArray(VArray<T> &&varray)
 {
   if (!varray) {
     return;
   }
   const CommonVArrayInfo info = varray.common_info();
   if (info.type == CommonVArrayInfo::Type::Single) {
-    *this = GVArray::ForSingle(CPPType::get<T>(), varray.size(), info.data);
+    *this = GVArray::from_single(CPPType::get<T>(), varray.size(), info.data);
     return;
   }
   /* Need to check for ownership, because otherwise the referenced data can be destructed when
    * #this is destructed. */
   if (info.type == CommonVArrayInfo::Type::Span && !info.may_have_ownership) {
-    *this = GVArray::ForSpan(GSpan(CPPType::get<T>(), info.data, varray.size()));
+    *this = GVArray::from_span(GSpan(CPPType::get<T>(), info.data, varray.size()));
     return;
   }
   if (varray.try_assign_GVArray(*this)) {
     return;
   }
-  *this = GVArray::For<GVArrayImpl_For_VArray<T>>(varray);
+  *this = GVArray::from<GVArrayImpl_For_VArray<T>>(std::move(varray));
+}
+
+inline GVArray::GVArray(const GVArrayImpl *impl) : GVArrayCommon(impl) {}
+
+inline GVArray::GVArray(std::shared_ptr<const GVArrayImpl> impl) : GVArrayCommon(std::move(impl))
+{
+}
+
+inline GVArray GVArray::from_single(const CPPType &type, const int64_t size, const void *value)
+{
+  return GVArray(varray_tag::single{}, type, size, value);
+}
+
+inline GVArray GVArray::from_single_ref(const CPPType &type, const int64_t size, const void *value)
+{
+  return GVArray(varray_tag::single_ref{}, type, size, value);
+}
+
+inline GVArray GVArray::from_single_default(const CPPType &type, const int64_t size)
+{
+  return GVArray::from_single_ref(type, size, type.default_value());
+}
+
+inline GVArray GVArray::from_span(GSpan span)
+{
+  return GVArray(varray_tag::span{}, span);
+}
+
+inline GVArray GVArray::from_empty(const CPPType &type)
+{
+  return GVArray::from_span(GSpan(type));
+}
+
+inline GVArray GVArray::from_std_func(
+    const CPPType &type,
+    int64_t size,
+    std::function<void(int64_t index, void *r_value)> get_to_uninit)
+{
+  return GVArray::from_func(type, size, std::move(get_to_uninit));
 }
 
 template<typename T> inline VArray<T> GVArray::typed() const
@@ -900,18 +912,25 @@ template<typename T> inline VArray<T> GVArray::typed() const
   BLI_assert(impl_->type().is<T>());
   const CommonVArrayInfo info = this->common_info();
   if (info.type == CommonVArrayInfo::Type::Single) {
-    return VArray<T>::ForSingle(*static_cast<const T *>(info.data), this->size());
+    return VArray<T>::from_single(*static_cast<const T *>(info.data), this->size());
   }
   /* Need to check for ownership, because otherwise the referenced data can be destructed when
    * #this is destructed. */
   if (info.type == CommonVArrayInfo::Type::Span && !info.may_have_ownership) {
-    return VArray<T>::ForSpan(Span<T>(static_cast<const T *>(info.data), this->size()));
+    return VArray<T>::from_span(Span<T>(static_cast<const T *>(info.data), this->size()));
   }
   VArray<T> varray;
   if (this->try_assign_VArray(varray)) {
     return varray;
   }
-  return VArray<T>::template For<VArrayImpl_For_GVArray<T>>(*this);
+  return VArray<T>::template from<VArrayImpl_For_GVArray<T>>(*this);
+}
+
+template<typename GetToUninitFn>
+inline GVArray GVArray::from_func(const CPPType &type, int64_t size, GetToUninitFn &&get_to_uninit)
+{
+  return GVArray::from<GVArrayImpl_For_Func<GetToUninitFn>>(
+      type, size, std::forward<GetToUninitFn>(get_to_uninit));
 }
 
 /** \} */
@@ -921,7 +940,7 @@ template<typename T> inline VArray<T> GVArray::typed() const
  * \{ */
 
 template<typename ImplT, typename... Args>
-inline GVMutableArray GVMutableArray::For(Args &&...args)
+inline GVMutableArray GVMutableArray::from(Args &&...args)
 {
   static_assert(std::is_base_of_v<GVMutableArrayImpl, ImplT>);
   GVMutableArray varray;
@@ -936,14 +955,14 @@ template<typename T> inline GVMutableArray::GVMutableArray(const VMutableArray<T
   }
   const CommonVArrayInfo info = varray.common_info();
   if (info.type == CommonVArrayInfo::Type::Span && !info.may_have_ownership) {
-    *this = GVMutableArray::ForSpan(
+    *this = GVMutableArray::from_span(
         GMutableSpan(CPPType::get<T>(), const_cast<void *>(info.data), varray.size()));
     return;
   }
   if (varray.try_assign_GVMutableArray(*this)) {
     return;
   }
-  *this = GVMutableArray::For<GVMutableArrayImpl_For_VMutableArray<T>>(varray);
+  *this = GVMutableArray::from<GVMutableArrayImpl_For_VMutableArray<T>>(varray);
 }
 
 template<typename T> inline VMutableArray<T> GVMutableArray::typed() const
@@ -954,14 +973,14 @@ template<typename T> inline VMutableArray<T> GVMutableArray::typed() const
   BLI_assert(this->type().is<T>());
   const CommonVArrayInfo info = this->common_info();
   if (info.type == CommonVArrayInfo::Type::Span && !info.may_have_ownership) {
-    return VMutableArray<T>::ForSpan(
+    return VMutableArray<T>::from_span(
         MutableSpan<T>(const_cast<T *>(static_cast<const T *>(info.data)), this->size()));
   }
   VMutableArray<T> varray;
   if (this->try_assign_VMutableArray(varray)) {
     return varray;
   }
-  return VMutableArray<T>::template For<VMutableArrayImpl_For_GVMutableArray<T>>(*this);
+  return VMutableArray<T>::template from<VMutableArrayImpl_For_GVMutableArray<T>>(*this);
 }
 
 /** \} */

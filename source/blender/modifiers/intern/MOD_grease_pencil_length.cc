@@ -6,26 +6,24 @@
  * \ingroup modifiers
  */
 
-#include "BLI_hash.h"
-#include "BLI_rand.h"
-#include "BLI_task.h"
+#include "BLI_hash_c.hh"
+#include "BLI_rand_c.hh"
 
 #include "BLT_translation.hh"
 
 #include "BLO_read_write.hh"
 
-#include "DNA_defaults.h"
-#include "DNA_gpencil_modifier_types.h"
+#include "DNA_grease_pencil_modifier_types.h"
 #include "DNA_node_types.h" /* For `GeometryNodeCurveSampleMode` */
 #include "DNA_object_types.h"
+#include "DNA_screen_types.h"
 
 #include "BKE_curves.hh"
 #include "BKE_geometry_set.hh"
 #include "BKE_grease_pencil.hh"
-#include "BKE_lib_query.hh"
 #include "BKE_modifier.hh"
 
-#include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
 #include "MOD_grease_pencil_util.hh"
@@ -33,7 +31,7 @@
 #include "MOD_ui_common.hh"
 
 #include "RNA_access.hh"
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
 #include "GEO_extend_curves.hh"
 #include "GEO_trim_curves.hh"
@@ -43,10 +41,7 @@ namespace blender {
 static void init_data(ModifierData *md)
 {
   GreasePencilLengthModifierData *gpmd = reinterpret_cast<GreasePencilLengthModifierData *>(md);
-
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(gpmd, modifier));
-
-  MEMCPY_STRUCT_AFTER(gpmd, DNA_struct_default_get(GreasePencilLengthModifierData), modifier);
+  INIT_DEFAULT_STRUCT_AFTER(gpmd, modifier);
   modifier::greasepencil::init_influence_data(&gpmd->influence, false);
 }
 
@@ -78,7 +73,7 @@ static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const Modi
   const GreasePencilLengthModifierData *mmd =
       reinterpret_cast<const GreasePencilLengthModifierData *>(md);
 
-  BLO_write_struct(writer, GreasePencilLengthModifierData, mmd);
+  writer->write_struct(mmd);
   modifier::greasepencil::write_influence_data(writer, &mmd->influence);
 }
 
@@ -100,7 +95,7 @@ static Array<float> noise_table(int len, int offset, int seed)
 
 static float table_sample(MutableSpan<float> table, float x)
 {
-  return math::interpolate(table[int(math::ceil(x))], table[int(math::floor(x))], math::fract(x));
+  return math::interpolate(table[int(math::floor(x))], table[int(math::ceil(x))], math::fract(x));
 }
 
 static void deform_drawing(const ModifierData &md,
@@ -110,9 +105,10 @@ static void deform_drawing(const ModifierData &md,
 {
   const GreasePencilLengthModifierData &mmd =
       reinterpret_cast<const GreasePencilLengthModifierData &>(md);
+  modifier::greasepencil::ensure_no_bezier_curves(drawing);
   bke::CurvesGeometry &curves = drawing.strokes_for_write();
 
-  if (curves.points_num() == 0) {
+  if (curves.is_empty()) {
     return;
   }
 
@@ -125,8 +121,8 @@ static void deform_drawing(const ModifierData &md,
   /* Variable for tagging shrinking when values are adjusted after random. */
   std::atomic<bool> needs_additional_shrinking = false;
 
-  VArray<float> use_starts = VArray<float>::ForSingle(mmd.start_fac, curves_num);
-  VArray<float> use_ends = VArray<float>::ForSingle(mmd.end_fac, curves_num);
+  VArray<float> use_starts = VArray<float>::from_single(mmd.start_fac, curves_num);
+  VArray<float> use_ends = VArray<float>::from_single(mmd.end_fac, curves_num);
 
   Array<float> modified_starts;
   Array<float> modified_ends;
@@ -136,8 +132,8 @@ static void deform_drawing(const ModifierData &md,
 
     /* Use random to modify start/end factors. Put the modified values outside the
      * branch so it could be accessed in later stretching/shrinking stages. */
-    use_starts = VArray<float>::ForSpan(modified_starts.as_mutable_span());
-    use_ends = VArray<float>::ForSpan(modified_ends.as_mutable_span());
+    use_starts = VArray<float>::from_span(modified_starts.as_mutable_span());
+    use_ends = VArray<float>::from_span(modified_ends.as_mutable_span());
 
     int seed = mmd.seed;
 
@@ -209,13 +205,14 @@ static void deform_drawing(const ModifierData &md,
     needs_removal.fill(false);
 
     curves.ensure_evaluated_lengths();
+    const VArray<bool> &cyclic = curves.cyclic();
 
     threading::parallel_for(curves.curves_range(), 512, [&](const IndexRange parallel_range) {
       for (const int curve : parallel_range) {
-        float length = curves.evaluated_length_total_for_curve(curve, false);
+        float length = curves.evaluated_length_total_for_curve(curve, cyclic[curve]);
         if (mmd.mode & GP_LENGTH_ABSOLUTE) {
           starts[curve] = -math::min(use_starts[curve], 0.0f);
-          ends[curve] = length - (-math::min(use_ends[curve], 0.0f));
+          ends[curve] = length - -math::min(use_ends[curve], 0.0f);
         }
         else {
           starts[curve] = -math::min(use_starts[curve], 0.0f) * length;
@@ -228,8 +225,8 @@ static void deform_drawing(const ModifierData &md,
     });
     curves = geometry::trim_curves(curves,
                                    selection,
-                                   VArray<float>::ForSpan(starts.as_span()),
-                                   VArray<float>::ForSpan(ends.as_span()),
+                                   VArray<float>::from_span(starts.as_span()),
+                                   VArray<float>::from_span(ends.as_span()),
                                    GEO_NODE_CURVE_SAMPLE_LENGTH,
                                    {});
 
@@ -247,7 +244,7 @@ static void deform_drawing(const ModifierData &md,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                blender::bke::GeometrySet *geometry_set)
+                                bke::GeometrySet *geometry_set)
 {
   GreasePencilLengthModifierData *mmd = reinterpret_cast<GreasePencilLengthModifierData *>(md);
 
@@ -271,74 +268,66 @@ static void modify_geometry_set(ModifierData *md,
 
 static void panel_draw(const bContext *C, Panel *panel)
 {
-  uiLayout *layout = panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
 
-  uiLayoutSetPropSep(layout, true);
-  uiItemR(layout, ptr, "mode", UI_ITEM_NONE, nullptr, ICON_NONE);
+  layout.use_property_split_set(true);
+  layout.prop(ptr, "mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  uiLayout *col = uiLayoutColumn(layout, true);
+  ui::Layout &col = layout.column(true);
 
   if (RNA_enum_get(ptr, "mode") == GP_LENGTH_RELATIVE) {
-    uiItemR(col, ptr, "start_factor", UI_ITEM_NONE, IFACE_("Start"), ICON_NONE);
-    uiItemR(col, ptr, "end_factor", UI_ITEM_NONE, IFACE_("End"), ICON_NONE);
+    col.prop(ptr, "start_factor", UI_ITEM_NONE, IFACE_("Start"), ICON_NONE);
+    col.prop(ptr, "end_factor", UI_ITEM_NONE, IFACE_("End"), ICON_NONE);
   }
   else {
-    uiItemR(col, ptr, "start_length", UI_ITEM_NONE, IFACE_("Start"), ICON_NONE);
-    uiItemR(col, ptr, "end_length", UI_ITEM_NONE, IFACE_("End"), ICON_NONE);
+    col.prop(ptr, "start_length", UI_ITEM_NONE, IFACE_("Start"), ICON_NONE);
+    col.prop(ptr, "end_length", UI_ITEM_NONE, IFACE_("End"), ICON_NONE);
   }
 
-  uiItemR(layout, ptr, "overshoot_factor", UI_ITEM_R_SLIDER, IFACE_("Used Length"), ICON_NONE);
+  layout.prop(ptr, "overshoot_factor", ui::ITEM_R_SLIDER, IFACE_("Used Length"), ICON_NONE);
+  ui::PanelLayout random_panel_layout = layout.panel_prop_with_bool_header(
+      C, ptr, "open_random_panel", ptr, "use_random", IFACE_("Randomize"));
+  if (ui::Layout *random_layout = random_panel_layout.body) {
+    ui::Layout &subcol = random_layout->column(false);
+    subcol.use_property_split_set(true);
+    subcol.active_set(RNA_boolean_get(ptr, "use_random"));
 
-  if (uiLayout *random_layout = uiLayoutPanelProp(
-          C, layout, ptr, "open_random_panel", "Randomize"))
+    subcol.prop(ptr, "step", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+    subcol.prop(ptr, "random_start_factor", UI_ITEM_NONE, IFACE_("Offset Start"), ICON_NONE);
+    subcol.prop(ptr, "random_end_factor", UI_ITEM_NONE, IFACE_("End"), ICON_NONE);
+    subcol.prop(ptr, "random_offset", UI_ITEM_NONE, IFACE_("Noise Offset"), ICON_NONE);
+    subcol.prop(ptr, "seed", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  }
+  ui::PanelLayout curvature_panel_layout = layout.panel_prop_with_bool_header(
+      C, ptr, "open_curvature_panel", ptr, "use_curvature", IFACE_("Curvature"));
+  if (ui::Layout *curvature_layout = curvature_panel_layout.body) {
+    ui::Layout &subcol = curvature_layout->column(false);
+    subcol.use_property_split_set(true);
+    subcol.active_set(RNA_boolean_get(ptr, "use_curvature"));
+
+    subcol.prop(ptr, "point_density", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    subcol.prop(ptr, "segment_influence", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    subcol.prop(ptr, "max_angle", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    subcol.prop(ptr, "invert_curvature", UI_ITEM_NONE, IFACE_("Invert"), ICON_NONE);
+  }
+
+  if (ui::Layout *influence_panel = layout.panel_prop(
+          C, ptr, "open_influence_panel", IFACE_("Influence")))
   {
-    uiItemR(random_layout, ptr, "use_random", UI_ITEM_NONE, IFACE_("Randomize"), ICON_NONE);
-
-    uiLayout *subcol = uiLayoutColumn(random_layout, false);
-    uiLayoutSetPropSep(subcol, true);
-    uiLayoutSetActive(subcol, RNA_boolean_get(ptr, "use_random"));
-
-    uiItemR(subcol, ptr, "step", UI_ITEM_NONE, nullptr, ICON_NONE);
-
-    uiItemR(subcol, ptr, "random_start_factor", UI_ITEM_NONE, IFACE_("Offset Start"), ICON_NONE);
-    uiItemR(subcol, ptr, "random_end_factor", UI_ITEM_NONE, IFACE_("End"), ICON_NONE);
-    uiItemR(subcol, ptr, "random_offset", UI_ITEM_NONE, IFACE_("Noise Offset"), ICON_NONE);
-    uiItemR(subcol, ptr, "seed", UI_ITEM_NONE, nullptr, ICON_NONE);
+    modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
+    modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
   }
 
-  if (uiLayout *curvature_layout = uiLayoutPanelProp(
-          C, layout, ptr, "open_curvature_panel", "Curvature"))
-  {
-    uiItemR(curvature_layout, ptr, "use_curvature", UI_ITEM_NONE, IFACE_("Curvature"), ICON_NONE);
-
-    uiLayout *subcol = uiLayoutColumn(curvature_layout, false);
-    uiLayoutSetPropSep(subcol, true);
-    uiLayoutSetActive(subcol, RNA_boolean_get(ptr, "use_curvature"));
-
-    uiItemR(subcol, ptr, "point_density", UI_ITEM_NONE, nullptr, ICON_NONE);
-    uiItemR(subcol, ptr, "segment_influence", UI_ITEM_NONE, nullptr, ICON_NONE);
-    uiItemR(subcol, ptr, "max_angle", UI_ITEM_NONE, nullptr, ICON_NONE);
-    uiItemR(subcol, ptr, "invert_curvature", UI_ITEM_NONE, IFACE_("Invert"), ICON_NONE);
-  }
-
-  if (uiLayout *influence_panel = uiLayoutPanelProp(
-          C, layout, ptr, "open_influence_panel", "Influence"))
-  {
-    modifier::greasepencil::draw_layer_filter_settings(C, influence_panel, ptr);
-    modifier::greasepencil::draw_material_filter_settings(C, influence_panel, ptr);
-  }
-
-  modifier_panel_end(layout, ptr);
+  modifier_error_message_draw(layout, ptr);
 }
 
 static void panel_register(ARegionType *region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilLength, panel_draw);
 }
-
-}  // namespace blender
 
 ModifierTypeInfo modifierType_GreasePencilLength = {
     /*idname*/ "GreasePencilLengthModifier",
@@ -352,26 +341,28 @@ ModifierTypeInfo modifierType_GreasePencilLength = {
         eModifierTypeFlag_SupportsEditmode,
     /*icon*/ ICON_MOD_LENGTH,
 
-    /*copy_data*/ blender::copy_data,
+    /*copy_data*/ copy_data,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
     /*deform_verts_EM*/ nullptr,
     /*deform_matrices_EM*/ nullptr,
     /*modify_mesh*/ nullptr,
-    /*modify_geometry_set*/ blender::modify_geometry_set,
+    /*modify_geometry_set*/ modify_geometry_set,
 
-    /*init_data*/ blender::init_data,
+    /*init_data*/ init_data,
     /*required_data_mask*/ nullptr,
-    /*free_data*/ blender::free_data,
+    /*free_data*/ free_data,
     /*is_disabled*/ nullptr,
     /*update_depsgraph*/ nullptr,
     /*depends_on_time*/ nullptr,
     /*depends_on_normals*/ nullptr,
-    /*foreach_ID_link*/ blender::foreach_ID_link,
+    /*foreach_ID_link*/ foreach_ID_link,
     /*foreach_tex_link*/ nullptr,
     /*free_runtime_data*/ nullptr,
-    /*panel_register*/ blender::panel_register,
-    /*blend_write*/ blender::blend_write,
-    /*blend_read*/ blender::blend_read,
+    /*panel_register*/ panel_register,
+    /*blend_write*/ blend_write,
+    /*blend_read*/ blend_read,
 };
+
+}  // namespace blender

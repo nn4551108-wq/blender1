@@ -8,43 +8,40 @@
 
 #include "BLI_index_mask.hh"
 #include "BLI_math_matrix.hh"
-#include "BLI_string.h" /* For #STRNCPY. */
 
 #include "BLT_translation.hh"
 
 #include "BLO_read_write.hh"
 
-#include "DNA_defaults.h"
 #include "DNA_modifier_types.h"
+#include "DNA_object_types.h"
 #include "DNA_screen_types.h"
 
 #include "RNA_access.hh"
 
 #include "BKE_curves.hh"
+#include "BKE_deform.hh"
 #include "BKE_geometry_set.hh"
 #include "BKE_grease_pencil.hh"
+#include "BKE_grease_pencil_vertex_groups.hh"
 #include "BKE_lib_query.hh"
 #include "BKE_modifier.hh"
 
-#include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
 #include "MOD_grease_pencil_util.hh"
 #include "MOD_modifiertypes.hh"
 #include "MOD_ui_common.hh"
 
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
 namespace blender {
 
 static void init_data(ModifierData *md)
 {
   auto *gpmd = reinterpret_cast<GreasePencilWeightProximityModifierData *>(md);
-
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(gpmd, modifier));
-
-  MEMCPY_STRUCT_AFTER(
-      gpmd, DNA_struct_default_get(GreasePencilWeightProximityModifierData), modifier);
+  INIT_DEFAULT_STRUCT_AFTER(gpmd, modifier);
   modifier::greasepencil::init_influence_data(&gpmd->influence, false);
 }
 
@@ -78,7 +75,7 @@ static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void 
 
   modifier::greasepencil::foreach_influence_ID_link(&mmd->influence, ob, walk, user_data);
 
-  walk(user_data, ob, (ID **)&mmd->object, IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&mmd->object), IDWALK_CB_NOP);
 }
 
 static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
@@ -96,7 +93,7 @@ static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const Modi
   const GreasePencilWeightProximityModifierData *mmd =
       reinterpret_cast<const GreasePencilWeightProximityModifierData *>(md);
 
-  BLO_write_struct(writer, GreasePencilWeightProximityModifierData, mmd);
+  writer->write_struct(mmd);
   modifier::greasepencil::write_influence_data(writer, &mmd->influence);
 }
 
@@ -116,34 +113,33 @@ static float get_distance_factor(float3 target_pos,
   const float3 gvert = math::transform_point(obmat, pos);
   const float dist = math::distance(target_pos, gvert);
 
-  if (dist > dist_max) {
+  if (dist_max > dist_min) {
+    if (dist > dist_max) {
+      return 1.0f;
+    }
+    if (dist <= dist_max && dist > dist_min) {
+      return 1.0f - ((dist_max - dist) / math::max((dist_max - dist_min), 0.0001f));
+    }
+    return 0.0f;
+  }
+  if (dist_max < dist_min) {
+    if (dist > dist_min) {
+      return 0.0f;
+    }
+    if (dist <= dist_min && dist > dist_max) {
+      return (dist_min - dist) / math::max((dist_min - dist_max), 0.0001f);
+    }
     return 1.0f;
   }
-  if (dist <= dist_max && dist > dist_min) {
-    return 1.0f - ((dist_max - dist) / math::max((dist_max - dist_min), 0.0001f));
-  }
-  return 0.0f;
-}
 
-static int ensure_vertex_group(const StringRefNull name, ListBase &vertex_group_names)
-{
-  int def_nr = BLI_findstringindex(
-      &vertex_group_names, name.c_str(), offsetof(bDeformGroup, name));
-  if (def_nr < 0) {
-    bDeformGroup *defgroup = MEM_cnew<bDeformGroup>(__func__);
-    STRNCPY(defgroup->name, name.c_str());
-    BLI_addtail(&vertex_group_names, defgroup);
-    def_nr = BLI_listbase_count(&vertex_group_names) - 1;
-    BLI_assert(def_nr >= 0);
-  }
-  return def_nr;
+  /* dist_max == dist_min, "stepped" behavior then. */
+  return (dist > dist_max) ? 0.0f : 1.0f;
 }
 
 static bool target_vertex_group_available(const StringRefNull name,
-                                          const ListBase &vertex_group_names)
+                                          const ListBaseT<bDeformGroup> &vertex_group_names)
 {
-  const int def_nr = BLI_findstringindex(
-      &vertex_group_names, name.c_str(), offsetof(bDeformGroup, name));
+  const int def_nr = BKE_defgroup_name_index(&vertex_group_names, name);
   if (def_nr < 0) {
     return false;
   }
@@ -156,7 +152,7 @@ static void write_weights_for_drawing(const ModifierData &md,
 {
   const auto &mmd = reinterpret_cast<const GreasePencilWeightProximityModifierData &>(md);
   bke::CurvesGeometry &curves = drawing.strokes_for_write();
-  if (curves.points_num() == 0) {
+  if (curves.is_empty()) {
     return;
   }
   IndexMaskMemory memory;
@@ -167,7 +163,7 @@ static void write_weights_for_drawing(const ModifierData &md,
   }
 
   /* Make sure that the target vertex group is added to this drawing so we can write to it. */
-  ensure_vertex_group(mmd.target_vgname, curves.vertex_group_names);
+  bke::greasepencil::ensure_vertex_group(mmd.target_vgname, curves.vertex_group_names);
 
   bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
   bke::SpanAttributeWriter<float> dst_weights = attributes.lookup_for_write_span<float>(
@@ -187,7 +183,7 @@ static void write_weights_for_drawing(const ModifierData &md,
   threading::parallel_for(positions.index_range(), 1024, [&](const IndexRange range) {
     for (const int point_i : range) {
       const float weight = vgroup_weights[point_i];
-      if (weight < 0.0f) {
+      if (weight <= 0.0f) {
         continue;
       }
 
@@ -202,7 +198,7 @@ static void write_weights_for_drawing(const ModifierData &md,
 
       dst_weights.span[point_i] = math::clamp(
           dst_weights.span[point_i],
-          /** Weight==0 will remove the point from the group, assign a sufficiently small value
+          /* Weight==0 will remove the point from the group, assign a sufficiently small value
            * there to prevent the visual disconnect, and keep the behavior same as the old
            * modifier. */
           math::max(mmd.min_weight, 1e-5f),
@@ -245,47 +241,44 @@ static void modify_geometry_set(ModifierData *md,
 
 static void panel_draw(const bContext *C, Panel *panel)
 {
-  uiLayout *row, *sub;
-  uiLayout *layout = panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
 
-  uiLayoutSetPropSep(layout, true);
-  row = uiLayoutRow(layout, true);
-  uiItemPointerR(row, ptr, "target_vertex_group", &ob_ptr, "vertex_groups", nullptr, ICON_NONE);
-  sub = uiLayoutRow(row, true);
+  layout.use_property_split_set(true);
+  ui::Layout &row = layout.row(true);
+  row.prop_search(ptr, "target_vertex_group", &ob_ptr, "vertex_groups", std::nullopt, ICON_NONE);
+  ui::Layout *sub = &row.row(true);
   bool has_output = RNA_string_length(ptr, "target_vertex_group") != 0;
-  uiLayoutSetPropDecorate(sub, false);
-  uiLayoutSetActive(sub, has_output);
-  uiItemR(sub, ptr, "use_invert_output", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
+  sub->use_property_decorate_set(false);
+  sub->active_set(has_output);
+  sub->prop(ptr, "use_invert_output", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
 
-  uiItemR(layout, ptr, "object", UI_ITEM_NONE, nullptr, ICON_NONE);
+  layout.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  sub = uiLayoutColumn(layout, true);
-  uiItemR(sub, ptr, "distance_start", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(sub, ptr, "distance_end", UI_ITEM_NONE, nullptr, ICON_NONE);
+  sub = &layout.column(true);
+  sub->prop(ptr, "distance_start", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  sub->prop(ptr, "distance_end", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  uiItemR(layout, ptr, "minimum_weight", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(layout, ptr, "use_multiply", UI_ITEM_NONE, nullptr, ICON_NONE);
+  layout.prop(ptr, "minimum_weight", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(ptr, "use_multiply", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  if (uiLayout *influence_panel = uiLayoutPanelProp(
-          C, layout, ptr, "open_influence_panel", "Influence"))
+  if (ui::Layout *influence_panel = layout.panel_prop(
+          C, ptr, "open_influence_panel", IFACE_("Influence")))
   {
-    modifier::greasepencil::draw_layer_filter_settings(C, influence_panel, ptr);
-    modifier::greasepencil::draw_material_filter_settings(C, influence_panel, ptr);
-    modifier::greasepencil::draw_vertex_group_settings(C, influence_panel, ptr);
+    modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
+    modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
+    modifier::greasepencil::draw_vertex_group_settings(C, *influence_panel, ptr);
   }
 
-  modifier_panel_end(layout, ptr);
+  modifier_error_message_draw(layout, ptr);
 }
 
 static void panel_register(ARegionType *region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilWeightProximity, panel_draw);
 }
-
-}  // namespace blender
 
 ModifierTypeInfo modifierType_GreasePencilWeightProximity = {
     /*idname*/ "GreasePencilWeightProximityModifier",
@@ -299,26 +292,28 @@ ModifierTypeInfo modifierType_GreasePencilWeightProximity = {
         eModifierTypeFlag_EnableInEditmode | eModifierTypeFlag_SupportsMapping,
     /*icon*/ ICON_MOD_VERTEX_WEIGHT,
 
-    /*copy_data*/ blender::copy_data,
+    /*copy_data*/ copy_data,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
     /*deform_verts_EM*/ nullptr,
     /*deform_matrices_EM*/ nullptr,
     /*modify_mesh*/ nullptr,
-    /*modify_geometry_set*/ blender::modify_geometry_set,
+    /*modify_geometry_set*/ modify_geometry_set,
 
-    /*init_data*/ blender::init_data,
+    /*init_data*/ init_data,
     /*required_data_mask*/ nullptr,
-    /*free_data*/ blender::free_data,
-    /*is_disabled*/ blender::is_disabled,
-    /*update_depsgraph*/ blender::update_depsgraph,
+    /*free_data*/ free_data,
+    /*is_disabled*/ is_disabled,
+    /*update_depsgraph*/ update_depsgraph,
     /*depends_on_time*/ nullptr,
     /*depends_on_normals*/ nullptr,
-    /*foreach_ID_link*/ blender::foreach_ID_link,
+    /*foreach_ID_link*/ foreach_ID_link,
     /*foreach_tex_link*/ nullptr,
     /*free_runtime_data*/ nullptr,
-    /*panel_register*/ blender::panel_register,
-    /*blend_write*/ blender::blend_write,
-    /*blend_read*/ blender::blend_read,
+    /*panel_register*/ panel_register,
+    /*blend_write*/ blend_write,
+    /*blend_read*/ blend_read,
 };
+
+}  // namespace blender

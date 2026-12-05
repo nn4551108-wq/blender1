@@ -4,8 +4,11 @@
 
 #include "testing/testing.h"
 
+#include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix.hh"
+#include "GPU_context.hh"
 
+#include "draw_cache.hh"
 #include "draw_manager.hh"
 #include "draw_pass.hh"
 #include "draw_shader.hh"
@@ -18,7 +21,7 @@ namespace blender::draw {
 static void test_draw_pass_all_commands()
 {
   Texture tex;
-  tex.ensure_2d(GPU_RGBA16, int2(1));
+  tex.ensure_2d(gpu::TextureFormat::UNORM_16_16_16_16, int2(1));
 
   UniformBuffer<uint4> ubo;
   ubo.push_update();
@@ -27,9 +30,9 @@ static void test_draw_pass_all_commands()
   ssbo.push_update();
 
   /* Won't be dereferenced. */
-  gpu::VertBuf *vbo = (gpu::VertBuf *)1;
-  gpu::IndexBuf *ibo = (gpu::IndexBuf *)1;
-  GPUFrameBuffer *fb = nullptr;
+  gpu::VertBuf *vbo = reinterpret_cast<gpu::VertBuf *>(1);
+  gpu::IndexBuf *ibo = reinterpret_cast<gpu::IndexBuf *>(1);
+  gpu::FrameBuffer *fb = nullptr;
 
   float4 color(1.0f, 1.0f, 1.0f, 0.0f);
   int3 dispatch_size(1);
@@ -39,12 +42,12 @@ static void test_draw_pass_all_commands()
   pass.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_WRITE_STENCIL);
   pass.clear_color_depth_stencil(float4(0.25f, 0.5f, 100.0f, -2000.0f), 0.5f, 0xF0);
   pass.state_stencil(0x80, 0x0F, 0x8F);
-  GPUShader *sh = GPU_shader_get_builtin_shader(GPU_SHADER_3D_IMAGE_COLOR);
+  gpu::Shader *sh = GPU_shader_get_builtin_shader(GPU_SHADER_3D_IMAGE_COLOR);
   const int color_location = GPU_shader_get_uniform(sh, "color");
   const int mvp_location = GPU_shader_get_uniform(sh, "ModelViewProjectionMatrix");
   pass.shader_set(sh);
   pass.framebuffer_set(&fb);
-  pass.subpass_transition(GPU_ATTACHEMENT_IGNORE, {GPU_ATTACHEMENT_WRITE, GPU_ATTACHEMENT_READ});
+  pass.subpass_transition(GPU_ATTACHMENT_IGNORE, {GPU_ATTACHMENT_WRITE, GPU_ATTACHMENT_READ});
   pass.bind_texture("image", tex);
   pass.bind_texture("image", &tex);
   pass.bind_image("missing_image", tex);       /* Should not crash. */
@@ -76,7 +79,7 @@ static void test_draw_pass_all_commands()
   std::string result = pass.serialize();
   std::stringstream expected;
   expected << ".test.all_commands" << std::endl;
-  expected << "  .state_set(6)" << std::endl;
+  expected << "  .state_set(2147483654)" << std::endl;
   expected << "  .clear(color=(0.25, 0.5, 100, -2000), depth=0.5, stencil=0b11110000))"
            << std::endl;
   expected
@@ -123,8 +126,6 @@ static void test_draw_pass_all_commands()
   expected << "  .barrier(2)" << std::endl;
 
   EXPECT_EQ(result, expected.str());
-
-  DRW_shape_cache_free();
 }
 DRAW_TEST(draw_pass_all_commands)
 
@@ -180,7 +181,7 @@ static void test_draw_pass_simple_draw()
   pass.draw_procedural(GPU_PRIM_TRIS, 1, 10, 1, {1});
   pass.draw_procedural(GPU_PRIM_POINTS, 4, 20, 2, {2});
   pass.draw_procedural(GPU_PRIM_TRIS, 2, 30, 3, {3});
-  pass.draw_procedural(GPU_PRIM_POINTS, 5, 40, 4, ResourceHandle(4, true));
+  pass.draw_procedural(GPU_PRIM_POINTS, 5, 40, 4, ResourceID(4, true));
   pass.draw_procedural(GPU_PRIM_LINES, 1, 50, 5, {5});
   pass.draw_procedural(GPU_PRIM_POINTS, 6, 60, 6, {5});
   pass.draw_procedural(GPU_PRIM_TRIS, 3, 70, 7, {6});
@@ -203,8 +204,6 @@ static void test_draw_pass_simple_draw()
   expected << "    .draw(inst_len=3, vert_len=80, vert_first=8, res_id=8)" << std::endl;
 
   EXPECT_EQ(result, expected.str());
-
-  DRW_shape_cache_free();
 }
 DRAW_TEST(draw_pass_simple_draw)
 
@@ -217,7 +216,7 @@ static void test_draw_pass_multi_draw()
   pass.draw_procedural(GPU_PRIM_TRIS, 1, -1, -1, {1});
   pass.draw_procedural(GPU_PRIM_POINTS, 4, -1, -1, {2});
   pass.draw_procedural(GPU_PRIM_TRIS, 2, -1, -1, {3});
-  pass.draw_procedural(GPU_PRIM_POINTS, 5, -1, -1, ResourceHandle(4, true));
+  pass.draw_procedural(GPU_PRIM_POINTS, 5, -1, -1, ResourceID(4, true));
   pass.draw_procedural(GPU_PRIM_LINES, 1, -1, -1, {5});
   pass.draw_procedural(GPU_PRIM_POINTS, 6, -1, -1, {5});
   pass.draw_procedural(GPU_PRIM_TRIS, 3, -1, -1, {6});
@@ -246,8 +245,6 @@ static void test_draw_pass_multi_draw()
   expected << "      .proto(instance_len=1, resource_id=1, front_face)" << std::endl;
 
   EXPECT_EQ(result, expected.str());
-
-  DRW_shape_cache_free();
 }
 DRAW_TEST(draw_pass_multi_draw)
 
@@ -272,8 +269,6 @@ static void test_draw_pass_sortable()
   expected << "  .Sub5" << std::endl;
 
   EXPECT_EQ(result, expected.str());
-
-  DRW_shape_cache_free();
 }
 DRAW_TEST(draw_pass_sortable)
 
@@ -282,7 +277,7 @@ static void test_draw_resource_id_gen()
   GPU_render_begin();
   Texture color_attachment;
   Framebuffer framebuffer;
-  color_attachment.ensure_2d(GPU_RGBA32F, int2(1));
+  color_attachment.ensure_2d(gpu::TextureFormat::SFLOAT_32_32_32_32, int2(1));
   framebuffer.ensure(GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(color_attachment));
   framebuffer.bind();
 
@@ -298,9 +293,9 @@ static void test_draw_resource_id_gen()
   float4x4 obmat_2 = math::from_scale<float4x4>(float3(0.5f));
 
   drw.begin_sync();
-  ResourceHandle handle1 = drw.resource_handle(obmat_1);
-  ResourceHandle handle2 = drw.resource_handle(obmat_1);
-  ResourceHandle handle3 = drw.resource_handle(obmat_2);
+  ResourceHandleRange handle1 = drw.resource_handle(obmat_1);
+  ResourceHandleRange handle2 = drw.resource_handle(obmat_1);
+  ResourceHandleRange handle3 = drw.resource_handle(obmat_2);
   drw.resource_handle(obmat_2, float3(2), float3(1));
   drw.end_sync();
 
@@ -325,7 +320,7 @@ static void test_draw_resource_id_gen()
       result << val << " ";
     }
 
-    StringRefNull expected_simple = "2 1 1 1 1 3 3 1 1 1 1 1 3 2 2 2 2 2 2 1 1 1 ";
+    StringRefNull expected_simple = "0 2 1 1 1 1 3 3 1 1 1 1 1 3 2 2 2 2 2 2 1 1 1 ";
     EXPECT_EQ(result.str(), expected_simple);
   }
 
@@ -358,8 +353,6 @@ static void test_draw_resource_id_gen()
   }
 
   GPU_render_end();
-
-  DRW_shape_cache_free();
   DRW_shaders_free();
 }
 DRAW_TEST(draw_resource_id_gen)
@@ -369,7 +362,7 @@ static void test_draw_visibility()
   GPU_render_begin();
   Texture color_attachment;
   Framebuffer framebuffer;
-  color_attachment.ensure_2d(GPU_RGBA32F, int2(1));
+  color_attachment.ensure_2d(gpu::TextureFormat::SFLOAT_32_32_32_32, int2(1));
   framebuffer.ensure(GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(color_attachment));
   framebuffer.bind();
 
@@ -386,13 +379,17 @@ static void test_draw_visibility()
 
   drw.begin_sync();                                   /* Default {0} always visible. */
   drw.resource_handle(obmat_1);                       /* No bounds, always visible. */
-  drw.resource_handle(obmat_1, float3(3), float3(1)); /* Out of view. */
+  drw.resource_handle(obmat_1, float3(7), float3(1)); /* Out of view. */
   drw.resource_handle(obmat_2, float3(0), float3(1)); /* Inside view. */
   drw.end_sync();
+
+  Texture tex;
+  tex.ensure_2d(gpu::TextureFormat::SFLOAT_16_16_16_16, int2(1));
 
   PassMain pass = {"test.visibility"};
   pass.init();
   pass.shader_set(GPU_shader_get_builtin_shader(GPU_SHADER_3D_IMAGE_COLOR));
+  pass.bind_texture("image", tex);
   pass.draw_procedural(GPU_PRIM_TRIS, 1, -1);
 
   Manager::SubmitDebugOutput debug = drw.submit_debug(pass, view);
@@ -406,8 +403,6 @@ static void test_draw_visibility()
   EXPECT_EQ(result.str(), "11111111111111111111111111111011");
 
   GPU_render_end();
-
-  DRW_shape_cache_free();
   DRW_shaders_free();
 }
 DRAW_TEST(draw_visibility)
@@ -487,8 +482,8 @@ static void test_draw_manager_sync()
   expected << "ObjectBounds(skipped)" << std::endl;
   expected << "ObjectBounds(skipped)" << std::endl;
   expected << "ObjectBounds(" << std::endl;
-  expected << ".bounding_corners[0](0.5, 0.5, 0.5)" << std::endl;
-  expected << ".bounding_corners[1](1, 0, 0)" << std::endl;
+  expected << ".bounding_corners[0](1.5, 0.5, 0.5)" << std::endl;
+  expected << ".bounding_corners[1](-1, -0, -0)" << std::endl;
   expected << ".bounding_corners[2](0, 1, 0)" << std::endl;
   expected << ".bounding_corners[3](0, 0, 1)" << std::endl;
   expected << ".sphere=(pos=(1, 1, 1), rad=0.866025" << std::endl;
@@ -502,5 +497,152 @@ static void test_draw_manager_sync()
   DRW_shaders_free();
 }
 DRAW_TEST(draw_manager_sync)
+
+static void test_draw_submit_only()
+{
+  float4x4 projmat = math::projection::orthographic(-1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f);
+  float4x4 viewmat = float4x4::identity();
+
+  Texture color_attachment;
+  Framebuffer framebuffer;
+  color_attachment.ensure_2d(gpu::TextureFormat::SFLOAT_32_32_32_32, int2(1));
+  framebuffer.ensure(GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(color_attachment));
+  framebuffer.bind();
+
+  Manager manager;
+  View view = {"Test"};
+  View view_other = {"Test"};
+  PassSimple pass = {"Test"};
+  PassMain pass_main = {"Test"};
+  PassMain pass_manual = {"Test"};
+
+  manager.begin_sync();
+  manager.end_sync();
+  view.sync(viewmat, projmat);
+  view_other.sync(viewmat, projmat);
+
+  /* Add some draws to prevent empty pass optimization. */
+  gpu::Shader *sh = GPU_shader_get_builtin_shader(GPU_SHADER_3D_UNIFORM_COLOR);
+  pass.init();
+  pass.shader_set(sh);
+  pass.draw_procedural(GPU_PRIM_TRIS, 1, 3);
+  pass_main.init();
+  pass_main.shader_set(sh);
+  pass_main.draw_procedural(GPU_PRIM_TRIS, 1, 3);
+  pass_manual.init();
+  pass_manual.shader_set(sh);
+  pass_manual.draw_procedural(GPU_PRIM_TRIS, 1, 3);
+
+  /* Auto command and visibility computation. */
+  manager.submit(pass);
+  manager.submit(pass_main, view);
+
+  /* Update manager. */
+  manager.begin_sync();
+  manager.end_sync();
+
+  /* Auto command and visibility computation. */
+  manager.submit(pass);
+  manager.submit(pass_main, view);
+
+  /* Update view. */
+  view.sync(viewmat, projmat);
+
+  /* Auto command and visibility computation. */
+  manager.submit(pass);
+  manager.submit(pass_main, view);
+
+  /* Update both. */
+  manager.begin_sync();
+  manager.end_sync();
+  view.sync(viewmat, projmat);
+
+  /* Auto command and visibility computation. */
+  manager.submit(pass);
+  manager.submit(pass_main, view);
+
+  /* Update both. */
+  manager.begin_sync();
+  manager.end_sync();
+  view.sync(viewmat, projmat);
+
+  {
+    /* Manual command and visibility computation. */
+    manager.compute_visibility(view);
+    manager.generate_commands(pass_manual, view);
+    manager.submit_only(pass_manual, view);
+
+    /* Redundant updates. */
+    EXPECT_BLI_ASSERT(manager.compute_visibility(view),
+                      "Resources did not changed, no need to update");
+    EXPECT_BLI_ASSERT(manager.generate_commands(pass_manual, view),
+                      "Resources and view did not changed no need to update");
+  }
+  {
+    /* Update view. */
+    view.sync(viewmat, projmat);
+
+    /* Submit before visibility. */
+    EXPECT_BLI_ASSERT(manager.submit_only(pass_manual, view),
+                      "compute_visibility was not called on this view");
+    /* Update commands before visibility. */
+    EXPECT_BLI_ASSERT(manager.generate_commands(pass_manual, view),
+                      "Resources or view changed, but compute_visibility was not called");
+
+    manager.compute_visibility(view);
+
+    /* Submit before command generation. */
+    EXPECT_BLI_ASSERT(manager.submit_only(pass_manual, view),
+                      "View have changed since last generate_commands");
+
+    manager.generate_commands(pass_manual, view);
+    manager.submit_only(pass_manual, view);
+  }
+  {
+    /* Update manager. */
+    manager.begin_sync();
+    manager.end_sync();
+
+    /* Update commands before visibility. */
+    EXPECT_BLI_ASSERT(manager.generate_commands(pass_manual, view),
+                      "Resources or view changed, but compute_visibility was not called");
+    /* Submit before visibility. */
+    EXPECT_BLI_ASSERT(manager.submit_only(pass_manual, view),
+                      "Resources changed since last compute_visibility");
+
+    manager.compute_visibility(view);
+
+    /* Submit with stale commands. */
+    EXPECT_BLI_ASSERT(manager.submit_only(pass_manual, view),
+                      "Resources changed since last generate_command");
+
+    manager.generate_commands(pass_manual, view);
+    manager.submit_only(pass_manual, view);
+  }
+  {
+    /* Add some draws to prevent empty pass optimization. */
+    pass_manual.init();
+    pass_manual.shader_set(sh);
+    pass_manual.draw_procedural(GPU_PRIM_TRIS, 1, 3);
+
+    /* Submit before command generation. */
+    EXPECT_BLI_ASSERT(manager.submit_only(pass_manual, view),
+                      "generate_command was not called on this pass");
+    manager.generate_commands(pass_manual, view);
+    manager.submit_only(pass_manual, view);
+  }
+  {
+    manager.compute_visibility(view_other);
+
+    /* Submit with a different view before command generation. */
+    EXPECT_BLI_ASSERT(manager.submit_only(pass_manual, view_other),
+                      "submitting with a different view");
+    manager.generate_commands(pass_manual, view_other);
+    manager.submit_only(pass_manual, view_other);
+  }
+
+  DRW_shaders_free();
+}
+DRAW_TEST(draw_submit_only)
 
 }  // namespace blender::draw

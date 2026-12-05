@@ -4,33 +4,31 @@
 
 #include "BKE_mesh.hh"
 
-#include "BLI_task.hh"
-
 #include "node_geometry_util.hh"
 
 namespace blender::nodes::node_geo_mesh_topology_edges_of_corner_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Int>("Corner Index")
-      .implicit_field(implicit_field_inputs::index)
-      .description("The corner to retrieve data from. Defaults to the corner from the context");
-  b.add_output<decl::Int>("Next Edge Index")
-      .field_source_reference_all()
+  b.add_input<decl::Int>("Corner Index"_ustr)
+      .default_input_type(NODE_DEFAULT_INPUT_INDEX_FIELD)
+      .description("The corner to retrieve data from. Defaults to the corner from the context")
+      .structure_type(StructureType::Field);
+  b.add_output<decl::Int>("Next Edge Index"_ustr)
+      .structure_type(StructureType::Field)
+      .propagate_references()
       .description(
           "The edge after the corner in the face, in the direction of increasing indices");
-  b.add_output<decl::Int>("Previous Edge Index")
-      .field_source_reference_all()
+  b.add_output<decl::Int>("Previous Edge Index"_ustr)
+      .structure_type(StructureType::Field)
+      .propagate_references()
       .description(
           "The edge before the corner in the face, in the direction of decreasing indices");
 }
 
 class CornerNextEdgeFieldInput final : public bke::MeshFieldInput {
  public:
-  CornerNextEdgeFieldInput() : bke::MeshFieldInput(CPPType::get<int>(), "Corner Next Edge")
-  {
-    category_ = Category::Generated;
-  }
+  CornerNextEdgeFieldInput() : bke::MeshFieldInput(CPPType::get<int>(), "Corner Next Edge") {}
 
   GVArray get_varray_for_context(const Mesh &mesh,
                                  const AttrDomain domain,
@@ -39,17 +37,13 @@ class CornerNextEdgeFieldInput final : public bke::MeshFieldInput {
     if (domain != AttrDomain::Corner) {
       return {};
     }
-    return VArray<int>::ForSpan(mesh.corner_edges());
+    return VArray<int>::from_span(mesh.corner_edges());
   }
 
-  uint64_t hash() const final
+  void hash_unique(UniqueHashBytes &hash, fn::FieldHashDeep & /*deep_hash_cache*/) const override
   {
-    return 1892753404495;
-  }
-
-  bool is_equal_to(const fn::FieldNode &other) const final
-  {
-    return dynamic_cast<const CornerNextEdgeFieldInput *>(&other) != nullptr;
+    static constexpr int8_t id = 0;
+    hash.add(&id);
   }
 
   std::optional<AttrDomain> preferred_domain(const Mesh & /*mesh*/) const final
@@ -62,7 +56,6 @@ class CornerPreviousEdgeFieldInput final : public bke::MeshFieldInput {
  public:
   CornerPreviousEdgeFieldInput() : bke::MeshFieldInput(CPPType::get<int>(), "Corner Previous Edge")
   {
-    category_ = Category::Generated;
   }
 
   GVArray get_varray_for_context(const Mesh &mesh,
@@ -75,20 +68,16 @@ class CornerPreviousEdgeFieldInput final : public bke::MeshFieldInput {
     const OffsetIndices faces = mesh.faces();
     const Span<int> corner_edges = mesh.corner_edges();
     const Span<int> corner_to_face = mesh.corner_to_face_map();
-    return VArray<int>::ForFunc(
+    return VArray<int>::from_func(
         corner_edges.size(), [faces, corner_edges, corner_to_face](const int corner) {
           return corner_edges[bke::mesh::face_corner_prev(faces[corner_to_face[corner]], corner)];
         });
   }
 
-  uint64_t hash() const final
+  void hash_unique(UniqueHashBytes &hash, fn::FieldHashDeep & /*deep_hash_cache*/) const override
   {
-    return 987298345762465;
-  }
-
-  bool is_equal_to(const fn::FieldNode &other) const final
-  {
-    return dynamic_cast<const CornerPreviousEdgeFieldInput *>(&other) != nullptr;
+    static constexpr int8_t id = 0;
+    hash.add(&id);
   }
 
   std::optional<AttrDomain> preferred_domain(const Mesh & /*mesh*/) const final
@@ -99,31 +88,34 @@ class CornerPreviousEdgeFieldInput final : public bke::MeshFieldInput {
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  const Field<int> corner_index = params.extract_input<Field<int>>("Corner Index");
-  if (params.output_is_required("Next Edge Index")) {
-    params.set_output("Next Edge Index",
-                      Field<int>(std::make_shared<bke::EvaluateAtIndexInput>(
-                          corner_index,
-                          Field<int>(std::make_shared<CornerNextEdgeFieldInput>()),
-                          AttrDomain::Corner)));
+  const Field<int> corner_index = params.extract_input<Field<int>>("Corner Index"_ustr);
+  if (params.output_is_required("Next Edge Index"_ustr)) {
+    params.set_output(
+        "Next Edge Index"_ustr,
+        Field<int>::from_input<bke::EvaluateAtIndexInput>(
+            corner_index, Field<int>::from_input<CornerNextEdgeFieldInput>(), AttrDomain::Corner));
   }
-  if (params.output_is_required("Previous Edge Index")) {
-    params.set_output("Previous Edge Index",
-                      Field<int>(std::make_shared<bke::EvaluateAtIndexInput>(
+  if (params.output_is_required("Previous Edge Index"_ustr)) {
+    params.set_output("Previous Edge Index"_ustr,
+                      Field<int>::from_input<bke::EvaluateAtIndexInput>(
                           corner_index,
-                          Field<int>(std::make_shared<CornerPreviousEdgeFieldInput>()),
-                          AttrDomain::Corner)));
+                          Field<int>::from_input<CornerPreviousEdgeFieldInput>(),
+                          AttrDomain::Corner));
   }
 }
 
 static void node_register()
 {
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, GEO_NODE_MESH_TOPOLOGY_EDGES_OF_CORNER, "Edges of Corner", NODE_CLASS_INPUT);
+      &ntype, "GeometryNodeEdgesOfCorner"_ustr, GEO_NODE_MESH_TOPOLOGY_EDGES_OF_CORNER);
+  ntype.ui_name = "Edges of Corner";
+  ntype.ui_description = "Retrieve the edges on both sides of a face corner";
+  ntype.enum_name_legacy = "EDGES_OF_CORNER";
+  ntype.nclass = NODE_CLASS_INPUT;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.declare = node_declare;
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)
 

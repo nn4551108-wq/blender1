@@ -10,6 +10,7 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 
 #include "BLI_function_ref.hh"
 #include "BLI_string_ref.hh"
@@ -17,9 +18,11 @@
 
 #include "UI_resources.hh"
 
-#include "UI_interface_c.hh"
+#include "UI_interface_c.hh"  // IWYU pragma: export
 
-namespace blender::nodes::geo_eval_log {
+namespace blender {
+
+namespace nodes::eval_log {
 struct GeometryAttributeInfo;
 }
 
@@ -27,22 +30,18 @@ struct ARegion;
 struct bContext;
 struct PointerRNA;
 struct StructRNA;
-struct uiBlock;
-struct uiBut;
-struct uiLayout;
 struct uiList;
-struct uiSearchItems;
 struct wmDrag;
 struct wmEvent;
-namespace blender::ui {
+
+namespace ui {
 class AbstractView;
 class AbstractViewItem;
-}  // namespace blender::ui
+struct Layout;
+struct SearchItems;
 
-void UI_but_func_set(uiBut *but, std::function<void(bContext &)> func);
-void UI_but_func_pushed_state_set(uiBut *but, std::function<bool(const uiBut &)> func);
-
-namespace blender::ui {
+void button_func_set(Button *but, std::function<void(bContext &)> func);
+void button_func_pushed_state_set(Button *but, std::function<bool(const Button &)> func);
 
 class AbstractGridView;
 class AbstractTreeView;
@@ -58,21 +57,34 @@ struct ContextPathItem {
   /* #BIFIconID */
   int icon;
   int icon_indicator_number;
+
+  std::function<void(bContext &)> handle_func;
+  /* Optional drop-down menu opened by the arrow button. */
+  MenuCreateFunc menu_func;
+  void *menu_arg;
 };
 
 void context_path_add_generic(Vector<ContextPathItem> &path,
                               StructRNA &rna_type,
                               void *ptr,
-                              const BIFIconID icon_override = ICON_NONE);
+                              const BIFIconID icon_override = ICON_NONE,
+                              std::function<void(bContext &)> handle_func = nullptr,
+                              MenuCreateFunc menu_func = nullptr,
+                              void *menu_arg = nullptr);
 
-void template_breadcrumbs(uiLayout &layout, Span<ContextPathItem> context_path);
+void template_breadcrumbs(Layout &layout, Span<ContextPathItem> context_path);
 
-void attribute_search_add_items(StringRefNull str,
+void attribute_search_add_items(StringRef str,
                                 bool can_create_attribute,
-                                Span<const nodes::geo_eval_log::GeometryAttributeInfo *> infos,
-                                uiSearchItems *items,
+                                Span<const nodes::eval_log::GeometryAttributeInfo *> infos,
+                                SearchItems *items,
                                 bool is_first);
+void grease_pencil_layer_search_add_items(StringRef str,
+                                          Span<const std::string *> layer_names,
+                                          SearchItems &items,
+                                          bool is_first);
 
+bool asset_shelf_popover_invoke(bContext &C, StringRef asset_shelf_idname, ReportList &reports);
 /**
  * Some drop targets simply allow dropping onto/into them, others support dragging in-between them.
  * Classes implementing the drop-target interface can use this type to control the behavior by
@@ -176,10 +188,10 @@ bool drop_target_apply_drop(bContext &C,
                             const ARegion &region,
                             const wmEvent &event,
                             const DropTargetInterface &drop_target,
-                            const ListBase &drags);
+                            const ListBaseT<wmDrag> &drags);
 /**
  * Call #DropTargetInterface::drop_tooltip() and return the result as newly allocated C string
- * (unless the result is empty, returns null then). Needs freeing with MEM_freeN().
+ * (unless the result is empty, returns null then). Needs freeing with MEM_delete().
  */
 std::string drop_target_tooltip(const ARegion &region,
                                 const DropTargetInterface &drop_target,
@@ -194,8 +206,6 @@ std::string drop_target_tooltip(const ARegion &region,
 std::unique_ptr<DropTargetInterface> region_views_find_drop_target_at(const ARegion *region,
                                                                       const int xy[2]);
 
-}  // namespace blender::ui
-
 enum eUIListFilterResult {
   /** Never show this item, even when filter results are inverted (#UILST_FLT_EXCLUDE). */
   UI_LIST_ITEM_NEVER_SHOW,
@@ -207,7 +217,7 @@ enum eUIListFilterResult {
 
 /**
  * Function object for UI list item filtering that does the default name comparison with '*'
- * wildcards. Create an instance of this once and pass it to #UI_list_filter_and_sort_items(), do
+ * wildcards. Create an instance of this once and pass it to #uilist_filter_and_sort_items(), do
  * NOT create an instance for every item, this would be costly.
  */
 class uiListNameFilter {
@@ -222,20 +232,21 @@ class uiListNameFilter {
   uiListNameFilter(uiList &list);
   ~uiListNameFilter();
 
-  eUIListFilterResult operator()(const PointerRNA &itemptr,
-                                 blender::StringRefNull name,
-                                 int index);
+  eUIListFilterResult operator()(const PointerRNA &itemptr, StringRefNull name, int index);
 };
 
-using uiListItemFilterFn = blender::FunctionRef<eUIListFilterResult(
-    const PointerRNA &itemptr, blender::StringRefNull name, int index)>;
-using uiListItemGetNameFn =
-    blender::FunctionRef<std::string(const PointerRNA &itemptr, int index)>;
+using uiListItemFilterFn =
+    FunctionRef<eUIListFilterResult(const PointerRNA &itemptr, StringRefNull name, int index)>;
+using uiListItemGetNameFn = FunctionRef<std::string(const PointerRNA &itemptr, int index)>;
 
 /**
- * Filter list items using \a item_filter_fn and sort the result. This respects the normal UI list
- * filter settings like alphabetical sorting (#UILST_FLT_SORT_ALPHA), and result inverting
- * (#UILST_FLT_EXCLUDE).
+ * Helper to apply custom filtering to UI lists not defined in Python. Custom filtering for
+ * Python UI lists has own code. This is also used as the default filtering if no
+ * #uiListType::filter_items callback is set.
+ *
+ * Filters list items using \a item_filter_fn and sorts the result. Also handles alphabetical
+ * sorting (#UILST_FLT_SORT_ALPHA), and result inverting (#UILST_FLT_EXCLUDE) if enabled, so the
+ * callback doesn't have to do this (unlike the filter function in Python).
  *
  * Call this from a #uiListType::filter_items callback with any #item_filter_fn. #uiListNameFilter
  * can be used to apply the default name based filtering.
@@ -243,21 +254,29 @@ using uiListItemGetNameFn =
  * \param get_name_fn: In some cases the name cannot be retrieved via RNA. This function can be set
  *                     to provide the name still.
  */
-void UI_list_filter_and_sort_items(uiList *ui_list,
-                                   const bContext *C,
-                                   uiListItemFilterFn item_filter_fn,
-                                   PointerRNA *dataptr,
-                                   const char *propname,
-                                   uiListItemGetNameFn get_name_fn = nullptr);
+void uilist_filter_and_sort_items(uiList *ui_list,
+                                  const bContext *C,
+                                  uiListItemFilterFn item_filter_fn,
+                                  PointerRNA *dataptr,
+                                  const char *propname,
+                                  uiListItemGetNameFn get_name_fn = nullptr);
 
 /**
  * Override this for all available view types.
+ * \param idname: Used for restoring persistent state of this view, potentially written to files.
+ * Must not be longer than #BKE_ST_MAXNAME (including 0 terminator).
+ * Views that persist their active item (#AbstractView::use_persistent_active_item) should
+ * compose this with #WM_uilisttype_to_full_list_id, so scripts can access it with
+ * `Region.active_item_index_get`.
  */
-blender::ui::AbstractGridView *UI_block_add_view(
-    uiBlock &block,
-    blender::StringRef idname,
-    std::unique_ptr<blender::ui::AbstractGridView> grid_view);
-blender::ui::AbstractTreeView *UI_block_add_view(
-    uiBlock &block,
-    blender::StringRef idname,
-    std::unique_ptr<blender::ui::AbstractTreeView> tree_view);
+AbstractGridView *block_add_view(Block &block,
+                                 StringRef idname,
+                                 std::unique_ptr<AbstractGridView> grid_view);
+AbstractTreeView *block_add_view(Block &block,
+                                 StringRef idname,
+                                 std::unique_ptr<AbstractTreeView> tree_view);
+
+void alert(bContext *C, StringRef title, StringRef message, AlertIcon icon, bool compact);
+
+}  // namespace ui
+}  // namespace blender

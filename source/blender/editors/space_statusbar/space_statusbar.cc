@@ -6,12 +6,13 @@
  * \ingroup spstatusbar
  */
 
-#include <cstdio>
 #include <cstring>
 
+#include "DNA_space_types.h"
 #include "MEM_guardedalloc.h"
 
-#include "BLI_blenlib.h"
+#include "BLI_listbase.hh"
+#include "BLI_string_utf8.hh"
 
 #include "BKE_context.hh"
 #include "BKE_screen.hh"
@@ -26,6 +27,8 @@
 #include "WM_message.hh"
 #include "WM_types.hh"
 
+namespace blender {
+
 /* ******************** default callbacks for statusbar space ******************** */
 
 static SpaceLink *statusbar_create(const ScrArea * /*area*/, const Scene * /*scene*/)
@@ -33,16 +36,16 @@ static SpaceLink *statusbar_create(const ScrArea * /*area*/, const Scene * /*sce
   ARegion *region;
   SpaceStatusBar *sstatusbar;
 
-  sstatusbar = static_cast<SpaceStatusBar *>(MEM_callocN(sizeof(*sstatusbar), "init statusbar"));
+  sstatusbar = MEM_new<SpaceStatusBar>("init statusbar");
   sstatusbar->spacetype = SPACE_STATUSBAR;
 
   /* header region */
-  region = static_cast<ARegion *>(MEM_callocN(sizeof(*region), "header for statusbar"));
+  region = BKE_area_region_new();
   BLI_addtail(&sstatusbar->regionbase, region);
   region->regiontype = RGN_TYPE_HEADER;
   region->alignment = RGN_ALIGN_NONE;
 
-  return (SpaceLink *)sstatusbar;
+  return reinterpret_cast<SpaceLink *>(sstatusbar);
 }
 
 /* Doesn't free the space-link itself. */
@@ -53,11 +56,11 @@ static void statusbar_init(wmWindowManager * /*wm*/, ScrArea * /*area*/) {}
 
 static SpaceLink *statusbar_duplicate(SpaceLink *sl)
 {
-  SpaceStatusBar *sstatusbarn = static_cast<SpaceStatusBar *>(MEM_dupallocN(sl));
+  SpaceStatusBar *sstatusbarn = MEM_dupalloc(reinterpret_cast<SpaceStatusBar *>(sl));
 
   /* clear or remove stuff from old */
 
-  return (SpaceLink *)sstatusbarn;
+  return reinterpret_cast<SpaceLink *>(sstatusbarn);
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
@@ -122,9 +125,9 @@ static void statusbar_header_region_message_subscribe(const wmRegionMessageSubsc
   WM_msg_subscribe_rna_anon_prop(mbus, ViewLayer, name, &msg_sub_value_region_tag_redraw);
 }
 
-static void statusbar_space_blend_write(BlendWriter *writer, SpaceLink *sl)
+static void statusbar_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
 {
-  BLO_write_struct(writer, SpaceStatusBar, sl);
+  screen_writer.writer->write_struct_cast<SpaceStatusBar>(sl);
 }
 
 void ED_spacetype_statusbar()
@@ -133,7 +136,8 @@ void ED_spacetype_statusbar()
   ARegionType *art;
 
   st->spaceid = SPACE_STATUSBAR;
-  STRNCPY(st->name, "Status Bar");
+  STRNCPY_UTF8(st->name, "Status Bar");
+  st->struct_size = sizeof(SpaceStatusBar);
 
   st->create = statusbar_create;
   st->free = statusbar_free;
@@ -144,7 +148,7 @@ void ED_spacetype_statusbar()
   st->blend_write = statusbar_space_blend_write;
 
   /* regions: header window */
-  art = static_cast<ARegionType *>(MEM_callocN(sizeof(*art), "spacetype statusbar header region"));
+  art = MEM_new_zeroed<ARegionType>("spacetype statusbar header region");
   art->regionid = RGN_TYPE_HEADER;
   art->prefsizey = 0.8f * HEADERY;
   art->prefsizex = UI_UNIT_X * 5; /* Mainly to avoid glitches */
@@ -158,3 +162,5 @@ void ED_spacetype_statusbar()
 
   BKE_spacetype_register(std::move(st));
 }
+
+}  // namespace blender

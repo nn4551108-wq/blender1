@@ -15,22 +15,25 @@
  * see: #bm_face_bisect_verts
  */
 
-#include <climits>
+#include <algorithm>
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_alloca.h"
-#include "BLI_linklist.h"
-#include "BLI_linklist_stack.h"
-#include "BLI_math_geom.h"
-#include "BLI_math_vector.h"
-#include "BLI_utildefines.h"
-#include "BLI_utildefines_stack.h"
+#include "BLI_array.hh"
+#include "BLI_linklist_stack.hh"
+#include "BLI_math_geom_c.hh"
+
+#include "BLI_math_vector_c.hh"
+#include "BLI_set.hh"
+#include "BLI_utildefines.hh"
+#include "BLI_utildefines_stack.hh"
 
 #include "bmesh.hh"
 #include "bmesh_bisect_plane.hh" /* Own include. */
 
-#include "BLI_strict_flags.h" /* Keep last. */
+#include "BLI_strict_flags.hh" /* IWYU pragma: keep. Keep last. */
+
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Math Functions
@@ -133,26 +136,13 @@ BLI_INLINE bool face_in_stack_test(BMFace *f)
 /** \name BMesh Face Bisect
  * \{ */
 
-static int bm_vert_sortval_cb(const void *v_a_v, const void *v_b_v)
-{
-  const float val_a = BM_VERT_SORTVAL(*((BMVert **)v_a_v));
-  const float val_b = BM_VERT_SORTVAL(*((BMVert **)v_b_v));
-
-  if (val_a > val_b) {
-    return 1;
-  }
-  if (val_a < val_b) {
-    return -1;
-  }
-  return 0;
-}
-
 static void bm_face_bisect_verts(
     BMesh *bm, BMFace *f, const float plane[4], const short oflag_center, const short oflag_new)
 {
   /* Unlikely more than 2 verts are needed. */
   const uint f_len_orig = uint(f->len);
-  BMVert **vert_split_arr = BLI_array_alloca(vert_split_arr, f_len_orig);
+  Array<BMVert *, BM_DEFAULT_NGON_STACK_SIZE> vert_split_arr_buf(f_len_orig);
+  BMVert **vert_split_arr = vert_split_arr_buf.data();
   STACK_DECLARE(vert_split_arr);
   BMLoop *l_iter, *l_first;
   bool use_dirs[3] = {false, false, false};
@@ -188,7 +178,7 @@ static void bm_face_bisect_verts(
   } while ((l_iter = l_iter->next) != l_first);
 
   if ((STACK_SIZE(vert_split_arr) > 1) && (use_dirs[0] && use_dirs[2])) {
-    if (LIKELY(STACK_SIZE(vert_split_arr) == 2)) {
+    if (STACK_SIZE(vert_split_arr) == 2) [[likely]] {
       BMLoop *l_new;
       BMLoop *l_a, *l_b;
 
@@ -264,7 +254,8 @@ static void bm_face_bisect_verts(
         } while ((l_iter = l_iter->next) != l_first_non_center);
       }
 
-      BMFace **face_split_arr = BLI_array_alloca(face_split_arr, STACK_SIZE(vert_split_arr));
+      Array<BMFace *, BM_DEFAULT_NGON_STACK_SIZE> face_split_arr_buf(STACK_SIZE(vert_split_arr));
+      BMFace **face_split_arr = face_split_arr_buf.data();
       STACK_DECLARE(face_split_arr);
 
       float sort_dir[3];
@@ -276,7 +267,7 @@ static void bm_face_bisect_verts(
        * (`sort_dir` could be flipped either way). */
       BLI_assert(BM_face_is_normal_valid(f));
       cross_v3_v3v3(sort_dir, f->no, plane);
-      if (UNLIKELY(normalize_v3(sort_dir) == 0.0f)) {
+      if (normalize_v3(sort_dir) == 0.0f) [[unlikely]] {
         /* find any 2 verts and get their direction */
         for (i = 0; i < STACK_SIZE(vert_split_arr); i++) {
           if (!equals_v3v3(vert_split_arr[0]->co, vert_split_arr[i]->co)) {
@@ -284,7 +275,7 @@ static void bm_face_bisect_verts(
             normalize_v3(sort_dir);
           }
         }
-        if (UNLIKELY(i == STACK_SIZE(vert_split_arr))) {
+        if (i == STACK_SIZE(vert_split_arr)) [[unlikely]] {
           /* Ok, we can't do anything useful here,
            * face has no area or so, bail out, this is highly unlikely but not impossible. */
           goto finally;
@@ -298,8 +289,10 @@ static void bm_face_bisect_verts(
         BM_VERT_SORTVAL(v) = dot_v3v3(sort_dir, v->co);
       }
 
-      qsort(
-          vert_split_arr, STACK_SIZE(vert_split_arr), sizeof(*vert_split_arr), bm_vert_sortval_cb);
+      std::sort(
+          vert_split_arr,
+          vert_split_arr + STACK_SIZE(vert_split_arr),
+          [](BMVert *v_a, BMVert *v_b) { return BM_VERT_SORTVAL(v_a) < BM_VERT_SORTVAL(v_b); });
 
       /* ---- */
       /* Split the face across sorted splits. */
@@ -395,8 +388,7 @@ void BM_mesh_bisect_plane(BMesh *bm,
 {
   uint einput_len;
   uint i;
-  BMEdge **edges_arr = static_cast<BMEdge **>(
-      MEM_mallocN(sizeof(*edges_arr) * size_t(bm->totedge), __func__));
+  BMEdge **edges_arr = MEM_new_array_uninitialized<BMEdge *>(size_t(bm->totedge), __func__);
 
   BLI_LINKSTACK_DECLARE(face_stack, BMFace *);
 
@@ -405,15 +397,16 @@ void BM_mesh_bisect_plane(BMesh *bm,
 
   BMIter iter;
 
+  /* Needed when `use_snap_center` moves vertices. */
+  Set<BMFace *> faces_deferred_normal_update;
+
   if (use_tag) {
     /* Build tagged edge array. */
     BMEdge *e;
     einput_len = 0;
 
-    /* Flush edge tags to verts. */
-    BM_mesh_elem_hflag_disable_all(bm, BM_VERT, BM_ELEM_TAG, false);
-
-    /* Keep face tags as is. */
+    /* Keep vertex tags set by the caller (needed for loose vertices),
+     * edge tags are flushed to their vertices below. */
     BM_ITER_MESH_INDEX (e, &iter, bm, BM_EDGES_OF_MESH, i) {
       if (edge_is_cut_test(e)) {
         edges_arr[einput_len++] = e;
@@ -459,9 +452,21 @@ void BM_mesh_bisect_plane(BMesh *bm,
         BMO_vert_flag_enable(bm, v, oflag_center);
       }
       if (use_snap_center) {
-        closest_to_plane_v3(v->co, plane, v->co);
+        float co_center[3];
+        closest_to_plane_v3(co_center, plane, v->co);
+        if (!equals_v3v3(co_center, v->co)) {
+          copy_v3_v3(v->co, co_center);
+          BMIter itersub;
+          BM_ITER_ELEM (f, &itersub, v, BM_FACES_OF_VERT) {
+            faces_deferred_normal_update.add(f);
+          }
+        }
       }
     }
+  }
+
+  for (BMFace *f_iter : faces_deferred_normal_update) {
+    BM_face_normal_update(f_iter);
   }
 
   /* Store a stack of faces to be evaluated for splitting. */
@@ -535,7 +540,7 @@ void BM_mesh_bisect_plane(BMesh *bm,
     }
   }
 
-  MEM_freeN(edges_arr);
+  MEM_delete(edges_arr);
 
   while ((f = BLI_LINKSTACK_POP(face_stack))) {
     bm_face_bisect_verts(bm, f, plane, oflag_center, oflag_new);
@@ -549,3 +554,5 @@ void BM_mesh_bisect_plane(BMesh *bm,
 }
 
 /** \} */
+
+}  // namespace blender

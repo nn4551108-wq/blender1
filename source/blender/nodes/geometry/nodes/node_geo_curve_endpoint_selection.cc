@@ -6,55 +6,57 @@
 
 #include "BKE_curves.hh"
 
-#include "UI_resources.hh"
-
 #include "node_geometry_util.hh"
 
 namespace blender::nodes::node_geo_curve_endpoint_selection_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Int>("Start Size")
+  b.add_input<decl::Int>("Start Size"_ustr)
       .min(0)
       .default_value(1)
-      .supports_field()
+      .structure_type(StructureType::Field)
       .description("The amount of points to select from the start of each spline");
-  b.add_input<decl::Int>("End Size")
+  b.add_input<decl::Int>("End Size"_ustr)
       .min(0)
       .default_value(1)
-      .supports_field()
+      .structure_type(StructureType::Field)
       .description("The amount of points to select from the end of each spline");
-  b.add_output<decl::Bool>("Selection")
-      .field_source_reference_all()
+  b.add_output<decl::Bool>("Selection"_ustr)
+      .structure_type(StructureType::Field)
+      .propagate_references()
       .description("The selection from the start and end of the splines based on the input sizes");
 }
 
-class EndpointFieldInput final : public bke::CurvesFieldInput {
+class EndpointFieldInput final : public bke::GeometryFieldInput {
   Field<int> start_size_;
   Field<int> end_size_;
 
  public:
   EndpointFieldInput(Field<int> start_size, Field<int> end_size)
-      : bke::CurvesFieldInput(CPPType::get<bool>(), "Endpoint Selection node"),
+      : bke::GeometryFieldInput(CPPType::get<bool>(), "Endpoint Selection node"),
         start_size_(start_size),
         end_size_(end_size)
   {
-    category_ = Category::Generated;
   }
 
-  GVArray get_varray_for_context(const bke::CurvesGeometry &curves,
-                                 const AttrDomain domain,
+  GVArray get_varray_for_context(const bke::GeometryFieldContext &context,
                                  const IndexMask & /*mask*/) const final
   {
-    if (domain != AttrDomain::Point) {
+    if (context.domain() != AttrDomain::Point) {
       return {};
     }
-    if (curves.points_num() == 0) {
+    const bke::CurvesGeometry *curves_ptr = context.curves_or_strokes();
+    if (!curves_ptr) {
+      return {};
+    }
+    const bke::CurvesGeometry &curves = *curves_ptr;
+    if (curves.is_empty()) {
       return {};
     }
 
-    const bke::CurvesFieldContext size_context{curves, AttrDomain::Curve};
-    fn::FieldEvaluator evaluator{size_context, curves.curves_num()};
+    const bke::GeometryFieldContext sub_context{context, AttrDomain::Curve};
+    fn::FieldEvaluator evaluator{sub_context, curves.curves_num()};
     evaluator.add(start_size_);
     evaluator.add(end_size_);
     evaluator.evaluate();
@@ -77,31 +79,24 @@ class EndpointFieldInput final : public bke::CurvesFieldInput {
       });
     });
 
-    return VArray<bool>::ForContainer(std::move(selection));
+    return VArray<bool>::from_container(std::move(selection));
   };
 
-  void for_each_field_input_recursive(FunctionRef<void(const FieldInput &)> fn) const final
+  void foreach_recursive_field(FunctionRef<void(const GField &)> fn) const final
   {
-    start_size_.node().for_each_field_input_recursive(fn);
-    end_size_.node().for_each_field_input_recursive(fn);
+    fn(start_size_);
+    fn(end_size_);
   }
 
-  uint64_t hash() const final
+  void hash_unique(UniqueHashBytes &hash, fn::FieldHashDeep &deep_hash_cache) const final
   {
-    return get_default_hash(start_size_, end_size_);
+    static constexpr int8_t id = 0;
+    hash.add(&id);
+    hash.add(deep_hash_cache.ensure(start_size_));
+    hash.add(deep_hash_cache.ensure(end_size_));
   }
 
-  bool is_equal_to(const fn::FieldNode &other) const final
-  {
-    if (const EndpointFieldInput *other_endpoint = dynamic_cast<const EndpointFieldInput *>(
-            &other))
-    {
-      return start_size_ == other_endpoint->start_size_ && end_size_ == other_endpoint->end_size_;
-    }
-    return false;
-  }
-
-  std::optional<AttrDomain> preferred_domain(const bke::CurvesGeometry & /*curves*/) const final
+  std::optional<AttrDomain> preferred_domain(const GeometryComponent & /*component*/) const final
   {
     return AttrDomain::Point;
   }
@@ -109,22 +104,25 @@ class EndpointFieldInput final : public bke::CurvesFieldInput {
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  Field<int> start_size = params.extract_input<Field<int>>("Start Size");
-  Field<int> end_size = params.extract_input<Field<int>>("End Size");
-  Field<bool> selection_field{std::make_shared<EndpointFieldInput>(start_size, end_size)};
-  params.set_output("Selection", std::move(selection_field));
+  Field<int> start_size = params.extract_input<Field<int>>("Start Size"_ustr);
+  Field<int> end_size = params.extract_input<Field<int>>("End Size"_ustr);
+  Field<bool> selection_field = Field<bool>::from_input<EndpointFieldInput>(start_size, end_size);
+  params.set_output("Selection"_ustr, std::move(selection_field));
 }
 
 static void node_register()
 {
-  static bNodeType ntype;
-
+  static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, GEO_NODE_CURVE_ENDPOINT_SELECTION, "Endpoint Selection", NODE_CLASS_INPUT);
+      &ntype, "GeometryNodeCurveEndpointSelection"_ustr, GEO_NODE_CURVE_ENDPOINT_SELECTION);
+  ntype.ui_name = "Endpoint Selection";
+  ntype.ui_description = "Provide a selection for an arbitrary number of endpoints in each spline";
+  ntype.enum_name_legacy = "CURVE_ENDPOINT_SELECTION";
+  ntype.nclass = NODE_CLASS_INPUT;
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
 
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)
 

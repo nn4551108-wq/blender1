@@ -27,12 +27,20 @@ def CLIP_set_viewport_background(context, clip, clip_user):
 
     def check_camera_has_distortion(tracking_camera):
         if tracking_camera.distortion_model == 'POLYNOMIAL':
-            return not all(k == 0 for k in (tracking_camera.k1,
-                                            tracking_camera.k2,
-                                            tracking_camera.k3))
+            return not all(
+                k == 0 for k in (
+                    tracking_camera.k1,
+                    tracking_camera.k2,
+                    tracking_camera.k3,
+                )
+            )
         elif tracking_camera.distortion_model == 'DIVISION':
-            return not all(k == 0 for k in (tracking_camera.division_k1,
-                                            tracking_camera.division_k2))
+            return not all(
+                k == 0 for k in (
+                    tracking_camera.division_k1,
+                    tracking_camera.division_k2,
+                )
+            )
         return False
 
     def set_background(cam, clip, user):
@@ -197,7 +205,7 @@ class CLIP_OT_filter_tracks(Operator):
 
     def execute(self, context):
         num_tracks = self._filter_values(context, self.track_threshold)
-        self.report({'INFO'}, rpt_("Identified %d problematic tracks") % num_tracks)
+        self.report({'INFO'}, rpt_("Identified {:d} problematic tracks").format(num_tracks))
         return {'FINISHED'}
 
 
@@ -364,21 +372,11 @@ class CLIP_OT_delete_proxy(Operator):
 
         # proxy_<quality>[_undistorted]
         for x in (25, 50, 75, 100):
-            d = os.path.join(absproxy, "proxy_%d" % x)
+            d = os.path.join(absproxy, "proxy_{:d}".format(x))
 
             self._rmproxy(d)
             self._rmproxy(d + "_undistorted")
-            self._rmproxy(os.path.join(absproxy, "proxy_%d.avi" % x))
-
-        tc = (
-            "free_run.blen_tc",
-            "interp_free_run.blen_tc",
-            "record_run.blen_tc",
-            "record_run_no_gaps.blen_tc",
-        )
-
-        for x in tc:
-            self._rmproxy(os.path.join(absproxy, x))
+            self._rmproxy(os.path.join(absproxy, "proxy_{:d}.avi".format(x)))
 
         # Remove proxy per-clip directory.
         try:
@@ -402,7 +400,7 @@ class CLIP_OT_set_viewport_background(Operator):
 
     bl_idname = "clip.set_viewport_background"
     bl_label = "Set as Background"
-    bl_options = {'REGISTER'}
+    bl_options = {'UNDO', 'REGISTER'}
 
     @classmethod
     def poll(cls, context):
@@ -440,8 +438,7 @@ class CLIP_OT_constraint_to_fcurve(Operator):
                 con = x
 
         if not con:
-            self.report({'ERROR'},
-                        "Motion Tracking constraint to be converted not found")
+            self.report({'ERROR'}, "Motion Tracking constraint to be converted not found")
 
             return {'CANCELLED'}
 
@@ -452,8 +449,7 @@ class CLIP_OT_constraint_to_fcurve(Operator):
             clip = con.clip
 
         if not clip:
-            self.report({'ERROR'},
-                        "Movie clip to use tracking data from isn't set")
+            self.report({'ERROR'}, "Movie clip to use tracking data from isn't set")
 
             return {'CANCELLED'}
 
@@ -658,8 +654,8 @@ class CLIP_OT_setup_tracking_scene(Operator):
         master_collection = context.scene.collection
         collection = bpy.data.collections.get(collection_name)
 
-        if collection and collection.library:
-            # We need a local collection instead.
+        if collection and not collection.is_editable:
+            # We need an editable collection instead.
             collection = None
 
         if not collection:
@@ -700,62 +696,7 @@ class CLIP_OT_setup_tracking_scene(Operator):
             "indirect_only",
         )
 
-    @staticmethod
-    def _wipeDefaultNodes(tree):
-        if len(tree.nodes) != 2:
-            return False
-        types = [node.type for node in tree.nodes]
-        types.sort()
-
-        if types[0] == 'COMPOSITE' and types[1] == 'R_LAYERS':
-            while tree.nodes:
-                tree.nodes.remove(tree.nodes[0])
-
-    @staticmethod
-    def _findNode(tree, type):
-        for node in tree.nodes:
-            if node.type == type:
-                return node
-
-        return None
-
-    @staticmethod
-    def _findOrCreateNode(tree, type):
-        node = CLIP_OT_setup_tracking_scene._findNode(tree, type)
-
-        if not node:
-            node = tree.nodes.new(type=type)
-
-        return node
-
-    @staticmethod
-    def _needSetupNodes(context):
-        scene = context.scene
-        tree = scene.node_tree
-
-        if not tree:
-            # No compositor node tree found, time to create it!
-            return True
-
-        for node in tree.nodes:
-            if node.type in {'MOVIECLIP', 'MOVIEDISTORTION'}:
-                return False
-
-        return True
-
-    @staticmethod
-    def _offsetNodes(tree):
-        for a in tree.nodes:
-            for b in tree.nodes:
-                if a != b and a.location == b.location:
-                    b.location += Vector((40.0, 20.0))
-
     def _setupNodes(self, context):
-        if not self._needSetupNodes(context):
-            # Compositor nodes were already setup or even changes already
-            # do nothing to prevent nodes damage.
-            return
-
         # Enable backdrop for all compositor spaces.
         def setup_space(space):
             space.show_backdrop = True
@@ -764,20 +705,24 @@ class CLIP_OT_setup_tracking_scene(Operator):
 
         sc = context.space_data
         scene = context.scene
-        scene.use_nodes = True
-        tree = scene.node_tree
+        tree = scene.compositing_node_group
         clip = sc.clip
 
         need_stabilization = False
 
-        # Remove all the nodes if they came from default node setup.
-        # This is simplest way to make it so final node setup is correct.
-        self._wipeDefaultNodes(tree)
+        # If a compositing node tree exists already, preserve it and create
+        # a separate one for the tracking setup.
+        if tree:
+            tree.use_fake_user = True
+
+        tree = bpy.data.node_groups.new("Tracking Setup", "CompositorNodeTree")
+        scene.compositing_node_group = tree
 
         # Create nodes.
-        rlayer_fg = self._findOrCreateNode(tree, 'CompositorNodeRLayers')
+        rlayer_fg = tree.nodes.new(type='CompositorNodeRLayers')
         rlayer_bg = tree.nodes.new(type='CompositorNodeRLayers')
-        composite = self._findOrCreateNode(tree, 'CompositorNodeComposite')
+        output = tree.nodes.new(type='NodeGroupOutput')
+        tree.interface.new_socket(name="Image", in_out='OUTPUT', socket_type="NodeSocketColor")
 
         movieclip = tree.nodes.new(type='CompositorNodeMovieClip')
         distortion = tree.nodes.new(type='CompositorNodeMovieDistortion')
@@ -794,12 +739,12 @@ class CLIP_OT_setup_tracking_scene(Operator):
         movieclip.clip = clip
 
         distortion.clip = clip
-        distortion.distortion_type = 'UNDISTORT'
+        distortion.inputs['Type'].default_value = 'Undistort'
 
         if need_stabilization:
             stabilize.clip = clip
 
-        scale.space = 'RENDER_SIZE'
+        scale.inputs['Type'].default_value = 'Render Size'
 
         rlayer_bg.scene = scene
         rlayer_bg.layer = "Background"
@@ -816,15 +761,15 @@ class CLIP_OT_setup_tracking_scene(Operator):
         else:
             tree.links.new(distortion.outputs["Image"], scale.inputs["Image"])
 
-        tree.links.new(scale.outputs["Image"], shadowcatcher.inputs[1])
+        tree.links.new(scale.outputs["Image"], shadowcatcher.inputs["Background"])
 
-        tree.links.new(rlayer_bg.outputs["Image"], shadowcatcher.inputs[2])
+        tree.links.new(rlayer_bg.outputs["Image"], shadowcatcher.inputs["Foreground"])
 
-        tree.links.new(rlayer_fg.outputs["Image"], alphaover.inputs[2])
+        tree.links.new(rlayer_fg.outputs["Image"], alphaover.inputs["Foreground"])
 
-        tree.links.new(shadowcatcher.outputs["Image"], alphaover.inputs[1])
+        tree.links.new(shadowcatcher.outputs["Image"], alphaover.inputs["Background"])
 
-        tree.links.new(alphaover.outputs["Image"], composite.inputs["Image"])
+        tree.links.new(alphaover.outputs["Image"], output.inputs["Image"])
         tree.links.new(alphaover.outputs["Image"], viewer.inputs["Image"])
 
         # Place nodes.
@@ -855,14 +800,11 @@ class CLIP_OT_setup_tracking_scene(Operator):
         alphaover.location = shadowcatcher.location
         alphaover.location += Vector((250.0, -250.0))
 
-        composite.location = alphaover.location
-        composite.location += Vector((300.0, -100.0))
+        output.location = alphaover.location
+        output.location += Vector((300.0, -100.0))
 
-        viewer.location = composite.location
-        composite.location += Vector((0.0, 200.0))
-
-        # Ensure no nodes were created on the position of existing node.
-        self._offsetNodes(tree)
+        viewer.location = output.location
+        output.location += Vector((0.0, 200.0))
 
     @staticmethod
     def _createMesh(collection, name, vertices, faces):
@@ -928,12 +870,14 @@ class CLIP_OT_setup_tracking_scene(Operator):
     def _createSampleObject(self, collection):
         vertices = self._getPlaneVertices(1.0, -1.0) + \
             self._getPlaneVertices(1.0, 1.0)
-        faces = (0, 1, 2, 3,
-                 4, 7, 6, 5,
-                 0, 4, 5, 1,
-                 1, 5, 6, 2,
-                 2, 6, 7, 3,
-                 3, 7, 4, 0)
+        faces = (
+            0, 1, 2, 3,
+            4, 7, 6, 5,
+            0, 4, 5, 1,
+            1, 5, 6, 2,
+            2, 6, 7, 3,
+            3, 7, 4, 0,
+        )
 
         return self._createMesh(collection, "Cube", vertices, faces)
 

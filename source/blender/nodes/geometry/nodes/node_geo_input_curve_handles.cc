@@ -10,31 +10,41 @@ namespace blender::nodes::node_geo_input_curve_handles_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Bool>("Relative")
+  b.add_input<decl::Bool>("Relative"_ustr)
       .default_value(false)
-      .supports_field()
+      .structure_type(StructureType::Field)
       .description(
           "Output the handle positions relative to the corresponding control point "
           "instead of in the local space of the geometry");
-  b.add_output<decl::Vector>("Left").field_source_reference_all();
-  b.add_output<decl::Vector>("Right").field_source_reference_all();
+  b.add_output<decl::Vector>("Left"_ustr)
+      .structure_type(StructureType::Field)
+      .propagate_references();
+  b.add_output<decl::Vector>("Right"_ustr)
+      .structure_type(StructureType::Field)
+      .propagate_references();
 }
 
-class HandlePositionFieldInput final : public bke::CurvesFieldInput {
+class HandlePositionFieldInput final : public bke::GeometryFieldInput {
   Field<bool> relative_;
   bool left_;
 
  public:
   HandlePositionFieldInput(Field<bool> relative, bool left)
-      : bke::CurvesFieldInput(CPPType::get<float3>(), "Handle"), relative_(relative), left_(left)
+      : bke::GeometryFieldInput(CPPType::get<float3>(), "Handle"), relative_(relative), left_(left)
   {
   }
 
-  GVArray get_varray_for_context(const bke::CurvesGeometry &curves,
-                                 const AttrDomain domain,
+  GVArray get_varray_for_context(const bke::GeometryFieldContext &context,
                                  const IndexMask &mask) const final
   {
-    const bke::CurvesFieldContext field_context{curves, AttrDomain::Point};
+    const bke::CurvesGeometry *curves_ptr = context.curves_or_strokes();
+    if (!curves_ptr) {
+      return {};
+    }
+    const bke::CurvesGeometry &curves = *curves_ptr;
+    const bke::AttrDomain domain = context.domain();
+
+    const bke::GeometryFieldContext field_context{context, AttrDomain::Point};
     fn::FieldEvaluator evaluator(field_context, &mask);
     evaluator.add(relative_);
     evaluator.evaluate();
@@ -54,7 +64,7 @@ class HandlePositionFieldInput final : public bke::CurvesFieldInput {
           output[i] = handles[i] - positions[i];
         }
         return attributes.adapt_domain<float3>(
-            VArray<float3>::ForContainer(std::move(output)), AttrDomain::Point, domain);
+            VArray<float3>::from_container(std::move(output)), AttrDomain::Point, domain);
       }
       return attributes.adapt_domain<float3>(handles, AttrDomain::Point, domain);
     }
@@ -69,30 +79,24 @@ class HandlePositionFieldInput final : public bke::CurvesFieldInput {
       }
     }
     return attributes.adapt_domain<float3>(
-        VArray<float3>::ForContainer(std::move(output)), AttrDomain::Point, domain);
+        VArray<float3>::from_container(std::move(output)), AttrDomain::Point, domain);
   }
 
-  void for_each_field_input_recursive(FunctionRef<void(const FieldInput &)> fn) const final
+  void foreach_recursive_field(FunctionRef<void(const GField &)> fn) const final
   {
-    relative_.node().for_each_field_input_recursive(fn);
+    fn(relative_);
   }
 
-  uint64_t hash() const final
+  void hash_unique(UniqueHashBytes &hash, fn::FieldHashDeep &deep_hash_cache) const final
   {
-    return get_default_hash(relative_, left_);
+    static constexpr int8_t id = 0;
+    hash.add(&id);
+    hash.add(deep_hash_cache.ensure(relative_));
+    hash.add(left_);
   }
 
-  bool is_equal_to(const fn::FieldNode &other) const final
-  {
-    if (const HandlePositionFieldInput *other_handle =
-            dynamic_cast<const HandlePositionFieldInput *>(&other))
-    {
-      return relative_ == other_handle->relative_ && left_ == other_handle->left_;
-    }
-    return false;
-  }
-
-  std::optional<AttrDomain> preferred_domain(const bke::CurvesGeometry & /*curves*/) const final
+  std::optional<AttrDomain> preferred_domain(
+      const bke::GeometryComponent & /*component*/) const final
   {
     return AttrDomain::Point;
   }
@@ -100,23 +104,27 @@ class HandlePositionFieldInput final : public bke::CurvesFieldInput {
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  Field<bool> relative = params.extract_input<Field<bool>>("Relative");
-  Field<float3> left_field{std::make_shared<HandlePositionFieldInput>(relative, true)};
-  Field<float3> right_field{std::make_shared<HandlePositionFieldInput>(relative, false)};
+  Field<bool> relative = params.extract_input<Field<bool>>("Relative"_ustr);
+  Field<float3> left_field = Field<float3>::from_input<HandlePositionFieldInput>(relative, true);
+  Field<float3> right_field = Field<float3>::from_input<HandlePositionFieldInput>(relative, false);
 
-  params.set_output("Left", std::move(left_field));
-  params.set_output("Right", std::move(right_field));
+  params.set_output("Left"_ustr, std::move(left_field));
+  params.set_output("Right"_ustr, std::move(right_field));
 }
 
 static void node_register()
 {
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, GEO_NODE_INPUT_CURVE_HANDLES, "Curve Handle Positions", NODE_CLASS_INPUT);
-  blender::bke::node_type_size_preset(&ntype, blender::bke::eNodeSizePreset::MIDDLE);
+      &ntype, "GeometryNodeInputCurveHandlePositions"_ustr, GEO_NODE_INPUT_CURVE_HANDLES);
+  ntype.ui_name = "Curve Handle Positions";
+  ntype.ui_description = "Retrieve the position of each Bézier control point's handles";
+  ntype.enum_name_legacy = "INPUT_CURVE_HANDLES";
+  ntype.nclass = NODE_CLASS_INPUT;
+  ntype.default_width = bke::NodeWidth::_160;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.declare = node_declare;
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)
 

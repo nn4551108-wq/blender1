@@ -5,38 +5,61 @@
 /** \file
  * \ingroup gpu
  *
- * A #GPUShader is a container for backend specific shader program.
+ * A #gpu::Shader is a container for backend specific shader program.
  */
 
 #pragma once
 
+#include <atomic>
+#include <mutex>
+#include <optional>
+
+#include "BLI_span.hh"
+#include "BLI_string_ref.hh"
+#include "BLI_utility_mixins.hh"
+#include "BLI_vector.hh"
+
+#include "GPU_common_types.hh"
 #include "GPU_shader_builtin.hh"
 
-namespace blender::gpu {
-class VertBuf;
-}
-
-/** Opaque type hiding #blender::gpu::shader::ShaderCreateInfo */
 struct GPUShaderCreateInfo;
-/** Opaque type hiding #blender::gpu::Shader */
-struct GPUShader;
+namespace blender {
 
+namespace gpu {
+class VertBuf;
+class Shader;
+namespace shader {
+struct ShaderCreateInfo;
+}  // namespace shader
+}  // namespace gpu
+
+/** Opaque type hiding #gpu::shader::ShaderCreateInfo */
 /* Hardware limit is 16. Position attribute is always needed so we reduce to 15.
  * This makes sure the GPUVertexFormat name buffer does not overflow. */
-#define GPU_MAX_ATTR 15
-
-/* Determined by the maximum uniform buffer size divided by chunk size. */
-#define GPU_MAX_UNIFORM_ATTR 8
+constexpr static int GPU_MAX_ATTR = 15;
 
 /* -------------------------------------------------------------------- */
 /** \name Creation
  * \{ */
 
 /**
+ * Preprocess a raw GLSL source to adhere to our backend compatible shader language.
+ * Needed if the string was not part of our build system and is used in a #GPUShaderCreateInfo.
+ * `info` is the create info to add builtin flags parsed from the original string.
+ */
+std::string GPU_shader_preprocess_source(StringRefNull original,
+                                         gpu::shader::ShaderCreateInfo &info);
+
+/**
  * Create a shader using the given #GPUShaderCreateInfo.
  * Can return a null pointer if compilation fails.
  */
-GPUShader *GPU_shader_create_from_info(const GPUShaderCreateInfo *_info);
+gpu::Shader *GPU_shader_create_from_info(const GPUShaderCreateInfo *_info);
+
+/**
+ * Same as GPU_shader_create_from_info but will run preprocessor on source strings.
+ */
+gpu::Shader *GPU_shader_create_from_info_python(const GPUShaderCreateInfo *_info);
 
 /**
  * Create a shader using a named #GPUShaderCreateInfo registered at startup.
@@ -44,7 +67,7 @@ GPUShader *GPU_shader_create_from_info(const GPUShaderCreateInfo *_info);
  * They are also expected to have been flagged using `do_static_compilation`.
  * Can return a null pointer if compilation fails.
  */
-GPUShader *GPU_shader_create_from_info_name(const char *info_name);
+gpu::Shader *GPU_shader_create_from_info_name(const char *info_name);
 
 /**
  * Fetch a named #GPUShaderCreateInfo registered at startup.
@@ -59,13 +82,67 @@ const GPUShaderCreateInfo *GPU_shader_create_info_get(const char *info_name);
  */
 bool GPU_shader_create_info_check_error(const GPUShaderCreateInfo *_info, char r_error[128]);
 
+enum class CompilationPriority { Low, Medium, High };
+
+using AsyncCompilationHandle = int64_t;
+/**
+ * Request the async compilation of a shader, allowing the backend to use multithreaded
+ * compilation. Returns a handle that can be used to poll if the shader has been compiled, and to
+ * retrieve the compiled shader.
+ * WARNING: The GPUShaderCreateInfo pointer should be valid until
+ * `GPU_shader_async_compilation_finalize` has returned.
+ */
+AsyncCompilationHandle GPU_shader_async_compilation(
+    const GPUShaderCreateInfo *info, CompilationPriority priority = CompilationPriority::High);
+/**
+ * Returns true if the shader has already been compiled.
+ */
+bool GPU_shader_async_compilation_is_ready(AsyncCompilationHandle handle);
+/**
+ * Retrieve the compiled shader.
+ * If the compilation has not finished yet, this call will block the thread until the shader is
+ * ready. Shaders with compilation errors are returned as null pointers.
+ * WARNING: The handle will be invalidated by this call, you can't request the same shader twice.
+ */
+gpu::Shader *GPU_shader_async_compilation_finalize(AsyncCompilationHandle &handle);
+/**
+ * Cancel the compilation of the shader.
+ * WARNING: The handle will be invalidated by this call.
+ */
+void GPU_shader_async_compilation_cancel(AsyncCompilationHandle &handle);
+
+/**
+ * Returns true if there's any shader or pipeline still being compiled.
+ * NOTE: This returns true as long as there are batches in the compilation queue.
+ * It doesn't take into account if compilation is paused.
+ */
+bool GPU_shader_compiler_has_pending_work();
+/**
+ * Reset the tracking of on-demand pipeline compilation. Called at the start of each redraw (after
+ * the frame change handlers have run), so that `GPU_shader_compiler_has_pending_work` reports the
+ * pipelines compiled during the previous redraw.
+ */
+void GPU_shader_compiler_reset_frame_pipeline_tracking();
+/**
+ *  Wait until all the requested shaders have been compiled.
+ */
+void GPU_shader_compiler_wait_for_all();
+/**
+ *  Pauses all shader compilations.
+ */
+void GPU_shader_compiler_pause();
+/**
+ *  Resumes compilations after being paused.
+ */
+void GPU_shader_compiler_resume();
+
 /** \} */
 
 /* -------------------------------------------------------------------- */
 /** \name Free
  * \{ */
 
-void GPU_shader_free(GPUShader *shader);
+void GPU_shader_free(gpu::Shader *shader);
 
 /** \} */
 
@@ -80,7 +157,8 @@ void GPU_shader_free(GPUShader *shader);
  * Uniform functions need to have the shader bound in order to work. (TODO: until we use
  * glProgramUniform)
  */
-void GPU_shader_bind(GPUShader *shader);
+void GPU_shader_bind(gpu::Shader *shader,
+                     const gpu::shader::SpecializationConstants *constants_state = nullptr);
 
 /**
  * Unbind the active shader.
@@ -93,7 +171,7 @@ void GPU_shader_unbind();
  * Return the currently bound shader to the active GPU context.
  * \return null pointer if no shader is bound of if no context is active.
  */
-GPUShader *GPU_shader_get_bound();
+gpu::Shader *GPU_shader_get_bound();
 
 /** \} */
 
@@ -101,7 +179,15 @@ GPUShader *GPU_shader_get_bound();
 /** \name Debugging introspection API.
  * \{ */
 
-const char *GPU_shader_get_name(GPUShader *shader);
+const char *GPU_shader_get_name(gpu::Shader *shader);
+
+/**
+ * Return true if the shader writes `gl_PointSize`.
+ *
+ * This is the same check for every backend. OpenGL can still draw points without it because it
+ * has a global point size, while Vulkan and Metal require the vertex stage to write it.
+ */
+bool GPU_shader_is_point_shader(const gpu::Shader *shader);
 
 /** \} */
 
@@ -113,29 +199,30 @@ const char *GPU_shader_get_name(GPUShader *shader);
  * Returns binding point location.
  * Binding location are given to be set at shader compile time and immutable.
  */
-int GPU_shader_get_ubo_binding(GPUShader *shader, const char *name);
-int GPU_shader_get_ssbo_binding(GPUShader *shader, const char *name);
-int GPU_shader_get_sampler_binding(GPUShader *shader, const char *name);
+int GPU_shader_get_ubo_binding(gpu::Shader *shader, const char *name);
+int GPU_shader_get_ssbo_binding(gpu::Shader *shader, const char *name);
+int GPU_shader_get_sampler_binding(gpu::Shader *shader, const char *name);
+int GPU_shader_get_tlas_binding(gpu::Shader *shader, const char *name);
 
 /**
  * Returns uniform location.
  * If cached, it is faster than querying the interface for each uniform assignment.
  */
-int GPU_shader_get_uniform(GPUShader *shader, const char *name);
+int GPU_shader_get_uniform(gpu::Shader *shader, const char *name);
 
 /**
  * Returns specialization constant location.
  */
-int GPU_shader_get_constant(GPUShader *shader, const char *name);
+int GPU_shader_get_constant(gpu::Shader *shader, const char *name);
 
 /**
  * Sets a generic push constant (a.k.a. uniform).
  * \a length and \a array_size should match the create info push_constant declaration.
  */
 void GPU_shader_uniform_float_ex(
-    GPUShader *shader, int location, int length, int array_size, const float *value);
+    gpu::Shader *shader, int location, int length, int array_size, const float *value);
 void GPU_shader_uniform_int_ex(
-    GPUShader *shader, int location, int length, int array_size, const int *value);
+    gpu::Shader *shader, int location, int length, int array_size, const int *value);
 
 /**
  * Sets a generic push constant (a.k.a. uniform).
@@ -143,21 +230,29 @@ void GPU_shader_uniform_int_ex(
  * These functions need to have the shader bound in order to work. (TODO: until we use
  * glProgramUniform)
  */
-void GPU_shader_uniform_1i(GPUShader *sh, const char *name, int value);
-void GPU_shader_uniform_1b(GPUShader *sh, const char *name, bool value);
-void GPU_shader_uniform_1f(GPUShader *sh, const char *name, float value);
-void GPU_shader_uniform_2f(GPUShader *sh, const char *name, float x, float y);
-void GPU_shader_uniform_3f(GPUShader *sh, const char *name, float x, float y, float z);
-void GPU_shader_uniform_4f(GPUShader *sh, const char *name, float x, float y, float z, float w);
-void GPU_shader_uniform_2fv(GPUShader *sh, const char *name, const float data[2]);
-void GPU_shader_uniform_3fv(GPUShader *sh, const char *name, const float data[3]);
-void GPU_shader_uniform_4fv(GPUShader *sh, const char *name, const float data[4]);
-void GPU_shader_uniform_2iv(GPUShader *sh, const char *name, const int data[2]);
-void GPU_shader_uniform_mat4(GPUShader *sh, const char *name, const float data[4][4]);
-void GPU_shader_uniform_mat3_as_mat4(GPUShader *sh, const char *name, const float data[3][3]);
-void GPU_shader_uniform_1f_array(GPUShader *sh, const char *name, int len, const float *val);
-void GPU_shader_uniform_2fv_array(GPUShader *sh, const char *name, int len, const float (*val)[2]);
-void GPU_shader_uniform_4fv_array(GPUShader *sh, const char *name, int len, const float (*val)[4]);
+void GPU_shader_uniform_1i(gpu::Shader *sh, const char *name, int value);
+void GPU_shader_uniform_1b(gpu::Shader *sh, const char *name, bool value);
+void GPU_shader_uniform_1f(gpu::Shader *sh, const char *name, float value);
+void GPU_shader_uniform_2f(gpu::Shader *sh, const char *name, float x, float y);
+void GPU_shader_uniform_3f(gpu::Shader *sh, const char *name, float x, float y, float z);
+void GPU_shader_uniform_4f(gpu::Shader *sh, const char *name, float x, float y, float z, float w);
+void GPU_shader_uniform_2fv(gpu::Shader *sh, const char *name, const float data[2]);
+void GPU_shader_uniform_3fv(gpu::Shader *sh, const char *name, const float data[3]);
+void GPU_shader_uniform_4fv(gpu::Shader *sh, const char *name, const float data[4]);
+void GPU_shader_uniform_2iv(gpu::Shader *sh, const char *name, const int data[2]);
+void GPU_shader_uniform_3iv(gpu::Shader *sh, const char *name, const int data[3]);
+void GPU_shader_uniform_mat4(gpu::Shader *sh, const char *name, const float data[4][4]);
+void GPU_shader_uniform_mat3(gpu::Shader *sh, const char *name, const float data[3][3]);
+void GPU_shader_uniform_mat3_as_mat4(gpu::Shader *sh, const char *name, const float data[3][3]);
+void GPU_shader_uniform_1f_array(gpu::Shader *sh, const char *name, int len, const float *val);
+void GPU_shader_uniform_2fv_array(gpu::Shader *sh,
+                                  const char *name,
+                                  int len,
+                                  const float (*val)[2]);
+void GPU_shader_uniform_4fv_array(gpu::Shader *sh,
+                                  const char *name,
+                                  int len,
+                                  const float (*val)[4]);
 
 /** \} */
 
@@ -167,12 +262,16 @@ void GPU_shader_uniform_4fv_array(GPUShader *sh, const char *name, int len, cons
  * Used to create #GPUVertexFormat from the shader's vertex input layout.
  * \{ */
 
-unsigned int GPU_shader_get_attribute_len(const GPUShader *shader);
-int GPU_shader_get_attribute(const GPUShader *shader, const char *name);
-bool GPU_shader_get_attribute_info(const GPUShader *shader,
+uint GPU_shader_get_attribute_len(const gpu::Shader *shader);
+uint GPU_shader_get_ssbo_input_len(const gpu::Shader *shader);
+int GPU_shader_get_attribute(const gpu::Shader *shader, const char *name);
+bool GPU_shader_get_attribute_info(const gpu::Shader *shader,
                                    int attr_location,
                                    char r_name[256],
                                    int *r_type);
+bool GPU_shader_get_ssbo_input_info(const gpu::Shader *shader,
+                                    int ssbo_location,
+                                    char r_name[256]);
 
 /** \} */
 
@@ -184,15 +283,43 @@ bool GPU_shader_get_attribute_info(const GPUShader *shader,
  * Otherwise, it will produce undefined behavior.
  * \{ */
 
-void GPU_shader_constant_int_ex(GPUShader *sh, int location, int value);
-void GPU_shader_constant_uint_ex(GPUShader *sh, int location, unsigned int value);
-void GPU_shader_constant_float_ex(GPUShader *sh, int location, float value);
-void GPU_shader_constant_bool_ex(GPUShader *sh, int location, bool value);
+/* Return the default constants.
+ * All constants available for this shader should fit the returned structure. */
+const gpu::shader::SpecializationConstants &GPU_shader_get_default_constant_state(gpu::Shader *sh);
 
-void GPU_shader_constant_int(GPUShader *sh, const char *name, int value);
-void GPU_shader_constant_uint(GPUShader *sh, const char *name, unsigned int value);
-void GPU_shader_constant_float(GPUShader *sh, const char *name, float value);
-void GPU_shader_constant_bool(GPUShader *sh, const char *name, bool value);
+using AsyncSpecializationHandle = int64_t;
+
+struct ShaderSpecialization {
+  gpu::Shader *shader;
+  gpu::shader::SpecializationConstants constants;
+};
+
+/**
+ * Request the async compilation of a shader specialization, allowing the backend to use
+ * multi-threaded compilation.
+ * Returns a handle that can be used to poll if the compilation has finished.
+ * A NULL handle indicates no compilation of any variant was possible (likely due to
+ * some state being currently available) and so no batch was created. Compilation
+ * of the specialized variant will instead occur at draw/dispatch time.
+ * NOTE: This function is asynchronous on OpenGL and Metal and a no-op on Vulkan.
+ * Batches are processed one by one in FIFO order.
+ * WARNING: Binding a specialization before the batch finishes will fail.
+ */
+AsyncSpecializationHandle GPU_shader_async_specialization(
+    const ShaderSpecialization &specialization,
+    CompilationPriority priority = CompilationPriority::High);
+
+/**
+ * Returns true if the specialization has finished its compilation.
+ * WARNING: Invalidates the handle if it returns true.
+ */
+bool GPU_shader_async_specialization_is_ready(AsyncSpecializationHandle &handle);
+
+/**
+ * Cancel the specialization compilation.
+ * WARNING: The handle will be invalidated by this call.
+ */
+void GPU_shader_async_specialization_cancel(AsyncSpecializationHandle &handle);
 
 /** \} */
 
@@ -201,54 +328,6 @@ void GPU_shader_constant_bool(GPUShader *sh, const char *name, bool value);
  *
  * All of this section is deprecated and should be ported to use the API described above.
  * \{ */
-
-enum eGPUShaderTFBType {
-  GPU_SHADER_TFB_NONE = 0, /* Transform feedback unsupported. */
-  GPU_SHADER_TFB_POINTS = 1,
-  GPU_SHADER_TFB_LINES = 2,
-  GPU_SHADER_TFB_TRIANGLES = 3,
-};
-
-GPUShader *GPU_shader_create(const char *vertcode,
-                             const char *fragcode,
-                             const char *geomcode,
-                             const char *libcode,
-                             const char *defines,
-                             const char *shname);
-GPUShader *GPU_shader_create_compute(const char *computecode,
-                                     const char *libcode,
-                                     const char *defines,
-                                     const char *shname);
-GPUShader *GPU_shader_create_from_python(const char *vertcode,
-                                         const char *fragcode,
-                                         const char *geomcode,
-                                         const char *libcode,
-                                         const char *defines,
-                                         const char *name);
-GPUShader *GPU_shader_create_ex(const char *vertcode,
-                                const char *fragcode,
-                                const char *geomcode,
-                                const char *computecode,
-                                const char *libcode,
-                                const char *defines,
-                                eGPUShaderTFBType tf_type,
-                                const char **tf_names,
-                                int tf_count,
-                                const char *shname);
-
-/**
- * Returns true if transform feedback was successfully enabled.
- */
-bool GPU_shader_transform_feedback_enable(GPUShader *shader, blender::gpu::VertBuf *vertbuf);
-void GPU_shader_transform_feedback_disable(GPUShader *shader);
-
-/**
- * SSBO Vertex-fetch is used as an alternative path to geometry shaders wherein the vertex count is
- * expanded up-front. This function fetches the number of specified output vertices per input
- * primitive.
- */
-int GPU_shader_get_ssbo_vertex_fetch_num_verts_per_prim(GPUShader *shader);
-bool GPU_shader_uses_ssbo_vertex_fetch(GPUShader *shader);
 
 /**
  * Shader cache warming.
@@ -275,7 +354,7 @@ bool GPU_shader_uses_ssbo_vertex_fetch(GPUShader *shader);
  * prime compilations.
  *
  * Shaders do not necessarily have to be similar in functionality to be used as a parent, so long
- * as the #GPUVertFormt and #GPUFrameBuffer which they are used with remain the same.
+ * as the #GPUVertFormat and #gpu::FrameBuffer which they are used with remain the same.
  * Other bindings such as textures, uniforms and UBOs are all assigned independently as dynamic
  * state.
  *
@@ -284,16 +363,14 @@ bool GPU_shader_uses_ssbo_vertex_fetch(GPUShader *shader);
  *
  * \param: shader: The shader whose cache to warm.
  * \param limit: The maximum number of PSOs to compile within a call. Specifying
- * a limit <= 0 will compile a PSO for all cached PSOs in the parent shader. */
-void GPU_shader_warm_cache(GPUShader *shader, int limit);
+ * a limit <= 0 will compile a PSO for all cached PSOs in the parent shader.
+ */
+void GPU_shader_warm_cache(gpu::Shader *shader, int limit);
 
 /* We expect the parent shader to be compiled and already have some cached PSOs when being assigned
  * as a reference. Ensure the parent shader still exists when `GPU_shader_cache_warm(..)` is
  * called. */
-void GPU_shader_set_parent(GPUShader *shader, GPUShader *parent);
-
-/** DEPRECATED: Kept only because of BGL API. */
-int GPU_shader_get_program(GPUShader *shader);
+void GPU_shader_set_parent(gpu::Shader *shader, gpu::Shader *parent);
 
 /**
  * Indexed commonly used uniform name for faster lookup into the uniform cache.
@@ -313,22 +390,20 @@ enum GPUUniformBuiltin {
   GPU_UNIFORM_VIEWPROJECTION_INV, /* mat4 ViewProjectionMatrixInverse */
 
   GPU_UNIFORM_NORMAL,     /* mat3 NormalMatrix */
-  GPU_UNIFORM_ORCO,       /* vec4 OrcoTexCoFactors[] */
   GPU_UNIFORM_CLIPPLANES, /* vec4 WorldClipPlanes[] */
 
-  GPU_UNIFORM_COLOR,          /* vec4 color */
-  GPU_UNIFORM_BASE_INSTANCE,  /* int baseInstance */
-  GPU_UNIFORM_RESOURCE_CHUNK, /* int resourceChunk */
-  GPU_UNIFORM_RESOURCE_ID,    /* int resourceId */
-  GPU_UNIFORM_SRGB_TRANSFORM, /* bool srgbTarget */
+  GPU_UNIFORM_COLOR,              /* vec4 color */
+  GPU_UNIFORM_BASE_INSTANCE,      /* int baseInstance */
+  GPU_UNIFORM_SRGB_TRANSFORM,     /* bool srgbTarget */
+  GPU_UNIFORM_SCENE_LINEAR_XFORM, /* float3x3 gpu_scene_linear_to_xyz */
 };
-#define GPU_NUM_UNIFORMS (GPU_UNIFORM_SRGB_TRANSFORM + 1)
+#define GPU_NUM_UNIFORMS (GPU_UNIFORM_SCENE_LINEAR_XFORM + 1)
 
 /**
  * TODO: To be moved as private API. Not really used outside of gpu_matrix.cc and doesn't really
  * offer a noticeable performance boost.
  */
-int GPU_shader_get_builtin_uniform(GPUShader *shader, int builtin);
+int GPU_shader_get_builtin_uniform(gpu::Shader *shader, int builtin);
 
 /**
  * Compile all statically defined shaders and print a report to the console.
@@ -336,6 +411,8 @@ int GPU_shader_get_builtin_uniform(GPUShader *shader, int builtin);
  * This is used for platform support, where bug reports can list all failing shaders.
  */
 void GPU_shader_compile_static();
+
+void GPU_shader_cache_dir_clear_old();
 
 /** DEPRECATED: Use hard-coded buffer location instead. */
 enum GPUUniformBlockBuiltin {
@@ -351,10 +428,174 @@ enum GPUUniformBlockBuiltin {
   GPU_NUM_UNIFORM_BLOCKS, /* Special value, denotes number of builtin uniforms block. */
 };
 
-/** DEPRECATED: Use hard-coded buffer location instead. */
-int GPU_shader_get_builtin_block(GPUShader *shader, int builtin);
-
 /** DEPRECATED: Kept only because of Python GPU API. */
-int GPU_shader_get_uniform_block(GPUShader *shader, const char *name);
+int GPU_shader_get_uniform_block(gpu::Shader *shader, const char *name);
 
 /** \} */
+
+#define GPU_SHADER_FREE_SAFE(shader) \
+  do { \
+    if (shader != nullptr) { \
+      GPU_shader_free(shader); \
+      shader = nullptr; \
+    } \
+  } while (0)
+
+namespace gpu {
+
+/* gpu::Shader wrapper that makes compilation threadsafe.
+ * The compilation is deferred until the first get() call.
+ * Concurrently using the shader from multiple threads is still unsafe. */
+class StaticShader : NonCopyable {
+ private:
+  std::string info_name_;
+  std::atomic<gpu::Shader *> shader_ = nullptr;
+  /* TODO: Failed compilation detection should be supported by the gpu::Shader API. */
+  std::atomic<bool> failed_ = false;
+  std::mutex mutex_;
+  /* Handle for async compilation. */
+  AsyncCompilationHandle compilation_handle_ = 0;
+
+  void move(StaticShader &&other)
+  {
+    std::scoped_lock lock1(mutex_);
+    std::scoped_lock lock2(other.mutex_);
+    BLI_assert(shader_ == nullptr && info_name_.empty());
+    std::swap(info_name_, other.info_name_);
+    /* No std::swap support for atomics. */
+    shader_.exchange(other.shader_.exchange(shader_));
+    failed_.exchange(other.failed_.exchange(failed_));
+    std::swap(compilation_handle_, other.compilation_handle_);
+  }
+
+ public:
+  StaticShader(std::string info_name) : info_name_(info_name) {}
+
+  StaticShader() = default;
+  StaticShader(StaticShader &&other)
+  {
+    move(std::move(other));
+  }
+  StaticShader &operator=(StaticShader &&other)
+  {
+    move(std::move(other));
+    return *this;
+  };
+
+  ~StaticShader()
+  {
+    if (compilation_handle_) {
+      GPU_shader_async_compilation_cancel(compilation_handle_);
+    }
+    GPU_SHADER_FREE_SAFE(shader_);
+  }
+
+  /* Schedule the shader to be compile in a worker thread. */
+  void ensure_compile_async()
+  {
+    if (is_ready()) {
+      return;
+    }
+
+    std::scoped_lock lock(mutex_);
+
+    if (compilation_handle_) {
+      if (GPU_shader_async_compilation_is_ready(compilation_handle_)) {
+        shader_ = GPU_shader_async_compilation_finalize(compilation_handle_);
+        failed_ = shader_ == nullptr;
+      }
+      return;
+    }
+
+    if (!shader_ && !failed_ && !compilation_handle_) {
+      BLI_assert(!info_name_.empty());
+      const GPUShaderCreateInfo *create_info = GPU_shader_create_info_get(info_name_.c_str());
+      compilation_handle_ = GPU_shader_async_compilation(create_info);
+    }
+  }
+
+  bool is_ready()
+  {
+    return shader_ || failed_;
+  }
+
+  gpu::Shader *get()
+  {
+    if (is_ready()) {
+      return shader_;
+    }
+
+    std::scoped_lock lock(mutex_);
+
+    if (!shader_ && !failed_) {
+      if (compilation_handle_) {
+        shader_ = GPU_shader_async_compilation_finalize(compilation_handle_);
+      }
+      else {
+        BLI_assert(!info_name_.empty());
+        shader_ = GPU_shader_create_from_info_name(info_name_.c_str());
+      }
+      failed_ = shader_ == nullptr;
+    }
+
+    return shader_;
+  }
+
+  /* For batch compiled shaders. */
+  /* TODO: Find a better way to handle this. */
+  void set(gpu::Shader *shader)
+  {
+    std::scoped_lock lock(mutex_);
+    BLI_assert(shader_ == nullptr);
+    shader_ = shader;
+  }
+};
+
+/* Thread-safe container for StaticShader cache classes.
+ * The class instance creation is deferred until the first get() call. */
+template<typename T> class StaticShaderCache {
+  std::atomic<T *> cache_ = nullptr;
+  std::mutex mutex_;
+
+ public:
+  ~StaticShaderCache()
+  {
+    BLI_assert(cache_ == nullptr);
+  }
+
+  template<typename... Args> T &get(Args &&...constructor_args)
+  {
+    if (cache_) {
+      return *cache_;
+    }
+
+    std::lock_guard lock(mutex_);
+
+    if (cache_ == nullptr) {
+      cache_ = new T(std::forward<Args>(constructor_args)...);
+    }
+    return *cache_;
+  }
+
+  void release()
+  {
+    if (!cache_) {
+      return;
+    }
+
+    std::lock_guard lock(mutex_);
+
+    if (cache_) {
+      delete cache_;
+      cache_ = nullptr;
+    }
+  }
+
+  std::lock_guard<std::mutex> lock_guard()
+  {
+    return std::lock_guard(mutex_);
+  }
+};
+
+}  // namespace gpu
+}  // namespace blender

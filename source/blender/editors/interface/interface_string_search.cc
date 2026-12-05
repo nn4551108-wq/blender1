@@ -2,7 +2,9 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include <sstream>
+/** \file
+ * \ingroup edinterface
+ */
 
 #include "BKE_appdir.hh"
 
@@ -12,7 +14,7 @@
 
 #include "BLI_fileops.hh"
 #include "BLI_map.hh"
-#include "BLI_path_util.h"
+#include "BLI_path_utils.hh"
 
 namespace blender::ui::string_search {
 
@@ -58,8 +60,7 @@ static std::optional<std::string> get_recent_searches_file_path()
     return std::nullopt;
   }
   char filepath[FILE_MAX];
-  BLI_path_join(
-      filepath, sizeof(filepath), user_config_dir->c_str(), BLENDER_RECENT_SEARCHES_FILE);
+  BLI_path_join(filepath, user_config_dir->c_str(), BLENDER_RECENT_SEARCHES_FILE);
   return std::string(filepath);
 }
 
@@ -75,11 +76,16 @@ void write_recent_searches_file()
   }
 
   const RecentCacheStorage &storage = get_recent_cache_storage();
+  /* Avoid creating an empty file. */
+  if (storage.cache.logical_time_by_str.is_empty() && !BLI_exists((*path).c_str())) {
+    return;
+  }
+
   Vector<std::pair<int, std::string>> values;
   for (const auto item : storage.cache.logical_time_by_str.items()) {
     values.append({item.value, item.key});
   }
-  std::sort(values.begin(), values.end());
+  std::ranges::sort(values);
 
   fstream file(*path, std::ios::out);
   for (const auto &item : values) {

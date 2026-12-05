@@ -2,9 +2,11 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "BLI_kdtree.h"
-#include "BLI_math_geom.h"
-#include "BLI_math_rotation.h"
+#include "BLI_kdtree_new.hh"
+#include "BLI_lazy_threading.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_quaternion.hh"
+#include "BLI_math_rotation_c.hh"
 #include "BLI_noise.hh"
 #include "BLI_rand.hh"
 #include "BLI_task.hh"
@@ -16,9 +18,12 @@
 #include "BKE_mesh_sample.hh"
 #include "BKE_pointcloud.hh"
 
-#include "UI_interface.hh"
+#include "FN_multi_function_registry.hh"
+
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
+#include "GEO_foreach_geometry.hh"
 #include "GEO_randomize.hh"
 
 #include "node_geometry_util.hh"
@@ -34,60 +39,66 @@ static void node_declare(NodeDeclarationBuilder &b)
     node.custom1 = GEO_NODE_POINT_DISTRIBUTE_POINTS_ON_FACES_POISSON;
   };
 
-  b.add_input<decl::Geometry>("Mesh").supported_type(GeometryComponent::Type::Mesh);
-  b.add_input<decl::Bool>("Selection").default_value(true).hide_value().field_on_all();
-  b.add_input<decl::Float>("Distance Min")
-      .min(0.0f)
-      .subtype(PROP_DISTANCE)
-      .make_available(enable_poisson);
-  b.add_input<decl::Float>("Density Max")
-      .default_value(10.0f)
-      .min(0.0f)
-      .make_available(enable_poisson);
-  b.add_input<decl::Float>("Density").default_value(10.0f).min(0.0f).field_on_all().make_available(
-      enable_random);
-  b.add_input<decl::Float>("Density Factor")
-      .default_value(1.0f)
-      .min(0.0f)
-      .max(1.0f)
-      .subtype(PROP_FACTOR)
-      .field_on_all()
-      .make_available(enable_poisson);
-  b.add_input<decl::Int>("Seed");
+  b.add_input<decl::Geometry>("Mesh"_ustr)
+      .supported_type(GeometryComponent::Type::Mesh)
+      .description("Mesh on whose faces to distribute points on");
+  b.add_input<decl::Bool>("Selection"_ustr)
+      .default_value(true)
+      .hide_value()
+      .evaluated_geometry_field();
+  auto &distance_min = b.add_input<decl::Float>("Distance Min"_ustr)
+                           .min(0.0f)
+                           .subtype(PROP_DISTANCE)
+                           .make_available(enable_poisson)
+                           .available(false);
+  auto &density_max = b.add_input<decl::Float>("Density Max"_ustr)
+                          .default_value(10.0f)
+                          .min(0.0f)
+                          .make_available(enable_poisson)
+                          .available(false);
+  auto &density = b.add_input<decl::Float>("Density"_ustr)
+                      .default_value(10.0f)
+                      .min(0.0f)
+                      .evaluated_geometry_field()
+                      .make_available(enable_random)
+                      .available(false);
+  auto &density_factor = b.add_input<decl::Float>("Density Factor"_ustr)
+                             .default_value(1.0f)
+                             .min(0.0f)
+                             .max(1.0f)
+                             .subtype(PROP_FACTOR)
+                             .evaluated_geometry_field()
+                             .make_available(enable_poisson)
+                             .available(false);
+  b.add_input<decl::Int>("Seed"_ustr);
 
-  b.add_output<decl::Geometry>("Points").propagate_all();
-  b.add_output<decl::Vector>("Normal").field_on_all();
-  b.add_output<decl::Rotation>("Rotation").field_on_all();
+  b.add_output<decl::Geometry>("Points"_ustr).propagate_all_geometry();
+  b.add_output<decl::Vector>("Normal"_ustr).anonymous_attribute_output();
+  b.add_output<decl::Rotation>("Rotation"_ustr).anonymous_attribute_output();
+
+  const bNode *node = b.node_or_null();
+  if (node != nullptr) {
+    switch (node->custom1) {
+      case GEO_NODE_POINT_DISTRIBUTE_POINTS_ON_FACES_POISSON:
+        distance_min.available(true);
+        density_max.available(true);
+        density_factor.available(true);
+        break;
+      case GEO_NODE_POINT_DISTRIBUTE_POINTS_ON_FACES_RANDOM:
+        density.available(true);
+        break;
+    }
+  }
 }
 
-static void node_layout(uiLayout *layout, bContext * /*C*/, PointerRNA *ptr)
+static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  uiItemR(layout, ptr, "distribute_method", UI_ITEM_NONE, "", ICON_NONE);
+  layout.prop(ptr, "distribute_method", UI_ITEM_NONE, "", ICON_NONE);
 }
 
-static void node_layout_ex(uiLayout *layout, bContext * /*C*/, PointerRNA *ptr)
+static void node_layout_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  uiItemR(layout, ptr, "use_legacy_normal", UI_ITEM_NONE, nullptr, ICON_NONE);
-}
-
-static void node_point_distribute_points_on_faces_update(bNodeTree *ntree, bNode *node)
-{
-  bNodeSocket *sock_distance_min = static_cast<bNodeSocket *>(BLI_findlink(&node->inputs, 2));
-  bNodeSocket *sock_density_max = static_cast<bNodeSocket *>(sock_distance_min->next);
-  bNodeSocket *sock_density = sock_density_max->next;
-  bNodeSocket *sock_density_factor = sock_density->next;
-  bke::nodeSetSocketAvailability(ntree,
-                                 sock_distance_min,
-                                 node->custom1 ==
-                                     GEO_NODE_POINT_DISTRIBUTE_POINTS_ON_FACES_POISSON);
-  bke::nodeSetSocketAvailability(
-      ntree, sock_density_max, node->custom1 == GEO_NODE_POINT_DISTRIBUTE_POINTS_ON_FACES_POISSON);
-  bke::nodeSetSocketAvailability(
-      ntree, sock_density, node->custom1 == GEO_NODE_POINT_DISTRIBUTE_POINTS_ON_FACES_RANDOM);
-  bke::nodeSetSocketAvailability(ntree,
-                                 sock_density_factor,
-                                 node->custom1 ==
-                                     GEO_NODE_POINT_DISTRIBUTE_POINTS_ON_FACES_POISSON);
+  layout.prop(ptr, "use_legacy_normal", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
 /**
@@ -100,66 +111,98 @@ static math::Quaternion normal_to_rotation(const float3 normal)
   return math::normalize(math::Quaternion(quat));
 }
 
-static void sample_mesh_surface(const Mesh &mesh,
-                                const float base_density,
-                                const Span<float> density_factors,
-                                const int seed,
-                                Vector<float3> &r_positions,
-                                Vector<float3> &r_bary_coords,
-                                Vector<int> &r_tri_indices)
+static OffsetIndices<int> calc_tri_point_offsets(const Mesh &mesh,
+                                                 const Span<float> densities,
+                                                 const int seed,
+                                                 Array<int> &r_count_data)
 {
   const Span<float3> positions = mesh.vert_positions();
   const Span<int> corner_verts = mesh.corner_verts();
   const Span<int3> corner_tris = mesh.corner_tris();
 
-  for (const int tri_i : corner_tris.index_range()) {
-    const int3 &tri = corner_tris[tri_i];
-    const int v0_loop = tri[0];
-    const int v1_loop = tri[1];
-    const int v2_loop = tri[2];
-    const float3 &v0_pos = positions[corner_verts[v0_loop]];
-    const float3 &v1_pos = positions[corner_verts[v1_loop]];
-    const float3 &v2_pos = positions[corner_verts[v2_loop]];
-
-    float corner_tri_density_factor = 1.0f;
-    if (!density_factors.is_empty()) {
-      const float v0_density_factor = std::max(0.0f, density_factors[v0_loop]);
-      const float v1_density_factor = std::max(0.0f, density_factors[v1_loop]);
-      const float v2_density_factor = std::max(0.0f, density_factors[v2_loop]);
-      corner_tri_density_factor = (v0_density_factor + v1_density_factor + v2_density_factor) /
-                                  3.0f;
+  r_count_data = Array<int>(corner_tris.size() + 1);
+  threading::parallel_for(corner_tris.index_range(), 1024, [&](const IndexRange range) {
+    for (const int64_t tri_i : range) {
+      const int3 &tri = corner_tris[tri_i];
+      const float density = (densities[tri[0]] + densities[tri[1]] + densities[tri[2]]) / 3.0f;
+      const float area = area_tri_v3(positions[corner_verts[tri[0]]],
+                                     positions[corner_verts[tri[1]]],
+                                     positions[corner_verts[tri[2]]]);
+      const int corner_tri_seed = noise::hash(tri_i, seed);
+      RandomNumberGenerator corner_tri_rng(corner_tri_seed);
+      r_count_data[tri_i] = corner_tri_rng.round_probabilistic(area * density);
     }
-    const float area = area_tri_v3(v0_pos, v1_pos, v2_pos);
+  });
 
-    const int corner_tri_seed = noise::hash(tri_i, seed);
-    RandomNumberGenerator corner_tri_rng(corner_tri_seed);
-
-    const int point_amount = corner_tri_rng.round_probabilistic(area * base_density *
-                                                                corner_tri_density_factor);
-
-    for (int i = 0; i < point_amount; i++) {
-      const float3 bary_coord = corner_tri_rng.get_barycentric_coordinates();
-      float3 point_pos;
-      interp_v3_v3v3v3(point_pos, v0_pos, v1_pos, v2_pos, bary_coord);
-      r_positions.append(point_pos);
-      r_bary_coords.append(bary_coord);
-      r_tri_indices.append(tri_i);
-    }
-  }
+  return offset_indices::accumulate_counts_to_offsets(r_count_data);
 }
 
-BLI_NOINLINE static KDTree_3d *build_kdtree(Span<float3> positions)
+static OffsetIndices<int> calc_tri_point_offsets(const Mesh &mesh,
+                                                 const float density,
+                                                 const int seed,
+                                                 Array<int> &r_count_data)
 {
-  KDTree_3d *kdtree = BLI_kdtree_3d_new(positions.size());
+  const Span<float3> positions = mesh.vert_positions();
+  const Span<int> corner_verts = mesh.corner_verts();
+  const Span<int3> corner_tris = mesh.corner_tris();
 
-  int i_point = 0;
-  for (const float3 position : positions) {
-    BLI_kdtree_3d_insert(kdtree, i_point, position);
-    i_point++;
-  }
+  r_count_data = Array<int>(corner_tris.size() + 1);
+  threading::parallel_for(corner_tris.index_range(), 1024, [&](const IndexRange range) {
+    for (const int64_t tri_i : range) {
+      const int3 &tri = corner_tris[tri_i];
+      const float area = area_tri_v3(positions[corner_verts[tri[0]]],
+                                     positions[corner_verts[tri[1]]],
+                                     positions[corner_verts[tri[2]]]);
+      const int corner_tri_seed = noise::hash(tri_i, seed);
+      RandomNumberGenerator corner_tri_rng(corner_tri_seed);
+      r_count_data[tri_i] = corner_tri_rng.round_probabilistic(area * density);
+    }
+  });
 
-  BLI_kdtree_3d_balance(kdtree);
-  return kdtree;
+  return offset_indices::accumulate_counts_to_offsets(r_count_data);
+}
+
+static void sample_bary_coords(const Mesh &mesh,
+                               const int seed,
+                               const OffsetIndices<int> points_by_tri,
+                               Vector<float3> &r_positions,
+                               Vector<float3> &r_bary_coords,
+                               Vector<int> &r_tri_indices)
+{
+  const Span<float3> positions = mesh.vert_positions();
+  const Span<int> corner_verts = mesh.corner_verts();
+  const Span<int3> corner_tris = mesh.corner_tris();
+
+  r_positions.resize(points_by_tri.total_size());
+  r_bary_coords.resize(points_by_tri.total_size());
+  r_tri_indices.resize(points_by_tri.total_size());
+
+  threading::parallel_for(
+      corner_tris.index_range(),
+      4096,
+      [&](const IndexRange range) {
+        for (const int64_t tri_i : range) {
+          const int3 &tri = corner_tris[tri_i];
+          const float3 &v0_pos = positions[corner_verts[tri[0]]];
+          const float3 &v1_pos = positions[corner_verts[tri[1]]];
+          const float3 &v2_pos = positions[corner_verts[tri[2]]];
+
+          const int corner_tri_seed = noise::hash(tri_i, seed);
+          RandomNumberGenerator corner_tri_rng(corner_tri_seed);
+
+          /* Retain legacy behavior. */
+          corner_tri_rng.skip(1);
+
+          for (const int i : points_by_tri[tri_i]) {
+            const float3 bary_coord = corner_tri_rng.get_barycentric_coordinates();
+            r_positions[i] = bke::attribute_math::mix3(bary_coord, v0_pos, v1_pos, v2_pos);
+            r_bary_coords[i] = bary_coord;
+            r_tri_indices[i] = tri_i;
+          }
+        }
+      },
+      threading::accumulated_task_sizes(
+          [&](const IndexRange range) { return points_by_tri[range].size(); }));
 }
 
 BLI_NOINLINE static void update_elimination_mask_for_close_points(
@@ -169,31 +212,19 @@ BLI_NOINLINE static void update_elimination_mask_for_close_points(
     return;
   }
 
-  KDTree_3d *kdtree = build_kdtree(positions);
-  BLI_SCOPED_DEFER([&]() { BLI_kdtree_3d_free(kdtree); });
+  const KDTree<float3> tree(positions);
 
   for (const int i : positions.index_range()) {
     if (elimination_mask[i]) {
       continue;
     }
 
-    struct CallbackData {
-      int index;
-      MutableSpan<bool> elimination_mask;
-    } callback_data = {i, elimination_mask};
-
-    BLI_kdtree_3d_range_search_cb(
-        kdtree,
-        positions[i],
-        minimum_distance,
-        [](void *user_data, int index, const float * /*co*/, float /*dist_sq*/) {
-          CallbackData &callback_data = *static_cast<CallbackData *>(user_data);
-          if (index != callback_data.index) {
-            callback_data.elimination_mask[index] = true;
+    tree.foreach_in_radius(
+        positions[i], minimum_distance, [&](const int index, const float /*distance_sq*/) {
+          if (index != i) {
+            elimination_mask[index] = true;
           }
-          return true;
-        },
-        &callback_data);
+        });
   }
 }
 
@@ -213,9 +244,9 @@ BLI_NOINLINE static void update_elimination_mask_based_on_density_factors(
     const int3 &tri = corner_tris[tri_indices[i]];
     const float3 bary_coord = bary_coords[i];
 
-    const float v0_density_factor = std::max(0.0f, density_factors[tri[0]]);
-    const float v1_density_factor = std::max(0.0f, density_factors[tri[1]]);
-    const float v2_density_factor = std::max(0.0f, density_factors[tri[2]]);
+    const float v0_density_factor = density_factors[tri[0]];
+    const float v1_density_factor = density_factors[tri[1]];
+    const float v2_density_factor = density_factors[tri[2]];
 
     const float probability = v0_density_factor * bary_coord.x + v1_density_factor * bary_coord.y +
                               v2_density_factor * bary_coord.z;
@@ -283,43 +314,55 @@ BLI_NOINLINE static void interpolate_attribute(const Mesh &mesh,
   }
 }
 
-BLI_NOINLINE static void propagate_existing_attributes(
-    const Mesh &mesh,
-    const Map<AttributeIDRef, AttributeKind> &attributes,
-    PointCloud &points,
-    const Span<float3> bary_coords,
-    const Span<int> tri_indices)
+BLI_NOINLINE static void propagate_attributes(const Mesh &mesh,
+                                              const bke::AttributeFilter &filter,
+                                              PointCloud &points,
+                                              const Span<float3> bary_coords,
+                                              const Span<int> tri_indices)
 {
   const AttributeAccessor mesh_attributes = mesh.attributes();
   MutableAttributeAccessor point_attributes = points.attributes_for_write();
 
-  for (MapItem<AttributeIDRef, AttributeKind> entry : attributes.items()) {
-    const AttributeIDRef attribute_id = entry.key;
-    const eCustomDataType output_data_type = entry.value.data_type;
-
-    GAttributeReader src = mesh_attributes.lookup(attribute_id);
+  mesh_attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
+    if (iter.domain == AttrDomain::Edge) {
+      return;
+    }
+    const StringRef name = iter.name;
+    if (iter.is_builtin && !point_attributes.is_builtin(name)) {
+      return;
+    }
+    if (ELEM(name, "position", ".select_vert")) {
+      return;
+    }
+    if (filter.allow_skip(name)) {
+      return;
+    }
+    const StringRef dst_name = name == ".select_poly" ? ".selection" : name;
+    GAttributeReader src = iter.get();
     if (!src) {
-      continue;
+      return;
     }
-    if (src.domain == AttrDomain::Edge) {
-      continue;
+    const CommonVArrayInfo info = src.varray.common_info();
+    if (info.type == CommonVArrayInfo::Type::Single) {
+      const bke::AttributeInitValue init(GPointer(src.varray.type(), info.data));
+      if (point_attributes.add(dst_name, AttrDomain::Point, iter.data_type, init)) {
+        return;
+      }
     }
-
     GSpanAttributeWriter dst = point_attributes.lookup_or_add_for_write_only_span(
-        attribute_id, AttrDomain::Point, output_data_type);
+        dst_name, AttrDomain::Point, iter.data_type);
     if (!dst) {
-      continue;
+      return;
     }
-
     interpolate_attribute(mesh, bary_coords, tri_indices, src.domain, src.varray, dst.span);
     dst.finish();
-  }
+  });
 }
 
 namespace {
 struct AttributeOutputs {
-  AnonymousAttributeIDPtr normal_id;
-  AnonymousAttributeIDPtr rotation_id;
+  std::optional<std::string> normal_id;
+  std::optional<std::string> rotation_id;
 };
 }  // namespace
 
@@ -341,7 +384,7 @@ static void compute_normal_outputs(const Mesh &mesh,
     }
     case bke::MeshNormalDomain::Face: {
       const Span<int> tri_faces = mesh.corner_tri_faces();
-      VArray<float3> face_normals = VArray<float3>::ForSpan(mesh.face_normals());
+      VArray<float3> face_normals = VArray<float3>::from_span(mesh.face_normals());
       threading::parallel_for(bary_coords.index_range(), 512, [&](const IndexRange range) {
         bke::mesh_surface_sample::sample_face_attribute(
             tri_faces, tri_indices, face_normals, range, r_normals);
@@ -405,7 +448,7 @@ BLI_NOINLINE static void compute_attribute_outputs(const Mesh &mesh,
 {
   MutableAttributeAccessor point_attributes = points.attributes_for_write();
 
-  SpanAttributeWriter<int> ids = point_attributes.lookup_or_add_for_write_only_span<int>(
+  SpanAttributeWriter<int> ids = point_attributes.ensure_for_write_only_span<int>(
       "id", AttrDomain::Point);
 
   SpanAttributeWriter<float3> normals;
@@ -413,11 +456,11 @@ BLI_NOINLINE static void compute_attribute_outputs(const Mesh &mesh,
 
   if (attribute_outputs.normal_id) {
     normals = point_attributes.lookup_or_add_for_write_only_span<float3>(
-        attribute_outputs.normal_id.get(), AttrDomain::Point);
+        *attribute_outputs.normal_id, AttrDomain::Point);
   }
   if (attribute_outputs.rotation_id) {
     rotations = point_attributes.lookup_or_add_for_write_only_span<math::Quaternion>(
-        attribute_outputs.rotation_id.get(), AttrDomain::Point);
+        *attribute_outputs.rotation_id, AttrDomain::Point);
   }
 
   threading::parallel_for(bary_coords.index_range(), 1024, [&](const IndexRange range) {
@@ -462,30 +505,79 @@ static Array<float> calc_full_density_factors_with_selection(const Mesh &mesh,
   return densities;
 }
 
-static void distribute_points_random(const Mesh &mesh,
-                                     const Field<float> &density_field,
-                                     const Field<bool> &selection_field,
-                                     const int seed,
-                                     Vector<float3> &positions,
-                                     Vector<float3> &bary_coords,
-                                     Vector<int> &tri_indices)
+static PointCloud *create_points_random(const Mesh &mesh,
+                                        const Field<bool> &selection_field,
+                                        const Field<float> &density_field,
+                                        const int seed,
+                                        const AttributeOutputs &attribute_outputs,
+                                        const bke::AttributeFilter &attribute_filter,
+                                        const bool use_legacy_normal)
 {
-  const Array<float> densities = calc_full_density_factors_with_selection(
-      mesh, density_field, selection_field);
-  sample_mesh_surface(mesh, 1.0f, densities, seed, positions, bary_coords, tri_indices);
+  Array<int> count_data;
+  OffsetIndices<int> points_by_tri;
+  if (selection_field.depends_on_input() || density_field.depends_on_input()) {
+    const Array<float> densities = calc_full_density_factors_with_selection(
+        mesh, density_field, selection_field);
+    points_by_tri = calc_tri_point_offsets(mesh, densities, seed, count_data);
+  }
+  else {
+    const float density = fn::evaluate_constant_field<float>(density_field);
+    points_by_tri = calc_tri_point_offsets(mesh, density, seed, count_data);
+  }
+  if (points_by_tri.total_size() == 0) {
+    return nullptr;
+  }
+
+  Vector<float3> positions;
+  Vector<float3> bary_coords;
+  Vector<int> tri_indices;
+  sample_bary_coords(mesh, seed, points_by_tri, positions, bary_coords, tri_indices);
+
+  PointCloud *pointcloud = bke::pointcloud_new_no_attributes(PointCloudType::Points,
+                                                             positions.size());
+  bke::MutableAttributeAccessor point_attributes = pointcloud->attributes_for_write();
+  VectorData<float3, GuardedAllocator> positions_data = positions.release();
+  const auto *attr_data = implicit_sharing::info_for_mem_free(positions_data.data);
+  point_attributes.add<float3>("position",
+                               bke::AttrDomain::Point,
+                               bke::AttributeInitShared(positions_data.data, *attr_data));
+  attr_data->remove_user_and_delete_if_last();
+  point_attributes.add<float>("radius", bke::AttrDomain::Point, bke::AttributeInitValue(0.05f));
+
+  propagate_attributes(mesh, attribute_filter, *pointcloud, bary_coords, tri_indices);
+
+  compute_attribute_outputs(
+      mesh, *pointcloud, bary_coords, tri_indices, attribute_outputs, use_legacy_normal);
+
+  geometry::debug_randomize_point_order(pointcloud);
+
+  return pointcloud;
 }
 
-static void distribute_points_poisson_disk(const Mesh &mesh,
-                                           const float minimum_distance,
-                                           const float max_density,
-                                           const Field<float> &density_factor_field,
-                                           const Field<bool> &selection_field,
-                                           const int seed,
-                                           Vector<float3> &positions,
-                                           Vector<float3> &bary_coords,
-                                           Vector<int> &tri_indices)
+static PointCloud *create_points_poisson_disk(const Mesh &mesh,
+                                              const Field<bool> &selection_field,
+                                              const Field<float> &density_factor_field,
+                                              const float minimum_distance,
+                                              const float density_max,
+                                              const int seed,
+                                              const AttributeOutputs &attribute_outputs,
+                                              const bke::AttributeFilter &attribute_filter,
+                                              const bool use_legacy_normal)
 {
-  sample_mesh_surface(mesh, max_density, {}, seed, positions, bary_coords, tri_indices);
+  if (density_max <= 0.0f) {
+    return nullptr;
+  }
+  Array<int> count_data;
+  const OffsetIndices<int> points_by_tri = calc_tri_point_offsets(
+      mesh, density_max, seed, count_data);
+  if (points_by_tri.total_size() == 0) {
+    return nullptr;
+  }
+
+  Vector<float3> positions;
+  Vector<float3> bary_coords;
+  Vector<int> tri_indices;
+  sample_bary_coords(mesh, seed, points_by_tri, positions, bary_coords, tri_indices);
 
   Array<bool> elimination_mask(positions.size(), false);
   update_elimination_mask_for_close_points(positions, minimum_distance, elimination_mask);
@@ -497,125 +589,114 @@ static void distribute_points_poisson_disk(const Mesh &mesh,
       mesh, density_factors, bary_coords, tri_indices, elimination_mask.as_mutable_span());
 
   eliminate_points_based_on_mask(elimination_mask.as_span(), positions, bary_coords, tri_indices);
-}
-
-static void point_distribution_calculate(GeometrySet &geometry_set,
-                                         const Field<bool> selection_field,
-                                         const GeometryNodeDistributePointsOnFacesMode method,
-                                         const int seed,
-                                         const AttributeOutputs &attribute_outputs,
-                                         const GeoNodeExecParams &params)
-{
-  if (!geometry_set.has_mesh()) {
-    return;
-  }
-
-  const Mesh &mesh = *geometry_set.get_mesh();
-
-  Vector<float3> positions;
-  Vector<float3> bary_coords;
-  Vector<int> tri_indices;
-
-  switch (method) {
-    case GEO_NODE_POINT_DISTRIBUTE_POINTS_ON_FACES_RANDOM: {
-      const Field<float> density_field = params.get_input<Field<float>>("Density");
-      distribute_points_random(
-          mesh, density_field, selection_field, seed, positions, bary_coords, tri_indices);
-      break;
-    }
-    case GEO_NODE_POINT_DISTRIBUTE_POINTS_ON_FACES_POISSON: {
-      const float minimum_distance = params.get_input<float>("Distance Min");
-      const float density_max = params.get_input<float>("Density Max");
-      const Field<float> density_factors_field = params.get_input<Field<float>>("Density Factor");
-      distribute_points_poisson_disk(mesh,
-                                     minimum_distance,
-                                     density_max,
-                                     density_factors_field,
-                                     selection_field,
-                                     seed,
-                                     positions,
-                                     bary_coords,
-                                     tri_indices);
-      break;
-    }
-  }
 
   if (positions.is_empty()) {
-    return;
+    return nullptr;
   }
 
-  PointCloud *pointcloud = BKE_pointcloud_new_nomain(positions.size());
+  PointCloud *pointcloud = bke::pointcloud_new_no_attributes(PointCloudType::Points,
+                                                             positions.size());
   bke::MutableAttributeAccessor point_attributes = pointcloud->attributes_for_write();
-  bke::SpanAttributeWriter<float> point_radii =
-      point_attributes.lookup_or_add_for_write_only_span<float>("radius", AttrDomain::Point);
   pointcloud->positions_for_write().copy_from(positions);
-  point_radii.span.fill(0.05f);
-  point_radii.finish();
+  point_attributes.add<float>("radius", bke::AttrDomain::Point, bke::AttributeInitValue(0.05f));
 
-  geometry_set.replace_pointcloud(pointcloud);
+  propagate_attributes(mesh, attribute_filter, *pointcloud, bary_coords, tri_indices);
 
-  Map<AttributeIDRef, AttributeKind> attributes;
-  geometry_set.gather_attributes_for_propagation({GeometryComponent::Type::Mesh},
-                                                 GeometryComponent::Type::PointCloud,
-                                                 false,
-                                                 params.get_output_propagation_info("Points"),
-                                                 attributes);
-
-  /* Position is set separately. */
-  attributes.remove("position");
-
-  propagate_existing_attributes(mesh, attributes, *pointcloud, bary_coords, tri_indices);
-
-  const bool use_legacy_normal = params.node().custom2 != 0;
   compute_attribute_outputs(
       mesh, *pointcloud, bary_coords, tri_indices, attribute_outputs, use_legacy_normal);
 
   geometry::debug_randomize_point_order(pointcloud);
+
+  return pointcloud;
+}
+
+static Field<float> extract_non_negative_density(GeoNodeExecParams &params, const UString input)
+{
+  const static mf::MultiFunction &max_fn = fn::multi_function::registry::lookup(
+      "max(float, float)"_ustr);
+  return Field<float>(FieldOperation::from(
+      max_fn, {params.extract_input<Field<float>>(input), fn::Field<float>(0.0f)}));
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  GeometrySet geometry_set = params.extract_input<GeometrySet>("Mesh");
+  GeometrySet geometry_set = params.extract_input<GeometrySet>("Mesh"_ustr);
 
-  const GeometryNodeDistributePointsOnFacesMode method = GeometryNodeDistributePointsOnFacesMode(
-      params.node().custom1);
-
-  const int seed = params.get_input<int>("Seed") * 5383843;
-  const Field<bool> selection_field = params.extract_input<Field<bool>>("Selection");
+  const Field<bool> selection = params.extract_input<Field<bool>>("Selection"_ustr);
+  const int seed = params.extract_input<int>("Seed"_ustr) * 5383843;
+  const NodeAttributeFilter attribute_filter = params.get_attribute_filter("Points"_ustr);
+  const bool use_legacy_normal = params.node().custom2 != 0;
 
   AttributeOutputs attribute_outputs;
-  attribute_outputs.rotation_id = params.get_output_anonymous_attribute_id_if_needed("Rotation");
+  attribute_outputs.rotation_id = params.get_output_anonymous_attribute_id_if_needed(
+      "Rotation"_ustr);
   attribute_outputs.normal_id = params.get_output_anonymous_attribute_id_if_needed(
-      "Normal", bool(attribute_outputs.rotation_id));
+      "Normal"_ustr, bool(attribute_outputs.rotation_id));
 
   lazy_threading::send_hint();
 
-  geometry_set.modify_geometry_sets([&](GeometrySet &geometry_set) {
-    point_distribution_calculate(
-        geometry_set, selection_field, method, seed, attribute_outputs, params);
-    /* Keep instances because the original geometry set may contain instances that are processed as
-     * well. */
-    geometry_set.keep_only_during_modify({GeometryComponent::Type::PointCloud});
-  });
+  switch (GeometryNodeDistributePointsOnFacesMode(params.node().custom1)) {
+    case GEO_NODE_POINT_DISTRIBUTE_POINTS_ON_FACES_RANDOM: {
+      const Field<float> density = extract_non_negative_density(params, "Density"_ustr);
+      geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
+        if (const Mesh *mesh = geometry_set.get_mesh()) {
+          PointCloud *pointcloud = create_points_random(*mesh,
+                                                        selection,
+                                                        density,
+                                                        seed,
+                                                        attribute_outputs,
+                                                        attribute_filter,
+                                                        use_legacy_normal);
+          geometry_set.replace_pointcloud(pointcloud);
+        }
+        geometry_set.keep_only(
+            {GeometryComponent::Type::PointCloud, GeometryComponent::Type::Edit});
+      });
+      break;
+    }
+    case GEO_NODE_POINT_DISTRIBUTE_POINTS_ON_FACES_POISSON: {
+      const Field<float> factors = extract_non_negative_density(params, "Density Factor"_ustr);
+      const float minimum_distance = params.extract_input<float>("Distance Min"_ustr);
+      const float density_max = params.extract_input<float>("Density Max"_ustr);
+      geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
+        if (const Mesh *mesh = geometry_set.get_mesh()) {
+          PointCloud *pointcloud = create_points_poisson_disk(*mesh,
+                                                              selection,
+                                                              factors,
+                                                              minimum_distance,
+                                                              density_max,
+                                                              seed,
+                                                              attribute_outputs,
+                                                              attribute_filter,
+                                                              use_legacy_normal);
+          geometry_set.replace_pointcloud(pointcloud);
+        }
+        geometry_set.keep_only(
+            {GeometryComponent::Type::PointCloud, GeometryComponent::Type::Edit});
+      });
+      break;
+    }
+  }
 
-  params.set_output("Points", std::move(geometry_set));
+  params.set_output("Points"_ustr, std::move(geometry_set));
 }
 
 static void node_register()
 {
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype,
-                     GEO_NODE_DISTRIBUTE_POINTS_ON_FACES,
-                     "Distribute Points on Faces",
-                     NODE_CLASS_GEOMETRY);
-  ntype.updatefunc = node_point_distribute_points_on_faces_update;
-  blender::bke::node_type_size(&ntype, 170, 100, 320);
+  geo_node_type_base(
+      &ntype, "GeometryNodeDistributePointsOnFaces"_ustr, GEO_NODE_DISTRIBUTE_POINTS_ON_FACES);
+  ntype.ui_name = "Distribute Points on Faces";
+  ntype.ui_description = "Generate points spread out on the surface of a mesh";
+  ntype.enum_name_legacy = "DISTRIBUTE_POINTS_ON_FACES";
+  ntype.nclass = NODE_CLASS_GEOMETRY;
+  ntype.default_width = bke::NodeWidth::_180;
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.draw_buttons = node_layout;
   ntype.draw_buttons_ex = node_layout_ex;
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)
 

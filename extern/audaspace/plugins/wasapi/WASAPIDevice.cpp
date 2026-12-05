@@ -22,15 +22,6 @@
 
 AUD_NAMESPACE_BEGIN
 
-template <class T> void SafeRelease(T **ppT)
-{
-	if(*ppT)
-	{
-		(*ppT)->Release();
-		*ppT = NULL;
-	}
-}
-
 HRESULT WASAPIDevice::setupRenderClient(IAudioRenderClient*& render_client, UINT32& buffer_size)
 {
 	const IID IID_IAudioRenderClient = __uuidof(IAudioRenderClient);
@@ -120,7 +111,6 @@ void WASAPIDevice::runMixingThread()
 			{
 				stop_thread:
 					m_audio_client->Stop();
-					SafeRelease(&render_client);
 
 					if(result == AUDCLNT_E_DEVICE_INVALIDATED)
 					{
@@ -149,15 +139,12 @@ void WASAPIDevice::runMixingThread()
 
 bool WASAPIDevice::setupDevice(DeviceSpecs &specs)
 {
-	SafeRelease(&m_audio_client);
-	SafeRelease(&m_imm_device);
-
 	const IID IID_IAudioClient = __uuidof(IAudioClient);
 
 	if(FAILED(m_imm_device_enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &m_imm_device)))
 		return false;
 
-	if(FAILED(m_imm_device->Activate(IID_IAudioClient, CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&m_audio_client))))
+	if(FAILED(m_imm_device->Activate(IID_IAudioClient, CLSCTX_ALL, nullptr, reinterpret_cast<void**>(m_audio_client.GetAddressOf()))))
 		return false;
 
 	WAVEFORMATEXTENSIBLE wave_format_extensible_closest_match;
@@ -300,6 +287,9 @@ bool WASAPIDevice::setupDevice(DeviceSpecs &specs)
 	if(FAILED(m_audio_client->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, buffer_duration, 0, reinterpret_cast<WAVEFORMATEX*>(&m_wave_format_extensible), nullptr)))
 		return false;
 
+	if(FAILED(m_audio_client->GetService(IID_PPV_ARGS(&m_audio_clock))))
+		return false;
+
 	return true;
 }
 
@@ -389,7 +379,7 @@ WASAPIDevice::WASAPIDevice(DeviceSpecs specs, int buffersize) :
 	if(specs.rate == RATE_INVALID)
 		specs.rate = RATE_48000;
 
-	if(FAILED(CoCreateInstance(CLSID_MMDeviceEnumerator, nullptr, CLSCTX_ALL, IID_IMMDeviceEnumerator, reinterpret_cast<void**>(&m_imm_device_enumerator))))
+	if(FAILED(CoCreateInstance(CLSID_MMDeviceEnumerator, nullptr, CLSCTX_ALL, IID_IMMDeviceEnumerator, reinterpret_cast<void**>(m_imm_device_enumerator.GetAddressOf()))))
 		goto error;
 
 	if(!setupDevice(specs))
@@ -404,10 +394,65 @@ WASAPIDevice::WASAPIDevice(DeviceSpecs specs, int buffersize) :
 	return;
 
 	error:
-	SafeRelease(&m_imm_device);
-	SafeRelease(&m_imm_device_enumerator);
-	SafeRelease(&m_audio_client);
 	AUD_THROW(DeviceException, "The audio device couldn't be opened with WASAPI.");
+}
+
+void WASAPIDevice::playing(bool playing)
+{
+	std::lock_guard<ILockable> lock(*this);
+
+	ThreadedDevice::playing(playing);
+
+	if(playing)
+	{
+		m_audio_client->Start();
+	}
+	else
+	{
+		m_audio_client->Stop();
+		m_audio_client->Reset();
+	}
+}
+
+void WASAPIDevice::seekSynchronizer(double time)
+{
+	/* Update start time here as we might update the seek position while playing back. */
+	m_audio_clock->GetPosition(&m_synchronizer_start_time, nullptr);
+	m_synchronizer_start_position = time;
+
+	SoftwareDevice::seekSynchronizer(time);
+}
+
+double WASAPIDevice::getSynchronizerPosition()
+{
+	if(!isSynchronizerPlaying())
+	{
+		return m_synchronizer_start_position;
+	}
+
+	UINT64 position = 0;
+	UINT64 frequency = 0;
+
+	m_audio_clock->GetPosition(&position, nullptr);
+	m_audio_clock->GetFrequency(&frequency);
+
+	/* Calculate the elapsed time in seconds from the last seek position. */
+	double elapsed_time = (double)(position - m_synchronizer_start_time) / frequency;
+
+	return elapsed_time + m_synchronizer_start_position;
+}
+
+void WASAPIDevice::playSynchronizer()
+{
+	/* Make sure that our start time is up to date. */
+	m_audio_clock->GetPosition(&m_synchronizer_start_time, nullptr);
+	SoftwareDevice::playSynchronizer();
+}
+
+void WASAPIDevice::stopSynchronizer()
+{
+	m_synchronizer_start_position = getSynchronizerPosition();
+	SoftwareDevice::stopSynchronizer();
 }
 
 WASAPIDevice::~WASAPIDevice()
@@ -415,10 +460,6 @@ WASAPIDevice::~WASAPIDevice()
 	stopMixingThread();
 
 	m_imm_device_enumerator->UnregisterEndpointNotificationCallback(this);
-
-	SafeRelease(&m_audio_client);
-	SafeRelease(&m_imm_device);
-	SafeRelease(&m_imm_device_enumerator);
 
 	destroy();
 }

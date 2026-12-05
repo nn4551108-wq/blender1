@@ -9,14 +9,15 @@
 /* Allow using deprecated functionality for .blend file I/O. */
 #define DNA_DEPRECATED_ALLOW
 
-#include <cstdio>
+#include <cfloat>
 #include <cstring>
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_blenlib.h"
-#include "BLI_mempool.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_mempool.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_context.hh"
 #include "BKE_lib_query.hh"
@@ -31,7 +32,6 @@
 #include "WM_message.hh"
 #include "WM_types.hh"
 
-#include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
 #include "UI_resources.hh"
@@ -42,7 +42,17 @@
 #include "outliner_intern.hh"
 #include "tree/tree_display.hh"
 
-namespace blender::ed::outliner {
+namespace blender {
+
+/**
+ * Since 2.8x outliner drawing itself can change the scroll position of the outliner
+ * after drawing has completed. Failing to draw a second time can cause nothing to display.
+ * Making search seem to fail & deleting objects fail to scroll up to show remaining objects.
+ * See #128346 for details.
+ */
+#define USE_OUTLINER_DRAW_CLAMPS_SCROLL_HACK
+
+namespace ed::outliner {
 
 SpaceOutliner_Runtime::SpaceOutliner_Runtime(const SpaceOutliner_Runtime & /*other*/)
     : tree_display(nullptr), tree_hash(nullptr)
@@ -51,8 +61,10 @@ SpaceOutliner_Runtime::SpaceOutliner_Runtime(const SpaceOutliner_Runtime & /*oth
 
 static void outliner_main_region_init(wmWindowManager *wm, ARegion *region)
 {
-  ListBase *lb;
+  ListBaseT<wmDropBox> *lb;
   wmKeyMap *keymap;
+
+  region->flag |= RGN_FLAG_INDICATE_OVERFLOW;
 
   /* make sure we keep the hide flags */
   region->v2d.scroll |= (V2D_SCROLL_RIGHT | V2D_SCROLL_BOTTOM);
@@ -65,31 +77,44 @@ static void outliner_main_region_init(wmWindowManager *wm, ARegion *region)
   region->v2d.keeptot = V2D_KEEPTOT_STRICT;
   region->v2d.minzoom = region->v2d.maxzoom = 1.0f;
 
-  UI_view2d_region_reinit(&region->v2d, V2D_COMMONVIEW_LIST, region->winx, region->winy);
+  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_LIST, region->winx, region->winy);
 
   /* own keymap */
-  keymap = WM_keymap_ensure(wm->defaultconf, "Outliner", SPACE_OUTLINER, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->handlers, keymap);
+  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Outliner", SPACE_OUTLINER, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
 
   /* Add dropboxes */
   lb = WM_dropboxmap_find("Outliner", SPACE_OUTLINER, RGN_TYPE_WINDOW);
-  WM_event_add_dropbox_handler(&region->handlers, lb);
+  WM_event_add_dropbox_handler(&region->runtime->handlers, lb);
 }
 
 static void outliner_main_region_draw(const bContext *C, ARegion *region)
 {
   View2D *v2d = &region->v2d;
 
-  /* clear */
-  UI_ThemeClearColor(TH_BACK);
+#ifdef USE_OUTLINER_DRAW_CLAMPS_SCROLL_HACK
+  const rctf v2d_cur_prev = v2d->cur;
+#endif
 
-  draw_outliner(C);
+  ui::theme::frame_buffer_clear(TH_BACK);
+  draw_outliner(C, true);
+
+#ifdef USE_OUTLINER_DRAW_CLAMPS_SCROLL_HACK
+  /* This happens when scrolling is clamped & occasionally when resizing the area.
+   * In practice this isn't often which is important as that would hurt performance. */
+  if (!BLI_rctf_compare(&v2d->cur, &v2d_cur_prev, FLT_EPSILON)) {
+    ui::theme::frame_buffer_clear(TH_BACK);
+    draw_outliner(C, false);
+  }
+#endif
 
   /* reset view matrix */
-  UI_view2d_view_restore(C);
+  ui::view2d_view_restore(C);
+
+  ED_region_draw_overflow_indication(CTX_wm_area(C), region);
 
   /* scrollers */
-  UI_view2d_scrollers_draw(v2d, nullptr);
+  ui::view2d_scrollers_draw(v2d, nullptr);
 }
 
 static void outliner_main_region_free(ARegion * /*region*/) {}
@@ -99,10 +124,20 @@ static void outliner_main_region_listener(const wmRegionListenerParams *params)
   ScrArea *area = params->area;
   ARegion *region = params->region;
   const wmNotifier *wmn = params->notifier;
-  SpaceOutliner *space_outliner = static_cast<SpaceOutliner *>(area->spacedata.first);
+  SpaceOutliner *space_outliner = area->spacedata.first_as<SpaceOutliner>();
 
   /* context changes */
   switch (wmn->category) {
+    case NC_WINDOW:
+      switch (wmn->action) {
+        case NA_ADDED:
+        case NA_REMOVED:
+          if (space_outliner->outlinevis == SO_DATA_API) {
+            ED_region_tag_redraw(region);
+          }
+          break;
+      }
+      break;
     case NC_WM:
       switch (wmn->data) {
         case ND_LIB_OVERRIDE_CHANGED:
@@ -153,7 +188,13 @@ static void outliner_main_region_listener(const wmRegionListenerParams *params)
     case NC_OBJECT:
       switch (wmn->data) {
         case ND_TRANSFORM:
-          ED_region_tag_redraw_no_rebuild(region);
+        case ND_POSE:
+          /* Does not change Outliner data, but displays Override properties. */
+          if ((space_outliner->outlinevis == SO_OVERRIDES_LIBRARY) &&
+              (space_outliner->lib_override_view_mode == SO_LIB_OVERRIDE_VIEW_PROPERTIES))
+          {
+            ED_region_tag_redraw_no_rebuild(region);
+          }
           break;
         case ND_BONE_ACTIVE:
         case ND_BONE_SELECT:
@@ -224,8 +265,19 @@ static void outliner_main_region_listener(const wmRegionListenerParams *params)
     case NC_ANIMATION:
       switch (wmn->data) {
         case ND_NLA_ACTCHANGE:
-        case ND_KEYFRAME:
           ED_region_tag_redraw(region);
+          break;
+        case ND_KEYFRAME:
+          if (space_outliner->outlinevis != SO_ID_ORPHANS) {
+            if ((space_outliner->outlinevis == SO_DATA_API) ||
+                ELEM(wmn->action, NA_ADDED, NA_REMOVED))
+            {
+              ED_region_tag_redraw(region);
+            }
+            else if (space_outliner->outlinevis != SO_LIBRARIES) {
+              ED_region_tag_redraw_no_rebuild(region);
+            }
+          }
           break;
         case ND_ANIMCHAN:
           if (ELEM(wmn->action, NA_SELECTED, NA_RENAME)) {
@@ -281,6 +333,13 @@ static void outliner_main_region_listener(const wmRegionListenerParams *params)
         ED_region_tag_redraw(region);
       }
       break;
+    case NC_BRUSH:
+      if (wmn->action == NA_SELECTED) {
+        if (space_outliner->outlinevis == SO_DATA_API) {
+          ED_region_tag_redraw(region);
+        }
+      }
+      break;
   }
 }
 
@@ -289,7 +348,7 @@ static void outliner_main_region_message_subscribe(const wmRegionMessageSubscrib
   wmMsgBus *mbus = params->message_bus;
   ScrArea *area = params->area;
   ARegion *region = params->region;
-  SpaceOutliner *space_outliner = static_cast<SpaceOutliner *>(area->spacedata.first);
+  SpaceOutliner *space_outliner = area->spacedata.first_as<SpaceOutliner>();
 
   wmMsgSubscribeValue msg_sub_value_region_tag_redraw{};
   msg_sub_value_region_tag_redraw.owner = region;
@@ -324,8 +383,16 @@ static void outliner_header_region_listener(const wmRegionListenerParams *params
   /* context changes */
   switch (wmn->category) {
     case NC_SCENE:
-      if (wmn->data == ND_KEYINGSET) {
-        ED_region_tag_redraw(region);
+      switch (wmn->data) {
+        case ND_KEYINGSET:
+          ED_region_tag_redraw(region);
+          break;
+        case ND_LAYER:
+          /* Not needed by blender itself, but requested by add-on developers. #109995 */
+          if ((wmn->subtype == NS_LAYER_COLLECTION) && (wmn->action == NA_ACTIVATED)) {
+            ED_region_tag_redraw(region);
+          }
+          break;
       }
       break;
     case NC_SPACE:
@@ -343,37 +410,38 @@ static SpaceLink *outliner_create(const ScrArea * /*area*/, const Scene * /*scen
   ARegion *region;
   SpaceOutliner *space_outliner;
 
-  space_outliner = MEM_cnew<SpaceOutliner>("initoutliner");
+  space_outliner = MEM_new<SpaceOutliner>("initoutliner");
+  space_outliner->runtime = MEM_new<SpaceOutliner_Runtime>(__func__);
   space_outliner->spacetype = SPACE_OUTLINER;
   space_outliner->filter_id_type = ID_GR;
   space_outliner->show_restrict_flags = SO_RESTRICT_ENABLE | SO_RESTRICT_HIDE | SO_RESTRICT_RENDER;
   space_outliner->outlinevis = SO_VIEW_LAYER;
   space_outliner->sync_select_dirty |= WM_OUTLINER_SYNC_SELECT_FROM_ALL;
-  space_outliner->flag = SO_SYNC_SELECT | SO_MODE_COLUMN;
+  space_outliner->flag = SO_SYNC_SELECT | SO_MODE_COLUMN | SO_SCROLL_TO_ACTIVE;
   space_outliner->filter = SO_FILTER_NO_VIEW_LAYERS;
 
   /* header */
-  region = MEM_cnew<ARegion>("header for outliner");
+  region = BKE_area_region_new();
 
   BLI_addtail(&space_outliner->regionbase, region);
   region->regiontype = RGN_TYPE_HEADER;
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_BOTTOM : RGN_ALIGN_TOP;
 
   /* main region */
-  region = MEM_cnew<ARegion>("main region for outliner");
+  region = BKE_area_region_new();
 
   BLI_addtail(&space_outliner->regionbase, region);
   region->regiontype = RGN_TYPE_WINDOW;
 
-  return (SpaceLink *)space_outliner;
+  return reinterpret_cast<SpaceLink *>(space_outliner);
 }
 
 /* Doesn't free the space-link itself. */
 static void outliner_free(SpaceLink *sl)
 {
-  SpaceOutliner *space_outliner = (SpaceOutliner *)sl;
+  SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(sl);
 
-  outliner_free_tree(&space_outliner->tree);
+  outliner_free_tree(&space_outliner->runtime->tree);
   if (space_outliner->treestore) {
     BLI_mempool_destroy(space_outliner->treestore);
   }
@@ -382,39 +450,25 @@ static void outliner_free(SpaceLink *sl)
 }
 
 /* spacetype; init callback */
-static void outliner_init(wmWindowManager * /*wm*/, ScrArea *area)
-{
-  SpaceOutliner *space_outliner = static_cast<SpaceOutliner *>(area->spacedata.first);
-
-  if (space_outliner->runtime == nullptr) {
-    space_outliner->runtime = MEM_new<SpaceOutliner_Runtime>("SpaceOutliner_Runtime");
-  }
-}
+static void outliner_init(wmWindowManager * /*wm*/, ScrArea * /*area*/) {}
 
 static SpaceLink *outliner_duplicate(SpaceLink *sl)
 {
-  SpaceOutliner *space_outliner = (SpaceOutliner *)sl;
-  SpaceOutliner *space_outliner_new = MEM_cnew<SpaceOutliner>(__func__, *space_outliner);
+  SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(sl);
+  SpaceOutliner *space_outliner_new = MEM_new<SpaceOutliner>(__func__, *space_outliner);
+  space_outliner_new->runtime = MEM_new<SpaceOutliner_Runtime>(__func__, *space_outliner->runtime);
 
-  BLI_listbase_clear(&space_outliner_new->tree);
+  space_outliner_new->runtime->tree.clear_no_delete();
   space_outliner_new->treestore = nullptr;
 
   space_outliner_new->sync_select_dirty = WM_OUTLINER_SYNC_SELECT_FROM_ALL;
 
-  if (space_outliner->runtime) {
-    /* Copy constructor handles details. */
-    space_outliner_new->runtime = MEM_new<SpaceOutliner_Runtime>("SpaceOutliner_runtime dup",
-                                                                 *space_outliner->runtime);
-  }
-
-  return (SpaceLink *)space_outliner_new;
+  return reinterpret_cast<SpaceLink *>(space_outliner_new);
 }
 
-static void outliner_id_remap(ScrArea *area,
-                              SpaceLink *slink,
-                              const blender::bke::id::IDRemapper &mappings)
+static void outliner_id_remap(ScrArea *area, SpaceLink *slink, const bke::id::IDRemapper &mappings)
 {
-  SpaceOutliner *space_outliner = (SpaceOutliner *)slink;
+  SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(slink);
 
   if (!space_outliner->treestore) {
     return;
@@ -472,10 +526,14 @@ static void outliner_foreach_id(SpaceLink *space_link, LibraryForeachIDData *dat
   while (TreeStoreElem *tselem = static_cast<TreeStoreElem *>(BLI_mempool_iterstep(&iter))) {
     /* Do not try to restore non-ID pointers (drivers/sequence/etc.). */
     if (TSE_IS_REAL_ID(tselem)) {
-      const int cb_flag = (tselem->id != nullptr && allow_pointer_access &&
-                           (tselem->id->flag & LIB_EMBEDDED_DATA) != 0) ?
-                              IDWALK_CB_EMBEDDED_NOT_OWNING :
-                              IDWALK_CB_NOP;
+      /* NOTE: Outliner ID pointers are never `IDWALK_CB_DIRECT_WEAK_LINK`, they should never
+       * enforce keeping a reference to some linked data. They do need to be explicitly ignored by
+       * writefile code though. */
+      const LibraryForeachIDCallbackFlag cb_flag =
+          IDWALK_CB_WRITEFILE_IGNORE | ((tselem->id != nullptr && allow_pointer_access &&
+                                         (tselem->id->flag & ID_FLAG_EMBEDDED_DATA) != 0) ?
+                                            IDWALK_CB_EMBEDDED_NOT_OWNING :
+                                            IDWALK_CB_NOP);
       BKE_LIB_FOREACHID_PROCESS_ID(data, tselem->id, cb_flag);
     }
     else if (!is_readonly) {
@@ -491,25 +549,25 @@ static void outliner_foreach_id(SpaceLink *space_link, LibraryForeachIDData *dat
 static void outliner_deactivate(ScrArea *area)
 {
   /* Remove hover highlights */
-  SpaceOutliner *space_outliner = static_cast<SpaceOutliner *>(area->spacedata.first);
+  SpaceOutliner *space_outliner = area->spacedata.first_as<SpaceOutliner>();
   outliner_flag_set(*space_outliner, TSE_HIGHLIGHTED_ANY, false);
   ED_region_tag_redraw_no_rebuild(BKE_area_find_region_type(area, RGN_TYPE_WINDOW));
 }
 
 static void outliner_space_blend_read_data(BlendDataReader *reader, SpaceLink *sl)
 {
-  SpaceOutliner *space_outliner = (SpaceOutliner *)sl;
+  SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(sl);
+  space_outliner->runtime = MEM_new<SpaceOutliner_Runtime>(__func__);
 
-  /* use #BLO_read_get_new_data_address_no_us and do not free old memory avoiding double
+  /* use #BLO_read_struct_no_us and do not free old memory avoiding double
    * frees and use of freed memory. this could happen because of a
    * bug fixed in revision 58959 where the treestore memory address
    * was not unique */
-  TreeStore *ts = static_cast<TreeStore *>(
-      BLO_read_get_new_data_address_no_us(reader, space_outliner->treestore));
+  TreeStore *ts = reinterpret_cast<TreeStore *>(space_outliner->treestore);
   space_outliner->treestore = nullptr;
-  if (ts) {
-    TreeStoreElem *elems = static_cast<TreeStoreElem *>(
-        BLO_read_get_new_data_address_no_us(reader, ts->data));
+  if (BLO_read_struct_no_us(reader, TreeStore, &ts)) {
+    TreeStoreElem *elems = ts->data;
+    BLO_read_struct_array_no_us(reader, TreeStoreElem, &elems, ts->usedelem);
 
     space_outliner->treestore = BLI_mempool_create(
         sizeof(TreeStoreElem), ts->usedelem, 512, BLI_MEMPOOL_ALLOW_ITER);
@@ -523,8 +581,7 @@ static void outliner_space_blend_read_data(BlendDataReader *reader, SpaceLink *s
     /* we only saved what was used */
     space_outliner->storeflag |= SO_TREESTORE_CLEANUP; /* at first draw */
   }
-  space_outliner->tree.first = space_outliner->tree.last = nullptr;
-  space_outliner->runtime = nullptr;
+  space_outliner->runtime->tree.clear_no_delete();
 }
 
 static void outliner_space_blend_read_after_liblink(BlendLibReader * /*reader*/,
@@ -551,6 +608,8 @@ static void outliner_space_blend_read_after_liblink(BlendLibReader * /*reader*/,
 static void write_space_outliner(BlendWriter *writer, const SpaceOutliner *space_outliner)
 {
   BLI_mempool *ts = space_outliner->treestore;
+  constexpr eSpaceOutliner_StoreFlag runtime_store_flags = SO_TREESTORE_CLEANUP |
+                                                           SO_TREESTORE_REBUILD;
 
   if (ts) {
     const int elems = BLI_mempool_len(ts);
@@ -560,7 +619,11 @@ static void write_space_outliner(BlendWriter *writer, const SpaceOutliner *space
                                   nullptr;
 
     if (data) {
-      BLO_write_struct(writer, SpaceOutliner, space_outliner);
+      writer->write_struct_cast<SpaceOutliner>(
+          space_outliner, [](BlendStructWriter<SpaceOutliner> &struct_writer) {
+            struct_writer.shallow_data.runtime = nullptr;
+            struct_writer.shallow_data.storeflag &= ~runtime_store_flags;
+          });
 
       /* To store #TreeStore (instead of the mempool), two unique memory addresses are needed,
        * which can be used to identify the data on read:
@@ -576,7 +639,7 @@ static void write_space_outliner(BlendWriter *writer, const SpaceOutliner *space
        * hold the #TreeStore directly. */
 
       /* Address relative to the tree-store, as noted above. */
-      void *data_addr = (void *)POINTER_OFFSET(ts, sizeof(void *));
+      void *data_addr = static_cast<void *> POINTER_OFFSET(ts, sizeof(void *));
       /* There should be plenty of memory addresses within the mempool data that we can point into,
        * just double-check we don't potentially end up with a memory address that another DNA
        * struct might use. Assumes BLI_mempool uses the guarded allocator. */
@@ -587,29 +650,36 @@ static void write_space_outliner(BlendWriter *writer, const SpaceOutliner *space
       ts_flat.totelem = elems;
       ts_flat.data = static_cast<TreeStoreElem *>(data_addr);
 
-      BLO_write_struct_at_address(writer, TreeStore, ts, &ts_flat);
-      BLO_write_struct_array_at_address(writer, TreeStoreElem, elems, data_addr, data);
+      writer->write_struct_at_address(ts, &ts_flat);
+      writer->write_struct_array_at_address(elems, data_addr, data);
 
-      MEM_freeN(data);
+      MEM_delete(data);
     }
     else {
-      SpaceOutliner space_outliner_flat = *space_outliner;
-      space_outliner_flat.treestore = nullptr;
-      BLO_write_struct_at_address(writer, SpaceOutliner, space_outliner, &space_outliner_flat);
+      writer->write_struct_cast<SpaceOutliner>(
+          space_outliner, [](BlendStructWriter<SpaceOutliner> &struct_writer) {
+            struct_writer.shallow_data.treestore = nullptr;
+            struct_writer.shallow_data.runtime = nullptr;
+            struct_writer.shallow_data.storeflag &= ~runtime_store_flags;
+          });
     }
   }
   else {
-    BLO_write_struct(writer, SpaceOutliner, space_outliner);
+    writer->write_struct_cast<SpaceOutliner>(
+        space_outliner, [](BlendStructWriter<SpaceOutliner> &struct_writer) {
+          struct_writer.shallow_data.runtime = nullptr;
+          struct_writer.shallow_data.storeflag &= ~runtime_store_flags;
+        });
   }
 }
 
-static void outliner_space_blend_write(BlendWriter *writer, SpaceLink *sl)
+static void outliner_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
 {
-  SpaceOutliner *space_outliner = (SpaceOutliner *)sl;
-  write_space_outliner(writer, space_outliner);
+  SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(sl);
+  write_space_outliner(screen_writer.writer, space_outliner);
 }
 
-}  // namespace blender::ed::outliner
+}  // namespace ed::outliner
 
 void ED_spacetype_outliner()
 {
@@ -619,7 +689,8 @@ void ED_spacetype_outliner()
   ARegionType *art;
 
   st->spaceid = SPACE_OUTLINER;
-  STRNCPY(st->name, "Outliner");
+  STRNCPY_UTF8(st->name, "Outliner");
+  st->struct_size = sizeof(SpaceOutliner);
 
   st->create = outliner_create;
   st->free = outliner_free;
@@ -636,7 +707,7 @@ void ED_spacetype_outliner()
   st->blend_write = outliner_space_blend_write;
 
   /* regions: main window */
-  art = MEM_cnew<ARegionType>("spacetype outliner region");
+  art = MEM_new_zeroed<ARegionType>("spacetype outliner region");
   art->regionid = RGN_TYPE_WINDOW;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D;
 
@@ -649,7 +720,7 @@ void ED_spacetype_outliner()
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: header */
-  art = MEM_cnew<ARegionType>("spacetype outliner header region");
+  art = MEM_new_zeroed<ARegionType>("spacetype outliner header region");
   art->regionid = RGN_TYPE_HEADER;
   art->prefsizey = HEADERY;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_HEADER;
@@ -662,3 +733,5 @@ void ED_spacetype_outliner()
 
   BKE_spacetype_register(std::move(st));
 }
+
+}  // namespace blender

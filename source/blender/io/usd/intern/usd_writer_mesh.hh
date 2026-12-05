@@ -9,17 +9,20 @@
 
 #include <pxr/usd/usdGeom/mesh.h>
 
-struct Key;
+namespace blender {
+
 struct SubsurfModifierData;
 
-namespace blender::bke {
-class AttributeIDRef;
-struct AttributeMetaData;
-}  // namespace blender::bke
+namespace bke {
+class AttributeIter;
+}  // namespace bke
 
-namespace blender::io::usd {
+namespace io::usd {
 
 struct USDMeshData;
+
+/* Mapping from material slot number to array of face indices with that material. */
+using MaterialFaceGroups = Map<short, pxr::VtArray<int>>;
 
 /* Writer for USD geometry. Does not assume the object is a mesh object. */
 class USDGenericMeshWriter : public USDAbstractWriter {
@@ -27,46 +30,33 @@ class USDGenericMeshWriter : public USDAbstractWriter {
   USDGenericMeshWriter(const USDExporterContext &ctx);
 
  protected:
-  virtual bool is_supported(const HierarchyContext *context) const override;
-  virtual void do_write(HierarchyContext &context) override;
+  bool is_supported(const HierarchyContext *context) const override;
+  void do_write(HierarchyContext &context) override;
 
   virtual Mesh *get_export_mesh(Object *object_eval, bool &r_needsfree) = 0;
   virtual void free_export_mesh(Mesh *mesh);
 
  private:
-  /* Mapping from material slot number to array of face indices with that material. */
-  using MaterialFaceGroups = Map<short, pxr::VtIntArray>;
-
   void write_mesh(HierarchyContext &context, Mesh *mesh, const SubsurfModifierData *subsurfData);
   pxr::TfToken get_subdiv_scheme(const SubsurfModifierData *subsurfData);
   void write_subdiv(const pxr::TfToken &subdiv_scheme,
-                    pxr::UsdGeomMesh &usd_mesh,
+                    const pxr::UsdGeomMesh &usd_mesh,
                     const SubsurfModifierData *subsurfData);
   void get_geometry_data(const Mesh *mesh, struct USDMeshData &usd_mesh_data);
   void assign_materials(const HierarchyContext &context,
-                        pxr::UsdGeomMesh usd_mesh,
+                        const pxr::UsdGeomMesh &usd_mesh,
                         const MaterialFaceGroups &usd_face_groups);
-  void write_normals(const Mesh *mesh, pxr::UsdGeomMesh usd_mesh);
-  void write_surface_velocity(const Mesh *mesh, pxr::UsdGeomMesh usd_mesh);
+  void write_normals(const Mesh *mesh, pxr::UsdGeomMesh &usd_mesh);
+  void write_surface_velocity(const Mesh *mesh, const pxr::UsdGeomMesh &usd_mesh);
 
-  void write_custom_data(const Object *obj, const Mesh *mesh, pxr::UsdGeomMesh usd_mesh);
+  void write_custom_data(const Object *obj, const Mesh *mesh, const pxr::UsdGeomMesh &usd_mesh);
   void write_generic_data(const Mesh *mesh,
-                          pxr::UsdGeomMesh usd_mesh,
-                          const bke::AttributeIDRef &attribute_id,
-                          const bke::AttributeMetaData &meta_data);
+                          const pxr::UsdGeomMesh &usd_mesh,
+                          const bke::AttributeIter &attr);
   void write_uv_data(const Mesh *mesh,
-                     pxr::UsdGeomMesh usd_mesh,
-                     const bke::AttributeIDRef &attribute_id,
-                     const char *active_set_name);
-  void write_color_data(const Mesh *mesh,
-                        pxr::UsdGeomMesh usd_mesh,
-                        const bke::AttributeIDRef &attribute_id,
-                        const bke::AttributeMetaData &meta_data);
-
-  template<typename BlenderT, typename USDT>
-  void copy_blender_buffer_to_prim(const Span<BlenderT> buffer,
-                                   const pxr::UsdTimeCode timecode,
-                                   pxr::UsdGeomPrimvar attribute_pv);
+                     const pxr::UsdGeomMesh &usd_mesh,
+                     const bke::AttributeIter &attr,
+                     StringRef active_uvmap_name);
 };
 
 class USDMeshWriter : public USDGenericMeshWriter {
@@ -77,20 +67,21 @@ class USDMeshWriter : public USDGenericMeshWriter {
   USDMeshWriter(const USDExporterContext &ctx);
 
  protected:
-  virtual void do_write(HierarchyContext &context) override;
+  void do_write(HierarchyContext &context) override;
 
-  virtual Mesh *get_export_mesh(Object *object_eval, bool &r_needsfree) override;
+  Mesh *get_export_mesh(Object *object_eval, bool &r_needsfree) override;
 
   /**
    * Determine whether we should write skinned mesh or blend shape data
    * based on the export parameters and the modifiers enabled on the object.
    */
-  void set_skel_export_flags(const HierarchyContext &context);
+  void set_skel_export_flags(const Object &object_eval);
 
-  void init_skinned_mesh(const HierarchyContext &context);
-  void init_blend_shapes(const HierarchyContext &context);
+  void init_skinned_mesh(Object &object_eval);
+  void init_blend_shapes(const Object &object_eval);
 
-  void add_shape_key_weights_sample(const Object *obj);
+  void add_shape_key_weights_sample(const Object &object_eval);
 };
 
-}  // namespace blender::io::usd
+}  // namespace io::usd
+}  // namespace blender

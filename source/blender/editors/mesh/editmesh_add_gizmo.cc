@@ -10,6 +10,7 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "DNA_mesh_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
@@ -18,9 +19,9 @@
 #include "BKE_object_types.hh"
 #include "BKE_scene.hh"
 
-#include "BLI_math_geom.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
 
 #include "ED_gizmo_library.hh"
 #include "ED_gizmo_utils.hh"
@@ -39,6 +40,8 @@
 #include "UI_resources.hh"
 
 #include "mesh_intern.hh" /* own include */
+
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Helper Functions
@@ -63,9 +66,8 @@ static void calc_initial_placement_point_from_view(bContext *C,
 
   bool use_mouse_project = true; /* TODO: make optional */
 
-  float cursor_matrix[4][4];
+  const float4x4 cursor_matrix = scene->cursor.matrix<float4x4>();
   float orient_matrix[3][3];
-  BKE_scene_cursor_to_mat4(&scene->cursor, cursor_matrix);
 
   const float dots[3] = {
       dot_v3v3(rv3d->viewinv[2], cursor_matrix[0]),
@@ -122,8 +124,8 @@ struct GizmoPlacementGroup {
 static void gizmo_placement_exec(GizmoPlacementGroup *ggd)
 {
   wmOperator *op = ggd->data.op;
-  if (op == WM_operator_last_redo((bContext *)ggd->data.context)) {
-    ED_undo_operator_repeat((bContext *)ggd->data.context, op);
+  if (op == WM_operator_last_redo(ggd->data.context)) {
+    ED_undo_operator_repeat(ggd->data.context, op);
   }
 }
 
@@ -150,7 +152,7 @@ static void gizmo_placement_prop_matrix_get(const wmGizmo *gz,
 
   if (value_p != ggd->cage->matrix_offset) {
     mul_m4_m4m4(
-        static_cast<float(*)[4]>(value_p), ggd->cage->matrix_basis, ggd->cage->matrix_offset);
+        static_cast<float (*)[4]>(value_p), ggd->cage->matrix_basis, ggd->cage->matrix_offset);
     RNA_property_float_get_array(op->ptr, ggd->data.prop_matrix, value);
   }
 }
@@ -166,7 +168,7 @@ static void gizmo_placement_prop_matrix_set(const wmGizmo *gz,
   UNUSED_VARS_NDEBUG(gz_prop);
 
   float mat[4][4];
-  mul_m4_m4m4(mat, ggd->cage->matrix_basis, static_cast<const float(*)[4]>(value));
+  mul_m4_m4m4(mat, ggd->cage->matrix_basis, static_cast<const float (*)[4]>(value));
 
   if (is_negative_m4(mat)) {
     negate_mat3_m4(mat);
@@ -209,10 +211,10 @@ static void gizmo_mesh_placement_modal_from_setup(const bContext *C, wmGizmoGrou
       float mat3[3][3];
       float location[3];
       float mval[2] = {
-          float(win->eventstate->xy[0] - region->winrct.xmin),
-          float(win->eventstate->xy[1] - region->winrct.ymin),
+          float(win->runtime->eventstate->xy[0] - region->winrct.xmin),
+          float(win->runtime->eventstate->xy[1] - region->winrct.ymin),
       };
-      calc_initial_placement_point_from_view((bContext *)C, mval, location, mat3);
+      calc_initial_placement_point_from_view(const_cast<bContext *>(C), mval, location, mat3);
       copy_m4_m3(gz->matrix_basis, mat3);
       copy_v3_v3(gz->matrix_basis[3], location);
     }
@@ -220,10 +222,10 @@ static void gizmo_mesh_placement_modal_from_setup(const bContext *C, wmGizmoGrou
     if (true) {
       wmGizmoMap *gzmap = gzgroup->parent_gzmap;
       WM_gizmo_modal_set_from_setup(gzmap,
-                                    (bContext *)C,
+                                    const_cast<bContext *>(C),
                                     ggd->cage,
                                     ED_GIZMO_CAGE3D_PART_SCALE_MAX_X_MAX_Y_MAX_Z,
-                                    win->eventstate);
+                                    win->runtime->eventstate);
     }
   }
 }
@@ -236,15 +238,14 @@ static void gizmo_mesh_placement_setup(const bContext *C, wmGizmoGroup *gzgroup)
     return;
   }
 
-  GizmoPlacementGroup *ggd = static_cast<GizmoPlacementGroup *>(
-      MEM_callocN(sizeof(GizmoPlacementGroup), __func__));
+  GizmoPlacementGroup *ggd = MEM_new_zeroed<GizmoPlacementGroup>(__func__);
   gzgroup->customdata = ggd;
 
   const wmGizmoType *gzt_cage = WM_gizmotype_find("GIZMO_GT_cage_3d", true);
 
   ggd->cage = WM_gizmo_new_ptr(gzt_cage, gzgroup, nullptr);
 
-  UI_GetThemeColor3fv(TH_GIZMO_PRIMARY, ggd->cage->color);
+  ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, ggd->cage->color);
 
   RNA_enum_set(ggd->cage->ptr,
                "transform",
@@ -253,7 +254,7 @@ static void gizmo_mesh_placement_setup(const bContext *C, wmGizmoGroup *gzgroup)
 
   WM_gizmo_set_flag(ggd->cage, WM_GIZMO_DRAW_VALUE, true);
 
-  ggd->data.context = (bContext *)C;
+  ggd->data.context = const_cast<bContext *>(C);
   ggd->data.op = op;
   ggd->data.prop_matrix = RNA_struct_find_property(op->ptr, "matrix");
 
@@ -276,7 +277,7 @@ static void gizmo_mesh_placement_draw_prepare(const bContext * /*C*/, wmGizmoGro
 {
   GizmoPlacementGroup *ggd = static_cast<GizmoPlacementGroup *>(gzgroup->customdata);
   if (ggd->data.op->next) {
-    ggd->data.op = WM_operator_last_redo((bContext *)ggd->data.context);
+    ggd->data.op = WM_operator_last_redo(ggd->data.context);
   }
   gizmo_mesh_placement_update_from_op(ggd);
 }
@@ -306,10 +307,10 @@ static void MESH_GGT_add_bounds(wmGizmoGroupType *gzgt)
  * and share the same BMesh creation code.
  * \{ */
 
-static int add_primitive_cube_gizmo_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus add_primitive_cube_gizmo_exec(bContext *C, wmOperator *op)
 {
   Object *obedit = CTX_data_edit_object(C);
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   float matrix[4][4];
 
   /* Get the matrix that defines the cube bounds (as set by the gizmo cage). */
@@ -329,10 +330,10 @@ static int add_primitive_cube_gizmo_exec(bContext *C, wmOperator *op)
   const bool calc_uvs = RNA_boolean_get(op->ptr, "calc_uvs");
 
   if (calc_uvs) {
-    ED_mesh_uv_ensure(static_cast<Mesh *>(obedit->data), nullptr);
+    ED_mesh_uv_ensure(id_cast<Mesh *>(obedit->data), nullptr);
   }
 
-  if (!EDBM_op_call_and_selectf(em,
+  if (!EDBM_op_call_and_selectf(bm,
                                 op,
                                 "verts.out",
                                 false,
@@ -344,21 +345,26 @@ static int add_primitive_cube_gizmo_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  EDBM_selectmode_flush_ex(em, SCE_SELECT_VERTEX);
+  EDBM_selectmode_flush_ex(bm, SCE_SELECT_VERTEX);
+  /* TODO(@ideasman42): maintain UV sync for newly created data. */
+  EDBM_uvselect_clear(bm);
+
   EDBMUpdate_Params params{};
   params.calc_looptris = true;
   params.calc_normals = false;
   params.is_destructive = true;
-  EDBM_update(static_cast<Mesh *>(obedit->data), &params);
+  EDBM_update(id_cast<Mesh *>(obedit->data), &params);
 
   return OPERATOR_FINISHED;
 }
 
-static int add_primitive_cube_gizmo_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
+static wmOperatorStatus add_primitive_cube_gizmo_invoke(bContext *C,
+                                                        wmOperator *op,
+                                                        const wmEvent * /*event*/)
 {
   View3D *v3d = CTX_wm_view3d(C);
 
-  int ret = add_primitive_cube_gizmo_exec(C, op);
+  wmOperatorStatus ret = add_primitive_cube_gizmo_exec(C, op);
   if (ret & OPERATOR_FINISHED) {
     /* Setup gizmos */
     if (v3d && ((v3d->gizmo_flag & V3D_GIZMO_HIDE) == 0)) {
@@ -380,7 +386,7 @@ void MESH_OT_primitive_cube_add_gizmo(wmOperatorType *ot)
   ot->description = "Construct a cube mesh";
   ot->idname = "MESH_OT_primitive_cube_add_gizmo";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = add_primitive_cube_gizmo_invoke;
   ot->exec = add_primitive_cube_gizmo_exec;
   ot->poll = ED_operator_editmesh_view3d;
@@ -388,8 +394,8 @@ void MESH_OT_primitive_cube_add_gizmo(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  blender::ed::object::add_mesh_props(ot);
-  blender::ed::object::add_generic_props(ot, true);
+  ed::object::add_mesh_props(ot);
+  ed::object::add_generic_props(ot, true);
 
   /* hidden props */
   PropertyRNA *prop = RNA_def_float_matrix(
@@ -400,3 +406,5 @@ void MESH_OT_primitive_cube_add_gizmo(wmOperatorType *ot)
 }
 
 /** \} */
+
+}  // namespace blender

@@ -5,18 +5,8 @@
 set(INC
   ../include
   ../../blenfont
-  ../../blenkernel
-  ../../blenloader
-  ../../blentranslation
-  ../../gpu
-  ../../imbuf
   ../../makesrna
-  ../../sequencer
-  ../../windowmanager
-
-  ../../../../extern/fmtlib/include
-
-  # RNA_prototypes.h
+  # RNA_prototypes.hh
   ${CMAKE_BINARY_DIR}/source/blender/makesrna
 )
 
@@ -48,6 +38,7 @@ set(SRC
   tree/tree_display_sequencer.cc
   tree/tree_display_view_layer.cc
   tree/tree_element.cc
+  tree/tree_element_action_slot.cc
   tree/tree_element_anim_data.cc
   tree/tree_element_bone.cc
   tree/tree_element_bone_collection.cc
@@ -60,7 +51,9 @@ set(SRC
   tree/tree_element_gpencil_layer.cc
   tree/tree_element_grease_pencil_node.cc
   tree/tree_element_id.cc
+  tree/tree_element_id_action.cc
   tree/tree_element_id_armature.cc
+  tree/tree_element_id_base.cc
   tree/tree_element_id_collection.cc
   tree/tree_element_id_curve.cc
   tree/tree_element_id_gpencil_legacy.cc
@@ -74,6 +67,7 @@ set(SRC
   tree/tree_element_id_texture.cc
   tree/tree_element_label.cc
   tree/tree_element_layer_collection.cc
+  tree/tree_element_linked_node_tree.cc
   tree/tree_element_linked_object.cc
   tree/tree_element_modifier.cc
   tree/tree_element_nla.cc
@@ -83,6 +77,7 @@ set(SRC
   tree/tree_element_rna.cc
   tree/tree_element_scene_objects.cc
   tree/tree_element_seq.cc
+  tree/tree_element_shapekey.cc
   tree/tree_element_view_collection.cc
   tree/tree_element_view_layer.cc
   tree/tree_iterator.cc
@@ -91,6 +86,7 @@ set(SRC
   tree/common.hh
   tree/tree_display.hh
   tree/tree_element.hh
+  tree/tree_element_action_slot.hh
   tree/tree_element_anim_data.hh
   tree/tree_element_bone.hh
   tree/tree_element_bone_collection.hh
@@ -103,7 +99,9 @@ set(SRC
   tree/tree_element_gpencil_layer.hh
   tree/tree_element_grease_pencil_node.hh
   tree/tree_element_id.hh
+  tree/tree_element_id_action.hh
   tree/tree_element_id_armature.hh
+  tree/tree_element_id_base.hh
   tree/tree_element_id_collection.hh
   tree/tree_element_id_curve.hh
   tree/tree_element_id_gpencil_legacy.hh
@@ -117,6 +115,7 @@ set(SRC
   tree/tree_element_id_texture.hh
   tree/tree_element_label.hh
   tree/tree_element_layer_collection.hh
+  tree/tree_element_linked_node_tree.hh
   tree/tree_element_linked_object.hh
   tree/tree_element_modifier.hh
   tree/tree_element_nla.hh
@@ -126,6 +125,7 @@ set(SRC
   tree/tree_element_rna.hh
   tree/tree_element_scene_objects.hh
   tree/tree_element_seq.hh
+  tree/tree_element_shapekey.hh
   tree/tree_element_view_collection.hh
   tree/tree_element_view_layer.hh
   tree/tree_iterator.hh
@@ -133,18 +133,25 @@ set(SRC
 
 set(LIB
   PRIVATE bf::animrig
-  bf_blenkernel
+  PRIVATE bf::blenkernel
   PRIVATE bf::blenlib
+  PRIVATE bf::blenloader
+  PRIVATE bf::blentranslation
   PRIVATE bf::depsgraph
   PRIVATE bf::dna
+  bf_editor_id_management
   bf_editor_undo
+  PRIVATE bf::gpu
+  PRIVATE bf::imbuf
   PRIVATE bf::intern::clog
   PRIVATE bf::intern::guardedalloc
-  extern_fmtlib
+  PRIVATE bf::nodes
+  PRIVATE bf::sequencer
+  PRIVATE bf::windowmanager
 )
 
 
 blender_add_lib(bf_editor_space_outliner "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")
 
-# RNA_prototypes.h dna_type_offsets.h
+# RNA_prototypes.hh dna_type_offsets.h
 add_dependencies(bf_editor_space_outliner bf_rna)

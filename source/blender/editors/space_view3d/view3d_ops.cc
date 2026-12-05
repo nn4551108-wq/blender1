@@ -6,21 +6,21 @@
  * \ingroup spview3d
  */
 
-#include <cmath>
-
 #include "DNA_object_types.h"
-#include "DNA_scene_types.h"
 #include "DNA_screen_types.h"
 #include "DNA_space_types.h"
-#include "DNA_view3d_types.h"
 
-#include "BLI_blenlib.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_path_utils.hh"
 
 #include "BKE_appdir.hh"
 #include "BKE_blender_copybuffer.hh"
+#include "BKE_blendfile.hh"
 #include "BKE_context.hh"
+#include "BKE_lib_id.hh"
 #include "BKE_report.hh"
+
+#include "BLO_readfile.hh"
 
 #include "RNA_access.hh"
 #include "RNA_define.hh"
@@ -36,16 +36,18 @@
 #include "view3d_navigate.hh"
 
 #ifdef WIN32
-#  include "BLI_math_base.h" /* M_PI */
+#  include "BLI_math_base_c.hh" /* M_PI */
 #endif
+
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Local Utilities
  * \{ */
 
-static void view3d_copybuffer_filepath_get(char filepath[FILE_MAX], size_t filepath_maxncpy)
+static void view3d_copybuffer_filepath_get(MutableCStr filepath)
 {
-  BLI_path_join(filepath, filepath_maxncpy, BKE_tempdir_base(), "copybuffer.blend");
+  BLI_path_join(filepath, BKE_tempdir_base(), "copybuffer.blend");
 }
 
 /** \} */
@@ -54,25 +56,75 @@ static void view3d_copybuffer_filepath_get(char filepath[FILE_MAX], size_t filep
 /** \name Viewport Copy Operator
  * \{ */
 
-static int view3d_copybuffer_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus view3d_copybuffer_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
-  char filepath[FILE_MAX];
-  int num_copied = 0;
+  using namespace blender::bke::blendfile;
 
-  BKE_copybuffer_copy_begin(bmain);
+  Main *bmain = CTX_data_main(C);
+  PartialWriteContext copybuffer{*bmain};
+
+  Object *obact = CTX_data_active_object(C);
+  Object *obact_copy = nullptr;
 
   /* context, selection, could be generalized */
   CTX_DATA_BEGIN (C, Object *, ob, selected_objects) {
-    if ((ob->id.tag & LIB_TAG_DOIT) == 0) {
-      BKE_copybuffer_copy_tag_ID(&ob->id);
-      num_copied++;
+    if (ID_IS_LINKED(&ob->id)) {
+      /* Direct link/append of linked IDs is not supported currently, so neither is their
+       * copy/pasting. */
+      BKE_reportf(op->reports,
+                  RPT_INFO,
+                  "Cannot copy the linked object '%s' to the internal clipboard",
+                  BKE_id_name(ob->id));
+      continue;
+    }
+    if (ID_IS_PACKED(&ob->id)) {
+      /* Direct link/append of packed IDs is not supported currently, so neither is their
+       * copy/pasting. */
+      /* NOTE: In practice, always shadowed currently by the more general check on linked status
+       * above. */
+      BKE_reportf(op->reports,
+                  RPT_INFO,
+                  "Cannot copy the linked packed object '%s' to the internal clipboard",
+                  BKE_id_name(ob->id));
+      continue;
+    }
+    ID *ob_id_copy = copybuffer.id_add(
+        &ob->id,
+        PartialWriteContext::IDAddOptions{
+            (PartialWriteContext::IDAddOperations::SET_FAKE_USER |
+             PartialWriteContext::IDAddOperations::SET_CLIPBOARD_MARK |
+             PartialWriteContext::IDAddOperations::ADD_DEPENDENCIES)},
+        nullptr);
+
+    if (obact && (obact == ob)) {
+      obact_copy = reinterpret_cast<Object *>(ob_id_copy);
     }
   }
   CTX_DATA_END;
 
-  view3d_copybuffer_filepath_get(filepath, sizeof(filepath));
-  BKE_copybuffer_copy_end(bmain, filepath, op->reports);
+  /* Explicitly adding an object to the copy/paste buffer _may_ add others as dependencies (e.g. a
+   * parent object). So count to total amount of objects added, to get a matching number with the
+   * one reported by the "paste" operation. */
+  int num_copied = 0;
+
+  /* Count & mark the active as done (when set). */
+  for (Object &ob : copybuffer.bmain.objects) {
+    ob.flag &= ~OB_FLAG_ACTIVE_CLIPBOARD;
+    num_copied += 1;
+  }
+
+  if (num_copied == 0) {
+    BKE_report(op->reports, RPT_INFO, "No valid selected objects to copy");
+    return OPERATOR_CANCELLED;
+  }
+
+  if (obact_copy) {
+    obact_copy->flag |= OB_FLAG_ACTIVE_CLIPBOARD;
+  }
+
+  char filepath[FILE_MAX];
+  view3d_copybuffer_filepath_get(filepath);
+  copybuffer.write_as_copypaste_buffer(filepath, *op->reports);
 
   BKE_reportf(op->reports, RPT_INFO, "Copied %d selected object(s)", num_copied);
 
@@ -86,7 +138,7 @@ static void VIEW3D_OT_copybuffer(wmOperatorType *ot)
   ot->idname = "VIEW3D_OT_copybuffer";
   ot->description = "Copy the selected objects to the internal clipboard";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = view3d_copybuffer_exec;
   ot->poll = ED_operator_scene;
 }
@@ -97,19 +149,19 @@ static void VIEW3D_OT_copybuffer(wmOperatorType *ot)
 /** \name Viewport Paste Operator
  * \{ */
 
-static int view3d_pastebuffer_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus view3d_pastebuffer_exec(bContext *C, wmOperator *op)
 {
   char filepath[FILE_MAX];
-  short flag = 0;
+  int flag = 0;
 
   if (RNA_boolean_get(op->ptr, "autoselect")) {
-    flag |= FILE_AUTOSELECT;
+    flag |= FILE_AUTOSELECT | int(BLO_LIBLINK_APPEND_SET_OB_ACTIVE_CLIPBOARD);
   }
   if (RNA_boolean_get(op->ptr, "active_collection")) {
     flag |= FILE_ACTIVE_COLLECTION;
   }
 
-  view3d_copybuffer_filepath_get(filepath, sizeof(filepath));
+  view3d_copybuffer_filepath_get(filepath);
 
   const int num_pasted = BKE_copybuffer_paste(C, filepath, flag, op->reports, FILTER_ID_OB);
   if (num_pasted == 0) {
@@ -118,6 +170,7 @@ static int view3d_pastebuffer_exec(bContext *C, wmOperator *op)
   }
 
   WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, nullptr);
   ED_outliner_select_sync_from_object_tag(C);
 
   BKE_reportf(op->reports, RPT_INFO, "%d object(s) pasted", num_pasted);
@@ -133,7 +186,7 @@ static void VIEW3D_OT_pastebuffer(wmOperatorType *ot)
   ot->idname = "VIEW3D_OT_pastebuffer";
   ot->description = "Paste objects from the internal clipboard";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = view3d_pastebuffer_exec;
   ot->poll = ED_operator_scene_editable;
 
@@ -160,6 +213,8 @@ void view3d_operatortypes()
   WM_operatortype_append(VIEW3D_OT_move);
   WM_operatortype_append(VIEW3D_OT_zoom);
   WM_operatortype_append(VIEW3D_OT_zoom_camera_1_to_1);
+  WM_operatortype_append(VIEW3D_OT_view_roll_set);
+  WM_operatortype_append(VIEW3D_OT_view_flip);
   WM_operatortype_append(VIEW3D_OT_dolly);
 #ifdef WITH_INPUT_NDOF
   WM_operatortype_append(VIEW3D_OT_ndof_orbit_zoom);
@@ -226,7 +281,11 @@ void view3d_operatortypes()
   WM_operatortype_append(VIEW3D_OT_ruler_add);
   WM_operatortype_append(VIEW3D_OT_ruler_remove);
 
-  transform_operatortypes();
+#ifdef WITH_XR_OPENXR
+  WM_operatortype_append(VIEW3D_OT_vr_location_scouting_capture_review);
+#endif
+
+  ed::transform::transform_operatortypes();
 }
 
 void view3d_keymap(wmKeyConfig *keyconf)
@@ -243,6 +302,9 @@ void view3d_keymap(wmKeyConfig *keyconf)
   viewzoom_modal_keymap(keyconf);
   viewdolly_modal_keymap(keyconf);
   viewplace_modal_keymap(keyconf);
+  vr_location_scouting_capture_review_modal_keymap(keyconf);
 }
 
 /** \} */
+
+}  // namespace blender

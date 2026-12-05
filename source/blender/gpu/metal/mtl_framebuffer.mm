@@ -6,7 +6,7 @@
  * \ingroup gpu
  */
 
-#include "BLI_string.h"
+#include "BLI_string.hh"
 
 #include "BKE_global.hh"
 
@@ -66,7 +66,7 @@ MTLFrameBuffer::~MTLFrameBuffer()
   if (context_->active_fb == this && context_->back_left != this) {
     /* If this assert triggers it means the frame-buffer is being freed while in use by another
      * context which, by the way, is TOTALLY UNSAFE!!!  (Copy from GL behavior). */
-    BLI_assert(context_ == static_cast<MTLContext *>(unwrap(GPU_context_active_get())));
+    BLI_assert(context_ == MTLContext::get());
     GPU_framebuffer_restore();
   }
 
@@ -110,7 +110,7 @@ void MTLFrameBuffer::bind(bool enabled_srgb)
 {
 
   /* Verify Context is valid. */
-  if (context_ != static_cast<MTLContext *>(unwrap(GPU_context_active_get()))) {
+  if (context_ != MTLContext::get()) {
     BLI_assert_msg(false, "Trying to use the same frame-buffer in multiple context's.");
     return;
   }
@@ -134,7 +134,7 @@ void MTLFrameBuffer::bind(bool enabled_srgb)
   this->reset_clear_state();
 
   /* Bind to active context. */
-  MTLContext *mtl_context = reinterpret_cast<MTLContext *>(GPU_context_active_get());
+  MTLContext *mtl_context = MTLContext::get();
   if (mtl_context) {
     mtl_context->framebuffer_bind(this);
     dirty_state_ = true;
@@ -155,12 +155,12 @@ bool MTLFrameBuffer::check(char err_out[256])
   bool valid = (this->get_attachment_count() > 0 || this->has_depth_attachment() ||
                 this->has_stencil_attachment());
   if (!valid) {
-    const char *format = "Framebuffer %s does not have any attachments.\n";
+    const char *format = "Framebuffer %s does not have any attachments.";
     if (err_out) {
       BLI_snprintf(err_out, 256, format, name_);
     }
     else {
-      MTL_LOG_ERROR(format, name_);
+      CLOG_ERROR(&debug::LOG, format, name_);
     }
     return false;
   }
@@ -173,7 +173,7 @@ bool MTLFrameBuffer::check(char err_out[256])
   for (int col_att = 0; col_att < this->get_attachment_count(); col_att++) {
     MTLAttachment att = this->get_color_attachment(col_att);
     if (att.used) {
-      if (att.texture->gpu_image_usage_flags_ & GPU_TEXTURE_USAGE_ATTACHMENT) {
+      if (att.texture->internal_gpu_image_usage_flags_ & GPU_TEXTURE_USAGE_ATTACHMENT) {
         if (first) {
           dim_x = att.texture->width_get();
           dim_y = att.texture->height_get();
@@ -183,13 +183,12 @@ bool MTLFrameBuffer::check(char err_out[256])
           if (dim_x != att.texture->width_get() || dim_y != att.texture->height_get()) {
             const char *format =
                 "Framebuffer %s: Color attachment dimensions do not match those of previous "
-                "attachment\n";
+                "attachment";
             if (err_out) {
               BLI_snprintf(err_out, 256, format, name_);
             }
             else {
-              fprintf(stderr, format, name_);
-              MTL_LOG_ERROR(format, name_);
+              CLOG_ERROR(&debug::LOG, format, name_);
             }
             return false;
           }
@@ -198,13 +197,12 @@ bool MTLFrameBuffer::check(char err_out[256])
       else {
         const char *format =
             "Framebuffer %s: Color attachment texture does not have usage flag "
-            "'GPU_TEXTURE_USAGE_ATTACHMENT'\n";
+            "'GPU_TEXTURE_USAGE_ATTACHMENT'";
         if (err_out) {
           BLI_snprintf(err_out, 256, format, name_);
         }
         else {
-          fprintf(stderr, format, name_);
-          MTL_LOG_ERROR(format, name_);
+          CLOG_ERROR(&debug::LOG, format, name_);
         }
         return false;
       }
@@ -217,18 +215,17 @@ bool MTLFrameBuffer::check(char err_out[256])
       dim_x = depth_att.texture->width_get();
       dim_y = depth_att.texture->height_get();
       first = false;
-      valid = (depth_att.texture->gpu_image_usage_flags_ & GPU_TEXTURE_USAGE_ATTACHMENT);
+      valid = (depth_att.texture->internal_gpu_image_usage_flags_ & GPU_TEXTURE_USAGE_ATTACHMENT);
 
       if (!valid) {
         const char *format =
-            "Framebuffer %n: Depth attachment does not have usage "
-            "'GPU_TEXTURE_USAGE_ATTACHMENT'\n";
+            "Framebuffer %s: Depth attachment does not have usage "
+            "'GPU_TEXTURE_USAGE_ATTACHMENT'";
         if (err_out) {
           BLI_snprintf(err_out, 256, format, name_);
         }
         else {
-          fprintf(stderr, format, name_);
-          MTL_LOG_ERROR(format, name_);
+          CLOG_ERROR(&debug::LOG, format, name_);
         }
         return false;
       }
@@ -236,14 +233,13 @@ bool MTLFrameBuffer::check(char err_out[256])
     else {
       if (dim_x != depth_att.texture->width_get() || dim_y != depth_att.texture->height_get()) {
         const char *format =
-            "Framebuffer %n: Depth attachment dimensions do not match that of previous "
-            "attachment\n";
+            "Framebuffer %s: Depth attachment dimensions do not match that of previous "
+            "attachment";
         if (err_out) {
           BLI_snprintf(err_out, 256, format, name_);
         }
         else {
-          fprintf(stderr, format, name_);
-          MTL_LOG_ERROR(format, name_);
+          CLOG_ERROR(&debug::LOG, format, name_);
         }
         return false;
       }
@@ -254,17 +250,17 @@ bool MTLFrameBuffer::check(char err_out[256])
       dim_x = stencil_att.texture->width_get();
       dim_y = stencil_att.texture->height_get();
       first = false;
-      valid = (stencil_att.texture->gpu_image_usage_flags_ & GPU_TEXTURE_USAGE_ATTACHMENT);
+      valid = (stencil_att.texture->internal_gpu_image_usage_flags_ &
+               GPU_TEXTURE_USAGE_ATTACHMENT);
       if (!valid) {
         const char *format =
             "Framebuffer %s: Stencil attachment does not have usage "
-            "'GPU_TEXTURE_USAGE_ATTACHMENT'\n";
+            "'GPU_TEXTURE_USAGE_ATTACHMENT'";
         if (err_out) {
           BLI_snprintf(err_out, 256, format, name_);
         }
         else {
-          fprintf(stderr, format, name_);
-          MTL_LOG_ERROR(format, name_);
+          CLOG_ERROR(&debug::LOG, format, name_);
         }
         return false;
       }
@@ -279,8 +275,7 @@ bool MTLFrameBuffer::check(char err_out[256])
           BLI_snprintf(err_out, 256, format, name_);
         }
         else {
-          fprintf(stderr, format, name_);
-          MTL_LOG_ERROR(format, name_);
+          CLOG_ERROR(&debug::LOG, format, name_);
         }
         return false;
       }
@@ -294,7 +289,7 @@ bool MTLFrameBuffer::check(char err_out[256])
 void MTLFrameBuffer::force_clear()
 {
   /* Perform clear by ending current and starting a new render pass. */
-  MTLContext *mtl_context = static_cast<MTLContext *>(unwrap(GPU_context_active_get()));
+  MTLContext *mtl_context = MTLContext::get();
   MTLFrameBuffer *current_framebuffer = mtl_context->get_current_framebuffer();
   if (current_framebuffer) {
     BLI_assert(current_framebuffer == this);
@@ -307,13 +302,13 @@ void MTLFrameBuffer::force_clear()
   }
 }
 
-void MTLFrameBuffer::clear(eGPUFrameBufferBits buffers,
-                           const float clear_col[4],
+void MTLFrameBuffer::clear(GPUFrameBufferBits buffers,
+                           const double4 clear_col,
                            float clear_depth,
                            uint clear_stencil)
 {
 
-  BLI_assert(unwrap(GPU_context_active_get()) == context_);
+  BLI_assert(MTLContext::get() == context_);
   BLI_assert(context_->active_fb == this);
 
   /* Ensure attachments are up to date. */
@@ -357,7 +352,7 @@ void MTLFrameBuffer::clear(eGPUFrameBufferBits buffers,
   }
 }
 
-void MTLFrameBuffer::clear_multi(const float (*clear_cols)[4])
+void MTLFrameBuffer::clear_multi(Span<double4> clear_cols)
 {
   /* If we had no previous clear pending, reset clear state. */
   if (!has_pending_clear_) {
@@ -387,11 +382,9 @@ void MTLFrameBuffer::clear_multi(const float (*clear_cols)[4])
   }
 }
 
-void MTLFrameBuffer::clear_attachment(GPUAttachmentType type,
-                                      eGPUDataFormat data_format,
-                                      const void *clear_value)
+void MTLFrameBuffer::clear_attachment(GPUAttachmentType type, const double4 clear_value)
 {
-  BLI_assert(static_cast<MTLContext *>(unwrap(GPU_context_active_get())) == context_);
+  BLI_assert(MTLContext::get() == context_);
   BLI_assert(context_->active_fb == this);
 
   /* If we had no previous clear pending, reset clear state. */
@@ -401,59 +394,20 @@ void MTLFrameBuffer::clear_attachment(GPUAttachmentType type,
 
   bool do_clear = false;
 
-  if (type == GPU_FB_DEPTH_STENCIL_ATTACHMENT) {
-    if (this->has_depth_attachment() || this->has_stencil_attachment()) {
-      BLI_assert(data_format == GPU_DATA_UINT_24_8);
-      float depth = ((*(uint32_t *)clear_value) & 0x00FFFFFFu) / (float)0x00FFFFFFu;
-      int stencil = ((*(uint32_t *)clear_value) >> 24);
-      this->set_depth_attachment_clear_value(depth);
-      this->set_stencil_attachment_clear_value(stencil);
+  if (ELEM(type, GPU_FB_DEPTH_ATTACHMENT, GPU_FB_DEPTH_STENCIL_ATTACHMENT)) {
+    if (this->has_depth_attachment()) {
+      this->set_depth_attachment_clear_value(clear_value.x);
       do_clear = true;
     }
-  }
-  else if (type == GPU_FB_DEPTH_ATTACHMENT) {
-    if (this->has_depth_attachment()) {
-      if (data_format == GPU_DATA_FLOAT) {
-        this->set_depth_attachment_clear_value(*(float *)clear_value);
-      }
-      else {
-        float depth = *(uint32_t *)clear_value / (float)0xFFFFFFFFu;
-        this->set_depth_attachment_clear_value(depth);
-      }
+    if (type == GPU_FB_DEPTH_STENCIL_ATTACHMENT && this->has_stencil_attachment()) {
+      this->set_stencil_attachment_clear_value(uint32_t(clear_value.y));
       do_clear = true;
     }
   }
   else {
     int slot = type - GPU_FB_COLOR_ATTACHMENT0;
     if (this->has_attachment_at_slot(slot)) {
-      float col_clear_val[4] = {0.0};
-      switch (data_format) {
-        case GPU_DATA_FLOAT: {
-          const float *vals = (float *)clear_value;
-          col_clear_val[0] = vals[0];
-          col_clear_val[1] = vals[1];
-          col_clear_val[2] = vals[2];
-          col_clear_val[3] = vals[3];
-        } break;
-        case GPU_DATA_UINT: {
-          const uint *vals = (uint *)clear_value;
-          col_clear_val[0] = (float)(vals[0]);
-          col_clear_val[1] = (float)(vals[1]);
-          col_clear_val[2] = (float)(vals[2]);
-          col_clear_val[3] = (float)(vals[3]);
-        } break;
-        case GPU_DATA_INT: {
-          const int *vals = (int *)clear_value;
-          col_clear_val[0] = (float)(vals[0]);
-          col_clear_val[1] = (float)(vals[1]);
-          col_clear_val[2] = (float)(vals[2]);
-          col_clear_val[3] = (float)(vals[3]);
-        } break;
-        default:
-          BLI_assert_msg(0, "Unhandled data format");
-          break;
-      }
-      this->set_color_attachment_clear_color(slot, col_clear_val);
+      this->set_color_attachment_clear_color(slot, clear_value);
       do_clear = true;
     }
   }
@@ -472,8 +426,33 @@ void MTLFrameBuffer::clear_attachment(GPUAttachmentType type,
     this->force_clear();
   }
 }
+void MTLFrameBuffer::subpass_transition_impl(const GPUAttachmentState /*depth_attachment_state*/,
+                                             Span<GPUAttachmentState> color_attachment_states)
+{
+  if (!MTLBackend::capabilities.supports_native_tile_inputs) {
+    /* Break render-pass if tile memory is unsupported to ensure current frame-buffer results are
+     * stored. */
+    context_->main_command_buffer.end_active_command_encoder(true);
 
-void MTLFrameBuffer::read(eGPUFrameBufferBits planes,
+    /* Bind frame-buffer attachments as textures.
+     * NOTE: Follows behavior of gl_framebuffer. However, shaders utilizing subpass_in will
+     * need to avoid bind-point collisions for image/texture resources. */
+    for (int i : color_attachment_states.index_range()) {
+      GPUAttachmentType type = GPU_FB_COLOR_ATTACHMENT0 + i;
+      gpu::Texture *attach_tex = this->attachments_[type].tex;
+      if (color_attachment_states[i] == GPU_ATTACHMENT_READ) {
+        GPU_texture_image_bind(attach_tex, i);
+      }
+    }
+  }
+
+  for (int i : color_attachment_states.index_range()) {
+    /* The ignored state is baked into the PSO as color mask. */
+    mtl_color_attachments_[i].ignored = (color_attachment_states[i] == GPU_ATTACHMENT_IGNORE);
+  }
+}
+
+void MTLFrameBuffer::read(GPUFrameBufferBits planes,
                           eGPUDataFormat format,
                           const int area[4],
                           int channel_len,
@@ -550,7 +529,7 @@ void MTLFrameBuffer::read(eGPUFrameBufferBits planes,
   }
 }
 
-void MTLFrameBuffer::blit_to(eGPUFrameBufferBits planes,
+void MTLFrameBuffer::blit_to(GPUFrameBufferBits planes,
                              int src_slot,
                              FrameBuffer *dst,
                              int dst_slot,
@@ -602,7 +581,7 @@ void MTLFrameBuffer::blit_to(eGPUFrameBufferBits planes,
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \ Private METAL implementation functions
+/** \name Private METAL implementation functions
  * \{ */
 
 void MTLFrameBuffer::mark_dirty()
@@ -661,34 +640,33 @@ void MTLFrameBuffer::update_attachments(bool /*update_viewport*/)
             MTLAttachment depth_attachment_prev = this->get_depth_attachment();
             this->remove_depth_attachment();
             this->add_depth_attachment(
-                static_cast<gpu::MTLTexture *>(unwrap(attach.tex)), attach.mip, attach.layer);
-            this->set_depth_attachment_clear_value(depth_attachment_prev.clear_value.depth);
+                static_cast<gpu::MTLTexture *>(attach.tex), attach.mip, attach.layer);
+            this->set_depth_attachment_clear_value(depth_attachment_prev.clear_value.x);
             this->set_depth_loadstore_op(depth_attachment_prev.load_action,
                                          depth_attachment_prev.store_action);
           }
           else {
             this->add_depth_attachment(
-                static_cast<gpu::MTLTexture *>(unwrap(attach.tex)), attach.mip, attach.layer);
+                static_cast<gpu::MTLTexture *>(attach.tex), attach.mip, attach.layer);
           }
 
           /* Check stencil component -- if supplied texture format supports stencil. */
-          eGPUTextureFormat format = GPU_texture_format(attach.tex);
+          TextureFormat format = GPU_texture_format(attach.tex);
           bool use_stencil = (type == GPU_FB_DEPTH_STENCIL_ATTACHMENT) &&
-                             (format == GPU_DEPTH32F_STENCIL8 || format == GPU_DEPTH24_STENCIL8);
+                             (format == TextureFormat::SFLOAT_32_DEPTH_UINT_8);
           if (use_stencil) {
             if (this->has_stencil_attachment()) {
               MTLAttachment stencil_attachment_prev = this->get_stencil_attachment();
               this->remove_stencil_attachment();
               this->add_stencil_attachment(
-                  static_cast<gpu::MTLTexture *>(unwrap(attach.tex)), attach.mip, attach.layer);
-              this->set_stencil_attachment_clear_value(
-                  stencil_attachment_prev.clear_value.stencil);
+                  static_cast<gpu::MTLTexture *>(attach.tex), attach.mip, attach.layer);
+              this->set_stencil_attachment_clear_value(stencil_attachment_prev.clear_value.x);
               this->set_stencil_loadstore_op(stencil_attachment_prev.load_action,
                                              stencil_attachment_prev.store_action);
             }
             else {
               this->add_stencil_attachment(
-                  static_cast<gpu::MTLTexture *>(unwrap(attach.tex)), attach.mip, attach.layer);
+                  static_cast<gpu::MTLTexture *>(attach.tex), attach.mip, attach.layer);
             }
           }
 
@@ -725,18 +703,18 @@ void MTLFrameBuffer::update_attachments(bool /*update_viewport*/)
             MTLAttachment color_attachment_prev = this->get_color_attachment(color_slot_ind);
 
             this->remove_color_attachment(color_slot_ind);
-            this->add_color_attachment(static_cast<gpu::MTLTexture *>(unwrap(attach.tex)),
+            this->add_color_attachment(static_cast<gpu::MTLTexture *>(attach.tex),
                                        color_slot_ind,
                                        attach.mip,
                                        attach.layer);
             this->set_color_attachment_clear_color(color_slot_ind,
-                                                   color_attachment_prev.clear_value.color);
+                                                   color_attachment_prev.clear_value);
             this->set_color_loadstore_op(color_slot_ind,
                                          color_attachment_prev.load_action,
                                          color_attachment_prev.store_action);
           }
           else {
-            this->add_color_attachment(static_cast<gpu::MTLTexture *>(unwrap(attach.tex)),
+            this->add_color_attachment(static_cast<gpu::MTLTexture *>(attach.tex),
                                        color_slot_ind,
                                        attach.mip,
                                        attach.layer);
@@ -761,7 +739,7 @@ void MTLFrameBuffer::update_attachments(bool /*update_viewport*/)
     int size[3];
     GPU_texture_get_mipmap_size(attach.tex, attach.mip, size);
     this->size_set(size[0], size[1]);
-    srgb_ = (GPU_texture_format(attach.tex) == GPU_SRGB8_A8);
+    srgb_ = (GPU_texture_format(attach.tex) == TextureFormat::SRGBA_8_8_8_8);
   }
 
   /* We have now updated our internal structures. */
@@ -770,7 +748,7 @@ void MTLFrameBuffer::update_attachments(bool /*update_viewport*/)
 
 void MTLFrameBuffer::apply_state()
 {
-  MTLContext *mtl_ctx = static_cast<MTLContext *>(unwrap(GPU_context_active_get()));
+  MTLContext *mtl_ctx = MTLContext::get();
   BLI_assert(mtl_ctx);
   if (mtl_ctx->active_fb == this) {
     if (dirty_state_ == false && dirty_state_ctx_ == mtl_ctx) {
@@ -783,8 +761,8 @@ void MTLFrameBuffer::apply_state()
     int viewport_h = viewport_[0][3];
     if (viewport_w == 0 || viewport_h == 0) {
       MTL_LOG_WARNING("Viewport had width and height of (0,0) -- Updating -- DEBUG Safety check");
-      viewport_w = default_width_;
-      viewport_h = default_height_;
+      viewport_w = attachment_width_;
+      viewport_h = attachment_height_;
     }
 
     /* Update Context State. */
@@ -810,7 +788,7 @@ void MTLFrameBuffer::apply_state()
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \ Adding and Removing attachments
+/** \name Adding and Removing attachments
  * \{ */
 
 bool MTLFrameBuffer::add_color_attachment(gpu::MTLTexture *texture,
@@ -820,6 +798,7 @@ bool MTLFrameBuffer::add_color_attachment(gpu::MTLTexture *texture,
 {
   BLI_assert(this);
   BLI_assert(slot >= 0 && slot < this->get_attachment_limit());
+  set_color_attachment_bit(GPU_FB_COLOR_ATTACHMENT0 + int(slot), true);
 
   if (texture) {
     if (miplevel < 0 || miplevel >= MTL_MAX_MIPMAP_COUNT) {
@@ -907,7 +886,7 @@ bool MTLFrameBuffer::add_color_attachment(gpu::MTLTexture *texture,
         break;
     }
 
-    /* Update default attachment size and ensure future attachments match the same size. */
+    /* Update attachment size and ensure future attachments match the same size. */
     int width_of_miplayer, height_of_miplayer;
     if (miplevel <= 0) {
       width_of_miplayer = texture->width_get();
@@ -918,14 +897,15 @@ bool MTLFrameBuffer::add_color_attachment(gpu::MTLTexture *texture,
       height_of_miplayer = max_ii(texture->height_get() >> miplevel, 1);
     }
 
-    if (default_width_ == 0 || default_height_ == 0) {
-      this->default_size_set(width_of_miplayer, height_of_miplayer);
-      BLI_assert(default_width_ > 0);
-      BLI_assert(default_height_ > 0);
+    if (attachment_width_ == 0 || attachment_height_ == 0) {
+      this->size_set(width_of_miplayer, height_of_miplayer);
+      this->attachment_size_set(width_of_miplayer, height_of_miplayer);
+      BLI_assert(attachment_width_ > 0);
+      BLI_assert(attachment_height_ > 0);
     }
     else {
-      BLI_assert(default_width_ == width_of_miplayer);
-      BLI_assert(default_height_ == height_of_miplayer);
+      BLI_assert(attachment_width_ == width_of_miplayer);
+      BLI_assert(attachment_height_ == height_of_miplayer);
     }
 
     /* Flag as dirty. */
@@ -1026,7 +1006,7 @@ bool MTLFrameBuffer::add_depth_attachment(gpu::MTLTexture *texture, int miplevel
         break;
     }
 
-    /* Update default attachment size and ensure future attachments match the same size. */
+    /* Update attachment size and ensure future attachments match the same size. */
     int width_of_miplayer, height_of_miplayer;
     if (miplevel <= 0) {
       width_of_miplayer = texture->width_get();
@@ -1037,14 +1017,15 @@ bool MTLFrameBuffer::add_depth_attachment(gpu::MTLTexture *texture, int miplevel
       height_of_miplayer = max_ii(texture->height_get() >> miplevel, 1);
     }
 
-    if (default_width_ == 0 || default_height_ == 0) {
-      this->default_size_set(width_of_miplayer, height_of_miplayer);
-      BLI_assert(default_width_ > 0);
-      BLI_assert(default_height_ > 0);
+    if (attachment_width_ == 0 || attachment_height_ == 0) {
+      this->size_set(width_of_miplayer, height_of_miplayer);
+      this->attachment_size_set(width_of_miplayer, height_of_miplayer);
+      BLI_assert(attachment_width_ > 0);
+      BLI_assert(attachment_height_ > 0);
     }
     else {
-      BLI_assert(default_width_ == width_of_miplayer);
-      BLI_assert(default_height_ == height_of_miplayer);
+      BLI_assert(attachment_width_ == width_of_miplayer);
+      BLI_assert(attachment_height_ == height_of_miplayer);
     }
 
     /* Flag as dirty after attachments changed. */
@@ -1145,7 +1126,7 @@ bool MTLFrameBuffer::add_stencil_attachment(gpu::MTLTexture *texture, int miplev
         break;
     }
 
-    /* Update default attachment size and ensure future attachments match the same size. */
+    /* Update attachment size and ensure future attachments match the same size. */
     int width_of_miplayer, height_of_miplayer;
     if (miplevel <= 0) {
       width_of_miplayer = texture->width_get();
@@ -1156,14 +1137,15 @@ bool MTLFrameBuffer::add_stencil_attachment(gpu::MTLTexture *texture, int miplev
       height_of_miplayer = max_ii(texture->height_get() >> miplevel, 1);
     }
 
-    if (default_width_ == 0 || default_height_ == 0) {
-      this->default_size_set(width_of_miplayer, height_of_miplayer);
-      BLI_assert(default_width_ > 0);
-      BLI_assert(default_height_ > 0);
+    if (attachment_width_ == 0 || attachment_height_ == 0) {
+      this->size_set(width_of_miplayer, height_of_miplayer);
+      this->attachment_size_set(width_of_miplayer, height_of_miplayer);
+      BLI_assert(attachment_width_ > 0);
+      BLI_assert(attachment_height_ > 0);
     }
     else {
-      BLI_assert(default_width_ == width_of_miplayer);
-      BLI_assert(default_height_ == height_of_miplayer);
+      BLI_assert(attachment_width_ == width_of_miplayer);
+      BLI_assert(attachment_height_ == height_of_miplayer);
     }
 
     /* Flag as dirty after attachments changed. */
@@ -1181,6 +1163,7 @@ bool MTLFrameBuffer::remove_color_attachment(uint slot)
 {
   BLI_assert(this);
   BLI_assert(slot >= 0 && slot < this->get_attachment_limit());
+  set_color_attachment_bit(GPU_FB_COLOR_ATTACHMENT0 + int(slot), false);
 
   if (this->has_attachment_at_slot(slot)) {
     colour_attachment_count_ -= (mtl_color_attachments_[slot].used) ? 1 : 0;
@@ -1242,15 +1225,16 @@ void MTLFrameBuffer::ensure_render_target_size()
   if (colour_attachment_count_ == 0 && !this->has_depth_attachment() &&
       !this->has_stencil_attachment())
   {
-    /* Reset default size for empty framebuffer. */
-    this->default_size_set(0, 0);
+    /* Reset attachment size for empty framebuffer, but preserving the size of the framebuffer
+     * (default_size) that is used for scissor testing. */
+    this->attachment_size_set(0, 0);
   }
 }
 
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \ Clear values and Load-store actions
+/** \name Clear values and Load-store actions
  * \{ */
 
 void MTLFrameBuffer::attachment_set_loadstore_op(GPUAttachmentType type, GPULoadStore ls)
@@ -1277,19 +1261,14 @@ void MTLFrameBuffer::attachment_set_loadstore_op(GPUAttachmentType type, GPULoad
   }
 }
 
-bool MTLFrameBuffer::set_color_attachment_clear_color(uint slot, const float clear_color[4])
+bool MTLFrameBuffer::set_color_attachment_clear_color(uint slot, const double4 clear_color)
 {
   BLI_assert(this);
   BLI_assert(slot >= 0 && slot < this->get_attachment_limit());
 
   /* Only mark as dirty if values have changed. */
   bool changed = mtl_color_attachments_[slot].load_action != GPU_LOADACTION_CLEAR;
-  changed = changed || (memcmp(mtl_color_attachments_[slot].clear_value.color,
-                               clear_color,
-                               sizeof(float) * 4) != 0);
-  if (changed) {
-    memcpy(mtl_color_attachments_[slot].clear_value.color, clear_color, sizeof(float) * 4);
-  }
+  changed |= assign_if_different(mtl_color_attachments_[slot].clear_value, clear_color);
   mtl_color_attachments_[slot].load_action = GPU_LOADACTION_CLEAR;
 
   if (changed) {
@@ -1302,10 +1281,10 @@ bool MTLFrameBuffer::set_depth_attachment_clear_value(float depth_clear)
 {
   BLI_assert(this);
 
-  if (mtl_depth_attachment_.clear_value.depth != depth_clear ||
+  if (mtl_depth_attachment_.clear_value.x != depth_clear ||
       mtl_depth_attachment_.load_action != GPU_LOADACTION_CLEAR)
   {
-    mtl_depth_attachment_.clear_value.depth = depth_clear;
+    mtl_depth_attachment_.clear_value.x = depth_clear;
     mtl_depth_attachment_.load_action = GPU_LOADACTION_CLEAR;
     this->mark_loadstore_dirty();
   }
@@ -1316,10 +1295,10 @@ bool MTLFrameBuffer::set_stencil_attachment_clear_value(uint stencil_clear)
 {
   BLI_assert(this);
 
-  if (mtl_stencil_attachment_.clear_value.stencil != stencil_clear ||
+  if (mtl_stencil_attachment_.clear_value.x != stencil_clear ||
       mtl_stencil_attachment_.load_action != GPU_LOADACTION_CLEAR)
   {
-    mtl_stencil_attachment_.clear_value.stencil = stencil_clear;
+    mtl_stencil_attachment_.clear_value.x = stencil_clear;
     mtl_stencil_attachment_.load_action = GPU_LOADACTION_CLEAR;
     this->mark_loadstore_dirty();
   }
@@ -1327,12 +1306,12 @@ bool MTLFrameBuffer::set_stencil_attachment_clear_value(uint stencil_clear)
 }
 
 bool MTLFrameBuffer::set_color_loadstore_op(uint slot,
-                                            eGPULoadOp load_action,
-                                            eGPUStoreOp store_action)
+                                            GPULoadOp load_action,
+                                            GPUStoreOp store_action)
 {
   BLI_assert(this);
-  eGPULoadOp prev_load_action = mtl_color_attachments_[slot].load_action;
-  eGPUStoreOp prev_store_action = mtl_color_attachments_[slot].store_action;
+  GPULoadOp prev_load_action = mtl_color_attachments_[slot].load_action;
+  GPUStoreOp prev_store_action = mtl_color_attachments_[slot].store_action;
   mtl_color_attachments_[slot].load_action = load_action;
   mtl_color_attachments_[slot].store_action = store_action;
 
@@ -1345,11 +1324,11 @@ bool MTLFrameBuffer::set_color_loadstore_op(uint slot,
   return changed;
 }
 
-bool MTLFrameBuffer::set_depth_loadstore_op(eGPULoadOp load_action, eGPUStoreOp store_action)
+bool MTLFrameBuffer::set_depth_loadstore_op(GPULoadOp load_action, GPUStoreOp store_action)
 {
   BLI_assert(this);
-  eGPULoadOp prev_load_action = mtl_depth_attachment_.load_action;
-  eGPUStoreOp prev_store_action = mtl_depth_attachment_.store_action;
+  GPULoadOp prev_load_action = mtl_depth_attachment_.load_action;
+  GPUStoreOp prev_store_action = mtl_depth_attachment_.store_action;
   mtl_depth_attachment_.load_action = load_action;
   mtl_depth_attachment_.store_action = store_action;
 
@@ -1362,11 +1341,11 @@ bool MTLFrameBuffer::set_depth_loadstore_op(eGPULoadOp load_action, eGPUStoreOp 
   return changed;
 }
 
-bool MTLFrameBuffer::set_stencil_loadstore_op(eGPULoadOp load_action, eGPUStoreOp store_action)
+bool MTLFrameBuffer::set_stencil_loadstore_op(GPULoadOp load_action, GPUStoreOp store_action)
 {
   BLI_assert(this);
-  eGPULoadOp prev_load_action = mtl_stencil_attachment_.load_action;
-  eGPUStoreOp prev_store_action = mtl_stencil_attachment_.store_action;
+  GPULoadOp prev_load_action = mtl_stencil_attachment_.load_action;
+  GPUStoreOp prev_store_action = mtl_stencil_attachment_.store_action;
   mtl_stencil_attachment_.load_action = load_action;
   mtl_stencil_attachment_.store_action = store_action;
 
@@ -1392,7 +1371,7 @@ bool MTLFrameBuffer::reset_clear_state()
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \ Fetch values and Frame-buffer status
+/** \name Fetch values and Frame-buffer status
  * \{ */
 
 bool MTLFrameBuffer::has_attachment_at_slot(uint slot)
@@ -1478,7 +1457,7 @@ MTLAttachment MTLFrameBuffer::get_stencil_attachment()
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \ METAL API Resources and Validation
+/** \name METAL API Resources and Validation
  * \{ */
 bool MTLFrameBuffer::validate_render_pass()
 {
@@ -1494,14 +1473,14 @@ bool MTLFrameBuffer::validate_render_pass()
   return true;
 }
 
-MTLLoadAction mtl_load_action_from_gpu(eGPULoadOp action)
+MTLLoadAction mtl_load_action_from_gpu(GPULoadOp action)
 {
   return (action == GPU_LOADACTION_LOAD) ?
              MTLLoadActionLoad :
              ((action == GPU_LOADACTION_CLEAR) ? MTLLoadActionClear : MTLLoadActionDontCare);
 }
 
-MTLStoreAction mtl_store_action_from_gpu(eGPUStoreOp action)
+MTLStoreAction mtl_store_action_from_gpu(GPUStoreOp action)
 {
   return (action == GPU_STOREACTION_STORE) ? MTLStoreActionStore : MTLStoreActionDontCare;
 }
@@ -1515,13 +1494,13 @@ MTLRenderPassDescriptor *MTLFrameBuffer::bake_render_pass_descriptor(bool load_c
   }
 
   /* Ensure we are inside a frame boundary. */
-  MTLContext *metal_ctx = static_cast<MTLContext *>(unwrap(GPU_context_active_get()));
+  MTLContext *metal_ctx = MTLContext::get();
   BLI_assert(metal_ctx && metal_ctx->get_inside_frame());
   UNUSED_VARS_NDEBUG(metal_ctx);
 
   /* If Frame-buffer has been modified, regenerate descriptor. */
   if (is_dirty_) {
-    /* Clear all configs. */
+    /* Clear all configurations. */
     for (int config = 0; config < 3; config++) {
       descriptor_dirty_[config] = true;
     }
@@ -1532,7 +1511,7 @@ MTLRenderPassDescriptor *MTLFrameBuffer::bake_render_pass_descriptor(bool load_c
     descriptor_dirty_[MTL_FB_CONFIG_CUSTOM] = true;
   }
 
-  /* If we need to populate descriptor" */
+  /* If we need to populate descriptor */
   /* Select config based on FrameBuffer state:
    * [0] {MTL_FB_CONFIG_CLEAR} = Clear config -- we have a pending clear so should perform our
    * configured clear.
@@ -1630,7 +1609,7 @@ MTLRenderPassDescriptor *MTLFrameBuffer::bake_render_pass_descriptor(bool load_c
 
         /* Resolve appropriate load action -- IF force load, perform load.
          * If clear but framebuffer has no pending clear, also load. */
-        eGPULoadOp load_action = attachment_config.load_action;
+        GPULoadOp load_action = attachment_config.load_action;
         if (descriptor_config == MTL_FB_CONFIG_LOAD) {
           /* MTL_FB_CONFIG_LOAD must always load. */
           load_action = GPU_LOADACTION_LOAD;
@@ -1647,7 +1626,7 @@ MTLRenderPassDescriptor *MTLFrameBuffer::bake_render_pass_descriptor(bool load_c
         }
 
         /* Ensure memoryless attachment cannot load or store results. */
-        eGPUStoreOp store_action = attachment_config.store_action;
+        GPUStoreOp store_action = attachment_config.store_action;
         if (texture_is_memoryless && load_action == GPU_LOADACTION_LOAD) {
           load_action = GPU_LOADACTION_DONT_CARE;
         }
@@ -1663,8 +1642,7 @@ MTLRenderPassDescriptor *MTLFrameBuffer::bake_render_pass_descriptor(bool load_c
         attachment.texture = source_color_texture;
         attachment.loadAction = mtl_load_action_from_gpu(load_action);
         attachment.clearColor = (load_action == GPU_LOADACTION_CLEAR) ?
-                                    MTLClearColorMake(
-                                        UNPACK4(attachment_config.clear_value.color)) :
+                                    MTLClearColorMake(UNPACK4(attachment_config.clear_value)) :
                                     MTLClearColorMake(0.0, 0.0, 0.0, 0.0);
         attachment.storeAction = mtl_store_action_from_gpu(store_action);
         attachment.level = attachment_config.mip;
@@ -1695,7 +1673,7 @@ MTLRenderPassDescriptor *MTLFrameBuffer::bake_render_pass_descriptor(bool load_c
 
       /* Resolve appropriate load action -- IF force load, perform load.
        * If clear but framebuffer has no pending clear, also load. */
-      eGPULoadOp load_action = mtl_depth_attachment_.load_action;
+      GPULoadOp load_action = mtl_depth_attachment_.load_action;
       if (descriptor_config == MTL_FB_CONFIG_LOAD) {
         /* MTL_FB_CONFIG_LOAD must always load. */
         load_action = GPU_LOADACTION_LOAD;
@@ -1710,7 +1688,7 @@ MTLRenderPassDescriptor *MTLFrameBuffer::bake_render_pass_descriptor(bool load_c
       }
 
       /* Ensure memoryless attachment cannot load or store results. */
-      eGPUStoreOp store_action = mtl_depth_attachment_.store_action;
+      GPUStoreOp store_action = mtl_depth_attachment_.store_action;
       if (texture_is_memoryless && load_action == GPU_LOADACTION_LOAD) {
         load_action = GPU_LOADACTION_DONT_CARE;
       }
@@ -1721,7 +1699,7 @@ MTLRenderPassDescriptor *MTLFrameBuffer::bake_render_pass_descriptor(bool load_c
       framebuffer_descriptor_[descriptor_config].depthAttachment.loadAction =
           mtl_load_action_from_gpu(load_action);
       framebuffer_descriptor_[descriptor_config].depthAttachment.clearDepth =
-          (load_action == GPU_LOADACTION_CLEAR) ? mtl_depth_attachment_.clear_value.depth : 0;
+          (load_action == GPU_LOADACTION_CLEAR) ? mtl_depth_attachment_.clear_value.x : 0;
       framebuffer_descriptor_[descriptor_config].depthAttachment.storeAction =
           mtl_store_action_from_gpu(store_action);
       framebuffer_descriptor_[descriptor_config].depthAttachment.level = mtl_depth_attachment_.mip;
@@ -1734,7 +1712,7 @@ MTLRenderPassDescriptor *MTLFrameBuffer::bake_render_pass_descriptor(bool load_c
       framebuffer_descriptor_[descriptor_config].depthAttachment.texture = nil;
     }
 
-    /*  Stencil attachment. */
+    /* Stencil attachment. */
     if (mtl_stencil_attachment_.used) {
       framebuffer_descriptor_[descriptor_config].stencilAttachment.texture =
           (id<MTLTexture>)mtl_stencil_attachment_.texture->get_metal_handle_base();
@@ -1744,7 +1722,7 @@ MTLRenderPassDescriptor *MTLFrameBuffer::bake_render_pass_descriptor(bool load_c
 
       /* Resolve appropriate load action -- IF force load, perform load.
        * If clear but framebuffer has no pending clear, also load. */
-      eGPULoadOp load_action = mtl_stencil_attachment_.load_action;
+      GPULoadOp load_action = mtl_stencil_attachment_.load_action;
       if (descriptor_config == MTL_FB_CONFIG_LOAD) {
         /* MTL_FB_CONFIG_LOAD must always load. */
         load_action = GPU_LOADACTION_LOAD;
@@ -1759,7 +1737,7 @@ MTLRenderPassDescriptor *MTLFrameBuffer::bake_render_pass_descriptor(bool load_c
       }
 
       /* Ensure memoryless attachment cannot load or store results. */
-      eGPUStoreOp store_action = mtl_stencil_attachment_.store_action;
+      GPUStoreOp store_action = mtl_stencil_attachment_.store_action;
       if (texture_is_memoryless && load_action == GPU_LOADACTION_LOAD) {
         load_action = GPU_LOADACTION_DONT_CARE;
       }
@@ -1770,7 +1748,7 @@ MTLRenderPassDescriptor *MTLFrameBuffer::bake_render_pass_descriptor(bool load_c
       framebuffer_descriptor_[descriptor_config].stencilAttachment.loadAction =
           mtl_load_action_from_gpu(load_action);
       framebuffer_descriptor_[descriptor_config].stencilAttachment.clearStencil =
-          (load_action == GPU_LOADACTION_CLEAR) ? mtl_stencil_attachment_.clear_value.stencil : 0;
+          (load_action == GPU_LOADACTION_CLEAR) ? mtl_stencil_attachment_.clear_value.x : 0;
       framebuffer_descriptor_[descriptor_config].stencilAttachment.storeAction =
           mtl_store_action_from_gpu(store_action);
       framebuffer_descriptor_[descriptor_config].stencilAttachment.level =
@@ -1809,7 +1787,7 @@ MTLRenderPassDescriptor *MTLFrameBuffer::bake_render_pass_descriptor(bool load_c
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \ Blitting
+/** \name Blitting
  * \{ */
 
 void MTLFrameBuffer::blit(uint read_slot,
@@ -1821,13 +1799,13 @@ void MTLFrameBuffer::blit(uint read_slot,
                           uint dst_y_offset,
                           uint width,
                           uint height,
-                          eGPUFrameBufferBits blit_buffers)
+                          GPUFrameBufferBits blit_buffers)
 {
   BLI_assert(metal_fb_write);
   if (!metal_fb_write) {
     return;
   }
-  MTLContext *mtl_context = reinterpret_cast<MTLContext *>(GPU_context_active_get());
+  MTLContext *mtl_context = MTLContext::get();
 
   const bool do_color = (blit_buffers & GPU_COLOR_BIT);
   const bool do_depth = (blit_buffers & GPU_DEPTH_BIT);
@@ -1967,13 +1945,21 @@ int MTLFrameBuffer::get_height()
   return height_;
 }
 
-int MTLFrameBuffer::get_default_width()
+void MTLFrameBuffer::attachment_size_set(int w, int h)
 {
-  return default_width_;
+  attachment_width_ = w;
+  attachment_height_ = h;
 }
-int MTLFrameBuffer::get_default_height()
+
+int MTLFrameBuffer::get_attachment_width()
 {
-  return default_height_;
+  return attachment_width_;
 }
+int MTLFrameBuffer::get_attachment_height()
+{
+  return attachment_height_;
+}
+
+/** \} */
 
 }  // namespace blender::gpu

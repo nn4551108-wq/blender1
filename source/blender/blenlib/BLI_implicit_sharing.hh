@@ -10,10 +10,15 @@
 
 #include <atomic>
 
-#include "BLI_assert.h"
+#include "BLI_assert.hh"
 #include "BLI_utility_mixins.hh"
 
+#include "MEM_guardedalloc.h"
+
 namespace blender {
+
+class ImplicitSharingInfo;
+using ImplicitSharingInfoHandle = ImplicitSharingInfo;
 
 /**
  * #ImplicitSharingInfo is the core data structure for implicit sharing in Blender. Implicit
@@ -82,7 +87,7 @@ class ImplicitSharingInfo : NonCopyable, NonMovable {
     return strong_users_.load(std::memory_order_acquire) == 0;
   }
 
-  /** Call when a the data has a new additional owner. */
+  /** Call when the data has a new additional owner. */
   void add_user() const
   {
     BLI_assert(!this->is_expired());
@@ -176,8 +181,10 @@ class ImplicitSharingInfo : NonCopyable, NonMovable {
   }
 
  private:
-  /** Has to free the #ImplicitSharingInfo and the referenced data. The data might have been freed
-   * before by #delete_data_only already. This case should be handled here. */
+  /**
+   * Has to free the #ImplicitSharingInfo and the referenced data. The data might have been freed
+   * before by #delete_data_only already. This case should be handled here.
+   */
   virtual void delete_self_with_data() = 0;
   /** Can free the referenced data but the #ImplicitSharingInfo still has to be kept alive. */
   virtual void delete_data_only() {}
@@ -197,6 +204,37 @@ class ImplicitSharingMixin : public ImplicitSharingInfo {
   }
 
   virtual void delete_self() = 0;
+};
+
+/**
+ * Utility for creating an allocated shared resource, to be used like:
+ * `new ImplicitSharedValue<T>(args);`
+ */
+template<typename T> class ImplicitSharedValue : public ImplicitSharingInfo {
+ public:
+  T data;
+
+  template<typename... Args>
+  ImplicitSharedValue(Args &&...args) : data(std::forward<Args>(args)...)
+  {
+  }
+
+  MEM_CXX_CLASS_ALLOC_FUNCS("ImplicitSharedValue");
+
+ private:
+  void delete_self_with_data() override
+  {
+    delete this;
+  }
+
+  void delete_data_only() override
+  {
+    /* Free the data when there are only weak users left, since they may keep the sharing info
+     * alive much longer. Types that can't be reset are freed together with the sharing info. */
+    if constexpr (requires { this->data = T(); }) {
+      this->data = T();
+    }
+  }
 };
 
 /**
@@ -220,6 +258,8 @@ void *make_trivial_data_mutable_impl(void *old_data,
                                      int64_t size,
                                      int64_t alignment,
                                      const ImplicitSharingInfo **sharing_info);
+
+const ImplicitSharingInfo *info_for_mem_free_impl(void *data);
 
 }  // namespace detail
 
@@ -256,9 +296,15 @@ template<typename T> void free_shared_data(T **data, const ImplicitSharingInfo *
 
 /**
  * Create an implicit sharing object that takes ownership of the data, allowing it to be shared.
- * When it is no longer used, the data is freed with #MEM_freeN, so it must be a trivial type.
+ * When it is no longer used, the data is freed with #MEM_delete, so it must be a trivial type.
  */
-const ImplicitSharingInfo *info_for_mem_free(void *data);
+template<typename T> const ImplicitSharingInfo *info_for_mem_free(T *data)
+{
+  static_assert(!std::is_void_v<T>);
+  static_assert(std::is_trivially_destructible_v<T>,
+                "Non-trivial types should use e.g. ImplicitSharedValue<Array<T>> instead");
+  return detail::info_for_mem_free_impl(const_cast<void *>(static_cast<const void *>(data)));
+}
 
 /**
  * Make data mutable (single-user) if it is shared. For trivially-copyable data only.

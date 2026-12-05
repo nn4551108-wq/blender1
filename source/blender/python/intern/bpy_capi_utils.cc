@@ -11,16 +11,15 @@
 
 #include <Python.h>
 
-#include "BLI_listbase.h"
-#include "BLI_utildefines.h"
-
-#include "bpy_capi_utils.h"
+#include "bpy_capi_utils.hh"
 
 #include "MEM_guardedalloc.h"
 
 #include "BKE_report.hh"
 
-#include "../generic/py_capi_utils.h"
+#include "../generic/py_capi_utils.hh"
+
+namespace blender {
 
 short BPy_reports_to_error(ReportList *reports, PyObject *exception, const bool clear)
 {
@@ -34,7 +33,7 @@ short BPy_reports_to_error(ReportList *reports, PyObject *exception, const bool 
 
   if (report_str) {
     PyErr_SetString(exception, report_str);
-    MEM_freeN(report_str);
+    MEM_delete(report_str);
   }
 
   return (report_str == nullptr) ? 0 : -1;
@@ -42,17 +41,31 @@ short BPy_reports_to_error(ReportList *reports, PyObject *exception, const bool 
 
 void BPy_reports_write_stdout(const ReportList *reports, const char *header)
 {
+  const Report *report;
+  for (report = reports->list.first(); report; report = report->next) {
+    if (report->type < reports->printlevel) {
+      continue;
+    }
+    break;
+  }
+  if (report == nullptr) {
+    return;
+  }
+
   if (header) {
     PySys_WriteStdout("%s\n", header);
   }
 
-  LISTBASE_FOREACH (const Report *, report, &reports->list) {
+  for (; report; report = report->next) {
+    if (report->type < reports->printlevel) {
+      continue;
+    }
     PySys_WriteStdout("%s: %s\n", report->typestr, report->message);
   }
 }
 
 bool BPy_errors_to_report_ex(ReportList *reports,
-                             const char *err_prefix,
+                             const char *error_prefix,
                              const bool use_full,
                              const bool use_location)
 {
@@ -70,9 +83,9 @@ bool BPy_errors_to_report_ex(ReportList *reports,
     err_str_len -= 1;
   }
 
-  if (err_prefix == nullptr) {
+  if (error_prefix == nullptr) {
     /* Not very helpful, better than nothing. */
-    err_prefix = "Python";
+    error_prefix = "Python";
   }
 
   const char *location_filepath = nullptr;
@@ -100,14 +113,14 @@ bool BPy_errors_to_report_ex(ReportList *reports,
                 "%s: %.*s\n"
                 /* Location (when available). */
                 "Location: %s:%d",
-                err_prefix,
+                error_prefix,
                 int(err_str_len),
                 err_str,
                 location_filepath,
                 location_line_number);
   }
   else {
-    BKE_reportf(reports, RPT_ERROR, "%s: %.*s", err_prefix, int(err_str_len), err_str);
+    BKE_reportf(reports, RPT_ERROR, "%s: %.*s", error_prefix, int(err_str_len), err_str);
   }
 
   if (reports != reports_orig) {
@@ -124,3 +137,5 @@ bool BPy_errors_to_report(ReportList *reports)
 {
   return BPy_errors_to_report_ex(reports, nullptr, true, true);
 }
+
+}  // namespace blender

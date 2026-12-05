@@ -14,22 +14,23 @@
 
 #include "DNA_movieclip_types.h"
 
-#include "BLI_listbase.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string_utf8.hh"
 
 #include "BLT_translation.hh"
 
 #include "BKE_fcurve.hh"
-#include "BKE_movieclip.h"
-#include "BKE_tracking.h"
+#include "BKE_movieclip.hh"
+#include "BKE_tracking.hh"
 
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
 #include "libmv-capi.h"
-#include "tracking_private.h"
+#include "tracking_private.hh"
+
+namespace blender {
 
 struct MovieReconstructContext {
   libmv_Tracks *tracks;
@@ -40,7 +41,7 @@ struct MovieReconstructContext {
   libmv_Reconstruction *reconstruction;
 
   char object_name[MAX_NAME];
-  short motion_flag;
+  TrackingMotionFlag motion_flag;
 
   libmv_CameraIntrinsicsOptions camera_intrinsics_options;
 
@@ -63,16 +64,19 @@ struct ReconstructProgressData {
 };
 
 /* Create new libmv Tracks structure from blender's tracks list. */
-static libmv_Tracks *libmv_tracks_new(MovieClip *clip, ListBase *tracksbase, int width, int height)
+static libmv_Tracks *libmv_tracks_new(MovieClip *clip,
+                                      ListBaseT<MovieTrackingTrack> *tracksbase,
+                                      int width,
+                                      int height)
 {
   int tracknr = 0;
   MovieTrackingTrack *track;
   libmv_Tracks *tracks = libmv_tracksNew();
 
-  track = static_cast<MovieTrackingTrack *>(tracksbase->first);
+  track = tracksbase->first();
   while (track) {
-    FCurve *weight_fcurve = id_data_find_fcurve(
-        &clip->id, track, &RNA_MovieTrackingTrack, "weight", 0, nullptr);
+    const FCurve *weight_fcurve = id_data_find_fcurve(
+        &clip->id, track, RNA_MovieTrackingTrack, "weight", 0, nullptr);
 
     for (int a = 0; a < track->markersnr; a++) {
       MovieTrackingMarker *marker = &track->markers[a];
@@ -112,7 +116,7 @@ static void reconstruct_retrieve_libmv_intrinsics(MovieReconstructContext *conte
   libmv_CameraIntrinsicsOptions camera_intrinsics_options;
   libmv_cameraIntrinsicsExtractOptions(libmv_intrinsics, &camera_intrinsics_options);
 
-  tracking_trackingCameraFromIntrinscisOptions(tracking, &camera_intrinsics_options);
+  tracking_trackingCameraFromIntrinsicsOptions(tracking, &camera_intrinsics_options);
 }
 
 /* Retrieve reconstructed tracks from libmv to blender.
@@ -135,35 +139,35 @@ static bool reconstruct_retrieve_libmv_tracks(MovieReconstructContext *context,
   unit_m4(imat);
 
   {
-    int track_index = 0;
-    LISTBASE_FOREACH_INDEX (MovieTrackingTrack *, track, &tracking_object->tracks, track_index) {
+
+    for (const auto [track_index, track] : tracking_object->tracks.enumerate()) {
       double pos[3];
 
       if (libmv_reprojectionPointForTrack(libmv_reconstruction, track_index, pos)) {
-        track->bundle_pos[0] = pos[0];
-        track->bundle_pos[1] = pos[1];
-        track->bundle_pos[2] = pos[2];
+        track.bundle_pos[0] = pos[0];
+        track.bundle_pos[1] = pos[1];
+        track.bundle_pos[2] = pos[2];
 
-        track->flag |= TRACK_HAS_BUNDLE;
-        track->error = libmv_reprojectionErrorForTrack(libmv_reconstruction, track_index);
+        track.flag |= TRACK_HAS_BUNDLE;
+        track.error = libmv_reprojectionErrorForTrack(libmv_reconstruction, track_index);
       }
       else {
-        track->flag &= ~TRACK_HAS_BUNDLE;
+        track.flag &= ~TRACK_HAS_BUNDLE;
         ok = false;
 
-        printf("Unable to reconstruct position for track #%d '%s'\n", track_index, track->name);
+        printf("Unable to reconstruct position for track #%d '%s'\n", track_index, track.name);
       }
     }
   }
 
   if (reconstruction->cameras) {
-    MEM_freeN(reconstruction->cameras);
+    MEM_delete(reconstruction->cameras);
   }
 
   reconstruction->camnr = 0;
   reconstruction->cameras = nullptr;
 
-  MovieReconstructedCamera *reconstructed_cameras = MEM_cnew_array<MovieReconstructedCamera>(
+  MovieReconstructedCamera *reconstructed_cameras = MEM_new_array<MovieReconstructedCamera>(
       (efra - sfra + 1), "temp reconstructed camera");
 
   for (int a = sfra; a <= efra; a++) {
@@ -214,20 +218,20 @@ static bool reconstruct_retrieve_libmv_tracks(MovieReconstructContext *context,
 
   if (reconstruction->camnr) {
     const size_t size = reconstruction->camnr * sizeof(MovieReconstructedCamera);
-    reconstruction->cameras = MEM_cnew_array<MovieReconstructedCamera>(reconstruction->camnr,
-                                                                       "reconstructed camera");
+    reconstruction->cameras = MEM_new_array<MovieReconstructedCamera>(reconstruction->camnr,
+                                                                      "reconstructed camera");
     memcpy(reconstruction->cameras, reconstructed_cameras, size);
   }
 
   if (origin_set) {
-    LISTBASE_FOREACH (MovieTrackingTrack *, track, &tracking_object->tracks) {
-      if (track->flag & TRACK_HAS_BUNDLE) {
-        mul_v3_m4v3(track->bundle_pos, imat, track->bundle_pos);
+    for (MovieTrackingTrack &track : tracking_object->tracks) {
+      if (track.flag & TRACK_HAS_BUNDLE) {
+        mul_v3_m4v3(track.bundle_pos, imat, track.bundle_pos);
       }
     }
   }
 
-  MEM_freeN(reconstructed_cameras);
+  MEM_delete(reconstructed_cameras);
 
   return ok;
 }
@@ -245,7 +249,8 @@ static int reconstruct_retrieve_libmv(MovieReconstructContext *context, MovieTra
 static int reconstruct_refine_intrinsics_get_flags(MovieTracking *tracking,
                                                    MovieTrackingObject *tracking_object)
 {
-  const int refine = tracking->settings.refine_camera_intrinsics;
+  const TrackingRefineCameraFlag refine = TrackingRefineCameraFlag(
+      tracking->settings.refine_camera_intrinsics);
   int flags = 0;
 
   if ((tracking_object->flag & TRACKING_OBJECT_CAMERA) == 0) {
@@ -277,9 +282,9 @@ static int reconstruct_count_tracks_on_both_keyframes(MovieTrackingObject *track
   const int frame1 = tracking_object->keyframe1, frame2 = tracking_object->keyframe2;
 
   int tot = 0;
-  LISTBASE_FOREACH (MovieTrackingTrack *, track, &tracking_object->tracks) {
-    if (BKE_tracking_track_has_enabled_marker_at_frame(track, frame1)) {
-      if (BKE_tracking_track_has_enabled_marker_at_frame(track, frame2)) {
+  for (MovieTrackingTrack &track : tracking_object->tracks) {
+    if (BKE_tracking_track_has_enabled_marker_at_frame(&track, frame1)) {
+      if (BKE_tracking_track_has_enabled_marker_at_frame(&track, frame2)) {
         tot++;
       }
     }
@@ -290,8 +295,7 @@ static int reconstruct_count_tracks_on_both_keyframes(MovieTrackingObject *track
 
 bool BKE_tracking_reconstruction_check(MovieTracking *tracking,
                                        MovieTrackingObject *tracking_object,
-                                       char *error_msg,
-                                       int error_size)
+                                       MutableCStr error_msg)
 {
   if (tracking->settings.motion_flag & TRACKING_MOTION_MODAL) {
     /* TODO: check for number of tracks? */
@@ -300,16 +304,15 @@ bool BKE_tracking_reconstruction_check(MovieTracking *tracking,
   if ((tracking->settings.reconstruction_flag & TRACKING_USE_KEYFRAME_SELECTION) == 0) {
     /* automatic keyframe selection does not require any pre-process checks */
     if (reconstruct_count_tracks_on_both_keyframes(tracking_object) < 8) {
-      BLI_strncpy(error_msg,
-                  N_("At least 8 common tracks on both keyframes are needed for reconstruction"),
-                  error_size);
+      STRNCPY_UTF8(error_msg,
+                   N_("At least 8 common tracks on both keyframes are needed for reconstruction"));
 
       return false;
     }
   }
 
 #ifndef WITH_LIBMV
-  BLI_strncpy(error_msg, N_("Blender is compiled without motion tracking library"), error_size);
+  STRNCPY_UTF8(error_msg, N_("Blender is compiled without motion tracking library"));
   return false;
 #endif
 
@@ -325,30 +328,30 @@ MovieReconstructContext *BKE_tracking_reconstruction_context_new(
     int height)
 {
   MovieTracking *tracking = &clip->tracking;
-  MovieReconstructContext *context = MEM_cnew<MovieReconstructContext>(
+  MovieReconstructContext *context = MEM_new_zeroed<MovieReconstructContext>(
       "MovieReconstructContext data");
   const float aspy = 1.0f / tracking->camera.pixel_aspect;
-  const int num_tracks = BLI_listbase_count(&tracking_object->tracks);
+  const int num_tracks = tracking_object->tracks.count();
   int sfra = INT_MAX, efra = INT_MIN;
 
-  STRNCPY(context->object_name, tracking_object->name);
-  context->motion_flag = tracking->settings.motion_flag;
+  STRNCPY_UTF8(context->object_name, tracking_object->name);
+  context->motion_flag = TrackingMotionFlag(tracking->settings.motion_flag);
 
   context->select_keyframes = (tracking->settings.reconstruction_flag &
                                TRACKING_USE_KEYFRAME_SELECTION) != 0;
 
-  tracking_cameraIntrinscisOptionsFromTracking(
+  tracking_cameraIntrinsicsOptionsFromTracking(
       tracking, width, height, &context->camera_intrinsics_options);
 
   context->tracks_map = tracks_map_new(context->object_name, num_tracks);
 
-  LISTBASE_FOREACH (MovieTrackingTrack *, track, &tracking_object->tracks) {
-    int first = 0, last = track->markersnr - 1;
-    MovieTrackingMarker *first_marker = &track->markers[0];
-    MovieTrackingMarker *last_marker = &track->markers[track->markersnr - 1];
+  for (MovieTrackingTrack &track : tracking_object->tracks) {
+    int first = 0, last = track.markersnr - 1;
+    MovieTrackingMarker *first_marker = &track.markers[0];
+    MovieTrackingMarker *last_marker = &track.markers[track.markersnr - 1];
 
     /* find first not-disabled marker */
-    while (first <= track->markersnr - 1 && first_marker->flag & MARKER_DISABLED) {
+    while (first <= track.markersnr - 1 && first_marker->flag & MARKER_DISABLED) {
       first++;
       first_marker++;
     }
@@ -359,7 +362,7 @@ MovieReconstructContext *BKE_tracking_reconstruction_context_new(
       last_marker--;
     }
 
-    if (first <= track->markersnr - 1) {
+    if (first <= track.markersnr - 1) {
       sfra = min_ii(sfra, first_marker->framenr);
     }
 
@@ -367,7 +370,7 @@ MovieReconstructContext *BKE_tracking_reconstruction_context_new(
       efra = max_ii(efra, last_marker->framenr);
     }
 
-    tracks_map_insert(context->tracks_map, track);
+    tracks_map_insert(context->tracks_map, &track);
   }
 
   context->sfra = sfra;
@@ -390,7 +393,7 @@ void BKE_tracking_reconstruction_report_error_message(MovieReconstructContext *c
     /* Only keep initial error message, the rest are inducted ones. */
     return;
   }
-  STRNCPY(context->error_message, error_message);
+  STRNCPY_UTF8(context->error_message, error_message);
 }
 
 const char *BKE_tracking_reconstruction_error_message_get(const MovieReconstructContext *context)
@@ -408,7 +411,7 @@ void BKE_tracking_reconstruction_context_free(MovieReconstructContext *context)
 
   tracks_map_free(context->tracks_map);
 
-  MEM_freeN(context);
+  MEM_delete(context);
 }
 
 /* Callback which is called from libmv side to update progress in the interface. */
@@ -421,7 +424,7 @@ static void reconstruct_update_solve_cb(void *customdata, double progress, const
     *progressdata->do_update = true;
   }
 
-  BLI_snprintf(
+  BLI_snprintf_utf8(
       progressdata->stats_message, progressdata->message_size, "Solving camera | %s", message);
 }
 
@@ -441,8 +444,7 @@ void BKE_tracking_reconstruction_solve(MovieReconstructContext *context,
                                        bool *stop,
                                        bool *do_update,
                                        float *progress,
-                                       char *stats_message,
-                                       int message_size)
+                                       MutableCStr stats_message)
 {
   float error;
 
@@ -453,8 +455,8 @@ void BKE_tracking_reconstruction_solve(MovieReconstructContext *context,
   progressdata.stop = stop;
   progressdata.do_update = do_update;
   progressdata.progress = progress;
-  progressdata.stats_message = stats_message;
-  progressdata.message_size = message_size;
+  progressdata.stats_message = stats_message.data();
+  progressdata.message_size = stats_message.size();
 
   reconstructionOptionsFromContext(&reconstruction_options, context);
 
@@ -515,7 +517,7 @@ bool BKE_tracking_reconstruction_finish(MovieReconstructContext *context, MovieT
   return true;
 }
 
-static void tracking_scale_reconstruction(ListBase *tracksbase,
+static void tracking_scale_reconstruction(ListBaseT<MovieTrackingTrack> *tracksbase,
                                           MovieTrackingReconstruction *reconstruction,
                                           const float scale[3])
 {
@@ -531,17 +533,19 @@ static void tracking_scale_reconstruction(ListBase *tracksbase,
     sub_v3_v3(camera->mat[3], first_camera_delta);
   }
 
-  LISTBASE_FOREACH (MovieTrackingTrack *, track, tracksbase) {
-    if (track->flag & TRACK_HAS_BUNDLE) {
-      mul_v3_v3(track->bundle_pos, scale);
-      sub_v3_v3(track->bundle_pos, first_camera_delta);
+  for (MovieTrackingTrack &track : *tracksbase) {
+    if (track.flag & TRACK_HAS_BUNDLE) {
+      mul_v3_v3(track.bundle_pos, scale);
+      sub_v3_v3(track.bundle_pos, first_camera_delta);
     }
   }
 }
 
 void BKE_tracking_reconstruction_scale(MovieTracking *tracking, float scale[3])
 {
-  LISTBASE_FOREACH (MovieTrackingObject *, object, &tracking->objects) {
-    tracking_scale_reconstruction(&object->tracks, &object->reconstruction, scale);
+  for (MovieTrackingObject &object : tracking->objects) {
+    tracking_scale_reconstruction(&object.tracks, &object.reconstruction, scale);
   }
 }
+
+}  // namespace blender

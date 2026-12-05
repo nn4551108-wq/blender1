@@ -2,16 +2,16 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "BLI_heap.h"
-#include "BLI_math_matrix.hh"
-#include "BLI_memarena.h"
+#pragma once
+
+#include "BLI_heap.hh"
+#include "BLI_memarena.hh"
 #include "BLI_span.hh"
 #include "BLI_vector.hh"
 
 #include "DNA_space_types.h"
-#include "DNA_vec_types.h"
 
-#pragma once
+namespace blender {
 
 /** \file
  * \ingroup geo
@@ -67,7 +67,7 @@ enum eUVPackIsland_PinMethod {
   ED_UVPACK_PIN_LOCK_ALL,
 };
 
-namespace blender::geometry {
+namespace geometry {
 
 /** See also #UnwrapOptions. */
 class UVPackIsland_Params {
@@ -136,8 +136,8 @@ class PackIsland {
   void add_triangle(float2 uv0, float2 uv1, float2 uv2);
   void add_polygon(Span<float2> uvs, MemArena *arena, Heap *heap);
 
-  void build_transformation(float scale, double rotation, float r_matrix[2][2]) const;
-  void build_inverse_transformation(float scale, double rotation, float r_matrix[2][2]) const;
+  void build_transformation(float scale, double angle, float r_matrix[2][2]) const;
+  void build_inverse_transformation(float scale, double angle, float r_matrix[2][2]) const;
 
   float2 get_diagonal_support(float scale, float rotation, float margin) const;
   float2 get_diagonal_support_d4(float scale, float rotation, float margin) const;
@@ -146,7 +146,8 @@ class PackIsland {
   float2 pivot_;
   /** Half of the diagonal of the AABB. */
   float2 half_diagonal_;
-  float pre_rotate_;
+  /** The sine & cosine of the pre-rotation angle, to rotate without trigonometric functions. */
+  float2 pre_rotate_sincos_;
 
   void place_(float scale, UVPhi phi);
   void finalize_geometry_(const UVPackIsland_Params &params, MemArena *arena, Heap *heap);
@@ -175,4 +176,5 @@ float pack_islands(Span<PackIsland *> islands, const UVPackIsland_Params &params
 /** Compute `r = mat * (a + b)` with high precision. */
 void mul_v2_m2_add_v2v2(float r[2], const float mat[2][2], const float a[2], const float b[2]);
 
-}  // namespace blender::geometry
+}  // namespace geometry
+}  // namespace blender

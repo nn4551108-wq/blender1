@@ -8,99 +8,173 @@
 
 #pragma once
 
-#include "BLI_utildefines.h"
+#include "BLI_color_types.hh"
+#include "BLI_enum_flags.hh"
+#include "BLI_function_ref.hh"
+#include "BLI_span.hh"
+#include "BLI_string_ref.hh"
+#include "BLI_sys_types.hh"
 
-#ifdef __cplusplus
-#  include "BLI_color.hh"
-#  include "BLI_function_ref.hh"
-#  include "BLI_span.hh"
-#  include "BLI_string_ref.hh"
+namespace blender {
 
-#  include <memory>
-#endif
-
-#ifdef __cplusplus
-namespace blender::bke {
+namespace bke {
 class bNodeTreeInterfaceRuntime;
-}
-using bNodeTreeInterfaceRuntimeHandle = blender::bke::bNodeTreeInterfaceRuntime;
-#else
-typedef struct bNodeTreeInterfaceRuntimeHandle bNodeTreeInterfaceRuntimeHandle;
-#endif
-
-struct bContext;
-struct bNodeSocket;
 struct bNodeSocketType;
+}  // namespace bke
+
+struct bNodeSocket;
 struct bNodeTreeInterfaceItem;
 struct bNodeTreeInterfacePanel;
 struct bNodeTreeInterfaceSocket;
 struct ID;
 struct IDProperty;
 struct LibraryForeachIDData;
-struct PointerRNA;
-struct uiLayout;
 struct BlendWriter;
 struct BlendDataReader;
-struct BlendLibReader;
 
 /** Type of interface item. */
-typedef enum NodeTreeInterfaceItemType {
-  NODE_INTERFACE_PANEL = 0,
-  NODE_INTERFACE_SOCKET = 1,
-} eNodeTreeInterfaceItemType;
+enum class NodeTreeInterfaceItemType : char {
+  Panel = 0,
+  Socket = 1,
+};
 
 /** Describes a socket and all necessary details for a node declaration. */
-typedef struct bNodeTreeInterfaceItem {
-  /* eNodeTreeInterfaceItemType */
-  char item_type;
-  char _pad[7];
-} bNodeTreeInterfaceItem;
+struct bNodeTreeInterfaceItem {
+  NodeTreeInterfaceItemType item_type = NodeTreeInterfaceItemType::Panel;
+  char _pad[7] = {};
+
+#ifdef __cplusplus
+  void set_selected(bool select);
+#endif
+};
 
 /* Socket interface flags */
-typedef enum NodeTreeInterfaceSocketFlag {
+enum NodeTreeInterfaceSocketFlag : int {
   NODE_INTERFACE_SOCKET_INPUT = 1 << 0,
   NODE_INTERFACE_SOCKET_OUTPUT = 1 << 1,
   NODE_INTERFACE_SOCKET_HIDE_VALUE = 1 << 2,
   NODE_INTERFACE_SOCKET_HIDE_IN_MODIFIER = 1 << 3,
   NODE_INTERFACE_SOCKET_COMPACT = 1 << 4,
-  NODE_INTERFACE_SOCKET_SINGLE_VALUE_ONLY = 1 << 5,
+  /* To be deprecated when structure types are moved out of experimental. */
+  NODE_INTERFACE_SOCKET_SINGLE_VALUE_ONLY_LEGACY = 1 << 5,
   NODE_INTERFACE_SOCKET_LAYER_SELECTION = 1 << 6,
-} NodeTreeInterfaceSocketFlag;
-ENUM_OPERATORS(NodeTreeInterfaceSocketFlag, NODE_INTERFACE_SOCKET_LAYER_SELECTION);
+  /* INSPECT is used by Connect to Output operator to ensure socket that exits from node group. */
+  NODE_INTERFACE_SOCKET_INSPECT = 1 << 7,
+  /* Socket is used in the panel header as a toggle. */
+  NODE_INTERFACE_SOCKET_PANEL_TOGGLE = 1 << 8,
+  /* Menu socket should be drawn expanded instead of as drop-down menu. */
+  NODE_INTERFACE_SOCKET_MENU_EXPANDED = 1 << 9,
+  /**
+   * Indicates that drawing code may decide not to draw the label if that would result in a
+   * cleaner UI.
+   */
+  NODE_INTERFACE_SOCKET_OPTIONAL_LABEL = 1 << 10,
+  /* Whether the socket is selected in the node group interface tree view. */
+  NODE_INTERFACE_SOCKET_SELECT = 1 << 11,
+};
+ENUM_OPERATORS(NodeTreeInterfaceSocketFlag);
 
-typedef struct bNodeTreeInterfaceSocket {
+enum class NodeSocketInterfaceStructureType : int8_t {
+  Auto = 0,
+  Single = 1,
+  Dynamic = 2,
+  Field = 3,
+  Grid = 4,
+  List = 5,
+};
+
+// TODO: Move out of DNA.
+#ifdef __cplusplus
+namespace nodes {
+enum class StructureType : int8_t {
+  Single = int8_t(NodeSocketInterfaceStructureType::Single),
+  Dynamic = int8_t(NodeSocketInterfaceStructureType::Dynamic),
+  Field = int8_t(NodeSocketInterfaceStructureType::Field),
+  Grid = int8_t(NodeSocketInterfaceStructureType::Grid),
+  List = int8_t(NodeSocketInterfaceStructureType::List),
+};
+}
+#endif
+
+/* Panel interface flags */
+enum NodeTreeInterfacePanelFlag : int {
+  /* Panel starts closed on new node instances. */
+  NODE_INTERFACE_PANEL_DEFAULT_CLOSED = 1 << 0,
+  /* In the past, not all panels allowed child panels. Now all allow them. */
+  NODE_INTERFACE_PANEL_ALLOW_CHILD_PANELS_LEGACY = 1 << 1,
+  /* Allow adding sockets after panels. */
+  NODE_INTERFACE_PANEL_ALLOW_SOCKETS_AFTER_PANELS = 1 << 2,
+  /* Whether the panel is collapsed in the node group interface tree view. */
+  NODE_INTERFACE_PANEL_IS_COLLAPSED = 1 << 3,
+  /* Whether the panel is selected in the node group interface tree view. */
+  NODE_INTERFACE_PANEL_SELECT = 1 << 4,
+};
+ENUM_OPERATORS(NodeTreeInterfacePanelFlag);
+
+enum NodeDefaultInputType : short {
+  NODE_DEFAULT_INPUT_VALUE = 0,
+  NODE_DEFAULT_INPUT_INDEX_FIELD = 1,
+  NODE_DEFAULT_INPUT_ID_INDEX_FIELD = 2,
+  NODE_DEFAULT_INPUT_NORMAL_FIELD = 3,
+  NODE_DEFAULT_INPUT_POSITION_FIELD = 4,
+  NODE_DEFAULT_INPUT_INSTANCE_TRANSFORM_FIELD = 5,
+  NODE_DEFAULT_INPUT_HANDLE_LEFT_FIELD = 6,
+  NODE_DEFAULT_INPUT_HANDLE_RIGHT_FIELD = 7,
+  NODE_DEFAULT_INPUT_SCENE_FRAME = 8,
+  NODE_DEFAULT_INPUT_UNIFORM_IMAGE_COORDINATES = 9,
+  NODE_DEFAULT_INPUT_SELF_OBJECT = 10,
+};
+
+struct bNodeTreeInterfaceSocket {
   bNodeTreeInterfaceItem item;
 
   /* UI name of the socket. */
-  char *name;
-  char *description;
+  char *name_ = nullptr;
+  char *description_ = nullptr;
   /* Type idname of the socket to generate, e.g. "NodeSocketFloat". */
-  char *socket_type;
-  /* NodeTreeInterfaceSocketFlag */
-  int flag;
+  char *socket_type = nullptr;
+  NodeTreeInterfaceSocketFlag flag = {};
 
   /* AttrDomain */
-  int16_t attribute_domain;
-  /** GeometryNodeDefaultInputType. */
-  int16_t default_input;
-  char *default_attribute_name;
+  int16_t attribute_domain = 0;
+  NodeDefaultInputType default_input = NODE_DEFAULT_INPUT_VALUE;
+  char *default_attribute_name = nullptr;
 
   /* Unique identifier for generated sockets. */
-  char *identifier;
+  char *identifier = nullptr;
   /* Socket default value and associated data, e.g. bNodeSocketValueFloat. */
-  void *socket_data;
+  void *socket_data = nullptr;
 
-  IDProperty *properties;
+  struct IDProperty *properties = nullptr;
+
+  NodeSocketInterfaceStructureType structure_type = NodeSocketInterfaceStructureType::Auto;
+
+  /* Needed to ensure forward compatibility of PROP_PIXEL socket subtype. */
+  char is_pixel_socket_forward_compat = false;
+
+  char _pad[6] = {};
 
 #ifdef __cplusplus
-  bNodeSocketType *socket_typeinfo() const;
-  blender::ColorGeometry4f socket_color() const;
+  StringRefNull name() const;
+  StringRefNull description() const;
+
+  const bke::bNodeSocketType &socket_typeinfo() const;
+  ColorGeometry4f socket_color() const;
 
   /**
    * Set the \a socket_type and replace the \a socket_data.
    * \param new_socket_type: Socket type idname, e.g. "NodeSocketFloat"
    */
-  bool set_socket_type(const char *new_socket_type);
+  bool set_socket_type(StringRef new_socket_type);
+  /**
+   * Update the \a socket_type based on changes to \a socket_data.
+   * This allows changing details like the subtype without replacing \a socket_data.
+   *
+   * For example, in a vector socket the dimensions are stored in the \a socket_data and after
+   * changes might require switching \a socket_type between "NodeSocketVector",
+   * "NodeSocketVector2D", and "NodeSocketVector4D".
+   */
+  void update_socket_type();
 
   /**
    * Use an existing socket to define an interface socket.
@@ -108,50 +182,30 @@ typedef struct bNodeTreeInterfaceSocket {
    */
   void init_from_socket_instance(const bNodeSocket *socket);
 #endif
-} bNodeTreeInterfaceSocket;
+};
 
-/* Panel interface flags */
-typedef enum NodeTreeInterfacePanelFlag {
-  /* Panel starts closed on new node instances. */
-  NODE_INTERFACE_PANEL_DEFAULT_CLOSED = 1 << 0,
-  /* Allow child panels inside this panel. */
-  NODE_INTERFACE_PANEL_ALLOW_CHILD_PANELS = 1 << 1,
-  /* Allow adding sockets after panels. */
-  NODE_INTERFACE_PANEL_ALLOW_SOCKETS_AFTER_PANELS = 1 << 2,
-} NodeTreeInterfacePanelFlag;
-ENUM_OPERATORS(NodeTreeInterfacePanelFlag, NODE_INTERFACE_PANEL_DEFAULT_CLOSED);
-
-/** Use the same default for different node systems. */
-#define NODE_INPUT_DEFAULT_VALUE 0
-
-typedef enum GeometryNodeDefaultInputType {
-  GEO_NODE_DEFAULT_INPUT_VALUE = NODE_INPUT_DEFAULT_VALUE,
-  GEO_NODE_DEFAULT_FIELD_INPUT_INDEX_FIELD = 1,
-  GEO_NODE_DEFAULT_FIELD_INPUT_ID_INDEX_FIELD = 2,
-  GEO_NODE_DEFAULT_FIELD_INPUT_NORMAL_FIELD = 3,
-  GEO_NODE_DEFAULT_FIELD_INPUT_POSITION_FIELD = 4,
-} GeometryNodeDefaultInputType;
-
-typedef struct bNodeTreeInterfacePanel {
+struct bNodeTreeInterfacePanel {
   bNodeTreeInterfaceItem item;
 
   /* UI name of the panel. */
-  char *name;
-  char *description;
-  /* NodeTreeInterfacePanelFlag */
-  int flag;
-  char _pad[4];
+  char *name_ = nullptr;
+  char *description_ = nullptr;
+  NodeTreeInterfacePanelFlag flag = {};
+  char _pad[4] = {};
 
-  bNodeTreeInterfaceItem **items_array;
-  int items_num;
+  bNodeTreeInterfaceItem **items_array = nullptr;
+  int items_num = 0;
 
   /* Internal unique identifier for validating panel states. */
-  int identifier;
+  int identifier = 0;
 
 #ifdef __cplusplus
-  blender::IndexRange items_range() const;
-  blender::Span<const bNodeTreeInterfaceItem *> items() const;
-  blender::MutableSpan<bNodeTreeInterfaceItem *> items();
+  StringRefNull name() const;
+  StringRefNull description() const;
+
+  IndexRange items_range() const;
+  Span<const bNodeTreeInterfaceItem *> items() const;
+  MutableSpan<bNodeTreeInterfaceItem *> items();
 
   /**
    * Check if the item is a direct child of the panel.
@@ -210,32 +264,35 @@ typedef struct bNodeTreeInterfacePanel {
 
   /**
    * Apply a function to every item in the panel, including child panels.
-   * \note: The items are visited in drawing order from top to bottom.
+   * \note The items are visited in drawing order from top to bottom.
    *
    * \param fn: Function to execute for each item, iterations stops if false is returned.
    * \param include_self: Include the panel itself in the iteration.
    */
-  void foreach_item(blender::FunctionRef<bool(bNodeTreeInterfaceItem &item)> fn,
-                    bool include_self = false);
+  void foreach_item(FunctionRef<bool(bNodeTreeInterfaceItem &item)> fn, bool include_self = false);
   /** Same as above but for a const interface. */
-  void foreach_item(blender::FunctionRef<bool(const bNodeTreeInterfaceItem &item)> fn,
+  void foreach_item(FunctionRef<bool(const bNodeTreeInterfaceItem &item)> fn,
                     bool include_self = false) const;
+
+  /** Get the socket that is part of the panel header if available. */
+  const bNodeTreeInterfaceSocket *header_toggle_socket() const;
+  bNodeTreeInterfaceSocket *header_toggle_socket();
 
  private:
   /** Find a valid position for inserting in the items span. */
   int find_valid_insert_position_for_item(const bNodeTreeInterfaceItem &item,
                                           int initial_position) const;
 #endif
-} bNodeTreeInterfacePanel;
+};
 
-typedef struct bNodeTreeInterface {
+struct bNodeTreeInterface {
   bNodeTreeInterfacePanel root_panel;
 
   /* Global index of the active item. */
-  int active_index;
-  int next_uid;
+  int active_index = 0;
+  int next_uid = 0;
 
-  bNodeTreeInterfaceRuntimeHandle *runtime;
+  bke::bNodeTreeInterfaceRuntime *runtime = nullptr;
 
 #ifdef __cplusplus
 
@@ -256,7 +313,7 @@ typedef struct bNodeTreeInterface {
 
   bNodeTreeInterfaceItem *active_item();
   const bNodeTreeInterfaceItem *active_item() const;
-  void active_item_set(bNodeTreeInterfaceItem *item);
+  void active_item_set(bNodeTreeInterfaceItem *item, bool deselect_original = true);
 
   /**
    * Get the position of the item in its parent panel.
@@ -318,9 +375,9 @@ typedef struct bNodeTreeInterface {
    * \param parent: Panel in which to add the socket. If parent is null the socket is added in the
    * root panel.
    */
-  bNodeTreeInterfaceSocket *add_socket(blender::StringRef name,
-                                       blender::StringRef description,
-                                       blender::StringRef socket_type,
+  bNodeTreeInterfaceSocket *add_socket(StringRef name,
+                                       StringRef description,
+                                       StringRef socket_type,
                                        NodeTreeInterfaceSocketFlag flag,
                                        bNodeTreeInterfacePanel *parent);
   /**
@@ -329,9 +386,9 @@ typedef struct bNodeTreeInterface {
    * root panel.
    * \param position: Position of the socket within the parent panel.
    */
-  bNodeTreeInterfaceSocket *insert_socket(blender::StringRef name,
-                                          blender::StringRef description,
-                                          blender::StringRef socket_type,
+  bNodeTreeInterfaceSocket *insert_socket(StringRef name,
+                                          StringRef description,
+                                          StringRef socket_type,
                                           NodeTreeInterfaceSocketFlag flag,
                                           bNodeTreeInterfacePanel *parent,
                                           int position);
@@ -341,8 +398,8 @@ typedef struct bNodeTreeInterface {
    * \param parent: Panel in which the new panel is added as a child. If parent is null the new
    * panel is made a child of the root panel.
    */
-  bNodeTreeInterfacePanel *add_panel(blender::StringRef name,
-                                     blender::StringRef description,
+  bNodeTreeInterfacePanel *add_panel(StringRef name,
+                                     StringRef description,
                                      NodeTreeInterfacePanelFlag flag,
                                      bNodeTreeInterfacePanel *parent);
   /**
@@ -351,8 +408,8 @@ typedef struct bNodeTreeInterface {
    * panel is made a child of the root panel.
    * \param position: Position of the child panel within the parent panel.
    */
-  bNodeTreeInterfacePanel *insert_panel(blender::StringRef name,
-                                        blender::StringRef description,
+  bNodeTreeInterfacePanel *insert_panel(StringRef name,
+                                        StringRef description,
                                         NodeTreeInterfacePanelFlag flag,
                                         bNodeTreeInterfacePanel *parent,
                                         int position);
@@ -400,24 +457,23 @@ typedef struct bNodeTreeInterface {
 
   /**
    * Apply a function to every item in the interface.
-   * \note: The items are visited in drawing order from top to bottom.
+   * \note The items are visited in drawing order from top to bottom.
    *
    * \param fn: Function to execute for each item, iterations stops if false is returned.
    * \param include_root: Include the root panel in the iteration.
    */
-  void foreach_item(blender::FunctionRef<bool(bNodeTreeInterfaceItem &item)> fn,
-                    bool include_root = false)
+  void foreach_item(FunctionRef<bool(bNodeTreeInterfaceItem &item)> fn, bool include_root = false)
   {
     root_panel.foreach_item(fn, /*include_self=*/include_root);
   }
   /**
    * Apply a function to every item in the interface.
-   * \note: The items are visited in drawing order from top to bottom.
+   * \note The items are visited in drawing order from top to bottom.
    *
    * \param fn: Function to execute for each item, iterations stops if false is returned.
    * \param include_root: Include the root panel in the iteration.
    */
-  void foreach_item(blender::FunctionRef<bool(const bNodeTreeInterfaceItem &item)> fn,
+  void foreach_item(FunctionRef<bool(const bNodeTreeInterfaceItem &item)> fn,
                     bool include_root = false) const
   {
     root_panel.foreach_item(fn, /*include_self=*/include_root);
@@ -432,20 +488,34 @@ typedef struct bNodeTreeInterface {
   /** Ensure the items cache can be accessed. */
   void ensure_items_cache() const;
 
-  /** True if any runtime change flag is set. */
-  bool is_changed() const;
+  /** Find the index of an input socket by its string identifier. */
+  int input_index_by_identifier(StringRef identifier) const;
+  /** Find the index of an output socket by its string identifier. */
+  int output_index_by_identifier(StringRef identifier) const;
+
+  /** True if any trees and nodes depending on the interface require updates. */
+  bool requires_dependent_tree_updates() const;
+
+  /** Call after changing the items list. */
+  void tag_items_changed();
+  /** Call after generic user changes through the API. */
+  void tag_items_changed_generic();
+  /** Call after changing an item property. */
+  void tag_item_property_changed();
 
   /**
-   * Tag runtime data and invalidate the cache.
-   * Must be called after any direct change to interface DNA data.
+   * Reset flag to indicate that dependent trees have been updated.
+   * Should only be called by #NodeTreeMainUpdater.
    */
-  void tag_items_changed();
-
-  /** Reset runtime flags after updates have been processed. */
-  void reset_changed_flags();
+  void reset_interface_changed();
 
  private:
+  /** Tag after interface changes that require updates to dependent trees. */
+  void tag_interface_changed();
+  /** Invalidate caches and force full tree update after loading DNA. */
   void tag_missing_runtime_data();
 
 #endif
-} bNodeTreeInterface;
+};
+
+}  // namespace blender

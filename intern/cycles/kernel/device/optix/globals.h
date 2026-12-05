@@ -9,32 +9,42 @@
 #include "kernel/types.h"
 
 #include "kernel/integrator/state.h"
+#include "kernel/util/profiler.h"
 
-#include "kernel/util/profiling.h"
+#include "util/color.h"
+#include "util/types_image.h"
 
 CCL_NAMESPACE_BEGIN
 
-/* Not actually used, just a NULL pointer that gets passed everywhere, which we
+/* Not actually used, just a nullptr pointer that gets passed everywhere, which we
  * hope gets optimized out by the compiler. */
 struct KernelGlobalsGPU {
   int unused[1];
 };
-typedef ccl_global const KernelGlobalsGPU *ccl_restrict KernelGlobals;
+using KernelGlobals = const ccl_global KernelGlobalsGPU *ccl_restrict;
 
 /* Launch parameters */
 struct KernelParamsOptiX {
   /* Kernel arguments */
   const int *path_index_array;
   float *render_buffer;
-  int offset;
+  uint *shader_eval_cache_miss;
+  int shader_eval_offset;
+
+  /* Init kernel arguments */
+  int num_tiles;
+  int max_tile_work_size;
 
   /* Global scene data and textures */
   KernelData data;
 #define KERNEL_DATA_ARRAY(type, name) const type *name;
+#define KERNEL_DATA_ARRAY_WRITABLE(type, name) type *name;
 #include "kernel/data_arrays.h"
 
   /* Integrator state */
   IntegratorStateGPU integrator_state;
+
+  void *osl_colorsystem;
 };
 
 #ifdef __NVCC__

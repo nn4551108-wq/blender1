@@ -19,21 +19,24 @@
  *   (uniqueness is improved by re-hashing with connected data).
  */
 
+#include <algorithm>
 #include <cstring>
 
-#include "BLI_alloca.h"
-#include "BLI_ghash.h"
-#include "BLI_linklist.h"
-#include "BLI_linklist_stack.h"
-#include "BLI_listbase.h"
-#include "BLI_mempool.h"
+#include "BLI_array.hh"
+#include "BLI_linklist.hh"
+#include "BLI_linklist_stack.hh"
+#include "BLI_listbase.hh"
+#include "BLI_map.hh"
+#include "BLI_mempool.hh"
+#include "BLI_vector.hh"
+
 #include "MEM_guardedalloc.h"
 
 #include "bmesh.hh"
 
 #include "tools/bmesh_region_match.hh" /* own include */
 
-/* avoid re-creating ghash and pools for each search */
+/* avoid re-creating maps and pools for each search */
 #define USE_WALKER_REUSE
 
 /* do a first-pass id of all vertices,
@@ -48,11 +51,13 @@
 // #define DEBUG_PRINT
 
 #ifdef DEBUG_TIME
-#  include "BLI_time.h"
-#  include "BLI_time_utildefines.h"
+#  include "BLI_time.hh"
+#  include "BLI_time_utildefines.hh"
 #endif
 
-#include "BLI_strict_flags.h" /* Keep last. */
+#include "BLI_strict_flags.hh" /* IWYU pragma: keep. Keep last. */
+
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Internal UIDWalk API
@@ -60,16 +65,40 @@
 
 #define PRIME_VERT_INIT 100003
 
-typedef uintptr_t UID_Int;
+using UID_Int = uintptr_t;
+
+struct BMElemIndexHash {
+  template<typename BMElemT> uint64_t operator()(const BMElemT *ele) const
+  {
+    return uint64_t(BM_elem_index_get(ele));
+  }
+};
+
+struct BMElemIndexEq {
+  template<typename BMElemT> bool operator()(const BMElemT *a, const BMElemT *b) const
+  {
+    BLI_assert((a != b) == (BM_elem_index_get(a) != BM_elem_index_get(b)));
+    return a == b;
+  }
+};
+
+using BMFaceIndexSet = Set<BMFace *, 4, DefaultProbingStrategy, BMElemIndexHash, BMElemIndexEq>;
+using BMVertUIDMap =
+    Map<BMVert *, UID_Int, 4, DefaultProbingStrategy, BMElemIndexHash, BMElemIndexEq>;
+using BMFaceUIDMap =
+    Map<BMFace *, UID_Int, 4, DefaultProbingStrategy, BMElemIndexHash, BMElemIndexEq>;
+
+struct UIDFaceStep;
+struct UIDFaceStepItem;
 
 struct UIDWalk {
 
   /* List of faces we can step onto (UIDFaceStep's) */
-  ListBase faces_step;
+  ListBaseT<UIDFaceStep> faces_step;
 
   /* Face & Vert UID's */
-  GHash *verts_uid;
-  GHash *faces_uid;
+  BMVertUIDMap verts_uid;
+  BMFaceUIDMap faces_uid;
 
   /* memory pool for LinkNode's */
   BLI_mempool *link_pool;
@@ -89,13 +118,12 @@ struct UIDWalk {
 
   /* runtime vars, avoid re-creating each pass */
   struct {
-    GHash *verts_uid; /* BMVert -> UID */
-    GSet *faces_step; /* BMFace */
+    BMVertUIDMap verts_uid; /* BMVert -> UID */
+    BMFaceIndexSet *faces_step;
 
-    GHash *faces_from_uid; /* UID -> UIDFaceStepItem */
+    Map<UID_Int, UIDFaceStepItem *> faces_from_uid;
 
-    UID_Int *rehash_store;
-    uint rehash_store_len;
+    Vector<UID_Int> rehash_store;
   } cache;
 };
 
@@ -107,7 +135,7 @@ struct UIDFaceStep {
   LinkNode *faces;
 
   /* faces sorted into 'UIDFaceStepItem' */
-  ListBase items;
+  ListBaseT<UIDFaceStepItem> items;
 };
 
 /* store face-lists with same HID. */
@@ -129,10 +157,8 @@ BLI_INLINE bool bm_uidwalk_face_test(UIDWalk *uidwalk, BMFace *f)
 
 BLI_INLINE bool bm_uidwalk_vert_lookup(UIDWalk *uidwalk, BMVert *v, UID_Int *r_uid)
 {
-  void **ret;
-  ret = BLI_ghash_lookup_p(uidwalk->verts_uid, v);
-  if (ret) {
-    *r_uid = (UID_Int)(*ret);
+  if (const UID_Int *ret = uidwalk->verts_uid.lookup_ptr(v)) {
+    *r_uid = *ret;
     return true;
   }
   return false;
@@ -140,66 +166,25 @@ BLI_INLINE bool bm_uidwalk_vert_lookup(UIDWalk *uidwalk, BMVert *v, UID_Int *r_u
 
 BLI_INLINE bool bm_uidwalk_face_lookup(UIDWalk *uidwalk, BMFace *f, UID_Int *r_uid)
 {
-  void **ret;
-  ret = BLI_ghash_lookup_p(uidwalk->faces_uid, f);
-  if (ret) {
-    *r_uid = (UID_Int)(*ret);
+  if (const UID_Int *ret = uidwalk->faces_uid.lookup_ptr(f)) {
+    *r_uid = *ret;
     return true;
   }
   return false;
-}
-
-static uint ghashutil_bmelem_indexhash(const void *key)
-{
-  const BMElem *ele = static_cast<const BMElem *>(key);
-  return uint(BM_elem_index_get(ele));
-}
-
-static bool ghashutil_bmelem_indexcmp(const void *a, const void *b)
-{
-  BLI_assert((a != b) == (BM_elem_index_get((BMElem *)a) != BM_elem_index_get((BMElem *)b)));
-  return (a != b);
-}
-
-static GHash *ghash_bmelem_new_ex(const char *info, const uint nentries_reserve)
-{
-  return BLI_ghash_new_ex(
-      ghashutil_bmelem_indexhash, ghashutil_bmelem_indexcmp, info, nentries_reserve);
-}
-
-static GSet *gset_bmelem_new_ex(const char *info, const uint nentries_reserve)
-{
-  return BLI_gset_new_ex(
-      ghashutil_bmelem_indexhash, ghashutil_bmelem_indexcmp, info, nentries_reserve);
-}
-
-static GHash *ghash_bmelem_new(const char *info)
-{
-  return ghash_bmelem_new_ex(info, 0);
-}
-
-static GSet *gset_bmelem_new(const char *info)
-{
-  return gset_bmelem_new_ex(info, 0);
 }
 
 static void bm_uidwalk_init(UIDWalk *uidwalk,
                             const uint faces_src_region_len,
                             const uint verts_src_region_len)
 {
-  BLI_listbase_clear(&uidwalk->faces_step);
+  uidwalk->faces_step.clear_no_delete();
 
-  uidwalk->verts_uid = ghash_bmelem_new_ex(__func__, verts_src_region_len);
-  uidwalk->faces_uid = ghash_bmelem_new_ex(__func__, faces_src_region_len);
+  uidwalk->verts_uid.reserve(verts_src_region_len);
+  uidwalk->faces_uid.reserve(faces_src_region_len);
 
-  uidwalk->cache.verts_uid = ghash_bmelem_new(__func__);
-  uidwalk->cache.faces_step = gset_bmelem_new(__func__);
+  uidwalk->cache.faces_step = MEM_new<BMFaceIndexSet>(__func__);
 
-  /* works because 'int' ghash works for intptr_t too */
-  uidwalk->cache.faces_from_uid = BLI_ghash_int_new(__func__);
-
-  uidwalk->cache.rehash_store = nullptr;
-  uidwalk->cache.rehash_store_len = 0;
+  uidwalk->cache.rehash_store.clear();
 
   uidwalk->use_face_isolate = false;
 
@@ -213,14 +198,14 @@ static void bm_uidwalk_init(UIDWalk *uidwalk,
 
 static void bm_uidwalk_clear(UIDWalk *uidwalk)
 {
-  BLI_listbase_clear(&uidwalk->faces_step);
+  uidwalk->faces_step.clear_no_delete();
 
-  BLI_ghash_clear(uidwalk->verts_uid, nullptr, nullptr);
-  BLI_ghash_clear(uidwalk->faces_uid, nullptr, nullptr);
+  uidwalk->verts_uid.clear();
+  uidwalk->faces_uid.clear();
 
-  BLI_ghash_clear(uidwalk->cache.verts_uid, nullptr, nullptr);
-  BLI_gset_clear(uidwalk->cache.faces_step, nullptr);
-  BLI_ghash_clear(uidwalk->cache.faces_from_uid, nullptr, nullptr);
+  uidwalk->cache.verts_uid.clear();
+  uidwalk->cache.faces_step->clear();
+  uidwalk->cache.faces_from_uid.clear();
 
   /* keep rehash_store as-is, for reuse */
 
@@ -241,14 +226,14 @@ static void bm_uidwalk_free(UIDWalk *uidwalk)
    * - uidwalk->faces_step
    */
 
-  BLI_ghash_free(uidwalk->verts_uid, nullptr, nullptr);
-  BLI_ghash_free(uidwalk->faces_uid, nullptr, nullptr);
+  uidwalk->verts_uid.clear();
+  uidwalk->faces_uid.clear();
 
   /* cache */
-  BLI_ghash_free(uidwalk->cache.verts_uid, nullptr, nullptr);
-  BLI_gset_free(uidwalk->cache.faces_step, nullptr);
-  BLI_ghash_free(uidwalk->cache.faces_from_uid, nullptr, nullptr);
-  MEM_SAFE_FREE(uidwalk->cache.rehash_store);
+  uidwalk->cache.verts_uid.clear();
+  MEM_delete(uidwalk->cache.faces_step);
+  uidwalk->cache.faces_from_uid.clear();
+  uidwalk->cache.rehash_store.clear_and_shrink();
 
   BLI_mempool_destroy(uidwalk->link_pool);
   BLI_mempool_destroy(uidwalk->step_pool);
@@ -362,12 +347,9 @@ static UID_Int bm_uidwalk_calc_face_uid(UIDWalk *uidwalk, BMFace *f)
 
 static void bm_uidwalk_rehash_reserve(UIDWalk *uidwalk, uint rehash_store_len_new)
 {
-  if (UNLIKELY(rehash_store_len_new > uidwalk->cache.rehash_store_len)) {
+  if (rehash_store_len_new > uint(uidwalk->cache.rehash_store.size())) [[unlikely]] {
     /* Avoid re-allocations. */
-    rehash_store_len_new *= 2;
-    uidwalk->cache.rehash_store = static_cast<UID_Int *>(MEM_reallocN(
-        uidwalk->cache.rehash_store, rehash_store_len_new * sizeof(*uidwalk->cache.rehash_store)));
-    uidwalk->cache.rehash_store_len = rehash_store_len_new;
+    uidwalk->cache.rehash_store.resize(rehash_store_len_new * 2);
   }
 }
 
@@ -376,38 +358,32 @@ static void bm_uidwalk_rehash_reserve(UIDWalk *uidwalk, uint rehash_store_len_ne
  */
 static void bm_uidwalk_rehash(UIDWalk *uidwalk)
 {
-  GHashIterator gh_iter;
   UID_Int *uid_store;
   uint i;
 
-  uint rehash_store_len_new = std::max(BLI_ghash_len(uidwalk->verts_uid),
-                                       BLI_ghash_len(uidwalk->faces_uid));
+  uint rehash_store_len_new = uint(std::max(uidwalk->verts_uid.size(), uidwalk->faces_uid.size()));
 
   bm_uidwalk_rehash_reserve(uidwalk, rehash_store_len_new);
-  uid_store = uidwalk->cache.rehash_store;
+  uid_store = uidwalk->cache.rehash_store.data();
 
   /* verts */
   i = 0;
-  GHASH_ITER (gh_iter, uidwalk->verts_uid) {
-    BMVert *v = static_cast<BMVert *>(BLI_ghashIterator_getKey(&gh_iter));
+  for (BMVert *v : uidwalk->verts_uid.keys()) {
     uid_store[i++] = bm_uidwalk_calc_vert_uid(uidwalk, v);
   }
   i = 0;
-  GHASH_ITER (gh_iter, uidwalk->verts_uid) {
-    void **uid_p = BLI_ghashIterator_getValue_p(&gh_iter);
-    *((UID_Int *)uid_p) = uid_store[i++];
+  for (UID_Int &uid : uidwalk->verts_uid.values()) {
+    uid = uid_store[i++];
   }
 
   /* faces */
   i = 0;
-  GHASH_ITER (gh_iter, uidwalk->faces_uid) {
-    BMFace *f = static_cast<BMFace *>(BLI_ghashIterator_getKey(&gh_iter));
+  for (BMFace *f : uidwalk->faces_uid.keys()) {
     uid_store[i++] = bm_uidwalk_calc_face_uid(uidwalk, f);
   }
   i = 0;
-  GHASH_ITER (gh_iter, uidwalk->faces_uid) {
-    void **uid_p = BLI_ghashIterator_getValue_p(&gh_iter);
-    *((UID_Int *)uid_p) = uid_store[i++];
+  for (UID_Int &uid : uidwalk->faces_uid.values()) {
+    uid = uid_store[i++];
   }
 }
 
@@ -421,7 +397,7 @@ static void bm_uidwalk_rehash_facelinks(UIDWalk *uidwalk,
   uint i;
 
   bm_uidwalk_rehash_reserve(uidwalk, faces_len);
-  uid_store = uidwalk->cache.rehash_store;
+  uid_store = uidwalk->cache.rehash_store.data();
 
   i = 0;
   for (f_link = faces; f_link; f_link = f_link->next) {
@@ -433,14 +409,13 @@ static void bm_uidwalk_rehash_facelinks(UIDWalk *uidwalk,
   if (is_init) {
     for (f_link = faces; f_link; f_link = f_link->next) {
       BMFace *f = static_cast<BMFace *>(f_link->link);
-      BLI_ghash_insert(uidwalk->faces_uid, f, (void *)uid_store[i++]);
+      uidwalk->faces_uid.add_new(f, uid_store[i++]);
     }
   }
   else {
     for (f_link = faces; f_link; f_link = f_link->next) {
       BMFace *f = static_cast<BMFace *>(f_link->link);
-      void **uid_p = BLI_ghash_lookup_p(uidwalk->faces_uid, f);
-      *((UID_Int *)uid_p) = uid_store[i++];
+      uidwalk->faces_uid.lookup(f) = uid_store[i++];
     }
   }
 }
@@ -452,7 +427,7 @@ static bool bm_vert_is_uid_connect(UIDWalk *uidwalk, BMVert *v)
 
   BM_ITER_ELEM (e, &eiter, v, BM_EDGES_OF_VERT) {
     BMVert *v_other = BM_edge_other_vert(e, v);
-    if (BLI_ghash_haskey(uidwalk->verts_uid, v_other)) {
+    if (uidwalk->verts_uid.contains(v_other)) {
       return true;
     }
   }
@@ -461,9 +436,6 @@ static bool bm_vert_is_uid_connect(UIDWalk *uidwalk, BMVert *v)
 
 static void bm_uidwalk_pass_add(UIDWalk *uidwalk, LinkNode *faces_pass, const uint faces_pass_len)
 {
-  GHashIterator gh_iter;
-  GHash *verts_uid_pass;
-  GSet *faces_step_next;
   LinkNode *f_link;
 
   UIDFaceStep *fstep;
@@ -474,17 +446,17 @@ static void bm_uidwalk_pass_add(UIDWalk *uidwalk, LinkNode *faces_pass, const ui
   bm_uidwalk_rehash_facelinks(uidwalk, faces_pass, faces_pass_len, true);
 
   /* create verts_new */
-  verts_uid_pass = uidwalk->cache.verts_uid;
-  faces_step_next = uidwalk->cache.faces_step;
+  BMVertUIDMap &verts_uid_pass = uidwalk->cache.verts_uid;
+  BMFaceIndexSet *faces_step_next = uidwalk->cache.faces_step;
 
-  BLI_assert(BLI_ghash_len(verts_uid_pass) == 0);
-  BLI_assert(BLI_gset_len(faces_step_next) == 0);
+  BLI_assert(verts_uid_pass.is_empty());
+  BLI_assert(faces_step_next->is_empty());
 
   /* Add the face_step data from connected faces, creating new passes */
   fstep = static_cast<UIDFaceStep *>(BLI_mempool_alloc(uidwalk->step_pool));
   BLI_addhead(&uidwalk->faces_step, fstep);
   fstep->faces = nullptr;
-  BLI_listbase_clear(&fstep->items);
+  fstep->items.clear_no_delete();
 
   for (f_link = faces_pass; f_link; f_link = f_link->next) {
     BMFace *f = static_cast<BMFace *>(f_link->link);
@@ -493,24 +465,22 @@ static void bm_uidwalk_pass_add(UIDWalk *uidwalk, LinkNode *faces_pass, const ui
     l_iter = l_first = BM_FACE_FIRST_LOOP(f);
     do {
       /* fill verts_new */
-      void **val_p;
-      if (!BLI_ghash_haskey(uidwalk->verts_uid, l_iter->v) &&
-          !BLI_ghash_ensure_p(verts_uid_pass, l_iter->v, &val_p) &&
-          (bm_vert_is_uid_connect(uidwalk, l_iter->v) == true))
+      if (!uidwalk->verts_uid.contains(l_iter->v) && !verts_uid_pass.contains(l_iter->v) &&
+          bm_vert_is_uid_connect(uidwalk, l_iter->v))
       {
         const UID_Int uid = bm_uidwalk_calc_vert_uid(uidwalk, l_iter->v);
-        *val_p = (void *)uid;
+        verts_uid_pass.add_new(l_iter->v, uid);
       }
 
       /* fill faces_step_next */
       if (l_iter->radial_next != l_iter) {
         BMLoop *l_iter_radial = l_iter->radial_next;
         do {
-          if (!BLI_ghash_haskey(uidwalk->faces_uid, l_iter_radial->f) &&
-              !BLI_gset_haskey(faces_step_next, l_iter_radial->f) &&
+          if (!uidwalk->faces_uid.contains(l_iter_radial->f) &&
+              !faces_step_next->contains(l_iter_radial->f) &&
               bm_uidwalk_face_test(uidwalk, l_iter_radial->f))
           {
-            BLI_gset_insert(faces_step_next, l_iter_radial->f);
+            faces_step_next->add(l_iter_radial->f);
 
             /* add to fstep */
             BLI_linklist_prepend_pool(&fstep->faces, l_iter_radial->f, uidwalk->link_pool);
@@ -521,10 +491,8 @@ static void bm_uidwalk_pass_add(UIDWalk *uidwalk, LinkNode *faces_pass, const ui
   }
 
   /* faces_uid.update(verts_new) */
-  GHASH_ITER (gh_iter, verts_uid_pass) {
-    BMVert *v = static_cast<BMVert *>(BLI_ghashIterator_getKey(&gh_iter));
-    void *uid_p = BLI_ghashIterator_getValue(&gh_iter);
-    BLI_ghash_insert(uidwalk->verts_uid, v, uid_p);
+  for (const auto &item : verts_uid_pass.items()) {
+    uidwalk->verts_uid.add_new(item.key, item.value);
   }
 
   /* rehash faces now all their verts have been added */
@@ -532,29 +500,15 @@ static void bm_uidwalk_pass_add(UIDWalk *uidwalk, LinkNode *faces_pass, const ui
 
   uidwalk->pass += 1;
 
-  BLI_ghash_clear(uidwalk->cache.verts_uid, nullptr, nullptr);
-  BLI_gset_clear(uidwalk->cache.faces_step, nullptr);
-}
-
-static int bm_face_len_cmp(const void *v1, const void *v2)
-{
-  const BMFace *f1 = *((BMFace **)v1);
-  const BMFace *f2 = *((BMFace **)v2);
-
-  if (f1->len > f2->len) {
-    return 1;
-  }
-  if (f1->len < f2->len) {
-    return -1;
-  }
-  return 0;
+  uidwalk->cache.verts_uid.clear();
+  uidwalk->cache.faces_step->clear();
 }
 
 static uint bm_uidwalk_init_from_edge(UIDWalk *uidwalk, BMEdge *e)
 {
   BMLoop *l_iter = e->l;
   uint f_arr_len = uint(BM_edge_face_count(e));
-  BMFace **f_arr = BLI_array_alloca(f_arr, f_arr_len);
+  Array<BMFace *, BM_DEFAULT_TOPOLOGY_STACK_SIZE> f_arr(f_arr_len);
   uint fstep_num = 0, i = 0;
 
   do {
@@ -566,13 +520,15 @@ static uint bm_uidwalk_init_from_edge(UIDWalk *uidwalk, BMEdge *e)
   BLI_assert(i <= f_arr_len);
   f_arr_len = i;
 
-  qsort(f_arr, f_arr_len, sizeof(*f_arr), bm_face_len_cmp);
+  std::sort(f_arr.begin(), f_arr.begin() + f_arr_len, [](BMFace *f1, BMFace *f2) {
+    return f1->len < f2->len;
+  });
 
   /* start us off! */
   {
     const UID_Int uid = PRIME_VERT_INIT;
-    BLI_ghash_insert(uidwalk->verts_uid, e->v1, (void *)uid);
-    BLI_ghash_insert(uidwalk->verts_uid, e->v2, (void *)uid);
+    uidwalk->verts_uid.add_new(e->v1, uid);
+    uidwalk->verts_uid.add_new(e->v2, uid);
   }
 
   /* turning an array into LinkNode's seems odd,
@@ -619,8 +575,8 @@ static bool bm_uidwalk_facestep_begin(UIDWalk *uidwalk, UIDFaceStep *fstep)
   LinkNode *f_link, *f_link_next, **f_link_prev_p;
   bool ok = false;
 
-  BLI_assert(BLI_ghash_len(uidwalk->cache.faces_from_uid) == 0);
-  BLI_assert(BLI_listbase_is_empty(&fstep->items));
+  BLI_assert(uidwalk->cache.faces_from_uid.is_empty());
+  BLI_assert(fstep->items.is_empty());
 
   f_link_prev_p = &fstep->faces;
   for (f_link = fstep->faces; f_link; f_link = f_link_next) {
@@ -628,19 +584,14 @@ static bool bm_uidwalk_facestep_begin(UIDWalk *uidwalk, UIDFaceStep *fstep)
     f_link_next = f_link->next;
 
     /* possible another pass added this face already, free in that case */
-    if (!BLI_ghash_haskey(uidwalk->faces_uid, f)) {
+    if (!uidwalk->faces_uid.contains(f)) {
       const UID_Int uid = bm_uidwalk_calc_face_uid(uidwalk, f);
-      UIDFaceStepItem *fstep_item;
-      void **val_p;
 
       ok = true;
 
-      if (BLI_ghash_ensure_p(uidwalk->cache.faces_from_uid, (void *)uid, &val_p)) {
-        fstep_item = static_cast<UIDFaceStepItem *>(*val_p);
-      }
-      else {
-        fstep_item = static_cast<UIDFaceStepItem *>(*val_p = BLI_mempool_alloc(
-                                                        uidwalk->step_pool_items));
+      UIDFaceStepItem *&fstep_item = uidwalk->cache.faces_from_uid.lookup_or_add(uid, nullptr);
+      if (fstep_item == nullptr) {
+        fstep_item = static_cast<UIDFaceStepItem *>(BLI_mempool_alloc(uidwalk->step_pool_items));
 
         /* add to start, so its handled on the next round of passes */
         BLI_addhead(&fstep->items, fstep_item);
@@ -660,7 +611,7 @@ static bool bm_uidwalk_facestep_begin(UIDWalk *uidwalk, UIDFaceStep *fstep)
     }
   }
 
-  BLI_ghash_clear(uidwalk->cache.faces_from_uid, nullptr, nullptr);
+  uidwalk->cache.faces_from_uid.clear();
 
   BLI_listbase_sort(&fstep->items, facestep_sort);
 
@@ -682,7 +633,7 @@ static void bm_uidwalk_facestep_free(UIDWalk *uidwalk, UIDFaceStep *fstep)
 {
   LinkNode *f_link, *f_link_next;
 
-  BLI_assert(BLI_listbase_is_empty(&fstep->items));
+  BLI_assert(fstep->items.is_empty());
 
   for (f_link = fstep->faces; f_link; f_link = f_link_next) {
     f_link_next = f_link->next;
@@ -730,7 +681,8 @@ static BMFace **bm_mesh_region_match_pair(
   w_src->use_face_isolate = true;
 
   /* setup the initial state */
-  if (UNLIKELY(bm_uidwalk_init_from_edge(w_src, e_src) != bm_uidwalk_init_from_edge(w_dst, e_dst)))
+  if (bm_uidwalk_init_from_edge(w_src, e_src) != bm_uidwalk_init_from_edge(w_dst, e_dst))
+      [[unlikely]]
   {
     /* should never happen, if verts passed are compatible, but to be safe... */
     goto finally;
@@ -742,10 +694,10 @@ static BMFace **bm_mesh_region_match_pair(
   while (true) {
     bool ok = false;
 
-    UIDFaceStep *fstep_src = static_cast<UIDFaceStep *>(w_src->faces_step.first);
-    UIDFaceStep *fstep_dst = static_cast<UIDFaceStep *>(w_dst->faces_step.first);
+    UIDFaceStep *fstep_src = w_src->faces_step.first();
+    UIDFaceStep *fstep_dst = w_dst->faces_step.first();
 
-    BLI_assert(BLI_listbase_count(&w_src->faces_step) == BLI_listbase_count(&w_dst->faces_step));
+    BLI_assert(w_src->faces_step.count() == w_dst->faces_step.count());
 
     while (fstep_src) {
 
@@ -769,8 +721,7 @@ static BMFace **bm_mesh_region_match_pair(
          * The data is created on 'begin' and cleared on 'end' */
         UIDFaceStepItem *fstep_item_src;
         UIDFaceStepItem *fstep_item_dst;
-        for (fstep_item_src = static_cast<UIDFaceStepItem *>(fstep_src->items.first),
-            fstep_item_dst = static_cast<UIDFaceStepItem *>(fstep_dst->items.first);
+        for (fstep_item_src = fstep_src->items.first(), fstep_item_dst = fstep_dst->items.first();
              fstep_item_src && fstep_item_dst;
              fstep_item_src = fstep_item_src->next, fstep_item_dst = fstep_item_dst->next)
         {
@@ -818,7 +769,7 @@ static BMFace **bm_mesh_region_match_pair(
       break;
     }
 
-    found = (BLI_ghash_len(w_dst->faces_uid) == faces_src_region_len);
+    found = (uint(w_dst->faces_uid.size()) == faces_src_region_len);
     if (found) {
       break;
     }
@@ -830,15 +781,12 @@ static BMFace **bm_mesh_region_match_pair(
   }
 
   if (found) {
-    GHashIterator gh_iter;
-    const uint faces_result_len = BLI_ghash_len(w_dst->faces_uid);
-    uint i;
+    const uint faces_result_len = uint(w_dst->faces_uid.size());
+    uint i = 0;
 
-    faces_result = static_cast<BMFace **>(
-        MEM_mallocN(sizeof(*faces_result) * (faces_result_len + 1), __func__));
-    GHASH_ITER_INDEX (gh_iter, w_dst->faces_uid, i) {
-      BMFace *f = static_cast<BMFace *>(BLI_ghashIterator_getKey(&gh_iter));
-      faces_result[i] = f;
+    faces_result = MEM_new_array_uninitialized<BMFace *>(faces_result_len + 1, __func__);
+    for (BMFace *f : w_dst->faces_uid.keys()) {
+      faces_result[i++] = f;
     }
     faces_result[faces_result_len] = nullptr;
     *r_faces_result_len = faces_result_len;
@@ -902,7 +850,7 @@ static void bm_face_array_visit(BMFace **faces,
  * \{ */
 
 /* signed user id */
-typedef intptr_t SUID_Int;
+using SUID_Int = intptr_t;
 
 BLI_INLINE intptr_t abs_intptr(intptr_t a)
 {
@@ -924,15 +872,15 @@ static bool bm_edge_is_region_boundary(BMEdge *e)
   return true;
 }
 
-static void bm_face_region_pivot_edge_use_best(GHash *gh,
+static void bm_face_region_pivot_edge_use_best(const Map<BMVert *, SUID_Int> &gh,
                                                BMEdge *e_test,
                                                BMEdge **r_e_pivot_best,
                                                SUID_Int e_pivot_best_id[2])
 {
   SUID_Int e_pivot_test_id[2];
 
-  e_pivot_test_id[0] = (SUID_Int)BLI_ghash_lookup(gh, e_test->v1);
-  e_pivot_test_id[1] = (SUID_Int)BLI_ghash_lookup(gh, e_test->v2);
+  e_pivot_test_id[0] = gh.lookup_default(e_test->v1, 0);
+  e_pivot_test_id[1] = gh.lookup_default(e_test->v2, 0);
   if (e_pivot_test_id[0] > e_pivot_test_id[1]) {
     std::swap(e_pivot_test_id[0], e_pivot_test_id[1]);
   }
@@ -982,7 +930,7 @@ static SUID_Int bm_face_region_vert_boundary_id(BMVert *v)
 /**
  * Accumulate id's from a previous pass (swap sign each pass)
  */
-static SUID_Int bm_face_region_vert_pass_id(GHash *gh, BMVert *v)
+static SUID_Int bm_face_region_vert_pass_id(const Map<BMVert *, SUID_Int> &gh, BMVert *v)
 {
   BMIter eiter;
   BMEdge *e;
@@ -999,8 +947,8 @@ static SUID_Int bm_face_region_vert_pass_id(GHash *gh, BMVert *v)
     if (BM_elem_flag_test(e, BM_ELEM_TAG)) {
       BMVert *v_other = BM_edge_other_vert(e, v);
       if (BM_elem_flag_test(v_other, BM_ELEM_TAG)) {
-        /* non-zero values aren't allowed... so no need to check haskey */
-        SUID_Int v_other_id = (SUID_Int)BLI_ghash_lookup(gh, v_other);
+        /* non-zero values aren't allowed... so no need to check `haskey` */
+        SUID_Int v_other_id = gh.lookup_default(v_other, 0);
         if (v_other_id > 0) {
           v_sum_id += v_other_id;
           tot += 1;
@@ -1050,7 +998,7 @@ static BMEdge *bm_face_region_pivot_edge_find(BMFace **faces_region,
   BLI_LINKSTACK_DECLARE(vert_queue_prev, BMVert *);
   BLI_LINKSTACK_DECLARE(vert_queue_next, BMVert *);
 
-  GHash *gh = BLI_ghash_ptr_new(__func__);
+  Map<BMVert *, SUID_Int> gh;
   uint i;
 
   BMEdge *e_pivot = nullptr;
@@ -1076,13 +1024,13 @@ static BMEdge *bm_face_region_pivot_edge_find(BMFace **faces_region,
       if (bm_edge_is_region_boundary(e)) {
         uint j;
         for (j = 0; j < 2; j++) {
-          void **val_p;
-          if (!BLI_ghash_ensure_p(gh, (&e->v1)[j], &val_p)) {
-            SUID_Int v_id = bm_face_region_vert_boundary_id((&e->v1)[j]);
-            *val_p = (void *)v_id;
-            BLI_LINKSTACK_PUSH(vert_queue_prev, (&e->v1)[j]);
+          BMVert *v = (&e->v1)[j];
+          gh.lookup_or_add_cb(v, [&]() {
+            SUID_Int v_id = bm_face_region_vert_boundary_id(v);
+            BLI_LINKSTACK_PUSH(vert_queue_prev, v);
             vert_queue_used += 1;
-          }
+            return v_id;
+          });
         }
       }
       else {
@@ -1097,20 +1045,18 @@ static BMEdge *bm_face_region_pivot_edge_find(BMFace **faces_region,
     while ((v = BLI_LINKSTACK_POP(vert_queue_prev))) {
       BMIter eiter;
       BMEdge *e;
-      BLI_assert(BLI_ghash_haskey(gh, v));
-      BLI_assert((SUID_Int)BLI_ghash_lookup(gh, v) > 0);
+      BLI_assert(gh.lookup(v) > 0);
       BM_ITER_ELEM (e, &eiter, v, BM_EDGES_OF_VERT) {
         if (BM_elem_flag_test(e, BM_ELEM_TAG)) {
           BMVert *v_other = BM_edge_other_vert(e, v);
           if (BM_elem_flag_test(v_other, BM_ELEM_TAG)) {
-            void **val_p;
-            if (!BLI_ghash_ensure_p(gh, v_other, &val_p)) {
+            gh.lookup_or_add_cb(v_other, [&]() {
               /* add as negative, so we know not to read from them this pass */
               const SUID_Int v_id_other = -bm_face_region_vert_pass_id(gh, v_other);
-              *val_p = (void *)v_id_other;
               BLI_LINKSTACK_PUSH(vert_queue_next, v_other);
               vert_queue_used += 1;
-            }
+              return v_id_other;
+            });
           }
         }
       }
@@ -1120,9 +1066,9 @@ static BMEdge *bm_face_region_pivot_edge_find(BMFace **faces_region,
     {
       LinkNode *v_link;
       for (v_link = vert_queue_next; v_link; v_link = v_link->next) {
-        SUID_Int *v_id_p = (SUID_Int *)BLI_ghash_lookup_p(gh, v_link->link);
-        *v_id_p = -(*v_id_p);
-        BLI_assert(*v_id_p > 0);
+        SUID_Int &v_id = gh.lookup(static_cast<BMVert *>(v_link->link));
+        v_id = -v_id;
+        BLI_assert(v_id > 0);
       }
     }
 
@@ -1200,8 +1146,6 @@ static BMEdge *bm_face_region_pivot_edge_find(BMFace **faces_region,
   BLI_LINKSTACK_FREE(vert_queue_prev);
   BLI_LINKSTACK_FREE(vert_queue_next);
 
-  BLI_ghash_free(gh, nullptr, nullptr);
-
   if (e_pivot == nullptr) {
 #  ifdef DEBUG_PRINT
     printf("%s: using fallback edge!\n", __func__);
@@ -1227,7 +1171,7 @@ static BMEdge *bm_face_region_pivot_edge_find(BMFace **faces_region,
 /** \name Fast Match
  * \{ */
 
-typedef uintptr_t UIDFashMatch;
+using UIDFashMatch = uintptr_t;
 
 static UIDFashMatch bm_vert_fasthash_single(BMVert *v)
 {
@@ -1265,10 +1209,8 @@ static UIDFashMatch *bm_vert_fasthash_create(BMesh *bm, const uint depth)
   BMVert *v;
   BMIter iter;
 
-  id_prev = static_cast<UIDFashMatch *>(
-      MEM_mallocN(sizeof(*id_prev) * uint(bm->totvert), __func__));
-  id_curr = static_cast<UIDFashMatch *>(
-      MEM_mallocN(sizeof(*id_curr) * uint(bm->totvert), __func__));
+  id_prev = MEM_new_array_uninitialized<UIDFashMatch>(uint(bm->totvert), __func__);
+  id_curr = MEM_new_array_uninitialized<UIDFashMatch>(uint(bm->totvert), __func__);
 
   BM_ITER_MESH_INDEX (v, &iter, bm, BM_VERTS_OF_MESH, i) {
     id_prev[i] = bm_vert_fasthash_single(v);
@@ -1289,7 +1231,7 @@ static UIDFashMatch *bm_vert_fasthash_create(BMesh *bm, const uint depth)
       }
     }
   }
-  MEM_freeN(id_prev);
+  MEM_delete(id_prev);
 
   return id_curr;
 }
@@ -1319,7 +1261,7 @@ static bool bm_vert_fasthash_edge_is_match(UIDFashMatch *fm, const BMEdge *e_a, 
 
 static void bm_vert_fasthash_destroy(UIDFashMatch *fm)
 {
-  MEM_freeN(fm);
+  MEM_delete(fm);
 }
 
 /** \} */
@@ -1329,7 +1271,7 @@ static void bm_vert_fasthash_destroy(UIDFashMatch *fm)
 int BM_mesh_region_match(BMesh *bm,
                          BMFace **faces_region,
                          uint faces_region_len,
-                         ListBase *r_face_regions)
+                         ListBaseT<LinkData> *r_face_regions)
 {
   BMEdge *e_src;
   BMEdge *e_dst;
@@ -1359,7 +1301,7 @@ int BM_mesh_region_match(BMesh *bm,
   BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
   bm_face_array_visit(faces_region, faces_region_len, &verts_region_len, true);
 
-  /* needed for 'ghashutil_bmelem_indexhash' */
+  /* needed for 'BMElemIndexHash' */
   BM_mesh_elem_index_ensure(bm, BM_VERT | BM_FACE);
 
 #ifdef USE_PIVOT_SEARCH
@@ -1385,7 +1327,7 @@ int BM_mesh_region_match(BMesh *bm,
     return 0;
   }
 
-  BLI_listbase_clear(r_face_regions);
+  r_face_regions->clear_no_delete();
 
 #ifdef USE_PIVOT_FASTMATCH
   if (depth > 0) {
@@ -1465,3 +1407,5 @@ int BM_mesh_region_match(BMesh *bm,
 
   return int(faces_result_len);
 }
+
+}  // namespace blender

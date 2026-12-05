@@ -4,8 +4,6 @@
 
 #include <cstring>
 
-#include "BLI_string.h"
-
 #include "MEM_guardedalloc.h"
 
 #include "NOD_geometry.hh"
@@ -19,7 +17,7 @@
 #include "DNA_node_types.h"
 #include "DNA_space_types.h"
 
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
 #include "UI_resources.hh"
 
@@ -27,20 +25,30 @@
 
 #include "node_common.h"
 
-bNodeTreeType *ntreeType_Geometry;
+namespace blender {
 
-static void geometry_node_tree_get_from_context(
-    const bContext *C, bNodeTreeType * /*treetype*/, bNodeTree **r_ntree, ID **r_id, ID **r_from)
+bke::bNodeTreeType *ntreeType_Geometry;
+
+static void geometry_node_tree_get_from_context(const bContext *C,
+                                                bke::bNodeTreeType * /*treetype*/,
+                                                bNodeTree **r_ntree,
+                                                ID **r_id,
+                                                ID **r_from)
 {
   const SpaceNode *snode = CTX_wm_space_node(C);
-  if (snode->geometry_nodes_type == SNODE_GEOMETRY_TOOL) {
-    *r_ntree = snode->geometry_nodes_tool_tree;
+  if (snode->node_tree_sub_type == SNODE_GEOMETRY_TOOL) {
+    if (snode->selected_node_group && snode->selected_node_group->type == NTREE_GEOMETRY) {
+      *r_ntree = snode->selected_node_group;
+      return;
+    }
+    *r_ntree = nullptr;
     return;
   }
 
+  const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   Object *ob = BKE_view_layer_active_object_get(view_layer);
 
   if (ob == nullptr) {
@@ -55,7 +63,7 @@ static void geometry_node_tree_get_from_context(
 
   if (md->type == eModifierType_Nodes) {
     const NodesModifierData *nmd = reinterpret_cast<const NodesModifierData *>(md);
-    if (nmd->node_group != nullptr) {
+    if (nmd->node_group != nullptr && !ID_MISSING(nmd->node_group)) {
       *r_from = &ob->id;
       *r_id = &ob->id;
       *r_ntree = nmd->node_group;
@@ -65,13 +73,13 @@ static void geometry_node_tree_get_from_context(
 
 static void geometry_node_tree_update(bNodeTree *ntree)
 {
-  ntreeSetOutput(ntree);
+  bke::node_tree_set_output(*ntree);
 
   /* Needed to give correct types to reroutes. */
   ntree_update_reroute_nodes(ntree);
 }
 
-static void foreach_nodeclass(Scene * /*scene*/, void *calldata, bNodeClassCallback func)
+static void foreach_nodeclass(void *calldata, bke::bNodeClassCallback func)
 {
   func(calldata, NODE_CLASS_INPUT, N_("Input"));
   func(calldata, NODE_CLASS_GEOMETRY, N_("Geometry"));
@@ -109,63 +117,61 @@ static bool geometry_node_tree_validate_link(eNodeSocketDatatype type_a,
     /* Rotations implicitly convert to vectors. */
     return true;
   }
+  if (ELEM(SOCK_DYNAMIC, type_a, type_b)) {
+    /* Dynamic sockets can be connected to any type. */
+    return true;
+  }
   return type_a == type_b;
 }
 
-static bool geometry_node_tree_socket_type_valid(bNodeTreeType * /*treetype*/,
-                                                 bNodeSocketType *socket_type)
+static bool geometry_node_tree_socket_type_valid(bke::bNodeTreeType * /*treetype*/,
+                                                 const bke::bNodeSocketType *socket_type)
 {
-  if (socket_type->type == SOCK_MATRIX) {
-    return U.experimental.use_new_matrix_socket;
-  }
-  return blender::bke::nodeIsStaticSocketType(socket_type) && ELEM(socket_type->type,
-                                                                   SOCK_FLOAT,
-                                                                   SOCK_VECTOR,
-                                                                   SOCK_RGBA,
-                                                                   SOCK_BOOLEAN,
-                                                                   SOCK_ROTATION,
-                                                                   SOCK_MATRIX,
-                                                                   SOCK_INT,
-                                                                   SOCK_STRING,
-                                                                   SOCK_OBJECT,
-                                                                   SOCK_GEOMETRY,
-                                                                   SOCK_COLLECTION,
-                                                                   SOCK_TEXTURE,
-                                                                   SOCK_IMAGE,
-                                                                   SOCK_MATERIAL,
-                                                                   SOCK_MENU);
+  return bke::node_is_static_socket_type(*socket_type) &&
+         (ELEM(socket_type->type,
+               SOCK_FLOAT,
+               SOCK_VECTOR,
+               SOCK_RGBA,
+               SOCK_BOOLEAN,
+               SOCK_ROTATION,
+               SOCK_MATRIX,
+               SOCK_INT,
+               SOCK_STRING,
+               SOCK_OBJECT,
+               SOCK_GEOMETRY,
+               SOCK_COLLECTION,
+               SOCK_IMAGE,
+               SOCK_MATERIAL,
+               SOCK_MENU) ||
+          ELEM(socket_type->type, SOCK_BUNDLE, SOCK_CLOSURE, SOCK_FONT, SOCK_SOUND));
 }
 
 void register_node_tree_type_geo()
 {
-  bNodeTreeType *tt = ntreeType_Geometry = static_cast<bNodeTreeType *>(
-      MEM_callocN(sizeof(bNodeTreeType), "geometry node tree type"));
+  bke::bNodeTreeType *tt = ntreeType_Geometry = MEM_new<bke::bNodeTreeType>(__func__);
   tt->type = NTREE_GEOMETRY;
-  STRNCPY(tt->idname, "GeometryNodeTree");
-  STRNCPY(tt->group_idname, "GeometryNodeGroup");
-  STRNCPY(tt->ui_name, N_("Geometry Node Editor"));
+  tt->idname = "GeometryNodeTree"_ustr;
+  tt->group_idname = "GeometryNodeGroup"_ustr;
+  tt->ui_name = N_("Geometry Node Editor");
   tt->ui_icon = ICON_GEOMETRY_NODES;
-  STRNCPY(tt->ui_description, N_("Geometry nodes"));
-  tt->rna_ext.srna = &RNA_GeometryNodeTree;
+  tt->ui_description = N_("Advanced geometry editing and tools creation using nodes");
+  tt->asset_catalog_path_prefix = "Geometry Nodes";
+  tt->rna_ext.srna = RNA_GeometryNodeTree;
   tt->update = geometry_node_tree_update;
   tt->get_from_context = geometry_node_tree_get_from_context;
   tt->foreach_nodeclass = foreach_nodeclass;
   tt->valid_socket_type = geometry_node_tree_socket_type_valid;
   tt->validate_link = geometry_node_tree_validate_link;
 
-  ntreeTypeAdd(tt);
+  bke::node_tree_type_add(*tt);
 }
 
 bool is_layer_selection_field(const bNodeTreeInterfaceSocket &socket)
 {
-  if (!U.experimental.use_grease_pencil_version3) {
-    return false;
-  }
-  const bNodeSocketType *typeinfo = socket.socket_typeinfo();
-  BLI_assert(typeinfo != nullptr);
-
-  if (typeinfo->type != SOCK_BOOLEAN) {
+  if (socket.socket_typeinfo().type != SOCK_BOOLEAN) {
     return false;
   }
   return (socket.flag & NODE_INTERFACE_SOCKET_LAYER_SELECTION) != 0;
 }
+
+}  // namespace blender

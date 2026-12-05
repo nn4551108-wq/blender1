@@ -10,6 +10,10 @@ if(WITH_MEM_VALGRIND)
   add_definitions(-DWITH_MEM_VALGRIND)
 endif()
 
+if(WITH_MEM_JEMALLOC)
+  add_definitions(-DWITH_MEM_JEMALLOC)
+endif()
+
 set(INC
   PUBLIC .
 )
@@ -20,60 +24,31 @@ set(INC_SYS
 
 set(SRC
   ./intern/leak_detector.cc
-  ./intern/mallocn.c
-  ./intern/mallocn_guarded_impl.c
-  ./intern/mallocn_lockfree_impl.c
+  ./intern/mallocn.cc
+  ./intern/mallocn_guarded_impl.cc
+  ./intern/mallocn_lockfree_impl.cc
   ./intern/memory_usage.cc
 
   MEM_guardedalloc.h
-  ./intern/mallocn_inline.h
-  ./intern/mallocn_intern.h
-
-  # only so the header is known by cmake
-  ../atomic/atomic_ops.h
-  ../atomic/intern/atomic_ops_ext.h
-  ../atomic/intern/atomic_ops_msvc.h
-  ../atomic/intern/atomic_ops_unix.h
-  ../atomic/intern/atomic_ops_utils.h
+  MEM_safe_multiply.h
+  ./intern/mallocn_inline.hh
+  ./intern/mallocn_intern.hh
+  ./intern/mallocn_intern_function_pointers.hh
 )
 
 set(LIB
-  PRIVATE bf::intern::atomic
+  PRIVATE bf::intern::profile
+  PRIVATE bf::dependencies::pthreads
 )
-
-if(WIN32 AND NOT UNIX)
-  list(APPEND INC_SYS
-    ${PTHREADS_INC}
-  )
-  if(DEFINED PTHREADS_LIBRARIES)
-    list(APPEND LIB
-      ${PTHREADS_LIBRARIES}
-    )
-  endif()
-endif()
-
-# Jemalloc 5.0.0+ needs extra configuration.
-if(WITH_MEM_JEMALLOC)
-  if(NOT ("${JEMALLOC_VERSION}" VERSION_LESS "5.0.0"))
-    add_definitions(-DWITH_JEMALLOC_CONF)
-  endif()
-endif()
 
 blender_add_lib(bf_intern_guardedalloc "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")
 add_library(bf::intern::guardedalloc ALIAS bf_intern_guardedalloc)
-
-# Override C++ alloc, optional.
-if(WITH_CXX_GUARDEDALLOC)
-  set(SRC
-    cpp/mallocn.cpp
-  )
-  blender_add_lib(bf_intern_guardedalloc_cpp "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")
-endif()
 
 if(WITH_GTESTS)
   set(TEST_SRC
     tests/guardedalloc_alignment_test.cc
     tests/guardedalloc_overflow_test.cc
+    tests/guardedalloc_safe_multiply_test.cc
     tests/guardedalloc_test_base.h
   )
   set(TEST_INC

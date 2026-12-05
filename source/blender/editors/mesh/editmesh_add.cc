@@ -6,16 +6,36 @@
  * \ingroup edmesh
  */
 
-#include "BLI_math_matrix.h"
-#include "BLI_sys_types.h"
-
-#include "DNA_object_types.h"
-#include "DNA_scene_types.h"
+#include "BLI_math_matrix.hh"
+#include "BLI_sys_types.hh"
 
 #include "BLT_translation.hh"
 
 #include "BKE_context.hh"
 #include "BKE_editmesh.hh"
+#include "BKE_lib_id.hh"
+#include "BKE_material.hh"
+#include "BKE_mesh.hh"
+#include "BKE_paint.hh"
+
+#include "DNA_mesh_types.h"
+#include "DNA_object_types.h"
+#include "DNA_scene_types.h"
+
+#include "DEG_depsgraph.hh"
+
+#include "ED_mesh.hh"
+#include "ED_object.hh"
+#include "ED_screen.hh"
+#include "ED_sculpt.hh"
+
+#include "GEO_join_geometries.hh"
+#include "GEO_mesh_from_bmesh_operator.hh"
+#include "GEO_mesh_primitive_cuboid.hh"
+#include "GEO_mesh_primitive_cylinder_cone.hh"
+#include "GEO_mesh_primitive_grid.hh"
+#include "GEO_mesh_primitive_ico_sphere.hh"
+#include "GEO_mesh_primitive_uv_sphere.hh"
 
 #include "RNA_access.hh"
 #include "RNA_define.hh"
@@ -23,118 +43,238 @@
 #include "WM_api.hh"
 #include "WM_types.hh"
 
-#include "ED_mesh.hh"
-#include "ED_object.hh"
-#include "ED_screen.hh"
-
 #include "mesh_intern.hh" /* own include */
+
+namespace blender {
 
 #define MESH_ADD_VERTS_MAXI 10000000
 
 /* ********* add primitive operators ************* */
 
-struct MakePrimitiveData {
-  float mat[4][4];
-  bool was_editmode;
-};
-
-static Object *make_prim_init(bContext *C,
-                              const char *idname,
-                              const float loc[3],
-                              const float rot[3],
-                              const float scale[3],
-                              ushort local_view_bits,
-                              MakePrimitiveData *r_creation_data)
+static void mesh_select_all(Mesh &mesh)
 {
-  Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  Object *obedit = CTX_data_edit_object(C);
-
-  r_creation_data->was_editmode = false;
-  if (obedit == nullptr || obedit->type != OB_MESH) {
-    obedit = blender::ed::object::add_type(C, OB_MESH, idname, loc, rot, false, local_view_bits);
-    blender::ed::object::editmode_enter_ex(bmain, scene, obedit, 0);
-
-    r_creation_data->was_editmode = true;
+  bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
+  for (const auto &[name, domain] : {std::pair(".select_vert", bke::AttrDomain::Point),
+                                     std::pair(".select_edge", bke::AttrDomain::Edge),
+                                     std::pair(".select_poly", bke::AttrDomain::Face)})
+  {
+    attributes.add_override(name, domain, bke::AttrType::Bool, bke::AttributeInitValue(true));
   }
-
-  blender::ed::object::new_primitive_matrix(C, obedit, loc, rot, scale, r_creation_data->mat);
-
-  return obedit;
 }
 
-static void make_prim_finish(bContext *C,
-                             Object *obedit,
-                             const MakePrimitiveData *creation_data,
-                             int enter_editmode)
+static void primitive_face_set_init(const Mesh *object_mesh, Mesh *primitive_mesh)
 {
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
-  const bool exit_editmode = ((creation_data->was_editmode == true) && (enter_editmode == false));
+  bke::AttributeAccessor object_attributes = object_mesh->attributes();
+  bke::AttributeReader<int> object_face_sets = object_attributes.lookup<int>(".sculpt_face_set");
+  if (!object_face_sets) {
+    return;
+  }
 
-  /* Primitive has all verts selected, use vert select flush
-   * to push this up to edges & faces. */
-  EDBM_selectmode_flush_ex(em, SCE_SELECT_VERTEX);
+  bke::MutableAttributeAccessor primitive_attributes = primitive_mesh->attributes_for_write();
+  bke::SpanAttributeWriter<int> primitive_face_sets =
+      primitive_attributes.ensure_for_write_span<int>(".sculpt_face_set", bke::AttrDomain::Face);
 
-  /* Only recalculate edit-mode tessellation if we are staying in edit-mode. */
+  primitive_face_sets.span.fill(ed::sculpt_paint::face_set::find_next_available_id(*object_mesh));
+  primitive_face_sets.finish();
+}
+
+/**
+ * The UV map primitives write into, empty when the mesh has none.
+ */
+static StringRefNull mesh_uv_map_name_for_primitive(const Mesh &mesh)
+{
+  const StringRefNull name = mesh.active_or_default_uv_map_name();
+  if (BKE_editmesh_bmesh_get(&mesh)) {
+    /* The name is read from the BMesh layers so it's never stale,
+     * unlike #Mesh::uv_map_names which doesn't include layers added in edit-mode. */
+    return name;
+  }
+  const VectorSet<StringRefNull> uv_map_names = mesh.uv_map_names();
+  if (uv_map_names.contains(name)) {
+    return name;
+  }
+  /* A mesh can have UV maps with no active map set,
+   * the active name may also be stale (referencing a removed UV map). */
+  return uv_map_names.is_empty() ? StringRefNull() : uv_map_names[0];
+}
+
+static void mesh_join_sculpt(Object &ob, Mesh *primitive_mesh)
+{
+  BLI_assert(ob.type == OB_MESH);
+  BLI_assert(primitive_mesh->id.tag & ID_TAG_NO_MAIN);
+  Mesh *object_mesh = id_cast<Mesh *>(ob.data);
+
+  /* Only existing UV maps are written to, see #add_primitive_uv_map. */
+  BLI_assert(primitive_mesh->uv_map_names().is_empty() ||
+             object_mesh->uv_map_names().contains(primitive_mesh->uv_map_names()[0]));
+  primitive_face_set_init(object_mesh, primitive_mesh);
+  /* Match the object's material slots, otherwise joining adds a new slot. */
+  for (const int i : IndexRange(object_mesh->totcol)) {
+    BKE_id_material_eval_assign(&primitive_mesh->id, i + 1, object_mesh->mat[i]);
+  }
+
+  bke::GeometrySet joined = geometry::join_geometries(
+      {bke::GeometrySet::from_mesh(object_mesh, bke::GeometryOwnershipType::ReadOnly),
+       bke::GeometrySet::from_mesh(primitive_mesh, bke::GeometryOwnershipType::ReadOnly)},
+      {});
+
+  Mesh *result = joined.get_component_for_write<bke::MeshComponent>().release();
+
+  BKE_id_free(nullptr, primitive_mesh);
+  BKE_mesh_nomain_to_mesh(result, object_mesh, &ob);
+
+  BKE_sculptsession_free_pbvh(ob);
+}
+
+static void mesh_join_editmesh(Object &ob, Mesh *primitive_mesh)
+{
+  BLI_assert(ob.type == OB_MESH);
+  BLI_assert(primitive_mesh->id.tag & ID_TAG_NO_MAIN);
+  Mesh *object_mesh = id_cast<Mesh *>(ob.data);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(object_mesh);
+  BLI_assert(bm != nullptr);
+
+  /* Merging applies the primitive's active & default UV maps to the BMesh, keep the object's. */
+  primitive_mesh->uv_maps_active_set(object_mesh->active_uv_map_name());
+  primitive_mesh->uv_maps_default_set(object_mesh->default_uv_map_name());
+  /* Merging also applies the primitive's active face (0 by default), keep the object's. */
+  primitive_mesh->act_face = -1;
+  /* Selection is applied when merging into the BMesh, so the new geometry ends up selected. */
+  mesh_select_all(*primitive_mesh);
+
+  BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
+  BMeshFromMeshParams convert_params{};
+  convert_params.calc_face_normal = true;
+  convert_params.calc_vert_normal = true;
+  BM_mesh_bm_from_me(bm, primitive_mesh, &convert_params);
+  BKE_id_free(nullptr, primitive_mesh);
+
+  EDBM_selectmode_flush_ex(bm, SCE_SELECT_VERTEX);
+  /* TODO(@ideasman42): maintain UV sync for newly created data. */
+  EDBM_uvselect_clear(bm);
+
   EDBMUpdate_Params params{};
-  params.calc_looptris = !exit_editmode;
+  params.calc_looptris = true;
   params.calc_normals = false;
   params.is_destructive = true;
-  EDBM_update(static_cast<Mesh *>(obedit->data), &params);
-
-  /* userdef */
-  if (exit_editmode) {
-    blender::ed::object::editmode_exit_ex(
-        CTX_data_main(C), CTX_data_scene(C), obedit, blender::ed::object::EM_FREEDATA);
-  }
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, obedit);
+  EDBM_update(object_mesh, &params);
 }
 
-static int add_primitive_plane_exec(bContext *C, wmOperator *op)
+static void mesh_assign(Object &ob, Mesh *primitive_mesh)
 {
-  MakePrimitiveData creation_data;
-  Object *obedit;
-  BMEditMesh *em;
-  float loc[3], rot[3];
+  BLI_assert(ob.type == OB_MESH);
+  BLI_assert(primitive_mesh->id.tag & ID_TAG_NO_MAIN);
+  Mesh *object_mesh = id_cast<Mesh *>(ob.data);
+
+  /* Primitives are added selected, as expected when entering edit-mode. */
+  mesh_select_all(*primitive_mesh);
+  bke::mesh_ensure_active_uv_map(*primitive_mesh);
+  bke::mesh_ensure_default_uv_map(*primitive_mesh);
+  BKE_mesh_nomain_to_mesh(primitive_mesh, object_mesh, &ob);
+}
+
+static std::optional<std::string> add_primitive_uv_map(bContext *C, const wmOperator *op)
+{
+  BLI_assert(RNA_struct_find_property(op->ptr, "calc_uvs"));
+  if (!RNA_boolean_get(op->ptr, "calc_uvs")) {
+    return std::nullopt;
+  }
+  const eContextObjectMode mode = CTX_data_mode_enum(C);
+  if (mode == CTX_MODE_EDIT_MESH) {
+    /* Add the UV map before the primitive is created, so the primitive uses its name. */
+    Mesh &mesh = *id_cast<Mesh *>(CTX_data_edit_object(C)->data);
+    ED_mesh_uv_ensure(&mesh, nullptr);
+    return std::string(mesh_uv_map_name_for_primitive(mesh));
+  }
+  if (mode == CTX_MODE_SCULPT) {
+    /* Only write into an existing UV map so meshes without one don't gain a UV map from
+     * adding a primitive. */
+    const Mesh &mesh = *id_cast<const Mesh *>(CTX_data_active_object(C)->data);
+    const StringRefNull name = mesh_uv_map_name_for_primitive(mesh);
+    if (name.is_empty()) {
+      return std::nullopt;
+    }
+    return std::string(name);
+  }
+  /* Matches the default from #ED_mesh_uv_add. */
+  return std::string(DATA_("UVMap"));
+}
+
+/**
+ * Add `primitive_mesh` to the active object (in sculpt & edit-mode) or to a new object.
+ *
+ * \param primitive_mesh: Ownership is taken, the mesh is always freed.
+ * \param uv_map_id: The result of #add_primitive_uv_map, used to create `primitive_mesh`.
+ */
+static wmOperatorStatus add_primitive_from_mesh(bContext *C,
+                                                wmOperator *op,
+                                                const char *name,
+                                                const char view_align_axis,
+                                                Mesh *primitive_mesh,
+                                                const std::optional<std::string> &uv_map_id)
+{
+  BLI_assert(primitive_mesh != nullptr);
+  BLI_assert(primitive_mesh->uv_map_names().size() == (uv_map_id ? 1 : 0));
+  UNUSED_VARS_NDEBUG(uv_map_id);
+
+  float loc[3], rot[3], scale[3];
   bool enter_editmode;
   ushort local_view_bits;
-  const bool calc_uvs = RNA_boolean_get(op->ptr, "calc_uvs");
+  ed::object::add_generic_get_opts(
+      C, op, view_align_axis, loc, rot, scale, &enter_editmode, &local_view_bits, nullptr);
 
-  WM_operator_view3d_unit_defaults(C, op);
-  blender::ed::object::add_generic_get_opts(
-      C, op, 'Z', loc, rot, nullptr, &enter_editmode, &local_view_bits, nullptr);
-  obedit = make_prim_init(C,
-                          CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Plane"),
-                          loc,
-                          rot,
-                          nullptr,
-                          local_view_bits,
-                          &creation_data);
-
-  em = BKE_editmesh_from_object(obedit);
-
-  if (calc_uvs) {
-    ED_mesh_uv_ensure(static_cast<Mesh *>(obedit->data), nullptr);
+  const eContextObjectMode mode = CTX_data_mode_enum(C);
+  Object *ob;
+  if (mode == CTX_MODE_EDIT_MESH) {
+    /* The mode is derived from the edit-object which may differ from the active object. */
+    ob = CTX_data_edit_object(C);
+  }
+  else if (mode == CTX_MODE_SCULPT) {
+    ob = CTX_data_active_object(C);
+  }
+  else {
+    /* Permit adding objects in a variety of modes, even those which are not typically associated
+     * with mesh-editing actions (e.g. Vertex & Texture Paint). This has been the case since 2.7x
+     * and as a result, the operators are often used in user-created scripts. */
+    ob = ed::object::add_type(C, OB_MESH, name, loc, rot, false, local_view_bits);
   }
 
-  if (!EDBM_op_call_and_selectf(
-          em,
-          op,
-          "verts.out",
-          false,
-          "create_grid x_segments=%i y_segments=%i size=%f matrix=%m4 calc_uvs=%b",
-          0,
-          0,
-          RNA_float_get(op->ptr, "size") / 2.0f,
-          creation_data.mat,
-          calc_uvs))
-  {
-    return OPERATOR_CANCELLED;
+  float4x4 matrix;
+  ed::object::new_primitive_matrix(C, ob, loc, rot, scale, matrix.ptr());
+  bke::mesh_transform(*primitive_mesh, matrix, false);
+
+  switch (mode) {
+    case CTX_MODE_SCULPT:
+      ed::sculpt_paint::undo::geometry_begin(*CTX_data_scene(C), *ob, op);
+      mesh_join_sculpt(*ob, primitive_mesh);
+      ed::sculpt_paint::undo::geometry_end(*ob);
+      break;
+    case CTX_MODE_EDIT_MESH:
+      mesh_join_editmesh(*ob, primitive_mesh);
+      break;
+    default:
+      mesh_assign(*ob, primitive_mesh);
+      if (enter_editmode) {
+        ed::object::editmode_enter_ex(CTX_data_main(C), CTX_data_scene(C), ob, 0);
+      }
+      break;
   }
 
-  make_prim_finish(C, obedit, &creation_data, enter_editmode);
+  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, ob->data);
+  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, ob);
 
   return OPERATOR_FINISHED;
+}
+
+static wmOperatorStatus add_primitive_plane_exec(bContext *C, wmOperator *op)
+{
+  WM_operator_view3d_unit_defaults(C, op);
+  const float size = RNA_float_get(op->ptr, "size");
+  const std::optional<std::string> uv_map_id = add_primitive_uv_map(C, op);
+  Mesh *primitive_mesh = geometry::create_grid_mesh(2, 2, size, size, uv_map_id);
+  return add_primitive_from_mesh(
+      C, op, CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Plane"), 'Z', primitive_mesh, uv_map_id);
 }
 
 void MESH_OT_primitive_plane_add(wmOperatorType *ot)
@@ -144,61 +284,26 @@ void MESH_OT_primitive_plane_add(wmOperatorType *ot)
   ot->description = "Construct a filled planar mesh with 4 vertices";
   ot->idname = "MESH_OT_primitive_plane_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = add_primitive_plane_exec;
   ot->poll = ED_operator_scene_editable;
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  blender::ed::object::add_unit_props_size(ot);
-  blender::ed::object::add_mesh_props(ot);
-  blender::ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_size(ot);
+  ed::object::add_mesh_props(ot);
+  ed::object::add_generic_props(ot, true);
 }
 
-static int add_primitive_cube_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus add_primitive_cube_exec(bContext *C, wmOperator *op)
 {
-  MakePrimitiveData creation_data;
-  Object *obedit;
-  BMEditMesh *em;
-  float loc[3], rot[3], scale[3];
-  bool enter_editmode;
-  ushort local_view_bits;
-  const bool calc_uvs = RNA_boolean_get(op->ptr, "calc_uvs");
-
   WM_operator_view3d_unit_defaults(C, op);
-  blender::ed::object::add_generic_get_opts(
-      C, op, 'Z', loc, rot, scale, &enter_editmode, &local_view_bits, nullptr);
-  obedit = make_prim_init(C,
-                          CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Cube"),
-                          loc,
-                          rot,
-                          scale,
-                          local_view_bits,
-                          &creation_data);
-
-  em = BKE_editmesh_from_object(obedit);
-
-  if (calc_uvs) {
-    ED_mesh_uv_ensure(static_cast<Mesh *>(obedit->data), nullptr);
-  }
-
-  if (!EDBM_op_call_and_selectf(em,
-                                op,
-                                "verts.out",
-                                false,
-                                "create_cube matrix=%m4 size=%f calc_uvs=%b",
-                                creation_data.mat,
-                                RNA_float_get(op->ptr, "size"),
-                                calc_uvs))
-  {
-    return OPERATOR_CANCELLED;
-  }
-
-  /* BMESH_TODO make plane side this: M_SQRT2 - plane (diameter of 1.41 makes it unit size) */
-  make_prim_finish(C, obedit, &creation_data, enter_editmode);
-
-  return OPERATOR_FINISHED;
+  const float size = RNA_float_get(op->ptr, "size");
+  const std::optional<std::string> uv_map_id = add_primitive_uv_map(C, op);
+  Mesh *primitive_mesh = geometry::create_cuboid_mesh(float3(size), 2, 2, 2, uv_map_id);
+  return add_primitive_from_mesh(
+      C, op, CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Cube"), 'Z', primitive_mesh, uv_map_id);
 }
 
 void MESH_OT_primitive_cube_add(wmOperatorType *ot)
@@ -208,16 +313,16 @@ void MESH_OT_primitive_cube_add(wmOperatorType *ot)
   ot->description = "Construct a cube mesh that consists of six square faces";
   ot->idname = "MESH_OT_primitive_cube_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = add_primitive_cube_exec;
   ot->poll = ED_operator_scene_editable;
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  blender::ed::object::add_unit_props_size(ot);
-  blender::ed::object::add_mesh_props(ot);
-  blender::ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_size(ot);
+  ed::object::add_mesh_props(ot);
+  ed::object::add_generic_props(ot, true);
 }
 
 static const EnumPropertyItem fill_type_items[] = {
@@ -227,56 +332,21 @@ static const EnumPropertyItem fill_type_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static int add_primitive_circle_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus add_primitive_circle_exec(bContext *C, wmOperator *op)
 {
-  MakePrimitiveData creation_data;
-  Object *obedit;
-  BMEditMesh *em;
-  float loc[3], rot[3];
-  bool enter_editmode;
-  ushort local_view_bits;
-  int cap_end, cap_tri;
-  const bool calc_uvs = RNA_boolean_get(op->ptr, "calc_uvs");
-
-  cap_end = RNA_enum_get(op->ptr, "fill_type");
-  cap_tri = (cap_end == 2);
-
   WM_operator_view3d_unit_defaults(C, op);
-  blender::ed::object::add_generic_get_opts(
-      C, op, 'Z', loc, rot, nullptr, &enter_editmode, &local_view_bits, nullptr);
-  obedit = make_prim_init(C,
-                          CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Circle"),
-                          loc,
-                          rot,
-                          nullptr,
-                          local_view_bits,
-                          &creation_data);
-
-  em = BKE_editmesh_from_object(obedit);
-
-  if (calc_uvs) {
-    ED_mesh_uv_ensure(static_cast<Mesh *>(obedit->data), nullptr);
-  }
-
-  if (!EDBM_op_call_and_selectf(
-          em,
-          op,
-          "verts.out",
-          false,
-          "create_circle segments=%i radius=%f cap_ends=%b cap_tris=%b matrix=%m4 calc_uvs=%b",
-          RNA_int_get(op->ptr, "vertices"),
-          RNA_float_get(op->ptr, "radius"),
-          cap_end,
-          cap_tri,
-          creation_data.mat,
-          calc_uvs))
-  {
-    return OPERATOR_CANCELLED;
-  }
-
-  make_prim_finish(C, obedit, &creation_data, enter_editmode);
-
-  return OPERATOR_FINISHED;
+  const int fill_type = RNA_enum_get(op->ptr, "fill_type");
+  const std::optional<std::string> uv_map_id = add_primitive_uv_map(C, op);
+  Mesh *primitive_mesh = geometry::create_mesh_from_bmesh_operator(
+      uv_map_id,
+      float4x4::identity(),
+      "create_circle segments=%i radius=%f cap_ends=%b cap_tris=%b",
+      RNA_int_get(op->ptr, "vertices"),
+      RNA_float_get(op->ptr, "radius"),
+      fill_type != 0,
+      fill_type == 2);
+  return add_primitive_from_mesh(
+      C, op, CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Circle"), 'Z', primitive_mesh, uv_map_id);
 }
 
 void MESH_OT_primitive_circle_add(wmOperatorType *ot)
@@ -286,7 +356,7 @@ void MESH_OT_primitive_circle_add(wmOperatorType *ot)
   ot->description = "Construct a circle mesh";
   ot->idname = "MESH_OT_primitive_circle_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = add_primitive_circle_exec;
   ot->poll = ED_operator_scene_editable;
 
@@ -295,63 +365,36 @@ void MESH_OT_primitive_circle_add(wmOperatorType *ot)
 
   /* props */
   RNA_def_int(ot->srna, "vertices", 32, 3, MESH_ADD_VERTS_MAXI, "Vertices", "", 3, 500);
-  blender::ed::object::add_unit_props_radius(ot);
+  ed::object::add_unit_props_radius(ot);
   RNA_def_enum(ot->srna, "fill_type", fill_type_items, 0, "Fill Type", "");
 
-  blender::ed::object::add_mesh_props(ot);
-  blender::ed::object::add_generic_props(ot, true);
+  ed::object::add_mesh_props(ot);
+  ed::object::add_generic_props(ot, true);
 }
 
-static int add_primitive_cylinder_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus add_primitive_cylinder_exec(bContext *C, wmOperator *op)
 {
-  MakePrimitiveData creation_data;
-  Object *obedit;
-  BMEditMesh *em;
-  float loc[3], rot[3], scale[3];
-  bool enter_editmode;
-  ushort local_view_bits;
-  const int end_fill_type = RNA_enum_get(op->ptr, "end_fill_type");
-  const bool cap_end = (end_fill_type != 0);
-  const bool cap_tri = (end_fill_type == 2);
-  const bool calc_uvs = RNA_boolean_get(op->ptr, "calc_uvs");
-
   WM_operator_view3d_unit_defaults(C, op);
-  blender::ed::object::add_generic_get_opts(
-      C, op, 'Z', loc, rot, scale, &enter_editmode, &local_view_bits, nullptr);
-  obedit = make_prim_init(C,
-                          CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Cylinder"),
-                          loc,
-                          rot,
-                          scale,
-                          local_view_bits,
-                          &creation_data);
-  em = BKE_editmesh_from_object(obedit);
-
-  if (calc_uvs) {
-    ED_mesh_uv_ensure(static_cast<Mesh *>(obedit->data), nullptr);
-  }
-
-  if (!EDBM_op_call_and_selectf(em,
-                                op,
-                                "verts.out",
-                                false,
-                                "create_cone segments=%i radius1=%f radius2=%f cap_ends=%b "
-                                "cap_tris=%b depth=%f matrix=%m4 calc_uvs=%b",
-                                RNA_int_get(op->ptr, "vertices"),
-                                RNA_float_get(op->ptr, "radius"),
-                                RNA_float_get(op->ptr, "radius"),
-                                cap_end,
-                                cap_tri,
-                                RNA_float_get(op->ptr, "depth"),
-                                creation_data.mat,
-                                calc_uvs))
-  {
-    return OPERATOR_CANCELLED;
-  }
-
-  make_prim_finish(C, obedit, &creation_data, enter_editmode);
-
-  return OPERATOR_FINISHED;
+  const float radius = RNA_float_get(op->ptr, "radius");
+  const int side_segments = 1;
+  const int fill_segments = 1;
+  geometry::ConeAttributeOutputs attributes;
+  attributes.uv_map_id = add_primitive_uv_map(C, op);
+  Mesh *primitive_mesh = geometry::create_cylinder_or_cone_mesh(
+      radius,
+      radius,
+      RNA_float_get(op->ptr, "depth"),
+      RNA_int_get(op->ptr, "vertices"),
+      side_segments,
+      fill_segments,
+      geometry::ConeFillType(RNA_enum_get(op->ptr, "end_fill_type")),
+      attributes);
+  return add_primitive_from_mesh(C,
+                                 op,
+                                 CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Cylinder"),
+                                 'Z',
+                                 primitive_mesh,
+                                 attributes.uv_map_id);
 }
 
 void MESH_OT_primitive_cylinder_add(wmOperatorType *ot)
@@ -361,7 +404,7 @@ void MESH_OT_primitive_cylinder_add(wmOperatorType *ot)
   ot->description = "Construct a cylinder mesh";
   ot->idname = "MESH_OT_primitive_cylinder_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = add_primitive_cylinder_exec;
   ot->poll = ED_operator_scene_editable;
 
@@ -370,65 +413,39 @@ void MESH_OT_primitive_cylinder_add(wmOperatorType *ot)
 
   /* props */
   RNA_def_int(ot->srna, "vertices", 32, 3, MESH_ADD_VERTS_MAXI, "Vertices", "", 3, 500);
-  blender::ed::object::add_unit_props_radius(ot);
+  ed::object::add_unit_props_radius(ot);
   RNA_def_float_distance(
       ot->srna, "depth", 2.0f, 0.0, OBJECT_ADD_SIZE_MAXF, "Depth", "", 0.001, 100.00);
   RNA_def_enum(ot->srna, "end_fill_type", fill_type_items, 1, "Cap Fill Type", "");
 
-  blender::ed::object::add_mesh_props(ot);
-  blender::ed::object::add_generic_props(ot, true);
+  ed::object::add_mesh_props(ot);
+  ed::object::add_generic_props(ot, true);
 }
 
-static int add_primitive_cone_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus add_primitive_cone_exec(bContext *C, wmOperator *op)
 {
-  MakePrimitiveData creation_data;
-  Object *obedit;
-  BMEditMesh *em;
-  float loc[3], rot[3], scale[3];
-  bool enter_editmode;
-  ushort local_view_bits;
-  const int end_fill_type = RNA_enum_get(op->ptr, "end_fill_type");
-  const bool cap_end = (end_fill_type != 0);
-  const bool cap_tri = (end_fill_type == 2);
-  const bool calc_uvs = RNA_boolean_get(op->ptr, "calc_uvs");
-
   WM_operator_view3d_unit_defaults(C, op);
-  blender::ed::object::add_generic_get_opts(
-      C, op, 'Z', loc, rot, scale, &enter_editmode, &local_view_bits, nullptr);
-  obedit = make_prim_init(C,
-                          CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Cone"),
-                          loc,
-                          rot,
-                          scale,
-                          local_view_bits,
-                          &creation_data);
-  em = BKE_editmesh_from_object(obedit);
-
-  if (calc_uvs) {
-    ED_mesh_uv_ensure(static_cast<Mesh *>(obedit->data), nullptr);
-  }
-
-  if (!EDBM_op_call_and_selectf(em,
-                                op,
-                                "verts.out",
-                                false,
-                                "create_cone segments=%i radius1=%f radius2=%f cap_ends=%b "
-                                "cap_tris=%b depth=%f matrix=%m4 calc_uvs=%b",
-                                RNA_int_get(op->ptr, "vertices"),
-                                RNA_float_get(op->ptr, "radius1"),
-                                RNA_float_get(op->ptr, "radius2"),
-                                cap_end,
-                                cap_tri,
-                                RNA_float_get(op->ptr, "depth"),
-                                creation_data.mat,
-                                calc_uvs))
-  {
-    return OPERATOR_CANCELLED;
-  }
-
-  make_prim_finish(C, obedit, &creation_data, enter_editmode);
-
-  return OPERATOR_FINISHED;
+  const int side_segments = 1;
+  const int fill_segments = 1;
+  geometry::ConeAttributeOutputs attributes;
+  attributes.uv_map_id = add_primitive_uv_map(C, op);
+  /* The operator's "radius1" is the bottom radius,
+   * `create_cylinder_or_cone_mesh` takes the top radius first. */
+  Mesh *primitive_mesh = geometry::create_cylinder_or_cone_mesh(
+      RNA_float_get(op->ptr, "radius2"),
+      RNA_float_get(op->ptr, "radius1"),
+      RNA_float_get(op->ptr, "depth"),
+      RNA_int_get(op->ptr, "vertices"),
+      side_segments,
+      fill_segments,
+      geometry::ConeFillType(RNA_enum_get(op->ptr, "end_fill_type")),
+      attributes);
+  return add_primitive_from_mesh(C,
+                                 op,
+                                 CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Cone"),
+                                 'Z',
+                                 primitive_mesh,
+                                 attributes.uv_map_id);
 }
 
 void MESH_OT_primitive_cone_add(wmOperatorType *ot)
@@ -438,7 +455,7 @@ void MESH_OT_primitive_cone_add(wmOperatorType *ot)
   ot->description = "Construct a conic mesh";
   ot->idname = "MESH_OT_primitive_cone_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = add_primitive_cone_exec;
   ot->poll = ED_operator_scene_editable;
 
@@ -455,54 +472,22 @@ void MESH_OT_primitive_cone_add(wmOperatorType *ot)
       ot->srna, "depth", 2.0f, 0.0, OBJECT_ADD_SIZE_MAXF, "Depth", "", 0.001, 100.00);
   RNA_def_enum(ot->srna, "end_fill_type", fill_type_items, 1, "Base Fill Type", "");
 
-  blender::ed::object::add_mesh_props(ot);
-  blender::ed::object::add_generic_props(ot, true);
+  ed::object::add_mesh_props(ot);
+  ed::object::add_generic_props(ot, true);
 }
 
-static int add_primitive_grid_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus add_primitive_grid_exec(bContext *C, wmOperator *op)
 {
-  MakePrimitiveData creation_data;
-  Object *obedit;
-  BMEditMesh *em;
-  float loc[3], rot[3];
-  bool enter_editmode;
-  ushort local_view_bits;
-  const bool calc_uvs = RNA_boolean_get(op->ptr, "calc_uvs");
-
   WM_operator_view3d_unit_defaults(C, op);
-  blender::ed::object::add_generic_get_opts(
-      C, op, 'Z', loc, rot, nullptr, &enter_editmode, &local_view_bits, nullptr);
-  obedit = make_prim_init(C,
-                          CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Grid"),
-                          loc,
-                          rot,
-                          nullptr,
-                          local_view_bits,
-                          &creation_data);
-  em = BKE_editmesh_from_object(obedit);
-
-  if (calc_uvs) {
-    ED_mesh_uv_ensure(static_cast<Mesh *>(obedit->data), nullptr);
-  }
-
-  if (!EDBM_op_call_and_selectf(
-          em,
-          op,
-          "verts.out",
-          false,
-          "create_grid x_segments=%i y_segments=%i size=%f matrix=%m4 calc_uvs=%b",
-          RNA_int_get(op->ptr, "x_subdivisions"),
-          RNA_int_get(op->ptr, "y_subdivisions"),
-          RNA_float_get(op->ptr, "size") / 2.0f,
-          creation_data.mat,
-          calc_uvs))
-  {
-    return OPERATOR_CANCELLED;
-  }
-
-  make_prim_finish(C, obedit, &creation_data, enter_editmode);
-
-  return OPERATOR_FINISHED;
+  const float size = RNA_float_get(op->ptr, "size");
+  const std::optional<std::string> uv_map_id = add_primitive_uv_map(C, op);
+  Mesh *primitive_mesh = geometry::create_grid_mesh(RNA_int_get(op->ptr, "x_subdivisions") + 1,
+                                                    RNA_int_get(op->ptr, "y_subdivisions") + 1,
+                                                    size,
+                                                    size,
+                                                    uv_map_id);
+  return add_primitive_from_mesh(
+      C, op, CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Grid"), 'Z', primitive_mesh, uv_map_id);
 }
 
 void MESH_OT_primitive_grid_add(wmOperatorType *ot)
@@ -512,7 +497,7 @@ void MESH_OT_primitive_grid_add(wmOperatorType *ot)
   ot->description = "Construct a subdivided plane mesh";
   ot->idname = "MESH_OT_primitive_grid_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = add_primitive_grid_exec;
   ot->poll = ED_operator_scene_editable;
 
@@ -527,56 +512,20 @@ void MESH_OT_primitive_grid_add(wmOperatorType *ot)
   RNA_def_int(
       ot->srna, "y_subdivisions", 10, 1, MESH_ADD_VERTS_MAXI, "Y Subdivisions", "", 1, 1000);
 
-  blender::ed::object::add_unit_props_size(ot);
-  blender::ed::object::add_mesh_props(ot);
-  blender::ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_size(ot);
+  ed::object::add_mesh_props(ot);
+  ed::object::add_generic_props(ot, true);
 }
 
-static int add_primitive_monkey_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus add_primitive_monkey_exec(bContext *C, wmOperator *op)
 {
-  MakePrimitiveData creation_data;
-  Object *obedit;
-  BMEditMesh *em;
-  float loc[3], rot[3];
-  float dia;
-  bool enter_editmode;
-  ushort local_view_bits;
-  const bool calc_uvs = RNA_boolean_get(op->ptr, "calc_uvs");
-
   WM_operator_view3d_unit_defaults(C, op);
-  blender::ed::object::add_generic_get_opts(
-      C, op, 'Y', loc, rot, nullptr, &enter_editmode, &local_view_bits, nullptr);
-
-  obedit = make_prim_init(C,
-                          CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Suzanne"),
-                          loc,
-                          rot,
-                          nullptr,
-                          local_view_bits,
-                          &creation_data);
-  dia = RNA_float_get(op->ptr, "size") / 2.0f;
-  mul_mat3_m4_fl(creation_data.mat, dia);
-
-  em = BKE_editmesh_from_object(obedit);
-
-  if (calc_uvs) {
-    ED_mesh_uv_ensure(static_cast<Mesh *>(obedit->data), nullptr);
-  }
-
-  if (!EDBM_op_call_and_selectf(em,
-                                op,
-                                "verts.out",
-                                false,
-                                "create_monkey matrix=%m4 calc_uvs=%b",
-                                creation_data.mat,
-                                calc_uvs))
-  {
-    return OPERATOR_CANCELLED;
-  }
-
-  make_prim_finish(C, obedit, &creation_data, enter_editmode);
-
-  return OPERATOR_FINISHED;
+  const float dia = RNA_float_get(op->ptr, "size") / 2.0f;
+  const std::optional<std::string> uv_map_id = add_primitive_uv_map(C, op);
+  Mesh *primitive_mesh = geometry::create_mesh_from_bmesh_operator(
+      uv_map_id, math::from_scale<float4x4>(float3(dia)), "create_monkey");
+  return add_primitive_from_mesh(
+      C, op, CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Suzanne"), 'Y', primitive_mesh, uv_map_id);
 }
 
 void MESH_OT_primitive_monkey_add(wmOperatorType *ot)
@@ -586,7 +535,7 @@ void MESH_OT_primitive_monkey_add(wmOperatorType *ot)
   ot->description = "Construct a Suzanne mesh";
   ot->idname = "MESH_OT_primitive_monkey_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = add_primitive_monkey_exec;
   ot->poll = ED_operator_scene_editable;
 
@@ -594,55 +543,77 @@ void MESH_OT_primitive_monkey_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  blender::ed::object::add_unit_props_size(ot);
-  blender::ed::object::add_mesh_props(ot);
-  blender::ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_size(ot);
+  ed::object::add_mesh_props(ot);
+  ed::object::add_generic_props(ot, true);
 }
 
-static int add_primitive_uvsphere_exec(bContext *C, wmOperator *op)
+static const EnumPropertyItem quadsphere_method_items[] = {
+    {QUADSPHERE_METHOD_EQUI_ANGULAR_EVEN_AREA,
+     "EVEN_AREA",
+     0,
+     "Even Area",
+     "Distribute the area evenly between faces"},
+    {QUADSPHERE_METHOD_EQUI_ANGULAR,
+     "EVEN_ANGLE",
+     0,
+     "Even Angle",
+     "Distribute vertices at an even angle, spacing each axis as an exact circle"},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
+static wmOperatorStatus add_primitive_quadsphere_exec(bContext *C, wmOperator *op)
 {
-  MakePrimitiveData creation_data;
-  Object *obedit;
-  BMEditMesh *em;
-  float loc[3], rot[3], scale[3];
-  bool enter_editmode;
-  ushort local_view_bits;
-  const bool calc_uvs = RNA_boolean_get(op->ptr, "calc_uvs");
-
   WM_operator_view3d_unit_defaults(C, op);
-  blender::ed::object::add_generic_get_opts(
-      C, op, 'Z', loc, rot, scale, &enter_editmode, &local_view_bits, nullptr);
-  obedit = make_prim_init(C,
-                          CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Sphere"),
-                          loc,
-                          rot,
-                          scale,
-                          local_view_bits,
-                          &creation_data);
-  em = BKE_editmesh_from_object(obedit);
+  const std::optional<std::string> uv_map_id = add_primitive_uv_map(C, op);
+  Mesh *primitive_mesh = geometry::create_mesh_from_bmesh_operator(
+      uv_map_id,
+      float4x4::identity(),
+      "create_quadsphere segments=%i method=%i radius=%f",
+      RNA_int_get(op->ptr, "segments"),
+      RNA_enum_get(op->ptr, "method"),
+      RNA_float_get(op->ptr, "radius"));
+  return add_primitive_from_mesh(
+      C, op, CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Quadsphere"), 'Z', primitive_mesh, uv_map_id);
+}
 
-  if (calc_uvs) {
-    ED_mesh_uv_ensure(static_cast<Mesh *>(obedit->data), nullptr);
-  }
+void MESH_OT_primitive_quad_sphere_add(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "Add Quad Sphere";
+  ot->description =
+      "Construct a spherical mesh from a subdivided cube, consisting entirely of four-sided faces";
+  ot->idname = "MESH_OT_primitive_quad_sphere_add";
+  /* API callbacks. */
+  ot->exec = add_primitive_quadsphere_exec;
+  ot->poll = ED_operator_scene_editable;
 
-  if (!EDBM_op_call_and_selectf(
-          em,
-          op,
-          "verts.out",
-          false,
-          "create_uvsphere u_segments=%i v_segments=%i radius=%f matrix=%m4 calc_uvs=%b",
-          RNA_int_get(op->ptr, "segments"),
-          RNA_int_get(op->ptr, "ring_count"),
-          RNA_float_get(op->ptr, "radius"),
-          creation_data.mat,
-          calc_uvs))
-  {
-    return OPERATOR_CANCELLED;
-  }
+  /* flags */
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  make_prim_finish(C, obedit, &creation_data, enter_editmode);
+  /* props */
+  RNA_def_int(ot->srna, "segments", 4, 1, 500, "Segments", "", 1, 200);
+  RNA_def_enum(ot->srna,
+               "method",
+               quadsphere_method_items,
+               QUADSPHERE_METHOD_EQUI_ANGULAR_EVEN_AREA,
+               "Method",
+               "Mapping from the cube onto the sphere");
+  ed::object::add_unit_props_radius(ot);
+  ed::object::add_mesh_props(ot);
+  ed::object::add_generic_props(ot, true);
+}
 
-  return OPERATOR_FINISHED;
+static wmOperatorStatus add_primitive_uvsphere_exec(bContext *C, wmOperator *op)
+{
+  WM_operator_view3d_unit_defaults(C, op);
+  const std::optional<std::string> uv_map_id = add_primitive_uv_map(C, op);
+  Mesh *primitive_mesh = geometry::create_uv_sphere_mesh(RNA_float_get(op->ptr, "radius"),
+                                                         RNA_int_get(op->ptr, "segments"),
+                                                         RNA_int_get(op->ptr, "ring_count"),
+                                                         uv_map_id);
+  return add_primitive_from_mesh(
+      C, op, CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Sphere"), 'Z', primitive_mesh, uv_map_id);
 }
 
 void MESH_OT_primitive_uv_sphere_add(wmOperatorType *ot)
@@ -654,7 +625,7 @@ void MESH_OT_primitive_uv_sphere_add(wmOperatorType *ot)
       "bottom";
   ot->idname = "MESH_OT_primitive_uv_sphere_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = add_primitive_uvsphere_exec;
   ot->poll = ED_operator_scene_editable;
 
@@ -665,54 +636,19 @@ void MESH_OT_primitive_uv_sphere_add(wmOperatorType *ot)
   RNA_def_int(ot->srna, "segments", 32, 3, MESH_ADD_VERTS_MAXI / 100, "Segments", "", 3, 500);
   RNA_def_int(ot->srna, "ring_count", 16, 3, MESH_ADD_VERTS_MAXI / 100, "Rings", "", 3, 500);
 
-  blender::ed::object::add_unit_props_radius(ot);
-  blender::ed::object::add_mesh_props(ot);
-  blender::ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_radius(ot);
+  ed::object::add_mesh_props(ot);
+  ed::object::add_generic_props(ot, true);
 }
 
-static int add_primitive_icosphere_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus add_primitive_icosphere_exec(bContext *C, wmOperator *op)
 {
-  MakePrimitiveData creation_data;
-  Object *obedit;
-  BMEditMesh *em;
-  float loc[3], rot[3], scale[3];
-  bool enter_editmode;
-  ushort local_view_bits;
-  const bool calc_uvs = RNA_boolean_get(op->ptr, "calc_uvs");
-
   WM_operator_view3d_unit_defaults(C, op);
-  blender::ed::object::add_generic_get_opts(
-      C, op, 'Z', loc, rot, scale, &enter_editmode, &local_view_bits, nullptr);
-  obedit = make_prim_init(C,
-                          CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Icosphere"),
-                          loc,
-                          rot,
-                          scale,
-                          local_view_bits,
-                          &creation_data);
-  em = BKE_editmesh_from_object(obedit);
-
-  if (calc_uvs) {
-    ED_mesh_uv_ensure(static_cast<Mesh *>(obedit->data), nullptr);
-  }
-
-  if (!EDBM_op_call_and_selectf(
-          em,
-          op,
-          "verts.out",
-          false,
-          "create_icosphere subdivisions=%i radius=%f matrix=%m4 calc_uvs=%b",
-          RNA_int_get(op->ptr, "subdivisions"),
-          RNA_float_get(op->ptr, "radius"),
-          creation_data.mat,
-          calc_uvs))
-  {
-    return OPERATOR_CANCELLED;
-  }
-
-  make_prim_finish(C, obedit, &creation_data, enter_editmode);
-
-  return OPERATOR_FINISHED;
+  const std::optional<std::string> uv_map_id = add_primitive_uv_map(C, op);
+  Mesh *primitive_mesh = geometry::create_ico_sphere_mesh(
+      RNA_int_get(op->ptr, "subdivisions"), RNA_float_get(op->ptr, "radius"), uv_map_id);
+  return add_primitive_from_mesh(
+      C, op, CTX_DATA_(BLT_I18NCONTEXT_ID_MESH, "Icosphere"), 'Z', primitive_mesh, uv_map_id);
 }
 
 void MESH_OT_primitive_ico_sphere_add(wmOperatorType *ot)
@@ -722,7 +658,7 @@ void MESH_OT_primitive_ico_sphere_add(wmOperatorType *ot)
   ot->description = "Construct a spherical mesh that consists of equally sized triangles";
   ot->idname = "MESH_OT_primitive_ico_sphere_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = add_primitive_icosphere_exec;
   ot->poll = ED_operator_scene_editable;
 
@@ -732,7 +668,9 @@ void MESH_OT_primitive_ico_sphere_add(wmOperatorType *ot)
   /* props */
   RNA_def_int(ot->srna, "subdivisions", 2, 1, 10, "Subdivisions", "", 1, 8);
 
-  blender::ed::object::add_unit_props_radius(ot);
-  blender::ed::object::add_mesh_props(ot);
-  blender::ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_radius(ot);
+  ed::object::add_mesh_props(ot);
+  ed::object::add_generic_props(ot, true);
 }
+
+}  // namespace blender

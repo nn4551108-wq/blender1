@@ -60,8 +60,10 @@ class INFO_MT_info(Menu):
         # layout.operator("info.report_replay")
         # layout.separator()
 
-        layout.operator("info.report_delete", text="Delete")
-        layout.operator("info.report_copy", text="Copy")
+        layout.operator("info.report_copy", text="Copy", icon='COPYDOWN')
+
+        layout.separator()
+        layout.operator("info.report_delete", text="Delete", icon='X')
 
 
 class INFO_MT_area(Menu):
@@ -80,8 +82,11 @@ class INFO_MT_area(Menu):
 
         layout.separator()
 
-        layout.operator("screen.screen_full_area")
-        layout.operator("screen.screen_full_area", text="Toggle Fullscreen Area").use_hide_panels = True
+        if context.screen.show_fullscreen:
+            layout.operator("screen.screen_full_area", text="Restore Areas")
+        else:
+            layout.operator("screen.screen_full_area", text="Maximize Area")
+        layout.operator("screen.screen_full_area", text="Focus Mode").use_hide_panels = True
         layout.operator("screen.area_dupli")
 
         layout.separator()
@@ -95,8 +100,9 @@ class INFO_MT_context_menu(Menu):
     def draw(self, _context):
         layout = self.layout
 
-        layout.operator("info.report_copy", text="Copy")
-        layout.operator("info.report_delete", text="Delete")
+        layout.operator("info.report_copy", text="Copy", icon='COPYDOWN')
+        layout.separator()
+        layout.operator("info.report_delete", text="Delete", icon='X')
 
 
 classes = (

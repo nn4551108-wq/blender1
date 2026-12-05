@@ -13,13 +13,14 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "BLI_vector.hh"
+
 #include "GPU_batch.hh"
 
 #include "gl_index_buffer.hh"
 #include "gl_vertex_buffer.hh"
 
-namespace blender {
-namespace gpu {
+namespace blender::gpu {
 
 class GLContext;
 class GLShaderInterface;
@@ -44,19 +45,16 @@ class GLVaoCache {
   int base_instance_ = 0;
 
   bool is_dynamic_vao_count = false;
-  union {
-    /** Static handle count */
-    struct {
-      const GLShaderInterface *interfaces[GPU_VAO_STATIC_LEN];
-      GLuint vao_ids[GPU_VAO_STATIC_LEN];
-    } static_vaos;
-    /** Dynamic handle count */
-    struct {
-      uint count;
-      const GLShaderInterface **interfaces;
-      GLuint *vao_ids;
-    } dynamic_vaos;
-  };
+  /** Static handle count */
+  struct {
+    const GLShaderInterface *interfaces[GPU_VAO_STATIC_LEN];
+    GLuint vao_ids[GPU_VAO_STATIC_LEN];
+  } static_vaos;
+  /** Dynamic handle count, used instead of the static handles once those are full. */
+  struct {
+    Vector<const GLShaderInterface *, 0> interfaces;
+    Vector<GLuint, 0> vao_ids;
+  } dynamic_vaos;
 
  public:
   GLVaoCache();
@@ -77,6 +75,10 @@ class GLVaoCache {
 
  private:
   void init();
+  /** The interfaces of the static or dynamic handles, depending on which are used. */
+  MutableSpan<const GLShaderInterface *> interfaces_get();
+  /** The VAO ids of the static or dynamic handles, depending on which are used. */
+  MutableSpan<GLuint> vao_ids_get();
   /**
    * The #GLVaoCache object is only valid for one #GLContext.
    * Reset the cache if trying to draw in another context;.
@@ -91,8 +93,8 @@ class GLBatch : public Batch {
 
  public:
   void draw(int v_first, int v_count, int i_first, int i_count) override;
-  void draw_indirect(GPUStorageBuf *indirect_buf, intptr_t offset) override;
-  void multi_draw_indirect(GPUStorageBuf *indirect_buf,
+  void draw_indirect(StorageBuf *indirect_buf, intptr_t offset) override;
+  void multi_draw_indirect(StorageBuf *indirect_buf,
                            int count,
                            intptr_t offset,
                            intptr_t stride) override;
@@ -108,13 +110,8 @@ class GLBatch : public Batch {
   {
     return static_cast<GLVertBuf *>(verts[index]);
   }
-  GLVertBuf *inst_(const int index) const
-  {
-    return static_cast<GLVertBuf *>(inst[index]);
-  }
 
   MEM_CXX_CLASS_ALLOC_FUNCS("GLBatch");
 };
 
-}  // namespace gpu
-}  // namespace blender
+}  // namespace blender::gpu

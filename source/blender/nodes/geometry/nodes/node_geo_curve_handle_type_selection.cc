@@ -4,7 +4,7 @@
 
 #include "BKE_curves.hh"
 
-#include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
 #include "node_geometry_util.hh"
@@ -15,18 +15,18 @@ NODE_STORAGE_FUNCS(NodeGeometryCurveSelectHandles)
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_output<decl::Bool>("Selection").field_source();
+  b.add_output<decl::Bool>("Selection"_ustr).structure_type(StructureType::Field);
 }
 
-static void node_layout(uiLayout *layout, bContext * /*C*/, PointerRNA *ptr)
+static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  uiItemR(layout, ptr, "mode", UI_ITEM_R_EXPAND, nullptr, ICON_NONE);
-  uiItemR(layout, ptr, "handle_type", UI_ITEM_NONE, "", ICON_NONE);
+  layout.prop(ptr, "mode", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
+  layout.prop(ptr, "handle_type", UI_ITEM_NONE, "", ICON_NONE);
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryCurveSelectHandles *data = MEM_cnew<NodeGeometryCurveSelectHandles>(__func__);
+  NodeGeometryCurveSelectHandles *data = MEM_new<NodeGeometryCurveSelectHandles>(__func__);
 
   data->handle_type = GEO_NODE_CURVE_HANDLE_AUTO;
   data->mode = GEO_NODE_CURVE_HANDLE_LEFT | GEO_NODE_CURVE_HANDLE_RIGHT;
@@ -83,7 +83,6 @@ class HandleTypeFieldInput final : public bke::CurvesFieldInput {
         type_(type),
         mode_(mode)
   {
-    category_ = Category::Generated;
   }
 
   GVArray get_varray_for_context(const bke::CurvesGeometry &curves,
@@ -95,22 +94,15 @@ class HandleTypeFieldInput final : public bke::CurvesFieldInput {
     }
     Array<bool> selection(mask.min_array_size());
     select_by_handle_type(curves, type_, mode_, selection);
-    return VArray<bool>::ForContainer(std::move(selection));
+    return VArray<bool>::from_container(std::move(selection));
   }
 
-  uint64_t hash() const final
+  void hash_unique(UniqueHashBytes &hash, fn::FieldHashDeep & /*deep_hash_cache*/) const override
   {
-    return get_default_hash(int(mode_), int(type_));
-  }
-
-  bool is_equal_to(const fn::FieldNode &other) const final
-  {
-    if (const HandleTypeFieldInput *other_handle_selection =
-            dynamic_cast<const HandleTypeFieldInput *>(&other))
-    {
-      return mode_ == other_handle_selection->mode_ && type_ == other_handle_selection->type_;
-    }
-    return false;
+    static constexpr int8_t id = 0;
+    hash.add(&id);
+    hash.add(type_);
+    hash.add(mode_);
   }
 
   std::optional<AttrDomain> preferred_domain(const bke::CurvesGeometry & /*curves*/) const final
@@ -126,26 +118,31 @@ static void node_geo_exec(GeoNodeExecParams params)
       (GeometryNodeCurveHandleType)storage.handle_type);
   const GeometryNodeCurveHandleMode mode = (GeometryNodeCurveHandleMode)storage.mode;
 
-  Field<bool> selection_field{std::make_shared<HandleTypeFieldInput>(handle_type, mode)};
-  params.set_output("Selection", std::move(selection_field));
+  Field<bool> selection_field = Field<bool>::from_input<HandleTypeFieldInput>(handle_type, mode);
+  params.set_output("Selection"_ustr, std::move(selection_field));
 }
 
 static void node_register()
 {
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
   geo_node_type_base(
-      &ntype, GEO_NODE_CURVE_HANDLE_TYPE_SELECTION, "Handle Type Selection", NODE_CLASS_INPUT);
+      &ntype, "GeometryNodeCurveHandleTypeSelection"_ustr, GEO_NODE_CURVE_HANDLE_TYPE_SELECTION);
+  ntype.ui_name = "Handle Type Selection";
+  ntype.ui_description = "Provide a selection based on the handle types of Bézier control points";
+  ntype.enum_name_legacy = "CURVE_HANDLE_TYPE_SELECTION";
+  ntype.nclass = NODE_CLASS_INPUT;
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.initfunc = node_init;
-  node_type_storage(&ntype,
-                    "NodeGeometryCurveSelectHandles",
-                    node_free_standard_storage,
-                    node_copy_standard_storage);
+  ntype.default_width = bke::NodeWidth::_160;
+  bke::node_type_storage(ntype,
+                         "NodeGeometryCurveSelectHandles",
+                         node_free_standard_storage<NodeGeometryCurveSelectHandles>,
+                         node_copy_standard_storage<NodeGeometryCurveSelectHandles>);
   ntype.draw_buttons = node_layout;
 
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)
 

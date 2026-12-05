@@ -35,8 +35,8 @@
 #include <fcntl.h>
 
 #ifdef WIN32
-#  include "BLI_string_utf8.h"
-#  include "BLI_winstuff.h"
+#  include "BLI_string_utf8.hh"
+#  include "BLI_winstuff.hh"
 #  include "utfconv.hh"
 #  include <ShObjIdl.h>
 #  include <direct.h>
@@ -51,12 +51,14 @@
 /* lib includes */
 #include "MEM_guardedalloc.h"
 
-#include "BLI_fileops.h"
-#include "BLI_linklist.h"
-#include "BLI_path_util.h"
-#include "BLI_string.h"
-#include "BLI_threads.h"
-#include "BLI_utildefines.h"
+#include "BLI_fileops.hh"
+#include "BLI_linklist.hh"
+#include "BLI_path_utils.hh"
+#include "BLI_string.hh"
+#include "BLI_threads.hh"
+#include "BLI_utildefines.hh"
+
+namespace blender {
 
 /* NOTE: The implementation for Apple lives in storage_apple.mm. */
 #if !defined(__APPLE__)
@@ -74,38 +76,49 @@ bool BLI_change_working_dir(const char *dir)
   }
   return _wchdir(wdir) == 0;
 #  else
-  int result = chdir(dir);
-  if (result == 0) {
-    BLI_setenv("PWD", dir);
-  }
-  return result == 0;
+  return chdir(dir) == 0;
 #  endif
 }
 
-char *BLI_current_working_dir(char *dir, const size_t maxncpy)
+char *BLI_current_working_dir(MutableCStr dir)
 {
 #  if defined(WIN32)
   wchar_t path[MAX_PATH];
   if (_wgetcwd(path, MAX_PATH)) {
-    if (BLI_strncpy_wchar_as_utf8(dir, path, maxncpy) != maxncpy) {
-      return dir;
+    if (BLI_strncpy_wchar_as_utf8(dir, path) != dir.size()) {
+      return dir.data();
     }
   }
-  return NULL;
+  return nullptr;
 #  else
-  const char *pwd = BLI_getenv("PWD");
-  if (pwd) {
-    size_t srclen = BLI_strnlen(pwd, maxncpy);
-    if (srclen != maxncpy) {
-      memcpy(dir, pwd, srclen + 1);
-      return dir;
-    }
-    return nullptr;
-  }
-  return getcwd(dir, maxncpy);
+  return getcwd(dir.data(), dir.size());
 #  endif
 }
 #endif /* !defined (__APPLE__) */
+
+const char *BLI_dir_home()
+{
+  const char *home_dir;
+
+#ifdef WIN32
+  home_dir = BLI_getenv("userprofile");
+#else
+  /* Return the users home directory with a fallback when the environment variable isn't set.
+   * Failure to access `$HOME` is rare but possible, see: #2931.
+   *
+   * Any errors accessing home is likely caused by a broken/unsupported configuration,
+   * nevertheless, failing to null check would crash which makes the error difficult
+   * for users troubleshoot. */
+  home_dir = BLI_getenv("HOME");
+  if (home_dir == nullptr) {
+    if (const passwd *pwuser = getpwuid(getuid())) {
+      home_dir = pwuser->pw_dir;
+    }
+  }
+#endif
+
+  return home_dir;
+}
 
 double BLI_dir_free_space(const char *dir)
 {
@@ -291,27 +304,26 @@ eFileAttributes BLI_file_attributes(const char *path)
 }
 #endif
 
-/* Return alias/shortcut file target. Apple version is defined in storage_apple.mm */
-#ifndef __APPLE__
+#ifndef __APPLE__ /* Apple version is defined in `storage_apple.mm`. */
 bool BLI_file_alias_target(const char *filepath,
                            /* This parameter can only be `const` on Linux since
                             * redirection is not supported there.
                             * NOLINTNEXTLINE: readability-non-const-parameter. */
-                           char r_targetpath[/*FILE_MAXDIR*/])
+                           char r_targetpath[FILE_MAXDIR])
 {
 #  ifdef WIN32
   if (!BLI_path_extension_check(filepath, ".lnk")) {
     return false;
   }
 
-  HRESULT hr = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+  HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   if (FAILED(hr)) {
     return false;
   }
 
-  IShellLinkW *Shortcut = NULL;
+  IShellLinkW *Shortcut = nullptr;
   hr = CoCreateInstance(
-      CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, IID_IShellLinkW, (LPVOID *)&Shortcut);
+      CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, (LPVOID *)&Shortcut);
 
   bool success = false;
   if (SUCCEEDED(hr)) {
@@ -325,7 +337,7 @@ bool BLI_file_alias_target(const char *filepath,
           hr = Shortcut->Resolve(0, SLR_NO_UI | SLR_UPDATE | SLR_NOSEARCH);
           if (SUCCEEDED(hr)) {
             wchar_t target_utf16[FILE_MAXDIR] = {0};
-            hr = Shortcut->GetPath(target_utf16, FILE_MAXDIR, NULL, 0);
+            hr = Shortcut->GetPath(target_utf16, FILE_MAXDIR, nullptr, 0);
             if (SUCCEEDED(hr)) {
               success = (conv_utf_16_to_8(target_utf16, r_targetpath, FILE_MAXDIR) == 0);
             }
@@ -347,7 +359,7 @@ bool BLI_file_alias_target(const char *filepath,
 }
 #endif
 
-int BLI_exists(const char *path)
+int BLI_file_stat_mode(const char *path)
 {
 #if defined(WIN32)
   BLI_stat_t st;
@@ -387,6 +399,18 @@ int BLI_exists(const char *path)
   }
 #endif
   return (st.st_mode);
+}
+
+bool BLI_exists(const char *path)
+{
+#ifdef WIN32
+  wchar_t *path_16 = alloc_utf16_from_8(path, 0);
+  const bool exists = (GetFileAttributesW(path_16) != INVALID_FILE_ATTRIBUTES);
+  free(path_16);
+  return exists;
+#else
+  return BLI_file_stat_mode(path) != 0;
+#endif
 }
 
 #ifdef WIN32
@@ -432,123 +456,97 @@ int BLI_stat(const char *path, struct stat *buffer)
 
 bool BLI_is_dir(const char *path)
 {
-  return S_ISDIR(BLI_exists(path));
+#ifdef WIN32
+  wchar_t *tmp_16 = alloc_utf16_from_8(path, 1);
+  const DWORD attr = GetFileAttributesW(tmp_16);
+  free(tmp_16);
+  return (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY));
+#else
+  return S_ISDIR(BLI_file_stat_mode(path));
+#endif
 }
 
 bool BLI_is_file(const char *path)
 {
-  const int mode = BLI_exists(path);
+#ifdef WIN32
+  wchar_t *tmp_16 = alloc_utf16_from_8(path, 1);
+  const DWORD attr = GetFileAttributesW(tmp_16);
+  free(tmp_16);
+  return (attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY));
+#else
+  const int mode = BLI_file_stat_mode(path);
   return (mode && !S_ISDIR(mode));
+#endif
 }
 
-/**
- * Use for both text and binary file reading.
- */
-void *BLI_file_read_data_as_mem_from_handle(FILE *fp,
-                                            bool read_size_exact,
-                                            size_t pad_bytes,
-                                            size_t *r_size)
+std::optional<Vector<char>> BLI_file_read_data_as_mem_from_handle(FILE *fp,
+                                                                  const bool read_size_exact,
+                                                                  const int64_t pad_bytes)
 {
+  /* NOTE: Used for both text and binary file reading. */
+
   BLI_stat_t st;
   if (BLI_fstat(fileno(fp), &st) == -1) {
-    return nullptr;
+    return std::nullopt;
   }
   if (S_ISDIR(st.st_mode)) {
-    return nullptr;
+    return std::nullopt;
   }
   if (BLI_fseek(fp, 0L, SEEK_END) == -1) {
-    return nullptr;
+    return std::nullopt;
   }
   /* Don't use the 'st_size' because it may be the symlink. */
   const long int filelen = BLI_ftell(fp);
   if (filelen == -1) {
-    return nullptr;
+    return std::nullopt;
   }
   if (BLI_fseek(fp, 0L, SEEK_SET) == -1) {
-    return nullptr;
+    return std::nullopt;
   }
 
-  void *mem = MEM_mallocN(filelen + pad_bytes, __func__);
-  if (mem == nullptr) {
-    return nullptr;
-  }
-
-  const long int filelen_read = fread(mem, 1, filelen, fp);
+  Vector<char> data;
+  data.reserve(filelen + pad_bytes);
+  data.resize(filelen);
+  const long int filelen_read = fread(data.data(), 1, filelen, fp);
   if ((filelen_read < 0) || ferror(fp)) {
-    MEM_freeN(mem);
-    return nullptr;
+    return std::nullopt;
   }
 
   if (read_size_exact) {
     if (filelen_read != filelen) {
-      MEM_freeN(mem);
-      return nullptr;
+      return std::nullopt;
     }
   }
   else {
-    if (filelen_read < filelen) {
-      mem = MEM_reallocN(mem, filelen_read + pad_bytes);
-      if (mem == nullptr) {
-        return nullptr;
-      }
-    }
+    /* Reading in text mode can return fewer bytes because of `CRNL` conversion on WIN32. */
+    data.resize(filelen_read);
   }
 
-  *r_size = filelen_read;
-
-  return mem;
+  return data;
 }
 
-void *BLI_file_read_text_as_mem(const char *filepath, size_t pad_bytes, size_t *r_size)
+std::optional<Vector<char>> BLI_file_read_text_as_mem(const char *filepath,
+                                                      const int64_t pad_bytes)
 {
   FILE *fp = BLI_fopen(filepath, "r");
-  void *mem = nullptr;
-  if (fp) {
-    mem = BLI_file_read_data_as_mem_from_handle(fp, false, pad_bytes, r_size);
-    fclose(fp);
+  if (!fp) {
+    return std::nullopt;
   }
-  return mem;
+  std::optional<Vector<char>> data = BLI_file_read_data_as_mem_from_handle(fp, false, pad_bytes);
+  fclose(fp);
+  return data;
 }
 
-void *BLI_file_read_binary_as_mem(const char *filepath, size_t pad_bytes, size_t *r_size)
+std::optional<Vector<char>> BLI_file_read_binary_as_mem(const char *filepath,
+                                                        const int64_t pad_bytes)
 {
   FILE *fp = BLI_fopen(filepath, "rb");
-  void *mem = nullptr;
-  if (fp) {
-    mem = BLI_file_read_data_as_mem_from_handle(fp, true, pad_bytes, r_size);
-    fclose(fp);
+  if (!fp) {
+    return std::nullopt;
   }
-  return mem;
-}
-
-void *BLI_file_read_text_as_mem_with_newline_as_nil(const char *filepath,
-                                                    bool trim_trailing_space,
-                                                    size_t pad_bytes,
-                                                    size_t *r_size)
-{
-  char *mem = static_cast<char *>(BLI_file_read_text_as_mem(filepath, pad_bytes, r_size));
-  if (mem != nullptr) {
-    char *mem_end = mem + *r_size;
-    if (pad_bytes != 0) {
-      *mem_end = '\0';
-    }
-    for (char *p = mem, *p_next; p != mem_end; p = p_next) {
-      p_next = static_cast<char *>(memchr(p, '\n', mem_end - p));
-      if (p_next != nullptr) {
-        if (trim_trailing_space) {
-          for (char *p_trim = p_next - 1; p_trim > p && ELEM(*p_trim, ' ', '\t'); p_trim--) {
-            *p_trim = '\0';
-          }
-        }
-        *p_next = '\0';
-        p_next++;
-      }
-      else {
-        p_next = mem_end;
-      }
-    }
-  }
-  return mem;
+  std::optional<Vector<char>> data = BLI_file_read_data_as_mem_from_handle(fp, true, pad_bytes);
+  fclose(fp);
+  return data;
 }
 
 LinkNode *BLI_file_read_as_lines(const char *filepath)
@@ -566,12 +564,12 @@ LinkNode *BLI_file_read_as_lines(const char *filepath)
   size = size_t(BLI_ftell(fp));
   BLI_fseek(fp, 0, SEEK_SET);
 
-  if (UNLIKELY(size == size_t(-1))) {
+  if (size == size_t(-1)) [[unlikely]] {
     fclose(fp);
     return nullptr;
   }
 
-  buf = MEM_cnew_array<char>(size, "file_as_lines");
+  buf = MEM_new_array_zeroed<char>(size, "file_as_lines");
   if (buf) {
     size_t i, last = 0;
 
@@ -589,7 +587,7 @@ LinkNode *BLI_file_read_as_lines(const char *filepath)
       }
     }
 
-    MEM_freeN(buf);
+    MEM_delete(buf);
   }
 
   fclose(fp);
@@ -613,3 +611,5 @@ bool BLI_file_older(const char *file1, const char *file2)
   }
   return (st1.st_mtime < st2.st_mtime);
 }
+
+}  // namespace blender

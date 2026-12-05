@@ -11,17 +11,16 @@ set(INC_SYS
 )
 
 set(SRC
-  clog.c
+  clog.cc
 
   CLG_log.h
 )
 
 set(LIB
   PRIVATE bf::intern::guardedalloc
-  PRIVATE bf::intern::atomic
 )
 
-# Disabled for makesdna/makesrna.
+# Disabled for `makesdna` & `makesrna`.
 add_definitions(-DWITH_CLOG_PTHREADS)
 
 blender_add_lib(bf_intern_clog "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")

@@ -23,6 +23,7 @@ For an editor to follow the tests:
 
 import os
 import sys
+import tempfile
 
 
 def create_parser():
@@ -133,11 +134,13 @@ def _process_test_id_fn(env, args, test_id):
         *(("--step-command-pre", args.step_command_pre) if args.step_command_pre else ()),
         *(("--step-command-post", args.step_command_post) if args.step_command_post else ()),
     )
-    callproc = subprocess.run(cmd, env=env)
+    # Separate user resources per test, as tests may write recent files and bookmarks.
+    with tempfile.TemporaryDirectory() as empty_user_dir:
+        callproc = subprocess.run(cmd, env={**env, "BLENDER_USER_RESOURCES": empty_user_dir})
     return test_id, callproc.returncode == 0
 
 
-def main():
+def run():
     directory = os.path.dirname(__file__)
     if "--list-tests" in sys.argv:
         list_tests(directory)
@@ -164,6 +167,8 @@ def main():
     env = os.environ.copy()
     env.update({
         "LSAN_OPTIONS": "exitcode=0",
+        # Don't use the desktop session bus, system preferences shouldn't influence test behavior.
+        "DBUS_SESSION_BUS_ADDRESS": "/dev/null",
     })
 
     # We could support multiple tests per Blender session.
@@ -187,6 +192,12 @@ def main():
     print(len(results), "tests,", results_fail, "failed")
     for test_id, ok in results:
         print("OK:  " if ok else "FAIL:", test_id)
+
+    return 0
+
+
+def main():
+    sys.exit(run())
 
 
 if __name__ == "__main__":

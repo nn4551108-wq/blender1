@@ -6,18 +6,20 @@
  * \ingroup modifiers
  */
 
-#include "BLI_utildefines.h"
+#include <cfloat>
 
-#include "BLI_listbase.h"
+#include "BLI_utildefines.hh"
+
+#include "BLI_listbase.hh"
 
 #include "BLT_translation.hh"
 
-#include "DNA_defaults.h"
 #include "DNA_mesh_types.h"
 #include "DNA_meshdata_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
 #include "DNA_screen_types.h"
+#include "DNA_texture_types.h"
 
 #include "BKE_customdata.hh"
 #include "BKE_deform.hh"
@@ -26,10 +28,11 @@
 #include "BKE_modifier.hh"
 #include "BKE_texture.h" /* Texture masking. */
 
-#include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
-#include "RNA_prototypes.h"
+#include "RNA_access.hh"
+#include "RNA_prototypes.hh"
 
 #include "DEG_depsgraph_build.hh"
 #include "DEG_depsgraph_query.hh"
@@ -39,6 +42,8 @@
 #include "MOD_ui_common.hh"
 #include "MOD_util.hh"
 #include "MOD_weightvg_util.hh"
+
+namespace blender {
 
 /**
  * This mixes the old weight with the new weight factor.
@@ -118,16 +123,13 @@ static float mix_weight(float weight, float weight2, char mix_mode)
  **************************************/
 static void init_data(ModifierData *md)
 {
-  WeightVGMixModifierData *wmd = (WeightVGMixModifierData *)md;
-
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(wmd, modifier));
-
-  MEMCPY_STRUCT_AFTER(wmd, DNA_struct_default_get(WeightVGMixModifierData), modifier);
+  WeightVGMixModifierData *wmd = reinterpret_cast<WeightVGMixModifierData *>(md);
+  INIT_DEFAULT_STRUCT_AFTER(wmd, modifier);
 }
 
 static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
 {
-  WeightVGMixModifierData *wmd = (WeightVGMixModifierData *)md;
+  WeightVGMixModifierData *wmd = reinterpret_cast<WeightVGMixModifierData *>(md);
 
   /* We need vertex groups! */
   r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
@@ -140,7 +142,7 @@ static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_
 
 static bool depends_on_time(Scene * /*scene*/, ModifierData *md)
 {
-  WeightVGMixModifierData *wmd = (WeightVGMixModifierData *)md;
+  WeightVGMixModifierData *wmd = reinterpret_cast<WeightVGMixModifierData *>(md);
 
   if (wmd->mask_texture) {
     return BKE_texture_dependsOnTime(wmd->mask_texture);
@@ -150,20 +152,22 @@ static bool depends_on_time(Scene * /*scene*/, ModifierData *md)
 
 static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  WeightVGMixModifierData *wmd = (WeightVGMixModifierData *)md;
+  WeightVGMixModifierData *wmd = reinterpret_cast<WeightVGMixModifierData *>(md);
 
-  walk(user_data, ob, (ID **)&wmd->mask_texture, IDWALK_CB_USER);
-  walk(user_data, ob, (ID **)&wmd->mask_tex_map_obj, IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&wmd->mask_texture), IDWALK_CB_USER);
+  walk(user_data, ob, reinterpret_cast<ID **>(&wmd->mask_tex_map_obj), IDWALK_CB_NOP);
 }
 
 static void foreach_tex_link(ModifierData *md, Object *ob, TexWalkFunc walk, void *user_data)
 {
-  walk(user_data, ob, md, "mask_texture");
+  PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_Modifier, md);
+  PropertyRNA *prop = RNA_struct_find_property(&ptr, "mask_texture");
+  walk(user_data, ob, md, &ptr, prop);
 }
 
 static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
 {
-  WeightVGMixModifierData *wmd = (WeightVGMixModifierData *)md;
+  WeightVGMixModifierData *wmd = reinterpret_cast<WeightVGMixModifierData *>(md);
   bool need_transform_relation = false;
 
   if (wmd->mask_texture != nullptr) {
@@ -186,7 +190,7 @@ static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphCont
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  WeightVGMixModifierData *wmd = (WeightVGMixModifierData *)md;
+  WeightVGMixModifierData *wmd = reinterpret_cast<WeightVGMixModifierData *>(md);
   /* If no vertex group, bypass. */
   return (wmd->defgrp_name_a[0] == '\0');
 }
@@ -195,7 +199,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 {
   BLI_assert(mesh != nullptr);
 
-  WeightVGMixModifierData *wmd = (WeightVGMixModifierData *)md;
+  WeightVGMixModifierData *wmd = reinterpret_cast<WeightVGMixModifierData *>(md);
 
   MDeformWeight **dw1, **tdw1, **dw2, **tdw2;
   float *org_w;
@@ -226,7 +230,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   /* Check if we can just return the original mesh.
    * Must have verts and therefore verts assigned to vgroups to do anything useful!
    */
-  if ((verts_num == 0) || BLI_listbase_is_empty(&mesh->vertex_group_names)) {
+  if ((verts_num == 0) || mesh->vertex_group_names.is_empty()) {
     return mesh;
   }
 
@@ -244,7 +248,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
     }
   }
 
-  const bool has_mdef = CustomData_has_layer(&mesh->vert_data, CD_MDEFORMVERT);
+  const bool has_mdef = !mesh->deform_verts().is_empty();
   /* If no vertices were ever added to an object's vgroup, dvert might be nullptr. */
   if (!has_mdef) {
     /* If not affecting all vertices, just return. */
@@ -261,11 +265,9 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   }
 
   /* Find out which vertices to work on. */
-  tidx = static_cast<int *>(MEM_malloc_arrayN(verts_num, sizeof(int), __func__));
-  tdw1 = static_cast<MDeformWeight **>(
-      MEM_malloc_arrayN(verts_num, sizeof(MDeformWeight *), __func__));
-  tdw2 = static_cast<MDeformWeight **>(
-      MEM_malloc_arrayN(verts_num, sizeof(MDeformWeight *), __func__));
+  tidx = MEM_new_array_uninitialized<int>(size_t(verts_num), __func__);
+  tdw1 = MEM_new_array_uninitialized<MDeformWeight *>(size_t(verts_num), __func__);
+  tdw2 = MEM_new_array_uninitialized<MDeformWeight *>(size_t(verts_num), __func__);
   switch (wmd->mix_set) {
     case MOD_WVG_SET_A:
       /* All vertices in first vgroup. */
@@ -335,22 +337,20 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   }
   if (index_num == 0) {
     /* Use no vertices! Hence, return org data. */
-    MEM_freeN(tdw1);
-    MEM_freeN(tdw2);
-    MEM_freeN(tidx);
+    MEM_delete(tdw1);
+    MEM_delete(tdw2);
+    MEM_delete(tidx);
     return mesh;
   }
   if (index_num != -1) {
-    indices = static_cast<int *>(MEM_malloc_arrayN(index_num, sizeof(int), __func__));
+    indices = MEM_new_array_uninitialized<int>(size_t(index_num), __func__);
     memcpy(indices, tidx, sizeof(int) * index_num);
-    dw1 = static_cast<MDeformWeight **>(
-        MEM_malloc_arrayN(index_num, sizeof(MDeformWeight *), __func__));
+    dw1 = MEM_new_array_uninitialized<MDeformWeight *>(size_t(index_num), __func__);
     memcpy(dw1, tdw1, sizeof(MDeformWeight *) * index_num);
-    MEM_freeN(tdw1);
-    dw2 = static_cast<MDeformWeight **>(
-        MEM_malloc_arrayN(index_num, sizeof(MDeformWeight *), __func__));
+    MEM_delete(tdw1);
+    dw2 = MEM_new_array_uninitialized<MDeformWeight *>(size_t(index_num), __func__);
     memcpy(dw2, tdw2, sizeof(MDeformWeight *) * index_num);
-    MEM_freeN(tdw2);
+    MEM_delete(tdw2);
   }
   else {
     /* Use all vertices. */
@@ -359,10 +359,10 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
     dw1 = tdw1;
     dw2 = tdw2;
   }
-  MEM_freeN(tidx);
+  MEM_delete(tidx);
 
-  org_w = static_cast<float *>(MEM_malloc_arrayN(index_num, sizeof(float), __func__));
-  new_w = static_cast<float *>(MEM_malloc_arrayN(index_num, sizeof(float), __func__));
+  org_w = MEM_new_array_uninitialized<float>(size_t(index_num), __func__);
+  new_w = MEM_new_array_uninitialized<float>(size_t(index_num), __func__);
 
   /* Mix weights. */
   for (i = 0; i < index_num; i++) {
@@ -426,11 +426,11 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 #endif
 
   /* Freeing stuff. */
-  MEM_freeN(org_w);
-  MEM_freeN(new_w);
-  MEM_freeN(dw1);
-  MEM_freeN(dw2);
-  MEM_SAFE_FREE(indices);
+  MEM_delete(org_w);
+  MEM_delete(new_w);
+  MEM_delete(dw1);
+  MEM_delete(dw2);
+  MEM_SAFE_DELETE(indices);
 
   mesh->runtime->is_original_bmesh = false;
 
@@ -440,34 +440,35 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
-  uiLayout *layout = panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
 
-  uiLayoutSetPropSep(layout, true);
+  layout.use_property_split_set(true);
 
-  modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group_a", "invert_vertex_group_a", nullptr);
+  modifier_vgroup_ui(
+      layout, ptr, &ob_ptr, "vertex_group_a", "invert_vertex_group_a", std::nullopt);
   modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group_b", "invert_vertex_group_b", IFACE_("B"));
 
-  uiItemS(layout);
+  layout.separator();
 
-  uiItemR(layout, ptr, "default_weight_a", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(layout, ptr, "default_weight_b", UI_ITEM_NONE, IFACE_("B"), ICON_NONE);
+  layout.prop(ptr, "default_weight_a", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(ptr, "default_weight_b", UI_ITEM_NONE, IFACE_("B"), ICON_NONE);
 
-  uiItemS(layout);
+  layout.separator();
 
-  uiItemR(layout, ptr, "mix_set", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(layout, ptr, "mix_mode", UI_ITEM_NONE, nullptr, ICON_NONE);
+  layout.prop(ptr, "mix_set", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(ptr, "mix_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  uiItemR(layout, ptr, "normalize", UI_ITEM_NONE, nullptr, ICON_NONE);
+  layout.prop(ptr, "normalize", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  modifier_panel_end(layout, ptr);
+  modifier_error_message_draw(layout, ptr);
 }
 
 static void influence_panel_draw(const bContext *C, Panel *panel)
 {
-  uiLayout *layout = panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
@@ -517,4 +518,7 @@ ModifierTypeInfo modifierType_WeightVGMix = {
     /*blend_write*/ nullptr,
     /*blend_read*/ nullptr,
     /*foreach_cache*/ nullptr,
+    /*foreach_working_space_color*/ nullptr,
 };
+
+}  // namespace blender

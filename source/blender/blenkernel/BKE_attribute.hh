@@ -2,83 +2,47 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup bke
+ */
+
 #pragma once
 
 #include <functional>
 #include <optional>
 
 #include "BLI_function_ref.hh"
-#include "BLI_generic_span.hh"
+#include "BLI_generic_pointer.hh"
 #include "BLI_generic_virtual_array.hh"
+#include "BLI_implicit_sharing.hh"
+#include "BLI_map.hh"
+#include "BLI_math_matrix_types.hh"
 #include "BLI_offset_indices.hh"
 #include "BLI_set.hh"
-#include "BLI_struct_equality_utils.hh"
 
-#include "BKE_anonymous_attribute_id.hh"
-#include "BKE_attribute.h"
+#include "BKE_attribute_enums.hh"
+#include "BKE_attribute_filters.hh"
+#include "BKE_list.hh"
 
+namespace blender {
+
+struct ID;
 struct Mesh;
 struct PointCloud;
-namespace blender::fn {
+namespace fn {
 namespace multi_function {
 class MultiFunction;
 }
 class GField;
-}  // namespace blender::fn
+}  // namespace fn
 
-namespace blender::bke {
+namespace bke {
 
-enum class AttrDomain : int8_t {
-  /* Used to choose automatically based on other data. */
-  Auto = -1,
-  /* Mesh, Curve or Point Cloud Point. */
-  Point = 0,
-  /* Mesh Edge. */
-  Edge = 1,
-  /* Mesh Face. */
-  Face = 2,
-  /* Mesh Corner. */
-  Corner = 3,
-  /* A single curve in a larger curve data-block. */
-  Curve = 4,
-  /* Instance. */
-  Instance = 5,
-  /* A layer in a grease pencil data-block. */
-  Layer = 6,
-};
-#define ATTR_DOMAIN_NUM 7
+class AttributeAccessor;
+class MutableAttributeAccessor;
 
-/**
- * Identifies an attribute with optional anonymous attribute information.
- * It does not own the identifier, so it is just a reference.
- */
-class AttributeIDRef {
- private:
-  StringRef name_;
-  const AnonymousAttributeID *anonymous_id_ = nullptr;
-
- public:
-  AttributeIDRef();
-  AttributeIDRef(StringRef name);
-  AttributeIDRef(StringRefNull name);
-  AttributeIDRef(const char *name);
-  AttributeIDRef(const std::string &name);
-  AttributeIDRef(const AnonymousAttributeID &anonymous_id);
-  AttributeIDRef(const AnonymousAttributeID *anonymous_id);
-
-  operator bool() const;
-  uint64_t hash() const;
-  bool is_anonymous() const;
-  StringRef name() const;
-  const AnonymousAttributeID &anonymous_id() const;
-
-  BLI_STRUCT_EQUALITY_OPERATORS_1(AttributeIDRef, name_)
-
-  friend std::ostream &operator<<(std::ostream &stream, const AttributeIDRef &attribute_id);
-};
-
-const CPPType *custom_data_type_to_cpp_type(eCustomDataType type);
-eCustomDataType cpp_type_to_custom_data_type(const CPPType &type);
+const CPPType &attribute_type_to_cpp_type(AttrType type);
+AttrType cpp_type_to_attribute_type(const CPPType &type);
 
 /**
  * Contains information about an attribute in a geometry component.
@@ -87,14 +51,17 @@ eCustomDataType cpp_type_to_custom_data_type(const CPPType &type);
  */
 struct AttributeMetaData {
   AttrDomain domain;
-  eCustomDataType data_type;
+  AttrType data_type;
 
-  BLI_STRUCT_EQUALITY_OPERATORS_2(AttributeMetaData, domain, data_type)
+  friend bool operator==(const AttributeMetaData &a, const AttributeMetaData &b) = default;
 };
 
-struct AttributeKind {
+struct AttributeDomainAndType {
   AttrDomain domain;
-  eCustomDataType data_type;
+  AttrType data_type;
+
+  friend bool operator==(const AttributeDomainAndType &a,
+                         const AttributeDomainAndType &b) = default;
 };
 
 /**
@@ -104,12 +71,12 @@ struct AttributeInit {
   enum class Type {
     /** #AttributeInitConstruct. */
     Construct,
+    /** #AttributeInitValue. */
+    Value,
     /** #AttributeInitDefaultValue. */
     DefaultValue,
     /** #AttributeInitVArray. */
     VArray,
-    /** #AttributeInitMoveArray. */
-    MoveArray,
     /** #AttributeInitShared. */
     Shared,
   };
@@ -123,6 +90,20 @@ struct AttributeInit {
  */
 struct AttributeInitConstruct : public AttributeInit {
   AttributeInitConstruct() : AttributeInit(Type::Construct) {}
+};
+
+/**
+ * Create attribute data with the given value, which must be the same as the specified type.
+ */
+struct AttributeInitValue : public AttributeInit {
+  GPointer value;
+
+  /** \warning The value argument must out-live this attribute initialization operation. */
+  template<typename T>
+  AttributeInitValue(const T &value) : AttributeInit(Type::Value), value(GPointer(&value))
+  {
+  }
+  AttributeInitValue(const GPointer value) : AttributeInit(Type::Value), value(value) {}
 };
 
 /**
@@ -143,20 +124,6 @@ struct AttributeInitVArray : public AttributeInit {
 };
 
 /**
- * Create an attribute with a by passing ownership of a pre-allocated contiguous array of data.
- * Sometimes data is created before a geometry component is available. In that case, it's
- * preferable to move data directly to the created attribute to avoid a new allocation and a copy.
- *
- * The array must be allocated with MEM_*, since `attribute_try_create` will free the array if it
- * can't be used directly, and that is generally how Blender expects custom data to be allocated.
- */
-struct AttributeInitMoveArray : public AttributeInit {
-  void *data = nullptr;
-
-  AttributeInitMoveArray(void *data) : AttributeInit(Type::MoveArray), data(data) {}
-};
-
-/**
  * Create a shared attribute by adding a user to a shared data array.
  * The sharing info has ownership of the provided contiguous array.
  */
@@ -172,7 +139,7 @@ struct AttributeInitShared : public AttributeInit {
 
 /* Returns false when the iteration should be stopped. */
 using AttributeForeachCallback =
-    FunctionRef<bool(const AttributeIDRef &attribute_id, const AttributeMetaData &meta_data)>;
+    FunctionRef<bool(StringRefNull name, const AttributeMetaData &meta_data)>;
 
 /**
  * Result when looking up an attribute from some geometry with the intention of only reading from
@@ -194,13 +161,19 @@ template<typename T> struct AttributeReader {
    */
   const ImplicitSharingInfo *sharing_info;
 
-  const VArray<T> &operator*() const
+  const VArray<T> &operator*() const &
   {
     return this->varray;
   }
-  VArray<T> &operator*()
+
+  VArray<T> &operator*() &
   {
     return this->varray;
+  }
+
+  VArray<T> operator*() &&
+  {
+    return std::move(this->varray);
   }
 
   operator bool() const
@@ -329,13 +302,19 @@ struct GAttributeReader {
     return this->varray;
   }
 
-  const GVArray &operator*() const
+  const GVArray &operator*() const &
   {
     return this->varray;
   }
-  GVArray &operator*()
+
+  GVArray &operator*() &
   {
     return this->varray;
+  }
+
+  GVArray operator*() &&
+  {
+    return std::move(this->varray);
   }
 
   template<typename T> AttributeReader<T> typed() const
@@ -404,6 +383,75 @@ struct GSpanAttributeWriter {
 };
 
 /**
+ * This is used when iterating over attributes, e.g. with #foreach_attribute. It contains meta-data
+ * for the current attribute and provides easy access to the actual attribute data.
+ */
+class AttributeIter {
+ public:
+  StringRefNull name;
+  AttrDomain domain;
+  AttrType data_type;
+  /**
+   * If the attribute is stored with a specific storage type, this is set (it's not set, for
+   * example, when an attribute is stored as a vertex group).
+   */
+  std::optional<GList::StorageType> storage_type;
+  bool is_builtin = false;
+  mutable const AttributeAccessor *accessor = nullptr;
+
+ private:
+  FunctionRef<GAttributeReader()> get_fn_;
+  mutable bool stop_iteration_ = false;
+
+ public:
+  AttributeIter(const StringRefNull name,
+                const AttrDomain domain,
+                const AttrType data_type,
+                const FunctionRef<GAttributeReader()> get_fn)
+      : name(name), domain(domain), data_type(data_type), get_fn_(get_fn)
+  {
+  }
+
+  /** Stops the iteration. Remaining attributes will be skipped. */
+  void stop() const
+  {
+    stop_iteration_ = true;
+  }
+
+  bool is_stopped() const
+  {
+    return stop_iteration_;
+  }
+
+  /** Get read-only access to the current attribute. This method always succeeds. */
+  GAttributeReader get() const
+  {
+    return get_fn_();
+  }
+
+  /** Same as above, but may perform type and domain interpolation. This may return none. */
+  GAttributeReader get(std::optional<AttrDomain> domain, std::optional<AttrType> data_type) const;
+
+  GAttributeReader get(const AttrDomain domain) const
+  {
+    return this->get(domain, std::nullopt);
+  }
+
+  GAttributeReader get(const AttrType data_type) const
+  {
+    return this->get(std::nullopt, data_type);
+  }
+
+  template<typename T>
+  AttributeReader<T> get(const std::optional<AttrDomain> domain = std::nullopt) const
+  {
+    const CPPType &cpp_type = CPPType::get<T>();
+    const AttrType data_type = cpp_type_to_attribute_type(cpp_type);
+    return this->get(domain, data_type).typed<T>();
+  }
+};
+
+/**
  * Core functions which make up the attribute API. They should not be called directly, but through
  * #AttributesAccessor or #MutableAttributesAccessor.
  *
@@ -412,27 +460,30 @@ struct GSpanAttributeWriter {
  * makes it easy to return the attribute accessor for a geometry from a function.
  */
 struct AttributeAccessorFunctions {
-  bool (*contains)(const void *owner, const AttributeIDRef &attribute_id);
-  std::optional<AttributeMetaData> (*lookup_meta_data)(const void *owner,
-                                                       const AttributeIDRef &attribute_id);
   bool (*domain_supported)(const void *owner, AttrDomain domain);
   int (*domain_size)(const void *owner, AttrDomain domain);
-  bool (*is_builtin)(const void *owner, const AttributeIDRef &attribute_id);
-  GAttributeReader (*lookup)(const void *owner, const AttributeIDRef &attribute_id);
+  std::optional<AttributeDomainAndType> (*builtin_domain_and_type)(const void *owner,
+                                                                   StringRef name);
+  GPointer (*get_builtin_default)(const void *owner, StringRef name);
+  std::optional<AttributeMetaData> (*lookup_meta_data)(const void *owner, StringRef name);
+  GAttributeReader (*lookup)(const void *owner, StringRef name);
   GVArray (*adapt_domain)(const void *owner,
                           const GVArray &varray,
                           AttrDomain from_domain,
                           AttrDomain to_domain);
-  bool (*for_all)(const void *owner,
-                  FunctionRef<bool(const AttributeIDRef &, const AttributeMetaData &)> fn);
-  AttributeValidator (*lookup_validator)(const void *owner, const AttributeIDRef &attribute_id);
-  GAttributeWriter (*lookup_for_write)(void *owner, const AttributeIDRef &attribute_id);
-  bool (*remove)(void *owner, const AttributeIDRef &attribute_id);
+  void (*foreach_attribute)(const void *owner,
+                            FunctionRef<void(const AttributeIter &iter)> fn,
+                            const AttributeAccessor &accessor);
+  AttributeValidator (*lookup_validator)(const void *owner, StringRef name);
+  GAttributeWriter (*lookup_for_write)(void *owner, StringRef name);
+  bool (*remove)(void *owner, StringRef name);
   bool (*add)(void *owner,
-              const AttributeIDRef &attribute_id,
+              StringRef name,
               AttrDomain domain,
-              eCustomDataType data_type,
+              AttrType data_type,
               const AttributeInit &initializer);
+  Set<StringRef> (*rename)(void *owner, const Map<StringRef, StringRef> &map, bool overwrite);
+  bool (*assign_data)(void *owner, StringRef name, const AttributeInit &initializer);
 };
 
 /**
@@ -447,8 +498,8 @@ class AttributeAccessor {
    * The data that actually owns the attributes, for example, a pointer to a #Mesh or #PointCloud
    * Most commonly this is a pointer to a #Mesh or #PointCloud.
    * Under some circumstances this can be null. In that case most methods can't be used. Allowed
-   * methods are #domain_size, #for_all and #is_builtin. We could potentially make these methods
-   * accessible without #AttributeAccessor and then #owner_ could always be non-null.
+   * methods are #domain_size, #foreach_attribute and #is_builtin. We could potentially make these
+   * methods accessible without #AttributeAccessor and then #owner_ could always be non-null.
    *
    * \note This class cannot modify the owner's attributes, but the pointer is still non-const, so
    * this class can be a base class for the mutable version.
@@ -466,19 +517,24 @@ class AttributeAccessor {
   }
 
   /**
+   * Construct an #AttributeAccessor from an ID.
+   */
+  static std::optional<AttributeAccessor> from_id(const ID &id);
+
+  /**
    * \return True, when the attribute is available.
    */
-  bool contains(const AttributeIDRef &attribute_id) const
+  bool contains(StringRef name) const
   {
-    return fn_->contains(owner_, attribute_id);
+    return this->lookup_meta_data(name).has_value();
   }
 
   /**
    * \return Information about the attribute if it exists.
    */
-  std::optional<AttributeMetaData> lookup_meta_data(const AttributeIDRef &attribute_id) const
+  std::optional<AttributeMetaData> lookup_meta_data(StringRef name) const
   {
-    return fn_->lookup_meta_data(owner_, attribute_id);
+    return fn_->lookup_meta_data(owner_, name);
   }
 
   /**
@@ -501,45 +557,62 @@ class AttributeAccessor {
    * \return True, when the attribute has a special meaning for Blender and can't be used for
    * arbitrary things.
    */
-  bool is_builtin(const AttributeIDRef &attribute_id) const
+  bool is_builtin(const StringRef name) const
   {
-    return fn_->is_builtin(owner_, attribute_id);
+    return fn_->builtin_domain_and_type(owner_, name).has_value();
+  }
+
+  /**
+   * \return The required domain and type for the attribute, if it is builtin.
+   */
+  std::optional<AttributeDomainAndType> get_builtin_domain_and_type(const StringRef name) const
+  {
+    return fn_->builtin_domain_and_type(owner_, name);
+  }
+
+  /**
+   * \return The default value defined by the `#BuiltinAttributeProvider`. The provided
+   * name must refer to a builtin attribute.
+   */
+  GPointer get_builtin_default(const StringRef name) const
+  {
+    BLI_assert(this->is_builtin(name));
+    return fn_->get_builtin_default(owner_, name);
   }
 
   /**
    * Get read-only access to the attribute. If the attribute does not exist, the return value is
    * empty.
    */
-  GAttributeReader lookup(const AttributeIDRef &attribute_id) const
+  GAttributeReader lookup(const StringRef name) const
   {
-    return fn_->lookup(owner_, attribute_id);
+    return fn_->lookup(owner_, name);
   }
 
   /**
    * Get read-only access to the attribute. If necessary, the attribute is interpolated to the
    * given domain, and converted to the given type, in that order.  The result may be empty.
    */
-  GAttributeReader lookup(const AttributeIDRef &attribute_id,
-                          const std::optional<AttrDomain> domain,
-                          const std::optional<eCustomDataType> data_type) const;
+  GAttributeReader lookup(StringRef name,
+                          std::optional<AttrDomain> domain,
+                          std::optional<AttrType> data_type) const;
 
   /**
    * Get read-only access to the attribute whereby the attribute is interpolated to the given
    * domain. The result may be empty.
    */
-  GAttributeReader lookup(const AttributeIDRef &attribute_id, const AttrDomain domain) const
+  GAttributeReader lookup(const StringRef name, const AttrDomain domain) const
   {
-    return this->lookup(attribute_id, domain, std::nullopt);
+    return this->lookup(name, domain, std::nullopt);
   }
 
   /**
    * Get read-only access to the attribute whereby the attribute is converted to the given type.
    * The result may be empty.
    */
-  GAttributeReader lookup(const AttributeIDRef &attribute_id,
-                          const eCustomDataType data_type) const
+  GAttributeReader lookup(const StringRef name, const AttrType data_type) const
   {
-    return this->lookup(attribute_id, std::nullopt, data_type);
+    return this->lookup(name, std::nullopt, data_type);
   }
 
   /**
@@ -547,12 +620,12 @@ class AttributeAccessor {
    * given domain and then converted to the given type, in that order. The result may be empty.
    */
   template<typename T>
-  AttributeReader<T> lookup(const AttributeIDRef &attribute_id,
+  AttributeReader<T> lookup(const StringRef name,
                             const std::optional<AttrDomain> domain = std::nullopt) const
   {
     const CPPType &cpp_type = CPPType::get<T>();
-    const eCustomDataType data_type = cpp_type_to_custom_data_type(cpp_type);
-    return this->lookup(attribute_id, domain, data_type).typed<T>();
+    const AttrType data_type = cpp_type_to_attribute_type(cpp_type);
+    return this->lookup(name, domain, data_type).typed<T>();
   }
 
   /**
@@ -561,31 +634,31 @@ class AttributeAccessor {
    * If the attribute does not exist, a virtual array with the given default value is returned.
    * If the passed in default value is null, the default value of the type is used (generally 0).
    */
-  GAttributeReader lookup_or_default(const AttributeIDRef &attribute_id,
-                                     const AttrDomain domain,
-                                     const eCustomDataType data_type,
+  GAttributeReader lookup_or_default(StringRef name,
+                                     AttrDomain domain,
+                                     AttrType data_type,
                                      const void *default_value = nullptr) const;
 
   /**
    * Same as the generic version above, but should be used when the type is known at compile time.
    */
   template<typename T>
-  AttributeReader<T> lookup_or_default(const AttributeIDRef &attribute_id,
+  AttributeReader<T> lookup_or_default(const StringRef name,
                                        const AttrDomain domain,
                                        const T &default_value) const
   {
-    if (AttributeReader<T> varray = this->lookup<T>(attribute_id, domain)) {
+    if (AttributeReader<T> varray = this->lookup<T>(name, domain)) {
       return varray;
     }
-    return {VArray<T>::ForSingle(default_value, this->domain_size(domain)), domain};
+    return {VArray<T>::from_single(default_value, this->domain_size(domain)), domain};
   }
 
   /**
    * Same as the generic version above, but should be used when the type is known at compile time.
    */
-  AttributeValidator lookup_validator(const AttributeIDRef &attribute_id) const
+  AttributeValidator lookup_validator(const StringRef name) const
   {
-    return fn_->lookup_validator(owner_, attribute_id);
+    return fn_->lookup_validator(owner_, name);
   }
 
   /**
@@ -613,18 +686,20 @@ class AttributeAccessor {
    * Run the provided function for every attribute.
    * Attributes should not be removed or added during iteration.
    */
-  bool for_all(const AttributeForeachCallback fn) const
+  void foreach_attribute(const FunctionRef<void(const AttributeIter &)> fn) const
   {
     if (owner_ != nullptr) {
-      return fn_->for_all(owner_, fn);
+      fn_->foreach_attribute(owner_, fn, *this);
     }
-    return true;
   }
 
   /**
    * Get a set of all attributes.
    */
-  Set<AttributeIDRef> all_ids() const;
+  Set<StringRefNull> all_names() const;
+
+  /** True if there are any anonymous attributes. */
+  bool has_anonymous() const;
 };
 
 /**
@@ -642,20 +717,20 @@ class MutableAttributeAccessor : public AttributeAccessor {
    * Get a writable attribute or none if it does not exist.
    * Make sure to call #finish after changes are done.
    */
-  GAttributeWriter lookup_for_write(const AttributeIDRef &attribute_id);
+  GAttributeWriter lookup_for_write(StringRef name);
 
   /**
    * Same as above, but returns a type that makes it easier to work with the attribute as a span.
    */
-  GSpanAttributeWriter lookup_for_write_span(const AttributeIDRef &attribute_id);
+  GSpanAttributeWriter lookup_for_write_span(StringRef name);
 
   /**
    * Get a writable attribute or non if it does not exist.
    * Make sure to call #finish after changes are done.
    */
-  template<typename T> AttributeWriter<T> lookup_for_write(const AttributeIDRef &attribute_id)
+  template<typename T> AttributeWriter<T> lookup_for_write(const StringRef name)
   {
-    GAttributeWriter attribute = this->lookup_for_write(attribute_id);
+    GAttributeWriter attribute = this->lookup_for_write(name);
     if (!attribute) {
       return {};
     }
@@ -668,10 +743,9 @@ class MutableAttributeAccessor : public AttributeAccessor {
   /**
    * Same as above, but returns a type that makes it easier to work with the attribute as a span.
    */
-  template<typename T>
-  SpanAttributeWriter<T> lookup_for_write_span(const AttributeIDRef &attribute_id)
+  template<typename T> SpanAttributeWriter<T> lookup_for_write_span(const StringRef name)
   {
-    AttributeWriter<T> attribute = this->lookup_for_write<T>(attribute_id);
+    AttributeWriter<T> attribute = this->lookup_for_write<T>(name);
     if (attribute) {
       return SpanAttributeWriter<T>{std::move(attribute), true};
     }
@@ -679,30 +753,72 @@ class MutableAttributeAccessor : public AttributeAccessor {
   }
 
   /**
-   * Replace the existing attribute with a new one with a different name.
+   * Replace the name of an attribute, optionally replacing existing use of the new name.
+   * \return True if the rename was successful.
    */
-  bool rename(const AttributeIDRef &old_attribute_id, const AttributeIDRef &new_attribute_id);
+  bool rename(StringRef old_name, StringRef new_name, bool overwrite = false);
+  /**
+   * Replace the names of attributes, optionally replacing existing use of the new names.
+   * \return A set of failed renames.
+   */
+  Set<StringRef> rename(const Map<StringRef, StringRef> &map, bool overwrite = false);
 
   /**
    * Create a new attribute.
    * \return True, when a new attribute has been created. False, when it's not possible to create
    * this attribute or there is already an attribute with that id.
    */
-  bool add(const AttributeIDRef &attribute_id,
+  bool add(const StringRef name,
            const AttrDomain domain,
-           const eCustomDataType data_type,
+           const AttrType data_type,
            const AttributeInit &initializer)
   {
-    return fn_->add(owner_, attribute_id, domain, data_type, initializer);
+    if (!this->domain_supported(domain)) {
+      return false;
+    }
+    if (this->contains(name)) {
+      return false;
+    }
+    if (name.is_empty()) {
+      return false;
+    }
+    return fn_->add(owner_, name, domain, data_type, initializer);
   }
   template<typename T>
-  bool add(const AttributeIDRef &attribute_id,
-           const AttrDomain domain,
-           const AttributeInit &initializer)
+  bool add(const StringRef name, const AttrDomain domain, const AttributeInit &initializer)
   {
     const CPPType &cpp_type = CPPType::get<T>();
-    const eCustomDataType data_type = cpp_type_to_custom_data_type(cpp_type);
-    return this->add(attribute_id, domain, data_type, initializer);
+    const AttrType data_type = cpp_type_to_attribute_type(cpp_type);
+    return this->add(name, domain, data_type, initializer);
+  }
+
+  bool add_override(const StringRef name,
+                    const AttrDomain domain,
+                    const AttrType data_type,
+                    const AttributeInit &initializer)
+  {
+    if (name.is_empty()) {
+      return false;
+    }
+    if (!this->domain_supported(domain)) {
+      return false;
+    }
+    const std::optional<AttributeMetaData> old_meta = this->lookup_meta_data(name);
+    if (old_meta.has_value()) {
+      if (old_meta->domain == domain && old_meta->data_type == data_type) {
+        return this->assign_data(name, initializer);
+      }
+      if (!this->remove(name)) {
+        return false;
+      }
+    }
+    return this->add(name, domain, data_type, initializer);
+  }
+
+  bool assign_data(const StringRef name, const AttributeInit &initializer)
+  {
+    BLI_assert(this->contains(name));
+    return fn_->assign_data(owner_, name, initializer);
   }
 
   /**
@@ -711,9 +827,9 @@ class MutableAttributeAccessor : public AttributeAccessor {
    * exists on a different domain or with a different type), none is returned.
    */
   GAttributeWriter lookup_or_add_for_write(
-      const AttributeIDRef &attribute_id,
-      const AttrDomain domain,
-      const eCustomDataType data_type,
+      StringRef name,
+      AttrDomain domain,
+      AttrType data_type,
       const AttributeInit &initializer = AttributeInitDefaultValue());
 
   /**
@@ -722,9 +838,9 @@ class MutableAttributeAccessor : public AttributeAccessor {
    * #lookup_or_add_for_write_only_span.
    */
   GSpanAttributeWriter lookup_or_add_for_write_span(
-      const AttributeIDRef &attribute_id,
-      const AttrDomain domain,
-      const eCustomDataType data_type,
+      StringRef name,
+      AttrDomain domain,
+      AttrType data_type,
       const AttributeInit &initializer = AttributeInitDefaultValue());
 
   /**
@@ -732,13 +848,13 @@ class MutableAttributeAccessor : public AttributeAccessor {
    */
   template<typename T>
   AttributeWriter<T> lookup_or_add_for_write(
-      const AttributeIDRef &attribute_id,
+      const StringRef name,
       const AttrDomain domain,
       const AttributeInit &initializer = AttributeInitDefaultValue())
   {
     const CPPType &cpp_type = CPPType::get<T>();
-    const eCustomDataType data_type = cpp_type_to_custom_data_type(cpp_type);
-    return this->lookup_or_add_for_write(attribute_id, domain, data_type, initializer).typed<T>();
+    const AttrType data_type = cpp_type_to_attribute_type(cpp_type);
+    return this->lookup_or_add_for_write(name, domain, data_type, initializer).typed<T>();
   }
 
   /**
@@ -746,12 +862,11 @@ class MutableAttributeAccessor : public AttributeAccessor {
    */
   template<typename T>
   SpanAttributeWriter<T> lookup_or_add_for_write_span(
-      const AttributeIDRef &attribute_id,
+      const StringRef name,
       const AttrDomain domain,
       const AttributeInit &initializer = AttributeInitDefaultValue())
   {
-    AttributeWriter<T> attribute = this->lookup_or_add_for_write<T>(
-        attribute_id, domain, initializer);
+    AttributeWriter<T> attribute = this->lookup_or_add_for_write<T>(name, domain, initializer);
     if (attribute) {
       return SpanAttributeWriter<T>{std::move(attribute), true};
     }
@@ -768,19 +883,113 @@ class MutableAttributeAccessor : public AttributeAccessor {
    *
    * For trivial types, the values in a newly created attribute will not be initialized.
    */
-  GSpanAttributeWriter lookup_or_add_for_write_only_span(const AttributeIDRef &attribute_id,
-                                                         const AttrDomain domain,
-                                                         const eCustomDataType data_type);
+  GSpanAttributeWriter lookup_or_add_for_write_only_span(StringRef name,
+                                                         AttrDomain domain,
+                                                         AttrType data_type);
 
   /**
    * Same as above, but should be used when the type is known at compile time.
    */
   template<typename T>
-  SpanAttributeWriter<T> lookup_or_add_for_write_only_span(const AttributeIDRef &attribute_id,
+  SpanAttributeWriter<T> lookup_or_add_for_write_only_span(const StringRef name,
                                                            const AttrDomain domain)
   {
     AttributeWriter<T> attribute = this->lookup_or_add_for_write<T>(
-        attribute_id, domain, AttributeInitConstruct());
+        name, domain, AttributeInitConstruct());
+
+    if (attribute) {
+      return SpanAttributeWriter<T>{std::move(attribute), false};
+    }
+    return {};
+  }
+
+  /**
+   * Find an attribute with the given id->name, domain and data type. If it does not exist, create
+   * a new attribute. If the attribute with the same name but a different type or domain already
+   * exists the attribute will be converted to match the type and domain and then returned. This
+   * can only fail for certain built-in attributes, so when you are sure you are not handling one
+   * of those you don't need to check if the accessor is valid.
+   */
+  GAttributeWriter ensure_for_write(
+      StringRef name,
+      AttrDomain domain,
+      AttrType data_type,
+      const AttributeInit &initializer = AttributeInitDefaultValue());
+
+  /**
+   * Find an attribute with the given id, domain and data type. If it does not exist, create a new
+   * attribute. If the attribute with the same name but a different type or domain already exists
+   * the attribute will be recreated to match the type and domain and then returned. The existing
+   * data will not be converted, as the write_only indicates the attribute will be rewritten.
+   * Also see the note on built-in attributes above.
+   */
+  GAttributeWriter ensure_for_write_only(StringRef name, AttrDomain domain, AttrType data_type);
+
+  /**
+   * Same as above, but returns a type that makes it easier to work with the attribute as a span.
+   * If the caller newly initializes the attribute, it's better to use
+   * #ensure_for_write_only_span.
+   * Also see the note on built-in attributes above.
+   */
+  GSpanAttributeWriter ensure_for_write_span(
+      StringRef name,
+      AttrDomain domain,
+      AttrType data_type,
+      const AttributeInit &initializer = AttributeInitDefaultValue());
+
+  /**
+   * Same as above, but should be used when the type is known at compile time.
+   * Also see the note on built-in attributes above.
+   */
+  template<typename T>
+  AttributeWriter<T> ensure_for_write(
+      const StringRef name,
+      const AttrDomain domain,
+      const AttributeInit &initializer = AttributeInitDefaultValue())
+  {
+    const CPPType &cpp_type = CPPType::get<T>();
+    const AttrType data_type = cpp_type_to_attribute_type(cpp_type);
+    return this->ensure_for_write(name, domain, data_type, initializer).typed<T>();
+  }
+
+  /**
+   * Same as above, but should be used when the type is known at compile time.
+   * Also see the note on built-in attributes above.
+   */
+  template<typename T>
+  SpanAttributeWriter<T> ensure_for_write_span(
+      const StringRef name,
+      const AttrDomain domain,
+      const AttributeInit &initializer = AttributeInitDefaultValue())
+  {
+    AttributeWriter<T> attribute = this->ensure_for_write<T>(name, domain, initializer);
+    BLI_assert(attribute);
+    return SpanAttributeWriter<T>{std::move(attribute), true};
+  }
+
+  /**
+   * Find an attribute with the given id, domain and data type. If it does not exist, create a new
+   * attribute. If an attribute with the same name but a differing domain/type already exists
+   * the attribute will be recreated with the new domain/type.
+   *
+   * The "only" in the name indicates that the caller should not read existing values from the
+   * span.
+   *
+   * For trivial types, the values in a newly created attribute will not be initialized.
+   * Also see the note on built-in attributes above.
+   */
+  GSpanAttributeWriter ensure_for_write_only_span(StringRef name,
+                                                  AttrDomain domain,
+                                                  AttrType data_type);
+
+  /**
+   * Same as above, but should be used when the type is known at compile time.
+   */
+  template<typename T>
+  SpanAttributeWriter<T> ensure_for_write_only_span(const StringRef name, const AttrDomain domain)
+  {
+    AttributeWriter<T> attribute = this->ensure_for_write<T>(
+        name, domain, AttributeInitConstruct());
 
     if (attribute) {
       return SpanAttributeWriter<T>{std::move(attribute), false};
@@ -793,9 +1002,9 @@ class MutableAttributeAccessor : public AttributeAccessor {
    * \return True, when the attribute has been deleted. False, when it's not possible to delete
    * this attribute or if there is no attribute with that id.
    */
-  bool remove(const AttributeIDRef &attribute_id)
+  bool remove(const StringRef name)
   {
-    return fn_->remove(owner_, attribute_id);
+    return fn_->remove(owner_, name);
   }
 
   /**
@@ -807,87 +1016,36 @@ class MutableAttributeAccessor : public AttributeAccessor {
 struct AttributeTransferData {
   /* Expect that if an attribute exists, it is stored as a contiguous array internally anyway. */
   GVArraySpan src;
+  StringRef name;
   AttributeMetaData meta_data;
   GSpanAttributeWriter dst;
 };
 /**
  * Retrieve attribute arrays and writers for attributes that should be transferred between
  * data-blocks of the same type.
+ * \note Attributes stored as single values are immediately added to the result attributes and are
+ * not included as array references in the return value.
  */
 Vector<AttributeTransferData> retrieve_attributes_for_transfer(
     const AttributeAccessor src_attributes,
     MutableAttributeAccessor dst_attributes,
-    AttrDomainMask domain_mask,
-    const AnonymousAttributePropagationInfo &propagation_info,
-    const Set<std::string> &skip = {});
+    Span<AttrDomain> domains,
+    const AttributeFilter &attribute_filter = {});
 
 bool allow_procedural_attribute_access(StringRef attribute_name);
 extern const char *no_procedural_access_message;
 
-eCustomDataType attribute_data_type_highest_complexity(Span<eCustomDataType> data_types);
+AttrType attribute_data_type_highest_complexity(Span<AttrType> data_types);
 /**
  * Domains with a higher "information density" have a higher priority,
  * in order to choose a domain that will not lose data through domain conversion.
  */
 AttrDomain attribute_domain_highest_priority(Span<AttrDomain> domains);
 
-/* -------------------------------------------------------------------- */
-/** \name #AttributeIDRef Inline Methods
- * \{ */
-
-inline AttributeIDRef::AttributeIDRef() = default;
-
-inline AttributeIDRef::AttributeIDRef(StringRef name) : name_(name) {}
-
-inline AttributeIDRef::AttributeIDRef(StringRefNull name) : name_(name) {}
-
-inline AttributeIDRef::AttributeIDRef(const char *name) : name_(name) {}
-
-inline AttributeIDRef::AttributeIDRef(const std::string &name) : name_(name) {}
-
-/* The anonymous id is only borrowed, the caller has to keep a reference to it. */
-inline AttributeIDRef::AttributeIDRef(const AnonymousAttributeID &anonymous_id)
-    : AttributeIDRef(anonymous_id.name())
-{
-  anonymous_id_ = &anonymous_id;
-}
-
-inline AttributeIDRef::AttributeIDRef(const AnonymousAttributeID *anonymous_id)
-    : AttributeIDRef(anonymous_id ? anonymous_id->name() : "")
-{
-  anonymous_id_ = anonymous_id;
-}
-
-inline AttributeIDRef::operator bool() const
-{
-  return !name_.is_empty();
-}
-
-inline uint64_t AttributeIDRef::hash() const
-{
-  return get_default_hash(name_);
-}
-
-inline bool AttributeIDRef::is_anonymous() const
-{
-  return anonymous_id_ != nullptr;
-}
-
-inline StringRef AttributeIDRef::name() const
-{
-  return name_;
-}
-
-inline const AnonymousAttributeID &AttributeIDRef::anonymous_id() const
-{
-  BLI_assert(this->is_anonymous());
-  return *anonymous_id_;
-}
-
 void gather_attributes(AttributeAccessor src_attributes,
-                       AttrDomain domain,
-                       const AnonymousAttributePropagationInfo &propagation_info,
-                       const Set<std::string> &skip,
+                       AttrDomain src_domain,
+                       AttrDomain dst_domain,
+                       const AttributeFilter &attribute_filter,
                        const IndexMask &selection,
                        MutableAttributeAccessor dst_attributes);
 
@@ -895,9 +1053,9 @@ void gather_attributes(AttributeAccessor src_attributes,
  * Fill the destination attribute by gathering indexed values from src attributes.
  */
 void gather_attributes(AttributeAccessor src_attributes,
-                       AttrDomain domain,
-                       const AnonymousAttributePropagationInfo &propagation_info,
-                       const Set<std::string> &skip,
+                       AttrDomain src_domain,
+                       AttrDomain dst_domain,
+                       const AttributeFilter &attribute_filter,
                        Span<int> indices,
                        MutableAttributeAccessor dst_attributes);
 
@@ -907,32 +1065,32 @@ void gather_attributes(AttributeAccessor src_attributes,
  * source and result group must be the same.
  */
 void gather_attributes_group_to_group(AttributeAccessor src_attributes,
-                                      AttrDomain domain,
-                                      const AnonymousAttributePropagationInfo &propagation_info,
-                                      const Set<std::string> &skip,
+                                      AttrDomain src_domain,
+                                      AttrDomain dst_domain,
+                                      const AttributeFilter &attribute_filter,
                                       OffsetIndices<int> src_offsets,
                                       OffsetIndices<int> dst_offsets,
                                       const IndexMask &selection,
                                       MutableAttributeAccessor dst_attributes);
 
 void gather_attributes_to_groups(AttributeAccessor src_attributes,
-                                 AttrDomain domain,
-                                 const AnonymousAttributePropagationInfo &propagation_info,
-                                 const Set<std::string> &skip,
+                                 AttrDomain src_domain,
+                                 AttrDomain dst_domain,
+                                 const AttributeFilter &attribute_filter,
                                  OffsetIndices<int> dst_offsets,
                                  const IndexMask &src_selection,
                                  MutableAttributeAccessor dst_attributes);
 
 void copy_attributes(const AttributeAccessor src_attributes,
-                     const AttrDomain domain,
-                     const AnonymousAttributePropagationInfo &propagation_info,
-                     const Set<std::string> &skip,
+                     AttrDomain src_domain,
+                     AttrDomain dst_domain,
+                     const AttributeFilter &attribute_filter,
                      MutableAttributeAccessor dst_attributes);
 
 void copy_attributes_group_to_group(AttributeAccessor src_attributes,
-                                    AttrDomain domain,
-                                    const AnonymousAttributePropagationInfo &propagation_info,
-                                    const Set<std::string> &skip,
+                                    AttrDomain src_domain,
+                                    AttrDomain dst_domain,
+                                    const AttributeFilter &attribute_filter,
                                     OffsetIndices<int> src_offsets,
                                     OffsetIndices<int> dst_offsets,
                                     const IndexMask &selection,
@@ -940,7 +1098,14 @@ void copy_attributes_group_to_group(AttributeAccessor src_attributes,
 
 void fill_attribute_range_default(MutableAttributeAccessor dst_attributes,
                                   AttrDomain domain,
-                                  const Set<std::string> &skip,
+                                  const AttributeFilter &attribute_filter,
                                   IndexRange range);
 
-}  // namespace blender::bke
+/**
+ * Apply a transform to the "custom_normal" attribute.
+ */
+void transform_custom_normal_attribute(const float4x4 &transform,
+                                       MutableAttributeAccessor &attributes);
+
+}  // namespace bke
+}  // namespace blender

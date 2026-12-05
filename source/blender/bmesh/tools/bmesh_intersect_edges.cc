@@ -6,20 +6,24 @@
  * \ingroup bmesh
  */
 
+#include <algorithm>
+#include <atomic>
+
 #include "MEM_guardedalloc.h"
 
-#include "BLI_math_geom.h"
-#include "BLI_math_vector.h"
-#include "BLI_sort.h"
-#include "BLI_stack.h"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_sort.hh"
+#include "BLI_stack_c.hh"
+#include "BLI_vector.hh"
 
 #include "BKE_bvhutils.hh"
-
-#include "atomic_ops.h"
 
 #include "bmesh.hh"
 
 #include "bmesh_intersect_edges.hh" /* own include */
+
+namespace blender {
 
 // #define INTERSECT_EDGES_DEBUG
 
@@ -74,12 +78,8 @@ static bool bm_vert_pair_share_best_splittable_face_cb(BMFace *f,
       return false;
     }
     float dot = dot_v3v3(v_test->co, no);
-    if (dot < min) {
-      min = dot;
-    }
-    if (dot > max) {
-      max = dot;
-    }
+    min = std::min(dot, min);
+    max = std::max(dot, max);
   }
 
   const float test_edgenet_range_on_face_normal = max - min;
@@ -97,7 +97,7 @@ static bool bm_vert_pair_share_splittable_face_cb(BMFace * /*f*/,
                                                   BMLoop *l_b,
                                                   void *userdata)
 {
-  float(*data)[3] = static_cast<float(*)[3]>(userdata);
+  float (*data)[3] = static_cast<float (*)[3]>(userdata);
   float *v_a_co = data[0];
   float *v_a_b_dir = data[1];
   const float range_min = -FLT_EPSILON;
@@ -125,7 +125,7 @@ static bool bm_vert_pair_share_splittable_face_cb(BMFace * /*f*/,
 static BMFace *bm_vert_pair_best_face_get(
     BMVert *v_a, BMVert *v_b, BMEdge **edgenet, const int edgenet_len, const float epsilon)
 {
-  BMFace *r_best_face = nullptr;
+  BMFace *best_face = nullptr;
 
   BLI_assert(v_a != v_b);
 
@@ -134,9 +134,9 @@ static BMFace *bm_vert_pair_best_face_get(
     float data[2][3];
     copy_v3_v3(data[0], v_b->co);
     sub_v3_v3v3(data[1], v_a->co, data[0]);
-    r_best_face = BM_vert_pair_shared_face_cb(
+    best_face = BM_vert_pair_shared_face_cb(
         v_a, v_b, false, bm_vert_pair_share_splittable_face_cb, &data, &dummy, &dummy);
-    BLI_assert(!r_best_face || BM_edge_in_face(edgenet[0], r_best_face) == false);
+    BLI_assert(!best_face || BM_edge_in_face(edgenet[0], best_face) == false);
   }
   else {
     EDBMSplitBestFaceData data{};
@@ -156,22 +156,18 @@ static BMFace *bm_vert_pair_best_face_get(
       BMIter f_iter;
       BM_ITER_ELEM (v_test, &f_iter, data.r_best_face, BM_VERTS_OF_FACE) {
         float dot = dot_v3v3(v_test->co, no);
-        if (dot < min) {
-          min = dot;
-        }
-        if (dot > max) {
-          max = dot;
-        }
+        min = std::min(dot, min);
+        max = std::max(dot, max);
       }
       float face_range_on_normal = max - min + 2 * epsilon;
       if (face_range_on_normal < data.best_edgenet_range_on_face_normal) {
         data.r_best_face = nullptr;
       }
     }
-    r_best_face = data.r_best_face;
+    best_face = data.r_best_face;
   }
 
-  return r_best_face;
+  return best_face;
 }
 
 /** \} */
@@ -224,8 +220,8 @@ static void bm_edge_pair_elem_setup(BMEdge *e,
    * The `e->head.index` check + atomic increment will ever be true once, as
    * expected. We don't care which instance of the code actually ends up
    * incrementing `r_data_cut_edge_len`, so there is no race condition here. */
-  if (atomic_fetch_and_add_int32(&e->head.index, 1) == 0) {
-    atomic_fetch_and_add_int32(r_data_cut_edges_len, 1);
+  if (std::atomic_ref(e->head.index).fetch_add(1) == 0) {
+    std::atomic_ref(*r_data_cut_edges_len).fetch_add(1);
   }
 }
 
@@ -457,8 +453,8 @@ static void bm_elemxelem_bvhtree_overlap(const BVHTree *tree1,
 static int sort_cmp_by_lambda_cb(const void *index1_v, const void *index2_v, void *keys_v)
 {
   const EDBMSplitElem *pair_flat = static_cast<const EDBMSplitElem *>(keys_v);
-  const int index1 = *(int *)index1_v;
-  const int index2 = *(int *)index2_v;
+  const int index1 = *static_cast<int *>(const_cast<void *>(index1_v));
+  const int index2 = *static_cast<int *>(const_cast<void *>(index2_v));
 
   if (pair_flat[index1].lambda > pair_flat[index2].lambda) {
     return 1;
@@ -471,8 +467,11 @@ static int sort_cmp_by_lambda_cb(const void *index1_v, const void *index2_v, voi
 
 #define INTERSECT_EDGES
 
-bool BM_mesh_intersect_edges(
-    BMesh *bm, const char hflag, const float dist, const bool split_faces, GHash *r_targetmap)
+bool BM_mesh_intersect_edges(BMesh *bm,
+                             const char hflag,
+                             const float dist,
+                             const bool split_faces,
+                             Map<BMVert *, BMVert *> *r_targetmap)
 {
   bool ok = false;
 
@@ -700,8 +699,7 @@ bool BM_mesh_intersect_edges(
     int edgexvert_pair_len = edgexelem_pair_len - edgexedge_pair_len;
 
     if (edgexelem_pair_len) {
-      pair_array = static_cast<EDBMSplitElem(*)[2]>(
-          MEM_mallocN(sizeof(*pair_array) * pair_len, __func__));
+      pair_array = MEM_new_array_uninitialized<EDBMSplitElem[2]>(pair_len, __func__);
 
       pair_iter = pair_array;
       for (i = 0; i < BLI_STACK_PAIR_LEN; i++) {
@@ -735,7 +733,7 @@ bool BM_mesh_intersect_edges(
                           ((size_t(2) * edgexedge_pair_len + edgexvert_pair_len) *
                            sizeof(*(e_map->cuts_index)));
 
-      e_map = static_cast<EdgeIntersectionsMap *>(MEM_mallocN(e_map_size, __func__));
+      e_map = static_cast<EdgeIntersectionsMap *>(MEM_new_uninitialized(e_map_size, __func__));
       int map_len = 0;
 
       /* Convert every pair to Vert x Vert. */
@@ -744,7 +742,7 @@ bool BM_mesh_intersect_edges(
        * and finally [edge x vert].
        * Ignore the [vert x vert] pairs */
       EDBMSplitElem *pair_flat, *pair_flat_iter;
-      pair_flat = (EDBMSplitElem *)&pair_array[vertxvert_pair_len];
+      pair_flat = reinterpret_cast<EDBMSplitElem *>(&pair_array[vertxvert_pair_len]);
       pair_flat_iter = &pair_flat[0];
       uint pair_flat_len = 2 * edgexelem_pair_len;
       for (i = 0; i < pair_flat_len; i++, pair_flat_iter++) {
@@ -757,7 +755,7 @@ bool BM_mesh_intersect_edges(
           BM_elem_flag_enable(e, BM_ELEM_TAG);
           int e_cuts_len = e->head.index;
 
-          e_map_iter = (EdgeIntersectionsMap *)&e_map->as_int[map_len];
+          e_map_iter = reinterpret_cast<EdgeIntersectionsMap *>(&e_map->as_int[map_len]);
           e_map_iter->cuts_len = e_cuts_len;
           e_map_iter->cuts_index[0] = i;
 
@@ -772,7 +770,8 @@ bool BM_mesh_intersect_edges(
 
       /* Split Edges A to set all Vert x Edge. */
       for (i = 0; i < map_len;
-           e_map_iter = (EdgeIntersectionsMap *)&e_map->as_int[i], i += 1 + e_map_iter->cuts_len)
+           e_map_iter = reinterpret_cast<EdgeIntersectionsMap *>(&e_map->as_int[i]),
+          i += 1 + e_map_iter->cuts_len)
       {
 
         /* sort by lambda. */
@@ -799,9 +798,18 @@ bool BM_mesh_intersect_edges(
           BMVert *v_new = BM_edge_split(bm, e, e->v1, nullptr, lambda);
           pair_elem->vert = v_new;
         }
+
+        /* As this function uses face-normals to check if a point is "within" a face,
+         * (asserting on stale face normals), recalculated modified faces.
+         * Note that vertex normals are *not* recalculated as it's not needed. */
+        if (BMLoop *l_iter = e->l) {
+          do {
+            BM_face_normal_update(l_iter->f);
+          } while ((l_iter = l_iter->radial_next) != e->l);
+        }
       }
 
-      MEM_freeN(e_map);
+      MEM_delete(e_map);
     }
   }
 #endif
@@ -811,8 +819,7 @@ bool BM_mesh_intersect_edges(
 
   if (r_targetmap) {
     if (pair_len && pair_array == nullptr) {
-      pair_array = static_cast<EDBMSplitElem(*)[2]>(
-          MEM_mallocN(sizeof(*pair_array) * pair_len, __func__));
+      pair_array = MEM_new_array_uninitialized<EDBMSplitElem[2]>(pair_len, __func__);
       pair_iter = pair_array;
       for (i = 0; i < BLI_STACK_PAIR_LEN; i++) {
         if (pair_stack[i]) {
@@ -832,7 +839,7 @@ bool BM_mesh_intersect_edges(
         BLI_assert((*pair_iter)[0].elem != (*pair_iter)[1].elem);
         v_key = (*pair_iter)[0].vert;
         v_val = (*pair_iter)[1].vert;
-        BLI_ghash_insert(r_targetmap, v_key, v_val);
+        r_targetmap->add_new(v_key, v_val);
       }
 
       /**
@@ -848,12 +855,13 @@ bool BM_mesh_intersect_edges(
         v_key = (*pair_iter)[0].vert;
         v_val = (*pair_iter)[1].vert;
         BMVert *v_target;
-        while ((v_target = static_cast<BMVert *>(BLI_ghash_lookup(r_targetmap, v_val)))) {
+        while ((v_target = r_targetmap->lookup_default(v_val, nullptr))) {
           v_val = v_target;
         }
         if (v_val != (*pair_iter)[1].vert) {
-          BMVert **v_val_p = (BMVert **)BLI_ghash_lookup_p(r_targetmap, v_key);
-          *v_val_p = (*pair_iter)[1].vert = v_val;
+          BMVert **v_val_p = r_targetmap->lookup_ptr(v_key);
+          *v_val_p = v_val;
+          (*pair_iter)[1].vert = v_val;
         }
         if (split_faces) {
           /* The vertex index indicates its position in the pair_array flat. */
@@ -863,10 +871,9 @@ bool BM_mesh_intersect_edges(
       }
 
       if (split_faces) {
-        BMEdge **edgenet = nullptr;
-        int edgenet_alloc_len = 0;
+        Vector<BMEdge *> edgenet;
 
-        EDBMSplitElem *pair_flat = (EDBMSplitElem *)&pair_array[0];
+        EDBMSplitElem *pair_flat = reinterpret_cast<EDBMSplitElem *>(&pair_array[0]);
         BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
           if (BM_elem_flag_test(e, BM_ELEM_TAG)) {
             /* Edge out of context or already tested. */
@@ -910,7 +917,7 @@ bool BM_mesh_intersect_edges(
           BMFace *best_face = nullptr;
           BMVert *v_other_dest, *v_other = vb;
           BMEdge *e_net = e;
-          int edgenet_len = 0;
+          edgenet.clear();
           while (true) {
             if (v_cut_other != -1) {
               v_cut_other += v_cut_other % 2 ? -1 : 1;
@@ -932,20 +939,15 @@ bool BM_mesh_intersect_edges(
               /* Edge/Edge-net to vertex - we can't split the face. */
               break;
             }
-            if (edgenet_len == 0 && BM_edge_exists(va_dest, v_other_dest)) {
+            if (edgenet.is_empty() && BM_edge_exists(va_dest, v_other_dest)) {
               /* Edge to edge - no need to detect face. */
               break;
             }
 
-            if (edgenet_alloc_len == edgenet_len) {
-              edgenet_alloc_len = (edgenet_alloc_len + 1) * 2;
-              edgenet = static_cast<BMEdge **>(
-                  MEM_reallocN(edgenet, (edgenet_alloc_len) * sizeof(*edgenet)));
-            }
-            edgenet[edgenet_len++] = e_net;
+            edgenet.append(e_net);
 
             best_face = bm_vert_pair_best_face_get(
-                va_dest, v_other_dest, edgenet, edgenet_len, dist);
+                va_dest, v_other_dest, edgenet.data(), int(edgenet.size()), dist);
 
             if (best_face) {
               if ((va_dest != va) && !BM_edge_exists(va_dest, va)) {
@@ -957,7 +959,7 @@ bool BM_mesh_intersect_edges(
                  * </pre>
                  */
                 e_net = edgenet[0];
-                if (edgenet_len > 1) {
+                if (edgenet.size() > 1) {
                   vb = BM_edge_other_vert(e_net, va);
                 }
                 else {
@@ -965,7 +967,7 @@ bool BM_mesh_intersect_edges(
                 }
                 edgenet[0] = BM_edge_create(bm, va_dest, vb, e_net, BM_CREATE_NOP);
               }
-              if ((edgenet_len > 1) && (v_other_dest != v_other) &&
+              if ((edgenet.size() > 1) && (v_other_dest != v_other) &&
                   !BM_edge_exists(v_other_dest, v_other))
               {
                 /**
@@ -975,8 +977,8 @@ bool BM_mesh_intersect_edges(
                  *       v_other_dest
                  * </pre>
                  */
-                e_net = edgenet[edgenet_len - 1];
-                edgenet[edgenet_len - 1] = BM_edge_create(
+                e_net = edgenet.last();
+                edgenet.last() = BM_edge_create(
                     bm, v_other_dest, BM_edge_other_vert(e_net, v_other), e_net, BM_CREATE_NOP);
               }
               break;
@@ -1017,22 +1019,14 @@ bool BM_mesh_intersect_edges(
           }
 
           if (best_face) {
-            BMFace **face_arr = nullptr;
-            int face_arr_len = 0;
-            BM_face_split_edgenet(bm, best_face, edgenet, edgenet_len, &face_arr, &face_arr_len);
-            if (face_arr) {
-              /* Update the new faces normal.
-               * Normal is necessary to obtain the best face for edgenet */
-              while (face_arr_len--) {
-                BM_face_normal_update(face_arr[face_arr_len]);
-              }
-              MEM_freeN(face_arr);
+            Vector<BMFace *> face_arr;
+            BM_face_split_edgenet(bm, best_face, edgenet.data(), int(edgenet.size()), &face_arr);
+            /* Update the new faces normal.
+             * Normal is necessary to obtain the best face for edgenet */
+            for (BMFace *face : face_arr) {
+              BM_face_normal_update(face);
             }
           }
-        }
-
-        if (edgenet) {
-          MEM_freeN(edgenet);
         }
       }
       ok = true;
@@ -1045,10 +1039,12 @@ bool BM_mesh_intersect_edges(
     }
   }
   if (pair_array) {
-    MEM_freeN(pair_array);
+    MEM_delete(pair_array);
   }
 
   return ok;
 }
 
 /** \} */
+
+}  // namespace blender

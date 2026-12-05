@@ -7,17 +7,17 @@
  */
 
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_bitmap.h"
-#include "BLI_listbase.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
-#include "BLI_utildefines.h"
+#include "BLI_bitmap.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
@@ -25,7 +25,6 @@
 #define DNA_DEPRECATED_ALLOW
 
 #include "DNA_curve_types.h"
-#include "DNA_defaults.h"
 #include "DNA_key_types.h"
 #include "DNA_lattice_types.h"
 #include "DNA_meshdata_types.h"
@@ -44,16 +43,16 @@
 
 #include "BLO_read_write.hh"
 
+namespace blender {
+
 static void lattice_init_data(ID *id)
 {
-  Lattice *lattice = (Lattice *)id;
+  Lattice *lattice = id_cast<Lattice *>(id);
 
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(lattice, id));
+  INIT_DEFAULT_STRUCT_AFTER(lattice, id);
 
-  MEMCPY_STRUCT_AFTER(lattice, DNA_struct_default_get(Lattice), id);
-
-  lattice->def = static_cast<BPoint *>(MEM_callocN(sizeof(BPoint), "lattvert")); /* temporary */
-  BKE_lattice_resize(lattice, 2, 2, 2, nullptr); /* creates a uniform lattice */
+  lattice->def = MEM_new_zeroed<BPoint>("lattvert"); /* temporary */
+  BKE_lattice_resize(lattice, 2, 2, 2, nullptr);     /* creates a uniform lattice */
 }
 
 static void lattice_copy_data(Main *bmain,
@@ -62,24 +61,31 @@ static void lattice_copy_data(Main *bmain,
                               const ID *id_src,
                               const int flag)
 {
-  Lattice *lattice_dst = (Lattice *)id_dst;
-  const Lattice *lattice_src = (const Lattice *)id_src;
+  Lattice *lattice_dst = id_cast<Lattice *>(id_dst);
+  const Lattice *lattice_src = id_cast<const Lattice *>(id_src);
 
-  lattice_dst->def = static_cast<BPoint *>(MEM_dupallocN(lattice_src->def));
+  lattice_dst->def = MEM_dupalloc(lattice_src->def);
 
   if (lattice_src->key && (flag & LIB_ID_COPY_SHAPEKEY)) {
-    BKE_id_copy_in_lib(
-        bmain, owner_library, &lattice_src->key->id, (ID **)&lattice_dst->key, flag);
-    /* XXX This is not nice, we need to make BKE_id_copy_ex fully re-entrant... */
-    lattice_dst->key->from = &lattice_dst->id;
+    BKE_id_copy_in_lib(bmain,
+                       owner_library,
+                       &lattice_src->key->id,
+                       &lattice_dst->id,
+                       reinterpret_cast<ID **>(&lattice_dst->key),
+                       flag);
+    /* It has one user, but its owner reference (added in #id_copy_libmanagement_cb)
+     * is the real owner, remove the reference here, see: #159691. */
+    if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0) {
+      id_us_min(&lattice_dst->key->id);
+    }
   }
 
   BKE_defgroup_copy_list(&lattice_dst->vertex_group_names, &lattice_src->vertex_group_names);
 
   if (lattice_src->dvert) {
     int tot = lattice_src->pntsu * lattice_src->pntsv * lattice_src->pntsw;
-    lattice_dst->dvert = static_cast<MDeformVert *>(
-        MEM_mallocN(sizeof(MDeformVert) * tot, "Lattice MDeformVert"));
+    lattice_dst->dvert = MEM_new_array_uninitialized<MDeformVert>(size_t(tot),
+                                                                  "Lattice MDeformVert");
     BKE_defvert_array_copy(lattice_dst->dvert, lattice_src->dvert, tot);
   }
 
@@ -89,13 +95,13 @@ static void lattice_copy_data(Main *bmain,
 
 static void lattice_free_data(ID *id)
 {
-  Lattice *lattice = (Lattice *)id;
+  Lattice *lattice = id_cast<Lattice *>(id);
 
   BKE_lattice_batch_cache_free(lattice);
 
-  BLI_freelistN(&lattice->vertex_group_names);
+  lattice->vertex_group_names.free_no_destruct();
 
-  MEM_SAFE_FREE(lattice->def);
+  MEM_SAFE_DELETE(lattice->def);
   if (lattice->dvert) {
     BKE_defvert_array_free(lattice->dvert, lattice->pntsu * lattice->pntsv * lattice->pntsw);
     lattice->dvert = nullptr;
@@ -104,14 +110,14 @@ static void lattice_free_data(ID *id)
     Lattice *editlt = lattice->editlatt->latt;
 
     if (editlt->def) {
-      MEM_freeN(editlt->def);
+      MEM_delete(editlt->def);
     }
     if (editlt->dvert) {
       BKE_defvert_array_free(editlt->dvert, lattice->pntsu * lattice->pntsv * lattice->pntsw);
     }
 
-    MEM_freeN(editlt);
-    MEM_freeN(lattice->editlatt);
+    MEM_delete(editlt);
+    MEM_delete(lattice->editlatt);
     lattice->editlatt = nullptr;
   }
 }
@@ -119,29 +125,23 @@ static void lattice_free_data(ID *id)
 static void lattice_foreach_id(ID *id, LibraryForeachIDData *data)
 {
   Lattice *lattice = reinterpret_cast<Lattice *>(id);
-  const int flag = BKE_lib_query_foreachid_process_flags_get(data);
-
   BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, lattice->key, IDWALK_CB_USER);
-
-  if (flag & IDWALK_DO_DEPRECATED_POINTERS) {
-    BKE_LIB_FOREACHID_PROCESS_ID_NOCHECK(data, lattice->ipo, IDWALK_CB_USER);
-  }
 }
 
 static void lattice_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  Lattice *lt = (Lattice *)id;
+  Lattice *lt = id_cast<Lattice *>(id);
 
   /* Clean up, important in undo case to reduce false detection of changed datablocks. */
   lt->editlatt = nullptr;
   lt->batch_cache = nullptr;
 
   /* write LibData */
-  BLO_write_id_struct(writer, Lattice, id_address, &lt->id);
+  writer->write_id_struct(id_address, lt);
   BKE_id_blend_write(writer, &lt->id);
 
   /* direct data */
-  BLO_write_struct_array(writer, BPoint, lt->pntsu * lt->pntsv * lt->pntsw, lt->def);
+  writer->write_struct_array(lt->pntsu * lt->pntsv * lt->pntsw, lt->def);
 
   BKE_defbase_blend_write(writer, &lt->vertex_group_names);
   BKE_defvert_blend_write(writer, lt->pntsu * lt->pntsv * lt->pntsw, lt->dvert);
@@ -149,48 +149,56 @@ static void lattice_blend_write(BlendWriter *writer, ID *id, const void *id_addr
 
 static void lattice_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  Lattice *lt = (Lattice *)id;
-  BLO_read_data_address(reader, &lt->def);
+  Lattice *lt = id_cast<Lattice *>(id);
+  const int64_t points_num = int64_t(lt->pntsu) * lt->pntsv * lt->pntsw;
+  if (!BLO_read_array(reader, &lt->def, points_num)) {
+    lt->pntsu = lt->pntsv = lt->pntsw = 0;
+  }
 
-  BLO_read_data_address(reader, &lt->dvert);
-  BKE_defvert_blend_read(reader, lt->pntsu * lt->pntsv * lt->pntsw, lt->dvert);
-  BLO_read_list(reader, &lt->vertex_group_names);
+  if (BLO_read_array(reader, &lt->dvert, points_num)) {
+    BKE_defvert_blend_read(reader, lt->pntsu * lt->pntsv * lt->pntsw, lt->dvert);
+  }
+  BLO_read_struct_list(reader, bDeformGroup, &lt->vertex_group_names);
 
   lt->editlatt = nullptr;
   lt->batch_cache = nullptr;
 }
 
 IDTypeInfo IDType_ID_LT = {
-    /*id_code*/ ID_LT,
-    /*id_filter*/ FILTER_ID_LT,
-    /*dependencies_id_types*/ FILTER_ID_KE,
-    /*main_listbase_index*/ INDEX_ID_LT,
-    /*struct_size*/ sizeof(Lattice),
-    /*name*/ "Lattice",
-    /*name_plural*/ N_("lattices"),
-    /*translation_context*/ BLT_I18NCONTEXT_ID_LATTICE,
-    /*flags*/ IDTYPE_FLAGS_APPEND_IS_REUSABLE,
-    /*asset_type_info*/ nullptr,
+    .id_code = Lattice::id_type,
+    .id_filter = FILTER_ID_LT,
+    .dependencies_id_types = FILTER_ID_KE,
+    .main_listbase_index = INDEX_ID_LT,
+    .struct_size = sizeof(Lattice),
+    .name = "Lattice",
+    .name_plural = N_("lattices"),
+    .translation_context = BLT_I18NCONTEXT_ID_LATTICE,
+    .flags = IDTYPE_FLAGS_APPEND_IS_REUSABLE,
+    .asset_type_info = nullptr,
 
-    /*init_data*/ lattice_init_data,
-    /*copy_data*/ lattice_copy_data,
-    /*free_data*/ lattice_free_data,
-    /*make_local*/ nullptr,
-    /*foreach_id*/ lattice_foreach_id,
-    /*foreach_cache*/ nullptr,
-    /*foreach_path*/ nullptr,
-    /*owner_pointer_get*/ nullptr,
+    .init_data = lattice_init_data,
+    .copy_data = lattice_copy_data,
+    .free_data = lattice_free_data,
+    .sanitize_data = nullptr,
+    .make_local = nullptr,
+    .foreach_id = lattice_foreach_id,
+    .foreach_cache = nullptr,
+    .foreach_path = nullptr,
+    .foreach_working_space_color = nullptr,
+    .foreach_asset_weak_reference = nullptr,
+    .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
-    /*blend_write*/ lattice_blend_write,
-    /*blend_read_data*/ lattice_blend_read_data,
-    /*blend_read_after_liblink*/ nullptr,
+    .blend_write = lattice_blend_write,
+    .blend_read_data = lattice_blend_read_data,
+    .blend_read_after_liblink = nullptr,
 
-    /*blend_read_undo_preserve*/ nullptr,
+    .blend_read_undo_preserve = nullptr,
 
-    /*lib_override_apply_post*/ nullptr,
+    .lib_override_apply_post = nullptr,
 };
 
-int BKE_lattice_index_from_uvw(Lattice *lt, const int u, const int v, const int w)
+int BKE_lattice_index_from_uvw(const Lattice *lt, const int u, const int v, const int w)
 {
   const int totu = lt->pntsu;
   const int totv = lt->pntsv;
@@ -198,7 +206,7 @@ int BKE_lattice_index_from_uvw(Lattice *lt, const int u, const int v, const int 
   return (w * (totu * totv) + (v * totu) + u);
 }
 
-void BKE_lattice_index_to_uvw(Lattice *lt, const int index, int *r_u, int *r_v, int *r_w)
+void BKE_lattice_index_to_uvw(const Lattice *lt, const int index, int *r_u, int *r_v, int *r_w)
 {
   const int totu = lt->pntsu;
   const int totv = lt->pntsv;
@@ -209,7 +217,7 @@ void BKE_lattice_index_to_uvw(Lattice *lt, const int index, int *r_u, int *r_v, 
 }
 
 int BKE_lattice_index_flip(
-    Lattice *lt, const int index, const bool flip_u, const bool flip_v, const bool flip_w)
+    const Lattice *lt, const int index, const bool flip_u, const bool flip_v, const bool flip_w)
 {
   int u, v, w;
 
@@ -230,8 +238,11 @@ int BKE_lattice_index_flip(
   return BKE_lattice_index_from_uvw(lt, u, v, w);
 }
 
-void BKE_lattice_bitmap_from_flag(
-    Lattice *lt, BLI_bitmap *bitmap, const uint8_t flag, const bool clear, const bool respecthide)
+void BKE_lattice_bitmap_from_flag(const Lattice *lt,
+                                  BLI_bitmap *bitmap,
+                                  const uint8_t flag,
+                                  const bool clear,
+                                  const bool respecthide)
 {
   const uint tot = lt->pntsu * lt->pntsv * lt->pntsw;
   BPoint *bp;
@@ -265,7 +276,7 @@ void calc_lat_fudu(int flag, int res, float *r_fu, float *r_du)
   }
 }
 
-void BKE_lattice_resize(Lattice *lt, int uNew, int vNew, int wNew, Object *ltOb)
+void BKE_lattice_resize(Lattice *lt, int u_new, int v_new, int w_new, Object *lt_ob)
 {
   BPoint *bp;
   int i, u, v, w;
@@ -278,53 +289,53 @@ void BKE_lattice_resize(Lattice *lt, int uNew, int vNew, int wNew, Object *ltOb)
     lt->dvert = nullptr;
   }
 
-  while (uNew * vNew * wNew > 32000) {
-    if (uNew >= vNew && uNew >= wNew) {
-      uNew--;
+  while (u_new * v_new * w_new > 32000) {
+    if (u_new >= v_new && u_new >= w_new) {
+      u_new--;
     }
-    else if (vNew >= uNew && vNew >= wNew) {
-      vNew--;
+    else if (v_new >= u_new && v_new >= w_new) {
+      v_new--;
     }
     else {
-      wNew--;
+      w_new--;
     }
   }
 
-  vert_coords = static_cast<float(*)[3]>(
-      MEM_mallocN(sizeof(*vert_coords) * uNew * vNew * wNew, "tmp_vcos"));
+  vert_coords = MEM_new_array_uninitialized<float[3]>(
+      size_t(u_new) * size_t(v_new) * size_t(w_new), "tmp_vcos");
 
-  calc_lat_fudu(lt->flag, uNew, &fu, &du);
-  calc_lat_fudu(lt->flag, vNew, &fv, &dv);
-  calc_lat_fudu(lt->flag, wNew, &fw, &dw);
+  calc_lat_fudu(lt->flag, u_new, &fu, &du);
+  calc_lat_fudu(lt->flag, v_new, &fv, &dv);
+  calc_lat_fudu(lt->flag, w_new, &fw, &dw);
 
   /* If old size is different than resolution changed in interface,
    * try to do clever reinitialize of points. Pretty simply idea, we just
    * deform new verts by old lattice, but scaling them to match old
    * size first.
    */
-  if (ltOb) {
+  if (lt_ob) {
     const float default_size = 1.0;
 
-    if (uNew != 1) {
+    if (u_new != 1) {
       fu = -default_size / 2.0;
-      du = default_size / (uNew - 1);
+      du = default_size / (u_new - 1);
     }
 
-    if (vNew != 1) {
+    if (v_new != 1) {
       fv = -default_size / 2.0;
-      dv = default_size / (vNew - 1);
+      dv = default_size / (v_new - 1);
     }
 
-    if (wNew != 1) {
+    if (w_new != 1) {
       fw = -default_size / 2.0;
-      dw = default_size / (wNew - 1);
+      dw = default_size / (w_new - 1);
     }
   }
 
   co = vert_coords[0];
-  for (w = 0, wc = fw; w < wNew; w++, wc += dw) {
-    for (v = 0, vc = fv; v < vNew; v++, vc += dv) {
-      for (u = 0, uc = fu; u < uNew; u++, co += 3, uc += du) {
+  for (w = 0, wc = fw; w < w_new; w++, wc += dw) {
+    for (v = 0, vc = fv; v < v_new; v++, vc += dv) {
+      for (u = 0, uc = fu; u < u_new; u++, co += 3, uc += du) {
         co[0] = uc;
         co[1] = vc;
         co[2] = wc;
@@ -332,22 +343,23 @@ void BKE_lattice_resize(Lattice *lt, int uNew, int vNew, int wNew, Object *ltOb)
     }
   }
 
-  if (ltOb) {
+  if (lt_ob) {
     float mat[4][4];
     int typeu = lt->typeu, typev = lt->typev, typew = lt->typew;
 
     /* works best if we force to linear type (endpoints match) */
     lt->typeu = lt->typev = lt->typew = KEY_LINEAR;
 
-    if (ltOb->runtime->curve_cache) {
+    if (lt_ob->runtime->curve_cache) {
       /* prevent using deformed locations */
-      BKE_displist_free(&ltOb->runtime->curve_cache->disp);
+      BKE_displist_free(&lt_ob->runtime->curve_cache->disp);
     }
 
-    copy_m4_m4(mat, ltOb->object_to_world().ptr());
-    unit_m4(ltOb->runtime->object_to_world.ptr());
-    BKE_lattice_deform_coords(ltOb, nullptr, vert_coords, uNew * vNew * wNew, 0, nullptr, 1.0f);
-    copy_m4_m4(ltOb->runtime->object_to_world.ptr(), mat);
+    copy_m4_m4(mat, lt_ob->object_to_world().ptr());
+    unit_m4(lt_ob->runtime->object_to_world.ptr());
+    BKE_lattice_deform_coords(
+        lt_ob, nullptr, vert_coords, u_new * v_new * w_new, 0, nullptr, 1.0f);
+    copy_m4_m4(lt_ob->runtime->object_to_world.ptr(), mat);
 
     lt->typeu = typeu;
     lt->typev = typev;
@@ -361,14 +373,14 @@ void BKE_lattice_resize(Lattice *lt, int uNew, int vNew, int wNew, Object *ltOb)
   lt->dv = dv;
   lt->dw = dw;
 
-  lt->pntsu = uNew;
-  lt->pntsv = vNew;
-  lt->pntsw = wNew;
+  lt->pntsu = u_new;
+  lt->pntsv = v_new;
+  lt->pntsw = w_new;
 
   lt->actbp = LT_ACTBP_NONE;
-  MEM_freeN(lt->def);
-  lt->def = static_cast<BPoint *>(
-      MEM_callocN(lt->pntsu * lt->pntsv * lt->pntsw * sizeof(BPoint), "lattice bp"));
+  MEM_delete(lt->def);
+  lt->def = MEM_new_array_zeroed<BPoint>(size_t(lt->pntsu) * size_t(lt->pntsv) * size_t(lt->pntsw),
+                                         "lattice bp");
 
   bp = lt->def;
 
@@ -376,16 +388,25 @@ void BKE_lattice_resize(Lattice *lt, int uNew, int vNew, int wNew, Object *ltOb)
     copy_v3_v3(bp->vec, vert_coords[i]);
   }
 
-  MEM_freeN(vert_coords);
+  MEM_delete(vert_coords);
 }
 
 Lattice *BKE_lattice_add(Main *bmain, const char *name)
 {
   Lattice *lt;
 
-  lt = static_cast<Lattice *>(BKE_id_new(bmain, ID_LT, name));
+  lt = BKE_id_new<Lattice>(bmain, name);
 
   return lt;
+}
+
+void BKE_lattice_params_copy(Lattice *lt_dst, const Lattice *lt_src)
+{
+  lt_dst->typeu = lt_src->typeu;
+  lt_dst->typev = lt_src->typev;
+  lt_dst->typew = lt_src->typew;
+  lt_dst->flag = lt_src->flag;
+  STRNCPY(lt_dst->vgroup, lt_src->vgroup);
 }
 
 static BPoint *latt_bp(Lattice *lt, int u, int v, int w)
@@ -472,34 +493,33 @@ void outside_lattice(Lattice *lt)
   }
 }
 
-void BKE_lattice_vert_coords_get(const Lattice *lt, float (*vert_coords)[3])
+void BKE_lattice_vert_coords_get(const Lattice *lt, MutableSpan<float3> vert_coords)
 {
   const int vert_len = lt->pntsu * lt->pntsv * lt->pntsw;
   for (int i = 0; i < vert_len; i++) {
-    copy_v3_v3(vert_coords[i], lt->def[i].vec);
+    vert_coords[i] = lt->def[i].vec;
   }
 }
 
-float (*BKE_lattice_vert_coords_alloc(const Lattice *lt, int *r_vert_len))[3]
+Array<float3> BKE_lattice_vert_coords_alloc(const Lattice *lt)
 {
-  const int vert_len = *r_vert_len = lt->pntsu * lt->pntsv * lt->pntsw;
-  float(*vert_coords)[3] = static_cast<float(*)[3]>(
-      MEM_mallocN(sizeof(*vert_coords) * vert_len, __func__));
+  const int vert_len = lt->pntsu * lt->pntsv * lt->pntsw;
+  Array<float3> vert_coords(vert_len);
   BKE_lattice_vert_coords_get(lt, vert_coords);
   return vert_coords;
 }
 
 void BKE_lattice_vert_coords_apply_with_mat4(Lattice *lt,
-                                             const float (*vert_coords)[3],
-                                             const float mat[4][4])
+                                             const Span<float3> vert_coords,
+                                             const float4x4 &transform)
 {
   int i, numVerts = lt->pntsu * lt->pntsv * lt->pntsw;
   for (i = 0; i < numVerts; i++) {
-    mul_v3_m4v3(lt->def[i].vec, mat, vert_coords[i]);
+    mul_v3_m4v3(lt->def[i].vec, transform.ptr(), vert_coords[i]);
   }
 }
 
-void BKE_lattice_vert_coords_apply(Lattice *lt, const float (*vert_coords)[3])
+void BKE_lattice_vert_coords_apply(Lattice *lt, const Span<float3> vert_coords)
 {
   const int vert_len = lt->pntsu * lt->pntsv * lt->pntsw;
   for (int i = 0; i < vert_len; i++) {
@@ -511,20 +531,18 @@ void BKE_lattice_modifiers_calc(Depsgraph *depsgraph, Scene *scene, Object *ob)
 {
   BKE_object_free_derived_caches(ob);
   if (ob->runtime->curve_cache == nullptr) {
-    ob->runtime->curve_cache = static_cast<CurveCache *>(
-        MEM_callocN(sizeof(CurveCache), "CurveCache for lattice"));
+    ob->runtime->curve_cache = MEM_new_zeroed<CurveCache>("CurveCache for lattice");
   }
 
-  Lattice *lt = static_cast<Lattice *>(ob->data);
+  Lattice *lt = id_cast<Lattice *>(ob->data);
   VirtualModifierData virtual_modifier_data;
   ModifierData *md = BKE_modifiers_get_virtual_modifierlist(ob, &virtual_modifier_data);
-  float(*vert_coords)[3] = nullptr;
-  int numVerts;
+  Array<float3> vert_coords;
   const bool is_editmode = (lt->editlatt != nullptr);
   const ModifierEvalContext mectx = {depsgraph, ob, ModifierApplyFlag(0)};
 
   for (; md; md = md->next) {
-    const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+    const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
     if (!(mti->flags & eModifierTypeFlag_AcceptsVertexCosOnly)) {
       continue;
@@ -542,28 +560,26 @@ void BKE_lattice_modifiers_calc(Depsgraph *depsgraph, Scene *scene, Object *ob)
       continue;
     }
 
-    if (vert_coords == nullptr) {
+    if (vert_coords.is_empty()) {
       /* Get either the edit-mode or regular lattice, whichever is in use now. */
       const Lattice *effective_lattice = BKE_object_get_lattice(ob);
-      vert_coords = BKE_lattice_vert_coords_alloc(effective_lattice, &numVerts);
+      vert_coords = BKE_lattice_vert_coords_alloc(effective_lattice);
     }
 
-    mti->deform_verts(
-        md, &mectx, nullptr, {reinterpret_cast<blender::float3 *>(vert_coords), numVerts});
+    mti->deform_verts(md, &mectx, nullptr, vert_coords);
   }
 
-  if (vert_coords == nullptr) {
+  if (vert_coords.is_empty()) {
     return;
   }
 
   Lattice *lt_eval = BKE_object_get_evaluated_lattice(ob);
   if (lt_eval == nullptr) {
-    BKE_id_copy_ex(nullptr, &lt->id, (ID **)&lt_eval, LIB_ID_COPY_LOCALIZE);
+    BKE_id_copy_ex(nullptr, &lt->id, reinterpret_cast<ID **>(&lt_eval), LIB_ID_COPY_LOCALIZE);
     BKE_object_eval_assign_data(ob, &lt_eval->id, true);
   }
 
   BKE_lattice_vert_coords_apply(lt_eval, vert_coords);
-  MEM_freeN(vert_coords);
 }
 
 MDeformVert *BKE_lattice_deform_verts_get(const Object *oblatt)
@@ -608,7 +624,7 @@ void BKE_lattice_center_median(Lattice *lt, float cent[3])
   mul_v3_fl(cent, 1.0f / float(numVerts));
 }
 
-std::optional<blender::Bounds<blender::float3>> BKE_lattice_minmax(const Lattice *lt)
+std::optional<Bounds<float3>> BKE_lattice_minmax(const Lattice *lt)
 {
   int i, numVerts;
 
@@ -620,12 +636,12 @@ std::optional<blender::Bounds<blender::float3>> BKE_lattice_minmax(const Lattice
     return std::nullopt;
   }
 
-  blender::float3 min = lt->def[0].vec;
-  blender::float3 max = lt->def[0].vec;
+  float3 min = lt->def[0].vec;
+  float3 max = lt->def[0].vec;
   for (i = 0; i < numVerts; i++) {
     minmax_v3v3_v3(min, max, lt->def[i].vec);
   }
-  return blender::Bounds<blender::float3>{min, max};
+  return Bounds<float3>{min, max};
 }
 
 void BKE_lattice_transform(Lattice *lt, const float mat[4][4], bool do_keys)
@@ -639,9 +655,9 @@ void BKE_lattice_transform(Lattice *lt, const float mat[4][4], bool do_keys)
   }
 
   if (do_keys && lt->key) {
-    LISTBASE_FOREACH (KeyBlock *, kb, &lt->key->block) {
-      float *fp = static_cast<float *>(kb->data);
-      for (i = kb->totelem; i--; fp += 3) {
+    for (KeyBlock &kb : lt->key->block) {
+      float *fp = static_cast<float *>(kb.data);
+      for (i = kb.totelem; i--; fp += 3) {
         mul_m4_v3(mat, fp);
       }
     }
@@ -667,9 +683,9 @@ void BKE_lattice_translate(Lattice *lt, const float offset[3], bool do_keys)
   }
 
   if (do_keys && lt->key) {
-    LISTBASE_FOREACH (KeyBlock *, kb, &lt->key->block) {
-      float *fp = static_cast<float *>(kb->data);
-      for (i = kb->totelem; i--; fp += 3) {
+    for (KeyBlock &kb : lt->key->block) {
+      float *fp = static_cast<float *>(kb.data);
+      for (i = kb.totelem; i--; fp += 3) {
         add_v3_v3(fp, offset);
       }
     }
@@ -713,3 +729,5 @@ void BKE_lattice_batch_cache_free(Lattice *lt)
     BKE_lattice_batch_cache_free_cb(lt);
   }
 }
+
+}  // namespace blender

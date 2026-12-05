@@ -9,30 +9,38 @@
 #include <climits>
 #include <cstddef>
 #include <cstdlib>
+#include <iostream>
+
+#include <fmt/format.h>
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_listbase.h"
-#include "BLI_math_vector.h"
-#include "BLI_string_utf8.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string_utf8.hh"
 
 #include "BLI_array.hh"
-#include "BLI_math_geom.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
+#include "BLI_hash_c.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector.hh"
-#include "BLI_rand.h"
+#include "BLI_rand_c.hh"
+#include "BLI_set.hh"
 #include "BLI_span.hh"
-#include "BLI_vector.hh"
+#include "BLI_string_ref.hh"
+#include "BLI_vector_list.hh"
 
 #include "DNA_collection_types.h"
 #include "DNA_curves_types.h"
 #include "DNA_grease_pencil_types.h"
+#include "DNA_layer_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_pointcloud_types.h"
 #include "DNA_scene_types.h"
 #include "DNA_volume_types.h"
+#include "DNA_world_types.h"
 
 #include "BKE_collection.hh"
 #include "BKE_duplilist.hh"
@@ -53,26 +61,19 @@
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
 
-#include "BLI_hash.h"
-#include "DNA_world_types.h"
+#include "NOD_eval_log.hh"
 
-#include "NOD_geometry_nodes_log.hh"
 #include "RNA_access.hh"
 #include "RNA_path.hh"
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
 #include "MOD_nodes.hh"
 
-using blender::Array;
-using blender::float2;
-using blender::float3;
-using blender::float4x4;
-using blender::Span;
-using blender::Vector;
-using blender::bke::GeometrySet;
-using blender::bke::InstanceReference;
-using blender::bke::Instances;
-namespace geo_log = blender::nodes::geo_eval_log;
+namespace blender {
+
+using bke::GeometrySet;
+using bke::InstanceReference;
+using bke::Instances;
 
 /* -------------------------------------------------------------------- */
 /** \name Internal Duplicate Context
@@ -87,7 +88,6 @@ struct DupliContext {
   /** Only to check if the object is in edit-mode. */
   Object *obedit;
 
-  Scene *scene;
   /** Root parent object at the scene level. */
   Object *root_object;
   /** Immediate parent object in the context. */
@@ -118,6 +118,11 @@ struct DupliContext {
    */
   Vector<short> *dupli_gen_type_stack;
 
+  /**
+   * If not null, then only instance objects that are in this set.
+   */
+  Set<const Object *> *include_objects;
+
   int persistent_id[MAX_DUPLI_RECUR];
   int64_t instance_idx[MAX_DUPLI_RECUR];
   const GeometrySet *instance_data[MAX_DUPLI_RECUR];
@@ -126,7 +131,7 @@ struct DupliContext {
   const struct DupliGenerator *gen;
 
   /** Result containers. */
-  ListBase *duplilist; /* Legacy doubly-linked list. */
+  DupliList *duplilist;
 };
 
 struct DupliGenerator {
@@ -142,14 +147,14 @@ static const DupliGenerator *get_dupli_generator(const DupliContext *ctx);
  */
 static void init_context(DupliContext *r_ctx,
                          Depsgraph *depsgraph,
-                         Scene *scene,
                          Object *ob,
                          const float space_mat[4][4],
+                         Set<const Object *> *include_objects,
                          Vector<Object *> &instance_stack,
-                         Vector<short> &dupli_gen_type_stack)
+                         Vector<short> &dupli_gen_type_stack,
+                         DupliList &duplilist)
 {
   r_ctx->depsgraph = depsgraph;
-  r_ctx->scene = scene;
   r_ctx->collection = nullptr;
 
   r_ctx->root_object = ob;
@@ -157,6 +162,7 @@ static void init_context(DupliContext *r_ctx,
   r_ctx->obedit = OBEDIT_FROM_OBACT(ob);
   r_ctx->instance_stack = &instance_stack;
   r_ctx->dupli_gen_type_stack = &dupli_gen_type_stack;
+  r_ctx->duplilist = &duplilist;
   if (space_mat) {
     copy_m4_m4(r_ctx->space_mat, space_mat);
   }
@@ -170,9 +176,10 @@ static void init_context(DupliContext *r_ctx,
     r_ctx->dupli_gen_type_stack->append(r_ctx->gen->type);
   }
 
-  r_ctx->duplilist = nullptr;
   r_ctx->preview_instance_index = -1;
   r_ctx->preview_base_geometry = nullptr;
+
+  r_ctx->include_objects = include_objects;
 }
 
 /**
@@ -197,7 +204,7 @@ static bool copy_dupli_context(DupliContext *r_ctx,
   r_ctx->object = ob;
   r_ctx->instance_stack = ctx->instance_stack;
   if (mat) {
-    mul_m4_m4m4(r_ctx->space_mat, (float(*)[4])ctx->space_mat, mat);
+    mul_m4_m4m4(r_ctx->space_mat, const_cast<float (*)[4]>(ctx->space_mat), mat);
   }
   r_ctx->persistent_id[r_ctx->level] = index;
   r_ctx->instance_idx[r_ctx->level] = instance_index;
@@ -205,7 +212,26 @@ static bool copy_dupli_context(DupliContext *r_ctx,
   ++r_ctx->level;
 
   if (r_ctx->level == MAX_DUPLI_RECUR - 1) {
-    std::cerr << "Warning: Maximum instance recursion level reached.\n";
+    const StringRef object_name = ob ? ob->id.name + 2 : "";
+    const StringRef geometry_name = geometry ? geometry->name() : "";
+
+    if (geometry_name.is_empty() && !object_name.is_empty()) {
+      std::cerr << fmt::format(
+          "Warning: Maximum instance recursion level reached in \"{}\" object.\n", object_name);
+    }
+    if (!geometry_name.is_empty() && object_name.is_empty()) {
+      std::cerr << fmt::format(
+          "Warning: Maximum instance recursion level reached at \"{}\" geometry.\n",
+          geometry_name);
+    }
+    if (!geometry_name.is_empty() && !object_name.is_empty()) {
+      std::cerr << fmt::format(
+          "Warning: Maximum instance recursion level reached at \"{}\" geometry in \"{}\" "
+          "object.\n",
+          geometry_name,
+          object_name);
+    }
+
     return false;
   }
 
@@ -235,8 +261,8 @@ static DupliObject *make_dupli(const DupliContext *ctx,
 
   /* Add a #DupliObject instance to the result container. */
   if (ctx->duplilist) {
-    dob = MEM_cnew<DupliObject>("dupli object");
-    BLI_addtail(ctx->duplilist, dob);
+    ctx->duplilist->append({});
+    dob = &ctx->duplilist->last();
   }
   else {
     return nullptr;
@@ -244,10 +270,11 @@ static DupliObject *make_dupli(const DupliContext *ctx,
 
   dob->ob = ob;
   dob->ob_data = const_cast<ID *>(object_data);
-  mul_m4_m4m4(dob->mat, (float(*)[4])ctx->space_mat, mat);
+  mul_m4_m4m4(dob->mat, const_cast<float (*)[4]>(ctx->space_mat), mat);
   dob->type = ctx->gen == nullptr ? 0 : ctx->dupli_gen_type_stack->last();
   dob->preview_base_geometry = ctx->preview_base_geometry;
   dob->preview_instance_index = ctx->preview_instance_index;
+  dob->level = ctx->level;
 
   /* Set persistent id, which is an array with a persistent index for each level
    * (particle number, vertex number, ..). by comparing this we can find the same
@@ -282,7 +309,7 @@ static DupliObject *make_dupli(const DupliContext *ctx,
   /* Meta-balls never draw in duplis, they are instead merged into one by the basis
    * meta-ball outside of the group. this does mean that if that meta-ball is not in the
    * scene, they will not show up at all, limitation that should be solved once. */
-  if (object_data && GS(object_data->name) == ID_MB) {
+  if (object_data && object_data->id_type() == ID_MB) {
     dob->no_draw = true;
   }
 
@@ -292,7 +319,7 @@ static DupliObject *make_dupli(const DupliContext *ctx,
   dob->random_id = BLI_hash_string(dob->ob->id.name + 2);
 
   if (dob->persistent_id[0] != INT_MAX) {
-    for (i = 0; i < MAX_DUPLI_RECUR; i++) {
+    for (i = 0; i < ctx->level + 1; i++) {
       dob->random_id = BLI_hash_int_2d(dob->random_id, uint(dob->persistent_id[i]));
     }
   }
@@ -314,7 +341,7 @@ static DupliObject *make_dupli(const DupliContext *ctx,
                                const GeometrySet *geometry = nullptr,
                                int64_t instance_index = 0)
 {
-  return make_dupli(ctx, ob, static_cast<ID *>(ob->data), mat, index, geometry, instance_index);
+  return make_dupli(ctx, ob, ob->data, mat, index, geometry, instance_index);
 }
 
 /**
@@ -443,40 +470,39 @@ static void make_child_duplis(const DupliContext *ctx,
  * \{ */
 
 static const Mesh *mesh_data_from_duplicator_object(Object *ob,
-                                                    BMEditMesh **r_em,
-                                                    const float (**r_vert_coords)[3],
-                                                    const float (**r_vert_normals)[3])
+                                                    BMesh **r_bm,
+                                                    Span<float3> *r_vert_coords,
+                                                    Span<float3> *r_vert_normals)
 {
   /* Gather mesh info. */
-  BMEditMesh *em = BKE_editmesh_from_object(ob);
   const Mesh *mesh_eval;
 
-  *r_em = nullptr;
-  *r_vert_coords = nullptr;
+  *r_bm = nullptr;
+  *r_vert_coords = {};
   if (r_vert_normals != nullptr) {
-    *r_vert_normals = nullptr;
+    *r_vert_normals = {};
   }
 
   /* We do not need any render-specific handling anymore, depsgraph takes care of that. */
   /* NOTE: Do direct access to the evaluated mesh: this function is used
    * during meta balls evaluation. But even without those all the objects
    * which are needed for correct instancing are already evaluated. */
-  if (em != nullptr) {
+  if (const BMesh *bm = BKE_editmesh_bmesh_get(DEG_get_original(ob))) {
     /* Note that this will only show deformation if #eModifierMode_OnCage is enabled.
      * We could change this but it matches 2.7x behavior. */
     mesh_eval = BKE_object_get_editmesh_eval_cage(ob);
     if ((mesh_eval == nullptr) || (mesh_eval->runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH)) {
-      blender::bke::EditMeshData *emd = mesh_eval ? mesh_eval->runtime->edit_data.get() : nullptr;
+      bke::MeshWrapperCacheData *emd = mesh_eval ? mesh_eval->runtime->bmesh_wrapper_data.get() :
+                                                   nullptr;
 
-      /* Only assign edit-mesh in the case we can't use `mesh_eval`. */
-      *r_em = em;
+      /* Only assign the bmesh in the case we can't use `mesh_eval`. */
+      *r_bm = const_cast<BMesh *>(bm);
       mesh_eval = nullptr;
 
       if ((emd != nullptr) && !emd->vert_positions.is_empty()) {
-        *r_vert_coords = reinterpret_cast<const float(*)[3]>(emd->vert_positions.data());
+        *r_vert_coords = emd->vert_positions;
         if (r_vert_normals != nullptr) {
-          BKE_editmesh_cache_ensure_vert_normals(*em, *emd);
-          *r_vert_normals = reinterpret_cast<const float(*)[3]>(emd->vert_normals.data());
+          *r_vert_normals = BKE_editmesh_cache_ensure_vert_normals(**r_bm, *emd);
         }
       }
     }
@@ -512,17 +538,27 @@ static void make_duplis_collection(const DupliContext *ctx)
 
   eEvaluationMode mode = DEG_get_mode(ctx->depsgraph);
   FOREACH_COLLECTION_VISIBLE_OBJECT_RECURSIVE_BEGIN (collection, cob, mode) {
-    if (cob != ob) {
-      float mat[4][4];
-
-      /* Collection dupli-offset, should apply after everything else. */
-      mul_m4_m4m4(mat, collection_mat, cob->object_to_world().ptr());
-
-      make_dupli(ctx, cob, mat, _base_id);
-
-      /* Recursion. */
-      make_recursive_duplis(ctx, cob, collection_mat, _base_id);
+    if (cob == ob) {
+      continue;
     }
+
+    if (ctx->include_objects) {
+      Object *original_object = cob->id.orig_id ? reinterpret_cast<Object *>(cob->id.orig_id) :
+                                                  cob;
+      if (!ctx->include_objects->contains(original_object)) {
+        continue;
+      }
+    }
+
+    float mat[4][4];
+
+    /* Collection dupli-offset, should apply after everything else. */
+    mul_m4_m4m4(mat, collection_mat, cob->object_to_world().ptr());
+
+    make_dupli(ctx, cob, mat, _base_id);
+
+    /* Recursion. */
+    make_recursive_duplis(ctx, cob, collection_mat, _base_id);
   }
   FOREACH_COLLECTION_VISIBLE_OBJECT_RECURSIVE_END;
 }
@@ -561,11 +597,11 @@ struct VertexDupliData_Mesh {
 struct VertexDupliData_EditMesh {
   VertexDupliData_Params params;
 
-  BMEditMesh *em;
+  BMesh *bm;
 
-  /* Can be nullptr. */
-  const float (*vert_positions_deform)[3];
-  const float (*vert_normals_deform)[3];
+  /* Can be empty. */
+  Span<float3> vert_positions_deform;
+  Span<float3> vert_normals_deform;
 
   /**
    * \note The edit-mesh may assign #DupliObject.orco in cases when a regular mesh wouldn't.
@@ -582,8 +618,8 @@ struct VertexDupliData_EditMesh {
  * currently this is copied from a `short[3]` normal without division.
  * Can be null when \a use_rotation is false.
  */
-static void get_duplivert_transform(const float co[3],
-                                    const float no[3],
+static void get_duplivert_transform(const float3 &co,
+                                    const float3 &no,
                                     const bool use_rotation,
                                     const short axis,
                                     const short upflag,
@@ -609,8 +645,8 @@ static DupliObject *vertex_dupli(const DupliContext *ctx,
                                  Object *inst_ob,
                                  const float child_imat[4][4],
                                  int index,
-                                 const float co[3],
-                                 const float no[3],
+                                 const float3 &co,
+                                 const float3 &no,
                                  const bool use_rotation)
 {
   /* `obmat` is transform to vertex. */
@@ -640,7 +676,7 @@ static void make_child_duplis_verts_from_mesh(const DupliContext *ctx,
                                               void *userdata,
                                               Object *inst_ob)
 {
-  VertexDupliData_Mesh *vdd = (VertexDupliData_Mesh *)userdata;
+  VertexDupliData_Mesh *vdd = static_cast<VertexDupliData_Mesh *>(userdata);
   const bool use_rotation = vdd->params.use_rotation;
 
   const int totvert = vdd->totvert;
@@ -668,8 +704,8 @@ static void make_child_duplis_verts_from_editmesh(const DupliContext *ctx,
                                                   void *userdata,
                                                   Object *inst_ob)
 {
-  VertexDupliData_EditMesh *vdd = (VertexDupliData_EditMesh *)userdata;
-  BMEditMesh *em = vdd->em;
+  VertexDupliData_EditMesh *vdd = static_cast<VertexDupliData_EditMesh *>(userdata);
+  BMesh *bm = vdd->bm;
   const bool use_rotation = vdd->params.use_rotation;
 
   invert_m4_m4(inst_ob->runtime->world_to_object.ptr(), inst_ob->object_to_world().ptr());
@@ -681,14 +717,13 @@ static void make_child_duplis_verts_from_editmesh(const DupliContext *ctx,
   BMIter iter;
   int i;
 
-  const float(*vert_positions_deform)[3] = vdd->vert_positions_deform;
-  const float(*vert_normals_deform)[3] = vdd->vert_normals_deform;
-
-  BM_ITER_MESH_INDEX (v, &iter, em->bm, BM_VERTS_OF_MESH, i) {
-    const float *co, *no;
-    if (vert_positions_deform != nullptr) {
+  const Span<float3> vert_positions_deform = vdd->vert_positions_deform;
+  const Span<float3> vert_normals_deform = vdd->vert_normals_deform;
+  BM_ITER_MESH_INDEX (v, &iter, bm, BM_VERTS_OF_MESH, i) {
+    float3 co, no;
+    if (!vert_positions_deform.is_empty()) {
       co = vert_positions_deform[i];
-      no = vert_normals_deform ? vert_normals_deform[i] : nullptr;
+      no = !vert_normals_deform.is_empty() ? vert_normals_deform[i] : float3(0);
     }
     else {
       co = v->co;
@@ -708,24 +743,24 @@ static void make_duplis_verts(const DupliContext *ctx)
   const bool use_rotation = parent->transflag & OB_DUPLIROT;
 
   /* Gather mesh info. */
-  BMEditMesh *em = nullptr;
-  const float(*vert_positions_deform)[3] = nullptr;
-  const float(*vert_normals_deform)[3] = nullptr;
+  BMesh *bm = nullptr;
+  Span<float3> vert_positions_deform;
+  Span<float3> vert_normals_deform;
   const Mesh *mesh_eval = mesh_data_from_duplicator_object(
-      parent, &em, &vert_positions_deform, use_rotation ? &vert_normals_deform : nullptr);
-  if (em == nullptr && mesh_eval == nullptr) {
+      parent, &bm, &vert_positions_deform, use_rotation ? &vert_normals_deform : nullptr);
+  if (bm == nullptr && mesh_eval == nullptr) {
     return;
   }
 
   VertexDupliData_Params vdd_params{ctx, use_rotation};
 
-  if (em != nullptr) {
+  if (bm != nullptr) {
     VertexDupliData_EditMesh vdd{};
     vdd.params = vdd_params;
-    vdd.em = em;
+    vdd.bm = bm;
     vdd.vert_positions_deform = vert_positions_deform;
     vdd.vert_normals_deform = vert_normals_deform;
-    vdd.has_orco = (vert_positions_deform != nullptr);
+    vdd.has_orco = !vert_positions_deform.is_empty();
 
     make_child_duplis(ctx, &vdd, make_child_duplis_verts_from_editmesh);
   }
@@ -735,7 +770,8 @@ static void make_duplis_verts(const DupliContext *ctx)
     vdd.totvert = mesh_eval->verts_num;
     vdd.vert_positions = mesh_eval->vert_positions();
     vdd.vert_normals = mesh_eval->vert_normals();
-    vdd.orco = (const float(*)[3])CustomData_get_layer(&mesh_eval->vert_data, CD_ORCO);
+    vdd.orco = static_cast<const float (*)[3]>(
+        CustomData_get_layer(&mesh_eval->vert_data, CD_ORCO));
 
     make_child_duplis(ctx, &vdd, make_child_duplis_verts_from_mesh);
   }
@@ -756,24 +792,24 @@ static Object *find_family_object(
 {
   void *ch_key = POINTER_FROM_UINT(ch);
 
-  Object **ob_pt;
-  if ((ob_pt = (Object **)BLI_ghash_lookup_p(family_gh, ch_key))) {
+  Object **ob_pt = reinterpret_cast<Object **>(BLI_ghash_lookup_p(family_gh, ch_key));
+  if (ob_pt) {
     return *ob_pt;
   }
 
   char ch_utf8[BLI_UTF8_MAX + 1];
   size_t ch_utf8_len;
 
-  ch_utf8_len = BLI_str_utf8_from_unicode(ch, ch_utf8, sizeof(ch_utf8) - 1);
+  ch_utf8_len = BLI_str_utf8_from_unicode(ch, MutableCStr(ch_utf8, sizeof(ch_utf8) - 1));
   ch_utf8[ch_utf8_len] = '\0';
   ch_utf8_len += 1; /* Compare with null terminator. */
 
-  LISTBASE_FOREACH (Object *, ob, &bmain->objects) {
-    if (STREQLEN(ob->id.name + 2 + family_len, ch_utf8, ch_utf8_len)) {
-      if (STREQLEN(ob->id.name + 2, family, family_len)) {
+  for (Object &ob : bmain->objects) {
+    if (STREQLEN(ob.id.name + 2 + family_len, ch_utf8, ch_utf8_len)) {
+      if (STREQLEN(ob.id.name + 2, family, family_len)) {
         /* Inserted value can be nullptr, just to save searches in future. */
-        BLI_ghash_insert(family_gh, ch_key, ob);
-        return ob;
+        BLI_ghash_insert(family_gh, ch_key, &ob);
+        return &ob;
       }
     }
   }
@@ -783,37 +819,35 @@ static Object *find_family_object(
 
 static void make_duplis_font(const DupliContext *ctx)
 {
-  Object *par = ctx->object;
-  GHash *family_gh;
-  Object *ob;
-  Curve *cu;
-  CharTrans *ct, *chartransdata = nullptr;
-  float vec[3], obmat[4][4], pmat[4][4], fsize, xof, yof;
-  int text_len, a;
-  size_t family_len;
-  const char32_t *text = nullptr;
-  bool text_free = false;
-
   /* Font dupli-verts not supported inside collections. */
   if (ctx->collection) {
     return;
   }
+
+  Object *par = ctx->object;
+  GHash *family_gh;
+  Object *ob;
+  Curve *cu = id_cast<Curve *>(par->data);
+  CharTrans *ct, *chartransdata = nullptr;
+  float vec[3], obmat[4][4], pmat[4][4];
+  int text_len, a;
+  size_t family_len;
+  const char32_t *text = nullptr;
+  bool text_free = false;
 
   copy_m4_m4(pmat, par->object_to_world().ptr());
 
   /* In `par` the family name is stored, use this to find the other objects. */
 
   BKE_vfont_to_curve_ex(
-      par, (Curve *)par->data, FO_DUPLI, nullptr, &text, &text_len, &text_free, &chartransdata);
+      par, *cu, FO_DUPLI, nullptr, &text, &text_len, &text_free, &chartransdata, nullptr);
 
   if (text == nullptr || chartransdata == nullptr) {
     return;
   }
 
-  cu = (Curve *)par->data;
-  fsize = cu->fsize;
-  xof = cu->xof;
-  yof = cu->yof;
+  const float fsize = cu->fsize;
+  const float2 cu_offset = {cu->xof, cu->yof};
 
   ct = chartransdata;
 
@@ -822,7 +856,7 @@ static void make_duplis_font(const DupliContext *ctx)
   family_gh = BLI_ghash_int_new_ex(__func__, 256);
 
   /* Safety check even if it might fail badly when called for original object. */
-  const bool is_eval_curve = DEG_is_evaluated_id(&cu->id);
+  const bool is_eval_curve = DEG_is_evaluated(cu);
 
   /* Advance matching BLI_str_utf8_as_utf32. */
   for (a = 0; a < text_len; a++, ct++) {
@@ -834,23 +868,23 @@ static void make_duplis_font(const DupliContext *ctx)
 
     if (is_eval_curve) {
       /* Workaround for the above hack. */
-      ob = DEG_get_evaluated_object(ctx->depsgraph, ob);
+      ob = DEG_get_evaluated(ctx->depsgraph, ob);
     }
 
     if (ob) {
-      vec[0] = fsize * (ct->xof - xof);
-      vec[1] = fsize * (ct->yof - yof);
+      vec[0] = fsize * (ct->offset.x - cu_offset.x);
+      vec[1] = fsize * (ct->offset.y - cu_offset.y);
       vec[2] = 0.0;
 
       mul_m4_v3(pmat, vec);
 
       copy_m4_m4(obmat, par->object_to_world().ptr());
 
-      if (UNLIKELY(ct->rot != 0.0f)) {
+      if (ct->rotate != 0.0f) [[unlikely]] {
         float rmat[4][4];
 
         zero_v3(obmat[3]);
-        axis_angle_to_mat4_single(rmat, 'Z', -ct->rot);
+        axis_angle_to_mat4_single(rmat, 'Z', -ct->rotate);
         mul_m4_m4m4(obmat, obmat, rmat);
       }
 
@@ -861,12 +895,12 @@ static void make_duplis_font(const DupliContext *ctx)
   }
 
   if (text_free) {
-    MEM_freeN((void *)text);
+    MEM_delete(text);
   }
 
   BLI_ghash_free(family_gh, nullptr, nullptr);
 
-  MEM_freeN(chartransdata);
+  MEM_delete(chartransdata);
 }
 
 static const DupliGenerator gen_dupli_verts_font = {
@@ -897,9 +931,7 @@ static void make_duplis_geometry_set_impl(const DupliContext *ctx,
     }
   }
   if (!ELEM(ctx->object->type, OB_CURVES_LEGACY, OB_FONT, OB_CURVES) || geometry_set_is_instance) {
-    if (const blender::bke::CurveComponent *component =
-            geometry_set.get_component<blender::bke::CurveComponent>())
-    {
+    if (const bke::CurveComponent *component = geometry_set.get_component<bke::CurveComponent>()) {
       if (use_new_curves_type) {
         if (const Curves *curves = component->get()) {
           make_dupli(ctx, ctx->object, &curves->id, parent_transform, component_index++);
@@ -942,12 +974,12 @@ static void make_duplis_geometry_set_impl(const DupliContext *ctx,
 
   Span<float4x4> instance_offset_matrices = instances->transforms();
   Span<int> reference_handles = instances->reference_handles();
-  Span<int> almost_unique_ids = instances->almost_unique_ids();
+  Span<int> unique_ids = instances->unique_ids();
   Span<InstanceReference> references = instances->references();
 
   for (int64_t i : instance_offset_matrices.index_range()) {
     const InstanceReference &reference = references[reference_handles[i]];
-    const int id = almost_unique_ids[i];
+    const int id = unique_ids[i];
 
     const DupliContext *ctx_for_instance = instances_ctx;
     /* Set the #preview_instance_index when necessary. */
@@ -1066,22 +1098,22 @@ struct FaceDupliData_Mesh {
   FaceDupliData_Params params;
 
   int totface;
-  blender::OffsetIndices<int> faces;
+  OffsetIndices<int> faces;
   Span<int> corner_verts;
   Span<float3> vert_positions;
   const float (*orco)[3];
-  const float2 *mloopuv;
+  const float2 *uv_map;
 };
 
 struct FaceDupliData_EditMesh {
   FaceDupliData_Params params;
 
-  BMEditMesh *em;
+  BMesh *bm;
 
   bool has_orco, has_uvs;
   int cd_loop_uv_offset;
-  /* Can be nullptr. */
-  const float (*vert_positions_deform)[3];
+  /* Can be empty. */
+  Span<float3> vert_positions_deform;
 };
 
 static void get_dupliface_transform_from_coords(Span<float3> coords,
@@ -1107,7 +1139,8 @@ static void get_dupliface_transform_from_coords(Span<float3> coords,
   /* Scale. */
   float scale;
   if (use_scale) {
-    const float area = area_poly_v3((const float(*)[3])coords.data(), uint(coords.size()));
+    const float area = area_poly_v3(reinterpret_cast<const float (*)[3]>(coords.data()),
+                                    uint(coords.size()));
     scale = sqrtf(area) * scale_fac;
   }
   else {
@@ -1186,7 +1219,7 @@ static DupliObject *face_dupli_from_editmesh(const DupliContext *ctx,
 
                                              /* Mesh variables. */
                                              BMFace *f,
-                                             const float (*vert_positions_deform)[3])
+                                             const Span<float3> vert_positions_deform)
 {
   const int coords_len = f->len;
   Array<float3, 64> coords(coords_len);
@@ -1194,7 +1227,7 @@ static DupliObject *face_dupli_from_editmesh(const DupliContext *ctx,
   BMLoop *l_first, *l_iter;
   int i = 0;
   l_iter = l_first = BM_FACE_FIRST_LOOP(f);
-  if (vert_positions_deform != nullptr) {
+  if (!vert_positions_deform.is_empty()) {
     do {
       copy_v3_v3(coords[i++], vert_positions_deform[BM_elem_index_get(l_iter->v)]);
     } while ((l_iter = l_iter->next) != l_first);
@@ -1212,9 +1245,9 @@ static void make_child_duplis_faces_from_mesh(const DupliContext *ctx,
                                               void *userdata,
                                               Object *inst_ob)
 {
-  FaceDupliData_Mesh *fdd = (FaceDupliData_Mesh *)userdata;
-  const float(*orco)[3] = fdd->orco;
-  const float2 *mloopuv = fdd->mloopuv;
+  FaceDupliData_Mesh *fdd = static_cast<FaceDupliData_Mesh *>(userdata);
+  const float (*orco)[3] = fdd->orco;
+  const float2 *uv_map = fdd->uv_map;
   const int totface = fdd->totface;
   const bool use_scale = fdd->params.use_scale;
 
@@ -1225,8 +1258,8 @@ static void make_child_duplis_faces_from_mesh(const DupliContext *ctx,
   mul_m4_m4m4(child_imat, inst_ob->world_to_object().ptr(), ctx->object->object_to_world().ptr());
   const float scale_fac = ctx->object->instance_faces_scale;
 
-  for (const int a : blender::IndexRange(totface)) {
-    const blender::IndexRange face = fdd->faces[a];
+  for (const int a : IndexRange(totface)) {
+    const IndexRange face = fdd->faces[a];
     const Span<int> face_verts = fdd->corner_verts.slice(face);
     DupliObject *dob = face_dupli_from_mesh(fdd->params.ctx,
                                             inst_ob,
@@ -1243,9 +1276,9 @@ static void make_child_duplis_faces_from_mesh(const DupliContext *ctx,
         madd_v3_v3fl(dob->orco, orco[face_verts[j]], w);
       }
     }
-    if (mloopuv) {
+    if (uv_map) {
       for (int j = 0; j < face.size(); j++) {
-        madd_v2_v2fl(dob->uv, mloopuv[face[j]], w);
+        madd_v2_v2fl(dob->uv, uv_map[face[j]], w);
       }
     }
   }
@@ -1255,24 +1288,24 @@ static void make_child_duplis_faces_from_editmesh(const DupliContext *ctx,
                                                   void *userdata,
                                                   Object *inst_ob)
 {
-  FaceDupliData_EditMesh *fdd = (FaceDupliData_EditMesh *)userdata;
-  BMEditMesh *em = fdd->em;
+  FaceDupliData_EditMesh *fdd = static_cast<FaceDupliData_EditMesh *>(userdata);
+  BMesh *bm = fdd->bm;
   float child_imat[4][4];
   int a;
   BMFace *f;
   BMIter iter;
   const bool use_scale = fdd->params.use_scale;
 
-  const float(*vert_positions_deform)[3] = fdd->vert_positions_deform;
+  const Span<float3> vert_positions_deform = fdd->vert_positions_deform;
 
-  BLI_assert((vert_positions_deform == nullptr) || (em->bm->elem_index_dirty & BM_VERT) == 0);
+  BLI_assert(vert_positions_deform.is_empty() || (bm->elem_index_dirty & BM_VERT) == 0);
 
   invert_m4_m4(inst_ob->runtime->world_to_object.ptr(), inst_ob->object_to_world().ptr());
   /* Relative transform from parent to child space. */
   mul_m4_m4m4(child_imat, inst_ob->world_to_object().ptr(), ctx->object->object_to_world().ptr());
   const float scale_fac = ctx->object->instance_faces_scale;
 
-  BM_ITER_MESH_INDEX (f, &iter, em->bm, BM_FACES_OF_MESH, a) {
+  BM_ITER_MESH_INDEX (f, &iter, bm, BM_FACES_OF_MESH, a) {
     DupliObject *dob = face_dupli_from_editmesh(
         fdd->params.ctx, inst_ob, child_imat, a, use_scale, scale_fac, f, vert_positions_deform);
 
@@ -1295,41 +1328,44 @@ static void make_duplis_faces(const DupliContext *ctx)
   Object *parent = ctx->object;
 
   /* Gather mesh info. */
-  BMEditMesh *em = nullptr;
-  const float(*vert_positions_deform)[3] = nullptr;
+  BMesh *bm = nullptr;
+  Span<float3> vert_positions_deform;
   const Mesh *mesh_eval = mesh_data_from_duplicator_object(
-      parent, &em, &vert_positions_deform, nullptr);
-  if (em == nullptr && mesh_eval == nullptr) {
+      parent, &bm, &vert_positions_deform, nullptr);
+  if (bm == nullptr && mesh_eval == nullptr) {
     return;
   }
 
   FaceDupliData_Params fdd_params = {ctx, (parent->transflag & OB_DUPLIFACES_SCALE) != 0};
 
-  if (em != nullptr) {
-    const int uv_idx = CustomData_get_render_layer(&em->bm->ldata, CD_PROP_FLOAT2);
+  if (bm != nullptr) {
+    const int cd_loop_uv_offset = CustomData_get_offset_named(
+        &bm->ldata,
+        CD_PROP_FLOAT2,
+        mesh_eval ? mesh_eval->active_uv_map_name().c_str() :
+                    CustomData_get_active_layer_name(&bm->ldata, CD_PROP_FLOAT2));
     FaceDupliData_EditMesh fdd{};
     fdd.params = fdd_params;
-    fdd.em = em;
+    fdd.bm = bm;
     fdd.vert_positions_deform = vert_positions_deform;
-    fdd.has_orco = (vert_positions_deform != nullptr);
-    fdd.has_uvs = (uv_idx != -1);
-    fdd.cd_loop_uv_offset = (uv_idx != -1) ?
-                                CustomData_get_n_offset(&em->bm->ldata, CD_PROP_FLOAT2, uv_idx) :
-                                -1;
+    fdd.has_orco = !vert_positions_deform.is_empty();
+    fdd.has_uvs = (cd_loop_uv_offset != -1);
+    fdd.cd_loop_uv_offset = cd_loop_uv_offset;
     make_child_duplis(ctx, &fdd, make_child_duplis_faces_from_editmesh);
   }
   else {
-    const int uv_idx = CustomData_get_render_layer(&mesh_eval->corner_data, CD_PROP_FLOAT2);
+    const bke::AttributeAccessor attributes = mesh_eval->attributes();
+    const VArraySpan uv_map = *attributes.lookup<float2>(mesh_eval->default_uv_map_name(),
+                                                         bke::AttrDomain::Corner);
     FaceDupliData_Mesh fdd{};
     fdd.params = fdd_params;
     fdd.totface = mesh_eval->faces_num;
     fdd.faces = mesh_eval->faces();
     fdd.corner_verts = mesh_eval->corner_verts();
     fdd.vert_positions = mesh_eval->vert_positions();
-    fdd.mloopuv = (uv_idx != -1) ? (const float2 *)CustomData_get_layer_n(
-                                       &mesh_eval->corner_data, CD_PROP_FLOAT2, uv_idx) :
-                                   nullptr;
-    fdd.orco = (const float(*)[3])CustomData_get_layer(&mesh_eval->vert_data, CD_ORCO);
+    fdd.uv_map = uv_map.is_empty() ? nullptr : uv_map.data();
+    fdd.orco = static_cast<const float (*)[3]>(
+        CustomData_get_layer(&mesh_eval->vert_data, CD_ORCO));
 
     make_child_duplis(ctx, &fdd, make_child_duplis_faces_from_mesh);
   }
@@ -1348,7 +1384,7 @@ static const DupliGenerator gen_dupli_faces = {
 
 static void make_duplis_particle_system(const DupliContext *ctx, ParticleSystem *psys)
 {
-  Scene *scene = ctx->scene;
+  Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
   Object *par = ctx->object;
   eEvaluationMode mode = DEG_get_mode(ctx->depsgraph);
   bool for_render = mode == DAG_EVAL_RENDER;
@@ -1415,9 +1451,9 @@ static void make_duplis_particle_system(const DupliContext *ctx, ParticleSystem 
         return;
       }
 
-      const ListBase dup_collection_objects = BKE_collection_object_cache_get(
+      const ListBaseT<Base> dup_collection_objects = BKE_collection_object_cache_get(
           part->instance_collection);
-      if (BLI_listbase_is_empty(&dup_collection_objects)) {
+      if (dup_collection_objects.is_empty()) {
         return;
       }
 
@@ -1452,12 +1488,12 @@ static void make_duplis_particle_system(const DupliContext *ctx, ParticleSystem 
     if (part->ren_as == PART_DRAW_GR) {
       if (use_collection_count) {
         psys_find_group_weights(part);
-        LISTBASE_FOREACH (ParticleDupliWeight *, dw, &part->instance_weights) {
+        for (ParticleDupliWeight &dw : part->instance_weights) {
           FOREACH_COLLECTION_VISIBLE_OBJECT_RECURSIVE_BEGIN (
               part->instance_collection, object, mode)
           {
-            if (dw->ob == object) {
-              totcollection += dw->count;
+            if (dw.ob == object) {
+              totcollection += dw.count;
               break;
             }
           }
@@ -1473,18 +1509,17 @@ static void make_duplis_particle_system(const DupliContext *ctx, ParticleSystem 
         FOREACH_COLLECTION_VISIBLE_OBJECT_RECURSIVE_END;
       }
 
-      oblist = (Object **)MEM_callocN(size_t(totcollection) * sizeof(Object *),
-                                      "dupcollection object list");
+      oblist = MEM_new_array_zeroed<Object *>(totcollection, "dupcollection object list");
 
       if (use_collection_count) {
         a = 0;
-        LISTBASE_FOREACH (ParticleDupliWeight *, dw, &part->instance_weights) {
+        for (ParticleDupliWeight &dw : part->instance_weights) {
           FOREACH_COLLECTION_VISIBLE_OBJECT_RECURSIVE_BEGIN (
               part->instance_collection, object, mode)
           {
-            if (dw->ob == object) {
-              for (b = 0; b < dw->count; b++, a++) {
-                oblist[a] = dw->ob;
+            if (dw.ob == object) {
+              for (b = 0; b < dw.count; b++, a++) {
+                oblist[a] = dw.ob;
               }
               break;
             }
@@ -1672,19 +1707,19 @@ static void make_duplis_particle_system(const DupliContext *ctx, ParticleSystem 
 
   /* Clean up. */
   if (oblist) {
-    MEM_freeN(oblist);
+    MEM_delete(oblist);
   }
 }
 
 static void make_duplis_particles(const DupliContext *ctx)
 {
   /* Particle system take up one level in id, the particles another. */
-  int psysid;
-  LISTBASE_FOREACH_INDEX (ParticleSystem *, psys, &ctx->object->particlesystem, psysid) {
+
+  for (const auto [psysid, psys] : ctx->object->particlesystem.enumerate()) {
     /* Particles create one more level for persistent `psys` index. */
     DupliContext pctx;
     if (copy_dupli_context(&pctx, ctx, ctx->object, nullptr, psysid)) {
-      make_duplis_particle_system(&pctx, psys);
+      make_duplis_particle_system(&pctx, &psys);
     }
   }
 }
@@ -1731,8 +1766,16 @@ static const DupliGenerator *get_dupli_generator(const DupliContext *ctx)
     }
   }
 
+  /* Collection instances could also use #gen_dupli_geometry_set but since it is more general, it
+   * has an additional instance layer compared to #gen_dupli_collection. For
+   * backward-compatibility, use #gen_dupli_collection when there are no modifiers. */
+  if (ctx->object->type == OB_EMPTY && (transflag & OB_DUPLICOLLECTION) &&
+      ctx->object->modifiers.is_empty())
+  {
+    return &gen_dupli_collection;
+  }
   if (ctx->object->runtime->geometry_set_eval != nullptr) {
-    if (blender::bke::object_has_geometry_set_instances(*ctx->object)) {
+    if (bke::object_has_geometry_set_instances(*ctx->object)) {
       return &gen_dupli_geometry_set;
     }
   }
@@ -1763,63 +1806,138 @@ static const DupliGenerator *get_dupli_generator(const DupliContext *ctx)
 /** \name Dupli-Container Implementation
  * \{ */
 
-ListBase *object_duplilist(Depsgraph *depsgraph, Scene *sce, Object *ob)
+void object_duplilist(Depsgraph *depsgraph,
+                      Object *ob,
+                      Set<const Object *> *include_objects,
+                      DupliList &r_duplilist)
 {
-  ListBase *duplilist = MEM_cnew<ListBase>("duplilist");
   DupliContext ctx;
   Vector<Object *> instance_stack;
   Vector<short> dupli_gen_type_stack({0});
   instance_stack.append(ob);
-  init_context(&ctx, depsgraph, sce, ob, nullptr, instance_stack, dupli_gen_type_stack);
+  init_context(&ctx,
+               depsgraph,
+               ob,
+               nullptr,
+               include_objects,
+               instance_stack,
+               dupli_gen_type_stack,
+               r_duplilist);
   if (ctx.gen) {
-    ctx.duplilist = duplilist;
     ctx.gen->make_duplis(&ctx);
   }
-
-  return duplilist;
 }
 
-ListBase *object_duplilist_preview(Depsgraph *depsgraph,
-                                   Scene *sce,
-                                   Object *ob_eval,
-                                   const ViewerPath *viewer_path)
+void object_duplilist_preview(Depsgraph *depsgraph,
+                              Object *ob_eval,
+                              const ViewerPath *viewer_path,
+                              DupliList &r_duplilist)
 {
-  ListBase *duplilist = MEM_cnew<ListBase>("duplilist");
   DupliContext ctx;
   Vector<Object *> instance_stack;
   Vector<short> dupli_gen_type_stack({0});
   instance_stack.append(ob_eval);
-  init_context(&ctx, depsgraph, sce, ob_eval, nullptr, instance_stack, dupli_gen_type_stack);
-  ctx.duplilist = duplilist;
+  init_context(&ctx,
+               depsgraph,
+               ob_eval,
+               nullptr,
+               nullptr,
+               instance_stack,
+               dupli_gen_type_stack,
+               r_duplilist);
 
-  Object *ob_orig = DEG_get_original_object(ob_eval);
+  Object *ob_orig = DEG_get_original(ob_eval);
 
-  LISTBASE_FOREACH (ModifierData *, md_orig, &ob_orig->modifiers) {
-    if (md_orig->type != eModifierType_Nodes) {
+  for (ModifierData &md_orig : ob_orig->modifiers) {
+    if (md_orig.type != eModifierType_Nodes) {
       continue;
     }
-    NodesModifierData *nmd_orig = reinterpret_cast<NodesModifierData *>(md_orig);
+    NodesModifierData *nmd_orig = reinterpret_cast<NodesModifierData *>(&md_orig);
     if (!nmd_orig->runtime->eval_log) {
       continue;
     }
-    if (const geo_log::ViewerNodeLog *viewer_log =
-            geo_log::GeoModifierLog::find_viewer_node_log_for_path(*viewer_path))
+    if (const nodes::eval_log::ViewerNodeLog *viewer_log =
+            nodes::eval_log::NodesEvalLog::find_viewer_node_log_for_path(*viewer_path))
     {
-      ctx.preview_base_geometry = &viewer_log->geometry;
-      make_duplis_geometry_set_impl(&ctx,
-                                    viewer_log->geometry,
-                                    ob_eval->object_to_world().ptr(),
-                                    true,
-                                    ob_eval->type == OB_CURVES);
+      if (const bke::GeometrySet *viewer_geometry = viewer_log->main_geometry()) {
+        ctx.preview_base_geometry = &*viewer_geometry;
+        make_duplis_geometry_set_impl(&ctx,
+                                      *viewer_geometry,
+                                      ob_eval->object_to_world().ptr(),
+                                      true,
+                                      ob_eval->type == OB_CURVES);
+      }
     }
   }
-  return duplilist;
 }
 
-void free_object_duplilist(ListBase *lb)
+bke::Instances object_duplilist_legacy_instances(Depsgraph &depsgraph, Object &ob)
 {
-  BLI_freelistN(lb);
-  MEM_freeN(lb);
+  DupliContext ctx;
+  DupliList duplilist;
+  Vector<Object *> instance_stack({&ob});
+  Vector<short> dupli_gen_type_stack({0});
+
+  init_context(
+      &ctx, &depsgraph, &ob, nullptr, nullptr, instance_stack, dupli_gen_type_stack, duplilist);
+  if (ctx.gen == &gen_dupli_geometry_set) {
+    /* These are not legacy instances. */
+    return {};
+  }
+  if (ctx.gen) {
+    ctx.gen->make_duplis(&ctx);
+  }
+  const bool is_particle_duplis = ctx.gen == &gen_dupli_particles;
+  /* Particle instances are on the second level, because the first level is the particle system
+   * itself. */
+  const int level_to_use = is_particle_duplis ? 1 : 0;
+
+  Vector<DupliObject *> top_level_duplis;
+  for (DupliObject &dob : duplilist) {
+    BLI_assert(dob.ob != &ob);
+    /* We only need the top level instances in the end, because when #Instances references an
+     * object, it implicitly also references all instances of that object. */
+    if (dob.level == level_to_use) {
+      top_level_duplis.append(&dob);
+    }
+  }
+
+  bke::Instances top_level_instances;
+  const float4x4 &world_to_object = ob.world_to_object();
+
+  VectorSet<Object *> referenced_objects;
+  const int instances_num = top_level_duplis.size();
+  top_level_instances.resize(instances_num);
+  MutableSpan<float4x4> instances_transforms = top_level_instances.transforms_for_write();
+  MutableSpan<int> instances_reference_handles = top_level_instances.reference_handles_for_write();
+  bke::SpanAttributeWriter<int> instances_ids =
+      top_level_instances.attributes_for_write().ensure_for_write_only_span<int>(
+          "id", bke::AttrDomain::Instance);
+  for (const int i : IndexRange(instances_num)) {
+    DupliObject &dob = *top_level_duplis[i];
+    Object &instanced_object = *dob.ob;
+    if (referenced_objects.add(&instanced_object)) {
+      top_level_instances.add_new_reference(instanced_object);
+    }
+    const int handle = referenced_objects.index_of(&instanced_object);
+    instances_transforms[i] = world_to_object * float4x4(dob.mat);
+    instances_reference_handles[i] = handle;
+
+    int id = dob.persistent_id[0];
+    if (is_particle_duplis) {
+      const int particle_system_i = dob.persistent_id[0];
+      const int particle_i = dob.persistent_id[1];
+      /* Attempt to build a unique ID for each particle. This allows for unique ids as long as
+       * there are not more than <= 2^26 = 67.108.864 particles per particle system and there are
+       * <= 2^6 = 64 particle systems. Otherwise there will be duplicate IDs but this is quite
+       * unlikely in the legacy particle system. */
+      id = (particle_system_i << 26) + particle_i;
+    }
+    instances_ids.span[i] = id;
+  }
+  instances_ids.finish();
+
+  return top_level_instances;
 }
 
 /** \} */
@@ -1833,7 +1951,6 @@ static bool find_geonode_attribute_rgba(const DupliObject *dupli,
                                         const char *name,
                                         float r_value[4])
 {
-  using namespace blender;
   using namespace blender::bke;
 
   /* Loop over layers from innermost to outermost. */
@@ -1864,10 +1981,10 @@ static bool find_geonode_attribute_rgba(const DupliObject *dupli,
   return false;
 }
 
-/** Lookup an arbitrary RNA property and convert it to RGBA if possible. */
-static bool find_rna_property_rgba(PointerRNA *id_ptr, const char *name, float r_data[4])
+/** Lookup an arbitrary Custom or RNA property and convert it to RGBA if possible. */
+static bool find_property_rgba(PointerRNA *id_ptr, const char *name, float r_data[4])
 {
-  if (id_ptr->data == nullptr) {
+  if (!*id_ptr) {
     return false;
   }
 
@@ -1876,7 +1993,7 @@ static bool find_rna_property_rgba(PointerRNA *id_ptr, const char *name, float r
   PropertyRNA *prop = nullptr;
 
   if (group && group->type == IDP_GROUP) {
-    prop = (PropertyRNA *)IDP_GetPropertyFromGroup(group, name);
+    prop = reinterpret_cast<PropertyRNA *>(IDP_GetPropertyFromGroup(group, name));
   }
 
   /* If not found, do full path lookup. */
@@ -1935,10 +2052,10 @@ static bool find_rna_property_rgba(PointerRNA *id_ptr, const char *name, float r
   return false;
 }
 
-static bool find_rna_property_rgba(const ID *id, const char *name, float r_data[4])
+static bool find_property_rgba(const ID *id, const char *name, float r_data[4])
 {
   PointerRNA ptr = RNA_id_pointer_create(const_cast<ID *>(id));
-  return find_rna_property_rgba(&ptr, name, r_data);
+  return find_property_rgba(&ptr, name, r_data);
 }
 
 bool BKE_object_dupli_find_rgba_attribute(const Object *ob,
@@ -1951,7 +2068,7 @@ bool BKE_object_dupli_find_rgba_attribute(const Object *ob,
   if (dupli && dupli->particle_system) {
     const ParticleSettings *settings = dupli->particle_system->part;
 
-    if (find_rna_property_rgba(&settings->id, name, r_value)) {
+    if (find_property_rgba(&settings->id, name, r_value)) {
       return true;
     }
   }
@@ -1962,18 +2079,18 @@ bool BKE_object_dupli_find_rgba_attribute(const Object *ob,
   }
 
   /* Check the dupli parent object. */
-  if (dupli_parent && find_rna_property_rgba(&dupli_parent->id, name, r_value)) {
+  if (dupli_parent && find_property_rgba(&dupli_parent->id, name, r_value)) {
     return true;
   }
 
   /* Check the main object. */
   if (ob) {
-    if (find_rna_property_rgba(&ob->id, name, r_value)) {
+    if (find_property_rgba(&ob->id, name, r_value)) {
       return true;
     }
 
     /* Check the main object data (e.g. mesh). */
-    if (ob->data && find_rna_property_rgba((const ID *)ob->data, name, r_value)) {
+    if (ob->data && find_property_rgba(static_cast<const ID *>(ob->data), name, r_value)) {
       return true;
     }
   }
@@ -1988,19 +2105,19 @@ bool BKE_view_layer_find_rgba_attribute(const Scene *scene,
                                         float r_value[4])
 {
   if (layer) {
-    PointerRNA layer_ptr = RNA_pointer_create(
-        &const_cast<ID &>(scene->id), &RNA_ViewLayer, const_cast<ViewLayer *>(layer));
+    PointerRNA layer_ptr = RNA_pointer_create_discrete(
+        &const_cast<ID &>(scene->id), RNA_ViewLayer, const_cast<ViewLayer *>(layer));
 
-    if (find_rna_property_rgba(&layer_ptr, name, r_value)) {
+    if (find_property_rgba(&layer_ptr, name, r_value)) {
       return true;
     }
   }
 
-  if (find_rna_property_rgba(&scene->id, name, r_value)) {
+  if (find_property_rgba(&scene->id, name, r_value)) {
     return true;
   }
 
-  if (scene->world && find_rna_property_rgba(&scene->world->id, name, r_value)) {
+  if (scene->world && find_property_rgba(&scene->world->id, name, r_value)) {
     return true;
   }
 
@@ -2009,3 +2126,5 @@ bool BKE_view_layer_find_rgba_attribute(const Scene *scene,
 }
 
 /** \} */
+
+}  // namespace blender

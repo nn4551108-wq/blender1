@@ -20,8 +20,9 @@
 #include <zstd.h>
 
 #ifdef WIN32
-#  include "BLI_fileops_types.h"
-#  include "BLI_winstuff.h"
+#  include "BLI_fileops_types.hh"
+#  include "BLI_string_utils.hh"
+#  include "BLI_winstuff.hh"
 #  include "utf_winfunc.hh"
 #  include "utfconv.hh"
 #  include <io.h>
@@ -42,12 +43,13 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_fileops.h"
-#include "BLI_path_util.h"
-#include "BLI_string.h"
-#include "BLI_string_utils.hh"
-#include "BLI_sys_types.h" /* For `intptr_t` support. */
-#include "BLI_utildefines.h"
+#include "BLI_fileops.hh"
+#include "BLI_path_utils.hh"
+#include "BLI_string.hh"
+#include "BLI_sys_types.hh" /* For `intptr_t` support. */
+#include "BLI_utildefines.hh"
+
+namespace blender {
 
 /** Sizes above this must be allocated. */
 #define FILE_MAX_STATIC_BUF 256
@@ -125,7 +127,7 @@ int64_t BLI_read(int fd, void *buf, size_t nbytes)
       return nbytes_read;
     }
 
-    if (UNLIKELY(nbytes_read > nbytes)) {
+    if (nbytes_read > nbytes) [[unlikely]] {
       /* Badly behaving LIBC, reading more bytes than requested should never happen.
        * Possibly an invalid internal state/corruption, only check to prevent an eternal loop. */
       BLI_assert_unreachable();
@@ -137,7 +139,7 @@ int64_t BLI_read(int fd, void *buf, size_t nbytes)
     }
 
     /* If this is reached, fewer bytes were read than were requested. */
-    buf = (void *)(((char *)buf) + nbytes_read);
+    buf = static_cast<void *>((static_cast<char *>(buf)) + nbytes_read);
     nbytes_read_total += nbytes_read;
     nbytes -= nbytes_read;
   }
@@ -181,7 +183,7 @@ size_t BLI_file_zstd_from_mem_at_pos(
   ZSTD_inBuffer input = {buf, len, 0};
 
   size_t out_len = ZSTD_CStreamOutSize();
-  void *out_buf = MEM_mallocN(out_len, __func__);
+  std::byte *out_buf = MEM_new_array_uninitialized<std::byte>(out_len, __func__);
   size_t total_written = 0;
 
   /* Compress block and write it out until the input has been consumed. */
@@ -211,7 +213,7 @@ size_t BLI_file_zstd_from_mem_at_pos(
     total_written += output.pos;
   }
 
-  MEM_freeN(out_buf);
+  MEM_delete(out_buf);
   ZSTD_freeCCtx(ctx);
 
   return ZSTD_isError(ret) ? 0 : total_written;
@@ -224,7 +226,7 @@ size_t BLI_file_unzstd_to_mem_at_pos(void *buf, size_t len, FILE *file, size_t f
   ZSTD_DCtx *ctx = ZSTD_createDCtx();
 
   size_t in_len = ZSTD_DStreamInSize();
-  void *in_buf = MEM_mallocN(in_len, __func__);
+  std::byte *in_buf = MEM_new_array_uninitialized<std::byte>(in_len, __func__);
   ZSTD_inBuffer input = {in_buf, in_len, 0};
 
   ZSTD_outBuffer output = {buf, len, 0};
@@ -248,7 +250,7 @@ size_t BLI_file_unzstd_to_mem_at_pos(void *buf, size_t len, FILE *file, size_t f
     }
   }
 
-  MEM_freeN(in_buf);
+  MEM_delete(in_buf);
   ZSTD_freeDCtx(ctx);
 
   return ZSTD_isError(ret) ? 0 : output.pos;
@@ -278,7 +280,7 @@ bool BLI_file_magic_is_zstd(const char header[4])
    * For more details, see https://github.com/facebook/zstd/blob/dev/doc/zstd_compression_format.md
    */
 
-  uint32_t magic = *((uint32_t *)header);
+  uint32_t magic = *(reinterpret_cast<uint32_t *>(const_cast<char *>(header)));
   if (magic == 0xFD2FB528) {
     return true;
   }
@@ -302,7 +304,7 @@ bool BLI_file_is_writable(const char *filepath)
   else {
     /* File doesn't exist -- check I can create it in parent directory. */
     char parent[FILE_MAX];
-    BLI_path_split_dir_part(filepath, parent, sizeof(parent));
+    BLI_path_split_dir_part(filepath, parent);
 #ifdef WIN32
     /* Windows does not have X_OK. */
     writable = BLI_access(parent, W_OK) == 0;
@@ -341,10 +343,19 @@ bool BLI_file_touch(const char *filepath)
   return false;
 }
 
-static bool dir_create_recursive(char *dirname, int len)
+/**
+ * Create the given directory and its parents if necessary.
+ *
+ * If the directory already exists, this function is a no-op.
+ *
+ * \param dirname: The directory to create.
+ * \param len: The number of bytes of `dirname` to use as path to create.
+ * This makes the recursive call possible without doing string duplication
+ * for each parent directory.
+ */
+static bool dir_create_recursive(const char *dirname, const int len)
 {
   BLI_assert(strlen(dirname) == len);
-  BLI_assert(BLI_exists(dirname) == 0);
   /* Caller must ensure the path doesn't have trailing slashes. */
   BLI_assert_msg(len && !BLI_path_slash_is_native_compat(dirname[len - 1]),
                  "Paths must not end with a slash!");
@@ -353,7 +364,7 @@ static bool dir_create_recursive(char *dirname, int len)
                  "Paths containing \"..\" components must be normalized first!");
 
   bool ret = true;
-  char *dirname_parent_end = (char *)BLI_path_parent_dir_end(dirname, len);
+  char *dirname_parent_end = const_cast<char *>(BLI_path_parent_dir_end(dirname, len));
   if (dirname_parent_end) {
     const char dirname_parent_end_value = *dirname_parent_end;
     *dirname_parent_end = '\0';
@@ -362,7 +373,7 @@ static bool dir_create_recursive(char *dirname, int len)
     if (dirname[0] && !BLI_path_is_win32_drive_only(dirname))
 #endif
     {
-      const int mode = BLI_exists(dirname);
+      const int mode = BLI_file_stat_mode(dirname);
       if (mode != 0) {
         if (!S_ISDIR(mode)) {
           ret = false;
@@ -375,12 +386,26 @@ static bool dir_create_recursive(char *dirname, int len)
     *dirname_parent_end = dirname_parent_end_value;
   }
   if (ret) {
+    /* Ignore errors when the directory was created (probably by another process) in between the
+     * earlier call to BLI_exists() and this call to mkdir. Since this function only creates a
+     * directory if it doesn't exist yet, this is actually not seen as an error, even though
+     * mkdir() failed. */
 #ifdef WIN32
     if (umkdir(dirname) == -1) {
+      if (GetLastError() == ERROR_ALREADY_EXISTS && BLI_is_dir(dirname)) {
+        return true;
+      }
+
+      /* Any other error should bubble up as an actual error. */
       ret = false;
     }
 #else
     if (mkdir(dirname, 0777) != 0) {
+      if (errno == EEXIST && BLI_is_dir(dirname)) {
+        return true;
+      }
+
+      /* Any other error should bubble up as an actual error. */
       ret = false;
     }
 #endif
@@ -390,7 +415,7 @@ static bool dir_create_recursive(char *dirname, int len)
 
 bool BLI_dir_create_recursive(const char *dirname)
 {
-  const int mode = BLI_exists(dirname);
+  const int mode = BLI_file_stat_mode(dirname);
   if (mode != 0) {
     /* The file exists, either it's a directory (ok), or not,
      * in which case this function can't do anything useful
@@ -403,7 +428,7 @@ bool BLI_dir_create_recursive(const char *dirname)
 
   size_t len = strlen(dirname);
   if (len >= sizeof(dirname_static_buf)) {
-    dirname_mut = MEM_cnew_array<char>(len + 1, __func__);
+    dirname_mut = MEM_new_array_zeroed<char>(len + 1, __func__);
   }
   memcpy(dirname_mut, dirname, len + 1);
 
@@ -420,7 +445,7 @@ bool BLI_dir_create_recursive(const char *dirname)
   BLI_assert(memcmp(dirname, dirname_mut, len) == 0);
 
   if (dirname_mut != dirname_static_buf) {
-    MEM_freeN(dirname_mut);
+    MEM_delete(dirname_mut);
   }
 
   return ret;
@@ -429,7 +454,18 @@ bool BLI_dir_create_recursive(const char *dirname)
 bool BLI_file_ensure_parent_dir_exists(const char *filepath)
 {
   char di[FILE_MAX];
-  BLI_path_split_dir_part(filepath, di, sizeof(di));
+  BLI_path_split_dir_part(filepath, di);
+
+  if (di[0] == '\0') {
+    /* This means the filepath did not have any directory component, and thus the current directory
+     * should be made to exist. However, if it doesn't exist, Blender fails (at least on Linux) to
+     * even get the CWD. */
+    BLI_path_abs_from_cwd(di);
+    if (di[0] == '\0') {
+      /* Still empty, which means getting CWD failed. */
+      return false;
+    }
+  }
 
   /* Make if the dir doesn't exist. */
   return BLI_dir_create_recursive(di);
@@ -475,31 +511,31 @@ int BLI_rename(const char *from, const char *to)
 
 #ifdef WIN32
   return urename(from, to, false);
-#elif defined(__APPLE__)
-  return renamex_np(from, to, RENAME_EXCL);
 #else
+#  if defined(__APPLE__)
+  int ret = renamex_np(from, to, RENAME_EXCL);
+  if (!(ret < 0 && errno == ENOTSUP)) {
+    return ret;
+  }
+#  endif
 
 #  if defined(__GLIBC_PREREQ)
 #    if __GLIBC_PREREQ(2, 28)
   /* Most common Linux case, use `RENAME_NOREPLACE` when available. */
-  {
-    const int ret = renameat2(AT_FDCWD, from, AT_FDCWD, to, RENAME_NOREPLACE);
-    if (!(ret < 0 && errno == EINVAL)) {
-      return ret;
-    }
-    /* Most likely a file-system that doesn't support RENAME_NOREPLACE.
-     * (For example NFS, Samba, exFAT, NTFS, etc)
-     * Fall through to use the generic UNIX non atomic operation, see #116049. */
+  int ret = renameat2(AT_FDCWD, from, AT_FDCWD, to, RENAME_NOREPLACE);
+  if (!(ret < 0 && errno == EINVAL)) {
+    return ret;
   }
 #    endif /* __GLIBC_PREREQ(2, 28) */
 #  endif   /* __GLIBC_PREREQ */
-
-  /* All BSD's currently & fallback for Linux. */
+  /* A naive non-atomic implementation, which is used for OS where atomic rename is not supported
+   * at all, or not implemented for specific file systems (for example NFS, Samba, exFAT, NTFS,
+   * etc). For those see #116049, #119966. */
   if (BLI_exists(to)) {
     return 1;
   }
   return rename(from, to);
-#endif     /* !defined(WIN32) && !defined(__APPLE__) */
+#endif     /* !defined(WIN32) */
 }
 
 int BLI_rename_overwrite(const char *from, const char *to)
@@ -562,15 +598,14 @@ void *BLI_gzopen(const char *filepath, const char *mode)
   /* XXX: Creates file before transcribing the path. */
   if (mode[0] == 'w') {
     FILE *file = ufopen(filepath, "a");
-    if (file == NULL) {
+    if (file == nullptr) {
       /* File couldn't be opened, e.g. due to permission error. */
-      return NULL;
+      return nullptr;
     }
     fclose(file);
   }
 
-  /* temporary #if until we update all libraries to 1.2.7
-   * for correct wide char path handling */
+  /* Temporary `#if` until we update all libraries to 1.2.7 for correct wide char path handling. */
 #  if ZLIB_VERNUM >= 0x1270
   UTF16_ENCODE(filepath);
 
@@ -602,21 +637,21 @@ int BLI_access(const char *filepath, int mode)
   return uaccess(filepath, mode);
 }
 
-static bool delete_soft(const wchar_t *path_16, const char **error_message)
+static bool delete_soft(const wchar_t *path_16, const char **r_error_message)
 {
   /* Deletes file or directory to recycling bin. The latter moves all contained files and
    * directories recursively to the recycling bin as well. */
   IFileOperation *pfo;
   IShellItem *psi;
 
-  HRESULT hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+  HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
 
   if (SUCCEEDED(hr)) {
     /* This is also the case when COM was previously initialized and CoInitializeEx returns
      * S_FALSE, which is not an error. Both HRESULT values S_OK and S_FALSE indicate success. */
 
     hr = CoCreateInstance(
-        CLSID_FileOperation, NULL, CLSCTX_ALL, IID_IFileOperation, (void **)&pfo);
+        CLSID_FileOperation, nullptr, CLSCTX_ALL, IID_IFileOperation, (void **)&pfo);
 
     if (SUCCEEDED(hr)) {
       /* Flags for deletion:
@@ -626,39 +661,39 @@ static bool delete_soft(const wchar_t *path_16, const char **error_message)
       hr = pfo->SetOperationFlags(FOF_ALLOWUNDO | FOF_SILENT | FOF_WANTNUKEWARNING);
 
       if (SUCCEEDED(hr)) {
-        hr = SHCreateItemFromParsingName(path_16, NULL, IID_IShellItem, (void **)&psi);
+        hr = SHCreateItemFromParsingName(path_16, nullptr, IID_IShellItem, (void **)&psi);
 
         if (SUCCEEDED(hr)) {
-          hr = pfo->DeleteItem(psi, NULL);
+          hr = pfo->DeleteItem(psi, nullptr);
 
           if (SUCCEEDED(hr)) {
             hr = pfo->PerformOperations();
 
             if (FAILED(hr)) {
-              *error_message = "Failed to prepare delete operation";
+              *r_error_message = "Failed to prepare delete operation";
             }
           }
           else {
-            *error_message = "Failed to prepare delete operation";
+            *r_error_message = "Failed to prepare delete operation";
           }
           psi->Release();
         }
         else {
-          *error_message = "Failed to parse path";
+          *r_error_message = "Failed to parse path";
         }
       }
       else {
-        *error_message = "Failed to set operation flags";
+        *r_error_message = "Failed to set operation flags";
       }
       pfo->Release();
     }
     else {
-      *error_message = "Failed to create FileOperation instance";
+      *r_error_message = "Failed to create FileOperation instance";
     }
     CoUninitialize();
   }
   else {
-    *error_message = "Failed to initialize COM";
+    *r_error_message = "Failed to initialize COM";
   }
 
   return FAILED(hr);
@@ -705,7 +740,7 @@ static bool delete_recursive(const char *dir)
 
       /* dir listing produces dir path without trailing slash... */
       STRNCPY(path, fl->path);
-      BLI_path_slash_ensure(path, sizeof(path));
+      BLI_path_slash_ensure(path);
 
       if (delete_recursive(path)) {
         err = true;
@@ -750,7 +785,7 @@ int BLI_delete(const char *path, bool dir, bool recursive)
 /**
  * Moves the files or directories to the recycling bin.
  */
-int BLI_delete_soft(const char *file, const char **error_message)
+int BLI_delete_soft(const char *file, const char **r_error_message)
 {
   int err;
 
@@ -758,7 +793,7 @@ int BLI_delete_soft(const char *file, const char **error_message)
 
   UTF16_ENCODE(file);
 
-  err = delete_soft(file_16, error_message);
+  err = delete_soft(file_16, r_error_message);
 
   UTF16_UN_ENCODE(file);
 
@@ -774,8 +809,7 @@ int BLI_delete_soft(const char *file, const char **error_message)
  */
 static const char *path_destination_ensure_filename(const char *path_src,
                                                     const char *path_dst,
-                                                    char *buf,
-                                                    size_t buf_size)
+                                                    MutableCStr buf)
 {
   const char *filename_src = BLI_path_basename(path_src);
   /* Unlikely but possible this has no slashes. */
@@ -784,10 +818,11 @@ static const char *path_destination_ensure_filename(const char *path_src,
     /* Check if `path_dst` points to a directory. */
     if (path_dst_len && BLI_path_slash_is_native_compat(path_dst[path_dst_len - 1])) {
       size_t buf_size_needed = path_dst_len + strlen(filename_src) + 1;
-      char *path_dst_with_filename = (buf_size_needed <= buf_size) ?
-                                         buf :
-                                         MEM_cnew_array<char>(buf_size_needed, __func__);
-      BLI_string_join(path_dst_with_filename, buf_size_needed, path_dst, filename_src);
+      char *path_dst_with_filename = (buf_size_needed <= buf.size()) ?
+                                         buf.data() :
+                                         MEM_new_array_zeroed<char>(buf_size_needed, __func__);
+      BLI_string_join(
+          MutableCStr(path_dst_with_filename, buf_size_needed), path_dst, filename_src);
       return path_dst_with_filename;
     }
   }
@@ -798,7 +833,7 @@ int BLI_path_move(const char *path_src, const char *path_dst)
 {
   char path_dst_buf[FILE_MAX_STATIC_BUF];
   const char *path_dst_with_filename = path_destination_ensure_filename(
-      path_src, path_dst, path_dst_buf, sizeof(path_dst_buf));
+      path_src, path_dst, path_dst_buf);
 
   int err;
 
@@ -814,7 +849,7 @@ int BLI_path_move(const char *path_src, const char *path_dst)
   }
 
   if (!ELEM(path_dst_with_filename, path_dst_buf, path_dst)) {
-    MEM_freeN((void *)path_dst_with_filename);
+    MEM_delete(path_dst_with_filename);
   }
 
   return err;
@@ -824,7 +859,7 @@ int BLI_copy(const char *path_src, const char *path_dst)
 {
   char path_dst_buf[FILE_MAX_STATIC_BUF];
   const char *path_dst_with_filename = path_destination_ensure_filename(
-      path_src, path_dst, path_dst_buf, sizeof(path_dst_buf));
+      path_src, path_dst, path_dst_buf);
   int err;
 
   UTF16_ENCODE(path_src);
@@ -839,7 +874,7 @@ int BLI_copy(const char *path_src, const char *path_dst)
   }
 
   if (!ELEM(path_dst_with_filename, path_dst_buf, path_dst)) {
-    MEM_freeN((void *)path_dst_with_filename);
+    MEM_delete(path_dst_with_filename);
   }
 
   return err;
@@ -870,7 +905,7 @@ enum {
   RecursiveOp_Callback_Error = 2,
 };
 
-typedef int (*RecursiveOp_Callback)(const char *from, const char *to);
+using RecursiveOp_Callback = int (*)(const char *from, const char *to);
 
 [[maybe_unused]] static bool path_has_trailing_slash(const char *path)
 {
@@ -935,16 +970,16 @@ static void strbuf_append_path(StrBuf *buf, const char *filename)
   const size_t filename_len = strlen(filename);
   const size_t len = buf->str_len + (has_slash ? 0 : 1) + filename_len;
 
-  if (buf->str_len_alloc < len) {
+  if (buf->str_len_alloc <= len) {
     buf->str = static_cast<char *>(realloc(static_cast<void *>(buf->str), len + 1));
-    buf->str_len_alloc = len;
+    buf->str_len_alloc = len + 1;
   }
   if (has_slash == false) {
     buf->str[buf->str_len++] = SEP;
   }
   memcpy(buf->str + buf->str_len, filename, filename_len + 1);
   buf->str_len += filename_len;
-  BLI_assert(buf->str_len <= buf->str_len_alloc);
+  BLI_assert(buf->str_len < buf->str_len_alloc);
 }
 
 static void strbuf_trim(StrBuf *buf, size_t len)
@@ -964,7 +999,7 @@ static int recursive_operation_impl(StrBuf *src_buf,
 {
   /* NOTE(@ideasman42): This function must *not* use any `MEM_*` functions
    * as it's used to purge temporary files on when the processed is aborted,
-   * in this case the `MEM_*` state may have already been freed (memory usage tracking for e.g.)
+   * in this case the `MEM_*` state may have already been freed (e.g. memory usage tracking)
    * causing freed memory access, potentially crashing. This constraint doesn't apply to the
    * callbacks themselves - unless they might also be called when aborting. */
   struct stat st;
@@ -1158,101 +1193,6 @@ static int delete_single_file(const char *from, const char * /*to*/)
   return RecursiveOp_Callback_OK;
 }
 
-#  ifdef __APPLE__
-static int delete_soft(const char *file, const char **error_message)
-{
-  int ret = -1;
-
-  Class NSAutoreleasePoolClass = objc_getClass("NSAutoreleasePool");
-  SEL allocSel = sel_registerName("alloc");
-  SEL initSel = sel_registerName("init");
-  id poolAlloc = ((id(*)(Class, SEL))objc_msgSend)(NSAutoreleasePoolClass, allocSel);
-  id pool = ((id(*)(id, SEL))objc_msgSend)(poolAlloc, initSel);
-
-  Class NSStringClass = objc_getClass("NSString");
-  SEL stringWithUTF8StringSel = sel_registerName("stringWithUTF8String:");
-  id pathString = ((id(*)(Class, SEL, const char *))objc_msgSend)(
-      NSStringClass, stringWithUTF8StringSel, file);
-
-  Class NSFileManagerClass = objc_getClass("NSFileManager");
-  SEL defaultManagerSel = sel_registerName("defaultManager");
-  id fileManager = ((id(*)(Class, SEL))objc_msgSend)(NSFileManagerClass, defaultManagerSel);
-
-  Class NSURLClass = objc_getClass("NSURL");
-  SEL fileURLWithPathSel = sel_registerName("fileURLWithPath:");
-  id nsurl = ((id(*)(Class, SEL, id))objc_msgSend)(NSURLClass, fileURLWithPathSel, pathString);
-
-  SEL trashItemAtURLSel = sel_registerName("trashItemAtURL:resultingItemURL:error:");
-  BOOL deleteSuccessful = ((BOOL(*)(id, SEL, id, id, id))objc_msgSend)(
-      fileManager, trashItemAtURLSel, nsurl, nil, nil);
-
-  if (deleteSuccessful) {
-    ret = 0;
-  }
-  else {
-    *error_message = "The Cocoa API call to delete file or directory failed";
-  }
-
-  SEL drainSel = sel_registerName("drain");
-  ((void (*)(id, SEL))objc_msgSend)(pool, drainSel);
-
-  return ret;
-}
-#  else
-static int delete_soft(const char *file, const char **error_message)
-{
-  const char *args[5];
-  const char *process_failed;
-
-  char *xdg_current_desktop = getenv("XDG_CURRENT_DESKTOP");
-  char *xdg_session_desktop = getenv("XDG_SESSION_DESKTOP");
-
-  if ((xdg_current_desktop != nullptr && STREQ(xdg_current_desktop, "KDE")) ||
-      (xdg_session_desktop != nullptr && STREQ(xdg_session_desktop, "KDE")))
-  {
-    args[0] = "kioclient5";
-    args[1] = "move";
-    args[2] = file;
-    args[3] = "trash:/";
-    args[4] = nullptr;
-    process_failed = "kioclient5 reported failure";
-  }
-  else {
-    args[0] = "gio";
-    args[1] = "trash";
-    args[2] = file;
-    args[3] = nullptr;
-    process_failed = "gio reported failure";
-  }
-
-  int pid = fork();
-
-  if (pid != 0) {
-    /* Parent process. */
-    int wstatus = 0;
-
-    waitpid(pid, &wstatus, 0);
-
-    if (!WIFEXITED(wstatus)) {
-      *error_message =
-          "Blender may not support moving files or directories to trash on your system.";
-      return -1;
-    }
-    if (WIFEXITED(wstatus) && WEXITSTATUS(wstatus)) {
-      *error_message = process_failed;
-      return -1;
-    }
-
-    return 0;
-  }
-
-  execvp(args[0], (char **)args);
-
-  *error_message = "Forking process failed.";
-  return -1; /* This should only be reached if `execvp` fails and stack isn't replaced. */
-}
-#  endif
-
 FILE *BLI_fopen(const char *filepath, const char *mode)
 {
   BLI_assert(!BLI_path_is_rel(filepath));
@@ -1296,12 +1236,97 @@ int BLI_delete(const char *path, bool dir, bool recursive)
   return remove(path);
 }
 
-int BLI_delete_soft(const char *file, const char **error_message)
+/* Apple version is defined in fileops_apple.mm */
+#  ifndef __APPLE__
+int BLI_delete_soft(const char *filepath, const char **r_error_message)
 {
-  BLI_assert(!BLI_path_is_rel(file));
+  BLI_assert(!BLI_path_is_rel(filepath));
 
-  return delete_soft(file, error_message);
+  const char *args[5];
+  const char *process_failed;
+
+  /* May contain `:` delimiter characters according to version 1.5 of the spec:
+   * https://specifications.freedesktop.org/desktop-entry-spec/desktop-entry-spec-latest.html */
+  const char *xdg_current_desktop = [] {
+    /* Account for VSCode overriding this value (TSK!), see: #133921. */
+    const char *key = "ORIGINAL_XDG_CURRENT_DESKTOP";
+    const char *value = getenv(key);
+    return value ? value : getenv(key + 9);
+  }();
+  const char *xdg_session_desktop = getenv("XDG_SESSION_DESKTOP");
+
+  if ((xdg_current_desktop && BLI_string_elem_split_by_delim(xdg_current_desktop, ':', "KDE")) ||
+      (xdg_session_desktop && STREQ(xdg_session_desktop, "KDE")))
+  {
+    args[0] = "kioclient5";
+    args[1] = "move";
+    args[2] = filepath;
+    args[3] = "trash:/";
+    args[4] = nullptr;
+    process_failed = "kioclient5 reported failure";
+  }
+  else {
+    args[0] = "gio";
+    args[1] = "trash";
+    args[2] = filepath;
+    args[3] = nullptr;
+    process_failed = "gio reported failure";
+  }
+
+  /* Restore when there are no errors. */
+  const int errno_prev = errno;
+  errno = 0;
+
+  int pid = fork();
+  if (pid == -1) [[unlikely]] {
+    *r_error_message = errno ? strerror(errno) : "unable to fork process";
+    return -1;
+  }
+
+  if (pid == 0) {
+    /* Child process. */
+    execvp(args[0], (char **)args);
+    /* This should only be reached if `execvp` fails and stack isn't replaced. */
+
+    /* Ensure outputs are flushed as `_exit` doesn't flush. */
+    fflush(stdout);
+    fflush(stderr);
+
+    /* Use `_exit` instead of `exit` so Blender's `atexit` cleanup functions don't run. */
+    _exit(errno);
+    BLI_assert_unreachable();
+    return -1;
+  }
+
+  /* Parent process. */
+  int wstatus = 0;
+  waitpid(pid, &wstatus, 0);
+
+  int result = 0; /* Success. */
+  if (WIFEXITED(wstatus)) {
+    const int errno_child = WEXITSTATUS(wstatus);
+    if (errno_child) {
+      *r_error_message = process_failed;
+      result = -1;
+
+      /* Forward to the error so the caller may set the message. */
+      errno = errno_child;
+    }
+  }
+  else {
+    *r_error_message =
+        "Blender may not support moving files or directories to trash on your system.";
+    result = -1;
+  }
+
+  if (result == 0) {
+    /* Only overwrite the value if there was an error. */
+    errno = errno_prev;
+  }
+
+  return result;
 }
+#  endif
 
 /**
  * Do the two paths denote the same file-system object?
@@ -1324,14 +1349,14 @@ static bool check_the_same(const char *path_a, const char *path_b)
 /**
  * Sets the mode and ownership of file to the values from st.
  */
-static int set_permissions(const char *file, const struct stat *st)
+static int set_permissions(const char *filepath, const struct stat *st)
 {
-  if (chown(file, st->st_uid, st->st_gid)) {
+  if (chown(filepath, st->st_uid, st->st_gid)) {
     perror("chown");
     return -1;
   }
 
-  if (chmod(file, st->st_mode)) {
+  if (chmod(filepath, st->st_mode)) {
     perror("chmod");
     return -1;
   }
@@ -1399,7 +1424,7 @@ static int copy_single_file(const char *from, const char *to)
       need_free = 0;
     }
     else {
-      link_buffer = MEM_cnew_array<char>(st.st_size + 2, "copy_single_file link_buffer");
+      link_buffer = MEM_new_array_zeroed<char>(st.st_size + 2, "copy_single_file link_buffer");
       need_free = 1;
     }
 
@@ -1408,7 +1433,7 @@ static int copy_single_file(const char *from, const char *to)
       perror("readlink");
 
       if (need_free) {
-        MEM_freeN(link_buffer);
+        MEM_delete(link_buffer);
       }
 
       return RecursiveOp_Callback_Error;
@@ -1419,13 +1444,13 @@ static int copy_single_file(const char *from, const char *to)
     if (symlink(link_buffer, to)) {
       perror("symlink");
       if (need_free) {
-        MEM_freeN(link_buffer);
+        MEM_delete(link_buffer);
       }
       return RecursiveOp_Callback_Error;
     }
 
     if (need_free) {
-      MEM_freeN(link_buffer);
+      MEM_delete(link_buffer);
     }
 
     return RecursiveOp_Callback_OK;
@@ -1511,8 +1536,7 @@ int BLI_path_move(const char *path_src, const char *path_dst)
 
 static const char *path_destination_ensure_filename(const char *path_src,
                                                     const char *path_dst,
-                                                    char *buf,
-                                                    size_t buf_size)
+                                                    MutableCStr buf)
 {
   if (BLI_is_dir(path_dst)) {
     char *path_src_no_slash = BLI_strdup(path_src);
@@ -1520,13 +1544,13 @@ static const char *path_destination_ensure_filename(const char *path_src,
     const char *filename_src = BLI_path_basename(path_src_no_slash);
     if (filename_src != path_src_no_slash) {
       const size_t buf_size_needed = strlen(path_dst) + 1 + strlen(filename_src) + 1;
-      char *path_dst_with_filename = (buf_size_needed <= buf_size) ?
-                                         buf :
-                                         MEM_cnew_array<char>(buf_size_needed, __func__);
-      BLI_path_join(path_dst_with_filename, buf_size_needed, path_dst, filename_src);
+      char *path_dst_with_filename = (buf_size_needed <= buf.size()) ?
+                                         buf.data() :
+                                         MEM_new_array_zeroed<char>(buf_size_needed, __func__);
+      BLI_path_join(MutableCStr(path_dst_with_filename, buf_size_needed), path_dst, filename_src);
       path_dst = path_dst_with_filename;
     }
-    MEM_freeN(path_src_no_slash);
+    MEM_delete(path_src_no_slash);
   }
   return path_dst;
 }
@@ -1535,14 +1559,14 @@ int BLI_copy(const char *path_src, const char *path_dst)
 {
   char path_dst_buf[FILE_MAX_STATIC_BUF];
   const char *path_dst_with_filename = path_destination_ensure_filename(
-      path_src, path_dst, path_dst_buf, sizeof(path_dst_buf));
+      path_src, path_dst, path_dst_buf);
   int ret;
 
   ret = recursive_operation(
       path_src, path_dst_with_filename, copy_callback_pre, copy_single_file, nullptr);
 
   if (!ELEM(path_dst_with_filename, path_dst_buf, path_dst)) {
-    MEM_freeN((void *)path_dst_with_filename);
+    MEM_delete(path_dst_with_filename);
   }
 
   return ret;
@@ -1556,3 +1580,5 @@ int BLI_create_symlink(const char *path_src, const char *path_dst)
 #  endif
 
 #endif
+
+}  // namespace blender

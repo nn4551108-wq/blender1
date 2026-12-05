@@ -3,9 +3,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "testing/testing.h"
 
-#include "MEM_guardedalloc.h"
-
 #include "BKE_fcurve.hh"
+#include "BKE_gtest_base.hh"
 
 #include "ANIM_fcurve.hh"
 
@@ -21,14 +20,16 @@ using namespace blender::animrig;
 /* Epsilon for floating point comparisons. */
 static const float EPSILON = 1e-7f;
 
-TEST(evaluate_fcurve, EmptyFCurve)
+class EvaluateFCurveTest : public BlenderGTestBase {};
+
+TEST_F(EvaluateFCurveTest, EmptyFCurve)
 {
   FCurve *fcu = BKE_fcurve_create();
   EXPECT_EQ(evaluate_fcurve(fcu, 47.0f), 0.0f);
   BKE_fcurve_free(fcu);
 }
 
-TEST(evaluate_fcurve, OnKeys)
+TEST_F(EvaluateFCurveTest, OnKeys)
 {
   FCurve *fcu = BKE_fcurve_create();
 
@@ -52,13 +53,17 @@ TEST(evaluate_fcurve, OnKeys)
   BKE_fcurve_free(fcu);
 }
 
-TEST(evaluate_fcurve, InterpolationConstant)
+TEST_F(EvaluateFCurveTest, InterpolationConstant)
 {
   FCurve *fcu = BKE_fcurve_create();
 
   const KeyframeSettings settings = get_keyframe_settings(false);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {1.0f, 7.0f}, settings, INSERTKEY_NOFLAGS), 0);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {2.0f, 13.0f}, settings, INSERTKEY_NOFLAGS), 1);
+  insert_vert_fcurve(fcu, {1.0f, 7.0f}, settings, INSERTKEY_NOFLAGS);
+  insert_vert_fcurve(fcu, {2.0f, 13.0f}, settings, INSERTKEY_NOFLAGS);
+  EXPECT_EQ(fcu->bezt[0].vec[1][0], 1.0f);
+  EXPECT_EQ(fcu->bezt[0].vec[1][1], 7.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][0], 2.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][1], 13.0f);
 
   fcu->bezt[0].ipo = BEZT_IPO_CONST;
   fcu->bezt[1].ipo = BEZT_IPO_CONST;
@@ -69,13 +74,17 @@ TEST(evaluate_fcurve, InterpolationConstant)
   BKE_fcurve_free(fcu);
 }
 
-TEST(evaluate_fcurve, InterpolationLinear)
+TEST_F(EvaluateFCurveTest, InterpolationLinear)
 {
   FCurve *fcu = BKE_fcurve_create();
 
   const KeyframeSettings settings = get_keyframe_settings(false);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {1.0f, 7.0f}, settings, INSERTKEY_NOFLAGS), 0);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {2.0f, 13.0f}, settings, INSERTKEY_NOFLAGS), 1);
+  insert_vert_fcurve(fcu, {1.0f, 7.0f}, settings, INSERTKEY_NOFLAGS);
+  insert_vert_fcurve(fcu, {2.0f, 13.0f}, settings, INSERTKEY_NOFLAGS);
+  EXPECT_EQ(fcu->bezt[0].vec[1][0], 1.0f);
+  EXPECT_EQ(fcu->bezt[0].vec[1][1], 7.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][0], 2.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][1], 13.0f);
 
   fcu->bezt[0].ipo = BEZT_IPO_LIN;
   fcu->bezt[1].ipo = BEZT_IPO_LIN;
@@ -87,13 +96,17 @@ TEST(evaluate_fcurve, InterpolationLinear)
   BKE_fcurve_free(fcu);
 }
 
-TEST(evaluate_fcurve, InterpolationBezier)
+TEST_F(EvaluateFCurveTest, InterpolationBezier)
 {
   FCurve *fcu = BKE_fcurve_create();
 
   const KeyframeSettings settings = get_keyframe_settings(false);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {1.0f, 7.0f}, settings, INSERTKEY_NOFLAGS), 0);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {2.0f, 13.0f}, settings, INSERTKEY_NOFLAGS), 1);
+  insert_vert_fcurve(fcu, {1.0f, 7.0f}, settings, INSERTKEY_NOFLAGS);
+  insert_vert_fcurve(fcu, {2.0f, 13.0f}, settings, INSERTKEY_NOFLAGS);
+  EXPECT_EQ(fcu->bezt[0].vec[1][0], 1.0f);
+  EXPECT_EQ(fcu->bezt[0].vec[1][1], 7.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][0], 2.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][1], 13.0f);
 
   EXPECT_EQ(fcu->bezt[0].ipo, BEZT_IPO_BEZ);
   EXPECT_EQ(fcu->bezt[1].ipo, BEZT_IPO_BEZ);
@@ -121,13 +134,17 @@ TEST(evaluate_fcurve, InterpolationBezier)
   BKE_fcurve_free(fcu);
 }
 
-TEST(evaluate_fcurve, InterpolationBounce)
+TEST_F(EvaluateFCurveTest, InterpolationBounce)
 {
   FCurve *fcu = BKE_fcurve_create();
 
   const KeyframeSettings settings = get_keyframe_settings(false);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {1.0f, 7.0f}, settings, INSERTKEY_NOFLAGS), 0);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {2.0f, 13.0f}, settings, INSERTKEY_NOFLAGS), 1);
+  insert_vert_fcurve(fcu, {1.0f, 7.0f}, settings, INSERTKEY_NOFLAGS);
+  insert_vert_fcurve(fcu, {2.0f, 13.0f}, settings, INSERTKEY_NOFLAGS);
+  EXPECT_EQ(fcu->bezt[0].vec[1][0], 1.0f);
+  EXPECT_EQ(fcu->bezt[0].vec[1][1], 7.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][0], 2.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][1], 13.0f);
 
   fcu->bezt[0].ipo = BEZT_IPO_BOUNCE;
   fcu->bezt[1].ipo = BEZT_IPO_BOUNCE;
@@ -142,13 +159,18 @@ TEST(evaluate_fcurve, InterpolationBounce)
   BKE_fcurve_free(fcu);
 }
 
-TEST(evaluate_fcurve, ExtrapolationLinearKeys)
+TEST_F(EvaluateFCurveTest, ExtrapolationLinearKeys)
 {
   FCurve *fcu = BKE_fcurve_create();
 
   const KeyframeSettings settings = get_keyframe_settings(false);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {1.0f, 7.0f}, settings, INSERTKEY_NOFLAGS), 0);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {2.0f, 13.0f}, settings, INSERTKEY_NOFLAGS), 1);
+  insert_vert_fcurve(fcu, {1.0f, 7.0f}, settings, INSERTKEY_NOFLAGS);
+  insert_vert_fcurve(fcu, {2.0f, 13.0f}, settings, INSERTKEY_NOFLAGS);
+  EXPECT_EQ(fcu->bezt[0].vec[1][0], 1.0f);
+  EXPECT_EQ(fcu->bezt[0].vec[1][1], 7.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][0], 2.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][1], 13.0f);
+
   fcu->bezt[0].ipo = BEZT_IPO_LIN;
   fcu->bezt[1].ipo = BEZT_IPO_LIN;
 
@@ -172,13 +194,17 @@ TEST(evaluate_fcurve, ExtrapolationLinearKeys)
   BKE_fcurve_free(fcu);
 }
 
-TEST(evaluate_fcurve, ExtrapolationBezierKeys)
+TEST_F(EvaluateFCurveTest, ExtrapolationBezierKeys)
 {
   FCurve *fcu = BKE_fcurve_create();
 
   const KeyframeSettings settings = get_keyframe_settings(false);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {1.0f, 7.0f}, settings, INSERTKEY_NOFLAGS), 0);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {2.0f, 13.0f}, settings, INSERTKEY_NOFLAGS), 1);
+  insert_vert_fcurve(fcu, {1.0f, 7.0f}, settings, INSERTKEY_NOFLAGS);
+  insert_vert_fcurve(fcu, {2.0f, 13.0f}, settings, INSERTKEY_NOFLAGS);
+  EXPECT_EQ(fcu->bezt[0].vec[1][0], 1.0f);
+  EXPECT_EQ(fcu->bezt[0].vec[1][1], 7.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][0], 2.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][1], 13.0f);
 
   fcu->bezt[0].vec[0][0] = 0.71855f; /* left handle X */
   fcu->bezt[0].vec[0][1] = 6.22482f; /* left handle Y */
@@ -209,14 +235,20 @@ TEST(evaluate_fcurve, ExtrapolationBezierKeys)
   BKE_fcurve_free(fcu);
 }
 
-TEST(fcurve_subdivide, BKE_fcurve_bezt_subdivide_handles)
+class FCurveSubdivideTest : public BlenderGTestBase {};
+
+TEST_F(FCurveSubdivideTest, BKE_fcurve_bezt_subdivide_handles)
 {
   FCurve *fcu = BKE_fcurve_create();
 
   const KeyframeSettings settings = get_keyframe_settings(false);
   /* Insert two keyframes and set handles to something non-default. */
-  EXPECT_EQ(insert_vert_fcurve(fcu, {1.0f, 0.0f}, settings, INSERTKEY_NOFLAGS), 0);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {13.0f, 2.0f}, settings, INSERTKEY_NOFLAGS), 1);
+  insert_vert_fcurve(fcu, {1.0f, 0.0f}, settings, INSERTKEY_NOFLAGS);
+  insert_vert_fcurve(fcu, {13.0f, 2.0f}, settings, INSERTKEY_NOFLAGS);
+  EXPECT_EQ(fcu->bezt[0].vec[1][0], 1.0f);
+  EXPECT_EQ(fcu->bezt[0].vec[1][1], 0.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][0], 13.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][1], 2.0f);
 
   fcu->bezt[0].h1 = fcu->bezt[0].h2 = HD_FREE;
   fcu->bezt[0].vec[0][0] = -5.0f;
@@ -273,7 +305,9 @@ TEST(fcurve_subdivide, BKE_fcurve_bezt_subdivide_handles)
   BKE_fcurve_free(fcu);
 }
 
-TEST(fcurve_active_keyframe, ActiveKeyframe)
+class FCurveActiveKeyframeTest : public BlenderGTestBase {};
+
+TEST_F(FCurveActiveKeyframeTest, ActiveKeyframe)
 {
   FCurve *fcu = BKE_fcurve_create();
 
@@ -282,11 +316,17 @@ TEST(fcurve_active_keyframe, ActiveKeyframe)
 
   const KeyframeSettings settings = get_keyframe_settings(false);
   /* Check that adding new points sets the active index. */
-  EXPECT_EQ(insert_vert_fcurve(fcu, {1.0f, 7.5f}, settings, INSERTKEY_NOFLAGS), 0);
+  insert_vert_fcurve(fcu, {1.0f, 7.5f}, settings, INSERTKEY_NOFLAGS);
+  EXPECT_EQ(fcu->bezt[0].vec[1][0], 1.0f);
+  EXPECT_EQ(fcu->bezt[0].vec[1][1], 7.5f);
   EXPECT_EQ(BKE_fcurve_active_keyframe_index(fcu), 0);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {8.0f, 15.0f}, settings, INSERTKEY_NOFLAGS), 1);
+  insert_vert_fcurve(fcu, {8.0f, 15.0f}, settings, INSERTKEY_NOFLAGS);
+  EXPECT_EQ(fcu->bezt[1].vec[1][0], 8.0f);
+  EXPECT_EQ(fcu->bezt[1].vec[1][1], 15.0f);
   EXPECT_EQ(BKE_fcurve_active_keyframe_index(fcu), 1);
-  EXPECT_EQ(insert_vert_fcurve(fcu, {14.0f, 8.2f}, settings, INSERTKEY_NOFLAGS), 2);
+  insert_vert_fcurve(fcu, {14.0f, 8.2f}, settings, INSERTKEY_NOFLAGS);
+  EXPECT_EQ(fcu->bezt[2].vec[1][0], 14.0f);
+  EXPECT_EQ(fcu->bezt[2].vec[1][1], 8.2f);
   EXPECT_EQ(BKE_fcurve_active_keyframe_index(fcu), 2);
 
   /* Check clearing the index. */
@@ -295,12 +335,12 @@ TEST(fcurve_active_keyframe, ActiveKeyframe)
   EXPECT_EQ(BKE_fcurve_active_keyframe_index(fcu), FCURVE_ACTIVE_KEYFRAME_NONE);
 
   /* Check a "normal" action. */
-  fcu->bezt[2].f2 |= SELECT;
+  fcu->bezt[2].f2 |= BEZT_FLAG_SELECT;
   BKE_fcurve_active_keyframe_set(fcu, &fcu->bezt[2]);
   EXPECT_EQ(BKE_fcurve_active_keyframe_index(fcu), 2);
 
   /* Check setting an unselected keyframe as active. */
-  fcu->bezt[2].f1 = fcu->bezt[2].f2 = fcu->bezt[2].f3 = 0;
+  fcu->bezt[2].f1 = fcu->bezt[2].f2 = fcu->bezt[2].f3 = eBezTriple_Flag{};
   EXPECT_BLI_ASSERT(BKE_fcurve_active_keyframe_set(fcu, &fcu->bezt[2]),
                     "active keyframe must be selected");
   EXPECT_EQ(BKE_fcurve_active_keyframe_index(fcu), FCURVE_ACTIVE_KEYFRAME_NONE);
@@ -330,7 +370,9 @@ TEST(fcurve_active_keyframe, ActiveKeyframe)
   BKE_fcurve_free(fcu);
 }
 
-TEST(BKE_fcurve, BKE_fcurve_keyframe_move_value_with_handles)
+class BKE_FCurveTest : public BlenderGTestBase {};
+
+TEST_F(BKE_FCurveTest, BKE_fcurve_keyframe_move_value_with_handles)
 {
   FCurve *fcu = BKE_fcurve_create();
 
@@ -362,7 +404,7 @@ TEST(BKE_fcurve, BKE_fcurve_keyframe_move_value_with_handles)
   BKE_fcurve_free(fcu);
 }
 
-TEST(BKE_fcurve, BKE_fcurve_keyframe_move_time_with_handles)
+TEST_F(BKE_FCurveTest, BKE_fcurve_keyframe_move_time_with_handles)
 {
   FCurve *fcu = BKE_fcurve_create();
 
@@ -394,7 +436,7 @@ TEST(BKE_fcurve, BKE_fcurve_keyframe_move_time_with_handles)
   BKE_fcurve_free(fcu);
 }
 
-TEST(BKE_fcurve, BKE_fcurve_calc_range)
+TEST_F(BKE_FCurveTest, BKE_fcurve_calc_range)
 {
   FCurve *fcu = BKE_fcurve_create();
 
@@ -406,9 +448,9 @@ TEST(BKE_fcurve, BKE_fcurve_calc_range)
   insert_vert_fcurve(fcu, {18.2f, -20.0f}, settings, INSERTKEY_NOFLAGS);
 
   for (int i = 0; i < fcu->totvert; i++) {
-    fcu->bezt[i].f1 &= ~SELECT;
-    fcu->bezt[i].f2 &= ~SELECT;
-    fcu->bezt[i].f3 &= ~SELECT;
+    fcu->bezt[i].f1 &= ~BEZT_FLAG_SELECT;
+    fcu->bezt[i].f2 &= ~BEZT_FLAG_SELECT;
+    fcu->bezt[i].f3 &= ~BEZT_FLAG_SELECT;
   }
 
   float min, max;
@@ -425,8 +467,8 @@ TEST(BKE_fcurve, BKE_fcurve_calc_range)
   EXPECT_FALSE(success)
       << "Using selected keyframes only should not find a range if nothing is selected.";
 
-  fcu->bezt[1].f2 |= SELECT;
-  fcu->bezt[3].f2 |= SELECT;
+  fcu->bezt[1].f2 |= BEZT_FLAG_SELECT;
+  fcu->bezt[3].f2 |= BEZT_FLAG_SELECT;
 
   success = BKE_fcurve_calc_range(fcu, &min, &max, true);
   EXPECT_TRUE(success) << "Range of selected keyframes should have been found.";
@@ -447,7 +489,7 @@ TEST(BKE_fcurve, BKE_fcurve_calc_range)
   BKE_fcurve_free(fcu);
 }
 
-TEST(BKE_fcurve, BKE_fcurve_calc_bounds)
+TEST_F(BKE_FCurveTest, BKE_fcurve_calc_bounds)
 {
   FCurve *fcu = BKE_fcurve_create();
 
@@ -459,9 +501,9 @@ TEST(BKE_fcurve, BKE_fcurve_calc_bounds)
   insert_vert_fcurve(fcu, {18.2f, -20.0f}, settings, INSERTKEY_NOFLAGS);
 
   for (int i = 0; i < fcu->totvert; i++) {
-    fcu->bezt[i].f1 &= ~SELECT;
-    fcu->bezt[i].f2 &= ~SELECT;
-    fcu->bezt[i].f3 &= ~SELECT;
+    fcu->bezt[i].f1 &= ~BEZT_FLAG_SELECT;
+    fcu->bezt[i].f2 &= ~BEZT_FLAG_SELECT;
+    fcu->bezt[i].f3 &= ~BEZT_FLAG_SELECT;
   }
 
   fcu->bezt[0].vec[0][0] = -5.0f;
@@ -491,8 +533,8 @@ TEST(BKE_fcurve, BKE_fcurve_calc_bounds)
   EXPECT_FALSE(success)
       << "Using selected keyframes only should not find bounds if nothing is selected.";
 
-  fcu->bezt[1].f2 |= SELECT;
-  fcu->bezt[3].f2 |= SELECT;
+  fcu->bezt[1].f2 |= BEZT_FLAG_SELECT;
+  fcu->bezt[3].f2 |= BEZT_FLAG_SELECT;
 
   success = BKE_fcurve_calc_bounds(fcu,
                                    true /* select only */,
@@ -517,7 +559,7 @@ TEST(BKE_fcurve, BKE_fcurve_calc_bounds)
   EXPECT_FLOAT_EQ(fcu->bezt[4].vec[1][1], bounds.ymin);
   EXPECT_FLOAT_EQ(fcu->bezt[2].vec[1][1], bounds.ymax);
 
-  /* Range. */
+  /* Range (frame_range on get_bounding_bezt_indices is treated as inclusive on both ends). */
   float range[2];
 
   range[0] = 25;
@@ -532,8 +574,8 @@ TEST(BKE_fcurve, BKE_fcurve_calc_bounds)
       fcu, false /* select only */, false /* include handles */, range /* frame range */, &bounds);
   EXPECT_TRUE(success) << "A frame range within the range of keyframes should find bounds.";
   EXPECT_FLOAT_EQ(fcu->bezt[0].vec[1][0], bounds.xmin);
-  EXPECT_FLOAT_EQ(fcu->bezt[3].vec[1][0], bounds.xmax);
-  EXPECT_FLOAT_EQ(fcu->bezt[1].vec[1][1], bounds.ymin);
+  EXPECT_FLOAT_EQ(fcu->bezt[4].vec[1][0], bounds.xmax);
+  EXPECT_FLOAT_EQ(fcu->bezt[4].vec[1][1], bounds.ymin);
   EXPECT_FLOAT_EQ(fcu->bezt[2].vec[1][1], bounds.ymax);
 
   /* Range and handles. */
@@ -542,8 +584,8 @@ TEST(BKE_fcurve, BKE_fcurve_calc_bounds)
   EXPECT_TRUE(success)
       << "A frame range within the range of keyframes should find bounds with handles.";
   EXPECT_FLOAT_EQ(fcu->bezt[0].vec[0][0], bounds.xmin);
-  EXPECT_FLOAT_EQ(fcu->bezt[3].vec[2][0], bounds.xmax);
-  EXPECT_FLOAT_EQ(fcu->bezt[1].vec[1][1], bounds.ymin);
+  EXPECT_FLOAT_EQ(fcu->bezt[4].vec[2][0], bounds.xmax);
+  EXPECT_FLOAT_EQ(fcu->bezt[4].vec[1][1], bounds.ymin);
   EXPECT_FLOAT_EQ(fcu->bezt[2].vec[1][1], bounds.ymax);
 
   /* Range, handles and only selection. */
@@ -626,12 +668,12 @@ static FCurve *testcurve_with_duplicates()
   return fcu;
 }
 
-TEST(BKE_fcurve, sort_time_fcurve_stability)
+TEST_F(BKE_FCurveTest, sort_time_fcurve_stability)
 {
   FCurve *fcu = testcurve_with_duplicates();
   ASSERT_EQ(fcu->totvert, 10);
 
-  sort_time_fcurve(fcu);
+  sort_time_fcurve(*fcu);
 
   /* The sorting should be stable, i.e. retain the original order when the
    * X-coordinates are identical. */
@@ -650,11 +692,11 @@ TEST(BKE_fcurve, sort_time_fcurve_stability)
   BKE_fcurve_free(fcu);
 }
 
-TEST(BKE_fcurve, BKE_fcurve_deduplicate_keys)
+TEST_F(BKE_FCurveTest, BKE_fcurve_deduplicate_keys)
 {
   FCurve *fcu = testcurve_with_duplicates();
   ASSERT_EQ(fcu->totvert, 10);
-  sort_time_fcurve(fcu);
+  sort_time_fcurve(*fcu);
 
   BKE_fcurve_deduplicate_keys(fcu);
   ASSERT_GE(fcu->totvert, 6); /* Protect against out-of-bounds access. */
@@ -669,7 +711,7 @@ TEST(BKE_fcurve, BKE_fcurve_deduplicate_keys)
   BKE_fcurve_free(fcu);
 }
 
-TEST(BKE_fcurve, BKE_fcurve_deduplicate_keys_edge_cases)
+TEST_F(BKE_FCurveTest, BKE_fcurve_deduplicate_keys_edge_cases)
 {
   FCurve *fcu = testcurve_with_duplicates();
   ASSERT_EQ(fcu->totvert, 10);
@@ -680,7 +722,7 @@ TEST(BKE_fcurve, BKE_fcurve_deduplicate_keys_edge_cases)
   set_key(fcu, 8, 327.16f, 1);
   set_key(fcu, 9, 327.16f, 2);
 
-  sort_time_fcurve(fcu);
+  sort_time_fcurve(*fcu);
 
   BKE_fcurve_deduplicate_keys(fcu);
   ASSERT_EQ(fcu->totvert, 4);
@@ -692,7 +734,7 @@ TEST(BKE_fcurve, BKE_fcurve_deduplicate_keys_edge_cases)
   BKE_fcurve_free(fcu);
 }
 
-TEST(BKE_fcurve, BKE_fcurve_deduplicate_keys_prefer_whole_frames)
+TEST_F(BKE_FCurveTest, BKE_fcurve_deduplicate_keys_prefer_whole_frames)
 {
   FCurve *fcu = testcurve_with_duplicates();
   ASSERT_EQ(fcu->totvert, 10);
@@ -705,7 +747,7 @@ TEST(BKE_fcurve, BKE_fcurve_deduplicate_keys_prefer_whole_frames)
   set_key(fcu, 5, 47.0f, 2.0f);
   set_key(fcu, 6, 47.0f + BEZT_BINARYSEARCH_THRESH, 3.0f);
 
-  sort_time_fcurve(fcu);
+  sort_time_fcurve(*fcu);
 
   BKE_fcurve_deduplicate_keys(fcu);
   ASSERT_EQ(fcu->totvert, 6);

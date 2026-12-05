@@ -2,13 +2,15 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "BKE_material.h"
+#include "BLI_math_quaternion.hh"
+
+#include "BKE_material.hh"
 
 #include "NOD_rna_define.hh"
 
 #include "RNA_access.hh"
 
-#include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
 #include "GEO_mesh_primitive_line.hh"
@@ -23,38 +25,47 @@ NODE_STORAGE_FUNCS(NodeGeometryMeshLine)
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Int>("Count").default_value(10).min(1).max(10000).description(
-      "Number of vertices on the line");
-  b.add_input<decl::Float>("Resolution")
+  b.add_input<decl::Int>("Count"_ustr)
+      .default_value(10)
+      .min(1)
+      .max(10000)
+      .description("Number of vertices on the line");
+  b.add_input<decl::Float>("Resolution"_ustr)
       .default_value(1.0f)
       .min(0.1f)
       .subtype(PROP_DISTANCE)
       .description("Length of each individual edge");
-  b.add_input<decl::Vector>("Start Location")
+  b.add_input<decl::Vector>("Start Location"_ustr)
       .subtype(PROP_TRANSLATION)
       .description("Position of the first vertex");
-  b.add_input<decl::Vector>("Offset")
+  b.add_input<decl::Vector>("Offset"_ustr)
       .default_value({0.0f, 0.0f, 1.0f})
       .subtype(PROP_TRANSLATION)
       .description(
           "In offset mode, the distance between each socket on each axis. In end points mode, the "
-          "position of the final vertex");
-  b.add_output<decl::Geometry>("Mesh");
+          "position of the final vertex")
+      .label_fn([](const bNode &node) {
+        return (node_storage(node).mode == GEO_NODE_MESH_LINE_MODE_END_POINTS) ?
+                   IFACE_("End Location") :
+                   IFACE_("Offset");
+      });
+  ;
+  b.add_output<decl::Geometry>("Mesh"_ustr);
 }
 
-static void node_layout(uiLayout *layout, bContext * /*C*/, PointerRNA *ptr)
+static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  uiLayoutSetPropSep(layout, true);
-  uiLayoutSetPropDecorate(layout, false);
-  uiItemR(layout, ptr, "mode", UI_ITEM_NONE, "", ICON_NONE);
+  layout.use_property_split_set(true);
+  layout.use_property_decorate_set(false);
+  layout.prop(ptr, "mode", UI_ITEM_NONE, "", ICON_NONE);
   if (RNA_enum_get(ptr, "mode") == GEO_NODE_MESH_LINE_MODE_END_POINTS) {
-    uiItemR(layout, ptr, "count_mode", UI_ITEM_NONE, "", ICON_NONE);
+    layout.prop(ptr, "count_mode", UI_ITEM_NONE, "", ICON_NONE);
   }
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryMeshLine *node_storage = MEM_cnew<NodeGeometryMeshLine>(__func__);
+  NodeGeometryMeshLine *node_storage = MEM_new<NodeGeometryMeshLine>(__func__);
 
   node_storage->mode = GEO_NODE_MESH_LINE_MODE_OFFSET;
   node_storage->count_mode = GEO_NODE_MESH_LINE_COUNT_TOTAL;
@@ -64,28 +75,22 @@ static void node_init(bNodeTree * /*tree*/, bNode *node)
 
 static void node_update(bNodeTree *ntree, bNode *node)
 {
-  bNodeSocket *count_socket = static_cast<bNodeSocket *>(node->inputs.first);
+  bNodeSocket *count_socket = node->inputs.first();
   bNodeSocket *resolution_socket = count_socket->next;
-  bNodeSocket *start_socket = resolution_socket->next;
-  bNodeSocket *end_and_offset_socket = start_socket->next;
 
   const NodeGeometryMeshLine &storage = node_storage(*node);
-  const GeometryNodeMeshLineMode mode = (GeometryNodeMeshLineMode)storage.mode;
-  const GeometryNodeMeshLineCountMode count_mode = (GeometryNodeMeshLineCountMode)
-                                                       storage.count_mode;
+  const GeometryNodeMeshLineMode mode = GeometryNodeMeshLineMode(storage.mode);
+  const GeometryNodeMeshLineCountMode count_mode = GeometryNodeMeshLineCountMode(
+      storage.count_mode);
 
-  node_sock_label(end_and_offset_socket,
-                  (mode == GEO_NODE_MESH_LINE_MODE_END_POINTS) ? N_("End Location") :
-                                                                 N_("Offset"));
-
-  bke::nodeSetSocketAvailability(ntree,
-                                 resolution_socket,
-                                 mode == GEO_NODE_MESH_LINE_MODE_END_POINTS &&
-                                     count_mode == GEO_NODE_MESH_LINE_COUNT_RESOLUTION);
-  bke::nodeSetSocketAvailability(ntree,
-                                 count_socket,
-                                 mode == GEO_NODE_MESH_LINE_MODE_OFFSET ||
-                                     count_mode == GEO_NODE_MESH_LINE_COUNT_TOTAL);
+  bke::node_set_socket_availability(*ntree,
+                                    *resolution_socket,
+                                    mode == GEO_NODE_MESH_LINE_MODE_END_POINTS &&
+                                        count_mode == GEO_NODE_MESH_LINE_COUNT_RESOLUTION);
+  bke::node_set_socket_availability(*ntree,
+                                    *count_socket,
+                                    mode == GEO_NODE_MESH_LINE_MODE_OFFSET ||
+                                        count_mode == GEO_NODE_MESH_LINE_COUNT_TOTAL);
 }
 
 static void node_gather_link_searches(GatherLinkSearchOpParams &params)
@@ -95,33 +100,31 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
     search_link_ops_for_declarations(params, declaration.outputs);
     return;
   }
-  else if (params.node_tree().typeinfo->validate_link(
-               eNodeSocketDatatype(params.other_socket().type), SOCK_FLOAT))
-  {
+  if (params.node_tree().typeinfo->validate_link(params.other_socket().type, SOCK_FLOAT)) {
     params.add_item(IFACE_("Count"), [](LinkSearchOpParams &params) {
-      bNode &node = params.add_node("GeometryNodeMeshLine");
+      bNode &node = params.add_node("GeometryNodeMeshLine"_ustr);
       node_storage(node).mode = GEO_NODE_MESH_LINE_MODE_OFFSET;
-      params.connect_available_socket(node, "Count");
+      params.connect_available_socket(node, "Count"_ustr);
     });
     params.add_item(IFACE_("Resolution"), [](LinkSearchOpParams &params) {
-      bNode &node = params.add_node("GeometryNodeMeshLine");
+      bNode &node = params.add_node("GeometryNodeMeshLine"_ustr);
       node_storage(node).mode = GEO_NODE_MESH_LINE_MODE_OFFSET;
       node_storage(node).count_mode = GEO_NODE_MESH_LINE_COUNT_RESOLUTION;
-      params.connect_available_socket(node, "Resolution");
+      params.connect_available_socket(node, "Resolution"_ustr);
     });
     params.add_item(IFACE_("Start Location"), [](LinkSearchOpParams &params) {
-      bNode &node = params.add_node("GeometryNodeMeshLine");
-      params.connect_available_socket(node, "Start Location");
+      bNode &node = params.add_node("GeometryNodeMeshLine"_ustr);
+      params.connect_available_socket(node, "Start Location"_ustr);
     });
     params.add_item(IFACE_("Offset"), [](LinkSearchOpParams &params) {
-      bNode &node = params.add_node("GeometryNodeMeshLine");
-      params.connect_available_socket(node, "Offset");
+      bNode &node = params.add_node("GeometryNodeMeshLine"_ustr);
+      params.connect_available_socket(node, "Offset"_ustr);
     });
     /* The last socket is reused in end points mode. */
     params.add_item(IFACE_("End Location"), [](LinkSearchOpParams &params) {
-      bNode &node = params.add_node("GeometryNodeMeshLine");
+      bNode &node = params.add_node("GeometryNodeMeshLine"_ustr);
       node_storage(node).mode = GEO_NODE_MESH_LINE_MODE_END_POINTS;
-      params.connect_available_socket(node, "Offset");
+      params.connect_available_socket(node, "Offset"_ustr);
     });
   }
 }
@@ -129,26 +132,26 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
 static void node_geo_exec(GeoNodeExecParams params)
 {
   const NodeGeometryMeshLine &storage = node_storage(params.node());
-  const GeometryNodeMeshLineMode mode = (GeometryNodeMeshLineMode)storage.mode;
-  const GeometryNodeMeshLineCountMode count_mode = (GeometryNodeMeshLineCountMode)
-                                                       storage.count_mode;
+  const GeometryNodeMeshLineMode mode = GeometryNodeMeshLineMode(storage.mode);
+  const GeometryNodeMeshLineCountMode count_mode = GeometryNodeMeshLineCountMode(
+      storage.count_mode);
 
   Mesh *mesh = nullptr;
-  const float3 start = params.extract_input<float3>("Start Location");
+  const float3 start = params.extract_input<float3>("Start Location"_ustr);
   if (mode == GEO_NODE_MESH_LINE_MODE_END_POINTS) {
     /* The label switches to "End Location", but the same socket is used. */
-    const float3 end = params.extract_input<float3>("Offset");
+    const float3 end = params.extract_input<float3>("Offset"_ustr);
     const float3 total_delta = end - start;
 
     if (count_mode == GEO_NODE_MESH_LINE_COUNT_RESOLUTION) {
       /* Don't allow asymptotic count increase for low resolution values. */
-      const float resolution = std::max(params.extract_input<float>("Resolution"), 0.0001f);
+      const float resolution = std::max(params.extract_input<float>("Resolution"_ustr), 0.0001f);
       const int count = math::length(total_delta) / resolution + 1;
       const float3 delta = math::normalize(total_delta) * resolution;
       mesh = geometry::create_line_mesh(start, delta, count);
     }
     else if (count_mode == GEO_NODE_MESH_LINE_COUNT_TOTAL) {
-      const int count = params.extract_input<int>("Count");
+      const int count = params.extract_input<int>("Count"_ustr);
       if (count == 1) {
         mesh = geometry::create_line_mesh(start, float3(0), count);
       }
@@ -159,8 +162,8 @@ static void node_geo_exec(GeoNodeExecParams params)
     }
   }
   else if (mode == GEO_NODE_MESH_LINE_MODE_OFFSET) {
-    const float3 delta = params.extract_input<float3>("Offset");
-    const int count = params.extract_input<int>("Count");
+    const float3 delta = params.extract_input<float3>("Offset"_ustr);
+    const int count = params.extract_input<int>("Count"_ustr);
     mesh = geometry::create_line_mesh(start, delta, count);
   }
 
@@ -168,7 +171,7 @@ static void node_geo_exec(GeoNodeExecParams params)
     BKE_id_material_eval_ensure_default_slot(reinterpret_cast<ID *>(mesh));
   }
 
-  params.set_output("Mesh", GeometrySet::from_mesh(mesh));
+  params.set_output("Mesh"_ustr, GeometrySet::from_mesh(mesh));
 }
 
 static void node_rna(StructRNA *srna)
@@ -220,18 +223,24 @@ static void node_rna(StructRNA *srna)
 
 static void node_register()
 {
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, GEO_NODE_MESH_PRIMITIVE_LINE, "Mesh Line", NODE_CLASS_GEOMETRY);
+  geo_node_type_base(&ntype, "GeometryNodeMeshLine"_ustr, GEO_NODE_MESH_PRIMITIVE_LINE);
+  ntype.ui_name = "Mesh Line";
+  ntype.ui_description = "Generate vertices in a line and connect them with edges";
+  ntype.enum_name_legacy = "MESH_PRIMITIVE_LINE";
+  ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
-  ntype.updatefunc = node_update;
-  node_type_storage(
-      &ntype, "NodeGeometryMeshLine", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryMeshLine",
+                         node_free_standard_storage<NodeGeometryMeshLine>,
+                         node_copy_standard_storage<NodeGeometryMeshLine>);
   ntype.geometry_node_execute = node_geo_exec;
   ntype.draw_buttons = node_layout;
+  ntype.updatefunc = node_update;
   ntype.gather_link_search_ops = node_gather_link_searches;
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 
   node_rna(ntype.rna_ext.srna);
 }

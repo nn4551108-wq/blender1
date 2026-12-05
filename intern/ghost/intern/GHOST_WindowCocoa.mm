@@ -3,40 +3,33 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include "GHOST_WindowCocoa.hh"
+
 #include "GHOST_ContextNone.hh"
 #include "GHOST_Debug.hh"
+
+#include "GHOST_ContextMTL.hh"
+#include "GHOST_GestureHandlerCocoa.hh"
 #include "GHOST_SystemCocoa.hh"
-
-/* Don't generate OpenGL deprecation warning. This is a known thing, and is not something easily
- * solvable in a short term. */
-#ifdef __clang__
-#  pragma clang diagnostic ignored "-Wdeprecated-declarations"
-#endif
-
-#ifdef WITH_METAL_BACKEND
-#  include "GHOST_ContextCGL.hh"
-#endif
+#include "GHOST_WindowViewCocoa.hh"
 
 #ifdef WITH_VULKAN_BACKEND
 #  include "GHOST_ContextVK.hh"
 #endif
 
-#include <Cocoa/Cocoa.h>
-#include <Metal/Metal.h>
-#include <QuartzCore/QuartzCore.h>
+#import <Cocoa/Cocoa.h>
+#import <Metal/Metal.h>
 
-#include <sys/sysctl.h>
+/* --------------------------------------------------------------------
+ * Blender window delegate object.
+ */
 
-#pragma mark Cocoa window delegate object
+@interface BlenderWindowDelegate : NSObject <NSWindowDelegate>
 
-@interface CocoaWindowDelegate : NSObject <NSWindowDelegate>
-{
-  GHOST_SystemCocoa *systemCocoa;
-  GHOST_WindowCocoa *associatedWindow;
-}
+@property(nonatomic, readonly, assign) GHOST_SystemCocoa *systemCocoa;
+@property(nonatomic, readonly, assign) GHOST_WindowCocoa *windowCocoa;
 
-- (void)setSystemAndWindowCocoa:(GHOST_SystemCocoa *)sysCocoa
-                    windowCocoa:(GHOST_WindowCocoa *)winCocoa;
+- (instancetype)initWithSystemCocoa:(GHOST_SystemCocoa *)sysCocoa
+                        windowCocoa:(GHOST_WindowCocoa *)winCocoa;
 - (void)windowDidBecomeKey:(NSNotification *)notification;
 - (void)windowDidResignKey:(NSNotification *)notification;
 - (void)windowDidExpose:(NSNotification *)notification;
@@ -45,245 +38,275 @@
 - (void)windowWillMove:(NSNotification *)notification;
 - (BOOL)windowShouldClose:(id)sender;
 - (void)windowDidChangeBackingProperties:(NSNotification *)notification;
+
 @end
 
-@implementation CocoaWindowDelegate : NSObject
-- (void)setSystemAndWindowCocoa:(GHOST_SystemCocoa *)sysCocoa
-                    windowCocoa:(GHOST_WindowCocoa *)winCocoa
+@implementation BlenderWindowDelegate : NSObject
+
+@synthesize systemCocoa = system_cocoa_;
+@synthesize windowCocoa = window_cocoa_;
+
+- (instancetype)initWithSystemCocoa:(GHOST_SystemCocoa *)sysCocoa
+                        windowCocoa:(GHOST_WindowCocoa *)winCocoa
 {
-  systemCocoa = sysCocoa;
-  associatedWindow = winCocoa;
+  self = [super init];
+
+  if (self) {
+    system_cocoa_ = sysCocoa;
+    window_cocoa_ = winCocoa;
+  }
+
+  return self;
 }
 
 - (void)windowDidBecomeKey:(NSNotification *)notification
 {
-  systemCocoa->handleWindowEvent(GHOST_kEventWindowActivate, associatedWindow);
-  // work around for broken appswitching when combining cmd-tab and missioncontrol
-  [(NSWindow *)associatedWindow->getOSWindow() orderFrontRegardless];
+  system_cocoa_->handleWindowEvent(GHOST_kEventWindowActivate, window_cocoa_);
+  /* Workaround for broken app-switching when combining Command-Tab and mission-control. */
+  [(NSWindow *)window_cocoa_->getOSWindow() orderFrontRegardless];
 }
 
 - (void)windowDidResignKey:(NSNotification *)notification
 {
-  systemCocoa->handleWindowEvent(GHOST_kEventWindowDeactivate, associatedWindow);
+  system_cocoa_->handleWindowEvent(GHOST_kEventWindowDeactivate, window_cocoa_);
 }
 
 - (void)windowDidExpose:(NSNotification *)notification
 {
-  systemCocoa->handleWindowEvent(GHOST_kEventWindowUpdate, associatedWindow);
+  system_cocoa_->handleWindowEvent(GHOST_kEventWindowUpdate, window_cocoa_);
 }
 
 - (void)windowDidMove:(NSNotification *)notification
 {
-  systemCocoa->handleWindowEvent(GHOST_kEventWindowMove, associatedWindow);
+  system_cocoa_->handleWindowEvent(GHOST_kEventWindowMove, window_cocoa_);
 }
 
 - (void)windowWillMove:(NSNotification *)notification
 {
-  systemCocoa->handleWindowEvent(GHOST_kEventWindowMove, associatedWindow);
+  system_cocoa_->handleWindowEvent(GHOST_kEventWindowMove, window_cocoa_);
 }
 
 - (void)windowWillEnterFullScreen:(NSNotification *)notification
 {
-  associatedWindow->setImmediateDraw(true);
+  window_cocoa_->setImmediateDraw(true);
 }
 
 - (void)windowDidEnterFullScreen:(NSNotification *)notification
 {
   /* macOS does not send a window resize event when switching between zoomed
-   * and fullscreen, when automatic show/hide of dock and menu bar are enabled.
+   * and full-screen, when automatic show/hide of dock and menu bar are enabled.
    * Send our own to prevent artifacts. */
-  systemCocoa->handleWindowEvent(GHOST_kEventWindowSize, associatedWindow);
+  system_cocoa_->handleWindowEvent(GHOST_kEventWindowSize, window_cocoa_);
 
-  associatedWindow->setImmediateDraw(false);
+  window_cocoa_->setImmediateDraw(false);
 }
 
 - (void)windowWillExitFullScreen:(NSNotification *)notification
 {
-  associatedWindow->setImmediateDraw(true);
+  window_cocoa_->setImmediateDraw(true);
 }
 
 - (void)windowDidExitFullScreen:(NSNotification *)notification
 {
   /* See comment for windowWillEnterFullScreen. */
-  systemCocoa->handleWindowEvent(GHOST_kEventWindowSize, associatedWindow);
-  associatedWindow->setImmediateDraw(false);
+  system_cocoa_->handleWindowEvent(GHOST_kEventWindowSize, window_cocoa_);
+  window_cocoa_->setImmediateDraw(false);
 }
 
 - (void)windowDidResize:(NSNotification *)notification
 {
-  // if (![[notification object] inLiveResize]) {
-  // Send event only once, at end of resize operation (when user has released mouse button)
-  systemCocoa->handleWindowEvent(GHOST_kEventWindowSize, associatedWindow);
-  //}
+#if 0
+  if (![[notification object] inLiveResize])
+#endif
+  {
+    /* Send event only once, at end of resize operation (when user has released mouse button). */
+    system_cocoa_->handleWindowEvent(GHOST_kEventWindowSize, window_cocoa_);
+  }
   /* Live resize, send event, gets handled in wm_window.c.
    * Needed because live resize runs in a modal loop, not letting main loop run */
   if ([[notification object] inLiveResize]) {
-    systemCocoa->dispatchEvents();
+    system_cocoa_->dispatchEvents();
   }
 }
 
 - (void)windowDidChangeBackingProperties:(NSNotification *)notification
 {
-  systemCocoa->handleWindowEvent(GHOST_kEventNativeResolutionChange, associatedWindow);
-  systemCocoa->handleWindowEvent(GHOST_kEventWindowSize, associatedWindow);
+  system_cocoa_->handleWindowEvent(GHOST_kEventNativeResolutionChange, window_cocoa_);
+  system_cocoa_->handleWindowEvent(GHOST_kEventWindowSize, window_cocoa_);
 }
 
 - (BOOL)windowShouldClose:(id)sender;
 {
-  // Let Blender close the window rather than closing immediately
-  systemCocoa->handleWindowEvent(GHOST_kEventWindowClose, associatedWindow);
+  /* Let Blender close the window rather than closing immediately. */
+  system_cocoa_->handleWindowEvent(GHOST_kEventWindowClose, window_cocoa_);
   return false;
 }
 
 @end
 
-#pragma mark NSWindow subclass
-// We need to subclass it to tell that even borderless (fullscreen),
-// it can become key (receive user events)
-@interface CocoaWindow : NSWindow
-{
-  GHOST_SystemCocoa *systemCocoa;
-  GHOST_WindowCocoa *associatedWindow;
-  GHOST_TDragnDropTypes m_draggedObjectType;
-}
-- (void)setSystemAndWindowCocoa:(GHOST_SystemCocoa *)sysCocoa
-                    windowCocoa:(GHOST_WindowCocoa *)winCocoa;
-- (GHOST_SystemCocoa *)systemCocoa;
+@interface BlenderWindow : NSWindow
+
+@property(nonatomic, readonly, assign) GHOST_SystemCocoa *systemCocoa;
+@property(nonatomic, readonly, assign) GHOST_WindowCocoa *windowCocoa;
+@property(nonatomic, readonly, assign) GHOST_TDragnDropTypes draggedObjectType;
+
+- (instancetype)initWithSystemCocoa:(GHOST_SystemCocoa *)sysCocoa
+                        windowCocoa:(GHOST_WindowCocoa *)winCocoa
+                        contentRect:(NSRect)contentRect
+                          styleMask:(NSWindowStyleMask)style
+                            backing:(NSBackingStoreType)backingStoreType
+                              defer:(BOOL)flag;
+
 @end
 
-@implementation CocoaWindow
-- (void)setSystemAndWindowCocoa:(GHOST_SystemCocoa *)sysCocoa
-                    windowCocoa:(GHOST_WindowCocoa *)winCocoa
+@implementation BlenderWindow
+
+@synthesize systemCocoa = system_cocoa_;
+@synthesize windowCocoa = window_cocoa_;
+@synthesize draggedObjectType = dragged_object_type_;
+
+- (instancetype)initWithSystemCocoa:(GHOST_SystemCocoa *)sysCocoa
+                        windowCocoa:(GHOST_WindowCocoa *)winCocoa
+                        contentRect:(NSRect)contentRect
+                          styleMask:(NSWindowStyleMask)style
+                            backing:(NSBackingStoreType)backingStoreType
+                              defer:(BOOL)flag
 {
-  systemCocoa = sysCocoa;
-  associatedWindow = winCocoa;
-}
-- (GHOST_SystemCocoa *)systemCocoa
-{
-  return systemCocoa;
+  self = [super initWithContentRect:contentRect
+                          styleMask:style
+                            backing:backingStoreType
+                              defer:flag];
+
+  if (self) {
+    system_cocoa_ = sysCocoa;
+    window_cocoa_ = winCocoa;
+  }
+
+  return self;
 }
 
 - (BOOL)canBecomeKeyWindow
 {
   /* Don't make other windows active when a dialog window is open. */
-  return (associatedWindow->isDialog() || !systemCocoa->hasDialogWindow());
+  return (window_cocoa_->isDialog() || !system_cocoa_->hasDialogWindow());
 }
 
-// The drag'n'drop dragging destination methods
+/* The drag & drop dragging destination methods. */
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender
 {
-  NSPoint mouseLocation = [sender draggingLocation];
-  NSPasteboard *draggingPBoard = [sender draggingPasteboard];
+  @autoreleasepool {
+    NSPasteboard *draggingPBoard = sender.draggingPasteboard;
+    if ([[draggingPBoard types] containsObject:NSPasteboardTypeTIFF]) {
+      dragged_object_type_ = GHOST_kDragnDropTypeBitmap;
+    }
+    else if ([[draggingPBoard types] containsObject:NSPasteboardTypeFileURL]) {
+      dragged_object_type_ = GHOST_kDragnDropTypeFilenames;
+    }
+    else if ([[draggingPBoard types] containsObject:NSPasteboardTypeString]) {
+      dragged_object_type_ = GHOST_kDragnDropTypeString;
+    }
+    else {
+      return NSDragOperationNone;
+    }
 
-  if ([[draggingPBoard types] containsObject:NSPasteboardTypeTIFF]) {
-    m_draggedObjectType = GHOST_kDragnDropTypeBitmap;
+    const NSPoint mouseLocation = sender.draggingLocation;
+    window_cocoa_->setAcceptDragOperation(TRUE); /* Drag operation is accepted by default. */
+    system_cocoa_->handleDraggingEvent(GHOST_kEventDraggingEntered,
+                                       dragged_object_type_,
+                                       window_cocoa_,
+                                       mouseLocation.x,
+                                       mouseLocation.y,
+                                       nil);
   }
-  else if ([[draggingPBoard types] containsObject:NSFilenamesPboardType]) {
-    m_draggedObjectType = GHOST_kDragnDropTypeFilenames;
-  }
-  else if ([[draggingPBoard types] containsObject:NSPasteboardTypeString]) {
-    m_draggedObjectType = GHOST_kDragnDropTypeString;
-  }
-  else {
-    return NSDragOperationNone;
-  }
-
-  associatedWindow->setAcceptDragOperation(TRUE);  // Drag operation is accepted by default
-  systemCocoa->handleDraggingEvent(GHOST_kEventDraggingEntered,
-                                   m_draggedObjectType,
-                                   associatedWindow,
-                                   mouseLocation.x,
-                                   mouseLocation.y,
-                                   nil);
   return NSDragOperationCopy;
 }
 
 - (BOOL)wantsPeriodicDraggingUpdates
 {
-  return NO;  // No need to overflow blender event queue. Events shall be sent only on changes
+  return NO; /* No need to overflow blender event queue. Events shall be sent only on changes. */
 }
 
 - (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)sender
 {
-  NSPoint mouseLocation = [sender draggingLocation];
+  const NSPoint mouseLocation = [sender draggingLocation];
 
-  systemCocoa->handleDraggingEvent(GHOST_kEventDraggingUpdated,
-                                   m_draggedObjectType,
-                                   associatedWindow,
-                                   mouseLocation.x,
-                                   mouseLocation.y,
-                                   nil);
-  return associatedWindow->canAcceptDragOperation() ? NSDragOperationCopy : NSDragOperationNone;
+  system_cocoa_->handleDraggingEvent(GHOST_kEventDraggingUpdated,
+                                     dragged_object_type_,
+                                     window_cocoa_,
+                                     mouseLocation.x,
+                                     mouseLocation.y,
+                                     nil);
+  return window_cocoa_->canAcceptDragOperation() ? NSDragOperationCopy : NSDragOperationNone;
 }
 
 - (void)draggingExited:(id<NSDraggingInfo>)sender
 {
-  systemCocoa->handleDraggingEvent(
-      GHOST_kEventDraggingExited, m_draggedObjectType, associatedWindow, 0, 0, nil);
-  m_draggedObjectType = GHOST_kDragnDropTypeUnknown;
+  system_cocoa_->handleDraggingEvent(
+      GHOST_kEventDraggingExited, dragged_object_type_, window_cocoa_, 0, 0, nil);
+  dragged_object_type_ = GHOST_kDragnDropTypeUnknown;
 }
 
 - (BOOL)prepareForDragOperation:(id<NSDraggingInfo>)sender
 {
-  if (associatedWindow->canAcceptDragOperation())
+  if (window_cocoa_->canAcceptDragOperation()) {
     return YES;
-  else
-    return NO;
+  }
+  return NO;
 }
 
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)sender
 {
-  NSPoint mouseLocation = [sender draggingLocation];
-  NSPasteboard *draggingPBoard = [sender draggingPasteboard];
-  NSImage *droppedImg;
-  id data;
+  @autoreleasepool {
+    NSPasteboard *draggingPBoard = sender.draggingPasteboard;
+    id data;
 
-  switch (m_draggedObjectType) {
-    case GHOST_kDragnDropTypeBitmap:
-      if ([NSImage canInitWithPasteboard:draggingPBoard]) {
-        droppedImg = [[NSImage alloc] initWithPasteboard:draggingPBoard];
-        data = droppedImg;  //[draggingPBoard dataForType:NSPasteboardTypeTIFF];
+    switch (dragged_object_type_) {
+      case GHOST_kDragnDropTypeBitmap: {
+        if (![NSImage canInitWithPasteboard:draggingPBoard]) {
+          return NO;
+        }
+        /* Caller must [release] the returned data in this case. */
+        NSImage *droppedImg = [[NSImage alloc] initWithPasteboard:draggingPBoard];
+        data = droppedImg;
+        break;
       }
-      else {
+      case GHOST_kDragnDropTypeFilenames: {
+        /* Request URLs from pasteboard, restricted to file URLs only. */
+        NSArray<NSURL *> *urls = [draggingPBoard
+            readObjectsForClasses:@[ [NSURL class] ]
+                          options:@{NSPasteboardURLReadingFileURLsOnlyKey : @YES}];
+        if (urls.count == 0) {
+          return NO;
+        }
+
+        /* Turn the NSArray of NSURL into an NSArray of file path strings. */
+        data = [urls valueForKey:@"path"];
+        break;
+      }
+      case GHOST_kDragnDropTypeString:
+        data = [draggingPBoard stringForType:NSPasteboardTypeString];
+        break;
+      default:
         return NO;
-      }
+        break;
+    }
 
-      break;
-    case GHOST_kDragnDropTypeFilenames:
-      data = [draggingPBoard propertyListForType:NSFilenamesPboardType];
-      break;
-    case GHOST_kDragnDropTypeString:
-      data = [draggingPBoard stringForType:NSPasteboardTypeString];
-      break;
-    default:
-      return NO;
-      break;
+    const NSPoint mouseLocation = sender.draggingLocation;
+    system_cocoa_->handleDraggingEvent(GHOST_kEventDraggingDropDone,
+                                       dragged_object_type_,
+                                       window_cocoa_,
+                                       mouseLocation.x,
+                                       mouseLocation.y,
+                                       (void *)data);
   }
-  systemCocoa->handleDraggingEvent(GHOST_kEventDraggingDropDone,
-                                   m_draggedObjectType,
-                                   associatedWindow,
-                                   mouseLocation.x,
-                                   mouseLocation.y,
-                                   (void *)data);
   return YES;
 }
 
 @end
 
-/* NSView for handling input and drawing. */
-#define COCOA_VIEW_CLASS CocoaOpenGLView
-#define COCOA_VIEW_BASE_CLASS NSOpenGLView
-#include "GHOST_WindowViewCocoa.hh"
-#undef COCOA_VIEW_CLASS
-#undef COCOA_VIEW_BASE_CLASS
-
-#define COCOA_VIEW_CLASS CocoaMetalView
-#define COCOA_VIEW_BASE_CLASS NSView
-#include "GHOST_WindowViewCocoa.hh"
-#undef COCOA_VIEW_CLASS
-#undef COCOA_VIEW_BASE_CLASS
-
-#pragma mark initialization / finalization
+/* --------------------------------------------------------------------
+ * Initialization / Finalization.
+ */
 
 GHOST_WindowCocoa::GHOST_WindowCocoa(GHOST_SystemCocoa *systemCocoa,
                                      const char *title,
@@ -293,378 +316,374 @@ GHOST_WindowCocoa::GHOST_WindowCocoa(GHOST_SystemCocoa *systemCocoa,
                                      uint32_t height,
                                      GHOST_TWindowState state,
                                      GHOST_TDrawingContextType type,
-                                     const bool stereoVisual,
-                                     bool is_debug,
+                                     const GHOST_ContextParams &context_params,
                                      bool is_dialog,
-                                     GHOST_WindowCocoa *parentWindow)
-    : GHOST_Window(width, height, state, stereoVisual, false),
-      m_openGLView(nil),
-      m_metalView(nil),
-      m_metalLayer(nil),
-      m_systemCocoa(systemCocoa),
-      m_customCursor(0),
-      m_immediateDraw(false),
-      m_debug_context(is_debug),
-      m_is_dialog(is_dialog)
+                                     GHOST_WindowCocoa *parent_window,
+                                     const GHOST_GPUDevice &preferred_device)
+    : GHOST_Window(width, height, state, context_params, false),
+      window_(nil),
+      window_view_(nil),
+      metal_layer_(nil),
+      system_cocoa_(systemCocoa),
+      gesture_handler_(nil),
+      custom_cursor_(nullptr),
+      immediate_draw_(false),
+      is_dialog_(is_dialog),
+      preferred_device_(preferred_device)
 {
-  m_fullScreen = false;
+  full_screen_ = false;
 
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+  @autoreleasepool {
+    /* Create the window. */
+    NSRect rect;
+    rect.origin.x = left;
+    rect.origin.y = bottom;
+    rect.size.width = width;
+    rect.size.height = height;
 
-  // Creates the window
-  NSRect rect;
-  NSSize minSize;
-
-  rect.origin.x = left;
-  rect.origin.y = bottom;
-  rect.size.width = width;
-  rect.size.height = height;
-
-  NSWindowStyleMask styleMask = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
-                                NSWindowStyleMaskResizable;
-  if (!is_dialog) {
-    styleMask |= NSWindowStyleMaskMiniaturizable;
-  }
-
-  m_window = [[CocoaWindow alloc] initWithContentRect:rect
-                                            styleMask:styleMask
-                                              backing:NSBackingStoreBuffered
-                                                defer:NO];
-
-  [m_window setSystemAndWindowCocoa:systemCocoa windowCocoa:this];
-
-  // Forbid to resize the window below the blender defined minimum one
-  minSize.width = 320;
-  minSize.height = 240;
-  [m_window setContentMinSize:minSize];
-
-  // Create NSView inside the window
-  id<MTLDevice> metalDevice = MTLCreateSystemDefaultDevice();
-  NSView *view;
-
-  if (metalDevice) {
-    // Create metal layer and view if supported
-    m_metalLayer = [[CAMetalLayer alloc] init];
-    [m_metalLayer setEdgeAntialiasingMask:0];
-    [m_metalLayer setMasksToBounds:NO];
-    [m_metalLayer setOpaque:YES];
-    [m_metalLayer setFramebufferOnly:YES];
-    [m_metalLayer setPresentsWithTransaction:NO];
-    [m_metalLayer removeAllAnimations];
-    [m_metalLayer setDevice:metalDevice];
-
-    if (type == GHOST_kDrawingContextTypeMetal) {
-      /* Enable EDR support. This is done by:
-       * 1. Using a floating point render target, so that values outside 0..1 can be used
-       * 2. Informing the OS that we are EDR aware, and intend to use values outside 0..1
-       * 3. Setting the extended sRGB color space so that the OS knows how to interpret the
-       *    values.
-       */
-      m_metalLayer.wantsExtendedDynamicRangeContent = YES;
-      m_metalLayer.pixelFormat = MTLPixelFormatRGBA16Float;
-      const CFStringRef name = kCGColorSpaceExtendedSRGB;
-      CGColorSpaceRef colorspace = CGColorSpaceCreateWithName(name);
-      m_metalLayer.colorspace = colorspace;
-      CGColorSpaceRelease(colorspace);
+    NSWindowStyleMask styleMask = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                                  NSWindowStyleMaskResizable;
+    if (!is_dialog) {
+      styleMask |= NSWindowStyleMaskMiniaturizable;
     }
 
-    m_metalView = [[CocoaMetalView alloc] initWithFrame:rect];
-    [m_metalView setWantsLayer:YES];
-    [m_metalView setLayer:m_metalLayer];
-    [m_metalView setSystemAndWindowCocoa:systemCocoa windowCocoa:this];
-    view = m_metalView;
-  }
-  else {
-    // Fallback to OpenGL view if there is no Metal support
-    m_openGLView = [[CocoaOpenGLView alloc] initWithFrame:rect];
-    [m_openGLView setSystemAndWindowCocoa:systemCocoa windowCocoa:this];
-    view = m_openGLView;
-  }
+    window_ = [[BlenderWindow alloc] initWithSystemCocoa:systemCocoa
+                                             windowCocoa:this
+                                             contentRect:rect
+                                               styleMask:styleMask
+                                                 backing:NSBackingStoreBuffered
+                                                   defer:NO];
+    /* By default, AppKit repositions the window in the context of the current "mainMonitor"
+     * (the monitor which has focus), bypass this by forcing the window back into its correct
+     * position. Since we use global screen coordinate indexed on the first, primary screen.
+     */
+    [window_ setFrameOrigin:NSMakePoint(left, bottom)];
 
-  if (m_systemCocoa->m_nativePixel) {
-    // Needs to happen early when building with the 10.14 SDK, otherwise
-    // has no effect until resizeing the window.
-    if ([view respondsToSelector:@selector(setWantsBestResolutionOpenGLSurface:)]) {
-      [view setWantsBestResolutionOpenGLSurface:YES];
+    /* Forbid to resize the window below the blender defined minimum one. */
+    const NSSize minSize = {320, 240};
+    window_.contentMinSize = minSize;
+
+    /* Create NSView inside the window. */
+    id<MTLDevice> metalDevice = MTLCreateSystemDefaultDevice();
+
+    GHOST_ASSERT(metalDevice != nullptr, "Failed to obtain default macOS Metal device.");
+
+    metal_layer_ = GHOST_ContextMTL::createMetalLayer(metalDevice, context_params.vsync);
+
+    /* For Blender to know if this window supports HDR. */
+    hdr_info_.hdr_enabled = true;
+    hdr_info_.wide_gamut_enabled = true;
+    hdr_info_.sdr_white_level = 1.0f;
+
+    window_view_ = [[BlenderWindowView alloc] initWithSystemCocoa:systemCocoa
+                                                      windowCocoa:this
+                                                            frame:rect];
+    window_view_.wantsLayer = YES;
+    window_view_.layer = metal_layer_;
+
+    window_.contentView = window_view_;
+    window_.initialFirstResponder = window_view_;
+
+    BlenderWindowDelegate *windowDelegate = [[BlenderWindowDelegate alloc]
+        initWithSystemCocoa:systemCocoa
+                windowCocoa:this];
+    window_.delegate = windowDelegate;
+
+    window_.acceptsMouseMovedEvents = YES;
+
+    /* Fullscreen must be restored before updateDrawingSize() is called for correct drawing size
+     * computation. */
+    if (state == GHOST_kWindowStateFullScreen) {
+      setState(GHOST_kWindowStateFullScreen);
     }
+
+    /* Make window key before computing drawing size, not doing so causes drawing offsets on
+     * certain setups, presumably due to this function refreshing the window bounds as a side
+     * effect (see #161048). */
+    [window_ makeKeyAndOrderFront:nil];
+
+    updateDrawingSize();
+
+    setDrawingContextType(type);
+    updateDrawingContext();
+    activateDrawingContext();
+
+    setTitle(title);
+
+    tablet_ = GHOST_TABLET_DATA_NONE;
+
+    NSView *contentview = window_.contentView;
+    contentview.allowedTouchTypes = (NSTouchTypeMaskDirect | NSTouchTypeMaskIndirect);
+
+    [window_ registerForDraggedTypes:[NSArray arrayWithObjects:NSPasteboardTypeFileURL,
+                                                               NSPasteboardTypeString,
+                                                               NSPasteboardTypeTIFF,
+                                                               nil]];
+
+    if (is_dialog && parent_window) {
+      [parent_window->getViewWindow() addChildWindow:window_ ordered:NSWindowAbove];
+      window_.collectionBehavior = NSWindowCollectionBehaviorFullScreenAuxiliary;
+    }
+    else {
+      window_.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
+    }
+
+    setNativePixelSize();
+    gesture_handler_ = [[GHOST_GestureHandlerCocoa alloc] initWithSystemCocoa:system_cocoa_
+                                                                  windowCocoa:this
+                                                                         view:window_.contentView];
   }
-
-  [m_window setContentView:view];
-  [m_window setInitialFirstResponder:view];
-
-  [m_window makeKeyAndOrderFront:nil];
-
-  setDrawingContextType(type);
-  updateDrawingContext();
-  activateDrawingContext();
-
-  setTitle(title);
-
-  m_tablet = GHOST_TABLET_DATA_NONE;
-
-  CocoaWindowDelegate *windowDelegate = [[CocoaWindowDelegate alloc] init];
-  [windowDelegate setSystemAndWindowCocoa:systemCocoa windowCocoa:this];
-  [m_window setDelegate:windowDelegate];
-
-  [m_window setAcceptsMouseMovedEvents:YES];
-
-  NSView *contentview = [m_window contentView];
-  [contentview setAllowedTouchTypes:(NSTouchTypeMaskDirect | NSTouchTypeMaskIndirect)];
-
-  [m_window registerForDraggedTypes:[NSArray arrayWithObjects:NSFilenamesPboardType,
-                                                              NSPasteboardTypeString,
-                                                              NSPasteboardTypeTIFF,
-                                                              nil]];
-
-  if (is_dialog && parentWindow) {
-    [parentWindow->getCocoaWindow() addChildWindow:m_window ordered:NSWindowAbove];
-    [m_window setCollectionBehavior:NSWindowCollectionBehaviorFullScreenAuxiliary];
-  }
-  else {
-    [m_window setCollectionBehavior:NSWindowCollectionBehaviorFullScreenPrimary];
-  }
-
-  if (state == GHOST_kWindowStateFullScreen) {
-    setState(GHOST_kWindowStateFullScreen);
-  }
-
-  setNativePixelSize();
-
-  [pool drain];
 }
 
 GHOST_WindowCocoa::~GHOST_WindowCocoa()
 {
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+  @autoreleasepool {
+    [gesture_handler_ release];
+    gesture_handler_ = nil;
 
-  if (m_customCursor) {
-    [m_customCursor release];
-    m_customCursor = nil;
-  }
-
-  releaseNativeHandles();
-
-  if (m_openGLView) {
-    [m_openGLView release];
-    m_openGLView = nil;
-  }
-  if (m_metalView) {
-    [m_metalView release];
-    m_metalView = nil;
-  }
-  if (m_metalLayer) {
-    [m_metalLayer release];
-    m_metalLayer = nil;
-  }
-
-  if (m_window) {
-    [m_window close];
-  }
-
-  /* Check for other blender opened windows and make the front-most key
-   * NOTE: for some reason the closed window is still in the list. */
-  NSArray *windowsList = [NSApp orderedWindows];
-  for (int a = 0; a < [windowsList count]; a++) {
-    if (m_window != (CocoaWindow *)[windowsList objectAtIndex:a]) {
-      [[windowsList objectAtIndex:a] makeKeyWindow];
-      break;
+    if (custom_cursor_) {
+      [custom_cursor_ release];
+      custom_cursor_ = nil;
     }
-  }
-  m_window = nil;
 
-  [pool drain];
+    releaseNativeHandles();
+
+    if (window_view_) {
+      [window_view_ release];
+      window_view_ = nil;
+    }
+    if (metal_layer_) {
+      [metal_layer_ release];
+      metal_layer_ = nil;
+    }
+
+    if (window_) {
+      [window_ close];
+    }
+
+    /* Check for other blender opened windows and make the front-most key
+     * NOTE: for some reason the closed window is still in the list. */
+    NSArray *windowsList = [NSApp orderedWindows];
+    for (int a = 0; a < [windowsList count]; a++) {
+      if (window_ != (BlenderWindow *)[windowsList objectAtIndex:a]) {
+        [[windowsList objectAtIndex:a] makeKeyWindow];
+        break;
+      }
+    }
+    window_ = nil;
+  }
 }
 
-#pragma mark accessors
+/* --------------------------------------------------------------------
+ * Accessors.
+ */
 
 bool GHOST_WindowCocoa::getValid() const
 {
-  NSView *view = (m_openGLView) ? m_openGLView : m_metalView;
-  return GHOST_Window::getValid() && m_window != nullptr && view != nullptr;
+  return GHOST_Window::getValid() && window_ != nullptr && window_view_ != nullptr;
 }
 
 void *GHOST_WindowCocoa::getOSWindow() const
 {
-  return (void *)m_window;
+  return (void *)window_;
 }
 
 void GHOST_WindowCocoa::setTitle(const char *title)
 {
   GHOST_ASSERT(getValid(), "GHOST_WindowCocoa::setTitle(): window invalid");
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
 
-  NSString *windowTitle = [[NSString alloc] initWithCString:title encoding:NSUTF8StringEncoding];
-  [m_window setTitle:windowTitle];
+  @autoreleasepool {
+    NSString *windowTitle = [[NSString alloc] initWithCString:title encoding:NSUTF8StringEncoding];
+    window_.title = windowTitle;
 
-  [windowTitle release];
-  [pool drain];
+    [windowTitle release];
+  }
 }
 
 std::string GHOST_WindowCocoa::getTitle() const
 {
   GHOST_ASSERT(getValid(), "GHOST_WindowCocoa::getTitle(): window invalid");
 
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-
-  NSString *windowTitle = [m_window title];
-
   std::string title;
-  if (windowTitle != nil) {
-    title = [windowTitle UTF8String];
+  @autoreleasepool {
+    NSString *windowTitle = window_.title;
+    if (windowTitle != nil) {
+      title = windowTitle.UTF8String;
+    }
   }
-
-  [pool drain];
-
   return title;
 }
 
-GHOST_TSuccess GHOST_WindowCocoa::setPath(const char *filepath)
+void GHOST_WindowCocoa::setPath(const char *filepath)
 {
   GHOST_ASSERT(getValid(), "GHOST_WindowCocoa::setAssociatedFile(): window invalid");
-  GHOST_TSuccess success = GHOST_kSuccess;
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
 
-  NSString *associatedFileName = [[NSString alloc] initWithCString:filepath
-                                                          encoding:NSUTF8StringEncoding];
+  @autoreleasepool {
+    NSString *associatedFileName = [[[NSString alloc] initWithCString:filepath
+                                                             encoding:NSUTF8StringEncoding]
+        autorelease];
 
-  @try
-  {
-    [m_window setRepresentedFilename:associatedFileName];
+    window_.representedFilename = associatedFileName;
   }
-  @catch (NSException *e)
-  {
-    printf("\nInvalid file path given for window");
-    success = GHOST_kFailure;
+}
+
+GHOST_TSuccess GHOST_WindowCocoa::applyWindowDecorationStyle()
+{
+  @autoreleasepool {
+    if (window_decoration_style_flags_ & GHOST_kDecorationColoredTitleBar) {
+      const float *background_color = window_decoration_style_settings_.colored_titlebar_bg_color;
+
+      /* Title-bar background color. */
+      window_.backgroundColor = [NSColor colorWithRed:background_color[0]
+                                                green:background_color[1]
+                                                 blue:background_color[2]
+                                                alpha:1.0];
+
+      /* Title-bar foreground color.
+       * Use the value component of the title-bar background's HSV representation to determine
+       * whether we should use the macOS dark or light title-bar text appearance. With values below
+       * 0.5 considered as dark themes, and values above 0.5 considered as light themes.
+       */
+      const float hsv_v = MAX(background_color[0], MAX(background_color[1], background_color[2]));
+
+      const NSAppearanceName win_appearance = hsv_v > 0.5 ? NSAppearanceNameVibrantLight :
+                                                            NSAppearanceNameVibrantDark;
+
+      window_.appearance = [NSAppearance appearanceNamed:win_appearance];
+      window_.titlebarAppearsTransparent = YES;
+    }
+    else {
+      window_.titlebarAppearsTransparent = NO;
+    }
   }
-
-  [associatedFileName release];
-  [pool drain];
-
-  return success;
+  return GHOST_kSuccess;
 }
 
 void GHOST_WindowCocoa::getWindowBounds(GHOST_Rect &bounds) const
 {
-  NSRect rect;
   GHOST_ASSERT(getValid(), "GHOST_WindowCocoa::getWindowBounds(): window invalid");
 
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+  @autoreleasepool {
+    /* All coordinates are based off the primary screen. */
+    const NSRect screenFrame = [getPrimaryScreen() visibleFrame];
+    const NSRect windowFrame = window_.frame;
 
-  NSRect screenSize = [[m_window screen] visibleFrame];
+    /* Flip the Y axis, from bottom left coordinate to top left, which is the expected coordinate
+     * return format for GHOST, even though the Window Manager later reflips it to bottom-left
+     * this is the expected coordinate system for all GHOST backends
+     */
 
-  rect = [m_window frame];
+    const int32_t screenMaxY = screenFrame.origin.y + screenFrame.size.height;
 
-  bounds.m_b = screenSize.size.height - (rect.origin.y - screenSize.origin.y);
-  bounds.m_l = rect.origin.x - screenSize.origin.x;
-  bounds.m_r = rect.origin.x - screenSize.origin.x + rect.size.width;
-  bounds.m_t = screenSize.size.height - (rect.origin.y + rect.size.height - screenSize.origin.y);
+    /* Flip the coordinates vertically from a bottom-left origin to a top-left origin,
+     * as expected by GHOST. */
+    bounds.b_ = screenMaxY - windowFrame.origin.y;
+    bounds.t_ = screenMaxY - windowFrame.origin.y - windowFrame.size.height;
 
-  [pool drain];
+    bounds.l_ = windowFrame.origin.x;
+    bounds.r_ = windowFrame.origin.x + windowFrame.size.width;
+  }
 }
 
 void GHOST_WindowCocoa::getClientBounds(GHOST_Rect &bounds) const
 {
-  NSRect rect;
   GHOST_ASSERT(getValid(), "GHOST_WindowCocoa::getClientBounds(): window invalid");
 
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+  @autoreleasepool {
+    /* All coordinates are based off the primary screen. */
+    const NSRect screenFrame = [getPrimaryScreen() visibleFrame];
+    /* Screen Content Rectangle (excluding Menu Bar and Dock). */
+    const NSRect screenContentRect = [NSWindow contentRectForFrameRect:screenFrame
+                                                             styleMask:[window_ styleMask]];
 
-  NSRect screenSize = [[m_window screen] visibleFrame];
+    const NSRect windowFrame = window_.frame;
+    /* Window Content Rectangle (excluding Titlebar and borders) */
+    const NSRect windowContentRect = [window_ contentRectForFrameRect:windowFrame];
 
-  // Max window contents as screen size (excluding title bar...)
-  NSRect contentRect = [CocoaWindow contentRectForFrameRect:screenSize
-                                                  styleMask:[m_window styleMask]];
+    const int32_t screenMaxY = screenContentRect.origin.y + screenContentRect.size.height;
 
-  rect = [m_window contentRectForFrameRect:[m_window frame]];
+    /* Flip the coordinates vertically from a bottom-left origin to a top-left origin,
+     * as expected by GHOST. */
+    bounds.b_ = screenMaxY - windowContentRect.origin.y;
+    bounds.t_ = screenMaxY - windowContentRect.origin.y - windowContentRect.size.height;
 
-  bounds.m_b = contentRect.size.height - (rect.origin.y - contentRect.origin.y);
-  bounds.m_l = rect.origin.x - contentRect.origin.x;
-  bounds.m_r = rect.origin.x - contentRect.origin.x + rect.size.width;
-  bounds.m_t = contentRect.size.height - (rect.origin.y + rect.size.height - contentRect.origin.y);
-  [pool drain];
+    bounds.l_ = windowContentRect.origin.x;
+    bounds.r_ = windowContentRect.origin.x + windowContentRect.size.width;
+  }
 }
 
 GHOST_TSuccess GHOST_WindowCocoa::setClientWidth(uint32_t width)
 {
   GHOST_ASSERT(getValid(), "GHOST_WindowCocoa::setClientWidth(): window invalid");
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-  GHOST_Rect cBnds, wBnds;
-  getClientBounds(cBnds);
-  if (((uint32_t)cBnds.getWidth()) != width) {
-    NSSize size;
-    size.width = width;
-    size.height = cBnds.getHeight();
-    [m_window setContentSize:size];
+
+  @autoreleasepool {
+    GHOST_Rect cBnds;
+    getClientBounds(cBnds);
+
+    if ((uint32_t(cBnds.getWidth())) != width) {
+      const NSSize size = {(CGFloat)width, (CGFloat)cBnds.getHeight()};
+      [window_ setContentSize:size];
+    }
   }
-  [pool drain];
   return GHOST_kSuccess;
 }
 
 GHOST_TSuccess GHOST_WindowCocoa::setClientHeight(uint32_t height)
 {
   GHOST_ASSERT(getValid(), "GHOST_WindowCocoa::setClientHeight(): window invalid");
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-  GHOST_Rect cBnds, wBnds;
-  getClientBounds(cBnds);
-  if (((uint32_t)cBnds.getHeight()) != height) {
-    NSSize size;
-    size.width = cBnds.getWidth();
-    size.height = height;
-    [m_window setContentSize:size];
+
+  @autoreleasepool {
+    GHOST_Rect cBnds;
+    getClientBounds(cBnds);
+
+    if ((uint32_t(cBnds.getHeight())) != height) {
+      const NSSize size = {(CGFloat)cBnds.getWidth(), (CGFloat)height};
+      [window_ setContentSize:size];
+    }
   }
-  [pool drain];
   return GHOST_kSuccess;
 }
 
 GHOST_TSuccess GHOST_WindowCocoa::setClientSize(uint32_t width, uint32_t height)
 {
   GHOST_ASSERT(getValid(), "GHOST_WindowCocoa::setClientSize(): window invalid");
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-  GHOST_Rect cBnds, wBnds;
-  getClientBounds(cBnds);
-  if ((((uint32_t)cBnds.getWidth()) != width) || (((uint32_t)cBnds.getHeight()) != height)) {
-    NSSize size;
-    size.width = width;
-    size.height = height;
-    [m_window setContentSize:size];
+
+  @autoreleasepool {
+    GHOST_Rect cBnds;
+    getClientBounds(cBnds);
+    if (((uint32_t(cBnds.getWidth())) != width) || ((uint32_t(cBnds.getHeight())) != height)) {
+      const NSSize size = {(CGFloat)width, (CGFloat)height};
+      [window_ setContentSize:size];
+    }
   }
-  [pool drain];
   return GHOST_kSuccess;
 }
 
 GHOST_TWindowState GHOST_WindowCocoa::getState() const
 {
   GHOST_ASSERT(getValid(), "GHOST_WindowCocoa::getState(): window invalid");
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-  GHOST_TWindowState state;
 
-  NSUInteger masks = [m_window styleMask];
+  @autoreleasepool {
+    NSUInteger masks = window_.styleMask;
 
-  if (masks & NSWindowStyleMaskFullScreen) {
-    // Lion style fullscreen
-    if (!m_immediateDraw) {
-      state = GHOST_kWindowStateFullScreen;
+    if (masks & NSWindowStyleMaskFullScreen) {
+      /* Lion style full-screen. */
+      if (!immediate_draw_) {
+        return GHOST_kWindowStateFullScreen;
+      }
+      return GHOST_kWindowStateNormal;
     }
-    else {
-      state = GHOST_kWindowStateNormal;
+    if (window_.isMiniaturized) {
+      return GHOST_kWindowStateMinimized;
     }
-  }
-  else if ([m_window isMiniaturized]) {
-    state = GHOST_kWindowStateMinimized;
-  }
-  else if ([m_window isZoomed]) {
-    state = GHOST_kWindowStateMaximized;
-  }
-  else {
-    if (m_immediateDraw) {
-      state = GHOST_kWindowStateFullScreen;
+    if (window_.isZoomed) {
+      return GHOST_kWindowStateMaximized;
     }
-    else {
-      state = GHOST_kWindowStateNormal;
+    if (immediate_draw_) {
+      return GHOST_kWindowStateFullScreen;
     }
+    return GHOST_kWindowStateNormal;
   }
-  [pool drain];
-  return state;
 }
 
 void GHOST_WindowCocoa::screenToClient(int32_t inX,
@@ -703,12 +722,9 @@ void GHOST_WindowCocoa::screenToClientIntern(int32_t inX,
                                              int32_t &outY) const
 {
   NSRect screenCoord;
-  NSRect baseCoord;
+  screenCoord.origin = {(CGFloat)inX, (CGFloat)inY};
 
-  screenCoord.origin.x = inX;
-  screenCoord.origin.y = inY;
-
-  baseCoord = [m_window convertRectFromScreen:screenCoord];
+  const NSRect baseCoord = [window_ convertRectFromScreen:screenCoord];
 
   outX = baseCoord.origin.x;
   outY = baseCoord.origin.y;
@@ -719,126 +735,143 @@ void GHOST_WindowCocoa::clientToScreenIntern(int32_t inX,
                                              int32_t &outX,
                                              int32_t &outY) const
 {
-  NSRect screenCoord;
   NSRect baseCoord;
+  baseCoord.origin = {(CGFloat)inX, (CGFloat)inY};
 
-  baseCoord.origin.x = inX;
-  baseCoord.origin.y = inY;
-
-  screenCoord = [m_window convertRectToScreen:baseCoord];
+  const NSRect screenCoord = [window_ convertRectToScreen:baseCoord];
 
   outX = screenCoord.origin.x;
   outY = screenCoord.origin.y;
 }
 
-NSScreen *GHOST_WindowCocoa::getScreen()
+NSScreen *GHOST_WindowCocoa::getScreen() const
 {
-  return [m_window screen];
+  return window_.screen;
+}
+
+NSScreen *GHOST_WindowCocoa::getPrimaryScreen()
+{
+  /* The first element of the screens array is guaranteed to be the primary screen by AppKit. */
+  return [[NSScreen screens] firstObject];
 }
 
 /* called for event, when window leaves monitor to another */
-void GHOST_WindowCocoa::setNativePixelSize(void)
+void GHOST_WindowCocoa::setNativePixelSize()
 {
-  NSView *view = (m_openGLView) ? m_openGLView : m_metalView;
-  NSRect backingBounds = [view convertRectToBacking:[view bounds]];
-
   GHOST_Rect rect;
   getClientBounds(rect);
 
-  m_nativePixelSize = (float)backingBounds.size.width / (float)rect.getWidth();
+  native_pixel_size_ = float(metal_layer_.drawableSize.width) / float(rect.getWidth());
 }
 
 /**
- * \note Full-screen switch is not actual fullscreen with display capture.
+ * \note Full-screen switch is not actual full-screen with display capture.
  * As this capture removes all OS X window manager features.
  *
  * Instead, the menu bar and the dock are hidden, and the window is made border-less and enlarged.
- * Thus, process switch, exposé, spaces, ... still work in fullscreen mode
+ * Thus, process switch, exposé, spaces, ... still work in full-screen mode.
  */
 GHOST_TSuccess GHOST_WindowCocoa::setState(GHOST_TWindowState state)
 {
   GHOST_ASSERT(getValid(), "GHOST_WindowCocoa::setState(): window invalid");
-  switch (state) {
-    case GHOST_kWindowStateMinimized:
-      [m_window miniaturize:nil];
-      break;
-    case GHOST_kWindowStateMaximized:
-      [m_window zoom:nil];
-      break;
 
-    case GHOST_kWindowStateFullScreen: {
-      NSUInteger masks = [m_window styleMask];
+  @autoreleasepool {
+    switch (state) {
+      case GHOST_kWindowStateMinimized:
+        [window_ miniaturize:nil];
+        break;
+      case GHOST_kWindowStateMaximized:
+        [window_ zoom:nil];
+        break;
 
-      if (!(masks & NSWindowStyleMaskFullScreen)) {
-        [m_window toggleFullScreen:nil];
+      case GHOST_kWindowStateFullScreen: {
+        const NSUInteger masks = window_.styleMask;
+
+        if (!(masks & NSWindowStyleMaskFullScreen)) {
+          [window_ toggleFullScreen:nil];
+        }
+        break;
       }
-      break;
+      case GHOST_kWindowStateNormal:
+      default:
+        @autoreleasepool {
+          const NSUInteger masks = window_.styleMask;
+
+          if (masks & NSWindowStyleMaskFullScreen) {
+            /* Lion style full-screen. */
+            [window_ toggleFullScreen:nil];
+          }
+          else if (window_.isMiniaturized) {
+            [window_ deminiaturize:nil];
+          }
+          else if (window_.isZoomed) {
+            [window_ zoom:nil];
+          }
+        }
+        break;
     }
-    case GHOST_kWindowStateNormal:
-    default:
-      NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-      NSUInteger masks = [m_window styleMask];
-
-      if (masks & NSWindowStyleMaskFullScreen) {
-        // Lion style fullscreen
-        [m_window toggleFullScreen:nil];
-      }
-      else if ([m_window isMiniaturized]) {
-        [m_window deminiaturize:nil];
-      }
-      else if ([m_window isZoomed]) {
-        [m_window zoom:nil];
-      }
-      [pool drain];
-      break;
   }
-
   return GHOST_kSuccess;
 }
 
-GHOST_TSuccess GHOST_WindowCocoa::setModifiedState(bool isUnsavedChanges)
+GHOST_TSuccess GHOST_WindowCocoa::setModifiedState(bool is_unsaved_changes)
 {
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-
-  [m_window setDocumentEdited:isUnsavedChanges];
-
-  [pool drain];
-  return GHOST_Window::setModifiedState(isUnsavedChanges);
+  @autoreleasepool {
+    window_.documentEdited = is_unsaved_changes;
+  }
+  return GHOST_Window::setModifiedState(is_unsaved_changes);
 }
 
 GHOST_TSuccess GHOST_WindowCocoa::setOrder(GHOST_TWindowOrder order)
 {
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-
   GHOST_ASSERT(getValid(), "GHOST_WindowCocoa::setOrder(): window invalid");
-  if (order == GHOST_kWindowOrderTop) {
-    [NSApp activateIgnoringOtherApps:YES];
-    [m_window makeKeyAndOrderFront:nil];
-  }
-  else {
-    NSArray *windowsList;
 
-    [m_window orderBack:nil];
+  @autoreleasepool {
+    if (order == GHOST_kWindowOrderTop) {
+      [NSApp activateIgnoringOtherApps:YES];
+      [window_ makeKeyAndOrderFront:nil];
+    }
+    else {
+      NSArray *windowsList;
 
-    // Check for other blender opened windows and make the frontmost key
-    windowsList = [NSApp orderedWindows];
-    if ([windowsList count]) {
-      [[windowsList objectAtIndex:0] makeKeyAndOrderFront:nil];
+      [window_ orderBack:nil];
+
+      /* Check for other blender opened windows and make the front-most key. */
+      windowsList = [NSApp orderedWindows];
+      if (windowsList.count) {
+        [[windowsList objectAtIndex:0] makeKeyAndOrderFront:nil];
+      }
     }
   }
-
-  [pool drain];
   return GHOST_kSuccess;
 }
 
-#pragma mark Drawing context
+/* --------------------------------------------------------------------
+ * Drawing context.
+ */
+
+void GHOST_WindowCocoa::updateDrawingSize()
+{
+  NSSize viewSize = window_view_.bounds.size;
+  NSSize backingSize = viewSize;
+
+  if (system_cocoa_->native_pixel_) {
+    backingSize = [window_view_ convertSizeToBacking:viewSize];
+  }
+
+  CAMetalLayer *metalLayer = (CAMetalLayer *)window_view_.layer;
+
+  metalLayer.contentsScale = backingSize.height / viewSize.height;
+  metalLayer.drawableSize = NSSizeToCGSize(backingSize);
+}
 
 GHOST_Context *GHOST_WindowCocoa::newDrawingContext(GHOST_TDrawingContextType type)
 {
   switch (type) {
 #ifdef WITH_VULKAN_BACKEND
     case GHOST_kDrawingContextTypeVulkan: {
-      GHOST_Context *context = new GHOST_ContextVK(m_wantStereoVisual, m_metalLayer, 1, 2, true);
+      GHOST_Context *context = new GHOST_ContextVK(
+          want_context_params_, metal_layer_, 1, 1, preferred_device_, &hdr_info_);
       if (context->initializeDrawingContext()) {
         return context;
       }
@@ -847,17 +880,15 @@ GHOST_Context *GHOST_WindowCocoa::newDrawingContext(GHOST_TDrawingContextType ty
     }
 #endif
 
-#ifdef WITH_METAL_BACKEND
     case GHOST_kDrawingContextTypeMetal: {
-      GHOST_Context *context = new GHOST_ContextCGL(
-          m_wantStereoVisual, m_metalView, m_metalLayer, false);
+      GHOST_Context *context = new GHOST_ContextMTL(
+          want_context_params_, window_view_, metal_layer_);
       if (context->initializeDrawingContext()) {
         return context;
       }
       delete context;
       return nullptr;
     }
-#endif
 
     default:
       /* Unsupported backend. */
@@ -865,390 +896,317 @@ GHOST_Context *GHOST_WindowCocoa::newDrawingContext(GHOST_TDrawingContextType ty
   }
 }
 
-#pragma mark invalidate
+/* --------------------------------------------------------------------
+ * Invalidate.
+ */
 
 GHOST_TSuccess GHOST_WindowCocoa::invalidate()
 {
   GHOST_ASSERT(getValid(), "GHOST_WindowCocoa::invalidate(): window invalid");
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-  NSView *view = (m_openGLView) ? m_openGLView : m_metalView;
-  [view setNeedsDisplay:YES];
-  [pool drain];
+
+  @autoreleasepool {
+    window_view_.needsDisplay = YES;
+  }
   return GHOST_kSuccess;
 }
 
-#pragma mark Progress bar
+/* --------------------------------------------------------------------
+ * Progress bar.
+ */
 
 GHOST_TSuccess GHOST_WindowCocoa::setProgressBar(float progress)
 {
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+  @autoreleasepool {
+    if ((progress >= 0.0) && (progress <= 1.0)) {
+      NSImage *dockIcon = [[NSImage alloc] initWithSize:NSMakeSize(128, 128)];
 
-  if ((progress >= 0.0) && (progress <= 1.0)) {
-    NSImage *dockIcon = [[NSImage alloc] initWithSize:NSMakeSize(128, 128)];
+      [dockIcon lockFocus];
 
-    [dockIcon lockFocus];
+      [[NSImage imageNamed:@"NSApplicationIcon"] drawAtPoint:NSZeroPoint
+                                                    fromRect:NSZeroRect
+                                                   operation:NSCompositingOperationSourceOver
+                                                    fraction:1.0];
 
-    [[NSImage imageNamed:@"NSApplicationIcon"] drawAtPoint:NSZeroPoint
-                                                  fromRect:NSZeroRect
-                                                 operation:NSCompositingOperationSourceOver
-                                                  fraction:1.0];
+      NSRect progressRect = {{8, 8}, {112, 14}};
+      NSBezierPath *progressPath;
 
-    NSRect progressRect = {{8, 8}, {112, 14}};
-    NSBezierPath *progressPath;
+      /* Draw white track. */
+      [[[NSColor whiteColor] colorWithAlphaComponent:0.6] setFill];
+      progressPath = [NSBezierPath bezierPathWithRoundedRect:progressRect xRadius:7 yRadius:7];
+      [progressPath fill];
 
-    /* Draw white track. */
-    [[[NSColor whiteColor] colorWithAlphaComponent:0.6] setFill];
-    progressPath = [NSBezierPath bezierPathWithRoundedRect:progressRect xRadius:7 yRadius:7];
-    [progressPath fill];
+      /* Black progress fill. */
+      [[[NSColor blackColor] colorWithAlphaComponent:0.7] setFill];
+      progressRect = NSInsetRect(progressRect, 2, 2);
+      progressRect.size.width *= progress;
+      progressPath = [NSBezierPath bezierPathWithRoundedRect:progressRect xRadius:5 yRadius:5];
+      [progressPath fill];
 
-    /* Black progress fill. */
-    [[[NSColor blackColor] colorWithAlphaComponent:0.7] setFill];
-    progressRect = NSInsetRect(progressRect, 2, 2);
-    progressRect.size.width *= progress;
-    progressPath = [NSBezierPath bezierPathWithRoundedRect:progressRect xRadius:5 yRadius:5];
-    [progressPath fill];
+      [dockIcon unlockFocus];
+      [NSApp setApplicationIconImage:dockIcon];
+      [dockIcon release];
 
-    [dockIcon unlockFocus];
-
-    [NSApp setApplicationIconImage:dockIcon];
-    [dockIcon release];
-
-    m_progressBarVisible = true;
+      progress_bar_visible_ = true;
+    }
   }
-
-  [pool drain];
   return GHOST_kSuccess;
 }
 
 GHOST_TSuccess GHOST_WindowCocoa::endProgressBar()
 {
-  if (!m_progressBarVisible) {
+  if (!progress_bar_visible_) {
     return GHOST_kFailure;
   }
-  m_progressBarVisible = false;
+  progress_bar_visible_ = false;
 
   /* Reset application icon to remove the progress bar. */
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-
-  NSImage *dockIcon = [[NSImage alloc] initWithSize:NSMakeSize(128, 128)];
-  [dockIcon lockFocus];
-  [[NSImage imageNamed:@"NSApplicationIcon"] drawAtPoint:NSZeroPoint
-                                                fromRect:NSZeroRect
-                                               operation:NSCompositingOperationSourceOver
-                                                fraction:1.0];
-  [dockIcon unlockFocus];
-  [NSApp setApplicationIconImage:dockIcon];
-  [dockIcon release];
-
-  [pool drain];
+  @autoreleasepool {
+    NSImage *dockIcon = [[NSImage alloc] initWithSize:NSMakeSize(128, 128)];
+    [dockIcon lockFocus];
+    [[NSImage imageNamed:@"NSApplicationIcon"] drawAtPoint:NSZeroPoint
+                                                  fromRect:NSZeroRect
+                                                 operation:NSCompositingOperationSourceOver
+                                                  fraction:1.0];
+    [dockIcon unlockFocus];
+    [NSApp setApplicationIconImage:dockIcon];
+    [dockIcon release];
+  }
   return GHOST_kSuccess;
 }
 
-#pragma mark Cursor handling
+/* --------------------------------------------------------------------
+ * Cursor handling.
+ */
 
-static NSCursor *getImageCursor(GHOST_TStandardCursor shape, NSString *name, NSPoint hotspot)
-{
-  static NSCursor *cursors[(int)GHOST_kStandardCursorNumCursors] = {0};
-  static bool loaded[(int)GHOST_kStandardCursorNumCursors] = {false};
-
-  const int index = (int)shape;
-  if (!loaded[index]) {
-    /* Load image from file in application Resources folder. */
-    /* clang-format off */
-    @autoreleasepool {
-      /* clang-format on */
-      NSImage *image = [NSImage imageNamed:name];
-      if (image != nullptr) {
-        cursors[index] = [[NSCursor alloc] initWithImage:image hotSpot:hotspot];
-      }
-    }
-
-    loaded[index] = true;
-  }
-
-  return cursors[index];
-}
+/* busyButClickableCursor is an undocumented NSCursor API, but
+ * has been in use since at least OS X 10.4 and through 10.9. */
+@interface NSCursor (Undocumented)
++ (NSCursor *)busyButClickableCursor;
+@end
 
 NSCursor *GHOST_WindowCocoa::getStandardCursor(GHOST_TStandardCursor shape) const
 {
-  switch (shape) {
-    case GHOST_kStandardCursorCustom:
-      if (m_customCursor) {
-        return m_customCursor;
-      }
-      else {
+  @autoreleasepool {
+    switch (shape) {
+      case GHOST_kStandardCursorCustom:
+        if (custom_cursor_) {
+          return custom_cursor_;
+        }
+        else {
+          return nullptr;
+        }
+      case GHOST_kStandardCursorDestroy:
+        return [NSCursor disappearingItemCursor];
+      case GHOST_kStandardCursorText:
+        return [NSCursor IBeamCursor];
+      case GHOST_kStandardCursorCrosshair:
+        return [NSCursor crosshairCursor];
+      case GHOST_kStandardCursorUpDown:
+        return [NSCursor resizeUpDownCursor];
+      case GHOST_kStandardCursorLeftRight:
+        return [NSCursor resizeLeftRightCursor];
+      case GHOST_kStandardCursorTopSide:
+        return [NSCursor resizeUpCursor];
+      case GHOST_kStandardCursorBottomSide:
+        return [NSCursor resizeDownCursor];
+      case GHOST_kStandardCursorLeftSide:
+        return [NSCursor resizeLeftCursor];
+      case GHOST_kStandardCursorRightSide:
+        return [NSCursor resizeRightCursor];
+      case GHOST_kStandardCursorCopy:
+        return [NSCursor dragCopyCursor];
+      case GHOST_kStandardCursorStop:
+        return [NSCursor operationNotAllowedCursor];
+      case GHOST_kStandardCursorMove:
+        return [NSCursor openHandCursor];
+      case GHOST_kStandardCursorHandOpen:
+        return [NSCursor openHandCursor];
+      case GHOST_kStandardCursorHandClosed:
+        return [NSCursor closedHandCursor];
+      case GHOST_kStandardCursorHandPoint:
+        return [NSCursor pointingHandCursor];
+      case GHOST_kStandardCursorDefault:
+        return [NSCursor arrowCursor];
+      case GHOST_kStandardCursorWait:
+        if ([NSCursor respondsToSelector:@selector(busyButClickableCursor)]) {
+          return [NSCursor busyButClickableCursor];
+        }
         return nullptr;
-      }
-    case GHOST_kStandardCursorDestroy:
-      return [NSCursor disappearingItemCursor];
-    case GHOST_kStandardCursorText:
-      return [NSCursor IBeamCursor];
-    case GHOST_kStandardCursorCrosshair:
-      return [NSCursor crosshairCursor];
-    case GHOST_kStandardCursorUpDown:
-      return [NSCursor resizeUpDownCursor];
-    case GHOST_kStandardCursorLeftRight:
-      return [NSCursor resizeLeftRightCursor];
-    case GHOST_kStandardCursorTopSide:
-      return [NSCursor resizeUpCursor];
-    case GHOST_kStandardCursorBottomSide:
-      return [NSCursor resizeDownCursor];
-    case GHOST_kStandardCursorLeftSide:
-      return [NSCursor resizeLeftCursor];
-    case GHOST_kStandardCursorRightSide:
-      return [NSCursor resizeRightCursor];
-    case GHOST_kStandardCursorCopy:
-      return [NSCursor dragCopyCursor];
-    case GHOST_kStandardCursorStop:
-      return [NSCursor operationNotAllowedCursor];
-    case GHOST_kStandardCursorMove:
-      return [NSCursor openHandCursor];
-    case GHOST_kStandardCursorDefault:
-      return [NSCursor arrowCursor];
-    case GHOST_kStandardCursorKnife:
-      return getImageCursor(shape, @"knife.pdf", NSMakePoint(6, 24));
-    case GHOST_kStandardCursorEraser:
-      return getImageCursor(shape, @"eraser.pdf", NSMakePoint(6, 24));
-    case GHOST_kStandardCursorPencil:
-      return getImageCursor(shape, @"pen.pdf", NSMakePoint(6, 24));
-    case GHOST_kStandardCursorEyedropper:
-      return getImageCursor(shape, @"eyedropper.pdf", NSMakePoint(6, 24));
-    case GHOST_kStandardCursorZoomIn:
-      return getImageCursor(shape, @"zoomin.pdf", NSMakePoint(8, 7));
-    case GHOST_kStandardCursorZoomOut:
-      return getImageCursor(shape, @"zoomout.pdf", NSMakePoint(8, 7));
-    case GHOST_kStandardCursorNSEWScroll:
-      return getImageCursor(shape, @"scrollnsew.pdf", NSMakePoint(16, 16));
-    case GHOST_kStandardCursorNSScroll:
-      return getImageCursor(shape, @"scrollns.pdf", NSMakePoint(16, 16));
-    case GHOST_kStandardCursorEWScroll:
-      return getImageCursor(shape, @"scrollew.pdf", NSMakePoint(16, 16));
-    case GHOST_kStandardCursorUpArrow:
-      return getImageCursor(shape, @"arrowup.pdf", NSMakePoint(16, 16));
-    case GHOST_kStandardCursorDownArrow:
-      return getImageCursor(shape, @"arrowdown.pdf", NSMakePoint(16, 16));
-    case GHOST_kStandardCursorLeftArrow:
-      return getImageCursor(shape, @"arrowleft.pdf", NSMakePoint(16, 16));
-    case GHOST_kStandardCursorRightArrow:
-      return getImageCursor(shape, @"arrowright.pdf", NSMakePoint(16, 16));
-    case GHOST_kStandardCursorVerticalSplit:
-      return getImageCursor(shape, @"splitv.pdf", NSMakePoint(16, 16));
-    case GHOST_kStandardCursorHorizontalSplit:
-      return getImageCursor(shape, @"splith.pdf", NSMakePoint(16, 16));
-    case GHOST_kStandardCursorCrosshairA:
-      return getImageCursor(shape, @"paint_cursor_cross.pdf", NSMakePoint(16, 15));
-    case GHOST_kStandardCursorCrosshairB:
-      return getImageCursor(shape, @"paint_cursor_dot.pdf", NSMakePoint(16, 15));
-    case GHOST_kStandardCursorCrosshairC:
-      return getImageCursor(shape, @"crossc.pdf", NSMakePoint(16, 16));
-    default:
-      return nullptr;
+      default:
+        return nullptr;
+    }
   }
 }
 
 void GHOST_WindowCocoa::loadCursor(bool visible, GHOST_TStandardCursor shape) const
 {
   static bool systemCursorVisible = true;
-  if (visible != systemCursorVisible) {
-    if (visible) {
-      [NSCursor unhide];
-      systemCursorVisible = true;
-    }
-    else {
-      [NSCursor hide];
-      systemCursorVisible = false;
-    }
-  }
 
-  NSCursor *cursor = getStandardCursor(shape);
-  if (cursor == nullptr) {
-    cursor = getStandardCursor(GHOST_kStandardCursorDefault);
-  }
+  @autoreleasepool {
+    if (visible != systemCursorVisible) {
+      if (visible) {
+        [NSCursor unhide];
+        systemCursorVisible = true;
+      }
+      else {
+        [NSCursor hide];
+        systemCursorVisible = false;
+      }
+    }
 
-  [cursor set];
+    NSCursor *cursor = getStandardCursor(shape);
+    if (cursor == nullptr) {
+      cursor = getStandardCursor(GHOST_kStandardCursorDefault);
+    }
+
+    [cursor set];
+  }
 }
 
 bool GHOST_WindowCocoa::isDialog() const
 {
-  return m_is_dialog;
+  return is_dialog_;
 }
 
 GHOST_TSuccess GHOST_WindowCocoa::setWindowCursorVisibility(bool visible)
 {
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-
-  if ([m_window isVisible]) {
-    loadCursor(visible, getCursorShape());
+  @autoreleasepool {
+    if (window_.isVisible) {
+      loadCursor(visible, getCursorShape());
+    }
   }
-
-  [pool drain];
   return GHOST_kSuccess;
 }
 
 GHOST_TSuccess GHOST_WindowCocoa::setWindowCursorGrab(GHOST_TGrabCursorMode mode)
 {
-  GHOST_TSuccess err = GHOST_kSuccess;
+  @autoreleasepool {
+    if (mode != GHOST_kGrabDisable) {
+      /* No need to perform grab without warp as it is always enabled in OS X. */
+      if (mode != GHOST_kGrabNormal) {
+        @autoreleasepool {
+          system_cocoa_->getCursorPosition(cursor_grab_init_pos_[0], cursor_grab_init_pos_[1]);
+          setCursorGrabAccum(0, 0);
 
-  if (mode != GHOST_kGrabDisable) {
-    // No need to perform grab without warp as it is always on in OS X
-    if (mode != GHOST_kGrabNormal) {
-      NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+          if (mode == GHOST_kGrabHide) {
+            setWindowCursorVisibility(false);
+          }
 
-      m_systemCocoa->getCursorPosition(m_cursorGrabInitPos[0], m_cursorGrabInitPos[1]);
-      setCursorGrabAccum(0, 0);
-
-      if (mode == GHOST_kGrabHide) {
-        setWindowCursorVisibility(false);
+          /* Make window key if it wasn't to get the mouse move events. */
+          [window_ makeKeyWindow];
+        }
+      }
+    }
+    else {
+      if (cursor_grab_ == GHOST_kGrabHide) {
+        system_cocoa_->setCursorPosition(cursor_grab_init_pos_[0], cursor_grab_init_pos_[1]);
+        setWindowCursorVisibility(true);
       }
 
-      // Make window key if it wasn't to get the mouse move events
-      [m_window makeKeyWindow];
-
-      [pool drain];
+      /* Almost works without but important otherwise the mouse GHOST location
+       * can be incorrect on exit. */
+      setCursorGrabAccum(0, 0);
+      cursor_grab_bounds_.l_ = cursor_grab_bounds_.r_ = -1; /* disable */
     }
   }
-  else {
-    if (m_cursorGrab == GHOST_kGrabHide) {
-      m_systemCocoa->setCursorPosition(m_cursorGrabInitPos[0], m_cursorGrabInitPos[1]);
-      setWindowCursorVisibility(true);
-    }
-
-    /* Almost works without but important otherwise the mouse GHOST location
-     * can be incorrect on exit. */
-    setCursorGrabAccum(0, 0);
-    m_cursorGrabBounds.m_l = m_cursorGrabBounds.m_r = -1; /* disable */
-  }
-  return err;
+  return GHOST_kSuccess;
 }
 
 GHOST_TSuccess GHOST_WindowCocoa::setWindowCursorShape(GHOST_TStandardCursor shape)
 {
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-
-  if ([m_window isVisible]) {
-    loadCursor(getCursorVisibility(), shape);
+  @autoreleasepool {
+    if (window_.isVisible) {
+      loadCursor(getCursorVisibility(), shape);
+    }
   }
-
-  [pool drain];
   return GHOST_kSuccess;
 }
 
 GHOST_TSuccess GHOST_WindowCocoa::hasCursorShape(GHOST_TStandardCursor shape)
 {
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-  GHOST_TSuccess success = (getStandardCursor(shape)) ? GHOST_kSuccess : GHOST_kFailure;
-  [pool drain];
-  return success;
-}
-
-/* Reverse the bits in a uint8_t */
-#if 0
-static uint8_t uns8ReverseBits(uint8_t ch)
-{
-  ch= ((ch >> 1) & 0x55) | ((ch << 1) & 0xAA);
-  ch= ((ch >> 2) & 0x33) | ((ch << 2) & 0xCC);
-  ch= ((ch >> 4) & 0x0F) | ((ch << 4) & 0xF0);
-  return ch;
-}
-#endif
-
-/** Reverse the bits in a uint16_t */
-static uint16_t uns16ReverseBits(uint16_t shrt)
-{
-  shrt = ((shrt >> 1) & 0x5555) | ((shrt << 1) & 0xAAAA);
-  shrt = ((shrt >> 2) & 0x3333) | ((shrt << 2) & 0xCCCC);
-  shrt = ((shrt >> 4) & 0x0F0F) | ((shrt << 4) & 0xF0F0);
-  shrt = ((shrt >> 8) & 0x00FF) | ((shrt << 8) & 0xFF00);
-  return shrt;
-}
-
-GHOST_TSuccess GHOST_WindowCocoa::setWindowCustomCursorShape(
-    uint8_t *bitmap, uint8_t *mask, int sizex, int sizey, int hotX, int hotY, bool canInvertColor)
-{
-  int y, nbUns16;
-  NSPoint hotSpotPoint;
-  NSBitmapImageRep *cursorImageRep;
-  NSImage *cursorImage;
-  NSSize imSize;
-  uint16_t *cursorBitmap;
-
-  NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-
-  if (m_customCursor) {
-    [m_customCursor release];
-    m_customCursor = nil;
+  @autoreleasepool {
+    GHOST_TSuccess success = (getStandardCursor(shape)) ? GHOST_kSuccess : GHOST_kFailure;
+    return success;
   }
+}
 
-  cursorImageRep = [[NSBitmapImageRep alloc]
-      initWithBitmapDataPlanes:nil
-                    pixelsWide:sizex
-                    pixelsHigh:sizey
-                 bitsPerSample:1
-               samplesPerPixel:2
-                      hasAlpha:YES
-                      isPlanar:YES
-                colorSpaceName:NSDeviceWhiteColorSpace
-                   bytesPerRow:(sizex / 8 + (sizex % 8 > 0 ? 1 : 0))
-                  bitsPerPixel:1];
-
-  cursorBitmap = (uint16_t *)[cursorImageRep bitmapData];
-  nbUns16 = [cursorImageRep bytesPerPlane] / 2;
-
-  for (y = 0; y < nbUns16; y++) {
-#if !defined(__LITTLE_ENDIAN__)
-    cursorBitmap[y] = uns16ReverseBits((bitmap[2 * y] << 0) | (bitmap[2 * y + 1] << 8));
-    cursorBitmap[nbUns16 + y] = uns16ReverseBits((mask[2 * y] << 0) | (mask[2 * y + 1] << 8));
-#else
-    cursorBitmap[y] = uns16ReverseBits((bitmap[2 * y + 1] << 0) | (bitmap[2 * y] << 8));
-    cursorBitmap[nbUns16 + y] = uns16ReverseBits((mask[2 * y + 1] << 0) | (mask[2 * y] << 8));
-#endif
-
-    /* Flip white cursor with black outline to black cursor with white outline
-     * to match macOS platform conventions. */
-    if (canInvertColor) {
-      cursorBitmap[y] = ~cursorBitmap[y];
+/**
+ * Invert the colors of an RGBA byte buffer in-place.
+ */
+static void cursor_bitmap_rgba_invert(uint32_t *buffer, const int size[2])
+{
+  for (int i = 0; i < size[1]; ++i) {
+    for (int j = 0; j < size[0]; ++j) {
+      buffer[(i * size[0]) + j] = buffer[(i * size[0]) + j] ^ 0x00FFFFFF;
     }
   }
+}
 
-  imSize.width = sizex;
-  imSize.height = sizey;
-  cursorImage = [[NSImage alloc] initWithSize:imSize];
-  [cursorImage addRepresentation:cursorImageRep];
+GHOST_TSuccess GHOST_WindowCocoa::setWindowCustomCursorShape(const uint8_t *bitmap,
+                                                             const uint8_t * /*mask*/,
+                                                             const int size[2],
+                                                             const int hot_spot[2],
+                                                             const bool can_invert_color)
+{
+  @autoreleasepool {
+    if (custom_cursor_) {
+      [custom_cursor_ release];
+      custom_cursor_ = nil;
+    }
 
-  hotSpotPoint.x = hotX;
-  hotSpotPoint.y = hotY;
+    if (can_invert_color) {
+      /* Flip white cursor with black outline to black cursor with
+       * white outline to match macOS platform conventions. */
+      cursor_bitmap_rgba_invert((uint32_t *)bitmap, size);
+    }
 
-  // foreground and background color parameter is not handled for now (10.6)
-  m_customCursor = [[NSCursor alloc] initWithImage:cursorImage hotSpot:hotSpotPoint];
+    NSBitmapImageRep *cursorImageRep = [[NSBitmapImageRep alloc]
+        initWithBitmapDataPlanes:(unsigned char **)&bitmap
+                      pixelsWide:size[0]
+                      pixelsHigh:size[1]
+                   bitsPerSample:8
+                 samplesPerPixel:4
+                        hasAlpha:YES
+                        isPlanar:NO
+                  colorSpaceName:NSDeviceRGBColorSpace
+                     bytesPerRow:(size[0] * 4)
+                    bitsPerPixel:32];
 
-  [cursorImageRep release];
-  [cursorImage release];
+    /* The bitmap is already at HiDPI pixel resolution. NSImage/NSCursor work in points,
+     * so set the NSImage's logical size to `pixels / backingScaleFactor` to prevent
+     * AppKit from upscaling the cursor on Hi-DPI displays.
+     *
+     * Build the NSImage from a CGImage with size NSZeroSize so it initially adopts the
+     * pixel dimensions, then shrink with `setSize:` to declare the logical point size. */
+    const CGFloat scale = [window_ backingScaleFactor];
+    const NSSize imSize = {(CGFloat)size[0] / scale, (CGFloat)size[1] / scale};
+    CGImageRef cgImage = [cursorImageRep CGImage];
+    NSImage *cursorImage = [[NSImage alloc] initWithCGImage:cgImage size:NSZeroSize];
+    [cursorImage setSize:imSize];
 
-  if ([m_window isVisible]) {
-    loadCursor(getCursorVisibility(), GHOST_kStandardCursorCustom);
+    const NSPoint hotSpotPoint = {(CGFloat)hot_spot[0] / scale, (CGFloat)hot_spot[1] / scale};
+
+    /* Foreground and background color parameter is not handled for now (10.6). */
+    custom_cursor_ = [[NSCursor alloc] initWithImage:cursorImage hotSpot:hotSpotPoint];
+
+    [cursorImageRep release];
+    [cursorImage release];
+
+    if (window_.isVisible) {
+      loadCursor(getCursorVisibility(), GHOST_kStandardCursorCustom);
+    }
   }
-  [pool drain];
   return GHOST_kSuccess;
 }
 
 #ifdef WITH_INPUT_IME
 void GHOST_WindowCocoa::beginIME(int32_t x, int32_t y, int32_t w, int32_t h, bool completed)
 {
-  if (m_openGLView) {
-    [m_openGLView beginIME:x y:y w:w h:h completed:completed];
-  }
-  else {
-    [m_metalView beginIME:x y:y w:w h:h completed:completed];
-  }
+  [window_view_ beginIME:x y:y w:w h:h completed:completed];
 }
 
 void GHOST_WindowCocoa::endIME()
 {
-  if (m_openGLView) {
-    [m_openGLView endIME];
-  }
-  else {
-    [m_metalView endIME];
-  }
+  [window_view_ endIME];
 }
 #endif /* WITH_INPUT_IME */

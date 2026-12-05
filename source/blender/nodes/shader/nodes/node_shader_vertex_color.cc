@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup shdnodes
+ */
+
 #include "node_shader_util.hh"
 #include "node_util.hh"
 
@@ -9,38 +13,45 @@
 
 #include "DEG_depsgraph_query.hh"
 
+#include "ED_node.hh"
+
 #include "RNA_access.hh"
 
-#include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
-namespace blender::nodes::node_shader_vertex_color_cc {
+namespace blender {
+
+namespace nodes::node_shader_vertex_color_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_output<decl::Color>("Color");
-  b.add_output<decl::Float>("Alpha");
+  b.add_output<decl::Color>("Color"_ustr);
+  b.add_output<decl::Float>("Alpha"_ustr);
 }
 
-static void node_shader_buts_vertex_color(uiLayout *layout, bContext *C, PointerRNA *ptr)
+static void node_shader_buts_vertex_color(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  PointerRNA obptr = CTX_data_pointer_get(C, "active_object");
-  if (obptr.data && RNA_enum_get(&obptr, "type") == OB_MESH) {
-    PointerRNA eval_obptr;
+  Object *object = ed::space_node::get_space_editor_object(C);
 
-    Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-    DEG_get_evaluated_rna_pointer(depsgraph, &obptr, &eval_obptr);
-    PointerRNA dataptr = RNA_pointer_get(&eval_obptr, "data");
-    uiItemPointerR(layout, ptr, "layer_name", &dataptr, "color_attributes", "", ICON_GROUP_VCOL);
+  if (object && object->type == OB_MESH) {
+    Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
+
+    if (depsgraph) {
+      Object *object_eval = DEG_get_evaluated(depsgraph, object);
+      PointerRNA dataptr = RNA_id_pointer_create(object_eval->data);
+      layout.prop_search(ptr, "layer_name", &dataptr, "color_attributes", "", ICON_GROUP_VCOL);
+      return;
+    }
   }
-  else {
-    uiItemL(layout, RPT_("No mesh in active object"), ICON_ERROR);
-  }
+
+  layout.prop(ptr, "layer_name", ui::ITEM_R_SPLIT_EMPTY_NAME, "", ICON_GROUP_VCOL);
+  layout.label_multiline(RPT_("No mesh in active object"), ICON_STATUS_ERROR);
 }
 
 static void node_shader_init_vertex_color(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeShaderVertexColor *vertexColor = MEM_cnew<NodeShaderVertexColor>("NodeShaderVertexColor");
+  NodeShaderVertexColor *vertexColor = MEM_new<NodeShaderVertexColor>("NodeShaderVertexColor");
   node->storage = vertexColor;
 }
 
@@ -50,7 +61,7 @@ static int node_shader_gpu_vertex_color(GPUMaterial *mat,
                                         GPUNodeStack *in,
                                         GPUNodeStack *out)
 {
-  NodeShaderVertexColor *vertexColor = (NodeShaderVertexColor *)node->storage;
+  NodeShaderVertexColor *vertexColor = static_cast<NodeShaderVertexColor *>(node->storage);
   /* NOTE: Using #CD_AUTO_FROM_NAME is necessary because there are multiple color attribute types,
    * and the type may change during evaluation anyway. This will also make EEVEE and Cycles
    * consistent. See #93179. */
@@ -64,7 +75,13 @@ static int node_shader_gpu_vertex_color(GPUMaterial *mat,
     vertexColorLink = GPU_attribute_default_color(mat);
   }
 
-  return GPU_stack_link(mat, node, "node_vertex_color", in, out, vertexColorLink);
+  GPU_stack_link(mat, node, "node_vertex_color", in, out, vertexColorLink);
+
+  for (const auto [i, sock] : node->outputs.enumerate()) {
+    node_shader_gpu_bump_tex_coord(mat, node, &out[i].link);
+  }
+
+  return 1;
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -72,27 +89,36 @@ NODE_SHADER_MATERIALX_BEGIN
 {
   /* TODO: some output expected be implemented within the next iteration
    * (see node-definition `<geomcolor>`). */
-  return get_output_default(socket_out_->name, NodeItem::Type::Any);
+  return get_output_default(socket_out_->identifier, NodeItem::Type::Any);
 }
 #endif
 NODE_SHADER_MATERIALX_END
 
-}  // namespace blender::nodes::node_shader_vertex_color_cc
+}  // namespace nodes::node_shader_vertex_color_cc
 
 void register_node_type_sh_vertex_color()
 {
-  namespace file_ns = blender::nodes::node_shader_vertex_color_cc;
+  namespace file_ns = nodes::node_shader_vertex_color_cc;
 
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, SH_NODE_VERTEX_COLOR, "Color Attribute", NODE_CLASS_INPUT);
+  sh_node_type_base(&ntype, "ShaderNodeVertexColor"_ustr, SH_NODE_VERTEX_COLOR);
+  ntype.ui_name = "Color Attribute";
+  ntype.ui_description =
+      "Retrieve a color attribute, or the default fallback if none is specified";
+  ntype.enum_name_legacy = "VERTEX_COLOR";
+  ntype.nclass = NODE_CLASS_INPUT;
   ntype.declare = file_ns::node_declare;
   ntype.draw_buttons = file_ns::node_shader_buts_vertex_color;
   ntype.initfunc = file_ns::node_shader_init_vertex_color;
-  node_type_storage(
-      &ntype, "NodeShaderVertexColor", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeShaderVertexColor",
+                         node_free_standard_storage<NodeShaderVertexColor>,
+                         node_copy_standard_storage<NodeShaderVertexColor>);
   ntype.gpu_fn = file_ns::node_shader_gpu_vertex_color;
   ntype.materialx_fn = file_ns::node_shader_materialx;
 
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 }
+
+}  // namespace blender

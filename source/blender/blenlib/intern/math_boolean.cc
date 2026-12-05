@@ -9,8 +9,7 @@
 #include "BLI_math_boolean.hh"
 #include "BLI_math_mpq.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_span.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 namespace blender {
 
@@ -163,7 +162,7 @@ static RobustInitCaller init_caller;
  */
 
 #define INEXACT /* Nothing */
-/* #define INEXACT volatile */
+// #define INEXACT volatile
 
 /* Which of the following two methods of finding the absolute values is
  * fastest is compiler-dependent.  A few compilers can inline and optimize
@@ -173,7 +172,7 @@ static RobustInitCaller init_caller;
  */
 
 #define Absolute(a) ((a) >= 0.0 ? (a) : -(a))
-/* #define Absolute(a)  fabs(a) */
+// #define Absolute(a)  fabs(a)
 
 /* Many of the operations are broken up into two pieces, a main part that
  * performs an approximate operation, and a "tail" that computes the
@@ -182,11 +181,11 @@ static RobustInitCaller init_caller;
  * The operations Fast_Two_Sum(), Fast_Two_Diff(), Two_Sum(), Two_Diff(),
  * Split(), and Two_Product() are all implemented as described in the
  * reference.  Each of these macros requires certain variables to be
- * defined in the calling routine.  The variables `bvirt', `c', `abig',
- * `_i', `_j', `_k', `_l', `_m', and `_n' are declared `INEXACT' because
+ * defined in the calling routine.  The variables `bvirt`, `c`, `abig`,
+ * `_i`, `_j`, `_k`, `_l`, `_m`, and `_n` are declared `INEXACT` because
  * they store the result of an operation that may incur round-off error.
- * The input parameter `x' (or the highest numbered `x_' parameter) must
- * also be declared `INEXACT'.
+ * The input parameter `x` (or the highest numbered `x_` parameter) must
+ * also be declared `INEXACT`.
  */
 
 #define Fast_Two_Sum_Tail(a, b, x, y) \
@@ -398,20 +397,20 @@ static double iccerrboundA, iccerrboundB, iccerrboundC;
 static double isperrboundA, isperrboundB, isperrboundC;
 
 /**
- *  exactinit()   Initialize the variables used for exact arithmetic.
+ * exactinit()   Initialize the variables used for exact arithmetic.
  *
- *  `epsilon' is the largest power of two such that 1.0 + epsilon = 1.0 in
- *  floating-point arithmetic.  `epsilon' bounds the relative round-off
- *  error.  It is used for floating-point error analysis.
+ * `epsilon` is the largest power of two such that 1.0 + epsilon = 1.0 in
+ * floating-point arithmetic. `epsilon` bounds the relative round-off
+ * error.  It is used for floating-point error analysis.
  *
- *  `splitter' is used to split floating-point numbers into two half-length
- *  significant for exact multiplication.
+ * `splitter` is used to split floating-point numbers into two half-length
+ * significant for exact multiplication.
  *
- *  I imagine that a highly optimizing compiler might be too smart for its
- *  own good, and somehow cause this routine to fail, if it pretends that
- *  floating-point arithmetic is too much like real arithmetic.
+ * I imagine that a highly optimizing compiler might be too smart for its
+ * own good, and somehow cause this routine to fail, if it pretends that
+ * floating-point arithmetic is too much like real arithmetic.
  *
- *  Don't change this routine unless you fully understand it.
+ * Don't change this routine unless you fully understand it.
  */
 void exactinit()
 {
@@ -424,8 +423,8 @@ void exactinit()
   epsilon = 1.0;
   splitter = 1.0;
   check = 1.0;
-  /* Repeatedly divide `epsilon' by two until it is too small to add to
-   * one without causing round-off.  (Also check if the sum is equal to
+  /* Repeatedly divide `epsilon` by two until it is too small to add to
+   * one without causing round-off. Also check if the sum is equal to
    * the previous sum, for machines that round up instead of using exact
    * rounding.  Not that this library will work on such machines anyway. */
   do {
@@ -543,12 +542,12 @@ static int fast_expansion_sum_zeroelim(
   return hindex;
 }
 
-/*  scale_expansion_zeroelim()   Multiply an expansion by a scalar,
- *                               eliminating zero components from the
- *                               output expansion.
+/* scale_expansion_zeroelim()   Multiply an expansion by a scalar,
+ *                              eliminating zero components from the
+ *                              output expansion.
  *
- *  Sets h = be.  See either version of my paper for details.
- *  e and h cannot be the same.
+ * Sets h = be.  See either version of my paper for details.
+ * e and h cannot be the same.
  */
 static int scale_expansion_zeroelim(int elen, const double *e, double b, double *h)
 {
@@ -589,7 +588,7 @@ static int scale_expansion_zeroelim(int elen, const double *e, double b, double 
   return hindex;
 }
 
-/*  estimate()   Produce a one-word estimate of an expansion's value. */
+/* estimate()   Produce a one-word estimate of an expansion's value. */
 static double estimate(int elen, const double *e)
 {
   double Q;
@@ -2467,12 +2466,12 @@ static int sgn(double x)
 
 int orient2d(const double2 &a, const double2 &b, const double2 &c)
 {
-  return sgn(blender::robust_pred::orient2d(a, b, c));
+  return sgn(robust_pred::orient2d(a, b, c));
 }
 
 int orient2d_fast(const double2 &a, const double2 &b, const double2 &c)
 {
-  return sgn(blender::robust_pred::orient2dfast(a, b, c));
+  return sgn(robust_pred::orient2dfast(a, b, c));
 }
 
 int incircle(const double2 &a, const double2 &b, const double2 &c, const double2 &d)

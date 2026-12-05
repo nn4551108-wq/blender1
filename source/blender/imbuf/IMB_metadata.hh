@@ -8,9 +8,14 @@
 
 #pragma once
 
+#include <cstddef>
+
+#include "BLI_span.hh"
+
+namespace blender {
+
 struct IDProperty;
 struct ImBuf;
-struct ImBufAnim;
 
 /**
  * The metadata is a list of key/value pairs (both char *) that can me
@@ -36,13 +41,9 @@ void IMB_metadata_free(IDProperty *metadata);
  * \param key: the key of the field
  * \param value: the data in the field, first one found with key is returned,
  * memory has to be allocated by user.
- * \param len: length of value buffer allocated by user.
  * \return 1 (true) if metadata is present and value for the key found, 0 (false) otherwise.
  */
-bool IMB_metadata_get_field(const IDProperty *metadata,
-                            const char *key,
-                            char *value,
-                            size_t value_maxncpy);
+bool IMB_metadata_get_field(const IDProperty *metadata, const char *key, MutableCStr value);
 
 /**
  * Set user data in the metadata.
@@ -55,8 +56,9 @@ bool IMB_metadata_get_field(const IDProperty *metadata,
 void IMB_metadata_set_field(IDProperty *metadata, const char *key, const char *value);
 
 void IMB_metadata_copy(ImBuf *ibuf_dst, const ImBuf *ibuf_src);
-IDProperty *IMB_anim_load_metadata(ImBufAnim *anim);
 
-/* Invoke callback for every value stored in the metadata. */
+/** Invoke callback for every value stored in the metadata. */
 using IMBMetadataForeachCb = void (*)(const char *field, const char *value, void *userdata);
-void IMB_metadata_foreach(ImBuf *ibuf, IMBMetadataForeachCb callback, void *userdata);
+void IMB_metadata_foreach(const ImBuf *ibuf, IMBMetadataForeachCb callback, void *userdata);
+
+}  // namespace blender

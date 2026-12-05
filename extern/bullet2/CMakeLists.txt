@@ -2,9 +2,19 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# avoid noisy warnings
-if(CMAKE_COMPILER_IS_GNUCC OR CMAKE_C_COMPILER_ID MATCHES "Clang")
-  remove_cc_flag(
+# Suppress noisy warnings.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  remove_c_and_cxx_flag_regex(
+    "-Warray-bounds=[^ ]+"
+    "-Wunused-[^ ]+"
+  )
+  remove_c_and_cxx_flag(
+    "-Wunused"
+    "-Wextra"
+    "-Wall"
+  )
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  remove_c_and_cxx_flag(
     "-Wall"
   )
 endif()
@@ -406,7 +416,7 @@ set(LIB
 )
 
 if(CMAKE_COMPILER_IS_GNUCXX)
-  # needed for gcc 4.6+
+  # Needed for GCC 4.6+.
   string(APPEND CMAKE_CXX_FLAGS " -fpermissive")
 endif()
 
@@ -414,8 +424,8 @@ if(MSVC)
   # bullet is responsible for quite a few silly warnings
   # suppress all of them. Not great, but they really needed
   # to sort that out themselves.
-  remove_cc_flag("/W3")
-  add_c_flag("/W0")
+  remove_c_and_cxx_flag("/W3")
+  add_cxx_flag("/W0")
 endif()
 
 blender_add_lib(extern_bullet "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")

@@ -6,20 +6,16 @@
  * \ingroup RNA
  */
 
-#include <array>
 #include <cstdlib>
 
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
-#include "BLI_path_util.h"
-#include "BLI_utildefines.h"
+#include "BLI_path_utils.hh"
 
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
 #include "rna_internal.hh"
 
-#include "DNA_object_types.h"
+#include "BKE_duplilist.hh"
 
 #include "DEG_depsgraph.hh"
 
@@ -28,15 +24,20 @@
 #ifdef RNA_RUNTIME
 
 #  ifdef WITH_PYTHON
-#    include "BPY_extern.h"
+#    include "BPY_extern.hh"
 #  endif
 
-#  include "BLI_iterator.h"
+#  include "BLI_iterator.hh"
+#  include "BLI_math_matrix_c.hh"
+#  include "BLI_math_vector_c.hh"
+#  include "BLI_string.hh"
+
+#  include "DNA_scene_types.h"
 
 #  include "RNA_access.hh"
 
-#  include "BKE_duplilist.hh"
 #  include "BKE_object.hh"
+#  include "BKE_report.hh"
 #  include "BKE_scene.hh"
 
 #  include "DEG_depsgraph_build.hh"
@@ -45,6 +46,8 @@
 
 #  include "MEM_guardedalloc.h"
 
+namespace blender {
+
 /* **************** Object Instance **************** */
 
 struct RNA_DepsgraphIterator {
@@ -52,7 +55,8 @@ struct RNA_DepsgraphIterator {
 #  ifdef WITH_PYTHON
   /**
    * Store the Python instance so the #BPy_StructRNA can be set as invalid iteration is completed.
-   * Otherwise accessing from Python (console auto-complete for e.g.) crashes, see: #100286. */
+   * Otherwise accessing from Python (e.g. console auto-complete) crashes, see: #100286.
+   */
   void *py_instance;
 #  endif
 };
@@ -65,42 +69,34 @@ void **rna_DepsgraphIterator_instance(PointerRNA *ptr)
 }
 #  endif
 
-/* Temporary hack for Cycles until it is changed to work with the C API directly. */
-extern "C" DupliObject *rna_hack_DepsgraphObjectInstance_dupli_object_get(PointerRNA *ptr)
-{
-  RNA_DepsgraphIterator *di = static_cast<RNA_DepsgraphIterator *>(ptr->data);
-  DEGObjectIterData *deg_iter = (DEGObjectIterData *)di->iter.data;
-  return deg_iter->dupli_object_current;
-}
-
 static PointerRNA rna_DepsgraphObjectInstance_object_get(PointerRNA *ptr)
 {
   RNA_DepsgraphIterator *di = static_cast<RNA_DepsgraphIterator *>(ptr->data);
-  return rna_pointer_inherit_refine(ptr, &RNA_Object, di->iter.current);
+  return RNA_id_pointer_create(reinterpret_cast<ID *>(di->iter.current));
 }
 
 static bool rna_DepsgraphObjectInstance_is_instance_get(PointerRNA *ptr)
 {
   RNA_DepsgraphIterator *di = static_cast<RNA_DepsgraphIterator *>(ptr->data);
-  DEGObjectIterData *deg_iter = (DEGObjectIterData *)di->iter.data;
+  DEGObjectIterData *deg_iter = static_cast<DEGObjectIterData *>(di->iter.data);
   return (deg_iter->dupli_object_current != nullptr);
 }
 
 static PointerRNA rna_DepsgraphObjectInstance_instance_object_get(PointerRNA *ptr)
 {
   RNA_DepsgraphIterator *di = static_cast<RNA_DepsgraphIterator *>(ptr->data);
-  DEGObjectIterData *deg_iter = (DEGObjectIterData *)di->iter.data;
+  DEGObjectIterData *deg_iter = static_cast<DEGObjectIterData *>(di->iter.data);
   Object *instance_object = nullptr;
   if (deg_iter->dupli_object_current != nullptr) {
     instance_object = deg_iter->dupli_object_current->ob;
   }
-  return rna_pointer_inherit_refine(ptr, &RNA_Object, instance_object);
+  return RNA_id_pointer_create(reinterpret_cast<ID *>(instance_object));
 }
 
 static bool rna_DepsgraphObjectInstance_show_self_get(PointerRNA *ptr)
 {
   RNA_DepsgraphIterator *di = static_cast<RNA_DepsgraphIterator *>(ptr->data);
-  DEGObjectIterData *deg_iter = (DEGObjectIterData *)di->iter.data;
+  DEGObjectIterData *deg_iter = static_cast<DEGObjectIterData *>(di->iter.data);
   int ob_visibility = BKE_object_visibility(static_cast<const Object *>(di->iter.current),
                                             deg_iter->eval_mode);
   return (ob_visibility & OB_VISIBLE_SELF) != 0;
@@ -109,7 +105,7 @@ static bool rna_DepsgraphObjectInstance_show_self_get(PointerRNA *ptr)
 static bool rna_DepsgraphObjectInstance_show_particles_get(PointerRNA *ptr)
 {
   RNA_DepsgraphIterator *di = static_cast<RNA_DepsgraphIterator *>(ptr->data);
-  DEGObjectIterData *deg_iter = (DEGObjectIterData *)di->iter.data;
+  DEGObjectIterData *deg_iter = static_cast<DEGObjectIterData *>(di->iter.data);
   int ob_visibility = BKE_object_visibility(static_cast<const Object *>(di->iter.current),
                                             deg_iter->eval_mode);
   return (ob_visibility & OB_VISIBLE_PARTICLES) != 0;
@@ -118,29 +114,29 @@ static bool rna_DepsgraphObjectInstance_show_particles_get(PointerRNA *ptr)
 static PointerRNA rna_DepsgraphObjectInstance_parent_get(PointerRNA *ptr)
 {
   RNA_DepsgraphIterator *di = static_cast<RNA_DepsgraphIterator *>(ptr->data);
-  DEGObjectIterData *deg_iter = (DEGObjectIterData *)di->iter.data;
+  DEGObjectIterData *deg_iter = static_cast<DEGObjectIterData *>(di->iter.data);
   Object *dupli_parent = nullptr;
   if (deg_iter->dupli_object_current != nullptr) {
     dupli_parent = deg_iter->dupli_parent;
   }
-  return rna_pointer_inherit_refine(ptr, &RNA_Object, dupli_parent);
+  return RNA_id_pointer_create(reinterpret_cast<ID *>(dupli_parent));
 }
 
 static PointerRNA rna_DepsgraphObjectInstance_particle_system_get(PointerRNA *ptr)
 {
   RNA_DepsgraphIterator *di = static_cast<RNA_DepsgraphIterator *>(ptr->data);
-  DEGObjectIterData *deg_iter = (DEGObjectIterData *)di->iter.data;
+  DEGObjectIterData *deg_iter = static_cast<DEGObjectIterData *>(di->iter.data);
   ParticleSystem *particle_system = nullptr;
   if (deg_iter->dupli_object_current != nullptr) {
     particle_system = deg_iter->dupli_object_current->particle_system;
   }
-  return rna_pointer_inherit_refine(ptr, &RNA_ParticleSystem, particle_system);
+  return RNA_pointer_create_with_parent(*ptr, RNA_ParticleSystem, particle_system);
 }
 
 static void rna_DepsgraphObjectInstance_persistent_id_get(PointerRNA *ptr, int *persistent_id)
 {
   RNA_DepsgraphIterator *di = static_cast<RNA_DepsgraphIterator *>(ptr->data);
-  DEGObjectIterData *deg_iter = (DEGObjectIterData *)di->iter.data;
+  DEGObjectIterData *deg_iter = static_cast<DEGObjectIterData *>(di->iter.data);
   if (deg_iter->dupli_object_current != nullptr) {
     memcpy(persistent_id,
            deg_iter->dupli_object_current->persistent_id,
@@ -154,34 +150,32 @@ static void rna_DepsgraphObjectInstance_persistent_id_get(PointerRNA *ptr, int *
 static int rna_DepsgraphObjectInstance_random_id_get(PointerRNA *ptr)
 {
   RNA_DepsgraphIterator *di = static_cast<RNA_DepsgraphIterator *>(ptr->data);
-  DEGObjectIterData *deg_iter = (DEGObjectIterData *)di->iter.data;
+  DEGObjectIterData *deg_iter = static_cast<DEGObjectIterData *>(di->iter.data);
   if (deg_iter->dupli_object_current != nullptr) {
     return int(deg_iter->dupli_object_current->random_id);
   }
-  else {
-    return 0;
-  }
+  return 0;
 }
 
 static void rna_DepsgraphObjectInstance_matrix_world_get(PointerRNA *ptr, float *mat)
 {
   RNA_DepsgraphIterator *di = static_cast<RNA_DepsgraphIterator *>(ptr->data);
-  DEGObjectIterData *deg_iter = (DEGObjectIterData *)di->iter.data;
+  DEGObjectIterData *deg_iter = static_cast<DEGObjectIterData *>(di->iter.data);
   if (deg_iter->dupli_object_current != nullptr) {
-    copy_m4_m4((float(*)[4])mat, deg_iter->dupli_object_current->mat);
+    copy_m4_m4(reinterpret_cast<float (*)[4]>(mat), deg_iter->dupli_object_current->mat);
   }
   else {
     /* We can return actual object's matrix here, no reason to return identity matrix
      * when this is not actually an instance... */
-    Object *ob = (Object *)di->iter.current;
-    copy_m4_m4((float(*)[4])mat, ob->object_to_world().ptr());
+    Object *ob = static_cast<Object *>(di->iter.current);
+    copy_m4_m4(reinterpret_cast<float (*)[4]>(mat), ob->object_to_world().ptr());
   }
 }
 
 static void rna_DepsgraphObjectInstance_orco_get(PointerRNA *ptr, float *orco)
 {
   RNA_DepsgraphIterator *di = static_cast<RNA_DepsgraphIterator *>(ptr->data);
-  DEGObjectIterData *deg_iter = (DEGObjectIterData *)di->iter.data;
+  DEGObjectIterData *deg_iter = static_cast<DEGObjectIterData *>(di->iter.data);
   if (deg_iter->dupli_object_current != nullptr) {
     copy_v3_v3(orco, deg_iter->dupli_object_current->orco);
   }
@@ -193,7 +187,7 @@ static void rna_DepsgraphObjectInstance_orco_get(PointerRNA *ptr, float *orco)
 static void rna_DepsgraphObjectInstance_uv_get(PointerRNA *ptr, float *uv)
 {
   RNA_DepsgraphIterator *di = static_cast<RNA_DepsgraphIterator *>(ptr->data);
-  DEGObjectIterData *deg_iter = (DEGObjectIterData *)di->iter.data;
+  DEGObjectIterData *deg_iter = static_cast<DEGObjectIterData *>(di->iter.data);
   if (deg_iter->dupli_object_current != nullptr) {
     copy_v2_v2(uv, deg_iter->dupli_object_current->uv);
   }
@@ -214,7 +208,7 @@ static int rna_Depsgraph_mode_get(PointerRNA *ptr)
 
 static PointerRNA rna_DepsgraphUpdate_id_get(PointerRNA *ptr)
 {
-  return rna_pointer_inherit_refine(ptr, &RNA_ID, ptr->data);
+  return RNA_id_pointer_create(reinterpret_cast<ID *>(ptr->data));
 }
 
 static bool rna_DepsgraphUpdate_is_updated_transform_get(PointerRNA *ptr)
@@ -240,8 +234,8 @@ static bool rna_DepsgraphUpdate_is_updated_geometry_get(PointerRNA *ptr)
   if (GS(id->name) != ID_OB) {
     return false;
   }
-  Object *object = (Object *)id;
-  ID *data = static_cast<ID *>(object->data);
+  Object *object = id_cast<Object *>(id);
+  ID *data = object->data;
   if (data == nullptr) {
     return false;
   }
@@ -250,14 +244,23 @@ static bool rna_DepsgraphUpdate_is_updated_geometry_get(PointerRNA *ptr)
 
 /* **************** Depsgraph **************** */
 
-static void rna_Depsgraph_debug_relations_graphviz(Depsgraph *depsgraph, const char *filepath)
+static void rna_Depsgraph_debug_relations_graphviz(Depsgraph *depsgraph,
+                                                   const char *filepath,
+                                                   const char **r_str,
+                                                   int *r_len)
 {
-  FILE *f = fopen(filepath, "w");
-  if (f == nullptr) {
-    return;
+  const std::string dot_str = DEG_debug_graph_to_dot(*depsgraph, "Depsgraph");
+  *r_len = dot_str.size();
+  *r_str = BLI_strdup(dot_str.c_str());
+
+  if (filepath) {
+    FILE *f = fopen(filepath, "w");
+    if (f == nullptr) {
+      return;
+    }
+    fprintf(f, "%s", dot_str.c_str());
+    fclose(f);
   }
-  DEG_debug_relations_graphviz(depsgraph, f, "Depsgraph");
-  fclose(f);
 }
 
 static void rna_Depsgraph_debug_stats_gnuplot(Depsgraph *depsgraph,
@@ -312,11 +315,10 @@ static void rna_Depsgraph_update(Depsgraph *depsgraph, Main *bmain, ReportList *
 
 static void rna_Depsgraph_objects_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  iter->internal.custom = MEM_callocN(sizeof(BLI_Iterator), __func__);
+  iter->internal.custom = MEM_new_zeroed<BLI_Iterator>(__func__);
   DEGObjectIterData *data = MEM_new<DEGObjectIterData>(__func__);
-  DEGObjectIterSettings *deg_iter_settings = static_cast<DEGObjectIterSettings *>(
-      MEM_callocN(sizeof(DEGObjectIterSettings), __func__));
-  deg_iter_settings->depsgraph = (Depsgraph *)ptr->data;
+  DEGObjectIterSettings *deg_iter_settings = MEM_new_zeroed<DEGObjectIterSettings>(__func__);
+  deg_iter_settings->depsgraph = static_cast<Depsgraph *>(ptr->data);
   deg_iter_settings->flags = DEG_ITER_OBJECT_FLAG_LINKED_DIRECTLY | DEG_ITER_OBJECT_FLAG_VISIBLE |
                              DEG_ITER_OBJECT_FLAG_LINKED_VIA_SET;
 
@@ -324,30 +326,32 @@ static void rna_Depsgraph_objects_begin(CollectionPropertyIterator *iter, Pointe
   data->graph = deg_iter_settings->depsgraph;
   data->flag = deg_iter_settings->flags;
 
-  ((BLI_Iterator *)iter->internal.custom)->valid = true;
+  (static_cast<BLI_Iterator *>(iter->internal.custom))->valid = true;
   DEG_iterator_objects_begin(static_cast<BLI_Iterator *>(iter->internal.custom), data);
-  iter->valid = ((BLI_Iterator *)iter->internal.custom)->valid;
+  iter->valid = (static_cast<BLI_Iterator *>(iter->internal.custom))->valid;
 }
 
 static void rna_Depsgraph_objects_next(CollectionPropertyIterator *iter)
 {
   DEG_iterator_objects_next(static_cast<BLI_Iterator *>(iter->internal.custom));
-  iter->valid = ((BLI_Iterator *)iter->internal.custom)->valid;
+  iter->valid = (static_cast<BLI_Iterator *>(iter->internal.custom))->valid;
 }
 
 static void rna_Depsgraph_objects_end(CollectionPropertyIterator *iter)
 {
-  DEGObjectIterData *data = (DEGObjectIterData *)((BLI_Iterator *)iter->internal.custom)->data;
-  DEG_iterator_objects_end(static_cast<BLI_Iterator *>(iter->internal.custom));
-  MEM_freeN(data->settings);
+  BLI_Iterator *bli_iter = static_cast<BLI_Iterator *>(iter->internal.custom);
+  DEGObjectIterData *data = static_cast<DEGObjectIterData *>(bli_iter->data);
+  DEG_iterator_objects_end(bli_iter);
+  MEM_delete(data->settings);
   MEM_delete(data);
-  MEM_freeN(iter->internal.custom);
+  MEM_delete(bli_iter);
 }
 
 static PointerRNA rna_Depsgraph_objects_get(CollectionPropertyIterator *iter)
 {
-  Object *ob = static_cast<Object *>(((BLI_Iterator *)iter->internal.custom)->current);
-  return rna_pointer_inherit_refine(&iter->parent, &RNA_Object, ob);
+  Object *ob = static_cast<Object *>(
+      (static_cast<BLI_Iterator *>(iter->internal.custom))->current);
+  return RNA_id_pointer_create(reinterpret_cast<ID *>(ob));
 }
 
 /* Iteration over objects, extended version
@@ -370,9 +374,8 @@ static void rna_Depsgraph_object_instances_begin(CollectionPropertyIterator *ite
 {
   RNA_Depsgraph_Instances_Iterator *di_it = MEM_new<RNA_Depsgraph_Instances_Iterator>(__func__);
   iter->internal.custom = di_it;
-  DEGObjectIterSettings *deg_iter_settings = static_cast<DEGObjectIterSettings *>(
-      MEM_callocN(sizeof(DEGObjectIterSettings), __func__));
-  deg_iter_settings->depsgraph = (Depsgraph *)ptr->data;
+  DEGObjectIterSettings *deg_iter_settings = MEM_new_zeroed<DEGObjectIterSettings>(__func__);
+  deg_iter_settings->depsgraph = static_cast<Depsgraph *>(ptr->data);
   deg_iter_settings->flags = DEG_ITER_OBJECT_FLAG_LINKED_DIRECTLY |
                              DEG_ITER_OBJECT_FLAG_LINKED_VIA_SET | DEG_ITER_OBJECT_FLAG_VISIBLE |
                              DEG_ITER_OBJECT_FLAG_DUPLI;
@@ -389,12 +392,12 @@ static void rna_Depsgraph_object_instances_begin(CollectionPropertyIterator *ite
 
 static void rna_Depsgraph_object_instances_next(CollectionPropertyIterator *iter)
 {
-  RNA_Depsgraph_Instances_Iterator *di_it = (RNA_Depsgraph_Instances_Iterator *)
-                                                iter->internal.custom;
+  RNA_Depsgraph_Instances_Iterator *di_it = static_cast<RNA_Depsgraph_Instances_Iterator *>(
+      iter->internal.custom);
 
   /* We need to copy current iterator status to next one being worked on. */
   di_it->iterators[(di_it->counter + 1) % 2].iter = di_it->iterators[di_it->counter % 2].iter;
-  di_it->deg_data[(di_it->counter + 1) % 2] = di_it->deg_data[di_it->counter % 2];
+  di_it->deg_data[(di_it->counter + 1) % 2].transfer_from(di_it->deg_data[di_it->counter % 2]);
   di_it->counter++;
 
   di_it->iterators[di_it->counter % 2].iter.data = &di_it->deg_data[di_it->counter % 2];
@@ -415,14 +418,14 @@ static void rna_Depsgraph_object_instances_next(CollectionPropertyIterator *iter
 
 static void rna_Depsgraph_object_instances_end(CollectionPropertyIterator *iter)
 {
-  RNA_Depsgraph_Instances_Iterator *di_it = (RNA_Depsgraph_Instances_Iterator *)
-                                                iter->internal.custom;
+  RNA_Depsgraph_Instances_Iterator *di_it = static_cast<RNA_Depsgraph_Instances_Iterator *>(
+      iter->internal.custom);
   for (int i = 0; i < ARRAY_SIZE(di_it->iterators); i++) {
     RNA_DepsgraphIterator *di = &di_it->iterators[i];
     DEGObjectIterData *data = &di_it->deg_data[i];
     if (i == 0) {
       /* Is shared between both iterators. */
-      MEM_freeN(data->settings);
+      MEM_delete(data->settings);
     }
     DEG_iterator_objects_end(&di->iter);
 
@@ -438,67 +441,68 @@ static void rna_Depsgraph_object_instances_end(CollectionPropertyIterator *iter)
 
 static PointerRNA rna_Depsgraph_object_instances_get(CollectionPropertyIterator *iter)
 {
-  RNA_Depsgraph_Instances_Iterator *di_it = (RNA_Depsgraph_Instances_Iterator *)
-                                                iter->internal.custom;
+  RNA_Depsgraph_Instances_Iterator *di_it = static_cast<RNA_Depsgraph_Instances_Iterator *>(
+      iter->internal.custom);
   RNA_DepsgraphIterator *di = &di_it->iterators[di_it->counter % 2];
-  return rna_pointer_inherit_refine(&iter->parent, &RNA_DepsgraphObjectInstance, di);
+  return RNA_pointer_create_with_parent(iter->parent, RNA_DepsgraphObjectInstance, di);
 }
 
 /* Iteration over evaluated IDs */
 
 static void rna_Depsgraph_ids_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  iter->internal.custom = MEM_callocN(sizeof(BLI_Iterator), __func__);
-  DEGIDIterData *data = static_cast<DEGIDIterData *>(MEM_callocN(sizeof(DEGIDIterData), __func__));
+  iter->internal.custom = MEM_new_zeroed<BLI_Iterator>(__func__);
+  DEGIDIterData *data = MEM_new_zeroed<DEGIDIterData>(__func__);
 
-  data->graph = (Depsgraph *)ptr->data;
+  data->graph = static_cast<Depsgraph *>(ptr->data);
 
-  ((BLI_Iterator *)iter->internal.custom)->valid = true;
+  (static_cast<BLI_Iterator *>(iter->internal.custom))->valid = true;
   DEG_iterator_ids_begin(static_cast<BLI_Iterator *>(iter->internal.custom), data);
-  iter->valid = ((BLI_Iterator *)iter->internal.custom)->valid;
+  iter->valid = (static_cast<BLI_Iterator *>(iter->internal.custom))->valid;
 }
 
 static void rna_Depsgraph_ids_next(CollectionPropertyIterator *iter)
 {
   DEG_iterator_ids_next(static_cast<BLI_Iterator *>(iter->internal.custom));
-  iter->valid = ((BLI_Iterator *)iter->internal.custom)->valid;
+  iter->valid = (static_cast<BLI_Iterator *>(iter->internal.custom))->valid;
 }
 
 static void rna_Depsgraph_ids_end(CollectionPropertyIterator *iter)
 {
-  DEG_iterator_ids_end(static_cast<BLI_Iterator *>(iter->internal.custom));
-  MEM_freeN(((BLI_Iterator *)iter->internal.custom)->data);
-  MEM_freeN(iter->internal.custom);
+  BLI_Iterator *bli_iter = static_cast<BLI_Iterator *>(iter->internal.custom);
+  DEG_iterator_ids_end(bli_iter);
+  MEM_delete(static_cast<DEGIDIterData *>(bli_iter->data));
+  MEM_delete(bli_iter);
 }
 
 static PointerRNA rna_Depsgraph_ids_get(CollectionPropertyIterator *iter)
 {
-  ID *id = static_cast<ID *>(((BLI_Iterator *)iter->internal.custom)->current);
-  return rna_pointer_inherit_refine(&iter->parent, &RNA_ID, id);
+  ID *id = static_cast<ID *>((static_cast<BLI_Iterator *>(iter->internal.custom))->current);
+  return RNA_id_pointer_create(id);
 }
 
 static void rna_Depsgraph_updates_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  iter->internal.custom = MEM_callocN(sizeof(BLI_Iterator), __func__);
-  DEGIDIterData *data = static_cast<DEGIDIterData *>(MEM_callocN(sizeof(DEGIDIterData), __func__));
+  iter->internal.custom = MEM_new_zeroed<BLI_Iterator>(__func__);
+  DEGIDIterData *data = MEM_new_zeroed<DEGIDIterData>(__func__);
 
-  data->graph = (Depsgraph *)ptr->data;
+  data->graph = static_cast<Depsgraph *>(ptr->data);
   data->only_updated = true;
 
-  ((BLI_Iterator *)iter->internal.custom)->valid = true;
+  (static_cast<BLI_Iterator *>(iter->internal.custom))->valid = true;
   DEG_iterator_ids_begin(static_cast<BLI_Iterator *>(iter->internal.custom), data);
-  iter->valid = ((BLI_Iterator *)iter->internal.custom)->valid;
+  iter->valid = (static_cast<BLI_Iterator *>(iter->internal.custom))->valid;
 }
 
 static PointerRNA rna_Depsgraph_updates_get(CollectionPropertyIterator *iter)
 {
-  ID *id = static_cast<ID *>(((BLI_Iterator *)iter->internal.custom)->current);
-  return rna_pointer_inherit_refine(&iter->parent, &RNA_DepsgraphUpdate, id);
+  ID *id = static_cast<ID *>((static_cast<BLI_Iterator *>(iter->internal.custom))->current);
+  return RNA_pointer_create_with_parent(iter->parent, RNA_DepsgraphUpdate, id);
 }
 
 static ID *rna_Depsgraph_id_eval_get(Depsgraph *depsgraph, ID *id_orig)
 {
-  return DEG_get_evaluated_id(depsgraph, id_orig);
+  return DEG_get_evaluated(depsgraph, id_orig);
 }
 
 static bool rna_Depsgraph_id_type_updated(Depsgraph *depsgraph, int id_type)
@@ -508,39 +512,44 @@ static bool rna_Depsgraph_id_type_updated(Depsgraph *depsgraph, int id_type)
 
 static PointerRNA rna_Depsgraph_scene_get(PointerRNA *ptr)
 {
-  Depsgraph *depsgraph = (Depsgraph *)ptr->data;
+  Depsgraph *depsgraph = static_cast<Depsgraph *>(ptr->data);
   Scene *scene = DEG_get_input_scene(depsgraph);
-  PointerRNA newptr = RNA_pointer_create(&scene->id, &RNA_Scene, scene);
+  PointerRNA newptr = RNA_id_pointer_create(&scene->id);
   return newptr;
 }
 
 static PointerRNA rna_Depsgraph_view_layer_get(PointerRNA *ptr)
 {
-  Depsgraph *depsgraph = (Depsgraph *)ptr->data;
+  Depsgraph *depsgraph = static_cast<Depsgraph *>(ptr->data);
   Scene *scene = DEG_get_input_scene(depsgraph);
   ViewLayer *view_layer = DEG_get_input_view_layer(depsgraph);
-  PointerRNA newptr = RNA_pointer_create(&scene->id, &RNA_ViewLayer, view_layer);
+  PointerRNA newptr = RNA_pointer_create_id_subdata(scene->id, RNA_ViewLayer, view_layer);
   return newptr;
 }
 
 static PointerRNA rna_Depsgraph_scene_eval_get(PointerRNA *ptr)
 {
-  Depsgraph *depsgraph = (Depsgraph *)ptr->data;
+  Depsgraph *depsgraph = static_cast<Depsgraph *>(ptr->data);
   Scene *scene_eval = DEG_get_evaluated_scene(depsgraph);
-  PointerRNA newptr = RNA_pointer_create(&scene_eval->id, &RNA_Scene, scene_eval);
+  PointerRNA newptr = RNA_id_pointer_create(&scene_eval->id);
   return newptr;
 }
 
 static PointerRNA rna_Depsgraph_view_layer_eval_get(PointerRNA *ptr)
 {
-  Depsgraph *depsgraph = (Depsgraph *)ptr->data;
+  Depsgraph *depsgraph = static_cast<Depsgraph *>(ptr->data);
   Scene *scene_eval = DEG_get_evaluated_scene(depsgraph);
   ViewLayer *view_layer_eval = DEG_get_evaluated_view_layer(depsgraph);
-  PointerRNA newptr = RNA_pointer_create(&scene_eval->id, &RNA_ViewLayer, view_layer_eval);
+  PointerRNA newptr = RNA_pointer_create_id_subdata(
+      scene_eval->id, RNA_ViewLayer, view_layer_eval);
   return newptr;
 }
 
+}  // namespace blender
+
 #else
+
+namespace blender {
 
 static void rna_def_depsgraph_instance(BlenderRNA *brna)
 {
@@ -700,9 +709,16 @@ static void rna_def_depsgraph(BlenderRNA *brna)
 
   func = RNA_def_function(
       srna, "debug_relations_graphviz", "rna_Depsgraph_debug_relations_graphviz");
-  parm = RNA_def_string_file_path(
-      func, "filepath", nullptr, FILE_MAX, "File Name", "Output path for the graphviz debug file");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  parm = RNA_def_string_file_path(func,
+                                  "filepath",
+                                  nullptr,
+                                  FILE_MAX,
+                                  "File Name",
+                                  "Optional output path for the graphviz debug file");
+  parm = RNA_def_string(func, "dot_graph", nullptr, INT32_MAX, "Dot Graph", "Graph in dot format");
+  RNA_def_parameter_flags(parm, PROP_DYNAMIC, ParameterFlag(0));
+  RNA_def_parameter_clear_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_output(func, parm);
 
   func = RNA_def_function(srna, "debug_stats_gnuplot", "rna_Depsgraph_debug_stats_gnuplot");
   parm = RNA_def_string_file_path(
@@ -766,7 +782,7 @@ static void rna_def_depsgraph(BlenderRNA *brna)
                          "updated",
                          false,
                          "Updated",
-                         "True if any datablock with this type was added, updated or removed");
+                         "True if any data-block with this type was added, updated or removed");
   RNA_def_function_return(func, parm);
 
   prop = RNA_def_property(srna, "scene_eval", PROP_POINTER, PROP_NONE);
@@ -786,6 +802,7 @@ static void rna_def_depsgraph(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "ids", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "ID");
+  RNA_def_property_flag_hide_from_ui_workaround(prop);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Depsgraph_ids_begin",
                                     "rna_Depsgraph_ids_next",
@@ -799,6 +816,7 @@ static void rna_def_depsgraph(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "objects", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "Object");
+  RNA_def_property_flag_hide_from_ui_workaround(prop);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Depsgraph_objects_begin",
                                     "rna_Depsgraph_objects_next",
@@ -812,6 +830,7 @@ static void rna_def_depsgraph(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "object_instances", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "DepsgraphObjectInstance");
+  RNA_def_property_flag_hide_from_ui_workaround(prop);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Depsgraph_object_instances_begin",
                                     "rna_Depsgraph_object_instances_next",
@@ -829,6 +848,7 @@ static void rna_def_depsgraph(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "updates", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "DepsgraphUpdate");
+  RNA_def_property_flag_hide_from_ui_workaround(prop);
   RNA_def_property_collection_funcs(prop,
                                     "rna_Depsgraph_updates_begin",
                                     "rna_Depsgraph_ids_next",
@@ -847,5 +867,7 @@ void RNA_def_depsgraph(BlenderRNA *brna)
   rna_def_depsgraph_update(brna);
   rna_def_depsgraph(brna);
 }
+
+}  // namespace blender
 
 #endif

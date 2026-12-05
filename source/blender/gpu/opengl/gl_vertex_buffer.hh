@@ -14,21 +14,21 @@
 
 #include "GPU_vertex_buffer.hh"
 
-namespace blender {
-namespace gpu {
+namespace blender::gpu {
 
 class GLVertBuf : public VertBuf {
   friend class GLTexture;    /* For buffer texture. */
-  friend class GLShader;     /* For transform feedback. */
   friend class GLStorageBuf; /* For sub copy. */
 
  private:
   /** OpenGL buffer handle. Init on first upload. Immutable after that. */
   GLuint vbo_id_ = 0;
   /** Texture used if the buffer is bound as buffer texture. Init on first use. */
-  ::GPUTexture *buffer_texture_ = nullptr;
-  /** Defines whether the buffer handle is wrapped by this GLVertBuf, i.e. we do not own it and
-   * should not free it. */
+  gpu::Texture *buffer_texture_ = nullptr;
+  /**
+   * Defines whether the buffer handle is wrapped by this GLVertBuf, i.e. we do not own it and
+   * should not free it.
+   */
   bool is_wrapper_ = false;
   /** Size on the GPU. */
   size_t vbo_size_ = 0;
@@ -37,6 +37,7 @@ class GLVertBuf : public VertBuf {
   void bind();
 
   void update_sub(uint start, uint len, const void *data) override;
+  void copy_sub(VertBuf &source_buf, Span<VertBufCopyRange> ranges) override;
 
   void read(void *data) const override;
 
@@ -44,10 +45,8 @@ class GLVertBuf : public VertBuf {
 
  protected:
   void acquire_data() override;
-  void resize_data() override;
   void release_data() override;
   void upload_data() override;
-  void duplicate_data(VertBuf *dst) override;
   void bind_as_ssbo(uint binding) override;
   void bind_as_texture(uint binding) override;
 
@@ -98,5 +97,4 @@ static inline GLenum to_gl(GPUVertCompType type)
   }
 }
 
-}  // namespace gpu
-}  // namespace blender
+}  // namespace blender::gpu

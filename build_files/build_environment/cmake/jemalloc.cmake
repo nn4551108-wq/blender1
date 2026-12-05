@@ -10,7 +10,11 @@ ExternalProject_Add(external_jemalloc
 
   CONFIGURE_COMMAND ${CONFIGURE_ENV} &&
     cd ${BUILD_DIR}/jemalloc/src/external_jemalloc/ &&
-    ${CONFIGURE_COMMAND} --prefix=${LIBDIR}/jemalloc --disable-shared --enable-static --with-pic
+    ${CONFIGURE_COMMAND}
+      --prefix=${LIBDIR}/jemalloc
+      --disable-shared
+      --enable-static
+      --with-pic
 
   BUILD_COMMAND ${CONFIGURE_ENV} &&
     cd ${BUILD_DIR}/jemalloc/src/external_jemalloc/ &&
@@ -22,3 +26,6 @@ ExternalProject_Add(external_jemalloc
 
   INSTALL_DIR ${LIBDIR}/jemalloc
 )
+
+harvest(external_jemalloc jemalloc/include jemalloc/include "*.h")
+harvest(external_jemalloc jemalloc/lib jemalloc/lib "*.a")

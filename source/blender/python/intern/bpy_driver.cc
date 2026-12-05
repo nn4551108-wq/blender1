@@ -5,7 +5,7 @@
 /** \file
  * \ingroup pythonintern
  *
- * This file defines the 'BPY_driver_exec' to execute python driver expressions,
+ * This file defines the #BPY_driver_exec to execute python driver expressions,
  * called by the animation system, there are also some utility functions
  * to deal with the name-space used for driver execution.
  */
@@ -14,39 +14,35 @@
 
 #include "DNA_anim_types.h"
 
-#include "BLI_listbase.h"
-#include "BLI_math_base.h"
-#include "BLI_string.h"
+#include "BLI_listbase.hh"
+#include "BLI_string_utf8.hh"
 
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
 #include "BKE_fcurve_driver.h"
 #include "BKE_global.hh"
 #include "BKE_idtype.hh"
 
 #include "RNA_access.hh"
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
-#include "bpy_rna_driver.h" /* For #pyrna_driver_get_variable_value. */
+#include "bpy_rna_driver.hh" /* For #pyrna_driver_get_variable_value. */
 
-#include "bpy_intern_string.h"
+#include "bpy_intern_string.hh"
 
-#include "bpy_driver.h"
-#include "bpy_rna.h"
+#include "bpy_driver.hh"
+#include "bpy_driver_bytecode.hh"
+#include "bpy_rna.hh"
 
-#include "BPY_extern.h"
+#include "BPY_extern.hh"
+
+namespace blender {
 
 #define USE_RNA_AS_PYOBJECT
 
-#define USE_BYTECODE_WHITELIST
-
-#ifdef USE_BYTECODE_WHITELIST
-#  include <opcode.h>
-#endif
-
 PyObject *bpy_pydriver_Dict = nullptr;
 
-#ifdef USE_BYTECODE_WHITELIST
-static PyObject *bpy_pydriver_Dict__whitelist = nullptr;
+#ifdef USE_BYTECODE_SECURE
+static PyObject *bpy_pydriver_Dict__secure_ids = nullptr;
 #endif
 
 int bpy_pydriver_create_dict()
@@ -73,7 +69,7 @@ int bpy_pydriver_create_dict()
     PyDict_Merge(d, PyModule_GetDict(mod), 0); /* 0 - don't overwrite existing values */
     Py_DECREF(mod);
   }
-#ifdef USE_BYTECODE_WHITELIST
+#ifdef USE_BYTECODE_SECURE
   PyObject *mod_math = mod;
 #endif
 
@@ -105,11 +101,11 @@ int bpy_pydriver_create_dict()
     Py_DECREF(mod);
   }
 
-#ifdef USE_BYTECODE_WHITELIST
-  /* Setup the whitelist. */
+#ifdef USE_BYTECODE_SECURE
+  /* Setup the secure_ids. */
   {
-    bpy_pydriver_Dict__whitelist = PyDict_New();
-    const char *whitelist[] = {
+    bpy_pydriver_Dict__secure_ids = PyDict_New();
+    const char *secure_ids[] = {
         /* builtins (basic) */
         "all",
         "any",
@@ -132,8 +128,8 @@ int bpy_pydriver_create_dict()
         nullptr,
     };
 
-    for (int i = 0; whitelist[i]; i++) {
-      PyDict_SetItemString(bpy_pydriver_Dict__whitelist, whitelist[i], Py_None);
+    for (int i = 0; secure_ids[i]; i++) {
+      PyDict_SetItemString(bpy_pydriver_Dict__secure_ids, secure_ids[i], Py_None);
     }
 
     /* Add all of `math` functions. */
@@ -144,12 +140,12 @@ int bpy_pydriver_create_dict()
       while (PyDict_Next(mod_math_dict, &arg_pos, &arg_key, &arg_value)) {
         const char *arg_str = PyUnicode_AsUTF8(arg_key);
         if (arg_str[0] && arg_str[1] != '_') {
-          PyDict_SetItem(bpy_pydriver_Dict__whitelist, arg_key, Py_None);
+          PyDict_SetItem(bpy_pydriver_Dict__secure_ids, arg_key, Py_None);
         }
       }
     }
   }
-#endif /* USE_BYTECODE_WHITELIST */
+#endif /* USE_BYTECODE_SECURE */
 
   return 0;
 }
@@ -202,7 +198,7 @@ static void bpy_pydriver_namespace_clear_self()
 
 static PyObject *bpy_pydriver_depsgraph_as_pyobject(Depsgraph *depsgraph)
 {
-  PointerRNA depsgraph_ptr = RNA_pointer_create(nullptr, &RNA_Depsgraph, depsgraph);
+  PointerRNA depsgraph_ptr = RNA_pointer_create_discrete(nullptr, RNA_Depsgraph, depsgraph);
   return pyrna_struct_CreatePyObject(&depsgraph_ptr);
 }
 
@@ -215,20 +211,20 @@ static void bpy_pydriver_namespace_update_depsgraph(Depsgraph *depsgraph)
   /* This should never happen, but it's probably better to have None in Python
    * than a nullptr-wrapping Depsgraph Python struct. */
   BLI_assert(depsgraph != nullptr);
-  if (UNLIKELY(depsgraph == nullptr)) {
+  if (depsgraph == nullptr) [[unlikely]] {
     PyDict_SetItem(bpy_pydriver_Dict, bpy_intern_str_depsgraph, Py_None);
     g_pydriver_state_prev.depsgraph = nullptr;
     return;
   }
 
   if ((g_pydriver_state_prev.depsgraph == nullptr) ||
-      (depsgraph != g_pydriver_state_prev.depsgraph->ptr.data))
+      (depsgraph != g_pydriver_state_prev.depsgraph->ptr->data))
   {
     PyObject *item = bpy_pydriver_depsgraph_as_pyobject(depsgraph);
     PyDict_SetItem(bpy_pydriver_Dict, bpy_intern_str_depsgraph, item);
     Py_DECREF(item);
 
-    g_pydriver_state_prev.depsgraph = (BPy_StructRNA *)item;
+    g_pydriver_state_prev.depsgraph = reinterpret_cast<BPy_StructRNA *>(item);
   }
 }
 
@@ -240,11 +236,11 @@ void BPY_driver_exit()
     bpy_pydriver_Dict = nullptr;
   }
 
-#ifdef USE_BYTECODE_WHITELIST
-  if (bpy_pydriver_Dict__whitelist) {
-    PyDict_Clear(bpy_pydriver_Dict__whitelist);
-    Py_DECREF(bpy_pydriver_Dict__whitelist);
-    bpy_pydriver_Dict__whitelist = nullptr;
+#ifdef USE_BYTECODE_SECURE
+  if (bpy_pydriver_Dict__secure_ids) {
+    PyDict_Clear(bpy_pydriver_Dict__secure_ids);
+    Py_DECREF(bpy_pydriver_Dict__secure_ids);
+    bpy_pydriver_Dict__secure_ids = nullptr;
   }
 #endif
 
@@ -259,7 +255,6 @@ void BPY_driver_reset()
 {
   PyGILState_STATE gilstate;
   const bool use_gil = true; /* !PyC_IsInterpreterActive(); */
-
   if (use_gil) {
     gilstate = PyGILState_Ensure();
   }
@@ -296,170 +291,6 @@ static void pydriver_error(ChannelDriver *driver, const PathResolvedRNA *anim_rn
 
   // BPy_errors_to_report(nullptr); /* TODO: reports. */
   PyErr_Print();
-  PyErr_Clear();
-}
-
-#ifdef USE_BYTECODE_WHITELIST
-
-static bool is_opcode_secure(const int opcode)
-{
-  /* TODO(@ideasman42): Handle intrinsic opcodes (`CALL_INTRINSIC_1` & `CALL_INTRINSIC_2`).
-   * For Python 3.12. */
-
-#  define OK_OP(op) \
-    case op: \
-      return true;
-
-  switch (opcode) {
-    OK_OP(CACHE)
-    OK_OP(POP_TOP)
-    OK_OP(PUSH_NULL)
-    OK_OP(NOP)
-#  if PY_VERSION_HEX < 0x030c0000
-    OK_OP(UNARY_POSITIVE)
-#  endif
-    OK_OP(UNARY_NEGATIVE)
-    OK_OP(UNARY_NOT)
-    OK_OP(UNARY_INVERT)
-    OK_OP(BINARY_SUBSCR)
-    OK_OP(GET_LEN)
-#  if PY_VERSION_HEX < 0x030c0000
-    OK_OP(LIST_TO_TUPLE)
-#  endif
-    OK_OP(RETURN_VALUE)
-    OK_OP(SWAP)
-    OK_OP(BUILD_TUPLE)
-    OK_OP(BUILD_LIST)
-    OK_OP(BUILD_SET)
-    OK_OP(BUILD_MAP)
-    OK_OP(COMPARE_OP)
-    OK_OP(JUMP_FORWARD)
-#  if PY_VERSION_HEX < 0x030c0000
-    OK_OP(JUMP_IF_FALSE_OR_POP)
-    OK_OP(JUMP_IF_TRUE_OR_POP)
-    OK_OP(POP_JUMP_FORWARD_IF_FALSE)
-    OK_OP(POP_JUMP_FORWARD_IF_TRUE)
-#  endif
-    OK_OP(LOAD_GLOBAL)
-    OK_OP(IS_OP)
-    OK_OP(CONTAINS_OP)
-    OK_OP(BINARY_OP)
-    OK_OP(LOAD_FAST)
-    OK_OP(STORE_FAST)
-    OK_OP(DELETE_FAST)
-#  if PY_VERSION_HEX < 0x030c0000
-    OK_OP(POP_JUMP_FORWARD_IF_NOT_NONE)
-    OK_OP(POP_JUMP_FORWARD_IF_NONE)
-#  endif
-    OK_OP(BUILD_SLICE)
-    OK_OP(LOAD_DEREF)
-    OK_OP(STORE_DEREF)
-    OK_OP(RESUME)
-    OK_OP(LIST_EXTEND)
-    OK_OP(SET_UPDATE)
-/* NOTE(@ideasman42): Don't enable dict manipulation, unless we can prove there is not way it
- * can be used to manipulate the name-space (potentially allowing malicious code). */
-#  if 0
-    OK_OP(DICT_MERGE)
-    OK_OP(DICT_UPDATE)
-#  endif
-
-#  if PY_VERSION_HEX < 0x030c0000
-    OK_OP(POP_JUMP_BACKWARD_IF_NOT_NONE)
-    OK_OP(POP_JUMP_BACKWARD_IF_NONE)
-    OK_OP(POP_JUMP_BACKWARD_IF_FALSE)
-    OK_OP(POP_JUMP_BACKWARD_IF_TRUE)
-#  endif
-
-    /* Special cases. */
-    OK_OP(LOAD_CONST) /* Ok because constants are accepted. */
-    OK_OP(LOAD_NAME)  /* Ok, because `PyCodeObject.names` is checked. */
-    OK_OP(CALL)       /* Ok, because we check its "name" before calling. */
-    OK_OP(KW_NAMES)   /* Ok, because it's used for calling functions with keyword arguments. */
-
-#  if PY_VERSION_HEX < 0x030c0000
-    OK_OP(PRECALL) /* Ok, because it's used for calling. */
-#  endif
-  }
-
-#  undef OK_OP
-  return false;
-}
-
-bool BPY_driver_secure_bytecode_test_ex(PyObject *expr_code,
-                                        PyObject *py_namespace_array[],
-                                        const bool verbose,
-                                        const char *error_prefix)
-{
-  PyCodeObject *py_code = (PyCodeObject *)expr_code;
-
-  /* Check names. */
-  {
-    for (int i = 0; i < PyTuple_GET_SIZE(py_code->co_names); i++) {
-      PyObject *name = PyTuple_GET_ITEM(py_code->co_names, i);
-      const char *name_str = PyUnicode_AsUTF8(name);
-      bool contains_name = false;
-      for (int j = 0; py_namespace_array[j]; j++) {
-        if (PyDict_Contains(py_namespace_array[j], name)) {
-          contains_name = true;
-          break;
-        }
-      }
-
-      if ((contains_name == false) || (name_str[0] == '_')) {
-        if (verbose) {
-          fprintf(stderr,
-                  "\t%s: restricted access disallows name '%s', "
-                  "enable auto-execution to support\n",
-                  error_prefix,
-                  name_str);
-        }
-        return false;
-      }
-    }
-  }
-
-  /* Check opcodes. */
-  {
-    const _Py_CODEUNIT *codestr;
-    Py_ssize_t code_len;
-
-    PyObject *co_code;
-
-    co_code = PyCode_GetCode(py_code);
-    if (UNLIKELY(!co_code)) {
-      PyErr_Print();
-      PyErr_Clear();
-      return false;
-    }
-
-    PyBytes_AsStringAndSize(co_code, (char **)&codestr, &code_len);
-    code_len /= sizeof(*codestr);
-    bool ok = true;
-
-    /* Loop over op-code's, the op-code arguments are ignored. */
-    for (Py_ssize_t i = 0; i < code_len; i++) {
-      const int opcode = _Py_OPCODE(codestr[i]);
-      if (!is_opcode_secure(opcode)) {
-        if (verbose) {
-          fprintf(stderr,
-                  "\t%s: restricted access disallows opcode '%d', "
-                  "enable auto-execution to support\n",
-                  error_prefix,
-                  opcode);
-        }
-        ok = false;
-        break;
-      }
-    }
-
-    Py_DECREF(co_code);
-    if (!ok) {
-      return false;
-    }
-  }
-
-  return true;
 }
 
 bool BPY_driver_secure_bytecode_test(PyObject *expr_code,
@@ -473,12 +304,20 @@ bool BPY_driver_secure_bytecode_test(PyObject *expr_code,
       return false;
     }
   }
+#ifdef USE_BYTECODE_SECURE
   PyObject *py_namespaces[] = {
-      bpy_pydriver_Dict, bpy_pydriver_Dict__whitelist, py_namespace, nullptr};
+      bpy_pydriver_Dict,
+      bpy_pydriver_Dict__secure_ids,
+      py_namespace,
+      nullptr,
+  };
   return BPY_driver_secure_bytecode_test_ex(expr_code, py_namespaces, verbose, __func__);
+#else
+  UNUSED_VARS(expr_code, py_namespace, verbose);
+  return false;
+#endif
 }
 
-#endif /* USE_BYTECODE_WHITELIST */
 float BPY_driver_exec(PathResolvedRNA *anim_rna,
                       ChannelDriver *driver,
                       ChannelDriver *driver_orig,
@@ -519,14 +358,15 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
     return 0.0f;
   }
 
-#ifndef USE_BYTECODE_WHITELIST
+#ifndef USE_BYTECODE_SECURE
   if (!(G.f & G_FLAG_SCRIPT_AUTOEXEC)) {
     if (!(G.f & G_FLAG_SCRIPT_AUTOEXEC_FAIL_QUIET)) {
       G.f |= G_FLAG_SCRIPT_AUTOEXEC_FAIL;
-      SNPRINTF(G.autoexec_fail, "Driver '%s'", expr);
+      SNPRINTF_UTF8(G.autoexec_fail, "Driver '%s'", expr);
 
       printf("skipping driver '%s', automatic scripts are disabled\n", expr);
     }
+    driver_orig->flag |= DRIVER_FLAG_PYTHON_BLOCKED;
     return 0.0f;
   }
 #else
@@ -581,7 +421,9 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
 
     /* Maybe this can be removed but for now best keep until were sure. */
     driver_orig->flag |= DRIVER_FLAG_RENAMEVAR;
-#ifdef USE_BYTECODE_WHITELIST
+    driver_orig->flag &= ~DRIVER_FLAG_PYTHON_BLOCKED;
+
+#ifdef USE_BYTECODE_SECURE
     is_recompile = true;
 #endif
   }
@@ -591,15 +433,13 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
 
   if (driver_orig->flag & DRIVER_FLAG_RENAMEVAR) {
     /* May not be set. */
-    expr_vars = PyTuple_GET_ITEM(((PyObject *)driver_orig->expr_comp), 1);
-    Py_XDECREF(expr_vars);
+    PyObject *expr_vars_prev = PyTuple_GET_ITEM(((PyObject *)driver_orig->expr_comp), 1);
 
-    expr_vars = PyTuple_New(BLI_listbase_count(&driver_orig->variables));
+    expr_vars = PyTuple_New(driver_orig->variables.count());
     PyTuple_SET_ITEM(((PyObject *)driver_orig->expr_comp), 1, expr_vars);
+    Py_XDECREF(expr_vars_prev);
 
-    for (dvar = static_cast<DriverVar *>(driver_orig->variables.first), i = 0; dvar;
-         dvar = dvar->next)
-    {
+    for (dvar = driver_orig->variables.first(), i = 0; dvar; dvar = dvar->next) {
       PyTuple_SET_ITEM(expr_vars, i++, PyUnicode_FromString(dvar->name));
     }
 
@@ -611,7 +451,7 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
 
   /* Add target values to a dict that will be used as `__locals__` dict. */
   driver_vars = _PyDict_NewPresized(PyTuple_GET_SIZE(expr_vars));
-  for (dvar = static_cast<DriverVar *>(driver->variables.first), i = 0; dvar; dvar = dvar->next) {
+  for (dvar = driver->variables.first(), i = 0; dvar; dvar = dvar->next) {
     PyObject *driver_arg = nullptr;
 
 /* Support for any RNA data. */
@@ -633,7 +473,7 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
           dvar->curval = float(PyLong_AsLong(driver_arg));
         }
         else if (PyBool_Check(driver_arg)) {
-          dvar->curval = (driver_arg == Py_True);
+          dvar->curval = float(driver_arg == Py_True);
         }
         else {
           dvar->curval = 0.0f;
@@ -664,16 +504,15 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
       fprintf(stderr, "\t%s: couldn't add variable '%s' to namespace\n", __func__, dvar->name);
       // BPy_errors_to_report(nullptr); /* TODO: reports. */
       PyErr_Print();
-      PyErr_Clear();
     }
     Py_DECREF(driver_arg);
   }
 
-#ifdef USE_BYTECODE_WHITELIST
+#ifdef USE_BYTECODE_SECURE
   if (is_recompile && expr_code) {
     if (!(G.f & G_FLAG_SCRIPT_AUTOEXEC)) {
       PyObject *py_namespaces[] = {
-          bpy_pydriver_Dict, bpy_pydriver_Dict__whitelist, driver_vars, nullptr};
+          bpy_pydriver_Dict, bpy_pydriver_Dict__secure_ids, driver_vars, nullptr};
       if (!BPY_driver_secure_bytecode_test_ex(
               expr_code,
               py_namespaces,
@@ -683,16 +522,17 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
       {
         if (!(G.f & G_FLAG_SCRIPT_AUTOEXEC_FAIL_QUIET)) {
           G.f |= G_FLAG_SCRIPT_AUTOEXEC_FAIL;
-          SNPRINTF(G.autoexec_fail, "Driver '%s'", expr);
+          SNPRINTF_UTF8(G.autoexec_fail, "Driver '%s'", expr);
         }
 
+        PyTuple_SET_ITEM(((PyObject *)driver_orig->expr_comp), 0, nullptr);
         Py_DECREF(expr_code);
         expr_code = nullptr;
-        PyTuple_SET_ITEM(((PyObject *)driver_orig->expr_comp), 0, nullptr);
+        driver_orig->flag |= DRIVER_FLAG_PYTHON_BLOCKED;
       }
     }
   }
-#endif /* USE_BYTECODE_WHITELIST */
+#endif /* USE_BYTECODE_SECURE */
 
 #if 0 /* slow, with this can avoid all Py_CompileString above. */
   /* execute expression to get a value */
@@ -701,7 +541,7 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
   /* Evaluate the compiled expression. */
   if (expr_code) {
     retval = PyEval_EvalCode(
-        static_cast<PyObject *>((void *)expr_code), bpy_pydriver_Dict, driver_vars);
+        static_cast<PyObject *>(static_cast<void *>(expr_code)), bpy_pydriver_Dict, driver_vars);
   }
 #endif
 
@@ -713,7 +553,7 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
     pydriver_error(driver, anim_rna);
   }
   else {
-    if (UNLIKELY((result = PyFloat_AsDouble(retval)) == -1.0 && PyErr_Occurred())) {
+    if ((result = PyFloat_AsDouble(retval)) == -1.0 && PyErr_Occurred()) [[unlikely]] {
       pydriver_error(driver, anim_rna);
       result = 0.0;
     }
@@ -728,10 +568,12 @@ float BPY_driver_exec(PathResolvedRNA *anim_rna,
     PyGILState_Release(gilstate);
   }
 
-  if (UNLIKELY(!isfinite(result))) {
+  if (!isfinite(result)) [[unlikely]] {
     fprintf(stderr, "\t%s: driver '%s' evaluates to '%f'\n", __func__, driver->expression, result);
     return 0.0f;
   }
 
   return float(result);
 }
+
+}  // namespace blender

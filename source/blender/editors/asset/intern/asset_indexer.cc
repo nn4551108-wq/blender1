@@ -12,33 +12,41 @@
 #include <optional>
 
 #include "ED_asset_indexer.hh"
+#include "asset_index.hh"
 
+#include "DNA_ID.h"
 #include "DNA_asset_types.h"
-#include "DNA_userdef_types.h"
 
-#include "BLI_fileops.h"
+#include "BLI_fileops.hh"
 #include "BLI_hash.hh"
-#include "BLI_linklist.h"
-#include "BLI_path_util.h"
+#include "BLI_linklist.hh"
+#include "BLI_listbase.hh"
+#include "BLI_path_utils.hh"
 #include "BLI_serialize.hh"
 #include "BLI_set.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 #include "BLI_string_ref.hh"
-#include "BLI_string_utf8.h"
-#include "BLI_uuid.h"
+#include "BLI_string_utf8.hh"
 
 #include "AS_asset_catalog.hh"
 #include "BKE_appdir.hh"
 #include "BKE_asset.hh"
 #include "BKE_idprop.hh"
+#include "BKE_preferences.h"
+
+/* For converting enum values to/from identifiers. */
+#include "RNA_access.hh"
+#include "RNA_enum_types.hh"
 
 #include "CLG_log.h"
 
 #include <sstream>
 
-static CLG_LogRef LOG = {"ed.asset"};
+namespace blender {
 
-namespace blender::ed::asset::index {
+static CLG_LogRef LOG = {"asset.index"};
+
+namespace ed::asset::index {
 
 using namespace blender::asset_system;
 using namespace blender::io::serialize;
@@ -65,13 +73,15 @@ using namespace blender::bke::idprop;
  *     "copyright": "<copyright>",
  *     "license": "<license>",
  *     "tags": ["<tag>"],
+ *     "preferred_import_method": eAssetImportMethod,
  *     "properties": [..]
  *   }]
  * }
  * \endcode
  *
  * NOTE: entries, author, description, copyright, license, tags and properties are optional
- * attributes.
+ * attributes. If preferred_import_method is set, the #ASSETDATA_USE_OWN_IMPORT_METHOD flag will be
+ * set on the asset metadata. Otherwise, it will not be set.
  *
  * NOTE: File browser uses name and idcode separate. Inside the index they are joined together like
  * #ID.name.
@@ -88,6 +98,7 @@ constexpr StringRef ATTRIBUTE_ENTRIES_COPYRIGHT("copyright");
 constexpr StringRef ATTRIBUTE_ENTRIES_LICENSE("license");
 constexpr StringRef ATTRIBUTE_ENTRIES_TAGS("tags");
 constexpr StringRef ATTRIBUTE_ENTRIES_PROPERTIES("properties");
+constexpr StringRef ATTRIBUTE_ENTRIES_PREFERRED_IMPORT_METHOD("preferred_import_method");
 
 /** Abstract class for #BlendFile and #AssetIndexFile. */
 class AbstractFile {
@@ -125,7 +136,7 @@ class BlendFile : public AbstractFile {
   std::string get_filename() const
   {
     char filename[FILE_MAX];
-    BLI_path_split_file_part(this->get_file_path(), filename, sizeof(filename));
+    BLI_path_split_file_part(this->get_file_path(), filename);
     return std::string(filename);
   }
 
@@ -144,7 +155,7 @@ static void add_id_name(DictionaryValue &result, const short idcode, const Strin
 {
   char idcode_prefix[2];
   /* Similar to `BKE_libblock_alloc`. */
-  *((short *)idcode_prefix) = idcode;
+  *(reinterpret_cast<short *>(idcode_prefix)) = idcode;
   std::string name_with_idcode = std::string(idcode_prefix, sizeof(idcode_prefix)) + name;
 
   result.append_str(ATTRIBUTE_ENTRIES_NAME, name_with_idcode);
@@ -174,10 +185,19 @@ static void init_value_from_file_indexer_entry(DictionaryValue &result,
     result.append_str(ATTRIBUTE_ENTRIES_LICENSE, license);
   }
 
-  if (!BLI_listbase_is_empty(&asset_data.tags)) {
+  if (!asset_data.tags.is_empty()) {
     ArrayValue &tags = *result.append_array(ATTRIBUTE_ENTRIES_TAGS);
-    LISTBASE_FOREACH (AssetTag *, tag, &asset_data.tags) {
-      tags.append_str(tag->name);
+    for (AssetTag &tag : asset_data.tags) {
+      tags.append_str(tag.name);
+    }
+  }
+
+  if (asset_data.flag & ASSETDATA_USE_OWN_IMPORT_METHOD) {
+    const char *identifier = nullptr;
+    RNA_enum_identifier(
+        rna_enum_asset_import_method_items, asset_data.preferred_import_method, &identifier);
+    if (identifier) {
+      result.append_str(ATTRIBUTE_ENTRIES_PREFERRED_IMPORT_METHOD, identifier);
     }
   }
 
@@ -212,18 +232,9 @@ static void init_value_from_file_indexer_entries(DictionaryValue &result,
   result.append(ATTRIBUTE_ENTRIES, entries);
 }
 
-static void init_indexer_entry_from_value(FileIndexerEntry &indexer_entry,
-                                          const DictionaryValue &entry)
+AssetMetaData *asset_metadata_from_dictionary(const DictionaryValue &entry)
 {
-  const StringRef idcode_name = *entry.lookup_str(ATTRIBUTE_ENTRIES_NAME);
-
-  indexer_entry.idcode = GS(idcode_name.data());
-
-  idcode_name.substr(2).copy(indexer_entry.datablock_info.name);
-
   AssetMetaData *asset_data = BKE_asset_metadata_create();
-  indexer_entry.datablock_info.asset_data = asset_data;
-  indexer_entry.datablock_info.free_asset_data = true;
 
   if (const std::optional<StringRef> value = entry.lookup_str(ATTRIBUTE_ENTRIES_DESCRIPTION)) {
     asset_data->description = BLI_strdupn(value->data(), value->size());
@@ -238,11 +249,17 @@ static void init_indexer_entry_from_value(FileIndexerEntry &indexer_entry,
     asset_data->license = BLI_strdupn(value->data(), value->size());
   }
 
-  const StringRefNull catalog_name = *entry.lookup_str(ATTRIBUTE_ENTRIES_CATALOG_NAME);
-  STRNCPY_UTF8(asset_data->catalog_simple_name, catalog_name.c_str());
+  if (const std::optional<StringRefNull> catalog_name = entry.lookup_str(
+          ATTRIBUTE_ENTRIES_CATALOG_NAME))
+  {
+    STRNCPY_UTF8(asset_data->catalog_simple_name, catalog_name->c_str());
+  }
 
-  const StringRefNull catalog_id = *entry.lookup_str(ATTRIBUTE_ENTRIES_CATALOG_ID);
-  asset_data->catalog_id = CatalogID(catalog_id);
+  if (const std::optional<StringRefNull> catalog_id = entry.lookup_str(
+          ATTRIBUTE_ENTRIES_CATALOG_ID))
+  {
+    asset_data->catalog_id = CatalogID(*catalog_id);
+  }
 
   if (const ArrayValue *array_value = entry.lookup_array(ATTRIBUTE_ENTRIES_TAGS)) {
     for (const std::shared_ptr<Value> &item : array_value->elements()) {
@@ -250,9 +267,52 @@ static void init_indexer_entry_from_value(FileIndexerEntry &indexer_entry,
     }
   }
 
-  if (const std::shared_ptr<Value> *value = entry.lookup(ATTRIBUTE_ENTRIES_PROPERTIES)) {
-    asset_data->properties = convert_from_serialize_value(*value->get());
+  if (const std::optional<StringRefNull> import_method_identifier = entry.lookup_str(
+          ATTRIBUTE_ENTRIES_PREFERRED_IMPORT_METHOD))
+  {
+    int preferred_import_method = 0;
+    if (RNA_enum_value_from_identifier(rna_enum_asset_import_method_items,
+                                       import_method_identifier->c_str(),
+                                       &preferred_import_method))
+    {
+      asset_data->preferred_import_method = eAssetImportMethod(preferred_import_method);
+      asset_data->flag |= ASSETDATA_USE_OWN_IMPORT_METHOD;
+    }
   }
+
+  if (const std::shared_ptr<Value> *value = entry.lookup(ATTRIBUTE_ENTRIES_PROPERTIES)) {
+    IDProperty *properties = convert_from_serialize_value(**value);
+
+    /* The top level property must be a group, further asset metadata property lookups assume
+     * that. This is also the only way to support more than a single property. */
+    if (properties && (properties->next || properties->type != IDP_GROUP)) {
+      asset_data->properties = bke::idprop::create_group("AssetMetaData.properties").release();
+      for (IDProperty *property = properties; property != nullptr;) {
+        /* Save next before IDP_AddToGroup (via BLI_addtail) overwrites property->next. */
+        IDProperty *next = property->next;
+        IDP_AddToGroup(asset_data->properties, property);
+        property = next;
+      }
+    }
+    else {
+      asset_data->properties = properties;
+    }
+  }
+
+  return asset_data;
+}
+
+static void init_indexer_entry_from_value(FileIndexerEntry &indexer_entry,
+                                          const DictionaryValue &entry)
+{
+  const StringRef idcode_name = *entry.lookup_str(ATTRIBUTE_ENTRIES_NAME);
+
+  indexer_entry.idcode = GS(idcode_name.data());
+
+  idcode_name.substr(2).copy_utf8_truncated(indexer_entry.datablock_info.name);
+
+  indexer_entry.datablock_info.asset_data = asset_metadata_from_dictionary(entry);
+  indexer_entry.datablock_info.free_asset_data = true;
 }
 
 static int init_indexer_entries_from_value(FileIndexerEntries &indexer_entries,
@@ -266,8 +326,7 @@ static int init_indexer_entries_from_value(FileIndexerEntries &indexer_entries,
 
   int num_entries_read = 0;
   for (const std::shared_ptr<Value> &element : entries->elements()) {
-    FileIndexerEntry *entry = static_cast<FileIndexerEntry *>(
-        MEM_callocN(sizeof(FileIndexerEntry), __func__));
+    FileIndexerEntry *entry = MEM_new<FileIndexerEntry>(__func__);
     init_indexer_entry_from_value(*entry, *element->as_dictionary_value());
 
     BLI_linklist_prepend(&indexer_entries.entries, entry);
@@ -331,13 +390,13 @@ struct AssetLibraryIndex {
   void init_indices_base_path()
   {
     char index_path[FILE_MAX];
-    BKE_appdir_folder_caches(index_path, sizeof(index_path));
+    BKE_appdir_folder_caches(index_path);
 
-    BLI_path_append(index_path, sizeof(index_path), "asset-library-indices");
+    BLI_path_append(index_path, "asset-library-indices");
 
     std::stringstream ss;
     ss << std::setfill('0') << std::setw(16) << std::hex << hash() << SEP_STR;
-    BLI_path_append(index_path, sizeof(index_path), ss.str().c_str());
+    BLI_path_append(index_path, ss.str().c_str());
 
     this->indices_base_path = std::string(index_path);
   }
@@ -419,7 +478,7 @@ struct AssetLibraryIndex {
       }
 
       const std::string &file_path = preexisting_index.key;
-      CLOG_INFO(&LOG, 2, "Remove unused index file [%s].", file_path.c_str());
+      CLOG_DEBUG(&LOG, "Remove unused index file \"%s\".", file_path.c_str());
       files_to_remove.add(preexisting_index.key);
     }
 
@@ -547,7 +606,7 @@ class AssetIndexFile : public AbstractFile {
   /**
    * Returns whether the index file is older than the given asset file.
    */
-  bool is_older_than(BlendFile &asset_file) const
+  bool is_older_than(const BlendFile &asset_file) const
   {
     return BLI_file_older(this->get_file_path(), asset_file.get_file_path());
   }
@@ -566,8 +625,12 @@ class AssetIndexFile : public AbstractFile {
     JsonFormatter formatter;
     std::ifstream is;
     is.open(this->filename);
+    BLI_SCOPED_DEFER([&]() { is.close(); });
+
     std::unique_ptr<Value> read_data = formatter.deserialize(is);
-    is.close();
+    if (!read_data) {
+      return nullptr;
+    }
 
     return std::make_unique<AssetIndex>(read_data);
   }
@@ -581,7 +644,7 @@ class AssetIndexFile : public AbstractFile {
   {
     JsonFormatter formatter;
     if (!ensure_parent_path_exists()) {
-      CLOG_ERROR(&LOG, "Index not created: couldn't create folder [%s].", this->get_file_path());
+      CLOG_ERROR(&LOG, "Index not created: couldn't create folder \"%s\".", this->get_file_path());
       return;
     }
 
@@ -626,7 +689,7 @@ int AssetLibraryIndex::remove_broken_index_files()
       continue;
     }
     if (IN_RANGE(stat.st_mtime, timestamp_from, timestamp_to)) {
-      CLOG_INFO(&LOG, 2, "Remove potentially broken index file [%s].", index_path.c_str());
+      CLOG_DEBUG(&LOG, "Remove potentially broken index file \"%s\".", index_path.c_str());
       files_to_remove.add(index_path);
     }
   }
@@ -661,38 +724,42 @@ static eFileIndexerResult read_index(const char *filename,
   asset_index_file.mark_as_used();
 
   if (asset_index_file.is_older_than(asset_file)) {
-    CLOG_INFO(
+    CLOG_DEBUG(
         &LOG,
-        3,
-        "Asset index file [%s] needs to be refreshed as it is older than the asset file [%s].",
+        "Asset index file \"%s\" needs to be refreshed as it is older than the asset file \"%s\".",
         asset_index_file.filename.c_str(),
         filename);
     return FILE_INDEXER_NEEDS_UPDATE;
   }
 
   if (!asset_index_file.constains_entries()) {
-    CLOG_INFO(&LOG,
-              3,
-              "Asset file index is to small to contain any entries. [%s]",
-              asset_index_file.filename.c_str());
+    CLOG_DEBUG(&LOG,
+               "Asset file index is to small to contain any entries. \"%s\"",
+               asset_index_file.filename.c_str());
     *r_read_entries_len = 0;
     return FILE_INDEXER_ENTRIES_LOADED;
   }
 
   std::unique_ptr<AssetIndex> contents = asset_index_file.read_contents();
-  if (!contents->is_latest_version()) {
-    CLOG_INFO(&LOG,
-              3,
-              "Asset file index is ignored; expected version %d but file is version %d [%s].",
-              AssetIndex::CURRENT_VERSION,
-              contents->get_version(),
-              asset_index_file.filename.c_str());
+  if (!contents) {
+    CLOG_DEBUG(&LOG, "Asset file index is ignored; failed to read contents.");
     return FILE_INDEXER_NEEDS_UPDATE;
   }
 
-  const int read_entries_len = contents->extract_into(*entries);
-  CLOG_INFO(&LOG, 1, "Read %d entries from asset index for [%s].", read_entries_len, filename);
-  *r_read_entries_len = read_entries_len;
+  if (!contents->is_latest_version()) {
+    CLOG_DEBUG(&LOG,
+               "Asset file index is ignored; expected version %d but file is version %d \"%s\".",
+               AssetIndex::CURRENT_VERSION,
+               contents->get_version(),
+               asset_index_file.filename.c_str());
+    return FILE_INDEXER_NEEDS_UPDATE;
+  }
+
+  if (entries) {
+    const int read_entries_len = contents->extract_into(*entries);
+    CLOG_INFO(&LOG, "Read %d entries for \"%s\".", read_entries_len, filename);
+    *r_read_entries_len = read_entries_len;
+  }
 
   return FILE_INDEXER_ENTRIES_LOADED;
 }
@@ -703,8 +770,7 @@ static void update_index(const char *filename, FileIndexerEntries *entries, void
   BlendFile asset_file(filename);
   AssetIndexFile asset_index_file(library_index, asset_file);
   CLOG_INFO(&LOG,
-            1,
-            "Update asset index for [%s] store index in [%s].",
+            "Update for \"%s\" store index in \"%s\".",
             asset_file.get_file_path(),
             asset_index_file.get_file_path());
 
@@ -723,7 +789,7 @@ static void *init_user_data(const char *root_directory, size_t root_directory_ma
 
 static void free_user_data(void *user_data)
 {
-  MEM_delete((AssetLibraryIndex *)user_data);
+  MEM_delete(static_cast<AssetLibraryIndex *>(user_data));
 }
 
 static void filelist_finished(void *user_data)
@@ -731,7 +797,7 @@ static void filelist_finished(void *user_data)
   AssetLibraryIndex &library_index = *static_cast<AssetLibraryIndex *>(user_data);
   const int num_indices_removed = library_index.remove_unused_index_files();
   if (num_indices_removed > 0) {
-    CLOG_INFO(&LOG, 1, "Removed %d unused indices.", num_indices_removed);
+    CLOG_INFO(&LOG, "Removed %d unused indices.", num_indices_removed);
   }
 }
 
@@ -748,4 +814,5 @@ constexpr FileIndexerType asset_indexer()
 
 const FileIndexerType file_indexer_asset = asset_indexer();
 
-}  // namespace blender::ed::asset::index
+}  // namespace ed::asset::index
+}  // namespace blender

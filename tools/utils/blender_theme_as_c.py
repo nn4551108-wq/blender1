@@ -16,6 +16,10 @@ eg:
 
     ./tools/utils/blender_theme_as_c.py $(find ~/.config/blender -name "userpref.blend" | sort | tail -1)
 """
+__all__ = (
+    "main",
+)
+
 
 C_SOURCE_HEADER = r'''/* SPDX-FileCopyrightText: 2018 Blender Authors
  *
@@ -27,19 +31,13 @@ C_SOURCE_HEADER = r'''/* SPDX-FileCopyrightText: 2018 Blender Authors
  * Do not hand edit this file!
  */
 
-#include "DNA_userdef_types.h"
-
-#include "BLO_userdef_default.h"
+#include "DNA_theme_types.h"
 
 /* clang-format off */
 
-#ifdef __LITTLE_ENDIAN__
-#  define RGBA(c) {((c) >> 24) & 0xff, ((c) >> 16) & 0xff, ((c) >> 8) & 0xff, (c) & 0xff}
-#  define RGB(c)  {((c) >> 16) & 0xff, ((c) >> 8) & 0xff, (c) & 0xff}
-#else
-#  define RGBA(c) {(c) & 0xff, ((c) >> 8) & 0xff, ((c) >> 16) & 0xff, ((c) >> 24) & 0xff}
-#  define RGB(c)  {(c) & 0xff, ((c) >> 8) & 0xff, ((c) >> 16) & 0xff}
-#endif
+/* NOTE: this is endianness-sensitive. */
+#define RGBA(c) {((c) >> 24) & 0xff, ((c) >> 16) & 0xff, ((c) >> 8) & 0xff, (c) & 0xff}
+#define RGB(c)  {((c) >> 16) & 0xff, ((c) >> 8) & 0xff, (c) & 0xff}
 
 '''
 
@@ -59,7 +57,7 @@ def repr_f32(f):
         f_test = round(f, i)
         f_test_round = round_float_32(f_test)
         if f_test_round == f_round:
-            return "%.*f" % (i, f_test)
+            return "{:.{:d}f}".format(f_test, i)
     return f_str
 
 
@@ -95,7 +93,7 @@ def dna_rename_defs(blend):
     )
 
     re_dna_struct_rename_elem = re.compile(
-        r'DNA_STRUCT_RENAME_ELEM+\('
+        r'DNA_STRUCT_RENAME_MEMBER+\('
         r'([a-zA-Z0-9_]+)' r',\s*'
         r'([a-zA-Z0-9_]+)' r',\s*'
         r'([a-zA-Z0-9_]+)' r'\)',
@@ -124,7 +122,7 @@ def dna_rename_defs(blend):
     for struct_name_runtime, members in member_runtime_to_storage_map.items():
         if len(members) > 1:
             # Order renames that are themselves destinations to go first, so that the item is not removed.
-            # Needed for e.g.
+            # Needed e.g.
             # `DNA_STRUCT_RENAME_ELEM(Light, energy_new, energy);`
             # `DNA_STRUCT_RENAME_ELEM(Light, energy, energy_deprecated)`
             # ... in this case the order matters.
@@ -158,7 +156,7 @@ def theme_data(userpref_filename):
     dna_rename_defs(blend)
     u = next((c for c in blend.blocks if c.code == b'USER'), None)
     # theme_type = b.sdna_index_from_id[b'bTheme']
-    t = u.get_pointer((b'themes', b'first'))
+    t = u.get_pointer((b'themes', b'first_'))
     t.refine_type(b'bTheme')
     return blend, t
 
@@ -174,7 +172,7 @@ def is_ignore_dna_name(name):
         return False
 
 
-def write_member(fw, indent, b, theme, ls):
+def write_member(fw, indent, _blend, _theme, ls):
     path_old = ()
 
     for key, value in ls:
@@ -262,6 +260,7 @@ def file_remove_empty_braces(source_dst):
     import re
 
     def key_replace(match):
+        del match
         return ""
     data_prev = None
     # Braces may become empty by removing nested

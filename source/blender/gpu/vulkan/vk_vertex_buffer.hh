@@ -10,36 +10,47 @@
 
 #include "GPU_vertex_buffer.hh"
 
-#include "vk_bindable_resource.hh"
 #include "vk_buffer.hh"
-#include "vk_data_conversion.hh"
+#include "vk_common.hh"
 
 namespace blender::gpu {
 
-class VKVertexBuffer : public VertBuf, public VKBindableResource {
+class VKVertexBuffer : public VertBuf {
   VKBuffer buffer_;
   /** When a vertex buffer is used as a UNIFORM_TEXEL_BUFFER the buffer requires a buffer view. */
   VkBufferView vk_buffer_view_ = VK_NULL_HANDLE;
 
-  VertexFormatConverter vertex_format_converter;
+  bool data_uploaded_ = false;
 
  public:
   ~VKVertexBuffer();
 
   void bind_as_ssbo(uint binding) override;
   void bind_as_texture(uint binding) override;
-  void bind(int binding,
-            shader::ShaderCreateInfo::Resource::BindType bind_type,
-            const GPUSamplerState sampler_state) override;
   void wrap_handle(uint64_t handle) override;
 
-  void update_sub(uint start, uint len, const void *data) override;
+  void update_sub(uint start_offset, uint data_size_in_bytes, const void *data) override;
+  void copy_sub(VertBuf &source_buf, Span<VertBufCopyRange> ranges) override;
+
   void read(void *data) const override;
 
   VkBuffer vk_handle() const
   {
-    BLI_assert(buffer_.is_allocated());
     return buffer_.vk_handle();
+  }
+  const VKResourceWithHandle<VkBuffer> &resource() const
+  {
+    return buffer_.resource();
+  }
+
+  inline bool has_device_address() const
+  {
+    return buffer_.has_device_address();
+  }
+
+  inline VkDeviceAddress device_address_get() const
+  {
+    return buffer_.device_address_get();
   }
 
   VkBufferView vk_buffer_view_get() const
@@ -48,15 +59,18 @@ class VKVertexBuffer : public VertBuf, public VKBindableResource {
     return vk_buffer_view_;
   }
 
-  void device_format_ensure();
-  const GPUVertFormat &device_format_get() const;
+  void ensure_updated();
+  void ensure_buffer_view();
+
+  VkFormat to_vk_format()
+  {
+    return gpu::to_vk_format(to_texture_format(&format));
+  }
 
  protected:
   void acquire_data() override;
-  void resize_data() override;
   void release_data() override;
   void upload_data() override;
-  void duplicate_data(VertBuf *dst) override;
 
  private:
   void allocate();
@@ -71,6 +85,10 @@ class VKVertexBuffer : public VertBuf, public VKBindableResource {
 BLI_INLINE VKVertexBuffer *unwrap(VertBuf *vertex_buffer)
 {
   return static_cast<VKVertexBuffer *>(vertex_buffer);
+}
+BLI_INLINE VKVertexBuffer &unwrap(VertBuf &vertex_buffer)
+{
+  return static_cast<VKVertexBuffer &>(vertex_buffer);
 }
 
 }  // namespace blender::gpu

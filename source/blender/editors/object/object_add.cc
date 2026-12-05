@@ -11,61 +11,66 @@
 #include <cstring>
 #include <optional>
 
-#include "MEM_guardedalloc.h"
-
 #include "DNA_anim_types.h"
 #include "DNA_camera_types.h"
 #include "DNA_collection_types.h"
 #include "DNA_curve_types.h"
 #include "DNA_gpencil_legacy_types.h"
-#include "DNA_gpencil_modifier_types.h"
 #include "DNA_key_types.h"
+#include "DNA_lattice_types.h"
 #include "DNA_light_types.h"
 #include "DNA_lightprobe_types.h"
 #include "DNA_material_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_meta_types.h"
 #include "DNA_modifier_types.h"
-#include "DNA_object_fluidsim_types.h"
 #include "DNA_object_force_types.h"
 #include "DNA_object_types.h"
 #include "DNA_pointcloud_types.h"
 #include "DNA_scene_types.h"
+#include "DNA_speaker_types.h"
 #include "DNA_vfont_types.h"
 
-#include "BLI_ghash.h"
-#include "BLI_listbase.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_array_utils.hh"
+#include "BLI_bounds.hh"
+#include "BLI_ghash.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_color_c.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_matrix_types.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_types.hh"
+#include "BLI_rand.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 #include "BLI_vector.hh"
 
 #include "BLT_translation.hh"
 
-#include "BKE_action.h"
+#include "BKE_action.hh"
 #include "BKE_anim_data.hh"
+#include "BKE_anonymous_attribute_id.hh"
 #include "BKE_armature.hh"
+#include "BKE_attribute.h"
 #include "BKE_camera.h"
 #include "BKE_collection.hh"
 #include "BKE_constraint.h"
 #include "BKE_context.hh"
 #include "BKE_curve.hh"
+#include "BKE_curve_legacy_convert.hh"
 #include "BKE_curve_to_mesh.hh"
 #include "BKE_curves.h"
+#include "BKE_curves.hh"
 #include "BKE_customdata.hh"
+#include "BKE_deform.hh"
 #include "BKE_displist.h"
 #include "BKE_duplilist.hh"
 #include "BKE_effect.h"
 #include "BKE_geometry_set.hh"
 #include "BKE_geometry_set_instances.hh"
-#include "BKE_gpencil_curve_legacy.h"
-#include "BKE_gpencil_geom_legacy.h"
-#include "BKE_gpencil_legacy.h"
-#include "BKE_gpencil_modifier_legacy.h"
+#include "BKE_global.hh"
 #include "BKE_grease_pencil.hh"
-#include "BKE_grease_pencil_legacy_convert.hh"
 #include "BKE_key.hh"
 #include "BKE_lattice.hh"
 #include "BKE_layer.hh"
@@ -73,23 +78,25 @@
 #include "BKE_lib_override.hh"
 #include "BKE_lib_query.hh"
 #include "BKE_lib_remap.hh"
+#include "BKE_library.hh"
 #include "BKE_light.h"
 #include "BKE_lightprobe.h"
 #include "BKE_main.hh"
-#include "BKE_material.h"
+#include "BKE_material.hh"
 #include "BKE_mball.hh"
 #include "BKE_mesh.hh"
 #include "BKE_mesh_runtime.hh"
+#include "BKE_mesh_wrapper.hh"
 #include "BKE_modifier.hh"
-#include "BKE_nla.h"
+#include "BKE_nla.hh"
 #include "BKE_node.hh"
 #include "BKE_object.hh"
 #include "BKE_object_types.hh"
+#include "BKE_paint.hh"
 #include "BKE_particle.h"
 #include "BKE_pointcloud.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
-#include "BKE_speaker.h"
 #include "BKE_vfont.hh"
 #include "BKE_volume.hh"
 
@@ -97,16 +104,22 @@
 #include "DEG_depsgraph_build.hh"
 #include "DEG_depsgraph_query.hh"
 
+#include "GEO_join_geometries.hh"
+#include "GEO_mesh_to_curve.hh"
+
 #include "RNA_access.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
-#include "UI_interface.hh"
+#include "UI_interface_icons.hh"
+#include "UI_interface_layout.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
 
 #include "ED_armature.hh"
+#include "ED_asset.hh"
+#include "ED_asset_menu_utils.hh"
 #include "ED_curve.hh"
 #include "ED_curves.hh"
 #include "ED_gpencil_legacy.hh"
@@ -117,11 +130,16 @@
 #include "ED_object.hh"
 #include "ED_outliner.hh"
 #include "ED_physics.hh"
+#include "ED_pointcloud.hh"
 #include "ED_render.hh"
 #include "ED_screen.hh"
 #include "ED_select_utils.hh"
 #include "ED_transform.hh"
 #include "ED_view3d.hh"
+
+#include "MOD_nodes.hh"
+
+#include "AS_asset_library.hh"
 
 #include "ANIM_bone_collections.hh"
 
@@ -129,7 +147,17 @@
 
 #include "object_intern.hh"
 
-namespace blender::ed::object {
+namespace blender {
+
+const EnumPropertyItem rna_enum_light_type_items[] = {
+    {LA_LOCAL, "POINT", ICON_LIGHT_POINT, "Point", "Omnidirectional point light source"},
+    {LA_SUN, "SUN", ICON_LIGHT_SUN, "Sun", "Constant direction parallel ray light source"},
+    {LA_SPOT, "SPOT", ICON_LIGHT_SPOT, "Spot", "Directional cone light source"},
+    {LA_AREA, "AREA", ICON_LIGHT_AREA, "Area", "Directional area light source"},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
+namespace ed::object {
 
 /* -------------------------------------------------------------------- */
 /** \name Local Enum Declarations
@@ -138,14 +166,6 @@ namespace blender::ed::object {
 /* This is an exact copy of the define in `rna_light.cc`
  * kept here because of linking order.
  * Icons are only defined here. */
-
-static const EnumPropertyItem enum_light_type_items[] = {
-    {LA_LOCAL, "POINT", ICON_LIGHT_POINT, "Point", "Omnidirectional point light source"},
-    {LA_SUN, "SUN", ICON_LIGHT_SUN, "Sun", "Constant direction parallel ray light source"},
-    {LA_SPOT, "SPOT", ICON_LIGHT_SPOT, "Spot", "Directional cone light source"},
-    {LA_AREA, "AREA", ICON_LIGHT_AREA, "Area", "Directional area light source"},
-    {0, nullptr, 0, nullptr, nullptr},
-};
 
 /* copy from rna_object_force.cc */
 static const EnumPropertyItem field_type_items[] = {
@@ -220,7 +240,7 @@ static void object_add_drop_xy_props(wmOperatorType *ot)
                      "X-coordinate (screen space) to place the new object under",
                      INT_MIN,
                      INT_MAX);
-  RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
+  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
   prop = RNA_def_int(ot->srna,
                      "drop_y",
                      0,
@@ -230,7 +250,7 @@ static void object_add_drop_xy_props(wmOperatorType *ot)
                      "Y-coordinate (screen space) to place the new object under",
                      INT_MIN,
                      INT_MAX);
-  RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
+  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 }
 
 static bool object_add_drop_xy_is_set(const wmOperator *op)
@@ -262,7 +282,9 @@ static bool object_add_drop_xy_get(bContext *C, wmOperator *op, int (*r_mval)[2]
  * Set the drop coordinate to the mouse position (if not already set) and call the operator's
  * `exec()` callback.
  */
-static int object_add_drop_xy_generic_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus object_add_drop_xy_generic_invoke(bContext *C,
+                                                          wmOperator *op,
+                                                          const wmEvent *event)
 {
   if (!object_add_drop_xy_is_set(op)) {
     RNA_int_set(op->ptr, "drop_x", event->xy[0]);
@@ -386,13 +408,13 @@ float new_primitive_matrix(bContext *C,
 
 static void view_align_update(Main * /*main*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  RNA_struct_idprops_unset(ptr, "rotation");
+  RNA_struct_system_idprops_unset(ptr, "rotation");
 }
 
-void add_unit_props_size(wmOperatorType *ot)
+void add_unit_props_size(wmOperatorType *ot, float default_value)
 {
   RNA_def_float_distance(
-      ot->srna, "size", 2.0f, 0.0, OBJECT_ADD_SIZE_MAXF, "Size", "", 0.001, 100.00);
+      ot->srna, "size", default_value, 0.0, OBJECT_ADD_SIZE_MAXF, "Size", "", 0.001, 100.00);
 }
 
 void add_unit_props_radius_ex(wmOperatorType *ot, float default_value)
@@ -416,7 +438,7 @@ void add_generic_props(wmOperatorType *ot, bool do_editmode)
                            false,
                            "Enter Edit Mode",
                            "Enter edit mode when adding this object");
-    RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
+    RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
   }
   /* NOTE: this property gets hidden for add-camera operator. */
   prop = RNA_def_enum(
@@ -456,7 +478,7 @@ void add_generic_props(wmOperatorType *ot, bool do_editmode)
                                   "Scale for the newly added object",
                                   -1000.0f,
                                   1000.0f);
-  RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
+  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 }
 
 void add_mesh_props(wmOperatorType *ot)
@@ -530,7 +552,7 @@ void add_generic_get_opts(bContext *C,
 
     if (RNA_struct_property_is_set(op->ptr, "rotation")) {
       /* If rotation is set, always use it. Alignment (and corresponding user preference)
-       * can be ignored since this is in world space anyways.
+       * can be ignored since this is in world space anyway.
        * To not confuse (e.g. on redo), don't set it to #ALIGN_WORLD in the op UI though. */
       *r_is_view_aligned = false;
       RNA_float_get_array(op->ptr, "rotation", r_rot);
@@ -570,9 +592,8 @@ void add_generic_get_opts(bContext *C,
           break;
         case ALIGN_CURSOR: {
           const Scene *scene = CTX_data_scene(C);
-          float tmat[3][3];
-          BKE_scene_cursor_rot_to_mat3(&scene->cursor, tmat);
-          mat3_normalized_to_eul(r_rot, tmat);
+          const float3x3 tmat = scene->cursor.matrix<float3x3>();
+          mat3_normalized_to_eul(r_rot, tmat.ptr());
           RNA_float_set_array(op->ptr, "rotation", r_rot);
           break;
         }
@@ -616,29 +637,24 @@ Object *add_type_with_obdata(bContext *C,
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
-  {
-    BKE_view_layer_synced_ensure(scene, view_layer);
-    Object *obedit = BKE_view_layer_edit_object_get(view_layer);
-    if (obedit != nullptr) {
-      editmode_exit_ex(bmain, scene, obedit, EM_FREEDATA);
-    }
-  }
+  /* Ensure we leave edit-mode for all objects (NOOP outside of edit-mode). */
+  editmode_exit_multi_ex(bmain, scene, view_layer, EM_FREEDATA);
 
   /* deselects all, sets active object */
   Object *ob;
   if (obdata != nullptr) {
     BLI_assert(type == BKE_object_obdata_to_type(obdata));
-    ob = BKE_object_add_for_data(bmain, scene, view_layer, type, name, obdata, true);
+    ob = BKE_object_add_for_data(bmain, scene, view_layer, ObjectType(type), name, obdata, true);
     const short *materials_len_p = BKE_id_material_len_p(obdata);
     if (materials_len_p && *materials_len_p > 0) {
-      BKE_object_materials_test(bmain, ob, static_cast<ID *>(ob->data));
+      BKE_object_materials_sync_length(bmain, ob, ob->data);
     }
   }
   else {
-    ob = BKE_object_add(bmain, scene, view_layer, type, name);
+    ob = BKE_object_add(bmain, scene, view_layer, ObjectType(type), name);
   }
 
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   Base *ob_base_act = BKE_view_layer_active_base_get(view_layer);
   /* While not getting a valid base is not a good thing, it can happen in convoluted corner cases,
    * better not crash on it in releases. */
@@ -658,7 +674,7 @@ Object *add_type_with_obdata(bContext *C,
   DEG_id_type_tag(bmain, ID_OB);
   DEG_relations_tag_update(bmain);
   if (ob->data != nullptr) {
-    DEG_id_tag_update_ex(bmain, (ID *)ob->data, ID_RECALC_EDITORS);
+    DEG_id_tag_update_ex(bmain, ob->data, ID_RECALC_EDITORS);
   }
 
   if (enter_editmode) {
@@ -685,8 +701,20 @@ Object *add_type(bContext *C,
   return add_type_with_obdata(C, type, name, loc, rot, enter_editmode, local_view_bits, nullptr);
 }
 
+static bool object_can_have_lattice_modifier(const Object *ob)
+{
+  return ELEM(ob->type,
+              OB_MESH,
+              OB_CURVES_LEGACY,
+              OB_SURF,
+              OB_FONT,
+              OB_CURVES,
+              OB_GREASE_PENCIL,
+              OB_LATTICE);
+}
+
 /* for object add operator */
-static int object_add_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_add_exec(bContext *C, wmOperator *op)
 {
   ushort local_view_bits;
   bool enter_editmode;
@@ -717,7 +745,7 @@ void OBJECT_OT_add(wmOperatorType *ot)
   ot->description = "Add an object to the scene";
   ot->idname = "OBJECT_OT_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = object_add_exec;
   ot->poll = ED_operator_objectmode;
 
@@ -729,6 +757,253 @@ void OBJECT_OT_add(wmOperatorType *ot)
   PropertyRNA *prop = RNA_def_enum(ot->srna, "type", rna_enum_object_type_items, 0, "Type", "");
   RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_ID);
 
+  add_generic_props(ot, true);
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Add Lattice Deformation to Selected Operator
+ * \{ */
+
+static std::optional<Bounds<float3>> lattice_add_to_selected_collect_targets_and_calc_bounds(
+    bContext *C, const float orientation_matrix[3][3], Vector<Object *> &r_targets)
+{
+  ViewLayer *view_layer = CTX_data_view_layer(C);
+  View3D *v3d = CTX_wm_view3d(C);
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+
+  Bounds<float3> local_bounds;
+  local_bounds.min = float3(FLT_MAX);
+  local_bounds.max = float3(-FLT_MAX);
+  bool has_bounds = false;
+
+  float inverse_orientation_matrix[3][3];
+  invert_m3_m3_safe_ortho(inverse_orientation_matrix, orientation_matrix);
+
+  for (Base &base : view_layer->object_bases) {
+    if (!BASE_SELECTED_EDITABLE(v3d, &base) || !object_can_have_lattice_modifier(base.object)) {
+      continue;
+    }
+
+    r_targets.append(base.object);
+    const Object *object_eval = DEG_get_evaluated(depsgraph, base.object);
+    if (object_eval && DEG_object_transform_is_evaluated(*object_eval)) {
+      if (std::optional<Bounds<float3>> object_bounds = BKE_object_evaluated_geometry_bounds(
+              object_eval))
+      {
+        const float (*object_to_world_matrix)[4] = object_eval->object_to_world().ptr();
+        /* Generate all 8 corners of the bounding box. */
+        std::array<float3, 8> corners = bounds::corners(*object_bounds);
+        for (float3 &corner : corners) {
+          mul_m4_v3(object_to_world_matrix, corner);
+          mul_m3_v3(inverse_orientation_matrix, corner);
+          local_bounds.min = math::min(local_bounds.min, corner);
+          local_bounds.max = math::max(local_bounds.max, corner);
+        }
+        has_bounds = true;
+      }
+    }
+  }
+
+  if (has_bounds) {
+    return local_bounds;
+  }
+  return std::nullopt;
+}
+
+static wmOperatorStatus lattice_add_to_selected_exec(bContext *C, wmOperator *op)
+{
+  Main *bmain = CTX_data_main(C);
+  Scene *scene = CTX_data_scene(C);
+  Object *ob_active = CTX_data_active_object(C);
+  ushort local_view_bits;
+  bool enter_editmode;
+  float location[3], rotation_euler[3];
+  WM_operator_view3d_unit_defaults(C, op);
+  add_generic_get_opts(
+      C, op, 'Z', location, rotation_euler, nullptr, &enter_editmode, &local_view_bits, nullptr);
+
+  const float margin = RNA_float_get(op->ptr, "margin");
+  const bool add_modifiers = RNA_boolean_get(op->ptr, "add_modifiers");
+  const int resolution_u = RNA_int_get(op->ptr, "resolution_u");
+  const int resolution_v = RNA_int_get(op->ptr, "resolution_v");
+  const int resolution_w = RNA_int_get(op->ptr, "resolution_w");
+  CTX_data_ensure_evaluated_depsgraph(C);
+  float orientation_matrix[3][3];
+
+  if (ob_active) {
+    copy_m3_m4(orientation_matrix, ob_active->object_to_world().ptr());
+    normalize_m3(orientation_matrix);
+  }
+  else {
+    unit_m3(orientation_matrix);
+  }
+
+  Vector<Object *> targets;
+  std::optional<Bounds<float3>> bounds_opt =
+      lattice_add_to_selected_collect_targets_and_calc_bounds(C, orientation_matrix, targets);
+
+  /* Disable fit to selected when there are no valid targets
+   * (either nothing is selected or meshes with no geometry). */
+  if (targets.is_empty() || !bounds_opt.has_value()) {
+    RNA_boolean_set(op->ptr, "fit_to_selected", false);
+  }
+  const bool fit_to_selected = RNA_boolean_get(op->ptr, "fit_to_selected");
+
+  Object *ob_lattice = add_type(
+      C, OB_LATTICE, nullptr, location, rotation_euler, enter_editmode, local_view_bits);
+  Lattice *lt = id_cast<Lattice *>(ob_lattice->data);
+
+  if (fit_to_selected && bounds_opt.has_value()) {
+    /* Calculate the center and size of this combined bounding box. */
+    const float3 center_local = bounds_opt->center();
+    const float3 size_local = bounds_opt->size() + float3(margin * 2);
+
+    /* Orient lattice center and apply rotation. */
+    float3 center_world = center_local;
+    mul_m3_v3(orientation_matrix, center_world);
+    BKE_object_mat3_to_rot(ob_lattice, orientation_matrix, false);
+
+    copy_v3_v3(ob_lattice->loc, center_world);
+    copy_v3_v3(ob_lattice->scale, size_local);
+
+    /* Prevent invalid or zero lattice size, fallback to 1.0f. */
+    for (int i = 0; i < 3; i++) {
+      if (!isfinite(ob_lattice->scale[i]) || ob_lattice->scale[i] <= FLT_EPSILON) {
+        ob_lattice->scale[i] = 1.0f;
+      }
+    }
+  }
+  else {
+    /* Fallback when fit to selected is off. */
+    copy_v3_fl(ob_lattice->scale, RNA_float_get(op->ptr, "radius"));
+
+    /* Apply user specified Euler rotation instead of cached quat. */
+    ob_lattice->rotmode = ROT_MODE_EUL;
+    copy_v3_v3(ob_lattice->rot, rotation_euler);
+  }
+
+  if (add_modifiers) {
+    for (Object *ob : targets) {
+      BLI_assert(ob != ob_lattice);
+      BLI_assert(object_can_have_lattice_modifier(ob));
+
+      if (ob->type == OB_GREASE_PENCIL) {
+        GreasePencilLatticeModifierData *lmd = reinterpret_cast<GreasePencilLatticeModifierData *>(
+            modifier_add(
+                op->reports, bmain, scene, ob, nullptr, eModifierType_GreasePencilLattice));
+        if (lmd == nullptr) [[unlikely]] {
+          continue;
+        }
+
+        lmd->object = ob_lattice;
+      }
+      else {
+        LatticeModifierData *lmd = reinterpret_cast<LatticeModifierData *>(
+            modifier_add(op->reports, bmain, scene, ob, nullptr, eModifierType_Lattice));
+        if (lmd == nullptr) [[unlikely]] {
+          continue;
+        }
+
+        lmd->object = ob_lattice;
+      }
+      DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+      WM_main_add_notifier(NC_OBJECT | ND_MODIFIER, ob);
+    }
+  }
+
+  BKE_lattice_resize(
+      lt, max_ii(1, resolution_u), max_ii(1, resolution_v), max_ii(1, resolution_w), ob_lattice);
+
+  DEG_id_tag_update(&ob_lattice->id, ID_RECALC_GEOMETRY | ID_RECALC_TRANSFORM);
+  return OPERATOR_FINISHED;
+}
+
+static bool object_add_to_selected_poll_property(const bContext * /*C*/,
+                                                 wmOperator *op,
+                                                 const PropertyRNA *prop)
+{
+  const char *prop_id = RNA_property_identifier(prop);
+
+  /* Shows only relevant redo properties.
+   * If `fit_to_selected` is:
+   * - true: location & rotation are ignored.
+   * - false: margin is ignored since it only applies to the "fit".
+   */
+  if (RNA_boolean_get(op->ptr, "fit_to_selected")) {
+    if (STR_ELEM(prop_id, "radius", "align", "location", "rotation")) {
+      return false;
+    }
+  }
+  else {
+    if (STREQ(prop_id, "margin")) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void OBJECT_OT_lattice_add_to_selected(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "Add Lattice Deformer";
+  ot->description = "Add a lattice and use it to deform selected objects";
+  ot->idname = "OBJECT_OT_lattice_add_to_selected";
+
+  /* API callbacks. */
+  ot->exec = lattice_add_to_selected_exec;
+  ot->poll = ED_operator_objectmode;
+  ot->poll_property = object_add_to_selected_poll_property;
+
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  /* properties */
+  PropertyRNA *prop;
+
+  prop = RNA_def_boolean(ot->srna,
+                         "fit_to_selected",
+                         true,
+                         "Fit to Selected",
+                         "Resize lattice to fit selected deformable objects");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+
+  add_unit_props_radius(ot);
+  prop = RNA_def_float(ot->srna,
+                       "margin",
+                       0.0f,
+                       0.0f,
+                       FLT_MAX,
+                       "Margin",
+                       "Add margin to lattice dimensions",
+                       0.0f,
+                       10.0f);
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+
+  prop = RNA_def_boolean(ot->srna,
+                         "add_modifiers",
+                         true,
+                         "Add Modifiers",
+                         "Automatically add lattice modifiers to selected objects");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+
+  prop = RNA_def_int(ot->srna,
+                     "resolution_u",
+                     2,
+                     1,
+                     64,
+                     "Resolution U",
+                     "Lattice resolution in U direction",
+                     1,
+                     64);
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+
+  prop = RNA_def_int(
+      ot->srna, "resolution_v", 2, 1, 64, "V", "Lattice resolution in V direction", 1, 64);
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+
+  prop = RNA_def_int(
+      ot->srna, "resolution_w", 2, 1, 64, "W", "Lattice resolution in W direction", 1, 64);
   add_generic_props(ot, true);
 }
 
@@ -753,7 +1028,7 @@ static const char *get_lightprobe_defname(int type)
   }
 }
 
-static int lightprobe_add_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus lightprobe_add_exec(bContext *C, wmOperator *op)
 {
   bool enter_editmode;
   ushort local_view_bits;
@@ -761,14 +1036,14 @@ static int lightprobe_add_exec(bContext *C, wmOperator *op)
   WM_operator_view3d_unit_defaults(C, op);
   add_generic_get_opts(C, op, 'Z', loc, rot, nullptr, &enter_editmode, &local_view_bits, nullptr);
 
-  int type = RNA_enum_get(op->ptr, "type");
+  eLightProbeType type = RNA_enum_get<eLightProbeType>(op->ptr, "type");
   float radius = RNA_float_get(op->ptr, "radius");
 
   Object *ob = add_type(
       C, OB_LIGHTPROBE, get_lightprobe_defname(type), loc, rot, false, local_view_bits);
   copy_v3_fl(ob->scale, radius);
 
-  LightProbe *probe = (LightProbe *)ob->data;
+  LightProbe *probe = id_cast<LightProbe *>(ob->data);
 
   BKE_lightprobe_type_set(probe, type);
 
@@ -782,7 +1057,7 @@ void OBJECT_OT_lightprobe_add(wmOperatorType *ot)
   ot->description = "Add a light probe object";
   ot->idname = "OBJECT_OT_lightprobe_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = lightprobe_add_exec;
   ot->poll = ED_operator_objectmode;
 
@@ -843,7 +1118,7 @@ static const char *get_effector_defname(ePFieldType type)
   return CTX_DATA_(BLT_I18NCONTEXT_ID_OBJECT, "Field");
 }
 
-static int effector_add_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus effector_add_exec(bContext *C, wmOperator *op)
 {
   bool enter_editmode;
   ushort local_view_bits;
@@ -851,7 +1126,7 @@ static int effector_add_exec(bContext *C, wmOperator *op)
   WM_operator_view3d_unit_defaults(C, op);
   add_generic_get_opts(C, op, 'Z', loc, rot, nullptr, &enter_editmode, &local_view_bits, nullptr);
 
-  const ePFieldType type = static_cast<ePFieldType>(RNA_enum_get(op->ptr, "type"));
+  const ePFieldType type = RNA_enum_get<ePFieldType>(op->ptr, "type");
   float dia = RNA_float_get(op->ptr, "radius");
 
   Object *ob;
@@ -861,7 +1136,7 @@ static int effector_add_exec(bContext *C, wmOperator *op)
     ob = add_type(
         C, OB_CURVES_LEGACY, get_effector_defname(type), loc, rot, false, local_view_bits);
 
-    Curve *cu = static_cast<Curve *>(ob->data);
+    Curve *cu = id_cast<Curve *>(ob->data);
     cu->flag |= CU_PATH | CU_3D;
     editmode_enter_ex(bmain, scene, ob, 0);
 
@@ -894,7 +1169,7 @@ void OBJECT_OT_effector_add(wmOperatorType *ot)
   ot->description = "Add an empty object with a physics effector to the scene";
   ot->idname = "OBJECT_OT_effector_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = effector_add_exec;
   ot->poll = ED_operator_objectmode;
 
@@ -914,7 +1189,7 @@ void OBJECT_OT_effector_add(wmOperatorType *ot)
 /** \name Add Camera Operator
  * \{ */
 
-static int object_camera_add_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_camera_add_exec(bContext *C, wmOperator *op)
 {
   View3D *v3d = CTX_wm_view3d(C);
   Scene *scene = CTX_data_scene(C);
@@ -938,7 +1213,7 @@ static int object_camera_add_exec(bContext *C, wmOperator *op)
     }
   }
 
-  Camera *cam = static_cast<Camera *>(ob->data);
+  Camera *cam = id_cast<Camera *>(ob->data);
   cam->drawsize = v3d ? ED_view3d_grid_scale(scene, v3d, nullptr) :
                         ED_scene_grid_scale(scene, nullptr);
 
@@ -954,7 +1229,7 @@ void OBJECT_OT_camera_add(wmOperatorType *ot)
   ot->description = "Add a camera object to the scene";
   ot->idname = "OBJECT_OT_camera_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = object_camera_add_exec;
   ot->poll = ED_operator_objectmode;
 
@@ -974,7 +1249,7 @@ void OBJECT_OT_camera_add(wmOperatorType *ot)
 /** \name Add Metaball Operator
  * \{ */
 
-static int object_metaball_add_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_metaball_add_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
@@ -987,7 +1262,7 @@ static int object_metaball_add_exec(bContext *C, wmOperator *op)
   add_generic_get_opts(C, op, 'Z', loc, rot, nullptr, &enter_editmode, &local_view_bits, nullptr);
 
   bool newob = false;
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   Object *obedit = BKE_view_layer_edit_object_get(view_layer);
   if (obedit == nullptr || obedit->type != OB_MBALL) {
     obedit = add_type(C, OB_MBALL, nullptr, loc, rot, true, local_view_bits);
@@ -1022,10 +1297,10 @@ void OBJECT_OT_metaball_add(wmOperatorType *ot)
 {
   /* identifiers */
   ot->name = "Add Metaball";
-  ot->description = "Add an metaball object to the scene";
+  ot->description = "Add a metaball object to the scene";
   ot->idname = "OBJECT_OT_metaball_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = WM_menu_invoke;
   ot->exec = object_metaball_add_exec;
   ot->poll = ED_operator_scene_editable;
@@ -1045,7 +1320,7 @@ void OBJECT_OT_metaball_add(wmOperatorType *ot)
 /** \name Add Text Operator
  * \{ */
 
-static int object_add_text_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_add_text_exec(bContext *C, wmOperator *op)
 {
   Object *obedit = CTX_data_edit_object(C);
   bool enter_editmode;
@@ -1060,7 +1335,7 @@ static int object_add_text_exec(bContext *C, wmOperator *op)
   }
 
   obedit = add_type(C, OB_FONT, nullptr, loc, rot, enter_editmode, local_view_bits);
-  BKE_object_obdata_size_init(obedit, RNA_float_get(op->ptr, "radius"));
+  BKE_object_obdata_size_init(obedit, RNA_float_get(op->ptr, "size"));
 
   return OPERATOR_FINISHED;
 }
@@ -1072,7 +1347,7 @@ void OBJECT_OT_text_add(wmOperatorType *ot)
   ot->description = "Add a text object to the scene";
   ot->idname = "OBJECT_OT_text_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = object_add_text_exec;
   ot->poll = ED_operator_objectmode;
 
@@ -1080,7 +1355,7 @@ void OBJECT_OT_text_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  add_unit_props_radius(ot);
+  add_unit_props_size(ot, 1.0f);
   add_generic_props(ot, true);
 }
 
@@ -1090,12 +1365,12 @@ void OBJECT_OT_text_add(wmOperatorType *ot)
 /** \name Add Armature Operator
  * \{ */
 
-static int object_armature_add_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_armature_add_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   Object *obedit = BKE_view_layer_edit_object_get(view_layer);
 
   RegionView3D *rv3d = CTX_wm_region_view3d(C);
@@ -1123,7 +1398,7 @@ static int object_armature_add_exec(bContext *C, wmOperator *op)
   }
 
   /* Give the Armature its default bone collection. */
-  bArmature *armature = static_cast<bArmature *>(obedit->data);
+  bArmature *armature = id_cast<bArmature *>(obedit->data);
   BoneCollection *default_bonecoll = ANIM_armature_bonecoll_new(armature, "");
   ANIM_armature_bonecoll_active_set(armature, default_bonecoll);
 
@@ -1145,7 +1420,7 @@ void OBJECT_OT_armature_add(wmOperatorType *ot)
   ot->description = "Add an armature object to the scene";
   ot->idname = "OBJECT_OT_armature_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = object_armature_add_exec;
   ot->poll = ED_operator_objectmode;
 
@@ -1163,7 +1438,7 @@ void OBJECT_OT_armature_add(wmOperatorType *ot)
 /** \name Add Empty Operator
  * \{ */
 
-static int object_empty_add_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_empty_add_exec(bContext *C, wmOperator *op)
 {
   Object *ob;
   int type = RNA_enum_get(op->ptr, "type");
@@ -1188,7 +1463,7 @@ void OBJECT_OT_empty_add(wmOperatorType *ot)
   ot->description = "Add an empty object to the scene";
   ot->idname = "OBJECT_OT_empty_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = WM_menu_invoke;
   ot->exec = object_empty_add_exec;
   ot->poll = ED_operator_objectmode;
@@ -1203,12 +1478,17 @@ void OBJECT_OT_empty_add(wmOperatorType *ot)
   add_generic_props(ot, false);
 }
 
-static int object_image_add_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_image_add_exec(bContext *C, wmOperator *op)
 {
   Image *ima = nullptr;
 
-  ima = (Image *)WM_operator_drop_load_path(C, op, ID_IM);
+  ima = id_cast<Image *>(WM_operator_drop_load_path(C, op, ID_IM));
   if (!ima) {
+    return OPERATOR_CANCELLED;
+  }
+
+  if (!ED_operator_objectmode(C)) {
+    BKE_report(op->reports, RPT_ERROR, "Image objects can only be added in Object Mode");
     return OPERATOR_CANCELLED;
   }
 
@@ -1234,12 +1514,12 @@ static int object_image_add_exec(bContext *C, wmOperator *op)
 
   BKE_object_empty_draw_type_set(ob, OB_EMPTY_IMAGE);
 
-  ob->data = ima;
+  ob->data = id_cast<ID *>(ima);
 
   return OPERATOR_FINISHED;
 }
 
-static int object_image_add_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus object_image_add_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   if (!RNA_struct_property_is_set(op->ptr, "align")) {
     /* Default to Aligned unless something else was explicitly passed. */
@@ -1277,7 +1557,7 @@ static int object_image_add_invoke(bContext *C, wmOperator *op, const wmEvent *e
   /* User dropped an image on an existing image. */
   Image *ima = nullptr;
 
-  ima = (Image *)WM_operator_drop_load_path(C, op, ID_IM);
+  ima = id_cast<Image *>(WM_operator_drop_load_path(C, op, ID_IM));
   if (!ima) {
     return OPERATOR_CANCELLED;
   }
@@ -1286,14 +1566,19 @@ static int object_image_add_invoke(bContext *C, wmOperator *op, const wmEvent *e
 
   Scene *scene = CTX_data_scene(C);
   WM_event_add_notifier(C, NC_SCENE | ND_OB_ACTIVE, scene);
-  DEG_id_tag_update((ID *)ob_cursor, ID_RECALC_TRANSFORM);
+  DEG_id_tag_update(id_cast<ID *>(ob_cursor), ID_RECALC_TRANSFORM);
 
   BKE_object_empty_draw_type_set(ob_cursor, OB_EMPTY_IMAGE);
 
-  id_us_min(static_cast<ID *>(ob_cursor->data));
-  ob_cursor->data = ima;
-  id_us_plus(static_cast<ID *>(ob_cursor->data));
+  id_us_min(ob_cursor->data);
+  ob_cursor->data = id_cast<ID *>(ima);
+  id_us_plus(ob_cursor->data);
   return OPERATOR_FINISHED;
+}
+
+static bool object_image_add_poll(bContext *C)
+{
+  return CTX_wm_region_view3d(C);
 }
 
 void OBJECT_OT_empty_image_add(wmOperatorType *ot)
@@ -1303,10 +1588,10 @@ void OBJECT_OT_empty_image_add(wmOperatorType *ot)
   ot->description = "Add an empty image type to scene with data";
   ot->idname = "OBJECT_OT_empty_image_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = object_image_add_invoke;
   ot->exec = object_image_add_exec;
-  ot->poll = ED_operator_objectmode;
+  ot->poll = object_image_add_poll;
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
@@ -1328,284 +1613,12 @@ void OBJECT_OT_empty_image_add(wmOperatorType *ot)
                          false,
                          "Put in Background",
                          "Make the image render behind all objects");
-  RNA_def_property_flag(prop, PropertyFlag(PROP_SKIP_SAVE));
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   /* Hide the filepath and relative path prop */
   prop = RNA_struct_type_find_property(ot->srna, "filepath");
-  RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_PRESET));
+  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_PRESET);
   prop = RNA_struct_type_find_property(ot->srna, "relative_path");
-  RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN));
-}
-
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Add Gpencil (legacy) Operator
- * \{ */
-
-static bool object_gpencil_add_poll(bContext *C)
-{
-  Scene *scene = CTX_data_scene(C);
-  Object *obact = CTX_data_active_object(C);
-
-  if ((scene == nullptr) || ID_IS_LINKED(scene) || ID_IS_OVERRIDE_LIBRARY(scene)) {
-    return false;
-  }
-
-  if (obact && obact->type == OB_GPENCIL_LEGACY) {
-    if (obact->mode != OB_MODE_OBJECT) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-static int object_gpencil_add_exec(bContext *C, wmOperator *op)
-{
-  Object *ob = CTX_data_active_object(C), *ob_orig = ob;
-  bGPdata *gpd = (ob && (ob->type == OB_GPENCIL_LEGACY)) ? static_cast<bGPdata *>(ob->data) :
-                                                           nullptr;
-
-  const int type = RNA_enum_get(op->ptr, "type");
-  const bool use_in_front = RNA_boolean_get(op->ptr, "use_in_front");
-  const bool use_lights = RNA_boolean_get(op->ptr, "use_lights");
-  const int stroke_depth_order = RNA_enum_get(op->ptr, "stroke_depth_order");
-  const float stroke_depth_offset = RNA_float_get(op->ptr, "stroke_depth_offset");
-
-  ushort local_view_bits;
-  float loc[3], rot[3];
-  bool newob = false;
-
-  /* NOTE: We use 'Y' here (not 'Z'), as. */
-  WM_operator_view3d_unit_defaults(C, op);
-  add_generic_get_opts(C, op, 'Y', loc, rot, nullptr, nullptr, &local_view_bits, nullptr);
-
-  /* Add new object if not currently editing a GP object. */
-  if ((gpd == nullptr) || (GPENCIL_ANY_MODE(gpd) == false)) {
-    const char *ob_name = nullptr;
-    switch (type) {
-      case GP_EMPTY: {
-        ob_name = CTX_DATA_(BLT_I18NCONTEXT_ID_GPENCIL, "GPencil");
-        break;
-      }
-      case GP_MONKEY: {
-        ob_name = CTX_DATA_(BLT_I18NCONTEXT_ID_GPENCIL, "Suzanne");
-        break;
-      }
-      case GP_STROKE: {
-        ob_name = CTX_DATA_(BLT_I18NCONTEXT_ID_GPENCIL, "Stroke");
-        break;
-      }
-      case GREASE_PENCIL_LINEART_OBJECT:
-      case GREASE_PENCIL_LINEART_SCENE:
-      case GREASE_PENCIL_LINEART_COLLECTION: {
-        ob_name = CTX_DATA_(BLT_I18NCONTEXT_ID_GPENCIL, "LineArt");
-        break;
-      }
-      default: {
-        break;
-      }
-    }
-
-    ob = add_type(C, OB_GPENCIL_LEGACY, ob_name, loc, rot, true, local_view_bits);
-    gpd = static_cast<bGPdata *>(ob->data);
-    newob = true;
-  }
-  else {
-    DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_ADDED, nullptr);
-  }
-
-  /* create relevant geometry */
-  switch (type) {
-    case GP_EMPTY: {
-      float mat[4][4];
-
-      new_primitive_matrix(C, ob, loc, rot, nullptr, mat);
-      ED_gpencil_create_blank(C, ob, mat);
-      break;
-    }
-    case GP_STROKE: {
-      float radius = RNA_float_get(op->ptr, "radius");
-      float scale[3];
-      copy_v3_fl(scale, radius);
-      float mat[4][4];
-
-      new_primitive_matrix(C, ob, loc, rot, scale, mat);
-
-      ED_gpencil_create_stroke(C, ob, mat);
-      break;
-    }
-    case GP_MONKEY: {
-      float radius = RNA_float_get(op->ptr, "radius");
-      float scale[3];
-      copy_v3_fl(scale, radius);
-      float mat[4][4];
-
-      new_primitive_matrix(C, ob, loc, rot, scale, mat);
-
-      ED_gpencil_create_monkey(C, ob, mat);
-      break;
-    }
-    case GREASE_PENCIL_LINEART_SCENE:
-    case GREASE_PENCIL_LINEART_COLLECTION:
-    case GREASE_PENCIL_LINEART_OBJECT: {
-      float radius = RNA_float_get(op->ptr, "radius");
-      float scale[3];
-      copy_v3_fl(scale, radius);
-      float mat[4][4];
-
-      new_primitive_matrix(C, ob, loc, rot, scale, mat);
-
-      ED_gpencil_create_lineart(C, ob);
-
-      gpd = static_cast<bGPdata *>(ob->data);
-
-      /* Add Line Art modifier */
-      LineartGpencilModifierData *md = (LineartGpencilModifierData *)BKE_gpencil_modifier_new(
-          eGpencilModifierType_Lineart);
-      BLI_addtail(&ob->greasepencil_modifiers, md);
-      BKE_gpencil_modifier_unique_name(&ob->greasepencil_modifiers, (GpencilModifierData *)md);
-
-      if (type == GREASE_PENCIL_LINEART_COLLECTION) {
-        md->source_type = LINEART_SOURCE_COLLECTION;
-        md->source_collection = CTX_data_collection(C);
-      }
-      else if (type == GREASE_PENCIL_LINEART_OBJECT) {
-        md->source_type = LINEART_SOURCE_OBJECT;
-        md->source_object = ob_orig;
-      }
-      else {
-        /* Whole scene. */
-        md->source_type = LINEART_SOURCE_SCENE;
-      }
-      /* Only created one layer and one material. */
-      STRNCPY(md->target_layer, ((bGPDlayer *)gpd->layers.first)->info);
-      md->target_material = BKE_gpencil_material(ob, 1);
-      if (md->target_material) {
-        id_us_plus(&md->target_material->id);
-      }
-
-      if (use_lights) {
-        ob->dtx |= OB_USE_GPENCIL_LIGHTS;
-      }
-      else {
-        ob->dtx &= ~OB_USE_GPENCIL_LIGHTS;
-      }
-
-      /* Stroke object is drawn in front of meshes by default. */
-      if (use_in_front) {
-        ob->dtx |= OB_DRAW_IN_FRONT;
-      }
-      else {
-        if (stroke_depth_order == GP_DRAWMODE_3D) {
-          gpd->draw_mode = GP_DRAWMODE_3D;
-        }
-        md->stroke_depth_offset = stroke_depth_offset;
-      }
-
-      break;
-    }
-    default:
-      BKE_report(op->reports, RPT_WARNING, "Not implemented");
-      break;
-  }
-
-  /* If this is a new object, initialize default stuff (colors, etc.) */
-  if (newob) {
-    /* Set default viewport color to black. */
-    copy_v3_fl(ob->color, 0.0f);
-
-    ED_gpencil_add_defaults(C, ob);
-  }
-
-  return OPERATOR_FINISHED;
-}
-
-static void object_add_ui(bContext * /*C*/, wmOperator *op)
-{
-  uiLayout *layout = op->layout;
-
-  uiLayoutSetPropSep(layout, true);
-
-  uiItemR(layout, op->ptr, "radius", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(layout, op->ptr, "align", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(layout, op->ptr, "location", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(layout, op->ptr, "rotation", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(layout, op->ptr, "type", UI_ITEM_NONE, nullptr, ICON_NONE);
-
-  int type = RNA_enum_get(op->ptr, "type");
-  if (ELEM(type,
-           GREASE_PENCIL_LINEART_COLLECTION,
-           GREASE_PENCIL_LINEART_OBJECT,
-           GREASE_PENCIL_LINEART_SCENE))
-  {
-    uiItemR(layout, op->ptr, "use_lights", UI_ITEM_NONE, nullptr, ICON_NONE);
-    uiItemR(layout, op->ptr, "use_in_front", UI_ITEM_NONE, nullptr, ICON_NONE);
-    bool in_front = RNA_boolean_get(op->ptr, "use_in_front");
-    uiLayout *col = uiLayoutColumn(layout, false);
-    uiLayoutSetActive(col, !in_front);
-    uiItemR(col, op->ptr, "stroke_depth_offset", UI_ITEM_NONE, nullptr, ICON_NONE);
-    uiItemR(col, op->ptr, "stroke_depth_order", UI_ITEM_NONE, nullptr, ICON_NONE);
-  }
-}
-
-static EnumPropertyItem rna_enum_gpencil_add_stroke_depth_order_items[] = {
-    {GP_DRAWMODE_2D,
-     "2D",
-     0,
-     "2D Layers",
-     "Display strokes using grease pencil layers to define order"},
-    {GP_DRAWMODE_3D, "3D", 0, "3D Location", "Display strokes using real 3D position in 3D space"},
-    {0, nullptr, 0, nullptr, nullptr},
-};
-
-void OBJECT_OT_gpencil_add(wmOperatorType *ot)
-{
-  /* identifiers */
-  ot->name = "Add Grease Pencil";
-  ot->description = "Add a Grease Pencil object to the scene";
-  ot->idname = "OBJECT_OT_gpencil_add";
-
-  /* api callbacks */
-  ot->invoke = WM_menu_invoke;
-  ot->exec = object_gpencil_add_exec;
-  ot->poll = object_gpencil_add_poll;
-
-  /* flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-
-  /* ui */
-  ot->ui = object_add_ui;
-
-  /* properties */
-  add_unit_props_radius(ot);
-  add_generic_props(ot, false);
-
-  ot->prop = RNA_def_enum(ot->srna, "type", rna_enum_object_gpencil_type_items, 0, "Type", "");
-  RNA_def_boolean(ot->srna,
-                  "use_in_front",
-                  true,
-                  "Show In Front",
-                  "Show line art grease pencil in front of everything");
-  RNA_def_float(ot->srna,
-                "stroke_depth_offset",
-                0.05f,
-                0.0f,
-                FLT_MAX,
-                "Stroke Offset",
-                "Stroke offset for the line art modifier",
-                0.0f,
-                0.5f);
-  RNA_def_boolean(
-      ot->srna, "use_lights", false, "Use Lights", "Use lights for this grease pencil object");
-  RNA_def_enum(
-      ot->srna,
-      "stroke_depth_order",
-      rna_enum_gpencil_add_stroke_depth_order_items,
-      GP_DRAWMODE_3D,
-      "Stroke Depth Order",
-      "Defines how the strokes are ordered in 3D space (for objects not displayed 'In Front')");
+  RNA_def_property_flag(prop, PROP_HIDDEN);
 }
 
 /** \} */
@@ -1614,10 +1627,21 @@ void OBJECT_OT_gpencil_add(wmOperatorType *ot)
 /** \name Add Grease Pencil Operator
  * \{ */
 
-static int object_grease_pencil_add_exec(bContext *C, wmOperator *op)
+static EnumPropertyItem rna_enum_gpencil_add_stroke_depth_order_items[] = {
+    {GP_DRAWMODE_2D,
+     "2D",
+     0,
+     "2D Layers",
+     "Display strokes using Grease Pencil layers to define order"},
+    {GP_DRAWMODE_3D, "3D", 0, "3D Location", "Display strokes using real 3D position in 3D space"},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
+static wmOperatorStatus object_grease_pencil_add_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
+  Object *original_active_object = CTX_data_active_object(C);
   /* TODO: For now, only support adding the 'Stroke' type. */
   const int type = RNA_enum_get(op->ptr, "type");
 
@@ -1654,7 +1678,10 @@ static int object_grease_pencil_add_exec(bContext *C, wmOperator *op)
   }
 
   Object *object = add_type(C, OB_GREASE_PENCIL, ob_name, loc, rot, false, local_view_bits);
-  GreasePencil &grease_pencil_id = *static_cast<GreasePencil *>(object->data);
+  GreasePencil &grease_pencil_id = *id_cast<GreasePencil *>(object->data);
+  const bool use_in_front = RNA_boolean_get(op->ptr, "use_in_front");
+  const bool use_lights = RNA_boolean_get(op->ptr, "use_lights");
+
   switch (type) {
     case GP_EMPTY: {
       greasepencil::create_blank(*bmain, *object, scene->r.cfra);
@@ -1683,19 +1710,14 @@ static int object_grease_pencil_add_exec(bContext *C, wmOperator *op)
     case GREASE_PENCIL_LINEART_OBJECT:
     case GREASE_PENCIL_LINEART_SCENE:
     case GREASE_PENCIL_LINEART_COLLECTION: {
-      Object *original_active_object = CTX_data_active_object(C);
-
       const int type = RNA_enum_get(op->ptr, "type");
-      const bool use_in_front = RNA_boolean_get(op->ptr, "use_in_front");
-      const bool use_lights = RNA_boolean_get(op->ptr, "use_lights");
       const int stroke_depth_order = RNA_enum_get(op->ptr, "stroke_depth_order");
       const float stroke_depth_offset = RNA_float_get(op->ptr, "stroke_depth_offset");
 
       greasepencil::create_blank(*bmain, *object, scene->r.cfra);
 
       auto *grease_pencil = reinterpret_cast<GreasePencil *>(object->data);
-      auto *new_md = reinterpret_cast<ModifierData *>(
-          BKE_modifier_new(eModifierType_GreasePencilLineart));
+      auto *new_md = BKE_modifier_new(eModifierType_GreasePencilLineart);
       auto *md = reinterpret_cast<GreasePencilLineartModifierData *>(new_md);
 
       BLI_addtail(&object->modifiers, md);
@@ -1715,24 +1737,13 @@ static int object_grease_pencil_add_exec(bContext *C, wmOperator *op)
         md->source_type = LINEART_SOURCE_SCENE;
       }
       /* Only created one layer and one material. */
-      STRNCPY(md->target_layer, grease_pencil->get_active_layer()->name().c_str());
+      STRNCPY_UTF8(md->target_layer, grease_pencil->get_active_layer()->name().c_str());
       md->target_material = BKE_object_material_get(object, 0);
       if (md->target_material) {
         id_us_plus(&md->target_material->id);
       }
 
-      if (use_lights) {
-        object->dtx |= OB_USE_GPENCIL_LIGHTS;
-      }
-      else {
-        object->dtx &= ~OB_USE_GPENCIL_LIGHTS;
-      }
-
-      /* Stroke object is drawn in front of meshes by default. */
-      if (use_in_front) {
-        object->dtx |= OB_DRAW_IN_FRONT;
-      }
-      else {
+      if (!use_in_front) {
         if (stroke_depth_order == GP_DRAWMODE_3D) {
           grease_pencil->flag |= GREASE_PENCIL_STROKE_ORDER_3D;
         }
@@ -1743,10 +1754,31 @@ static int object_grease_pencil_add_exec(bContext *C, wmOperator *op)
     }
   }
 
+  SET_FLAG_FROM_TEST(object->dtx, use_in_front, OB_DRAW_IN_FRONT);
+  SET_FLAG_FROM_TEST(object->dtx, use_lights, OB_USE_GPENCIL_LIGHTS);
+
+  for (bke::greasepencil::Layer *layer : grease_pencil_id.layers_for_write()) {
+    SET_FLAG_FROM_TEST(layer->as_node().flag, use_lights, GP_LAYER_TREE_NODE_USE_LIGHTS);
+  }
+
   DEG_id_tag_update(&grease_pencil_id.id, ID_RECALC_GEOMETRY);
   WM_main_add_notifier(NC_GEOM | ND_DATA, &grease_pencil_id.id);
 
   return OPERATOR_FINISHED;
+}
+
+static wmOperatorStatus object_grease_pencil_add_invoke(bContext *C,
+                                                        wmOperator *op,
+                                                        const wmEvent * /*event*/)
+{
+  const int type = RNA_enum_get(op->ptr, "type");
+
+  /* Only disable "use_in_front" if it's one of the non-LineArt types */
+  if (ELEM(type, GP_EMPTY, GP_STROKE, GP_MONKEY)) {
+    RNA_boolean_set(op->ptr, "use_in_front", false);
+  }
+
+  return object_grease_pencil_add_exec(C, op);
 }
 
 void OBJECT_OT_grease_pencil_add(wmOperatorType *ot)
@@ -1756,30 +1788,32 @@ void OBJECT_OT_grease_pencil_add(wmOperatorType *ot)
   ot->description = "Add a Grease Pencil object to the scene";
   ot->idname = "OBJECT_OT_grease_pencil_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = object_grease_pencil_add_exec;
+  ot->invoke = object_grease_pencil_add_invoke;
   ot->poll = ED_operator_objectmode;
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   ot->prop = RNA_def_enum(ot->srna, "type", rna_enum_object_gpencil_type_items, 0, "Type", "");
+  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
   RNA_def_boolean(ot->srna,
                   "use_in_front",
                   true,
                   "Show In Front",
-                  "Show line art grease pencil in front of everything");
+                  "Show Line Art Grease Pencil in front of everything");
   RNA_def_float(ot->srna,
                 "stroke_depth_offset",
                 0.05f,
                 0.0f,
                 FLT_MAX,
                 "Stroke Offset",
-                "Stroke offset for the line art modifier",
+                "Stroke offset for the Line Art modifier",
                 0.0f,
                 0.5f);
   RNA_def_boolean(
-      ot->srna, "use_lights", false, "Use Lights", "Use lights for this grease pencil object");
+      ot->srna, "use_lights", true, "Use Lights", "Use lights for this Grease Pencil object");
   RNA_def_enum(
       ot->srna,
       "stroke_depth_order",
@@ -1814,11 +1848,11 @@ static const char *get_light_defname(int type)
   }
 }
 
-static int object_light_add_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_light_add_exec(bContext *C, wmOperator *op)
 {
   Object *ob;
   Light *la;
-  int type = RNA_enum_get(op->ptr, "type");
+  eLightType type = RNA_enum_get<eLightType>(op->ptr, "type");
   ushort local_view_bits;
   float loc[3], rot[3];
 
@@ -1842,7 +1876,7 @@ static int object_light_add_exec(bContext *C, wmOperator *op)
   }
   BKE_object_obdata_size_init(ob, size);
 
-  la = (Light *)ob->data;
+  la = id_cast<Light *>(ob->data);
   la->type = type;
 
   if (type == LA_SUN) {
@@ -1859,7 +1893,7 @@ void OBJECT_OT_light_add(wmOperatorType *ot)
   ot->description = "Add a light object to the scene";
   ot->idname = "OBJECT_OT_light_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = WM_menu_invoke;
   ot->exec = object_light_add_exec;
   ot->poll = ED_operator_objectmode;
@@ -1868,7 +1902,7 @@ void OBJECT_OT_light_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna, "type", enum_light_type_items, 0, "Type", "");
+  ot->prop = RNA_def_enum(ot->srna, "type", rna_enum_light_type_items, 0, "Type", "");
   RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_LIGHT);
 
   add_unit_props_radius(ot);
@@ -1890,7 +1924,7 @@ struct CollectionAddInfo {
   /* The transform that should be applied to the collection, determined through operator properties
    * if set (e.g. to place the collection under the cursor), otherwise through context (e.g. 3D
    * cursor location). */
-  float loc[3], rot[3];
+  float loc[3], rot[3], scale[3];
 };
 
 static std::optional<CollectionAddInfo> collection_add_info_get_from_op(bContext *C,
@@ -1932,7 +1966,7 @@ static std::optional<CollectionAddInfo> collection_add_info_get_from_op(bContext
                        'Z',
                        add_info.loc,
                        add_info.rot,
-                       nullptr,
+                       add_info.scale,
                        nullptr,
                        &add_info.local_view_bits,
                        nullptr);
@@ -1948,7 +1982,7 @@ static std::optional<CollectionAddInfo> collection_add_info_get_from_op(bContext
   return add_info;
 }
 
-static int collection_instance_add_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus collection_instance_add_exec(bContext *C, wmOperator *op)
 {
   std::optional<CollectionAddInfo> add_info = collection_add_info_get_from_op(C, op);
   if (!add_info) {
@@ -1962,6 +1996,8 @@ static int collection_instance_add_exec(bContext *C, wmOperator *op)
                         add_info->rot,
                         false,
                         add_info->local_view_bits);
+  /* `add_type()` does not have scale argument so copy that value separately. */
+  copy_v3_v3(ob->scale, add_info->scale);
   ob->instance_collection = add_info->collection;
   ob->empty_drawsize = U.collection_instance_empty_size;
   ob->transflag |= OB_DUPLICOLLECTION;
@@ -1970,7 +2006,9 @@ static int collection_instance_add_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
-static int object_instance_add_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus object_instance_add_invoke(bContext *C,
+                                                   wmOperator *op,
+                                                   const wmEvent *event)
 {
   if (!object_add_drop_xy_is_set(op)) {
     RNA_int_set(op->ptr, "drop_x", event->xy[0]);
@@ -1992,7 +2030,7 @@ void OBJECT_OT_collection_instance_add(wmOperatorType *ot)
   ot->description = "Add a collection instance";
   ot->idname = "OBJECT_OT_collection_instance_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = object_instance_add_invoke;
   ot->exec = collection_instance_add_exec;
   ot->poll = ED_operator_objectmode;
@@ -2035,19 +2073,26 @@ void OBJECT_OT_collection_instance_add(wmOperatorType *ot)
  *
  * \{ */
 
-static int collection_drop_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus collection_drop_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  LayerCollection *active_collection = CTX_data_layer_collection(C);
+  Collection *active_collection = BKE_collection_parent_editable_find_recursive(
+      CTX_data_view_layer(C), CTX_data_collection(C));
   std::optional<CollectionAddInfo> add_info = collection_add_info_get_from_op(C, op);
   if (!add_info) {
     return OPERATOR_CANCELLED;
   }
 
   if (RNA_boolean_get(op->ptr, "use_instance")) {
-    BKE_collection_child_remove(bmain, active_collection->collection, add_info->collection);
-    DEG_id_tag_update(&active_collection->collection->id, ID_RECALC_SYNC_TO_EVAL);
-    DEG_relations_tag_update(bmain);
+    /* In case no active editable collection is found, link/append code will have added imported
+     * collections/objects to a new collection (see code in
+     * `loose_data_instantiate_ensure_active_collection`). There is no easy way to retrieve these
+     * currently from here, so just leave the data in these for now - this is not a situation that
+     * should happen in 'normal expected use-cases' anyway. */
+    if (active_collection) {
+      BKE_collection_child_remove(bmain, active_collection, add_info->collection);
+      DEG_id_tag_update(&active_collection->id, ID_RECALC_SYNC_TO_EVAL);
+    }
 
     Object *ob = add_type(C,
                           OB_EMPTY,
@@ -2060,8 +2105,9 @@ static int collection_drop_exec(bContext *C, wmOperator *op)
     ob->empty_drawsize = U.collection_instance_empty_size;
     ob->transflag |= OB_DUPLICOLLECTION;
     id_us_plus(&add_info->collection->id);
+    DEG_relations_tag_update(bmain);
   }
-  else {
+  else if (ID_IS_EDITABLE(&add_info->collection->id)) {
     ViewLayer *view_layer = CTX_data_view_layer(C);
     float delta_mat[4][4];
     unit_m4(delta_mat);
@@ -2094,7 +2140,7 @@ void OBJECT_OT_collection_external_asset_drop(wmOperatorType *ot)
   ot->description = "Add the dragged collection to the scene";
   ot->idname = "OBJECT_OT_collection_external_asset_drop";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = object_instance_add_invoke;
   ot->exec = collection_drop_exec;
   ot->poll = ED_operator_objectmode;
@@ -2107,19 +2153,18 @@ void OBJECT_OT_collection_external_asset_drop(wmOperatorType *ot)
 
   add_generic_props(ot, false);
 
-  /* IMPORTANT: Instancing option. Intentionally remembered across executions (no #PROP_SKIP_SAVE).
-   */
-  RNA_def_boolean(ot->srna,
-                  "use_instance",
-                  true,
-                  "Instance",
-                  "Add the dropped collection as collection instance");
+  prop = RNA_def_boolean(ot->srna,
+                         "use_instance",
+                         true,
+                         "Instance",
+                         "Add the dropped collection as collection instance");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
   object_add_drop_xy_props(ot);
 
   prop = RNA_def_enum(ot->srna, "collection", rna_enum_dummy_NULL_items, 0, "Collection", "");
   RNA_def_enum_funcs(prop, RNA_collection_itemf);
-  RNA_def_property_flag(prop, PropertyFlag(PROP_SKIP_SAVE | PROP_HIDDEN | PROP_ENUM_NO_TRANSLATE));
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE | PROP_HIDDEN | PROP_ENUM_NO_TRANSLATE);
   ot->prop = prop;
 }
 
@@ -2131,7 +2176,7 @@ void OBJECT_OT_collection_external_asset_drop(wmOperatorType *ot)
  * Use for dropping ID's from the outliner.
  * \{ */
 
-static int object_data_instance_add_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_data_instance_add_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   ID *id = nullptr;
@@ -2142,7 +2187,7 @@ static int object_data_instance_add_exec(bContext *C, wmOperator *op)
   PropertyRNA *prop_location = RNA_struct_find_property(op->ptr, "location");
 
   const short id_type = RNA_property_enum_get(op->ptr, prop_type);
-  id = WM_operator_properties_id_lookup_from_name_or_session_uid(bmain, op->ptr, (ID_Type)id_type);
+  id = WM_operator_properties_id_lookup_from_name_or_session_uid(bmain, op->ptr, ID_Type(id_type));
   if (id == nullptr) {
     return OPERATOR_CANCELLED;
   }
@@ -2174,7 +2219,7 @@ void OBJECT_OT_data_instance_add(wmOperatorType *ot)
   ot->description = "Add an object data instance";
   ot->idname = "OBJECT_OT_data_instance_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = object_add_drop_xy_generic_invoke;
   ot->exec = object_data_instance_add_exec;
   ot->poll = ED_operator_objectmode;
@@ -2197,7 +2242,7 @@ void OBJECT_OT_data_instance_add(wmOperatorType *ot)
 /** \name Add Speaker Operator
  * \{ */
 
-static int object_speaker_add_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_speaker_add_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
@@ -2216,7 +2261,7 @@ static int object_speaker_add_exec(bContext *C, wmOperator *op)
     AnimData *adt = BKE_animdata_ensure_id(&ob->id);
     NlaTrack *nlt = BKE_nlatrack_new_tail(&adt->nla_tracks, is_liboverride);
     BKE_nlatrack_set_active(&adt->nla_tracks, nlt);
-    NlaStrip *strip = BKE_nla_add_soundstrip(bmain, scene, static_cast<Speaker *>(ob->data));
+    NlaStrip *strip = BKE_nla_add_soundstrip(bmain, scene, id_cast<Speaker *>(ob->data));
     strip->start = scene->r.cfra;
     strip->end += strip->start;
 
@@ -2240,7 +2285,7 @@ void OBJECT_OT_speaker_add(wmOperatorType *ot)
   ot->description = "Add a speaker object to the scene";
   ot->idname = "OBJECT_OT_speaker_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = object_speaker_add_exec;
   ot->poll = ED_operator_objectmode;
 
@@ -2256,7 +2301,7 @@ void OBJECT_OT_speaker_add(wmOperatorType *ot)
 /** \name Add Curves Operator
  * \{ */
 
-static int object_curves_random_add_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_curves_random_add_exec(bContext *C, wmOperator *op)
 {
   ushort local_view_bits;
   float loc[3], rot[3];
@@ -2264,7 +2309,7 @@ static int object_curves_random_add_exec(bContext *C, wmOperator *op)
 
   Object *object = add_type(C, OB_CURVES, nullptr, loc, rot, false, local_view_bits);
 
-  Curves *curves_id = static_cast<Curves *>(object->data);
+  Curves *curves_id = id_cast<Curves *>(object->data);
   curves_id->geometry.wrap() = ed::curves::primitive_random_sphere(500, 8);
 
   return OPERATOR_FINISHED;
@@ -2277,7 +2322,7 @@ void OBJECT_OT_curves_random_add(wmOperatorType *ot)
   ot->description = "Add a curves object with random curves to the scene";
   ot->idname = "OBJECT_OT_curves_random_add";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = object_curves_random_add_exec;
   ot->poll = ED_operator_objectmode;
 
@@ -2287,7 +2332,68 @@ void OBJECT_OT_curves_random_add(wmOperatorType *ot)
   add_generic_props(ot, false);
 }
 
-static int object_curves_empty_hair_add_exec(bContext *C, wmOperator *op)
+static NodesModifierData *add_essential_asset_modifier(bContext &C,
+                                                       Object &object,
+                                                       const StringRefNull path,
+                                                       ReportList *reports)
+{
+  Scene &scene = *CTX_data_scene(&C);
+  Main &bmain = *CTX_data_main(&C);
+
+  if (ID_IS_LINKED(&object)) {
+    return nullptr;
+  }
+
+  AssetWeakReference asset_weak_ref{};
+  asset_weak_ref.asset_library_type = ASSET_LIBRARY_ESSENTIALS;
+  asset_weak_ref.relative_asset_identifier = BLI_strdup(path.c_str());
+  if (G.background) {
+    /* For testing purposes, make sure assets are loaded (this make take too long to do
+     * automatically during user interaction). */
+    asset::list::storage_fetch_blocking(asset_system::all_library_reference(), C);
+  }
+  const asset_system::AssetRepresentation *asset_representation = asset::find_asset_from_weak_ref(
+      C, asset_weak_ref, reports);
+  if (!asset_representation) {
+    return nullptr;
+  }
+  ID *asset_id = asset::asset_local_id_ensure_imported(bmain, *asset_representation);
+  if (!asset_id) {
+    return nullptr;
+  }
+  if (asset_id->id_type() != ID_NT) {
+    return nullptr;
+  }
+  bNodeTree *node_group = id_cast<bNodeTree *>(asset_id);
+  NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(
+      modifier_add(reports, &bmain, &scene, &object, BKE_id_name(*asset_id), eModifierType_Nodes));
+  nmd->node_group = node_group;
+  id_us_plus(&node_group->id);
+  nmd->flag |= NODES_MODIFIER_HIDE_DATABLOCK_SELECTOR;
+  BKE_modifier_unique_name(&object.modifiers, &nmd->modifier);
+  MOD_nodes_update_interface(bmain, &object, nmd);
+  DEG_id_tag_update(&object.id, ID_RECALC_GEOMETRY);
+  return nmd;
+}
+
+static bool has_capture_rest_geometry_modifier(const Object *object)
+{
+  for (const ModifierData &md : object->modifiers) {
+    if (md.type != eModifierType_Nodes) {
+      continue;
+    }
+    const auto &nmd = reinterpret_cast<const NodesModifierData &>(md);
+    if (!nmd.node_group) {
+      continue;
+    }
+    if (StringRef(BKE_id_name(nmd.node_group->id)) == "Capture Rest Geometry") {
+      return true;
+    }
+  }
+  return false;
+}
+
+static wmOperatorStatus object_curves_empty_hair_add_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_scene(C);
 
@@ -2301,22 +2407,48 @@ static int object_curves_empty_hair_add_exec(bContext *C, wmOperator *op)
   BKE_object_apply_mat4(curves_ob, surface_ob->object_to_world().ptr(), false, false);
 
   /* Set surface object. */
-  Curves *curves_id = static_cast<Curves *>(curves_ob->data);
+  Curves *curves_id = id_cast<Curves *>(curves_ob->data);
   curves_id->surface = surface_ob;
 
   /* Parent to surface object. */
   parent_set(op->reports, C, scene, curves_ob, surface_ob, PAR_OBJECT, false, true, nullptr);
 
   /* Decide which UV map to use for attachment. */
-  Mesh *surface_mesh = static_cast<Mesh *>(surface_ob->data);
-  const char *uv_name = CustomData_get_active_layer_name(&surface_mesh->corner_data,
-                                                         CD_PROP_FLOAT2);
-  if (uv_name != nullptr) {
-    curves_id->surface_uv_map = BLI_strdup(uv_name);
+  Mesh *surface_mesh = id_cast<Mesh *>(surface_ob->data);
+  const StringRef uv_name = surface_mesh->active_uv_map_name();
+  if (!uv_name.is_empty()) {
+    curves_id->surface_uv_map = BLI_strdupn(uv_name.data(), uv_name.size());
   }
 
-  /* Add deformation modifier. */
-  ed::curves::ensure_surface_deformation_node_exists(*C, *curves_ob);
+  if (!has_capture_rest_geometry_modifier(surface_ob)) {
+    if (!add_essential_asset_modifier(
+            *C,
+            *surface_ob,
+            "nodes/geometry_nodes_essentials.blend/NodeTree/Capture Rest Geometry",
+            op->reports))
+    {
+      if (ID_IS_LINKED(surface_ob)) {
+        BKE_reportf(op->reports,
+                    RPT_ERROR,
+                    "Can't add \"Capture Rest Geometry\" modifier to linked \"%s\" object",
+                    BKE_id_name(surface_ob->id));
+      }
+      else {
+        BKE_reportf(op->reports,
+                    RPT_ERROR,
+                    "Can't add \"Capture Rest Geometry\" modifier to \"%s\" object",
+                    BKE_id_name(surface_ob->id));
+      }
+    }
+  }
+  if (NodesModifierData *dynamics_modifier = add_essential_asset_modifier(
+          *C,
+          *curves_ob,
+          "nodes/geometry_nodes_dynamics_assets.blend/NodeTree/Hair Dynamics",
+          op->reports))
+  {
+    dynamics_modifier->modifier.flag |= eModifierFlag_PinLast;
+  }
 
   /* Make sure the surface object has a rest position attribute which is necessary for
    * deformations. */
@@ -2358,38 +2490,43 @@ void OBJECT_OT_curves_empty_hair_add(wmOperatorType *ot)
 /** \name Add Point Cloud Operator
  * \{ */
 
-static bool object_pointcloud_add_poll(bContext *C)
-{
-  if (!U.experimental.use_new_point_cloud_type) {
-    return false;
-  }
-  return ED_operator_objectmode(C);
-}
-
-static int object_pointcloud_add_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_pointcloud_add_exec(bContext *C, wmOperator *op)
 {
   ushort local_view_bits;
   float loc[3], rot[3];
   add_generic_get_opts(C, op, 'Z', loc, rot, nullptr, nullptr, &local_view_bits, nullptr);
 
   Object *object = add_type(C, OB_POINTCLOUD, nullptr, loc, rot, false, local_view_bits);
-  object->dtx |= OB_DRAWBOUNDOX; /* TODO: remove once there is actual drawing. */
+  PointCloud &pointcloud = *id_cast<PointCloud *>(object->data);
+  pointcloud.totpoint = 400;
+
+  bke::MutableAttributeAccessor attributes = pointcloud.attributes_for_write();
+  bke::SpanAttributeWriter<float3> position = attributes.ensure_for_write_only_span<float3>(
+      "position", bke::AttrDomain::Point);
+  bke::SpanAttributeWriter<float> radii = attributes.ensure_for_write_only_span<float>(
+      "radius", bke::AttrDomain::Point);
+
+  RandomNumberGenerator rng(0);
+  for (const int i : position.span.index_range()) {
+    position.span[i] = float3(rng.get_float(), rng.get_float(), rng.get_float()) * 2.0f - 1.0f;
+    radii.span[i] = 0.05f * rng.get_float();
+  }
+
+  position.finish();
+  radii.finish();
 
   return OPERATOR_FINISHED;
 }
 
-void OBJECT_OT_pointcloud_add(wmOperatorType *ot)
+void OBJECT_OT_pointcloud_random_add(wmOperatorType *ot)
 {
-  /* identifiers */
   ot->name = "Add Point Cloud";
   ot->description = "Add a point cloud object to the scene";
-  ot->idname = "OBJECT_OT_pointcloud_add";
+  ot->idname = "OBJECT_OT_pointcloud_random_add";
 
-  /* api callbacks */
   ot->exec = object_pointcloud_add_exec;
-  ot->poll = object_pointcloud_add_poll;
+  ot->poll = ED_operator_objectmode;
 
-  /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   add_generic_props(ot, false);
@@ -2430,7 +2567,7 @@ void base_free_and_unlink_no_indirect_check(Main *bmain, Scene *scene, Object *o
   BKE_scene_collections_object_remove(bmain, scene, ob, true);
 }
 
-static int object_delete_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_delete_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
@@ -2444,10 +2581,29 @@ static int object_delete_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  BKE_main_id_tag_all(bmain, LIB_TAG_DOIT, false);
+  BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
+
+  /* Cancel light probe baking when deleting a volumetric light probe. */
+  bool has_volume_lightprobe = false;
+  CTX_DATA_BEGIN (C, Object *, ob, selected_objects) {
+    if (ob->type == OB_LIGHTPROBE &&
+        id_cast<LightProbe *>(ob->data)->type == LIGHTPROBE_TYPE_VOLUME)
+    {
+      has_volume_lightprobe = true;
+      break;
+    }
+  }
+  CTX_DATA_END;
+
+  if (has_volume_lightprobe && WM_jobs_has_running(wm, scene, WM_JOB_TYPE_LIGHT_BAKE)) {
+    WM_jobs_stop_type(wm, scene, WM_JOB_TYPE_LIGHT_BAKE);
+    BKE_report(op->reports,
+               RPT_WARNING,
+               "Light probe baking canceled because a volume light probe was deleted");
+  }
 
   CTX_DATA_BEGIN (C, Object *, ob, selected_objects) {
-    if (ob->id.tag & LIB_TAG_INDIRECT) {
+    if (ob->id.tag & ID_TAG_INDIRECT) {
       /* Can this case ever happen? */
       BKE_reportf(op->reports,
                   RPT_WARNING,
@@ -2476,33 +2632,15 @@ static int object_delete_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    /* if grease pencil object, set cache as dirty */
-    if (ob->type == OB_GPENCIL_LEGACY) {
-      bGPdata *gpd = (bGPdata *)ob->data;
-      DEG_id_tag_update(&gpd->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
-    }
-
     /* Use multi tagged delete if `use_global=True`, or the object is used only in one scene. */
     if (use_global || ID_REAL_USERS(ob) <= 1) {
-      ob->id.tag |= LIB_TAG_DOIT;
+      ob->id.tag |= ID_TAG_DOIT;
       tagged_count += 1;
     }
     else {
       /* Object is used in multiple scenes. Delete the object from the current scene only. */
       base_free_and_unlink_no_indirect_check(bmain, scene, ob);
       changed_count += 1;
-
-      /* FIXME: this will also remove parent from grease pencil from other scenes. */
-      /* Remove from Grease Pencil parent */
-      LISTBASE_FOREACH (bGPdata *, gpd, &bmain->gpencils) {
-        LISTBASE_FOREACH (bGPDlayer *, gpl, &gpd->layers) {
-          if (gpl->parent != nullptr) {
-            if (gpl->parent == ob) {
-              gpl->parent = nullptr;
-            }
-          }
-        }
-      }
     }
   }
   CTX_DATA_END;
@@ -2520,12 +2658,12 @@ static int object_delete_exec(bContext *C, wmOperator *op)
   }
 
   /* delete has to handle all open scenes */
-  BKE_main_id_tag_listbase(&bmain->scenes, LIB_TAG_DOIT, true);
-  LISTBASE_FOREACH (wmWindow *, win, &wm->windows) {
-    scene = WM_window_get_active_scene(win);
+  BKE_main_id_tag_listbase(&bmain->scenes.cast<ID>(), ID_TAG_DOIT, true);
+  for (wmWindow &win : wm->windows) {
+    scene = WM_window_get_active_scene(&win);
 
-    if (scene->id.tag & LIB_TAG_DOIT) {
-      scene->id.tag &= ~LIB_TAG_DOIT;
+    if (scene->id.tag & ID_TAG_DOIT) {
+      scene->id.tag &= ~ID_TAG_DOIT;
 
       DEG_relations_tag_update(bmain);
 
@@ -2538,7 +2676,9 @@ static int object_delete_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
-static int object_delete_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
+static wmOperatorStatus object_delete_invoke(bContext *C,
+                                             wmOperator *op,
+                                             const wmEvent * /*event*/)
 {
   if (RNA_boolean_get(op->ptr, "confirm")) {
     return WM_operator_confirm_ex(C,
@@ -2546,7 +2686,7 @@ static int object_delete_invoke(bContext *C, wmOperator *op, const wmEvent * /*e
                                   IFACE_("Delete selected objects?"),
                                   nullptr,
                                   IFACE_("Delete"),
-                                  ALERT_ICON_NONE,
+                                  ui::AlertIcon::None,
                                   false);
   }
   return object_delete_exec(C, op);
@@ -2559,7 +2699,7 @@ void OBJECT_OT_delete(wmOperatorType *ot)
   ot->description = "Delete selected objects";
   ot->idname = "OBJECT_OT_delete";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = object_delete_invoke;
   ot->exec = object_delete_exec;
   ot->poll = ED_operator_objectmode;
@@ -2570,7 +2710,7 @@ void OBJECT_OT_delete(wmOperatorType *ot)
   PropertyRNA *prop;
   prop = RNA_def_boolean(
       ot->srna, "use_global", false, "Delete Globally", "Remove object from all scenes");
-  RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
+  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
   WM_operator_properties_confirm_or_exec(ot);
 }
 
@@ -2586,7 +2726,7 @@ static void copy_object_set_idnew(bContext *C)
   Main *bmain = CTX_data_main(C);
 
   CTX_DATA_BEGIN (C, Object *, ob, selected_editable_objects) {
-    BKE_libblock_relink_to_newid(bmain, &ob->id, 0);
+    BKE_libblock_relink_to_newid(bmain, &ob->id, ID_REMAP_SKIP_USER_CLEAR);
   }
   CTX_DATA_END;
 
@@ -2599,7 +2739,7 @@ static void copy_object_set_idnew(bContext *C)
        * will not always be cleared. */
       continue;
     }
-    BLI_assert((id_iter->tag & LIB_TAG_NEW) == 0);
+    BLI_assert((id_iter->tag & ID_TAG_NEW) == 0);
   }
   FOREACH_MAIN_ID_END;
 #endif
@@ -2632,21 +2772,22 @@ static void copy_object_set_idnew(bContext *C)
  * In other words, we consider each group of objects from a same item as being
  * the 'local group' where to check for parents.
  */
-static uint dupliobject_hash(const void *ptr)
-{
-  const DupliObject *dob = static_cast<const DupliObject *>(ptr);
-  uint hash = BLI_ghashutil_ptrhash(dob->ob);
+struct DupliObjectHash {
+  uint64_t operator()(const DupliObject *dob) const
+  {
+    uint hash = BLI_ghashutil_ptrhash(dob->ob);
 
-  if (dob->type == OB_DUPLICOLLECTION) {
-    for (int i = 1; (i < MAX_DUPLI_RECUR) && dob->persistent_id[i] != INT_MAX; i++) {
-      hash ^= (dob->persistent_id[i] ^ i);
+    if (dob->type == OB_DUPLICOLLECTION) {
+      for (int i = 1; (i < MAX_DUPLI_RECUR) && dob->persistent_id[i] != INT_MAX; i++) {
+        hash ^= (dob->persistent_id[i] ^ i);
+      }
     }
+    else {
+      hash ^= (dob->persistent_id[0] ^ 0);
+    }
+    return hash;
   }
-  else {
-    hash ^= (dob->persistent_id[0] ^ 0);
-  }
-  return hash;
-}
+};
 
 /**
  * \note regarding hashing dupli-objects when using OB_DUPLICOLLECTION,
@@ -2654,70 +2795,69 @@ static uint dupliobject_hash(const void *ptr)
  * since its a unique index and we only want to know if the group objects are from the same
  * dupli-group instance.
  */
-static uint dupliobject_instancer_hash(const void *ptr)
-{
-  const DupliObject *dob = static_cast<const DupliObject *>(ptr);
-  uint hash = BLI_ghashutil_inthash(dob->persistent_id[0]);
-  for (int i = 1; (i < MAX_DUPLI_RECUR) && dob->persistent_id[i] != INT_MAX; i++) {
-    hash ^= (dob->persistent_id[i] ^ i);
+struct DupliObjectInstancerHash {
+  uint64_t operator()(const DupliObject *dob) const
+  {
+    uint hash = BLI_ghashutil_inthash(dob->persistent_id[0]);
+    for (int i = 1; (i < MAX_DUPLI_RECUR) && dob->persistent_id[i] != INT_MAX; i++) {
+      hash ^= (dob->persistent_id[i] ^ i);
+    }
+    return hash;
   }
-  return hash;
-}
+};
 
 /**
- * Compare function that matches #dupliobject_hash.
+ * Compare function that matches #DupliObjectHash.
  */
-static bool dupliobject_cmp(const void *a_, const void *b_)
-{
-  const DupliObject *a = static_cast<const DupliObject *>(a_);
-  const DupliObject *b = static_cast<const DupliObject *>(b_);
+struct DupliObjectEq {
+  bool operator()(const DupliObject *a, const DupliObject *b) const
+  {
+    if (a->ob != b->ob) {
+      return false;
+    }
 
-  if (a->ob != b->ob) {
+    if (a->type != b->type) {
+      return false;
+    }
+
+    if (a->type == OB_DUPLICOLLECTION) {
+      for (int i = 1; (i < MAX_DUPLI_RECUR); i++) {
+        if (a->persistent_id[i] != b->persistent_id[i]) {
+          return false;
+        }
+        if (a->persistent_id[i] == INT_MAX) {
+          break;
+        }
+      }
+    }
+    else {
+      if (a->persistent_id[0] != b->persistent_id[0]) {
+        return false;
+      }
+    }
+
+    /* matching */
     return true;
   }
+};
 
-  if (a->type != b->type) {
-    return true;
-  }
-
-  if (a->type == OB_DUPLICOLLECTION) {
-    for (int i = 1; (i < MAX_DUPLI_RECUR); i++) {
+/* Compare function that matches DupliObjectInstancerHash. */
+struct DupliObjectInstancerEq {
+  bool operator()(const DupliObject *a, const DupliObject *b) const
+  {
+    for (int i = 0; (i < MAX_DUPLI_RECUR); i++) {
       if (a->persistent_id[i] != b->persistent_id[i]) {
-        return true;
+        return false;
       }
       if (a->persistent_id[i] == INT_MAX) {
         break;
       }
     }
+
+    /* matching */
+    return true;
   }
-  else {
-    if (a->persistent_id[0] != b->persistent_id[0]) {
-      return true;
-    }
-  }
-
-  /* matching */
-  return false;
-}
-
-/* Compare function that matches dupliobject_instancer_hash. */
-static bool dupliobject_instancer_cmp(const void *a_, const void *b_)
-{
-  const DupliObject *a = static_cast<const DupliObject *>(a_);
-  const DupliObject *b = static_cast<const DupliObject *>(b_);
-
-  for (int i = 0; (i < MAX_DUPLI_RECUR); i++) {
-    if (a->persistent_id[i] != b->persistent_id[i]) {
-      return true;
-    }
-    if (a->persistent_id[i] == INT_MAX) {
-      break;
-    }
-  }
-
-  /* matching */
-  return false;
-}
+};
 
 static void make_object_duplilist_real(bContext *C,
                                        Depsgraph *depsgraph,
@@ -2728,9 +2868,18 @@ static void make_object_duplilist_real(bContext *C,
 {
   Main *bmain = CTX_data_main(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  GHash *parent_gh = nullptr, *instancer_gh = nullptr;
+  using ParentMap =
+      Map<DupliObject *, Object *, 4, DefaultProbingStrategy, DupliObjectHash, DupliObjectEq>;
+  using InstancerMap = Map<DupliObject *,
+                           Object *,
+                           4,
+                           DefaultProbingStrategy,
+                           DupliObjectInstancerHash,
+                           DupliObjectInstancerEq>;
+  ParentMap *parent_gh = nullptr;
+  InstancerMap *instancer_gh = nullptr;
 
-  Object *object_eval = DEG_get_evaluated_object(depsgraph, base->object);
+  Object *object_eval = DEG_get_evaluated(depsgraph, base->object);
 
   if (!(base->object->transflag & OB_DUPLI) &&
       !bke::object_has_geometry_set_instances(*object_eval))
@@ -2738,26 +2887,25 @@ static void make_object_duplilist_real(bContext *C,
     return;
   }
 
-  ListBase *lb_duplis = object_duplilist(depsgraph, scene, object_eval);
+  DupliList duplilist;
+  object_duplilist(depsgraph, object_eval, nullptr, duplilist);
 
-  if (BLI_listbase_is_empty(lb_duplis)) {
-    free_object_duplilist(lb_duplis);
+  if (duplilist.is_empty()) {
     return;
   }
 
-  GHash *dupli_gh = BLI_ghash_ptr_new(__func__);
+  Map<const DupliObject *, Object *> dupli_map;
   if (use_hierarchy) {
-    parent_gh = BLI_ghash_new(dupliobject_hash, dupliobject_cmp, __func__);
+    parent_gh = MEM_new<ParentMap>(__func__);
 
     if (use_base_parent) {
-      instancer_gh = BLI_ghash_new(
-          dupliobject_instancer_hash, dupliobject_instancer_cmp, __func__);
+      instancer_gh = MEM_new<InstancerMap>(__func__);
     }
   }
 
-  LISTBASE_FOREACH (DupliObject *, dob, lb_duplis) {
-    Object *ob_src = DEG_get_original_object(dob->ob);
-    Object *ob_dst = static_cast<Object *>(ID_NEW_SET(ob_src, BKE_id_copy(bmain, &ob_src->id)));
+  for (DupliObject &dob : duplilist) {
+    Object *ob_src = DEG_get_original(dob.ob);
+    Object *ob_dst = id_cast<Object *>(ID_NEW_SET(ob_src, BKE_id_copy(bmain, &ob_src->id)));
     id_us_min(&ob_dst->id);
 
     /* font duplis can have a totcol without material, we get them from parent
@@ -2768,7 +2916,7 @@ static void make_object_duplilist_real(bContext *C,
     }
 
     BKE_collection_object_add_from(bmain, scene, base->object, ob_dst);
-    BKE_view_layer_synced_ensure(scene, view_layer);
+    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
     Base *base_dst = BKE_view_layer_base_find(view_layer, ob_dst);
     BLI_assert(base_dst != nullptr);
 
@@ -2788,34 +2936,30 @@ static void make_object_duplilist_real(bContext *C,
     ob_dst->transflag &= ~OB_DUPLI;
     /* Remove instantiated collection, it's annoying to keep it here
      * (and get potentially a lot of usages of it then...). */
-    id_us_min((ID *)ob_dst->instance_collection);
+    id_us_min(id_cast<ID *>(ob_dst->instance_collection));
     ob_dst->instance_collection = nullptr;
 
-    copy_m4_m4(ob_dst->runtime->object_to_world.ptr(), dob->mat);
+    copy_m4_m4(ob_dst->runtime->object_to_world.ptr(), dob.mat);
     BKE_object_apply_mat4(ob_dst, ob_dst->object_to_world().ptr(), false, false);
 
-    BLI_ghash_insert(dupli_gh, dob, ob_dst);
+    dupli_map.add(&dob, ob_dst);
+
     if (parent_gh) {
-      void **val;
       /* Due to nature of hash/comparison of this ghash, a lot of duplis may be considered as
        * 'the same', this avoids trying to insert same key several time and
        * raise asserts in debug builds... */
-      if (!BLI_ghash_ensure_p(parent_gh, dob, &val)) {
-        *val = ob_dst;
-      }
+      parent_gh->add(&dob, ob_dst);
 
       if (is_dupli_instancer && instancer_gh) {
         /* Same as above, we may have several 'hits'. */
-        if (!BLI_ghash_ensure_p(instancer_gh, dob, &val)) {
-          *val = ob_dst;
-        }
+        instancer_gh->add(&dob, ob_dst);
       }
     }
   }
 
-  LISTBASE_FOREACH (DupliObject *, dob, lb_duplis) {
-    Object *ob_src = dob->ob;
-    Object *ob_dst = static_cast<Object *>(BLI_ghash_lookup(dupli_gh, dob));
+  for (DupliObject &dob : duplilist) {
+    Object *ob_src = dob.ob;
+    Object *ob_dst = dupli_map.lookup(&dob);
 
     /* Remap new object to itself, and clear again newid pointer of orig object. */
     BKE_libblock_relink_to_newid(bmain, &ob_dst->id, 0);
@@ -2833,22 +2977,22 @@ static void make_object_duplilist_real(bContext *C,
          * they won't be read, this is simply for a hash lookup. */
         DupliObject dob_key;
         dob_key.ob = ob_src_par;
-        dob_key.type = dob->type;
-        if (dob->type == OB_DUPLICOLLECTION) {
+        dob_key.type = dob.type;
+        if (dob.type == OB_DUPLICOLLECTION) {
           memcpy(&dob_key.persistent_id[1],
-                 &dob->persistent_id[1],
-                 sizeof(dob->persistent_id[1]) * (MAX_DUPLI_RECUR - 1));
+                 &dob.persistent_id[1],
+                 sizeof(dob.persistent_id[1]) * (MAX_DUPLI_RECUR - 1));
         }
         else {
-          dob_key.persistent_id[0] = dob->persistent_id[0];
+          dob_key.persistent_id[0] = dob.persistent_id[0];
         }
-        ob_dst_par = static_cast<Object *>(BLI_ghash_lookup(parent_gh, &dob_key));
+        ob_dst_par = parent_gh->lookup_default(&dob_key, nullptr);
       }
 
       if (ob_dst_par) {
         /* allow for all possible parent types */
         ob_dst->partype = ob_src->partype;
-        STRNCPY(ob_dst->parsubstr, ob_src->parsubstr);
+        STRNCPY_UTF8(ob_dst->parsubstr, ob_src->parsubstr);
         ob_dst->par1 = ob_src->par1;
         ob_dst->par2 = ob_src->par2;
         ob_dst->par3 = ob_src->par3;
@@ -2869,9 +3013,9 @@ static void make_object_duplilist_real(bContext *C,
          * ignoring the first item.
          * We only check on persistent_id here, since we have no idea what object it might be. */
         memcpy(&dob_key.persistent_id[0],
-               &dob->persistent_id[1],
+               &dob.persistent_id[1],
                sizeof(dob_key.persistent_id[0]) * (MAX_DUPLI_RECUR - 1));
-        ob_dst_par = static_cast<Object *>(BLI_ghash_lookup(instancer_gh, &dob_key));
+        ob_dst_par = instancer_gh->lookup_default(&dob_key, nullptr);
       }
 
       if (ob_dst_par == nullptr) {
@@ -2887,7 +3031,7 @@ static void make_object_duplilist_real(bContext *C,
     if (ob_dst->parent) {
       /* NOTE: this may be the parent of other objects, but it should
        * still work out ok */
-      BKE_object_apply_mat4(ob_dst, dob->mat, false, true);
+      BKE_object_apply_mat4(ob_dst, dob.mat, false, true);
 
       /* to set ob_dst->orig and in case there's any other discrepancies */
       DEG_id_tag_update(&ob_dst->id, ID_RECALC_TRANSFORM);
@@ -2901,15 +3045,8 @@ static void make_object_duplilist_real(bContext *C,
   base_select(base, BA_DESELECT);
   DEG_id_tag_update(&base->object->id, ID_RECALC_SELECT);
 
-  BLI_ghash_free(dupli_gh, nullptr, nullptr);
-  if (parent_gh) {
-    BLI_ghash_free(parent_gh, nullptr, nullptr);
-  }
-  if (instancer_gh) {
-    BLI_ghash_free(instancer_gh, nullptr, nullptr);
-  }
-
-  free_object_duplilist(lb_duplis);
+  MEM_delete(parent_gh);
+  MEM_delete(instancer_gh);
 
   BKE_main_id_newptr_and_tag_clear(bmain);
 
@@ -2917,7 +3054,7 @@ static void make_object_duplilist_real(bContext *C,
   DEG_id_tag_update(&base->object->id, ID_RECALC_SYNC_TO_EVAL);
 }
 
-static int object_duplicates_make_real_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_duplicates_make_real_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
@@ -2951,7 +3088,7 @@ void OBJECT_OT_duplicates_make_real(wmOperatorType *ot)
   ot->description = "Make instanced objects attached to this object real";
   ot->idname = "OBJECT_OT_duplicates_make_real";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = object_duplicates_make_real_exec;
 
   ot->poll = ED_operator_objectmode;
@@ -2959,11 +3096,12 @@ void OBJECT_OT_duplicates_make_real(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "use_base_parent",
-                  false,
-                  "Parent",
-                  "Parent newly created objects to the original instancer");
+  ot->prop = RNA_def_boolean(ot->srna,
+                             "use_base_parent",
+                             false,
+                             "Parent",
+                             "Parent newly created objects to the original instancer");
+  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
   RNA_def_boolean(
       ot->srna, "use_hierarchy", false, "Keep Hierarchy", "Maintain parent child relationships");
 }
@@ -2984,38 +3122,50 @@ static const EnumPropertyItem convert_target_items[] = {
      "MESH",
      ICON_OUTLINER_OB_MESH,
      "Mesh",
-#ifdef WITH_POINT_CLOUD
      "Mesh from Curve, Surface, Metaball, Text, or Point Cloud objects"},
-#else
-     "Mesh from Curve, Surface, Metaball, or Text objects"},
-#endif
-    {OB_GPENCIL_LEGACY,
-     "GPENCIL",
-     ICON_OUTLINER_OB_GREASEPENCIL,
-     "Grease Pencil",
-     "Grease Pencil from Curve or Mesh objects"},
-#ifdef WITH_POINT_CLOUD
     {OB_POINTCLOUD,
      "POINTCLOUD",
      ICON_OUTLINER_OB_POINTCLOUD,
      "Point Cloud",
      "Point Cloud from Mesh objects"},
-#endif
     {OB_CURVES, "CURVES", ICON_OUTLINER_OB_CURVES, "Curves", "Curves from evaluated curve data"},
-#ifdef WITH_GREASE_PENCIL_V3
     {OB_GREASE_PENCIL,
      "GREASEPENCIL",
      ICON_OUTLINER_OB_GREASEPENCIL,
-     "Grease Pencil v3",
-     "Grease Pencil v3 from Grease Pencil"},
-#endif
+     "Grease Pencil",
+     "Grease Pencil from Curve or Mesh objects"},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
+static const EnumPropertyItem *convert_target_itemf(bContext *C,
+                                                    PointerRNA * /*ptr*/,
+                                                    PropertyRNA * /*prop*/,
+                                                    bool *r_free)
+{
+  if (!C) { /* needed for docs */
+    return convert_target_items;
+  }
+
+  EnumPropertyItem *item = nullptr;
+  int totitem = 0;
+
+  RNA_enum_items_add_value(&item, &totitem, convert_target_items, OB_MESH);
+  RNA_enum_items_add_value(&item, &totitem, convert_target_items, OB_CURVES_LEGACY);
+  RNA_enum_items_add_value(&item, &totitem, convert_target_items, OB_CURVES);
+  RNA_enum_items_add_value(&item, &totitem, convert_target_items, OB_POINTCLOUD);
+  RNA_enum_items_add_value(&item, &totitem, convert_target_items, OB_GREASE_PENCIL);
+
+  RNA_enum_item_end(&item, &totitem);
+
+  *r_free = true;
+
+  return item;
+}
+
 static void object_data_convert_curve_to_mesh(Main *bmain, Depsgraph *depsgraph, Object *ob)
 {
-  Object *object_eval = DEG_get_evaluated_object(depsgraph, ob);
-  Curve *curve = static_cast<Curve *>(ob->data);
+  Object *object_eval = DEG_get_evaluated(depsgraph, ob);
+  Curve *curve = id_cast<Curve *>(ob->data);
 
   Mesh *mesh = BKE_mesh_new_from_object_to_bmain(bmain, depsgraph, object_eval, true);
   if (mesh == nullptr) {
@@ -3024,8 +3174,11 @@ static void object_data_convert_curve_to_mesh(Main *bmain, Depsgraph *depsgraph,
   }
 
   BKE_object_free_modifiers(ob, 0);
+
+  bke::mesh_ensure_active_uv_map(*mesh);
+
   /* Replace curve used by the object itself. */
-  ob->data = mesh;
+  ob->data = id_cast<ID *>(mesh);
   ob->type = OB_MESH;
   id_us_min(&curve->id);
   id_us_plus(&mesh->id);
@@ -3034,31 +3187,36 @@ static void object_data_convert_curve_to_mesh(Main *bmain, Depsgraph *depsgraph,
    * - It's possible to have multiple curve objects selected which are sharing the same curve
    *   data-block. We don't want mesh to be created for every of those objects.
    * - This is how conversion worked for a long time. */
-  LISTBASE_FOREACH (Object *, other_object, &bmain->objects) {
-    if (other_object->data == curve) {
-      other_object->type = OB_MESH;
+  for (Object &other_object : bmain->objects) {
+    if (other_object.data == id_cast<ID *>(curve)) {
+      other_object.type = OB_MESH;
 
-      id_us_min((ID *)other_object->data);
-      other_object->data = ob->data;
-      id_us_plus((ID *)other_object->data);
+      id_us_min(other_object.data);
+      other_object.data = ob->data;
+      id_us_plus(other_object.data);
     }
   }
 }
 
 static bool object_convert_poll(bContext *C)
 {
+  const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  Base *base_act = CTX_data_active_base(C);
-  Object *obact = base_act ? base_act->object : nullptr;
-
-  if (obact == nullptr || obact->data == nullptr || ID_IS_LINKED(obact) ||
-      ID_IS_OVERRIDE_LIBRARY(obact) || ID_IS_OVERRIDE_LIBRARY(obact->data))
-  {
+  if (!ID_IS_EDITABLE(scene)) {
+    return false;
+  }
+  ViewLayer *view_layer = CTX_data_view_layer(C);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  /* Don't use `active_object` in the context, it's important this value
+   * is from the view-layer as it's used to check if Blender is in object mode. */
+  Object *obact = BKE_view_layer_active_object_get(view_layer);
+  if (obact && obact->mode != OB_MODE_OBJECT) {
     return false;
   }
 
-  return (!ID_IS_LINKED(scene) && (BKE_object_is_in_editmode(obact) == false) &&
-          (base_act->flag & BASE_SELECTED));
+  /* Note that `obact` may not be editable,
+   * only check the active object to ensure Blender is in object mode. */
+  return true;
 }
 
 /* Helper for object_convert_exec */
@@ -3069,12 +3227,12 @@ static Base *duplibase_for_convert(
     ob = base->object;
   }
 
-  Object *obn = (Object *)BKE_id_copy(bmain, &ob->id);
+  Object *obn = id_cast<Object *>(BKE_id_copy(bmain, &ob->id));
   id_us_min(&obn->id);
   DEG_id_tag_update(&obn->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION);
   BKE_collection_object_add_from(bmain, scene, ob, obn);
 
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   Base *basen = BKE_view_layer_base_find(view_layer, obn);
   base_select(basen, BA_SELECT);
   base_select(base, BA_DESELECT);
@@ -3085,7 +3243,7 @@ static Base *duplibase_for_convert(
    * (this is weak, but other solution (to change name of `obn`) is even worse IMHO).
    * See #65996. */
   const bool is_meta_ball = (obn->type == OB_MBALL);
-  void *obdata = obn->data;
+  ID *obdata = obn->data;
   if (is_meta_ball) {
     obn->type = OB_EMPTY;
     obn->data = nullptr;
@@ -3113,28 +3271,1360 @@ static Base *duplibase_for_convert(
   return basen;
 }
 
-static int object_convert_exec(bContext *C, wmOperator *op)
+struct ObjectConversionInfo {
+  Main *bmain;
+  Depsgraph *depsgraph;
+  Scene *scene;
+  ViewLayer *view_layer;
+  /**
+   * Note that this is not used for conversion operation,
+   * only to ensure the active-object doesn't change from a user perspective.
+   */
+  Object *obact;
+  bool keep_original;
+  bool do_merge_customdata;
+  PointerRNA *op_props;
+  ReportList *reports;
+};
+
+static Object *get_object_for_conversion(Base &base, ObjectConversionInfo &info, Base **r_new_base)
+{
+  if (info.keep_original) {
+    *r_new_base = duplibase_for_convert(
+        info.bmain, info.depsgraph, info.scene, info.view_layer, &base, nullptr);
+    Object *newob = (*r_new_base)->object;
+
+    /* Decrement original object data usage count. */
+    ID *original_object_data = newob->data;
+    id_us_min(original_object_data);
+
+    /* Make a copy of the object data. */
+    newob->data = BKE_id_copy(info.bmain, original_object_data);
+
+    return newob;
+  }
+  *r_new_base = nullptr;
+  return base.object;
+}
+
+static Object *convert_curves_component_to_curves(Base &base,
+                                                  ObjectConversionInfo &info,
+                                                  Base **r_new_base)
+{
+  Object *ob = base.object;
+  Object *newob = nullptr;
+  ob->flag |= OB_DONE;
+
+  Object *ob_eval = DEG_get_evaluated(info.depsgraph, ob);
+  bke::GeometrySet geometry;
+  if (ob_eval->runtime->geometry_set_eval != nullptr) {
+    geometry = *ob_eval->runtime->geometry_set_eval;
+  }
+
+  if (geometry.has_curves()) {
+    newob = get_object_for_conversion(base, info, r_new_base);
+
+    const Curves *curves_eval = geometry.get_curves();
+    Curves *new_curves = BKE_id_new<Curves>(info.bmain, newob->id.name + 2);
+
+    newob->data = id_cast<ID *>(new_curves);
+    newob->type = OB_CURVES;
+
+    new_curves->geometry.wrap() = curves_eval->geometry.wrap();
+    new_curves->geometry.wrap().attributes_for_write().remove_anonymous();
+    BKE_object_material_from_eval_data(info.bmain, newob, &curves_eval->id);
+
+    BKE_object_free_derived_caches(newob);
+    BKE_object_free_modifiers(newob, 0);
+  }
+  else {
+    BKE_reportf(info.reports,
+                RPT_WARNING,
+                "Object '%s' has no evaluated Curve or Grease Pencil data",
+                ob->id.name + 2);
+  }
+
+  return newob;
+}
+
+static Object *convert_pointcloud_component_to_pointcloud(Base &base,
+                                                          ObjectConversionInfo &info,
+                                                          Base **r_new_base)
+{
+  Object *ob = base.object;
+  Object *newob = nullptr;
+  ob->flag |= OB_DONE;
+
+  Object *ob_eval = DEG_get_evaluated(info.depsgraph, ob);
+  bke::GeometrySet geometry;
+  if (ob_eval->runtime->geometry_set_eval != nullptr) {
+    geometry = *ob_eval->runtime->geometry_set_eval;
+  }
+
+  if (geometry.has_pointcloud()) {
+    newob = get_object_for_conversion(base, info, r_new_base);
+
+    const PointCloud *pointcloud_eval = geometry.get_pointcloud();
+    PointCloud *new_pointcloud = BKE_id_new<PointCloud>(info.bmain, newob->id.name + 2);
+
+    newob->data = id_cast<ID *>(new_pointcloud);
+    newob->type = OB_POINTCLOUD;
+
+    BKE_pointcloud_nomain_to_pointcloud(BKE_pointcloud_copy_for_eval(pointcloud_eval),
+                                        new_pointcloud);
+
+    new_pointcloud->attributes_for_write().remove_anonymous();
+
+    BKE_object_free_derived_caches(newob);
+    BKE_object_free_modifiers(newob, 0);
+  }
+  else {
+    BKE_reportf(info.reports,
+                RPT_WARNING,
+                "Object '%s' has no evaluated Point Cloud data",
+                ob->id.name + 2);
+  }
+
+  return newob;
+}
+
+static Object *convert_mesh_component_to_mesh(Base &base,
+                                              ObjectConversionInfo &info,
+                                              Base **r_new_base)
+{
+  Object *ob = base.object;
+  Object *newob = nullptr;
+  ob->flag |= OB_DONE;
+
+  Object *ob_eval = DEG_get_evaluated(info.depsgraph, ob);
+  bke::GeometrySet geometry;
+  if (ob_eval->runtime->geometry_set_eval != nullptr) {
+    geometry = *ob_eval->runtime->geometry_set_eval;
+  }
+
+  if (geometry.has_mesh()) {
+    newob = get_object_for_conversion(base, info, r_new_base);
+
+    const Mesh *mesh_eval = geometry.get_mesh();
+    Mesh *new_mesh = BKE_id_new<Mesh>(info.bmain, newob->id.name + 2);
+
+    newob->data = id_cast<ID *>(new_mesh);
+    newob->type = OB_MESH;
+
+    BKE_mesh_nomain_to_mesh(BKE_mesh_copy_for_eval(*mesh_eval), new_mesh, newob);
+    new_mesh->attributes_for_write().remove_anonymous();
+
+    BKE_object_material_from_eval_data(info.bmain, newob, &mesh_eval->id);
+
+    BKE_object_free_derived_caches(newob);
+    BKE_object_free_modifiers(newob, 0);
+  }
+  else {
+    BKE_reportf(
+        info.reports, RPT_WARNING, "Object '%s' has no evaluated Mesh data", ob->id.name + 2);
+  }
+
+  return newob;
+}
+
+static Object *convert_grease_pencil_component_to_grease_pencil(Base &base,
+                                                                ObjectConversionInfo &info,
+                                                                Base **r_new_base)
+{
+  Object *ob = base.object;
+  Object *newob = nullptr;
+  ob->flag |= OB_DONE;
+
+  Object *ob_eval = DEG_get_evaluated(info.depsgraph, ob);
+  bke::GeometrySet geometry;
+  if (ob_eval->runtime->geometry_set_eval != nullptr) {
+    geometry = *ob_eval->runtime->geometry_set_eval;
+  }
+
+  if (geometry.has_grease_pencil()) {
+    newob = get_object_for_conversion(base, info, r_new_base);
+
+    const GreasePencil *grease_pencil_eval = geometry.get_grease_pencil();
+    GreasePencil *new_grease_pencil = BKE_id_new<GreasePencil>(info.bmain, newob->id.name + 2);
+
+    newob->data = id_cast<ID *>(new_grease_pencil);
+    newob->type = OB_GREASE_PENCIL;
+
+    BKE_grease_pencil_nomain_to_grease_pencil(BKE_grease_pencil_copy_for_eval(grease_pencil_eval),
+                                              new_grease_pencil);
+
+    new_grease_pencil->attributes_for_write().remove_anonymous();
+
+    BKE_object_material_from_eval_data(info.bmain, newob, &grease_pencil_eval->id);
+
+    BKE_object_free_derived_caches(newob);
+    BKE_object_free_modifiers(newob, 0);
+  }
+  else {
+    BKE_reportf(info.reports,
+                RPT_WARNING,
+                "Object '%s' has no evaluated Grease Pencil data",
+                ob->id.name + 2);
+  }
+
+  return newob;
+}
+
+static Object *convert_empty(Base &base,
+                             const ObjectType target,
+                             ObjectConversionInfo &info,
+                             Base **r_new_base)
+{
+  switch (target) {
+    case OB_CURVES:
+      return convert_curves_component_to_curves(base, info, r_new_base);
+    case OB_POINTCLOUD:
+      return convert_pointcloud_component_to_pointcloud(base, info, r_new_base);
+    case OB_MESH:
+      return convert_mesh_component_to_mesh(base, info, r_new_base);
+    case OB_GREASE_PENCIL:
+      return convert_grease_pencil_component_to_grease_pencil(base, info, r_new_base);
+    default:
+      return nullptr;
+  }
+}
+
+static Object *convert_mesh_to_curves_legacy(Base &base,
+                                             ObjectConversionInfo &info,
+                                             Base **r_new_base)
+{
+  Object *ob = base.object;
+  ob->flag |= OB_DONE;
+  Object *newob = get_object_for_conversion(base, info, r_new_base);
+
+  BKE_mesh_to_curve(info.bmain, info.depsgraph, info.scene, newob);
+
+  if (newob->type == OB_CURVES_LEGACY) {
+    BKE_object_free_modifiers(newob, 0); /* after derivedmesh calls! */
+    if (newob->rigidbody_object != nullptr) {
+      ED_rigidbody_object_remove(info.bmain, info.scene, newob);
+    }
+  }
+
+  return newob;
+}
+
+static Object *convert_grease_pencil_component_to_curves(Base &base,
+                                                         ObjectConversionInfo &info,
+                                                         Base **r_new_base)
+{
+  Object *ob = base.object, *newob = nullptr;
+  ob->flag |= OB_DONE;
+
+  Object *ob_eval = DEG_get_evaluated(info.depsgraph, ob);
+  bke::GeometrySet geometry;
+  if (ob_eval->runtime->geometry_set_eval != nullptr) {
+    geometry = *ob_eval->runtime->geometry_set_eval;
+  }
+
+  if (geometry.has_grease_pencil()) {
+    newob = get_object_for_conversion(base, info, r_new_base);
+
+    Curves *new_curves = BKE_id_new<Curves>(info.bmain, newob->id.name + 2);
+    newob->data = id_cast<ID *>(new_curves);
+    newob->type = OB_CURVES;
+
+    if (const Curves *curves_eval = geometry.get_curves()) {
+      new_curves->geometry.wrap() = curves_eval->geometry.wrap();
+      BKE_object_material_from_eval_data(info.bmain, newob, &curves_eval->id);
+    }
+    else if (const GreasePencil *grease_pencil = geometry.get_grease_pencil()) {
+      const Vector<ed::greasepencil::DrawingInfo> drawings =
+          ed::greasepencil::retrieve_visible_drawings(*info.scene, *grease_pencil, false);
+      if (drawings.size() > 0) {
+        Array<bke::GeometrySet> geometries(drawings.size());
+        for (const int i : drawings.index_range()) {
+          Curves *curves_id = BKE_id_new_nomain<Curves>(nullptr);
+          curves_id->geometry.wrap() = drawings[i].drawing.strokes();
+          geometries[i] = bke::GeometrySet::from_curves(curves_id);
+        }
+        bke::GeometrySet joined_curves = geometry::join_geometries(geometries, {});
+
+        new_curves->geometry.wrap() = joined_curves.get_curves()->geometry.wrap();
+        new_curves->geometry.wrap().tag_topology_changed();
+        BKE_object_material_from_eval_data(info.bmain, newob, &joined_curves.get_curves()->id);
+      }
+    }
+
+    BKE_object_free_derived_caches(newob);
+    BKE_object_free_modifiers(newob, 0);
+  }
+  else {
+    BKE_reportf(info.reports,
+                RPT_WARNING,
+                "Object '%s' has no evaluated Curve or Grease Pencil data",
+                ob->id.name + 2);
+  }
+
+  return newob;
+}
+
+static Object *convert_mesh_to_curves(Base &base, ObjectConversionInfo &info, Base **r_new_base)
+{
+  Object *newob = convert_curves_component_to_curves(base, info, r_new_base);
+  if (newob) {
+    return newob;
+  }
+  return convert_grease_pencil_component_to_curves(base, info, r_new_base);
+}
+
+static Object *convert_mesh_to_pointcloud(Base &base,
+                                          ObjectConversionInfo &info,
+                                          Base **r_new_base)
+{
+  Object *ob = base.object;
+  ob->flag |= OB_DONE;
+  Object *newob = get_object_for_conversion(base, info, r_new_base);
+
+  BKE_mesh_to_pointcloud(info.bmain, info.depsgraph, info.scene, newob);
+
+  if (newob->type == OB_POINTCLOUD) {
+    BKE_object_free_modifiers(newob, 0); /* after derivedmesh calls! */
+    ED_rigidbody_object_remove(info.bmain, info.scene, newob);
+  }
+
+  return newob;
+}
+
+static Object *convert_mesh_to_mesh(Base &base, ObjectConversionInfo &info, Base **r_new_base)
+{
+  Object *ob = base.object;
+  ob->flag |= OB_DONE;
+  Object *newob = get_object_for_conversion(base, info, r_new_base);
+
+  /* make new mesh data from the original copy */
+  /* NOTE: get the mesh from the original, not from the copy in some
+   * cases this doesn't give correct results (when MDEF is used for eg)
+   */
+  const Object *ob_eval = DEG_get_evaluated(info.depsgraph, ob);
+  const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
+  Mesh *new_mesh = mesh_eval ? BKE_mesh_copy_for_eval(*mesh_eval) :
+                               BKE_mesh_new_nomain(0, 0, 0, 0);
+  BKE_mesh_wrapper_ensure_mdata(new_mesh);
+
+  BKE_object_material_from_eval_data(info.bmain, newob, &new_mesh->id);
+  /* Anonymous attributes shouldn't be available on the applied geometry. */
+  new_mesh->attributes_for_write().remove_anonymous();
+  if (info.do_merge_customdata) {
+    BKE_mesh_merge_customdata_for_apply_modifier(new_mesh);
+  }
+
+  Mesh *ob_data_mesh = id_cast<Mesh *>(newob->data);
+
+  if (ob_data_mesh->key) {
+    /* NOTE(@ideasman42): Clearing the shape-key is needed when the
+     * number of vertices remains unchanged. Otherwise using this operator
+     * to "Apply Visual Geometry" will evaluate using the existing shape-key
+     * which doesn't have the "evaluated" coordinates from `new_mesh`.
+     * See #128839 for details.
+     *
+     * While shape-keys could be supported, this is more of a feature to consider.
+     * As there is already a `MESH_OT_blend_from_shape` operator,
+     * it's not clear this is especially useful or needed. */
+    if (!CustomData_has_layer(&new_mesh->vert_data, CD_SHAPEKEY)) {
+      id_us_min(&ob_data_mesh->key->id);
+      ob_data_mesh->key = nullptr;
+    }
+  }
+  BKE_mesh_nomain_to_mesh(new_mesh, ob_data_mesh, newob);
+
+  bke::mesh_ensure_active_uv_map(*ob_data_mesh);
+
+  BKE_object_free_modifiers(newob, 0); /* after derivedmesh calls! */
+
+  if (!info.keep_original) {
+    DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION);
+  }
+
+  return newob;
+}
+
+static int mesh_to_grease_pencil_add_material(Main &bmain,
+                                              Object &ob_grease_pencil,
+                                              const StringRefNull name,
+                                              const std::optional<float4> &stroke_color,
+                                              const std::optional<float4> &fill_color)
+{
+  int index;
+  Material *ma = BKE_grease_pencil_object_material_ensure_by_name(
+      &bmain, &ob_grease_pencil, DATA_(name.c_str()), &index);
+
+  if (stroke_color.has_value()) {
+    copy_v4_v4(ma->gp_style->stroke_rgba, stroke_color.value());
+  }
+  else {
+    copy_v4_v4(ma->gp_style->stroke_rgba, float4(0.0f));
+  }
+
+  if (fill_color.has_value()) {
+    copy_v4_v4(ma->gp_style->fill_rgba, fill_color.value());
+  }
+  else {
+    copy_v4_v4(ma->gp_style->fill_rgba, float4(0.0f));
+  }
+
+  return index;
+}
+
+class FillColorRecord {
+ public:
+  float4 color;
+  StringRefNull name;
+  bool operator==(const FillColorRecord &other) const
+  {
+    return other.color == color && other.name == name;
+  }
+  uint64_t hash() const
+  {
+    return hash_string(name);
+  }
+};
+
+static VectorSet<FillColorRecord> mesh_to_grease_pencil_get_material_list(
+    Object &ob_mesh, const Mesh &mesh, Array<int> &material_remap)
+{
+  const short num_materials = mesh.totcol;
+  const FillColorRecord empty_fill = {float4(1.0f), DATA_("Empty Fill")};
+
+  /* This function will only be called when we want to create fills out of mesh faces, so always
+   * ensure that fills would have at least one material to be assigned to. */
+  if (num_materials == 0) {
+    VectorSet<FillColorRecord> fill_colors;
+    fill_colors.add(empty_fill);
+    material_remap.reinitialize(1);
+    material_remap[0] = 0;
+    return fill_colors;
+  }
+
+  VectorSet<FillColorRecord> fill_colors;
+
+  material_remap.reinitialize(num_materials);
+
+  for (const int material_i : IndexRange(num_materials)) {
+    const Material *mesh_material = BKE_object_material_get(&ob_mesh, material_i + 1);
+    if (!mesh_material) {
+      material_remap[material_i] = fill_colors.index_of_or_add(empty_fill);
+      continue;
+    }
+    const float4 fill_color = float4(
+        mesh_material->r, mesh_material->g, mesh_material->b, mesh_material->a);
+    const StringRefNull material_name = BKE_id_name(mesh_material->id);
+    const FillColorRecord record = {fill_color, material_name};
+    material_remap[material_i] = fill_colors.index_of_or_add(record);
+  }
+
+  return fill_colors;
+}
+static void mesh_data_to_grease_pencil(const Mesh &mesh_eval,
+                                       GreasePencil &grease_pencil,
+                                       const int current_frame,
+                                       const bool generate_faces,
+                                       const float stroke_radius,
+                                       const float offset,
+                                       const Array<int> &material_remap)
+{
+  using namespace bke::greasepencil;
+
+  if (mesh_eval.edges_num <= 0) {
+    return;
+  }
+
+  Layer &layer_line = grease_pencil.add_layer(DATA_("Lines"));
+  Drawing *drawing_line = grease_pencil.insert_frame(layer_line, current_frame);
+
+  const Span<float3> mesh_positions = mesh_eval.vert_positions();
+  const OffsetIndices<int> faces = mesh_eval.faces();
+  Span<int> faces_span = faces.data();
+  const Span<int> corner_verts = mesh_eval.corner_verts();
+
+  if (generate_faces && !faces.is_empty()) {
+    Layer &layer_fill = grease_pencil.add_layer(DATA_("Fills"));
+    Drawing *drawing_fill = grease_pencil.insert_frame(layer_fill, current_frame);
+    const int fills_num = faces.size();
+    const int fills_points_num = corner_verts.size();
+
+    drawing_fill->strokes_for_write().resize(fills_points_num, fills_num);
+    bke::CurvesGeometry &curves = drawing_fill->strokes_for_write();
+    bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
+    MutableSpan<float3> positions = curves.positions_for_write();
+    MutableSpan<int> offsets = curves.offsets_for_write();
+
+    curves.fill_curve_types(CURVE_TYPE_POLY);
+    array_utils::gather(mesh_positions, corner_verts, positions);
+    array_utils::copy(faces_span, offsets);
+    attributes.add<bool>("cyclic", bke::AttrDomain::Curve, bke::AttributeInitValue(true));
+
+    const bke::AttributeAccessor mesh_attributes = mesh_eval.attributes();
+    VArray<int> mesh_materials = *mesh_attributes.lookup_or_default(
+        "material_index", bke::AttrDomain::Face, 0);
+    bke::SpanAttributeWriter<int> material_indices = attributes.ensure_for_write_only_span<int>(
+        "material_index", bke::AttrDomain::Curve);
+    threading::parallel_for(curves.curves_range(), 2048, [&](const IndexRange range) {
+      for (const int i : range) {
+        /* Increase material index by 1 to accommodate the stroke material. */
+        material_indices.span[i] = material_remap[mesh_materials[i]] + 1;
+      }
+    });
+    material_indices.finish();
+
+    bke::SpanAttributeWriter<int> fill_ids = attributes.ensure_for_write_only_span<int>(
+        "fill_id", bke::AttrDomain::Curve);
+    threading::parallel_for(curves.curves_range(), 2048, [&](const IndexRange range) {
+      for (const int i : range) {
+        const int fill_id = i + 1;
+        fill_ids.span[i] = fill_id;
+      }
+    });
+    fill_ids.finish();
+
+    bke::SpanAttributeWriter<bool> hide_stroke = attributes.ensure_for_write_span<bool>(
+        "hide_stroke", bke::AttrDomain::Curve, bke::AttributeInitValue(true));
+    hide_stroke.finish();
+
+    bke::gather_attributes(mesh_attributes,
+                           bke::AttrDomain::Point,
+                           bke::AttrDomain::Point,
+                           bke::attribute_filter_from_skip_ref({"position"}),
+                           corner_verts,
+                           attributes);
+  }
+
+  Mesh *mesh_copied = BKE_mesh_copy_for_eval(mesh_eval);
+  const Span<float3> normals = mesh_copied->vert_normals();
+
+  std::string normals_attribute_name = BKE_attribute_calc_unique_name(
+      AttributeOwner::from_id(&mesh_copied->id), "vertex_normal_for_conversion");
+
+  mesh_copied->attributes_for_write().add(
+      normals_attribute_name,
+      bke::AttrDomain::Point,
+      bke::AttrType::Float3,
+      bke::AttributeInitVArray(VArray<float3>::from_span(normals)));
+
+  const int edges_num = mesh_copied->edges_num;
+  bke::CurvesGeometry curves_edges = geometry::mesh_edges_to_curves_convert(
+      *mesh_copied, IndexRange(edges_num), bke::attribute_filter_from_skip_ref({"radius"}));
+
+  MutableSpan<float3> curve_positions = curves_edges.positions_for_write();
+  const VArraySpan<float3> point_normals = *curves_edges.attributes().lookup<float3>(
+      normals_attribute_name);
+  threading::parallel_for(curve_positions.index_range(), 8192, [&](const IndexRange range) {
+    for (const int point_i : range) {
+      curve_positions[point_i] += offset * point_normals[point_i];
+    }
+  });
+  curves_edges.attributes_for_write().remove(normals_attribute_name);
+
+  BKE_defgroup_copy_list(&grease_pencil.vertex_group_names, &mesh_copied->vertex_group_names);
+  grease_pencil.vertex_group_active_index = mesh_copied->vertex_group_active_index;
+
+  grease_pencil.flag |= GREASE_PENCIL_STROKE_ORDER_3D;
+
+  bke::MutableAttributeAccessor attributes = curves_edges.attributes_for_write();
+  attributes.add<float>("radius", bke::AttrDomain::Point, bke::AttributeInitValue(stroke_radius));
+
+  drawing_line->strokes_for_write() = std::move(curves_edges);
+  drawing_line->tag_topology_changed();
+
+  BKE_id_free(nullptr, mesh_copied);
+}
+
+static Object *convert_mesh_to_grease_pencil(Base &base,
+                                             ObjectConversionInfo &info,
+                                             Base **r_new_base)
+{
+  Object *ob = base.object;
+  ob->flag |= OB_DONE;
+  Object *newob = get_object_for_conversion(base, info, r_new_base);
+
+  const bool generate_faces = RNA_boolean_get(info.op_props, "faces");
+  const int thickness = RNA_int_get(info.op_props, "thickness");
+  const float offset = RNA_float_get(info.op_props, "offset");
+
+  /* To be compatible with the thickness value of legacy Grease Pencil. */
+  const float stroke_radius = float(thickness) / 2 *
+                              bke::greasepencil::LEGACY_RADIUS_CONVERSION_FACTOR;
+
+  Object *ob_eval = DEG_get_evaluated(info.depsgraph, ob);
+  Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
+  BKE_mesh_wrapper_ensure_mdata(mesh_eval);
+
+  VectorSet<FillColorRecord> fill_colors;
+  Array<int> material_remap;
+  if (generate_faces) {
+    fill_colors = mesh_to_grease_pencil_get_material_list(*ob_eval, *mesh_eval, material_remap);
+  }
+
+  BKE_object_free_derived_caches(newob);
+  BKE_object_free_modifiers(newob, 0);
+
+  GreasePencil *grease_pencil = BKE_grease_pencil_add(info.bmain, BKE_id_name(mesh_eval->id));
+  newob->data = id_cast<ID *>(grease_pencil);
+  newob->type = OB_GREASE_PENCIL;
+
+  /* Reset object material array and count since currently the generic / grease pencil material
+   * functions still depend on this value being coherent (The same value as
+   * `GreasePencil::material_array_num`).
+   */
+  BKE_object_material_resize(info.bmain, newob, 0, true);
+
+  mesh_to_grease_pencil_add_material(
+      *info.bmain, *newob, DATA_("Stroke"), float4(0.0f, 0.0f, 0.0f, 1.0f), {});
+
+  if (generate_faces) {
+    for (const int fill_i : fill_colors.index_range()) {
+      const FillColorRecord &record = fill_colors[fill_i];
+      mesh_to_grease_pencil_add_material(*info.bmain, *newob, record.name, {}, record.color);
+    }
+  }
+
+  mesh_data_to_grease_pencil(*mesh_eval,
+                             *grease_pencil,
+                             info.scene->r.cfra,
+                             generate_faces,
+                             stroke_radius,
+                             offset,
+                             material_remap);
+
+  return newob;
+}
+
+static Object *convert_mesh(Base &base,
+                            const ObjectType target,
+                            ObjectConversionInfo &info,
+                            Base **r_new_base)
+{
+  switch (target) {
+    case OB_CURVES_LEGACY:
+      return convert_mesh_to_curves_legacy(base, info, r_new_base);
+    case OB_CURVES:
+      return convert_mesh_to_curves(base, info, r_new_base);
+    case OB_POINTCLOUD:
+      return convert_mesh_to_pointcloud(base, info, r_new_base);
+    case OB_MESH:
+      return convert_mesh_to_mesh(base, info, r_new_base);
+    case OB_GREASE_PENCIL:
+      return convert_mesh_to_grease_pencil(base, info, r_new_base);
+    default:
+      /* Current logic does convert mesh to mesh for any other target types. This would change
+       * after other types of conversion are designed and implemented. */
+      return convert_mesh_to_mesh(base, info, r_new_base);
+  }
+}
+
+static Object *convert_curves_to_mesh(Base &base, ObjectConversionInfo &info, Base **r_new_base)
+{
+  Object *ob = base.object, *newob = nullptr;
+  ob->flag |= OB_DONE;
+
+  Object *ob_eval = DEG_get_evaluated(info.depsgraph, ob);
+  bke::GeometrySet geometry;
+  if (ob_eval->runtime->geometry_set_eval != nullptr) {
+    geometry = *ob_eval->runtime->geometry_set_eval;
+  }
+
+  const Mesh *mesh_eval = geometry.get_mesh();
+  const Curves *curves_eval = geometry.get_curves();
+  Mesh *new_mesh = nullptr;
+
+  if (mesh_eval || curves_eval) {
+    newob = get_object_for_conversion(base, info, r_new_base);
+    new_mesh = BKE_id_new<Mesh>(info.bmain, newob->id.name + 2);
+    newob->data = id_cast<ID *>(new_mesh);
+    newob->type = OB_MESH;
+  }
+  else {
+    BKE_reportf(info.reports,
+                RPT_WARNING,
+                "Object '%s' has no evaluated mesh or curves data",
+                ob->id.name + 2);
+    return nullptr;
+  }
+
+  if (mesh_eval) {
+    BKE_mesh_nomain_to_mesh(BKE_mesh_copy_for_eval(*mesh_eval), new_mesh, newob);
+    BKE_object_material_from_eval_data(info.bmain, newob, &mesh_eval->id);
+    new_mesh->attributes_for_write().remove_anonymous();
+  }
+  else if (curves_eval) {
+    Mesh *mesh = bke::curve_to_wire_mesh(curves_eval->geometry.wrap(),
+                                         bke::ProcessAllAttributeExceptAnonymous{});
+    if (!mesh) {
+      mesh = BKE_mesh_new_nomain(0, 0, 0, 0);
+    }
+    BKE_mesh_nomain_to_mesh(mesh, new_mesh, newob);
+    BKE_object_material_from_eval_data(info.bmain, newob, &curves_eval->id);
+  }
+
+  BKE_object_free_derived_caches(newob);
+  BKE_object_free_modifiers(newob, 0);
+
+  bke::mesh_ensure_active_uv_map(*new_mesh);
+
+  return newob;
+}
+
+static Object *convert_curves_to_grease_pencil(Base &base,
+                                               ObjectConversionInfo &info,
+                                               Base **r_new_base)
+{
+  Object *ob = base.object, *newob = nullptr;
+  ob->flag |= OB_DONE;
+
+  Object *ob_eval = DEG_get_evaluated(info.depsgraph, ob);
+  bke::GeometrySet geometry;
+  if (ob_eval->runtime->geometry_set_eval != nullptr) {
+    geometry = *ob_eval->runtime->geometry_set_eval;
+  }
+
+  const GreasePencil *grease_pencil_eval = geometry.get_grease_pencil();
+  const Curves *curves_eval = geometry.get_curves();
+  GreasePencil *new_grease_pencil = nullptr;
+
+  if (grease_pencil_eval || curves_eval) {
+    newob = get_object_for_conversion(base, info, r_new_base);
+    new_grease_pencil = BKE_id_new<GreasePencil>(info.bmain, newob->id.name + 2);
+    newob->data = id_cast<ID *>(new_grease_pencil);
+    newob->type = OB_GREASE_PENCIL;
+  }
+  else {
+    BKE_reportf(info.reports,
+                RPT_WARNING,
+                "Object '%s' has no evaluated Grease Pencil or Curves data",
+                ob->id.name + 2);
+    return nullptr;
+  }
+
+  if (grease_pencil_eval) {
+    BKE_grease_pencil_nomain_to_grease_pencil(BKE_grease_pencil_copy_for_eval(grease_pencil_eval),
+                                              new_grease_pencil);
+    BKE_object_material_from_eval_data(info.bmain, newob, &grease_pencil_eval->id);
+    new_grease_pencil->attributes_for_write().remove_anonymous();
+  }
+  else if (curves_eval) {
+    GreasePencil *grease_pencil = BKE_grease_pencil_new_nomain();
+    /* Insert a default layer and place the drawing on frame 1. */
+    const std::string layer_name = "Layer";
+    const int frame_number = 1;
+    bke::greasepencil::Layer &layer = grease_pencil->add_layer(layer_name);
+    bke::greasepencil::Drawing *drawing = grease_pencil->insert_frame(layer, frame_number);
+    BLI_assert(drawing != nullptr);
+    drawing->strokes_for_write() = curves_eval->geometry.wrap();
+    /* Default radius (1.0 unit) is too thick for converted strokes. */
+    bke::MutableAttributeAccessor attributes = drawing->strokes_for_write().attributes_for_write();
+    attributes.remove("radius");
+    attributes.add<float>("radius", bke::AttrDomain::Point, bke::AttributeInitValue(0.01f));
+
+    BKE_grease_pencil_nomain_to_grease_pencil(grease_pencil, new_grease_pencil);
+    BKE_object_material_from_eval_data(info.bmain, newob, &curves_eval->id);
+  }
+
+  BKE_object_free_derived_caches(newob);
+  BKE_object_free_modifiers(newob, 0);
+
+  return newob;
+}
+
+static Object *convert_curves(Base &base,
+                              const ObjectType target,
+                              ObjectConversionInfo &info,
+                              Base **r_new_base)
+{
+  switch (target) {
+    case OB_MESH:
+      return convert_curves_to_mesh(base, info, r_new_base);
+    case OB_GREASE_PENCIL:
+      return convert_curves_to_grease_pencil(base, info, r_new_base);
+    default:
+      return convert_curves_component_to_curves(base, info, r_new_base);
+  }
+}
+
+static Object *convert_grease_pencil_to_mesh(Base &base,
+                                             ObjectConversionInfo &info,
+                                             Base **r_new_base)
+{
+  Object *ob = base.object, *newob = nullptr;
+  ob->flag |= OB_DONE;
+
+  /* Mostly same as converting to OB_CURVES, the mesh will be converted from Curves afterwards. */
+
+  Object *ob_eval = DEG_get_evaluated(info.depsgraph, ob);
+  bke::GeometrySet geometry;
+  if (ob_eval->runtime->geometry_set_eval != nullptr) {
+    geometry = *ob_eval->runtime->geometry_set_eval;
+  }
+
+  if (geometry.has_curves()) {
+    newob = get_object_for_conversion(base, info, r_new_base);
+
+    const Curves *curves_eval = geometry.get_curves();
+    Curves *new_curves = BKE_id_new<Curves>(info.bmain, newob->id.name + 2);
+
+    newob->data = id_cast<ID *>(new_curves);
+    newob->type = OB_CURVES;
+
+    new_curves->geometry.wrap() = curves_eval->geometry.wrap();
+    BKE_object_material_from_eval_data(info.bmain, newob, &curves_eval->id);
+
+    BKE_object_free_derived_caches(newob);
+    BKE_object_free_modifiers(newob, 0);
+  }
+  else if (geometry.has_grease_pencil()) {
+    newob = get_object_for_conversion(base, info, r_new_base);
+
+    /* Do not link `new_curves` to `bmain` since it's temporary. */
+    Curves *new_curves = BKE_id_new_nomain<Curves>(newob->id.name + 2);
+
+    newob->data = id_cast<ID *>(new_curves);
+    newob->type = OB_CURVES;
+
+    if (const Curves *curves_eval = geometry.get_curves()) {
+      new_curves->geometry.wrap() = curves_eval->geometry.wrap();
+      BKE_object_material_from_eval_data(info.bmain, newob, &curves_eval->id);
+    }
+    else if (const GreasePencil *grease_pencil = geometry.get_grease_pencil()) {
+      const Vector<ed::greasepencil::DrawingInfo> drawings =
+          ed::greasepencil::retrieve_visible_drawings(*info.scene, *grease_pencil, false);
+      Array<bke::GeometrySet> geometries(drawings.size());
+      for (const int i : drawings.index_range()) {
+        Curves *curves_id = BKE_id_new_nomain<Curves>(nullptr);
+        curves_id->geometry.wrap() = drawings[i].drawing.strokes();
+        const int layer_index = drawings[i].layer_index;
+        const bke::greasepencil::Layer *layer = grease_pencil->layers()[layer_index];
+        float4x4 to_object = layer->to_object_space(*ob);
+        bke::CurvesGeometry &new_curves = curves_id->geometry.wrap();
+        math::transform_points(to_object, new_curves.positions_for_write());
+        geometries[i] = bke::GeometrySet::from_curves(curves_id);
+      }
+      if (geometries.size() > 0) {
+        bke::GeometrySet joined_curves = geometry::join_geometries(geometries, {});
+        if (const Curves *joined_curves_data = joined_curves.get_curves()) {
+          new_curves->geometry.wrap() = joined_curves_data->geometry.wrap();
+          new_curves->geometry.wrap().tag_topology_changed();
+          BKE_object_material_from_eval_data(info.bmain, newob, &joined_curves_data->id);
+        }
+      }
+    }
+
+    Mesh *new_mesh = BKE_id_new<Mesh>(info.bmain, newob->id.name + 2);
+    newob->data = id_cast<ID *>(new_mesh);
+    newob->type = OB_MESH;
+
+    Mesh *mesh = bke::curve_to_wire_mesh(new_curves->geometry.wrap(), {});
+    if (!mesh) {
+      mesh = BKE_mesh_new_nomain(0, 0, 0, 0);
+    }
+    BKE_mesh_nomain_to_mesh(mesh, new_mesh, newob);
+    BKE_object_material_from_eval_data(info.bmain, newob, &new_curves->id);
+
+    /* Free `new_curves` because it is just an intermediate. */
+    BKE_id_free(nullptr, new_curves);
+
+    BKE_object_free_derived_caches(newob);
+    BKE_object_free_modifiers(newob, 0);
+
+    bke::mesh_ensure_active_uv_map(*new_mesh);
+  }
+  else {
+    BKE_reportf(
+        info.reports, RPT_WARNING, "Object '%s' has no evaluated curves data", ob->id.name + 2);
+  }
+
+  return newob;
+}
+
+static Object *convert_grease_pencil(Base &base,
+                                     const ObjectType target,
+                                     ObjectConversionInfo &info,
+                                     Base **r_new_base)
+{
+  switch (target) {
+    case OB_CURVES:
+      return convert_grease_pencil_component_to_curves(base, info, r_new_base);
+    case OB_MESH:
+      return convert_grease_pencil_to_mesh(base, info, r_new_base);
+    default:
+      return nullptr;
+  }
+  return nullptr;
+}
+
+static Object *convert_font_to_curve_legacy_generic(Object *ob,
+                                                    Object *newob,
+                                                    ObjectConversionInfo &info)
+{
+  Curve *cu = id_cast<Curve *>(newob->data);
+
+  Object *ob_eval = DEG_get_evaluated(info.depsgraph, ob);
+  BKE_vfont_to_curve_ex(ob_eval,
+                        *id_cast<const Curve *>(ob_eval->data),
+                        FO_EDIT,
+                        &cu->nurb,
+                        nullptr,
+                        nullptr,
+                        nullptr,
+                        nullptr,
+                        nullptr);
+
+  newob->type = OB_CURVES_LEGACY;
+  cu->ob_type = OB_CURVES_LEGACY;
+
+#define CURVE_VFONT_CLEAR(vfont_member) \
+  if (cu->vfont_member) { \
+    id_us_min(&cu->vfont_member->id); \
+    cu->vfont_member = nullptr; \
+  } \
+  ((void)0)
+
+  CURVE_VFONT_CLEAR(vfont);
+  CURVE_VFONT_CLEAR(vfontb);
+  CURVE_VFONT_CLEAR(vfonti);
+  CURVE_VFONT_CLEAR(vfontbi);
+
+#undef CURVE_VFONT_CLEAR
+
+  if (!info.keep_original) {
+    /* other users */
+    Object *ob1 = nullptr;
+    if (ID_REAL_USERS(&cu->id) > 1) {
+      for (ob1 = info.bmain->objects.first(); ob1; ob1 = static_cast<Object *>(ob1->id.next)) {
+        if (ob1->data == ob->data && ob1 != ob) {
+          ob1->type = OB_CURVES_LEGACY;
+          DEG_id_tag_update(&ob1->id,
+                            ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION);
+        }
+      }
+    }
+  }
+
+  for (Nurb &nu : cu->nurb) {
+    nu.charidx = 0;
+  }
+
+  cu->flag &= ~CU_3D;
+  BKE_curve_dimension_update(cu);
+
+  return newob;
+}
+
+static Object *convert_font_to_curves_legacy(Base &base,
+                                             ObjectConversionInfo &info,
+                                             Base **r_new_base)
+{
+  Object *ob = base.object;
+  ob->flag |= OB_DONE;
+  Object *newob = get_object_for_conversion(base, info, r_new_base);
+
+  return convert_font_to_curve_legacy_generic(ob, newob, info);
+}
+
+static Object *convert_font_to_curves(Base &base, ObjectConversionInfo &info, Base **r_new_base)
+{
+  Object *ob = base.object;
+  ob->flag |= OB_DONE;
+  Object *newob = get_object_for_conversion(base, info, r_new_base);
+  Object *curve_ob = convert_font_to_curve_legacy_generic(ob, newob, info);
+  BLI_assert(curve_ob->type == OB_CURVES_LEGACY);
+
+  Curve *legacy_curve_id = id_cast<Curve *>(curve_ob->data);
+  Curves *curves_nomain = bke::curve_legacy_to_curves(*legacy_curve_id);
+
+  Curves *curves_id = BKE_curves_add(info.bmain, BKE_id_name(legacy_curve_id->id));
+
+  if (curves_nomain) {
+    curves_id->geometry.wrap() = curves_nomain->geometry.wrap();
+    bke::curves_copy_parameters(*curves_nomain, *curves_id);
+
+    BKE_id_free(nullptr, curves_nomain);
+  }
+
+  curve_ob->data = id_cast<ID *>(curves_id);
+  curve_ob->type = OB_CURVES;
+
+  return curve_ob;
+}
+
+static void add_grease_pencil_materials_for_conversion(Main &bmain, ID &from_id, Object &gp_object)
+{
+  short *len_p = BKE_id_material_len_p(&from_id);
+  if (!len_p || *len_p == 0) {
+    Material *gp_material = BKE_grease_pencil_object_material_new(
+        &bmain, &gp_object, IFACE_("Empty Material"), nullptr);
+    gp_material->gp_style->fill_rgba[3] = 1.0f;
+    return;
+  }
+  Material ***materials = BKE_id_material_array_p(&from_id);
+  if (!materials || !(*materials)) {
+    Material *gp_material = BKE_grease_pencil_object_material_new(
+        &bmain, &gp_object, IFACE_("Empty Material"), nullptr);
+    gp_material->gp_style->fill_rgba[3] = 1.0f;
+    return;
+  }
+  for (short i = 0; i < *len_p; i++) {
+    const Material *orig_material = (*materials)[i];
+    const char *name = orig_material ? BKE_id_name(orig_material->id) : IFACE_("Empty Material");
+
+    Material *gp_material = BKE_grease_pencil_object_material_new(
+        &bmain, &gp_object, name, nullptr);
+
+    /* If the original object has this material slot but didn't assign any material, then we don't
+     * have anything to copy color information from. In those cases we still added an empty
+     * material to keep the material index matching. */
+    if (!orig_material) {
+      gp_material->gp_style->fill_rgba[3] = 1.0f;
+      continue;
+    }
+
+    copy_v4_v4(gp_material->gp_style->stroke_rgba, &orig_material->r);
+    copy_v4_v4(gp_material->gp_style->fill_rgba, &orig_material->r);
+  }
+}
+
+static void create_grease_pencil_fills(bke::greasepencil::Drawing &drawing)
+{
+  bke::CurvesGeometry &curves = drawing.strokes_for_write();
+  bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
+
+  VArray<int> materials = *attributes.lookup_or_default(
+      "material_index", bke::AttrDomain::Curve, 0);
+  bke::SpanAttributeWriter<int> fill_ids = attributes.ensure_for_write_only_span<int>(
+      "fill_id", bke::AttrDomain::Curve);
+  /* Hide all the strokes, only show fills. */
+  attributes.add<bool>("hide_stroke", bke::AttrDomain::Curve, bke::AttributeInitValue(true));
+
+  /* Mark all the strokes in the same material as the same fill. */
+  for (const int curve_i : curves.curves_range()) {
+    fill_ids.span[curve_i] = materials[curve_i] + 1;
+  }
+
+  fill_ids.finish();
+}
+
+static Object *convert_font_to_grease_pencil(Base &base,
+                                             ObjectConversionInfo &info,
+                                             Base **r_new_base)
+{
+  Object *ob = base.object;
+  ob->flag |= OB_DONE;
+  Object *newob = get_object_for_conversion(base, info, r_new_base);
+  Object *curve_ob = convert_font_to_curve_legacy_generic(ob, newob, info);
+  BLI_assert(curve_ob->type == OB_CURVES_LEGACY);
+
+  Curve *legacy_curve_id = id_cast<Curve *>(curve_ob->data);
+  Curves *curves_nomain = bke::curve_legacy_to_curves(*legacy_curve_id);
+
+  GreasePencil *grease_pencil = BKE_grease_pencil_add(info.bmain,
+                                                      BKE_id_name(legacy_curve_id->id));
+  bke::greasepencil::Layer &layer = grease_pencil->add_layer(DATA_("Converted Layer"));
+
+  const int current_frame = info.scene->r.cfra;
+
+  bke::greasepencil::Drawing *drawing = grease_pencil->insert_frame(layer, current_frame);
+
+  if (curves_nomain) {
+    bke::CurvesGeometry &curves = curves_nomain->geometry.wrap();
+
+    drawing->strokes_for_write() = std::move(curves);
+    /* Default radius (1.0 unit) is too thick for converted strokes. */
+    bke::MutableAttributeAccessor attributes = drawing->strokes_for_write().attributes_for_write();
+    attributes.remove("radius");
+    attributes.add<float>("radius", bke::AttrDomain::Point, bke::AttributeInitValue(0.01f));
+
+    const bool use_fill = (legacy_curve_id->flag & (CU_FRONT | CU_BACK)) != 0;
+    if (use_fill) {
+      create_grease_pencil_fills(*drawing);
+    }
+
+    BKE_id_free(nullptr, curves_nomain);
+  }
+
+  curve_ob->data = id_cast<ID *>(grease_pencil);
+  curve_ob->type = OB_GREASE_PENCIL;
+  curve_ob->totcol = grease_pencil->material_array_num;
+
+  add_grease_pencil_materials_for_conversion(*info.bmain, legacy_curve_id->id, *newob);
+
+  /* We don't need the intermediate font/curve data ID any more. */
+  BKE_id_delete(info.bmain, legacy_curve_id);
+
+  /* For some reason this must be called, otherwise evaluated id_cow will still be the original
+   * curves id (and that seems to only happen if "Keep Original" is enabled, and only with this
+   * specific conversion combination), not sure why. Ref: #138793 / #146252 */
+  DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
+
+  return curve_ob;
+}
+
+static Object *convert_font_to_mesh(Base &base, ObjectConversionInfo &info, Base **r_new_base)
+{
+  Object *newob = convert_font_to_curves_legacy(base, info, r_new_base);
+
+  /* No assumption should be made that the resulting objects is a mesh, as conversion can
+   * fail. */
+  object_data_convert_curve_to_mesh(info.bmain, info.depsgraph, newob);
+
+  /* Meshes doesn't use the "curve cache". */
+  BKE_object_free_derived_caches(newob);
+
+  return newob;
+}
+
+static Object *convert_font(Base &base,
+                            const short target,
+                            ObjectConversionInfo &info,
+                            Base **r_new_base)
+{
+  switch (target) {
+    case OB_MESH:
+      return convert_font_to_mesh(base, info, r_new_base);
+    case OB_CURVES_LEGACY:
+      return convert_font_to_curves_legacy(base, info, r_new_base);
+    case OB_CURVES:
+      return convert_font_to_curves(base, info, r_new_base);
+    case OB_GREASE_PENCIL:
+      return convert_font_to_grease_pencil(base, info, r_new_base);
+    default:
+      return nullptr;
+  }
+  return nullptr;
+}
+
+static Object *convert_curves_legacy_to_mesh(Base &base,
+                                             ObjectConversionInfo &info,
+                                             Base **r_new_base)
+{
+  Object *ob = base.object;
+  ob->flag |= OB_DONE;
+  Object *newob = get_object_for_conversion(base, info, r_new_base);
+
+  /* No assumption should be made that the resulting objects is a mesh, as conversion can
+   * fail. */
+  object_data_convert_curve_to_mesh(info.bmain, info.depsgraph, newob);
+
+  /* Meshes doesn't use the "curve cache". */
+  BKE_object_free_derived_caches(newob);
+
+  return newob;
+}
+
+static Object *convert_curves_legacy_to_curves(Base &base,
+                                               ObjectConversionInfo &info,
+                                               Base **r_new_base)
+{
+  Object *newob = convert_curves_component_to_curves(base, info, r_new_base);
+  if (newob) {
+    return newob;
+  }
+  return convert_grease_pencil_component_to_curves(base, info, r_new_base);
+}
+
+static Object *convert_curves_legacy_to_grease_pencil(Base &base,
+                                                      ObjectConversionInfo &info,
+                                                      Base **r_new_base)
+{
+  Object *ob = base.object;
+  ob->flag |= OB_DONE;
+  Object *newob = get_object_for_conversion(base, info, r_new_base);
+  BLI_assert(ELEM(newob->type, OB_CURVES_LEGACY, OB_SURF));
+
+  Curve *legacy_curve_id = id_cast<Curve *>(newob->data);
+  Curves *curves_nomain = bke::curve_legacy_to_curves(*legacy_curve_id);
+
+  GreasePencil *grease_pencil = BKE_grease_pencil_add(info.bmain,
+                                                      BKE_id_name(legacy_curve_id->id));
+  bke::greasepencil::Layer &layer = grease_pencil->add_layer(DATA_("Converted Layer"));
+
+  const int current_frame = info.scene->r.cfra;
+
+  bke::greasepencil::Drawing *drawing = grease_pencil->insert_frame(layer, current_frame);
+
+  /* An empty curve (no splines) converts to a #Curves of nullptr, leave the drawing empty. */
+  if (curves_nomain) {
+    bke::CurvesGeometry &curves = curves_nomain->geometry.wrap();
+
+    drawing->strokes_for_write() = std::move(curves);
+    /* Default radius (1.0 unit) is too thick for converted strokes. */
+    bke::MutableAttributeAccessor attributes = drawing->strokes_for_write().attributes_for_write();
+    attributes.remove("radius");
+    attributes.add<float>("radius", bke::AttrDomain::Point, bke::AttributeInitValue(0.01f));
+    drawing->tag_positions_changed();
+
+    const bool use_fill = (legacy_curve_id->flag & (CU_FRONT | CU_BACK)) != 0;
+    if (use_fill) {
+      create_grease_pencil_fills(*drawing);
+    }
+  }
+
+  newob->data = id_cast<ID *>(grease_pencil);
+  newob->type = OB_GREASE_PENCIL;
+
+  /* Some functions like #BKE_id_material_len_p still uses Object::totcol so this value must be in
+   * sync. */
+  newob->totcol = grease_pencil->material_array_num;
+
+  add_grease_pencil_materials_for_conversion(*info.bmain, legacy_curve_id->id, *newob);
+
+  /* For some reason this must be called, otherwise evaluated id_cow will still be the original
+   * curves id (and that seems to only happen if "Keep Original" is enabled, and only with this
+   * specific conversion combination), not sure why. Ref: #138793 / #146252 */
+  DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
+
+  if (curves_nomain) {
+    BKE_id_free(nullptr, curves_nomain);
+  }
+
+  return newob;
+}
+
+static Object *convert_curves_legacy(Base &base,
+                                     const ObjectType target,
+                                     ObjectConversionInfo &info,
+                                     Base **r_new_base)
+{
+  switch (target) {
+    case OB_MESH:
+      return convert_curves_legacy_to_mesh(base, info, r_new_base);
+    case OB_CURVES:
+      return convert_curves_legacy_to_curves(base, info, r_new_base);
+    case OB_GREASE_PENCIL:
+      return convert_curves_legacy_to_grease_pencil(base, info, r_new_base);
+    default:
+      return nullptr;
+  }
+}
+
+static Object *convert_mball_to_mesh(Base &base,
+                                     ObjectConversionInfo &info,
+                                     bool &r_mball_converted,
+                                     Base **r_new_base,
+                                     Base **r_act_base)
+{
+  Object *ob = base.object;
+  Object *newob = nullptr;
+  Object *baseob = nullptr;
+
+  base.flag &= ~BASE_SELECTED;
+  base.object->base_flag &= ~BASE_SELECTED;
+
+  baseob = BKE_mball_basis_find(*info.bmain, info.scene, ob);
+
+  if (ob != baseob) {
+    /* If mother-ball is converting it would be marked as done later. */
+    ob->flag |= OB_DONE;
+  }
+
+  if (!(baseob->flag & OB_DONE)) {
+    *r_new_base = duplibase_for_convert(
+        info.bmain, info.depsgraph, info.scene, info.view_layer, &base, baseob);
+    newob = (*r_new_base)->object;
+
+    MetaBall *mb = id_cast<MetaBall *>(newob->data);
+    id_us_min(&mb->id);
+
+    /* Find the evaluated mesh of the basis metaball object. */
+    Object *object_eval = DEG_get_evaluated(info.depsgraph, baseob);
+    Mesh *mesh = BKE_mesh_new_from_object_to_bmain(info.bmain, info.depsgraph, object_eval, true);
+
+    id_us_plus(&mesh->id);
+    newob->data = id_cast<ID *>(mesh);
+    newob->type = OB_MESH;
+
+    bke::mesh_ensure_active_uv_map(*mesh);
+
+    if (info.obact && (info.obact->type == OB_MBALL)) {
+      *r_act_base = *r_new_base;
+    }
+
+    baseob->flag |= OB_DONE;
+    r_mball_converted = true;
+  }
+
+  return newob;
+}
+
+static Object *convert_mball(Base &base,
+                             const ObjectType target,
+                             ObjectConversionInfo &info,
+                             bool &r_mball_converted,
+                             Base **r_new_base,
+                             Base **r_act_base)
+{
+  switch (target) {
+    case OB_MESH:
+      return convert_mball_to_mesh(base, info, r_mball_converted, r_new_base, r_act_base);
+    default:
+      return nullptr;
+  }
+}
+
+static Object *convert_pointcloud_to_mesh(Base &base,
+                                          ObjectConversionInfo &info,
+                                          Base **r_new_base)
+{
+  Object *ob = base.object;
+  ob->flag |= OB_DONE;
+  Object *newob = get_object_for_conversion(base, info, r_new_base);
+
+  BKE_pointcloud_to_mesh(info.bmain, info.depsgraph, info.scene, newob);
+
+  if (newob->type == OB_MESH) {
+    BKE_object_free_modifiers(newob, 0); /* after derivedmesh calls! */
+    ED_rigidbody_object_remove(info.bmain, info.scene, newob);
+  }
+
+  return newob;
+}
+
+static Object *convert_pointcloud(Base &base,
+                                  const ObjectType target,
+                                  ObjectConversionInfo &info,
+                                  Base **r_new_base)
+{
+  switch (target) {
+    case OB_MESH:
+      return convert_pointcloud_to_mesh(base, info, r_new_base);
+    default:
+      return nullptr;
+  }
+}
+
+static wmOperatorStatus object_convert_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  View3D *v3d = CTX_wm_view3d(C);
-  Base *basen = nullptr, *basact = nullptr;
-  Object *ob1, *obact = CTX_data_active_object(C);
+
   const short target = RNA_enum_get(op->ptr, "target");
   bool keep_original = RNA_boolean_get(op->ptr, "keep_original");
   const bool do_merge_customdata = RNA_boolean_get(op->ptr, "merge_customdata");
 
-  const float angle = RNA_float_get(op->ptr, "angle");
-  const int thickness = RNA_int_get(op->ptr, "thickness");
-  const bool use_seams = RNA_boolean_get(op->ptr, "seams");
-  const bool use_faces = RNA_boolean_get(op->ptr, "faces");
-  const float offset = RNA_float_get(op->ptr, "offset");
+  Vector<PointerRNA> selected_editable_bases;
+  CTX_data_selected_editable_bases(C, &selected_editable_bases);
 
-  int mballConverted = 0;
-  bool gpencilConverted = false;
-  bool gpencilCurveConverted = false;
+  /* Too expensive to detect on poll(). */
+  if (selected_editable_bases.is_empty()) {
+    BKE_report(op->reports, RPT_INFO, "No editable objects to convert");
+    return OPERATOR_CANCELLED;
+  }
+
+  /* Disallow conversion if any selected editable object is in Edit Mode.
+   * This could be supported in the future, but it's a rare corner case
+   * typically triggered only by Python scripts, see #147387. */
+  for (const PointerRNA &ptr : selected_editable_bases) {
+    const Object *ob = (static_cast<const Base *>(ptr.data))->object;
+    if (ob->mode & OB_MODE_EDIT) {
+      BKE_report(
+          op->reports, RPT_ERROR, "Cannot convert selected objects while they are in edit mode");
+      return OPERATOR_CANCELLED;
+    }
+  }
 
   /* don't forget multiple users! */
 
@@ -3144,14 +4634,14 @@ static int object_convert_exec(bContext *C, wmOperator *op)
 
       /* flag data that's not been edited (only needed for !keep_original) */
       if (ob->data) {
-        ((ID *)ob->data)->tag |= LIB_TAG_DOIT;
+        ob->data->tag |= ID_TAG_DOIT;
       }
 
       /* possible metaball basis is not in this scene */
       if (ob->type == OB_MBALL && target == OB_MESH) {
         if (BKE_mball_is_basis(ob) == false) {
           Object *ob_basis;
-          ob_basis = BKE_mball_basis_find(scene, ob);
+          ob_basis = BKE_mball_basis_find(*bmain, scene, ob);
           if (ob_basis) {
             ob_basis->flag &= ~OB_DONE;
           }
@@ -3161,8 +4651,18 @@ static int object_convert_exec(bContext *C, wmOperator *op)
     FOREACH_SCENE_OBJECT_END;
   }
 
-  Vector<PointerRNA> selected_editable_bases;
-  CTX_data_selected_editable_bases(C, &selected_editable_bases);
+  ObjectConversionInfo info;
+  info.bmain = bmain;
+  info.depsgraph = depsgraph;
+  info.scene = scene;
+  info.view_layer = view_layer;
+  info.obact = BKE_view_layer_active_object_get(view_layer);
+  info.keep_original = keep_original;
+  info.do_merge_customdata = do_merge_customdata;
+  info.op_props = op->ptr;
+  info.reports = op->reports;
+
+  Base *act_base = nullptr;
 
   /* Ensure we get all meshes calculated with a sufficient data-mask,
    * needed since re-evaluating single modifiers causes bugs if they depend
@@ -3173,13 +4673,13 @@ static int object_convert_exec(bContext *C, wmOperator *op)
       Object *ob = base->object;
 
       /* The way object type conversion works currently (enforcing conversion of *all* objects
-       * using converted object-data, even some un-selected/hidden/another scene ones,
+       * using converted object-data, even some un-selected/hidden/another scene ones),
        * sounds totally bad to me.
        * However, changing this is more design than bug-fix, not to mention convoluted code below,
        * so that will be for later.
        * But at the very least, do not do that with linked IDs! */
       if ((!BKE_id_is_editable(bmain, &ob->id) ||
-           (ob->data && !BKE_id_is_editable(bmain, static_cast<ID *>(ob->data)))) &&
+           (ob->data && !BKE_id_is_editable(bmain, ob->data))) &&
           !keep_original)
       {
         keep_original = true;
@@ -3197,15 +4697,19 @@ static int object_convert_exec(bContext *C, wmOperator *op)
     BKE_scene_graph_update_tagged(depsgraph, bmain);
     scene->customdata_mask = customdata_mask_prev;
   }
+
+  bool mball_converted = false;
+  int incompatible_count = 0;
+
   for (const PointerRNA &ptr : selected_editable_bases) {
     Object *newob = nullptr;
-    Base *base = static_cast<Base *>(ptr.data);
+    Base *base = static_cast<Base *>(ptr.data), *new_base = nullptr;
     Object *ob = base->object;
 
-    if (ob->flag & OB_DONE || !IS_TAGGED(ob->data)) {
+    if (ob->flag & OB_DONE || (ob->data && !IS_TAGGED(ob->data))) {
       if (ob->type != target) {
-        base->flag &= ~SELECT;
-        ob->flag &= ~SELECT;
+        base->flag &= ~BASE_SELECTED;
+        ob->flag &= ~OB_SELECT;
       }
 
       /* obdata already modified */
@@ -3215,468 +4719,58 @@ static int object_convert_exec(bContext *C, wmOperator *op)
         if (ob->type == OB_MESH) {
           BKE_object_free_modifiers(ob, 0); /* after derivedmesh calls! */
         }
-        if (ob->type == OB_GPENCIL_LEGACY) {
-          BKE_object_free_modifiers(ob, 0); /* after derivedmesh calls! */
-          BKE_object_free_shaderfx(ob, 0);
-        }
       }
-    }
-    else if (ob->type == OB_MESH && target == OB_CURVES_LEGACY) {
-      ob->flag |= OB_DONE;
-
-      if (keep_original) {
-        basen = duplibase_for_convert(bmain, depsgraph, scene, view_layer, base, nullptr);
-        newob = basen->object;
-
-        /* Decrement original mesh's usage count. */
-        Mesh *mesh = static_cast<Mesh *>(newob->data);
-        id_us_min(&mesh->id);
-
-        /* Make a new copy of the mesh. */
-        newob->data = BKE_id_copy(bmain, &mesh->id);
-      }
-      else {
-        newob = ob;
-      }
-
-      BKE_mesh_to_curve(bmain, depsgraph, scene, newob);
-
-      if (newob->type == OB_CURVES_LEGACY) {
-        BKE_object_free_modifiers(newob, 0); /* after derivedmesh calls! */
-        if (newob->rigidbody_object != nullptr) {
-          ED_rigidbody_object_remove(bmain, scene, newob);
-        }
-      }
-    }
-    else if (ob->type == OB_MESH && target == OB_GPENCIL_LEGACY) {
-      ob->flag |= OB_DONE;
-
-      /* Create a new grease pencil object and copy transformations. */
-      ushort local_view_bits = (v3d && v3d->localvd) ? v3d->local_view_uid : 0;
-      float loc[3], size[3], rot[3][3], eul[3];
-      float matrix[4][4];
-      mat4_to_loc_rot_size(loc, rot, size, ob->object_to_world().ptr());
-      mat3_to_eul(eul, rot);
-
-      Object *ob_gpencil = ED_gpencil_add_object(C, loc, local_view_bits);
-      copy_v3_v3(ob_gpencil->loc, loc);
-      copy_v3_v3(ob_gpencil->rot, eul);
-      copy_v3_v3(ob_gpencil->scale, size);
-      unit_m4(matrix);
-      /* Set object in 3D mode. */
-      bGPdata *gpd = (bGPdata *)ob_gpencil->data;
-      gpd->draw_mode = GP_DRAWMODE_3D;
-
-      gpencilConverted |= BKE_gpencil_convert_mesh(bmain,
-                                                   depsgraph,
-                                                   scene,
-                                                   ob_gpencil,
-                                                   ob,
-                                                   angle,
-                                                   thickness,
-                                                   offset,
-                                                   matrix,
-                                                   0,
-                                                   use_seams,
-                                                   use_faces,
-                                                   true);
-
-      /* Remove unused materials. */
-      int actcol = ob_gpencil->actcol;
-      for (int slot = 1; slot <= ob_gpencil->totcol; slot++) {
-        while (slot <= ob_gpencil->totcol && !BKE_object_material_slot_used(ob_gpencil, slot)) {
-          ob_gpencil->actcol = slot;
-          BKE_object_material_slot_remove(CTX_data_main(C), ob_gpencil);
-
-          if (actcol >= slot) {
-            actcol--;
-          }
-        }
-      }
-      ob_gpencil->actcol = actcol;
-    }
-    else if (U.experimental.use_grease_pencil_version3 && ob->type == OB_GPENCIL_LEGACY &&
-             target == OB_GREASE_PENCIL)
-    {
-      ob->flag |= OB_DONE;
-
-      if (keep_original) {
-        BLI_assert_unreachable();
-      }
-      else {
-        newob = ob;
-      }
-
-      bke::greasepencil::convert::legacy_gpencil_object(*bmain, *newob);
-    }
-    else if (target == OB_CURVES) {
-      ob->flag |= OB_DONE;
-
-      Object *ob_eval = DEG_get_evaluated_object(depsgraph, ob);
-      bke::GeometrySet geometry;
-      if (ob_eval->runtime->geometry_set_eval != nullptr) {
-        geometry = *ob_eval->runtime->geometry_set_eval;
-      }
-
-      if (geometry.has_curves()) {
-        if (keep_original) {
-          basen = duplibase_for_convert(bmain, depsgraph, scene, view_layer, base, nullptr);
-          newob = basen->object;
-
-          /* Decrement original curve's usage count. */
-          Curve *legacy_curve = static_cast<Curve *>(newob->data);
-          id_us_min(&legacy_curve->id);
-
-          /* Make a copy of the curve. */
-          newob->data = BKE_id_copy(bmain, &legacy_curve->id);
-        }
-        else {
-          newob = ob;
-        }
-
-        const Curves *curves_eval = geometry.get_curves();
-        Curves *new_curves = static_cast<Curves *>(BKE_id_new(bmain, ID_CV, newob->id.name + 2));
-
-        newob->data = new_curves;
-        newob->type = OB_CURVES;
-
-        new_curves->geometry.wrap() = curves_eval->geometry.wrap();
-        BKE_object_material_from_eval_data(bmain, newob, &curves_eval->id);
-
-        BKE_object_free_derived_caches(newob);
-        BKE_object_free_modifiers(newob, 0);
-      }
-      else {
-        BKE_reportf(
-            op->reports, RPT_WARNING, "Object '%s' has no evaluated curves data", ob->id.name + 2);
-      }
-    }
-    else if (ob->type == OB_MESH && target == OB_POINTCLOUD) {
-      ob->flag |= OB_DONE;
-
-      if (keep_original) {
-        basen = duplibase_for_convert(bmain, depsgraph, scene, view_layer, base, nullptr);
-        newob = basen->object;
-
-        /* Decrement original mesh's usage count. */
-        Mesh *mesh = static_cast<Mesh *>(newob->data);
-        id_us_min(&mesh->id);
-
-        /* Make a new copy of the mesh. */
-        newob->data = BKE_id_copy(bmain, &mesh->id);
-      }
-      else {
-        newob = ob;
-      }
-
-      BKE_mesh_to_pointcloud(bmain, depsgraph, scene, newob);
-
-      if (newob->type == OB_POINTCLOUD) {
-        BKE_object_free_modifiers(newob, 0); /* after derivedmesh calls! */
-        ED_rigidbody_object_remove(bmain, scene, newob);
-      }
-    }
-    else if (ob->type == OB_MESH) {
-      ob->flag |= OB_DONE;
-
-      if (keep_original) {
-        basen = duplibase_for_convert(bmain, depsgraph, scene, view_layer, base, nullptr);
-        newob = basen->object;
-
-        /* Decrement original mesh's usage count. */
-        Mesh *mesh = static_cast<Mesh *>(newob->data);
-        id_us_min(&mesh->id);
-
-        /* Make a new copy of the mesh. */
-        newob->data = BKE_id_copy(bmain, &mesh->id);
-      }
-      else {
-        newob = ob;
-        DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION);
-      }
-
-      /* make new mesh data from the original copy */
-      /* NOTE: get the mesh from the original, not from the copy in some
-       * cases this doesn't give correct results (when MDEF is used for eg)
-       */
-      const Object *ob_eval = DEG_get_evaluated_object(depsgraph, ob);
-      const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
-      Mesh *new_mesh = mesh_eval ? BKE_mesh_copy_for_eval(mesh_eval) :
-                                   BKE_mesh_new_nomain(0, 0, 0, 0);
-      BKE_object_material_from_eval_data(bmain, newob, &new_mesh->id);
-      /* Anonymous attributes shouldn't be available on the applied geometry. */
-      new_mesh->attributes_for_write().remove_anonymous();
-      if (do_merge_customdata) {
-        BKE_mesh_merge_customdata_for_apply_modifier(new_mesh);
-      }
-
-      Mesh *ob_data_mesh = (Mesh *)newob->data;
-      BKE_mesh_nomain_to_mesh(new_mesh, ob_data_mesh, newob);
-
-      BKE_object_free_modifiers(newob, 0); /* after derivedmesh calls! */
-    }
-    else if (ob->type == OB_FONT) {
-      ob->flag |= OB_DONE;
-
-      if (keep_original) {
-        basen = duplibase_for_convert(bmain, depsgraph, scene, view_layer, base, nullptr);
-        newob = basen->object;
-
-        /* Decrement original curve's usage count. */
-        id_us_min(&((Curve *)newob->data)->id);
-
-        /* Make a new copy of the curve. */
-        newob->data = BKE_id_copy(bmain, static_cast<ID *>(ob->data));
-      }
-      else {
-        newob = ob;
-      }
-
-      Curve *cu = static_cast<Curve *>(newob->data);
-
-      Object *ob_eval = DEG_get_evaluated_object(depsgraph, ob);
-      BKE_vfont_to_curve_ex(ob_eval,
-                            static_cast<Curve *>(ob_eval->data),
-                            FO_EDIT,
-                            &cu->nurb,
-                            nullptr,
-                            nullptr,
-                            nullptr,
-                            nullptr);
-
-      newob->type = OB_CURVES_LEGACY;
-      cu->type = OB_CURVES_LEGACY;
-
-      if (cu->vfont) {
-        id_us_min(&cu->vfont->id);
-        cu->vfont = nullptr;
-      }
-      if (cu->vfontb) {
-        id_us_min(&cu->vfontb->id);
-        cu->vfontb = nullptr;
-      }
-      if (cu->vfonti) {
-        id_us_min(&cu->vfonti->id);
-        cu->vfonti = nullptr;
-      }
-      if (cu->vfontbi) {
-        id_us_min(&cu->vfontbi->id);
-        cu->vfontbi = nullptr;
-      }
-
-      if (!keep_original) {
-        /* other users */
-        if (ID_REAL_USERS(&cu->id) > 1) {
-          for (ob1 = static_cast<Object *>(bmain->objects.first); ob1;
-               ob1 = static_cast<Object *>(ob1->id.next))
-          {
-            if (ob1->data == ob->data) {
-              ob1->type = OB_CURVES_LEGACY;
-              DEG_id_tag_update(&ob1->id,
-                                ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION);
-            }
-          }
-        }
-      }
-
-      LISTBASE_FOREACH (Nurb *, nu, &cu->nurb) {
-        nu->charidx = 0;
-      }
-
-      cu->flag &= ~CU_3D;
-      BKE_curve_dimension_update(cu);
-
-      if (target == OB_MESH) {
-        /* No assumption should be made that the resulting objects is a mesh, as conversion can
-         * fail. */
-        object_data_convert_curve_to_mesh(bmain, depsgraph, newob);
-        /* Meshes doesn't use the "curve cache". */
-        BKE_object_free_curve_cache(newob);
-      }
-      else if (target == OB_GPENCIL_LEGACY) {
-        ushort local_view_bits = (v3d && v3d->localvd) ? v3d->local_view_uid : 0;
-        Object *ob_gpencil = ED_gpencil_add_object(C, newob->loc, local_view_bits);
-        copy_v3_v3(ob_gpencil->rot, newob->rot);
-        copy_v3_v3(ob_gpencil->scale, newob->scale);
-        BKE_gpencil_convert_curve(bmain, scene, ob_gpencil, newob, false, 1.0f, 0.0f);
-        gpencilConverted = true;
-        gpencilCurveConverted = true;
-        basen = nullptr;
-      }
-    }
-    else if (ELEM(ob->type, OB_CURVES_LEGACY, OB_SURF)) {
-      ob->flag |= OB_DONE;
-
-      if (target == OB_MESH) {
-        if (keep_original) {
-          basen = duplibase_for_convert(bmain, depsgraph, scene, view_layer, base, nullptr);
-          newob = basen->object;
-
-          /* Decrement original curve's usage count. */
-          id_us_min(&((Curve *)newob->data)->id);
-
-          /* make a new copy of the curve */
-          newob->data = BKE_id_copy(bmain, static_cast<ID *>(ob->data));
-        }
-        else {
-          newob = ob;
-        }
-
-        /* No assumption should be made that the resulting objects is a mesh, as conversion can
-         * fail. */
-        object_data_convert_curve_to_mesh(bmain, depsgraph, newob);
-        /* Meshes don't use the "curve cache". */
-        BKE_object_free_curve_cache(newob);
-      }
-      else if (target == OB_GPENCIL_LEGACY) {
-        if (ob->type != OB_CURVES_LEGACY) {
-          ob->flag &= ~OB_DONE;
-          BKE_report(op->reports, RPT_ERROR, "Convert Surfaces to Grease Pencil is not supported");
-        }
-        else {
-          /* Create a new grease pencil object and copy transformations.
-           * Nurbs Surface are not supported.
-           */
-          ushort local_view_bits = (v3d && v3d->localvd) ? v3d->local_view_uid : 0;
-          Object *ob_gpencil = ED_gpencil_add_object(C, ob->loc, local_view_bits);
-          copy_v3_v3(ob_gpencil->rot, ob->rot);
-          copy_v3_v3(ob_gpencil->scale, ob->scale);
-          BKE_gpencil_convert_curve(bmain, scene, ob_gpencil, ob, false, 1.0f, 0.0f);
-          gpencilConverted = true;
-        }
-      }
-    }
-    else if (ob->type == OB_MBALL && target == OB_MESH) {
-      Object *baseob;
-
-      base->flag &= ~BASE_SELECTED;
-      ob->base_flag &= ~BASE_SELECTED;
-
-      baseob = BKE_mball_basis_find(scene, ob);
-
-      if (ob != baseob) {
-        /* If mother-ball is converting it would be marked as done later. */
-        ob->flag |= OB_DONE;
-      }
-
-      if (!(baseob->flag & OB_DONE)) {
-        basen = duplibase_for_convert(bmain, depsgraph, scene, view_layer, base, baseob);
-        newob = basen->object;
-
-        MetaBall *mb = static_cast<MetaBall *>(newob->data);
-        id_us_min(&mb->id);
-
-        /* Find the evaluated mesh of the basis metaball object. */
-        Object *object_eval = DEG_get_evaluated_object(depsgraph, baseob);
-        Mesh *mesh = BKE_mesh_new_from_object_to_bmain(bmain, depsgraph, object_eval, true);
-
-        id_us_plus(&mesh->id);
-        newob->data = mesh;
-        newob->type = OB_MESH;
-
-        if (obact->type == OB_MBALL) {
-          basact = basen;
-        }
-
-        baseob->flag |= OB_DONE;
-        mballConverted = 1;
-      }
-    }
-    else if (ob->type == OB_POINTCLOUD && target == OB_MESH) {
-      ob->flag |= OB_DONE;
-
-      if (keep_original) {
-        basen = duplibase_for_convert(bmain, depsgraph, scene, view_layer, base, nullptr);
-        newob = basen->object;
-
-        /* Decrement original point cloud's usage count. */
-        PointCloud *pointcloud = static_cast<PointCloud *>(newob->data);
-        id_us_min(&pointcloud->id);
-
-        /* Make a new copy of the point cloud. */
-        newob->data = BKE_id_copy(bmain, &pointcloud->id);
-      }
-      else {
-        newob = ob;
-      }
-
-      BKE_pointcloud_to_mesh(bmain, depsgraph, scene, newob);
-
-      if (newob->type == OB_MESH) {
-        BKE_object_free_modifiers(newob, 0); /* after derivedmesh calls! */
-        ED_rigidbody_object_remove(bmain, scene, newob);
-      }
-    }
-    else if (ob->type == OB_CURVES && target == OB_MESH) {
-      ob->flag |= OB_DONE;
-
-      Object *ob_eval = DEG_get_evaluated_object(depsgraph, ob);
-      bke::GeometrySet geometry;
-      if (ob_eval->runtime->geometry_set_eval != nullptr) {
-        geometry = *ob_eval->runtime->geometry_set_eval;
-      }
-
-      if (keep_original) {
-        basen = duplibase_for_convert(bmain, depsgraph, scene, view_layer, base, nullptr);
-        newob = basen->object;
-
-        Curves *curves = static_cast<Curves *>(newob->data);
-        id_us_min(&curves->id);
-
-        newob->data = BKE_id_copy(bmain, &curves->id);
-      }
-      else {
-        newob = ob;
-      }
-
-      Mesh *new_mesh = static_cast<Mesh *>(BKE_id_new(bmain, ID_ME, newob->id.name + 2));
-      newob->data = new_mesh;
-      newob->type = OB_MESH;
-
-      if (const Mesh *mesh_eval = geometry.get_mesh()) {
-        BKE_mesh_nomain_to_mesh(BKE_mesh_copy_for_eval(mesh_eval), new_mesh, newob);
-        BKE_object_material_from_eval_data(bmain, newob, &mesh_eval->id);
-        new_mesh->attributes_for_write().remove_anonymous();
-      }
-      else if (const Curves *curves_eval = geometry.get_curves()) {
-        bke::AnonymousAttributePropagationInfo propagation_info;
-        propagation_info.propagate_all = false;
-        Mesh *mesh = bke::curve_to_wire_mesh(curves_eval->geometry.wrap(), propagation_info);
-        if (!mesh) {
-          mesh = BKE_mesh_new_nomain(0, 0, 0, 0);
-        }
-        BKE_mesh_nomain_to_mesh(mesh, new_mesh, newob);
-        BKE_object_material_from_eval_data(bmain, newob, &curves_eval->id);
-      }
-      else {
-        BKE_reportf(op->reports,
-                    RPT_WARNING,
-                    "Object '%s' has no evaluated mesh or curves data",
-                    ob->id.name + 2);
-      }
-
-      BKE_object_free_derived_caches(newob);
-      BKE_object_free_modifiers(newob, 0);
     }
     else {
-      continue;
+      const ObjectType target_type = ObjectType(target);
+      switch (ob->type) {
+        case OB_EMPTY:
+          newob = convert_empty(*base, target_type, info, &new_base);
+          break;
+        case OB_MESH:
+          newob = convert_mesh(*base, target_type, info, &new_base);
+          break;
+        case OB_CURVES:
+          newob = convert_curves(*base, target_type, info, &new_base);
+          break;
+        case OB_CURVES_LEGACY:
+          ATTR_FALLTHROUGH;
+        case OB_SURF:
+          newob = convert_curves_legacy(*base, target_type, info, &new_base);
+          break;
+        case OB_FONT:
+          newob = convert_font(*base, target_type, info, &new_base);
+          break;
+        case OB_GREASE_PENCIL:
+          newob = convert_grease_pencil(*base, target_type, info, &new_base);
+          break;
+        case OB_MBALL:
+          newob = convert_mball(*base, target_type, info, mball_converted, &new_base, &act_base);
+          break;
+        case OB_POINTCLOUD:
+          newob = convert_pointcloud(*base, target_type, info, &new_base);
+          break;
+        default:
+          incompatible_count++;
+          continue;
+      }
     }
 
-    /* Ensure new object has consistent material data with its new obdata. */
     if (newob) {
-      BKE_object_materials_test(bmain, newob, static_cast<ID *>(newob->data));
+      BKE_sculptsession_free_pbvh(*newob);
+      /* Ensure new object has consistent material data with its new obdata. */
+      BKE_object_materials_sync_length(bmain, newob, newob->data);
     }
 
     /* tag obdata if it was been changed */
 
     /* If the original object is active then make this object active */
-    if (basen) {
-      if (ob == obact) {
+    if (new_base) {
+      if (info.obact && (info.obact == ob)) {
         /* Store new active base to update view layer. */
-        basact = basen;
+        act_base = new_base;
       }
-
-      basen = nullptr;
+      new_base = nullptr;
     }
 
     if (!keep_original && (ob->flag & OB_DONE)) {
@@ -3686,19 +4780,22 @@ static int object_convert_exec(bContext *C, wmOperator *op)
        * It is not enough to tag only geometry and rely on the curve parenting relations because
        * this relation is lost when curve is converted to mesh. */
       DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY | ID_RECALC_TRANSFORM);
-      ((ID *)ob->data)->tag &= ~LIB_TAG_DOIT; /* flag not to convert this datablock again */
+      if (ob->data) {
+        ob->data->tag &= ~ID_TAG_DOIT; /* flag not to convert this datablock again */
+      }
     }
   }
 
   if (!keep_original) {
-    if (mballConverted) {
+    if (mball_converted) {
       /* We need to remove non-basis MBalls first, otherwise we won't be able to detect them if
        * their basis happens to be removed first. */
       FOREACH_SCENE_OBJECT_BEGIN (scene, ob_mball) {
         if (ob_mball->type == OB_MBALL) {
           Object *ob_basis = nullptr;
           if (!BKE_mball_is_basis(ob_mball) &&
-              ((ob_basis = BKE_mball_basis_find(scene, ob_mball)) && (ob_basis->flag & OB_DONE)))
+              ((ob_basis = BKE_mball_basis_find(*bmain, scene, ob_mball)) &&
+               (ob_basis->flag & OB_DONE)))
           {
             base_free_and_unlink(bmain, scene, ob_mball);
           }
@@ -3716,44 +4813,44 @@ static int object_convert_exec(bContext *C, wmOperator *op)
       }
       FOREACH_SCENE_OBJECT_END;
     }
-    /* Remove curves and meshes converted to Grease Pencil object. */
-    if (gpencilConverted) {
-      FOREACH_SCENE_OBJECT_BEGIN (scene, ob_delete) {
-        if (ELEM(ob_delete->type, OB_CURVES_LEGACY, OB_MESH)) {
-          if (ob_delete->flag & OB_DONE) {
-            base_free_and_unlink(bmain, scene, ob_delete);
-          }
-        }
-      }
-      FOREACH_SCENE_OBJECT_END;
-    }
-  }
-  else {
-    /* Remove Text curves converted to Grease Pencil object to avoid duplicated curves. */
-    if (gpencilCurveConverted) {
-      FOREACH_SCENE_OBJECT_BEGIN (scene, ob_delete) {
-        if (ELEM(ob_delete->type, OB_CURVES_LEGACY) && (ob_delete->flag & OB_DONE)) {
-          base_free_and_unlink(bmain, scene, ob_delete);
-        }
-      }
-      FOREACH_SCENE_OBJECT_END;
-    }
   }
 
   // XXX: editmode_enter(C, 0);
   // XXX: exit_editmode(C, EM_FREEDATA|); /* free data, but no undo. */
 
-  if (basact) {
+  if (act_base) {
     /* active base was changed */
-    base_activate(C, basact);
-    view_layer->basact = basact;
+    base_activate(C, act_base);
+    view_layer->basact = act_base;
   }
   else {
-    BKE_view_layer_synced_ensure(scene, view_layer);
-    Object *object = BKE_view_layer_active_object_get(view_layer);
-    if (object->flag & OB_DONE) {
-      WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, object);
-      WM_event_add_notifier(C, NC_OBJECT | ND_DATA, object);
+    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+    if (Object *object = BKE_view_layer_active_object_get(view_layer)) {
+      if (object->flag & OB_DONE) {
+        WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, object);
+        WM_event_add_notifier(C, NC_OBJECT | ND_DATA, object);
+      }
+    }
+  }
+
+  if (incompatible_count != 0) {
+    const char *target_type_name = "";
+    PropertyRNA *prop = RNA_struct_find_property(op->ptr, "target");
+    BLI_assert(prop != nullptr);
+    RNA_property_enum_name(C, op->ptr, prop, target, &target_type_name);
+    if (incompatible_count == selected_editable_bases.size()) {
+      BKE_reportf(op->reports,
+                  RPT_INFO,
+                  "None of the objects are compatible with a conversion to \"%s\"",
+                  RPT_(target_type_name));
+    }
+    else {
+      BKE_reportf(
+          op->reports,
+          RPT_INFO,
+          "The selection included %d object type(s) which do not support conversion to \"%s\"",
+          incompatible_count,
+          RPT_(target_type_name));
     }
   }
 
@@ -3768,23 +4865,21 @@ static int object_convert_exec(bContext *C, wmOperator *op)
 
 static void object_convert_ui(bContext * /*C*/, wmOperator *op)
 {
-  uiLayout *layout = op->layout;
+  ui::Layout &layout = *op->layout;
 
-  uiLayoutSetPropSep(layout, true);
+  layout.use_property_split_set(true);
 
-  uiItemR(layout, op->ptr, "target", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(layout, op->ptr, "keep_original", UI_ITEM_NONE, nullptr, ICON_NONE);
+  layout.prop(op->ptr, "target", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(op->ptr, "keep_original", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   const int target = RNA_enum_get(op->ptr, "target");
   if (target == OB_MESH) {
-    uiItemR(layout, op->ptr, "merge_customdata", UI_ITEM_NONE, nullptr, ICON_NONE);
+    layout.prop(op->ptr, "merge_customdata", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
-  else if (target == OB_GPENCIL_LEGACY) {
-    uiItemR(layout, op->ptr, "thickness", UI_ITEM_NONE, nullptr, ICON_NONE);
-    uiItemR(layout, op->ptr, "angle", UI_ITEM_NONE, nullptr, ICON_NONE);
-    uiItemR(layout, op->ptr, "offset", UI_ITEM_NONE, nullptr, ICON_NONE);
-    uiItemR(layout, op->ptr, "seams", UI_ITEM_NONE, nullptr, ICON_NONE);
-    uiItemR(layout, op->ptr, "faces", UI_ITEM_NONE, nullptr, ICON_NONE);
+  else if (target == OB_GREASE_PENCIL) {
+    layout.prop(op->ptr, "thickness", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(op->ptr, "offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(op->ptr, "faces", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 }
 
@@ -3797,7 +4892,7 @@ void OBJECT_OT_convert(wmOperatorType *ot)
   ot->description = "Convert selected objects to another type";
   ot->idname = "OBJECT_OT_convert";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = WM_menu_invoke;
   ot->exec = object_convert_exec;
   ot->poll = object_convert_poll;
@@ -3807,8 +4902,10 @@ void OBJECT_OT_convert(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(
+  ot->prop = prop = RNA_def_enum(
       ot->srna, "target", convert_target_items, OB_MESH, "Target", "Type of object to convert to");
+  RNA_def_enum_funcs(prop, convert_target_itemf);
+
   prop = RNA_def_boolean(ot->srna,
                          "keep_original",
                          false,
@@ -3823,20 +4920,7 @@ void OBJECT_OT_convert(wmOperatorType *ot)
       "Merge UVs",
       "Merge UV coordinates that share a vertex to account for imprecision in some modifiers");
 
-  prop = RNA_def_float_rotation(ot->srna,
-                                "angle",
-                                0,
-                                nullptr,
-                                DEG2RADF(0.0f),
-                                DEG2RADF(180.0f),
-                                "Threshold Angle",
-                                "Threshold to determine ends of the strokes",
-                                DEG2RADF(0.0f),
-                                DEG2RADF(180.0f));
-  RNA_def_property_float_default(prop, DEG2RADF(70.0f));
-
   RNA_def_int(ot->srna, "thickness", 5, 1, 100, "Thickness", "", 1, 100);
-  RNA_def_boolean(ot->srna, "seams", false, "Only Seam Edges", "Convert only seam edges");
   RNA_def_boolean(ot->srna, "faces", true, "Export Faces", "Export faces as filled strokes");
   RNA_def_float_distance(ot->srna,
                          "offset",
@@ -3879,9 +4963,9 @@ static void object_add_sync_rigid_body(Main *bmain, Object *object_src, Object *
    */
   /* XXX: is 2) really a good measure here? */
   if (object_src->rigidbody_object || object_src->rigidbody_constraint) {
-    LISTBASE_FOREACH (Collection *, collection, &bmain->collections) {
-      if (BKE_collection_has_object(collection, object_src)) {
-        BKE_collection_object_add(bmain, collection, object_new);
+    for (Collection &collection : bmain->collections) {
+      if (BKE_collection_has_object(&collection, object_src)) {
+        BKE_collection_object_add(bmain, &collection, object_new);
       }
     }
   }
@@ -3902,13 +4986,11 @@ static void object_add_duplicate_internal(Main *bmain,
     return;
   }
 
-  Object *obn = static_cast<Object *>(
-      ID_NEW_SET(ob, BKE_object_duplicate(bmain, ob, dupflag, duplicate_options)));
+  Object *obn = BKE_object_duplicate(bmain, ob, dupflag, duplicate_options);
   if (r_ob_new) {
     *r_ob_new = obn;
   }
   DEG_id_tag_update(&obn->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
-  return;
 }
 
 static Base *object_add_duplicate_internal(Main *bmain,
@@ -3928,10 +5010,10 @@ static Base *object_add_duplicate_internal(Main *bmain,
     return nullptr;
   }
 
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   Base *base_src = BKE_view_layer_base_find(view_layer, ob);
   object_add_sync_base_collection(bmain, scene, view_layer, base_src, object_new);
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   Base *base_new = BKE_view_layer_base_find(view_layer, object_new);
   if (base_src && base_new) {
     object_add_sync_local_view(base_src, base_new);
@@ -3970,7 +5052,7 @@ Base *add_duplicate(
   // DAG_relations_tag_update(bmain);
 
   if (ob->data != nullptr) {
-    DEG_id_tag_update_ex(bmain, (ID *)ob->data, ID_RECALC_EDITORS);
+    DEG_id_tag_update_ex(bmain, ob->data, ID_RECALC_EDITORS);
   }
 
   BKE_main_id_newptr_and_tag_clear(bmain);
@@ -3979,13 +5061,13 @@ Base *add_duplicate(
 }
 
 /* contextual operator dupli */
-static int duplicate_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus duplicate_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   const bool linked = RNA_boolean_get(op->ptr, "linked");
-  const eDupli_ID_Flags dupflag = (linked) ? (eDupli_ID_Flags)0 : (eDupli_ID_Flags)U.dupflag;
+  const eDupli_ID_Flags dupflag = (linked) ? eDupli_ID_Flags{} : eDupli_ID_Flags(U.dupflag);
 
   /* We need to handle that here ourselves, because we may duplicate several objects, in which case
    * we also want to remap pointers between those... */
@@ -4034,7 +5116,7 @@ static int duplicate_exec(bContext *C, wmOperator *op)
   }
 
   /* Sync the view layer. Everything else should not tag the view_layer out of sync. */
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   const Base *active_base = BKE_view_layer_active_base_get(view_layer);
   for (DuplicateObjectLink &link : object_base_links) {
     if (!link.object_new) {
@@ -4049,7 +5131,7 @@ static int duplicate_exec(bContext *C, wmOperator *op)
     }
 
     if (link.object_new->data) {
-      DEG_id_tag_update(static_cast<ID *>(link.object_new->data), 0);
+      DEG_id_tag_update(link.object_new->data, 0);
     }
 
     object_add_sync_local_view(link.base_src, base_new);
@@ -4078,7 +5160,7 @@ void OBJECT_OT_duplicate(wmOperatorType *ot)
   ot->description = "Duplicate selected objects";
   ot->idname = "OBJECT_OT_duplicate";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = duplicate_exec;
   ot->poll = ED_operator_objectmode;
 
@@ -4093,8 +5175,12 @@ void OBJECT_OT_duplicate(wmOperatorType *ot)
                          "Duplicate object but not object data, linking to the original data");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
-  prop = RNA_def_enum(
-      ot->srna, "mode", rna_enum_transform_mode_type_items, TFM_TRANSLATION, "Mode", "");
+  prop = RNA_def_enum(ot->srna,
+                      "mode",
+                      rna_enum_transform_mode_type_items,
+                      ed::transform::TFM_TRANSLATION,
+                      "Mode",
+                      "");
   RNA_def_property_flag(prop, PROP_HIDDEN);
 }
 
@@ -4106,13 +5192,13 @@ void OBJECT_OT_duplicate(wmOperatorType *ot)
  * Use for drag & drop.
  * \{ */
 
-static int object_add_named_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_add_named_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   const bool linked = RNA_boolean_get(op->ptr, "linked");
-  const eDupli_ID_Flags dupflag = (linked) ? (eDupli_ID_Flags)0 : (eDupli_ID_Flags)U.dupflag;
+  const eDupli_ID_Flags dupflag = (linked) ? eDupli_ID_Flags{} : eDupli_ID_Flags(U.dupflag);
 
   /* Find object, create fake base. */
 
@@ -4150,7 +5236,7 @@ static int object_add_named_exec(bContext *C, wmOperator *op)
 
   /* #object_add_duplicate_internal() doesn't deselect other objects,
    * unlike #object_add_common() or #BKE_view_layer_base_deselect_all(). */
-  base_deselect_all(scene, view_layer, nullptr, SEL_DESELECT);
+  base_deselect_all(*bmain, scene, view_layer, nullptr, SEL_DESELECT);
   base_select(basen, BA_SELECT);
   base_activate(C, basen);
 
@@ -4192,7 +5278,7 @@ void OBJECT_OT_add_named(wmOperatorType *ot)
   ot->description = "Add named object";
   ot->idname = "OBJECT_OT_add_named";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = object_add_drop_xy_generic_invoke;
   ot->exec = object_add_named_exec;
   ot->poll = ED_operator_objectmode_poll_msg;
@@ -4211,7 +5297,7 @@ void OBJECT_OT_add_named(wmOperatorType *ot)
 
   prop = RNA_def_float_matrix(
       ot->srna, "matrix", 4, 4, nullptr, 0.0f, 0.0f, "Matrix", "", 0.0f, 0.0f);
-  RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
+  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 
   object_add_drop_xy_props(ot);
 }
@@ -4225,7 +5311,7 @@ void OBJECT_OT_add_named(wmOperatorType *ot)
 /**
  * Alternate behavior for dropping an asset that positions the appended object(s).
  */
-static int object_transform_to_mouse_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_transform_to_mouse_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
@@ -4235,7 +5321,7 @@ static int object_transform_to_mouse_exec(bContext *C, wmOperator *op)
       WM_operator_properties_id_lookup_from_name_or_session_uid(bmain, op->ptr, ID_OB));
 
   if (!ob) {
-    BKE_view_layer_synced_ensure(scene, view_layer);
+    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
     ob = BKE_view_layer_active_object_get(view_layer);
   }
 
@@ -4302,7 +5388,7 @@ void OBJECT_OT_transform_to_mouse(wmOperatorType *ot)
   ot->description = "Snap selected item(s) to the mouse location";
   ot->idname = "OBJECT_OT_transform_to_mouse";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = object_add_drop_xy_generic_invoke;
   ot->exec = object_transform_to_mouse_exec;
   ot->poll = ED_operator_objectmode_poll_msg;
@@ -4318,7 +5404,7 @@ void OBJECT_OT_transform_to_mouse(wmOperatorType *ot)
       MAX_ID_NAME - 2,
       "Name",
       "Object name to place (uses the active object when this and 'session_uid' are unset)");
-  RNA_def_property_flag(prop, PropertyFlag(PROP_SKIP_SAVE | PROP_HIDDEN));
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE | PROP_HIDDEN);
   prop = RNA_def_int(ot->srna,
                      "session_uid",
                      0,
@@ -4329,11 +5415,11 @@ void OBJECT_OT_transform_to_mouse(wmOperatorType *ot)
                      "'name' are unset)",
                      INT32_MIN,
                      INT32_MAX);
-  RNA_def_property_flag(prop, PropertyFlag(PROP_SKIP_SAVE | PROP_HIDDEN));
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE | PROP_HIDDEN);
 
   prop = RNA_def_float_matrix(
       ot->srna, "matrix", 4, 4, nullptr, 0.0f, 0.0f, "Matrix", "", 0.0f, 0.0f);
-  RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
+  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 
   object_add_drop_xy_props(ot);
 }
@@ -4348,19 +5434,27 @@ static bool object_join_poll(bContext *C)
 {
   Object *ob = CTX_data_active_object(C);
 
-  if (ob == nullptr || ob->data == nullptr || ID_IS_LINKED(ob) || ID_IS_OVERRIDE_LIBRARY(ob) ||
+  if (ob == nullptr || ob->data == nullptr || !ID_IS_EDITABLE(ob) || ID_IS_OVERRIDE_LIBRARY(ob) ||
       ID_IS_OVERRIDE_LIBRARY(ob->data))
   {
     return false;
   }
 
-  if (ELEM(ob->type, OB_MESH, OB_CURVES_LEGACY, OB_SURF, OB_ARMATURE, OB_GPENCIL_LEGACY)) {
+  if (ELEM(ob->type,
+           OB_MESH,
+           OB_CURVES_LEGACY,
+           OB_SURF,
+           OB_ARMATURE,
+           OB_CURVES,
+           OB_GREASE_PENCIL,
+           OB_POINTCLOUD))
+  {
     return true;
   }
   return false;
 }
 
-static int object_join_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_join_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Object *ob = CTX_data_active_object(C);
@@ -4381,17 +5475,9 @@ static int object_join_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  if (ob->type == OB_GPENCIL_LEGACY) {
-    bGPdata *gpd = (bGPdata *)ob->data;
-    if ((!gpd) || GPENCIL_ANY_MODE(gpd)) {
-      BKE_report(op->reports, RPT_ERROR, "This data does not support joining in this mode");
-      return OPERATOR_CANCELLED;
-    }
-  }
-
-  int ret = OPERATOR_CANCELLED;
+  wmOperatorStatus ret = OPERATOR_CANCELLED;
   if (ob->type == OB_MESH) {
-    ret = ED_mesh_join_objects_exec(C, op);
+    ret = mesh::join_objects_exec(C, op);
   }
   else if (ELEM(ob->type, OB_CURVES_LEGACY, OB_SURF)) {
     ret = ED_curve_join_objects_exec(C, op);
@@ -4399,8 +5485,14 @@ static int object_join_exec(bContext *C, wmOperator *op)
   else if (ob->type == OB_ARMATURE) {
     ret = ED_armature_join_objects_exec(C, op);
   }
-  else if (ob->type == OB_GPENCIL_LEGACY) {
-    ret = ED_gpencil_join_objects_exec(C, op);
+  else if (ob->type == OB_POINTCLOUD) {
+    ret = pointcloud::join_objects_exec(C, op);
+  }
+  else if (ob->type == OB_CURVES) {
+    ret = curves::join_objects_exec(C, op);
+  }
+  else if (ob->type == OB_GREASE_PENCIL) {
+    ret = ED_grease_pencil_join_objects_exec(C, op);
   }
 
   if (ret & OPERATOR_FINISHED) {
@@ -4437,7 +5529,7 @@ void OBJECT_OT_join(wmOperatorType *ot)
   ot->description = "Join selected objects into active object";
   ot->idname = "OBJECT_OT_join";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = object_join_exec;
   ot->poll = object_join_poll;
 
@@ -4448,69 +5540,98 @@ void OBJECT_OT_join(wmOperatorType *ot)
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Join as Shape Key Operator
+/** \name Join Key Data Operators
  * \{ */
 
-static bool join_shapes_poll(bContext *C)
+static bool active_shape_key_editable_poll(bContext *C)
 {
   Object *ob = CTX_data_active_object(C);
-
-  if (ob == nullptr || ob->data == nullptr || ID_IS_LINKED(ob) || ID_IS_OVERRIDE_LIBRARY(ob) ||
-      ID_IS_OVERRIDE_LIBRARY(ob->data))
-  {
+  if (!ob) {
+    return false;
+  }
+  if (ob->type != OB_MESH) {
     return false;
   }
 
-  /* only meshes supported at the moment */
-  if (ob->type == OB_MESH) {
-    return ED_operator_screenactive(C);
-  }
-  return false;
-}
-
-static int join_shapes_exec(bContext *C, wmOperator *op)
-{
-  Main *bmain = CTX_data_main(C);
-  Object *ob = CTX_data_active_object(C);
-
   if (ob->mode & OB_MODE_EDIT) {
-    BKE_report(op->reports, RPT_ERROR, "This data does not support joining in edit mode");
-    return OPERATOR_CANCELLED;
+    CTX_wm_operator_poll_msg_set(C, "This operation is not supported in edit mode");
+    return false;
   }
   if (BKE_object_obdata_is_libdata(ob)) {
-    BKE_report(op->reports, RPT_ERROR, "Cannot edit external library data");
-    return OPERATOR_CANCELLED;
+    CTX_wm_operator_poll_msg_set(C, "Cannot edit external library data");
+    return false;
   }
-  if (!BKE_lib_override_library_id_is_user_deletable(bmain, &ob->id)) {
-    BKE_reportf(op->reports,
-                RPT_WARNING,
-                "Cannot edit object '%s' as it is used by override collections",
-                ob->id.name + 2);
-    return OPERATOR_CANCELLED;
+  Main &bmain = *CTX_data_main(C);
+  if (!BKE_lib_override_library_id_is_user_deletable(&bmain, &ob->id)) {
+    CTX_wm_operator_poll_msg_set(C, "Cannot edit object used by override collections");
+    return false;
   }
+  return true;
+}
 
-  if (ob->type == OB_MESH) {
-    return ED_mesh_shapes_join_objects_exec(C, op);
-  }
-
-  return OPERATOR_CANCELLED;
+static wmOperatorStatus join_shapes_exec(bContext *C, wmOperator *op)
+{
+  return ED_mesh_shapes_join_objects_exec(
+      C, true, RNA_boolean_get(op->ptr, "use_mirror"), op->reports);
 }
 
 void OBJECT_OT_join_shapes(wmOperatorType *ot)
 {
-  /* identifiers */
   ot->name = "Join as Shapes";
-  ot->description = "Copy the current resulting shape of another selected object to this one";
+  ot->description =
+      "Add the vertex positions of selected objects as shape keys or update existing shape keys "
+      "with matching names";
   ot->idname = "OBJECT_OT_join_shapes";
 
-  /* api callbacks */
   ot->exec = join_shapes_exec;
-  ot->poll = join_shapes_poll;
+  ot->poll = active_shape_key_editable_poll;
 
-  /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  PropertyRNA *prop = RNA_def_boolean(
+      ot->srna, "use_mirror", false, "Mirror", "Mirror the new shape key values");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+}
+
+static wmOperatorStatus update_all_shape_keys_exec(bContext *C, wmOperator *op)
+{
+  return ED_mesh_shapes_join_objects_exec(
+      C, false, RNA_boolean_get(op->ptr, "use_mirror"), op->reports);
+}
+
+static bool object_update_shapes_poll(bContext *C)
+{
+  if (!active_shape_key_editable_poll(C)) {
+    return false;
+  }
+
+  Object *ob = CTX_data_active_object(C);
+  const Key *key = BKE_key_from_object(ob);
+  if (!key || key->block.is_empty()) {
+    return false;
+  }
+  return true;
+}
+
+void OBJECT_OT_update_shapes(wmOperatorType *ot)
+{
+  ot->name = "Update from Objects";
+  ot->description =
+      "Update existing shape keys with the vertex positions of selected objects with matching "
+      "names";
+  ot->idname = "OBJECT_OT_update_shapes";
+
+  ot->exec = update_all_shape_keys_exec;
+  ot->poll = object_update_shapes_poll;
+
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  PropertyRNA *prop = RNA_def_boolean(
+      ot->srna, "use_mirror", false, "Mirror", "Mirror the new shape key values");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 }
 
 /** \} */
 
-}  // namespace blender::ed::object
+}  // namespace ed::object
+}  // namespace blender

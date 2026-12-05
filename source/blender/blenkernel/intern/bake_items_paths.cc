@@ -2,11 +2,15 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup bke
+ */
+
 #include "BKE_bake_items_paths.hh"
 
 #include "BLI_fileops.hh"
-#include "BLI_path_util.h"
-#include "BLI_string.h"
+#include "BLI_path_utils.hh"
+#include "BLI_string.hh"
 #include "BLI_string_utils.hh"
 
 namespace blender::bke::bake {
@@ -19,13 +23,18 @@ std::string frame_to_file_name(const SubFrame &frame)
   return file_name_c;
 }
 
-std::optional<SubFrame> file_name_to_frame(const StringRefNull file_name)
+std::optional<SubFrame> file_name_to_frame(const StringRef file_name)
 {
   char modified_file_name[FILE_MAX];
-  STRNCPY(modified_file_name, file_name.c_str());
+  file_name.copy_utf8_truncated(modified_file_name);
   BLI_string_replace_char(modified_file_name, '_', '.');
-  const SubFrame frame = std::stof(modified_file_name);
-  return frame;
+  try {
+    const SubFrame frame = std::stof(modified_file_name);
+    return frame;
+  }
+  catch (...) {
+    return std::nullopt;
+  }
 }
 
 Vector<MetaFile> find_sorted_meta_files(const StringRefNull meta_dir)
@@ -52,9 +61,8 @@ Vector<MetaFile> find_sorted_meta_files(const StringRefNull meta_dir)
     meta_files.append({*frame, dir_entry_path});
   }
 
-  std::sort(meta_files.begin(), meta_files.end(), [](const MetaFile &a, const MetaFile &b) {
-    return a.frame < b.frame;
-  });
+  std::ranges::sort(meta_files,
+                    [](const MetaFile &a, const MetaFile &b) { return a.frame < b.frame; });
 
   return meta_files;
 }
@@ -62,9 +70,9 @@ Vector<MetaFile> find_sorted_meta_files(const StringRefNull meta_dir)
 BakePath BakePath::from_single_root(StringRefNull root_dir)
 {
   char meta_dir[FILE_MAX];
-  BLI_path_join(meta_dir, sizeof(meta_dir), root_dir.c_str(), "meta");
+  BLI_path_join(meta_dir, root_dir.c_str(), "meta");
   char blobs_dir[FILE_MAX];
-  BLI_path_join(blobs_dir, sizeof(blobs_dir), root_dir.c_str(), "blobs");
+  BLI_path_join(blobs_dir, root_dir.c_str(), "blobs");
 
   BakePath bake_path;
   bake_path.meta_dir = meta_dir;

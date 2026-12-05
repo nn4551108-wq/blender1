@@ -8,1069 +8,814 @@
 
 #pragma once
 
+#include "BLI_enum_flags.hh"
+#include "BLI_math_constants.hh"
+#include "BLI_uuid.hh"
+
+#include "DNA_ID.h"
+#include "DNA_anim_enums.h"
+#include "DNA_asset_types.h"
+#include "DNA_colorband_types.h"
+#include "DNA_curve_enums.h"
+#include "DNA_defs.h"
 #include "DNA_listBase.h"
-#include "DNA_texture_types.h" /* ColorBand */
+#include "DNA_space_enums.h"
+#include "DNA_theme_types.h" /* IWYU pragma: export */
 #include "DNA_userdef_enums.h"
+#include "DNA_vec_types.h"
+
+namespace blender {
+
+struct IDProperty;
+struct bUserMenuItem;
+
+/** #UserDef.flag */
+enum eUserPref_Flag : int {
+  USER_AUTOSAVE = (1 << 0),
+  USER_FLAG_NUMINPUT_ADVANCED = (1 << 1),
+  USER_FLAG_RECENT_SEARCHES_DISABLE = (1 << 2),
+  USER_MENU_CLOSE_LEAVE = (1 << 3),
+  USER_FLAG_UNUSED_4 = (1 << 4), /* cleared */
+  USER_TRACKBALL = (1 << 5),
+  USER_FLAG_UNUSED_6 = (1 << 6), /* cleared */
+  USER_FLAG_UNUSED_7 = (1 << 7), /* cleared */
+  USER_MAT_ON_OB = (1 << 8),
+  USER_INTERNET_ALLOW = (1 << 9),
+  USER_DEVELOPER_UI = (1 << 10),
+  USER_TOOLTIPS = (1 << 11),
+  USER_TWOBUTTONMOUSE = (1 << 12),
+  USER_NONUMPAD = (1 << 13),
+  USER_ADD_CURSORALIGNED = (1 << 14),
+  USER_FILECOMPRESS = (1 << 15),
+  USER_FLAG_UNUSED_5 = (1 << 16), /* dirty */
+  USER_CUSTOM_RANGE = (1 << 17),
+  USER_ADD_EDITMODE = (1 << 18),
+  USER_ADD_VIEWALIGNED = (1 << 19),
+  USER_RELPATHS = (1 << 20),
+  USER_RELEASECONFIRM = (1 << 21),
+  /** See #G_FLAG_SCRIPT_AUTOEXEC for an overview of auto-execution. */
+  USER_SCRIPT_AUTOEXEC_DISABLE = (1 << 22),
+  USER_FILENOUI = (1 << 23),
+  USER_NONEGFRAMES = (1 << 24),
+  USER_TXT_TABSTOSPACES_DISABLE = (1 << 25),
+  USER_TOOLTIPS_PYTHON = (1 << 26),
+  USER_FLAG_UNUSED_27 = (1 << 27), /* dirty */
+  USER_HIDE_DOT_DATABLOCK = (1 << 28),
+};
+ENUM_OPERATORS(eUserPref_Flag)
+
+/** #UserDef.asset_flag */
+enum eUserPref_AssetFlag : char {
+  USER_ASSETS_USE_ONLINE_ESSENTIALS = 1 << 0,
+};
+ENUM_OPERATORS(eUserPref_AssetFlag)
+
+/** #UserDef.extension_flag */
+enum eUserPref_ExtensionFlag : char {
+  USER_EXTENSION_FLAG_ONLINE_ACCESS_HANDLED = 1 << 0,
+};
+ENUM_OPERATORS(eUserPref_ExtensionFlag)
+
+/** #UserDef.file_preview_type */
+enum eUserpref_File_Preview_Type : char {
+  USER_FILE_PREVIEW_NONE = 0,
+  USER_FILE_PREVIEW_AUTO,
+  USER_FILE_PREVIEW_SCREENSHOT,
+  USER_FILE_PREVIEW_CAMERA,
+};
+
+/** #UserDef.save_modified_images */
+enum eUserpref_Save_Modified_Images : char {
+  USER_SAVE_MODIFIED_IMAGES_ASK = 0,
+  USER_SAVE_MODIFIED_IMAGES_ALWAYS,
+  USER_SAVE_MODIFIED_IMAGES_NEVER,
+};
+
+enum eUserPref_PrefFlag : char {
+  USER_PREF_FLAG_SAVE = (1 << 0),
+  USER_PREF_FLAG_PROJECT_SAVE = (1 << 1),
+  USER_PREF_FLAG_PROJECT_REMEMBER = (1 << 2),
+};
+ENUM_OPERATORS(eUserPref_PrefFlag)
+
+/** Helper macro for checking frame clamping. */
+#define FRAMENUMBER_MIN_CLAMP(cfra) \
+  { \
+    if ((U.flag & USER_NONEGFRAMES) && (cfra < 0)) { \
+      cfra = 0; \
+    } \
+  } \
+  (void)0
+
+/** #UserDef.viewzoom */
+enum eViewZoom_Style : char {
+  /** Update zoom continuously with a timer while dragging the cursor. */
+  USER_ZOOM_CONTINUE = 0,
+  /** Map changes in distance from the view center to zoom. */
+  USER_ZOOM_SCALE = 1,
+  /** Map horizontal/vertical motion to zoom. */
+  USER_ZOOM_DOLLY = 2,
+};
+
+/** #UserDef.navigation_mode */
+enum eViewNavigation_Method : char {
+  VIEW_NAVIGATION_WALK = 0,
+  VIEW_NAVIGATION_FLY = 1,
+};
+
+/** #UserDef.uiflag */
+enum eUserpref_MiniAxisType : char {
+  USER_MINI_AXIS_TYPE_GIZMO = 0,
+  USER_MINI_AXIS_TYPE_MINIMAL = 1,
+  USER_MINI_AXIS_TYPE_NONE = 2,
+};
+
+/** #UserDef.flag */
+enum eWalkNavigation_Flag : short {
+  USER_WALK_GRAVITY = (1 << 0),
+  USER_WALK_MOUSE_REVERSE = (1 << 1),
+};
+ENUM_OPERATORS(eWalkNavigation_Flag)
+
+/** #UserDef.uiflag */
+enum eUserpref_UI_Flag : uint32_t {
+  USER_NO_MULTITOUCH_GESTURES = (1 << 0),
+  USER_REDUCE_MOTION = (1 << 1),
+  USER_WHEELZOOMDIR = (1 << 2),
+  USER_FILTERFILEEXTS = (1 << 3),
+  USER_DRAWVIEWINFO = (1 << 4),
+  USER_PLAINMENUS = (1 << 5),
+  USER_LOCK_CURSOR_ADJUST = (1 << 6),
+  USER_HEADER_BOTTOM = (1 << 7),
+  /** Otherwise use header alignment from the file. */
+  USER_HEADER_FROM_PREF = (1 << 8),
+  USER_MENUOPENAUTO = (1 << 9),
+  USER_DEPTH_CURSOR = (1 << 10),
+  USER_AUTOPERSP = (1 << 11),
+  USER_NODE_AUTO_OFFSET = (1 << 12),
+  USER_GLOBALUNDO = (1 << 13),
+  USER_ORBIT_SELECTION = (1 << 14),
+  USER_DEPTH_NAVIGATE = (1 << 15),
+  USER_HIDE_DOT = (1 << 16),
+  USER_SHOW_GIZMO_NAVIGATE = (1 << 17),
+  USER_SHOW_VIEWPORTNAME = (1 << 18),
+  USER_AREA_CORNER_HANDLE = (1 << 19),
+  USER_ZOOM_TO_MOUSEPOS = (1 << 20),
+  USER_SHOW_FPS = (1 << 21),
+  USER_REGISTER_ALL_USERS = (1 << 22),
+  /** Actually implemented in .py. */
+  USER_FILTER_BRUSHES_BY_TOOL = (1 << 23),
+  USER_CONTINUOUS_MOUSE = (1 << 24),
+  USER_ZOOM_INVERT = (1 << 25),
+  USER_ZOOM_HORIZ = (1 << 26), /* for CONTINUE and DOLLY zoom */
+  USER_SPLASH_DISABLE = (1 << 27),
+  USER_HIDE_RECENT = (1 << 28),
+#ifdef DNA_DEPRECATED_ALLOW
+  /* Deprecated: We're just trying if there's much desire for this feature,
+   * or if we can make it go for good. Should be cleared if so - Julian, Oct. 2019. */
+  USER_SHOW_THUMBNAILS = (1 << 29),
+#endif
+  USER_SAVE_PROMPT = (1 << 30),
+  USER_HIDE_SYSTEM_BOOKMARKS = (1u << 31),
+};
+ENUM_OPERATORS(eUserpref_UI_Flag)
 
 /**
- * Scaling factor for all UI elements, based on the "Resolution Scale" user preference and the
- * DPI/OS Scale of each monitor. This is a read-only, run-time value calculated by
- * `WM_window_set_dpi` at various times, including between the drawing of each window and so can
- * vary between monitors.
- */
-#define UI_SCALE_FAC ((void)0, U.scale_factor)
-
-/* Inverse of UI_SCALE_FAC ( 1 / UI_SCALE_FAC). */
-#define UI_INV_SCALE_FAC ((void)0, U.inv_scale_factor)
-
-/* 16 to copy ICON_DEFAULT_HEIGHT */
-#define UI_ICON_SIZE ((float)16 * U.scale_factor)
-
-/* Themes; defines in `BIF_resource.h`. */
-
-struct ColorBand;
-
-/* ************************ style definitions ******************** */
-
-/**
- * Default offered by Blender.
- * #uiFont.uifont_id
- */
-typedef enum eUIFont_ID {
-  UIFONT_DEFAULT = 0,
-  /*  UIFONT_BITMAP   = 1 */ /* UNUSED */
-
-  /* free slots */
-  UIFONT_CUSTOM1 = 2,
-  /* UIFONT_CUSTOM2 = 3, */ /* UNUSED */
-} eUIFont_ID;
-
-/**
- * Default fonts to load/initialize.
- * First font is the default (index 0), others optional.
- */
-#
-#
-typedef struct uiFont {
-  struct uiFont *next, *prev;
-  /** 1024 = FILE_MAX. */
-  char filepath[1024];
-  /** From BLF library. */
-  short blf_id;
-  /** Own id (eUIFont_ID). */
-  short uifont_id;
-} uiFont;
-
-/** This state defines appearance of text. */
-typedef struct uiFontStyle {
-  /** Saved in file, 0 is default. */
-  short uifont_id;
-  char _pad1[2];
-  /** Actual size depends on 'global' DPI. */
-  float points;
-  /** Style hint. */
-  short italic, bold;
-  /** Value is amount of pixels blur. */
-  short shadow;
-  /** Shadow offset in pixels. */
-  short shadx, shady;
-  char _pad0[2];
-  /** Total alpha. */
-  float shadowalpha;
-  /** 1 value, typically white or black anyway. */
-  float shadowcolor;
-  /** Weight class 100-900, 400 is normal. */
-  int character_weight;
-} uiFontStyle;
-
-/* this is fed to the layout engine and widget code */
-
-typedef struct uiStyle {
-  struct uiStyle *next, *prev;
-
-  /** #MAX_NAME */
-  char name[64];
-
-  uiFontStyle paneltitle;
-  uiFontStyle grouplabel;
-  uiFontStyle widgetlabel;
-  uiFontStyle widget;
-
-  float panelzoom;
-
-  /** In characters. */
-  short minlabelchars;
-  /** In characters. */
-  short minwidgetchars;
-
-  short columnspace;
-  short templatespace;
-  short boxspace;
-  short buttonspacex;
-  short buttonspacey;
-  short panelspace;
-  short panelouter;
-
-  char _pad0[2];
-} uiStyle;
-
-typedef struct uiWidgetColors {
-  unsigned char outline[4];
-  unsigned char inner[4];
-  unsigned char inner_sel[4];
-  unsigned char item[4];
-  unsigned char text[4];
-  unsigned char text_sel[4];
-  unsigned char shaded;
-  char _pad0[7];
-  short shadetop, shadedown;
-  float roundness;
-} uiWidgetColors;
-
-typedef struct uiWidgetStateColors {
-  unsigned char inner_anim[4];
-  unsigned char inner_anim_sel[4];
-  unsigned char inner_key[4];
-  unsigned char inner_key_sel[4];
-  unsigned char inner_driven[4];
-  unsigned char inner_driven_sel[4];
-  unsigned char inner_overridden[4];
-  unsigned char inner_overridden_sel[4];
-  unsigned char inner_changed[4];
-  unsigned char inner_changed_sel[4];
-  float blend;
-  char _pad0[4];
-} uiWidgetStateColors;
-
-typedef struct uiPanelColors {
-  unsigned char header[4];
-  unsigned char back[4];
-  unsigned char sub_back[4];
-  char _pad0[4];
-} uiPanelColors;
-
-typedef struct ThemeUI {
-  /* Interface Elements (buttons, menus, icons) */
-  uiWidgetColors wcol_regular, wcol_tool, wcol_toolbar_item, wcol_text;
-  uiWidgetColors wcol_radio, wcol_option, wcol_toggle;
-  uiWidgetColors wcol_num, wcol_numslider, wcol_tab;
-  uiWidgetColors wcol_menu, wcol_pulldown, wcol_menu_back, wcol_menu_item, wcol_tooltip;
-  uiWidgetColors wcol_box, wcol_scroll, wcol_progress, wcol_list_item, wcol_pie_menu;
-
-  uiWidgetStateColors wcol_state;
-
-  unsigned char widget_emboss[4];
-
-  /* fac: 0 - 1 for blend factor, width in pixels */
-  float menu_shadow_fac;
-  short menu_shadow_width;
-
-  unsigned char editor_outline[4];
-
-  /* Transparent Grid */
-  unsigned char transparent_checker_primary[4], transparent_checker_secondary[4];
-  unsigned char transparent_checker_size;
-  char _pad1[1];
-
-  float icon_alpha;
-  float icon_saturation;
-  unsigned char widget_text_cursor[4];
-
-  /* Axis Colors */
-  unsigned char xaxis[4], yaxis[4], zaxis[4];
-
-  /* Gizmo Colors. */
-  unsigned char gizmo_hi[4];
-  unsigned char gizmo_primary[4];
-  unsigned char gizmo_secondary[4];
-  unsigned char gizmo_view_align[4];
-  unsigned char gizmo_a[4];
-  unsigned char gizmo_b[4];
-
-  /* Icon Colors. */
-  /** Scene items. */
-  unsigned char icon_scene[4];
-  /** Collection items. */
-  unsigned char icon_collection[4];
-  /** Object items. */
-  unsigned char icon_object[4];
-  /** Object data items. */
-  unsigned char icon_object_data[4];
-  /** Modifier and constraint items. */
-  unsigned char icon_modifier[4];
-  /** Shading related items. */
-  unsigned char icon_shading[4];
-  /** File folders. */
-  unsigned char icon_folder[4];
-  /** Intensity of the border icons. >0 will render an border around themed
-   * icons. */
-  float icon_border_intensity;
-  float panel_roundness;
-  char _pad2[4];
-
-} ThemeUI;
-
-typedef struct ThemeAssetShelf {
-  unsigned char header_back[4];
-  unsigned char back[4];
-} ThemeAssetShelf;
-
-/* try to put them all in one, if needed a special struct can be created as well
- * for example later on, when we introduce wire colors for ob types or so...
- */
-typedef struct ThemeSpace {
-  /* main window colors */
-  unsigned char back[4];
-  unsigned char back_grad[4];
-
-  char background_type;
-  char _pad0[3];
-
-  /** Panel title. */
-  unsigned char title[4];
-  unsigned char text[4];
-  unsigned char text_hi[4];
-
-  /* header colors */
-  /** Region background. */
-  unsigned char header[4];
-  /** Unused. */
-  unsigned char header_title[4];
-  unsigned char header_text[4];
-  unsigned char header_text_hi[4];
-
-  /* region tabs */
-  unsigned char tab_active[4];
-  unsigned char tab_inactive[4];
-  unsigned char tab_back[4];
-  unsigned char tab_outline[4];
-
-  /* button/tool regions */
-  /** Region background. */
-  unsigned char button[4];
-  /** Panel title. */
-  unsigned char button_title[4];
-  unsigned char button_text[4];
-  unsigned char button_text_hi[4];
-
-  /* List-view regions. */
-  /** Region background. */
-  unsigned char list[4];
-  /** Panel title. */
-  unsigned char list_title[4];
-  unsigned char list_text[4];
-  unsigned char list_text_hi[4];
-
-  /* navigation bar regions */
-  /** Region background. */
-  unsigned char navigation_bar[4];
-  /** Region background. */
-  unsigned char execution_buts[4];
-
-  /* NOTE: cannot use name 'panel' because of DNA mapping old files. */
-  uiPanelColors panelcolors;
-
-  ThemeAssetShelf asset_shelf;
-
-  unsigned char shade1[4];
-  unsigned char shade2[4];
-
-  unsigned char hilite[4];
-  unsigned char grid[4];
-
-  unsigned char view_overlay[4];
-
-  unsigned char wire[4], wire_edit[4], select[4];
-  unsigned char lamp[4], speaker[4], empty[4], camera[4];
-  unsigned char active[4], group[4], group_active[4], transform[4];
-  unsigned char vertex[4], vertex_select[4], vertex_active[4], vertex_bevel[4],
-      vertex_unreferenced[4];
-  unsigned char edge[4], edge_select[4], edge_mode_select[4];
-  unsigned char edge_seam[4], edge_sharp[4], edge_facesel[4], edge_crease[4], edge_bevel[4];
-  /** Solid faces. */
-  unsigned char face[4], face_select[4], face_mode_select[4], face_retopology[4];
-  unsigned char face_back[4], face_front[4];
-  /** Selected color. */
-  unsigned char face_dot[4];
-  unsigned char extra_edge_len[4], extra_edge_angle[4], extra_face_angle[4], extra_face_area[4];
-  unsigned char normal[4];
-  unsigned char vertex_normal[4];
-  unsigned char loop_normal[4];
-  unsigned char bone_solid[4], bone_pose[4], bone_pose_active[4], bone_locked_weight[4];
-  unsigned char strip[4], strip_select[4];
-  unsigned char cframe[4];
-  unsigned char time_keyframe[4], time_gp_keyframe[4];
-  unsigned char freestyle_edge_mark[4], freestyle_face_mark[4];
-  unsigned char time_scrub_background[4];
-  unsigned char time_marker_line[4], time_marker_line_selected[4];
-
-  unsigned char nurb_uline[4], nurb_vline[4];
-  unsigned char act_spline[4], nurb_sel_uline[4], nurb_sel_vline[4], lastsel_point[4];
-
-  unsigned char handle_free[4], handle_auto[4], handle_vect[4], handle_align[4],
-      handle_auto_clamped[4];
-  unsigned char handle_sel_free[4], handle_sel_auto[4], handle_sel_vect[4], handle_sel_align[4],
-      handle_sel_auto_clamped[4];
-
-  /** Dopesheet. */
-  unsigned char ds_channel[4], ds_subchannel[4], ds_ipoline[4];
-  /** Keytypes. */
-  unsigned char keytype_keyframe[4], keytype_extreme[4], keytype_breakdown[4], keytype_jitter[4],
-      keytype_movehold[4];
-  /** Keytypes. */
-  unsigned char keytype_keyframe_select[4], keytype_extreme_select[4], keytype_breakdown_select[4],
-      keytype_jitter_select[4], keytype_movehold_select[4];
-  unsigned char keyborder[4], keyborder_select[4];
-  char _pad4[3];
-
-  unsigned char console_output[4], console_input[4], console_info[4], console_error[4];
-  unsigned char console_cursor[4], console_select[4];
-
-  unsigned char vertex_size, edge_width, outline_width, obcenter_dia, facedot_size;
-  unsigned char noodle_curving;
-  unsigned char grid_levels;
-  char _pad5[2];
-  float dash_alpha;
-
-  /* Syntax for text-window and nodes. */
-  unsigned char syntaxl[4], syntaxs[4]; /* In node-space used for backdrop matte. */
-  unsigned char syntaxb[4], syntaxn[4]; /* In node-space used for color input. */
-  unsigned char syntaxv[4], syntaxc[4]; /* In node-space used for converter group. */
-  unsigned char syntaxd[4], syntaxr[4]; /* In node-space used for distort. */
-
-  unsigned char line_numbers[4];
-  char _pad6[3];
-
-  unsigned char nodeclass_output[4], nodeclass_filter[4];
-  unsigned char nodeclass_vector[4], nodeclass_texture[4];
-  unsigned char nodeclass_shader[4], nodeclass_script[4];
-  unsigned char nodeclass_pattern[4], nodeclass_layout[4];
-  unsigned char nodeclass_geometry[4], nodeclass_attribute[4];
-
-  unsigned char node_zone_simulation[4];
-  unsigned char node_zone_repeat[4];
-  unsigned char simulated_frames[4];
-
-  /** For sequence editor. */
-  unsigned char movie[4], movieclip[4], mask[4], image[4], scene[4], audio[4];
-  unsigned char effect[4], transition[4], meta[4], text_strip[4], color_strip[4];
-  unsigned char active_strip[4], selected_strip[4];
-
-  /** For dopesheet - scale factor for size of keyframes (i.e. height of channels). */
-  char _pad7[1];
-  float keyframe_scale_fac;
-
-  unsigned char editmesh_active[4];
-
-  unsigned char handle_vertex[4];
-  unsigned char handle_vertex_select[4];
-
-  unsigned char handle_vertex_size;
-
-  unsigned char clipping_border_3d[4];
-
-  unsigned char marker_outline[4], marker[4], act_marker[4], sel_marker[4], dis_marker[4],
-      lock_marker[4];
-  unsigned char bundle_solid[4];
-  unsigned char path_before[4], path_after[4];
-  unsigned char path_keyframe_before[4], path_keyframe_after[4];
-  unsigned char camera_path[4];
-  unsigned char camera_passepartout[4];
-  unsigned char _pad1[2];
-
-  unsigned char gp_vertex_size;
-  unsigned char gp_vertex[4], gp_vertex_select[4];
-
-  unsigned char preview_back[4];
-  unsigned char preview_stitch_face[4];
-  unsigned char preview_stitch_edge[4];
-  unsigned char preview_stitch_vert[4];
-  unsigned char preview_stitch_stitchable[4];
-  unsigned char preview_stitch_unstitchable[4];
-  unsigned char preview_stitch_active[4];
-
-  /** Two uses, for uvs with modifier applied on mesh and uvs during painting. */
-  unsigned char uv_shadow[4];
-
-  /** Search filter match, used for property search and in the outliner. */
-  unsigned char match[4];
-  /** Outliner - selected item. */
-  unsigned char selected_highlight[4];
-  /** Outliner - selected object. */
-  unsigned char selected_object[4];
-  /** Outliner - active object. */
-  unsigned char active_object[4];
-  /** Outliner - edited object. */
-  unsigned char edited_object[4];
-  /** Outliner - row color difference. */
-  unsigned char row_alternate[4];
-
-  /** Skin modifier root color. */
-  unsigned char skin_root[4];
-
-  /* NLA */
-  /** Active Action + Summary Channel. */
-  unsigned char anim_active[4];
-  /** Active Action = NULL. */
-  unsigned char anim_non_active[4];
-  /** Preview range overlay. */
-  unsigned char anim_preview_range[4];
-
-  /** NLA 'Tweaking' action/strip. */
-  unsigned char nla_tweaking[4];
-  /** NLA - warning color for duplicate instances of tweaking strip. */
-  unsigned char nla_tweakdupli[4];
-
-  /** NLA "Track" */
-  unsigned char nla_track[4];
-  /** NLA "Transition" strips. */
-  unsigned char nla_transition[4], nla_transition_sel[4];
-  /** NLA "Meta" strips. */
-  unsigned char nla_meta[4], nla_meta_sel[4];
-  /** NLA "Sound" strips. */
-  unsigned char nla_sound[4], nla_sound_sel[4];
-
-  /* info */
-  unsigned char info_selected[4], info_selected_text[4];
-  unsigned char info_error[4], info_error_text[4];
-  unsigned char info_warning[4], info_warning_text[4];
-  unsigned char info_info[4], info_info_text[4];
-  unsigned char info_debug[4], info_debug_text[4];
-  unsigned char info_property[4], info_property_text[4];
-  unsigned char info_operator[4], info_operator_text[4];
-
-  unsigned char paint_curve_pivot[4];
-  unsigned char paint_curve_handle[4];
-
-  unsigned char metadatabg[4];
-  unsigned char metadatatext[4];
-
-} ThemeSpace;
-
-/* Viewport Background Gradient Types. */
-
-typedef enum eBackgroundGradientTypes {
-  TH_BACKGROUND_SINGLE_COLOR = 0,
-  TH_BACKGROUND_GRADIENT_LINEAR = 1,
-  TH_BACKGROUND_GRADIENT_RADIAL = 2,
-} eBackgroundGradientTypes;
-
-/** Set of colors for use as a custom color set for Objects/Bones wire drawing. */
-typedef struct ThemeWireColor {
-  unsigned char solid[4];
-  unsigned char select[4];
-  unsigned char active[4];
-
-  /** #eWireColor_Flags. */
-  short flag;
-  char _pad0[2];
-} ThemeWireColor;
-
-/** #ThemeWireColor.flag */
-typedef enum eWireColor_Flags {
-  TH_WIRECOLOR_CONSTCOLS = (1 << 0),
-  /* TH_WIRECOLOR_TEXTCOLS = (1 << 1), */ /* UNUSED */
-} eWireColor_Flags;
-
-typedef struct ThemeCollectionColor {
-  unsigned char color[4];
-} ThemeCollectionColor;
-
-typedef struct ThemeStripColor {
-  unsigned char color[4];
-} ThemeStripColor;
-
-/**
- * A theme.
+ * #UserDef.uiflag2
  *
- * \note Currently only a single theme is ever used at once.
- * Different theme presets are stored as external files now.
+ * \note don't add new flags here, use 'uiflag' which has flags free.
  */
-typedef struct bTheme {
-  struct bTheme *next, *prev;
-  char name[32];
+enum eUserpref_UI_Flag2 : char {
+  USER_ALWAYS_SHOW_NUMBER_ARROWS = (1 << 0), /* cleared */
+  USER_REGION_OVERLAP = (1 << 1),
+  USER_UIFLAG2_UNUSED_2 = (1 << 2),
+  USER_UIFLAG2_UNUSED_3 = (1 << 3), /* dirty */
+  USER_UIFLAG2_UNUSED_4 = (1 << 4), /* Not cleared! */
+  USER_UIFLAG2_PANEL_TABS_COMPACT = (1 << 5),
+};
+ENUM_OPERATORS(eUserpref_UI_Flag2)
 
-  ThemeUI tui;
+/** #UserDef.gpu_flag */
+enum eUserpref_GPU_Flag : char {
+  USER_GPU_FLAG_WORKBENCH_RT_SHADOWS = (1 << 0),
+  USER_GPU_FLAG_NO_EDIT_MODE_SMOOTH_WIRE = (1 << 1),
+  USER_GPU_FLAG_OVERLAY_SMOOTH_WIRE = (1 << 2),
+  USER_GPU_FLAG_SUBDIVISION_EVALUATION = (1 << 3),
+  USER_GPU_FLAG_FRESNEL_EDIT = (1 << 4),
+  USER_GPU_FLAG_VIDEO_DECODING = (1 << 5),
+};
+ENUM_OPERATORS(eUserpref_GPU_Flag)
+
+/** #UserDef.gpu_backend
+ * NOTE: Keep in sync with GPUBackendType. */
+enum eUserPref_GPUBackendType : short {
+  USER_GPU_BACKEND_OPENGL = 1 << 0,
+  USER_GPU_BACKEND_METAL = 1 << 1,
+  USER_GPU_BACKEND_VULKAN = 1 << 3,
+#ifdef __APPLE__
+  USER_GPU_BACKEND_DEFAULT = USER_GPU_BACKEND_METAL,
+#elif defined(WIN32) && (defined(_M_ARM64) || defined(__aarch64__))
+  USER_GPU_BACKEND_DEFAULT = USER_GPU_BACKEND_OPENGL,
+#else
+  USER_GPU_BACKEND_DEFAULT = USER_GPU_BACKEND_VULKAN,
+#endif
+};
+
+/** #UserDef.tablet_api */
+enum eUserpref_TabletAPI : short {
+  USER_TABLET_AUTOMATIC = 0,
+  USER_TABLET_NATIVE = 1,
+  USER_TABLET_WINTAB = 2,
+};
+
+/**
+ * #UserDef.tablet_flag
+ */
+enum eUserPref_Tablet_Flags : int {
+  USER_TABLET_SHOW_DEBUG_VALUES = (1 << 0),
+};
+ENUM_OPERATORS(eUserPref_Tablet_Flags)
+
+/** #UserDef.app_flag */
+enum eUserpref_APP_Flag : char {
+  USER_APP_LOCK_CORNER_SPLIT = (1 << 0),
+  USER_APP_HIDE_REGION_TOGGLE = (1 << 1),
+  USER_APP_LOCK_EDGE_RESIZE = (1 << 2),
+};
+ENUM_OPERATORS(eUserpref_APP_Flag)
+
+/** #UserDef.statusbar_flag */
+enum eUserpref_StatusBar_Flag : char {
+  STATUSBAR_SHOW_MEMORY = (1 << 0),
+  STATUSBAR_SHOW_VRAM = (1 << 1),
+  STATUSBAR_SHOW_STATS = (1 << 2),
+  STATUSBAR_SHOW_VERSION = (1 << 3),
+  STATUSBAR_SHOW_SCENE_DURATION = (1 << 4),
+  STATUSBAR_SHOW_EXTENSIONS_UPDATES = (1 << 5),
+};
+ENUM_OPERATORS(eUserpref_StatusBar_Flag)
+
+/**
+ * Auto-Keying mode.
+ * #UserDef.autokey_mode
+ */
+enum eAutokey_Mode : short {
+  /* AUTOKEY_ON is a bit-flag. */
+  AUTOKEY_ON = 1,
 
   /**
-   * Individual Space-types:
-   * \note Ensure #UI_THEMESPACE_END is updated when adding.
+   * AUTOKEY_ON + 2**n...  (i.e. AUTOKEY_MODE_NORMAL = AUTOKEY_ON + 2)
+   * to preserve setting, even when auto-key turned off.
    */
-  ThemeSpace space_properties;
-  ThemeSpace space_view3d;
-  ThemeSpace space_file;
-  ThemeSpace space_graph;
-  ThemeSpace space_info;
-  ThemeSpace space_action;
-  ThemeSpace space_nla;
-  ThemeSpace space_sequencer;
-  ThemeSpace space_image;
-  ThemeSpace space_text;
-  ThemeSpace space_outliner;
-  ThemeSpace space_node;
-  ThemeSpace space_preferences;
-  ThemeSpace space_console;
-  ThemeSpace space_clip;
-  ThemeSpace space_topbar;
-  ThemeSpace space_statusbar;
-  ThemeSpace space_spreadsheet;
+  AUTOKEY_MODE_NORMAL = 3,
+  AUTOKEY_MODE_EDITKEYS = 5,
+};
+ENUM_OPERATORS(eAutokey_Mode)
 
-  /* 20 sets of bone colors for this theme */
-  ThemeWireColor tarm[20];
-  // ThemeWireColor tobj[20];
+/**
+ * Zoom to frame mode.
+ * #UserDef.view_frame_type
+ */
+enum eZoomFrame_Mode : char {
+  ZOOM_FRAME_MODE_KEEP_RANGE = 0,
+  ZOOM_FRAME_MODE_SECONDS = 1,
+  ZOOM_FRAME_MODE_KEYFRAMES = 2,
+};
 
-  /* See COLLECTION_COLOR_TOT for the number of collection colors. */
-  ThemeCollectionColor collection_color[8];
+/**
+ * Defines how keyframes are inserted.
+ * Used for regular keying and auto-keying.
+ * Not all of those flags are stored in the user preferences (U.keying_flag).
+ * Some are stored on the scene (toolsettings.keying_flag).
+ */
+enum eKeying_Flag : short {
+  /* Settings used across manual and auto-keying. */
+  KEYING_FLAG_VISUALKEY = (1 << 2),
+  KEYING_FLAG_XYZ2RGB = (1 << 3),
+  KEYING_FLAG_CYCLEAWARE = (1 << 8),
 
-  /* See SEQUENCE_COLOR_TOT for the total number of strip colors. */
-  ThemeStripColor strip_color[9];
+  /* Auto-key options. */
+  AUTOKEY_FLAG_INSERTAVAILABLE = (1 << 0),
+  AUTOKEY_FLAG_INSERTNEEDED = (1 << 1),
+  AUTOKEY_FLAG_ONLYKEYINGSET = (1 << 6),
+  AUTOKEY_FLAG_NOWARNING = (1 << 7),
+  AUTOKEY_FLAG_LAYERED_RECORD = (1 << 10),
 
-  int active_theme_area;
-} bTheme;
+  /* Manual Keying options. */
+  MANUALKEY_FLAG_INSERTNEEDED = (1 << 11),
+};
+ENUM_OPERATORS(eKeying_Flag)
 
-#define UI_THEMESPACE_START(btheme) \
-  (CHECK_TYPE_INLINE(btheme, bTheme *), &((btheme)->space_properties))
-#define UI_THEMESPACE_END(btheme) \
-  (CHECK_TYPE_INLINE(btheme, bTheme *), (&((btheme)->space_spreadsheet) + 1))
+enum eKeyInsertChannels : short {
+  USER_ANIM_KEY_CHANNEL_LOCATION = (1 << 0),
+  USER_ANIM_KEY_CHANNEL_ROTATION = (1 << 1),
+  USER_ANIM_KEY_CHANNEL_SCALE = (1 << 2),
+  USER_ANIM_KEY_CHANNEL_ROTATION_MODE = (1 << 3),
+  USER_ANIM_KEY_CHANNEL_CUSTOM_PROPERTIES = (1 << 4),
+};
+ENUM_OPERATORS(eKeyInsertChannels)
 
-typedef struct bAddon {
-  struct bAddon *next, *prev;
+/**
+ * Animation flags
+ * #UserDef.animation_flag, used for animation flags that aren't covered by more specific flags
+ * (like eKeying_Flag).
+ */
+enum eUserpref_Anim_Flags : short {
+  USER_ANIM_SHOW_CHANNEL_GROUP_COLORS = (1 << 0),
+  USER_ANIM_ONLY_SHOW_SELECTED_CURVE_KEYS = (1 << 1),
+  USER_ANIM_HIGH_QUALITY_DRAWING = (1 << 2),
+};
+ENUM_OPERATORS(eUserpref_Anim_Flags)
+
+enum eFixToCam_Flags : uint8_t {
+  FIX_TO_CAM_FLAG_USE_LOC = (1 << 0),
+  FIX_TO_CAM_FLAG_USE_ROT = (1 << 1),
+  FIX_TO_CAM_FLAG_USE_SCALE = (1 << 2),
+};
+ENUM_OPERATORS(eFixToCam_Flags)
+
+/** #UserDef.transopts */
+enum eUserpref_Translation_Flags : short {
+  USER_TR_TOOLTIPS = (1 << 0),
+  USER_TR_IFACE = (1 << 1),
+  USER_TR_REPORTS = (1 << 2),
+  USER_TR_UNUSED_3 = (1 << 3),            /* cleared */
+  USER_TR_UNUSED_4 = (1 << 4),            /* cleared */
+  USER_DOTRANSLATE_DEPRECATED = (1 << 5), /* Deprecated in 2.83. */
+  USER_TR_UNUSED_6 = (1 << 6),            /* cleared */
+  USER_TR_UNUSED_7 = (1 << 7),            /* cleared */
+  USER_TR_NEWDATANAME = (1 << 8),
+};
+ENUM_OPERATORS(eUserpref_Translation_Flags)
+
+/**
+ * Text Editor options
+ * #UserDef.text_flag
+ */
+enum eTextEdit_Flags : char {
+  USER_TEXT_EDIT_AUTO_CLOSE = (1 << 0),
+};
+ENUM_OPERATORS(eTextEdit_Flags)
+
+/**
+ * Text draw options
+ * #UserDef.text_render
+ */
+enum eText_Draw_Options : char {
+  USER_TEXT_DISABLE_AA = (1 << 0),
+
+  USER_TEXT_HINTING_NONE = (1 << 1),
+  USER_TEXT_HINTING_SLIGHT = (1 << 2),
+  USER_TEXT_HINTING_FULL = (1 << 3),
+
+  USER_TEXT_RENDER_SUBPIXELAA = (1 << 4),
+};
+ENUM_OPERATORS(eText_Draw_Options)
+
+/**
+ * Grease Pencil Settings.
+ * #UserDef.gp_settings
+ */
+enum eGP_UserdefSettings : short {
+  GP_PAINT_UNUSED_0 = (1 << 0),
+};
+ENUM_OPERATORS(eGP_UserdefSettings)
+
+enum eUserpref_Gizmo_Flag : char {
+  USER_GIZMO_DRAW = (1 << 0),
+};
+ENUM_OPERATORS(eUserpref_Gizmo_Flag)
+
+/**
+ * Color Picker Types.
+ * #UserDef.color_picker_type
+ */
+enum eColorPicker_Types : short {
+  USER_CP_CIRCLE_HSV = 0,
+  USER_CP_SQUARE_SV = 1,
+  USER_CP_SQUARE_HS = 2,
+  USER_CP_SQUARE_HV = 3,
+  USER_CP_CIRCLE_HSL = 4,
+};
+
+/**
+ * Time-code display styles.
+ * #UserDef.timecode_style
+ */
+enum eTimecodeStyles : short {
+  /**
+   * As little info as is necessary to show relevant info with '+' to denote the frames
+   * i.e. HH:MM:SS+FF, MM:SS+FF, SS+FF, or MM:SS.
+   */
+  USER_TIMECODE_MINIMAL = 0,
+  /** Reduced SMPTE - (HH:)MM:SS:FF */
+  USER_TIMECODE_SMPTE_MSF = 1,
+  /** Full SMPTE - HH:MM:SS:FF */
+  USER_TIMECODE_SMPTE_FULL = 2,
+  /** Milliseconds for sub-frames - HH:MM:SS.sss. */
+  USER_TIMECODE_MILLISECONDS = 3,
+  /** Seconds only. */
+  USER_TIMECODE_SECONDS_ONLY = 4,
+  /**
+   * Private (not exposed as generic choices) options.
+   * milliseconds for sub-frames, SubRip format- HH:MM:SS,sss.
+   */
+  USER_TIMECODE_SUBRIP = 100,
+};
+
+/** #UserDef.ndof_flag (3D mouse options) */
+enum eNdof_Flag : int {
+  NDOF_SHOW_GUIDE_ORBIT_AXIS = (1 << 0),
+  NDOF_FLY_HELICOPTER = (1 << 1),
+  /**
+   * \note In most cases this flag shouldn't be checked directly.
+   * Use #NDOF_IS_HORIZON_LOCKED instead.
+   */
+  NDOF_LOCK_HORIZON = (1 << 2),
+
+  /* The following might not need to be saved between sessions,
+   * but they do need to live somewhere accessible. */
+
+  NDOF_SHOULD_PAN = (1 << 3),
+  NDOF_SHOULD_ZOOM = (1 << 4),
+  NDOF_SHOULD_ROTATE = (1 << 5),
+
+  // NDOF_UNUSED_6 = (1 << 6), /* Dirty. */
+  /**
+   * When set translation results in zoom being up/down otherwise forward/backward
+   * This also swaps Y/Z for rotation.
+   */
+  NDOF_SWAP_YZ_AXIS = (1 << 7),
+  // NDOF_UNUSED_8 = (1 << 8), /* Dirty. */
+  NDOF_ROTX_INVERT_AXIS = (1 << 9),
+  NDOF_ROTY_INVERT_AXIS = (1 << 10),
+  NDOF_ROTZ_INVERT_AXIS = (1 << 11),
+  NDOF_PANX_INVERT_AXIS = (1 << 12),
+  NDOF_PANY_INVERT_AXIS = (1 << 13),
+  NDOF_PANZ_INVERT_AXIS = (1 << 14),
+  NDOF_TURNTABLE = (1 << 15),
+  NDOF_CAMERA_PAN_ZOOM = (1 << 16),
+  NDOF_ORBIT_CENTER_AUTO = (1 << 17),
+  NDOF_ORBIT_CENTER_SELECTED = (1 << 18),
+  NDOF_SHOW_GUIDE_ORBIT_CENTER = (1 << 19),
+  /** Must only be used when `!NDOF_IS_ORBIT_AROUND_CENTER_MODE(&U)`. */
+  NDOF_FLY_SPEED_AUTO = (1 << 20),
+};
+ENUM_OPERATORS(eNdof_Flag)
+
+/**
+ * NDOF Navigation Modes.
+ * Each mode describes some style of navigation rather than control a single aspect of navigation.
+ */
+enum eNdof_Navigation_Mode : uint8_t {
+  /**
+   * 3D mouse cap represents objects movement in 3D space.
+   * Pulling the cap will pull the objects closer to the camera.
+   */
+  NDOF_NAVIGATION_MODE_OBJECT = 0,
+  /**
+   * 3D mouse cap controls the movement of the view window
+   * and allows for flying through the scene.
+   *
+   * \note this also inverts navigation for 2D views,
+   * since it's confusing for users when 2D/3D navigation is inverted, see: #144751.
+   */
+  NDOF_NAVIGATION_MODE_FLY = 1,
+  /**
+   * A "Fly Mode" style navigation but pushing the cap forward
+   * while looking down will not change the altitude of the camera.
+   */
+  NDOF_NAVIGATION_MODE_DRONE = 2,
+  /* TODO: implement "Target Camera Mode" */
+};
+
+/**
+ * Some navigation modes make use of "Auto Center" (#NDOF_ORBIT_CENTER_AUTO) and some don't.
+ * Instead of testing against all possibilities use a macro.
+ *
+ * TODO: Add Target Camera Mode when implemented.
+ */
+#define NDOF_IS_ORBIT_AROUND_CENTER_MODE(userdef) \
+  ((userdef)->ndof_navigation_mode == NDOF_NAVIGATION_MODE_OBJECT)
+
+#define NDOF_IS_HORIZON_LOCKED(userdef) \
+  ((userdef)->ndof_navigation_mode == NDOF_NAVIGATION_MODE_DRONE) || \
+      ((userdef)->ndof_flag & NDOF_LOCK_HORIZON)
+
+#define NDOF_PIXELS_PER_SECOND 600.0f
+
+/** UserDef.ogl_multisamples */
+enum eMultiSample_Type : short {
+  USER_MULTISAMPLE_NONE = 0,
+  USER_MULTISAMPLE_2 = 2,
+  USER_MULTISAMPLE_4 = 4,
+  USER_MULTISAMPLE_8 = 8,
+  USER_MULTISAMPLE_16 = 16,
+};
+
+/** #UserDef.virtual_pixel */
+enum eUserpref_VirtualPixel : int {
+  VIRTUAL_PIXEL_NATIVE = 0,
+  VIRTUAL_PIXEL_DOUBLE = 1,
+};
+
+/** #UserDef.factor_display_type */
+enum eUserpref_FactorDisplay : char {
+  USER_FACTOR_AS_FACTOR = 0,
+  USER_FACTOR_AS_PERCENTAGE = 1,
+};
+
+/** #UserDef.xr_navigation_flag */
+enum eUserpref_XrNavigationFlags : short {
+  USER_XR_NAV_SNAP_TURN = (1 << 0),
+  USER_XR_NAV_INVERT_ROTATION = (1 << 1),
+};
+ENUM_OPERATORS(eUserpref_XrNavigationFlags)
+
+enum eUserpref_RenderDisplayType : char {
+  USER_RENDER_DISPLAY_NONE = 0,
+  USER_RENDER_DISPLAY_SCREEN = 1,
+  USER_RENDER_DISPLAY_AREA = 2,
+  USER_RENDER_DISPLAY_WINDOW = 3
+};
+
+enum eUserpref_TempSpaceDisplayType : char {
+  USER_TEMP_SPACE_DISPLAY_FULLSCREEN = 0,
+  USER_TEMP_SPACE_DISPLAY_WINDOW = 1,
+};
+
+enum eUserpref_EmulateMMBMod : char {
+  USER_EMU_MMB_MOD_ALT = 0,
+  USER_EMU_MMB_MOD_OSKEY = 1,
+};
+
+enum eUserpref_TrackpadScrollDir : char {
+  USER_TRACKPAD_SCROLL_DIR_TRADITIONAL = 0,
+  USER_TRACKPAD_SCROLL_DIR_NATURAL = 1,
+};
+
+enum eUserpref_DiskCacheCompression : char {
+  USER_SEQ_DISK_CACHE_COMPRESSION_NONE = 0,
+  USER_SEQ_DISK_CACHE_COMPRESSION_LOW = 1,
+  USER_SEQ_DISK_CACHE_COMPRESSION_HIGH = 2,
+};
+
+enum eUserpref_SeqProxySetup : short {
+  USER_SEQ_PROXY_SETUP_MANUAL = 0,
+  USER_SEQ_PROXY_SETUP_AUTOMATIC = 1,
+};
+
+enum eUserpref_VideoDecodingDevice : short {
+  USER_VIDEO_DECODING_DEVICE_AUTOMATIC = 0,
+  USER_VIDEO_DECODING_DEVICE_VIDEOTOOLBOX = 1,
+  USER_VIDEO_DECODING_DEVICE_D3D11VA = 2,
+  USER_VIDEO_DECODING_DEVICE_CUDA = 3,
+  USER_VIDEO_DECODING_DEVICE_VULKAN = 4,
+};
+
+enum eUserpref_SeqEditorFlags : int {
+  USER_SEQ_ED_UNUSED_0 = (1 << 0), /* Dirty. */
+  USER_SEQ_ED_CONNECT_STRIPS_BY_DEFAULT = (1 << 1),
+  USER_SEQ_ED_CLAMP_STRIPS_BY_DEFAULT = (1 << 2),
+};
+ENUM_OPERATORS(eUserpref_SeqEditorFlags)
+
+enum eUserpref_ShaderCompileMethod : short {
+  USER_SHADER_COMPILE_THREAD = 0,
+  USER_SHADER_COMPILE_SUBPROCESS = 1,
+};
+
+/* Locale Ids. Auto will try to get local from OS. Our default is English though. */
+/** #UserDef.language */
+enum eUserpref_Language : short {
+  ULANGUAGE_AUTO = 0,
+  ULANGUAGE_ENGLISH = 1,
+};
+
+struct bAddon {
+  struct bAddon *next = nullptr, *prev = nullptr;
   /**
    * 64 characters for a package prefix, 63 characters for the add-on name.
    */
-  char module[128];
+  char module[128] = "";
   /** User-Defined Properties on this add-on (for storing preferences). */
-  IDProperty *prop;
-} bAddon;
+  struct IDProperty *prop = nullptr;
+};
 
-typedef struct bPathCompare {
-  struct bPathCompare *next, *prev;
-  /** FILE_MAXDIR. */
-  char path[768];
-  char flag;
-  char _pad0[7];
-} bPathCompare;
+/** #bPathCompare.flag */
+enum ePathCompare_Flag : char {
+  USER_PATHCMP_GLOB = (1 << 0),
+};
+ENUM_OPERATORS(ePathCompare_Flag)
 
-typedef struct bUserMenu {
-  struct bUserMenu *next, *prev;
-  char space_type;
-  char _pad0[7];
-  char context[64];
-  /* bUserMenuItem */
-  ListBase items;
-} bUserMenu;
+struct bPathCompare {
+  struct bPathCompare *next = nullptr, *prev = nullptr;
+  char path[/*FILE_MAXDIR*/ 768] = "";
+  ePathCompare_Flag flag = {};
+  char _pad0[7] = {};
+};
 
-/** May be part of #bUserMenu or other list. */
-typedef struct bUserMenuItem {
-  struct bUserMenuItem *next, *prev;
-  char ui_name[64];
-  char type;
-  char _pad0[7];
-} bUserMenuItem;
-
-typedef struct bUserMenuItem_Op {
-  bUserMenuItem item;
-  char op_idname[64];
-  struct IDProperty *prop;
-  char op_prop_enum[64];
-  char opcontext; /* #wmOperatorCallContext */
-  char _pad0[7];
-} bUserMenuItem_Op;
-
-typedef struct bUserMenuItem_Menu {
-  bUserMenuItem item;
-  char mt_idname[64];
-} bUserMenuItem_Menu;
-
-typedef struct bUserMenuItem_Prop {
-  bUserMenuItem item;
-  char context_data_path[256];
-  char prop_id[64];
-  int prop_index;
-  char _pad0[4];
-} bUserMenuItem_Prop;
-
-enum {
+enum eUserMenu_Type : char {
   USER_MENU_TYPE_SEP = 1,
   USER_MENU_TYPE_OPERATOR = 2,
   USER_MENU_TYPE_MENU = 3,
   USER_MENU_TYPE_PROP = 4,
 };
 
-typedef struct bUserAssetLibrary {
-  struct bUserAssetLibrary *next, *prev;
+struct bUserMenu {
+  struct bUserMenu *next = nullptr, *prev = nullptr;
+  char space_type = 0;
+  char _pad0[7] = {};
+  char context[64] = "";
+  ListBaseT<bUserMenuItem> items = {nullptr, nullptr};
+};
 
-  char name[64];      /* MAX_NAME */
-  char dirpath[1024]; /* FILE_MAX */
+/** May be part of #bUserMenu or other list. */
+struct bUserMenuItem {
+  struct bUserMenuItem *next = nullptr, *prev = nullptr;
+  char ui_name[64] = "";
+  eUserMenu_Type type = {};
+  char _pad0[7] = {};
+};
 
-  short import_method; /* eAssetImportMethod */
-  short flag;          /* eAssetLibrary_Flag */
-  char _pad0[4];
-} bUserAssetLibrary;
+struct bUserMenuItem_Op {
+  bUserMenuItem item;
+  char op_idname[64] = "";
+  struct IDProperty *prop = nullptr;
+  char op_prop_enum[64] = "";
+  char opcontext = 0; /* #wm::OpCallContext */
+  char _pad0[7] = {};
+};
 
-typedef struct bUserExtensionRepo {
-  struct bUserExtensionRepo *next, *prev;
+struct bUserMenuItem_Menu {
+  bUserMenuItem item;
+  char mt_idname[64] = "";
+};
+
+struct bUserMenuItem_Prop {
+  bUserMenuItem item;
+  char context_data_path[256] = "";
+  char prop_id[64] = "";
+  int prop_index = 0;
+  char _pad0[4] = {};
+};
+
+struct bUserAssetLibrary {
+  struct bUserAssetLibrary *next = nullptr, *prev = nullptr;
+
+  char name[/*MAX_NAME*/ 64] = "";
+  /**
+   * The path on disk for this asset library. For remote libraries
+   * (#ASSET_LIBRARY_USE_REMOTE_URL), this is the download cache directory, where already
+   * downloaded assets will be placed.
+   */
+  char dirpath[/*FILE_MAX*/ 1024] = "";
+  /**
+   * The "resolved" dirpath. This is the version of dirpath that has had variable expansion done
+   * on it and has normalized the path string and converted the directory separator to use the OS
+   * native version. This should always be used when looking for the actual asset library on disk.
+   */
+  char resolved_dirpath[/*FILE_MAX*/ 1024] = "";
+  /**
+   * Only for remote asset libraries (#ASSET_LIBRARY_USE_REMOTE_URL is set). Update using
+   * #BKE_preferences_remote_asset_library_url_set() only.
+   */
+  char remote_url[/*FILE_MAX*/ 1024];
+  /**
+   * Secret access token for remote repositories (allocated).
+   * Only use when #ASSET_LIBRARY_USE_AUTH_TOKEN is set. Update using
+   * #BKE_preferences_remote_asset_library_auth_token_set() only.
+   */
+  char *auth_token = nullptr;
+  /**
+   * The UUID of the asset library. This is used to make deduplication possible when using the
+   * same asset library from different computers.
+   */
+  bUUID uuid;
+  /**
+   * If the asset library was created with an invalid UUID string, it will be stored here.
+   * The library will be disabled and we will notify the user that it has an invalid UUID.
+   * We store the invalid UUID string so that we don't introduce any data loss when saving the
+   * UUIDs to files. (If it is invalid it is up to the end user to fix it.
+   */
+  char *invalid_uuid = nullptr;
+  /**
+   * The `{repo_module}.{pkg_id}` of the extension defining this library
+   * (see #bUserExtensionRepo::module), empty for libraries the user defined.
+   */
+  char extension_id[128] = "";
+
+  short import_method = ASSET_IMPORT_PACK;  /* eAssetImportMethod */
+  short flag = ASSET_LIBRARY_RELATIVE_PATH; /* eAssetLibrary_Flag */
+  char _pad0[4] = {};
+};
+
+enum eUserExtensionRepo_Flag : uint8_t {
+  /** Maintain disk cache. */
+  USER_EXTENSION_REPO_FLAG_NO_CACHE = 1 << 0,
+  USER_EXTENSION_REPO_FLAG_DISABLED = 1 << 1,
+  USER_EXTENSION_REPO_FLAG_USE_CUSTOM_DIRECTORY = 1 << 2,
+  USER_EXTENSION_REPO_FLAG_USE_REMOTE_URL = 1 << 3,
+  USER_EXTENSION_REPO_FLAG_SYNC_ON_STARTUP = 1 << 4,
+  USER_EXTENSION_REPO_FLAG_USE_ACCESS_TOKEN = 1 << 5,
+  /** Collapse the repository's asset libraries in the preferences list. */
+  USER_EXTENSION_REPO_FLAG_ASSET_LIBRARIES_COLLAPSED = 1 << 6,
+  /**
+   * The access token is used by asset libraries from this repository.
+   *
+   * \note This is a cache of `assetlib_auth_method` from the repository listing (`index.json`)
+   * which the extension system updates when syncing, kept for convenience so the UI can
+   * show it without reading the listing.
+   */
+  USER_EXTENSION_REPO_FLAG_USE_ACCESS_TOKEN_ASSET_LIBRARIES = 1 << 7,
+};
+ENUM_OPERATORS(eUserExtensionRepo_Flag)
+
+/**
+ * The source to use (User or System), only valid when the
+ * #USER_EXTENSION_REPO_FLAG_USE_REMOTE_URL flag isn't set.
+ */
+enum eUserExtensionRepo_Source : uint8_t {
+  USER_EXTENSION_REPO_SOURCE_USER = 0,
+  USER_EXTENSION_REPO_SOURCE_SYSTEM = 1,
+};
+
+struct bUserExtensionRepo {
+  struct bUserExtensionRepo *next = nullptr, *prev = nullptr;
   /**
    * Unique identifier, only for display in the UI list.
    * The `module` is used for internal identifiers.
    */
-  char name[64]; /* MAX_NAME */
+  char name[/*MAX_NAME*/ 64] = "";
   /**
    * The unique module name (sub-module) in fact.
    *
    * Use a shorter name than #NAME_MAX to leave room for a base module prefix.
    * e.g. `bl_ext.{submodule}.{add_on}` to allow this string to fit into #bAddon::module.
    */
-  char module[48];
+  char module[/*MAX_NAME - 16*/ 48] = "";
+
+  /**
+   * Secret access token for remote repositories (allocated).
+   * Only use when #USER_EXTENSION_REPO_FLAG_USE_ACCESS_TOKEN is set.
+   */
+  char *access_token = nullptr;
 
   /**
    * The "local" directory where extensions are stored.
    * When unset, use `{BLENDER_USER_EXTENSIONS}/{bUserExtensionRepo::module}`.
    */
-  char custom_dirpath[1024]; /* FILE_MAX */
-  char remote_path[1024];    /* FILE_MAX */
+  char custom_dirpath[/*FILE_MAX*/ 1024] = "";
+  char remote_url[/*FILE_MAX*/ 1024] = "";
 
-  int flag;
-  char _pad0[4];
-} bUserExtensionRepo;
+  /** Options for the repository. */
+  eUserExtensionRepo_Flag flag = {};
+  /** The source location when the custom directory isn't used. */
+  eUserExtensionRepo_Source source = {};
 
-typedef enum eUserExtensionRepo_Flag {
-  /** Maintain disk cache. */
-  USER_EXTENSION_REPO_FLAG_NO_CACHE = 1 << 0,
-  USER_EXTENSION_REPO_FLAG_DISABLED = 1 << 1,
-  USER_EXTENSION_REPO_FLAG_USE_CUSTOM_DIRECTORY = 1 << 2,
-  USER_EXTENSION_REPO_FLAG_USE_REMOTE_PATH = 1 << 3,
-} eUserExtensionRepo_Flag;
+  char _pad0[6] = {};
+};
 
-typedef struct SolidLight {
-  int flag;
-  float smooth;
-  float col[4], spec[4], vec[4];
-} SolidLight;
+struct SolidLight {
+  int flag = 0;
+  float smooth = 0;
+  float col[4] = {0.8f, 0.8f, 0.8f};
+  float spec[4] = {0.8f, 0.8f, 0.8f};
+  float vec[4] = {0.0f, 0.0f, 1.0f};
+};
 
-typedef struct WalkNavigation {
+struct WalkNavigation {
   /** Speed factor for look around. */
-  float mouse_speed;
-  float walk_speed;
-  float walk_speed_factor;
-  float view_height;
-  float jump_height;
+  float mouse_speed = 1;
+  float walk_speed = 2.5;
+  float walk_speed_factor = 5;
+  float view_height = 1.6;
+  float jump_height = 0.4;
   /** Duration to use for teleporting. */
-  float teleport_time;
-  short flag;
-  char _pad0[6];
-} WalkNavigation;
+  float teleport_time = 0.2;
+  eWalkNavigation_Flag flag = {};
+  char _pad0[6] = {};
+};
 
-typedef struct UserDef_Runtime {
+struct XrNavigation {
+  float vignette_intensity = 70;
+  float turn_speed = DEG2RAD(60);
+  float turn_amount = DEG2RAD(30);
+  eUserpref_XrNavigationFlags flag = USER_XR_NAV_SNAP_TURN;
+  char _pad0[2] = {};
+};
+
+struct UserDef_Runtime {
   /** Mark as changed so the preferences are saved on exit. */
-  char is_dirty;
-  char _pad0[7];
-} UserDef_Runtime;
-
-/**
- * Store UI data here instead of the space
- * since the space is typically a window which is freed.
- */
-typedef struct UserDef_SpaceData {
-  char section_active;
-  /** #eUserPref_SpaceData_Flag UI options. */
-  char flag;
-  char _pad0[6];
-} UserDef_SpaceData;
-
-/**
- * Storage for UI data that to keep it even after the window was closed. (Similar to
- * #UserDef_SpaceData.)
- */
-typedef struct UserDef_FileSpaceData {
-  int display_type;   /* FileSelectParams.display */
-  int thumbnail_size; /* FileSelectParams.thumbnail_size */
-  int sort_type;      /* FileSelectParams.sort */
-  int details_flags;  /* FileSelectParams.details_flags */
-  int flag;           /* FileSelectParams.flag */
-  int _pad0;
-  uint64_t filter_id; /* FileSelectParams.filter_id */
-
-  /** Info used when creating the file browser in a temporary window. */
-  int temp_win_sizex;
-  int temp_win_sizey;
-} UserDef_FileSpaceData;
-
-typedef struct UserDef_Experimental {
-  /* Debug options, always available. */
-  char use_undo_legacy;
-  char no_override_auto_resync;
-  char use_cycles_debug;
-  char use_eevee_debug;
-  char show_asset_debug_info;
-  char no_asset_indexing;
-  char use_viewport_debug;
-  char use_all_linked_data_direct;
-  char SANITIZE_AFTER_HERE;
-  /* The following options are automatically sanitized (set to 0)
-   * when the release cycle is not alpha. */
-  char use_new_curves_tools;
-  char use_new_point_cloud_type;
-  char use_full_frame_compositor;
-  char use_sculpt_tools_tilt;
-  char use_extended_asset_browser;
-  char use_sculpt_texture_paint;
-  char use_grease_pencil_version3;
-  char use_new_matrix_socket;
-  char enable_overlay_next;
-  char use_new_volume_nodes;
-  char use_shader_node_previews;
-  char use_extension_repos;
-  char use_extension_utils;
-  char use_grease_pencil_version3_convert_on_load;
-
-  char _pad[1];
-  /** `makesdna` does not allow empty structs. */
-} UserDef_Experimental;
-
-#define USER_EXPERIMENTAL_TEST(userdef, member) \
-  (((userdef)->flag & USER_DEVELOPER_UI) && ((userdef)->experimental).member)
-
-/**
- * Container to store multiple directory paths and a name for each as a #ListBase.
- */
-typedef struct bUserScriptDirectory {
-  struct bUserScriptDirectory *next, *prev;
-
-  /** Name must be unique. */
-  char name[64];      /* MAX_NAME */
-  char dir_path[768]; /* FILE_MAXDIR */
-} bUserScriptDirectory;
-
-/**
- * Main user preferences data, typically accessed from #U.
- * See: #BKE_blendfile_userdef_from_defaults & #BKE_blendfile_userdef_read.
- *
- * \note This is either loaded from the file #BLENDER_USERPREF_FILE or from memory, see #U_default.
- */
-typedef struct UserDef {
-  DNA_DEFINE_CXX_METHODS(UserDef)
-
-  /** UserDef has separate do-version handling, and can be read from other files. */
-  int versionfile, subversionfile;
-
-  /** #eUserPref_Flag. */
-  int flag;
-  /** #eDupli_ID_Flags. */
-  unsigned int dupflag;
-  /** #eUserPref_PrefFlag preferences for the preferences. */
-  char pref_flag;
-  char savetime;
-  char mouse_emulate_3_button_modifier;
-  char _pad4[1];
-  /** FILE_MAXDIR length. */
-  char tempdir[768];
-  char fontdir[768];
-  /** FILE_MAX length. */
-  char renderdir[1024];
-  /* EXR cache path */
-  /** 768 = FILE_MAXDIR. */
-  char render_cachedir[768];
-  char textudir[768];
-  /* Deprecated, use #UserDef.script_directories instead. */
-  char pythondir_legacy[768] DNA_DEPRECATED;
-  char sounddir[768];
-  char i18ndir[768];
-  /** 1024 = FILE_MAX. */
-  char image_editor[1024];
-  /** 1024 = FILE_MAX. */
-  char text_editor[1024];
-  char text_editor_args[256];
-  /** 1024 = FILE_MAX. */
-  char anim_player[1024];
-  int anim_player_preset;
-
-  /** Minimum spacing between grid-lines in View2D grids. */
-  short v2d_min_gridsize;
-  /** #eTimecodeStyles, style of time-code display. */
-  short timecode_style;
-
-  short versions;
-  short dbl_click_time;
-
-  char _pad0[3];
-  char mini_axis_type;
-  /** #eUserpref_UI_Flag. */
-  int uiflag;
-  /** #eUserpref_UI_Flag2. */
-  char uiflag2;
-  char gpu_flag;
-  char _pad8[6];
-  /* Experimental flag for app-templates to make changes to behavior
-   * which are outside the scope of typical preferences. */
-  char app_flag;
-  char viewzoom;
-  short language;
-
-  int mixbufsize;
-  int audiodevice;
-  int audiorate;
-  int audioformat;
-  int audiochannels;
-
-  /** Setting for UI scale (fractional), before screen DPI has been applied. */
-  float ui_scale;
-  /** Setting for UI line width. */
-  int ui_line_width;
-  /** Runtime, full DPI divided by `pixelsize`. */
-  int dpi;
-  /** Runtime multiplier to scale UI elements. Use macro UI_SCALE_FAC instead of this. */
-  float scale_factor;
-  /** Runtime, `1.0 / scale_factor` */
-  float inv_scale_factor;
-  /** Runtime, calculated from line-width and point-size based on DPI (rounded to int). */
-  float pixelsize;
-  /** Deprecated, for forward compatibility. */
-  int virtual_pixel;
-
-  /** Console scroll-back limit. */
-  int scrollback;
-  /** Node insert offset (aka auto-offset) margin, but might be useful for later stuff as well. */
-  char node_margin;
-  char node_preview_res;
-  /** #eUserpref_Translation_Flags. */
-  short transopts;
-  short menuthreshold1, menuthreshold2;
-
-  /** Startup application template. */
-  char app_template[64];
-
-  struct ListBase themes;
-  struct ListBase uifonts;
-  struct ListBase uistyles;
-  struct ListBase user_keymaps;
-  /** #wmKeyConfigPref. */
-  struct ListBase user_keyconfig_prefs;
-  struct ListBase addons;
-  struct ListBase autoexec_paths;
-  /**
-   * Optional user locations for Python scripts.
-   *
-   * This supports the same layout as Blender's scripts directory `scripts`.
-   *
-   * \note Unlike most paths, changing this is not fully supported at run-time,
-   * requiring a restart to properly take effect. Supporting this would cause complications as
-   * the script path can contain `startup`, `addons` & `modules` etc. properly unwinding the
-   * Python environment to the state it _would_ have been in gets complicated.
-   *
-   * Although this is partially supported as the `sys.path` is refreshed when loading preferences.
-   * This is done to support #PREFERENCES_OT_copy_prev which is available to the user when they
-   * launch with a new version of Blender. In this case setting the script path on top of
-   * factory settings will work without problems.
-   */
-  ListBase script_directories; /* #bUserScriptDirectory */
-  /** #bUserMenu. */
-  struct ListBase user_menus;
-  /** #bUserAssetLibrary */
-  struct ListBase asset_libraries;
-  /** #bUserExtensionRepo */
-  struct ListBase extension_repos;
-
-  char keyconfigstr[64];
-
-  /** Index of the asset library being edited in the Preferences UI. */
-  short active_asset_library;
-
-  /** Index of the extension repo in the Preferences UI. */
-  short active_extension_repo;
-
-  char _pad14[6];
-
-  short undosteps;
-  int undomemory;
-  float gpu_viewport_quality DNA_DEPRECATED;
-  short gp_manhattandist, gp_euclideandist, gp_eraser;
-  /** #eGP_UserdefSettings. */
-  short gp_settings;
-  char _pad13[4];
-  struct SolidLight light_param[4];
-  float light_ambient[3];
-  char gizmo_flag;
-  /** Generic gizmo size. */
-  char gizmo_size;
-  /** Navigate gizmo size. */
-  char gizmo_size_navigate_v3d;
-  char _pad3[5];
-  short edit_studio_light;
-  short lookdev_sphere_size;
-  short vbotimeout, vbocollectrate;
-  short textimeout, texcollectrate;
-  int memcachelimit;
-  /** Unused. */
-  int prefetchframes;
-  /** Control the rotation step of the view when PAD2, PAD4, PAD6&PAD8 is use. */
-  float pad_rot_angle;
-  char _pad12[4];
-  /** Rotating view icon size. */
-  short rvisize;
-  /** Rotating view icon brightness. */
-  short rvibright;
-  /** Maximum number of recently used files to remember. */
-  short recent_files;
-  /** Milliseconds to spend spinning the view. */
-  short smooth_viewtx;
-  short glreslimit;
-  /** #eColorPicker_Types. */
-  short color_picker_type;
-  /** Curve smoothing type for newly added F-Curves. */
-  char auto_smoothing_new;
-  /** Interpolation mode for newly added F-Curves. */
-  char ipo_new;
-  /** Handle types for newly added keyframes. */
-  char keyhandles_new;
-  char _pad11[4];
-  /** #eZoomFrame_Mode. */
-  char view_frame_type;
-
-  /** Number of keyframes to zoom around current frame. */
-  int view_frame_keyframes;
-  /** Seconds to zoom around current frame. */
-  float view_frame_seconds;
-
-  /** #eGPUBackendType */
-  short gpu_backend;
-
-  /** Number of samples for FPS display calculations. */
-  short playback_fps_samples;
-
-  char _pad7[2];
-
-  /** Private, defaults to 20 for 72 DPI setting. */
-  short widget_unit;
-  short anisotropic_filter;
-
-  /** Tablet API to use (Windows only). */
-  short tablet_api;
-
-  /** Raw tablet pressure that maps to 100%. */
-  float pressure_threshold_max;
-  /** Curve non-linearity parameter. */
-  float pressure_softness;
-
-  /** Overall sensitivity of 3D mouse. */
-  float ndof_sensitivity;
-  float ndof_orbit_sensitivity;
-  /** Dead-zone of 3D mouse. */
-  float ndof_deadzone;
-  /** #eNdof_Flag, flags for 3D mouse. */
-  int ndof_flag;
-
-  /** #eMultiSample_Type, amount of samples for OpenGL FSA, if zero no FSA. */
-  short ogl_multisamples;
-
-  /** eImageDrawMethod, Method to be used to draw the images
-   * (AUTO, GLSL, Textures or DrawPixels) */
-  short image_draw_method;
-
-  float glalphaclip;
-
-  /** #eAutokey_Mode, auto-keying mode. */
-  short autokey_mode;
-  /** Flags for inserting keyframes. */
-  short keying_flag;
-  /** Flags for which channels to insert keys at. */
-  short key_insert_channels;  // eKeyInsertChannels
-  char _pad15[6];
-  /** Flags for animation. */
-  short animation_flag;
-
-  /** Options for text rendering. */
-  char text_render;
-  char navigation_mode;
-
-  /** Turn-table rotation amount per-pixel in radians. Scaled with DPI. */
-  float view_rotate_sensitivity_turntable;
-  /** Track-ball rotation scale. */
-  float view_rotate_sensitivity_trackball;
-
-  /** From texture.h. */
-  struct ColorBand coba_weight;
-
-  float sculpt_paint_overlay_col[3];
-  /** Default color for newly created Grease Pencil layers. */
-  float gpencil_new_layer_col[4];
-
-  /** Drag pixels (scaled by DPI). */
-  char drag_threshold_mouse;
-  char drag_threshold_tablet;
-  char drag_threshold;
-  char move_threshold;
-
-  char font_path_ui[1024];
-  char font_path_ui_mono[1024];
-
-  /** Legacy, for backwards compatibility only. */
-  int compute_device_type;
-
-  /** Opacity of inactive F-Curves in F-Curve Editor. */
-  float fcu_inactive_alpha;
-
-  /**
-   * If keeping a pie menu spawn button pressed after this time,
-   * it turns into a drag/release pie menu.
-   */
-  short pie_tap_timeout;
-  /**
-   * Direction in the pie menu will always be calculated from the
-   * initial position within this time limit.
-   */
-  short pie_initial_timeout;
-  short pie_animation_timeout;
-  short pie_menu_confirm;
-  /** Pie menu radius. */
-  short pie_menu_radius;
-  /** Pie menu distance from center before a direction is set. */
-  short pie_menu_threshold;
-
-  short _pad6[2];
-
-  char factor_display_type;
-
-  char viewport_aa;
-
-  char render_display_type;      /* eUserpref_RenderDisplayType */
-  char filebrowser_display_type; /* eUserpref_TempSpaceDisplayType */
-
-  char sequencer_disk_cache_dir[1024];
-  int sequencer_disk_cache_compression; /* eUserpref_DiskCacheCompression */
-  int sequencer_disk_cache_size_limit;
-  short sequencer_disk_cache_flag;
-  short sequencer_proxy_setup; /* eUserpref_SeqProxySetup */
-
-  float collection_instance_empty_size;
-  char text_flag;
-  char _pad10[1];
-
-  char file_preview_type; /* eUserpref_File_Preview_Type */
-  char statusbar_flag;    /* eUserpref_StatusBar_Flag */
-
-  struct WalkNavigation walk_navigation;
-
-  /** The UI for the user preferences. */
-  UserDef_SpaceData space_data;
-  UserDef_FileSpaceData file_space_data;
-
-  UserDef_Experimental experimental;
-
-  /** Runtime data (keep last). */
-  UserDef_Runtime runtime;
-} UserDef;
-
-/** From `source/blender/blenkernel/intern/blender.cc`. */
-extern UserDef U;
-
-/* ***************** USERDEF ****************** */
+  char is_dirty = 0;
+  char _pad0[7] = {};
+};
 
 /* Toggles for unfinished 2.8 UserPref design. */
 // #define WITH_USERDEF_WORKSPACES
 
 /** #UserDef_SpaceData.section_active (UI active_section) */
-typedef enum eUserPref_Section {
+enum eUserPref_Section : char {
   USER_SECTION_INTERFACE = 0,
   USER_SECTION_EDITING = 1,
   USER_SECTION_SAVE_LOAD = 2,
@@ -1091,431 +836,517 @@ typedef enum eUserPref_Section {
   USER_SECTION_FILE_PATHS = 15,
   USER_SECTION_EXPERIMENTAL = 16,
   USER_SECTION_EXTENSIONS = 17,
-} eUserPref_Section;
+  USER_SECTION_DEVELOPER_TOOLS = 18,
+  USER_SECTION_ASSETS = 19,
+};
 
 /** #UserDef_SpaceData.flag (State of the user preferences UI). */
-typedef enum eUserPref_SpaceData_Flag {
+enum eUserPref_SpaceData_Flag : char {
   /** Hide/expand key-map preferences. */
   USER_SPACEDATA_INPUT_HIDE_UI_KEYCONFIG = (1 << 0),
   USER_SPACEDATA_ADDONS_SHOW_ONLY_ENABLED = (1 << 1),
-} eUserPref_SpaceData_Flag;
-
-/** #UserDef.flag */
-typedef enum eUserPref_Flag {
-  USER_AUTOSAVE = (1 << 0),
-  USER_FLAG_NUMINPUT_ADVANCED = (1 << 1),
-  USER_FLAG_RECENT_SEARCHES_DISABLE = (1 << 2),
-  USER_FLAG_UNUSED_3 = (1 << 3), /* cleared */
-  USER_FLAG_UNUSED_4 = (1 << 4), /* cleared */
-  USER_TRACKBALL = (1 << 5),
-  USER_FLAG_UNUSED_6 = (1 << 6), /* cleared */
-  USER_FLAG_UNUSED_7 = (1 << 7), /* cleared */
-  USER_MAT_ON_OB = (1 << 8),
-  USER_FLAG_UNUSED_9 = (1 << 9), /* cleared */
-  USER_DEVELOPER_UI = (1 << 10),
-  USER_TOOLTIPS = (1 << 11),
-  USER_TWOBUTTONMOUSE = (1 << 12),
-  USER_NONUMPAD = (1 << 13),
-  USER_ADD_CURSORALIGNED = (1 << 14),
-  USER_FILECOMPRESS = (1 << 15),
-  USER_FLAG_UNUSED_5 = (1 << 16), /* dirty */
-  USER_CUSTOM_RANGE = (1 << 17),
-  USER_ADD_EDITMODE = (1 << 18),
-  USER_ADD_VIEWALIGNED = (1 << 19),
-  USER_RELPATHS = (1 << 20),
-  USER_RELEASECONFIRM = (1 << 21),
-  USER_SCRIPT_AUTOEXEC_DISABLE = (1 << 22),
-  USER_FILENOUI = (1 << 23),
-  USER_NONEGFRAMES = (1 << 24),
-  USER_TXT_TABSTOSPACES_DISABLE = (1 << 25),
-  USER_TOOLTIPS_PYTHON = (1 << 26),
-  USER_FLAG_UNUSED_27 = (1 << 27), /* dirty */
-} eUserPref_Flag;
-
-/** #UserDef.file_preview_type */
-typedef enum eUserpref_File_Preview_Type {
-  USER_FILE_PREVIEW_NONE = 0,
-  USER_FILE_PREVIEW_AUTO,
-  USER_FILE_PREVIEW_SCREENSHOT,
-  USER_FILE_PREVIEW_CAMERA,
-} eUserpref_File_Preview_Type;
-
-typedef enum eUserPref_PrefFlag {
-  USER_PREF_FLAG_SAVE = (1 << 0),
-} eUserPref_PrefFlag;
-
-/** #bPathCompare.flag */
-typedef enum ePathCompare_Flag {
-  USER_PATHCMP_GLOB = (1 << 0),
-} ePathCompare_Flag;
-
-/* Helper macro for checking frame clamping */
-#define FRAMENUMBER_MIN_CLAMP(cfra) \
-  { \
-    if ((U.flag & USER_NONEGFRAMES) && (cfra < 0)) { \
-      cfra = 0; \
-    } \
-  } \
-  (void)0
-
-/** #UserDef.viewzoom */
-typedef enum eViewZoom_Style {
-  /** Update zoom continuously with a timer while dragging the cursor. */
-  USER_ZOOM_CONTINUE = 0,
-  /** Map changes in distance from the view center to zoom. */
-  USER_ZOOM_SCALE = 1,
-  /** Map horizontal/vertical motion to zoom. */
-  USER_ZOOM_DOLLY = 2,
-} eViewZoom_Style;
-
-/** #UserDef.navigation_mode */
-typedef enum eViewNavigation_Method {
-  VIEW_NAVIGATION_WALK = 0,
-  VIEW_NAVIGATION_FLY = 1,
-} eViewNavigation_Method;
-
-/** #UserDef.uiflag */
-typedef enum eUserpref_MiniAxisType {
-  USER_MINI_AXIS_TYPE_GIZMO = 0,
-  USER_MINI_AXIS_TYPE_MINIMAL = 1,
-  USER_MINI_AXIS_TYPE_NONE = 2,
-} eUserpref_MiniAxisType;
-
-/** #UserDef.flag */
-typedef enum eWalkNavigation_Flag {
-  USER_WALK_GRAVITY = (1 << 0),
-  USER_WALK_MOUSE_REVERSE = (1 << 1),
-} eWalkNavigation_Flag;
-
-/** #UserDef.uiflag */
-typedef enum eUserpref_UI_Flag {
-  USER_NO_MULTITOUCH_GESTURES = (1 << 0),
-  USER_UIFLAG_UNUSED_1 = (1 << 1), /* cleared */
-  USER_WHEELZOOMDIR = (1 << 2),
-  USER_FILTERFILEEXTS = (1 << 3),
-  USER_DRAWVIEWINFO = (1 << 4),
-  USER_PLAINMENUS = (1 << 5),
-  USER_LOCK_CURSOR_ADJUST = (1 << 6),
-  USER_HEADER_BOTTOM = (1 << 7),
-  /** Otherwise use header alignment from the file. */
-  USER_HEADER_FROM_PREF = (1 << 8),
-  USER_MENUOPENAUTO = (1 << 9),
-  USER_DEPTH_CURSOR = (1 << 10),
-  USER_AUTOPERSP = (1 << 11),
-  USER_NODE_AUTO_OFFSET = (1 << 12),
-  USER_GLOBALUNDO = (1 << 13),
-  USER_ORBIT_SELECTION = (1 << 14),
-  USER_DEPTH_NAVIGATE = (1 << 15),
-  USER_HIDE_DOT = (1 << 16),
-  USER_SHOW_GIZMO_NAVIGATE = (1 << 17),
-  USER_SHOW_VIEWPORTNAME = (1 << 18),
-  USER_UIFLAG_UNUSED_3 = (1 << 19), /* Cleared. */
-  USER_ZOOM_TO_MOUSEPOS = (1 << 20),
-  USER_SHOW_FPS = (1 << 21),
-  USER_REGISTER_ALL_USERS = (1 << 22),
-  USER_UIFLAG_UNUSED_4 = (1 << 23), /* Cleared. */
-  USER_CONTINUOUS_MOUSE = (1 << 24),
-  USER_ZOOM_INVERT = (1 << 25),
-  USER_ZOOM_HORIZ = (1 << 26), /* for CONTINUE and DOLLY zoom */
-  USER_SPLASH_DISABLE = (1 << 27),
-  USER_HIDE_RECENT = (1 << 28),
-#ifdef DNA_DEPRECATED_ALLOW
-  /* Deprecated: We're just trying if there's much desire for this feature,
-   * or if we can make it go for good. Should be cleared if so - Julian, Oct. 2019. */
-  USER_SHOW_THUMBNAILS = (1 << 29),
-#endif
-  USER_SAVE_PROMPT = (1 << 30),
-  USER_HIDE_SYSTEM_BOOKMARKS = (1u << 31),
-} eUserpref_UI_Flag;
+};
+ENUM_OPERATORS(eUserPref_SpaceData_Flag)
 
 /**
- * #UserDef.uiflag2
+ * Store UI data here instead of the space
+ * since the space is typically a window which is freed.
+ */
+struct UserDef_SpaceData {
+  eUserPref_Section section_active = USER_SECTION_INTERFACE;
+  /** UI options. */
+  eUserPref_SpaceData_Flag flag = {};
+  char _pad0[6] = {};
+};
+
+/**
+ * Storage for UI data that to keep it even after the window was closed. (Similar to
+ * #UserDef_SpaceData.)
+ */
+struct UserDef_FileSpaceData {
+  eFileDisplayType display_type = FILE_VERTICALDISPLAY; /* FileSelectParams.display */
+  eFileSortType sort_type = FILE_SORT_ALPHA;            /* FileSelectParams.sort */
+  int thumbnail_size = 96;                              /* FileSelectParams.thumbnail_size */
+  eFileDetails details_flags = FILE_DETAILS_SIZE |
+                               FILE_DETAILS_DATETIME; /* FileSelectParams.details_flags */
+  char _pad[5] = {};
+  eFileSel_Params_Flag flag = FILE_HIDE_DOT; /* FileSelectParams.flag */
+  uint64_t filter_id = FILTER_ID_ALL;        /* FileSelectParams.filter_id */
+};
+
+struct UserDef_TempWinBounds {
+  rctf file = {100.0f, 1160.0f, 350.0f, 950.0f};
+  rctf userpref = {100.0f, 940.0f, 350.0f, 900.0f};
+  rctf image = {50.0f, 1360.0f, 50.0f, 830.0f};
+  rctf graph = {50.0f, 950.0f, 200.0f, 780.0f};
+  rctf info = {100.0f, 1000.0f, 300.0f, 880.0f};
+  rctf project = {100.0f, 800.0f, 500.0f, 850.0f};
+  rctf outliner = {100.0f, 550.0f, 350.0f, 800.0f};
+};
+
+/**
+ * Checking experimental members must use either the #USER_EXPERIMENTAL_TEST() macro
+ * or the #USER_DEVELOPER_TOOL_TEST() macro.
+ */
+struct UserDef_Experimental {
+  /* Debug options, always available. */
+  char use_undo_legacy = 0;
+  char no_override_auto_resync = 0;
+  char use_cycles_debug = 0;
+  char use_eevee_debug = 0;
+  char show_asset_debug_info = 0;
+  char no_asset_indexing = 0;
+  char use_viewport_debug = 0;
+  char use_all_linked_data_direct = 0;
+  char use_extensions_debug = 0;
+  char use_recompute_usercount_on_save_debug = 0;
+  char write_legacy_blend_file_format = 0;
+  char no_data_block_packing = 0;
+  char use_paint_debug = 0;
+  char use_video_decoding_debug = 0;
+  char SANITIZE_AFTER_HERE = {};
+  /* The following options are automatically sanitized (set to 0)
+   * when the release cycle is not alpha. */
+  char use_new_curves_tools = 0;
+  char use_extended_asset_browser = 0;
+  char use_3d_texture_paint = 0;
+  char use_shader_node_previews = 0;
+  char use_new_animfilter = 0;
+  /**
+   * As a temporary exception to the above sanitation rules, this flag is always ON. The work to
+   * actually remove this flag is tracked in #158903.
+   */
+  char use_remote_asset_libraries = 1;
+
+  char use_new_datablock_id_selector = 0;
+  char _pad[2] = {};
+};
+
+#define USER_EXPERIMENTAL_TEST(userdef, member) (((userdef)->experimental).member)
+
+#define USER_DEVELOPER_TOOL_TEST(userdef, member) \
+  (((userdef)->flag & USER_DEVELOPER_UI) && ((userdef)->experimental).member)
+
+/**
+ * Container to store multiple directory paths and a name for each as a #ListBase.
+ */
+struct bUserScriptDirectory {
+  struct bUserScriptDirectory *next = nullptr, *prev = nullptr;
+
+  /** Name must be unique. */
+  char name[/*MAX_NAME*/ 64] = "";
+  char dir_path[/*FILE_MAXDIR*/ 768] = "";
+};
+
+/**
+ * Settings for an asset shelf, stored in the Preferences. Most settings are still stored in the
+ * asset shelf instance in #AssetShelfSettings. This is just for the options that should be shared
+ * as Preferences.
+ */
+struct bUserAssetShelfSettings {
+  struct bUserAssetShelfSettings *next = nullptr, *prev = nullptr;
+
+  /** Identifier that matches the #AssetShelfType.idname of the shelf these settings apply to. */
+  char shelf_idname[/*MAX_NAME*/ 64] = "";
+
+  ListBaseT<AssetCatalogPathLink> enabled_catalog_paths = {nullptr, nullptr};
+};
+
+/**
+ * Main user preferences data, typically accessed from #U.
+ * See: #BKE_blendfile_userdef_from_defaults & #BKE_blendfile_userdef_read.
  *
- * \note don't add new flags here, use 'uiflag' which has flags free.
+ * \note This is either loaded from the file #BLENDER_USERPREF_FILE or from memory.
  */
-typedef enum eUserpref_UI_Flag2 {
-  USER_UIFLAG2_UNUSED_0 = (1 << 0), /* cleared */
-  USER_REGION_OVERLAP = (1 << 1),
-  USER_UIFLAG2_UNUSED_2 = (1 << 2),
-  USER_UIFLAG2_UNUSED_3 = (1 << 3), /* dirty */
-} eUserpref_UI_Flag2;
+struct UserDef {
+  DNA_DEFINE_CXX_METHODS(UserDef)
 
-/** #UserDef.gpu_flag */
-typedef enum eUserpref_GPU_Flag {
-  USER_GPU_FLAG_NO_DEPT_PICK = (1 << 0),
-  USER_GPU_FLAG_NO_EDIT_MODE_SMOOTH_WIRE = (1 << 1),
-  USER_GPU_FLAG_OVERLAY_SMOOTH_WIRE = (1 << 2),
-  USER_GPU_FLAG_SUBDIVISION_EVALUATION = (1 << 3),
-  USER_GPU_FLAG_FRESNEL_EDIT = (1 << 4),
-} eUserpref_GPU_Flag;
+  /** UserDef has separate do-version handling, and can be read from other files. */
+  int versionfile = 0, subversionfile = 0;
 
-/** #UserDef.tablet_api */
-typedef enum eUserpref_TableAPI {
-  USER_TABLET_AUTOMATIC = 0,
-  USER_TABLET_NATIVE = 1,
-  USER_TABLET_WINTAB = 2,
-} eUserpref_TabletAPI;
+  eUserPref_Flag flag = USER_AUTOSAVE | USER_TOOLTIPS | USER_RELPATHS | USER_RELEASECONFIRM |
+                        USER_SCRIPT_AUTOEXEC_DISABLE | USER_NONEGFRAMES | USER_FILECOMPRESS |
+                        USER_HIDE_DOT_DATABLOCK;
+  /** #eDupli_ID_Flags. */
+  unsigned int dupflag = USER_DUP_MESH | USER_DUP_CURVE | USER_DUP_SURF | USER_DUP_LATTICE |
+                         USER_DUP_FONT | USER_DUP_MBALL | USER_DUP_LAMP | USER_DUP_ARM |
+                         USER_DUP_CAMERA | USER_DUP_SPEAKER | USER_DUP_ACT | USER_DUP_LIGHTPROBE |
+                         USER_DUP_GPENCIL | USER_DUP_CURVES | USER_DUP_POINTCLOUD;
+  /** Preferences for the preferences. */
+  eUserPref_PrefFlag pref_flag = USER_PREF_FLAG_SAVE | USER_PREF_FLAG_PROJECT_SAVE;
+  char savetime = 2;
+  eUserpref_EmulateMMBMod mouse_emulate_3_button_modifier = {};
+  /**
+   * Workaround for WAYLAND (at time of writing compositors don't support this info).
+   * TODO: Remove this once this API is better supported by Wayland compositors, see #107676.
+   */
+  eUserpref_TrackpadScrollDir trackpad_scroll_direction = {};
+  /**  length. */
+  char tempdir[/*FILE_MAXDIR*/ 768] = "";
+  char fontdir[/*FILE_MAXDIR*/ 768] = "//";
+  char renderdir[/*FILE_MAX*/ 1024] = "//";
+  /* EXR cache path */
+  char render_cachedir[/*FILE_MAXDIR*/ 768] = "";
+  char textudir[/*FILE_MAXDIR*/ 768] = "//";
+  char texture_cachedir[/*FILE_MAXDIR*/ 768] = "";
+  /* Deprecated, use #UserDef.script_directories instead. */
+  DNA_DEPRECATED char pythondir_legacy[/*FILE_MAXDIR*/ 768] = "";
+  char sounddir[/*FILE_MAXDIR*/ 768] = "//";
+  char i18ndir[/*FILE_MAXDIR*/ 768] = "";
+  char image_editor[/*FILE_MAX*/ 1024] = "";
+  char text_editor[/*FILE_MAX*/ 1024] = "";
+  char text_editor_args[256] = "";
+  char anim_player[/*FILE_MAX*/ 1024] = "";
+  int anim_player_preset = 0;
 
-/** #UserDef.app_flag */
-typedef enum eUserpref_APP_Flag {
-  USER_APP_LOCK_CORNER_SPLIT = (1 << 0),
-  USER_APP_HIDE_REGION_TOGGLE = (1 << 1),
-  USER_APP_LOCK_EDGE_RESIZE = (1 << 2),
-} eUserpref_APP_Flag;
+  /** Minimum spacing between grid-lines in View2D grids. */
+  short v2d_min_gridsize = 45;
+  /** Style of time-code display. */
+  eTimecodeStyles timecode_style = USER_TIMECODE_MINIMAL;
 
-/** #UserDef.statusbar_flag */
-typedef enum eUserpref_StatusBar_Flag {
-  STATUSBAR_SHOW_MEMORY = (1 << 0),
-  STATUSBAR_SHOW_VRAM = (1 << 1),
-  STATUSBAR_SHOW_STATS = (1 << 2),
-  STATUSBAR_SHOW_VERSION = (1 << 3),
-  STATUSBAR_SHOW_SCENE_DURATION = (1 << 4),
-} eUserpref_StatusBar_Flag;
+  short versions = 1;
+  short dbl_click_time = 350;
 
-/**
- * Auto-Keying mode.
- * #UserDef.autokey_mode
- */
-typedef enum eAutokey_Mode {
-  /* AUTOKEY_ON is a bit-flag. */
-  AUTOKEY_ON = 1,
+  AssetAccess asset_access = AssetAccess::OnlineAndOffline;
+
+  char _pad0 = {};
+
+  /** Space around each area. Inter-editor gap width. */
+  char border_width = 2;
+
+  eUserpref_MiniAxisType mini_axis_type = USER_MINI_AXIS_TYPE_GIZMO;
+  eUserpref_UI_Flag uiflag = USER_FILTERFILEEXTS | USER_DRAWVIEWINFO | USER_PLAINMENUS |
+                             USER_LOCK_CURSOR_ADJUST | USER_DEPTH_CURSOR | USER_AUTOPERSP |
+                             USER_NODE_AUTO_OFFSET | USER_GLOBALUNDO | USER_SHOW_GIZMO_NAVIGATE |
+                             USER_SHOW_VIEWPORTNAME | USER_SHOW_FPS | USER_CONTINUOUS_MOUSE |
+                             USER_SAVE_PROMPT;
+  eUserpref_UI_Flag2 uiflag2 = USER_REGION_OVERLAP;
+  eUserpref_GPU_Flag gpu_flag = USER_GPU_FLAG_OVERLAY_SMOOTH_WIRE |
+                                USER_GPU_FLAG_SUBDIVISION_EVALUATION;
+
+  /** #date_string::DateFormat */
+  char date_format = 0;
+  /** #date_string::TimeFormat */
+  char time_format = 0;
+
+  char _pad8[4] = {};
+  /**
+   * Experimental flag for app-templates to make changes to behavior
+   * which are outside the scope of typical preferences.
+   */
+  eUserpref_APP_Flag app_flag = {};
+  eViewZoom_Style viewzoom = USER_ZOOM_DOLLY;
+  /** Default language of English (1), not Automatic (0). */
+  eUserpref_Language language = ULANGUAGE_ENGLISH;
+
+  int mixbufsize = 2048;
+  int audiodevice = 0;
+  int audiorate = 48000;
+  int audioformat = 0x24;
+  int audiochannels = 2;
+
+  /** Setting for UI scale (fractional), before screen DPI has been applied. */
+  float ui_scale = 1.0;
+  /**
+   * Setting for UI line width.
+   *
+   * In most cases this should not be used directly it is an offset used to calculate `pixelsize`
+   * which should be used to define the line width.
+   */
+  int ui_line_width = 0;
+  /** Runtime, full DPI divided by `pixelsize`. */
+  int dpi = 0;
+  /** Runtime multiplier to scale UI elements. Use macro UI_SCALE_FAC instead of this. */
+  float scale_factor = 0;
+  /** Runtime, `1.0 / scale_factor` */
+  float inv_scale_factor = 0;
+  /**
+   * Runtime, calculated from line-width and point-size based on DPI.
+   *
+   * - Rounded down to an integer, clamped to a minimum of 1.0.
+   * - This includes both the UI scale and windowing system's DPI.
+   *   so a HI-DPI display of 200% with a UI scale of 3.0 results in a pixel-size of 6.0
+   *   (when the line-width is set to auto).
+   * - The line-width is added to this value, so lines & vertex drawing can be adjusted.
+   *
+   * \note This should never be used as a UI scale value otherwise changing the line-width
+   * could double or halve the size of UI elements. Use #UI_SCALE_FAC instead.
+   */
+  float pixelsize = 1;
+  /** Deprecated, for forward compatibility. */
+  eUserpref_VirtualPixel virtual_pixel = {};
+
+  /** Console scroll-back limit. */
+  int scrollback = 256;
+  /** Node insert offset (aka auto-offset) margin, but might be useful for later stuff as well. */
+  char node_margin = 40;
+  char node_preview_res = 120;
+  eUserpref_Translation_Flags transopts = USER_TR_TOOLTIPS | USER_TR_IFACE | USER_TR_REPORTS |
+                                          USER_TR_NEWDATANAME;
+  short menuthreshold1 = 5, menuthreshold2 = 2;
+
+  /** Startup application template. */
+  char app_template[64] = "";
 
   /**
-   * AUTOKEY_ON + 2**n...  (i.e. AUTOKEY_MODE_NORMAL = AUTOKEY_ON + 2)
-   * to preserve setting, even when auto-key turned off.
+   * A list of themes (#bTheme), the first is only used currently.
+   * But there may be multiple themes in the list.
    */
-  AUTOKEY_MODE_NORMAL = 3,
-  AUTOKEY_MODE_EDITKEYS = 5,
-} eAutokey_Mode;
+  ListBaseT<bTheme> themes = {nullptr, nullptr};
+  ListBaseT<uiFont> uifonts = {nullptr, nullptr};
+  ListBaseT<uiStyle> uistyles = {nullptr, nullptr};
+  ListBaseT<struct wmKeyMap> user_keymaps = {nullptr, nullptr};
+  ListBaseT<struct wmKeyConfigPref> user_keyconfig_prefs = {nullptr, nullptr};
+  ListBaseT<bAddon> addons = {nullptr, nullptr};
+  ListBaseT<bPathCompare> autoexec_paths = {nullptr, nullptr};
+  /**
+   * Optional user locations for Python scripts.
+   *
+   * This supports the same layout as Blender's scripts directory `scripts`.
+   *
+   * \note Unlike most paths, changing this is not fully supported at run-time,
+   * requiring a restart to properly take effect. Supporting this would cause complications as
+   * the script path can contain `startup`, `addons` & `modules` etc. properly unwinding the
+   * Python environment to the state it _would_ have been in gets complicated.
+   *
+   * Although this is partially supported as the `sys.path` is refreshed when loading preferences.
+   * This is done to support #PREFERENCES_OT_copy_prev which is available to the user when they
+   * launch with a new version of Blender. In this case setting the script path on top of
+   * factory settings will work without problems.
+   */
+  ListBaseT<bUserScriptDirectory> script_directories = {nullptr, nullptr};
+  ListBaseT<bUserMenu> user_menus = {nullptr, nullptr};
+  ListBaseT<bUserAssetLibrary> asset_libraries = {nullptr, nullptr};
+  ListBaseT<bUserExtensionRepo> extension_repos = {nullptr, nullptr};
+  ListBaseT<bUserAssetShelfSettings> asset_shelves_settings = {nullptr, nullptr};
 
-/**
- * Zoom to frame mode.
- * #UserDef.view_frame_type
- */
-typedef enum eZoomFrame_Mode {
-  ZOOM_FRAME_MODE_KEEP_RANGE = 0,
-  ZOOM_FRAME_MODE_SECONDS = 1,
-  ZOOM_FRAME_MODE_KEYFRAMES = 2,
-} eZoomFrame_Mode;
+  char keyconfigstr[64] = "Blender";
 
-/**
- * Defines how keyframes are inserted.
- * Used for regular keying and auto-keying.
- * Not all of those flags are stored in the user preferences (U.keying_flag).
- * Some are stored on the scene (toolsettings.keying_flag).
- */
-typedef enum eKeying_Flag {
-  /* Settings used across manual and auto-keying. */
-  KEYING_FLAG_VISUALKEY = (1 << 2),
-  KEYING_FLAG_XYZ2RGB = (1 << 3),
-  KEYING_FLAG_CYCLEAWARE = (1 << 8),
+  /** Index of the extension repo in the Preferences UI. */
+  short active_extension_repo = 0;
+  /** Flag for all extensions. */
+  eUserPref_ExtensionFlag extension_flag = {};
 
-  /* Auto-key options. */
-  AUTOKEY_FLAG_INSERTAVAILABLE = (1 << 0),
-  AUTOKEY_FLAG_INSERTNEEDED = (1 << 1),
-  AUTOKEY_FLAG_ONLYKEYINGSET = (1 << 6),
-  AUTOKEY_FLAG_NOWARNING = (1 << 7),
-  AUTOKEY_FLAG_LAYERED_RECORD = (1 << 10),
+  /* Network settings, used by extensions but not specific to extensions. */
 
-  /* Manual Keying options. */
-  MANUALKEY_FLAG_INSERTNEEDED = (1 << 11),
-} eKeying_Flag;
+  /** Time in seconds to wait before timing out online operation (0 uses the systems default). */
+  uint8_t network_timeout = 10;
+  /** Maximum number of simulations connection limit for online operations. */
+  uint8_t network_connection_limit = 5;
 
-typedef enum eKeyInsertChannels {
-  USER_ANIM_KEY_CHANNEL_LOCATION = (1 << 0),
-  USER_ANIM_KEY_CHANNEL_ROTATION = (1 << 1),
-  USER_ANIM_KEY_CHANNEL_SCALE = (1 << 2),
-  USER_ANIM_KEY_CHANNEL_ROTATION_MODE = (1 << 3),
-  USER_ANIM_KEY_CHANNEL_CUSTOM_PROPERTIES = (1 << 4),
-} eKeyInsertChannels;
+  char _pad2[1] = {};
 
-/**
- * Animation flags
- * #UserDef.animation_flag, used for animation flags that aren't covered by more specific flags
- * (like eKeying_Flag).
- */
-typedef enum eUserpref_Anim_Flags {
-  USER_ANIM_SHOW_CHANNEL_GROUP_COLORS = (1 << 0),
-  USER_ANIM_ONLY_SHOW_SELECTED_CURVE_KEYS = (1 << 1),
-  USER_ANIM_HIGH_QUALITY_DRAWING = (1 << 2),
-} eUserpref_Anim_Flags;
+  /** Index of the asset library being edited in the Preferences UI. */
+  short active_asset_library = 0;
+  eUserPref_AssetFlag asset_flag = USER_ASSETS_USE_ONLINE_ESSENTIALS;
 
-/** #UserDef.transopts */
-typedef enum eUserpref_Translation_Flags {
-  USER_TR_TOOLTIPS = (1 << 0),
-  USER_TR_IFACE = (1 << 1),
-  USER_TR_REPORTS = (1 << 2),
-  USER_TR_UNUSED_3 = (1 << 3),            /* cleared */
-  USER_TR_UNUSED_4 = (1 << 4),            /* cleared */
-  USER_DOTRANSLATE_DEPRECATED = (1 << 5), /* Deprecated in 2.83. */
-  USER_TR_UNUSED_6 = (1 << 6),            /* cleared */
-  USER_TR_UNUSED_7 = (1 << 7),            /* cleared */
-  USER_TR_NEWDATANAME = (1 << 8),
-} eUserpref_Translation_Flags;
+  char _pad14[1] = {};
 
-/**
- * Text Editor options
- * #UserDef.text_flag
- */
-typedef enum eTextEdit_Flags {
-  USER_TEXT_EDIT_AUTO_CLOSE = (1 << 0),
-} eTextEdit_Flags;
+  short undosteps = 32;
+  int undomemory = 0;
+  DNA_DEPRECATED float gpu_viewport_quality = 0;
+  short gp_manhattandist = 1, gp_euclideandist = 2, gp_eraser = 25;
+  eGP_UserdefSettings gp_settings = {};
+  char _pad13[4] = {};
+  struct SolidLight light_param[4];
+  float light_ambient[3] = {};
+  eUserpref_Gizmo_Flag gizmo_flag = USER_GIZMO_DRAW;
+  /** Generic gizmo size. */
+  char gizmo_size = 75;
+  /** Navigate gizmo size. */
+  char gizmo_size_navigate_v3d = 80;
+  /** Curving of node links. */
+  char noodle_curving = 4;
+  char _pad3[4] = {};
+  short edit_studio_light = 0;
+  short lookdev_sphere_size = 150;
+  short vbotimeout = 120, vbocollectrate = 60;
+  short textimeout = 120, texcollectrate = 60;
+  int memcachelimit = 4096;
+  /**
+   * Maximum evaluation depth of node trees (e.g. number of nested node groups, not how many nodes
+   * are in a chain).
+   */
+  int nodes_stack_limit = 100;
+  /** Unused. */
+  int prefetchframes = 0;
+  /** Control the rotation step of the view when PAD2, PAD4, PAD6&PAD8 is use. */
+  float pad_rot_angle = 15;
+  /** Rotating view icon size. */
+  short rvisize = 25;
+  /** Rotating view icon brightness. */
+  short rvibright = 8;
+  /** Maximum number of recently used files to remember. */
+  short recent_files = 200;
+  /** Milliseconds to spend spinning the view. */
+  short smooth_viewtx = 200;
+  short glreslimit = 0;
+  eColorPicker_Types color_picker_type = USER_CP_CIRCLE_HSV;
+  /** Curve smoothing type for newly added F-Curves. */
+  eFCurve_Smoothing auto_smoothing_new = FCURVE_SMOOTH_CONT_ACCEL;
+  /** Interpolation mode for newly added F-Curves. */
+  eBezTriple_Interpolation ipo_new = BEZT_IPO_BEZ;
+  /** Handle types for newly added keyframes. */
+  eBezTriple_Handle keyhandles_new = HD_AUTO_ANIM;
+  char _pad11[4] = {};
+  eZoomFrame_Mode view_frame_type = ZOOM_FRAME_MODE_KEEP_RANGE;
 
-/**
- * Text draw options
- * #UserDef.text_render
- */
-typedef enum eText_Draw_Options {
-  USER_TEXT_DISABLE_AA = (1 << 0),
+  /** Number of keyframes to zoom around current frame. */
+  int view_frame_keyframes = 1;
+  /** Seconds to zoom around current frame. */
+  float view_frame_seconds = 0;
 
-  USER_TEXT_HINTING_NONE = (1 << 1),
-  USER_TEXT_HINTING_SLIGHT = (1 << 2),
-  USER_TEXT_HINTING_FULL = (1 << 3),
+  /** Preferred device/vendor for GPU device selection. */
+  int gpu_preferred_index = 0;
+  uint32_t gpu_preferred_vendor_id = 0;
+  uint32_t gpu_preferred_device_id = 0;
 
-  USER_TEXT_RENDER_SUBPIXELAA = (1 << 4),
-} eText_Draw_Options;
+  /** Max number of parallel shader compilation workers. */
+  short gpu_shader_workers = 0;
+  /** eUserpref_ShaderCompileMethod (OpenGL only). */
+  eUserpref_ShaderCompileMethod shader_compilation_method = USER_SHADER_COMPILE_THREAD;
 
-/**
- * Grease Pencil Settings.
- * #UserDef.gp_settings
- */
-typedef enum eGP_UserdefSettings {
-  GP_PAINT_UNUSED_0 = (1 << 0),
-} eGP_UserdefSettings;
+  char _pad16[2] = {};
 
-enum {
-  USER_GIZMO_DRAW = (1 << 0),
+  /** #GPUBackendType */
+  eUserPref_GPUBackendType gpu_backend = USER_GPU_BACKEND_DEFAULT;
+
+  /** Number of samples for FPS display calculations. */
+  short playback_fps_samples = 8;
+
+  /** Private, defaults to 20 for 72 DPI setting. */
+  short widget_unit = 0;
+  short anisotropic_filter = 2;
+
+  /** Tablet API to use (Windows only). */
+  eUserpref_TabletAPI tablet_api = USER_TABLET_AUTOMATIC;
+
+  /** Raw tablet pressure that maps to 100%. */
+  float pressure_threshold_max = 1.0;
+  /** Curve non-linearity parameter. */
+  float pressure_softness = 0;
+  eUserPref_Tablet_Flags tablet_flag = {};
+
+  /** 3D mouse: overall translation sensitivity. */
+  float ndof_translation_sensitivity = 4.0;
+  /** 3D mouse: overall rotation sensitivity. */
+  float ndof_rotation_sensitivity = 4.0;
+  /** 3D mouse: dead-zone. */
+  float ndof_deadzone = 0;
+  /** Flags for 3D mouse. */
+  eNdof_Flag ndof_flag = NDOF_SHOW_GUIDE_ORBIT_CENTER | NDOF_ORBIT_CENTER_AUTO |
+                         NDOF_LOCK_HORIZON | NDOF_SHOULD_PAN | NDOF_SHOULD_ZOOM |
+                         NDOF_SHOULD_ROTATE | NDOF_CAMERA_PAN_ZOOM;
+  /** Current navigation mode. */
+  eNdof_Navigation_Mode ndof_navigation_mode = {};
+  char _pad17[3] = {};
+
+  float glalphaclip = 0.004;
+
+  /** Auto-keying mode. */
+  eAutokey_Mode autokey_mode = eAutokey_Mode(AUTOKEY_MODE_NORMAL & ~AUTOKEY_ON);
+  /** Flags for inserting keyframes. */
+  eKeying_Flag keying_flag = KEYING_FLAG_XYZ2RGB | AUTOKEY_FLAG_INSERTNEEDED |
+                             AUTOKEY_FLAG_INSERTAVAILABLE;
+  /** Flags for which channels to insert keys at. */
+  eKeyInsertChannels key_insert_channels = USER_ANIM_KEY_CHANNEL_LOCATION |
+                                           USER_ANIM_KEY_CHANNEL_ROTATION |
+                                           USER_ANIM_KEY_CHANNEL_SCALE |
+                                           USER_ANIM_KEY_CHANNEL_CUSTOM_PROPERTIES;
+  char _pad15[2] = {};
+  /** Flags for animation. */
+  eUserpref_Anim_Flags animation_flag = USER_ANIM_HIGH_QUALITY_DRAWING;
+
+  /** Options for text rendering. */
+  eText_Draw_Options text_render = {};
+  eViewNavigation_Method navigation_mode = VIEW_NAVIGATION_WALK;
+
+  /** Turn-table rotation amount per-pixel in radians. Scaled with DPI. */
+  float view_rotate_sensitivity_turntable = DEG2RAD(0.4);
+  /** Track-ball rotation scale. */
+  float view_rotate_sensitivity_trackball = 1.0f;
+
+  /** From texture.h. */
+  struct ColorBand coba_weight;
+
+  float sculpt_paint_overlay_col[3] = {0, 0, 0};
+  /** Default color for newly created Grease Pencil layers. */
+  float gpencil_new_layer_col[4] = {0.38, 0.61, 0.78, 0.9};
+
+  /** Drag pixels (scaled by DPI). */
+  char drag_threshold_mouse = 3;
+  char drag_threshold_tablet = 10;
+  char drag_threshold = 30;
+  char move_threshold = 2;
+
+  char font_path_ui[/*FILE_MAX*/ 1024] = "";
+  char font_path_ui_mono[/*FILE_MAX*/ 1024] = "";
+
+  /** Legacy, for backwards compatibility only. */
+  int compute_device_type = 0;
+
+  /** Opacity of inactive F-Curves in F-Curve Editor. */
+  float fcu_inactive_alpha = 0.25;
+
+  /**
+   * If keeping a pie menu spawn button pressed after this time,
+   * it turns into a drag/release pie menu.
+   */
+  short pie_tap_timeout = 20;
+  /**
+   * Direction in the pie menu will always be calculated from the
+   * initial position within this time limit.
+   */
+  short pie_initial_timeout = 0;
+  short pie_animation_timeout = 6;
+  short pie_menu_confirm = 0;
+  /** Pie menu radius. */
+  short pie_menu_radius = 100;
+  /** Pie menu distance from center before a direction is set. */
+  short pie_menu_threshold = 12;
+
+  eUserpref_SeqEditorFlags sequencer_editor_flag = USER_SEQ_ED_CONNECT_STRIPS_BY_DEFAULT;
+
+  eUserpref_FactorDisplay factor_display_type = USER_FACTOR_AS_FACTOR;
+
+  char viewport_aa = 8;
+
+  eUserpref_RenderDisplayType render_display_type = USER_RENDER_DISPLAY_WINDOW;
+  eUserpref_TempSpaceDisplayType filebrowser_display_type = USER_TEMP_SPACE_DISPLAY_WINDOW;
+  eUserpref_TempSpaceDisplayType preferences_display_type = USER_TEMP_SPACE_DISPLAY_WINDOW;
+  char _pad18[3] = {};
+
+  /** Default duration in *seconds* for strips with no inherent duration (color, text, etc). */
+  float sequencer_default_strip_length = 1.0f;
+
+  eUserpref_SeqProxySetup sequencer_proxy_setup = USER_SEQ_PROXY_SETUP_AUTOMATIC;
+  eUserpref_VideoDecodingDevice video_decoding_device = USER_VIDEO_DECODING_DEVICE_AUTOMATIC;
+
+  float collection_instance_empty_size = 1.0f;
+  eTextEdit_Flags text_flag = {};
+
+  eUserpref_Save_Modified_Images save_modified_images = USER_SAVE_MODIFIED_IMAGES_ASK;
+
+  eUserpref_File_Preview_Type file_preview_type = USER_FILE_PREVIEW_AUTO;
+  eUserpref_StatusBar_Flag statusbar_flag = eUserpref_StatusBar_Flag(
+      STATUSBAR_SHOW_VERSION | STATUSBAR_SHOW_EXTENSIONS_UPDATES);
+
+  struct WalkNavigation walk_navigation;
+  struct XrNavigation xr_navigation;
+
+  /** The UI for the user preferences. */
+  UserDef_SpaceData space_data;
+  UserDef_FileSpaceData file_space_data;
+
+  UserDef_TempWinBounds stored_bounds;
+
+  UserDef_Experimental experimental;
+
+  /** Runtime data (keep last). */
+  UserDef_Runtime runtime;
 };
 
-/**
- * Color Picker Types.
- * #UserDef.color_picker_type
- */
-typedef enum eColorPicker_Types {
-  USER_CP_CIRCLE_HSV = 0,
-  USER_CP_SQUARE_SV = 1,
-  USER_CP_SQUARE_HS = 2,
-  USER_CP_SQUARE_HV = 3,
-  USER_CP_CIRCLE_HSL = 4,
-} eColorPicker_Types;
+/** From `source/blender/blenkernel/intern/blender.cc`. */
+extern UserDef U;
 
-/**
- * Time-code display styles.
- * #UserDef.timecode_style
- */
-typedef enum eTimecodeStyles {
-  /**
-   * As little info as is necessary to show relevant info with '+' to denote the frames
-   * i.e. HH:MM:SS+FF, MM:SS+FF, SS+FF, or MM:SS.
-   */
-  USER_TIMECODE_MINIMAL = 0,
-  /** Reduced SMPTE - (HH:)MM:SS:FF */
-  USER_TIMECODE_SMPTE_MSF = 1,
-  /** Full SMPTE - HH:MM:SS:FF */
-  USER_TIMECODE_SMPTE_FULL = 2,
-  /** Milliseconds for sub-frames - HH:MM:SS.sss. */
-  USER_TIMECODE_MILLISECONDS = 3,
-  /** Seconds only. */
-  USER_TIMECODE_SECONDS_ONLY = 4,
-  /**
-   * Private (not exposed as generic choices) options.
-   * milliseconds for sub-frames, SubRip format- HH:MM:SS,sss.
-   */
-  USER_TIMECODE_SUBRIP = 100,
-} eTimecodeStyles;
-
-/** #UserDef.ndof_flag (3D mouse options) */
-typedef enum eNdof_Flag {
-  NDOF_SHOW_GUIDE = (1 << 0),
-  NDOF_FLY_HELICOPTER = (1 << 1),
-  NDOF_LOCK_HORIZON = (1 << 2),
-
-  /* The following might not need to be saved between sessions,
-   * but they do need to live somewhere accessible. */
-  NDOF_SHOULD_PAN = (1 << 3),
-  NDOF_SHOULD_ZOOM = (1 << 4),
-  NDOF_SHOULD_ROTATE = (1 << 5),
-
-  /* Orbit navigation modes. */
-
-  NDOF_MODE_ORBIT = (1 << 6),
-
-  /* actually... users probably don't care about what the mode
-   * is called, just that it feels right */
-  /* zoom is up/down if this flag is set (otherwise forward/backward) */
-  NDOF_PAN_YZ_SWAP_AXIS = (1 << 7),
-  NDOF_ZOOM_INVERT = (1 << 8),
-  NDOF_ROTX_INVERT_AXIS = (1 << 9),
-  NDOF_ROTY_INVERT_AXIS = (1 << 10),
-  NDOF_ROTZ_INVERT_AXIS = (1 << 11),
-  NDOF_PANX_INVERT_AXIS = (1 << 12),
-  NDOF_PANY_INVERT_AXIS = (1 << 13),
-  NDOF_PANZ_INVERT_AXIS = (1 << 14),
-  NDOF_TURNTABLE = (1 << 15),
-  NDOF_CAMERA_PAN_ZOOM = (1 << 16),
-} eNdof_Flag;
-
-#define NDOF_PIXELS_PER_SECOND 600.0f
-
-/** UserDef.ogl_multisamples */
-typedef enum eMultiSample_Type {
-  USER_MULTISAMPLE_NONE = 0,
-  USER_MULTISAMPLE_2 = 2,
-  USER_MULTISAMPLE_4 = 4,
-  USER_MULTISAMPLE_8 = 8,
-  USER_MULTISAMPLE_16 = 16,
-} eMultiSample_Type;
-
-/** #UserDef.image_draw_method */
-typedef enum eImageDrawMethod {
-  IMAGE_DRAW_METHOD_AUTO = 0,
-  IMAGE_DRAW_METHOD_GLSL = 1,
-  IMAGE_DRAW_METHOD_2DTEXTURE = 2,
-} eImageDrawMethod;
-
-/** #UserDef.virtual_pixel */
-typedef enum eUserpref_VirtualPixel {
-  VIRTUAL_PIXEL_NATIVE = 0,
-  VIRTUAL_PIXEL_DOUBLE = 1,
-} eUserpref_VirtualPixel;
-
-/** #UserDef.factor_display_type */
-typedef enum eUserpref_FactorDisplay {
-  USER_FACTOR_AS_FACTOR = 0,
-  USER_FACTOR_AS_PERCENTAGE = 1,
-} eUserpref_FactorDisplay;
-
-typedef enum eUserpref_RenderDisplayType {
-  USER_RENDER_DISPLAY_NONE = 0,
-  USER_RENDER_DISPLAY_SCREEN = 1,
-  USER_RENDER_DISPLAY_AREA = 2,
-  USER_RENDER_DISPLAY_WINDOW = 3
-} eUserpref_RenderDisplayType;
-
-typedef enum eUserpref_TempSpaceDisplayType {
-  USER_TEMP_SPACE_DISPLAY_FULLSCREEN = 0,
-  USER_TEMP_SPACE_DISPLAY_WINDOW = 1,
-} eUserpref_TempSpaceDisplayType;
-
-typedef enum eUserpref_EmulateMMBMod {
-  USER_EMU_MMB_MOD_ALT = 0,
-  USER_EMU_MMB_MOD_OSKEY = 1,
-} eUserpref_EmulateMMBMod;
-
-typedef enum eUserpref_DiskCacheCompression {
-  USER_SEQ_DISK_CACHE_COMPRESSION_NONE = 0,
-  USER_SEQ_DISK_CACHE_COMPRESSION_LOW = 1,
-  USER_SEQ_DISK_CACHE_COMPRESSION_HIGH = 2,
-} eUserpref_DiskCacheCompression;
-
-typedef enum eUserpref_SeqProxySetup {
-  USER_SEQ_PROXY_SETUP_MANUAL = 0,
-  USER_SEQ_PROXY_SETUP_AUTOMATIC = 1,
-} eUserpref_SeqProxySetup;
-
-/* Locale Ids. Auto will try to get local from OS. Our default is English though. */
-/** #UserDef.language */
-enum {
-  ULANGUAGE_AUTO = 0,
-  ULANGUAGE_ENGLISH = 1,
-};
+}  // namespace blender

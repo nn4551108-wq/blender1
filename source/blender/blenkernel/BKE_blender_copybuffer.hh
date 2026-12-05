@@ -7,49 +7,43 @@
  * \ingroup bke
  */
 
-#include "BLI_sys_types.h"
+#include "BLI_sys_types.hh"
 
-struct ID;
+namespace blender {
+
 struct Main;
 struct ReportList;
 struct bContext;
 
-/* Copy-buffer (wrapper for BKE_blendfile_write_partial). */
+/** Paste-buffer helper API. For copy, use directly the #PartialWriteContext API. */
 
 /**
- * Initialize a copy operation.
- */
-void BKE_copybuffer_copy_begin(Main *bmain_src);
-/**
- * Mark an ID to be copied. Should only be called after a call to #BKE_copybuffer_copy_begin.
- */
-void BKE_copybuffer_copy_tag_ID(ID *id);
-/**
- * Finalize a copy operation into given .blend file 'buffer'.
+ * Import data-blocks from the given .blend filepath (i.e. append them) into a new temporary
+ * Main data-base. The caller is responsible for freeing the temporary main.
  *
- * \param filename: Full path to the .blend file used as copy/paste buffer.
+ * Unlike #BKE_copybuffer_paste, it does not perform any instantiation of collections/objects/etc.,
+ * and does not clear the potential #ID_FLAG_CLIPBOARD_MARK flag from read IDs.
  *
- * \return true on success, false otherwise.
- */
-bool BKE_copybuffer_copy_end(Main *bmain_src, const char *filename, ReportList *reports);
-/**
- * Paste data-blocks from the given .blend file 'buffer' (i.e. append them).
+ * Typically used for complex copy/pasting, using a temporary Main instead of the global one.
  *
- * Unlike #BKE_copybuffer_paste, it does not perform any instantiation of collections/objects/etc.
- *
+ * \param reference_bmain: Reference main data-base to use for relative path and color-space
+ * conversions.
  * \param libname: Full path to the .blend file used as copy/paste buffer.
  * \param id_types_mask: Only directly link IDs of those types from the given .blend file buffer.
  *
  * \return true on success, false otherwise.
  */
-bool BKE_copybuffer_read(Main *bmain_dst,
-                         const char *libname,
-                         ReportList *reports,
-                         uint64_t id_types_mask);
+Main *BKE_copybuffer_read(Main &reference_bmain,
+                          const char *libname,
+                          ReportList *reports,
+                          uint64_t id_types_mask);
+
 /**
- * Paste data-blocks from the given .blend file 'buffer'  (i.e. append them).
+ * Paste data-blocks from the given .blend filepath 'buffer' (i.e. append them) into the context's
+ * bmain.
  *
- * Similar to #BKE_copybuffer_read, but also handles instantiation of collections/objects/etc.
+ * Similar to #BKE_copybuffer_read, but also handles instantiation of collections/objects/etc., and
+ * does clear the #ID_FLAG_CLIPBOARD_MARK from pasted data.
  *
  * \param libname: Full path to the .blend file used as copy/paste buffer.
  * \param flag: A combination of #eBLOLibLinkFlags and ##eFileSel_Params_Flag to control
@@ -57,8 +51,10 @@ bool BKE_copybuffer_read(Main *bmain_dst,
  * \note Ignores #FILE_LINK flag, since it always appends IDs.
  * \param id_types_mask: Only directly link IDs of those types from the given .blend file buffer.
  *
- * \return Number of IDs directly pasted from the buffer
- * (does not includes indirectly linked ones).
+ * \return Number of IDs directly pasted from the buffer (does not includes indirectly linked
+ * ones).
  */
 int BKE_copybuffer_paste(
     bContext *C, const char *libname, int flag, ReportList *reports, uint64_t id_types_mask);
+
+}  // namespace blender

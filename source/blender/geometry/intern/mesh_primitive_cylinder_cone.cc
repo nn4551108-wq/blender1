@@ -2,8 +2,17 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup geo
+ */
+
+#include <cmath>
+#include <numbers>
+
 #include "BKE_attribute.hh"
 #include "BKE_mesh.hh"
+
+#include "BLI_array_utils.hh"
 
 #include "GEO_mesh_primitive_cylinder_cone.hh"
 #include "GEO_mesh_primitive_line.hh"
@@ -253,7 +262,7 @@ int ConeConfig::calculate_total_corners()
 static void calculate_cone_verts(const ConeConfig &config, MutableSpan<float3> positions)
 {
   Array<float2> circle(config.circle_segments);
-  const float angle_delta = 2.0f * (M_PI / float(config.circle_segments));
+  const float angle_delta = 2.0f * (std::numbers::pi / float(config.circle_segments));
   float angle = 0.0f;
   for (const int i : IndexRange(config.circle_segments)) {
     circle[i].x = std::cos(angle);
@@ -396,10 +405,8 @@ static void calculate_cone_faces(const ConeConfig &config,
 
     /* Center n-gon in the fill. */
     face_sizes.first() = config.circle_segments;
-    for (const int i : IndexRange(config.circle_segments)) {
-      corner_verts[i] = i;
-      corner_edges[i] = i;
-    }
+    array_utils::fill_index_range(corner_verts.take_front(config.circle_segments));
+    array_utils::fill_index_range(corner_edges.take_front(config.circle_segments));
   }
 
   /* Quads connect one edge ring to the next one. */
@@ -472,43 +479,49 @@ static void calculate_selection_outputs(const ConeConfig &config,
   /* Populate "Top" selection output. */
   if (attribute_outputs.top_id) {
     const bool face = !config.top_is_point && config.fill_type != ConeFillType::None;
-    bke::SpanAttributeWriter<bool> selection = attributes.lookup_or_add_for_write_span<bool>(
-        attribute_outputs.top_id.get(), face ? bke::AttrDomain::Face : bke::AttrDomain::Point);
+    if (bke::SpanAttributeWriter<bool> selection = attributes.lookup_or_add_for_write_span<bool>(
+            *attribute_outputs.top_id, face ? bke::AttrDomain::Face : bke::AttrDomain::Point))
+    {
 
-    if (config.top_is_point) {
-      selection.span[config.first_vert] = true;
+      if (config.top_is_point) {
+        selection.span[config.first_vert] = true;
+      }
+      else {
+        selection.span.slice(0, face ? config.top_faces_len : config.circle_segments).fill(true);
+      }
+      selection.finish();
     }
-    else {
-      selection.span.slice(0, face ? config.top_faces_len : config.circle_segments).fill(true);
-    }
-    selection.finish();
   }
 
   /* Populate "Bottom" selection output. */
   if (attribute_outputs.bottom_id) {
     const bool face = !config.bottom_is_point && config.fill_type != ConeFillType::None;
-    bke::SpanAttributeWriter<bool> selection = attributes.lookup_or_add_for_write_span<bool>(
-        attribute_outputs.bottom_id.get(), face ? bke::AttrDomain::Face : bke::AttrDomain::Point);
+    if (bke::SpanAttributeWriter<bool> selection = attributes.lookup_or_add_for_write_span<bool>(
+            *attribute_outputs.bottom_id, face ? bke::AttrDomain::Face : bke::AttrDomain::Point))
+    {
 
-    if (config.bottom_is_point) {
-      selection.span[config.last_vert] = true;
+      if (config.bottom_is_point) {
+        selection.span[config.last_vert] = true;
+      }
+      else if (face) {
+        selection.span.slice(config.bottom_faces_start, config.bottom_faces_len).fill(true);
+      }
+      else {
+        selection.span.slice(config.last_ring_verts_start + 1, config.circle_segments).fill(true);
+      }
+      selection.finish();
     }
-    else if (face) {
-      selection.span.slice(config.bottom_faces_start, config.bottom_faces_len).fill(true);
-    }
-    else {
-      selection.span.slice(config.last_ring_verts_start + 1, config.circle_segments).fill(true);
-    }
-    selection.finish();
   }
 
   /* Populate "Side" selection output. */
   if (attribute_outputs.side_id) {
-    bke::SpanAttributeWriter<bool> selection = attributes.lookup_or_add_for_write_span<bool>(
-        attribute_outputs.side_id.get(), bke::AttrDomain::Face);
+    if (bke::SpanAttributeWriter<bool> selection = attributes.lookup_or_add_for_write_span<bool>(
+            *attribute_outputs.side_id, bke::AttrDomain::Face))
+    {
 
-    selection.span.slice(config.side_faces_start, config.side_faces_len).fill(true);
-    selection.finish();
+      selection.span.slice(config.side_faces_start, config.side_faces_len).fill(true);
+      selection.finish();
+    }
   }
 }
 
@@ -520,26 +533,29 @@ static void calculate_selection_outputs(const ConeConfig &config,
  * If the mesh is a truncated cone or a cylinder, the side faces are unwrapped into
  * a rectangle that fills the top half of the UV (or the entire UV, if there are no fills).
  */
-static void calculate_cone_uvs(const ConeConfig &config,
-                               Mesh *mesh,
-                               const bke::AttributeIDRef &uv_map_id)
+static void calculate_cone_uvs(const ConeConfig &config, Mesh *mesh, const StringRef uv_map_id)
 {
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
 
   bke::SpanAttributeWriter<float2> uv_attribute =
       attributes.lookup_or_add_for_write_only_span<float2>(uv_map_id, bke::AttrDomain::Corner);
+
+  if (!uv_attribute) {
+    return;
+  }
+
   MutableSpan<float2> uvs = uv_attribute.span;
 
   Array<float2> circle(config.circle_segments);
   float angle = 0.0f;
-  const float angle_delta = 2.0f * M_PI / float(config.circle_segments);
+  const float angle_delta = 2.0f * std::numbers::pi / float(config.circle_segments);
   for (const int i : IndexRange(config.circle_segments)) {
     circle[i].x = std::cos(angle) * 0.225f;
     circle[i].y = std::sin(angle) * 0.225f;
     angle += angle_delta;
   }
 
-  int loop_index = 0;
+  int corner = 0;
 
   /* Left circle of the UV representing the top fill or top cone tip. */
   if (config.top_is_point || config.fill_type != ConeFillType::None) {
@@ -552,16 +568,16 @@ static void calculate_cone_uvs(const ConeConfig &config,
     if (config.top_has_center_vert) {
       /* Cone tip itself or triangle fan center of the fill. */
       for (const int i : IndexRange(config.circle_segments)) {
-        uvs[loop_index++] = radius_factor_delta * circle[i] + center_left;
-        uvs[loop_index++] = radius_factor_delta * circle[(i + 1) % config.circle_segments] +
-                            center_left;
-        uvs[loop_index++] = center_left;
+        uvs[corner++] = radius_factor_delta * circle[i] + center_left;
+        uvs[corner++] = radius_factor_delta * circle[(i + 1) % config.circle_segments] +
+                        center_left;
+        uvs[corner++] = center_left;
       }
     }
     else if (!config.top_is_point && config.fill_type == ConeFillType::NGon) {
       /* N-gon at the center of the fill. */
       for (const int i : IndexRange(config.circle_segments)) {
-        uvs[loop_index++] = radius_factor_delta * circle[i] + center_left;
+        uvs[corner++] = radius_factor_delta * circle[i] + center_left;
       }
     }
     /* The rest of the top fill is made out of quad rings. */
@@ -569,12 +585,12 @@ static void calculate_cone_uvs(const ConeConfig &config,
       const float inner_radius_factor = i * radius_factor_delta;
       const float outer_radius_factor = (i + 1) * radius_factor_delta;
       for (const int j : IndexRange(config.circle_segments)) {
-        uvs[loop_index++] = inner_radius_factor * circle[j] + center_left;
-        uvs[loop_index++] = outer_radius_factor * circle[j] + center_left;
-        uvs[loop_index++] = outer_radius_factor * circle[(j + 1) % config.circle_segments] +
-                            center_left;
-        uvs[loop_index++] = inner_radius_factor * circle[(j + 1) % config.circle_segments] +
-                            center_left;
+        uvs[corner++] = inner_radius_factor * circle[j] + center_left;
+        uvs[corner++] = outer_radius_factor * circle[j] + center_left;
+        uvs[corner++] = outer_radius_factor * circle[(j + 1) % config.circle_segments] +
+                        center_left;
+        uvs[corner++] = inner_radius_factor * circle[(j + 1) % config.circle_segments] +
+                        center_left;
       }
     }
   }
@@ -587,10 +603,10 @@ static void calculate_cone_uvs(const ConeConfig &config,
 
     for (const int i : IndexRange(config.side_segments)) {
       for (const int j : IndexRange(config.circle_segments)) {
-        uvs[loop_index++] = float2(j * x_delta, i * y_delta + bottom);
-        uvs[loop_index++] = float2(j * x_delta, (i + 1) * y_delta + bottom);
-        uvs[loop_index++] = float2((j + 1) * x_delta, (i + 1) * y_delta + bottom);
-        uvs[loop_index++] = float2((j + 1) * x_delta, i * y_delta + bottom);
+        uvs[corner++] = float2(j * x_delta, i * y_delta + bottom);
+        uvs[corner++] = float2(j * x_delta, (i + 1) * y_delta + bottom);
+        uvs[corner++] = float2((j + 1) * x_delta, (i + 1) * y_delta + bottom);
+        uvs[corner++] = float2((j + 1) * x_delta, i * y_delta + bottom);
       }
     }
   }
@@ -609,30 +625,30 @@ static void calculate_cone_uvs(const ConeConfig &config,
       const float outer_radius_factor = 1.0f - i * radius_factor_delta;
       const float inner_radius_factor = 1.0f - (i + 1) * radius_factor_delta;
       for (const int j : IndexRange(config.circle_segments)) {
-        uvs[loop_index++] = outer_radius_factor * circle[j] + center_right;
-        uvs[loop_index++] = inner_radius_factor * circle[j] + center_right;
-        uvs[loop_index++] = inner_radius_factor * circle[(j + 1) % config.circle_segments] +
-                            center_right;
-        uvs[loop_index++] = outer_radius_factor * circle[(j + 1) % config.circle_segments] +
-                            center_right;
+        uvs[corner++] = outer_radius_factor * circle[j] + center_right;
+        uvs[corner++] = inner_radius_factor * circle[j] + center_right;
+        uvs[corner++] = inner_radius_factor * circle[(j + 1) % config.circle_segments] +
+                        center_right;
+        uvs[corner++] = outer_radius_factor * circle[(j + 1) % config.circle_segments] +
+                        center_right;
       }
     }
 
     if (config.bottom_has_center_vert) {
       /* Cone tip itself or triangle fan center of the fill. */
       for (const int i : IndexRange(config.circle_segments)) {
-        uvs[loop_index++] = radius_factor_delta * circle[i] + center_right;
-        uvs[loop_index++] = center_right;
-        uvs[loop_index++] = radius_factor_delta * circle[(i + 1) % config.circle_segments] +
-                            center_right;
+        uvs[corner++] = radius_factor_delta * circle[i] + center_right;
+        uvs[corner++] = center_right;
+        uvs[corner++] = radius_factor_delta * circle[(i + 1) % config.circle_segments] +
+                        center_right;
       }
     }
     else if (!config.bottom_is_point && config.fill_type == ConeFillType::NGon) {
       /* N-gon at the center of the fill. */
       for (const int i : IndexRange(config.circle_segments)) {
         /* Go backwards because of reversed face normal. */
-        uvs[loop_index++] = radius_factor_delta * circle[config.circle_segments - 1 - i] +
-                            center_right;
+        uvs[corner++] = radius_factor_delta * circle[config.circle_segments - 1 - i] +
+                        center_right;
       }
     }
   }
@@ -669,13 +685,22 @@ Mesh *create_cylinder_or_cone_mesh(const float radius_top,
   /* Handle the case of a line / single point before everything else to avoid
    * the need to check for it later. */
   if (config.top_is_point && config.bottom_is_point) {
+    Mesh *mesh;
     if (config.height == 0.0f) {
-      return create_vertex_mesh();
+      mesh = create_vertex_mesh();
     }
-    const float z_delta = -2.0f * config.height / float(config.side_segments);
-    const float3 start(0.0f, 0.0f, config.height);
-    const float3 delta(0.0f, 0.0f, z_delta);
-    return create_line_mesh(start, delta, config.tot_verts);
+    else {
+      const float z_delta = -2.0f * config.height / float(config.side_segments);
+      const float3 start(0.0f, 0.0f, config.height);
+      const float3 delta(0.0f, 0.0f, z_delta);
+      mesh = create_line_mesh(start, delta, config.tot_verts);
+    }
+    if (attribute_outputs.uv_map_id) {
+      /* There are no corners to map, add the (empty) attribute so callers can rely on it. */
+      mesh->attributes_for_write().add<float2>(
+          *attribute_outputs.uv_map_id, bke::AttrDomain::Corner, bke::AttributeInitConstruct());
+    }
+    return mesh;
   }
 
   Mesh *mesh = BKE_mesh_new_nomain(
@@ -693,7 +718,7 @@ Mesh *create_cylinder_or_cone_mesh(const float radius_top,
   calculate_cone_faces(config, corner_verts, corner_edges, face_offsets.drop_back(1));
   offset_indices::accumulate_counts_to_offsets(face_offsets);
   if (attribute_outputs.uv_map_id) {
-    calculate_cone_uvs(config, mesh, attribute_outputs.uv_map_id.get());
+    calculate_cone_uvs(config, mesh, *attribute_outputs.uv_map_id);
   }
   calculate_selection_outputs(config, attribute_outputs, mesh->attributes_for_write());
 

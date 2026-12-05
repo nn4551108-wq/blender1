@@ -13,21 +13,25 @@
 
 #include "mtl_context.hh"
 
-namespace blender {
-namespace gpu {
+namespace blender::gpu {
 
 class MTLUniformBuf;
 class MTLVertBuf;
 class MTLIndexBuf;
+class MTLCircularBuffer;
 
 /**
  * Implementation of Storage Buffers using Metal.
  */
 class MTLStorageBuf : public StorageBuf {
+  friend MTLCircularBuffer;
+
  private:
-  /** Allocation Handle or indirect wrapped instance.
+  /**
+   * Allocation Handle or indirect wrapped instance.
    * MTLStorageBuf can wrap a MTLVertBuf, MTLIndexBuf or MTLUniformBuf for binding as a writeable
-   * resource. */
+   * resource.
+   */
   enum {
     MTL_STORAGE_BUF_TYPE_DEFAULT = 0,
     MTL_STORAGE_BUF_TYPE_UNIFORMBUF = 1,
@@ -49,9 +53,6 @@ class MTLStorageBuf : public StorageBuf {
   /* Whether buffer has contents, if false, no GPU buffer will
    * have yet been allocated. */
   bool has_data_ = false;
-  /** Bind-state tracking. */
-  int bind_slot_ = -1;
-  MTLContext *bound_ctx_ = nullptr;
 
   /** Usage type. */
   GPUUsageType usage_;
@@ -62,12 +63,15 @@ class MTLStorageBuf : public StorageBuf {
 
  public:
   MTLStorageBuf(size_t size, GPUUsageType usage, const char *name);
-  ~MTLStorageBuf();
+  ~MTLStorageBuf() override;
 
   MTLStorageBuf(MTLUniformBuf *uniform_buf, size_t size);
-  MTLStorageBuf(MTLVertBuf *uniform_buf, size_t size);
-  MTLStorageBuf(MTLIndexBuf *uniform_buf, size_t size);
+  MTLStorageBuf(MTLVertBuf *vert_buf, size_t size);
+  MTLStorageBuf(MTLIndexBuf *index_buf, size_t size);
   MTLStorageBuf(MTLTexture *texture, size_t size);
+
+  /* Only used internally to create a bindable buffer for #Immediate. */
+  MTLStorageBuf(size_t size);
 
   void update(const void *data) override;
   void bind(int slot) override;
@@ -76,7 +80,7 @@ class MTLStorageBuf : public StorageBuf {
   void copy_sub(VertBuf *src, uint dst_offset, uint src_offset, uint copy_size) override;
   void read(void *data) override;
   void async_flush_to_host() override;
-  void sync_as_indirect_buffer() override{/* No-Op.*/};
+  void sync_as_indirect_buffer() override { /* No-Op. */ };
 
   void init();
 
@@ -91,5 +95,4 @@ class MTLStorageBuf : public StorageBuf {
   MEM_CXX_CLASS_ALLOC_FUNCS("MTLStorageBuf");
 };
 
-}  // namespace gpu
-}  // namespace blender
+}  // namespace blender::gpu

@@ -6,107 +6,94 @@
  * \ingroup gpu
  */
 
-#include "vk_descriptor_pools.hh"
+#include "GPU_capabilities.hh"
+
 #include "vk_backend.hh"
+#include "vk_context.hh"
+#include "vk_descriptor_pools.hh"
 #include "vk_device.hh"
-#include "vk_memory.hh"
 
 namespace blender::gpu {
-VKDescriptorPools::VKDescriptorPools() {}
 
-VKDescriptorPools::~VKDescriptorPools()
+void VKDescriptorPools::deinit(const VKDevice &device)
 {
-  VK_ALLOCATION_CALLBACKS
-  const VKDevice &device = VKBackend::get().device_get();
-  for (const VkDescriptorPool vk_descriptor_pool : pools_) {
-    vkDestroyDescriptorPool(device.device_get(), vk_descriptor_pool, vk_allocation_callbacks);
+  std::scoped_lock lock(mutex_);
+  for (const VkDescriptorPool vk_descriptor_pool : recycled_pools_) {
+    device.functions.vkDestroyDescriptorPool(device.vk_handle(), vk_descriptor_pool, nullptr);
   }
+  recycled_pools_.clear();
 }
 
-void VKDescriptorPools::init(const VKDevice &device)
+VkDescriptorPool VKDescriptorPools::acquire_pool(const VKDevice &device)
 {
-  BLI_assert(pools_.is_empty());
-  add_new_pool(device);
-}
+  std::scoped_lock lock(mutex_);
+  if (!recycled_pools_.is_empty()) {
+    return recycled_pools_.pop_last();
+  }
 
-void VKDescriptorPools::reset()
-{
-  active_pool_index_ = 0;
-}
-
-void VKDescriptorPools::add_new_pool(const VKDevice &device)
-{
-  VK_ALLOCATION_CALLBACKS
   Vector<VkDescriptorPoolSize> pool_sizes = {
       {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, POOL_SIZE_STORAGE_BUFFER},
       {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, POOL_SIZE_STORAGE_IMAGE},
       {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, POOL_SIZE_COMBINED_IMAGE_SAMPLER},
       {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, POOL_SIZE_UNIFORM_BUFFER},
       {VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER, POOL_SIZE_UNIFORM_TEXEL_BUFFER},
-  };
+      {VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, POOL_SIZE_INPUT_ATTACHMENT}};
+  if (GPU_ray_query_support()) {
+    pool_sizes.append(
+        {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, POOL_SIZE_ACCELERATION_STRUCTURE});
+  }
   VkDescriptorPoolCreateInfo pool_info = {};
   pool_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-  pool_info.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
   pool_info.maxSets = POOL_SIZE_DESCRIPTOR_SETS;
   pool_info.poolSizeCount = pool_sizes.size();
   pool_info.pPoolSizes = pool_sizes.data();
-  VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
-  VkResult result = vkCreateDescriptorPool(
-      device.device_get(), &pool_info, vk_allocation_callbacks, &descriptor_pool);
-  UNUSED_VARS(result);
-  pools_.append(descriptor_pool);
+  VkDescriptorPool vk_descriptor_pool = VK_NULL_HANDLE;
+  device.functions.vkCreateDescriptorPool(
+      device.vk_handle(), &pool_info, nullptr, &vk_descriptor_pool);
+  return vk_descriptor_pool;
 }
 
-VkDescriptorPool VKDescriptorPools::active_pool_get()
+void VKDescriptorPools::discard_active_pool(VKContext &context)
 {
-  BLI_assert(!pools_.is_empty());
-  return pools_[active_pool_index_];
+  if (context.vk_descriptor_pool_ == VK_NULL_HANDLE) {
+    return;
+  }
+  context.discard_pool.discard_descriptor_pool_for_reuse(context.vk_descriptor_pool_);
+  context.vk_descriptor_pool_ = VK_NULL_HANDLE;
 }
 
-void VKDescriptorPools::activate_next_pool()
+void VKDescriptorPools::recycle(VkDescriptorPool vk_descriptor_pool)
 {
-  BLI_assert(!is_last_pool_active());
-  active_pool_index_ += 1;
+  const VKDevice &device = VKBackend::get().device;
+  device.functions.vkResetDescriptorPool(device.vk_handle(), vk_descriptor_pool, 0);
+  std::scoped_lock lock(mutex_);
+  recycled_pools_.append(vk_descriptor_pool);
 }
 
-void VKDescriptorPools::activate_last_pool()
-{
-  active_pool_index_ = pools_.size() - 1;
-}
-
-bool VKDescriptorPools::is_last_pool_active()
-{
-  return active_pool_index_ == pools_.size() - 1;
-}
-
-std::unique_ptr<VKDescriptorSet> VKDescriptorPools::allocate(
-    const VkDescriptorSetLayout &descriptor_set_layout)
+VkDescriptorSet VKDescriptorPools::allocate(VKContext &context,
+                                            const VkDescriptorSetLayout descriptor_set_layout)
 {
   BLI_assert(descriptor_set_layout != VK_NULL_HANDLE);
-  const VKDevice &device = VKBackend::get().device_get();
+  const VKDevice &device = VKBackend::get().device;
+  if (context.vk_descriptor_pool_ == VK_NULL_HANDLE) {
+    context.vk_descriptor_pool_ = acquire_pool(device);
+  }
 
   VkDescriptorSetAllocateInfo allocate_info = {};
-  VkDescriptorPool pool = active_pool_get();
   allocate_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-  allocate_info.descriptorPool = pool;
+  allocate_info.descriptorPool = context.vk_descriptor_pool_;
   allocate_info.descriptorSetCount = 1;
   allocate_info.pSetLayouts = &descriptor_set_layout;
   VkDescriptorSet vk_descriptor_set = VK_NULL_HANDLE;
-  VkResult result = vkAllocateDescriptorSets(
-      device.device_get(), &allocate_info, &vk_descriptor_set);
+  VkResult result = device.functions.vkAllocateDescriptorSets(
+      device.vk_handle(), &allocate_info, &vk_descriptor_set);
 
   if (ELEM(result, VK_ERROR_OUT_OF_POOL_MEMORY, VK_ERROR_FRAGMENTED_POOL)) {
-    if (is_last_pool_active()) {
-      add_new_pool(device);
-      activate_last_pool();
-    }
-    else {
-      activate_next_pool();
-    }
-    return allocate(descriptor_set_layout);
+    discard_active_pool(context);
+    return allocate(context, descriptor_set_layout);
   }
 
-  return std::make_unique<VKDescriptorSet>(pool, vk_descriptor_set);
+  return vk_descriptor_set;
 }
 
 }  // namespace blender::gpu

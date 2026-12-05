@@ -6,27 +6,30 @@
  * \ingroup edtransform
  */
 
-#include <cmath>
+#include <algorithm>
 
-#include "MEM_guardedalloc.h"
+#include "DNA_brush_types.h"
 
-#include "DNA_gpencil_legacy_types.h"
-
-#include "BLI_blenlib.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
-#include "BLI_rand.h"
-#include "BLI_time.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_matrix.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_rand_c.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_time.hh"
 
 #include "BLT_translation.hh"
 
 #include "RNA_access.hh"
 
+#include "BKE_brush.hh"
 #include "BKE_context.hh"
 #include "BKE_layer.hh"
-#include "BKE_mask.h"
+#include "BKE_mask.hh"
 #include "BKE_modifier.hh"
 #include "BKE_paint.hh"
+#include "BKE_screen.hh"
 
 #include "SEQ_transform.hh"
 
@@ -38,7 +41,6 @@
 #include "ED_uvedit.hh"
 
 #include "WM_api.hh"
-#include "WM_types.hh"
 
 #include "UI_view2d.hh"
 
@@ -50,7 +52,7 @@
 #include "transform_orientations.hh"
 #include "transform_snap.hh"
 
-using namespace blender;
+namespace blender::ed::transform {
 
 /* ************************** GENERICS **************************** */
 
@@ -67,11 +69,11 @@ void resetTransRestrictions(TransInfo *t)
 static void *t_view_get(TransInfo *t)
 {
   if (t->spacetype == SPACE_VIEW3D) {
-    View3D *v3d = static_cast<View3D *>(t->area->spacedata.first);
-    return (void *)v3d;
+    View3D *v3d = t->area->spacedata.first_as<View3D>();
+    return static_cast<void *>(v3d);
   }
   if (t->region) {
-    return (void *)&t->region->v2d;
+    return static_cast<void *>(&t->region->v2d);
   }
   return nullptr;
 }
@@ -93,20 +95,20 @@ static int t_around_get(TransInfo *t)
       return t->settings->transform_pivot_point;
     }
     case SPACE_IMAGE: {
-      SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+      SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
       return sima->around;
     }
     case SPACE_GRAPH: {
-      SpaceGraph *sipo = static_cast<SpaceGraph *>(area->spacedata.first);
+      SpaceGraph *sipo = area->spacedata.first_as<SpaceGraph>();
       return sipo->around;
     }
     case SPACE_CLIP: {
-      SpaceClip *sclip = static_cast<SpaceClip *>(area->spacedata.first);
+      SpaceClip *sclip = area->spacedata.first_as<SpaceClip>();
       return sclip->around;
     }
     case SPACE_SEQ: {
       if (t->region->regiontype == RGN_TYPE_PREVIEW) {
-        return SEQ_tool_settings_pivot_point_get(t->scene);
+        return seq::tool_settings_pivot_point_get(t->scene);
       }
       break;
     }
@@ -119,22 +121,31 @@ static int t_around_get(TransInfo *t)
 
 void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *event)
 {
+  Main *bmain = CTX_data_main(C);
   Scene *sce = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(sce, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, sce, view_layer);
   Object *obact = BKE_view_layer_active_object_get(view_layer);
-  const eObjectMode object_mode = eObjectMode(obact ? obact->mode : OB_MODE_OBJECT);
+  const eObjectMode object_mode = obact ? obact->mode : OB_MODE_OBJECT;
   ToolSettings *ts = CTX_data_tool_settings(C);
   ARegion *region = CTX_wm_region(C);
   ScrArea *area = CTX_wm_area(C);
+  const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
+  if (!is_sequencer) {
+    t->scene = sce;
+    t->view_layer = view_layer;
+  }
+  else {
+    t->scene = CTX_data_sequencer_scene(C);
+    t->view_layer = t->scene ? BKE_view_layer_default_render(t->scene) : nullptr;
+  }
 
-  bGPdata *gpd = CTX_data_gpencil_data(C);
   PropertyRNA *prop;
 
   t->mbus = CTX_wm_message_bus(C);
   t->depsgraph = CTX_data_depsgraph_pointer(C);
-  t->scene = sce;
-  t->view_layer = view_layer;
+  t->bmain = bmain;
+
   t->area = area;
   t->region = region;
   t->settings = ts;
@@ -145,7 +156,7 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
   t->flag = eTFlag(0);
 
   if (obact && !(t->options & (CTX_CURSOR | CTX_TEXTURE_SPACE)) &&
-      ELEM(object_mode, OB_MODE_EDIT, OB_MODE_EDIT_GPENCIL_LEGACY))
+      ELEM(object_mode, OB_MODE_EDIT, OB_MODE_PAINT_GREASE_PENCIL, OB_MODE_EDIT_GPENCIL_LEGACY))
   {
     t->obedit_type = obact->type;
   }
@@ -161,8 +172,7 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
 
   /* Many kinds of transform only use a single handle. */
   if (t->data_container == nullptr) {
-    t->data_container = static_cast<TransDataContainer *>(
-        MEM_callocN(sizeof(*t->data_container), __func__));
+    t->data_container = MEM_new_zeroed<TransDataContainer>(__func__);
     t->data_container_len = 1;
   }
 
@@ -202,6 +212,9 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
   /* If there's an event, we're modal. */
   if (event) {
     t->flag |= T_MODAL;
+
+    /* Keymap for shortcut header prints. */
+    t->keymap = WM_keymap_active(CTX_wm_manager(C), op->type->modalkeymap);
   }
 
   /* Crease needs edge flag. */
@@ -219,14 +232,10 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
     }
   }
 
-  /* GPencil editing context. */
-  if (GPENCIL_EDIT_MODE(gpd)) {
-    t->options |= CTX_GPENCIL_STROKES;
-  }
-
   /* Grease Pencil editing context. */
-  if (t->obedit_type == OB_GREASE_PENCIL && object_mode == OB_MODE_EDIT &&
-      (area->spacetype == SPACE_VIEW3D))
+  if (t->obedit_type == OB_GREASE_PENCIL &&
+      (object_mode == OB_MODE_EDIT || object_mode == OB_MODE_PAINT_GREASE_PENCIL) &&
+      ((area == nullptr) || (area->spacetype == SPACE_VIEW3D)))
   {
     t->options |= CTX_GPENCIL_STROKES;
   }
@@ -269,10 +278,10 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
       t->flag |= T_V3D_ALIGN;
     }
 
-    if ((object_mode & OB_MODE_ALL_PAINT) || (object_mode & OB_MODE_SCULPT_CURVES)) {
-      Paint *p = BKE_paint_get_active_from_context(C);
-      Brush *brush = (p) ? BKE_paint_brush(p) : nullptr;
-      if (brush && (brush->flag & BRUSH_CURVE)) {
+    if (object_mode & (OB_MODE_ALL_PAINT_MESH | OB_MODE_SCULPT_CURVES)) {
+      Paint *paint = BKE_paint_get_active_from_context(C);
+      Brush *brush = (paint) ? BKE_paint_brush(paint) : nullptr;
+      if (brush && (brush->stroke_method == BRUSH_STROKE_CURVE)) {
         t->options |= CTX_PAINT_CURVE;
       }
     }
@@ -294,8 +303,8 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
     }
   }
   else if (t->spacetype == SPACE_IMAGE) {
-    SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
-    BKE_view_layer_synced_ensure(t->scene, t->view_layer);
+    SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
+    BKE_view_layer_synced_ensure(*t->bmain, t->scene, t->view_layer);
     if (ED_space_image_show_uvedit(sima, BKE_view_layer_active_object_get(t->view_layer))) {
       /* UV transform. */
     }
@@ -303,16 +312,16 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
       t->options |= CTX_MASK;
     }
     else if (sima->mode == SI_MODE_PAINT) {
-      Paint *p = &sce->toolsettings->imapaint.paint;
-      Brush *brush = (p) ? BKE_paint_brush(p) : nullptr;
-      if (brush && (brush->flag & BRUSH_CURVE)) {
+      Paint *paint = &sce->toolsettings->imapaint.paint;
+      Brush *brush = (paint) ? BKE_paint_brush(paint) : nullptr;
+      if (brush && (brush->stroke_method == BRUSH_STROKE_CURVE)) {
         t->options |= CTX_PAINT_CURVE;
       }
     }
     /* Image not in UV edit, nor in mask mode, can happen for some tools. */
   }
   else if (t->spacetype == SPACE_CLIP) {
-    SpaceClip *sclip = static_cast<SpaceClip *>(area->spacedata.first);
+    SpaceClip *sclip = area->spacedata.first_as<SpaceClip>();
     if (ED_space_clip_check_show_trackedit(sclip)) {
       t->options |= CTX_MOVIECLIP;
     }
@@ -403,8 +412,8 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
   }
 
   {
-    short orient_types[3];
-    short orient_type_apply = O_DEFAULT;
+    eTOType orient_types[3];
+    eTOType orient_type_apply = O_DEFAULT;
     float custom_matrix[3][3];
 
     int orient_type_scene = V3D_ORIENT_GLOBAL;
@@ -492,20 +501,19 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
       }
     }
     else {
-      if (t->con.mode & CON_APPLY) {
-        orient_type_apply = O_SET;
-      }
+      orient_type_apply = O_SET;
     }
 
     BLI_assert(!ELEM(-1, orient_type_default, orient_type_set));
-    if (orient_type_matrix_set == orient_type_set) {
+    const bool use_orient_matrix = (orient_type_matrix_set == orient_type_set);
+    if (use_orient_matrix) {
       /* Constraints are forced to use the custom matrix when redoing. */
       orient_type_set = V3D_ORIENT_CUSTOM_MATRIX;
     }
 
-    orient_types[O_DEFAULT] = short(orient_type_default);
-    orient_types[O_SCENE] = short(orient_type_scene);
-    orient_types[O_SET] = short(orient_type_set);
+    orient_types[O_DEFAULT] = eTOType(orient_type_default);
+    orient_types[O_SCENE] = eTOType(orient_type_scene);
+    orient_types[O_SET] = eTOType(orient_type_set);
 
     for (int i = 0; i < 3; i++) {
       /* For efficiency, avoid calculating the same orientation twice. */
@@ -520,6 +528,13 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
         t->orient[i].type = transform_orientation_matrix_get(
             C, t, orient_types[i], custom_matrix, t->orient[i].matrix);
       }
+    }
+
+    /* `orient_type_set` was set to #V3D_ORIENT_CUSTOM_MATRIX to reuse the orientation
+     * matrix for redo. At this point, the orientation type needs to be restored to the
+     * original. */
+    if (use_orient_matrix) {
+      t->orient[O_SET].type = orient_type_matrix_set;
     }
 
     t->orient_type_mask = 0;
@@ -594,7 +609,9 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
           else if (t->options & CTX_MASK) {
             use_prop_edit = ts->proportional_mask;
           }
-          else if (obact && obact->mode == OB_MODE_OBJECT) {
+          else if (object_mode == OB_MODE_OBJECT) {
+            /* No active object means #TransConvertType_Object [see #convert_type_get()], so use
+             * tool-setting for *object*. */
             use_prop_edit = ts->proportional_objects;
           }
           else {
@@ -679,7 +696,7 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
     t->flag |= T_NO_CURSOR_WRAP;
   }
 
-  if (op && (t->flag & T_MODAL) &&
+  if ((t->flag & T_MODAL) && (t->keymap != nullptr) &&
       ELEM(t->mode,
            TFM_TRANSLATION,
            TFM_RESIZE,
@@ -688,20 +705,28 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
            TFM_EDGE_SLIDE,
            TFM_VERT_SLIDE))
   {
-    wmWindowManager *wm = CTX_wm_manager(C);
-    wmKeyMap *keymap = WM_keymap_active(wm, op->type->modalkeymap);
     const wmKeyMapItem *kmi_passthrough = nullptr;
-    LISTBASE_FOREACH (const wmKeyMapItem *, kmi, &keymap->items) {
-      if (kmi->flag & KMI_INACTIVE) {
+    for (const wmKeyMapItem &kmi : t->keymap->items) {
+      if (kmi.flag & KMI_INACTIVE) {
         continue;
       }
 
-      if (kmi->propvalue == TFM_MODAL_PASSTHROUGH_NAVIGATE) {
-        kmi_passthrough = kmi;
+      if (kmi.propvalue == TFM_MODAL_PASSTHROUGH_NAVIGATE) {
+        kmi_passthrough = &kmi;
         break;
       }
     }
     t->vod = ED_view3d_navigation_init(C, kmi_passthrough);
+  }
+
+  if (t->mode == TFM_TRANSLATION) {
+    if ((prop = RNA_struct_find_property(op->ptr, "translate_origin")) &&
+        RNA_property_is_set(op->ptr, prop))
+    {
+      if (RNA_property_boolean_get(op->ptr, prop)) {
+        t->flag |= T_ORIGIN;
+      }
+    }
   }
 
   setTransformViewMatrices(t);
@@ -720,7 +745,7 @@ static void freeTransCustomData(TransInfo *t, TransDataContainer *tc, TransCusto
     BLI_assert(custom_data->data == nullptr);
   }
   else if ((custom_data->data != nullptr) && custom_data->use_free) {
-    MEM_freeN(custom_data->data);
+    MEM_delete_void(custom_data->data);
     custom_data->data = nullptr;
   }
   /* In case modes are switched in the same transform session. */
@@ -749,13 +774,13 @@ void freeTransCustomDataForMode(TransInfo *t)
 void postTrans(bContext *C, TransInfo *t)
 {
   if (t->draw_handle_view) {
-    ED_region_draw_cb_exit(t->region->type, t->draw_handle_view);
+    ED_region_draw_cb_exit(t->region->runtime->type, t->draw_handle_view);
   }
   if (t->draw_handle_pixel) {
-    ED_region_draw_cb_exit(t->region->type, t->draw_handle_pixel);
+    ED_region_draw_cb_exit(t->region->runtime->type, t->draw_handle_pixel);
   }
   if (t->draw_handle_cursor) {
-    WM_paint_cursor_end(static_cast<wmPaintCursor *>(t->draw_handle_cursor));
+    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(t->draw_handle_cursor));
   }
 
   if (t->flag & T_MODAL_CURSOR_SET) {
@@ -772,43 +797,38 @@ void postTrans(bContext *C, TransInfo *t)
   if (t->data_len_all != 0) {
     FOREACH_TRANS_DATA_CONTAINER (t, tc) {
       /* Free data malloced per trans-data. */
-      if (ELEM(t->obedit_type, OB_CURVES_LEGACY, OB_SURF, OB_GPENCIL_LEGACY) ||
-          (t->spacetype == SPACE_GRAPH))
-      {
+      if (ELEM(t->obedit_type, OB_CURVES_LEGACY, OB_SURF) || (t->spacetype == SPACE_GRAPH)) {
         TransData *td = tc->data;
         for (int a = 0; a < tc->data_len; a++, td++) {
           if (td->flag & TD_BEZTRIPLE) {
-            MEM_freeN(td->hdata);
+            MEM_delete(td->hdata);
           }
         }
       }
-      MEM_freeN(tc->data);
+      MEM_delete(tc->data);
 
-      MEM_SAFE_FREE(tc->data_mirror);
-      MEM_SAFE_FREE(tc->data_ext);
-      MEM_SAFE_FREE(tc->data_2d);
+      MEM_SAFE_DELETE(tc->data_mirror);
+      MEM_SAFE_DELETE(tc->data_ext);
+      MEM_SAFE_DELETE(tc->data_2d);
+      MEM_SAFE_DELETE(tc->sorted_index_map);
     }
   }
 
-  MEM_SAFE_FREE(t->data_container);
+  MEM_SAFE_DELETE(t->data_container);
   t->data_container = nullptr;
 
-  BLI_freelistN(&t->tsnap.points);
+  t->tsnap.points.free_no_destruct();
 
   if (t->spacetype == SPACE_IMAGE) {
     if (t->options & (CTX_MASK | CTX_PAINT_CURVE)) {
       /* Pass. */
     }
     else {
-      SpaceImage *sima = static_cast<SpaceImage *>(t->area->spacedata.first);
+      SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
       if (sima->flag & SI_LIVE_UNWRAP) {
         ED_uvedit_live_unwrap_end(t->state == TRANS_CANCEL);
       }
     }
-  }
-
-  if (t->mouse.data) {
-    MEM_freeN(t->mouse.data);
   }
 
   if (t->rng != nullptr) {
@@ -820,24 +840,6 @@ void postTrans(bContext *C, TransInfo *t)
   if (t->vod) {
     ED_view3d_navigation_free(C, t->vod);
   }
-}
-
-void applyTransObjects(TransInfo *t)
-{
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
-
-  TransData *td;
-
-  for (td = tc->data; td < tc->data + tc->data_len; td++) {
-    copy_v3_v3(td->iloc, td->loc);
-    if (td->ext->rot) {
-      copy_v3_v3(td->ext->irot, td->ext->rot);
-    }
-    if (td->ext->size) {
-      copy_v3_v3(td->ext->isize, td->ext->size);
-    }
-  }
-  recalc_data(t);
 }
 
 static void transdata_restore_basic(TransDataBasic *td_basic)
@@ -856,26 +858,7 @@ static void transdata_restore_basic(TransDataBasic *td_basic)
 
 static void restoreElement(TransData *td)
 {
-  transdata_restore_basic((TransDataBasic *)td);
-
-  if (td->ext && (td->flag & TD_NO_EXT) == 0) {
-    if (td->ext->rot) {
-      copy_v3_v3(td->ext->rot, td->ext->irot);
-    }
-    if (td->ext->rotAngle) {
-      *td->ext->rotAngle = td->ext->irotAngle;
-    }
-    if (td->ext->rotAxis) {
-      copy_v3_v3(td->ext->rotAxis, td->ext->irotAxis);
-    }
-    /* XXX, `drotAngle` & `drotAxis` not used yet. */
-    if (td->ext->size) {
-      copy_v3_v3(td->ext->size, td->ext->isize);
-    }
-    if (td->ext->quat) {
-      copy_qt_qt(td->ext->quat, td->ext->iquat);
-    }
-  }
+  transdata_restore_basic(static_cast<TransDataBasic *>(td));
 
   if (td->flag & TD_BEZTRIPLE) {
     *(td->hdata->h1) = td->hdata->ih1;
@@ -896,7 +879,33 @@ void restoreTransObjects(TransInfo *t)
     }
 
     for (tdm = tc->data_mirror; tdm < tc->data_mirror + tc->data_mirror_len; tdm++) {
-      transdata_restore_basic((TransDataBasic *)tdm);
+      transdata_restore_basic(static_cast<TransDataBasic *>(tdm));
+    }
+
+    if (tc->data_ext) {
+      for (int i = 0; i < tc->data_len; i++) {
+        if (tc->data[i].flag & TD_NO_EXT) {
+          continue;
+        }
+
+        TransDataExtension *td_ext = &tc->data_ext[i];
+        if (td_ext->rot) {
+          copy_v3_v3(td_ext->rot, td_ext->irot);
+        }
+        if (td_ext->rotAngle) {
+          *td_ext->rotAngle = td_ext->irotAngle;
+        }
+        if (td_ext->rotAxis) {
+          copy_v3_v3(td_ext->rotAxis, td_ext->irotAxis);
+        }
+        /* XXX, `drotAngle` & `drotAxis` not used yet. */
+        if (td_ext->scale) {
+          copy_v3_v3(td_ext->scale, td_ext->iscale);
+        }
+        if (td_ext->quat) {
+          copy_qt_qt(td_ext->quat, td_ext->iquat);
+        }
+      }
     }
 
     for (td2d = tc->data_2d; tc->data_2d && td2d < tc->data_2d + tc->data_len; td2d++) {
@@ -946,8 +955,7 @@ void calculateCenterCursor(TransInfo *t, float r_center[3])
     if (ED_view3d_project_float_global(t->region, cursor, r_center, V3D_PROJ_TEST_NOP) !=
         V3D_PROJ_RET_OK)
     {
-      r_center[0] = t->region->winx / 2.0f;
-      r_center[1] = t->region->winy / 2.0f;
+      projectFloatViewCenterFallback(t, r_center);
     }
     r_center[2] = 0.0f;
   }
@@ -959,16 +967,17 @@ void calculateCenterCursor2D(TransInfo *t, float r_center[2])
   const float *cursor = nullptr;
 
   if (t->spacetype == SPACE_IMAGE) {
-    SpaceImage *sima = (SpaceImage *)t->area->spacedata.first;
+    SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
     cursor = sima->cursor;
   }
   if (t->spacetype == SPACE_SEQ) {
-    SpaceSeq *sseq = (SpaceSeq *)t->area->spacedata.first;
-    SEQ_image_preview_unit_to_px(t->scene, sseq->cursor, cursor_local_buf);
+    SpaceSeq *sseq = t->area->spacedata.first_as<SpaceSeq>();
+    const float2 cursor_pixel = seq::image_preview_unit_to_px(t->scene, sseq->cursor);
+    copy_v2_v2(cursor_local_buf, cursor_pixel);
     cursor = cursor_local_buf;
   }
   else if (t->spacetype == SPACE_CLIP) {
-    SpaceClip *space_clip = (SpaceClip *)t->area->spacedata.first;
+    SpaceClip *space_clip = t->area->spacedata.first_as<SpaceClip>();
     cursor = space_clip->cursor;
   }
 
@@ -977,11 +986,11 @@ void calculateCenterCursor2D(TransInfo *t, float r_center[2])
       float co[2];
 
       if (t->spacetype == SPACE_IMAGE) {
-        SpaceImage *sima = (SpaceImage *)t->area->spacedata.first;
+        SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
         BKE_mask_coord_from_image(sima->image, &sima->iuser, co, cursor);
       }
       else if (t->spacetype == SPACE_CLIP) {
-        SpaceClip *space_clip = (SpaceClip *)t->area->spacedata.first;
+        SpaceClip *space_clip = t->area->spacedata.first_as<SpaceClip>();
         BKE_mask_coord_from_movieclip(space_clip->clip, &space_clip->user, co, cursor);
       }
       else {
@@ -993,8 +1002,8 @@ void calculateCenterCursor2D(TransInfo *t, float r_center[2])
     }
     else if (t->options & CTX_PAINT_CURVE) {
       if (t->spacetype == SPACE_IMAGE) {
-        r_center[0] = UI_view2d_view_to_region_x(&t->region->v2d, cursor[0]);
-        r_center[1] = UI_view2d_view_to_region_y(&t->region->v2d, cursor[1]);
+        r_center[0] = ui::view2d_view_to_region_x(&t->region->v2d, cursor[0]);
+        r_center[1] = ui::view2d_view_to_region_y(&t->region->v2d, cursor[1]);
       }
     }
     else {
@@ -1006,7 +1015,7 @@ void calculateCenterCursor2D(TransInfo *t, float r_center[2])
 
 void calculateCenterCursorGraph2D(TransInfo *t, float r_center[2])
 {
-  SpaceGraph *sipo = (SpaceGraph *)t->area->spacedata.first;
+  SpaceGraph *sipo = t->area->spacedata.first_as<SpaceGraph>();
   Scene *scene = t->scene;
 
   /* Cursor is combination of current frame, and graph-editor cursor value. */
@@ -1046,13 +1055,15 @@ void calculateCenterMedian(TransInfo *t, float r_center[3])
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
     float center[3];
     for (int i = 0; i < tc->data_len; i++) {
-      if (transdata_center_global_get(tc, (TransDataBasic *)&tc->data[i], center)) {
+      if (transdata_center_global_get(tc, static_cast<TransDataBasic *>(&tc->data[i]), center)) {
         add_v3_v3(partial, center);
         total++;
       }
     }
     for (int i = 0; i < tc->data_mirror_len; i++) {
-      if (transdata_center_global_get(tc, (TransDataBasic *)&tc->data_mirror[i], center)) {
+      if (transdata_center_global_get(
+              tc, static_cast<TransDataBasic *>(&tc->data_mirror[i]), center))
+      {
         add_v3_v3(partial, center);
         total++;
       }
@@ -1072,13 +1083,15 @@ void calculateCenterBound(TransInfo *t, float r_center[3])
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
     float center[3];
     for (int i = 0; i < tc->data_len; i++) {
-      if (transdata_center_global_get(tc, (TransDataBasic *)&tc->data[i], center)) {
+      if (transdata_center_global_get(tc, static_cast<TransDataBasic *>(&tc->data[i]), center)) {
         minmax_v3v3_v3(min, max, center);
         changed = true;
       }
     }
     for (int i = 0; i < tc->data_mirror_len; i++) {
-      if (transdata_center_global_get(tc, (TransDataBasic *)&tc->data_mirror[i], center)) {
+      if (transdata_center_global_get(
+              tc, static_cast<TransDataBasic *>(&tc->data_mirror[i]), center))
+      {
         minmax_v3v3_v3(min, max, center);
         changed = true;
       }
@@ -1096,31 +1109,38 @@ bool calculateCenterActive(TransInfo *t, bool select_only, float r_center[3])
   if (t->spacetype != SPACE_VIEW3D) {
     return false;
   }
+  /* The cursor has no active object concept. Return false so the "active" center isn't used
+   * in contexts where it doesn't make sense ("Active Snap Base" for e.g.), See: #151283. */
+  if (t->options & CTX_CURSOR) {
+    return false;
+  }
+
   if (tc->obedit) {
-    if (blender::ed::object::calc_active_center_for_editmode(tc->obedit, select_only, r_center)) {
+    if (object::calc_active_center_for_editmode(tc->obedit, select_only, r_center)) {
       mul_m4_v3(tc->obedit->object_to_world().ptr(), r_center);
       return true;
     }
   }
   else if (t->options & CTX_POSE_BONE) {
-    BKE_view_layer_synced_ensure(t->scene, t->view_layer);
+    BKE_view_layer_synced_ensure(*t->bmain, t->scene, t->view_layer);
     Object *ob = BKE_view_layer_active_object_get(t->view_layer);
-    if (blender::ed::object::calc_active_center_for_posemode(ob, select_only, r_center)) {
+    if (object::calc_active_center_for_posemode(ob, select_only, r_center)) {
       mul_m4_v3(ob->object_to_world().ptr(), r_center);
       return true;
     }
   }
   else if (t->options & CTX_PAINT_CURVE) {
-    Paint *p = BKE_paint_get_active(t->scene, t->view_layer);
-    Brush *br = BKE_paint_brush(p);
+    Paint *paint = BKE_paint_get_active(*t->bmain, t->scene, t->view_layer);
+    Brush *br = BKE_paint_brush(paint);
     PaintCurve *pc = br->paint_curve;
     copy_v3_v3(r_center, pc->points[pc->add_index - 1].bez.vec[1]);
+    BKE_brush_tag_unsaved_changes(br);
     r_center[2] = 0.0f;
     return true;
   }
   else {
     /* Object mode. */
-    BKE_view_layer_synced_ensure(t->scene, t->view_layer);
+    BKE_view_layer_synced_ensure(*t->bmain, t->scene, t->view_layer);
     Base *base = BKE_view_layer_active_base_get(t->view_layer);
     if (base && ((!select_only) || ((base->flag & BASE_SELECTED) != 0))) {
       copy_v3_v3(r_center, base->object->object_to_world().location());
@@ -1184,13 +1204,13 @@ static void calculateZfac(TransInfo *t)
                                   t->center_global);
   }
   else if (t->spacetype == SPACE_IMAGE) {
-    SpaceImage *sima = static_cast<SpaceImage *>(t->area->spacedata.first);
+    SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
     t->zfac = 1.0f / sima->zoom;
   }
   else if (t->region) {
     View2D *v2d = &t->region->v2d;
-    /* Get zoom fac the same way as in
-     * `ui_view2d_curRect_validate_resize` - better keep in sync! */
+    /* Get zoom factor the same way as in
+     * #ui_view2d_curRect_validate_resize - better keep in sync! */
     const float zoomx = float(BLI_rcti_size_x(&v2d->mask) + 1) / BLI_rctf_size_x(&v2d->cur);
     t->zfac = 1.0f / zoomx;
   }
@@ -1233,7 +1253,7 @@ void calculateCenter(TransInfo *t)
   calculateZfac(t);
 }
 
-void tranformViewUpdate(TransInfo *t)
+void transformViewUpdate(TransInfo *t)
 {
   float zoom_prev = t->zfac;
   float zoom_new;
@@ -1267,6 +1287,7 @@ void tranformViewUpdate(TransInfo *t)
   }
 
   calculateCenter2D(t);
+  transform_snap_grid_init(t, t->snap_spatial, &t->snap_spatial_precision);
   transform_input_update(t, zoom_prev / zoom_new);
 }
 
@@ -1304,16 +1325,16 @@ void calculatePropRatio(TransInfo *t)
            * Certain corner cases with connectivity and individual centers
            * can give values of rdist larger than propsize.
            */
-          if (dist < 0.0f) {
-            dist = 0.0f;
-          }
+          dist = std::max(dist, 0.0f);
 
           switch (t->prop_mode) {
             case PROP_SHARP:
               td->factor = dist * dist;
               break;
             case PROP_SMOOTH:
-              td->factor = 3.0f * dist * dist - 2.0f * dist * dist * dist;
+              /* Float imprecision can cause a `dist` approaching 1.0
+               * to assign `td->factor` exceeding 1.0. See #147530. */
+              td->factor = std::min(1.0f, 3.0f * dist * dist - 2.0f * dist * dist * dist);
               break;
             case PROP_ROOT:
               td->factor = sqrtf(dist);
@@ -1342,6 +1363,8 @@ void calculatePropRatio(TransInfo *t)
               td->factor = 1;
               break;
           }
+          /* An assert here likely means clamping is needed. */
+          BLI_assert(td->factor <= 1.0f);
         }
       }
     }
@@ -1389,9 +1412,11 @@ void calculatePropRatio(TransInfo *t)
   }
 }
 
-void transform_data_ext_rotate(TransData *td, float mat[3][3], bool use_drot)
+void transform_data_ext_rotate(TransData *td,
+                               TransDataExtension *td_ext,
+                               float mat[3][3],
+                               bool use_drot)
 {
-  float totmat[3][3];
   float smat[3][3];
   float fmat[3][3];
   float obmat[3][3];
@@ -1399,35 +1424,34 @@ void transform_data_ext_rotate(TransData *td, float mat[3][3], bool use_drot)
   float dmat[3][3]; /* Delta rotation. */
   float dmat_inv[3][3];
 
-  mul_m3_m3m3(totmat, mat, td->mtx);
   mul_m3_m3m3(smat, td->smtx, mat);
 
   /* Logic from #BKE_object_rot_to_mat3. */
   if (use_drot) {
-    if (td->ext->rotOrder > 0) {
-      eulO_to_mat3(dmat, td->ext->drot, td->ext->rotOrder);
+    if (td_ext->rotOrder > 0) {
+      eulO_to_mat3(dmat, td_ext->drot, td_ext->rotOrder);
     }
-    else if (td->ext->rotOrder == ROT_MODE_AXISANGLE) {
+    else if (td_ext->rotOrder == ROT_MODE_AXISANGLE) {
 #if 0
-      axis_angle_to_mat3(dmat, td->ext->drotAxis, td->ext->drotAngle);
+      axis_angle_to_mat3(dmat, td_ext->drotAxis, td_ext->drotAngle);
 #else
       unit_m3(dmat);
 #endif
     }
     else {
       float tquat[4];
-      normalize_qt_qt(tquat, td->ext->dquat);
+      normalize_qt_qt(tquat, td_ext->dquat);
       quat_to_mat3(dmat, tquat);
     }
 
     invert_m3_m3(dmat_inv, dmat);
   }
 
-  if (td->ext->rotOrder == ROT_MODE_QUAT) {
+  if (td_ext->rotOrder == ROT_MODE_QUAT) {
     float quat[4];
 
     /* Calculate the total rotation. */
-    quat_to_mat3(obmat, td->ext->iquat);
+    quat_to_mat3(obmat, td_ext->iquat);
     if (use_drot) {
       mul_m3_m3m3(obmat, dmat, obmat);
     }
@@ -1442,13 +1466,13 @@ void transform_data_ext_rotate(TransData *td, float mat[3][3], bool use_drot)
     mat3_to_quat(quat, fmat);
 
     /* Apply. */
-    copy_qt_qt(td->ext->quat, quat);
+    copy_qt_qt(td_ext->quat, quat);
   }
-  else if (td->ext->rotOrder == ROT_MODE_AXISANGLE) {
+  else if (td_ext->rotOrder == ROT_MODE_AXISANGLE) {
     float axis[3], angle;
 
     /* Calculate the total rotation. */
-    axis_angle_to_mat3(obmat, td->ext->irotAxis, td->ext->irotAngle);
+    axis_angle_to_mat3(obmat, td_ext->irotAxis, td_ext->irotAngle);
     if (use_drot) {
       mul_m3_m3m3(obmat, dmat, obmat);
     }
@@ -1463,14 +1487,14 @@ void transform_data_ext_rotate(TransData *td, float mat[3][3], bool use_drot)
     mat3_to_axis_angle(axis, &angle, fmat);
 
     /* Apply. */
-    copy_v3_v3(td->ext->rotAxis, axis);
-    *td->ext->rotAngle = angle;
+    copy_v3_v3(td_ext->rotAxis, axis);
+    *td_ext->rotAngle = angle;
   }
   else {
     float eul[3];
 
     /* Calculate the total rotation. */
-    eulO_to_mat3(obmat, td->ext->irot, td->ext->rotOrder);
+    eulO_to_mat3(obmat, td_ext->irot, td_ext->rotOrder);
     if (use_drot) {
       mul_m3_m3m3(obmat, dmat, obmat);
     }
@@ -1482,10 +1506,10 @@ void transform_data_ext_rotate(TransData *td, float mat[3][3], bool use_drot)
       mul_m3_m3m3(fmat, dmat_inv, fmat);
     }
 
-    mat3_to_compatible_eulO(eul, td->ext->rot, td->ext->rotOrder, fmat);
+    mat3_to_compatible_eulO(eul, td_ext->rot, td_ext->rotOrder, fmat);
 
     /* Apply. */
-    copy_v3_v3(td->ext->rot, eul);
+    copy_v3_v3(td_ext->rot, eul);
   }
 }
 
@@ -1498,7 +1522,7 @@ Object *transform_object_deform_pose_armature_get(const TransInfo *t, Object *ob
    * Lines below just check is also visible. */
   Object *ob_armature = BKE_modifiers_is_deformed_by_armature(ob);
   if (ob_armature && ob_armature->mode & OB_MODE_POSE) {
-    BKE_view_layer_synced_ensure(t->scene, t->view_layer);
+    BKE_view_layer_synced_ensure(*t->bmain, t->scene, t->view_layer);
     Base *base_arm = BKE_view_layer_base_find(t->view_layer, ob_armature);
     if (base_arm) {
       View3D *v3d = static_cast<View3D *>(t->view);
@@ -1509,3 +1533,34 @@ Object *transform_object_deform_pose_armature_get(const TransInfo *t, Object *ob
   }
   return nullptr;
 }
+
+std::optional<float3> mouse_delta_to_world_dir(const TransInfo *t, const float2 &delta)
+{
+  if (math::is_zero(delta)) {
+    return std::nullopt;
+  }
+  float3 dir;
+
+  if (t->spacetype == SPACE_VIEW3D) {
+    if (!(t->region && t->region->regiondata)) {
+      return std::nullopt;
+    }
+
+    const RegionView3D *rv3d = static_cast<const RegionView3D *>(t->region->regiondata);
+    dir = (float4x4(rv3d->viewinv) * float4(delta, 0.0f, 0.0f)).xyz();
+  }
+  else {
+    /* In 2D views (UV Editor), use the mouse movement directly on the XY plane. */
+    dir = float3(delta.x, delta.y, 0.0f);
+  }
+
+  dir = math::normalize(dir);
+  /* Skip zero length results after transform. */
+  if (math::is_zero(dir)) {
+    return std::nullopt;
+  }
+
+  return dir;
+}
+
+}  // namespace blender::ed::transform

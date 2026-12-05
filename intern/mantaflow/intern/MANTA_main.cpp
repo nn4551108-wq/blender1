@@ -8,27 +8,25 @@
 
 #include <algorithm>
 #include <fstream>
-#include <iomanip>
 #include <iostream>
 #include <sstream>
 #include <zlib.h>
 
+#include <Python.h>
+
+#include <manta.h>
+
 #include "MANTA_main.h"
-#include "Python.h"
 #include "fluid_script.h"
 #include "liquid_script.h"
-#include "manta.h"
 #include "smoke_script.h"
 
-#include "BLI_fileops.h"
-#include "BLI_path_util.h"
-#include "BLI_utildefines.h"
+#include "BLI_fileops.hh"
+#include "BLI_path_utils.hh"
+#include "BLI_utildefines.hh"
 
 #include "DNA_fluid_types.h"
 #include "DNA_modifier_types.h"
-#include "DNA_scene_types.h"
-
-#include "MEM_guardedalloc.h"
 
 using std::cerr;
 using std::cout;
@@ -39,12 +37,15 @@ using std::ofstream;
 using std::ostringstream;
 using std::to_string;
 
+namespace blender {
+
 atomic<int> MANTA::solverID(0);
 int MANTA::with_debug(0);
 
 MANTA::MANTA(int *res, FluidModifierData *fmd)
     : mCurrentID(++solverID), mMaxRes(fmd->domain->maxres)
 {
+  using namespace blender;
   if (with_debug) {
     cout << "FLUID: " << mCurrentID << " with res(" << res[0] << ", " << res[1] << ", " << res[2]
          << ")" << endl;
@@ -170,7 +171,7 @@ MANTA::MANTA(int *res, FluidModifierData *fmd)
   /* Setup Mantaflow in Python. */
   initializeMantaflow();
 
-  /* Initializa RNA map with values that Python will need. */
+  /* Initialize RNA map with values that Python will need. */
   initializeRNAMap(fmd);
 
   bool initSuccess = true;
@@ -562,14 +563,14 @@ MANTA::~MANTA()
   }
 
   /* Destruction string for Python. */
-  string tmpString = "";
+  string tmpString;
   vector<string> pythonCommands;
   bool result = false;
 
   tmpString += manta_import;
   tmpString += fluid_delete_all;
 
-  /* Initializa RNA map with values that Python will need. */
+  /* Initialize RNA map with values that Python will need. */
   initializeRNAMap();
 
   /* Leave out fmd argument in parseScript since only looking up IDs. */
@@ -605,8 +606,7 @@ static PyObject *manta_python_main_module_create(const char *filename)
      * NOTE: this won't map to a real file when executing text-blocks and buttons. */
     PyModule_AddObject(mod_main, "__file__", PyUnicode_InternFromString(filename));
   }
-  PyModule_AddObject(mod_main, "__builtins__", builtins);
-  Py_INCREF(builtins); /* AddObject steals a reference */
+  PyModule_AddObjectRef(mod_main, "__builtins__", builtins);
   return mod_main;
 }
 
@@ -779,7 +779,7 @@ void MANTA::initializeRNAMap(FluidModifierData *fmd)
   FluidDomainSettings *fds = fmd->domain;
   bool is2D = (fds->solver_res == 2);
 
-  string borderCollisions = "";
+  string borderCollisions;
   if ((fds->border_collisions & FLUID_DOMAIN_BORDER_LEFT) == 0) {
     borderCollisions += "x";
   }
@@ -799,7 +799,7 @@ void MANTA::initializeRNAMap(FluidModifierData *fmd)
     borderCollisions += "Z";
   }
 
-  string particleTypesStr = "";
+  string particleTypesStr;
   if (fds->particle_type & FLUID_DOMAIN_PARTICLE_SPRAY) {
     particleTypesStr += "PtypeSpray";
   }
@@ -1146,8 +1146,7 @@ string MANTA::getRealValue(const string &varName)
   it = mRNAMap.find(varName);
 
   if (it == mRNAMap.end()) {
-    cerr << "Fluid Error -- variable " << varName << " not found in RNA map " << it->second
-         << endl;
+    cerr << "Fluid Error -- variable " << varName << " not found in RNA map" << endl;
     return "";
   }
 
@@ -1159,7 +1158,7 @@ string MANTA::parseLine(const string &line)
   if (line.size() == 0) {
     return "";
   }
-  string res = "";
+  string res;
   int currPos = 0, start_del = 0, end_del = -1;
   bool readingVar = false;
   const char delimiter = '$';
@@ -1188,7 +1187,7 @@ string MANTA::parseScript(const string &setup_string, FluidModifierData *fmd)
 
   istringstream f(setup_string);
   ostringstream res;
-  string line = "";
+  string line;
 
   /* Update RNA map if modifier data is handed over. */
   if (fmd) {
@@ -1203,7 +1202,7 @@ string MANTA::parseScript(const string &setup_string, FluidModifierData *fmd)
 /** Dirty hack: Needed to format paths from python code that is run via #PyRun_String. */
 static string escapePath(string const &s)
 {
-  string result = "";
+  string result;
   for (char c : s) {
     if (c == '\\') {
       result += "\\\\";
@@ -1441,6 +1440,20 @@ bool MANTA::readMesh(FluidModifierData *fmd, int framenr)
     cout << "MANTA::readMesh()" << endl;
   }
 
+  /* Clear mesh data from a previously loaded frame when the requested cache cannot be loaded. */
+  const auto clear_mesh = [this]() {
+    if (mMeshNodes) {
+      mMeshNodes->clear();
+    }
+    if (mMeshTriangles) {
+      mMeshTriangles->clear();
+    }
+    if (mMeshVelocities) {
+      mMeshVelocities->clear();
+    }
+    mMeshFromFile = false;
+  };
+
   if (!mUsingLiquid || !mUsingMesh) {
     return false;
   }
@@ -1455,6 +1468,7 @@ bool MANTA::readMesh(FluidModifierData *fmd, int framenr)
 
   /* Sanity check: Are cache files present? */
   if (!hasMesh(fmd, framenr)) {
+    clear_mesh();
     return false;
   }
 
@@ -1470,7 +1484,11 @@ bool MANTA::readMesh(FluidModifierData *fmd, int framenr)
     pythonCommands.push_back(ss.str());
   }
 
-  return (mMeshFromFile = runPythonString(pythonCommands));
+  mMeshFromFile = runPythonString(pythonCommands);
+  if (!mMeshFromFile) {
+    clear_mesh();
+  }
+  return mMeshFromFile;
 }
 
 bool MANTA::readParticles(FluidModifierData *fmd, int framenr, bool resumable)
@@ -1558,7 +1576,6 @@ bool MANTA::bakeData(FluidModifierData *fmd, int framenr)
     cout << "MANTA::bakeData()" << endl;
   }
 
-  string tmpString, finalString;
   ostringstream ss;
   vector<string> pythonCommands;
   FluidDomainSettings *fds = fmd->domain;
@@ -1569,9 +1586,8 @@ bool MANTA::bakeData(FluidModifierData *fmd, int framenr)
 
   string volume_format = getCacheFileEnding(fds->cache_data_format);
 
-  BLI_path_join(cacheDirData, sizeof(cacheDirData), fds->cache_directory, FLUID_DOMAIN_DIR_DATA);
-  BLI_path_join(
-      cacheDirGuiding, sizeof(cacheDirGuiding), fds->cache_directory, FLUID_DOMAIN_DIR_GUIDE);
+  BLI_path_join(cacheDirData, fds->cache_directory, FLUID_DOMAIN_DIR_DATA);
+  BLI_path_join(cacheDirGuiding, fds->cache_directory, FLUID_DOMAIN_DIR_GUIDE);
   BLI_path_make_safe(cacheDirData);
   BLI_path_make_safe(cacheDirGuiding);
 
@@ -1598,8 +1614,7 @@ bool MANTA::bakeNoise(FluidModifierData *fmd, int framenr)
 
   string volume_format = getCacheFileEnding(fds->cache_data_format);
 
-  BLI_path_join(
-      cacheDirNoise, sizeof(cacheDirNoise), fds->cache_directory, FLUID_DOMAIN_DIR_NOISE);
+  BLI_path_join(cacheDirNoise, fds->cache_directory, FLUID_DOMAIN_DIR_NOISE);
   BLI_path_make_safe(cacheDirNoise);
 
   ss.str("");
@@ -1626,7 +1641,7 @@ bool MANTA::bakeMesh(FluidModifierData *fmd, int framenr)
   string volume_format = getCacheFileEnding(fds->cache_data_format);
   string mesh_format = getCacheFileEnding(fds->cache_mesh_format);
 
-  BLI_path_join(cacheDirMesh, sizeof(cacheDirMesh), fds->cache_directory, FLUID_DOMAIN_DIR_MESH);
+  BLI_path_join(cacheDirMesh, fds->cache_directory, FLUID_DOMAIN_DIR_MESH);
   BLI_path_make_safe(cacheDirMesh);
 
   ss.str("");
@@ -1653,10 +1668,7 @@ bool MANTA::bakeParticles(FluidModifierData *fmd, int framenr)
   string volume_format = getCacheFileEnding(fds->cache_data_format);
   string resumable_cache = !(fds->flags & FLUID_DOMAIN_USE_RESUMABLE_CACHE) ? "False" : "True";
 
-  BLI_path_join(cacheDirParticles,
-                sizeof(cacheDirParticles),
-                fds->cache_directory,
-                FLUID_DOMAIN_DIR_PARTICLES);
+  BLI_path_join(cacheDirParticles, fds->cache_directory, FLUID_DOMAIN_DIR_PARTICLES);
   BLI_path_make_safe(cacheDirParticles);
 
   ss.str("");
@@ -1683,8 +1695,7 @@ bool MANTA::bakeGuiding(FluidModifierData *fmd, int framenr)
   string volume_format = getCacheFileEnding(fds->cache_data_format);
   string resumable_cache = !(fds->flags & FLUID_DOMAIN_USE_RESUMABLE_CACHE) ? "False" : "True";
 
-  BLI_path_join(
-      cacheDirGuiding, sizeof(cacheDirGuiding), fds->cache_directory, FLUID_DOMAIN_DIR_GUIDE);
+  BLI_path_join(cacheDirGuiding, fds->cache_directory, FLUID_DOMAIN_DIR_GUIDE);
   BLI_path_make_safe(cacheDirGuiding);
 
   ss.str("");
@@ -1740,11 +1751,11 @@ bool MANTA::exportSmokeScript(FluidModifierData *fmd)
 
   FluidDomainSettings *fds = fmd->domain;
 
-  BLI_path_join(cacheDir, sizeof(cacheDir), fds->cache_directory, FLUID_DOMAIN_DIR_SCRIPT);
+  BLI_path_join(cacheDir, fds->cache_directory, FLUID_DOMAIN_DIR_SCRIPT);
   BLI_path_make_safe(cacheDir);
   /* Create 'script' subdir if it does not exist already */
   BLI_dir_create_recursive(cacheDir);
-  BLI_path_join(cacheDirScript, sizeof(cacheDirScript), cacheDir, FLUID_DOMAIN_SMOKE_SCRIPT);
+  BLI_path_join(cacheDirScript, cacheDir, FLUID_DOMAIN_SMOKE_SCRIPT);
   BLI_path_make_safe(cacheDir);
 
   bool noise = fds->flags & FLUID_DOMAIN_USE_NOISE;
@@ -1867,11 +1878,11 @@ bool MANTA::exportLiquidScript(FluidModifierData *fmd)
 
   FluidDomainSettings *fds = fmd->domain;
 
-  BLI_path_join(cacheDir, sizeof(cacheDir), fds->cache_directory, FLUID_DOMAIN_DIR_SCRIPT);
+  BLI_path_join(cacheDir, fds->cache_directory, FLUID_DOMAIN_DIR_SCRIPT);
   BLI_path_make_safe(cacheDir);
   /* Create 'script' subdir if it does not exist already */
   BLI_dir_create_recursive(cacheDir);
-  BLI_path_join(cacheDirScript, sizeof(cacheDirScript), cacheDir, FLUID_DOMAIN_LIQUID_SCRIPT);
+  BLI_path_join(cacheDirScript, cacheDir, FLUID_DOMAIN_LIQUID_SCRIPT);
   BLI_path_make_safe(cacheDirScript);
 
   bool mesh = fds->flags & FLUID_DOMAIN_USE_MESH;
@@ -2033,6 +2044,7 @@ static PyObject *callPythonFunction(string varName, string functionName, bool is
 
   var = PyObject_GetAttrString(manta_main_module, varName.c_str());
   if (!var) {
+    PyErr_Clear();
     PyGILState_Release(gilstate);
     return nullptr;
   }
@@ -2041,12 +2053,17 @@ static PyObject *callPythonFunction(string varName, string functionName, bool is
 
   Py_DECREF(var);
   if (!func) {
+    PyErr_Clear();
     PyGILState_Release(gilstate);
     return nullptr;
   }
 
   if (!isAttribute) {
     returnedValue = PyObject_CallObject(func, nullptr);
+    if (returnedValue == nullptr) {
+      /* Print any unexpected errors, also clear them. */
+      PyErr_Print();
+    }
     Py_DECREF(func);
   }
 
@@ -2431,7 +2448,7 @@ bool MANTA::hasGuiding(FluidModifierData *fmd, int framenr, bool sourceDomain)
 string MANTA::getDirectory(FluidModifierData *fmd, string subdirectory)
 {
   char directory[FILE_MAX];
-  BLI_path_join(directory, sizeof(directory), fmd->domain->cache_directory, subdirectory.c_str());
+  BLI_path_join(directory, fmd->domain->cache_directory, subdirectory.c_str());
   BLI_path_make_safe(directory);
   return directory;
 }
@@ -2442,7 +2459,9 @@ string MANTA::getFile(
   char targetFile[FILE_MAX];
   string path = getDirectory(fmd, subdirectory);
   string filename = fname + "_####" + extension;
-  BLI_path_join(targetFile, sizeof(targetFile), path.c_str(), filename.c_str());
-  BLI_path_frame(targetFile, sizeof(targetFile), framenr, 0);
+  BLI_path_join(targetFile, path.c_str(), filename.c_str());
+  BLI_path_frame(targetFile, framenr, 0);
   return targetFile;
 }
+
+}  // namespace blender

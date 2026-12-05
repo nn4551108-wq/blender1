@@ -2,13 +2,18 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup edobj
+ */
+
 #include "AS_asset_catalog.hh"
 #include "AS_asset_catalog_tree.hh"
 #include "AS_asset_library.hh"
 #include "AS_asset_representation.hh"
 
+#include "BLI_listbase.hh"
 #include "BLI_multi_value_map.hh"
-#include "BLI_string.h"
+#include "BLI_string_utf8.hh"
 
 #include "DNA_modifier_types.h"
 #include "DNA_screen_types.h"
@@ -34,7 +39,10 @@
 
 #include "MOD_nodes.hh"
 
+#include "NOD_geometry.hh"
+
 #include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 
 #include "WM_api.hh"
 
@@ -54,19 +62,20 @@ static asset::AssetItemTree build_catalog_tree(const bContext &C)
   type_filter.id_types = FILTER_ID_NT;
   auto meta_data_filter = [&](const AssetMetaData &meta_data) {
     const IDProperty *tree_type = BKE_asset_metadata_idprop_find(&meta_data, "type");
-    if (tree_type == nullptr || IDP_Int(tree_type) != NTREE_GEOMETRY) {
+    if (tree_type == nullptr || IDP_int_get(tree_type) != NTREE_GEOMETRY) {
       return false;
     }
     const IDProperty *traits_flag = BKE_asset_metadata_idprop_find(
         &meta_data, "geometry_node_asset_traits_flag");
-    if (traits_flag == nullptr || !(IDP_Int(traits_flag) & GEO_NODE_ASSET_MODIFIER)) {
+    if (traits_flag == nullptr || !(IDP_int_get(traits_flag) & GEO_NODE_ASSET_MODIFIER)) {
       return false;
     }
     return true;
   };
   const AssetLibraryReference library = asset_system::all_library_reference();
   asset_system::all_library_reload_catalogs_if_dirty();
-  return asset::build_filtered_all_catalog_tree(library, C, type_filter, meta_data_filter);
+  return asset::build_filtered_all_catalog_tree(
+      library, C, type_filter, meta_data_filter, ntreeType_Geometry->asset_catalog_path_prefix);
 }
 
 static asset::AssetItemTree *get_static_item_tree()
@@ -77,62 +86,63 @@ static asset::AssetItemTree *get_static_item_tree()
 
 static void catalog_assets_draw(const bContext *C, Menu *menu)
 {
-  bScreen &screen = *CTX_wm_screen(C);
   asset::AssetItemTree &tree = *get_static_item_tree();
 
-  const PointerRNA menu_path_ptr = CTX_data_pointer_get(C, "asset_catalog_path");
-  if (RNA_pointer_is_null(&menu_path_ptr)) {
+  const std::optional<StringRefNull> menu_path = CTX_data_string_get(C, "asset_catalog_path");
+  if (!menu_path) {
     return;
   }
-  const asset_system::AssetCatalogPath &menu_path =
-      *static_cast<const asset_system::AssetCatalogPath *>(menu_path_ptr.data);
-
-  const Span<asset_system::AssetRepresentation *> assets = tree.assets_per_path.lookup(menu_path);
-  const asset_system::AssetCatalogTreeItem *catalog_item = tree.catalogs.find_item(menu_path);
+  const int skip_essentials = CTX_data_int_get(C, "skip_essentials").value_or(0);
+  const Span<asset_system::AssetRepresentation *> assets = tree.assets_per_path.lookup(
+      menu_path->data());
+  const asset_system::AssetCatalogTreeItem *catalog_item = tree.catalogs.find_item(
+      menu_path->data());
   BLI_assert(catalog_item != nullptr);
 
   if (assets.is_empty() && !catalog_item->has_children()) {
     return;
   }
 
-  uiLayout *layout = menu->layout;
-  uiItemS(layout);
+  ui::Layout &layout = *menu->layout;
 
-  wmOperatorType *ot = WM_operatortype_find("OBJECT_OT_modifier_add_node_group", true);
+  bool first = true;
+  const auto ensure_separator = [&]() {
+    if (first) {
+      layout.separator();
+      first = false;
+    }
+  };
+
   for (const asset_system::AssetRepresentation *asset : assets) {
-    PointerRNA props_ptr;
-    uiItemFullO_ptr(layout,
-                    ot,
-                    IFACE_(asset->get_name().c_str()),
-                    ICON_NONE,
-                    nullptr,
-                    WM_OP_INVOKE_DEFAULT,
-                    UI_ITEM_NONE,
-                    &props_ptr);
-    asset::operator_asset_reference_props_set(*asset, props_ptr);
-  }
+    if (skip_essentials) {
+      if (ELEM(asset->owner_asset_library().library_reference()->type,
+               ASSET_LIBRARY_ESSENTIALS,
+               ASSET_LIBRARY_ONLINE_ESSENTIALS))
+      {
+        continue;
+      }
+    }
+    ensure_separator();
 
-  asset_system::AssetLibrary *all_library = asset::list::library_get_once_available(
-      asset_system::all_library_reference());
-  if (!all_library) {
-    return;
+    asset::draw_asset_menu_item(
+        asset, "OBJECT_OT_modifier_add_node_group", wm::OpCallContext::InvokeDefault, layout);
   }
 
   catalog_item->foreach_child([&](const asset_system::AssetCatalogTreeItem &item) {
-    asset::draw_menu_for_catalog(
-        screen, *all_library, item, "OBJECT_MT_add_modifier_catalog_assets", *layout);
+    ensure_separator();
+    asset::draw_menu_for_catalog(item, "OBJECT_MT_add_modifier_catalog_assets", layout);
   });
 }
 
 static bool unassigned_local_poll(const Main &bmain)
 {
-  LISTBASE_FOREACH (const bNodeTree *, group, &bmain.nodetrees) {
+  for (const bNodeTree &group : bmain.nodetrees) {
     /* Assets are displayed in other menus, and non-local data-blocks aren't added to this menu. */
-    if (group->id.library_weak_reference || group->id.asset_data) {
+    if (group.id.library_weak_reference || group.id.asset_data) {
       continue;
     }
-    if (!group->geometry_node_asset_traits ||
-        !(group->geometry_node_asset_traits->flag & GEO_NODE_ASSET_MODIFIER))
+    if (!group.geometry_node_asset_traits ||
+        !(group.geometry_node_asset_traits->flag & GEO_NODE_ASSET_MODIFIER))
     {
       continue;
     }
@@ -145,53 +155,37 @@ static void unassigned_assets_draw(const bContext *C, Menu *menu)
 {
   Main &bmain = *CTX_data_main(C);
   asset::AssetItemTree &tree = *get_static_item_tree();
-  uiLayout *layout = menu->layout;
+  ui::Layout &layout = *menu->layout;
   wmOperatorType *ot = WM_operatortype_find("OBJECT_OT_modifier_add_node_group", true);
   for (const asset_system::AssetRepresentation *asset : tree.unassigned_assets) {
-    PointerRNA props_ptr;
-    uiItemFullO_ptr(layout,
-                    ot,
-                    IFACE_(asset->get_name().c_str()),
-                    ICON_NONE,
-                    nullptr,
-                    WM_OP_INVOKE_DEFAULT,
-                    UI_ITEM_NONE,
-                    &props_ptr);
-    asset::operator_asset_reference_props_set(*asset, props_ptr);
+    asset::draw_asset_menu_item(asset, ot->idname, wm::OpCallContext::InvokeDefault, layout);
   }
 
   bool first = true;
   bool add_separator = !tree.unassigned_assets.is_empty();
-  LISTBASE_FOREACH (const bNodeTree *, group, &bmain.nodetrees) {
+  for (const bNodeTree &group : bmain.nodetrees) {
     /* Assets are displayed in other menus, and non-local data-blocks aren't added to this menu. */
-    if (group->id.library_weak_reference || group->id.asset_data) {
+    if (group.id.library_weak_reference || group.id.asset_data) {
       continue;
     }
-    if (!group->geometry_node_asset_traits ||
-        !(group->geometry_node_asset_traits->flag & GEO_NODE_ASSET_MODIFIER))
+    if (!group.geometry_node_asset_traits ||
+        !(group.geometry_node_asset_traits->flag & GEO_NODE_ASSET_MODIFIER))
     {
       continue;
     }
 
     if (add_separator) {
-      uiItemS(layout);
+      layout.separator();
       add_separator = false;
     }
     if (first) {
-      uiItemL(layout, IFACE_("Non-Assets"), ICON_NONE);
+      layout.label(IFACE_("Non-Assets"), ICON_NONE);
       first = false;
     }
 
-    PointerRNA props_ptr;
-    uiItemFullO_ptr(layout,
-                    ot,
-                    group->id.name + 2,
-                    ICON_NONE,
-                    nullptr,
-                    WM_OP_INVOKE_DEFAULT,
-                    UI_ITEM_NONE,
-                    &props_ptr);
-    WM_operator_properties_id_lookup_set_from_id(&props_ptr, &group->id);
+    PointerRNA props_ptr = layout.op(
+        ot, group.id.name + 2, ICON_NONE, wm::OpCallContext::InvokeDefault, UI_ITEM_NONE);
+    WM_operator_properties_id_lookup_set_from_id(&props_ptr, &group.id);
   }
 }
 
@@ -201,8 +195,7 @@ static void root_catalogs_draw(const bContext *C, Menu *menu)
   if (!object) {
     return;
   }
-  bScreen &screen = *CTX_wm_screen(C);
-  uiLayout *layout = menu->layout;
+  ui::Layout &layout = *menu->layout;
 
   const bool loading_finished = all_loading_finished();
 
@@ -212,22 +205,32 @@ static void root_catalogs_draw(const bContext *C, Menu *menu)
     return;
   }
 
-  uiItemS(layout);
+  layout.separator();
 
   if (!loading_finished) {
-    uiItemL(layout, IFACE_("Loading Asset Libraries"), ICON_INFO);
+    layout.label(IFACE_("Loading Asset Libraries"), ICON_STATUS_INFO);
   }
 
-  static Set<std::string> all_builtin_menus = [&]() {
+  Set<std::string> all_builtin_menus = [&]() {
     Set<std::string> menus;
     if (ELEM(object->type, OB_MESH, OB_CURVES_LEGACY, OB_FONT, OB_SURF, OB_LATTICE)) {
       menus.add_new("Edit");
     }
-    if (ELEM(object->type, OB_MESH, OB_CURVES_LEGACY, OB_FONT, OB_SURF, OB_VOLUME)) {
+    if (ELEM(object->type,
+             OB_MESH,
+             OB_CURVES_LEGACY,
+             OB_FONT,
+             OB_SURF,
+             OB_VOLUME,
+             OB_GREASE_PENCIL))
+    {
       menus.add_new("Generate");
     }
     if (ELEM(object->type, OB_MESH, OB_CURVES_LEGACY, OB_FONT, OB_SURF, OB_LATTICE, OB_VOLUME)) {
       menus.add_new("Deform");
+    }
+    if (ELEM(object->type, OB_MESH)) {
+      menus.add_new("Normals");
     }
     if (ELEM(object->type, OB_MESH, OB_CURVES_LEGACY, OB_FONT, OB_SURF, OB_LATTICE)) {
       menus.add_new("Physics");
@@ -235,25 +238,16 @@ static void root_catalogs_draw(const bContext *C, Menu *menu)
     return menus;
   }();
 
-  asset_system::AssetLibrary *all_library = asset::list::library_get_once_available(
-      asset_system::all_library_reference());
-  if (!all_library) {
-    return;
-  }
-
   tree.catalogs.foreach_root_item([&](const asset_system::AssetCatalogTreeItem &item) {
     if (!all_builtin_menus.contains(item.get_name())) {
-      asset::draw_menu_for_catalog(
-          screen, *all_library, item, "OBJECT_MT_add_modifier_catalog_assets", *layout);
+      asset::draw_menu_for_catalog(item, "OBJECT_MT_add_modifier_catalog_assets", layout);
     }
   });
 
   if (!tree.unassigned_assets.is_empty() || unassigned_local_poll(*CTX_data_main(C))) {
-    uiItemS(layout);
-    uiItemM(layout,
-            "OBJECT_MT_add_modifier_unassigned_assets",
-            IFACE_("Unassigned"),
-            ICON_FILE_HIDDEN);
+    layout.separator();
+    layout.menu(
+        "OBJECT_MT_add_modifier_unassigned_assets", IFACE_("Unassigned"), ICON_FILE_HIDDEN);
   }
 }
 
@@ -279,7 +273,7 @@ static bNodeTree *get_asset_or_local_node_group(const bContext &C,
 static bNodeTree *get_node_group(const bContext &C, PointerRNA &ptr, ReportList *reports)
 {
   bNodeTree *node_group = get_asset_or_local_node_group(C, ptr, reports);
-  if (!node_group) {
+  if (!node_group || ID_MISSING(node_group)) {
     return nullptr;
   }
   if (node_group->type != NTREE_GEOMETRY) {
@@ -291,15 +285,13 @@ static bNodeTree *get_node_group(const bContext &C, PointerRNA &ptr, ReportList 
   return node_group;
 }
 
-static int modifier_add_asset_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus modifier_add_asset_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  Object *object = context_active_object(C);
 
-  NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(
-      modifier_add(op->reports, bmain, scene, object, nullptr, eModifierType_Nodes));
-  if (!nmd) {
+  Vector<PointerRNA> objects = modifier_get_edit_objects(*C, *op);
+  if (objects.is_empty()) {
     return OPERATOR_CANCELLED;
   }
 
@@ -308,19 +300,48 @@ static int modifier_add_asset_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  nmd->node_group = node_group;
-  id_us_plus(&node_group->id);
-  MOD_nodes_update_interface(object, nmd);
+  bool changed = false;
+  for (const PointerRNA &ptr : objects) {
+    Object *object = static_cast<Object *>(ptr.data);
+    NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(
+        modifier_add(op->reports, bmain, scene, object, nullptr, eModifierType_Nodes));
+    if (!nmd) {
+      continue;
+    }
+    changed = true;
+    nmd->node_group = node_group;
+    id_us_plus(&node_group->id);
+    MOD_nodes_update_interface(*bmain, object, nmd);
 
-  /* By default, don't show the data-block selector since it's not usually necessary for assets. */
-  nmd->flag |= NODES_MODIFIER_HIDE_DATABLOCK_SELECTOR;
+    /* Don't show the data-block selector since it's not usually necessary for assets. */
+    nmd->flag |= NODES_MODIFIER_HIDE_DATABLOCK_SELECTOR;
+    SET_FLAG_FROM_TEST(nmd->flag,
+                       node_group->geometry_node_asset_traits &&
+                           (node_group->geometry_node_asset_traits->flag &
+                            GEO_NODE_ASSET_HIDE_MODIFIER_MANAGE_PANEL),
+                       NODES_MODIFIER_HIDE_MANAGE_PANEL);
 
-  STRNCPY(nmd->modifier.name, DATA_(node_group->id.name + 2));
-  BKE_modifier_unique_name(&object->modifiers, &nmd->modifier);
+    STRNCPY_UTF8(nmd->modifier.name, DATA_(node_group->id.name + 2));
+    BKE_modifier_unique_name(&object->modifiers, &nmd->modifier);
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, object);
+    WM_event_add_notifier(C, NC_OBJECT | ND_MODIFIER, object);
+  }
+
+  if (!changed) {
+    return OPERATOR_CANCELLED;
+  }
 
   return OPERATOR_FINISHED;
+}
+
+static wmOperatorStatus modifier_add_asset_invoke(bContext *C,
+                                                  wmOperator *op,
+                                                  const wmEvent *event)
+{
+  if (event->modifier & KM_ALT || CTX_wm_view3d(C)) {
+    RNA_boolean_set(op->ptr, "use_selected_objects", true);
+  }
+  return modifier_add_asset_exec(C, op);
 }
 
 static std::string modifier_add_asset_get_description(bContext *C,
@@ -344,6 +365,7 @@ static void OBJECT_OT_modifier_add_node_group(wmOperatorType *ot)
   ot->description = "Add a procedural operation/effect to the active object";
   ot->idname = "OBJECT_OT_modifier_add_node_group";
 
+  ot->invoke = modifier_add_asset_invoke;
   ot->exec = modifier_add_asset_exec;
   ot->poll = ED_operator_object_active_editable;
   ot->get_description = modifier_add_asset_get_description;
@@ -352,12 +374,13 @@ static void OBJECT_OT_modifier_add_node_group(wmOperatorType *ot)
 
   asset::operator_asset_reference_props_register(*ot->srna);
   WM_operator_properties_id_lookup(ot, false);
+  modifier_register_use_selected_objects_prop(ot);
 }
 
 static MenuType modifier_add_unassigned_assets_menu_type()
 {
   MenuType type{};
-  STRNCPY(type.idname, "OBJECT_MT_add_modifier_unassigned_assets");
+  STRNCPY_UTF8(type.idname, "OBJECT_MT_add_modifier_unassigned_assets");
   type.draw = unassigned_assets_draw;
   type.listener = asset::list::asset_reading_region_listen_fn;
   type.description = N_(
@@ -369,7 +392,7 @@ static MenuType modifier_add_unassigned_assets_menu_type()
 static MenuType modifier_add_catalog_assets_menu_type()
 {
   MenuType type{};
-  STRNCPY(type.idname, "OBJECT_MT_add_modifier_catalog_assets");
+  STRNCPY_UTF8(type.idname, "OBJECT_MT_add_modifier_catalog_assets");
   type.draw = catalog_assets_draw;
   type.listener = asset::list::asset_reading_region_listen_fn;
   type.flag = MenuTypeFlag::ContextDependent;
@@ -379,7 +402,7 @@ static MenuType modifier_add_catalog_assets_menu_type()
 static MenuType modifier_add_root_catalogs_menu_type()
 {
   MenuType type{};
-  STRNCPY(type.idname, "OBJECT_MT_modifier_add_root_catalogs");
+  STRNCPY_UTF8(type.idname, "OBJECT_MT_modifier_add_root_catalogs");
   type.draw = root_catalogs_draw;
   type.listener = asset::list::asset_reading_region_listen_fn;
   type.flag = MenuTypeFlag::ContextDependent;
@@ -394,12 +417,17 @@ void object_modifier_add_asset_register()
   WM_operatortype_append(OBJECT_OT_modifier_add_node_group);
 }
 
-void ui_template_modifier_asset_menu_items(uiLayout &layout,
-                                           const bContext &C,
-                                           const StringRef catalog_path)
+void ui_template_modifier_asset_menu_items(const bContext &C,
+                                           ui::Layout &layout,
+                                           const StringRef catalog_path,
+                                           const bool skip_essentials)
 {
-  bScreen &screen = *CTX_wm_screen(&C);
   asset::AssetItemTree &tree = *get_static_item_tree();
+  tree = build_catalog_tree(C);
+  if (tree.catalogs.is_empty() && all_loading_finished()) {
+    return;
+  }
+
   const asset_system::AssetCatalogTreeItem *item = tree.catalogs.find_root_item(catalog_path);
   if (!item) {
     return;
@@ -409,14 +437,10 @@ void ui_template_modifier_asset_menu_items(uiLayout &layout,
   if (!all_library) {
     return;
   }
-  PointerRNA path_ptr = asset::persistent_catalog_path_rna_pointer(screen, *all_library, *item);
-  if (path_ptr.data == nullptr) {
-    return;
-  }
-  uiItemS(&layout);
-  uiLayout *col = uiLayoutColumn(&layout, false);
-  uiLayoutSetContextPointer(col, "asset_catalog_path", &path_ptr);
-  uiItemMContents(col, "OBJECT_MT_add_modifier_catalog_assets");
+  ui::Layout &col = layout.column(false);
+  col.context_string_set("asset_catalog_path", item->catalog_path().str());
+  col.context_int_set("skip_essentials", skip_essentials);
+  col.menu_contents("OBJECT_MT_add_modifier_catalog_assets");
 }
 
 }  // namespace blender::ed::object

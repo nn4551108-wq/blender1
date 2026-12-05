@@ -1,9 +1,9 @@
 name: Bug Report
-about: File a bug report
+about: Use Help > Report a Bug from the top of Blender to automatically fill out part of this form.
 labels:
-  - "Type/Report"
+  - "Type/Bug"
   - "Status/Needs Triage"
-  - "Priority/Normal"
+  - "Severity/Normal"
 body:
   - type: markdown
     attributes:
@@ -11,35 +11,78 @@ body:
                 ### Instructions
                 First time reporting? See [tips](https://developer.blender.org/docs/handbook/bug_reports/making_good_bug_reports/).
 
-                * Use **Help > Report a Bug** in Blender to fill system information and exact Blender version.
-                * Test [daily builds](https://builder.blender.org/) to verify if the issue is already fixed.
-                * Test [previous versions](https://download.blender.org/release/) to find an older working version.
+                * Use **Help > Report a Bug** from the top of Blender to fill system information and exact Blender version.
+                * If Blender isn't opening, then follow [our guide](https://developer.blender.org/docs/handbook/bug_reports/making_good_bug_reports/collect_system_information/) on how to manually collect the required information.
                 * For feature requests, feedback, questions or build issues, see [communication channels](https://developer.blender.org/docs/handbook/communication/user_feedback/).
                 * Security vulnerabilities should be [reported privately](https://developer.blender.org/docs/handbook/bug_reports/vulnerability_reports/).
                 * If there are multiple bugs, make multiple bug reports.
+                * Any content you upload will be shared publicly. Ensure you have permission to share any files you upload, and avoid uploading age restricted content.
+
+                ---
+  - type: textarea
+    id: system-info
+    attributes:
+      label: "System Information"
+      hide_label: false
+      description: |
+            Please provide system information, including Operating System, Graphics Card and driver version, and any other notable factors relevant to the bug report. Examples include descriptions of multi-monitor setups or usage of specific models of a drawing tablet.
+      placeholder: |
+               Operating system: (Windows, macOS, Linux), its version number, and architecture (x86 or arm64)
+               Graphics card: NVIDA RTX ..., AMD RX ..., Intel Arc ..., Apple ..., and graphics driver version
+    validations:
+      required: true
 
   - type: textarea
-    id: body
+    id: blender-version
     attributes:
-      label: "Description"
-      hide_label: true
-      value: |
-               **System Information**
-               Operating system:
-               Graphics card:
+      label: "Blender Version"
+      hide_label: false
+      description: |
+            Please provide information about the verison of Blender you're experiencing issues with.
+            Test [daily builds](https://builder.blender.org/) to verify if the issue is already fixed.
+            Test [previous versions](https://download.blender.org/release/) to find an older working version.
+      placeholder: |
+               Broken: 5.0.0, branch: blender-v5.0-release, commit date: 2025-11-18 09:54, hash: `a37564c4df7a`
+               Broken: (If applicable: Previous version that was also broken)
+               Worked: (Optional: Newest version of Blender that worked as expected)
+    validations:
+      required: true
 
-               **Blender Version**
-               Broken: (example: 2.80, edbf15d3c044, master, 2018-11-28, as found on the splash screen)
-               Worked: (newest version of Blender that worked as expected)
+  - type: textarea
+    id: issue-desciption
+    attributes:
+      label: "Description of the Issue"
+      hide_label: false
+      description: |
+            Please provide a short description of the issue, including images or videos when neccesary.
+            Please include both the expected and actual results.
+      placeholder: |
+            Blender crashes when sliding retiming key.
 
-               **Short description of error**
+            Expected result: Blender transforms the retiming keys.
+            Actual result: Blender crashes.
+    validations:
+      required: true
 
-               **Exact steps for others to reproduce the error**
-               Based on the default startup or an attached .blend file (as simple as possible).
+  - type: textarea
+    id: steps-to-reproduce
+    attributes:
+      label: "Steps to Reproduce the Issue"
+      hide_label: false
+      description: |
+            Please provide clear written steps to reproduce the issue.
+            The steps should be based on the default startup file or a **simple** .blend file.
+      placeholder: |
+               - Open the Video Editing template.
+               - Add a video and press `Ctrl + R` to enable retiming keys.
+               - Select a key then press G or LMB drag to slide it.
+               - Blender crashes.
+    validations:
+      required: true
 
   - type: markdown
     attributes:
       value: |
                 ### Help the developers
 
-                Bug fixing is important, the developers will handle reports swiftly. For that reason, carefully provide exact steps and a **small and simple .blend file** to reproduce the problem. You do your half of the work, then we do our half!
+                For developers to handle reports swiftly, please provide crash logs, a clear description, exact steps, and a **simple .blend file** to reproduce the problem. You do your half of the work, then we do our half!

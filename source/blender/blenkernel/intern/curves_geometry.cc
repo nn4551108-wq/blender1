@@ -6,49 +6,61 @@
  * \ingroup bke
  */
 
-#include <mutex>
 #include <utility>
 
 #include "MEM_guardedalloc.h"
 
 #include "BLI_array_utils.hh"
 #include "BLI_bounds.hh"
+#include "BLI_bytes_type_common.hh"
 #include "BLI_index_mask.hh"
 #include "BLI_length_parameterize.hh"
+#include "BLI_listbase.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_math_rotation_legacy.hh"
-#include "BLI_multi_value_map.hh"
+#include "BLI_memory_counter.hh"
+#include "BLI_resource_scope.hh"
 #include "BLI_task.hh"
 
 #include "BLO_read_write.hh"
 
+#include "BLT_translation.hh"
+
 #include "DNA_curves_types.h"
+#include "DNA_material_types.h"
+#include "DNA_object_types.h"
 
 #include "BKE_attribute.hh"
+#include "BKE_attribute_legacy_convert.hh"
 #include "BKE_attribute_math.hh"
+#include "BKE_attribute_storage.hh"
+#include "BKE_attribute_storage_blend_write.hh"
 #include "BKE_bake_data_block_id.hh"
 #include "BKE_curves.hh"
 #include "BKE_curves_utils.hh"
 #include "BKE_customdata.hh"
 #include "BKE_deform.hh"
+#include "BKE_report.hh"
+
+#include "attribute_storage_access.hh"
 
 namespace blender::bke {
 
-static const std::string ATTR_POSITION = "position";
-static const std::string ATTR_RADIUS = "radius";
-static const std::string ATTR_TILT = "tilt";
-static const std::string ATTR_CURVE_TYPE = "curve_type";
-static const std::string ATTR_CYCLIC = "cyclic";
-static const std::string ATTR_RESOLUTION = "resolution";
-static const std::string ATTR_NORMAL_MODE = "normal_mode";
-static const std::string ATTR_HANDLE_TYPE_LEFT = "handle_type_left";
-static const std::string ATTR_HANDLE_TYPE_RIGHT = "handle_type_right";
-static const std::string ATTR_HANDLE_POSITION_LEFT = "handle_left";
-static const std::string ATTR_HANDLE_POSITION_RIGHT = "handle_right";
-static const std::string ATTR_NURBS_ORDER = "nurbs_order";
-static const std::string ATTR_NURBS_WEIGHT = "nurbs_weight";
-static const std::string ATTR_NURBS_KNOTS_MODE = "knots_mode";
-static const std::string ATTR_SURFACE_UV_COORDINATE = "surface_uv_coordinate";
+constexpr StringRef ATTR_POSITION = "position";
+constexpr StringRef ATTR_RADIUS = "radius";
+constexpr StringRef ATTR_TILT = "tilt";
+constexpr StringRef ATTR_CURVE_TYPE = "curve_type";
+constexpr StringRef ATTR_CYCLIC = "cyclic";
+constexpr StringRef ATTR_RESOLUTION = "resolution";
+constexpr StringRef ATTR_NORMAL_MODE = "normal_mode";
+constexpr StringRef ATTR_HANDLE_TYPE_LEFT = "handle_type_left";
+constexpr StringRef ATTR_HANDLE_TYPE_RIGHT = "handle_type_right";
+constexpr StringRef ATTR_HANDLE_POSITION_LEFT = "handle_left";
+constexpr StringRef ATTR_HANDLE_POSITION_RIGHT = "handle_right";
+constexpr StringRef ATTR_NURBS_ORDER = "nurbs_order";
+constexpr StringRef ATTR_NURBS_WEIGHT = "nurbs_weight";
+constexpr StringRef ATTR_NURBS_KNOTS_MODE = "knots_mode";
+constexpr StringRef ATTR_SURFACE_UV_COORDINATE = "surface_uv_coordinate";
 
 /* -------------------------------------------------------------------- */
 /** \name Constructors/Destructor
@@ -63,15 +75,18 @@ CurvesGeometry::CurvesGeometry(const int point_num, const int curve_num)
   this->point_num = point_num;
   this->curve_num = curve_num;
   CustomData_reset(&this->point_data);
-  CustomData_reset(&this->curve_data);
-  BLI_listbase_clear(&this->vertex_group_names);
+  CustomData_reset(&this->curve_data_legacy);
+  new (&this->attribute_storage.wrap()) bke::AttributeStorage();
+  this->vertex_group_names.clear_no_delete();
 
   this->attributes_for_write().add<float3>(
       "position", AttrDomain::Point, AttributeInitConstruct());
 
+  this->custom_knots = nullptr;
+  this->custom_knot_num = 0;
+
   if (curve_num > 0) {
-    this->curve_offsets = static_cast<int *>(
-        MEM_malloc_arrayN(this->curve_num + 1, sizeof(int), __func__));
+    this->curve_offsets = MEM_new_array_uninitialized<int>(size_t(this->curve_num) + 1, __func__);
     this->runtime->curve_offsets_sharing_info = implicit_sharing::info_for_mem_free(
         this->curve_offsets);
 #ifndef NDEBUG
@@ -96,8 +111,15 @@ CurvesGeometry::CurvesGeometry(const CurvesGeometry &other)
     other.runtime->curve_offsets_sharing_info->add_user();
   }
 
-  CustomData_copy(&other.point_data, &this->point_data, CD_MASK_ALL, other.point_num);
-  CustomData_copy(&other.curve_data, &this->curve_data, CD_MASK_ALL, other.curve_num);
+  this->custom_knots = other.custom_knots;
+  this->custom_knot_num = other.custom_knot_num;
+  if (other.runtime->custom_knots_sharing_info) {
+    other.runtime->custom_knots_sharing_info->add_user();
+  }
+
+  CustomData_init_from(&other.point_data, &this->point_data, CD_MASK_MDEFORMVERT, other.point_num);
+
+  new (&this->attribute_storage.wrap()) AttributeStorage(other.attribute_storage.wrap());
 
   this->point_num = other.point_num;
   this->curve_num = other.curve_num;
@@ -105,18 +127,26 @@ CurvesGeometry::CurvesGeometry(const CurvesGeometry &other)
   BKE_defgroup_copy_list(&this->vertex_group_names, &other.vertex_group_names);
   this->vertex_group_active_index = other.vertex_group_active_index;
 
+  this->attributes_active_index = other.attributes_active_index;
+
   this->runtime = MEM_new<CurvesGeometryRuntime>(
       __func__,
       CurvesGeometryRuntime{other.runtime->curve_offsets_sharing_info,
+                            other.runtime->custom_knots_sharing_info,
                             other.runtime->type_counts,
                             other.runtime->evaluated_offsets_cache,
+                            other.runtime->has_cyclic_curve_cache,
                             other.runtime->nurbs_basis_cache,
                             other.runtime->evaluated_position_cache,
                             other.runtime->bounds_cache,
+                            other.runtime->bounds_with_radius_cache,
                             other.runtime->evaluated_length_cache,
                             other.runtime->evaluated_tangent_cache,
                             other.runtime->evaluated_normal_cache,
-                            {}});
+                            other.runtime->max_material_index_cache,
+                            other.runtime->custom_knot_offsets_cache,
+                            {},
+                            true});
 
   if (other.runtime->bake_materials) {
     this->runtime->bake_materials = std::make_unique<bake::BakeMaterialsList>(
@@ -139,11 +169,17 @@ CurvesGeometry::CurvesGeometry(CurvesGeometry &&other)
   this->curve_offsets = other.curve_offsets;
   other.curve_offsets = nullptr;
 
+  this->custom_knots = other.custom_knots;
+  other.custom_knots = nullptr;
+
+  this->custom_knot_num = other.custom_knot_num;
+  other.custom_knot_num = 0;
+
   this->point_data = other.point_data;
   CustomData_reset(&other.point_data);
 
-  this->curve_data = other.curve_data;
-  CustomData_reset(&other.curve_data);
+  new (&this->attribute_storage.wrap())
+      AttributeStorage(std::move(other.attribute_storage.wrap()));
 
   this->point_num = other.point_num;
   other.point_num = 0;
@@ -152,10 +188,13 @@ CurvesGeometry::CurvesGeometry(CurvesGeometry &&other)
   other.curve_num = 0;
 
   this->vertex_group_names = other.vertex_group_names;
-  BLI_listbase_clear(&other.vertex_group_names);
+  other.vertex_group_names.clear_no_delete();
 
   this->vertex_group_active_index = other.vertex_group_active_index;
   other.vertex_group_active_index = 0;
+
+  this->attributes_active_index = other.attributes_active_index;
+  other.attributes_active_index = -1;
 
   this->runtime = other.runtime;
   other.runtime = nullptr;
@@ -173,12 +212,14 @@ CurvesGeometry &CurvesGeometry::operator=(CurvesGeometry &&other)
 
 CurvesGeometry::~CurvesGeometry()
 {
-  CustomData_free(&this->point_data, this->point_num);
-  CustomData_free(&this->curve_data, this->curve_num);
-  BLI_freelistN(&this->vertex_group_names);
+  CustomData_free(&this->point_data);
+  this->attribute_storage.wrap().~AttributeStorage();
+  this->vertex_group_names.free_no_destruct();
   if (this->runtime) {
     implicit_sharing::free_shared_data(&this->curve_offsets,
                                        &this->runtime->curve_offsets_sharing_info);
+    implicit_sharing::free_shared_data(&this->custom_knots,
+                                       &this->runtime->custom_knots_sharing_info);
     MEM_delete(this->runtime);
   }
 }
@@ -189,88 +230,19 @@ CurvesGeometry::~CurvesGeometry()
 /** \name Accessors
  * \{ */
 
-static int domain_num(const CurvesGeometry &curves, const AttrDomain domain)
-{
-  return domain == AttrDomain::Point ? curves.points_num() : curves.curves_num();
-}
-
-static CustomData &domain_custom_data(CurvesGeometry &curves, const AttrDomain domain)
-{
-  return domain == AttrDomain::Point ? curves.point_data : curves.curve_data;
-}
-
-static const CustomData &domain_custom_data(const CurvesGeometry &curves, const AttrDomain domain)
-{
-  return domain == AttrDomain::Point ? curves.point_data : curves.curve_data;
-}
-
-template<typename T>
-static VArray<T> get_varray_attribute(const CurvesGeometry &curves,
-                                      const AttrDomain domain,
-                                      const StringRef name,
-                                      const T default_value)
-{
-  const int num = domain_num(curves, domain);
-  const eCustomDataType type = cpp_type_to_custom_data_type(CPPType::get<T>());
-  const CustomData &custom_data = domain_custom_data(curves, domain);
-
-  const T *data = (const T *)CustomData_get_layer_named(&custom_data, type, name);
-  if (data != nullptr) {
-    return VArray<T>::ForSpan(Span<T>(data, num));
-  }
-  return VArray<T>::ForSingle(default_value, num);
-}
-
-template<typename T>
-static Span<T> get_span_attribute(const CurvesGeometry &curves,
-                                  const AttrDomain domain,
-                                  const StringRef name)
-{
-  const int num = domain_num(curves, domain);
-  const CustomData &custom_data = domain_custom_data(curves, domain);
-  const eCustomDataType type = cpp_type_to_custom_data_type(CPPType::get<T>());
-
-  T *data = (T *)CustomData_get_layer_named(&custom_data, type, name);
-  if (data == nullptr) {
-    return {};
-  }
-  return {data, num};
-}
-
-template<typename T>
-static MutableSpan<T> get_mutable_attribute(CurvesGeometry &curves,
-                                            const AttrDomain domain,
-                                            const StringRef name,
-                                            const T default_value = T())
-{
-  const int num = domain_num(curves, domain);
-  if (num <= 0) {
-    return {};
-  }
-  const eCustomDataType type = cpp_type_to_custom_data_type(CPPType::get<T>());
-  CustomData &custom_data = domain_custom_data(curves, domain);
-
-  T *data = (T *)CustomData_get_layer_named_for_write(&custom_data, type, name, num);
-  if (data != nullptr) {
-    return {data, num};
-  }
-  data = (T *)CustomData_add_layer_named(&custom_data, type, CD_SET_DEFAULT, num, name);
-  MutableSpan<T> span = {data, num};
-  if (num > 0 && span.first() != default_value) {
-    span.fill(default_value);
-  }
-  return span;
-}
-
 VArray<int8_t> CurvesGeometry::curve_types() const
 {
-  return get_varray_attribute<int8_t>(
-      *this, AttrDomain::Curve, ATTR_CURVE_TYPE, CURVE_TYPE_CATMULL_ROM);
+  return get_varray_attribute<int8_t>(this->attribute_storage.wrap(),
+                                      AttrDomain::Curve,
+                                      ATTR_CURVE_TYPE,
+                                      this->curves_num(),
+                                      CURVE_TYPE_CATMULL_ROM);
 }
 
 MutableSpan<int8_t> CurvesGeometry::curve_types_for_write()
 {
-  return get_mutable_attribute<int8_t>(*this, AttrDomain::Curve, ATTR_CURVE_TYPE);
+  return get_mutable_attribute<int8_t>(
+      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_CURVE_TYPE, this->curves_num());
 }
 
 void CurvesGeometry::fill_curve_types(const CurveType type)
@@ -281,7 +253,14 @@ void CurvesGeometry::fill_curve_types(const CurveType type)
     this->attributes_for_write().remove("curve_type");
   }
   else {
-    this->curve_types_for_write().fill(type);
+    const GPointer value(CPPType::get<int8_t>(), &type);
+    GList data(*value.type(), GList::SingleData::ForValue(value), this->curves_num());
+    if (Attribute *attr = this->attribute_storage.wrap().lookup("curve_type")) {
+      attr->assign_data(std::move(data));
+    }
+    else {
+      this->attribute_storage.wrap().add("curve_type", AttrDomain::Curve, std::move(data));
+    }
   }
   this->runtime->type_counts.fill(0);
   this->runtime->type_counts[type] = this->curves_num();
@@ -306,14 +285,55 @@ void CurvesGeometry::fill_curve_types(const IndexMask &selection, const CurveTyp
   this->tag_topology_changed();
 }
 
+static bool is_valid_curve_type(const int8_t type)
+{
+  return type >= 0 && type < CURVE_TYPES_NUM;
+}
+
+/** Read-only, to avoid changing the storage or sharing of valid data. */
+static bool curve_types_are_valid(const VArray<int8_t> &types)
+{
+  if (const std::optional<int8_t> single = types.get_if_single()) {
+    return is_valid_curve_type(*single);
+  }
+  const Span<int8_t> types_span = types.get_internal_span();
+  return threading::parallel_reduce(
+      types_span.index_range(),
+      2048,
+      true,
+      [&](const IndexRange curves_range, const bool &init) {
+        if (!init) {
+          return false;
+        }
+        for (const int64_t curve_index : curves_range) {
+          if (!is_valid_curve_type(types_span[curve_index])) {
+            return false;
+          }
+        }
+        return true;
+      },
+      [](const bool &a, const bool &b) { return a && b; });
+}
+
+/** Replace invalid curve types by poly curves. */
+static void sanitize_curve_types(MutableSpan<int8_t> types)
+{
+  for (int8_t &type : types) {
+    if (!is_valid_curve_type(type)) {
+      type = CURVE_TYPE_POLY;
+    }
+  }
+}
+
 std::array<int, CURVE_TYPES_NUM> calculate_type_counts(const VArray<int8_t> &types)
 {
+  PRF_scope(ProfileCategory::Core);
   using CountsType = std::array<int, CURVE_TYPES_NUM>;
   CountsType counts;
   counts.fill(0);
 
-  if (types.is_single()) {
-    counts[types.get_internal_single()] = types.size();
+  if (const std::optional<int8_t> single = types.get_if_single()) {
+    counts[*single] = types.size();
     return counts;
   }
 
@@ -345,15 +365,31 @@ void CurvesGeometry::update_curve_types()
 
 Span<float3> CurvesGeometry::positions() const
 {
-  return get_span_attribute<float3>(*this, AttrDomain::Point, ATTR_POSITION);
+  return *get_span_attribute<float3>(
+      this->attribute_storage.wrap(), AttrDomain::Point, ATTR_POSITION, this->points_num());
 }
 MutableSpan<float3> CurvesGeometry::positions_for_write()
 {
-  return get_mutable_attribute<float3>(*this, AttrDomain::Point, ATTR_POSITION);
+  return get_mutable_attribute<float3>(
+      this->attribute_storage.wrap(), AttrDomain::Point, ATTR_POSITION, this->points_num());
+}
+
+VArray<float> CurvesGeometry::radius() const
+{
+  return get_varray_attribute<float>(
+      this->attribute_storage.wrap(), AttrDomain::Point, ATTR_RADIUS, this->points_num(), 0.01f);
+}
+MutableSpan<float> CurvesGeometry::radius_for_write()
+{
+  return get_mutable_attribute<float>(
+      this->attribute_storage.wrap(), AttrDomain::Point, ATTR_RADIUS, this->points_num(), 0.01f);
 }
 
 Span<int> CurvesGeometry::offsets() const
 {
+  if (this->curve_num == 0) {
+    return {};
+  }
   return {this->curve_offsets, this->curve_num + 1};
 }
 MutableSpan<int> CurvesGeometry::offsets_for_write()
@@ -368,111 +404,251 @@ MutableSpan<int> CurvesGeometry::offsets_for_write()
 
 VArray<bool> CurvesGeometry::cyclic() const
 {
-  return get_varray_attribute<bool>(*this, AttrDomain::Curve, ATTR_CYCLIC, false);
+  return get_varray_attribute<bool>(
+      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_CYCLIC, this->curves_num(), false);
 }
 MutableSpan<bool> CurvesGeometry::cyclic_for_write()
 {
-  return get_mutable_attribute<bool>(*this, AttrDomain::Curve, ATTR_CYCLIC, false);
+  return get_mutable_attribute<bool>(
+      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_CYCLIC, this->curves_num(), false);
 }
 
 VArray<int> CurvesGeometry::resolution() const
 {
-  return get_varray_attribute<int>(*this, AttrDomain::Curve, ATTR_RESOLUTION, 12);
+  return get_varray_attribute<int>(
+      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_RESOLUTION, this->curves_num(), 12);
 }
 MutableSpan<int> CurvesGeometry::resolution_for_write()
 {
-  return get_mutable_attribute<int>(*this, AttrDomain::Curve, ATTR_RESOLUTION, 12);
+  return get_mutable_attribute<int>(
+      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_RESOLUTION, this->curves_num(), 12);
 }
 
 VArray<int8_t> CurvesGeometry::normal_mode() const
 {
-  return get_varray_attribute<int8_t>(*this, AttrDomain::Curve, ATTR_NORMAL_MODE, 0);
+  return get_varray_attribute<int8_t>(
+      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_NORMAL_MODE, this->curves_num(), 0);
 }
 MutableSpan<int8_t> CurvesGeometry::normal_mode_for_write()
 {
-  return get_mutable_attribute<int8_t>(*this, AttrDomain::Curve, ATTR_NORMAL_MODE);
+  return get_mutable_attribute<int8_t>(
+      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_NORMAL_MODE, this->curves_num());
 }
 
 VArray<float> CurvesGeometry::tilt() const
 {
-  return get_varray_attribute<float>(*this, AttrDomain::Point, ATTR_TILT, 0.0f);
+  return get_varray_attribute<float>(
+      this->attribute_storage.wrap(), AttrDomain::Point, ATTR_TILT, this->points_num(), 0.0f);
 }
 MutableSpan<float> CurvesGeometry::tilt_for_write()
 {
-  return get_mutable_attribute<float>(*this, AttrDomain::Point, ATTR_TILT);
+  return get_mutable_attribute<float>(
+      this->attribute_storage.wrap(), AttrDomain::Point, ATTR_TILT, this->points_num());
 }
 
 VArray<int8_t> CurvesGeometry::handle_types_left() const
 {
-  return get_varray_attribute<int8_t>(*this, AttrDomain::Point, ATTR_HANDLE_TYPE_LEFT, 0);
+  return get_varray_attribute<int8_t>(this->attribute_storage.wrap(),
+                                      AttrDomain::Point,
+                                      ATTR_HANDLE_TYPE_LEFT,
+                                      this->points_num(),
+                                      0);
 }
 MutableSpan<int8_t> CurvesGeometry::handle_types_left_for_write()
 {
-  return get_mutable_attribute<int8_t>(*this, AttrDomain::Point, ATTR_HANDLE_TYPE_LEFT, 0);
+  return get_mutable_attribute<int8_t>(this->attribute_storage.wrap(),
+                                       AttrDomain::Point,
+                                       ATTR_HANDLE_TYPE_LEFT,
+                                       this->points_num(),
+                                       0);
 }
 
 VArray<int8_t> CurvesGeometry::handle_types_right() const
 {
-  return get_varray_attribute<int8_t>(*this, AttrDomain::Point, ATTR_HANDLE_TYPE_RIGHT, 0);
+  return get_varray_attribute<int8_t>(this->attribute_storage.wrap(),
+                                      AttrDomain::Point,
+                                      ATTR_HANDLE_TYPE_RIGHT,
+                                      this->points_num(),
+                                      0);
 }
 MutableSpan<int8_t> CurvesGeometry::handle_types_right_for_write()
 {
-  return get_mutable_attribute<int8_t>(*this, AttrDomain::Point, ATTR_HANDLE_TYPE_RIGHT, 0);
+  return get_mutable_attribute<int8_t>(this->attribute_storage.wrap(),
+                                       AttrDomain::Point,
+                                       ATTR_HANDLE_TYPE_RIGHT,
+                                       this->points_num(),
+                                       0);
 }
 
-Span<float3> CurvesGeometry::handle_positions_left() const
+std::optional<Span<float3>> CurvesGeometry::handle_positions_left() const
 {
-  return get_span_attribute<float3>(*this, AttrDomain::Point, ATTR_HANDLE_POSITION_LEFT);
+  return get_span_attribute<float3>(this->attribute_storage.wrap(),
+                                    AttrDomain::Point,
+                                    ATTR_HANDLE_POSITION_LEFT,
+                                    this->points_num());
 }
 MutableSpan<float3> CurvesGeometry::handle_positions_left_for_write()
 {
-  return get_mutable_attribute<float3>(*this, AttrDomain::Point, ATTR_HANDLE_POSITION_LEFT);
+  return get_mutable_attribute<float3>(this->attribute_storage.wrap(),
+                                       AttrDomain::Point,
+                                       ATTR_HANDLE_POSITION_LEFT,
+                                       this->points_num());
 }
 
-Span<float3> CurvesGeometry::handle_positions_right() const
+std::optional<Span<float3>> CurvesGeometry::handle_positions_right() const
 {
-  return get_span_attribute<float3>(*this, AttrDomain::Point, ATTR_HANDLE_POSITION_RIGHT);
+  return get_span_attribute<float3>(this->attribute_storage.wrap(),
+                                    AttrDomain::Point,
+                                    ATTR_HANDLE_POSITION_RIGHT,
+                                    this->points_num());
 }
 MutableSpan<float3> CurvesGeometry::handle_positions_right_for_write()
 {
-  return get_mutable_attribute<float3>(*this, AttrDomain::Point, ATTR_HANDLE_POSITION_RIGHT);
+  return get_mutable_attribute<float3>(this->attribute_storage.wrap(),
+                                       AttrDomain::Point,
+                                       ATTR_HANDLE_POSITION_RIGHT,
+                                       this->points_num());
 }
 
 VArray<int8_t> CurvesGeometry::nurbs_orders() const
 {
-  return get_varray_attribute<int8_t>(*this, AttrDomain::Curve, ATTR_NURBS_ORDER, 4);
+  return get_varray_attribute<int8_t>(
+      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_NURBS_ORDER, this->curves_num(), 4);
 }
 MutableSpan<int8_t> CurvesGeometry::nurbs_orders_for_write()
 {
-  return get_mutable_attribute<int8_t>(*this, AttrDomain::Curve, ATTR_NURBS_ORDER, 4);
+  return get_mutable_attribute<int8_t>(
+      this->attribute_storage.wrap(), AttrDomain::Curve, ATTR_NURBS_ORDER, this->curves_num(), 4);
 }
 
-Span<float> CurvesGeometry::nurbs_weights() const
+std::optional<Span<float>> CurvesGeometry::nurbs_weights() const
 {
-  return get_span_attribute<float>(*this, AttrDomain::Point, ATTR_NURBS_WEIGHT);
+  return get_span_attribute<float>(
+      this->attribute_storage.wrap(), AttrDomain::Point, ATTR_NURBS_WEIGHT, this->points_num());
 }
 MutableSpan<float> CurvesGeometry::nurbs_weights_for_write()
 {
-  return get_mutable_attribute<float>(*this, AttrDomain::Point, ATTR_NURBS_WEIGHT);
+  return get_mutable_attribute<float>(this->attribute_storage.wrap(),
+                                      AttrDomain::Point,
+                                      ATTR_NURBS_WEIGHT,
+                                      this->points_num(),
+                                      1.0f);
 }
 
 VArray<int8_t> CurvesGeometry::nurbs_knots_modes() const
 {
-  return get_varray_attribute<int8_t>(*this, AttrDomain::Curve, ATTR_NURBS_KNOTS_MODE, 0);
+  return get_varray_attribute<int8_t>(this->attribute_storage.wrap(),
+                                      AttrDomain::Curve,
+                                      ATTR_NURBS_KNOTS_MODE,
+                                      this->curves_num(),
+                                      0);
 }
 MutableSpan<int8_t> CurvesGeometry::nurbs_knots_modes_for_write()
 {
-  return get_mutable_attribute<int8_t>(*this, AttrDomain::Curve, ATTR_NURBS_KNOTS_MODE, 0);
+  return get_mutable_attribute<int8_t>(this->attribute_storage.wrap(),
+                                       AttrDomain::Curve,
+                                       ATTR_NURBS_KNOTS_MODE,
+                                       this->curves_num(),
+                                       0);
 }
 
-Span<float2> CurvesGeometry::surface_uv_coords() const
+std::optional<Span<float2>> CurvesGeometry::surface_uv_coords() const
 {
-  return get_span_attribute<float2>(*this, AttrDomain::Curve, ATTR_SURFACE_UV_COORDINATE);
+  return get_span_attribute<float2>(this->attribute_storage.wrap(),
+                                    AttrDomain::Curve,
+                                    ATTR_SURFACE_UV_COORDINATE,
+                                    this->curves_num());
 }
 
 MutableSpan<float2> CurvesGeometry::surface_uv_coords_for_write()
 {
-  return get_mutable_attribute<float2>(*this, AttrDomain::Curve, ATTR_SURFACE_UV_COORDINATE);
+  return get_mutable_attribute<float2>(this->attribute_storage.wrap(),
+                                       AttrDomain::Curve,
+                                       ATTR_SURFACE_UV_COORDINATE,
+                                       this->curves_num());
+}
+
+Span<float> CurvesGeometry::nurbs_custom_knots() const
+{
+  if (this->custom_knot_num == 0) {
+    return {};
+  }
+  return {this->custom_knots, this->custom_knot_num};
+}
+
+MutableSpan<float> CurvesGeometry::nurbs_custom_knots_for_write()
+{
+  if (this->custom_knot_num == 0) {
+    return {};
+  }
+  implicit_sharing::make_trivial_data_mutable(
+      &this->custom_knots, &this->runtime->custom_knots_sharing_info, this->custom_knot_num);
+  return {this->custom_knots, this->custom_knot_num};
+}
+
+IndexMask CurvesGeometry::nurbs_custom_knot_curves(IndexMaskMemory &memory) const
+{
+  const VArray<int8_t> curve_types = this->curve_types();
+  const VArray<int8_t> knot_modes = this->nurbs_knots_modes();
+  return IndexMask::from_predicate(this->curves_range(), memory, [&](const int64_t curve) {
+    return curve_types[curve] == CURVE_TYPE_NURBS && knot_modes[curve] == NURBS_KNOT_MODE_CUSTOM;
+  });
+}
+
+OffsetIndices<int> CurvesGeometry::nurbs_custom_knots_by_curve() const
+{
+  const CurvesGeometryRuntime &runtime = *this->runtime;
+  if (!this->has_curve_with_type(CURVE_TYPE_NURBS)) {
+    return {};
+  }
+  runtime.custom_knot_offsets_cache.ensure([&](Vector<int> &r_data) {
+    r_data.resize(this->curve_num + 1);
+
+    const OffsetIndices<int> points_by_curve = this->points_by_curve();
+    const VArray<int8_t> curve_types = this->curve_types();
+    const VArray<int8_t> knot_modes = this->nurbs_knots_modes();
+    const VArray<int8_t> orders = this->nurbs_orders();
+
+    threading::parallel_for(this->curves_range(), 1024, [&](const IndexRange range) {
+      for (const int curve : range) {
+        if (curve_types[curve] != CURVE_TYPE_NURBS) {
+          r_data[curve] = 0;
+          continue;
+        }
+        if (knot_modes[curve] != NURBS_KNOT_MODE_CUSTOM) {
+          r_data[curve] = 0;
+          continue;
+        }
+        r_data[curve] = points_by_curve[curve].size() + orders[curve];
+      }
+    });
+    offset_indices::accumulate_counts_to_offsets(r_data.as_mutable_span());
+  });
+  return OffsetIndices<int>(runtime.custom_knot_offsets_cache.data());
+}
+
+void CurvesGeometry::nurbs_custom_knots_update_size()
+{
+  this->runtime->custom_knot_offsets_cache.tag_dirty();
+  const OffsetIndices<int> knots_by_curve = this->nurbs_custom_knots_by_curve();
+  const int knots_num = knots_by_curve.total_size();
+  if (this->custom_knot_num != knots_num) {
+    implicit_sharing::resize_trivial_array(&this->custom_knots,
+                                           &this->runtime->custom_knots_sharing_info,
+                                           this->custom_knot_num,
+                                           knots_num);
+    this->custom_knot_num = knots_num;
+  }
+}
+
+void CurvesGeometry::nurbs_custom_knots_resize(int knots_num)
+{
+  implicit_sharing::resize_trivial_array(&this->custom_knots,
+                                         &this->runtime->custom_knots_sharing_info,
+                                         this->custom_knot_num,
+                                         knots_num);
+  this->custom_knot_num = knots_num;
+  this->runtime->custom_knot_offsets_cache.tag_dirty();
 }
 
 Span<MDeformVert> CurvesGeometry::deform_verts() const
@@ -517,6 +693,7 @@ static void calculate_evaluated_offsets(const CurvesGeometry &curves,
                                         MutableSpan<int> offsets,
                                         MutableSpan<int> all_bezier_offsets)
 {
+  PRF_scope(ProfileCategory::Default);
   const OffsetIndices points_by_curve = curves.points_by_curve();
   const VArray<int8_t> types = curves.curve_types();
   const VArray<int> resolution = curves.resolution();
@@ -531,6 +708,8 @@ static void calculate_evaluated_offsets(const CurvesGeometry &curves,
 
   const VArray<int8_t> nurbs_orders = curves.nurbs_orders();
   const VArray<int8_t> nurbs_knots_modes = curves.nurbs_knots_modes();
+  const OffsetIndices<int> custom_knots_by_curve = curves.nurbs_custom_knots_by_curve();
+  const Span<float> all_custom_knots = curves.nurbs_custom_knots();
 
   build_offsets(offsets, [&](const int curve_index) -> int {
     const IndexRange points = points_by_curve[curve_index];
@@ -550,11 +729,17 @@ static void calculate_evaluated_offsets(const CurvesGeometry &curves,
         return all_bezier_offsets[offsets.last()];
       }
       case CURVE_TYPE_NURBS:
-        return curves::nurbs::calculate_evaluated_num(points.size(),
-                                                      nurbs_orders[curve_index],
-                                                      cyclic[curve_index],
-                                                      resolution[curve_index],
-                                                      KnotsMode(nurbs_knots_modes[curve_index]));
+        const bool is_cyclic = cyclic[curve_index];
+        const int8_t order = nurbs_orders[curve_index];
+        const KnotsMode knots_mode = KnotsMode(nurbs_knots_modes[curve_index]);
+        const IndexRange custom_knots_range = custom_knots_by_curve[curve_index];
+        const Span<float> custom_knots = knots_mode == NURBS_KNOT_MODE_CUSTOM &&
+                                                 !all_custom_knots.is_empty() &&
+                                                 !custom_knots_range.is_empty() ?
+                                             all_custom_knots.slice(custom_knots_range) :
+                                             Span<float>();
+        return curves::nurbs::calculate_evaluated_num(
+            points.size(), order, is_cyclic, resolution[curve_index], knots_mode, custom_knots);
     }
     BLI_assert_unreachable();
     return 0;
@@ -590,6 +775,14 @@ OffsetIndices<int> CurvesGeometry::evaluated_points_by_curve() const
   return OffsetIndices<int>(runtime.evaluated_offsets_cache.data().evaluated_offsets);
 }
 
+bool CurvesGeometry::has_cyclic_curve() const
+{
+  this->runtime->has_cyclic_curve_cache.ensure([&](bool &r_data) {
+    r_data = array_utils::contains(this->cyclic(), this->curves_range(), true);
+  });
+  return this->runtime->has_cyclic_curve_cache.data();
+}
+
 IndexMask CurvesGeometry::indices_for_curve_type(const CurveType type,
                                                  IndexMaskMemory &memory) const
 {
@@ -615,6 +808,7 @@ void CurvesGeometry::ensure_nurbs_basis_cache() const
 {
   const CurvesGeometryRuntime &runtime = *this->runtime;
   runtime.nurbs_basis_cache.ensure([&](Vector<curves::nurbs::BasisCache> &r_data) {
+    PRF_scope_with_name("CurvesGeometry::ensure_nurbs_basis_cache", ProfileCategory::Default);
     IndexMaskMemory memory;
     const IndexMask nurbs_mask = this->indices_for_curve_type(CURVE_TYPE_NURBS, memory);
     if (nurbs_mask.is_empty()) {
@@ -626,31 +820,52 @@ void CurvesGeometry::ensure_nurbs_basis_cache() const
 
     const OffsetIndices<int> points_by_curve = this->points_by_curve();
     const OffsetIndices<int> evaluated_points_by_curve = this->evaluated_points_by_curve();
+    const OffsetIndices<int> custom_knots_by_curve = this->nurbs_custom_knots_by_curve();
     const VArray<bool> cyclic = this->cyclic();
     const VArray<int8_t> orders = this->nurbs_orders();
+    const VArray<int> resolutions = this->resolution();
     const VArray<int8_t> knots_modes = this->nurbs_knots_modes();
+    const Span<float> custom_knots = this->nurbs_custom_knots();
 
-    nurbs_mask.foreach_segment(GrainSize(64), [&](const IndexMaskSegment segment) {
-      Vector<float, 32> knots;
-      for (const int curve_index : segment) {
-        const IndexRange points = points_by_curve[curve_index];
-        const IndexRange evaluated_points = evaluated_points_by_curve[curve_index];
+    nurbs_mask.foreach_segment(
+        [&](const IndexMaskSegment segment) {
+          Vector<float, 32> knots;
+          for (const int curve_index : segment) {
+            const IndexRange points = points_by_curve[curve_index];
+            const IndexRange evaluated_points = evaluated_points_by_curve[curve_index];
 
-        const int8_t order = orders[curve_index];
-        const bool is_cyclic = cyclic[curve_index];
-        const KnotsMode mode = KnotsMode(knots_modes[curve_index]);
+            const int8_t order = orders[curve_index];
+            const int resolution = resolutions[curve_index];
+            const bool is_cyclic = cyclic[curve_index];
+            const KnotsMode mode = KnotsMode(knots_modes[curve_index]);
 
-        if (!curves::nurbs::check_valid_num_and_order(points.size(), order, is_cyclic, mode)) {
-          r_data[curve_index].invalid = true;
-          continue;
-        }
+            if (!curves::nurbs::check_valid_eval_params(
+                    points.size(), order, is_cyclic, mode, resolution))
+            {
+              r_data[curve_index].invalid = true;
+              continue;
+            }
+            const int knots_num = curves::nurbs::knots_num(points.size(), order, is_cyclic);
+            knots.reinitialize(knots_num);
+            curves::nurbs::load_curve_knots(mode,
+                                            points.size(),
+                                            order,
+                                            is_cyclic,
+                                            custom_knots_by_curve[curve_index],
+                                            custom_knots,
+                                            knots);
 
-        knots.reinitialize(curves::nurbs::knots_num(points.size(), order, is_cyclic));
-        curves::nurbs::calculate_knots(points.size(), mode, order, is_cyclic, knots);
-        curves::nurbs::calculate_basis_cache(
-            points.size(), evaluated_points.size(), order, is_cyclic, knots, r_data[curve_index]);
-      }
-    });
+            curves::nurbs::calculate_basis_cache(points.size(),
+                                                 evaluated_points.size(),
+                                                 order,
+                                                 resolution,
+                                                 is_cyclic,
+                                                 mode,
+                                                 knots,
+                                                 r_data[curve_index]);
+          }
+        },
+        exec_mode::grain_size(64));
   });
 }
 
@@ -664,6 +879,7 @@ Span<float3> CurvesGeometry::evaluated_positions() const
   }
   this->ensure_nurbs_basis_cache();
   runtime.evaluated_position_cache.ensure([&](Vector<float3> &r_data) {
+    PRF_scope_with_name("CurvesGeometry::evaluated_positions", ProfileCategory::Default);
     r_data.resize(this->evaluated_points_num());
     MutableSpan<float3> evaluated_positions = r_data;
 
@@ -674,53 +890,62 @@ Span<float3> CurvesGeometry::evaluated_positions() const
     auto evaluate_catmull = [&](const IndexMask &selection) {
       const VArray<bool> cyclic = this->cyclic();
       const VArray<int> resolution = this->resolution();
-      selection.foreach_index(GrainSize(128), [&](const int curve_index) {
-        const IndexRange points = points_by_curve[curve_index];
-        const IndexRange evaluated_points = evaluated_points_by_curve[curve_index];
-        curves::catmull_rom::interpolate_to_evaluated(positions.slice(points),
-                                                      cyclic[curve_index],
-                                                      resolution[curve_index],
-                                                      evaluated_positions.slice(evaluated_points));
-      });
+      selection.foreach_index(
+          [&](const int curve_index) {
+            const IndexRange points = points_by_curve[curve_index];
+            const IndexRange evaluated_points = evaluated_points_by_curve[curve_index];
+            curves::catmull_rom::interpolate_to_evaluated(
+                positions.slice(points),
+                cyclic[curve_index],
+                resolution[curve_index],
+                evaluated_positions.slice(evaluated_points));
+          },
+          exec_mode::grain_size(128));
     };
     auto evaluate_poly = [&](const IndexMask &selection) {
       array_utils::copy_group_to_group(
           points_by_curve, evaluated_points_by_curve, selection, positions, evaluated_positions);
     };
     auto evaluate_bezier = [&](const IndexMask &selection) {
-      const Span<float3> handle_positions_left = this->handle_positions_left();
-      const Span<float3> handle_positions_right = this->handle_positions_right();
-      if (handle_positions_left.is_empty() || handle_positions_right.is_empty()) {
+      const std::optional<Span<float3>> handle_positions_left = this->handle_positions_left();
+      const std::optional<Span<float3>> handle_positions_right = this->handle_positions_right();
+      if (!handle_positions_left || !handle_positions_right) {
         curves::fill_points(evaluated_points_by_curve, selection, float3(0), evaluated_positions);
         return;
       }
       const Span<int> all_bezier_offsets =
           runtime.evaluated_offsets_cache.data().all_bezier_offsets;
-      selection.foreach_index(GrainSize(128), [&](const int curve_index) {
-        const IndexRange points = points_by_curve[curve_index];
-        const IndexRange evaluated_points = evaluated_points_by_curve[curve_index];
-        const IndexRange offsets = curves::per_curve_point_offsets_range(points, curve_index);
-        curves::bezier::calculate_evaluated_positions(positions.slice(points),
-                                                      handle_positions_left.slice(points),
-                                                      handle_positions_right.slice(points),
-                                                      all_bezier_offsets.slice(offsets),
-                                                      evaluated_positions.slice(evaluated_points));
-      });
+      selection.foreach_index(
+          [&](const int curve_index) {
+            const IndexRange points = points_by_curve[curve_index];
+            const IndexRange evaluated_points = evaluated_points_by_curve[curve_index];
+            const IndexRange offsets = curves::per_curve_point_offsets_range(points, curve_index);
+            curves::bezier::calculate_evaluated_positions(
+                positions.slice(points),
+                handle_positions_left->slice(points),
+                handle_positions_right->slice(points),
+                all_bezier_offsets.slice(offsets),
+                evaluated_positions.slice(evaluated_points));
+          },
+          exec_mode::grain_size(128));
     };
     auto evaluate_nurbs = [&](const IndexMask &selection) {
       this->ensure_nurbs_basis_cache();
       const VArray<int8_t> nurbs_orders = this->nurbs_orders();
-      const Span<float> nurbs_weights = this->nurbs_weights();
+      const std::optional<Span<float>> nurbs_weights = this->nurbs_weights();
       const Span<curves::nurbs::BasisCache> nurbs_basis_cache = runtime.nurbs_basis_cache.data();
-      selection.foreach_index(GrainSize(128), [&](const int curve_index) {
-        const IndexRange points = points_by_curve[curve_index];
-        const IndexRange evaluated_points = evaluated_points_by_curve[curve_index];
-        curves::nurbs::interpolate_to_evaluated(nurbs_basis_cache[curve_index],
-                                                nurbs_orders[curve_index],
-                                                nurbs_weights.slice_safe(points),
-                                                positions.slice(points),
-                                                evaluated_positions.slice(evaluated_points));
-      });
+      selection.foreach_index(
+          [&](const int curve_index) {
+            const IndexRange points = points_by_curve[curve_index];
+            const IndexRange evaluated_points = evaluated_points_by_curve[curve_index];
+            curves::nurbs::interpolate_to_evaluated(nurbs_basis_cache[curve_index],
+                                                    nurbs_orders[curve_index],
+                                                    nurbs_weights ? nurbs_weights->slice(points) :
+                                                                    Span<float>(),
+                                                    positions.slice(points),
+                                                    evaluated_positions.slice(evaluated_points));
+          },
+          exec_mode::grain_size(128));
     };
     curves::foreach_curve_by_type(this->curve_types(),
                                   this->curve_type_counts(),
@@ -737,6 +962,7 @@ Span<float3> CurvesGeometry::evaluated_tangents() const
 {
   const CurvesGeometryRuntime &runtime = *this->runtime;
   runtime.evaluated_tangent_cache.ensure([&](Vector<float3> &r_data) {
+    PRF_scope_with_name("CurvesGeometry::evaluated_tangents", ProfileCategory::Default);
     const OffsetIndices<int> evaluated_points_by_curve = this->evaluated_points_by_curve();
     const Span<float3> evaluated_positions = this->evaluated_positions();
     const VArray<bool> cyclic = this->cyclic();
@@ -761,30 +987,32 @@ Span<float3> CurvesGeometry::evaluated_tangents() const
     if (!bezier_mask.is_empty()) {
       const OffsetIndices<int> points_by_curve = this->points_by_curve();
       const Span<float3> positions = this->positions();
-      const Span<float3> handles_left = this->handle_positions_left();
-      const Span<float3> handles_right = this->handle_positions_right();
+      const Span<float3> handles_left = *this->handle_positions_left();
+      const Span<float3> handles_right = *this->handle_positions_right();
 
-      bezier_mask.foreach_index(GrainSize(1024), [&](const int curve_index) {
-        if (cyclic[curve_index]) {
-          return;
-        }
-        const IndexRange points = points_by_curve[curve_index];
-        const IndexRange evaluated_points = evaluated_points_by_curve[curve_index];
+      bezier_mask.foreach_index(
+          [&](const int curve_index) {
+            if (cyclic[curve_index]) {
+              return;
+            }
+            const IndexRange points = points_by_curve[curve_index];
+            const IndexRange evaluated_points = evaluated_points_by_curve[curve_index];
 
-        const float epsilon = 1e-6f;
-        if (!math::almost_equal_relative(
-                handles_right[points.first()], positions[points.first()], epsilon))
-        {
-          tangents[evaluated_points.first()] = math::normalize(handles_right[points.first()] -
-                                                               positions[points.first()]);
-        }
-        if (!math::almost_equal_relative(
-                handles_left[points.last()], positions[points.last()], epsilon))
-        {
-          tangents[evaluated_points.last()] = math::normalize(positions[points.last()] -
-                                                              handles_left[points.last()]);
-        }
-      });
+            const float epsilon = 1e-6f;
+            if (!math::almost_equal_relative(
+                    handles_right[points.first()], positions[points.first()], epsilon))
+            {
+              tangents[evaluated_points.first()] = math::normalize(handles_right[points.first()] -
+                                                                   positions[points.first()]);
+            }
+            if (!math::almost_equal_relative(
+                    handles_left[points.last()], positions[points.last()], epsilon))
+            {
+              tangents[evaluated_points.last()] = math::normalize(positions[points.last()] -
+                                                                  handles_left[points.last()]);
+            }
+          },
+          exec_mode::grain_size(1024));
     }
   });
   return runtime.evaluated_tangent_cache.data();
@@ -795,7 +1023,11 @@ static void rotate_directions_around_axes(MutableSpan<float3> directions,
                                           const Span<float> angles)
 {
   for (const int i : directions.index_range()) {
-    directions[i] = math::rotate_direction_around_axis(directions[i], axes[i], angles[i]);
+    const float3 axis = axes[i];
+    if (math::is_zero(axis)) [[unlikely]] {
+      continue;
+    }
+    directions[i] = math::rotate_direction_around_axis(directions[i], axis, angles[i]);
   }
 }
 
@@ -815,7 +1047,7 @@ struct EvalData {
   const Span<int> all_bezier_evaluated_offsets;
   const Span<curves::nurbs::BasisCache> nurbs_basis_cache;
   const VArray<int8_t> &nurbs_orders;
-  const Span<float> nurbs_weights;
+  const std::optional<Span<float>> nurbs_weights;
 };
 
 static void evaluate_generic_data_for_curve(const EvalData &eval_data,
@@ -839,11 +1071,12 @@ static void evaluate_generic_data_for_curve(const EvalData &eval_data,
       break;
     }
     case CURVE_TYPE_NURBS:
-      curves::nurbs::interpolate_to_evaluated(eval_data.nurbs_basis_cache[curve_index],
-                                              eval_data.nurbs_orders[curve_index],
-                                              eval_data.nurbs_weights.slice_safe(points),
-                                              src,
-                                              dst);
+      curves::nurbs::interpolate_to_evaluated(
+          eval_data.nurbs_basis_cache[curve_index],
+          eval_data.nurbs_orders[curve_index],
+          eval_data.nurbs_weights ? eval_data.nurbs_weights->slice(points) : Span<float>(),
+          src,
+          dst);
       break;
   }
 }
@@ -978,6 +1211,7 @@ void CurvesGeometry::interpolate_to_evaluated(const GSpan src, GMutableSpan dst)
       this->nurbs_weights(),
   };
   const OffsetIndices evaluated_points_by_curve = this->evaluated_points_by_curve();
+  PRF_scope_with_name("CurvesGeometry::interpolate_to_evaluated", ProfileCategory::Default);
 
   threading::parallel_for(this->curves_range(), 512, [&](IndexRange curves_range) {
     for (const int curve_index : curves_range) {
@@ -993,6 +1227,7 @@ void CurvesGeometry::ensure_evaluated_lengths() const
 {
   const CurvesGeometryRuntime &runtime = *this->runtime;
   runtime.evaluated_length_cache.ensure([&](Vector<float> &r_data) {
+    PRF_scope_with_name("CurvesGeometry::ensure_evaluated_lengths", ProfileCategory::Default);
     /* Use an extra length value for the final cyclic segment for a consistent size
      * (see comment on #evaluated_length_cache). */
     const int total_num = this->evaluated_points_num() + this->curves_num();
@@ -1030,19 +1265,23 @@ void CurvesGeometry::ensure_can_interpolate_to_evaluated() const
 
 void CurvesGeometry::resize(const int points_num, const int curves_num)
 {
+  BLI_assert(curves_num >= 0 && points_num >= 0);
   if (points_num != this->point_num) {
+    this->attribute_storage.wrap().resize(AttrDomain::Point, points_num);
     CustomData_realloc(&this->point_data, this->points_num(), points_num);
     this->point_num = points_num;
   }
   if (curves_num != this->curve_num) {
-    CustomData_realloc(&this->curve_data, this->curves_num(), curves_num);
+    this->attribute_storage.wrap().resize(AttrDomain::Curve, curves_num);
     implicit_sharing::resize_trivial_array(&this->curve_offsets,
                                            &this->runtime->curve_offsets_sharing_info,
                                            this->curve_num == 0 ? 0 : (this->curve_num + 1),
-                                           curves_num + 1);
-    /* Set common values for convenience. */
-    this->curve_offsets[0] = 0;
-    this->curve_offsets[curves_num] = this->point_num;
+                                           curves_num == 0 ? 0 : (curves_num + 1));
+    if (curves_num > 0) {
+      /* Set common values for convenience. */
+      this->curve_offsets[0] = 0;
+      this->curve_offsets[curves_num] = this->point_num;
+    }
     this->curve_num = curves_num;
   }
   this->tag_topology_changed();
@@ -1055,45 +1294,29 @@ void CurvesGeometry::tag_positions_changed()
   this->runtime->evaluated_normal_cache.tag_dirty();
   this->runtime->evaluated_length_cache.tag_dirty();
   this->runtime->bounds_cache.tag_dirty();
+  this->runtime->bounds_with_radius_cache.tag_dirty();
 }
 void CurvesGeometry::tag_topology_changed()
 {
+  this->runtime->custom_knot_offsets_cache.tag_dirty();
   this->tag_positions_changed();
   this->runtime->evaluated_offsets_cache.tag_dirty();
+  this->runtime->has_cyclic_curve_cache.tag_dirty();
   this->runtime->nurbs_basis_cache.tag_dirty();
+  this->runtime->max_material_index_cache.tag_dirty();
+  this->runtime->check_type_counts = true;
 }
 void CurvesGeometry::tag_normals_changed()
 {
   this->runtime->evaluated_normal_cache.tag_dirty();
 }
-void CurvesGeometry::tag_radii_changed() {}
-
-static void translate_positions(MutableSpan<float3> positions, const float3 &translation)
+void CurvesGeometry::tag_radii_changed()
 {
-  threading::parallel_for(positions.index_range(), 2048, [&](const IndexRange range) {
-    for (float3 &position : positions.slice(range)) {
-      position += translation;
-    }
-  });
+  this->runtime->bounds_with_radius_cache.tag_dirty();
 }
-
-static void transform_positions(MutableSpan<float3> positions, const float4x4 &matrix)
+void CurvesGeometry::tag_material_index_changed()
 {
-  threading::parallel_for(positions.index_range(), 1024, [&](const IndexRange range) {
-    for (float3 &position : positions.slice(range)) {
-      position = math::transform_point(matrix, position);
-    }
-  });
-}
-
-static void transform_normals(MutableSpan<float3> normals, const float4x4 &matrix)
-{
-  const float3x3 normal_transform = math::transpose(math::invert(float3x3(matrix)));
-  threading::parallel_for(normals.index_range(), 1024, [&](const IndexRange range) {
-    for (float3 &normal : normals.slice(range)) {
-      normal = normal_transform * normal;
-    }
-  });
+  this->runtime->max_material_index_cache.tag_dirty();
 }
 
 void CurvesGeometry::calculate_bezier_auto_handles()
@@ -1101,7 +1324,7 @@ void CurvesGeometry::calculate_bezier_auto_handles()
   if (!this->has_curve_with_type(CURVE_TYPE_BEZIER)) {
     return;
   }
-  if (this->handle_positions_left().is_empty() || this->handle_positions_right().is_empty()) {
+  if (!this->handle_positions_left() || !this->handle_positions_right()) {
     return;
   }
   const OffsetIndices points_by_curve = this->points_by_curve();
@@ -1128,6 +1351,32 @@ void CurvesGeometry::calculate_bezier_auto_handles()
   });
 }
 
+void CurvesGeometry::calculate_bezier_aligned_handles()
+{
+  if (!this->has_curve_with_type(CURVE_TYPE_BEZIER)) {
+    return;
+  }
+  if (!this->handle_positions_left() || !this->handle_positions_right()) {
+    return;
+  }
+  const VArraySpan<int8_t> types_left = this->handle_types_left();
+  const VArraySpan<int8_t> types_right = this->handle_types_right();
+  const Span<float3> positions = this->positions();
+  MutableSpan<float3> positions_left = this->handle_positions_left_for_write();
+  MutableSpan<float3> positions_right = this->handle_positions_right_for_write();
+
+  IndexMaskMemory memory;
+  const IndexMask bezier_points = bke::curves::curve_type_point_selection(
+      *this, CURVE_TYPE_BEZIER, memory);
+  const IndexMask selection = IndexMask::from_predicate(
+      bezier_points, memory, [&](const int64_t i) {
+        return types_left[i] == BEZIER_HANDLE_ALIGN && types_right[i] == BEZIER_HANDLE_ALIGN;
+      });
+
+  curves::bezier::calculate_aligned_handles(
+      selection, positions, positions_left, positions_right, positions_left, positions_right);
+}
+
 void CurvesGeometry::translate(const float3 &translation)
 {
   if (math::is_zero(translation)) {
@@ -1139,64 +1388,160 @@ void CurvesGeometry::translate(const float3 &translation)
     bounds = this->runtime->bounds_cache.data();
   }
 
-  translate_positions(this->positions_for_write(), translation);
-  if (!this->handle_positions_left().is_empty()) {
-    translate_positions(this->handle_positions_left_for_write(), translation);
+  math::translate_points(this->positions_for_write(), translation);
+  if (this->handle_positions_left()) {
+    math::translate_points(this->handle_positions_left_for_write(), translation);
   }
-  if (!this->handle_positions_right().is_empty()) {
-    translate_positions(this->handle_positions_right_for_write(), translation);
+  if (this->handle_positions_right()) {
+    math::translate_points(this->handle_positions_right_for_write(), translation);
   }
   this->tag_positions_changed();
 
   if (bounds) {
     bounds->min += translation;
     bounds->max += translation;
-    this->runtime->bounds_cache.ensure([&](blender::Bounds<float3> &r_data) { r_data = *bounds; });
+    this->runtime->bounds_cache.ensure([&](Bounds<float3> &r_data) { r_data = *bounds; });
   }
 }
 
 void CurvesGeometry::transform(const float4x4 &matrix)
 {
-  transform_positions(this->positions_for_write(), matrix);
-  if (!this->handle_positions_left().is_empty()) {
-    transform_positions(this->handle_positions_left_for_write(), matrix);
+  math::transform_points(matrix, this->positions_for_write());
+  if (this->handle_positions_left()) {
+    math::transform_points(matrix, this->handle_positions_left_for_write());
   }
-  if (!this->handle_positions_right().is_empty()) {
-    transform_positions(this->handle_positions_right_for_write(), matrix);
+  if (this->handle_positions_right()) {
+    math::transform_points(matrix, this->handle_positions_right_for_write());
   }
   MutableAttributeAccessor attributes = this->attributes_for_write();
-  if (SpanAttributeWriter normals = attributes.lookup_for_write_span<float3>("custom_normal")) {
-    transform_normals(normals.span, matrix);
-    normals.finish();
-  }
+  transform_custom_normal_attribute(matrix, attributes);
   this->tag_positions_changed();
 }
 
-std::optional<Bounds<float3>> CurvesGeometry::bounds_min_max() const
+std::optional<Bounds<float3>> CurvesGeometry::bounds_min_max(const bool use_radius) const
 {
-  if (this->points_num() == 0) {
+  if (this->is_empty()) {
     return std::nullopt;
   }
-  this->runtime->bounds_cache.ensure(
-      [&](Bounds<float3> &r_bounds) { r_bounds = *bounds::min_max(this->evaluated_positions()); });
-  return this->runtime->bounds_cache.data();
+  if (use_radius) {
+    this->runtime->bounds_with_radius_cache.ensure([&](Bounds<float3> &r_bounds) {
+      const VArray<float> radius = this->radius();
+      if (const std::optional radius_single = radius.get_if_single()) {
+        r_bounds = *this->bounds_min_max(false);
+        r_bounds.pad(*radius_single);
+        return;
+      }
+      const Span radius_span = radius.get_internal_span();
+      if (this->is_single_type(CURVE_TYPE_POLY)) {
+        r_bounds = *bounds::min_max_with_radii(this->positions(), radius_span);
+        return;
+      }
+      Array<float> radii_eval(this->evaluated_points_num());
+      this->ensure_can_interpolate_to_evaluated();
+      this->interpolate_to_evaluated(radius_span, radii_eval.as_mutable_span());
+      r_bounds = *bounds::min_max_with_radii(this->evaluated_positions(), radii_eval.as_span());
+    });
+  }
+  else {
+    this->runtime->bounds_cache.ensure([&](Bounds<float3> &r_bounds) {
+      r_bounds = *bounds::min_max(this->evaluated_positions());
+    });
+  }
+  return use_radius ? this->runtime->bounds_with_radius_cache.data() :
+                      this->runtime->bounds_cache.data();
 }
 
-CurvesGeometry curves_copy_point_selection(
-    const CurvesGeometry &curves,
-    const IndexMask &points_to_copy,
-    const AnonymousAttributePropagationInfo &propagation_info)
+std::optional<int> CurvesGeometry::material_index_max() const
 {
+  this->runtime->max_material_index_cache.ensure([&](std::optional<int> &r_max_material_index) {
+    r_max_material_index = bounds::max<int>(
+        this->attributes()
+            .lookup_or_default<int>("material_index", bke::AttrDomain::Curve, 0)
+            .varray);
+    if (r_max_material_index.has_value()) {
+      r_max_material_index = std::clamp(*r_max_material_index, 0, MAXMAT);
+    }
+  });
+  return this->runtime->max_material_index_cache.data();
+}
+
+void CurvesGeometry::count_memory(MemoryCounter &memory) const
+{
+  memory.add_shared(this->runtime->curve_offsets_sharing_info, this->offsets().size_in_bytes());
+  memory.add_shared(this->runtime->custom_knots_sharing_info,
+                    this->nurbs_custom_knots().size_in_bytes());
+  this->attribute_storage.wrap().count_memory(memory);
+  CustomData_count_memory(this->point_data, this->point_num, memory);
+}
+
+static void copy_point_selection_custom_knots(const CurvesGeometry &curves,
+                                              const IndexMask &points_to_copy,
+                                              const Span<int> curve_point_counts,
+                                              CurvesGeometry &dst_curves)
+{
+  const OffsetIndices points_by_curve = curves.points_by_curve();
+  const VArray<int8_t> orders = curves.nurbs_orders();
+  const VArray<bool> cyclic = curves.cyclic();
+
+  IndexMaskMemory memory;
+  const IndexMask custom_knot_curves = curves.nurbs_custom_knot_curves(memory);
+  const IndexMask custom_knot_points = bke::curves::curve_to_point_selection(
+      points_by_curve, custom_knot_curves, memory);
+  const IndexMask custom_knot_points_to_copy = IndexMask::from_intersection(
+      points_to_copy, custom_knot_points, memory);
+
+  int dst_knot_count = 0;
+  custom_knot_curves.foreach_index([&](const int64_t curve) {
+    dst_knot_count += curves::nurbs::knots_num(
+        curve_point_counts[curve], orders[curve], cyclic[curve]);
+  });
+  const OffsetIndices<int> src_knots_by_curve = curves.nurbs_custom_knots_by_curve();
+  const Span<float> src_knots = curves.nurbs_custom_knots();
+
+  Vector<float> new_knots;
+  new_knots.reserve(dst_knot_count);
+
+  curves::foreach_selected_point_ranges_per_curve(
+      custom_knot_points_to_copy,
+      points_by_curve,
+      [&](int curve, IndexRange points, Span<IndexRange> ranges_to_copy) {
+        const IndexRange src_range = src_knots_by_curve[curve];
+        const int order = orders[curve];
+        const int leading_spans = order / 2;
+        const int point_to_knot = -points.start() + src_range.start();
+        const int point_to_span = point_to_knot + leading_spans;
+
+        const int first_knot = ranges_to_copy.first().start() + point_to_knot;
+        new_knots.extend(
+            src_knots.slice(IndexRange::from_begin_size(first_knot, leading_spans + 1)));
+        float last_knot = new_knots.last();
+        for (IndexRange range : ranges_to_copy) {
+          for (const int spans_left_knot : range.shift(point_to_span)) {
+            last_knot += src_knots[spans_left_knot + 1] - src_knots[spans_left_knot];
+            new_knots.append(last_knot);
+          }
+        }
+        const int last_spans_left_knot = ranges_to_copy.last().last() + point_to_span + 1;
+        last_knot += src_knots[last_spans_left_knot + 1] - src_knots[last_spans_left_knot];
+        new_knots.append(last_knot);
+      });
+  dst_curves.nurbs_custom_knots_update_size();
+  dst_curves.nurbs_custom_knots_for_write().copy_from(new_knots);
+}
+
+CurvesGeometry curves_copy_point_selection(const CurvesGeometry &curves,
+                                           const IndexMask &points_to_copy,
+                                           const AttributeFilter &attribute_filter)
+{
+  PRF_scope(ProfileCategory::Core);
   const Array<int> point_to_curve_map = curves.point_to_curve_map();
   Array<int> curve_point_counts(curves.curves_num(), 0);
-  points_to_copy.foreach_index(
+  points_to_copy.foreach_index_optimized<int64_t>(
       [&](const int64_t point_i) { curve_point_counts[point_to_curve_map[point_i]]++; });
 
   IndexMaskMemory memory;
   const IndexMask curves_to_copy = IndexMask::from_predicate(
-      curves.curves_range(), GrainSize(4096), memory, [&](const int64_t i) {
-        return curve_point_counts[i] > 0;
-      });
+      curves.curves_range(), memory, [&](const int64_t i) { return curve_point_counts[i] > 0; });
 
   CurvesGeometry dst_curves(points_to_copy.size(), curves_to_copy.size());
 
@@ -1205,6 +1550,9 @@ CurvesGeometry curves_copy_point_selection(
   threading::parallel_invoke(
       dst_curves.curves_num() > 1024,
       [&]() {
+        if (curves_to_copy.is_empty()) {
+          return;
+        }
         MutableSpan<int> new_curve_offsets = dst_curves.offsets_for_write();
         array_utils::gather(
             curve_point_counts.as_span(), curves_to_copy, new_curve_offsets.drop_back(1));
@@ -1213,17 +1561,21 @@ CurvesGeometry curves_copy_point_selection(
       [&]() {
         gather_attributes(curves.attributes(),
                           AttrDomain::Point,
-                          propagation_info,
-                          {},
+                          AttrDomain::Point,
+                          attribute_filter,
                           points_to_copy,
                           dst_curves.attributes_for_write());
         gather_attributes(curves.attributes(),
                           AttrDomain::Curve,
-                          propagation_info,
-                          {},
+                          AttrDomain::Curve,
+                          attribute_filter,
                           curves_to_copy,
                           dst_curves.attributes_for_write());
       });
+
+  if (curves.nurbs_has_custom_knots()) {
+    copy_point_selection_custom_knots(curves, points_to_copy, curve_point_counts, dst_curves);
+  }
 
   if (dst_curves.curves_num() == curves.curves_num()) {
     dst_curves.runtime->type_counts = curves.runtime->type_counts;
@@ -1236,25 +1588,49 @@ CurvesGeometry curves_copy_point_selection(
 }
 
 void CurvesGeometry::remove_points(const IndexMask &points_to_delete,
-                                   const AnonymousAttributePropagationInfo &propagation_info)
+                                   const AttributeFilter &attribute_filter)
 {
   if (points_to_delete.is_empty()) {
     return;
   }
   if (points_to_delete.size() == this->points_num()) {
-    *this = {};
+    this->resize(0, 0);
+    this->update_curve_types();
     return;
   }
   IndexMaskMemory memory;
   const IndexMask points_to_copy = points_to_delete.complement(this->points_range(), memory);
-  *this = curves_copy_point_selection(*this, points_to_copy, propagation_info);
+  *this = curves_copy_point_selection(*this, points_to_copy, attribute_filter);
 }
 
-CurvesGeometry curves_copy_curve_selection(
-    const CurvesGeometry &curves,
-    const IndexMask &curves_to_copy,
-    const AnonymousAttributePropagationInfo &propagation_info)
+static void copy_curve_selection_custom_knots(const CurvesGeometry &curves,
+                                              const IndexMask &curves_to_copy,
+                                              CurvesGeometry &dst_curves)
 {
+  IndexMaskMemory memory;
+  const IndexMask custom_knot_curves = curves.nurbs_custom_knot_curves(memory);
+  const IndexMask custom_knot_curves_to_copy = IndexMask::from_intersection(
+      curves_to_copy, custom_knot_curves, memory);
+
+  Array<int> dst_knot_offsets_data(custom_knot_curves_to_copy.size() + 1, 0);
+
+  const OffsetIndices<int> src_knots_by_curve = curves.nurbs_custom_knots_by_curve();
+  const OffsetIndices<int> dst_knots_by_curve = offset_indices::gather_selected_offsets(
+      src_knots_by_curve, custom_knot_curves_to_copy, dst_knot_offsets_data);
+
+  dst_curves.nurbs_custom_knots_update_size();
+  array_utils::gather_group_to_group(src_knots_by_curve,
+                                     dst_knots_by_curve,
+                                     custom_knot_curves_to_copy,
+                                     curves.nurbs_custom_knots(),
+                                     dst_curves.nurbs_custom_knots_for_write());
+}
+
+CurvesGeometry curves_copy_curve_selection(const CurvesGeometry &curves,
+                                           const IndexMask &curves_to_copy,
+                                           const AttributeFilter &attribute_filter)
+{
+  PRF_scope(ProfileCategory::Core);
   const OffsetIndices points_by_curve = curves.points_by_curve();
   CurvesGeometry dst_curves(0, curves_to_copy.size());
   const OffsetIndices dst_points_by_curve = offset_indices::gather_selected_offsets(
@@ -1268,35 +1644,52 @@ CurvesGeometry curves_copy_curve_selection(
 
   gather_attributes_group_to_group(src_attributes,
                                    AttrDomain::Point,
-                                   propagation_info,
-                                   {},
+                                   AttrDomain::Point,
+                                   attribute_filter,
                                    points_by_curve,
                                    dst_points_by_curve,
                                    curves_to_copy,
                                    dst_attributes);
 
-  gather_attributes(
-      src_attributes, AttrDomain::Curve, propagation_info, {}, curves_to_copy, dst_attributes);
+  gather_attributes(src_attributes,
+                    AttrDomain::Curve,
+                    AttrDomain::Curve,
+                    attribute_filter,
+                    curves_to_copy,
+                    dst_attributes);
 
-  dst_curves.update_curve_types();
+  if (curves.nurbs_has_custom_knots()) {
+    copy_curve_selection_custom_knots(curves, curves_to_copy, dst_curves);
+  }
+
   dst_curves.remove_attributes_based_on_types();
 
   return dst_curves;
 }
 
 void CurvesGeometry::remove_curves(const IndexMask &curves_to_delete,
-                                   const AnonymousAttributePropagationInfo &propagation_info)
+                                   const AttributeFilter &attribute_filter)
 {
   if (curves_to_delete.is_empty()) {
     return;
   }
   if (curves_to_delete.size() == this->curves_num()) {
-    *this = {};
+    this->resize(0, 0);
+    this->update_curve_types();
     return;
   }
   IndexMaskMemory memory;
   const IndexMask curves_to_copy = curves_to_delete.complement(this->curves_range(), memory);
-  *this = curves_copy_curve_selection(*this, curves_to_copy, propagation_info);
+  *this = curves_copy_curve_selection(*this, curves_to_copy, attribute_filter);
+}
+
+static void reverse_custom_knots(MutableSpan<float> custom_knots)
+{
+  const float last = custom_knots.last();
+  custom_knots.reverse();
+  for (float &knot_value : custom_knots) {
+    knot_value = last - knot_value;
+  }
 }
 
 template<typename T>
@@ -1306,7 +1699,8 @@ static void reverse_curve_point_data(const CurvesGeometry &curves,
 {
   const OffsetIndices points_by_curve = curves.points_by_curve();
   curve_selection.foreach_index(
-      GrainSize(256), [&](const int curve_i) { data.slice(points_by_curve[curve_i]).reverse(); });
+      [&](const int curve_i) { data.slice(points_by_curve[curve_i]).reverse(); },
+      exec_mode::grain_size(256));
 }
 
 template<typename T>
@@ -1316,20 +1710,22 @@ static void reverse_swap_curve_point_data(const CurvesGeometry &curves,
                                           MutableSpan<T> data_b)
 {
   const OffsetIndices points_by_curve = curves.points_by_curve();
-  curve_selection.foreach_index(GrainSize(256), [&](const int curve_i) {
-    const IndexRange points = points_by_curve[curve_i];
-    MutableSpan<T> a = data_a.slice(points);
-    MutableSpan<T> b = data_b.slice(points);
-    for (const int i : IndexRange(points.size() / 2)) {
-      const int end_index = points.size() - 1 - i;
-      std::swap(a[end_index], b[i]);
-      std::swap(b[end_index], a[i]);
-    }
-    if (points.size() % 2) {
-      const int64_t middle_index = points.size() / 2;
-      std::swap(a[middle_index], b[middle_index]);
-    }
-  });
+  curve_selection.foreach_index(
+      [&](const int curve_i) {
+        const IndexRange points = points_by_curve[curve_i];
+        MutableSpan<T> a = data_a.slice(points);
+        MutableSpan<T> b = data_b.slice(points);
+        for (const int i : IndexRange(points.size() / 2)) {
+          const int end_index = points.size() - 1 - i;
+          std::swap(a[end_index], b[i]);
+          std::swap(b[end_index], a[i]);
+        }
+        if (points.size() % 2) {
+          const int64_t middle_index = points.size() / 2;
+          std::swap(a[middle_index], b[middle_index]);
+        }
+      },
+      exec_mode::grain_size(256));
 }
 
 void CurvesGeometry::reverse_curves(const IndexMask &curves_to_reverse)
@@ -1341,25 +1737,40 @@ void CurvesGeometry::reverse_curves(const IndexMask &curves_to_reverse)
 
   MutableAttributeAccessor attributes = this->attributes_for_write();
 
-  attributes.for_all([&](const AttributeIDRef &id, AttributeMetaData meta_data) {
-    if (meta_data.domain != AttrDomain::Point) {
-      return true;
+  attributes.foreach_attribute([&](const AttributeIter &iter) {
+    if (iter.domain != AttrDomain::Point) {
+      return;
     }
-    if (meta_data.data_type == CD_PROP_STRING) {
-      return true;
+    if (iter.data_type == bke::AttrType::String) {
+      return;
     }
-    if (bezier_handle_names.contains(id.name())) {
-      return true;
+    if (iter.storage_type == bke::GList::StorageType::Single) {
+      return;
+    }
+    if (bezier_handle_names.contains(iter.name)) {
+      return;
     }
 
-    GSpanAttributeWriter attribute = attributes.lookup_for_write_span(id);
-    attribute_math::convert_to_static_type(attribute.span.type(), [&](auto dummy) {
-      using T = decltype(dummy);
-      reverse_curve_point_data<T>(*this, curves_to_reverse, attribute.span.typed<T>());
+    GSpanAttributeWriter attribute = attributes.lookup_for_write_span(iter.name);
+    attribute_math::to_static_bytes_type(attribute.span.type(), [&]<typename T>() {
+      reverse_curve_point_data<T>(*this, curves_to_reverse, bytes_type::typed<T>(attribute.span));
     });
     attribute.finish();
-    return true;
+    return;
   });
+
+  if (this->nurbs_has_custom_knots()) {
+    const OffsetIndices custom_knots_by_curve = this->nurbs_custom_knots_by_curve();
+    MutableSpan<float> custom_knots = this->nurbs_custom_knots_for_write();
+    curves_to_reverse.foreach_index(
+        [&](const int64_t curve) {
+          const IndexRange curve_knots = custom_knots_by_curve[curve];
+          if (!custom_knots.is_empty()) {
+            reverse_custom_knots(custom_knots.slice(curve_knots));
+          }
+        },
+        exec_mode::grain_size(256));
+  }
 
   /* In order to maintain the shape of Bezier curves, handle attributes must reverse, but also the
    * values for the left and right must swap. Use a utility to swap and reverse at the same time,
@@ -1401,6 +1812,14 @@ void CurvesGeometry::remove_attributes_based_on_types()
   if (!this->has_curve_with_type({CURVE_TYPE_BEZIER, CURVE_TYPE_CATMULL_ROM, CURVE_TYPE_NURBS})) {
     attributes.remove(ATTR_RESOLUTION);
   }
+}
+
+CurvesGeometry curves_new_no_attributes(int point_num, int curve_num)
+{
+  CurvesGeometry curves(0, curve_num);
+  curves.point_num = point_num;
+  curves.attribute_storage.wrap().remove("position");
+  return curves;
 }
 
 /** \} */
@@ -1461,13 +1880,13 @@ void adapt_curve_domain_point_to_curve_impl(const CurvesGeometry &curves,
 static GVArray adapt_curve_domain_point_to_curve(const CurvesGeometry &curves,
                                                  const GVArray &varray)
 {
+  PRF_scope(ProfileCategory::Default);
   GVArray new_varray;
-  attribute_math::convert_to_static_type(varray.type(), [&](auto dummy) {
-    using T = decltype(dummy);
+  attribute_math::to_static_type(varray.type(), [&]<typename T>() {
     if constexpr (!std::is_void_v<attribute_math::DefaultMixer<T>>) {
       Array<T> values(curves.curves_num());
       adapt_curve_domain_point_to_curve_impl<T>(curves, varray.typed<T>(), values);
-      new_varray = VArray<T>::ForContainer(std::move(values));
+      new_varray = VArray<T>::from_container(std::move(values));
     }
   });
   return new_varray;
@@ -1480,28 +1899,14 @@ static GVArray adapt_curve_domain_point_to_curve(const CurvesGeometry &curves,
  * However, doing that makes the implementation simpler, and this can be optimized in the future if
  * only some values are required.
  */
-template<typename T>
-static void adapt_curve_domain_curve_to_point_impl(const CurvesGeometry &curves,
-                                                   const VArray<T> &old_values,
-                                                   MutableSpan<T> r_values)
-{
-  const OffsetIndices points_by_curve = curves.points_by_curve();
-  for (const int i_curve : IndexRange(curves.curves_num())) {
-    r_values.slice(points_by_curve[i_curve]).fill(old_values[i_curve]);
-  }
-}
-
 static GVArray adapt_curve_domain_curve_to_point(const CurvesGeometry &curves,
                                                  const GVArray &varray)
 {
-  GVArray new_varray;
-  attribute_math::convert_to_static_type(varray.type(), [&](auto dummy) {
-    using T = decltype(dummy);
-    Array<T> values(curves.points_num());
-    adapt_curve_domain_curve_to_point_impl<T>(curves, varray.typed<T>(), values);
-    new_varray = VArray<T>::ForContainer(std::move(values));
-  });
-  return new_varray;
+  PRF_scope(ProfileCategory::Default);
+  GArray<> values(varray.type(), curves.points_num());
+  array_utils::gather_to_groups(
+      curves.points_by_curve(), curves.curves_range(), GVArraySpan(varray), values);
+  return GVArray::from_garray(std::move(values));
 }
 
 GVArray CurvesGeometry::adapt_domain(const GVArray &varray,
@@ -1520,7 +1925,7 @@ GVArray CurvesGeometry::adapt_domain(const GVArray &varray,
   if (varray.is_single()) {
     BUFFER_FOR_CPP_TYPE_VALUE(varray.type(), value);
     varray.get_internal_single(value);
-    return GVArray::ForSingle(varray.type(), this->attributes().domain_size(to), value);
+    return GVArray::from_single(varray.type(), this->attributes().domain_size(to), value);
   }
 
   if (from == AttrDomain::Point && to == AttrDomain::Curve) {
@@ -1534,6 +1939,16 @@ GVArray CurvesGeometry::adapt_domain(const GVArray &varray,
   return {};
 }
 
+AttributeAccessor CurvesGeometry::attributes() const
+{
+  return AttributeAccessor(this, curves::get_attribute_accessor_functions());
+}
+
+MutableAttributeAccessor CurvesGeometry::attributes_for_write()
+{
+  return MutableAttributeAccessor(this, curves::get_attribute_accessor_functions());
+}
+
 /** \} */
 
 /* -------------------------------------------------------------------- */
@@ -1542,31 +1957,107 @@ GVArray CurvesGeometry::adapt_domain(const GVArray &varray,
 
 void CurvesGeometry::blend_read(BlendDataReader &reader)
 {
-  this->runtime = MEM_new<blender::bke::CurvesGeometryRuntime>(__func__);
+  this->runtime = MEM_new<bke::CurvesGeometryRuntime>(__func__);
 
   CustomData_blend_read(&reader, &this->point_data, this->point_num);
-  CustomData_blend_read(&reader, &this->curve_data, this->curve_num);
+  CustomData_blend_read(&reader, &this->curve_data_legacy, this->curve_num);
 
   if (this->curve_offsets) {
     this->runtime->curve_offsets_sharing_info = BLO_read_shared(
         &reader, &this->curve_offsets, [&]() {
-          BLO_read_int32_array(&reader, this->curve_num + 1, &this->curve_offsets);
-          return implicit_sharing::info_for_mem_free(this->curve_offsets);
+          if (!BLO_read_array(&reader, &this->curve_offsets, int64_t(this->curve_num) + 1)) {
+            this->curve_num = 0;
+          }
+          return this->curve_offsets ? implicit_sharing::info_for_mem_free(this->curve_offsets) :
+                                       nullptr;
         });
   }
 
-  BLO_read_list(&reader, &this->vertex_group_names);
+  this->attribute_storage.wrap().blend_read(
+      reader, [&](const AttrDomain domain) { return this->attributes().domain_size(domain); });
+
+  BLO_read_struct_list(&reader, bDeformGroup, &this->vertex_group_names);
+
+  if (this->custom_knot_num) {
+    this->runtime->custom_knots_sharing_info = BLO_read_shared(
+        &reader, &this->custom_knots, [&]() {
+          BLO_read_array_and_validate_size(&reader, &this->custom_knots, &this->custom_knot_num);
+          return this->custom_knots ? implicit_sharing::info_for_mem_free(this->custom_knots) :
+                                      nullptr;
+        });
+  }
+
+  /* Curve types are used as array indices when counting them below. There is always one value per
+   * curve when writing, so a different size means the file is corrupt. */
+  const VArray<int8_t> types = this->curve_types();
+  if (types.size() != this->curve_num) {
+    BLO_read_data_invalidate(&reader, "Invalid curve types");
+    return;
+  }
+
+  /* Out of range values can be written, since the attribute validator used to allow
+   * #CURVE_TYPES_NUM. Replace them so such files can still be loaded. */
+  bool any_invalid = false;
+  if (!curve_types_are_valid(types)) {
+    any_invalid = true;
+    if (this->curve_num > 0) {
+      sanitize_curve_types(this->curve_types_for_write());
+    }
+    else {
+      this->attribute_storage.wrap().remove(ATTR_CURVE_TYPE);
+    }
+  }
+
+  /* Older files store curve types in legacy custom data, converted during versioning. */
+  if (const void *legacy_types = CustomData_get_layer_named(
+          &this->curve_data_legacy, CD_PROP_INT8, ATTR_CURVE_TYPE))
+  {
+    const Span<int8_t> legacy_span(static_cast<const int8_t *>(legacy_types), this->curve_num);
+    if (!curve_types_are_valid(VArray<int8_t>::from_span(legacy_span))) {
+      any_invalid = true;
+      void *legacy_types_for_write = CustomData_get_layer_named_for_write(
+          &this->curve_data_legacy, CD_PROP_INT8, ATTR_CURVE_TYPE, this->curve_num);
+      sanitize_curve_types({static_cast<int8_t *>(legacy_types_for_write), this->curve_num});
+    }
+  }
+
+  if (any_invalid) {
+    BLO_reportf_wrap(
+        BLO_read_data_reports(&reader), RPT_ERROR, "%s", RPT_("Invalid curve type identifiers"));
+  }
 
   /* Recalculate curve type count cache that isn't saved in files. */
   this->update_curve_types();
 }
 
-CurvesGeometry::BlendWriteData CurvesGeometry::blend_write_prepare()
+CurvesGeometry::BlendWriteData::BlendWriteData(BlendWriter *writer, ResourceScope &scope)
+    : scope(scope),
+      point_layers(scope.construct<Vector<CustomDataLayer, 16>>()),
+      curve_layers(scope.construct<Vector<CustomDataLayer, 16>>()),
+      attribute_data(writer, scope)
 {
-  CurvesGeometry::BlendWriteData write_data;
+}
+
+void CurvesGeometry::blend_write_prepare(CurvesGeometry::BlendWriteData &write_data,
+                                         const bool use_5_0_compatibility)
+{
+  CustomData_reset(&this->curve_data_legacy);
+  attribute_storage_blend_write_prepare(
+      this->attribute_storage.wrap(),
+      use_5_0_compatibility,
+      [&](const AttrDomain domain) { return this->attributes().domain_size(domain); },
+      write_data.attribute_data);
   CustomData_blend_write_prepare(this->point_data, write_data.point_layers);
-  CustomData_blend_write_prepare(this->curve_data, write_data.curve_layers);
-  return write_data;
+  if (write_data.attribute_data.attributes.is_empty()) {
+    this->attribute_storage.dna_attributes = nullptr;
+    this->attribute_storage.dna_attributes_num = 0;
+  }
+  else {
+    this->attribute_storage.dna_attributes = write_data.attribute_data.attributes.data();
+    this->attribute_storage.dna_attributes_num = write_data.attribute_data.attributes.size();
+  }
+
+  write_data.attribute_data.writer->generated_pointer_tag(this->attribute_storage.dna_attributes);
 }
 
 void CurvesGeometry::blend_write(BlendWriter &writer,
@@ -1575,19 +2066,25 @@ void CurvesGeometry::blend_write(BlendWriter &writer,
 {
   CustomData_blend_write(
       &writer, &this->point_data, write_data.point_layers, this->point_num, CD_MASK_ALL, &id);
-  CustomData_blend_write(
-      &writer, &this->curve_data, write_data.curve_layers, this->curve_num, CD_MASK_ALL, &id);
+  this->attribute_storage.wrap().blend_write(writer, write_data.attribute_data);
 
   if (this->curve_offsets) {
-    BLO_write_shared(
-        &writer,
+    writer.write_shared(
         this->curve_offsets,
         sizeof(int) * (this->curve_num + 1),
         this->runtime->curve_offsets_sharing_info,
-        [&]() { BLO_write_int32_array(&writer, this->curve_num + 1, this->curve_offsets); });
+        [&]() { writer.write_int32_array(this->curve_num + 1, this->curve_offsets); });
   }
 
   BKE_defbase_blend_write(&writer, &this->vertex_group_names);
+
+  if (this->custom_knot_num) {
+    writer.write_shared(
+        this->custom_knots,
+        sizeof(float) * this->custom_knot_num,
+        this->runtime->custom_knots_sharing_info,
+        [&]() { writer.write_float_array(this->custom_knot_num, this->custom_knots); });
+  }
 }
 
 /** \} */

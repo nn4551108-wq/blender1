@@ -7,6 +7,7 @@
  */
 
 #include <limits>
+#include <map>
 
 #include "GHOST_EventDragnDrop.hh"
 #include "GHOST_EventTrackpad.hh"
@@ -31,7 +32,6 @@
 #include "IMB_imbuf.hh"
 #include "IMB_imbuf_types.hh"
 
-#include "GHOST_DisplayManagerWin32.hh"
 #include "GHOST_EventButton.hh"
 #include "GHOST_EventCursor.hh"
 #include "GHOST_EventKey.hh"
@@ -102,6 +102,33 @@
 
 static bool isStartedFromCommandPrompt();
 
+/**
+ * SpaceMouse devices ship with an internal identifier number for each long press event.
+ * These values can be found in `<3DxWare installation path>/3DxWinCore/Cfg/Base.xml`.
+ * For input processing purposes these identifiers have to be mapped to particular button events.
+ */
+static const std::map<uint16_t, GHOST_NDOF_ButtonT> longButtonHIDsToGHOST_NDOFButtons = {
+    {3, GHOST_NDOF_BUTTON_BOTTOM},
+    {5, GHOST_NDOF_BUTTON_LEFT},
+    {6, GHOST_NDOF_BUTTON_BACK},
+    {9, GHOST_NDOF_BUTTON_ROLL_CCW},
+    {11, GHOST_NDOF_BUTTON_ISO2},
+    {32, GHOST_NDOF_BUTTON_SPIN_CCW},
+    {34, GHOST_NDOF_BUTTON_TILT_CCW},
+    {103, GHOST_NDOF_BUTTON_SAVE_V1},
+    {104, GHOST_NDOF_BUTTON_SAVE_V2},
+    {105, GHOST_NDOF_BUTTON_SAVE_V3},
+};
+
+static GHOST_NDOF_ButtonT translateLongButtonToNDOFButton(uint16_t longKey)
+{
+  const auto iter = longButtonHIDsToGHOST_NDOFButtons.find(longKey);
+  if (iter == longButtonHIDsToGHOST_NDOFButtons.end()) {
+    return static_cast<GHOST_NDOF_ButtonT>(longKey);
+  }
+  return iter->second;
+}
+
 static void initRawInput()
 {
 #ifdef WITH_INPUT_NDOF
@@ -135,13 +162,9 @@ static void initRawInput()
 
 typedef BOOL(API *GHOST_WIN32_EnableNonClientDpiScaling)(HWND);
 
-GHOST_SystemWin32::GHOST_SystemWin32() : m_hasPerformanceCounter(false), m_freq(0)
+GHOST_SystemWin32::GHOST_SystemWin32() : has_performance_counter_(false), freq_(0)
 {
-  m_displayManager = new GHOST_DisplayManagerWin32();
-  GHOST_ASSERT(m_displayManager, "GHOST_SystemWin32::GHOST_SystemWin32(): m_displayManager==0\n");
-  m_displayManager->initialize();
-
-  m_consoleStatus = true;
+  console_status_ = true;
 
   /* Tell Windows we are per monitor DPI aware. This disables the default
    * blurry scaling and enables WM_DPICHANGED to allow us to draw at proper DPI. */
@@ -160,7 +183,7 @@ GHOST_SystemWin32::GHOST_SystemWin32() : m_hasPerformanceCounter(false), m_freq(
   OleInitialize(0);
 
 #ifdef WITH_INPUT_NDOF
-  m_ndofManager = new GHOST_NDOFManagerWin32(*this);
+  ndof_manager_ = new GHOST_NDOFManagerWin32(*this);
 #endif
 }
 
@@ -172,6 +195,10 @@ GHOST_SystemWin32::~GHOST_SystemWin32()
   if (isStartedFromCommandPrompt()) {
     setConsoleWindowState(GHOST_kConsoleWindowStateShow);
   }
+
+  /* We must call exit from here, since by the time ~GHOST_System calls it, the GHOST_SystemWin32
+   * override is no longer reachable.   */
+  exit();
 }
 
 uint64_t GHOST_SystemWin32::performanceCounterToMillis(__int64 perf_ticks) const
@@ -179,14 +206,14 @@ uint64_t GHOST_SystemWin32::performanceCounterToMillis(__int64 perf_ticks) const
   /* Calculate the time passed since system initialization. */
   __int64 delta = perf_ticks * 1000;
 
-  uint64_t t = uint64_t(delta / m_freq);
+  uint64_t t = uint64_t(delta / freq_);
   return t;
 }
 
 uint64_t GHOST_SystemWin32::getMilliSeconds() const
 {
   /* Hardware does not support high resolution timers. We will use GetTickCount instead then. */
-  if (!m_hasPerformanceCounter) {
+  if (!has_performance_counter_) {
     return ::GetTickCount64();
   }
 
@@ -218,10 +245,7 @@ static uint64_t getMessageTime(GHOST_SystemWin32 *system)
 
 uint8_t GHOST_SystemWin32::getNumDisplays() const
 {
-  GHOST_ASSERT(m_displayManager, "GHOST_SystemWin32::getNumDisplays(): m_displayManager==0\n");
-  uint8_t numDisplays;
-  m_displayManager->getNumDisplays(numDisplays);
-  return numDisplays;
+  return ::GetSystemMetrics(SM_CMONITORS);
 }
 
 void GHOST_SystemWin32::getMainDisplayDimensions(uint32_t &width, uint32_t &height) const
@@ -242,30 +266,29 @@ GHOST_IWindow *GHOST_SystemWin32::createWindow(const char *title,
                                                uint32_t width,
                                                uint32_t height,
                                                GHOST_TWindowState state,
-                                               GHOST_GPUSettings gpuSettings,
+                                               GHOST_GPUSettings gpu_settings,
                                                const bool /*exclusive*/,
                                                const bool is_dialog,
-                                               const GHOST_IWindow *parentWindow)
+                                               const GHOST_IWindow *parent_window)
 {
-  GHOST_WindowWin32 *window = new GHOST_WindowWin32(
-      this,
-      title,
-      left,
-      top,
-      width,
-      height,
-      state,
-      gpuSettings.context_type,
-      ((gpuSettings.flags & GHOST_gpuStereoVisual) != 0),
-      false,
-      (GHOST_WindowWin32 *)parentWindow,
-      ((gpuSettings.flags & GHOST_gpuDebugContext) != 0),
-      is_dialog);
+  const GHOST_ContextParams context_params = GHOST_CONTEXT_PARAMS_FROM_GPU_SETTINGS(gpu_settings);
+  GHOST_WindowWin32 *window = new GHOST_WindowWin32(this,
+                                                    title,
+                                                    left,
+                                                    top,
+                                                    width,
+                                                    height,
+                                                    state,
+                                                    gpu_settings.context_type,
+                                                    context_params,
+                                                    (GHOST_WindowWin32 *)parent_window,
+                                                    is_dialog,
+                                                    gpu_settings.preferred_device);
 
   if (window->getValid()) {
     /* Store the pointer to the window */
-    m_windowManager->addWindow(window);
-    m_windowManager->setActiveWindow(window);
+    window_manager_->addWindow(window);
+    window_manager_->setActiveWindow(window);
   }
   else {
     GHOST_PRINT("GHOST_SystemWin32::createWindow(): window invalid\n");
@@ -281,14 +304,16 @@ GHOST_IWindow *GHOST_SystemWin32::createWindow(const char *title,
  * Never explicitly delete the window, use #disposeContext() instead.
  * \return The new context (or 0 if creation failed).
  */
-GHOST_IContext *GHOST_SystemWin32::createOffscreenContext(GHOST_GPUSettings gpuSettings)
+GHOST_IContext *GHOST_SystemWin32::createOffscreenContext(GHOST_GPUSettings gpu_settings)
 {
-  const bool debug_context = (gpuSettings.flags & GHOST_gpuDebugContext) != 0;
+  const GHOST_ContextParams context_params_offscreen =
+      GHOST_CONTEXT_PARAMS_FROM_GPU_SETTINGS_OFFSCREEN(gpu_settings);
 
-  switch (gpuSettings.context_type) {
+  switch (gpu_settings.context_type) {
 #ifdef WITH_VULKAN_BACKEND
     case GHOST_kDrawingContextTypeVulkan: {
-      GHOST_Context *context = new GHOST_ContextVK(false, (HWND)0, 1, 2, debug_context);
+      GHOST_Context *context = new GHOST_ContextVK(
+          context_params_offscreen, (HWND)0, 1, 1, gpu_settings.preferred_device);
       if (context->initializeDrawingContext()) {
         return context;
       }
@@ -300,33 +325,19 @@ GHOST_IContext *GHOST_SystemWin32::createOffscreenContext(GHOST_GPUSettings gpuS
 #ifdef WITH_OPENGL_BACKEND
     case GHOST_kDrawingContextTypeOpenGL: {
 
-      /* OpenGL needs a dummy window to create a context on windows. */
-      HWND wnd = CreateWindowA("STATIC",
-                               "BlenderGLEW",
-                               WS_OVERLAPPEDWINDOW | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
-                               0,
-                               0,
-                               64,
-                               64,
-                               nullptr,
-                               nullptr,
-                               GetModuleHandle(nullptr),
-                               nullptr);
-
-      HDC mHDC = GetDC(wnd);
-      HDC prev_hdc = wglGetCurrentDC();
       HGLRC prev_context = wglGetCurrentContext();
+      HDC prev_hdc = wglGetCurrentDC();
 
       for (int minor = 6; minor >= 3; --minor) {
-        GHOST_Context *context = new GHOST_ContextWGL(
-            false,
+        GHOST_ContextWGL *context = new GHOST_ContextWGL(
+            context_params_offscreen,
             true,
-            wnd,
-            mHDC,
+            nullptr,
+            nullptr,
             WGL_CONTEXT_CORE_PROFILE_BIT_ARB,
             4,
             minor,
-            (debug_context ? WGL_CONTEXT_DEBUG_BIT_ARB : 0),
+            (context_params_offscreen.is_debug ? WGL_CONTEXT_DEBUG_BIT_ARB : 0),
             GHOST_OPENGL_WGL_RESET_NOTIFICATION_STRATEGY);
 
         if (context->initializeDrawingContext()) {
@@ -364,6 +375,8 @@ GHOST_TSuccess GHOST_SystemWin32::disposeContext(GHOST_IContext *context)
  */
 GHOST_ContextD3D *GHOST_SystemWin32::createOffscreenContextD3D()
 {
+  /* NOTE: the `gpu_settings` could be passed in here, as it is with similar functions. */
+  const GHOST_ContextParams context_params_offscreen = GHOST_CONTEXT_PARAMS_NONE;
   HWND wnd = CreateWindowA("STATIC",
                            "Blender XR",
                            WS_OVERLAPPEDWINDOW | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
@@ -376,7 +389,7 @@ GHOST_ContextD3D *GHOST_SystemWin32::createOffscreenContextD3D()
                            GetModuleHandle(nullptr),
                            nullptr);
 
-  GHOST_ContextD3D *context = new GHOST_ContextD3D(false, wnd);
+  GHOST_ContextD3D *context = new GHOST_ContextD3D(context_params_offscreen, wnd);
   if (context->initializeDrawingContext()) {
     return context;
   }
@@ -437,7 +450,7 @@ bool GHOST_SystemWin32::processEvents(bool waitForEvent)
     /* `PeekMessage` above is allowed to dispatch messages to the `wndproc` without us
      * noticing, so we need to check the event manager here to see if there are
      * events waiting in the queue. */
-    hasEventHandled |= this->m_eventManager->getNumEvents() > 0;
+    hasEventHandled |= this->event_manager_->getNumEvents() > 0;
 
   } while (waitForEvent && !hasEventHandled);
 
@@ -488,6 +501,40 @@ GHOST_TSuccess GHOST_SystemWin32::getPixelAtCursor(float r_color[3]) const
   return GHOST_kSuccess;
 }
 
+uint32_t GHOST_SystemWin32::getCursorPreferredLogicalSize() const
+{
+  int size = -1;
+
+  HKEY hKey;
+  if (RegOpenKeyEx(HKEY_CURRENT_USER, "Control Panel\\Cursors", 0, KEY_READ, &hKey) ==
+      ERROR_SUCCESS)
+  {
+    DWORD cursorSizeSetting;
+    DWORD setting_size = sizeof(cursorSizeSetting);
+    if (RegQueryValueEx(hKey,
+                        "CursorBaseSize",
+                        nullptr,
+                        nullptr,
+                        reinterpret_cast<BYTE *>(&cursorSizeSetting),
+                        &setting_size) == ERROR_SUCCESS &&
+        setting_size == sizeof(cursorSizeSetting))
+    {
+      size = cursorSizeSetting;
+    }
+    RegCloseKey(hKey);
+  }
+
+  if (size == -1) {
+    size = GetSystemMetrics(SM_CXCURSOR);
+  }
+
+  /* Default size is 32 even though the cursor is smaller than this. Scale
+   * so that 32 returns 21 to better match our size to OS-supplied cursors. */
+  size = int(roundf(float(size) * 0.65f));
+
+  return size;
+}
+
 GHOST_IWindow *GHOST_SystemWin32::getWindowUnderCursor(int32_t /*x*/, int32_t /*y*/)
 {
   /* Get cursor position from the OS. Do not use the supplied positions as those
@@ -502,7 +549,7 @@ GHOST_IWindow *GHOST_SystemWin32::getWindowUnderCursor(int32_t /*x*/, int32_t /*
     return nullptr;
   }
 
-  return m_windowManager->getWindowAssociatedWithOSWindow((const void *)win);
+  return window_manager_->getWindowAssociatedWithOSWindow((const void *)win);
 }
 
 GHOST_TSuccess GHOST_SystemWin32::getModifierKeys(GHOST_ModifierKeys &keys) const
@@ -553,10 +600,19 @@ GHOST_TSuccess GHOST_SystemWin32::getButtons(GHOST_Buttons &buttons) const
 
 GHOST_TCapabilityFlag GHOST_SystemWin32::getCapabilities() const
 {
-  return GHOST_TCapabilityFlag(GHOST_CAPABILITY_FLAG_ALL &
-                               ~(
-                                   /* WIN32 has no support for a primary selection clipboard. */
-                                   GHOST_kCapabilityPrimaryClipboard));
+  return GHOST_TCapabilityFlag(
+      GHOST_CAPABILITY_FLAG_ALL &
+      /* NOTE: order the following flags as they they're declared in the source. */
+      ~(
+          /* WIN32 has no support for a primary selection clipboard. */
+          GHOST_kCapabilityClipboardPrimary |
+          /* WIN32 doesn't define a Hyper modifier key,
+           * it's possible another modifier could be optionally used in it's place. */
+          GHOST_kCapabilityKeyboardHyperKey |
+          /* No support yet for cursors generated on demand. */
+          GHOST_kCapabilityCursorGenerator |
+          /* No support for window path meta-data. */
+          GHOST_kCapabilityWindowPath));
 }
 
 GHOST_TSuccess GHOST_SystemWin32::init()
@@ -569,7 +625,7 @@ GHOST_TSuccess GHOST_SystemWin32::init()
   initRawInput();
 
   /* Determine whether this system has a high frequency performance counter. */
-  m_hasPerformanceCounter = ::QueryPerformanceFrequency((LARGE_INTEGER *)&m_freq) == TRUE;
+  has_performance_counter_ = ::QueryPerformanceFrequency((LARGE_INTEGER *)&freq_) == TRUE;
 
   if (success) {
     WNDCLASSW wc = {0};
@@ -584,11 +640,7 @@ GHOST_TSuccess GHOST_SystemWin32::init()
       ::LoadIcon(nullptr, IDI_APPLICATION);
     }
     wc.hCursor = ::LoadCursor(0, IDC_ARROW);
-    wc.hbrBackground =
-#ifdef INW32_COMPISITING
-        (HBRUSH)CreateSolidBrush
-#endif
-        (0x00000000);
+    wc.hbrBackground = (HBRUSH)GetStockObject(DKGRAY_BRUSH);
     wc.lpszMenuName = 0;
     wc.lpszClassName = L"GHOST_WindowClass";
 
@@ -603,7 +655,10 @@ GHOST_TSuccess GHOST_SystemWin32::init()
 
 GHOST_TSuccess GHOST_SystemWin32::exit()
 {
-  return GHOST_System::exit();
+  GHOST_TSuccess success = GHOST_System::exit();
+  /* All windows created with the specified class must be destroyed before unregistering it. */
+  ::UnregisterClassW(L"GHOST_WindowClass", ::GetModuleHandle(0));
+  return success;
 }
 
 GHOST_TKey GHOST_SystemWin32::hardKey(RAWINPUT const &raw, bool *r_key_down)
@@ -656,7 +711,7 @@ GHOST_TKey GHOST_SystemWin32::processSpecialKey(short vKey, short /*scanCode*/) 
         key = GHOST_kKeyQuote;
       }
       else if (vKey == VK_OEM_8) {
-        if (PRIMARYLANGID(m_langId) == LANG_FRENCH) {
+        if (PRIMARYLANGID(lang_id_) == LANG_FRENCH) {
           /* OEM key; used purely for shortcuts. */
           key = GHOST_kKeyF13;
         }
@@ -861,9 +916,9 @@ GHOST_TKey GHOST_SystemWin32::convertKey(short vKey, short scanCode, short exten
   return key;
 }
 
-GHOST_EventButton *GHOST_SystemWin32::processButtonEvent(GHOST_TEventType type,
-                                                         GHOST_WindowWin32 *window,
-                                                         GHOST_TButton mask)
+std::unique_ptr<GHOST_EventButton> GHOST_SystemWin32::processButtonEvent(GHOST_TEventType type,
+                                                                         GHOST_WindowWin32 *window,
+                                                                         GHOST_TButton mask)
 {
   GHOST_SystemWin32 *system = (GHOST_SystemWin32 *)getSystem();
 
@@ -876,8 +931,8 @@ GHOST_EventButton *GHOST_SystemWin32::processButtonEvent(GHOST_TEventType type,
     DWORD msgPos = ::GetMessagePos();
     int msgPosX = GET_X_LPARAM(msgPos);
     int msgPosY = GET_Y_LPARAM(msgPos);
-    system->pushEvent(
-        new GHOST_EventCursor(event_ms, GHOST_kEventCursorMove, window, msgPosX, msgPosY, td));
+    system->pushEvent(std::make_unique<GHOST_EventCursor>(
+        event_ms, GHOST_kEventCursorMove, window, msgPosX, msgPosY, td));
 
     if (type == GHOST_kEventButtonDown) {
       WINTAB_PRINTF("HWND %p OS button down\n", window->getHWND());
@@ -888,7 +943,7 @@ GHOST_EventButton *GHOST_SystemWin32::processButtonEvent(GHOST_TEventType type,
   }
 
   window->updateMouseCapture(type == GHOST_kEventButtonDown ? MousePressed : MouseReleased);
-  return new GHOST_EventButton(event_ms, type, window, mask, td);
+  return std::make_unique<GHOST_EventButton>(event_ms, type, window, mask, td);
 }
 
 void GHOST_SystemWin32::processWintabEvent(GHOST_WindowWin32 *window)
@@ -921,7 +976,7 @@ void GHOST_SystemWin32::processWintabEvent(GHOST_WindowWin32 *window)
         }
 
         wt->mapWintabToSysCoordinates(info.x, info.y, info.x, info.y);
-        system->pushEvent(new GHOST_EventCursor(
+        system->pushEvent(std::make_unique<GHOST_EventCursor>(
             info.time, GHOST_kEventCursorMove, window, info.x, info.y, info.tabletData));
 
         break;
@@ -967,12 +1022,12 @@ void GHOST_SystemWin32::processWintabEvent(GHOST_WindowWin32 *window)
           /* Move cursor to button location, to prevent incorrect cursor position when
            * transitioning from unsynchronized Win32 to Wintab cursor control. */
           wt->mapWintabToSysCoordinates(info.x, info.y, info.x, info.y);
-          system->pushEvent(new GHOST_EventCursor(
+          system->pushEvent(std::make_unique<GHOST_EventCursor>(
               info.time, GHOST_kEventCursorMove, window, info.x, info.y, info.tabletData));
 
           window->updateMouseCapture(MousePressed);
-          system->pushEvent(
-              new GHOST_EventButton(info.time, info.type, window, info.button, info.tabletData));
+          system->pushEvent(std::make_unique<GHOST_EventButton>(
+              info.time, info.type, window, info.button, info.tabletData));
 
           mouseMoveHandled = true;
         }
@@ -1013,8 +1068,8 @@ void GHOST_SystemWin32::processWintabEvent(GHOST_WindowWin32 *window)
 
           WINTAB_PRINTF(" ... associated to system button\n");
           window->updateMouseCapture(MouseReleased);
-          system->pushEvent(
-              new GHOST_EventButton(info.time, info.type, window, info.button, info.tabletData));
+          system->pushEvent(std::make_unique<GHOST_EventButton>(
+              info.time, info.type, window, info.button, info.tabletData));
         }
         else {
           WINTAB_PRINTF(" ... but no system button\n");
@@ -1033,8 +1088,8 @@ void GHOST_SystemWin32::processWintabEvent(GHOST_WindowWin32 *window)
     int y = GET_Y_LPARAM(pos);
     GHOST_TabletData td = wt->getLastTabletData();
 
-    system->pushEvent(
-        new GHOST_EventCursor(getMessageTime(system), GHOST_kEventCursorMove, window, x, y, td));
+    system->pushEvent(std::make_unique<GHOST_EventCursor>(
+        getMessageTime(system), GHOST_kEventCursorMove, window, x, y, td));
   }
 }
 
@@ -1059,12 +1114,12 @@ void GHOST_SystemWin32::processPointerEvent(
       /* Coalesced pointer events are reverse chronological order, reorder chronologically.
        * Only contiguous move events are coalesced. */
       for (uint32_t i = pointerInfo.size(); i-- > 0;) {
-        system->pushEvent(new GHOST_EventCursor(pointerInfo[i].time,
-                                                GHOST_kEventCursorMove,
-                                                window,
-                                                pointerInfo[i].pixelLocation.x,
-                                                pointerInfo[i].pixelLocation.y,
-                                                pointerInfo[i].tabletData));
+        system->pushEvent(std::make_unique<GHOST_EventCursor>(pointerInfo[i].time,
+                                                              GHOST_kEventCursorMove,
+                                                              window,
+                                                              pointerInfo[i].pixelLocation.x,
+                                                              pointerInfo[i].pixelLocation.y,
+                                                              pointerInfo[i].tabletData));
       }
 
       /* Leave event unhandled so that system cursor is moved. */
@@ -1073,17 +1128,17 @@ void GHOST_SystemWin32::processPointerEvent(
     }
     case WM_POINTERDOWN: {
       /* Move cursor to point of contact because GHOST_EventButton does not include position. */
-      system->pushEvent(new GHOST_EventCursor(pointerInfo[0].time,
-                                              GHOST_kEventCursorMove,
-                                              window,
-                                              pointerInfo[0].pixelLocation.x,
-                                              pointerInfo[0].pixelLocation.y,
-                                              pointerInfo[0].tabletData));
-      system->pushEvent(new GHOST_EventButton(pointerInfo[0].time,
-                                              GHOST_kEventButtonDown,
-                                              window,
-                                              pointerInfo[0].buttonMask,
-                                              pointerInfo[0].tabletData));
+      system->pushEvent(std::make_unique<GHOST_EventCursor>(pointerInfo[0].time,
+                                                            GHOST_kEventCursorMove,
+                                                            window,
+                                                            pointerInfo[0].pixelLocation.x,
+                                                            pointerInfo[0].pixelLocation.y,
+                                                            pointerInfo[0].tabletData));
+      system->pushEvent(std::make_unique<GHOST_EventButton>(pointerInfo[0].time,
+                                                            GHOST_kEventButtonDown,
+                                                            window,
+                                                            pointerInfo[0].buttonMask,
+                                                            pointerInfo[0].tabletData));
       window->updateMouseCapture(MousePressed);
 
       /* Mark event handled so that mouse button events are not generated. */
@@ -1092,11 +1147,11 @@ void GHOST_SystemWin32::processPointerEvent(
       break;
     }
     case WM_POINTERUP: {
-      system->pushEvent(new GHOST_EventButton(pointerInfo[0].time,
-                                              GHOST_kEventButtonUp,
-                                              window,
-                                              pointerInfo[0].buttonMask,
-                                              pointerInfo[0].tabletData));
+      system->pushEvent(std::make_unique<GHOST_EventButton>(pointerInfo[0].time,
+                                                            GHOST_kEventButtonUp,
+                                                            window,
+                                                            pointerInfo[0].buttonMask,
+                                                            pointerInfo[0].tabletData));
       window->updateMouseCapture(MouseReleased);
 
       /* Mark event handled so that mouse button events are not generated. */
@@ -1110,8 +1165,8 @@ void GHOST_SystemWin32::processPointerEvent(
   }
 }
 
-GHOST_EventCursor *GHOST_SystemWin32::processCursorEvent(GHOST_WindowWin32 *window,
-                                                         const int32_t screen_co[2])
+std::unique_ptr<GHOST_EventCursor> GHOST_SystemWin32::processCursorEvent(
+    GHOST_WindowWin32 *window, const int32_t screen_co[2])
 {
   GHOST_SystemWin32 *system = (GHOST_SystemWin32 *)getSystem();
 
@@ -1188,21 +1243,21 @@ GHOST_EventCursor *GHOST_SystemWin32::processCursorEvent(GHOST_WindowWin32 *wind
     y_screen += y_accum;
   }
 
-  return new GHOST_EventCursor(getMessageTime(system),
-                               GHOST_kEventCursorMove,
-                               window,
-                               x_screen,
-                               y_screen,
-                               GHOST_TABLET_DATA_NONE);
+  return std::make_unique<GHOST_EventCursor>(getMessageTime(system),
+                                             GHOST_kEventCursorMove,
+                                             window,
+                                             x_screen,
+                                             y_screen,
+                                             GHOST_TABLET_DATA_NONE);
 }
 
-void GHOST_SystemWin32::processWheelEvent(GHOST_WindowWin32 *window,
-                                          WPARAM wParam,
-                                          LPARAM /*lParam*/)
+void GHOST_SystemWin32::processWheelEventVertical(GHOST_WindowWin32 *window,
+                                                  WPARAM wParam,
+                                                  LPARAM /*lParam*/)
 {
   GHOST_SystemWin32 *system = (GHOST_SystemWin32 *)getSystem();
 
-  int acc = system->m_wheelDeltaAccum;
+  int acc = system->wheel_delta_accum_vertical_;
   int delta = GET_WHEEL_DELTA_WPARAM(wParam);
 
   if (acc * delta < 0) {
@@ -1214,19 +1269,60 @@ void GHOST_SystemWin32::processWheelEvent(GHOST_WindowWin32 *window,
   acc = abs(acc);
 
   while (acc >= WHEEL_DELTA) {
-    system->pushEvent(new GHOST_EventWheel(getMessageTime(system), window, direction));
+    system->pushEvent(std::make_unique<GHOST_EventWheel>(
+        getMessageTime(system), window, GHOST_kEventWheelAxisVertical, direction));
     acc -= WHEEL_DELTA;
   }
-  system->m_wheelDeltaAccum = acc * direction;
+  system->wheel_delta_accum_vertical_ = acc * direction;
 }
 
-GHOST_EventKey *GHOST_SystemWin32::processKeyEvent(GHOST_WindowWin32 *window, RAWINPUT const &raw)
+/** This is almost the same as #processWheelEventVertical. */
+void GHOST_SystemWin32::processWheelEventHorizontal(GHOST_WindowWin32 *window,
+                                                    WPARAM wParam,
+                                                    LPARAM /*lParam*/)
+{
+  GHOST_SystemWin32 *system = (GHOST_SystemWin32 *)getSystem();
+
+  int acc = system->wheel_delta_accum_horizontal_;
+  int delta = GET_WHEEL_DELTA_WPARAM(wParam);
+
+  if (acc * delta < 0) {
+    /* Scroll direction reversed. */
+    acc = 0;
+  }
+  acc += delta;
+  int direction = (acc >= 0) ? 1 : -1;
+  acc = abs(acc);
+
+  while (acc >= WHEEL_DELTA) {
+    system->pushEvent(std::make_unique<GHOST_EventWheel>(
+        getMessageTime(system), window, GHOST_kEventWheelAxisHorizontal, direction));
+    acc -= WHEEL_DELTA;
+  }
+  system->wheel_delta_accum_horizontal_ = acc * direction;
+}
+
+std::unique_ptr<GHOST_EventKey> GHOST_SystemWin32::processKeyEvent(GHOST_WindowWin32 *window,
+                                                                   RAWINPUT const &raw)
 {
   const char vk = raw.data.keyboard.VKey;
   bool key_down = false;
   GHOST_SystemWin32 *system = (GHOST_SystemWin32 *)getSystem();
   GHOST_TKey key = system->hardKey(raw, &key_down);
-  GHOST_EventKey *event;
+  std::unique_ptr<GHOST_EventKey> event;
+
+  /* Scan code (device-dependent identifier for the key on the keyboard) for the Alt key.
+   * https://learn.microsoft.com/en-us/windows/win32/inputdev/about-keyboard-input#scan-codes */
+  constexpr USHORT ALTGR_MAKE_CODE = 0x38;
+
+  /* If the keyboard layout includes AltGr and the virtual key is Control, yet the
+   * scan-code is actually for Right Alt (ALTGR_MAKE_CODE scan code with E0 prefix).
+   * Ignore these, so treating AltGR as regular Alt. #68256 */
+  if (system->has_alt_gr_ && vk == VK_CONTROL && raw.data.keyboard.MakeCode == ALTGR_MAKE_CODE &&
+      (raw.data.keyboard.Flags & RI_KEY_E0))
+  {
+    return nullptr;
+  }
 
   /* NOTE(@ideasman42): key repeat in WIN32 also applies to modifier-keys.
    * Check for this case and filter out modifier-repeat.
@@ -1244,15 +1340,16 @@ GHOST_EventKey *GHOST_SystemWin32::processKeyEvent(GHOST_WindowWin32 *window, RA
     }
   }
 
-  /* We used to check `if (key != GHOST_kKeyUnknown)`, but since the message
-   * values `WM_SYSKEYUP`, `WM_KEYUP` and `WM_CHAR` are ignored, we capture
-   * those events here as well. */
+  /* We used to check `if (key != GHOST_kKeyUnknown)`, however,
+   * given the message values `WM_SYSKEYUP`, `WM_KEYUP` and `WM_CHAR` are ignored,
+   * we capture those events here as well. */
   if (!is_repeated_modifier) {
-    char utf8_char[6] = {0};
+    char utf8_char[sizeof(GHOST_TEventKeyData::utf8_buf)] = {0};
     BYTE state[256];
     const BOOL has_state = GetKeyboardState((PBYTE)state);
     const bool ctrl_pressed = has_state && state[VK_CONTROL] & 0x80;
     const bool alt_pressed = has_state && state[VK_MENU] & 0x80;
+    const bool win_pressed = has_state && (state[VK_LWIN] | state[VK_RWIN]) & 0x80;
 
     /* We can be here with !key_down if processing dead keys (diacritics). See #103119. */
 
@@ -1260,20 +1357,26 @@ GHOST_EventKey *GHOST_SystemWin32::processKeyEvent(GHOST_WindowWin32 *window, RA
     if (ctrl_pressed && !alt_pressed) {
       /* Pass. */
     }
+    else if (win_pressed) {
+      /* Pass. No text if either Win key is pressed. #79702. */
+    }
     /* Don't call #ToUnicodeEx on dead keys as it clears the buffer and so won't allow diacritical
-     * composition. XXX: we are not checking return of MapVirtualKeyW for high bit set, which is
+     * composition. XXX: we are not checking return of #MapVirtualKeyW for high bit set, which is
      * what is supposed to indicate dead keys. But this is working now so approach cautiously. */
     else if (MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) != 0) {
       wchar_t utf16[3] = {0};
       int r;
-      /* TODO: #ToUnicodeEx can respond with up to 4 utf16 chars (only 2 here).
-       * Could be up to 24 utf8 bytes. */
+      /* TODO: #ToUnicodeEx can respond with up to 4 UTF16 chars (only 2 here).
+       * Could be up to 12 UTF8 bytes. */
       if ((r = ToUnicodeEx(
-               vk, raw.data.keyboard.MakeCode, state, utf16, 2, 0, system->m_keylayout)))
+               vk, raw.data.keyboard.MakeCode, state, utf16, 2, 0, system->keylayout_)))
       {
         if ((r > 0 && r < 3)) {
           utf16[r] = 0;
-          conv_utf_16_to_8(utf16, utf8_char, 6);
+          /* Converting writes a null terminator. */
+          char utf8_char_terminated[sizeof(utf8_char) + 1] = {0};
+          conv_utf_16_to_8(utf16, utf8_char_terminated, sizeof(utf8_char_terminated));
+          memcpy(utf8_char, utf8_char_terminated, sizeof(utf8_char));
         }
         else if (r == -1) {
           utf8_char[0] = '\0';
@@ -1294,12 +1397,12 @@ GHOST_EventKey *GHOST_SystemWin32::processKeyEvent(GHOST_WindowWin32 *window, RA
     }
 #endif /* WITH_INPUT_IME */
 
-    event = new GHOST_EventKey(getMessageTime(system),
-                               key_down ? GHOST_kEventKeyDown : GHOST_kEventKeyUp,
-                               window,
-                               key,
-                               is_repeat,
-                               utf8_char);
+    event = std::make_unique<GHOST_EventKey>(getMessageTime(system),
+                                             key_down ? GHOST_kEventKeyDown : GHOST_kEventKeyUp,
+                                             window,
+                                             key,
+                                             is_repeat,
+                                             utf8_char);
 
 #if 0 /* we already get this info via EventPrinter. */
     GHOST_PRINTF("%c\n", ascii);
@@ -1312,39 +1415,45 @@ GHOST_EventKey *GHOST_SystemWin32::processKeyEvent(GHOST_WindowWin32 *window, RA
   return event;
 }
 
-GHOST_Event *GHOST_SystemWin32::processWindowSizeEvent(GHOST_WindowWin32 *window)
+std::unique_ptr<GHOST_Event> GHOST_SystemWin32::processWindowSizeEvent(GHOST_WindowWin32 *window)
 {
   GHOST_SystemWin32 *system = (GHOST_SystemWin32 *)getSystem();
-  GHOST_Event *sizeEvent = new GHOST_Event(getMessageTime(system), GHOST_kEventWindowSize, window);
+  auto sizeEvent = std::make_unique<GHOST_Event>(
+      getMessageTime(system), GHOST_kEventWindowSize, window);
 
   /* We get WM_SIZE before we fully init. Do not dispatch before we are continuously resizing. */
-  if (window->m_inLiveResize) {
-    system->pushEvent(sizeEvent);
+  if (window->in_live_resize_) {
+    system->pushEvent(std::move(sizeEvent));
     system->dispatchEvents();
     return nullptr;
   }
+
+  window->updateHDRInfo();
   return sizeEvent;
 }
 
-GHOST_Event *GHOST_SystemWin32::processWindowEvent(GHOST_TEventType type,
-                                                   GHOST_WindowWin32 *window)
+std::unique_ptr<GHOST_Event> GHOST_SystemWin32::processWindowEvent(GHOST_TEventType type,
+                                                                   GHOST_WindowWin32 *window)
 {
   GHOST_SystemWin32 *system = (GHOST_SystemWin32 *)getSystem();
 
   if (type == GHOST_kEventWindowActivate) {
     system->getWindowManager()->setActiveWindow(window);
   }
+  else if (type == GHOST_kEventWindowDeactivate) {
+    system->getWindowManager()->setWindowInactive(window);
+  }
 
-  return new GHOST_Event(getMessageTime(system), type, window);
+  return std::make_unique<GHOST_Event>(getMessageTime(system), type, window);
 }
 
 #ifdef WITH_INPUT_IME
-GHOST_Event *GHOST_SystemWin32::processImeEvent(GHOST_TEventType type,
-                                                GHOST_WindowWin32 *window,
-                                                GHOST_TEventImeData *data)
+std::unique_ptr<GHOST_Event> GHOST_SystemWin32::processImeEvent(GHOST_TEventType type,
+                                                                GHOST_WindowWin32 *window,
+                                                                const GHOST_TEventImeData *data)
 {
   GHOST_SystemWin32 *system = (GHOST_SystemWin32 *)getSystem();
-  return new GHOST_EventIME(getMessageTime(system), type, window, data);
+  return std::make_unique<GHOST_EventIME>(getMessageTime(system), type, window, data);
 }
 #endif
 
@@ -1356,7 +1465,7 @@ GHOST_TSuccess GHOST_SystemWin32::pushDragDropEvent(GHOST_TEventType eventType,
                                                     void *data)
 {
   GHOST_SystemWin32 *system = (GHOST_SystemWin32 *)getSystem();
-  return system->pushEvent(new GHOST_EventDragnDrop(
+  return system->pushEvent(std::make_unique<GHOST_EventDragnDrop>(
       getMessageTime(system), eventType, draggedObjectType, window, mouseX, mouseY, data));
 }
 
@@ -1403,20 +1512,17 @@ bool GHOST_SystemWin32::processNDOF(RAWINPUT const &raw)
   bool eventSent = false;
   uint64_t now = getMilliSeconds();
 
-  static bool firstEvent = true;
-  if (firstEvent) { /* Determine exactly which device is plugged in. */
-    RID_DEVICE_INFO info;
-    unsigned infoSize = sizeof(RID_DEVICE_INFO);
-    info.cbSize = infoSize;
+  RID_DEVICE_INFO info;
+  unsigned infoSize = sizeof(RID_DEVICE_INFO);
+  info.cbSize = infoSize;
 
-    GetRawInputDeviceInfo(raw.header.hDevice, RIDI_DEVICEINFO, &info, &infoSize);
-    if (info.dwType == RIM_TYPEHID) {
-      m_ndofManager->setDevice(info.hid.dwVendorId, info.hid.dwProductId);
-    }
-    else {
-      GHOST_PRINT("<!> not a HID device... mouse/kb perhaps?\n");
-    }
-    firstEvent = false;
+  GetRawInputDeviceInfo(raw.header.hDevice, RIDI_DEVICEINFO, &info, &infoSize);
+  /* Since there can be multiple NDOF devices connected, always set the current device. */
+  if (info.dwType == RIM_TYPEHID) {
+    ndof_manager_->setDevice(info.hid.dwVendorId, info.hid.dwProductId);
+  }
+  else {
+    GHOST_PRINT("<!> not a HID device... mouse/kb perhaps?\n");
   }
 
   /* The NDOF manager sends button changes immediately, and *pretends* to
@@ -1427,33 +1533,51 @@ bool GHOST_SystemWin32::processNDOF(RAWINPUT const &raw)
 
   BYTE packetType = data[0];
   switch (packetType) {
-    case 1: { /* Translation. */
+    case 0x1: { /* Translation. */
       const short *axis = (short *)(data + 1);
       /* Massage into blender view coords (same goes for rotation). */
       const int t[3] = {axis[0], -axis[2], axis[1]};
-      m_ndofManager->updateTranslation(t, now);
+      ndof_manager_->updateTranslation(t, now);
 
       if (raw.data.hid.dwSizeHid == 13) {
         /* This report also includes rotation. */
         const int r[3] = {-axis[3], axis[5], -axis[4]};
-        m_ndofManager->updateRotation(r, now);
+        ndof_manager_->updateRotation(r, now);
 
         /* I've never gotten one of these, has anyone else? */
         GHOST_PRINT("ndof: combined T + R\n");
       }
       break;
     }
-    case 2: { /* Rotation. */
+    case 0x2: { /* Rotation. */
 
       const short *axis = (short *)(data + 1);
       const int r[3] = {-axis[0], axis[2], -axis[1]};
-      m_ndofManager->updateRotation(r, now);
+      ndof_manager_->updateRotation(r, now);
       break;
     }
-    case 3: { /* Buttons. */
+    case 0x3: { /* Buttons bitmask (older devices). */
       int button_bits;
       memcpy(&button_bits, data + 1, sizeof(button_bits));
-      m_ndofManager->updateButtons(button_bits, now);
+      ndof_manager_->updateButtonsBitmask(button_bits, now);
+      break;
+    }
+    case 0x1c: { /* Buttons numbers (newer devices). */
+      NDOF_Button_Array buttons;
+      const uint16_t *payload = reinterpret_cast<const uint16_t *>(data + 1);
+      for (int i = 0; i < buttons.size(); i++) {
+        buttons[i] = static_cast<GHOST_NDOF_ButtonT>(*(payload + i));
+      }
+      ndof_manager_->updateButtonsArray(buttons, now, NDOF_Button_Type::ShortButton);
+      break;
+    }
+    case 0x1d: { /* Buttons (long press, newer devices). */
+      NDOF_Button_Array buttons;
+      const uint16_t *payload = reinterpret_cast<const uint16_t *>(data + 1);
+      for (int i = 0; i < buttons.size(); i++) {
+        buttons[i] = translateLongButtonToNDOFButton(*(payload + i));
+      }
+      ndof_manager_->updateButtonsArray(buttons, now, NDOF_Button_Type::LongButton);
       break;
     }
   }
@@ -1486,7 +1610,8 @@ void GHOST_SystemWin32::processTrackpad()
   system->getCursorPosition(cursor_x, cursor_y);
 
   if (trackpad_info.x != 0 || trackpad_info.y != 0) {
-    system->pushEvent(new GHOST_EventTrackpad(getMessageTime(system),
+    system->pushEvent(
+        std::make_unique<GHOST_EventTrackpad>(getMessageTime(system),
                                               active_window,
                                               GHOST_kTrackpadEventScroll,
                                               cursor_x,
@@ -1496,20 +1621,20 @@ void GHOST_SystemWin32::processTrackpad()
                                               trackpad_info.isScrollDirectionInverted));
   }
   if (trackpad_info.scale != 0) {
-    system->pushEvent(new GHOST_EventTrackpad(getMessageTime(system),
-                                              active_window,
-                                              GHOST_kTrackpadEventMagnify,
-                                              cursor_x,
-                                              cursor_y,
-                                              trackpad_info.scale,
-                                              0,
-                                              false));
+    system->pushEvent(std::make_unique<GHOST_EventTrackpad>(getMessageTime(system),
+                                                            active_window,
+                                                            GHOST_kTrackpadEventMagnify,
+                                                            cursor_x,
+                                                            cursor_y,
+                                                            trackpad_info.scale,
+                                                            0,
+                                                            false));
   }
 }
 
 LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, LPARAM lParam)
 {
-  GHOST_Event *event = nullptr;
+  std::unique_ptr<GHOST_Event> event = nullptr;
   bool eventHandled = false;
 
   LRESULT lResult = 0;
@@ -1524,10 +1649,10 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
     if (msg == WM_NCCREATE) {
       /* Tell Windows to automatically handle scaling of non-client areas
        * such as the caption bar. #EnableNonClientDpiScaling was introduced in Windows 10. */
-      HMODULE m_user32 = ::LoadLibrary("User32.dll");
-      if (m_user32) {
+      HMODULE user32_ = ::LoadLibrary("User32.dll");
+      if (user32_) {
         GHOST_WIN32_EnableNonClientDpiScaling fpEnableNonClientDpiScaling =
-            (GHOST_WIN32_EnableNonClientDpiScaling)::GetProcAddress(m_user32,
+            (GHOST_WIN32_EnableNonClientDpiScaling)::GetProcAddress(user32_,
                                                                     "EnableNonClientDpiScaling");
         if (fpEnableNonClientDpiScaling) {
           fpEnableNonClientDpiScaling(hwnd);
@@ -1611,7 +1736,7 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
           eventHandled = true;
           ime->UpdateImeWindow(hwnd);
           ime->UpdateInfo(hwnd);
-          if (ime->eventImeData.result_len) {
+          if (ime->eventImeData.result.size()) {
             /* remove redundant IME event */
             eventManager->removeTypeEvents(GHOST_kEventImeComposition, window);
           }
@@ -1868,19 +1993,19 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
           break;
         }
         case WM_MOUSEMOVE: {
-          if (!window->m_mousePresent) {
+          if (!window->mouse_present_) {
             WINTAB_PRINTF("HWND %p mouse enter\n", window->getHWND());
             TRACKMOUSEEVENT tme = {sizeof(tme)};
             /* Request WM_MOUSELEAVE message when the cursor leaves the client area. */
             tme.dwFlags = TME_LEAVE;
-            if (system->m_autoFocus) {
+            if (system->auto_focus_) {
               /* Request WM_MOUSEHOVER message after 100ms when in the client area. */
               tme.dwFlags |= TME_HOVER;
               tme.dwHoverTime = 100;
             }
             tme.hwndTrack = hwnd;
             TrackMouseEvent(&tme);
-            window->m_mousePresent = true;
+            window->mouse_present_ = true;
             GHOST_Wintab *wt = window->getWintab();
             if (wt) {
               wt->gainFocus();
@@ -1896,7 +2021,7 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
         }
         case WM_MOUSEHOVER: {
           /* Mouse Tracking is now off. TrackMouseEvent restarts in MouseMove. */
-          window->m_mousePresent = false;
+          window->mouse_present_ = false;
 
           /* Auto-focus only occurs within Blender windows, not with _other_ applications. We are
            * notified of change of focus from our console, but it returns null from GetFocus. */
@@ -1938,11 +2063,16 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
            * since DefWindowProc propagates it up the parent chain
            * until it finds a window that processes it.
            */
-          processWheelEvent(window, wParam, lParam);
+          processWheelEventVertical(window, wParam, lParam);
           eventHandled = true;
 #ifdef BROKEN_PEEK_TOUCHPAD
           PostMessage(hwnd, WM_USER, 0, 0);
 #endif
+          break;
+        }
+        case WM_MOUSEHWHEEL: {
+          processWheelEventHorizontal(window, wParam, lParam);
+          eventHandled = true;
           break;
         }
         case WM_SETCURSOR: {
@@ -1966,7 +2096,7 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
         }
         case WM_MOUSELEAVE: {
           WINTAB_PRINTF("HWND %p mouse leave\n", window->getHWND());
-          window->m_mousePresent = false;
+          window->mouse_present_ = false;
           if (window->getTabletData().Active == GHOST_kTabletModeNone) {
             /* FIXME: document why the cursor motion event on mouse leave is needed. */
             int32_t screen_co[2] = {0, 0};
@@ -2016,13 +2146,17 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
            * If the windows use different input queues, the message is sent asynchronously,
            * so the window is activated immediately. */
 
-          system->m_wheelDeltaAccum = 0;
+          system->wheel_delta_accum_vertical_ = 0;
+          system->wheel_delta_accum_horizontal_ = 0;
           event = processWindowEvent(
               LOWORD(wParam) ? GHOST_kEventWindowActivate : GHOST_kEventWindowDeactivate, window);
           /* WARNING: Let DefWindowProc handle WM_ACTIVATE, otherwise WM_MOUSEWHEEL
            * will not be dispatched to OUR active window if we minimize one of OUR windows. */
           if (LOWORD(wParam) == WA_INACTIVE) {
             window->lostMouseCapture();
+          }
+          else {
+            window->updateHDRInfo();
           }
 
           lResult = ::DefWindowProc(hwnd, msg, wParam, lParam);
@@ -2036,11 +2170,12 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
            * message specifies the SC_MOVE or SC_SIZE value. The operation is complete when
            * DefWindowProc returns.
            */
-          window->m_inLiveResize = 1;
+          window->in_live_resize_ = 1;
           break;
         }
         case WM_EXITSIZEMOVE: {
-          window->m_inLiveResize = 0;
+          window->in_live_resize_ = 0;
+          window->updateHDRInfo();
           break;
         }
         case WM_PAINT: {
@@ -2050,7 +2185,7 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
            * function when the application obtains a WM_PAINT message by using the GetMessage or
            * PeekMessage function.
            */
-          if (!window->m_inLiveResize) {
+          if (!window->in_live_resize_) {
             event = processWindowEvent(GHOST_kEventWindowUpdate, window);
             ::ValidateRect(hwnd, nullptr);
           }
@@ -2099,12 +2234,13 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
            * message without calling DefWindowProc.
            */
           /* See #WM_SIZE comment. */
-          if (window->m_inLiveResize) {
+          if (window->in_live_resize_) {
             system->pushEvent(processWindowEvent(GHOST_kEventWindowMove, window));
             system->dispatchEvents();
           }
           else {
             event = processWindowEvent(GHOST_kEventWindowMove, window);
+            window->updateHDRInfo();
           }
 
           break;
@@ -2140,6 +2276,7 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
           if (wt) {
             wt->remapCoordinates();
           }
+          window->updateHDRInfo();
           break;
         }
         case WM_KILLFOCUS: {
@@ -2158,6 +2295,7 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
           {
             window->ThemeRefresh();
           }
+          window->updateHDRInfo();
           break;
         }
         /* ======================
@@ -2176,6 +2314,18 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
           /* An application sends the WM_ERASEBKGND message when the window background must be
            * erased (for example, when a window is resized). The message is sent to prepare an
            * invalidated portion of a window for painting. */
+          {
+            HBRUSH bgBrush = (HBRUSH)GetClassLongPtr(hwnd, GCLP_HBRBACKGROUND);
+            if (bgBrush) {
+              RECT rect;
+              GetClientRect(hwnd, &rect);
+              FillRect((HDC)(wParam), &rect, bgBrush);
+              /* Clear the background brush after the initial fill as we don't
+               * need or want any default Windows fill behavior on redraw. */
+              SetClassLongPtr(hwnd, GCLP_HBRBACKGROUND, (LONG_PTR) nullptr);
+            }
+            break;
+          }
         case WM_NCPAINT:
           /* An application sends the WM_NCPAINT message to a window
            * when its frame must be painted. */
@@ -2205,6 +2355,7 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
            * another window-management function. */
         case WM_SETFOCUS: {
           /* The WM_SETFOCUS message is sent to a window after it has gained the keyboard focus. */
+          window->updateHDRInfo();
           break;
         }
         /* ============
@@ -2233,7 +2384,7 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
           /* The DM_POINTERHITTEST message is sent to a window, when pointer input is first
            * detected, in order to determine the most probable input target for Direct
            * Manipulation. */
-          if (system->m_multitouchGestures) {
+          if (system->multitouch_gestures_) {
             window->onPointerHitTest(wParam);
           }
           break;
@@ -2258,7 +2409,7 @@ LRESULT WINAPI GHOST_SystemWin32::s_wndProc(HWND hwnd, uint msg, WPARAM wParam, 
   }
 
   if (event) {
-    system->pushEvent(event);
+    system->pushEvent(std::move(event));
     eventHandled = true;
   }
 
@@ -2309,8 +2460,7 @@ char *GHOST_SystemWin32::getClipboard(bool /*selection*/) const
 
     len = strlen(buffer);
     char *temp_buff = (char *)malloc(len + 1);
-    strncpy(temp_buff, buffer, len);
-    temp_buff[len] = '\0';
+    memcpy(temp_buff, buffer, len + 1);
 
     /* Buffer mustn't be accessed after CloseClipboard
      * it would like accessing free-d memory */
@@ -2356,7 +2506,73 @@ GHOST_TSuccess GHOST_SystemWin32::hasClipboardImage(void) const
     return GHOST_kSuccess;
   }
 
-  return GHOST_kFailure;
+  /* This could be a file path to an image file. */
+  GHOST_TSuccess result = GHOST_kFailure;
+  if (IsClipboardFormatAvailable(CF_HDROP)) {
+    if (OpenClipboard(nullptr)) {
+      if (HANDLE hGlobal = GetClipboardData(CF_HDROP)) {
+        if (HDROP hDrop = static_cast<HDROP>(GlobalLock(hGlobal))) {
+          UINT fileCount = DragQueryFile(hDrop, 0xffffffff, nullptr, 0);
+          if (fileCount == 1) {
+            WCHAR lpszFile[MAX_PATH] = {0};
+            DragQueryFileW(hDrop, 0, lpszFile, MAX_PATH);
+            char *filepath = alloc_utf_8_from_16(lpszFile, 0);
+            blender::ImBuf *ibuf = blender::IMB_load_image_from_filepath(
+                filepath,
+                blender::ImBufFlags::ByteData | blender::ImBufFlags::MultiLayer |
+                    blender::ImBufFlags::Test);
+            free(filepath);
+            if (ibuf) {
+              blender::IMB_freeImBuf(ibuf);
+              result = GHOST_kSuccess;
+            }
+          }
+          GlobalUnlock(hGlobal);
+        }
+      }
+      CloseClipboard();
+    }
+  }
+  return result;
+}
+
+static uint *getClipboardImageFilepath(int *r_width, int *r_height)
+{
+  char *filepath = nullptr;
+
+  if (OpenClipboard(nullptr)) {
+    if (HANDLE hGlobal = GetClipboardData(CF_HDROP)) {
+      if (HDROP hDrop = static_cast<HDROP>(GlobalLock(hGlobal))) {
+        UINT fileCount = DragQueryFile(hDrop, 0xffffffff, nullptr, 0);
+        if (fileCount == 1) {
+          WCHAR lpszFile[MAX_PATH] = {0};
+          DragQueryFileW(hDrop, 0, lpszFile, MAX_PATH);
+          filepath = alloc_utf_8_from_16(lpszFile, 0);
+        }
+        GlobalUnlock(hGlobal);
+      }
+    }
+    CloseClipboard();
+  }
+
+  if (filepath) {
+    blender::ImBuf *ibuf = blender::IMB_load_image_from_filepath(
+        filepath, blender::ImBufFlags::ByteData | blender::ImBufFlags::MultiLayer);
+    free(filepath);
+    if (ibuf) {
+      *r_width = ibuf->x;
+      *r_height = ibuf->y;
+      const uint64_t byte_count = static_cast<uint64_t>(ibuf->x) * ibuf->y * 4;
+      uint *rgba = static_cast<uint *>(malloc(byte_count));
+      if (rgba) {
+        memcpy(rgba, ibuf->byte_data(), byte_count);
+      }
+      blender::IMB_freeImBuf(ibuf);
+      return rgba;
+    }
+  }
+
+  return nullptr;
 }
 
 static uint *getClipboardImageDibV5(int *r_width, int *r_height)
@@ -2388,26 +2604,38 @@ static uint *getClipboardImageDibV5(int *r_width, int *r_height)
   *r_width = width;
   *r_height = height;
 
-  DWORD ColorMasks[4];
-  ColorMasks[0] = bitmapV5Header->bV5RedMask ? bitmapV5Header->bV5RedMask : 0xff;
-  ColorMasks[1] = bitmapV5Header->bV5GreenMask ? bitmapV5Header->bV5GreenMask : 0xff00;
-  ColorMasks[2] = bitmapV5Header->bV5BlueMask ? bitmapV5Header->bV5BlueMask : 0xff0000;
-  ColorMasks[3] = bitmapV5Header->bV5AlphaMask ? bitmapV5Header->bV5AlphaMask : 0xff000000;
-
-  /* Bit shifts needed for the ColorMasks. */
-  DWORD ColorShifts[4];
-  for (int i = 0; i < 4; i++) {
-    _BitScanForward(&ColorShifts[i], ColorMasks[i]);
-  }
-
   uchar *source = (uchar *)buffer;
   uint *rgba = (uint *)malloc(uint64_t(width) * height * 4);
   uint8_t *target = (uint8_t *)rgba;
 
   if (bitmapV5Header->bV5Compression == BI_BITFIELDS && bitcount == 32) {
+    /* It is unclear from the MSDN documentation whether or not the 3 RGB mask values are always
+     * written as part of the main BITMAPV5HEADER header or if they are included after the
+     * structure. In reality there are applications (Windows Snipping Tool) that write both,
+     * and there are applications (Krita, Paint.NET) that only set the header values. Handle
+     * both by checking against our expected size. */
+    const SIZE_T mask_size = sizeof(DWORD) * 3;
+    const SIZE_T actual_size = GlobalSize(hGlobal);
+    const SIZE_T expected_size = offset + (SIZE_T(width) * height * 4);
+    if (expected_size == actual_size - mask_size) {
+      source += mask_size; /* Skip redundant color masks. */
+    }
+
+    DWORD ColorMasks[4];
+    ColorMasks[0] = bitmapV5Header->bV5RedMask ? bitmapV5Header->bV5RedMask : 0xff;
+    ColorMasks[1] = bitmapV5Header->bV5GreenMask ? bitmapV5Header->bV5GreenMask : 0xff00;
+    ColorMasks[2] = bitmapV5Header->bV5BlueMask ? bitmapV5Header->bV5BlueMask : 0xff0000;
+    ColorMasks[3] = bitmapV5Header->bV5AlphaMask ? bitmapV5Header->bV5AlphaMask : 0xff000000;
+
+    /* Bit shifts needed for the ColorMasks. */
+    DWORD ColorShifts[4];
+    for (int i = 0; i < 4; i++) {
+      _BitScanForward(&ColorShifts[i], ColorMasks[i]);
+    }
+
     for (int h = 0; h < height; h++) {
       for (int w = 0; w < width; w++, target += 4, source += 4) {
-        DWORD *pix = (DWORD *)source;
+        const DWORD *pix = (DWORD *)source;
         target[0] = uint8_t((*pix & ColorMasks[0]) >> ColorShifts[0]);
         target[1] = uint8_t((*pix & ColorMasks[1]) >> ColorShifts[1]);
         target[2] = uint8_t((*pix & ColorMasks[2]) >> ColorShifts[2]);
@@ -2418,7 +2646,7 @@ static uint *getClipboardImageDibV5(int *r_width, int *r_height)
   else if (bitmapV5Header->bV5Compression == BI_RGB && bitcount == 32) {
     for (int h = 0; h < height; h++) {
       for (int w = 0; w < width; w++, target += 4, source += 4) {
-        RGBQUAD *quad = (RGBQUAD *)source;
+        const RGBQUAD *quad = (RGBQUAD *)source;
         target[0] = uint8_t(quad->rgbRed);
         target[1] = uint8_t(quad->rgbGreen);
         target[2] = uint8_t(quad->rgbBlue);
@@ -2431,7 +2659,7 @@ static uint *getClipboardImageDibV5(int *r_width, int *r_height)
     int slack = bytes_per_row - (width * 3);
     for (int h = 0; h < height; h++, source += slack) {
       for (int w = 0; w < width; w++, target += 4, source += 3) {
-        RGBTRIPLE *triple = (RGBTRIPLE *)source;
+        const RGBTRIPLE *triple = (RGBTRIPLE *)source;
         target[0] = uint8_t(triple->rgbtRed);
         target[1] = uint8_t(triple->rgbtGreen);
         target[2] = uint8_t(triple->rgbtBlue);
@@ -2459,16 +2687,16 @@ static uint *getClipboardImageImBuf(int *r_width, int *r_height, UINT format)
 
   uint *rgba = nullptr;
 
-  ImBuf *ibuf = IMB_ibImageFromMemory(
-      (uchar *)pMem, GlobalSize(hGlobal), IB_rect, nullptr, "<clipboard>");
+  blender::ImBuf *ibuf = blender::IMB_load_image_from_memory(
+      (uchar *)pMem, GlobalSize(hGlobal), blender::ImBufFlags::ByteData, "<clipboard>");
 
   if (ibuf) {
     *r_width = ibuf->x;
     *r_height = ibuf->y;
     const uint64_t byte_count = uint64_t(ibuf->x) * ibuf->y * 4;
     rgba = (uint *)malloc(byte_count);
-    memcpy(rgba, ibuf->byte_buffer.data, byte_count);
-    IMB_freeImBuf(ibuf);
+    memcpy(rgba, ibuf->byte_data(), byte_count);
+    blender::IMB_freeImBuf(ibuf);
   }
 
   GlobalUnlock(hGlobal);
@@ -2477,6 +2705,10 @@ static uint *getClipboardImageImBuf(int *r_width, int *r_height, UINT format)
 
 uint *GHOST_SystemWin32::getClipboardImage(int *r_width, int *r_height) const
 {
+  if (IsClipboardFormatAvailable(CF_HDROP)) {
+    return getClipboardImageFilepath(r_width, r_height);
+  }
+
   if (!OpenClipboard(nullptr)) {
     return nullptr;
   }
@@ -2564,31 +2796,34 @@ static bool putClipboardImagePNG(uint *rgba, int width, int height)
   UINT cf = RegisterClipboardFormat("PNG");
 
   /* Load buffer into ImBuf, convert to PNG. */
-  ImBuf *ibuf = IMB_allocFromBuffer(reinterpret_cast<uint8_t *>(rgba), nullptr, width, height, 32);
-  ibuf->ftype = IMB_FTYPE_PNG;
+  blender::ImBuf *ibuf = blender::IMB_allocFromBuffer(
+      reinterpret_cast<uint8_t *>(rgba), nullptr, width, height, 32);
+  ibuf->ftype = blender::IMB_FTYPE_PNG;
   ibuf->foptions.quality = 15;
-  if (!IMB_saveiff(ibuf, "<memory>", IB_rect | IB_mem)) {
-    IMB_freeImBuf(ibuf);
+  blender::Vector<uint8_t> encoded = blender::IMB_save_image_to_buffer(
+      ibuf, blender::ImBufFlags::ByteData);
+  if (encoded.is_empty()) {
+    blender::IMB_freeImBuf(ibuf);
     return false;
   }
 
-  HGLOBAL hMem = GlobalAlloc(GHND, ibuf->encoded_buffer_size);
+  HGLOBAL hMem = GlobalAlloc(GHND, encoded.size());
   if (!hMem) {
-    IMB_freeImBuf(ibuf);
+    blender::IMB_freeImBuf(ibuf);
     return false;
   }
 
   LPVOID pMem = GlobalLock(hMem);
   if (!pMem) {
-    IMB_freeImBuf(ibuf);
+    blender::IMB_freeImBuf(ibuf);
     GlobalFree(hMem);
     return false;
   }
 
-  memcpy(pMem, ibuf->encoded_buffer.data, ibuf->encoded_buffer_size);
+  memcpy(pMem, encoded.data(), encoded.size());
 
   GlobalUnlock(hMem);
-  IMB_freeImBuf(ibuf);
+  blender::IMB_freeImBuf(ibuf);
 
   if (!SetClipboardData(cf, hMem)) {
     GlobalFree(hMem);
@@ -2737,13 +2972,13 @@ bool GHOST_SystemWin32::setConsoleWindowState(GHOST_TConsoleWindowState action)
     case GHOST_kConsoleWindowStateHideForNonConsoleLaunch: {
       if (!isStartedFromCommandPrompt()) {
         ShowWindow(wnd, SW_HIDE);
-        m_consoleStatus = false;
+        console_status_ = false;
       }
       break;
     }
     case GHOST_kConsoleWindowStateHide: {
       ShowWindow(wnd, SW_HIDE);
-      m_consoleStatus = false;
+      console_status_ = false;
       break;
     }
     case GHOST_kConsoleWindowStateShow: {
@@ -2751,18 +2986,18 @@ bool GHOST_SystemWin32::setConsoleWindowState(GHOST_TConsoleWindowState action)
       if (!isStartedFromCommandPrompt()) {
         DeleteMenu(GetSystemMenu(wnd, FALSE), SC_CLOSE, MF_BYCOMMAND);
       }
-      m_consoleStatus = true;
+      console_status_ = true;
       break;
     }
     case GHOST_kConsoleWindowStateToggle: {
-      ShowWindow(wnd, m_consoleStatus ? SW_HIDE : SW_SHOW);
-      m_consoleStatus = !m_consoleStatus;
-      if (m_consoleStatus && !isStartedFromCommandPrompt()) {
+      ShowWindow(wnd, console_status_ ? SW_HIDE : SW_SHOW);
+      console_status_ = !console_status_;
+      if (console_status_ && !isStartedFromCommandPrompt()) {
         DeleteMenu(GetSystemMenu(wnd, FALSE), SC_CLOSE, MF_BYCOMMAND);
       }
       break;
     }
   }
 
-  return m_consoleStatus;
+  return console_status_;
 }

@@ -17,9 +17,12 @@
 #include "DNA_scene_types.h"
 
 #include "CLG_log.h"
+
+namespace blender {
+
 static CLG_LogRef LOG = {"io.alembic"};
 
-namespace blender::io::alembic {
+namespace io::alembic {
 
 using Alembic::AbcGeom::CameraSample;
 using Alembic::AbcGeom::OCamera;
@@ -29,13 +32,13 @@ ABCCameraWriter::ABCCameraWriter(const ABCWriterConstructorArgs &args) : ABCAbst
 
 bool ABCCameraWriter::is_supported(const HierarchyContext *context) const
 {
-  const Camera *camera = static_cast<const Camera *>(context->object->data);
+  const Camera *camera = id_cast<const Camera *>(context->object->data);
   return camera->type == CAM_PERSP;
 }
 
 void ABCCameraWriter::create_alembic_objects(const HierarchyContext * /*context*/)
 {
-  CLOG_INFO(&LOG, 2, "exporting %s", args_.abc_path.c_str());
+  CLOG_DEBUG(&LOG, "exporting %s", args_.abc_path.c_str());
   abc_camera_ = OCamera(args_.abc_parent, args_.abc_name, timesample_index_);
   abc_camera_schema_ = abc_camera_.getSchema();
 
@@ -68,21 +71,21 @@ Alembic::Abc::OCompoundProperty ABCCameraWriter::abc_prop_for_custom_props()
 
 void ABCCameraWriter::do_write(HierarchyContext &context)
 {
-  const Camera *cam = static_cast<const Camera *>(context.object->data);
+  const Camera *cam = id_cast<const Camera *>(context.object->data);
 
   abc_stereo_distance_.set(cam->stereo.convergence_distance);
   abc_eye_separation_.set(cam->stereo.interocular_distance);
 
-  const double apperture_x = cam->sensor_x / 10.0;
-  const double apperture_y = cam->sensor_y / 10.0;
-  const double film_aspect = apperture_x / apperture_y;
+  const double aperture_x = cam->sensor_x / 10.0;
+  const double aperture_y = cam->sensor_y / 10.0;
+  const double film_aspect = aperture_x / aperture_y;
 
   CameraSample camera_sample;
   camera_sample.setFocalLength(cam->lens);
-  camera_sample.setHorizontalAperture(apperture_x);
-  camera_sample.setVerticalAperture(apperture_y);
-  camera_sample.setHorizontalFilmOffset(apperture_x * cam->shiftx);
-  camera_sample.setVerticalFilmOffset(apperture_y * cam->shifty * film_aspect);
+  camera_sample.setHorizontalAperture(aperture_x);
+  camera_sample.setVerticalAperture(aperture_y);
+  camera_sample.setHorizontalFilmOffset(aperture_x * cam->shiftx);
+  camera_sample.setVerticalFilmOffset(aperture_y * cam->shifty * film_aspect);
   camera_sample.setNearClippingPlane(cam->clip_start);
   camera_sample.setFarClippingPlane(cam->clip_end);
 
@@ -104,4 +107,5 @@ void ABCCameraWriter::do_write(HierarchyContext &context)
   abc_camera_schema_.set(camera_sample);
 }
 
-}  // namespace blender::io::alembic
+}  // namespace io::alembic
+}  // namespace blender

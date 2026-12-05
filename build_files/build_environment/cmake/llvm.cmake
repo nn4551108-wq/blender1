@@ -8,6 +8,13 @@ else()
   set(LLVM_TARGETS X86)
 endif()
 
+if(UNIX AND NOT APPLE)
+  # Make llvm's pkgconfig pick up our static xml2 lib
+  set(LLVM_XML2_ARGS
+    -DCMAKE_PREFIX_PATH=${LIBDIR}/xml2
+  )
+endif()
+
 if(APPLE)
   set(LLVM_XML2_ARGS
     -DLIBXML2_LIBRARY=${LIBDIR}/xml2/lib/libxml2.a
@@ -17,7 +24,9 @@ if(APPLE)
   set(BUILD_CLANG_TOOLS ON)
 elseif(MSVC AND BLENDER_PLATFORM_ARM)
   set(LLVM_EXTRA_PROJECTS ^^lld)
-else()
+endif()
+
+if(NOT APPLE)
   # NVIDIA PTX for OSL on Windows and Linux.
   set(LLVM_TARGETS ${LLVM_TARGETS}$<SEMICOLON>NVPTX)
 endif()
@@ -39,41 +48,45 @@ set(LLVM_EXTRA_ARGS
   ${LLVM_XML2_ARGS}
 )
 
+set(LLVM_PATCH
+  ${PATCH_CMD} -p 1 -d
+    ${BUILD_DIR}/llvm/src/external_llvm <
+    ${PATCH_DIR}/llvm.diff
+)
+
 if(WIN32)
   set(LLVM_GENERATOR "Ninja")
   list(APPEND LLVM_EXTRA_ARGS -DPython3_FIND_REGISTRY=NEVER)
+  set(LLVM_PATCH
+    ${LLVM_PATCH} &&
+    ${PATCH_CMD} -p 1 -d
+      ${BUILD_DIR}/llvm/src/external_llvm <
+      ${PATCH_DIR}/llvm_clang_cuda_msvc_header_fix.diff
+  )
 else()
   set(LLVM_GENERATOR "Unix Makefiles")
 endif()
 
-# LLVM does not switch over to cpp17 until llvm 16 and building ealier versions with
-# MSVC is leading to some crashes in ISPC. Switch back to their default on all platforms
-# for now.
-string(REPLACE "-DCMAKE_CXX_STANDARD=17" " " LLVM_CMAKE_FLAGS "${DEFAULT_CMAKE_FLAGS}")
-
-# short project name due to long filename issues on windows
-ExternalProject_Add(ll
+ExternalProject_Add(external_llvm
   URL file://${PACKAGE_DIR}/${LLVM_FILE}
   DOWNLOAD_DIR ${DOWNLOAD_DIR}
   URL_HASH ${LLVM_HASH_TYPE}=${LLVM_HASH}
   CMAKE_GENERATOR ${LLVM_GENERATOR}
   LIST_SEPARATOR ^^
-  PREFIX ${BUILD_DIR}/ll
+  PREFIX ${BUILD_DIR}/llvm
   SOURCE_SUBDIR llvm
 
-  PATCH_COMMAND ${PATCH_CMD} -p 1 -d
-    ${BUILD_DIR}/ll/src/ll <
-    ${PATCH_DIR}/llvm.diff
+  PATCH_COMMAND ${LLVM_PATCH}
 
   CMAKE_ARGS
     -DCMAKE_INSTALL_PREFIX=${LIBDIR}/llvm
-    ${LLVM_CMAKE_FLAGS}
+    ${DEFAULT_CMAKE_FLAGS}
     ${LLVM_EXTRA_ARGS}
 
   INSTALL_DIR ${LIBDIR}/llvm
 )
 
-if(MSVC)
+if(WIN32)
   if(BUILD_MODE STREQUAL Release)
     set(LLVM_HARVEST_COMMAND
       ${CMAKE_COMMAND} -E copy_directory
@@ -96,21 +109,32 @@ if(MSVC)
         ${HARVEST_TARGET}/llvm/debug/include/
     )
   endif()
-  ExternalProject_Add_Step(ll after_install
+  ExternalProject_Add_Step(external_llvm after_install
     COMMAND ${LLVM_HARVEST_COMMAND}
     DEPENDEES mkdir update patch download configure build install
   )
+else()
+  harvest(external_llvm llvm/bin llvm/bin "clang-format")
+  if(BUILD_CLANG_TOOLS)
+    harvest(external_llvm llvm/bin llvm/bin "clang-tidy")
+    harvest(external_llvm llvm/share/clang llvm/share "run-clang-tidy.py")
+  endif()
+  harvest(external_llvm llvm/include llvm/include "*")
+  harvest(external_llvm llvm/bin llvm/bin "llvm-config")
+  harvest(external_llvm llvm/lib llvm/lib "libLLVM*.a")
+  harvest(external_llvm llvm/lib llvm/lib "libclang*.a")
+  harvest(external_llvm llvm/lib/clang llvm/lib/clang "*.h")
 endif()
 
 # We currently do not build libxml2 on Windows.
-if(APPLE)
+if(UNIX)
   add_dependencies(
-    ll
+    external_llvm
     external_xml2
   )
 endif()
 
 add_dependencies(
-  ll
+  external_llvm
   external_python
 )

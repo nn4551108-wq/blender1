@@ -14,11 +14,11 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_string_utils.hh"
 
-#include "BKE_action.h"
+#include "BKE_action.hh"
 #include "BKE_armature.hh"
 #include "BKE_attribute.hh"
 #include "BKE_deform.hh"
@@ -27,7 +27,7 @@
 #include "BKE_object.hh"
 #include "BKE_object_deform.h"
 #include "BKE_report.hh"
-#include "BKE_subsurf.hh"
+#include "BKE_subdiv_mesh.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
@@ -40,6 +40,8 @@
 
 #include "armature_intern.hh"
 #include "meshlaplacian.h"
+
+namespace blender {
 
 /* ******************************* Bone Skinning *********************************************** */
 
@@ -76,11 +78,14 @@ static int bone_skinnable_cb(Object * /*ob*/, Bone *bone, void *datap)
     bool is_weight_paint;
   } *data = static_cast<Arg *>(datap);
 
-  if (!(data->is_weight_paint) || !(bone->flag & BONE_HIDDEN_P)) {
+  bPoseChannel *pose_bone = BKE_pose_channel_find_name(data->armob->pose, bone->name);
+  if (!pose_bone) {
+    return 0;
+  }
+
+  if (!(data->is_weight_paint) || !(pose_bone->drawflag & PCHAN_DRAW_HIDDEN)) {
     if (!(bone->flag & BONE_NO_DEFORM)) {
-      if (data->heat && data->armob->pose &&
-          BKE_pose_channel_find_name(data->armob->pose, bone->name))
-      {
+      if (data->heat && data->armob->pose && pose_bone) {
         segments = bone->segments;
       }
       else {
@@ -88,7 +93,7 @@ static int bone_skinnable_cb(Object * /*ob*/, Bone *bone, void *datap)
       }
 
       if (data->list != nullptr) {
-        hbone = (Bone ***)&data->list;
+        hbone = reinterpret_cast<Bone ***>(&data->list);
 
         for (a = 0; a < segments; a++) {
           **hbone = bone;
@@ -149,58 +154,63 @@ static int dgroup_skinnable_cb(Object *ob, Bone *bone, void *datap)
     int heat;
     bool is_weight_paint;
   } *data = static_cast<Arg *>(datap);
-  bArmature *arm = static_cast<bArmature *>(data->armob->data);
 
-  if (!data->is_weight_paint || !(bone->flag & BONE_HIDDEN_P)) {
-    if (!(bone->flag & BONE_NO_DEFORM)) {
-      if (data->heat && data->armob->pose &&
-          BKE_pose_channel_find_name(data->armob->pose, bone->name))
-      {
-        segments = bone->segments;
-      }
-      else {
-        segments = 1;
-      }
+  if (bone->flag & BONE_NO_DEFORM) {
+    return 0;
+  }
 
-      if (!data->is_weight_paint ||
-          (ANIM_bone_in_visible_collection(arm, bone) && (bone->flag & BONE_SELECTED)))
-      {
-        if (!(defgroup = BKE_object_defgroup_find_name(ob, bone->name))) {
-          defgroup = BKE_object_defgroup_add_name(ob, bone->name);
-        }
-        else if (defgroup->flag & DG_LOCK_WEIGHT) {
-          /* In case vgroup already exists and is locked, do not modify it here. See #43814. */
-          defgroup = nullptr;
-        }
-      }
+  bArmature *arm = id_cast<bArmature *>(data->armob->data);
+  const bPoseChannel *pose_bone = BKE_pose_channel_find_name(data->armob->pose, bone->name);
+  if (!pose_bone) {
+    return 0;
+  }
 
-      if (data->list != nullptr) {
-        hgroup = (bDeformGroup ***)&data->list;
+  if (data->is_weight_paint && (pose_bone->drawflag & PCHAN_DRAW_HIDDEN)) {
+    return 0;
+  }
 
-        for (a = 0; a < segments; a++) {
-          **hgroup = defgroup;
-          (*hgroup)++;
-        }
-      }
-      return segments;
+  if (data->heat) {
+    segments = bone->segments;
+  }
+  else {
+    segments = 1;
+  }
+
+  if (!data->is_weight_paint ||
+      (ANIM_bone_in_visible_collection(arm, bone) && (pose_bone->flag & POSE_SELECTED)))
+  {
+    if (!(defgroup = BKE_object_defgroup_find_name(ob, bone->name))) {
+      defgroup = BKE_object_defgroup_add_name(ob, bone->name);
+    }
+    else if (defgroup->flag & DG_LOCK_WEIGHT) {
+      /* In case vgroup already exists and is locked, do not modify it here. See #43814. */
+      defgroup = nullptr;
     }
   }
-  return 0;
+
+  if (data->list != nullptr) {
+    hgroup = reinterpret_cast<bDeformGroup ***>(&data->list);
+
+    for (a = 0; a < segments; a++) {
+      **hgroup = defgroup;
+      (*hgroup)++;
+    }
+  }
+  return segments;
 }
 
 static void envelope_bone_weighting(Object *ob,
                                     Mesh *mesh,
-                                    float (*verts)[3],
+                                    const Span<float3> verts,
                                     int numbones,
                                     Bone **bonelist,
                                     bDeformGroup **dgrouplist,
                                     bDeformGroup **dgroupflip,
                                     float (*root)[3],
                                     float (*tip)[3],
-                                    const int *selected,
+                                    const bool *selected,
                                     float scale)
 {
-  using namespace blender;
   /* Create vertex group weights from envelopes */
 
   bool use_topology = (mesh->editflag & ME_EDIT_MIRROR_TOPO) != 0;
@@ -226,7 +236,7 @@ static void envelope_bone_weighting(Object *ob,
 
     /* for each skinnable bone */
     for (int j = 0; j < numbones; j++) {
-      if (!selected[j]) {
+      if (selected[j] == false) {
         continue;
       }
 
@@ -243,32 +253,27 @@ static void envelope_bone_weighting(Object *ob,
 
       /* add the vert to the deform group if (weight != 0.0) */
       if (distance != 0.0f) {
-        blender::ed::object::vgroup_vert_add(ob, dgroup, i, distance, WEIGHT_REPLACE);
+        ed::object::vgroup_vert_add(ob, dgroup, i, distance, WEIGHT_REPLACE);
       }
       else {
-        blender::ed::object::vgroup_vert_remove(ob, dgroup, i);
+        ed::object::vgroup_vert_remove(ob, dgroup, i);
       }
 
       /* do same for mirror */
       if (dgroupflip && dgroupflip[j] && iflip != -1) {
         if (distance != 0.0f) {
-          blender::ed::object::vgroup_vert_add(ob, dgroupflip[j], iflip, distance, WEIGHT_REPLACE);
+          ed::object::vgroup_vert_add(ob, dgroupflip[j], iflip, distance, WEIGHT_REPLACE);
         }
         else {
-          blender::ed::object::vgroup_vert_remove(ob, dgroupflip[j], iflip);
+          ed::object::vgroup_vert_remove(ob, dgroupflip[j], iflip);
         }
       }
     }
   }
 }
 
-static void add_verts_to_dgroups(ReportList *reports,
-                                 Depsgraph *depsgraph,
-                                 Scene * /*scene*/,
-                                 Object *ob,
-                                 Object *par,
-                                 int heat,
-                                 const bool mirror)
+static void add_verts_to_dgroups(
+    ReportList *reports, Scene * /*scene*/, Object *ob, Object *par, int heat, const bool mirror)
 {
   /* This functions implements the automatic computation of vertex group
    * weights, either through envelopes or using a heat equilibrium.
@@ -282,15 +287,16 @@ static void add_verts_to_dgroups(ReportList *reports,
    * when parenting, or simply the original mesh coords.
    */
 
-  bArmature *arm = static_cast<bArmature *>(par->data);
+  bArmature *arm = id_cast<bArmature *>(par->data);
   Bone **bonelist, *bone;
   bDeformGroup **dgrouplist, **dgroupflip;
   bDeformGroup *dgroup;
   bPoseChannel *pchan;
   Mesh *mesh;
   Mat4 bbone_array[MAX_BBONE_SUBDIV], *bbone = nullptr;
-  float(*root)[3], (*tip)[3], (*verts)[3];
-  int *selected;
+  float (*root)[3], (*tip)[3];
+  Array<float3> verts;
+  bool *selected;
   int numbones, vertsfilled = 0, segments = 0;
   const bool wpmode = (ob->mode & OB_MODE_WEIGHT_PAINT);
   struct {
@@ -305,40 +311,41 @@ static void add_verts_to_dgroups(ReportList *reports,
   looper_data.list = nullptr;
   looper_data.is_weight_paint = wpmode;
 
+  if (!par->pose) {
+    BKE_pose_rebuild(nullptr, par, arm, false);
+  }
+  BKE_pose_channels_hash_ensure(par->pose);
   /* count the number of skinnable bones */
-  numbones = bone_looper(
-      ob, static_cast<Bone *>(arm->bonebase.first), &looper_data, bone_skinnable_cb);
+  numbones = bone_looper(ob, arm->bonebase.first(), &looper_data, bone_skinnable_cb);
 
   if (numbones == 0) {
     return;
   }
 
-  if (BKE_object_defgroup_data_create(static_cast<ID *>(ob->data)) == nullptr) {
+  if (BKE_object_defgroup_data_create(ob->data) == nullptr) {
     return;
   }
 
   /* create an array of pointer to bones that are skinnable
    * and fill it with all of the skinnable bones */
-  bonelist = static_cast<Bone **>(MEM_callocN(numbones * sizeof(Bone *), "bonelist"));
+  bonelist = MEM_new_array_zeroed<Bone *>(numbones, "bonelist");
   looper_data.list = bonelist;
-  bone_looper(ob, static_cast<Bone *>(arm->bonebase.first), &looper_data, bone_skinnable_cb);
+  bone_looper(ob, arm->bonebase.first(), &looper_data, bone_skinnable_cb);
 
   /* create an array of pointers to the deform groups that
    * correspond to the skinnable bones (creating them
-   * as necessary. */
-  dgrouplist = static_cast<bDeformGroup **>(
-      MEM_callocN(numbones * sizeof(bDeformGroup *), "dgrouplist"));
-  dgroupflip = static_cast<bDeformGroup **>(
-      MEM_callocN(numbones * sizeof(bDeformGroup *), "dgroupflip"));
+   * as necessary). */
+  dgrouplist = MEM_new_array_zeroed<bDeformGroup *>(numbones, "dgrouplist");
+  dgroupflip = MEM_new_array_zeroed<bDeformGroup *>(numbones, "dgroupflip");
 
   looper_data.list = dgrouplist;
-  bone_looper(ob, static_cast<Bone *>(arm->bonebase.first), &looper_data, dgroup_skinnable_cb);
+  bone_looper(ob, arm->bonebase.first(), &looper_data, dgroup_skinnable_cb);
 
   /* create an array of root and tip positions transformed into
    * global coords */
-  root = static_cast<float(*)[3]>(MEM_callocN(sizeof(float[3]) * numbones, "root"));
-  tip = static_cast<float(*)[3]>(MEM_callocN(sizeof(float[3]) * numbones, "tip"));
-  selected = static_cast<int *>(MEM_callocN(sizeof(int) * numbones, "selected"));
+  root = MEM_new_array_zeroed<float[3]>(numbones, "root");
+  tip = MEM_new_array_zeroed<float[3]>(numbones, "tip");
+  selected = MEM_new_array_zeroed<bool>(numbones, "selected");
 
   for (int j = 0; j < numbones; j++) {
     bone = bonelist[j];
@@ -353,7 +360,7 @@ static void add_verts_to_dgroups(ReportList *reports,
         if ((par->pose) && (pchan = BKE_pose_channel_find_name(par->pose, bone->name))) {
           if (bone->segments > 1) {
             segments = bone->segments;
-            BKE_pchan_bbone_spline_setup(pchan, true, false, bbone_array);
+            BKE_pchan_bbone_spline_setup({pchan, bone}, *arm, true, false, bbone_array);
             bbone = bbone_array;
           }
         }
@@ -382,47 +389,39 @@ static void add_verts_to_dgroups(ReportList *reports,
 
     /* set selected */
     if (wpmode) {
-      if (ANIM_bone_in_visible_collection(arm, bone) && (bone->flag & BONE_SELECTED)) {
-        selected[j] = 1;
+      if (ANIM_bone_in_visible_collection(arm, bone)) {
+        if ((pchan = BKE_pose_channel_find_name(par->pose, bone->name))) {
+          selected[j] = pchan->flag & POSE_SELECTED;
+        }
       }
     }
     else {
-      selected[j] = 1;
+      selected[j] = true;
     }
 
     /* find flipped group */
     if (dgroup && mirror) {
       char name_flip[MAXBONENAME];
 
-      BLI_string_flip_side_name(name_flip, dgroup->name, false, sizeof(name_flip));
+      BLI_string_flip_side_name(name_flip, dgroup->name, false);
       dgroupflip[j] = BKE_object_defgroup_find_name(ob, name_flip);
     }
   }
 
   /* create verts */
-  mesh = (Mesh *)ob->data;
-  verts = static_cast<float(*)[3]>(
-      MEM_callocN(mesh->verts_num * sizeof(*verts), "closestboneverts"));
+  mesh = id_cast<Mesh *>(ob->data);
+  verts.reinitialize(mesh->verts_num);
 
-  if (wpmode) {
-    /* if in weight paint mode, use final verts from evaluated mesh */
-    const Object *ob_eval = DEG_get_evaluated_object(depsgraph, ob);
-    const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
-    if (mesh_eval) {
-      BKE_mesh_foreach_mapped_vert_coords_get(mesh_eval, verts, mesh->verts_num);
-      vertsfilled = 1;
-    }
-  }
-  else if (BKE_modifiers_findby_type(ob, eModifierType_Subsurf)) {
+  if (BKE_modifiers_findby_type(ob, eModifierType_Subsurf)) {
     /* Is subdivision-surface on? Lets use the verts on the limit surface then.
-     * = same amount of vertices as mesh, but vertices  moved to the
+     * = same amount of vertices as mesh, but vertices moved to the
      * subdivision-surfaced position, like for 'optimal'. */
-    subsurf_calculate_limit_positions(mesh, verts);
+    bke::subdiv::calculate_limit_positions(mesh, verts);
     vertsfilled = 1;
   }
 
   /* transform verts to global space */
-  const blender::Span<blender::float3> positions = mesh->vert_positions();
+  const Span<float3> positions = mesh->vert_positions();
   for (int i = 0; i < mesh->verts_num; i++) {
     if (!vertsfilled) {
       copy_v3_v3(verts[i], positions[i]);
@@ -434,8 +433,16 @@ static void add_verts_to_dgroups(ReportList *reports,
   if (heat) {
     const char *error = nullptr;
 
-    heat_bone_weighting(
-        ob, mesh, verts, numbones, dgrouplist, dgroupflip, root, tip, selected, &error);
+    heat_bone_weighting(ob,
+                        mesh,
+                        reinterpret_cast<float (*)[3]>(verts.data()),
+                        numbones,
+                        dgrouplist,
+                        dgroupflip,
+                        root,
+                        tip,
+                        selected,
+                        &error);
     if (error) {
       BKE_report(reports, RPT_WARNING, error);
     }
@@ -458,17 +465,16 @@ static void add_verts_to_dgroups(ReportList *reports,
   ED_mesh_mirror_spatial_table_end(ob);
 
   /* free the memory allocated */
-  MEM_freeN(bonelist);
-  MEM_freeN(dgrouplist);
-  MEM_freeN(dgroupflip);
-  MEM_freeN(root);
-  MEM_freeN(tip);
-  MEM_freeN(selected);
-  MEM_freeN(verts);
+  MEM_delete(bonelist);
+  MEM_delete(dgrouplist);
+  MEM_delete(dgroupflip);
+  MEM_delete(root);
+  MEM_delete(tip);
+  MEM_delete(selected);
 }
 
 void ED_object_vgroup_calc_from_armature(ReportList *reports,
-                                         Depsgraph *depsgraph,
+                                         Depsgraph * /* depsgraph */,
                                          Scene *scene,
                                          Object *ob,
                                          Object *par,
@@ -478,7 +484,7 @@ void ED_object_vgroup_calc_from_armature(ReportList *reports,
   /* Lets try to create some vertex groups
    * based on the bones of the parent armature.
    */
-  bArmature *arm = static_cast<bArmature *>(par->data);
+  bArmature *arm = id_cast<bArmature *>(par->data);
 
   if (mode == ARM_GROUPS_NAME) {
     const int defbase_tot = BKE_object_defgroup_count(ob);
@@ -486,13 +492,12 @@ void ED_object_vgroup_calc_from_armature(ReportList *reports,
     /* Traverse the bone list, trying to create empty vertex
      * groups corresponding to the bone.
      */
-    defbase_add = bone_looper(
-        ob, static_cast<Bone *>(arm->bonebase.first), nullptr, vgroup_add_unique_bone_cb);
+    defbase_add = bone_looper(ob, arm->bonebase.first(), nullptr, vgroup_add_unique_bone_cb);
 
     if (defbase_add) {
       /* It's possible there are DWeights outside the range of the current
        * object's deform groups. In this case the new groups won't be empty #33889. */
-      blender::ed::object::vgroup_data_clamp_range(static_cast<ID *>(ob->data), defbase_tot);
+      ed::object::vgroup_data_clamp_range(ob->data, defbase_tot);
     }
   }
   else if (ELEM(mode, ARM_GROUPS_ENVELOPE, ARM_GROUPS_AUTO)) {
@@ -500,6 +505,8 @@ void ED_object_vgroup_calc_from_armature(ReportList *reports,
      * that are populated with the vertices for which the
      * bone is closest.
      */
-    add_verts_to_dgroups(reports, depsgraph, scene, ob, par, (mode == ARM_GROUPS_AUTO), mirror);
+    add_verts_to_dgroups(reports, scene, ob, par, (mode == ARM_GROUPS_AUTO), mirror);
   }
 }
+
+}  // namespace blender

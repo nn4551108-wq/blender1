@@ -13,10 +13,10 @@
 
 #include "CLG_log.h"
 
-#include "BLI_listbase.h"
-#include "BLI_string.h"
-#include "BLI_sys_types.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_string.hh"
+#include "BLI_sys_types.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
@@ -25,13 +25,20 @@
 
 #include "BKE_context.hh"
 #include "BKE_global.hh"
+#include "BKE_lib_id.hh"
 #include "BKE_lib_override.hh"
+#include "BKE_library.hh"
 #include "BKE_main.hh"
 #include "BKE_undo_system.hh"
 
 #include "RNA_access.hh"
 
 #include "MEM_guardedalloc.h"
+
+/* Header to pull symbols from the file which otherwise might get stripped away. */
+#include "BKE_blender_undo.hh"
+
+namespace blender {
 
 #define undo_stack _wm_undo_stack_disallow /* pass in as a variable always. */
 
@@ -48,7 +55,7 @@
 #define WITH_GLOBAL_UNDO_CORRECT_ORDER
 
 /** We only need this locally. */
-static CLG_LogRef LOG = {"bke.undosys"};
+static CLG_LogRef LOG = {"undo"};
 
 /* -------------------------------------------------------------------- */
 /** \name Undo Types
@@ -61,14 +68,23 @@ const UndoType *BKE_UNDOSYS_TYPE_PARTICLE = nullptr;
 const UndoType *BKE_UNDOSYS_TYPE_SCULPT = nullptr;
 const UndoType *BKE_UNDOSYS_TYPE_TEXT = nullptr;
 
-static ListBase g_undo_types = {nullptr, nullptr};
+static ListBaseT<UndoType> g_undo_types = {nullptr, nullptr};
 
-static const UndoType *BKE_undosys_type_from_context(bContext *C)
+/* An unused function with public linkage just to ensure symbols from the blender_undo.cc are not
+ * stripped. */
+void bke_undo_system_linker_workaround();
+void bke_undo_system_linker_workaround()
 {
-  LISTBASE_FOREACH (const UndoType *, ut, &g_undo_types) {
+  BLI_assert_unreachable();
+  BKE_memfile_undo_free(nullptr);
+}
+
+const UndoType *BKE_undosys_type_from_context(bContext *C)
+{
+  for (const UndoType &ut : g_undo_types) {
     /* No poll means we don't check context. */
-    if (ut->poll && ut->poll(C)) {
-      return ut;
+    if (ut.poll && ut.poll(C)) {
+      return &ut;
     }
   }
   return nullptr;
@@ -122,6 +138,12 @@ static void undosys_id_ref_store(void * /*user_data*/, UndoRefID *id_ref)
   BLI_assert(id_ref->name[0] == '\0');
   if (id_ref->ptr) {
     STRNCPY(id_ref->name, id_ref->ptr->name);
+    if (id_ref->ptr->lib) {
+      STRNCPY(id_ref->library_filepath_abs, id_ref->ptr->lib->runtime->filepath_abs);
+    }
+    else {
+      id_ref->library_filepath_abs[0] = '\0';
+    }
     /* Not needed, just prevents stale data access. */
     id_ref->ptr = nullptr;
   }
@@ -132,18 +154,16 @@ static void undosys_id_ref_resolve(void *user_data, UndoRefID *id_ref)
   /* NOTE: we could optimize this,
    * for now it's not too bad since it only runs when we access undo! */
   Main *bmain = static_cast<Main *>(user_data);
-  ListBase *lb = which_libbase(bmain, GS(id_ref->name));
-  LISTBASE_FOREACH (ID *, id, lb) {
-    if (STREQ(id_ref->name, id->name) && !ID_IS_LINKED(id)) {
-      id_ref->ptr = id;
-      break;
-    }
-  }
+  id_ref->ptr = BKE_libblock_find_name_and_library_filepath(
+      bmain,
+      GS(id_ref->name),
+      id_ref->name + 2,
+      (id_ref->library_filepath_abs[0] ? id_ref->library_filepath_abs : nullptr));
 }
 
 static bool undosys_step_encode(bContext *C, Main *bmain, UndoStack *ustack, UndoStep *us)
 {
-  CLOG_INFO(&LOG, 2, "addr=%p, name='%s', type='%s'", us, us->name, us->type->name);
+  CLOG_DEBUG(&LOG, "addr=%p, name='%s', type='%s'", us, us->name, us->type->identifier);
   UNDO_NESTED_CHECK_BEGIN;
   bool ok = us->type->step_encode(C, bmain, us);
   UNDO_NESTED_CHECK_END;
@@ -161,7 +181,7 @@ static bool undosys_step_encode(bContext *C, Main *bmain, UndoStack *ustack, Und
 #endif
   }
   if (ok == false) {
-    CLOG_INFO(&LOG, 2, "encode callback didn't create undo step");
+    CLOG_DEBUG(&LOG, "encode callback didn't create undo step");
   }
   return ok;
 }
@@ -173,7 +193,7 @@ static void undosys_step_decode(bContext *C,
                                 const eUndoStepDir dir,
                                 bool is_final)
 {
-  CLOG_INFO(&LOG, 2, "addr=%p, name='%s', type='%s'", us, us->name, us->type->name);
+  CLOG_DEBUG(&LOG, "addr=%p, name='%s', type='%s'", us, us->name, us->type->identifier);
 
   if (us->type->step_foreach_ID_ref) {
 #ifdef WITH_GLOBAL_UNDO_CORRECT_ORDER
@@ -213,19 +233,25 @@ static void undosys_step_decode(bContext *C,
 
 static void undosys_step_free_and_unlink(UndoStack *ustack, UndoStep *us)
 {
-  CLOG_INFO(&LOG, 2, "addr=%p, name='%s', type='%s'", us, us->name, us->type->name);
+  CLOG_DEBUG(&LOG, "addr=%p, name='%s', type='%s'", us, us->name, us->type->identifier);
   UNDO_NESTED_CHECK_BEGIN;
   us->type->step_free(us);
   UNDO_NESTED_CHECK_END;
 
   BLI_remlink(&ustack->steps, us);
-  MEM_freeN(us);
 
 #ifdef WITH_GLOBAL_UNDO_CORRECT_ORDER
   if (ustack->step_active_memfile == us) {
     ustack->step_active_memfile = nullptr;
+    /* The memfile holding the current state of main is gone, so the next push must write a new
+     * one, see #WITH_GLOBAL_UNDO_ENSURE_UPDATED. */
+    if (G_MAIN) {
+      G_MAIN->is_memfile_undo_written = false;
+    }
   }
 #endif
+
+  MEM_delete(us);
 }
 
 /** \} */
@@ -238,11 +264,11 @@ static void undosys_step_free_and_unlink(UndoStack *ustack, UndoStep *us)
 static void undosys_stack_validate(UndoStack *ustack, bool expect_non_empty)
 {
   if (ustack->step_active != nullptr) {
-    BLI_assert(!BLI_listbase_is_empty(&ustack->steps));
+    BLI_assert(!ustack->steps.is_empty());
     BLI_assert(BLI_findindex(&ustack->steps, ustack->step_active) != -1);
   }
   if (expect_non_empty) {
-    BLI_assert(!BLI_listbase_is_empty(&ustack->steps));
+    BLI_assert(!ustack->steps.is_empty());
   }
 }
 #else
@@ -251,39 +277,47 @@ static void undosys_stack_validate(UndoStack * /*ustack*/, bool /*expect_non_emp
 
 UndoStack *BKE_undosys_stack_create()
 {
-  UndoStack *ustack = MEM_cnew<UndoStack>(__func__);
+  UndoStack *ustack = MEM_new_zeroed<UndoStack>(__func__);
   return ustack;
 }
 
 void BKE_undosys_stack_destroy(UndoStack *ustack)
 {
   BKE_undosys_stack_clear(ustack);
-  MEM_freeN(ustack);
+  MEM_delete(ustack);
 }
 
 void BKE_undosys_stack_clear(UndoStack *ustack)
 {
   UNDO_NESTED_ASSERT(false);
-  CLOG_INFO(&LOG, 1, "steps=%d", BLI_listbase_count(&ustack->steps));
-  for (UndoStep *us = static_cast<UndoStep *>(ustack->steps.last), *us_prev; us; us = us_prev) {
+  CLOG_DEBUG(&LOG, "steps=%d", ustack->steps.count());
+  for (UndoStep *us = ustack->steps.last(), *us_prev; us; us = us_prev) {
     us_prev = us->prev;
     undosys_step_free_and_unlink(ustack, us);
   }
-  BLI_listbase_clear(&ustack->steps);
+  if (UndoStep *us = ustack->step_init) {
+    undosys_step_free_and_unlink(ustack, us);
+    ustack->step_init = nullptr;
+  }
+  ustack->steps.clear_no_delete();
   ustack->step_active = nullptr;
 }
 
 void BKE_undosys_stack_clear_active(UndoStack *ustack)
 {
-  /* Remove active and all following undo-steps. */
-  UndoStep *us = ustack->step_active;
+  /* Remove active and all following undo-steps.
+   * Rewind over any "skip" steps leading up to the active as these must never be made active. */
+  if (ustack->step_active) {
+    UndoStep *us = ustack->step_active->prev;
+    while (us && us->skip) {
+      us = us->prev;
+    }
+    ustack->step_active = us;
 
-  if (us) {
-    ustack->step_active = us->prev;
     bool is_not_empty = ustack->step_active != nullptr;
 
-    while (ustack->steps.last != ustack->step_active) {
-      UndoStep *us_iter = static_cast<UndoStep *>(ustack->steps.last);
+    while (ustack->steps.last() != ustack->step_active) {
+      UndoStep *us_iter = ustack->steps.last();
       undosys_step_free_and_unlink(ustack, us_iter);
       undosys_stack_validate(ustack, is_not_empty);
     }
@@ -297,7 +331,7 @@ static void undosys_stack_clear_all_last(UndoStack *ustack, UndoStep *us)
     bool is_not_empty = true;
     UndoStep *us_iter;
     do {
-      us_iter = static_cast<UndoStep *>(ustack->steps.last);
+      us_iter = ustack->steps.last();
       BLI_assert(us_iter != ustack->step_active);
       undosys_step_free_and_unlink(ustack, us_iter);
       undosys_stack_validate(ustack, is_not_empty);
@@ -315,7 +349,7 @@ static void undosys_stack_clear_all_first(UndoStack *ustack, UndoStep *us, UndoS
     bool is_not_empty = true;
     UndoStep *us_iter;
     do {
-      us_iter = static_cast<UndoStep *>(ustack->steps.first);
+      us_iter = ustack->steps.first();
       if (us_iter == us_exclude) {
         us_iter = us_iter->next;
       }
@@ -330,11 +364,11 @@ static bool undosys_stack_push_main(UndoStack *ustack, const char *name, Main *b
 {
   UNDO_NESTED_ASSERT(false);
   BLI_assert(ustack->step_init == nullptr);
-  CLOG_INFO(&LOG, 1, "'%s'", name);
+  CLOG_DEBUG(&LOG, "Push main '%s'", name);
   bContext *C_temp = CTX_create();
   CTX_data_main_set(C_temp, bmain);
   eUndoPushReturn ret = BKE_undosys_step_push_with_type(
-      ustack, C_temp, name, BKE_UNDOSYS_TYPE_MEMFILE);
+      ustack, C_temp, name, UndoEncodeHints::None, BKE_UNDOSYS_TYPE_MEMFILE);
   CTX_free(C_temp);
   return (ret & UNDO_PUSH_RET_SUCCESS);
 }
@@ -349,7 +383,7 @@ void BKE_undosys_stack_init_from_context(UndoStack *ustack, bContext *C)
 {
   const UndoType *ut = BKE_undosys_type_from_context(C);
   if (!ELEM(ut, nullptr, BKE_UNDOSYS_TYPE_MEMFILE)) {
-    BKE_undosys_step_push_with_type(ustack, C, IFACE_("Original Mode"), ut);
+    BKE_undosys_step_push_with_type(ustack, C, IFACE_("Original Mode"), UndoEncodeHints::None, ut);
   }
 }
 
@@ -361,7 +395,15 @@ bool BKE_undosys_stack_has_undo(const UndoStack *ustack, const char *name)
     return us && us->prev;
   }
 
-  return !BLI_listbase_is_empty(&ustack->steps);
+  return !ustack->steps.is_empty();
+}
+
+bool BKE_undosys_stack_has_redo(const UndoStack *ustack)
+{
+  if (!ustack->step_active) {
+    return false;
+  }
+  return ustack->step_active->next != nullptr;
 }
 
 UndoStep *BKE_undosys_stack_active_with_type(UndoStack *ustack, const UndoType *ut)
@@ -376,7 +418,6 @@ UndoStep *BKE_undosys_stack_active_with_type(UndoStack *ustack, const UndoType *
 UndoStep *BKE_undosys_stack_init_or_active_with_type(UndoStack *ustack, const UndoType *ut)
 {
   UNDO_NESTED_ASSERT(false);
-  CLOG_INFO(&LOG, 1, "type='%s'", ut->name);
   if (ustack->step_init && (ustack->step_init->type == ut)) {
     return ustack->step_init;
   }
@@ -390,22 +431,21 @@ void BKE_undosys_stack_limit_steps_and_memory(UndoStack *ustack, int steps, size
     return;
   }
 
-  CLOG_INFO(&LOG, 1, "steps=%d, memory_limit=%zu", steps, memory_limit);
+  CLOG_DEBUG(&LOG, "Limit steps=%d, memory_limit=%zu", steps, memory_limit);
   UndoStep *us;
   UndoStep *us_exclude = nullptr;
   /* keep at least two (original + other) */
   size_t data_size_all = 0;
   size_t us_count = 0;
-  for (us = static_cast<UndoStep *>(ustack->steps.last); us && us->prev; us = us->prev) {
+  for (us = ustack->steps.last(); us && us->prev; us = us->prev) {
     if (memory_limit) {
       data_size_all += us->data_size;
       if (data_size_all > memory_limit) {
-        CLOG_INFO(&LOG,
-                  1,
-                  "At step %zu: data_size_all=%zu >= memory_limit=%zu",
-                  us_count,
-                  data_size_all,
-                  memory_limit);
+        CLOG_DEBUG(&LOG,
+                   "At step %zu: data_size_all=%zu >= memory_limit=%zu",
+                   us_count,
+                   data_size_all,
+                   memory_limit);
         break;
       }
     }
@@ -419,7 +459,7 @@ void BKE_undosys_stack_limit_steps_and_memory(UndoStack *ustack, int steps, size
     }
   }
 
-  CLOG_INFO(&LOG, 1, "Total steps %zu: data_size_all=%zu", us_count, data_size_all);
+  CLOG_DEBUG(&LOG, "Total steps %zu: data_size_all=%zu", us_count, data_size_all);
 
   if (us) {
 #ifdef WITH_GLOBAL_UNDO_KEEP_ONE
@@ -455,22 +495,25 @@ UndoStep *BKE_undosys_step_push_init_with_type(UndoStack *ustack,
                                                const UndoType *ut)
 {
   UNDO_NESTED_ASSERT(false);
-  /* We could detect and clean this up (but it should never happen!). */
-  BLI_assert(ustack->step_init == nullptr);
   if (ut->step_encode_init) {
     undosys_stack_validate(ustack, false);
 
+    if (UndoStep *us = ustack->step_init) {
+      undosys_step_free_and_unlink(ustack, us);
+      ustack->step_init = nullptr;
+    }
     if (ustack->step_active) {
       undosys_stack_clear_all_last(ustack, ustack->step_active->next);
     }
 
-    UndoStep *us = static_cast<UndoStep *>(MEM_callocN(ut->step_size, __func__));
+    UndoStep *us = static_cast<UndoStep *>(MEM_new_zeroed(ut->step_size, __func__));
     if (name != nullptr) {
       STRNCPY(us->name, name);
     }
     us->type = ut;
     ustack->step_init = us;
-    CLOG_INFO(&LOG, 1, "addr=%p, name='%s', type='%s'", us, us->name, us->type->name);
+    CLOG_INFO(&LOG, "Initialize type='%s'", ut->identifier);
+    CLOG_DEBUG(&LOG, "addr=%p, name='%s', type='%s'", us, us->name, us->type->identifier);
     ut->step_encode_init(C, us);
     undosys_stack_validate(ustack, false);
     return us;
@@ -482,8 +525,6 @@ UndoStep *BKE_undosys_step_push_init_with_type(UndoStack *ustack,
 UndoStep *BKE_undosys_step_push_init(UndoStack *ustack, bContext *C, const char *name)
 {
   UNDO_NESTED_ASSERT(false);
-  /* We could detect and clean this up (but it should never happen!). */
-  BLI_assert(ustack->step_init == nullptr);
   const UndoType *ut = BKE_undosys_type_from_context(C);
   if (ut == nullptr) {
     return nullptr;
@@ -494,6 +535,7 @@ UndoStep *BKE_undosys_step_push_init(UndoStack *ustack, bContext *C, const char 
 eUndoPushReturn BKE_undosys_step_push_with_type(UndoStack *ustack,
                                                 bContext *C,
                                                 const char *name,
+                                                const UndoEncodeHints hints,
                                                 const UndoType *ut)
 {
   BLI_assert((ut->flags & UNDOTYPE_FLAG_NEED_CONTEXT_FOR_ENCODE) == 0 || C != nullptr);
@@ -506,14 +548,15 @@ eUndoPushReturn BKE_undosys_step_push_with_type(UndoStack *ustack,
   /* Might not be final place for this to be called - probably only want to call it from some
    * undo handlers, not all of them? */
   eRNAOverrideMatchResult report_flags = RNA_OVERRIDE_MATCH_RESULT_INIT;
-  BKE_lib_override_library_main_operations_create(G_MAIN, false, (int *)&report_flags);
+  BKE_lib_override_library_main_operations_create(
+      G_MAIN, false, reinterpret_cast<int *>(&report_flags));
   if (report_flags & RNA_OVERRIDE_MATCH_RESULT_CREATED) {
     retval |= UNDO_PUSH_RET_OVERRIDE_CHANGED;
   }
 
   /* Remove all undo-steps after (also when 'ustack->step_active == nullptr'). */
-  while (ustack->steps.last != ustack->step_active) {
-    UndoStep *us_iter = static_cast<UndoStep *>(ustack->steps.last);
+  while (ustack->steps.last() != ustack->step_active) {
+    UndoStep *us_iter = ustack->steps.last();
     undosys_step_free_and_unlink(ustack, us_iter);
     undosys_stack_validate(ustack, is_not_empty);
   }
@@ -522,9 +565,15 @@ eUndoPushReturn BKE_undosys_step_push_with_type(UndoStack *ustack,
     BLI_assert(BLI_findindex(&ustack->steps, ustack->step_active) != -1);
   }
 
+  const bool force_memfile_step = bool(hints & UndoEncodeHints::PreMemFileChanges);
+
+  /* The hint must only be used with undo types that opted into `memfile` co-existence.
+   * Otherwise setting it indicates a bug in the caller. */
+  BLI_assert(!force_memfile_step || (ut->flags & UNDOTYPE_FLAG_ENCODE_PRE_MEMFILE_SUPPORTED));
+
 #ifdef WITH_GLOBAL_UNDO_ENSURE_UPDATED
-  if (ut->step_foreach_ID_ref != nullptr) {
-    if (G_MAIN->is_memfile_undo_written == false) {
+  if (ut->step_foreach_ID_ref != nullptr || force_memfile_step) {
+    if (G_MAIN->is_memfile_undo_written == false || force_memfile_step) {
       const char *name_internal = "MemFile Internal (pre)";
       /* Don't let 'step_init' cause issues when adding memfile undo step. */
       void *step_init = ustack->step_init;
@@ -533,7 +582,7 @@ eUndoPushReturn BKE_undosys_step_push_with_type(UndoStack *ustack,
       /* Restore 'step_init'. */
       ustack->step_init = static_cast<UndoStep *>(step_init);
       if (ok) {
-        UndoStep *us = static_cast<UndoStep *>(ustack->steps.last);
+        UndoStep *us = ustack->steps.last();
         BLI_assert(STREQ(us->name, name_internal));
         us->skip = true;
 #  ifdef WITH_GLOBAL_UNDO_CORRECT_ORDER
@@ -548,7 +597,7 @@ eUndoPushReturn BKE_undosys_step_push_with_type(UndoStack *ustack,
   {
     UndoStep *us = ustack->step_init ?
                        ustack->step_init :
-                       static_cast<UndoStep *>(MEM_callocN(ut->step_size, __func__));
+                       static_cast<UndoStep *>(MEM_new_zeroed(ut->step_size, __func__));
     ustack->step_init = nullptr;
     if (us->name[0] == '\0') {
       STRNCPY(us->name, name);
@@ -558,10 +607,22 @@ eUndoPushReturn BKE_undosys_step_push_with_type(UndoStack *ustack,
     us->use_old_bmain_data = true;
     /* Initialized, not added yet. */
 
-    CLOG_INFO(&LOG, 1, "addr=%p, name='%s', type='%s'", us, us->name, us->type->name);
+    CLOG_DEBUG(&LOG, "addr=%p, name='%s', type='%s'", us, us->name, us->type->identifier);
+
+    /* The step is considered changed unless the hint states all changes are in the
+     * memfile step, in that case the local data of the step is unchanged. */
+
+    /* TODO(@ideasman42): Use #UndoEncodeHints::HasMemFileChangesOnly from `hints` to detect
+     * if we actually need to store a new undo step.
+     * To implement this we will likely need to pass `hints` to #undosys_step_encode.
+     * This can save significant overhead by avoiding storage of a new undo step,
+     * using the undo step more as a place-holder
+     * (needed to ensure mode-switching in the case of edit-mode).
+     * This needs to be done carefully for each mode,
+     * so for now keep this as a TODO. See: !161566. */
 
     if (!undosys_step_encode(C, G_MAIN, ustack, us)) {
-      MEM_freeN(us);
+      MEM_delete(us);
       undosys_stack_validate(ustack, true);
       return retval;
     }
@@ -577,7 +638,7 @@ eUndoPushReturn BKE_undosys_step_push_with_type(UndoStack *ustack,
     const char *name_internal = us_prev->name;
     const bool ok = undosys_stack_push_main(ustack, name_internal, G_MAIN);
     if (ok) {
-      UndoStep *us = static_cast<UndoStep *>(ustack->steps.last);
+      UndoStep *us = ustack->steps.last();
       BLI_assert(STREQ(us->name, name_internal));
       us_prev->skip = true;
 #ifdef WITH_GLOBAL_UNDO_CORRECT_ORDER
@@ -597,7 +658,10 @@ eUndoPushReturn BKE_undosys_step_push_with_type(UndoStack *ustack,
   return (retval | UNDO_PUSH_RET_SUCCESS);
 }
 
-eUndoPushReturn BKE_undosys_step_push(UndoStack *ustack, bContext *C, const char *name)
+eUndoPushReturn BKE_undosys_step_push(UndoStack *ustack,
+                                      bContext *C,
+                                      const char *name,
+                                      const UndoEncodeHints hints)
 {
   UNDO_NESTED_ASSERT(false);
   const UndoType *ut = ustack->step_init ? ustack->step_init->type :
@@ -605,7 +669,7 @@ eUndoPushReturn BKE_undosys_step_push(UndoStack *ustack, bContext *C, const char
   if (ut == nullptr) {
     return UNDO_PUSH_RET_FAILURE;
   }
-  return BKE_undosys_step_push_with_type(ustack, C, name, ut);
+  return BKE_undosys_step_push_with_type(ustack, C, name, hints, ut);
 }
 
 UndoStep *BKE_undosys_step_same_type_next(UndoStep *us)
@@ -638,10 +702,10 @@ UndoStep *BKE_undosys_step_find_by_name_with_type(UndoStack *ustack,
                                                   const char *name,
                                                   const UndoType *ut)
 {
-  LISTBASE_FOREACH_BACKWARD (UndoStep *, us, &ustack->steps) {
-    if (us->type == ut) {
-      if (STREQ(name, us->name)) {
-        return us;
+  for (UndoStep &us : ustack->steps.items_reversed()) {
+    if (us.type == ut) {
+      if (STREQ(name, us.name)) {
+        return &us;
       }
     }
   }
@@ -655,9 +719,9 @@ UndoStep *BKE_undosys_step_find_by_name(UndoStack *ustack, const char *name)
 
 UndoStep *BKE_undosys_step_find_by_type(UndoStack *ustack, const UndoType *ut)
 {
-  LISTBASE_FOREACH_BACKWARD (UndoStep *, us, &ustack->steps) {
-    if (us->type == ut) {
-      return us;
+  for (UndoStep &us : ustack->steps.items_reversed()) {
+    if (us.type == ut) {
+      return &us;
     }
   }
   return nullptr;
@@ -757,21 +821,19 @@ bool BKE_undosys_step_load_data_ex(UndoStack *ustack,
       us_target_active = (undo_dir == -1) ? us_target_active->prev : us_target_active->next;
     }
     if (us_target_active == nullptr) {
-      CLOG_INFO(&LOG,
-                2,
-                "undo/redo did not find a step after stepping over skip-steps "
-                "(undo limit exceeded)");
+      CLOG_DEBUG(&LOG,
+                 "undo/redo did not find a step after stepping over skip-steps "
+                 "(undo limit exceeded)");
       return false;
     }
   }
 
-  CLOG_INFO(&LOG,
-            1,
-            "addr=%p, name='%s', type='%s', undo_dir=%d",
-            us_target,
-            us_target->name,
-            us_target->type->name,
-            undo_dir);
+  CLOG_DEBUG(&LOG,
+             "addr=%p, name='%s', type='%s', undo_dir=%d",
+             us_target,
+             us_target->name,
+             us_target->type->identifier,
+             undo_dir);
 
   /* Undo/Redo steps until we reach given target step (or beyond if it has to be skipped),
    * from given reference step. */
@@ -785,12 +847,11 @@ bool BKE_undosys_step_load_data_ex(UndoStack *ustack,
 
     if (!is_final && is_processing_extra_skipped_steps) {
       BLI_assert(us_iter->skip == true);
-      CLOG_INFO(&LOG,
-                2,
-                "undo/redo continue with skip addr=%p, name='%s', type='%s'",
-                us_iter,
-                us_iter->name,
-                us_iter->type->name);
+      CLOG_DEBUG(&LOG,
+                 "undo/redo continue with skip addr=%p, name='%s', type='%s'",
+                 us_iter,
+                 us_iter->name,
+                 us_iter->type->identifier);
     }
 
     undosys_step_decode(C, G_MAIN, ustack, us_iter, undo_dir, is_final);
@@ -806,8 +867,9 @@ bool BKE_undosys_step_load_data_ex(UndoStack *ustack,
     }
   }
 
-  BLI_assert(
-      !"This should never be reached, either undo stack is corrupted, or code above is buggy");
+  BLI_assert_msg(
+      false,
+      "This should never be reached, either undo stack is corrupted, or code above is buggy");
   return false;
 }
 
@@ -884,7 +946,7 @@ bool BKE_undosys_step_redo(UndoStack *ustack, bContext *C)
 
 UndoType *BKE_undosys_type_append(void (*undosys_fn)(UndoType *))
 {
-  UndoType *ut = MEM_cnew<UndoType>(__func__);
+  UndoType *ut = MEM_new<UndoType>(__func__);
 
   undosys_fn(ut);
 
@@ -896,8 +958,18 @@ UndoType *BKE_undosys_type_append(void (*undosys_fn)(UndoType *))
 void BKE_undosys_type_free_all()
 {
   while (UndoType *ut = static_cast<UndoType *>(BLI_pophead(&g_undo_types))) {
-    MEM_freeN(ut);
+    MEM_delete(ut);
   }
+}
+
+bool BKE_undosys_type_foreach(FunctionRef<bool(const UndoType *ut)> fn)
+{
+  for (const UndoType &ut : g_undo_types) {
+    if (!fn(&ut)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** \} */
@@ -933,7 +1005,7 @@ void BKE_undosys_stack_group_end(UndoStack *ustack)
   BLI_assert(ustack->group_level >= 0);
 
   if (ustack->group_level == 0) {
-    if (LIKELY(ustack->step_active != nullptr)) {
+    if (ustack->step_active != nullptr) [[likely]] {
       ustack->step_active->skip = false;
     }
   }
@@ -951,10 +1023,10 @@ static void UNUSED_FUNCTION(BKE_undosys_foreach_ID_ref(UndoStack *ustack,
                                                        UndoTypeForEachIDRefFn foreach_ID_ref_fn,
                                                        void *user_data))
 {
-  LISTBASE_FOREACH (UndoStep *, us, &ustack->steps) {
-    const UndoType *ut = us->type;
+  for (UndoStep &us : ustack->steps) {
+    const UndoType *ut = us.type;
     if (ut->step_foreach_ID_ref != nullptr) {
-      ut->step_foreach_ID_ref(us, foreach_ID_ref_fn, user_data);
+      ut->step_foreach_ID_ref(&us, foreach_ID_ref_fn, user_data);
     }
   }
 }
@@ -967,21 +1039,27 @@ static void UNUSED_FUNCTION(BKE_undosys_foreach_ID_ref(UndoStack *ustack,
 
 void BKE_undosys_print(UndoStack *ustack)
 {
+  if (!ustack) {
+    printf("No undo steps recorded yet.\n");
+    return;
+  }
   printf("Undo %d Steps (*: active, #=applied, M=memfile-active, S=skip)\n",
-         BLI_listbase_count(&ustack->steps));
+         ustack->steps.count());
   int index = 0;
-  LISTBASE_FOREACH (UndoStep *, us, &ustack->steps) {
+  for (UndoStep &us : ustack->steps) {
     printf("[%c%c%c%c] %3d {%p} type='%s', name='%s'\n",
-           (us == ustack->step_active) ? '*' : ' ',
-           us->is_applied ? '#' : ' ',
-           (us == ustack->step_active_memfile) ? 'M' : ' ',
-           us->skip ? 'S' : ' ',
+           (&us == ustack->step_active) ? '*' : ' ',
+           us.is_applied ? '#' : ' ',
+           (&us == ustack->step_active_memfile) ? 'M' : ' ',
+           us.skip ? 'S' : ' ',
            index,
-           (void *)us,
-           us->type->name,
-           us->name);
+           static_cast<void *>(&us),
+           us.type->identifier,
+           us.name);
     index++;
   }
 }
 
 /** \} */
+
+}  // namespace blender

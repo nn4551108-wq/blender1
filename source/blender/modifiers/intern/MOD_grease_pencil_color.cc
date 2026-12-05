@@ -6,20 +6,16 @@
  * \ingroup modifiers
  */
 
-#include "MEM_guardedalloc.h"
-
-#include "BLI_math_color.hh"
-
-#include "DNA_defaults.h"
 #include "DNA_material_types.h"
 #include "DNA_modifier_types.h"
-#include "DNA_scene_types.h"
+
+#include "BLI_math_color_c.hh"
 
 #include "BKE_colortools.hh"
 #include "BKE_curves.hh"
 #include "BKE_geometry_set.hh"
 #include "BKE_grease_pencil.hh"
-#include "BKE_material.h"
+#include "BKE_material.hh"
 #include "BKE_modifier.hh"
 #include "BKE_screen.hh"
 
@@ -27,7 +23,7 @@
 
 #include "DEG_depsgraph_query.hh"
 
-#include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
 #include "BLT_translation.hh"
@@ -36,7 +32,7 @@
 
 #include "RNA_access.hh"
 #include "RNA_enum_types.hh"
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
 #include "MOD_grease_pencil_util.hh"
 #include "MOD_modifiertypes.hh"
@@ -49,10 +45,7 @@ using bke::greasepencil::Drawing;
 static void init_data(ModifierData *md)
 {
   auto *cmd = reinterpret_cast<GreasePencilColorModifierData *>(md);
-
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(cmd, modifier));
-
-  MEMCPY_STRUCT_AFTER(cmd, DNA_struct_default_get(GreasePencilColorModifierData), modifier);
+  INIT_DEFAULT_STRUCT_AFTER(cmd, modifier);
   modifier::greasepencil::init_influence_data(&cmd->influence, true);
 }
 
@@ -111,52 +104,55 @@ static void modify_stroke_color(Object &ob,
   const VArray<int> stroke_materials = *attributes.lookup_or_default<int>(
       "material_index", bke::AttrDomain::Curve, 0);
 
-  curves_mask.foreach_index(GrainSize(512), [&](const int64_t curve_i) {
-    const Material *ma = BKE_object_material_get(&ob, stroke_materials[curve_i]);
-    const MaterialGPencilStyle *gp_style = ma ? ma->gp_style : nullptr;
-    const ColorGeometry4f material_color = (gp_style ? ColorGeometry4f(gp_style->fill_rgba) :
-                                                       ColorGeometry4f(0.0f, 0.0f, 0.0f, 0.0f));
+  curves_mask.foreach_index(
+      [&](const int64_t curve_i) {
+        const Material *ma = BKE_object_material_get(&ob, stroke_materials[curve_i] + 1);
+        const MaterialGPencilStyle *gp_style = ma ? ma->gp_style : nullptr;
+        const ColorGeometry4f material_color = (gp_style ?
+                                                    ColorGeometry4f(gp_style->stroke_rgba) :
+                                                    ColorGeometry4f(0.0f, 0.0f, 0.0f, 0.0f));
 
-    const IndexRange points = points_by_curve[curve_i];
-    for (const int64_t i : points.index_range()) {
-      const int64_t point_i = points[i];
-      float3 factor = cmd.hsv;
-      if (use_curve) {
-        const float curve_input = points.size() >= 2 ? (float(i) / float(points.size() - 1)) :
-                                                       0.0f;
-        const float curve_factor = BKE_curvemapping_evaluateF(
-            cmd.influence.custom_curve, 0, curve_input);
-        factor *= curve_factor;
-      }
+        const IndexRange points = points_by_curve[curve_i];
+        for (const int64_t i : points.index_range()) {
+          const int64_t point_i = points[i];
+          float3 factor = cmd.hsv;
+          if (use_curve) {
+            const float curve_input = points.size() >= 2 ? (float(i) / float(points.size() - 1)) :
+                                                           0.0f;
+            const float curve_factor = BKE_curvemapping_evaluateF(
+                cmd.influence.custom_curve, 0, curve_input);
+            factor *= curve_factor;
+          }
 
-      apply_color_factor(vertex_colors[point_i], material_color, factor);
-    }
-  });
+          apply_color_factor(vertex_colors[point_i], material_color, factor);
+        }
+      },
+      exec_mode::grain_size(512));
 }
 
 static void modify_fill_color(Object &ob,
                               const GreasePencilColorModifierData &cmd,
-                              bke::CurvesGeometry &curves,
+                              Drawing &drawing,
                               const IndexMask &curves_mask)
 {
-  bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
+  const bke::CurvesGeometry &curves = drawing.strokes();
+  const bke::AttributeAccessor attributes = curves.attributes();
   /* Fill color per stroke. */
-  bke::SpanAttributeWriter<ColorGeometry4f> fill_colors =
-      attributes.lookup_or_add_for_write_span<ColorGeometry4f>("fill_color",
-                                                               bke::AttrDomain::Curve);
+  MutableSpan<ColorGeometry4f> fill_colors = drawing.fill_colors_for_write();
   const VArray<int> stroke_materials = *attributes.lookup_or_default<int>(
       "material_index", bke::AttrDomain::Curve, 0);
 
-  curves_mask.foreach_index(GrainSize(512), [&](int64_t curve_i) {
-    const Material *ma = BKE_object_material_get(&ob, stroke_materials[curve_i]);
-    const MaterialGPencilStyle *gp_style = ma ? ma->gp_style : nullptr;
-    const ColorGeometry4f material_color = (gp_style ? ColorGeometry4f(gp_style->fill_rgba) :
-                                                       ColorGeometry4f(0.0f, 0.0f, 0.0f, 0.0f));
+  curves_mask.foreach_index(
+      [&](int64_t curve_i) {
+        const Material *ma = BKE_object_material_get(&ob, stroke_materials[curve_i] + 1);
+        const MaterialGPencilStyle *gp_style = ma ? ma->gp_style : nullptr;
+        const ColorGeometry4f material_color = (gp_style ?
+                                                    ColorGeometry4f(gp_style->fill_rgba) :
+                                                    ColorGeometry4f(0.0f, 0.0f, 0.0f, 0.0f));
 
-    apply_color_factor(fill_colors.span[curve_i], material_color, cmd.hsv);
-  });
-
-  fill_colors.finish();
+        apply_color_factor(fill_colors[curve_i], material_color, cmd.hsv);
+      },
+      exec_mode::grain_size(512));
 }
 
 static void modify_drawing(ModifierData &md, const ModifierEvalContext &ctx, Drawing &drawing)
@@ -174,12 +170,12 @@ static void modify_drawing(ModifierData &md, const ModifierEvalContext &ctx, Dra
           *ctx.object, cmd, curves, curves_mask, drawing.vertex_colors_for_write());
       break;
     case MOD_GREASE_PENCIL_COLOR_FILL:
-      modify_fill_color(*ctx.object, cmd, curves, curves_mask);
+      modify_fill_color(*ctx.object, cmd, drawing, curves_mask);
       break;
     case MOD_GREASE_PENCIL_COLOR_BOTH:
       modify_stroke_color(
           *ctx.object, cmd, curves, curves_mask, drawing.vertex_colors_for_write());
-      modify_fill_color(*ctx.object, cmd, curves, curves_mask);
+      modify_fill_color(*ctx.object, cmd, drawing, curves_mask);
       break;
     case MOD_GREASE_PENCIL_COLOR_HARDNESS:
       BLI_assert_unreachable();
@@ -210,28 +206,28 @@ static void modify_geometry_set(ModifierData *md,
 
 static void panel_draw(const bContext *C, Panel *panel)
 {
-  uiLayout *layout = panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
 
-  uiLayoutSetPropSep(layout, true);
+  layout.use_property_split_set(true);
 
-  uiItemR(layout, ptr, "color_mode", UI_ITEM_NONE, nullptr, ICON_NONE);
+  layout.prop(ptr, "color_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  uiItemR(layout, ptr, "hue", UI_ITEM_R_SLIDER, nullptr, ICON_NONE);
-  uiItemR(layout, ptr, "saturation", UI_ITEM_R_SLIDER, nullptr, ICON_NONE);
-  uiItemR(layout, ptr, "value", UI_ITEM_R_SLIDER, nullptr, ICON_NONE);
+  layout.prop(ptr, "hue", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+  layout.prop(ptr, "saturation", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+  layout.prop(ptr, "value", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
 
-  if (uiLayout *influence_panel = uiLayoutPanelProp(
-          C, layout, ptr, "open_influence_panel", "Influence"))
+  if (ui::Layout *influence_panel = layout.panel_prop(
+          C, ptr, "open_influence_panel", IFACE_("Influence")))
   {
-    modifier::greasepencil::draw_layer_filter_settings(C, influence_panel, ptr);
-    modifier::greasepencil::draw_material_filter_settings(C, influence_panel, ptr);
-    modifier::greasepencil::draw_custom_curve_settings(C, influence_panel, ptr);
+    modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
+    modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
+    modifier::greasepencil::draw_custom_curve_settings(C, *influence_panel, ptr);
   }
 
-  modifier_panel_end(layout, ptr);
+  modifier_error_message_draw(layout, ptr);
 }
 
 static void panel_register(ARegionType *region_type)
@@ -243,7 +239,7 @@ static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const Modi
 {
   const auto *cmd = reinterpret_cast<const GreasePencilColorModifierData *>(md);
 
-  BLO_write_struct(writer, GreasePencilColorModifierData, cmd);
+  writer->write_struct<GreasePencilColorModifierData>(cmd);
   modifier::greasepencil::write_influence_data(writer, &cmd->influence);
 }
 
@@ -253,8 +249,6 @@ static void blend_read(BlendDataReader *reader, ModifierData *md)
 
   modifier::greasepencil::read_influence_data(reader, &cmd->influence);
 }
-
-}  // namespace blender
 
 ModifierTypeInfo modifierType_GreasePencilColor = {
     /*idname*/ "GreasePencilColor",
@@ -267,26 +261,28 @@ ModifierTypeInfo modifierType_GreasePencilColor = {
         eModifierTypeFlag_EnableInEditmode | eModifierTypeFlag_SupportsMapping,
     /*icon*/ ICON_MOD_HUE_SATURATION,
 
-    /*copy_data*/ blender::copy_data,
+    /*copy_data*/ copy_data,
 
     /*deform_verts*/ nullptr,
     /*deform_matrices*/ nullptr,
     /*deform_verts_EM*/ nullptr,
     /*deform_matrices_EM*/ nullptr,
     /*modify_mesh*/ nullptr,
-    /*modify_geometry_set*/ blender::modify_geometry_set,
+    /*modify_geometry_set*/ modify_geometry_set,
 
-    /*init_data*/ blender::init_data,
+    /*init_data*/ init_data,
     /*required_data_mask*/ nullptr,
-    /*free_data*/ blender::free_data,
+    /*free_data*/ free_data,
     /*is_disabled*/ nullptr,
     /*update_depsgraph*/ nullptr,
     /*depends_on_time*/ nullptr,
     /*depends_on_normals*/ nullptr,
-    /*foreach_ID_link*/ blender::foreach_ID_link,
+    /*foreach_ID_link*/ foreach_ID_link,
     /*foreach_tex_link*/ nullptr,
     /*free_runtime_data*/ nullptr,
-    /*panel_register*/ blender::panel_register,
-    /*blend_write*/ blender::blend_write,
-    /*blend_read*/ blender::blend_read,
+    /*panel_register*/ panel_register,
+    /*blend_write*/ blend_write,
+    /*blend_read*/ blend_read,
 };
+
+}  // namespace blender

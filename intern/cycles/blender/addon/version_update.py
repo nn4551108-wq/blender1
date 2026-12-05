@@ -101,7 +101,7 @@ def do_versions(self):
         library_versions.setdefault(library.version, []).append(library)
 
     # Do versioning per library, since they might have different versions.
-    max_need_versioning = (3, 5, 2)
+    max_need_versioning = (5, 4, 12)
     for version, libraries in library_versions.items():
         if version > max_need_versioning:
             continue
@@ -110,6 +110,13 @@ def do_versions(self):
         for scene in bpy.data.scenes:
             if scene.library not in libraries:
                 continue
+
+            # Auto tiling is always enabled now
+            if version <= (5, 0, 77):
+                cscene = scene.cycles
+                if not cscene.use_auto_tile:
+                    cscene.use_auto_tile = True
+                    cscene.tile_size = 8192
 
             # Clamp Direct/Indirect separation in 270
             if version <= (2, 70, 0):
@@ -126,6 +133,11 @@ def do_versions(self):
                 cscene = scene.cycles
                 if not cscene.is_property_set("volume_bounces"):
                     cscene.volume_bounces = 1
+            # Volume Bounces default changed
+            elif version <= (5, 4, 12):
+                cscene = scene.cycles
+                if not cscene.is_property_set("volume_bounces"):
+                    cscene.volume_bounces = 0
 
             # Caustics Reflective/Refractive separation in 272
             if version <= (2, 72, 0):
@@ -251,6 +263,13 @@ def do_versions(self):
                 # Sampling pattern settings are hidden behind a debug menu. Switch to the
                 # default faster and fully featured (Supports Scrambling Distance)
                 # Tabulated Sobol.
+                cscene.sampling_pattern = 'TABULATED_SOBOL'
+
+            if version <= (4, 2, 52):
+                cscene = scene.cycles
+                # Previous versions defaulted to Tabulated Sobol unless debugging options
+                # were enabled, so keep this behavior instead of suddenly defaulting to
+                # blue noise if the file happens to contain a different option for the enum.
                 cscene.sampling_pattern = 'TABULATED_SOBOL'
 
         # Lamps

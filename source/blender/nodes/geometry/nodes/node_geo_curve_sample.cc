@@ -11,7 +11,7 @@
 
 #include "BKE_curves.hh"
 
-#include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
 #include "NOD_socket_search_link.hh"
@@ -24,67 +24,77 @@ NODE_STORAGE_FUNCS(NodeGeometryCurveSample)
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Geometry>("Curves").only_realized_data().supported_type(
-      GeometryComponent::Type::Curve);
+  b.add_input<decl::Geometry>("Curves"_ustr)
+      .only_realized_data()
+      .supported_type(GeometryComponent::Type::Curve)
+      .description("Curves to sample positions on");
 
   if (const bNode *node = b.node_or_null()) {
     const NodeGeometryCurveSample &storage = node_storage(*node);
-    b.add_input(eCustomDataType(storage.data_type), "Value").hide_value().field_on_all();
+    b.add_input(eCustomDataType(storage.data_type), "Value"_ustr)
+        .hide_value()
+        .evaluated_geometry_field();
   }
 
-  b.add_input<decl::Float>("Factor")
-      .min(0.0f)
-      .max(1.0f)
-      .subtype(PROP_FACTOR)
-      .field_on_all()
-      .make_available([](bNode &node) { node_storage(node).mode = GEO_NODE_CURVE_SAMPLE_FACTOR; });
-  b.add_input<decl::Float>("Length")
-      .min(0.0f)
-      .subtype(PROP_DISTANCE)
-      .field_on_all()
-      .make_available([](bNode &node) { node_storage(node).mode = GEO_NODE_CURVE_SAMPLE_LENGTH; });
-  b.add_input<decl::Int>("Curve Index").field_on_all().make_available([](bNode &node) {
-    node_storage(node).use_all_curves = false;
-  });
+  auto &factor = b.add_input<decl::Float>("Factor"_ustr)
+                     .min(0.0f)
+                     .max(1.0f)
+                     .subtype(PROP_FACTOR)
+                     .structure_type(StructureType::Dynamic)
+                     .make_available([](bNode &node) {
+                       node_storage(node).mode = GEO_NODE_CURVE_SAMPLE_FACTOR;
+                     });
+  auto &length = b.add_input<decl::Float>("Length"_ustr)
+                     .min(0.0f)
+                     .subtype(PROP_DISTANCE)
+                     .structure_type(StructureType::Dynamic)
+                     .make_available([](bNode &node) {
+                       node_storage(node).mode = GEO_NODE_CURVE_SAMPLE_LENGTH;
+                     });
+  auto &index = b.add_input<decl::Int>("Curve Index"_ustr)
+                    .structure_type(StructureType::Dynamic)
+                    .make_available(
+                        [](bNode &node) { node_storage(node).use_all_curves = false; });
+
+  const std::array<int, 3> dynamic_inputs = {factor.index(), length.index(), index.index()};
 
   if (const bNode *node = b.node_or_null()) {
     const NodeGeometryCurveSample &storage = node_storage(*node);
-    b.add_output(eCustomDataType(storage.data_type), "Value").dependent_field({2, 3, 4});
+    const GeometryNodeCurveSampleMode mode = GeometryNodeCurveSampleMode(storage.mode);
+    b.add_output(eCustomDataType(storage.data_type), "Value"_ustr)
+        .propagate_references(dynamic_inputs)
+        .inferred_structure_type(dynamic_inputs);
+
+    factor.available(mode == GEO_NODE_CURVE_SAMPLE_FACTOR);
+    length.available(mode == GEO_NODE_CURVE_SAMPLE_LENGTH);
+    index.available(!storage.use_all_curves);
   }
 
-  b.add_output<decl::Vector>("Position").dependent_field({2, 3, 4});
-  b.add_output<decl::Vector>("Tangent").dependent_field({2, 3, 4});
-  b.add_output<decl::Vector>("Normal").dependent_field({2, 3, 4});
+  b.add_output<decl::Vector>("Position"_ustr)
+      .propagate_references(dynamic_inputs)
+      .inferred_structure_type(dynamic_inputs);
+  b.add_output<decl::Vector>("Tangent"_ustr)
+      .propagate_references(dynamic_inputs)
+      .inferred_structure_type(dynamic_inputs);
+  b.add_output<decl::Vector>("Normal"_ustr)
+      .propagate_references(dynamic_inputs)
+      .inferred_structure_type(dynamic_inputs);
 }
 
-static void node_layout(uiLayout *layout, bContext * /*C*/, PointerRNA *ptr)
+static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  uiItemR(layout, ptr, "data_type", UI_ITEM_NONE, "", ICON_NONE);
-  uiItemR(layout, ptr, "mode", UI_ITEM_R_EXPAND, nullptr, ICON_NONE);
-  uiItemR(layout, ptr, "use_all_curves", UI_ITEM_NONE, nullptr, ICON_NONE);
+  layout.prop(ptr, "data_type", UI_ITEM_NONE, "", ICON_NONE);
+  layout.prop(ptr, "mode", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
+  layout.prop(ptr, "use_all_curves", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryCurveSample *data = MEM_cnew<NodeGeometryCurveSample>(__func__);
+  NodeGeometryCurveSample *data = MEM_new<NodeGeometryCurveSample>(__func__);
   data->mode = GEO_NODE_CURVE_SAMPLE_FACTOR;
   data->use_all_curves = false;
   data->data_type = CD_PROP_FLOAT;
   node->storage = data;
-}
-
-static void node_update(bNodeTree *ntree, bNode *node)
-{
-  const NodeGeometryCurveSample &storage = node_storage(*node);
-  const GeometryNodeCurveSampleMode mode = GeometryNodeCurveSampleMode(storage.mode);
-
-  bNodeSocket *factor = static_cast<bNodeSocket *>(node->inputs.first)->next->next;
-  bNodeSocket *length = factor->next;
-  bNodeSocket *curve_index = length->next;
-
-  bke::nodeSetSocketAvailability(ntree, factor, mode == GEO_NODE_CURVE_SAMPLE_FACTOR);
-  bke::nodeSetSocketAvailability(ntree, length, mode == GEO_NODE_CURVE_SAMPLE_LENGTH);
-  bke::nodeSetSocketAvailability(ntree, curve_index, !storage.use_all_curves);
 }
 
 static void node_gather_link_searches(GatherLinkSearchOpParams &params)
@@ -95,13 +105,13 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
   search_link_ops_for_declarations(params, declaration.outputs.as_span().take_back(3));
 
   const std::optional<eCustomDataType> type = bke::socket_type_to_custom_data_type(
-      eNodeSocketDatatype(params.other_socket().type));
+      params.other_socket().type);
   if (type && *type != CD_PROP_STRING) {
     /* The input and output sockets have the same name. */
     params.add_item(IFACE_("Value"), [type](LinkSearchOpParams &params) {
-      bNode &node = params.add_node("GeometryNodeSampleCurve");
+      bNode &node = params.add_node("GeometryNodeSampleCurve"_ustr);
       node_storage(node).data_type = *type;
-      params.update_and_connect_available_socket(node, "Value");
+      params.update_and_connect_available_socket(node, "Value"_ustr);
     });
   }
 }
@@ -116,7 +126,7 @@ static void sample_indices_and_lengths(const Span<float> accumulated_lengths,
   const float total_length = accumulated_lengths.last();
   length_parameterize::SampleSegmentHint hint;
 
-  mask.foreach_index_optimized<int>([&](const int i) {
+  mask.foreach_index([&](const int i) {
     const float sample_length = length_mode == GEO_NODE_CURVE_SAMPLE_FACTOR ?
                                     sample_lengths[i] * total_length :
                                     sample_lengths[i];
@@ -148,7 +158,7 @@ static void sample_indices_and_factors_to_compressed(const Span<float> accumulat
 
   switch (length_mode) {
     case GEO_NODE_CURVE_SAMPLE_FACTOR:
-      mask.foreach_index_optimized<int>([&](const int i, const int pos) {
+      mask.foreach_index([&](const int i, const int pos) {
         const float length = sample_lengths[i] * total_length;
         length_parameterize::sample_at_length(accumulated_lengths,
                                               std::clamp(length, 0.0f, total_length),
@@ -158,7 +168,7 @@ static void sample_indices_and_factors_to_compressed(const Span<float> accumulat
       });
       break;
     case GEO_NODE_CURVE_SAMPLE_LENGTH:
-      mask.foreach_index_optimized<int>([&](const int i, const int pos) {
+      mask.foreach_index([&](const int i, const int pos) {
         const float length = sample_lengths[i];
         length_parameterize::sample_at_length(accumulated_lengths,
                                               std::clamp(length, 0.0f, total_length),
@@ -221,15 +231,18 @@ class SampleCurveFunction : public mf::MultiFunction {
 
   mf::Signature signature_;
 
-  std::optional<bke::CurvesFieldContext> source_context_;
-  std::unique_ptr<FieldEvaluator> source_evaluator_;
-  const GVArray *source_data_;
+  mutable CacheMutex mutex_;
+  mutable std::optional<bke::CurvesFieldContext> source_context_;
+  mutable std::unique_ptr<FieldEvaluator> source_evaluator_;
+  mutable const GVArray *source_data_;
 
  public:
   SampleCurveFunction(GeometrySet geometry_set,
                       const GeometryNodeCurveSampleMode length_mode,
-                      const GField &src_field)
-      : geometry_set_(std::move(geometry_set)), src_field_(src_field), length_mode_(length_mode)
+                      GField src_field)
+      : geometry_set_(std::move(geometry_set)),
+        src_field_(std::move(src_field)),
+        length_mode_(length_mode)
   {
     mf::SignatureBuilder builder{"Sample Curve", signature_};
     builder.single_input<int>("Curve Index");
@@ -239,8 +252,6 @@ class SampleCurveFunction : public mf::MultiFunction {
     builder.single_output<float3>("Normal", mf::ParamFlag::SupportsUnusedOutput);
     builder.single_output("Value", src_field_.cpp_type(), mf::ParamFlag::SupportsUnusedOutput);
     this->set_signature(&signature_);
-
-    this->evaluate_source();
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -266,13 +277,15 @@ class SampleCurveFunction : public mf::MultiFunction {
     };
 
     if (!geometry_set_.has_curves()) {
-      return return_default();
+      return_default();
+      return;
     }
 
     const Curves &curves_id = *geometry_set_.get_curves();
     const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
-    if (curves.points_num() == 0) {
-      return return_default();
+    if (curves.is_empty()) {
+      return_default();
+      return;
     }
     curves.ensure_can_interpolate_to_evaluated();
     Span<float3> evaluated_positions = curves.evaluated_positions();
@@ -307,20 +320,43 @@ class SampleCurveFunction : public mf::MultiFunction {
         index_mask::masked_fill(sampled_normals, float3(0), mask);
       }
       if (!sampled_values.is_empty()) {
-        bke::attribute_math::convert_to_static_type(source_data_->type(), [&](auto dummy) {
-          using T = decltype(dummy);
-          index_mask::masked_fill<T>(sampled_values.typed<T>(), {}, mask);
-        });
+        sampled_values.type().fill_construct_indices(
+            sampled_values.type().default_value(), sampled_values.data(), mask);
       }
     };
 
     auto sample_curve = [&](const int curve_i, const IndexMask &mask) {
+      const IndexRange evaluated_points = evaluated_points_by_curve[curve_i];
+      if (evaluated_points.size() == 1) {
+        if (!sampled_positions.is_empty()) {
+          index_mask::masked_fill(
+              sampled_positions, evaluated_positions[evaluated_points.first()], mask);
+        }
+        if (!sampled_tangents.is_empty()) {
+          index_mask::masked_fill(
+              sampled_tangents, evaluated_tangents[evaluated_points.first()], mask);
+        }
+        if (!sampled_normals.is_empty()) {
+          index_mask::masked_fill(
+              sampled_normals, evaluated_normals[evaluated_points.first()], mask);
+        }
+        if (!sampled_values.is_empty()) {
+          BUFFER_FOR_CPP_TYPE_VALUE(source_data_->type(), value);
+          source_data_->get_to_uninitialized(points_by_curve[curve_i].first(), value);
+          source_data_->type().fill_construct_indices(value, sampled_values.data(), mask);
+          source_data_->type().destruct(value);
+        }
+        return;
+      }
+
       const Span<float> accumulated_lengths = curves.evaluated_lengths_for_curve(curve_i,
                                                                                  cyclic[curve_i]);
       if (accumulated_lengths.is_empty()) {
+        /* Sanity check in case of invalid evaluation (for example NURBS with invalid order). */
         fill_invalid(mask);
         return;
       }
+
       /* Store the sampled indices and factors in arrays the size of the mask.
        * Then, during interpolation, move the results back to the masked indices. */
       indices.reinitialize(mask.size());
@@ -328,7 +364,6 @@ class SampleCurveFunction : public mf::MultiFunction {
       sample_indices_and_factors_to_compressed(
           accumulated_lengths, lengths, length_mode_, mask, indices, factors);
 
-      const IndexRange evaluated_points = evaluated_points_by_curve[curve_i];
       if (!sampled_positions.is_empty()) {
         length_parameterize::interpolate_to_masked<float3>(
             evaluated_positions.slice(evaluated_points),
@@ -355,12 +390,13 @@ class SampleCurveFunction : public mf::MultiFunction {
         source_data_->materialize_compressed_to_uninitialized(points, src_original_values.data());
         src_evaluated_values.reinitialize(evaluated_points.size());
         curves.interpolate_to_evaluated(curve_i, src_original_values, src_evaluated_values);
-        bke::attribute_math::convert_to_static_type(source_data_->type(), [&](auto dummy) {
-          using T = decltype(dummy);
-          const Span<T> src_evaluated_values_typed = src_evaluated_values.as_span().typed<T>();
-          MutableSpan<T> sampled_values_typed = sampled_values.typed<T>();
-          length_parameterize::interpolate_to_masked<T>(
-              src_evaluated_values_typed, indices, factors, mask, sampled_values_typed);
+        bke::attribute_math::to_static_type(source_data_->type(), [&]<typename T>() {
+          if constexpr (!std::is_same_v<T, std::string>) {
+            const Span<T> src_evaluated_values_typed = src_evaluated_values.as_span().typed<T>();
+            MutableSpan<T> sampled_values_typed = sampled_values.typed<T>();
+            length_parameterize::interpolate_to_masked<T>(
+                src_evaluated_values_typed, indices, factors, mask, sampled_values_typed);
+          }
         });
       }
     };
@@ -374,51 +410,42 @@ class SampleCurveFunction : public mf::MultiFunction {
       }
     }
     else {
-      Vector<int> valid_indices;
-      Vector<int> invalid_indices;
-      VectorSet<int> used_curves;
-      devirtualize_varray(curve_indices, [&](const auto curve_indices) {
-        mask.foreach_index([&](const int i) {
-          const int curve_i = curve_indices[i];
-          if (curves.curves_range().contains(curve_i)) {
-            used_curves.add(curve_i);
-            valid_indices.append(i);
-          }
-          else {
-            invalid_indices.append(i);
-          }
-        });
-      });
-
+      const VArraySpan<int> curve_indices_span(curve_indices);
       IndexMaskMemory memory;
-      const IndexMask valid_indices_mask = valid_indices.size() == mask.size() ?
-                                               mask :
-                                               IndexMask::from_indices(valid_indices.as_span(),
-                                                                       memory);
-      Array<IndexMask> mask_by_curve(used_curves.size());
-      IndexMask::from_groups<int>(
-          valid_indices_mask,
-          memory,
-          [&](const int i) { return used_curves.index_of(curve_indices[i]); },
-          mask_by_curve);
-
-      for (const int i : mask_by_curve.index_range()) {
-        sample_curve(used_curves[i], mask_by_curve[i]);
+      const IndexMask valid_mask = IndexMask::from_predicate(mask, memory, [&](const int i) {
+        return curves.curves_range().contains(curve_indices_span[i]);
+      });
+      const IndexMask invalid_mask = IndexMask::from_difference(mask, valid_mask, memory);
+      const Vector<IndexMask, 4> mask_by_curve = IndexMask::from_group_ids(
+          valid_mask, curve_indices, memory);
+      for (const IndexMask &curve_mask : mask_by_curve) {
+        sample_curve(curve_indices_span[curve_mask.first()], curve_mask);
       }
-      fill_invalid(IndexMask::from_indices<int>(invalid_indices, memory));
+      fill_invalid(invalid_mask);
     }
   }
 
- private:
-  void evaluate_source()
+  void prepare_for_execution() const override
   {
-    const Curves &curves_id = *geometry_set_.get_curves();
-    const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
-    source_context_.emplace(bke::CurvesFieldContext{curves, AttrDomain::Point});
-    source_evaluator_ = std::make_unique<FieldEvaluator>(*source_context_, curves.points_num());
-    source_evaluator_->add(src_field_);
-    source_evaluator_->evaluate();
-    source_data_ = &source_evaluator_->get_evaluated(0);
+    mutex_.ensure([&]() {
+      const Curves &curves_id = *geometry_set_.get_curves();
+      const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
+      source_context_.emplace(bke::CurvesFieldContext{curves_id, AttrDomain::Point});
+      source_evaluator_ = std::make_unique<FieldEvaluator>(*source_context_, curves.points_num());
+      source_evaluator_->add(src_field_);
+      source_evaluator_->evaluate();
+      source_data_ = &source_evaluator_->get_evaluated(0);
+    });
+  }
+
+  void hash_unique(UniqueHashBytes &hash) const override
+  {
+    static constexpr int8_t id = 0;
+    hash.add(&id);
+    hash.add(geometry_set_.get_curves());
+    hash.add(length_mode_);
+    fn::FieldHashDeep field_hash;
+    hash.add(field_hash.ensure(src_field_));
   }
 };
 
@@ -437,7 +464,7 @@ static Array<float> curve_accumulated_lengths(const bke::CurvesGeometry &curves)
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  GeometrySet geometry_set = params.extract_input<GeometrySet>("Curves");
+  GeometrySet geometry_set = params.extract_input<GeometrySet>("Curves"_ustr);
   if (!geometry_set.has_curves()) {
     params.set_default_remaining_outputs();
     return;
@@ -445,7 +472,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 
   const Curves &curves_id = *geometry_set.get_curves();
   const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
-  if (curves.points_num() == 0) {
+  if (curves.is_empty()) {
     params.set_default_remaining_outputs();
     return;
   }
@@ -455,59 +482,106 @@ static void node_geo_exec(GeoNodeExecParams params)
   const NodeGeometryCurveSample &storage = node_storage(params.node());
   const GeometryNodeCurveSampleMode mode = GeometryNodeCurveSampleMode(storage.mode);
 
-  Field<float> length_field = params.extract_input<Field<float>>(
-      mode == GEO_NODE_CURVE_SAMPLE_FACTOR ? "Factor" : "Length");
-  GField src_values_field = params.extract_input<GField>("Value");
+  const UString length_input_name = mode == GEO_NODE_CURVE_SAMPLE_FACTOR ? "Factor"_ustr :
+                                                                           "Length"_ustr;
+  auto sample_length = params.extract_input<bke::SocketValueVariant>(length_input_name);
 
+  GField src_values_field = params.extract_input<GField>("Value"_ustr);
+
+  std::string error_message;
+
+  bke::SocketValueVariant position;
+  bke::SocketValueVariant tangent;
+  bke::SocketValueVariant normal;
+  bke::SocketValueVariant value;
   std::shared_ptr<FieldOperation> sample_op;
   if (curves.curves_num() == 1) {
-    sample_op = FieldOperation::Create(
-        std::make_unique<SampleCurveFunction>(
-            std::move(geometry_set), mode, std::move(src_values_field)),
-        {fn::make_constant_field<int>(0), std::move(length_field)});
+    auto curve_index = bke::SocketValueVariant::from(fn::Field<int>(0));
+    if (!execute_multi_function_on_value_variant(
+            std::make_unique<SampleCurveFunction>(
+                std::move(geometry_set), mode, std::move(src_values_field)),
+            {&curve_index, &sample_length},
+            {&position, &tangent, &normal, &value},
+            params.user_data(),
+            error_message))
+    {
+      params.set_default_remaining_outputs();
+      params.error_message_add(NodeWarningType::Error, std::move(error_message));
+      return;
+    }
   }
   else {
     if (storage.use_all_curves) {
-      auto index_fn = std::make_unique<SampleFloatSegmentsFunction>(
-          curve_accumulated_lengths(curves), mode);
-      auto index_op = FieldOperation::Create(std::move(index_fn), {std::move(length_field)});
-      Field<int> curve_index = Field<int>(index_op, 0);
-      Field<float> length_in_curve = Field<float>(index_op, 1);
-      sample_op = FieldOperation::Create(
-          std::make_unique<SampleCurveFunction>(
-              std::move(geometry_set), GEO_NODE_CURVE_SAMPLE_LENGTH, std::move(src_values_field)),
-          {std::move(curve_index), std::move(length_in_curve)});
+      bke::SocketValueVariant curve_index;
+      bke::SocketValueVariant length_in_curve;
+      if (!execute_multi_function_on_value_variant(std::make_unique<SampleFloatSegmentsFunction>(
+                                                       curve_accumulated_lengths(curves), mode),
+                                                   {&sample_length},
+                                                   {&curve_index, &length_in_curve},
+                                                   params.user_data(),
+                                                   error_message))
+      {
+        params.set_default_remaining_outputs();
+        params.error_message_add(NodeWarningType::Error, std::move(error_message));
+        return;
+      }
+      if (!execute_multi_function_on_value_variant(
+              std::make_shared<SampleCurveFunction>(std::move(geometry_set),
+                                                    GEO_NODE_CURVE_SAMPLE_LENGTH,
+                                                    std::move(src_values_field)),
+              {&curve_index, &length_in_curve},
+              {&position, &tangent, &normal, &value},
+              params.user_data(),
+              error_message))
+      {
+        params.set_default_remaining_outputs();
+        params.error_message_add(NodeWarningType::Error, std::move(error_message));
+        return;
+      }
     }
     else {
-      Field<int> curve_index = params.extract_input<Field<int>>("Curve Index");
-      Field<float> length_in_curve = std::move(length_field);
-      sample_op = FieldOperation::Create(
-          std::make_unique<SampleCurveFunction>(
-              std::move(geometry_set), mode, std::move(src_values_field)),
-          {std::move(curve_index), std::move(length_in_curve)});
+      auto curve_index = params.extract_input<bke::SocketValueVariant>("Curve Index"_ustr);
+      if (!execute_multi_function_on_value_variant(
+              std::make_shared<SampleCurveFunction>(
+                  std::move(geometry_set), mode, std::move(src_values_field)),
+              {&curve_index, &sample_length},
+              {&position, &tangent, &normal, &value},
+              params.user_data(),
+              error_message))
+      {
+        params.set_default_remaining_outputs();
+        params.error_message_add(NodeWarningType::Error, std::move(error_message));
+        return;
+      }
     }
   }
 
-  params.set_output("Position", Field<float3>(sample_op, 0));
-  params.set_output("Tangent", Field<float3>(sample_op, 1));
-  params.set_output("Normal", Field<float3>(sample_op, 2));
-  params.set_output("Value", GField(sample_op, 3));
+  params.set_output("Position"_ustr, std::move(position));
+  params.set_output("Tangent"_ustr, std::move(tangent));
+  params.set_output("Normal"_ustr, std::move(normal));
+  params.set_output("Value"_ustr, std::move(value));
 }
 
 static void node_register()
 {
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, GEO_NODE_SAMPLE_CURVE, "Sample Curve", NODE_CLASS_GEOMETRY);
+  geo_node_type_base(&ntype, "GeometryNodeSampleCurve"_ustr, GEO_NODE_SAMPLE_CURVE);
+  ntype.ui_name = "Sample Curve";
+  ntype.ui_description =
+      "Retrieve data from a point on a curve at a certain distance from its start";
+  ntype.enum_name_legacy = "SAMPLE_CURVE";
+  ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
-  ntype.updatefunc = node_update;
-  node_type_storage(
-      &ntype, "NodeGeometryCurveSample", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryCurveSample",
+                         node_free_standard_storage<NodeGeometryCurveSample>,
+                         node_copy_standard_storage<NodeGeometryCurveSample>);
   ntype.draw_buttons = node_layout;
   ntype.gather_link_search_ops = node_gather_link_searches;
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)
 

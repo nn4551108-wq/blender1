@@ -2,89 +2,138 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup draw_engine
+ */
+
+#include "BLI_rect.hh"
+#include "BLI_string.hh"
+
+#include "DNA_fluid_types.h"
+
 #include "BKE_editmesh.hh"
+#include "BKE_material.hh"
 #include "BKE_modifier.hh"
 #include "BKE_object.hh"
 #include "BKE_paint.hh"
+#include "BKE_paint_bvh.hh"
 #include "BKE_particle.h"
-#include "BKE_pbvh_api.hh"
 #include "BKE_report.hh"
+
 #include "DEG_depsgraph_query.hh"
-#include "DNA_fluid_types.h"
+
+#include "DNA_windowmanager_types.h"
 #include "ED_paint.hh"
 #include "ED_view3d.hh"
-#include "GPU_capabilities.hh"
+
+#include "BLT_translation.hh"
+
+#include "GPU_context.hh"
 #include "IMB_imbuf_types.hh"
 
+#include "RE_engine.h"
+#include "RE_pipeline.h"
+
+#include "draw_cache.hh"
 #include "draw_common.hh"
 #include "draw_sculpt.hh"
+#include "draw_view_data.hh"
 
 #include "workbench_private.hh"
 
 #include "workbench_engine.h" /* Own include. */
 
-namespace blender::workbench {
+namespace blender {
+
+namespace workbench {
 
 using namespace draw;
 
-class Instance {
- public:
-  View view = {"DefaultView"};
+class Instance : public DrawEngine {
+ private:
+  View view_ = {"DefaultView"};
 
-  SceneState scene_state;
+  SceneState scene_state_;
 
-  SceneResources resources;
+  SceneResources resources_;
 
-  OpaquePass opaque_ps;
-  TransparentPass transparent_ps;
-  TransparentDepthPass transparent_depth_ps;
+  OpaquePass opaque_ps_;
+  TransparentPass transparent_ps_;
+  TransparentDepthPass transparent_depth_ps_;
 
-  ShadowPass shadow_ps;
-  VolumePass volume_ps;
-  OutlinePass outline_ps;
-  DofPass dof_ps;
-  AntiAliasingPass anti_aliasing_ps;
+  ShadowPass shadow_ps_;
+  VolumePass volume_ps_;
+  OutlinePass outline_ps_;
+  DofPass dof_ps_;
+  AntiAliasingPass anti_aliasing_ps_;
 
   /* An array of nullptr GPUMaterial pointers so we can call DRW_cache_object_surface_material_get.
    * They never get actually used. */
-  Vector<GPUMaterial *> dummy_gpu_materials = {1, nullptr, {}};
-  GPUMaterial **get_dummy_gpu_materials(int material_count)
+  Vector<GPUMaterial *> dummy_gpu_materials_ = {1, nullptr, {}};
+
+  /* Used to detect any scene data update. */
+  uint64_t depsgraph_last_update_ = 0;
+
+  const char *hair_buffer_overflow_error_ = nullptr;
+
+ public:
+  const DRWContext *draw_ctx = nullptr;
+
+  StringRefNull name_get() final
   {
-    if (material_count > dummy_gpu_materials.size()) {
-      dummy_gpu_materials.resize(material_count, nullptr);
+    return "Workbench";
+  }
+
+  Span<const GPUMaterial *> get_dummy_gpu_materials(int material_count)
+  {
+    if (material_count > dummy_gpu_materials_.size()) {
+      dummy_gpu_materials_.resize(material_count, nullptr);
     }
-    return dummy_gpu_materials.begin();
+    return dummy_gpu_materials_.as_span().slice(IndexRange(material_count));
   };
 
-  void init(Object *camera_ob = nullptr)
+  void init() final
   {
-    scene_state.init(camera_ob);
-    shadow_ps.init(scene_state, resources);
-    resources.init(scene_state);
-
-    outline_ps.init(scene_state);
-    dof_ps.init(scene_state);
-    anti_aliasing_ps.init(scene_state);
+    this->draw_ctx = DRW_context_get();
+    init(draw_ctx->depsgraph);
   }
 
-  void begin_sync()
+  void init(Depsgraph *depsgraph, Object *camera_ob = nullptr)
   {
-    resources.material_buf.clear_and_trim();
+    this->draw_ctx = DRW_context_get();
+    bool scene_updated = assign_if_different(depsgraph_last_update_,
+                                             DEG_get_update_count(depsgraph));
 
-    opaque_ps.sync(scene_state, resources);
-    transparent_ps.sync(scene_state, resources);
-    transparent_depth_ps.sync(scene_state, resources);
+    scene_state_.init(this->draw_ctx, scene_updated, camera_ob);
+    shadow_ps_.init(scene_state_, resources_);
+    resources_.init(scene_state_, this->draw_ctx);
 
-    shadow_ps.sync();
-    volume_ps.sync(resources);
-    outline_ps.sync(resources);
-    dof_ps.sync(resources);
-    anti_aliasing_ps.sync(scene_state, resources);
+    outline_ps_.init(scene_state_);
+    dof_ps_.init(scene_state_, this->draw_ctx);
+    anti_aliasing_ps_.init(scene_state_);
   }
 
-  void end_sync()
+  void begin_sync() final
   {
-    resources.material_buf.push_update();
+    resources_.material_buf.clear_and_trim();
+
+    opaque_ps_.sync(scene_state_, resources_);
+    transparent_ps_.sync(scene_state_, resources_);
+    transparent_depth_ps_.sync(scene_state_, resources_);
+
+    shadow_ps_.sync(resources_);
+    volume_ps_.sync(resources_);
+    outline_ps_.sync(resources_);
+    dof_ps_.sync(resources_, this->draw_ctx);
+    anti_aliasing_ps_.sync(scene_state_, resources_);
+
+    hair_buffer_overflow_error_ = nullptr;
+  }
+
+  void end_sync() final
+  {
+    resources_.material_buf.push_update();
+    shadow_ps_.end_sync();
   }
 
   Material get_material(ObjectRef ob_ref, eV3DShadingColorType color_type, int slot = 0)
@@ -95,13 +144,13 @@ class Instance {
       case V3D_SHADING_RANDOM_COLOR:
         return Material(*ob_ref.object, true);
       case V3D_SHADING_SINGLE_COLOR:
-        return scene_state.material_override;
+        return scene_state_.material_override;
       case V3D_SHADING_VERTEX_COLOR:
-        return scene_state.material_attribute_color;
+        return scene_state_.material_attribute_color;
       case V3D_SHADING_TEXTURE_COLOR:
         ATTR_FALLTHROUGH;
       case V3D_SHADING_MATERIAL_COLOR:
-        if (::Material *_mat = BKE_object_material_get_eval(ob_ref.object, slot + 1)) {
+        if (blender::Material *_mat = BKE_object_material_get_eval(ob_ref.object, slot + 1)) {
           return Material(*_mat);
         }
         ATTR_FALLTHROUGH;
@@ -110,9 +159,9 @@ class Instance {
     }
   }
 
-  void object_sync(Manager &manager, ObjectRef &ob_ref)
+  void object_sync(ObjectRef &ob_ref, Manager &manager) final
   {
-    if (scene_state.render_finished) {
+    if (scene_state_.render_finished) {
       return;
     }
 
@@ -121,27 +170,18 @@ class Instance {
       return;
     }
 
-    const ObjectState object_state = ObjectState(scene_state, ob);
-
-    /* Needed for mesh cache validation, to prevent two copies of
-     * of vertex color arrays from being sent to the GPU (e.g.
-     * when switching from eevee to workbench).
-     */
-    if (ob_ref.object->sculpt && ob_ref.object->sculpt->pbvh) {
-      /* TODO(Miguel Pozo): Could this me moved to sculpt_batches_get()? */
-      BKE_pbvh_is_drawing_set(ob_ref.object->sculpt->pbvh, object_state.sculpt_pbvh);
-    }
+    ObjectState object_state = ObjectState(this->draw_ctx, scene_state_, resources_, ob, manager);
 
     bool is_object_data_visible = (DRW_object_visibility_in_active_context(ob) &
                                    OB_VISIBLE_SELF) &&
-                                  (ob->dt >= OB_SOLID || DRW_state_is_scene_render());
+                                  (ob->dt >= OB_SOLID || draw_ctx->is_scene_render());
 
     if (!(ob->base_flag & BASE_FROM_DUPLI)) {
       ModifierData *md = BKE_modifiers_findby_type(ob, eModifierType_Fluid);
-      if (md && BKE_modifier_is_enabled(scene_state.scene, md, eModifierMode_Realtime)) {
-        FluidModifierData *fmd = (FluidModifierData *)md;
+      if (md && BKE_modifier_is_enabled(scene_state_.scene, md, eModifierMode_Realtime)) {
+        FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(md);
         if (fmd->domain) {
-          volume_ps.object_sync_modifier(manager, resources, scene_state, ob_ref, md);
+          volume_ps_.object_sync_modifier(manager, resources_, scene_state_, ob_ref, md);
 
           if (fmd->domain->type == FLUID_DOMAIN_TYPE_GAS) {
             /* Do not draw solid in this case. */
@@ -151,45 +191,42 @@ class Instance {
       }
     }
 
-    ResourceHandle emitter_handle(0);
+    ResourceHandleRange emitter_handle = {};
 
     if (is_object_data_visible) {
       if (object_state.sculpt_pbvh) {
-        /* Disable frustum culling for sculpt meshes. */
-        /* TODO(@pragma37): Implement a cleaner way to disable frustum culling. */
-        ResourceHandle handle = manager.resource_handle(ob_ref.object->object_to_world());
-        handle = ResourceHandle(handle.resource_index(), ob_ref.object->transflag & OB_NEG_SCALE);
-        sculpt_sync(ob_ref, handle, object_state);
+        ResourceHandleRange handle = manager.unique_handle_for_sculpt(ob_ref);
+        this->sculpt_sync(manager, ob_ref, handle, object_state);
         emitter_handle = handle;
       }
       else if (ob->type == OB_MESH) {
-        ResourceHandle handle = manager.resource_handle(ob_ref);
-        mesh_sync(ob_ref, handle, object_state);
+        ResourceHandleRange handle = manager.unique_handle(ob_ref);
+        this->mesh_sync(manager, ob_ref, handle, object_state);
         emitter_handle = handle;
       }
       else if (ob->type == OB_POINTCLOUD) {
-        point_cloud_sync(manager, ob_ref, object_state);
+        this->pointcloud_sync(manager, ob_ref, object_state);
       }
       else if (ob->type == OB_CURVES) {
-        curves_sync(manager, ob_ref, object_state);
+        this->curves_sync(manager, ob_ref, object_state);
       }
       else if (ob->type == OB_VOLUME) {
-        if (scene_state.shading.type != OB_WIRE) {
-          volume_ps.object_sync_volume(manager,
-                                       resources,
-                                       scene_state,
-                                       ob_ref,
-                                       get_material(ob_ref, object_state.color_type).base_color);
+        if (scene_state_.shading.type != OB_WIRE) {
+          volume_ps_.object_sync_volume(manager,
+                                        resources_,
+                                        scene_state_,
+                                        ob_ref,
+                                        get_material(ob_ref, object_state.color_type).base_color);
         }
       }
     }
 
-    if (ob->type == OB_MESH && ob->modifiers.first != nullptr) {
-      LISTBASE_FOREACH (ModifierData *, md, &ob->modifiers) {
-        if (md->type != eModifierType_ParticleSystem) {
+    if (ob->type == OB_MESH && ob->modifiers.first() != nullptr) {
+      for (ModifierData &md : ob->modifiers) {
+        if (md.type != eModifierType_ParticleSystem) {
           continue;
         }
-        ParticleSystem *psys = ((ParticleSystemModifierData *)md)->psys;
+        ParticleSystem *psys = (reinterpret_cast<ParticleSystemModifierData *>(&md))->psys;
         if (!DRW_object_is_visible_psys_in_active_context(ob, psys)) {
           continue;
         }
@@ -197,7 +234,7 @@ class Instance {
         const int draw_as = (part->draw_as == PART_DRAW_REND) ? part->ren_as : part->draw_as;
 
         if (draw_as == PART_DRAW_PATH) {
-          hair_sync(manager, ob_ref, emitter_handle, object_state, psys, md);
+          this->hair_sync(manager, ob_ref, emitter_handle, object_state, psys, &md);
         }
       }
     }
@@ -208,82 +245,86 @@ class Instance {
   {
     const bool in_front = (ob_ref.object->dtx & OB_DRAW_IN_FRONT) != 0;
 
-    if (scene_state.xray_mode || is_transparent) {
+    if (scene_state_.xray_mode || is_transparent) {
       if (in_front) {
-        draw_callback(transparent_ps.accumulation_in_front_ps_);
-        draw_callback(transparent_depth_ps.in_front_ps_);
+        draw_callback(transparent_ps_.accumulation_in_front_ps_);
+        draw_callback(transparent_depth_ps_.in_front_ps_);
       }
       else {
-        draw_callback(transparent_ps.accumulation_ps_);
-        draw_callback(transparent_depth_ps.main_ps_);
+        draw_callback(transparent_ps_.accumulation_ps_);
+        draw_callback(transparent_depth_ps_.main_ps_);
       }
     }
     else {
       if (in_front) {
-        draw_callback(opaque_ps.gbuffer_in_front_ps_);
+        draw_callback(opaque_ps_.gbuffer_in_front_ps_);
       }
       else {
-        draw_callback(opaque_ps.gbuffer_ps_);
+        draw_callback(opaque_ps_.gbuffer_ps_);
       }
     }
   }
 
   void draw_mesh(ObjectRef &ob_ref,
                  Material &material,
-                 gpu::Batch *batch,
-                 ResourceHandle handle,
-                 ::Image *image = nullptr,
-                 GPUSamplerState sampler_state = GPUSamplerState::default_sampler(),
-                 ImageUser *iuser = nullptr)
+                 draw::Batch *batch,
+                 ResourceHandleRange handle,
+                 const MaterialTexture *texture = nullptr,
+                 bool show_missing_texture = false)
   {
-    resources.material_buf.append(material);
-    int material_index = resources.material_buf.size() - 1;
+    resources_.material_buf.append(material);
+    int material_index = resources_.material_buf.size() - 1;
 
-    draw_to_mesh_pass(ob_ref, material.is_transparent(), [&](MeshPass &mesh_pass) {
-      mesh_pass.get_subpass(eGeometryType::MESH, image, sampler_state, iuser)
-          .draw(batch, handle, material_index);
+    if (show_missing_texture && (!texture || !texture->gpu.texture)) {
+      texture = &resources_.missing_texture;
+    }
+
+    this->draw_to_mesh_pass(ob_ref, material.is_transparent(), [&](MeshPass &mesh_pass) {
+      mesh_pass.get_subpass(eGeometryType::MESH, texture).draw(batch, handle, material_index);
     });
   }
 
-  void mesh_sync(ObjectRef &ob_ref, ResourceHandle handle, const ObjectState &object_state)
+  void mesh_sync(Manager &manager,
+                 ObjectRef &ob_ref,
+                 ResourceHandleRange handle,
+                 const ObjectState &object_state)
   {
     bool has_transparent_material = false;
 
     if (object_state.use_per_material_batches) {
-      const int material_count = DRW_cache_object_material_count_get(ob_ref.object);
+      const int material_count = BKE_object_material_used_with_fallback_eval(*ob_ref.object);
 
-      gpu::Batch **batches;
+      Span<draw::Batch *> batches;
       if (object_state.color_type == V3D_SHADING_TEXTURE_COLOR) {
         batches = DRW_cache_mesh_surface_texpaint_get(ob_ref.object);
       }
       else {
         batches = DRW_cache_object_surface_material_get(
-            ob_ref.object, get_dummy_gpu_materials(material_count), material_count);
+            ob_ref.object, this->get_dummy_gpu_materials(material_count));
       }
 
-      if (batches) {
+      if (!batches.is_empty()) {
         for (auto i : IndexRange(material_count)) {
           if (batches[i] == nullptr) {
             continue;
           }
 
           int material_slot = i;
-          Material mat = get_material(ob_ref, object_state.color_type, material_slot);
+          Material mat = this->get_material(ob_ref, object_state.color_type, material_slot);
           has_transparent_material = has_transparent_material || mat.is_transparent();
 
-          ::Image *image = nullptr;
-          ImageUser *iuser = nullptr;
-          GPUSamplerState sampler_state = GPUSamplerState::default_sampler();
+          MaterialTexture texture;
           if (object_state.color_type == V3D_SHADING_TEXTURE_COLOR) {
-            get_material_image(ob_ref.object, material_slot, image, iuser, sampler_state);
+            texture = MaterialTexture(manager, ob_ref.object, material_slot);
           }
 
-          draw_mesh(ob_ref, mat, batches[i], handle, image, sampler_state, iuser);
+          this->draw_mesh(
+              ob_ref, mat, batches[i], handle, &texture, object_state.show_missing_texture);
         }
       }
     }
     else {
-      gpu::Batch *batch;
+      draw::Batch *batch;
       if (object_state.color_type == V3D_SHADING_TEXTURE_COLOR) {
         batch = DRW_cache_mesh_surface_texpaint_single_get(ob_ref.object);
       }
@@ -300,24 +341,22 @@ class Instance {
       }
 
       if (batch) {
-        Material mat = get_material(ob_ref, object_state.color_type);
+        Material mat = this->get_material(ob_ref, object_state.color_type);
         has_transparent_material = has_transparent_material || mat.is_transparent();
 
-        draw_mesh(ob_ref,
-                  mat,
-                  batch,
-                  handle,
-                  object_state.image_paint_override,
-                  object_state.override_sampler_state);
+        this->draw_mesh(ob_ref, mat, batch, handle, &object_state.image_paint_override);
       }
     }
 
     if (object_state.draw_shadow) {
-      shadow_ps.object_sync(scene_state, ob_ref, handle, has_transparent_material);
+      shadow_ps_.object_sync(scene_state_, ob_ref, handle, has_transparent_material);
     }
   }
 
-  void sculpt_sync(ObjectRef &ob_ref, ResourceHandle handle, const ObjectState &object_state)
+  void sculpt_sync(Manager &manager,
+                   ObjectRef &ob_ref,
+                   ResourceHandleRange handle,
+                   const ObjectState &object_state)
   {
     SculptBatchFeature features = SCULPT_BATCH_DEFAULT;
     if (object_state.color_type == V3D_SHADING_VERTEX_COLOR) {
@@ -329,50 +368,48 @@ class Instance {
 
     if (object_state.use_per_material_batches) {
       for (SculptBatch &batch : sculpt_batches_get(ob_ref.object, features)) {
-        Material mat = get_material(ob_ref, object_state.color_type, batch.material_slot);
-        if (SCULPT_DEBUG_DRAW) {
+        Material mat = this->get_material(ob_ref, object_state.color_type, batch.material_slot);
+        if (scene_state_.show_paint_bvh_debug) {
           mat.base_color = batch.debug_color();
         }
 
-        ::Image *image = nullptr;
-        ImageUser *iuser = nullptr;
-        GPUSamplerState sampler_state = GPUSamplerState::default_sampler();
+        MaterialTexture texture;
         if (object_state.color_type == V3D_SHADING_TEXTURE_COLOR) {
-          get_material_image(ob_ref.object, batch.material_slot, image, iuser, sampler_state);
+          texture = MaterialTexture(manager, ob_ref.object, batch.material_slot);
         }
 
-        draw_mesh(ob_ref, mat, batch.batch, handle, image, sampler_state);
+        this->draw_mesh(
+            ob_ref, mat, batch.batch, handle, &texture, object_state.show_missing_texture);
       }
     }
     else {
-      Material mat = get_material(ob_ref, object_state.color_type);
+      Material mat = this->get_material(ob_ref, object_state.color_type);
       for (SculptBatch &batch : sculpt_batches_get(ob_ref.object, features)) {
-        if (SCULPT_DEBUG_DRAW) {
+        if (scene_state_.show_paint_bvh_debug) {
           mat.base_color = batch.debug_color();
         }
 
-        draw_mesh(ob_ref,
-                  mat,
-                  batch.batch,
-                  handle,
-                  object_state.image_paint_override,
-                  object_state.override_sampler_state);
+        this->draw_mesh(ob_ref, mat, batch.batch, handle, &object_state.image_paint_override);
       }
     }
   }
 
-  void point_cloud_sync(Manager &manager, ObjectRef &ob_ref, const ObjectState &object_state)
+  void pointcloud_sync(Manager &manager, ObjectRef &ob_ref, const ObjectState &object_state)
   {
-    ResourceHandle handle = manager.resource_handle(ob_ref);
+    ResourceHandleRange handle = manager.unique_handle(ob_ref);
 
-    Material mat = get_material(ob_ref, object_state.color_type);
-    resources.material_buf.append(mat);
-    int material_index = resources.material_buf.size() - 1;
+    Material mat = this->get_material(ob_ref, object_state.color_type);
+    resources_.material_buf.append(mat);
+    int material_index = resources_.material_buf.size() - 1;
 
-    draw_to_mesh_pass(ob_ref, mat.is_transparent(), [&](MeshPass &mesh_pass) {
+    const bool is_gsplat = pointcloud_is_gsplat(ob_ref.object);
+    const bool has_transparency = mat.is_transparent();
+
+    this->draw_to_mesh_pass(ob_ref, has_transparency, [&](MeshPass &mesh_pass) {
       PassMain::Sub &pass =
-          mesh_pass.get_subpass(eGeometryType::POINTCLOUD).sub("Point Cloud SubPass");
-      gpu::Batch *batch = point_cloud_sub_pass_setup(pass, ob_ref.object);
+          is_gsplat ? mesh_pass.get_subpass(eGeometryType::GSPLAT).sub("GSplatSubPass") :
+                      mesh_pass.get_subpass(eGeometryType::POINTCLOUD).sub("PointCloudSubPass");
+      draw::Batch *batch = pointcloud_sub_pass_setup(pass, ob_ref, handle);
       pass.draw(batch, handle, material_index);
     });
   }
@@ -384,139 +421,177 @@ class Instance {
                  ParticleSystem *psys,
                  ModifierData *md)
   {
-    /* Skip frustum culling. */
-    ResourceHandle handle = manager.resource_handle(ob_ref.object->object_to_world());
+    ResourceHandle handle = manager.resource_handle_for_psys(ob_ref,
+                                                             ob_ref.object->object_to_world());
 
-    Material mat = get_material(ob_ref, object_state.color_type, psys->part->omat - 1);
-    ::Image *image = nullptr;
-    ImageUser *iuser = nullptr;
-    GPUSamplerState sampler_state = GPUSamplerState::default_sampler();
+    Material mat = this->get_material(ob_ref, object_state.color_type, psys->part->omat - 1);
+    MaterialTexture texture;
     if (object_state.color_type == V3D_SHADING_TEXTURE_COLOR) {
-      get_material_image(ob_ref.object, psys->part->omat - 1, image, iuser, sampler_state);
+      texture = MaterialTexture(manager, ob_ref.object, psys->part->omat - 1);
     }
-    resources.material_buf.append(mat);
-    int material_index = resources.material_buf.size() - 1;
+    resources_.material_buf.append(mat);
+    int material_index = resources_.material_buf.size() - 1;
 
-    draw_to_mesh_pass(ob_ref, mat.is_transparent(), [&](MeshPass &mesh_pass) {
-      PassMain::Sub &pass = mesh_pass
-                                .get_subpass(eGeometryType::CURVES, image, sampler_state, iuser)
-                                .sub("Hair SubPass");
-      pass.push_constant("emitter_object_id", int(emitter_handle.raw));
-      gpu::Batch *batch = hair_sub_pass_setup(pass, scene_state.scene, ob_ref.object, psys, md);
-      pass.draw(batch, handle, material_index);
+    this->draw_to_mesh_pass(ob_ref, mat.is_transparent(), [&](MeshPass &mesh_pass) {
+      PassMain::Sub &pass =
+          mesh_pass.get_subpass(eGeometryType::CURVES, &texture).sub("Hair SubPass");
+      pass.push_constant("emitter_object_id", int(emitter_handle.raw()));
+      draw::Batch *batch = hair_sub_pass_setup(pass, scene_state_.scene, ob_ref, psys, md);
+      pass.draw(batch, {ResourceID(handle)}, material_index);
     });
   }
 
   void curves_sync(Manager &manager, ObjectRef &ob_ref, const ObjectState &object_state)
   {
-    /* Skip frustum culling. */
-    ResourceHandle handle = manager.resource_handle(ob_ref.object->object_to_world());
+    ResourceHandleRange handle = manager.unique_handle(ob_ref);
 
-    Material mat = get_material(ob_ref, object_state.color_type);
-    resources.material_buf.append(mat);
-    int material_index = resources.material_buf.size() - 1;
+    Material mat = this->get_material(ob_ref, object_state.color_type);
+    resources_.material_buf.append(mat);
+    int material_index = resources_.material_buf.size() - 1;
 
-    draw_to_mesh_pass(ob_ref, mat.is_transparent(), [&](MeshPass &mesh_pass) {
+    this->draw_to_mesh_pass(ob_ref, mat.is_transparent(), [&](MeshPass &mesh_pass) {
       PassMain::Sub &pass = mesh_pass.get_subpass(eGeometryType::CURVES).sub("Curves SubPass");
-      gpu::Batch *batch = curves_sub_pass_setup(pass, scene_state.scene, ob_ref.object);
+
+      const char *error = nullptr;
+      draw::Batch *batch = curves_sub_pass_setup(pass, scene_state_.scene, ob_ref.object, error);
+      if (error) {
+        hair_buffer_overflow_error_ = error;
+      }
       pass.draw(batch, handle, material_index);
     });
   }
 
   void draw(Manager &manager,
-            GPUTexture *depth_tx,
-            GPUTexture *depth_in_front_tx,
-            GPUTexture *color_tx)
+            gpu::Texture *depth_tx,
+            gpu::Texture *depth_in_front_tx,
+            gpu::Texture *color_tx)
   {
-    view.sync(DRW_view_default_get());
+    int2 resolution = scene_state_.resolution;
 
-    int2 resolution = scene_state.resolution;
-
-    /** Always setup in-front depth, since Overlays can be updated without causing a Workbench
+    /* Always setup in-front depth, since Overlays can be updated without causing a Workbench
      * re-sync (See #113580). */
-    bool needs_depth_in_front = !transparent_ps.accumulation_in_front_ps_.is_empty() ||
-                                (!opaque_ps.gbuffer_in_front_ps_.is_empty() &&
-                                 scene_state.overlays_enabled && scene_state.sample == 0);
-    resources.depth_in_front_tx.wrap(needs_depth_in_front ? depth_in_front_tx : nullptr);
-    if ((!needs_depth_in_front && scene_state.overlays_enabled) ||
-        (needs_depth_in_front && opaque_ps.gbuffer_in_front_ps_.is_empty()))
-    {
-      resources.clear_in_front_fb.ensure(GPU_ATTACHMENT_TEXTURE(depth_in_front_tx));
-      resources.clear_in_front_fb.bind();
-      GPU_framebuffer_clear_depth_stencil(resources.clear_in_front_fb, 1.0f, 0x00);
+    bool needs_depth_in_front = !transparent_ps_.accumulation_in_front_ps_.is_empty() ||
+                                (!opaque_ps_.gbuffer_in_front_ps_.is_empty() &&
+                                 scene_state_.sample == 0);
+    resources_.depth_in_front_tx.wrap(needs_depth_in_front ? depth_in_front_tx : nullptr);
+    if (!needs_depth_in_front || opaque_ps_.gbuffer_in_front_ps_.is_empty()) {
+      resources_.clear_in_front_fb.ensure(GPU_ATTACHMENT_TEXTURE(depth_in_front_tx));
+      resources_.clear_in_front_fb.bind();
+      GPU_framebuffer_clear_depth_stencil(resources_.clear_in_front_fb, 1.0f, 0x00);
     }
 
-    if (scene_state.render_finished) {
+    resources_.depth_tx.wrap(depth_tx);
+    resources_.color_tx.wrap(color_tx);
+
+    if (scene_state_.render_finished) {
       /* Just copy back the already rendered result */
-      anti_aliasing_ps.draw(manager, view, scene_state, resources, depth_in_front_tx);
+      anti_aliasing_ps_.draw(
+          draw_ctx, manager, View::default_get(), scene_state_, resources_, depth_in_front_tx);
       return;
     }
 
-    anti_aliasing_ps.setup_view(view, scene_state);
+    anti_aliasing_ps_.setup_view(view_, scene_state_);
 
-    resources.depth_tx.wrap(depth_tx);
-    resources.color_tx.wrap(color_tx);
+    /* Hand off gsplat compute workload before draws. */
+    DRW_gsplat_ensure_radiance(manager, view_);
+
     GPUAttachment id_attachment = GPU_ATTACHMENT_NONE;
-    if (scene_state.draw_object_id) {
-      resources.object_id_tx.acquire(
-          resolution, GPU_R16UI, GPU_TEXTURE_USAGE_SHADER_READ | GPU_TEXTURE_USAGE_ATTACHMENT);
-      id_attachment = GPU_ATTACHMENT_TEXTURE(resources.object_id_tx);
+    if (scene_state_.draw_object_id) {
+      resources_.object_id_tx.acquire_2d(resolution,
+                                         gpu::TextureFormat::UINT_16,
+                                         GPU_TEXTURE_USAGE_SHADER_READ |
+                                             GPU_TEXTURE_USAGE_ATTACHMENT);
+      id_attachment = GPU_ATTACHMENT_TEXTURE(resources_.object_id_tx);
     }
-    resources.clear_fb.ensure(GPU_ATTACHMENT_TEXTURE(resources.depth_tx),
-                              GPU_ATTACHMENT_TEXTURE(resources.color_tx),
-                              id_attachment);
-    resources.clear_fb.bind();
-    float4 clear_colors[2] = {scene_state.background_color, float4(0.0f)};
-    GPU_framebuffer_multi_clear(resources.clear_fb, reinterpret_cast<float(*)[4]>(clear_colors));
-    GPU_framebuffer_clear_depth_stencil(resources.clear_fb, 1.0f, 0x00);
+    resources_.clear_fb.ensure(GPU_ATTACHMENT_TEXTURE(resources_.depth_tx),
+                               GPU_ATTACHMENT_TEXTURE(resources_.color_tx),
+                               id_attachment);
+    resources_.clear_fb.bind();
+    std::array<double4, 2> clear_colors = {double4(scene_state_.background_color), double4(0.0f)};
+    GPU_framebuffer_multi_clear(resources_.clear_fb, clear_colors);
+    GPU_framebuffer_clear_depth_stencil(resources_.clear_fb, 1.0f, 0x00);
 
-    opaque_ps.draw(
-        manager, view, resources, resolution, scene_state.draw_shadows ? &shadow_ps : nullptr);
-    transparent_ps.draw(manager, view, resources, resolution);
-    transparent_depth_ps.draw(manager, view, resources);
+    opaque_ps_.draw(
+        manager, view_, resources_, resolution, scene_state_.draw_shadows ? &shadow_ps_ : nullptr);
+    transparent_ps_.draw(manager, view_, resources_, resolution);
+    transparent_depth_ps_.draw(manager, view_, resources_);
 
-    volume_ps.draw(manager, view, resources);
-    outline_ps.draw(manager, resources);
-    dof_ps.draw(manager, view, resources, resolution);
-    anti_aliasing_ps.draw(manager, view, scene_state, resources, depth_in_front_tx);
+    volume_ps_.draw(manager, view_, resources_);
+    outline_ps_.draw(manager, resources_);
+    dof_ps_.draw(manager, view_, resources_, resolution);
+    anti_aliasing_ps_.draw(draw_ctx, manager, view_, scene_state_, resources_, depth_in_front_tx);
 
-    resources.object_id_tx.release();
+    resources_.object_id_tx.release();
   }
 
   void draw_viewport(Manager &manager,
-                     GPUTexture *depth_tx,
-                     GPUTexture *depth_in_front_tx,
-                     GPUTexture *color_tx)
+                     gpu::Texture *depth_tx,
+                     gpu::Texture *depth_in_front_tx,
+                     gpu::Texture *color_tx)
   {
     this->draw(manager, depth_tx, depth_in_front_tx, color_tx);
 
-    if (scene_state.sample + 1 < scene_state.samples_len) {
+    if (scene_state_.sample + 1 < scene_state_.samples_len) {
       DRW_viewport_request_redraw();
+    }
+
+    if (hair_buffer_overflow_error_) {
+      STRNCPY(info, hair_buffer_overflow_error_);
+    }
+    else {
+      STRNCPY(info, "");
     }
   }
 
+  void draw(Manager &manager) final
+  {
+    DefaultTextureList *dtxl = draw_ctx->viewport_texture_list_get();
+
+    DRW_submission_start();
+    if (draw_ctx->is_viewport_image_render()) {
+      draw_image_render(manager, dtxl->depth, dtxl->depth_in_front, dtxl->color);
+    }
+    else {
+      draw_viewport(manager, dtxl->depth, dtxl->depth_in_front, dtxl->color);
+    }
+    DRW_submission_end();
+  }
+
   void draw_image_render(Manager &manager,
-                         GPUTexture *depth_tx,
-                         GPUTexture *depth_in_front_tx,
-                         GPUTexture *color_tx,
+                         gpu::Texture *depth_tx,
+                         gpu::Texture *depth_in_front_tx,
+                         gpu::Texture *color_tx,
                          RenderEngine *engine = nullptr)
   {
-    BLI_assert(scene_state.sample == 0);
-    for (auto i : IndexRange(scene_state.samples_len)) {
+    if (scene_state_.render_finished) {
+      /* This can happen in viewport animation renders, if the scene didn't have any updates
+       * between frames. */
+      this->draw(manager, depth_tx, depth_in_front_tx, color_tx);
+      return;
+    }
+
+    BLI_assert(scene_state_.sample == 0);
+    for (auto i : IndexRange(scene_state_.samples_len)) {
+      if (hair_buffer_overflow_error_) {
+        RE_engine_set_error_message(engine, hair_buffer_overflow_error_);
+      }
+
       if (engine && RE_engine_test_break(engine)) {
         break;
       }
       if (i != 0) {
-        scene_state.sample = i;
+        scene_state_.sample = i;
         /* Re-sync anything dependent on scene_state.sample. */
-        resources.init(scene_state);
-        dof_ps.init(scene_state);
-        anti_aliasing_ps.sync(scene_state, resources);
+        resources_.init(scene_state_, draw_ctx);
+        dof_ps_.init(scene_state_, draw_ctx);
+        anti_aliasing_ps_.sync(scene_state_, resources_);
       }
       this->draw(manager, depth_tx, depth_in_front_tx, color_tx);
-      /* Perform render step between samples to allow
-       * flushing of freed GPUBackend resources. */
-      if (GPU_backend_get_type() == GPU_BACKEND_METAL) {
+      /* Metal: Perform render step between samples to allow flushing of freed GPUBackend
+       * resources. Vulkan: Perform render step between samples to avoid allocation of a high
+       * amount of command buffer memory that can eventually result in out-of-memory errors or a
+       * TDR when submitted as one large command buffer. */
+      if (ELEM(GPU_backend_get_type(), GPU_BACKEND_METAL, GPU_BACKEND_VULKAN)) {
         GPU_flush();
       }
       GPU_render_step();
@@ -524,102 +599,31 @@ class Instance {
   }
 };
 
-}  // namespace blender::workbench
+DrawEngine *Engine::create_instance()
+{
+  return new Instance();
+}
+
+void Engine::free_static()
+{
+  ShaderCache::release();
+}
+
+}  // namespace workbench
 
 /* -------------------------------------------------------------------- */
 /** \name Interface with legacy C DRW manager
  * \{ */
 
-using namespace blender;
-
-struct WORKBENCH_Data {
-  DrawEngineType *engine_type;
-  DRWViewportEmptyList *fbl;
-  DRWViewportEmptyList *txl;
-  DRWViewportEmptyList *psl;
-  DRWViewportEmptyList *stl;
-  workbench::Instance *instance;
-
-  char info[GPU_INFO_SIZE];
-};
-
-static void workbench_engine_init(void *vedata)
-{
-  WORKBENCH_Data *ved = reinterpret_cast<WORKBENCH_Data *>(vedata);
-  if (ved->instance == nullptr) {
-    ved->instance = new workbench::Instance();
-  }
-
-  ved->instance->init();
-}
-
-static void workbench_cache_init(void *vedata)
-{
-  reinterpret_cast<WORKBENCH_Data *>(vedata)->instance->begin_sync();
-}
-
-static void workbench_cache_populate(void *vedata, Object *object)
-{
-  draw::Manager *manager = DRW_manager_get();
-
-  draw::ObjectRef ref;
-  ref.object = object;
-  ref.dupli_object = DRW_object_get_dupli(object);
-  ref.dupli_parent = DRW_object_get_dupli_parent(object);
-
-  reinterpret_cast<WORKBENCH_Data *>(vedata)->instance->object_sync(*manager, ref);
-}
-
-static void workbench_cache_finish(void *vedata)
-{
-  reinterpret_cast<WORKBENCH_Data *>(vedata)->instance->end_sync();
-}
-
-static void workbench_draw_scene(void *vedata)
-{
-  WORKBENCH_Data *ved = reinterpret_cast<WORKBENCH_Data *>(vedata);
-  DefaultTextureList *dtxl = DRW_viewport_texture_list_get();
-  draw::Manager *manager = DRW_manager_get();
-  if (DRW_state_is_viewport_image_render()) {
-    ved->instance->draw_image_render(*manager, dtxl->depth, dtxl->depth_in_front, dtxl->color);
-  }
-  else {
-    ved->instance->draw_viewport(*manager, dtxl->depth, dtxl->depth_in_front, dtxl->color);
-  }
-}
-
-static void workbench_instance_free(void *instance)
-{
-  delete reinterpret_cast<workbench::Instance *>(instance);
-}
-
-static void workbench_engine_free()
-{
-  workbench::ShaderCache::release();
-}
-
-static void workbench_view_update(void *vedata)
-{
-  WORKBENCH_Data *ved = reinterpret_cast<WORKBENCH_Data *>(vedata);
-  if (ved->instance) {
-    ved->instance->scene_state.reset_taa_next_sample = true;
-  }
-}
-
-static void workbench_id_update(void *vedata, ID *id)
-{
-  UNUSED_VARS(vedata, id);
-}
-
 /* RENDER */
 
-static bool workbench_render_framebuffers_init()
+static bool workbench_render_framebuffers_init(const DRWContext *draw_ctx)
 {
   /* For image render, allocate own buffers because we don't have a viewport. */
-  const float2 viewport_size = DRW_viewport_size_get();
+  const float2 viewport_size = draw_ctx->viewport_size_get();
   const int2 size = {int(viewport_size.x), int(viewport_size.y)};
 
-  DefaultTextureList *dtxl = DRW_viewport_texture_list_get();
+  DefaultTextureList *dtxl = draw_ctx->viewport_texture_list_get();
 
   /* When doing a multi view rendering the first view will allocate the buffers
    * the other views will reuse these buffers */
@@ -627,18 +631,28 @@ static bool workbench_render_framebuffers_init()
     BLI_assert(dtxl->depth == nullptr);
     eGPUTextureUsage usage = GPU_TEXTURE_USAGE_GENERAL;
     dtxl->color = GPU_texture_create_2d(
-        "txl.color", size.x, size.y, 1, GPU_RGBA16F, usage, nullptr);
-    dtxl->depth = GPU_texture_create_2d(
-        "txl.depth", size.x, size.y, 1, GPU_DEPTH24_STENCIL8, usage, nullptr);
-    dtxl->depth_in_front = GPU_texture_create_2d(
-        "txl.depth_in_front", size.x, size.y, 1, GPU_DEPTH24_STENCIL8, usage, nullptr);
+        "txl.color", size.x, size.y, 1, gpu::TextureFormat::SFLOAT_16_16_16_16, usage, nullptr);
+    dtxl->depth = GPU_texture_create_2d("txl.depth",
+                                        size.x,
+                                        size.y,
+                                        1,
+                                        gpu::TextureFormat::SFLOAT_32_DEPTH_UINT_8,
+                                        usage,
+                                        nullptr);
+    dtxl->depth_in_front = GPU_texture_create_2d("txl.depth_in_front",
+                                                 size.x,
+                                                 size.y,
+                                                 1,
+                                                 gpu::TextureFormat::SFLOAT_32_DEPTH_UINT_8,
+                                                 usage,
+                                                 nullptr);
   }
 
   if (!(dtxl->depth && dtxl->color && dtxl->depth_in_front)) {
     return false;
   }
 
-  DefaultFramebufferList *dfbl = DRW_viewport_framebuffer_list_get();
+  DefaultFramebufferList *dfbl = draw_ctx->viewport_framebuffer_list_get();
 
   GPU_framebuffer_ensure_config(
       &dfbl->default_fb,
@@ -657,7 +671,7 @@ static bool workbench_render_framebuffers_init()
 
 static void write_render_color_output(RenderLayer *layer,
                                       const char *viewname,
-                                      GPUFrameBuffer *fb,
+                                      gpu::FrameBuffer *fb,
                                       const rcti *rect)
 {
   RenderPass *rp = RE_pass_find_by_name(layer, RE_PASSNAME_COMBINED, viewname);
@@ -671,17 +685,17 @@ static void write_render_color_output(RenderLayer *layer,
                                4,
                                0,
                                GPU_DATA_FLOAT,
-                               rp->ibuf->float_buffer.data);
+                               rp->ibuf->float_data_for_write());
   }
 }
 
 static void write_render_z_output(RenderLayer *layer,
                                   const char *viewname,
-                                  GPUFrameBuffer *fb,
+                                  gpu::FrameBuffer *fb,
                                   const rcti *rect,
                                   const float4x4 &winmat)
 {
-  RenderPass *rp = RE_pass_find_by_name(layer, RE_PASSNAME_Z, viewname);
+  RenderPass *rp = RE_pass_find_by_name(layer, RE_PASSNAME_DEPTH, viewname);
   if (rp) {
     GPU_framebuffer_bind(fb);
     GPU_framebuffer_read_depth(fb,
@@ -690,13 +704,13 @@ static void write_render_z_output(RenderLayer *layer,
                                BLI_rcti_size_x(rect),
                                BLI_rcti_size_y(rect),
                                GPU_DATA_FLOAT,
-                               rp->ibuf->float_buffer.data);
+                               rp->ibuf->float_data_for_write());
 
     int pix_num = BLI_rcti_size_x(rect) * BLI_rcti_size_y(rect);
 
     /* Convert GPU depth [0..1] to view Z [near..far] */
-    if (DRW_view_is_persp_get(nullptr)) {
-      for (float &z : MutableSpan(rp->ibuf->float_buffer.data, pix_num)) {
+    if (draw::View::default_get().is_persp()) {
+      for (float &z : MutableSpan(rp->ibuf->float_data_for_write(), pix_num)) {
         if (z == 1.0f) {
           z = 1e10f; /* Background */
         }
@@ -708,11 +722,11 @@ static void write_render_z_output(RenderLayer *layer,
     }
     else {
       /* Keep in mind, near and far distance are negatives. */
-      float near = DRW_view_near_distance_get(nullptr);
-      float far = DRW_view_far_distance_get(nullptr);
+      float near = draw::View::default_get().near_clip();
+      float far = draw::View::default_get().far_clip();
       float range = fabsf(far - near);
 
-      for (float &z : MutableSpan(rp->ibuf->float_buffer.data, pix_num)) {
+      for (float &z : MutableSpan(rp->ibuf->float_data_for_write(), pix_num)) {
         if (z == 1.0f) {
           z = 1e10f; /* Background */
         }
@@ -724,29 +738,24 @@ static void write_render_z_output(RenderLayer *layer,
   }
 }
 
-static void workbench_render_to_image(void *vedata,
-                                      RenderEngine *engine,
-                                      RenderLayer *layer,
-                                      const rcti *rect)
+static void workbench_render_to_image(RenderEngine *engine, RenderLayer *layer, const rcti rect)
 {
   using namespace blender::draw;
-  if (!workbench_render_framebuffers_init()) {
+  const DRWContext *draw_ctx = DRW_context_get();
+
+  if (!workbench_render_framebuffers_init(draw_ctx)) {
     RE_engine_report(engine, RPT_ERROR, "Failed to allocate GPU buffers");
     return;
   }
 
   /* Setup */
-  DefaultFramebufferList *dfbl = DRW_viewport_framebuffer_list_get();
-  const DRWContextState *draw_ctx = DRW_context_state_get();
+  DefaultFramebufferList *dfbl = draw_ctx->viewport_framebuffer_list_get();
   Depsgraph *depsgraph = draw_ctx->depsgraph;
 
-  WORKBENCH_Data *ved = reinterpret_cast<WORKBENCH_Data *>(vedata);
-  if (ved->instance == nullptr) {
-    ved->instance = new workbench::Instance();
-  }
+  workbench::Instance instance;
 
   /* TODO(sergey): Shall render hold pointer to an evaluated camera instead? */
-  Object *camera_ob = DEG_get_evaluated_object(depsgraph, RE_GetCamera(engine->re));
+  Object *camera_ob = DEG_get_evaluated(depsgraph, RE_GetCamera(engine->re));
 
   /* Set the perspective, view and window matrix. */
   float4x4 winmat, viewmat, viewinv;
@@ -757,36 +766,35 @@ static void workbench_render_to_image(void *vedata,
   /* Render */
   /* TODO: Remove old draw manager calls. */
   DRW_cache_restart();
-  DRWView *view = DRW_view_create(viewmat.ptr(), winmat.ptr(), nullptr, nullptr, nullptr);
-  DRW_view_default_set(view);
-  DRW_view_set_active(view);
+  draw::View::default_set(float4x4(viewmat), float4x4(winmat));
 
-  ved->instance->init(camera_ob);
+  instance.init(depsgraph, camera_ob);
 
   draw::Manager &manager = *DRW_manager_get();
   manager.begin_sync();
 
-  workbench_cache_init(vedata);
-  auto workbench_render_cache =
-      [](void *vedata, Object *ob, RenderEngine * /*engine*/, Depsgraph * /*depsgraph*/) {
-        workbench_cache_populate(vedata, ob);
-      };
-  DRW_render_object_iter(vedata, engine, depsgraph, workbench_render_cache);
-  workbench_cache_finish(vedata);
+  instance.begin_sync();
+  DRW_render_object_iter(
+      engine,
+      depsgraph,
+      [&](draw::ObjectRef &ob_ref, RenderEngine * /*engine*/, Depsgraph * /*depsgraph*/) {
+        instance.object_sync(ob_ref, manager);
+      });
+  instance.end_sync();
 
   manager.end_sync();
 
-  /* TODO: Remove old draw manager calls. */
-  DRW_render_instance_buffer_finish();
-  DRW_curves_update();
+  DRW_submission_start();
 
-  DefaultTextureList &dtxl = *DRW_viewport_texture_list_get();
-  ved->instance->draw_image_render(manager, dtxl.depth, dtxl.depth_in_front, dtxl.color, engine);
+  DefaultTextureList &dtxl = *draw_ctx->viewport_texture_list_get();
+  instance.draw_image_render(manager, dtxl.depth, dtxl.depth_in_front, dtxl.color, engine);
+
+  DRW_submission_end();
 
   /* Write image */
   const char *viewname = RE_GetActiveRenderView(engine->re);
-  write_render_color_output(layer, viewname, dfbl->default_fb, rect);
-  write_render_z_output(layer, viewname, dfbl->default_fb, rect, winmat);
+  write_render_color_output(layer, viewname, dfbl->default_fb, &rect);
+  write_render_z_output(layer, viewname, dfbl->default_fb, &rect, winmat);
 }
 
 static void workbench_render_update_passes(RenderEngine *engine,
@@ -796,32 +804,15 @@ static void workbench_render_update_passes(RenderEngine *engine,
   if (view_layer->passflag & SCE_PASS_COMBINED) {
     RE_engine_register_pass(engine, scene, view_layer, RE_PASSNAME_COMBINED, 4, "RGBA", SOCK_RGBA);
   }
-  if (view_layer->passflag & SCE_PASS_Z) {
-    RE_engine_register_pass(engine, scene, view_layer, RE_PASSNAME_Z, 1, "Z", SOCK_FLOAT);
+  if (view_layer->passflag & SCE_PASS_DEPTH) {
+    RE_engine_register_pass(engine, scene, view_layer, RE_PASSNAME_DEPTH, 1, "Z", SOCK_FLOAT);
   }
 }
 
-extern "C" {
-
-static const DrawEngineDataSize workbench_data_size = DRW_VIEWPORT_DATA_SIZE(WORKBENCH_Data);
-
-DrawEngineType draw_engine_workbench = {
-    /*next*/ nullptr,
-    /*prev*/ nullptr,
-    /*idname*/ N_("Workbench"),
-    /*vedata_size*/ &workbench_data_size,
-    /*engine_init*/ &workbench_engine_init,
-    /*engine_free*/ &workbench_engine_free,
-    /*instance_free*/ &workbench_instance_free,
-    /*cache_init*/ &workbench_cache_init,
-    /*cache_populate*/ &workbench_cache_populate,
-    /*cache_finish*/ &workbench_cache_finish,
-    /*draw_scene*/ &workbench_draw_scene,
-    /*view_update*/ &workbench_view_update,
-    /*id_update*/ &workbench_id_update,
-    /*render_to_image*/ &workbench_render_to_image,
-    /*store_metadata*/ nullptr,
-};
+static void workbench_render(RenderEngine *engine, Depsgraph *depsgraph)
+{
+  DRW_render_to_image(engine, depsgraph, workbench_render_to_image, [](RenderResult *) {});
+}
 
 RenderEngineType DRW_engine_viewport_workbench_type = {
     /*next*/ nullptr,
@@ -830,15 +821,17 @@ RenderEngineType DRW_engine_viewport_workbench_type = {
     /*name*/ N_("Workbench"),
     /*flag*/ RE_INTERNAL | RE_USE_STEREO_VIEWPORT | RE_USE_GPU_CONTEXT,
     /*update*/ nullptr,
-    /*render*/ &DRW_render_to_image,
+    /*render*/ &workbench_render,
     /*render_frame_finish*/ nullptr,
     /*draw*/ nullptr,
     /*bake*/ nullptr,
     /*view_update*/ nullptr,
     /*view_draw*/ nullptr,
+    /*view_pause*/ nullptr,
+    /*view_resume*/ nullptr,
     /*update_script_node*/ nullptr,
     /*update_render_passes*/ &workbench_render_update_passes,
-    /*draw_engine*/ &draw_engine_workbench,
+    /*update_custom_camera*/ nullptr,
     /*rna_ext*/
     {
         /*data*/ nullptr,
@@ -846,6 +839,7 @@ RenderEngineType DRW_engine_viewport_workbench_type = {
         /*call*/ nullptr,
     },
 };
-}
 
 /** \} */
+
+}  // namespace blender

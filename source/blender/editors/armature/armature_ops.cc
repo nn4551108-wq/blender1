@@ -16,6 +16,8 @@
 
 #include "armature_intern.hh"
 
+namespace blender {
+
 /* ************************** registration **********************************/
 
 void ED_operatortypes_armature()
@@ -35,6 +37,7 @@ void ED_operatortypes_armature()
   WM_operatortype_append(ARMATURE_OT_parent_clear);
 
   WM_operatortype_append(ARMATURE_OT_select_all);
+  WM_operatortype_append(ARMATURE_OT_select_deform);
   WM_operatortype_append(ARMATURE_OT_select_mirror);
   WM_operatortype_append(ARMATURE_OT_select_more);
   WM_operatortype_append(ARMATURE_OT_select_less);
@@ -47,6 +50,7 @@ void ED_operatortypes_armature()
   WM_operatortype_append(ARMATURE_OT_delete);
   WM_operatortype_append(ARMATURE_OT_dissolve);
   WM_operatortype_append(ARMATURE_OT_duplicate);
+  WM_operatortype_append(ARMATURE_OT_duplicate_rename);
   WM_operatortype_append(ARMATURE_OT_symmetrize);
   WM_operatortype_append(ARMATURE_OT_extrude);
   WM_operatortype_append(ARMATURE_OT_hide);
@@ -94,7 +98,10 @@ void ED_operatortypes_armature()
   WM_operatortype_append(POSE_OT_select_hierarchy);
   WM_operatortype_append(POSE_OT_select_linked);
   WM_operatortype_append(POSE_OT_select_linked_pick);
+  WM_operatortype_append(POSE_OT_select_scaled);
+  WM_operatortype_append(POSE_OT_select_deform);
   WM_operatortype_append(POSE_OT_select_constraint_target);
+  WM_operatortype_append(POSE_OT_select_constrained_by_selection);
   WM_operatortype_append(POSE_OT_select_grouped);
   WM_operatortype_append(POSE_OT_select_mirror);
 
@@ -174,3 +181,5 @@ void ED_keymap_armature(wmKeyConfig *keyconf)
   keymap = WM_keymap_ensure(keyconf, "Pose", SPACE_EMPTY, RGN_TYPE_WINDOW);
   keymap->poll = ED_operator_posemode;
 }
+
+}  // namespace blender

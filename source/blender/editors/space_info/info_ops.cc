@@ -6,44 +6,49 @@
  * \ingroup spinfo
  */
 
-#include <cstdio>
 #include <cstring>
+#include <fmt/format.h>
 
 #include "DNA_space_types.h"
 #include "DNA_windowmanager_types.h"
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_blenlib.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase_iterator.hh"
 
 #include "BLT_translation.hh"
 
 #include "BKE_bpath.hh"
 #include "BKE_context.hh"
 #include "BKE_global.hh"
-#include "BKE_image.h"
+#include "BKE_image.hh"
 #include "BKE_lib_id.hh"
+#include "BKE_library.hh"
 #include "BKE_main.hh"
-#include "BKE_packedFile.h"
+#include "BKE_packedFile.hh"
 #include "BKE_report.hh"
 #include "BKE_screen.hh"
+
+#include "SEQ_relations.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
 
 #include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 
 #include "RNA_access.hh"
 #include "RNA_define.hh"
 
 #include "info_intern.hh"
 
+namespace blender {
+
 /* -------------------------------------------------------------------- */
 /** \name Pack Blend File Libraries Operator
  * \{ */
 
-static int pack_libraries_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus pack_libraries_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
 
@@ -61,14 +66,14 @@ void FILE_OT_pack_libraries(wmOperatorType *ot)
       "Store all data-blocks linked from other .blend files in the current .blend file. "
       "Library references are preserved so the linked data-blocks can be unpacked again";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = pack_libraries_exec;
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 }
 
-static int unpack_libraries_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus unpack_libraries_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
 
@@ -85,14 +90,16 @@ static int unpack_libraries_exec(bContext *C, wmOperator *op)
 /** \name Unpack Blend File Libraries Operator
  * \{ */
 
-static int unpack_libraries_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
+static wmOperatorStatus unpack_libraries_invoke(bContext *C,
+                                                wmOperator *op,
+                                                const wmEvent * /*event*/)
 {
   return WM_operator_confirm_ex(C,
                                 op,
                                 IFACE_("Restore Packed Linked Data to Their Original Locations"),
                                 IFACE_("Will create directories so that all paths are valid."),
                                 IFACE_("Unpack"),
-                                ALERT_ICON_INFO,
+                                ui::AlertIcon::Info,
                                 false);
 }
 
@@ -103,7 +110,7 @@ void FILE_OT_unpack_libraries(wmOperatorType *ot)
   ot->idname = "FILE_OT_unpack_libraries";
   ot->description = "Restore all packed linked data-blocks to their original locations";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = unpack_libraries_invoke;
   ot->exec = unpack_libraries_exec;
 
@@ -117,7 +124,7 @@ void FILE_OT_unpack_libraries(wmOperatorType *ot)
 /** \name Toggle Auto-Pack Operator
  * \{ */
 
-static int autopack_toggle_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus autopack_toggle_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
 
@@ -139,7 +146,7 @@ void FILE_OT_autopack_toggle(wmOperatorType *ot)
   ot->idname = "FILE_OT_autopack_toggle";
   ot->description = "Automatically pack all external files into the .blend file";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = autopack_toggle_exec;
 
   /* flags */
@@ -152,24 +159,24 @@ void FILE_OT_autopack_toggle(wmOperatorType *ot)
 /** \name Pack All Operator
  * \{ */
 
-static int pack_all_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus pack_all_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
 
   BKE_packedfile_pack_all(bmain, op->reports, true);
 
+  WM_main_add_notifier(NC_WINDOW, nullptr);
+
   return OPERATOR_FINISHED;
 }
 
-static int pack_all_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
+static wmOperatorStatus pack_all_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
   Main *bmain = CTX_data_main(C);
   Image *ima;
 
   /* First check for dirty images. */
-  for (ima = static_cast<Image *>(bmain->images.first); ima;
-       ima = static_cast<Image *>(ima->id.next))
-  {
+  for (ima = bmain->images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
     if (BKE_image_is_dirty(ima)) {
       break;
     }
@@ -182,7 +189,7 @@ static int pack_all_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*
         IFACE_("Pack all used external files into this .blend file"),
         IFACE_("Warning: Some images are modified and these changes will be lost."),
         IFACE_("Pack"),
-        ALERT_ICON_WARNING,
+        ui::AlertIcon::Warning,
         false);
   }
 
@@ -196,7 +203,7 @@ void FILE_OT_pack_all(wmOperatorType *ot)
   ot->idname = "FILE_OT_pack_all";
   ot->description = "Pack all used external files into this .blend";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = pack_all_exec;
   ot->invoke = pack_all_invoke;
 
@@ -233,10 +240,10 @@ static const EnumPropertyItem unpack_all_method_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static int unpack_all_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus unpack_all_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  ePF_FileStatus method = ePF_FileStatus(RNA_enum_get(op->ptr, "method"));
+  ePF_FileStatus method = RNA_enum_get<ePF_FileStatus>(op->ptr, "method");
 
   if (method != PF_KEEP) {
     WM_cursor_wait(true);
@@ -244,40 +251,33 @@ static int unpack_all_exec(bContext *C, wmOperator *op)
     WM_cursor_wait(false);
   }
   G.fileflags &= ~G_FILE_AUTOPACK;
+  WM_main_add_notifier(NC_WINDOW, nullptr);
 
   return OPERATOR_FINISHED;
 }
 
-static int unpack_all_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
+static wmOperatorStatus unpack_all_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
   Main *bmain = CTX_data_main(C);
-  uiPopupMenu *pup;
-  uiLayout *layout;
-  char title[64];
-  int count = 0;
 
-  count = BKE_packedfile_count_all(bmain);
+  const PackedFileCount count = BKE_packedfile_count_all(bmain);
 
-  if (!count) {
+  if (count.total() == 0) {
     BKE_report(op->reports, RPT_WARNING, "No packed files to unpack");
     G.fileflags &= ~G_FILE_AUTOPACK;
     return OPERATOR_CANCELLED;
   }
 
-  if (count == 1) {
-    STRNCPY_UTF8(title, IFACE_("Unpack 1 File"));
-  }
-  else {
-    SNPRINTF(title, IFACE_("Unpack %d Files"), count);
-  }
+  const std::string title = fmt::format(
+      fmt::runtime(IFACE_("Unpack - Files: {}, Bakes: {}")), count.individual_files, count.bakes);
 
-  pup = UI_popup_menu_begin(C, title, ICON_NONE);
-  layout = UI_popup_menu_layout(pup);
+  ui::PopupMenu *pup = ui::popup_menu_begin(C, title.c_str(), ICON_NONE);
+  ui::Layout &layout = *popup_menu_layout(pup);
 
-  uiLayoutSetOperatorContext(layout, WM_OP_EXEC_DEFAULT);
-  uiItemsEnumO(layout, "FILE_OT_unpack_all", "method");
+  layout.operator_context_set(wm::OpCallContext::ExecDefault);
+  layout.op_enum("FILE_OT_unpack_all", "method");
 
-  UI_popup_menu_end(C, pup);
+  popup_menu_end(C, pup);
 
   return OPERATOR_INTERFACE;
 }
@@ -289,7 +289,7 @@ void FILE_OT_unpack_all(wmOperatorType *ot)
   ot->idname = "FILE_OT_unpack_all";
   ot->description = "Unpack all files packed into this .blend to external ones";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = unpack_all_exec;
   ot->invoke = unpack_all_invoke;
 
@@ -328,19 +328,29 @@ static const EnumPropertyItem unpack_item_method_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static int unpack_item_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus unpack_item_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   ID *id;
   char idname[MAX_ID_NAME - 2];
-  int type = RNA_int_get(op->ptr, "id_type");
-  ePF_FileStatus method = ePF_FileStatus(RNA_enum_get(op->ptr, "method"));
+  const short type = RNA_int_get(op->ptr, "id_type");
+  ePF_FileStatus method = RNA_enum_get<ePF_FileStatus>(op->ptr, "method");
+
+  /* Ideally this would be an enum, since it's not - use the list lookup as a type check. */
+  if (which_libbase(bmain, type) == nullptr) [[unlikely]] {
+    return OPERATOR_CANCELLED;
+  }
 
   RNA_string_get(op->ptr, "id_name", idname);
   id = BKE_libblock_find_name(bmain, type, idname);
 
   if (id == nullptr) {
     BKE_report(op->reports, RPT_WARNING, "No packed file");
+    return OPERATOR_CANCELLED;
+  }
+
+  if (!ID_IS_EDITABLE(id)) {
+    BKE_report(op->reports, RPT_WARNING, "Data-block using this packed file is not editable");
     return OPERATOR_CANCELLED;
   }
 
@@ -355,23 +365,19 @@ static int unpack_item_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
-static int unpack_item_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
+static wmOperatorStatus unpack_item_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  uiPopupMenu *pup;
-  uiLayout *layout;
+  ui::PopupMenu *pup = ui::popup_menu_begin(C, IFACE_("Unpack"), ICON_NONE);
+  ui::Layout &layout = *popup_menu_layout(pup);
 
-  pup = UI_popup_menu_begin(C, IFACE_("Unpack"), ICON_NONE);
-  layout = UI_popup_menu_layout(pup);
+  layout.operator_context_set(wm::OpCallContext::ExecDefault);
+  layout.op_enum(op->type->idname,
+                 "method",
+                 static_cast<IDProperty *>(op->ptr->data),
+                 wm::OpCallContext::ExecRegionWin,
+                 UI_ITEM_NONE);
 
-  uiLayoutSetOperatorContext(layout, WM_OP_EXEC_DEFAULT);
-  uiItemsFullEnumO(layout,
-                   op->type->idname,
-                   "method",
-                   static_cast<IDProperty *>(op->ptr->data),
-                   WM_OP_EXEC_REGION_WIN,
-                   UI_ITEM_NONE);
-
-  UI_popup_menu_end(C, pup);
+  popup_menu_end(C, pup);
 
   return OPERATOR_INTERFACE;
 }
@@ -383,7 +389,7 @@ void FILE_OT_unpack_item(wmOperatorType *ot)
   ot->idname = "FILE_OT_unpack_item";
   ot->description = "Unpack this file to an external file";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = unpack_item_exec;
   ot->invoke = unpack_item_invoke;
 
@@ -412,7 +418,7 @@ void FILE_OT_unpack_item(wmOperatorType *ot)
 /** \name Make Paths Relative Operator
  * \{ */
 
-static int make_paths_relative_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus make_paths_relative_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   const char *blendfile_path = BKE_main_blendfile_path(bmain);
@@ -422,7 +428,9 @@ static int make_paths_relative_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  BKE_bpath_relative_convert(bmain, blendfile_path, op->reports);
+  BPathSummary summary;
+  BKE_bpath_relative_convert(bmain, blendfile_path, op->reports, &summary);
+  BKE_bpath_summary_report(summary, op->reports);
 
   /* redraw everything so any changed paths register */
   WM_main_add_notifier(NC_WINDOW, nullptr);
@@ -437,7 +445,7 @@ void FILE_OT_make_paths_relative(wmOperatorType *ot)
   ot->idname = "FILE_OT_make_paths_relative";
   ot->description = "Make all paths to external files relative to current .blend";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = make_paths_relative_exec;
 
   /* flags */
@@ -450,7 +458,7 @@ void FILE_OT_make_paths_relative(wmOperatorType *ot)
 /** \name Make Paths Absolute Operator
  * \{ */
 
-static int make_paths_absolute_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus make_paths_absolute_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   const char *blendfile_path = BKE_main_blendfile_path(bmain);
@@ -460,7 +468,9 @@ static int make_paths_absolute_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  BKE_bpath_absolute_convert(bmain, blendfile_path, op->reports);
+  BPathSummary summary;
+  BKE_bpath_absolute_convert(bmain, blendfile_path, op->reports, &summary);
+  BKE_bpath_summary_report(summary, op->reports);
 
   /* redraw everything so any changed paths register */
   WM_main_add_notifier(NC_WINDOW, nullptr);
@@ -475,7 +485,7 @@ void FILE_OT_make_paths_absolute(wmOperatorType *ot)
   ot->idname = "FILE_OT_make_paths_absolute";
   ot->description = "Make all paths to external files absolute";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = make_paths_absolute_exec;
 
   /* flags */
@@ -488,12 +498,14 @@ void FILE_OT_make_paths_absolute(wmOperatorType *ot)
 /** \name Report Missing Files Operator
  * \{ */
 
-static int report_missing_files_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus report_missing_files_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
 
   /* run the missing file check */
   BKE_bpath_missing_files_check(bmain, op->reports);
+  /* Redraw sequencer since media presence cache might have changed. */
+  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -505,7 +517,7 @@ void FILE_OT_report_missing_files(wmOperatorType *ot)
   ot->idname = "FILE_OT_report_missing_files";
   ot->description = "Report all missing external files";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = report_missing_files_exec;
 
   /* flags */
@@ -518,19 +530,29 @@ void FILE_OT_report_missing_files(wmOperatorType *ot)
 /** \name Find Missing Files Operator
  * \{ */
 
-static int find_missing_files_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus find_missing_files_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  const char *searchpath = RNA_string_get_alloc(op->ptr, "directory", nullptr, 0, nullptr);
+  const std::string searchpath = RNA_string_get(op->ptr, "directory");
   const bool find_all = RNA_boolean_get(op->ptr, "find_all");
 
-  BKE_bpath_missing_files_find(bmain, searchpath, op->reports, find_all);
-  MEM_freeN((void *)searchpath);
+  BPathSummary summary;
+  BKE_bpath_missing_files_find(bmain, searchpath.c_str(), op->reports, find_all, &summary);
+
+  if (summary.count_changed > 0) {
+    /* Notify sequencers to clear media presence and image caches. */
+    for (Scene &scene : bmain->scenes) {
+      seq::relations_refresh_all(&scene);
+    }
+    WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, nullptr);
+  }
 
   return OPERATOR_FINISHED;
 }
 
-static int find_missing_files_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
+static wmOperatorStatus find_missing_files_invoke(bContext *C,
+                                                  wmOperator *op,
+                                                  const wmEvent * /*event*/)
 {
   /* XXX file open button text "Find Missing Files" */
   WM_event_add_fileselect(C, op);
@@ -544,7 +566,7 @@ void FILE_OT_find_missing_files(wmOperatorType *ot)
   ot->idname = "FILE_OT_find_missing_files";
   ot->description = "Try to find missing external files";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = find_missing_files_exec;
   ot->invoke = find_missing_files_invoke;
 
@@ -584,7 +606,9 @@ void FILE_OT_find_missing_files(wmOperatorType *ot)
 #define FLASH_TIMEOUT 1.0f
 #define COLLAPSE_TIMEOUT 0.25f
 
-static int update_reports_display_invoke(bContext *C, wmOperator * /*op*/, const wmEvent *event)
+static wmOperatorStatus update_reports_display_invoke(bContext *C,
+                                                      wmOperator * /*op*/,
+                                                      const wmEvent *event)
 {
   ReportList *reports = CTX_wm_reports(C);
   Report *report;
@@ -598,7 +622,7 @@ static int update_reports_display_invoke(bContext *C, wmOperator * /*op*/, const
   }
 
   wmWindowManager *wm = CTX_wm_manager(C);
-  ReportTimerInfo *rti = (ReportTimerInfo *)reports->reporttimer->customdata;
+  ReportTimerInfo *rti = static_cast<ReportTimerInfo *>(reports->reporttimer->customdata);
   const float flash_timeout = FLASH_TIMEOUT;
   bool send_notifier = false;
 
@@ -650,7 +674,7 @@ void INFO_OT_reports_display_update(wmOperatorType *ot)
   ot->idname = "INFO_OT_reports_display_update";
   ot->description = "Update the display of reports in Blender UI (internal use)";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = update_reports_display_invoke;
 
   /* flags */
@@ -662,3 +686,5 @@ void INFO_OT_reports_display_update(wmOperatorType *ot)
 /* report operators */
 
 /** \} */
+
+}  // namespace blender

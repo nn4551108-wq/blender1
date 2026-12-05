@@ -13,28 +13,25 @@
 #include <cstring>
 #include <ctime>
 
-#include "MEM_guardedalloc.h"
-
 #include "BLI_array.hh"
 #include "BLI_array_utils.hh"
 #include "BLI_enumerable_thread_specific.hh"
 #include "BLI_index_range.hh"
-#include "BLI_math_vector.h"
+#include "BLI_math_vector_c.hh"
 #include "BLI_span.hh"
 #include "BLI_task.hh"
 
+#include "BKE_attribute.h"
 #include "BKE_attribute.hh"
-#include "BKE_attribute_math.hh"
 #include "BKE_bvhutils.hh"
-#include "BKE_customdata.hh"
-#include "BKE_editmesh.hh"
-#include "BKE_lib_id.hh"
+#include "BKE_deform.hh"
 #include "BKE_mesh.hh"
-#include "BKE_mesh_mapping.hh"
 #include "BKE_mesh_remesh_voxel.hh" /* own include */
-#include "BKE_mesh_runtime.hh"
 #include "BKE_mesh_sample.hh"
+#include "BKE_modifier.hh"
+#include "BKE_report.hh"
 
+#include "bmesh.hh"
 #include "bmesh_tools.hh"
 
 #ifdef WITH_OPENVDB
@@ -47,12 +44,7 @@
 #  include "quadriflow_capi.hpp"
 #endif
 
-using blender::Array;
-using blender::float3;
-using blender::IndexRange;
-using blender::int3;
-using blender::MutableSpan;
-using blender::Span;
+namespace blender {
 
 #ifdef WITH_QUADRIFLOW
 static Mesh *remesh_quadriflow(const Mesh *input_mesh,
@@ -64,7 +56,6 @@ static Mesh *remesh_quadriflow(const Mesh *input_mesh,
                                void (*update_cb)(void *, float progress, int *cancel),
                                void *update_cb_data)
 {
-  using namespace blender;
   using namespace blender::bke;
   const Span<float3> input_positions = input_mesh->vert_positions();
   const Span<int> input_corner_verts = input_mesh->corner_verts();
@@ -102,8 +93,8 @@ static Mesh *remesh_quadriflow(const Mesh *input_mesh,
 
   if (qrd.out_totfaces == 0) {
     /* Meshing failed */
-    MEM_freeN(qrd.out_faces);
-    MEM_freeN(qrd.out_verts);
+    MEM_delete(qrd.out_faces);
+    MEM_delete(qrd.out_verts);
     return nullptr;
   }
 
@@ -113,7 +104,7 @@ static Mesh *remesh_quadriflow(const Mesh *input_mesh,
   MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
   MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
 
-  blender::offset_indices::fill_constant_group_size(4, 0, face_offsets);
+  offset_indices::fill_constant_group_size(4, 0, face_offsets);
 
   mesh->vert_positions_for_write().copy_from(
       Span(reinterpret_cast<float3 *>(qrd.out_verts), qrd.out_totverts));
@@ -128,8 +119,8 @@ static Mesh *remesh_quadriflow(const Mesh *input_mesh,
 
   mesh_calc_edges(*mesh, false, false);
 
-  MEM_freeN(qrd.out_faces);
-  MEM_freeN(qrd.out_verts);
+  MEM_delete(qrd.out_faces);
+  MEM_delete(qrd.out_verts);
 
   return mesh;
 }
@@ -170,8 +161,8 @@ Mesh *BKE_mesh_remesh_quadriflow(const Mesh *mesh,
 }
 
 #ifdef WITH_OPENVDB
-static openvdb::FloatGrid::Ptr remesh_voxel_level_set_create(const Mesh *mesh,
-                                                             const float voxel_size)
+static openvdb::FloatGrid::Ptr remesh_voxel_level_set_create(
+    const Mesh *mesh, openvdb::math::Transform::Ptr transform)
 {
   const Span<float3> positions = mesh->vert_positions();
   const Span<int> corner_verts = mesh->corner_verts();
@@ -191,8 +182,6 @@ static openvdb::FloatGrid::Ptr remesh_voxel_level_set_create(const Mesh *mesh,
         corner_verts[tri[0]], corner_verts[tri[1]], corner_verts[tri[2]]);
   }
 
-  openvdb::math::Transform::Ptr transform = openvdb::math::Transform::createLinearTransform(
-      voxel_size);
   openvdb::FloatGrid::Ptr grid = openvdb::tools::meshToLevelSet<openvdb::FloatGrid>(
       *transform, points, triangles, 1.0f);
 
@@ -204,13 +193,16 @@ static Mesh *remesh_voxel_volume_to_mesh(const openvdb::FloatGrid::Ptr level_set
                                          const float adaptivity,
                                          const bool relax_disoriented_triangles)
 {
-  using namespace blender;
   using namespace blender::bke;
   std::vector<openvdb::Vec3s> vertices;
   std::vector<openvdb::Vec4I> quads;
   std::vector<openvdb::Vec3I> tris;
   openvdb::tools::volumeToMesh<openvdb::FloatGrid>(
       *level_set_grid, vertices, tris, quads, isovalue, adaptivity, relax_disoriented_triangles);
+
+  if (vertices.empty() || quads.size() + tris.size() == 0) {
+    return nullptr;
+  }
 
   Mesh *mesh = BKE_mesh_new_nomain(
       vertices.size(), 0, quads.size() + tris.size(), quads.size() * 4 + tris.size() * 3);
@@ -220,8 +212,8 @@ static Mesh *remesh_voxel_volume_to_mesh(const openvdb::FloatGrid::Ptr level_set
 
   const int triangle_loop_start = quads.size() * 4;
   if (!face_offsets.is_empty()) {
-    blender::offset_indices::fill_constant_group_size(4, 0, face_offsets.take_front(quads.size()));
-    blender::offset_indices::fill_constant_group_size(
+    offset_indices::fill_constant_group_size(4, 0, face_offsets.take_front(quads.size()));
+    offset_indices::fill_constant_group_size(
         3, triangle_loop_start, face_offsets.drop_front(quads.size()));
   }
 
@@ -253,20 +245,66 @@ static Mesh *remesh_voxel_volume_to_mesh(const openvdb::FloatGrid::Ptr level_set
 Mesh *BKE_mesh_remesh_voxel(const Mesh *mesh,
                             const float voxel_size,
                             const float adaptivity,
-                            const float isovalue)
+                            const float isovalue,
+                            const Object *object,
+                            ModifierData *modifier_data)
 {
 #ifdef WITH_OPENVDB
-  openvdb::FloatGrid::Ptr level_set = remesh_voxel_level_set_create(mesh, voxel_size);
+  openvdb::math::Transform::Ptr transform;
+  try {
+    transform = openvdb::math::Transform::createLinearTransform(voxel_size);
+  }
+  catch (const openvdb::ArithmeticError & /*e*/) {
+    /* OpenVDB internally has a limit of 3e-15 for the matrix's determinant and throws
+     * ArithmeticError if the provided value is too low.
+     * See #136637 for more details. */
+    BKE_modifier_set_error(
+        object, modifier_data, "Voxel size of %f too small to be solved", voxel_size);
+    return nullptr;
+  }
+  openvdb::FloatGrid::Ptr level_set = remesh_voxel_level_set_create(mesh, transform);
   Mesh *result = remesh_voxel_volume_to_mesh(level_set, isovalue, adaptivity, false);
-  BKE_mesh_copy_parameters(result, mesh);
+  if (result != nullptr) {
+    BKE_mesh_copy_parameters(result, mesh);
+  }
   return result;
 #else
-  UNUSED_VARS(mesh, voxel_size, adaptivity, isovalue);
+  UNUSED_VARS(mesh, voxel_size, adaptivity, isovalue, object, modifier_data);
   return nullptr;
 #endif
 }
 
-namespace blender::bke {
+Mesh *BKE_mesh_remesh_voxel(const Mesh *mesh,
+                            const float voxel_size,
+                            const float adaptivity,
+                            const float isovalue,
+                            ReportList *reports)
+{
+#ifdef WITH_OPENVDB
+  openvdb::math::Transform::Ptr transform;
+  try {
+    transform = openvdb::math::Transform::createLinearTransform(voxel_size);
+  }
+  catch (const openvdb::ArithmeticError & /*e*/) {
+    /* OpenVDB internally has a limit of 3e-15 for the matrix's determinant and throws
+     * ArithmeticError if the provided value is too low.
+     * See #136637 for more details. */
+    BKE_reportf(reports, RPT_ERROR, "Voxel size of %f too small to be solved", voxel_size);
+    return nullptr;
+  }
+  openvdb::FloatGrid::Ptr level_set = remesh_voxel_level_set_create(mesh, transform);
+  Mesh *result = remesh_voxel_volume_to_mesh(level_set, isovalue, adaptivity, false);
+  if (result != nullptr) {
+    BKE_mesh_copy_parameters(result, mesh);
+  }
+  return result;
+#else
+  UNUSED_VARS(mesh, voxel_size, adaptivity, isovalue, reports);
+  return nullptr;
+#endif
+}
+
+namespace bke {
 
 static void calc_edge_centers(const Span<float3> positions,
                               const Span<int2> edges,
@@ -288,49 +326,30 @@ static void calc_face_centers(const Span<float3> positions,
 }
 
 static void find_nearest_tris(const Span<float3> positions,
-                              BVHTreeFromMesh &bvhtree,
-                              MutableSpan<int> tris)
+                              const bvh::Tree &bvhtree,
+                              MutableSpan<int> tris,
+                              MutableSpan<float3> bary_coords)
 {
   for (const int i : positions.index_range()) {
-    BVHTreeNearest nearest;
-    nearest.index = -1;
-    nearest.dist_sq = FLT_MAX;
-    BLI_bvhtree_find_nearest(
-        bvhtree.tree, positions[i], &nearest, bvhtree.nearest_callback, &bvhtree);
-    tris[i] = nearest.index;
+    const std::optional<bvh::ClosestPointResult> nearest = bvhtree.closest_point(positions[i]);
+    BLI_assert(nearest.has_value());
+    tris[i] = nearest->index;
+    if (!bary_coords.is_empty()) {
+      bary_coords[i] = nearest->bary_coord;
+    }
   }
 }
 
 static void find_nearest_tris_parallel(const Span<float3> positions,
-                                       BVHTreeFromMesh &bvhtree,
-                                       MutableSpan<int> tris)
+                                       const bvh::Tree &bvhtree,
+                                       MutableSpan<int> tris,
+                                       MutableSpan<float3> bary_coords)
 {
   threading::parallel_for(tris.index_range(), 512, [&](const IndexRange range) {
-    find_nearest_tris(positions.slice(range), bvhtree, tris.slice(range));
-  });
-}
-
-static void find_nearest_verts(const Span<float3> positions,
-                               const Span<int> corner_verts,
-                               const Span<int3> src_corner_tris,
-                               const Span<float3> dst_positions,
-                               const Span<int> nearest_vert_tris,
-                               MutableSpan<int> nearest_verts)
-{
-  threading::parallel_for(dst_positions.index_range(), 512, [&](const IndexRange range) {
-    for (const int dst_vert : range) {
-      const float3 &dst_position = dst_positions[dst_vert];
-      const int3 &src_tri = src_corner_tris[nearest_vert_tris[dst_vert]];
-
-      std::array<float, 3> distances;
-      for (const int i : IndexRange(3)) {
-        const int src_vert = corner_verts[src_tri[i]];
-        distances[i] = math::distance_squared(positions[src_vert], dst_position);
-      }
-
-      const int min = std::min_element(distances.begin(), distances.end()) - distances.begin();
-      nearest_verts[dst_vert] = corner_verts[src_tri[min]];
-    }
+    find_nearest_tris(positions.slice(range),
+                      bvhtree,
+                      tris.slice(range),
+                      bary_coords.is_empty() ? MutableSpan<float3>() : bary_coords.slice(range));
   });
 }
 
@@ -338,7 +357,7 @@ static void find_nearest_faces(const Span<int> src_tri_faces,
                                const Span<float3> dst_positions,
                                const OffsetIndices<int> dst_faces,
                                const Span<int> dst_corner_verts,
-                               BVHTreeFromMesh &bvhtree,
+                               const bvh::Tree &bvhtree,
                                MutableSpan<int> nearest_faces)
 {
   struct TLS {
@@ -347,48 +366,18 @@ static void find_nearest_faces(const Span<int> src_tri_faces,
   };
   threading::EnumerableThreadSpecific<TLS> all_tls;
   threading::parallel_for(dst_faces.index_range(), 512, [&](const IndexRange range) {
-    TLS &tls = all_tls.local();
-    Vector<float3> &face_centers = tls.face_centers;
-    face_centers.reinitialize(range.size());
-    calc_face_centers(dst_positions, dst_faces.slice(range), dst_corner_verts, face_centers);
+    threading::isolate_task([&] {
+      TLS &tls = all_tls.local();
+      Vector<float3> &face_centers = tls.face_centers;
+      face_centers.reinitialize(range.size());
+      calc_face_centers(dst_positions, dst_faces.slice(range), dst_corner_verts, face_centers);
 
-    Vector<int> &tri_indices = tls.tri_indices;
-    tri_indices.reinitialize(range.size());
-    find_nearest_tris(face_centers, bvhtree, tri_indices);
+      Vector<int> &tri_indices = tls.tri_indices;
+      tri_indices.reinitialize(range.size());
+      find_nearest_tris(face_centers, bvhtree, tri_indices, {});
 
-    array_utils::gather(src_tri_faces, tri_indices.as_span(), nearest_faces.slice(range));
-  });
-}
-
-static void find_nearest_corners(const Span<float3> src_positions,
-                                 const OffsetIndices<int> src_faces,
-                                 const Span<int> src_corner_verts,
-                                 const Span<int> src_tri_faces,
-                                 const Span<float3> dst_positions,
-                                 const Span<int> dst_corner_verts,
-                                 const Span<int> nearest_vert_tris,
-                                 MutableSpan<int> nearest_corners)
-{
-  threading::parallel_for(nearest_corners.index_range(), 512, [&](const IndexRange range) {
-    Vector<float, 64> distances;
-    for (const int dst_corner : range) {
-      const int dst_vert = dst_corner_verts[dst_corner];
-      const float3 &dst_position = dst_positions[dst_vert];
-
-      const int src_tri = nearest_vert_tris[dst_vert];
-      const IndexRange src_face = src_faces[src_tri_faces[src_tri]];
-      const Span<int> src_face_verts = src_corner_verts.slice(src_face);
-
-      /* Find the corner in the face that's closest in the closest face. */
-      distances.reinitialize(src_face_verts.size());
-      for (const int i : src_face_verts.index_range()) {
-        const int src_vert = src_face_verts[i];
-        distances[i] = math::distance_squared(src_positions[src_vert], dst_position);
-      }
-
-      const int min = std::min_element(distances.begin(), distances.end()) - distances.begin();
-      nearest_corners[dst_corner] = src_face[min];
-    }
+      array_utils::gather(src_tri_faces, tri_indices.as_span(), nearest_faces.slice(range));
+    });
   });
 }
 
@@ -399,7 +388,7 @@ static void find_nearest_edges(const Span<float3> src_positions,
                                const Span<int> src_tri_faces,
                                const Span<float3> dst_positions,
                                const Span<int2> dst_edges,
-                               BVHTreeFromMesh &bvhtree,
+                               const bvh::Tree &bvhtree,
                                MutableSpan<int> nearest_edges)
 {
   struct TLS {
@@ -410,90 +399,154 @@ static void find_nearest_edges(const Span<float3> src_positions,
   };
   threading::EnumerableThreadSpecific<TLS> all_tls;
   threading::parallel_for(nearest_edges.index_range(), 512, [&](const IndexRange range) {
-    TLS &tls = all_tls.local();
-    Vector<float3> &edge_centers = tls.edge_centers;
-    edge_centers.reinitialize(range.size());
-    calc_edge_centers(dst_positions, dst_edges.slice(range), edge_centers);
+    threading::isolate_task([&] {
+      TLS &tls = all_tls.local();
+      Vector<float3> &edge_centers = tls.edge_centers;
+      edge_centers.reinitialize(range.size());
+      calc_edge_centers(dst_positions, dst_edges.slice(range), edge_centers);
 
-    Vector<int> &tri_indices = tls.tri_indices;
-    tri_indices.reinitialize(range.size());
-    find_nearest_tris_parallel(edge_centers, bvhtree, tri_indices);
+      Vector<int> &tri_indices = tls.tri_indices;
+      tri_indices.reinitialize(range.size());
+      find_nearest_tris_parallel(edge_centers, bvhtree, tri_indices, {});
 
-    Vector<int> &face_indices = tls.face_indices;
-    face_indices.reinitialize(range.size());
-    array_utils::gather(src_tri_faces, tri_indices.as_span(), face_indices.as_mutable_span());
+      Vector<int> &face_indices = tls.face_indices;
+      face_indices.reinitialize(range.size());
+      array_utils::gather(src_tri_faces, tri_indices.as_span(), face_indices.as_mutable_span());
 
-    /* Find the source edge that's closest to the destination edge in the nearest face. Search
-     * through the whole face instead of just the triangle because the triangle has edges that
-     * might not be actual mesh edges. */
-    Vector<float, 64> distances;
-    for (const int i : range.index_range()) {
-      const int dst_edge = range[i];
-      const float3 &dst_position = edge_centers[i];
+      /* Find the source edge that's closest to the destination edge in the nearest face. Search
+       * through the whole face instead of just the triangle because the triangle has edges that
+       * might not be actual mesh edges. */
+      Vector<float, 64> distances;
+      for (const int i : range.index_range()) {
+        const int dst_edge = range[i];
+        const float3 &dst_position = edge_centers[i];
 
-      const int src_face = face_indices[i];
-      const Span<int> src_face_edges = src_corner_edges.slice(src_faces[src_face]);
+        const int src_face = face_indices[i];
+        const Span<int> src_face_edges = src_corner_edges.slice(src_faces[src_face]);
 
-      distances.reinitialize(src_face_edges.size());
-      for (const int i : src_face_edges.index_range()) {
-        const int2 src_edge = src_edges[src_face_edges[i]];
-        const float3 src_center = math::midpoint(src_positions[src_edge[0]],
-                                                 src_positions[src_edge[1]]);
-        distances[i] = math::distance_squared(src_center, dst_position);
+        distances.reinitialize(src_face_edges.size());
+        for (const int i : src_face_edges.index_range()) {
+          const int2 src_edge = src_edges[src_face_edges[i]];
+          const float3 src_center = math::midpoint(src_positions[src_edge[0]],
+                                                   src_positions[src_edge[1]]);
+          distances[i] = math::distance_squared(src_center, dst_position);
+        }
+
+        const int min = std::min_element(distances.begin(), distances.end()) - distances.begin();
+        nearest_edges[dst_edge] = src_face_edges[min];
       }
-
-      const int min = std::min_element(distances.begin(), distances.end()) - distances.begin();
-      nearest_edges[dst_edge] = src_face_edges[min];
-    }
+    });
   });
 }
 
-static void gather_attributes(const Span<AttributeIDRef> ids,
+static void gather_attributes(const Span<StringRef> names,
                               const AttributeAccessor src_attributes,
                               const AttrDomain domain,
                               const Span<int> index_map,
                               MutableAttributeAccessor dst_attributes)
 {
-  for (const AttributeIDRef &id : ids) {
-    const GVArraySpan src = *src_attributes.lookup(id, domain);
-    const eCustomDataType type = cpp_type_to_custom_data_type(src.type());
-    GSpanAttributeWriter dst = dst_attributes.lookup_or_add_for_write_only_span(id, domain, type);
-    attribute_math::gather(src, index_map, dst.span);
-    dst.finish();
+  for (const StringRef name : names) {
+    const GVArray src = *src_attributes.lookup(name, domain);
+    const AttrType type = cpp_type_to_attribute_type(src.type());
+    if (GSpanAttributeWriter dst = dst_attributes.lookup_or_add_for_write_only_span(
+            name, domain, type))
+    {
+      array_utils::gather(src, index_map, dst.span);
+      dst.finish();
+    }
+  }
+}
+
+static void sample_vertex_attributes(const Span<StringRef> names,
+                                     Span<int> corner_verts,
+                                     Span<int3> corner_tris,
+                                     Span<int> tri_indices,
+                                     Span<float3> bary_coords,
+                                     const AttributeAccessor src_attributes,
+                                     MutableAttributeAccessor dst_attributes)
+{
+  for (const StringRef name : names) {
+    const GVArray src = *src_attributes.lookup(name, AttrDomain::Point);
+    const AttrType type = cpp_type_to_attribute_type(src.type());
+    if (GSpanAttributeWriter dst = dst_attributes.lookup_or_add_for_write_only_span(
+            name, AttrDomain::Point, type))
+    {
+      mesh_surface_sample::sample_point_attribute(corner_verts,
+                                                  corner_tris,
+                                                  tri_indices,
+                                                  bary_coords,
+                                                  src,
+                                                  IndexMask(dst.span.size()),
+                                                  dst.span);
+      dst.finish();
+    }
+  }
+}
+
+static void sample_corner_attributes(const Span<StringRef> names,
+                                     Span<int3> corner_tris,
+                                     Span<int> tri_indices,
+                                     Span<float3> bary_coords,
+                                     const AttributeAccessor src_attributes,
+                                     MutableAttributeAccessor dst_attributes)
+{
+  for (const StringRef name : names) {
+    const GVArray src = *src_attributes.lookup(name, AttrDomain::Corner);
+    const AttrType type = cpp_type_to_attribute_type(src.type());
+
+    GArray<> dst_point(src.type(), bary_coords.size());
+    mesh_surface_sample::sample_corner_attribute(
+        corner_tris, tri_indices, bary_coords, src, IndexMask(dst_point.size()), dst_point);
+
+    GVArray dst_corner = dst_attributes.adapt_domain(
+        GVArray::from_span(dst_point.as_span()), AttrDomain::Point, AttrDomain::Corner);
+    dst_attributes.add(name, AttrDomain::Corner, type, AttributeInitVArray(std::move(dst_corner)));
   }
 }
 
 void mesh_remesh_reproject_attributes(const Mesh &src, Mesh &dst)
 {
+  BLI_assert(src.faces_num > 0);
+  MutableAttributeAccessor dst_attributes = dst.attributes_for_write();
+
   /* Gather attributes to transfer for each domain. This makes it possible to skip
    * building index maps and even the main BVH tree if there are no attributes. */
   const AttributeAccessor src_attributes = src.attributes();
-  Vector<AttributeIDRef> point_ids;
-  Vector<AttributeIDRef> edge_ids;
-  Vector<AttributeIDRef> face_ids;
-  Vector<AttributeIDRef> corner_ids;
-  src_attributes.for_all([&](const AttributeIDRef &id, const AttributeMetaData &meta_data) {
-    if (ELEM(id.name(), "position", ".edge_verts", ".corner_vert", ".corner_edge")) {
-      return true;
+  Vector<StringRef> point_ids;
+  Vector<StringRef> edge_ids;
+  Vector<StringRef> face_ids;
+  Vector<StringRef> corner_ids;
+  src_attributes.foreach_attribute([&](const AttributeIter &iter) {
+    if (ELEM(iter.name, "position", ".edge_verts", ".corner_vert", ".corner_edge")) {
+      return;
     }
-    switch (meta_data.domain) {
+    if (iter.storage_type == bke::GList::StorageType::Single) {
+      const GVArray src_attr = *iter.get();
+      const CommonVArrayInfo info = src_attr.common_info();
+      if (info.type == CommonVArrayInfo::Type::Single) {
+        const bke::AttributeInitValue init(GPointer(src_attr.type(), info.data));
+        if (dst_attributes.add(iter.name, iter.domain, iter.data_type, init)) {
+          return;
+        }
+      }
+    }
+    switch (iter.domain) {
       case AttrDomain::Point:
-        point_ids.append(id);
+        point_ids.append(iter.name);
         break;
       case AttrDomain::Edge:
-        edge_ids.append(id);
+        edge_ids.append(iter.name);
         break;
       case AttrDomain::Face:
-        face_ids.append(id);
+        face_ids.append(iter.name);
         break;
       case AttrDomain::Corner:
-        corner_ids.append(id);
+        corner_ids.append(iter.name);
         break;
       default:
         BLI_assert_unreachable();
         break;
     }
-    return true;
   });
 
   if (point_ids.is_empty() && edge_ids.is_empty() && face_ids.is_empty() && corner_ids.is_empty())
@@ -509,46 +562,46 @@ void mesh_remesh_reproject_attributes(const Mesh &src, Mesh &dst)
   /* The main idea in the following code is to trade some complexity in sampling for the benefit of
    * only using and building a single BVH tree. Since sculpt mode doesn't generally deal with loose
    * vertices and edges, we use the standard "triangles" BVH which won't contain them. Also, only
-   * relying on a single BVH should reduce memory usage, and work better if the BVH and PBVH are
-   * ever merged.
+   * relying on a single BVH should reduce memory usage, and work better if the BVH and #pbvh::Tree
+   * are ever merged.
    *
    * One key decision is separating building transfer index maps from actually transferring any
    * attribute data. This is important to keep attribute storage independent from the specifics of
    * the decisions made here, which mainly results in easier refactoring, more generic code, and
    * possibly improved performance from lower cache usage in the "complex" sampling part of the
    * algorithm and the copying itself. */
-  BVHTreeFromMesh bvhtree{};
-  BKE_bvhtree_from_mesh_get(&bvhtree, &src, BVHTREE_FROM_CORNER_TRIS, 2);
+  const bvh::Tree &bvhtree = src.bvh_tris();
 
   const Span<float3> dst_positions = dst.vert_positions();
   const OffsetIndices dst_faces = dst.faces();
   const Span<int> dst_corner_verts = dst.corner_verts();
 
-  MutableAttributeAccessor dst_attributes = dst.attributes_for_write();
-
   if (!point_ids.is_empty() || !corner_ids.is_empty()) {
     Array<int> vert_nearest_tris(dst_positions.size());
-    find_nearest_tris_parallel(dst_positions, bvhtree, vert_nearest_tris);
+    Array<float3> bary_coords(dst_positions.size());
+    find_nearest_tris_parallel(dst_positions, bvhtree, vert_nearest_tris, bary_coords);
 
     if (!point_ids.is_empty()) {
-      Array<int> map(dst.verts_num);
-      find_nearest_verts(
-          src_positions, src_corner_verts, src_corner_tris, dst_positions, vert_nearest_tris, map);
-      gather_attributes(point_ids, src_attributes, AttrDomain::Point, map, dst_attributes);
+      /* Copy vertex group names (otherwise `MeshVertexGroupsAttributeProvider` wont find them -
+       * and these would show up as regular attributes afterwards). "vertex_group_active_index" is
+       * taken care of via #BKE_mesh_copy_parameters(). */
+      BKE_defgroup_copy_list(&dst.vertex_group_names, &src.vertex_group_names);
+      sample_vertex_attributes(point_ids,
+                               src_corner_verts,
+                               src_corner_tris,
+                               vert_nearest_tris,
+                               bary_coords,
+                               src_attributes,
+                               dst_attributes);
     }
 
     if (!corner_ids.is_empty()) {
-      const Span<int> src_tri_faces = src.corner_tri_faces();
-      Array<int> map(dst.corners_num);
-      find_nearest_corners(src_positions,
-                           src_faces,
-                           src_corner_verts,
-                           src_tri_faces,
-                           dst_positions,
-                           dst_corner_verts,
-                           vert_nearest_tris,
-                           map);
-      gather_attributes(corner_ids, src_attributes, AttrDomain::Corner, map, dst_attributes);
+      sample_corner_attributes(corner_ids,
+                               src_corner_tris,
+                               vert_nearest_tris,
+                               bary_coords,
+                               src_attributes,
+                               dst_attributes);
     }
   }
 
@@ -583,11 +636,15 @@ void mesh_remesh_reproject_attributes(const Mesh &src, Mesh &dst)
   if (src.default_color_attribute) {
     BKE_id_attributes_default_color_set(&dst.id, src.default_color_attribute);
   }
-
-  free_bvhtree_from_mesh(&bvhtree);
+  if (!src.active_uv_map_name().is_empty()) {
+    dst.uv_maps_active_set(src.active_uv_map_name());
+  }
+  if (!src.default_uv_map_name().is_empty()) {
+    dst.uv_maps_default_set(src.default_uv_map_name());
+  }
 }
 
-}  // namespace blender::bke
+}  // namespace bke
 
 Mesh *BKE_mesh_remesh_voxel_fix_poles(const Mesh *mesh)
 {
@@ -694,3 +751,5 @@ Mesh *BKE_mesh_remesh_voxel_fix_poles(const Mesh *mesh)
   BM_mesh_free(bm);
   return result;
 }
+
+}  // namespace blender

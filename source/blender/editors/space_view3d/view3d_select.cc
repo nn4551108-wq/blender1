@@ -7,63 +7,54 @@
  */
 
 #include <cfloat>
-#include <cmath>
-#include <cstdio>
 #include <cstring>
+#include <optional>
 
 #include "DNA_action_types.h"
 #include "DNA_armature_types.h"
 #include "DNA_curve_types.h"
-#include "DNA_gpencil_legacy_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_meshdata_types.h"
 #include "DNA_meta_types.h"
 #include "DNA_object_types.h"
+#include "DNA_pointcloud_types.h"
 #include "DNA_scene_types.h"
 #include "DNA_tracking_types.h"
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_bitmap.h"
+#include "BLI_bitmap.hh"
+#include "BLI_function_ref.hh"
 #include "BLI_lasso_2d.hh"
-#include "BLI_linklist.h"
-#include "BLI_listbase.h"
-#include "BLI_math_bits.h"
-#include "BLI_math_geom.h"
-#include "BLI_rect.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_bits.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_rect.hh"
 #include "BLI_span.hh"
-#include "BLI_string.h"
+#include "BLI_string_utf8.hh"
 #include "BLI_task.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 #include "BLI_vector.hh"
 
-#ifdef __BIG_ENDIAN__
-#  include "BLI_endian_switch.h"
-#endif
+#include "BLT_translation.hh"
 
-/* vertex box select */
-#include "BKE_global.hh"
-#include "BKE_main.hh"
-#include "IMB_imbuf.hh"
-#include "IMB_imbuf_types.hh"
-
-#include "BKE_action.h"
+#include "BKE_action.hh"
 #include "BKE_armature.hh"
 #include "BKE_attribute.hh"
 #include "BKE_context.hh"
 #include "BKE_crazyspace.hh"
 #include "BKE_curve.hh"
+#include "BKE_curves.hh"
 #include "BKE_editmesh.hh"
 #include "BKE_grease_pencil.hh"
 #include "BKE_layer.hh"
+#include "BKE_main.hh"
 #include "BKE_mball.hh"
 #include "BKE_mesh.hh"
 #include "BKE_object.hh"
-#include "BKE_object_types.hh"
 #include "BKE_paint.hh"
-#include "BKE_scene.hh"
-#include "BKE_tracking.h"
-#include "BKE_workspace.h"
+#include "BKE_tracking.hh"
+#include "BKE_workspace.hh"
 
 #include "WM_api.hh"
 #include "WM_toolsystem.hh"
@@ -76,7 +67,6 @@
 #include "ED_armature.hh"
 #include "ED_curve.hh"
 #include "ED_curves.hh"
-#include "ED_gpencil_legacy.hh"
 #include "ED_grease_pencil.hh"
 #include "ED_lattice.hh"
 #include "ED_mball.hh"
@@ -84,9 +74,10 @@
 #include "ED_object.hh"
 #include "ED_outliner.hh"
 #include "ED_particle.hh"
+#include "ED_pointcloud.hh"
 #include "ED_screen.hh"
-#include "ED_sculpt.hh"
 #include "ED_select_utils.hh"
+#include "ED_uvedit.hh"
 
 #include "UI_interface.hh"
 #include "UI_resources.hh"
@@ -97,19 +88,17 @@
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
 
-#include "DRW_engine.hh"
 #include "DRW_select_buffer.hh"
 
-#include "ANIM_bone_collections.hh"
+#include "ANIM_armature.hh"
 
 #include "view3d_intern.hh" /* own include */
 
-// #include "BLI_time_utildefines.h"
+// #include "BLI_time_utildefines.hh"
 
-using blender::Array;
-using blender::int2;
-using blender::Span;
-using blender::Vector;
+namespace blender {
+
+using ed::uv::UVSyncSelectFromMesh;
 
 /* -------------------------------------------------------------------- */
 /** \name Public Utilities
@@ -124,7 +113,6 @@ ViewContext ED_view3d_viewcontext_init(bContext *C, Depsgraph *depsgraph)
 {
   /* TODO: should return whether there is valid context to continue. */
   ViewContext vc = {};
-  vc.C = C;
   vc.region = CTX_wm_region(C);
   vc.bmain = CTX_data_main(C);
   vc.depsgraph = depsgraph;
@@ -132,6 +120,7 @@ ViewContext ED_view3d_viewcontext_init(bContext *C, Depsgraph *depsgraph)
   vc.view_layer = CTX_data_view_layer(C);
   vc.v3d = CTX_wm_view3d(C);
   vc.win = CTX_wm_window(C);
+  vc.wm = CTX_wm_manager(C);
   vc.rv3d = CTX_wm_region_view3d(C);
   vc.obact = CTX_data_active_object(C);
   vc.obedit = CTX_data_edit_object(C);
@@ -141,7 +130,7 @@ ViewContext ED_view3d_viewcontext_init(bContext *C, Depsgraph *depsgraph)
 void ED_view3d_viewcontext_init_object(ViewContext *vc, Object *obact)
 {
   vc->obact = obact;
-  /* See public doc-string for rationale on checking the existing values first. */
+  /* See public docstring for rationale on checking the existing values first. */
   if (vc->obedit) {
     BLI_assert(BKE_object_is_in_editmode(obact));
     vc->obedit = obact;
@@ -157,14 +146,17 @@ void ED_view3d_viewcontext_init_object(ViewContext *vc, Object *obact)
 /** \name Internal Object Utilities
  * \{ */
 
-static bool object_deselect_all_visible(const Scene *scene, ViewLayer *view_layer, View3D *v3d)
+static bool object_deselect_all_visible(const Main &bmain,
+                                        const Scene *scene,
+                                        ViewLayer *view_layer,
+                                        View3D *v3d)
 {
   bool changed = false;
-  BKE_view_layer_synced_ensure(scene, view_layer);
-  LISTBASE_FOREACH (Base *, base, BKE_view_layer_object_bases_get(view_layer)) {
-    if (base->flag & BASE_SELECTED) {
-      if (BASE_SELECTABLE(v3d, base)) {
-        blender::ed::object::base_select(base, blender::ed::object::BA_DESELECT);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+  for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
+    if (base.flag & BASE_SELECTED) {
+      if (BASE_SELECTABLE(v3d, &base)) {
+        ed::object::base_select(&base, ed::object::BA_DESELECT);
         changed = true;
       }
     }
@@ -173,14 +165,17 @@ static bool object_deselect_all_visible(const Scene *scene, ViewLayer *view_laye
 }
 
 /* deselect all except b */
-static bool object_deselect_all_except(const Scene *scene, ViewLayer *view_layer, Base *b)
+static bool object_deselect_all_except(const Main &bmain,
+                                       const Scene *scene,
+                                       ViewLayer *view_layer,
+                                       Base *b)
 {
   bool changed = false;
-  BKE_view_layer_synced_ensure(scene, view_layer);
-  LISTBASE_FOREACH (Base *, base, BKE_view_layer_object_bases_get(view_layer)) {
-    if (base->flag & BASE_SELECTED) {
-      if (b != base) {
-        blender::ed::object::base_select(base, blender::ed::object::BA_DESELECT);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+  for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
+    if (base.flag & BASE_SELECTED) {
+      if (b != &base) {
+        ed::object::base_select(&base, ed::object::BA_DESELECT);
         changed = true;
       }
     }
@@ -209,14 +204,14 @@ static void editselect_buf_cache_init(const ViewContext *vc, short select_mode)
 {
   if (vc->obedit) {
     Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode(
-        vc->scene, vc->view_layer, vc->v3d);
+        *vc->bmain, vc->scene, vc->view_layer, vc->v3d);
 
     DRW_select_buffer_context_create(vc->depsgraph, bases, select_mode);
   }
   else {
     /* Use for paint modes, currently only a single object at a time. */
     if (vc->obact) {
-      BKE_view_layer_synced_ensure(vc->scene, vc->view_layer);
+      BKE_view_layer_synced_ensure(*vc->bmain, vc->scene, vc->view_layer);
       Base *base = BKE_view_layer_base_find(vc->view_layer, vc->obact);
       DRW_select_buffer_context_create(vc->depsgraph, {base}, select_mode);
     }
@@ -225,23 +220,22 @@ static void editselect_buf_cache_init(const ViewContext *vc, short select_mode)
 
 static void editselect_buf_cache_free(EditSelectBuf_Cache *esel)
 {
-  MEM_SAFE_FREE(esel->select_bitmap);
+  MEM_SAFE_DELETE(esel->select_bitmap);
 }
 
 static void editselect_buf_cache_free_voidp(void *esel_voidp)
 {
   editselect_buf_cache_free(static_cast<EditSelectBuf_Cache *>(esel_voidp));
-  MEM_freeN(esel_voidp);
+  MEM_delete(static_cast<EditSelectBuf_Cache *>(esel_voidp));
 }
 
 static void editselect_buf_cache_init_with_generic_userdata(wmGenericUserData *wm_userdata,
                                                             const ViewContext *vc,
                                                             short select_mode)
 {
-  EditSelectBuf_Cache *esel = MEM_cnew<EditSelectBuf_Cache>(__func__);
+  EditSelectBuf_Cache *esel = MEM_new_zeroed<EditSelectBuf_Cache>(__func__);
   wm_userdata->data = esel;
   wm_userdata->free_fn = editselect_buf_cache_free_voidp;
-  wm_userdata->use_free = true;
   editselect_buf_cache_init(vc, select_mode);
 }
 
@@ -254,7 +248,8 @@ static void editselect_buf_cache_init_with_generic_userdata(wmGenericUserData *w
 static bool edbm_backbuf_check_and_select_verts(EditSelectBuf_Cache *esel,
                                                 Depsgraph *depsgraph,
                                                 Object *ob,
-                                                BMEditMesh *em,
+                                                BMesh *bm,
+                                                UVSyncSelectFromMesh *uv_selctx,
                                                 const eSelectOp sel_op)
 {
   BMVert *eve;
@@ -268,13 +263,17 @@ static bool edbm_backbuf_check_and_select_verts(EditSelectBuf_Cache *esel,
   }
 
   index -= 1;
-  BM_ITER_MESH (eve, &iter, em->bm, BM_VERTS_OF_MESH) {
+  BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
     if (!BM_elem_flag_test(eve, BM_ELEM_HIDDEN)) {
       const bool is_select = BM_elem_flag_test(eve, BM_ELEM_SELECT);
       const bool is_inside = BLI_BITMAP_TEST_BOOL(select_bitmap, index);
       const int sel_op_result = ED_select_op_action_deselected(sel_op, is_select, is_inside);
       if (sel_op_result != -1) {
-        BM_vert_select_set(em->bm, eve, sel_op_result);
+        BM_vert_select_set(bm, eve, sel_op_result);
+        if (uv_selctx) {
+          uv_selctx->vert_select_set(eve, sel_op_result);
+        }
+
         changed = true;
       }
     }
@@ -286,7 +285,8 @@ static bool edbm_backbuf_check_and_select_verts(EditSelectBuf_Cache *esel,
 static bool edbm_backbuf_check_and_select_edges(EditSelectBuf_Cache *esel,
                                                 Depsgraph *depsgraph,
                                                 Object *ob,
-                                                BMEditMesh *em,
+                                                BMesh *bm,
+                                                UVSyncSelectFromMesh *uv_selctx,
                                                 const eSelectOp sel_op)
 {
   BMEdge *eed;
@@ -300,14 +300,18 @@ static bool edbm_backbuf_check_and_select_edges(EditSelectBuf_Cache *esel,
   }
 
   index -= 1;
-  BM_ITER_MESH (eed, &iter, em->bm, BM_EDGES_OF_MESH) {
+  BM_ITER_MESH (eed, &iter, bm, BM_EDGES_OF_MESH) {
     if (!BM_elem_flag_test(eed, BM_ELEM_HIDDEN)) {
       const bool is_select = BM_elem_flag_test(eed, BM_ELEM_SELECT);
       const bool is_inside = BLI_BITMAP_TEST_BOOL(select_bitmap, index);
       const int sel_op_result = ED_select_op_action_deselected(sel_op, is_select, is_inside);
       if (sel_op_result != -1) {
-        BM_edge_select_set(em->bm, eed, sel_op_result);
+        BM_edge_select_set(bm, eed, sel_op_result);
         changed = true;
+
+        if (uv_selctx) {
+          uv_selctx->edge_select_set(eed, sel_op_result);
+        }
       }
     }
     index++;
@@ -318,7 +322,8 @@ static bool edbm_backbuf_check_and_select_edges(EditSelectBuf_Cache *esel,
 static bool edbm_backbuf_check_and_select_faces(EditSelectBuf_Cache *esel,
                                                 Depsgraph *depsgraph,
                                                 Object *ob,
-                                                BMEditMesh *em,
+                                                BMesh *bm,
+                                                UVSyncSelectFromMesh *uv_selctx,
                                                 const eSelectOp sel_op)
 {
   BMFace *efa;
@@ -332,13 +337,17 @@ static bool edbm_backbuf_check_and_select_faces(EditSelectBuf_Cache *esel,
   }
 
   index -= 1;
-  BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
     if (!BM_elem_flag_test(efa, BM_ELEM_HIDDEN)) {
       const bool is_select = BM_elem_flag_test(efa, BM_ELEM_SELECT);
       const bool is_inside = BLI_BITMAP_TEST_BOOL(select_bitmap, index);
       const int sel_op_result = ED_select_op_action_deselected(sel_op, is_select, is_inside);
       if (sel_op_result != -1) {
-        BM_face_select_set(em->bm, efa, sel_op_result);
+        BM_face_select_set(bm, efa, sel_op_result);
+        if (uv_selctx) {
+          uv_selctx->face_select_set(efa, sel_op_result);
+        }
+
         changed = true;
       }
     }
@@ -352,13 +361,12 @@ static bool edbm_backbuf_check_and_select_verts_obmode(Mesh *mesh,
                                                        EditSelectBuf_Cache *esel,
                                                        const eSelectOp sel_op)
 {
-  using namespace blender;
   bool changed = false;
 
   const BLI_bitmap *select_bitmap = esel->select_bitmap;
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::SpanAttributeWriter<bool> select_vert = attributes.lookup_or_add_for_write_span<bool>(
+  bke::SpanAttributeWriter<bool> select_vert = attributes.ensure_for_write_span<bool>(
       ".select_vert", bke::AttrDomain::Point);
   const VArray<bool> hide_vert = *attributes.lookup_or_default<bool>(
       ".hide_vert", bke::AttrDomain::Point, false);
@@ -383,13 +391,12 @@ static bool edbm_backbuf_check_and_select_faces_obmode(Mesh *mesh,
                                                        EditSelectBuf_Cache *esel,
                                                        const eSelectOp sel_op)
 {
-  using namespace blender;
   bool changed = false;
 
   const BLI_bitmap *select_bitmap = esel->select_bitmap;
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::SpanAttributeWriter<bool> select_poly = attributes.lookup_or_add_for_write_span<bool>(
+  bke::SpanAttributeWriter<bool> select_poly = attributes.ensure_for_write_span<bool>(
       ".select_poly", bke::AttrDomain::Face);
   const VArray<bool> hide_poly = *attributes.lookup_or_default<bool>(
       ".hide_poly", bke::AttrDomain::Face, false);
@@ -424,6 +431,10 @@ struct LassoSelectUserData {
   eSelectOp sel_op;
   eBezTriple_Flag select_flag;
 
+  /** Only for edit-mesh selection. */
+  BMesh *bm = nullptr;
+  UVSyncSelectFromMesh *uv_selctx = nullptr;
+
   /* runtime */
   int pass;
   bool is_done;
@@ -445,7 +456,7 @@ static void view3d_userdata_lassoselect_init(LassoSelectUserData *r_data,
   r_data->mcoords = mcoords;
   r_data->sel_op = sel_op;
   /* SELECT by default, but can be changed if needed (only few cases use and respect this). */
-  r_data->select_flag = (eBezTriple_Flag)SELECT;
+  r_data->select_flag = BEZT_FLAG_SELECT;
 
   /* runtime */
   r_data->pass = 0;
@@ -455,29 +466,18 @@ static void view3d_userdata_lassoselect_init(LassoSelectUserData *r_data,
 
 static bool view3d_selectable_data(bContext *C)
 {
-  Object *ob = CTX_data_active_object(C);
-
   if (!ED_operator_region_view3d_active(C)) {
     return false;
   }
-
-  if (ob) {
+  if (Object *ob = CTX_data_active_object(C)) {
     if (ob->mode & OB_MODE_EDIT) {
-      if (ob->type == OB_FONT) {
-        return false;
-      }
+      return ob->type != OB_FONT;
     }
-    else {
-      if ((ob->mode & (OB_MODE_VERTEX_PAINT | OB_MODE_TEXTURE_PAINT)) &&
-          !BKE_paint_select_elem_test(ob))
-      {
-        return false;
-      }
-      if ((ob->mode & OB_MODE_WEIGHT_PAINT) &&
-          !(BKE_paint_select_elem_test(ob) || BKE_object_pose_armature_get_with_wpaint_check(ob)))
-      {
-        return false;
-      }
+    if (ob->mode & (OB_MODE_VERTEX_PAINT | OB_MODE_TEXTURE_PAINT | OB_MODE_SCULPT_GREASE_PENCIL)) {
+      return BKE_paint_select_elem_test(ob);
+    }
+    if (ob->mode & OB_MODE_WEIGHT_PAINT) {
+      return BKE_paint_select_elem_test(ob) || BKE_object_pose_armature_get_with_wpaint_check(ob);
     }
   }
 
@@ -535,15 +535,15 @@ static void do_lasso_select_pose__do_tag(void *user_data,
                                          const float screen_co_b[2])
 {
   LassoSelectUserData *data = static_cast<LassoSelectUserData *>(user_data);
-  const bArmature *arm = static_cast<bArmature *>(data->vc->obact->data);
-  if (!PBONE_SELECTABLE(arm, pchan->bone)) {
+  const bArmature *arm = id_cast<bArmature *>(data->vc->obact->data);
+  if (!animrig::bone_is_selectable(arm, pchan)) {
     return;
   }
 
   if (BLI_rctf_isect_segment(data->rect_fl, screen_co_a, screen_co_b) &&
       BLI_lasso_is_edge_inside(data->mcoords, UNPACK2(screen_co_a), UNPACK2(screen_co_b), INT_MAX))
   {
-    pchan->bone->flag |= BONE_DONE;
+    pchan->runtime.flag |= POSE_RUNTIME_IN_SELECTION_AREA;
     data->is_changed = true;
   }
 }
@@ -577,14 +577,14 @@ static bool do_lasso_select_objects(const ViewContext *vc,
 
   bool changed = false;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    changed |= object_deselect_all_visible(vc->scene, vc->view_layer, vc->v3d);
+    changed |= object_deselect_all_visible(*vc->bmain, vc->scene, vc->view_layer, vc->v3d);
   }
-  BKE_view_layer_synced_ensure(vc->scene, vc->view_layer);
-  LISTBASE_FOREACH (Base *, base, BKE_view_layer_object_bases_get(vc->view_layer)) {
-    if (BASE_SELECTABLE(v3d, base)) { /* Use this to avoid unnecessary lasso look-ups. */
+  BKE_view_layer_synced_ensure(*vc->bmain, vc->scene, vc->view_layer);
+  for (Base &base : *BKE_view_layer_object_bases_get(vc->view_layer)) {
+    if (BASE_SELECTABLE(v3d, &base)) { /* Use this to avoid unnecessary lasso look-ups. */
       float region_co[2];
-      const bool is_select = base->flag & BASE_SELECTED;
-      const bool is_inside = (ED_view3d_project_base(vc->region, base, region_co) ==
+      const bool is_select = base.flag & BASE_SELECTED;
+      const bool is_inside = (ED_view3d_project_base(vc->region, &base, region_co) ==
                               V3D_PROJ_RET_OK) &&
                              BLI_lasso_is_point_inside(mcoords,
                                                        int(region_co[0]),
@@ -593,9 +593,8 @@ static bool do_lasso_select_objects(const ViewContext *vc,
                                                        INT_MAX);
       const int sel_op_result = ED_select_op_action_deselected(sel_op, is_select, is_inside);
       if (sel_op_result != -1) {
-        blender::ed::object::base_select(base,
-                                         sel_op_result ? blender::ed::object::BA_SELECT :
-                                                         blender::ed::object::BA_DESELECT);
+        ed::object::base_select(&base,
+                                sel_op_result ? ed::object::BA_SELECT : ed::object::BA_DESELECT);
         changed = true;
       }
     }
@@ -611,21 +610,20 @@ static bool do_lasso_select_objects(const ViewContext *vc,
 /**
  * Use for lasso & box select.
  */
-static blender::Vector<Base *> do_pose_tag_select_op_prepare(const ViewContext *vc)
+static Vector<Base *> do_pose_tag_select_op_prepare(const ViewContext *vc)
 {
-  auto bases_tag_and_append_fn = [](blender::Vector<Base *> &bases, Base *base) {
+  auto bases_tag_and_append_fn = [](Vector<Base *> &bases, Base *base) {
     Object *ob = base->object;
-    bArmature *arm = static_cast<bArmature *>(ob->data);
-    LISTBASE_FOREACH (bPoseChannel *, pchan, &ob->pose->chanbase) {
-      Bone *bone = pchan->bone;
-      bone->flag &= ~BONE_DONE;
+    bArmature *arm = id_cast<bArmature *>(ob->data);
+    for (bPoseChannel &pchan : ob->pose->chanbase) {
+      pchan.runtime.flag &= ~POSE_RUNTIME_IN_SELECTION_AREA;
     }
-    arm->id.tag |= LIB_TAG_DOIT;
-    ob->id.tag &= ~LIB_TAG_DOIT;
+    arm->id.tag |= ID_TAG_DOIT;
+    ob->id.tag &= ~ID_TAG_DOIT;
     bases.append(base);
   };
 
-  blender::Vector<Base *> bases;
+  Vector<Base *> bases;
 
   /* Special case, pose + weight paint mode. */
   if (vc->obact && (vc->obact->mode & OB_MODE_WEIGHT_PAINT)) {
@@ -638,7 +636,7 @@ static blender::Vector<Base *> do_pose_tag_select_op_prepare(const ViewContext *
   }
   else {
     FOREACH_BASE_IN_MODE_BEGIN (
-        vc->scene, vc->view_layer, vc->v3d, OB_ARMATURE, OB_MODE_POSE, base_iter)
+        vc->bmain, vc->scene, vc->view_layer, vc->v3d, OB_ARMATURE, OB_MODE_POSE, base_iter)
     {
       bases_tag_and_append_fn(bases, base_iter);
     }
@@ -647,7 +645,7 @@ static blender::Vector<Base *> do_pose_tag_select_op_prepare(const ViewContext *
   return bases;
 }
 
-static bool do_pose_tag_select_op_exec(blender::MutableSpan<Base *> bases, const eSelectOp sel_op)
+static bool do_pose_tag_select_op_exec(MutableSpan<Base *> bases, const eSelectOp sel_op)
 {
   bool changed_multi = false;
 
@@ -665,25 +663,17 @@ static bool do_pose_tag_select_op_exec(blender::MutableSpan<Base *> bases, const
   for (const int i : bases.index_range()) {
     Base *base_iter = bases[i];
     Object *ob_iter = base_iter->object;
-    bArmature *arm = static_cast<bArmature *>(ob_iter->data);
+    bArmature *arm = id_cast<bArmature *>(ob_iter->data);
 
-    /* Don't handle twice. */
-    if (arm->id.tag & LIB_TAG_DOIT) {
-      arm->id.tag &= ~LIB_TAG_DOIT;
-    }
-    else {
-      continue;
-    }
-
-    bool changed = true;
-    LISTBASE_FOREACH (bPoseChannel *, pchan, &ob_iter->pose->chanbase) {
-      Bone *bone = pchan->bone;
+    bool changed = false;
+    for (bPoseChannel &pchan : ob_iter->pose->chanbase) {
+      Bone *bone = pchan.bone_get(*ob_iter);
       if ((bone->flag & BONE_UNSELECTABLE) == 0) {
-        const bool is_select = bone->flag & BONE_SELECTED;
-        const bool is_inside = bone->flag & BONE_DONE;
+        const bool is_select = pchan.flag & POSE_SELECTED;
+        const bool is_inside = pchan.runtime.flag & POSE_RUNTIME_IN_SELECTION_AREA;
         const int sel_op_result = ED_select_op_action_deselected(sel_op, is_select, is_inside);
         if (sel_op_result != -1) {
-          SET_FLAG_FROM_TEST(bone->flag, sel_op_result, BONE_SELECTED);
+          SET_FLAG_FROM_TEST(pchan.flag, sel_op_result, POSE_SELECTED);
           if (sel_op_result == 0) {
             if (arm->act_bone == bone) {
               arm->act_bone = nullptr;
@@ -705,7 +695,7 @@ static bool do_lasso_select_pose(const ViewContext *vc,
                                  const Span<int2> mcoords,
                                  const eSelectOp sel_op)
 {
-  blender::Vector<Base *> bases = do_pose_tag_select_op_prepare(vc);
+  Vector<Base *> bases = do_pose_tag_select_op_prepare(vc);
 
   ViewContext vc_temp = *vc;
 
@@ -737,7 +727,11 @@ static void do_lasso_select_mesh__doSelectVert(void *user_data,
                               data->mcoords, screen_co[0], screen_co[1], IS_CLIPPED));
   const int sel_op_result = ED_select_op_action_deselected(data->sel_op, is_select, is_inside);
   if (sel_op_result != -1) {
-    BM_vert_select_set(data->vc->em->bm, eve, sel_op_result);
+    BM_vert_select_set(data->bm, eve, sel_op_result);
+    if (data->uv_selctx) {
+      data->uv_selctx->vert_select_set(eve, sel_op_result);
+    }
+
     data->is_changed = true;
   }
 }
@@ -768,7 +762,11 @@ static void do_lasso_select_mesh__doSelectEdge_pass0(void *user_data,
        BLI_lasso_is_point_inside(data->mcoords, UNPACK2(screen_co_b), IS_CLIPPED));
   const int sel_op_result = ED_select_op_action_deselected(data->sel_op, is_select, is_inside);
   if (sel_op_result != -1) {
-    BM_edge_select_set(data->vc->em->bm, eed, sel_op_result);
+    BM_edge_select_set(data->bm, eed, sel_op_result);
+    if (data->uv_selctx) {
+      data->uv_selctx->edge_select_set(eed, sel_op_result);
+    }
+
     data->is_done = true;
     data->is_changed = true;
   }
@@ -795,7 +793,11 @@ static void do_lasso_select_mesh__doSelectEdge_pass1(void *user_data,
                                                                  IS_CLIPPED));
   const int sel_op_result = ED_select_op_action_deselected(data->sel_op, is_select, is_inside);
   if (sel_op_result != -1) {
-    BM_edge_select_set(data->vc->em->bm, eed, sel_op_result);
+    BM_edge_select_set(data->bm, eed, sel_op_result);
+    if (data->uv_selctx) {
+      data->uv_selctx->edge_select_set(eed, sel_op_result);
+    }
+
     data->is_changed = true;
   }
 }
@@ -812,32 +814,40 @@ static void do_lasso_select_mesh__doSelectFace(void *user_data,
                               data->mcoords, screen_co[0], screen_co[1], IS_CLIPPED));
   const int sel_op_result = ED_select_op_action_deselected(data->sel_op, is_select, is_inside);
   if (sel_op_result != -1) {
-    BM_face_select_set(data->vc->em->bm, efa, sel_op_result);
+    BM_face_select_set(data->bm, efa, sel_op_result);
+    if (data->uv_selctx) {
+      data->uv_selctx->face_select_set(efa, sel_op_result);
+    }
+
     data->is_changed = true;
   }
 }
 
-static bool do_lasso_select_mesh(const ViewContext *vc,
-                                 wmGenericUserData *wm_userdata,
-                                 const Span<int2> mcoords,
-                                 const eSelectOp sel_op)
+static bool do_lasso_select_mesh_bmesh(const ViewContext *vc,
+                                       wmGenericUserData *wm_userdata,
+                                       const Span<int2> mcoords,
+                                       const eSelectOp sel_op,
+                                       BMesh *bm)
 {
   LassoSelectUserData data;
   ToolSettings *ts = vc->scene->toolsettings;
   rcti rect;
 
-  BLI_assert(vc->em == BKE_editmesh_from_object(vc->obedit));
-
   BLI_lasso_boundbox(&rect, mcoords);
 
   view3d_userdata_lassoselect_init(&data, vc, &rect, mcoords, sel_op);
+  data.bm = bm;
 
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    if (vc->em->bm->totvertsel) {
-      EDBM_flag_disable_all(vc->em, BM_ELEM_SELECT);
+    if (bm->totvertsel) {
+      EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
       data.is_changed = true;
     }
   }
+
+  std::unique_ptr<UVSyncSelectFromMesh> uv_selctx = UVSyncSelectFromMesh::create_if_needed(*ts,
+                                                                                           *bm);
+  data.uv_selctx = uv_selctx.get();
 
   /* for non zbuf projections, don't change the GL state */
   ED_view3d_init_mats_rv3d(vc->obedit, vc->rv3d);
@@ -859,7 +869,7 @@ static bool do_lasso_select_mesh(const ViewContext *vc,
   if (ts->selectmode & SCE_SELECT_VERTEX) {
     if (use_zbuf) {
       data.is_changed |= edbm_backbuf_check_and_select_verts(
-          esel, vc->depsgraph, vc->obedit, vc->em, sel_op);
+          esel, vc->depsgraph, vc->obedit, bm, data.uv_selctx, sel_op);
     }
     else {
       mesh_foreachScreenVert(
@@ -876,7 +886,7 @@ static bool do_lasso_select_mesh(const ViewContext *vc,
                                               0;
 
     const eV3DProjTest clip_flag = V3D_PROJ_TEST_CLIP_NEAR |
-                                   (use_zbuf ? (eV3DProjTest)0 : V3D_PROJ_TEST_CLIP_BB);
+                                   (use_zbuf ? eV3DProjTest(0) : V3D_PROJ_TEST_CLIP_BB);
     /* Fully inside. */
     mesh_foreachScreenEdge_clip_bb_segment(
         vc, do_lasso_select_mesh__doSelectEdge_pass0, &data_for_edge, clip_flag);
@@ -893,7 +903,7 @@ static bool do_lasso_select_mesh(const ViewContext *vc,
   if (ts->selectmode & SCE_SELECT_FACE) {
     if (use_zbuf) {
       data.is_changed |= edbm_backbuf_check_and_select_faces(
-          esel, vc->depsgraph, vc->obedit, vc->em, sel_op);
+          esel, vc->depsgraph, vc->obedit, bm, data.uv_selctx, sel_op);
     }
     else {
       mesh_foreachScreenFace(
@@ -902,9 +912,24 @@ static bool do_lasso_select_mesh(const ViewContext *vc,
   }
 
   if (data.is_changed) {
-    EDBM_selectmode_flush(vc->em);
+    EDBM_selectmode_flush(bm, vc->em->selectmode);
   }
+
+  if (data.uv_selctx) {
+    data.uv_selctx->apply();
+  }
+
   return data.is_changed;
+}
+
+static bool do_lasso_select_mesh(const ViewContext *vc,
+                                 wmGenericUserData *wm_userdata,
+                                 const Span<int2> mcoords,
+                                 const eSelectOp sel_op)
+{
+  BLI_assert(vc->em == BKE_editmesh_from_object(vc->obedit));
+  BMesh *bm = BKE_editmesh_bmesh_ensure(vc->obedit);
+  return do_lasso_select_mesh_bmesh(vc, wm_userdata, mcoords, sel_op, bm);
 }
 
 static void do_lasso_select_curve__doSelect(void *user_data,
@@ -939,7 +964,7 @@ static void do_lasso_select_curve__doSelect(void *user_data,
       data->is_changed = true;
     }
     else {
-      uint8_t *flag_p = (&bezt->f1) + beztindex;
+      eBezTriple_Flag *flag_p = (&bezt->f1) + beztindex;
       const bool is_select = *flag_p & SELECT;
       const int sel_op_result = ED_select_op_action_deselected(data->sel_op, is_select, is_inside);
       if (sel_op_result != -1) {
@@ -962,8 +987,8 @@ static bool do_lasso_select_curve(const ViewContext *vc,
 
   view3d_userdata_lassoselect_init(&data, vc, &rect, mcoords, sel_op);
 
-  Curve *curve = (Curve *)vc->obedit->data;
-  ListBase *nurbs = BKE_curve_editNurbs_get(curve);
+  Curve *curve = id_cast<Curve *>(vc->obedit->data);
+  ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(curve);
 
   /* For deselect all, items to be selected are tagged with temp flag. Clear that first. */
   if (deselect_all) {
@@ -976,11 +1001,12 @@ static bool do_lasso_select_curve(const ViewContext *vc,
 
   /* Deselect items that were not added to selection (indicated by temp flag). */
   if (deselect_all) {
-    data.is_changed |= BKE_nurbList_flag_set_from_flag(nurbs, BEZT_FLAG_TEMP_TAG, SELECT);
+    data.is_changed |= BKE_nurbList_flag_set_from_flag(
+        nurbs, BEZT_FLAG_TEMP_TAG, BEZT_FLAG_SELECT);
   }
 
   if (data.is_changed) {
-    BKE_curve_nurb_vert_active_validate(static_cast<Curve *>(vc->obedit->data));
+    BKE_curve_nurb_vert_active_validate(id_cast<Curve *>(vc->obedit->data));
   }
   return data.is_changed;
 }
@@ -1027,8 +1053,8 @@ static void do_lasso_select_armature__doSelectBone(void *user_data,
                                                    const float screen_co_b[2])
 {
   LassoSelectUserData *data = static_cast<LassoSelectUserData *>(user_data);
-  const bArmature *arm = static_cast<const bArmature *>(data->vc->obedit->data);
-  if (!EBONE_VISIBLE(arm, ebone)) {
+  const bArmature *arm = id_cast<const bArmature *>(data->vc->obedit->data);
+  if (!animrig::bone_is_visible(arm, ebone)) {
     return;
   }
 
@@ -1074,8 +1100,8 @@ static void do_lasso_select_armature__doSelectBone_clip_content(void *user_data,
                                                                 const float screen_co_b[2])
 {
   LassoSelectUserData *data = static_cast<LassoSelectUserData *>(user_data);
-  bArmature *arm = static_cast<bArmature *>(data->vc->obedit->data);
-  if (!EBONE_VISIBLE(arm, ebone)) {
+  bArmature *arm = id_cast<bArmature *>(data->vc->obedit->data);
+  if (!animrig::bone_is_visible(arm, ebone)) {
     return;
   }
 
@@ -1112,7 +1138,7 @@ static bool do_lasso_select_armature(const ViewContext *vc,
     data.is_changed |= ED_armature_edit_deselect_all_visible(vc->obedit);
   }
 
-  bArmature *arm = static_cast<bArmature *>(vc->obedit->data);
+  bArmature *arm = id_cast<bArmature *>(vc->obedit->data);
 
   ED_armature_ebone_listbase_temp_clear(arm->edbo);
 
@@ -1149,7 +1175,7 @@ static void do_lasso_select_mball__doSelectElem(void *user_data,
                               data->mcoords, screen_co[0], screen_co[1], INT_MAX));
   const int sel_op_result = ED_select_op_action_deselected(data->sel_op, is_select, is_inside);
   if (sel_op_result != -1) {
-    SET_FLAG_FROM_TEST(ml->flag, sel_op_result, SELECT);
+    SET_FLAG_FROM_TEST(ml->flag, sel_op_result, MB_SELECT);
     data->is_changed = true;
   }
 }
@@ -1160,7 +1186,7 @@ static bool do_lasso_select_meta(const ViewContext *vc,
   LassoSelectUserData data;
   rcti rect;
 
-  MetaBall *mb = (MetaBall *)vc->obedit->data;
+  MetaBall *mb = id_cast<MetaBall *>(vc->obedit->data);
 
   BLI_lasso_boundbox(&rect, mcoords);
 
@@ -1182,63 +1208,84 @@ static bool do_lasso_select_grease_pencil(const ViewContext *vc,
                                           const Span<int2> mcoords,
                                           const eSelectOp sel_op)
 {
-  using namespace blender;
-  const Object *ob_eval = DEG_get_evaluated_object(vc->depsgraph,
-                                                   const_cast<Object *>(vc->obedit));
-  GreasePencil &grease_pencil = *static_cast<GreasePencil *>(vc->obedit->data);
-
-  /* Get selection domain from tool settings. */
+  Object *object = (vc->obedit ? vc->obedit : vc->obact);
+  const Object *ob_eval = DEG_get_evaluated(vc->depsgraph, object);
+  const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
   const bke::AttrDomain selection_domain = ED_grease_pencil_selection_domain_get(
-      vc->scene->toolsettings);
+      vc->scene->toolsettings, object);
 
-  bool changed = false;
-  const Vector<ed::greasepencil::MutableDrawingInfo> drawings =
-      ed::greasepencil::retrieve_editable_drawings(*vc->scene, grease_pencil);
-  for (const ed::greasepencil::MutableDrawingInfo info : drawings) {
-    const bke::greasepencil::Layer &layer = *grease_pencil.layers()[info.layer_index];
-    bke::crazyspace::GeometryDeformation deformation =
-        bke::crazyspace::get_evaluated_grease_pencil_drawing_deformation(
-            ob_eval, *vc->obedit, info.layer_index, info.frame_number);
+  return ed::greasepencil::selection_update(
+      vc,
+      sel_op,
+      [&](const ed::greasepencil::MutableDrawingInfo &info,
+          const IndexMask &mask,
+          const StringRef attribute_name,
+          IndexMaskMemory &memory) {
+        bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+        const bke::greasepencil::Layer &layer = grease_pencil.layer(info.layer_index);
+        const bke::crazyspace::GeometryDeformation deformation =
+            bke::crazyspace::get_evaluated_grease_pencil_drawing_deformation(
+                ob_eval, *object, info.drawing);
+        const IndexMask visible_handle_elements =
+            ed::greasepencil::retrieve_visible_bezier_handle_elements(
+                *object,
+                info.drawing,
+                info.layer_index,
+                selection_domain,
+                vc->v3d->overlay.handle_display,
+                memory);
+        const float4x4 layer_to_world = layer.to_world_space(*ob_eval);
+        const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(vc->rv3d,
+                                                                            layer_to_world);
 
-    IndexMaskMemory memory;
-    const IndexMask elements = ed::greasepencil::retrieve_editable_elements(
-        *vc->obedit, info.drawing, selection_domain, memory);
-    if (elements.is_empty()) {
-      continue;
-    }
-    const float4x4 layer_to_world = layer.to_world_space(*ob_eval);
-    const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(vc->rv3d, layer_to_world);
-    changed = ed::curves::select_lasso(*vc,
-                                       info.drawing.strokes_for_write(),
-                                       deformation.positions,
-                                       projection,
-                                       elements,
-                                       selection_domain,
-                                       mcoords,
-                                       sel_op);
-  }
-
-  if (changed) {
-    /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a
-     * generic attribute for now. */
-    DEG_id_tag_update(static_cast<ID *>(vc->obedit->data), ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(vc->C, NC_GEOM | ND_DATA, vc->obedit->data);
-  }
-
-  return changed;
+        return ed::curves::select_lasso_mask(*vc,
+                                             curves,
+                                             deformation,
+                                             projection,
+                                             mask,
+                                             visible_handle_elements,
+                                             selection_domain,
+                                             attribute_name,
+                                             mcoords,
+                                             memory);
+      });
 }
 
-struct LassoSelectUserData_ForMeshVert {
+static bool curves_select_lasso(const ViewContext &vc,
+                                const Object *object,
+                                const Span<int2> mcoords,
+                                const eSelectOp sel_op)
+{
+  Curves &curves_id = *id_cast<Curves *>(object->data);
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
+  bke::crazyspace::GeometryDeformation deformation =
+      bke::crazyspace::get_evaluated_curves_deformation(*vc.depsgraph, *object);
+  const bke::AttrDomain selection_domain = bke::AttrDomain(curves_id.selection_domain);
+  const float4x4 projection = ED_view3d_ob_project_mat_get(vc.rv3d, object);
+  const IndexRange elements(curves.attributes().domain_size(selection_domain));
+
+  return ed::curves::select_lasso(
+      vc, curves, deformation, projection, elements, elements, selection_domain, mcoords, sel_op);
+}
+
+static bool do_curves_sculpt_lasso_select(const ViewContext &vc,
+                                          const Span<int2> mcoords,
+                                          const eSelectOp sel_op)
+{
+  const Object *object = (vc.obedit ? vc.obedit : vc.obact);
+  return curves_select_lasso(vc, object, mcoords, sel_op);
+}
+
+struct LassoSelectUserData_ForMeshObjectVert {
   LassoSelectUserData lasso_data;
-  blender::MutableSpan<bool> select_vert;
+  MutableSpan<bool> select_vert;
 };
 static void do_lasso_select_meshobject__doSelectVert(void *user_data,
                                                      const float screen_co[2],
                                                      int index)
 {
-  using namespace blender;
-  LassoSelectUserData_ForMeshVert *mesh_data = static_cast<LassoSelectUserData_ForMeshVert *>(
-      user_data);
+  LassoSelectUserData_ForMeshObjectVert *mesh_data =
+      static_cast<LassoSelectUserData_ForMeshObjectVert *>(user_data);
   LassoSelectUserData *data = &mesh_data->lasso_data;
   const bool is_select = mesh_data->select_vert[index];
   const bool is_inside = (BLI_rctf_isect_pt_v(data->rect_fl, screen_co) &&
@@ -1255,10 +1302,9 @@ static bool do_lasso_select_paintvert(const ViewContext *vc,
                                       const Span<int2> mcoords,
                                       const eSelectOp sel_op)
 {
-  using namespace blender;
   const bool use_zbuf = !XRAY_ENABLED(vc->v3d);
   Object *ob = vc->obact;
-  Mesh *mesh = static_cast<Mesh *>(ob->data);
+  Mesh *mesh = id_cast<Mesh *>(ob->data);
   rcti rect;
 
   if (mesh == nullptr || mesh->verts_num == 0) {
@@ -1290,10 +1336,10 @@ static bool do_lasso_select_paintvert(const ViewContext *vc,
   }
   else {
     bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-    bke::SpanAttributeWriter<bool> select_vert = attributes.lookup_or_add_for_write_span<bool>(
+    bke::SpanAttributeWriter<bool> select_vert = attributes.ensure_for_write_span<bool>(
         ".select_vert", bke::AttrDomain::Point);
 
-    LassoSelectUserData_ForMeshVert data;
+    LassoSelectUserData_ForMeshObjectVert data;
     data.select_vert = select_vert.span;
 
     view3d_userdata_lassoselect_init(&data.lasso_data, vc, &rect, mcoords, sel_op);
@@ -1312,7 +1358,7 @@ static bool do_lasso_select_paintvert(const ViewContext *vc,
       BKE_mesh_mselect_validate(mesh);
     }
     paintvert_flush_flags(ob);
-    paintvert_tag_select_update(vc->C, ob);
+    paintvert_tag_select_update(ob);
   }
 
   return changed;
@@ -1323,7 +1369,7 @@ static bool do_lasso_select_paintface(const ViewContext *vc,
                                       const eSelectOp sel_op)
 {
   Object *ob = vc->obact;
-  Mesh *mesh = static_cast<Mesh *>(ob->data);
+  Mesh *mesh = id_cast<Mesh *>(ob->data);
   rcti rect;
 
   if (mesh == nullptr || mesh->faces_num == 0) {
@@ -1333,7 +1379,7 @@ static bool do_lasso_select_paintface(const ViewContext *vc,
   bool changed = false;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
     /* flush selection at the end */
-    changed |= paintface_deselect_all_visible(vc->C, ob, SEL_DESELECT, false);
+    changed |= paintface_deselect_all_visible(*vc->depsgraph, ob, SEL_DESELECT, false);
   }
 
   BLI_lasso_boundbox(&rect, mcoords);
@@ -1351,7 +1397,7 @@ static bool do_lasso_select_paintface(const ViewContext *vc,
   }
 
   if (changed) {
-    paintface_flush_flags(vc->C, ob, true, false);
+    paintface_flush_flags(*vc->depsgraph, ob, true, false);
   }
   return changed;
 }
@@ -1361,11 +1407,10 @@ static bool view3d_lasso_select(bContext *C,
                                 const Span<int2> mcoords,
                                 const eSelectOp sel_op)
 {
-  using namespace blender;
   Object *ob = CTX_data_active_object(C);
   bool changed_multi = false;
 
-  wmGenericUserData wm_userdata_buf = {nullptr, nullptr, false};
+  wmGenericUserData wm_userdata_buf;
   wmGenericUserData *wm_userdata = &wm_userdata_buf;
 
   if (vc->obedit == nullptr) { /* Object Mode */
@@ -1375,9 +1420,19 @@ static bool view3d_lasso_select(bContext *C,
     else if (BKE_paint_select_vert_test(ob)) {
       changed_multi |= do_lasso_select_paintvert(vc, wm_userdata, mcoords, sel_op);
     }
+    else if (BKE_paint_select_grease_pencil_test(ob)) {
+      changed_multi |= do_lasso_select_grease_pencil(vc, mcoords, sel_op);
+    }
+    else if (ob && (ob->mode & OB_MODE_SCULPT_CURVES) && (ob->type == OB_CURVES)) {
+      changed_multi = do_curves_sculpt_lasso_select(*vc, mcoords, sel_op);
+      if (changed_multi) {
+        DEG_id_tag_update(ob->data, ID_RECALC_GEOMETRY);
+        WM_event_add_notifier(C, NC_GEOM | ND_DATA, ob->data);
+      }
+    }
     else if (ob && (ob->mode & OB_MODE_PARTICLE_EDIT)) {
       changed_multi |= PE_lasso_select(C,
-                                       reinterpret_cast<const int(*)[2]>(mcoords.data()),
+                                       reinterpret_cast<const int (*)[2]>(mcoords.data()),
                                        mcoords.size(),
                                        sel_op) != OPERATOR_CANCELLED;
     }
@@ -1407,7 +1462,8 @@ static bool view3d_lasso_select(bContext *C,
       vc->em = BKE_editmesh_from_object(vc->obedit);
     }
 
-    FOREACH_OBJECT_IN_MODE_BEGIN (vc->scene, vc->view_layer, vc->v3d, ob->type, ob->mode, ob_iter)
+    FOREACH_OBJECT_IN_MODE_BEGIN (
+        vc->bmain, vc->scene, vc->view_layer, vc->v3d, ob->type, ob->mode, ob_iter)
     {
       ED_view3d_viewcontext_init_object(vc, ob_iter);
       bool changed = false;
@@ -1433,25 +1489,22 @@ static bool view3d_lasso_select(bContext *C,
           changed = do_lasso_select_meta(vc, mcoords, sel_op);
           break;
         case OB_CURVES: {
-          Curves &curves_id = *static_cast<Curves *>(vc->obedit->data);
-          bke::CurvesGeometry &curves = curves_id.geometry.wrap();
-          bke::crazyspace::GeometryDeformation deformation =
-              bke::crazyspace::get_evaluated_curves_deformation(*vc->depsgraph, *vc->obedit);
-          const bke::AttrDomain selection_domain = bke::AttrDomain(curves_id.selection_domain);
-          const IndexRange elements(curves.attributes().domain_size(selection_domain));
+          changed = curves_select_lasso(*vc, vc->obedit, mcoords, sel_op);
+          if (changed) {
+            DEG_id_tag_update(vc->obedit->data, ID_RECALC_GEOMETRY);
+            WM_event_add_notifier(C, NC_GEOM | ND_DATA, vc->obedit->data);
+          }
+          break;
+        }
+        case OB_POINTCLOUD: {
+          PointCloud &pointcloud = *id_cast<PointCloud *>(vc->obedit->data);
           const float4x4 projection = ED_view3d_ob_project_mat_get(vc->rv3d, vc->obedit);
-          changed = ed::curves::select_lasso(*vc,
-                                             curves,
-                                             deformation.positions,
-                                             projection,
-                                             elements,
-                                             selection_domain,
-                                             mcoords,
-                                             sel_op);
+          changed = ed::pointcloud::select_lasso(
+              pointcloud, *vc->region, projection, mcoords, sel_op);
           if (changed) {
             /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a
              * generic attribute for now. */
-            DEG_id_tag_update(static_cast<ID *>(vc->obedit->data), ID_RECALC_GEOMETRY);
+            DEG_id_tag_update(vc->obedit->data, ID_RECALC_GEOMETRY);
             WM_event_add_notifier(C, NC_GEOM | ND_DATA, vc->obedit->data);
           }
           break;
@@ -1466,7 +1519,7 @@ static bool view3d_lasso_select(bContext *C,
       }
 
       if (changed) {
-        DEG_id_tag_update(static_cast<ID *>(vc->obedit->data), ID_RECALC_SELECT);
+        DEG_id_tag_update(vc->obedit->data, ID_RECALC_SELECT);
         WM_event_add_notifier(C, NC_GEOM | ND_SELECT, vc->obedit->data);
         changed_multi = true;
       }
@@ -1481,7 +1534,7 @@ static bool view3d_lasso_select(bContext *C,
 
 /* lasso operator gives properties, but since old code works
  * with short array we convert */
-static int view3d_lasso_select_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus view3d_lasso_select_exec(bContext *C, wmOperator *op)
 {
   Array<int2> mcoords = WM_gesture_lasso_path_to_array(C, op);
   if (mcoords.is_empty()) {
@@ -1489,13 +1542,13 @@ static int view3d_lasso_select_exec(bContext *C, wmOperator *op)
   }
 
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  view3d_operator_needs_opengl(C);
+  view3d_operator_needs_gpu(C);
   BKE_object_update_select_id(CTX_data_main(C));
 
   /* setup view context for argument to callbacks */
   ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
 
-  eSelectOp sel_op = static_cast<eSelectOp>(RNA_enum_get(op->ptr, "mode"));
+  eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   bool changed_multi = view3d_lasso_select(C, &vc, mcoords, sel_op);
 
   if (changed_multi) {
@@ -1570,7 +1623,7 @@ static const EnumPropertyItem *object_select_menu_enum_itemf(bContext *C,
   return item;
 }
 
-static int object_select_menu_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus object_select_menu_exec(bContext *C, wmOperator *op)
 {
   const int name_index = RNA_enum_get(op->ptr, "name");
   const bool extend = RNA_boolean_get(op->ptr, "extend");
@@ -1579,10 +1632,11 @@ static int object_select_menu_exec(bContext *C, wmOperator *op)
   bool changed = false;
   const char *name = object_mouse_select_menu_data[name_index].idname;
 
+  const Main *bmain = CTX_data_main(C);
   View3D *v3d = CTX_wm_view3d(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   const Base *oldbasact = BKE_view_layer_active_base_get(view_layer);
 
   Base *basact = nullptr;
@@ -1603,33 +1657,33 @@ static int object_select_menu_exec(bContext *C, wmOperator *op)
   BLI_assert(BASE_SELECTABLE(v3d, basact));
 
   if (extend) {
-    blender::ed::object::base_select(basact, blender::ed::object::BA_SELECT);
+    ed::object::base_select(basact, ed::object::BA_SELECT);
     changed = true;
   }
   else if (deselect) {
-    blender::ed::object::base_select(basact, blender::ed::object::BA_DESELECT);
+    ed::object::base_select(basact, ed::object::BA_DESELECT);
     changed = true;
   }
   else if (toggle) {
     if (basact->flag & BASE_SELECTED) {
       if (basact == oldbasact) {
-        blender::ed::object::base_select(basact, blender::ed::object::BA_DESELECT);
+        ed::object::base_select(basact, ed::object::BA_DESELECT);
         changed = true;
       }
     }
     else {
-      blender::ed::object::base_select(basact, blender::ed::object::BA_SELECT);
+      ed::object::base_select(basact, ed::object::BA_SELECT);
       changed = true;
     }
   }
   else {
-    object_deselect_all_except(scene, view_layer, basact);
-    blender::ed::object::base_select(basact, blender::ed::object::BA_SELECT);
+    object_deselect_all_except(*bmain, scene, view_layer, basact);
+    ed::object::base_select(basact, ed::object::BA_SELECT);
     changed = true;
   }
 
   if (oldbasact != basact) {
-    blender::ed::object::base_activate(C, basact);
+    ed::object::base_activate(C, basact);
   }
 
   /* weak but ensures we activate menu again before using the enum */
@@ -1648,6 +1702,17 @@ static int object_select_menu_exec(bContext *C, wmOperator *op)
   return OPERATOR_CANCELLED;
 }
 
+static std::string object_select_menu_get_name(wmOperatorType * /*ot*/, PointerRNA *ptr)
+{
+  if (RNA_boolean_get(ptr, "deselect")) {
+    return CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Deselect Object");
+  }
+  if (RNA_boolean_get(ptr, "toggle")) {
+    return CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Toggle Object Selection");
+  }
+  return CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Select Object");
+}
+
 void VIEW3D_OT_select_menu(wmOperatorType *ot)
 {
   PropertyRNA *prop;
@@ -1657,9 +1722,10 @@ void VIEW3D_OT_select_menu(wmOperatorType *ot)
   ot->description = "Menu object selection";
   ot->idname = "VIEW3D_OT_select_menu";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = WM_menu_invoke;
   ot->exec = object_select_menu_exec;
+  ot->get_name = object_select_menu_get_name;
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
@@ -1667,7 +1733,7 @@ void VIEW3D_OT_select_menu(wmOperatorType *ot)
   /* #Object.id.name to select (dynamic enum). */
   prop = RNA_def_enum(ot->srna, "name", rna_enum_dummy_NULL_items, 0, "Object Name", "");
   RNA_def_enum_funcs(prop, object_select_menu_enum_itemf);
-  RNA_def_property_flag(prop, (PropertyFlag)(PROP_HIDDEN | PROP_ENUM_NO_TRANSLATE));
+  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_ENUM_NO_TRANSLATE);
   ot->prop = prop;
 
   prop = RNA_def_boolean(ot->srna, "extend", false, "Extend", "");
@@ -1683,9 +1749,9 @@ void VIEW3D_OT_select_menu(wmOperatorType *ot)
  */
 static bool object_mouse_select_menu(bContext *C,
                                      const ViewContext *vc,
-                                     const blender::Span<GPUSelectResult> hit_results,
+                                     const Span<GPUSelectResult> hit_results,
                                      const int mval[2],
-                                     const SelectPick_Params *params,
+                                     const SelectPick_Params &params,
                                      Base **r_basact)
 {
 
@@ -1700,7 +1766,7 @@ static bool object_mouse_select_menu(bContext *C,
     /** The scale isn't defined, simply use for sorting. */
     uint depth_id;
   };
-  ListBase base_ref_list = {nullptr, nullptr}; /* List of #BaseRefWithDepth. */
+  ListBaseT<BaseRefWithDepth> base_ref_list = {nullptr, nullptr};
 
   /* handle base->object->select_id */
   CTX_DATA_BEGIN (C, Base *, base, selectable_bases) {
@@ -1732,10 +1798,10 @@ static bool object_mouse_select_menu(bContext *C,
 
     if (ok) {
       base_count++;
-      BaseRefWithDepth *base_ref = MEM_new<BaseRefWithDepth>(__func__);
+      BaseRefWithDepth *base_ref = MEM_new_zeroed<BaseRefWithDepth>(__func__);
       base_ref->base = base;
       base_ref->depth_id = depth_id;
-      BLI_addtail(&base_ref_list, (void *)base_ref);
+      BLI_addtail(&base_ref_list, static_cast<void *>(base_ref));
     }
   }
   CTX_DATA_END;
@@ -1746,8 +1812,8 @@ static bool object_mouse_select_menu(bContext *C,
     return false;
   }
   if (base_count == 1) {
-    Base *base = ((BaseRefWithDepth *)base_ref_list.first)->base;
-    BLI_freelistN(&base_ref_list);
+    Base *base = (base_ref_list.first())->base;
+    base_ref_list.free_no_destruct();
     *r_basact = base;
     return false;
   }
@@ -1759,7 +1825,7 @@ static bool object_mouse_select_menu(bContext *C,
   });
 
   while (base_count > SEL_MENU_SIZE) {
-    BLI_freelinkN(&base_ref_list, base_ref_list.last);
+    BLI_freelinkN(&base_ref_list, base_ref_list.last());
     base_count -= 1;
   }
 
@@ -1767,31 +1833,29 @@ static bool object_mouse_select_menu(bContext *C,
 
   memset(object_mouse_select_menu_data, 0, sizeof(object_mouse_select_menu_data));
 
-  int i;
-  LISTBASE_FOREACH_INDEX (BaseRefWithDepth *, base_ref, &base_ref_list, i) {
-    Base *base = base_ref->base;
+  for (const auto [i, base_ref] : base_ref_list.enumerate()) {
+    Base *base = base_ref.base;
     Object *ob = base->object;
     const char *name = ob->id.name + 2;
 
-    BLI_strncpy(object_mouse_select_menu_data[i].idname, name, MAX_ID_NAME - 2);
-    object_mouse_select_menu_data[i].icon = UI_icon_from_id(&ob->id);
+    BLI_strncpy_utf8(object_mouse_select_menu_data[i].idname, name, MAX_ID_NAME - 2);
+    object_mouse_select_menu_data[i].icon = ui::icon_from_id(&ob->id);
   }
 
   wmOperatorType *ot = WM_operatortype_find("VIEW3D_OT_select_menu", false);
-  PointerRNA ptr;
 
-  WM_operator_properties_create_ptr(&ptr, ot);
-  RNA_boolean_set(&ptr, "extend", params->sel_op == SEL_OP_ADD);
-  RNA_boolean_set(&ptr, "deselect", params->sel_op == SEL_OP_SUB);
-  RNA_boolean_set(&ptr, "toggle", params->sel_op == SEL_OP_XOR);
-  WM_operator_name_call_ptr(C, ot, WM_OP_INVOKE_DEFAULT, &ptr, nullptr);
+  PointerRNA ptr = WM_operator_properties_create_ptr(ot);
+  RNA_boolean_set(&ptr, "extend", params.sel_op == SEL_OP_ADD);
+  RNA_boolean_set(&ptr, "deselect", params.sel_op == SEL_OP_SUB);
+  RNA_boolean_set(&ptr, "toggle", params.sel_op == SEL_OP_XOR);
+  WM_operator_name_call_ptr(C, ot, wm::OpCallContext::InvokeDefault, &ptr, nullptr);
   WM_operator_properties_free(&ptr);
 
-  BLI_freelistN(&base_ref_list);
+  base_ref_list.free_no_destruct();
   return true;
 }
 
-static int bone_select_menu_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus bone_select_menu_exec(bContext *C, wmOperator *op)
 {
   const int name_index = RNA_enum_get(op->ptr, "name");
 
@@ -1799,9 +1863,10 @@ static int bone_select_menu_exec(bContext *C, wmOperator *op)
   params.sel_op = ED_select_op_from_operator(op->ptr);
 
   View3D *v3d = CTX_wm_view3d(C);
+  const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
   const Base *oldbasact = BKE_view_layer_active_base_get(view_layer);
 
   Base *basact = object_mouse_select_menu_data[name_index].base_ptr;
@@ -1813,13 +1878,14 @@ static int bone_select_menu_exec(bContext *C, wmOperator *op)
   BLI_assert(BASE_SELECTABLE(v3d, basact));
 
   if (basact->object->mode & OB_MODE_EDIT) {
-    EditBone *ebone = (EditBone *)object_mouse_select_menu_data[name_index].item_ptr;
-    ED_armature_edit_select_pick_bone(C, basact, ebone, BONE_SELECTED, &params);
+    EditBone *ebone = static_cast<EditBone *>(object_mouse_select_menu_data[name_index].item_ptr);
+    ED_armature_edit_select_pick_bone(C, basact, ebone, BONE_SELECTED, params);
   }
   else {
-    bPoseChannel *pchan = (bPoseChannel *)object_mouse_select_menu_data[name_index].item_ptr;
+    bPoseChannel *pchan = static_cast<bPoseChannel *>(
+        object_mouse_select_menu_data[name_index].item_ptr);
     ED_armature_pose_select_pick_bone(
-        scene, view_layer, v3d, basact->object, pchan->bone, &params);
+        *bmain, scene, view_layer, v3d, basact->object, pchan, params);
   }
 
   /* Weak but ensures we activate the menu again before using the enum. */
@@ -1827,7 +1893,7 @@ static int bone_select_menu_exec(bContext *C, wmOperator *op)
 
   /* We make the armature selected:
    * Not-selected active object in pose-mode won't work well for tools. */
-  blender::ed::object::base_select(basact, blender::ed::object::BA_SELECT);
+  ed::object::base_select(basact, ed::object::BA_SELECT);
 
   WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, basact->object);
   WM_event_add_notifier(C, NC_OBJECT | ND_BONE_ACTIVE, basact->object);
@@ -1843,11 +1909,11 @@ static int bone_select_menu_exec(bContext *C, wmOperator *op)
        * Selection causes this to be considered the 'active' pose in weight-paint mode.
        * Eventually this limitation may be removed.
        * For now, de-select all other pose objects deforming this mesh. */
-      ED_armature_pose_select_in_wpaint_mode(scene, view_layer, basact);
+      ED_armature_pose_select_in_wpaint_mode(*bmain, scene, view_layer, basact);
     }
     else {
       if (oldbasact != basact) {
-        blender::ed::object::base_activate(C, basact);
+        ed::object::base_activate(C, basact);
       }
     }
   }
@@ -1871,7 +1937,7 @@ void VIEW3D_OT_bone_select_menu(wmOperatorType *ot)
   ot->description = "Menu bone selection";
   ot->idname = "VIEW3D_OT_bone_select_menu";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = WM_menu_invoke;
   ot->exec = bone_select_menu_exec;
 
@@ -1881,7 +1947,7 @@ void VIEW3D_OT_bone_select_menu(wmOperatorType *ot)
   /* #Object.id.name to select (dynamic enum). */
   prop = RNA_def_enum(ot->srna, "name", rna_enum_dummy_NULL_items, 0, "Bone Name", "");
   RNA_def_enum_funcs(prop, object_select_menu_enum_itemf);
-  RNA_def_property_flag(prop, (PropertyFlag)(PROP_HIDDEN | PROP_ENUM_NO_TRANSLATE));
+  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_ENUM_NO_TRANSLATE);
   ot->prop = prop;
 
   prop = RNA_def_boolean(ot->srna, "extend", false, "Extend", "");
@@ -1896,9 +1962,9 @@ void VIEW3D_OT_bone_select_menu(wmOperatorType *ot)
  * \return True when a menu was activated.
  */
 static bool bone_mouse_select_menu(bContext *C,
-                                   const blender::Span<GPUSelectResult> hit_results,
+                                   const Span<GPUSelectResult> hit_results,
                                    const bool is_editmode,
-                                   const SelectPick_Params *params)
+                                   const SelectPick_Params &params)
 {
   int bone_count = 0;
 
@@ -1913,24 +1979,24 @@ static bool bone_mouse_select_menu(bContext *C,
     /** The scale isn't defined, simply use for sorting. */
     uint depth_id;
   };
-  ListBase bone_ref_list = {nullptr, nullptr};
+  ListBaseT<BoneRefWithDepth> bone_ref_list = {nullptr, nullptr};
 
-  GSet *added_bones = BLI_gset_ptr_new("Bone mouse select menu");
+  Set<void *> added_bones;
 
   /* Select logic taken from #ed_armature_pick_bone_from_selectbuffer_impl
    * in `armature_select.cc`. */
   for (const GPUSelectResult &hit_result : hit_results) {
     void *bone_ptr = nullptr;
     Base *bone_base = nullptr;
-    uint hitresult = hit_result.id;
+    uint select_id = hit_result.id;
 
-    if (!(hitresult & BONESEL_ANY)) {
+    if (!(select_id & BONESEL_ANY)) {
       /* To avoid including objects in selection. */
       continue;
     }
 
-    hitresult &= ~BONESEL_ANY;
-    const uint hit_object = hitresult & 0xFFFF;
+    select_id &= ~BONESEL_ANY;
+    const uint hit_object = select_id & 0xFFFF;
 
     /* Find the hit bone base (armature object). */
     CTX_DATA_BEGIN (C, Base *, base, selectable_bases) {
@@ -1947,18 +2013,18 @@ static bool bone_mouse_select_menu(bContext *C,
 
     /* Determine what the current bone is */
     if (is_editmode) {
-      const uint hit_bone = (hitresult & ~BONESEL_ANY) >> 16;
-      bArmature *arm = static_cast<bArmature *>(bone_base->object->data);
+      const uint hit_bone = (select_id & ~BONESEL_ANY) >> 16;
+      bArmature *arm = id_cast<bArmature *>(bone_base->object->data);
       EditBone *ebone = static_cast<EditBone *>(BLI_findlink(arm->edbo, hit_bone));
       if (ebone && !(ebone->flag & BONE_UNSELECTABLE)) {
         bone_ptr = ebone;
       }
     }
     else {
-      const uint hit_bone = (hitresult & ~BONESEL_ANY) >> 16;
+      const uint hit_bone = (select_id & ~BONESEL_ANY) >> 16;
       bPoseChannel *pchan = static_cast<bPoseChannel *>(
           BLI_findlink(&bone_base->object->pose->chanbase, hit_bone));
-      if (pchan && !(pchan->bone->flag & BONE_UNSELECTABLE)) {
+      if (pchan && !(pchan->bone_get(*bone_base->object)->flag & BONE_UNSELECTABLE)) {
         bone_ptr = pchan;
       }
     }
@@ -1968,27 +2034,25 @@ static bool bone_mouse_select_menu(bContext *C,
     }
     /* We can hit a bone multiple times, so make sure we are not adding an already included bone
      * to the list. */
-    const bool is_duplicate_bone = BLI_gset_haskey(added_bones, bone_ptr);
+    const bool is_duplicate_bone = added_bones.contains(bone_ptr);
 
     if (!is_duplicate_bone) {
       bone_count++;
-      BoneRefWithDepth *bone_ref = MEM_new<BoneRefWithDepth>(__func__);
+      BoneRefWithDepth *bone_ref = MEM_new_zeroed<BoneRefWithDepth>(__func__);
       bone_ref->base = bone_base;
       bone_ref->bone_ptr = bone_ptr;
       bone_ref->depth_id = hit_result.depth;
-      BLI_addtail(&bone_ref_list, (void *)bone_ref);
+      BLI_addtail(&bone_ref_list, static_cast<void *>(bone_ref));
 
-      BLI_gset_insert(added_bones, bone_ptr);
+      added_bones.add(bone_ptr);
     }
   }
-
-  BLI_gset_free(added_bones, nullptr);
 
   if (bone_count == 0) {
     return false;
   }
   if (bone_count == 1) {
-    BLI_freelistN(&bone_ref_list);
+    bone_ref_list.free_no_destruct();
     return false;
   }
 
@@ -1999,49 +2063,61 @@ static bool bone_mouse_select_menu(bContext *C,
   });
 
   while (bone_count > SEL_MENU_SIZE) {
-    BLI_freelinkN(&bone_ref_list, bone_ref_list.last);
+    BLI_freelinkN(&bone_ref_list, bone_ref_list.last());
     bone_count -= 1;
   }
 
   /* UI, full in static array values that we later use in an enum function */
   memset(object_mouse_select_menu_data, 0, sizeof(object_mouse_select_menu_data));
 
-  int i;
-  LISTBASE_FOREACH_INDEX (BoneRefWithDepth *, bone_ref, &bone_ref_list, i) {
+  for (const auto [i, bone_ref] : bone_ref_list.enumerate()) {
     char *name;
 
-    object_mouse_select_menu_data[i].base_ptr = bone_ref->base;
+    object_mouse_select_menu_data[i].base_ptr = bone_ref.base;
 
     if (is_editmode) {
-      EditBone *ebone = bone_ref->ebone;
+      EditBone *ebone = bone_ref.ebone;
       object_mouse_select_menu_data[i].item_ptr = static_cast<void *>(ebone);
       name = ebone->name;
     }
     else {
-      bPoseChannel *pchan = bone_ref->pchan;
+      bPoseChannel *pchan = bone_ref.pchan;
       object_mouse_select_menu_data[i].item_ptr = static_cast<void *>(pchan);
       name = pchan->name;
     }
 
-    BLI_strncpy(object_mouse_select_menu_data[i].idname, name, MAX_ID_NAME - 2);
+    BLI_strncpy_utf8(object_mouse_select_menu_data[i].idname, name, MAX_ID_NAME - 2);
     object_mouse_select_menu_data[i].icon = ICON_BONE_DATA;
   }
 
   wmOperatorType *ot = WM_operatortype_find("VIEW3D_OT_bone_select_menu", false);
-  PointerRNA ptr;
 
-  WM_operator_properties_create_ptr(&ptr, ot);
-  RNA_boolean_set(&ptr, "extend", params->sel_op == SEL_OP_ADD);
-  RNA_boolean_set(&ptr, "deselect", params->sel_op == SEL_OP_SUB);
-  RNA_boolean_set(&ptr, "toggle", params->sel_op == SEL_OP_XOR);
-  WM_operator_name_call_ptr(C, ot, WM_OP_INVOKE_DEFAULT, &ptr, nullptr);
+  PointerRNA ptr = WM_operator_properties_create_ptr(ot);
+  RNA_boolean_set(&ptr, "extend", params.sel_op == SEL_OP_ADD);
+  RNA_boolean_set(&ptr, "deselect", params.sel_op == SEL_OP_SUB);
+  RNA_boolean_set(&ptr, "toggle", params.sel_op == SEL_OP_XOR);
+  WM_operator_name_call_ptr(C, ot, wm::OpCallContext::InvokeDefault, &ptr, nullptr);
   WM_operator_properties_free(&ptr);
 
-  BLI_freelistN(&bone_ref_list);
+  bone_ref_list.free_no_destruct();
   return true;
 }
 
-static bool selectbuffer_has_bones(const blender::Span<GPUSelectResult> hit_results)
+static bool selectbuffer_has_bones(const Span<GPUSelectResult> hit_results)
+{
+  for (const GPUSelectResult &hit_result : hit_results) {
+    if (ED_armature_selectresult_is_bone(hit_result)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Camera reconstruction bundles encode a sub-object ID without any of the #BONESEL_ANY bits,
+ * so they are not detected by #selectbuffer_has_bones.
+ */
+static bool selectbuffer_has_sub_object(const Span<GPUSelectResult> hit_results)
 {
   for (const GPUSelectResult &hit_result : hit_results) {
     if (hit_result.id & 0xFFFF0000) {
@@ -2052,13 +2128,12 @@ static bool selectbuffer_has_bones(const blender::Span<GPUSelectResult> hit_resu
 }
 
 /* utility function for mixed_bones_object_selectbuffer */
-static int selectbuffer_ret_hits_15(blender::MutableSpan<GPUSelectResult> /*hit_results*/,
-                                    const int hits15)
+static int selectbuffer_ret_hits_15(MutableSpan<GPUSelectResult> /*hit_results*/, const int hits15)
 {
   return hits15;
 }
 
-static int selectbuffer_ret_hits_9(blender::MutableSpan<GPUSelectResult> hit_results,
+static int selectbuffer_ret_hits_9(MutableSpan<GPUSelectResult> hit_results,
                                    const int hits15,
                                    const int hits9)
 {
@@ -2068,7 +2143,7 @@ static int selectbuffer_ret_hits_9(blender::MutableSpan<GPUSelectResult> hit_res
   return hits9;
 }
 
-static int selectbuffer_ret_hits_5(blender::MutableSpan<GPUSelectResult> hit_results,
+static int selectbuffer_ret_hits_5(MutableSpan<GPUSelectResult> hit_results,
                                    const int hits15,
                                    const int hits9,
                                    const int hits5)
@@ -2083,7 +2158,7 @@ static int selectbuffer_ret_hits_5(blender::MutableSpan<GPUSelectResult> hit_res
  * Populate a select buffer with objects and bones, if there are any.
  * Checks three selection levels and compare.
  *
- * \param do_nearest_xray_if_supported: When set, read in hits that don't stop
+ * \param do_nearest_xray: When set, read in hits that don't stop
  * at the nearest surface. The hits must still be ordered by depth.
  * Needed so we can step to the next, non-active object when it's already selected, see: #76445.
  */
@@ -2092,7 +2167,7 @@ static int mixed_bones_object_selectbuffer(const ViewContext *vc,
                                            const int mval[2],
                                            eV3DSelectObjectFilter select_filter,
                                            bool do_nearest,
-                                           bool do_nearest_xray_if_supported,
+                                           bool do_nearest_xray,
                                            const bool do_material_slot_selection)
 {
   rcti rect;
@@ -2102,19 +2177,22 @@ static int mixed_bones_object_selectbuffer(const ViewContext *vc,
   eV3DSelectMode select_mode = (do_nearest ? VIEW3D_SELECT_PICK_NEAREST : VIEW3D_SELECT_PICK_ALL);
   int hits = 0;
 
-  if (do_nearest_xray_if_supported) {
-    if ((U.gpu_flag & USER_GPU_FLAG_NO_DEPT_PICK) == 0) {
-      select_mode = VIEW3D_SELECT_PICK_ALL;
-    }
+  if (do_nearest_xray) {
+    select_mode = VIEW3D_SELECT_PICK_ALL;
   }
 
   /* we _must_ end cache before return, use 'goto finally' */
-  view3d_opengl_select_cache_begin();
+  view3d_gpu_select_cache_begin();
 
   GPUSelectStorage &storage = buffer->storage;
   BLI_rcti_init_pt_radius(&rect, mval, 14);
-  hits15 = view3d_opengl_select_ex(
-      vc, buffer, &rect, select_mode, select_filter, do_material_slot_selection);
+  hits15 = view3d_gpu_select_ex(vc,
+                                buffer,
+                                &rect,
+                                select_mode,
+                                select_filter,
+                                eV3DSelectShape::BOX,
+                                do_material_slot_selection);
   if (hits15 == 1) {
     hits = selectbuffer_ret_hits_15(storage.as_mutable_span(), hits15);
     goto finally;
@@ -2125,7 +2203,7 @@ static int mixed_bones_object_selectbuffer(const ViewContext *vc,
 
     ofs = hits15;
     BLI_rcti_init_pt_radius(&rect, mval, 9);
-    hits9 = view3d_opengl_select(vc, buffer, &rect, select_mode, select_filter);
+    hits9 = view3d_gpu_select(vc, buffer, &rect, select_mode, select_filter, eV3DSelectShape::BOX);
     if (hits9 == 1) {
       hits = selectbuffer_ret_hits_9(storage.as_mutable_span(), hits15, hits9);
       goto finally;
@@ -2135,7 +2213,8 @@ static int mixed_bones_object_selectbuffer(const ViewContext *vc,
 
       ofs += hits9;
       BLI_rcti_init_pt_radius(&rect, mval, 5);
-      hits5 = view3d_opengl_select(vc, buffer, &rect, select_mode, select_filter);
+      hits5 = view3d_gpu_select(
+          vc, buffer, &rect, select_mode, select_filter, eV3DSelectShape::BOX);
       if (hits5 == 1) {
         hits = selectbuffer_ret_hits_5(storage.as_mutable_span(), hits15, hits9, hits5);
         goto finally;
@@ -2173,7 +2252,7 @@ static int mixed_bones_object_selectbuffer(const ViewContext *vc,
   }
 
 finally:
-  view3d_opengl_select_cache_end();
+  view3d_gpu_select_cache_end();
   return hits;
 }
 
@@ -2212,40 +2291,6 @@ static int mixed_bones_object_selectbuffer_extended(const ViewContext *vc,
       vc, buffer, mval, select_filter, do_nearest, true, false);
 
   return hits;
-}
-
-/**
- * Compare result of 'GPU_select': 'GPUSelectResult',
- * Needed for stable sorting, so cycling through all items near the cursor behaves predictably.
- */
-static int gpu_select_buffer_depth_id_cmp(const void *sel_a_p, const void *sel_b_p)
-{
-  GPUSelectResult *a = (GPUSelectResult *)sel_a_p;
-  GPUSelectResult *b = (GPUSelectResult *)sel_b_p;
-
-  if (a->depth < b->depth) {
-    return -1;
-  }
-  if (a->depth > b->depth) {
-    return 1;
-  }
-
-  /* Depths match, sort by id. */
-  uint sel_a = a->id;
-  uint sel_b = b->id;
-
-#ifdef __BIG_ENDIAN__
-  BLI_endian_switch_uint32(&sel_a);
-  BLI_endian_switch_uint32(&sel_b);
-#endif
-
-  if (sel_a < sel_b) {
-    return -1;
-  }
-  if (sel_a > sel_b) {
-    return 1;
-  }
-  return 0;
 }
 
 /**
@@ -2325,7 +2370,7 @@ static Base *mouse_select_eval_buffer(const ViewContext *vc,
     /* It's possible there are no hits (all objects contained bones). */
     if (hits > 0) {
       /* Only exclude active object when it is selected. */
-      BKE_view_layer_synced_ensure(scene, view_layer);
+      BKE_view_layer_synced_ensure(*vc->bmain, scene, view_layer);
       Base *base = BKE_view_layer_active_base_get(view_layer);
       if (base && (base->flag & BASE_SELECTED)) {
         const int select_id_active = base->object->runtime->select_id;
@@ -2355,11 +2400,11 @@ static Base *mouse_select_eval_buffer(const ViewContext *vc,
 
   Base *basact = nullptr;
   if (found) {
-    BKE_view_layer_synced_ensure(scene, view_layer);
-    LISTBASE_FOREACH (Base *, base, BKE_view_layer_object_bases_get(view_layer)) {
-      if (has_bones ? BASE_VISIBLE(v3d, base) : BASE_SELECTABLE(v3d, base)) {
-        if (base->object->runtime->select_id == select_id) {
-          basact = base;
+    BKE_view_layer_synced_ensure(*vc->bmain, scene, view_layer);
+    for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
+      if (has_bones ? BASE_VISIBLE(v3d, &base) : BASE_SELECTABLE(v3d, &base)) {
+        if (base.object->runtime->select_id == select_id) {
+          basact = &base;
           break;
         }
       }
@@ -2380,7 +2425,7 @@ static Base *mouse_select_object_center(const ViewContext *vc, Base *startbase, 
   ViewLayer *view_layer = vc->view_layer;
   View3D *v3d = vc->v3d;
 
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*vc->bmain, scene, view_layer);
   Base *oldbasact = BKE_view_layer_active_base_get(view_layer);
 
   const float mval_fl[2] = {float(mval[0]), float(mval[1])};
@@ -2411,7 +2456,7 @@ static Base *mouse_select_object_center(const ViewContext *vc, Base *startbase, 
     base = base->next;
 
     if (base == nullptr) {
-      base = static_cast<Base *>(BKE_view_layer_object_bases_get(view_layer)->first);
+      base = BKE_view_layer_object_bases_get(view_layer)->first();
     }
     if (base == startbase) {
       break;
@@ -2429,7 +2474,7 @@ static Base *ed_view3d_give_base_under_cursor_ex(bContext *C,
   GPUSelectBuffer buffer;
 
   /* setup view context for argument to callbacks */
-  view3d_operator_needs_opengl(C);
+  view3d_operator_needs_gpu(C);
   BKE_object_update_select_id(CTX_data_main(C));
 
   const ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
@@ -2481,9 +2526,9 @@ bool ED_view3d_is_object_under_cursor(bContext *C, const int mval[2])
 
 static void deselect_all_tracks(MovieTracking *tracking)
 {
-  LISTBASE_FOREACH (MovieTrackingObject *, tracking_object, &tracking->objects) {
-    LISTBASE_FOREACH (MovieTrackingTrack *, track, &tracking_object->tracks) {
-      BKE_tracking_track_deselect(track, TRACK_AREA_ALL);
+  for (MovieTrackingObject &tracking_object : tracking->objects) {
+    for (MovieTrackingTrack &track : tracking_object.tracks) {
+      BKE_tracking_track_deselect(&track, TRACK_AREA_ALL);
     }
   }
 }
@@ -2494,42 +2539,42 @@ static bool ed_object_select_pick_camera_track(bContext *C,
                                                MovieClip *clip,
                                                const GPUSelectBuffer &buffer,
                                                const short hits,
-                                               const SelectPick_Params *params)
+                                               const SelectPick_Params &params)
 {
   bool changed = false;
   bool found = false;
 
   MovieTracking *tracking = &clip->tracking;
-  ListBase *tracksbase = nullptr;
+  ListBaseT<MovieTrackingTrack> *tracksbase = nullptr;
   MovieTrackingTrack *track = nullptr;
 
   for (int i = 0; i < hits; i++) {
-    const int hitresult = buffer.storage[i].id;
+    const int select_id = buffer.storage[i].id;
 
     /* If there's bundles in buffer select bundles first,
      * so non-camera elements should be ignored in buffer. */
-    if (basact->object->runtime->select_id != (hitresult & 0xFFFF)) {
+    if (basact->object->runtime->select_id != (select_id & 0xFFFF)) {
       continue;
     }
     /* Index of bundle is 1<<16-based. if there's no "bone" index
      * in height word, this buffer value belongs to camera. not to bundle. */
-    if ((hitresult & 0xFFFF0000) == 0) {
+    if ((select_id & 0xFFFF0000) == 0) {
       continue;
     }
 
     track = BKE_tracking_track_get_for_selection_index(
-        &clip->tracking, hitresult >> 16, &tracksbase);
+        &clip->tracking, select_id >> 16, &tracksbase);
     found = true;
     break;
   }
 
-  /* Note `params->deselect_all` is ignored for tracks as in this case
+  /* Note `params.deselect_all` is ignored for tracks as in this case
    * all objects will be de-selected (not tracks). */
-  if (params->sel_op == SEL_OP_SET) {
-    if ((found && params->select_passthrough) && TRACK_SELECTED(track)) {
+  if (params.sel_op == SEL_OP_SET) {
+    if ((found && params.select_passthrough) && TRACK_SELECTED(track)) {
       found = false;
     }
-    else if (found /* `|| params->deselect_all` */) {
+    else if (found /* `|| params.deselect_all` */) {
       /* Deselect everything. */
       deselect_all_tracks(tracking);
       changed = true;
@@ -2537,7 +2582,7 @@ static bool ed_object_select_pick_camera_track(bContext *C,
   }
 
   if (found) {
-    switch (params->sel_op) {
+    switch (params.sel_op) {
       case SEL_OP_ADD: {
         BKE_tracking_track_select(tracksbase, track, TRACK_AREA_ALL, true);
         break;
@@ -2590,7 +2635,7 @@ static bool ed_object_select_pick_camera_track(bContext *C,
  */
 static bool ed_object_select_pick(bContext *C,
                                   const int mval[2],
-                                  const SelectPick_Params *params,
+                                  const SelectPick_Params &params,
                                   const bool center,
                                   const bool enumerate,
                                   const bool object_only)
@@ -2599,6 +2644,7 @@ static bool ed_object_select_pick(bContext *C,
   /* Setup view context for argument to callbacks. */
   ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
 
+  const Main *bmain = CTX_data_main(C);
   Scene *scene = vc.scene;
   View3D *v3d = vc.v3d;
 
@@ -2607,7 +2653,7 @@ static bool ed_object_select_pick(bContext *C,
 
   const bool is_obedit = (vc.obedit != nullptr);
   if (object_only) {
-    /* Signal for #view3d_opengl_select to skip edit-mode objects. */
+    /* Signal for #view3d_gpu_select to skip edit-mode objects. */
     vc.obedit = nullptr;
   }
 
@@ -2617,6 +2663,7 @@ static bool ed_object_select_pick(bContext *C,
     int hits;
     bool do_nearest;
     bool has_bones;
+    bool has_sub_object;
   } *gpu = nullptr;
 
   /* First handle menu selection, early exit if a menu opens
@@ -2629,17 +2676,21 @@ static bool ed_object_select_pick(bContext *C,
     gpu = MEM_new<GPUData>(__func__);
     gpu->do_nearest = false;
     gpu->has_bones = false;
+    gpu->has_sub_object = false;
 
     /* If objects have pose-mode set, the bones are in the same selection buffer. */
-    const eV3DSelectObjectFilter select_filter = ((object_only == false) ?
-                                                      ED_view3d_select_filter_from_mode(scene,
-                                                                                        vc.obact) :
-                                                      VIEW3D_SELECT_FILTER_NOP);
+    const eV3DSelectObjectFilter select_filter =
+        ((object_only == false) ? ED_view3d_select_filter_from_mode(scene, v3d, vc.obact) :
+                                  VIEW3D_SELECT_FILTER_NOP);
     gpu->hits = mixed_bones_object_selectbuffer_extended(
         &vc, &gpu->buffer, mval, select_filter, true, enumerate, &gpu->do_nearest);
     gpu->has_bones = (object_only && gpu->hits > 0) ?
                          false :
                          selectbuffer_has_bones(gpu->buffer.storage.as_span().slice(0, gpu->hits));
+    gpu->has_sub_object = (object_only && gpu->hits > 0) ?
+                              false :
+                              selectbuffer_has_sub_object(
+                                  gpu->buffer.storage.as_span().slice(0, gpu->hits));
   }
 
   /* First handle menu selection, early exit when a menu was opened.
@@ -2653,8 +2704,8 @@ static bool ed_object_select_pick(bContext *C,
     }
     else {
       if (gpu->hits != 0) {
-        const blender::Span<GPUSelectResult> hit_results = gpu->buffer.storage.as_span().slice(
-            0, gpu->hits);
+        const Span<GPUSelectResult> hit_results = gpu->buffer.storage.as_span().slice(0,
+                                                                                      gpu->hits);
         if (gpu->has_bones && bone_mouse_select_menu(C, hit_results, false, params)) {
           has_menu = true;
         }
@@ -2667,7 +2718,7 @@ static bool ed_object_select_pick(bContext *C,
     /* Let the menu handle any further actions. */
     if (has_menu) {
       if (gpu != nullptr) {
-        MEM_freeN(gpu);
+        MEM_delete(gpu);
       }
       return false;
     }
@@ -2676,18 +2727,17 @@ static bool ed_object_select_pick(bContext *C,
   /* No menu, continue with selection. */
 
   ViewLayer *view_layer = vc.view_layer;
-  BKE_view_layer_synced_ensure(scene, view_layer);
+  BKE_view_layer_synced_ensure(*vc.bmain, scene, view_layer);
   /* Don't set when the context has no active object (hidden), see: #60807. */
   const Base *oldbasact = vc.obact ? BKE_view_layer_active_base_get(view_layer) : nullptr;
   /* Always start list from `basact` when cycling the selection. */
   Base *startbase = (oldbasact && oldbasact->next) ?
                         oldbasact->next :
-                        static_cast<Base *>(BKE_view_layer_object_bases_get(view_layer)->first);
+                        BKE_view_layer_object_bases_get(view_layer)->first();
 
   /* The next object's base to make active. */
   Base *basact = nullptr;
-  const eObjectMode object_mode = oldbasact ? static_cast<eObjectMode>(oldbasact->object->mode) :
-                                              OB_MODE_OBJECT;
+  const eObjectMode object_mode = oldbasact ? oldbasact->object->mode : OB_MODE_OBJECT;
   /* For the most part this is equivalent to `(object_mode & OB_MODE_POSE) != 0`
    * however this logic should also run with weight-paint + pose selection.
    * Without this, selection in weight-paint mode can de-select armatures which isn't useful,
@@ -2700,7 +2750,7 @@ static bool ed_object_select_pick(bContext *C,
 
   /* Split `changed` into data-types so their associated updates can be properly performed.
    * This is also needed as multiple changes may happen at once.
-   * Selecting a pose-bone or track can also select the object for e.g. */
+   * Selecting a pose-bone or track can also select the object for example */
   bool changed_object = false;
   bool changed_pose = false;
   bool changed_track = false;
@@ -2747,41 +2797,49 @@ static bool ed_object_select_pick(bContext *C,
     /* See comment for `has_pose_old`, the same rationale applies here. */
     const bool has_pose_new = (basact &&
                                BKE_object_pose_armature_get_with_wpaint_check(basact->object));
+    /* Select camera-tracks. */
+    if ((gpu->hits > 0) && gpu->has_sub_object && basact && (basact->object->type == OB_CAMERA)) {
+      MovieClip *clip = BKE_object_movieclip_get(scene, basact->object, false);
+      if (clip != nullptr) {
+        if (ed_object_select_pick_camera_track(
+                C, scene, basact, clip, gpu->buffer, gpu->hits, params))
+        {
+          ed::object::base_select(basact, ed::object::BA_SELECT);
+          /* Don't set `handled` here as the object activation may be necessary. */
+          changed_object = true;
 
-    /* Select pose-bones or camera-tracks. */
-    if (((gpu->hits > 0) && gpu->has_bones) ||
-        /* Special case, even when there are no hits, pose logic may de-select all bones. */
-        ((gpu->hits == 0) && has_pose_old))
-    {
-
-      if (basact && (gpu->has_bones && (basact->object->type == OB_CAMERA))) {
-        MovieClip *clip = BKE_object_movieclip_get(scene, basact->object, false);
-        if (clip != nullptr) {
-          if (ed_object_select_pick_camera_track(
-                  C, scene, basact, clip, gpu->buffer, gpu->hits, params))
-          {
-            blender::ed::object::base_select(basact, blender::ed::object::BA_SELECT);
-            /* Don't set `handled` here as the object activation may be necessary. */
-            changed_object = true;
-
-            changed_track = true;
-          }
-          else {
-            /* Fallback to regular object selection if no new bundles were selected,
-             * allows to select object parented to reconstruction object. */
-            basact = mouse_select_eval_buffer(
-                &vc, gpu->buffer, gpu->hits, gpu->do_nearest, false, false, nullptr);
-          }
+          changed_track = true;
+        }
+        else {
+          /* Fallback to regular object selection if no new bundles were selected,
+           * allows to select object parented to reconstruction object. */
+          basact = mouse_select_eval_buffer(
+              &vc, gpu->buffer, gpu->hits, gpu->do_nearest, false, false, nullptr);
         }
       }
-      else if (ED_armature_pose_select_pick_with_buffer(scene,
-                                                        view_layer,
-                                                        v3d,
-                                                        basact ? basact : (Base *)oldbasact,
-                                                        gpu->buffer.storage.data(),
-                                                        gpu->hits,
-                                                        params,
-                                                        gpu->do_nearest))
+      /* Prevent track selecting to pass on to object selecting. */
+      if (basact == oldbasact) {
+        handled = true;
+      }
+    }
+    /* Select pose-bones. */
+    else if (((gpu->hits > 0) && gpu->has_bones) ||
+             /* Special case, even when there are no hits, pose logic may de-select all bones. */
+             ((gpu->hits == 0) && has_pose_old))
+    {
+      /* Regarding the `basact` null checks.
+       * While it's unlikely there are GPU hits *without* `basact` being found,
+       * it's possible looking up the selection index fails, see: #143161. */
+      if ((basact || oldbasact) &&
+          ED_armature_pose_select_pick_with_buffer(*vc.bmain,
+                                                   scene,
+                                                   view_layer,
+                                                   v3d,
+                                                   basact ? basact : const_cast<Base *>(oldbasact),
+                                                   gpu->buffer.storage.data(),
+                                                   gpu->hits,
+                                                   params,
+                                                   gpu->do_nearest))
       {
 
         changed_pose = true;
@@ -2796,7 +2854,7 @@ static bool ed_object_select_pick(bContext *C,
           /* By convention the armature-object is selected when in pose-mode.
            * While leaving it unselected will work, leaving pose-mode would leave the object
            * active + unselected which isn't ideal when performing other actions on the object. */
-          blender::ed::object::base_select(basact, blender::ed::object::BA_SELECT);
+          ed::object::base_select(basact, ed::object::BA_SELECT);
           changed_object = true;
 
           WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, basact->object);
@@ -2810,7 +2868,7 @@ static bool ed_object_select_pick(bContext *C,
                * Selection causes this to be considered the 'active' pose in weight-paint mode.
                * Eventually this limitation may be removed.
                * For now, de-select all other pose objects deforming this mesh. */
-              ED_armature_pose_select_in_wpaint_mode(scene, view_layer, basact);
+              ED_armature_pose_select_in_wpaint_mode(*bmain, scene, view_layer, basact);
 
               handled = true;
             }
@@ -2834,7 +2892,7 @@ static bool ed_object_select_pick(bContext *C,
           }
         }
       }
-      /* Prevent bone/track selecting to pass on to object selecting. */
+      /* Prevent bone selecting to pass on to object selecting. */
       if (basact == oldbasact) {
         handled = true;
       }
@@ -2850,7 +2908,7 @@ static bool ed_object_select_pick(bContext *C,
         if (basact && !BKE_object_is_mode_compat(basact->object, object_mode)) {
           if (object_mode == OB_MODE_OBJECT) {
             Main *bmain = vc.bmain;
-            blender::ed::object::mode_generic_exit(bmain, vc.depsgraph, scene, basact->object);
+            ed::object::mode_generic_exit(bmain, vc.depsgraph, scene, basact->object);
           }
           if (!BKE_object_is_mode_compat(basact->object, object_mode)) {
             basact = nullptr;
@@ -2890,8 +2948,8 @@ static bool ed_object_select_pick(bContext *C,
   else if (basact && vc.obedit) {
     /* Only do the select (use for setting vertex parents & hooks).
      * In edit-mode do not activate. */
-    object_deselect_all_except(scene, view_layer, basact);
-    blender::ed::object::base_select(basact, blender::ed::object::BA_SELECT);
+    object_deselect_all_except(*vc.bmain, scene, view_layer, basact);
+    ed::object::base_select(basact, ed::object::BA_SELECT);
 
     changed_object = true;
   }
@@ -2912,17 +2970,17 @@ static bool ed_object_select_pick(bContext *C,
      *   so it makes sense to disable pass-through logic in this case.
      *
      * See: #115181 for details. */
-    const bool select_passthrough = params->select_passthrough && (changed_object_mode == false);
+    const bool select_passthrough = params.select_passthrough && (changed_object_mode == false);
 
     bool found = (basact != nullptr) && BASE_SELECTABLE(v3d, basact);
-    if (params->sel_op == SEL_OP_SET) {
+    if (params.sel_op == SEL_OP_SET) {
       if ((found && select_passthrough) && (basact->flag & BASE_SELECTED)) {
         found = false;
       }
-      else if (found || params->deselect_all) {
+      else if (found || params.deselect_all) {
         /* Deselect everything. */
         /* `basact` may be nullptr. */
-        if (object_deselect_all_except(scene, view_layer, basact)) {
+        if (object_deselect_all_except(*vc.bmain, scene, view_layer, basact)) {
           changed_object = true;
         }
       }
@@ -2931,30 +2989,30 @@ static bool ed_object_select_pick(bContext *C,
     if (found) {
       use_activate_selected_base |= (oldbasact != basact) && (is_obedit == false);
 
-      switch (params->sel_op) {
+      switch (params.sel_op) {
         case SEL_OP_ADD: {
-          blender::ed::object::base_select(basact, blender::ed::object::BA_SELECT);
+          ed::object::base_select(basact, ed::object::BA_SELECT);
           break;
         }
         case SEL_OP_SUB: {
-          blender::ed::object::base_select(basact, blender::ed::object::BA_DESELECT);
+          ed::object::base_select(basact, ed::object::BA_DESELECT);
           break;
         }
         case SEL_OP_XOR: {
           if (basact->flag & BASE_SELECTED) {
             /* Keep selected if the base is to be activated. */
             if (use_activate_selected_base == false) {
-              blender::ed::object::base_select(basact, blender::ed::object::BA_DESELECT);
+              ed::object::base_select(basact, ed::object::BA_DESELECT);
             }
           }
           else {
-            blender::ed::object::base_select(basact, blender::ed::object::BA_SELECT);
+            ed::object::base_select(basact, ed::object::BA_SELECT);
           }
           break;
         }
         case SEL_OP_SET: {
           /* Deselect has already been performed. */
-          blender::ed::object::base_select(basact, blender::ed::object::BA_SELECT);
+          ed::object::base_select(basact, ed::object::BA_SELECT);
           break;
         }
         case SEL_OP_AND: {
@@ -2971,7 +3029,7 @@ static bool ed_object_select_pick(bContext *C,
    * the object from the pose-bone selected is also activated. */
   if (use_activate_selected_base && (basact != nullptr)) {
     changed_object = true;
-    blender::ed::object::base_activate(C, basact); /* adds notifier */
+    ed::object::base_activate(C, basact); /* adds notifier */
     if ((scene->toolsettings->object_flag & SCE_OBJECT_MODE_LOCK) == 0) {
       WM_toolsystem_update_from_context_view3d(C);
     }
@@ -2989,7 +3047,7 @@ static bool ed_object_select_pick(bContext *C,
   }
 
   if (gpu != nullptr) {
-    MEM_freeN(gpu);
+    MEM_delete(gpu);
   }
 
   return (changed_object || changed_pose || changed_track);
@@ -3003,35 +3061,35 @@ static bool ed_object_select_pick(bContext *C,
  */
 static bool ed_wpaint_vertex_select_pick(bContext *C,
                                          const int mval[2],
-                                         const SelectPick_Params *params,
+                                         const SelectPick_Params &params,
                                          Object *obact)
 {
-  using namespace blender;
   View3D *v3d = CTX_wm_view3d(C);
   const bool use_zbuf = !XRAY_ENABLED(v3d);
 
-  Mesh *mesh = static_cast<Mesh *>(obact->data); /* already checked for nullptr */
+  Mesh *mesh = id_cast<Mesh *>(obact->data); /* already checked for nullptr */
   uint index = 0;
   bool changed = false;
 
   bool found = ED_mesh_pick_vert(C, obact, mval, ED_MESH_PICK_DEFAULT_VERT_DIST, use_zbuf, &index);
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::AttributeWriter<bool> select_vert = attributes.lookup_or_add_for_write<bool>(
+  bke::AttributeWriter<bool> select_vert = attributes.ensure_for_write<bool>(
       ".select_vert", bke::AttrDomain::Point);
 
-  if (params->sel_op == SEL_OP_SET) {
-    if ((found && params->select_passthrough) && select_vert.varray[index]) {
+  if (params.sel_op == SEL_OP_SET) {
+    if ((found && params.select_passthrough) && select_vert.varray[index]) {
       found = false;
     }
-    else if (found || params->deselect_all) {
+    else if (found || params.deselect_all) {
       /* Deselect everything. */
-      changed |= paintface_deselect_all_visible(C, obact, SEL_DESELECT, false);
+      changed |= paintface_deselect_all_visible(
+          *CTX_data_ensure_evaluated_depsgraph(C), obact, SEL_DESELECT, false);
     }
   }
 
   if (found) {
-    switch (params->sel_op) {
+    switch (params.sel_op) {
       case SEL_OP_ADD: {
         select_vert.varray.set(index, true);
         break;
@@ -3074,15 +3132,112 @@ static bool ed_wpaint_vertex_select_pick(bContext *C,
   }
 
   if (changed) {
-    paintvert_tag_select_update(C, obact);
+    paintvert_tag_select_update(obact);
   }
 
   return changed || found;
 }
 
+struct ClosestPointCloud {
+  PointCloud *pointcloud = nullptr;
+  ed::pointcloud::FindClosestData elem;
+};
+
+/**
+ * Cursor selection for all point cloud objects in edit mode.
+ *
+ * \returns true if the selection changed.
+ */
+static bool pointcloud_select_pick(bContext &C, const int2 mval, const SelectPick_Params &params)
+{
+  using namespace blender::ed;
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  /* Setup view context for argument to callbacks. */
+  const ViewContext vc = ED_view3d_viewcontext_init(&C, depsgraph);
+
+  const Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode_unique_data(
+      *vc.bmain, vc.scene, vc.view_layer, vc.v3d);
+
+  const ClosestPointCloud closest = threading::parallel_reduce(
+      bases.index_range(),
+      1L,
+      ClosestPointCloud(),
+      [&](const IndexRange range, const ClosestPointCloud &init) {
+        ClosestPointCloud new_closest = init;
+        for (Base *base : bases.as_span().slice(range)) {
+          Object &object = *base->object;
+          PointCloud &pointcloud = *id_cast<PointCloud *>(object.data);
+          const float4x4 projection = ED_view3d_ob_project_mat_get(vc.rv3d, &object);
+
+          std::optional<pointcloud::FindClosestData> new_closest_elem =
+              pointcloud::find_closest_point_to_screen_co(*vc.region,
+                                                          pointcloud.positions(),
+                                                          projection,
+                                                          IndexMask(pointcloud.totpoint),
+                                                          float2(mval),
+                                                          ED_view3d_select_dist_px(),
+                                                          new_closest.elem);
+          if (new_closest_elem) {
+            new_closest.elem = *new_closest_elem;
+            new_closest.pointcloud = &pointcloud;
+          }
+        }
+        return new_closest;
+      },
+      [](const ClosestPointCloud &a, const ClosestPointCloud &b) {
+        return (a.elem.distance_sq < b.elem.distance_sq) ? a : b;
+      });
+
+  Array<bool> changed(bases.size(), false);
+  if (params.deselect_all || params.sel_op == SEL_OP_SET) {
+    threading::parallel_for(bases.index_range(), 1L, [&](const IndexRange range) {
+      for (const int i : range) {
+        PointCloud &pointcloud = *id_cast<PointCloud *>(bases[i]->object->data);
+        if (!pointcloud::has_anything_selected(pointcloud)) {
+          continue;
+        }
+
+        bke::GSpanAttributeWriter selection = pointcloud::ensure_selection_attribute(
+            pointcloud, bke::AttrType::Bool);
+        pointcloud::fill_selection_false(selection.span, IndexMask(pointcloud.totpoint));
+        selection.finish();
+
+        changed[i] = true;
+      }
+    });
+
+    for (const int i : bases.index_range()) {
+      if (changed[i]) {
+        PointCloud &pointcloud = *id_cast<PointCloud *>(bases[i]->object->data);
+        /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a
+         * generic attribute for now. */
+        DEG_id_tag_update(&pointcloud.id, ID_RECALC_GEOMETRY);
+        WM_event_add_notifier(&C, NC_GEOM | ND_DATA, &pointcloud);
+      }
+    }
+  }
+
+  if (!closest.pointcloud) {
+    return changed.as_span().contains(true);
+  }
+
+  bke::GSpanAttributeWriter selection = pointcloud::ensure_selection_attribute(
+      *closest.pointcloud, bke::AttrType::Bool);
+  curves::apply_selection_operation_at_index(selection.span, closest.elem.index, params.sel_op);
+  selection.finish();
+
+  /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a
+   * generic attribute for now. */
+  DEG_id_tag_update(&closest.pointcloud->id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(&C, NC_GEOM | ND_DATA, closest.pointcloud);
+
+  return true;
+}
+
 struct ClosestCurveDataBlock {
+  StringRef selection_attribute_name;
   Curves *curves_id = nullptr;
-  blender::ed::curves::FindClosestData elem = {};
+  ed::curves::FindClosestData elem;
 };
 
 /**
@@ -3092,15 +3247,14 @@ struct ClosestCurveDataBlock {
  */
 static bool ed_curves_select_pick(bContext &C, const int mval[2], const SelectPick_Params &params)
 {
-  using namespace blender;
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
   /* Setup view context for argument to callbacks. */
   const ViewContext vc = ED_view3d_viewcontext_init(&C, depsgraph);
 
   const Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode_unique_data(
-      vc.scene, vc.view_layer, vc.v3d);
+      *vc.bmain, vc.scene, vc.view_layer, vc.v3d);
 
-  Curves &active_curves_id = *static_cast<Curves *>(vc.obedit->data);
+  Curves &active_curves_id = *id_cast<Curves *>(vc.obedit->data);
   const bke::AttrDomain selection_domain = bke::AttrDomain(active_curves_id.selection_domain);
 
   const ClosestCurveDataBlock closest = threading::parallel_reduce(
@@ -3111,64 +3265,104 @@ static bool ed_curves_select_pick(bContext &C, const int mval[2], const SelectPi
         ClosestCurveDataBlock new_closest = init;
         for (Base *base : bases.as_span().slice(range)) {
           Object &curves_ob = *base->object;
-          Curves &curves_id = *static_cast<Curves *>(curves_ob.data);
+          Curves &curves_id = *id_cast<Curves *>(curves_ob.data);
           bke::crazyspace::GeometryDeformation deformation =
-              bke::crazyspace::get_evaluated_curves_deformation(*vc.depsgraph, *vc.obedit);
+              bke::crazyspace::get_evaluated_curves_deformation(*vc.depsgraph, curves_ob);
           const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
           const float4x4 projection = ED_view3d_ob_project_mat_get(vc.rv3d, &curves_ob);
-          const IndexRange elements(curves.attributes().domain_size(selection_domain));
-          std::optional<ed::curves::FindClosestData> new_closest_elem =
-              ed::curves::closest_elem_find_screen_space(vc,
-                                                         curves.points_by_curve(),
-                                                         deformation.positions,
-                                                         projection,
-                                                         elements,
-                                                         selection_domain,
-                                                         mval,
-                                                         new_closest.elem);
-          if (new_closest_elem) {
-            new_closest.elem = *new_closest_elem;
-            new_closest.curves_id = &curves_id;
+          const IndexMask elements(curves.attributes().domain_size(selection_domain));
+          const auto range_consumer =
+              [&](IndexRange range, Span<float3> positions, StringRef selection_attribute_name) {
+                IndexMask mask = elements.slice_content(range);
+
+                std::optional<ed::curves::FindClosestData> new_closest_elem =
+                    ed::curves::closest_elem_find_screen_space(vc,
+                                                               curves.points_by_curve(),
+                                                               positions,
+                                                               curves.cyclic(),
+                                                               projection,
+                                                               mask,
+                                                               selection_domain,
+                                                               mval,
+                                                               new_closest.elem);
+                if (new_closest_elem) {
+                  new_closest.selection_attribute_name = selection_attribute_name;
+                  new_closest.elem = *new_closest_elem;
+                  new_closest.curves_id = &curves_id;
+                }
+              };
+
+          if (selection_domain == bke::AttrDomain::Point) {
+            ed::curves::foreach_selectable_point_range(
+                curves,
+                deformation,
+                eHandleDisplay(vc.v3d->overlay.handle_display),
+                range_consumer);
           }
+          else if (selection_domain == bke::AttrDomain::Curve) {
+            ed::curves::foreach_selectable_curve_range(
+                curves, deformation, eHandleDisplay::CURVE_HANDLE_NONE, range_consumer);
+          };
         }
         return new_closest;
       },
       [](const ClosestCurveDataBlock &a, const ClosestCurveDataBlock &b) {
-        return (a.elem.distance < b.elem.distance) ? a : b;
+        return (a.elem.distance_sq < b.elem.distance_sq) ? a : b;
       });
 
-  std::atomic<bool> deselected = false;
+  Array<bool> changed(bases.size(), false);
   if (params.deselect_all || params.sel_op == SEL_OP_SET) {
     threading::parallel_for(bases.index_range(), 1L, [&](const IndexRange range) {
-      for (Base *base : bases.as_span().slice(range)) {
-        Curves &curves_id = *static_cast<Curves *>(base->object->data);
+      for (const int i : range) {
+        Curves &curves_id = *id_cast<Curves *>(bases[i]->object->data);
         bke::CurvesGeometry &curves = curves_id.geometry.wrap();
-        if (!ed::curves::has_anything_selected(curves)) {
+        if (!ed::curves::has_anything_selected(curves, selection_domain)) {
           continue;
         }
-        bke::GSpanAttributeWriter selection = ed::curves::ensure_selection_attribute(
-            curves, selection_domain, CD_PROP_BOOL);
-        ed::curves::fill_selection_false(selection.span);
-        selection.finish();
 
-        deselected = true;
+        ed::curves::foreach_selection_attribute_writer(
+            curves, selection_domain, [](bke::GSpanAttributeWriter &selection) {
+              ed::curves::fill_selection_false(selection.span);
+            });
+
+        changed[i] = true;
+      }
+    });
+
+    for (const int i : bases.index_range()) {
+      if (changed[i]) {
+        Curves &curves_id = *id_cast<Curves *>(bases[i]->object->data);
         /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a
          * generic attribute for now. */
         DEG_id_tag_update(&curves_id.id, ID_RECALC_GEOMETRY);
         WM_event_add_notifier(&C, NC_GEOM | ND_DATA, &curves_id);
       }
-    });
+    }
   }
 
   if (!closest.curves_id) {
-    return deselected;
+    return changed.as_span().contains(true);
   }
 
-  bke::GSpanAttributeWriter selection = ed::curves::ensure_selection_attribute(
-      closest.curves_id->geometry.wrap(), selection_domain, CD_PROP_BOOL);
-  ed::curves::apply_selection_operation_at_index(
-      selection.span, closest.elem.index, params.sel_op);
-  selection.finish();
+  if (selection_domain == bke::AttrDomain::Point) {
+    bke::GSpanAttributeWriter selection = ed::curves::ensure_selection_attribute(
+        closest.curves_id->geometry.wrap(),
+        bke::AttrDomain::Point,
+        bke::AttrType::Bool,
+        closest.selection_attribute_name);
+    ed::curves::apply_selection_operation_at_index(
+        selection.span, closest.elem.index, params.sel_op);
+    selection.finish();
+  }
+  else if (selection_domain == bke::AttrDomain::Curve) {
+    ed::curves::foreach_selection_attribute_writer(
+        closest.curves_id->geometry.wrap(),
+        bke::AttrDomain::Curve,
+        [&](bke::GSpanAttributeWriter &selection) {
+          ed::curves::apply_selection_operation_at_index(
+              selection.span, closest.elem.index, params.sel_op);
+        });
+  }
 
   /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a
    * generic attribute for now. */
@@ -3179,8 +3373,10 @@ static bool ed_curves_select_pick(bContext &C, const int mval[2], const SelectPi
 }
 
 struct ClosestGreasePencilDrawing {
-  blender::bke::greasepencil::Drawing *drawing = nullptr;
-  blender::ed::curves::FindClosestData elem = {};
+  StringRef selection_attribute_name;
+  int info_index = -1;
+  bke::greasepencil::Drawing *drawing = nullptr;
+  ed::curves::FindClosestData elem;
 };
 
 /**
@@ -3192,20 +3388,20 @@ static bool ed_grease_pencil_select_pick(bContext *C,
                                          const int mval[2],
                                          const SelectPick_Params &params)
 {
-  using namespace blender;
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   /* Setup view context for argument to callbacks. */
   const ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
+  Object *object = (vc.obedit ? vc.obedit : vc.obact);
 
   /* Collect editable drawings. */
-  const Object *ob_eval = DEG_get_evaluated_object(vc.depsgraph, const_cast<Object *>(vc.obedit));
-  GreasePencil &grease_pencil = *static_cast<GreasePencil *>(vc.obedit->data);
+  const Object *ob_eval = DEG_get_evaluated(vc.depsgraph, object);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
   const Vector<ed::greasepencil::MutableDrawingInfo> drawings =
       ed::greasepencil::retrieve_editable_drawings(*vc.scene, grease_pencil);
 
   /* Get selection domain from tool settings. */
   const bke::AttrDomain selection_domain = ED_grease_pencil_selection_domain_get(
-      vc.scene->toolsettings);
+      vc.scene->toolsettings, object);
 
   const ClosestGreasePencilDrawing closest = threading::parallel_reduce(
       drawings.index_range(),
@@ -3215,39 +3411,72 @@ static bool ed_grease_pencil_select_pick(bContext *C,
         ClosestGreasePencilDrawing new_closest = init;
         for (const int i : range) {
           ed::greasepencil::MutableDrawingInfo info = drawings[i];
-          const bke::greasepencil::Layer &layer = *grease_pencil.layers()[info.layer_index];
+          const bke::greasepencil::Layer &layer = grease_pencil.layer(info.layer_index);
           /* Get deformation by modifiers. */
           bke::crazyspace::GeometryDeformation deformation =
               bke::crazyspace::get_evaluated_grease_pencil_drawing_deformation(
-                  ob_eval, *vc.obedit, info.layer_index, info.frame_number);
+                  ob_eval, *object, info.drawing);
 
           IndexMaskMemory memory;
           const IndexMask elements = ed::greasepencil::retrieve_editable_elements(
-              *vc.obedit, info.drawing, selection_domain, memory);
+              *object, info, selection_domain, memory);
           if (elements.is_empty()) {
             continue;
           }
+          const IndexMask visible_handle_elements =
+              ed::greasepencil::retrieve_visible_bezier_handle_elements(
+                  *object,
+                  info.drawing,
+                  info.layer_index,
+                  selection_domain,
+                  vc.v3d->overlay.handle_display,
+                  memory);
+          const bke::CurvesGeometry &curves = info.drawing.strokes();
           const float4x4 layer_to_world = layer.to_world_space(*ob_eval);
           const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(vc.rv3d,
                                                                               layer_to_world);
-          std::optional<ed::curves::FindClosestData> new_closest_elem =
-              ed::curves::closest_elem_find_screen_space(vc,
-                                                         info.drawing.strokes().points_by_curve(),
-                                                         deformation.positions,
-                                                         projection,
-                                                         elements,
-                                                         selection_domain,
-                                                         mval,
-                                                         new_closest.elem);
-          if (new_closest_elem) {
-            new_closest.elem = *new_closest_elem;
-            new_closest.drawing = &info.drawing;
+          const auto range_consumer = [&](const IndexRange range,
+                                          const Span<float3> positions,
+                                          const StringRef selection_attribute_name) {
+            const IndexMask mask = ((selection_attribute_name == ".selection") ?
+                                        elements :
+                                        visible_handle_elements)
+                                       .slice_content(range);
+
+            std::optional<ed::curves::FindClosestData> new_closest_elem =
+                ed::curves::closest_elem_find_screen_space(vc,
+                                                           curves.points_by_curve(),
+                                                           positions,
+                                                           curves.cyclic(),
+                                                           projection,
+                                                           mask,
+                                                           selection_domain,
+                                                           mval,
+                                                           new_closest.elem);
+            if (new_closest_elem) {
+              new_closest.selection_attribute_name = selection_attribute_name;
+              new_closest.elem = *new_closest_elem;
+              new_closest.info_index = i;
+              new_closest.drawing = &info.drawing;
+            }
+          };
+
+          if (selection_domain == bke::AttrDomain::Point) {
+            ed::curves::foreach_selectable_point_range(
+                curves,
+                deformation,
+                eHandleDisplay(vc.v3d->overlay.handle_display),
+                range_consumer);
           }
+          else if (selection_domain == bke::AttrDomain::Curve) {
+            ed::curves::foreach_selectable_curve_range(
+                curves, deformation, eHandleDisplay::CURVE_HANDLE_NONE, range_consumer);
+          };
         }
         return new_closest;
       },
       [](const ClosestGreasePencilDrawing &a, const ClosestGreasePencilDrawing &b) {
-        return (a.elem.distance < b.elem.distance) ? a : b;
+        return (a.elem.distance_sq < b.elem.distance_sq) ? a : b;
       });
 
   std::atomic<bool> deselected = false;
@@ -3257,18 +3486,19 @@ static bool ed_grease_pencil_select_pick(bContext *C,
         ed::greasepencil::MutableDrawingInfo info = drawings[i];
         IndexMaskMemory memory;
         const IndexMask elements = ed::greasepencil::retrieve_editable_elements(
-            *vc.obedit, info.drawing, selection_domain, memory);
+            *object, info, selection_domain, memory);
         if (elements.is_empty()) {
           continue;
         }
         bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
-        if (!ed::curves::has_anything_selected(curves, elements)) {
+        if (!ed::curves::has_anything_selected(curves, selection_domain, elements)) {
           continue;
         }
-        bke::GSpanAttributeWriter selection = ed::curves::ensure_selection_attribute(
-            curves, selection_domain, CD_PROP_BOOL);
-        ed::curves::fill_selection_false(selection.span, elements);
-        selection.finish();
+
+        ed::curves::foreach_selection_attribute_writer(
+            curves, selection_domain, [](bke::GSpanAttributeWriter &selection) {
+              ed::curves::fill_selection_false(selection.span);
+            });
 
         deselected = true;
       }
@@ -3285,11 +3515,22 @@ static bool ed_grease_pencil_select_pick(bContext *C,
     return deselected;
   }
 
-  bke::GSpanAttributeWriter selection = ed::curves::ensure_selection_attribute(
-      closest.drawing->strokes_for_write(), selection_domain, CD_PROP_BOOL);
-  ed::curves::apply_selection_operation_at_index(
-      selection.span, closest.elem.index, params.sel_op);
-  selection.finish();
+  const IndexMask selection_mask = IndexRange::from_single(closest.elem.index);
+
+  ed::greasepencil::selection_update(&vc,
+                                     params.sel_op,
+                                     [&](const ed::greasepencil::MutableDrawingInfo &info,
+                                         const IndexMask & /*universe*/,
+                                         StringRef attribute_name,
+                                         IndexMaskMemory & /*memory*/) -> IndexMask {
+                                       /* Selection update mask is already known, but only applies
+                                        * to a specific drawing. */
+                                       if (&info.drawing == closest.drawing &&
+                                           attribute_name == closest.selection_attribute_name) {
+                                         return selection_mask;
+                                       }
+                                       return {};
+                                     });
 
   /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a
    * generic attribute for now. */
@@ -3299,28 +3540,16 @@ static bool ed_grease_pencil_select_pick(bContext *C,
   return true;
 }
 
-static int view3d_select_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus view3d_select_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_scene(C);
   Object *obedit = CTX_data_edit_object(C);
   Object *obact = CTX_data_active_object(C);
 
-  if (obact && obact->type == OB_GPENCIL_LEGACY && GPENCIL_ANY_MODE((bGPdata *)obact->data) &&
-      (BKE_object_pose_armature_get_with_wpaint_check(obact) == nullptr))
-  {
-    /* Prevent acting on Grease Pencil (when not in object mode -- or not in weight-paint + pose
-     * selection), it implements its own selection operator in other modes. We might still fall
-     * trough to here (because that operator uses OPERATOR_PASS_THROUGH to make tweak work) but if
-     * we don't stop here code below assumes we are in object mode it might falsely toggle object
-     * selection. Alternatively, this could be put in the poll function instead. */
-    return OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED;
-  }
-
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   const ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
 
-  SelectPick_Params params{};
-  ED_select_pick_params_from_operator(op->ptr, &params);
+  const SelectPick_Params params = ED_select_pick_params_from_operator(op->ptr);
 
   bool center = RNA_boolean_get(op->ptr, "center");
   bool enumerate = RNA_boolean_get(op->ptr, "enumerate");
@@ -3350,7 +3579,7 @@ static int view3d_select_exec(bContext *C, wmOperator *op)
 
   if (obedit && enumerate) {
     /* Enumerate makes no sense in edit-mode unless also explicitly picking objects or bones.
-     * Pass the event through so the event may be handled by loop-select for e.g. see: #100204.
+     * Pass the event through so the event may be handled by loop-select for example. See: #100204.
      */
     if (obedit->type != OB_ARMATURE) {
       return OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED;
@@ -3359,12 +3588,12 @@ static int view3d_select_exec(bContext *C, wmOperator *op)
 
   RNA_int_get_array(op->ptr, "location", mval);
 
-  view3d_operator_needs_opengl(C);
+  view3d_operator_needs_gpu(C);
   BKE_object_update_select_id(CTX_data_main(C));
 
   if (obedit && object_only == false) {
     if (obedit->type == OB_MESH) {
-      changed = EDBM_select_pick(C, mval, &params);
+      changed = EDBM_select_pick(C, mval, params);
     }
     else if (obedit->type == OB_ARMATURE) {
       if (enumerate) {
@@ -3372,23 +3601,26 @@ static int view3d_select_exec(bContext *C, wmOperator *op)
         const int hits = mixed_bones_object_selectbuffer(
             &vc, &buffer, mval, VIEW3D_SELECT_FILTER_NOP, false, true, false);
         changed = bone_mouse_select_menu(
-            C, buffer.storage.as_span().take_front(hits), true, &params);
+            C, buffer.storage.as_span().take_front(hits), true, params);
       }
       if (!changed) {
-        changed = ED_armature_edit_select_pick(C, mval, &params);
+        changed = ED_armature_edit_select_pick(C, mval, params);
       }
     }
     else if (obedit->type == OB_LATTICE) {
-      changed = ED_lattice_select_pick(C, mval, &params);
+      changed = ED_lattice_select_pick(C, mval, params);
     }
     else if (ELEM(obedit->type, OB_CURVES_LEGACY, OB_SURF)) {
-      changed = ED_curve_editnurb_select_pick(C, mval, ED_view3d_select_dist_px(), &params);
+      changed = ED_curve_editnurb_select_pick(C, mval, ED_view3d_select_dist_px(), params);
     }
     else if (obedit->type == OB_MBALL) {
-      changed = ED_mball_select_pick(C, mval, &params);
+      changed = ED_mball_select_pick(C, mval, params);
     }
     else if (obedit->type == OB_FONT) {
-      changed = ED_curve_editfont_select_pick(C, mval, &params);
+      changed = ED_curve_editfont_select_pick(C, mval, params);
+    }
+    else if (obedit->type == OB_POINTCLOUD) {
+      changed = pointcloud_select_pick(*C, mval, params);
     }
     else if (obedit->type == OB_CURVES) {
       changed = ed_curves_select_pick(*C, mval, params);
@@ -3398,16 +3630,19 @@ static int view3d_select_exec(bContext *C, wmOperator *op)
     }
   }
   else if (obact && obact->mode & OB_MODE_PARTICLE_EDIT) {
-    changed = PE_mouse_particles(C, mval, &params);
+    changed = PE_mouse_particles(C, mval, params);
   }
   else if (obact && BKE_paint_select_face_test(obact)) {
-    changed = paintface_mouse_select(C, mval, &params, obact);
+    changed = paintface_mouse_select(C, *depsgraph, mval, params, obact);
   }
   else if (BKE_paint_select_vert_test(obact)) {
-    changed = ed_wpaint_vertex_select_pick(C, mval, &params, obact);
+    changed = ed_wpaint_vertex_select_pick(C, mval, params, obact);
+  }
+  else if (BKE_paint_select_grease_pencil_test(obact)) {
+    changed = ed_grease_pencil_select_pick(C, mval, params);
   }
   else {
-    changed = ed_object_select_pick(C, mval, &params, center, enumerate, object_only);
+    changed = ed_object_select_pick(C, mval, params, center, enumerate, object_only);
   }
 
   /* Pass-through flag may be cleared, see #WM_operator_flag_only_pass_through_on_press. */
@@ -3422,11 +3657,11 @@ static int view3d_select_exec(bContext *C, wmOperator *op)
   return OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED;
 }
 
-static int view3d_select_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus view3d_select_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   RNA_int_set_array(op->ptr, "location", event->mval);
 
-  const int retval = view3d_select_exec(C, op);
+  const wmOperatorStatus retval = view3d_select_exec(C, op);
 
   return WM_operator_flag_only_pass_through_on_press(retval, event);
 }
@@ -3440,7 +3675,7 @@ void VIEW3D_OT_select(wmOperatorType *ot)
   ot->description = "Select and activate item(s)";
   ot->idname = "VIEW3D_OT_select";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = view3d_select_invoke;
   ot->exec = view3d_select_exec;
   ot->poll = ED_operator_view3d_active;
@@ -3496,6 +3731,10 @@ struct BoxSelectUserData {
   eSelectOp sel_op;
   eBezTriple_Flag select_flag;
 
+  /** Only for edit-mesh selection. */
+  BMesh *bm = nullptr;
+  UVSyncSelectFromMesh *uv_selctx;
+
   /* runtime */
   bool is_done;
   bool is_changed;
@@ -3514,7 +3753,7 @@ static void view3d_userdata_boxselect_init(BoxSelectUserData *r_data,
 
   r_data->sel_op = sel_op;
   /* SELECT by default, but can be changed if needed (only few cases use and respect this). */
-  r_data->select_flag = (eBezTriple_Flag)SELECT;
+  r_data->select_flag = BEZT_FLAG_SELECT;
 
   /* runtime */
   r_data->is_done = false;
@@ -3530,16 +3769,16 @@ bool edge_inside_circle(const float cent[2],
   return (dist_squared_to_line_segment_v2(cent, screen_co_a, screen_co_b) < radius_squared);
 }
 
-struct BoxSelectUserData_ForMeshVert {
+struct BoxSelectUserData_ForMeshObjectVert {
   BoxSelectUserData box_data;
-  blender::MutableSpan<bool> select_vert;
+  MutableSpan<bool> select_vert;
 };
 static void do_paintvert_box_select__doSelectVert(void *user_data,
                                                   const float screen_co[2],
                                                   int index)
 {
-  BoxSelectUserData_ForMeshVert *mesh_data = static_cast<BoxSelectUserData_ForMeshVert *>(
-      user_data);
+  BoxSelectUserData_ForMeshObjectVert *mesh_data =
+      static_cast<BoxSelectUserData_ForMeshObjectVert *>(user_data);
   BoxSelectUserData *data = &mesh_data->box_data;
   const bool is_select = mesh_data->select_vert[index];
   const bool is_inside = BLI_rctf_isect_pt_v(data->rect_fl, screen_co);
@@ -3554,10 +3793,9 @@ static bool do_paintvert_box_select(const ViewContext *vc,
                                     const rcti *rect,
                                     const eSelectOp sel_op)
 {
-  using namespace blender;
   const bool use_zbuf = !XRAY_ENABLED(vc->v3d);
 
-  Mesh *mesh = static_cast<Mesh *>(vc->obact->data);
+  Mesh *mesh = id_cast<Mesh *>(vc->obact->data);
   if ((mesh == nullptr) || (mesh->verts_num == 0)) {
     return false;
   }
@@ -3584,10 +3822,10 @@ static bool do_paintvert_box_select(const ViewContext *vc,
   }
   else {
     bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-    bke::SpanAttributeWriter<bool> select_vert = attributes.lookup_or_add_for_write_span<bool>(
+    bke::SpanAttributeWriter<bool> select_vert = attributes.ensure_for_write_span<bool>(
         ".select_vert", bke::AttrDomain::Point);
 
-    BoxSelectUserData_ForMeshVert data;
+    BoxSelectUserData_ForMeshObjectVert data;
     data.select_vert = select_vert.span;
 
     view3d_userdata_boxselect_init(&data.box_data, vc, rect, sel_op);
@@ -3605,7 +3843,7 @@ static bool do_paintvert_box_select(const ViewContext *vc,
       BKE_mesh_mselect_validate(mesh);
     }
     paintvert_flush_flags(vc->obact);
-    paintvert_tag_select_update(vc->C, vc->obact);
+    paintvert_tag_select_update(vc->obact);
   }
   return changed;
 }
@@ -3625,7 +3863,7 @@ static bool do_paintface_box_select(const ViewContext *vc,
 
   bool changed = false;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    changed |= paintface_deselect_all_visible(vc->C, vc->obact, SEL_DESELECT, false);
+    changed |= paintface_deselect_all_visible(*vc->depsgraph, vc->obact, SEL_DESELECT, false);
   }
 
   if (BLI_rcti_is_empty(rect)) {
@@ -3645,7 +3883,7 @@ static bool do_paintface_box_select(const ViewContext *vc,
   }
 
   if (changed) {
-    paintface_flush_flags(vc->C, vc->obact, true, false);
+    paintface_flush_flags(*vc->depsgraph, vc->obact, true, false);
   }
   return changed;
 }
@@ -3681,7 +3919,7 @@ static void do_nurbs_box_select__doSelect(void *user_data,
       bezt->f1 = bezt->f3 = bezt->f2;
     }
     else {
-      uint8_t *flag_p = (&bezt->f1) + beztindex;
+      eBezTriple_Flag *flag_p = (&bezt->f1) + beztindex;
       const bool is_select = *flag_p & SELECT;
       const int sel_op_result = ED_select_op_action_deselected(data->sel_op, is_select, is_inside);
       if (sel_op_result != -1) {
@@ -3698,8 +3936,8 @@ static bool do_nurbs_box_select(const ViewContext *vc, const rcti *rect, const e
 
   view3d_userdata_boxselect_init(&data, vc, rect, sel_op);
 
-  Curve *curve = (Curve *)vc->obedit->data;
-  ListBase *nurbs = BKE_curve_editNurbs_get(curve);
+  Curve *curve = id_cast<Curve *>(vc->obedit->data);
+  ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(curve);
 
   /* For deselect all, items to be selected are tagged with temp flag. Clear that first. */
   if (deselect_all) {
@@ -3712,7 +3950,8 @@ static bool do_nurbs_box_select(const ViewContext *vc, const rcti *rect, const e
 
   /* Deselect items that were not added to selection (indicated by temp flag). */
   if (deselect_all) {
-    data.is_changed |= BKE_nurbList_flag_set_from_flag(nurbs, BEZT_FLAG_TEMP_TAG, SELECT);
+    data.is_changed |= BKE_nurbList_flag_set_from_flag(
+        nurbs, BEZT_FLAG_TEMP_TAG, BEZT_FLAG_SELECT);
   }
 
   BKE_curve_nurb_vert_active_validate(curve);
@@ -3758,7 +3997,11 @@ static void do_mesh_box_select__doSelectVert(void *user_data,
   const bool is_inside = BLI_rctf_isect_pt_v(data->rect_fl, screen_co);
   const int sel_op_result = ED_select_op_action_deselected(data->sel_op, is_select, is_inside);
   if (sel_op_result != -1) {
-    BM_vert_select_set(data->vc->em->bm, eve, sel_op_result);
+    BM_vert_select_set(data->bm, eve, sel_op_result);
+    if (data->uv_selctx) {
+      data->uv_selctx->vert_select_set(eve, sel_op_result);
+    }
+
     data->is_changed = true;
   }
 }
@@ -3790,7 +4033,11 @@ static void do_mesh_box_select__doSelectEdge_pass0(void *user_data,
                           edge_fully_inside_rect(data->rect_fl, screen_co_a, screen_co_b));
   const int sel_op_result = ED_select_op_action_deselected(data->sel_op, is_select, is_inside);
   if (sel_op_result != -1) {
-    BM_edge_select_set(data->vc->em->bm, eed, sel_op_result);
+    BM_edge_select_set(data->bm, eed, sel_op_result);
+    if (data->uv_selctx) {
+      data->uv_selctx->edge_select_set(eed, sel_op_result);
+    }
+
     data->is_done = true;
     data->is_changed = true;
   }
@@ -3817,7 +4064,11 @@ static void do_mesh_box_select__doSelectEdge_pass1(void *user_data,
   const bool is_inside = (is_visible && edge_inside_rect(data->rect_fl, screen_co_a, screen_co_b));
   const int sel_op_result = ED_select_op_action_deselected(data->sel_op, is_select, is_inside);
   if (sel_op_result != -1) {
-    BM_edge_select_set(data->vc->em->bm, eed, sel_op_result);
+    BM_edge_select_set(data->bm, eed, sel_op_result);
+    if (data->uv_selctx) {
+      data->uv_selctx->edge_select_set(eed, sel_op_result);
+    }
+
     data->is_changed = true;
   }
 }
@@ -3831,26 +4082,36 @@ static void do_mesh_box_select__doSelectFace(void *user_data,
   const bool is_inside = BLI_rctf_isect_pt_v(data->rect_fl, screen_co);
   const int sel_op_result = ED_select_op_action_deselected(data->sel_op, is_select, is_inside);
   if (sel_op_result != -1) {
-    BM_face_select_set(data->vc->em->bm, efa, sel_op_result);
+    BM_face_select_set(data->bm, efa, sel_op_result);
+    if (data->uv_selctx) {
+      data->uv_selctx->face_select_set(efa, sel_op_result);
+    }
+
     data->is_changed = true;
   }
 }
-static bool do_mesh_box_select(const ViewContext *vc,
-                               wmGenericUserData *wm_userdata,
-                               const rcti *rect,
-                               const eSelectOp sel_op)
+static bool do_mesh_box_select_bmesh(const ViewContext *vc,
+                                     wmGenericUserData *wm_userdata,
+                                     const rcti *rect,
+                                     const eSelectOp sel_op,
+                                     BMesh *bm)
 {
   BoxSelectUserData data;
   ToolSettings *ts = vc->scene->toolsettings;
 
   view3d_userdata_boxselect_init(&data, vc, rect, sel_op);
+  data.bm = bm;
 
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    if (vc->em->bm->totvertsel) {
-      EDBM_flag_disable_all(vc->em, BM_ELEM_SELECT);
+    if (bm->totvertsel) {
+      EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
       data.is_changed = true;
     }
   }
+
+  std::unique_ptr<UVSyncSelectFromMesh> uv_selctx = UVSyncSelectFromMesh::create_if_needed(*ts,
+                                                                                           *bm);
+  data.uv_selctx = uv_selctx.get();
 
   /* for non zbuf projections, don't change the GL state */
   ED_view3d_init_mats_rv3d(vc->obedit, vc->rv3d);
@@ -3872,7 +4133,7 @@ static bool do_mesh_box_select(const ViewContext *vc,
   if (ts->selectmode & SCE_SELECT_VERTEX) {
     if (use_zbuf) {
       data.is_changed |= edbm_backbuf_check_and_select_verts(
-          esel, vc->depsgraph, vc->obedit, vc->em, sel_op);
+          esel, vc->depsgraph, vc->obedit, bm, data.uv_selctx, sel_op);
     }
     else {
       mesh_foreachScreenVert(
@@ -3889,7 +4150,7 @@ static bool do_mesh_box_select(const ViewContext *vc,
                                         0;
 
     const eV3DProjTest clip_flag = V3D_PROJ_TEST_CLIP_NEAR |
-                                   (use_zbuf ? (eV3DProjTest)0 : V3D_PROJ_TEST_CLIP_BB);
+                                   (use_zbuf ? eV3DProjTest(0) : V3D_PROJ_TEST_CLIP_BB);
     /* Fully inside. */
     mesh_foreachScreenEdge_clip_bb_segment(
         vc, do_mesh_box_select__doSelectEdge_pass0, &cb_data, clip_flag);
@@ -3906,7 +4167,7 @@ static bool do_mesh_box_select(const ViewContext *vc,
   if (ts->selectmode & SCE_SELECT_FACE) {
     if (use_zbuf) {
       data.is_changed |= edbm_backbuf_check_and_select_faces(
-          esel, vc->depsgraph, vc->obedit, vc->em, sel_op);
+          esel, vc->depsgraph, vc->obedit, bm, data.uv_selctx, sel_op);
     }
     else {
       mesh_foreachScreenFace(
@@ -3915,15 +4176,29 @@ static bool do_mesh_box_select(const ViewContext *vc,
   }
 
   if (data.is_changed) {
-    EDBM_selectmode_flush(vc->em);
+    EDBM_selectmode_flush(bm, vc->em->selectmode);
   }
+
+  if (data.uv_selctx) {
+    data.uv_selctx->apply();
+  }
+
   return data.is_changed;
+}
+
+static bool do_mesh_box_select(const ViewContext *vc,
+                               wmGenericUserData *wm_userdata,
+                               const rcti *rect,
+                               const eSelectOp sel_op)
+{
+  BMesh *bm = BKE_editmesh_bmesh_ensure(vc->obedit);
+  return do_mesh_box_select_bmesh(vc, wm_userdata, rect, sel_op, bm);
 }
 
 static bool do_meta_box_select(const ViewContext *vc, const rcti *rect, const eSelectOp sel_op)
 {
   Object *ob = vc->obedit;
-  MetaBall *mb = (MetaBall *)ob->data;
+  MetaBall *mb = id_cast<MetaBall *>(ob->data);
   MetaElem *ml;
   int a;
   bool changed = false;
@@ -3931,41 +4206,40 @@ static bool do_meta_box_select(const ViewContext *vc, const rcti *rect, const eS
   GPUSelectBuffer buffer;
   int hits;
 
-  hits = view3d_opengl_select(vc, &buffer, rect, VIEW3D_SELECT_ALL, VIEW3D_SELECT_FILTER_NOP);
+  hits = view3d_gpu_select(
+      vc, &buffer, rect, VIEW3D_SELECT_ALL, VIEW3D_SELECT_FILTER_NOP, eV3DSelectShape::BOX);
 
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
     changed |= BKE_mball_deselect_all(mb);
   }
 
   int metaelem_id = 0;
-  for (ml = static_cast<MetaElem *>(mb->editelems->first); ml;
-       ml = ml->next, metaelem_id += 0x10000)
-  {
+  for (ml = mb->editelems->first(); ml; ml = ml->next, metaelem_id += 0x10000) {
     bool is_inside_radius = false;
     bool is_inside_stiff = false;
 
     for (a = 0; a < hits; a++) {
-      const int hitresult = buffer.storage[a].id;
+      const int select_id = buffer.storage[a].id;
 
-      if (hitresult == -1) {
+      if (select_id == -1) {
         continue;
       }
 
-      const uint hit_object = hitresult & 0xFFFF;
+      const uint hit_object = select_id & 0xFFFF;
       if (vc->obedit->runtime->select_id != hit_object) {
         continue;
       }
 
-      if (metaelem_id != (hitresult & 0xFFFF0000 & ~MBALLSEL_ANY)) {
+      if (metaelem_id != (select_id & 0xFFFF0000 & ~MBALLSEL_ANY)) {
         continue;
       }
 
-      if (hitresult & MBALLSEL_RADIUS) {
+      if (select_id & MBALLSEL_RADIUS) {
         is_inside_radius = true;
         break;
       }
 
-      if (hitresult & MBALLSEL_STIFF) {
+      if (select_id & MBALLSEL_STIFF) {
         is_inside_stiff = true;
         break;
       }
@@ -3983,7 +4257,7 @@ static bool do_meta_box_select(const ViewContext *vc, const rcti *rect, const eS
 
     const int sel_op_result = ED_select_op_action_deselected(sel_op, is_select, is_inside);
     if (sel_op_result != -1) {
-      SET_FLAG_FROM_TEST(ml->flag, sel_op_result, SELECT);
+      SET_FLAG_FROM_TEST(ml->flag, sel_op_result, MB_SELECT);
     }
     changed |= (flag_prev != ml->flag);
   }
@@ -3999,10 +4273,11 @@ static bool do_armature_box_select(const ViewContext *vc, const rcti *rect, cons
   GPUSelectBuffer buffer;
   int hits;
 
-  hits = view3d_opengl_select(vc, &buffer, rect, VIEW3D_SELECT_ALL, VIEW3D_SELECT_FILTER_NOP);
+  hits = view3d_gpu_select(
+      vc, &buffer, rect, VIEW3D_SELECT_ALL, VIEW3D_SELECT_FILTER_NOP, eV3DSelectShape::BOX);
 
   Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode_unique_data(
-      vc->scene, vc->view_layer, vc->v3d);
+      *vc->bmain, vc->scene, vc->view_layer, vc->v3d);
 
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
     changed |= ED_armature_edit_deselect_all_visible_multi_ex(bases);
@@ -4010,32 +4285,33 @@ static bool do_armature_box_select(const ViewContext *vc, const rcti *rect, cons
 
   for (Base *base : bases) {
     Object *obedit = base->object;
-    obedit->id.tag &= ~LIB_TAG_DOIT;
+    obedit->id.tag &= ~ID_TAG_DOIT;
 
-    bArmature *arm = static_cast<bArmature *>(obedit->data);
+    bArmature *arm = id_cast<bArmature *>(obedit->data);
     ED_armature_ebone_listbase_temp_clear(arm->edbo);
   }
 
   /* first we only check points inside the border */
   for (a = 0; a < hits; a++) {
-    const int select_id = buffer.storage[a].id;
-    if (select_id != -1) {
-      if ((select_id & 0xFFFF0000) == 0) {
-        continue;
-      }
+    GPUSelectResult &hit_result = buffer.storage[a];
+    if (!ED_armature_selectresult_is_bone(hit_result)) {
+      continue;
+    }
 
+    const int select_id = hit_result.id;
+    if (select_id != -1) {
       EditBone *ebone;
       Base *base_edit = ED_armature_base_and_ebone_from_select_buffer(bases, select_id, &ebone);
       ebone->temp.i |= select_id & BONESEL_ANY;
-      base_edit->object->id.tag |= LIB_TAG_DOIT;
+      base_edit->object->id.tag |= ID_TAG_DOIT;
     }
   }
 
   for (Base *base : bases) {
     Object *obedit = base->object;
-    if (obedit->id.tag & LIB_TAG_DOIT) {
-      obedit->id.tag &= ~LIB_TAG_DOIT;
-      changed |= ED_armature_edit_select_op_from_tagged(static_cast<bArmature *>(obedit->data),
+    if (obedit->id.tag & ID_TAG_DOIT) {
+      obedit->id.tag &= ~ID_TAG_DOIT;
+      changed |= ED_armature_edit_select_op_from_tagged(id_cast<bArmature *>(obedit->data),
                                                         sel_op);
     }
   }
@@ -4047,15 +4323,12 @@ static bool do_armature_box_select(const ViewContext *vc, const rcti *rect, cons
  * Compare result of 'GPU_select': 'GPUSelectResult',
  * needed for when we need to align with object draw-order.
  */
-static int opengl_bone_select_buffer_cmp(const void *sel_a_p, const void *sel_b_p)
+static int gpu_bone_select_buffer_cmp(const void *sel_a_p, const void *sel_b_p)
 {
-  uint sel_a = ((GPUSelectResult *)sel_a_p)->id;
-  uint sel_b = ((GPUSelectResult *)sel_b_p)->id;
-
-#ifdef __BIG_ENDIAN__
-  BLI_endian_switch_uint32(&sel_a);
-  BLI_endian_switch_uint32(&sel_b);
-#endif
+  /* NOTE: this is endianness-sensitive.
+   * GPUSelectResult values are always expected to be little-endian. */
+  uint sel_a = (static_cast<GPUSelectResult *>(const_cast<void *>(sel_a_p)))->id;
+  uint sel_b = (static_cast<GPUSelectResult *>(const_cast<void *>(sel_b_p)))->id;
 
   if (sel_a < sel_b) {
     return -1;
@@ -4066,6 +4339,12 @@ static int opengl_bone_select_buffer_cmp(const void *sel_a_p, const void *sel_b_
   return 0;
 }
 
+static void object_select_tag_updates(bContext &C, Scene &scene)
+{
+  DEG_id_tag_update(&scene.id, ID_RECALC_SELECT);
+  WM_event_add_notifier(&C, NC_SCENE | ND_OB_SELECT, &scene);
+}
+
 static bool do_object_box_select(bContext *C,
                                  const ViewContext *vc,
                                  const rcti *rect,
@@ -4074,69 +4353,133 @@ static bool do_object_box_select(bContext *C,
   View3D *v3d = vc->v3d;
 
   GPUSelectBuffer buffer;
-  const eV3DSelectObjectFilter select_filter = ED_view3d_select_filter_from_mode(vc->scene,
-                                                                                 vc->obact);
-  const int hits = view3d_opengl_select(vc, &buffer, rect, VIEW3D_SELECT_ALL, select_filter);
-  BKE_view_layer_synced_ensure(vc->scene, vc->view_layer);
-  LISTBASE_FOREACH (Base *, base, BKE_view_layer_object_bases_get(vc->view_layer)) {
-    base->object->id.tag &= ~LIB_TAG_DOIT;
+  const eV3DSelectObjectFilter select_filter = ED_view3d_select_filter_from_mode(
+      vc->scene, v3d, vc->obact);
+  const int hits = view3d_gpu_select(
+      vc, &buffer, rect, VIEW3D_SELECT_ALL, select_filter, eV3DSelectShape::BOX);
+  BKE_view_layer_synced_ensure(*vc->bmain, vc->scene, vc->view_layer);
+  for (Base &base : *BKE_view_layer_object_bases_get(vc->view_layer)) {
+    base.object->id.tag &= ~ID_TAG_DOIT;
   }
-
-  blender::Vector<Base *> bases;
 
   bool changed = false;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    changed |= object_deselect_all_visible(vc->scene, vc->view_layer, vc->v3d);
+    changed |= object_deselect_all_visible(*vc->bmain, vc->scene, vc->view_layer, vc->v3d);
   }
 
-  ListBase *object_bases = BKE_view_layer_object_bases_get(vc->view_layer);
+  ListBaseT<Base> *object_bases = BKE_view_layer_object_bases_get(vc->view_layer);
   if ((hits == -1) && !SEL_OP_USE_OUTSIDE(sel_op)) {
-    goto finally;
+    if (changed) {
+      object_select_tag_updates(*C, *vc->scene);
+      return true;
+    }
   }
 
-  LISTBASE_FOREACH (Base *, base, object_bases) {
-    if (BASE_SELECTABLE(v3d, base)) {
-      if ((base->object->runtime->select_id & 0x0000FFFF) != 0) {
-        bases.append(base);
+  Map<uint32_t, Base *> base_by_object_select_id;
+  for (Base &base : *object_bases) {
+    if (BASE_SELECTABLE(v3d, &base)) {
+      const uint32_t select_id = base.object->runtime->select_id;
+      if ((select_id & 0x0000FFFF) != 0) {
+        const uint hit_object = select_id & 0xFFFF;
+        base_by_object_select_id.add(hit_object, &base);
       }
     }
   }
 
   /* The draw order doesn't always match the order we populate the engine, see: #51695. */
-  qsort(buffer.storage.data(), hits, sizeof(GPUSelectResult), opengl_bone_select_buffer_cmp);
+  qsort(buffer.storage.data(), hits, sizeof(GPUSelectResult), gpu_bone_select_buffer_cmp);
 
+  Set<Base *> bases_inside;
   for (const GPUSelectResult *buf_iter = buffer.storage.data(), *buf_end = buf_iter + hits;
        buf_iter < buf_end;
        buf_iter++)
   {
-    bPoseChannel *pchan_dummy;
-    Base *base = ED_armature_base_and_pchan_from_select_buffer(bases, buf_iter->id, &pchan_dummy);
-    if (base != nullptr) {
-      base->object->id.tag |= LIB_TAG_DOIT;
+    const uint32_t select_id = buf_iter->id;
+    const uint32_t hit_object = select_id & 0xFFFF;
+    if (Base *base = base_by_object_select_id.lookup_default(hit_object, nullptr)) {
+      bases_inside.add(base);
     }
   }
 
-  for (Base *base = static_cast<Base *>(object_bases->first); base && hits; base = base->next) {
+  for (Base *base = object_bases->first(); base && hits; base = base->next) {
     if (BASE_SELECTABLE(v3d, base)) {
       const bool is_select = base->flag & BASE_SELECTED;
-      const bool is_inside = base->object->id.tag & LIB_TAG_DOIT;
+      const bool is_inside = bases_inside.contains(base);
       const int sel_op_result = ED_select_op_action_deselected(sel_op, is_select, is_inside);
       if (sel_op_result != -1) {
-        blender::ed::object::base_select(base,
-                                         sel_op_result ? blender::ed::object::BA_SELECT :
-                                                         blender::ed::object::BA_DESELECT);
+        ed::object::base_select(base,
+                                sel_op_result ? ed::object::BA_SELECT : ed::object::BA_DESELECT);
         changed = true;
       }
     }
   }
 
-finally:
-
   if (changed) {
-    DEG_id_tag_update(&vc->scene->id, ID_RECALC_SELECT);
-    WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, vc->scene);
+    object_select_tag_updates(*C, *vc->scene);
   }
   return changed;
+}
+
+/*
+ * NOTE(@theeth): Regarding the logic use here.
+ * The buffer and #ListBaseT have the same relative order, which makes the selection
+ * very simple. Loop through both data sets at the same time, if the color
+ * is the same as the object, we have a hit and can move to the next color
+ * and object pair, if not, just move to the next object,
+ * keeping the same color until we have a hit. */
+static void process_pose_bone_hits(GPUSelectBuffer &buffer,
+                                   const int hits,
+                                   const Span<Base *> bases)
+{
+  if (hits <= 0) {
+    /* No need to loop if there's no hit. */
+    return;
+  }
+
+  /* The draw order doesn't always match the order we populate the engine, see: #51695. */
+  qsort(buffer.storage.data(), hits, sizeof(GPUSelectResult), gpu_bone_select_buffer_cmp);
+
+  for (const GPUSelectResult *buf_iter = buffer.storage.data(), *buf_end = buf_iter + hits;
+       buf_iter < buf_end;
+       buf_iter++)
+  {
+    if (!ED_armature_selectresult_is_bone(*buf_iter)) {
+      continue;
+    }
+
+    bPoseChannel *pose_bone;
+    Base *base = ED_armature_base_and_pchan_from_select_buffer(bases, buf_iter->id, &pose_bone);
+
+    if (base == nullptr) {
+      continue;
+    }
+
+    /* Loop over contiguous bone hits for 'base'. */
+    for (; buf_iter != buf_end; buf_iter++) {
+      /* should never fail */
+      if (pose_bone != nullptr) {
+        base->object->id.tag |= ID_TAG_DOIT;
+        pose_bone->runtime.flag |= POSE_RUNTIME_IN_SELECTION_AREA;
+      }
+
+      /* Select the next bone if we're not switching bases. */
+      if (buf_iter + 1 != buf_end) {
+        const GPUSelectResult *col_next = buf_iter + 1;
+        if ((base->object->runtime->select_id & 0x0000FFFF) != (col_next->id & 0x0000FFFF)) {
+          break;
+        }
+        if (base->object->pose != nullptr) {
+          const uint hit_bone = (col_next->id & ~BONESEL_ANY) >> 16;
+          bPoseChannel *next = static_cast<bPoseChannel *>(
+              BLI_findlink(&base->object->pose->chanbase, hit_bone));
+          pose_bone = next;
+        }
+        else {
+          pose_bone = nullptr;
+        }
+      }
+    }
+  }
 }
 
 static bool do_pose_box_select(bContext *C,
@@ -4144,65 +4487,15 @@ static bool do_pose_box_select(bContext *C,
                                const rcti *rect,
                                const eSelectOp sel_op)
 {
-  blender::Vector<Base *> bases = do_pose_tag_select_op_prepare(vc);
+  Vector<Base *> bases = do_pose_tag_select_op_prepare(vc);
 
   /* Selection buffer has bones potentially too. */
   GPUSelectBuffer buffer;
-  const eV3DSelectObjectFilter select_filter = ED_view3d_select_filter_from_mode(vc->scene,
-                                                                                 vc->obact);
-  const int hits = view3d_opengl_select(vc, &buffer, rect, VIEW3D_SELECT_ALL, select_filter);
-  /*
-   * NOTE(@theeth): Regarding the logic use here.
-   * The buffer and #ListBase have the same relative order, which makes the selection
-   * very simple. Loop through both data sets at the same time, if the color
-   * is the same as the object, we have a hit and can move to the next color
-   * and object pair, if not, just move to the next object,
-   * keeping the same color until we have a hit. */
-
-  if (hits > 0) {
-    /* no need to loop if there's no hit */
-
-    /* The draw order doesn't always match the order we populate the engine, see: #51695. */
-    qsort(buffer.storage.data(), hits, sizeof(GPUSelectResult), opengl_bone_select_buffer_cmp);
-
-    for (const GPUSelectResult *buf_iter = buffer.storage.data(), *buf_end = buf_iter + hits;
-         buf_iter < buf_end;
-         buf_iter++)
-    {
-      Bone *bone;
-      Base *base = ED_armature_base_and_bone_from_select_buffer(bases, buf_iter->id, &bone);
-
-      if (base == nullptr) {
-        continue;
-      }
-
-      /* Loop over contiguous bone hits for 'base'. */
-      for (; buf_iter != buf_end; buf_iter++) {
-        /* should never fail */
-        if (bone != nullptr) {
-          base->object->id.tag |= LIB_TAG_DOIT;
-          bone->flag |= BONE_DONE;
-        }
-
-        /* Select the next bone if we're not switching bases. */
-        if (buf_iter + 1 != buf_end) {
-          const GPUSelectResult *col_next = buf_iter + 1;
-          if ((base->object->runtime->select_id & 0x0000FFFF) != (col_next->id & 0x0000FFFF)) {
-            break;
-          }
-          if (base->object->pose != nullptr) {
-            const uint hit_bone = (col_next->id & ~BONESEL_ANY) >> 16;
-            bPoseChannel *pchan = static_cast<bPoseChannel *>(
-                BLI_findlink(&base->object->pose->chanbase, hit_bone));
-            bone = pchan ? pchan->bone : nullptr;
-          }
-          else {
-            bone = nullptr;
-          }
-        }
-      }
-    }
-  }
+  const eV3DSelectObjectFilter select_filter = ED_view3d_select_filter_from_mode(
+      vc->scene, vc->v3d, vc->obact);
+  const int hits = view3d_gpu_select(
+      vc, &buffer, rect, VIEW3D_SELECT_ALL, select_filter, eV3DSelectShape::BOX);
+  process_pose_bone_hits(buffer, hits, bases);
 
   const bool changed_multi = do_pose_tag_select_op_exec(bases, sel_op);
   if (changed_multi) {
@@ -4217,72 +4510,95 @@ static bool do_grease_pencil_box_select(const ViewContext *vc,
                                         const rcti *rect,
                                         const eSelectOp sel_op)
 {
-  using namespace blender;
-  Scene *scene = vc->scene;
-  const Object *ob_eval = DEG_get_evaluated_object(vc->depsgraph,
-                                                   const_cast<Object *>(vc->obedit));
-  GreasePencil &grease_pencil = *static_cast<GreasePencil *>(vc->obedit->data);
-
-  /* Get selection domain from tool settings. */
+  Object *object = (vc->obedit ? vc->obedit : vc->obact);
+  const Object *ob_eval = DEG_get_evaluated(vc->depsgraph, object);
+  const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
   const bke::AttrDomain selection_domain = ED_grease_pencil_selection_domain_get(
-      scene->toolsettings);
+      vc->scene->toolsettings, object);
 
-  bool changed = false;
-  const Vector<ed::greasepencil::MutableDrawingInfo> drawings =
-      ed::greasepencil::retrieve_editable_drawings(*scene, grease_pencil);
-  for (const ed::greasepencil::MutableDrawingInfo info : drawings) {
-    const bke::greasepencil::Layer &layer = *grease_pencil.layers()[info.layer_index];
-    bke::crazyspace::GeometryDeformation deformation =
-        bke::crazyspace::get_evaluated_grease_pencil_drawing_deformation(
-            ob_eval, *vc->obedit, info.layer_index, info.frame_number);
-    IndexMaskMemory memory;
-    const IndexMask elements = ed::greasepencil::retrieve_editable_elements(
-        *vc->obedit, info.drawing, selection_domain, memory);
-    if (elements.is_empty()) {
-      continue;
-    }
-    const float4x4 layer_to_world = layer.to_world_space(*ob_eval);
-    const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(vc->rv3d, layer_to_world);
-    changed |= ed::curves::select_box(*vc,
-                                      info.drawing.strokes_for_write(),
-                                      deformation.positions,
-                                      projection,
-                                      elements,
-                                      selection_domain,
-                                      *rect,
-                                      sel_op);
-  }
+  return ed::greasepencil::selection_update(
+      vc,
+      sel_op,
+      [&](const ed::greasepencil::MutableDrawingInfo &info,
+          const IndexMask &mask,
+          const StringRef attribute_name,
+          IndexMaskMemory &memory) {
+        bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+        const bke::greasepencil::Layer &layer = grease_pencil.layer(info.layer_index);
+        const bke::crazyspace::GeometryDeformation deformation =
+            bke::crazyspace::get_evaluated_grease_pencil_drawing_deformation(
+                ob_eval, *object, info.drawing);
+        const IndexMask visible_handle_elements =
+            ed::greasepencil::retrieve_visible_bezier_handle_elements(
+                *object,
+                info.drawing,
+                info.layer_index,
+                selection_domain,
+                vc->v3d->overlay.handle_display,
+                memory);
+        const float4x4 layer_to_world = layer.to_world_space(*ob_eval);
+        const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(vc->rv3d,
+                                                                            layer_to_world);
 
-  if (changed) {
-    DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(vc->C, NC_GEOM | ND_DATA, &grease_pencil);
-  }
-
-  return changed;
+        return ed::curves::select_box_mask(*vc,
+                                           curves,
+                                           deformation,
+                                           projection,
+                                           mask,
+                                           visible_handle_elements,
+                                           selection_domain,
+                                           attribute_name,
+                                           *rect,
+                                           memory);
+      });
 }
 
-static int view3d_box_select_exec(bContext *C, wmOperator *op)
+static bool do_curves_select_box(const ViewContext &vc,
+                                 const Object *object,
+                                 const rcti *rect,
+                                 const eSelectOp sel_op)
 {
-  using namespace blender;
+  Curves &curves_id = *id_cast<Curves *>(object->data);
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
+  bke::crazyspace::GeometryDeformation deformation =
+      bke::crazyspace::get_evaluated_curves_deformation(*vc.depsgraph, *object);
+  const bke::AttrDomain selection_domain = bke::AttrDomain(curves_id.selection_domain);
+  const float4x4 projection = ED_view3d_ob_project_mat_get(vc.rv3d, object);
+  const IndexRange elements(curves.attributes().domain_size(selection_domain));
+
+  return ed::curves::select_box(
+      vc, curves, deformation, projection, elements, elements, selection_domain, *rect, sel_op);
+}
+
+static bool do_curves_sculpt_box_select(const ViewContext &vc,
+                                        const rcti *rect,
+                                        const eSelectOp sel_op)
+{
+  const Object *object = (vc.obedit ? vc.obedit : vc.obact);
+  return do_curves_select_box(vc, object, rect, sel_op);
+}
+
+static wmOperatorStatus view3d_box_select_exec(bContext *C, wmOperator *op)
+{
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   rcti rect;
   bool changed_multi = false;
 
-  wmGenericUserData wm_userdata_buf = {nullptr, nullptr, false};
+  wmGenericUserData wm_userdata_buf;
   wmGenericUserData *wm_userdata = &wm_userdata_buf;
 
-  view3d_operator_needs_opengl(C);
+  view3d_operator_needs_gpu(C);
   BKE_object_update_select_id(CTX_data_main(C));
 
   /* setup view context for argument to callbacks */
   ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
 
-  eSelectOp sel_op = static_cast<eSelectOp>(RNA_enum_get(op->ptr, "mode"));
+  eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   WM_operator_properties_border_to_rcti(op, &rect);
 
   if (vc.obedit) {
     FOREACH_OBJECT_IN_MODE_BEGIN (
-        vc.scene, vc.view_layer, vc.v3d, vc.obedit->type, vc.obedit->mode, ob_iter)
+        vc.bmain, vc.scene, vc.view_layer, vc.v3d, vc.obedit->type, vc.obedit->mode, ob_iter)
     {
       ED_view3d_viewcontext_init_object(&vc, ob_iter);
       bool changed = false;
@@ -4292,7 +4608,7 @@ static int view3d_box_select_exec(bContext *C, wmOperator *op)
           vc.em = BKE_editmesh_from_object(vc.obedit);
           changed = do_mesh_box_select(&vc, wm_userdata, &rect, sel_op);
           if (changed) {
-            DEG_id_tag_update(static_cast<ID *>(vc.obedit->data), ID_RECALC_SELECT);
+            DEG_id_tag_update(vc.obedit->data, ID_RECALC_SELECT);
             WM_event_add_notifier(C, NC_GEOM | ND_SELECT, vc.obedit->data);
           }
           break;
@@ -4300,14 +4616,14 @@ static int view3d_box_select_exec(bContext *C, wmOperator *op)
         case OB_SURF:
           changed = do_nurbs_box_select(&vc, &rect, sel_op);
           if (changed) {
-            DEG_id_tag_update(static_cast<ID *>(vc.obedit->data), ID_RECALC_SELECT);
+            DEG_id_tag_update(vc.obedit->data, ID_RECALC_SELECT);
             WM_event_add_notifier(C, NC_GEOM | ND_SELECT, vc.obedit->data);
           }
           break;
         case OB_MBALL:
           changed = do_meta_box_select(&vc, &rect, sel_op);
           if (changed) {
-            DEG_id_tag_update(static_cast<ID *>(vc.obedit->data), ID_RECALC_SELECT);
+            DEG_id_tag_update(vc.obedit->data, ID_RECALC_SELECT);
             WM_event_add_notifier(C, NC_GEOM | ND_SELECT, vc.obedit->data);
           }
           break;
@@ -4322,30 +4638,26 @@ static int view3d_box_select_exec(bContext *C, wmOperator *op)
         case OB_LATTICE:
           changed = do_lattice_box_select(&vc, &rect, sel_op);
           if (changed) {
-            DEG_id_tag_update(static_cast<ID *>(vc.obedit->data), ID_RECALC_SELECT);
+            DEG_id_tag_update(vc.obedit->data, ID_RECALC_SELECT);
             WM_event_add_notifier(C, NC_GEOM | ND_SELECT, vc.obedit->data);
           }
           break;
         case OB_CURVES: {
-          Curves &curves_id = *static_cast<Curves *>(vc.obedit->data);
-          bke::CurvesGeometry &curves = curves_id.geometry.wrap();
-          bke::crazyspace::GeometryDeformation deformation =
-              bke::crazyspace::get_evaluated_curves_deformation(*vc.depsgraph, *vc.obedit);
-          const bke::AttrDomain selection_domain = bke::AttrDomain(curves_id.selection_domain);
+          changed = do_curves_select_box(vc, vc.obedit, &rect, sel_op);
+          if (changed) {
+            DEG_id_tag_update(vc.obedit->data, ID_RECALC_GEOMETRY);
+            WM_event_add_notifier(C, NC_GEOM | ND_DATA, vc.obedit->data);
+          }
+          break;
+        }
+        case OB_POINTCLOUD: {
+          PointCloud &pointcloud = *id_cast<PointCloud *>(vc.obedit->data);
           const float4x4 projection = ED_view3d_ob_project_mat_get(vc.rv3d, vc.obedit);
-          const IndexRange elements(curves.attributes().domain_size(selection_domain));
-          changed = ed::curves::select_box(vc,
-                                           curves,
-                                           deformation.positions,
-                                           projection,
-                                           elements,
-                                           selection_domain,
-                                           rect,
-                                           sel_op);
+          changed = ed::pointcloud::select_box(pointcloud, *vc.region, projection, rect, sel_op);
           if (changed) {
             /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a
              * generic attribute for now. */
-            DEG_id_tag_update(static_cast<ID *>(vc.obedit->data), ID_RECALC_GEOMETRY);
+            DEG_id_tag_update(vc.obedit->data, ID_RECALC_GEOMETRY);
             WM_event_add_notifier(C, NC_GEOM | ND_DATA, vc.obedit->data);
           }
           break;
@@ -4368,6 +4680,17 @@ static int view3d_box_select_exec(bContext *C, wmOperator *op)
     }
     else if (vc.obact && BKE_paint_select_vert_test(vc.obact)) {
       changed_multi = do_paintvert_box_select(&vc, wm_userdata, &rect, sel_op);
+    }
+    else if (vc.obact && BKE_paint_select_grease_pencil_test(vc.obact)) {
+      changed_multi = do_grease_pencil_box_select(&vc, &rect, sel_op);
+    }
+    else if (vc.obact && (vc.obact->mode & OB_MODE_SCULPT_CURVES) && (vc.obact->type == OB_CURVES))
+    {
+      changed_multi = do_curves_sculpt_box_select(vc, &rect, sel_op);
+      if (changed_multi) {
+        DEG_id_tag_update(vc.obact->data, ID_RECALC_GEOMETRY);
+        WM_event_add_notifier(C, NC_GEOM | ND_DATA, vc.obact->data);
+      }
     }
     else if (vc.obact && vc.obact->mode & OB_MODE_PARTICLE_EDIT) {
       changed_multi = PE_box_select(C, &rect, sel_op);
@@ -4404,7 +4727,7 @@ void VIEW3D_OT_select_box(wmOperatorType *ot)
   ot->description = "Select items using box selection";
   ot->idname = "VIEW3D_OT_select_box";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = WM_gesture_box_invoke;
   ot->exec = view3d_box_select_exec;
   ot->modal = WM_gesture_box_modal;
@@ -4434,6 +4757,10 @@ struct CircleSelectUserData {
   float radius_squared;
   eBezTriple_Flag select_flag;
 
+  /** Only for edit-mesh selection. */
+  BMesh *bm = nullptr;
+  UVSyncSelectFromMesh *uv_selctx = nullptr;
+
   /* runtime */
   bool is_changed;
 };
@@ -4454,7 +4781,7 @@ static void view3d_userdata_circleselect_init(CircleSelectUserData *r_data,
   r_data->radius_squared = rad * rad;
 
   /* SELECT by default, but can be changed if needed (only few cases use and respect this). */
-  r_data->select_flag = (eBezTriple_Flag)SELECT;
+  r_data->select_flag = BEZT_FLAG_SELECT;
 
   /* runtime */
   r_data->is_changed = false;
@@ -4468,7 +4795,11 @@ static void mesh_circle_doSelectVert(void *user_data,
   CircleSelectUserData *data = static_cast<CircleSelectUserData *>(user_data);
 
   if (len_squared_v2v2(data->mval_fl, screen_co) <= data->radius_squared) {
-    BM_vert_select_set(data->vc->em->bm, eve, data->select);
+    BM_vert_select_set(data->bm, eve, data->select);
+    if (data->uv_selctx) {
+      data->uv_selctx->vert_select_set(eve, data->select);
+    }
+
     data->is_changed = true;
   }
 }
@@ -4481,7 +4812,11 @@ static void mesh_circle_doSelectEdge(void *user_data,
   CircleSelectUserData *data = static_cast<CircleSelectUserData *>(user_data);
 
   if (edge_inside_circle(data->mval_fl, data->radius, screen_co_a, screen_co_b)) {
-    BM_edge_select_set(data->vc->em->bm, eed, data->select);
+    BM_edge_select_set(data->bm, eed, data->select);
+    if (data->uv_selctx) {
+      data->uv_selctx->edge_select_set(eed, data->select);
+    }
+
     data->is_changed = true;
   }
 }
@@ -4493,36 +4828,46 @@ static void mesh_circle_doSelectFace(void *user_data,
   CircleSelectUserData *data = static_cast<CircleSelectUserData *>(user_data);
 
   if (len_squared_v2v2(data->mval_fl, screen_co) <= data->radius_squared) {
-    BM_face_select_set(data->vc->em->bm, efa, data->select);
+    BM_face_select_set(data->bm, efa, data->select);
+    if (data->uv_selctx) {
+      data->uv_selctx->face_select_set(efa, data->select);
+    }
+
     data->is_changed = true;
   }
 }
 
-static bool mesh_circle_select(const ViewContext *vc,
-                               wmGenericUserData *wm_userdata,
-                               eSelectOp sel_op,
-                               const int mval[2],
-                               float rad)
+static bool mesh_circle_select_bmesh(const ViewContext *vc,
+                                     wmGenericUserData *wm_userdata,
+                                     eSelectOp sel_op,
+                                     const int mval[2],
+                                     float rad,
+                                     BMesh *bm)
 {
   ToolSettings *ts = vc->scene->toolsettings;
   CircleSelectUserData data;
-  BLI_assert(vc->em == BKE_editmesh_from_object(vc->obedit));
 
   bool changed = false;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    if (vc->em->bm->totvertsel) {
-      EDBM_flag_disable_all(vc->em, BM_ELEM_SELECT);
-      vc->em->bm->totvertsel = 0;
-      vc->em->bm->totedgesel = 0;
-      vc->em->bm->totfacesel = 0;
+    if (bm->totvertsel) {
+      EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
+      bm->totvertsel = 0;
+      bm->totedgesel = 0;
+      bm->totfacesel = 0;
       changed = true;
     }
   }
+
+  std::unique_ptr<UVSyncSelectFromMesh> uv_selctx = UVSyncSelectFromMesh::create_if_needed(*ts,
+                                                                                           *bm);
+  data.uv_selctx = uv_selctx.get();
+
   const bool select = (sel_op != SEL_OP_SUB);
 
   ED_view3d_init_mats_rv3d(vc->obedit, vc->rv3d); /* for foreach's screen/vert projection */
 
   view3d_userdata_circleselect_init(&data, vc, select, mval, rad);
+  data.bm = bm;
 
   const bool use_zbuf = !XRAY_FLAG_ENABLED(vc->v3d);
 
@@ -4544,7 +4889,7 @@ static bool mesh_circle_select(const ViewContext *vc,
     if (use_zbuf) {
       if (esel->select_bitmap != nullptr) {
         changed |= edbm_backbuf_check_and_select_verts(
-            esel, vc->depsgraph, vc->obedit, vc->em, select ? SEL_OP_ADD : SEL_OP_SUB);
+            esel, vc->depsgraph, vc->obedit, bm, data.uv_selctx, select ? SEL_OP_ADD : SEL_OP_SUB);
       }
     }
     else {
@@ -4556,7 +4901,7 @@ static bool mesh_circle_select(const ViewContext *vc,
     if (use_zbuf) {
       if (esel->select_bitmap != nullptr) {
         changed |= edbm_backbuf_check_and_select_edges(
-            esel, vc->depsgraph, vc->obedit, vc->em, select ? SEL_OP_ADD : SEL_OP_SUB);
+            esel, vc->depsgraph, vc->obedit, bm, data.uv_selctx, select ? SEL_OP_ADD : SEL_OP_SUB);
       }
     }
     else {
@@ -4572,7 +4917,7 @@ static bool mesh_circle_select(const ViewContext *vc,
     if (use_zbuf) {
       if (esel->select_bitmap != nullptr) {
         changed |= edbm_backbuf_check_and_select_faces(
-            esel, vc->depsgraph, vc->obedit, vc->em, select ? SEL_OP_ADD : SEL_OP_SUB);
+            esel, vc->depsgraph, vc->obedit, bm, data.uv_selctx, select ? SEL_OP_ADD : SEL_OP_SUB);
       }
     }
     else {
@@ -4583,10 +4928,25 @@ static bool mesh_circle_select(const ViewContext *vc,
   changed |= data.is_changed;
 
   if (changed) {
-    BM_mesh_select_mode_flush_ex(
-        vc->em->bm, vc->em->selectmode, BM_SELECT_LEN_FLUSH_RECALC_NOTHING);
+    BM_mesh_select_mode_flush_ex(bm, vc->em->selectmode, BMSelectFlushFlag::None);
   }
+
+  if (data.uv_selctx) {
+    data.uv_selctx->apply();
+  }
+
   return changed;
+}
+
+static bool mesh_circle_select(const ViewContext *vc,
+                               wmGenericUserData *wm_userdata,
+                               const eSelectOp sel_op,
+                               const int mval[2],
+                               const float rad)
+{
+  BLI_assert(vc->em == BKE_editmesh_from_object(vc->obedit));
+  BMesh *bm = BKE_editmesh_bmesh_ensure(vc->obedit);
+  return mesh_circle_select_bmesh(vc, wm_userdata, sel_op, mval, rad, bm);
 }
 
 static bool paint_facesel_circle_select(const ViewContext *vc,
@@ -4597,12 +4957,12 @@ static bool paint_facesel_circle_select(const ViewContext *vc,
 {
   BLI_assert(ELEM(sel_op, SEL_OP_SET, SEL_OP_ADD, SEL_OP_SUB));
   Object *ob = vc->obact;
-  Mesh *mesh = static_cast<Mesh *>(ob->data);
+  Mesh *mesh = id_cast<Mesh *>(ob->data);
 
   bool changed = false;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
     /* flush selection at the end */
-    changed |= paintface_deselect_all_visible(vc->C, ob, SEL_DESELECT, false);
+    changed |= paintface_deselect_all_visible(*vc->depsgraph, ob, SEL_DESELECT, false);
   }
 
   if (wm_userdata->data == nullptr) {
@@ -4615,27 +4975,27 @@ static bool paint_facesel_circle_select(const ViewContext *vc,
         vc->depsgraph, vc->region, vc->v3d, mval, int(rad + 1.0f), nullptr);
     if (esel->select_bitmap != nullptr) {
       changed |= edbm_backbuf_check_and_select_faces_obmode(mesh, esel, sel_op);
-      MEM_freeN(esel->select_bitmap);
+      MEM_delete(esel->select_bitmap);
       esel->select_bitmap = nullptr;
     }
   }
 
   if (changed) {
-    paintface_flush_flags(vc->C, ob, true, false);
+    paintface_flush_flags(*vc->depsgraph, ob, true, false);
   }
   return changed;
 }
 
-struct CircleSelectUserData_ForMeshVert {
+struct CircleSelectUserData_ForMeshObjectVert {
   CircleSelectUserData circle_data;
-  blender::MutableSpan<bool> select_vert;
+  MutableSpan<bool> select_vert;
 };
 static void paint_vertsel_circle_select_doSelectVert(void *user_data,
                                                      const float screen_co[2],
                                                      int index)
 {
-  CircleSelectUserData_ForMeshVert *mesh_data = static_cast<CircleSelectUserData_ForMeshVert *>(
-      user_data);
+  CircleSelectUserData_ForMeshObjectVert *mesh_data =
+      static_cast<CircleSelectUserData_ForMeshObjectVert *>(user_data);
   CircleSelectUserData *data = &mesh_data->circle_data;
 
   if (len_squared_v2v2(data->mval_fl, screen_co) <= data->radius_squared) {
@@ -4649,11 +5009,10 @@ static bool paint_vertsel_circle_select(const ViewContext *vc,
                                         const int mval[2],
                                         float rad)
 {
-  using namespace blender;
   BLI_assert(ELEM(sel_op, SEL_OP_SET, SEL_OP_ADD, SEL_OP_SUB));
   const bool use_zbuf = !XRAY_ENABLED(vc->v3d);
   Object *ob = vc->obact;
-  Mesh *mesh = static_cast<Mesh *>(ob->data);
+  Mesh *mesh = id_cast<Mesh *>(ob->data);
   // CircleSelectUserData data = {nullptr}; /* UNUSED. */
 
   bool changed = false;
@@ -4676,16 +5035,16 @@ static bool paint_vertsel_circle_select(const ViewContext *vc,
         vc->depsgraph, vc->region, vc->v3d, mval, int(rad + 1.0f), nullptr);
     if (esel->select_bitmap != nullptr) {
       changed |= edbm_backbuf_check_and_select_verts_obmode(mesh, esel, sel_op);
-      MEM_freeN(esel->select_bitmap);
+      MEM_delete(esel->select_bitmap);
       esel->select_bitmap = nullptr;
     }
   }
   else {
     bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-    bke::SpanAttributeWriter<bool> select_vert = attributes.lookup_or_add_for_write_span<bool>(
+    bke::SpanAttributeWriter<bool> select_vert = attributes.ensure_for_write_span<bool>(
         ".select_vert", bke::AttrDomain::Point);
 
-    CircleSelectUserData_ForMeshVert data;
+    CircleSelectUserData_ForMeshObjectVert data;
     data.select_vert = select_vert.span;
 
     ED_view3d_init_mats_rv3d(vc->obact, vc->rv3d); /* for foreach's screen/vert projection */
@@ -4702,7 +5061,7 @@ static bool paint_vertsel_circle_select(const ViewContext *vc,
       BKE_mesh_mselect_validate(mesh);
     }
     paintvert_flush_flags(ob);
-    paintvert_tag_select_update(vc->C, ob);
+    paintvert_tag_select_update(ob);
   }
   return changed;
 }
@@ -4746,8 +5105,8 @@ static bool nurbscurve_circle_select(const ViewContext *vc,
 
   view3d_userdata_circleselect_init(&data, vc, select, mval, rad);
 
-  Curve *curve = (Curve *)vc->obedit->data;
-  ListBase *nurbs = BKE_curve_editNurbs_get(curve);
+  Curve *curve = id_cast<Curve *>(vc->obedit->data);
+  ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(curve);
 
   /* For deselect all, items to be selected are tagged with temp flag. Clear that first. */
   if (deselect_all) {
@@ -4760,10 +5119,11 @@ static bool nurbscurve_circle_select(const ViewContext *vc,
 
   /* Deselect items that were not added to selection (indicated by temp flag). */
   if (deselect_all) {
-    data.is_changed |= BKE_nurbList_flag_set_from_flag(nurbs, BEZT_FLAG_TEMP_TAG, SELECT);
+    data.is_changed |= BKE_nurbList_flag_set_from_flag(
+        nurbs, BEZT_FLAG_TEMP_TAG, BEZT_FLAG_SELECT);
   }
 
-  BKE_curve_nurb_vert_active_validate(static_cast<Curve *>(vc->obedit->data));
+  BKE_curve_nurb_vert_active_validate(id_cast<Curve *>(vc->obedit->data));
 
   return data.is_changed;
 }
@@ -4797,104 +5157,31 @@ static bool lattice_circle_select(const ViewContext *vc,
   return data.is_changed;
 }
 
-/**
- * \note logic is shared with the edit-bone case, see #armature_circle_doSelectJoint.
- */
-static bool pchan_circle_doSelectJoint(void *user_data,
-                                       bPoseChannel *pchan,
-                                       const float screen_co[2])
-{
-  CircleSelectUserData *data = static_cast<CircleSelectUserData *>(user_data);
-
-  if (len_squared_v2v2(data->mval_fl, screen_co) <= data->radius_squared) {
-    if (data->select) {
-      pchan->bone->flag |= BONE_SELECTED;
-    }
-    else {
-      pchan->bone->flag &= ~BONE_SELECTED;
-    }
-    return true;
-  }
-  return false;
-}
-static void do_circle_select_pose__doSelectBone(void *user_data,
-                                                bPoseChannel *pchan,
-                                                const float screen_co_a[2],
-                                                const float screen_co_b[2])
-{
-  CircleSelectUserData *data = static_cast<CircleSelectUserData *>(user_data);
-  bArmature *arm = static_cast<bArmature *>(data->vc->obact->data);
-  if (!PBONE_SELECTABLE(arm, pchan->bone)) {
-    return;
-  }
-
-  bool is_point_done = false;
-  int points_proj_tot = 0;
-
-  /* Project head location to screen-space. */
-  if (screen_co_a[0] != IS_CLIPPED) {
-    points_proj_tot++;
-    if (pchan_circle_doSelectJoint(data, pchan, screen_co_a)) {
-      is_point_done = true;
-    }
-  }
-
-  /* Project tail location to screen-space. */
-  if (screen_co_b[0] != IS_CLIPPED) {
-    points_proj_tot++;
-    if (pchan_circle_doSelectJoint(data, pchan, screen_co_b)) {
-      is_point_done = true;
-    }
-  }
-
-  /* check if the head and/or tail is in the circle
-   * - the call to check also does the selection already
-   */
-
-  /* only if the endpoints didn't get selected, deal with the middle of the bone too
-   * It works nicer to only do this if the head or tail are not in the circle,
-   * otherwise there is no way to circle select joints alone */
-  if ((is_point_done == false) && (points_proj_tot == 2) &&
-      edge_inside_circle(data->mval_fl, data->radius, screen_co_a, screen_co_b))
-  {
-    if (data->select) {
-      pchan->bone->flag |= BONE_SELECTED;
-    }
-    else {
-      pchan->bone->flag &= ~BONE_SELECTED;
-    }
-    data->is_changed = true;
-  }
-
-  data->is_changed |= is_point_done;
-}
-static bool pose_circle_select(const ViewContext *vc,
+static bool pose_circle_select(bContext *C,
+                               const ViewContext *vc,
                                const eSelectOp sel_op,
-                               const int mval[2],
-                               float rad)
+                               const int2 mval,
+                               const float radius)
 {
-  BLI_assert(ELEM(sel_op, SEL_OP_SET, SEL_OP_ADD, SEL_OP_SUB));
-  CircleSelectUserData data;
-  const bool select = (sel_op != SEL_OP_SUB);
+  Vector<Base *> bases = do_pose_tag_select_op_prepare(vc);
 
-  view3d_userdata_circleselect_init(&data, vc, select, mval, rad);
+  /* Selection buffer has bones potentially too. */
+  GPUSelectBuffer buffer;
+  const eV3DSelectObjectFilter select_filter = ED_view3d_select_filter_from_mode(
+      vc->scene, vc->v3d, vc->obact);
+  rcti rect;
+  BLI_rcti_init_pt_radius(&rect, mval, radius);
+  const int hits = view3d_gpu_select(
+      vc, &buffer, &rect, VIEW3D_SELECT_ALL, select_filter, eV3DSelectShape::CIRCLE);
+  process_pose_bone_hits(buffer, hits, bases);
 
-  if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    data.is_changed |= ED_pose_deselect_all(vc->obact, SEL_DESELECT, false);
+  const bool changed_multi = do_pose_tag_select_op_exec(bases, sel_op);
+  if (changed_multi) {
+    DEG_id_tag_update(&vc->scene->id, ID_RECALC_SELECT);
+    WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, vc->scene);
   }
 
-  ED_view3d_init_mats_rv3d(vc->obact, vc->rv3d); /* for foreach's screen/vert projection */
-
-  /* Treat bones as clipped segments (no joints). */
-  pose_foreachScreenBone(vc,
-                         do_circle_select_pose__doSelectBone,
-                         &data,
-                         V3D_PROJ_TEST_CLIP_DEFAULT | V3D_PROJ_TEST_CLIP_CONTENT_DEFAULT);
-
-  if (data.is_changed) {
-    ED_pose_bone_select_tag_update(vc->obact);
-  }
-  return data.is_changed;
+  return changed_multi;
 }
 
 /**
@@ -4934,8 +5221,8 @@ static void do_circle_select_armature__doSelectBone(void *user_data,
                                                     const float screen_co_b[2])
 {
   CircleSelectUserData *data = static_cast<CircleSelectUserData *>(user_data);
-  const bArmature *arm = static_cast<const bArmature *>(data->vc->obedit->data);
-  if (!(data->select ? EBONE_SELECTABLE(arm, ebone) : EBONE_VISIBLE(arm, ebone))) {
+  const bArmature *arm = id_cast<const bArmature *>(data->vc->obedit->data);
+  if (!(data->select ? EBONE_SELECTABLE(arm, ebone) : animrig::bone_is_visible(arm, ebone))) {
     return;
   }
 
@@ -4989,9 +5276,9 @@ static void do_circle_select_armature__doSelectBone_clip_content(void *user_data
                                                                  const float screen_co_b[2])
 {
   CircleSelectUserData *data = static_cast<CircleSelectUserData *>(user_data);
-  bArmature *arm = static_cast<bArmature *>(data->vc->obedit->data);
+  bArmature *arm = id_cast<bArmature *>(data->vc->obedit->data);
 
-  if (!(data->select ? EBONE_SELECTABLE(arm, ebone) : EBONE_VISIBLE(arm, ebone))) {
+  if (!(data->select ? EBONE_SELECTABLE(arm, ebone) : animrig::bone_is_visible(arm, ebone))) {
     return;
   }
 
@@ -5011,7 +5298,7 @@ static bool armature_circle_select(const ViewContext *vc,
                                    float rad)
 {
   CircleSelectUserData data;
-  bArmature *arm = static_cast<bArmature *>(vc->obedit->data);
+  bArmature *arm = id_cast<bArmature *>(vc->obedit->data);
 
   const bool select = (sel_op != SEL_OP_SUB);
 
@@ -5037,7 +5324,6 @@ static bool armature_circle_select(const ViewContext *vc,
 
   if (data.is_changed) {
     ED_armature_edit_sync_selection(arm->edbo);
-    ED_armature_edit_validate_active(arm);
     WM_main_add_notifier(NC_OBJECT | ND_BONE_SELECT, vc->obedit);
   }
   return data.is_changed;
@@ -5051,10 +5337,10 @@ static void do_circle_select_mball__doSelectElem(void *user_data,
 
   if (len_squared_v2v2(data->mval_fl, screen_co) <= data->radius_squared) {
     if (data->select) {
-      ml->flag |= SELECT;
+      ml->flag |= MB_SELECT;
     }
     else {
-      ml->flag &= ~SELECT;
+      ml->flag &= ~MB_SELECT;
     }
     data->is_changed = true;
   }
@@ -5071,7 +5357,7 @@ static bool mball_circle_select(const ViewContext *vc,
   view3d_userdata_circleselect_init(&data, vc, select, mval, rad);
 
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    data.is_changed |= BKE_mball_deselect_all(static_cast<MetaBall *>(vc->obedit->data));
+    data.is_changed |= BKE_mball_deselect_all(id_cast<MetaBall *>(vc->obedit->data));
   }
 
   ED_view3d_init_mats_rv3d(vc->obedit, vc->rv3d);
@@ -5086,50 +5372,83 @@ static bool grease_pencil_circle_select(const ViewContext *vc,
                                         const int mval[2],
                                         const float rad)
 {
-  using namespace blender;
-  const Object *ob_eval = DEG_get_evaluated_object(vc->depsgraph,
-                                                   const_cast<Object *>(vc->obedit));
-  GreasePencil &grease_pencil = *static_cast<GreasePencil *>(vc->obedit->data);
-
-  /* Get selection domain from tool settings. */
+  Object *object = (vc->obedit ? vc->obedit : vc->obact);
+  const Object *ob_eval = DEG_get_evaluated(vc->depsgraph, object);
+  const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
   const bke::AttrDomain selection_domain = ED_grease_pencil_selection_domain_get(
-      vc->scene->toolsettings);
+      vc->scene->toolsettings, object);
 
-  bool changed = false;
-  const Vector<ed::greasepencil::MutableDrawingInfo> drawings =
-      ed::greasepencil::retrieve_editable_drawings(*vc->scene, grease_pencil);
-  for (const ed::greasepencil::MutableDrawingInfo info : drawings) {
-    const bke::greasepencil::Layer &layer = *grease_pencil.layers()[info.layer_index];
-    bke::crazyspace::GeometryDeformation deformation =
-        bke::crazyspace::get_evaluated_grease_pencil_drawing_deformation(
-            ob_eval, *vc->obedit, info.layer_index, info.frame_number);
-    IndexMaskMemory memory;
-    const IndexMask elements = ed::greasepencil::retrieve_editable_elements(
-        *vc->obedit, info.drawing, selection_domain, memory);
-    if (elements.is_empty()) {
-      continue;
-    }
-    const float4x4 layer_to_world = layer.to_world_space(*ob_eval);
-    const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(vc->rv3d, layer_to_world);
-    changed = ed::curves::select_circle(*vc,
-                                        info.drawing.strokes_for_write(),
-                                        deformation.positions,
-                                        projection,
-                                        elements,
-                                        selection_domain,
-                                        int2(mval),
-                                        rad,
-                                        sel_op);
-  }
+  return ed::greasepencil::selection_update(
+      vc,
+      sel_op,
+      [&](const ed::greasepencil::MutableDrawingInfo &info,
+          const IndexMask &mask,
+          const StringRef attribute_name,
+          IndexMaskMemory &memory) {
+        bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+        const bke::greasepencil::Layer &layer = grease_pencil.layer(info.layer_index);
+        const bke::crazyspace::GeometryDeformation deformation =
+            bke::crazyspace::get_evaluated_grease_pencil_drawing_deformation(
+                ob_eval, *object, info.drawing);
+        const IndexMask visible_handle_elements =
+            ed::greasepencil::retrieve_visible_bezier_handle_elements(
+                *object,
+                info.drawing,
+                info.layer_index,
+                selection_domain,
+                vc->v3d->overlay.handle_display,
+                memory);
+        const float4x4 layer_to_world = layer.to_world_space(*ob_eval);
+        const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(vc->rv3d,
+                                                                            layer_to_world);
 
-  if (changed) {
-    /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a
-     * generic attribute for now. */
-    DEG_id_tag_update(static_cast<ID *>(vc->obedit->data), ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(vc->C, NC_GEOM | ND_DATA, vc->obedit->data);
-  }
+        return ed::curves::select_circle_mask(*vc,
+                                              curves,
+                                              deformation,
+                                              projection,
+                                              mask,
+                                              visible_handle_elements,
+                                              selection_domain,
+                                              attribute_name,
+                                              int2(mval),
+                                              rad,
+                                              memory);
+      });
+}
 
-  return changed;
+static bool curves_select_circle(const ViewContext &vc,
+                                 const Object *object,
+                                 const eSelectOp sel_op,
+                                 const int mval[2],
+                                 const float radius)
+{
+  Curves &curves_id = *id_cast<Curves *>(object->data);
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
+  bke::crazyspace::GeometryDeformation deformation =
+      bke::crazyspace::get_evaluated_curves_deformation(*vc.depsgraph, *object);
+  const bke::AttrDomain selection_domain = bke::AttrDomain(curves_id.selection_domain);
+  const float4x4 projection = ED_view3d_ob_project_mat_get(vc.rv3d, object);
+  const IndexRange elements(curves.attributes().domain_size(selection_domain));
+
+  return ed::curves::select_circle(vc,
+                                   curves,
+                                   deformation,
+                                   projection,
+                                   elements,
+                                   elements,
+                                   selection_domain,
+                                   int2(mval),
+                                   radius,
+                                   sel_op);
+}
+
+static bool do_curves_sculpt_circle_select(const ViewContext &vc,
+                                           const eSelectOp sel_op,
+                                           const int mval[2],
+                                           const float radius)
+{
+  const Object *object = (vc.obedit ? vc.obedit : vc.obact);
+  return curves_select_circle(vc, object, sel_op, mval, radius);
 }
 
 /**
@@ -5142,7 +5461,6 @@ static bool obedit_circle_select(bContext *C,
                                  const int mval[2],
                                  float rad)
 {
-  using namespace blender;
   bool changed = false;
   BLI_assert(ELEM(sel_op, SEL_OP_SET, SEL_OP_ADD, SEL_OP_SUB));
   switch (vc->obedit->type) {
@@ -5166,26 +5484,22 @@ static bool obedit_circle_select(bContext *C,
       changed = mball_circle_select(vc, sel_op, mval, rad);
       break;
     case OB_CURVES: {
-      Curves &curves_id = *static_cast<Curves *>(vc->obedit->data);
-      bke::CurvesGeometry &curves = curves_id.geometry.wrap();
-      bke::crazyspace::GeometryDeformation deformation =
-          bke::crazyspace::get_evaluated_curves_deformation(*vc->depsgraph, *vc->obedit);
-      const bke::AttrDomain selection_domain = bke::AttrDomain(curves_id.selection_domain);
+      changed = curves_select_circle(*vc, vc->obedit, sel_op, mval, rad);
+      if (changed) {
+        DEG_id_tag_update(vc->obedit->data, ID_RECALC_GEOMETRY);
+        WM_event_add_notifier(C, NC_GEOM | ND_DATA, vc->obedit->data);
+      }
+      break;
+    }
+    case OB_POINTCLOUD: {
+      PointCloud &pointcloud = *id_cast<PointCloud *>(vc->obedit->data);
       const float4x4 projection = ED_view3d_ob_project_mat_get(vc->rv3d, vc->obedit);
-      const IndexRange elements(curves.attributes().domain_size(selection_domain));
-      changed = ed::curves::select_circle(*vc,
-                                          curves,
-                                          deformation.positions,
-                                          projection,
-                                          elements,
-                                          selection_domain,
-                                          mval,
-                                          rad,
-                                          sel_op);
+      changed = ed::pointcloud::select_circle(
+          pointcloud, *vc->region, projection, mval, rad, sel_op);
       if (changed) {
         /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a
          * generic attribute for now. */
-        DEG_id_tag_update(static_cast<ID *>(vc->obedit->data), ID_RECALC_GEOMETRY);
+        DEG_id_tag_update(vc->obedit->data, ID_RECALC_GEOMETRY);
         WM_event_add_notifier(C, NC_GEOM | ND_DATA, vc->obedit->data);
       }
       break;
@@ -5200,7 +5514,7 @@ static bool obedit_circle_select(bContext *C,
   }
 
   if (changed) {
-    DEG_id_tag_update(static_cast<ID *>(vc->obact->data), ID_RECALC_SELECT);
+    DEG_id_tag_update(vc->obact->data, ID_RECALC_SELECT);
     WM_main_add_notifier(NC_GEOM | ND_SELECT, vc->obact->data);
   }
   return changed;
@@ -5221,22 +5535,21 @@ static bool object_circle_select(const ViewContext *vc,
 
   bool changed = false;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    changed |= object_deselect_all_visible(vc->scene, vc->view_layer, vc->v3d);
+    changed |= object_deselect_all_visible(*vc->bmain, vc->scene, vc->view_layer, vc->v3d);
   }
   const bool select = (sel_op != SEL_OP_SUB);
   const int select_flag = select ? BASE_SELECTED : 0;
-  BKE_view_layer_synced_ensure(scene, view_layer);
-  LISTBASE_FOREACH (Base *, base, BKE_view_layer_object_bases_get(view_layer)) {
-    if (BASE_SELECTABLE(v3d, base) && ((base->flag & BASE_SELECTED) != select_flag)) {
+  BKE_view_layer_synced_ensure(*vc->bmain, scene, view_layer);
+  for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
+    if (BASE_SELECTABLE(v3d, &base) && ((base.flag & BASE_SELECTED) != select_flag)) {
       float screen_co[2];
       if (ED_view3d_project_float_global(vc->region,
-                                         base->object->object_to_world().location(),
+                                         base.object->object_to_world().location(),
                                          screen_co,
                                          V3D_PROJ_TEST_CLIP_DEFAULT) == V3D_PROJ_RET_OK)
       {
         if (len_squared_v2v2(mval_fl, screen_co) <= radius_squared) {
-          blender::ed::object::base_select(
-              base, select ? blender::ed::object::BA_SELECT : blender::ed::object::BA_DESELECT);
+          ed::object::base_select(&base, select ? ed::object::BA_SELECT : ed::object::BA_DESELECT);
           changed = true;
         }
       }
@@ -5257,11 +5570,11 @@ static void view3d_circle_select_recalc(void *user_data)
       case OB_MESH: {
         ViewContext vc = em_setup_viewcontext(C);
         FOREACH_OBJECT_IN_MODE_BEGIN (
-            vc.scene, vc.view_layer, vc.v3d, vc.obact->type, vc.obact->mode, ob_iter)
+            vc.bmain, vc.scene, vc.view_layer, vc.v3d, vc.obact->type, vc.obact->mode, ob_iter)
         {
           ED_view3d_viewcontext_init_object(&vc, ob_iter);
-          BM_mesh_select_mode_flush_ex(
-              vc.em->bm, vc.em->selectmode, BM_SELECT_LEN_FLUSH_RECALC_ALL);
+          BMesh *bm = BKE_editmesh_bmesh_ensure(vc.obedit);
+          BM_mesh_select_mode_flush_ex(bm, vc.em->selectmode, BMSelectFlushFlag_All);
         }
         FOREACH_OBJECT_IN_MODE_END;
         break;
@@ -5276,9 +5589,11 @@ static void view3d_circle_select_recalc(void *user_data)
   }
 }
 
-static int view3d_circle_select_modal(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus view3d_circle_select_modal(bContext *C,
+                                                   wmOperator *op,
+                                                   const wmEvent *event)
 {
-  int result = WM_gesture_circle_modal(C, op, event);
+  wmOperatorStatus result = WM_gesture_circle_modal(C, op, event);
   if (result & OPERATOR_FINISHED) {
     view3d_circle_select_recalc(C);
   }
@@ -5291,7 +5606,7 @@ static void view3d_circle_select_cancel(bContext *C, wmOperator *op)
   view3d_circle_select_recalc(C);
 }
 
-static int view3d_circle_select_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus view3d_circle_select_exec(bContext *C, wmOperator *op)
 {
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   const int radius = RNA_int_get(op->ptr, "radius");
@@ -5299,19 +5614,21 @@ static int view3d_circle_select_exec(bContext *C, wmOperator *op)
 
   /* Allow each selection type to allocate their own data that's used between executions. */
   wmGesture *gesture = static_cast<wmGesture *>(op->customdata); /* nullptr when non-modal. */
-  wmGenericUserData wm_userdata_buf = {nullptr, nullptr, false};
+  wmGenericUserData wm_userdata_buf;
   wmGenericUserData *wm_userdata = gesture ? &gesture->user_data : &wm_userdata_buf;
 
-  const eSelectOp sel_op = ED_select_op_modal(
-      static_cast<eSelectOp>(RNA_enum_get(op->ptr, "mode")), WM_gesture_is_modal_first(gesture));
+  const eSelectOp sel_op = ED_select_op_modal(RNA_enum_get<eSelectOp>(op->ptr, "mode"),
+                                              WM_gesture_is_modal_first(gesture));
 
   ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
 
   Object *obact = vc.obact;
   Object *obedit = vc.obedit;
 
-  if (obedit || BKE_paint_select_elem_test(obact) || (obact && (obact->mode & OB_MODE_POSE))) {
-    view3d_operator_needs_opengl(C);
+  if (obedit || BKE_paint_select_elem_test(obact) ||
+      (obact && (obact->mode & (OB_MODE_POSE | OB_MODE_SCULPT_CURVES))))
+  {
+    view3d_operator_needs_gpu(C);
     if (obedit == nullptr) {
       BKE_object_update_select_id(CTX_data_main(C));
     }
@@ -5322,7 +5639,7 @@ static int view3d_circle_select_exec(bContext *C, wmOperator *op)
     }
 
     FOREACH_OBJECT_IN_MODE_BEGIN (
-        vc.scene, vc.view_layer, vc.v3d, obact->type, obact->mode, ob_iter)
+        vc.bmain, vc.scene, vc.view_layer, vc.v3d, obact->type, obact->mode, ob_iter)
     {
       ED_view3d_viewcontext_init_object(&vc, ob_iter);
 
@@ -5338,8 +5655,18 @@ static int view3d_circle_select_exec(bContext *C, wmOperator *op)
       else if (BKE_paint_select_vert_test(obact)) {
         paint_vertsel_circle_select(&vc, wm_userdata, sel_op, mval, float(radius));
       }
+      else if (BKE_paint_select_grease_pencil_test(obact)) {
+        grease_pencil_circle_select(&vc, sel_op, mval, float(radius));
+      }
+      else if ((obact->mode & OB_MODE_SCULPT_CURVES) && (obact->type == OB_CURVES)) {
+        const bool changed = do_curves_sculpt_circle_select(vc, sel_op, mval, float(radius));
+        if (changed) {
+          DEG_id_tag_update(obact->data, ID_RECALC_GEOMETRY);
+          WM_event_add_notifier(C, NC_GEOM | ND_DATA, obact->data);
+        }
+      }
       else if (obact->mode & OB_MODE_POSE) {
-        pose_circle_select(&vc, sel_op, mval, float(radius));
+        pose_circle_select(C, &vc, sel_op, mval, float(radius));
         ED_outliner_select_sync_from_pose_bone_tag(C);
       }
       else {
@@ -5362,7 +5689,7 @@ static int view3d_circle_select_exec(bContext *C, wmOperator *op)
                                     nullptr)
   {
     ED_view3d_viewcontext_init_object(&vc, obact_pose);
-    pose_circle_select(&vc, sel_op, mval, float(radius));
+    pose_circle_select(C, &vc, sel_op, mval, float(radius));
     ED_outliner_select_sync_from_pose_bone_tag(C);
   }
   else {
@@ -5381,7 +5708,7 @@ static int view3d_circle_select_exec(bContext *C, wmOperator *op)
   else {
     EditSelectBuf_Cache *esel = static_cast<EditSelectBuf_Cache *>(wm_userdata->data);
     if (esel && esel->select_bitmap) {
-      MEM_freeN(esel->select_bitmap);
+      MEM_delete(esel->select_bitmap);
       esel->select_bitmap = nullptr;
     }
   }
@@ -5411,3 +5738,5 @@ void VIEW3D_OT_select_circle(wmOperatorType *ot)
 }
 
 /** \} */
+
+}  // namespace blender

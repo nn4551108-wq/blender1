@@ -11,8 +11,11 @@
 
 #include <Python.h>
 
-#include "gpu_py.hh"
+#include "gpu_py_matrix.hh"
+#include "gpu_py_offscreen.hh"
 #include "gpu_py_types.hh" /* own include */
+
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name GPU Types Module
@@ -32,46 +35,56 @@ static PyModuleDef pygpu_types_module_def = {
 
 PyObject *bpygpu_types_init()
 {
-  PyObject *submodule;
+  if (PyType_Ready(&BPyGPU_BufferType) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&BPyGPUVertFormat_Type) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&BPyGPUVertBuf_Type) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&BPyGPUIndexBuf_Type) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&BPyGPUBatch_Type) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&BPyGPUOffScreen_Type) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&BPyGPUShader_Type) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&BPyGPUTexture_Type) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&BPyGPUFrameBuffer_Type) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&BPyGPUUniformBuf_Type) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&BPyGPUStorageBuf_Type) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&BPyGPUShaderCreateInfo_Type) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&BPyGPUStageInterfaceInfo_Type) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&PyGPUMatrixStackContext_Type) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&PyGPUOffscreenStackContext_Type) < 0) {
+    return nullptr;
+  }
+  if (PyType_Ready(&BPyGPU_DeviceType) < 0) {
+    return nullptr;
+  }
 
-  submodule = bpygpu_create_module(&pygpu_types_module_def);
-
-  if (bpygpu_finalize_type(&BPyGPU_BufferType) < 0) {
-    return nullptr;
-  }
-  if (bpygpu_finalize_type(&BPyGPUVertFormat_Type) < 0) {
-    return nullptr;
-  }
-  if (bpygpu_finalize_type(&BPyGPUVertBuf_Type) < 0) {
-    return nullptr;
-  }
-  if (bpygpu_finalize_type(&BPyGPUIndexBuf_Type) < 0) {
-    return nullptr;
-  }
-  if (bpygpu_finalize_type(&BPyGPUBatch_Type) < 0) {
-    return nullptr;
-  }
-  if (bpygpu_finalize_type(&BPyGPUOffScreen_Type) < 0) {
-    return nullptr;
-  }
-  if (bpygpu_finalize_type(&BPyGPUShader_Type) < 0) {
-    return nullptr;
-  }
-  if (bpygpu_finalize_type(&BPyGPUTexture_Type) < 0) {
-    return nullptr;
-  }
-  if (bpygpu_finalize_type(&BPyGPUFrameBuffer_Type) < 0) {
-    return nullptr;
-  }
-  if (bpygpu_finalize_type(&BPyGPUUniformBuf_Type) < 0) {
-    return nullptr;
-  }
-  if (bpygpu_finalize_type(&BPyGPUShaderCreateInfo_Type) < 0) {
-    return nullptr;
-  }
-  if (bpygpu_finalize_type(&BPyGPUStageInterfaceInfo_Type) < 0) {
-    return nullptr;
-  }
+  PyObject *submodule = PyModule_Create(&pygpu_types_module_def);
 
   PyModule_AddType(submodule, &BPyGPU_BufferType);
   PyModule_AddType(submodule, &BPyGPUVertFormat_Type);
@@ -83,10 +96,16 @@ PyObject *bpygpu_types_init()
   PyModule_AddType(submodule, &BPyGPUTexture_Type);
   PyModule_AddType(submodule, &BPyGPUFrameBuffer_Type);
   PyModule_AddType(submodule, &BPyGPUUniformBuf_Type);
+  PyModule_AddType(submodule, &BPyGPUStorageBuf_Type);
   PyModule_AddType(submodule, &BPyGPUShaderCreateInfo_Type);
   PyModule_AddType(submodule, &BPyGPUStageInterfaceInfo_Type);
+  PyModule_AddType(submodule, &PyGPUMatrixStackContext_Type);
+  PyModule_AddType(submodule, &PyGPUOffscreenStackContext_Type);
+  PyModule_AddType(submodule, &BPyGPU_DeviceType);
 
   return submodule;
 }
 
 /** \} */
+
+}  // namespace blender

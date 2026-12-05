@@ -21,46 +21,63 @@
 #include <cstdarg>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 
 #include <fmt/format.h>
+
+#include "AS_essentials_library.hh"
 
 #include "MEM_guardedalloc.h"
 
 #include "DNA_userdef_types.h"
 
-#include "BLI_listbase.h"
-#include "BLI_math_color.h"
-#include "BLI_math_vector.h"
-#include "BLI_rect.h"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_fileops.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_color_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_path_utils.hh"
+#include "BLI_rect.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_context.hh"
+#include "BKE_idtype.hh"
+#include "BKE_image.hh"
+#include "BKE_library.hh"
+#include "BKE_main.hh"
 #include "BKE_paint.hh"
+#include "BKE_path_templates.hh"
 #include "BKE_screen.hh"
+#include "BKE_vfont.hh"
 
 #include "BIF_glutil.hh"
+
+#include "DNA_vfont_types.h"
 
 #include "GPU_immediate.hh"
 #include "GPU_immediate_util.hh"
 #include "GPU_state.hh"
 
+#include "IMB_colormanagement.hh"
 #include "IMB_imbuf.hh"
 #include "IMB_imbuf_types.hh"
+#include "IMB_thumbs.hh"
+
+#include "MOV_read.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_enum_types.hh"
 #include "RNA_path.hh"
-
-#include "UI_interface.hh"
+#include "RNA_prototypes.hh"
 
 #include "BLF_api.hh"
 #include "BLT_translation.hh"
 
 #ifdef WITH_PYTHON
-#  include "BPY_extern_run.h"
+#  include "BPY_extern_run.hh"
 #endif
 
 #include "ED_screen.hh"
@@ -68,19 +85,21 @@
 #include "interface_intern.hh"
 #include "interface_regions_intern.hh"
 
-#define UI_TIP_SPACER 0.3f
-#define UI_TIP_PADDING int(1.3f * UI_UNIT_Y)
-#define UI_TIP_MAXWIDTH 600
-#define UI_TIP_MAXIMAGEWIDTH 500
-#define UI_TIP_MAXIMAGEHEIGHT 300
-#define UI_TIP_STR_MAX 1024
+namespace blender::ui {
 
-struct uiTooltipFormat {
-  uiTooltipStyle style;
-  uiTooltipColorID color_id;
+/* Portions of line height. */
+#define TIP_SPACER 0.3f
+#define TIP_PADDING_X 1.95f
+#define TIP_PADDING_Y 1.28f
+
+#define TIP_MAXWIDTH 600
+
+struct TooltipFormat {
+  TooltipStyle style;
+  TooltipColorID color_id;
 };
 
-struct uiTooltipField {
+struct TooltipField {
   std::string text;
   std::string text_suffix;
   struct {
@@ -89,134 +108,139 @@ struct uiTooltipField {
     /** Number of lines, 1 or more with word-wrap. */
     uint lines;
   } geom;
-  uiTooltipFormat format;
-  std::optional<uiTooltipImage> image;
+  TooltipFormat format;
+  std::optional<TooltipImage> image;
 };
 
-struct uiTooltipData {
+struct TooltipData {
   rcti bbox;
-  blender::Vector<uiTooltipField> fields;
+  Vector<TooltipField> fields;
   uiFontStyle fstyle;
   int wrap_width;
   int toth, lineh;
 };
 
-BLI_STATIC_ASSERT(int(UI_TIP_LC_MAX) == int(UI_TIP_LC_ALERT) + 1, "invalid lc-max");
+BLI_STATIC_ASSERT(int(TIP_LC_MAX) == int(TIP_LC_ALERT) + 1, "invalid lc-max");
 
-void UI_tooltip_text_field_add(uiTooltipData *data,
-                               std::string text,
-                               std::string suffix,
-                               const uiTooltipStyle style,
-                               const uiTooltipColorID color_id,
-                               const bool is_pad)
+void tooltip_text_field_add(TooltipData &data,
+                            std::string text,
+                            std::string suffix,
+                            const TooltipStyle style,
+                            const TooltipColorID color_id,
+                            const bool is_pad)
 {
   if (is_pad) {
     /* Add a spacer field before this one. */
-    UI_tooltip_text_field_add(data, {}, {}, UI_TIP_STYLE_SPACER, UI_TIP_LC_NORMAL, false);
+    tooltip_text_field_add(data, {}, {}, TIP_STYLE_SPACER, TIP_LC_NORMAL, false);
   }
 
-  uiTooltipField field{};
+  TooltipField field{};
   field.format.style = style;
   field.format.color_id = color_id;
   field.text = std::move(text);
   field.text_suffix = std::move(suffix);
-  data->fields.append(std::move(field));
+  data.fields.append(std::move(field));
 }
 
-void UI_tooltip_image_field_add(uiTooltipData *data, const uiTooltipImage &image_data)
+void tooltip_image_field_add(TooltipData &data, const TooltipImage &image_data)
 {
-  uiTooltipField field{};
-  field.format.style = UI_TIP_STYLE_IMAGE;
+  TooltipField field{};
+  field.format.style = TIP_STYLE_IMAGE;
   field.image = image_data;
   field.image->ibuf = IMB_dupImBuf(image_data.ibuf);
-  data->fields.append(std::move(field));
+  data.fields.append(std::move(field));
 }
 
 /* -------------------------------------------------------------------- */
 /** \name ToolTip Callbacks (Draw & Free)
  * \{ */
 
-static void rgb_tint(float col[3], float h, float h_strength, float v, float v_strength)
+static void color_blend_f3_f3(float dest[3], const float source[3], const float fac)
 {
-  float col_hsv_from[3];
-  float col_hsv_to[3];
-
-  rgb_to_hsv_v(col, col_hsv_from);
-
-  col_hsv_to[0] = h;
-  col_hsv_to[1] = h_strength;
-  col_hsv_to[2] = (col_hsv_from[2] * (1.0f - v_strength)) + (v * v_strength);
-
-  hsv_to_rgb_v(col_hsv_to, col);
+  if (fac != 0.0f) {
+    dest[0] = (1.0f - fac) * dest[0] + (fac * source[0]);
+    dest[1] = (1.0f - fac) * dest[1] + (fac * source[1]);
+    dest[2] = (1.0f - fac) * dest[2] + (fac * source[2]);
+  }
 }
 
-static void ui_tooltip_region_draw_cb(const bContext * /*C*/, ARegion *region)
+static void tooltip_region_draw_cb(const bContext * /*C*/, ARegion *region)
 {
-  const float pad_px = UI_TIP_PADDING;
-  uiTooltipData *data = static_cast<uiTooltipData *>(region->regiondata);
-  const uiWidgetColors *theme = ui_tooltip_get_theme();
+  TooltipData *data = static_cast<TooltipData *>(region->regiondata);
+  const float pad_x = data->lineh * TIP_PADDING_X;
+  const float pad_y = data->lineh * TIP_PADDING_Y;
+  const uiWidgetColors *theme = tooltip_get_theme();
   rcti bbox = data->bbox;
-  float tip_colors[UI_TIP_LC_MAX][3];
+  float tip_colors[TIP_LC_MAX][4];
   uchar drawcol[4] = {0, 0, 0, 255}; /* to store color in while drawing (alpha is always 255) */
 
   /* The color from the theme. */
-  float *main_color = tip_colors[UI_TIP_LC_MAIN];
-  float *value_color = tip_colors[UI_TIP_LC_VALUE];
-  float *active_color = tip_colors[UI_TIP_LC_ACTIVE];
-  float *normal_color = tip_colors[UI_TIP_LC_NORMAL];
-  float *python_color = tip_colors[UI_TIP_LC_PYTHON];
-  float *alert_color = tip_colors[UI_TIP_LC_ALERT];
+  float *main_color = tip_colors[TIP_LC_MAIN];
+  float *value_color = tip_colors[TIP_LC_VALUE];
+  float *active_color = tip_colors[TIP_LC_ACTIVE];
+  float *normal_color = tip_colors[TIP_LC_NORMAL];
+  float *dimmed_color = tip_colors[TIP_LC_DIMMED];
+  float *alert_color = tip_colors[TIP_LC_ALERT];
 
   float background_color[3];
 
   wmOrtho2_region_pixelspace(region);
 
   /* Draw background. */
-  ui_draw_tooltip_background(UI_style_get(), nullptr, &bbox);
+  draw_tooltip_background(style_get(), nullptr, &bbox);
 
   /* set background_color */
   rgb_uchar_to_float(background_color, theme->inner);
 
-  /* Calculate `normal_color`. */
+  /* `normal_color` is just tooltip text color. */
   rgb_uchar_to_float(main_color, theme->text);
-  copy_v3_v3(active_color, main_color);
   copy_v3_v3(normal_color, main_color);
-  copy_v3_v3(python_color, main_color);
-  copy_v3_v3(alert_color, main_color);
+
+  /* `value_color` mixes with some background for less strength. */
   copy_v3_v3(value_color, main_color);
+  color_blend_f3_f3(value_color, background_color, 0.2f);
 
-  /* Find the brightness difference between background and text colors. */
+  /* `python_color` mixes with more background to be even dimmer. */
+  copy_v3_v3(dimmed_color, main_color);
+  color_blend_f3_f3(dimmed_color, background_color, 0.5f);
 
-  const float tone_bg = rgb_to_grayscale(background_color);
-  // tone_fg = rgb_to_grayscale(main_color);
+  /* Use the info color (light blue) to highlight things like the
+   * active enum value, use info's alpha as blend factor toward text color. */
+  theme::get_color_4fv(TH_INFO, active_color);
+  color_blend_f3_f3(active_color, main_color, 1.0f - active_color[3]);
 
-  /* Mix the colors. */
-  rgb_tint(value_color, 0.0f, 0.0f, tone_bg, 0.2f);  /* Light gray. */
-  rgb_tint(active_color, 0.6f, 0.2f, tone_bg, 0.2f); /* Light blue. */
-  rgb_tint(normal_color, 0.0f, 0.0f, tone_bg, 0.4f); /* Gray. */
-  rgb_tint(python_color, 0.0f, 0.0f, tone_bg, 0.5f); /* Dark gray. */
-  rgb_tint(alert_color, 0.0f, 0.8f, tone_bg, 0.1f);  /* Red. */
+  /* `alert_color` is red, alpha as blend factor toward text color. */
+  theme::get_color_4fv(TH_REDALERT, alert_color);
+  color_blend_f3_f3(alert_color, main_color, 1.0f - alert_color[3]);
 
   /* Draw text. */
-  BLF_wordwrap(data->fstyle.uifont_id, data->wrap_width);
-  BLF_wordwrap(blf_mono_font, data->wrap_width);
+  BLF_size(data->fstyle.uifont_id, data->fstyle.points * UI_SCALE_FAC);
 
-  bbox.xmin += 0.5f * pad_px; /* add padding to the text */
-  bbox.ymax -= 0.25f * pad_px;
+  /* Wrap most text typographically with hard width limit. */
+  BLF_wordwrap(data->fstyle.uifont_id,
+               data->wrap_width,
+               BLFWrapMode::Typographical | BLFWrapMode::HardLimit);
+
+  /* Wrap paths with path-specific wrapping with hard width limit. */
+  BLF_wordwrap(blf_mono_font, data->wrap_width, BLFWrapMode::Path | BLFWrapMode::HardLimit);
+
+  bbox.xmin += 0.5f * pad_x; /* add padding to the text */
+  bbox.ymax -= 0.5f * pad_y;
+  bbox.ymax -= BLF_descender(data->fstyle.uifont_id);
 
   for (int i = 0; i < data->fields.size(); i++) {
-    const uiTooltipField *field = &data->fields[i];
+    const TooltipField *field = &data->fields[i];
 
     bbox.ymin = bbox.ymax - (data->lineh * field->geom.lines);
-    if (field->format.style == UI_TIP_STYLE_HEADER) {
-      uiFontStyleDraw_Params fs_params{};
+    if (field->format.style == TIP_STYLE_HEADER) {
+      FontStyleDrawParams fs_params{};
       fs_params.align = UI_STYLE_TEXT_LEFT;
       fs_params.word_wrap = true;
 
       /* Draw header and active data (is done here to be able to change color). */
-      rgb_float_to_uchar(drawcol, tip_colors[UI_TIP_LC_MAIN]);
-      UI_fontstyle_set(&data->fstyle);
-      UI_fontstyle_draw(
+      rgb_float_to_uchar(drawcol, tip_colors[TIP_LC_MAIN]);
+      fontstyle_set(&data->fstyle);
+      fontstyle_draw(
           &data->fstyle, &bbox, field->text.c_str(), field->text.size(), drawcol, &fs_params);
 
       /* Offset to the end of the last line. */
@@ -226,44 +250,44 @@ static void ui_tooltip_region_draw_cb(const bContext * /*C*/, ARegion *region)
         bbox.xmin += xofs;
         bbox.ymax -= yofs;
 
-        rgb_float_to_uchar(drawcol, tip_colors[UI_TIP_LC_ACTIVE]);
-        UI_fontstyle_draw(&data->fstyle,
-                          &bbox,
-                          field->text_suffix.c_str(),
-                          field->text_suffix.size(),
-                          drawcol,
-                          &fs_params);
+        rgb_float_to_uchar(drawcol, tip_colors[TIP_LC_ACTIVE]);
+        fontstyle_draw(&data->fstyle,
+                       &bbox,
+                       field->text_suffix.c_str(),
+                       field->text_suffix.size(),
+                       drawcol,
+                       &fs_params);
 
         /* Undo offset. */
         bbox.xmin -= xofs;
         bbox.ymax += yofs;
       }
     }
-    else if (field->format.style == UI_TIP_STYLE_MONO) {
-      uiFontStyleDraw_Params fs_params{};
+    else if (field->format.style == TIP_STYLE_MONO) {
+      FontStyleDrawParams fs_params{};
       fs_params.align = UI_STYLE_TEXT_LEFT;
       fs_params.word_wrap = true;
       uiFontStyle fstyle_mono = data->fstyle;
       fstyle_mono.uifont_id = blf_mono_font;
 
-      UI_fontstyle_set(&fstyle_mono);
+      fontstyle_set(&fstyle_mono);
       /* XXX: needed because we don't have mono in 'U.uifonts'. */
       BLF_size(fstyle_mono.uifont_id, fstyle_mono.points * UI_SCALE_FAC);
       rgb_float_to_uchar(drawcol, tip_colors[int(field->format.color_id)]);
-      UI_fontstyle_draw(
+      fontstyle_draw(
           &fstyle_mono, &bbox, field->text.c_str(), field->text.size(), drawcol, &fs_params);
     }
-    else if (field->format.style == UI_TIP_STYLE_IMAGE && field->image.has_value()) {
+    else if (field->format.style == TIP_STYLE_IMAGE && field->image.has_value()) {
 
       bbox.ymax -= field->image->height;
 
-      if (field->image->background == uiTooltipImageBackground::Checkerboard_Themed) {
+      if (field->image->background == TooltipImageBackground::Checkerboard_Themed) {
         imm_draw_box_checker_2d(float(bbox.xmin),
                                 float(bbox.ymax),
                                 float(bbox.xmin + field->image->width),
                                 float(bbox.ymax + field->image->height));
       }
-      else if (field->image->background == uiTooltipImageBackground::Checkerboard_Fixed) {
+      else if (field->image->background == TooltipImageBackground::Checkerboard_Fixed) {
         const float checker_dark = UI_ALPHA_CHECKER_DARK / 255.0f;
         const float checker_light = UI_ALPHA_CHECKER_LIGHT / 255.0f;
         const float color1[4] = {checker_dark, checker_dark, checker_dark, 1.0f};
@@ -279,30 +303,27 @@ static void ui_tooltip_region_draw_cb(const bContext * /*C*/, ARegion *region)
 
       GPU_blend((field->image->premultiplied) ? GPU_BLEND_ALPHA_PREMULT : GPU_BLEND_ALPHA);
 
-      IMMDrawPixelsTexState state = immDrawPixelsTexSetup(GPU_SHADER_3D_IMAGE_COLOR);
-      immDrawPixelsTexScaledFullSize(&state,
-                                     bbox.xmin,
-                                     bbox.ymax,
-                                     field->image->ibuf->x,
-                                     field->image->ibuf->y,
-                                     GPU_RGBA8,
-                                     true,
-                                     field->image->ibuf->byte_buffer.data,
-                                     1.0f,
-                                     1.0f,
-                                     float(field->image->width) / float(field->image->ibuf->x),
-                                     float(field->image->height) / float(field->image->ibuf->y),
-                                     (field->image->text_color) ? main_color : nullptr);
+      PixelBitmapDrawer drawer(GPU_SHADER_3D_IMAGE_COLOR);
+      drawer.draw(bbox.xmin,
+                  bbox.ymax,
+                  field->image->ibuf->x,
+                  field->image->ibuf->y,
+                  gpu::TextureFormat::UNORM_8_8_8_8,
+                  true,
+                  field->image->ibuf->byte_data(),
+                  float(field->image->width) / float(field->image->ibuf->x),
+                  float(field->image->height) / float(field->image->ibuf->y),
+                  (field->image->text_color) ? main_color : nullptr);
 
       if (field->image->border) {
         GPU_blend(GPU_BLEND_ALPHA);
         GPUVertFormat *format = immVertexFormat();
-        uint pos = GPU_vertformat_attr_add(format, "pos", GPU_COMP_F32, 2, GPU_FETCH_FLOAT);
+        uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
         immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
         float border_color[4] = {1.0f, 1.0f, 1.0f, 0.15f};
         float bgcolor[4];
-        UI_GetThemeColor4fv(TH_BACK, bgcolor);
-        if (rgb_to_grayscale(bgcolor) > 0.5f) {
+        theme::get_color_4fv(TH_BACK, bgcolor);
+        if (srgb_to_grayscale(bgcolor) > 0.5f) {
           border_color[0] = 0.0f;
           border_color[1] = 0.0f;
           border_color[2] = 0.0f;
@@ -317,19 +338,19 @@ static void ui_tooltip_region_draw_cb(const bContext * /*C*/, ARegion *region)
         GPU_blend(GPU_BLEND_NONE);
       }
     }
-    else if (field->format.style == UI_TIP_STYLE_SPACER) {
-      bbox.ymax -= data->lineh * UI_TIP_SPACER;
+    else if (field->format.style == TIP_STYLE_SPACER) {
+      bbox.ymax -= data->lineh * TIP_SPACER;
     }
     else {
-      BLI_assert(field->format.style == UI_TIP_STYLE_NORMAL);
-      uiFontStyleDraw_Params fs_params{};
+      BLI_assert(field->format.style == TIP_STYLE_NORMAL);
+      FontStyleDrawParams fs_params{};
       fs_params.align = UI_STYLE_TEXT_LEFT;
       fs_params.word_wrap = true;
 
       /* Draw remaining data. */
       rgb_float_to_uchar(drawcol, tip_colors[int(field->format.color_id)]);
-      UI_fontstyle_set(&data->fstyle);
-      UI_fontstyle_draw(
+      fontstyle_set(&data->fstyle);
+      fontstyle_draw(
           &data->fstyle, &bbox, field->text.c_str(), field->text.size(), drawcol, &fs_params);
     }
 
@@ -340,15 +361,15 @@ static void ui_tooltip_region_draw_cb(const bContext * /*C*/, ARegion *region)
   BLF_disable(blf_mono_font, BLF_WORD_WRAP);
 }
 
-static void ui_tooltip_region_free_cb(ARegion *region)
+static void tooltip_region_free_cb(ARegion *region)
 {
-  uiTooltipData *data = static_cast<uiTooltipData *>(region->regiondata);
-  for (uiTooltipField &field : data->fields) {
+  /* Put ownership back into a unique pointer. */
+  std::unique_ptr<TooltipData> data{static_cast<TooltipData *>(region->regiondata)};
+  for (TooltipField &field : data->fields) {
     if (field.image && field.image->ibuf) {
       IMB_freeImBuf(field.image->ibuf);
     }
   }
-  MEM_delete(data);
   region->regiondata = nullptr;
 }
 
@@ -358,9 +379,7 @@ static void ui_tooltip_region_free_cb(ARegion *region)
 /** \name ToolTip Creation Utility Functions
  * \{ */
 
-static std::string ui_tooltip_text_python_from_op(bContext *C,
-                                                  wmOperatorType *ot,
-                                                  PointerRNA *opptr)
+static std::string tooltip_text_python_from_op(bContext *C, wmOperatorType *ot, PointerRNA *opptr)
 {
   std::string str = WM_operator_pystring_ex(C, nullptr, false, false, ot, opptr);
 
@@ -376,48 +395,74 @@ static std::string ui_tooltip_text_python_from_op(bContext *C,
 
 #ifdef WITH_PYTHON
 
-static bool ui_tooltip_data_append_from_keymap(bContext *C, uiTooltipData *data, wmKeyMap *keymap)
+static bool tooltip_data_append_from_keymap(bContext *C, TooltipData &data, wmKeyMap *keymap)
 {
-  const int fields_len_init = data->fields.size();
+  const int fields_len_init = data.fields.size();
 
-  LISTBASE_FOREACH (wmKeyMapItem *, kmi, &keymap->items) {
-    wmOperatorType *ot = WM_operatortype_find(kmi->idname, true);
+  for (wmKeyMapItem &kmi : keymap->items) {
+    wmOperatorType *ot = WM_operatortype_find(kmi.idname, true);
     if (!ot) {
       continue;
     }
     /* Tip. */
-    UI_tooltip_text_field_add(data,
-                              ot->description ? ot->description : ot->name,
-                              {},
-                              UI_TIP_STYLE_NORMAL,
-                              UI_TIP_LC_MAIN,
-                              true);
+    tooltip_text_field_add(data,
+                           ot->description ? ot->description : ot->name,
+                           {},
+                           TIP_STYLE_NORMAL,
+                           TIP_LC_MAIN,
+                           true);
 
     /* Shortcut. */
-    const std::string kmi_str = WM_keymap_item_to_string(kmi, false).value_or("None");
-    UI_tooltip_text_field_add(data,
-                              fmt::format(TIP_("Shortcut: {}"), kmi_str),
-                              {},
-                              UI_TIP_STYLE_NORMAL,
-                              UI_TIP_LC_NORMAL);
+    const std::string kmi_str = WM_keymap_item_to_string(&kmi, false).value_or("None");
+    tooltip_text_field_add(data,
+                           fmt::format(fmt::runtime(TIP_("Shortcut: {}")), kmi_str),
+                           {},
+                           TIP_STYLE_NORMAL,
+                           TIP_LC_VALUE);
 
     /* Python. */
     if (U.flag & USER_TOOLTIPS_PYTHON) {
-      std::string str = ui_tooltip_text_python_from_op(C, ot, kmi->ptr);
-      UI_tooltip_text_field_add(
-          data, fmt::format(TIP_("Python: {}"), str), {}, UI_TIP_STYLE_NORMAL, UI_TIP_LC_PYTHON);
+      std::string str = tooltip_text_python_from_op(C, ot, kmi.ptr);
+      tooltip_text_field_add(data,
+                             fmt::format(fmt::runtime(TIP_("Python: {}")), str),
+                             {},
+                             TIP_STYLE_MONO,
+                             TIP_LC_DIMMED);
     }
   }
 
-  return (fields_len_init != data->fields.size());
+  return (fields_len_init != data.fields.size());
 }
 
 #endif /* WITH_PYTHON */
 
+static std::string tooltip_with_period(StringRef tip)
+{
+  if (tip.is_empty()) {
+    return tip;
+  }
+
+  /* Already ends with punctuation. */
+  const uint charcode = BLI_str_utf8_as_unicode_safe(
+      BLI_str_find_prev_char_utf8(tip.data() + tip.size(), tip.data()));
+  if (BLI_str_utf32_char_is_terminal_punctuation(charcode)) {
+    return tip;
+  }
+
+  /* Contains a bullet Unicode character. */
+  if (tip.find("\xe2\x80\xa2") != StringRef::not_found) {
+    return tip;
+  }
+
+  return fmt::format("{}{}", tip, ".");
+}
+
 /**
  * Special tool-system exception.
  */
-static uiTooltipData *ui_tooltip_data_from_tool(bContext *C, uiBut *but, bool is_label)
+static std::unique_ptr<TooltipData> tooltip_data_from_tool(bContext *C,
+                                                           Button *but,
+                                                           bool is_quick_tip)
 {
   if (but->optype == nullptr) {
     return nullptr;
@@ -464,7 +509,7 @@ static uiTooltipData *ui_tooltip_data_from_tool(bContext *C, uiBut *but, bool is
   }
 
   /* We have a tool, now extract the info. */
-  uiTooltipData *data = MEM_new<uiTooltipData>(__func__);
+  std::unique_ptr<TooltipData> data = std::make_unique<TooltipData>();
 
 #ifdef WITH_PYTHON
   /* It turns out to be most simple to do this via Python since C
@@ -474,12 +519,12 @@ static uiTooltipData *ui_tooltip_data_from_tool(bContext *C, uiBut *but, bool is
   if (but->drawstr.empty()) {
     const char *expr_imports[] = {"bpy", "bl_ui", nullptr};
     char expr[256];
-    SNPRINTF(expr,
-             "bl_ui.space_toolsystem_common.item_from_id("
-             "bpy.context, "
-             "bpy.context.space_data.type, "
-             "'%s').label",
-             tool_id);
+    SNPRINTF_UTF8(expr,
+                  "bl_ui.space_toolsystem_common.item_from_id("
+                  "bpy.context, "
+                  "bpy.context.space_data.type, "
+                  "'%s').label",
+                  tool_id);
     char *expr_result = nullptr;
     bool is_error = false;
 
@@ -488,60 +533,7 @@ static uiTooltipData *ui_tooltip_data_from_tool(bContext *C, uiBut *but, bool is
     }
     else if (BPY_run_string_as_string(C, expr_imports, expr, nullptr, &expr_result)) {
       if (STREQ(expr_result, "")) {
-        MEM_freeN(expr_result);
-        expr_result = nullptr;
-      }
-    }
-    else {
-      /* NOTE: this is an exceptional case, we could even remove it
-       * however there have been reports of tooltips failing, so keep it for now. */
-      expr_result = BLI_strdup(IFACE_("Internal error!"));
-      is_error = true;
-    }
-
-    if (expr_result != nullptr) {
-      /* NOTE: This is a very weak hack to get a valid translation most of the time...
-       * Proper way to do would be to get i18n context from the item, somehow. */
-      const char *label_str = CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, expr_result);
-      if (label_str == expr_result) {
-        label_str = IFACE_(expr_result);
-      }
-
-      if (label_str != expr_result) {
-        MEM_freeN(expr_result);
-        expr_result = BLI_strdup(label_str);
-      }
-
-      UI_tooltip_text_field_add(data,
-                                expr_result,
-                                {},
-                                UI_TIP_STYLE_NORMAL,
-                                (is_error) ? UI_TIP_LC_ALERT : UI_TIP_LC_MAIN,
-                                true);
-      MEM_freeN(expr_result);
-    }
-  }
-
-  /* Tip. */
-  if (is_label == false) {
-    const char *expr_imports[] = {"bpy", "bl_ui", nullptr};
-    char expr[256];
-    SNPRINTF(expr,
-             "bl_ui.space_toolsystem_common.description_from_id("
-             "bpy.context, "
-             "bpy.context.space_data.type, "
-             "'%s') + '.'",
-             tool_id);
-
-    char *expr_result = nullptr;
-    bool is_error = false;
-
-    if (has_valid_context == false) {
-      expr_result = BLI_strdup(has_valid_context_error);
-    }
-    else if (BPY_run_string_as_string(C, expr_imports, expr, nullptr, &expr_result)) {
-      if (STREQ(expr_result, ".")) {
-        MEM_freeN(expr_result);
+        MEM_delete(expr_result);
         expr_result = nullptr;
       }
     }
@@ -553,67 +545,86 @@ static uiTooltipData *ui_tooltip_data_from_tool(bContext *C, uiBut *but, bool is
     }
 
     if (expr_result != nullptr) {
-      UI_tooltip_text_field_add(data,
-                                expr_result,
-                                {},
-                                UI_TIP_STYLE_NORMAL,
-                                (is_error) ? UI_TIP_LC_ALERT : UI_TIP_LC_MAIN,
-                                true);
-      MEM_freeN(expr_result);
+      /* NOTE: This is a very weak hack to get a valid translation most of the time...
+       * Proper way to do would be to get i18n context from the item, somehow. */
+      const char *label_str = CTX_TIP_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, expr_result);
+      if (label_str == expr_result) {
+        label_str = TIP_(expr_result);
+      }
+
+      if (label_str != expr_result) {
+        MEM_delete(expr_result);
+        expr_result = BLI_strdup(label_str);
+      }
+
+      tooltip_text_field_add(*data,
+                             expr_result,
+                             {},
+                             TIP_STYLE_NORMAL,
+                             (is_error) ? TIP_LC_ALERT : TIP_LC_MAIN,
+                             false);
+      MEM_delete(expr_result);
+    }
+  }
+
+  /* Tip. */
+  if (is_quick_tip == false) {
+    const char *expr_imports[] = {"bpy", "bl_ui", nullptr};
+    char expr[256];
+    SNPRINTF_UTF8(expr,
+                  "bl_ui.space_toolsystem_common.description_from_id("
+                  "bpy.context, "
+                  "bpy.context.space_data.type, "
+                  "'%s')",
+                  tool_id);
+
+    char *expr_result = nullptr;
+    bool is_error = false;
+
+    if (has_valid_context == false) {
+      expr_result = BLI_strdup(has_valid_context_error);
+    }
+    else if (BPY_run_string_as_string(C, expr_imports, expr, nullptr, &expr_result)) {
+      if (STREQ(expr_result, "")) {
+        MEM_delete(expr_result);
+        expr_result = nullptr;
+      }
+    }
+    else {
+      /* NOTE: this is an exceptional case, we could even remove it
+       * however there have been reports of tooltips failing, so keep it for now. */
+      expr_result = BLI_strdup(TIP_("Internal error!"));
+      is_error = true;
+    }
+
+    if (expr_result != nullptr) {
+      const std::string but_tip = tooltip_with_period(expr_result);
+      tooltip_text_field_add(
+          *data, but_tip, {}, TIP_STYLE_NORMAL, (is_error) ? TIP_LC_ALERT : TIP_LC_MAIN, false);
+      MEM_delete(expr_result);
     }
   }
 
   /* Shortcut. */
-  const bool show_shortcut = is_label == false &&
-                             ((but->block->flag & UI_BLOCK_SHOW_SHORTCUT_ALWAYS) == 0);
+  const bool show_shortcut = is_quick_tip == false &&
+                             ((but->block->flag & BLOCK_SHOW_SHORTCUT_ALWAYS) == 0);
 
   if (show_shortcut) {
     /* There are different kinds of shortcuts:
      *
      * - Direct access to the tool (as if the toolbar button is pressed).
-     * - The key is bound to a brush type (not the exact brush name).
      * - The key is assigned to the operator itself
      *   (bypassing the tool, executing the operator).
      *
      * Either way case it's useful to show the shortcut.
      */
-    std::string shortcut = UI_but_string_get_operator_keymap(*C, *but);
-
-    if (shortcut.empty()) {
-      const PaintMode paint_mode = BKE_paintmode_get_active_from_context(C);
-      const char *tool_attr = BKE_paint_get_tool_prop_id_from_paintmode(paint_mode);
-      if (tool_attr != nullptr) {
-        const EnumPropertyItem *items = BKE_paint_get_tool_enum_from_paintmode(paint_mode);
-        const char *tool_id_lstrip = strrchr(tool_id, '.');
-        const int tool_id_offset = tool_id_lstrip ? ((tool_id_lstrip - tool_id) + 1) : 0;
-        const int i = RNA_enum_from_name(items, tool_id + tool_id_offset);
-
-        if (i != -1) {
-          wmOperatorType *ot = WM_operatortype_find("paint.brush_select", true);
-          PointerRNA op_props;
-          WM_operator_properties_create_ptr(&op_props, ot);
-          RNA_enum_set(&op_props, tool_attr, items[i].value);
-
-          /* Check for direct access to the tool. */
-          if (std::optional<std::string> shortcut_brush = WM_key_event_operator_string(
-                  C,
-                  ot->idname,
-                  WM_OP_INVOKE_REGION_WIN,
-                  static_cast<IDProperty *>(op_props.data),
-                  true))
-          {
-            shortcut = *shortcut_brush;
-          }
-          WM_operator_properties_free(&op_props);
-        }
-      }
-    }
+    std::string shortcut = button_string_get_operator_keymap(*C, *but);
 
     if (shortcut.empty()) {
       /* Check for direct access to the tool. */
-      if (std::optional<std::string> shortcut_toolbar = WM_key_event_operator_string(
-              C, "WM_OT_toolbar", WM_OP_INVOKE_REGION_WIN, nullptr, true))
-      {
+      std::optional<std::string> shortcut_toolbar = WM_key_event_operator_string(
+          C, "WM_OT_toolbar", wm::OpCallContext::InvokeRegionWin, nullptr, true);
+      if (shortcut_toolbar) {
         /* Generate keymap in order to inspect it.
          * NOTE: we could make a utility to avoid the keymap generation part of this. */
         const char *expr_imports[] = {
@@ -632,13 +643,13 @@ static uiTooltipData *ui_tooltip_data_from_tool(bContext *C, uiBut *but, bool is
         }
         else if (BPY_run_string_as_intptr(C, expr_imports, expr, nullptr, &expr_result)) {
           if (expr_result != 0) {
-            wmKeyMap *keymap = (wmKeyMap *)expr_result;
-            LISTBASE_FOREACH (wmKeyMapItem *, kmi, &keymap->items) {
-              if (STREQ(kmi->idname, but->optype->idname)) {
+            wmKeyMap *keymap = reinterpret_cast<wmKeyMap *>(expr_result);
+            for (wmKeyMapItem &kmi : keymap->items) {
+              if (STREQ(kmi.idname, but->optype->idname)) {
                 char tool_id_test[MAX_NAME];
-                RNA_string_get(kmi->ptr, "name", tool_id_test);
+                RNA_string_get(kmi.ptr, "name", tool_id_test);
                 if (STREQ(tool_id, tool_id_test)) {
-                  std::string kmi_str = WM_keymap_item_to_string(kmi, false).value_or("");
+                  std::string kmi_str = WM_keymap_item_to_string(&kmi, false).value_or("");
                   shortcut = fmt::format("{}, {}", *shortcut_toolbar, kmi_str);
                   break;
                 }
@@ -653,12 +664,12 @@ static uiTooltipData *ui_tooltip_data_from_tool(bContext *C, uiBut *but, bool is
     }
 
     if (!shortcut.empty()) {
-      UI_tooltip_text_field_add(data,
-                                fmt::format(TIP_("Shortcut: {}"), shortcut),
-                                {},
-                                UI_TIP_STYLE_NORMAL,
-                                UI_TIP_LC_VALUE,
-                                true);
+      tooltip_text_field_add(*data,
+                             fmt::format(fmt::runtime(TIP_("Shortcut: {}")), shortcut),
+                             {},
+                             TIP_STYLE_NORMAL,
+                             TIP_LC_VALUE,
+                             true);
     }
   }
 
@@ -680,13 +691,13 @@ static uiTooltipData *ui_tooltip_data_from_tool(bContext *C, uiBut *but, bool is
     {
       const char *expr_imports[] = {"bpy", "bl_ui", nullptr};
       char expr[256];
-      SNPRINTF(expr,
-               "'\\x00'.join("
-               "item.idname for item in bl_ui.space_toolsystem_common.item_group_from_id("
-               "bpy.context, "
-               "bpy.context.space_data.type, '%s', coerce=True) "
-               "if item is not None)",
-               tool_id);
+      SNPRINTF_UTF8(expr,
+                    "'\\x00'.join("
+                    "item.idname for item in bl_ui.space_toolsystem_common.item_group_from_id("
+                    "bpy.context, "
+                    "bpy.context.space_data.type, '%s', coerce=True) "
+                    "if item is not None)",
+                    tool_id);
 
       if (has_valid_context == false) {
         /* pass */
@@ -699,8 +710,7 @@ static uiTooltipData *ui_tooltip_data_from_tool(bContext *C, uiBut *but, bool is
     }
 
     if (expr_result != nullptr) {
-      PointerRNA op_props;
-      WM_operator_properties_create_ptr(&op_props, but->optype);
+      PointerRNA op_props = WM_operator_properties_create_ptr(but->optype);
       RNA_boolean_set(&op_props, "cycle", true);
 
       std::optional<std::string> shortcut;
@@ -712,7 +722,7 @@ static uiTooltipData *ui_tooltip_data_from_tool(bContext *C, uiBut *but, bool is
         RNA_string_set(&op_props, "name", item_step);
         shortcut = WM_key_event_operator_string(C,
                                                 but->optype->idname,
-                                                WM_OP_INVOKE_REGION_WIN,
+                                                wm::OpCallContext::InvokeRegionWin,
                                                 static_cast<IDProperty *>(op_props.data),
                                                 true);
         if (shortcut) {
@@ -722,44 +732,73 @@ static uiTooltipData *ui_tooltip_data_from_tool(bContext *C, uiBut *but, bool is
       }
 
       WM_operator_properties_free(&op_props);
-      MEM_freeN(expr_result);
+      MEM_delete(expr_result);
 
       if (shortcut) {
-        UI_tooltip_text_field_add(data,
-                                  fmt::format(TIP_("Shortcut Cycle: {}"), *shortcut),
-                                  {},
-                                  UI_TIP_STYLE_NORMAL,
-                                  UI_TIP_LC_VALUE,
-                                  true);
+        tooltip_text_field_add(*data,
+                               fmt::format(fmt::runtime(TIP_("Shortcut Cycle: {}")), *shortcut),
+                               {},
+                               TIP_STYLE_NORMAL,
+                               TIP_LC_VALUE,
+                               true);
       }
     }
   }
 
+  if (show_shortcut) {
+    /* Shortcut for Hold
+     *
+     * As a third option, we may have a shortcut that enables a tool when held, and
+     * returns to the previous tool when released.
+     */
+
+    std::optional<std::string> shortcut;
+    if (wmOperatorType *ot_hold = WM_operatortype_find("WM_OT_tool_set_by_id_hold", false)) {
+      PointerRNA op_props = WM_operator_properties_create_ptr(ot_hold);
+      RNA_string_set(&op_props, "name", tool_id);
+      shortcut = WM_key_event_operator_string(C,
+                                              ot_hold->idname,
+                                              wm::OpCallContext::InvokeRegionWin,
+                                              static_cast<IDProperty *>(op_props.data),
+                                              true);
+      WM_operator_properties_free(&op_props);
+    }
+
+    if (shortcut) {
+      tooltip_text_field_add(*data,
+                             fmt::format(fmt::runtime(TIP_("Shortcut Hold: {}")), *shortcut),
+                             {},
+                             TIP_STYLE_NORMAL,
+                             TIP_LC_VALUE,
+                             true);
+    }
+  }
+
   /* Python */
-  if ((is_label == false) && (U.flag & USER_TOOLTIPS_PYTHON)) {
-    std::string str = ui_tooltip_text_python_from_op(C, but->optype, but->opptr);
-    UI_tooltip_text_field_add(data,
-                              fmt::format(TIP_("Python: {}"), str),
-                              {},
-                              UI_TIP_STYLE_NORMAL,
-                              UI_TIP_LC_PYTHON,
-                              true);
+  if ((is_quick_tip == false) && (U.flag & USER_TOOLTIPS_PYTHON)) {
+    std::string str = tooltip_text_python_from_op(C, but->optype, but->opptr);
+    tooltip_text_field_add(*data,
+                           fmt::format(fmt::runtime(TIP_("Python: {}")), str),
+                           {},
+                           TIP_STYLE_MONO,
+                           TIP_LC_DIMMED,
+                           true);
   }
 
   /* Keymap */
 
   /* This is too handy not to expose somehow, let's be sneaky for now. */
-  if ((is_label == false) && CTX_wm_window(C)->eventstate->modifier & KM_SHIFT) {
+  if ((is_quick_tip == false) && CTX_wm_window(C)->runtime->eventstate->modifier & KM_SHIFT) {
     const char *expr_imports[] = {"bpy", "bl_ui", nullptr};
     char expr[256];
-    SNPRINTF(expr,
-             "getattr("
-             "bl_ui.space_toolsystem_common.keymap_from_id("
-             "bpy.context, "
-             "bpy.context.space_data.type, "
-             "'%s'), "
-             "'as_pointer', lambda: 0)()",
-             tool_id);
+    SNPRINTF_UTF8(expr,
+                  "getattr("
+                  "bl_ui.space_toolsystem_common.keymap_from_id("
+                  "bpy.context, "
+                  "bpy.context.space_data.type, "
+                  "'%s'), "
+                  "'as_pointer', lambda: 0)()",
+                  tool_id);
 
     intptr_t expr_result = 0;
 
@@ -768,10 +807,10 @@ static uiTooltipData *ui_tooltip_data_from_tool(bContext *C, uiBut *but, bool is
     }
     else if (BPY_run_string_as_intptr(C, expr_imports, expr, nullptr, &expr_result)) {
       if (expr_result != 0) {
-        UI_tooltip_text_field_add(
-            data, TIP_("Tool Keymap:"), {}, UI_TIP_STYLE_NORMAL, UI_TIP_LC_NORMAL, true);
-        wmKeyMap *keymap = (wmKeyMap *)expr_result;
-        ui_tooltip_data_append_from_keymap(C, data, keymap);
+        tooltip_text_field_add(
+            *data, TIP_("Tool Keymap:"), {}, TIP_STYLE_NORMAL, TIP_LC_VALUE, true);
+        wmKeyMap *keymap = reinterpret_cast<wmKeyMap *>(expr_result);
+        tooltip_data_append_from_keymap(C, *data, keymap);
       }
     }
     else {
@@ -779,31 +818,226 @@ static uiTooltipData *ui_tooltip_data_from_tool(bContext *C, uiBut *but, bool is
     }
   }
 #else
-  UNUSED_VARS(is_label, has_valid_context, has_valid_context_error);
+  UNUSED_VARS(is_quick_tip, has_valid_context, has_valid_context_error);
 #endif /* WITH_PYTHON */
 
-  if (data->fields.is_empty()) {
-    MEM_delete(data);
-    return nullptr;
-  }
-  return data;
+  return data->fields.is_empty() ? nullptr : std::move(data);
 }
 
-static uiTooltipData *ui_tooltip_data_from_button_or_extra_icon(bContext *C,
-                                                                uiBut *but,
-                                                                uiButExtraOpIcon *extra_icon,
-                                                                const bool is_label)
+static std::string tooltip_color_string(const float4 &color,
+                                        const StringRefNull title,
+                                        const int max_title_len,
+                                        const bool show_alpha,
+                                        const bool show_hex = false)
+{
+  const int align = max_title_len - title.size();
+
+  if (show_hex) {
+    uchar hex[4];
+    rgba_float_to_uchar(hex, color);
+    if (show_alpha) {
+      return fmt::format("{}:{: <{}} #{:02X}{:02X}{:02X}{:02X}",
+                         title,
+                         "",
+                         align,
+                         int(hex[0]),
+                         int(hex[1]),
+                         int(hex[2]),
+                         int(hex[3]));
+    }
+    return fmt::format(
+        "{}:{: <{}} #{:02X}{:02X}{:02X}", title, "", align, int(hex[0]), int(hex[1]), int(hex[2]));
+  }
+
+  if (show_alpha) {
+    return fmt::format("{}:{: <{}} {:.3f}", title, "", align, color[3]);
+  }
+
+  return fmt::format(
+      "{}:{: <{}} {:.3f}  {:.3f}  {:.3f}", title, "", align, color[0], color[1], color[2]);
+};
+
+void tooltip_color_field_add(TooltipData &data,
+                             const float4 &original_color,
+                             const bool has_alpha,
+                             const bool is_gamma,
+                             const ColorManagedDisplay *display,
+                             const TooltipColorID color_id)
+{
+  float4 scene_linear_color = original_color;
+  float4 display_color = original_color;
+  float4 srgb_color = original_color;
+
+  if (is_gamma) {
+    IMB_colormanagement_srgb_to_scene_linear_v3(scene_linear_color, scene_linear_color);
+  }
+  else {
+    IMB_colormanagement_scene_linear_to_display_v3(
+        display_color, display, DISPLAY_SPACE_COLOR_INSPECTION);
+    IMB_colormanagement_scene_linear_to_srgb_v3(srgb_color, srgb_color);
+  }
+
+  float hsv[4];
+  rgb_to_hsv_v(srgb_color, hsv);
+  hsv[3] = srgb_color[3];
+
+  const StringRefNull hex_title = TIP_("Hex");
+  const StringRefNull rgb_title = (is_gamma) ? TIP_("sRGB") : TIP_("Display RGB");
+  const StringRefNull hsv_title = TIP_("HSV");
+  const StringRefNull alpha_title = TIP_("Alpha");
+  const int max_title_len = std::max(
+      {hex_title.size(), rgb_title.size(), hsv_title.size(), alpha_title.size()});
+
+  const std::string hex_st = tooltip_color_string(
+      srgb_color, hex_title, max_title_len, has_alpha, true);
+  const std::string rgba_st = tooltip_color_string(display_color, rgb_title, max_title_len, false);
+  const std::string hsv_st = tooltip_color_string(hsv, hsv_title, max_title_len, false);
+  const std::string alpha_st = tooltip_color_string(
+      scene_linear_color, alpha_title, max_title_len, true);
+
+  const uiFontStyle *fs = &style_get()->tooltip;
+  BLF_size(blf_mono_font, fs->points * UI_SCALE_FAC);
+  float w = BLF_width(blf_mono_font, hsv_st.c_str(), hsv_st.size());
+
+  /* TODO: This clips wide gamut. Should make a float buffer and draw for display. */
+  TooltipImage image_data;
+  image_data.width = int(w);
+  image_data.height = int(w / (has_alpha ? 4.0f : 3.0f));
+  image_data.ibuf = IMB_allocImBuf(image_data.width, image_data.height, ImBufFlags::ByteData);
+  image_data.border = true;
+  image_data.premultiplied = false;
+
+  if (scene_linear_color[3] == 1.0f) {
+    /* No transparency so draw the entire area solid without checkerboard. */
+    image_data.background = TooltipImageBackground::None;
+    IMB_rectfill_area(
+        image_data.ibuf, scene_linear_color, 1, 1, image_data.width, image_data.height);
+  }
+  else {
+    image_data.background = TooltipImageBackground::Checkerboard_Fixed;
+    /* Draw one half with transparency. */
+    IMB_rectfill_area(image_data.ibuf,
+                      scene_linear_color,
+                      image_data.width / 2,
+                      1,
+                      image_data.width,
+                      image_data.height);
+    /* Draw the other half with a solid color. */
+    scene_linear_color[3] = 1.0f;
+    IMB_rectfill_area(
+        image_data.ibuf, scene_linear_color, 1, 1, image_data.width / 2, image_data.height);
+  }
+
+  tooltip_text_field_add(data, {}, {}, TIP_STYLE_SPACER, color_id, false);
+  tooltip_text_field_add(data, {}, {}, TIP_STYLE_SPACER, color_id, false);
+  tooltip_image_field_add(data, image_data);
+  tooltip_text_field_add(data, {}, {}, TIP_STYLE_SPACER, color_id, false);
+  tooltip_text_field_add(data, rgba_st, {}, TIP_STYLE_MONO, color_id, false);
+  tooltip_text_field_add(data, hsv_st, {}, TIP_STYLE_MONO, color_id, false);
+  if (has_alpha) {
+    tooltip_text_field_add(data, alpha_st, {}, TIP_STYLE_MONO, color_id, false);
+  }
+  tooltip_text_field_add(data, hex_st, {}, TIP_STYLE_MONO, color_id, false);
+
+  /* Tooltip now owns a copy of the ImBuf, so we can delete ours. */
+  IMB_freeImBuf(image_data.ibuf);
+}
+
+void tooltip_uibut_python_add(TooltipData &data,
+                              bContext &C,
+                              Button &but,
+                              ButtonExtraOpIcon *extra_icon)
+{
+  wmOperatorType *optype = extra_icon ? button_extra_operator_icon_optype_get(extra_icon) :
+                                        but.optype;
+  PropertyRNA *rnaprop = extra_icon ? nullptr : but.rnaprop;
+  std::string rna_struct = button_string_get_rna_struct_identifier(but);
+  std::string rna_prop = button_string_get_rna_property_identifier(but);
+
+  if (optype && !rnaprop) {
+    PointerRNA *opptr = extra_icon ? button_extra_operator_icon_opptr_get(extra_icon) :
+                                     /* Allocated when needed, the button owns it. */
+                                     button_operator_ptr_ensure(&but);
+
+    /* So the context is passed to field functions (some Python field functions use it). */
+    WM_operator_properties_sanitize(opptr, false);
+
+    std::string str = tooltip_text_python_from_op(&C, optype, opptr);
+
+    /* Operator info. */
+    tooltip_text_field_add(data,
+                           fmt::format(fmt::runtime(TIP_("Python: {}")), str),
+                           {},
+                           TIP_STYLE_MONO,
+                           TIP_LC_DIMMED,
+                           true);
+  }
+
+  if (!optype && !rna_struct.empty()) {
+    {
+      tooltip_text_field_add(
+          data,
+          rna_prop.empty() ?
+              fmt::format(fmt::runtime(TIP_("Python: {}")), rna_struct) :
+              fmt::format(fmt::runtime(TIP_("Python: {}.{}")), rna_struct, rna_prop),
+          {},
+          TIP_STYLE_MONO,
+          TIP_LC_DIMMED,
+          (data.fields.size() > 0));
+    }
+
+    if (but.rnapoin.owner_id) {
+      std::optional<std::string> str = rnaprop ? RNA_path_full_property_py_ex(
+                                                     &but.rnapoin, rnaprop, but.rnaindex, true) :
+                                                 RNA_path_full_struct_py(&but.rnapoin);
+      tooltip_text_field_add(data, str.value_or(""), {}, TIP_STYLE_MONO, TIP_LC_DIMMED);
+    }
+  }
+}
+
+static const char *icon_id_to_name(BIFIconID icon_value)
+{
+  const char *identifier = nullptr;
+  RNA_enum_identifier(rna_enum_icon_items, icon_value, &identifier);
+  return identifier;
+}
+
+static void tooltip_uibut_icon_add(TooltipData &data, Button &but)
+{
+  if (ELEM(but.icon, ICON_NONE, ICON_BLANK1)) {
+    return;
+  }
+
+  if ((but.flag & BUT_ICON_PREVIEW) != 0) {
+    return;
+  }
+
+  const char *icon_name = icon_id_to_name(but.icon);
+  if (!icon_name) {
+    return;
+  }
+
+  tooltip_text_field_add(data,
+                         fmt::format("Icon: {}", icon_name),
+                         {},
+                         TIP_STYLE_MONO,
+                         TIP_LC_DIMMED,
+                         !data.fields.is_empty());
+}
+
+static std::unique_ptr<TooltipData> tooltip_data_from_button_or_extra_icon(
+    bContext *C, Button *but, ButtonExtraOpIcon *extra_icon, const bool is_quick_tip)
 {
   char buf[512];
 
-  wmOperatorType *optype = extra_icon ? UI_but_extra_operator_icon_optype_get(extra_icon) :
+  wmOperatorType *optype = extra_icon ? button_extra_operator_icon_optype_get(extra_icon) :
                                         but->optype;
   PropertyRNA *rnaprop = extra_icon ? nullptr : but->rnaprop;
 
-  uiTooltipData *data = MEM_new<uiTooltipData>(__func__);
+  std::unique_ptr<TooltipData> data = std::make_unique<TooltipData>();
 
   /* Menus already show shortcuts, don't show them in the tool-tips. */
-  const bool is_menu = ui_block_is_menu(but->block) && !ui_block_is_pie_menu(but->block);
+  const bool is_menu = block_is_menu(but->block) && !block_is_pie_menu(but->block);
 
   std::string but_label;
   std::string but_tip;
@@ -816,195 +1050,280 @@ static uiTooltipData *ui_tooltip_data_from_button_or_extra_icon(bContext *C,
   std::string enum_tip;
 
   if (extra_icon) {
-    if (is_label) {
-      but_label = UI_but_extra_icon_string_get_label(*extra_icon);
+    if (is_quick_tip) {
+      but_label = button_extra_icon_string_get_label(*extra_icon);
     }
     else {
-      but_label = UI_but_extra_icon_string_get_label(*extra_icon);
-      but_tip = UI_but_extra_icon_string_get_tooltip(*C, *extra_icon);
+      but_label = button_extra_icon_string_get_label(*extra_icon);
+      but_tip = button_extra_icon_string_get_tooltip(*C, *extra_icon);
       if (!is_menu) {
-        op_keymap = UI_but_extra_icon_string_get_operator_keymap(*C, *extra_icon);
+        op_keymap = button_extra_icon_string_get_operator_keymap(*C, *extra_icon);
       }
     }
   }
   else {
-    const std::optional<EnumPropertyItem> enum_item = UI_but_rna_enum_item_get(*C, *but);
-    if (is_label) {
-      but_tip_label = UI_but_string_get_tooltip_label(*but);
-      but_label = UI_but_string_get_label(*but);
+    const std::optional<EnumPropertyItem> enum_item = button_rna_enum_item_get(*C, *but);
+    if (is_quick_tip) {
+      but_tip_label = button_string_get_tooltip_label(*but);
+      but_label = button_string_get_label(*but);
       enum_label = enum_item ? enum_item->name : "";
     }
     else {
-      but_label = UI_but_string_get_label(*but);
-      but_tip_label = UI_but_string_get_tooltip_label(*but);
-      but_tip = UI_but_string_get_tooltip(*C, *but);
+      but_label = button_string_get_label(*but);
+      but_tip_label = button_string_get_tooltip_label(*but);
+      but_tip = button_string_get_tooltip(*C, *but);
       enum_label = enum_item ? enum_item->name : "";
       const char *description_c = enum_item ? enum_item->description : nullptr;
       enum_tip = description_c ? description_c : "";
       if (!is_menu) {
-        op_keymap = UI_but_string_get_operator_keymap(*C, *but);
-        prop_keymap = UI_but_string_get_property_keymap(*C, *but);
+        op_keymap = button_string_get_operator_keymap(*C, *but);
+        prop_keymap = button_string_get_property_keymap(*C, *but);
       }
-      rna_struct = UI_but_string_get_rna_struct_identifier(*but);
-      rna_prop = UI_but_string_get_rna_property_identifier(*but);
+      rna_struct = button_string_get_rna_struct_identifier(*but);
+      rna_prop = button_string_get_rna_property_identifier(*but);
     }
   }
 
   /* Label: If there is a custom tooltip label, use that to override the label to display.
    * Otherwise fallback to the regular label. */
   if (!but_tip_label.empty()) {
-    UI_tooltip_text_field_add(data, but_tip_label, {}, UI_TIP_STYLE_HEADER, UI_TIP_LC_NORMAL);
+    tooltip_text_field_add(*data, but_tip_label, {}, TIP_STYLE_HEADER, TIP_LC_NORMAL);
+    if (!is_quick_tip) {
+      tooltip_text_field_add(*data, {}, {}, TIP_STYLE_SPACER, TIP_LC_NORMAL);
+    }
   }
   /* Regular (non-custom) label. Only show when the button doesn't already show the label. Check
    * prefix instead of comparing because the button may include the shortcut. Buttons with dynamic
    * tool-tips also don't get their default label here since they can already provide more accurate
    * and specific tool-tip content. */
-  else if (!but_label.empty() && !blender::StringRef(but->drawstr).startswith(but_label) &&
-           !but->tip_func)
+  else if (!but_label.empty() && !StringRef(but->drawstr).startswith(but_label) && !but->tip_func)
   {
-    UI_tooltip_text_field_add(data, but_label, {}, UI_TIP_STYLE_HEADER, UI_TIP_LC_NORMAL);
+    if (!enum_label.empty()) {
+      tooltip_text_field_add(
+          *data, fmt::format("{}: ", but_label), enum_label, TIP_STYLE_HEADER, TIP_LC_NORMAL);
+    }
+    else {
+      tooltip_text_field_add(*data, but_label, {}, TIP_STYLE_HEADER, TIP_LC_NORMAL);
+    }
+    tooltip_text_field_add(*data, {}, {}, TIP_STYLE_SPACER, TIP_LC_NORMAL);
   }
 
   /* Tip */
   if (!but_tip.empty()) {
-    if (!enum_label.empty()) {
-      UI_tooltip_text_field_add(
-          data, fmt::format("{}:  ", but_tip), enum_label, UI_TIP_STYLE_HEADER, UI_TIP_LC_NORMAL);
+    if (!enum_label.empty() && enum_label == but_label) {
+      tooltip_text_field_add(
+          *data, fmt::format("{}: ", but_tip), enum_label, TIP_STYLE_HEADER, TIP_LC_NORMAL);
+      tooltip_text_field_add(*data, {}, {}, TIP_STYLE_SPACER, TIP_LC_NORMAL);
     }
     else {
-      UI_tooltip_text_field_add(
-          data, fmt::format("{}.", but_tip), {}, UI_TIP_STYLE_HEADER, UI_TIP_LC_NORMAL);
+      but_tip = tooltip_with_period(but_tip);
+      tooltip_text_field_add(*data, but_tip, {}, TIP_STYLE_HEADER, TIP_LC_NORMAL);
+      if (but_label.empty()) {
+        tooltip_text_field_add(*data, {}, {}, TIP_STYLE_SPACER, TIP_LC_NORMAL);
+      }
     }
 
     /* special case enum rna buttons */
-    if ((but->type & UI_BTYPE_ROW) && rnaprop && RNA_property_flag(rnaprop) & PROP_ENUM_FLAG) {
-      UI_tooltip_text_field_add(data,
-                                TIP_("(Shift-Click/Drag to select multiple)"),
-                                {},
-                                UI_TIP_STYLE_NORMAL,
-                                UI_TIP_LC_NORMAL);
+    if ((but->type == ButtonType::Row) && rnaprop && RNA_property_flag(rnaprop) & PROP_ENUM_FLAG) {
+      tooltip_text_field_add(*data,
+                             TIP_("(Shift-Click/Drag to select multiple)"),
+                             {},
+                             TIP_STYLE_NORMAL,
+                             TIP_LC_NORMAL);
     }
   }
   /* When there is only an enum label (no button label or tip), draw that as header. */
   else if (!enum_label.empty() && but_label.empty()) {
-    UI_tooltip_text_field_add(
-        data, std::move(enum_label), {}, UI_TIP_STYLE_HEADER, UI_TIP_LC_NORMAL);
+    tooltip_text_field_add(*data, std::move(enum_label), {}, TIP_STYLE_HEADER, TIP_LC_MAIN);
+  }
+
+  /* Don't include further details if this is just a quick label tooltip. */
+  if (is_quick_tip) {
+    return data->fields.is_empty() ? nullptr : std::move(data);
   }
 
   /* Enum field label & tip. */
   if (!enum_tip.empty()) {
-    UI_tooltip_text_field_add(data, std::move(enum_tip), {}, UI_TIP_STYLE_NORMAL, UI_TIP_LC_VALUE);
+    enum_tip = tooltip_with_period(enum_tip);
+    tooltip_text_field_add(*data,
+                           std::move(enum_tip),
+                           {},
+                           TIP_STYLE_NORMAL,
+                           TIP_LC_VALUE,
+                           !enum_label.empty() && but_label.empty());
   }
 
   /* Operator shortcut. */
   if (!op_keymap.empty()) {
-    UI_tooltip_text_field_add(data,
-                              fmt::format(TIP_("Shortcut: {}"), op_keymap),
-                              {},
-                              UI_TIP_STYLE_NORMAL,
-                              UI_TIP_LC_VALUE,
-                              true);
+    tooltip_text_field_add(*data,
+                           fmt::format(fmt::runtime(TIP_("Shortcut: {}")), op_keymap),
+                           {},
+                           TIP_STYLE_NORMAL,
+                           TIP_LC_VALUE,
+                           !data->fields.is_empty());
   }
 
   /* Property context-toggle shortcut. */
   if (!prop_keymap.empty()) {
-    UI_tooltip_text_field_add(data,
-                              fmt::format(TIP_("Shortcut: {}"), prop_keymap),
-                              {},
-                              UI_TIP_STYLE_NORMAL,
-                              UI_TIP_LC_VALUE,
-                              true);
+    tooltip_text_field_add(*data,
+                           fmt::format(fmt::runtime(TIP_("Shortcut: {}")), prop_keymap),
+                           {},
+                           TIP_STYLE_NORMAL,
+                           TIP_LC_VALUE,
+                           true);
   }
 
-  if (ELEM(but->type, UI_BTYPE_TEXT, UI_BTYPE_SEARCH_MENU)) {
+  if (ELEM(but->type, ButtonType::TextBox, ButtonType::Text, ButtonType::SearchMenu)) {
     /* Better not show the value of a password. */
     if ((rnaprop && (RNA_property_subtype(rnaprop) == PROP_PASSWORD)) == 0) {
       /* Full string. */
-      ui_but_string_get(but, buf, sizeof(buf));
+      button_string_get(but, buf);
       if (buf[0]) {
-        UI_tooltip_text_field_add(data,
-                                  fmt::format(TIP_("Value: {}"), buf),
-                                  {},
-                                  UI_TIP_STYLE_NORMAL,
-                                  UI_TIP_LC_VALUE,
-                                  true);
+        tooltip_text_field_add(*data,
+                               fmt::format(fmt::runtime(TIP_("Value: {}")), buf),
+                               {},
+                               TIP_STYLE_NORMAL,
+                               TIP_LC_VALUE,
+                               true);
+      }
+    }
+  }
+
+  /* Show template-evaluated path for filepaths with path templates. */
+  if (but->type == ButtonType::Text && rnaprop &&
+      (RNA_property_flag(rnaprop) & PROP_PATH_SUPPORTS_TEMPLATES) != 0)
+  {
+    char filepath[FILE_MAX];
+
+    RNA_property_string_get(&but->rnapoin, rnaprop, filepath);
+
+    if (BKE_path_contains_template_syntax(filepath)) {
+      const std::optional<blender::bke::path_templates::VariableMap> variables =
+          BKE_build_template_variables_for_prop(C, &but->rnapoin, rnaprop);
+      BLI_assert(variables.has_value());
+
+      const blender::Vector<blender::bke::path_templates::Error> errors = BKE_path_apply_template(
+          filepath, *variables);
+
+      if (errors.is_empty()) {
+        tooltip_text_field_add(
+            *data, std::string(filepath), {}, TIP_STYLE_NORMAL, TIP_LC_DIMMED, true);
       }
     }
   }
 
   if (rnaprop) {
-    const int unit_type = UI_but_unit_type_get(but);
+    const int unit_type = button_unit_type_get(but);
 
     if (unit_type == PROP_UNIT_ROTATION) {
       if (RNA_property_type(rnaprop) == PROP_FLOAT) {
         float value = RNA_property_array_check(rnaprop) ?
                           RNA_property_float_get_index(&but->rnapoin, rnaprop, but->rnaindex) :
                           RNA_property_float_get(&but->rnapoin, rnaprop);
-        UI_tooltip_text_field_add(data,
-                                  fmt::format(TIP_("Radians: {}"), value),
-                                  {},
-                                  UI_TIP_STYLE_NORMAL,
-                                  UI_TIP_LC_VALUE);
+        tooltip_text_field_add(*data,
+                               fmt::format(fmt::runtime(TIP_("Radians: {}")), value),
+                               {},
+                               TIP_STYLE_NORMAL,
+                               TIP_LC_VALUE,
+                               true);
       }
     }
 
-    if (but->flag & UI_BUT_DRIVEN) {
-      if (ui_but_anim_expression_get(but, buf, sizeof(buf))) {
-        UI_tooltip_text_field_add(data,
-                                  fmt::format(TIP_("Expression: {}"), buf),
-                                  {},
-                                  UI_TIP_STYLE_NORMAL,
-                                  UI_TIP_LC_NORMAL);
+    if (but->flag & BUT_DRIVEN) {
+      if (button_anim_expression_get(but, buf)) {
+        tooltip_text_field_add(*data,
+                               fmt::format(fmt::runtime(TIP_("Expression: {}")), buf),
+                               {},
+                               TIP_STYLE_NORMAL,
+                               TIP_LC_VALUE,
+                               true);
       }
     }
 
     if (but->rnapoin.owner_id) {
       const ID *id = but->rnapoin.owner_id;
       if (ID_IS_LINKED(id)) {
-        UI_tooltip_text_field_add(data,
-                                  fmt::format(TIP_("Library: {}"), id->lib->filepath),
-                                  {},
-                                  UI_TIP_STYLE_NORMAL,
-                                  UI_TIP_LC_NORMAL);
+        StringRefNull assets_path = asset_system::essentials_directory_path();
+        const bool is_builtin = BLI_path_contains(assets_path.c_str(), id->lib->filepath);
+        const StringRef title = is_builtin ? TIP_("Built-in Asset") : TIP_("Library");
+        const StringRef lib_path = id->lib->filepath;
+        const StringRef path = is_builtin ? lib_path.substr(assets_path.size()) :
+                                            id->lib->filepath;
+        tooltip_text_field_add(
+            *data, fmt::format("{}: {}", title, path), {}, TIP_STYLE_NORMAL, TIP_LC_VALUE, true);
       }
     }
   }
-  else if (optype) {
-    PointerRNA *opptr = extra_icon ? UI_but_extra_operator_icon_opptr_get(extra_icon) :
-                                     /* Allocated when needed, the button owns it. */
-                                     UI_but_operator_ptr_ensure(but);
 
-    /* So the context is passed to field functions (some Python field functions use it). */
-    WM_operator_properties_sanitize(opptr, false);
+  /* Warn on path validity errors. */
+  if (ELEM(but->type, ButtonType::Text) &&
+      /* Check red-alert, if the flag is not set, then this was suppressed. */
+      (but->flag & BUT_REDALERT))
+  {
+    if (rnaprop) {
+      PropertySubType subtype = RNA_property_subtype(rnaprop);
 
-    std::string str = ui_tooltip_text_python_from_op(C, optype, opptr);
+      /* If relative paths are used when unsupported (will already display red-alert). */
+      if (ELEM(subtype, PROP_FILEPATH, PROP_DIRPATH)) {
+        if ((RNA_property_flag(rnaprop) & PROP_PATH_SUPPORTS_BLEND_RELATIVE) == 0) {
+          if (BLI_path_is_rel(but->drawstr.c_str())) {
+            tooltip_text_field_add(*data,
+                                   TIP_("Warning: the blend-file relative path prefix \"//\" "
+                                        "is not supported for this property."),
+                                   {},
+                                   TIP_STYLE_NORMAL,
+                                   TIP_LC_ALERT,
+                                   true);
+          }
+        }
+      }
 
-    /* Operator info. */
-    if (U.flag & USER_TOOLTIPS_PYTHON) {
-      UI_tooltip_text_field_add(data,
-                                fmt::format(TIP_("Python: {}"), str),
-                                {},
-                                UI_TIP_STYLE_MONO,
-                                UI_TIP_LC_PYTHON,
-                                true);
+      /* We include PROP_NONE here because some plain string properties are used
+       * as parts of paths. For example, the sub-paths in the compositor's File
+       * Output node. */
+      if (ELEM(subtype, PROP_FILEPATH, PROP_DIRPATH, PROP_FILENAME, PROP_NONE)) {
+        /* Template parse errors, for paths that support it. */
+        if ((RNA_property_flag(rnaprop) & PROP_PATH_SUPPORTS_TEMPLATES) != 0) {
+          const std::string path = RNA_property_string_get(&but->rnapoin, rnaprop);
+          if (BKE_path_contains_template_syntax(path)) {
+            const std::optional<bke::path_templates::VariableMap> variables =
+                BKE_build_template_variables_for_prop(C, &but->rnapoin, rnaprop);
+            BLI_assert(variables.has_value());
+
+            const Vector<bke::path_templates::Error> errors = BKE_path_validate_template(
+                path, *variables);
+
+            if (!errors.is_empty()) {
+              std::string error_message("Path template error(s):");
+              for (const bke::path_templates::Error &error : errors) {
+                error_message += "\n  - " + BKE_path_template_error_to_string(error, path);
+              }
+              tooltip_text_field_add(
+                  *data, error_message, {}, TIP_STYLE_NORMAL, TIP_LC_ALERT, true);
+            }
+          }
+        }
+      }
     }
   }
 
   /* Button is disabled, we may be able to tell user why. */
-  if ((but->flag & UI_BUT_DISABLED) || extra_icon) {
+  if ((but->flag & BUT_DISABLED) || extra_icon) {
+    const char *disabled_msg_orig = nullptr;
     const char *disabled_msg = nullptr;
     bool disabled_msg_free = false;
 
     /* If operator poll check failed, it can give pretty precise info why. */
     if (optype) {
-      const wmOperatorCallContext opcontext = extra_icon ? extra_icon->optype_params->opcontext :
-                                                           but->opcontext;
+      const wm::OpCallContext opcontext = extra_icon ? extra_icon->optype_params->opcontext :
+                                                       but->opcontext;
       wmOperatorCallParams call_params{};
       call_params.optype = optype;
       call_params.opcontext = opcontext;
       CTX_wm_operator_poll_msg_clear(C);
-      ui_but_context_poll_operator_ex(C, but, &call_params);
-      disabled_msg = TIP_(CTX_wm_operator_poll_msg_get(C, &disabled_msg_free));
+      button_context_poll_operator_ex(C, but, &call_params);
+      disabled_msg_orig = CTX_wm_operator_poll_msg_get(C, &disabled_msg_free);
+      disabled_msg = TIP_(disabled_msg_orig);
     }
     /* Alternatively, buttons can store some reasoning too. */
     else if (!extra_icon && but->disabled_info) {
@@ -1012,47 +1331,53 @@ static uiTooltipData *ui_tooltip_data_from_button_or_extra_icon(bContext *C,
     }
 
     if (disabled_msg && disabled_msg[0]) {
-      UI_tooltip_text_field_add(data,
-                                fmt::format(TIP_("Disabled: {}"), disabled_msg),
-                                {},
-                                UI_TIP_STYLE_NORMAL,
-                                UI_TIP_LC_ALERT);
+      const std::string disabled_tip = tooltip_with_period(disabled_msg);
+      tooltip_text_field_add(*data, disabled_tip, {}, TIP_STYLE_NORMAL, TIP_LC_ALERT, true);
     }
     if (disabled_msg_free) {
-      MEM_freeN((void *)disabled_msg);
+      MEM_delete(disabled_msg_orig);
     }
   }
 
-  if ((U.flag & USER_TOOLTIPS_PYTHON) && !optype && !rna_struct.empty()) {
-    {
-      UI_tooltip_text_field_add(data,
-                                rna_prop.empty() ?
-                                    fmt::format(TIP_("Python: {}"), rna_struct) :
-                                    fmt::format(TIP_("Python: {}.{}"), rna_struct, rna_prop),
-                                {},
-                                UI_TIP_STYLE_MONO,
-                                UI_TIP_LC_PYTHON,
-                                true);
+  if (but->type == ButtonType::Color) {
+    const ColorManagedDisplay *display = button_cm_display_get(*but);
+
+    float color[4];
+    button_v3_get(but, color);
+    color[3] = 1.0f;
+    bool has_alpha = false;
+
+    if (but->rnaprop) {
+      BLI_assert(but->rnaindex == -1);
+      has_alpha = RNA_property_array_length(&but->rnapoin, but->rnaprop) >= 4;
+      if (has_alpha) {
+        color[3] = RNA_property_float_get_index(&but->rnapoin, but->rnaprop, 3);
+      }
     }
 
-    if (but->rnapoin.owner_id) {
-      std::optional<std::string> str = rnaprop ? RNA_path_full_property_py_ex(
-                                                     &but->rnapoin, rnaprop, but->rnaindex, true) :
-                                                 RNA_path_full_struct_py(&but->rnapoin);
-      UI_tooltip_text_field_add(data, str.value_or(""), {}, UI_TIP_STYLE_MONO, UI_TIP_LC_PYTHON);
-    }
+    tooltip_color_field_add(
+        *data, color, has_alpha, button_is_color_gamma(but), display, TIP_LC_VALUE);
   }
 
-  if (data->fields.is_empty()) {
-    MEM_delete(data);
-    return nullptr;
+  if (U.flag & USER_DEVELOPER_UI) {
+    tooltip_uibut_icon_add(*data, *but);
   }
-  return data;
+
+  if (U.flag & USER_TOOLTIPS_PYTHON) {
+    tooltip_uibut_python_add(*data, *C, *but, extra_icon);
+  }
+
+  /* If the last field is a spacer, remove it. */
+  while (!data->fields.is_empty() && data->fields.last().format.style == TIP_STYLE_SPACER) {
+    data->fields.pop_last();
+  }
+
+  return data->fields.is_empty() ? nullptr : std::move(data);
 }
 
-static uiTooltipData *ui_tooltip_data_from_gizmo(bContext *C, wmGizmo *gz)
+static std::unique_ptr<TooltipData> tooltip_data_from_gizmo(bContext *C, wmGizmo *gz)
 {
-  uiTooltipData *data = MEM_new<uiTooltipData>(__func__);
+  std::unique_ptr<TooltipData> data = std::make_unique<TooltipData>();
 
   /* TODO(@ideasman42): a way for gizmos to have their own descriptions (low priority). */
 
@@ -1083,27 +1408,27 @@ static uiTooltipData *ui_tooltip_data_from_gizmo(bContext *C, wmGizmo *gz)
         std::string info = WM_operatortype_description_or_name(C, gzop->type, &gzop->ptr);
 
         if (!info.empty()) {
-          UI_tooltip_text_field_add(
-              data,
+          tooltip_text_field_add(
+              *data,
               gzop_actions[i].prefix ? fmt::format("{}: {}", gzop_actions[i].prefix, info) : info,
               {},
-              UI_TIP_STYLE_HEADER,
-              UI_TIP_LC_VALUE,
-              true);
+              TIP_STYLE_NORMAL,
+              TIP_LC_VALUE,
+              false);
         }
 
         /* Shortcut */
         {
           IDProperty *prop = static_cast<IDProperty *>(gzop->ptr.data);
-          if (std::optional<std::string> shortcut_str = WM_key_event_operator_string(
-                  C, gzop->type->idname, WM_OP_INVOKE_DEFAULT, prop, true))
-          {
-            UI_tooltip_text_field_add(data,
-                                      fmt::format(TIP_("Shortcut: {}"), *shortcut_str),
-                                      {},
-                                      UI_TIP_STYLE_NORMAL,
-                                      UI_TIP_LC_VALUE,
-                                      true);
+          std::optional<std::string> shortcut_str = WM_key_event_operator_string(
+              C, gzop->type->idname, wm::OpCallContext::InvokeDefault, prop, true);
+          if (shortcut_str) {
+            tooltip_text_field_add(*data,
+                                   fmt::format(fmt::runtime(TIP_("Shortcut: {}")), *shortcut_str),
+                                   {},
+                                   TIP_STYLE_NORMAL,
+                                   TIP_LC_VALUE,
+                                   true);
           }
         }
       }
@@ -1111,95 +1436,83 @@ static uiTooltipData *ui_tooltip_data_from_gizmo(bContext *C, wmGizmo *gz)
   }
 
   /* Property Actions */
-  if (gz->type->target_property_defs_len) {
-    wmGizmoProperty *gz_prop_array = WM_gizmo_target_property_array(gz);
-    for (int i = 0; i < gz->type->target_property_defs_len; i++) {
-      /* TODO(@ideasman42): function callback descriptions. */
-      wmGizmoProperty *gz_prop = &gz_prop_array[i];
-      if (gz_prop->prop != nullptr) {
-        const char *info = RNA_property_ui_description(gz_prop->prop);
-        if (info && info[0]) {
-          UI_tooltip_text_field_add(data, info, {}, UI_TIP_STYLE_NORMAL, UI_TIP_LC_VALUE, true);
-        }
+  for (const wmGizmoProperty &gz_prop : gz->target_properties) {
+    if (gz_prop.prop != nullptr) {
+      const char *info = RNA_property_ui_description(gz_prop.prop);
+      if (info && info[0]) {
+        tooltip_text_field_add(*data, info, {}, TIP_STYLE_NORMAL, TIP_LC_VALUE, true);
       }
     }
   }
 
-  if (data->fields.is_empty()) {
-    MEM_delete(data);
-    return nullptr;
-  }
-  return data;
+  return data->fields.is_empty() ? nullptr : std::move(data);
 }
 
-static uiTooltipData *ui_tooltip_data_from_custom_func(bContext *C, uiBut *but)
+static std::unique_ptr<TooltipData> tooltip_data_from_custom_func(bContext *C, Button *but)
 {
   /* Create tooltip data. */
-  uiTooltipData *data = MEM_new<uiTooltipData>(__func__);
+  std::unique_ptr<TooltipData> data = std::make_unique<TooltipData>();
 
   /* Create fields from custom callback. */
-  but->tip_custom_func(C, data, but->tip_arg);
+  but->tip_custom_func(*C, *data, but, but->tip_arg);
 
-  if (data->fields.is_empty()) {
-    MEM_delete(data);
-    return nullptr;
-  }
-  return data;
+  return data->fields.is_empty() ? nullptr : std::move(data);
 }
 
-static ARegion *ui_tooltip_create_with_data(bContext *C,
-                                            uiTooltipData *data,
-                                            const float init_position[2],
-                                            const rcti *init_rect_overlap,
-                                            const float aspect)
+static ARegion *tooltip_create_with_data(bContext *C,
+                                         std::unique_ptr<TooltipData> data_uptr,
+                                         const float init_position[2],
+                                         const rcti *init_rect_overlap)
 {
-  const float pad_px = UI_TIP_PADDING;
   wmWindow *win = CTX_wm_window(C);
-  const int winx = WM_window_pixels_x(win);
-  const int winy = WM_window_pixels_y(win);
-  const uiStyle *style = UI_style_get();
+  const int2 win_size = WM_window_native_pixel_size(win);
   rcti rect_i;
-  int font_flag = 0;
+  FontFlags font_flag = BLF_NONE;
 
   /* Create area region. */
-  ARegion *region = ui_region_temp_add(CTX_wm_screen(C));
+  ARegion *region = region_temp_add(CTX_wm_screen(C));
 
   static ARegionType type;
   memset(&type, 0, sizeof(ARegionType));
-  type.draw = ui_tooltip_region_draw_cb;
-  type.free = ui_tooltip_region_free_cb;
+  type.draw = tooltip_region_draw_cb;
+  type.free = tooltip_region_free_cb;
   type.regionid = RGN_TYPE_TEMPORARY;
-  region->type = &type;
+  region->runtime->type = &type;
+  /* Move ownership to region data. The region type free callback puts it back into a unique
+   * pointer for save freeing. */
+  region->regiondata = data_uptr.release();
+
+  TooltipData *data = static_cast<TooltipData *>(region->regiondata);
 
   /* Set font, get bounding-box. */
-  data->fstyle = style->widget; /* copy struct */
-  ui_fontscale(&data->fstyle.points, aspect);
+  const uiStyle *style = style_get();
+  data->fstyle = style->tooltip; /* copy struct */
+  BLF_size(data->fstyle.uifont_id, data->fstyle.points * UI_SCALE_FAC);
+  int h = BLF_height_max(data->fstyle.uifont_id);
+  const float pad_x = h * TIP_PADDING_X;
+  const float pad_y = h * TIP_PADDING_Y;
 
-  UI_fontstyle_set(&data->fstyle);
+  fontstyle_set(&data->fstyle);
 
-  data->wrap_width = min_ii(UI_TIP_MAXWIDTH * U.pixelsize / aspect, winx - (UI_TIP_PADDING * 2));
+  data->wrap_width = min_ii(TIP_MAXWIDTH * UI_SCALE_FAC, win_size[0] - pad_x);
 
   font_flag |= BLF_WORD_WRAP;
   BLF_enable(data->fstyle.uifont_id, font_flag);
   BLF_enable(blf_mono_font, font_flag);
-  BLF_wordwrap(data->fstyle.uifont_id, data->wrap_width);
-  BLF_wordwrap(blf_mono_font, data->wrap_width);
-
-  /* These defines tweaked depending on font. */
-#define TIP_BORDER_X (16.0f / aspect)
-#define TIP_BORDER_Y (6.0f / aspect)
-
-  int h = BLF_height_max(data->fstyle.uifont_id);
+  BLF_wordwrap(data->fstyle.uifont_id,
+               data->wrap_width,
+               BLFWrapMode::Typographical | BLFWrapMode::HardLimit);
+  BLF_wordwrap(blf_mono_font, data->wrap_width, BLFWrapMode::Path | BLFWrapMode::HardLimit);
 
   int i, fonth, fontw;
   for (i = 0, fontw = 0, fonth = 0; i < data->fields.size(); i++) {
-    uiTooltipField *field = &data->fields[i];
+    TooltipField *field = &data->fields[i];
     ResultBLF info = {0};
     int w = 0;
     int x_pos = 0;
     int font_id;
 
-    if (field->format.style == UI_TIP_STYLE_MONO) {
+    if (field->format.style == TIP_STYLE_MONO) {
       BLF_size(blf_mono_font, data->fstyle.points * UI_SCALE_FAC);
       font_id = blf_mono_font;
     }
@@ -1214,17 +1527,18 @@ static ARegion *ui_tooltip_create_with_data(bContext *C,
     /* check for suffix (enum label) */
     if (!field->text_suffix.empty()) {
       x_pos = info.width;
-      w = max_ii(
-          w, x_pos + BLF_width(font_id, field->text_suffix.c_str(), field->text_suffix.size()));
+      w = max_ii(w,
+                 x_pos + BLF_width(font_id, ": ", BLF_DRAW_STR_DUMMY_MAX) +
+                     BLF_width(font_id, field->text_suffix.c_str(), BLF_DRAW_STR_DUMMY_MAX));
     }
 
     fonth += h * info.lines;
 
-    if (field->format.style == UI_TIP_STYLE_SPACER) {
-      fonth += h * UI_TIP_SPACER;
+    if (field->format.style == TIP_STYLE_SPACER) {
+      fonth += h * TIP_SPACER;
     }
 
-    if (field->format.style == UI_TIP_STYLE_IMAGE && field->image) {
+    if (field->format.style == TIP_STYLE_IMAGE && field->image) {
       fonth += field->image->height;
       w = max_ii(w, field->image->width);
     }
@@ -1235,12 +1549,8 @@ static ARegion *ui_tooltip_create_with_data(bContext *C,
     field->geom.x_pos = x_pos;
   }
 
-  // fontw *= aspect;
-
   BLF_disable(data->fstyle.uifont_id, font_flag);
   BLF_disable(blf_mono_font, font_flag);
-
-  region->regiondata = data;
 
   data->toth = fonth;
   data->lineh = h;
@@ -1248,21 +1558,18 @@ static ARegion *ui_tooltip_create_with_data(bContext *C,
   /* Compute position. */
   {
     rctf rect_fl;
-    rect_fl.xmin = init_position[0] - TIP_BORDER_X;
-    rect_fl.xmax = rect_fl.xmin + fontw + pad_px;
-    rect_fl.ymax = init_position[1] - TIP_BORDER_Y;
-    rect_fl.ymin = rect_fl.ymax - fonth - TIP_BORDER_Y;
+    rect_fl.xmin = init_position[0] - (h * 0.2f) - (pad_x * 0.5f);
+    rect_fl.xmax = rect_fl.xmin + fontw;
+    rect_fl.ymax = init_position[1] - (h * 0.2f) - (pad_y * 0.5f);
+    rect_fl.ymin = rect_fl.ymax - fonth;
     BLI_rcti_rctf_copy(&rect_i, &rect_fl);
   }
-
-#undef TIP_BORDER_X
-#undef TIP_BORDER_Y
 
   // #define USE_ALIGN_Y_CENTER
 
   /* Clamp to window bounds. */
   {
-    /* Ensure at least 5 px above screen bounds.
+    /* Ensure at least 5 pixels above screen bounds.
      * #UI_UNIT_Y is just a guess to be above the menu item. */
     if (init_rect_overlap != nullptr) {
       const int pad = max_ff(1.0f, U.pixelsize) * 5;
@@ -1272,10 +1579,10 @@ static ARegion *ui_tooltip_create_with_data(bContext *C,
       init_rect.ymin = init_rect_overlap->ymin - pad;
       init_rect.ymax = init_rect_overlap->ymax + pad;
       rcti rect_clamp;
-      rect_clamp.xmin = 0;
-      rect_clamp.xmax = winx;
-      rect_clamp.ymin = 0;
-      rect_clamp.ymax = winy;
+      rect_clamp.xmin = pad_x + pad;
+      rect_clamp.xmax = win_size[0] - pad_x - pad;
+      rect_clamp.ymin = pad_y + pad;
+      rect_clamp.ymax = win_size[1] - pad_y - pad;
       /* try right. */
       const int size_x = BLI_rcti_size_x(&rect_i);
       const int size_y = BLI_rcti_size_y(&rect_i);
@@ -1354,12 +1661,13 @@ static ARegion *ui_tooltip_create_with_data(bContext *C,
       }
     }
     else {
-      const int pad = max_ff(1.0f, U.pixelsize) * 5;
+      const int clamp_pad_x = int((5.0f * UI_SCALE_FAC) + (pad_x * 0.5f));
+      const int clamp_pad_y = int((7.0f * UI_SCALE_FAC) + (pad_y * 0.5f));
       rcti rect_clamp;
-      rect_clamp.xmin = pad;
-      rect_clamp.xmax = winx - pad;
-      rect_clamp.ymin = pad + (UI_UNIT_Y * 2);
-      rect_clamp.ymax = winy - pad;
+      rect_clamp.xmin = clamp_pad_x;
+      rect_clamp.xmax = win_size[0] - clamp_pad_x;
+      rect_clamp.ymin = clamp_pad_y;
+      rect_clamp.ymax = win_size[1] - clamp_pad_y;
       int offset_dummy[2];
       BLI_rcti_clamp(&rect_i, &rect_clamp, offset_dummy);
     }
@@ -1367,8 +1675,19 @@ static ARegion *ui_tooltip_create_with_data(bContext *C,
 
 #undef USE_ALIGN_Y_CENTER
 
+  if (BLI_rcti_isect_pt(&rect_i, init_position[0], init_position[1]) &&
+      rect_i.ymin < (win_size[1] / 4))
+  {
+    /* Near bottom and overlapping mouse and highlighted item. */
+    BLI_rcti_translate(&rect_i, 0, h * 3);
+  }
+  else if (init_position[1] < UI_UNIT_Y) {
+    /* At the very bottom. */
+    BLI_rcti_translate(&rect_i, 0, UI_UNIT_Y - init_position[1]);
+  }
+
   /* add padding */
-  BLI_rcti_resize(&rect_i, BLI_rcti_size_x(&rect_i) + pad_px, BLI_rcti_size_y(&rect_i) + pad_px);
+  BLI_rcti_pad(&rect_i, int(round(pad_x * 0.5f)), int(round(pad_y * 0.5f)));
 
   /* widget rect, in region coords */
   {
@@ -1379,9 +1698,9 @@ static ARegion *ui_tooltip_create_with_data(bContext *C,
     }
 
     data->bbox.xmin = margin;
-    data->bbox.xmax = BLI_rcti_size_x(&rect_i) - margin;
+    data->bbox.xmax = BLI_rcti_size_x(&rect_i) + margin;
     data->bbox.ymin = margin;
-    data->bbox.ymax = BLI_rcti_size_y(&rect_i);
+    data->bbox.ymax = BLI_rcti_size_y(&rect_i) + margin;
 
     /* region bigger for shadow */
     region->winrct.xmin = rect_i.xmin - margin;
@@ -1405,86 +1724,87 @@ static ARegion *ui_tooltip_create_with_data(bContext *C,
 /** \name ToolTip Public API
  * \{ */
 
-ARegion *UI_tooltip_create_from_button_or_extra_icon(
-    bContext *C, ARegion *butregion, uiBut *but, uiButExtraOpIcon *extra_icon, bool is_label)
+ARegion *tooltip_create_from_button_or_extra_icon(
+    bContext *C, ARegion *butregion, Button *but, ButtonExtraOpIcon *extra_icon, bool is_quick_tip)
 {
   wmWindow *win = CTX_wm_window(C);
-  /* Aspect values that shrink text are likely unreadable. */
-  const float aspect = min_ff(1.0f, but->block->aspect);
   float init_position[2];
 
-  if (but->drawflag & UI_BUT_NO_TOOLTIP) {
+  if (but->drawflag & BUT_NO_TOOLTIP) {
     return nullptr;
   }
-  uiTooltipData *data = nullptr;
+  std::unique_ptr<TooltipData> data = nullptr;
 
-  if (but->tip_custom_func) {
-    data = ui_tooltip_data_from_custom_func(C, but);
+  if (!is_quick_tip && but->tip_custom_func) {
+    data = tooltip_data_from_custom_func(C, but);
   }
 
   if (data == nullptr) {
-    data = ui_tooltip_data_from_tool(C, but, is_label);
+    data = tooltip_data_from_tool(C, but, is_quick_tip);
   }
 
   if (data == nullptr) {
-    data = ui_tooltip_data_from_button_or_extra_icon(C, but, extra_icon, is_label);
+    data = tooltip_data_from_button_or_extra_icon(C, but, extra_icon, is_quick_tip);
   }
 
   if (data == nullptr) {
-    data = ui_tooltip_data_from_button_or_extra_icon(C, but, nullptr, is_label);
+    data = tooltip_data_from_button_or_extra_icon(C, but, nullptr, is_quick_tip);
   }
 
   if (data == nullptr) {
     return nullptr;
   }
 
-  const bool is_no_overlap = UI_but_has_tooltip_label(but) || UI_but_is_tool(but);
+  const bool is_no_overlap = but_has_quick_tooltip(but) || but_is_tool(but);
   rcti init_rect;
   if (is_no_overlap) {
     rctf overlap_rect_fl;
     init_position[0] = BLI_rctf_cent_x(&but->rect);
     init_position[1] = BLI_rctf_cent_y(&but->rect);
     if (butregion) {
-      ui_block_to_window_fl(butregion, but->block, &init_position[0], &init_position[1]);
-      ui_block_to_window_rctf(butregion, but->block, &overlap_rect_fl, &but->rect);
+      block_to_window_fl(butregion, but->block, &init_position[0], &init_position[1]);
+      block_to_window_rctf(butregion, but->block, &overlap_rect_fl, &but->rect);
     }
     else {
       overlap_rect_fl = but->rect;
     }
     BLI_rcti_rctf_copy_round(&init_rect, &overlap_rect_fl);
   }
-  else if (but->type == UI_BTYPE_LABEL && BLI_rctf_size_y(&but->rect) > UI_UNIT_Y) {
-    init_position[0] = win->eventstate->xy[0];
-    init_position[1] = win->eventstate->xy[1] - (UI_POPUP_MARGIN / 2);
+  else if (but->type == ButtonType::Label && BLI_rctf_size_y(&but->rect) > UI_UNIT_Y) {
+    init_position[0] = win->runtime->eventstate->xy[0];
+    init_position[1] = win->runtime->eventstate->xy[1] - (UI_POPUP_MARGIN / 2);
   }
   else {
     init_position[0] = BLI_rctf_cent_x(&but->rect);
     init_position[1] = but->rect.ymin;
     if (butregion) {
-      ui_block_to_window_fl(butregion, but->block, &init_position[0], &init_position[1]);
-      init_position[0] = win->eventstate->xy[0];
+      block_to_window_fl(butregion, but->block, &init_position[0], &init_position[1]);
+      init_position[0] = win->runtime->eventstate->xy[0];
     }
     init_position[1] -= (UI_POPUP_MARGIN / 2);
   }
 
-  ARegion *region = ui_tooltip_create_with_data(
-      C, data, init_position, is_no_overlap ? &init_rect : nullptr, aspect);
+  ARegion *region = tooltip_create_with_data(
+      C, std::move(data), init_position, is_no_overlap ? &init_rect : nullptr);
 
   return region;
 }
 
-ARegion *UI_tooltip_create_from_button(bContext *C, ARegion *butregion, uiBut *but, bool is_label)
+ARegion *tooltip_create_from_button(bContext *C,
+                                    ARegion *butregion,
+                                    Button *but,
+                                    bool is_quick_tip)
 {
-  return UI_tooltip_create_from_button_or_extra_icon(C, butregion, but, nullptr, is_label);
+  return tooltip_create_from_button_or_extra_icon(C, butregion, but, nullptr, is_quick_tip);
 }
 
-ARegion *UI_tooltip_create_from_gizmo(bContext *C, wmGizmo *gz)
+ARegion *tooltip_create_from_gizmo(bContext *C, wmGizmo *gz)
 {
   wmWindow *win = CTX_wm_window(C);
-  const float aspect = 1.0f;
-  float init_position[2] = {float(win->eventstate->xy[0]), float(win->eventstate->xy[1])};
+  float init_position[2] = {float(win->runtime->eventstate->xy[0]),
+                            float(win->runtime->eventstate->xy[1])};
 
-  uiTooltipData *data = ui_tooltip_data_from_gizmo(C, gz);
+  std::unique_ptr<TooltipData> data = tooltip_data_from_gizmo(C, gz);
   if (data == nullptr) {
     return nullptr;
   }
@@ -1499,58 +1819,257 @@ ARegion *UI_tooltip_create_from_gizmo(bContext *C, wmGizmo *gz)
     }
   }
 
-  return ui_tooltip_create_with_data(C, data, init_position, nullptr, aspect);
+  return tooltip_create_with_data(C, std::move(data), init_position, nullptr);
 }
 
-static uiTooltipData *ui_tooltip_data_from_search_item_tooltip_data(
-    const uiSearchItemTooltipData *item_tooltip_data)
+ARegion *tooltip_create_from_func(bContext *C,
+                                  const FunctionRef<void(TooltipData &data)> create_fn,
+                                  const float init_position[2])
 {
-  uiTooltipData *data = MEM_new<uiTooltipData>(__func__);
-
-  if (item_tooltip_data->description[0]) {
-    UI_tooltip_text_field_add(
-        data, item_tooltip_data->description, {}, UI_TIP_STYLE_HEADER, UI_TIP_LC_NORMAL, true);
-  }
-
-  if (item_tooltip_data->name && item_tooltip_data->name[0]) {
-    UI_tooltip_text_field_add(
-        data, item_tooltip_data->name, {}, UI_TIP_STYLE_NORMAL, UI_TIP_LC_VALUE, true);
-  }
-  if (item_tooltip_data->hint[0]) {
-    UI_tooltip_text_field_add(
-        data, item_tooltip_data->hint, {}, UI_TIP_STYLE_NORMAL, UI_TIP_LC_NORMAL, true);
-  }
-
+  std::unique_ptr<TooltipData> data = std::make_unique<TooltipData>();
+  create_fn(*data);
   if (data->fields.is_empty()) {
-    MEM_delete(data);
     return nullptr;
   }
-  return data;
+  return tooltip_create_with_data(C, std::move(data), init_position, nullptr);
 }
 
-ARegion *UI_tooltip_create_from_search_item_generic(
-    bContext *C,
-    const ARegion *searchbox_region,
-    const rcti *item_rect,
-    const uiSearchItemTooltipData *item_tooltip_data)
+static void tooltip_from_image(Image &ima, TooltipData &data)
 {
-  uiTooltipData *data = ui_tooltip_data_from_search_item_tooltip_data(item_tooltip_data);
+  if (ima.filepath[0]) {
+    char root[FILE_MAX];
+    BLI_path_split_dir_part(ima.filepath, root);
+    tooltip_text_field_add(data, root, {}, TIP_STYLE_NORMAL, TIP_LC_VALUE, true);
+  }
+
+  std::string image_type;
+  switch (ima.source) {
+    case IMA_SRC_FILE:
+      image_type = TIP_("Single Image");
+      break;
+    case IMA_SRC_SEQUENCE:
+      image_type = TIP_("Image Sequence");
+      break;
+    case IMA_SRC_MOVIE:
+      image_type = TIP_("Movie");
+      break;
+    case IMA_SRC_GENERATED:
+      image_type = TIP_("Generated");
+      break;
+    case IMA_SRC_VIEWER:
+      image_type = TIP_("Viewer");
+      break;
+    case IMA_SRC_TILED:
+      image_type = TIP_("UDIM Tiles");
+      break;
+  }
+  tooltip_text_field_add(data, image_type, {}, TIP_STYLE_NORMAL, TIP_LC_VALUE, true);
+
+  short w;
+  short h;
+  ImBuf *ibuf = BKE_image_preview(&ima, 200.0f * UI_SCALE_FAC, &w, &h);
+
+  if (ibuf) {
+    tooltip_text_field_add(
+        data, fmt::format("{} \u00D7 {}", w, h), {}, TIP_STYLE_NORMAL, TIP_LC_VALUE);
+  }
+
+  if (BKE_image_has_anim(&ima)) {
+    MovieReader *anim = ima.anims.first()->anim;
+    if (anim) {
+      int duration = MOV_get_duration_frames(anim);
+      tooltip_text_field_add(data,
+                             fmt::format(fmt::runtime(TIP_("Frames: {}")), duration),
+                             {},
+                             TIP_STYLE_NORMAL,
+                             TIP_LC_VALUE);
+    }
+  }
+
+  tooltip_text_field_add(data, ima.colorspace_settings.name, {}, TIP_STYLE_NORMAL, TIP_LC_VALUE);
+
+  tooltip_text_field_add(data,
+                         fmt::format(fmt::runtime(TIP_("Users: {}")), ima.id.us),
+                         {},
+                         TIP_STYLE_NORMAL,
+                         TIP_LC_VALUE);
+
+  if (ibuf) {
+    TooltipImage image_data;
+    image_data.width = ibuf->x;
+    image_data.height = ibuf->y;
+    image_data.ibuf = ibuf;
+    image_data.border = true;
+    image_data.background = TooltipImageBackground::Checkerboard_Themed;
+    image_data.premultiplied = true;
+    tooltip_text_field_add(data, {}, {}, TIP_STYLE_SPACER, TIP_LC_NORMAL);
+    tooltip_text_field_add(data, {}, {}, TIP_STYLE_SPACER, TIP_LC_NORMAL);
+    tooltip_image_field_add(data, image_data);
+    IMB_freeImBuf(ibuf);
+  }
+}
+
+static void tooltip_from_clip(MovieClip &clip, TooltipData &data)
+{
+  if (clip.filepath[0]) {
+    char root[FILE_MAX];
+    BLI_path_split_dir_part(clip.filepath, root);
+    tooltip_text_field_add(data, root, {}, TIP_STYLE_NORMAL, TIP_LC_NORMAL);
+  }
+
+  std::string image_type;
+  switch (clip.source) {
+    case MCLIP_SRC_SEQUENCE:
+      image_type = TIP_("Image Sequence");
+      break;
+    case MCLIP_SRC_MOVIE:
+      image_type = TIP_("Movie");
+      break;
+  }
+  tooltip_text_field_add(data, image_type, {}, TIP_STYLE_NORMAL, TIP_LC_VALUE);
+
+  if (clip.anim) {
+    MovieReader *anim = clip.anim;
+
+    tooltip_text_field_add(
+        data,
+        fmt::format("{} \u00D7 {}", MOV_get_image_width(anim), MOV_get_image_height(anim)),
+        {},
+        TIP_STYLE_NORMAL,
+        TIP_LC_VALUE);
+
+    tooltip_text_field_add(
+        data,
+        fmt::format(fmt::runtime(TIP_("Frames: {}")), MOV_get_duration_frames(anim)),
+        {},
+        TIP_STYLE_NORMAL,
+        TIP_LC_VALUE);
+
+    ImBuf *ibuf = MOV_decode_preview_frame(anim);
+
+    if (ibuf) {
+      /* Resize. */
+      float scale = (200.0f * UI_SCALE_FAC) / float(std::max(ibuf->x, ibuf->y));
+      IMB_scale(ibuf, scale * ibuf->x, scale * ibuf->y, IMBScaleFilter::Box, false);
+      IMB_byte_from_float(ibuf);
+
+      TooltipImage image_data;
+      image_data.width = ibuf->x;
+      image_data.height = ibuf->y;
+      image_data.ibuf = ibuf;
+      image_data.border = true;
+      image_data.background = TooltipImageBackground::Checkerboard_Themed;
+      image_data.premultiplied = true;
+      tooltip_text_field_add(data, {}, {}, TIP_STYLE_SPACER, TIP_LC_NORMAL);
+      tooltip_text_field_add(data, {}, {}, TIP_STYLE_SPACER, TIP_LC_NORMAL);
+      tooltip_image_field_add(data, image_data);
+      IMB_freeImBuf(ibuf);
+    }
+  }
+}
+
+static void tooltip_from_vfont(const VFont &font, TooltipData &data)
+{
+  if (BKE_vfont_is_builtin(&font)) {
+    /* In memory font previews are currently not supported,
+     *  don't attempt to handle as a file. */
+    return;
+  }
+  if (!font.filepath[0]) {
+    /* These may be packed files, currently not supported. */
+    return;
+  }
+
+  char filepath_abs[FILE_MAX];
+  STRNCPY(filepath_abs, font.filepath);
+  BLI_path_abs(filepath_abs, ID_BLEND_PATH_FROM_GLOBAL(&font.id));
+
+  if (!BLI_exists(filepath_abs)) {
+    tooltip_text_field_add(data, TIP_("File not found"), {}, TIP_STYLE_NORMAL, TIP_LC_ALERT);
+    return;
+  }
+
+  float color[4];
+  const uiWidgetColors *theme = tooltip_get_theme();
+  rgba_uchar_to_float(color, theme->text);
+  ImBuf *ibuf = IMB_font_preview(filepath_abs, 256 * UI_SCALE_FAC, color, "ABCDabefg&0123");
+  if (ibuf) {
+    TooltipImage image_data;
+    image_data.width = ibuf->x;
+    image_data.height = ibuf->y;
+    image_data.ibuf = ibuf;
+    image_data.border = false;
+    image_data.background = TooltipImageBackground::None;
+    image_data.premultiplied = false;
+    image_data.text_color = true;
+    tooltip_image_field_add(data, image_data);
+    IMB_freeImBuf(ibuf);
+  }
+}
+
+static std::unique_ptr<TooltipData> tooltip_data_from_search_item_tooltip_data(ID *id)
+{
+  std::unique_ptr<TooltipData> data = std::make_unique<TooltipData>();
+  const ID_Type type_id = GS(id->name);
+
+  tooltip_text_field_add(*data, id->name + 2, {}, TIP_STYLE_HEADER, TIP_LC_MAIN);
+
+  if (type_id == ID_IM) {
+    tooltip_from_image(*reinterpret_cast<Image *>(id), *data);
+  }
+  else if (type_id == ID_MC) {
+    tooltip_from_clip(*reinterpret_cast<MovieClip *>(id), *data);
+  }
+  else if (type_id == ID_VF) {
+    tooltip_from_vfont(*reinterpret_cast<VFont *>(id), *data);
+  }
+  else {
+    tooltip_text_field_add(
+        *data,
+        fmt::format(fmt::runtime(TIP_("Choose {} data-block to be assigned to this user")),
+                    BKE_idtype_idcode_to_name(GS(id->name))),
+        {},
+        TIP_STYLE_NORMAL,
+        TIP_LC_NORMAL);
+  }
+
+  /** Additional info about the item (e.g. library name of a linked data-block). */
+  if (ID_IS_LINKED(id)) {
+    tooltip_text_field_add(*data,
+                           fmt::format(fmt::runtime(TIP_("Source library: {}\n{}")),
+                                       id->lib->id.name + 2,
+                                       id->lib->filepath),
+                           {},
+                           TIP_STYLE_NORMAL,
+                           TIP_LC_VALUE);
+  }
+
+  return data->fields.is_empty() ? nullptr : std::move(data);
+}
+
+ARegion *tooltip_create_from_search_item_generic(bContext *C,
+                                                 const ARegion *searchbox_region,
+                                                 const rcti *item_rect,
+                                                 ID *id)
+{
+  std::unique_ptr<TooltipData> data = tooltip_data_from_search_item_tooltip_data(id);
   if (data == nullptr) {
     return nullptr;
   }
 
-  const float aspect = 1.0f;
   const wmWindow *win = CTX_wm_window(C);
   float init_position[2];
-  init_position[0] = win->eventstate->xy[0];
+  init_position[0] = win->runtime->eventstate->xy[0];
   init_position[1] = item_rect->ymin + searchbox_region->winrct.ymin - (UI_POPUP_MARGIN / 2);
 
-  return ui_tooltip_create_with_data(C, data, init_position, nullptr, aspect);
+  return tooltip_create_with_data(C, std::move(data), init_position, nullptr);
 }
 
-void UI_tooltip_free(bContext *C, bScreen *screen, ARegion *region)
+void tooltip_free(bContext *C, bScreen *screen, ARegion *region)
 {
-  ui_region_temp_remove(C, screen, region);
+  region_temp_remove(C, screen, region);
 }
 
 /** \} */
+
+}  // namespace blender::ui

@@ -6,15 +6,20 @@
  * \ingroup imbuf
  */
 
+#include "BLI_utility_mixins.hh"
 #include "IMB_colormanagement.hh"
 #include "IMB_colormanagement_intern.hh"
 
 #include <cmath>
 #include <cstring>
+#include <optional>
+#include <string>
 
+#include "DNA_ID.h"
 #include "DNA_color_types.h"
 #include "DNA_image_types.h"
 #include "DNA_movieclip_types.h"
+#include "DNA_node_types.h"
 #include "DNA_scene_types.h"
 #include "DNA_sequence_types.h"
 #include "DNA_space_types.h"
@@ -23,25 +28,37 @@
 #include "IMB_filter.hh"
 #include "IMB_imbuf.hh"
 #include "IMB_imbuf_types.hh"
-#include "IMB_metadata.hh"
-#include "IMB_moviecache.hh"
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_blenlib.h"
-#include "BLI_math_color.h"
-#include "BLI_rect.h"
-#include "BLI_string.h"
-#include "BLI_task.h"
+#include "BLI_color.hh"
+#include "BLI_colorspace.hh"
+#include "BLI_fileops.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_color.hh"
+#include "BLI_math_color_c.hh"
+#include "BLI_math_matrix.hh"
+#include "BLI_math_matrix_types.hh"
+#include "BLI_math_vector_types.hh"
+#include "BLI_path_utils.hh"
+#include "BLI_rect.hh"
+#include "BLI_string.hh"
+#include "BLI_string_ref.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_task.hh"
-#include "BLI_threads.h"
+#include "BLI_threads.hh"
+#include "BLI_vector_set.hh"
 
 #include "BKE_appdir.hh"
+#include "BKE_blender_project.hh"
 #include "BKE_colortools.hh"
 #include "BKE_context.hh"
-#include "BKE_global.hh"
-#include "BKE_image_format.h"
+#include "BKE_idtype.hh"
+#include "BKE_image_format.hh"
+#include "BKE_library.hh"
 #include "BKE_main.hh"
+#include "BKE_node.hh"
+#include "BKE_node_legacy_types.hh"
 
 #include "GPU_capabilities.hh"
 
@@ -49,11 +66,79 @@
 
 #include "SEQ_iterator.hh"
 
-#include <ocio_capi.h>
+#include "DEG_depsgraph.hh"
+
+#include "CLG_log.h"
+
+#include "OCIO_api.hh"
+
+namespace blender {
+
+static CLG_LogRef LOG = {"color_management"};
 
 /* -------------------------------------------------------------------- */
 /** \name Global declarations
  * \{ */
+
+static void processor_transform_apply_threaded(uchar *byte_buffer,
+                                               float *float_buffer,
+                                               int width,
+                                               int height,
+                                               int channels,
+                                               ColormanageProcessor *cm_processor,
+                                               bool predivide);
+
+/* Lazily init inside function so it gets destructed before guardedalloc leak check. */
+static std::unique_ptr<ocio::Config> &g_config()
+{
+  static std::unique_ptr<ocio::Config> g_config_ = nullptr;
+  return g_config_;
+}
+
+static VectorSet<StringRefNull> &g_all_view_names()
+{
+  static VectorSet<StringRefNull> g_all_view_names_;
+  return g_all_view_names_;
+}
+
+struct ColorManagedConfigPath {
+  /* Absolute file path or URI. */
+  std::string path;
+  /* Unresolved path with templates. */
+  std::string unresolved_path;
+  ColorManagedConfigSource source = ColorManagedConfigSource::Fallback;
+
+  friend bool operator==(const ColorManagedConfigPath &a, const ColorManagedConfigPath &b)
+  {
+    return a.source == b.source && a.path == b.path && a.unresolved_path == b.unresolved_path;
+  }
+};
+
+/* The active config. */
+static ColorManagedConfigPath &g_config_active()
+{
+  static ColorManagedConfigPath g_config_active_;
+  return g_config_active_;
+}
+
+/* The config that was requested, possibly not active if failed to load. */
+static Vector<ColorManagedConfigPath> &g_config_requested()
+{
+  static Vector<ColorManagedConfigPath> g_config_requested_;
+  return g_config_requested_;
+}
+
+/* Environment variables at startup, as we modify these ourselves and need them
+ * for determining the appropriate config to load when opening a project. */
+struct ColorManagedStartupEnv {
+  std::optional<std::string> blender_ocio;
+  std::optional<std::string> ocio;
+};
+static ColorManagedStartupEnv &g_startup_env()
+{
+  static ColorManagedStartupEnv g_startup_env_;
+  return g_startup_env_;
+}
 
 #define DISPLAY_BUFFER_CHANNELS 4
 
@@ -65,383 +150,56 @@ static char global_role_texture_painting[MAX_COLORSPACE_NAME];
 static char global_role_default_byte[MAX_COLORSPACE_NAME];
 static char global_role_default_float[MAX_COLORSPACE_NAME];
 static char global_role_default_sequencer[MAX_COLORSPACE_NAME];
+static char global_role_aces_interchange[MAX_COLORSPACE_NAME];
+static char global_role_video_rec709[MAX_COLORSPACE_NAME];
 
-static ListBase global_colorspaces = {nullptr, nullptr};
-static ListBase global_displays = {nullptr, nullptr};
-static ListBase global_views = {nullptr, nullptr};
-static ListBase global_looks = {nullptr, nullptr};
+/* Defaults from the config that never change with working space. */
+static char global_role_scene_linear_default[MAX_COLORSPACE_NAME];
 
-static int global_tot_colorspace = 0;
-static int global_tot_display = 0;
-static int global_tot_view = 0;
-static int global_tot_looks = 0;
-
-/* Luma coefficients and XYZ to RGB to be initialized by OCIO. */
-
-float imbuf_luma_coefficients[3] = {0.0f};
-float imbuf_scene_linear_to_xyz[3][3] = {{0.0f}};
-float imbuf_xyz_to_scene_linear[3][3] = {{0.0f}};
-float imbuf_scene_linear_to_rec709[3][3] = {{0.0f}};
-float imbuf_rec709_to_scene_linear[3][3] = {{0.0f}};
-float imbuf_scene_linear_to_aces[3][3] = {{0.0f}};
-float imbuf_aces_to_scene_linear[3][3] = {{0.0f}};
+float3x3 global_scene_linear_to_xyz_default = float3x3::zero();
 
 /* lock used by pre-cached processors getters, so processor wouldn't
  * be created several times
- * LOCK_COLORMANAGE can not be used since this mutex could be needed to
- * be locked before pre-cached processor are creating
  */
 static pthread_mutex_t processor_lock = BLI_MUTEX_INITIALIZER;
 
-struct ColormanageProcessor {
-  OCIO_ConstCPUProcessorRcPtr *cpu_processor;
-  CurveMapping *curve_mapping;
-  bool is_data_result;
-};
+static struct GlobalGPUState : NonCopyable {
+  GlobalGPUState() = default;
 
-static struct global_gpu_state {
+  ~GlobalGPUState()
+  {
+    reset();
+  }
+
+  void reset()
+  {
+    gpu_shader_bound = false;
+    if (curve_mapping) {
+      BKE_curvemapping_free(curve_mapping);
+      curve_mapping = nullptr;
+    }
+    orig_curve_mapping = nullptr;
+    use_curve_mapping = false;
+    curve_mapping_timestamp = 0;
+  }
+
   /* GPU shader currently bound. */
-  bool gpu_shader_bound;
+  bool gpu_shader_bound = false;
 
   /* Curve mapping. */
-  CurveMapping *curve_mapping, *orig_curve_mapping;
-  bool use_curve_mapping;
-  int curve_mapping_timestamp;
-  OCIO_CurveMappingSettings curve_mapping_settings;
-} global_gpu_state = {false};
+  CurveMapping *curve_mapping = nullptr, *orig_curve_mapping = nullptr;
+  bool use_curve_mapping = false;
+  int curve_mapping_timestamp = 0;
+} global_gpu_state;
 
-static struct global_color_picking_state {
+static struct GlobalColorPickingState {
+  GlobalColorPickingState() = default;
+
   /* Cached processor for color picking conversion. */
-  OCIO_ConstCPUProcessorRcPtr *cpu_processor_to;
-  OCIO_ConstCPUProcessorRcPtr *cpu_processor_from;
-  bool failed;
-} global_color_picking_state = {nullptr};
-
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Color Managed Cache
- * \{ */
-
-/**
- * Cache Implementation Notes
- * ==========================
- *
- * All color management cache stuff is stored in two properties of
- * image buffers:
- *
- *   1. display_buffer_flags
- *
- *      This is a bit field which used to mark calculated transformations
- *      for particular image buffer. Index inside of this array means index
- *      of a color managed display. Element with given index matches view
- *      transformations applied for a given display. So if bit B of array
- *      element B is set to 1, this means display buffer with display index
- *      of A and view transform of B was ever calculated for this imbuf.
- *
- *      In contrast with indices in global lists of displays and views this
- *      indices are 0-based, not 1-based. This is needed to save some bytes
- *      of memory.
- *
- *   2. colormanage_cache
- *
- *      This is a pointer to a structure which holds all data which is
- *      needed for color management cache to work.
- *
- *      It contains two parts:
- *        - data
- *        - moviecache
- *
- *      Data field is used to store additional information about cached
- *      buffers which affects on whether cached buffer could be used.
- *      This data can't go to cache key because changes in this data
- *      shouldn't lead extra buffers adding to cache, it shall
- *      invalidate cached images.
- *
- *      Currently such a data contains only exposure and gamma, but
- *      would likely extended further.
- *
- *      data field is not null only for elements of cache, not used for
- *      original image buffers.
- *
- *      Color management cache is using generic MovieCache implementation
- *      to make it easier to deal with memory limitation.
- *
- *      Currently color management is using the same memory limitation
- *      pool as sequencer and clip editor are using which means color
- *      managed buffers would be removed from the cache as soon as new
- *      frames are loading for the movie clip and there's no space in
- *      cache.
- *
- *      Every image buffer has got own movie cache instance, which
- *      means keys for color managed buffers could be really simple
- *      and look up in this cache would be fast and independent from
- *      overall amount of color managed images.
- */
-
-/* NOTE: ColormanageCacheViewSettings and ColormanageCacheDisplaySettings are
- *       quite the same as ColorManagedViewSettings and ColorManageDisplaySettings
- *       but they holds indexes of all transformations and color spaces, not
- *       their names.
- *
- *       This helps avoid extra colorspace / display / view lookup without
- *       requiring to pass all variables which affects on display buffer
- *       to color management cache system and keeps calls small and nice.
- */
-struct ColormanageCacheViewSettings {
-  int flag;
-  int look;
-  int view;
-  float exposure;
-  float gamma;
-  float dither;
-  CurveMapping *curve_mapping;
-};
-
-struct ColormanageCacheDisplaySettings {
-  int display;
-};
-
-struct ColormanageCacheKey {
-  int view;    /* view transformation used for display buffer */
-  int display; /* display device name */
-};
-
-struct ColormanageCacheData {
-  int flag;                    /* view flags of cached buffer */
-  int look;                    /* Additional artistic transform. */
-  float exposure;              /* exposure value cached buffer is calculated with */
-  float gamma;                 /* gamma value cached buffer is calculated with */
-  float dither;                /* dither value cached buffer is calculated with */
-  CurveMapping *curve_mapping; /* curve mapping used for cached buffer */
-  int curve_mapping_timestamp; /* time stamp of curve mapping used for cached buffer */
-};
-
-struct ColormanageCache {
-  MovieCache *moviecache;
-
-  ColormanageCacheData *data;
-};
-
-static MovieCache *colormanage_moviecache_get(const ImBuf *ibuf)
-{
-  if (!ibuf->colormanage_cache) {
-    return nullptr;
-  }
-
-  return ibuf->colormanage_cache->moviecache;
-}
-
-static ColormanageCacheData *colormanage_cachedata_get(const ImBuf *ibuf)
-{
-  if (!ibuf->colormanage_cache) {
-    return nullptr;
-  }
-
-  return ibuf->colormanage_cache->data;
-}
-
-static uint colormanage_hashhash(const void *key_v)
-{
-  const ColormanageCacheKey *key = static_cast<const ColormanageCacheKey *>(key_v);
-
-  uint rval = (key->display << 16) | (key->view % 0xffff);
-
-  return rval;
-}
-
-static bool colormanage_hashcmp(const void *av, const void *bv)
-{
-  const ColormanageCacheKey *a = static_cast<const ColormanageCacheKey *>(av);
-  const ColormanageCacheKey *b = static_cast<const ColormanageCacheKey *>(bv);
-
-  return ((a->view != b->view) || (a->display != b->display));
-}
-
-static MovieCache *colormanage_moviecache_ensure(ImBuf *ibuf)
-{
-  if (!ibuf->colormanage_cache) {
-    ibuf->colormanage_cache = MEM_cnew<ColormanageCache>("imbuf colormanage cache");
-  }
-
-  if (!ibuf->colormanage_cache->moviecache) {
-    MovieCache *moviecache;
-
-    moviecache = IMB_moviecache_create("colormanage cache",
-                                       sizeof(ColormanageCacheKey),
-                                       colormanage_hashhash,
-                                       colormanage_hashcmp);
-
-    ibuf->colormanage_cache->moviecache = moviecache;
-  }
-
-  return ibuf->colormanage_cache->moviecache;
-}
-
-static void colormanage_cachedata_set(ImBuf *ibuf, ColormanageCacheData *data)
-{
-  if (!ibuf->colormanage_cache) {
-    ibuf->colormanage_cache = MEM_cnew<ColormanageCache>("imbuf colormanage cache");
-  }
-
-  ibuf->colormanage_cache->data = data;
-}
-
-static void colormanage_view_settings_to_cache(ImBuf *ibuf,
-                                               ColormanageCacheViewSettings *cache_view_settings,
-                                               const ColorManagedViewSettings *view_settings)
-{
-  int look = IMB_colormanagement_look_get_named_index(view_settings->look);
-  int view = IMB_colormanagement_view_get_named_index(view_settings->view_transform);
-
-  cache_view_settings->look = look;
-  cache_view_settings->view = view;
-  cache_view_settings->exposure = view_settings->exposure;
-  cache_view_settings->gamma = view_settings->gamma;
-  cache_view_settings->dither = ibuf->dither;
-  cache_view_settings->flag = view_settings->flag;
-  cache_view_settings->curve_mapping = view_settings->curve_mapping;
-}
-
-static void colormanage_display_settings_to_cache(
-    ColormanageCacheDisplaySettings *cache_display_settings,
-    const ColorManagedDisplaySettings *display_settings)
-{
-  int display = IMB_colormanagement_display_get_named_index(display_settings->display_device);
-
-  cache_display_settings->display = display;
-}
-
-static void colormanage_settings_to_key(ColormanageCacheKey *key,
-                                        const ColormanageCacheViewSettings *view_settings,
-                                        const ColormanageCacheDisplaySettings *display_settings)
-{
-  key->view = view_settings->view;
-  key->display = display_settings->display;
-}
-
-static ImBuf *colormanage_cache_get_ibuf(ImBuf *ibuf,
-                                         ColormanageCacheKey *key,
-                                         void **cache_handle)
-{
-  ImBuf *cache_ibuf;
-  MovieCache *moviecache = colormanage_moviecache_get(ibuf);
-
-  if (!moviecache) {
-    /* If there's no moviecache it means no color management was applied
-     * on given image buffer before. */
-    return nullptr;
-  }
-
-  *cache_handle = nullptr;
-
-  cache_ibuf = IMB_moviecache_get(moviecache, key, nullptr);
-
-  *cache_handle = cache_ibuf;
-
-  return cache_ibuf;
-}
-
-static uchar *colormanage_cache_get(ImBuf *ibuf,
-                                    const ColormanageCacheViewSettings *view_settings,
-                                    const ColormanageCacheDisplaySettings *display_settings,
-                                    void **cache_handle)
-{
-  ColormanageCacheKey key;
-  ImBuf *cache_ibuf;
-  int view_flag = 1 << (view_settings->view - 1);
-  CurveMapping *curve_mapping = view_settings->curve_mapping;
-  int curve_mapping_timestamp = curve_mapping ? curve_mapping->changed_timestamp : 0;
-
-  colormanage_settings_to_key(&key, view_settings, display_settings);
-
-  /* check whether image was marked as dirty for requested transform */
-  if ((ibuf->display_buffer_flags[display_settings->display - 1] & view_flag) == 0) {
-    return nullptr;
-  }
-
-  cache_ibuf = colormanage_cache_get_ibuf(ibuf, &key, cache_handle);
-
-  if (cache_ibuf) {
-    ColormanageCacheData *cache_data;
-
-    BLI_assert(cache_ibuf->x == ibuf->x && cache_ibuf->y == ibuf->y);
-
-    /* only buffers with different color space conversions are being stored
-     * in cache separately. buffer which were used only different exposure/gamma
-     * are re-suing the same cached buffer
-     *
-     * check here which exposure/gamma/curve was used for cached buffer and if they're
-     * different from requested buffer should be re-generated
-     */
-    cache_data = colormanage_cachedata_get(cache_ibuf);
-
-    if (cache_data->look != view_settings->look ||
-        cache_data->exposure != view_settings->exposure ||
-        cache_data->gamma != view_settings->gamma || cache_data->dither != view_settings->dither ||
-        cache_data->flag != view_settings->flag || cache_data->curve_mapping != curve_mapping ||
-        cache_data->curve_mapping_timestamp != curve_mapping_timestamp)
-    {
-      *cache_handle = nullptr;
-
-      IMB_freeImBuf(cache_ibuf);
-
-      return nullptr;
-    }
-
-    return (uchar *)cache_ibuf->byte_buffer.data;
-  }
-
-  return nullptr;
-}
-
-static void colormanage_cache_put(ImBuf *ibuf,
-                                  const ColormanageCacheViewSettings *view_settings,
-                                  const ColormanageCacheDisplaySettings *display_settings,
-                                  uchar *display_buffer,
-                                  void **cache_handle)
-{
-  ColormanageCacheKey key;
-  ImBuf *cache_ibuf;
-  ColormanageCacheData *cache_data;
-  int view_flag = 1 << (view_settings->view - 1);
-  MovieCache *moviecache = colormanage_moviecache_ensure(ibuf);
-  CurveMapping *curve_mapping = view_settings->curve_mapping;
-  int curve_mapping_timestamp = curve_mapping ? curve_mapping->changed_timestamp : 0;
-
-  colormanage_settings_to_key(&key, view_settings, display_settings);
-
-  /* mark display buffer as valid */
-  ibuf->display_buffer_flags[display_settings->display - 1] |= view_flag;
-
-  /* buffer itself */
-  cache_ibuf = IMB_allocImBuf(ibuf->x, ibuf->y, ibuf->planes, 0);
-  IMB_assign_byte_buffer(cache_ibuf, display_buffer, IB_TAKE_OWNERSHIP);
-
-  /* Store data which is needed to check whether cached buffer
-   * could be used for color managed display settings. */
-  cache_data = MEM_cnew<ColormanageCacheData>("color manage cache imbuf data");
-  cache_data->look = view_settings->look;
-  cache_data->exposure = view_settings->exposure;
-  cache_data->gamma = view_settings->gamma;
-  cache_data->dither = view_settings->dither;
-  cache_data->flag = view_settings->flag;
-  cache_data->curve_mapping = curve_mapping;
-  cache_data->curve_mapping_timestamp = curve_mapping_timestamp;
-
-  colormanage_cachedata_set(cache_ibuf, cache_data);
-
-  *cache_handle = cache_ibuf;
-
-  IMB_moviecache_put(moviecache, &key, cache_ibuf);
-}
-
-static void colormanage_cache_handle_release(void *cache_handle)
-{
-  ImBuf *cache_ibuf = static_cast<ImBuf *>(cache_handle);
-
-  IMB_freeImBuf(cache_ibuf);
-}
+  std::shared_ptr<const ocio::CPUProcessor> cpu_processor_to;
+  std::shared_ptr<const ocio::CPUProcessor> cpu_processor_from;
+  bool failed = false;
+} global_color_picking_state;
 
 /** \} */
 
@@ -449,303 +207,428 @@ static void colormanage_cache_handle_release(void *cache_handle)
 /** \name Initialization / De-initialization
  * \{ */
 
-static bool colormanage_role_color_space_name_get(OCIO_ConstConfigRcPtr *config,
+static bool colormanage_role_color_space_name_get(const ocio::Config &config,
                                                   char *colorspace_name,
                                                   const char *role,
-                                                  const char *backup_role)
+                                                  const char *backup_role,
+                                                  const bool optional = false)
 {
-  OCIO_ConstColorSpaceRcPtr *ociocs;
-
-  ociocs = OCIO_configGetColorSpace(config, role);
+  const ColorSpace *ociocs = config.get_color_space(role);
 
   if (ociocs == nullptr && backup_role) {
-    ociocs = OCIO_configGetColorSpace(config, backup_role);
+    ociocs = config.get_color_space(backup_role);
   }
 
   if (ociocs == nullptr) {
     /* Overall fallback role. */
-    ociocs = OCIO_configGetColorSpace(config, "default");
+    ociocs = config.get_color_space("default");
   }
 
   if (ociocs == nullptr) {
-    if (!G.quiet) {
-      printf("Color management: Error, could not find role \"%s\"\n", role);
+    if (!optional) {
+      CLOG_ERROR(&LOG, "Could not find role \"%s\"", role);
     }
+    colorspace_name[0] = '\0';
     return false;
   }
 
-  const char *name = OCIO_colorSpaceGetName(ociocs);
-
   /* assume function was called with buffer properly allocated to MAX_COLORSPACE_NAME chars */
-  BLI_strncpy(colorspace_name, name, MAX_COLORSPACE_NAME);
-  OCIO_colorSpaceRelease(ociocs);
+  BLI_strncpy_utf8(colorspace_name, ociocs->name().c_str(), MAX_COLORSPACE_NAME);
   return true;
 }
 
-static bool colormanage_load_config(OCIO_ConstConfigRcPtr *config)
+static void colormanage_update_matrices(const ocio::Config &config)
+{
+  /* Load luminance coefficients. */
+  colorspace::luma_coefficients = config.get_default_luma_coefs();
+
+  /* Load standard color spaces. */
+  colorspace::xyz_to_scene_linear = config.get_xyz_to_scene_linear_matrix();
+  colorspace::scene_linear_to_xyz = math::invert(colorspace::xyz_to_scene_linear);
+
+  colorspace::scene_linear_to_rec709 = ocio::XYZ_TO_REC709 * colorspace::scene_linear_to_xyz;
+  colorspace::rec709_to_scene_linear = math::invert(colorspace::scene_linear_to_rec709);
+
+  colorspace::scene_linear_to_rec2020 = ocio::XYZ_TO_REC2020 * colorspace::scene_linear_to_xyz;
+  colorspace::rec2020_to_scene_linear = math::invert(colorspace::scene_linear_to_rec2020);
+
+  colorspace::aces_to_scene_linear = colorspace::xyz_to_scene_linear * ocio::ACES_TO_XYZ;
+  colorspace::scene_linear_to_aces = math::invert(colorspace::aces_to_scene_linear);
+
+  colorspace::acescg_to_scene_linear = colorspace::xyz_to_scene_linear * ocio::ACESCG_TO_XYZ;
+  colorspace::scene_linear_to_acescg = math::invert(colorspace::acescg_to_scene_linear);
+
+  colorspace::scene_linear_is_rec709 = math::is_equal(
+      colorspace::scene_linear_to_rec709, float3x3::identity(), 0.0001f);
+}
+
+static void colormanage_clear_config()
+{
+  global_color_picking_state = GlobalColorPickingState();
+  g_all_view_names().clear();
+}
+
+/**
+ * Load roles, view names and matrices from the config into the global state.
+ * With #validate_only, only check the config is usable and leave global state untouched.
+ */
+static bool colormanage_load_config(const ocio::Config &config, const bool validate_only = false)
 {
   bool ok = true;
 
   /* get roles */
-  ok &= colormanage_role_color_space_name_get(config, global_role_data, OCIO_ROLE_DATA, nullptr);
-  ok &= colormanage_role_color_space_name_get(
-      config, global_role_scene_linear, OCIO_ROLE_SCENE_LINEAR, nullptr);
-  ok &= colormanage_role_color_space_name_get(
-      config, global_role_color_picking, OCIO_ROLE_COLOR_PICKING, nullptr);
-  ok &= colormanage_role_color_space_name_get(
-      config, global_role_texture_painting, OCIO_ROLE_TEXTURE_PAINT, nullptr);
-  ok &= colormanage_role_color_space_name_get(
-      config, global_role_default_sequencer, OCIO_ROLE_DEFAULT_SEQUENCER, OCIO_ROLE_SCENE_LINEAR);
-  ok &= colormanage_role_color_space_name_get(
-      config, global_role_default_byte, OCIO_ROLE_DEFAULT_BYTE, OCIO_ROLE_TEXTURE_PAINT);
-  ok &= colormanage_role_color_space_name_get(
-      config, global_role_default_float, OCIO_ROLE_DEFAULT_FLOAT, OCIO_ROLE_SCENE_LINEAR);
+  char role_data[MAX_COLORSPACE_NAME];
+  char role_scene_linear[MAX_COLORSPACE_NAME];
+  char role_color_picking[MAX_COLORSPACE_NAME];
+  char role_texture_painting[MAX_COLORSPACE_NAME];
+  char role_default_sequencer[MAX_COLORSPACE_NAME];
+  char role_default_byte[MAX_COLORSPACE_NAME];
+  char role_default_float[MAX_COLORSPACE_NAME];
+  char role_aces_interchange[MAX_COLORSPACE_NAME];
+  char role_video_rec709[MAX_COLORSPACE_NAME] = "";
 
-  /* load colorspaces */
-  const int tot_colorspace = OCIO_configGetNumColorSpaces(config);
-  for (int index = 0; index < tot_colorspace; index++) {
-    const char *name = OCIO_configGetColorSpaceNameByIndex(config, index);
+  ok &= colormanage_role_color_space_name_get(config, role_data, OCIO_ROLE_DATA, nullptr);
+  ok &= colormanage_role_color_space_name_get(
+      config, role_scene_linear, OCIO_ROLE_SCENE_LINEAR, nullptr);
+  ok &= colormanage_role_color_space_name_get(
+      config, role_color_picking, OCIO_ROLE_COLOR_PICKING, nullptr);
+  ok &= colormanage_role_color_space_name_get(
+      config, role_texture_painting, OCIO_ROLE_TEXTURE_PAINT, nullptr);
+  ok &= colormanage_role_color_space_name_get(
+      config, role_default_sequencer, OCIO_ROLE_DEFAULT_SEQUENCER, OCIO_ROLE_SCENE_LINEAR);
+  ok &= colormanage_role_color_space_name_get(
+      config, role_default_byte, OCIO_ROLE_DEFAULT_BYTE, OCIO_ROLE_TEXTURE_PAINT);
+  ok &= colormanage_role_color_space_name_get(
+      config, role_default_float, OCIO_ROLE_DEFAULT_FLOAT, OCIO_ROLE_SCENE_LINEAR);
 
-    OCIO_ConstColorSpaceRcPtr *ocio_colorspace = OCIO_configGetColorSpace(config, name);
-    const char *description = OCIO_colorSpaceGetDescription(ocio_colorspace);
-    const bool is_invertible = OCIO_colorSpaceIsInvertible(ocio_colorspace);
-    const bool is_data = OCIO_colorSpaceIsData(ocio_colorspace);
+  colormanage_role_color_space_name_get(
+      config, role_aces_interchange, OCIO_ROLE_ACES_INTERCHANGE, nullptr, true);
 
-    ColorSpace *colorspace = colormanage_colorspace_add(name, description, is_invertible, is_data);
-
-    colorspace->num_aliases = OCIO_colorSpaceGetNumAliases(ocio_colorspace);
-    if (colorspace->num_aliases > 0) {
-      colorspace->aliases = static_cast<char(*)[MAX_COLORSPACE_NAME]>(MEM_callocN(
-          sizeof(*colorspace->aliases) * colorspace->num_aliases, "ColorSpace aliases"));
-      for (int i = 0; i < colorspace->num_aliases; i++) {
-        BLI_strncpy(colorspace->aliases[i],
-                    OCIO_colorSpaceGetAlias(ocio_colorspace, i),
-                    MAX_COLORSPACE_NAME);
-      }
-    }
-
-    OCIO_colorSpaceRelease(ocio_colorspace);
+  /* Default to sRGB, see #video_rec709_colorspace. */
+  const ColorSpace *video_rec709 = config.get_color_space(OCIO_ROLE_VIDEO_REC709);
+  if (video_rec709 == nullptr) {
+    video_rec709 = config.get_color_space_by_interop_id("srgb_rec709_display");
+  }
+  if (video_rec709) {
+    STRNCPY_UTF8(role_video_rec709, video_rec709->name().c_str());
   }
 
-  /* load displays */
-  const int tot_display = OCIO_configGetNumDisplays(config);
-  int viewindex2 = 0;
-
-  for (int index = 0; index < tot_display; index++) {
-    const char *displayname = OCIO_configGetDisplay(config, index);
-
-    ColorManagedDisplay *display = colormanage_display_add(displayname);
-
-    /* load views */
-    const int tot_display_view = OCIO_configGetNumViews(config, displayname);
-    for (int viewindex = 0; viewindex < tot_display_view; viewindex++, viewindex2++) {
-      const char *viewname = OCIO_configGetView(config, displayname, viewindex);
-
-      /* first check if view transform with given name was already loaded */
-      ColorManagedView *view = colormanage_view_get_named(viewname);
-
-      if (!view) {
-        view = colormanage_view_add(viewname);
-      }
-
-      LinkData *display_view = BLI_genericNodeN(view);
-
-      BLI_addtail(&display->views, display_view);
-    }
-  }
-
-  global_tot_display = tot_display;
-  if (global_tot_display == 0) {
-    if (!G.quiet) {
-      printf("Color management: Error, could not find any displays\n");
-    }
+  if (config.get_num_displays() == 0) {
+    CLOG_ERROR(&LOG, "Could not find any displays");
     ok = false;
   }
-  else if (global_tot_view == 0) {
-    if (!G.quiet) {
-      printf("Color management: Error, could not find any views\n");
-    }
+  /* NOTE: The look "None" is expected to be hard-coded to exist in the OpenColorIO integration. */
+  if (config.get_num_looks() == 0) {
+    CLOG_ERROR(&LOG, "Could not find any looks");
     ok = false;
   }
 
-  /* load looks */
-  const int tot_looks = OCIO_configGetNumLooks(config);
-  colormanage_look_add("None", "", true);
-  for (int index = 0; index < tot_looks; index++) {
-    const char *name = OCIO_configGetLookNameByIndex(config, index);
-    OCIO_ConstLookRcPtr *ocio_look = OCIO_configGetLook(config, name);
-    const char *process_space = OCIO_lookGetProcessSpace(ocio_look);
-    OCIO_lookRelease(ocio_look);
-
-    colormanage_look_add(name, process_space, false);
+  for (const int display_index : IndexRange(config.get_num_displays())) {
+    const ocio::Display *display = config.get_display_by_index(display_index);
+    if (display->get_num_views() <= 0) {
+      CLOG_ERROR(&LOG, "Could not find any views for display %s", display->name().c_str());
+      ok = false;
+      break;
+    }
   }
 
-  /* Load luminance coefficients. */
-  OCIO_configGetDefaultLumaCoefs(config, imbuf_luma_coefficients);
+  if (validate_only) {
+    return ok;
+  }
 
-  /* Load standard color spaces. */
-  OCIO_configGetXYZtoSceneLinear(config, imbuf_xyz_to_scene_linear);
-  invert_m3_m3(imbuf_scene_linear_to_xyz, imbuf_xyz_to_scene_linear);
+  colormanage_clear_config();
 
-  mul_m3_m3m3(imbuf_scene_linear_to_rec709, OCIO_XYZ_TO_REC709, imbuf_scene_linear_to_xyz);
-  invert_m3_m3(imbuf_rec709_to_scene_linear, imbuf_scene_linear_to_rec709);
+  STRNCPY(global_role_data, role_data);
+  STRNCPY(global_role_scene_linear, role_scene_linear);
+  STRNCPY(global_role_color_picking, role_color_picking);
+  STRNCPY(global_role_texture_painting, role_texture_painting);
+  STRNCPY(global_role_default_sequencer, role_default_sequencer);
+  STRNCPY(global_role_default_byte, role_default_byte);
+  STRNCPY(global_role_default_float, role_default_float);
+  STRNCPY(global_role_aces_interchange, role_aces_interchange);
+  STRNCPY(global_role_video_rec709, role_video_rec709);
 
-  mul_m3_m3m3(imbuf_aces_to_scene_linear, imbuf_xyz_to_scene_linear, OCIO_ACES_TO_XYZ);
-  invert_m3_m3(imbuf_scene_linear_to_aces, imbuf_aces_to_scene_linear);
+  for (const int display_index : IndexRange(config.get_num_displays())) {
+    const ocio::Display *display = config.get_display_by_index(display_index);
+    for (const int view_index : IndexRange(display->get_num_views())) {
+      const ocio::View *view = display->get_view_by_index(view_index);
+      g_all_view_names().add(view->name());
+    }
+  }
+
+  colormanage_update_matrices(config);
+
+  /* Defaults that don't change with file working space. */
+  STRNCPY(global_role_scene_linear_default, global_role_scene_linear);
+  global_scene_linear_to_xyz_default = colorspace::scene_linear_to_xyz;
 
   return ok;
 }
 
 static void colormanage_free_config()
 {
-  ColorSpace *colorspace;
-  ColorManagedDisplay *display;
+  colormanage_clear_config();
+  g_config() = nullptr;
+  g_config_active() = {};
+}
 
-  /* free color spaces */
-  colorspace = static_cast<ColorSpace *>(global_colorspaces.first);
-  while (colorspace) {
-    ColorSpace *colorspace_next = colorspace->next;
-
-    /* Free precomputed processors. */
-    if (colorspace->to_scene_linear) {
-      OCIO_cpuProcessorRelease((OCIO_ConstCPUProcessorRcPtr *)colorspace->to_scene_linear);
-    }
-    if (colorspace->from_scene_linear) {
-      OCIO_cpuProcessorRelease((OCIO_ConstCPUProcessorRcPtr *)colorspace->from_scene_linear);
-    }
-
-    /* free color space itself */
-    MEM_SAFE_FREE(colorspace->aliases);
-    MEM_freeN(colorspace);
-
-    colorspace = colorspace_next;
+static void colormanage_set_ocio_env(const char *filepath,
+                                     std::optional<std::string> &r_old_ocio_env)
+{
+  /* OpenColorIO has issues with "$" in paths, as it uses that for variable expansion
+   * and there appears to be no way to escape the symbol.
+   *
+   * Work around it by setting the environment variable, which may also be useful for
+   * plug-ins to inherit the Blender OCIO config. */
+  if (const char *ocio_env = BLI_getenv("OCIO")) {
+    r_old_ocio_env = ocio_env;
   }
-  BLI_listbase_clear(&global_colorspaces);
-  global_tot_colorspace = 0;
 
-  /* free displays */
-  display = static_cast<ColorManagedDisplay *>(global_displays.first);
-  while (display) {
-    ColorManagedDisplay *display_next = display->next;
+  BLI_setenv("OCIO", filepath);
+}
 
-    /* free precomputer processors */
-    if (display->to_scene_linear) {
-      OCIO_cpuProcessorRelease((OCIO_ConstCPUProcessorRcPtr *)display->to_scene_linear);
-    }
-    if (display->from_scene_linear) {
-      OCIO_cpuProcessorRelease((OCIO_ConstCPUProcessorRcPtr *)display->from_scene_linear);
-    }
+static void colormanage_restore_ocio_env(const std::optional<std::string> &old_ocio_env)
+{
+  BLI_setenv("OCIO", old_ocio_env.has_value() ? old_ocio_env->c_str() : nullptr);
+}
 
-    /* free list of views */
-    BLI_freelistN(&display->views);
-
-    MEM_freeN(display);
-    display = display_next;
+static std::string colormanage_project_config_path_resolve(const StringRef path,
+                                                           const bke::BlenderProject &project)
+{
+  /* URI for configs built into OpenColorIO. */
+  if (path.startswith("ocio://")) {
+    return path;
   }
-  BLI_listbase_clear(&global_displays);
-  global_tot_display = 0;
 
-  /* free views */
-  BLI_freelistN(&global_views);
-  global_tot_view = 0;
+  return BKE_blender_project_path_resolve(path, project);
+}
 
-  /* free looks */
-  BLI_freelistN(&global_looks);
-  global_tot_looks = 0;
+static Vector<ColorManagedConfigPath> colormanage_config_candidates_get(const Main *bmain)
+{
+  Vector<ColorManagedConfigPath> candidates;
+
+  const ColorManagedStartupEnv &env = g_startup_env();
+  if (env.blender_ocio.has_value()) {
+    if (!env.blender_ocio->empty()) {
+      candidates.append(
+          {*env.blender_ocio, *env.blender_ocio, ColorManagedConfigSource::EnvBlenderOCIO});
+    }
+  }
+  else if (env.ocio.has_value() && !env.ocio->empty()) {
+    candidates.append({*env.ocio, *env.ocio, ColorManagedConfigSource::EnvOCIO});
+  }
+
+  /* Active project. */
+  if (bmain != nullptr) {
+    BKE_blender_project_read_callback(bmain, [&](const bke::BlenderProject *project) {
+      if (project == nullptr) {
+        return;
+      }
+      const StringRefNull unresolved_path = project->get_ocio_config_path();
+      if (!unresolved_path.is_empty()) {
+        std::string path = colormanage_project_config_path_resolve(unresolved_path, *project);
+        candidates.append({std::move(path), unresolved_path, ColorManagedConfigSource::Project});
+      }
+    });
+  }
+
+  /* Blender config. */
+  const std::optional<std::string> configdir = BKE_appdir_folder_id(BLENDER_DATAFILES,
+                                                                    "colormanagement");
+  if (configdir.has_value()) {
+    char configfile[FILE_MAX];
+    BLI_path_join(configfile, configdir->c_str(), BCM_CONFIG_FILE);
+    candidates.append({configfile, configfile, ColorManagedConfigSource::Blender});
+  }
+
+  /* Fallback config. */
+  candidates.append({"", "", ColorManagedConfigSource::Fallback});
+
+  return candidates;
+}
+
+static const char *colormanage_config_source_identifier(const ColorManagedConfigSource source)
+{
+  switch (source) {
+    case ColorManagedConfigSource::EnvBlenderOCIO:
+      return "BLENDER_OCIO";
+    case ColorManagedConfigSource::EnvOCIO:
+      return "OCIO";
+    case ColorManagedConfigSource::Project:
+      return "project";
+    case ColorManagedConfigSource::Blender:
+      return "Blender";
+    case ColorManagedConfigSource::Fallback:
+      return "fallback";
+  }
+
+  BLI_assert_unreachable();
+  return "";
+}
+
+static void colormanage_config_load_candidates(const Span<ColorManagedConfigPath> candidates)
+{
+  g_config_requested() = candidates;
+
+  for (const ColorManagedConfigPath &candidate : candidates) {
+    /* Already active? */
+    if (g_config() && g_config_active() == candidate) {
+      break;
+    }
+
+    if (candidate.source == ColorManagedConfigSource::Project &&
+        !candidate.unresolved_path.empty() && candidate.path.empty())
+    {
+      CLOG_ERROR(
+          &LOG, "Invalid project config path, skipping: %s", candidate.unresolved_path.c_str());
+      continue;
+    }
+
+    const bool is_fallback = candidate.source == ColorManagedConfigSource::Fallback;
+
+    /* Load the config. */
+    std::unique_ptr<ocio::Config> config;
+    std::optional<std::string> old_ocio_env;
+    if (is_fallback) {
+      config = ocio::Config::create_fallback();
+    }
+    else {
+      BLI_assert(!candidate.path.empty());
+      colormanage_set_ocio_env(candidate.path.c_str(), old_ocio_env);
+      config = ocio::Config::create_from_environment();
+    }
+
+    /* Validate without touching global state, so a failed candidate leaves the active
+     * config as is. Fallback is always accepted, should never fail in practice. */
+    const auto validate = [&](const ocio::Config &new_config) {
+      return colormanage_load_config(new_config, true) || is_fallback;
+    };
+
+    bool loaded = false;
+    if (config && g_config()) {
+      loaded = g_config()->switch_to(*config, validate);
+    }
+    else if (config && validate(*config)) {
+      g_config() = std::move(config);
+      loaded = true;
+    }
+
+    if (loaded) {
+      /* Load roles, matrices and view names from the new configuration. */
+      colormanage_load_config(*g_config());
+      g_config_active() = candidate;
+      break;
+    }
+
+    colormanage_restore_ocio_env(old_ocio_env);
+
+    CLOG_ERROR(&LOG,
+               "Failed to load config from %s: %s",
+               colormanage_config_source_identifier(candidate.source),
+               candidate.path.c_str());
+  }
+
+  if (g_config_active().source == ColorManagedConfigSource::Blender) {
+    CLOG_INFO(&LOG, "Using Blender config: \"%s\"", g_config_active().path.c_str());
+  }
+  else if (g_config_active().source == ColorManagedConfigSource::Project) {
+    CLOG_INFO(&LOG, "Using project config: \"%s\"", g_config_active().path.c_str());
+  }
+  else {
+    CLOG_INFO_NOCHECK(&LOG,
+                      "Using config from %s: \"%s\"",
+                      colormanage_config_source_identifier(g_config_active().source),
+                      g_config_active().path.c_str());
+  }
 }
 
 void colormanagement_init()
 {
-  OCIO_ConstConfigRcPtr *config = nullptr;
-
-  OCIO_init();
-
-  /* First try config from environment variable. */
-  const char *ocio_env = BLI_getenv("OCIO");
-
-  if (ocio_env && ocio_env[0] != '\0') {
-    config = OCIO_configCreateFromEnv();
-    if (config != nullptr) {
-      if (!G.quiet) {
-        printf("Color management: Using %s as a configuration file\n", ocio_env);
-      }
-      OCIO_setCurrentConfig(config);
-      const bool ok = colormanage_load_config(config);
-      OCIO_configRelease(config);
-
-      if (!ok) {
-        if (!G.quiet) {
-          printf("Color management: Failed to load config from environment\n");
-        }
-        colormanage_free_config();
-        config = nullptr;
-      }
-    }
+  /* Remember the environment before loading overwrites it. */
+  if (const char *env = BLI_getenv("BLENDER_OCIO")) {
+    g_startup_env().blender_ocio = env;
+  }
+  if (const char *env = BLI_getenv("OCIO")) {
+    g_startup_env().ocio = env;
   }
 
-  /* Then try bundled configuration file. */
-  if (config == nullptr) {
-    const std::optional<std::string> configdir = BKE_appdir_folder_id(BLENDER_DATAFILES,
-                                                                      "colormanagement");
-    if (configdir.has_value()) {
-      char configfile[FILE_MAX];
-      BLI_path_join(configfile, sizeof(configfile), configdir->c_str(), BCM_CONFIG_FILE);
-
-      config = OCIO_configCreateFromFile(configfile);
-
-      if (config != nullptr) {
-        OCIO_setCurrentConfig(config);
-        const bool ok = colormanage_load_config(config);
-        OCIO_configRelease(config);
-
-        if (!ok) {
-          if (!G.quiet) {
-            printf("Color management: Failed to load bundled config\n");
-          }
-          colormanage_free_config();
-          config = nullptr;
-        }
-      }
-    }
-  }
-
-  /* Then use fallback. */
-  if (config == nullptr) {
-    if (!G.quiet) {
-      printf("Color management: Using fallback mode for management\n");
-    }
-    config = OCIO_configCreateFallback();
-    colormanage_load_config(config);
-  }
+  /* No project yet without a `Main`, the config is re-resolved on file read. */
+  colormanage_config_load_candidates(colormanage_config_candidates_get(nullptr));
 
   BLI_init_srgb_conversion();
 }
 
+void colormanage_environment_setup_for_test(std::optional<std::string> blender_ocio_env,
+                                            std::optional<std::string> ocio_env)
+{
+  g_startup_env().blender_ocio = std::move(blender_ocio_env);
+  g_startup_env().ocio = std::move(ocio_env);
+}
+
 void colormanagement_exit()
 {
-  OCIO_gpuCacheFree();
-
-  if (global_gpu_state.curve_mapping) {
-    BKE_curvemapping_free(global_gpu_state.curve_mapping);
-  }
-
-  if (global_gpu_state.curve_mapping_settings.lut) {
-    MEM_freeN(global_gpu_state.curve_mapping_settings.lut);
-  }
-
-  if (global_color_picking_state.cpu_processor_to) {
-    OCIO_cpuProcessorRelease(global_color_picking_state.cpu_processor_to);
-  }
-
-  if (global_color_picking_state.cpu_processor_from) {
-    OCIO_cpuProcessorRelease(global_color_picking_state.cpu_processor_from);
-  }
-
-  memset(&global_gpu_state, 0, sizeof(global_gpu_state));
-  memset(&global_color_picking_state, 0, sizeof(global_color_picking_state));
-
+  global_gpu_state.reset();
   colormanage_free_config();
-  OCIO_exit();
+}
+
+StringRefNull IMB_colormanagement_config_path_get()
+{
+  return g_config_active().unresolved_path;
+}
+
+ColorManagedConfigSource IMB_colormanagement_config_source_get()
+{
+  return g_config_active().source;
+}
+
+bool colormanage_config_reload(Main *bmain)
+{
+  const Vector<ColorManagedConfigPath> candidates = colormanage_config_candidates_get(bmain);
+
+  /* Already loaded? */
+  if (candidates == g_config_requested()) {
+    return false;
+  }
+
+  CLOG_INFO(&LOG, "Reloading OpenColorIO config");
+
+  const ColorManagedConfigPath old_config = g_config_active();
+
+  colormanage_config_load_candidates(candidates);
+
+  return g_config_active() != old_config;
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Runtime configuration switching
+ * \{ */
+
+bool IMB_colormanagement_switch_config(const char *filepath)
+{
+  std::optional<std::string> old_ocio_env;
+  colormanage_set_ocio_env(filepath, old_ocio_env);
+
+  const auto validate = [](const ocio::Config &config) {
+    return colormanage_load_config(config, true);
+  };
+
+  /* Switch in place. */
+  if (!g_config()->switch_to_from_environment(validate)) {
+    CLOG_ERROR(&LOG, "Failed to load OpenColorIO config from '%s'", filepath);
+    colormanage_restore_ocio_env(old_ocio_env);
+    return false;
+  }
+
+  /* Load roles, matrices and view names from the new configuration. */
+  colormanage_load_config(*g_config());
+
+  /* The `OCIO` environment variable now points to this config. */
+  g_config_active() = {filepath, filepath, ColorManagedConfigSource::EnvOCIO};
+
+  CLOG_INFO_NOCHECK(&LOG, "Switched OpenColorIO config to '%s'", filepath);
+  return true;
 }
 
 /** \} */
@@ -754,24 +637,38 @@ void colormanagement_exit()
 /** \name Internal functions
  * \{ */
 
-static bool has_explicit_look_for_view(const char *view_name)
+static StringRef view_filter_for_look(StringRefNull view_name)
 {
-  if (!view_name) {
-    return false;
+  if (view_name.is_empty()) {
+    return StringRef();
   }
 
-  LISTBASE_FOREACH (ColorManagedLook *, look, &global_looks) {
-    if (STREQ(look->view, view_name)) {
-      return true;
+  /* First try to find any looks with the full name prefix. */
+  for (const int look_index : IndexRange(g_config()->get_num_looks())) {
+    const ocio::Look *look = g_config()->get_look_by_index(look_index);
+    if (look->view() == view_name) {
+      return view_name;
     }
   }
 
-  return false;
+  /* Then try with the short name prefix. */
+  const int64_t separator_offset = view_name.find(" - ");
+  if (separator_offset == -1) {
+    return StringRef();
+  }
+  StringRef view_short_name = view_name.substr(0, separator_offset);
+
+  for (const int look_index : IndexRange(g_config()->get_num_looks())) {
+    const ocio::Look *look = g_config()->get_look_by_index(look_index);
+    if (look->view() == view_short_name) {
+      return view_short_name;
+    }
+  }
+
+  return StringRef();
 }
 
-static bool colormanage_compatible_look(const ColorManagedLook *look,
-                                        const char *view_name,
-                                        const bool has_explicit_look)
+static bool colormanage_compatible_look(const ocio::Look *look, StringRef view_filter)
 {
   if (look->is_noop) {
     return true;
@@ -779,50 +676,26 @@ static bool colormanage_compatible_look(const ColorManagedLook *look,
 
   /* Skip looks only relevant to specific view transforms.
    * If the view transform has view-specific look ignore non-specific looks. */
-
-  if (view_name && STREQ(look->view, view_name)) {
-    return true;
-  }
-
-  if (has_explicit_look) {
-    return false;
-  }
-
-  return look->view[0] == '\0';
+  return view_filter.is_empty() ? look->view().is_empty() : look->view() == view_filter;
 }
 
-static bool colormanage_compatible_look(const ColorManagedLook *look, const char *view_name)
+static bool colormanage_compatible_look(const ocio::Look *look, const char *view_name)
 {
-  const bool has_explicit_look = has_explicit_look_for_view(view_name);
-  return colormanage_compatible_look(look, view_name, has_explicit_look);
+  const StringRef view_filter = view_filter_for_look(view_name);
+  return colormanage_compatible_look(look, view_filter);
 }
 
-static bool colormanage_use_look(const char *look, const char *view_name)
+static bool colormanage_use_look(const char *look_name, const char *view_name)
 {
-  ColorManagedLook *look_descr = colormanage_look_get_named(look);
-  return (look_descr->is_noop == false && colormanage_compatible_look(look_descr, view_name));
+  const ocio::Look *look = g_config()->get_look_by_name(look_name);
+  return (look && look->is_noop == false && colormanage_compatible_look(look, view_name));
 }
 
-void colormanage_cache_free(ImBuf *ibuf)
+static float colormanage_exponent(float gamma)
 {
-  MEM_SAFE_FREE(ibuf->display_buffer_flags);
-
-  if (ibuf->colormanage_cache) {
-    ColormanageCacheData *cache_data = colormanage_cachedata_get(ibuf);
-    MovieCache *moviecache = colormanage_moviecache_get(ibuf);
-
-    if (cache_data) {
-      MEM_freeN(cache_data);
-    }
-
-    if (moviecache) {
-      IMB_moviecache_free(moviecache);
-    }
-
-    MEM_freeN(ibuf->colormanage_cache);
-
-    ibuf->colormanage_cache = nullptr;
-  }
+  const float exponent = 1.0f / std::max(FLT_EPSILON, gamma);
+  /* OpenColorIO reports an error for exponents bigger than this. */
+  return std::min(exponent, 100.0f);
 }
 
 void IMB_colormanagement_display_settings_from_ctx(
@@ -843,220 +716,68 @@ void IMB_colormanagement_display_settings_from_ctx(
   }
 }
 
-static const char *get_display_colorspace_name(const ColorManagedViewSettings *view_settings,
-                                               const ColorManagedDisplaySettings *display_settings)
+static bool get_display_emulation(const ColorManagedDisplaySettings &display_settings)
 {
-  OCIO_ConstConfigRcPtr *config = OCIO_getCurrentConfig();
+  switch (display_settings.emulation) {
+    case COLORMANAGE_DISPLAY_EMULATION_OFF:
+      return false;
+    case COLORMANAGE_DISPLAY_EMULATION_AUTO:
+      return true;
+  }
 
-  const char *display = display_settings->display_device;
-  const char *view = view_settings->view_transform;
-  const char *colorspace_name;
-
-  colorspace_name = OCIO_configGetDisplayColorSpaceName(config, display, view);
-
-  OCIO_configRelease(config);
-
-  return colorspace_name;
+  return true;
 }
 
-static ColorSpace *display_transform_get_colorspace(
-    const ColorManagedViewSettings *view_settings,
-    const ColorManagedDisplaySettings *display_settings)
+static std::shared_ptr<const ocio::CPUProcessor> get_display_buffer_processor(
+    const ColorManagedDisplaySettings &display_settings,
+    const char *look,
+    const char *view_transform,
+    const float exposure,
+    const float gamma,
+    const float temperature,
+    const float tint,
+    const bool use_white_balance,
+    const char *from_colorspace,
+    const ColorManagedDisplaySpace target,
+    const bool inverse = false)
 {
-  const char *colorspace_name = get_display_colorspace_name(view_settings, display_settings);
+  ocio::DisplayParameters display_parameters;
+  display_parameters.from_colorspace = from_colorspace;
+  display_parameters.view = view_transform;
+  display_parameters.display = display_settings.display_device;
+  display_parameters.look = colormanage_use_look(look, view_transform) ? look : "";
+  display_parameters.scale = (exposure == 0.0f) ? 1.0f : powf(2.0f, exposure);
+  display_parameters.exponent = colormanage_exponent(gamma);
+  display_parameters.temperature = temperature;
+  display_parameters.tint = tint;
+  display_parameters.use_white_balance = use_white_balance;
+  display_parameters.inverse = inverse;
+  display_parameters.use_hdr_buffer = GPU_hdr_support();
+  display_parameters.use_hdr_display = IMB_colormanagement_display_is_hdr(&display_settings,
+                                                                          view_transform);
+  display_parameters.is_image_output = (target == DISPLAY_SPACE_IMAGE_OUTPUT);
+  display_parameters.use_display_emulation = (target == DISPLAY_SPACE_DRAW) ?
+                                                 get_display_emulation(display_settings) :
+                                                 false;
+  display_parameters.use_scope_space = (target == DISPLAY_SPACE_SCOPE);
 
-  if (colorspace_name) {
-    return colormanage_colorspace_get_named(colorspace_name);
-  }
-
-  return nullptr;
+  return g_config()->get_display_cpu_processor(display_parameters);
 }
 
-static OCIO_ConstCPUProcessorRcPtr *create_display_buffer_processor(const char *look,
-                                                                    const char *view_transform,
-                                                                    const char *display,
-                                                                    float exposure,
-                                                                    float gamma,
-                                                                    const char *from_colorspace)
+void IMB_colormanagement_init_untonemapped_view_settings(
+    ColorManagedViewSettings *view_settings,
+    const ColorManagedDisplaySettings * /*display_settings*/)
 {
-  OCIO_ConstConfigRcPtr *config = OCIO_getCurrentConfig();
-  const bool use_look = colormanage_use_look(look, view_transform);
-  const float scale = (exposure == 0.0f) ? 1.0f : powf(2.0f, exposure);
-  const float exponent = (gamma == 1.0f) ? 1.0f : 1.0f / max_ff(FLT_EPSILON, gamma);
-
-  OCIO_ConstProcessorRcPtr *processor = OCIO_createDisplayProcessor(config,
-                                                                    from_colorspace,
-                                                                    view_transform,
-                                                                    display,
-                                                                    (use_look) ? look : "",
-                                                                    scale,
-                                                                    exponent,
-                                                                    false);
-
-  OCIO_configRelease(config);
-
-  if (processor == nullptr) {
-    return nullptr;
-  }
-
-  OCIO_ConstCPUProcessorRcPtr *cpu_processor = OCIO_processorGetCPUProcessor(processor);
-  OCIO_processorRelease(processor);
-
-  return cpu_processor;
-}
-
-static OCIO_ConstProcessorRcPtr *create_colorspace_transform_processor(const char *from_colorspace,
-                                                                       const char *to_colorspace)
-{
-  OCIO_ConstConfigRcPtr *config = OCIO_getCurrentConfig();
-  OCIO_ConstProcessorRcPtr *processor;
-
-  processor = OCIO_configGetProcessorWithNames(config, from_colorspace, to_colorspace);
-
-  OCIO_configRelease(config);
-
-  return processor;
-}
-
-static OCIO_ConstCPUProcessorRcPtr *colorspace_to_scene_linear_cpu_processor(
-    ColorSpace *colorspace)
-{
-  if (colorspace->to_scene_linear == nullptr) {
-    BLI_mutex_lock(&processor_lock);
-
-    if (colorspace->to_scene_linear == nullptr) {
-      OCIO_ConstProcessorRcPtr *processor = create_colorspace_transform_processor(
-          colorspace->name, global_role_scene_linear);
-
-      if (processor != nullptr) {
-        colorspace->to_scene_linear = (OCIO_ConstCPUProcessorRcPtr *)OCIO_processorGetCPUProcessor(
-            processor);
-        OCIO_processorRelease(processor);
-      }
-    }
-
-    BLI_mutex_unlock(&processor_lock);
-  }
-
-  return (OCIO_ConstCPUProcessorRcPtr *)colorspace->to_scene_linear;
-}
-
-static OCIO_ConstCPUProcessorRcPtr *colorspace_from_scene_linear_cpu_processor(
-    ColorSpace *colorspace)
-{
-  if (colorspace->from_scene_linear == nullptr) {
-    BLI_mutex_lock(&processor_lock);
-
-    if (colorspace->from_scene_linear == nullptr) {
-      OCIO_ConstProcessorRcPtr *processor = create_colorspace_transform_processor(
-          global_role_scene_linear, colorspace->name);
-
-      if (processor != nullptr) {
-        colorspace->from_scene_linear = (OCIO_ConstCPUProcessorRcPtr *)
-            OCIO_processorGetCPUProcessor(processor);
-        OCIO_processorRelease(processor);
-      }
-    }
-
-    BLI_mutex_unlock(&processor_lock);
-  }
-
-  return (OCIO_ConstCPUProcessorRcPtr *)colorspace->from_scene_linear;
-}
-
-static OCIO_ConstCPUProcessorRcPtr *display_from_scene_linear_processor(
-    ColorManagedDisplay *display)
-{
-  if (display->from_scene_linear == nullptr) {
-    BLI_mutex_lock(&processor_lock);
-
-    if (display->from_scene_linear == nullptr) {
-      const char *view_name = colormanage_view_get_default_name(display);
-      OCIO_ConstConfigRcPtr *config = OCIO_getCurrentConfig();
-      OCIO_ConstProcessorRcPtr *processor = nullptr;
-
-      if (view_name && config) {
-        processor = OCIO_createDisplayProcessor(config,
-                                                global_role_scene_linear,
-                                                view_name,
-                                                display->name,
-                                                nullptr,
-                                                1.0f,
-                                                1.0f,
-                                                false);
-
-        OCIO_configRelease(config);
-      }
-
-      if (processor != nullptr) {
-        display->from_scene_linear = (OCIO_ConstCPUProcessorRcPtr *)OCIO_processorGetCPUProcessor(
-            processor);
-        OCIO_processorRelease(processor);
-      }
-    }
-
-    BLI_mutex_unlock(&processor_lock);
-  }
-
-  return (OCIO_ConstCPUProcessorRcPtr *)display->from_scene_linear;
-}
-
-static OCIO_ConstCPUProcessorRcPtr *display_to_scene_linear_processor(ColorManagedDisplay *display)
-{
-  if (display->to_scene_linear == nullptr) {
-    BLI_mutex_lock(&processor_lock);
-
-    if (display->to_scene_linear == nullptr) {
-      const char *view_name = colormanage_view_get_default_name(display);
-      OCIO_ConstConfigRcPtr *config = OCIO_getCurrentConfig();
-      OCIO_ConstProcessorRcPtr *processor = nullptr;
-
-      if (view_name && config) {
-        processor = OCIO_createDisplayProcessor(
-            config, global_role_scene_linear, view_name, display->name, nullptr, 1.0f, 1.0f, true);
-
-        OCIO_configRelease(config);
-      }
-
-      if (processor != nullptr) {
-        display->to_scene_linear = (OCIO_ConstCPUProcessorRcPtr *)OCIO_processorGetCPUProcessor(
-            processor);
-        OCIO_processorRelease(processor);
-      }
-    }
-
-    BLI_mutex_unlock(&processor_lock);
-  }
-
-  return (OCIO_ConstCPUProcessorRcPtr *)display->to_scene_linear;
-}
-
-void IMB_colormanagement_init_default_view_settings(
-    ColorManagedViewSettings *view_settings, const ColorManagedDisplaySettings *display_settings)
-{
-  /* First, try use "Standard" view transform of the requested device. */
-  ColorManagedView *default_view = colormanage_view_get_named_for_display(
-      display_settings->display_device, "Standard");
-  /* If that fails, we fall back to the default view transform of the display
-   * as per OCIO configuration. */
-  if (default_view == nullptr) {
-    ColorManagedDisplay *display = colormanage_display_get_named(display_settings->display_device);
-    if (display != nullptr) {
-      default_view = colormanage_view_get_default(display);
-    }
-  }
-  if (default_view != nullptr) {
-    STRNCPY(view_settings->view_transform, default_view->name);
-  }
-  else {
-    view_settings->view_transform[0] = '\0';
-  }
+  /* Empty view transform name means skip tone mapping. */
+  view_settings->view_transform[0] = '\0';
   /* TODO(sergey): Find a way to safely/reliable un-hardcode this. */
-  STRNCPY(view_settings->look, "None");
+  STRNCPY_UTF8(view_settings->look, "None");
   /* Initialize rest of the settings. */
-  view_settings->flag = 0;
+  view_settings->flag = {};
   view_settings->gamma = 1.0f;
   view_settings->exposure = 0.0f;
+  view_settings->temperature = 6500.0f;
+  view_settings->tint = 10.0f;
   view_settings->curve_mapping = nullptr;
 }
 
@@ -1076,46 +797,66 @@ static void curve_mapping_apply_pixel(const CurveMapping *curve_mapping,
   }
 }
 
-void colorspace_set_default_role(char *colorspace, int size, int role)
-{
-  if (colorspace && colorspace[0] == '\0') {
-    const char *role_colorspace;
-
-    role_colorspace = IMB_colormanagement_role_colorspace_name_get(role);
-
-    BLI_strncpy(colorspace, role_colorspace, size);
-  }
-}
-
 void colormanage_imbuf_set_default_spaces(ImBuf *ibuf)
 {
-  ibuf->byte_buffer.colorspace = colormanage_colorspace_get_named(global_role_default_byte);
+  /* Regression tests are allocating ImBuf. Guard against access of uninitialized color
+   * management configuration. */
+  /* TODO(sergey): Always allocate the fallback color management configuration for such cases? */
+  if (!g_config()) {
+    return;
+  }
+  ibuf->byte_buffer.colorspace = g_config()->get_color_space(global_role_default_byte);
 }
 
-void colormanage_imbuf_make_linear(ImBuf *ibuf, const char *from_colorspace)
+void colormanage_imbuf_make_linear(ImBuf *ibuf,
+                                   const char *from_colorspace,
+                                   const ColorManagedFileOutput output)
 {
-  ColorSpace *colorspace = colormanage_colorspace_get_named(from_colorspace);
+  const ColorSpace *colorspace = g_config()->get_color_space(from_colorspace);
 
-  if (colorspace && colorspace->is_data) {
-    ibuf->colormanage_flag |= IMB_COLORMANAGE_IS_DATA;
+  if (colorspace && colorspace->is_data()) {
+    if (ibuf->float_data()) {
+      ibuf->float_buffer.colorspace = colorspace;
+    }
     return;
   }
 
-  if (ibuf->float_buffer.data) {
+  if (ibuf->float_data()) {
     const char *to_colorspace = global_role_scene_linear;
     const bool predivide = IMB_alpha_affects_rgb(ibuf);
 
-    if (ibuf->byte_buffer.data) {
-      imb_freerectImBuf(ibuf);
+    if (ibuf->byte_data()) {
+      IMB_free_byte_pixels(ibuf);
     }
 
-    IMB_colormanagement_transform(ibuf->float_buffer.data,
-                                  ibuf->x,
-                                  ibuf->y,
-                                  ibuf->channels,
-                                  from_colorspace,
-                                  to_colorspace,
-                                  predivide);
+    if (output != ColorManagedFileOutput::Video) {
+      const ColorSpace *image_colorspace = g_config()->get_color_space_for_hdr_image(
+          from_colorspace);
+      if (image_colorspace) {
+        from_colorspace = image_colorspace->name().c_str();
+      }
+    }
+
+    /* Clear colorspace to indicate it's scene linear. */
+    ibuf->float_buffer.colorspace = nullptr;
+
+    if (from_colorspace[0] == '\0') {
+      return;
+    }
+
+    ColormanageProcessor cm_processor = ColormanageProcessor::colorspace_processor_new(
+        from_colorspace, to_colorspace);
+    if (cm_processor.is_noop()) {
+      return;
+    }
+
+    processor_transform_apply_threaded(nullptr,
+                                       ibuf->float_data_for_write(),
+                                       ibuf->x,
+                                       ibuf->y,
+                                       ibuf->channels,
+                                       &cm_processor,
+                                       predivide);
   }
 }
 
@@ -1125,100 +866,157 @@ void colormanage_imbuf_make_linear(ImBuf *ibuf, const char *from_colorspace)
 /** \name Generic Functions
  * \{ */
 
-static void colormanage_check_display_settings(ColorManagedDisplaySettings *display_settings,
+static bool colormanage_check_display_settings(ColorManagedDisplaySettings *display_settings,
                                                const char *what,
-                                               const ColorManagedDisplay *default_display)
+                                               const ocio::Display *default_display,
+                                               const CLG_Level log_level)
 {
-  if (display_settings->display_device[0] == '\0') {
-    STRNCPY(display_settings->display_device, default_display->name);
+  StringRefNull display_name = display_settings->display_device;
+
+  if (display_name.is_empty()) {
+    STRNCPY_UTF8(display_settings->display_device, default_display->name().c_str());
+    return true;
   }
-  else {
-    ColorManagedDisplay *display = colormanage_display_get_named(display_settings->display_device);
 
-    if (!display) {
-      if (!G.quiet) {
-        printf(
-            "Color management: display \"%s\" used by %s not found, setting to default "
-            "(\"%s\").\n",
-            display_settings->display_device,
-            what,
-            default_display->name);
-      }
+  const ocio::Display *display = g_config()->get_display_by_name(display_name);
+  if (display) {
+    return true;
+  }
 
-      STRNCPY(display_settings->display_device, default_display->name);
+  StringRefNull new_display_name = default_display->name();
+
+  /* Try to find a similar name, so that we can match e.g. "sRGB - Display" and "sRGB".
+   * There are aliases for color spaces, but not displays. */
+  for (const int display_index : IndexRange(g_config()->get_num_displays())) {
+    display = g_config()->get_display_by_index(display_index);
+    if (display->name().startswith(display_name) || display_name.startswith(display->name())) {
+      new_display_name = display->name();
+      break;
     }
   }
+
+  /* Don't warn when only one display is available (e.g. fallback config). */
+  if (g_config()->get_num_displays() > 1) {
+    CLOG_AT_LEVEL(&LOG,
+                  log_level,
+                  "Display \"%s\" used by %s not found, setting to \"%s\".",
+                  display_settings->display_device,
+                  what,
+                  new_display_name.c_str());
+  }
+  STRNCPY_UTF8(display_settings->display_device, new_display_name.c_str());
+  return false;
 }
 
-static void colormanage_check_view_settings(ColorManagedDisplaySettings *display_settings,
-                                            ColorManagedViewSettings *view_settings,
-                                            const char *what)
+static StringRefNull colormanage_find_matching_view_name(const ocio::Display *display,
+                                                         StringRefNull view_name)
 {
-  ColorManagedDisplay *display;
-  ColorManagedView *default_view = nullptr;
-  const char *default_look_name = IMB_colormanagement_look_get_default_name();
+  /* Match untonemapped view conventions between Blender and ACES 2.0. */
+  if (view_name == "Standard" && display->get_view_by_name("Un-tone-mapped")) {
+    return "Un-tone-mapped";
+  }
+  if (view_name == "Un-tone-mapped" && display->get_view_by_name("Standard")) {
+    return "Standard";
+  }
 
-  if (view_settings->view_transform[0] == '\0') {
-    display = colormanage_display_get_named(display_settings->display_device);
-
-    if (display) {
-      default_view = colormanage_view_get_default(display);
+  /* Try to find a similar name, so that we can match e.g. "ACES 2.0" and "ACES 2.0 - HDR 1000"
+   * when switching between SDR and HDR displays. */
+  for (const int view_index : IndexRange(display->get_num_views())) {
+    const ocio::View *view = display->get_view_by_index(view_index);
+    if (view->name().startswith(view_name) || view_name.startswith(view->name())) {
+      return view->name();
     }
+  }
 
+  const int64_t separator_offset = view_name.find(" - ");
+  if (separator_offset != -1) {
+    const StringRef view_short_name = view_name.substr(0, separator_offset);
+    for (const int view_index : IndexRange(display->get_num_views())) {
+      const ocio::View *view = display->get_view_by_index(view_index);
+      if (view->name().startswith(view_short_name)) {
+        return view->name();
+      }
+    }
+  }
+
+  if (const ocio::View *view = display->get_default_view()) {
+    return view->name();
+  }
+
+  return "";
+}
+
+static bool colormanage_check_view_settings(ColorManagedDisplaySettings *display_settings,
+                                            ColorManagedViewSettings *view_settings,
+                                            const char *what,
+                                            const CLG_Level log_level)
+{
+  const ocio::Display *display = g_config()->get_display_by_name(display_settings->display_device);
+  if (!display) {
+    return false;
+  }
+
+  bool ok = true;
+
+  const char *default_look_name = IMB_colormanagement_look_get_default_name();
+  StringRefNull view_name = view_settings->view_transform;
+
+  if (view_name.is_empty()) {
+    const ocio::View *default_view = display->get_default_view();
     if (default_view) {
-      STRNCPY(view_settings->view_transform, default_view->name);
+      STRNCPY_UTF8(view_settings->view_transform, default_view->name().c_str());
     }
   }
   else {
-    ColorManagedView *view = colormanage_view_get_named(view_settings->view_transform);
-
+    const ocio::View *view = display->get_view_by_name(view_name);
     if (!view) {
-      display = colormanage_display_get_named(display_settings->display_device);
-
-      if (display) {
-        default_view = colormanage_view_get_default(display);
-      }
-
-      if (default_view) {
-        if (!G.quiet) {
-          printf("Color management: %s view \"%s\" not found, setting default \"%s\".\n",
-                 what,
-                 view_settings->view_transform,
-                 default_view->name);
+      StringRefNull new_view_name = colormanage_find_matching_view_name(display, view_name);
+      if (!new_view_name.is_empty()) {
+        /* Don't warn when only one view is available (e.g. fallback config). */
+        if (display->get_num_views() > 1) {
+          CLOG_AT_LEVEL(&LOG,
+                        log_level,
+                        "%s view \"%s\" not found, setting to \"%s\".",
+                        what,
+                        view_settings->view_transform,
+                        new_view_name.c_str());
         }
-
-        STRNCPY(view_settings->view_transform, default_view->name);
+        STRNCPY_UTF8(view_settings->view_transform, new_view_name.c_str());
+        ok = false;
       }
     }
   }
 
   if (view_settings->look[0] == '\0') {
-    STRNCPY(view_settings->look, default_look_name);
+    STRNCPY_UTF8(view_settings->look, default_look_name);
   }
   else {
-    ColorManagedLook *look = colormanage_look_get_named(view_settings->look);
+    const ocio::Look *look = g_config()->get_look_by_name(view_settings->look);
     if (look == nullptr) {
-      if (!G.quiet) {
-        printf("Color management: %s look \"%s\" not found, setting default \"%s\".\n",
-               what,
-               view_settings->look,
-               default_look_name);
+      /* Don't warn when only one look is available (e.g. fallback config). */
+      if (g_config()->get_num_looks() > 1) {
+        CLOG_AT_LEVEL(&LOG,
+                      log_level,
+                      "%s look \"%s\" not found, setting default \"%s\".",
+                      what,
+                      view_settings->look,
+                      default_look_name);
       }
-
-      STRNCPY(view_settings->look, default_look_name);
+      STRNCPY_UTF8(view_settings->look, default_look_name);
+      ok = false;
     }
     else if (!colormanage_compatible_look(look, view_settings->view_transform)) {
-      if (!G.quiet) {
-        printf(
-            "Color management: %s look \"%s\" is not compatible with view \"%s\", setting default "
-            "\"%s\".\n",
-            what,
-            view_settings->look,
-            view_settings->view_transform,
-            default_look_name);
-      }
+      CLOG_INFO(&LOG,
+                "%s look \"%s\" is not compatible with view \"%s\", setting "
+                "default "
+                "\"%s\".",
+                what,
+                view_settings->look,
+                view_settings->view_transform,
+                default_look_name);
 
-      STRNCPY(view_settings->look, default_look_name);
+      STRNCPY_UTF8(view_settings->look, default_look_name);
+      ok = false;
     }
   }
 
@@ -1227,97 +1025,213 @@ static void colormanage_check_view_settings(ColorManagedDisplaySettings *display
     view_settings->exposure = 0.0f;
     view_settings->gamma = 1.0f;
   }
+
+  return ok;
 }
 
-static void colormanage_check_colorspace_settings(
-    ColorManagedColorspaceSettings *colorspace_settings, const char *what)
+static void colormanage_name_to_interop_id(const char *name, char *interop_id)
 {
-  if (colorspace_settings->name[0] == '\0') {
-    /* pass */
+  /* Roles are left without an interop ID, as their color space depends on the configuration. */
+  const ColorSpace *colorspace = (g_config() && name[0] && !g_config()->is_role(name)) ?
+                                     g_config()->get_color_space(name) :
+                                     nullptr;
+  const bool is_primary = colorspace && colorspace->is_primary_interop_id();
+  BLI_strncpy(interop_id, is_primary ? colorspace->interop_id().c_str() : "", MAX_COLORSPACE_NAME);
+}
+
+static bool colormanage_check_colorspace_name(char *name,
+                                              char *interop_id,
+                                              const char *what,
+                                              const CLG_Level log_level)
+{
+  if (name[0] == '\0') {
+    return true;
   }
-  else {
-    ColorSpace *colorspace = colormanage_colorspace_get_named(colorspace_settings->name);
 
-    if (!colorspace) {
-      if (!G.quiet) {
-        printf("Color management: %s colorspace \"%s\" not found, will use default instead.\n",
-               what,
-               colorspace_settings->name);
-      }
-
-      STRNCPY(colorspace_settings->name, "");
+  /* The interop ID takes precedence, as a name may refer to a different color space
+   * in different configuration. */
+  const ColorSpace *colorspace_by_name = g_config()->get_color_space(name);
+  const ColorSpace *colorspace = colorspace_by_name;
+  if (interop_id[0] != '\0') {
+    if (const ColorSpace *colorspace_by_interop_id = g_config()->get_color_space_by_interop_id(
+            interop_id))
+    {
+      colorspace = colorspace_by_interop_id;
     }
   }
 
-  (void)what;
+  if (!colorspace) {
+    CLOG_AT_LEVEL(
+        &LOG, log_level, "%s colorspace \"%s\" not found, will use default instead.", what, name);
+    name[0] = '\0';
+    interop_id[0] = '\0';
+    return false;
+  }
+
+  /* Sync the name to the one used by the active configuration.
+   * Roles are kept unchanged as they don't depend on the config. */
+  if (colorspace->name() != name &&
+      !(colorspace == colorspace_by_name && g_config()->is_role(name)))
+  {
+    BLI_strncpy(name, colorspace->name().c_str(), MAX_COLORSPACE_NAME);
+  }
+
+  /* Set interop ID for older blend files that did not have it. */
+  if (interop_id[0] == '\0') {
+    colormanage_name_to_interop_id(name, interop_id);
+  }
+
+  return true;
 }
 
-static bool seq_callback(Sequence *seq, void * /*user_data*/)
+static bool colormanage_check_colorspace_settings(ColorManagedColorspaceSettings *settings,
+                                                  const char *what,
+                                                  const CLG_Level log_level)
 {
-  if (seq->strip) {
-    colormanage_check_colorspace_settings(&seq->strip->colorspace_settings, "sequencer strip");
-  }
-  return true;
+  return colormanage_check_colorspace_name(settings->name, settings->interop_id, what, log_level);
+}
+
+ColorManagedConfig &IMB_colormanagement_get_config()
+{
+  return *g_config();
 }
 
 void IMB_colormanagement_check_file_config(Main *bmain)
 {
-  ColorManagedDisplay *default_display = colormanage_display_get_default();
+  const ocio::Display *default_display = g_config()->get_default_display();
   if (!default_display) {
     /* happens when OCIO configuration is incorrect */
     return;
   }
 
-  LISTBASE_FOREACH (Scene *, scene, &bmain->scenes) {
+  /* Check display, view and colorspace names in datablocks. */
+  bool is_missing_opencolorio_config = false;
+
+  /* New files are quietly changed to use the active config, automatic
+   * switching to different display/view/colorspace names is expected. */
+  const bool is_new_file = bmain->filepath[0] == '\0';
+  const CLG_Level log_level = is_new_file ? CLG_LEVEL_DEBUG : CLG_LEVEL_WARN;
+
+  /* Check scenes. */
+  for (Scene &scene : bmain->scenes) {
     ColorManagedColorspaceSettings *sequencer_colorspace_settings;
+    bool ok = true;
 
     /* check scene color management settings */
-    colormanage_check_display_settings(&scene->display_settings, "scene", default_display);
-    colormanage_check_view_settings(&scene->display_settings, &scene->view_settings, "scene");
+    ok &= colormanage_check_display_settings(
+        &scene.display_settings, "scene", default_display, log_level);
+    ok &= colormanage_check_view_settings(
+        &scene.display_settings, &scene.view_settings, "scene", log_level);
 
-    sequencer_colorspace_settings = &scene->sequencer_colorspace_settings;
+    ok &= colormanage_check_display_settings(
+        &scene.r.im_format.display_settings, "scene output", default_display, log_level);
+    ok &= colormanage_check_view_settings(&scene.r.im_format.display_settings,
+                                          &scene.r.im_format.view_settings,
+                                          "scene output",
+                                          log_level);
+    ok &= colormanage_check_colorspace_settings(
+        &scene.r.im_format.linear_colorspace_settings, "scene output", log_level);
+    ok &= colormanage_check_colorspace_settings(
+        &scene.r.bake.im_format.linear_colorspace_settings, "bake output", log_level);
 
-    colormanage_check_colorspace_settings(sequencer_colorspace_settings, "sequencer");
+    sequencer_colorspace_settings = &scene.sequencer_colorspace_settings;
+
+    ok &= colormanage_check_colorspace_settings(
+        sequencer_colorspace_settings, "sequencer", log_level);
 
     if (sequencer_colorspace_settings->name[0] == '\0') {
-      STRNCPY(sequencer_colorspace_settings->name, global_role_default_sequencer);
+      IMB_colormanagement_colorspace_settings_set(sequencer_colorspace_settings,
+                                                  global_role_default_sequencer);
     }
 
-    /* check sequencer strip input color space settings */
-    if (scene->ed != nullptr) {
-      SEQ_for_each_callback(&scene->ed->seqbase, seq_callback, nullptr);
+    /* Check sequencer strip input colorspace. */
+    if (scene.ed != nullptr) {
+      seq::foreach_strip(&scene.ed->seqbase, [&](Strip *strip) {
+        if (strip->data) {
+          ok &= colormanage_check_colorspace_settings(
+              &strip->data->colorspace_settings, "sequencer strip", log_level);
+        }
+        return true;
+      });
+    }
+
+    is_missing_opencolorio_config |= (!ok && !ID_IS_LINKED(&scene.id));
+  }
+
+  /* Check image and movie input colorspace. */
+  for (Image &image : bmain->images) {
+    const bool ok = colormanage_check_colorspace_settings(
+        &image.colorspace_settings, "image", log_level);
+    is_missing_opencolorio_config |= (!ok && !ID_IS_LINKED(&image.id));
+  }
+
+  for (MovieClip &clip : bmain->movieclips) {
+    const bool ok = colormanage_check_colorspace_settings(
+        &clip.colorspace_settings, "clip", log_level);
+    is_missing_opencolorio_config |= (!ok && !ID_IS_LINKED(&clip.id));
+  }
+
+  /* Check compositing nodes. */
+  for (bNodeTree &ntree : bmain->nodetrees) {
+    if (ntree.type == NTREE_COMPOSIT) {
+      bool ok = true;
+      for (bNode &node : ntree.nodes) {
+        if (node.type_legacy == CMP_NODE_CONVERT_TO_DISPLAY) {
+          NodeConvertToDisplay *nctd = static_cast<NodeConvertToDisplay *>(node.storage);
+          ok &= colormanage_check_display_settings(
+              &nctd->display_settings, "node", default_display, log_level);
+          ok &= colormanage_check_view_settings(
+              &nctd->display_settings, &nctd->view_settings, "node", log_level);
+        }
+        else if (node.type_legacy == CMP_NODE_CONVERT_COLOR_SPACE) {
+          NodeConvertColorSpace *ncs = static_cast<NodeConvertColorSpace *>(node.storage);
+          ok &= colormanage_check_colorspace_name(
+              ncs->from_color_space, ncs->from_interop_id, "node", log_level);
+          ok &= colormanage_check_colorspace_name(
+              ncs->to_color_space, ncs->to_interop_id, "node", log_level);
+        }
+        else if (node.type_legacy == CMP_NODE_OUTPUT_FILE) {
+          NodeCompositorFileOutput *nfo = static_cast<NodeCompositorFileOutput *>(node.storage);
+          ok &= colormanage_check_colorspace_settings(
+              &nfo->format.linear_colorspace_settings, "node", log_level);
+          for (NodeCompositorFileOutputItem &item : MutableSpan(nfo->items, nfo->items_count)) {
+            ok &= colormanage_check_colorspace_settings(
+                &item.format.linear_colorspace_settings, "node", log_level);
+          }
+        }
+      }
+      is_missing_opencolorio_config |= (!ok && !ID_IS_LINKED(&ntree.id));
     }
   }
 
-  /* ** check input color space settings ** */
-
-  LISTBASE_FOREACH (Image *, image, &bmain->images) {
-    colormanage_check_colorspace_settings(&image->colorspace_settings, "image");
-  }
-
-  LISTBASE_FOREACH (MovieClip *, clip, &bmain->movieclips) {
-    colormanage_check_colorspace_settings(&clip->colorspace_settings, "clip");
+  /* Inform users about mismatch, but not for new files. Linked datablocks are also ignored,
+   * as we are not overwriting them on blend file save which is the main purpose of this
+   * warning. */
+  if (!is_new_file && is_missing_opencolorio_config) {
+    bmain->colorspace.is_missing_opencolorio_config = true;
   }
 }
 
 void IMB_colormanagement_validate_settings(const ColorManagedDisplaySettings *display_settings,
                                            ColorManagedViewSettings *view_settings)
 {
-  ColorManagedDisplay *display = colormanage_display_get_named(display_settings->display_device);
-  ColorManagedView *default_view = colormanage_view_get_default(display);
+  const ocio::Display *display = g_config()->get_display_by_name(display_settings->display_device);
 
   bool found = false;
-  LISTBASE_FOREACH (LinkData *, view_link, &display->views) {
-    ColorManagedView *view = static_cast<ColorManagedView *>(view_link->data);
-
-    if (STREQ(view->name, view_settings->view_transform)) {
+  for (const int view_index : IndexRange(display->get_num_views())) {
+    const ocio::View *view = display->get_view_by_index(view_index);
+    if (view->name() == view_settings->view_transform) {
       found = true;
       break;
     }
   }
 
-  if (!found && default_view) {
-    STRNCPY(view_settings->view_transform, default_view->name);
+  if (!found) {
+    StringRefNull new_view_name = colormanage_find_matching_view_name(
+        display, view_settings->view_transform);
+    if (!new_view_name.is_empty()) {
+      STRNCPY_UTF8(view_settings->view_transform, new_view_name.c_str());
+    }
   }
 }
 
@@ -1338,10 +1252,10 @@ const char *IMB_colormanagement_role_colorspace_name_get(int role)
       return global_role_default_float;
     case COLOR_ROLE_DEFAULT_BYTE:
       return global_role_default_byte;
+    case COLOR_ROLE_ACES_INTERCHANGE:
+      return global_role_aces_interchange;
     default:
-      if (!G.quiet) {
-        printf("Unknown role was passed to %s\n", __func__);
-      }
+      CLOG_WARN(&LOG, "Unknown role was passed to %s", __func__);
       BLI_assert(0);
       break;
   }
@@ -1349,511 +1263,712 @@ const char *IMB_colormanagement_role_colorspace_name_get(int role)
   return nullptr;
 }
 
-void IMB_colormanagement_check_is_data(ImBuf *ibuf, const char *name)
-{
-  ColorSpace *colorspace = colormanage_colorspace_get_named(name);
-
-  if (colorspace && colorspace->is_data) {
-    ibuf->colormanage_flag |= IMB_COLORMANAGE_IS_DATA;
-  }
-  else {
-    ibuf->colormanage_flag &= ~IMB_COLORMANAGE_IS_DATA;
-  }
-}
-
-void IMB_colormanagegent_copy_settings(ImBuf *ibuf_src, ImBuf *ibuf_dst)
+void IMB_colormanagement_copy_settings(ImBuf *ibuf_src, ImBuf *ibuf_dst)
 {
   IMB_colormanagement_assign_byte_colorspace(ibuf_dst,
-                                             IMB_colormanagement_get_rect_colorspace(ibuf_src));
+                                             IMB_colormanagement_get_byte_colorspace(ibuf_src));
   IMB_colormanagement_assign_float_colorspace(ibuf_dst,
                                               IMB_colormanagement_get_float_colorspace(ibuf_src));
-  if (ibuf_src->flags & IB_alphamode_premul) {
-    ibuf_dst->flags |= IB_alphamode_premul;
+  if (flag_is_set(ibuf_src->flags, ImBufFlags::AlphaPremul)) {
+    ibuf_dst->flags |= ImBufFlags::AlphaPremul;
   }
-  else if (ibuf_src->flags & IB_alphamode_channel_packed) {
-    ibuf_dst->flags |= IB_alphamode_channel_packed;
+  else if (flag_is_set(ibuf_src->flags, ImBufFlags::AlphaChannelPacked)) {
+    ibuf_dst->flags |= ImBufFlags::AlphaChannelPacked;
   }
-  else if (ibuf_src->flags & IB_alphamode_ignore) {
-    ibuf_dst->flags |= IB_alphamode_ignore;
+  else if (flag_is_set(ibuf_src->flags, ImBufFlags::AlphaIgnore)) {
+    ibuf_dst->flags |= ImBufFlags::AlphaIgnore;
   }
 }
 
 void IMB_colormanagement_assign_float_colorspace(ImBuf *ibuf, const char *name)
 {
-  ColorSpace *colorspace = colormanage_colorspace_get_named(name);
-
+  const ColorSpace *colorspace = g_config()->get_color_space(name);
   ibuf->float_buffer.colorspace = colorspace;
-
-  if (colorspace && colorspace->is_data) {
-    ibuf->colormanage_flag |= IMB_COLORMANAGE_IS_DATA;
-  }
-  else {
-    ibuf->colormanage_flag &= ~IMB_COLORMANAGE_IS_DATA;
-  }
 }
 
 void IMB_colormanagement_assign_byte_colorspace(ImBuf *ibuf, const char *name)
 {
-  ColorSpace *colorspace = colormanage_colorspace_get_named(name);
-
+  const ColorSpace *colorspace = g_config()->get_color_space(name);
   ibuf->byte_buffer.colorspace = colorspace;
-
-  if (colorspace && colorspace->is_data) {
-    ibuf->colormanage_flag |= IMB_COLORMANAGE_IS_DATA;
-  }
-  else {
-    ibuf->colormanage_flag &= ~IMB_COLORMANAGE_IS_DATA;
-  }
 }
 
-const char *IMB_colormanagement_get_float_colorspace(ImBuf *ibuf)
+const char *IMB_colormanagement_get_float_colorspace(const ImBuf *ibuf)
 {
-  if (ibuf->float_buffer.colorspace) {
-    return ibuf->float_buffer.colorspace->name;
-  }
-
-  return IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_SCENE_LINEAR);
+  return ibuf->float_colorspace().name().c_str();
 }
 
-const char *IMB_colormanagement_get_rect_colorspace(ImBuf *ibuf)
+const char *IMB_colormanagement_get_byte_colorspace(const ImBuf *ibuf)
 {
-  if (ibuf->byte_buffer.colorspace) {
-    return ibuf->byte_buffer.colorspace->name;
-  }
-
-  return IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_DEFAULT_BYTE);
+  return ibuf->byte_colorspace().name().c_str();
 }
 
-bool IMB_colormanagement_space_is_data(ColorSpace *colorspace)
+const char *IMB_colormanagement_space_from_filepath_rules(const char *filepath)
 {
-  return (colorspace && colorspace->is_data);
+  return g_config()->get_color_space_from_filepath(filepath);
 }
 
-static void colormanage_ensure_srgb_scene_linear_info(ColorSpace *colorspace)
+const ColorSpace *IMB_colormanagement_space_get_named(const char *name)
 {
-  if (colorspace && !colorspace->info.cached) {
-    OCIO_ConstConfigRcPtr *config = OCIO_getCurrentConfig();
-    OCIO_ConstColorSpaceRcPtr *ocio_colorspace = OCIO_configGetColorSpace(config,
-                                                                          colorspace->name);
-
-    bool is_scene_linear, is_srgb;
-    OCIO_colorSpaceIsBuiltin(config, ocio_colorspace, &is_scene_linear, &is_srgb);
-
-    OCIO_colorSpaceRelease(ocio_colorspace);
-    OCIO_configRelease(config);
-
-    colorspace->info.is_scene_linear = is_scene_linear;
-    colorspace->info.is_srgb = is_srgb;
-    colorspace->info.cached = true;
-  }
+  return g_config()->get_color_space(name);
+}
+const ColorSpace *IMB_colormanagement_space_get_named(StringRefNull name)
+{
+  return g_config()->get_color_space(name);
 }
 
-bool IMB_colormanagement_space_is_scene_linear(ColorSpace *colorspace)
+bool IMB_colormanagement_space_is_data(const ColorSpace *colorspace)
 {
-  colormanage_ensure_srgb_scene_linear_info(colorspace);
-  return (colorspace && colorspace->info.is_scene_linear);
+  return (colorspace && colorspace->is_data());
 }
 
-bool IMB_colormanagement_space_is_srgb(ColorSpace *colorspace)
+bool IMB_colormanagement_space_is_scene_linear(const ColorSpace *colorspace)
 {
-  colormanage_ensure_srgb_scene_linear_info(colorspace);
-  return (colorspace && colorspace->info.is_srgb);
+  return (colorspace && colorspace->is_scene_linear());
+}
+
+bool IMB_colormanagement_space_is_srgb(const ColorSpace *colorspace)
+{
+  return (colorspace && colorspace->is_srgb());
+}
+
+bool IMB_colormanagement_space_is_scene_linear_srgb(const ColorSpace *colorspace)
+{
+  return IMB_colormanagement_space_is_srgb(colorspace) && colorspace::scene_linear_is_rec709;
 }
 
 bool IMB_colormanagement_space_name_is_data(const char *name)
 {
-  ColorSpace *colorspace = colormanage_colorspace_get_named(name);
-  return (colorspace && colorspace->is_data);
+  const ColorSpace *colorspace = g_config()->get_color_space(name);
+  return (colorspace && colorspace->is_data());
 }
 
 bool IMB_colormanagement_space_name_is_scene_linear(const char *name)
 {
-  ColorSpace *colorspace = colormanage_colorspace_get_named(name);
+  const ColorSpace *colorspace = g_config()->get_color_space(name);
   return (colorspace && IMB_colormanagement_space_is_scene_linear(colorspace));
 }
 
 bool IMB_colormanagement_space_name_is_srgb(const char *name)
 {
-  ColorSpace *colorspace = colormanage_colorspace_get_named(name);
+  const ColorSpace *colorspace = g_config()->get_color_space(name);
   return (colorspace && IMB_colormanagement_space_is_srgb(colorspace));
 }
 
-const float *IMB_colormanagement_get_xyz_to_scene_linear()
+const char *IMB_colormanagement_srgb_colorspace_name_get()
 {
-  return &imbuf_xyz_to_scene_linear[0][0];
-}
-
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Threaded Display Buffer Transform Routines
- * \{ */
-
-struct DisplayBufferThread {
-  ColormanageProcessor *cm_processor;
-
-  const float *buffer;
-  uchar *byte_buffer;
-
-  float *display_buffer;
-  uchar *display_buffer_byte;
-
-  int width;
-  int start_line;
-  int tot_line;
-
-  int channels;
-  float dither;
-  bool is_data;
-  bool predivide;
-
-  const char *byte_colorspace;
-  const char *float_colorspace;
-};
-
-struct DisplayBufferInitData {
-  ImBuf *ibuf;
-  ColormanageProcessor *cm_processor;
-  const float *buffer;
-  uchar *byte_buffer;
-
-  float *display_buffer;
-  uchar *display_buffer_byte;
-
-  int width;
-
-  const char *byte_colorspace;
-  const char *float_colorspace;
-};
-
-static void display_buffer_init_handle(void *handle_v,
-                                       int start_line,
-                                       int tot_line,
-                                       void *init_data_v)
-{
-  DisplayBufferThread *handle = (DisplayBufferThread *)handle_v;
-  DisplayBufferInitData *init_data = (DisplayBufferInitData *)init_data_v;
-  ImBuf *ibuf = init_data->ibuf;
-
-  int channels = ibuf->channels;
-  float dither = ibuf->dither;
-  bool is_data = (ibuf->colormanage_flag & IMB_COLORMANAGE_IS_DATA) != 0;
-
-  size_t offset = size_t(channels) * start_line * ibuf->x;
-  size_t display_buffer_byte_offset = size_t(DISPLAY_BUFFER_CHANNELS) * start_line * ibuf->x;
-
-  memset(handle, 0, sizeof(DisplayBufferThread));
-
-  handle->cm_processor = init_data->cm_processor;
-
-  if (init_data->buffer) {
-    handle->buffer = init_data->buffer + offset;
-  }
-
-  if (init_data->byte_buffer) {
-    handle->byte_buffer = init_data->byte_buffer + offset;
-  }
-
-  if (init_data->display_buffer) {
-    handle->display_buffer = init_data->display_buffer + offset;
-  }
-
-  if (init_data->display_buffer_byte) {
-    handle->display_buffer_byte = init_data->display_buffer_byte + display_buffer_byte_offset;
-  }
-
-  handle->width = ibuf->x;
-
-  handle->start_line = start_line;
-  handle->tot_line = tot_line;
-
-  handle->channels = channels;
-  handle->dither = dither;
-  handle->is_data = is_data;
-  handle->predivide = IMB_alpha_affects_rgb(ibuf);
-
-  handle->byte_colorspace = init_data->byte_colorspace;
-  handle->float_colorspace = init_data->float_colorspace;
-}
-
-static void display_buffer_apply_get_linear_buffer(DisplayBufferThread *handle,
-                                                   int height,
-                                                   float *linear_buffer,
-                                                   bool *is_straight_alpha)
-{
-  int channels = handle->channels;
-  int width = handle->width;
-
-  size_t buffer_size = size_t(channels) * width * height;
-
-  bool is_data = handle->is_data;
-  bool is_data_display = handle->cm_processor->is_data_result;
-  bool predivide = handle->predivide;
-
-  if (!handle->buffer) {
-    uchar *byte_buffer = handle->byte_buffer;
-
-    const char *from_colorspace = handle->byte_colorspace;
-    const char *to_colorspace = global_role_scene_linear;
-
-    float *fp;
-    uchar *cp;
-    const size_t i_last = size_t(width) * height;
-    size_t i;
-
-    /* first convert byte buffer to float, keep in image space */
-    for (i = 0, fp = linear_buffer, cp = byte_buffer; i != i_last;
-         i++, fp += channels, cp += channels)
-    {
-      if (channels == 3) {
-        rgb_uchar_to_float(fp, cp);
-      }
-      else if (channels == 4) {
-        rgba_uchar_to_float(fp, cp);
-      }
-      else {
-        BLI_assert_msg(0, "Buffers of 3 or 4 channels are only supported here");
-      }
-    }
-
-    if (!is_data && !is_data_display) {
-      /* convert float buffer to scene linear space */
-      IMB_colormanagement_transform(
-          linear_buffer, width, height, channels, from_colorspace, to_colorspace, false);
-    }
-
-    *is_straight_alpha = true;
-  }
-  else if (handle->float_colorspace) {
-    /* currently float is non-linear only in sequencer, which is working
-     * in its own color space even to handle float buffers.
-     * This color space is the same for byte and float images.
-     * Need to convert float buffer to linear space before applying display transform
-     */
-
-    const char *from_colorspace = handle->float_colorspace;
-    const char *to_colorspace = global_role_scene_linear;
-
-    memcpy(linear_buffer, handle->buffer, buffer_size * sizeof(float));
-
-    if (!is_data && !is_data_display) {
-      IMB_colormanagement_transform(
-          linear_buffer, width, height, channels, from_colorspace, to_colorspace, predivide);
-    }
-
-    *is_straight_alpha = false;
-  }
-  else {
-    /* some processors would want to modify float original buffer
-     * before converting it into display byte buffer, so we need to
-     * make sure original's ImBuf buffers wouldn't be modified by
-     * using duplicated buffer here
-     */
-
-    memcpy(linear_buffer, handle->buffer, buffer_size * sizeof(float));
-
-    *is_straight_alpha = false;
-  }
-}
-
-static void *do_display_buffer_apply_thread(void *handle_v)
-{
-  DisplayBufferThread *handle = (DisplayBufferThread *)handle_v;
-  ColormanageProcessor *cm_processor = handle->cm_processor;
-  float *display_buffer = handle->display_buffer;
-  uchar *display_buffer_byte = handle->display_buffer_byte;
-  int channels = handle->channels;
-  int width = handle->width;
-  int height = handle->tot_line;
-  float dither = handle->dither;
-  bool is_data = handle->is_data;
-
-  if (cm_processor == nullptr) {
-    if (display_buffer_byte && display_buffer_byte != handle->byte_buffer) {
-      IMB_buffer_byte_from_byte(display_buffer_byte,
-                                handle->byte_buffer,
-                                IB_PROFILE_SRGB,
-                                IB_PROFILE_SRGB,
-                                false,
-                                width,
-                                height,
-                                width,
-                                width);
-    }
-
-    if (display_buffer) {
-      IMB_buffer_float_from_byte(display_buffer,
-                                 handle->byte_buffer,
-                                 IB_PROFILE_SRGB,
-                                 IB_PROFILE_SRGB,
-                                 false,
-                                 width,
-                                 height,
-                                 width,
-                                 width);
+  /* Try interop ID. */
+  for (const char *interop_id : {"srgb_rec709_scene", "srgb_rec709_display"}) {
+    if (const ColorSpace *colorspace = g_config()->get_color_space_by_interop_id(interop_id)) {
+      return colorspace->name().c_str();
     }
   }
-  else {
-    bool is_straight_alpha;
-    float *linear_buffer = static_cast<float *>(MEM_mallocN(
-        size_t(channels) * width * height * sizeof(float), "color conversion linear buffer"));
 
-    display_buffer_apply_get_linear_buffer(handle, height, linear_buffer, &is_straight_alpha);
-
-    bool predivide = handle->predivide && (is_straight_alpha == false);
-
-    if (is_data) {
-      /* special case for data buffers - no color space conversions,
-       * only generate byte buffers
-       */
-    }
-    else {
-      /* apply processor */
-      IMB_colormanagement_processor_apply(
-          cm_processor, linear_buffer, width, height, channels, predivide);
-    }
-
-    /* copy result to output buffers */
-    if (display_buffer_byte) {
-      /* do conversion */
-      IMB_buffer_byte_from_float(display_buffer_byte,
-                                 linear_buffer,
-                                 channels,
-                                 dither,
-                                 IB_PROFILE_SRGB,
-                                 IB_PROFILE_SRGB,
-                                 predivide,
-                                 width,
-                                 height,
-                                 width,
-                                 width);
-    }
-
-    if (display_buffer) {
-      memcpy(display_buffer, linear_buffer, size_t(width) * height * channels * sizeof(float));
-
-      if (is_straight_alpha && channels == 4) {
-        const size_t i_last = size_t(width) * height;
-        size_t i;
-        float *fp;
-
-        for (i = 0, fp = display_buffer; i != i_last; i++, fp += channels) {
-          straight_to_premul_v4(fp);
-        }
-      }
-    }
-
-    MEM_freeN(linear_buffer);
-  }
-
-  return nullptr;
-}
-
-static void display_buffer_apply_threaded(ImBuf *ibuf,
-                                          const float *buffer,
-                                          uchar *byte_buffer,
-                                          float *display_buffer,
-                                          uchar *display_buffer_byte,
-                                          ColormanageProcessor *cm_processor)
-{
-  DisplayBufferInitData init_data;
-
-  init_data.ibuf = ibuf;
-  init_data.cm_processor = cm_processor;
-  init_data.buffer = buffer;
-  init_data.byte_buffer = byte_buffer;
-  init_data.display_buffer = display_buffer;
-  init_data.display_buffer_byte = display_buffer_byte;
-
-  if (ibuf->byte_buffer.colorspace != nullptr) {
-    init_data.byte_colorspace = ibuf->byte_buffer.colorspace->name;
-  }
-  else {
-    /* happens for viewer images, which are not so simple to determine where to
-     * set image buffer's color spaces
-     */
-    init_data.byte_colorspace = global_role_default_byte;
-  }
-
-  if (ibuf->float_buffer.colorspace != nullptr) {
-    /* sequencer stores float buffers in non-linear space */
-    init_data.float_colorspace = ibuf->float_buffer.colorspace->name;
-  }
-  else {
-    init_data.float_colorspace = nullptr;
-  }
-
-  IMB_processor_apply_threaded(ibuf->y,
-                               sizeof(DisplayBufferThread),
-                               &init_data,
-                               display_buffer_init_handle,
-                               do_display_buffer_apply_thread);
-}
-
-static bool is_ibuf_rect_in_display_space(ImBuf *ibuf,
-                                          const ColorManagedViewSettings *view_settings,
-                                          const ColorManagedDisplaySettings *display_settings)
-{
-  if ((view_settings->flag & COLORMANAGE_VIEW_USE_CURVES) == 0 &&
-      view_settings->exposure == 0.0f && view_settings->gamma == 1.0f)
+  /* Common names in configs without interop IDs. */
+  for (const char *name :
+       {"sRGB Encoded Rec.709 (sRGB)", "Utility - sRGB - Texture", "sRGB - Texture", "sRGB"})
   {
-    const char *from_colorspace = ibuf->byte_buffer.colorspace->name;
-    const char *to_colorspace = get_display_colorspace_name(view_settings, display_settings);
-    ColorManagedLook *look_descr = colormanage_look_get_named(view_settings->look);
-    if (look_descr != nullptr && !STREQ(look_descr->process_space, "")) {
-      return false;
+    if (const ColorSpace *colorspace = g_config()->get_color_space(name)) {
+      return colorspace->name().c_str();
     }
+  }
 
-    if (to_colorspace && STREQ(from_colorspace, to_colorspace)) {
-      return true;
+  /* Fallback if nothing can be found. */
+  return global_role_default_byte;
+}
+
+static Vector<char> imb_icc_profile_from_filepath(StringRef filepath)
+{
+  if (filepath.is_empty()) {
+    return {};
+  }
+  fstream f(filepath, std::ios::binary | std::ios::in | std::ios::ate);
+  if (!f.is_open()) {
+    return {};
+  }
+
+  const std::streamsize size = f.tellg();
+  if (size <= 0) {
+    return {};
+  }
+
+  Vector<char> icc_profile(size);
+  f.seekg(0, std::ios::beg);
+  if (!f.read(icc_profile.data(), icc_profile.size())) {
+    icc_profile.clear();
+  }
+  return icc_profile;
+}
+
+Vector<char> IMB_colormanagement_space_to_icc_profile(const ColorSpace *colorspace)
+{
+  /* First try icc_profile attribute from the config. */
+  Vector<char> icc_profile = imb_icc_profile_from_filepath(colorspace->icc_profile_path());
+  if (!icc_profile.is_empty()) {
+    return icc_profile;
+  }
+
+  /* Try ICC profiles shipped with Blender based on interop ID. */
+  const StringRefNull interop_id = colorspace->interop_id();
+  if (interop_id.is_empty()) {
+    return {};
+  }
+
+  const std::optional<std::string> dir = BKE_appdir_folder_id(BLENDER_DATAFILES,
+                                                              "colormanagement");
+  if (!dir.has_value()) {
+    return {};
+  }
+
+  char icc_filename[FILE_MAX];
+  STRNCPY(icc_filename, (ocio::interop_id_drop_namespace(interop_id) + ".icc").c_str());
+  BLI_path_make_safe_filename(icc_filename);
+
+  char icc_filepath[FILE_MAX];
+  BLI_path_join(icc_filepath, dir->c_str(), "icc", icc_filename);
+
+  icc_profile = imb_icc_profile_from_filepath(icc_filepath);
+  if (icc_profile.is_empty()) {
+    /* If we can't find a scene referred filename, try display referred. */
+    const StringRef icc_filepath_ref = icc_filepath;
+    if (icc_filepath_ref.endswith("_scene.icc")) {
+      const std::string icc_filepath_display = icc_filepath_ref.drop_suffix(strlen("_scene.icc")) +
+                                               "_display.icc";
+      icc_profile = imb_icc_profile_from_filepath(icc_filepath_display.c_str());
     }
+  }
+
+  return icc_profile;
+}
+
+/* Primaries */
+static const int CICP_PRI_REC709 = 1;
+static const int CICP_PRI_UNSPECIFIED = 2;
+static const int CICP_PRI_REC2020 = 9;
+static const int CICP_PRI_XYZD65 = 10;
+static const int CICP_PRI_P3D65 = 12;
+/* Transfer functions */
+static const int CICP_TRC_BT709 = 1;
+static const int CICP_TRC_UNSPECIFIED = 2;
+static const int CICP_TRC_G22 = 4;
+static const int CICP_TRC_LINEAR = 8;
+static const int CICP_TRC_SRGB = 13;
+static const int CICP_TRC_PQ = 16;
+static const int CICP_TRC_SMPTE428 = 17;
+static const int CICP_TRC_HLG = 18;
+/* Matrix */
+static const int CICP_MATRIX_RGB = 0;
+static const int CICP_MATRIX_BT709 = 1;
+static const int CICP_MATRIX_REC2020_NCL = 9;
+/* Range */
+static const int CICP_RANGE_LIMITED = 0;
+static const int CICP_RANGE_FULL = 1;
+
+/* Color space for Rec.709 tagged video, from the video_rec709 role.
+ *
+ * The Color Interop Forum and broadcast standards like Rec.1886 consider this to be gamma
+ * 2.4, however many applications consider this to be sRGB, or gamma 1.961 on macOS. This
+ * includes video players, browsers, YouTube uploads, and screen recording software.
+ *
+ * So, Blender by default writes sRGB video as Rec.709, and also defaults to sRGB output.
+ * Keeping the input and output defaults matched means that only cutting the video will
+ * not change colors, even if they might be in another colorspace. */
+static const ColorSpace *video_rec709_colorspace()
+{
+  return (global_role_video_rec709[0]) ? g_config()->get_color_space(global_role_video_rec709) :
+                                         nullptr;
+}
+
+bool IMB_colormanagement_space_to_cicp(const ColorSpace *colorspace,
+                                       const ColorManagedFileOutput output,
+                                       const bool rgb_matrix,
+                                       int cicp[4])
+{
+  if (output == ColorManagedFileOutput::Video && colorspace == video_rec709_colorspace()) {
+    /* Ambiguous BT.709 TRC, see #video_rec709_colorspace for details.
+     * Also use limited range to match existing Blender behavior and avoid potential
+     * incompatibilities in some software. */
+    cicp[0] = CICP_PRI_REC709;
+    cicp[1] = CICP_TRC_BT709;
+    cicp[2] = (rgb_matrix) ? CICP_MATRIX_RGB : CICP_MATRIX_BT709;
+    cicp[3] = (rgb_matrix) ? CICP_RANGE_FULL : CICP_RANGE_LIMITED;
+    return true;
+  }
+
+  const StringRefNull interop_id = colorspace->interop_id();
+  if (interop_id.is_empty()) {
+    return false;
+  }
+
+  /* References:
+   * ASWF Color Interop Forum defined display spaces.
+   * https://en.wikipedia.org/wiki/Coding-independent_code_points
+   * https://www.w3.org/TR/png-3/#cICP-chunk
+   */
+  if (interop_id == "pq_rec2020_display") {
+    cicp[0] = CICP_PRI_REC2020;
+    cicp[1] = CICP_TRC_PQ;
+    cicp[2] = (rgb_matrix) ? CICP_MATRIX_RGB : CICP_MATRIX_REC2020_NCL;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
+  }
+  if (interop_id == "hlg_rec2020_display") {
+    cicp[0] = CICP_PRI_REC2020;
+    cicp[1] = CICP_TRC_HLG;
+    cicp[2] = (rgb_matrix) ? CICP_MATRIX_RGB : CICP_MATRIX_REC2020_NCL;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
+  }
+  if (interop_id == "pq_p3d65_display") {
+    /* Rec.2020 matrix may seem odd, but follows Color Interop Forum recommendation. */
+    cicp[0] = CICP_PRI_P3D65;
+    cicp[1] = CICP_TRC_PQ;
+    cicp[2] = (rgb_matrix) ? CICP_MATRIX_RGB : CICP_MATRIX_REC2020_NCL;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
+  }
+  if (interop_id == "pq_xyzd65_display") {
+    cicp[0] = CICP_PRI_XYZD65;
+    cicp[1] = CICP_TRC_PQ;
+    cicp[2] = CICP_MATRIX_RGB;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
+  }
+  if (interop_id == "g26_xyzd65_display") {
+    cicp[0] = CICP_PRI_XYZD65;
+    cicp[1] = CICP_TRC_SMPTE428;
+    cicp[2] = CICP_MATRIX_RGB;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
+  }
+  if (interop_id == "g26_p3d65_display") {
+    /* One might think the same transfer function as g26_xyzd65_display can be
+     * used here. But actually it's that one has headroom scaling, and this one
+     * does not. And there is no CICP for regular gamma 2.6. */
+    return false;
+  }
+  if (ELEM(interop_id, "g22_rec709_display", "g22_rec709_scene")) {
+    cicp[0] = CICP_PRI_REC709;
+    cicp[1] = CICP_TRC_G22;
+    cicp[2] = (rgb_matrix) ? CICP_MATRIX_RGB : CICP_MATRIX_BT709;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
+  }
+  if (ELEM(interop_id, "blender:g24_rec2020_display", "g24_rec2020_scene")) {
+    /* In CICP terms, Rec709 == BT.1886 == 2.4 gamma */
+    cicp[0] = CICP_PRI_REC2020;
+    cicp[1] = CICP_TRC_BT709;
+    cicp[2] = (rgb_matrix) ? CICP_MATRIX_RGB : CICP_MATRIX_REC2020_NCL;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
+  }
+  if (ELEM(interop_id, "g24_rec709_display", "g24_rec709_scene")) {
+    /* In CICP terms, Rec709 == BT.1886 == 2.4 gamma */
+    cicp[0] = CICP_PRI_REC709;
+    cicp[1] = CICP_TRC_BT709;
+    cicp[2] = (rgb_matrix) ? CICP_MATRIX_RGB : CICP_MATRIX_BT709;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
+  }
+  if (ELEM(interop_id, "srgb_p3d65_display", "srgbe_p3d65_display", "srgb_p3d65_scene")) {
+    cicp[0] = CICP_PRI_P3D65;
+    cicp[1] = CICP_TRC_SRGB;
+    cicp[2] = (rgb_matrix) ? CICP_MATRIX_RGB : CICP_MATRIX_BT709;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
+  }
+  if (ELEM(interop_id, "srgb_rec709_display", "srgb_rec709_scene")) {
+    cicp[0] = CICP_PRI_REC709;
+    cicp[1] = CICP_TRC_SRGB;
+    cicp[2] = (rgb_matrix) ? CICP_MATRIX_RGB : CICP_MATRIX_BT709;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
+  }
+  if (interop_id == "blender:g1961_rec709_display") {
+    /* Apple interpretation of Rec.709 TRC with Gamma 1.961. */
+    cicp[0] = CICP_PRI_REC709;
+    cicp[1] = CICP_TRC_BT709;
+    cicp[2] = (rgb_matrix) ? CICP_MATRIX_RGB : CICP_MATRIX_BT709;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
+  }
+  if (ELEM(interop_id, "lin_rec709_display", "lin_rec709_scene")) {
+    cicp[0] = CICP_PRI_REC709;
+    cicp[1] = CICP_TRC_LINEAR;
+    cicp[2] = (rgb_matrix) ? CICP_MATRIX_RGB : CICP_MATRIX_BT709;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
+  }
+  if (ELEM(interop_id, "lin_p3d65_display", "lin_p3d65_scene")) {
+    cicp[0] = CICP_PRI_P3D65;
+    cicp[1] = CICP_TRC_LINEAR;
+    cicp[2] = (rgb_matrix) ? CICP_MATRIX_RGB : CICP_MATRIX_BT709;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
+  }
+  if (ELEM(interop_id, "lin_rec2020_display", "lin_rec2020_scene")) {
+    cicp[0] = CICP_PRI_REC2020;
+    cicp[1] = CICP_TRC_LINEAR;
+    cicp[2] = (rgb_matrix) ? CICP_MATRIX_RGB : CICP_MATRIX_REC2020_NCL;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
+  }
+  if (interop_id == "lin_ciexyzd65_scene") {
+    cicp[0] = CICP_PRI_XYZD65;
+    cicp[1] = CICP_TRC_LINEAR;
+    cicp[2] = CICP_MATRIX_RGB;
+    cicp[3] = CICP_RANGE_FULL;
+    return true;
   }
 
   return false;
 }
 
-static void colormanage_display_buffer_process_ex(
-    ImBuf *ibuf,
-    float *display_buffer,
-    uchar *display_buffer_byte,
-    const ColorManagedViewSettings *view_settings,
-    const ColorManagedDisplaySettings *display_settings)
+const ColorSpace *IMB_colormanagement_space_from_cicp(const int cicp[4],
+                                                      const ColorManagedFileOutput /*output*/)
 {
-  ColormanageProcessor *cm_processor = nullptr;
-  bool skip_transform = false;
+  StringRefNull interop_id;
 
-  /* if we're going to transform byte buffer, check whether transformation would
-   * happen to the same color space as byte buffer itself is
-   * this would save byte -> float -> byte conversions making display buffer
-   * computation noticeable faster
-   */
-  if (ibuf->float_buffer.data == nullptr && ibuf->byte_buffer.colorspace) {
-    skip_transform = is_ibuf_rect_in_display_space(ibuf, view_settings, display_settings);
+  /* We don't care about matrix or range, we assume decoding handles that and we get
+   * full range RGB values out. */
+  if (cicp[0] == CICP_PRI_REC2020 && cicp[1] == CICP_TRC_PQ) {
+    interop_id = "pq_rec2020_display";
+  }
+  else if (cicp[0] == CICP_PRI_REC2020 && cicp[1] == CICP_TRC_HLG) {
+    interop_id = "hlg_rec2020_display";
+  }
+  else if (cicp[0] == CICP_PRI_P3D65 && cicp[1] == CICP_TRC_PQ) {
+    interop_id = "pq_p3d65_display";
+  }
+  else if (cicp[0] == CICP_PRI_XYZD65 && cicp[1] == CICP_TRC_PQ) {
+    interop_id = "pq_xyzd65_display";
+  }
+  else if (cicp[0] == CICP_PRI_XYZD65 && cicp[1] == CICP_TRC_SMPTE428) {
+    interop_id = "g26_xyzd65_display";
+  }
+  else if (cicp[0] == CICP_PRI_REC709 && cicp[1] == CICP_TRC_G22) {
+    interop_id = "g22_rec709_display";
+  }
+  else if (cicp[0] == CICP_PRI_REC2020 && cicp[1] == CICP_TRC_BT709) {
+    interop_id = "blender:g24_rec2020_display";
+  }
+  else if (cicp[0] == CICP_PRI_REC709 && cicp[1] == CICP_TRC_BT709) {
+    /* Ambiguous BT.709 TRC, see #video_rec709_colorspace for details. */
+    return video_rec709_colorspace();
+  }
+  else if (cicp[0] == CICP_PRI_P3D65 && ELEM(cicp[1], CICP_TRC_SRGB, CICP_TRC_BT709)) {
+    interop_id = "srgb_p3d65_display";
+  }
+  else if (cicp[0] == CICP_PRI_REC709 && cicp[1] == CICP_TRC_SRGB) {
+    interop_id = "srgb_rec709_display";
+  }
+  else if (cicp[0] == CICP_PRI_REC709 && cicp[1] == CICP_TRC_LINEAR) {
+    interop_id = "lin_rec709_display";
+  }
+  else if (cicp[0] == CICP_PRI_P3D65 && cicp[1] == CICP_TRC_LINEAR) {
+    interop_id = "lin_p3d65_display";
+  }
+  else if (cicp[0] == CICP_PRI_REC2020 && cicp[1] == CICP_TRC_LINEAR) {
+    interop_id = "lin_rec2020_display";
+  }
+  else if (cicp[0] == CICP_PRI_XYZD65 && cicp[1] == CICP_TRC_LINEAR) {
+    interop_id = "lin_ciexyzd65_scene";
+  }
+  else if (cicp[0] == CICP_PRI_UNSPECIFIED && cicp[1] == CICP_TRC_UNSPECIFIED) {
+    /* Read unspecified color spaces as sRGB. */
+    interop_id = "srgb_rec709_display";
   }
 
-  if (skip_transform == false) {
-    cm_processor = IMB_colormanagement_display_processor_new(view_settings, display_settings);
+  return interop_id.is_empty() ? nullptr : g_config()->get_color_space_by_interop_id(interop_id);
+}
+
+StringRefNull IMB_colormanagement_space_get_interop_id(const ColorSpace *colorspace)
+{
+  return colorspace->interop_id();
+}
+
+const ColorSpace *IMB_colormanagement_space_from_interop_id(StringRefNull interop_id)
+{
+  return g_config()->get_color_space_by_interop_id(interop_id);
+}
+
+int IMB_colormanagement_colorspace_get_interop_id_index(const char *name, const char *interop_id)
+{
+  const ColorSpace *colorspace = name[0] ? g_config()->get_color_space(name) : nullptr;
+  if (!colorspace || !colorspace->is_primary_interop_id()) {
+    return -1;
+  }
+  if (interop_id[0] && colorspace->alternate_interop_id() == interop_id) {
+    return colorspace->index + g_config()->get_num_all_color_spaces();
+  }
+  return colorspace->index;
+}
+
+void IMB_colormanagement_colorspace_interop_id_set(char *name, char *interop_id, const int index)
+{
+  const int offset = g_config()->get_num_all_color_spaces();
+  const bool is_alternate = index >= offset;
+  const ColorSpace *colorspace = g_config()->get_color_space_by_index(
+      is_alternate ? index - offset : index);
+  if (!colorspace) {
+    return;
   }
 
-  display_buffer_apply_threaded(ibuf,
-                                ibuf->float_buffer.data,
-                                ibuf->byte_buffer.data,
-                                display_buffer,
-                                display_buffer_byte,
-                                cm_processor);
-
-  if (cm_processor) {
-    IMB_colormanagement_processor_free(cm_processor);
+  IMB_colormanagement_colorspace_name_set(name, interop_id, colorspace->name().c_str());
+  if (is_alternate) {
+    BLI_strncpy(interop_id, colorspace->alternate_interop_id().c_str(), MAX_COLORSPACE_NAME);
   }
 }
 
-static void colormanage_display_buffer_process(ImBuf *ibuf,
-                                               uchar *display_buffer,
-                                               const ColorManagedViewSettings *view_settings,
-                                               const ColorManagedDisplaySettings *display_settings)
+float3x3 IMB_colormanagement_get_xyz_to_scene_linear()
 {
-  colormanage_display_buffer_process_ex(
-      ibuf, nullptr, display_buffer, view_settings, display_settings);
+  return float3x3(colorspace::xyz_to_scene_linear);
+}
+
+float3x3 IMB_colormanagement_get_scene_linear_to_xyz()
+{
+  return float3x3(colorspace::scene_linear_to_xyz);
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Functions for converting between color temperature/tint and RGB white points
+ * \{ */
+
+void IMB_colormanagement_get_whitepoint(const float temperature,
+                                        const float tint,
+                                        float whitepoint[3])
+{
+  float3 xyz = math::whitepoint_from_temp_tint(temperature, tint);
+  IMB_colormanagement_xyz_to_scene_linear(whitepoint, xyz);
+}
+
+bool IMB_colormanagement_set_whitepoint(const float whitepoint[3], float &temperature, float &tint)
+{
+  float3 xyz;
+  IMB_colormanagement_scene_linear_to_xyz(xyz, whitepoint);
+  return math::whitepoint_to_temp_tint(xyz, temperature, tint);
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Display Buffer Transform Routines
+ * \{ */
+
+static void display_buffer_apply_threaded(ImBuf *ibuf,
+                                          const float *source_buffer,
+                                          float *buffer,
+                                          uchar *byte_buffer,
+                                          ColormanageProcessor *cm_processor,
+                                          const bool predivide,
+                                          const bool flatten_alpha)
+{
+  const int width = ibuf->x;
+  const int channels = ibuf->channels;
+  const float dither = ibuf->dither;
+  const bool is_data = ibuf->colorspace_is_data();
+  const bool is_data_display = cm_processor && cm_processor->is_data_result();
+  /* Viewer images may not have a colorspace assigned. */
+  const char *byte_colorspace = ibuf->byte_buffer.colorspace ?
+                                    ibuf->byte_buffer.colorspace->name().c_str() :
+                                    global_role_default_byte;
+  /* Sequencer float buffers may be in a non-linear colorspace. */
+  const char *float_colorspace = ibuf->float_buffer.colorspace ?
+                                     ibuf->float_buffer.colorspace->name().c_str() :
+                                     nullptr;
+
+  threading::parallel_for(IndexRange(ibuf->y), 64, [&](const IndexRange y_range) {
+    const int height = y_range.size();
+    const size_t pixel_count = size_t(width) * height;
+    const size_t offset = size_t(channels) * y_range.first() * width;
+    const size_t byte_offset = size_t(DISPLAY_BUFFER_CHANNELS) * y_range.first() * width;
+    const float *source = source_buffer ? source_buffer + offset : nullptr;
+    float *display_buffer = buffer ? buffer + offset : nullptr;
+    uchar *display_buffer_byte = byte_buffer ? byte_buffer + byte_offset : nullptr;
+
+    /* Initialize new output storage and flatten alpha while the pixels are local to this task. */
+    if (flatten_alpha) {
+      /* Same result as IMB_alpha_under_color_float with black: just copy RGB
+       * and set alpha to one. */
+      for (size_t i = 0; i < pixel_count; i++) {
+        float *dst = display_buffer + i * 4;
+        const float *src = source + i * 4;
+        copy_v3_v3(dst, src);
+        dst[3] = 1.0f;
+      }
+    }
+    else if (source != display_buffer) {
+      memcpy(display_buffer, source, pixel_count * channels * sizeof(float));
+    }
+
+    if (cm_processor == nullptr) {
+      /* No conversion is needed. */
+      return;
+    }
+
+    /* Process float images in place. Only byte images need a temporary float buffer. */
+    const bool use_display_buffer = display_buffer != nullptr;
+    float *linear_buffer = use_display_buffer ?
+                               display_buffer :
+                               MEM_new_array_uninitialized<float>(
+                                   pixel_count * channels, "color conversion linear buffer");
+
+    if (!use_display_buffer) {
+      /* Convert byte pixels to float while keeping their input colorspace. */
+      for (size_t i = 0; i < pixel_count; i++) {
+        const uchar *src = display_buffer_byte + i * channels;
+        float *dst = linear_buffer + i * channels;
+        if (channels == 3) {
+          rgb_uchar_to_float(dst, src);
+        }
+        else if (channels == 4) {
+          rgba_uchar_to_float(dst, src);
+        }
+        else {
+          BLI_assert_msg(0, "Buffers of 3 or 4 channels are only supported here");
+        }
+      }
+    }
+
+    /* Byte input has straight alpha; float input may need pre-division. */
+    const bool output_predivide = predivide && use_display_buffer;
+    const char *from_colorspace = use_display_buffer ? float_colorspace : byte_colorspace;
+    if (from_colorspace && !is_data && !is_data_display) {
+      /* Sequencer float buffers may also need conversion to scene linear. */
+      IMB_colormanagement_transform_float(linear_buffer,
+                                          width,
+                                          height,
+                                          channels,
+                                          from_colorspace,
+                                          global_role_scene_linear,
+                                          output_predivide);
+    }
+
+    /* Apply processor (note: data buffers never get color space conversions). */
+    if (!is_data) {
+      cm_processor->apply(linear_buffer, width, height, channels, output_predivide);
+    }
+
+    /* Convert to output byte buffer if needed. */
+    if (display_buffer_byte) {
+      IMB_buffer_byte_from_float(display_buffer_byte,
+                                 linear_buffer,
+                                 channels,
+                                 dither,
+                                 output_predivide,
+                                 width,
+                                 height,
+                                 width,
+                                 y_range.first());
+    }
+
+    if (!use_display_buffer) {
+      MEM_delete(linear_buffer);
+    }
+  });
+}
+
+/* Checks if given colorspace can be used for display as-is:
+ * - View settings do not have extra curves, exposure, gamma or look applied, and
+ * - Display colorspace is the same as given colorspace. */
+static bool is_colorspace_same_as_display(const ColorSpace *colorspace,
+                                          const ColorManagedViewSettings *view_settings,
+                                          const ColorManagedDisplaySettings *display_settings)
+{
+  if (view_settings) {
+    if ((view_settings->flag & COLORMANAGE_VIEW_USE_CURVES) != 0 ||
+        (view_settings->flag & COLORMANAGE_VIEW_USE_WHITE_BALANCE) != 0 ||
+        view_settings->exposure != 0.0f || view_settings->gamma != 1.0f)
+    {
+      return false;
+    }
+
+    const ocio::Look *look = g_config()->get_look_by_name(view_settings->look);
+    if (look != nullptr && !look->process_space().is_empty()) {
+      return false;
+    }
+  }
+
+  const ColorSpace *display_colorspace = IMB_colormangement_display_get_color_space(
+      view_settings, display_settings);
+  if (display_colorspace != colorspace) {
+    return false;
+  }
+
+  if (view_settings == nullptr) {
+    return true;
+  }
+
+  const ocio::Display *display = g_config()->get_display_by_name(display_settings->display_device);
+  const ocio::View *untonemapped_view = (display) ? display->get_untonemapped_view() : nullptr;
+  return untonemapped_view && untonemapped_view->name() == view_settings->view_transform;
+}
+
+static bool imb_colormanagement_display_processor_needed(
+    const ImBuf *ibuf,
+    const ColorManagedViewSettings *view_settings,
+    const ColorManagedDisplaySettings *display_settings,
+    const ColorManagedDisplaySpace display_space)
+{
+  switch (display_space) {
+    case DISPLAY_SPACE_DRAW:
+    case DISPLAY_SPACE_COLOR_INSPECTION:
+    case DISPLAY_SPACE_VIDEO_OUTPUT:
+    case DISPLAY_SPACE_IMAGE_OUTPUT:
+      break;
+    case DISPLAY_SPACE_SCOPE:
+      /* Always needed for custom scope space. */
+      return true;
+  }
+
+  if (ibuf->float_data() == nullptr && ibuf->byte_buffer.colorspace) {
+    return !is_colorspace_same_as_display(
+        ibuf->byte_buffer.colorspace, view_settings, display_settings);
+  }
+  if (ibuf->byte_data() == nullptr && ibuf->float_buffer.colorspace) {
+    return !is_colorspace_same_as_display(
+        ibuf->float_buffer.colorspace, view_settings, display_settings);
+  }
+  return true;
+}
+
+static void colormanage_display_buffer_process(ImBuf *ibuf,
+                                               const ColorManagedViewSettings *view_settings,
+                                               const ColorManagedDisplaySettings *display_settings,
+                                               const ColorManagedDisplaySpace display_space,
+                                               const bool predivide,
+                                               const bool flatten_alpha)
+{
+  std::optional<ColormanageProcessor> cm_processor;
+  if (imb_colormanagement_display_processor_needed(
+          ibuf, view_settings, display_settings, display_space))
+  {
+    cm_processor = ColormanageProcessor::display_processor_new(
+        view_settings, display_settings, display_space, false, nullptr);
+  }
+
+  ColormanageProcessor *processor = cm_processor ? &*cm_processor : nullptr;
+
+  /* Keep shared source storage alive until we are done with conversion.
+   * Avoids full image copy done by float_data_for_write(). */
+  ImBufFloatBuffer source_buffer;
+  if (ibuf->float_data() && !ibuf->float_buffer.sharing_info->is_mutable() &&
+      (processor || flatten_alpha))
+  {
+    source_buffer = ibuf->float_buffer;
+    IMB_alloc_float_pixels(ibuf, ibuf->channels, false);
+    ibuf->float_buffer.colorspace = source_buffer.colorspace;
+  }
+  float *display_buffer = ibuf->float_data_for_write();
+  uchar *display_buffer_byte = ibuf->byte_data_for_write();
+  display_buffer_apply_threaded(ibuf,
+                                source_buffer.data ? source_buffer.data : display_buffer,
+                                display_buffer,
+                                display_buffer_byte,
+                                processor,
+                                predivide,
+                                flatten_alpha);
 }
 
 /** \} */
@@ -1871,7 +1986,6 @@ struct ProcessorTransformThread {
   int tot_line;
   int channels;
   bool predivide;
-  bool float_from_byte;
 };
 
 struct ProcessorTransformInitData {
@@ -1882,21 +1996,16 @@ struct ProcessorTransformInitData {
   int height;
   int channels;
   bool predivide;
-  bool float_from_byte;
 };
 
-static void processor_transform_init_handle(void *handle_v,
+static void processor_transform_init_handle(ProcessorTransformThread *handle,
                                             int start_line,
                                             int tot_line,
-                                            void *init_data_v)
+                                            ProcessorTransformInitData *init_data)
 {
-  ProcessorTransformThread *handle = (ProcessorTransformThread *)handle_v;
-  ProcessorTransformInitData *init_data = (ProcessorTransformInitData *)init_data_v;
-
   const int channels = init_data->channels;
   const int width = init_data->width;
   const bool predivide = init_data->predivide;
-  const bool float_from_byte = init_data->float_from_byte;
 
   const size_t offset = size_t(channels) * start_line * width;
 
@@ -1919,46 +2028,22 @@ static void processor_transform_init_handle(void *handle_v,
 
   handle->channels = channels;
   handle->predivide = predivide;
-  handle->float_from_byte = float_from_byte;
 }
 
-static void *do_processor_transform_thread(void *handle_v)
+static void do_processor_transform_thread(ProcessorTransformThread *handle)
 {
-  ProcessorTransformThread *handle = (ProcessorTransformThread *)handle_v;
   uchar *byte_buffer = handle->byte_buffer;
   float *float_buffer = handle->float_buffer;
   const int channels = handle->channels;
   const int width = handle->width;
   const int height = handle->tot_line;
   const bool predivide = handle->predivide;
-  const bool float_from_byte = handle->float_from_byte;
-
-  if (float_from_byte) {
-    IMB_buffer_float_from_byte(float_buffer,
-                               byte_buffer,
-                               IB_PROFILE_SRGB,
-                               IB_PROFILE_SRGB,
-                               false,
-                               width,
-                               height,
-                               width,
-                               width);
-    IMB_colormanagement_processor_apply(
-        handle->cm_processor, float_buffer, width, height, channels, predivide);
-    IMB_premultiply_rect_float(float_buffer, 4, width, height);
+  if (byte_buffer != nullptr) {
+    handle->cm_processor->apply_byte(byte_buffer, width, height, channels);
   }
-  else {
-    if (byte_buffer != nullptr) {
-      IMB_colormanagement_processor_apply_byte(
-          handle->cm_processor, byte_buffer, width, height, channels);
-    }
-    if (float_buffer != nullptr) {
-      IMB_colormanagement_processor_apply(
-          handle->cm_processor, float_buffer, width, height, channels, predivide);
-    }
+  if (float_buffer != nullptr) {
+    handle->cm_processor->apply(float_buffer, width, height, channels, predivide);
   }
-
-  return nullptr;
 }
 
 static void processor_transform_apply_threaded(uchar *byte_buffer,
@@ -1967,8 +2052,7 @@ static void processor_transform_apply_threaded(uchar *byte_buffer,
                                                const int height,
                                                const int channels,
                                                ColormanageProcessor *cm_processor,
-                                               const bool predivide,
-                                               const bool float_from_byte)
+                                               const bool predivide)
 {
   ProcessorTransformInitData init_data;
 
@@ -1979,13 +2063,12 @@ static void processor_transform_apply_threaded(uchar *byte_buffer,
   init_data.height = height;
   init_data.channels = channels;
   init_data.predivide = predivide;
-  init_data.float_from_byte = float_from_byte;
 
-  IMB_processor_apply_threaded(height,
-                               sizeof(ProcessorTransformThread),
-                               &init_data,
-                               processor_transform_init_handle,
-                               do_processor_transform_thread);
+  threading::parallel_for(IndexRange(height), 64, [&](const IndexRange y_range) {
+    ProcessorTransformThread handle;
+    processor_transform_init_handle(&handle, y_range.first(), y_range.size(), &init_data);
+    do_processor_transform_thread(&handle);
+  });
 }
 
 /** \} */
@@ -2003,66 +2086,32 @@ static void colormanagement_transform_ex(uchar *byte_buffer,
                                          int channels,
                                          const char *from_colorspace,
                                          const char *to_colorspace,
-                                         bool predivide,
-                                         bool do_threaded)
+                                         bool predivide)
 {
   if (from_colorspace[0] == '\0') {
     return;
   }
 
-  if (STREQ(from_colorspace, to_colorspace)) {
-    /* if source and destination color spaces are identical, skip
-     * threading overhead and simply do nothing
-     */
-    return;
-  }
-
-  ColormanageProcessor *cm_processor = IMB_colormanagement_colorspace_processor_new(
+  ColormanageProcessor cm_processor = ColormanageProcessor::colorspace_processor_new(
       from_colorspace, to_colorspace);
-  if (IMB_colormanagement_processor_is_noop(cm_processor)) {
-    IMB_colormanagement_processor_free(cm_processor);
+  if (cm_processor.is_noop()) {
     return;
   }
 
-  if (do_threaded) {
-    processor_transform_apply_threaded(
-        byte_buffer, float_buffer, width, height, channels, cm_processor, predivide, false);
-  }
-  else {
-    if (byte_buffer != nullptr) {
-      IMB_colormanagement_processor_apply_byte(cm_processor, byte_buffer, width, height, channels);
-    }
-    if (float_buffer != nullptr) {
-      IMB_colormanagement_processor_apply(
-          cm_processor, float_buffer, width, height, channels, predivide);
-    }
-  }
-
-  IMB_colormanagement_processor_free(cm_processor);
+  processor_transform_apply_threaded(
+      byte_buffer, float_buffer, width, height, channels, &cm_processor, predivide);
 }
 
-void IMB_colormanagement_transform(float *buffer,
-                                   int width,
-                                   int height,
-                                   int channels,
-                                   const char *from_colorspace,
-                                   const char *to_colorspace,
-                                   bool predivide)
+void IMB_colormanagement_transform_float(float *buffer,
+                                         int width,
+                                         int height,
+                                         int channels,
+                                         const char *from_colorspace,
+                                         const char *to_colorspace,
+                                         bool predivide)
 {
   colormanagement_transform_ex(
-      nullptr, buffer, width, height, channels, from_colorspace, to_colorspace, predivide, false);
-}
-
-void IMB_colormanagement_transform_threaded(float *buffer,
-                                            int width,
-                                            int height,
-                                            int channels,
-                                            const char *from_colorspace,
-                                            const char *to_colorspace,
-                                            bool predivide)
-{
-  colormanagement_transform_ex(
-      nullptr, buffer, width, height, channels, from_colorspace, to_colorspace, predivide, true);
+      nullptr, buffer, width, height, channels, from_colorspace, to_colorspace, predivide);
 }
 
 void IMB_colormanagement_transform_byte(uchar *buffer,
@@ -2073,49 +2122,17 @@ void IMB_colormanagement_transform_byte(uchar *buffer,
                                         const char *to_colorspace)
 {
   colormanagement_transform_ex(
-      buffer, nullptr, width, height, channels, from_colorspace, to_colorspace, false, false);
+      buffer, nullptr, width, height, channels, from_colorspace, to_colorspace, false);
 }
-void IMB_colormanagement_transform_byte_threaded(uchar *buffer,
+
+void IMB_colormanagement_transform_byte_to_float(float *float_buffer,
+                                                 const uchar *byte_buffer,
                                                  int width,
                                                  int height,
                                                  int channels,
                                                  const char *from_colorspace,
                                                  const char *to_colorspace)
 {
-  colormanagement_transform_ex(
-      buffer, nullptr, width, height, channels, from_colorspace, to_colorspace, false, true);
-}
-
-void IMB_colormanagement_transform_from_byte(float *float_buffer,
-                                             uchar *byte_buffer,
-                                             int width,
-                                             int height,
-                                             int channels,
-                                             const char *from_colorspace,
-                                             const char *to_colorspace)
-{
-  IMB_buffer_float_from_byte(float_buffer,
-                             byte_buffer,
-                             IB_PROFILE_SRGB,
-                             IB_PROFILE_SRGB,
-                             true,
-                             width,
-                             height,
-                             width,
-                             width);
-  IMB_colormanagement_transform(
-      float_buffer, width, height, channels, from_colorspace, to_colorspace, true);
-}
-void IMB_colormanagement_transform_from_byte_threaded(float *float_buffer,
-                                                      uchar *byte_buffer,
-                                                      int width,
-                                                      int height,
-                                                      int channels,
-                                                      const char *from_colorspace,
-                                                      const char *to_colorspace)
-{
-  using namespace blender;
-  ColormanageProcessor *cm_processor;
   if (from_colorspace == nullptr || from_colorspace[0] == '\0') {
     return;
   }
@@ -2124,7 +2141,7 @@ void IMB_colormanagement_transform_from_byte_threaded(float *float_buffer,
     int64_t pixel_count = int64_t(width) * height;
     threading::parallel_for(IndexRange(pixel_count), 256 * 1024, [&](IndexRange pix_range) {
       float *dst_ptr = float_buffer + pix_range.first() * channels;
-      uchar *src_ptr = byte_buffer + pix_range.first() * channels;
+      const uchar *src_ptr = byte_buffer + pix_range.first() * channels;
       for ([[maybe_unused]] const int i : pix_range) {
         /* Equivalent of rgba_uchar_to_float + premultiply. */
         float cr = float(src_ptr[0]) * (1.0f / 255.0f);
@@ -2141,18 +2158,22 @@ void IMB_colormanagement_transform_from_byte_threaded(float *float_buffer,
     });
     return;
   }
-  cm_processor = IMB_colormanagement_colorspace_processor_new(from_colorspace, to_colorspace);
-  processor_transform_apply_threaded(
-      byte_buffer, float_buffer, width, height, channels, cm_processor, false, true);
-  IMB_colormanagement_processor_free(cm_processor);
+  const ColormanageProcessor cm_processor = ColormanageProcessor::colorspace_processor_new(
+      from_colorspace, to_colorspace);
+  threading::parallel_for(IndexRange(height), 64, [&](const IndexRange y_range) {
+    const size_t offset = size_t(channels) * y_range.first() * width;
+    const uchar *src = byte_buffer + offset;
+    float *dst = float_buffer + offset;
+    IMB_buffer_float_from_byte(dst, src, width, y_range.size(), width, width);
+    cm_processor.apply(dst, width, y_range.size(), channels, false);
+    IMB_premultiply_rect_float(dst, 4, width, y_range.size());
+  });
 }
 
 void IMB_colormanagement_transform_v4(float pixel[4],
                                       const char *from_colorspace,
                                       const char *to_colorspace)
 {
-  ColormanageProcessor *cm_processor;
-
   if (from_colorspace[0] == '\0') {
     return;
   }
@@ -2164,104 +2185,115 @@ void IMB_colormanagement_transform_v4(float pixel[4],
     return;
   }
 
-  cm_processor = IMB_colormanagement_colorspace_processor_new(from_colorspace, to_colorspace);
+  ColormanageProcessor cm_processor = ColormanageProcessor::colorspace_processor_new(
+      from_colorspace, to_colorspace);
 
-  IMB_colormanagement_processor_apply_v4(cm_processor, pixel);
-
-  IMB_colormanagement_processor_free(cm_processor);
+  cm_processor.apply_v4(pixel);
 }
 
-void IMB_colormanagement_colorspace_to_scene_linear_v3(float pixel[3], ColorSpace *colorspace)
+void IMB_colormanagement_colorspace_to_scene_linear_v3(float pixel[3],
+                                                       const ColorSpace *colorspace)
 {
-  OCIO_ConstCPUProcessorRcPtr *processor;
-
-  if (!colorspace) {
-    /* should never happen */
+  if (colorspace == nullptr) { /* should never happen */
     printf("%s: perform conversion from unknown color space\n", __func__);
     return;
   }
-
-  processor = colorspace_to_scene_linear_cpu_processor(colorspace);
-
-  if (processor != nullptr) {
-    OCIO_cpuProcessorApplyRGB(processor, pixel);
+  const ocio::CPUProcessor *processor = colorspace->get_to_scene_linear_cpu_processor();
+  if (processor == nullptr) {
+    return;
   }
+  processor->apply_rgb(pixel);
 }
 
-void IMB_colormanagement_scene_linear_to_colorspace_v3(float pixel[3], ColorSpace *colorspace)
+void IMB_colormanagement_scene_linear_to_colorspace_v3(float pixel[3],
+                                                       const ColorSpace *colorspace)
 {
-  OCIO_ConstCPUProcessorRcPtr *processor;
-
-  if (!colorspace) {
-    /* should never happen */
+  if (colorspace == nullptr) { /* should never happen */
     printf("%s: perform conversion from unknown color space\n", __func__);
     return;
   }
-
-  processor = colorspace_from_scene_linear_cpu_processor(colorspace);
-
-  if (processor != nullptr) {
-    OCIO_cpuProcessorApplyRGB(processor, pixel);
+  const ocio::CPUProcessor *processor = colorspace->get_from_scene_linear_cpu_processor();
+  if (processor == nullptr) {
+    return;
   }
+  processor->apply_rgb(pixel);
 }
 
 void IMB_colormanagement_colorspace_to_scene_linear_v4(float pixel[4],
-                                                       bool predivide,
-                                                       ColorSpace *colorspace)
+                                                       const bool predivide,
+                                                       const ColorSpace *colorspace)
 {
-  OCIO_ConstCPUProcessorRcPtr *processor;
-
-  if (!colorspace) {
-    /* should never happen */
+  if (colorspace == nullptr) { /* should never happen */
     printf("%s: perform conversion from unknown color space\n", __func__);
     return;
   }
-
-  processor = colorspace_to_scene_linear_cpu_processor(colorspace);
-
-  if (processor != nullptr) {
-    if (predivide) {
-      OCIO_cpuProcessorApplyRGBA_predivide(processor, pixel);
-    }
-    else {
-      OCIO_cpuProcessorApplyRGBA(processor, pixel);
-    }
+  const ocio::CPUProcessor *processor = colorspace->get_to_scene_linear_cpu_processor();
+  if (processor == nullptr) {
+    return;
+  }
+  if (predivide) {
+    processor->apply_rgba_predivide(pixel);
+  }
+  else {
+    processor->apply_rgba(pixel);
   }
 }
 
-void IMB_colormanagement_colorspace_to_scene_linear(
-    float *buffer, int width, int height, int channels, ColorSpace *colorspace, bool predivide)
+void IMB_colormanagement_colorspace_to_scene_linear(float *buffer,
+                                                    const int width,
+                                                    const int height,
+                                                    const int channels,
+                                                    const ColorSpace *colorspace,
+                                                    const bool predivide)
 {
-  OCIO_ConstCPUProcessorRcPtr *processor;
-
-  if (!colorspace) {
-    /* should never happen */
+  if (colorspace == nullptr) { /* should never happen */
     printf("%s: perform conversion from unknown color space\n", __func__);
     return;
   }
-
-  processor = colorspace_to_scene_linear_cpu_processor(colorspace);
-
-  if (processor != nullptr) {
-    OCIO_PackedImageDesc *img;
-
-    img = OCIO_createOCIO_PackedImageDesc(buffer,
-                                          width,
-                                          height,
-                                          channels,
-                                          sizeof(float),
-                                          size_t(channels) * sizeof(float),
-                                          size_t(channels) * sizeof(float) * width);
-
-    if (predivide) {
-      OCIO_cpuProcessorApply_predivide(processor, img);
-    }
-    else {
-      OCIO_cpuProcessorApply(processor, img);
-    }
-
-    OCIO_PackedImageDescRelease(img);
+  const ocio::CPUProcessor *processor = colorspace->get_to_scene_linear_cpu_processor();
+  if (processor == nullptr) {
+    return;
   }
+  ocio::PackedImage img(buffer,
+                        width,
+                        height,
+                        channels,
+                        ocio::BitDepth::BIT_DEPTH_F32,
+                        sizeof(float),
+                        size_t(channels) * sizeof(float),
+                        size_t(channels) * sizeof(float) * width);
+
+  if (predivide) {
+    processor->apply_predivide(img);
+  }
+  else {
+    processor->apply(img);
+  }
+}
+
+void IMB_colormanagement_scene_linear_to_colorspace(float *buffer,
+                                                    const int width,
+                                                    const int height,
+                                                    const int channels,
+                                                    const ColorSpace *colorspace)
+{
+  if (colorspace == nullptr) { /* should never happen */
+    printf("%s: perform conversion from unknown color space\n", __func__);
+    return;
+  }
+  const ocio::CPUProcessor *processor = colorspace->get_from_scene_linear_cpu_processor();
+  if (processor == nullptr) {
+    return;
+  }
+  const ocio::PackedImage img(buffer,
+                              width,
+                              height,
+                              channels,
+                              ocio::BitDepth::BIT_DEPTH_F32,
+                              sizeof(float),
+                              size_t(channels) * sizeof(float),
+                              size_t(channels) * sizeof(float) * width);
+  processor->apply(img);
 }
 
 void IMB_colormanagement_imbuf_to_byte_texture(uchar *out_buffer,
@@ -2272,15 +2304,15 @@ void IMB_colormanagement_imbuf_to_byte_texture(uchar *out_buffer,
                                                const ImBuf *ibuf,
                                                const bool store_premultiplied)
 {
-  /* Byte buffer storage, only for sRGB, scene linear and data texture since other
-   * color space conversions can't be done on the GPU. */
-  BLI_assert(ibuf->byte_buffer.data);
-  BLI_assert(ibuf->float_buffer.data == nullptr);
-  BLI_assert(IMB_colormanagement_space_is_srgb(ibuf->byte_buffer.colorspace) ||
+  /* Byte buffer storage, only for scene linear + sRGB, scene linear and data texture
+   * since other color space conversions can't currently be done on the GPU. */
+  BLI_assert(ibuf->byte_data());
+  BLI_assert(ibuf->float_data() == nullptr);
+  BLI_assert(IMB_colormanagement_space_is_scene_linear_srgb(ibuf->byte_buffer.colorspace) ||
              IMB_colormanagement_space_is_scene_linear(ibuf->byte_buffer.colorspace) ||
              IMB_colormanagement_space_is_data(ibuf->byte_buffer.colorspace));
 
-  const uchar *in_buffer = ibuf->byte_buffer.data;
+  const uchar *in_buffer = ibuf->byte_data();
   const bool use_premultiply = IMB_alpha_affects_rgb(ibuf) && store_premultiplied;
 
   for (int y = 0; y < height; y++) {
@@ -2310,43 +2342,6 @@ void IMB_colormanagement_imbuf_to_byte_texture(uchar *out_buffer,
   }
 }
 
-struct ImbufByteToFloatData {
-  OCIO_ConstCPUProcessorRcPtr *processor;
-  int width;
-  int offset, stride;
-  const uchar *in_buffer;
-  float *out_buffer;
-  bool use_premultiply;
-};
-
-static void imbuf_byte_to_float_cb(void *__restrict userdata,
-                                   const int y,
-                                   const TaskParallelTLS *__restrict /*tls*/)
-{
-  ImbufByteToFloatData *data = static_cast<ImbufByteToFloatData *>(userdata);
-
-  const size_t in_offset = data->offset + y * data->stride;
-  const size_t out_offset = y * data->width;
-  const uchar *in = data->in_buffer + in_offset * 4;
-  float *out = data->out_buffer + out_offset * 4;
-
-  /* Convert to scene linear, to sRGB and premultiply. */
-  for (int x = 0; x < data->width; x++, in += 4, out += 4) {
-    float pixel[4];
-    rgba_uchar_to_float(pixel, in);
-    if (data->processor) {
-      OCIO_cpuProcessorApplyRGB(data->processor, pixel);
-    }
-    else {
-      srgb_to_linearrgb_v3_v3(pixel, pixel);
-    }
-    if (data->use_premultiply) {
-      mul_v3_fl(pixel, pixel[3]);
-    }
-    copy_v4_v4(out, pixel);
-  }
-}
-
 void IMB_colormanagement_imbuf_to_float_texture(float *out_buffer,
                                                 const int offset_x,
                                                 const int offset_y,
@@ -2357,72 +2352,84 @@ void IMB_colormanagement_imbuf_to_float_texture(float *out_buffer,
 {
   /* Float texture are stored in scene linear color space, with premultiplied
    * alpha depending on the image alpha mode. */
-  if (ibuf->float_buffer.data) {
+  if (ibuf->float_data()) {
     /* Float source buffer. */
-    const float *in_buffer = ibuf->float_buffer.data;
+    const float *in_buffer = ibuf->float_data();
     const int in_channels = ibuf->channels;
     const bool use_unpremultiply = IMB_alpha_affects_rgb(ibuf) && !store_premultiplied;
 
-    for (int y = 0; y < height; y++) {
-      const size_t in_offset = (offset_y + y) * ibuf->x + offset_x;
-      const size_t out_offset = y * width;
-      const float *in = in_buffer + in_offset * in_channels;
-      float *out = out_buffer + out_offset * 4;
+    threading::parallel_for(IndexRange(height), 128, [&](IndexRange y_range) {
+      for (const int y : y_range) {
+        const size_t in_offset = (offset_y + y) * ibuf->x + offset_x;
+        const size_t out_offset = y * width;
+        const float *in = in_buffer + in_offset * in_channels;
+        float *out = out_buffer + out_offset * 4;
 
-      if (in_channels == 1) {
-        /* Copy single channel. */
-        for (int x = 0; x < width; x++, in += 1, out += 4) {
-          out[0] = in[0];
-          out[1] = in[0];
-          out[2] = in[0];
-          out[3] = in[0];
-        }
-      }
-      else if (in_channels == 3) {
-        /* Copy RGB. */
-        for (int x = 0; x < width; x++, in += 3, out += 4) {
-          out[0] = in[0];
-          out[1] = in[1];
-          out[2] = in[2];
-          out[3] = 1.0f;
-        }
-      }
-      else if (in_channels == 4) {
-        /* Copy or convert RGBA. */
-        if (use_unpremultiply) {
-          for (int x = 0; x < width; x++, in += 4, out += 4) {
-            premul_to_straight_v4_v4(out, in);
+        if (in_channels == 1) {
+          /* Copy single channel. */
+          for (int x = 0; x < width; x++, in += 1, out += 4) {
+            out[0] = in[0];
+            out[1] = in[0];
+            out[2] = in[0];
+            out[3] = in[0];
           }
         }
-        else {
-          memcpy(out, in, sizeof(float[4]) * width);
+        else if (in_channels == 3) {
+          /* Copy RGB. */
+          for (int x = 0; x < width; x++, in += 3, out += 4) {
+            out[0] = in[0];
+            out[1] = in[1];
+            out[2] = in[2];
+            out[3] = 1.0f;
+          }
+        }
+        else if (in_channels == 4) {
+          /* Copy or convert RGBA. */
+          if (use_unpremultiply) {
+            for (int x = 0; x < width; x++, in += 4, out += 4) {
+              premul_to_straight_v4_v4(out, in);
+            }
+          }
+          else {
+            memcpy(out, in, sizeof(float[4]) * width);
+          }
         }
       }
-    }
+    });
   }
   else {
     /* Byte source buffer. */
-    const uchar *in_buffer = ibuf->byte_buffer.data;
+    const uchar *in_buffer = ibuf->byte_data();
     const bool use_premultiply = IMB_alpha_affects_rgb(ibuf) && store_premultiplied;
 
-    OCIO_ConstCPUProcessorRcPtr *processor = (ibuf->byte_buffer.colorspace) ?
-                                                 colorspace_to_scene_linear_cpu_processor(
-                                                     ibuf->byte_buffer.colorspace) :
-                                                 nullptr;
+    const ocio::CPUProcessor *processor =
+        (ibuf->byte_buffer.colorspace) ?
+            ibuf->byte_buffer.colorspace->get_to_scene_linear_cpu_processor() :
+            nullptr;
 
-    ImbufByteToFloatData data = {};
-    data.processor = processor;
-    data.width = width;
-    data.offset = offset_y * ibuf->x + offset_x;
-    data.stride = ibuf->x;
-    data.in_buffer = in_buffer;
-    data.out_buffer = out_buffer;
-    data.use_premultiply = use_premultiply;
-
-    TaskParallelSettings settings;
-    BLI_parallel_range_settings_defaults(&settings);
-    settings.use_threading = (height > 128);
-    BLI_task_parallel_range(0, height, &data, imbuf_byte_to_float_cb, &settings);
+    threading::parallel_for(IndexRange(height), 128, [&](const IndexRange y_range) {
+      for (const int y : y_range) {
+        const size_t in_offset = (offset_y + y) * ibuf->x + offset_x;
+        const size_t out_offset = y * width;
+        const uchar *in = in_buffer + in_offset * 4;
+        float *out = out_buffer + out_offset * 4;
+        for (int x = 0; x < width; x++, in += 4, out += 4) {
+          /* Convert to scene linear and premultiply. */
+          float pixel[4];
+          rgba_uchar_to_float(pixel, in);
+          if (processor) {
+            processor->apply_rgb(pixel);
+          }
+          else {
+            srgb_to_linearrgb_v3_v3(pixel, pixel);
+          }
+          if (use_premultiply) {
+            mul_v3_fl(pixel, pixel[3]);
+          }
+          copy_v4_v4(out, pixel);
+        }
+      }
+    });
   }
 }
 
@@ -2434,12 +2441,11 @@ void IMB_colormanagement_scene_linear_to_color_picking_v3(float color_picking[3]
     BLI_mutex_lock(&processor_lock);
 
     if (!global_color_picking_state.cpu_processor_to && !global_color_picking_state.failed) {
-      OCIO_ConstProcessorRcPtr *processor = create_colorspace_transform_processor(
+      std::shared_ptr<const ocio::CPUProcessor> cpu_processor = g_config()->get_cpu_processor(
           global_role_scene_linear, global_role_color_picking);
 
-      if (processor != nullptr) {
-        global_color_picking_state.cpu_processor_to = OCIO_processorGetCPUProcessor(processor);
-        OCIO_processorRelease(processor);
+      if (cpu_processor) {
+        global_color_picking_state.cpu_processor_to = cpu_processor;
       }
       else {
         global_color_picking_state.failed = true;
@@ -2452,7 +2458,7 @@ void IMB_colormanagement_scene_linear_to_color_picking_v3(float color_picking[3]
   copy_v3_v3(color_picking, scene_linear);
 
   if (global_color_picking_state.cpu_processor_to) {
-    OCIO_cpuProcessorApplyRGB(global_color_picking_state.cpu_processor_to, color_picking);
+    global_color_picking_state.cpu_processor_to->apply_rgb(color_picking);
   }
 }
 
@@ -2464,12 +2470,11 @@ void IMB_colormanagement_color_picking_to_scene_linear_v3(float scene_linear[3],
     BLI_mutex_lock(&processor_lock);
 
     if (!global_color_picking_state.cpu_processor_from && !global_color_picking_state.failed) {
-      OCIO_ConstProcessorRcPtr *processor = create_colorspace_transform_processor(
+      std::shared_ptr<const ocio::CPUProcessor> cpu_processor = g_config()->get_cpu_processor(
           global_role_color_picking, global_role_scene_linear);
 
-      if (processor != nullptr) {
-        global_color_picking_state.cpu_processor_from = OCIO_processorGetCPUProcessor(processor);
-        OCIO_processorRelease(processor);
+      if (cpu_processor) {
+        global_color_picking_state.cpu_processor_from = cpu_processor;
       }
       else {
         global_color_picking_state.failed = true;
@@ -2482,25 +2487,29 @@ void IMB_colormanagement_color_picking_to_scene_linear_v3(float scene_linear[3],
   copy_v3_v3(scene_linear, color_picking);
 
   if (global_color_picking_state.cpu_processor_from) {
-    OCIO_cpuProcessorApplyRGB(global_color_picking_state.cpu_processor_from, scene_linear);
+    global_color_picking_state.cpu_processor_from->apply_rgb(scene_linear);
   }
 }
 
-void IMB_colormanagement_scene_linear_to_display_v3(float pixel[3], ColorManagedDisplay *display)
+void IMB_colormanagement_scene_linear_to_display_v3(float pixel[3],
+                                                    const ColorManagedDisplay *display,
+                                                    const ColorManagedDisplaySpace display_space)
 {
-  OCIO_ConstCPUProcessorRcPtr *processor = display_from_scene_linear_processor(display);
-
+  const ocio::CPUProcessor *processor = display->get_from_scene_linear_cpu_processor(
+      display_space == DISPLAY_SPACE_DRAW);
   if (processor != nullptr) {
-    OCIO_cpuProcessorApplyRGB(processor, pixel);
+    processor->apply_rgb(pixel);
   }
 }
 
-void IMB_colormanagement_display_to_scene_linear_v3(float pixel[3], ColorManagedDisplay *display)
+void IMB_colormanagement_display_to_scene_linear_v3(float pixel[3],
+                                                    const ColorManagedDisplay *display,
+                                                    const ColorManagedDisplaySpace display_space)
 {
-  OCIO_ConstCPUProcessorRcPtr *processor = display_to_scene_linear_processor(display);
-
+  const ocio::CPUProcessor *processor = display->get_to_scene_linear_cpu_processor(
+      display_space == DISPLAY_SPACE_DRAW);
   if (processor != nullptr) {
-    OCIO_cpuProcessorApplyRGB(processor, pixel);
+    processor->apply_rgb(pixel);
   }
 }
 
@@ -2508,52 +2517,15 @@ void IMB_colormanagement_pixel_to_display_space_v4(
     float result[4],
     const float pixel[4],
     const ColorManagedViewSettings *view_settings,
-    const ColorManagedDisplaySettings *display_settings)
+    const ColorManagedDisplaySettings *display_settings,
+    const ColorManagedDisplaySpace display_space)
 {
-  ColormanageProcessor *cm_processor;
+  ColormanageProcessor cm_processor = ColormanageProcessor::display_processor_new(
+      view_settings, display_settings, display_space);
 
   copy_v4_v4(result, pixel);
 
-  cm_processor = IMB_colormanagement_display_processor_new(view_settings, display_settings);
-  IMB_colormanagement_processor_apply_v4(cm_processor, result);
-  IMB_colormanagement_processor_free(cm_processor);
-}
-
-void IMB_colormanagement_pixel_to_display_space_v3(
-    float result[3],
-    const float pixel[3],
-    const ColorManagedViewSettings *view_settings,
-    const ColorManagedDisplaySettings *display_settings)
-{
-  ColormanageProcessor *cm_processor;
-
-  copy_v3_v3(result, pixel);
-
-  cm_processor = IMB_colormanagement_display_processor_new(view_settings, display_settings);
-  IMB_colormanagement_processor_apply_v3(cm_processor, result);
-  IMB_colormanagement_processor_free(cm_processor);
-}
-
-static void colormanagement_imbuf_make_display_space(
-    ImBuf *ibuf,
-    const ColorManagedViewSettings *view_settings,
-    const ColorManagedDisplaySettings *display_settings,
-    bool make_byte)
-{
-  if (!ibuf->byte_buffer.data && make_byte) {
-    imb_addrectImBuf(ibuf);
-  }
-
-  colormanage_display_buffer_process_ex(
-      ibuf, ibuf->float_buffer.data, ibuf->byte_buffer.data, view_settings, display_settings);
-}
-
-void IMB_colormanagement_imbuf_make_display_space(
-    ImBuf *ibuf,
-    const ColorManagedViewSettings *view_settings,
-    const ColorManagedDisplaySettings *display_settings)
-{
-  colormanagement_imbuf_make_display_space(ibuf, view_settings, display_settings, false);
+  cm_processor.apply_v4(result);
 }
 
 static ImBuf *imbuf_ensure_editable(ImBuf *ibuf, ImBuf *colormanaged_ibuf, bool allocate_result)
@@ -2565,18 +2537,17 @@ static ImBuf *imbuf_ensure_editable(ImBuf *ibuf, ImBuf *colormanaged_ibuf, bool 
 
   if (allocate_result) {
     /* Copy full image buffer. */
-    colormanaged_ibuf = IMB_dupImBuf(ibuf);
-    IMB_metadata_copy(colormanaged_ibuf, ibuf);
-    return colormanaged_ibuf;
+    return IMB_dupImBuf(ibuf);
   }
 
-  /* Render pipeline is constructing image buffer itself,
-   * but it's re-using byte and float buffers from render result make copy of this buffers
-   * here sine this buffers would be transformed to other color space here. */
-  IMB_make_writable_byte_buffer(ibuf);
-  IMB_make_writable_float_buffer(ibuf);
-
   return ibuf;
+}
+
+static const char *imbuf_colorspace_name(const ImBuf *ibuf, const bool prefer_byte_buffer)
+{
+  const bool use_float = ibuf->float_data() && !(prefer_byte_buffer && ibuf->byte_data());
+  const ColorSpace &colorspace = use_float ? ibuf->float_colorspace() : ibuf->byte_colorspace();
+  return colorspace.name().c_str();
 }
 
 ImBuf *IMB_colormanagement_imbuf_for_write(ImBuf *ibuf,
@@ -2586,14 +2557,6 @@ ImBuf *IMB_colormanagement_imbuf_for_write(ImBuf *ibuf,
 {
   ImBuf *colormanaged_ibuf = ibuf;
 
-  /* Update byte buffer if exists but invalid. */
-  if (ibuf->float_buffer.data && ibuf->byte_buffer.data &&
-      (ibuf->userflags & (IB_DISPLAY_BUFFER_INVALID | IB_RECT_INVALID)) != 0)
-  {
-    IMB_rect_from_float(ibuf);
-    ibuf->userflags &= ~(IB_RECT_INVALID | IB_DISPLAY_BUFFER_INVALID);
-  }
-
   /* Detect if we are writing to a file format that needs a linear float buffer. */
   const bool linear_float_output = BKE_imtype_requires_linear_float(image_format->imtype);
 
@@ -2601,48 +2564,73 @@ ImBuf *IMB_colormanagement_imbuf_for_write(ImBuf *ibuf,
    * with color management conversions applied. This may be for either applying the
    * display transform for renders, or a user specified color space for the file. */
   const bool byte_output = BKE_image_format_is_byte(image_format);
+  const bool display_output = save_as_render && !linear_float_output;
+  const bool flatten_float_alpha = display_output && ibuf->float_data() && ibuf->channels == 4 &&
+                                   image_format->color_mode != ImColorMode::RGBA;
+
+  /* Create temporary byte image buffer if we are saving byte as float. */
+  if (byte_output && ibuf->float_data() && ibuf->byte_data()) {
+    colormanaged_ibuf = imbuf_ensure_editable(ibuf, colormanaged_ibuf, allocate_result);
+    IMB_free_byte_pixels(colormanaged_ibuf);
+  }
 
   /* If we're saving from RGBA to RGB buffer then it's not so much useful to just ignore alpha --
    * it leads to bad artifacts especially when saving byte images.
    *
    * What we do here is we're overlaying our image on top of background color (which is currently
-   * black). This is quite much the same as what Gimp does and it seems to be what artists expects
-   * from saving.
+   * black). This is quite much the same as what Gimp does and it seems to be what artists
+   * expects from saving.
    *
    * Do a conversion here, so image format writers could happily assume all the alpha tricks were
    * made already. helps keep things locally here, not spreading it to all possible image writers
    * we've got.
    */
-  if (image_format->planes != R_IMF_PLANES_RGBA) {
+  if (image_format->color_mode != ImColorMode::RGBA) {
     float color[3] = {0, 0, 0};
 
     colormanaged_ibuf = imbuf_ensure_editable(ibuf, colormanaged_ibuf, allocate_result);
 
-    if (colormanaged_ibuf->float_buffer.data && colormanaged_ibuf->channels == 4) {
-      IMB_alpha_under_color_float(
-          colormanaged_ibuf->float_buffer.data, colormanaged_ibuf->x, colormanaged_ibuf->y, color);
+    if (colormanaged_ibuf->float_data() && colormanaged_ibuf->channels == 4 &&
+        !flatten_float_alpha)
+    {
+      IMB_alpha_under_color_float(colormanaged_ibuf->float_data_for_write(),
+                                  colormanaged_ibuf->x,
+                                  colormanaged_ibuf->y,
+                                  color);
     }
 
-    if (colormanaged_ibuf->byte_buffer.data) {
-      IMB_alpha_under_color_byte(
-          colormanaged_ibuf->byte_buffer.data, colormanaged_ibuf->x, colormanaged_ibuf->y, color);
+    if (colormanaged_ibuf->byte_data()) {
+      IMB_alpha_under_color_byte(colormanaged_ibuf->byte_data_for_write(),
+                                 colormanaged_ibuf->x,
+                                 colormanaged_ibuf->y,
+                                 color);
     }
   }
 
-  if (save_as_render && !linear_float_output) {
+  if (display_output) {
     /* Render output: perform conversion to display space using view transform. */
     colormanaged_ibuf = imbuf_ensure_editable(ibuf, colormanaged_ibuf, allocate_result);
 
-    colormanagement_imbuf_make_display_space(colormanaged_ibuf,
-                                             &image_format->view_settings,
-                                             &image_format->display_settings,
-                                             byte_output);
+    if (!colormanaged_ibuf->byte_data() && byte_output) {
+      /* The display conversion below overwrites every byte pixel. */
+      IMB_alloc_byte_pixels(colormanaged_ibuf, false);
+    }
 
-    if (colormanaged_ibuf->float_buffer.data) {
-      /* Float buffer isn't linear anymore,
-       * image format write callback should check for this flag and assume
-       * no space conversion should happen if ibuf->float_buffer.colorspace != nullptr. */
-      colormanaged_ibuf->float_buffer.colorspace = display_transform_get_colorspace(
+    colormanage_display_buffer_process(
+        colormanaged_ibuf,
+        &image_format->view_settings,
+        &image_format->display_settings,
+        image_format->media_type == MEDIA_TYPE_VIDEO ? DISPLAY_SPACE_VIDEO_OUTPUT :
+                                                       DISPLAY_SPACE_IMAGE_OUTPUT,
+        /* RGB output is flattened to opaque before conversion. */
+        image_format->color_mode == ImColorMode::RGBA && IMB_alpha_affects_rgb(colormanaged_ibuf),
+        flatten_float_alpha);
+
+    if (colormanaged_ibuf->float_data()) {
+      /* Float buffer isn't linear anymore.
+       * - Image format write callback checks for this flag and assumes no space
+       *   conversion should happen if ibuf->float_buffer.colorspace != nullptr. */
+      colormanaged_ibuf->float_buffer.colorspace = IMB_colormangement_display_get_color_space(
           &image_format->view_settings, &image_format->display_settings);
       if (byte_output) {
         colormanaged_ibuf->byte_buffer.colorspace = colormanaged_ibuf->float_buffer.colorspace;
@@ -2653,25 +2641,25 @@ ImBuf *IMB_colormanagement_imbuf_for_write(ImBuf *ibuf,
     /* Linear render or regular file output: conversion between two color spaces. */
 
     /* Detect which color space we need to convert between. */
-    const char *from_colorspace = (ibuf->float_buffer.data &&
-                                   !(byte_output && ibuf->byte_buffer.data)) ?
-                                      /* From float buffer. */
-                                      (ibuf->float_buffer.colorspace) ?
-                                      ibuf->float_buffer.colorspace->name :
-                                      global_role_scene_linear :
-                                      /* From byte buffer. */
-                                      (ibuf->byte_buffer.colorspace) ?
-                                      ibuf->byte_buffer.colorspace->name :
-                                      global_role_default_byte;
-
+    const char *from_colorspace = imbuf_colorspace_name(colormanaged_ibuf, byte_output);
     const char *to_colorspace = image_format->linear_colorspace_settings.name;
+
+    /* to_colorspace may need to modified to compensate for 100 vs 203 nits conventions. */
+    if (image_format->media_type != MEDIA_TYPE_VIDEO) {
+      const ColorSpace *image_colorspace = g_config()->get_color_space_for_hdr_image(
+          to_colorspace);
+      if (image_colorspace) {
+        to_colorspace = image_colorspace->name().c_str();
+      }
+    }
 
     /* TODO: can we check with OCIO if color spaces are the same but have different names? */
     if (to_colorspace[0] == '\0' || STREQ(from_colorspace, to_colorspace)) {
       /* No conversion needed, but may still need to allocate byte buffer for output. */
-      if (byte_output && !ibuf->byte_buffer.data) {
-        ibuf->byte_buffer.colorspace = ibuf->float_buffer.colorspace;
-        IMB_rect_from_float(ibuf);
+      if (byte_output && !colormanaged_ibuf->byte_data()) {
+        colormanaged_ibuf = imbuf_ensure_editable(ibuf, colormanaged_ibuf, allocate_result);
+        colormanaged_ibuf->byte_buffer.colorspace = colormanaged_ibuf->float_buffer.colorspace;
+        IMB_byte_from_float(colormanaged_ibuf);
       }
     }
     else {
@@ -2682,39 +2670,39 @@ ImBuf *IMB_colormanagement_imbuf_for_write(ImBuf *ibuf,
         colormanaged_ibuf->byte_buffer.colorspace = colormanage_colorspace_get_named(
             to_colorspace);
 
-        if (colormanaged_ibuf->byte_buffer.data) {
+        if (colormanaged_ibuf->byte_data()) {
           /* Byte to byte. */
-          IMB_colormanagement_transform_byte_threaded(colormanaged_ibuf->byte_buffer.data,
-                                                      colormanaged_ibuf->x,
-                                                      colormanaged_ibuf->y,
-                                                      colormanaged_ibuf->channels,
-                                                      from_colorspace,
-                                                      to_colorspace);
+          IMB_colormanagement_transform_byte(colormanaged_ibuf->byte_data_for_write(),
+                                             colormanaged_ibuf->x,
+                                             colormanaged_ibuf->y,
+                                             colormanaged_ibuf->channels,
+                                             from_colorspace,
+                                             to_colorspace);
         }
         else {
           /* Float to byte. */
-          IMB_rect_from_float(colormanaged_ibuf);
+          IMB_byte_from_float(colormanaged_ibuf);
         }
       }
       else {
-        if (!colormanaged_ibuf->float_buffer.data) {
+        if (!colormanaged_ibuf->float_data()) {
           /* Byte to float. */
-          IMB_float_from_rect(colormanaged_ibuf);
-          imb_freerectImBuf(colormanaged_ibuf);
+          IMB_float_from_byte(colormanaged_ibuf);
+          IMB_free_byte_pixels(colormanaged_ibuf);
 
           /* This conversion always goes to scene linear. */
           from_colorspace = global_role_scene_linear;
         }
 
-        if (colormanaged_ibuf->float_buffer.data) {
+        if (colormanaged_ibuf->float_data()) {
           /* Float to float. */
-          IMB_colormanagement_transform(colormanaged_ibuf->float_buffer.data,
-                                        colormanaged_ibuf->x,
-                                        colormanaged_ibuf->y,
-                                        colormanaged_ibuf->channels,
-                                        from_colorspace,
-                                        to_colorspace,
-                                        false);
+          IMB_colormanagement_transform_float(colormanaged_ibuf->float_data_for_write(),
+                                              colormanaged_ibuf->x,
+                                              colormanaged_ibuf->y,
+                                              colormanaged_ibuf->channels,
+                                              from_colorspace,
+                                              to_colorspace,
+                                              false);
 
           colormanaged_ibuf->float_buffer.colorspace = colormanage_colorspace_get_named(
               to_colorspace);
@@ -2726,189 +2714,22 @@ ImBuf *IMB_colormanagement_imbuf_for_write(ImBuf *ibuf,
   return colormanaged_ibuf;
 }
 
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Public Display Buffers Interfaces
- * \{ */
-
-uchar *IMB_display_buffer_acquire(ImBuf *ibuf,
-                                  const ColorManagedViewSettings *view_settings,
-                                  const ColorManagedDisplaySettings *display_settings,
-                                  void **cache_handle)
+void IMB_colormanagement_scene_linear_to_display_buffer(
+    uint8_t *display_buffer,
+    const float *linear_buffer,
+    int width,
+    int height,
+    const ColorManagedViewSettings *view_settings,
+    const ColorManagedDisplaySettings *display_settings)
 {
-  uchar *display_buffer;
-  size_t buffer_size;
-  ColormanageCacheViewSettings cache_view_settings;
-  ColormanageCacheDisplaySettings cache_display_settings;
-  ColorManagedViewSettings default_view_settings;
-  const ColorManagedViewSettings *applied_view_settings;
-
-  *cache_handle = nullptr;
-
-  if (!ibuf->x || !ibuf->y) {
-    return nullptr;
-  }
-
-  if (view_settings) {
-    applied_view_settings = view_settings;
-  }
-  else {
-    /* If no view settings were specified, use default ones, which will
-     * attempt not to do any extra color correction. */
-    IMB_colormanagement_init_default_view_settings(&default_view_settings, display_settings);
-    applied_view_settings = &default_view_settings;
-  }
-
-  /* early out: no float buffer and byte buffer is already in display space,
-   * let's just use if
-   */
-  if (ibuf->float_buffer.data == nullptr && ibuf->byte_buffer.colorspace && ibuf->channels == 4) {
-    if (is_ibuf_rect_in_display_space(ibuf, applied_view_settings, display_settings)) {
-      return ibuf->byte_buffer.data;
-    }
-  }
-
-  colormanage_view_settings_to_cache(ibuf, &cache_view_settings, applied_view_settings);
-  colormanage_display_settings_to_cache(&cache_display_settings, display_settings);
-
-  if (ibuf->invalid_rect.xmin != ibuf->invalid_rect.xmax) {
-    if ((ibuf->userflags & IB_DISPLAY_BUFFER_INVALID) == 0) {
-      IMB_partial_display_buffer_update_threaded(ibuf,
-                                                 ibuf->float_buffer.data,
-                                                 ibuf->byte_buffer.data,
-                                                 ibuf->x,
-                                                 0,
-                                                 0,
-                                                 applied_view_settings,
-                                                 display_settings,
-                                                 ibuf->invalid_rect.xmin,
-                                                 ibuf->invalid_rect.ymin,
-                                                 ibuf->invalid_rect.xmax,
-                                                 ibuf->invalid_rect.ymax);
-    }
-
-    BLI_rcti_init(&ibuf->invalid_rect, 0, 0, 0, 0);
-  }
-
-  BLI_thread_lock(LOCK_COLORMANAGE);
-
-  /* ensure color management bit fields exists */
-  if (!ibuf->display_buffer_flags) {
-    ibuf->display_buffer_flags = static_cast<uint *>(
-        MEM_callocN(sizeof(uint) * global_tot_display, "imbuf display_buffer_flags"));
-  }
-  else if (ibuf->userflags & IB_DISPLAY_BUFFER_INVALID) {
-    /* all display buffers were marked as invalid from other areas,
-     * now propagate this flag to internal color management routines
-     */
-    memset(ibuf->display_buffer_flags, 0, global_tot_display * sizeof(uint));
-
-    ibuf->userflags &= ~IB_DISPLAY_BUFFER_INVALID;
-  }
-
-  display_buffer = colormanage_cache_get(
-      ibuf, &cache_view_settings, &cache_display_settings, cache_handle);
-
-  if (display_buffer) {
-    BLI_thread_unlock(LOCK_COLORMANAGE);
-    return display_buffer;
-  }
-
-  buffer_size = DISPLAY_BUFFER_CHANNELS * size_t(ibuf->x) * ibuf->y * sizeof(char);
-  display_buffer = static_cast<uchar *>(MEM_callocN(buffer_size, "imbuf display buffer"));
-
-  colormanage_display_buffer_process(
-      ibuf, display_buffer, applied_view_settings, display_settings);
-
-  colormanage_cache_put(
-      ibuf, &cache_view_settings, &cache_display_settings, display_buffer, cache_handle);
-
-  BLI_thread_unlock(LOCK_COLORMANAGE);
-
-  return display_buffer;
-}
-
-uchar *IMB_display_buffer_acquire_ctx(const bContext *C, ImBuf *ibuf, void **cache_handle)
-{
-  ColorManagedViewSettings *view_settings;
-  ColorManagedDisplaySettings *display_settings;
-
-  IMB_colormanagement_display_settings_from_ctx(C, &view_settings, &display_settings);
-
-  return IMB_display_buffer_acquire(ibuf, view_settings, display_settings, cache_handle);
-}
-
-void IMB_display_buffer_transform_apply(uchar *display_buffer,
-                                        float *linear_buffer,
-                                        int width,
-                                        int height,
-                                        int channels,
-                                        const ColorManagedViewSettings *view_settings,
-                                        const ColorManagedDisplaySettings *display_settings,
-                                        bool predivide)
-{
-  float *buffer;
-  ColormanageProcessor *cm_processor = IMB_colormanagement_display_processor_new(view_settings,
-                                                                                 display_settings);
-
-  buffer = static_cast<float *>(MEM_mallocN(size_t(channels) * width * height * sizeof(float),
-                                            "display transform temp buffer"));
-  memcpy(buffer, linear_buffer, size_t(channels) * width * height * sizeof(float));
-
-  IMB_colormanagement_processor_apply(cm_processor, buffer, width, height, channels, predivide);
-
-  IMB_colormanagement_processor_free(cm_processor);
-
-  IMB_buffer_byte_from_float(display_buffer,
-                             buffer,
-                             channels,
-                             0.0f,
-                             IB_PROFILE_SRGB,
-                             IB_PROFILE_SRGB,
-                             false,
-                             width,
-                             height,
-                             width,
-                             width);
-
-  MEM_freeN(buffer);
-}
-
-void IMB_display_buffer_transform_apply_float(float *float_display_buffer,
-                                              float *linear_buffer,
-                                              int width,
-                                              int height,
-                                              int channels,
-                                              const ColorManagedViewSettings *view_settings,
-                                              const ColorManagedDisplaySettings *display_settings,
-                                              bool predivide)
-{
-  float *buffer;
-  ColormanageProcessor *cm_processor = IMB_colormanagement_display_processor_new(view_settings,
-                                                                                 display_settings);
-
-  buffer = static_cast<float *>(MEM_mallocN(size_t(channels) * width * height * sizeof(float),
-                                            "display transform temp buffer"));
-  memcpy(buffer, linear_buffer, size_t(channels) * width * height * sizeof(float));
-
-  IMB_colormanagement_processor_apply(cm_processor, buffer, width, height, channels, predivide);
-
-  IMB_colormanagement_processor_free(cm_processor);
-
-  memcpy(float_display_buffer, buffer, size_t(channels) * width * height * sizeof(float));
-  MEM_freeN(buffer);
-}
-
-void IMB_display_buffer_release(void *cache_handle)
-{
-  if (cache_handle) {
-    BLI_thread_lock(LOCK_COLORMANAGE);
-
-    colormanage_cache_handle_release(cache_handle);
-
-    BLI_thread_unlock(LOCK_COLORMANAGE);
-  }
+  ColormanageProcessor processor = ColormanageProcessor::display_processor_new(view_settings,
+                                                                               display_settings);
+  float *buffer = MEM_new_array_uninitialized<float>(size_t(4) * width * height,
+                                                     "display transform temp buffer");
+  memcpy(buffer, linear_buffer, sizeof(float) * 4 * width * height);
+  processor.apply(buffer, width, height, 4, true);
+  IMB_buffer_byte_from_float(display_buffer, buffer, 4, 0.0f, false, width, height, width);
+  MEM_delete(buffer);
 }
 
 /** \} */
@@ -2917,119 +2738,137 @@ void IMB_display_buffer_release(void *cache_handle)
 /** \name Display Functions
  * \{ */
 
-const char *colormanage_display_get_default_name()
-{
-  OCIO_ConstConfigRcPtr *config = OCIO_getCurrentConfig();
-  const char *display_name;
-
-  display_name = OCIO_configGetDefaultDisplay(config);
-
-  OCIO_configRelease(config);
-
-  return display_name;
-}
-
-ColorManagedDisplay *colormanage_display_get_default()
-{
-  const char *display_name = colormanage_display_get_default_name();
-
-  if (display_name[0] == '\0') {
-    return nullptr;
-  }
-
-  return colormanage_display_get_named(display_name);
-}
-
-ColorManagedDisplay *colormanage_display_add(const char *name)
-{
-  ColorManagedDisplay *display;
-  int index = 0;
-
-  if (global_displays.last) {
-    ColorManagedDisplay *last_display = static_cast<ColorManagedDisplay *>(global_displays.last);
-
-    index = last_display->index;
-  }
-
-  display = MEM_cnew<ColorManagedDisplay>("ColorManagedDisplay");
-
-  display->index = index + 1;
-
-  STRNCPY(display->name, name);
-
-  BLI_addtail(&global_displays, display);
-
-  return display;
-}
-
-ColorManagedDisplay *colormanage_display_get_named(const char *name)
-{
-  LISTBASE_FOREACH (ColorManagedDisplay *, display, &global_displays) {
-    if (STREQ(display->name, name)) {
-      return display;
-    }
-  }
-
-  return nullptr;
-}
-
-ColorManagedDisplay *colormanage_display_get_indexed(int index)
-{
-  /* display indices are 1-based */
-  return static_cast<ColorManagedDisplay *>(BLI_findlink(&global_displays, index - 1));
-}
-
 int IMB_colormanagement_display_get_named_index(const char *name)
 {
-  ColorManagedDisplay *display;
-
-  display = colormanage_display_get_named(name);
-
+  const ocio::Display *display = g_config()->get_display_by_name(name);
   if (display) {
     return display->index;
   }
-
-  return 0;
+  return -1;
 }
 
-const char *IMB_colormanagement_display_get_indexed_name(int index)
+const char *IMB_colormanagement_display_get_indexed_name(const int index)
 {
-  ColorManagedDisplay *display;
-
-  display = colormanage_display_get_indexed(index);
-
-  if (display) {
-    return display->name;
+  const ocio::Display *display = g_config()->get_display_by_index(index);
+  if (!display) {
+    return "";
   }
-
-  return nullptr;
+  return display->name().c_str();
 }
 
 const char *IMB_colormanagement_display_get_default_name()
 {
-  ColorManagedDisplay *display = colormanage_display_get_default();
-
-  return display->name;
+  const ocio::Display *display = g_config()->get_default_display();
+  return display->name().c_str();
 }
 
-ColorManagedDisplay *IMB_colormanagement_display_get_named(const char *name)
+const ColorManagedDisplay *IMB_colormanagement_display_get_named(const char *name)
 {
-  return colormanage_display_get_named(name);
+  return g_config()->get_display_by_name(name);
 }
 
 const char *IMB_colormanagement_display_get_none_name()
 {
-  if (colormanage_display_get_named("None") != nullptr) {
+  if (g_config()->get_display_by_name("None") != nullptr) {
     return "None";
   }
-
-  return colormanage_display_get_default_name();
+  return IMB_colormanagement_display_get_default_name();
 }
 
 const char *IMB_colormanagement_display_get_default_view_transform_name(
-    ColorManagedDisplay *display)
+    const ColorManagedDisplay *display)
 {
-  return colormanage_view_get_default_name(display);
+  const ocio::View *default_view = display->get_default_view();
+  if (!default_view) {
+    return "";
+  }
+  return default_view->name().c_str();
+}
+
+const ColorSpace *IMB_colormangement_display_get_color_space(
+    const ColorManagedViewSettings *view_settings,
+    const ColorManagedDisplaySettings *display_settings)
+{
+  /* Get the colorspace that the image is in after applying this view and display
+   * transform. If we are going to a display referred colorspace we can use that. */
+  const ocio::Display *display = g_config()->get_display_by_name(display_settings->display_device);
+  const ocio::View *view = (view_settings && display) ?
+                               display->get_view_by_name(view_settings->view_transform) :
+                               nullptr;
+  const ColorSpace *colorspace = (view) ? view->display_colorspace() : nullptr;
+  if (colorspace && colorspace->is_display_referred()) {
+    return colorspace;
+  }
+  /* If not available, try to guess what the untonemapped view is and use its colorspace.
+   * This is especially needed for v1 configs. */
+  const ocio::View *untonemapped_view = (display) ? display->get_untonemapped_view() : nullptr;
+  const ocio::ColorSpace *untonemapped_colorspace = (untonemapped_view) ?
+                                                        g_config()->get_display_view_color_space(
+                                                            display_settings->display_device,
+                                                            untonemapped_view->name()) :
+                                                        nullptr;
+  return (untonemapped_colorspace) ? untonemapped_colorspace : colorspace;
+}
+
+bool IMB_colormanagement_display_is_hdr(const ColorManagedDisplaySettings *display_settings,
+                                        const char *view_name)
+{
+  const ocio::Display *display = g_config()->get_display_by_name(display_settings->display_device);
+  if (display == nullptr) {
+    return false;
+  }
+  const ocio::View *view = display->get_view_by_name(view_name);
+  return (view) ? view->is_hdr() : false;
+}
+
+bool IMB_colormanagement_display_is_wide_gamut(const ColorManagedDisplaySettings *display_settings,
+                                               const char *view_name)
+{
+  const ocio::Display *display = g_config()->get_display_by_name(display_settings->display_device);
+  if (display == nullptr) {
+    return false;
+  }
+  const ocio::View *view = display->get_view_by_name(view_name);
+  return (view) ? view->gamut() != ocio::Gamut::Rec709 : false;
+}
+
+bool IMB_colormanagement_display_support_emulation(
+    const ColorManagedDisplaySettings *display_settings, const char *view_name)
+{
+  const ocio::Display *display = g_config()->get_display_by_name(display_settings->display_device);
+  if (display == nullptr) {
+    return false;
+  }
+  const ocio::View *view = display->get_view_by_name(view_name);
+  return (view) ? view->support_emulation() : false;
+}
+
+int IMB_colormanagement_view_max_nits(const char *display_name, const char *view_name)
+{
+  const ocio::Display *display = g_config()->get_display_by_name(display_name);
+  if (display == nullptr) {
+    return 0;
+  }
+  const ocio::View *view = display->get_view_by_name(view_name);
+  return view ? view->max_nits() : 0;
+}
+
+ocio::ScopeInfo IMB_colormanagement_get_scope_info(
+    const ColorManagedDisplaySettings *display_settings,
+    const ColorManagedViewSettings *view_settings)
+{
+  const ocio::Display *display = g_config()->get_display_by_name(display_settings->display_device);
+  if (display == nullptr) {
+    return {};
+  }
+  const ocio::View *view = (display) ? (view_settings) ?
+                                       display->get_view_by_name(view_settings->view_transform) :
+                                       display->get_untonemapped_view() :
+                                       nullptr;
+  if (view == nullptr) {
+    return {};
+  }
+  return view->scope_info();
 }
 
 /** \} */
@@ -3038,136 +2877,61 @@ const char *IMB_colormanagement_display_get_default_view_transform_name(
 /** \name View Functions
  * \{ */
 
-const char *colormanage_view_get_default_name(const ColorManagedDisplay *display)
+int IMB_colormanagement_view_get_id_by_name(const char *name)
 {
-  OCIO_ConstConfigRcPtr *config = OCIO_getCurrentConfig();
-  const char *name = OCIO_configGetDefaultView(config, display->name);
-
-  OCIO_configRelease(config);
-
-  return name;
+  return g_all_view_names().index_of_try(name);
 }
 
-ColorManagedView *colormanage_view_get_default(const ColorManagedDisplay *display)
+const char *IMB_colormanagement_view_get_name_by_id(const int index)
 {
-  const char *name = colormanage_view_get_default_name(display);
-
-  if (!name || name[0] == '\0') {
-    return nullptr;
+  /* The code is expected to be used for the purposes of the EnumPropertyItem and maintaining the
+   * DNA values from RNA's get() and set(). It is unexpected that an invalid index will be passed
+   * here, as it will indicate a coding error somewhere else. */
+  if (index < 0 || index >= g_all_view_names().size()) {
+    BLI_assert(0);
+    return "";
   }
 
-  return colormanage_view_get_named(name);
-}
-
-ColorManagedView *colormanage_view_add(const char *name)
-{
-  ColorManagedView *view;
-  int index = global_tot_view;
-
-  view = MEM_cnew<ColorManagedView>("ColorManagedView");
-  view->index = index + 1;
-  STRNCPY(view->name, name);
-
-  BLI_addtail(&global_views, view);
-
-  global_tot_view++;
-
-  return view;
-}
-
-ColorManagedView *colormanage_view_get_named(const char *name)
-{
-  LISTBASE_FOREACH (ColorManagedView *, view, &global_views) {
-    if (STREQ(view->name, name)) {
-      return view;
-    }
-  }
-
-  return nullptr;
-}
-
-ColorManagedView *colormanage_view_get_indexed(int index)
-{
-  /* view transform indices are 1-based */
-  return static_cast<ColorManagedView *>(BLI_findlink(&global_views, index - 1));
-}
-
-ColorManagedView *colormanage_view_get_named_for_display(const char *display_name,
-                                                         const char *name)
-{
-  ColorManagedDisplay *display = colormanage_display_get_named(display_name);
-  if (display == nullptr) {
-    return nullptr;
-  }
-  LISTBASE_FOREACH (LinkData *, view_link, &display->views) {
-    ColorManagedView *view = static_cast<ColorManagedView *>(view_link->data);
-    if (STRCASEEQ(name, view->name)) {
-      return view;
-    }
-  }
-  return nullptr;
-}
-
-int IMB_colormanagement_view_get_named_index(const char *name)
-{
-  ColorManagedView *view = colormanage_view_get_named(name);
-
-  if (view) {
-    return view->index;
-  }
-
-  return 0;
-}
-
-const char *IMB_colormanagement_view_get_indexed_name(int index)
-{
-  ColorManagedView *view = colormanage_view_get_indexed(index);
-
-  if (view) {
-    return view->name;
-  }
-
-  return nullptr;
+  return g_all_view_names()[index].c_str();
 }
 
 const char *IMB_colormanagement_view_get_default_name(const char *display_name)
 {
-  ColorManagedDisplay *display = colormanage_display_get_named(display_name);
-  ColorManagedView *view = nullptr;
-
-  if (display) {
-    view = colormanage_view_get_default(display);
+  const ocio::Display *display = g_config()->get_display_by_name(display_name);
+  if (!display) {
+    return "";
   }
 
-  if (view) {
-    return view->name;
+  const ocio::View *view = display->get_default_view();
+  if (!view) {
+    return "";
   }
 
-  return nullptr;
+  return view->name().c_str();
 }
 
 const char *IMB_colormanagement_view_get_raw_or_default_name(const char *display_name)
 {
-  ColorManagedDisplay *display = colormanage_display_get_named(display_name);
+  const ocio::Display *display = g_config()->get_display_by_name(display_name);
   if (!display) {
-    return nullptr;
+    return "";
   }
 
-  ColorManagedView *view = nullptr;
+  const ocio::View *view = nullptr;
 
   if (!view) {
-    view = colormanage_view_get_named_for_display(display_name, "Raw");
-  }
-
-  if (!view) {
-    view = colormanage_view_get_default(display);
+    view = display->get_view_by_name("Raw");
   }
 
   if (!view) {
-    return nullptr;
+    view = display->get_default_view();
   }
 
-  return view->name;
+  if (!view) {
+    return "";
+  }
+
+  return view->name().c_str();
 }
 
 /** \} */
@@ -3176,138 +2940,82 @@ const char *IMB_colormanagement_view_get_raw_or_default_name(const char *display
 /** \name Color Space Functions
  * \{ */
 
-static void colormanage_description_strip(char *description)
+const ColorSpace *colormanage_colorspace_get_named(const char *name)
 {
-  int i, n;
-
-  for (i = int(strlen(description)) - 1; i >= 0; i--) {
-    if (ELEM(description[i], '\r', '\n')) {
-      description[i] = '\0';
-    }
-    else {
-      break;
-    }
-  }
-
-  for (i = 0, n = strlen(description); i < n; i++) {
-    if (ELEM(description[i], '\r', '\n')) {
-      description[i] = ' ';
-    }
-  }
+  return g_config()->get_color_space(name);
 }
 
-ColorSpace *colormanage_colorspace_add(const char *name,
-                                       const char *description,
-                                       bool is_invertible,
-                                       bool is_data)
-{
-  ColorSpace *colorspace, *prev_space;
-  int counter = 1;
-
-  colorspace = MEM_cnew<ColorSpace>("ColorSpace");
-
-  STRNCPY(colorspace->name, name);
-
-  if (description) {
-    STRNCPY(colorspace->description, description);
-
-    colormanage_description_strip(colorspace->description);
-  }
-
-  colorspace->is_invertible = is_invertible;
-  colorspace->is_data = is_data;
-
-  for (prev_space = static_cast<ColorSpace *>(global_colorspaces.first); prev_space;
-       prev_space = prev_space->next)
-  {
-    if (BLI_strcasecmp(prev_space->name, colorspace->name) > 0) {
-      break;
-    }
-
-    prev_space->index = counter++;
-  }
-
-  if (!prev_space) {
-    BLI_addtail(&global_colorspaces, colorspace);
-  }
-  else {
-    BLI_insertlinkbefore(&global_colorspaces, prev_space, colorspace);
-  }
-
-  colorspace->index = counter++;
-  for (; prev_space; prev_space = prev_space->next) {
-    prev_space->index = counter++;
-  }
-
-  global_tot_colorspace++;
-
-  return colorspace;
-}
-
-ColorSpace *colormanage_colorspace_get_named(const char *name)
-{
-  LISTBASE_FOREACH (ColorSpace *, colorspace, &global_colorspaces) {
-    if (STREQ(colorspace->name, name)) {
-      return colorspace;
-    }
-
-    for (int i = 0; i < colorspace->num_aliases; i++) {
-      if (STREQ(colorspace->aliases[i], name)) {
-        return colorspace;
-      }
-    }
-  }
-
-  return nullptr;
-}
-
-ColorSpace *colormanage_colorspace_get_roled(int role)
+const ColorSpace *colormanage_colorspace_get_roled(const int role)
 {
   const char *role_colorspace = IMB_colormanagement_role_colorspace_name_get(role);
 
   return colormanage_colorspace_get_named(role_colorspace);
 }
 
-ColorSpace *colormanage_colorspace_get_indexed(int index)
-{
-  /* color space indices are 1-based */
-  return static_cast<ColorSpace *>(BLI_findlink(&global_colorspaces, index - 1));
-}
-
 int IMB_colormanagement_colorspace_get_named_index(const char *name)
 {
-  ColorSpace *colorspace = colormanage_colorspace_get_named(name);
+  /* Roles. */
+  if (STREQ(name, OCIO_ROLE_SCENE_LINEAR)) {
+    return g_config()->get_num_all_color_spaces();
+  }
 
+  /* Regular color spaces. */
+  const ColorSpace *colorspace = colormanage_colorspace_get_named(name);
   if (colorspace) {
     return colorspace->index;
   }
-
-  return 0;
+  return -1;
 }
 
-const char *IMB_colormanagement_colorspace_get_indexed_name(int index)
+const char *IMB_colormanagement_colorspace_get_indexed_name(const int index)
 {
-  ColorSpace *colorspace = colormanage_colorspace_get_indexed(index);
-
-  if (colorspace) {
-    return colorspace->name;
+  /* Roles. */
+  if (index == g_config()->get_num_all_color_spaces()) {
+    return OCIO_ROLE_SCENE_LINEAR;
   }
 
+  /* Regular color spaces. */
+  const ColorSpace *colorspace = g_config()->get_color_space_by_index(index);
+  if (colorspace) {
+    return colorspace->name().c_str();
+  }
   return "";
 }
 
 const char *IMB_colormanagement_colorspace_get_name(const ColorSpace *colorspace)
 {
-  return colorspace->name;
+  return colorspace->name().c_str();
+}
+
+void IMB_colormanagement_colorspace_name_set(char *name, char *interop_id, const char *new_name)
+{
+  BLI_strncpy_utf8(name, new_name, MAX_COLORSPACE_NAME);
+  colormanage_name_to_interop_id(name, interop_id);
+}
+
+void IMB_colormanagement_colorspace_settings_set(ColorManagedColorspaceSettings *settings,
+                                                 const char *name)
+{
+  IMB_colormanagement_colorspace_name_set(settings->name, settings->interop_id, name);
+}
+
+const char *IMB_colormanagement_colorspace_get_family(const ColorSpace *colorspace)
+{
+  return colorspace->family().c_str();
+}
+
+const char *IMB_colormanagement_colorspace_get_description(const ColorSpace *colorspace)
+{
+  return colorspace->description().c_str();
 }
 
 void IMB_colormanagement_colorspace_from_ibuf_ftype(
     ColorManagedColorspaceSettings *colorspace_settings, ImBuf *ibuf)
 {
   /* Don't modify non-color data space, it does not change with file type. */
-  ColorSpace *colorspace = colormanage_colorspace_get_named(colorspace_settings->name);
+  const ColorSpace *colorspace = g_config()->get_color_space(colorspace_settings->name);
 
-  if (colorspace && colorspace->is_data) {
+  if (colorspace && colorspace->is_data()) {
     return;
   }
 
@@ -3317,7 +3025,7 @@ void IMB_colormanagement_colorspace_from_ibuf_ftype(
     if (type->save != nullptr) {
       const char *role_colorspace = IMB_colormanagement_role_colorspace_name_get(
           type->default_save_role);
-      STRNCPY(colorspace_settings->name, role_colorspace);
+      IMB_colormanagement_colorspace_settings_set(colorspace_settings, role_colorspace);
     }
   }
 }
@@ -3328,107 +3036,514 @@ void IMB_colormanagement_colorspace_from_ibuf_ftype(
 /** \name Looks Functions
  * \{ */
 
-ColorManagedLook *colormanage_look_add(const char *name, const char *process_space, bool is_noop)
-{
-  ColorManagedLook *look;
-  int index = global_tot_looks;
-
-  look = MEM_cnew<ColorManagedLook>("ColorManagedLook");
-  look->index = index + 1;
-  STRNCPY(look->name, name);
-  STRNCPY(look->ui_name, name);
-  STRNCPY(look->process_space, process_space);
-  look->is_noop = is_noop;
-
-  /* Detect view specific looks. */
-  const char *separator_offset = strstr(look->name, " - ");
-  if (separator_offset) {
-    BLI_strncpy(look->view, look->name, separator_offset - look->name + 1);
-    STRNCPY(look->ui_name, separator_offset + strlen(" - "));
-  }
-
-  BLI_addtail(&global_looks, look);
-
-  global_tot_looks++;
-
-  return look;
-}
-
-ColorManagedLook *colormanage_look_get_named(const char *name)
-{
-  LISTBASE_FOREACH (ColorManagedLook *, look, &global_looks) {
-    if (STREQ(look->name, name)) {
-      return look;
-    }
-  }
-
-  return nullptr;
-}
-
-ColorManagedLook *colormanage_look_get_indexed(int index)
-{
-  /* look indices are 1-based */
-  return static_cast<ColorManagedLook *>(BLI_findlink(&global_looks, index - 1));
-}
-
 int IMB_colormanagement_look_get_named_index(const char *name)
 {
-  ColorManagedLook *look = colormanage_look_get_named(name);
-
+  const ocio::Look *look = g_config()->get_look_by_name(name);
   if (look) {
     return look->index;
   }
-
-  return 0;
+  return -1;
 }
 
-const char *IMB_colormanagement_look_get_indexed_name(int index)
+const char *IMB_colormanagement_look_get_indexed_name(const int index)
 {
-  ColorManagedLook *look;
-
-  look = colormanage_look_get_indexed(index);
-
-  if (look) {
-    return look->name;
+  const ocio::Look *look = g_config()->get_look_by_index(index);
+  if (!look) {
+    return "";
   }
-
-  return nullptr;
+  return look->name().c_str();
 }
 
 const char *IMB_colormanagement_look_get_default_name()
 {
-  const ColorManagedLook *default_look = static_cast<const ColorManagedLook *>(global_looks.first);
-  if (!default_look) {
+  const ocio::Look *look = g_config()->get_look_by_index(0);
+  if (!look) {
     return "";
   }
-
-  return default_look->name;
+  return look->name().c_str();
 }
 
 const char *IMB_colormanagement_look_validate_for_view(const char *view_name,
                                                        const char *look_name)
 {
-  ColorManagedLook *look_descr = colormanage_look_get_named(look_name);
-  if (!look_descr) {
+  const ocio::Look *look = g_config()->get_look_by_name(look_name);
+  if (!look) {
     return look_name;
   }
 
   /* Keep same look if compatible. */
-  if (colormanage_compatible_look(look_descr, view_name)) {
+  if (colormanage_compatible_look(look, view_name)) {
     return look_name;
   }
 
-  /* Try to find another compatible look with the same UI name, in case
-   * of looks specialized for view transform, */
-  LISTBASE_FOREACH (ColorManagedLook *, other_look, &global_looks) {
-    if (STREQ(look_descr->ui_name, other_look->ui_name) &&
+  /* Try to find another compatible look with the same UI name, in case of looks specialized for
+   * view transform, */
+  for (const int other_look_index : IndexRange(g_config()->get_num_looks())) {
+    const ocio::Look *other_look = g_config()->get_look_by_index(other_look_index);
+    if (look->ui_name() == other_look->ui_name() &&
         colormanage_compatible_look(other_look, view_name))
     {
-      return other_look->name;
+      return other_look->name().c_str();
     }
   }
 
   return IMB_colormanagement_look_get_default_name();
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Working Space Functions
+ * \{ */
+
+/* Should have enough bits of precision, and this can be reasonably high assuming
+ * that if colorspaces are really this close, no point converting anyway. */
+static const float imb_working_space_compare_threshold = 0.001f;
+
+const char *IMB_colormanagement_working_space_get_default()
+{
+  return global_role_scene_linear_default;
+}
+
+int IMB_colormanagement_working_space_get_named_index(const char *name)
+{
+  return IMB_colormanagement_colorspace_get_named_index(name);
+}
+
+const char *IMB_colormanagement_working_space_get_indexed_name(int index)
+{
+  return IMB_colormanagement_colorspace_get_indexed_name(index);
+}
+
+void IMB_colormanagement_working_space_items_add(EnumPropertyItem **items, int *totitem)
+{
+  const ColorSpace *scene_linear = g_config()->get_color_space(global_role_scene_linear_default);
+
+  /* Keep this in sync with known color spaces in
+   * imb_colormanagement_working_space_set_from_matrix. */
+  Vector<const ColorSpace *> working_spaces = {
+      IMB_colormanagement_space_from_interop_id("lin_rec709_scene"),
+      IMB_colormanagement_space_from_interop_id("lin_rec2020_scene"),
+      IMB_colormanagement_space_from_interop_id("lin_ap1_scene")};
+
+  if (!working_spaces.contains(scene_linear)) {
+    working_spaces.prepend(scene_linear);
+  }
+
+  for (const ColorSpace *colorspace : working_spaces) {
+    if (colorspace == nullptr) {
+      continue;
+    }
+
+    EnumPropertyItem item;
+
+    item.value = colorspace->index;
+    item.name = colorspace->name().c_str();
+    item.identifier = colorspace->name().c_str();
+    item.icon = 0;
+    item.description = colorspace->description().c_str();
+
+    RNA_enum_item_add(items, totitem, &item);
+  }
+}
+
+const char *IMB_colormanagement_working_space_get()
+{
+  return global_role_scene_linear;
+}
+
+bool IMB_colormanagement_working_space_set_from_name(const char *name)
+{
+  if (STREQ(global_role_scene_linear, name)) {
+    return false;
+  }
+
+  CLOG_DEBUG(&LOG, "Setting blend file working color space to '%s'", name);
+
+  STRNCPY(global_role_scene_linear, name);
+  g_config()->set_scene_linear_role(name);
+
+  global_color_picking_state.cpu_processor_from.reset();
+  global_color_picking_state.cpu_processor_to.reset();
+  colormanage_update_matrices(*g_config());
+
+  return true;
+}
+
+static bool imb_colormanagement_working_space_set_from_matrix(Main *bmain,
+                                                              const char *name,
+                                                              const float3x3 &scene_linear_to_xyz,
+                                                              const bool report_missing)
+{
+  StringRefNull interop_id;
+
+  /* Check if we match the working space defined by the config. */
+  if (math::is_equal(scene_linear_to_xyz,
+                     global_scene_linear_to_xyz_default,
+                     imb_working_space_compare_threshold))
+  {
+    /* Update scene linear name in case it is different for this config. */
+    STRNCPY(bmain->colorspace.scene_linear_name, global_role_scene_linear_default);
+    return IMB_colormanagement_working_space_set_from_name(global_role_scene_linear_default);
+  }
+
+  /* Check if we match a known working space made available in
+   * IMB_colormanagement_working_space_items_add, that hopefully exists in the config. */
+  if (math::is_equal(
+          scene_linear_to_xyz, ocio::ACESCG_TO_XYZ, imb_working_space_compare_threshold))
+  {
+    interop_id = "lin_ap1_scene";
+  }
+  else if (math::is_equal(scene_linear_to_xyz,
+                          math::invert(ocio::XYZ_TO_REC709),
+                          imb_working_space_compare_threshold))
+  {
+    interop_id = "lin_rec709_scene";
+  }
+  else if (math::is_equal(scene_linear_to_xyz,
+                          math::invert(ocio::XYZ_TO_REC2020),
+                          imb_working_space_compare_threshold))
+  {
+    interop_id = "lin_rec2020_scene";
+  }
+
+  if (!interop_id.is_empty()) {
+    const ColorSpace *colorspace = g_config()->get_color_space_by_interop_id(interop_id);
+    if (colorspace) {
+      /* Update scene linear name in case it is different for this config. */
+      STRNCPY(bmain->colorspace.scene_linear_name, colorspace->name().c_str());
+      return IMB_colormanagement_working_space_set_from_name(colorspace->name().c_str());
+    }
+  }
+
+  /* We couldn't find a matching colorspace, set to the default and inform users.
+   * We could try to preserve the original scene linear space, but that would require
+   * editing the config at runtime to add it. Not trying to do that for now. */
+  STRNCPY(bmain->colorspace.scene_linear_name, global_role_scene_linear_default);
+  bmain->colorspace.scene_linear_to_xyz = global_scene_linear_to_xyz_default;
+
+  if (report_missing) {
+    CLOG_ERROR(
+        &LOG, "Unknown scene linear working space '%s'. Missing OpenColorIO configuration?", name);
+    bmain->colorspace.is_missing_opencolorio_config = true;
+  }
+
+  return IMB_colormanagement_working_space_set_from_name(global_role_scene_linear_default);
+}
+
+static void imb_colormanagement_working_space_set_from_file(Main *bmain, const bool report_missing)
+{
+  /* For old files without info, assume current OpenColorIO config. */
+  if (math::is_zero(bmain->colorspace.scene_linear_to_xyz)) {
+    STRNCPY(bmain->colorspace.scene_linear_name, global_role_scene_linear_default);
+    bmain->colorspace.scene_linear_to_xyz = global_scene_linear_to_xyz_default;
+    CLOG_DEBUG(&LOG,
+               "Blend file has unknown scene linear working color space, setting to default");
+  }
+
+  /* Change the working space to the one from the blend file. */
+  imb_colormanagement_working_space_set_from_matrix(bmain,
+                                                    bmain->colorspace.scene_linear_name,
+                                                    bmain->colorspace.scene_linear_to_xyz,
+                                                    report_missing);
+}
+
+static float3 imb_working_space_convert(const float3x3 &m,
+                                        const bool is_smaller_gamut,
+                                        const float3 in_rgb)
+{
+  float3 rgb = m * in_rgb;
+
+  for (int i = 0; i < 3; i++) {
+    /* Round to nicer fractions. */
+    rgb[i] = 1e-5f * roundf(rgb[i] * 1e5f);
+    /* Snap to 0 and 1. */
+    if (fabsf(rgb[i]) < 5e-5) {
+      rgb[i] = 0.0f;
+    }
+    else if (fabsf(1.0f - rgb[i]) < 5e-5) {
+      rgb[i] = 1.0f;
+    }
+    /* Clamp when going to smaller gamut. We can't really distinguish
+     * between HDR and out of gamut colors. */
+    if (is_smaller_gamut) {
+      rgb[i] = math::clamp(rgb[i], 0.0f, 1.0f);
+    }
+  }
+
+  return rgb;
+}
+
+static ColorGeometry4f imb_working_space_convert(const float3x3 &m,
+                                                 const bool is_smaller_gamut,
+                                                 const ColorGeometry4f color)
+{
+  const float3 in_rgb = float3(color::unpremultiply_alpha(color));
+  const float3 rgb = imb_working_space_convert(m, is_smaller_gamut, in_rgb);
+  return color::premultiply_alpha(ColorGeometry4f(rgb[0], rgb[1], rgb[2], color[3]));
+}
+
+void IMB_colormanagement_working_space_convert(Main *bmain,
+                                               const float3x3 &current_scene_linear_to_xyz,
+                                               const float3x3 &new_xyz_to_scene_linear,
+                                               const bool depsgraph_tag,
+                                               const bool linked_only,
+                                               const bool editable_assets_only)
+{
+  /* If unknown, assume it's the OpenColorIO config scene linear space. */
+  float3x3 bmain_scene_linear_to_xyz = math::is_zero(current_scene_linear_to_xyz) ?
+                                           global_scene_linear_to_xyz_default :
+                                           current_scene_linear_to_xyz;
+
+  float3x3 M = new_xyz_to_scene_linear * bmain_scene_linear_to_xyz;
+
+  /* Already in the same space? */
+  if (math::is_equal(M, float3x3::identity(), imb_working_space_compare_threshold)) {
+    return;
+  }
+
+  if (math::determinant(M) == 0.0f) {
+    CLOG_ERROR(&LOG, "Working space conversion matrix is not invertible");
+    return;
+  }
+
+  /* Determine if we are going to a smaller gamut and need to clamp. We prefer not to,
+   * to preserve HDR colors, although they should not be common in properties. */
+  bool is_smaller_gamut = false;
+  for (int i = 0; i < 3; i++) {
+    for (int j = 0; j < 3; j++) {
+      if (M[i][j] < 0.0f) {
+        is_smaller_gamut = true;
+      }
+    }
+  }
+
+  /* Single color. */
+  const auto single = [&M, is_smaller_gamut](float rgb[3]) {
+    copy_v3_v3(rgb, imb_working_space_convert(M, is_smaller_gamut, float3(rgb)));
+  };
+
+  /* Array with implicit sharing.
+   *
+   * We store references to all color arrays, so we can efficiently preserve implicit
+   * sharing and write in place when possible. */
+  struct ColorArrayInfo {
+    Vector<ColorGeometry4f **> data_ptrs;
+    Vector<ImplicitSharingPtr<> *> sharing_info_ptrs;
+    /* Though it is unlikely, the same data array could be used among multiple geometries with
+     * different domain sizes, so keep track of the maximum size among all users. */
+    size_t max_size;
+  };
+  Map<const ImplicitSharingInfo *, ColorArrayInfo> color_array_map;
+
+  const auto implicit_sharing_array =
+      [&](ImplicitSharingPtr<> &sharing_info, ColorGeometry4f *&data, size_t size) {
+        /* No data? */
+        if (!sharing_info) {
+          BLI_assert(size == 0);
+          return;
+        }
+        color_array_map.add_or_modify(
+            sharing_info.get(),
+            [&](ColorArrayInfo *value) {
+              new (value) ColorArrayInfo();
+              value->data_ptrs.append(&data);
+              value->sharing_info_ptrs.append(&sharing_info);
+              value->max_size = size;
+            },
+            [&](ColorArrayInfo *value) {
+              BLI_assert(data == *value->data_ptrs.last());
+              value->data_ptrs.append(&data);
+              value->sharing_info_ptrs.append(&sharing_info);
+              value->max_size = std::max(value->max_size, size);
+            });
+      };
+
+  IDTypeForeachColorFunctionCallback fn = {single, implicit_sharing_array};
+
+  /* Iterate over IDs and embedded IDs. No need to do it for master collections
+   * though, they don't have colors. */
+  /* TODO: Multithreading over IDs? */
+  ID *id_iter;
+  FOREACH_MAIN_ID_BEGIN (bmain, id_iter) {
+    if (linked_only) {
+      if (!id_iter->lib) {
+        continue;
+      }
+    }
+    if (editable_assets_only) {
+      if (!(id_iter->lib && (id_iter->lib->runtime->tag & LIBRARY_ASSET_EDITABLE))) {
+        continue;
+      }
+    }
+
+    const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(id_iter);
+    if (id_type->foreach_working_space_color) {
+      id_type->foreach_working_space_color(id_iter, fn);
+      if (depsgraph_tag) {
+        DEG_id_tag_update(id_iter, ID_RECALC_ALL);
+      }
+    }
+
+    if (bNodeTree *node_tree = bke::node_tree_from_id(id_iter)) {
+      const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(&node_tree->id);
+      if (id_type->foreach_working_space_color) {
+        id_type->foreach_working_space_color(&node_tree->id, fn);
+      }
+    }
+  }
+  FOREACH_MAIN_ID_END;
+
+  /* Handle implicit sharing arrays. */
+  Vector<Map<const ImplicitSharingInfo *, ColorArrayInfo>::Item> color_array_items(
+      color_array_map.items().begin(), color_array_map.items().end());
+
+  threading::parallel_for(color_array_items.index_range(), 64, [&](const IndexRange range) {
+    for (const int item_index : range) {
+      const auto &item = color_array_items[item_index];
+
+      if (item.value.data_ptrs.size() == item.key->strong_users()) {
+        /* All of the users of the array data are from the main we're converting, so we can change
+         * the data array in place without allocating a new version. */
+        item.key->tag_ensured_mutable();
+        MutableSpan<ColorGeometry4f> data(*item.value.data_ptrs.first(), item.value.max_size);
+        threading::parallel_for(data.index_range(), 1024, [&](const IndexRange range) {
+          for (const int64_t i : range) {
+            data[i] = imb_working_space_convert(M, is_smaller_gamut, data[i]);
+          }
+        });
+      }
+      else {
+        /* Somehow the data is used by something outside of the Main we're currently converting, it
+         * has to be duplicated before being converted to avoid changing the original. */
+        const Span<ColorGeometry4f> src_data(*item.value.data_ptrs.first(), item.value.max_size);
+
+        auto *dst_data = MEM_new_array_uninitialized<ColorGeometry4f>(
+            src_data.size(), "IMB_colormanagement_working_space_convert");
+        const ImplicitSharingPtr<> sharing_ptr(implicit_sharing::info_for_mem_free(dst_data));
+
+        threading::parallel_for(src_data.index_range(), 1024, [&](const IndexRange range) {
+          for (const int64_t i : range) {
+            dst_data[i] = imb_working_space_convert(M, is_smaller_gamut, src_data[i]);
+          }
+        });
+
+        /* Replace the data pointer and the sharing info pointer with the new data in all of the
+         * users from the main data-base. The sharing pointer assignment adds a user. */
+        for (ColorGeometry4f **pointer : item.value.data_ptrs) {
+          *pointer = dst_data;
+        }
+        for (ImplicitSharingPtr<> *pointer : item.value.sharing_info_ptrs) {
+          *pointer = sharing_ptr;
+        }
+      }
+    }
+  });
+}
+
+void IMB_colormanagement_working_space_convert(Main *bmain, const Main *reference_bmain)
+{
+  /* If unknown, assume it's the OpenColorIO config scene linear space. */
+  float3x3 reference_scene_linear_to_xyz = math::is_zero(
+                                               reference_bmain->colorspace.scene_linear_to_xyz) ?
+                                               global_scene_linear_to_xyz_default :
+                                               reference_bmain->colorspace.scene_linear_to_xyz;
+
+  IMB_colormanagement_working_space_convert(bmain,
+                                            bmain->colorspace.scene_linear_to_xyz,
+                                            math::invert(reference_scene_linear_to_xyz),
+                                            false);
+
+  STRNCPY(bmain->colorspace.scene_linear_name, reference_bmain->colorspace.scene_linear_name);
+  bmain->colorspace.scene_linear_to_xyz = reference_bmain->colorspace.scene_linear_to_xyz;
+}
+
+void IMB_colormanagement_working_space_init_default(Main *bmain)
+{
+  STRNCPY(bmain->colorspace.scene_linear_name, global_role_scene_linear_default);
+  bmain->colorspace.scene_linear_to_xyz = global_scene_linear_to_xyz_default;
+}
+
+static void imb_colormanagement_working_space_init_startup(Main *bmain)
+{
+  /* If using the default config, keep the one saved in the startup blend.
+   * If using the non-default OCIO config, assume we want the working space from that config. */
+  const bool is_custom_config = !ELEM(g_config_active().source,
+                                      ColorManagedConfigSource::Blender,
+                                      ColorManagedConfigSource::Fallback);
+  if (math::is_zero(bmain->colorspace.scene_linear_to_xyz) || is_custom_config) {
+    IMB_colormanagement_working_space_init_default(bmain);
+  }
+}
+
+void IMB_colormanagement_project_read_post(Main *bmain)
+{
+  colormanage_config_reload(bmain);
+}
+
+void IMB_colormanagement_file_read_post(Main *bmain,
+                                        Main *old_bmain,
+                                        const bool is_startup,
+                                        const bool have_editable_assets)
+{
+  if (is_startup) {
+    imb_colormanagement_working_space_init_startup(bmain);
+  }
+
+  const bool report_missing = !is_startup;
+  imb_colormanagement_working_space_set_from_file(bmain, report_missing);
+
+  /* Inform user when project config failed to load. */
+  for (const ColorManagedConfigPath &candidate : g_config_requested()) {
+    if (candidate == g_config_active()) {
+      break;
+    }
+    if (candidate.source == ColorManagedConfigSource::Project) {
+      bmain->colorspace.is_failed_opencolorio_config = true;
+      bmain->colorspace.is_missing_opencolorio_config = true;
+      break;
+    }
+  }
+
+  /* Convert editable assets in the previous file, before they are moved to the new file. */
+  if (have_editable_assets) {
+    IMB_colormanagement_working_space_convert(old_bmain,
+                                              old_bmain->colorspace.scene_linear_to_xyz,
+                                              math::invert(bmain->colorspace.scene_linear_to_xyz),
+                                              false,
+                                              false,
+                                              true);
+  }
+}
+
+void IMB_colormanagement_file_save_post(Main *bmain)
+{
+  /* Keep project config failure, unless the file was saved into another project. */
+  if (colormanage_config_candidates_get(bmain) != g_config_requested()) {
+    bmain->colorspace.is_failed_opencolorio_config = false;
+  }
+
+  /* Missing color spaces in the file are resolved by saving. */
+  bmain->colorspace.is_missing_opencolorio_config = bmain->colorspace.is_failed_opencolorio_config;
+}
+
+void IMB_colormanagement_undo_read_post(Main *bmain, const MainColorspace &old_colorspace)
+{
+  /* Preserve config warnings. */
+  bmain->colorspace.is_missing_opencolorio_config = old_colorspace.is_missing_opencolorio_config;
+  bmain->colorspace.is_failed_opencolorio_config = old_colorspace.is_failed_opencolorio_config;
+
+  /* Undo leaves linked data unchanged, in the working space from before undo. */
+  const float3x3 previous_scene_linear_to_xyz = colorspace::scene_linear_to_xyz;
+
+  const bool report_missing = bmain->filepath[0] != '\0';
+  imb_colormanagement_working_space_set_from_file(bmain, report_missing);
+
+  IMB_colormanagement_working_space_convert(bmain,
+                                            previous_scene_linear_to_xyz,
+                                            math::invert(bmain->colorspace.scene_linear_to_xyz),
+                                            true,
+                                            true);
 }
 
 /** \} */
@@ -3439,46 +3554,63 @@ const char *IMB_colormanagement_look_validate_for_view(const char *view_name,
 
 void IMB_colormanagement_display_items_add(EnumPropertyItem **items, int *totitem)
 {
-  LISTBASE_FOREACH (ColorManagedDisplay *, display, &global_displays) {
-    EnumPropertyItem item;
+  /* Group by SDR/HDR, to help communicate what obscure Rec.XXXX names do. */
+  for (const bool hdr : {false, true}) {
+    bool first = true;
 
-    item.value = display->index;
-    item.name = display->name;
-    item.identifier = display->name;
-    item.icon = 0;
-    item.description = "";
+    for (const int display_index : IndexRange(g_config()->get_num_displays())) {
+      const ocio::Display *display = g_config()->get_display_by_index(display_index);
 
-    RNA_enum_item_add(items, totitem, &item);
+      if (display->is_hdr() != hdr) {
+        continue;
+      }
+
+      if (first) {
+        EnumPropertyItem item;
+        item.value = -1;
+        item.name = (hdr) ? "HDR" : "SDR";
+        item.identifier = "";
+        item.icon = 0;
+        item.description = "";
+        RNA_enum_item_add(items, totitem, &item);
+
+        first = false;
+      }
+
+      EnumPropertyItem item;
+
+      item.value = display->index;
+      item.name = display->ui_name().c_str();
+      item.identifier = display->name().c_str();
+      item.icon = 0;
+      item.description = display->description().c_str();
+
+      RNA_enum_item_add(items, totitem, &item);
+    }
   }
-}
-
-static void colormanagement_view_item_add(EnumPropertyItem **items,
-                                          int *totitem,
-                                          ColorManagedView *view)
-{
-  EnumPropertyItem item;
-
-  item.value = view->index;
-  item.name = view->name;
-  item.identifier = view->name;
-  item.icon = 0;
-  item.description = "";
-
-  RNA_enum_item_add(items, totitem, &item);
 }
 
 void IMB_colormanagement_view_items_add(EnumPropertyItem **items,
                                         int *totitem,
                                         const char *display_name)
 {
-  ColorManagedDisplay *display = colormanage_display_get_named(display_name);
+  const ocio::Display *display = g_config()->get_display_by_name(display_name);
+  if (!display) {
+    return;
+  }
 
-  if (display) {
-    LISTBASE_FOREACH (LinkData *, display_view, &display->views) {
-      ColorManagedView *view = static_cast<ColorManagedView *>(display_view->data);
+  for (const int view_index : IndexRange(display->get_num_views())) {
+    const ocio::View *view = display->get_view_by_index(view_index);
 
-      colormanagement_view_item_add(items, totitem, view);
-    }
+    EnumPropertyItem item;
+
+    item.value = IMB_colormanagement_view_get_id_by_name(view->name().c_str());
+    item.name = view->name().c_str();
+    item.identifier = view->name().c_str();
+    item.icon = 0;
+    item.description = view->description().c_str();
+
+    RNA_enum_item_add(items, totitem, &item);
   }
 }
 
@@ -3486,423 +3618,95 @@ void IMB_colormanagement_look_items_add(EnumPropertyItem **items,
                                         int *totitem,
                                         const char *view_name)
 {
-  const bool has_explicit_look = has_explicit_look_for_view(view_name);
+  const StringRef view_filter = view_filter_for_look(view_name);
 
-  LISTBASE_FOREACH (ColorManagedLook *, look, &global_looks) {
-    if (!colormanage_compatible_look(look, view_name, has_explicit_look)) {
+  for (const int look_index : IndexRange(g_config()->get_num_looks())) {
+    const ocio::Look *look = g_config()->get_look_by_index(look_index);
+    if (!colormanage_compatible_look(look, view_filter)) {
       continue;
     }
 
     EnumPropertyItem item;
 
     item.value = look->index;
-    item.name = look->ui_name;
-    item.identifier = look->name;
+    item.name = look->ui_name().c_str();
+    item.identifier = look->name().c_str();
     item.icon = 0;
-    item.description = "";
+    item.description = look->description().c_str();
 
+    RNA_enum_item_add(items, totitem, &item);
+  }
+}
+
+void IMB_colormanagement_interop_id_items_add(EnumPropertyItem **items, int *totitem)
+{
+  /* Same color spaces as #IMB_colormanagement_colorspace_items_add, with Primary
+   * interop IDs only to avoid duplicates. */
+  Vector<const ColorSpace *> colorspaces;
+  for (const int colorspace_index : IndexRange(g_config()->get_num_active_color_spaces())) {
+    const ColorSpace *colorspace = g_config()->get_sorted_color_space_by_index(colorspace_index);
+    if (colorspace->is_primary_interop_id()) {
+      colorspaces.append(colorspace);
+    }
+  }
+  std::ranges::sort(colorspaces, [](const ColorSpace *a, const ColorSpace *b) {
+    return a->interop_id() < b->interop_id();
+  });
+
+  for (const ColorSpace *colorspace : colorspaces) {
+    EnumPropertyItem item;
+    item.value = colorspace->index;
+    item.name = colorspace->interop_id().c_str();
+    item.identifier = colorspace->interop_id().c_str();
+    item.icon = 0;
+    item.description = colorspace->name().c_str();
+    RNA_enum_item_add(items, totitem, &item);
+  }
+
+  /* Alternate interop IDs, for example srgb_rec709_scene for srgb_rec709_display. */
+  for (const ColorSpace *colorspace : colorspaces) {
+    if (colorspace->alternate_interop_id().is_empty()) {
+      continue;
+    }
+
+    EnumPropertyItem item;
+    item.value = colorspace->index + g_config()->get_num_all_color_spaces();
+    item.name = colorspace->alternate_interop_id().c_str();
+    item.identifier = colorspace->alternate_interop_id().c_str();
+    item.icon = 0;
+    item.description = colorspace->name().c_str();
     RNA_enum_item_add(items, totitem, &item);
   }
 }
 
 void IMB_colormanagement_colorspace_items_add(EnumPropertyItem **items, int *totitem)
 {
-  LISTBASE_FOREACH (ColorSpace *, colorspace, &global_colorspaces) {
+  /* Regular color spaces. */
+  for (const int colorspace_index : IndexRange(g_config()->get_num_active_color_spaces())) {
+    const ColorSpace *colorspace = g_config()->get_sorted_color_space_by_index(colorspace_index);
+
     EnumPropertyItem item;
 
-    if (!colorspace->is_invertible) {
-      continue;
-    }
-
     item.value = colorspace->index;
-    item.name = colorspace->name;
-    item.identifier = colorspace->name;
+    item.name = colorspace->name().c_str();
+    item.identifier = colorspace->name().c_str();
     item.icon = 0;
-    item.description = colorspace->description;
+    item.description = colorspace->description().c_str();
 
     RNA_enum_item_add(items, totitem, &item);
   }
-}
 
-/** \} */
+  /* Scene linear role. This is useful for example to create compositing convert colorspace
+   * nodes that work the same regardless of working space. */
+  EnumPropertyItem item;
 
-/* -------------------------------------------------------------------- */
-/** \name Partial Display Buffer Update
- * \{ */
+  item.value = g_config()->get_num_all_color_spaces();
+  item.name = "Working Space";
+  item.identifier = OCIO_ROLE_SCENE_LINEAR;
+  item.icon = 0;
+  item.description = "Working color space of the current file";
 
-/*
- * Partial display update is supposed to be used by such areas as
- * compositor and renderer, This areas are calculating tiles of the
- * images and because of performance reasons only this tiles should
- * be color managed.
- * This gives nice visual feedback without slowing things down.
- *
- * Updating happens for active display transformation only, all
- * the rest buffers would be marked as dirty
- */
-
-static void partial_buffer_update_rect(ImBuf *ibuf,
-                                       uchar *display_buffer,
-                                       const float *linear_buffer,
-                                       const uchar *byte_buffer,
-                                       int display_stride,
-                                       int linear_stride,
-                                       int linear_offset_x,
-                                       int linear_offset_y,
-                                       ColormanageProcessor *cm_processor,
-                                       const int xmin,
-                                       const int ymin,
-                                       const int xmax,
-                                       const int ymax)
-{
-  int x, y;
-  int channels = ibuf->channels;
-  float dither = ibuf->dither;
-  ColorSpace *rect_colorspace = ibuf->byte_buffer.colorspace;
-  float *display_buffer_float = nullptr;
-  const int width = xmax - xmin;
-  const int height = ymax - ymin;
-  bool is_data = (ibuf->colormanage_flag & IMB_COLORMANAGE_IS_DATA) != 0;
-
-  if (dither != 0.0f) {
-    /* cm_processor is nullptr in cases byte_buffer's space matches display
-     * buffer's space
-     * in this case we could skip extra transform and only apply dither
-     * use 4 channels for easier byte->float->byte conversion here so
-     * (this is only needed to apply dither, in other cases we'll convert
-     * byte buffer to display directly)
-     */
-    if (!cm_processor) {
-      channels = 4;
-    }
-
-    display_buffer_float = static_cast<float *>(MEM_callocN(
-        size_t(channels) * width * height * sizeof(float), "display buffer for dither"));
-  }
-
-  if (cm_processor) {
-    for (y = ymin; y < ymax; y++) {
-      for (x = xmin; x < xmax; x++) {
-        size_t display_index = (size_t(y) * display_stride + x) * 4;
-        size_t linear_index = (size_t(y - linear_offset_y) * linear_stride +
-                               (x - linear_offset_x)) *
-                              channels;
-        float pixel[4];
-
-        if (linear_buffer) {
-          if (channels == 4) {
-            copy_v4_v4(pixel, (float *)linear_buffer + linear_index);
-          }
-          else if (channels == 3) {
-            copy_v3_v3(pixel, (float *)linear_buffer + linear_index);
-            pixel[3] = 1.0f;
-          }
-          else if (channels == 1) {
-            pixel[0] = linear_buffer[linear_index];
-          }
-          else {
-            BLI_assert_msg(0, "Unsupported number of channels in partial buffer update");
-          }
-        }
-        else if (byte_buffer) {
-          rgba_uchar_to_float(pixel, byte_buffer + linear_index);
-          IMB_colormanagement_colorspace_to_scene_linear_v3(pixel, rect_colorspace);
-          straight_to_premul_v4(pixel);
-        }
-
-        if (!is_data) {
-          IMB_colormanagement_processor_apply_pixel(cm_processor, pixel, channels);
-        }
-
-        if (display_buffer_float) {
-          size_t index = (size_t(y - ymin) * width + (x - xmin)) * channels;
-
-          if (channels == 4) {
-            copy_v4_v4(display_buffer_float + index, pixel);
-          }
-          else if (channels == 3) {
-            copy_v3_v3(display_buffer_float + index, pixel);
-          }
-          else /* if (channels == 1) */ {
-            display_buffer_float[index] = pixel[0];
-          }
-        }
-        else {
-          if (channels == 4) {
-            float pixel_straight[4];
-            premul_to_straight_v4_v4(pixel_straight, pixel);
-            rgba_float_to_uchar(display_buffer + display_index, pixel_straight);
-          }
-          else if (channels == 3) {
-            rgb_float_to_uchar(display_buffer + display_index, pixel);
-            display_buffer[display_index + 3] = 255;
-          }
-          else /* if (channels == 1) */ {
-            display_buffer[display_index] = display_buffer[display_index + 1] =
-                display_buffer[display_index + 2] = display_buffer[display_index + 3] =
-                    unit_float_to_uchar_clamp(pixel[0]);
-          }
-        }
-      }
-    }
-  }
-  else {
-    if (display_buffer_float) {
-      /* huh, for dither we need float buffer first, no cheaper way. currently */
-      IMB_buffer_float_from_byte(display_buffer_float,
-                                 byte_buffer,
-                                 IB_PROFILE_SRGB,
-                                 IB_PROFILE_SRGB,
-                                 true,
-                                 width,
-                                 height,
-                                 width,
-                                 display_stride);
-    }
-    else {
-      int i;
-
-      for (i = ymin; i < ymax; i++) {
-        size_t byte_offset = (size_t(linear_stride) * i + xmin) * 4;
-        size_t display_offset = (size_t(display_stride) * i + xmin) * 4;
-
-        memcpy(
-            display_buffer + display_offset, byte_buffer + byte_offset, sizeof(char[4]) * width);
-      }
-    }
-  }
-
-  if (display_buffer_float) {
-    size_t display_index = (size_t(ymin) * display_stride + xmin) * channels;
-
-    IMB_buffer_byte_from_float(display_buffer + display_index,
-                               display_buffer_float,
-                               channels,
-                               dither,
-                               IB_PROFILE_SRGB,
-                               IB_PROFILE_SRGB,
-                               true,
-                               width,
-                               height,
-                               display_stride,
-                               width);
-
-    MEM_freeN(display_buffer_float);
-  }
-}
-
-struct PartialThreadData {
-  ImBuf *ibuf;
-  uchar *display_buffer;
-  const float *linear_buffer;
-  const uchar *byte_buffer;
-  int display_stride;
-  int linear_stride;
-  int linear_offset_x, linear_offset_y;
-  ColormanageProcessor *cm_processor;
-  int xmin, ymin, xmax;
-};
-
-static void partial_buffer_update_rect_thread_do(void *data_v, int scanline)
-{
-  PartialThreadData *data = (PartialThreadData *)data_v;
-  int ymin = data->ymin + scanline;
-  const int num_scanlines = 1;
-  partial_buffer_update_rect(data->ibuf,
-                             data->display_buffer,
-                             data->linear_buffer,
-                             data->byte_buffer,
-                             data->display_stride,
-                             data->linear_stride,
-                             data->linear_offset_x,
-                             data->linear_offset_y,
-                             data->cm_processor,
-                             data->xmin,
-                             ymin,
-                             data->xmax,
-                             ymin + num_scanlines);
-}
-
-static void imb_partial_display_buffer_update_ex(
-    ImBuf *ibuf,
-    const float *linear_buffer,
-    const uchar *byte_buffer,
-    int stride,
-    int offset_x,
-    int offset_y,
-    const ColorManagedViewSettings *view_settings,
-    const ColorManagedDisplaySettings *display_settings,
-    int xmin,
-    int ymin,
-    int xmax,
-    int ymax,
-    bool do_threads)
-{
-  ColormanageCacheViewSettings cache_view_settings;
-  ColormanageCacheDisplaySettings cache_display_settings;
-  void *cache_handle = nullptr;
-  uchar *display_buffer = nullptr;
-  int buffer_width = ibuf->x;
-
-  if (ibuf->display_buffer_flags) {
-    int view_flag, display_index;
-
-    colormanage_view_settings_to_cache(ibuf, &cache_view_settings, view_settings);
-    colormanage_display_settings_to_cache(&cache_display_settings, display_settings);
-
-    view_flag = 1 << (cache_view_settings.view - 1);
-    display_index = cache_display_settings.display - 1;
-
-    BLI_thread_lock(LOCK_COLORMANAGE);
-
-    if ((ibuf->userflags & IB_DISPLAY_BUFFER_INVALID) == 0) {
-      display_buffer = colormanage_cache_get(
-          ibuf, &cache_view_settings, &cache_display_settings, &cache_handle);
-    }
-
-    /* In some rare cases buffer's dimension could be changing directly from
-     * different thread
-     * this i.e. happens when image editor acquires render result
-     */
-    buffer_width = ibuf->x;
-
-    /* Mark all other buffers as invalid. */
-    memset(ibuf->display_buffer_flags, 0, global_tot_display * sizeof(uint));
-    ibuf->display_buffer_flags[display_index] |= view_flag;
-
-    BLI_thread_unlock(LOCK_COLORMANAGE);
-  }
-
-  if (display_buffer) {
-    ColormanageProcessor *cm_processor = nullptr;
-    bool skip_transform = false;
-
-    /* Byte buffer is assumed to be in imbuf's rect space, so if byte buffer
-     * is known we could skip display->linear->display conversion in case
-     * display color space matches imbuf's rect space.
-     *
-     * But if there's a float buffer it's likely operation was performed on
-     * it first and byte buffer is likely to be out of date here.
-     */
-    if (linear_buffer == nullptr && byte_buffer != nullptr) {
-      skip_transform = is_ibuf_rect_in_display_space(ibuf, view_settings, display_settings);
-    }
-
-    if (!skip_transform) {
-      cm_processor = IMB_colormanagement_display_processor_new(view_settings, display_settings);
-    }
-
-    if (do_threads) {
-      PartialThreadData data;
-      data.ibuf = ibuf;
-      data.display_buffer = display_buffer;
-      data.linear_buffer = linear_buffer;
-      data.byte_buffer = byte_buffer;
-      data.display_stride = buffer_width;
-      data.linear_stride = stride;
-      data.linear_offset_x = offset_x;
-      data.linear_offset_y = offset_y;
-      data.cm_processor = cm_processor;
-      data.xmin = xmin;
-      data.ymin = ymin;
-      data.xmax = xmax;
-      IMB_processor_apply_threaded_scanlines(
-          ymax - ymin, partial_buffer_update_rect_thread_do, &data);
-    }
-    else {
-      partial_buffer_update_rect(ibuf,
-                                 display_buffer,
-                                 linear_buffer,
-                                 byte_buffer,
-                                 buffer_width,
-                                 stride,
-                                 offset_x,
-                                 offset_y,
-                                 cm_processor,
-                                 xmin,
-                                 ymin,
-                                 xmax,
-                                 ymax);
-    }
-
-    if (cm_processor) {
-      IMB_colormanagement_processor_free(cm_processor);
-    }
-
-    IMB_display_buffer_release(cache_handle);
-  }
-}
-
-void IMB_partial_display_buffer_update(ImBuf *ibuf,
-                                       const float *linear_buffer,
-                                       const uchar *byte_buffer,
-                                       int stride,
-                                       int offset_x,
-                                       int offset_y,
-                                       const ColorManagedViewSettings *view_settings,
-                                       const ColorManagedDisplaySettings *display_settings,
-                                       int xmin,
-                                       int ymin,
-                                       int xmax,
-                                       int ymax)
-{
-  imb_partial_display_buffer_update_ex(ibuf,
-                                       linear_buffer,
-                                       byte_buffer,
-                                       stride,
-                                       offset_x,
-                                       offset_y,
-                                       view_settings,
-                                       display_settings,
-                                       xmin,
-                                       ymin,
-                                       xmax,
-                                       ymax,
-                                       false);
-}
-
-void IMB_partial_display_buffer_update_threaded(
-    ImBuf *ibuf,
-    const float *linear_buffer,
-    const uchar *byte_buffer,
-    int stride,
-    int offset_x,
-    int offset_y,
-    const ColorManagedViewSettings *view_settings,
-    const ColorManagedDisplaySettings *display_settings,
-    int xmin,
-    int ymin,
-    int xmax,
-    int ymax)
-{
-  int width = xmax - xmin;
-  int height = ymax - ymin;
-  bool do_threads = (size_t(width) * height >= 64 * 64);
-  imb_partial_display_buffer_update_ex(ibuf,
-                                       linear_buffer,
-                                       byte_buffer,
-                                       stride,
-                                       offset_x,
-                                       offset_y,
-                                       view_settings,
-                                       display_settings,
-                                       xmin,
-                                       ymin,
-                                       xmax,
-                                       ymax,
-                                       do_threads);
-}
-
-void IMB_partial_display_buffer_update_delayed(ImBuf *ibuf, int xmin, int ymin, int xmax, int ymax)
-{
-  if (ibuf->invalid_rect.xmin == ibuf->invalid_rect.xmax) {
-    BLI_rcti_init(&ibuf->invalid_rect, xmin, xmax, ymin, ymax);
-  }
-  else {
-    rcti rect;
-    BLI_rcti_init(&rect, xmin, xmax, ymin, ymax);
-    BLI_rcti_union(&ibuf->invalid_rect, &rect);
-  }
+  RNA_enum_item_add(items, totitem, &item);
 }
 
 /** \} */
@@ -3911,192 +3715,273 @@ void IMB_partial_display_buffer_update_delayed(ImBuf *ibuf, int xmin, int ymin, 
 /** \name Pixel Processor Functions
  * \{ */
 
-ColormanageProcessor *IMB_colormanagement_display_processor_new(
-    const ColorManagedViewSettings *view_settings,
-    const ColorManagedDisplaySettings *display_settings)
+ColormanageProcessor::ColormanageProcessor(ColormanageProcessor &&other) noexcept
 {
-  ColormanageProcessor *cm_processor;
-  ColorManagedViewSettings default_view_settings;
-  const ColorManagedViewSettings *applied_view_settings;
-  ColorSpace *display_space;
+  cpu_processor_ = std::move(other.cpu_processor_);
+  curve_mapping_ = other.curve_mapping_;
+  is_data_result_ = other.is_data_result_;
 
-  cm_processor = MEM_cnew<ColormanageProcessor>("colormanagement processor");
+  other.cpu_processor_ = nullptr;
+  other.curve_mapping_ = nullptr;
+  other.is_data_result_ = false;
+}
+ColormanageProcessor &ColormanageProcessor::operator=(ColormanageProcessor &&other) noexcept
+{
+  if (this == &other) {
+    return *this;
+  }
+
+  if (curve_mapping_) {
+    BKE_curvemapping_free(curve_mapping_);
+  }
+
+  cpu_processor_ = std::move(other.cpu_processor_);
+  curve_mapping_ = other.curve_mapping_;
+  is_data_result_ = other.is_data_result_;
+
+  other.cpu_processor_ = nullptr;
+  other.curve_mapping_ = nullptr;
+  other.is_data_result_ = false;
+
+  return *this;
+}
+
+ColormanageProcessor::~ColormanageProcessor()
+{
+  if (curve_mapping_) {
+    BKE_curvemapping_free(curve_mapping_);
+  }
+}
+
+ColormanageProcessor ColormanageProcessor::colorspace_processor_new(StringRefNull from_colorspace,
+                                                                    StringRefNull to_colorspace)
+{
+  ColormanageProcessor processor;
+
+  processor.is_data_result_ = IMB_colormanagement_space_name_is_data(to_colorspace.c_str());
+
+  if (from_colorspace == to_colorspace) {
+    return processor;
+  }
+
+  processor.cpu_processor_ = g_config()->get_cpu_processor(from_colorspace, to_colorspace);
+
+  return processor;
+}
+
+ColormanageProcessor ColormanageProcessor::colorspace_processor_from_scene_linear_new(
+    const ColorSpace &to_colorspace)
+{
+  ColormanageProcessor processor;
+
+  processor.is_data_result_ = to_colorspace.is_data();
+  processor.cpu_processor_ = to_colorspace.get_from_scene_linear_cpu_processor();
+
+  return processor;
+}
+
+ColormanageProcessor ColormanageProcessor::colorspace_processor_to_scene_linear_new(
+    const ColorSpace &from_colorspace)
+{
+  ColormanageProcessor processor;
+
+  processor.is_data_result_ = from_colorspace.is_data();
+  processor.cpu_processor_ = from_colorspace.get_to_scene_linear_cpu_processor();
+
+  return processor;
+}
+
+ColormanageProcessor ColormanageProcessor::display_processor_new(
+    const ColorManagedViewSettings *view_settings,
+    const ColorManagedDisplaySettings *display_settings,
+    const ColorManagedDisplaySpace display_space,
+    const bool inverse,
+    const char *from_colorspace)
+{
+  ColorManagedViewSettings untonemapped_view_settings;
+  const ColorManagedViewSettings *applied_view_settings;
+  const ColorSpace *display_colorspace;
+
+  ColormanageProcessor cm_processor;
 
   if (view_settings) {
     applied_view_settings = view_settings;
   }
   else {
-    IMB_colormanagement_init_default_view_settings(&default_view_settings, display_settings);
-    applied_view_settings = &default_view_settings;
+    IMB_colormanagement_init_untonemapped_view_settings(&untonemapped_view_settings,
+                                                        display_settings);
+    applied_view_settings = &untonemapped_view_settings;
   }
 
-  display_space = display_transform_get_colorspace(applied_view_settings, display_settings);
-  if (display_space) {
-    cm_processor->is_data_result = display_space->is_data;
+  display_colorspace = IMB_colormangement_display_get_color_space(applied_view_settings,
+                                                                  display_settings);
+  if (display_colorspace) {
+    cm_processor.is_data_result_ = display_colorspace->is_data();
   }
 
-  cm_processor->cpu_processor = create_display_buffer_processor(
-      applied_view_settings->look,
-      applied_view_settings->view_transform,
-      display_settings->display_device,
-      applied_view_settings->exposure,
-      applied_view_settings->gamma,
-      global_role_scene_linear);
+  const bool use_white_balance = applied_view_settings->flag & COLORMANAGE_VIEW_USE_WHITE_BALANCE;
+  const char *processor_from_colorspace = from_colorspace ? from_colorspace :
+                                                            global_role_scene_linear;
+  cm_processor.cpu_processor_ = get_display_buffer_processor(*display_settings,
+                                                             applied_view_settings->look,
+                                                             applied_view_settings->view_transform,
+                                                             applied_view_settings->exposure,
+                                                             applied_view_settings->gamma,
+                                                             applied_view_settings->temperature,
+                                                             applied_view_settings->tint,
+                                                             use_white_balance,
+                                                             processor_from_colorspace,
+                                                             display_space,
+                                                             inverse);
 
   if (applied_view_settings->flag & COLORMANAGE_VIEW_USE_CURVES) {
-    cm_processor->curve_mapping = BKE_curvemapping_copy(applied_view_settings->curve_mapping);
-    BKE_curvemapping_premultiply(cm_processor->curve_mapping, false);
+    cm_processor.curve_mapping_ = BKE_curvemapping_copy(applied_view_settings->curve_mapping);
+    BKE_curvemapping_premultiply(cm_processor.curve_mapping_, false);
   }
 
   return cm_processor;
 }
 
-ColormanageProcessor *IMB_colormanagement_colorspace_processor_new(const char *from_colorspace,
-                                                                   const char *to_colorspace)
+std::optional<ColormanageProcessor> ColormanageProcessor::display_processor_for_imbuf(
+    const ImBuf *ibuf,
+    const ColorManagedViewSettings *view_settings,
+    const ColorManagedDisplaySettings *display_settings,
+    const ColorManagedDisplaySpace display_space)
 {
-  ColormanageProcessor *cm_processor;
-  ColorSpace *color_space;
-
-  cm_processor = MEM_cnew<ColormanageProcessor>("colormanagement processor");
-
-  color_space = colormanage_colorspace_get_named(to_colorspace);
-  cm_processor->is_data_result = color_space->is_data;
-
-  OCIO_ConstProcessorRcPtr *processor = create_colorspace_transform_processor(from_colorspace,
-                                                                              to_colorspace);
-  if (processor != nullptr) {
-    cm_processor->cpu_processor = OCIO_processorGetCPUProcessor(processor);
+  if (!imb_colormanagement_display_processor_needed(
+          ibuf, view_settings, display_settings, display_space))
+  {
+    return std::nullopt;
   }
-  OCIO_processorRelease(processor);
-
-  return cm_processor;
+  const char *from_colorspace = imbuf_colorspace_name(ibuf, false);
+  return display_processor_new(
+      view_settings, display_settings, display_space, false, from_colorspace);
 }
 
-bool IMB_colormanagement_processor_is_noop(ColormanageProcessor *cm_processor)
+bool ColormanageProcessor::is_data_result() const
 {
-  if (cm_processor->curve_mapping) {
+  return is_data_result_;
+}
+
+bool ColormanageProcessor::is_noop() const
+{
+  if (curve_mapping_) {
     /* Consider processor which has curve mapping as a non no-op.
-     * This is mainly for the simplicity of the check, since the current cases where this function
-     * is used the curve mapping is never assigned. */
+     * This is mainly for the simplicity of the check, since the current cases where this
+     * function is used the curve mapping is never assigned. */
     return false;
   }
 
-  if (!cm_processor->cpu_processor) {
+  const ocio::CPUProcessor *cpu_processor = get_cpu_processor();
+  if (!cpu_processor) {
     /* The CPU processor might have failed to be created, for example when the requested color
      * space does not exist in the configuration, or if there is a missing lookup table, or the
      * configuration is invalid due to other reasons.
      *
-     * The actual processing checks for the cpu_processor not being null pointer, and it if is then
-     * processing does not apply it. However, processing could still apply curve mapping.
+     * The actual processing checks for the cpu_processor not being null pointer, and it if is
+     * then processing does not apply it. However, processing could still apply curve mapping.
      *
-     * Hence a null-pointer here, which happens after the curve mapping check, but before accessing
-     * cpu_processor. */
+     * Hence a null-pointer here, which happens after the curve mapping check, but before
+     * accessing cpu_processor. */
     return true;
   }
 
-  return OCIO_cpuProcessorIsNoOp(cm_processor->cpu_processor);
+  return cpu_processor->is_noop();
 }
 
-void IMB_colormanagement_processor_apply_v4(ColormanageProcessor *cm_processor, float pixel[4])
+void ColormanageProcessor::apply_v4(float pixel[4]) const
 {
-  if (cm_processor->curve_mapping) {
-    BKE_curvemapping_evaluate_premulRGBF(cm_processor->curve_mapping, pixel, pixel);
+  if (curve_mapping_) {
+    BKE_curvemapping_evaluate_premulRGBF(curve_mapping_, pixel, pixel);
   }
 
-  if (cm_processor->cpu_processor) {
-    OCIO_cpuProcessorApplyRGBA(cm_processor->cpu_processor, pixel);
+  const ocio::CPUProcessor *cpu_processor = get_cpu_processor();
+  if (cpu_processor) {
+    cpu_processor->apply_rgba(pixel);
   }
 }
 
-void IMB_colormanagement_processor_apply_v4_predivide(ColormanageProcessor *cm_processor,
-                                                      float pixel[4])
+void ColormanageProcessor::apply_v4_predivide(float pixel[4]) const
 {
-  if (cm_processor->curve_mapping) {
-    BKE_curvemapping_evaluate_premulRGBF(cm_processor->curve_mapping, pixel, pixel);
+  if (curve_mapping_) {
+    BKE_curvemapping_evaluate_premulRGBF(curve_mapping_, pixel, pixel);
   }
 
-  if (cm_processor->cpu_processor) {
-    OCIO_cpuProcessorApplyRGBA_predivide(cm_processor->cpu_processor, pixel);
+  const ocio::CPUProcessor *cpu_processor = get_cpu_processor();
+  if (cpu_processor) {
+    cpu_processor->apply_rgba_predivide(pixel);
   }
 }
 
-void IMB_colormanagement_processor_apply_v3(ColormanageProcessor *cm_processor, float pixel[3])
+void ColormanageProcessor::apply_v3(float pixel[3]) const
 {
-  if (cm_processor->curve_mapping) {
-    BKE_curvemapping_evaluate_premulRGBF(cm_processor->curve_mapping, pixel, pixel);
+  if (curve_mapping_) {
+    BKE_curvemapping_evaluate_premulRGBF(curve_mapping_, pixel, pixel);
   }
 
-  if (cm_processor->cpu_processor) {
-    OCIO_cpuProcessorApplyRGB(cm_processor->cpu_processor, pixel);
+  const ocio::CPUProcessor *cpu_processor = get_cpu_processor();
+  if (cpu_processor) {
+    cpu_processor->apply_rgb(pixel);
   }
 }
 
-void IMB_colormanagement_processor_apply_pixel(ColormanageProcessor *cm_processor,
-                                               float *pixel,
-                                               int channels)
+void ColormanageProcessor::apply_pixel(float *pixel, int channels) const
 {
   if (channels == 4) {
-    IMB_colormanagement_processor_apply_v4_predivide(cm_processor, pixel);
+    apply_v4_predivide(pixel);
   }
   else if (channels == 3) {
-    IMB_colormanagement_processor_apply_v3(cm_processor, pixel);
+    apply_v3(pixel);
   }
   else if (channels == 1) {
-    if (cm_processor->curve_mapping) {
-      curve_mapping_apply_pixel(cm_processor->curve_mapping, pixel, 1);
+    if (curve_mapping_) {
+      curve_mapping_apply_pixel(curve_mapping_, pixel, 1);
     }
   }
   else {
-    BLI_assert(
-        !"Incorrect number of channels passed to IMB_colormanagement_processor_apply_pixel");
+    BLI_assert_msg(
+        false, "Incorrect number of channels passed to IMB_colormanagement_processor_apply_pixel");
   }
 }
 
-void IMB_colormanagement_processor_apply(ColormanageProcessor *cm_processor,
-                                         float *buffer,
-                                         int width,
-                                         int height,
-                                         int channels,
-                                         bool predivide)
+void ColormanageProcessor::apply(
+    float *buffer, int width, int height, int channels, bool predivide) const
 {
   /* apply curve mapping */
-  if (cm_processor->curve_mapping) {
+  if (curve_mapping_) {
     int x, y;
 
     for (y = 0; y < height; y++) {
       for (x = 0; x < width; x++) {
         float *pixel = buffer + channels * (size_t(y) * width + x);
 
-        curve_mapping_apply_pixel(cm_processor->curve_mapping, pixel, channels);
+        curve_mapping_apply_pixel(curve_mapping_, pixel, channels);
       }
     }
   }
 
-  if (cm_processor->cpu_processor && channels >= 3) {
-    OCIO_PackedImageDesc *img;
-
+  const ocio::CPUProcessor *cpu_processor = get_cpu_processor();
+  if (cpu_processor && channels >= 3) {
     /* apply OCIO processor */
-    img = OCIO_createOCIO_PackedImageDesc(buffer,
-                                          width,
-                                          height,
-                                          channels,
-                                          sizeof(float),
-                                          size_t(channels) * sizeof(float),
-                                          size_t(channels) * sizeof(float) * width);
+    const ocio::PackedImage img(buffer,
+                                width,
+                                height,
+                                channels,
+                                ocio::BitDepth::BIT_DEPTH_F32,
+                                sizeof(float),
+                                size_t(channels) * sizeof(float),
+                                size_t(channels) * sizeof(float) * width);
 
     if (predivide) {
-      OCIO_cpuProcessorApply_predivide(cm_processor->cpu_processor, img);
+      cpu_processor->apply_predivide(img);
     }
     else {
-      OCIO_cpuProcessorApply(cm_processor->cpu_processor, img);
+      cpu_processor->apply(img);
     }
-
-    OCIO_PackedImageDescRelease(img);
   }
 }
 
-void IMB_colormanagement_processor_apply_byte(
-    ColormanageProcessor *cm_processor, uchar *buffer, int width, int height, int channels)
+void ColormanageProcessor::apply_byte(uchar *buffer, int width, int height, int channels) const
 {
   /* TODO(sergey): Would be nice to support arbitrary channels configurations,
    * but for now it's not so important.
@@ -4107,61 +3992,15 @@ void IMB_colormanagement_processor_apply_byte(
     for (int x = 0; x < width; x++) {
       size_t offset = channels * (size_t(y) * width + x);
       rgba_uchar_to_float(pixel, buffer + offset);
-      IMB_colormanagement_processor_apply_v4(cm_processor, pixel);
+      apply_v4(pixel);
       rgba_float_to_uchar(buffer + offset, pixel);
     }
   }
 }
 
-void IMB_colormanagement_processor_free(ColormanageProcessor *cm_processor)
-{
-  if (cm_processor->curve_mapping) {
-    BKE_curvemapping_free(cm_processor->curve_mapping);
-  }
-  if (cm_processor->cpu_processor) {
-    OCIO_cpuProcessorRelease(cm_processor->cpu_processor);
-  }
-
-  MEM_freeN(cm_processor);
-}
-
 /* **** OpenGL drawing routines using GLSL for color space transform ***** */
 
-static void curve_mapping_to_ocio_settings(CurveMapping *curve_mapping,
-                                           OCIO_CurveMappingSettings *curve_mapping_settings)
-{
-  int i;
-
-  BKE_curvemapping_init(curve_mapping);
-  BKE_curvemapping_premultiply(curve_mapping, false);
-  BKE_curvemapping_table_RGBA(
-      curve_mapping, &curve_mapping_settings->lut, &curve_mapping_settings->lut_size);
-
-  curve_mapping_settings->use_extend_extrapolate = (curve_mapping->flag &
-                                                    CUMA_EXTEND_EXTRAPOLATE) != 0;
-
-  for (i = 0; i < 4; i++) {
-    CurveMap *cuma = curve_mapping->cm + i;
-    curve_mapping_settings->range[i] = cuma->range;
-    curve_mapping_settings->mintable[i] = cuma->mintable;
-    curve_mapping_settings->ext_in_x[i] = cuma->ext_in[0];
-    curve_mapping_settings->ext_in_y[i] = cuma->ext_in[1];
-    curve_mapping_settings->ext_out_x[i] = cuma->ext_out[0];
-    curve_mapping_settings->ext_out_y[i] = cuma->ext_out[1];
-    curve_mapping_settings->first_x[i] = cuma->table[0].x;
-    curve_mapping_settings->first_y[i] = cuma->table[0].y;
-    curve_mapping_settings->last_x[i] = cuma->table[CM_TABLE].x;
-    curve_mapping_settings->last_y[i] = cuma->table[CM_TABLE].y;
-  }
-
-  copy_v3_v3(curve_mapping_settings->black, curve_mapping->black);
-  copy_v3_v3(curve_mapping_settings->bwmul, curve_mapping->bwmul);
-
-  curve_mapping_settings->cache_id = size_t(curve_mapping) + curve_mapping->changed_timestamp;
-}
-
-static OCIO_CurveMappingSettings *update_glsl_curve_mapping(
-    const ColorManagedViewSettings *view_settings)
+static CurveMapping *update_glsl_curve_mapping(const ColorManagedViewSettings *view_settings)
 {
   /* Using curve mapping? */
   const bool use_curve_mapping = (view_settings->flag & COLORMANAGE_VIEW_USE_CURVES) != 0;
@@ -4170,109 +4009,94 @@ static OCIO_CurveMappingSettings *update_glsl_curve_mapping(
   }
 
   /* Already up to date? */
-  OCIO_CurveMappingSettings *curve_mapping_settings = &global_gpu_state.curve_mapping_settings;
   if (view_settings->curve_mapping->changed_timestamp ==
           global_gpu_state.curve_mapping_timestamp &&
       view_settings->curve_mapping == global_gpu_state.orig_curve_mapping)
   {
-    return curve_mapping_settings;
+    return view_settings->curve_mapping;
   }
 
-  /* Need to update. */
-  CurveMapping *new_curve_mapping = nullptr;
-
-  /* We're using curve mapping's address as a cache ID,
-   * so we need to make sure re-allocation gives new address here.
-   * We do this by allocating new curve mapping before freeing old one. */
-  if (use_curve_mapping) {
-    new_curve_mapping = BKE_curvemapping_copy(view_settings->curve_mapping);
-  }
+  /* We're using curve mapping's address as a cache ID, so we need to make sure re-allocation
+   * gives new address here. We do this by allocating new curve mapping before freeing old one.
+   */
+  CurveMapping *new_curve_mapping = BKE_curvemapping_copy(view_settings->curve_mapping);
 
   if (global_gpu_state.curve_mapping) {
     BKE_curvemapping_free(global_gpu_state.curve_mapping);
-    MEM_freeN(curve_mapping_settings->lut);
     global_gpu_state.curve_mapping = nullptr;
-    curve_mapping_settings->lut = nullptr;
   }
 
   /* Fill in OCIO's curve mapping settings. */
-  if (use_curve_mapping) {
-    curve_mapping_to_ocio_settings(new_curve_mapping, &global_gpu_state.curve_mapping_settings);
+  global_gpu_state.curve_mapping = new_curve_mapping;
+  global_gpu_state.curve_mapping_timestamp = view_settings->curve_mapping->changed_timestamp;
+  global_gpu_state.orig_curve_mapping = view_settings->curve_mapping;
+  global_gpu_state.use_curve_mapping = true;
 
-    global_gpu_state.curve_mapping = new_curve_mapping;
-    global_gpu_state.curve_mapping_timestamp = view_settings->curve_mapping->changed_timestamp;
-    global_gpu_state.orig_curve_mapping = view_settings->curve_mapping;
-    global_gpu_state.use_curve_mapping = true;
-  }
-  else {
-    global_gpu_state.orig_curve_mapping = nullptr;
-    global_gpu_state.use_curve_mapping = false;
-  }
-
-  return curve_mapping_settings;
-}
-
-bool IMB_colormanagement_support_glsl_draw(const ColorManagedViewSettings * /*view_settings*/)
-{
-  return OCIO_supportGPUShader();
+  return global_gpu_state.curve_mapping;
 }
 
 bool IMB_colormanagement_setup_glsl_draw_from_space(
     const ColorManagedViewSettings *view_settings,
     const ColorManagedDisplaySettings *display_settings,
-    ColorSpace *from_colorspace,
+    const ColorSpace *from_colorspace,
     float dither,
     bool predivide,
-    bool do_overlay_merge)
+    bool do_overlay_merge,
+    ColorManagedDisplaySpace display_space,
+    float opacity)
 {
-  ColorManagedViewSettings default_view_settings;
+  ColorManagedViewSettings untonemapped_view_settings;
   const ColorManagedViewSettings *applied_view_settings;
 
   if (view_settings) {
     applied_view_settings = view_settings;
   }
   else {
-    /* If no view settings were specified, use default ones, which will
-     * attempt not to do any extra color correction. */
-    IMB_colormanagement_init_default_view_settings(&default_view_settings, display_settings);
-    applied_view_settings = &default_view_settings;
+    /* If no view settings were specified, use default ones, which will attempt not to do any
+     * extra color correction. */
+    IMB_colormanagement_init_untonemapped_view_settings(&untonemapped_view_settings,
+                                                        display_settings);
+    applied_view_settings = &untonemapped_view_settings;
   }
 
-  /* Ensure curve mapping is up to data. */
-  OCIO_CurveMappingSettings *curve_mapping_settings = update_glsl_curve_mapping(
-      applied_view_settings);
+  /* Ensure curve mapping is up to date. */
+  CurveMapping *applied_curve_mapping = update_glsl_curve_mapping(applied_view_settings);
 
   /* GPU shader parameters. */
-  const char *input = from_colorspace ? from_colorspace->name : global_role_scene_linear;
-  const char *view = applied_view_settings->view_transform;
-  const char *display = display_settings->display_device;
   const bool use_look = colormanage_use_look(applied_view_settings->look,
                                              applied_view_settings->view_transform);
-  const char *look = (use_look) ? applied_view_settings->look : "";
   const float exposure = applied_view_settings->exposure;
   const float gamma = applied_view_settings->gamma;
-  const float scale = (exposure == 0.0f) ? 1.0f : powf(2.0f, exposure);
-  const float exponent = (gamma == 1.0f) ? 1.0f : 1.0f / max_ff(FLT_EPSILON, gamma);
-  const bool use_hdr = GPU_hdr_support() &&
-                       (applied_view_settings->flag & COLORMANAGE_VIEW_USE_HDR) != 0;
 
-  OCIO_ConstConfigRcPtr *config = OCIO_getCurrentConfig();
+  /* TODO(@sergey): Use designated initializer. */
+  ocio::GPUDisplayParameters display_parameters;
+  display_parameters.from_colorspace = from_colorspace ? from_colorspace->name().c_str() :
+                                                         global_role_scene_linear;
+  display_parameters.view = applied_view_settings->view_transform;
+  display_parameters.display = display_settings->display_device;
+  display_parameters.look = (use_look) ? applied_view_settings->look : "";
+  display_parameters.curve_mapping = applied_curve_mapping;
+  display_parameters.scale = (exposure == 0.0f) ? 1.0f : powf(2.0f, exposure);
+  display_parameters.exponent = colormanage_exponent(gamma);
+  display_parameters.dither = dither;
+  display_parameters.temperature = applied_view_settings->temperature;
+  display_parameters.tint = applied_view_settings->tint;
+  display_parameters.use_white_balance = (applied_view_settings->flag &
+                                          COLORMANAGE_VIEW_USE_WHITE_BALANCE) != 0;
+  display_parameters.use_predivide = predivide;
+  display_parameters.do_overlay_merge = do_overlay_merge;
+  display_parameters.use_hdr_buffer = GPU_hdr_support();
+  display_parameters.use_hdr_display = IMB_colormanagement_display_is_hdr(
+      display_settings, display_parameters.view.c_str());
+  display_parameters.use_display_emulation = (display_space == DISPLAY_SPACE_DRAW) ?
+                                                 get_display_emulation(*display_settings) :
+                                                 false;
+  display_parameters.use_scope_space = (display_space == DISPLAY_SPACE_SCOPE);
+  display_parameters.opacity = opacity;
 
   /* Bind shader. Internally GPU shaders are created and cached on demand. */
-  global_gpu_state.gpu_shader_bound = OCIO_gpuDisplayShaderBind(config,
-                                                                input,
-                                                                view,
-                                                                display,
-                                                                look,
-                                                                curve_mapping_settings,
-                                                                scale,
-                                                                exponent,
-                                                                dither,
-                                                                predivide,
-                                                                do_overlay_merge,
-                                                                use_hdr);
-
-  OCIO_configRelease(config);
+  global_gpu_state.gpu_shader_bound = g_config()->get_gpu_shader_binder().display_bind(
+      display_parameters);
 
   return global_gpu_state.gpu_shader_bound;
 }
@@ -4287,7 +4111,7 @@ bool IMB_colormanagement_setup_glsl_draw(const ColorManagedViewSettings *view_se
 }
 
 bool IMB_colormanagement_setup_glsl_draw_from_space_ctx(const bContext *C,
-                                                        ColorSpace *from_colorspace,
+                                                        const ColorSpace *from_colorspace,
                                                         float dither,
                                                         bool predivide)
 {
@@ -4305,10 +4129,18 @@ bool IMB_colormanagement_setup_glsl_draw_ctx(const bContext *C, float dither, bo
   return IMB_colormanagement_setup_glsl_draw_from_space_ctx(C, nullptr, dither, predivide);
 }
 
+bool IMB_colormanagement_setup_glsl_draw_to_scene_linear(const char *from_colorspace_name,
+                                                         const bool predivide)
+{
+  global_gpu_state.gpu_shader_bound = g_config()->get_gpu_shader_binder().to_scene_linear_bind(
+      from_colorspace_name, predivide);
+  return global_gpu_state.gpu_shader_bound;
+}
+
 void IMB_colormanagement_finish_glsl_draw()
 {
   if (global_gpu_state.gpu_shader_bound) {
-    OCIO_gpuDisplayShaderUnbind();
+    g_config()->get_gpu_shader_binder().unbind();
     global_gpu_state.gpu_shader_bound = false;
   }
 }
@@ -4320,7 +4152,7 @@ void IMB_colormanagement_finish_glsl_draw()
  * \{ */
 
 /* Calculate color in range 800..12000 using an approximation
- * a/x+bx+c for R and G and ((at + b)t + c)t + d) for B
+ * a/x+bx+c for R and G and ((at + b)t + c)t + d for B
  *
  * The result of this can be negative to support gamut wider than
  * than rec.709, just needs to be clamped. */
@@ -4489,3 +4321,5 @@ void IMB_colormanagement_wavelength_to_rgb_table(float *r_table, const int width
 }
 
 /** \} */
+
+}  // namespace blender

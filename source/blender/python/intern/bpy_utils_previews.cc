@@ -14,23 +14,21 @@
 #include <Python.h>
 #include <structmember.h>
 
-#include "BLI_utildefines.h"
-
 #include "RNA_access.hh"
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
-#include "bpy_rna.h"
-#include "bpy_utils_previews.h"
+#include "bpy_rna.hh"
+#include "bpy_utils_previews.hh"
 
-#include "../generic/py_capi_utils.h"
-
-#include "MEM_guardedalloc.h"
+#include "../generic/py_capi_utils.hh"
 
 #include "IMB_thumbs.hh"
 
 #include "BKE_preview_image.hh"
 
-#define STR_SOURCE_TYPES "'IMAGE', 'MOVIE', 'BLEND', 'FONT'"
+namespace blender {
+
+#define PYDOC_SOURCE_TYPES_LITERAL "Literal['IMAGE', 'MOVIE', 'BLEND', 'FONT', 'OBJECT_IO']"
 
 PyDoc_STRVAR(
     /* Wrap. */
@@ -39,24 +37,28 @@ PyDoc_STRVAR(
     "\n"
     "   Generate a new empty preview.\n"
     "\n"
-    "   :arg name: The name (unique id) identifying the preview.\n"
-    "   :type name: string\n"
+    "   :param name: The name (unique id) identifying the preview.\n"
+    "   :type name: str\n"
     "   :return: The Preview matching given name, or a new empty one.\n"
     "   :rtype: :class:`bpy.types.ImagePreview`\n"
-    /* This is only true when accessed via 'bpy.utils.previews.ImagePreviewCollection.load',
+    /* This is only true when accessed via `bpy.utils.previews.ImagePreviewCollection.load`,
      * however this is the public API, allow this minor difference to the internal version here. */
-    "   :raises KeyError: if ``name`` already exists.");
+    "   :raises KeyError: if ``name`` already exists.\n");
 static PyObject *bpy_utils_previews_new(PyObject * /*self*/, PyObject *args)
 {
   char *name;
   PreviewImage *prv;
 
-  if (!PyArg_ParseTuple(args, "s:new", &name)) {
+  if (!PyArg_ParseTuple(args,
+                        "s" /* `name` */
+                        ":new",
+                        &name))
+  {
     return nullptr;
   }
 
   prv = BKE_previewimg_cached_ensure(name);
-  PointerRNA ptr = RNA_pointer_create(nullptr, &RNA_ImagePreview, prv);
+  PointerRNA ptr = RNA_pointer_create_discrete(nullptr, RNA_ImagePreview, prv);
 
   return pyrna_struct_CreatePyObject(&ptr);
 }
@@ -64,29 +66,30 @@ static PyObject *bpy_utils_previews_new(PyObject * /*self*/, PyObject *args)
 PyDoc_STRVAR(
     /* Wrap. */
     bpy_utils_previews_load_doc,
-    ".. method:: load(name, filepath, filetype, force_reload=False)\n"
+    ".. method:: load(name, filepath, file_type, force_reload=False)\n"
     "\n"
     "   Generate a new preview from given file path.\n"
     "\n"
-    "   :arg name: The name (unique id) identifying the preview.\n"
-    "   :type name: string\n"
-    "   :arg filepath: The file path to generate the preview from.\n"
-    "   :type filepath: string or bytes\n"
-    "   :arg filetype: The type of file, needed to generate the preview in [" STR_SOURCE_TYPES
-    "].\n"
-    "   :type filetype: string\n"
-    "   :arg force_reload: If True, force running thumbnail manager even if preview already "
+    "   :param name: The name (unique id) identifying the preview.\n"
+    "   :type name: str\n"
+    "   :param filepath: The file path to generate the preview from.\n"
+    "   :type filepath: str | bytes\n"
+    "   :param file_type: The type of file, needed to generate the preview.\n"
+    "   :type file_type: " PYDOC_SOURCE_TYPES_LITERAL
+    "\n"
+    "   :param force_reload: If True, force running thumbnail manager even if preview already "
     "exists in cache.\n"
     "   :type force_reload: bool\n"
     "   :return: The Preview matching given name, or a new empty one.\n"
     "   :rtype: :class:`bpy.types.ImagePreview`\n"
     /* This is only true when accessed via 'bpy.utils.previews.ImagePreviewCollection.load',
      * however this is the public API, allow this minor difference to the internal version here. */
-    "   :raises KeyError: if ``name`` already exists.");
+    "   :raises KeyError: if ``name`` already exists.\n");
 static PyObject *bpy_utils_previews_load(PyObject * /*self*/, PyObject *args)
 {
   char *name;
   PyC_UnicodeAsBytesAndSize_Data filepath_data = {nullptr};
+  /* Be sure to keep these in sync with #PYDOC_SOURCE_TYPES_LITERAL. */
   const PyC_StringEnumItems path_type_items[] = {
       {THB_SOURCE_IMAGE, "IMAGE"},
       {THB_SOURCE_MOVIE, "MOVIE"},
@@ -105,7 +108,7 @@ static PyObject *bpy_utils_previews_load(PyObject * /*self*/, PyObject *args)
   if (!PyArg_ParseTuple(args,
                         "s"  /* `name` */
                         "O&" /* `filepath` */
-                        "O&" /* `filetype` */
+                        "O&" /* `file_type` */
                         "|"  /* Optional arguments. */
                         "p"  /* `force_reload` */
                         ":load",
@@ -124,7 +127,7 @@ static PyObject *bpy_utils_previews_load(PyObject * /*self*/, PyObject *args)
 
   Py_XDECREF(filepath_data.value_coerce);
 
-  PointerRNA ptr = RNA_pointer_create(nullptr, &RNA_ImagePreview, prv);
+  PointerRNA ptr = RNA_pointer_create_discrete(nullptr, RNA_ImagePreview, prv);
   return pyrna_struct_CreatePyObject(&ptr);
 }
 
@@ -136,13 +139,17 @@ PyDoc_STRVAR(
     "   Release (free) a previously created preview.\n"
     "\n"
     "\n"
-    "   :arg name: The name (unique id) identifying the preview.\n"
-    "   :type name: string\n");
+    "   :param name: The name (unique id) identifying the preview.\n"
+    "   :type name: str\n");
 static PyObject *bpy_utils_previews_release(PyObject * /*self*/, PyObject *args)
 {
   char *name;
 
-  if (!PyArg_ParseTuple(args, "s:release", &name)) {
+  if (!PyArg_ParseTuple(args,
+                        "s" /* `name` */
+                        ":release",
+                        &name))
+  {
     return nullptr;
   }
 
@@ -151,22 +158,46 @@ static PyObject *bpy_utils_previews_release(PyObject * /*self*/, PyObject *args)
   Py_RETURN_NONE;
 }
 
+#ifdef __GNUC__
+#  ifdef __clang__
+#    pragma clang diagnostic push
+#    pragma clang diagnostic ignored "-Wcast-function-type"
+#  else
+#    pragma GCC diagnostic push
+#    pragma GCC diagnostic ignored "-Wcast-function-type"
+#  endif
+#endif
+
 static PyMethodDef bpy_utils_previews_methods[] = {
     /* Can't use METH_KEYWORDS alone, see http://bugs.python.org/issue11587 */
-    {"new", (PyCFunction)bpy_utils_previews_new, METH_VARARGS, bpy_utils_previews_new_doc},
-    {"load", (PyCFunction)bpy_utils_previews_load, METH_VARARGS, bpy_utils_previews_load_doc},
+    {"new",
+     static_cast<PyCFunction>(bpy_utils_previews_new),
+     METH_VARARGS,
+     bpy_utils_previews_new_doc},
+    {"load",
+     static_cast<PyCFunction>(bpy_utils_previews_load),
+     METH_VARARGS,
+     bpy_utils_previews_load_doc},
     {"release",
-     (PyCFunction)bpy_utils_previews_release,
+     static_cast<PyCFunction>(bpy_utils_previews_release),
      METH_VARARGS,
      bpy_utils_previews_release_doc},
     {nullptr, nullptr, 0, nullptr},
 };
 
+#ifdef __GNUC__
+#  ifdef __clang__
+#    pragma clang diagnostic pop
+#  else
+#    pragma GCC diagnostic pop
+#  endif
+#endif
+
 PyDoc_STRVAR(
     /* Wrap. */
     bpy_utils_previews_doc,
     "This object contains basic static methods to handle cached (non-ID) previews in Blender\n"
-    "(low-level API, not exposed to final users).");
+    "(low-level API, not exposed to final users).\n");
 static PyModuleDef bpy_utils_previews_module = {
     /*m_base*/ PyModuleDef_HEAD_INIT,
     /*m_name*/ "bpy._utils_previews",
@@ -187,3 +218,5 @@ PyObject *BPY_utils_previews_module()
 
   return submodule;
 }
+
+}  // namespace blender

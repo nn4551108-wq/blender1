@@ -6,71 +6,90 @@
  * NVIDIA Corporation. All rights reserved. */
 
 #include "usd_reader_mesh.hh"
-#include "usd_hash_types.hh"
+#include "usd.hh"
+#include "usd_attribute_utils.hh"
+#include "usd_mesh_utils.hh"
 #include "usd_reader_material.hh"
 #include "usd_skel_convert.hh"
 
+#include "BKE_attribute.h"
 #include "BKE_attribute.hh"
-#include "BKE_customdata.hh"
 #include "BKE_geometry_set.hh"
 #include "BKE_main.hh"
-#include "BKE_material.h"
+#include "BKE_material.hh"
 #include "BKE_mesh.hh"
 #include "BKE_object.hh"
 #include "BKE_report.hh"
+#include "BKE_subdiv.hh"
 
-#include "BLI_color.hh"
+#include "BLI_array.hh"
 #include "BLI_map.hh"
 #include "BLI_math_vector_types.hh"
+#include "BLI_ordered_edge.hh"
+#include "BLI_set.hh"
 #include "BLI_span.hh"
+#include "BLI_vector_set.hh"
 
-#include "DNA_customdata_types.h"
+#include "BLT_translation.hh"
+
 #include "DNA_material_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
-#include "DNA_windowmanager_types.h"
 
-#include "MEM_guardedalloc.h"
+#include "IO_validate.hh"
 
 #include <pxr/base/gf/matrix4f.h>
 #include <pxr/base/vt/array.h>
 #include <pxr/base/vt/types.h>
-#include <pxr/base/vt/value.h>
 #include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usdGeom/primvarsAPI.h>
 #include <pxr/usd/usdGeom/subset.h>
 #include <pxr/usd/usdShade/materialBindingAPI.h>
+#include <pxr/usd/usdShade/tokens.h>
 #include <pxr/usd/usdSkel/bindingAPI.h>
 
+#include <algorithm>
+
 #include "CLG_log.h"
+
+namespace blender {
+
 static CLG_LogRef LOG = {"io.usd"};
 
 namespace usdtokens {
 /* Materials */
 static const pxr::TfToken st("st", pxr::TfToken::Immortal);
-static const pxr::TfToken UVMap("UVMap", pxr::TfToken::Immortal);
-static const pxr::TfToken Cd("Cd", pxr::TfToken::Immortal);
-static const pxr::TfToken displayColor("displayColor", pxr::TfToken::Immortal);
 static const pxr::TfToken normalsPrimvar("normals", pxr::TfToken::Immortal);
 }  // namespace usdtokens
 
+namespace io::usd {
+
 namespace utils {
 
-static pxr::UsdShadeMaterial compute_bound_material(const pxr::UsdPrim &prim)
+static pxr::UsdShadeMaterial compute_bound_material(const pxr::UsdPrim &prim,
+                                                    MtlPurpose mtl_purpose)
 {
-  pxr::UsdShadeMaterialBindingAPI api = pxr::UsdShadeMaterialBindingAPI(prim);
+  const pxr::UsdShadeMaterialBindingAPI api = pxr::UsdShadeMaterialBindingAPI(prim);
 
-  /* Compute generically bound ('allPurpose') materials. */
-  pxr::UsdShadeMaterial mtl = api.ComputeBoundMaterial();
+  /* See the following documentation for material resolution behavior:
+   * https://openusd.org/release/api/class_usd_shade_material_binding_a_p_i.html#UsdShadeMaterialBindingAPI_MaterialResolution
+   */
 
-  /* If no generic material could be resolved, also check for 'preview' and
-   * 'full' purpose materials as fallbacks. */
-  if (!mtl) {
-    mtl = api.ComputeBoundMaterial(pxr::UsdShadeTokens->preview);
-  }
-
-  if (!mtl) {
-    mtl = api.ComputeBoundMaterial(pxr::UsdShadeTokens->full);
+  pxr::UsdShadeMaterial mtl;
+  switch (mtl_purpose) {
+    case MtlPurpose::Full:
+      mtl = api.ComputeBoundMaterial(pxr::UsdShadeTokens->full);
+      if (!mtl) {
+        /* Add an additional Blender-specific fallback to help with oddly authored USD files. */
+        mtl = api.ComputeBoundMaterial(pxr::UsdShadeTokens->preview);
+      }
+      break;
+    case MtlPurpose::Preview:
+      mtl = api.ComputeBoundMaterial(pxr::UsdShadeTokens->preview);
+      break;
+    case MtlPurpose::All:
+      mtl = api.ComputeBoundMaterial(pxr::UsdShadeTokens->allPurpose);
+      break;
   }
 
   return mtl;
@@ -78,11 +97,10 @@ static pxr::UsdShadeMaterial compute_bound_material(const pxr::UsdPrim &prim)
 
 static void assign_materials(Main *bmain,
                              Object *ob,
-                             const blender::Map<pxr::SdfPath, int> &mat_index_map,
-                             const blender::io::usd::USDImportParams &params,
+                             const Map<pxr::SdfPath, int> &mat_index_map,
+                             const USDImportParams &params,
                              pxr::UsdStageRefPtr stage,
-                             blender::Map<std::string, Material *> &mat_name_to_mat,
-                             blender::Map<std::string, std::string> &usd_path_to_mat_name)
+                             const ImportSettings &settings)
 {
   if (!(stage && bmain && ob)) {
     return;
@@ -92,11 +110,11 @@ static void assign_materials(Main *bmain,
     return;
   }
 
-  blender::io::usd::USDMaterialReader mat_reader(params, bmain);
+  USDMaterialReader mat_reader(params, *bmain);
 
   for (const auto item : mat_index_map.items()) {
-    Material *assigned_mat = blender::io::usd::find_existing_material(
-        item.key, params, mat_name_to_mat, usd_path_to_mat_name);
+    Material *assigned_mat = find_existing_material(
+        item.key, params, settings.mat_name_to_mat, settings.usd_path_to_mat);
     if (!assigned_mat) {
       /* Blender material doesn't exist, so create it now. */
 
@@ -110,8 +128,11 @@ static void assign_materials(Main *bmain,
         continue;
       }
 
-      /* Add the Blender material. */
-      assigned_mat = mat_reader.add_material(usd_mat);
+      const bool have_import_hook = settings.mat_import_hook_sources.contains(item.key);
+
+      /* Add the Blender material. If we have an import hook which can handle this material
+       * we don't import USD Preview Surface shaders. */
+      assigned_mat = mat_reader.add_material(usd_mat, !have_import_hook);
 
       if (!assigned_mat) {
         CLOG_WARN(&LOG,
@@ -120,13 +141,17 @@ static void assign_materials(Main *bmain,
         continue;
       }
 
-      const std::string mat_name = pxr::TfMakeValidIdentifier(assigned_mat->id.name + 2);
-      mat_name_to_mat.lookup_or_add_default(mat_name) = assigned_mat;
+      settings.mat_name_to_mat.add_new(assigned_mat->id.name + 2, assigned_mat);
 
-      if (params.mtl_name_collision_mode == blender::io::usd::USD_MTL_NAME_COLLISION_MAKE_UNIQUE) {
-        /* Record the name of the Blender material we created for the USD material
-         * with the given path. */
-        usd_path_to_mat_name.lookup_or_add_default(item.key.GetAsString()) = mat_name;
+      if (params.mtl_name_collision_mode == MtlNameCollisionMode::MakeUnique) {
+        /* Record the Blender material we created for the USD material with the given path. */
+        settings.usd_path_to_mat.add_new(item.key, assigned_mat);
+      }
+
+      if (have_import_hook) {
+        /* Defer invoking the hook to convert the material till we can do so from
+         * the main thread. */
+        settings.usd_path_to_mat_for_hook.add_new(item.key, assigned_mat);
       }
     }
 
@@ -145,109 +170,46 @@ static void assign_materials(Main *bmain,
 
 }  // namespace utils
 
-namespace blender::io::usd {
-
-USDMeshReader::USDMeshReader(const pxr::UsdPrim &prim,
-                             const USDImportParams &import_params,
-                             const ImportSettings &settings)
-    : USDGeomReader(prim, import_params, settings),
-      mesh_prim_(prim),
-      is_left_handed_(false),
-      is_time_varying_(false),
-      is_initial_load_(false)
+USDMeshReadData::USDMeshReadData(const pxr::UsdGeomMesh &mesh_prim, const pxr::UsdTimeCode time)
 {
-}
+  mesh_prim.GetPointsAttr().Get(&positions_, time);
+  mesh_prim.GetFaceVertexIndicesAttr().Get(&face_indices_, time);
+  mesh_prim.GetFaceVertexCountsAttr().Get(&face_counts_, time);
 
-static std::optional<eCustomDataType> convert_usd_type_to_blender(
-    const pxr::SdfValueTypeName usd_type, ReportList *reports)
-{
-  static const blender::Map<pxr::SdfValueTypeName, eCustomDataType> type_map = []() {
-    blender::Map<pxr::SdfValueTypeName, eCustomDataType> map;
-    map.add_new(pxr::SdfValueTypeNames->FloatArray, CD_PROP_FLOAT);
-    map.add_new(pxr::SdfValueTypeNames->Double, CD_PROP_FLOAT);
-    map.add_new(pxr::SdfValueTypeNames->IntArray, CD_PROP_INT32);
-    map.add_new(pxr::SdfValueTypeNames->Float2Array, CD_PROP_FLOAT2);
-    map.add_new(pxr::SdfValueTypeNames->TexCoord2dArray, CD_PROP_FLOAT2);
-    map.add_new(pxr::SdfValueTypeNames->TexCoord2fArray, CD_PROP_FLOAT2);
-    map.add_new(pxr::SdfValueTypeNames->TexCoord2hArray, CD_PROP_FLOAT2);
-    map.add_new(pxr::SdfValueTypeNames->TexCoord3dArray, CD_PROP_FLOAT2);
-    map.add_new(pxr::SdfValueTypeNames->TexCoord3fArray, CD_PROP_FLOAT2);
-    map.add_new(pxr::SdfValueTypeNames->TexCoord3hArray, CD_PROP_FLOAT2);
-    map.add_new(pxr::SdfValueTypeNames->Float3Array, CD_PROP_FLOAT3);
-    map.add_new(pxr::SdfValueTypeNames->Point3fArray, CD_PROP_FLOAT3);
-    map.add_new(pxr::SdfValueTypeNames->Point3dArray, CD_PROP_FLOAT3);
-    map.add_new(pxr::SdfValueTypeNames->Point3hArray, CD_PROP_FLOAT3);
-    map.add_new(pxr::SdfValueTypeNames->Normal3fArray, CD_PROP_FLOAT3);
-    map.add_new(pxr::SdfValueTypeNames->Normal3dArray, CD_PROP_FLOAT3);
-    map.add_new(pxr::SdfValueTypeNames->Normal3hArray, CD_PROP_FLOAT3);
-    map.add_new(pxr::SdfValueTypeNames->Vector3fArray, CD_PROP_FLOAT3);
-    map.add_new(pxr::SdfValueTypeNames->Vector3hArray, CD_PROP_FLOAT3);
-    map.add_new(pxr::SdfValueTypeNames->Vector3dArray, CD_PROP_FLOAT3);
-    map.add_new(pxr::SdfValueTypeNames->Color3fArray, CD_PROP_COLOR);
-    map.add_new(pxr::SdfValueTypeNames->Color3hArray, CD_PROP_COLOR);
-    map.add_new(pxr::SdfValueTypeNames->Color3dArray, CD_PROP_COLOR);
-    map.add_new(pxr::SdfValueTypeNames->StringArray, CD_PROP_STRING);
-    map.add_new(pxr::SdfValueTypeNames->BoolArray, CD_PROP_BOOL);
-    map.add_new(pxr::SdfValueTypeNames->QuatfArray, CD_PROP_QUATERNION);
-    map.add_new(pxr::SdfValueTypeNames->QuatdArray, CD_PROP_QUATERNION);
-    map.add_new(pxr::SdfValueTypeNames->QuathArray, CD_PROP_QUATERNION);
-    return map;
-  }();
-
-  const eCustomDataType *value = type_map.lookup_ptr(usd_type);
-  if (value == nullptr) {
-    BKE_reportf(reports,
-                RPT_WARNING,
-                "Unsupported type %s for mesh data",
-                usd_type.GetAsToken().GetText());
-    return std::nullopt;
+  /* If 'normals' and 'primvars:normals' are both specified, the latter has precedence. */
+  const pxr::UsdGeomPrimvarsAPI primvarsAPI(mesh_prim);
+  const pxr::UsdGeomPrimvar primvar = primvarsAPI.GetPrimvar(usdtokens::normalsPrimvar);
+  if (primvar.HasValue()) {
+    primvar.ComputeFlattened(&normals_, time);
+    normal_interpolation = primvar.GetInterpolation();
+  }
+  else {
+    mesh_prim.GetNormalsAttr().Get(&normals_, time);
+    normal_interpolation = mesh_prim.GetNormalsInterpolation();
   }
 
-  return *value;
-}
-
-static const std::optional<bke::AttrDomain> convert_usd_varying_to_blender(
-    const pxr::TfToken usd_domain, ReportList *reports)
-{
-  static const blender::Map<pxr::TfToken, bke::AttrDomain> domain_map = []() {
-    blender::Map<pxr::TfToken, bke::AttrDomain> map;
-    map.add_new(pxr::UsdGeomTokens->faceVarying, bke::AttrDomain::Corner);
-    map.add_new(pxr::UsdGeomTokens->vertex, bke::AttrDomain::Point);
-    map.add_new(pxr::UsdGeomTokens->varying, bke::AttrDomain::Point);
-    map.add_new(pxr::UsdGeomTokens->face, bke::AttrDomain::Face);
-    /* As there's no "constant" type in Blender, for now we're
-     * translating into a point Attribute. */
-    map.add_new(pxr::UsdGeomTokens->constant, bke::AttrDomain::Point);
-    map.add_new(pxr::UsdGeomTokens->uniform, bke::AttrDomain::Face);
-    /* Notice: Edge types are not supported! */
-    return map;
-  }();
-
-  const bke::AttrDomain *value = domain_map.lookup_ptr(usd_domain);
-
-  if (value == nullptr) {
-    BKE_reportf(
-        reports, RPT_WARNING, "Unsupported domain for mesh data type %s", usd_domain.GetText());
-    return std::nullopt;
+  /* Drop dangling face_indices when there are no faces. */
+  if (face_counts_.empty()) {
+    face_indices_.clear();
   }
 
-  return *value;
+  mesh_prim.GetOrientationAttr().Get(&orientation, time);
 }
 
-void USDMeshReader::create_object(Main *bmain, const double /*motionSampleTime*/)
+void USDMeshReader::create_object(Main *bmain)
 {
   Mesh *mesh = BKE_mesh_add(bmain, name_.c_str());
 
   object_ = BKE_object_add_only_object(bmain, OB_MESH, name_.c_str());
-  object_->data = mesh;
+  object_->data = id_cast<ID *>(mesh);
 }
 
-void USDMeshReader::read_object_data(Main *bmain, const double motionSampleTime)
+void USDMeshReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
 {
-  Mesh *mesh = (Mesh *)object_->data;
+  Mesh *mesh = id_cast<Mesh *>(object_->data);
 
   is_initial_load_ = true;
-  const USDMeshReadParams params = create_mesh_read_params(motionSampleTime,
+  const USDMeshReadParams params = create_mesh_read_params(time.GetValue(),
                                                            import_params_.mesh_read_flag);
 
   Mesh *read_mesh = this->read_mesh(mesh, params, nullptr);
@@ -257,22 +219,42 @@ void USDMeshReader::read_object_data(Main *bmain, const double motionSampleTime)
     BKE_mesh_nomain_to_mesh(read_mesh, mesh, object_);
   }
 
-  readFaceSetsSample(bmain, mesh, motionSampleTime);
+  readFaceSetsSample(bmain, mesh, time);
 
-  if (mesh_prim_.GetPointsAttr().ValueMightBeTimeVarying()) {
+  if (mesh_prim_.GetPointsAttr().ValueMightBeTimeVarying() ||
+      mesh_prim_.GetNormalsAttr().ValueMightBeTimeVarying() ||
+      mesh_prim_.GetVelocitiesAttr().ValueMightBeTimeVarying() ||
+      mesh_prim_.GetCreaseSharpnessesAttr().ValueMightBeTimeVarying() ||
+      mesh_prim_.GetCreaseLengthsAttr().ValueMightBeTimeVarying() ||
+      mesh_prim_.GetCreaseIndicesAttr().ValueMightBeTimeVarying() ||
+      mesh_prim_.GetCornerSharpnessesAttr().ValueMightBeTimeVarying() ||
+      mesh_prim_.GetCornerIndicesAttr().ValueMightBeTimeVarying())
+  {
     is_time_varying_ = true;
+  }
+
+  /* Make one final check against the special primvars:normals in case that was set. */
+  if (!is_time_varying_) {
+    const pxr::UsdGeomPrimvarsAPI primvarsAPI(mesh_prim_);
+    const pxr::UsdGeomPrimvar primvar = primvarsAPI.GetPrimvar(usdtokens::normalsPrimvar);
+    if (primvar.HasValue() && primvar.ValueMightBeTimeVarying()) {
+      is_time_varying_ = true;
+    }
   }
 
   if (is_time_varying_) {
     add_cache_modifier();
   }
 
-  if (import_params_.import_subdiv) {
+  if (import_params_.import_subdivision) {
     pxr::TfToken subdivScheme;
-    mesh_prim_.GetSubdivisionSchemeAttr().Get(&subdivScheme, motionSampleTime);
+    mesh_prim_.GetSubdivisionSchemeAttr().Get(&subdivScheme, time);
 
-    if (subdivScheme == pxr::UsdGeomTokens->catmullClark) {
-      add_subdiv_modifier();
+    const bool is_simple = subdivScheme == pxr::UsdGeomTokens->bilinear;
+    const bool is_catmullClark = subdivScheme == pxr::UsdGeomTokens->catmullClark;
+    if (is_catmullClark || is_simple) {
+      add_subdiv_modifier(is_simple);
+      read_subdiv();
     }
   }
 
@@ -281,231 +263,114 @@ void USDMeshReader::read_object_data(Main *bmain, const double motionSampleTime)
   }
 
   if (import_params_.import_skeletons) {
-    import_mesh_skel_bindings(bmain, object_, prim_, reports());
+    import_mesh_skel_bindings(object_, prim_, reports());
   }
 
-  USDXformReader::read_object_data(bmain, motionSampleTime);
-}  // namespace blender::io::usd
-
-bool USDMeshReader::valid() const
-{
-  return bool(mesh_prim_);
+  USDXformReader::read_object_data(bmain, time);
 }
 
-bool USDMeshReader::topology_changed(const Mesh *existing_mesh, const double motionSampleTime)
+bool USDMeshReader::topology_changed(const Mesh *existing_mesh, const pxr::UsdTimeCode time)
 {
-  /* TODO(makowalski): Is it the best strategy to cache the mesh
-   * geometry in this function?  This needs to be revisited. */
-
-  mesh_prim_.GetFaceVertexIndicesAttr().Get(&face_indices_, motionSampleTime);
-  mesh_prim_.GetFaceVertexCountsAttr().Get(&face_counts_, motionSampleTime);
-  mesh_prim_.GetPointsAttr().Get(&positions_, motionSampleTime);
-
-  pxr::UsdGeomPrimvarsAPI primvarsAPI(mesh_prim_);
-
-  /* TODO(makowalski): Reading normals probably doesn't belong in this function,
-   * as this is not required to determine if the topology has changed. */
-
-  /* If 'normals' and 'primvars:normals' are both specified, the latter has precedence. */
-  pxr::UsdGeomPrimvar primvar = primvarsAPI.GetPrimvar(usdtokens::normalsPrimvar);
-  if (primvar.HasValue()) {
-    primvar.ComputeFlattened(&normals_, motionSampleTime);
-    normal_interpolation_ = primvar.GetInterpolation();
-  }
-  else {
-    mesh_prim_.GetNormalsAttr().Get(&normals_, motionSampleTime);
-    normal_interpolation_ = mesh_prim_.GetNormalsInterpolation();
-  }
-
-  return positions_.size() != existing_mesh->verts_num ||
-         face_counts_.size() != existing_mesh->faces_num ||
-         face_indices_.size() != existing_mesh->corners_num;
+  USDMeshReadData usd_data(mesh_prim_, time);
+  return topology_changed(existing_mesh, usd_data);
 }
 
-void USDMeshReader::read_mpolys(Mesh *mesh)
+bool USDMeshReader::topology_changed(const Mesh *existing_mesh,
+                                     const USDMeshReadData &usd_data) const
+{
+  return usd_data.positions().size() != existing_mesh->verts_num ||
+         usd_data.face_counts().size() != existing_mesh->faces_num ||
+         usd_data.face_indices().size() != existing_mesh->corners_num;
+}
+bool USDMeshReader::read_faces(Mesh *mesh, const USDMeshReadData &usd_data) const
 {
   MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
   MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
 
-  int loop_index = 0;
+  int64_t loop_index = 0;
+  bool all_faces_ok = true;
 
-  for (int i = 0; i < face_counts_.size(); i++) {
-    const int face_size = face_counts_[i];
+  const Span<int> face_counts = usd_data.face_counts();
+  const Span<int> face_indices = usd_data.face_indices();
+  const int64_t corners_num = face_indices.size();
+  for (const int64_t i : face_counts.index_range()) {
+    int face_size = face_counts[i];
 
-    face_offsets[i] = loop_index;
+    face_offsets[i] = int(loop_index);
+
+    if (face_size < 3 || face_size > corners_num - loop_index) {
+      face_size = 0;
+      all_faces_ok = false;
+    }
 
     /* Polygons are always assumed to be smooth-shaded. If the mesh should be flat-shaded,
      * this is encoded in custom loop normals. */
 
     if (is_left_handed_) {
-      int loop_end_index = loop_index + (face_size - 1);
-      for (int f = 0; f < face_size; ++f, ++loop_index) {
-        corner_verts[loop_index] = face_indices_[loop_end_index - f];
+      int64_t loop_end_index = loop_index + (face_size - 1);
+      for (int64_t f = 0; f < face_size; ++f, ++loop_index) {
+        int vidx = face_indices[loop_end_index - f];
+        if (!validate::index_in_range(vidx, mesh->verts_num)) {
+          vidx = 0;
+          all_faces_ok = false;
+        }
+        corner_verts[loop_index] = vidx;
       }
     }
     else {
-      for (int f = 0; f < face_size; ++f, ++loop_index) {
-        corner_verts[loop_index] = face_indices_[loop_index];
+      for (int64_t f = 0; f < face_size; ++f, ++loop_index) {
+        int vidx = face_indices[loop_index];
+        if (!validate::index_in_range(vidx, mesh->verts_num)) {
+          vidx = 0;
+          all_faces_ok = false;
+        }
+        corner_verts[loop_index] = vidx;
       }
     }
+  }
+
+  /* Check for faces with duplicate vertex indices. These will require a mesh validate to fix. */
+  IndexMaskMemory memory;
+  const IndexMask bad_faces = bke::mesh_find_faces_duplicate_verts(*mesh, memory);
+  if (!bad_faces.is_empty()) {
+    all_faces_ok = false;
+  }
+
+  /* If we detect bad faces it would be unsafe to continue beyond this point without first
+   * performing a destructive validate. Any operation requiring mesh connectivity information can
+   * assert or crash if the problem isn't addressed. Performing the check here, before most of the
+   * data has been loaded, unfortunately means any remaining data will be lost. */
+  if (!all_faces_ok) {
+    if (is_initial_load_) {
+      const char *message = N_(
+          "Invalid face data detected for mesh '%s'. Automatic correction will be used, but some "
+          "data will most likely be lost");
+      const std::string prim_path = this->prim_path().GetAsString();
+      BKE_reportf(this->reports(), RPT_WARNING, message, prim_path.c_str());
+      CLOG_WARN(&LOG, message, prim_path.c_str());
+    }
+    bke::mesh_validate(*mesh, false);
   }
 
   bke::mesh_calc_edges(*mesh, false, false);
-}
 
-template<typename T>
-pxr::VtArray<T> get_prim_attribute_array(const pxr::UsdGeomPrimvar &primvar,
-                                         const double motionSampleTime,
-                                         ReportList *reports)
-{
-  pxr::VtArray<T> array;
+  /* It's possible that the number of faces, indices, and verts remain the same but the topology
+   * itself is different. Until finer-grained topology detection can be implemented, always tag the
+   * mesh as needing updated topology mappings. Without this, a time varying mesh could trigger
+   * undefined behavior. */
+  mesh->tag_topology_changed();
 
-  pxr::VtValue primvar_val;
-
-  if (!primvar.ComputeFlattened(&primvar_val, motionSampleTime)) {
-    BKE_reportf(reports,
-                RPT_WARNING,
-                "Unable to get array values for primvar %s",
-                primvar.GetName().GetText());
-    return array;
-  }
-
-  if (!primvar_val.CanCast<pxr::VtArray<T>>()) {
-    BKE_reportf(reports,
-                RPT_WARNING,
-                "USD Import: can't cast attribute '%s' to array",
-                primvar.GetName().GetText());
-    return array;
-  }
-
-  array = primvar_val.Cast<pxr::VtArray<T>>().template UncheckedGet<pxr::VtArray<T>>();
-  return array;
-}
-
-void USDMeshReader::read_color_data_primvar(Mesh *mesh,
-                                            const pxr::UsdGeomPrimvar &primvar,
-                                            const double motionSampleTime)
-{
-  if (!(mesh && primvar && primvar.HasValue())) {
-    return;
-  }
-
-  pxr::VtArray<pxr::GfVec3f> usd_colors = get_prim_attribute_array<pxr::GfVec3f>(
-      primvar, motionSampleTime, reports());
-
-  if (usd_colors.empty()) {
-    return;
-  }
-
-  pxr::TfToken interp = primvar.GetInterpolation();
-
-  if ((interp == pxr::UsdGeomTokens->faceVarying && usd_colors.size() != mesh->corners_num) ||
-      (interp == pxr::UsdGeomTokens->varying && usd_colors.size() != mesh->verts_num) ||
-      (interp == pxr::UsdGeomTokens->vertex && usd_colors.size() != mesh->verts_num) ||
-      (interp == pxr::UsdGeomTokens->constant && usd_colors.size() != 1) ||
-      (interp == pxr::UsdGeomTokens->uniform && usd_colors.size() != mesh->faces_num))
-  {
-    BKE_reportf(
-        reports(),
-        RPT_WARNING,
-        "USD Import: color attribute value '%s' count inconsistent with interpolation type",
-        primvar.GetName().GetText());
-    return;
-  }
-
-  const StringRef primvar_name(primvar.GetBaseName().GetString());
-  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-
-  bke::AttrDomain color_domain = bke::AttrDomain::Point;
-
-  if (ELEM(interp, pxr::UsdGeomTokens->faceVarying, pxr::UsdGeomTokens->uniform)) {
-    color_domain = bke::AttrDomain::Corner;
-  }
-
-  bke::SpanAttributeWriter<ColorGeometry4f> color_data;
-  color_data = attributes.lookup_or_add_for_write_only_span<ColorGeometry4f>(primvar_name,
-                                                                             color_domain);
-  if (!color_data) {
-    BKE_reportf(reports(),
-                RPT_WARNING,
-                "USD Import: couldn't add color attribute '%s'",
-                primvar.GetBaseName().GetText());
-    return;
-  }
-
-  if (ELEM(interp, pxr::UsdGeomTokens->constant)) {
-    /* For situations where there's only a single item, flood fill the object. */
-    color_data.span.fill(
-        ColorGeometry4f(usd_colors[0][0], usd_colors[0][1], usd_colors[0][2], 1.0f));
-  }
-  /* Check for situations that allow for a straight-forward copy by index. */
-  else if (interp == pxr::UsdGeomTokens->vertex || interp == pxr::UsdGeomTokens->varying ||
-           (interp == pxr::UsdGeomTokens->faceVarying && !is_left_handed_))
-  {
-    for (int i = 0; i < usd_colors.size(); i++) {
-      ColorGeometry4f color = ColorGeometry4f(
-          usd_colors[i][0], usd_colors[i][1], usd_colors[i][2], 1.0f);
-      color_data.span[i] = color;
-    }
-  }
-  else {
-    /* Catch all for the remaining cases. */
-
-    /* Special case: we will expand uniform color into corner color.
-     * Uniforms in USD come through as single colors, face-varying. Since Blender does not
-     * support this particular combination for paintable color attributes, we convert the type
-     * here to make sure that the user gets the same visual result.
-     */
-    const OffsetIndices faces = mesh->faces();
-    const Span<int> corner_verts = mesh->corner_verts();
-    for (const int i : faces.index_range()) {
-      const IndexRange face = faces[i];
-      for (int j = 0; j < face.size(); ++j) {
-        int loop_index = face[j];
-
-        /* Default for constant interpolation. */
-        int usd_index = 0;
-
-        if (interp == pxr::UsdGeomTokens->vertex) {
-          usd_index = corner_verts[loop_index];
-        }
-        else if (interp == pxr::UsdGeomTokens->faceVarying) {
-          usd_index = face.start();
-          if (is_left_handed_) {
-            usd_index += face.size() - 1 - j;
-          }
-          else {
-            usd_index += j;
-          }
-        }
-        else if (interp == pxr::UsdGeomTokens->uniform) {
-          /* Uniform varying uses the face index. */
-          usd_index = i;
-        }
-
-        if (usd_index >= usd_colors.size()) {
-          continue;
-        }
-
-        ColorGeometry4f color = ColorGeometry4f(
-            usd_colors[usd_index][0], usd_colors[usd_index][1], usd_colors[usd_index][2], 1.0f);
-        color_data.span[loop_index] = color;
-      }
-    }
-  }
-
-  color_data.finish();
+  return all_faces_ok;
 }
 
 void USDMeshReader::read_uv_data_primvar(Mesh *mesh,
                                          const pxr::UsdGeomPrimvar &primvar,
-                                         const double motionSampleTime)
+                                         const pxr::UsdTimeCode time)
 {
-  const StringRef primvar_name(primvar.StripPrimvarsName(primvar.GetName()).GetString());
+  const StringRef primvar_name(
+      pxr::UsdGeomPrimvar::StripPrimvarsName(primvar.GetName()).GetString());
 
-  pxr::VtArray<pxr::GfVec2f> usd_uvs = get_prim_attribute_array<pxr::GfVec2f>(
-      primvar, motionSampleTime, reports());
-
+  const pxr::VtVec2fArray usd_uvs = get_primvar_array<pxr::GfVec2f>(primvar, time);
   if (usd_uvs.empty()) {
     return;
   }
@@ -547,12 +412,15 @@ void USDMeshReader::read_uv_data_primvar(Mesh *mesh,
         const IndexRange face = faces[i];
         for (int j : face.index_range()) {
           const int rev_index = face.last(j);
-          uv_data.span[face.start() + j] = float2(usd_uvs[rev_index][0], usd_uvs[rev_index][1]);
+          uv_data.span[face.start() + j] = validate::index_in_range(rev_index, usd_uvs.size()) ?
+                                               float2(usd_uvs[rev_index][0],
+                                                      usd_uvs[rev_index][1]) :
+                                               float2(0.0f);
         }
       }
     }
     else {
-      for (int i = 0; i < uv_data.span.size(); ++i) {
+      for (const int64_t i : uv_data.span.index_range()) {
         uv_data.span[i] = float2(usd_uvs[i][0], usd_uvs[i][1]);
       }
     }
@@ -563,222 +431,248 @@ void USDMeshReader::read_uv_data_primvar(Mesh *mesh,
     BLI_assert(mesh->verts_num == usd_uvs.size());
     for (int i = 0; i < uv_data.span.size(); ++i) {
       /* Get the vertex index for this corner. */
-      int vi = corner_verts[i];
-      uv_data.span[i] = float2(usd_uvs[vi][0], usd_uvs[vi][1]);
+      const int vi = corner_verts[i];
+      uv_data.span[i] = validate::index_in_range(vi, usd_uvs.size()) ?
+                            float2(usd_uvs[vi][0], usd_uvs[vi][1]) :
+                            float2(0.0f);
     }
   }
 
   uv_data.finish();
 }
 
-template<typename USDT, typename BlenderT> inline BlenderT convert_value(const USDT &value)
+void USDMeshReader::read_subdiv()
 {
-  /* Default is no conversion. */
-  return value;
+  ModifierData *md = object_->modifiers.last();
+  SubsurfModifierData *subdiv_data = reinterpret_cast<SubsurfModifierData *>(md);
+
+  pxr::TfToken uv_smooth;
+  mesh_prim_.GetFaceVaryingLinearInterpolationAttr().Get(&uv_smooth);
+
+  if (uv_smooth == pxr::UsdGeomTokens->all) {
+    subdiv_data->uv_smooth = SUBSURF_UV_SMOOTH_NONE;
+  }
+  else if (uv_smooth == pxr::UsdGeomTokens->cornersOnly) {
+    subdiv_data->uv_smooth = SUBSURF_UV_SMOOTH_PRESERVE_CORNERS;
+  }
+  else if (uv_smooth == pxr::UsdGeomTokens->cornersPlus1) {
+    subdiv_data->uv_smooth = SUBSURF_UV_SMOOTH_PRESERVE_CORNERS_AND_JUNCTIONS;
+  }
+  else if (uv_smooth == pxr::UsdGeomTokens->cornersPlus2) {
+    subdiv_data->uv_smooth = SUBSURF_UV_SMOOTH_PRESERVE_CORNERS_JUNCTIONS_AND_CONCAVE;
+  }
+  else if (uv_smooth == pxr::UsdGeomTokens->boundaries) {
+    subdiv_data->uv_smooth = SUBSURF_UV_SMOOTH_PRESERVE_BOUNDARIES;
+  }
+  else if (uv_smooth == pxr::UsdGeomTokens->none) {
+    subdiv_data->uv_smooth = SUBSURF_UV_SMOOTH_ALL;
+  }
+
+  pxr::TfToken boundary_smooth;
+  mesh_prim_.GetInterpolateBoundaryAttr().Get(&boundary_smooth);
+
+  if (boundary_smooth == pxr::UsdGeomTokens->edgeOnly) {
+    subdiv_data->boundary_smooth = SUBSURF_BOUNDARY_SMOOTH_ALL;
+  }
+  else if (boundary_smooth == pxr::UsdGeomTokens->edgeAndCorner) {
+    subdiv_data->boundary_smooth = SUBSURF_BOUNDARY_SMOOTH_PRESERVE_CORNERS;
+  }
 }
 
-template<> inline float2 convert_value(const pxr::GfVec2f &value)
+void USDMeshReader::read_vertex_creases(Mesh *mesh, const pxr::UsdTimeCode time)
 {
-  return float2(value[0], value[1]);
-}
-
-template<> inline float3 convert_value(const pxr::GfVec3f &value)
-{
-  return float3(value[0], value[1], value[2]);
-}
-
-template<> inline ColorGeometry4f convert_value(const pxr::GfVec3f &value)
-{
-  return ColorGeometry4f(value[0], value[1], value[2], 1.0f);
-}
-
-template<typename USDT, typename BlenderT>
-void USDMeshReader::copy_prim_array_to_blender_attribute(const Mesh *mesh,
-                                                         const pxr::UsdGeomPrimvar &primvar,
-                                                         const double motionSampleTime,
-                                                         MutableSpan<BlenderT> attribute)
-{
-  const pxr::TfToken interp = primvar.GetInterpolation();
-  pxr::VtArray<USDT> primvar_array = get_prim_attribute_array<USDT>(
-      primvar, motionSampleTime, reports());
-  if (primvar_array.empty()) {
-    BKE_reportf(reports(),
-                RPT_WARNING,
-                "Unable to get array values for primvar %s",
-                primvar.GetName().GetText());
+  pxr::VtIntArray usd_corner_indices;
+  if (!mesh_prim_.GetCornerIndicesAttr().Get(&usd_corner_indices, time)) {
     return;
   }
 
-  if (interp == pxr::UsdGeomTokens->constant) {
-    /* For situations where there's only a single item, flood fill the object. */
-    attribute.fill(convert_value<USDT, BlenderT>(primvar_array[0]));
-  }
-  else if (interp == pxr::UsdGeomTokens->faceVarying) {
-    if (is_left_handed_) {
-      /* Reverse the index order. */
-      const OffsetIndices faces = mesh->faces();
-      for (const int i : faces.index_range()) {
-        const IndexRange face = faces[i];
-        for (int j : face.index_range()) {
-          const int rev_index = face.last(j);
-          attribute[face.start() + j] = convert_value<USDT, BlenderT>(primvar_array[rev_index]);
-        }
-      }
-    }
-    else {
-      for (const int64_t i : attribute.index_range()) {
-        attribute[i] = convert_value<USDT, BlenderT>(primvar_array[i]);
-      }
-    }
-  }
-
-  else {
-    /* Assume direct one-to-one mapping. */
-    if (primvar_array.size() == attribute.size()) {
-      if constexpr (std::is_same_v<USDT, BlenderT>) {
-        const Span<USDT> src(primvar_array.data(), primvar_array.size());
-        attribute.copy_from(src);
-      }
-      else {
-        for (const int64_t i : attribute.index_range()) {
-          attribute[i] = convert_value<USDT, BlenderT>(primvar_array[i]);
-        }
-      }
-    }
-  }
-}
-
-void USDMeshReader::read_generic_data_primvar(Mesh *mesh,
-                                              const pxr::UsdGeomPrimvar &primvar,
-                                              const double motionSampleTime)
-{
-  const pxr::SdfValueTypeName sdf_type = primvar.GetTypeName();
-  const pxr::TfToken varying_type = primvar.GetInterpolation();
-  const pxr::TfToken name = pxr::UsdGeomPrimvar::StripPrimvarsName(primvar.GetPrimvarName());
-
-  const std::optional<bke::AttrDomain> domain = convert_usd_varying_to_blender(varying_type,
-                                                                               reports());
-  const std::optional<eCustomDataType> type = convert_usd_type_to_blender(sdf_type, reports());
-
-  if (!domain.has_value() || !type.has_value()) {
+  pxr::VtFloatArray usd_corner_sharpnesses;
+  if (!mesh_prim_.GetCornerSharpnessesAttr().Get(&usd_corner_sharpnesses, time)) {
     return;
   }
 
-  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::GSpanAttributeWriter attribute = attributes.lookup_or_add_for_write_span(
-      name.GetText(), *domain, *type);
-  switch (*type) {
-    case CD_PROP_FLOAT:
-      copy_prim_array_to_blender_attribute<float>(
-          mesh, primvar, motionSampleTime, attribute.span.typed<float>());
-      break;
-    case CD_PROP_INT32:
-      copy_prim_array_to_blender_attribute<int32_t>(
-          mesh, primvar, motionSampleTime, attribute.span.typed<int>());
-      break;
-    case CD_PROP_FLOAT2:
-      copy_prim_array_to_blender_attribute<pxr::GfVec2f>(
-          mesh, primvar, motionSampleTime, attribute.span.typed<float2>());
-      break;
-    case CD_PROP_FLOAT3:
-      copy_prim_array_to_blender_attribute<pxr::GfVec3f>(
-          mesh, primvar, motionSampleTime, attribute.span.typed<float3>());
-      break;
-    case CD_PROP_COLOR:
-      copy_prim_array_to_blender_attribute<pxr::GfVec3f>(
-          mesh, primvar, motionSampleTime, attribute.span.typed<ColorGeometry4f>());
-      break;
-    case CD_PROP_BOOL:
-      copy_prim_array_to_blender_attribute<bool>(
-          mesh, primvar, motionSampleTime, attribute.span.typed<bool>());
-      break;
-    default:
-      BKE_reportf(reports(),
-                  RPT_ERROR,
-                  "Generic primvar %s: invalid type %s",
-                  primvar.GetName().GetText(),
-                  sdf_type.GetAsToken().GetText());
-      break;
-  }
-  attribute.finish();
-}
-
-void USDMeshReader::read_vertex_creases(Mesh *mesh, const double motionSampleTime)
-{
-  pxr::VtIntArray corner_indices;
-  if (!mesh_prim_.GetCornerIndicesAttr().Get(&corner_indices, motionSampleTime)) {
-    return;
-  }
-
-  pxr::VtIntArray corner_sharpnesses;
-  if (!mesh_prim_.GetCornerSharpnessesAttr().Get(&corner_sharpnesses, motionSampleTime)) {
+  /* Prevent the creation of the `crease_vert` attribute if we have no data. */
+  if (usd_corner_indices.empty() || usd_corner_sharpnesses.empty()) {
     return;
   }
 
   /* It is fine to have fewer indices than vertices, but never the other way other. */
-  if (corner_indices.size() > mesh->verts_num) {
-    CLOG_WARN(&LOG, "Too many vertex creases for mesh %s", prim_path_.c_str());
+  if (usd_corner_indices.size() > mesh->verts_num) {
+    CLOG_WARN(
+        &LOG, "Too many vertex creases for mesh %s", this->prim_path().GetAsString().c_str());
     return;
   }
 
-  if (corner_indices.size() != corner_sharpnesses.size()) {
-    CLOG_WARN(
-        &LOG, "Vertex crease and sharpnesses count mismatch for mesh %s", prim_path_.c_str());
+  if (usd_corner_indices.size() != usd_corner_sharpnesses.size()) {
+    CLOG_WARN(&LOG,
+              "Vertex crease and sharpness count mismatch for mesh %s",
+              this->prim_path().GetAsString().c_str());
     return;
   }
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::SpanAttributeWriter creases = attributes.lookup_or_add_for_write_span<float>(
+  bke::SpanAttributeWriter creases = attributes.ensure_for_write_only_span<float>(
       "crease_vert", bke::AttrDomain::Point);
+  creases.span.fill(0.0f);
 
-  for (size_t i = 0; i < corner_indices.size(); i++) {
-    creases.span[corner_indices[i]] = corner_sharpnesses[i];
+  Span<int> corner_indices = Span(usd_corner_indices.cdata(), usd_corner_indices.size());
+  Span<float> corner_sharpnesses = Span(usd_corner_sharpnesses.cdata(),
+                                        usd_corner_sharpnesses.size());
+
+  for (const int64_t i : corner_indices.index_range()) {
+    const int idx = corner_indices[i];
+    if (!validate::index_in_range(idx, mesh->verts_num)) {
+      continue;
+    }
+    const float crease = settings_->blender_stage_version_prior_44 ?
+                             corner_sharpnesses[i] :
+                             bke::subdiv::sharpness_to_crease(corner_sharpnesses[i]);
+    creases.span[idx] = std::clamp(crease, 0.0f, 1.0f);
   }
   creases.finish();
 }
 
-void USDMeshReader::process_normals_vertex_varying(Mesh *mesh)
+void USDMeshReader::read_edge_creases(Mesh *mesh, const pxr::UsdTimeCode time)
 {
-  if (!mesh) {
+  pxr::VtArray<int> usd_crease_lengths;
+  pxr::VtArray<int> usd_crease_indices;
+  pxr::VtArray<float> usd_crease_sharpness;
+  mesh_prim_.GetCreaseLengthsAttr().Get(&usd_crease_lengths, time);
+  mesh_prim_.GetCreaseIndicesAttr().Get(&usd_crease_indices, time);
+  mesh_prim_.GetCreaseSharpnessesAttr().Get(&usd_crease_sharpness, time);
+
+  /* Prevent the creation of the `crease_edge` attribute if we have no data. */
+  if (usd_crease_lengths.empty() || usd_crease_indices.empty() || usd_crease_sharpness.empty()) {
     return;
   }
 
-  if (normals_.empty()) {
+  /* There should be as many sharpness values as lengths. */
+  if (usd_crease_lengths.size() != usd_crease_sharpness.size()) {
+    CLOG_WARN(&LOG,
+              "Edge crease and sharpness count mismatch for mesh %s",
+              this->prim_path().GetAsString().c_str());
     return;
   }
 
-  if (normals_.size() != mesh->verts_num) {
-    CLOG_WARN(&LOG, "Vertex varying normals count mismatch for mesh %s", prim_path_.c_str());
-    return;
+  /* Build mapping from vert pairs to edge index. */
+  using EdgeMap = VectorSet<OrderedEdge,
+                            16,
+                            DefaultProbingStrategy,
+                            DefaultHash<OrderedEdge>,
+                            DefaultEquality<OrderedEdge>,
+                            SimpleVectorSetSlot<OrderedEdge, int>,
+                            GuardedAllocator>;
+  Span<int2> edges = mesh->edges();
+  EdgeMap edge_map;
+  edge_map.reserve(edges.size());
+
+  for (const int i : edges.index_range()) {
+    edge_map.add(edges[i]);
   }
 
-  BLI_STATIC_ASSERT(sizeof(normals_[0]) == sizeof(float3), "Expected float3 normals size");
-  bke::mesh_vert_normals_assign(
-      *mesh, Span(reinterpret_cast<const float3 *>(normals_.data()), int64_t(normals_.size())));
+  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  bke::SpanAttributeWriter creases = attributes.ensure_for_write_only_span<float>(
+      "crease_edge", bke::AttrDomain::Edge);
+  creases.span.fill(0.0f);
+
+  Span<int> crease_lengths = Span(usd_crease_lengths.cdata(), usd_crease_lengths.size());
+  Span<int> crease_indices = Span(usd_crease_indices.cdata(), usd_crease_indices.size());
+  Span<float> crease_sharpness = Span(usd_crease_sharpness.cdata(), usd_crease_sharpness.size());
+
+  int64_t index_start = 0;
+  for (const int64_t i : crease_lengths.index_range()) {
+    const int length = crease_lengths[i];
+    if (length < 2) {
+      /* Since each crease must be at least one edge long, each element of this array must be at
+       * least two. If this is not the case it would not be safe to continue. */
+      CLOG_WARN(&LOG,
+                "Edge crease length %d is invalid for mesh %s",
+                length,
+                this->prim_path().GetAsString().c_str());
+      break;
+    }
+
+    if (index_start + length > crease_indices.size()) {
+      CLOG_WARN(&LOG,
+                "Edge crease lengths are out of bounds for mesh %s",
+                this->prim_path().GetAsString().c_str());
+      break;
+    }
+
+    float crease = settings_->blender_stage_version_prior_44 ?
+                       crease_sharpness[i] :
+                       bke::subdiv::sharpness_to_crease(crease_sharpness[i]);
+    crease = std::clamp(crease, 0.0f, 1.0f);
+    for (int64_t j = 0; j < length - 1; j++) {
+      const int v1 = crease_indices[index_start + j];
+      const int v2 = crease_indices[index_start + j + 1];
+      const int edge_i = edge_map.index_of_try({v1, v2});
+      if (edge_i < 0) {
+        continue;
+      }
+
+      creases.span[edge_i] = crease;
+    }
+
+    index_start += length;
+  }
+
+  creases.finish();
 }
 
-void USDMeshReader::process_normals_face_varying(Mesh *mesh)
+void USDMeshReader::read_velocities(Mesh *mesh, const pxr::UsdTimeCode time)
 {
-  if (normals_.empty()) {
+  pxr::VtVec3fArray velocities;
+  mesh_prim_.GetVelocitiesAttr().Get(&velocities, time);
+
+  if (!velocities.empty()) {
+    bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+    bke::SpanAttributeWriter<float3> velocity = attributes.ensure_for_write_only_span<float3>(
+        "velocity", bke::AttrDomain::Point);
+
+    Span<pxr::GfVec3f> usd_data(velocities.cdata(), velocities.size());
+    velocity.span.copy_from(usd_data.cast<float3>());
+    velocity.finish();
+  }
+}
+
+void USDMeshReader::process_normals_vertex_varying(Mesh *mesh,
+                                                   const MutableSpan<float3> usd_normals) const
+{
+  if (usd_normals.is_empty()) {
+    return;
+  }
+
+  if (usd_normals.size() != mesh->verts_num) {
+    CLOG_WARN(&LOG,
+              "Vertex varying normals count mismatch for mesh '%s'",
+              this->prim_path().GetAsString().c_str());
+    return;
+  }
+
+  bke::mesh_set_custom_normals_from_verts(*mesh, usd_normals);
+}
+
+void USDMeshReader::process_normals_face_varying(Mesh *mesh, const Span<float3> usd_normals) const
+{
+  if (usd_normals.is_empty()) {
     return;
   }
 
   /* Check for normals count mismatches to prevent crashes. */
-  if (normals_.size() != mesh->corners_num) {
-    CLOG_WARN(&LOG, "Loop normal count mismatch for mesh %s", mesh->id.name);
+  if (usd_normals.size() != mesh->corners_num) {
+    CLOG_WARN(
+        &LOG, "Loop normal count mismatch for mesh '%s'", this->prim_path().GetAsString().c_str());
     return;
   }
 
-  long int loop_count = normals_.size();
-
-  float(*lnors)[3] = static_cast<float(*)[3]>(
-      MEM_malloc_arrayN(loop_count, sizeof(float[3]), "USD::FaceNormals"));
+  Array<float3> corner_normals(mesh->corners_num);
 
   const OffsetIndices faces = mesh->faces();
   for (const int i : faces.index_range()) {
     const IndexRange face = faces[i];
     for (int j : face.index_range()) {
-      int blender_index = face.start() + j;
+      const int corner = face.start() + j;
 
       int usd_index = face.start();
       if (is_left_handed_) {
@@ -788,48 +682,43 @@ void USDMeshReader::process_normals_face_varying(Mesh *mesh)
         usd_index += j;
       }
 
-      lnors[blender_index][0] = normals_[usd_index][0];
-      lnors[blender_index][1] = normals_[usd_index][1];
-      lnors[blender_index][2] = normals_[usd_index][2];
+      corner_normals[corner] = usd_normals[usd_index];
     }
   }
-  BKE_mesh_set_custom_normals(mesh, lnors);
 
-  MEM_freeN(lnors);
+  bke::mesh_set_custom_normals(*mesh, corner_normals);
 }
 
-void USDMeshReader::process_normals_uniform(Mesh *mesh)
+void USDMeshReader::process_normals_uniform(Mesh *mesh, const Span<float3> usd_normals) const
 {
-  if (normals_.empty()) {
+  if (usd_normals.is_empty()) {
     return;
   }
 
   /* Check for normals count mismatches to prevent crashes. */
-  if (normals_.size() != mesh->faces_num) {
-    CLOG_WARN(&LOG, "Uniform normal count mismatch for mesh %s", mesh->id.name);
+  if (usd_normals.size() != mesh->faces_num) {
+    CLOG_WARN(&LOG,
+              "Uniform normal count mismatch for mesh '%s'",
+              this->prim_path().GetAsString().c_str());
     return;
   }
 
-  float(*lnors)[3] = static_cast<float(*)[3]>(
-      MEM_malloc_arrayN(mesh->corners_num, sizeof(float[3]), "USD::FaceNormals"));
+  Array<float3> corner_normals(mesh->corners_num);
 
   const OffsetIndices faces = mesh->faces();
   for (const int i : faces.index_range()) {
     for (const int corner : faces[i]) {
-      lnors[corner][0] = normals_[i][0];
-      lnors[corner][1] = normals_[i][1];
-      lnors[corner][2] = normals_[i][2];
+      corner_normals[corner] = usd_normals[i];
     }
   }
 
-  BKE_mesh_set_custom_normals(mesh, lnors);
-
-  MEM_freeN(lnors);
+  bke::mesh_set_custom_normals(*mesh, corner_normals);
 }
 
 void USDMeshReader::read_mesh_sample(ImportSettings *settings,
                                      Mesh *mesh,
-                                     const double motionSampleTime,
+                                     USDMeshReadData &usd_data,
+                                     const pxr::UsdTimeCode time,
                                      const bool new_mesh)
 {
   /* Note that for new meshes we always want to read verts and faces,
@@ -838,29 +727,31 @@ void USDMeshReader::read_mesh_sample(ImportSettings *settings,
 
   if (new_mesh || (settings->read_flag & MOD_MESHSEQ_READ_VERT) != 0) {
     MutableSpan<float3> vert_positions = mesh->vert_positions_for_write();
-    for (int i = 0; i < positions_.size(); i++) {
-      vert_positions[i] = {positions_[i][0], positions_[i][1], positions_[i][2]};
-    }
+    vert_positions.copy_from(usd_data.positions());
     mesh->tag_positions_changed();
 
-    read_vertex_creases(mesh, motionSampleTime);
+    read_vertex_creases(mesh, time);
   }
 
   if (new_mesh || (settings->read_flag & MOD_MESHSEQ_READ_POLY) != 0) {
-    read_mpolys(mesh);
-    if (normal_interpolation_ == pxr::UsdGeomTokens->faceVarying) {
-      process_normals_face_varying(mesh);
+    if (!read_faces(mesh, usd_data)) {
+      return;
     }
-    else if (normal_interpolation_ == pxr::UsdGeomTokens->uniform) {
-      process_normals_uniform(mesh);
+    read_edge_creases(mesh, time);
+
+    if (usd_data.normal_interpolation == pxr::UsdGeomTokens->faceVarying) {
+      process_normals_face_varying(mesh, usd_data.normals());
+    }
+    else if (usd_data.normal_interpolation == pxr::UsdGeomTokens->uniform) {
+      process_normals_uniform(mesh, usd_data.normals());
     }
   }
 
   /* Process point normals after reading faces. */
   if ((settings->read_flag & MOD_MESHSEQ_READ_VERT) != 0 &&
-      normal_interpolation_ == pxr::UsdGeomTokens->vertex)
+      ELEM(usd_data.normal_interpolation, pxr::UsdGeomTokens->vertex, pxr::UsdGeomTokens->varying))
   {
-    process_normals_vertex_varying(mesh);
+    process_normals_vertex_varying(mesh, usd_data.normals_for_write());
   }
 
   /* Custom Data layers. */
@@ -868,16 +759,17 @@ void USDMeshReader::read_mesh_sample(ImportSettings *settings,
       (settings->read_flag & MOD_MESHSEQ_READ_COLOR) ||
       (settings->read_flag & MOD_MESHSEQ_READ_ATTRIBUTES))
   {
-    read_custom_data(settings, mesh, motionSampleTime, new_mesh);
+    read_velocities(mesh, time);
+    read_custom_data(settings, mesh, time, new_mesh);
   }
 }
 
 void USDMeshReader::read_custom_data(const ImportSettings *settings,
                                      Mesh *mesh,
-                                     const double motionSampleTime,
+                                     const pxr::UsdTimeCode time,
                                      const bool new_mesh)
 {
-  if (!(mesh && mesh_prim_ && mesh->corners_num > 0)) {
+  if (!(mesh && mesh->corners_num > 0)) {
     return;
   }
 
@@ -888,35 +780,28 @@ void USDMeshReader::read_custom_data(const ImportSettings *settings,
   pxr::TfToken active_uv_set_name;
 
   /* Convert primvars to custom layer data. */
-  for (pxr::UsdGeomPrimvar &pv : primvars) {
-    if (!pv.HasValue()) {
-      BKE_reportf(reports(),
-                  RPT_WARNING,
-                  "Skipping primvar %s, mesh %s -- no value",
-                  pv.GetName().GetText(),
-                  &mesh->id.name[2]);
-      continue;
-    }
-
-    if (!pv.GetAttr().GetTypeName().IsArray()) {
-      /* Non-array attributes are technically improper USD. */
-      continue;
-    }
-
+  for (const pxr::UsdGeomPrimvar &pv : primvars) {
     const pxr::SdfValueTypeName type = pv.GetTypeName();
+    if (!type.IsArray()) {
+      continue; /* Skip non-array primvar attributes. */
+    }
+
     const pxr::TfToken varying_type = pv.GetInterpolation();
-    const pxr::TfToken name = pv.StripPrimvarsName(pv.GetPrimvarName());
+    const pxr::TfToken name = pxr::UsdGeomPrimvar::StripPrimvarsName(pv.GetPrimvarName());
 
     /* To avoid unnecessarily reloading static primvars during animation,
      * early out if not first load and this primvar isn't animated. */
-    const bool is_time_varying = primvar_varying_map_.lookup_default(name, false);
-    if (!new_mesh && !is_time_varying) {
+    if (!new_mesh && primvar_varying_map_.contains(name) && !primvar_varying_map_.lookup(name)) {
+      continue;
+    }
+
+    /* We handle certain primvars elsewhere. */
+    if (ELEM(name, "velocity", "normals")) {
       continue;
     }
 
     if (ELEM(type,
              pxr::SdfValueTypeNames->StringArray,
-             pxr::SdfValueTypeNames->QuatfArray,
              pxr::SdfValueTypeNames->QuatdArray,
              pxr::SdfValueTypeNames->QuathArray))
     {
@@ -925,7 +810,7 @@ void USDMeshReader::read_custom_data(const ImportSettings *settings,
     }
 
     /* Read Color primvars. */
-    if (convert_usd_type_to_blender(type, reports()) == CD_PROP_COLOR) {
+    if (convert_usd_type_to_blender(type) == bke::AttrType::ColorFloat) {
       if ((settings->read_flag & MOD_MESHSEQ_READ_COLOR) != 0) {
         /* Set the active color name to 'displayColor', if a color primvar
          * with this name exists.  Otherwise, use the name of the first
@@ -934,7 +819,7 @@ void USDMeshReader::read_custom_data(const ImportSettings *settings,
           active_color_name = name;
         }
 
-        read_color_data_primvar(mesh, pv, motionSampleTime);
+        read_generic_mesh_primvar(mesh, pv, time, is_left_handed_);
       }
     }
 
@@ -943,7 +828,7 @@ void USDMeshReader::read_custom_data(const ImportSettings *settings,
                   pxr::UsdGeomTokens->vertex,
                   pxr::UsdGeomTokens->faceVarying,
                   pxr::UsdGeomTokens->varying) &&
-             convert_usd_type_to_blender(type, reports()) == CD_PROP_FLOAT2)
+             convert_usd_type_to_blender(type) == bke::AttrType::Float2)
     {
       if ((settings->read_flag & MOD_MESHSEQ_READ_UV) != 0) {
         /* Set the active uv set name to 'st', if a uv set primvar
@@ -952,14 +837,14 @@ void USDMeshReader::read_custom_data(const ImportSettings *settings,
         if (active_uv_set_name.IsEmpty() || name == usdtokens::st) {
           active_uv_set_name = name;
         }
-        read_uv_data_primvar(mesh, pv, motionSampleTime);
+        this->read_uv_data_primvar(mesh, pv, time);
       }
     }
 
     /* Read all other primvars. */
     else {
       if ((settings->read_flag & MOD_MESHSEQ_READ_ATTRIBUTES) != 0) {
-        read_generic_data_primvar(mesh, pv, motionSampleTime);
+        read_generic_mesh_primvar(mesh, pv, time, is_left_handed_);
       }
     }
 
@@ -979,18 +864,14 @@ void USDMeshReader::read_custom_data(const ImportSettings *settings,
   }
 
   if (!active_uv_set_name.IsEmpty()) {
-    int layer_index = CustomData_get_named_layer_index(
-        &mesh->corner_data, CD_PROP_FLOAT2, active_uv_set_name.GetText());
-    if (layer_index > -1) {
-      CustomData_set_layer_active_index(&mesh->corner_data, CD_PROP_FLOAT2, layer_index);
-      CustomData_set_layer_render_index(&mesh->corner_data, CD_PROP_FLOAT2, layer_index);
-    }
+    mesh->uv_maps_active_set(active_uv_set_name.GetText());
+    mesh->uv_maps_default_set(active_uv_set_name.GetText());
   }
 }
 
-void USDMeshReader::assign_facesets_to_material_indices(double motionSampleTime,
+void USDMeshReader::assign_facesets_to_material_indices(pxr::UsdTimeCode time,
                                                         MutableSpan<int> material_indices,
-                                                        blender::Map<pxr::SdfPath, int> *r_mat_map)
+                                                        Map<pxr::SdfPath, int> *r_mat_map)
 {
   if (r_mat_map == nullptr) {
     return;
@@ -1008,33 +889,53 @@ void USDMeshReader::assign_facesets_to_material_indices(double motionSampleTime,
   int current_mat = 0;
   if (!subsets.empty()) {
     for (const pxr::UsdGeomSubset &subset : subsets) {
-
-      pxr::UsdShadeMaterial subset_mtl = utils::compute_bound_material(subset.GetPrim());
+      pxr::UsdPrim subset_prim = subset.GetPrim();
+      pxr::UsdShadeMaterial subset_mtl = utils::compute_bound_material(subset_prim,
+                                                                       import_params_.mtl_purpose);
       if (!subset_mtl) {
         continue;
       }
 
       pxr::SdfPath subset_mtl_path = subset_mtl.GetPath();
-
       if (subset_mtl_path.IsEmpty()) {
         continue;
       }
 
+      pxr::TfToken element_type;
+      subset.GetElementTypeAttr().Get(&element_type, time);
+      if (element_type != pxr::UsdGeomTokens->face) {
+        CLOG_WARN(&LOG,
+                  "UsdGeomSubset '%s' uses unsupported elementType: %s",
+                  subset_prim.GetName().GetText(),
+                  element_type.GetText());
+        continue;
+      }
+
       const int mat_idx = r_mat_map->lookup_or_add(subset_mtl_path, 1 + current_mat++);
+      const int max_element_idx = std::max(0, int(material_indices.size() - 1));
 
-      pxr::UsdAttribute indicesAttribute = subset.GetIndicesAttr();
       pxr::VtIntArray indices;
-      indicesAttribute.Get(&indices, motionSampleTime);
+      subset.GetIndicesAttr().Get(&indices, time);
 
-      for (const int i : indices) {
-        material_indices[i] = mat_idx - 1;
+      int bad_element_count = 0;
+      for (const int element_idx : indices.AsConst()) {
+        const int safe_element_idx = std::clamp(element_idx, 0, max_element_idx);
+        bad_element_count += (safe_element_idx != element_idx) ? 1 : 0;
+        material_indices[safe_element_idx] = mat_idx - 1;
+      }
+
+      if (bad_element_count > 0) {
+        CLOG_WARN(&LOG,
+                  "UsdGeomSubset '%s' contains invalid indices; material assignment may be "
+                  "incorrect (%d were out of range)",
+                  subset_prim.GetName().GetText(),
+                  bad_element_count);
       }
     }
   }
 
   if (r_mat_map->is_empty()) {
-
-    pxr::UsdShadeMaterial mtl = utils::compute_bound_material(prim_);
+    pxr::UsdShadeMaterial mtl = utils::compute_bound_material(prim_, import_params_.mtl_purpose);
     if (mtl) {
       pxr::SdfPath mtl_path = mtl.GetPath();
 
@@ -1045,43 +946,44 @@ void USDMeshReader::assign_facesets_to_material_indices(double motionSampleTime,
   }
 }
 
-void USDMeshReader::readFaceSetsSample(Main *bmain, Mesh *mesh, const double motionSampleTime)
+void USDMeshReader::readFaceSetsSample(Main *bmain, Mesh *mesh, const pxr::UsdTimeCode time)
 {
   if (!import_params_.import_materials) {
     return;
   }
 
-  blender::Map<pxr::SdfPath, int> mat_map;
+  Map<pxr::SdfPath, int> mat_map;
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::SpanAttributeWriter<int> material_indices = attributes.lookup_or_add_for_write_span<int>(
+  bke::SpanAttributeWriter<int> material_indices = attributes.ensure_for_write_span<int>(
       "material_index", bke::AttrDomain::Face);
-  this->assign_facesets_to_material_indices(motionSampleTime, material_indices.span, &mat_map);
+  this->assign_facesets_to_material_indices(time, material_indices.span, &mat_map);
   material_indices.finish();
   /* Build material name map if it's not built yet. */
   if (this->settings_->mat_name_to_mat.is_empty()) {
-    build_material_map(bmain, &this->settings_->mat_name_to_mat);
+    build_material_map(bmain, this->settings_->mat_name_to_mat);
   }
-  utils::assign_materials(bmain,
-                          object_,
-                          mat_map,
-                          this->import_params_,
-                          this->prim_.GetStage(),
-                          this->settings_->mat_name_to_mat,
-                          this->settings_->usd_path_to_mat_name);
+  utils::assign_materials(
+      bmain, object_, mat_map, this->import_params_, this->prim_.GetStage(), *this->settings_);
 }
 
 Mesh *USDMeshReader::read_mesh(Mesh *existing_mesh,
                                const USDMeshReadParams params,
-                               const char ** /*err_str*/)
+                               const char ** /*r_err_str*/)
 {
-  if (!mesh_prim_) {
-    return existing_mesh;
+  USDMeshReadData usd_data(mesh_prim_, params.motion_sample_time);
+  if (usd_data.orientation == pxr::UsdGeomTokens->leftHanded) {
+    is_left_handed_ = true;
   }
 
-  mesh_prim_.GetOrientationAttr().Get(&orientation_);
-  if (orientation_ == pxr::UsdGeomTokens->leftHanded) {
-    is_left_handed_ = true;
+  if (!validate::size_fits_in_int(usd_data.positions().size()) ||
+      !validate::size_fits_in_int(usd_data.face_counts().size()) ||
+      !validate::size_fits_in_int(usd_data.face_indices().size()))
+  {
+    CLOG_WARN(&LOG,
+              "Mesh '%s' too large to import, exceeds max int size",
+              this->prim_path().GetAsString().c_str());
+    return existing_mesh;
   }
 
   Mesh *active_mesh = existing_mesh;
@@ -1093,27 +995,36 @@ Mesh *USDMeshReader::read_mesh(Mesh *existing_mesh,
   ImportSettings settings;
   settings.read_flag |= params.read_flags;
 
-  if (topology_changed(existing_mesh, params.motion_sample_time)) {
+  if (topology_changed(existing_mesh, usd_data)) {
     new_mesh = true;
-    active_mesh = BKE_mesh_new_nomain_from_template(
-        existing_mesh, positions_.size(), 0, face_counts_.size(), face_indices_.size());
+    active_mesh = BKE_mesh_new_nomain_from_template(existing_mesh,
+                                                    usd_data.positions().size(),
+                                                    0,
+                                                    usd_data.face_counts().size(),
+                                                    usd_data.face_indices().size());
   }
 
   read_mesh_sample(
-      &settings, active_mesh, params.motion_sample_time, new_mesh || is_initial_load_);
+      &settings, active_mesh, usd_data, params.motion_sample_time, new_mesh || is_initial_load_);
 
   if (new_mesh) {
     /* Here we assume that the number of materials doesn't change, i.e. that
      * the material slots that were created when the object was loaded from
      * USD are still valid now. */
     if (active_mesh->faces_num != 0 && import_params_.import_materials) {
-      blender::Map<pxr::SdfPath, int> mat_map;
+      Map<pxr::SdfPath, int> mat_map;
       bke::MutableAttributeAccessor attributes = active_mesh->attributes_for_write();
-      bke::SpanAttributeWriter<int> material_indices =
-          attributes.lookup_or_add_for_write_span<int>("material_index", bke::AttrDomain::Face);
+      bke::SpanAttributeWriter<int> material_indices = attributes.ensure_for_write_span<int>(
+          "material_index", bke::AttrDomain::Face);
       assign_facesets_to_material_indices(
           params.motion_sample_time, material_indices.span, &mat_map);
       material_indices.finish();
+    }
+  }
+
+  if (import_params_.validate_meshes) {
+    if (bke::mesh_validate(*active_mesh, false)) {
+      BKE_reportf(reports(), RPT_INFO, "Fixed mesh for prim: %s", mesh_prim_.GetPath().GetText());
     }
   }
 
@@ -1122,35 +1033,35 @@ Mesh *USDMeshReader::read_mesh(Mesh *existing_mesh,
 
 void USDMeshReader::read_geometry(bke::GeometrySet &geometry_set,
                                   const USDMeshReadParams params,
-                                  const char **err_str)
+                                  const char **r_err_str)
 {
   Mesh *existing_mesh = geometry_set.get_mesh_for_write();
-  Mesh *new_mesh = read_mesh(existing_mesh, params, err_str);
+  Mesh *new_mesh = read_mesh(existing_mesh, params, r_err_str);
 
   if (new_mesh != existing_mesh) {
     geometry_set.replace_mesh(new_mesh);
   }
 }
 
-std::string USDMeshReader::get_skeleton_path() const
+pxr::SdfPath USDMeshReader::get_skeleton_path() const
 {
   /* Make sure we can apply UsdSkelBindingAPI to the prim.
    * Attempting to apply the API to instance proxies generates
    * a USD error. */
   if (!prim_ || prim_.IsInstanceProxy()) {
-    return "";
+    return {};
   }
 
   pxr::UsdSkelBindingAPI skel_api(prim_);
 
   if (pxr::UsdSkelSkeleton skel = skel_api.GetInheritedSkeleton()) {
-    return skel.GetPath().GetAsString();
+    return skel.GetPath();
   }
 
-  return "";
+  return {};
 }
 
-std::optional<XformResult> USDMeshReader::get_local_usd_xform(const float time) const
+std::optional<XformResult> USDMeshReader::get_local_usd_xform(const pxr::UsdTimeCode time) const
 {
   if (!import_params_.import_skeletons || prim_.IsInstanceProxy()) {
     /* Use the standard transform computation, since we are ignoring
@@ -1170,17 +1081,37 @@ std::optional<XformResult> USDMeshReader::get_local_usd_xform(const float time) 
          * is constant over time. */
         return XformResult(pxr::GfMatrix4f(bind_xf), true);
       }
-      else {
-        BKE_reportf(reports(),
-                    RPT_WARNING,
-                    "%s: Couldn't compute geom bind transform for %s",
-                    __func__,
-                    prim_.GetPath().GetAsString().c_str());
-      }
+
+      BKE_reportf(reports(),
+                  RPT_WARNING,
+                  "%s: Couldn't compute geom bind transform for %s",
+                  __func__,
+                  prim_.GetPath().GetAsString().c_str());
     }
+  }
+
+  if (!get_skeleton_path().IsEmpty()) {
+    /* The mesh is bound to a skeleton but has no usable geomBindTransform. Per the UsdSkel
+     * spec the skinned mesh's own xformOps must be ignored (the skinned result is positioned by
+     * the bound Skeleton), so use the identity rather than the prim's own transform. The mesh is
+     * re-parented to the armature in USDStageReader::process_armature_modifiers(), giving a final
+     * world transform of (skeleton world * identity). */
+    return XformResult(pxr::GfMatrix4f(1.0), true);
   }
 
   return USDXformReader::get_local_usd_xform(time);
 }
 
-}  // namespace blender::io::usd
+bool USDMeshReader::is_root_xform_prim() const
+{
+  if (import_params_.import_skeletons && !get_skeleton_path().IsEmpty()) {
+    /* Skinned meshes are re-parented to the bound armature during import, so they are never
+     * the root of the transform hierarchy. */
+    return false;
+  }
+
+  return USDXformReader::is_root_xform_prim();
+}
+
+}  // namespace io::usd
+}  // namespace blender

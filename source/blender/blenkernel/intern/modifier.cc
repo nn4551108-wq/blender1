@@ -13,7 +13,6 @@
 
 #include <cfloat>
 #include <chrono>
-#include <cmath>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdlib>
@@ -23,45 +22,50 @@
 
 #include "DNA_armature_types.h"
 #include "DNA_cloth_types.h"
+#include "DNA_colorband_types.h"
 #include "DNA_dynamicpaint_types.h"
 #include "DNA_fluid_types.h"
-#include "DNA_gpencil_modifier_types.h"
+#include "DNA_layer_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_object_fluidsim_types.h"
 #include "DNA_object_force_types.h"
 #include "DNA_object_types.h"
+#include "DNA_particle_types.h"
 #include "DNA_scene_types.h"
 #include "DNA_screen_types.h"
 
-#include "BLI_linklist.h"
-#include "BLI_listbase.h"
-#include "BLI_path_util.h"
+#include "BLI_linklist.hh"
+#include "BLI_listbase.hh"
+#include "BLI_path_utils.hh"
 #include "BLI_rand.hh"
-#include "BLI_session_uid.h"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_string_utils.hh"
-#include "BLI_utildefines.h"
+#include "BLI_threads.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
-#include "BKE_DerivedMesh.hh"
 #include "BKE_appdir.hh"
 #include "BKE_editmesh.hh"
 #include "BKE_editmesh_cache.hh"
 #include "BKE_effect.h"
 #include "BKE_fluid.h"
+#include "BKE_geometry_set.hh"
 #include "BKE_global.hh"
-#include "BKE_gpencil_modifier_legacy.h"
+#include "BKE_idprop.hh"
 #include "BKE_idtype.hh"
 #include "BKE_key.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_lib_query.hh"
+#include "BKE_library.hh"
 #include "BKE_mesh.hh"
+#include "BKE_mesh_topology_state.hh"
 #include "BKE_mesh_wrapper.hh"
 #include "BKE_multires.hh"
 #include "BKE_object.hh"
 #include "BKE_pointcache.h"
+#include "BKE_report.hh"
 #include "BKE_screen.hh"
 
 /* may move these, only for BKE_modifier_path_relbase */
@@ -77,7 +81,9 @@
 
 #include "CLG_log.h"
 
-static CLG_LogRef LOG = {"bke.modifier"};
+namespace blender {
+
+static CLG_LogRef LOG = {"object.modifier"};
 static ModifierTypeInfo *modifier_types[NUM_MODIFIER_TYPES] = {nullptr};
 static VirtualModifierData virtualModifierCommonData;
 
@@ -86,23 +92,23 @@ void BKE_modifier_init()
   ModifierData *md;
 
   /* Initialize modifier types */
-  modifier_type_init(modifier_types); /* MOD_utils.c */
+  modifier_type_init(modifier_types); /* MOD_util.cc */
 
   /* Initialize global common storage used for virtual modifier list. */
   md = BKE_modifier_new(eModifierType_Armature);
-  virtualModifierCommonData.amd = *((ArmatureModifierData *)md);
+  virtualModifierCommonData.amd = *(reinterpret_cast<ArmatureModifierData *>(md));
   BKE_modifier_free(md);
 
   md = BKE_modifier_new(eModifierType_Curve);
-  virtualModifierCommonData.cmd = *((CurveModifierData *)md);
+  virtualModifierCommonData.cmd = *(reinterpret_cast<CurveModifierData *>(md));
   BKE_modifier_free(md);
 
   md = BKE_modifier_new(eModifierType_Lattice);
-  virtualModifierCommonData.lmd = *((LatticeModifierData *)md);
+  virtualModifierCommonData.lmd = *(reinterpret_cast<LatticeModifierData *>(md));
   BKE_modifier_free(md);
 
   md = BKE_modifier_new(eModifierType_ShapeKey);
-  virtualModifierCommonData.smd = *((ShapeKeyModifierData *)md);
+  virtualModifierCommonData.smd = *(reinterpret_cast<ShapeKeyModifierData *>(md));
   BKE_modifier_free(md);
 
   virtualModifierCommonData.amd.modifier.mode |= eModifierMode_Virtual;
@@ -113,8 +119,9 @@ void BKE_modifier_init()
 
 const ModifierTypeInfo *BKE_modifier_get_info(ModifierType type)
 {
-  /* type unsigned, no need to check < 0 */
-  if (type < NUM_MODIFIER_TYPES && modifier_types[type] && modifier_types[type]->name[0] != '\0') {
+  if (type >= 0 && type < NUM_MODIFIER_TYPES && modifier_types[type] &&
+      modifier_types[type]->name[0] != '\0')
+  {
     return modifier_types[type];
   }
 
@@ -124,7 +131,8 @@ const ModifierTypeInfo *BKE_modifier_get_info(ModifierType type)
 void BKE_modifier_type_panel_id(ModifierType type, char *r_idname)
 {
   const ModifierTypeInfo *mti = BKE_modifier_get_info(type);
-  BLI_string_join(r_idname, sizeof(PanelType::idname), MODIFIER_TYPE_PANEL_PREFIX, mti->idname);
+  BLI_string_join(
+      MutableCStr(r_idname, sizeof(PanelType::idname)), MODIFIER_TYPE_PANEL_PREFIX, mti->idname);
 }
 
 void BKE_modifier_panel_expand(ModifierData *md)
@@ -137,7 +145,8 @@ void BKE_modifier_panel_expand(ModifierData *md)
 static ModifierData *modifier_allocate_and_init(ModifierType type)
 {
   const ModifierTypeInfo *mti = BKE_modifier_get_info(type);
-  ModifierData *md = static_cast<ModifierData *>(MEM_callocN(mti->struct_size, mti->struct_name));
+  ModifierData *md = static_cast<ModifierData *>(
+      MEM_new_zeroed(mti->struct_size, mti->struct_name));
 
   /* NOTE: this name must be made unique later. */
   STRNCPY_UTF8(md->name, DATA_(mti->name));
@@ -168,7 +177,7 @@ ModifierData *BKE_modifier_new(int type)
 static void modifier_free_data_id_us_cb(void * /*user_data*/,
                                         Object * /*ob*/,
                                         ID **idpoin,
-                                        int cb_flag)
+                                        const LibraryForeachIDCallbackFlag cb_flag)
 {
   ID *id = *idpoin;
   if (id != nullptr && (cb_flag & IDWALK_CB_USER) != 0) {
@@ -178,7 +187,7 @@ static void modifier_free_data_id_us_cb(void * /*user_data*/,
 
 void BKE_modifier_free_ex(ModifierData *md, const int flag)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
   if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0) {
     if (mti->foreach_ID_link) {
@@ -190,10 +199,13 @@ void BKE_modifier_free_ex(ModifierData *md, const int flag)
     mti->free_data(md);
   }
   if (md->error) {
-    MEM_freeN(md->error);
+    MEM_delete(md->error);
+  }
+  if (md->system_properties != nullptr) {
+    IDP_FreeProperty_ex(md->system_properties, false);
   }
 
-  MEM_freeN(md);
+  MEM_delete(md);
 }
 
 void BKE_modifier_free(ModifierData *md)
@@ -206,7 +218,7 @@ void BKE_modifier_remove_from_list(Object *ob, ModifierData *md)
   BLI_assert(BLI_findindex(&ob->modifiers, md) != -1);
 
   if (md->flag & eModifierFlag_Active) {
-    /* Prefer the previous modifier but use the next if this modifier is the first in the list. */
+    /* Prefer the next modifier but use the previous if this modifier is the last in the list. */
     if (md->next != nullptr) {
       BKE_object_modifier_set_active(ob, md->next);
     }
@@ -218,10 +230,10 @@ void BKE_modifier_remove_from_list(Object *ob, ModifierData *md)
   BLI_remlink(&ob->modifiers, md);
 }
 
-void BKE_modifier_unique_name(ListBase *modifiers, ModifierData *md)
+void BKE_modifier_unique_name(ListBaseT<ModifierData> *modifiers, ModifierData *md)
 {
   if (modifiers && md) {
-    const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+    const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
     BLI_uniquename(
         modifiers, md, DATA_(mti->name), '.', offsetof(ModifierData, name), sizeof(md->name));
@@ -230,14 +242,14 @@ void BKE_modifier_unique_name(ListBase *modifiers, ModifierData *md)
 
 bool BKE_modifier_depends_ontime(Scene *scene, ModifierData *md)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
   return mti->depends_on_time && mti->depends_on_time(scene, md);
 }
 
 bool BKE_modifier_supports_mapping(ModifierData *md)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
   return (mti->type == ModifierTypeType::OnlyDeform ||
           (mti->flags & eModifierTypeFlag_SupportsMapping));
@@ -245,9 +257,9 @@ bool BKE_modifier_supports_mapping(ModifierData *md)
 
 ModifierData *BKE_modifiers_findby_type(const Object *ob, ModifierType type)
 {
-  LISTBASE_FOREACH (ModifierData *, md, &ob->modifiers) {
-    if (md->type == type) {
-      return md;
+  for (ModifierData &md : ob->modifiers) {
+    if (md.type == type) {
+      return &md;
     }
   }
   return nullptr;
@@ -261,9 +273,9 @@ ModifierData *BKE_modifiers_findby_name(const Object *ob, const char *name)
 
 ModifierData *BKE_modifiers_findby_persistent_uid(const Object *ob, const int persistent_uid)
 {
-  LISTBASE_FOREACH (ModifierData *, md, &ob->modifiers) {
-    if (md->persistent_uid == persistent_uid) {
-      return md;
+  for (ModifierData &md : ob->modifiers) {
+    if (md.persistent_uid == persistent_uid) {
+      return &md;
     }
   }
   return nullptr;
@@ -271,41 +283,42 @@ ModifierData *BKE_modifiers_findby_persistent_uid(const Object *ob, const int pe
 
 void BKE_modifiers_clear_errors(Object *ob)
 {
-  LISTBASE_FOREACH (ModifierData *, md, &ob->modifiers) {
-    if (md->error) {
-      MEM_freeN(md->error);
-      md->error = nullptr;
+  for (ModifierData &md : ob->modifiers) {
+    if (md.error) {
+      MEM_delete(md.error);
+      md.error = nullptr;
     }
   }
 }
 
 void BKE_modifiers_foreach_ID_link(Object *ob, IDWalkFunc walk, void *user_data)
 {
-  LISTBASE_FOREACH (ModifierData *, md, &ob->modifiers) {
-    const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
-
+  for (ModifierData &md : ob->modifiers) {
+    const ModifierTypeInfo *mti = BKE_modifier_get_info(md.type);
+    IDP_foreach_property(md.system_properties, IDP_TYPE_FILTER_ID, [&](IDProperty *id_prop) {
+      walk(user_data, ob, (ID **)&id_prop->data.pointer, IDWALK_CB_USER);
+    });
     if (mti->foreach_ID_link) {
-      mti->foreach_ID_link(md, ob, walk, user_data);
+      mti->foreach_ID_link(&md, ob, walk, user_data);
     }
   }
 }
 
 void BKE_modifiers_foreach_tex_link(Object *ob, TexWalkFunc walk, void *user_data)
 {
-  LISTBASE_FOREACH (ModifierData *, md, &ob->modifiers) {
-    const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
-
+  for (ModifierData &md : ob->modifiers) {
+    const ModifierTypeInfo *mti = BKE_modifier_get_info(md.type);
     if (mti->foreach_tex_link) {
-      mti->foreach_tex_link(md, ob, walk, user_data);
+      mti->foreach_tex_link(&md, ob, walk, user_data);
     }
   }
 }
 
 ModifierData *BKE_modifier_copy_ex(const ModifierData *md, int flag)
 {
-  ModifierData *md_dst = modifier_allocate_and_init(ModifierType(md->type));
+  ModifierData *md_dst = modifier_allocate_and_init(md->type);
 
-  STRNCPY(md_dst->name, md->name);
+  STRNCPY_UTF8(md_dst->name, md->name);
   BKE_modifier_copydata_ex(md, md_dst, flag);
 
   return md_dst;
@@ -315,7 +328,7 @@ void BKE_modifier_copydata_generic(const ModifierData *md_src,
                                    ModifierData *md_dst,
                                    const int /*flag*/)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md_src->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md_src->type);
 
   /* `md_dst` may have already be fully initialized with some extra allocated data,
    * we need to free it now to avoid a memory leak. */
@@ -324,8 +337,8 @@ void BKE_modifier_copydata_generic(const ModifierData *md_src,
   }
 
   const size_t data_size = sizeof(ModifierData);
-  const char *md_src_data = ((const char *)md_src) + data_size;
-  char *md_dst_data = ((char *)md_dst) + data_size;
+  const char *md_src_data = (reinterpret_cast<const char *>(md_src)) + data_size;
+  char *md_dst_data = (reinterpret_cast<char *>(md_dst)) + data_size;
   BLI_assert(data_size <= size_t(mti->struct_size));
   memcpy(md_dst_data, md_src_data, size_t(mti->struct_size) - data_size);
 
@@ -336,7 +349,7 @@ void BKE_modifier_copydata_generic(const ModifierData *md_src,
 static void modifier_copy_data_id_us_cb(void * /*user_data*/,
                                         Object * /*ob*/,
                                         ID **idpoin,
-                                        int cb_flag)
+                                        const LibraryForeachIDCallbackFlag cb_flag)
 {
   ID *id = *idpoin;
   if (id != nullptr && (cb_flag & IDWALK_CB_USER) != 0) {
@@ -346,7 +359,7 @@ static void modifier_copy_data_id_us_cb(void * /*user_data*/,
 
 void BKE_modifier_copydata_ex(const ModifierData *md, ModifierData *target, const int flag)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
   target->mode = md->mode;
   target->flag = md->flag;
@@ -362,6 +375,10 @@ void BKE_modifier_copydata_ex(const ModifierData *md, ModifierData *target, cons
       mti->foreach_ID_link(target, nullptr, modifier_copy_data_id_us_cb, nullptr);
     }
   }
+
+  if (md->system_properties) {
+    target->system_properties = IDP_CopyProperty_ex(md->system_properties, flag);
+  }
 }
 
 void BKE_modifier_copydata(const ModifierData *md, ModifierData *target)
@@ -371,15 +388,15 @@ void BKE_modifier_copydata(const ModifierData *md, ModifierData *target)
 
 bool BKE_modifier_supports_cage(Scene *scene, ModifierData *md)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
   return ((!mti->is_disabled || !mti->is_disabled(scene, md, false)) &&
           (mti->flags & eModifierTypeFlag_SupportsEditmode) && BKE_modifier_supports_mapping(md));
 }
 
-bool BKE_modifier_couldbe_cage(Scene *scene, ModifierData *md)
+bool BKE_modifier_could_be_cage(Scene *scene, ModifierData *md)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
   return ((md->mode & eModifierMode_Realtime) && (md->mode & eModifierMode_Editmode) &&
           (!mti->is_disabled || !mti->is_disabled(scene, md, false)) &&
@@ -388,13 +405,13 @@ bool BKE_modifier_couldbe_cage(Scene *scene, ModifierData *md)
 
 bool BKE_modifier_is_same_topology(ModifierData *md)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
   return ELEM(mti->type, ModifierTypeType::OnlyDeform, ModifierTypeType::NonGeometrical);
 }
 
 bool BKE_modifier_is_non_geometrical(ModifierData *md)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
   return (mti->type == ModifierTypeType::NonGeometrical);
 }
 
@@ -410,7 +427,7 @@ void BKE_modifier_set_error(const Object *ob, ModifierData *md, const char *_for
   buffer[sizeof(buffer) - 1] = '\0';
 
   if (md->error) {
-    MEM_freeN(md->error);
+    MEM_delete(md->error);
   }
 
   md->error = BLI_strdup(buffer);
@@ -441,7 +458,7 @@ void BKE_modifier_set_warning(const Object *ob, ModifierData *md, const char *_f
    * message simplifies interface code. */
 
   if (md->error) {
-    MEM_freeN(md->error);
+    MEM_delete(md->error);
   }
 
   md->error = BLI_strdup(buffer);
@@ -464,7 +481,7 @@ int BKE_modifiers_get_cage_index(const Scene *scene,
   VirtualModifierData virtual_modifier_data;
   ModifierData *md = (is_virtual) ?
                          BKE_modifiers_get_virtual_modifierlist(ob, &virtual_modifier_data) :
-                         static_cast<ModifierData *>(ob->modifiers.first);
+                         ob->modifiers.first();
 
   if (r_lastPossibleCageIndex) {
     /* ensure the value is initialized */
@@ -474,7 +491,7 @@ int BKE_modifiers_get_cage_index(const Scene *scene,
   /* Find the last modifier acting on the cage. */
   int cageIndex = -1;
   for (int i = 0; md; i++, md = md->next) {
-    const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+    const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
     bool supports_mapping;
 
     if (mti->is_disabled && mti->is_disabled(scene, md, false)) {
@@ -513,7 +530,7 @@ int BKE_modifiers_get_cage_index(const Scene *scene,
 
 bool BKE_modifier_is_enabled(const Scene *scene, ModifierData *md, int required_mode)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
   if ((md->mode & required_mode) != required_mode) {
     return false;
@@ -552,9 +569,9 @@ CDMaskLink *BKE_modifier_calc_data_masks(const Scene *scene,
 
   /* build a list of modifier data requirements in reverse order */
   for (; md; md = md->next) {
-    const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+    const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
-    curr = MEM_cnew<CDMaskLink>(__func__);
+    curr = MEM_new<CDMaskLink>(__func__);
 
     if (BKE_modifier_is_enabled(scene, md, required_mode)) {
       if (mti->type == ModifierTypeType::OnlyDeform) {
@@ -597,7 +614,7 @@ CDMaskLink *BKE_modifier_calc_data_masks(const Scene *scene,
   }
 
   /* reverse the list so it's in the correct order */
-  BLI_linklist_reverse((LinkNode **)&dataMasks);
+  BLI_linklist_reverse(reinterpret_cast<LinkNode **>(&dataMasks));
 
   return dataMasks;
 }
@@ -605,7 +622,7 @@ CDMaskLink *BKE_modifier_calc_data_masks(const Scene *scene,
 ModifierData *BKE_modifiers_get_virtual_modifierlist(const Object *ob,
                                                      VirtualModifierData *virtual_modifier_data)
 {
-  ModifierData *md = static_cast<ModifierData *>(ob->modifiers.first);
+  ModifierData *md = ob->modifiers.first();
 
   *virtual_modifier_data = virtualModifierCommonData;
 
@@ -613,12 +630,12 @@ ModifierData *BKE_modifiers_get_virtual_modifierlist(const Object *ob,
     if (ob->parent->type == OB_ARMATURE && ob->partype == PARSKEL) {
       virtual_modifier_data->amd.object = ob->parent;
       virtual_modifier_data->amd.modifier.next = md;
-      virtual_modifier_data->amd.deformflag = ((bArmature *)(ob->parent->data))->deformflag;
+      virtual_modifier_data->amd.deformflag = (id_cast<bArmature *>(ob->parent->data))->deformflag;
       md = &virtual_modifier_data->amd.modifier;
     }
     else if (ob->parent->type == OB_CURVES_LEGACY && ob->partype == PARSKEL) {
       virtual_modifier_data->cmd.object = ob->parent;
-      virtual_modifier_data->cmd.defaxis = ob->trackflag + 1;
+      virtual_modifier_data->cmd.defaxis = CurveModifierDefaultAxis(ob->trackflag + 1);
       virtual_modifier_data->cmd.modifier.next = md;
       md = &virtual_modifier_data->cmd.modifier;
     }
@@ -630,12 +647,12 @@ ModifierData *BKE_modifiers_get_virtual_modifierlist(const Object *ob,
   }
 
   /* shape key modifier, not yet for curves */
-  if (ELEM(ob->type, OB_MESH, OB_LATTICE) && BKE_key_from_object((Object *)ob)) {
+  if (ELEM(ob->type, OB_MESH, OB_LATTICE) && BKE_key_from_object(const_cast<Object *>(ob))) {
     if (ob->type == OB_MESH && (ob->shapeflag & OB_SHAPE_EDIT_MODE)) {
       virtual_modifier_data->smd.modifier.mode |= eModifierMode_Editmode | eModifierMode_OnCage;
     }
     else {
-      virtual_modifier_data->smd.modifier.mode &= ~eModifierMode_Editmode | eModifierMode_OnCage;
+      virtual_modifier_data->smd.modifier.mode &= ~eModifierMode_Editmode;
     }
 
     virtual_modifier_data->smd.modifier.next = md;
@@ -647,47 +664,35 @@ ModifierData *BKE_modifiers_get_virtual_modifierlist(const Object *ob,
 
 Object *BKE_modifiers_is_deformed_by_armature(Object *ob)
 {
-  if (ob->type == OB_GPENCIL_LEGACY) {
-    GpencilVirtualModifierData gpencilvirtualModifierData;
-    ArmatureGpencilModifierData *agmd = nullptr;
-    GpencilModifierData *gmd = BKE_gpencil_modifiers_get_virtual_modifierlist(
-        ob, &gpencilvirtualModifierData);
+  VirtualModifierData virtual_modifier_data;
+  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(ob, &virtual_modifier_data);
 
-    /* return the first selected armature, this lets us use multiple armatures */
-    for (; gmd; gmd = gmd->next) {
-      if (gmd->type == eGpencilModifierType_Armature) {
-        agmd = (ArmatureGpencilModifierData *)gmd;
-        if (agmd->object && (agmd->object->base_flag & BASE_SELECTED)) {
-          return agmd->object;
+  Object *armature = nullptr;
+  /* return the first selected armature, this lets us use multiple armatures */
+  if (ob->type == OB_GREASE_PENCIL) {
+    for (; md; md = md->next) {
+      if (md->type == eModifierType_GreasePencilArmature) {
+        auto *amd = reinterpret_cast<GreasePencilArmatureModifierData *>(md);
+        armature = amd->object;
+        if (armature && (armature->base_flag & BASE_SELECTED)) {
+          return armature;
         }
       }
-    }
-    /* If we're still here then return the last armature. */
-    if (agmd) {
-      return agmd->object;
     }
   }
   else {
-    VirtualModifierData virtual_modifier_data;
-    ArmatureModifierData *amd = nullptr;
-    ModifierData *md = BKE_modifiers_get_virtual_modifierlist(ob, &virtual_modifier_data);
-
-    /* return the first selected armature, this lets us use multiple armatures */
     for (; md; md = md->next) {
       if (md->type == eModifierType_Armature) {
-        amd = (ArmatureModifierData *)md;
-        if (amd->object && (amd->object->base_flag & BASE_SELECTED)) {
-          return amd->object;
+        auto *amd = reinterpret_cast<ArmatureModifierData *>(md);
+        armature = amd->object;
+        if (armature && (armature->base_flag & BASE_SELECTED)) {
+          return armature;
         }
       }
     }
-    /* If we're still here then return the last armature. */
-    if (amd) {
-      return amd->object;
-    }
   }
-
-  return nullptr;
+  /* If we're still here then return the last armature. */
+  return armature;
 }
 
 Object *BKE_modifiers_is_deformed_by_meshdeform(Object *ob)
@@ -699,7 +704,7 @@ Object *BKE_modifiers_is_deformed_by_meshdeform(Object *ob)
   /* return the first selected armature, this lets us use multiple armatures */
   for (; md; md = md->next) {
     if (md->type == eModifierType_MeshDeform) {
-      mdmd = (MeshDeformModifierData *)md;
+      mdmd = reinterpret_cast<MeshDeformModifierData *>(md);
       if (mdmd->object && (mdmd->object->base_flag & BASE_SELECTED)) {
         return mdmd->object;
       }
@@ -717,12 +722,30 @@ Object *BKE_modifiers_is_deformed_by_lattice(Object *ob)
 {
   VirtualModifierData virtual_modifier_data;
   ModifierData *md = BKE_modifiers_get_virtual_modifierlist(ob, &virtual_modifier_data);
+
+  if (ob->type == OB_GREASE_PENCIL) {
+    GreasePencilLatticeModifierData *gplmd = nullptr;
+    /* return the first selected lattice, this lets us use multiple lattices */
+    for (; md; md = md->next) {
+      if (md->type == eModifierType_GreasePencilLattice) {
+        gplmd = reinterpret_cast<GreasePencilLatticeModifierData *>(md);
+        if (gplmd->object && (gplmd->object->base_flag & BASE_SELECTED)) {
+          return gplmd->object;
+        }
+      }
+    }
+    if (gplmd) { /* if we're still here then return the last lattice */
+      return gplmd->object;
+    }
+    return nullptr;
+  }
+
   LatticeModifierData *lmd = nullptr;
 
   /* return the first selected lattice, this lets us use multiple lattices */
   for (; md; md = md->next) {
     if (md->type == eModifierType_Lattice) {
-      lmd = (LatticeModifierData *)md;
+      lmd = reinterpret_cast<LatticeModifierData *>(md);
       if (lmd->object && (lmd->object->base_flag & BASE_SELECTED)) {
         return lmd->object;
       }
@@ -745,7 +768,7 @@ Object *BKE_modifiers_is_deformed_by_curve(Object *ob)
   /* return the first selected curve, this lets us use multiple curves */
   for (; md; md = md->next) {
     if (md->type == eModifierType_Curve) {
-      cmd = (CurveModifierData *)md;
+      cmd = reinterpret_cast<CurveModifierData *>(md);
       if (cmd->object && (cmd->object->base_flag & BASE_SELECTED)) {
         return cmd->object;
       }
@@ -767,7 +790,7 @@ bool BKE_modifiers_uses_multires(Object *ob)
 
   for (; md; md = md->next) {
     if (md->type == eModifierType_Multires) {
-      mmd = (MultiresModifierData *)md;
+      mmd = reinterpret_cast<MultiresModifierData *>(md);
       if (mmd->totlvl != 0) {
         return true;
       }
@@ -783,8 +806,15 @@ bool BKE_modifiers_uses_armature(Object *ob, bArmature *arm)
 
   for (; md; md = md->next) {
     if (md->type == eModifierType_Armature) {
-      ArmatureModifierData *amd = (ArmatureModifierData *)md;
-      if (amd->object && amd->object->data == arm) {
+      ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
+      if (amd->object && amd->object->data == id_cast<ID *>(arm)) {
+        return true;
+      }
+    }
+    else if (md->type == eModifierType_GreasePencilArmature) {
+      GreasePencilArmatureModifierData *amd = reinterpret_cast<GreasePencilArmatureModifierData *>(
+          md);
+      if (amd->object && amd->object->data == id_cast<ID *>(arm)) {
         return true;
       }
     }
@@ -795,7 +825,7 @@ bool BKE_modifiers_uses_armature(Object *ob, bArmature *arm)
 
 bool BKE_modifier_is_correctable_deformed(ModifierData *md)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
   return mti->deform_matrices_EM != nullptr;
 }
 
@@ -822,10 +852,40 @@ bool BKE_modifiers_is_correctable_deformed(const Scene *scene, Object *ob)
 void BKE_modifier_free_temporary_data(ModifierData *md)
 {
   if (md->type == eModifierType_Armature) {
-    ArmatureModifierData *amd = (ArmatureModifierData *)md;
+    ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
 
-    MEM_SAFE_FREE(amd->vert_coords_prev);
+    MEM_SAFE_DELETE(amd->vert_coords_prev);
   }
+}
+
+void BKE_modifiers_add_at_end_if_possible(Object *ob, ModifierData *new_md)
+{
+  ModifierData *next_md = nullptr;
+  for (ModifierData &md : ob->modifiers.items_reversed()) {
+    if (md.flag & eModifierFlag_PinLast) {
+      next_md = &md;
+    }
+    else {
+      break;
+    }
+  }
+
+  const ModifierType mt = new_md->type;
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(mt);
+  const bool check_deform_only = (mti->flags & eModifierTypeFlag_RequiresOriginalData) ||
+                                 (mt == eModifierType_Hook);
+  if (check_deform_only) {
+    next_md = ob->modifiers.first();
+
+    while (next_md && BKE_modifier_get_info(next_md->type)->type == ModifierTypeType::OnlyDeform) {
+      if (next_md->next && (next_md->next->flag & eModifierFlag_PinLast) != 0) {
+        break;
+      }
+      next_md = next_md->next;
+    }
+  }
+
+  BLI_insertlinkbefore(&ob->modifiers, next_md, new_md);
 }
 
 void BKE_modifiers_test_object(Object *ob)
@@ -837,9 +897,9 @@ void BKE_modifiers_test_object(Object *ob)
     return;
   }
 
-  LISTBASE_FOREACH (ModifierData *, md, &ob->modifiers) {
-    if (md->type == eModifierType_Multires) {
-      MultiresModifierData *mmd = (MultiresModifierData *)md;
+  for (ModifierData &md : ob->modifiers) {
+    if (md.type == eModifierType_Multires) {
+      MultiresModifierData *mmd = reinterpret_cast<MultiresModifierData *>(&md);
 
       multiresModifier_set_levels_from_disps(mmd, ob);
     }
@@ -850,7 +910,7 @@ const char *BKE_modifier_path_relbase(Main *bmain, Object *ob)
 {
   /* - If the ID is from a library, return library path.
    * - Else if the file has been saved return the blend file path.
-   * - Else if the file isn't saved and the ID isn't from a library, return the temp dir.
+   * - Else if the file isn't saved and the ID isn't from a library, return the temp directory.
    */
   if ((bmain->filepath[0] != '\0') || ID_IS_LINKED(ob)) {
     return ID_BLEND_PATH(bmain, &ob->id);
@@ -865,27 +925,29 @@ const char *BKE_modifier_path_relbase_from_global(Object *ob)
   return BKE_modifier_path_relbase(G_MAIN, ob);
 }
 
-void BKE_modifier_path_init(char *path, int path_maxncpy, const char *name)
+void BKE_modifier_path_init(MutableCStr path, const char *name)
 {
   const char *blendfile_path = BKE_main_blendfile_path_from_global();
-  BLI_path_join(path, path_maxncpy, blendfile_path[0] ? "//" : BKE_tempdir_session(), name);
+  BLI_path_join(path, blendfile_path[0] ? "//" : BKE_tempdir_session(), name);
 }
 
 /**
  * Call when #ModifierTypeInfo.depends_on_normals callback requests normals.
+ * Necessary for BMesh normals when there is no separate #MeshWrapperCacheData positions array,
+ * since they cannot be calculated lazily.
  */
-static void modwrap_dependsOnNormals(Mesh *mesh)
+static void ensure_non_lazy_normals(Mesh *mesh)
 {
   switch (mesh->runtime->wrapper_type) {
     case ME_WRAPPER_TYPE_BMESH: {
-      blender::bke::EditMeshData &edit_data = *mesh->runtime->edit_data;
+      bke::MeshWrapperCacheData &edit_data = *mesh->runtime->bmesh_wrapper_data;
       if (!edit_data.vert_positions.is_empty()) {
-        /* Note that 'ensure' is acceptable here since these values aren't modified in-place.
-         * If that changes we'll need to recalculate. */
-        BKE_editmesh_cache_ensure_vert_normals(*mesh->runtime->edit_mesh, edit_data);
+        BKE_editmesh_cache_ensure_vert_normals(const_cast<BMesh &>(*BKE_editmesh_bmesh_get(mesh)),
+                                               edit_data);
       }
       else {
-        BM_mesh_normals_update(mesh->runtime->edit_mesh->bm);
+        /* Normals are derived data, so updating them doesn't change the #BMesh's state. */
+        BM_mesh_normals_update(const_cast<BMesh *>(BKE_editmesh_bmesh_get(mesh)));
       }
       break;
     }
@@ -902,7 +964,7 @@ static void modwrap_dependsOnNormals(Mesh *mesh)
 
 Mesh *BKE_modifier_modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
   if (mesh->runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH) {
     if ((mti->flags & eModifierTypeFlag_AcceptsBMesh) == 0) {
@@ -910,52 +972,89 @@ Mesh *BKE_modifier_modify_mesh(ModifierData *md, const ModifierEvalContext *ctx,
     }
   }
 
-  if (mti->depends_on_normals && mti->depends_on_normals(md)) {
-    modwrap_dependsOnNormals(mesh);
-  }
   return mti->modify_mesh(md, ctx, mesh);
 }
 
-void BKE_modifier_deform_verts(ModifierData *md,
+bool BKE_modifier_deform_verts(ModifierData *md,
                                const ModifierEvalContext *ctx,
                                Mesh *mesh,
-                               blender::MutableSpan<blender::float3> positions)
+                               MutableSpan<float3> positions)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
-  if (mesh && mti->depends_on_normals && mti->depends_on_normals(md)) {
-    modwrap_dependsOnNormals(mesh);
+  using namespace blender::bke;
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
+
+  if (mti->deform_verts) {
+    mti->deform_verts(md, ctx, mesh, positions);
+    if (mesh) {
+      mesh->tag_positions_changed();
+    }
+    return true;
   }
-  mti->deform_verts(md, ctx, mesh, positions);
-  if (mesh) {
-    mesh->tag_positions_changed();
+  /* Try to emulate #deform_verts by deforming a mesh. */
+  if (mti->modify_geometry_set) {
+    /* Prepare mesh with vertices at the given positions. */
+    GeometrySet geometry;
+    if (mesh) {
+      geometry = GeometrySet::from_mesh(mesh, GeometryOwnershipType::ReadOnly);
+    }
+    else {
+      geometry = GeometrySet::from_mesh(BKE_mesh_new_nomain(positions.size(), 0, 0, 0));
+    }
+    Mesh *mesh_to_deform = geometry.get_mesh_for_write();
+    mesh_to_deform->vert_positions_for_write().copy_from(positions);
+    mesh_to_deform->tag_positions_changed();
+
+    /* Remember the topology of the mesh before passing it to the modifier. */
+    const MeshTopologyState old_topology{*mesh_to_deform};
+
+    /* Call the modifier and "hope" that it just deforms the mesh. */
+    mti->modify_geometry_set(md, ctx, &geometry);
+
+    /* Extract the deformed vertex positions if the topology has not changed. */
+    if (const Mesh *deformed_mesh = geometry.get_mesh()) {
+      if (old_topology.same_topology_as(*deformed_mesh)) {
+        positions.copy_from(deformed_mesh->vert_positions());
+        if (mesh) {
+          mesh->tag_positions_changed();
+        }
+        return true;
+      }
+    }
   }
+  return false;
 }
 
 void BKE_modifier_deform_vertsEM(ModifierData *md,
                                  const ModifierEvalContext *ctx,
-                                 BMEditMesh *em,
                                  Mesh *mesh,
-                                 blender::MutableSpan<blender::float3> positions)
+                                 MutableSpan<float3> positions)
 {
-  const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+  const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
   if (mesh && mti->depends_on_normals && mti->depends_on_normals(md)) {
-    modwrap_dependsOnNormals(mesh);
+    ensure_non_lazy_normals(mesh);
   }
-  mti->deform_verts_EM(md, ctx, em, mesh, positions);
+  mti->deform_verts_EM(md, ctx, mesh, positions);
 }
 
 /* end modifier callback wrappers */
 
 Mesh *BKE_modifier_get_evaluated_mesh_from_evaluated_object(Object *ob_eval)
 {
+  if (!DEG_object_geometry_is_evaluated(*ob_eval)) {
+    return nullptr;
+  }
+
   Mesh *mesh = nullptr;
 
   if ((ob_eval->type == OB_MESH) && (ob_eval->mode & OB_MODE_EDIT)) {
-    /* In EditMode, evaluated mesh is stored in BMEditMesh, not the object... */
-    const BMEditMesh *em = BKE_editmesh_from_object(ob_eval);
+    /* In EditMode, evaluated mesh is stored in EditMesh, not the object... */
+    const EditMesh *em = BKE_editmesh_from_object(DEG_get_original(ob_eval));
     /* 'em' might not exist yet in some cases, just after loading a .blend file, see #57878. */
     if (em != nullptr) {
       mesh = const_cast<Mesh *>(BKE_object_get_editmesh_eval_final(ob_eval));
+      if (mesh != nullptr) {
+        mesh = BKE_mesh_wrapper_ensure_subdivision(mesh);
+      }
     }
   }
   if (mesh == nullptr) {
@@ -967,13 +1066,13 @@ Mesh *BKE_modifier_get_evaluated_mesh_from_evaluated_object(Object *ob_eval)
 
 ModifierData *BKE_modifier_get_original(const Object *object, ModifierData *md)
 {
-  const Object *object_orig = DEG_get_original_object((Object *)object);
+  const Object *object_orig = DEG_get_original(const_cast<Object *>(object));
   return BKE_modifiers_findby_persistent_uid(object_orig, md->persistent_uid);
 }
 
 ModifierData *BKE_modifier_get_evaluated(Depsgraph *depsgraph, Object *object, ModifierData *md)
 {
-  Object *object_eval = DEG_get_evaluated_object(depsgraph, object);
+  Object *object_eval = DEG_get_evaluated(depsgraph, object);
   if (object_eval == object) {
     return md;
   }
@@ -982,16 +1081,16 @@ ModifierData *BKE_modifier_get_evaluated(Depsgraph *depsgraph, Object *object, M
 
 void BKE_modifiers_persistent_uid_init(const Object &object, ModifierData &md)
 {
-  uint64_t hash = blender::get_default_hash(blender::StringRef(md.name));
+  uint64_t hash = get_default_hash(StringRef(md.name));
   if (ID_IS_LINKED(&object)) {
-    hash = blender::get_default_hash(hash, blender::StringRef(object.id.lib->filepath_abs));
+    hash = get_default_hash(hash, StringRef(object.id.lib->runtime->filepath_abs));
   }
   if (ID_IS_OVERRIDE_LIBRARY_REAL(&object)) {
     BLI_assert(ID_IS_LINKED(object.id.override_library->reference));
-    hash = blender::get_default_hash(
-        hash, blender::StringRef(object.id.override_library->reference->lib->filepath_abs));
+    hash = get_default_hash(
+        hash, StringRef(object.id.override_library->reference->lib->runtime->filepath_abs));
   }
-  blender::RandomNumberGenerator rng{uint32_t(hash)};
+  RandomNumberGenerator rng{uint32_t(hash)};
   while (true) {
     const int new_uid = rng.get_int32();
     if (new_uid <= 0) {
@@ -1007,13 +1106,13 @@ void BKE_modifiers_persistent_uid_init(const Object &object, ModifierData &md)
 
 bool BKE_modifiers_persistent_uids_are_valid(const Object &object)
 {
-  blender::Set<int> uids;
+  Set<int> uids;
   int modifiers_num = 0;
-  LISTBASE_FOREACH (const ModifierData *, md, &object.modifiers) {
-    if (md->persistent_uid <= 0) {
+  for (const ModifierData &md : object.modifiers) {
+    if (md.persistent_uid <= 0) {
       return false;
     }
-    uids.add(md->persistent_uid);
+    uids.add(md.persistent_uid);
     modifiers_num++;
   }
   if (uids.size() != modifiers_num) {
@@ -1022,39 +1121,45 @@ bool BKE_modifiers_persistent_uids_are_valid(const Object &object)
   return true;
 }
 
-void BKE_modifier_blend_write(BlendWriter *writer, const ID *id_owner, ListBase *modbase)
+void BKE_modifier_blend_write(BlendWriter *writer,
+                              const ID *id_owner,
+                              ListBaseT<ModifierData> *modbase)
 {
   if (modbase == nullptr) {
     return;
   }
 
-  LISTBASE_FOREACH (ModifierData *, md, modbase) {
-    const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+  for (ModifierData &md : *modbase) {
+    const ModifierTypeInfo *mti = BKE_modifier_get_info(md.type);
     if (mti == nullptr) {
       continue;
     }
 
+    if (md.system_properties) {
+      IDP_BlendWrite(writer, md.system_properties);
+    }
+
     /* If the blend_write callback is defined, it should handle the whole writing process. */
     if (mti->blend_write != nullptr) {
-      mti->blend_write(writer, id_owner, md);
+      mti->blend_write(writer, id_owner, &md);
       continue;
     }
 
-    BLO_write_struct_by_name(writer, mti->struct_name, md);
+    writer->write_struct_by_name(mti->struct_name, &md);
 
-    if (md->type == eModifierType_Cloth) {
-      ClothModifierData *clmd = (ClothModifierData *)md;
+    if (md.type == eModifierType_Cloth) {
+      ClothModifierData *clmd = reinterpret_cast<ClothModifierData *>(&md);
 
-      BLO_write_struct(writer, ClothSimSettings, clmd->sim_parms);
-      BLO_write_struct(writer, ClothCollSettings, clmd->coll_parms);
-      BLO_write_struct(writer, EffectorWeights, clmd->sim_parms->effector_weights);
+      writer->write_struct(clmd->sim_parms);
+      writer->write_struct(clmd->coll_parms);
+      writer->write_struct(clmd->sim_parms->effector_weights);
       BKE_ptcache_blend_write(writer, &clmd->ptcaches);
     }
-    else if (md->type == eModifierType_Fluid) {
-      FluidModifierData *fmd = (FluidModifierData *)md;
+    else if (md.type == eModifierType_Fluid) {
+      FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(&md);
 
       if (fmd->type & MOD_FLUID_TYPE_DOMAIN) {
-        BLO_write_struct(writer, FluidDomainSettings, fmd->domain);
+        writer->write_struct(fmd->domain);
 
         if (fmd->domain) {
           BKE_ptcache_blend_write(writer, &(fmd->domain->ptcaches[0]));
@@ -1067,52 +1172,50 @@ void BKE_modifier_blend_write(BlendWriter *writer, const ID *id_owner, ListBase 
           BKE_ptcache_blend_write(writer, &(fmd->domain->ptcaches[1]));
 
           if (fmd->domain->coba) {
-            BLO_write_struct(writer, ColorBand, fmd->domain->coba);
+            writer->write_struct(fmd->domain->coba);
           }
 
           /* cleanup the fake pointcache */
           BKE_ptcache_free_list(&fmd->domain->ptcaches[1]);
           fmd->domain->point_cache[1] = nullptr;
 
-          BLO_write_struct(writer, EffectorWeights, fmd->domain->effector_weights);
+          writer->write_struct(fmd->domain->effector_weights);
         }
       }
       else if (fmd->type & MOD_FLUID_TYPE_FLOW) {
-        BLO_write_struct(writer, FluidFlowSettings, fmd->flow);
+        writer->write_struct(fmd->flow);
       }
       else if (fmd->type & MOD_FLUID_TYPE_EFFEC) {
-        BLO_write_struct(writer, FluidEffectorSettings, fmd->effector);
+        writer->write_struct(fmd->effector);
       }
     }
-    else if (md->type == eModifierType_Fluidsim) {
-      FluidsimModifierData *fluidmd = (FluidsimModifierData *)md;
-
-      BLO_write_struct(writer, FluidsimSettings, fluidmd->fss);
+    else if (md.type == eModifierType_Fluidsim) {
+      BLI_assert_unreachable(); /* Deprecated data, should never be written. */
     }
-    else if (md->type == eModifierType_DynamicPaint) {
-      DynamicPaintModifierData *pmd = (DynamicPaintModifierData *)md;
+    else if (md.type == eModifierType_DynamicPaint) {
+      DynamicPaintModifierData *pmd = reinterpret_cast<DynamicPaintModifierData *>(&md);
 
       if (pmd->canvas) {
-        BLO_write_struct(writer, DynamicPaintCanvasSettings, pmd->canvas);
+        writer->write_struct(pmd->canvas);
 
         /* write surfaces */
-        LISTBASE_FOREACH (DynamicPaintSurface *, surface, &pmd->canvas->surfaces) {
-          BLO_write_struct(writer, DynamicPaintSurface, surface);
+        for (DynamicPaintSurface &surface : pmd->canvas->surfaces) {
+          writer->write_struct(&surface);
         }
         /* write caches and effector weights */
-        LISTBASE_FOREACH (DynamicPaintSurface *, surface, &pmd->canvas->surfaces) {
-          BKE_ptcache_blend_write(writer, &(surface->ptcaches));
+        for (DynamicPaintSurface &surface : pmd->canvas->surfaces) {
+          BKE_ptcache_blend_write(writer, &(surface.ptcaches));
 
-          BLO_write_struct(writer, EffectorWeights, surface->effector_weights);
+          writer->write_struct(surface.effector_weights);
         }
       }
       if (pmd->brush) {
-        BLO_write_struct(writer, DynamicPaintBrushSettings, pmd->brush);
-        BLO_write_struct(writer, ColorBand, pmd->brush->paint_ramp);
-        BLO_write_struct(writer, ColorBand, pmd->brush->vel_ramp);
+        writer->write_struct(pmd->brush);
+        writer->write_struct(pmd->brush->paint_ramp);
+        writer->write_struct(pmd->brush->vel_ramp);
       }
     }
-    else if (md->type == eModifierType_Collision) {
+    else if (md.type == eModifierType_Collision) {
 
 #if 0
       CollisionModifierData *collmd = (CollisionModifierData *)md;
@@ -1136,7 +1239,7 @@ void BKE_modifier_blend_write(BlendWriter *writer, const ID *id_owner, ListBase 
  */
 
 /* Domain, inflow, ... */
-static void modifier_ensure_type(FluidModifierData *fluid_modifier_data, int type)
+static void modifier_ensure_type(FluidModifierData *fluid_modifier_data, FluidModifierType type)
 {
   fluid_modifier_data->type = type;
   BKE_fluid_modifier_free(fluid_modifier_data);
@@ -1145,69 +1248,77 @@ static void modifier_ensure_type(FluidModifierData *fluid_modifier_data, int typ
 
 /**
  * \note The old_modifier_data is NOT linked.
- * This means that in order to access sub-data pointers #BLO_read_get_new_data_address is to be
- * used.
+ * This means that in order to access sub-data pointers #BLO_read_struct_no_us is to be used.
  */
 static ModifierData *modifier_replace_with_fluid(BlendDataReader *reader,
                                                  Object *object,
-                                                 ListBase *modifiers,
+                                                 ListBaseT<ModifierData> *modifiers,
                                                  ModifierData *old_modifier_data)
 {
   ModifierData *new_modifier_data = BKE_modifier_new(eModifierType_Fluid);
-  FluidModifierData *fluid_modifier_data = (FluidModifierData *)new_modifier_data;
+  FluidModifierData *fluid_modifier_data = reinterpret_cast<FluidModifierData *>(
+      new_modifier_data);
 
   if (old_modifier_data->type == eModifierType_Fluidsim) {
-    FluidsimModifierData *old_fluidsim_modifier_data = (FluidsimModifierData *)old_modifier_data;
-    FluidsimSettings *old_fluidsim_settings = static_cast<FluidsimSettings *>(
-        BLO_read_get_new_data_address(reader, old_fluidsim_modifier_data->fss));
-    switch (old_fluidsim_settings->type) {
-      case OB_FLUIDSIM_ENABLE:
-        modifier_ensure_type(fluid_modifier_data, 0);
-        break;
-      case OB_FLUIDSIM_DOMAIN:
-        modifier_ensure_type(fluid_modifier_data, MOD_FLUID_TYPE_DOMAIN);
-        BKE_fluid_domain_type_set(object, fluid_modifier_data->domain, FLUID_DOMAIN_TYPE_LIQUID);
-        break;
-      case OB_FLUIDSIM_FLUID:
-        modifier_ensure_type(fluid_modifier_data, MOD_FLUID_TYPE_FLOW);
-        BKE_fluid_flow_type_set(object, fluid_modifier_data->flow, FLUID_FLOW_TYPE_LIQUID);
-        /* No need to emit liquid far away from surface. */
-        fluid_modifier_data->flow->surface_distance = 0.0f;
-        break;
-      case OB_FLUIDSIM_OBSTACLE:
-        modifier_ensure_type(fluid_modifier_data, MOD_FLUID_TYPE_EFFEC);
-        BKE_fluid_effector_type_set(
-            object, fluid_modifier_data->effector, FLUID_EFFECTOR_TYPE_COLLISION);
-        break;
-      case OB_FLUIDSIM_INFLOW:
-        modifier_ensure_type(fluid_modifier_data, MOD_FLUID_TYPE_FLOW);
-        BKE_fluid_flow_type_set(object, fluid_modifier_data->flow, FLUID_FLOW_TYPE_LIQUID);
-        BKE_fluid_flow_behavior_set(object, fluid_modifier_data->flow, FLUID_FLOW_BEHAVIOR_INFLOW);
-        /* No need to emit liquid far away from surface. */
-        fluid_modifier_data->flow->surface_distance = 0.0f;
-        break;
-      case OB_FLUIDSIM_OUTFLOW:
-        modifier_ensure_type(fluid_modifier_data, MOD_FLUID_TYPE_FLOW);
-        BKE_fluid_flow_type_set(object, fluid_modifier_data->flow, FLUID_FLOW_TYPE_LIQUID);
-        BKE_fluid_flow_behavior_set(
-            object, fluid_modifier_data->flow, FLUID_FLOW_BEHAVIOR_OUTFLOW);
-        break;
-      case OB_FLUIDSIM_PARTICLE:
-        /* "Particle" type objects not being used by Mantaflow fluid simulations.
-         * Skip this object, secondary particles can only be enabled through the domain object. */
-        break;
-      case OB_FLUIDSIM_CONTROL:
-        /* "Control" type objects not being used by Mantaflow fluid simulations.
-         * Use guiding type instead which is similar. */
-        modifier_ensure_type(fluid_modifier_data, MOD_FLUID_TYPE_EFFEC);
-        BKE_fluid_effector_type_set(
-            object, fluid_modifier_data->effector, FLUID_EFFECTOR_TYPE_GUIDE);
-        break;
+    FluidsimModifierData *old_fluidsim_modifier_data = reinterpret_cast<FluidsimModifierData *>(
+        old_modifier_data);
+    /* Only get access to the data, do not mark it as used, otherwise there will be memory leak
+     * since readfile code won't free it. */
+    FluidsimSettings *old_fluidsim_settings = old_fluidsim_modifier_data->fss;
+    BLO_read_struct_no_us(reader, FluidsimSettings, &old_fluidsim_settings);
+    if (old_fluidsim_settings) {
+      switch (old_fluidsim_settings->type) {
+        case OB_FLUIDSIM_ENABLE:
+          modifier_ensure_type(fluid_modifier_data, FluidModifierType{});
+          break;
+        case OB_FLUIDSIM_DOMAIN:
+          modifier_ensure_type(fluid_modifier_data, MOD_FLUID_TYPE_DOMAIN);
+          BKE_fluid_domain_type_set(object, fluid_modifier_data->domain, FLUID_DOMAIN_TYPE_LIQUID);
+          break;
+        case OB_FLUIDSIM_FLUID:
+          modifier_ensure_type(fluid_modifier_data, MOD_FLUID_TYPE_FLOW);
+          BKE_fluid_flow_type_set(object, fluid_modifier_data->flow, FLUID_FLOW_TYPE_LIQUID);
+          /* No need to emit liquid far away from surface. */
+          fluid_modifier_data->flow->surface_distance = 0.0f;
+          break;
+        case OB_FLUIDSIM_OBSTACLE:
+          modifier_ensure_type(fluid_modifier_data, MOD_FLUID_TYPE_EFFEC);
+          BKE_fluid_effector_type_set(
+              object, fluid_modifier_data->effector, FLUID_EFFECTOR_TYPE_COLLISION);
+          break;
+        case OB_FLUIDSIM_INFLOW:
+          modifier_ensure_type(fluid_modifier_data, MOD_FLUID_TYPE_FLOW);
+          BKE_fluid_flow_type_set(object, fluid_modifier_data->flow, FLUID_FLOW_TYPE_LIQUID);
+          BKE_fluid_flow_behavior_set(
+              object, fluid_modifier_data->flow, FLUID_FLOW_BEHAVIOR_INFLOW);
+          /* No need to emit liquid far away from surface. */
+          fluid_modifier_data->flow->surface_distance = 0.0f;
+          break;
+        case OB_FLUIDSIM_OUTFLOW:
+          modifier_ensure_type(fluid_modifier_data, MOD_FLUID_TYPE_FLOW);
+          BKE_fluid_flow_type_set(object, fluid_modifier_data->flow, FLUID_FLOW_TYPE_LIQUID);
+          BKE_fluid_flow_behavior_set(
+              object, fluid_modifier_data->flow, FLUID_FLOW_BEHAVIOR_OUTFLOW);
+          break;
+        case OB_FLUIDSIM_PARTICLE:
+          /* "Particle" type objects not being used by Mantaflow fluid simulations.
+           * Skip this object, secondary particles can only be enabled through the domain
+           * object. */
+          break;
+        case OB_FLUIDSIM_CONTROL:
+          /* "Control" type objects not being used by Mantaflow fluid simulations.
+           * Use guiding type instead which is similar. */
+          modifier_ensure_type(fluid_modifier_data, MOD_FLUID_TYPE_EFFEC);
+          BKE_fluid_effector_type_set(
+              object, fluid_modifier_data->effector, FLUID_EFFECTOR_TYPE_GUIDE);
+          break;
+      }
     }
   }
   else if (old_modifier_data->type == eModifierType_Smoke) {
-    SmokeModifierData *old_smoke_modifier_data = (SmokeModifierData *)old_modifier_data;
-    modifier_ensure_type(fluid_modifier_data, old_smoke_modifier_data->type);
+    SmokeModifierData *old_smoke_modifier_data = reinterpret_cast<SmokeModifierData *>(
+        old_modifier_data);
+    modifier_ensure_type(fluid_modifier_data, FluidModifierType(old_smoke_modifier_data->type));
     if (fluid_modifier_data->type == MOD_FLUID_TYPE_DOMAIN) {
       BKE_fluid_domain_type_set(object, fluid_modifier_data->domain, FLUID_DOMAIN_TYPE_GAS);
     }
@@ -1229,26 +1340,46 @@ static ModifierData *modifier_replace_with_fluid(BlendDataReader *reader,
   if (new_modifier_data->next != nullptr) {
     new_modifier_data->next->prev = new_modifier_data;
   }
-  if (modifiers->first == old_modifier_data) {
-    modifiers->first = new_modifier_data;
+  if (modifiers->first() == old_modifier_data) {
+    modifiers->first_ = new_modifier_data;
   }
-  if (modifiers->last == old_modifier_data) {
-    modifiers->last = new_modifier_data;
+  if (modifiers->last_ == old_modifier_data) {
+    modifiers->last_ = new_modifier_data;
   }
 
   /* Free old modifier data. */
-  MEM_freeN(old_modifier_data);
+  MEM_delete(old_modifier_data);
 
   return new_modifier_data;
 }
 
-void BKE_modifier_blend_read_data(BlendDataReader *reader, ListBase *lb, Object *ob)
+static size_t modifier_struct_size(const ModifierType type)
 {
-  BLO_read_list(reader, lb);
+  switch (type) {
+    /* Deprecated modifier types without type-info, still needed for versioning. */
+    case eModifierType_Fluidsim:
+      return sizeof(FluidsimModifierData);
+    case eModifierType_Smoke:
+      return sizeof(SmokeModifierData);
+    default: {
+      const ModifierTypeInfo *mti = BKE_modifier_get_info(type);
+      return mti ? size_t(mti->struct_size) : sizeof(ModifierData);
+    }
+  }
+}
 
-  LISTBASE_FOREACH (ModifierData *, md, lb) {
+void BKE_modifier_blend_read_data(BlendDataReader *reader, ListBaseT<ModifierData> *lb, Object *ob)
+{
+  BLO_read_struct_list_with_type_size<ModifierData>(
+      reader, lb, [](const ModifierData &md) { return modifier_struct_size(md.type); });
+
+  for (ModifierData &md_iter : lb->items_mutable()) {
+    ModifierData *md = &md_iter;
     md->error = nullptr;
     md->runtime = nullptr;
+
+    BLO_read_struct(reader, IDProperty, &md->system_properties);
+    IDP_BlendDataRead(reader, &md->system_properties);
 
     /* If linking from a library, clear 'local' library override flag. */
     if (ID_IS_LINKED(ob)) {
@@ -1280,7 +1411,7 @@ void BKE_modifier_blend_read_data(BlendDataReader *reader, ListBase *lb, Object 
       is_allocated = true;
     }
 
-    const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(md->type));
+    const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
     /* if modifiers disappear, or for upward compatibility */
     if (mti == nullptr) {
@@ -1291,13 +1422,13 @@ void BKE_modifier_blend_read_data(BlendDataReader *reader, ListBase *lb, Object 
       /* All the fields has been properly allocated. */
     }
     else if (md->type == eModifierType_Cloth) {
-      ClothModifierData *clmd = (ClothModifierData *)md;
+      ClothModifierData *clmd = reinterpret_cast<ClothModifierData *>(md);
 
       clmd->clothObject = nullptr;
       clmd->hairdata = nullptr;
 
-      BLO_read_data_address(reader, &clmd->sim_parms);
-      BLO_read_data_address(reader, &clmd->coll_parms);
+      BLO_read_struct(reader, ClothSimSettings, &clmd->sim_parms);
+      BLO_read_struct(reader, ClothCollSettings, &clmd->coll_parms);
 
       BKE_ptcache_blend_read_data(reader, &clmd->ptcaches, &clmd->point_cache, 0);
 
@@ -1308,7 +1439,7 @@ void BKE_modifier_blend_read_data(BlendDataReader *reader, ListBase *lb, Object 
 
         clmd->sim_parms->reset = 0;
 
-        BLO_read_data_address(reader, &clmd->sim_parms->effector_weights);
+        BLO_read_struct(reader, EffectorWeights, &clmd->sim_parms->effector_weights);
 
         if (!clmd->sim_parms->effector_weights) {
           clmd->sim_parms->effector_weights = BKE_effector_add_weights(nullptr);
@@ -1319,76 +1450,75 @@ void BKE_modifier_blend_read_data(BlendDataReader *reader, ListBase *lb, Object 
     }
     else if (md->type == eModifierType_Fluid) {
 
-      FluidModifierData *fmd = (FluidModifierData *)md;
+      FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(md);
 
       if (fmd->type == MOD_FLUID_TYPE_DOMAIN) {
         fmd->flow = nullptr;
         fmd->effector = nullptr;
-        BLO_read_data_address(reader, &fmd->domain);
-        fmd->domain->fmd = fmd;
+        if (BLO_read_struct_nonnull(reader, FluidDomainSettings, &fmd->domain)) {
+          fmd->domain->fmd = fmd;
 
-        fmd->domain->fluid = nullptr;
-        fmd->domain->fluid_mutex = BLI_rw_mutex_alloc();
-        fmd->domain->tex_density = nullptr;
-        fmd->domain->tex_color = nullptr;
-        fmd->domain->tex_shadow = nullptr;
-        fmd->domain->tex_flame = nullptr;
-        fmd->domain->tex_flame_coba = nullptr;
-        fmd->domain->tex_coba = nullptr;
-        fmd->domain->tex_field = nullptr;
-        fmd->domain->tex_velocity_x = nullptr;
-        fmd->domain->tex_velocity_y = nullptr;
-        fmd->domain->tex_velocity_z = nullptr;
-        fmd->domain->tex_wt = nullptr;
-        BLO_read_data_address(reader, &fmd->domain->coba);
+          fmd->domain->fluid = nullptr;
+          fmd->domain->fluid_mutex = BLI_rw_mutex_alloc();
+          fmd->domain->tex_density = nullptr;
+          fmd->domain->tex_color = nullptr;
+          fmd->domain->tex_shadow = nullptr;
+          fmd->domain->tex_flame = nullptr;
+          fmd->domain->tex_flame_coba = nullptr;
+          fmd->domain->tex_coba = nullptr;
+          fmd->domain->tex_field = nullptr;
+          fmd->domain->tex_velocity_x = nullptr;
+          fmd->domain->tex_velocity_y = nullptr;
+          fmd->domain->tex_velocity_z = nullptr;
+          fmd->domain->tex_wt = nullptr;
+          BLO_read_struct(reader, ColorBand, &fmd->domain->coba);
 
-        BLO_read_data_address(reader, &fmd->domain->effector_weights);
-        if (!fmd->domain->effector_weights) {
-          fmd->domain->effector_weights = BKE_effector_add_weights(nullptr);
-        }
-
-        BKE_ptcache_blend_read_data(
-            reader, &(fmd->domain->ptcaches[0]), &(fmd->domain->point_cache[0]), 1);
-
-        /* Manta sim uses only one cache from now on, so store pointer convert */
-        if (fmd->domain->ptcaches[1].first || fmd->domain->point_cache[1]) {
-          if (fmd->domain->point_cache[1]) {
-            PointCache *cache = static_cast<PointCache *>(
-                BLO_read_get_new_data_address(reader, fmd->domain->point_cache[1]));
-            if (cache->flag & PTCACHE_FAKE_SMOKE) {
-              /* Manta-sim/smoke was already saved in "new format" and this cache is a fake one. */
-            }
-            else {
-              printf(
-                  "High resolution manta cache not available due to pointcache update. Please "
-                  "reset the simulation.\n");
-            }
-            BKE_ptcache_free(cache);
+          BLO_read_struct(reader, EffectorWeights, &fmd->domain->effector_weights);
+          if (!fmd->domain->effector_weights) {
+            fmd->domain->effector_weights = BKE_effector_add_weights(nullptr);
           }
-          BLI_listbase_clear(&fmd->domain->ptcaches[1]);
-          fmd->domain->point_cache[1] = nullptr;
-        }
 
-        /* Flag for refreshing the simulation after loading */
-        fmd->domain->flags |= FLUID_DOMAIN_FILE_LOAD;
+          BKE_ptcache_blend_read_data(
+              reader, &(fmd->domain->ptcaches[0]), &(fmd->domain->point_cache[0]), 1);
+
+          /* Manta sim uses only one cache from now on, so store pointer convert */
+          if (fmd->domain->ptcaches[1].first() || fmd->domain->point_cache[1]) {
+            PointCache *cache = fmd->domain->point_cache[1];
+            if (BLO_read_struct_no_us_nonnull(reader, PointCache, &cache)) {
+              if (cache->flag & PTCACHE_FAKE_SMOKE) {
+                /* Manta-sim/smoke was already saved in "new format" and this cache is fake. */
+              }
+              else {
+                printf(
+                    "High resolution manta cache not available due to pointcache update. Please "
+                    "reset the simulation.\n");
+              }
+            }
+            BLI_listbase_clear(&fmd->domain->ptcaches[1]);
+            fmd->domain->point_cache[1] = nullptr;
+          }
+
+          /* Flag for refreshing the simulation after loading */
+          fmd->domain->flags |= FLUID_DOMAIN_FILE_LOAD;
+        }
       }
       else if (fmd->type == MOD_FLUID_TYPE_FLOW) {
         fmd->domain = nullptr;
         fmd->effector = nullptr;
-        BLO_read_data_address(reader, &fmd->flow);
-        fmd->flow->fmd = fmd;
-        fmd->flow->mesh = nullptr;
-        fmd->flow->verts_old = nullptr;
-        fmd->flow->numverts = 0;
-        BLO_read_data_address(reader, &fmd->flow->psys);
+        if (BLO_read_struct_nonnull(reader, FluidFlowSettings, &fmd->flow)) {
+          fmd->flow->fmd = fmd;
+          fmd->flow->mesh = nullptr;
+          fmd->flow->verts_old = nullptr;
+          fmd->flow->numverts = 0;
+          BLO_read_struct(reader, ParticleSystem, &fmd->flow->psys);
 
-        fmd->flow->flags &= ~FLUID_FLOW_NEEDS_UPDATE;
+          fmd->flow->flags &= ~FLUID_FLOW_NEEDS_UPDATE;
+        }
       }
       else if (fmd->type == MOD_FLUID_TYPE_EFFEC) {
         fmd->flow = nullptr;
         fmd->domain = nullptr;
-        BLO_read_data_address(reader, &fmd->effector);
-        if (fmd->effector) {
+        if (BLO_read_struct_nonnull(reader, FluidEffectorSettings, &fmd->effector)) {
           fmd->effector->fmd = fmd;
           fmd->effector->verts_old = nullptr;
           fmd->effector->numverts = 0;
@@ -1397,7 +1527,7 @@ void BKE_modifier_blend_read_data(BlendDataReader *reader, ListBase *lb, Object 
           fmd->effector->flags &= ~FLUID_EFFECTOR_NEEDS_UPDATE;
         }
         else {
-          fmd->type = 0;
+          fmd->type = FluidModifierType{};
           fmd->flow = nullptr;
           fmd->domain = nullptr;
           fmd->effector = nullptr;
@@ -1405,34 +1535,32 @@ void BKE_modifier_blend_read_data(BlendDataReader *reader, ListBase *lb, Object 
       }
     }
     else if (md->type == eModifierType_DynamicPaint) {
-      DynamicPaintModifierData *pmd = (DynamicPaintModifierData *)md;
+      DynamicPaintModifierData *pmd = reinterpret_cast<DynamicPaintModifierData *>(md);
 
-      if (pmd->canvas) {
-        BLO_read_data_address(reader, &pmd->canvas);
+      if (BLO_read_struct_nonnull(reader, DynamicPaintCanvasSettings, &pmd->canvas)) {
         pmd->canvas->pmd = pmd;
         pmd->canvas->flags &= ~MOD_DPAINT_BAKING; /* just in case */
 
-        if (pmd->canvas->surfaces.first) {
-          BLO_read_list(reader, &pmd->canvas->surfaces);
+        if (pmd->canvas->surfaces.first()) {
+          BLO_read_struct_list(reader, DynamicPaintSurface, &pmd->canvas->surfaces);
 
-          LISTBASE_FOREACH (DynamicPaintSurface *, surface, &pmd->canvas->surfaces) {
-            surface->canvas = pmd->canvas;
-            surface->data = nullptr;
-            BKE_ptcache_blend_read_data(reader, &(surface->ptcaches), &(surface->pointcache), 1);
+          for (DynamicPaintSurface &surface : pmd->canvas->surfaces) {
+            surface.canvas = pmd->canvas;
+            surface.data = nullptr;
+            BKE_ptcache_blend_read_data(reader, &(surface.ptcaches), &(surface.pointcache), 1);
 
-            BLO_read_data_address(reader, &surface->effector_weights);
-            if (surface->effector_weights == nullptr) {
-              surface->effector_weights = BKE_effector_add_weights(nullptr);
+            BLO_read_struct(reader, EffectorWeights, &surface.effector_weights);
+            if (surface.effector_weights == nullptr) {
+              surface.effector_weights = BKE_effector_add_weights(nullptr);
             }
           }
         }
       }
-      if (pmd->brush) {
-        BLO_read_data_address(reader, &pmd->brush);
+      if (BLO_read_struct_nonnull(reader, DynamicPaintBrushSettings, &pmd->brush)) {
         pmd->brush->pmd = pmd;
-        BLO_read_data_address(reader, &pmd->brush->psys);
-        BLO_read_data_address(reader, &pmd->brush->paint_ramp);
-        BLO_read_data_address(reader, &pmd->brush->vel_ramp);
+        BLO_read_struct(reader, ParticleSystem, &pmd->brush->psys);
+        BLO_read_struct(reader, ColorBand, &pmd->brush->paint_ramp);
+        BLO_read_struct(reader, ColorBand, &pmd->brush->vel_ramp);
       }
     }
 
@@ -1442,7 +1570,7 @@ void BKE_modifier_blend_read_data(BlendDataReader *reader, ListBase *lb, Object 
   }
 }
 
-namespace blender::bke {
+namespace bke {
 
 using Clock = std::chrono::high_resolution_clock;
 
@@ -1465,4 +1593,5 @@ ScopedModifierTimer::~ScopedModifierTimer()
   md_.execution_time = duration;
 }
 
-}  // namespace blender::bke
+}  // namespace bke
+}  // namespace blender

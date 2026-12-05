@@ -4,9 +4,15 @@
 
 #include "testing/testing.h"
 
+#include "GPU_batch.hh"
+#include "GPU_capabilities.hh"
 #include "GPU_context.hh"
 #include "GPU_framebuffer.hh"
 #include "GPU_shader.hh"
+#include "GPU_state.hh"
+#include "GPU_vertex_buffer.hh"
+#include "GPU_vertex_format.hh"
+
 #include "gpu_testing.hh"
 
 #include "BLI_math_vector.hh"
@@ -17,25 +23,25 @@ namespace blender::gpu::tests {
 
 static void test_framebuffer_clear_color_single_attachment()
 {
-  const int2 size(10, 10);
+  const int2 size(1, 1);
   eGPUTextureUsage usage = GPU_TEXTURE_USAGE_ATTACHMENT | GPU_TEXTURE_USAGE_HOST_READ;
-  GPUTexture *texture = GPU_texture_create_2d(
-      __func__, UNPACK2(size), 1, GPU_RGBA32F, usage, nullptr);
+  gpu::Texture *texture = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::SFLOAT_32_32_32_32, usage, nullptr);
 
-  GPUFrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
+  gpu::FrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
   GPU_framebuffer_ensure_config(&framebuffer,
                                 {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(texture)});
   GPU_framebuffer_bind(framebuffer);
 
   const float4 clear_color(0.1f, 0.2f, 0.5f, 1.0f);
-  GPU_framebuffer_clear_color(framebuffer, clear_color);
+  GPU_framebuffer_clear_color(framebuffer, double4(clear_color));
   GPU_finish();
 
   float4 *read_data = static_cast<float4 *>(GPU_texture_read(texture, GPU_DATA_FLOAT, 0));
   for (float4 pixel_color : Span<float4>(read_data, size.x * size.y)) {
-    EXPECT_EQ(pixel_color, clear_color);
+    EXPECT_EQ(clear_color, pixel_color);
   }
-  MEM_freeN(read_data);
+  MEM_delete(read_data);
 
   GPU_framebuffer_free(framebuffer);
   GPU_texture_free(texture);
@@ -44,35 +50,35 @@ GPU_TEST(framebuffer_clear_color_single_attachment);
 
 static void test_framebuffer_clear_color_multiple_attachments()
 {
-  const int2 size(10, 10);
+  const int2 size(1, 1);
   eGPUTextureUsage usage = GPU_TEXTURE_USAGE_ATTACHMENT | GPU_TEXTURE_USAGE_HOST_READ;
-  GPUTexture *texture1 = GPU_texture_create_2d(
-      __func__, UNPACK2(size), 1, GPU_RGBA32F, usage, nullptr);
-  GPUTexture *texture2 = GPU_texture_create_2d(
-      __func__, UNPACK2(size), 1, GPU_RGBA32UI, usage, nullptr);
+  gpu::Texture *texture1 = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::SFLOAT_32_32_32_32, usage, nullptr);
+  gpu::Texture *texture2 = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::UINT_32_32_32_32, usage, nullptr);
 
-  GPUFrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
+  gpu::FrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
   GPU_framebuffer_ensure_config(
       &framebuffer,
       {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(texture1), GPU_ATTACHMENT_TEXTURE(texture2)});
   GPU_framebuffer_bind(framebuffer);
 
   const float4 clear_color(0.1f, 0.2f, 0.5f, 1.0f);
-  GPU_framebuffer_clear_color(framebuffer, clear_color);
+  GPU_framebuffer_clear_color(framebuffer, double4(clear_color));
   GPU_finish();
 
   float4 *read_data1 = static_cast<float4 *>(GPU_texture_read(texture1, GPU_DATA_FLOAT, 0));
   for (float4 pixel_color : Span<float4>(read_data1, size.x * size.y)) {
-    EXPECT_EQ(pixel_color, clear_color);
+    EXPECT_EQ(clear_color, pixel_color);
   }
-  MEM_freeN(read_data1);
+  MEM_delete(read_data1);
 
   uint4 *read_data2 = static_cast<uint4 *>(GPU_texture_read(texture2, GPU_DATA_UINT, 0));
-  uint4 clear_color_uint(1036831949, 1045220557, 1056964608, 1065353216);
+  uint4 clear_color_uint(0, 0, 0, 1);
   for (uint4 pixel_color : Span<uint4>(read_data2, size.x * size.y)) {
-    EXPECT_EQ(pixel_color, clear_color_uint);
+    EXPECT_EQ(clear_color_uint, pixel_color);
   }
-  MEM_freeN(read_data2);
+  MEM_delete(read_data2);
 
   GPU_framebuffer_free(framebuffer);
   GPU_texture_free(texture1);
@@ -82,35 +88,35 @@ GPU_TEST(framebuffer_clear_color_multiple_attachments);
 
 static void test_framebuffer_clear_multiple_color_multiple_attachments()
 {
-  const int2 size(10, 10);
+  const int2 size(1, 1);
   eGPUTextureUsage usage = GPU_TEXTURE_USAGE_ATTACHMENT | GPU_TEXTURE_USAGE_HOST_READ;
-  GPUTexture *texture1 = GPU_texture_create_2d(
-      __func__, UNPACK2(size), 1, GPU_RGBA32F, usage, nullptr);
-  GPUTexture *texture2 = GPU_texture_create_2d(
-      __func__, UNPACK2(size), 1, GPU_RGBA32F, usage, nullptr);
+  gpu::Texture *texture1 = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::SFLOAT_32_32_32_32, usage, nullptr);
+  gpu::Texture *texture2 = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::SFLOAT_32_32_32_32, usage, nullptr);
 
-  GPUFrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
+  gpu::FrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
   GPU_framebuffer_ensure_config(
       &framebuffer,
       {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(texture1), GPU_ATTACHMENT_TEXTURE(texture2)});
   GPU_framebuffer_bind(framebuffer);
 
-  const float4 clear_color[2] = {float4(0.1f, 0.2f, 0.5f, 1.0f), float4(0.5f, 0.2f, 0.1f, 1.0f)};
-  GPU_framebuffer_multi_clear(
-      framebuffer, static_cast<const float(*)[4]>(static_cast<const void *>(clear_color)));
+  const std::array<double4, 2> clear_color = {double4(0.1f, 0.2f, 0.5f, 1.0f),
+                                              double4(0.5f, 0.2f, 0.1f, 1.0f)};
+  GPU_framebuffer_multi_clear(framebuffer, clear_color);
   GPU_finish();
 
   float4 *read_data1 = static_cast<float4 *>(GPU_texture_read(texture1, GPU_DATA_FLOAT, 0));
   for (float4 pixel_color : Span<float4>(read_data1, size.x * size.y)) {
-    EXPECT_EQ(pixel_color, clear_color[0]);
+    EXPECT_EQ(float4(clear_color[0]), pixel_color);
   }
-  MEM_freeN(read_data1);
+  MEM_delete(read_data1);
 
   float4 *read_data2 = static_cast<float4 *>(GPU_texture_read(texture2, GPU_DATA_FLOAT, 0));
-  for (float4 pixel_color : Span<float4>(read_data1, size.x * size.y)) {
-    EXPECT_EQ(pixel_color, clear_color[1]);
+  for (float4 pixel_color : Span<float4>(read_data2, size.x * size.y)) {
+    EXPECT_EQ(float4(clear_color[1]), pixel_color);
   }
-  MEM_freeN(read_data2);
+  MEM_delete(read_data2);
 
   GPU_framebuffer_free(framebuffer);
   GPU_texture_free(texture1);
@@ -120,12 +126,12 @@ GPU_TEST(framebuffer_clear_multiple_color_multiple_attachments);
 
 static void test_framebuffer_clear_depth()
 {
-  const int2 size(10, 10);
+  const int2 size(1, 1);
   eGPUTextureUsage usage = GPU_TEXTURE_USAGE_ATTACHMENT | GPU_TEXTURE_USAGE_HOST_READ;
-  GPUTexture *texture = GPU_texture_create_2d(
-      __func__, UNPACK2(size), 1, GPU_DEPTH_COMPONENT32F, usage, nullptr);
+  gpu::Texture *texture = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::SFLOAT_32_DEPTH, usage, nullptr);
 
-  GPUFrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
+  gpu::FrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
   GPU_framebuffer_ensure_config(&framebuffer, {GPU_ATTACHMENT_TEXTURE(texture)});
   GPU_framebuffer_bind(framebuffer);
 
@@ -135,24 +141,25 @@ static void test_framebuffer_clear_depth()
 
   float *read_data = static_cast<float *>(GPU_texture_read(texture, GPU_DATA_FLOAT, 0));
   for (float pixel_depth : Span<float>(read_data, size.x * size.y)) {
-    EXPECT_EQ(pixel_depth, clear_depth);
+    EXPECT_EQ(clear_depth, pixel_depth);
   }
-  MEM_freeN(read_data);
+  MEM_delete(read_data);
 
   GPU_framebuffer_free(framebuffer);
   GPU_texture_free(texture);
 }
 GPU_TEST(framebuffer_clear_depth);
 
+#ifndef __APPLE__ /* Clearing with scissors is not supported on Metal. */
+
 static void test_framebuffer_scissor_test()
 {
-  const int2 size(128, 128);
-  const int bar_size = 16;
+  const int2 size(2, 2);
   eGPUTextureUsage usage = GPU_TEXTURE_USAGE_ATTACHMENT | GPU_TEXTURE_USAGE_HOST_READ;
-  GPUTexture *texture = GPU_texture_create_2d(
-      __func__, UNPACK2(size), 1, GPU_RGBA32F, usage, nullptr);
+  gpu::Texture *texture = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::SFLOAT_32_32_32_32, usage, nullptr);
 
-  GPUFrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
+  gpu::FrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
   GPU_framebuffer_ensure_config(&framebuffer,
                                 {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(texture)});
   GPU_framebuffer_bind(framebuffer);
@@ -160,48 +167,30 @@ static void test_framebuffer_scissor_test()
   const float4 color1(0.0f);
   const float4 color2(0.5f);
   const float4 color3(1.0f);
-  GPU_framebuffer_clear_color(framebuffer, color1);
+  GPU_framebuffer_clear_color(framebuffer, double4(color1));
 
   GPU_scissor_test(true);
-  for (int x = 0; x < size.x; x += 2 * bar_size) {
-    GPU_scissor(x, 0, bar_size, size.y);
-    GPU_framebuffer_clear_color(framebuffer, color2);
-  }
-  for (int y = 0; y < size.y; y += 2 * bar_size) {
-    GPU_scissor(0, y, size.x, bar_size);
-    GPU_framebuffer_clear_color(framebuffer, color3);
-  }
+  GPU_scissor(0, 0, 1, 2);
+  GPU_framebuffer_clear_color(framebuffer, double4(color2));
+
+  GPU_scissor(0, 0, 2, 1);
+  GPU_framebuffer_clear_color(framebuffer, double4(color3));
   GPU_scissor_test(false);
   GPU_finish();
 
   float4 *read_data = static_cast<float4 *>(GPU_texture_read(texture, GPU_DATA_FLOAT, 0));
-  int offset = 0;
-  for (float4 pixel_color : Span<float4>(read_data, size.x * size.y)) {
-    int x = offset % size.x;
-    int y = offset / size.x;
-    int bar_x = x / bar_size;
-    int bar_y = y / bar_size;
-
-    if (bar_y % 2 == 0) {
-      EXPECT_EQ(pixel_color, color3);
-    }
-    else {
-      if (bar_x % 2 == 0) {
-        EXPECT_EQ(pixel_color, color2);
-      }
-      else {
-        EXPECT_EQ(pixel_color, color1);
-      }
-    }
-
-    offset++;
-  }
-  MEM_freeN(read_data);
+  EXPECT_EQ(color3, read_data[0]);
+  EXPECT_EQ(color3, read_data[1]);
+  EXPECT_EQ(color2, read_data[2]);
+  EXPECT_EQ(color1, read_data[3]);
+  MEM_delete(read_data);
 
   GPU_framebuffer_free(framebuffer);
   GPU_texture_free(texture);
 }
 GPU_TEST(framebuffer_scissor_test);
+
+#endif
 
 /* Color each side of a cube-map with a different color. */
 static void test_framebuffer_cube()
@@ -210,9 +199,10 @@ static void test_framebuffer_cube()
   GPU_render_begin();
 
   eGPUTextureUsage usage = GPU_TEXTURE_USAGE_ATTACHMENT | GPU_TEXTURE_USAGE_HOST_READ;
-  GPUTexture *tex = GPU_texture_create_cube("tex", SIZE, 1, GPU_RGBA32F, usage, nullptr);
+  gpu::Texture *tex = GPU_texture_create_cube(
+      "tex", SIZE, 1, TextureFormat::SFLOAT_32_32_32_32, usage, nullptr);
 
-  const float4 clear_colors[6] = {
+  const double4 clear_colors[6] = {
       {0.5f, 0.0f, 0.0f, 1.0f},
       {1.0f, 0.0f, 0.0f, 1.0f},
       {0.0f, 0.5f, 0.0f, 1.0f},
@@ -220,7 +210,7 @@ static void test_framebuffer_cube()
       {0.0f, 0.0f, 0.5f, 1.0f},
       {0.0f, 0.0f, 1.0f, 1.0f},
   };
-  GPUFrameBuffer *framebuffers[6] = {nullptr};
+  gpu::FrameBuffer *framebuffers[6] = {nullptr};
 
   for (int i : IndexRange(6)) {
     GPU_framebuffer_ensure_config(&framebuffers[i],
@@ -232,14 +222,14 @@ static void test_framebuffer_cube()
     GPU_framebuffer_clear_color(framebuffers[i], clear_colors[i]);
   };
 
-  float4 *data = (float4 *)GPU_texture_read(tex, GPU_DATA_FLOAT, 0);
+  float4 *data = static_cast<float4 *>(GPU_texture_read(tex, GPU_DATA_FLOAT, 0));
   for (int side : IndexRange(6)) {
     for (int pixel_index : IndexRange(SIZE * SIZE)) {
       int index = pixel_index + (SIZE * SIZE) * side;
-      EXPECT_EQ(clear_colors[side], data[index]);
+      EXPECT_EQ(float4(clear_colors[side]), data[index]);
     }
   }
-  MEM_freeN(data);
+  MEM_delete(data);
 
   GPU_texture_free(tex);
 
@@ -255,16 +245,27 @@ GPU_TEST(framebuffer_cube)
 static void test_framebuffer_multi_viewport()
 {
   using namespace gpu::shader;
+  if (GPU_type_matches_ex(
+          GPU_DEVICE_NVIDIA, GPU_OS_ANY, GPU_DRIVER_OFFICIAL, GPU_BACKEND_OPENGL) &&
+      G.debug & G_DEBUG_GPU_FORCE_WORKAROUNDS)
+  {
+    GTEST_SKIP() << "NVIDIA fails to compile workaround due to reserved names. Gladly it doesn't "
+                    "need the workaround.";
+  }
+
+  if (!GPU_multi_viewport_support()) {
+    GTEST_SKIP() << "Device does not support multi viewport, but the test requires it.";
+  }
 
   GPU_render_begin();
 
   const int2 size(4, 4);
   const int layers = 256;
   eGPUTextureUsage usage = GPU_TEXTURE_USAGE_ATTACHMENT | GPU_TEXTURE_USAGE_HOST_READ;
-  GPUTexture *texture = GPU_texture_create_2d_array(
-      __func__, UNPACK2(size), layers, 1, GPU_RG32I, usage, nullptr);
+  gpu::Texture *texture = GPU_texture_create_2d_array(
+      __func__, UNPACK2(size), layers, 1, TextureFormat::SINT_32_32, usage, nullptr);
 
-  GPUFrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
+  gpu::FrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
   GPU_framebuffer_ensure_config(&framebuffer,
                                 {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(texture)});
   GPU_framebuffer_bind(framebuffer);
@@ -278,29 +279,24 @@ static void test_framebuffer_multi_viewport()
   }
   GPU_framebuffer_multi_viewports_set(framebuffer, viewport_rects);
 
-  const float4 clear_color(0.0f);
-  GPU_framebuffer_clear_color(framebuffer, clear_color);
+  GPU_framebuffer_clear_color(framebuffer, double4(0.0));
 
-  ShaderCreateInfo create_info("");
+  ShaderCreateInfo create_info("gpu_framebuffer_layer_viewport_test");
   create_info.vertex_source("gpu_framebuffer_layer_viewport_test.glsl");
   create_info.fragment_source("gpu_framebuffer_layer_viewport_test.glsl");
-  create_info.builtins(BuiltinBits::VIEWPORT_INDEX | BuiltinBits::LAYER);
-  create_info.fragment_out(0, Type::IVEC2, "out_value");
+  create_info.builtins(BuiltinBits::VIEWPORT_INDEX | BuiltinBits::LAYER | BuiltinBits::VERTEX_ID);
+  create_info.fragment_out(0, Type::int2_t, "out_value");
 
-  GPUShader *shader = GPU_shader_create_from_info(
+  gpu::Shader *shader = GPU_shader_create_from_info(
       reinterpret_cast<GPUShaderCreateInfo *>(&create_info));
 
-  /* TODO(fclem): remove this boilerplate. */
-  GPUVertFormat format{};
-  GPU_vertformat_attr_add(&format, "dummy", GPU_COMP_U32, 1, GPU_FETCH_INT);
-  VertBuf *verts = GPU_vertbuf_create_with_format(&format);
-  GPU_vertbuf_data_alloc(verts, 3);
-  Batch *batch = GPU_batch_create_ex(GPU_PRIM_TRIS, verts, nullptr, GPU_BATCH_OWNS_VBO);
+  int tri_count = size.x * size.y * layers;
+
+  Batch *batch = GPU_batch_create_procedural(GPU_PRIM_TRIS, tri_count * 3);
 
   GPU_batch_set_shader(batch, shader);
 
-  int tri_count = size.x * size.y * layers;
-  GPU_batch_draw_advanced(batch, 0, tri_count * 3, 0, 1);
+  GPU_batch_draw(batch);
 
   GPU_batch_discard(batch);
 
@@ -314,7 +310,9 @@ static void test_framebuffer_multi_viewport()
       EXPECT_EQ(pixel_color, expected_color);
     }
   }
-  MEM_freeN(read_data);
+  MEM_delete(read_data);
+
+  GPU_shader_unbind();
 
   GPU_framebuffer_free(framebuffer);
   GPU_texture_free(texture);
@@ -336,56 +334,52 @@ static void test_framebuffer_subpass_input()
 
   const int2 size(1, 1);
   eGPUTextureUsage usage = GPU_TEXTURE_USAGE_ATTACHMENT | GPU_TEXTURE_USAGE_HOST_READ;
-  GPUTexture *texture_a = GPU_texture_create_2d(
-      __func__, UNPACK2(size), 1, GPU_R32I, usage, nullptr);
-  GPUTexture *texture_b = GPU_texture_create_2d(
-      __func__, UNPACK2(size), 1, GPU_R32I, usage, nullptr);
+  gpu::Texture *texture_a = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::SINT_32, usage, nullptr);
+  gpu::Texture *texture_b = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::SINT_32, usage, nullptr);
 
-  GPUFrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
+  gpu::FrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
   GPU_framebuffer_ensure_config(
       &framebuffer,
       {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(texture_a), GPU_ATTACHMENT_TEXTURE(texture_b)});
   GPU_framebuffer_bind(framebuffer);
 
-  const float4 clear_color(0.0f);
-  GPU_framebuffer_clear_color(framebuffer, clear_color);
+  GPU_framebuffer_clear_color(framebuffer, {0.0, 0.0, 0.0, 0.0});
 
-  ShaderCreateInfo create_info_write("");
+  ShaderCreateInfo create_info_write("gpu_framebuffer_subpass_input_test");
   create_info_write.define("WRITE");
+  create_info_write.builtins(BuiltinBits::VERTEX_ID);
   create_info_write.vertex_source("gpu_framebuffer_subpass_input_test.glsl");
   create_info_write.fragment_source("gpu_framebuffer_subpass_input_test.glsl");
-  create_info_write.fragment_out(0, Type::INT, "out_value", DualBlend::NONE, 0);
+  create_info_write.fragment_out(0, Type::int_t, "out_value", DualBlend::NONE, 0);
 
-  GPUShader *shader_write = GPU_shader_create_from_info(
+  gpu::Shader *shader_write = GPU_shader_create_from_info(
       reinterpret_cast<GPUShaderCreateInfo *>(&create_info_write));
 
-  ShaderCreateInfo create_info_read("");
+  ShaderCreateInfo create_info_read("gpu_framebuffer_subpass_input_test");
   create_info_read.define("READ");
+  create_info_read.builtins(BuiltinBits::VERTEX_ID);
   create_info_read.vertex_source("gpu_framebuffer_subpass_input_test.glsl");
   create_info_read.fragment_source("gpu_framebuffer_subpass_input_test.glsl");
-  create_info_read.subpass_in(0, Type::INT, "in_value", 0);
-  create_info_read.fragment_out(1, Type::INT, "out_value");
+  create_info_read.subpass_in(0, Type::int_t, ImageType::Int2D, "in_value", 0);
+  create_info_read.fragment_out(1, Type::int_t, "out_value");
 
-  GPUShader *shader_read = GPU_shader_create_from_info(
+  gpu::Shader *shader_read = GPU_shader_create_from_info(
       reinterpret_cast<GPUShaderCreateInfo *>(&create_info_read));
 
-  /* TODO(fclem): remove this boilerplate. */
-  GPUVertFormat format{};
-  GPU_vertformat_attr_add(&format, "dummy", GPU_COMP_U32, 1, GPU_FETCH_INT);
-  VertBuf *verts = GPU_vertbuf_create_with_format(&format);
-  GPU_vertbuf_data_alloc(verts, 3);
-  Batch *batch = GPU_batch_create_ex(GPU_PRIM_TRIS, verts, nullptr, GPU_BATCH_OWNS_VBO);
+  Batch *batch = GPU_batch_create_procedural(GPU_PRIM_TRIS, 3);
 
   /* Metal Raster Order Group does not need that. */
   GPU_framebuffer_subpass_transition(
-      framebuffer, {GPU_ATTACHEMENT_IGNORE, GPU_ATTACHEMENT_WRITE, GPU_ATTACHEMENT_IGNORE});
+      framebuffer, {GPU_ATTACHMENT_IGNORE, GPU_ATTACHMENT_WRITE, GPU_ATTACHMENT_IGNORE});
 
   GPU_batch_set_shader(batch, shader_write);
   GPU_batch_draw(batch);
 
   /* Metal Raster Order Group does not need that. */
   GPU_framebuffer_subpass_transition(
-      framebuffer, {GPU_ATTACHEMENT_IGNORE, GPU_ATTACHEMENT_READ, GPU_ATTACHEMENT_WRITE});
+      framebuffer, {GPU_ATTACHMENT_IGNORE, GPU_ATTACHMENT_READ, GPU_ATTACHMENT_WRITE});
 
   GPU_batch_set_shader(batch, shader_read);
   GPU_batch_draw(batch);
@@ -396,11 +390,13 @@ static void test_framebuffer_subpass_input()
 
   int *read_data_a = static_cast<int *>(GPU_texture_read(texture_a, GPU_DATA_INT, 0));
   EXPECT_EQ(*read_data_a, 0xDEADBEEF);
-  MEM_freeN(read_data_a);
+  MEM_delete(read_data_a);
 
   int *read_data_b = static_cast<int *>(GPU_texture_read(texture_b, GPU_DATA_INT, 0));
   EXPECT_EQ(*read_data_b, 0xDEADC0DE);
-  MEM_freeN(read_data_b);
+  MEM_delete(read_data_b);
+
+  GPU_shader_unbind();
 
   GPU_framebuffer_free(framebuffer);
   GPU_texture_free(texture_a);
@@ -411,5 +407,360 @@ static void test_framebuffer_subpass_input()
   GPU_render_end();
 }
 GPU_TEST(framebuffer_subpass_input)
+
+/**
+ * Test reading a sub-pass input that is not color attachment 0.
+ *
+ * Mirrors EEVEE's `StencilClassify`, which reads color attachment 1 while writing another
+ * attachment.
+ */
+static void test_framebuffer_subpass_input_attachment_index()
+{
+  using namespace gpu::shader;
+
+  GPU_render_begin();
+
+  const int2 size(1, 1);
+  eGPUTextureUsage usage = GPU_TEXTURE_USAGE_ATTACHMENT | GPU_TEXTURE_USAGE_HOST_READ;
+  gpu::Texture *texture_a = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::SINT_32, usage, nullptr);
+  gpu::Texture *texture_b = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::SINT_32, usage, nullptr);
+
+  gpu::FrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
+  GPU_framebuffer_ensure_config(
+      &framebuffer,
+      {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(texture_a), GPU_ATTACHMENT_TEXTURE(texture_b)});
+  GPU_framebuffer_bind(framebuffer);
+
+  GPU_framebuffer_clear_color(framebuffer, {0.0, 0.0, 0.0, 0.0});
+
+  /* Writes color attachment 1. */
+  ShaderCreateInfo create_info_write("gpu_framebuffer_subpass_input_test");
+  create_info_write.define("WRITE");
+  create_info_write.builtins(BuiltinBits::VERTEX_ID);
+  create_info_write.vertex_source("gpu_framebuffer_subpass_input_test.glsl");
+  create_info_write.fragment_source("gpu_framebuffer_subpass_input_test.glsl");
+  create_info_write.fragment_out(1, Type::int_t, "out_value", DualBlend::NONE, 0);
+
+  gpu::Shader *shader_write = GPU_shader_create_from_info(
+      reinterpret_cast<GPUShaderCreateInfo *>(&create_info_write));
+
+  /* Reads color attachment 1 (input attachment index 1), writes color attachment 0. */
+  ShaderCreateInfo create_info_read("gpu_framebuffer_subpass_input_test");
+  create_info_read.define("READ");
+  create_info_read.builtins(BuiltinBits::VERTEX_ID);
+  create_info_read.vertex_source("gpu_framebuffer_subpass_input_test.glsl");
+  create_info_read.fragment_source("gpu_framebuffer_subpass_input_test.glsl");
+  create_info_read.subpass_in(1, Type::int_t, ImageType::Int2D, "in_value", 0);
+  create_info_read.fragment_out(0, Type::int_t, "out_value");
+
+  gpu::Shader *shader_read = GPU_shader_create_from_info(
+      reinterpret_cast<GPUShaderCreateInfo *>(&create_info_read));
+
+  Batch *batch = GPU_batch_create_procedural(GPU_PRIM_TRIS, 3);
+
+  GPU_framebuffer_subpass_transition(
+      framebuffer, {GPU_ATTACHMENT_IGNORE, GPU_ATTACHMENT_IGNORE, GPU_ATTACHMENT_WRITE});
+
+  GPU_batch_set_shader(batch, shader_write);
+  GPU_batch_draw(batch);
+
+  GPU_framebuffer_subpass_transition(
+      framebuffer, {GPU_ATTACHMENT_IGNORE, GPU_ATTACHMENT_WRITE, GPU_ATTACHMENT_READ});
+
+  GPU_batch_set_shader(batch, shader_read);
+  GPU_batch_draw(batch);
+
+  GPU_batch_discard(batch);
+
+  GPU_finish();
+
+  int *read_data_a = static_cast<int *>(GPU_texture_read(texture_a, GPU_DATA_INT, 0));
+  EXPECT_EQ(*read_data_a, 0xDEADC0DE);
+  MEM_delete(read_data_a);
+
+  int *read_data_b = static_cast<int *>(GPU_texture_read(texture_b, GPU_DATA_INT, 0));
+  EXPECT_EQ(*read_data_b, 0xDEADBEEF);
+  MEM_delete(read_data_b);
+
+  GPU_shader_unbind();
+
+  GPU_framebuffer_free(framebuffer);
+  GPU_texture_free(texture_a);
+  GPU_texture_free(texture_b);
+  GPU_shader_free(shader_write);
+  GPU_shader_free(shader_read);
+
+  GPU_render_end();
+}
+GPU_TEST(framebuffer_subpass_input_attachment_index)
+
+static void test_framebuffer_subpass_input_clearops()
+{
+  using namespace gpu::shader;
+
+  GPU_render_begin();
+
+  const int2 size(1, 1);
+  eGPUTextureUsage usage = GPU_TEXTURE_USAGE_ATTACHMENT | GPU_TEXTURE_USAGE_HOST_READ;
+  gpu::Texture *texture_a = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::SINT_32, usage, nullptr);
+  gpu::Texture *texture_b = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::SINT_32, usage, nullptr);
+
+  const int invalid_data = 0xDEADBEEF;
+  texture_a->clear(double4(invalid_data));
+
+  gpu::FrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
+  GPU_framebuffer_ensure_config(
+      &framebuffer,
+      {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(texture_a), GPU_ATTACHMENT_TEXTURE(texture_b)});
+  GPU_framebuffer_bind_ex(
+      framebuffer,
+      {
+          {GPU_LOADACTION_DONT_CARE, GPU_STOREACTION_DONT_CARE},
+          {GPU_LOADACTION_CLEAR, GPU_STOREACTION_STORE, {0.0f, 0.0f, 0.0f, 0.0f}},
+          {GPU_LOADACTION_CLEAR, GPU_STOREACTION_STORE, {0.0f, 0.0f, 0.0f, 0.0f}},
+      });
+
+  ShaderCreateInfo create_info_read("gpu_framebuffer_subpass_input_test");
+  create_info_read.define("READ");
+  create_info_read.builtins(BuiltinBits::VERTEX_ID);
+  create_info_read.vertex_source("gpu_framebuffer_subpass_input_test.glsl");
+  create_info_read.fragment_source("gpu_framebuffer_subpass_input_test.glsl");
+  create_info_read.subpass_in(0, Type::int_t, ImageType::Int2D, "in_value", 0);
+  create_info_read.fragment_out(1, Type::int_t, "out_value");
+
+  gpu::Shader *shader_read = GPU_shader_create_from_info(
+      reinterpret_cast<GPUShaderCreateInfo *>(&create_info_read));
+
+  Batch *batch = GPU_batch_create_procedural(GPU_PRIM_TRIS, 3);
+
+  /* Metal Raster Order Group does not need that. */
+  GPU_framebuffer_subpass_transition(
+      framebuffer, {GPU_ATTACHMENT_IGNORE, GPU_ATTACHMENT_WRITE, GPU_ATTACHMENT_IGNORE});
+
+  /* Metal Raster Order Group does not need that. */
+  GPU_framebuffer_subpass_transition(
+      framebuffer, {GPU_ATTACHMENT_IGNORE, GPU_ATTACHMENT_READ, GPU_ATTACHMENT_WRITE});
+
+  GPU_batch_set_shader(batch, shader_read);
+  GPU_batch_draw(batch);
+
+  GPU_batch_discard(batch);
+
+  GPU_finish();
+
+  int *read_data_a = static_cast<int *>(GPU_texture_read(texture_a, GPU_DATA_INT, 0));
+  EXPECT_EQ(*read_data_a, 0x0);
+  MEM_delete(read_data_a);
+
+  int *read_data_b = static_cast<int *>(GPU_texture_read(texture_b, GPU_DATA_INT, 0));
+  EXPECT_EQ(*read_data_b, 495);
+  MEM_delete(read_data_b);
+
+  GPU_shader_unbind();
+
+  GPU_framebuffer_free(framebuffer);
+  GPU_texture_free(texture_a);
+  GPU_texture_free(texture_b);
+  GPU_shader_free(shader_read);
+
+  GPU_render_end();
+}
+GPU_TEST(framebuffer_subpass_input_clearops)
+
+/**
+ * Test reading a layered texture as a sub-pass input.
+ *
+ * EEVEE reads the layered G-buffer header as a sub-pass input while rendering into another
+ * attachment. Covers both reading it as an input attachment (#subpassLoad) and the emulation by
+ * sampling the attachment.
+ *
+ * Note: a sub-pass input is read at the fragment's (x, y, layer). The first sub-pass writes a
+ * value that depends on the layer, so a driver that always reads layer 0 (documented on Adreno on
+ * Windows) fails the per-layer #read_data_a assertion for layers other than 0.
+ */
+static void test_framebuffer_subpass_input_layered()
+{
+  using namespace gpu::shader;
+
+  GPU_render_begin();
+
+  const int2 size(1, 1);
+  const int layers = 4;
+  eGPUTextureUsage usage = GPU_TEXTURE_USAGE_ATTACHMENT | GPU_TEXTURE_USAGE_HOST_READ;
+  gpu::Texture *texture_a = GPU_texture_create_2d_array(
+      __func__, UNPACK2(size), layers, 1, TextureFormat::SINT_32, usage, nullptr);
+  gpu::Texture *texture_b = GPU_texture_create_2d_array(
+      __func__, UNPACK2(size), layers, 1, TextureFormat::SINT_32, usage, nullptr);
+
+  gpu::FrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
+  GPU_framebuffer_ensure_config(
+      &framebuffer,
+      {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(texture_a), GPU_ATTACHMENT_TEXTURE(texture_b)});
+  GPU_framebuffer_bind(framebuffer);
+
+  GPU_framebuffer_clear_color(framebuffer, {0.0, 0.0, 0.0, 0.0});
+
+  /* Writes color attachment 1. */
+  ShaderCreateInfo create_info_write("gpu_framebuffer_subpass_input_test");
+  create_info_write.define("WRITE_LAYERED");
+  create_info_write.define("LAYERED");
+  create_info_write.builtins(BuiltinBits::VERTEX_ID | BuiltinBits::LAYER);
+  create_info_write.vertex_source("gpu_framebuffer_subpass_input_test.glsl");
+  create_info_write.fragment_source("gpu_framebuffer_subpass_input_test.glsl");
+  create_info_write.fragment_out(1, Type::int_t, "out_value", DualBlend::NONE, 0);
+
+  gpu::Shader *shader_write = GPU_shader_create_from_info(
+      reinterpret_cast<GPUShaderCreateInfo *>(&create_info_write));
+
+  /* Reads color attachment 1 (input attachment index 1) as a layered texture, writes color
+   * attachment 0. */
+  ShaderCreateInfo create_info_read("gpu_framebuffer_subpass_input_test");
+  create_info_read.define("READ_LAYERED");
+  create_info_read.define("LAYERED");
+  create_info_read.builtins(BuiltinBits::VERTEX_ID | BuiltinBits::LAYER);
+  create_info_read.vertex_source("gpu_framebuffer_subpass_input_test.glsl");
+  create_info_read.fragment_source("gpu_framebuffer_subpass_input_test.glsl");
+  create_info_read.subpass_in(1, Type::int_t, ImageType::Int2DArray, "in_value", 0);
+  create_info_read.fragment_out(0, Type::int_t, "out_value");
+
+  gpu::Shader *shader_read = GPU_shader_create_from_info(
+      reinterpret_cast<GPUShaderCreateInfo *>(&create_info_read));
+
+  /* A full-screen triangle for every layer of the layered attachments. */
+  Batch *batch = GPU_batch_create_procedural(GPU_PRIM_TRIS, layers * 3);
+
+  GPU_framebuffer_subpass_transition(
+      framebuffer, {GPU_ATTACHMENT_IGNORE, GPU_ATTACHMENT_IGNORE, GPU_ATTACHMENT_WRITE});
+
+  GPU_batch_set_shader(batch, shader_write);
+  GPU_batch_draw(batch);
+
+  GPU_framebuffer_subpass_transition(
+      framebuffer, {GPU_ATTACHMENT_IGNORE, GPU_ATTACHMENT_WRITE, GPU_ATTACHMENT_READ});
+
+  GPU_batch_set_shader(batch, shader_read);
+  GPU_batch_draw(batch);
+
+  GPU_batch_discard(batch);
+
+  GPU_finish();
+
+  int *read_data_a = static_cast<int *>(GPU_texture_read(texture_a, GPU_DATA_INT, 0));
+  int *read_data_b = static_cast<int *>(GPU_texture_read(texture_b, GPU_DATA_INT, 0));
+  for (int layer : IndexRange(layers)) {
+    /* #read_data_b is the direct write (no sub-pass input): one value per layer. */
+    EXPECT_EQ(read_data_b[layer], 0x12345678 + layer * 0x1000000);
+    /* #read_data_a went through the sub-pass input: the per-layer term must survive a correct
+     * read; a read-layer-0 driver drops it and fails this assertion for layers other than 0. */
+    EXPECT_EQ(read_data_a[layer], 0x12345678 + 495 + layer * 1000 + layer * 0x1000000);
+  }
+  MEM_delete(read_data_a);
+  MEM_delete(read_data_b);
+
+  GPU_shader_unbind();
+
+  GPU_framebuffer_free(framebuffer);
+  GPU_texture_free(texture_a);
+  GPU_texture_free(texture_b);
+  GPU_shader_free(shader_write);
+  GPU_shader_free(shader_read);
+
+  GPU_render_end();
+}
+GPU_TEST(framebuffer_subpass_input_layered)
+
+/**
+ * Test writing an attachment in a sub-pass that didn't exist in the sub-pass that opened the
+ * rendering scope.
+ *
+ * Mirrors EEVEE's forward prepass, which writes the object ID and motion attachments in later
+ * sub-passes without a clear opening the scope with all attachments.
+ */
+static void test_framebuffer_subpass_input_new_write_attachment()
+{
+  using namespace gpu::shader;
+
+  GPU_render_begin();
+
+  const int2 size(1, 1);
+  eGPUTextureUsage usage = GPU_TEXTURE_USAGE_ATTACHMENT | GPU_TEXTURE_USAGE_HOST_READ;
+  gpu::Texture *texture_a = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::SINT_32, usage, nullptr);
+  gpu::Texture *texture_b = GPU_texture_create_2d(
+      __func__, UNPACK2(size), 1, TextureFormat::SINT_32, usage, nullptr);
+
+  gpu::FrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
+  GPU_framebuffer_ensure_config(
+      &framebuffer,
+      {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(texture_a), GPU_ATTACHMENT_TEXTURE(texture_b)});
+  GPU_framebuffer_bind(framebuffer);
+
+  /* Note: no clear after bind: the first draw must open the rendering scope with the states of
+   * the first sub-pass only, which doesn't attach color attachment 1. A clear here would open
+   * the scope with the all-WRITE bind-time states and mask the bug. */
+
+  /* Writes color attachment 0. */
+  ShaderCreateInfo create_info_write_a("gpu_framebuffer_subpass_input_test");
+  create_info_write_a.define("WRITE");
+  create_info_write_a.builtins(BuiltinBits::VERTEX_ID);
+  create_info_write_a.vertex_source("gpu_framebuffer_subpass_input_test.glsl");
+  create_info_write_a.fragment_source("gpu_framebuffer_subpass_input_test.glsl");
+  create_info_write_a.fragment_out(0, Type::int_t, "out_value", DualBlend::NONE, 0);
+
+  gpu::Shader *shader_write_a = GPU_shader_create_from_info(
+      reinterpret_cast<GPUShaderCreateInfo *>(&create_info_write_a));
+
+  /* Writes color attachment 1. */
+  ShaderCreateInfo create_info_write_b("gpu_framebuffer_subpass_input_test");
+  create_info_write_b.define("WRITE");
+  create_info_write_b.builtins(BuiltinBits::VERTEX_ID);
+  create_info_write_b.vertex_source("gpu_framebuffer_subpass_input_test.glsl");
+  create_info_write_b.fragment_source("gpu_framebuffer_subpass_input_test.glsl");
+  create_info_write_b.fragment_out(1, Type::int_t, "out_value", DualBlend::NONE, 0);
+
+  gpu::Shader *shader_write_b = GPU_shader_create_from_info(
+      reinterpret_cast<GPUShaderCreateInfo *>(&create_info_write_b));
+
+  Batch *batch = GPU_batch_create_procedural(GPU_PRIM_TRIS, 3);
+
+  GPU_framebuffer_subpass_transition(
+      framebuffer, {GPU_ATTACHMENT_IGNORE, GPU_ATTACHMENT_WRITE, GPU_ATTACHMENT_IGNORE});
+
+  GPU_batch_set_shader(batch, shader_write_a);
+  GPU_batch_draw(batch);
+
+  GPU_framebuffer_subpass_transition(
+      framebuffer, {GPU_ATTACHMENT_IGNORE, GPU_ATTACHMENT_IGNORE, GPU_ATTACHMENT_WRITE});
+
+  GPU_batch_set_shader(batch, shader_write_b);
+  GPU_batch_draw(batch);
+
+  GPU_batch_discard(batch);
+
+  GPU_finish();
+
+  int *read_data_a = static_cast<int *>(GPU_texture_read(texture_a, GPU_DATA_INT, 0));
+  EXPECT_EQ(*read_data_a, 0xDEADBEEF);
+  MEM_delete(read_data_a);
+
+  int *read_data_b = static_cast<int *>(GPU_texture_read(texture_b, GPU_DATA_INT, 0));
+  EXPECT_EQ(*read_data_b, 0xDEADBEEF);
+  MEM_delete(read_data_b);
+
+  GPU_shader_unbind();
+
+  GPU_framebuffer_free(framebuffer);
+  GPU_texture_free(texture_a);
+  GPU_texture_free(texture_b);
+  GPU_shader_free(shader_write_a);
+  GPU_shader_free(shader_write_b);
+
+  GPU_render_end();
+}
+GPU_TEST(framebuffer_subpass_input_new_write_attachment)
 
 }  // namespace blender::gpu::tests

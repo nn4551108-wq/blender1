@@ -8,17 +8,18 @@
  * \ingroup bli
  */
 
-#include <stdarg.h>
+#include <cstdarg>
 #include <string>
 
-#include "BLI_compiler_attrs.h"
+#include "BLI_compiler_attrs.hh"
 #include "BLI_function_ref.hh"
+#include "BLI_span.hh"
 #include "BLI_string_ref.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
+
+namespace blender {
 
 struct ListBase;
-
-using UniquenameCheckCallback = bool (*)(void *arg, const char *name);
 
 /* ------------------------------------------------------------------------- */
 /** \name String Replace
@@ -26,7 +27,7 @@ using UniquenameCheckCallback = bool (*)(void *arg, const char *name);
 
 /**
  * string with all instances of substr_old replaced with substr_new,
- * Returns a copy of the c-string \a str into a newly #MEM_mallocN'd
+ * Returns a copy of the c-string \a str into a newly #MEM_new_uninitialized'd
  * and returns it.
  *
  * \note A rather wasteful string-replacement utility, though this shall do for now.
@@ -41,6 +42,21 @@ char *BLI_string_replaceN(const char *__restrict str,
                           const char *__restrict substr_old,
                           const char *__restrict substr_new) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL(1, 2, 3) ATTR_MALLOC;
+
+/**
+ * In-place replacement all occurrences of needle in haystack with other.
+ */
+void BLI_string_replace(std::string &haystack, StringRef needle, StringRef other);
+
+/**
+ * Prepend positive numeric strings with a figure space character (U+2007) for
+ * their width to be aligned with negative numbers. Useful for proportional fonts
+ * where a regular space does not have the same width as a minus sign character.
+ *
+ * \param str: The numeric string to pad (unchanged if starts with '-')
+ * \return The padded string with figure space prepended if positive
+ */
+std::string BLI_string_pad_number_sign(blender::StringRef str);
 
 /**
  * In-place replace every \a src to \a dst in \a str.
@@ -58,19 +74,17 @@ void BLI_string_replace_char(char *str, char src, char dst) ATTR_NONNULL(1);
  *
  * \note Larger tables should use a hash table.
  */
-bool BLI_string_replace_table_exact(char *string,
-                                    size_t string_len,
+bool BLI_string_replace_table_exact(MutableCStr string,
                                     const char *replace_table[][2],
                                     int replace_table_len);
 
 /**
  * Write `dst` into the range between `src_beg` & `src_end`,
- * resize within `string_maxncpy` limits, ensure null terminated.
+ * resize within `string.size()` limits, ensure null terminated.
  *
  * \return the length of `string`.
  */
-size_t BLI_string_replace_range(
-    char *string, size_t string_maxncpy, int src_beg, int src_end, const char *dst);
+size_t BLI_string_replace_range(MutableCStr string, int src_beg, int src_end, const char *dst);
 
 /** \} */
 
@@ -80,20 +94,21 @@ size_t BLI_string_replace_range(
 
 /**
  * Looks for a numeric suffix preceded by `delim` character on the end of
- * name, puts preceding part into *left and value of suffix into *nr.
- * Returns the length of *left.
+ * name, puts preceding part into `*left` and value of suffix into `*nr`.
+ * Returns the length of `*left`.
  *
  * Foo.001 -> "Foo", 1
  * Returning the length of "Foo"
  *
- * \param left: Where to return copy of part preceding `delim`.
- * \param nr: Where to return value of numeric suffix`.
- * \param name: String to split`.
- * \param delim: Delimiter character`.
+ * \param name: String to split.
+ * \param delim: Delimiter character.
+ * \param r_name_left: Where to return copy of part preceding `delim`.
+ * \param r_number: Where to return value of numeric suffix.
  * \return Length of \a left.
  */
 size_t BLI_string_split_name_number(const char *name, char delim, char *r_name_left, int *r_number)
     ATTR_NONNULL(1, 3, 4);
+StringRef BLI_string_split_name_number(const StringRef name_full, char delim, int &r_number);
 bool BLI_string_is_decimal(const char *string) ATTR_NONNULL(1);
 
 /**
@@ -127,47 +142,45 @@ char *BLI_string_join_array_by_sep_char_with_tableN(char sep,
  * Finds the best possible flipped (left/right) name.
  * For renaming; check for unique names afterwards.
  *
- * \param name_dst: flipped name,
- * assumed to be a pointer to a string of at least \a name_maxncpy size.
+ * \param name_dst: flipped name.
  * \param name_src: original name,
- * assumed to be a pointer to a string of at least \a name_maxncpy size.
+ * assumed to be a pointer to a string of at least `name_dst.size()` bytes.
  * \param strip_number: If set, remove number extensions.
  * \return The number of bytes written into \a name.
  */
-size_t BLI_string_flip_side_name(char *name_dst,
-                                 const char *name_src,
-                                 bool strip_number,
-                                 size_t name_dst_maxncpy) ATTR_NONNULL(1, 2);
+size_t BLI_string_flip_side_name(MutableCStr name_dst, const char *name_src, bool strip_number)
+    ATTR_NONNULL(2);
 
 /**
  * Ensures name is unique (according to criteria specified by caller in unique_check callback),
  * incrementing its numeric suffix as necessary.
  *
  * \param unique_check: Return true if name is not unique
- * \param arg: Additional arg to unique_check--meaning is up to caller
  * \param defname: To initialize name if latter is empty
  * \param delim: Delimits numeric suffix in name
  * \param name: Name to be ensured unique
- * \param name_maxncpy: Maximum length of name area
  */
-void BLI_uniquename_cb(UniquenameCheckCallback unique_check,
-                       void *arg,
+void BLI_uniquename_cb(FunctionRef<bool(StringRefNull)> unique_check,
                        const char *defname,
                        char delim,
-                       char *name,
-                       size_t name_maxncpy) ATTR_NONNULL(1, 3, 5);
+                       MutableCStr name) ATTR_NONNULL(2);
 
 /**
- * Ensures name is unique (according to criteria specified by caller in unique_check callback),
- * incrementing its numeric suffix as necessary.
+ * Return a name that is unique (according to criteria specified by caller in
+ * unique_check callback), incrementing its numeric suffix as necessary.
  *
  * \param unique_check: Return true if name is not unique
  * \param delim: Delimits numeric suffix in name
- * \param name: Name to be ensured unique
+ * \param name: Name to be made unique
+ *
+ * \return name that can be assigned by the caller to make it unique.
+ *
+ * \note Contrary to the other functions with the same name, this function does
+ * not directly set the unique name. That is the responsibility of the caller.
  */
-std::string BLI_uniquename_cb(blender::FunctionRef<bool(blender::StringRef)> unique_check,
+std::string BLI_uniquename_cb(FunctionRef<bool(StringRef)> unique_check,
                               char delim,
-                              blender::StringRef name);
+                              StringRef name);
 /**
  * Ensures that the specified block has a unique name within the containing list,
  * incrementing its numeric suffix as necessary.
@@ -179,7 +192,7 @@ std::string BLI_uniquename_cb(blender::FunctionRef<bool(blender::StringRef)> uni
  * \param name_offset: Offset of name within block structure
  * \param name_maxncpy: Maximum length of name area
  */
-void BLI_uniquename(struct ListBase *list,
+void BLI_uniquename(const ListBase *list,
                     void *vlink,
                     const char *defname,
                     char delim,
@@ -207,78 +220,74 @@ size_t BLI_string_len_array(const char *strings[], uint strings_num) ATTR_WARN_U
 /** \name Implement: `BLI_string_join(..)`
  * \{ */
 
-#define _BLI_STRING_ARGS_0 char *__restrict dst, const size_t dst_len,
+#define _BLI_STRING_ARGS_0 MutableCStr dst,
 
 /**
  * Join strings, return the length of the resulting string.
  */
-size_t BLI_string_join_array(char *result,
-                             size_t result_maxncpy,
-                             const char *strings[],
-                             uint strings_num) ATTR_NONNULL();
+size_t BLI_string_join_array(MutableCStr result, const char *strings[], uint strings_num)
+    ATTR_NONNULL();
 
-#define BLI_string_join(...) VA_NARGS_CALL_OVERLOAD(_BLI_string_join_, __VA_ARGS__)
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_1) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_2) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_3) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_4) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_5) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_6) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_7) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_8) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_9) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_10) ATTR_NONNULL();
 
-BLI_INLINE size_t _BLI_string_join_3(_BLI_STRING_ARGS_1) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_4(_BLI_STRING_ARGS_2) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_5(_BLI_STRING_ARGS_3) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_6(_BLI_STRING_ARGS_4) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_7(_BLI_STRING_ARGS_5) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_8(_BLI_STRING_ARGS_6) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_9(_BLI_STRING_ARGS_7) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_10(_BLI_STRING_ARGS_8) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_11(_BLI_STRING_ARGS_9) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_12(_BLI_STRING_ARGS_10) ATTR_NONNULL();
-
-BLI_INLINE size_t _BLI_string_join_3(_BLI_STRING_ARGS_1)
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_1)
 {
   const char *string_array[] = {a};
-  return BLI_string_join_array(dst, dst_len, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array(dst, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_4(_BLI_STRING_ARGS_2)
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_2)
 {
   const char *string_array[] = {a, b};
-  return BLI_string_join_array(dst, dst_len, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array(dst, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_5(_BLI_STRING_ARGS_3)
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_3)
 {
   const char *string_array[] = {a, b, c};
-  return BLI_string_join_array(dst, dst_len, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array(dst, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_6(_BLI_STRING_ARGS_4)
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_4)
 {
   const char *string_array[] = {a, b, c, d};
-  return BLI_string_join_array(dst, dst_len, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array(dst, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_7(_BLI_STRING_ARGS_5)
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_5)
 {
   const char *string_array[] = {a, b, c, d, e};
-  return BLI_string_join_array(dst, dst_len, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array(dst, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_8(_BLI_STRING_ARGS_6)
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_6)
 {
   const char *string_array[] = {a, b, c, d, e, f};
-  return BLI_string_join_array(dst, dst_len, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array(dst, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_9(_BLI_STRING_ARGS_7)
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_7)
 {
   const char *string_array[] = {a, b, c, d, e, f, g};
-  return BLI_string_join_array(dst, dst_len, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array(dst, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_10(_BLI_STRING_ARGS_8)
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_8)
 {
   const char *string_array[] = {a, b, c, d, e, f, g, h};
-  return BLI_string_join_array(dst, dst_len, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array(dst, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_11(_BLI_STRING_ARGS_9)
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_9)
 {
   const char *string_array[] = {a, b, c, d, e, f, g, h, i};
-  return BLI_string_join_array(dst, dst_len, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array(dst, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_12(_BLI_STRING_ARGS_10)
+BLI_INLINE size_t BLI_string_join(_BLI_STRING_ARGS_10)
 {
   const char *string_array[] = {a, b, c, d, e, f, g, h, i, j};
-  return BLI_string_join_array(dst, dst_len, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array(dst, string_array, ARRAY_SIZE(string_array));
 }
 
 #undef _BLI_STRING_ARGS_0
@@ -373,87 +382,73 @@ BLI_INLINE char *_BLI_string_joinN_10(_BLI_STRING_ARGS_10)
  * A version of #BLI_string_join_array that takes a separator which can be any character
  * including '\0'.
  */
-size_t BLI_string_join_array_by_sep_char(char *result,
-                                         size_t result_maxncpy,
+size_t BLI_string_join_array_by_sep_char(MutableCStr result,
                                          char sep,
                                          const char *strings[],
                                          uint strings_num) ATTR_NONNULL();
 
-#define BLI_string_join_by_sep_char(...) \
-  VA_NARGS_CALL_OVERLOAD(_BLI_string_join_by_sep_char_, __VA_ARGS__)
+#define _BLI_STRING_ARGS_0 MutableCStr dst, const char sep,
 
-#define _BLI_STRING_ARGS_0 char *__restrict dst, const size_t dst_len, const char sep,
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_1) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_2) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_3) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_4) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_5) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_6) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_7) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_8) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_9) ATTR_NONNULL();
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_10) ATTR_NONNULL();
 
-BLI_INLINE size_t _BLI_string_join_by_sep_char_4(_BLI_STRING_ARGS_1) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_by_sep_char_5(_BLI_STRING_ARGS_2) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_by_sep_char_6(_BLI_STRING_ARGS_3) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_by_sep_char_7(_BLI_STRING_ARGS_4) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_by_sep_char_8(_BLI_STRING_ARGS_5) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_by_sep_char_9(_BLI_STRING_ARGS_6) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_by_sep_char_10(_BLI_STRING_ARGS_7) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_by_sep_char_11(_BLI_STRING_ARGS_8) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_by_sep_char_12(_BLI_STRING_ARGS_9) ATTR_NONNULL();
-BLI_INLINE size_t _BLI_string_join_by_sep_char_13(_BLI_STRING_ARGS_10) ATTR_NONNULL();
-
-BLI_INLINE size_t _BLI_string_join_by_sep_char_4(_BLI_STRING_ARGS_1)
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_1)
 {
   const char *string_array[] = {a};
-  return BLI_string_join_array_by_sep_char(
-      dst, dst_len, sep, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array_by_sep_char(dst, sep, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_by_sep_char_5(_BLI_STRING_ARGS_2)
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_2)
 {
   const char *string_array[] = {a, b};
-  return BLI_string_join_array_by_sep_char(
-      dst, dst_len, sep, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array_by_sep_char(dst, sep, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_by_sep_char_6(_BLI_STRING_ARGS_3)
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_3)
 {
   const char *string_array[] = {a, b, c};
-  return BLI_string_join_array_by_sep_char(
-      dst, dst_len, sep, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array_by_sep_char(dst, sep, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_by_sep_char_7(_BLI_STRING_ARGS_4)
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_4)
 {
   const char *string_array[] = {a, b, c, d};
-  return BLI_string_join_array_by_sep_char(
-      dst, dst_len, sep, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array_by_sep_char(dst, sep, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_by_sep_char_8(_BLI_STRING_ARGS_5)
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_5)
 {
   const char *string_array[] = {a, b, c, d, e};
-  return BLI_string_join_array_by_sep_char(
-      dst, dst_len, sep, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array_by_sep_char(dst, sep, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_by_sep_char_9(_BLI_STRING_ARGS_6)
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_6)
 {
   const char *string_array[] = {a, b, c, d, e, f};
-  return BLI_string_join_array_by_sep_char(
-      dst, dst_len, sep, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array_by_sep_char(dst, sep, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_by_sep_char_10(_BLI_STRING_ARGS_7)
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_7)
 {
   const char *string_array[] = {a, b, c, d, e, f, g};
-  return BLI_string_join_array_by_sep_char(
-      dst, dst_len, sep, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array_by_sep_char(dst, sep, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_by_sep_char_11(_BLI_STRING_ARGS_8)
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_8)
 {
   const char *string_array[] = {a, b, c, d, e, f, g, h};
-  return BLI_string_join_array_by_sep_char(
-      dst, dst_len, sep, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array_by_sep_char(dst, sep, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_by_sep_char_12(_BLI_STRING_ARGS_9)
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_9)
 {
   const char *string_array[] = {a, b, c, d, e, f, g, h, i};
-  return BLI_string_join_array_by_sep_char(
-      dst, dst_len, sep, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array_by_sep_char(dst, sep, string_array, ARRAY_SIZE(string_array));
 }
-BLI_INLINE size_t _BLI_string_join_by_sep_char_13(_BLI_STRING_ARGS_10)
+BLI_INLINE size_t BLI_string_join_by_sep_char(_BLI_STRING_ARGS_10)
 {
   const char *string_array[] = {a, b, c, d, e, f, g, h, i, j};
-  return BLI_string_join_array_by_sep_char(
-      dst, dst_len, sep, string_array, ARRAY_SIZE(string_array));
+  return BLI_string_join_array_by_sep_char(dst, sep, string_array, ARRAY_SIZE(string_array));
 }
 
 #undef _BLI_STRING_ARGS_0
@@ -542,3 +537,5 @@ BLI_INLINE char *_BLI_string_join_by_sep_charN_11(_BLI_STRING_ARGS_10)
 /** \} */
 
 #undef _BLI_STRING_ARGS_0
+
+}  // namespace blender

@@ -2,22 +2,18 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# add_subdirectory(atomic)  # header only
-add_subdirectory(atomic)
 add_subdirectory(clog)
 add_subdirectory(ghost)
 add_subdirectory(guardedalloc)
 add_subdirectory(libmv)
 add_subdirectory(memutil)
-add_subdirectory(opencolorio)
 add_subdirectory(opensubdiv)
+add_subdirectory(profile)
 add_subdirectory(mikktspace)
 add_subdirectory(eigen)
 add_subdirectory(sky)
 
-if(WITH_AUDASPACE)
-  add_subdirectory(audaspace)
-endif()
+add_subdirectory(openvdb)
 
 if(WITH_MOD_REMESH)
   add_subdirectory(dualcon)
@@ -35,33 +31,29 @@ if(WITH_CYCLES)
   add_subdirectory(cycles)
 endif()
 
-if(WITH_INTERNATIONAL)
-  add_subdirectory(locale)
-endif()
-
 if(WITH_BULLET)
   add_subdirectory(rigidbody)
 endif()
 
-# only windows needs utf16 converter
+
 if(WIN32)
+  # Only windows needs utf16 converter.
   add_subdirectory(utfconv)
+
+  # Only used for Windows for now.
+  add_subdirectory(uriconvert)
 endif()
 
 if(WITH_MOD_FLUID)
   add_subdirectory(mantaflow)
 endif()
 
-if(WITH_OPENVDB)
-  add_subdirectory(openvdb)
+if(WITH_UV_SLIM)
+  add_subdirectory(slim)
 endif()
 
 if(WITH_QUADRIFLOW)
   add_subdirectory(quadriflow)
-endif()
-
-if(WITH_CODEC_FFMPEG)
-  add_subdirectory(ffmpeg)
 endif()
 
 if(UNIX AND NOT APPLE)
@@ -77,4 +69,19 @@ if(UNIX AND NOT APPLE)
   if(WITH_GHOST_WAYLAND AND WITH_GHOST_WAYLAND_DYNLOAD)
     add_subdirectory(wayland_dynload)
   endif()
+  if(WITH_GHOST_DBUS AND WITH_GHOST_DBUS_DYNLOAD)
+    add_subdirectory(dbus_dynload)
+  endif()
+endif()
+
+if(WITH_DRACO)
+  add_subdirectory(draco_bridge)
+endif()
+
+if(WITH_MESHOPTIMIZER)
+  add_subdirectory(meshoptimizer_bridge)
+endif()
+
+if(WITH_KTX)
+  add_subdirectory(ktx_bridge)
 endif()

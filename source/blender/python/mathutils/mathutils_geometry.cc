@@ -8,58 +8,58 @@
 
 #include <Python.h>
 
-#include "mathutils.h"
-#include "mathutils_geometry.h"
+#include "mathutils.hh"
+#include "mathutils_geometry.hh"
 
 /* Used for PolyFill */
 #ifndef MATH_STANDALONE /* define when building outside blender */
+#  include "BLI_boxpack_2d.hh"
+#  include "BLI_convexhull_2d.hh"
+#  include "BLI_delaunay_2d.hh"
+#  include "BLI_listbase.hh"
+
 #  include "BKE_curve.hh"
 #  include "BKE_displist.h"
-#  include "BLI_blenlib.h"
-#  include "BLI_boxpack_2d.h"
-#  include "BLI_convexhull_2d.h"
-#  include "BLI_delaunay_2d.hh"
+
 #  include "MEM_guardedalloc.h"
 #endif /* !MATH_STANDALONE */
 
-#include "BLI_math_geom.h"
-#include "BLI_math_vector.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_offset_indices.hh"
+#include "BLI_utildefines.hh"
 
-#include "../generic/py_capi_utils.h"
-#include "../generic/python_utildefines.h"
+#include "../generic/py_capi_utils.hh"
+#include "../generic/python_compat.hh" /* IWYU pragma: keep. */
+#include "../generic/python_utildefines.hh"
 
-/*-------------------------DOC STRINGS ---------------------------*/
-PyDoc_STRVAR(
-    /* Wrap. */
-    M_Geometry_doc,
-    "The Blender geometry module");
+namespace blender {
 
 /* ---------------------------------INTERSECTION FUNCTIONS-------------------- */
 
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_intersect_ray_tri_doc,
-    ".. function:: intersect_ray_tri(v1, v2, v3, ray, orig, clip=True)\n"
+    ".. function:: intersect_ray_tri(v1, v2, v3, ray, orig, clip=True, /)\n"
     "\n"
     "   Returns the intersection between a ray and a triangle, if possible, returns None "
     "otherwise.\n"
     "\n"
-    "   :arg v1: Point1\n"
+    "   :param v1: Point1\n"
     "   :type v1: :class:`mathutils.Vector`\n"
-    "   :arg v2: Point2\n"
+    "   :param v2: Point2\n"
     "   :type v2: :class:`mathutils.Vector`\n"
-    "   :arg v3: Point3\n"
+    "   :param v3: Point3\n"
     "   :type v3: :class:`mathutils.Vector`\n"
-    "   :arg ray: Direction of the projection\n"
+    "   :param ray: Direction of the ray\n"
     "   :type ray: :class:`mathutils.Vector`\n"
-    "   :arg orig: Origin\n"
+    "   :param orig: Origin\n"
     "   :type orig: :class:`mathutils.Vector`\n"
-    "   :arg clip: When False, don't restrict the intersection to the area of the "
+    "   :param clip: When False, don't restrict the intersection to the area of the "
     "triangle, use the infinite plane defined by the triangle.\n"
-    "   :type clip: boolean\n"
+    "   :type clip: bool\n"
     "   :return: The point of intersection or None if no intersection is found\n"
-    "   :rtype: :class:`mathutils.Vector` or None\n");
+    "   :rtype: :class:`mathutils.Vector` | None\n");
 static PyObject *M_Geometry_intersect_ray_tri(PyObject * /*self*/, PyObject *args)
 {
   const char *error_prefix = "intersect_ray_tri";
@@ -70,7 +70,14 @@ static PyObject *M_Geometry_intersect_ray_tri(PyObject * /*self*/, PyObject *arg
   int i;
 
   if (!PyArg_ParseTuple(args,
-                        "OOOOO|O&:intersect_ray_tri",
+                        "O"  /* `v1` */
+                        "O"  /* `v2` */
+                        "O"  /* `v3` */
+                        "O"  /* `ray` */
+                        "O"  /* `orig` */
+                        "|"  /* Optional arguments. */
+                        "O&" /* `clip` */
+                        ":intersect_ray_tri",
                         UNPACK3_EX(&, py_tri, ),
                         &py_ray,
                         &py_ray_off,
@@ -152,19 +159,20 @@ static PyObject *M_Geometry_intersect_ray_tri(PyObject * /*self*/, PyObject *arg
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_intersect_line_line_doc,
-    ".. function:: intersect_line_line(v1, v2, v3, v4)\n"
+    ".. function:: intersect_line_line(v1, v2, v3, v4, /)\n"
     "\n"
     "   Returns a tuple with the points on each line respectively closest to the other.\n"
     "\n"
-    "   :arg v1: First point of the first line\n"
+    "   :param v1: First point of the first line\n"
     "   :type v1: :class:`mathutils.Vector`\n"
-    "   :arg v2: Second point of the first line\n"
+    "   :param v2: Second point of the first line\n"
     "   :type v2: :class:`mathutils.Vector`\n"
-    "   :arg v3: First point of the second line\n"
+    "   :param v3: First point of the second line\n"
     "   :type v3: :class:`mathutils.Vector`\n"
-    "   :arg v4: Second point of the second line\n"
+    "   :param v4: Second point of the second line\n"
     "   :type v4: :class:`mathutils.Vector`\n"
-    "   :rtype: tuple of :class:`mathutils.Vector`'s\n");
+    "   :return: The intersection on each line or None when the lines are parallel.\n"
+    "   :rtype: tuple[:class:`mathutils.Vector`, :class:`mathutils.Vector`] | None\n");
 static PyObject *M_Geometry_intersect_line_line(PyObject * /*self*/, PyObject *args)
 {
   const char *error_prefix = "intersect_line_line";
@@ -174,7 +182,14 @@ static PyObject *M_Geometry_intersect_line_line(PyObject * /*self*/, PyObject *a
   int ix_vec_num;
   int result;
 
-  if (!PyArg_ParseTuple(args, "OOOO:intersect_line_line", UNPACK4_EX(&, py_lines, ))) {
+  if (!PyArg_ParseTuple(args,
+                        "O" /* `v1` */
+                        "O" /* `v2` */
+                        "O" /* `v3` */
+                        "O" /* `v4` */
+                        ":intersect_line_line",
+                        UNPACK4_EX(&, py_lines, )))
+  {
     return nullptr;
   }
 
@@ -214,7 +229,7 @@ static PyObject *M_Geometry_intersect_line_line(PyObject * /*self*/, PyObject *a
   }
 
   if (result == 0) {
-    /* Collinear. */
+    /* Parallel. */
     Py_RETURN_NONE;
   }
 
@@ -230,19 +245,21 @@ static PyObject *M_Geometry_intersect_line_line(PyObject * /*self*/, PyObject *a
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_intersect_sphere_sphere_2d_doc,
-    ".. function:: intersect_sphere_sphere_2d(p_a, radius_a, p_b, radius_b)\n"
+    ".. function:: intersect_sphere_sphere_2d(p_a, radius_a, p_b, radius_b, /)\n"
     "\n"
-    "   Returns 2 points on between intersecting circles.\n"
+    "   Returns the 2 intersection points of two circles.\n"
     "\n"
-    "   :arg p_a: Center of the first circle\n"
+    "   :param p_a: Center of the first circle\n"
     "   :type p_a: :class:`mathutils.Vector`\n"
-    "   :arg radius_a: Radius of the first circle\n"
+    "   :param radius_a: Radius of the first circle\n"
     "   :type radius_a: float\n"
-    "   :arg p_b: Center of the second circle\n"
+    "   :param p_b: Center of the second circle\n"
     "   :type p_b: :class:`mathutils.Vector`\n"
-    "   :arg radius_b: Radius of the second circle\n"
+    "   :param radius_b: Radius of the second circle\n"
     "   :type radius_b: float\n"
-    "   :rtype: tuple of :class:`mathutils.Vector`'s or None when there is no intersection\n");
+    "   :return: The 2 intersection points or None when there is no intersection.\n"
+    "   :rtype: tuple[:class:`mathutils.Vector`, :class:`mathutils.Vector`] | "
+    "tuple[None, None]\n");
 static PyObject *M_Geometry_intersect_sphere_sphere_2d(PyObject * /*self*/, PyObject *args)
 {
   const char *error_prefix = "intersect_sphere_sphere_2d";
@@ -253,7 +270,16 @@ static PyObject *M_Geometry_intersect_sphere_sphere_2d(PyObject * /*self*/, PyOb
   float v_ab[2];
   float dist;
 
-  if (!PyArg_ParseTuple(args, "OfOf:intersect_sphere_sphere_2d", &py_v_a, &rad_a, &py_v_b, &rad_b))
+  if (!PyArg_ParseTuple(args,
+                        "O" /* `p_a` */
+                        "f" /* `radius_a` */
+                        "O" /* `p_b` */
+                        "f" /* `radius_b` */
+                        ":intersect_sphere_sphere_2d",
+                        &py_v_a,
+                        &rad_a,
+                        &py_v_b,
+                        &rad_b))
   {
     return nullptr;
   }
@@ -277,7 +303,7 @@ static PyObject *M_Geometry_intersect_sphere_sphere_2d(PyObject * /*self*/, PyOb
       (dist < FLT_EPSILON))
   {
     /* out of range */
-    PyTuple_SET_ITEMS(ret, Py_INCREF_RET(Py_None), Py_INCREF_RET(Py_None));
+    PyTuple_SET_ITEMS(ret, Py_NewRef(Py_None), Py_NewRef(Py_None));
   }
   else {
     const float dist_delta = ((rad_a * rad_a) - (rad_b * rad_b) + (dist * dist)) / (2.0f * dist);
@@ -304,10 +330,23 @@ static PyObject *M_Geometry_intersect_sphere_sphere_2d(PyObject * /*self*/, PyOb
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_intersect_tri_tri_2d_doc,
-    ".. function:: intersect_tri_tri_2d(tri_a1, tri_a2, tri_a3, tri_b1, tri_b2, tri_b3)\n"
+    ".. function:: intersect_tri_tri_2d(tri_a1, tri_a2, tri_a3, tri_b1, tri_b2, tri_b3, /)\n"
     "\n"
     "   Check if two 2D triangles intersect.\n"
     "\n"
+    "   :param tri_a1: First vertex of the first triangle.\n"
+    "   :type tri_a1: :class:`mathutils.Vector`\n"
+    "   :param tri_a2: Second vertex of the first triangle.\n"
+    "   :type tri_a2: :class:`mathutils.Vector`\n"
+    "   :param tri_a3: Third vertex of the first triangle.\n"
+    "   :type tri_a3: :class:`mathutils.Vector`\n"
+    "   :param tri_b1: First vertex of the second triangle.\n"
+    "   :type tri_b1: :class:`mathutils.Vector`\n"
+    "   :param tri_b2: Second vertex of the second triangle.\n"
+    "   :type tri_b2: :class:`mathutils.Vector`\n"
+    "   :param tri_b3: Third vertex of the second triangle.\n"
+    "   :type tri_b3: :class:`mathutils.Vector`\n"
+    "   :return: True if the triangles intersect.\n"
     "   :rtype: bool\n");
 static PyObject *M_Geometry_intersect_tri_tri_2d(PyObject * /*self*/, PyObject *args)
 {
@@ -316,7 +355,13 @@ static PyObject *M_Geometry_intersect_tri_tri_2d(PyObject * /*self*/, PyObject *
   float tri_pair[2][3][2];
 
   if (!PyArg_ParseTuple(args,
-                        "OOOOOO:intersect_tri_tri_2d",
+                        "O" /* `tri_a1` */
+                        "O" /* `tri_a2` */
+                        "O" /* `tri_a3` */
+                        "O" /* `tri_b1` */
+                        "O" /* `tri_b2` */
+                        "O" /* `tri_b3` */
+                        ":intersect_tri_tri_2d",
                         &tri_pair_py[0][0],
                         &tri_pair_py[0][1],
                         &tri_pair_py[0][2],
@@ -344,16 +389,17 @@ static PyObject *M_Geometry_intersect_tri_tri_2d(PyObject * /*self*/, PyObject *
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_normal_doc,
-    ".. function:: normal(vectors)\n"
+    ".. function:: normal(*vectors)\n"
     "\n"
     "   Returns the normal of a 3D polygon.\n"
     "\n"
-    "   :arg vectors: Vectors to calculate normals with\n"
-    "   :type vectors: sequence of 3 or more 3d vector\n"
+    "   :param vectors: 3 or more vectors to calculate normals.\n"
+    "   :type vectors: Sequence[Sequence[float]]\n"
+    "   :return: The normal vector.\n"
     "   :rtype: :class:`mathutils.Vector`\n");
 static PyObject *M_Geometry_normal(PyObject * /*self*/, PyObject *args)
 {
-  float(*coords)[3];
+  float (*coords)[3];
   int coords_len;
   float n[3];
   PyObject *ret = nullptr;
@@ -364,20 +410,19 @@ static PyObject *M_Geometry_normal(PyObject * /*self*/, PyObject *args)
   }
 
   if ((coords_len = mathutils_array_parse_alloc_v(
-           (float **)&coords, 3 | MU_ARRAY_SPILL, args, "normal")) == -1)
+           reinterpret_cast<float **>(&coords), 3 | MU_ARRAY_SPILL, args, "normal")) == -1)
   {
     return nullptr;
   }
 
   if (coords_len < 3) {
     PyErr_SetString(PyExc_ValueError, "Expected 3 or more vectors");
-    goto finally;
+  }
+  else {
+    normal_poly_v3(n, coords, coords_len);
+    ret = Vector_CreatePyObject(n, 3, nullptr);
   }
 
-  normal_poly_v3(n, coords, coords_len);
-  ret = Vector_CreatePyObject(n, 3, nullptr);
-
-finally:
   PyMem_Free(coords);
   return ret;
 }
@@ -387,16 +432,17 @@ finally:
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_area_tri_doc,
-    ".. function:: area_tri(v1, v2, v3)\n"
+    ".. function:: area_tri(v1, v2, v3, /)\n"
     "\n"
-    "   Returns the area size of the 2D or 3D triangle defined.\n"
+    "   Returns the area of the 2D or 3D triangle defined.\n"
     "\n"
-    "   :arg v1: Point1\n"
+    "   :param v1: Point1\n"
     "   :type v1: :class:`mathutils.Vector`\n"
-    "   :arg v2: Point2\n"
+    "   :param v2: Point2\n"
     "   :type v2: :class:`mathutils.Vector`\n"
-    "   :arg v3: Point3\n"
+    "   :param v3: Point3\n"
     "   :type v3: :class:`mathutils.Vector`\n"
+    "   :return: The area of the triangle.\n"
     "   :rtype: float\n");
 static PyObject *M_Geometry_area_tri(PyObject * /*self*/, PyObject *args)
 {
@@ -405,7 +451,13 @@ static PyObject *M_Geometry_area_tri(PyObject * /*self*/, PyObject *args)
   float tri[3][3];
   int len;
 
-  if (!PyArg_ParseTuple(args, "OOO:area_tri", UNPACK3_EX(&, py_tri, ))) {
+  if (!PyArg_ParseTuple(args,
+                        "O" /* `v1` */
+                        "O" /* `v2` */
+                        "O" /* `v3` */
+                        ":area_tri",
+                        UNPACK3_EX(&, py_tri, )))
+  {
     return nullptr;
   }
 
@@ -422,18 +474,20 @@ static PyObject *M_Geometry_area_tri(PyObject * /*self*/, PyObject *args)
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_volume_tetrahedron_doc,
-    ".. function:: volume_tetrahedron(v1, v2, v3, v4)\n"
+    ".. function:: volume_tetrahedron(v1, v2, v3, v4, /)\n"
     "\n"
-    "   Return the volume formed by a tetrahedron (points can be in any order).\n"
+    "   Return the absolute (unsigned) volume formed by a tetrahedron "
+    "(points can be in any order).\n"
     "\n"
-    "   :arg v1: Point1\n"
+    "   :param v1: Point1\n"
     "   :type v1: :class:`mathutils.Vector`\n"
-    "   :arg v2: Point2\n"
+    "   :param v2: Point2\n"
     "   :type v2: :class:`mathutils.Vector`\n"
-    "   :arg v3: Point3\n"
+    "   :param v3: Point3\n"
     "   :type v3: :class:`mathutils.Vector`\n"
-    "   :arg v4: Point4\n"
+    "   :param v4: Point4\n"
     "   :type v4: :class:`mathutils.Vector`\n"
+    "   :return: The volume of the tetrahedron.\n"
     "   :rtype: float\n");
 static PyObject *M_Geometry_volume_tetrahedron(PyObject * /*self*/, PyObject *args)
 {
@@ -442,7 +496,14 @@ static PyObject *M_Geometry_volume_tetrahedron(PyObject * /*self*/, PyObject *ar
   float tet[4][3];
   int i;
 
-  if (!PyArg_ParseTuple(args, "OOOO:volume_tetrahedron", UNPACK4_EX(&, py_tet, ))) {
+  if (!PyArg_ParseTuple(args,
+                        "O" /* `v1` */
+                        "O" /* `v2` */
+                        "O" /* `v3` */
+                        "O" /* `v4` */
+                        ":volume_tetrahedron",
+                        UNPACK4_EX(&, py_tet, )))
+  {
     return nullptr;
   }
 
@@ -458,23 +519,23 @@ static PyObject *M_Geometry_volume_tetrahedron(PyObject * /*self*/, PyObject *ar
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_intersect_line_line_2d_doc,
-    ".. function:: intersect_line_line_2d(lineA_p1, lineA_p2, lineB_p1, lineB_p2)\n"
+    ".. function:: intersect_line_line_2d(lineA_p1, lineA_p2, lineB_p1, lineB_p2, /)\n"
     "\n"
     "   Takes 2 segments (defined by 4 vectors) and returns a vector for their point of "
     "intersection or None.\n"
     "\n"
     "   .. warning:: Despite its name, this function works on segments, and not on lines.\n"
     "\n"
-    "   :arg lineA_p1: First point of the first line\n"
+    "   :param lineA_p1: First point of the first segment\n"
     "   :type lineA_p1: :class:`mathutils.Vector`\n"
-    "   :arg lineA_p2: Second point of the first line\n"
+    "   :param lineA_p2: Second point of the first segment\n"
     "   :type lineA_p2: :class:`mathutils.Vector`\n"
-    "   :arg lineB_p1: First point of the second line\n"
+    "   :param lineB_p1: First point of the second segment\n"
     "   :type lineB_p1: :class:`mathutils.Vector`\n"
-    "   :arg lineB_p2: Second point of the second line\n"
+    "   :param lineB_p2: Second point of the second segment\n"
     "   :type lineB_p2: :class:`mathutils.Vector`\n"
     "   :return: The point of intersection or None when not found\n"
-    "   :rtype: :class:`mathutils.Vector` or None\n");
+    "   :rtype: :class:`mathutils.Vector` | None\n");
 static PyObject *M_Geometry_intersect_line_line_2d(PyObject * /*self*/, PyObject *args)
 {
   const char *error_prefix = "intersect_line_line_2d";
@@ -483,7 +544,14 @@ static PyObject *M_Geometry_intersect_line_line_2d(PyObject * /*self*/, PyObject
   float vi[2];
   int i;
 
-  if (!PyArg_ParseTuple(args, "OOOO:intersect_line_line_2d", UNPACK4_EX(&, py_lines, ))) {
+  if (!PyArg_ParseTuple(args,
+                        "O" /* `lineA_p1` */
+                        "O" /* `lineA_p2` */
+                        "O" /* `lineB_p1` */
+                        "O" /* `lineB_p2` */
+                        ":intersect_line_line_2d",
+                        UNPACK4_EX(&, py_lines, )))
+  {
     return nullptr;
   }
 
@@ -503,21 +571,23 @@ static PyObject *M_Geometry_intersect_line_line_2d(PyObject * /*self*/, PyObject
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_intersect_line_plane_doc,
-    ".. function:: intersect_line_plane(line_a, line_b, plane_co, plane_no, no_flip=False)\n"
+    ".. function:: intersect_line_plane(line_a, line_b, plane_co, plane_no, no_flip=False, /)\n"
     "\n"
     "   Calculate the intersection between a line (as 2 vectors) and a plane.\n"
     "   Returns a vector for the intersection or None.\n"
     "\n"
-    "   :arg line_a: First point of the first line\n"
+    "   :param line_a: First point of the line\n"
     "   :type line_a: :class:`mathutils.Vector`\n"
-    "   :arg line_b: Second point of the first line\n"
+    "   :param line_b: Second point of the line\n"
     "   :type line_b: :class:`mathutils.Vector`\n"
-    "   :arg plane_co: A point on the plane\n"
+    "   :param plane_co: A point on the plane\n"
     "   :type plane_co: :class:`mathutils.Vector`\n"
-    "   :arg plane_no: The direction the plane is facing\n"
+    "   :param plane_no: The direction the plane is facing\n"
     "   :type plane_no: :class:`mathutils.Vector`\n"
+    "   :param no_flip: Currently ignored.\n"
+    "   :type no_flip: bool\n"
     "   :return: The point of intersection or None when not found\n"
-    "   :rtype: :class:`mathutils.Vector` or None\n");
+    "   :rtype: :class:`mathutils.Vector` | None\n");
 static PyObject *M_Geometry_intersect_line_plane(PyObject * /*self*/, PyObject *args)
 {
   const char *error_prefix = "intersect_line_plane";
@@ -527,7 +597,13 @@ static PyObject *M_Geometry_intersect_line_plane(PyObject * /*self*/, PyObject *
   const bool no_flip = false;
 
   if (!PyArg_ParseTuple(args,
-                        "OOOO|O&:intersect_line_plane",
+                        "O"  /* `line_a` */
+                        "O"  /* `line_b` */
+                        "O"  /* `plane_co` */
+                        "O"  /* `plane_no` */
+                        "|"  /* Optional arguments. */
+                        "O&" /* `no_flip` */
+                        ":intersect_line_plane",
                         &py_line_a,
                         &py_line_b,
                         &py_plane_co,
@@ -558,21 +634,22 @@ static PyObject *M_Geometry_intersect_line_plane(PyObject * /*self*/, PyObject *
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_intersect_plane_plane_doc,
-    ".. function:: intersect_plane_plane(plane_a_co, plane_a_no, plane_b_co, plane_b_no)\n"
+    ".. function:: intersect_plane_plane(plane_a_co, plane_a_no, plane_b_co, plane_b_no, /)\n"
     "\n"
     "   Return the intersection between two planes\n"
     "\n"
-    "   :arg plane_a_co: Point on the first plane\n"
+    "   :param plane_a_co: Point on the first plane\n"
     "   :type plane_a_co: :class:`mathutils.Vector`\n"
-    "   :arg plane_a_no: Normal of the first plane\n"
+    "   :param plane_a_no: Normal of the first plane\n"
     "   :type plane_a_no: :class:`mathutils.Vector`\n"
-    "   :arg plane_b_co: Point on the second plane\n"
+    "   :param plane_b_co: Point on the second plane\n"
     "   :type plane_b_co: :class:`mathutils.Vector`\n"
-    "   :arg plane_b_no: Normal of the second plane\n"
+    "   :param plane_b_no: Normal of the second plane\n"
     "   :type plane_b_no: :class:`mathutils.Vector`\n"
-    "   :return: The line of the intersection represented as a point and a vector\n"
-    "   :rtype: tuple pair of :class:`mathutils.Vector` or None if the intersection can't be "
-    "calculated\n");
+    "   :return: The line of the intersection represented as a point and a vector or None if the "
+    "intersection can't be calculated\n"
+    "   :rtype: tuple[:class:`mathutils.Vector`, :class:`mathutils.Vector`] | "
+    "tuple[None, None]\n");
 static PyObject *M_Geometry_intersect_plane_plane(PyObject * /*self*/, PyObject *args)
 {
   const char *error_prefix = "intersect_plane_plane";
@@ -585,7 +662,11 @@ static PyObject *M_Geometry_intersect_plane_plane(PyObject * /*self*/, PyObject 
   float isect_no[3];
 
   if (!PyArg_ParseTuple(args,
-                        "OOOO:intersect_plane_plane",
+                        "O" /* `plane_a_co` */
+                        "O" /* `plane_a_no` */
+                        "O" /* `plane_b_co` */
+                        "O" /* `plane_b_no` */
+                        ":intersect_plane_plane",
                         &py_plane_a_co,
                         &py_plane_a_no,
                         &py_plane_b_co,
@@ -616,8 +697,8 @@ static PyObject *M_Geometry_intersect_plane_plane(PyObject * /*self*/, PyObject 
     ret_no = Vector_CreatePyObject(isect_no, 3, nullptr);
   }
   else {
-    ret_co = Py_INCREF_RET(Py_None);
-    ret_no = Py_INCREF_RET(Py_None);
+    ret_co = Py_NewRef(Py_None);
+    ret_no = Py_NewRef(Py_None);
   }
 
   ret = PyTuple_New(2);
@@ -628,22 +709,24 @@ static PyObject *M_Geometry_intersect_plane_plane(PyObject * /*self*/, PyObject 
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_intersect_line_sphere_doc,
-    ".. function:: intersect_line_sphere(line_a, line_b, sphere_co, sphere_radius, clip=True)\n"
+    ".. function:: intersect_line_sphere(line_a, line_b, sphere_co, sphere_radius, clip=True, /)\n"
     "\n"
     "   Takes a line (as 2 points) and a sphere (as a point and a radius) and\n"
     "   returns the intersection\n"
     "\n"
-    "   :arg line_a: First point of the line\n"
+    "   :param line_a: First point of the line\n"
     "   :type line_a: :class:`mathutils.Vector`\n"
-    "   :arg line_b: Second point of the line\n"
+    "   :param line_b: Second point of the line\n"
     "   :type line_b: :class:`mathutils.Vector`\n"
-    "   :arg sphere_co: The center of the sphere\n"
+    "   :param sphere_co: The center of the sphere\n"
     "   :type sphere_co: :class:`mathutils.Vector`\n"
-    "   :arg sphere_radius: Radius of the sphere\n"
-    "   :type sphere_radius: sphere_radius\n"
-    "   :return: The intersection points as a pair of vectors or None when there is no "
-    "intersection\n"
-    "   :rtype: A tuple pair containing :class:`mathutils.Vector` or None\n");
+    "   :param sphere_radius: Radius of the sphere\n"
+    "   :type sphere_radius: float\n"
+    "   :param clip: When False, don't restrict the intersection to the line segment.\n"
+    "   :type clip: bool\n"
+    "   :return: The intersection points as a pair of vectors "
+    "(each is None when not found).\n"
+    "   :rtype: tuple[:class:`mathutils.Vector` | None, :class:`mathutils.Vector` | None]\n");
 static PyObject *M_Geometry_intersect_line_sphere(PyObject * /*self*/, PyObject *args)
 {
   const char *error_prefix = "intersect_line_sphere";
@@ -656,7 +739,13 @@ static PyObject *M_Geometry_intersect_line_sphere(PyObject * /*self*/, PyObject 
   float isect_b[3];
 
   if (!PyArg_ParseTuple(args,
-                        "OOOf|O&:intersect_line_sphere",
+                        "O"  /* `line_a` */
+                        "O"  /* `line_b` */
+                        "O"  /* `sphere_co` */
+                        "f"  /* `sphere_radius` */
+                        "|"  /* Optional arguments. */
+                        "O&" /* `clip` */
+                        ":intersect_line_sphere",
                         &py_line_a,
                         &py_line_b,
                         &py_sphere_co,
@@ -709,8 +798,8 @@ static PyObject *M_Geometry_intersect_line_sphere(PyObject * /*self*/, PyObject 
   }
 
   PyTuple_SET_ITEMS(ret,
-                    use_a ? Vector_CreatePyObject(isect_a, 3, nullptr) : Py_INCREF_RET(Py_None),
-                    use_b ? Vector_CreatePyObject(isect_b, 3, nullptr) : Py_INCREF_RET(Py_None));
+                    use_a ? Vector_CreatePyObject(isect_a, 3, nullptr) : Py_NewRef(Py_None),
+                    use_b ? Vector_CreatePyObject(isect_b, 3, nullptr) : Py_NewRef(Py_None));
 
   return ret;
 }
@@ -719,22 +808,25 @@ static PyObject *M_Geometry_intersect_line_sphere(PyObject * /*self*/, PyObject 
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_intersect_line_sphere_2d_doc,
-    ".. function:: intersect_line_sphere_2d(line_a, line_b, sphere_co, sphere_radius, clip=True)\n"
+    ".. function:: intersect_line_sphere_2d(line_a, line_b, sphere_co, "
+    "sphere_radius, clip=True, /)\n"
     "\n"
-    "   Takes a line (as 2 points) and a sphere (as a point and a radius) and\n"
+    "   Takes a line (as 2 points) and a circle (as a point and a radius) and\n"
     "   returns the intersection\n"
     "\n"
-    "   :arg line_a: First point of the line\n"
+    "   :param line_a: First point of the line\n"
     "   :type line_a: :class:`mathutils.Vector`\n"
-    "   :arg line_b: Second point of the line\n"
+    "   :param line_b: Second point of the line\n"
     "   :type line_b: :class:`mathutils.Vector`\n"
-    "   :arg sphere_co: The center of the sphere\n"
+    "   :param sphere_co: The center of the circle\n"
     "   :type sphere_co: :class:`mathutils.Vector`\n"
-    "   :arg sphere_radius: Radius of the sphere\n"
-    "   :type sphere_radius: sphere_radius\n"
-    "   :return: The intersection points as a pair of vectors or None when there is no "
-    "intersection\n"
-    "   :rtype: A tuple pair containing :class:`mathutils.Vector` or None\n");
+    "   :param sphere_radius: Radius of the circle\n"
+    "   :type sphere_radius: float\n"
+    "   :param clip: When False, don't restrict the intersection to the line segment.\n"
+    "   :type clip: bool\n"
+    "   :return: The intersection points as a pair of vectors "
+    "(each is None when not found).\n"
+    "   :rtype: tuple[:class:`mathutils.Vector` | None, :class:`mathutils.Vector` | None]\n");
 static PyObject *M_Geometry_intersect_line_sphere_2d(PyObject * /*self*/, PyObject *args)
 {
   const char *error_prefix = "intersect_line_sphere_2d";
@@ -747,7 +839,13 @@ static PyObject *M_Geometry_intersect_line_sphere_2d(PyObject * /*self*/, PyObje
   float isect_b[2];
 
   if (!PyArg_ParseTuple(args,
-                        "OOOf|O&:intersect_line_sphere_2d",
+                        "O"  /* `line_a` */
+                        "O"  /* `line_b` */
+                        "O"  /* `sphere_co` */
+                        "f"  /* `sphere_radius` */
+                        "|"  /* Optional arguments. */
+                        "O&" /* `clip` */
+                        ":intersect_line_sphere_2d",
                         &py_line_a,
                         &py_line_b,
                         &py_sphere_co,
@@ -800,8 +898,8 @@ static PyObject *M_Geometry_intersect_line_sphere_2d(PyObject * /*self*/, PyObje
   }
 
   PyTuple_SET_ITEMS(ret,
-                    use_a ? Vector_CreatePyObject(isect_a, 2, nullptr) : Py_INCREF_RET(Py_None),
-                    use_b ? Vector_CreatePyObject(isect_b, 2, nullptr) : Py_INCREF_RET(Py_None));
+                    use_a ? Vector_CreatePyObject(isect_a, 2, nullptr) : Py_NewRef(Py_None),
+                    use_b ? Vector_CreatePyObject(isect_b, 2, nullptr) : Py_NewRef(Py_None));
 
   return ret;
 }
@@ -809,32 +907,38 @@ static PyObject *M_Geometry_intersect_line_sphere_2d(PyObject * /*self*/, PyObje
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_intersect_point_line_doc,
-    ".. function:: intersect_point_line(pt, line_p1, line_p2)\n"
+    ".. function:: intersect_point_line(pt, line_p1, line_p2, /)\n"
     "\n"
-    "   Takes a point and a line and returns a tuple with the closest point on the line and its "
-    "distance from the first point of the line as a percentage of the length of the line.\n"
+    "   Takes a point and a line and returns the closest point on the line and its "
+    "parametric distance from the first point of the line. "
+    "A value of 0.0 is the first point, 1.0 is the second, "
+    "values outside [0, 1] are extrapolated.\n"
     "\n"
-    "   :arg pt: Point\n"
+    "   :param pt: Point\n"
     "   :type pt: :class:`mathutils.Vector`\n"
-    "   :arg line_p1: First point of the line\n"
+    "   :param line_p1: First point of the line\n"
     "   :type line_p1: :class:`mathutils.Vector`\n"
-    "   :arg line_p1: Second point of the line\n"
-    "   :type line_p1: :class:`mathutils.Vector`\n"
-    "   :rtype: (:class:`mathutils.Vector`, float)\n");
-static PyObject *M_Geometry_intersect_point_line(PyObject * /*self*/, PyObject *args)
+    "   :param line_p2: Second point of the line\n"
+    "   :type line_p2: :class:`mathutils.Vector`\n"
+    "   :return: The closest point on the line and its parametric distance from the first point.\n"
+    "   :rtype: tuple[:class:`mathutils.Vector`, float]\n");
+static PyObject *M_Geometry_intersect_point_line(PyObject * /*self*/,
+                                                 PyObject *const *args,
+                                                 Py_ssize_t nargs)
 {
   const char *error_prefix = "intersect_point_line";
-  PyObject *py_pt, *py_line_a, *py_line_b;
   float pt[3], pt_out[3], line_a[3], line_b[3];
-  float lambda;
-  PyObject *ret;
   int pt_num = 2;
 
-  if (!PyArg_ParseTuple(args, "OOO:intersect_point_line", &py_pt, &py_line_a, &py_line_b)) {
+  if (!_PyArg_CheckPositional(error_prefix, nargs, 3, 3)) {
     return nullptr;
   }
 
-  /* accept 2d verts */
+  PyObject *py_pt = args[0];
+  PyObject *py_line_a = args[1];
+  PyObject *py_line_b = args[2];
+
+  /* Accept 2D verts. */
   if ((((pt_num = mathutils_array_parse(
              pt, 2, 3 | MU_ARRAY_SPILL | MU_ARRAY_ZERO, py_pt, error_prefix)) != -1) &&
        (mathutils_array_parse(
@@ -845,10 +949,63 @@ static PyObject *M_Geometry_intersect_point_line(PyObject * /*self*/, PyObject *
     return nullptr;
   }
 
-  /* do the calculation */
-  lambda = closest_to_line_v3(pt_out, pt, line_a, line_b);
+  /* Do the calculation. */
+  const float lambda = closest_to_line_v3(pt_out, pt, line_a, line_b);
 
-  ret = PyTuple_New(2);
+  PyObject *ret = PyTuple_New(2);
+  PyTuple_SET_ITEMS(
+      ret, Vector_CreatePyObject(pt_out, pt_num, nullptr), PyFloat_FromDouble(lambda));
+  return ret;
+}
+
+PyDoc_STRVAR(
+    /* Wrap. */
+    M_Geometry_intersect_point_line_segment_doc,
+    ".. function:: intersect_point_line_segment(pt, seg_p1, seg_p2, /)\n"
+    "\n"
+    "   Takes a point and a segment and returns the closest point on the segment "
+    "and the distance to the segment.\n"
+    "\n"
+    "   :param pt: Point\n"
+    "   :type pt: :class:`mathutils.Vector`\n"
+    "   :param seg_p1: First point of the segment\n"
+    "   :type seg_p1: :class:`mathutils.Vector`\n"
+    "   :param seg_p2: Second point of the segment\n"
+    "   :type seg_p2: :class:`mathutils.Vector`\n"
+    "   :return: The closest point on the segment and the distance to the segment.\n"
+    "   :rtype: tuple[:class:`mathutils.Vector`, float]\n");
+static PyObject *M_Geometry_intersect_point_line_segment(PyObject * /*self*/,
+                                                         PyObject *const *args,
+                                                         Py_ssize_t nargs)
+{
+  const char *error_prefix = "intersect_point_line_segment";
+  float pt[3], pt_out[3], seg_a[3], seg_b[3];
+  int pt_num = 2;
+
+  if (!_PyArg_CheckPositional(error_prefix, nargs, 3, 3)) {
+    return nullptr;
+  }
+
+  PyObject *py_pt = args[0];
+  PyObject *py_seq_a = args[1];
+  PyObject *py_seg_b = args[2];
+
+  /* Accept 2D verts. */
+  if ((((pt_num = mathutils_array_parse(
+             pt, 2, 3 | MU_ARRAY_SPILL | MU_ARRAY_ZERO, py_pt, error_prefix)) != -1) &&
+       (mathutils_array_parse(
+            seg_a, 2, 3 | MU_ARRAY_SPILL | MU_ARRAY_ZERO, py_seq_a, error_prefix) != -1) &&
+       (mathutils_array_parse(
+            seg_b, 2, 3 | MU_ARRAY_SPILL | MU_ARRAY_ZERO, py_seg_b, error_prefix) != -1)) == 0)
+  {
+    return nullptr;
+  }
+
+  /* Do the calculation. */
+  closest_to_line_segment_v3(pt_out, pt, seg_a, seg_b);
+  const float lambda = len_v3v3(pt_out, pt);
+
+  PyObject *ret = PyTuple_New(2);
   PyTuple_SET_ITEMS(
       ret, Vector_CreatePyObject(pt_out, pt_num, nullptr), PyFloat_FromDouble(lambda));
   return ret;
@@ -857,21 +1014,21 @@ static PyObject *M_Geometry_intersect_point_line(PyObject * /*self*/, PyObject *
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_intersect_point_tri_doc,
-    ".. function:: intersect_point_tri(pt, tri_p1, tri_p2, tri_p3)\n"
+    ".. function:: intersect_point_tri(pt, tri_p1, tri_p2, tri_p3, /)\n"
     "\n"
     "   Takes 4 vectors: one is the point and the next 3 define the triangle. Projects "
     "the point onto the triangle plane and checks if it is within the triangle.\n"
     "\n"
-    "   :arg pt: Point\n"
+    "   :param pt: Point\n"
     "   :type pt: :class:`mathutils.Vector`\n"
-    "   :arg tri_p1: First point of the triangle\n"
+    "   :param tri_p1: First point of the triangle\n"
     "   :type tri_p1: :class:`mathutils.Vector`\n"
-    "   :arg tri_p2: Second point of the triangle\n"
+    "   :param tri_p2: Second point of the triangle\n"
     "   :type tri_p2: :class:`mathutils.Vector`\n"
-    "   :arg tri_p3: Third point of the triangle\n"
+    "   :param tri_p3: Third point of the triangle\n"
     "   :type tri_p3: :class:`mathutils.Vector`\n"
-    "   :return: Point on the triangles plane or None if its outside the triangle\n"
-    "   :rtype: :class:`mathutils.Vector` or None\n");
+    "   :return: Point on the triangle's plane or None if it's outside the triangle\n"
+    "   :rtype: :class:`mathutils.Vector` | None\n");
 static PyObject *M_Geometry_intersect_point_tri(PyObject * /*self*/, PyObject *args)
 {
   const char *error_prefix = "intersect_point_tri";
@@ -880,7 +1037,15 @@ static PyObject *M_Geometry_intersect_point_tri(PyObject * /*self*/, PyObject *a
   float vi[3];
   int i;
 
-  if (!PyArg_ParseTuple(args, "OOOO:intersect_point_tri", &py_pt, UNPACK3_EX(&, py_tri, ))) {
+  if (!PyArg_ParseTuple(args,
+                        "O" /* `pt` */
+                        "O" /* `tri_p1` */
+                        "O" /* `tri_p2` */
+                        "O" /* `tri_p3` */
+                        ":intersect_point_tri",
+                        &py_pt,
+                        UNPACK3_EX(&, py_tri, )))
+  {
     return nullptr;
   }
 
@@ -906,17 +1071,17 @@ static PyObject *M_Geometry_intersect_point_tri(PyObject * /*self*/, PyObject *a
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_closest_point_on_tri_doc,
-    ".. function:: closest_point_on_tri(pt, tri_p1, tri_p2, tri_p3)\n"
+    ".. function:: closest_point_on_tri(pt, tri_p1, tri_p2, tri_p3, /)\n"
     "\n"
     "   Takes 4 vectors: one is the point and the next 3 define the triangle.\n"
     "\n"
-    "   :arg pt: Point\n"
+    "   :param pt: Point\n"
     "   :type pt: :class:`mathutils.Vector`\n"
-    "   :arg tri_p1: First point of the triangle\n"
+    "   :param tri_p1: First point of the triangle\n"
     "   :type tri_p1: :class:`mathutils.Vector`\n"
-    "   :arg tri_p2: Second point of the triangle\n"
+    "   :param tri_p2: Second point of the triangle\n"
     "   :type tri_p2: :class:`mathutils.Vector`\n"
-    "   :arg tri_p3: Third point of the triangle\n"
+    "   :param tri_p3: Third point of the triangle\n"
     "   :type tri_p3: :class:`mathutils.Vector`\n"
     "   :return: The closest point of the triangle.\n"
     "   :rtype: :class:`mathutils.Vector`\n");
@@ -928,7 +1093,15 @@ static PyObject *M_Geometry_closest_point_on_tri(PyObject * /*self*/, PyObject *
   float vi[3];
   int i;
 
-  if (!PyArg_ParseTuple(args, "OOOO:closest_point_on_tri", &py_pt, UNPACK3_EX(&, py_tri, ))) {
+  if (!PyArg_ParseTuple(args,
+                        "O" /* `pt` */
+                        "O" /* `tri_p1` */
+                        "O" /* `tri_p2` */
+                        "O" /* `tri_p3` */
+                        ":closest_point_on_tri",
+                        &py_pt,
+                        UNPACK3_EX(&, py_tri, )))
+  {
     return nullptr;
   }
 
@@ -952,19 +1125,21 @@ static PyObject *M_Geometry_closest_point_on_tri(PyObject * /*self*/, PyObject *
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_intersect_point_tri_2d_doc,
-    ".. function:: intersect_point_tri_2d(pt, tri_p1, tri_p2, tri_p3)\n"
+    ".. function:: intersect_point_tri_2d(pt, tri_p1, tri_p2, tri_p3, /)\n"
     "\n"
     "   Takes 4 vectors (using only the x and y coordinates): one is the point and the next 3 "
-    "define the triangle. Returns 1 if the point is within the triangle, otherwise 0.\n"
+    "define the triangle. Returns a non-zero value if the point is within the triangle, otherwise "
+    "0.\n"
     "\n"
-    "   :arg pt: Point\n"
+    "   :param pt: Point\n"
     "   :type pt: :class:`mathutils.Vector`\n"
-    "   :arg tri_p1: First point of the triangle\n"
+    "   :param tri_p1: First point of the triangle\n"
     "   :type tri_p1: :class:`mathutils.Vector`\n"
-    "   :arg tri_p2: Second point of the triangle\n"
+    "   :param tri_p2: Second point of the triangle\n"
     "   :type tri_p2: :class:`mathutils.Vector`\n"
-    "   :arg tri_p3: Third point of the triangle\n"
+    "   :param tri_p3: Third point of the triangle\n"
     "   :type tri_p3: :class:`mathutils.Vector`\n"
+    "   :return: 1 if inside with CCW winding, -1 if inside with CW winding, otherwise 0.\n"
     "   :rtype: int\n");
 static PyObject *M_Geometry_intersect_point_tri_2d(PyObject * /*self*/, PyObject *args)
 {
@@ -973,7 +1148,15 @@ static PyObject *M_Geometry_intersect_point_tri_2d(PyObject * /*self*/, PyObject
   float pt[2], tri[3][2];
   int i;
 
-  if (!PyArg_ParseTuple(args, "OOOO:intersect_point_tri_2d", &py_pt, UNPACK3_EX(&, py_tri, ))) {
+  if (!PyArg_ParseTuple(args,
+                        "O" /* `pt` */
+                        "O" /* `tri_p1` */
+                        "O" /* `tri_p2` */
+                        "O" /* `tri_p3` */
+                        ":intersect_point_tri_2d",
+                        &py_pt,
+                        UNPACK3_EX(&, py_tri, )))
+  {
     return nullptr;
   }
 
@@ -992,24 +1175,25 @@ static PyObject *M_Geometry_intersect_point_tri_2d(PyObject * /*self*/, PyObject
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_intersect_point_quad_2d_doc,
-    ".. function:: intersect_point_quad_2d(pt, quad_p1, quad_p2, quad_p3, quad_p4)\n"
+    ".. function:: intersect_point_quad_2d(pt, quad_p1, quad_p2, quad_p3, quad_p4, /)\n"
     "\n"
     "   Takes 5 vectors (using only the x and y coordinates): one is the point and the "
     "next 4 define the quad,\n"
-    "   only the x and y are used from the vectors. Returns 1 if the point is within the "
-    "quad, otherwise 0.\n"
+    "   only the x and y are used from the vectors. Returns a non-zero value if the point is "
+    "within the quad, otherwise 0.\n"
     "   Works only with convex quads without singular edges.\n"
     "\n"
-    "   :arg pt: Point\n"
+    "   :param pt: Point\n"
     "   :type pt: :class:`mathutils.Vector`\n"
-    "   :arg quad_p1: First point of the quad\n"
+    "   :param quad_p1: First point of the quad\n"
     "   :type quad_p1: :class:`mathutils.Vector`\n"
-    "   :arg quad_p2: Second point of the quad\n"
+    "   :param quad_p2: Second point of the quad\n"
     "   :type quad_p2: :class:`mathutils.Vector`\n"
-    "   :arg quad_p3: Third point of the quad\n"
+    "   :param quad_p3: Third point of the quad\n"
     "   :type quad_p3: :class:`mathutils.Vector`\n"
-    "   :arg quad_p4: Fourth point of the quad\n"
+    "   :param quad_p4: Fourth point of the quad\n"
     "   :type quad_p4: :class:`mathutils.Vector`\n"
+    "   :return: 1 if inside with CCW winding, -1 if inside with CW winding, otherwise 0.\n"
     "   :rtype: int\n");
 static PyObject *M_Geometry_intersect_point_quad_2d(PyObject * /*self*/, PyObject *args)
 {
@@ -1018,7 +1202,16 @@ static PyObject *M_Geometry_intersect_point_quad_2d(PyObject * /*self*/, PyObjec
   float pt[2], quad[4][2];
   int i;
 
-  if (!PyArg_ParseTuple(args, "OOOOO:intersect_point_quad_2d", &py_pt, UNPACK4_EX(&, py_quad, ))) {
+  if (!PyArg_ParseTuple(args,
+                        "O" /* `pt` */
+                        "O" /* `quad_p1` */
+                        "O" /* `quad_p2` */
+                        "O" /* `quad_p3` */
+                        "O" /* `quad_p4` */
+                        ":intersect_point_quad_2d",
+                        &py_pt,
+                        UNPACK4_EX(&, py_quad, )))
+  {
     return nullptr;
   }
 
@@ -1037,17 +1230,18 @@ static PyObject *M_Geometry_intersect_point_quad_2d(PyObject * /*self*/, PyObjec
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_distance_point_to_plane_doc,
-    ".. function:: distance_point_to_plane(pt, plane_co, plane_no)\n"
+    ".. function:: distance_point_to_plane(pt, plane_co, plane_no, /)\n"
     "\n"
     "   Returns the signed distance between a point and a plane "
-    "   (negative when below the normal).\n"
+    "(negative when below the normal).\n"
     "\n"
-    "   :arg pt: Point\n"
+    "   :param pt: Point\n"
     "   :type pt: :class:`mathutils.Vector`\n"
-    "   :arg plane_co: A point on the plane\n"
+    "   :param plane_co: A point on the plane\n"
     "   :type plane_co: :class:`mathutils.Vector`\n"
-    "   :arg plane_no: The direction the plane is facing\n"
+    "   :param plane_no: The direction the plane is facing\n"
     "   :type plane_no: :class:`mathutils.Vector`\n"
+    "   :return: The signed distance.\n"
     "   :rtype: float\n");
 static PyObject *M_Geometry_distance_point_to_plane(PyObject * /*self*/, PyObject *args)
 {
@@ -1056,7 +1250,15 @@ static PyObject *M_Geometry_distance_point_to_plane(PyObject * /*self*/, PyObjec
   float pt[3], plane_co[3], plane_no[3];
   float plane[4];
 
-  if (!PyArg_ParseTuple(args, "OOO:distance_point_to_plane", &py_pt, &py_plane_co, &py_plane_no)) {
+  if (!PyArg_ParseTuple(args,
+                        "O" /* `pt` */
+                        "O" /* `plane_co` */
+                        "O" /* `plane_no` */
+                        ":distance_point_to_plane",
+                        &py_pt,
+                        &py_plane_co,
+                        &py_plane_no))
+  {
     return nullptr;
   }
 
@@ -1075,26 +1277,27 @@ static PyObject *M_Geometry_distance_point_to_plane(PyObject * /*self*/, PyObjec
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_barycentric_transform_doc,
-    ".. function:: barycentric_transform(point, tri_a1, tri_a2, tri_a3, tri_b1, tri_b2, tri_b3)\n"
+    ".. function:: barycentric_transform(point, tri_a1, tri_a2, tri_a3, tri_b1, tri_b2, tri_b3, "
+    "/)\n"
     "\n"
     "   Return a transformed point, the transformation is defined by 2 triangles.\n"
     "\n"
-    "   :arg point: The point to transform.\n"
+    "   :param point: The point to transform.\n"
     "   :type point: :class:`mathutils.Vector`\n"
-    "   :arg tri_a1: source triangle vertex.\n"
+    "   :param tri_a1: source triangle vertex.\n"
     "   :type tri_a1: :class:`mathutils.Vector`\n"
-    "   :arg tri_a2: source triangle vertex.\n"
+    "   :param tri_a2: source triangle vertex.\n"
     "   :type tri_a2: :class:`mathutils.Vector`\n"
-    "   :arg tri_a3: source triangle vertex.\n"
+    "   :param tri_a3: source triangle vertex.\n"
     "   :type tri_a3: :class:`mathutils.Vector`\n"
-    "   :arg tri_b1: target triangle vertex.\n"
+    "   :param tri_b1: target triangle vertex.\n"
     "   :type tri_b1: :class:`mathutils.Vector`\n"
-    "   :arg tri_b2: target triangle vertex.\n"
+    "   :param tri_b2: target triangle vertex.\n"
     "   :type tri_b2: :class:`mathutils.Vector`\n"
-    "   :arg tri_b3: target triangle vertex.\n"
+    "   :param tri_b3: target triangle vertex.\n"
     "   :type tri_b3: :class:`mathutils.Vector`\n"
     "   :return: The transformed point\n"
-    "   :rtype: :class:`mathutils.Vector`'s\n");
+    "   :rtype: :class:`mathutils.Vector`\n");
 static PyObject *M_Geometry_barycentric_transform(PyObject * /*self*/, PyObject *args)
 {
   const char *error_prefix = "barycentric_transform";
@@ -1103,7 +1306,14 @@ static PyObject *M_Geometry_barycentric_transform(PyObject * /*self*/, PyObject 
   int i;
 
   if (!PyArg_ParseTuple(args,
-                        "OOOOOOO:barycentric_transform",
+                        "O" /* `point` */
+                        "O" /* `tri_a1` */
+                        "O" /* `tri_a2` */
+                        "O" /* `tri_a3` */
+                        "O" /* `tri_b1` */
+                        "O" /* `tri_b2` */
+                        "O" /* `tri_b3` */
+                        ":barycentric_transform",
                         &py_pt_src,
                         UNPACK3_EX(&, py_tri_src, ),
                         UNPACK3_EX(&, py_tri_dst, )))
@@ -1146,28 +1356,43 @@ static void points_in_planes_fn(const float co[3], int i, int j, int k, void *us
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_points_in_planes_doc,
-    ".. function:: points_in_planes(planes)\n"
+    ".. function:: points_in_planes(planes, epsilon_coplanar=1e-4, epsilon_isect=1e-6, /)\n"
     "\n"
     "   Returns a list of points inside all planes given and a list of index values for "
     "the planes used.\n"
     "\n"
-    "   :arg planes: List of planes (4D vectors).\n"
-    "   :type planes: list of :class:`mathutils.Vector`\n"
-    "   :return: two lists, once containing the vertices inside the planes, another "
-    "containing the plane indices used\n"
-    "   :rtype: pair of lists\n");
+    "   :param planes: List of planes (4D vectors).\n"
+    "   :type planes: list[:class:`mathutils.Vector`]\n"
+    "   :param epsilon_coplanar: Epsilon value for interpreting plane pairs as co-planar.\n"
+    "   :type epsilon_coplanar: float\n"
+    "   :param epsilon_isect: Epsilon value for intersection.\n"
+    "   :type epsilon_isect: float\n"
+    "   :return: Two lists, one containing the 3D coordinates inside the planes, "
+    "another containing the plane indices used.\n"
+    "   :rtype: tuple[list[:class:`mathutils.Vector`], list[int]]\n");
 static PyObject *M_Geometry_points_in_planes(PyObject * /*self*/, PyObject *args)
 {
   PyObject *py_planes;
-  float(*planes)[4];
+  float (*planes)[4];
+  float eps_coplanar = 1e-4f;
+  float eps_isect = 1e-6f;
   uint planes_len;
 
-  if (!PyArg_ParseTuple(args, "O:points_in_planes", &py_planes)) {
+  if (!PyArg_ParseTuple(args,
+                        "O" /* `planes` */
+                        "|" /* Optional arguments. */
+                        "f" /* `epsilon_coplanar` */
+                        "f" /* `epsilon_isect` */
+                        ":points_in_planes",
+                        &py_planes,
+                        &eps_coplanar,
+                        &eps_isect))
+  {
     return nullptr;
   }
 
   if ((planes_len = mathutils_array_parse_alloc_v(
-           (float **)&planes, 4, py_planes, "points_in_planes")) == -1)
+           reinterpret_cast<float **>(&planes), 4, py_planes, "points_in_planes")) == -1)
   {
     return nullptr;
   }
@@ -1182,9 +1407,6 @@ static PyObject *M_Geometry_points_in_planes(PyObject * /*self*/, PyObject *args
   PyObject *py_plane_index = PyList_New(0);
 
   memset(user_data.planes_used, 0, sizeof(char) * planes_len);
-
-  const float eps_coplanar = 1e-4f;
-  const float eps_isect = 1e-6f;
 
   const bool has_isect = isect_planes_v3_fn(
       planes, planes_len, eps_coplanar, eps_isect, points_in_planes_fn, &user_data);
@@ -1212,22 +1434,22 @@ static PyObject *M_Geometry_points_in_planes(PyObject * /*self*/, PyObject *args
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_interpolate_bezier_doc,
-    ".. function:: interpolate_bezier(knot1, handle1, handle2, knot2, resolution)\n"
+    ".. function:: interpolate_bezier(knot1, handle1, handle2, knot2, resolution, /)\n"
     "\n"
     "   Interpolate a bezier spline segment.\n"
     "\n"
-    "   :arg knot1: First bezier spline point.\n"
+    "   :param knot1: First bezier spline point.\n"
     "   :type knot1: :class:`mathutils.Vector`\n"
-    "   :arg handle1: First bezier spline handle.\n"
+    "   :param handle1: First bezier spline handle.\n"
     "   :type handle1: :class:`mathutils.Vector`\n"
-    "   :arg handle2: Second bezier spline handle.\n"
+    "   :param handle2: Second bezier spline handle.\n"
     "   :type handle2: :class:`mathutils.Vector`\n"
-    "   :arg knot2: Second bezier spline point.\n"
+    "   :param knot2: Second bezier spline point.\n"
     "   :type knot2: :class:`mathutils.Vector`\n"
-    "   :arg resolution: Number of points to return.\n"
+    "   :param resolution: Number of points to return.\n"
     "   :type resolution: int\n"
-    "   :return: The interpolated points\n"
-    "   :rtype: list of :class:`mathutils.Vector`'s\n");
+    "   :return: The interpolated points.\n"
+    "   :rtype: list[:class:`mathutils.Vector`]\n");
 static PyObject *M_Geometry_interpolate_bezier(PyObject * /*self*/, PyObject *args)
 {
   const char *error_prefix = "interpolate_bezier";
@@ -1239,7 +1461,16 @@ static PyObject *M_Geometry_interpolate_bezier(PyObject * /*self*/, PyObject *ar
   float *coord_array, *fp;
   PyObject *list;
 
-  if (!PyArg_ParseTuple(args, "OOOOi:interpolate_bezier", UNPACK4_EX(&, py_data, ), &resolu)) {
+  if (!PyArg_ParseTuple(args,
+                        "O" /* `knot1` */
+                        "O" /* `handle1` */
+                        "O" /* `handle2` */
+                        "O" /* `knot2` */
+                        "i" /* `resolution` */
+                        ":interpolate_bezier",
+                        UNPACK4_EX(&, py_data, ),
+                        &resolu))
+  {
     return nullptr;
   }
 
@@ -1258,7 +1489,7 @@ static PyObject *M_Geometry_interpolate_bezier(PyObject * /*self*/, PyObject *ar
     return nullptr;
   }
 
-  coord_array = static_cast<float *>(MEM_callocN(dims * (resolu) * sizeof(float), error_prefix));
+  coord_array = MEM_new_array_zeroed<float>(size_t(dims) * size_t(resolu), error_prefix);
   for (i = 0; i < dims; i++) {
     BKE_curve_forward_diff_bezier(
         UNPACK4_EX(, data, [i]), coord_array + i, resolu - 1, sizeof(float) * dims);
@@ -1269,21 +1500,23 @@ static PyObject *M_Geometry_interpolate_bezier(PyObject * /*self*/, PyObject *ar
   for (i = 0; i < resolu; i++, fp = fp + dims) {
     PyList_SET_ITEM(list, i, Vector_CreatePyObject(fp, dims, nullptr));
   }
-  MEM_freeN(coord_array);
+  MEM_delete(coord_array);
   return list;
 }
 
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_tessellate_polygon_doc,
-    ".. function:: tessellate_polygon(veclist_list)\n"
+    ".. function:: tessellate_polygon(polylines, /)\n"
     "\n"
     "   Takes a list of polylines (each point a pair or triplet of numbers) and returns "
     "the point indices for a polyline filled with triangles. Does not handle degenerate "
     "geometry (such as zero-length lines due to consecutive identical points).\n"
     "\n"
-    "   :arg veclist_list: list of polylines\n"
-    "   :rtype: list\n");
+    "   :param polylines: Polygons where each polygon is a sequence of 2D or 3D points.\n"
+    "   :type polylines: Sequence[Sequence[Sequence[float]]]\n"
+    "   :return: A list of triangles.\n"
+    "   :rtype: list[tuple[int, int, int]]\n");
 /* PolyFill function, uses Blenders scan-fill to fill multiple poly lines. */
 static PyObject *M_Geometry_tessellate_polygon(PyObject * /*self*/, PyObject *polyLineSeq)
 {
@@ -1294,7 +1527,7 @@ static PyObject *M_Geometry_tessellate_polygon(PyObject * /*self*/, PyObject *po
   bool is_2d = true;
 
   /* Display #ListBase. */
-  ListBase dispbase = {nullptr, nullptr};
+  ListBaseT<DispList> dispbase = {nullptr, nullptr};
   DispList *dl;
   float *fp; /* Pointer to the array of malloced dl->verts to set the points from the vectors. */
   int totpoints = 0;
@@ -1318,16 +1551,14 @@ static PyObject *M_Geometry_tessellate_polygon(PyObject * /*self*/, PyObject *po
 
     len_polypoints = PySequence_Size(polyLine);
     if (len_polypoints > 0) { /* don't bother adding edges as polylines */
-      dl = static_cast<DispList *>(MEM_callocN(sizeof(DispList), "poly disp"));
+      dl = MEM_new_zeroed<DispList>("poly disp");
       BLI_addtail(&dispbase, dl);
-      dl->type = DL_INDEX3;
       dl->nr = len_polypoints;
       dl->type = DL_POLY;
       dl->parts = 1; /* no faces, 1 edge loop */
       dl->col = 0;   /* no material */
-      dl->verts = fp = static_cast<float *>(
-          MEM_mallocN(sizeof(float[3]) * len_polypoints, "dl verts"));
-      dl->index = static_cast<int *>(MEM_callocN(sizeof(int[3]) * len_polypoints, "dl index"));
+      dl->verts = fp = MEM_new_array_uninitialized<float>(3 * size_t(len_polypoints), "dl verts");
+      dl->index = MEM_new_array_zeroed<int>(3 * size_t(len_polypoints), "dl index");
 
       for (int index = 0; index < len_polypoints; index++, fp += 3) {
         polyVec = PySequence_GetItem(polyLine, index);
@@ -1335,7 +1566,7 @@ static PyObject *M_Geometry_tessellate_polygon(PyObject * /*self*/, PyObject *po
             fp, 2, 3 | MU_ARRAY_SPILL, polyVec, "tessellate_polygon: parse coord");
         Py_DECREF(polyVec);
 
-        if (UNLIKELY(polyVec_len == -1)) {
+        if (polyVec_len == -1) [[unlikely]] {
           list_parse_error = true;
         }
         else if (polyVec_len == 2) {
@@ -1358,11 +1589,16 @@ static PyObject *M_Geometry_tessellate_polygon(PyObject * /*self*/, PyObject *po
   if (totpoints) {
     /* now make the list to return */
     float down_vec[3] = {0, 0, -1};
-    BKE_displist_fill(&dispbase, &dispbase, is_2d ? down_vec : nullptr, false);
+    BKE_displist_fill(&dispbase,
+                      &dispbase,
+                      is_2d ? down_vec : nullptr,
+                      false,
+                      CU_FILL_SOLVER_SWEEP_LINE,
+                      CU_FILL_RULE_EVEN_ODD);
 
     /* The faces are stored in a new DisplayList
      * that's added to the head of the #ListBase. */
-    dl = static_cast<DispList *>(dispbase.first);
+    dl = dispbase.first();
 
     tri_list = PyList_New(dl->parts);
     if (!tri_list) {
@@ -1401,12 +1637,12 @@ static int boxPack_FromPyObject(PyObject *value, BoxPack **r_boxarray)
 
   len = PyList_GET_SIZE(value);
 
-  boxarray = static_cast<BoxPack *>(MEM_mallocN(sizeof(BoxPack) * len, __func__));
+  boxarray = MEM_new_array_uninitialized<BoxPack>(size_t(len), __func__);
 
   for (i = 0; i < len; i++) {
     list_item = PyList_GET_ITEM(value, i);
     if (!PyList_Check(list_item) || PyList_GET_SIZE(list_item) < 4) {
-      MEM_freeN(boxarray);
+      MEM_delete(boxarray);
       PyErr_SetString(PyExc_TypeError, "can only pack a list of [x, y, w, h]");
       return -1;
     }
@@ -1422,7 +1658,7 @@ static int boxPack_FromPyObject(PyObject *value, BoxPack **r_boxarray)
 
     /* accounts for error case too and overwrites with own error */
     if (box->w < 0.0f || box->h < 0.0f) {
-      MEM_freeN(boxarray);
+      MEM_delete(boxarray);
       PyErr_SetString(PyExc_TypeError,
                       "error parsing width and height values from list: "
                       "[x, y, w, h], not numbers or below zero");
@@ -1446,23 +1682,24 @@ static void boxPack_ToPyObject(PyObject *value, const BoxPack *boxarray)
   for (i = 0; i < len; i++) {
     const BoxPack *box = &boxarray[i];
     list_item = PyList_GET_ITEM(value, box->index);
-    PyList_SET_ITEM(list_item, 0, PyFloat_FromDouble(box->x));
-    PyList_SET_ITEM(list_item, 1, PyFloat_FromDouble(box->y));
+    PyList_SetItem(list_item, 0, PyFloat_FromDouble(box->x));
+    PyList_SetItem(list_item, 1, PyFloat_FromDouble(box->y));
   }
 }
 
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_box_pack_2d_doc,
-    ".. function:: box_pack_2d(boxes)\n"
+    ".. function:: box_pack_2d(boxes, /)\n"
     "\n"
     "   Returns a tuple with the width and height of the packed bounding box.\n"
     "\n"
-    "   :arg boxes: list of boxes, each box is a list where the first 4 items are [x, y, "
-    "width, height, ...] other items are ignored.\n"
-    "   :type boxes: list\n"
-    "   :return: the width and height of the packed bounding box\n"
-    "   :rtype: tuple, pair of floats\n");
+    "   :param boxes: list of boxes, each box is a list where the first 4 items are "
+    "[X, Y, width, height, ...] other items are ignored. "
+    "The X & Y values in this list are modified to set the packed positions.\n"
+    "   :type boxes: list[list[float]]\n"
+    "   :return: The width and height of the packed bounding box.\n"
+    "   :rtype: tuple[float, float]\n");
 static PyObject *M_Geometry_box_pack_2d(PyObject * /*self*/, PyObject *boxlist)
 {
   float tot_width = 0.0f, tot_height = 0.0f;
@@ -1487,7 +1724,7 @@ static PyObject *M_Geometry_box_pack_2d(PyObject * /*self*/, PyObject *boxlist)
     BLI_box_pack_2d(boxarray, len, sort_boxes, &tot_width, &tot_height);
 
     boxPack_ToPyObject(boxlist, boxarray);
-    MEM_freeN(boxarray);
+    MEM_delete(boxarray);
   }
 
   ret = PyTuple_New(2);
@@ -1498,29 +1735,30 @@ static PyObject *M_Geometry_box_pack_2d(PyObject * /*self*/, PyObject *boxlist)
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_box_fit_2d_doc,
-    ".. function:: box_fit_2d(points)\n"
+    ".. function:: box_fit_2d(points, /)\n"
     "\n"
     "   Returns an angle that best fits the points to an axis aligned rectangle\n"
     "\n"
-    "   :arg points: list of 2d points.\n"
-    "   :type points: list\n"
-    "   :return: angle\n"
+    "   :param points: Sequence of 2D points.\n"
+    "   :type points: Sequence[Sequence[float]]\n"
+    "   :return: The rotation angle in radians for the best axis-aligned bounding box fit.\n"
     "   :rtype: float\n");
 static PyObject *M_Geometry_box_fit_2d(PyObject * /*self*/, PyObject *pointlist)
 {
-  float(*points)[2];
+  float (*points)[2];
   Py_ssize_t len;
 
   float angle = 0.0f;
 
-  len = mathutils_array_parse_alloc_v(((float **)&points), 2, pointlist, "box_fit_2d");
+  len = mathutils_array_parse_alloc_v(
+      (reinterpret_cast<float **>(&points)), 2, pointlist, "box_fit_2d");
   if (len == -1) {
     return nullptr;
   }
 
   if (len) {
     /* Non Python function */
-    angle = BLI_convexhull_aabb_fit_points_2d(points, len);
+    angle = BLI_convexhull_aabb_fit_points_2d({reinterpret_cast<float2 *>(points), len});
 
     PyMem_Free(points);
   }
@@ -1531,22 +1769,23 @@ static PyObject *M_Geometry_box_fit_2d(PyObject * /*self*/, PyObject *pointlist)
 PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_convex_hull_2d_doc,
-    ".. function:: convex_hull_2d(points)\n"
+    ".. function:: convex_hull_2d(points, /)\n"
     "\n"
-    "   Returns a list of indices into the list given\n"
+    "   Returns the indices of the points forming the convex hull, in counter-clockwise order.\n"
     "\n"
-    "   :arg points: list of 2d points.\n"
-    "   :type points: list\n"
-    "   :return: a list of indices\n"
-    "   :rtype: list of ints\n");
+    "   :param points: Sequence of 2D points.\n"
+    "   :type points: Sequence[Sequence[float]]\n"
+    "   :return: Indices of convex hull vertices in counter-clockwise order.\n"
+    "   :rtype: list[int]\n");
 static PyObject *M_Geometry_convex_hull_2d(PyObject * /*self*/, PyObject *pointlist)
 {
-  float(*points)[2];
+  float (*points)[2];
   Py_ssize_t len;
 
   PyObject *ret;
 
-  len = mathutils_array_parse_alloc_v(((float **)&points), 2, pointlist, "convex_hull_2d");
+  len = mathutils_array_parse_alloc_v(
+      (reinterpret_cast<float **>(&points)), 2, pointlist, "convex_hull_2d");
   if (len == -1) {
     return nullptr;
   }
@@ -1555,17 +1794,17 @@ static PyObject *M_Geometry_convex_hull_2d(PyObject * /*self*/, PyObject *pointl
     int *index_map;
     Py_ssize_t len_ret, i;
 
-    index_map = static_cast<int *>(MEM_mallocN(sizeof(*index_map) * len, __func__));
+    index_map = MEM_new_array_uninitialized<int>(size_t(len), __func__);
 
     /* Non Python function */
-    len_ret = BLI_convexhull_2d(points, len, index_map);
+    len_ret = BLI_convexhull_2d({reinterpret_cast<float2 *>(points), len}, index_map);
 
     ret = PyList_New(len_ret);
     for (i = 0; i < len_ret; i++) {
       PyList_SET_ITEM(ret, i, PyLong_FromLong(index_map[i]));
     }
 
-    MEM_freeN(index_map);
+    MEM_delete(index_map);
 
     PyMem_Free(points);
   }
@@ -1580,17 +1819,17 @@ static PyObject *M_Geometry_convex_hull_2d(PyObject * /*self*/, PyObject *pointl
  * to fill values, with start_table and len_table giving the start index
  * and length of the toplevel_len sub-lists.
  */
-static PyObject *list_of_lists_from_arrays(const blender::Span<blender::Vector<int>> data)
+template<typename T> static PyObject *list_of_lists_from_arrays(const Span<Vector<T>> data)
 {
   if (data.is_empty()) {
     return PyList_New(0);
   }
   PyObject *ret = PyList_New(data.size());
   for (const int i : data.index_range()) {
-    const blender::Span<int> group = data[i];
+    const Span<T> group = data[i];
     PyObject *sublist = PyList_New(group.size());
     for (const int j : group.index_range()) {
-      PyList_SET_ITEM(sublist, j, PyLong_FromLong(group[j]));
+      PyList_SET_ITEM(sublist, j, PyLong_FromUnsignedLong(group[j]));
     }
     PyList_SET_ITEM(ret, i, sublist);
   }
@@ -1601,7 +1840,7 @@ PyDoc_STRVAR(
     /* Wrap. */
     M_Geometry_delaunay_2d_cdt_doc,
     ".. function:: delaunay_2d_cdt(vert_coords, edges, faces, output_type, epsilon, "
-    "need_ids=True)\n"
+    "need_ids=True, /)\n"
     "\n"
     "   Computes the Constrained Delaunay Triangulation of a set of vertices,\n"
     "   with edges and faces that must appear in the triangulation.\n"
@@ -1614,43 +1853,43 @@ PyDoc_STRVAR(
     "   For edges, the orig indices start with the input edges and then continue\n"
     "   with the edges implied by each of the faces (n of them for an n-gon).\n"
     "   If the need_ids argument is supplied, and False, then the code skips the preparation\n"
-    "   of the orig arrays, which may save some time."
+    "   of the orig arrays, which may save some time.\n"
     "\n"
-    "   :arg vert_coords: Vertex coordinates (2d)\n"
-    "   :type vert_coords: list of :class:`mathutils.Vector`\n"
-    "   :arg edges: Edges, as pairs of indices in `vert_coords`\n"
-    "   :type edges: list of (int, int)\n"
-    "   :arg faces: Faces, each sublist is a face, as indices in `vert_coords` (CCW oriented)\n"
-    "   :type faces: list of list of int\n"
-    "   :arg output_type: What output looks like. 0 => triangles with convex hull. "
+    "   :param vert_coords: Vertex coordinates (2d)\n"
+    "   :type vert_coords: Sequence[:class:`mathutils.Vector`]\n"
+    "   :param edges: Edges, as pairs of indices in ``vert_coords``\n"
+    "   :type edges: Sequence[tuple[int, int]]\n"
+    "   :param faces: Faces, each sublist is a face, "
+    "as indices in ``vert_coords`` (CCW oriented).\n"
+    "   :type faces: Sequence[Sequence[int]]\n"
+    "   :param output_type: What output looks like. 0 => triangles with convex hull. "
     "1 => triangles inside constraints. "
     "2 => the input constraints, intersected. "
     "3 => like 2 but detect holes and omit them from output. "
     "4 => like 2 but with extra edges to make valid BMesh faces. "
     "5 => like 4 but detect holes and omit them from output.\n"
-    "   :type output_type: int\\n"
-    "   :arg epsilon: For nearness tests; should not be zero\n"
+    "   :type output_type: int\n"
+    "   :param epsilon: For nearness tests; should not be zero\n"
     "   :type epsilon: float\n"
-    "   :arg need_ids: are the orig output arrays needed?\n"
-    "   :type need_args: bool\n"
+    "   :param need_ids: are the orig output arrays needed?\n"
+    "   :type need_ids: bool\n"
     "   :return: Output tuple, (vert_coords, edges, faces, orig_verts, orig_edges, orig_faces)\n"
-    "   :rtype: (list of `mathutils.Vector`, "
-    "list of (int, int), "
-    "list of list of int, "
-    "list of list of int, "
-    "list of list of int, "
-    "list of list of int)\n"
-    "\n");
+    "   :rtype: tuple["
+    "list[:class:`mathutils.Vector`], "
+    "list[tuple[int, int]], "
+    "list[list[int]], "
+    "list[list[int]], "
+    "list[list[int]], "
+    "list[list[int]]]\n");
 static PyObject *M_Geometry_delaunay_2d_cdt(PyObject * /*self*/, PyObject *args)
 {
-  using namespace blender;
   const char *error_prefix = "delaunay_2d_cdt";
   PyObject *vert_coords, *edges, *faces;
   int output_type;
   float epsilon;
   bool need_ids = true;
-  float(*in_coords)[2] = nullptr;
-  int(*in_edges)[2] = nullptr;
+  float (*in_coords)[2] = nullptr;
+  int (*in_edges)[2] = nullptr;
   Py_ssize_t vert_coords_len, edges_len;
   PyObject *out_vert_coords = nullptr;
   PyObject *out_edges = nullptr;
@@ -1661,12 +1900,20 @@ static PyObject *M_Geometry_delaunay_2d_cdt(PyObject * /*self*/, PyObject *args)
   PyObject *ret_value = nullptr;
 
   if (!PyArg_ParseTuple(args,
-                        "OOOif|p:delaunay_2d_cdt",
+                        "O"  /* `vert_coords` */
+                        "O"  /* `edges` */
+                        "O"  /* `faces` */
+                        "i"  /* `output_type` */
+                        "f"  /* `epsilon` */
+                        "|"  /* Optional arguments. */
+                        "O&" /* `need_ids` */
+                        ":delaunay_2d_cdt",
                         &vert_coords,
                         &edges,
                         &faces,
                         &output_type,
                         &epsilon,
+                        PyC_ParseBool,
                         &need_ids))
   {
     return nullptr;
@@ -1682,18 +1929,20 @@ static PyObject *M_Geometry_delaunay_2d_cdt(PyObject * /*self*/, PyObject *args)
   });
 
   vert_coords_len = mathutils_array_parse_alloc_v(
-      (float **)&in_coords, 2, vert_coords, error_prefix);
+      reinterpret_cast<float **>(&in_coords), 2, vert_coords, error_prefix);
   if (vert_coords_len == -1) {
     return nullptr;
   }
 
-  edges_len = mathutils_array_parse_alloc_vi((int **)&in_edges, 2, edges, error_prefix);
+  edges_len = mathutils_array_parse_alloc_vi(
+      reinterpret_cast<int **>(&in_edges), 2, edges, error_prefix);
   if (edges_len == -1) {
     return nullptr;
   }
 
-  Array<Vector<int>> in_faces;
-  if (!mathutils_array_parse_alloc_viseq(faces, error_prefix, in_faces)) {
+  Array<int> face_offsets;
+  Array<int> face_vert_indices;
+  if (!mathutils_array_parse_alloc_viseq(faces, error_prefix, face_offsets, face_vert_indices)) {
     return nullptr;
   }
 
@@ -1703,11 +1952,12 @@ static PyObject *M_Geometry_delaunay_2d_cdt(PyObject * /*self*/, PyObject *args)
   }
 
   meshintersect::CDT_input<double> in;
-  in.vert = std::move(verts);
-  in.edge = Span(reinterpret_cast<std::pair<int, int> *>(in_edges), edges_len);
-  in.face = std::move(in_faces);
+  in.vert = verts;
+  in.edge = Span(reinterpret_cast<int2 *>(in_edges), edges_len);
+  in.face_offsets = face_offsets.as_span();
+  in.face_vert_indices = face_vert_indices;
   in.epsilon = epsilon;
-  in.need_ids = need_ids;
+  in.needed_ids = need_ids ? (CDT_ORIG_VERTS | CDT_ORIG_EDGES | CDT_ORIG_FACES) : CDT_NO_ORIG_IDS;
 
   const meshintersect::CDT_result<double> res = meshintersect::delaunay_2d_calc(
       in, CDT_output_type(output_type));
@@ -1730,22 +1980,22 @@ static PyObject *M_Geometry_delaunay_2d_cdt(PyObject * /*self*/, PyObject *args)
   out_edges = PyList_New(res.edge.size());
   for (const int i : res.edge.index_range()) {
     PyObject *item = PyTuple_New(2);
-    PyTuple_SET_ITEM(item, 0, PyLong_FromLong(long(res.edge[i].first)));
-    PyTuple_SET_ITEM(item, 1, PyLong_FromLong(long(res.edge[i].second)));
+    PyTuple_SET_ITEM(item, 0, PyLong_FromLong(long(res.edge[i][0])));
+    PyTuple_SET_ITEM(item, 1, PyLong_FromLong(long(res.edge[i][1])));
     PyList_SET_ITEM(out_edges, i, item);
   }
   PyTuple_SET_ITEM(ret_value, 1, out_edges);
 
-  out_faces = list_of_lists_from_arrays(res.face);
+  out_faces = list_of_lists_from_arrays(res.face.as_span());
   PyTuple_SET_ITEM(ret_value, 2, out_faces);
 
-  out_orig_verts = list_of_lists_from_arrays(res.vert_orig);
+  out_orig_verts = list_of_lists_from_arrays(res.vert_orig.as_span());
   PyTuple_SET_ITEM(ret_value, 3, out_orig_verts);
 
-  out_orig_edges = list_of_lists_from_arrays(res.edge_orig);
+  out_orig_edges = list_of_lists_from_arrays(res.edge_orig.as_span());
   PyTuple_SET_ITEM(ret_value, 4, out_orig_edges);
 
-  out_orig_faces = list_of_lists_from_arrays(res.face_orig);
+  out_orig_faces = list_of_lists_from_arrays(res.face_orig.as_span());
   PyTuple_SET_ITEM(ret_value, 5, out_orig_faces);
 
   return ret_value;
@@ -1753,104 +2003,139 @@ static PyObject *M_Geometry_delaunay_2d_cdt(PyObject * /*self*/, PyObject *args)
 
 #endif /* MATH_STANDALONE */
 
+#ifdef __GNUC__
+#  ifdef __clang__
+#    pragma clang diagnostic push
+#    pragma clang diagnostic ignored "-Wcast-function-type"
+#  else
+#    pragma GCC diagnostic push
+#    pragma GCC diagnostic ignored "-Wcast-function-type"
+#  endif
+#endif
+
 static PyMethodDef M_Geometry_methods[] = {
     {"intersect_ray_tri",
-     (PyCFunction)M_Geometry_intersect_ray_tri,
+     static_cast<PyCFunction>(M_Geometry_intersect_ray_tri),
      METH_VARARGS,
      M_Geometry_intersect_ray_tri_doc},
     {"intersect_point_line",
-     (PyCFunction)M_Geometry_intersect_point_line,
-     METH_VARARGS,
+     reinterpret_cast<PyCFunction>(M_Geometry_intersect_point_line),
+     METH_FASTCALL,
      M_Geometry_intersect_point_line_doc},
+    {"intersect_point_line_segment",
+     reinterpret_cast<PyCFunction>(M_Geometry_intersect_point_line_segment),
+     METH_FASTCALL,
+     M_Geometry_intersect_point_line_segment_doc},
     {"intersect_point_tri",
-     (PyCFunction)M_Geometry_intersect_point_tri,
+     static_cast<PyCFunction>(M_Geometry_intersect_point_tri),
      METH_VARARGS,
      M_Geometry_intersect_point_tri_doc},
     {"closest_point_on_tri",
-     (PyCFunction)M_Geometry_closest_point_on_tri,
+     static_cast<PyCFunction>(M_Geometry_closest_point_on_tri),
      METH_VARARGS,
      M_Geometry_closest_point_on_tri_doc},
     {"intersect_point_tri_2d",
-     (PyCFunction)M_Geometry_intersect_point_tri_2d,
+     static_cast<PyCFunction>(M_Geometry_intersect_point_tri_2d),
      METH_VARARGS,
      M_Geometry_intersect_point_tri_2d_doc},
     {"intersect_point_quad_2d",
-     (PyCFunction)M_Geometry_intersect_point_quad_2d,
+     static_cast<PyCFunction>(M_Geometry_intersect_point_quad_2d),
      METH_VARARGS,
      M_Geometry_intersect_point_quad_2d_doc},
     {"intersect_line_line",
-     (PyCFunction)M_Geometry_intersect_line_line,
+     static_cast<PyCFunction>(M_Geometry_intersect_line_line),
      METH_VARARGS,
      M_Geometry_intersect_line_line_doc},
     {"intersect_line_line_2d",
-     (PyCFunction)M_Geometry_intersect_line_line_2d,
+     static_cast<PyCFunction>(M_Geometry_intersect_line_line_2d),
      METH_VARARGS,
      M_Geometry_intersect_line_line_2d_doc},
     {"intersect_line_plane",
-     (PyCFunction)M_Geometry_intersect_line_plane,
+     static_cast<PyCFunction>(M_Geometry_intersect_line_plane),
      METH_VARARGS,
      M_Geometry_intersect_line_plane_doc},
     {"intersect_plane_plane",
-     (PyCFunction)M_Geometry_intersect_plane_plane,
+     static_cast<PyCFunction>(M_Geometry_intersect_plane_plane),
      METH_VARARGS,
      M_Geometry_intersect_plane_plane_doc},
     {"intersect_line_sphere",
-     (PyCFunction)M_Geometry_intersect_line_sphere,
+     static_cast<PyCFunction>(M_Geometry_intersect_line_sphere),
      METH_VARARGS,
      M_Geometry_intersect_line_sphere_doc},
     {"intersect_line_sphere_2d",
-     (PyCFunction)M_Geometry_intersect_line_sphere_2d,
+     static_cast<PyCFunction>(M_Geometry_intersect_line_sphere_2d),
      METH_VARARGS,
      M_Geometry_intersect_line_sphere_2d_doc},
     {"distance_point_to_plane",
-     (PyCFunction)M_Geometry_distance_point_to_plane,
+     static_cast<PyCFunction>(M_Geometry_distance_point_to_plane),
      METH_VARARGS,
      M_Geometry_distance_point_to_plane_doc},
     {"intersect_sphere_sphere_2d",
-     (PyCFunction)M_Geometry_intersect_sphere_sphere_2d,
+     static_cast<PyCFunction>(M_Geometry_intersect_sphere_sphere_2d),
      METH_VARARGS,
      M_Geometry_intersect_sphere_sphere_2d_doc},
     {"intersect_tri_tri_2d",
-     (PyCFunction)M_Geometry_intersect_tri_tri_2d,
+     static_cast<PyCFunction>(M_Geometry_intersect_tri_tri_2d),
      METH_VARARGS,
      M_Geometry_intersect_tri_tri_2d_doc},
-    {"area_tri", (PyCFunction)M_Geometry_area_tri, METH_VARARGS, M_Geometry_area_tri_doc},
+    {"area_tri",
+     static_cast<PyCFunction>(M_Geometry_area_tri),
+     METH_VARARGS,
+     M_Geometry_area_tri_doc},
     {"volume_tetrahedron",
-     (PyCFunction)M_Geometry_volume_tetrahedron,
+     static_cast<PyCFunction>(M_Geometry_volume_tetrahedron),
      METH_VARARGS,
      M_Geometry_volume_tetrahedron_doc},
-    {"normal", (PyCFunction)M_Geometry_normal, METH_VARARGS, M_Geometry_normal_doc},
+    {"normal", static_cast<PyCFunction>(M_Geometry_normal), METH_VARARGS, M_Geometry_normal_doc},
     {"barycentric_transform",
-     (PyCFunction)M_Geometry_barycentric_transform,
+     static_cast<PyCFunction>(M_Geometry_barycentric_transform),
      METH_VARARGS,
      M_Geometry_barycentric_transform_doc},
     {"points_in_planes",
-     (PyCFunction)M_Geometry_points_in_planes,
+     static_cast<PyCFunction>(M_Geometry_points_in_planes),
      METH_VARARGS,
      M_Geometry_points_in_planes_doc},
 #ifndef MATH_STANDALONE
     {"interpolate_bezier",
-     (PyCFunction)M_Geometry_interpolate_bezier,
+     static_cast<PyCFunction>(M_Geometry_interpolate_bezier),
      METH_VARARGS,
      M_Geometry_interpolate_bezier_doc},
     {"tessellate_polygon",
-     (PyCFunction)M_Geometry_tessellate_polygon,
+     static_cast<PyCFunction>(M_Geometry_tessellate_polygon),
      METH_O,
      M_Geometry_tessellate_polygon_doc},
     {"convex_hull_2d",
-     (PyCFunction)M_Geometry_convex_hull_2d,
+     static_cast<PyCFunction>(M_Geometry_convex_hull_2d),
      METH_O,
      M_Geometry_convex_hull_2d_doc},
     {"delaunay_2d_cdt",
-     (PyCFunction)M_Geometry_delaunay_2d_cdt,
+     static_cast<PyCFunction>(M_Geometry_delaunay_2d_cdt),
      METH_VARARGS,
      M_Geometry_delaunay_2d_cdt_doc},
-    {"box_fit_2d", (PyCFunction)M_Geometry_box_fit_2d, METH_O, M_Geometry_box_fit_2d_doc},
-    {"box_pack_2d", (PyCFunction)M_Geometry_box_pack_2d, METH_O, M_Geometry_box_pack_2d_doc},
+    {"box_fit_2d",
+     static_cast<PyCFunction>(M_Geometry_box_fit_2d),
+     METH_O,
+     M_Geometry_box_fit_2d_doc},
+    {"box_pack_2d",
+     static_cast<PyCFunction>(M_Geometry_box_pack_2d),
+     METH_O,
+     M_Geometry_box_pack_2d_doc},
 #endif
     {nullptr, nullptr, 0, nullptr},
 };
 
+#ifdef __GNUC__
+#  ifdef __clang__
+#    pragma clang diagnostic pop
+#  else
+#    pragma GCC diagnostic pop
+#  endif
+#endif
+
+PyDoc_STRVAR(
+    /* Wrap. */
+    M_Geometry_doc,
+    "The Blender geometry module.");
 static PyModuleDef M_Geometry_module_def = {
     /*m_base*/ PyModuleDef_HEAD_INIT,
     /*m_name*/ "mathutils.geometry",
@@ -1870,3 +2155,5 @@ PyMODINIT_FUNC PyInit_mathutils_geometry()
   PyObject *submodule = PyModule_Create(&M_Geometry_module_def);
   return submodule;
 }
+
+}  // namespace blender

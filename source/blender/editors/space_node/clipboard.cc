@@ -2,15 +2,33 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup spnode
+ */
+
 #include "DNA_space_types.h"
 
+#include "BLI_listbase.hh"
+#include "BLI_string_utf8.hh"
+
+#include "BKE_appdir.hh"
+#include "BKE_blender_copybuffer.hh"
+#include "BKE_blendfile.hh"
 #include "BKE_context.hh"
 #include "BKE_global.hh"
 #include "BKE_lib_id.hh"
+#include "BKE_lib_query.hh"
+#include "BKE_library.hh"
 #include "BKE_main.hh"
+#include "BKE_main_idmap.hh"
+#include "BKE_main_invariants.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_report.hh"
+
+#include "BLO_readfile.hh"
+
+#include "BLI_path_utils.hh"
 
 #include "ED_node.hh"
 #include "ED_render.hh"
@@ -25,112 +43,70 @@
 
 namespace blender::ed::space_node {
 
-struct NodeClipboardItem {
-  bNode *node;
-  /**
-   * The offset and size of the node from when it was drawn. Stored here since it doesn't remain
-   * valid for the nodes in the clipboard.
-   */
-  rctf draw_rect;
-
-  /* Extra info to validate the node on creation. Otherwise we may reference missing data. */
-  ID *id;
-  std::string id_name;
-  std::string library_name;
-};
-
-struct NodeClipboard {
-  Vector<NodeClipboardItem> nodes;
-  Vector<bNodeLink> links;
-
-  void clear()
-  {
-    for (NodeClipboardItem &item : this->nodes) {
-      bke::node_free_node(nullptr, item.node);
-    }
-    this->nodes.clear_and_shrink();
-    this->links.clear_and_shrink();
-  }
-
-  /**
-   * Replace node IDs that are no longer available in the current file. Return false when one or
-   * more IDs are lost.
-   */
-  bool validate()
-  {
-    bool ok = true;
-
-    for (NodeClipboardItem &item : this->nodes) {
-      bNode &node = *item.node;
-      /* Reassign each loop since we may clear, open a new file where the ID is valid, and paste
-       * again. */
-      node.id = item.id;
-
-      if (node.id) {
-        const ListBase *lb = which_libbase(G_MAIN, GS(item.id_name.c_str()));
-        if (BLI_findindex(lb, item.id) == -1) {
-          /* May assign null. */
-          node.id = static_cast<ID *>(
-              BLI_findstring(lb, item.id_name.c_str() + 2, offsetof(ID, name) + 2));
-          if (!node.id) {
-            ok = false;
-          }
-        }
-      }
-    }
-
-    return ok;
-  }
-
-  void add_node(const bNode &node,
-                Map<const bNode *, bNode *> &node_map,
-                Map<const bNodeSocket *, bNodeSocket *> &socket_map)
-  {
-    /* No ID reference-counting, this node is virtual,
-     * detached from any actual Blender data currently. */
-    bNode *new_node = bke::node_copy_with_mapping(
-        nullptr, node, LIB_ID_CREATE_NO_USER_REFCOUNT | LIB_ID_CREATE_NO_MAIN, false, socket_map);
-    node_map.add_new(&node, new_node);
-
-    NodeClipboardItem item;
-    item.draw_rect = node.runtime->totr;
-    item.node = new_node;
-    item.id = new_node->id;
-    if (item.id) {
-      item.id_name = new_node->id->name;
-      if (ID_IS_LINKED(new_node->id)) {
-        item.library_name = new_node->id->lib->filepath_abs;
-      }
-    }
-    this->nodes.append(std::move(item));
-  }
-};
-
-static NodeClipboard &get_node_clipboard()
-{
-  static NodeClipboard clipboard;
-  return clipboard;
-}
-
 /* -------------------------------------------------------------------- */
-/** \name Copy
+/** \name Local Utilities
  * \{ */
 
-static int node_clipboard_copy_exec(bContext *C, wmOperator * /*op*/)
+static void node_copybuffer_filepath_get(MutableCStr filepath)
 {
-  SpaceNode &snode = *CTX_wm_space_node(C);
-  bNodeTree &tree = *snode.edittree;
-  NodeClipboard &clipboard = get_node_clipboard();
+  BLI_path_join(filepath, BKE_tempdir_base(), "copybuffer_nodes.blend");
+}
 
-  clipboard.clear();
+/** Returns the number of nodes copied. */
+static int node_copy_local(bNodeTree &from_tree,
+                           bNodeTree &to_tree,
+                           const bool allow_duplicate_names,
+                           const bool do_user_count,
+                           const float2 offset,
+                           const bool snap_to_grid,
+                           ReportList *reports)
+{
+  node_select_paired(from_tree);
 
   Map<const bNode *, bNode *> node_map;
   Map<const bNodeSocket *, bNodeSocket *> socket_map;
+  const char *disabled_hint = nullptr;
 
-  for (const bNode *node : tree.all_nodes()) {
-    if (node->flag & SELECT) {
-      clipboard.add_node(*node, node_map, socket_map);
+  for (bNode *node : get_selected_nodes(from_tree)) {
+    if (!node->typeinfo->poll_instance ||
+        node->typeinfo->poll_instance(node, &to_tree, &disabled_hint))
+    {
+      int flags = LIB_ID_COPY_DEFAULT;
+      if (!do_user_count) {
+        flags |= LIB_ID_CREATE_NO_USER_REFCOUNT;
+      }
+
+      bNode *new_node = bke::node_copy_with_mapping(
+          &to_tree, *node, flags, std::nullopt, std::nullopt, socket_map, allow_duplicate_names);
+      node_map.add_new(node, new_node);
+      new_node->location[0] += offset.x;
+      new_node->location[1] += offset.y;
+      if (snap_to_grid) {
+        new_node->location[0] = nearest_node_grid_coord(new_node->location[0]);
+        new_node->location[1] = nearest_node_grid_coord(new_node->location[1]);
+      }
     }
+    else {
+      if (disabled_hint) {
+        BKE_reportf(reports,
+                    RPT_ERROR,
+                    "Cannot add node %s into node tree %s: %s",
+                    node->name,
+                    to_tree.id.name + 2,
+                    disabled_hint);
+      }
+      else {
+        BKE_reportf(reports,
+                    RPT_ERROR,
+                    "Cannot add node %s into node tree %s",
+                    node->name,
+                    to_tree.id.name + 2);
+      }
+    }
+  }
+
+  if (node_map.is_empty()) {
+    return 0;
   }
 
   for (bNode *new_node : node_map.values()) {
@@ -140,27 +116,136 @@ static int node_clipboard_copy_exec(bContext *C, wmOperator * /*op*/)
         new_node->parent = node_map.lookup(new_node->parent);
       }
       else {
-        nodeDetachNode(&tree, new_node);
+        bke::node_detach_node(to_tree, *new_node);
       }
     }
   }
 
+  remap_node_pairing(to_tree, node_map);
+
   /* Copy links between selected nodes. */
-  LISTBASE_FOREACH (bNodeLink *, link, &tree.links) {
-    BLI_assert(link->tonode);
-    BLI_assert(link->fromnode);
-    if (link->tonode->flag & NODE_SELECT && link->fromnode->flag & NODE_SELECT) {
-      bNodeLink new_link{};
-      new_link.flag = link->flag;
-      new_link.tonode = node_map.lookup(link->tonode);
-      new_link.tosock = socket_map.lookup(link->tosock);
-      new_link.fromnode = node_map.lookup(link->fromnode);
-      new_link.fromsock = socket_map.lookup(link->fromsock);
-      new_link.multi_input_sort_id = link->multi_input_sort_id;
-      clipboard.links.append(new_link);
+  for (bNodeLink &link : from_tree.links) {
+    BLI_assert(link.tonode);
+    BLI_assert(link.fromnode);
+    if (link.tonode->is_selected() && link.fromnode->is_selected()) {
+      if (!node_map.contains(link.tonode) || !node_map.contains(link.fromnode)) {
+        /* If copying a node fails, skip copying their links. */
+        continue;
+      };
+      bNode *from_node = node_map.lookup(link.fromnode);
+      bNode *to_node = node_map.lookup(link.tonode);
+
+      bNodeSocket *from = bke::node_find_socket(
+          *from_node, SOCK_OUT, link.fromsock->identifier_ustr());
+      bNodeSocket *to = bke::node_find_socket(*to_node, SOCK_IN, link.tosock->identifier_ustr());
+      if (!from || !to) {
+        continue;
+      }
+
+      bNodeLink &new_link = bke::node_add_link(to_tree, *from_node, *from, *to_node, *to);
+      new_link.multi_input_sort_id = link.multi_input_sort_id;
     }
   }
 
+  to_tree.ensure_topology_cache();
+  for (bNode *new_node : node_map.values()) {
+    /* Update multi input socket indices in case all connected nodes weren't copied. */
+    update_multi_input_indices_for_removed_links(*new_node);
+  }
+
+  return node_map.size();
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Copy
+ * \{ */
+
+static wmOperatorStatus node_clipboard_copy_exec(bContext *C, wmOperator *op)
+{
+  using namespace blender::bke::blendfile;
+
+  Main *bmain = CTX_data_main(C);
+  SpaceNode *snode = CTX_wm_space_node(C);
+  bNodeTree *node_tree = snode->edittree;
+
+  PartialWriteContext copy_buffer{*bmain};
+  bNodeTree *copy_tree = reinterpret_cast<bNodeTree *>(
+      copy_buffer.id_create(ID_NT,
+                            "Copy Tree",
+                            nullptr,
+                            {(PartialWriteContext::IDAddOperations::SET_FAKE_USER |
+                              PartialWriteContext::IDAddOperations::SET_CLIPBOARD_MARK)}));
+
+  STRNCPY_UTF8(copy_tree->idname, node_tree->typeinfo->idname.c_str());
+  bke::node_tree_set_type(*copy_tree);
+
+  /* Copy node interface to avoid losing links to Group Input and Group Output nodes.
+   * Note: this doesn't create new interface items if they don't exist. */
+  /* #bNodeTreeInterface::copy_data() allocates runtime memory, so we need to free it to avoid
+   * memory leak. */
+  copy_tree->tree_interface.free_data();
+  copy_tree->tree_interface.copy_data(node_tree->tree_interface, LIB_ID_COPY_DEFAULT);
+
+  const int num_copied = node_copy_local(
+      *node_tree, *copy_tree, true, false, float2(0), false, op->reports);
+  if (num_copied == 0) {
+    return OPERATOR_CANCELLED;
+  }
+
+  auto add_tree_ids_dependencies_cb = [&copy_buffer,
+                                       copy_tree](LibraryIDLinkCallbackData *cb_data) -> int {
+    /* Embedded or null IDs usages can be ignored here. */
+    if (cb_data->cb_flag & (IDWALK_CB_EMBEDDED | IDWALK_CB_EMBEDDED_NOT_OWNING)) {
+      return IDWALK_RET_NOP;
+    }
+    ID *id_src = *cb_data->id_pointer;
+    if (!id_src) {
+      return IDWALK_RET_NOP;
+    }
+
+    ID *id_dst = nullptr;
+
+    if (id_src == &copy_tree->id) {
+      /* #copy_tree is just a container for the copied nodes, so it can be safely ignored. */
+      return IDWALK_RET_NOP;
+    }
+
+    auto partial_write_dependencies_filter_cb = [](LibraryIDLinkCallbackData *cb_deps_data,
+                                                   PartialWriteContext::IDAddOptions /*options*/) {
+      ID *id_deps_src = *cb_deps_data->id_pointer;
+      const ID_Type id_type = id_deps_src->id_type();
+      if (id_type == ID_SCE) {
+        /* Note: Scenes referenced in the Render Layers node are cleared. At this stage, we
+         * don't know if the target blender instance will have a scene with identical name, so
+         * they are saved in the copy buffer as empty scenes. The pasting code deletes the
+         * extra scenes, see #node_clipboard_paste_exec(). */
+        return PartialWriteContext::IDAddOperations::CLEAR_DEPENDENCIES;
+      }
+      /* All ID datablocks exposed through nodes are added here. */
+      return PartialWriteContext::IDAddOperations::ADD_DEPENDENCIES;
+    };
+
+    id_dst = copy_buffer.id_add(
+        id_src, {PartialWriteContext::IDAddOperations::NOP}, partial_write_dependencies_filter_cb);
+
+    *cb_data->id_pointer = id_dst;
+    return IDWALK_RET_NOP;
+  };
+
+  BKE_library_foreach_ID_link(
+      nullptr, &copy_tree->id, add_tree_ids_dependencies_cb, nullptr, IDWALK_NOP);
+
+  char filepath[FILE_MAX];
+  node_copybuffer_filepath_get(filepath);
+  if (!copy_buffer.write_as_copypaste_buffer(filepath, *op->reports)) {
+    BLI_assert_unreachable();
+    BKE_report(op->reports, RPT_ERROR, "Unable to write to copy buffer on disk.");
+    return OPERATOR_CANCELLED;
+  };
+
+  BKE_reportf(op->reports, RPT_INFO, "Copied %d selected node(s)", num_copied);
   return OPERATOR_FINISHED;
 }
 
@@ -172,8 +257,6 @@ void NODE_OT_clipboard_copy(wmOperatorType *ot)
 
   ot->exec = node_clipboard_copy_exec;
   ot->poll = ED_operator_node_active;
-
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 }
 
 /** \} */
@@ -182,143 +265,120 @@ void NODE_OT_clipboard_copy(wmOperatorType *ot)
 /** \name Paste
  * \{ */
 
-static int node_clipboard_paste_exec(bContext *C, wmOperator *op)
+static StringRef scene_lib_filepath(const Scene &scene)
 {
-  SpaceNode &snode = *CTX_wm_space_node(C);
-  bNodeTree &tree = *snode.edittree;
-  NodeClipboard &clipboard = get_node_clipboard();
-
-  const bool is_valid = clipboard.validate();
-
-  if (clipboard.nodes.is_empty()) {
-    BKE_report(op->reports, RPT_ERROR, "The internal clipboard is empty");
-    return OPERATOR_CANCELLED;
+  if (scene.id.lib && scene.id.lib->runtime) {
+    return scene.id.lib->runtime->filepath_abs;
   }
+  return "";
+}
 
-  if (!is_valid) {
-    BKE_report(op->reports,
-               RPT_WARNING,
-               "Some nodes references could not be restored, will be left empty");
+static wmOperatorStatus node_clipboard_paste_exec(bContext *C, wmOperator *op)
+{
+  SpaceNode *snode = CTX_wm_space_node(C);
+  Main *bmain_dst = CTX_data_main(C);
+
+  char filepath[FILE_MAX];
+  node_copybuffer_filepath_get(filepath);
+  Main *bmain_src = BKE_copybuffer_read(*bmain_dst, filepath, op->reports, FILTER_ID_NT);
+  if (!bmain_src) {
+    BKE_report(op->reports, RPT_ERROR, "No data to paste");
+    return OPERATOR_CANCELLED;
   }
 
   ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
 
-  node_deselect_all(tree);
-
-  Map<const bNode *, bNode *> node_map;
-  Map<const bNodeSocket *, bNodeSocket *> socket_map;
-
-  /* copy valid nodes from clipboard */
-  for (NodeClipboardItem &item : clipboard.nodes) {
-    const bNode &node = *item.node;
-    const char *disabled_hint = nullptr;
-    if (node.typeinfo->poll_instance && node.typeinfo->poll_instance(&node, &tree, &disabled_hint))
-    {
-      bNode *new_node = bke::node_copy_with_mapping(
-          &tree, node, LIB_ID_COPY_DEFAULT, true, socket_map);
-      /* Reset socket shape in case a node is copied to a different tree type. */
-      LISTBASE_FOREACH (bNodeSocket *, socket, &new_node->inputs) {
-        socket->display_shape = SOCK_DISPLAY_SHAPE_CIRCLE;
-      }
-      LISTBASE_FOREACH (bNodeSocket *, socket, &new_node->outputs) {
-        socket->display_shape = SOCK_DISPLAY_SHAPE_CIRCLE;
-      }
-      node_map.add_new(&node, new_node);
+  /* We don't want to paste scenes referenced by the Render Layers node if they don't exist in the
+   * destination bmain. */
+  Set<std::pair<StringRef, StringRef>> dst_scenes;
+  for (Scene &scene : bmain_dst->scenes) {
+    /* Packed scenes are currently not needed so they are skipped.
+     * TODO: Support packed scenes. */
+    if (ID_IS_PACKED(&scene.id)) {
+      continue;
     }
-    else {
-      if (disabled_hint) {
-        BKE_reportf(op->reports,
-                    RPT_ERROR,
-                    "Cannot add node %s into node tree %s: %s",
-                    node.name,
-                    tree.id.name + 2,
-                    disabled_hint);
-      }
-      else {
-        BKE_reportf(op->reports,
-                    RPT_ERROR,
-                    "Cannot add node %s into node tree %s",
-                    node.name,
-                    tree.id.name + 2);
-      }
+    dst_scenes.add({scene.id.name, scene_lib_filepath(scene)});
+  }
+
+  for (Scene &scene : bmain_src->scenes.items_mutable()) {
+    if (ID_IS_PACKED(&scene.id)) {
+      continue;
+    }
+    /* All scenes that will be added through merging the two bmains are removed. */
+    if (!dst_scenes.contains({scene.id.name, scene_lib_filepath(scene)})) {
+      BKE_id_delete(bmain_src, &scene.id);
     }
   }
 
-  for (bNode *new_node : node_map.values()) {
-    nodeSetSelected(new_node, true);
-
-    new_node->flag &= ~NODE_ACTIVE;
-
-    /* The parent pointer must be redirected to new node. */
-    if (new_node->parent) {
-      if (node_map.contains(new_node->parent)) {
-        new_node->parent = node_map.lookup(new_node->parent);
-      }
+  bNodeTree *from_tree = nullptr;
+  FOREACH_NODETREE_BEGIN (bmain_src, node_tree, id) {
+    if (node_tree->id.flag & ID_FLAG_CLIPBOARD_MARK) {
+      from_tree = node_tree;
+      break;
     }
   }
+  FOREACH_NODETREE_END;
+  if (from_tree == nullptr) {
+    BKE_report(op->reports, RPT_ERROR, "No data to paste");
+    BKE_main_free(bmain_src);
+    return OPERATOR_CANCELLED;
+  }
 
+  MainMergeReport merge_reports = {};
+  /* We need to ensure that the source 'clipboard marked' main NodeTree is always merged into
+   * destination Main, even in case there would be a name collision with an existing ID (see also
+   * #158049). */
+  Set<ID *> force_merge_ids = {id_cast<ID *>(from_tree)};
+  /* Frees bmain_src. */
+  BKE_main_merge(bmain_dst, &force_merge_ids, &bmain_src, merge_reports);
+
+  bNodeTree *to_tree = snode->edittree;
+  node_deselect_all(*to_tree);
+
+  float2 offset(0);
   PropertyRNA *offset_prop = RNA_struct_find_property(op->ptr, "offset");
   if (RNA_property_is_set(op->ptr, offset_prop)) {
-    float2 center(0);
-    for (NodeClipboardItem &item : clipboard.nodes) {
-      center.x += BLI_rctf_cent_x(&item.draw_rect);
-      center.y += BLI_rctf_cent_y(&item.draw_rect);
+    rctf bbox;
+    float2 center;
+    BLI_rctf_init_minmax(&bbox);
+    for (bNode *node : from_tree->all_nodes()) {
+      bbox.xmin = math::min(node->location[0], bbox.xmin);
+      bbox.ymin = math::min(node->location[1], bbox.ymin);
+
+      bbox.xmax = math::max(node->location[0] + node->width, bbox.xmax);
+      bbox.ymax = math::max(node->location[1] - node->height / 2, bbox.ymax);
     }
-    /* DPI factor needs to be removed when computing a View2D offset from drawing rects. */
-    center /= clipboard.nodes.size();
+    center.x = BLI_rctf_cent_x(&bbox);
+    center.y = BLI_rctf_cent_y(&bbox);
 
     float2 mouse_location;
     RNA_property_float_get_array(op->ptr, offset_prop, mouse_location);
-    const float2 offset = (mouse_location - center) / UI_SCALE_FAC;
-
-    for (bNode *new_node : node_map.values()) {
-      /* Skip the offset for parented nodes since the location is in parent space. */
-      if (new_node->parent == nullptr) {
-        new_node->locx += offset.x;
-        new_node->locy += offset.y;
-      }
-    }
+    offset = mouse_location / UI_SCALE_FAC - center;
   }
 
-  /* Add links between existing nodes. */
-  for (const bNodeLink &link : clipboard.links) {
-    const bNode *fromnode = link.fromnode;
-    const bNode *tonode = link.tonode;
-    if (node_map.lookup_key_ptr(fromnode) && node_map.lookup_key_ptr(tonode)) {
-      bNodeLink *new_link = nodeAddLink(&tree,
-                                        node_map.lookup(fromnode),
-                                        socket_map.lookup(link.fromsock),
-                                        node_map.lookup(tonode),
-                                        socket_map.lookup(link.tosock));
-      new_link->multi_input_sort_id = link.multi_input_sort_id;
-    }
-  }
+  const bool snap_to_grid = CTX_data_scene(C)->toolsettings->snap_flag_node & SCE_SNAP;
+  const int num_copied = node_copy_local(
+      *from_tree, *snode->edittree, false, true, offset, snap_to_grid, op->reports);
+  if (num_copied == 0) {
+    /* Note: we don't return OPERATOR_CANCELLED here although the copy fails to avoid corrupting
+     * the undo stack after merging two bmains. */
+  };
+  BKE_id_delete(bmain_dst, &from_tree->id);
 
-  for (bNode *new_node : node_map.values()) {
-    bke::nodeDeclarationEnsure(&tree, new_node);
-  }
-
-  remap_node_pairing(tree, node_map);
-
-  tree.ensure_topology_cache();
-  for (bNode *new_node : node_map.values()) {
-    /* Update multi input socket indices in case all connected nodes weren't copied. */
-    update_multi_input_indices_for_removed_links(*new_node);
-  }
-
-  Main *bmain = CTX_data_main(C);
-  ED_node_tree_propagate_change(C, bmain, &tree);
+  BKE_main_ensure_invariants(*bmain_dst);
   /* Pasting nodes can create arbitrary new relations because nodes can reference IDs. */
-  DEG_relations_tag_update(bmain);
+  DEG_relations_tag_update(bmain_dst);
 
   return OPERATOR_FINISHED;
 }
 
-static int node_clipboard_paste_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus node_clipboard_paste_invoke(bContext *C,
+                                                    wmOperator *op,
+                                                    const wmEvent *event)
 {
   const ARegion *region = CTX_wm_region(C);
   float2 cursor;
-  UI_view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &cursor.x, &cursor.y);
+  ui::view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &cursor.x, &cursor.y);
   RNA_float_set_array(op->ptr, "offset", cursor);
   return node_clipboard_paste_exec(C, op);
 }
@@ -353,11 +413,3 @@ void NODE_OT_clipboard_paste(wmOperatorType *ot)
 /** \} */
 
 }  // namespace blender::ed::space_node
-
-void ED_node_clipboard_free()
-{
-  using namespace blender::ed::space_node;
-  NodeClipboard &clipboard = get_node_clipboard();
-  clipboard.validate();
-  clipboard.clear();
-}

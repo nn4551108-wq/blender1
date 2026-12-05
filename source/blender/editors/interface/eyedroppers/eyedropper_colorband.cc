@@ -20,16 +20,14 @@
 
 #include "DNA_screen_types.h"
 
-#include "BLI_bitmap_draw_2d.h"
-#include "BLI_math_vector.h"
+#include "BLI_bitmap_draw_2d.hh"
+#include "BLI_math_vector_c.hh"
 
 #include "BKE_colorband.hh"
 #include "BKE_context.hh"
 
 #include "RNA_access.hh"
-#include "RNA_prototypes.h"
-
-#include "UI_interface.hh"
+#include "RNA_prototypes.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
@@ -38,24 +36,19 @@
 
 #include "eyedropper_intern.hh"
 
-struct Colorband_RNAUpdateCb {
-  PointerRNA ptr;
-  PropertyRNA *prop;
-};
+namespace blender::ui {
 
 struct EyedropperColorband {
-  int event_xy_last[2];
+  int event_xy_last[2] = {};
   /* Alpha is currently fixed at 1.0, may support in future. */
-  float (*color_buffer)[4];
-  int color_buffer_alloc;
-  int color_buffer_len;
-  bool sample_start;
-  ColorBand init_color_band;
-  ColorBand *color_band;
-  PointerRNA ptr;
-  PropertyRNA *prop;
-  bool is_undo;
-  bool is_set;
+  Vector<float4> color_buffer = {};
+  bool sample_start = false;
+  ColorBand init_color_band = {};
+  ColorBand *color_band = nullptr;
+  PointerRNA ptr = {};
+  PropertyRNA *prop = nullptr;
+  bool is_undo = false;
+  bool is_set = false;
 };
 
 /* For user-data only. */
@@ -68,9 +61,9 @@ static bool eyedropper_colorband_init(bContext *C, wmOperator *op)
 {
   ColorBand *band = nullptr;
 
-  uiBut *but = UI_context_active_but_get(C);
+  Button *but = context_active_but_get(C);
 
-  PointerRNA rna_update_ptr = PointerRNA_NULL;
+  PointerRNA rna_update_ptr = {};
   PropertyRNA *rna_update_prop = nullptr;
   bool is_undo = true;
 
@@ -78,31 +71,31 @@ static bool eyedropper_colorband_init(bContext *C, wmOperator *op)
     /* pass */
   }
   else {
-    if (but->type == UI_BTYPE_COLORBAND) {
+    if (but->type == ButtonType::ColorBand) {
       /* When invoked with a hotkey, we can find the band in 'but->poin'. */
-      band = (ColorBand *)but->poin;
+      band = reinterpret_cast<ColorBand *>(but->poin);
     }
     else {
       /* When invoked from a button it's in custom_data field. */
-      band = (ColorBand *)but->custom_data;
+      band = static_cast<ColorBand *>(but->custom_data);
     }
 
     if (band) {
-      rna_update_ptr = ((Colorband_RNAUpdateCb *)but->func_argN)->ptr;
-      rna_update_prop = ((Colorband_RNAUpdateCb *)but->func_argN)->prop;
-      is_undo = UI_but_flag_is_set(but, UI_BUT_UNDO);
+      rna_update_ptr = but->rnapoin;
+      rna_update_prop = but->rnaprop;
+      is_undo = button_flag_is_set(but, BUT_UNDO);
     }
   }
 
   if (!band) {
-    const PointerRNA ptr = CTX_data_pointer_get_type(C, "color_ramp", &RNA_ColorRamp);
-    if (ptr.data != nullptr) {
+    const PointerRNA ptr = CTX_data_pointer_get_type(C, "color_ramp", RNA_ColorRamp);
+    if (ptr) {
       band = static_cast<ColorBand *>(ptr.data);
 
       /* Set this to a sub-member of the property to trigger an update. */
       rna_update_ptr = ptr;
       rna_update_prop = &rna_ColorRamp_color_mode;
-      is_undo = RNA_struct_undo_check(ptr.type);
+      is_undo = RNA_property_undo_check(rna_update_prop, ptr.type);
     }
   }
 
@@ -110,11 +103,7 @@ static bool eyedropper_colorband_init(bContext *C, wmOperator *op)
     return false;
   }
 
-  EyedropperColorband *eye = MEM_cnew<EyedropperColorband>(__func__);
-  eye->color_buffer_alloc = 16;
-  eye->color_buffer = static_cast<float(*)[4]>(
-      MEM_mallocN(sizeof(*eye->color_buffer) * eye->color_buffer_alloc, __func__));
-  eye->color_buffer_len = 0;
+  EyedropperColorband *eye = MEM_new<EyedropperColorband>(__func__);
   eye->color_band = band;
   eye->init_color_band = *eye->color_band;
   eye->ptr = rna_update_ptr;
@@ -131,16 +120,10 @@ static void eyedropper_colorband_sample_point(bContext *C,
                                               const int m_xy[2])
 {
   if (eye->event_xy_last[0] != m_xy[0] || eye->event_xy_last[1] != m_xy[1]) {
-    float col[4];
+    float4 col;
     col[3] = 1.0f; /* TODO: sample alpha */
-    eyedropper_color_sample_fl(C, m_xy, col);
-    if (eye->color_buffer_len + 1 == eye->color_buffer_alloc) {
-      eye->color_buffer_alloc *= 2;
-      eye->color_buffer = static_cast<float(*)[4]>(
-          MEM_reallocN(eye->color_buffer, sizeof(*eye->color_buffer) * eye->color_buffer_alloc));
-    }
-    copy_v4_v4(eye->color_buffer[eye->color_buffer_len], col);
-    eye->color_buffer_len += 1;
+    eyedropper_color_sample_fl(C, nullptr, m_xy, col);
+    eye->color_buffer.append(col);
     copy_v2_v2_int(eye->event_xy_last, m_xy);
     eye->is_set = true;
   }
@@ -173,8 +156,7 @@ static void eyedropper_colorband_exit(bContext *C, wmOperator *op)
 
   if (op->customdata) {
     EyedropperColorband *eye = static_cast<EyedropperColorband *>(op->customdata);
-    MEM_freeN(eye->color_buffer);
-    MEM_freeN(eye);
+    MEM_delete(eye);
     op->customdata = nullptr;
   }
 }
@@ -185,7 +167,10 @@ static void eyedropper_colorband_apply(bContext *C, wmOperator *op)
   /* Always filter, avoids noise in resulting color-band. */
   const bool filter_samples = true;
   BKE_colorband_init_from_table_rgba(
-      eye->color_band, eye->color_buffer, eye->color_buffer_len, filter_samples);
+      eye->color_band,
+      reinterpret_cast<const float (*)[4]>(eye->color_buffer.data()),
+      eye->color_buffer.size(),
+      filter_samples);
   eye->is_set = true;
   if (eye->prop) {
     RNA_property_update(C, &eye->ptr, eye->prop);
@@ -205,7 +190,9 @@ static void eyedropper_colorband_cancel(bContext *C, wmOperator *op)
 }
 
 /* main modal status check */
-static int eyedropper_colorband_modal(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus eyedropper_colorband_modal(bContext *C,
+                                                   wmOperator *op,
+                                                   const wmEvent *event)
 {
   EyedropperColorband *eye = static_cast<EyedropperColorband *>(op->customdata);
   /* handle modal keymap */
@@ -242,7 +229,9 @@ static int eyedropper_colorband_modal(bContext *C, wmOperator *op, const wmEvent
   return OPERATOR_RUNNING_MODAL;
 }
 
-static int eyedropper_colorband_point_modal(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus eyedropper_colorband_point_modal(bContext *C,
+                                                         wmOperator *op,
+                                                         const wmEvent *event)
 {
   EyedropperColorband *eye = static_cast<EyedropperColorband *>(op->customdata);
   /* handle modal keymap */
@@ -256,15 +245,15 @@ static int eyedropper_colorband_point_modal(bContext *C, wmOperator *op, const w
         eyedropper_colorband_exit(C, op);
         return OPERATOR_FINISHED;
       case EYE_MODAL_POINT_REMOVE_LAST:
-        if (eye->color_buffer_len > 0) {
-          eye->color_buffer_len -= 1;
+        if (!eye->color_buffer.is_empty()) {
+          eye->color_buffer.pop_last();
           eyedropper_colorband_apply(C, op);
         }
         break;
       case EYE_MODAL_POINT_SAMPLE:
         eyedropper_colorband_sample_point(C, eye, event->xy);
         eyedropper_colorband_apply(C, op);
-        if (eye->color_buffer_len == MAXCOLORBAND) {
+        if (eye->color_buffer.size() == MAXCOLORBAND) {
           eyedropper_colorband_exit(C, op);
           return OPERATOR_FINISHED;
         }
@@ -274,7 +263,7 @@ static int eyedropper_colorband_point_modal(bContext *C, wmOperator *op, const w
         if (eye->prop) {
           RNA_property_update(C, &eye->ptr, eye->prop);
         }
-        eye->color_buffer_len = 0;
+        eye->color_buffer.clear();
         break;
     }
   }
@@ -282,13 +271,15 @@ static int eyedropper_colorband_point_modal(bContext *C, wmOperator *op, const w
 }
 
 /* Modal Operator init */
-static int eyedropper_colorband_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
+static wmOperatorStatus eyedropper_colorband_invoke(bContext *C,
+                                                    wmOperator *op,
+                                                    const wmEvent * /*event*/)
 {
   /* init */
   if (eyedropper_colorband_init(C, op)) {
     wmWindow *win = CTX_wm_window(C);
     /* Workaround for de-activating the button clearing the cursor, see #76794 */
-    UI_context_active_but_clear(C, win, CTX_wm_region(C));
+    context_active_but_clear(C, win, CTX_wm_region(C));
     WM_cursor_modal_set(win, WM_CURSOR_EYEDROPPER);
 
     /* add temp handler */
@@ -300,7 +291,7 @@ static int eyedropper_colorband_invoke(bContext *C, wmOperator *op, const wmEven
 }
 
 /* Repeat operator */
-static int eyedropper_colorband_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus eyedropper_colorband_exec(bContext *C, wmOperator *op)
 {
   /* init */
   if (eyedropper_colorband_init(C, op)) {
@@ -317,12 +308,12 @@ static int eyedropper_colorband_exec(bContext *C, wmOperator *op)
 
 static bool eyedropper_colorband_poll(bContext *C)
 {
-  uiBut *but = UI_context_active_but_get(C);
-  if (but && but->type == UI_BTYPE_COLORBAND) {
+  Button *but = context_active_but_get(C);
+  if (but && but->type == ButtonType::ColorBand) {
     return true;
   }
-  const PointerRNA ptr = CTX_data_pointer_get_type(C, "color_ramp", &RNA_ColorRamp);
-  if (ptr.data != nullptr) {
+  const PointerRNA ptr = CTX_data_pointer_get_type(C, "color_ramp", RNA_ColorRamp);
+  if (ptr) {
     return true;
   }
   return false;
@@ -335,7 +326,7 @@ void UI_OT_eyedropper_colorramp(wmOperatorType *ot)
   ot->idname = "UI_OT_eyedropper_colorramp";
   ot->description = "Sample a color band";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = eyedropper_colorband_invoke;
   ot->modal = eyedropper_colorband_modal;
   ot->cancel = eyedropper_colorband_cancel;
@@ -355,7 +346,7 @@ void UI_OT_eyedropper_colorramp_point(wmOperatorType *ot)
   ot->idname = "UI_OT_eyedropper_colorramp_point";
   ot->description = "Point-sample a color band";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = eyedropper_colorband_invoke;
   ot->modal = eyedropper_colorband_point_modal;
   ot->cancel = eyedropper_colorband_cancel;
@@ -367,3 +358,5 @@ void UI_OT_eyedropper_colorramp_point(wmOperatorType *ot)
 
   /* properties */
 }
+
+}  // namespace blender::ui

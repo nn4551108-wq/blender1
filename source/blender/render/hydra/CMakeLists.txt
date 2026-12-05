@@ -10,11 +10,13 @@ if(UNIX AND NOT APPLE)
   add_definitions(-D_GLIBCXX_PERMIT_BACKWARD_HASH)
 endif()
 if(WIN32)
-  add_definitions(-DNOMINMAX -DWIN32_LEAN_AND_MEAN -DBOOST_DEBUG_PYTHON)
+  # We need to keep BOOST_DEBUG_PYTHON for the vendored copy of boost inside USD.
+  add_definitions(-DBOOST_DEBUG_PYTHON)
+  # Silence warnings from HD_DECLARE_DATASOURCE macro defined in USD headers.
+  add_definitions(-D_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING)
 endif()
-add_definitions(-DBOOST_ALL_NO_LIB)
 
-# Precompiled Linux libs are made with GCC, and USD uses some extensions
+# Pre-compiled Linux libraries are made with GCC, and USD uses some extensions
 # which lead to an incompatible ABI for Clang. Using those extensions with
 # Clang as well works around the issue.
 if(UNIX AND NOT APPLE)
@@ -32,50 +34,50 @@ if(WIN32)
   # Some USD library headers trigger the "unreferenced formal parameter"
   # warning alert.
   # Silence them by restore warn C4100 back to w4
-  remove_cc_flag("/w34100")
+  remove_c_and_cxx_flag("/w34100")
   if(CMAKE_SYSTEM_PROCESSOR STREQUAL "ARM64")
     # USD currently does not support the new preprocessor,
-    # and does not use sse2neon, so we can remove it here
-    remove_cc_flag("/Zc:preprocessor")
+    # so we remove it here and disable sse2neon
+    remove_c_and_cxx_flag("/Zc:preprocessor")
+    add_definitions(-DDISABLE_SSE2NEON)
   endif()
+endif()
+
+if(WITH_OPENGL_BACKEND)
+  add_definitions(-DWITH_OPENGL_BACKEND)
 endif()
 
 set(INC
   ../../../../intern/guardedalloc
-  ../../blenkernel
   ../../blenlib
-  ../../imbuf
   ../../makesdna
   ../../makesrna
-  ../../nodes
   ../../io/usd
-  ../../gpu
   ../../gpu/intern
   ../../python/intern
-  # RNA_prototypes.h
+  # RNA_prototypes.hh
   ${CMAKE_BINARY_DIR}/source/blender/makesrna
   ..
 )
 
 set(INC_SYS
-  ${PYTHON_INCLUDE_DIRS}
-  ${Epoxy_INCLUDE_DIRS}
-  ${USD_INCLUDE_DIRS}
-  ${BOOST_INCLUDE_DIR}
-  ${TBB_INCLUDE_DIR}
-  ${GFLAGS_INCLUDE_DIRS}
-  ${EIGEN3_INCLUDE_DIRS}
 )
 
 set(LIB
-  ${Epoxy_LIBRARIES}
-  ${PYTHON_LIBRARIES}
-  ${BOOST_LIBRARIES}
-  ${USD_LIBRARIES}
-  ${TBB_LIBRARIES}
+  PRIVATE bf::blenkernel
+  PRIVATE bf::blenlib
   PRIVATE bf::depsgraph
+  PRIVATE bf::gpu
+  PRIVATE bf::imbuf
   PRIVATE bf::intern::clog
   bf_io_usd
+  PRIVATE bf::nodes
+  PRIVATE bf::dependencies::optional::python
+  PRIVATE bf::dependencies::optional::usd
+  PRIVATE bf::dependencies::optional::tbb
+  PRIVATE bf::dependencies::epoxy
+  PRIVATE bf::dependencies::gflags
+  PRIVATE bf::dependencies::eigen
 )
 
 set(SRC
@@ -100,5 +102,5 @@ set(SRC
 
 blender_add_lib(bf_render_hydra "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")
 
-# RNA_prototypes.h
+# RNA_prototypes.hh
 add_dependencies(bf_render_hydra bf_rna)

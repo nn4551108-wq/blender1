@@ -2,205 +2,215 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-/** \file
- * \ingroup cmpnodes
- */
+#include "BLI_math_vector_types.hh"
 
-#include "RNA_access.hh"
+#include "FN_multi_function_builder.hh"
 
-#include "UI_interface.hh"
-#include "UI_resources.hh"
+#include "NOD_multi_function.hh"
 
 #include "GPU_material.hh"
 
-#include "COM_shader_node.hh"
+#include "COM_result.hh"
 
 #include "node_composite_util.hh"
 
-/* ******************* Color Spill Suppression ********************************* */
-
 namespace blender::nodes::node_composite_color_spill_cc {
 
-NODE_STORAGE_FUNCS(NodeColorspill)
+enum class RGBChannel : uint8_t {
+  R = 0,
+  G = 1,
+  B = 2,
+};
 
-static void cmp_node_color_spill_declare(NodeDeclarationBuilder &b)
+static const EnumPropertyItem rgb_channel_items[] = {
+    {int(RGBChannel::R), "R", 0, "R", ""},
+    {int(RGBChannel::G), "G", 0, "G", ""},
+    {int(RGBChannel::B), "B", 0, "B", ""},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
+static const EnumPropertyItem limit_method_items[] = {
+    {CMP_NODE_COLOR_SPILL_LIMIT_ALGORITHM_SINGLE,
+     "SINGLE",
+     0,
+     N_("Single"),
+     N_("Limit by a single channel")},
+    {CMP_NODE_COLOR_SPILL_LIMIT_ALGORITHM_AVERAGE,
+     "AVERAGE",
+     0,
+     N_("Average"),
+     N_("Limit by the average of the other two channels")},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
+static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Color>("Image")
-      .default_value({1.0f, 1.0f, 1.0f, 1.0f})
-      .compositor_domain_priority(0);
-  b.add_input<decl::Float>("Fac")
+  b.is_function_node();
+  b.use_custom_socket_order();
+
+  b.add_output<decl::Color>("Image"_ustr);
+
+  b.add_input<decl::Color>("Image"_ustr).default_value({1.0f, 1.0f, 1.0f, 1.0f});
+  b.add_input<decl::Float>("Factor"_ustr, "Fac"_ustr)
       .default_value(1.0f)
       .min(0.0f)
       .max(1.0f)
+      .subtype(PROP_FACTOR);
+  b.add_input<decl::Menu>("Spill Channel"_ustr)
+      .default_value(RGBChannel::G)
+      .static_items(rgb_channel_items)
+      .expanded()
+      .translation_context(BLT_I18NCONTEXT_COLOR)
+      .optional_label();
+  b.add_input<decl::Menu>("Limit Method"_ustr)
+      .default_value(CMP_NODE_COLOR_SPILL_LIMIT_ALGORITHM_SINGLE)
+      .static_items(limit_method_items)
+      .expanded()
+      .optional_label();
+  b.add_input<decl::Menu>("Limit Channel"_ustr)
+      .default_value(RGBChannel::R)
+      .static_items(rgb_channel_items)
+      .expanded()
+      .translation_context(BLT_I18NCONTEXT_COLOR)
+      .optional_label()
+      .usage_by_menu("Limit Method"_ustr, CMP_NODE_COLOR_SPILL_LIMIT_ALGORITHM_SINGLE);
+  b.add_input<decl::Float>("Limit Strength"_ustr)
+      .default_value(1.0f)
       .subtype(PROP_FACTOR)
-      .compositor_domain_priority(1);
-  b.add_output<decl::Color>("Image");
+      .min(0.0f)
+      .max(2.0f)
+      .description("Specifies the limiting strength of the limit channel");
+
+  PanelDeclarationBuilder &use_spill_strength_panel =
+      b.add_panel("Spill Strength"_ustr).default_closed(true);
+  use_spill_strength_panel.add_input<decl::Bool>("Use Spill Strength"_ustr)
+      .default_value(false)
+      .panel_toggle()
+      .description(
+          "If enabled, the spill strength for each color channel can be specified. If disabled, "
+          "the spill channel will have a unit scale, while other channels will be zero");
+  use_spill_strength_panel.add_input<decl::Color>("Strength"_ustr, "Spill Strength"_ustr)
+      .default_value({0.0f, 1.0f, 0.0f, 1.0f})
+      .description("Specifies the spilling strength of each color channel");
 }
 
-static void node_composit_init_color_spill(bNodeTree * /*ntree*/, bNode *node)
+static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeColorspill *ncs = MEM_cnew<NodeColorspill>(__func__);
-  node->storage = ncs;
-  node->custom2 = CMP_NODE_COLOR_SPILL_LIMIT_ALGORITHM_SINGLE;
-  node->custom1 = 2;    /* green channel */
-  ncs->limchan = 0;     /* limit by red */
-  ncs->limscale = 1.0f; /* limit scaling factor */
-  ncs->unspill = 0;     /* do not use unspill */
+  /* Unused, but allocated for forward compatibility. */
+  node->storage = MEM_new<NodeColorspill>(__func__);
 }
 
-static void node_composit_buts_color_spill(uiLayout *layout, bContext * /*C*/, PointerRNA *ptr)
+using namespace blender::compositor;
+
+static int node_gpu_material(GPUMaterial *material,
+                             bNode *node,
+                             bNodeExecData * /*execdata*/,
+                             GPUNodeStack *inputs,
+                             GPUNodeStack *outputs)
 {
-  uiLayout *row, *col;
-
-  uiItemL(layout, IFACE_("Despill Channel:"), ICON_NONE);
-  row = uiLayoutRow(layout, false);
-  uiItemR(row, ptr, "channel", UI_ITEM_R_SPLIT_EMPTY_NAME | UI_ITEM_R_EXPAND, nullptr, ICON_NONE);
-
-  col = uiLayoutColumn(layout, false);
-  uiItemR(col, ptr, "limit_method", UI_ITEM_R_SPLIT_EMPTY_NAME, nullptr, ICON_NONE);
-
-  if (RNA_enum_get(ptr, "limit_method") == 0) {
-    uiItemL(col, IFACE_("Limiting Channel:"), ICON_NONE);
-    row = uiLayoutRow(col, false);
-    uiItemR(row,
-            ptr,
-            "limit_channel",
-            UI_ITEM_R_SPLIT_EMPTY_NAME | UI_ITEM_R_EXPAND,
-            nullptr,
-            ICON_NONE);
-  }
-
-  uiItemR(col, ptr, "ratio", UI_ITEM_R_SPLIT_EMPTY_NAME | UI_ITEM_R_SLIDER, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "use_unspill", UI_ITEM_R_SPLIT_EMPTY_NAME, nullptr, ICON_NONE);
-  if (RNA_boolean_get(ptr, "use_unspill") == true) {
-    uiItemR(col,
-            ptr,
-            "unspill_red",
-            UI_ITEM_R_SPLIT_EMPTY_NAME | UI_ITEM_R_SLIDER,
-            nullptr,
-            ICON_NONE);
-    uiItemR(col,
-            ptr,
-            "unspill_green",
-            UI_ITEM_R_SPLIT_EMPTY_NAME | UI_ITEM_R_SLIDER,
-            nullptr,
-            ICON_NONE);
-    uiItemR(col,
-            ptr,
-            "unspill_blue",
-            UI_ITEM_R_SPLIT_EMPTY_NAME | UI_ITEM_R_SLIDER,
-            nullptr,
-            ICON_NONE);
-  }
+  return GPU_stack_link(material, node, "node_composite_color_spill", inputs, outputs);
 }
 
-using namespace blender::realtime_compositor;
-
-class ColorSpillShaderNode : public ShaderNode {
- public:
-  using ShaderNode::ShaderNode;
-
-  void compile(GPUMaterial *material) override
-  {
-    GPUNodeStack *inputs = get_inputs_array();
-    GPUNodeStack *outputs = get_outputs_array();
-
-    const float spill_channel = get_spill_channel();
-    float spill_scale[3];
-    get_spill_scale(spill_scale);
-    float limit_channels[2];
-    get_limit_channels(limit_channels);
-    const float limit_scale = get_limit_scale();
-
-    GPU_stack_link(material,
-                   &bnode(),
-                   "node_composite_color_spill",
-                   inputs,
-                   outputs,
-                   GPU_constant(&spill_channel),
-                   GPU_uniform(spill_scale),
-                   GPU_constant(limit_channels),
-                   GPU_uniform(&limit_scale));
-  }
-
-  /* Get the index of the channel used for spilling. */
-  int get_spill_channel()
-  {
-    return bnode().custom1 - 1;
-  }
-
-  CMPNodeColorSpillLimitAlgorithm get_limit_algorithm()
-  {
-    return (CMPNodeColorSpillLimitAlgorithm)bnode().custom2;
-  }
-
-  void get_spill_scale(float spill_scale[3])
-  {
-    const NodeColorspill &node_color_spill = node_storage(bnode());
-    if (node_color_spill.unspill) {
-      spill_scale[0] = node_color_spill.uspillr;
-      spill_scale[1] = node_color_spill.uspillg;
-      spill_scale[2] = node_color_spill.uspillb;
-      spill_scale[get_spill_channel()] *= -1.0f;
-    }
-    else {
-      spill_scale[0] = 0.0f;
-      spill_scale[1] = 0.0f;
-      spill_scale[2] = 0.0f;
-      spill_scale[get_spill_channel()] = -1.0f;
-    }
-  }
-
-  /* Get the index of the channel used for limiting. */
-  int get_limit_channel()
-  {
-    return node_storage(bnode()).limchan;
-  }
-
-  /* Get the indices of the channels used to compute the limit value. We always assume the limit
-   * algorithm is Average, if it is a single limit channel, store it in both limit channels,
-   * because the average of two identical values is the same value. */
-  void get_limit_channels(float limit_channels[2])
-  {
-    if (get_limit_algorithm() == CMP_NODE_COLOR_SPILL_LIMIT_ALGORITHM_AVERAGE) {
-      /* If the algorithm is Average, store the indices of the other two channels other than the
-       * spill channel. */
-      limit_channels[0] = (get_spill_channel() + 1) % 3;
-      limit_channels[1] = (get_spill_channel() + 2) % 3;
-    }
-    else {
-      /* If the algorithm is Single, store the index of the limit channel in both channels. */
-      limit_channels[0] = get_limit_channel();
-      limit_channels[1] = get_limit_channel();
-    }
-  }
-
-  float get_limit_scale()
-  {
-    return node_storage(bnode()).limscale;
-  }
-};
-
-static ShaderNode *get_compositor_shader_node(DNode node)
+/* Compute the indices of the channels used to compute the limit value. We always assume the limit
+ * algorithm is Average, if it is a single limit channel, store it in both limit channels, because
+ * the average of two identical values is the same value. */
+static int2 compute_limit_channels(const CMPNodeColorSpillLimitAlgorithm limit_method,
+                                   const int spill_channel,
+                                   const int limit_channel)
 {
-  return new ColorSpillShaderNode(node);
+  /* If the algorithm is Average, store the indices of the other two channels other than the spill
+   * channel. */
+  if (limit_method == CMP_NODE_COLOR_SPILL_LIMIT_ALGORITHM_AVERAGE) {
+    return int2((spill_channel + 1) % 3, (spill_channel + 2) % 3);
+  }
+
+  /* If the algorithm is Single, store the index of the limit channel in both channels. */
+  return int2(limit_channel);
 }
+
+static float3 compute_spill_scale(const bool use_spill_strength,
+                                  const float4 spill_strength,
+                                  const int spill_channel)
+{
+  if (use_spill_strength) {
+    float3 scale = spill_strength.xyz();
+    scale[spill_channel] *= -1.0f;
+    return scale;
+  }
+
+  float3 scale = float3(0.0f);
+  scale[spill_channel] = -1.0f;
+  return scale;
+}
+
+static float4 color_spill(const float4 color,
+                          const float factor,
+                          const int spill_channel,
+                          const CMPNodeColorSpillLimitAlgorithm limit_method,
+                          const int limit_channel,
+                          const float limit_scale,
+                          const bool use_spill_strength,
+                          const float4 spill_strength)
+{
+  const int2 limit_channels = compute_limit_channels(limit_method, spill_channel, limit_channel);
+  const float average_limit = (color[limit_channels.x] + color[limit_channels.y]) / 2.0f;
+  const float map = factor * color[spill_channel] - limit_scale * average_limit;
+  const float3 spill_scale = compute_spill_scale(
+      use_spill_strength, spill_strength, spill_channel);
+  return float4(map > 0.0f ? color.xyz() + spill_scale * map : color.xyz(), color.w);
+}
+
+using compositor::Color;
+
+static void node_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
+{
+  static auto function =
+      mf::build::SI8_SO<Color, float, MenuValue, MenuValue, MenuValue, float, bool, Color, Color>(
+          "Color Spill",
+          [=](const Color &color,
+              const float &factor,
+              const MenuValue spill_channel,
+              const MenuValue limit_method,
+              const MenuValue limit_channel,
+              const float &limit_scale,
+              const bool &use_spill_strength,
+              const Color &spill_strength) -> Color {
+            return Color(color_spill(float4(color),
+                                     factor,
+                                     spill_channel.value,
+                                     CMPNodeColorSpillLimitAlgorithm(limit_method.value),
+                                     limit_channel.value,
+                                     limit_scale,
+                                     use_spill_strength,
+                                     float4(spill_strength)));
+          },
+          mf::build::exec_presets::SomeSpanOrSingle<0>());
+  builder.set_matching_fn(function);
+}
+
+static void node_register()
+{
+  static bke::bNodeType ntype;
+
+  cmp_node_type_base(&ntype, "CompositorNodeColorSpill"_ustr, CMP_NODE_COLOR_SPILL);
+  ntype.ui_name = "Color Spill";
+  ntype.ui_description =
+      "Remove colors from a blue or green screen, by reducing one RGB channel compared to the "
+      "others";
+  ntype.enum_name_legacy = "COLOR_SPILL";
+  ntype.nclass = NODE_CLASS_MATTE;
+  ntype.declare = node_declare;
+  ntype.initfunc = node_init;
+  bke::node_type_storage(ntype,
+                         "NodeColorspill",
+                         node_free_standard_storage<NodeColorspill>,
+                         node_copy_standard_storage<NodeColorspill>);
+  ntype.gpu_fn = node_gpu_material;
+  ntype.build_multi_function = node_build_multi_function;
+  ntype.default_width = bke::NodeWidth::_160;
+
+  bke::node_register_type(ntype);
+}
+NOD_REGISTER_NODE(node_register)
 
 }  // namespace blender::nodes::node_composite_color_spill_cc
-
-void register_node_type_cmp_color_spill()
-{
-  namespace file_ns = blender::nodes::node_composite_color_spill_cc;
-
-  static bNodeType ntype;
-
-  cmp_node_type_base(&ntype, CMP_NODE_COLOR_SPILL, "Color Spill", NODE_CLASS_MATTE);
-  ntype.declare = file_ns::cmp_node_color_spill_declare;
-  ntype.draw_buttons = file_ns::node_composit_buts_color_spill;
-  ntype.initfunc = file_ns::node_composit_init_color_spill;
-  node_type_storage(
-      &ntype, "NodeColorspill", node_free_standard_storage, node_copy_standard_storage);
-  ntype.get_compositor_shader_node = file_ns::get_compositor_shader_node;
-
-  nodeRegisterType(&ntype);
-}

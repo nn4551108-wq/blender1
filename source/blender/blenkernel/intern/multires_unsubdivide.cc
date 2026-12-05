@@ -14,20 +14,25 @@
 #include "DNA_mesh_types.h"
 #include "DNA_meshdata_types.h"
 #include "DNA_modifier_types.h"
-#include "DNA_scene_types.h"
+#include "DNA_object_types.h"
 
-#include "BLI_gsqueue.h"
-#include "BLI_math_vector.h"
+#include "BLI_array_utils.hh"
+#include "BLI_gsqueue.hh"
+#include "BLI_math_vector_c.hh"
 
+#include "BKE_attribute.hh"
+#include "BKE_ccg.hh"
 #include "BKE_customdata.hh"
 #include "BKE_mesh.hh"
 #include "BKE_multires.hh"
-#include "BKE_subsurf.hh"
+#include "BKE_report.hh"
 
 #include "bmesh.hh"
 
 #include "multires_reshape.hh"
 #include "multires_unsubdivide.hh"
+
+namespace blender {
 
 /* This is done in the following steps:
  *
@@ -67,12 +72,13 @@ static bool is_vertex_in_id(BMVert *v, const int *elem_id, int elem)
 
 static bool is_vertex_pole_three(BMVert *v)
 {
-  return !BM_vert_is_boundary(v) && (BM_vert_edge_count(v) == 3);
+  return !BM_vert_is_boundary(v) && BM_vert_edge_count_is_equal(v, 3);
 }
 
 static bool is_vertex_pole(BMVert *v)
 {
-  return !BM_vert_is_boundary(v) && (BM_vert_edge_count(v) == 3 || BM_vert_edge_count(v) >= 5);
+  return !BM_vert_is_boundary(v) &&
+         (BM_vert_edge_count_is_equal(v, 3) || BM_vert_edge_count_is_over(v, 4));
 }
 
 /**
@@ -106,30 +112,20 @@ static BMVert *unsubdivide_find_any_pole(BMesh *bm, int *elem_id, int elem)
 static bool unsubdivide_is_all_quads(BMesh *bm)
 {
   BMIter iter;
-  BMIter iter_a;
   BMFace *f;
   BMVert *v;
-  int count = 0;
   if (bm->totface < 3) {
     return false;
   }
 
   BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
-    count = 0;
-    BM_ITER_ELEM (v, &iter_a, f, BM_VERTS_OF_FACE) {
-      count++;
-    }
-
-    if (count != 4) {
+    if (f->len != 4) {
       return false;
     }
   }
 
   BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
-    if (BM_vert_is_wire(v)) {
-      return false;
-    }
-    if (BM_vert_edge_count(v) == 0) {
+    if (BM_vert_is_wire(v) || (v->e == nullptr)) {
       return false;
     }
   }
@@ -156,7 +152,7 @@ static bool is_vertex_diagonal(BMVert *from_v, BMVert *to_v)
  */
 static void unsubdivide_face_center_vertex_tag(BMesh *bm, BMVert *initial_vertex)
 {
-  blender::BitVector<> visited_verts(bm->totvert);
+  BitVector<> visited_verts(bm->totvert);
   GSQueue *queue;
   queue = BLI_gsqueue_new(sizeof(BMVert *));
 
@@ -347,8 +343,7 @@ static bool unsubdivide_tag_disconnected_mesh_element(BMesh *bm, int *elem_id, i
  */
 static int unsubdivide_init_elem_ids(BMesh *bm, int *elem_id)
 {
-  bool *visited_verts = static_cast<bool *>(
-      MEM_calloc_arrayN(bm->totvert, sizeof(bool), "visited vertices"));
+  bool *visited_verts = MEM_new_array_zeroed<bool>(bm->totvert, "visited vertices");
   int current_id = 0;
   for (int i = 0; i < bm->totvert; i++) {
     if (!visited_verts[i]) {
@@ -379,7 +374,7 @@ static int unsubdivide_init_elem_ids(BMesh *bm, int *elem_id)
       BLI_gsqueue_free(queue);
     }
   }
-  MEM_freeN(visited_verts);
+  MEM_delete(visited_verts);
   return current_id;
 }
 
@@ -455,14 +450,15 @@ static bool multires_unsubdivide_single_level(BMesh *bm)
   BM_mesh_elem_table_ensure(bm, BM_VERT);
 
   /* Build disconnected elements IDs. Each disconnected mesh element is evaluated separately. */
-  int *elem_id = static_cast<int *>(MEM_calloc_arrayN(bm->totvert, sizeof(int), " ELEM ID"));
+  int *elem_id = MEM_new_array_zeroed<int>(bm->totvert, " ELEM ID");
   const int tot_ids = unsubdivide_init_elem_ids(bm, elem_id);
 
   bool valid_tag_found = true;
 
-  /* Reset the #BMesh flags as they are used to store data during the un-subdivide process. */
-  BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
-  BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
+  /* Reset the #BMesh flags as they are used to store data during the un-subdivide process.
+   * Un-hiding all faces is important so the entire mesh is handled, see: #126633. */
+  BM_mesh_elem_hflag_disable_all(
+      bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT | BM_ELEM_HIDDEN | BM_ELEM_TAG, false);
 
   /* For each disconnected mesh element ID, search if an un-subdivide solution is possible. The
    * whole un-subdivide process fails if a single disconnected mesh element fails. */
@@ -480,7 +476,7 @@ static bool multires_unsubdivide_single_level(BMesh *bm)
     unsubdivide_build_base_mesh_from_tags(bm);
   }
 
-  MEM_freeN(elem_id);
+  MEM_delete(elem_id);
   return valid_tag_found;
 }
 
@@ -506,12 +502,14 @@ static BMEdge *edge_step(BMVert *v, BMEdge *edge, BMVert **r_next_vertex)
 
 static BMFace *face_step(BMEdge *edge, BMFace *f)
 {
-  BMIter iter;
-  BMFace *face_iter;
+  BMLoop *l_a, *l_b;
+  if (BM_edge_loop_pair(edge, &l_a, &l_b)) {
+    if (f == l_a->f) {
+      return l_b->f;
+    }
 
-  BM_ITER_ELEM (face_iter, &iter, edge, BM_FACES_OF_EDGE) {
-    if (BM_face_share_edge_check(face_iter, f)) {
-      return face_iter;
+    if (f == l_b->f) {
+      return l_a->f;
     }
   }
   return f;
@@ -636,9 +634,9 @@ static void store_grid_data(MultiresUnsubdivideContext *context,
                             int grid_y)
 {
   Mesh *original_mesh = context->original_mesh;
-  const blender::OffsetIndices faces = original_mesh->faces();
-  const blender::Span<int> corner_verts = original_mesh->corner_verts();
-  const blender::IndexRange face = faces[BM_elem_index_get(f)];
+  const OffsetIndices faces = original_mesh->faces();
+  const Span<int> corner_verts = original_mesh->corner_verts();
+  const IndexRange face = faces[BM_elem_index_get(f)];
 
   const int corner_vertex_index = BM_elem_index_get(v);
 
@@ -654,11 +652,10 @@ static void store_grid_data(MultiresUnsubdivideContext *context,
   }
 
   /* Write the 4 grids of the current quad with the right orientation into the face_grid buffer. */
-  const int grid_size = BKE_ccg_gridsize(context->num_original_levels);
-  const int face_grid_size = BKE_ccg_gridsize(context->num_original_levels + 1);
+  const int grid_size = CCG_grid_size(context->num_original_levels);
+  const int face_grid_size = CCG_grid_size(context->num_original_levels + 1);
   const int face_grid_area = face_grid_size * face_grid_size;
-  float(*face_grid)[3] = static_cast<float(*)[3]>(
-      MEM_calloc_arrayN(face_grid_area, sizeof(float[3]), "face_grid"));
+  float (*face_grid)[3] = MEM_new_array_zeroed<float[3]>(face_grid_area, "face_grid");
 
   for (int i = 0; i < face.size(); i++) {
     const int loop_index = face[i];
@@ -677,7 +674,7 @@ static void store_grid_data(MultiresUnsubdivideContext *context,
    * being extracted. */
   write_face_grid_in_unsubdivide_grid(grid, face_grid, face_grid_size, grid_x, grid_y);
 
-  MEM_freeN(face_grid);
+  MEM_delete(face_grid);
 }
 
 /**
@@ -696,8 +693,13 @@ static void store_vertex_data(MultiresUnsubdivideGrid *grid, BMVert *v, int grid
 
 /**
  * Main function to extract data from the original bmesh and MDISPS as grids for the new base mesh.
+ *
+ * \return success, this code is expecting particular topology which we
+ * can rely when this is a direct reversal of the geometry created by a subdivision.
+ * However, we cannot guarantee the mesh wasn't modified,
+ * in this case defensive checks are needed #158032.
  */
-static void multires_unsubdivide_extract_single_grid_from_face_edge(
+static bool multires_unsubdivide_extract_single_grid_from_face_edge(
     MultiresUnsubdivideContext *context,
     BMFace *f1,
     BMEdge *e1,
@@ -708,11 +710,12 @@ static void multires_unsubdivide_extract_single_grid_from_face_edge(
   BMEdge *initial_edge_x;
   BMEdge *initial_edge_y;
 
-  const int grid_size = BKE_ccg_gridsize(context->num_new_levels);
-  const int unsubdiv_grid_size = grid->grid_size = BKE_ccg_gridsize(context->num_total_levels);
+  const int grid_size = CCG_grid_size(context->num_new_levels);
+  const int unsubdiv_grid_size = grid->grid_size = CCG_grid_size(context->num_total_levels);
+  BLI_assert(grid->grid_co == nullptr);
   grid->grid_size = unsubdiv_grid_size;
-  grid->grid_co = static_cast<float(*)[3]>(MEM_calloc_arrayN(
-      unsubdiv_grid_size * unsubdiv_grid_size, sizeof(float[3]), "grids coordinates"));
+  grid->grid_co = MEM_new_array_zeroed<float[3]>(
+      size_t(unsubdiv_grid_size) * size_t(unsubdiv_grid_size), "grids coordinates");
 
   /* Get the vertex on the corner of the grid. This vertex was tagged previously as it also exist
    * on the base mesh. */
@@ -734,9 +737,6 @@ static void multires_unsubdivide_extract_single_grid_from_face_edge(
     initial_edge_y = edge_temp;
   }
 
-  int grid_x = 0;
-  int grid_y = 0;
-
   BMVert *current_vertex_x = initial_vertex;
   BMEdge *edge_x = initial_edge_x;
 
@@ -747,38 +747,50 @@ static void multires_unsubdivide_extract_single_grid_from_face_edge(
   BMFace *current_face = f1;
   BMFace *grid_face = f1;
 
+  const bool has_original_grid_data = context->num_original_levels > 0;
+
+  /* NOTE(@ideasman42): early returning on first
+   * encountering null elements cause unexpected regressions.
+   * Instead of early exit, track if #store_vertex_data or #store_grid_data couldn't run,
+   * returning false if any failed. */
+  bool ok = true;
+
   /* If the data is going to be extracted from the already existing grids, there is no need to go
    * to the last vertex of the iteration as that coordinate is also included in the grids
    * corresponding to the loop of the face of the previous iteration. */
-  int grid_iteration_max_steps = grid_size;
-  if (context->num_original_levels > 0) {
-    grid_iteration_max_steps = grid_size - 1;
-  }
+  const int grid_iteration_max_steps = grid_size - (has_original_grid_data ? 1 : 0);
 
   /* Iterate over the mesh vertices in a grid pattern using the axis defined by the two initial
    * edges. */
-  while (grid_y < grid_iteration_max_steps) {
+  for (const int grid_y : IndexRange(grid_iteration_max_steps)) {
 
     grid_face = current_face;
 
-    while (grid_x < grid_iteration_max_steps) {
-      if (context->num_original_levels == 0) {
+    for (const int grid_x : IndexRange(grid_iteration_max_steps)) {
+      if (has_original_grid_data == false) {
         /* If there were no grids on the original mesh, extract the data directly from the
          * vertices. */
-        store_vertex_data(grid, current_vertex_x, grid_x, grid_y);
+        if (current_vertex_x) {
+          store_vertex_data(grid, current_vertex_x, grid_x, grid_y);
+        }
+        else {
+          ok = false;
+        }
         edge_x = edge_step(current_vertex_x, edge_x, &current_vertex_x);
       }
       else {
         /* If there were grids in the original mesh, extract the data from the grids and iterate
          * over the faces. */
-        store_grid_data(context, grid, current_vertex_x, grid_face, grid_x, grid_y);
+        if (current_vertex_x && grid_face) {
+          store_grid_data(context, grid, current_vertex_x, grid_face, grid_x, grid_y);
+        }
+        else {
+          ok = false;
+        }
         edge_x = edge_step(current_vertex_x, edge_x, &current_vertex_x);
-        grid_face = face_step(edge_x, grid_face);
+        grid_face = edge_x ? face_step(edge_x, grid_face) : nullptr;
       }
-
-      grid_x++;
     }
-    grid_x = 0;
 
     edge_y = edge_step(current_vertex_y, edge_y, &current_vertex_y);
     current_vertex_x = current_vertex_y;
@@ -787,23 +799,48 @@ static void multires_unsubdivide_extract_single_grid_from_face_edge(
      * may be two edges connected to current_vertex_x that belong to two different grids. */
     BMIter iter;
     BMEdge *ed;
-    BMFace *f;
+    edge_x = nullptr;
     BM_ITER_ELEM (ed, &iter, current_vertex_x, BM_EDGES_OF_VERT) {
       if (ed != prev_edge_y && BM_edge_in_face(ed, current_face)) {
         edge_x = ed;
         break;
       }
     }
-    BM_ITER_ELEM (f, &iter, edge_x, BM_FACES_OF_EDGE) {
-      if (f != current_face) {
-        current_face = f;
-        break;
-      }
-    }
+    /* May be null, check on next access (if this isn't the end of iteration). */
+    current_face = edge_x ? face_step(edge_x, current_face) : nullptr;
 
     prev_edge_y = edge_y;
-    grid_y++;
   }
+
+  return ok;
+}
+
+/**
+ * Step over edges until a tagged vertex is found, which is part of the base mesh.
+ *
+ * `visit_id` must be unique per walk so the `vert_visit` values don't need clearing.
+ *
+ * \return the tagged vertex, null when the walk can't reach one.
+ */
+static BMVert *unsubdivide_walk_to_tagged_vert(BMVert *v,
+                                               BMEdge *edge,
+                                               int *vert_visit,
+                                               const int visit_id)
+{
+  edge = edge_step(v, edge, &v);
+  while (!BM_elem_flag_test(v, BM_ELEM_TAG)) {
+    /* Prevent an eternal loop - typically caused by degenerate geometry.
+     * Every lookup uses a new ID, so we can detect if we met the vertex before.
+     * See #162395. */
+    const int v_index = BM_elem_index_get(v);
+    if (vert_visit[v_index] == visit_id) [[unlikely]] {
+      return nullptr;
+    }
+    vert_visit[v_index] = visit_id;
+
+    edge = edge_step(v, edge, &v);
+  }
+  return v;
 }
 
 /**
@@ -811,9 +848,13 @@ static void multires_unsubdivide_extract_single_grid_from_face_edge(
  * e1 is going to be extracted.
  *
  * These vertices should always have an corresponding existing vertex on the base mesh.
+ *
+ * \return success, false when the topology can't be walked, the corners are left unset.
  */
-static void multires_unsubdivide_get_grid_corners_on_base_mesh(BMFace *f1,
+static bool multires_unsubdivide_get_grid_corners_on_base_mesh(BMFace *f1,
                                                                BMEdge *e1,
+                                                               int *vert_visit,
+                                                               int *visit_id,
                                                                BMVert **r_corner_x,
                                                                BMVert **r_corner_y)
 {
@@ -839,19 +880,23 @@ static void multires_unsubdivide_get_grid_corners_on_base_mesh(BMFace *f1,
   BMEdge *edge_y = initial_edge_y;
 
   /* Do an edge step until it finds a tagged vertex, which is part of the base mesh. */
-  /* x axis */
-  edge_x = edge_step(current_vertex_x, edge_x, &current_vertex_x);
-  while (!BM_elem_flag_test(current_vertex_x, BM_ELEM_TAG)) {
-    edge_x = edge_step(current_vertex_x, edge_x, &current_vertex_x);
-  }
-  (*r_corner_x) = current_vertex_x;
 
-  /* Same for y axis */
-  edge_y = edge_step(current_vertex_y, edge_y, &current_vertex_y);
-  while (!BM_elem_flag_test(current_vertex_y, BM_ELEM_TAG)) {
-    edge_y = edge_step(current_vertex_y, edge_y, &current_vertex_y);
+  /* X axis. */
+  BMVert *corner_x = unsubdivide_walk_to_tagged_vert(
+      current_vertex_x, edge_x, vert_visit, ++(*visit_id));
+  if (corner_x == nullptr) [[unlikely]] {
+    return false;
   }
-  (*r_corner_y) = current_vertex_y;
+  /* Y axis. */
+  BMVert *corner_y = unsubdivide_walk_to_tagged_vert(
+      current_vertex_y, edge_y, vert_visit, ++(*visit_id));
+  if (corner_y == nullptr) [[unlikely]] {
+    return false;
+  }
+
+  *r_corner_x = corner_x;
+  *r_corner_y = corner_y;
+  return true;
 }
 
 static BMesh *get_bmesh_from_mesh(Mesh *mesh)
@@ -876,17 +921,9 @@ static const char vname[] = "v_remap_index";
 
 static void multires_unsubdivide_free_original_datalayers(Mesh *mesh)
 {
-  const int l_layer_index = CustomData_get_named_layer_index(
-      &mesh->corner_data, CD_PROP_INT32, lname);
-  if (l_layer_index != -1) {
-    CustomData_free_layer(&mesh->corner_data, CD_PROP_INT32, mesh->corners_num, l_layer_index);
-  }
-
-  const int v_layer_index = CustomData_get_named_layer_index(
-      &mesh->vert_data, CD_PROP_INT32, vname);
-  if (v_layer_index != -1) {
-    CustomData_free_layer(&mesh->vert_data, CD_PROP_INT32, mesh->verts_num, v_layer_index);
-  }
+  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  attributes.remove(lname);
+  attributes.remove(vname);
 }
 
 /**
@@ -896,19 +933,20 @@ static void multires_unsubdivide_free_original_datalayers(Mesh *mesh)
 static void multires_unsubdivide_add_original_index_datalayers(Mesh *mesh)
 {
   multires_unsubdivide_free_original_datalayers(mesh);
+  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
 
-  int *l_index = static_cast<int *>(CustomData_add_layer_named(
-      &mesh->corner_data, CD_PROP_INT32, CD_SET_DEFAULT, mesh->corners_num, lname));
-
-  int *v_index = static_cast<int *>(CustomData_add_layer_named(
-      &mesh->vert_data, CD_PROP_INT32, CD_SET_DEFAULT, mesh->verts_num, vname));
-
-  /* Initialize these data-layer with the indices in the current mesh. */
-  for (int i = 0; i < mesh->corners_num; i++) {
-    l_index[i] = i;
+  if (bke::SpanAttributeWriter l_index = attributes.lookup_or_add_for_write_only_span<int>(
+          lname, bke::AttrDomain::Corner))
+  {
+    array_utils::fill_index_range<int>(l_index.span);
+    l_index.finish();
   }
-  for (int i = 0; i < mesh->verts_num; i++) {
-    v_index[i] = i;
+
+  if (bke::SpanAttributeWriter v_index = attributes.lookup_or_add_for_write_only_span<int>(
+          vname, bke::AttrDomain::Point))
+  {
+    array_utils::fill_index_range<int>(v_index.span);
+    v_index.finish();
   }
 }
 
@@ -922,19 +960,17 @@ static void multires_unsubdivide_prepare_original_bmesh_for_extract(
   BMesh *bm_original_mesh = context->bm_original_mesh = get_bmesh_from_mesh(original_mesh);
 
   /* Initialize the elem tables. */
-  BM_mesh_elem_table_ensure(bm_original_mesh, BM_EDGE);
-  BM_mesh_elem_table_ensure(bm_original_mesh, BM_FACE);
-  BM_mesh_elem_table_ensure(bm_original_mesh, BM_VERT);
+  BM_mesh_elem_table_ensure(bm_original_mesh, BM_VERT | BM_EDGE | BM_FACE);
 
   /* Disable all flags. */
-  BM_mesh_elem_hflag_disable_all(
-      bm_original_mesh, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
-  BM_mesh_elem_hflag_disable_all(
-      bm_original_mesh, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
+  BM_mesh_elem_hflag_disable_all(bm_original_mesh,
+                                 BM_VERT | BM_EDGE | BM_FACE,
+                                 BM_ELEM_SELECT | BM_ELEM_HIDDEN | BM_ELEM_TAG,
+                                 false);
 
   /* Get the mapping data-layer. */
-  context->base_to_orig_vmap = static_cast<const int *>(
-      CustomData_get_layer_named(&base_mesh->vert_data, CD_PROP_INT32, vname));
+  bke::AttributeAccessor attributes = base_mesh->attributes();
+  context->base_to_orig_vmap = *attributes.lookup<int>(vname);
 
   /* Tag the base mesh vertices in the original mesh. */
   for (int i = 0; i < base_mesh->verts_num; i++) {
@@ -950,13 +986,13 @@ static void multires_unsubdivide_prepare_original_bmesh_for_extract(
  * Checks the orientation of the loops to flip the x and y axis when extracting the grid if
  * necessary.
  */
-static bool multires_unsubdivide_flip_grid_x_axis(const blender::OffsetIndices<int> faces,
-                                                  const blender::Span<int> corner_verts,
+static bool multires_unsubdivide_flip_grid_x_axis(const OffsetIndices<int> faces,
+                                                  const Span<int> corner_verts,
                                                   int face_index,
                                                   int loop,
                                                   int v_x)
 {
-  const blender::IndexRange face = faces[face_index];
+  const IndexRange face = faces[face_index];
 
   const int v_first = corner_verts[face.start()];
   if ((loop == (face.start() + (face.size() - 1))) && v_first == v_x) {
@@ -974,7 +1010,8 @@ static bool multires_unsubdivide_flip_grid_x_axis(const blender::OffsetIndices<i
   return false;
 }
 
-static void multires_unsubdivide_extract_grids(MultiresUnsubdivideContext *context)
+static void multires_unsubdivide_extract_grids(MultiresUnsubdivideContext *context,
+                                               MultiresUnsubdivideInfo &info)
 {
   Mesh *original_mesh = context->original_mesh;
   Mesh *base_mesh = context->base_mesh;
@@ -982,25 +1019,28 @@ static void multires_unsubdivide_extract_grids(MultiresUnsubdivideContext *conte
   BMesh *bm_original_mesh = context->bm_original_mesh;
 
   context->num_grids = base_mesh->corners_num;
-  context->base_mesh_grids = static_cast<MultiresUnsubdivideGrid *>(
-      MEM_calloc_arrayN(base_mesh->corners_num, sizeof(MultiresUnsubdivideGrid), "grids"));
+  context->base_mesh_grids = MEM_new_array_zeroed<MultiresUnsubdivideGrid>(
+      size_t(base_mesh->corners_num), "grids");
 
   /* Based on the existing indices in the data-layers, generate two vertex indices maps. */
   /* From vertex index in original to vertex index in base and from vertex index in base to vertex
    * index in original. */
-  int *orig_to_base_vmap = static_cast<int *>(
-      MEM_calloc_arrayN(bm_original_mesh->totvert, sizeof(int), "orig vmap"));
-  int *base_to_orig_vmap = static_cast<int *>(
-      MEM_calloc_arrayN(base_mesh->verts_num, sizeof(int), "base vmap"));
+  int *orig_to_base_vmap = MEM_new_array_zeroed<int>(bm_original_mesh->totvert, "orig vmap");
+  /* Per vertex ID's for detecting a walk which loops back on itself, ID's start at 1. */
+  int *vert_visit = MEM_new_array_zeroed<int>(bm_original_mesh->totvert, "vert visit");
+  int visit_id = 0;
+  /* The walk stamps `vert_visit` by vertex index. */
+  BLI_assert((bm_original_mesh->elem_index_dirty & BM_VERT) == 0);
+  int *base_to_orig_vmap = MEM_new_array_zeroed<int>(base_mesh->verts_num, "base vmap");
 
-  context->base_to_orig_vmap = static_cast<const int *>(
-      CustomData_get_layer_named(&base_mesh->vert_data, CD_PROP_INT32, vname));
+  const bke::AttributeAccessor attributes = base_mesh->attributes();
+  context->base_to_orig_vmap = *attributes.lookup<int>(vname);
   for (int i = 0; i < base_mesh->verts_num; i++) {
     base_to_orig_vmap[i] = context->base_to_orig_vmap[i];
   }
 
   /* If an index in original does not exist in base (it was dissolved when creating the new base
-   * mesh, return -1. */
+   * mesh), return -1. */
   for (int i = 0; i < original_mesh->verts_num; i++) {
     orig_to_base_vmap[i] = -1;
   }
@@ -1019,15 +1059,14 @@ static void multires_unsubdivide_extract_grids(MultiresUnsubdivideContext *conte
   BMVert *v;
   BMLoop *l, *lb;
 
-  BM_mesh_elem_table_ensure(bm_base_mesh, BM_VERT);
-  BM_mesh_elem_table_ensure(bm_base_mesh, BM_FACE);
+  BM_mesh_elem_table_ensure(bm_base_mesh, BM_VERT | BM_FACE);
 
   /* Get the data-layer that contains the loops indices. */
   const int base_l_offset = CustomData_get_offset_named(
       &bm_base_mesh->ldata, CD_PROP_INT32, lname);
 
-  const blender::OffsetIndices faces = base_mesh->faces();
-  const blender::Span<int> corner_verts = base_mesh->corner_verts();
+  const OffsetIndices faces = base_mesh->faces();
+  const Span<int> corner_verts = base_mesh->corner_verts();
 
   /* Main loop for extracting the grids. Iterates over the base mesh vertices. */
   BM_ITER_MESH (v, &iter, bm_base_mesh, BM_VERTS_OF_MESH) {
@@ -1042,11 +1081,19 @@ static void multires_unsubdivide_extract_grids(MultiresUnsubdivideContext *conte
       /* For each loop, get the two vertices that should map to the l+1 and l-1 vertices in the
        * base mesh of the face of grid that is going to be extracted. */
       BMVert *corner_x, *corner_y;
-      multires_unsubdivide_get_grid_corners_on_base_mesh(l->f, l->e, &corner_x, &corner_y);
+      if (!multires_unsubdivide_get_grid_corners_on_base_mesh(
+              l->f, l->e, vert_visit, &visit_id, &corner_x, &corner_y))
+      {
+        info.unsupported_grid_count += 1;
+        continue;
+      }
 
       /* Map the two obtained vertices to the base mesh. */
       const int corner_x_index = orig_to_base_vmap[BM_elem_index_get(corner_x)];
       const int corner_y_index = orig_to_base_vmap[BM_elem_index_get(corner_y)];
+      if (corner_x_index < 0 || corner_y_index < 0) {
+        continue;
+      }
 
       /* Iterate over the loops of the same vertex in the base mesh. With the previously obtained
        * vertices and the current vertex it is possible to get the index of the loop in the base
@@ -1069,9 +1116,25 @@ static void multires_unsubdivide_extract_grids(MultiresUnsubdivideContext *conte
               faces, corner_verts, base_mesh_face_index, base_mesh_loop_index, corner_x_index);
 
           /* Extract the grid for that loop. */
-          context->base_mesh_grids[base_mesh_loop_index].grid_index = base_mesh_loop_index;
-          multires_unsubdivide_extract_single_grid_from_face_edge(
-              context, l->f, l->e, !flip_grid, &context->base_mesh_grids[base_mesh_loop_index]);
+          MultiresUnsubdivideGrid *grid = &context->base_mesh_grids[base_mesh_loop_index];
+          if (grid->grid_co != nullptr) [[unlikely]] {
+            /* It's possible this grid has already been initialized which occurs when quads
+             * share two edge, while not so common it happens with "Suzanne's" nose,
+             * see: #126633 & run un-subdivide.
+             *
+             * Continue here instead of breaking as logically: quads sharing 2 edges
+             * will share 3 vertices and those 3 vertices may be attached to any number of quads.
+             * So in this case, continue scanning instead of breaking out of the loop
+             * because the `lb` to extract a grid from has not yet been encountered. */
+            continue;
+          }
+
+          grid->grid_index = base_mesh_loop_index;
+          if (!multires_unsubdivide_extract_single_grid_from_face_edge(
+                  context, l->f, l->e, !flip_grid, grid))
+          {
+            info.unsupported_grid_count += 1;
+          }
 
           break;
         }
@@ -1079,8 +1142,9 @@ static void multires_unsubdivide_extract_grids(MultiresUnsubdivideContext *conte
     }
   }
 
-  MEM_freeN(orig_to_base_vmap);
-  MEM_freeN(base_to_orig_vmap);
+  MEM_delete(vert_visit);
+  MEM_delete(orig_to_base_vmap);
+  MEM_delete(base_to_orig_vmap);
 
   BM_mesh_free(bm_base_mesh);
   multires_unsubdivide_free_original_datalayers(base_mesh);
@@ -1103,7 +1167,8 @@ void multires_unsubdivide_context_init(MultiresUnsubdivideContext *context,
   context->num_original_levels = mmd->totlvl;
 }
 
-bool multires_unsubdivide_to_basemesh(MultiresUnsubdivideContext *context)
+bool multires_unsubdivide_to_basemesh(MultiresUnsubdivideContext *context,
+                                      MultiresUnsubdivideInfo &info)
 {
   Mesh *original_mesh = context->original_mesh;
 
@@ -1129,8 +1194,14 @@ bool multires_unsubdivide_to_basemesh(MultiresUnsubdivideContext *context)
   /* Calculate the final levels for the new grids over base mesh. */
   context->num_total_levels = context->num_new_levels + context->num_original_levels;
 
-  /* Store the new base-mesh as a mesh in context, free bmesh. */
-  context->base_mesh = BKE_mesh_new_nomain(0, 0, 0, 0);
+  /* Store the new base-mesh as a mesh in context, free bmesh.
+   * NOTE(@ideasman42): passing the original mesh in the template is important so mesh settings &
+   * vertex groups are kept, see: #93911. */
+  context->base_mesh = BKE_mesh_new_nomain_from_template(original_mesh, 0, 0, 0, 0);
+
+  /* De-select all.
+   * The user-selection has been overwritten and this selection has not been flushed. */
+  BM_mesh_elem_hflag_disable_all(bm_base_mesh, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
 
   BMeshToMeshParams bm_to_me_params{};
   bm_to_me_params.calc_object_remap = true;
@@ -1140,7 +1211,7 @@ bool multires_unsubdivide_to_basemesh(MultiresUnsubdivideContext *context)
   /* Initialize bmesh and maps for the original mesh and extract the grids. */
 
   multires_unsubdivide_prepare_original_bmesh_for_extract(context);
-  multires_unsubdivide_extract_grids(context);
+  multires_unsubdivide_extract_grids(context, info);
 
   return true;
 }
@@ -1150,10 +1221,10 @@ void multires_unsubdivide_context_free(MultiresUnsubdivideContext *context)
   multires_unsubdivide_private_extract_data_free(context);
   for (int i = 0; i < context->num_grids; i++) {
     if (context->base_mesh_grids[i].grid_size > 0) {
-      MEM_SAFE_FREE(context->base_mesh_grids[i].grid_co);
+      MEM_SAFE_DELETE(context->base_mesh_grids[i].grid_co);
     }
   }
-  MEM_SAFE_FREE(context->base_mesh_grids);
+  MEM_SAFE_DELETE(context->base_mesh_grids);
 }
 
 /**
@@ -1165,23 +1236,22 @@ static void multires_create_grids_in_unsubdivided_base_mesh(MultiresUnsubdivideC
 {
   /* Free the current MDISPS and create a new ones. */
   if (CustomData_has_layer(&base_mesh->corner_data, CD_MDISPS)) {
-    CustomData_free_layers(&base_mesh->corner_data, CD_MDISPS, base_mesh->corners_num);
+    CustomData_free_layers(&base_mesh->corner_data, CD_MDISPS);
   }
   MDisps *mdisps = static_cast<MDisps *>(CustomData_add_layer(
       &base_mesh->corner_data, CD_MDISPS, CD_SET_DEFAULT, base_mesh->corners_num));
 
-  const int totdisp = pow_i(BKE_ccg_gridsize(context->num_total_levels), 2);
+  const int totdisp = pow_i(CCG_grid_size(context->num_total_levels), 2);
   const int totloop = base_mesh->corners_num;
 
   BLI_assert(base_mesh->corners_num == context->num_grids);
 
   /* Allocate the MDISPS grids and copy the extracted data from context. */
   for (int i = 0; i < totloop; i++) {
-    float(*disps)[3] = static_cast<float(*)[3]>(
-        MEM_calloc_arrayN(totdisp, sizeof(float[3]), __func__));
+    float (*disps)[3] = MEM_new_array_zeroed<float[3]>(totdisp, __func__);
 
     if (mdisps[i].disps) {
-      MEM_freeN(mdisps[i].disps);
+      MEM_delete(mdisps[i].disps);
     }
 
     for (int j = 0; j < totdisp; j++) {
@@ -1192,7 +1262,6 @@ static void multires_create_grids_in_unsubdivided_base_mesh(MultiresUnsubdivideC
 
     mdisps[i].disps = disps;
     mdisps[i].totdisp = totdisp;
-    mdisps[i].level = context->num_total_levels;
   }
 }
 
@@ -1200,9 +1269,10 @@ int multiresModifier_rebuild_subdiv(Depsgraph *depsgraph,
                                     Object *object,
                                     MultiresModifierData *mmd,
                                     int rebuild_limit,
-                                    bool switch_view_to_lower_level)
+                                    bool switch_view_to_lower_level,
+                                    MultiresUnsubdivideInfo &info)
 {
-  Mesh *mesh = static_cast<Mesh *>(object->data);
+  Mesh *mesh = id_cast<Mesh *>(object->data);
 
   multires_force_sculpt_rebuild(object);
 
@@ -1226,7 +1296,7 @@ int multiresModifier_rebuild_subdiv(Depsgraph *depsgraph,
   unsubdiv_context.max_new_levels = rebuild_limit;
 
   /* Un-subdivide and create the data for the new grids. */
-  if (multires_unsubdivide_to_basemesh(&unsubdiv_context) == 0) {
+  if (multires_unsubdivide_to_basemesh(&unsubdiv_context, info) == 0) {
     /* If there was no possible to rebuild any level, free the data and return. */
     if (mmd->totlvl != 0) {
       multires_reshape_object_grids_to_tangent_displacement(&reshape_context);
@@ -1242,7 +1312,7 @@ int multiresModifier_rebuild_subdiv(Depsgraph *depsgraph,
   }
 
   /* Copy the new base mesh to the original mesh. */
-  Mesh *base_mesh = static_cast<Mesh *>(object->data);
+  Mesh *base_mesh = id_cast<Mesh *>(object->data);
   BKE_mesh_nomain_to_mesh(unsubdiv_context.base_mesh, base_mesh, object);
   multires_create_grids_in_unsubdivided_base_mesh(&unsubdiv_context, base_mesh);
 
@@ -1275,3 +1345,17 @@ int multiresModifier_rebuild_subdiv(Depsgraph *depsgraph,
 
   return rebuild_subdvis;
 }
+
+void multiresModifier_unsubdivide_report_if_needed(const MultiresUnsubdivideInfo &info,
+                                                   ReportList *reports)
+{
+  if (info.unsupported_grid_count != 0) {
+    BKE_reportf(reports,
+                RPT_WARNING,
+                "%d grid(s) with unexpected topology found, "
+                "multi-res data will be incomplete",
+                info.unsupported_grid_count);
+  }
+}
+
+}  // namespace blender

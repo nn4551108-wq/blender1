@@ -10,23 +10,24 @@
  * Unlike regular versioning this makes changes that ensure the startup file
  * has brushes and other presets setup to take advantage of newer features.
  *
- * To update preference defaults see `userdef_default.c`.
+ * To update preference defaults see `versioning_userdef.cc`.
  */
 
 #define DNA_DEPRECATED_ALLOW
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_listbase.h"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_mempool.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "DNA_camera_types.h"
 #include "DNA_curveprofile_types.h"
-#include "DNA_defaults.h"
 #include "DNA_gpencil_legacy_types.h"
 #include "DNA_light_types.h"
 #include "DNA_mask_types.h"
@@ -35,10 +36,11 @@
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 #include "DNA_screen_types.h"
+#include "DNA_sequence_types.h"
 #include "DNA_space_types.h"
-#include "DNA_userdef_types.h"
 #include "DNA_windowmanager_types.h"
 #include "DNA_workspace_types.h"
+#include "DNA_world_types.h"
 
 #include "BKE_appdir.hh"
 #include "BKE_attribute.hh"
@@ -46,19 +48,21 @@
 #include "BKE_colortools.hh"
 #include "BKE_curveprofile.h"
 #include "BKE_customdata.hh"
-#include "BKE_gpencil_legacy.h"
+#include "BKE_grease_pencil.hh"
 #include "BKE_idprop.hh"
 #include "BKE_layer.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_main.hh"
 #include "BKE_main_namemap.hh"
-#include "BKE_material.h"
+#include "BKE_material.hh"
 #include "BKE_mesh.hh"
+#include "BKE_node_legacy_types.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_node_tree_update.hh"
 #include "BKE_paint.hh"
+#include "BKE_paint_types.hh"
 #include "BKE_screen.hh"
-#include "BKE_workspace.h"
+#include "BKE_workspace.hh"
 
 #include "BLO_readfile.hh"
 
@@ -66,15 +70,20 @@
 
 #include "versioning_common.hh"
 
+namespace blender {
+
 /* Make preferences read-only, use `versioning_userdef.cc`. */
 #define U (*((const UserDef *)&U))
 
 static bool blo_is_builtin_template(const char *app_template)
 {
   /* For all builtin templates shipped with Blender. */
-  return (
-      !app_template ||
-      STR_ELEM(app_template, N_("2D_Animation"), N_("Sculpting"), N_("VFX"), N_("Video_Editing")));
+  return (!app_template || STR_ELEM(app_template,
+                                    N_("2D_Animation"),
+                                    N_("Storyboarding"),
+                                    N_("Sculpting"),
+                                    N_("VFX"),
+                                    N_("Video_Editing")));
 }
 
 static void blo_update_defaults_screen(bScreen *screen,
@@ -82,19 +91,19 @@ static void blo_update_defaults_screen(bScreen *screen,
                                        const char *workspace_name)
 {
   /* For all app templates. */
-  LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-    LISTBASE_FOREACH (ARegion *, region, &area->regionbase) {
+  for (ScrArea &area : screen->areabase) {
+    for (ARegion &region : area.regionbase) {
       /* Some toolbars have been saved as initialized,
        * we don't want them to have odd zoom-level or scrolling set, see: #47047 */
-      if (ELEM(region->regiontype, RGN_TYPE_UI, RGN_TYPE_TOOLS, RGN_TYPE_TOOL_PROPS)) {
-        region->v2d.flag &= ~V2D_IS_INIT;
+      if (ELEM(region.regiontype, RGN_TYPE_UI, RGN_TYPE_TOOLS, RGN_TYPE_TOOL_PROPS)) {
+        region.v2d.flag &= ~V2D_IS_INIT;
       }
     }
 
     /* Set default folder. */
-    LISTBASE_FOREACH (SpaceLink *, sl, &area->spacedata) {
-      if (sl->spacetype == SPACE_FILE) {
-        SpaceFile *sfile = (SpaceFile *)sl;
+    for (SpaceLink &sl : area.spacedata) {
+      if (sl.spacetype == SPACE_FILE) {
+        SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&sl);
         if (sfile->params) {
           const char *dir_default = BKE_appdir_folder_default();
           if (dir_default) {
@@ -111,80 +120,106 @@ static void blo_update_defaults_screen(bScreen *screen,
     return;
   }
 
-  LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-    LISTBASE_FOREACH (ARegion *, region, &area->regionbase) {
+  for (ScrArea &area : screen->areabase) {
+    for (ARegion &region : area.regionbase) {
       /* Remove all stored panels, we want to use defaults
        * (order, open/closed) as defined by UI code here! */
-      BKE_area_region_panels_free(&region->panels);
-      BLI_freelistN(&region->panels_category_active);
+      BKE_area_region_panels_free(&region.panels);
+      region.panels_category_active.free_no_destruct();
 
       /* Reset size so it uses consistent defaults from the region types. */
-      region->sizex = 0;
-      region->sizey = 0;
+      region.sizex = 0;
+      region.sizey = 0;
     }
 
-    if (area->spacetype == SPACE_IMAGE) {
+    if (area.spacetype == SPACE_IMAGE) {
       if (STREQ(workspace_name, "UV Editing")) {
-        SpaceImage *sima = static_cast<SpaceImage *>(area->spacedata.first);
+        SpaceImage *sima = area.spacedata.first_as<SpaceImage>();
         if (sima->mode == SI_MODE_VIEW) {
           sima->mode = SI_MODE_UV;
         }
+        sima->uv_face_opacity = 1.0f;
+        sima->uv_edge_opacity = 1.0f;
+      }
+      else if (STR_ELEM(workspace_name, "Texture Paint", "Shading")) {
+        SpaceImage *sima = area.spacedata.first_as<SpaceImage>();
+        /* Face opacity is set to 0 to not interfere with visualization while painting */
+        sima->uv_face_opacity = 0.0f;
+        sima->uv_edge_opacity = 1.0f;
+      }
+      else if (BLI_str_startswith(workspace_name, "Compositing")) {
+        SpaceImage *sima = area.spacedata.first_as<SpaceImage>();
+        sima->overlay.flag &= ~SI_OVERLAY_DRAW_TEXT_INFO;
       }
     }
-    else if (area->spacetype == SPACE_ACTION) {
+    else if (area.spacetype == SPACE_ACTION) {
       /* Show markers region, hide channels and collapse summary in timelines. */
-      SpaceAction *saction = static_cast<SpaceAction *>(area->spacedata.first);
+      SpaceAction *saction = area.spacedata.first_as<SpaceAction>();
       saction->flag |= SACTION_SHOW_MARKERS;
       if (saction->mode == SACTCONT_TIMELINE) {
         saction->ads.flag |= ADS_FLAG_SUMMARY_COLLAPSED;
 
-        LISTBASE_FOREACH (ARegion *, region, &area->regionbase) {
-          if (region->regiontype == RGN_TYPE_CHANNELS) {
-            region->flag |= RGN_FLAG_HIDDEN;
+        for (ARegion &region : area.regionbase) {
+          if (region.regiontype == RGN_TYPE_CHANNELS) {
+            region.flag |= RGN_FLAG_HIDDEN;
           }
         }
       }
       else {
         /* Open properties panel by default. */
-        LISTBASE_FOREACH (ARegion *, region, &area->regionbase) {
-          if (region->regiontype == RGN_TYPE_UI) {
-            region->flag &= ~RGN_FLAG_HIDDEN;
+        for (ARegion &region : area.regionbase) {
+          if (region.regiontype == RGN_TYPE_UI) {
+            region.flag &= ~RGN_FLAG_HIDDEN;
           }
         }
       }
+
+      /* Reveal the footer by default. */
+      for (ARegion &region : area.regionbase) {
+        if (region.regiontype == RGN_TYPE_FOOTER) {
+          region.flag &= ~RGN_FLAG_HIDDEN;
+        }
+      }
     }
-    else if (area->spacetype == SPACE_GRAPH) {
-      SpaceGraph *sipo = static_cast<SpaceGraph *>(area->spacedata.first);
+    else if (area.spacetype == SPACE_GRAPH) {
+      SpaceGraph *sipo = area.spacedata.first_as<SpaceGraph>();
       sipo->flag |= SIPO_SHOW_MARKERS;
     }
-    else if (area->spacetype == SPACE_NLA) {
-      SpaceNla *snla = static_cast<SpaceNla *>(area->spacedata.first);
+    else if (area.spacetype == SPACE_NLA) {
+      SpaceNla *snla = area.spacedata.first_as<SpaceNla>();
       snla->flag |= SNLA_SHOW_MARKERS;
     }
-    else if (area->spacetype == SPACE_SEQ) {
-      SpaceSeq *seq = static_cast<SpaceSeq *>(area->spacedata.first);
+    else if (area.spacetype == SPACE_SEQ) {
+      SpaceSeq *seq = area.spacedata.first_as<SpaceSeq>();
       seq->flag |= SEQ_SHOW_MARKERS | SEQ_ZOOM_TO_FIT | SEQ_USE_PROXIES | SEQ_SHOW_OVERLAY;
       seq->render_size = SEQ_RENDER_SIZE_PROXY_100;
       seq->timeline_overlay.flag |= SEQ_TIMELINE_SHOW_STRIP_SOURCE | SEQ_TIMELINE_SHOW_STRIP_NAME |
                                     SEQ_TIMELINE_SHOW_STRIP_DURATION | SEQ_TIMELINE_SHOW_GRID |
                                     SEQ_TIMELINE_SHOW_STRIP_COLOR_TAG |
-                                    SEQ_TIMELINE_SHOW_STRIP_RETIMING | SEQ_TIMELINE_ALL_WAVEFORMS;
+                                    SEQ_TIMELINE_SHOW_STRIP_RETIMING |
+                                    SEQ_TIMELINE_WAVEFORMS_HALF | SEQ_TIMELINE_SHOW_THUMBNAILS |
+                                    SEQ_TIMELINE_STRIP_END_THUMBNAILS;
       seq->preview_overlay.flag |= SEQ_PREVIEW_SHOW_OUTLINE_SELECTED;
+      seq->cache_overlay.flag = SEQ_CACHE_SHOW | SEQ_CACHE_SHOW_FINAL_OUT;
+      seq->draw_flag |= SEQ_DRAW_EDIT_POINT_PREVIEW;
     }
-    else if (area->spacetype == SPACE_TEXT) {
+    else if (area.spacetype == SPACE_TEXT) {
       /* Show syntax and line numbers in Script workspace text editor. */
-      SpaceText *stext = static_cast<SpaceText *>(area->spacedata.first);
+      SpaceText *stext = area.spacedata.first_as<SpaceText>();
       stext->showsyntax = true;
       stext->showlinenrs = true;
+      stext->flags |= ST_FIND_WRAP;
     }
-    else if (area->spacetype == SPACE_VIEW3D) {
-      View3D *v3d = static_cast<View3D *>(area->spacedata.first);
+    else if (area.spacetype == SPACE_VIEW3D) {
+      View3D *v3d = area.spacedata.first_as<View3D>();
       /* Screen space cavity by default for faster performance. */
       v3d->shading.cavity_type = V3D_SHADING_CAVITY_CURVATURE;
       v3d->shading.flag |= V3D_SHADING_SPECULAR_HIGHLIGHT;
       v3d->overlay.texture_paint_mode_opacity = 1.0f;
       v3d->overlay.weight_paint_mode_opacity = 1.0f;
       v3d->overlay.vertex_paint_mode_opacity = 1.0f;
+      /* Update default Z bias for retopology overlay. */
+      v3d->overlay.retopology_offset = 0.01f;
       /* Clear this deprecated bit for later reuse. */
       v3d->overlay.edit_flag &= ~V3D_OVERLAY_EDIT_EDGES_DEPRECATED;
       /* grease pencil settings */
@@ -200,6 +235,10 @@ static void blo_update_defaults_screen(bScreen *screen,
       /* Disable Curve Normals. */
       v3d->overlay.edit_flag &= ~V3D_OVERLAY_EDIT_CU_NORMALS;
       v3d->overlay.normals_constant_screen_size = 7.0f;
+      /* Always enable Grease Pencil vertex color overlay by default. */
+      v3d->overlay.gpencil_vertex_paint_opacity = 1.0f;
+      /* Always use theme color for wireframe by default. */
+      v3d->shading.wire_color_type = V3D_SHADING_SINGLE_COLOR;
 
       /* Level out the 3D Viewport camera rotation, see: #113751. */
       constexpr float viewports_to_level[][4] = {
@@ -221,9 +260,9 @@ static void blo_update_defaults_screen(bScreen *screen,
       constexpr float unified_viewquat[4] = {
           0x1.6cbc88p-1, -0x1.c3a5c8p-2, -0x1.26413ep-2, -0x1.db430ap-2};
 
-      LISTBASE_FOREACH (ARegion *, region, &area->regionbase) {
-        if (region->regiontype == RGN_TYPE_WINDOW) {
-          RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+      for (ARegion &region : area.regionbase) {
+        if (region.regiontype == RGN_TYPE_WINDOW) {
+          RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
 
           for (int i = 0; i < ARRAY_SIZE(viewports_to_clear_ofs); i++) {
             if (equals_v4v4(rv3d->viewquat, viewports_to_clear_ofs[i])) {
@@ -239,8 +278,8 @@ static void blo_update_defaults_screen(bScreen *screen,
         }
       }
     }
-    else if (area->spacetype == SPACE_CLIP) {
-      SpaceClip *sclip = static_cast<SpaceClip *>(area->spacedata.first);
+    else if (area.spacetype == SPACE_CLIP) {
+      SpaceClip *sclip = area.spacedata.first_as<SpaceClip>();
       sclip->around = V3D_AROUND_CENTER_MEDIAN;
       sclip->mask_info.blend_factor = 0.7f;
       sclip->mask_info.draw_flag = MASK_DRAWFLAG_SPLINE;
@@ -248,22 +287,21 @@ static void blo_update_defaults_screen(bScreen *screen,
   }
 
   /* Show tool-header by default (for most cases at least, hide for others). */
-  const bool hide_image_tool_header = STREQ(workspace_name, "Rendering");
-  LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-    LISTBASE_FOREACH (SpaceLink *, sl, &area->spacedata) {
-      ListBase *regionbase = (sl == static_cast<SpaceLink *>(area->spacedata.first)) ?
-                                 &area->regionbase :
-                                 &sl->regionbase;
+  const bool hide_image_tool_header = STR_ELEM(workspace_name, "Rendering", "Compositing");
+  for (ScrArea &area : screen->areabase) {
+    for (SpaceLink &sl : area.spacedata) {
+      ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first()) ? &area.regionbase :
+                                                                         &sl.regionbase;
 
-      LISTBASE_FOREACH (ARegion *, region, regionbase) {
-        if (region->regiontype == RGN_TYPE_TOOL_HEADER) {
-          if (((sl->spacetype == SPACE_IMAGE) && hide_image_tool_header) ||
-              sl->spacetype == SPACE_SEQ)
+      for (ARegion &region : *regionbase) {
+        if (region.regiontype == RGN_TYPE_TOOL_HEADER) {
+          if (((sl.spacetype == SPACE_IMAGE) && hide_image_tool_header) ||
+              sl.spacetype == SPACE_SEQ)
           {
-            region->flag |= RGN_FLAG_HIDDEN;
+            region.flag |= RGN_FLAG_HIDDEN;
           }
           else {
-            region->flag &= ~(RGN_FLAG_HIDDEN | RGN_FLAG_HIDDEN_BY_USER);
+            region.flag &= ~(RGN_FLAG_HIDDEN | RGN_FLAG_HIDDEN_BY_USER);
           }
         }
       }
@@ -272,14 +310,14 @@ static void blo_update_defaults_screen(bScreen *screen,
 
   /* 2D animation template. */
   if (app_template && STREQ(app_template, "2D_Animation")) {
-    LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-      if (area->spacetype == SPACE_ACTION) {
-        SpaceAction *saction = static_cast<SpaceAction *>(area->spacedata.first);
+    for (ScrArea &area : screen->areabase) {
+      if (area.spacetype == SPACE_ACTION) {
+        SpaceAction *saction = area.spacedata.first_as<SpaceAction>();
         /* Enable Sliders. */
         saction->flag |= SACTION_SLIDERS;
       }
-      else if (area->spacetype == SPACE_VIEW3D) {
-        View3D *v3d = static_cast<View3D *>(area->spacedata.first);
+      else if (area.spacetype == SPACE_VIEW3D) {
+        View3D *v3d = area.spacedata.first_as<View3D>();
         /* Set Material Color by default. */
         v3d->shading.color_type = V3D_SHADING_MATERIAL_COLOR;
         /* Enable Annotations. */
@@ -291,35 +329,64 @@ static void blo_update_defaults_screen(bScreen *screen,
 
 void BLO_update_defaults_workspace(WorkSpace *workspace, const char *app_template)
 {
-  LISTBASE_FOREACH (WorkSpaceLayout *, layout, &workspace->layouts) {
-    if (layout->screen) {
-      blo_update_defaults_screen(layout->screen, app_template, workspace->id.name + 2);
+  for (WorkSpaceLayout &layout : workspace->layouts) {
+    if (layout.screen) {
+      blo_update_defaults_screen(layout.screen, app_template, workspace->id.name + 2);
     }
   }
 
   if (blo_is_builtin_template(app_template)) {
     /* Clear all tools to use default options instead, ignore the tool saved in the file. */
-    while (!BLI_listbase_is_empty(&workspace->tools)) {
-      BKE_workspace_tool_remove(workspace, static_cast<bToolRef *>(workspace->tools.first));
+    while (!workspace->tools.is_empty()) {
+      BKE_workspace_tool_remove(workspace, workspace->tools.first());
     }
 
     /* For 2D animation template. */
     if (STREQ(workspace->id.name + 2, "Drawing")) {
-      workspace->object_mode = OB_MODE_PAINT_GPENCIL_LEGACY;
+      workspace->object_mode = OB_MODE_PAINT_GREASE_PENCIL;
     }
 
     /* For Sculpting template. */
     if (STREQ(workspace->id.name + 2, "Sculpting")) {
-      LISTBASE_FOREACH (WorkSpaceLayout *, layout, &workspace->layouts) {
-        bScreen *screen = layout->screen;
+      for (WorkSpaceLayout &layout : workspace->layouts) {
+        bScreen *screen = layout.screen;
         if (screen) {
-          LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-            LISTBASE_FOREACH (ARegion *, region, &area->regionbase) {
-              if (area->spacetype == SPACE_VIEW3D) {
-                View3D *v3d = static_cast<View3D *>(area->spacedata.first);
-                v3d->shading.flag &= ~V3D_SHADING_CAVITY;
-                copy_v3_fl(v3d->shading.single_color, 1.0f);
-                STRNCPY(v3d->shading.matcap, "basic_1");
+          for (ScrArea &area : screen->areabase) {
+            if (area.spacetype == SPACE_VIEW3D) {
+              View3D *v3d = area.spacedata.first_as<View3D>();
+              v3d->shading.flag &= ~V3D_SHADING_CAVITY;
+              copy_v3_fl(v3d->shading.single_color, 1.0f);
+              STRNCPY(v3d->shading.matcap, "basic_1");
+            }
+          }
+        }
+      }
+    }
+  }
+  /* For Video Editing template. */
+  if (STRPREFIX(workspace->id.name + 2, "Video Editing")) {
+    for (WorkSpaceLayout &layout : workspace->layouts) {
+      bScreen *screen = layout.screen;
+      if (screen) {
+        for (ScrArea &area : screen->areabase) {
+          for (SpaceLink &sl : area.spacedata) {
+            if (sl.spacetype == SPACE_SEQ) {
+              if ((reinterpret_cast<SpaceSeq *>(&sl))->view == SEQ_VIEW_PREVIEW) {
+                continue;
+              }
+              ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                                &sl.regionbase;
+              ARegion *sidebar = BKE_region_find_in_listbase_by_type(regionbase, RGN_TYPE_UI);
+              sidebar->flag |= RGN_FLAG_HIDDEN;
+            }
+            else if (sl.spacetype == SPACE_PROPERTIES) {
+              reinterpret_cast<SpaceProperties *>(&sl)->visible_tabs &= ~(1
+                                                                          << BCONTEXT_COMPOSITOR);
+            }
+            else if (sl.spacetype == SPACE_FILE) {
+              SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&sl);
+              if (sfile->params) {
+                sfile->params->filter |= FILE_TYPE_TEXT;
               }
             }
           }
@@ -327,56 +394,130 @@ void BLO_update_defaults_workspace(WorkSpace *workspace, const char *app_templat
       }
     }
   }
+
+  /* For General template. */
+  if (STRPREFIX(workspace->id.name + 2, "Layout")) {
+    for (WorkSpaceLayout &layout : workspace->layouts) {
+      bScreen *screen = layout.screen;
+      if (screen) {
+        for (ScrArea &area : screen->areabase) {
+          if (area.spacetype == SPACE_VIEW3D) {
+            View3D *v3d = area.spacedata.first_as<View3D>();
+            v3d->shading.use_compositor = V3D_SHADING_USE_COMPOSITOR_ALWAYS;
+          }
+        }
+      }
+    }
+  }
+
+  /* For Storyboarding template. */
+  if (STRPREFIX(workspace->id.name + 2, "Storyboarding")) {
+    workspace->flags |= WORKSPACE_USE_STRIP_SCENE_RANGE_FOR_PLAYBACK;
+  }
+}
+
+static void blo_update_defaults_paint(Paint *paint)
+{
+  if (!paint) {
+    return;
+  }
+
+  /* Ensure input_samples has a correct default value of 1. */
+  if (paint->unified_paint_settings.input_samples == 0) {
+    paint->unified_paint_settings.input_samples = 1;
+  }
+
+  const UnifiedPaintSettings &default_ups = UnifiedPaintSettings();
+  paint->unified_paint_settings.size = default_ups.size;
+  paint->unified_paint_settings.input_samples = default_ups.input_samples;
+  paint->unified_paint_settings.unprojected_size = default_ups.unprojected_size;
+  paint->unified_paint_settings.alpha = default_ups.alpha;
+  paint->unified_paint_settings.weight = default_ups.weight;
+  paint->unified_paint_settings.flag = default_ups.flag;
+  copy_v3_v3(paint->unified_paint_settings.color, default_ups.color);
+  copy_v3_v3(paint->unified_paint_settings.secondary_color, default_ups.secondary_color);
+
+  if (paint->unified_paint_settings.curve_rand_hue == nullptr) {
+    paint->unified_paint_settings.curve_rand_hue = BKE_paint_default_curve();
+  }
+  if (paint->unified_paint_settings.curve_rand_saturation == nullptr) {
+    paint->unified_paint_settings.curve_rand_saturation = BKE_paint_default_curve();
+  }
+  if (paint->unified_paint_settings.curve_rand_value == nullptr) {
+    paint->unified_paint_settings.curve_rand_value = BKE_paint_default_curve();
+  }
+}
+
+static void blo_update_defaults_windowmanager(wmWindowManager *wm)
+{
+  wm->xr.session_settings.fly_speed = 3.0f;
+  wm->xr.session_settings.view_scale = 1.0f;
 }
 
 static void blo_update_defaults_scene(Main *bmain, Scene *scene)
 {
-  STRNCPY(scene->r.engine, RE_engine_id_BLENDER_EEVEE);
+  ToolSettings *ts = scene->toolsettings;
+
+  STRNCPY_UTF8(scene->r.engine, RE_engine_id_BLENDER_EEVEE);
 
   scene->r.cfra = 1.0f;
+  scene->r.im_format.exr_flag |= R_IMF_EXR_FLAG_MULTIPART;
+  scene->r.bake.im_format.exr_flag |= R_IMF_EXR_FLAG_MULTIPART;
+
+  scene->r.compositor_device = SCE_COMPOSITOR_DEVICE_GPU;
+  scene->r.compositor_cache_flags = SCE_COMPOSITOR_CACHE_FRAMES;
+  scene->r.compositor_proxy_flags = CompositorProxyFlags::AdaptToRenderScale;
 
   /* Don't enable compositing nodes. */
   if (scene->nodetree) {
-    ntreeFreeEmbeddedTree(scene->nodetree);
-    MEM_freeN(scene->nodetree);
+    bke::node_tree_free_embedded_tree(scene->nodetree);
+    MEM_delete(scene->nodetree);
     scene->nodetree = nullptr;
     scene->use_nodes = false;
   }
 
   /* Rename render layers. */
-  BKE_view_layer_rename(
-      bmain, scene, static_cast<ViewLayer *>(scene->view_layers.first), "ViewLayer");
+  BKE_view_layer_rename(bmain, scene, scene->view_layers.first(), "ViewLayer");
 
   /* Disable Z pass by default. */
-  LISTBASE_FOREACH (ViewLayer *, view_layer, &scene->view_layers) {
-    view_layer->passflag &= ~SCE_PASS_Z;
+  for (ViewLayer &view_layer : scene->view_layers) {
+    view_layer.passflag &= ~SCE_PASS_DEPTH;
+    view_layer.eevee.ambient_occlusion_distance = 10.0f;
+  }
+
+  if (scene->ed) {
+    /* Display missing media by default. */
+    scene->ed->show_missing_media_flag |= SEQ_EDIT_SHOW_MISSING_MEDIA;
+    /* Turn on frame pre-fetching per default. */
+    scene->ed->cache_flag |= SEQ_CACHE_PREFETCH_ENABLE;
   }
 
   /* New EEVEE defaults. */
-  scene->eevee.bloom_intensity = 0.05f;
-  scene->eevee.bloom_clamp = 0.0f;
   scene->eevee.motion_blur_shutter_deprecated = 0.5f;
+  scene->eevee.flag &= ~SCE_EEVEE_VOLUME_CUSTOM_RANGE;
+  scene->eevee.clamp_volume_indirect = 0.0f; /* Default from versioning is not 0. */
+  scene->eevee.ray_tracing_options = {};
+  scene->eevee.fast_gi_thickness_near = 0.1f; /* Default from versioning is not 0.1f. */
 
-  copy_v3_v3(scene->display.light_direction, blender::float3(M_SQRT1_3));
+  copy_v3_v3(scene->display.light_direction, float3(M_SQRT1_3));
+  /* Values of ridge and valley curvature factors were never set for the scene's shading
+   * during 2.80 versioning, so new files had 0. */
+  scene->display.shading.curvature_ridge_factor = 1.0f;
+  scene->display.shading.curvature_valley_factor = 1.0f;
   copy_v2_fl2(scene->safe_areas.title, 0.1f, 0.05f);
   copy_v2_fl2(scene->safe_areas.action, 0.035f, 0.035f);
 
-  /* Change default cube-map quality. */
-  scene->eevee.gi_filter_quality = 3.0f;
-
-  /* Enable Soft Shadows by default. */
-  scene->eevee.flag |= SCE_EEVEE_SHADOW_SOFT;
+  ts->uv_flag |= UV_FLAG_SELECT_SYNC;
 
   /* Default Rotate Increment. */
   const float default_snap_angle_increment = DEG2RADF(5.0f);
-  scene->toolsettings->snap_angle_increment_2d = default_snap_angle_increment;
-  scene->toolsettings->snap_angle_increment_3d = default_snap_angle_increment;
+  ts->snap_angle_increment_2d = default_snap_angle_increment;
+  ts->snap_angle_increment_3d = default_snap_angle_increment;
   const float default_snap_angle_increment_precision = DEG2RADF(1.0f);
-  scene->toolsettings->snap_angle_increment_2d_precision = default_snap_angle_increment_precision;
-  scene->toolsettings->snap_angle_increment_3d_precision = default_snap_angle_increment_precision;
+  ts->snap_angle_increment_2d_precision = default_snap_angle_increment_precision;
+  ts->snap_angle_increment_3d_precision = default_snap_angle_increment_precision;
 
   /* Be sure `curfalloff` and primitive are initialized. */
-  ToolSettings *ts = scene->toolsettings;
   if (ts->gp_sculpt.cur_falloff == nullptr) {
     ts->gp_sculpt.cur_falloff = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
     CurveMapping *gp_falloff_curve = ts->gp_sculpt.cur_falloff;
@@ -384,7 +525,7 @@ static void blo_update_defaults_scene(Main *bmain, Scene *scene)
     BKE_curvemap_reset(gp_falloff_curve->cm,
                        &gp_falloff_curve->clipr,
                        CURVE_PRESET_GAUSS,
-                       CURVEMAP_SLOPE_POSITIVE);
+                       CurveMapSlopeType::Positive);
   }
   if (ts->gp_sculpt.cur_primitive == nullptr) {
     ts->gp_sculpt.cur_primitive = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
@@ -393,11 +534,11 @@ static void blo_update_defaults_scene(Main *bmain, Scene *scene)
     BKE_curvemap_reset(gp_primitive_curve->cm,
                        &gp_primitive_curve->clipr,
                        CURVE_PRESET_BELL,
-                       CURVEMAP_SLOPE_POSITIVE);
+                       CurveMapSlopeType::Positive);
   }
 
   if (ts->sculpt) {
-    ts->sculpt->flags = static_cast<const Sculpt *>(DNA_struct_default_get(Sculpt))->flags;
+    ts->sculpt->flags = Sculpt().flags;
   }
 
   /* Correct default startup UVs. */
@@ -411,9 +552,9 @@ static void blo_update_defaults_scene(Main *bmain, Scene *scene)
         {0.125, 0.50}, {0.375, 0.50}, {0.375, 0.75}, {0.125, 0.75}, {0.375, 0.50}, {0.625, 0.50},
         {0.625, 0.75}, {0.375, 0.75}, {0.375, 0.25}, {0.625, 0.25}, {0.625, 0.50}, {0.375, 0.50},
     };
-    float(*mloopuv)[2] = static_cast<float(*)[2]>(
+    float (*uv_map)[2] = static_cast<float (*)[2]>(
         CustomData_get_layer_for_write(&mesh->corner_data, CD_PROP_FLOAT2, mesh->corners_num));
-    memcpy(mloopuv, uv_values, sizeof(float[2]) * mesh->corners_num);
+    memcpy(uv_map, uv_values, sizeof(float[2]) * mesh->corners_num);
   }
 
   /* Make sure that the curve profile is initialized */
@@ -435,52 +576,53 @@ static void blo_update_defaults_scene(Main *bmain, Scene *scene)
   if (ts->unified_paint_settings.input_samples == 0) {
     ts->unified_paint_settings.input_samples = 1;
   }
+
+  const UnifiedPaintSettings default_ups = {};
+  ts->unified_paint_settings.flag = default_ups.flag;
+  copy_v3_v3(ts->unified_paint_settings.color, default_ups.color);
+  copy_v3_v3(ts->unified_paint_settings.secondary_color, default_ups.secondary_color);
+
+  if (ts->unified_paint_settings.curve_rand_hue == nullptr) {
+    ts->unified_paint_settings.curve_rand_hue = BKE_paint_default_curve();
+  }
+  if (ts->unified_paint_settings.curve_rand_saturation == nullptr) {
+    ts->unified_paint_settings.curve_rand_saturation = BKE_paint_default_curve();
+  }
+  if (ts->unified_paint_settings.curve_rand_value == nullptr) {
+    ts->unified_paint_settings.curve_rand_value = BKE_paint_default_curve();
+  }
+
+  blo_update_defaults_paint(reinterpret_cast<Paint *>(ts->vpaint));
+  blo_update_defaults_paint(reinterpret_cast<Paint *>(ts->wpaint));
+  blo_update_defaults_paint(reinterpret_cast<Paint *>(ts->sculpt));
+  blo_update_defaults_paint(reinterpret_cast<Paint *>(ts->gp_paint));
+  blo_update_defaults_paint(reinterpret_cast<Paint *>(ts->gp_vertexpaint));
+  blo_update_defaults_paint(reinterpret_cast<Paint *>(ts->gp_sculptpaint));
+  blo_update_defaults_paint(reinterpret_cast<Paint *>(ts->curves_sculpt));
+  blo_update_defaults_paint(reinterpret_cast<Paint *>(&ts->imapaint));
+
+  /* Weight Paint settings */
+  ts->weightuser = OB_DRAW_GROUPUSER_ACTIVE;
+  ts->multipaint = true;
+  ts->auto_normalize = true;
+
+  /* Cycles settings. */
+  IDProperty *cscene = version_cycles_properties_from_ID(&scene->id);
+  if (cscene) {
+    /* Set the default sampling pattern to AUTOMATIC. */
+    version_cycles_property_int_set(cscene, "sampling_pattern", 5);
+  }
 }
 
 void BLO_update_defaults_startup_blend(Main *bmain, const char *app_template)
 {
   /* For all app templates. */
-  LISTBASE_FOREACH (WorkSpace *, workspace, &bmain->workspaces) {
-    BLO_update_defaults_workspace(workspace, app_template);
+  for (WorkSpace &workspace : bmain->workspaces) {
+    BLO_update_defaults_workspace(&workspace, app_template);
   }
 
-  /* New grease pencil brushes and vertex paint setup. */
+  /* Grease pencil materials and paint modes setup. */
   {
-    /* Update Grease Pencil brushes. */
-    Brush *brush;
-
-    /* Pencil brush. */
-    do_versions_rename_id(bmain, ID_BR, "Draw Pencil", "Pencil");
-
-    /* Pen brush. */
-    do_versions_rename_id(bmain, ID_BR, "Draw Pen", "Pen");
-
-    /* Pen Soft brush. */
-    brush = reinterpret_cast<Brush *>(
-        do_versions_rename_id(bmain, ID_BR, "Draw Soft", "Pencil Soft"));
-    if (brush) {
-      brush->gpencil_settings->icon_id = GP_BRUSH_ICON_PEN;
-    }
-
-    /* Ink Pen brush. */
-    do_versions_rename_id(bmain, ID_BR, "Draw Ink", "Ink Pen");
-
-    /* Ink Pen Rough brush. */
-    do_versions_rename_id(bmain, ID_BR, "Draw Noise", "Ink Pen Rough");
-
-    /* Marker Bold brush. */
-    do_versions_rename_id(bmain, ID_BR, "Draw Marker", "Marker Bold");
-
-    /* Marker Chisel brush. */
-    do_versions_rename_id(bmain, ID_BR, "Draw Block", "Marker Chisel");
-
-    /* Remove useless Fill Area.001 brush. */
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, "Fill Area.001", offsetof(ID, name) + 2));
-    if (brush) {
-      BKE_id_delete(bmain, brush);
-    }
-
     /* Rename and fix materials and enable default object lights on. */
     if (app_template && STREQ(app_template, "2D_Animation")) {
       Material *ma = nullptr;
@@ -509,7 +651,6 @@ void BLO_update_defaults_startup_blend(Main *bmain, const char *app_template)
       ma = static_cast<Material *>(
           BLI_findstring(&bmain->materials, "Solid Stroke", offsetof(ID, name) + 2));
       if (ma != nullptr) {
-        ma->gp_style->mix_rgba[3] = 1.0f;
         ma->gp_style->texture_offset[0] = -0.5f;
         ma->gp_style->mix_factor = 0.5f;
       }
@@ -519,7 +660,6 @@ void BLO_update_defaults_startup_blend(Main *bmain, const char *app_template)
           BLI_findstring(&bmain->materials, "Solid Fill", offsetof(ID, name) + 2));
       if (ma != nullptr) {
         ma->gp_style->flag &= ~GP_MATERIAL_STROKE_SHOW;
-        ma->gp_style->mix_rgba[3] = 1.0f;
         ma->gp_style->texture_offset[0] = -0.5f;
         ma->gp_style->mix_factor = 0.5f;
       }
@@ -531,27 +671,25 @@ void BLO_update_defaults_startup_blend(Main *bmain, const char *app_template)
       }
     }
 
-    /* Reset all grease pencil brushes. */
-    LISTBASE_FOREACH (Scene *, scene, &bmain->scenes) {
-      ToolSettings *ts = scene->toolsettings;
+    /* Add library weak references to avoid duplicating materials from essentials. */
+    const std::optional<std::string> assets_path = BKE_appdir_folder_id(BLENDER_SYSTEM_DATAFILES,
+                                                                        "assets/brushes");
+    if (assets_path.has_value()) {
+      const std::string assets_blend_path = *assets_path + "/essentials_brushes-gp_draw.blend";
+      for (Material &material : bmain->materials) {
+        BKE_main_library_weak_reference_add(
+            &material.id, assets_blend_path.c_str(), material.id.name);
+      }
+    }
 
-      if (ts->gp_paint) {
-        BKE_brush_gpencil_paint_presets(bmain, ts, true);
-      }
-      if (ts->gp_sculptpaint) {
-        BKE_brush_gpencil_sculpt_presets(bmain, ts, true);
-      }
-      if (ts->gp_vertexpaint) {
-        BKE_brush_gpencil_vertex_presets(bmain, ts, true);
-      }
-      if (ts->gp_weightpaint) {
-        BKE_brush_gpencil_weight_presets(bmain, ts, true);
-      }
+    /* Reset grease pencil paint modes. */
+    for (Scene &scene : bmain->scenes) {
+      ToolSettings *ts = scene.toolsettings;
 
       /* Ensure new Paint modes. */
-      BKE_paint_ensure_from_paintmode(scene, PaintMode::VertexGPencil);
-      BKE_paint_ensure_from_paintmode(scene, PaintMode::SculptGPencil);
-      BKE_paint_ensure_from_paintmode(scene, PaintMode::WeightGPencil);
+      BKE_paint_ensure_from_paintmode(&scene, PaintMode::VertexGPencil);
+      BKE_paint_ensure_from_paintmode(&scene, PaintMode::SculptGPencil);
+      BKE_paint_ensure_from_paintmode(&scene, PaintMode::WeightGPencil);
 
       /* Enable cursor. */
       if (ts->gp_paint) {
@@ -560,7 +698,23 @@ void BLO_update_defaults_startup_blend(Main *bmain, const char *app_template)
 
       /* Ensure Palette by default. */
       if (ts->gp_paint) {
-        BKE_gpencil_palette_ensure(bmain, scene);
+        BKE_grease_pencil_palette_ensure(bmain, &scene);
+      }
+    }
+
+    if (app_template && (STR_ELEM(app_template, "2D_Animation", "Storyboarding"))) {
+      /* Since !153036, the base colors for stroke & fill were getting versioned to have 0% opacity
+       * if the stroke/fill was disabled. This meant that in a new file using the following App
+       * Templates, the "Solid Stroke" material wouldn't show anything when trying to draw a fill.
+       * This sets the fill to a mid grey to make sure users don't run into this issue. */
+
+      /* Change Solid Stroke settings. */
+      Material *ma = static_cast<Material *>(
+          BLI_findstring(&bmain->materials, "Solid Stroke", offsetof(ID, name) + 2));
+      if (ma != nullptr) {
+        /* Black Stroke and Grey Fill. */
+        copy_v4_fl4(ma->gp_style->stroke_rgba, 0.0f, 0.0f, 0.0f, 1.0f);
+        copy_v4_fl4(ma->gp_style->fill_rgba, 0.5f, 0.5f, 0.5f, 1.0f);
       }
     }
   }
@@ -571,27 +725,27 @@ void BLO_update_defaults_startup_blend(Main *bmain, const char *app_template)
   }
 
   /* Work-spaces. */
-  LISTBASE_FOREACH (wmWindowManager *, wm, &bmain->wm) {
-    LISTBASE_FOREACH (wmWindow *, win, &wm->windows) {
-      LISTBASE_FOREACH (WorkSpace *, workspace, &bmain->workspaces) {
-        WorkSpaceLayout *layout = BKE_workspace_active_layout_for_workspace_get(
-            win->workspace_hook, workspace);
+  for (wmWindowManager &wm : bmain->wm) {
+    blo_update_defaults_windowmanager(&wm);
+
+    for (wmWindow &win : wm.windows) {
+      for (WorkSpace &workspace : bmain->workspaces) {
+        WorkSpaceLayout *layout = BKE_workspace_active_layout_for_workspace_get(win.workspace_hook,
+                                                                                &workspace);
         /* Name all screens by their workspaces (avoids 'Default.###' names). */
         /* Default only has one window. */
         if (layout->screen) {
           bScreen *screen = layout->screen;
-          if (!STREQ(screen->id.name + 2, workspace->id.name + 2)) {
-            BKE_main_namemap_remove_name(bmain, &screen->id, screen->id.name + 2);
-            BLI_strncpy(screen->id.name + 2, workspace->id.name + 2, sizeof(screen->id.name) - 2);
-            BKE_libblock_ensure_unique_name(bmain, &screen->id);
+          if (!STREQ(screen->id.name + 2, workspace.id.name + 2)) {
+            BKE_libblock_rename(*bmain, screen->id, workspace.id.name + 2);
           }
         }
 
         /* For some reason we have unused screens, needed until re-saving.
          * Clear unused layouts because they're visible in the outliner & Python API. */
-        LISTBASE_FOREACH_MUTABLE (WorkSpaceLayout *, layout_iter, &workspace->layouts) {
-          if (layout != layout_iter) {
-            BKE_workspace_layout_remove(bmain, workspace, layout_iter);
+        for (WorkSpaceLayout &layout_iter : workspace.layouts.items_mutable()) {
+          if (layout != &layout_iter) {
+            BKE_workspace_layout_remove(bmain, &workspace, &layout_iter);
           }
         }
       }
@@ -599,17 +753,17 @@ void BLO_update_defaults_startup_blend(Main *bmain, const char *app_template)
   }
 
   /* Scenes */
-  LISTBASE_FOREACH (Scene *, scene, &bmain->scenes) {
-    blo_update_defaults_scene(bmain, scene);
+  for (Scene &scene : bmain->scenes) {
+    blo_update_defaults_scene(bmain, &scene);
 
-    if (app_template && STR_ELEM(app_template, "Video_Editing", "2D_Animation")) {
+    if (app_template && STR_ELEM(app_template, "Video_Editing", "2D_Animation", "Storyboarding")) {
       /* Filmic is too slow, use standard until it is optimized. */
-      STRNCPY(scene->view_settings.view_transform, "Standard");
-      STRNCPY(scene->view_settings.look, "None");
+      STRNCPY_UTF8(scene.view_settings.view_transform, "Standard");
+      STRNCPY_UTF8(scene.view_settings.look, "None");
     }
     else {
       /* Default to AgX view transform. */
-      STRNCPY(scene->view_settings.view_transform, "AgX");
+      STRNCPY_UTF8(scene.view_settings.view_transform, "AgX");
     }
 
     if (app_template && STREQ(app_template, "Video_Editing")) {
@@ -618,13 +772,13 @@ void BLO_update_defaults_startup_blend(Main *bmain, const char *app_template)
     }
     else {
       /* AV Sync break physics sim caching, disable until that is fixed. */
-      scene->audio.flag &= ~AUDIO_SYNC;
-      scene->flag &= ~SCE_FRAME_DROP;
+      scene.audio.flag &= ~AUDIO_SYNC;
+      scene.flag &= ~SCE_FRAME_DROP;
     }
 
     /* Change default selection mode for Grease Pencil. */
     if (app_template && STREQ(app_template, "2D_Animation")) {
-      ToolSettings *ts = scene->toolsettings;
+      ToolSettings *ts = scene.toolsettings;
       ts->gpencil_selectmode_edit = GP_SELECTMODE_STROKE;
     }
   }
@@ -634,70 +788,95 @@ void BLO_update_defaults_startup_blend(Main *bmain, const char *app_template)
   do_versions_rename_id(bmain, ID_LA, "Lamp", "Light");
 
   if (app_template && STREQ(app_template, "2D_Animation")) {
-    LISTBASE_FOREACH (Object *, object, &bmain->objects) {
-      if (object->type == OB_GPENCIL_LEGACY) {
+    for (Object &object : bmain->objects) {
+      if (object.type == OB_GPENCIL_LEGACY) {
         /* Set grease pencil object in drawing mode */
-        bGPdata *gpd = (bGPdata *)object->data;
-        object->mode = OB_MODE_PAINT_GPENCIL_LEGACY;
+        bGPdata *gpd = id_cast<bGPdata *>(object.data);
+        object.mode = OB_MODE_PAINT_GREASE_PENCIL;
         gpd->flag |= GP_DATA_STROKE_PAINTMODE;
         break;
       }
     }
   }
 
-  LISTBASE_FOREACH (Mesh *, mesh, &bmain->meshes) {
+  for (Object &object : bmain->objects) {
+    const Object dob;
+    /* Set default for shadow terminator bias. */
+    object.shadow_terminator_normal_offset = dob.shadow_terminator_normal_offset;
+    object.shadow_terminator_geometry_offset = dob.shadow_terminator_geometry_offset;
+    object.shadow_terminator_shading_offset = dob.shadow_terminator_shading_offset;
+  }
+
+  for (Mesh &mesh : bmain->meshes) {
     /* Match default for new meshes. */
-    mesh->smoothresh_legacy = DEG2RADF(30);
+    mesh.smoothresh_legacy = DEG2RADF(30);
     /* Match voxel remesher options for all existing meshes in templates. */
-    mesh->flag |= ME_REMESH_REPROJECT_VOLUME | ME_REMESH_REPROJECT_ATTRIBUTES;
+    mesh.flag |= ME_REMESH_REPROJECT_VOLUME | ME_REMESH_REPROJECT_ATTRIBUTES;
+
+    mesh.editflag |= ME_EDIT_MIRROR_VERTEX_GROUPS;
 
     /* For Sculpting template. */
     if (app_template && STREQ(app_template, "Sculpting")) {
-      mesh->remesh_voxel_size = 0.035f;
-      blender::bke::mesh_smooth_set(*mesh, false);
+      mesh.remesh_voxel_size = 0.035f;
+      bke::mesh_smooth_set(mesh, false);
     }
     else {
       /* Remove sculpt-mask data in default mesh objects for all non-sculpt templates. */
-      CustomData_free_layers(&mesh->vert_data, CD_PAINT_MASK, mesh->verts_num);
-      CustomData_free_layers(&mesh->corner_data, CD_GRID_PAINT_MASK, mesh->corners_num);
+      CustomData_free_layers(&mesh.vert_data, CD_PAINT_MASK);
+      CustomData_free_layers(&mesh.corner_data, CD_GRID_PAINT_MASK);
     }
-    mesh->attributes_for_write().remove(".sculpt_face_set");
+    mesh.attributes_for_write().remove(".sculpt_face_set");
   }
 
-  LISTBASE_FOREACH (Camera *, camera, &bmain->cameras) {
+  for (Camera &camera : bmain->cameras) {
     /* Initialize to a useful value. */
-    camera->dof.focus_distance = 10.0f;
-    camera->dof.aperture_fstop = 2.8f;
+    camera.dof.focus_distance = 10.0f;
+    camera.dof.aperture_fstop = 2.8f;
   }
 
-  LISTBASE_FOREACH (Light *, light, &bmain->lights) {
+  for (Light &light : bmain->lights) {
     /* Fix lights defaults. */
-    light->clipsta = 0.05f;
-    light->att_dist = 40.0f;
+    light.clipsta = 0.05f;
+    light.att_dist = 40.0f;
   }
 
   /* Materials */
-  LISTBASE_FOREACH (Material *, ma, &bmain->materials) {
+  for (Material &ma : bmain->materials) {
     /* Update default material to be a bit more rough. */
-    ma->roughness = 0.5f;
+    ma.roughness = 0.5f;
+    /* Enable transparent shadows. */
+    ma.blend_flag |= MA_BL_TRANSPARENT_SHADOW;
 
-    if (ma->nodetree) {
-      for (bNode *node : ma->nodetree->all_nodes()) {
-        if (node->type == SH_NODE_BSDF_PRINCIPLED) {
-          bNodeSocket *roughness_socket = nodeFindSocket(node, SOCK_IN, "Roughness");
+    if (ma.nodetree) {
+      for (bNode *node : ma.nodetree->all_nodes()) {
+        if (node->type_legacy == SH_NODE_BSDF_PRINCIPLED) {
+          bNodeSocket *roughness_socket = bke::node_find_socket(*node, SOCK_IN, "Roughness"_ustr);
           *version_cycles_node_socket_float_value(roughness_socket) = 0.5f;
-          bNodeSocket *emission = nodeFindSocket(node, SOCK_IN, "Emission Color");
+          bNodeSocket *emission = bke::node_find_socket(*node, SOCK_IN, "Emission Color"_ustr);
           copy_v4_fl(version_cycles_node_socket_rgba_value(emission), 1.0f);
-          bNodeSocket *emission_strength = nodeFindSocket(node, SOCK_IN, "Emission Strength");
+          bNodeSocket *emission_strength = bke::node_find_socket(
+              *node, SOCK_IN, "Emission Strength"_ustr);
           *version_cycles_node_socket_float_value(emission_strength) = 0.0f;
+          bNodeSocket *ior = bke::node_find_socket(*node, SOCK_IN, "IOR"_ustr);
+          *version_cycles_node_socket_float_value(ior) = 1.5f;
+          bNodeSocket *subsurface_scale = bke::node_find_socket(
+              *node, SOCK_IN, "Subsurface Scale"_ustr);
+          *version_cycles_node_socket_float_value(subsurface_scale) = 0.005f;
 
           node->custom1 = SHD_GLOSSY_MULTI_GGX;
           node->custom2 = SHD_SUBSURFACE_RANDOM_WALK;
-          BKE_ntree_update_tag_node_property(ma->nodetree, node);
+
+          node->location[0] = -200.0f;
+          node->location[1] = 100.0f;
+          BKE_ntree_update_tag_node_property(ma.nodetree, node);
         }
-        else if (node->type == SH_NODE_SUBSURFACE_SCATTERING) {
+        else if (node->type_legacy == SH_NODE_SUBSURFACE_SCATTERING) {
           node->custom1 = SHD_SUBSURFACE_RANDOM_WALK;
-          BKE_ntree_update_tag_node_property(ma->nodetree, node);
+          BKE_ntree_update_tag_node_property(ma.nodetree, node);
+        }
+        else if (node->type_legacy == SH_NODE_OUTPUT_MATERIAL) {
+          node->location[0] = 200.0f;
+          node->location[1] = 100.0f;
         }
       }
     }
@@ -705,203 +884,62 @@ void BLO_update_defaults_startup_blend(Main *bmain, const char *app_template)
 
   /* Brushes */
   {
-    /* Enable for UV sculpt (other brush types will be created as needed),
-     * without this the grab brush will be active but not selectable from the list. */
-    const char *brush_name = "Grab";
-    Brush *brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (brush) {
-      brush->ob_mode |= OB_MODE_EDIT;
-    }
-  }
-
-  LISTBASE_FOREACH (Brush *, brush, &bmain->brushes) {
-    brush->blur_kernel_radius = 2;
-
-    /* Use full strength for all non-sculpt brushes,
-     * when painting we want to use full color/weight always.
-     *
-     * Note that sculpt is an exception,
-     * its values are overwritten by #BKE_brush_sculpt_reset below. */
-    brush->alpha = 1.0;
-
-    /* Enable anti-aliasing by default. */
-    brush->sampling_flag |= BRUSH_PAINT_ANTIALIASING;
-
-    /* By default, each brush should use a single input sample. */
-    brush->input_samples = 1;
-  }
-
-  {
-    /* Change the spacing of the Smear brush to 3.0% */
-    const char *brush_name;
-    Brush *brush;
-
-    brush_name = "Smear";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (brush) {
-      brush->spacing = 3.0;
-    }
-
-    brush_name = "Draw Sharp";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (!brush) {
-      brush = BKE_brush_add(bmain, brush_name, OB_MODE_SCULPT);
-      id_us_min(&brush->id);
-      brush->sculpt_tool = SCULPT_TOOL_DRAW_SHARP;
-    }
-
-    brush_name = "Elastic Deform";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (!brush) {
-      brush = BKE_brush_add(bmain, brush_name, OB_MODE_SCULPT);
-      id_us_min(&brush->id);
-      brush->sculpt_tool = SCULPT_TOOL_ELASTIC_DEFORM;
-    }
-
-    brush_name = "Pose";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (!brush) {
-      brush = BKE_brush_add(bmain, brush_name, OB_MODE_SCULPT);
-      id_us_min(&brush->id);
-      brush->sculpt_tool = SCULPT_TOOL_POSE;
-    }
-
-    brush_name = "Multi-plane Scrape";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (!brush) {
-      brush = BKE_brush_add(bmain, brush_name, OB_MODE_SCULPT);
-      id_us_min(&brush->id);
-      brush->sculpt_tool = SCULPT_TOOL_MULTIPLANE_SCRAPE;
-    }
-
-    brush_name = "Clay Thumb";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (!brush) {
-      brush = BKE_brush_add(bmain, brush_name, OB_MODE_SCULPT);
-      id_us_min(&brush->id);
-      brush->sculpt_tool = SCULPT_TOOL_CLAY_THUMB;
-    }
-
-    brush_name = "Cloth";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (!brush) {
-      brush = BKE_brush_add(bmain, brush_name, OB_MODE_SCULPT);
-      id_us_min(&brush->id);
-      brush->sculpt_tool = SCULPT_TOOL_CLOTH;
-    }
-
-    brush_name = "Slide Relax";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (!brush) {
-      brush = BKE_brush_add(bmain, brush_name, OB_MODE_SCULPT);
-      id_us_min(&brush->id);
-      brush->sculpt_tool = SCULPT_TOOL_SLIDE_RELAX;
-    }
-
-    brush_name = "Paint";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (!brush) {
-      brush = BKE_brush_add(bmain, brush_name, OB_MODE_SCULPT);
-      id_us_min(&brush->id);
-      brush->sculpt_tool = SCULPT_TOOL_PAINT;
-    }
-
-    brush_name = "Smear";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (!brush) {
-      brush = BKE_brush_add(bmain, brush_name, OB_MODE_SCULPT);
-      id_us_min(&brush->id);
-      brush->sculpt_tool = SCULPT_TOOL_SMEAR;
-    }
-
-    brush_name = "Boundary";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (!brush) {
-      brush = BKE_brush_add(bmain, brush_name, OB_MODE_SCULPT);
-      id_us_min(&brush->id);
-      brush->sculpt_tool = SCULPT_TOOL_BOUNDARY;
-    }
-
-    brush_name = "Simplify";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (!brush) {
-      brush = BKE_brush_add(bmain, brush_name, OB_MODE_SCULPT);
-      id_us_min(&brush->id);
-      brush->sculpt_tool = SCULPT_TOOL_SIMPLIFY;
-    }
-
-    brush_name = "Draw Face Sets";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (!brush) {
-      brush = BKE_brush_add(bmain, brush_name, OB_MODE_SCULPT);
-      id_us_min(&brush->id);
-      brush->sculpt_tool = SCULPT_TOOL_DRAW_FACE_SETS;
-    }
-
-    brush_name = "Multires Displacement Eraser";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (!brush) {
-      brush = BKE_brush_add(bmain, brush_name, OB_MODE_SCULPT);
-      id_us_min(&brush->id);
-      brush->sculpt_tool = SCULPT_TOOL_DISPLACEMENT_ERASER;
-    }
-
-    brush_name = "Multires Displacement Smear";
-    brush = static_cast<Brush *>(
-        BLI_findstring(&bmain->brushes, brush_name, offsetof(ID, name) + 2));
-    if (!brush) {
-      brush = BKE_brush_add(bmain, brush_name, OB_MODE_SCULPT);
-      id_us_min(&brush->id);
-      brush->sculpt_tool = SCULPT_TOOL_DISPLACEMENT_SMEAR;
-    }
-  }
-
-  {
-    LISTBASE_FOREACH (Brush *, brush, &bmain->brushes) {
-      /* Use the same tool icon color in the brush cursor */
-      if (brush->ob_mode & OB_MODE_SCULPT) {
-        BLI_assert(brush->sculpt_tool != 0);
-        BKE_brush_sculpt_reset(brush);
+    /* Remove default brushes replaced by assets. Also remove outliner `treestore` that may point
+     * to brushes. Normally the treestore is updated properly but it doesn't seem to update during
+     * versioning code. It's not helpful anyway. */
+    for (bScreen &screen : bmain->screens) {
+      for (ScrArea &area : screen.areabase) {
+        for (SpaceLink &space_link : area.spacedata) {
+          if (space_link.spacetype == SPACE_OUTLINER) {
+            SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(&space_link);
+            if (space_outliner->treestore) {
+              BLI_mempool_destroy(space_outliner->treestore);
+              space_outliner->treestore = nullptr;
+            }
+          }
+        }
       }
-
-      /* Set the default texture mapping.
-       * Do it for all brushes, since some of them might be coming from the startup file. */
-      brush->mtex.brush_map_mode = MTEX_MAP_MODE_VIEW;
-      brush->mask_mtex.brush_map_mode = MTEX_MAP_MODE_VIEW;
+    }
+    for (Brush &brush : bmain->brushes.items_mutable()) {
+      BKE_id_delete(bmain, &brush);
     }
   }
 
   {
-    const Brush *default_brush = DNA_struct_default_get(Brush);
-    LISTBASE_FOREACH (Brush *, brush, &bmain->brushes) {
-      brush->automasking_start_normal_limit = default_brush->automasking_start_normal_limit;
-      brush->automasking_start_normal_falloff = default_brush->automasking_start_normal_falloff;
-
-      brush->automasking_view_normal_limit = default_brush->automasking_view_normal_limit;
-      brush->automasking_view_normal_falloff = default_brush->automasking_view_normal_falloff;
+    for (Light &light : bmain->lights) {
+      light.shadow_maximum_resolution = 0.001f;
+      light.transmission_fac = 1.0f;
+      SET_FLAG_FROM_TEST(light.mode, false, LA_SHAD_RES_ABSOLUTE);
     }
   }
 
   {
-    LISTBASE_FOREACH (Brush *, brush, &bmain->brushes) {
-      if (!brush->automasking_cavity_curve) {
-        brush->automasking_cavity_curve = BKE_sculpt_default_cavity_curve();
+    for (World &world : bmain->worlds) {
+      SET_FLAG_FROM_TEST(world.flag, true, WO_USE_SUN_SHADOW);
+      if (world.nodetree) {
+        for (bNode *node : world.nodetree->all_nodes()) {
+          if (node->type_legacy == SH_NODE_OUTPUT_WORLD) {
+            node->location[0] = 200.0f;
+            node->location[1] = 100.0f;
+          }
+          else if (node->type_legacy == SH_NODE_BACKGROUND) {
+            node->location[0] = -200.0f;
+            node->location[1] = 100.0f;
+          }
+        }
       }
+    }
+  }
+
+  /* Grease Pencil Anti-Aliasing. */
+  {
+    for (Scene &scene : bmain->scenes) {
+      scene.grease_pencil_settings.smaa_threshold = 1.0f;
+      scene.grease_pencil_settings.smaa_threshold_render = 0.25f;
+      scene.grease_pencil_settings.aa_samples = 8;
+      scene.grease_pencil_settings.motion_blur_steps = 8;
     }
   }
 }
+
+}  // namespace blender

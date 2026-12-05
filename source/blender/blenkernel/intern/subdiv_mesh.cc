@@ -6,455 +6,508 @@
  * \ingroup bke
  */
 
-#include <mutex>
-
 #include "DNA_key_types.h"
 #include "DNA_mesh_types.h"
+#include "DNA_meshdata_types.h"
+#include "DNA_object_types.h"
 
 #include "BLI_array.hh"
-#include "BLI_math_vector.h"
+#include "BLI_array_utils.hh"
+#include "BLI_listbase_iterator.hh"
+#include "BLI_math_vector.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_task.hh"
 
+#include "BKE_attribute.hh"
+#include "BKE_attribute_math.hh"
 #include "BKE_customdata.hh"
+#include "BKE_deform.hh"
 #include "BKE_key.hh"
 #include "BKE_mesh.hh"
 #include "BKE_mesh_mapping.hh"
 #include "BKE_subdiv.hh"
+#include "BKE_subdiv_deform.hh"
 #include "BKE_subdiv_eval.hh"
-#include "BKE_subdiv_foreach.hh"
 #include "BKE_subdiv_mesh.hh"
+#include "BKE_subdiv_mesh_layout.hh"
 
-#include "MEM_guardedalloc.h"
-
-using blender::float2;
-using blender::float3;
-using blender::IndexRange;
-using blender::int2;
-using blender::MutableSpan;
-using blender::Span;
+namespace blender::bke::subdiv {
 
 /* -------------------------------------------------------------------- */
 /** \name Subdivision Context
  * \{ */
 
 struct SubdivMeshContext {
-  const SubdivToMeshSettings *settings;
+  const ToMeshSettings *settings;
   const Mesh *coarse_mesh;
-  blender::Span<float3> coarse_positions;
-  blender::Span<int2> coarse_edges;
-  blender::OffsetIndices<int> coarse_faces;
-  blender::Span<int> coarse_corner_verts;
+  Span<float3> coarse_positions;
+  Span<int2> coarse_edges;
+  OffsetIndices<int> coarse_faces;
+  Span<int> coarse_corner_verts;
 
   Subdiv *subdiv;
   Mesh *subdiv_mesh;
-  blender::MutableSpan<float3> subdiv_positions;
-  blender::MutableSpan<int2> subdiv_edges;
-  blender::MutableSpan<int> subdiv_face_offsets;
-  blender::MutableSpan<int> subdiv_corner_verts;
-  blender::MutableSpan<int> subdiv_corner_edges;
+  MutableSpan<float3> subdiv_positions;
+  MutableSpan<int2> subdiv_edges;
+  MutableSpan<int> subdiv_corner_verts;
+  MutableSpan<int> subdiv_corner_edges;
 
-  /* Cached custom data arrays for faster access. */
-  int *vert_origindex;
-  int *edge_origindex;
-  int *loop_origindex;
-  int *face_origindex;
-  /* UV layers interpolation. */
-  int num_uv_layers;
-  float2 *uv_layers[MAX_MTFACE];
+  /* Generic attributes on each domain. */
+  Vector<GVArraySpan> coarse_vert_attrs;
+  Vector<GVArraySpan> coarse_edge_attrs;
+  Vector<GVArraySpan> coarse_face_attrs;
+  Vector<GVArraySpan> coarse_corner_attrs;
 
-  /* Original coordinates (ORCO) interpolation. */
+  /* Spans referencing the attribute arrays above, to avoid leaking #GVArraySpan elsewhere. */
+  Vector<GSpan> coarse_vert_attr_spans;
+  Vector<GSpan> coarse_edge_attr_spans;
+  Vector<GSpan> coarse_face_attr_spans;
+  Vector<GSpan> coarse_corner_attr_spans;
+
+  /* Attribute writers for generic attributes on the result. */
+  Vector<GSpanAttributeWriter> subdiv_vert_attrs;
+  Vector<GSpanAttributeWriter> subdiv_edge_attrs;
+  Vector<GSpanAttributeWriter> subdiv_face_attrs;
+  Vector<GSpanAttributeWriter> subdiv_corner_attrs;
+
+  /* Spans referencing the writers above, for simpler usage. */
+  Vector<GMutableSpan> subdiv_vert_attr_spans;
+  Vector<GMutableSpan> subdiv_edge_attr_spans;
+  Vector<GMutableSpan> subdiv_face_attr_spans;
+  Vector<GMutableSpan> subdiv_corner_attr_spans;
+
+  /* Original index layers on base and result meshes. */
+  Span<int> coarse_vert_origindex;
+  Span<int> coarse_edge_origindex;
+  Span<int> coarse_face_origindex;
+  MutableSpan<int> subdiv_vert_origindex;
+  MutableSpan<int> subdiv_edge_origindex;
+  MutableSpan<int> subdiv_face_origindex;
+
+  /* UV maps on the result mesh. Base mesh data was prepared in #eval_begin_from_mesh. */
+  Vector<bke::SpanAttributeWriter<float2>> uv_maps;
+
+  /* CD_ORCO/CD_CLOTH_ORCO interpolation. Base mesh data was prepared in #eval_begin_from_mesh. */
   float (*orco)[3];
   float (*cloth_orco)[3];
-  /* Per-subdivided vertex counter of averaged values. */
-  int *accumulated_counters;
+
+  /* Base and result mesh vertex group data. */
+  Span<MDeformVert> coarse_dverts;
+  MutableSpan<MDeformVert> subdiv_dverts;
+
+  /* Base and result mesh data for interpolating custom normals. */
+  Span<float3> coarse_CD_NORMAL;
+  MutableSpan<float3> subdiv_CD_NORMAL;
+
+  /* Base and result mesh data for interpolating particle system data. */
+  Span<float2> coarse_CD_ORIGSPACE_MLOOP;
+  MutableSpan<float2> subdiv_CD_ORIGSPACE_MLOOP;
+
   bool have_displacement;
 
   /* Write optimal display edge tags into a boolean array rather than the final bit vector
    * to avoid race conditions when setting bits. */
-  blender::Array<bool> subdiv_display_edges;
+  Array<bool> subdiv_display_edges;
+
+  /* Write face dot tags into a boolean array rather than the final bit vector to avoid race
+   * conditions when setting bits. */
+  Array<bool> subdiv_face_dot_tags;
 
   /* Lazily initialize a map from vertices to connected edges. */
-  blender::Array<int> vert_to_edge_offsets;
-  blender::Array<int> vert_to_edge_indices;
-  blender::GroupedSpan<int> vert_to_edge_map;
+  Array<int> vert_to_edge_offsets;
+  Array<int> vert_to_edge_indices;
+  GroupedSpan<int> vert_to_edge_map;
 };
 
 static void subdiv_mesh_ctx_cache_uv_layers(SubdivMeshContext *ctx)
 {
+  const Mesh &coarse_mesh = *ctx->coarse_mesh;
   Mesh *subdiv_mesh = ctx->subdiv_mesh;
-  ctx->num_uv_layers = std::min(
-      CustomData_number_of_layers(&subdiv_mesh->corner_data, CD_PROP_FLOAT2), MAX_MTFACE);
-  for (int layer_index = 0; layer_index < ctx->num_uv_layers; layer_index++) {
-    ctx->uv_layers[layer_index] = static_cast<float2 *>(CustomData_get_layer_n_for_write(
-        &subdiv_mesh->corner_data, CD_PROP_FLOAT2, layer_index, subdiv_mesh->corners_num));
+  bke::MutableAttributeAccessor attributes = subdiv_mesh->attributes_for_write();
+  for (const StringRef name : coarse_mesh.uv_map_names()) {
+    SpanAttributeWriter uv_map = attributes.lookup_or_add_for_write_only_span<float2>(
+        name, AttrDomain::Corner);
+    if (!uv_map) {
+      /* Attribute lookup can fail because of name collisions with vertex groups or
+       * attributes with the same name but a different domain/type. */
+      continue;
+    }
+    ctx->uv_maps.append(std::move(uv_map));
   }
 }
 
 static void subdiv_mesh_ctx_cache_custom_data_layers(SubdivMeshContext *ctx)
 {
+  const Mesh &coarse_mesh = *ctx->coarse_mesh;
   Mesh *subdiv_mesh = ctx->subdiv_mesh;
   ctx->subdiv_positions = subdiv_mesh->vert_positions_for_write();
   ctx->subdiv_edges = subdiv_mesh->edges_for_write();
-  ctx->subdiv_face_offsets = subdiv_mesh->face_offsets_for_write();
   ctx->subdiv_corner_verts = subdiv_mesh->corner_verts_for_write();
   ctx->subdiv_corner_edges = subdiv_mesh->corner_edges_for_write();
-  /* Pointers to original indices layers. */
-  ctx->vert_origindex = static_cast<int *>(CustomData_get_layer_for_write(
-      &subdiv_mesh->vert_data, CD_ORIGINDEX, subdiv_mesh->verts_num));
-  ctx->edge_origindex = static_cast<int *>(CustomData_get_layer_for_write(
-      &subdiv_mesh->edge_data, CD_ORIGINDEX, subdiv_mesh->edges_num));
-  ctx->loop_origindex = static_cast<int *>(CustomData_get_layer_for_write(
-      &subdiv_mesh->corner_data, CD_ORIGINDEX, subdiv_mesh->corners_num));
-  ctx->face_origindex = static_cast<int *>(CustomData_get_layer_for_write(
-      &subdiv_mesh->face_data, CD_ORIGINDEX, subdiv_mesh->faces_num));
+
+  ctx->coarse_dverts = coarse_mesh.deform_verts();
+  if (!ctx->coarse_dverts.is_empty()) {
+    ctx->subdiv_dverts = subdiv_mesh->deform_verts_for_write();
+  }
+  if (const auto *src = static_cast<const float3 *>(
+          CustomData_get_layer(&coarse_mesh.corner_data, CD_NORMAL)))
+  {
+    ctx->coarse_CD_NORMAL = {src, coarse_mesh.corners_num};
+    ctx->subdiv_CD_NORMAL = {
+        static_cast<float3 *>(CustomData_add_layer(
+            &subdiv_mesh->corner_data, CD_NORMAL, CD_CONSTRUCT, subdiv_mesh->corners_num)),
+        subdiv_mesh->corners_num};
+  }
+  if (const auto *src = static_cast<const float2 *>(
+          CustomData_get_layer(&coarse_mesh.corner_data, CD_ORIGSPACE_MLOOP)))
+  {
+    ctx->coarse_CD_ORIGSPACE_MLOOP = {src, coarse_mesh.corners_num};
+    ctx->subdiv_CD_ORIGSPACE_MLOOP = {
+        static_cast<float2 *>(CustomData_add_layer(&subdiv_mesh->corner_data,
+                                                   CD_ORIGSPACE_MLOOP,
+                                                   CD_CONSTRUCT,
+                                                   subdiv_mesh->corners_num)),
+        subdiv_mesh->corners_num};
+  }
+  if (const auto *src = static_cast<const int *>(
+          CustomData_get_layer(&coarse_mesh.vert_data, CD_ORIGINDEX)))
+  {
+    ctx->coarse_vert_origindex = {src, coarse_mesh.verts_num};
+    ctx->subdiv_vert_origindex = {
+        static_cast<int *>(CustomData_add_layer(
+            &subdiv_mesh->vert_data, CD_ORIGINDEX, CD_CONSTRUCT, subdiv_mesh->verts_num)),
+        subdiv_mesh->verts_num};
+  }
+  if (const auto *src = static_cast<const int *>(
+          CustomData_get_layer(&coarse_mesh.edge_data, CD_ORIGINDEX)))
+  {
+    ctx->coarse_edge_origindex = {src, coarse_mesh.edges_num};
+    ctx->subdiv_edge_origindex = {
+        static_cast<int *>(CustomData_add_layer(
+            &subdiv_mesh->edge_data, CD_ORIGINDEX, CD_CONSTRUCT, subdiv_mesh->edges_num)),
+        subdiv_mesh->edges_num};
+  }
+  if (const auto *src = static_cast<const int *>(
+          CustomData_get_layer(&coarse_mesh.face_data, CD_ORIGINDEX)))
+  {
+    ctx->coarse_face_origindex = {src, coarse_mesh.faces_num};
+    ctx->subdiv_face_origindex = {
+        static_cast<int *>(CustomData_add_layer(
+            &subdiv_mesh->face_data, CD_ORIGINDEX, CD_CONSTRUCT, subdiv_mesh->faces_num)),
+        subdiv_mesh->faces_num};
+  }
   /* UV layers interpolation. */
   subdiv_mesh_ctx_cache_uv_layers(ctx);
   /* Orco interpolation. */
-  ctx->orco = static_cast<float(*)[3]>(
-      CustomData_get_layer_for_write(&subdiv_mesh->vert_data, CD_ORCO, subdiv_mesh->verts_num));
-  ctx->cloth_orco = static_cast<float(*)[3]>(CustomData_get_layer_for_write(
-      &subdiv_mesh->vert_data, CD_CLOTH_ORCO, subdiv_mesh->verts_num));
-}
-
-static void subdiv_mesh_prepare_accumulator(SubdivMeshContext *ctx, int num_vertices)
-{
-  if (!ctx->have_displacement) {
-    return;
+  if (CustomData_has_layer(&coarse_mesh.vert_data, CD_ORCO)) {
+    ctx->orco = static_cast<float (*)[3]>(CustomData_add_layer(
+        &subdiv_mesh->vert_data, CD_ORCO, CD_CONSTRUCT, subdiv_mesh->verts_num));
   }
-  ctx->accumulated_counters = static_cast<int *>(
-      MEM_calloc_arrayN(num_vertices, sizeof(*ctx->accumulated_counters), __func__));
-}
-
-static void subdiv_mesh_context_free(SubdivMeshContext *ctx)
-{
-  MEM_SAFE_FREE(ctx->accumulated_counters);
-}
-
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Loop custom data copy helpers
- * \{ */
-
-struct LoopsOfPtex {
-  /* First loop of the ptex, starts at ptex (0, 0) and goes in u direction. */
-  int first_loop;
-  /* Last loop of the ptex, starts at ptex (0, 0) and goes in v direction. */
-  int last_loop;
-  /* For quad coarse faces only. */
-  int second_loop;
-  int third_loop;
-};
-
-static void loops_of_ptex_get(LoopsOfPtex *loops_of_ptex,
-                              const IndexRange coarse_face,
-                              const int ptex_of_face_index)
-{
-  const int first_ptex_loop_index = coarse_face.start() + ptex_of_face_index;
-  /* Loop which look in the (opposite) V direction of the current
-   * ptex face.
-   *
-   * TODO(sergey): Get rid of using module on every iteration. */
-  const int last_ptex_loop_index = coarse_face.start() +
-                                   (ptex_of_face_index + coarse_face.size() - 1) %
-                                       coarse_face.size();
-  loops_of_ptex->first_loop = first_ptex_loop_index;
-  loops_of_ptex->last_loop = last_ptex_loop_index;
-  if (coarse_face.size() == 4) {
-    loops_of_ptex->second_loop = loops_of_ptex->first_loop + 1;
-    loops_of_ptex->third_loop = loops_of_ptex->first_loop + 2;
-  }
-  else {
-    loops_of_ptex->second_loop = -1;
-    loops_of_ptex->third_loop = -1;
+  if (CustomData_has_layer(&coarse_mesh.vert_data, CD_CLOTH_ORCO)) {
+    ctx->cloth_orco = static_cast<float (*)[3]>(CustomData_add_layer(
+        &subdiv_mesh->vert_data, CD_CLOTH_ORCO, CD_CONSTRUCT, subdiv_mesh->verts_num));
   }
 }
 
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Vertex custom data interpolation helpers
+/** \name Custom data interpolation
+ *
+ * Data for the inside of base mesh faces is interpolated bilinearly within ptex faces. N-gons have
+ * a ptex face for every corner, with the corner itself, the midpoint of the next edge, the face
+ * center, and the midpoint of the previous edge as its corners (at the (0, 0), (1, 0), (1, 1) and
+ * (0, 1) ptex face coordinates).
+ *
+ * To reduce overhead, the elements are processed in chunks, with a single type dispatch for every
+ * attribute in each chunk.
  * \{ */
 
-/* TODO(sergey): Somehow de-duplicate with loops storage, without too much
- * exception cases all over the code. */
-
-struct VerticesForInterpolation {
-  /* This field points to a vertex data which is to be used for interpolation.
-   * The idea is to avoid unnecessary allocations for regular faces, where
-   * we can simply use corner vertices. */
-  const CustomData *vertex_data;
-  /* Vertices data calculated for ptex corners. There are always 4 elements
-   * in this custom data, aligned the following way:
-   *
-   *   index 0 -> uv (0, 0)
-   *   index 1 -> uv (0, 1)
-   *   index 2 -> uv (1, 1)
-   *   index 3 -> uv (1, 0)
-   *
-   * Is allocated for non-regular faces (triangles and n-gons). */
-  CustomData vertex_data_storage;
-  bool vertex_data_storage_allocated;
-  /* Indices within vertex_data to interpolate for. The indices are aligned
-   * with uv coordinates in a similar way as indices in corner_data_storage. */
-  int vertex_indices[4];
+/** A range of subdivided elements inside of a base mesh face. */
+struct ElementRange {
+  /** Indices of the elements' ptex face coordinates and weights in the arrays for a chunk. */
+  IndexRange coords;
+  /** The subdivided elements, aligned with #coords. */
+  IndexRange elements;
 };
 
-static void vertex_interpolation_init(const SubdivMeshContext *ctx,
-                                      VerticesForInterpolation *vertex_interpolation,
-                                      const IndexRange coarse_face)
-{
-  const Mesh *coarse_mesh = ctx->coarse_mesh;
-  if (coarse_face.size() == 4) {
-    vertex_interpolation->vertex_data = &coarse_mesh->vert_data;
-    vertex_interpolation->vertex_indices[0] = ctx->coarse_corner_verts[coarse_face.start() + 0];
-    vertex_interpolation->vertex_indices[1] = ctx->coarse_corner_verts[coarse_face.start() + 1];
-    vertex_interpolation->vertex_indices[2] = ctx->coarse_corner_verts[coarse_face.start() + 2];
-    vertex_interpolation->vertex_indices[3] = ctx->coarse_corner_verts[coarse_face.start() + 3];
-    vertex_interpolation->vertex_data_storage_allocated = false;
-  }
-  else {
-    vertex_interpolation->vertex_data = &vertex_interpolation->vertex_data_storage;
-    /* Allocate storage for loops corresponding to ptex corners. */
-    CustomData_copy_layout(&ctx->coarse_mesh->vert_data,
-                           &vertex_interpolation->vertex_data_storage,
-                           CD_MASK_EVERYTHING.vmask,
-                           CD_SET_DEFAULT,
-                           4);
-    /* Initialize indices. */
-    vertex_interpolation->vertex_indices[0] = 0;
-    vertex_interpolation->vertex_indices[1] = 1;
-    vertex_interpolation->vertex_indices[2] = 2;
-    vertex_interpolation->vertex_indices[3] = 3;
-    vertex_interpolation->vertex_data_storage_allocated = true;
-    /* Interpolate center of face right away, it stays unchanged for all
-     * ptex faces. */
-    const float weight = 1.0f / float(coarse_face.size());
-    blender::Array<float, 32> weights(coarse_face.size());
-    blender::Array<int, 32> indices(coarse_face.size());
-    for (int i = 0; i < coarse_face.size(); i++) {
-      weights[i] = weight;
-      indices[i] = ctx->coarse_corner_verts[coarse_face.start() + i];
+/**
+ * Subdivided elements inside of base mesh faces, grouped by face so that values used by all of a
+ * face's elements are only computed once. A face can have multiple ranges of elements, like the
+ * vertices inside of each of its edges.
+ */
+struct FaceElements {
+  Vector<int> faces;
+  /** Groups #ranges by face. */
+  Vector<int> offsets = {0};
+  Vector<ElementRange> ranges;
+
+  /** Add a group for a face with the ranges added since the last group. */
+  void add_face(const int face)
+  {
+    if (this->ranges.size() > this->offsets.last()) {
+      this->faces.append(face);
+      this->offsets.append(this->ranges.size());
     }
-    CustomData_interp(&coarse_mesh->vert_data,
-                      &vertex_interpolation->vertex_data_storage,
-                      indices.data(),
-                      weights.data(),
-                      nullptr,
-                      coarse_face.size(),
-                      2);
   }
-}
 
-static void vertex_interpolation_from_corner(const SubdivMeshContext *ctx,
-                                             VerticesForInterpolation *vertex_interpolation,
-                                             const IndexRange coarse_face,
-                                             const int corner)
-{
-  if (coarse_face.size() == 4) {
-    /* Nothing to do, all indices and data is already assigned. */
+  OffsetIndices<int> ranges_by_face() const
+  {
+    return this->offsets.as_span();
   }
-  else {
-    const CustomData *vertex_data = &ctx->coarse_mesh->vert_data;
-    LoopsOfPtex loops_of_ptex;
-    loops_of_ptex_get(&loops_of_ptex, coarse_face, corner);
-    /* PTEX face corner corresponds to a face loop with same index. */
-    CustomData_copy_data(vertex_data,
-                         &vertex_interpolation->vertex_data_storage,
-                         ctx->coarse_corner_verts[coarse_face.start() + corner],
-                         0,
-                         1);
-    /* Interpolate remaining ptex face corners, which hits loops
-     * middle points.
-     *
-     * TODO(sergey): Re-use one of interpolation results from previous
-     * iteration. */
-    const float weights[2] = {0.5f, 0.5f};
-    const int first_loop_index = loops_of_ptex.first_loop;
-    const int last_loop_index = loops_of_ptex.last_loop;
-    const int first_indices[2] = {
-        ctx->coarse_corner_verts[first_loop_index],
-        ctx->coarse_corner_verts[coarse_face.start() +
-                                 (first_loop_index - coarse_face.start() + 1) %
-                                     coarse_face.size()]};
-    const int last_indices[2] = {ctx->coarse_corner_verts[first_loop_index],
-                                 ctx->coarse_corner_verts[last_loop_index]};
-    CustomData_interp(vertex_data,
-                      &vertex_interpolation->vertex_data_storage,
-                      first_indices,
-                      weights,
-                      nullptr,
-                      2,
-                      1);
-    CustomData_interp(vertex_data,
-                      &vertex_interpolation->vertex_data_storage,
-                      last_indices,
-                      weights,
-                      nullptr,
-                      2,
-                      3);
-  }
-}
-
-static void vertex_interpolation_end(VerticesForInterpolation *vertex_interpolation)
-{
-  if (vertex_interpolation->vertex_data_storage_allocated) {
-    CustomData_free(&vertex_interpolation->vertex_data_storage, 4);
-  }
-}
-
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Loop custom data interpolation helpers
- * \{ */
-
-struct LoopsForInterpolation {
-  /* This field points to a loop data which is to be used for interpolation.
-   * The idea is to avoid unnecessary allocations for regular faces, where
-   * we can simply interpolate corner vertices. */
-  const CustomData *corner_data;
-  /* Loops data calculated for ptex corners. There are always 4 elements
-   * in this custom data, aligned the following way:
-   *
-   *   index 0 -> uv (0, 0)
-   *   index 1 -> uv (0, 1)
-   *   index 2 -> uv (1, 1)
-   *   index 3 -> uv (1, 0)
-   *
-   * Is allocated for non-regular faces (triangles and n-gons). */
-  CustomData corner_data_storage;
-  bool corner_data_storage_allocated;
-  /* Indices within corner_data to interpolate for. The indices are aligned with
-   * uv coordinates in a similar way as indices in corner_data_storage. */
-  int loop_indices[4];
 };
 
-static void loop_interpolation_init(const SubdivMeshContext *ctx,
-                                    LoopsForInterpolation *loop_interpolation,
-                                    const IndexRange coarse_face)
+static Array<float4> quad_weights_from_coords(const Span<PtexCoord> coords)
 {
-  const Mesh *coarse_mesh = ctx->coarse_mesh;
-  if (coarse_face.size() == 4) {
-    loop_interpolation->corner_data = &coarse_mesh->corner_data;
-    loop_interpolation->loop_indices[0] = coarse_face.start() + 0;
-    loop_interpolation->loop_indices[1] = coarse_face.start() + 1;
-    loop_interpolation->loop_indices[2] = coarse_face.start() + 2;
-    loop_interpolation->loop_indices[3] = coarse_face.start() + 3;
-    loop_interpolation->corner_data_storage_allocated = false;
+  Array<float4> weights(coords.size());
+  for (const int i : coords.index_range()) {
+    weights[i] = quad_weights_from_uv(coords[i].uv.x, coords[i].uv.y);
   }
-  else {
-    loop_interpolation->corner_data = &loop_interpolation->corner_data_storage;
-    /* Allocate storage for loops corresponding to ptex corners. */
-    CustomData_copy_layout(&ctx->coarse_mesh->corner_data,
-                           &loop_interpolation->corner_data_storage,
-                           CD_MASK_EVERYTHING.lmask,
-                           CD_SET_DEFAULT,
-                           4);
-    /* Initialize indices. */
-    loop_interpolation->loop_indices[0] = 0;
-    loop_interpolation->loop_indices[1] = 1;
-    loop_interpolation->loop_indices[2] = 2;
-    loop_interpolation->loop_indices[3] = 3;
-    loop_interpolation->corner_data_storage_allocated = true;
-    /* Interpolate center of face right away, it stays unchanged for all
-     * ptex faces. */
-    const float weight = 1.0f / float(coarse_face.size());
-    blender::Array<float, 32> weights(coarse_face.size());
-    blender::Array<int, 32> indices(coarse_face.size());
-    for (int i = 0; i < coarse_face.size(); i++) {
-      weights[i] = weight;
-      indices[i] = coarse_face.start() + i;
+  return weights;
+}
+
+/** Mixing for generic attributes. */
+template<typename T> struct AttributeMixer {
+  static T center(const Span<T> src, const Span<int> indices, const Span<float> weights)
+  {
+    return attribute_math::mix_indices(src, indices, weights);
+  }
+  static T mid(const T &a, const T &b)
+  {
+    if constexpr (std::is_same_v<T, bool>) {
+      return a || b;
     }
-    CustomData_interp(&coarse_mesh->corner_data,
-                      &loop_interpolation->corner_data_storage,
-                      indices.data(),
-                      weights.data(),
-                      nullptr,
-                      coarse_face.size(),
-                      2);
+    else {
+      return attribute_math::mix2(0.5f, a, b);
+    }
   }
-}
-
-static void loop_interpolation_from_corner(const SubdivMeshContext *ctx,
-                                           LoopsForInterpolation *loop_interpolation,
-                                           const IndexRange coarse_face,
-                                           const int corner)
-{
-  if (coarse_face.size() == 4) {
-    /* Nothing to do, all indices and data is already assigned. */
+  static T quad(const float4 &w, const T &a, const T &b, const T &c, const T &d)
+  {
+    if constexpr (std::is_same_v<T, bool>) {
+      return (a && w.x > 0.0f) || (b && w.y > 0.0f) || (c && w.z > 0.0f) || (d && w.w > 0.0f);
+    }
+    else {
+      return attribute_math::mix4(w, a, b, c, d);
+    }
   }
-  else {
-    const CustomData *corner_data = &ctx->coarse_mesh->corner_data;
-    LoopsOfPtex loops_of_ptex;
-    loops_of_ptex_get(&loops_of_ptex, coarse_face, corner);
-    /* PTEX face corner corresponds to a face loop with same index. */
-    CustomData_free_elem(&loop_interpolation->corner_data_storage, 0, 1);
-    CustomData_copy_data(
-        corner_data, &loop_interpolation->corner_data_storage, coarse_face.start() + corner, 0, 1);
-    /* Interpolate remaining ptex face corners, which hits loops
-     * middle points.
-     *
-     * TODO(sergey): Re-use one of interpolation results from previous
-     * iteration. */
-    const float weights[2] = {0.5f, 0.5f};
-    const int base_loop_index = coarse_face.start();
-    const int first_loop_index = loops_of_ptex.first_loop;
-    const int second_loop_index = base_loop_index +
-                                  (first_loop_index - base_loop_index + 1) % coarse_face.size();
-    const int first_indices[2] = {first_loop_index, second_loop_index};
-    const int last_indices[2] = {loops_of_ptex.last_loop, loops_of_ptex.first_loop};
-    CustomData_interp(corner_data,
-                      &loop_interpolation->corner_data_storage,
-                      first_indices,
-                      weights,
-                      nullptr,
-                      2,
-                      1);
-    CustomData_interp(corner_data,
-                      &loop_interpolation->corner_data_storage,
-                      last_indices,
-                      weights,
-                      nullptr,
-                      2,
-                      3);
-  }
-}
-
-static void loop_interpolation_end(LoopsForInterpolation *loop_interpolation)
-{
-  if (loop_interpolation->corner_data_storage_allocated) {
-    CustomData_free(&loop_interpolation->corner_data_storage, 4);
-  }
-}
-
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name TLS
- * \{ */
-
-struct SubdivMeshTLS {
-  bool vertex_interpolation_initialized;
-  VerticesForInterpolation vertex_interpolation;
-  int vertex_interpolation_coarse_face_index;
-  int vertex_interpolation_coarse_corner;
-
-  bool loop_interpolation_initialized;
-  LoopsForInterpolation loop_interpolation;
-  int loop_interpolation_coarse_face_index;
-  int loop_interpolation_coarse_corner;
 };
 
-static void subdiv_mesh_tls_free(void *tls_v)
-{
-  SubdivMeshTLS *tls = static_cast<SubdivMeshTLS *>(tls_v);
-  if (tls->vertex_interpolation_initialized) {
-    vertex_interpolation_end(&tls->vertex_interpolation);
+/** Mixing for custom normals, keeping them normalized. */
+struct NormalMixer {
+  static float3 center(const Span<float3> src, const Span<int> indices, const Span<float> weights)
+  {
+    float3 result(0);
+    for (const int i : indices.index_range()) {
+      result += src[indices[i]] * weights[i];
+    }
+    return math::normalize(result);
   }
-  if (tls->loop_interpolation_initialized) {
-    loop_interpolation_end(&tls->loop_interpolation);
+  static float3 mid(const float3 &a, const float3 &b)
+  {
+    return math::normalize(math::interpolate(a, b, 0.5f));
+  }
+  static float3 quad(
+      const float4 &w, const float3 &a, const float3 &b, const float3 &c, const float3 &d)
+  {
+    float3 result(0);
+    result += a * w.x;
+    result += b * w.y;
+    result += c * w.z;
+    result += d * w.w;
+    return math::normalize(result);
+  }
+};
+
+/**
+ * Interpolate the values of subdivided elements inside of base mesh faces.
+ * \param src_index: Gives the index in #src of the value for a base mesh face corner.
+ */
+template<typename T, typename Mixer, typename SrcIndexFn>
+static void interpolate_in_faces(const OffsetIndices<int> faces,
+                                 const Span<int> face_ptex_offset,
+                                 const SrcIndexFn &src_index,
+                                 const FaceElements &groups,
+                                 const Span<PtexCoord> coords,
+                                 const Span<float4> weights,
+                                 const Span<T> src,
+                                 MutableSpan<T> dst)
+{
+  const OffsetIndices<int> ranges_by_face = groups.ranges_by_face();
+  Array<int, 16> face_src_indices;
+  Array<float, 16> center_weights;
+  Array<T, 16> edge_mids;
+  for (const int group : groups.faces.index_range()) {
+    const int face_index = groups.faces[group];
+    const IndexRange face = faces[face_index];
+    const Span<ElementRange> ranges = groups.ranges.as_span().slice(ranges_by_face[group]);
+    if (face.size() == 4) {
+      const T &v0 = src[src_index(face[0])];
+      const T &v1 = src[src_index(face[1])];
+      const T &v2 = src[src_index(face[2])];
+      const T &v3 = src[src_index(face[3])];
+      for (const ElementRange &range : ranges) {
+        for (const int i : range.coords.index_range()) {
+          dst[range.elements[i]] = Mixer::quad(weights[range.coords[i]], v0, v1, v2, v3);
+        }
+      }
+      continue;
+    }
+    const int corners_num = face.size();
+    face_src_indices.reinitialize(corners_num);
+    for (const int i : face.index_range()) {
+      face_src_indices[i] = src_index(face[i]);
+    }
+    center_weights.reinitialize(corners_num);
+    center_weights.fill(1.0f / float(corners_num));
+    const T center = Mixer::center(src, face_src_indices, center_weights);
+    edge_mids.reinitialize(corners_num);
+    for (const int i : face.index_range()) {
+      edge_mids[i] = Mixer::mid(src[face_src_indices[i]],
+                                src[face_src_indices[(i + 1) % corners_num]]);
+    }
+    for (const ElementRange &range : ranges) {
+      for (const int i : range.coords.index_range()) {
+        const int coord = range.coords[i];
+        const int corner = coords[coord].ptex_face_index - face_ptex_offset[face_index];
+        const int prev_corner = (corner + corners_num - 1) % corners_num;
+        dst[range.elements[i]] = Mixer::quad(weights[coord],
+                                             src[face_src_indices[corner]],
+                                             edge_mids[corner],
+                                             center,
+                                             edge_mids[prev_corner]);
+      }
+    }
+  }
+}
+
+static void interpolate_dverts_in_faces(const SubdivMeshContext *ctx,
+                                        const Span<int> face_ptex_offset,
+                                        const FaceElements &groups,
+                                        const Span<PtexCoord> coords,
+                                        const Span<float4> weights)
+{
+  const Span<MDeformVert> src = ctx->coarse_dverts;
+  MutableSpan<MDeformVert> dst = ctx->subdiv_dverts;
+  const OffsetIndices<int> ranges_by_face = groups.ranges_by_face();
+  MDeformWeightSet dw_buffer;
+  Array<float, 16> center_weights;
+  Array<MDeformVert, 16> edge_mids;
+  for (const int group : groups.faces.index_range()) {
+    const int face_index = groups.faces[group];
+    const IndexRange face = ctx->coarse_faces[face_index];
+    const Span<int> face_verts = ctx->coarse_corner_verts.slice(face);
+    const Span<ElementRange> ranges = groups.ranges.as_span().slice(ranges_by_face[group]);
+    if (face.size() == 4) {
+      for (const ElementRange &range : ranges) {
+        for (const int i : range.coords.index_range()) {
+          dst[range.elements[i]] = mix_deform_verts(
+              src, face_verts, Span(&weights[range.coords[i]].x, 4), dw_buffer);
+        }
+      }
+      continue;
+    }
+    const int corners_num = face.size();
+    center_weights.reinitialize(corners_num);
+    center_weights.fill(1.0f / float(corners_num));
+    MDeformVert center = mix_deform_verts(src, face_verts, center_weights, dw_buffer);
+    edge_mids.reinitialize(corners_num);
+    for (const int i : face.index_range()) {
+      const std::array<int, 2> indices{face_verts[i], face_verts[(i + 1) % corners_num]};
+      edge_mids[i] = mix_deform_verts(src, indices, {0.5f, 0.5f}, dw_buffer);
+    }
+    for (const ElementRange &range : ranges) {
+      for (const int i : range.coords.index_range()) {
+        const int coord = range.coords[i];
+        const int corner = coords[coord].ptex_face_index - face_ptex_offset[face_index];
+        const int prev_corner = (corner + corners_num - 1) % corners_num;
+        const std::array<MDeformVert, 4> sources{
+            src[face_verts[corner]], edge_mids[corner], center, edge_mids[prev_corner]};
+        dst[range.elements[i]] = mix_deform_verts(
+            sources, {0, 1, 2, 3}, Span(&weights[coord].x, 4), dw_buffer);
+      }
+    }
+    BKE_defvert_array_free_elems(&center, 1);
+    BKE_defvert_array_free_elems(edge_mids.data(), corners_num);
+  }
+}
+
+/** Interpolate the data of subdivided vertices inside of base mesh faces. */
+static void interpolate_vert_data(const SubdivMeshContext *ctx,
+                                  const Span<int> face_ptex_offset,
+                                  const FaceElements &groups,
+                                  const Span<PtexCoord> coords)
+{
+  const Array<float4> weights = quad_weights_from_coords(coords);
+  const auto src_index = [&](const int corner) { return ctx->coarse_corner_verts[corner]; };
+  for (const int attr : ctx->coarse_vert_attr_spans.index_range()) {
+    const GSpan src = ctx->coarse_vert_attr_spans[attr];
+    GMutableSpan dst = ctx->subdiv_vert_attr_spans[attr];
+    attribute_math::to_static_type(src.type(), [&]<typename T>() {
+      if constexpr (!std::is_same_v<T, std::string>) {
+        interpolate_in_faces<T, AttributeMixer<T>>(ctx->coarse_faces,
+                                                   face_ptex_offset,
+                                                   src_index,
+                                                   groups,
+                                                   coords,
+                                                   weights,
+                                                   src.typed<T>(),
+                                                   dst.typed<T>());
+      }
+    });
+  }
+  if (!ctx->coarse_vert_origindex.is_empty()) {
+    for (const ElementRange &range : groups.ranges) {
+      ctx->subdiv_vert_origindex.slice(range.elements).fill(ORIGINDEX_NONE);
+    }
+  }
+  if (!ctx->coarse_dverts.is_empty()) {
+    interpolate_dverts_in_faces(ctx, face_ptex_offset, groups, coords, weights);
+  }
+}
+
+/** Interpolate the data of subdivided face corners. */
+static void interpolate_corner_data(const SubdivMeshContext *ctx,
+                                    const Span<int> face_ptex_offset,
+                                    const FaceElements &groups,
+                                    const Span<PtexCoord> coords)
+{
+  const Array<float4> weights = quad_weights_from_coords(coords);
+  const auto src_index = [&](const int corner) { return corner; };
+  for (const int attr : ctx->coarse_corner_attr_spans.index_range()) {
+    const GSpan src = ctx->coarse_corner_attr_spans[attr];
+    GMutableSpan dst = ctx->subdiv_corner_attr_spans[attr];
+    attribute_math::to_static_type(src.type(), [&]<typename T>() {
+      if constexpr (!std::is_same_v<T, std::string>) {
+        interpolate_in_faces<T, AttributeMixer<T>>(ctx->coarse_faces,
+                                                   face_ptex_offset,
+                                                   src_index,
+                                                   groups,
+                                                   coords,
+                                                   weights,
+                                                   src.typed<T>(),
+                                                   dst.typed<T>());
+      }
+    });
+  }
+  if (!ctx->coarse_CD_NORMAL.is_empty()) {
+    interpolate_in_faces<float3, NormalMixer>(ctx->coarse_faces,
+                                              face_ptex_offset,
+                                              src_index,
+                                              groups,
+                                              coords,
+                                              weights,
+                                              ctx->coarse_CD_NORMAL,
+                                              ctx->subdiv_CD_NORMAL);
+  }
+  if (!ctx->coarse_CD_ORIGSPACE_MLOOP.is_empty()) {
+    interpolate_in_faces<float2, AttributeMixer<float2>>(ctx->coarse_faces,
+                                                         face_ptex_offset,
+                                                         src_index,
+                                                         groups,
+                                                         coords,
+                                                         weights,
+                                                         ctx->coarse_CD_ORIGSPACE_MLOOP,
+                                                         ctx->subdiv_CD_ORIGSPACE_MLOOP);
   }
 }
 
@@ -464,52 +517,33 @@ static void subdiv_mesh_tls_free(void *tls_v)
 /** \name Evaluation helper functions
  * \{ */
 
-static void subdiv_vertex_orco_evaluate(const SubdivMeshContext *ctx,
-                                        const int ptex_face_index,
-                                        const float u,
-                                        const float v,
-                                        const int subdiv_vertex_index)
+/**
+ * Evaluate undeformed texture coordinates.
+ * \param subdiv_verts: The vertex for each coordinate, either #Span<int> or #IndexRange.
+ */
+template<typename IndicesT>
+static void subdiv_verts_orco_evaluate(const SubdivMeshContext *ctx,
+                                       const Span<PtexCoord> coords,
+                                       const IndicesT &subdiv_verts)
 {
-  if (ctx->orco || ctx->cloth_orco) {
-    float vertex_data[6];
-    BKE_subdiv_eval_vertex_data(ctx->subdiv, ptex_face_index, u, v, vertex_data);
-
+  if (!ctx->orco && !ctx->cloth_orco) {
+    return;
+  }
+  const int vert_data_size = (ctx->orco ? 3 : 0) + (ctx->cloth_orco ? 3 : 0);
+  Array<float> vert_data(coords.size() * vert_data_size);
+  eval_vert_data(ctx->subdiv, coords, vert_data);
+  for (const int i : coords.index_range()) {
+    const float *data = &vert_data[i * vert_data_size];
+    const int subdiv_vert_index = subdiv_verts[i];
     if (ctx->orco) {
-      copy_v3_v3(ctx->orco[subdiv_vertex_index], vertex_data);
+      copy_v3_v3(ctx->orco[subdiv_vert_index], data);
       if (ctx->cloth_orco) {
-        copy_v3_v3(ctx->cloth_orco[subdiv_vertex_index], vertex_data + 3);
+        copy_v3_v3(ctx->cloth_orco[subdiv_vert_index], data + 3);
       }
     }
     else if (ctx->cloth_orco) {
-      copy_v3_v3(ctx->cloth_orco[subdiv_vertex_index], vertex_data);
+      copy_v3_v3(ctx->cloth_orco[subdiv_vert_index], data);
     }
-  }
-}
-
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Accumulation helpers
- * \{ */
-
-static void subdiv_accumulate_vertex_displacement(SubdivMeshContext *ctx,
-                                                  const int ptex_face_index,
-                                                  const float u,
-                                                  const float v,
-                                                  const int subdiv_vertex_index)
-{
-  /* Accumulate displacement. */
-  Subdiv *subdiv = ctx->subdiv;
-  float dummy_P[3], dPdu[3], dPdv[3], D[3];
-  BKE_subdiv_eval_limit_point_and_derivatives(subdiv, ptex_face_index, u, v, dummy_P, dPdu, dPdv);
-
-  /* NOTE: The subdivided mesh is allocated in this module, and its vertices are kept at zero
-   * locations as a default calloc(). */
-  BKE_subdiv_eval_displacement(subdiv, ptex_face_index, u, v, dPdu, dPdv, D);
-  ctx->subdiv_positions[subdiv_vertex_index] += D;
-
-  if (ctx->accumulated_counters) {
-    ++ctx->accumulated_counters[subdiv_vertex_index];
   }
 }
 
@@ -519,29 +553,125 @@ static void subdiv_accumulate_vertex_displacement(SubdivMeshContext *ctx,
 /** \name Callbacks
  * \{ */
 
-static bool subdiv_mesh_topology_info(const SubdivForeachContext *foreach_context,
-                                      const int num_vertices,
-                                      const int num_edges,
-                                      const int num_loops,
-                                      const int num_faces,
-                                      const int * /*subdiv_face_offset*/)
+static void create_attrs_and_retrieve_interp_spans(const AttributeAccessor src_attrs,
+                                                   const bke::AttrDomain domain,
+                                                   const Set<StringRef> &skip_names,
+                                                   MutableAttributeAccessor dst_attrs,
+                                                   Vector<GVArraySpan> &coarse_varray_spans,
+                                                   Vector<GSpan> &coarse_spans,
+                                                   Vector<GSpanAttributeWriter> &dst_writers,
+                                                   Vector<GMutableSpan> &dst_spans)
+
+{
+  src_attrs.foreach_attribute([&](const AttributeIter &iter) {
+    if (iter.domain != domain) {
+      return;
+    }
+    if (iter.data_type == bke::AttrType::String) {
+      return;
+    }
+    if (skip_names.contains(iter.name)) {
+      return;
+    }
+    GVArray src = *iter.get();
+    {
+      const CommonVArrayInfo info = src.common_info();
+      if (info.type == CommonVArrayInfo::Type::Single) {
+        const GPointer value(src.type(), info.data);
+        if (dst_attrs.add(iter.name, domain, iter.data_type, bke::AttributeInitValue(value))) {
+          return;
+        }
+      }
+    }
+    GSpanAttributeWriter dst = dst_attrs.lookup_or_add_for_write_only_span(
+        iter.name, domain, iter.data_type);
+    if (!dst) {
+      /* Attribute creation can fail with a vertex group name conflict or
+       * a conflict with an attribute with the same name but a different
+       * domain/type . */
+      return;
+    }
+    coarse_varray_spans.append(std::move(src));
+    coarse_spans.append(coarse_varray_spans.last());
+    dst_writers.append(std::move(dst));
+    dst_spans.append(dst_writers.last().span);
+  });
+}
+
+static void subdiv_mesh_create(SubdivMeshContext *subdiv_context, const MeshLayout &layout)
 {
   /* Multi-resolution grid data will be applied or become invalid after subdivision,
    * so don't try to preserve it and use memory. Crease values should also not be interpolated. */
   CustomData_MeshMasks mask = CD_MASK_EVERYTHING;
   mask.lmask &= ~CD_MASK_MULTIRES_GRIDS;
 
-  SubdivMeshContext *subdiv_context = static_cast<SubdivMeshContext *>(foreach_context->user_data);
-  subdiv_context->subdiv_mesh = BKE_mesh_new_nomain_from_template_ex(
-      subdiv_context->coarse_mesh, num_vertices, num_edges, 0, num_faces, num_loops, mask);
-  subdiv_mesh_ctx_cache_custom_data_layers(subdiv_context);
-  subdiv_mesh_prepare_accumulator(subdiv_context, num_vertices);
-  subdiv_context->subdiv_mesh->runtime->subsurf_face_dot_tags.clear();
-  subdiv_context->subdiv_mesh->runtime->subsurf_face_dot_tags.resize(num_vertices);
-  if (subdiv_context->settings->use_optimal_display) {
-    subdiv_context->subdiv_display_edges = blender::Array<bool>(num_edges, false);
+  const Mesh &coarse_mesh = *subdiv_context->coarse_mesh;
+  subdiv_context->subdiv_mesh = BKE_mesh_new_nomain(
+      layout.verts_num, layout.edges_num, layout.faces_num, layout.corners_num);
+  Mesh &subdiv_mesh = *subdiv_context->subdiv_mesh;
+  BKE_mesh_copy_parameters_for_eval(subdiv_context->subdiv_mesh, &coarse_mesh);
+
+  if (layout.faces_num != 0) {
+    offset_indices::fill_constant_group_size(4, 0, subdiv_mesh.face_offsets_for_write());
   }
-  return true;
+
+  /* Create corner data for interpolation without topology attributes. */
+  const AttributeAccessor coarse_attrs = coarse_mesh.attributes();
+  MutableAttributeAccessor attributes = subdiv_mesh.attributes_for_write();
+
+  Set<StringRef> vert_skip_names{{"position"}};
+  for (const bDeformGroup &group : coarse_mesh.vertex_group_names) {
+    vert_skip_names.add(group.name);
+  }
+  create_attrs_and_retrieve_interp_spans(coarse_attrs,
+                                         AttrDomain::Point,
+                                         vert_skip_names,
+                                         attributes,
+                                         subdiv_context->coarse_vert_attrs,
+                                         subdiv_context->coarse_vert_attr_spans,
+                                         subdiv_context->subdiv_vert_attrs,
+                                         subdiv_context->subdiv_vert_attr_spans);
+
+  create_attrs_and_retrieve_interp_spans(coarse_attrs,
+                                         AttrDomain::Edge,
+                                         {".edge_verts"},
+                                         attributes,
+                                         subdiv_context->coarse_edge_attrs,
+                                         subdiv_context->coarse_edge_attr_spans,
+                                         subdiv_context->subdiv_edge_attrs,
+                                         subdiv_context->subdiv_edge_attr_spans);
+
+  create_attrs_and_retrieve_interp_spans(coarse_attrs,
+                                         AttrDomain::Face,
+                                         {},
+                                         attributes,
+                                         subdiv_context->coarse_face_attrs,
+                                         subdiv_context->coarse_face_attr_spans,
+                                         subdiv_context->subdiv_face_attrs,
+                                         subdiv_context->subdiv_face_attr_spans);
+
+  /* Rely on #CD_NORMAL to propagate normals to subdivision surfaces.
+   * These are converted into "custom_normals" afterwards, otherwise these normals
+   * would interpolated without being normalized, see: #152277. */
+  Set<StringRef> corner_skip_names{".corner_vert", ".corner_edge", "custom_normal"};
+  /* UV map names are interpolated separately. */
+  for (const StringRef name : coarse_mesh.uv_map_names()) {
+    corner_skip_names.add_new(name);
+  }
+  create_attrs_and_retrieve_interp_spans(coarse_attrs,
+                                         AttrDomain::Corner,
+                                         corner_skip_names,
+                                         attributes,
+                                         subdiv_context->coarse_corner_attrs,
+                                         subdiv_context->coarse_corner_attr_spans,
+                                         subdiv_context->subdiv_corner_attrs,
+                                         subdiv_context->subdiv_corner_attr_spans);
+
+  subdiv_mesh_ctx_cache_custom_data_layers(subdiv_context);
+  subdiv_context->subdiv_face_dot_tags = Array<bool>(layout.verts_num, false);
+  if (subdiv_context->settings->use_optimal_display) {
+    subdiv_context->subdiv_display_edges = Array<bool>(layout.edges_num, false);
+  }
 }
 
 /** \} */
@@ -550,198 +680,122 @@ static bool subdiv_mesh_topology_info(const SubdivForeachContext *foreach_contex
 /** \name Vertex subdivision process
  * \{ */
 
-static void subdiv_vertex_data_copy(const SubdivMeshContext *ctx,
-                                    const int coarse_vertex_index,
-                                    const int subdiv_vertex_index)
+/**
+ * Evaluate subdivided vertices corresponding to base mesh vertices and inside of base mesh
+ * edges used by faces. These vertices are shared by multiple base faces and are evaluated from
+ * the first face that uses them, and the displacement is averaged from all faces.
+ */
+static void subdiv_mesh_boundary_verts(SubdivMeshContext *ctx, const MeshLayout &layout)
 {
-  const Mesh *coarse_mesh = ctx->coarse_mesh;
-  CustomData_copy_data(&coarse_mesh->vert_data,
-                       &ctx->subdiv_mesh->vert_data,
-                       coarse_vertex_index,
-                       subdiv_vertex_index,
-                       1);
-}
+  const Mesh &coarse_mesh = *ctx->coarse_mesh;
+  const OffsetIndices<int> faces = ctx->coarse_faces;
+  const Span<int2> edges = ctx->coarse_edges;
+  const Span<int> corner_verts = ctx->coarse_corner_verts;
+  const Span<int> corner_edges = coarse_mesh.corner_edges();
+  const Span<int> corner_to_face = coarse_mesh.corner_to_face_map();
+  const GroupedSpan<int> vert_to_corner = coarse_mesh.vert_to_corner_map();
+  const GroupedSpan<int> edge_to_corner = coarse_mesh.edge_to_corner_map();
+  const Span<int> face_ptex_offset = face_ptex_offset_get(ctx->subdiv);
+  const int edge_verts_num = layout.resolution - 2;
 
-static void subdiv_vertex_data_interpolate(const SubdivMeshContext *ctx,
-                                           const int subdiv_vertex_index,
-                                           const VerticesForInterpolation *vertex_interpolation,
-                                           const float u,
-                                           const float v)
-{
-  const float weights[4] = {(1.0f - u) * (1.0f - v), u * (1.0f - v), u * v, (1.0f - u) * v};
-  CustomData_interp(vertex_interpolation->vertex_data,
-                    &ctx->subdiv_mesh->vert_data,
-                    vertex_interpolation->vertex_indices,
-                    weights,
-                    nullptr,
-                    4,
-                    subdiv_vertex_index);
-  if (ctx->vert_origindex != nullptr) {
-    ctx->vert_origindex[subdiv_vertex_index] = ORIGINDEX_NONE;
-  }
-}
+  const auto corner_vert_ptex_coord = [&](const int corner) {
+    const int face = corner_to_face[corner];
+    return face_corner_ptex_coord(
+        faces[face], face_ptex_offset[face], corner - faces[face].start());
+  };
+  const auto corner_edge_ptex_coords = [&](const int corner,
+                                           const int edge,
+                                           MutableSpan<PtexCoord> coords) {
+    const int face = corner_to_face[corner];
+    const bool flip = edges[edge][1] == corner_verts[corner];
+    fill_face_corner_edge_ptex_coords(
+        layout, faces[face], face_ptex_offset[face], corner - faces[face].start(), flip, coords);
+  };
 
-static void evaluate_vertex_and_apply_displacement_copy(const SubdivMeshContext *ctx,
-                                                        const int ptex_face_index,
-                                                        const float u,
-                                                        const float v,
-                                                        const int coarse_vertex_index,
-                                                        const int subdiv_vertex_index)
-{
-  float3 &subdiv_position = ctx->subdiv_positions[subdiv_vertex_index];
-  /* Displacement is accumulated in subdiv vertex position.
-   * Needs to be backed up before copying data from original vertex. */
-  float D[3] = {0.0f, 0.0f, 0.0f};
-  if (ctx->have_displacement) {
-    const float inv_num_accumulated = 1.0f / ctx->accumulated_counters[subdiv_vertex_index];
-    copy_v3_v3(D, subdiv_position);
-    mul_v3_fl(D, inv_num_accumulated);
-  }
-  /* Copy custom data and evaluate position. */
-  subdiv_vertex_data_copy(ctx, coarse_vertex_index, subdiv_vertex_index);
-  BKE_subdiv_eval_limit_point(ctx->subdiv, ptex_face_index, u, v, subdiv_position);
-  /* Apply displacement. */
-  subdiv_position += D;
-  /* Evaluate undeformed texture coordinate. */
-  subdiv_vertex_orco_evaluate(ctx, ptex_face_index, u, v, subdiv_vertex_index);
-  /* Remove face-dot flag. This can happen if there is more than one subsurf modifier. */
-  ctx->subdiv_mesh->runtime->subsurf_face_dot_tags[subdiv_vertex_index].reset();
-}
+  threading::parallel_for(faces.index_range(), 256, [&](const IndexRange range) {
+    Array<PtexCoord> edge_coords(edge_verts_num);
+    Array<PtexCoord> other_edge_coords;
 
-static void evaluate_vertex_and_apply_displacement_interpolate(
-    const SubdivMeshContext *ctx,
-    const int ptex_face_index,
-    const float u,
-    const float v,
-    VerticesForInterpolation *vertex_interpolation,
-    const int subdiv_vertex_index)
-{
-  float3 &subdiv_position = ctx->subdiv_positions[subdiv_vertex_index];
-  /* Displacement is accumulated in subdiv vertex position.
-   * Needs to be backed up before copying data from original vertex. */
-  float D[3] = {0.0f, 0.0f, 0.0f};
-  if (ctx->have_displacement) {
-    const float inv_num_accumulated = 1.0f / ctx->accumulated_counters[subdiv_vertex_index];
-    copy_v3_v3(D, subdiv_position);
-    mul_v3_fl(D, inv_num_accumulated);
-  }
-  /* Interpolate custom data and evaluate position. */
-  subdiv_vertex_data_interpolate(ctx, subdiv_vertex_index, vertex_interpolation, u, v);
-  BKE_subdiv_eval_limit_point(ctx->subdiv, ptex_face_index, u, v, subdiv_position);
-  /* Apply displacement. */
-  add_v3_v3(subdiv_position, D);
-  /* Evaluate undeformed texture coordinate. */
-  subdiv_vertex_orco_evaluate(ctx, ptex_face_index, u, v, subdiv_vertex_index);
-}
+    /* The vertices processed by this task, which are evaluated together afterwards. */
+    Vector<int> verts;
+    Vector<PtexCoord> coords;
+    /* The vertices inside of base mesh edges, interpolated from the first face using them. */
+    FaceElements edge_vert_groups;
+    /* The coordinates of the vertices in every face that uses them, for averaging displacement.
+     * Every vertex has a group of coordinates. */
+    Vector<int> displacement_offsets = {0};
+    Vector<PtexCoord> displacement_coords;
 
-static void subdiv_mesh_vertex_displacement_every_corner_or_edge(
-    const SubdivForeachContext *foreach_context,
-    void * /*tls*/,
-    const int ptex_face_index,
-    const float u,
-    const float v,
-    const int subdiv_vertex_index)
-{
-  SubdivMeshContext *ctx = static_cast<SubdivMeshContext *>(foreach_context->user_data);
-  subdiv_accumulate_vertex_displacement(ctx, ptex_face_index, u, v, subdiv_vertex_index);
-}
+    for (const int face_index : range) {
+      const IndexRange face = faces[face_index];
+      for (const int corner : face) {
+        /* Process every vertex and edge only from the first face corner using it. */
+        const int vert = corner_verts[corner];
+        const Span<int> vert_corners = vert_to_corner[vert];
+        if (vert_corners.first() == corner) {
+          /* Subdivided vertices corresponding to base mesh vertices have the same indices. */
+          verts.append(vert);
+          coords.append(
+              face_corner_ptex_coord(face, face_ptex_offset[face_index], corner - face.start()));
+          if (ctx->have_displacement) {
+            for (const int other_corner : vert_corners) {
+              displacement_coords.append(corner_vert_ptex_coord(other_corner));
+            }
+            displacement_offsets.append(displacement_coords.size());
+          }
+        }
 
-static void subdiv_mesh_vertex_displacement_every_corner(
-    const SubdivForeachContext *foreach_context,
-    void *tls,
-    const int ptex_face_index,
-    const float u,
-    const float v,
-    const int /*coarse_vertex_index*/,
-    const int /*coarse_face_index*/,
-    const int /*coarse_corner*/,
-    const int subdiv_vertex_index)
-{
-  subdiv_mesh_vertex_displacement_every_corner_or_edge(
-      foreach_context, tls, ptex_face_index, u, v, subdiv_vertex_index);
-}
-
-static void subdiv_mesh_vertex_displacement_every_edge(const SubdivForeachContext *foreach_context,
-                                                       void *tls,
-                                                       const int ptex_face_index,
-                                                       const float u,
-                                                       const float v,
-                                                       const int /*coarse_edge_index*/,
-                                                       const int /*coarse_face_index*/,
-                                                       const int /*coarse_corner*/,
-                                                       const int subdiv_vertex_index)
-{
-  subdiv_mesh_vertex_displacement_every_corner_or_edge(
-      foreach_context, tls, ptex_face_index, u, v, subdiv_vertex_index);
-}
-
-static void subdiv_mesh_vertex_corner(const SubdivForeachContext *foreach_context,
-                                      void * /*tls*/,
-                                      const int ptex_face_index,
-                                      const float u,
-                                      const float v,
-                                      const int coarse_vertex_index,
-                                      const int /*coarse_face_index*/,
-                                      const int /*coarse_corner*/,
-                                      const int subdiv_vertex_index)
-{
-  BLI_assert(coarse_vertex_index != ORIGINDEX_NONE);
-  SubdivMeshContext *ctx = static_cast<SubdivMeshContext *>(foreach_context->user_data);
-  evaluate_vertex_and_apply_displacement_copy(
-      ctx, ptex_face_index, u, v, coarse_vertex_index, subdiv_vertex_index);
-}
-
-static void subdiv_mesh_ensure_vertex_interpolation(SubdivMeshContext *ctx,
-                                                    SubdivMeshTLS *tls,
-                                                    const int coarse_face_index,
-                                                    const int coarse_corner)
-{
-  const IndexRange coarse_face = ctx->coarse_faces[coarse_face_index];
-  /* Check whether we've moved to another corner or face. */
-  if (tls->vertex_interpolation_initialized) {
-    if (tls->vertex_interpolation_coarse_face_index != coarse_face_index ||
-        tls->vertex_interpolation_coarse_corner != coarse_corner)
-    {
-      vertex_interpolation_end(&tls->vertex_interpolation);
-      tls->vertex_interpolation_initialized = false;
+        const int edge = corner_edges[corner];
+        const Span<int> edge_corners = edge_to_corner[edge];
+        if (edge_corners.first() != corner) {
+          continue;
+        }
+        corner_edge_ptex_coords(corner, edge, edge_coords);
+        const IndexRange edge_verts = layout.base_edge_verts(edge);
+        edge_vert_groups.ranges.append({IndexRange(coords.size(), edge_verts_num), edge_verts});
+        for (const int edge_vert : edge_verts) {
+          verts.append(edge_vert);
+        }
+        coords.extend(edge_coords);
+        if (ctx->have_displacement) {
+          other_edge_coords.reinitialize(edge_corners.size() * edge_verts_num);
+          for (const int i : edge_corners.index_range()) {
+            corner_edge_ptex_coords(
+                edge_corners[i],
+                edge,
+                other_edge_coords.as_mutable_span().slice(i * edge_verts_num, edge_verts_num));
+          }
+          for (const int vert_i : IndexRange(edge_verts_num)) {
+            for (const int i : edge_corners.index_range()) {
+              displacement_coords.append(other_edge_coords[i * edge_verts_num + vert_i]);
+            }
+            displacement_offsets.append(displacement_coords.size());
+          }
+        }
+      }
+      edge_vert_groups.add_face(face_index);
     }
-  }
-  /* Initialize the interpolation. */
-  if (!tls->vertex_interpolation_initialized) {
-    vertex_interpolation_init(ctx, &tls->vertex_interpolation, coarse_face);
-  }
-  /* Update it for a new corner if needed. */
-  if (!tls->vertex_interpolation_initialized ||
-      tls->vertex_interpolation_coarse_corner != coarse_corner)
-  {
-    vertex_interpolation_from_corner(ctx, &tls->vertex_interpolation, coarse_face, coarse_corner);
-  }
-  /* Store settings used for the current state of interpolator. */
-  tls->vertex_interpolation_initialized = true;
-  tls->vertex_interpolation_coarse_face_index = coarse_face_index;
-  tls->vertex_interpolation_coarse_corner = coarse_corner;
+
+    interpolate_vert_data(ctx, face_ptex_offset, edge_vert_groups, coords);
+
+    Array<float3> positions(coords.size());
+    eval_limit_points(ctx->subdiv, coords, positions);
+    if (ctx->have_displacement) {
+      /* Average the displacement from all faces using each vertex. */
+      Array<float3> displacement(coords.size());
+      eval_displacement_averaged(
+          ctx->subdiv, displacement_coords, displacement_offsets.as_span(), displacement);
+      for (const int i : positions.index_range()) {
+        positions[i] += displacement[i];
+      }
+    }
+    array_utils::scatter(
+        positions.as_span(), verts.as_span(), ctx->subdiv_positions, exec_mode::serial);
+    subdiv_verts_orco_evaluate(ctx, coords.as_span(), verts.as_span());
+  });
 }
 
-static void subdiv_mesh_vertex_edge(const SubdivForeachContext *foreach_context,
-                                    void *tls_v,
-                                    const int ptex_face_index,
-                                    const float u,
-                                    const float v,
-                                    const int /*coarse_edge_index*/,
-                                    const int coarse_face_index,
-                                    const int coarse_corner,
-                                    const int subdiv_vertex_index)
-{
-  SubdivMeshContext *ctx = static_cast<SubdivMeshContext *>(foreach_context->user_data);
-  SubdivMeshTLS *tls = static_cast<SubdivMeshTLS *>(tls_v);
-  subdiv_mesh_ensure_vertex_interpolation(ctx, tls, coarse_face_index, coarse_corner);
-  evaluate_vertex_and_apply_displacement_interpolate(
-      ctx, ptex_face_index, u, v, &tls->vertex_interpolation, subdiv_vertex_index);
-}
-
-static bool subdiv_mesh_is_center_vertex(const IndexRange coarse_face,
-                                         const float u,
-                                         const float v)
+static bool subdiv_mesh_is_center_vert(const IndexRange coarse_face, const float u, const float v)
 {
   if (coarse_face.size() == 4) {
     if (u == 0.5f && v == 0.5f) {
@@ -756,37 +810,40 @@ static bool subdiv_mesh_is_center_vertex(const IndexRange coarse_face,
   return false;
 }
 
-static void subdiv_mesh_tag_center_vertex(const IndexRange coarse_face,
-                                          const int subdiv_vertex_index,
-                                          const float u,
-                                          const float v,
-                                          Mesh *subdiv_mesh)
+static void subdiv_mesh_inner_verts(SubdivMeshContext *ctx, const MeshLayout &layout)
 {
-  if (subdiv_mesh_is_center_vertex(coarse_face, u, v)) {
-    subdiv_mesh->runtime->subsurf_face_dot_tags[subdiv_vertex_index].set();
-  }
-}
-
-static void subdiv_mesh_vertex_inner(const SubdivForeachContext *foreach_context,
-                                     void *tls_v,
-                                     const int ptex_face_index,
-                                     const float u,
-                                     const float v,
-                                     const int coarse_face_index,
-                                     const int coarse_corner,
-                                     const int subdiv_vertex_index)
-{
-  SubdivMeshContext *ctx = static_cast<SubdivMeshContext *>(foreach_context->user_data);
-  SubdivMeshTLS *tls = static_cast<SubdivMeshTLS *>(tls_v);
   Subdiv *subdiv = ctx->subdiv;
-  const IndexRange coarse_face = ctx->coarse_faces[coarse_face_index];
-  Mesh *subdiv_mesh = ctx->subdiv_mesh;
-  float3 &subdiv_position = ctx->subdiv_positions[subdiv_vertex_index];
-  subdiv_mesh_ensure_vertex_interpolation(ctx, tls, coarse_face_index, coarse_corner);
-  subdiv_vertex_data_interpolate(ctx, subdiv_vertex_index, &tls->vertex_interpolation, u, v);
-  BKE_subdiv_eval_final_point(subdiv, ptex_face_index, u, v, subdiv_position);
-  subdiv_mesh_tag_center_vertex(coarse_face, subdiv_vertex_index, u, v, subdiv_mesh);
-  subdiv_vertex_orco_evaluate(ctx, ptex_face_index, u, v, subdiv_vertex_index);
+  const Span<int> face_ptex_offset = face_ptex_offset_get(subdiv);
+  const OffsetIndices<int> inner_verts_by_face = layout.inner_verts_by_face();
+  threading::parallel_for(
+      ctx->coarse_faces.index_range(), layout.base_face_grain_size(), [&](const IndexRange range) {
+        const IndexRange chunk_verts = inner_verts_by_face[range];
+        Array<PtexCoord> ptex_coords(chunk_verts.size());
+        fill_inner_vert_ptex_coords(
+            layout, *ctx->coarse_mesh, face_ptex_offset, range, ptex_coords);
+        const IndexRange subdiv_verts = chunk_verts.shift(layout.inner_verts_start);
+        eval_final_points(subdiv, ptex_coords, ctx->subdiv_positions.slice(subdiv_verts));
+        subdiv_verts_orco_evaluate(ctx, ptex_coords.as_span(), subdiv_verts);
+
+        FaceElements groups;
+        for (const int face : range) {
+          const IndexRange face_verts = inner_verts_by_face[face];
+          groups.ranges.append({face_verts.shift(-chunk_verts.start()),
+                                face_verts.shift(layout.inner_verts_start)});
+          groups.add_face(face);
+        }
+        interpolate_vert_data(ctx, face_ptex_offset, groups, ptex_coords);
+
+        for (const int coarse_face_index : range) {
+          const IndexRange coarse_face = ctx->coarse_faces[coarse_face_index];
+          for (const int vert : inner_verts_by_face[coarse_face_index]) {
+            const float2 &uv = ptex_coords[vert - chunk_verts.start()].uv;
+            if (subdiv_mesh_is_center_vert(coarse_face, uv.x, uv.y)) {
+              ctx->subdiv_face_dot_tags[layout.inner_verts_start + vert] = true;
+            }
+          }
+        }
+      });
 }
 
 /** \} */
@@ -795,38 +852,51 @@ static void subdiv_mesh_vertex_inner(const SubdivForeachContext *foreach_context
 /** \name Edge subdivision process
  * \{ */
 
-static void subdiv_copy_edge_data(SubdivMeshContext *ctx,
-                                  const int subdiv_edge_index,
-                                  const int coarse_edge_index)
+/**
+ * Copy each source value to a group of `group_size` destination values.
+ */
+static void copy_to_constant_size_groups(const GSpan src, const int group_size, GMutableSpan dst)
 {
-  if (coarse_edge_index == ORIGINDEX_NONE) {
-    if (ctx->edge_origindex != nullptr) {
-      ctx->edge_origindex[subdiv_edge_index] = ORIGINDEX_NONE;
+  const CPPType &type = src.type();
+  threading::parallel_for(IndexRange(src.size()), 4096, [&](const IndexRange range) {
+    for (const int i : range) {
+      type.fill_construct_n(src[i], dst[i * group_size], group_size);
     }
-    return;
-  }
-  CustomData_copy_data(&ctx->coarse_mesh->edge_data,
-                       &ctx->subdiv_mesh->edge_data,
-                       coarse_edge_index,
-                       subdiv_edge_index,
-                       1);
-  if (ctx->settings->use_optimal_display) {
-    ctx->subdiv_display_edges[subdiv_edge_index] = true;
-  }
+  });
 }
 
-static void subdiv_mesh_edge(const SubdivForeachContext *foreach_context,
-                             void * /*tls*/,
-                             const int coarse_edge_index,
-                             const int subdiv_edge_index,
-                             const bool /*is_loose*/,
-                             const int subdiv_v1,
-                             const int subdiv_v2)
+static void subdiv_mesh_edges(SubdivMeshContext *ctx, const MeshLayout &layout)
 {
-  SubdivMeshContext *ctx = static_cast<SubdivMeshContext *>(foreach_context->user_data);
-  subdiv_copy_edge_data(ctx, subdiv_edge_index, coarse_edge_index);
-  ctx->subdiv_edges[subdiv_edge_index][0] = subdiv_v1;
-  ctx->subdiv_edges[subdiv_edge_index][1] = subdiv_v2;
+  const IndexRange base_edge_edges(layout.inner_edges_start);
+  const IndexRange inner_edges = IndexRange::from_begin_end(layout.inner_edges_start,
+                                                            layout.edges_num);
+  const int edges_per_base_edge = layout.resolution - 1;
+
+  fill_base_edge_edges(layout,
+                       ctx->coarse_edges,
+                       ctx->coarse_edges.index_range(),
+                       ctx->subdiv_edges.slice(base_edge_edges));
+  fill_inner_edges(layout, *ctx->coarse_mesh, ctx->subdiv_edges.slice(inner_edges));
+
+  /* Edges along base mesh edges copy the base edge's data, edges inside of base mesh faces don't
+   * correspond to a base mesh edge and get default values. */
+  for (const int attr : ctx->coarse_edge_attrs.index_range()) {
+    const GSpan src = ctx->coarse_edge_attr_spans[attr];
+    GMutableSpan dst = ctx->subdiv_edge_attr_spans[attr];
+    const CPPType &type = src.type();
+    copy_to_constant_size_groups(src, edges_per_base_edge, dst.slice(base_edge_edges));
+    const GMutableSpan dst_inner = dst.slice(inner_edges);
+    type.fill_construct_n(type.default_value(), dst_inner.data(), dst_inner.size());
+  }
+  if (!ctx->coarse_edge_origindex.is_empty()) {
+    copy_to_constant_size_groups(GSpan(ctx->coarse_edge_origindex),
+                                 edges_per_base_edge,
+                                 ctx->subdiv_edge_origindex.slice(base_edge_edges));
+    ctx->subdiv_edge_origindex.slice(inner_edges).fill(ORIGINDEX_NONE);
+  }
+  if (ctx->settings->use_optimal_display) {
+    ctx->subdiv_display_edges.as_mutable_span().slice(base_edge_edges).fill(true);
+  }
 }
 
 /** \} */
@@ -835,89 +905,29 @@ static void subdiv_mesh_edge(const SubdivForeachContext *foreach_context,
 /** \name Loops creation/interpolation
  * \{ */
 
-static void subdiv_interpolate_corner_data(const SubdivMeshContext *ctx,
-                                           const int subdiv_loop_index,
-                                           const LoopsForInterpolation *loop_interpolation,
-                                           const float u,
-                                           const float v)
+static void subdiv_mesh_corner_data(SubdivMeshContext *ctx, const MeshLayout &layout)
 {
-  const float weights[4] = {(1.0f - u) * (1.0f - v), u * (1.0f - v), u * v, (1.0f - u) * v};
-  CustomData_interp(loop_interpolation->corner_data,
-                    &ctx->subdiv_mesh->corner_data,
-                    loop_interpolation->loop_indices,
-                    weights,
-                    nullptr,
-                    4,
-                    subdiv_loop_index);
-  /* TODO(sergey): Set ORIGINDEX. */
-}
+  const Span<int> face_ptex_offset = face_ptex_offset_get(ctx->subdiv);
+  threading::parallel_for(
+      ctx->coarse_faces.index_range(), layout.base_face_grain_size(), [&](const IndexRange range) {
+        const IndexRange chunk_corners = layout.base_face_corners(range);
+        Array<PtexCoord> ptex_coords(chunk_corners.size());
+        fill_corner_ptex_coords(
+            layout, *ctx->coarse_mesh, face_ptex_offset, range, ptex_coords, {});
 
-static void subdiv_eval_uv_layer(SubdivMeshContext *ctx,
-                                 const int corner_index,
-                                 const int ptex_face_index,
-                                 const float u,
-                                 const float v)
-{
-  if (ctx->num_uv_layers == 0) {
-    return;
-  }
-  Subdiv *subdiv = ctx->subdiv;
-  for (int layer_index = 0; layer_index < ctx->num_uv_layers; layer_index++) {
-    BKE_subdiv_eval_face_varying(
-        subdiv, layer_index, ptex_face_index, u, v, ctx->uv_layers[layer_index][corner_index]);
-  }
-}
+        for (const int i : ctx->uv_maps.index_range()) {
+          eval_face_varying(
+              ctx->subdiv, i, ptex_coords, ctx->uv_maps[i].span.slice(chunk_corners));
+        }
 
-static void subdiv_mesh_ensure_loop_interpolation(SubdivMeshContext *ctx,
-                                                  SubdivMeshTLS *tls,
-                                                  const int coarse_face_index,
-                                                  const int coarse_corner)
-{
-  const IndexRange coarse_face = ctx->coarse_faces[coarse_face_index];
-  /* Check whether we've moved to another corner or face. */
-  if (tls->loop_interpolation_initialized) {
-    if (tls->loop_interpolation_coarse_face_index != coarse_face_index ||
-        tls->loop_interpolation_coarse_corner != coarse_corner)
-    {
-      loop_interpolation_end(&tls->loop_interpolation);
-      tls->loop_interpolation_initialized = false;
-    }
-  }
-  /* Initialize the interpolation. */
-  if (!tls->loop_interpolation_initialized) {
-    loop_interpolation_init(ctx, &tls->loop_interpolation, coarse_face);
-  }
-  /* Update it for a new corner if needed. */
-  if (!tls->loop_interpolation_initialized ||
-      tls->loop_interpolation_coarse_corner != coarse_corner)
-  {
-    loop_interpolation_from_corner(ctx, &tls->loop_interpolation, coarse_face, coarse_corner);
-  }
-  /* Store settings used for the current state of interpolator. */
-  tls->loop_interpolation_initialized = true;
-  tls->loop_interpolation_coarse_face_index = coarse_face_index;
-  tls->loop_interpolation_coarse_corner = coarse_corner;
-}
-
-static void subdiv_mesh_loop(const SubdivForeachContext *foreach_context,
-                             void *tls_v,
-                             const int ptex_face_index,
-                             const float u,
-                             const float v,
-                             const int /*coarse_loop_index*/,
-                             const int coarse_face_index,
-                             const int coarse_corner,
-                             const int subdiv_loop_index,
-                             const int subdiv_vertex_index,
-                             const int subdiv_edge_index)
-{
-  SubdivMeshContext *ctx = static_cast<SubdivMeshContext *>(foreach_context->user_data);
-  SubdivMeshTLS *tls = static_cast<SubdivMeshTLS *>(tls_v);
-  subdiv_mesh_ensure_loop_interpolation(ctx, tls, coarse_face_index, coarse_corner);
-  subdiv_interpolate_corner_data(ctx, subdiv_loop_index, &tls->loop_interpolation, u, v);
-  subdiv_eval_uv_layer(ctx, subdiv_loop_index, ptex_face_index, u, v);
-  ctx->subdiv_corner_verts[subdiv_loop_index] = subdiv_vertex_index;
-  ctx->subdiv_corner_edges[subdiv_loop_index] = subdiv_edge_index;
+        FaceElements groups;
+        for (const int face : range) {
+          const IndexRange face_corners = layout.base_face_corners(face);
+          groups.ranges.append({face_corners.shift(-chunk_corners.start()), face_corners});
+          groups.add_face(face);
+        }
+        interpolate_corner_data(ctx, face_ptex_offset, groups, ptex_coords);
+      });
 }
 
 /** \} */
@@ -926,21 +936,23 @@ static void subdiv_mesh_loop(const SubdivForeachContext *foreach_context,
 /** \name Polygons subdivision process
  * \{ */
 
-static void subdiv_mesh_face(const SubdivForeachContext *foreach_context,
-                             void * /*tls*/,
-                             const int coarse_face_index,
-                             const int subdiv_face_index,
-                             const int start_loop_index,
-                             const int /*num_loops*/)
+static void subdiv_mesh_faces(SubdivMeshContext *ctx, const MeshLayout &layout)
 {
-  BLI_assert(coarse_face_index != ORIGINDEX_NONE);
-  SubdivMeshContext *ctx = static_cast<SubdivMeshContext *>(foreach_context->user_data);
-  CustomData_copy_data(&ctx->coarse_mesh->face_data,
-                       &ctx->subdiv_mesh->face_data,
-                       coarse_face_index,
-                       subdiv_face_index,
-                       1);
-  ctx->subdiv_face_offsets[subdiv_face_index] = start_loop_index;
+  const OffsetIndices<int> subdiv_faces_by_base_face = layout.faces_by_base_face();
+  threading::memory_bandwidth_bound_task(int64_t(ctx->subdiv_mesh->faces_num) * 4, [&]() {
+    for (const int i : ctx->coarse_face_attrs.index_range()) {
+      array_utils::gather_to_groups(subdiv_faces_by_base_face,
+                                    ctx->coarse_faces.index_range(),
+                                    ctx->coarse_face_attr_spans[i],
+                                    ctx->subdiv_face_attr_spans[i]);
+    }
+    if (!ctx->coarse_face_origindex.is_empty()) {
+      array_utils::gather_to_groups(subdiv_faces_by_base_face,
+                                    ctx->coarse_faces.index_range(),
+                                    ctx->coarse_face_origindex,
+                                    ctx->subdiv_face_origindex);
+    }
+  });
 }
 
 /** \} */
@@ -949,192 +961,189 @@ static void subdiv_mesh_face(const SubdivForeachContext *foreach_context,
 /** \name Loose elements subdivision process
  * \{ */
 
-static void subdiv_mesh_vertex_loose(const SubdivForeachContext *foreach_context,
-                                     void * /*tls*/,
-                                     const int coarse_vertex_index,
-                                     const int subdiv_vertex_index)
+static void subdiv_mesh_copy_base_verts(SubdivMeshContext *ctx)
 {
-  SubdivMeshContext *ctx = static_cast<SubdivMeshContext *>(foreach_context->user_data);
-  subdiv_vertex_data_copy(ctx, coarse_vertex_index, subdiv_vertex_index);
+  /* Subdivided vertices corresponding to base mesh vertices have the same indices. */
+  const int verts_num = ctx->coarse_mesh->verts_num;
+  for (const int attr : ctx->coarse_vert_attr_spans.index_range()) {
+    array_utils::copy(GVArray::from_span(ctx->coarse_vert_attr_spans[attr]),
+                      ctx->subdiv_vert_attr_spans[attr].take_front(verts_num));
+  }
+  if (!ctx->coarse_vert_origindex.is_empty()) {
+    array_utils::copy(ctx->coarse_vert_origindex,
+                      ctx->subdiv_vert_origindex.take_front(verts_num));
+  }
+  if (!ctx->coarse_dverts.is_empty()) {
+    gather_deform_verts(
+        ctx->coarse_dverts, IndexMask(verts_num), ctx->subdiv_dverts.take_front(verts_num));
+  }
+  /* The positions are only copied for vertices that aren't used by faces, other vertices are
+   * evaluated on the limit surface. */
+  array_utils::copy(ctx->coarse_positions,
+                    ctx->coarse_mesh->verts_no_face(),
+                    ctx->subdiv_positions.take_front(verts_num));
 }
 
 /* Get neighbor edges of the given one.
  * - neighbors[0] is an edge adjacent to edge->v1.
  * - neighbors[1] is an edge adjacent to edge->v2. */
-static void find_edge_neighbors(const int2 *coarse_edges,
-                                const blender::GroupedSpan<int> vert_to_edge_map,
-                                const int edge_index,
-                                const int2 *neighbors[2])
+static std::array<std::optional<int2>, 2> find_edge_neighbors(
+    const Span<int2> coarse_edges, const GroupedSpan<int> vert_to_edge_map, const int edge_index)
 {
-  const int2 &edge = coarse_edges[edge_index];
-  neighbors[0] = nullptr;
-  neighbors[1] = nullptr;
-  int neighbor_counters[2] = {0, 0};
-  for (const int i : vert_to_edge_map[edge[0]]) {
-    if (i == edge_index) {
-      continue;
-    }
-    if (ELEM(edge[0], coarse_edges[i][0], coarse_edges[i][1])) {
-      neighbors[0] = &coarse_edges[i];
-      ++neighbor_counters[0];
-    }
-  }
-  for (const int i : vert_to_edge_map[edge[1]]) {
-    if (i == edge_index) {
-      continue;
-    }
-    if (ELEM(edge[1], coarse_edges[i][0], coarse_edges[i][1])) {
-      neighbors[1] = &coarse_edges[i];
-      ++neighbor_counters[1];
-    }
-  }
   /* Vertices which has more than one neighbor are considered infinitely
    * sharp. This is also how topology factory treats vertices of a surface
    * which are adjacent to a loose edge. */
-  if (neighbor_counters[0] > 1) {
-    neighbors[0] = nullptr;
-  }
-  if (neighbor_counters[1] > 1) {
-    neighbors[1] = nullptr;
-  }
+  const auto neighbor_edge_if_single = [&](const int vert) -> std::optional<int2> {
+    const Span<int> neighbors = vert_to_edge_map[vert];
+    if (neighbors.size() != 2) {
+      return std::nullopt;
+    }
+    return neighbors[0] == edge_index ? coarse_edges[neighbors[1]] : coarse_edges[neighbors[0]];
+  };
+  const int2 edge = coarse_edges[edge_index];
+  return {neighbor_edge_if_single(edge[0]), neighbor_edge_if_single(edge[1])};
 }
 
-static void points_for_loose_edges_interpolation_get(const float (*coarse_positions)[3],
-                                                     const int2 &coarse_edge,
-                                                     const int2 *neighbors[2],
-                                                     float points_r[4][3])
+static std::array<float3, 4> find_loose_edge_interpolation_positions(
+    const Span<float3> coarse_positions,
+    const int2 &coarse_edge,
+    const std::array<std::optional<int2>, 2> &neighbors)
 {
+  std::array<float3, 4> result;
   /* Middle points corresponds to the edge. */
-  copy_v3_v3(points_r[1], coarse_positions[coarse_edge[0]]);
-  copy_v3_v3(points_r[2], coarse_positions[coarse_edge[1]]);
+  result[1] = coarse_positions[coarse_edge[0]];
+  result[2] = coarse_positions[coarse_edge[1]];
   /* Start point, duplicate from edge start if no neighbor. */
-  if (neighbors[0] != nullptr) {
-    if ((*neighbors[0])[0] == coarse_edge[0]) {
-      copy_v3_v3(points_r[0], coarse_positions[(*neighbors[0])[1]]);
-    }
-    else {
-      copy_v3_v3(points_r[0], coarse_positions[(*neighbors[0])[0]]);
-    }
+  if (const std::optional<int2> &other = neighbors[0]) {
+    result[0] = coarse_positions[mesh::edge_other_vert(*other, coarse_edge[0])];
   }
   else {
-    sub_v3_v3v3(points_r[0], points_r[1], points_r[2]);
-    add_v3_v3(points_r[0], points_r[1]);
+    result[0] = result[1] * 2.0f - result[2];
   }
   /* End point, duplicate from edge end if no neighbor. */
-  if (neighbors[1] != nullptr) {
-    if ((*neighbors[1])[0] == coarse_edge[1]) {
-      copy_v3_v3(points_r[3], coarse_positions[(*neighbors[1])[1]]);
-    }
-    else {
-      copy_v3_v3(points_r[3], coarse_positions[(*neighbors[1])[0]]);
-    }
+  if (const std::optional<int2> &other = neighbors[1]) {
+    result[3] = coarse_positions[mesh::edge_other_vert(*other, coarse_edge[1])];
   }
   else {
-    sub_v3_v3v3(points_r[3], points_r[2], points_r[1]);
-    add_v3_v3(points_r[3], points_r[2]);
+    result[3] = result[2] * 2.0f - result[1];
   }
+  return result;
 }
 
-void BKE_subdiv_mesh_interpolate_position_on_edge(const float (*coarse_positions)[3],
-                                                  const blender::int2 *coarse_edges,
-                                                  const blender::GroupedSpan<int> vert_to_edge_map,
-                                                  const int coarse_edge_index,
-                                                  const bool is_simple,
-                                                  const float u,
-                                                  float pos_r[3])
+float3 mesh_interpolate_position_on_edge(const Span<float3> coarse_positions,
+                                         const Span<int2> coarse_edges,
+                                         const GroupedSpan<int> vert_to_edge_map,
+                                         const int coarse_edge_index,
+                                         const bool is_simple,
+                                         const float u)
 {
-  const int2 &coarse_edge = coarse_edges[coarse_edge_index];
+  const int2 edge = coarse_edges[coarse_edge_index];
   if (is_simple) {
-    interp_v3_v3v3(pos_r, coarse_positions[coarse_edge[0]], coarse_positions[coarse_edge[1]], u);
+    return math::interpolate(coarse_positions[edge[0]], coarse_positions[edge[1]], u);
   }
-  else {
-    /* Find neighbors of the coarse edge. */
-    const int2 *neighbors[2];
-    find_edge_neighbors(coarse_edges, vert_to_edge_map, coarse_edge_index, neighbors);
-    float points[4][3];
-    points_for_loose_edges_interpolation_get(coarse_positions, coarse_edge, neighbors, points);
-    float weights[4];
-    key_curve_position_weights(u, weights, KEY_BSPLINE);
-    interp_v3_v3v3v3v3(pos_r, points[0], points[1], points[2], points[3], weights);
+  /* Find neighbors of the coarse edge. */
+  const std::array<std::optional<int2>, 2> neighbors = find_edge_neighbors(
+      coarse_edges, vert_to_edge_map, coarse_edge_index);
+  const std::array<float3, 4> points = find_loose_edge_interpolation_positions(
+      coarse_positions, edge, neighbors);
+  float4 weights;
+  key_curve_position_weights(u, weights, KEY_BSPLINE);
+  return bke::attribute_math::mix4(weights, points[0], points[1], points[2], points[3]);
+}
+
+/** Interpolate the data of the vertices inside of loose edges from the edges' vertices. */
+static void interpolate_loose_edge_vert_data(const SubdivMeshContext *ctx,
+                                             const MeshLayout &layout,
+                                             const IndexMask &loose_edges)
+{
+  const Span<int2> edges = ctx->coarse_edges;
+  const float inv_resolution_1 = 1.0f / float(layout.resolution - 1);
+  for (const int attr : ctx->coarse_vert_attr_spans.index_range()) {
+    const GSpan src_generic = ctx->coarse_vert_attr_spans[attr];
+    GMutableSpan dst_generic = ctx->subdiv_vert_attr_spans[attr];
+    attribute_math::to_static_type(src_generic.type(), [&]<typename T>() {
+      if constexpr (!std::is_same_v<T, std::string>) {
+        const Span<T> src = src_generic.typed<T>();
+        MutableSpan<T> dst = dst_generic.typed<T>();
+        loose_edges.foreach_index([&](const int edge) {
+          const T &a = src[edges[edge][0]];
+          const T &b = src[edges[edge][1]];
+          const IndexRange edge_verts = layout.base_edge_verts(edge);
+          for (const int i : edge_verts.index_range()) {
+            const float u = (i + 1) * inv_resolution_1;
+            if constexpr (std::is_same_v<T, bool>) {
+              dst[edge_verts[i]] = (a && 1.0f - u > 0.0f) || (b && u > 0.0f);
+            }
+            else {
+              dst[edge_verts[i]] = attribute_math::mix2(u, a, b);
+            }
+          }
+        });
+      }
+    });
+  }
+  if (!ctx->coarse_vert_origindex.is_empty()) {
+    loose_edges.foreach_index([&](const int edge) {
+      ctx->subdiv_vert_origindex.slice(layout.base_edge_verts(edge)).fill(ORIGINDEX_NONE);
+    });
+  }
+  if (!ctx->coarse_dverts.is_empty()) {
+    MDeformWeightSet dvert_mix_buffer;
+    loose_edges.foreach_index([&](const int edge) {
+      const std::array<int, 2> verts{edges[edge][0], edges[edge][1]};
+      const IndexRange edge_verts = layout.base_edge_verts(edge);
+      for (const int i : edge_verts.index_range()) {
+        const float u = (i + 1) * inv_resolution_1;
+        ctx->subdiv_dverts[edge_verts[i]] = mix_deform_verts(
+            ctx->coarse_dverts, verts, {1.0f - u, u}, dvert_mix_buffer);
+      }
+    });
   }
 }
 
-static void subdiv_mesh_vertex_of_loose_edge_interpolate(SubdivMeshContext *ctx,
-                                                         const int2 &coarse_edge,
-                                                         const float u,
-                                                         const int subdiv_vertex_index)
+static void subdiv_mesh_vert_of_loose_edge(SubdivMeshContext *ctx,
+                                           const int coarse_edge_index,
+                                           const float u,
+                                           const int subdiv_vert_index)
 {
-  const Mesh *coarse_mesh = ctx->coarse_mesh;
-  Mesh *subdiv_mesh = ctx->subdiv_mesh;
-  /* This is never used for end-points (which are copied from the original). */
-  BLI_assert(u > 0.0f);
-  BLI_assert(u < 1.0f);
-  const float interpolation_weights[2] = {1.0f - u, u};
-  const int coarse_vertex_indices[2] = {coarse_edge[0], coarse_edge[1]};
-  CustomData_interp(&coarse_mesh->vert_data,
-                    &subdiv_mesh->vert_data,
-                    coarse_vertex_indices,
-                    interpolation_weights,
-                    nullptr,
-                    2,
-                    subdiv_vertex_index);
-  if (ctx->vert_origindex != nullptr) {
-    ctx->vert_origindex[subdiv_vertex_index] = ORIGINDEX_NONE;
-  }
-}
-
-static void subdiv_mesh_vertex_of_loose_edge(const SubdivForeachContext *foreach_context,
-                                             void * /*tls*/,
-                                             const int coarse_edge_index,
-                                             const float u,
-                                             const int subdiv_vertex_index)
-{
-  SubdivMeshContext *ctx = static_cast<SubdivMeshContext *>(foreach_context->user_data);
-  const int2 &coarse_edge = ctx->coarse_edges[coarse_edge_index];
   const bool is_simple = ctx->subdiv->settings.is_simple;
-
-  /* Interpolate custom data when not an end point.
-   * This data has already been copied from the original vertex by #subdiv_mesh_vertex_loose. */
-  if (!ELEM(u, 0.0, 1.0)) {
-    subdiv_mesh_vertex_of_loose_edge_interpolate(ctx, coarse_edge, u, subdiv_vertex_index);
-  }
-  /* Interpolate coordinate. */
-  BKE_subdiv_mesh_interpolate_position_on_edge(
-      reinterpret_cast<const float(*)[3]>(ctx->coarse_positions.data()),
-      ctx->coarse_edges.data(),
+  ctx->subdiv_positions[subdiv_vert_index] = mesh_interpolate_position_on_edge(
+      ctx->coarse_positions,
+      ctx->coarse_edges,
       ctx->vert_to_edge_map,
       coarse_edge_index,
       is_simple,
-      u,
-      ctx->subdiv_positions[subdiv_vertex_index]);
+      u);
 }
 
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Initialization
- * \{ */
-
-static void setup_foreach_callbacks(const SubdivMeshContext *subdiv_context,
-                                    SubdivForeachContext *foreach_context)
+static void subdiv_mesh_loose_edges(SubdivMeshContext *ctx, const MeshLayout &layout)
 {
-  memset(foreach_context, 0, sizeof(*foreach_context));
-  /* General information. */
-  foreach_context->topology_info = subdiv_mesh_topology_info;
-  /* Every boundary geometry. Used for displacement averaging. */
-  if (subdiv_context->have_displacement) {
-    foreach_context->vertex_every_corner = subdiv_mesh_vertex_displacement_every_corner;
-    foreach_context->vertex_every_edge = subdiv_mesh_vertex_displacement_every_edge;
-  }
-  foreach_context->vertex_corner = subdiv_mesh_vertex_corner;
-  foreach_context->vertex_edge = subdiv_mesh_vertex_edge;
-  foreach_context->vertex_inner = subdiv_mesh_vertex_inner;
-  foreach_context->edge = subdiv_mesh_edge;
-  foreach_context->loop = subdiv_mesh_loop;
-  foreach_context->poly = subdiv_mesh_face;
-  foreach_context->vertex_loose = subdiv_mesh_vertex_loose;
-  foreach_context->vertex_of_loose_edge = subdiv_mesh_vertex_of_loose_edge;
-  foreach_context->user_data_tls_free = subdiv_mesh_tls_free;
+  const int resolution = layout.resolution;
+  const float inv_resolution_1 = 1.0f / float(resolution - 1);
+  const IndexMask &loose_edges = ctx->coarse_mesh->loose_edges();
+  threading::parallel_for(loose_edges.index_range(), 64, [&](const IndexRange range) {
+    const IndexMask chunk = loose_edges.slice(range);
+    /* The data of the end points has been copied from the base mesh vertices already. */
+    interpolate_loose_edge_vert_data(ctx, layout, chunk);
+    chunk.foreach_index([&](const int coarse_edge_index) {
+      const int2 &coarse_edge = ctx->coarse_edges[coarse_edge_index];
+      const IndexRange edge_verts = layout.base_edge_verts(coarse_edge_index);
+      for (const int i : IndexRange(resolution)) {
+        const float u = i * inv_resolution_1;
+        int subdiv_vert_index;
+        if (i == 0) {
+          subdiv_vert_index = coarse_edge[0];
+        }
+        else if (i == resolution - 1) {
+          subdiv_vert_index = coarse_edge[1];
+        }
+        else {
+          subdiv_vert_index = edge_verts[i - 1];
+        }
+        subdiv_mesh_vert_of_loose_edge(ctx, coarse_edge_index, u, subdiv_vert_index);
+      }
+    });
+  });
 }
 
 /** \} */
@@ -1143,24 +1152,19 @@ static void setup_foreach_callbacks(const SubdivMeshContext *subdiv_context,
 /** \name Public entry point
  * \{ */
 
-Mesh *BKE_subdiv_to_mesh(Subdiv *subdiv,
-                         const SubdivToMeshSettings *settings,
-                         const Mesh *coarse_mesh)
+Mesh *subdiv_to_mesh(Subdiv *subdiv, const ToMeshSettings *settings, const Mesh *coarse_mesh)
 {
-  using namespace blender;
-  BKE_subdiv_stats_begin(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH);
+
+  stats_begin(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH);
   /* Make sure evaluator is up to date with possible new topology, and that
    * it is refined for the new positions of coarse vertices. */
-  if (!BKE_subdiv_eval_begin_from_mesh(
-          subdiv, coarse_mesh, nullptr, SUBDIV_EVALUATOR_TYPE_CPU, nullptr))
-  {
+  if (!eval_begin_from_mesh(subdiv, coarse_mesh, SUBDIV_EVALUATOR_TYPE_CPU)) {
     /* This could happen in two situations:
      * - OpenSubdiv is disabled.
-     * - Something totally bad happened, and OpenSubdiv rejected our
-     *   topology.
+     * - Something totally bad happened, and OpenSubdiv rejected our topology.
      * In either way, we can't safely continue. */
     if (coarse_mesh->faces_num) {
-      BKE_subdiv_stats_end(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH);
+      stats_end(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH);
       return nullptr;
     }
   }
@@ -1173,8 +1177,8 @@ Mesh *BKE_subdiv_to_mesh(Subdiv *subdiv,
   subdiv_context.coarse_edges = coarse_mesh->edges();
   subdiv_context.coarse_faces = coarse_mesh->faces();
   subdiv_context.coarse_corner_verts = coarse_mesh->corner_verts();
-  if (coarse_mesh->loose_edges().count > 0) {
-    subdiv_context.vert_to_edge_map = bke::mesh::build_vert_to_edge_map(
+  if (!coarse_mesh->loose_edges().is_empty()) {
+    subdiv_context.vert_to_edge_map = mesh::build_vert_to_edge_map(
         subdiv_context.coarse_edges,
         coarse_mesh->verts_num,
         subdiv_context.vert_to_edge_offsets,
@@ -1184,15 +1188,22 @@ Mesh *BKE_subdiv_to_mesh(Subdiv *subdiv,
   subdiv_context.subdiv = subdiv;
   subdiv_context.have_displacement = (subdiv->displacement_evaluator != nullptr);
   /* Multi-threaded traversal/evaluation. */
-  BKE_subdiv_stats_begin(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH_GEOMETRY);
-  SubdivForeachContext foreach_context;
-  setup_foreach_callbacks(&subdiv_context, &foreach_context);
-  SubdivMeshTLS tls{};
-  foreach_context.user_data = &subdiv_context;
-  foreach_context.user_data_tls_size = sizeof(SubdivMeshTLS);
-  foreach_context.user_data_tls = &tls;
-  BKE_subdiv_foreach_subdiv_geometry(subdiv, &foreach_context, settings, coarse_mesh);
-  BKE_subdiv_stats_end(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH_GEOMETRY);
+  stats_begin(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH_GEOMETRY);
+  const MeshLayout layout = build_mesh_layout(*coarse_mesh, settings->resolution);
+  subdiv_mesh_create(&subdiv_context, layout);
+  subdiv_mesh_copy_base_verts(&subdiv_context);
+  subdiv_mesh_boundary_verts(&subdiv_context, layout);
+  subdiv_mesh_edges(&subdiv_context, layout);
+  fill_corner_verts_and_edges(layout,
+                              *coarse_mesh,
+                              subdiv_context.coarse_faces.index_range(),
+                              subdiv_context.subdiv_corner_verts,
+                              subdiv_context.subdiv_corner_edges);
+  subdiv_mesh_inner_verts(&subdiv_context, layout);
+  subdiv_mesh_corner_data(&subdiv_context, layout);
+  subdiv_mesh_faces(&subdiv_context, layout);
+  subdiv_mesh_loose_edges(&subdiv_context, layout);
+  stats_end(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH_GEOMETRY);
   Mesh *result = subdiv_context.subdiv_mesh;
 
   /* NOTE: Using normals from the limit surface gives different results than Blender's vertex
@@ -1200,24 +1211,18 @@ Mesh *BKE_subdiv_to_mesh(Subdiv *subdiv,
    * calculating them here. The work may have been pointless anyway if the mesh is deformed or
    * changed afterwards. */
 
+  result->runtime->subsurf_face_dot_tags = BitVector<>(subdiv_context.subdiv_face_dot_tags);
+
   /* Move the optimal display edge array to the final bit vector. */
   if (!subdiv_context.subdiv_display_edges.is_empty()) {
-    const Span<bool> span = subdiv_context.subdiv_display_edges;
-    BitVector<> &bit_vector = result->runtime->subsurf_optimal_display_edges;
-    bit_vector.clear();
-    bit_vector.resize(subdiv_context.subdiv_display_edges.size());
-    threading::parallel_for_aligned(
-        span.index_range(), 4096, bits::BitsPerInt, [&](const IndexRange range) {
-          for (const int i : range) {
-            bit_vector[i].set(span[i]);
-          }
-        });
+    result->runtime->subsurf_optimal_display_edges = BitVector<>(
+        subdiv_context.subdiv_display_edges);
   }
 
-  if (coarse_mesh->verts_no_face().count == 0) {
+  if (coarse_mesh->verts_no_face().is_empty()) {
     result->tag_loose_verts_none();
   }
-  if (coarse_mesh->loose_edges().count == 0) {
+  if (coarse_mesh->loose_edges().is_empty()) {
     result->tag_loose_edges_none();
   }
   result->tag_overlapping_none();
@@ -1227,10 +1232,66 @@ Mesh *BKE_subdiv_to_mesh(Subdiv *subdiv,
     result->runtime->bounds_cache = coarse_mesh->runtime->bounds_cache;
   }
 
-  // BKE_mesh_validate(result, true, true);
-  BKE_subdiv_stats_end(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH);
-  subdiv_mesh_context_free(&subdiv_context);
+  for (bke::SpanAttributeWriter<float2> &attr : subdiv_context.uv_maps) {
+    attr.finish();
+  }
+  for (bke::GSpanAttributeWriter &attr : subdiv_context.subdiv_vert_attrs) {
+    attr.finish();
+  }
+  for (bke::GSpanAttributeWriter &attr : subdiv_context.subdiv_edge_attrs) {
+    attr.finish();
+  }
+  for (bke::GSpanAttributeWriter &attr : subdiv_context.subdiv_face_attrs) {
+    attr.finish();
+  }
+  for (bke::GSpanAttributeWriter &attr : subdiv_context.subdiv_corner_attrs) {
+    attr.finish();
+  }
+
+  bke::MutableAttributeAccessor attributes = result->attributes_for_write();
+  for (const StringRef name : {"skin_modifier_root", "skin_modifier_loose"}) {
+    bke::SpanAttributeWriter<bool> attr = attributes.lookup_for_write_span<bool>(name);
+    if (attr && attr.domain == AttrDomain::Point) {
+      attr.span.drop_front(coarse_mesh->verts_num).fill(false);
+      attr.finish();
+    }
+  }
+
+  stats_end(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH);
   return result;
 }
 
 /** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Limit surface
+ * \{ */
+
+void calculate_limit_positions(Mesh *mesh, MutableSpan<float3> limit_positions)
+{
+  BLI_assert(mesh->verts_num == limit_positions.size());
+
+  limit_positions.copy_from(mesh->vert_positions());
+
+  Settings settings{};
+  settings.is_simple = false;
+  settings.is_adaptive = true;
+  settings.level = 1;
+  settings.use_creases = true;
+
+  /* Default subdivision surface modifier settings:
+   * - UV Smooth:Keep Corners.
+   * - BoundarySmooth: All. */
+  settings.vtx_boundary_interpolation = SUBDIV_VTX_BOUNDARY_EDGE_ONLY;
+  settings.fvar_linear_interpolation = SUBDIV_FVAR_LINEAR_INTERPOLATION_CORNERS_AND_JUNCTIONS;
+
+  Subdiv *subdiv = update_from_mesh(nullptr, &settings, mesh);
+  if (subdiv) {
+    deform_coarse_vertices(subdiv, mesh, limit_positions);
+    free(subdiv);
+  }
+}
+
+/** \} */
+
+}  // namespace blender::bke::subdiv

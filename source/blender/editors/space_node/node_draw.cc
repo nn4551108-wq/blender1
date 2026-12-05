@@ -9,6 +9,7 @@
 
 #include <iomanip>
 
+#include "BKE_idprop.hh"
 #include "MEM_guardedalloc.h"
 
 #include "DNA_light_types.h"
@@ -19,36 +20,44 @@
 #include "DNA_screen_types.h"
 #include "DNA_space_types.h"
 #include "DNA_text_types.h"
-#include "DNA_texture_types.h"
 #include "DNA_world_types.h"
 
 #include "BLI_array.hh"
 #include "BLI_bounds.hh"
-#include "BLI_convexhull_2d.h"
+#include "BLI_convexhull_2d.hh"
+#include "BLI_function_ref.hh"
+#include "BLI_listbase.hh"
 #include "BLI_map.hh"
+#include "BLI_math_color_c.hh"
 #include "BLI_set.hh"
 #include "BLI_span.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 #include "BLI_string_ref.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_vector.hh"
 
 #include "BLT_translation.hh"
 
+#include "BKE_compute_context_cache.hh"
 #include "BKE_compute_contexts.hh"
 #include "BKE_context.hh"
 #include "BKE_curves.hh"
 #include "BKE_global.hh"
 #include "BKE_idtype.hh"
+#include "BKE_image.hh"
 #include "BKE_lib_id.hh"
+#include "BKE_library.hh"
 #include "BKE_main.hh"
+#include "BKE_main_invariants.hh"
 #include "BKE_node.hh"
+#include "BKE_node_legacy_types.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_node_tree_update.hh"
 #include "BKE_node_tree_zones.hh"
 #include "BKE_object.hh"
 #include "BKE_scene.hh"
 #include "BKE_scene_runtime.hh"
-#include "BKE_type_conversions.hh"
+#include "BKE_screen.hh"
 
 #include "IMB_imbuf.hh"
 
@@ -62,7 +71,6 @@
 #include "GPU_immediate.hh"
 #include "GPU_immediate_util.hh"
 #include "GPU_matrix.hh"
-#include "GPU_shader_shared.hh"
 #include "GPU_state.hh"
 #include "GPU_viewport.hh"
 
@@ -74,42 +82,56 @@
 #include "ED_node_preview.hh"
 #include "ED_screen.hh"
 #include "ED_space_api.hh"
+#include "ED_util.hh"
 #include "ED_viewer_path.hh"
 
 #include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 #include "UI_view2d.hh"
 
 #include "RNA_access.hh"
-#include "RNA_prototypes.h"
+#include "RNA_path.hh"
+#include "RNA_prototypes.hh"
 
-#include "NOD_geometry_exec.hh"
-#include "NOD_geometry_nodes_log.hh"
+#include "NOD_eval_log.hh"
+#include "NOD_geometry_nodes_gizmos.hh"
 #include "NOD_node_declaration.hh"
 #include "NOD_node_extra_info.hh"
-#include "NOD_socket_declarations_geometry.hh"
-
-#include "FN_field.hh"
+#include "NOD_sync_sockets.hh"
+#include "NOD_trace_values.hh"
 
 #include "GEO_fillet_curves.hh"
-
-#include "COM_profile.hh"
 
 #include "node_intern.hh" /* own include */
 
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <sstream>
 
-namespace geo_log = blender::nodes::geo_eval_log;
-using blender::bke::bNodeTreeZone;
-using blender::bke::bNodeTreeZones;
-using blender::ed::space_node::NestedTreePreviews;
-using blender::nodes::NodeExtraInfoRow;
+namespace blender {
+
+using bke::bNodeTreeZone;
+using bke::bNodeTreeZones;
+using ed::space_node::NestedTreePreviews;
+using nodes::NodeExtraInfoRow;
+
+namespace ed::space_node {
+
+#define NODE_ZONE_PADDING UI_UNIT_X
+#define ZONE_ZONE_PADDING 0.3f * UI_UNIT_X
+#define EXTRA_INFO_ROW_HEIGHT (20.0f * UI_SCALE_FAC)
 
 /**
  * This is passed to many functions which draw the node editor.
  */
 struct TreeDrawContext {
+  Main *bmain;
+  wmWindow *window;
+  Scene *scene;
+  ARegion *region;
+  Depsgraph *depsgraph;
+
   /**
    * Whether a viewer node is active in geometry nodes can not be determined by a flag on the node
    * alone. That's because if the node group with the viewer is used multiple times, it's only
@@ -122,27 +144,50 @@ struct TreeDrawContext {
    * Geometry nodes logs various data during execution. The logged data that corresponds to the
    * currently drawn node tree can be retrieved from the log below.
    */
-  blender::Map<const bNodeTreeZone *, geo_log::GeoTreeLog *> geo_log_by_zone;
+  nodes::eval_log::ContextualNodeTreeLogs tree_logs;
 
   NestedTreePreviews *nested_group_infos = nullptr;
-  /**
-   * True if there is an active realtime compositor using the node tree, false otherwise.
-   */
-  bool used_by_realtime_compositor = false;
 
-  blender::Map<bNodeInstanceKey, blender::timeit::Nanoseconds>
-      *compositor_per_node_execution_time = nullptr;
+  /**
+   * Label for reroute nodes that is derived from upstream reroute nodes.
+   */
+  Map<const bNode *, StringRef> reroute_auto_labels;
+
+  /**
+   * Index Switch nodes can draw labels retrieved from a connected menu switch node. The
+   * corresponding node pairs are preprocessed to avoid the overhead of having to detect them while
+   * drawing individual sockets.
+   */
+  Map<const bNode *, const bNode *> menu_switch_source_by_index_switch;
+
+  /**
+   * Precomputed extra info rows for each node. This avoids having to compute them multiple times
+   * during drawing. The array is indexed by `bNode::index()`.
+   */
+  Array<Vector<NodeExtraInfoRow>> extra_info_rows_per_node;
+
+  Map<int32_t, VectorSet<nodes::NodeWarning>> shader_node_errors;
+
+  ~TreeDrawContext()
+  {
+    for (MutableSpan<NodeExtraInfoRow> rows : this->extra_info_rows_per_node) {
+      for (NodeExtraInfoRow &row : rows) {
+        if (row.tooltip_fn_free_arg) {
+          BLI_assert(row.tooltip_fn_copy_arg);
+          row.tooltip_fn_free_arg(row.tooltip_fn_arg);
+        }
+      }
+    }
+  }
 };
 
-float ED_node_grid_size()
+float grid_size_get()
 {
   return NODE_GRID_STEP_SIZE;
 }
 
-void ED_node_tree_update(const bContext *C)
+void tree_update(const bContext *C)
 {
-  using namespace blender::ed::space_node;
-
   SpaceNode *snode = CTX_wm_space_node(C);
   if (snode) {
     snode_set_context(*C);
@@ -153,88 +198,14 @@ void ED_node_tree_update(const bContext *C)
   }
 }
 
-/* id is supposed to contain a node tree */
-static bNodeTree *node_tree_from_ID(ID *id)
-{
-  if (id) {
-    if (GS(id->name) == ID_NT) {
-      return (bNodeTree *)id;
-    }
-    return ntreeFromID(id);
-  }
-
-  return nullptr;
-}
-
-void ED_node_tag_update_id(ID *id)
-{
-  bNodeTree *ntree = node_tree_from_ID(id);
-  if (id == nullptr || ntree == nullptr) {
-    return;
-  }
-
-  /* TODO(sergey): With the new dependency graph it should be just enough to only tag ntree itself.
-   * All the users of this tree will have update flushed from the tree. */
-  DEG_id_tag_update(&ntree->id, 0);
-
-  if (ntree->type == NTREE_SHADER) {
-    DEG_id_tag_update(id, 0);
-
-    if (GS(id->name) == ID_MA) {
-      WM_main_add_notifier(NC_MATERIAL | ND_SHADING, id);
-    }
-    else if (GS(id->name) == ID_LA) {
-      WM_main_add_notifier(NC_LAMP | ND_LIGHTING, id);
-    }
-    else if (GS(id->name) == ID_WO) {
-      WM_main_add_notifier(NC_WORLD | ND_WORLD, id);
-    }
-  }
-  else if (ntree->type == NTREE_COMPOSIT) {
-    WM_main_add_notifier(NC_SCENE | ND_NODES, id);
-  }
-  else if (ntree->type == NTREE_TEXTURE) {
-    DEG_id_tag_update(id, 0);
-    WM_main_add_notifier(NC_TEXTURE | ND_NODES, id);
-  }
-  else if (ntree->type == NTREE_GEOMETRY) {
-    WM_main_add_notifier(NC_OBJECT | ND_MODIFIER, id);
-  }
-  else if (id == &ntree->id) {
-    /* Node groups. */
-    DEG_id_tag_update(id, 0);
-  }
-}
-
-namespace blender::ed::space_node {
-
-static const char *node_socket_get_translation_context(const bNodeSocket &socket)
-{
-  /* The node is not explicitly defined. */
-  if (socket.runtime->declaration == nullptr) {
-    return nullptr;
-  }
-
-  blender::StringRefNull translation_context = socket.runtime->declaration->translation_context;
-
-  /* Default context. */
-  if (translation_context.is_empty()) {
-    return nullptr;
-  }
-
-  return translation_context.data();
-}
-
-static void node_socket_add_tooltip_in_node_editor(const bNodeTree &ntree,
-                                                   const bNodeSocket &sock,
-                                                   uiLayout &layout);
+static void node_socket_add_tooltip_in_node_editor(const bNodeSocket &sock, ui::Layout &layout);
 
 /** Return true when \a a should be behind \a b and false otherwise. */
 static bool compare_node_depth(const bNode *a, const bNode *b)
 {
   /* These tell if either the node or any of the parent nodes is selected.
    * A selected parent means an unselected node is also in foreground! */
-  bool a_select = (a->flag & NODE_SELECT) != 0, b_select = (b->flag & NODE_SELECT) != 0;
+  bool a_select = a->is_selected(), b_select = b->is_selected();
   bool a_active = (a->flag & NODE_ACTIVE) != 0, b_active = (b->flag & NODE_ACTIVE) != 0;
 
   /* If one is an ancestor of the other. */
@@ -249,7 +220,7 @@ static bool compare_node_depth(const bNode *a, const bNode *b)
     if (parent->flag & NODE_ACTIVE) {
       a_active = true;
     }
-    if (parent->flag & NODE_SELECT) {
+    if (parent->is_selected()) {
       a_select = true;
     }
   }
@@ -262,16 +233,15 @@ static bool compare_node_depth(const bNode *a, const bNode *b)
     if (parent->flag & NODE_ACTIVE) {
       b_active = true;
     }
-    if (parent->flag & NODE_SELECT) {
+    if (parent->is_selected()) {
       b_select = true;
     }
   }
 
-  /* One of the nodes is in the background and the other not. */
-  if ((a->flag & NODE_BACKGROUND) && !(b->flag & NODE_BACKGROUND)) {
+  if (a->is_frame() && !b->is_frame()) {
     return true;
   }
-  if ((b->flag & NODE_BACKGROUND) && !(a->flag & NODE_BACKGROUND)) {
+  if (b->is_frame() && !a->is_frame()) {
     return false;
   }
 
@@ -295,9 +265,7 @@ static bool compare_node_depth(const bNode *a, const bNode *b)
 void tree_draw_order_update(bNodeTree &ntree)
 {
   Array<bNode *> sort_nodes = ntree.all_nodes();
-  std::sort(sort_nodes.begin(), sort_nodes.end(), [](bNode *a, bNode *b) {
-    return a->ui_order < b->ui_order;
-  });
+  std::ranges::sort(sort_nodes, [](bNode *a, bNode *b) { return a->ui_order < b->ui_order; });
   std::stable_sort(sort_nodes.begin(), sort_nodes.end(), compare_node_depth);
   for (const int i : sort_nodes.index_range()) {
     sort_nodes[i]->ui_order = i;
@@ -310,9 +278,8 @@ Array<bNode *> tree_draw_order_calc_nodes(bNodeTree &ntree)
   if (nodes.is_empty()) {
     return {};
   }
-  std::sort(nodes.begin(), nodes.end(), [](const bNode *a, const bNode *b) {
-    return a->ui_order < b->ui_order;
-  });
+  std::ranges::sort(nodes,
+                    [](const bNode *a, const bNode *b) { return a->ui_order < b->ui_order; });
   return nodes;
 }
 
@@ -322,47 +289,56 @@ Array<bNode *> tree_draw_order_calc_nodes_reversed(bNodeTree &ntree)
   if (nodes.is_empty()) {
     return {};
   }
-  std::sort(nodes.begin(), nodes.end(), [](const bNode *a, const bNode *b) {
-    return a->ui_order > b->ui_order;
-  });
+  std::ranges::sort(nodes,
+                    [](const bNode *a, const bNode *b) { return a->ui_order > b->ui_order; });
   return nodes;
 }
 
-static Array<uiBlock *> node_uiblocks_init(const bContext &C, const Span<bNode *> nodes)
+static Array<ui::Block *> node_uiblocks_init(const bContext &C, const Span<bNode *> nodes)
 {
-  Array<uiBlock *> blocks(nodes.size());
-  /* Add node uiBlocks in drawing order - prevents events going to overlapping nodes. */
+  Array<ui::Block *> blocks(nodes.size());
+
+  /* Add node ui::Blocks in drawing order - prevents events going to overlapping nodes. */
+  Scene *scene = CTX_data_scene(&C);
+  wmWindow *window = CTX_wm_window(&C);
+  ARegion *region = CTX_wm_region(&C);
   for (const int i : nodes.index_range()) {
-    std::string block_name = "node_" + std::string(nodes[i]->name);
-    blocks[i] = UI_block_begin(&C, CTX_wm_region(&C), std::move(block_name), UI_EMBOSS);
+    const bNode &node = *nodes[i];
+    std::string block_name = "node_" + std::string(node.name);
+    ui::Block *block = block_begin(
+        &C, scene, window, region, std::move(block_name), ui::EmbossType::Emboss);
+    blocks[node.index()] = block;
     /* This cancels events for background nodes. */
-    UI_block_flag_enable(blocks[i], UI_BLOCK_CLIP_EVENTS);
+    block_flag_enable(block, ui::BLOCK_CLIP_EVENTS);
   }
 
   return blocks;
 }
 
-float2 node_to_view(const bNode &node, const float2 &co)
+float2 node_to_view(const float2 &co)
 {
-  const float2 node_location = bke::nodeToView(&node, co);
-  return node_location * UI_SCALE_FAC;
+  return co * UI_SCALE_FAC;
+}
+
+static rctf node_to_rect(const bNode &node)
+{
+  rctf rect{};
+  rect.xmin = node.location[0];
+  rect.ymin = node.location[1] - node.height;
+  rect.xmax = node.location[0] + node.width;
+  rect.ymax = node.location[1];
+  return rect;
 }
 
 void node_to_updated_rect(const bNode &node, rctf &r_rect)
 {
-  const float2 xmin_ymax = node_to_view(node, {node.offsetx, node.offsety});
-  r_rect.xmin = xmin_ymax.x;
-  r_rect.ymax = xmin_ymax.y;
-  const float2 xmax_ymin = node_to_view(node,
-                                        {node.offsetx + node.width, node.offsety - node.height});
-  r_rect.xmax = xmax_ymin.x;
-  r_rect.ymin = xmax_ymin.y;
+  r_rect = node_to_rect(node);
+  BLI_rctf_mul(&r_rect, UI_SCALE_FAC);
 }
 
-float2 node_from_view(const bNode &node, const float2 &co)
+float2 node_from_view(const float2 &co)
 {
-  const float2 node_location = co / UI_SCALE_FAC;
-  return bke::nodeFromView(&node, node_location);
+  return co / UI_SCALE_FAC;
 }
 
 static bool is_node_panels_supported(const bNode &node)
@@ -374,8 +350,8 @@ static bool is_node_panels_supported(const bNode &node)
 static bool node_update_basis_buttons(const bContext &C,
                                       bNodeTree &ntree,
                                       bNode &node,
-                                      nodes::PanelDrawButtonsFunction draw_buttons,
-                                      uiBlock &block,
+                                      FunctionRef<nodes::DrawNodeLayoutFn> draw_buttons,
+                                      ui::Block &block,
                                       int &dy)
 {
   /* Buttons rect? */
@@ -384,37 +360,36 @@ static bool node_update_basis_buttons(const bContext &C,
     return false;
   }
 
-  PointerRNA nodeptr = RNA_pointer_create(&ntree.id, &RNA_Node, &node);
+  PointerRNA nodeptr = RNA_pointer_create_discrete(&ntree.id, RNA_Node, &node);
 
-  /* Get "global" coordinates. */
-  float2 loc = node_to_view(node, float2(0));
   /* Round the node origin because text contents are always pixel-aligned. */
-  loc.x = round(loc.x);
-  loc.y = round(loc.y);
+  const float2 loc = math::round(node_to_view(node.location));
 
   dy -= NODE_DYS / 4;
 
-  uiLayout *layout = UI_block_layout(&block,
-                                     UI_LAYOUT_VERTICAL,
-                                     UI_LAYOUT_PANEL,
-                                     loc.x + NODE_DYS,
-                                     dy,
-                                     NODE_WIDTH(node) - NODE_DY,
-                                     0,
-                                     0,
-                                     UI_style_get_dpi());
+  ui::Layout &layout = ui::block_layout(&block,
+                                        ui::LayoutDirection::Vertical,
+                                        ui::LayoutType::Panel,
+                                        loc.x + NODE_DYS,
+                                        dy,
+                                        NODE_WIDTH(node) - NODE_DY,
+                                        0,
+                                        0,
+                                        ui::style_get_dpi());
 
-  if (node.flag & NODE_MUTED) {
-    uiLayoutSetActive(layout, false);
+  if (node.is_muted()) {
+    layout.active_set(false);
+  }
+  if (!ID_IS_EDITABLE(&ntree.id)) {
+    layout.enabled_set(false);
   }
 
-  uiLayoutSetContextPointer(layout, "node", &nodeptr);
+  layout.context_ptr_set("node", &nodeptr);
 
-  draw_buttons(layout, (bContext *)&C, &nodeptr);
+  draw_buttons(layout, const_cast<bContext *>(&C), &nodeptr);
 
-  UI_block_align_end(&block);
-  int buty;
-  UI_block_layout_resolve(&block, nullptr, &buty);
+  block_align_end(&block);
+  const int buty = ui::block_layout_resolve(&block).y;
 
   dy = buty - NODE_DYS / 4;
   return true;
@@ -424,15 +399,16 @@ const char *node_socket_get_label(const bNodeSocket *socket, const char *panel_l
 {
   /* Get the short label if possible. This is used when grouping sockets under panels,
    * to avoid redundancy in the label. */
-  const char *socket_short_label = bke::nodeSocketShortLabel(socket);
-  const char *socket_translation_context = node_socket_get_translation_context(*socket);
+  const std::optional<StringRefNull> socket_short_label = bke::node_socket_short_label(*socket);
+  const char *socket_translation_context = bke::node_socket_translation_context(*socket);
 
-  if (socket_short_label) {
-    return CTX_IFACE_(socket_translation_context, socket_short_label);
+  if (socket_short_label.has_value()) {
+    return CTX_IFACE_(socket_translation_context, socket_short_label->c_str());
   }
 
-  const char *socket_label = bke::nodeSocketLabel(socket);
-  const char *translated_socket_label = CTX_IFACE_(socket_translation_context, socket_label);
+  const StringRefNull socket_label = bke::node_socket_label(*socket);
+  const char *translated_socket_label = CTX_IFACE_(socket_translation_context,
+                                                   socket_label.c_str());
 
   /* Shorten socket label if it begins with the panel label. */
   if (panel_label) {
@@ -448,13 +424,59 @@ const char *node_socket_get_label(const bNodeSocket *socket, const char *panel_l
   return translated_socket_label;
 }
 
-static bool node_update_basis_socket(const bContext &C,
+const char *node_socket_get_description(const bNodeSocket *socket)
+{
+  if (socket->runtime->declaration == nullptr) {
+    if (socket->description[0]) {
+      return TIP_(socket->description);
+    }
+    return nullptr;
+  }
+  const nodes::SocketDeclaration &socket_decl = *socket->runtime->declaration;
+  if (!socket_decl.description.empty()) {
+    return TIP_(socket_decl.description.c_str());
+  }
+  return nullptr;
+}
+
+static void draw_socket_layout(TreeDrawContext &tree_draw_ctx,
+                               const bContext &C,
+                               ui::Layout &layout,
+                               bNodeSocket &socket,
+                               bNodeTree &ntree,
+                               bNode &node,
+                               PointerRNA &node_ptr,
+                               PointerRNA &socket_ptr,
+                               const char *panel_label)
+{
+  const nodes::SocketDeclaration *socket_decl = socket.runtime->declaration;
+  const StringRefNull label = node_socket_get_label(&socket, panel_label);
+  nodes::CustomSocketDrawParams params{C,
+                                       layout,
+                                       ntree,
+                                       node,
+                                       socket,
+                                       node_ptr,
+                                       socket_ptr,
+                                       label,
+                                       &tree_draw_ctx.menu_switch_source_by_index_switch};
+  if (socket_decl) {
+    if (socket_decl->custom_draw_fn) {
+      (*socket_decl->custom_draw_fn)(params);
+      return;
+    }
+  }
+  params.draw_standard(layout);
+}
+
+static bool node_update_basis_socket(TreeDrawContext &tree_draw_ctx,
+                                     const bContext &C,
                                      bNodeTree &ntree,
                                      bNode &node,
                                      const char *panel_label,
                                      bNodeSocket *input_socket,
                                      bNodeSocket *output_socket,
-                                     uiBlock &block,
+                                     ui::Block &block,
                                      const int &locx,
                                      int &locy)
 {
@@ -468,7 +490,8 @@ static bool node_update_basis_socket(const bContext &C,
 
   /* Add the half the height of a multi-input socket to cursor Y
    * to account for the increased height of the taller sockets. */
-  const bool is_multi_input = (input_socket ? input_socket->flag & SOCK_MULTI_INPUT : false);
+  const bool is_multi_input = (input_socket ? (input_socket->flag & SOCK_MULTI_INPUT) != 0 :
+                                              false);
   const float multi_input_socket_offset = is_multi_input ?
                                               std::max(input_socket->runtime->total_inputs - 2,
                                                        0) *
@@ -476,443 +499,742 @@ static bool node_update_basis_socket(const bContext &C,
                                               0.0f;
   locy -= multi_input_socket_offset * 0.5f;
 
-  uiLayout *layout = UI_block_layout(&block,
-                                     UI_LAYOUT_VERTICAL,
-                                     UI_LAYOUT_PANEL,
-                                     locx + NODE_DYS,
-                                     locy,
-                                     NODE_WIDTH(node) - NODE_DY,
-                                     NODE_DY,
-                                     0,
-                                     UI_style_get_dpi());
+  ui::Layout &layout = ui::block_layout(&block,
+                                        ui::LayoutDirection::Vertical,
+                                        ui::LayoutType::Panel,
+                                        locx + NODE_DYS,
+                                        locy,
+                                        NODE_WIDTH(node) - NODE_DY,
+                                        NODE_DY,
+                                        0,
+                                        ui::style_get_dpi());
 
-  if (node.flag & NODE_MUTED) {
-    uiLayoutSetActive(layout, false);
+  if (node.is_muted()) {
+    layout.active_set(false);
+  }
+  if (!ID_IS_EDITABLE(&ntree.id)) {
+    layout.enabled_set(false);
   }
 
-  uiLayout *row = uiLayoutRow(layout, true);
-  PointerRNA nodeptr = RNA_pointer_create(&ntree.id, &RNA_Node, &node);
-  uiLayoutSetContextPointer(row, "node", &nodeptr);
+  ui::Layout *row = &layout.row(true);
+  PointerRNA nodeptr = RNA_pointer_create_discrete(&ntree.id, RNA_Node, &node);
+  row->context_ptr_set("node", &nodeptr);
 
   if (input_socket) {
     /* Context pointers for current node and socket. */
-    PointerRNA sockptr = RNA_pointer_create(&ntree.id, &RNA_NodeSocket, input_socket);
-    uiLayoutSetContextPointer(row, "socket", &sockptr);
+    PointerRNA sockptr = RNA_pointer_create_discrete(&ntree.id, RNA_NodeSocket, input_socket);
+    row->context_ptr_set("socket", &sockptr);
 
-    uiLayoutSetAlignment(row, UI_LAYOUT_ALIGN_EXPAND);
+    row->alignment_set(ui::LayoutAlign::Expand);
 
-    input_socket->typeinfo->draw(
-        (bContext *)&C, row, &sockptr, &nodeptr, node_socket_get_label(input_socket, panel_label));
+    draw_socket_layout(
+        tree_draw_ctx, C, *row, *input_socket, ntree, node, nodeptr, sockptr, panel_label);
   }
   else {
     /* Context pointers for current node and socket. */
-    PointerRNA sockptr = RNA_pointer_create(&ntree.id, &RNA_NodeSocket, output_socket);
-    uiLayoutSetContextPointer(row, "socket", &sockptr);
+    PointerRNA sockptr = RNA_pointer_create_discrete(&ntree.id, RNA_NodeSocket, output_socket);
+    row->context_ptr_set("socket", &sockptr);
 
     /* Align output buttons to the right. */
-    uiLayoutSetAlignment(row, UI_LAYOUT_ALIGN_RIGHT);
+    row->alignment_set(ui::LayoutAlign::Right);
 
-    output_socket->typeinfo->draw((bContext *)&C,
-                                  row,
-                                  &sockptr,
-                                  &nodeptr,
-                                  node_socket_get_label(output_socket, panel_label));
+    draw_socket_layout(
+        tree_draw_ctx, C, *row, *output_socket, ntree, node, nodeptr, sockptr, panel_label);
   }
 
   if (input_socket) {
-    node_socket_add_tooltip_in_node_editor(ntree, *input_socket, *row);
     /* Round the socket location to stop it from jiggling. */
     input_socket->runtime->location = float2(round(locx), round(locy - NODE_DYS));
   }
   if (output_socket) {
-    node_socket_add_tooltip_in_node_editor(ntree, *output_socket, *row);
     /* Round the socket location to stop it from jiggling. */
     output_socket->runtime->location = float2(round(locx + NODE_WIDTH(node)),
                                               round(locy - NODE_DYS));
   }
 
-  UI_block_align_end(&block);
+  /* Prioritize tooltip for inputs if available. The tooltip for the output is still accessible
+   * when hovering exactly over the output socket. */
+  if (input_socket) {
+    node_socket_add_tooltip_in_node_editor(*input_socket, *row);
+  }
+  else if (output_socket) {
+    node_socket_add_tooltip_in_node_editor(*output_socket, *row);
+  }
 
-  int buty;
-  UI_block_layout_resolve(&block, nullptr, &buty);
+  block_align_end(&block);
+
+  int buty = ui::block_layout_resolve(&block).y;
   /* Ensure minimum socket height in case layout is empty. */
   buty = min_ii(buty, topy - NODE_DY);
   locy = buty - multi_input_socket_offset * 0.5;
   return true;
 }
 
-struct NodeInterfaceItemData {
-  /* Declaration of a socket (only for socket items). */
-  const nodes::SocketDeclaration *socket_decl = nullptr;
+namespace flat_item {
+
+enum class Type {
+  Socket,
+  Separator,
+  Layout,
+  PanelHeader,
+  PanelContentBegin,
+  PanelContentEnd,
+};
+
+struct Socket {
+  static constexpr Type type = Type::Socket;
   bNodeSocket *input = nullptr;
   bNodeSocket *output = nullptr;
-
-  /* Declaration of a panel (only for panel items). */
   const nodes::PanelDeclaration *panel_decl = nullptr;
-  /* State of the panel instance on the node.
-   * Mutable so that panel visibility can be updated. */
-  bNodePanelState *state = nullptr;
-  /* Runtime panel state for draw locations. */
-  bke::bNodePanelRuntime *runtime = nullptr;
+};
+struct Separator {
+  static constexpr Type type = Type::Separator;
+};
+struct PanelHeader {
+  static constexpr Type type = Type::PanelHeader;
+  const nodes::PanelDeclaration *decl;
+  /** Optional input that is drawn in the header. */
+  bNodeSocket *input = nullptr;
+};
+struct PanelContentBegin {
+  static constexpr Type type = Type::PanelContentBegin;
+  const nodes::PanelDeclaration *decl;
+};
+struct PanelContentEnd {
+  static constexpr Type type = Type::PanelContentEnd;
+  const nodes::PanelDeclaration *decl;
+};
+struct Layout {
+  static constexpr Type type = Type::Layout;
+  const nodes::LayoutDeclaration *decl;
+};
 
-  NodeInterfaceItemData(const nodes::SocketDeclaration *_socket_decl,
-                        bNodeSocket *_input,
-                        bNodeSocket *_output)
-      : socket_decl(_socket_decl), input(_input), output(_output)
-  {
-  }
-  NodeInterfaceItemData(const nodes::PanelDeclaration *_panel_decl,
-                        bNodePanelState *_state,
-                        bke::bNodePanelRuntime *_runtime)
-      : panel_decl(_panel_decl), state(_state), runtime(_runtime)
-  {
-  }
+}  // namespace flat_item
 
-  bool is_valid_socket() const
-  {
-    /* At least one socket pointer must be valid. */
-    return this->socket_decl && (input || output);
-  }
+struct FlatNodeItem {
+  std::variant<flat_item::Socket,
+               flat_item::Separator,
+               flat_item::PanelHeader,
+               flat_item::PanelContentBegin,
+               flat_item::PanelContentEnd,
+               flat_item::Layout>
+      item;
 
-  bool is_valid_panel() const
+  flat_item::Type type() const
   {
-    /* Panel can only be drawn when state data is available. */
-    return this->panel_decl && this->state && this->runtime;
+    return std::visit([](auto &&item) { return item.type; }, this->item);
   }
 };
 
-/* Compile relevant socket and panel pointer data into a vector.
- * This helps ensure correct pointer access in complex situations like inlined sockets.
- */
-static Vector<NodeInterfaceItemData> node_build_item_data(bNode &node)
+static void determine_potentially_visible_panels_recursive(
+    const bNode &node, const nodes::PanelDeclaration &panel_decl, MutableSpan<bool> r_result)
 {
-  namespace nodes = blender::nodes;
-  using ItemDeclIterator = blender::Span<nodes::ItemDeclarationPtr>::iterator;
-  using SocketIterator = blender::Span<bNodeSocket *>::iterator;
-  using PanelStateIterator = blender::MutableSpan<bNodePanelState>::iterator;
-  using PanelRuntimeIterator = blender::MutableSpan<bke::bNodePanelRuntime>::iterator;
+  bool potentially_visible = false;
+  for (const nodes::ItemDeclaration *item_decl : panel_decl.items) {
+    if (const auto *socket_decl = dynamic_cast<const nodes::SocketDeclaration *>(item_decl)) {
+      const bNodeSocket &socket = node.socket_by_decl(*socket_decl);
+      potentially_visible |= socket.is_visible();
+    }
+    else if (const auto *sub_panel_decl = dynamic_cast<const nodes::PanelDeclaration *>(item_decl))
+    {
+      determine_potentially_visible_panels_recursive(node, *sub_panel_decl, r_result);
+      potentially_visible |= r_result[sub_panel_decl->index];
+    }
+  }
+  r_result[panel_decl.index] = potentially_visible;
+}
 
+/**
+ * A panel is potentially visible if it contains any socket that is available and not hidden.
+ */
+static void determine_potentially_visible_panels(const bNode &node, MutableSpan<bool> r_result)
+{
+  for (const nodes::ItemDeclaration *item_decl : node.declaration()->root_items) {
+    if (const auto *panel_decl = dynamic_cast<const nodes::PanelDeclaration *>(item_decl)) {
+      determine_potentially_visible_panels_recursive(node, *panel_decl, r_result);
+    }
+  }
+}
+
+static void determine_visible_panels_impl_recursive(const bNode &node,
+                                                    const nodes::PanelDeclaration &panel_decl,
+                                                    const Span<bool> potentially_visible_states,
+                                                    MutableSpan<bool> r_result)
+{
+  if (!potentially_visible_states[panel_decl.index]) {
+    /* This panel does not contain any visible sockets. */
+    return;
+  }
+  r_result[panel_decl.index] = true;
+  const bNodePanelState &panel_state = node.panel_states_array[panel_decl.index];
+  if (panel_state.is_collapsed()) {
+    /* The sub-panels can't be visible if this panel is collapsed. */
+    return;
+  }
+  for (const nodes::ItemDeclaration *item_decl : panel_decl.items) {
+    if (const auto *sub_panel_decl = dynamic_cast<const nodes::PanelDeclaration *>(item_decl)) {
+      determine_visible_panels_impl_recursive(
+          node, *sub_panel_decl, potentially_visible_states, r_result);
+    }
+  }
+}
+
+static void determine_visible_panels_impl(const bNode &node,
+                                          const Span<bool> potentially_visible_states,
+                                          MutableSpan<bool> r_result)
+{
+  for (const nodes::ItemDeclaration *item_decl : node.declaration()->root_items) {
+    if (const auto *panel_decl = dynamic_cast<const nodes::PanelDeclaration *>(item_decl)) {
+      determine_visible_panels_impl_recursive(
+          node, *panel_decl, potentially_visible_states, r_result);
+    }
+  }
+}
+
+/**
+ * A panel is visible if all of the following are true:
+ * - All parent panels are visible and not collapsed.
+ * - The panel contains any visible sockets.
+ */
+static void determine_visible_panels(const bNode &node, MutableSpan<bool> r_visibility_states)
+{
+  Array<bool> potentially_visible_states(r_visibility_states.size(), false);
+  determine_potentially_visible_panels(node, potentially_visible_states);
+  determine_visible_panels_impl(node, potentially_visible_states, r_visibility_states);
+}
+
+static void add_flat_items_for_socket(bNode &node,
+                                      const nodes::SocketDeclaration &socket_decl,
+                                      const nodes::PanelDeclaration *panel_decl,
+                                      const nodes::SocketDeclaration *prev_socket_decl,
+                                      Vector<FlatNodeItem> &r_items)
+{
+  bNodeSocket &socket = node.socket_by_decl(socket_decl);
+  if (!socket.is_visible()) {
+    return;
+  }
+  if (socket_decl.align_with_previous_socket) {
+    if (!prev_socket_decl || !node.socket_by_decl(*prev_socket_decl).is_visible()) {
+      r_items.append({flat_item::Socket()});
+    }
+  }
+  else {
+    r_items.append({flat_item::Socket()});
+  }
+  flat_item::Socket &item = std::get<flat_item::Socket>(r_items.last().item);
+  if (socket_decl.in_out == SOCK_IN) {
+    BLI_assert(!item.input);
+    item.input = &socket;
+  }
+  else {
+    BLI_assert(!item.output);
+    item.output = &socket;
+  }
+  item.panel_decl = panel_decl;
+}
+
+static void add_flat_items_for_separator(Vector<FlatNodeItem> &r_items)
+{
+  r_items.append({flat_item::Separator()});
+}
+
+static void add_flat_items_for_layout(const bNode &node,
+                                      const nodes::LayoutDeclaration &layout_decl,
+                                      Vector<FlatNodeItem> &r_items)
+{
+  if (!(node.flag & NODE_OPTIONS)) {
+    return;
+  }
+  r_items.append({flat_item::Layout{&layout_decl}});
+}
+
+static void add_flat_items_for_panel(bNode &node,
+                                     const nodes::PanelDeclaration &panel_decl,
+                                     const Span<bool> panel_visibility,
+                                     Vector<FlatNodeItem> &r_items)
+{
+  if (!panel_visibility[panel_decl.index]) {
+    return;
+  }
+  flat_item::PanelHeader header_item;
+  header_item.decl = &panel_decl;
+  const nodes::SocketDeclaration *panel_input_decl = panel_decl.panel_input_decl();
+  if (panel_input_decl) {
+    header_item.input = &node.socket_by_decl(*panel_input_decl);
+  }
+  r_items.append({header_item});
+
+  const bNodePanelState &panel_state = node.panel_states_array[panel_decl.index];
+  if (panel_state.is_collapsed()) {
+    return;
+  }
+  r_items.append({flat_item::PanelContentBegin{&panel_decl}});
+  const nodes::SocketDeclaration *prev_socket_decl = nullptr;
+  for (const nodes::ItemDeclaration *item_decl : panel_decl.items) {
+    if (item_decl == panel_input_decl) {
+      continue;
+    }
+    if (const auto *socket_decl = dynamic_cast<const nodes::SocketDeclaration *>(item_decl)) {
+      add_flat_items_for_socket(node, *socket_decl, &panel_decl, prev_socket_decl, r_items);
+      prev_socket_decl = socket_decl;
+    }
+    else {
+      if (const auto *sub_panel_decl = dynamic_cast<const nodes::PanelDeclaration *>(item_decl)) {
+        add_flat_items_for_panel(node, *sub_panel_decl, panel_visibility, r_items);
+      }
+      else if (dynamic_cast<const nodes::SeparatorDeclaration *>(item_decl)) {
+        add_flat_items_for_separator(r_items);
+      }
+      else if (const auto *layout_decl = dynamic_cast<const nodes::LayoutDeclaration *>(item_decl))
+      {
+        add_flat_items_for_layout(node, *layout_decl, r_items);
+      }
+      prev_socket_decl = nullptr;
+    }
+  }
+  r_items.append({flat_item::PanelContentEnd{&panel_decl}});
+}
+
+/**
+ * Flattens the visible panels, sockets etc. of the node into a list that is then used to draw it.
+ */
+static Vector<FlatNodeItem> make_flat_node_items(bNode &node)
+{
   BLI_assert(is_node_panels_supported(node));
   BLI_assert(node.runtime->panels.size() == node.num_panel_states);
 
-  ItemDeclIterator item_decl = node.declaration()->items.begin();
-  SocketIterator input = node.input_sockets().begin();
-  SocketIterator output = node.output_sockets().begin();
-  PanelStateIterator panel_state = node.panel_states().begin();
-  PanelRuntimeIterator panel_runtime = node.runtime->panels.begin();
-  const ItemDeclIterator item_decl_end = node.declaration()->items.end();
-  const SocketIterator input_end = node.input_sockets().end();
-  const SocketIterator output_end = node.output_sockets().end();
-  const PanelStateIterator panel_state_end = node.panel_states().end();
-  const PanelRuntimeIterator panel_runtime_end = node.runtime->panels.end();
-  UNUSED_VARS_NDEBUG(input_end, output_end, panel_state_end, panel_runtime_end);
+  const int panels_num = node.num_panel_states;
+  Array<bool> panel_visibility(panels_num, false);
+  determine_visible_panels(node, panel_visibility);
 
-  Vector<NodeInterfaceItemData> result;
-  result.reserve(node.declaration()->items.size());
+  const nodes::SocketDeclaration *prev_socket_decl = nullptr;
 
-  while (item_decl != item_decl_end) {
-    if (const nodes::SocketDeclaration *socket_decl =
-            dynamic_cast<const nodes::SocketDeclaration *>(item_decl->get()))
-    {
-      if (socket_decl->align_with_previous_socket) {
-        NodeInterfaceItemData &last_item = result.last();
-        switch (socket_decl->in_out) {
-          case SOCK_IN:
-            BLI_assert(input != input_end);
-            BLI_assert(last_item.input == nullptr);
-            last_item.input = *input;
-            ++input;
-            break;
-          case SOCK_OUT:
-            BLI_assert(output != output_end);
-            BLI_assert(last_item.output == nullptr);
-            last_item.output = *output;
-            ++output;
-            break;
-        }
-      }
-      else {
-        switch (socket_decl->in_out) {
-          case SOCK_IN:
-            BLI_assert(input != input_end);
-            result.append({socket_decl, *input, nullptr});
-            ++input;
-            break;
-          case SOCK_OUT:
-            BLI_assert(output != output_end);
-            result.append({socket_decl, nullptr, *output});
-            ++output;
-            break;
-        }
-      }
-      ++item_decl;
-    }
-    else if (const nodes::PanelDeclaration *panel_decl =
-                 dynamic_cast<const nodes::PanelDeclaration *>(item_decl->get()))
-    {
-      BLI_assert(panel_state != panel_state_end);
-      BLI_assert(panel_runtime != panel_runtime_end);
-      result.append({panel_decl, panel_state, panel_runtime});
-      ++item_decl;
-      ++panel_state;
-      ++panel_runtime;
-    }
-  }
-  return result;
-}
-
-using ItemIterator = Vector<NodeInterfaceItemData>::const_iterator;
-
-struct VisibilityUpdateState {
-  ItemIterator item_iter;
-  const ItemIterator item_end;
-
-  explicit VisibilityUpdateState(const Span<NodeInterfaceItemData> items)
-      : item_iter(items.begin()), item_end(items.end())
-  {
-  }
-};
-
-/* Recursive function to determine visibility of items before drawing. */
-static void node_update_panel_items_visibility_recursive(int num_items,
-                                                         const bool is_parent_collapsed,
-                                                         bNodePanelState &parent_state,
-                                                         VisibilityUpdateState &state)
-{
-  parent_state.flag &= ~NODE_PANEL_CONTENT_VISIBLE;
-  while (state.item_iter != state.item_end) {
-    /* Stop after adding the expected number of items.
-     * Root panel consumes all remaining items (num_items == -1). */
-    if (num_items == 0) {
-      break;
-    }
-    else if (num_items > 0) {
-      --num_items;
-    }
-    /* Consume item. */
-    const NodeInterfaceItemData &item = *state.item_iter++;
-
-    if (item.is_valid_panel()) {
-      SET_FLAG_FROM_TEST(item.state->flag, is_parent_collapsed, NODE_PANEL_PARENT_COLLAPSED);
-      /* New top panel is collapsed if self or parent is collapsed. */
-      const bool is_collapsed = is_parent_collapsed || item.state->is_collapsed();
-
-      node_update_panel_items_visibility_recursive(
-          item.panel_decl->num_child_decls, is_collapsed, *item.state, state);
-      if (item.panel_decl->draw_buttons) {
-        item.state->flag |= NODE_PANEL_CONTENT_VISIBLE;
-      }
-      if (item.state->flag & NODE_PANEL_CONTENT_VISIBLE) {
-        /* If child panel is visible so is the parent panel. */
-        parent_state.flag |= NODE_PANEL_CONTENT_VISIBLE;
-      }
-    }
-    else if (item.is_valid_socket()) {
-      if (item.input) {
-        SET_FLAG_FROM_TEST(item.input->flag, is_parent_collapsed, SOCK_PANEL_COLLAPSED);
-        if (item.input->is_visible()) {
-          parent_state.flag |= NODE_PANEL_CONTENT_VISIBLE;
-        }
-      }
-      if (item.output) {
-        SET_FLAG_FROM_TEST(item.output->flag, is_parent_collapsed, SOCK_PANEL_COLLAPSED);
-        if (item.output->is_visible()) {
-          parent_state.flag |= NODE_PANEL_CONTENT_VISIBLE;
-        }
-      }
+  Vector<FlatNodeItem> items;
+  for (const nodes::ItemDeclaration *item_decl : node.declaration()->root_items) {
+    if (const auto *socket_decl = dynamic_cast<const nodes::SocketDeclaration *>(item_decl)) {
+      add_flat_items_for_socket(node, *socket_decl, nullptr, prev_socket_decl, items);
+      prev_socket_decl = socket_decl;
     }
     else {
-      /* Should not happen. */
-      BLI_assert_unreachable();
-    }
-  }
-}
-
-struct LocationUpdateState {
-  ItemIterator item_iter;
-  const ItemIterator item_end;
-
-  /* Checked at various places to avoid adding duplicate spacers without anything in between. */
-  bool need_spacer_after_item = false;
-  /* Makes sure buttons are only drawn once. */
-  bool buttons_drawn = false;
-  /* Only true for the first item in the layout. */
-  bool is_first = true;
-
-  explicit LocationUpdateState(const Span<NodeInterfaceItemData> items)
-      : item_iter(items.begin()), item_end(items.end())
-  {
-  }
-};
-
-/* Recursive function that adds the expected number of items in a panel and advances the
- * iterator. */
-static void add_panel_items_recursive(const bContext &C,
-                                      bNodeTree &ntree,
-                                      bNode &node,
-                                      uiBlock &block,
-                                      const int locx,
-                                      int &locy,
-                                      int num_items,
-                                      const bool is_parent_collapsed,
-                                      const char *parent_label,
-                                      bke::bNodePanelRuntime *parent_runtime,
-                                      LocationUpdateState &state)
-{
-  while (state.item_iter != state.item_end) {
-    /* Stop after adding the expected number of items.
-     * Root panel consumes all remaining items (num_items == -1). */
-    if (num_items == 0) {
-      break;
-    }
-    else if (num_items > 0) {
-      --num_items;
-    }
-    /* Consume item. */
-    const NodeInterfaceItemData &item = *state.item_iter++;
-
-    if (item.is_valid_panel()) {
-      /* Draw buttons before the first panel. */
-      if (!state.buttons_drawn) {
-        state.buttons_drawn = true;
-        state.need_spacer_after_item = node_update_basis_buttons(
-            C, ntree, node, node.typeinfo->draw_buttons, block, locy);
+      if (const auto *panel_decl = dynamic_cast<const nodes::PanelDeclaration *>(item_decl)) {
+        add_flat_items_for_panel(node, *panel_decl, panel_visibility, items);
       }
-
-      /* Panel visible if any content is visible. */
-      if (item.state->has_visible_content()) {
-        if (!is_parent_collapsed) {
-          locy -= NODE_DY;
-          state.is_first = false;
-        }
-
-        /* New top panel is collapsed if self or parent is collapsed. */
-        const bool is_collapsed = is_parent_collapsed || item.state->is_collapsed();
-
-        /* Round the socket location to stop it from jiggling. */
-        item.runtime->location_y = round(locy + NODE_DYS);
-        if (is_collapsed) {
-          item.runtime->max_content_y = item.runtime->min_content_y = round(locy);
-        }
-        else {
-          locy -= NODE_ITEM_SPACING_Y / 2; /* Space at bottom of panel header. */
-          item.runtime->max_content_y = item.runtime->min_content_y = round(locy);
-          locy -= NODE_ITEM_SPACING_Y; /* Space at top of panel contents. */
-
-          node_update_basis_buttons(C, ntree, node, item.panel_decl->draw_buttons, block, locy);
-        }
-
-        add_panel_items_recursive(C,
-                                  ntree,
-                                  node,
-                                  block,
-                                  locx,
-                                  locy,
-                                  item.panel_decl->num_child_decls,
-                                  is_collapsed,
-                                  item.panel_decl->name.c_str(),
-                                  item.runtime,
-                                  state);
+      else if (dynamic_cast<const nodes::SeparatorDeclaration *>(item_decl)) {
+        add_flat_items_for_separator(items);
       }
-    }
-    else if (item.is_valid_socket()) {
-      if (item.input) {
-        /* Draw buttons before the first input. */
-        if (!state.buttons_drawn) {
-          state.buttons_drawn = true;
-          state.need_spacer_after_item = node_update_basis_buttons(
-              C, ntree, node, node.typeinfo->draw_buttons, block, locy);
-        }
-
-        if (is_parent_collapsed) {
-          item.input->runtime->location = float2(locx, round(locy + NODE_DYS));
-        }
-        else {
-          /* Space between items. */
-          if (!state.is_first && item.input->is_visible()) {
-            locy -= NODE_ITEM_SPACING_Y;
-          }
-        }
-      }
-      if (item.output) {
-        if (is_parent_collapsed) {
-          item.output->runtime->location = float2(round(locx + NODE_WIDTH(node)),
-                                                  round(locy + NODE_DYS));
-        }
-        else {
-          /* Space between items. */
-          if (!state.is_first && item.output->is_visible()) {
-            locy -= NODE_ITEM_SPACING_Y;
-          }
-        }
-      }
-
-      if (!is_parent_collapsed &&
-          node_update_basis_socket(
-              C, ntree, node, parent_label, item.input, item.output, block, locx, locy))
+      else if (const auto *layout_decl = dynamic_cast<const nodes::LayoutDeclaration *>(item_decl))
       {
-        state.is_first = false;
-        state.need_spacer_after_item = true;
+        add_flat_items_for_layout(node, *layout_decl, items);
       }
-    }
-    else {
-      /* Should not happen. */
-      BLI_assert_unreachable();
+      prev_socket_decl = nullptr;
     }
   }
+  return items;
+}
 
-  /* Finalize the vertical extent of the content. */
-  if (!is_parent_collapsed) {
-    if (parent_runtime) {
-      locy -= 2 * NODE_ITEM_SPACING_Y; /* Space at bottom of panel contents. */
-      parent_runtime->min_content_y = round(locy);
+/** Get the height of an empty node body. */
+static float get_margin_empty()
+{
+  return NODE_DYS;
+}
+
+/** Get the margin between the node header and the first item. */
+static float get_margin_from_top(const Span<FlatNodeItem> items)
+{
+  const FlatNodeItem &first_item = items[0];
+  const flat_item::Type first_item_type = first_item.type();
+  switch (first_item_type) {
+    case flat_item::Type::Socket:
+      return 2 * NODE_ITEM_SPACING_Y;
+    case flat_item::Type::Separator:
+      return NODE_ITEM_SPACING_Y / 2;
+    case flat_item::Type::Layout:
+      return 3 * NODE_ITEM_SPACING_Y;
+    case flat_item::Type::PanelHeader:
+      return 4 * NODE_ITEM_SPACING_Y;
+    case flat_item::Type::PanelContentBegin:
+    case flat_item::Type::PanelContentEnd:
+      break;
+  }
+  BLI_assert_unreachable();
+  return 0;
+}
+
+/** Get the margin between the last item and the node bottom. */
+static float get_margin_to_bottom(const Span<FlatNodeItem> items)
+{
+  const FlatNodeItem &last_item = items.last();
+  const flat_item::Type last_item_type = last_item.type();
+  switch (last_item_type) {
+    case flat_item::Type::Socket:
+      return 2 * NODE_ITEM_SPACING_Y;
+    case flat_item::Type::Separator:
+      return NODE_ITEM_SPACING_Y;
+    case flat_item::Type::Layout:
+      return 5 * NODE_ITEM_SPACING_Y;
+    case flat_item::Type::PanelHeader:
+      return 4 * NODE_ITEM_SPACING_Y;
+    case flat_item::Type::PanelContentBegin:
+      break;
+    case flat_item::Type::PanelContentEnd:
+      return 1 * NODE_ITEM_SPACING_Y;
+  }
+  BLI_assert_unreachable();
+  return 0;
+}
+
+/** Get the margin between two consecutive items. */
+static float get_margin_between_elements(const Span<FlatNodeItem> items, const int next_index)
+{
+  BLI_assert(next_index >= 1);
+  const FlatNodeItem &prev = items[next_index - 1];
+  const FlatNodeItem &next = items[next_index];
+  using flat_item::Type;
+  const Type prev_type = prev.type();
+  const Type next_type = next.type();
+
+  /* Handle all cases explicitly. This simplifies modifying the margins for specific cases
+   * without breaking other cases significantly. */
+  switch (prev_type) {
+    case Type::Socket: {
+      switch (next_type) {
+        case Type::Socket:
+          return NODE_ITEM_SPACING_Y;
+        case Type::Separator:
+          return 0;
+        case Type::Layout:
+          return 2 * NODE_ITEM_SPACING_Y;
+        case Type::PanelHeader:
+          return 3 * NODE_ITEM_SPACING_Y;
+        case Type::PanelContentBegin:
+          break;
+        case Type::PanelContentEnd:
+          return 2 * NODE_ITEM_SPACING_Y;
+      }
+      break;
     }
-    locy -= NODE_ITEM_SPACING_Y / 2; /* Space at top of next panel header. */
+    case Type::Layout: {
+      switch (next_type) {
+        case Type::Socket:
+          return 2 * NODE_ITEM_SPACING_Y;
+        case Type::Separator:
+          return 0;
+        case Type::Layout:
+          return NODE_ITEM_SPACING_Y;
+        case Type::PanelHeader:
+          return 3 * NODE_ITEM_SPACING_Y;
+        case Type::PanelContentBegin:
+          break;
+        case Type::PanelContentEnd:
+          return 2 * NODE_ITEM_SPACING_Y;
+      }
+      break;
+    }
+    case Type::Separator: {
+      switch (next_type) {
+        case Type::Socket:
+          return 2 * NODE_ITEM_SPACING_Y;
+        case Type::Separator:
+          return NODE_ITEM_SPACING_Y;
+        case Type::Layout:
+          return NODE_ITEM_SPACING_Y;
+        case Type::PanelHeader:
+          return NODE_ITEM_SPACING_Y;
+        case Type::PanelContentBegin:
+          break;
+        case Type::PanelContentEnd:
+          return NODE_ITEM_SPACING_Y;
+      }
+      break;
+    }
+    case Type::PanelHeader: {
+      switch (next_type) {
+        case Type::Socket:
+          return 4 * NODE_ITEM_SPACING_Y;
+        case Type::Separator:
+          return 3 * NODE_ITEM_SPACING_Y;
+        case Type::Layout:
+          return 3 * NODE_ITEM_SPACING_Y;
+        case Type::PanelHeader:
+          return 5 * NODE_ITEM_SPACING_Y;
+        case Type::PanelContentBegin:
+          return 3 * NODE_ITEM_SPACING_Y;
+        case Type::PanelContentEnd:
+          return 3 * NODE_ITEM_SPACING_Y;
+      }
+      break;
+    }
+    case Type::PanelContentBegin: {
+      switch (next_type) {
+        case Type::Socket:
+          return 2 * NODE_ITEM_SPACING_Y;
+        case Type::Separator:
+          return NODE_ITEM_SPACING_Y;
+        case Type::Layout:
+          return 2 * NODE_ITEM_SPACING_Y;
+        case Type::PanelHeader:
+          return 3 * NODE_ITEM_SPACING_Y;
+        case Type::PanelContentBegin:
+          break;
+        case Type::PanelContentEnd:
+          return NODE_ITEM_SPACING_Y;
+      }
+      break;
+    }
+    case Type::PanelContentEnd: {
+      switch (next_type) {
+        case Type::Socket:
+          return NODE_ITEM_SPACING_Y;
+        case Type::Separator:
+          return NODE_ITEM_SPACING_Y;
+        case Type::Layout:
+          return NODE_ITEM_SPACING_Y;
+        case Type::PanelHeader:
+          return 3 * NODE_ITEM_SPACING_Y;
+        case Type::PanelContentBegin:
+          break;
+        case Type::PanelContentEnd:
+          return 0;
+      }
+      break;
+    }
+  }
+  BLI_assert_unreachable();
+  return 0.0f;
+}
+
+/** Tags all the sockets in the panel as collapsed and updates their positions. */
+static void mark_sockets_collapsed_recursive(bNode &node,
+                                             const int node_left_x,
+                                             const nodes::PanelDeclaration &visible_panel_decl,
+                                             const nodes::PanelDeclaration &panel_decl)
+{
+  const bke::bNodePanelRuntime &visible_panel_runtime =
+      node.runtime->panels[visible_panel_decl.index];
+
+  /* If the panel runtime is not initialized, then it is not visible. */
+  if (!visible_panel_runtime.header_center_y.has_value()) {
+    return;
+  }
+
+  for (const nodes::ItemDeclaration *item_decl : panel_decl.items) {
+    if (const auto *socket_decl = dynamic_cast<const nodes::SocketDeclaration *>(item_decl)) {
+      bNodeSocket &socket = node.socket_by_decl(*socket_decl);
+      const int socket_x = socket.in_out == SOCK_IN ? node_left_x : node_left_x + NODE_WIDTH(node);
+      socket.runtime->location = math::round(
+          float2(socket_x, *visible_panel_runtime.header_center_y));
+      socket.flag |= SOCK_PANEL_COLLAPSED;
+    }
+    else if (const auto *sub_panel_decl = dynamic_cast<const nodes::PanelDeclaration *>(item_decl))
+    {
+      mark_sockets_collapsed_recursive(node, node_left_x, visible_panel_decl, *sub_panel_decl);
+    }
+  }
+}
+
+static void update_collapsed_sockets_recursive(bNode &node,
+                                               const int node_left_x,
+                                               const nodes::PanelDeclaration &panel_decl)
+{
+  const bNodePanelState &panel_state = node.panel_states_array[panel_decl.index];
+  if (panel_state.is_collapsed()) {
+    mark_sockets_collapsed_recursive(node, node_left_x, panel_decl, panel_decl);
+    return;
+  }
+  for (const nodes::ItemDeclaration *item_decl : panel_decl.items) {
+    if (const auto *sub_panel_decl = dynamic_cast<const nodes::PanelDeclaration *>(item_decl)) {
+      update_collapsed_sockets_recursive(node, node_left_x, *sub_panel_decl);
+    }
+  }
+}
+
+/**
+ * Finds all collapsed sockets and updates them based on the visible parent panel that contains
+ * them.
+ */
+static void update_collapsed_sockets(bNode &node, const int node_left_x)
+{
+  for (const nodes::ItemDeclaration *item_decl : node.declaration()->root_items) {
+    if (const auto *panel_decl = dynamic_cast<const nodes::PanelDeclaration *>(item_decl)) {
+      update_collapsed_sockets_recursive(node, node_left_x, *panel_decl);
+    }
+  }
+}
+
+/**
+ * Tag the innermost panel that goes to the very end of the node. The background color of that
+ * panel is extended to fill the entire rest of the node.
+ */
+static void tag_final_panel(bNode &node, const Span<FlatNodeItem> items)
+{
+  const flat_item::PanelContentEnd *final_panel = nullptr;
+  for (int item_i = items.size() - 1; item_i >= 0; item_i--) {
+    const FlatNodeItem &item = items[item_i];
+    if (const auto *panel_item = std::get_if<flat_item::PanelContentEnd>(&item.item)) {
+      final_panel = panel_item;
+    }
+    else {
+      break;
+    }
+  }
+  if (final_panel) {
+    bke::bNodePanelRuntime &final_panel_runtime = node.runtime->panels[final_panel->decl->index];
+    final_panel_runtime.content_extent->fill_node_end = true;
   }
 }
 
 /* Advanced drawing with panels and arbitrary input/output ordering. */
-static void node_update_basis_from_declaration(
-    const bContext &C, bNodeTree &ntree, bNode &node, uiBlock &block, const int locx, int &locy)
+static void node_update_basis_from_declaration(TreeDrawContext &tree_draw_ctx,
+                                               const bContext &C,
+                                               bNodeTree &ntree,
+                                               bNode &node,
+                                               ui::Block &block,
+                                               const int locx,
+                                               int &locy)
 {
-  namespace nodes = blender::nodes;
-
   BLI_assert(is_node_panels_supported(node));
   BLI_assert(node.runtime->panels.size() == node.num_panel_states);
 
-  const Vector<NodeInterfaceItemData> item_data = node_build_item_data(node);
-
-  /* Update item visibility flags first. */
-  VisibilityUpdateState visibility_state(item_data);
-  /* Dummy state item to write into, unused. */
-  bNodePanelState root_panel_state;
-  node_update_panel_items_visibility_recursive(-1, false, root_panel_state, visibility_state);
-
-  /* Space at the top. */
-  locy -= NODE_DYS / 2;
-
-  /* Start by adding root panel items. */
-  LocationUpdateState location_state(item_data);
-  add_panel_items_recursive(
-      C, ntree, node, block, locx, locy, -1, false, "", nullptr, location_state);
-
-  /* Draw buttons at the bottom if no inputs exist. */
-  if (!location_state.buttons_drawn) {
-    location_state.need_spacer_after_item = node_update_basis_buttons(
-        C, ntree, node, node.typeinfo->draw_buttons, block, locy);
+  /* Reset states. */
+  for (bke::bNodePanelRuntime &panel_runtime : node.runtime->panels) {
+    panel_runtime.header_center_y.reset();
+    panel_runtime.content_extent.reset();
+    panel_runtime.input_socket = nullptr;
+  }
+  for (bNodeSocket *socket : node.input_sockets()) {
+    socket->flag &= ~SOCK_PANEL_COLLAPSED;
+  }
+  for (bNodeSocket *socket : node.output_sockets()) {
+    socket->flag &= ~SOCK_PANEL_COLLAPSED;
   }
 
-  if (location_state.need_spacer_after_item) {
-    locy -= NODE_DYS / 2;
+  /* Gather flattened list of items in the node. */
+  const Vector<FlatNodeItem> flat_items = make_flat_node_items(node);
+  if (flat_items.is_empty()) {
+    const float margin = get_margin_empty();
+    locy -= margin;
+    return;
   }
+
+  for (const int item_i : flat_items.index_range()) {
+    /* Apply margins. This should be the only place that applies margins between elements so that
+     * it is easy change later on. */
+    if (item_i == 0) {
+      const float margin = get_margin_from_top(flat_items);
+      locy -= margin;
+    }
+    else {
+      const float margin = get_margin_between_elements(flat_items, item_i);
+      locy -= margin;
+    }
+
+    const FlatNodeItem &item_variant = flat_items[item_i];
+    std::visit(
+        [&](const auto &item) {
+          using ItemT = std::decay_t<decltype(item)>;
+          if constexpr (std::is_same_v<ItemT, flat_item::Socket>) {
+            bNodeSocket *input_socket = item.input;
+            bNodeSocket *output_socket = item.output;
+            const nodes::PanelDeclaration *panel_decl = item.panel_decl;
+            const char *parent_label = panel_decl ? panel_decl->name.c_str() : "";
+            node_update_basis_socket(tree_draw_ctx,
+                                     C,
+                                     ntree,
+                                     node,
+                                     parent_label,
+                                     input_socket,
+                                     output_socket,
+                                     block,
+                                     locx,
+                                     locy);
+          }
+          else if constexpr (std::is_same_v<ItemT, flat_item::Layout>) {
+            const nodes::LayoutDeclaration &decl = *item.decl;
+            /* Round the node origin because text contents are always pixel-aligned. */
+            const float2 loc = math::round(node_to_view(node.location));
+            ui::Layout &layout = ui::block_layout(&block,
+                                                  ui::LayoutDirection::Vertical,
+                                                  ui::LayoutType::Panel,
+                                                  loc.x + NODE_DYS,
+                                                  locy,
+                                                  NODE_WIDTH(node) - NODE_DY,
+                                                  0,
+                                                  0,
+                                                  ui::style_get_dpi());
+            if (node.is_muted()) {
+              layout.active_set(false);
+            }
+            if (!ID_IS_EDITABLE(&ntree.id)) {
+              layout.enabled_set(false);
+            }
+            PointerRNA node_ptr = RNA_pointer_create_discrete(&ntree.id, RNA_Node, &node);
+            layout.context_ptr_set("node", &node_ptr);
+            decl.draw(layout, const_cast<bContext *>(&C), &node_ptr);
+            block_align_end(&block);
+            locy = ui::block_layout_resolve(&block).y;
+          }
+          else if constexpr (std::is_same_v<ItemT, flat_item::Separator>) {
+            ui::Layout &layout = ui::block_layout(&block,
+                                                  ui::LayoutDirection::Vertical,
+                                                  ui::LayoutType::Panel,
+                                                  locx + NODE_DYS,
+                                                  locy,
+                                                  NODE_WIDTH(node) - NODE_DY,
+                                                  NODE_DY,
+                                                  0,
+                                                  ui::style_get_dpi());
+            layout.separator(1.0, ui::LayoutSeparatorType::Line);
+            ui::block_layout_resolve(&block);
+          }
+          else if constexpr (std::is_same_v<ItemT, flat_item::PanelHeader>) {
+            const nodes::PanelDeclaration &node_decl = *item.decl;
+            bke::bNodePanelRuntime &panel_runtime = node.runtime->panels[node_decl.index];
+            const float panel_header_height = NODE_DYS;
+            locy -= panel_header_height / 2;
+            panel_runtime.header_center_y = locy;
+            locy -= panel_header_height / 2;
+            bNodeSocket *input_socket = item.input;
+            if (input_socket) {
+              panel_runtime.input_socket = input_socket;
+              input_socket->runtime->location = float2(locx, *panel_runtime.header_center_y);
+            }
+          }
+          else if constexpr (std::is_same_v<ItemT, flat_item::PanelContentBegin>) {
+            const nodes::PanelDeclaration &node_decl = *item.decl;
+            bke::bNodePanelRuntime &panel_runtime = node.runtime->panels[node_decl.index];
+            panel_runtime.content_extent.emplace();
+            panel_runtime.content_extent->max_y = locy;
+          }
+          else if constexpr (std::is_same_v<ItemT, flat_item::PanelContentEnd>) {
+            const nodes::PanelDeclaration &node_decl = *item.decl;
+            bke::bNodePanelRuntime &panel_runtime = node.runtime->panels[node_decl.index];
+            panel_runtime.content_extent->min_y = locy;
+          }
+          else {
+            BLI_assert_unreachable_static_t(ItemT);
+          }
+        },
+        item_variant.item);
+  }
+
+  const float bottom_margin = get_margin_to_bottom(flat_items);
+  locy -= bottom_margin;
+
+  update_collapsed_sockets(node, locx);
+  tag_final_panel(node, flat_items);
 }
 
 /* Conventional drawing in outputs/buttons/inputs order. */
-static void node_update_basis_from_socket_lists(
-    const bContext &C, bNodeTree &ntree, bNode &node, uiBlock &block, const int locx, int &locy)
+static void node_update_basis_from_socket_lists(TreeDrawContext &tree_draw_ctx,
+                                                const bContext &C,
+                                                bNodeTree &ntree,
+                                                bNode &node,
+                                                ui::Block &block,
+                                                const int locx,
+                                                int &locy)
 {
   /* Space at the top. */
-  locy -= NODE_DYS / 2;
+  locy -= NODE_ITEM_SPACING_Y * 2;
 
   /* Output sockets. */
   bool add_output_space = false;
@@ -921,39 +1243,40 @@ static void node_update_basis_from_socket_lists(
     /* Clear flag, conventional drawing does not support panels. */
     socket->flag &= ~SOCK_PANEL_COLLAPSED;
 
-    if (node_update_basis_socket(C, ntree, node, nullptr, nullptr, socket, block, locx, locy)) {
-      if (socket->next) {
-        locy -= NODE_ITEM_SPACING_Y;
-      }
+    if (socket->is_visible() && add_output_space) {
+      locy -= NODE_ITEM_SPACING_Y;
+    }
+    if (node_update_basis_socket(
+            tree_draw_ctx, C, ntree, node, nullptr, nullptr, socket, block, locx, locy))
+    {
       add_output_space = true;
     }
-  }
-
-  if (add_output_space) {
-    locy -= NODE_DY / 4;
   }
 
   const bool add_button_space = node_update_basis_buttons(
       C, ntree, node, node.typeinfo->draw_buttons, block, locy);
 
   bool add_input_space = false;
+  const bool add_before_first_input = add_output_space && !add_button_space;
 
   /* Input sockets. */
   for (bNodeSocket *socket : node.input_sockets()) {
     /* Clear flag, conventional drawing does not support panels. */
     socket->flag &= ~SOCK_PANEL_COLLAPSED;
 
-    if (node_update_basis_socket(C, ntree, node, nullptr, socket, nullptr, block, locx, locy)) {
-      if (socket->next) {
-        locy -= NODE_ITEM_SPACING_Y;
-      }
+    if (socket->is_visible() && (add_input_space || add_before_first_input)) {
+      locy -= NODE_ITEM_SPACING_Y;
+    }
+    if (node_update_basis_socket(
+            tree_draw_ctx, C, ntree, node, nullptr, socket, nullptr, block, locx, locy))
+    {
       add_input_space = true;
     }
   }
 
   /* Little bit of padding at the bottom. */
-  if (add_input_space || add_button_space) {
-    locy -= NODE_DYS / 2;
+  if (add_output_space || add_input_space || add_button_space) {
+    locy -= NODE_ITEM_SPACING_Y * 2;
   }
 }
 
@@ -961,16 +1284,13 @@ static void node_update_basis_from_socket_lists(
  * Based on settings and sockets in node, set drawing rect info.
  */
 static void node_update_basis(const bContext &C,
-                              const TreeDrawContext & /*tree_draw_ctx*/,
+                              TreeDrawContext &tree_draw_ctx,
                               bNodeTree &ntree,
                               bNode &node,
-                              uiBlock &block)
+                              ui::Block &block)
 {
-  /* Get "global" coordinates. */
-  float2 loc = node_to_view(node, float2(0));
   /* Round the node origin because text contents are always pixel-aligned. */
-  loc.x = round(loc.x);
-  loc.y = round(loc.y);
+  const float2 loc = math::round(node_to_view(node.location));
 
   int dy = loc.y;
 
@@ -978,38 +1298,35 @@ static void node_update_basis(const bContext &C,
   dy -= NODE_DY;
 
   if (is_node_panels_supported(node)) {
-    node_update_basis_from_declaration(C, ntree, node, block, loc.x, dy);
+    node_update_basis_from_declaration(tree_draw_ctx, C, ntree, node, block, loc.x, dy);
   }
   else {
-    node_update_basis_from_socket_lists(C, ntree, node, block, loc.x, dy);
+    node_update_basis_from_socket_lists(tree_draw_ctx, C, ntree, node, block, loc.x, dy);
   }
 
-  node.runtime->totr.xmin = loc.x;
-  node.runtime->totr.xmax = loc.x + NODE_WIDTH(node);
-  node.runtime->totr.ymax = loc.y;
-  node.runtime->totr.ymin = min_ff(dy, loc.y - 2 * NODE_DY);
+  node.runtime->draw_bounds.xmin = loc.x;
+  node.runtime->draw_bounds.xmax = loc.x + NODE_WIDTH(node);
+  node.runtime->draw_bounds.ymax = loc.y;
+  node.runtime->draw_bounds.ymin = min_ff(dy, loc.y - 2 * NODE_DY);
 
   /* Set the block bounds to clip mouse events from underlying nodes.
    * Add a margin for sockets on each side. */
-  UI_block_bounds_set_explicit(&block,
-                               node.runtime->totr.xmin - NODE_SOCKSIZE,
-                               node.runtime->totr.ymin,
-                               node.runtime->totr.xmax + NODE_SOCKSIZE,
-                               node.runtime->totr.ymax);
+  block_bounds_set_explicit(&block,
+                            node.runtime->draw_bounds.xmin - NODE_SOCKSIZE,
+                            node.runtime->draw_bounds.ymin,
+                            node.runtime->draw_bounds.xmax + NODE_SOCKSIZE,
+                            node.runtime->draw_bounds.ymax);
 }
 
 /**
  * Based on settings in node, sets drawing rect info.
  */
-static void node_update_hidden(bNode &node, uiBlock &block)
+static void node_update_collapsed(bNode &node, ui::Block &block)
 {
   int totin = 0, totout = 0;
 
-  /* Get "global" coordinates. */
-  float2 loc = node_to_view(node, float2(0));
   /* Round the node origin because text contents are always pixel-aligned. */
-  loc.x = round(loc.x);
-  loc.y = round(loc.y);
+  const float2 loc = math::round(node_to_view(node.location));
 
   /* Calculate minimal radius. */
   for (const bNodeSocket *socket : node.input_sockets()) {
@@ -1023,51 +1340,47 @@ static void node_update_hidden(bNode &node, uiBlock &block)
     }
   }
 
-  float hiddenrad = HIDDEN_RAD;
-  float tot = std::max(totin, totout);
-  if (tot > 4) {
-    hiddenrad += 5.0f * float(tot - 4);
-  }
+  const float dy = NODE_DY * 0.5f;
+  const float height = dy * std::max({totin, totout, 2}) + BASIS_RAD * 2.0f;
+  /* This offset for Y values keeps the text in the same spot as in non-collapsed nodes. */
+  const float offset = NODE_DY * -0.5f;
 
-  node.runtime->totr.xmin = loc.x;
-  node.runtime->totr.xmax = loc.x + max_ff(NODE_WIDTH(node), 2 * hiddenrad);
-  node.runtime->totr.ymax = loc.y + (hiddenrad - 0.5f * NODE_DY);
-  node.runtime->totr.ymin = node.runtime->totr.ymax - 2 * hiddenrad;
+  node.runtime->draw_bounds.xmin = loc.x;
+  node.runtime->draw_bounds.xmax = loc.x + NODE_WIDTH(node);
+  node.runtime->draw_bounds.ymax = loc.y + height * 0.5f + offset;
+  node.runtime->draw_bounds.ymin = loc.y - height * 0.5f + offset;
 
   /* Output sockets. */
-  float rad = float(M_PI) / (1.0f + float(totout));
-  float drad = rad;
-
-  for (bNodeSocket *socket : node.output_sockets()) {
-    if (socket->is_visible()) {
-      /* Round the socket location to stop it from jiggling. */
-      socket->runtime->location = {
-          round(node.runtime->totr.xmax - hiddenrad + sinf(rad) * hiddenrad),
-          round(node.runtime->totr.ymin + hiddenrad + cosf(rad) * hiddenrad)};
-      rad += drad;
+  {
+    const float x = node.runtime->draw_bounds.xmax;
+    float y = loc.y + dy * float(totout - 1) * 0.5f + offset;
+    for (bNodeSocket *socket : node.output_sockets()) {
+      if (socket->is_visible()) {
+        socket->runtime->location = {x, y};
+        y -= dy;
+      }
     }
   }
 
   /* Input sockets. */
-  rad = drad = -float(M_PI) / (1.0f + float(totin));
-
-  for (bNodeSocket *socket : node.input_sockets()) {
-    if (socket->is_visible()) {
-      /* Round the socket location to stop it from jiggling. */
-      socket->runtime->location = {
-          round(node.runtime->totr.xmin + hiddenrad + sinf(rad) * hiddenrad),
-          round(node.runtime->totr.ymin + hiddenrad + cosf(rad) * hiddenrad)};
-      rad += drad;
+  {
+    const float x = node.runtime->draw_bounds.xmin;
+    float y = loc.y + dy * float(totin - 1) * 0.5f + offset;
+    for (bNodeSocket *socket : node.input_sockets()) {
+      if (socket->is_visible()) {
+        socket->runtime->location = {x, y};
+        y -= dy;
+      }
     }
   }
 
   /* Set the block bounds to clip mouse events from underlying nodes.
    * Add a margin for sockets on each side. */
-  UI_block_bounds_set_explicit(&block,
-                               node.runtime->totr.xmin - NODE_SOCKSIZE,
-                               node.runtime->totr.ymin,
-                               node.runtime->totr.xmax + NODE_SOCKSIZE,
-                               node.runtime->totr.ymax);
+  block_bounds_set_explicit(&block,
+                            node.runtime->draw_bounds.xmin - NODE_SOCKSIZE,
+                            node.runtime->draw_bounds.ymin,
+                            node.runtime->draw_bounds.xmax + NODE_SOCKSIZE,
+                            node.runtime->draw_bounds.ymax);
 }
 
 static int node_get_colorid(TreeDrawContext &tree_draw_ctx, const bNode &node)
@@ -1078,10 +1391,12 @@ static int node_get_colorid(TreeDrawContext &tree_draw_ctx, const bNode &node)
     case NODE_CLASS_INPUT:
       return TH_NODE_INPUT;
     case NODE_CLASS_OUTPUT: {
-      if (node.type == GEO_NODE_VIEWER) {
+      if (node.type_legacy == GEO_NODE_VIEWER) {
         return &node == tree_draw_ctx.active_geometry_nodes_viewer ? TH_NODE_OUTPUT : TH_NODE;
       }
-      return (node.flag & NODE_DO_OUTPUT) ? TH_NODE_OUTPUT : TH_NODE;
+      const bool is_output_node = (node.flag & NODE_DO_OUTPUT) ||
+                                  (node.type_legacy == CMP_NODE_OUTPUT_FILE);
+      return is_output_node ? TH_NODE_OUTPUT : TH_NODE;
     }
     case NODE_CLASS_CONVERTER:
       return TH_NODE_CONVERTER;
@@ -1105,14 +1420,12 @@ static int node_get_colorid(TreeDrawContext &tree_draw_ctx, const bNode &node)
       return TH_NODE_SHADER;
     case NODE_CLASS_SCRIPT:
       return TH_NODE_SCRIPT;
-    case NODE_CLASS_PATTERN:
-      return TH_NODE_PATTERN;
-    case NODE_CLASS_LAYOUT:
-      return TH_NODE_LAYOUT;
     case NODE_CLASS_GEOMETRY:
       return TH_NODE_GEOMETRY;
     case NODE_CLASS_ATTRIBUTE:
       return TH_NODE_ATTRIBUTE;
+    case NODE_CLASS_LAYOUT:
+      return node.is_frame() ? TH_NODE_FRAME : TH_NODE;
     default:
       return TH_NODE;
   }
@@ -1125,8 +1438,22 @@ static void node_draw_mute_line(const bContext &C,
 {
   GPU_blend(GPU_BLEND_ALPHA);
 
-  for (const bNodeLink &link : node.internal_links()) {
-    if (!nodeLinkIsHidden(&link)) {
+  for (const bNodeInternalLink &internal_link : node.internal_links()) {
+    bNodeLink link{};
+    link.fromnode = const_cast<bNode *>(&node);
+    link.tonode = const_cast<bNode *>(&node);
+    link.fromsock = internal_link.in;
+    link.tosock = internal_link.out;
+    link.flag |= NODE_LINK_VALID;
+    if (internal_link.in->is_multi_input()) {
+      for (const bNodeLink *connected_link : internal_link.in->directly_linked_links()) {
+        if (!connected_link->fromnode->is_dangling_reroute()) {
+          link.multi_input_sort_id = connected_link->multi_input_sort_id;
+          break;
+        }
+      }
+    }
+    if (!bke::node_link_is_hidden(link)) {
       node_draw_link_bezier(C, v2d, snode, link, TH_WIRE_INNER, TH_WIRE_INNER, TH_WIRE, false);
     }
   }
@@ -1134,76 +1461,37 @@ static void node_draw_mute_line(const bContext &C,
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static void node_socket_draw(const bNodeSocket &sock,
-                             const float color[4],
-                             const float color_outline[4],
-                             const float size,
-                             const float locx,
-                             const float locy,
-                             uint pos_id,
-                             uint col_id,
-                             uint shape_id,
-                             uint size_id,
-                             uint outline_col_id)
+static void node_socket_tooltip_set(ui::Block &block,
+                                    const int socket_index_in_tree,
+                                    const float2 location,
+                                    const float2 size)
 {
-  int flags;
+  /* Ideally sockets themselves should be buttons, but they aren't currently. So add an invisible
+   * button on top of them for the tooltip. */
+  ui::Button *but = uiDefIconBut(&block,
+                                 ui::ButtonType::Label,
+                                 ICON_NONE,
+                                 location.x - size.x / 2.0f,
+                                 location.y - size.y / 2.0f,
+                                 size.x,
+                                 size.y,
+                                 nullptr,
+                                 0,
+                                 0,
+                                 std::nullopt);
 
-  /* Set shape flags. */
-  switch (sock.display_shape) {
-    case SOCK_DISPLAY_SHAPE_DIAMOND:
-    case SOCK_DISPLAY_SHAPE_DIAMOND_DOT:
-      flags = GPU_KEYFRAME_SHAPE_DIAMOND;
-      break;
-    case SOCK_DISPLAY_SHAPE_SQUARE:
-    case SOCK_DISPLAY_SHAPE_SQUARE_DOT:
-      flags = GPU_KEYFRAME_SHAPE_SQUARE;
-      break;
-    default:
-    case SOCK_DISPLAY_SHAPE_CIRCLE:
-    case SOCK_DISPLAY_SHAPE_CIRCLE_DOT:
-      flags = GPU_KEYFRAME_SHAPE_CIRCLE;
-      break;
-  }
-
-  if (ELEM(sock.display_shape,
-           SOCK_DISPLAY_SHAPE_DIAMOND_DOT,
-           SOCK_DISPLAY_SHAPE_SQUARE_DOT,
-           SOCK_DISPLAY_SHAPE_CIRCLE_DOT))
-  {
-    flags |= GPU_KEYFRAME_SHAPE_INNER_DOT;
-  }
-
-  immAttr4fv(col_id, color);
-  immAttr1u(shape_id, flags);
-  immAttr1f(size_id, size);
-  immAttr4fv(outline_col_id, color_outline);
-  immVertex2f(pos_id, locx, locy);
-}
-
-static void node_socket_draw_multi_input(const float color[4],
-                                         const float color_outline[4],
-                                         const float width,
-                                         const float height,
-                                         const float2 location)
-{
-  /* The other sockets are drawn with the keyframe shader. There, the outline has a base
-   * thickness that can be varied but always scales with the size the socket is drawn at. Using
-   * `UI_SCALE_FAC` has the same effect here. It scales the outline correctly across different
-   * screen DPI's and UI scales without being affected by the 'line-width'. */
-  const float outline_width = NODE_SOCK_OUTLINE_SCALE * UI_SCALE_FAC;
-
-  /* UI_draw_roundbox draws the outline on the outer side, so compensate for the outline width.
-   */
-  const rctf rect = {
-      location.x - width + outline_width * 0.5f,
-      location.x + width - outline_width * 0.5f,
-      location.y - height + outline_width * 0.5f,
-      location.y + height - outline_width * 0.5f,
-  };
-
-  UI_draw_roundbox_corner_set(UI_CNR_ALL);
-  UI_draw_roundbox_4fv_ex(
-      &rect, color, nullptr, 1.0f, color_outline, outline_width, width - outline_width * 0.5f);
+  button_func_tooltip_custom_set(
+      but,
+      [](bContext &C, ui::TooltipData &tip, ui::Button *but, void *argN) {
+        const SpaceNode &snode = *CTX_wm_space_node(&C);
+        const bNodeTree &ntree = *snode.edittree;
+        const int index_in_tree = POINTER_AS_INT(argN);
+        ntree.ensure_topology_cache();
+        const bNodeSocket &socket = *ntree.all_sockets()[index_in_tree];
+        build_socket_tooltip(tip, C, but, ntree, socket);
+      },
+      POINTER_FROM_INT(socket_index_in_tree),
+      nullptr);
 }
 
 static const float virtual_node_socket_outline_color[4] = {0.5, 0.5, 0.5, 1.0};
@@ -1212,16 +1500,19 @@ static void node_socket_outline_color_get(const bool selected,
                                           const int socket_type,
                                           float r_outline_color[4])
 {
+  /* Explicitly use the node editor theme for the outline color to ensure consistency even when
+   * sockets are drawn in other editors.
+   */
   if (selected) {
-    UI_GetThemeColor4fv(TH_ACTIVE, r_outline_color);
+    ui::theme::get_color_type_4fv(TH_ACTIVE, SPACE_NODE, r_outline_color);
   }
-  else if (socket_type == SOCK_CUSTOM) {
+  else if (ELEM(socket_type, SOCK_CUSTOM, SOCK_DYNAMIC)) {
     /* Until there is a better place for per socket color,
      * the outline color for virtual sockets is set here. */
     copy_v4_v4(r_outline_color, virtual_node_socket_outline_color);
   }
   else {
-    UI_GetThemeColor4fv(TH_WIRE, r_outline_color);
+    ui::theme::get_color_type_4fv(TH_WIRE, SPACE_NODE, r_outline_color);
     r_outline_color[3] = 1.0f;
   }
 }
@@ -1233,7 +1524,7 @@ void node_socket_color_get(const bContext &C,
                            float r_color[4])
 {
   if (!sock.typeinfo->draw_color) {
-    /* Fallback to the simple variant. If not defined either, fallback to a magenta color. */
+    /* Fall back to the simple variant. If not defined either, fall back to a magenta color. */
     if (sock.typeinfo->draw_color_simple) {
       sock.typeinfo->draw_color_simple(sock.typeinfo, r_color);
     }
@@ -1243,579 +1534,97 @@ void node_socket_color_get(const bContext &C,
     return;
   }
 
-  BLI_assert(RNA_struct_is_a(node_ptr.type, &RNA_Node));
-  PointerRNA ptr = RNA_pointer_create(
-      &const_cast<ID &>(ntree.id), &RNA_NodeSocket, &const_cast<bNodeSocket &>(sock));
-  sock.typeinfo->draw_color((bContext *)&C, &ptr, &node_ptr, r_color);
+  BLI_assert(RNA_struct_is_a(node_ptr.type, RNA_Node));
+  PointerRNA ptr = RNA_pointer_create_discrete(
+      &const_cast<ID &>(ntree.id), RNA_NodeSocket, &const_cast<bNodeSocket &>(sock));
+  sock.typeinfo->draw_color(const_cast<bContext *>(&C), &ptr, &node_ptr, r_color);
 }
 
-static void create_inspection_string_for_generic_value(const bNodeSocket &socket,
-                                                       const GPointer value,
-                                                       std::stringstream &ss)
+static void node_socket_add_tooltip_in_node_editor(const bNodeSocket &sock, ui::Layout &layout)
 {
-  auto id_to_inspection_string = [&](const ID *id, const short idcode) {
-    ss << (id ? id->name + 2 : TIP_("None")) << " (" << TIP_(BKE_idtype_idcode_to_name(idcode))
-       << ")";
-  };
-
-  const CPPType &value_type = *value.type();
-  const void *buffer = value.get();
-  if (value_type.is<Object *>()) {
-    id_to_inspection_string(*static_cast<const ID *const *>(buffer), ID_OB);
-    return;
-  }
-  if (value_type.is<Material *>()) {
-    id_to_inspection_string(*static_cast<const ID *const *>(buffer), ID_MA);
-    return;
-  }
-  if (value_type.is<Tex *>()) {
-    id_to_inspection_string(*static_cast<const ID *const *>(buffer), ID_TE);
-    return;
-  }
-  if (value_type.is<Image *>()) {
-    id_to_inspection_string(*static_cast<const ID *const *>(buffer), ID_IM);
-    return;
-  }
-  if (value_type.is<Collection *>()) {
-    id_to_inspection_string(*static_cast<const ID *const *>(buffer), ID_GR);
-    return;
-  }
-  if (value_type.is<std::string>()) {
-    ss << fmt::format(TIP_("{} (String)"), *static_cast<const std::string *>(buffer));
-    return;
-  }
-
-  const CPPType &socket_type = *socket.typeinfo->base_cpp_type;
-  const bke::DataTypeConversions &convert = bke::get_implicit_type_conversions();
-  if (value_type != socket_type) {
-    if (!convert.is_convertible(value_type, socket_type)) {
-      return;
-    }
-  }
-  BUFFER_FOR_CPP_TYPE_VALUE(socket_type, socket_value);
-  /* This will just copy the value if the types are equal. */
-  convert.convert_to_uninitialized(value_type, socket_type, buffer, socket_value);
-  BLI_SCOPED_DEFER([&]() { socket_type.destruct(socket_value); });
-
-  if (socket_type.is<int>()) {
-    ss << fmt::format(TIP_("{} (Integer)"), *static_cast<int *>(socket_value));
-  }
-  else if (socket_type.is<float>()) {
-    const float float_value = *static_cast<float *>(socket_value);
-    /* Above that threshold floats can't represent fractions anymore. */
-    if (std::abs(float_value) > (1 << 24)) {
-      /* Use higher precision to display correct integer value instead of one that is rounded to
-       * fewer significant digits. */
-      ss << fmt::format(TIP_("{:.10} (Float)"), float_value);
-    }
-    else {
-      ss << fmt::format(TIP_("{} (Float)"), float_value);
-    }
-  }
-  else if (socket_type.is<blender::float3>()) {
-    const blender::float3 &vector = *static_cast<blender::float3 *>(socket_value);
-    ss << fmt::format(TIP_("({}, {}, {}) (Vector)"), vector.x, vector.y, vector.z);
-  }
-  else if (socket_type.is<blender::ColorGeometry4f>()) {
-    const blender::ColorGeometry4f &color = *static_cast<blender::ColorGeometry4f *>(socket_value);
-    ss << fmt::format(TIP_("({}, {}, {}, {}) (Color)"), color.r, color.g, color.b, color.a);
-  }
-  else if (socket_type.is<math::Quaternion>()) {
-    const math::Quaternion &rotation = *static_cast<math::Quaternion *>(socket_value);
-    const math::EulerXYZ euler = math::to_euler(rotation);
-    ss << fmt::format(TIP_("({}" BLI_STR_UTF8_DEGREE_SIGN ", {}" BLI_STR_UTF8_DEGREE_SIGN
-                           ", {}" BLI_STR_UTF8_DEGREE_SIGN ") (Rotation)"),
-                      euler.x().degree(),
-                      euler.y().degree(),
-                      euler.z().degree());
-  }
-  else if (socket_type.is<bool>()) {
-    ss << fmt::format(TIP_("{} (Boolean)"),
-                      ((*static_cast<bool *>(socket_value)) ? TIP_("True") : TIP_("False")));
-  }
-  else if (socket_type.is<float4x4>()) {
-    const float4x4 &value = *static_cast<const float4x4 *>(socket_value);
-    ss << value[0] << ",\n";
-    ss << value[1] << ",\n";
-    ss << value[2] << ",\n";
-    ss << value[3] << ",\n";
-    ss << TIP_("(Matrix)");
-  }
-}
-
-static void create_inspection_string_for_field_info(const bNodeSocket &socket,
-                                                    const geo_log::FieldInfoLog &value_log,
-                                                    std::stringstream &ss)
-{
-  const CPPType &socket_type = *socket.typeinfo->base_cpp_type;
-  const Span<std::string> input_tooltips = value_log.input_tooltips;
-
-  if (input_tooltips.is_empty()) {
-    /* Should have been logged as constant value. */
-    BLI_assert_unreachable();
-    ss << TIP_("Value has not been logged");
-  }
-  else {
-    if (socket_type.is<int>()) {
-      ss << TIP_("Integer field based on:");
-    }
-    else if (socket_type.is<float>()) {
-      ss << TIP_("Float field based on:");
-    }
-    else if (socket_type.is<blender::float3>()) {
-      ss << TIP_("Vector field based on:");
-    }
-    else if (socket_type.is<bool>()) {
-      ss << TIP_("Boolean field based on:");
-    }
-    else if (socket_type.is<std::string>()) {
-      ss << TIP_("String field based on:");
-    }
-    else if (socket_type.is<blender::ColorGeometry4f>()) {
-      ss << TIP_("Color field based on:");
-    }
-    else if (socket_type.is<math::Quaternion>()) {
-      ss << TIP_("Rotation field based on:");
-    }
-    ss << "\n";
-
-    for (const int i : input_tooltips.index_range()) {
-      const blender::StringRef tooltip = input_tooltips[i];
-      ss << fmt::format(TIP_("\u2022 {}"), TIP_(tooltip.data()));
-      if (i < input_tooltips.size() - 1) {
-        ss << ".\n";
-      }
-    }
-  }
-}
-
-static void create_inspection_string_for_geometry_info(const geo_log::GeometryInfoLog &value_log,
-                                                       std::stringstream &ss)
-{
-  Span<bke::GeometryComponent::Type> component_types = value_log.component_types;
-  if (component_types.is_empty()) {
-    ss << TIP_("Empty Geometry");
-    return;
-  }
-
-  auto to_string = [](int value) {
-    char str[BLI_STR_FORMAT_INT32_GROUPED_SIZE];
-    BLI_str_format_int_grouped(str, value);
-    return std::string(str);
-  };
-
-  ss << TIP_("Geometry:") << "\n";
-  for (bke::GeometryComponent::Type type : component_types) {
-    switch (type) {
-      case bke::GeometryComponent::Type::Mesh: {
-        const geo_log::GeometryInfoLog::MeshInfo &mesh_info = *value_log.mesh_info;
-        char line[256];
-        SNPRINTF(line,
-                 TIP_("\u2022 Mesh: %s vertices, %s edges, %s faces"),
-                 to_string(mesh_info.verts_num).c_str(),
-                 to_string(mesh_info.edges_num).c_str(),
-                 to_string(mesh_info.faces_num).c_str());
-        ss << line;
-        break;
-      }
-      case bke::GeometryComponent::Type::PointCloud: {
-        const geo_log::GeometryInfoLog::PointCloudInfo &pointcloud_info =
-            *value_log.pointcloud_info;
-        char line[256];
-        SNPRINTF(line,
-                 TIP_("\u2022 Point Cloud: %s points"),
-                 to_string(pointcloud_info.points_num).c_str());
-        ss << line;
-        break;
-      }
-      case bke::GeometryComponent::Type::Curve: {
-        const geo_log::GeometryInfoLog::CurveInfo &curve_info = *value_log.curve_info;
-        char line[256];
-        SNPRINTF(line,
-                 TIP_("\u2022 Curve: %s points, %s splines"),
-                 to_string(curve_info.points_num).c_str(),
-                 to_string(curve_info.splines_num).c_str());
-        ss << line;
-        break;
-      }
-      case bke::GeometryComponent::Type::Instance: {
-        const geo_log::GeometryInfoLog::InstancesInfo &instances_info = *value_log.instances_info;
-        char line[256];
-        SNPRINTF(
-            line, TIP_("\u2022 Instances: %s"), to_string(instances_info.instances_num).c_str());
-        ss << line;
-        break;
-      }
-      case bke::GeometryComponent::Type::Volume: {
-        ss << TIP_("\u2022 Volume");
-        break;
-      }
-      case bke::GeometryComponent::Type::Edit: {
-        if (value_log.edit_data_info.has_value()) {
-          const geo_log::GeometryInfoLog::EditDataInfo &edit_info = *value_log.edit_data_info;
-          char line[256];
-          SNPRINTF(line,
-                   TIP_("\u2022 Edit Curves: %s, %s"),
-                   edit_info.has_deformed_positions ? TIP_("positions") : TIP_("no positions"),
-                   edit_info.has_deform_matrices ? TIP_("matrices") : TIP_("no matrices"));
-          ss << line;
-        }
-        break;
-      }
-      case bke::GeometryComponent::Type::GreasePencil: {
-        const geo_log::GeometryInfoLog::GreasePencilInfo &grease_pencil_info =
-            *value_log.grease_pencil_info;
-        char line[256];
-        SNPRINTF(line,
-                 TIP_("\u2022 Grease Pencil: %s layers"),
-                 to_string(grease_pencil_info.layers_num).c_str());
-        ss << line;
-        break;
-        break;
-      }
-    }
-    if (type != component_types.last()) {
-      ss << ".\n";
-    }
-  }
-}
-
-static void create_inspection_string_for_geometry_socket(std::stringstream &ss,
-                                                         const nodes::decl::Geometry *socket_decl,
-                                                         const bool after_log)
-{
-  /* If the geometry declaration is null, as is the case for input to group output,
-   * or it is an output socket don't show supported types. */
-  if (socket_decl == nullptr || socket_decl->in_out == SOCK_OUT) {
-    return;
-  }
-
-  if (after_log) {
-    ss << ".\n\n";
-  }
-
-  Span<bke::GeometryComponent::Type> supported_types = socket_decl->supported_types();
-  if (supported_types.is_empty()) {
-    ss << TIP_("Supported: All Types");
-    return;
-  }
-
-  ss << TIP_("Supported: ");
-  for (bke::GeometryComponent::Type type : supported_types) {
-    switch (type) {
-      case bke::GeometryComponent::Type::Mesh: {
-        ss << TIP_("Mesh");
-        break;
-      }
-      case bke::GeometryComponent::Type::PointCloud: {
-        ss << TIP_("Point Cloud");
-        break;
-      }
-      case bke::GeometryComponent::Type::Curve: {
-        ss << TIP_("Curve");
-        break;
-      }
-      case bke::GeometryComponent::Type::Instance: {
-        ss << TIP_("Instances");
-        break;
-      }
-      case bke::GeometryComponent::Type::Volume: {
-        ss << CTX_TIP_(BLT_I18NCONTEXT_ID_ID, "Volume");
-        break;
-      }
-      case bke::GeometryComponent::Type::Edit: {
-        break;
-      }
-      case bke::GeometryComponent::Type::GreasePencil: {
-        ss << TIP_("Grease Pencil");
-        break;
-      }
-    }
-    if (type != supported_types.last()) {
-      ss << ", ";
-    }
-  }
-}
-
-static std::optional<std::string> create_socket_inspection_string(
-    geo_log::GeoTreeLog &geo_tree_log, const bNodeSocket &socket)
-{
-  using namespace blender::nodes::geo_eval_log;
-
-  if (socket.typeinfo->base_cpp_type == nullptr) {
-    return std::nullopt;
-  }
-
-  geo_tree_log.ensure_socket_values();
-  ValueLog *value_log = geo_tree_log.find_socket_value_log(socket);
-  std::stringstream ss;
-  if (const geo_log::GenericValueLog *generic_value_log =
-          dynamic_cast<const geo_log::GenericValueLog *>(value_log))
-  {
-    create_inspection_string_for_generic_value(socket, generic_value_log->value, ss);
-  }
-  else if (const geo_log::FieldInfoLog *gfield_value_log =
-               dynamic_cast<const geo_log::FieldInfoLog *>(value_log))
-  {
-    create_inspection_string_for_field_info(socket, *gfield_value_log, ss);
-  }
-  else if (const geo_log::GeometryInfoLog *geo_value_log =
-               dynamic_cast<const geo_log::GeometryInfoLog *>(value_log))
-  {
-    create_inspection_string_for_geometry_info(*geo_value_log, ss);
-  }
-
-  if (const nodes::decl::Geometry *socket_decl = dynamic_cast<const nodes::decl::Geometry *>(
-          socket.runtime->declaration))
-  {
-    const bool after_log = value_log != nullptr;
-    create_inspection_string_for_geometry_socket(ss, socket_decl, after_log);
-  }
-
-  std::string str = ss.str();
-  if (str.empty()) {
-    return std::nullopt;
-  }
-  return str;
-}
-
-static bool node_socket_has_tooltip(const bNodeTree &ntree, const bNodeSocket &socket)
-{
-  if (ntree.type == NTREE_GEOMETRY) {
-    return true;
-  }
-
-  if (socket.runtime->declaration != nullptr) {
-    const nodes::SocketDeclaration &socket_decl = *socket.runtime->declaration;
-    return !socket_decl.description.empty();
-  }
-
-  return false;
-}
-
-static std::string node_socket_get_tooltip(const SpaceNode *snode,
-                                           const bNodeTree &ntree,
-                                           const bNodeSocket &socket)
-{
-  TreeDrawContext tree_draw_ctx;
-  if (snode != nullptr) {
-    if (ntree.type == NTREE_GEOMETRY) {
-      tree_draw_ctx.geo_log_by_zone =
-          geo_log::GeoModifierLog::get_tree_log_by_zone_for_node_editor(*snode);
-    }
-  }
-
-  std::stringstream output;
-  if (socket.runtime->declaration != nullptr) {
-    const blender::nodes::SocketDeclaration &socket_decl = *socket.runtime->declaration;
-    blender::StringRef description = socket_decl.description;
-    if (!description.is_empty()) {
-      output << TIP_(description.data());
-    }
-  }
-
-  geo_log::GeoTreeLog *geo_tree_log = [&]() -> geo_log::GeoTreeLog * {
-    const bNodeTreeZones *zones = ntree.zones();
-    if (!zones) {
-      return nullptr;
-    }
-    const bNodeTreeZone *zone = zones->get_zone_by_socket(socket);
-    return tree_draw_ctx.geo_log_by_zone.lookup_default(zone, nullptr);
-  }();
-
-  if (ntree.type == NTREE_GEOMETRY && geo_tree_log != nullptr) {
-    if (!output.str().empty()) {
-      output << ".\n\n";
-    }
-
-    std::optional<std::string> socket_inspection_str = create_socket_inspection_string(
-        *geo_tree_log, socket);
-    if (socket_inspection_str.has_value()) {
-      output << *socket_inspection_str;
-    }
-    else {
-      output << TIP_(
-          "Unknown socket value. Either the socket was not used or its value was not logged "
-          "during the last evaluation");
-    }
-  }
-
-  if (output.str().empty()) {
-    output << bke::nodeSocketLabel(&socket);
-  }
-
-  return output.str();
-}
-
-static void node_socket_add_tooltip_in_node_editor(const bNodeTree &ntree,
-                                                   const bNodeSocket &sock,
-                                                   uiLayout &layout)
-{
-  if (!node_socket_has_tooltip(ntree, sock)) {
-    return;
-  }
-  uiLayoutSetTooltipFunc(
+  uiLayoutSetTooltipCustomFunc(
       &layout,
-      [](bContext *C, void *argN, const char * /*tip*/) {
-        const SpaceNode &snode = *CTX_wm_space_node(C);
+      [](bContext &C, ui::TooltipData &tip, ui::Button *but, void *argN) {
+        const SpaceNode &snode = *CTX_wm_space_node(&C);
         const bNodeTree &ntree = *snode.edittree;
         const int index_in_tree = POINTER_AS_INT(argN);
         ntree.ensure_topology_cache();
-        return node_socket_get_tooltip(&snode, ntree, *ntree.all_sockets()[index_in_tree]);
+        const bNodeSocket &socket = *ntree.all_sockets()[index_in_tree];
+        build_socket_tooltip(tip, C, but, ntree, socket);
       },
       POINTER_FROM_INT(sock.index_in_tree()),
       nullptr,
       nullptr);
 }
 
-void node_socket_add_tooltip(const bNodeTree &ntree, const bNodeSocket &sock, uiLayout &layout)
+void node_socket_add_tooltip(const bNodeTree &ntree, const bNodeSocket &sock, ui::Layout &layout)
 {
-  if (!node_socket_has_tooltip(ntree, sock)) {
-    return;
-  }
-
   struct SocketTooltipData {
     const bNodeTree *ntree;
     const bNodeSocket *socket;
   };
 
-  SocketTooltipData *data = MEM_cnew<SocketTooltipData>(__func__);
+  SocketTooltipData *data = MEM_new_zeroed<SocketTooltipData>(__func__);
   data->ntree = &ntree;
   data->socket = &sock;
 
-  uiLayoutSetTooltipFunc(
+  uiLayoutSetTooltipCustomFunc(
       &layout,
-      [](bContext *C, void *argN, const char * /*tip*/) {
+      [](bContext &C, ui::TooltipData &tip, ui::Button *but, void *argN) {
         SocketTooltipData *data = static_cast<SocketTooltipData *>(argN);
-        const SpaceNode *snode = CTX_wm_space_node(C);
-        return node_socket_get_tooltip(snode, *data->ntree, *data->socket);
+        build_socket_tooltip(tip, C, but, *data->ntree, *data->socket);
       },
       data,
-      MEM_dupallocN,
-      MEM_freeN);
+      ui::but_func_argN_copy<SocketTooltipData>,
+      ui::but_func_argN_free<SocketTooltipData>);
 }
 
-static void node_socket_draw_nested(const bContext &C,
-                                    const bNodeTree &ntree,
-                                    PointerRNA &node_ptr,
-                                    uiBlock &block,
-                                    const bNodeSocket &sock,
-                                    const uint pos_id,
-                                    const uint col_id,
-                                    const uint shape_id,
-                                    const uint size_id,
-                                    const uint outline_col_id,
-                                    const float size,
-                                    const bool selected)
-{
-  const float2 location = sock.runtime->location;
-
-  float color[4];
-  float outline_color[4];
-  node_socket_color_get(C, ntree, node_ptr, sock, color);
-  node_socket_outline_color_get(selected, sock.type, outline_color);
-
-  node_socket_draw(sock,
-                   color,
-                   outline_color,
-                   size,
-                   location.x,
-                   location.y,
-                   pos_id,
-                   col_id,
-                   shape_id,
-                   size_id,
-                   outline_col_id);
-
-  if (!node_socket_has_tooltip(ntree, sock)) {
-    return;
-  }
-
-  /* Ideally sockets themselves should be buttons, but they aren't currently. So add an invisible
-   * button on top of them for the tooltip. */
-  const eUIEmbossType old_emboss = UI_block_emboss_get(&block);
-  UI_block_emboss_set(&block, UI_EMBOSS_NONE);
-  uiBut *but = uiDefIconBut(&block,
-                            UI_BTYPE_BUT,
-                            0,
-                            ICON_NONE,
-                            location.x - size / 2.0f,
-                            location.y - size / 2.0f,
-                            size,
-                            size,
-                            nullptr,
-                            0,
-                            0,
-                            nullptr);
-
-  UI_but_func_tooltip_set(
-      but,
-      [](bContext *C, void *argN, const char * /*tip*/) {
-        const SpaceNode &snode = *CTX_wm_space_node(C);
-        const bNodeTree &ntree = *snode.edittree;
-        const int index_in_tree = POINTER_AS_INT(argN);
-        ntree.ensure_topology_cache();
-        return node_socket_get_tooltip(&snode, ntree, *ntree.all_sockets()[index_in_tree]);
-      },
-      POINTER_FROM_INT(sock.index_in_tree()),
-      nullptr);
-  /* Disable the button so that clicks on it are ignored the link operator still works. */
-  UI_but_flag_enable(but, UI_BUT_DISABLED);
-  UI_block_emboss_set(&block, old_emboss);
-}
+#define NODE_SOCKET_OUTLINE U.pixelsize
 
 void node_socket_draw(bNodeSocket *sock, const rcti *rect, const float color[4], float scale)
 {
-  const float size = NODE_SOCKSIZE_DRAW_MULIPLIER * NODE_SOCKSIZE * scale;
-  rcti draw_rect = *rect;
-  float outline_color[4] = {0};
+  const float radius = NODE_SOCKSIZE * scale;
+  const float2 center = {BLI_rcti_cent_x_fl(rect), BLI_rcti_cent_y_fl(rect)};
+  const rctf draw_rect = {
+      center.x - radius,
+      center.x + radius,
+      center.y - radius,
+      center.y + radius,
+  };
 
+  ColorTheme4f outline_color;
   node_socket_outline_color_get(sock->flag & SELECT, sock->type, outline_color);
 
-  BLI_rcti_resize(&draw_rect, size, size);
+  node_draw_nodesocket(&draw_rect,
+                       color,
+                       outline_color,
+                       NODE_SOCKET_OUTLINE * scale,
+                       sock->display_shape,
+                       1.0 / scale);
+}
 
-  GPUVertFormat *format = immVertexFormat();
-  uint pos_id = GPU_vertformat_attr_add(format, "pos", GPU_COMP_F32, 2, GPU_FETCH_FLOAT);
-  uint col_id = GPU_vertformat_attr_add(format, "color", GPU_COMP_F32, 4, GPU_FETCH_FLOAT);
-  uint shape_id = GPU_vertformat_attr_add(format, "flags", GPU_COMP_U32, 1, GPU_FETCH_INT);
-  uint size_id = GPU_vertformat_attr_add(format, "size", GPU_COMP_F32, 1, GPU_FETCH_FLOAT);
-  uint outline_col_id = GPU_vertformat_attr_add(
-      format, "outlineColor", GPU_COMP_F32, 4, GPU_FETCH_FLOAT);
+/** Some elements of the node UI are hidden, when they get too small. */
+#define NODE_TREE_SCALE_SMALL 0.2f
 
-  eGPUBlend state = GPU_blend_get();
-  GPU_blend(GPU_BLEND_ALPHA);
-  GPU_program_point_size(true);
+/** The node tree scales both with the view and with the UI. */
+static float node_tree_view_scale(const SpaceNode &snode)
+{
+  return (1.0f / snode.runtime->aspect) * UI_SCALE_FAC;
+}
 
-  immBindBuiltinProgram(GPU_SHADER_KEYFRAME_SHAPE);
-  immUniform1f("outline_scale", NODE_SOCK_OUTLINE_SCALE);
-  immUniform2f("ViewportSize", -1.0f, -1.0f);
-
-  /* Single point. */
-  immBegin(GPU_PRIM_POINTS, 1);
-  node_socket_draw(*sock,
-                   color,
-                   outline_color,
-                   BLI_rcti_size_y(&draw_rect),
-                   BLI_rcti_cent_x(&draw_rect),
-                   BLI_rcti_cent_y(&draw_rect),
-                   pos_id,
-                   col_id,
-                   shape_id,
-                   size_id,
-                   outline_col_id);
-  immEnd();
-
-  immUnbindProgram();
-  GPU_program_point_size(false);
-
-  /* Restore. */
-  GPU_blend(state);
+/* Some elements of the node tree like labels or node sockets are hardly visible when zoomed
+ * out and can slow down the drawing quite a bit.
+ * This function can be used to check if it's worth to draw those details and return
+ * early. */
+static bool draw_node_details(const SpaceNode &snode)
+{
+  return node_tree_view_scale(snode) > NODE_TREE_SCALE_SMALL * UI_INV_SCALE_FAC;
 }
 
 static void node_draw_preview_background(rctf *rect)
 {
   GPUVertFormat *format = immVertexFormat();
-  uint pos = GPU_vertformat_attr_add(format, "pos", GPU_COMP_F32, 2, GPU_FETCH_FLOAT);
+  uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_2D_CHECKER);
 
@@ -1830,7 +1639,7 @@ static void node_draw_preview_background(rctf *rect)
 }
 
 /* Not a callback. */
-static void node_draw_preview(const Scene *scene, ImBuf *preview, rctf *prv)
+static void node_draw_preview(const Scene *scene, const ImBuf *preview, const rctf *prv)
 {
   float xrect = BLI_rctf_size_x(prv);
   float yrect = BLI_rctf_size_y(prv);
@@ -1856,7 +1665,7 @@ static void node_draw_preview(const Scene *scene, ImBuf *preview, rctf *prv)
   node_draw_preview_background(&draw_rect);
 
   GPU_blend(GPU_BLEND_ALPHA);
-  /* Premul graphics. */
+  /* Pre-multiply graphics. */
   GPU_blend(GPU_BLEND_ALPHA);
 
   ED_draw_imbuf(preview,
@@ -1871,13 +1680,13 @@ static void node_draw_preview(const Scene *scene, ImBuf *preview, rctf *prv)
   GPU_blend(GPU_BLEND_NONE);
 
   float black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-  UI_draw_roundbox_corner_set(UI_CNR_ALL);
+  draw_roundbox_corner_set(ui::CNR_ALL);
   const float outline_width = 1.0f;
   draw_rect.xmin -= outline_width;
   draw_rect.xmax += outline_width;
   draw_rect.ymin -= outline_width;
   draw_rect.ymax += outline_width;
-  UI_draw_roundbox_4fv(&draw_rect, false, BASIS_RAD / 2, black);
+  ui::draw_roundbox_4fv(&draw_rect, false, BASIS_RAD / 2, black);
 }
 
 /* Common handle function for operator buttons that need to select the node first. */
@@ -1886,12 +1695,12 @@ static void node_toggle_button_cb(bContext *C, void *node_argv, void *op_argv)
   SpaceNode &snode = *CTX_wm_space_node(C);
   bNodeTree &node_tree = *snode.edittree;
   bNode &node = *node_tree.node_by_id(POINTER_AS_INT(node_argv));
-  const char *opname = (const char *)op_argv;
+  const char *opname = static_cast<const char *>(op_argv);
 
   /* Select & activate only the button's node. */
   node_select_single(*C, node);
 
-  WM_operator_name_call(C, opname, WM_OP_INVOKE_DEFAULT, nullptr, nullptr);
+  WM_operator_name_call(C, opname, wm::OpCallContext::InvokeDefault, nullptr, nullptr);
 }
 
 static void node_draw_shadow(const SpaceNode &snode,
@@ -1899,13 +1708,13 @@ static void node_draw_shadow(const SpaceNode &snode,
                              const float radius,
                              const float alpha)
 {
-  const rctf &rct = node.runtime->totr;
-  UI_draw_roundbox_corner_set(UI_CNR_ALL);
+  const rctf &rct = node.runtime->draw_bounds;
+  draw_roundbox_corner_set(ui::CNR_ALL);
 
-  const float shadow_width = 0.6f * U.widget_unit;
-  const float shadow_alpha = 0.5f * alpha;
+  const float shadow_width = 0.4f * U.widget_unit;
+  const float shadow_alpha = 0.2f * alpha;
 
-  ui_draw_dropshadow(&rct, radius, shadow_width, snode.runtime->aspect, shadow_alpha);
+  ui::draw_dropshadow(&rct, radius, shadow_width, snode.runtime->aspect, shadow_alpha);
 
   /* Outline emphasis. Slight darkening _inside_ the outline. */
   const float color[4] = {0.0f, 0.0f, 0.0f, 0.4f};
@@ -1914,211 +1723,193 @@ static void node_draw_shadow(const SpaceNode &snode,
   rect.xmax = rct.xmax + 0.5f;
   rect.ymin = rct.ymin - 0.5f;
   rect.ymax = rct.ymax + 0.5f;
-  UI_draw_roundbox_4fv(&rect, false, radius + 0.5f, color);
+  ui::draw_roundbox_4fv(&rect, false, radius + 0.5f, color);
 }
 
-static void node_draw_sockets(const View2D &v2d,
-                              const bContext &C,
-                              const bNodeTree &ntree,
-                              const bNode &node,
-                              uiBlock &block,
-                              const bool draw_outputs,
-                              const bool select_all)
+/* Node groups draw two "copies" of the node body underneath, just narrower and dimmer. */
+static void node_draw_node_group_indicator(const SpaceNode &snode,
+                                           const bNode &node,
+                                           const rctf &rect,
+                                           const float radius,
+                                           const float color[4])
 {
+  if (node.type_legacy != NODE_GROUP) {
+    return;
+  }
+
+  /* How far it extends down and narrows. */
+  const bool is_selected = node.is_selected();
+  const bool is_collapsed = node.flag & NODE_COLLAPSED;
+  const float offset_x = 3.6f * UI_SCALE_FAC;
+  const float offset_y = 2.4f * UI_SCALE_FAC;
+  const float shadow_width = 0.2f * U.widget_unit;
+  const float shadow_alpha = is_selected ? 0.4f : 0.2f;
+  const float dim_collapsed = is_collapsed ? 0.2f : 0.0f;
+
+  const float outline_width = is_selected ? 1.0f : 0.5f;
+  float outline_color[4];
+  ui::theme::get_color_4fv(TH_NODE_OUTLINE, outline_color);
+
+  if (is_selected) {
+    ui::theme::get_color_4fv((node.flag & NODE_ACTIVE) ? TH_ACTIVE : TH_SELECT, outline_color);
+  }
+
+  ui::draw_roundbox_corner_set(ui::CNR_BOTTOM_LEFT | ui::CNR_BOTTOM_RIGHT);
+
+  /* Start with the last copy. */
+  {
+    const rctf rect_group_front = {
+        rect.xmin + offset_x * 4,
+        rect.xmax - offset_x * 4,
+        rect.ymin - (offset_y * 2) - U.pixelsize,
+        rect.ymin - offset_y + (U.pixelsize * 2),
+    };
+
+    const rctf rect_group_front_shadow = {
+        rect_group_front.xmin + outline_width,
+        rect_group_front.xmax - outline_width,
+        rect_group_front.ymin + outline_width,
+        rect_group_front.ymax - outline_width,
+    };
+
+    ui::draw_dropshadow(&rect_group_front_shadow,
+                        radius + outline_width,
+                        shadow_width,
+                        snode.runtime->aspect,
+                        shadow_alpha);
+
+    /* Use the node color (or header color when collapsed) but slightly darker. */
+    float fill_color_front[4], outline_color_front[4];
+    copy_v4_v4(fill_color_front, color);
+    mul_v3_fl(fill_color_front, 0.8f - dim_collapsed);
+
+    copy_v4_v4(outline_color_front, outline_color);
+    mul_v3_fl(outline_color_front, (is_selected ? 0.5f : 1.0f) - dim_collapsed);
+
+    ui::draw_roundbox_4fv_ex(&rect_group_front,
+                             fill_color_front,
+                             nullptr,
+                             0.0f,
+                             outline_color_front,
+                             outline_width,
+                             radius);
+  }
+
+  /* Draw the first copy in the front. */
+  {
+    const rctf rect_group_back = {
+        rect.xmin + offset_x * 2,
+        rect.xmax - offset_x * 2,
+        rect.ymin - offset_y - U.pixelsize,
+        rect.ymin + (U.pixelsize * 2),
+    };
+
+    const rctf rect_group_back_shadow = {
+        rect_group_back.xmin + outline_width,
+        rect_group_back.xmax - outline_width,
+        rect_group_back.ymin + outline_width,
+        rect_group_back.ymax - outline_width,
+    };
+
+    ui::draw_dropshadow(&rect_group_back_shadow,
+                        radius + outline_width,
+                        shadow_width,
+                        snode.runtime->aspect,
+                        shadow_alpha);
+
+    float fill_color_back[4], outline_color_back[4];
+    copy_v4_v4(fill_color_back, color);
+    mul_v3_fl(fill_color_back, 0.9f - dim_collapsed);
+
+    copy_v4_v4(outline_color_back, outline_color);
+    mul_v3_fl(outline_color_back, (is_selected ? 0.7f : 1.1f) - dim_collapsed);
+
+    ui::draw_roundbox_4fv_ex(&rect_group_back,
+                             fill_color_back,
+                             nullptr,
+                             0.0f,
+                             outline_color_back,
+                             outline_width,
+                             radius);
+  }
+}
+
+static void node_draw_socket(const bContext &C,
+                             const bNodeTree &ntree,
+                             const bNode &node,
+                             PointerRNA &node_ptr,
+                             ui::Block &block,
+                             const bNodeSocket &sock,
+                             const float outline_thickness,
+                             const bool selected,
+                             const float aspect)
+{
+  const float half_width = NODE_SOCKSIZE;
+
+  const bool multi_socket = (sock.flag & SOCK_MULTI_INPUT) && !(node.flag & NODE_COLLAPSED);
+  float half_height = multi_socket ? node_socket_calculate_height(sock) : half_width;
+
+  ColorTheme4f socket_color;
+  ColorTheme4f outline_color;
+  node_socket_color_get(C, ntree, node_ptr, sock, socket_color);
+  node_socket_outline_color_get(selected, sock.type, outline_color);
+
+  const float2 socket_location = sock.runtime->location;
+
+  const rctf rect = {
+      socket_location.x - half_width,
+      socket_location.x + half_width,
+      socket_location.y - half_height,
+      socket_location.y + half_height,
+  };
+
+  node_draw_nodesocket(
+      &rect, socket_color, outline_color, outline_thickness, sock.display_shape, aspect);
+
+  node_socket_tooltip_set(
+      block, sock.index_in_tree(), socket_location, float2(2.0f * half_width, 2.0f * half_height));
+}
+
+static void node_draw_sockets(const bContext &C,
+                              ui::Block &block,
+                              const SpaceNode &snode,
+                              const bNodeTree &ntree,
+                              const bNode &node)
+{
+  if (!draw_node_details(snode)) {
+    return;
+  }
+
   if (node.input_sockets().is_empty() && node.output_sockets().is_empty()) {
     return;
   }
 
-  bool selected = false;
+  PointerRNA nodeptr = RNA_pointer_create_discrete(
+      const_cast<ID *>(&ntree.id), RNA_Node, const_cast<bNode *>(&node));
 
-  GPUVertFormat *format = immVertexFormat();
-  uint pos_id = GPU_vertformat_attr_add(format, "pos", GPU_COMP_F32, 2, GPU_FETCH_FLOAT);
-  uint col_id = GPU_vertformat_attr_add(format, "color", GPU_COMP_F32, 4, GPU_FETCH_FLOAT);
-  uint shape_id = GPU_vertformat_attr_add(format, "flags", GPU_COMP_U32, 1, GPU_FETCH_INT);
-  uint size_id = GPU_vertformat_attr_add(format, "size", GPU_COMP_F32, 1, GPU_FETCH_FLOAT);
-  uint outline_col_id = GPU_vertformat_attr_add(
-      format, "outlineColor", GPU_COMP_F32, 4, GPU_FETCH_FLOAT);
+  const float outline_thickness = NODE_SOCKET_OUTLINE;
 
-  GPU_blend(GPU_BLEND_ALPHA);
-  GPU_program_point_size(true);
-  immBindBuiltinProgram(GPU_SHADER_KEYFRAME_SHAPE);
-  immUniform1f("outline_scale", NODE_SOCK_OUTLINE_SCALE);
-  immUniform2f("ViewportSize", -1.0f, -1.0f);
-
-  /* Set handle size. */
-  const float socket_draw_size = NODE_SOCKSIZE * NODE_SOCKSIZE_DRAW_MULIPLIER;
-  float scale;
-  UI_view2d_scale_get(&v2d, &scale, nullptr);
-  scale *= socket_draw_size;
-
-  if (!select_all) {
-    immBeginAtMost(GPU_PRIM_POINTS, node.input_sockets().size() + node.output_sockets().size());
-  }
-
-  PointerRNA node_ptr = RNA_pointer_create(
-      &const_cast<ID &>(ntree.id), &RNA_Node, &const_cast<bNode &>(node));
-
-  /* Socket inputs. */
-  int selected_input_len = 0;
+  nodesocket_batch_start();
+  /* Input sockets. */
   for (const bNodeSocket *sock : node.input_sockets()) {
-    /* In "hidden" nodes: draw sockets even when panels are collapsed. */
-    if (!node.is_socket_icon_drawn(*sock)) {
+    if (!sock->is_icon_visible()) {
       continue;
     }
-    if (select_all || (sock->flag & SELECT)) {
-      if (!(sock->flag & SOCK_MULTI_INPUT)) {
-        /* Don't add multi-input sockets here since they are drawn in a different batch. */
-        selected_input_len++;
-      }
+    const bool selected = (sock->flag & SELECT);
+    node_draw_socket(
+        C, ntree, node, nodeptr, block, *sock, outline_thickness, selected, snode.runtime->aspect);
+  }
+
+  /* Output sockets. */
+  for (const bNodeSocket *sock : node.output_sockets()) {
+    if (!sock->is_icon_visible()) {
       continue;
     }
-    /* Don't draw multi-input sockets here since they are drawn in a different batch. */
-    if (sock->flag & SOCK_MULTI_INPUT) {
-      continue;
-    }
-
-    node_socket_draw_nested(C,
-                            ntree,
-                            node_ptr,
-                            block,
-                            *sock,
-                            pos_id,
-                            col_id,
-                            shape_id,
-                            size_id,
-                            outline_col_id,
-                            scale,
-                            selected);
+    const bool selected = (sock->flag & SELECT);
+    node_draw_socket(
+        C, ntree, node, nodeptr, block, *sock, outline_thickness, selected, snode.runtime->aspect);
   }
-
-  /* Socket outputs. */
-  int selected_output_len = 0;
-  if (draw_outputs) {
-    for (const bNodeSocket *sock : node.output_sockets()) {
-      /* In "hidden" nodes: draw sockets even when panels are collapsed. */
-      if (!node.is_socket_icon_drawn(*sock)) {
-        continue;
-      }
-      if (select_all || (sock->flag & SELECT)) {
-        selected_output_len++;
-        continue;
-      }
-
-      node_socket_draw_nested(C,
-                              ntree,
-                              node_ptr,
-                              block,
-                              *sock,
-                              pos_id,
-                              col_id,
-                              shape_id,
-                              size_id,
-                              outline_col_id,
-                              scale,
-                              selected);
-    }
-  }
-
-  if (!select_all) {
-    immEnd();
-  }
-
-  /* Go back and draw selected sockets. */
-  if (selected_input_len + selected_output_len > 0) {
-    /* Outline for selected sockets. */
-
-    selected = true;
-
-    immBegin(GPU_PRIM_POINTS, selected_input_len + selected_output_len);
-
-    if (selected_input_len) {
-      /* Socket inputs. */
-      for (const bNodeSocket *sock : node.input_sockets()) {
-        if (!node.is_socket_icon_drawn(*sock)) {
-          continue;
-        }
-        /* Don't draw multi-input sockets here since they are drawn in a different batch. */
-        if (sock->flag & SOCK_MULTI_INPUT) {
-          continue;
-        }
-        if (select_all || (sock->flag & SELECT)) {
-          node_socket_draw_nested(C,
-                                  ntree,
-                                  node_ptr,
-                                  block,
-                                  *sock,
-                                  pos_id,
-                                  col_id,
-                                  shape_id,
-                                  size_id,
-                                  outline_col_id,
-                                  scale,
-                                  selected);
-          if (--selected_input_len == 0) {
-            /* Stop as soon as last one is drawn. */
-            break;
-          }
-        }
-      }
-    }
-
-    if (selected_output_len) {
-      /* Socket outputs. */
-      for (const bNodeSocket *sock : node.output_sockets()) {
-        if (!node.is_socket_icon_drawn(*sock)) {
-          continue;
-        }
-        if (select_all || (sock->flag & SELECT)) {
-          node_socket_draw_nested(C,
-                                  ntree,
-                                  node_ptr,
-                                  block,
-                                  *sock,
-                                  pos_id,
-                                  col_id,
-                                  shape_id,
-                                  size_id,
-                                  outline_col_id,
-                                  scale,
-                                  selected);
-          if (--selected_output_len == 0) {
-            /* Stop as soon as last one is drawn. */
-            break;
-          }
-        }
-      }
-    }
-
-    immEnd();
-  }
-
-  immUnbindProgram();
-
-  GPU_program_point_size(false);
-  GPU_blend(GPU_BLEND_NONE);
-
-  /* Draw multi-input sockets after the others because they are drawn with `UI_draw_roundbox`
-   * rather than with `GL_POINT`. */
-  for (const bNodeSocket *socket : node.input_sockets()) {
-    if (!node.is_socket_icon_drawn(*socket)) {
-      continue;
-    }
-    if (!(socket->flag & SOCK_MULTI_INPUT)) {
-      continue;
-    }
-
-    const bool is_node_hidden = (node.flag & NODE_HIDDEN);
-    const float width = 0.5f * socket_draw_size;
-    float height = is_node_hidden ? width : node_socket_calculate_height(*socket) - width;
-
-    float color[4];
-    float outline_color[4];
-    node_socket_color_get(C, ntree, node_ptr, *socket, color);
-    node_socket_outline_color_get(socket->flag & SELECT, socket->type, outline_color);
-
-    const float2 location = socket->runtime->location;
-    node_socket_draw_multi_input(color, outline_color, width, height, location);
-  }
+  nodesocket_batch_end();
 }
 
 static void node_panel_toggle_button_cb(bContext *C, void *panel_state_argv, void *ntree_argv)
@@ -2129,201 +1920,212 @@ static void node_panel_toggle_button_cb(bContext *C, void *panel_state_argv, voi
 
   panel_state->flag ^= NODE_PANEL_COLLAPSED;
 
-  ED_node_tree_propagate_change(C, bmain, ntree);
+  BKE_main_ensure_invariants(*bmain, ntree->id);
 }
 
 /* Draw panel backgrounds first, so other node elements can be rendered on top. */
-static void node_draw_panels_background(const bNode &node, uiBlock &block)
+static void node_draw_panels_background(const bNode &node)
 {
-  namespace nodes = blender::nodes;
-
   BLI_assert(is_node_panels_supported(node));
-  BLI_assert(node.runtime->panels.size() == node.panel_states().size());
 
-  const nodes::NodeDeclaration &decl = *node.declaration();
-  const rctf &rct = node.runtime->totr;
-  float color_panel[4];
-  UI_GetThemeColorShade4fv(TH_NODE, -15, color_panel);
+  float panel_color[4];
+  ui::theme::get_color_4fv(TH_PANEL_SUB_BACK, panel_color);
+  /* Increase contrast in nodes a bit. */
+  panel_color[3] *= 1.5f;
+  const rctf &draw_bounds = node.runtime->draw_bounds;
 
-  /* True if the last panel is open, draw bottom gap as background. */
-  bool is_last_panel_visible = false;
-  float last_panel_content_y = 0.0f;
+  const nodes::PanelDeclaration *final_panel_decl = nullptr;
 
-  int panel_i = 0;
-  for (const nodes::ItemDeclarationPtr &item_decl : decl.items) {
-    const nodes::PanelDeclaration *panel_decl = dynamic_cast<nodes::PanelDeclaration *>(
-        item_decl.get());
-    if (panel_decl == nullptr) {
-      /* Not a panel. */
+  const nodes::NodeDeclaration &node_decl = *node.declaration();
+  for (const int panel_i : node_decl.panels.index_range()) {
+    const nodes::PanelDeclaration &panel_decl = *node_decl.panels[panel_i];
+    const bke::bNodePanelRuntime &panel_runtime = node.runtime->panels[panel_i];
+    if (!panel_runtime.content_extent.has_value()) {
       continue;
     }
-
-    const bNodePanelState &state = node.panel_states()[panel_i];
-    const bke::bNodePanelRuntime &runtime = node.runtime->panels[panel_i];
-
-    /* Don't draw hidden or collapsed panels. */
-    const bool is_background_visible = state.has_visible_content() &&
-                                       !(state.is_collapsed() || state.is_parent_collapsed());
-    is_last_panel_visible = is_background_visible;
-    last_panel_content_y = runtime.max_content_y;
-    if (!is_background_visible) {
-      ++panel_i;
-      continue;
+    const rctf content_rect = {draw_bounds.xmin,
+                               draw_bounds.xmax,
+                               panel_runtime.content_extent->min_y,
+                               panel_runtime.content_extent->max_y};
+    ui::draw_roundbox_corner_set(ui::CNR_NONE);
+    ui::draw_roundbox_4fv(&content_rect, true, BASIS_RAD, panel_color);
+    if (panel_runtime.content_extent->fill_node_end) {
+      final_panel_decl = &panel_decl;
     }
-
-    UI_block_emboss_set(&block, UI_EMBOSS_NONE);
-
-    /* Panel background. */
-    const rctf content_rect = {rct.xmin, rct.xmax, runtime.min_content_y, runtime.max_content_y};
-    UI_draw_roundbox_corner_set(UI_CNR_NONE);
-    UI_draw_roundbox_4fv(&content_rect, true, BASIS_RAD, color_panel);
-
-    UI_block_emboss_set(&block, UI_EMBOSS);
-
-    ++panel_i;
   }
-
-  /* If last item is an open panel, extend the panel background to cover the bottom border. */
-  if (is_last_panel_visible) {
-    UI_block_emboss_set(&block, UI_EMBOSS_NONE);
-
-    const rctf content_rect = {rct.xmin, rct.xmax, rct.ymin, last_panel_content_y};
-    UI_draw_roundbox_corner_set(UI_CNR_BOTTOM_RIGHT | UI_CNR_BOTTOM_LEFT);
-    UI_draw_roundbox_4fv(&content_rect, true, BASIS_RAD, color_panel);
-
-    UI_block_emboss_set(&block, UI_EMBOSS);
+  if (final_panel_decl) {
+    const bke::bNodePanelRuntime &final_panel_runtime =
+        node.runtime->panels[final_panel_decl->index];
+    const rctf content_rect = {draw_bounds.xmin,
+                               draw_bounds.xmax,
+                               draw_bounds.ymin,
+                               final_panel_runtime.content_extent->min_y};
+    ui::draw_roundbox_corner_set(ui::CNR_BOTTOM_RIGHT | ui::CNR_BOTTOM_LEFT);
+    const int repeats = final_panel_decl->depth() + 1;
+    for ([[maybe_unused]] const int i : IndexRange(repeats)) {
+      ui::draw_roundbox_4fv(&content_rect, true, BASIS_RAD, panel_color);
+    }
   }
 }
 
-static void node_draw_panels(bNodeTree &ntree, const bNode &node, uiBlock &block)
+/**
+ * Note that this is different from #panel_has_input_affecting_node_output in how it treats output
+ * sockets. Within the node UI, the panel should not be grayed out if it has an output socket.
+ * However, the sidebar only shows inputs, so output sockets should be ignored.
+ */
+static bool panel_has_only_inactive_inputs(const bNode &node,
+                                           const nodes::PanelDeclaration &panel_decl)
 {
-  namespace nodes = blender::nodes;
+  for (const nodes::ItemDeclaration *item_decl : panel_decl.items) {
+    if (const auto *socket_decl = dynamic_cast<const nodes::SocketDeclaration *>(item_decl)) {
+      if (socket_decl->in_out == SOCK_OUT) {
+        return false;
+      }
+      const bNodeSocket &socket = node.socket_by_decl(*socket_decl);
+      if (!socket.is_inactive()) {
+        return false;
+      }
+    }
+    else if (const auto *sub_panel_decl = dynamic_cast<const nodes::PanelDeclaration *>(item_decl))
+    {
+      if (!panel_has_only_inactive_inputs(node, *sub_panel_decl)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
 
+static void node_draw_panels(bNodeTree &ntree, const bNode &node, ui::Block &block)
+{
   BLI_assert(is_node_panels_supported(node));
-  BLI_assert(node.runtime->panels.size() == node.panel_states().size());
+  const rctf &draw_bounds = node.runtime->draw_bounds;
 
-  const nodes::NodeDeclaration &decl = *node.declaration();
-  const rctf &rct = node.runtime->totr;
-
-  int panel_i = 0;
-  for (const nodes::ItemDeclarationPtr &item_decl : decl.items) {
-    const nodes::PanelDeclaration *panel_decl = dynamic_cast<nodes::PanelDeclaration *>(
-        item_decl.get());
-    if (panel_decl == nullptr) {
-      /* Not a panel. */
+  const nodes::NodeDeclaration &node_decl = *node.declaration();
+  for (const int panel_i : node_decl.panels.index_range()) {
+    const nodes::PanelDeclaration &panel_decl = *node_decl.panels[panel_i];
+    const bke::bNodePanelRuntime &panel_runtime = node.runtime->panels[panel_i];
+    bNodeSocket *input_socket = panel_runtime.input_socket;
+    const bNodePanelState &panel_state = node.panel_states_array[panel_i];
+    if (!panel_runtime.header_center_y.has_value()) {
       continue;
     }
+    const bool only_inactive_inputs = panel_has_only_inactive_inputs(node, panel_decl);
+    const bool panel_is_inactive = node.is_muted() || only_inactive_inputs;
 
-    const bNodePanelState &state = node.panel_states()[panel_i];
-    /* Don't draw hidden panels. */
-    const bool is_header_visible = state.has_visible_content() && !state.is_parent_collapsed();
-    if (!is_header_visible) {
-      ++panel_i;
-      continue;
-    }
-    const bke::bNodePanelRuntime &runtime = node.runtime->panels[panel_i];
+    const rctf header_rect = {draw_bounds.xmin,
+                              draw_bounds.xmax,
+                              *panel_runtime.header_center_y - NODE_DYS,
+                              *panel_runtime.header_center_y + NODE_DYS};
+    block_emboss_set(&block, ui::EmbossType::None);
 
-    const rctf rect = {
-        rct.xmin,
-        rct.xmax,
-        runtime.location_y - NODE_DYS,
-        runtime.location_y + NODE_DYS,
-    };
-
-    UI_block_emboss_set(&block, UI_EMBOSS_NONE);
+    /* Invisible button covering the entire header for collapsing/expanding. */
+    const int header_but_margin = NODE_MARGIN_X / 3;
+    ui::Button *toggle_action_but = uiDefIconBut(
+        &block,
+        ui::ButtonType::ButToggle,
+        ICON_NONE,
+        header_rect.xmin + header_but_margin,
+        header_rect.ymin,
+        std::max(int(header_rect.xmax - header_rect.xmin - 2 * header_but_margin), 0),
+        header_rect.ymax - header_rect.ymin,
+        nullptr,
+        0.0f,
+        0.0f,
+        panel_decl.description.c_str());
+    button_flag_disable(toggle_action_but, ui::BUT_UNDO);
+    button_func_pushed_state_set(toggle_action_but, [&panel_state](const ui::Button &) {
+      return panel_state.is_collapsed();
+    });
+    button_func_set(toggle_action_but,
+                    node_panel_toggle_button_cb,
+                    const_cast<bNodePanelState *>(&panel_state),
+                    &ntree);
 
     /* Collapse/expand icon. */
     const int but_size = U.widget_unit * 0.8f;
+    const int but_padding = NODE_MARGIN_X / 4;
+    int offsetx = draw_bounds.xmin + (NODE_MARGIN_X / 3);
     uiDefIconBut(&block,
-                 UI_BTYPE_BUT_TOGGLE,
-                 0,
-                 state.is_collapsed() ? ICON_RIGHTARROW : ICON_DOWNARROW_HLT,
-                 rct.xmin + (NODE_MARGIN_X / 3),
-                 runtime.location_y - but_size / 2,
+                 ui::ButtonType::Label,
+                 panel_state.is_collapsed() ? ICON_RIGHTARROW : ICON_DOWNARROW_HLT,
+                 offsetx,
+                 *panel_runtime.header_center_y - but_size / 2,
                  but_size,
                  but_size,
                  nullptr,
                  0.0f,
                  0.0f,
                  "");
+    offsetx += but_size + but_padding;
 
-    /* Panel label. */
-    uiBut *but = uiDefBut(&block,
-                          UI_BTYPE_LABEL,
-                          0,
-                          IFACE_(panel_decl->name.c_str()),
-                          int(rct.xmin + NODE_MARGIN_X + 0.4f),
-                          int(runtime.location_y - NODE_DYS),
-                          short(rct.xmax - rct.xmin - (30.0f * UI_SCALE_FAC)),
-                          short(NODE_DY),
-                          nullptr,
-                          0,
-                          0,
-                          "");
-    if (node.flag & NODE_MUTED) {
-      UI_but_flag_enable(but, UI_BUT_INACTIVE);
+    block_emboss_set(&block, ui::EmbossType::Emboss);
+
+    /* Panel toggle. */
+    if (input_socket && !input_socket->is_logically_linked()) {
+      PointerRNA socket_ptr = RNA_pointer_create_discrete(&ntree.id, RNA_NodeSocket, input_socket);
+      ui::Button *panel_toggle_but = uiDefButR(&block,
+                                               ui::ButtonType::Checkbox,
+                                               "",
+                                               offsetx,
+                                               int(*panel_runtime.header_center_y - NODE_DYS),
+                                               UI_UNIT_X,
+                                               NODE_DY,
+                                               &socket_ptr,
+                                               "default_value",
+                                               0,
+                                               0,
+                                               0,
+                                               "");
+      button_func_tooltip_custom_set(
+          panel_toggle_but,
+          [](bContext &C, ui::TooltipData &tip, ui::Button *but, void *argN) {
+            const SpaceNode &snode = *CTX_wm_space_node(&C);
+            const bNodeTree &ntree = *snode.edittree;
+            const int index_in_tree = POINTER_AS_INT(argN);
+            ntree.ensure_topology_cache();
+            const bNodeSocket &socket = *ntree.all_sockets()[index_in_tree];
+            build_socket_tooltip(tip, C, but, ntree, socket);
+          },
+          POINTER_FROM_INT(input_socket->index_in_tree()),
+          nullptr);
+      if (panel_is_inactive) {
+        button_flag_enable(panel_toggle_but, ui::BUT_INACTIVE);
+      }
+      offsetx += UI_UNIT_X;
     }
 
-    /* Invisible button covering the entire header for collapsing/expanding. */
-    const int header_but_margin = NODE_MARGIN_X / 3;
-    but = uiDefIconBut(&block,
-                       UI_BTYPE_BUT_TOGGLE,
-                       0,
-                       ICON_NONE,
-                       rect.xmin + header_but_margin,
-                       rect.ymin,
-                       std::max(int(rect.xmax - rect.xmin - 2 * header_but_margin), 0),
-                       rect.ymax - rect.ymin,
-                       nullptr,
-                       0.0f,
-                       0.0f,
-                       "");
-    UI_but_func_pushed_state_set(but, [&state](const uiBut &) { return state.is_collapsed(); });
-    UI_but_func_set(
-        but, node_panel_toggle_button_cb, const_cast<bNodePanelState *>(&state), &ntree);
+    /* Panel label. */
+    const char *panel_translation_context = (panel_decl.translation_context.has_value() ?
+                                                 panel_decl.translation_context->c_str() :
+                                                 nullptr);
+    const float left_padding = (input_socket == nullptr) ? 40.0f : 60.0f;
+    ui::Button *label_but = uiDefBut(
+        &block,
+        ui::ButtonType::Label,
+        CTX_IFACE_(panel_translation_context, panel_decl.name.ref()),
+        offsetx,
+        int(*panel_runtime.header_center_y - NODE_DYS),
+        short(draw_bounds.xmax - draw_bounds.xmin - (left_padding * UI_SCALE_FAC)),
+        NODE_DY,
+        nullptr,
+        0,
+        0,
+        "");
 
-    UI_block_emboss_set(&block, UI_EMBOSS);
-
-    ++panel_i;
+    if (panel_is_inactive) {
+      button_flag_enable(label_but, ui::BUT_INACTIVE);
+    }
   }
 }
 
-static int node_error_type_to_icon(const geo_log::NodeWarningType type)
+template<typename WarningsRange>
+static nodes::NodeWarningType node_error_highest_priority(const WarningsRange &warnings)
 {
-  switch (type) {
-    case geo_log::NodeWarningType::Error:
-      return ICON_ERROR;
-    case geo_log::NodeWarningType::Warning:
-      return ICON_ERROR;
-    case geo_log::NodeWarningType::Info:
-      return ICON_INFO;
-  }
-
-  BLI_assert(false);
-  return ICON_ERROR;
-}
-
-static uint8_t node_error_type_priority(const geo_log::NodeWarningType type)
-{
-  switch (type) {
-    case geo_log::NodeWarningType::Error:
-      return 3;
-    case geo_log::NodeWarningType::Warning:
-      return 2;
-    case geo_log::NodeWarningType::Info:
-      return 1;
-  }
-
-  BLI_assert(false);
-  return 0;
-}
-
-static geo_log::NodeWarningType node_error_highest_priority(Span<geo_log::NodeWarning> warnings)
-{
-  uint8_t highest_priority = 0;
-  geo_log::NodeWarningType highest_priority_type = geo_log::NodeWarningType::Info;
-  for (const geo_log::NodeWarning &warning : warnings) {
-    const uint8_t priority = node_error_type_priority(warning.type);
+  int highest_priority = 0;
+  nodes::NodeWarningType highest_priority_type = nodes::NodeWarningType::Info;
+  for (const auto &warning : warnings) {
+    const int priority = node_warning_type_severity(warning.type);
     if (priority > highest_priority) {
       highest_priority = priority;
       highest_priority_type = warning.type;
@@ -2332,17 +2134,11 @@ static geo_log::NodeWarningType node_error_highest_priority(Span<geo_log::NodeWa
   return highest_priority_type;
 }
 
-struct NodeErrorsTooltipData {
-  Span<geo_log::NodeWarning> warnings;
-};
-
-static std::string node_errors_tooltip_fn(bContext * /*C*/, void *argN, const char * /*tip*/)
+static std::string node_errors_tooltip_fn(const Span<nodes::NodeWarning> warnings)
 {
-  NodeErrorsTooltipData &data = *(NodeErrorsTooltipData *)argN;
-
   std::string complete_string;
 
-  for (const geo_log::NodeWarning &warning : data.warnings.drop_back(1)) {
+  for (const nodes::NodeWarning &warning : warnings.drop_back(1)) {
     complete_string += warning.message;
     /* Adding the period is not ideal for multi-line messages, but it is consistent
      * with other tooltip implementations in Blender, so it is added here. */
@@ -2351,114 +2147,136 @@ static std::string node_errors_tooltip_fn(bContext * /*C*/, void *argN, const ch
   }
 
   /* Let the tooltip system automatically add the last period. */
-  complete_string += data.warnings.last().message;
+  complete_string += warnings.last().message;
 
   return complete_string;
 }
 
 #define NODE_HEADER_ICON_SIZE (0.8f * U.widget_unit)
 
-static void node_add_unsupported_compositor_operation_error_message_button(const bNode &node,
-                                                                           uiBlock &block,
-                                                                           const rctf &rect,
-                                                                           float &icon_offset)
+static ui::Button *add_error_message_button(ui::Block &block,
+                                            const rctf &rect,
+                                            const int icon,
+                                            float &icon_offset,
+                                            const char *tooltip = nullptr)
 {
   icon_offset -= NODE_HEADER_ICON_SIZE;
-  UI_block_emboss_set(&block, UI_EMBOSS_NONE);
-  uiDefIconBut(&block,
-               UI_BTYPE_BUT,
-               0,
-               ICON_ERROR,
-               icon_offset,
-               rect.ymax - NODE_DY,
-               NODE_HEADER_ICON_SIZE,
-               UI_UNIT_Y,
-               nullptr,
-               0,
-               0,
-               TIP_(node.typeinfo->realtime_compositor_unsupported_message));
-  UI_block_emboss_set(&block, UI_EMBOSS);
+  block_emboss_set(&block, ui::EmbossType::None);
+  ui::Button *but = uiDefIconBut(&block,
+                                 ui::ButtonType::But,
+                                 icon,
+                                 icon_offset,
+                                 rect.ymax - NODE_DY,
+                                 NODE_HEADER_ICON_SIZE,
+                                 UI_UNIT_Y,
+                                 nullptr,
+                                 0,
+                                 0,
+                                 tooltip);
+  block_emboss_set(&block, ui::EmbossType::Emboss);
+  return but;
 }
 
 static void node_add_error_message_button(const TreeDrawContext &tree_draw_ctx,
+                                          const bNodeTree &ntree,
                                           const bNode &node,
-                                          uiBlock &block,
+                                          ui::Block &block,
                                           const rctf &rect,
                                           float &icon_offset)
 {
-  if (tree_draw_ctx.used_by_realtime_compositor &&
-      node.typeinfo->realtime_compositor_unsupported_message)
-  {
-    node_add_unsupported_compositor_operation_error_message_button(node, block, rect, icon_offset);
+  if (ELEM(ntree.type, NTREE_GEOMETRY, NTREE_COMPOSIT)) {
+    nodes::eval_log::NodeTreeLog *geo_tree_log = [&]() -> nodes::eval_log::NodeTreeLog * {
+      const bNodeTreeZones *zones = node.owner_tree().zones();
+      if (!zones) {
+        return nullptr;
+      }
+      const bNodeTreeZone *zone = zones->get_zone_by_node(node.identifier);
+      if (zone && ELEM(node.identifier, zone->input_node_id, zone->output_node_id)) {
+        zone = zone->parent_zone;
+      }
+      return tree_draw_ctx.tree_logs.get_main_tree_log(zone);
+    }();
+
+    Span<nodes::NodeWarning> warnings;
+    if (geo_tree_log) {
+      nodes::eval_log::NodeLog *node_log = geo_tree_log->find_node_log(node.identifier);
+      if (node_log != nullptr) {
+        warnings = node_log->warnings;
+      }
+    }
+    if (warnings.is_empty()) {
+      return;
+    }
+
+    const nodes::NodeWarningType display_type = node_error_highest_priority(warnings);
+
+    ui::Button *but = add_error_message_button(
+        block, rect, nodes::node_warning_type_icon(display_type), icon_offset);
+    button_func_quick_tooltip_set(
+        but, [warnings = Array<nodes::NodeWarning>(warnings)](const ui::Button * /*but*/) {
+          return node_errors_tooltip_fn(warnings);
+        });
     return;
   }
-
-  geo_log::GeoTreeLog *geo_tree_log = [&]() -> geo_log::GeoTreeLog * {
-    const bNodeTreeZones *zones = node.owner_tree().zones();
-    if (!zones) {
-      return nullptr;
+  if (ntree.type == NTREE_SHADER) {
+    const VectorSet<nodes::NodeWarning> *errors = tree_draw_ctx.shader_node_errors.lookup_ptr(
+        node.identifier);
+    if (!errors) {
+      return;
     }
-    const bNodeTreeZone *zone = zones->get_zone_by_node(node.identifier);
-    if (zone && ELEM(&node, zone->input_node, zone->output_node)) {
-      zone = zone->parent_zone;
+    if (errors->is_empty()) {
+      return;
     }
-    return tree_draw_ctx.geo_log_by_zone.lookup_default(zone, nullptr);
-  }();
-
-  Span<geo_log::NodeWarning> warnings;
-  if (geo_tree_log) {
-    geo_log::GeoNodeLog *node_log = geo_tree_log->nodes.lookup_ptr(node.identifier);
-    if (node_log != nullptr) {
-      warnings = node_log->warnings;
-    }
+    const nodes::NodeWarningType display_type = node_error_highest_priority(*errors);
+    ui::Button *but = add_error_message_button(
+        block, rect, nodes::node_warning_type_icon(display_type), icon_offset);
+    button_func_quick_tooltip_set(but, [errors = *errors](const ui::Button * /*but*/) {
+      Vector<std::string> tooltip_lines;
+      for (const nodes::NodeWarning &error : errors) {
+        std::string message = error.message;
+        if (message.empty()) {
+          continue;
+        }
+        if (!message.ends_with(".")) {
+          message += ".";
+        }
+        tooltip_lines.append(std::move(message));
+      }
+      return fmt::format("{}", fmt::join(tooltip_lines, "\n"));
+    });
   }
-  if (warnings.is_empty()) {
-    return;
-  }
-
-  const geo_log::NodeWarningType display_type = node_error_highest_priority(warnings);
-  NodeErrorsTooltipData *tooltip_data = MEM_new<NodeErrorsTooltipData>(__func__);
-  tooltip_data->warnings = warnings;
-
-  icon_offset -= NODE_HEADER_ICON_SIZE;
-  UI_block_emboss_set(&block, UI_EMBOSS_NONE);
-  uiBut *but = uiDefIconBut(&block,
-                            UI_BTYPE_BUT,
-                            0,
-                            node_error_type_to_icon(display_type),
-                            icon_offset,
-                            rect.ymax - NODE_DY,
-                            NODE_HEADER_ICON_SIZE,
-                            UI_UNIT_Y,
-                            nullptr,
-                            0,
-                            0,
-                            nullptr);
-  UI_but_func_tooltip_set(but, node_errors_tooltip_fn, tooltip_data, [](void *arg) {
-    MEM_delete(static_cast<NodeErrorsTooltipData *>(arg));
-  });
-  UI_block_emboss_set(&block, UI_EMBOSS);
 }
 
-static std::optional<std::chrono::nanoseconds> geo_node_get_execution_time(
+static std::optional<std::chrono::nanoseconds> node_get_execution_time(
     const TreeDrawContext &tree_draw_ctx, const SpaceNode &snode, const bNode &node)
 {
   const bNodeTree &ntree = *snode.edittree;
+  if (!ELEM(ntree.type, NTREE_GEOMETRY, NTREE_COMPOSIT)) {
+    return std::nullopt;
+  }
 
-  geo_log::GeoTreeLog *tree_log = [&]() -> geo_log::GeoTreeLog * {
+  nodes::eval_log::NodeTreeLog *tree_log = [&]() -> nodes::eval_log::NodeTreeLog * {
     const bNodeTreeZones *zones = ntree.zones();
     if (!zones) {
       return nullptr;
     }
     const bNodeTreeZone *zone = zones->get_zone_by_node(node.identifier);
-    return tree_draw_ctx.geo_log_by_zone.lookup_default(zone, nullptr);
+    if (zone && ELEM(node.identifier, zone->input_node_id, zone->output_node_id)) {
+      zone = zone->parent_zone;
+    }
+    return tree_draw_ctx.tree_logs.get_main_tree_log(zone);
   }();
 
   if (tree_log == nullptr) {
     return std::nullopt;
   }
-  if (node.type == NODE_GROUP_OUTPUT) {
-    return tree_log->run_time_sum;
+  if (node.is_group_output()) {
+    return tree_log->execution_time;
+  }
+  if (node.is_type("CompositorNodeViewer"_ustr)) {
+    /* Don't display execution times on compositor viewer nodes for consistency with Geometry
+     * Nodes. */
+    return std::nullopt;
   }
   if (node.is_frame()) {
     /* Could be cached in the future if this recursive code turns out to be slow. */
@@ -2467,7 +2285,7 @@ static std::optional<std::chrono::nanoseconds> geo_node_get_execution_time(
 
     for (const bNode *tnode : node.direct_children_in_frame()) {
       if (tnode->is_frame()) {
-        std::optional<std::chrono::nanoseconds> sub_frame_run_time = geo_node_get_execution_time(
+        std::optional<std::chrono::nanoseconds> sub_frame_run_time = node_get_execution_time(
             tree_draw_ctx, snode, *tnode);
         if (sub_frame_run_time.has_value()) {
           run_time += *sub_frame_run_time;
@@ -2475,10 +2293,10 @@ static std::optional<std::chrono::nanoseconds> geo_node_get_execution_time(
         }
       }
       else {
-        if (const geo_log::GeoNodeLog *node_log = tree_log->nodes.lookup_ptr_as(tnode->identifier))
+        if (const nodes::eval_log::NodeLog *node_log = tree_log->find_node_log(tnode->identifier))
         {
           found_node = true;
-          run_time += node_log->run_time;
+          run_time += node_log->execution_time;
         }
       }
     }
@@ -2487,83 +2305,8 @@ static std::optional<std::chrono::nanoseconds> geo_node_get_execution_time(
     }
     return std::nullopt;
   }
-  if (const geo_log::GeoNodeLog *node_log = tree_log->nodes.lookup_ptr(node.identifier)) {
-    return node_log->run_time;
-  }
-  return std::nullopt;
-}
-
-/* Create node key instance, assuming the node comes from the currently edited node tree. */
-static bNodeInstanceKey current_node_instance_key(const SpaceNode &snode, const bNode &node)
-{
-  const bNodeTreePath *path = static_cast<const bNodeTreePath *>(snode.treepath.last);
-
-  /* Some code in this file checks for the non-null elements of the tree path. However, if we did
-   * iterate into a node it is expected that there is a tree, and it should be in the path.
-   * Otherwise something else went wrong. */
-  BLI_assert(path);
-
-  /* Assume that the currently editing tree is the last in the path. */
-  BLI_assert(snode.edittree == path->nodetree);
-
-  return BKE_node_instance_key(path->parent_key, snode.edittree, &node);
-}
-
-static std::optional<std::chrono::nanoseconds> compositor_accumulate_frame_node_execution_time(
-    const TreeDrawContext &tree_draw_ctx, const SpaceNode &snode, const bNode &node)
-{
-  BLI_assert(tree_draw_ctx.compositor_per_node_execution_time);
-
-  timeit::Nanoseconds frame_execution_time(0);
-  bool has_any_execution_time = false;
-
-  for (const bNode *current_node : node.direct_children_in_frame()) {
-    const bNodeInstanceKey key = current_node_instance_key(snode, *current_node);
-    if (const timeit::Nanoseconds *node_execution_time =
-            tree_draw_ctx.compositor_per_node_execution_time->lookup_ptr(key))
-    {
-      frame_execution_time += *node_execution_time;
-      has_any_execution_time = true;
-    }
-  }
-
-  if (!has_any_execution_time) {
-    return std::nullopt;
-  }
-
-  return frame_execution_time;
-}
-
-static std::optional<std::chrono::nanoseconds> compositor_node_get_execution_time(
-    const TreeDrawContext &tree_draw_ctx, const SpaceNode &snode, const bNode &node)
-{
-  BLI_assert(tree_draw_ctx.compositor_per_node_execution_time);
-
-  /* For the frame nodes accumulate execution time of its children. */
-  if (node.is_frame()) {
-    return compositor_accumulate_frame_node_execution_time(tree_draw_ctx, snode, node);
-  }
-
-  /* For other nodes simply lookup execution time.
-   * The group node instances have their own entries in the execution times map. */
-  const bNodeInstanceKey key = current_node_instance_key(snode, node);
-  if (const timeit::Nanoseconds *execution_time =
-          tree_draw_ctx.compositor_per_node_execution_time->lookup_ptr(key))
-  {
-    return *execution_time;
-  }
-
-  return std::nullopt;
-}
-
-static std::optional<std::chrono::nanoseconds> node_get_execution_time(
-    const TreeDrawContext &tree_draw_ctx, const SpaceNode &snode, const bNode &node)
-{
-  switch (snode.edittree->type) {
-    case NTREE_GEOMETRY:
-      return geo_node_get_execution_time(tree_draw_ctx, snode, node);
-    case NTREE_COMPOSIT:
-      return compositor_node_get_execution_time(tree_draw_ctx, snode, node);
+  if (const nodes::eval_log::NodeLog *node_log = tree_log->find_node_log(node.identifier)) {
+    return node_log->execution_time;
   }
   return std::nullopt;
 }
@@ -2605,61 +2348,62 @@ static std::string node_get_execution_time_label(TreeDrawContext &tree_draw_ctx,
 }
 
 struct NamedAttributeTooltipArg {
-  Map<StringRefNull, geo_log::NamedAttributeUsage> usage_by_attribute;
+  Map<StringRefNull, nodes::eval_log::NamedAttributeUsage> usage_by_attribute;
 };
 
-static std::string named_attribute_tooltip(bContext * /*C*/, void *argN, const char * /*tip*/)
+static std::string named_attribute_tooltip(bContext * /*C*/, void *argN, const StringRef /*tip*/)
 {
   NamedAttributeTooltipArg &arg = *static_cast<NamedAttributeTooltipArg *>(argN);
 
-  std::stringstream ss;
-  ss << TIP_("Accessed named attributes:") << "\n";
+  fmt::memory_buffer buf;
+  fmt::format_to(fmt::appender(buf), "{}", TIP_("Accessed named attributes:"));
+  fmt::format_to(fmt::appender(buf), "\n");
 
   struct NameWithUsage {
     StringRefNull name;
-    geo_log::NamedAttributeUsage usage;
+    nodes::eval_log::NamedAttributeUsage usage;
   };
 
   Vector<NameWithUsage> sorted_used_attribute;
   for (auto &&item : arg.usage_by_attribute.items()) {
     sorted_used_attribute.append({item.key, item.value});
   }
-  std::sort(sorted_used_attribute.begin(),
-            sorted_used_attribute.end(),
-            [](const NameWithUsage &a, const NameWithUsage &b) {
-              return BLI_strcasecmp_natural(a.name.c_str(), b.name.c_str()) < 0;
-            });
+  std::ranges::sort(sorted_used_attribute, [](const NameWithUsage &a, const NameWithUsage &b) {
+    return BLI_strcasecmp_natural(a.name.c_str(), b.name.c_str()) < 0;
+  });
 
   for (const NameWithUsage &attribute : sorted_used_attribute) {
     const StringRefNull name = attribute.name;
-    const geo_log::NamedAttributeUsage usage = attribute.usage;
-    ss << fmt::format(TIP_("  \u2022 \"{}\": "), name);
+    const nodes::eval_log::NamedAttributeUsage usage = attribute.usage;
+    fmt::format_to(fmt::appender(buf), fmt::runtime(TIP_("  \u2022 \"{}\": ")), name);
     Vector<std::string> usages;
-    if ((usage & geo_log::NamedAttributeUsage::Read) != geo_log::NamedAttributeUsage::None) {
+    if (flag_is_set(usage, nodes::eval_log::NamedAttributeUsage::Read)) {
       usages.append(TIP_("read"));
     }
-    if ((usage & geo_log::NamedAttributeUsage::Write) != geo_log::NamedAttributeUsage::None) {
+    if (flag_is_set(usage, nodes::eval_log::NamedAttributeUsage::Write)) {
       usages.append(TIP_("write"));
     }
-    if ((usage & geo_log::NamedAttributeUsage::Remove) != geo_log::NamedAttributeUsage::None) {
+    if (flag_is_set(usage, nodes::eval_log::NamedAttributeUsage::Remove)) {
       usages.append(TIP_("remove"));
     }
     for (const int i : usages.index_range()) {
-      ss << usages[i];
+      fmt::format_to(fmt::appender(buf), "{}", usages[i]);
       if (i < usages.size() - 1) {
-        ss << ", ";
+        fmt::format_to(fmt::appender(buf), ", ");
       }
     }
-    ss << "\n";
+    fmt::format_to(fmt::appender(buf), "\n");
   }
-  ss << "\n";
-  ss << TIP_(
-      "Attributes with these names used within the group may conflict with existing attributes");
-  return ss.str();
+  fmt::format_to(fmt::appender(buf), "\n");
+  fmt::format_to(
+      fmt::appender(buf),
+      fmt::runtime(TIP_("Attributes with these names used within the group may conflict with "
+                        "existing attributes")));
+  return fmt::to_string(buf);
 }
 
 static NodeExtraInfoRow row_from_used_named_attribute(
-    const Map<StringRefNull, geo_log::NamedAttributeUsage> &usage_by_attribute_name)
+    const Map<StringRefNull, nodes::eval_log::NamedAttributeUsage> &usage_by_attribute_name)
 {
   const int attributes_num = usage_by_attribute_name.size();
 
@@ -2670,24 +2414,20 @@ static NodeExtraInfoRow row_from_used_named_attribute(
   row.tooltip_fn = named_attribute_tooltip;
   row.tooltip_fn_arg = new NamedAttributeTooltipArg{usage_by_attribute_name};
   row.tooltip_fn_free_arg = [](void *arg) { delete static_cast<NamedAttributeTooltipArg *>(arg); };
+  row.tooltip_fn_copy_arg = [](void *arg) -> void * {
+    return new NamedAttributeTooltipArg(*static_cast<NamedAttributeTooltipArg *>(arg));
+  };
   return row;
 }
 
 static std::optional<NodeExtraInfoRow> node_get_accessed_attributes_row(
     TreeDrawContext &tree_draw_ctx, const bNode &node)
 {
-  geo_log::GeoTreeLog *geo_tree_log = [&]() -> geo_log::GeoTreeLog * {
-    const bNodeTreeZones *zones = node.owner_tree().zones();
-    if (!zones) {
-      return nullptr;
-    }
-    const bNodeTreeZone *zone = zones->get_zone_by_node(node.identifier);
-    return tree_draw_ctx.geo_log_by_zone.lookup_default(zone, nullptr);
-  }();
+  nodes::eval_log::NodeTreeLog *geo_tree_log = tree_draw_ctx.tree_logs.get_main_tree_log(node);
   if (geo_tree_log == nullptr) {
     return std::nullopt;
   }
-  if (ELEM(node.type,
+  if (ELEM(node.type_legacy,
            GEO_NODE_STORE_NAMED_ATTRIBUTE,
            GEO_NODE_REMOVE_ATTRIBUTE,
            GEO_NODE_INPUT_NAMED_ATTRIBUTE))
@@ -2702,7 +2442,7 @@ static std::optional<NodeExtraInfoRow> node_get_accessed_attributes_row(
     }
   }
   geo_tree_log->ensure_used_named_attributes();
-  geo_log::GeoNodeLog *node_log = geo_tree_log->nodes.lookup_ptr(node.identifier);
+  nodes::eval_log::NodeLog *node_log = geo_tree_log->find_node_log(node.identifier);
   if (node_log == nullptr) {
     return std::nullopt;
   }
@@ -2749,14 +2489,14 @@ static Vector<NodeExtraInfoRow> node_get_extra_info(const bContext &C,
   Vector<NodeExtraInfoRow> rows;
 
   if (node.typeinfo->get_extra_info) {
-    nodes::NodeExtraInfoParams params{rows, node, C};
+    nodes::NodeExtraInfoParams params{rows, *snode.edittree, node, C};
     node.typeinfo->get_extra_info(params);
   }
 
   if (node.typeinfo->deprecation_notice) {
     NodeExtraInfoRow row;
     row.text = IFACE_("Deprecated");
-    row.icon = ICON_INFO;
+    row.icon = ICON_STATUS_INFO;
     row.tooltip = TIP_(node.typeinfo->deprecation_notice);
     rows.append(std::move(row));
   }
@@ -2781,7 +2521,20 @@ static Vector<NodeExtraInfoRow> node_get_extra_info(const bContext &C,
 
   if (snode.overlay.flag & SN_OVERLAY_SHOW_TIMINGS &&
       (ELEM(node.typeinfo->nclass, NODE_CLASS_GEOMETRY, NODE_CLASS_GROUP, NODE_CLASS_ATTRIBUTE) ||
-       ELEM(node.type, NODE_FRAME, NODE_GROUP_OUTPUT)))
+       ELEM(node.type_legacy,
+            NODE_FRAME,
+            NODE_GROUP_OUTPUT,
+            GEO_NODE_SIMULATION_OUTPUT,
+            GEO_NODE_REPEAT_OUTPUT,
+            GEO_NODE_FOREACH_GEOMETRY_ELEMENT_OUTPUT,
+            NODE_EVALUATE_CLOSURE) ||
+       StringRef(node.idname).startswith("GeometryNodeImport") ||
+       node.is_type("GeometryNodeClosureToList"_ustr) ||
+       node.is_type("GeometryNodeCombineList"_ustr) ||
+       node.is_type("GeometryNodeFilterList"_ustr) ||
+       node.is_type("GeometryNodeListGetItem"_ustr) ||
+       node.is_type("GeometryNodeFieldToList"_ustr) ||
+       node.is_type("GeometryNodeListLength"_ustr)))
   {
     std::optional<NodeExtraInfoRow> row = node_get_execution_time_label_row(
         tree_draw_ctx, snode, node);
@@ -2790,23 +2543,16 @@ static Vector<NodeExtraInfoRow> node_get_extra_info(const bContext &C,
     }
   }
 
-  geo_log::GeoTreeLog *tree_log = [&]() -> geo_log::GeoTreeLog * {
-    const bNodeTreeZones *tree_zones = node.owner_tree().zones();
-    if (!tree_zones) {
-      return nullptr;
-    }
-    const bNodeTreeZone *zone = tree_zones->get_zone_by_node(node.identifier);
-    return tree_draw_ctx.geo_log_by_zone.lookup_default(zone, nullptr);
-  }();
+  nodes::eval_log::NodeTreeLog *tree_log = tree_draw_ctx.tree_logs.get_main_tree_log(node);
 
   if (tree_log) {
     tree_log->ensure_debug_messages();
-    const geo_log::GeoNodeLog *node_log = tree_log->nodes.lookup_ptr(node.identifier);
+    const nodes::eval_log::NodeLog *node_log = tree_log->find_node_log(node.identifier);
     if (node_log != nullptr) {
       for (const StringRef message : node_log->debug_messages) {
         NodeExtraInfoRow row;
         row.text = message;
-        row.icon = ICON_INFO;
+        row.icon = ICON_STATUS_INFO;
         rows.append(std::move(row));
       }
     }
@@ -2816,7 +2562,7 @@ static Vector<NodeExtraInfoRow> node_get_extra_info(const bContext &C,
 }
 
 static void node_draw_extra_info_row(const bNode &node,
-                                     uiBlock &block,
+                                     ui::Block &block,
                                      const rctf &rect,
                                      const int row,
                                      const NodeExtraInfoRow &extra_info_row)
@@ -2825,76 +2571,86 @@ static void node_draw_extra_info_row(const bNode &node,
   const float but_icon_width = NODE_HEADER_ICON_SIZE * 0.8f;
   const float but_icon_right = but_icon_left + but_icon_width;
 
-  UI_block_emboss_set(&block, UI_EMBOSS_NONE);
-  uiBut *but_icon = uiDefIconBut(&block,
-                                 UI_BTYPE_BUT,
-                                 0,
-                                 extra_info_row.icon,
-                                 int(but_icon_left),
-                                 int(rect.ymin + row * (20.0f * UI_SCALE_FAC)),
-                                 but_icon_width,
-                                 UI_UNIT_Y,
-                                 nullptr,
-                                 0,
-                                 0,
-                                 extra_info_row.tooltip);
-  if (extra_info_row.tooltip_fn != nullptr) {
-    UI_but_func_tooltip_set(but_icon,
-                            extra_info_row.tooltip_fn,
-                            extra_info_row.tooltip_fn_arg,
-                            extra_info_row.tooltip_fn_free_arg);
+  void *tooltip_arg = extra_info_row.tooltip_fn_arg;
+  if (tooltip_arg && extra_info_row.tooltip_fn_free_arg) {
+    BLI_assert(extra_info_row.tooltip_fn_copy_arg);
+    tooltip_arg = extra_info_row.tooltip_fn_copy_arg(tooltip_arg);
   }
-  UI_block_emboss_set(&block, UI_EMBOSS);
+
+  block_emboss_set(&block, ui::EmbossType::None);
+  ui::Button *but_icon = uiDefIconBut(&block,
+                                      ui::ButtonType::But,
+                                      extra_info_row.icon,
+                                      int(but_icon_left),
+                                      int(rect.ymin + row * EXTRA_INFO_ROW_HEIGHT),
+                                      but_icon_width,
+                                      UI_UNIT_Y,
+                                      nullptr,
+                                      0,
+                                      0,
+                                      extra_info_row.tooltip);
+  if (extra_info_row.set_execute_fn) {
+    extra_info_row.set_execute_fn(*but_icon);
+  }
+  if (extra_info_row.tooltip_fn != nullptr) {
+    button_func_tooltip_set(
+        but_icon, extra_info_row.tooltip_fn, tooltip_arg, extra_info_row.tooltip_fn_free_arg);
+  }
 
   const float but_text_left = but_icon_right + 6.0f * UI_SCALE_FAC;
   const float but_text_right = rect.xmax;
   const float but_text_width = but_text_right - but_text_left;
 
-  uiBut *but_text = uiDefBut(&block,
-                             UI_BTYPE_LABEL,
-                             0,
-                             extra_info_row.text.c_str(),
-                             int(but_text_left),
-                             int(rect.ymin + row * (20.0f * UI_SCALE_FAC)),
-                             short(but_text_width),
-                             short(NODE_DY),
-                             nullptr,
-                             0,
-                             0,
-                             "");
-
-  if (node.flag & NODE_MUTED) {
-    UI_but_flag_enable(but_text, UI_BUT_INACTIVE);
-    UI_but_flag_enable(but_icon, UI_BUT_INACTIVE);
+  ui::Button *but_text = uiDefBut(&block,
+                                  extra_info_row.set_execute_fn ? ui::ButtonType::But :
+                                                                  ui::ButtonType::Label,
+                                  extra_info_row.text.c_str(),
+                                  int(but_text_left),
+                                  int(rect.ymin + row * EXTRA_INFO_ROW_HEIGHT),
+                                  short(but_text_width),
+                                  NODE_DY,
+                                  nullptr,
+                                  0,
+                                  0,
+                                  extra_info_row.tooltip);
+  button_drawflag_enable(but_text, ui::BUT_TEXT_LEFT);
+  if (extra_info_row.set_execute_fn) {
+    extra_info_row.set_execute_fn(*but_text);
   }
+  if (extra_info_row.tooltip_fn != nullptr) {
+    /* Don't pass tooltip free function because it's already used on the ui::Button above. */
+    button_func_tooltip_set(but_text, extra_info_row.tooltip_fn, tooltip_arg, nullptr);
+  }
+
+  if (node.is_muted()) {
+    button_flag_enable(but_text, ui::BUT_INACTIVE);
+    button_flag_enable(but_icon, ui::BUT_INACTIVE);
+  }
+
+  block_emboss_set(&block, ui::EmbossType::Emboss);
 }
 
 static void node_draw_extra_info_panel_back(const bNode &node, const rctf &extra_info_rect)
 {
-  const rctf &node_rect = node.runtime->totr;
   rctf panel_back_rect = extra_info_rect;
-  /* Extend the panel behind hidden nodes to accommodate the large rounded corners. */
-  if (node.flag & NODE_HIDDEN) {
-    panel_back_rect.ymin = BLI_rctf_cent_y(&node_rect);
-  }
 
   ColorTheme4f color;
-  if (node.flag & NODE_MUTED) {
-    UI_GetThemeColorBlend4f(TH_BACK, TH_NODE, 0.2f, color);
+  if (node.is_muted()) {
+    ui::theme::get_color_blend_4f(TH_BACK, TH_NODE, 0.2f, color);
   }
   else {
-    UI_GetThemeColorBlend4f(TH_BACK, TH_NODE, 0.75f, color);
+    ui::theme::get_color_blend_4f(TH_BACK, TH_NODE, 0.75f, color);
   }
   color.a -= 0.35f;
 
   ColorTheme4f color_outline;
-  UI_GetThemeColorBlendShade4fv(TH_BACK, TH_NODE, 0.4f, -20, color_outline);
+  ui::theme::get_color_blend_shade_4fv(TH_BACK, TH_NODE, 0.4f, -20, color_outline);
 
   const float outline_width = U.pixelsize;
   BLI_rctf_pad(&panel_back_rect, outline_width, outline_width);
 
-  UI_draw_roundbox_corner_set(UI_CNR_TOP_LEFT | UI_CNR_TOP_RIGHT);
-  UI_draw_roundbox_4fv_ex(
+  ui::draw_roundbox_corner_set(ui::CNR_TOP_LEFT | ui::CNR_TOP_RIGHT);
+  ui::draw_roundbox_4fv_ex(
       &panel_back_rect, color, nullptr, 0.0f, color_outline, outline_width, BASIS_RAD);
 }
 
@@ -2902,8 +2658,8 @@ static void node_draw_extra_info_panel(const bContext &C,
                                        TreeDrawContext &tree_draw_ctx,
                                        const SpaceNode &snode,
                                        const bNode &node,
-                                       ImBuf *preview,
-                                       uiBlock &block)
+                                       const ImBuf *preview,
+                                       ui::Block &block)
 {
   const Scene *scene = CTX_data_scene(&C);
   if (!(snode.overlay.flag & SN_OVERLAY_SHOW_OVERLAYS)) {
@@ -2913,12 +2669,13 @@ static void node_draw_extra_info_panel(const bContext &C,
     /* If the preview has an non-drawable size, just don't draw it. */
     preview = nullptr;
   }
-  Vector<NodeExtraInfoRow> extra_info_rows = node_get_extra_info(C, tree_draw_ctx, snode, node);
+  const Span<NodeExtraInfoRow> extra_info_rows =
+      tree_draw_ctx.extra_info_rows_per_node[node.index()];
   if (extra_info_rows.is_empty() && !preview) {
     return;
   }
 
-  const rctf &rct = node.runtime->totr;
+  const rctf &rct = node.runtime->draw_bounds;
   rctf extra_info_rect;
 
   if (node.is_frame()) {
@@ -2933,7 +2690,7 @@ static void node_draw_extra_info_panel(const bContext &C,
     extra_info_rect.xmin = rct.xmin + padding;
     extra_info_rect.xmax = rct.xmax - padding;
     extra_info_rect.ymin = rct.ymax;
-    extra_info_rect.ymax = rct.ymax + extra_info_rows.size() * (20.0f * UI_SCALE_FAC);
+    extra_info_rect.ymax = rct.ymax + extra_info_rows.size() * EXTRA_INFO_ROW_HEIGHT;
 
     float preview_height = 0.0f;
     rctf preview_rect;
@@ -2976,39 +2733,176 @@ static void node_draw_extra_info_panel(const bContext &C,
   }
 }
 
+static short get_viewer_shortcut_icon(const bNode &node)
+{
+  BLI_assert(node.is_type("CompositorNodeViewer"_ustr) || node.is_type("GeometryNodeViewer"_ustr));
+  switch (node.custom1) {
+    case NODE_VIEWER_SHORTCUT_NONE:
+      /* No change by default. */
+      return node.typeinfo->ui_icon;
+    case NODE_VIEWER_SHORTCUT_SLOT_1:
+      return ICON_EVENT_ONEKEY;
+    case NODE_VIEWER_SHORTCUT_SLOT_2:
+      return ICON_EVENT_TWOKEY;
+    case NODE_VIEWER_SHORTCUT_SLOT_3:
+      return ICON_EVENT_THREEKEY;
+    case NODE_VIEWER_SHORTCUT_SLOT_4:
+      return ICON_EVENT_FOURKEY;
+    case NODE_VIEWER_SHORTCUT_SLOT_5:
+      return ICON_EVENT_FIVEKEY;
+    case NODE_VIEWER_SHORTCUT_SLOT_6:
+      return ICON_EVENT_SIXKEY;
+    case NODE_VIEWER_SHORTCUT_SLOT_7:
+      return ICON_EVENT_SEVENKEY;
+    case NODE_VIEWER_SHORTCUT_SLOT_8:
+      return ICON_EVENT_EIGHTKEY;
+    case NODE_VIEWER_SHORTCUT_SLOT_9:
+      return ICON_EVENT_NINEKEY;
+  }
+
+  return node.typeinfo->ui_icon;
+}
+
+/* Returns true if the given node has an undefined type, a missing group node tree, or is
+ * unsupported in the given node tree. */
+static bool node_undefined_or_unsupported(const bNodeTree &node_tree, const bNode &node)
+{
+  if (node.typeinfo == &bke::NodeTypeUndefined) {
+    return true;
+  }
+
+  const char *disabled_hint = nullptr;
+  if (!node.typeinfo->poll(node.typeinfo, &node_tree, &disabled_hint)) {
+    return true;
+  }
+
+  if (node.is_group()) {
+    const ID *group_tree = node.id;
+    if (group_tree == nullptr) {
+      return false;
+    }
+    if (!ID_IS_LINKED(group_tree)) {
+      return false;
+    }
+    if ((group_tree->tag & ID_TAG_MISSING) == 0) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+static ColorTheme4f node_header_color_get(const bNodeTree &ntree,
+                                          const bNode &node,
+                                          const int color_id)
+{
+  ColorTheme4f color_header;
+  /* Use node backdrop alpha for node header, blend between 0.55 - 1.0. */
+  ColorTheme4f color_alpha;
+  ui::theme::get_color_4fv(TH_NODE, color_alpha);
+  const float alpha = 0.55f + color_alpha.a * (1.0f - 0.55f);
+
+  /* The base color of the node header. */
+  if (node_undefined_or_unsupported(ntree, node)) {
+    /* Use warning color to indicate undefined types. */
+    ColorTheme4f color_alert;
+    ui::theme::get_color_4fv(TH_REDALERT, color_alert);
+    ui::theme::get_color_blend_shade_3fv(
+        TH_REDALERT, color_id, 1.0f - color_alert.a, -60, color_header);
+    color_header.a = alpha;
+  }
+  else if ((node.flag & NODE_COLLAPSED) && (node.flag & NODE_CUSTOM_COLOR)) {
+    rgba_float_args_set(color_header, node.color[0], node.color[1], node.color[2], alpha);
+  }
+  else {
+    ui::theme::get_color_4fv(color_id, color_header);
+    color_header.a = alpha;
+  }
+
+  /* Draw selected nodes fully opaque. */
+  if (node.is_selected()) {
+    color_header.a = 1.0f;
+  }
+
+  /* Muted nodes get a mix of the background with the node color and are drawn slightly
+   * transparent so the wires inside are visible. */
+  if (node.is_muted()) {
+    ColorTheme4f color_background;
+    ui::theme::get_color_4fv(TH_BACK, color_background);
+
+    ui::theme::get_color_blend_alpha_4fv(
+        color_header, color_background, 0.6f, -0.2f, color_header);
+  }
+
+  return color_header;
+}
+
+static void node_header_custom_tooltip(const bNodeTree &ntree, const bNode &node, ui::Button &but)
+{
+  button_func_tooltip_custom_set_cpp(
+      but, [&node, &ntree](bContext & /*C*/, ui::TooltipData &data) {
+        const std::string description = node.typeinfo->ui_description_fn ?
+                                            TIP_(node.typeinfo->ui_description_fn(node)) :
+                                            TIP_(node.typeinfo->ui_description);
+        const bool have_description = !description.empty();
+        if (have_description) {
+          tooltip_text_field_add(
+              data, std::move(description), "", ui::TIP_STYLE_NORMAL, ui::TIP_LC_NORMAL);
+        }
+        if (U.flag & USER_TOOLTIPS_PYTHON) {
+          PointerRNA nodeptr = RNA_pointer_create_discrete(
+              const_cast<ID *>(&ntree.id), RNA_Node, const_cast<bNode *>(&node));
+          tooltip_text_field_add(data,
+                                 fmt::format("Python: {}\n{}",
+                                             node.idname,
+                                             RNA_path_full_struct_py(&nodeptr).value_or("")),
+                                 "",
+                                 ui::TIP_STYLE_MONO,
+                                 ui::TIP_LC_DIMMED,
+                                 have_description);
+        }
+      });
+}
+
 static void node_draw_basis(const bContext &C,
                             TreeDrawContext &tree_draw_ctx,
                             const View2D &v2d,
                             const SpaceNode &snode,
                             bNodeTree &ntree,
                             const bNode &node,
-                            uiBlock &block,
-                            bNodeInstanceKey key)
+                            ui::Block &block)
 {
   const float iconbutw = NODE_HEADER_ICON_SIZE;
   const bool show_preview = (snode.overlay.flag & SN_OVERLAY_SHOW_OVERLAYS) &&
                             (snode.overlay.flag & SN_OVERLAY_SHOW_PREVIEWS) &&
                             (node.flag & NODE_PREVIEW) &&
-                            (U.experimental.use_shader_node_previews ||
+                            (USER_EXPERIMENTAL_TEST(&U, use_shader_node_previews) ||
                              ntree.type != NTREE_SHADER);
 
   /* Skip if out of view. */
-  rctf rect_with_preview = node.runtime->totr;
+  rctf rect_with_preview = node.runtime->draw_bounds;
   if (show_preview) {
     rect_with_preview.ymax += NODE_WIDTH(node);
   }
   if (BLI_rctf_isect(&rect_with_preview, &v2d.cur, nullptr) == false) {
-    UI_block_end(&C, &block);
+    block_end_ex(&C,
+                 tree_draw_ctx.bmain,
+                 tree_draw_ctx.window,
+                 tree_draw_ctx.scene,
+                 tree_draw_ctx.region,
+                 tree_draw_ctx.depsgraph,
+                 &block);
     return;
   }
 
   /* Shadow. */
-  if (!bke::all_zone_node_types().contains(node.type)) {
+  if (!bke::all_zone_node_types().contains(node.type_legacy)) {
     node_draw_shadow(snode, node, BASIS_RAD, 1.0f);
   }
 
-  const rctf &rct = node.runtime->totr;
-  float color[4];
+  const rctf &rct = node.runtime->draw_bounds;
+  float color[4], color_alert[4];
+  ui::theme::get_color_4fv(TH_REDALERT, color_alert);
   int color_id = node_get_colorid(tree_draw_ctx, node);
 
   GPU_line_width(1.0f);
@@ -3018,8 +2912,6 @@ static void node_draw_basis(const bContext &C,
     bool drawn_with_previews = false;
 
     if (show_preview) {
-      bNodeInstanceHash *previews_compo = static_cast<bNodeInstanceHash *>(
-          CTX_data_pointer_get(&C, "node_previews").data);
       NestedTreePreviews *previews_shader = tree_draw_ctx.nested_group_infos;
 
       if (previews_shader) {
@@ -3028,13 +2920,16 @@ static void node_draw_basis(const bContext &C,
         node_release_preview_ibuf(*previews_shader);
         drawn_with_previews = true;
       }
-      else if (previews_compo) {
-        bNodePreview *preview_compositor = static_cast<bNodePreview *>(
-            BKE_node_instance_hash_lookup(previews_compo, key));
-        if (preview_compositor) {
-          node_draw_extra_info_panel(
-              C, tree_draw_ctx, snode, node, preview_compositor->ibuf, block);
-          drawn_with_previews = true;
+
+      if (const nodes::eval_log::NodeTreeLog *tree_log = tree_draw_ctx.tree_logs.get_main_tree_log(
+              node))
+      {
+        if (const nodes::eval_log::NodeLog *node_log = tree_log->find_node_log(node.identifier)) {
+          if (node_log->image_preview) {
+            node_draw_extra_info_panel(
+                C, tree_draw_ctx, snode, node, node_log->image_preview, block);
+            drawn_with_previews = true;
+          }
         }
       }
     }
@@ -3046,6 +2941,7 @@ static void node_draw_basis(const bContext &C,
 
   const float padding = 0.5f;
   const float corner_radius = BASIS_RAD + padding;
+  const float outline_width = U.pixelsize;
   /* Header. */
   {
     /* Add some padding to prevent transparent gaps with the outline. */
@@ -3056,76 +2952,69 @@ static void node_draw_basis(const bContext &C,
         rct.ymax + padding,
     };
 
-    float color_header[4];
+    const ColorTheme4f color_header = node_header_color_get(ntree, node, color_id);
 
-    /* Muted nodes get a mix of the background with the node color. */
-    if (node.flag & NODE_MUTED) {
-      UI_GetThemeColorBlend4f(TH_BACK, color_id, 0.1f, color_header);
-    }
-    else {
-      UI_GetThemeColorBlend4f(TH_NODE, color_id, 0.4f, color_header);
-    }
-
-    UI_draw_roundbox_corner_set(UI_CNR_TOP_LEFT | UI_CNR_TOP_RIGHT);
-    UI_draw_roundbox_4fv(&rect, true, corner_radius, color_header);
+    ui::draw_roundbox_corner_set(ui::CNR_TOP_LEFT | ui::CNR_TOP_RIGHT);
+    ui::draw_roundbox_4fv(&rect, true, corner_radius, color_header);
   }
 
   /* Show/hide icons. */
   float iconofs = rct.xmax - 0.35f * U.widget_unit;
 
-  /* Group edit. This icon should be the first for the node groups. */
-  if (node.type == NODE_GROUP) {
+  if (nodes::node_can_sync_sockets(C, ntree, node)) {
     iconofs -= iconbutw;
-    UI_block_emboss_set(&block, UI_EMBOSS_NONE);
-    uiBut *but = uiDefIconBut(&block,
-                              UI_BTYPE_BUT_TOGGLE,
-                              0,
-                              ICON_NODETREE,
-                              iconofs,
-                              rct.ymax - NODE_DY,
-                              iconbutw,
-                              UI_UNIT_Y,
-                              nullptr,
-                              0,
-                              0,
-                              "");
-    UI_but_func_set(but,
-                    node_toggle_button_cb,
-                    POINTER_FROM_INT(node.identifier),
-                    (void *)"NODE_OT_group_edit");
-    if (node.id) {
-      UI_but_icon_indicator_number_set(but, ID_REAL_USERS(node.id));
-    }
-    UI_block_emboss_set(&block, UI_EMBOSS);
+    block_emboss_set(&block, ui::EmbossType::None);
+    ui::Button *but = uiDefIconBut(&block,
+                                   ui::ButtonType::ButToggle,
+                                   ICON_FILE_REFRESH,
+                                   iconofs,
+                                   rct.ymax - NODE_DY,
+                                   iconbutw,
+                                   UI_UNIT_Y,
+                                   nullptr,
+                                   0,
+                                   0,
+                                   "");
+
+    wmOperatorType *ot = WM_operatortype_find("NODE_OT_sockets_sync", false);
+    button_operator_set(but, ot, wm::OpCallContext::InvokeDefault);
+    PointerRNA *opptr = button_operator_ptr_ensure(but);
+    opptr->data = bke::idprop::create_group("wmOperatorProperties").release();
+    RNA_string_set(opptr, "node_name", node.name);
+    block_emboss_set(&block, ui::EmbossType::Emboss);
   }
+
   /* Preview. */
   if (node_is_previewable(snode, ntree, node)) {
+    const bool is_active = node.flag & NODE_PREVIEW;
     iconofs -= iconbutw;
-    UI_block_emboss_set(&block, UI_EMBOSS_NONE);
-    uiBut *but = uiDefIconBut(&block,
-                              UI_BTYPE_BUT_TOGGLE,
-                              0,
-                              ICON_MATERIAL,
-                              iconofs,
-                              rct.ymax - NODE_DY,
-                              iconbutw,
-                              UI_UNIT_Y,
-                              nullptr,
-                              0,
-                              0,
-                              "");
-    UI_but_func_set(but,
+    block_emboss_set(&block, ui::EmbossType::None);
+    ui::Button *but = uiDefIconBut(&block,
+                                   ui::ButtonType::ButToggle,
+                                   is_active ? ICON_HIDE_OFF : ICON_HIDE_ON,
+                                   iconofs,
+                                   rct.ymax - NODE_DY,
+                                   iconbutw,
+                                   UI_UNIT_Y,
+                                   nullptr,
+                                   0,
+                                   0,
+                                   "");
+    /* The operator already adds an undo step, so no need for the button to also add one. */
+    button_flag_disable(but, ui::BUT_UNDO);
+    button_func_set(but,
                     node_toggle_button_cb,
                     POINTER_FROM_INT(node.identifier),
-                    (void *)"NODE_OT_preview_toggle");
-    UI_block_emboss_set(&block, UI_EMBOSS);
+                    (void *)("NODE_OT_preview_toggle"));
+    block_emboss_set(&block, ui::EmbossType::Emboss);
   }
-  if (node.type == NODE_CUSTOM && node.typeinfo->ui_icon != ICON_NONE) {
+  if (ELEM(node.type_legacy, NODE_CUSTOM, NODE_CUSTOM_GROUP) &&
+      node.typeinfo->ui_icon != ICON_NONE)
+  {
     iconofs -= iconbutw;
-    UI_block_emboss_set(&block, UI_EMBOSS_NONE);
+    block_emboss_set(&block, ui::EmbossType::None);
     uiDefIconBut(&block,
-                 UI_BTYPE_BUT,
-                 0,
+                 ui::ButtonType::But,
                  node.typeinfo->ui_icon,
                  iconofs,
                  rct.ymax - NODE_DY,
@@ -3135,116 +3024,166 @@ static void node_draw_basis(const bContext &C,
                  0,
                  0,
                  "");
-    UI_block_emboss_set(&block, UI_EMBOSS);
+    block_emboss_set(&block, ui::EmbossType::Emboss);
   }
-  if (node.type == GEO_NODE_VIEWER) {
+  if (node.type_legacy == GEO_NODE_VIEWER) {
     const bool is_active = &node == tree_draw_ctx.active_geometry_nodes_viewer;
     iconofs -= iconbutw;
-    UI_block_emboss_set(&block, UI_EMBOSS_NONE);
-    uiBut *but = uiDefIconBut(&block,
-                              UI_BTYPE_BUT,
-                              0,
-                              is_active ? ICON_HIDE_OFF : ICON_HIDE_ON,
-                              iconofs,
-                              rct.ymax - NODE_DY,
-                              iconbutw,
-                              UI_UNIT_Y,
-                              nullptr,
-                              0,
-                              0,
-                              "");
+    block_emboss_set(&block, ui::EmbossType::None);
+    ui::Button *but = uiDefIconBut(&block,
+                                   ui::ButtonType::But,
+                                   is_active ? ICON_RESTRICT_VIEW_OFF : ICON_RESTRICT_VIEW_ON,
+                                   iconofs,
+                                   rct.ymax - NODE_DY,
+                                   iconbutw,
+                                   UI_UNIT_Y,
+                                   nullptr,
+                                   0,
+                                   0,
+                                   "");
     /* Selection implicitly activates the node. */
-    const char *operator_idname = is_active ? "NODE_OT_deactivate_viewer" : "NODE_OT_select";
-    UI_but_func_set(
-        but, node_toggle_button_cb, POINTER_FROM_INT(node.identifier), (void *)operator_idname);
-    UI_block_emboss_set(&block, UI_EMBOSS);
+    const char *operator_idname = is_active ? "NODE_OT_deactivate_viewer" :
+                                              "NODE_OT_activate_viewer";
+    button_func_set(
+        but, node_toggle_button_cb, POINTER_FROM_INT(node.identifier), (void *)(operator_idname));
+
+    short shortcut_icon = get_viewer_shortcut_icon(node);
+    uiDefIconBut(&block,
+                 ui::ButtonType::But,
+                 shortcut_icon,
+                 iconofs - 1.2 * iconbutw,
+                 rct.ymax - NODE_DY,
+                 iconbutw,
+                 UI_UNIT_Y,
+                 nullptr,
+                 0,
+                 0,
+                 "");
+    block_emboss_set(&block, ui::EmbossType::Emboss);
+  }
+  /* Viewer node shortcuts. */
+  if (node.is_type("CompositorNodeViewer"_ustr)) {
+    short shortcut_icon = get_viewer_shortcut_icon(node);
+    iconofs -= iconbutw;
+    const bool is_active = node.flag & NODE_DO_OUTPUT;
+    block_emboss_set(&block, ui::EmbossType::None);
+    ui::Button *but = uiDefIconBut(&block,
+                                   ui::ButtonType::But,
+                                   is_active ? ICON_RESTRICT_VIEW_OFF : ICON_RESTRICT_VIEW_ON,
+                                   iconofs,
+                                   rct.ymax - NODE_DY,
+                                   iconbutw,
+                                   UI_UNIT_Y,
+                                   nullptr,
+                                   0,
+                                   0,
+                                   "");
+
+    button_func_set(but,
+                    node_toggle_button_cb,
+                    POINTER_FROM_INT(node.identifier),
+                    (void *)("NODE_OT_activate_viewer"));
+
+    uiDefIconBut(&block,
+                 ui::ButtonType::But,
+                 shortcut_icon,
+                 iconofs - 1.2 * iconbutw,
+                 rct.ymax - NODE_DY,
+                 iconbutw,
+                 UI_UNIT_Y,
+                 nullptr,
+                 0,
+                 0,
+                 "");
+    block_emboss_set(&block, ui::EmbossType::Emboss);
   }
 
-  node_add_error_message_button(tree_draw_ctx, node, block, rct, iconofs);
+  node_add_error_message_button(tree_draw_ctx, ntree, node, block, rct, iconofs);
 
   /* Title. */
-  if (node.flag & SELECT) {
-    UI_GetThemeColor4fv(TH_SELECT, color);
+  if (node.is_selected()) {
+    ui::theme::get_color_4fv(TH_SELECT, color);
   }
   else {
-    UI_GetThemeColorBlendShade4fv(TH_SELECT, color_id, 0.4f, 10, color);
+    ui::theme::get_color_blend_shade_4fv(TH_SELECT, color_id, 0.4f, 10, color);
   }
 
   /* Collapse/expand icon. */
   {
     const int but_size = U.widget_unit * 0.8f;
-    UI_block_emboss_set(&block, UI_EMBOSS_NONE);
+    block_emboss_set(&block, ui::EmbossType::None);
 
-    uiBut *but = uiDefIconBut(&block,
-                              UI_BTYPE_BUT_TOGGLE,
-                              0,
-                              ICON_DOWNARROW_HLT,
-                              rct.xmin + (NODE_MARGIN_X / 3),
-                              rct.ymax - NODE_DY / 2.2f - but_size / 2,
-                              but_size,
-                              but_size,
-                              nullptr,
-                              0.0f,
-                              0.0f,
-                              "");
+    ui::Button *but = uiDefIconBut(&block,
+                                   ui::ButtonType::ButToggle,
+                                   ICON_DOWNARROW_HLT,
+                                   rct.xmin + (NODE_MARGIN_X / 3),
+                                   rct.ymax - NODE_DY / 2.2f - but_size / 2,
+                                   but_size,
+                                   but_size,
+                                   nullptr,
+                                   0.0f,
+                                   0.0f,
+                                   "");
 
-    UI_but_func_set(but,
+    /* The operator already adds an undo step, so no need for the button to also add one. */
+    button_flag_disable(but, ui::BUT_UNDO);
+    button_func_set(but,
                     node_toggle_button_cb,
                     POINTER_FROM_INT(node.identifier),
-                    (void *)"NODE_OT_hide_toggle");
-    UI_block_emboss_set(&block, UI_EMBOSS);
+                    (void *)("NODE_OT_hide_toggle"));
+    block_emboss_set(&block, ui::EmbossType::Emboss);
   }
 
-  char showname[128];
-  bke::nodeLabel(&ntree, &node, showname, sizeof(showname));
+  const std::string showname = bke::node_label(ntree, node);
 
-  uiBut *but = uiDefBut(&block,
-                        UI_BTYPE_LABEL,
-                        0,
-                        showname,
-                        int(rct.xmin + NODE_MARGIN_X + 0.4f),
-                        int(rct.ymax - NODE_DY),
-                        short(iconofs - rct.xmin - (18.0f * UI_SCALE_FAC)),
-                        short(NODE_DY),
-                        nullptr,
-                        0,
-                        0,
-                        "");
-  if (node.flag & NODE_MUTED) {
-    UI_but_flag_enable(but, UI_BUT_INACTIVE);
+  ui::Button *but = uiDefBut(&block,
+                             ui::ButtonType::Label,
+                             showname,
+                             round_fl_to_int(rct.xmin + NODE_MARGIN_X),
+                             int(rct.ymax - NODE_DY),
+                             short(iconofs - rct.xmin - NODE_MARGIN_X),
+                             NODE_DY,
+                             nullptr,
+                             0,
+                             0,
+                             std::nullopt);
+  node_header_custom_tooltip(ntree, node, *but);
+
+  if (node.is_muted()) {
+    button_flag_enable(but, ui::BUT_INACTIVE);
   }
 
   /* Wire across the node when muted/disabled. */
-  if (node.flag & NODE_MUTED) {
+  if (node.is_muted()) {
     node_draw_mute_line(C, v2d, snode, node);
   }
 
   /* Body. */
-  const float outline_width = U.pixelsize;
   {
     /* Use warning color to indicate undefined types. */
-    if (bke::node_type_is_undefined(&node)) {
-      UI_GetThemeColorBlend4f(TH_REDALERT, TH_NODE, 0.4f, color);
-    }
-    /* Muted nodes get a mix of the background with the node color. */
-    else if (node.flag & NODE_MUTED) {
-      UI_GetThemeColorBlend4f(TH_BACK, TH_NODE, 0.2f, color);
+    if (node_undefined_or_unsupported(ntree, node)) {
+      ui::theme::get_color_blend_shade_3fv(
+          TH_REDALERT, color_id, 1.0f - color_alert[3], -80, color);
     }
     else if (node.flag & NODE_CUSTOM_COLOR) {
       rgba_float_args_set(color, node.color[0], node.color[1], node.color[2], 1.0f);
     }
     else {
-      UI_GetThemeColor4fv(TH_NODE, color);
+      ui::theme::get_color_4fv(TH_NODE, color);
     }
 
     /* Draw selected nodes fully opaque. */
-    if (node.flag & SELECT) {
+    if (node.is_selected()) {
       color[3] = 1.0f;
     }
 
-    /* Draw muted nodes slightly transparent so the wires inside are visible. */
-    if (node.flag & NODE_MUTED) {
-      color[3] -= 0.2f;
+    /* Muted nodes get a mix of the background with the node color and are drawn slightly
+     * transparent so the wires inside are visible. */
+    if (node.is_muted()) {
+      float color_background[4];
+      ui::theme::get_color_4fv(TH_BACK, color_background);
+
+      ui::theme::get_color_blend_alpha_4fv(color, color_background, 0.8f, -0.2f, color);
     }
 
     /* Add some padding to prevent transparent gaps with the outline. */
@@ -3252,141 +3191,97 @@ static void node_draw_basis(const bContext &C,
         rct.xmin - padding,
         rct.xmax + padding,
         rct.ymin - padding,
-        rct.ymax - (NODE_DY + outline_width) + padding,
+        rct.ymax - NODE_DY + padding,
     };
 
-    UI_draw_roundbox_corner_set(UI_CNR_BOTTOM_LEFT | UI_CNR_BOTTOM_RIGHT);
-    UI_draw_roundbox_4fv(&rect, true, corner_radius, color);
+    /* Node Group indicator. */
+    if (draw_node_details(snode)) {
+      node_draw_node_group_indicator(snode, node, rect, corner_radius, color);
+    }
+
+    ui::draw_roundbox_corner_set(ui::CNR_BOTTOM_LEFT | ui::CNR_BOTTOM_RIGHT);
+    ui::draw_roundbox_4fv(&rect, true, corner_radius, color);
 
     if (is_node_panels_supported(node)) {
-      node_draw_panels_background(node, block);
+      node_draw_panels_background(node);
     }
   }
 
-  /* Header underline. */
+  /* Outline around the entire node to highlight selection, alert, or for simulation zones. */
   {
-    float color_underline[4];
-
-    if (node.flag & NODE_MUTED) {
-      UI_GetThemeColorBlend4f(TH_BACK, color_id, 0.05f, color_underline);
-      color_underline[3] = 1.0f;
-    }
-    else {
-      UI_GetThemeColorBlend4f(TH_BACK, color_id, 0.2f, color_underline);
-    }
-
-    const rctf rect = {
-        rct.xmin,
-        rct.xmax,
-        rct.ymax - (NODE_DY + outline_width),
-        rct.ymax - NODE_DY,
-    };
-
-    UI_draw_roundbox_corner_set(UI_CNR_NONE);
-    UI_draw_roundbox_4fv(&rect, true, 0.0f, color_underline);
-  }
-
-  /* Outline. */
-  {
-    const rctf rect = {
+    const rctf rect_node = {
         rct.xmin - outline_width,
         rct.xmax + outline_width,
         rct.ymin - outline_width,
         rct.ymax + outline_width,
     };
-
-    /* Color the outline according to active, selected, or undefined status. */
-    float color_outline[4];
-
-    if (node.flag & SELECT) {
-      UI_GetThemeColor4fv((node.flag & NODE_ACTIVE) ? TH_ACTIVE : TH_SELECT, color_outline);
+    float color_outline[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    if (node.is_selected()) {
+      ui::theme::get_color_4fv((node.flag & NODE_ACTIVE) ? TH_ACTIVE : TH_SELECT, color_outline);
     }
-    else if (bke::node_type_is_undefined(&node)) {
-      UI_GetThemeColor4fv(TH_REDALERT, color_outline);
+    else if (node_undefined_or_unsupported(ntree, node)) {
+      ui::theme::get_color_4fv(TH_REDALERT, color_outline);
+      color_outline[3] = 1.0f;
     }
-    else if (const bke::bNodeZoneType *zone_type = bke::zone_type_by_node_type(node.type)) {
-      UI_GetThemeColor4fv(zone_type->theme_id, color_outline);
+    else if (const bke::bNodeZoneType *zone_type = bke::zone_type_by_node_type(node.type_legacy)) {
+      ui::theme::get_color_4fv(zone_type->theme_id, color_outline);
       color_outline[3] = 1.0f;
     }
     else {
-      UI_GetThemeColorBlendShade4fv(TH_BACK, TH_NODE, 0.4f, -20, color_outline);
+      ui::theme::get_color_4fv(TH_NODE_OUTLINE, color_outline);
     }
-
-    UI_draw_roundbox_corner_set(UI_CNR_ALL);
-    UI_draw_roundbox_4fv(&rect, false, BASIS_RAD + outline_width, color_outline);
+    ui::draw_roundbox_corner_set(ui::CNR_ALL);
+    ui::draw_roundbox_4fv(&rect_node, false, BASIS_RAD + outline_width, color_outline);
   }
 
-  float scale;
-  UI_view2d_scale_get(&v2d, &scale, nullptr);
-
   /* Skip slow socket drawing if zoom is small. */
-  if (scale > 0.2f) {
-    node_draw_sockets(v2d, C, ntree, node, block, true, false);
+  if (draw_node_details(snode)) {
+    node_draw_sockets(C, block, snode, ntree, node);
   }
 
   if (is_node_panels_supported(node)) {
     node_draw_panels(ntree, node, block);
   }
 
-  UI_block_end(&C, &block);
-  UI_block_draw(&C, &block);
+  block_end_ex(&C,
+               tree_draw_ctx.bmain,
+               tree_draw_ctx.window,
+               tree_draw_ctx.scene,
+               tree_draw_ctx.region,
+               tree_draw_ctx.depsgraph,
+               &block);
+  block_draw(&C, &block);
 }
 
-static void node_draw_hidden(const bContext &C,
-                             TreeDrawContext &tree_draw_ctx,
-                             const View2D &v2d,
-                             const SpaceNode &snode,
-                             bNodeTree &ntree,
-                             bNode &node,
-                             uiBlock &block)
+static void node_draw_collapsed(const bContext &C,
+                                TreeDrawContext &tree_draw_ctx,
+                                const View2D &v2d,
+                                const SpaceNode &snode,
+                                bNodeTree &ntree,
+                                bNode &node,
+                                ui::Block &block)
 {
-  const rctf &rct = node.runtime->totr;
+  const rctf &rct = node.runtime->draw_bounds;
   float centy = BLI_rctf_cent_y(&rct);
-  float hiddenrad = BLI_rctf_size_y(&rct) / 2.0f;
 
   float scale;
-  UI_view2d_scale_get(&v2d, &scale, nullptr);
+  ui::view2d_scale_get(&v2d, &scale, nullptr);
 
   const int color_id = node_get_colorid(tree_draw_ctx, node);
 
   node_draw_extra_info_panel(C, tree_draw_ctx, snode, node, nullptr, block);
 
   /* Shadow. */
-  node_draw_shadow(snode, node, hiddenrad, 1.0f);
+  node_draw_shadow(snode, node, BASIS_RAD, 1.0f);
 
   /* Wire across the node when muted/disabled. */
-  if (node.flag & NODE_MUTED) {
+  if (node.is_muted()) {
     node_draw_mute_line(C, v2d, snode, node);
   }
 
   /* Body. */
-  float color[4];
+  ColorTheme4f color = node_header_color_get(ntree, node, color_id);
   {
-    if (bke::node_type_is_undefined(&node)) {
-      /* Use warning color to indicate undefined types. */
-      UI_GetThemeColorBlend4f(TH_REDALERT, TH_NODE, 0.4f, color);
-    }
-    else if (node.flag & NODE_MUTED) {
-      /* Muted nodes get a mix of the background with the node color. */
-      UI_GetThemeColorBlendShade4fv(TH_BACK, color_id, 0.1f, 0, color);
-    }
-    else if (node.flag & NODE_CUSTOM_COLOR) {
-      rgba_float_args_set(color, node.color[0], node.color[1], node.color[2], 1.0f);
-    }
-    else {
-      UI_GetThemeColorBlend4f(TH_NODE, color_id, 0.4f, color);
-    }
-
-    /* Draw selected nodes fully opaque. */
-    if (node.flag & SELECT) {
-      color[3] = 1.0f;
-    }
-
-    /* Draw muted nodes slightly transparent so the wires inside are visible. */
-    if (node.flag & NODE_MUTED) {
-      color[3] -= 0.2f;
-    }
-
     /* Add some padding to prevent transparent gaps with the outline. */
     const float padding = 0.5f;
     const rctf rect = {
@@ -3396,57 +3291,73 @@ static void node_draw_hidden(const bContext &C,
         rct.ymax + padding,
     };
 
-    UI_draw_roundbox_4fv(&rect, true, hiddenrad + padding, color);
+    /* Node Group indicator. */
+    if (draw_node_details(snode)) {
+      node_draw_node_group_indicator(snode, node, rect, BASIS_RAD + padding, color);
+    }
+
+    draw_roundbox_corner_set(ui::CNR_ALL);
+    ui::draw_roundbox_4fv(&rect, true, BASIS_RAD + padding, color);
   }
 
   /* Title. */
-  if (node.flag & SELECT) {
-    UI_GetThemeColor4fv(TH_SELECT, color);
+  if (node.is_selected()) {
+    ui::theme::get_color_4fv(TH_SELECT, color);
   }
   else {
-    UI_GetThemeColorBlendShade4fv(TH_SELECT, color_id, 0.4f, 10, color);
+    ui::theme::get_color_blend_shade_4fv(TH_SELECT, color_id, 0.4f, 10, color);
   }
+
+  const rctf header_rect = {
+      rct.xmin,
+      rct.xmax,
+      centy - NODE_DY * 0.5f,
+      centy + NODE_DY * 0.5f,
+  };
+
+  float iconofs = rct.xmax - 0.35f * U.widget_unit;
+  node_add_error_message_button(tree_draw_ctx, ntree, node, block, header_rect, iconofs);
 
   /* Collapse/expand icon. */
   {
-    const int but_size = U.widget_unit * 1.0f;
-    UI_block_emboss_set(&block, UI_EMBOSS_NONE);
+    const int but_size = 0.8f * U.widget_unit;
+    block_emboss_set(&block, ui::EmbossType::None);
 
-    uiBut *but = uiDefIconBut(&block,
-                              UI_BTYPE_BUT_TOGGLE,
-                              0,
-                              ICON_RIGHTARROW,
-                              rct.xmin + (NODE_MARGIN_X / 3),
-                              centy - but_size / 2,
-                              but_size,
-                              but_size,
-                              nullptr,
-                              0.0f,
-                              0.0f,
-                              "");
+    ui::Button *but = uiDefIconBut(&block,
+                                   ui::ButtonType::ButToggle,
+                                   ICON_RIGHTARROW,
+                                   rct.xmin + (NODE_MARGIN_X / 3) + 0.1f * U.widget_unit,
+                                   centy - but_size / 2,
+                                   but_size,
+                                   but_size,
+                                   nullptr,
+                                   0.0f,
+                                   0.0f,
+                                   "");
 
-    UI_but_func_set(but,
+    /* The operator already adds an undo step, so no need for the button to also add one. */
+    button_flag_disable(but, ui::BUT_UNDO);
+    button_func_set(but,
                     node_toggle_button_cb,
                     POINTER_FROM_INT(node.identifier),
-                    (void *)"NODE_OT_hide_toggle");
-    UI_block_emboss_set(&block, UI_EMBOSS);
+                    (void *)("NODE_OT_hide_toggle"));
+    block_emboss_set(&block, ui::EmbossType::Emboss);
   }
 
-  char showname[128];
-  bke::nodeLabel(&ntree, &node, showname, sizeof(showname));
+  const std::string showname = bke::node_label(ntree, node);
 
-  uiBut *but = uiDefBut(&block,
-                        UI_BTYPE_LABEL,
-                        0,
-                        showname,
-                        round_fl_to_int(rct.xmin + NODE_MARGIN_X),
-                        round_fl_to_int(centy - NODE_DY * 0.5f),
-                        short(BLI_rctf_size_x(&rct) - ((18.0f + 12.0f) * UI_SCALE_FAC)),
-                        short(NODE_DY),
-                        nullptr,
-                        0,
-                        0,
-                        "");
+  ui::Button *but = uiDefBut(&block,
+                             ui::ButtonType::Label,
+                             showname,
+                             round_fl_to_int(rct.xmin + NODE_MARGIN_X),
+                             round_fl_to_int(centy - NODE_DY * 0.5f),
+                             short(iconofs - rct.xmin - NODE_MARGIN_X),
+                             NODE_DY,
+                             nullptr,
+                             0,
+                             0,
+                             std::nullopt);
+  node_header_custom_tooltip(ntree, node, *but);
 
   /* Outline. */
   {
@@ -3461,60 +3372,39 @@ static void node_draw_hidden(const bContext &C,
     /* Color the outline according to active, selected, or undefined status. */
     float color_outline[4];
 
-    if (node.flag & SELECT) {
-      UI_GetThemeColor4fv((node.flag & NODE_ACTIVE) ? TH_ACTIVE : TH_SELECT, color_outline);
+    if (node.is_selected()) {
+      ui::theme::get_color_4fv((node.flag & NODE_ACTIVE) ? TH_ACTIVE : TH_SELECT, color_outline);
     }
-    else if (bke::node_type_is_undefined(&node)) {
-      UI_GetThemeColor4fv(TH_REDALERT, color_outline);
+    else if (node_undefined_or_unsupported(ntree, node)) {
+      ui::theme::get_color_4fv(TH_REDALERT, color_outline);
+      color_outline[3] = 1.0f;
+    }
+    else if (node.is_muted()) {
+      /* Muted nodes get a mix of the background with the node color. */
+      ui::theme::get_color_blend_shade_4fv(TH_BACK, color_id, .4f, 10, color_outline);
     }
     else {
-      UI_GetThemeColorBlendShade4fv(TH_BACK, TH_NODE, 0.4f, -20, color_outline);
+      ui::theme::get_color_4fv(TH_NODE_OUTLINE, color_outline);
     }
 
-    UI_draw_roundbox_corner_set(UI_CNR_ALL);
-    UI_draw_roundbox_4fv(&rect, false, hiddenrad + outline_width, color_outline);
+    draw_roundbox_corner_set(ui::CNR_ALL);
+    ui::draw_roundbox_4fv(&rect, false, BASIS_RAD + outline_width, color_outline);
   }
 
-  if (node.flag & NODE_MUTED) {
-    UI_but_flag_enable(but, UI_BUT_INACTIVE);
+  if (node.is_muted()) {
+    button_flag_enable(but, ui::BUT_INACTIVE);
   }
 
-  /* Scale widget thing. */
-  uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", GPU_COMP_F32, 2, GPU_FETCH_FLOAT);
-  GPU_blend(GPU_BLEND_ALPHA);
-  immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
+  node_draw_sockets(C, block, snode, ntree, node);
 
-  immUniformThemeColorShadeAlpha(TH_TEXT, -40, -180);
-  float dx = 0.5f * U.widget_unit;
-  const float dx2 = 0.15f * U.widget_unit * snode.runtime->aspect;
-  const float dy = 0.2f * U.widget_unit;
-
-  immBegin(GPU_PRIM_LINES, 4);
-  immVertex2f(pos, rct.xmax - dx, centy - dy);
-  immVertex2f(pos, rct.xmax - dx, centy + dy);
-
-  immVertex2f(pos, rct.xmax - dx - dx2, centy - dy);
-  immVertex2f(pos, rct.xmax - dx - dx2, centy + dy);
-  immEnd();
-
-  immUniformThemeColorShadeAlpha(TH_TEXT, 0, -180);
-  dx -= snode.runtime->aspect;
-
-  immBegin(GPU_PRIM_LINES, 4);
-  immVertex2f(pos, rct.xmax - dx, centy - dy);
-  immVertex2f(pos, rct.xmax - dx, centy + dy);
-
-  immVertex2f(pos, rct.xmax - dx - dx2, centy - dy);
-  immVertex2f(pos, rct.xmax - dx - dx2, centy + dy);
-  immEnd();
-
-  immUnbindProgram();
-  GPU_blend(GPU_BLEND_NONE);
-
-  node_draw_sockets(v2d, C, ntree, node, block, true, false);
-
-  UI_block_end(&C, &block);
-  UI_block_draw(&C, &block);
+  block_end_ex(&C,
+               tree_draw_ctx.bmain,
+               tree_draw_ctx.window,
+               tree_draw_ctx.scene,
+               tree_draw_ctx.region,
+               tree_draw_ctx.depsgraph,
+               &block);
+  block_draw(&C, &block);
 }
 
 int node_get_resize_cursor(NodeResizeDirection directions)
@@ -3534,7 +3424,7 @@ int node_get_resize_cursor(NodeResizeDirection directions)
 static const bNode *find_node_under_cursor(SpaceNode &snode, const float2 &cursor)
 {
   for (const bNode *node : tree_draw_order_calc_nodes_reversed(*snode.edittree)) {
-    if (BLI_rctf_isect_pt(&node->runtime->totr, cursor[0], cursor[1])) {
+    if (BLI_rctf_isect_pt(&node->runtime->draw_bounds, cursor[0], cursor[1])) {
       return node;
     }
   }
@@ -3591,27 +3481,94 @@ static void count_multi_input_socket_links(bNodeTree &ntree, SpaceNode &snode)
   }
 }
 
-static float frame_node_label_height(const NodeFrame &frame_data)
+struct FrameNodeLayout {
+  float margin = 0;
+  float margin_top = 0;
+  float label_height = 0;
+  float label_baseline = 0;
+  bool has_label = false;
+};
+
+static FrameNodeLayout frame_node_layout(const bNode &frame_node)
 {
-  return frame_data.label_size * UI_SCALE_FAC;
+  BLI_assert(frame_node.is_frame());
+
+  const NodeFrame *frame_data = static_cast<NodeFrame *>(frame_node.storage);
+
+  FrameNodeLayout frame_layout;
+
+  frame_layout.has_label = frame_node.label[0] != '\0';
+
+  /* This is not the actual height of the letters in the label, but an approximation that includes
+   * some of the white-space above and below the actual letters. */
+  frame_layout.label_height = frame_data->label_size * UI_SCALE_FAC;
+
+  /* The side and bottom margins are 50% bigger than the widget unit */
+  frame_layout.margin = 1.5f * U.widget_unit;
+
+  if (frame_layout.has_label) {
+    /* The label takes up 1.5 times the label height plus 0.2 times the margin.
+     * These coefficients are selected to provide good layout and spacing for the descenders. */
+    float room_for_label = 1.5f * frame_layout.label_height + 0.2f * frame_layout.margin;
+
+    /* Make top margin bigger, if needed for the label, but never smaller than the side margins. */
+    frame_layout.margin_top = std::max(frame_layout.margin, room_for_label);
+
+    /* This adjustment approximately centers the cap height in the margin.
+     * This is achieved by finding the y value that is the center of the top margin, then lowering
+     * that by 35% of the label height. Since font cap heights are typically about 70% of the total
+     * line height, moving the text by half that achieves rough centering. */
+    frame_layout.label_baseline = 0.5f * frame_layout.margin_top +
+                                  0.35f * frame_layout.label_height;
+  }
+  else {
+    /* If there is no label, the top margin is the same as the sides. */
+    frame_layout.margin_top = frame_layout.margin;
+    frame_layout.label_baseline = 0;
+  }
+
+  return frame_layout;
 }
 
-#define NODE_FRAME_MARGIN (1.5f * U.widget_unit)
-
-/* XXX Does a bounding box update by iterating over all children.
+/**
+ * Does a bounding box update by iterating over all children.
  * Not ideal to do this in every draw call, but doing as transform callback doesn't work,
- * since the child node totr rects are not updated properly at that point. */
-static void frame_node_prepare_for_draw(bNode &node, Span<bNode *> nodes)
+ * since the frame node automatic size depends on the size of each node which is only calculated
+ * while drawing.
+ */
+static rctf calc_node_frame_dimensions(const bContext &C,
+                                       TreeDrawContext &tree_draw_ctx,
+                                       const SpaceNode &snode,
+                                       bNode &node)
 {
-  NodeFrame *data = (NodeFrame *)node.storage;
+  if (!node.is_frame()) {
+    rctf node_bounds = node.runtime->draw_bounds;
 
-  const float margin = NODE_FRAME_MARGIN;
-  const float has_label = node.label[0] != '\0';
+    float zone_padding = 0;
+    float extra_row_padding = 0;
 
-  const float label_height = frame_node_label_height(*data);
-  /* Add an additional 25% to account for the glyphs descender.
-   * This works well in most cases. */
-  const float margin_top = 0.5f * margin + (has_label ? 1.25f * label_height : 0.5f * margin);
+    /* Pad if the node type is a zone input or output. */
+    if (bke::zone_type_by_node_type(node.type_legacy) != nullptr) {
+      zone_padding = NODE_ZONE_PADDING;
+    }
+
+    /* Compute the height of the info row for each node, which may vary per child node.
+     * This has to get the full extra_rows information (including all the text strings), even
+     * though all that's actually needed is the count of how many info_rows there are. */
+    if (snode.overlay.flag & SN_OVERLAY_SHOW_OVERLAYS) {
+      extra_row_padding = tree_draw_ctx.extra_info_rows_per_node[node.index()].size() *
+                          EXTRA_INFO_ROW_HEIGHT;
+    }
+
+    node_bounds.ymax += std::max(zone_padding, extra_row_padding);
+    node_bounds.ymin -= zone_padding;
+
+    return node_bounds;
+  }
+
+  NodeFrame *data = static_cast<NodeFrame *>(node.storage);
+
+  const FrameNodeLayout frame_layout = frame_node_layout(node);
 
   /* Initialize rect from current frame size. */
   rctf rect;
@@ -3622,17 +3579,14 @@ static void frame_node_prepare_for_draw(bNode &node, Span<bNode *> nodes)
   /* For shrinking bounding box, initialize the rect from first child node. */
   bool bbinit = (data->flag & NODE_FRAME_SHRINK);
   /* Fit bounding box to all children. */
-  for (const bNode *tnode : nodes) {
-    if (tnode->parent != &node) {
-      continue;
-    }
-
+  for (bNode *child : node.direct_children_in_frame()) {
     /* Add margin to node rect. */
-    rctf noderect = tnode->runtime->totr;
-    noderect.xmin -= margin;
-    noderect.xmax += margin;
-    noderect.ymin -= margin;
-    noderect.ymax += margin_top;
+    rctf noderect = calc_node_frame_dimensions(C, tree_draw_ctx, snode, *child);
+
+    noderect.xmin -= frame_layout.margin;
+    noderect.xmax += frame_layout.margin;
+    noderect.ymin -= frame_layout.margin;
+    noderect.ymax += frame_layout.margin_top;
 
     /* First child initializes frame. */
     if (bbinit) {
@@ -3646,37 +3600,142 @@ static void frame_node_prepare_for_draw(bNode &node, Span<bNode *> nodes)
   }
 
   /* Now adjust the frame size from view-space bounding box. */
-  const float2 offset = node_from_view(node, {rect.xmin, rect.ymax});
-  node.offsetx = offset.x;
-  node.offsety = offset.y;
-  const float2 max = node_from_view(node, {rect.xmax, rect.ymin});
-  node.width = max.x - node.offsetx;
-  node.height = -max.y + node.offsety;
+  const float2 min = node_from_view({rect.xmin, rect.ymin});
+  const float2 max = node_from_view({rect.xmax, rect.ymax});
+  node.location[0] = min.x;
+  node.location[1] = max.y;
+  node.width = max.x - min.x;
+  node.height = max.y - min.y;
 
-  node.runtime->totr = rect;
+  node.runtime->draw_bounds = rect;
+  return rect;
 }
 
 static void reroute_node_prepare_for_draw(bNode &node)
 {
-  const float2 loc = node_to_view(node, float2(0));
+  const float2 loc = node_to_view(node.location);
 
-  /* Reroute node has exactly one input and one output, both in the same place. */
+  /* When the node is collapsed, the input and output socket are both in the same place. */
   node.input_socket(0).runtime->location = loc;
   node.output_socket(0).runtime->location = loc;
 
-  const float size = 8.0f;
-  node.width = size * 2;
-  node.runtime->totr.xmin = loc.x - size;
-  node.runtime->totr.xmax = loc.x + size;
-  node.runtime->totr.ymax = loc.y + size;
-  node.runtime->totr.ymin = loc.y - size;
+  const float radius = NODE_SOCKSIZE;
+  node.width = radius * 2;
+  node.runtime->draw_bounds.xmin = loc.x - radius;
+  node.runtime->draw_bounds.xmax = loc.x + radius;
+  node.runtime->draw_bounds.ymax = loc.y + radius;
+  node.runtime->draw_bounds.ymin = loc.y - radius;
+}
+
+static void node_comment_edit_button_cb(bContext *C, void *node_argv, void * /*arg*/)
+{
+  SpaceNode &snode = *CTX_wm_space_node(C);
+  bNodeTree &node_tree = *snode.edittree;
+  bNode &node = *node_tree.node_by_id(POINTER_AS_INT(node_argv));
+
+  node_select_single(*C, node);
+
+  PointerRNA props_ptr = WM_operator_properties_create("NODE_OT_comment_edit");
+  RNA_boolean_set(&props_ptr, "use_active", true);
+  WM_operator_name_call(
+      C, "NODE_OT_comment_edit", wm::OpCallContext::InvokeDefault, &props_ptr, nullptr);
+  WM_operator_properties_free(&props_ptr);
+}
+
+static bool comment_node_is_edit(const SpaceNode &snode, const bNode &node)
+{
+  return snode.runtime->comment_identifier_to_edit == node.identifier;
+}
+
+static void comment_node_prepare_for_draw(const bContext &C,
+                                          bNodeTree &ntree,
+                                          bNode &node,
+                                          ui::Block &block)
+{
+  Main &bmain = *CTX_data_main(&C);
+  SpaceNode &snode = *CTX_wm_space_node(&C);
+  NodeComment &storage = *static_cast<NodeComment *>(node.storage);
+  const bool is_edit = comment_node_is_edit(snode, node);
+  const StringRef text = storage.text;
+
+  const float2 loc = node_to_view(node.location);
+  PointerRNA node_ptr = RNA_pointer_create_discrete(&ntree.id, RNA_Node, &node);
+
+  float bottom_y;
+  if (is_edit) {
+    const int but_h = ui::textbox_but_height(storage.textbox_state_node);
+    ui::Button *but = uiDefButTextBoxR(&block,
+                                       &node_ptr,
+                                       "text",
+                                       &storage.textbox_state_node,
+                                       loc.x,
+                                       loc.y - but_h,
+                                       int(node.width * UI_SCALE_FAC));
+    /* Same approach to detecting when a text property is not active anymore is used elsewhere
+     * (e.g. #outliner_buttons) */
+    if (!ui::button_active_only(&C, CTX_wm_region(&C), &block, but)) {
+      snode.runtime->comment_identifier_to_edit.reset();
+      WM_event_add_notifier(&C, NC_NODE | ND_DISPLAY, nullptr);
+    }
+    bottom_y = loc.y - but_h;
+  }
+  else {
+    /* Different paddings are used here to compensate for padding applied elsewhere. */
+    const int pad_left = 0.4 * UI_UNIT_X;
+    const int pad_right = 0.45 * UI_UNIT_X;
+    const int pad_top = 0.4 * UI_UNIT_Y;
+    const int pad_bottom = 0.4 * UI_UNIT_Y;
+
+    ui::Layout &layout = ui::block_layout(&block,
+                                          ui::LayoutDirection::Vertical,
+                                          ui::LayoutType::Panel,
+                                          loc.x + pad_left,
+                                          loc.y - pad_top,
+                                          node.width * UI_SCALE_FAC - pad_left - pad_right,
+                                          0,
+                                          0,
+                                          ui::style_get_dpi());
+    layout.label_markdown(text);
+    block_align_end(&block);
+    bottom_y = ui::block_layout_resolve(&block).y - pad_bottom;
+  }
+
+  const float icon_pad = 0.15f * U.widget_unit;
+  float height = std::max<float>(is_edit || !text.trim().is_empty() ? loc.y - bottom_y : 0,
+                                 NODE_HEADER_ICON_SIZE + 2 * icon_pad + 0.1 * U.widget_unit);
+
+  node.runtime->draw_bounds.xmin = loc.x;
+  node.runtime->draw_bounds.xmax = loc.x + node.width * UI_SCALE_FAC;
+  node.runtime->draw_bounds.ymin = loc.y - height;
+  node.runtime->draw_bounds.ymax = loc.y;
+
+  if (!is_edit && node.is_selected() && BKE_id_is_editable(&bmain, &ntree.id)) {
+    block_emboss_set(&block, ui::EmbossType::None);
+    const int but_x = node.runtime->draw_bounds.xmax - icon_pad - NODE_HEADER_ICON_SIZE;
+    const int but_y = node.runtime->draw_bounds.ymax - icon_pad - NODE_HEADER_ICON_SIZE;
+    ui::Button *but = uiDefIconBut(&block,
+                                   ui::ButtonType::But,
+                                   ICON_GREASEPENCIL,
+                                   but_x,
+                                   but_y,
+                                   NODE_HEADER_ICON_SIZE,
+                                   NODE_HEADER_ICON_SIZE,
+                                   nullptr,
+                                   0,
+                                   0,
+                                   "");
+    /* The operator already adds an undo step, so no need for the button to also add one. */
+    button_flag_disable(but, ui::BUT_UNDO);
+    button_func_set(but, node_comment_edit_button_cb, POINTER_FROM_INT(node.identifier), nullptr);
+    block_emboss_set(&block, ui::EmbossType::Emboss);
+  }
 }
 
 static void node_update_nodetree(const bContext &C,
                                  TreeDrawContext &tree_draw_ctx,
                                  bNodeTree &ntree,
                                  Span<bNode *> nodes,
-                                 Span<uiBlock *> blocks)
+                                 Span<ui::Block *> blocks)
 {
   /* Make sure socket "used" tags are correct, for displaying value buttons. */
   SpaceNode *snode = CTX_wm_space_node(&C);
@@ -3685,18 +3744,21 @@ static void node_update_nodetree(const bContext &C,
 
   for (const int i : nodes.index_range()) {
     bNode &node = *nodes[i];
-    uiBlock &block = *blocks[i];
+    ui::Block &block = *blocks[node.index()];
     if (node.is_frame()) {
-      /* Frame sizes are calculated after all other nodes have calculating their #totr. */
+      /* Frame sizes are calculated after all other nodes have calculating their #draw_bounds. */
       continue;
     }
 
     if (node.is_reroute()) {
       reroute_node_prepare_for_draw(node);
     }
+    else if (node.is_type("NodeComment"_ustr)) {
+      comment_node_prepare_for_draw(C, ntree, node, block);
+    }
     else {
-      if (node.flag & NODE_HIDDEN) {
-        node_update_hidden(node, block);
+      if (node.flag & NODE_COLLAPSED) {
+        node_update_collapsed(node, block);
       }
       else {
         node_update_basis(C, tree_draw_ctx, ntree, node, block);
@@ -3704,76 +3766,112 @@ static void node_update_nodetree(const bContext &C,
     }
   }
 
-  /* Now calculate the size of frame nodes, which can depend on the size of other nodes.
-   * Update nodes in reverse, so children sizes get updated before parents. */
-  for (int i = nodes.size() - 1; i >= 0; i--) {
-    if (nodes[i]->is_frame()) {
-      frame_node_prepare_for_draw(*nodes[i], nodes);
+  /* Now calculate the size of frame nodes, which can depend on the size of other nodes. */
+  for (bNode *frame : ntree.root_frames()) {
+    calc_node_frame_dimensions(C, tree_draw_ctx, *snode, *frame);
+  }
+}
+
+static void node_frame_get_color(const bNode &node, float r_color[4])
+{
+  if (node.flag & NODE_CUSTOM_COLOR) {
+    rgba_float_args_set(r_color, node.color[0], node.color[1], node.color[2], 1.0f);
+  }
+  else {
+    /* Checking for nested frames. */
+    int depth = 0;
+    for (const bNode *parent = node.parent; parent; parent = parent->parent) {
+      depth++;
+    }
+    if (depth % 2 == 0) {
+      ui::theme::get_color_4fv(TH_NODE_FRAME, r_color);
+    }
+    else {
+      ui::theme::get_color_shade_4fv(TH_NODE_FRAME, 20, r_color);
     }
   }
 }
 
-static void frame_node_draw_label(TreeDrawContext &tree_draw_ctx,
-                                  const bNodeTree &ntree,
-                                  const bNode &node,
-                                  const SpaceNode &snode)
+static void node_frame_get_label_color(const float bgcolor[4], uchar r_color[3])
 {
-  const float aspect = snode.runtime->aspect;
+  float text_color_rgb[3];
+  ui::theme::get_color_3fv(TH_TEXT, text_color_rgb);
+
+  float text_color_hsl[3];
+  rgb_to_hsl_v(text_color_rgb, text_color_hsl);
+
+  if (srgb_to_grayscale(bgcolor) > 0.5f) {
+    /* Light background -> dark text. */
+    text_color_hsl[2] = 0.05f;
+  }
+  else {
+    /* Dark background -> light text. */
+    text_color_hsl[2] = 0.95f;
+  }
+
+  hsl_to_rgb_v(text_color_hsl, text_color_rgb);
+  rgb_float_to_uchar(r_color, text_color_rgb);
+}
+
+static void frame_node_draw_label(const bNode &node, const SpaceNode &snode)
+{
   /* XXX font id is crap design */
-  const int fontid = UI_style_get()->widgetlabel.uifont_id;
-  const NodeFrame *data = (const NodeFrame *)node.storage;
-  const float font_size = data->label_size / aspect;
+  const int fontid = ui::style_get()->widget.uifont_id;
+  const NodeFrame *data = static_cast<const NodeFrame *>(node.storage);
 
-  char label[MAX_NAME];
-  bke::nodeLabel(&ntree, &node, label, sizeof(label));
-
+  /* Setting BLF_aspect() and then counter-scaling by aspect in BLF_size() has no effect on the
+   * rendered text size, because the two adjustments cancel each other out. But, using aspect
+   * renders the text at higher resolution, which sharpens the rasterization of the text. */
+  const float aspect = snode.runtime->aspect;
   BLF_enable(fontid, BLF_ASPECT);
   BLF_aspect(fontid, aspect, aspect, 1.0f);
-  BLF_size(fontid, font_size * UI_SCALE_FAC);
+  BLF_size(fontid, data->label_size * UI_SCALE_FAC / aspect);
 
-  /* Title color. */
-  int color_id = node_get_colorid(tree_draw_ctx, node);
-  uchar color[3];
-  UI_GetThemeColorBlendShade3ubv(TH_TEXT, color_id, 0.4f, 10, color);
-  BLF_color3ubv(fontid, color);
+  const FrameNodeLayout frame_layout = frame_node_layout(node);
 
-  const float margin = NODE_FRAME_MARGIN;
-  const float width = BLF_width(fontid, label, sizeof(label));
-  const int label_height = frame_node_label_height(*data);
+  /* Calculate frame background color to determine text contrast. */
+  float bgcolor[4];
+  node_frame_get_color(node, bgcolor);
 
-  const rctf &rct = node.runtime->totr;
-  const float label_x = BLI_rctf_cent_x(&rct) - (0.5f * width);
-  const float label_y = rct.ymax - label_height - (0.5f * margin);
+  /* The Text color changes according to background color. */
+  uchar text_color[3];
+  node_frame_get_label_color(bgcolor, text_color);
+  BLF_color3ubv(fontid, text_color);
+
+  const float label_width = BLF_width(fontid, node.label, strlen(node.label));
+
+  const rctf &rct = node.runtime->draw_bounds;
+  const float label_x = BLI_rctf_cent_x(&rct) - (0.5f * label_width);
+  const float label_y = rct.ymax - frame_layout.label_baseline;
 
   /* Label. */
-  const bool has_label = node.label[0] != '\0';
-  if (has_label) {
+  if (frame_layout.has_label) {
     BLF_position(fontid, label_x, label_y, 0);
-    BLF_draw(fontid, label, sizeof(label));
+    BLF_draw(fontid, node.label, strlen(node.label));
   }
 
   /* Draw text body. */
   if (node.id) {
-    const Text *text = (const Text *)node.id;
-    const int line_height_max = BLF_height_max(fontid);
-    const float line_spacing = (line_height_max * aspect);
-    const float line_width = (BLI_rctf_size_x(&rct) - 2 * margin) / aspect;
+    const Text *text = id_cast<const Text *>(node.id);
+    const float line_spacing = BLF_height_max(fontid) * aspect;
+    const float line_width = (BLI_rctf_size_x(&rct) - 2 * frame_layout.margin) / aspect;
 
-    const float x = rct.xmin + margin;
-    float y = rct.ymax - label_height - (has_label ? line_spacing + margin : 0);
+    const float x = rct.xmin + frame_layout.margin;
+    float y = rct.ymax - frame_layout.label_height -
+              (frame_layout.has_label ? line_spacing + frame_layout.margin : 0);
 
-    const int y_min = rct.ymin + margin;
+    const int y_min = rct.ymin + frame_layout.margin;
 
     BLF_enable(fontid, BLF_CLIPPING | BLF_WORD_WRAP);
-    BLF_clipping(fontid, rct.xmin, rct.ymin + margin, rct.xmax, rct.ymax);
+    BLF_clipping(fontid, rct.xmin, rct.ymin + frame_layout.margin, rct.xmax, rct.ymax);
 
     BLF_wordwrap(fontid, line_width);
 
-    LISTBASE_FOREACH (const TextLine *, line, &text->lines) {
-      if (line->line[0]) {
+    for (const TextLine &line : text->lines) {
+      if (line.line[0]) {
         BLF_position(fontid, x, y, 0);
         ResultBLF info;
-        BLF_draw(fontid, line->line, line->len, &info);
+        BLF_draw(fontid, line.line, line.len, &info);
         y -= line_spacing * info.lines;
       }
       else {
@@ -3790,90 +3888,372 @@ static void frame_node_draw_label(TreeDrawContext &tree_draw_ctx,
   BLF_disable(fontid, BLF_ASPECT);
 }
 
-static void frame_node_draw(const bContext &C,
-                            TreeDrawContext &tree_draw_ctx,
-                            const ARegion &region,
-                            const SpaceNode &snode,
-                            bNodeTree &ntree,
-                            bNode &node,
-                            uiBlock &block)
+static void frame_node_draw_background(const ARegion &region,
+                                       const SpaceNode &snode,
+                                       const bNode &node)
 {
   /* Skip if out of view. */
-  if (BLI_rctf_isect(&node.runtime->totr, &region.v2d.cur, nullptr) == false) {
-    UI_block_end(&C, &block);
+  if (BLI_rctf_isect(&node.runtime->draw_bounds, &region.v2d.cur, nullptr) == false) {
     return;
   }
 
+  /* Use opacity from theme, but color from the frame. */
+  float temp_theme_color[4];
+  ui::theme::get_color_4fv(TH_NODE_FRAME, temp_theme_color);
+  const float alpha = temp_theme_color[3];
+
   float color[4];
-  UI_GetThemeColor4fv(TH_NODE_FRAME, color);
-  const float alpha = color[3];
+  node_frame_get_color(node, color);
+  color[3] = alpha;
 
   node_draw_shadow(snode, node, BASIS_RAD, alpha);
 
-  if (node.flag & NODE_CUSTOM_COLOR) {
-    rgba_float_args_set(color, node.color[0], node.color[1], node.color[2], alpha);
-  }
-  else {
-    UI_GetThemeColor4fv(TH_NODE_FRAME, color);
-  }
-
-  const rctf &rct = node.runtime->totr;
-  UI_draw_roundbox_corner_set(UI_CNR_ALL);
-  UI_draw_roundbox_4fv(&rct, true, BASIS_RAD, color);
-
-  /* Outline active and selected emphasis. */
-  if (node.flag & SELECT) {
-    if (node.flag & NODE_ACTIVE) {
-      UI_GetThemeColorShadeAlpha4fv(TH_ACTIVE, 0, -40, color);
-    }
-    else {
-      UI_GetThemeColorShadeAlpha4fv(TH_SELECT, 0, -40, color);
-    }
-
-    UI_draw_roundbox_aa(&rct, false, BASIS_RAD, color);
-  }
-
-  /* Label and text. */
-  frame_node_draw_label(tree_draw_ctx, ntree, node, snode);
-
-  node_draw_extra_info_panel(C, tree_draw_ctx, snode, node, nullptr, block);
-
-  UI_block_end(&C, &block);
-  UI_block_draw(&C, &block);
+  const rctf &rct = node.runtime->draw_bounds;
+  draw_roundbox_corner_set(ui::CNR_ALL);
+  ui::draw_roundbox_4fv(&rct, true, BASIS_RAD, color);
 }
 
-static void reroute_node_draw(
-    const bContext &C, ARegion &region, bNodeTree &ntree, const bNode &node, uiBlock &block)
+static void frame_node_draw_outline(const ARegion &region,
+                                    const SpaceNode &snode,
+                                    const bNode &node)
 {
   /* Skip if out of view. */
-  const rctf &rct = node.runtime->totr;
-  if (rct.xmax < region.v2d.cur.xmin || rct.xmin > region.v2d.cur.xmax ||
-      rct.ymax < region.v2d.cur.ymin || node.runtime->totr.ymin > region.v2d.cur.ymax)
-  {
-    UI_block_end(&C, &block);
+  const rctf &rct = node.runtime->draw_bounds;
+  if (BLI_rctf_isect(&rct, &region.v2d.cur, nullptr) == false) {
     return;
   }
 
-  if (node.label[0] != '\0') {
-    /* Draw title (node label). */
-    char showname[128]; /* 128 used below */
-    STRNCPY(showname, node.label);
-    const short width = 512;
-    const int x = BLI_rctf_cent_x(&node.runtime->totr) - (width / 2);
-    const int y = node.runtime->totr.ymax;
+  ColorTheme4f outline_color;
+  bool draw_outline = false;
 
-    uiBut *label_but = uiDefBut(
-        &block, UI_BTYPE_LABEL, 0, showname, x, y, width, short(NODE_DY), nullptr, 0, 0, nullptr);
-
-    UI_but_drawflag_disable(label_but, UI_BUT_TEXT_LEFT);
+  if (snode.runtime->frame_identifier_to_highlight == node.identifier) {
+    draw_outline = true;
+    ui::theme::get_color_shade_alpha_4fv(TH_ACTIVE, 0, -100, outline_color);
+  }
+  else if (node.is_selected()) {
+    draw_outline = true;
+    if (node.flag & NODE_ACTIVE) {
+      ui::theme::get_color_shade_alpha_4fv(TH_ACTIVE, 0, -40, outline_color);
+    }
+    else {
+      ui::theme::get_color_shade_alpha_4fv(TH_SELECT, 0, -40, outline_color);
+    }
   }
 
-  /* Only draw input socket as they all are placed on the same position highlight
-   * if node itself is selected, since we don't display the node body separately. */
-  node_draw_sockets(region.v2d, C, ntree, node, block, false, node.flag & SELECT);
+  if (draw_outline) {
+    ui::draw_roundbox_aa(&rct, false, BASIS_RAD, outline_color);
+  }
+}
 
-  UI_block_end(&C, &block);
-  UI_block_draw(&C, &block);
+static void frame_node_draw_overlay(const bContext &C,
+                                    TreeDrawContext &tree_draw_ctx,
+                                    const ARegion &region,
+                                    const SpaceNode &snode,
+                                    const bNode &node,
+                                    ui::Block &block)
+{
+  /* Skip if out of view. */
+  if (BLI_rctf_isect(&node.runtime->draw_bounds, &region.v2d.cur, nullptr) == false) {
+    block_end_ex(&C,
+                 tree_draw_ctx.bmain,
+                 tree_draw_ctx.window,
+                 tree_draw_ctx.scene,
+                 tree_draw_ctx.region,
+                 tree_draw_ctx.depsgraph,
+                 &block);
+    return;
+  }
+
+  /* Label and text. */
+  frame_node_draw_label(node, snode);
+
+  node_draw_extra_info_panel(C, tree_draw_ctx, snode, node, nullptr, block);
+
+  block_end_ex(&C,
+               tree_draw_ctx.bmain,
+               tree_draw_ctx.window,
+               tree_draw_ctx.scene,
+               tree_draw_ctx.region,
+               tree_draw_ctx.depsgraph,
+               &block);
+  block_draw(&C, &block);
+}
+
+static Set<const bNodeSocket *> find_sockets_on_active_gizmo_paths(
+    const bContext &C, const SpaceNode &snode, bke::ComputeContextCache &compute_context_cache)
+{
+  const std::optional<ed::space_node::ObjectAndModifier> object_and_modifier =
+      ed::space_node::get_geometry_nodes_modifier_for_node_editor(snode);
+  if (!object_and_modifier) {
+    return {};
+  }
+  snode.edittree->ensure_topology_cache();
+
+  const ComputeContext *current_compute_context = ed::space_node::compute_context_for_edittree(
+      snode, compute_context_cache);
+  if (!current_compute_context) {
+    return {};
+  }
+
+  Set<const bNodeSocket *> sockets_on_gizmo_paths;
+
+  nodes::gizmos::foreach_active_gizmo(
+      C,
+      compute_context_cache,
+      [&](const Object &gizmo_object,
+          const NodesModifierData &gizmo_nmd,
+          const ComputeContext &gizmo_context,
+          const bNode &gizmo_node,
+          const bNodeSocket &gizmo_socket) {
+        if (&gizmo_object != object_and_modifier->object) {
+          return;
+        }
+        if (&gizmo_nmd != object_and_modifier->nmd) {
+          return;
+        }
+        nodes::gizmos::foreach_socket_on_gizmo_path(
+            gizmo_context,
+            gizmo_node,
+            gizmo_socket,
+            [&](const ComputeContext &compute_context,
+                const bNodeSocket &socket,
+                const nodes::inverse_eval::ElemVariant & /*elem*/) {
+              if (compute_context.hash() == current_compute_context->hash()) {
+                sockets_on_gizmo_paths.add(&socket);
+              }
+            });
+      });
+
+  return sockets_on_gizmo_paths;
+}
+
+/**
+ * Returns the reroute node linked to the input of the given reroute, if there is one.
+ */
+static const bNode *reroute_node_get_linked_reroute(const bNode &reroute)
+{
+  BLI_assert(reroute.is_reroute());
+
+  const bNodeSocket *input_socket = reroute.input_sockets().first();
+  if (input_socket->directly_linked_links().is_empty()) {
+    return nullptr;
+  }
+  const bNodeLink *input_link = input_socket->directly_linked_links().first();
+  const bNode *from_node = input_link->fromnode;
+  return from_node->is_reroute() ? from_node : nullptr;
+}
+
+/**
+ * The auto label overlay displays a label on reroute nodes based on the user-defined label of a
+ * linked reroute upstream.
+ */
+static StringRef reroute_node_get_auto_label(TreeDrawContext &tree_draw_ctx,
+                                             const bNode &src_reroute)
+{
+  BLI_assert(src_reroute.is_reroute());
+
+  if (src_reroute.label[0] != '\0') {
+    return src_reroute.label;
+  }
+
+  Map<const bNode *, StringRef> &reroute_auto_labels = tree_draw_ctx.reroute_auto_labels;
+
+  StringRef label;
+  Vector<const bNode *> reroute_path;
+
+  /* Traverse reroute path backwards until label, non-reroute node or link-cycle is found. */
+  for (const bNode *reroute = &src_reroute; reroute;
+       reroute = reroute_node_get_linked_reroute(*reroute))
+  {
+    reroute_path.append(reroute);
+    if (const StringRef *label_ptr = reroute_auto_labels.lookup_ptr(reroute)) {
+      label = *label_ptr;
+      break;
+    }
+    if (reroute->label[0] != '\0') {
+      label = reroute->label;
+      break;
+    }
+    /* This makes sure that the loop eventually ends even if there are link-cycles. */
+    reroute_auto_labels.add(reroute, "");
+  }
+
+  /* Remember the label for each node on the path to avoid recomputing it. */
+  for (const bNode *reroute : reroute_path) {
+    reroute_auto_labels.add_overwrite(reroute, label);
+  }
+
+  return label;
+}
+
+static void reroute_node_draw_body(const bContext &C,
+                                   const SpaceNode &snode,
+                                   const bNodeTree &ntree,
+                                   const bNode &node,
+                                   ui::Block &block,
+                                   const bool selected)
+{
+  BLI_assert(node.is_reroute());
+
+  bNodeSocket &sock = *node.inputs.first();
+
+  PointerRNA nodeptr = RNA_pointer_create_discrete(
+      const_cast<ID *>(&ntree.id), RNA_Node, const_cast<bNode *>(&node));
+
+  ColorTheme4f socket_color;
+  ColorTheme4f outline_color;
+
+  node_socket_color_get(C, ntree, nodeptr, sock, socket_color);
+  node_socket_outline_color_get(selected, sock.type, outline_color);
+
+  node_draw_nodesocket(&node.runtime->draw_bounds,
+                       socket_color,
+                       outline_color,
+                       NODE_SOCKET_OUTLINE,
+                       sock.display_shape,
+                       snode.runtime->aspect);
+
+  const float2 location = float2(BLI_rctf_cent_x(&node.runtime->draw_bounds),
+                                 BLI_rctf_cent_y(&node.runtime->draw_bounds));
+  const float2 size = float2(BLI_rctf_size_x(&node.runtime->draw_bounds),
+                             BLI_rctf_size_y(&node.runtime->draw_bounds));
+  node_socket_tooltip_set(block, sock.index_in_tree(), location, size);
+}
+
+static void reroute_node_draw_label(TreeDrawContext &tree_draw_ctx,
+                                    const SpaceNode &snode,
+                                    const bNode &node,
+                                    ui::Block &block)
+{
+  const bool has_label = node.label[0] != '\0';
+  const bool use_auto_label = !has_label && (snode.overlay.flag & SN_OVERLAY_SHOW_OVERLAYS) &&
+                              (snode.overlay.flag & SN_OVERLAY_SHOW_REROUTE_AUTO_LABELS);
+
+  if (!has_label && !use_auto_label) {
+    return;
+  }
+
+  /* Don't show the automatic label, when being zoomed out. */
+  if (!has_label && !draw_node_details(snode)) {
+    return;
+  }
+
+  const StringRef text = has_label ? node.label : reroute_node_get_auto_label(tree_draw_ctx, node);
+  if (text.is_empty()) {
+    return;
+  }
+
+  const short width = 512;
+  const int x = BLI_rctf_cent_x(&node.runtime->draw_bounds) - (width / 2);
+  const int y = node.runtime->draw_bounds.ymax - 4 * UI_SCALE_FAC;
+
+  ui::Button *label_but = uiDefBut(
+      &block, ui::ButtonType::Label, text, x, y, width, NODE_DY, nullptr, 0, 0, std::nullopt);
+
+  button_drawflag_disable(label_but, ui::BUT_TEXT_LEFT);
+
+  if (use_auto_label && !node.is_selected()) {
+    button_flag_enable(label_but, ui::BUT_INACTIVE);
+  }
+}
+
+static void reroute_node_draw(const bContext &C,
+                              TreeDrawContext &tree_draw_ctx,
+                              ARegion &region,
+                              const SpaceNode &snode,
+                              bNodeTree &ntree,
+                              const bNode &node,
+                              ui::Block &block)
+{
+  const rctf &rct = node.runtime->draw_bounds;
+  const View2D &v2d = region.v2d;
+
+  /* Skip if out of view. */
+  if (rct.xmax < v2d.cur.xmin || rct.xmin > v2d.cur.xmax || rct.ymax < v2d.cur.ymin ||
+      node.runtime->draw_bounds.ymin > v2d.cur.ymax)
+  {
+    block_end_ex(&C,
+                 tree_draw_ctx.bmain,
+                 tree_draw_ctx.window,
+                 tree_draw_ctx.scene,
+                 tree_draw_ctx.region,
+                 tree_draw_ctx.depsgraph,
+                 &block);
+    return;
+  }
+
+  if (draw_node_details(snode)) {
+    reroute_node_draw_label(tree_draw_ctx, snode, node, block);
+  }
+
+  /* Only draw the input socket, since all sockets are at the same location. */
+  const bool selected = node.is_selected();
+  reroute_node_draw_body(C, snode, ntree, node, block, selected);
+
+  block_end_ex(&C,
+               tree_draw_ctx.bmain,
+               tree_draw_ctx.window,
+               tree_draw_ctx.scene,
+               tree_draw_ctx.region,
+               tree_draw_ctx.depsgraph,
+               &block);
+  block_draw(&C, &block);
+}
+
+static void node_draw_comment(const bContext &C,
+                              TreeDrawContext &tree_draw_ctx,
+                              ARegion &region,
+                              bNode &node,
+                              ui::Block &block)
+{
+  const SpaceNode &snode = *CTX_wm_space_node(&C);
+  const rctf &rct = node.runtime->draw_bounds;
+  const View2D &v2d = region.v2d;
+
+  /* Skip if out of view. */
+  if (rct.xmax < v2d.cur.xmin || rct.xmin > v2d.cur.xmax || rct.ymax < v2d.cur.ymin ||
+      node.runtime->draw_bounds.ymin > v2d.cur.ymax)
+  {
+    block_end_ex(&C,
+                 tree_draw_ctx.bmain,
+                 tree_draw_ctx.window,
+                 tree_draw_ctx.scene,
+                 tree_draw_ctx.region,
+                 tree_draw_ctx.depsgraph,
+                 &block);
+    return;
+  }
+
+  node_draw_shadow(snode, node, BASIS_RAD, 1.0f);
+
+  const bool is_edit = comment_node_is_edit(snode, node);
+
+  if (!is_edit) {
+    ColorTheme4f color;
+    node_frame_get_color(node, color);
+    ui::draw_roundbox_corner_set(ui::CNR_ALL);
+    ui::draw_roundbox_4fv(&rct, true, BASIS_RAD, color);
+  }
+
+  block_end_ex(&C,
+               tree_draw_ctx.bmain,
+               tree_draw_ctx.window,
+               tree_draw_ctx.scene,
+               tree_draw_ctx.region,
+               tree_draw_ctx.depsgraph,
+               &block);
+  block_draw(&C, &block);
+
+  if (node.flag & SELECT && !is_edit) {
+    ColorTheme4f outline_color;
+    if (node.flag & NODE_ACTIVE) {
+      ui::theme::get_color_shade_alpha_4fv(TH_ACTIVE, 0, -40, outline_color);
+    }
+    else {
+      ui::theme::get_color_shade_alpha_4fv(TH_SELECT, 0, -40, outline_color);
+    }
+    ui::draw_roundbox_4fv(&rct, false, BASIS_RAD, outline_color);
+  }
 }
 
 static void node_draw(const bContext &C,
@@ -3882,22 +4262,25 @@ static void node_draw(const bContext &C,
                       const SpaceNode &snode,
                       bNodeTree &ntree,
                       bNode &node,
-                      uiBlock &block,
-                      bNodeInstanceKey key)
+                      ui::Block &block)
 {
   if (node.is_frame()) {
-    frame_node_draw(C, tree_draw_ctx, region, snode, ntree, node, block);
+    /* Should have been drawn before already. */
+    BLI_assert_unreachable();
+  }
+  else if (node.is_type("NodeComment"_ustr)) {
+    node_draw_comment(C, tree_draw_ctx, region, node, block);
   }
   else if (node.is_reroute()) {
-    reroute_node_draw(C, region, ntree, node, block);
+    reroute_node_draw(C, tree_draw_ctx, region, snode, ntree, node, block);
   }
   else {
     const View2D &v2d = region.v2d;
-    if (node.flag & NODE_HIDDEN) {
-      node_draw_hidden(C, tree_draw_ctx, v2d, snode, ntree, node, block);
+    if (node.flag & NODE_COLLAPSED) {
+      node_draw_collapsed(C, tree_draw_ctx, v2d, snode, ntree, node, block);
     }
     else {
-      node_draw_basis(C, tree_draw_ctx, v2d, snode, ntree, node, block, key);
+      node_draw_basis(C, tree_draw_ctx, v2d, snode, ntree, node, block);
     }
   }
 }
@@ -3912,11 +4295,11 @@ static void add_rect_corner_positions(Vector<float2> &positions, const rctf &rec
 
 static void find_bounds_by_zone_recursive(const SpaceNode &snode,
                                           const bNodeTreeZone &zone,
-                                          const Span<std::unique_ptr<bNodeTreeZone>> all_zones,
+                                          const Span<const bNodeTreeZone *> all_zones,
                                           MutableSpan<Vector<float2>> r_bounds_by_zone)
 {
-  const float node_padding = UI_UNIT_X;
-  const float zone_padding = 0.3f * UI_UNIT_X;
+  const float node_padding = NODE_ZONE_PADDING;
+  const float zone_padding = ZONE_ZONE_PADDING;
 
   Vector<float2> &bounds = r_bounds_by_zone[zone.index];
   if (!bounds.is_empty()) {
@@ -3933,23 +4316,28 @@ static void find_bounds_by_zone_recursive(const SpaceNode &snode,
       add_rect_corner_positions(possible_bounds, rect);
     }
   }
-  for (const bNode *child_node : zone.child_nodes) {
-    rctf rect = child_node->runtime->totr;
+  for (const int child_node_id : zone.child_node_ids) {
+    const bNode *child_node = snode.edittree->node_by_id(child_node_id);
+    if (!child_node) {
+      /* Can happen when drawing zone errors. */
+      continue;
+    }
+    rctf rect = child_node->runtime->draw_bounds;
     BLI_rctf_pad(&rect, node_padding, node_padding);
     add_rect_corner_positions(possible_bounds, rect);
   }
-  if (zone.input_node) {
-    const rctf &totr = zone.input_node->runtime->totr;
-    rctf rect = totr;
+  if (const bNode *input_node = zone.input_node()) {
+    const rctf &draw_bounds = input_node->runtime->draw_bounds;
+    rctf rect = draw_bounds;
     BLI_rctf_pad(&rect, node_padding, node_padding);
-    rect.xmin = math::interpolate(totr.xmin, totr.xmax, 0.25f);
+    rect.xmin = math::interpolate(draw_bounds.xmin, draw_bounds.xmax, 0.25f);
     add_rect_corner_positions(possible_bounds, rect);
   }
-  if (zone.output_node) {
-    const rctf &totr = zone.output_node->runtime->totr;
-    rctf rect = totr;
+  if (const bNode *output_node = zone.output_node()) {
+    const rctf &draw_bounds = output_node->runtime->draw_bounds;
+    rctf rect = draw_bounds;
     BLI_rctf_pad(&rect, node_padding, node_padding);
-    rect.xmax = math::interpolate(totr.xmin, totr.xmax, 0.75f);
+    rect.xmax = math::interpolate(draw_bounds.xmin, draw_bounds.xmax, 0.75f);
     add_rect_corner_positions(possible_bounds, rect);
   }
 
@@ -3958,7 +4346,9 @@ static void find_bounds_by_zone_recursive(const SpaceNode &snode,
       if (link.fromnode == nullptr) {
         continue;
       }
-      if (zone.contains_node_recursively(*link.fromnode) && zone.output_node != link.fromnode) {
+      if (zone.contains_node_recursively(*link.fromnode) &&
+          zone.output_node_id != link.fromnode->identifier)
+      {
         const float2 pos = node_link_bezier_points_dragged(snode, link)[3];
         rctf rect;
         BLI_rctf_init_pt_radius(&rect, pos, node_padding);
@@ -3968,10 +4358,7 @@ static void find_bounds_by_zone_recursive(const SpaceNode &snode,
   }
 
   Vector<int> convex_indices(possible_bounds.size());
-  const int convex_positions_num = BLI_convexhull_2d(
-      reinterpret_cast<float(*)[2]>(possible_bounds.data()),
-      possible_bounds.size(),
-      convex_indices.data());
+  const int convex_positions_num = BLI_convexhull_2d(possible_bounds, convex_indices.data());
   convex_indices.resize(convex_positions_num);
 
   for (const int i : convex_indices) {
@@ -3979,32 +4366,36 @@ static void find_bounds_by_zone_recursive(const SpaceNode &snode,
   }
 }
 
-static void node_draw_zones(TreeDrawContext & /*tree_draw_ctx*/,
-                            const ARegion &region,
-                            const SpaceNode &snode,
-                            const bNodeTree &ntree)
+static void node_draw_zones_and_frames(const ARegion &region,
+                                       const SpaceNode &snode,
+                                       const bNodeTree &ntree)
 {
   const bNodeTreeZones *zones = ntree.zones();
-  if (zones == nullptr) {
-    return;
+  if (!zones) {
+    /* Try use backup zones. */
+    zones = ntree.runtime->last_valid_zones.get();
   }
+  const int zones_num = zones ? zones->zones.size() : 0;
 
-  Array<Vector<float2>> bounds_by_zone(zones->zones.size());
-  Array<bke::CurvesGeometry> fillet_curve_by_zone(zones->zones.size());
+  Array<Vector<float2>> bounds_by_zone(zones_num);
+  Array<std::optional<bke::CurvesGeometry>> fillet_curve_by_zone(zones_num);
   /* Bounding box area of zones is used to determine draw order. */
-  Array<float> bounding_box_area_by_zone(zones->zones.size());
+  Array<float> bounding_box_width_by_zone(zones_num);
 
-  for (const int zone_i : zones->zones.index_range()) {
+  for (const int zone_i : IndexRange(zones_num)) {
     const bNodeTreeZone &zone = *zones->zones[zone_i];
 
     find_bounds_by_zone_recursive(snode, zone, zones->zones, bounds_by_zone);
     const Span<float2> boundary_positions = bounds_by_zone[zone_i];
     const int boundary_positions_num = boundary_positions.size();
+    if (boundary_positions_num < 3) {
+      /* Can happen when drawing zone errors. */
+      continue;
+    }
 
     const Bounds<float2> bounding_box = *bounds::min_max(boundary_positions);
-    const float bounding_box_area = (bounding_box.max.x - bounding_box.min.x) *
-                                    (bounding_box.max.y - bounding_box.min.y);
-    bounding_box_area_by_zone[zone_i] = bounding_box_area;
+    const float bounding_box_width = bounding_box.max.x - bounding_box.min.x;
+    bounding_box_width_by_zone[zone_i] = bounding_box_width;
 
     bke::CurvesGeometry boundary_curve(boundary_positions_num, 1);
     boundary_curve.cyclic_for_write().first() = true;
@@ -4018,77 +4409,306 @@ static void node_draw_zones(TreeDrawContext & /*tree_draw_ctx*/,
     fillet_curve_by_zone[zone_i] = geometry::fillet_curves_poly(
         boundary_curve,
         IndexRange(1),
-        VArray<float>::ForSingle(BASIS_RAD, boundary_positions_num),
-        VArray<int>::ForSingle(5, boundary_positions_num),
+        VArray<float>::from_single(BASIS_RAD, boundary_positions_num),
+        VArray<int>::from_single(5, boundary_positions_num),
         true,
         {});
   }
 
   const View2D &v2d = region.v2d;
   float scale;
-  UI_view2d_scale_get(&v2d, &scale, nullptr);
+  ui::view2d_scale_get(&v2d, &scale, nullptr);
   float line_width = 1.0f * scale;
   float viewport[4] = {};
   GPU_viewport_size_get_f(viewport);
 
   const auto get_theme_id = [&](const int zone_i) {
-    const bNode *node = zones->zones[zone_i]->output_node;
-    return bke::zone_type_by_node_type(node->type)->theme_id;
+    const bNode *node = zones->zones[zone_i]->output_node();
+    if (!node) {
+      return TH_REDALERT;
+    }
+    return ThemeColorID(bke::zone_type_by_node_type(node->type_legacy)->theme_id);
   };
 
   const uint pos = GPU_vertformat_attr_add(
-      immVertexFormat(), "pos", GPU_COMP_F32, 3, GPU_FETCH_FLOAT);
+      immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
-  Vector<int> zone_draw_order;
-  for (const int zone_i : zones->zones.index_range()) {
-    zone_draw_order.append(zone_i);
+  using ZoneOrNode = std::variant<const bNodeTreeZone *, const bNode *>;
+  Vector<ZoneOrNode> draw_order;
+  for (const int zone_i : IndexRange(zones_num)) {
+    draw_order.append(zones->zones[zone_i]);
   }
-  std::sort(zone_draw_order.begin(), zone_draw_order.end(), [&](const int a, const int b) {
+  for (const bNode *node : ntree.all_nodes()) {
+    if (node->is_frame()) {
+      draw_order.append(node);
+    }
+  }
+  auto get_zone_or_node_width = [&](const ZoneOrNode &zone_or_node) {
+    if (const bNodeTreeZone *const *zone_p = std::get_if<const bNodeTreeZone *>(&zone_or_node)) {
+      const bNodeTreeZone &zone = **zone_p;
+      return bounding_box_width_by_zone[zone.index];
+    }
+    if (const bNode *const *node_p = std::get_if<const bNode *>(&zone_or_node)) {
+      const bNode &node = **node_p;
+      return BLI_rctf_size_x(&node.runtime->draw_bounds);
+    }
+    BLI_assert_unreachable();
+    return 0.0f;
+  };
+  std::ranges::sort(draw_order, [&](const ZoneOrNode &a, const ZoneOrNode &b) {
     /* Draw zones with smaller bounding box on top to make them visible. */
-    return bounding_box_area_by_zone[a] > bounding_box_area_by_zone[b];
+    return get_zone_or_node_width(a) > get_zone_or_node_width(b);
   });
 
-  /* Draw all the contour lines after to prevent them from getting hidden by overlapping zones.
-   */
-  for (const int zone_i : zone_draw_order) {
-    float zone_color[4];
-    UI_GetThemeColor4fv(get_theme_id(zone_i), zone_color);
-    if (zone_color[3] == 0.0f) {
-      break;
-    }
-    const Span<float3> fillet_boundary_positions = fillet_curve_by_zone[zone_i].positions();
-    /* Draw the background. */
-    immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
-    immUniformThemeColorBlend(TH_BACK, get_theme_id(zone_i), zone_color[3]);
+  for (const ZoneOrNode &zone_or_node : draw_order) {
+    if (const bNodeTreeZone *const *zone_p = std::get_if<const bNodeTreeZone *>(&zone_or_node)) {
+      const bNodeTreeZone &zone = **zone_p;
+      const int zone_i = zone.index;
+      float zone_color[4];
+      ui::theme::get_color_4fv(get_theme_id(zone_i), zone_color);
+      if (zone_color[3] == 0.0f) {
+        continue;
+      }
+      if (!fillet_curve_by_zone[zone_i].has_value()) {
+        /* Can happen when drawing zone errors. */
+        continue;
+      }
+      const Span<float3> fillet_boundary_positions = fillet_curve_by_zone[zone_i]->positions();
+      /* Draw the background. */
+      immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
+      immUniformThemeColorBlend(TH_BACK, get_theme_id(zone_i), zone_color[3]);
 
-    immBegin(GPU_PRIM_TRI_FAN, fillet_boundary_positions.size() + 1);
-    for (const float3 &p : fillet_boundary_positions) {
-      immVertex3fv(pos, p);
-    }
-    immVertex3fv(pos, fillet_boundary_positions[0]);
-    immEnd();
+      immBegin(GPU_PRIM_TRI_FAN, fillet_boundary_positions.size() + 1);
+      for (const float3 &p : fillet_boundary_positions) {
+        immVertex3fv(pos, p);
+      }
+      immVertex3fv(pos, fillet_boundary_positions[0]);
+      immEnd();
 
-    immUnbindProgram();
+      immUnbindProgram();
+    }
+    if (const bNode *const *node_p = std::get_if<const bNode *>(&zone_or_node)) {
+      const bNode &node = **node_p;
+      frame_node_draw_background(region, snode, node);
+    }
   }
 
-  for (const int zone_i : zone_draw_order) {
-    const Span<float3> fillet_boundary_positions = fillet_curve_by_zone[zone_i].positions();
-    /* Draw the contour lines. */
-    immBindBuiltinProgram(GPU_SHADER_3D_POLYLINE_UNIFORM_COLOR);
+  GPU_blend(GPU_BLEND_ALPHA);
 
-    immUniform2fv("viewportSize", &viewport[2]);
-    immUniform1f("lineWidth", line_width * U.pixelsize);
+  /* Draw all the contour lines after to prevent them from getting hidden by overlapping zones. */
+  for (const ZoneOrNode &zone_or_node : draw_order) {
+    if (const bNodeTreeZone *const *zone_p = std::get_if<const bNodeTreeZone *>(&zone_or_node)) {
+      const bNodeTreeZone &zone = **zone_p;
+      const int zone_i = zone.index;
+      if (!fillet_curve_by_zone[zone_i].has_value()) {
+        /* Can happen when drawing zone errors. */
+        continue;
+      }
+      const Span<float3> fillet_boundary_positions = fillet_curve_by_zone[zone_i]->positions();
+      /* Draw the contour lines. */
+      immBindBuiltinProgram(GPU_SHADER_3D_POLYLINE_UNIFORM_COLOR);
 
-    immUniformThemeColorAlpha(get_theme_id(zone_i), 1.0f);
-    immBegin(GPU_PRIM_LINE_STRIP, fillet_boundary_positions.size() + 1);
-    for (const float3 &p : fillet_boundary_positions) {
-      immVertex3fv(pos, p);
+      immUniform2fv("viewportSize", &viewport[2]);
+      immUniform1f("lineWidth", line_width * U.pixelsize);
+
+      const ThemeColorID theme_id = ntree.runtime->invalid_zone_output_node_ids.contains(
+                                        *zone.output_node_id) ?
+                                        TH_REDALERT :
+                                        get_theme_id(zone_i);
+
+      immUniformThemeColorAlpha(theme_id, 1.0f);
+      immBegin(GPU_PRIM_LINE_STRIP, fillet_boundary_positions.size() + 1);
+      for (const float3 &p : fillet_boundary_positions) {
+        immVertex3fv(pos, p);
+      }
+      immVertex3fv(pos, fillet_boundary_positions[0]);
+      immEnd();
+
+      immUnbindProgram();
     }
-    immVertex3fv(pos, fillet_boundary_positions[0]);
-    immEnd();
-
-    immUnbindProgram();
+    if (const bNode *const *node_p = std::get_if<const bNode *>(&zone_or_node)) {
+      const bNode &node = **node_p;
+      frame_node_draw_outline(region, snode, node);
+    }
   }
+
+  GPU_blend(GPU_BLEND_NONE);
+}
+
+static void draw_frame_overlays(const bContext &C,
+                                TreeDrawContext &tree_draw_ctx,
+                                const ARegion &region,
+                                const SpaceNode &snode,
+                                const bNodeTree &ntree,
+                                Span<ui::Block *> blocks)
+{
+  for (const bNode *node : ntree.nodes_by_type("NodeFrame"_ustr)) {
+    frame_node_draw_overlay(C, tree_draw_ctx, region, snode, *node, *blocks[node->index()]);
+  }
+}
+
+/**
+ * Tries to find a position on the link where we can draw link information like an error icon. If
+ * the link center is not visible, it finds the closest point to the link center that's still
+ * visible with some padding if possible. If none such point is found, nullopt is returned.
+ */
+static std::optional<float2> find_visible_center_of_link(const View2D &v2d,
+                                                         const bNodeLink &link,
+                                                         const float radius,
+                                                         const float region_padding)
+{
+  /* Compute center of the link because that's used as "ideal" position. */
+  const float2 start = socket_link_connection_location(*link.fromnode, *link.fromsock, link);
+  const float2 end = socket_link_connection_location(*link.tonode, *link.tosock, link);
+  const float2 center = math::midpoint(start, end);
+
+  /* The rectangle that we would like to stay within if possible. */
+  rctf inner_rect = v2d.cur;
+  BLI_rctf_pad(&inner_rect, -(region_padding + radius), -(region_padding + radius));
+
+  if (BLI_rctf_isect_pt_v(&inner_rect, center)) {
+    /* The center is visible. */
+    return center;
+  }
+
+  /* The rectangle containing all points which are valid result positions. */
+  rctf outer_rect = v2d.cur;
+  BLI_rctf_pad(&outer_rect, radius, radius);
+
+  /* Get the straight individual link segments. */
+  std::array<float2, NODE_LINK_RESOL + 1> link_points;
+  node_link_bezier_points_evaluated(link, link_points);
+
+  const float required_socket_distance = UI_UNIT_X;
+  /* Define a cost function that returns a value that is larger the worse the given position is.
+   * The point on the link with the lowest cost will be picked. */
+  const auto cost_function = [&](const float2 &p) -> float {
+    const float distance_to_inner_rect = std::max(BLI_rctf_length_x(&inner_rect, p.x),
+                                                  BLI_rctf_length_y(&inner_rect, p.y));
+    const float distance_to_center = math::distance(p, center);
+
+    /* Set a high cost when the point is close to a socket. The distance to the center still has to
+     * be taken account though. Otherwise there is bad behavior when both sockets are close to the
+     * point. */
+    const float distance_to_socket = std::min(math::distance(p, start), math::distance(p, end));
+    if (distance_to_socket < required_socket_distance) {
+      return 1e5f + distance_to_center;
+    }
+    return
+        /* The larger the distance to the link center, the higher the cost.
+         * The importance of this distance decreases the further the center is away. */
+        std::sqrt(distance_to_center)
+        /* The larger the distance to the inner rectangle, the higher the cost. Apply an additional
+         * factor because it's more important that the position stays visible than that it is at
+         * the center. */
+        + 10.0f * distance_to_inner_rect;
+  };
+
+  /* Iterate over visible points on the link, compute the cost of each and pick the best one. A
+   * more direct algorithm to find a good position would be nice. However, that seems to be
+   * surprisingly tricky to achieve without resulting in very "jumpy" positions, especially when
+   * the link is colinear to the region border. */
+  float best_cost;
+  std::optional<float2> best_position;
+  for (const int i : IndexRange(link_points.size() - 1)) {
+    float2 p0 = link_points[i];
+    float2 p1 = link_points[i + 1];
+    if (!BLI_rctf_clamp_segment(&outer_rect, p0, p1)) {
+      continue;
+    }
+    const float length = math::distance(p0, p1);
+    const float point_distance = 1.0f;
+    /* Might be possible to do a smarter scan of the cost function using some sort of binary sort,
+     * but it's not entirely straight forward because the cost function is not monotonic. */
+    const int points_to_check = std::max(2, 1 + int(length / point_distance));
+    for (const int j : IndexRange(points_to_check)) {
+      const float t = float(j) / (points_to_check - 1);
+      const float2 p = math::interpolate(p0, p1, t);
+      const float cost = cost_function(p);
+      if (!best_position.has_value() || cost < best_cost) {
+        best_cost = cost;
+        best_position = p;
+      }
+    }
+  }
+  return best_position;
+}
+
+static void draw_link_errors(const bContext &C,
+                             SpaceNode &snode,
+                             const bNodeLink &link,
+                             const Span<bke::NodeLinkError> errors,
+                             ui::Block &invalid_links_block)
+{
+  const ARegion &region = *CTX_wm_region(&C);
+  if (errors.is_empty()) {
+    return;
+  }
+  if (!link.fromsock || !link.tosock || !link.fromnode || !link.tonode) {
+    /* Likely because the link is being dragged. */
+    return;
+  }
+
+  /* Generate full tooltip from potentially multiple errors. */
+  std::string error_tooltip;
+  if (errors.size() == 1) {
+    error_tooltip = errors[0].tooltip;
+  }
+  else {
+    for (const bke::NodeLinkError &error : errors) {
+      error_tooltip += fmt::format("\u2022 {}\n", error.tooltip);
+    }
+  }
+
+  const float bg_radius = UI_UNIT_X * 0.5f;
+  const float bg_corner_radius = UI_UNIT_X * 0.2f;
+  const float icon_size = UI_UNIT_X;
+  const float region_padding = UI_UNIT_X * 0.5f;
+
+  /* Compute error icon location. */
+  std::optional<float2> draw_position_opt = find_visible_center_of_link(
+      region.v2d, link, bg_radius, region_padding);
+  if (!draw_position_opt.has_value()) {
+    return;
+  }
+  const int2 draw_position = int2(draw_position_opt.value());
+
+  /* Draw a background for the error icon. */
+  rctf bg_rect;
+  BLI_rctf_init_pt_radius(&bg_rect, float2(draw_position), bg_radius);
+  ColorTheme4f bg_color, alert_color;
+  ui::theme::get_color_4fv(TH_REDALERT, bg_color);
+  ui::theme::get_color_4fv(TH_REDALERT, alert_color);
+  alert_color.a = std::min(alert_color.a + 0.4f, 0.8f);
+  ui::theme::get_color_blend_3f(TH_REDALERT, TH_NODE, 1.0f - alert_color.a, bg_color);
+  bg_color.a = 1.0f;
+  draw_roundbox_corner_set(ui::CNR_ALL);
+  ui::draw_dropshadow(&bg_rect, bg_corner_radius, UI_UNIT_X * 0.2f, snode.runtime->aspect, 0.5f);
+  ui::draw_roundbox_4fv(&bg_rect, true, bg_corner_radius, bg_color);
+
+  /* Draw the icon itself with a tooltip. */
+  block_emboss_set(&invalid_links_block, ui::EmbossType::None);
+  ui::Button *but = uiDefIconBut(&invalid_links_block,
+                                 ui::ButtonType::But,
+                                 ICON_STATUS_WARNING_FILLED,
+                                 draw_position.x - icon_size / 2,
+                                 draw_position.y - icon_size / 2,
+                                 icon_size,
+                                 icon_size,
+                                 nullptr,
+                                 0,
+                                 0,
+                                 std::nullopt);
+  button_func_quick_tooltip_set(
+      but, [tooltip = std::move(error_tooltip)](const ui::Button * /*but*/) { return tooltip; });
+}
+
+static ui::Block &invalid_links_uiblock_init(const bContext &C)
+{
+  Scene *scene = CTX_data_scene(&C);
+  wmWindow *window = CTX_wm_window(&C);
+  ARegion *region = CTX_wm_region(&C);
+  return *block_begin(&C, scene, window, region, "invalid_links", ui::EmbossType::None);
 }
 
 #define USE_DRAW_TOT_UPDATE
@@ -4099,27 +4719,18 @@ static void node_draw_nodetree(const bContext &C,
                                SpaceNode &snode,
                                bNodeTree &ntree,
                                Span<bNode *> nodes,
-                               Span<uiBlock *> blocks,
-                               bNodeInstanceKey parent_key)
+                               Span<ui::Block *> blocks)
 {
 #ifdef USE_DRAW_TOT_UPDATE
   BLI_rctf_init_minmax(&region.v2d.tot);
 #endif
 
-  /* Draw background nodes, last nodes in front. */
   for (const int i : nodes.index_range()) {
 #ifdef USE_DRAW_TOT_UPDATE
     /* Unrelated to background nodes, update the v2d->tot,
      * can be anywhere before we draw the scroll bars. */
-    BLI_rctf_union(&region.v2d.tot, &nodes[i]->runtime->totr);
+    BLI_rctf_union(&region.v2d.tot, &nodes[i]->runtime->draw_bounds);
 #endif
-
-    if (!(nodes[i]->flag & NODE_BACKGROUND)) {
-      continue;
-    }
-
-    const bNodeInstanceKey key = BKE_node_instance_key(parent_key, &ntree, nodes[i]);
-    node_draw(C, tree_draw_ctx, region, snode, ntree, *nodes[i], *blocks[i], key);
   }
 
   /* Node lines. */
@@ -4127,30 +4738,45 @@ static void node_draw_nodetree(const bContext &C,
   nodelink_batch_start(snode);
 
   for (const bNodeLink *link : ntree.all_links()) {
-    if (!nodeLinkIsHidden(link) && !bke::nodeLinkIsSelected(link)) {
+    if (!bke::node_link_is_hidden(*link) && !bke::node_link_is_selected(*link)) {
       node_draw_link(C, region.v2d, snode, *link, false);
     }
   }
 
   /* Draw selected node links after the unselected ones, so they are shown on top. */
   for (const bNodeLink *link : ntree.all_links()) {
-    if (!nodeLinkIsHidden(link) && bke::nodeLinkIsSelected(link)) {
+    if (!bke::node_link_is_hidden(*link) && bke::node_link_is_selected(*link)) {
       node_draw_link(C, region.v2d, snode, *link, true);
     }
   }
 
   nodelink_batch_end(snode);
+
   GPU_blend(GPU_BLEND_NONE);
+
+  draw_frame_overlays(C, tree_draw_ctx, region, snode, ntree, blocks);
 
   /* Draw foreground nodes, last nodes in front. */
   for (const int i : nodes.index_range()) {
-    if (nodes[i]->flag & NODE_BACKGROUND) {
+    bNode &node = *nodes[i];
+    if (node.is_frame()) {
+      /* Those nodes are drawn before already. */
       continue;
     }
 
-    const bNodeInstanceKey key = BKE_node_instance_key(parent_key, &ntree, nodes[i]);
-    node_draw(C, tree_draw_ctx, region, snode, ntree, *nodes[i], *blocks[i], key);
+    node_draw(C, tree_draw_ctx, region, snode, ntree, node, *blocks[node.index()]);
   }
+
+  ui::Block &invalid_links_block = invalid_links_uiblock_init(C);
+  for (auto &&item : ntree.runtime->link_errors.items()) {
+    if (const bNodeLink *link = item.key.try_find(ntree)) {
+      if (!bke::node_link_is_hidden(*link)) {
+        draw_link_errors(C, snode, *link, item.value, invalid_links_block);
+      }
+    }
+  }
+  block_end(&C, &invalid_links_block);
+  block_draw(&C, &invalid_links_block);
 }
 
 /* Draw the breadcrumb on the top of the editor. */
@@ -4161,140 +4787,138 @@ static void draw_tree_path(const bContext &C, ARegion &region)
 
   const rcti *rect = ED_region_visible_rect(&region);
 
-  const uiStyle *style = UI_style_get_dpi();
+  const uiStyle *style = ui::style_get_dpi();
   const float padding_x = 16 * UI_SCALE_FAC;
   const int x = rect->xmin + padding_x;
   const int y = region.winy - UI_UNIT_Y * 0.6f;
   const int width = BLI_rcti_size_x(rect) - 2 * padding_x;
 
-  uiBlock *block = UI_block_begin(&C, &region, __func__, UI_EMBOSS_NONE);
-  uiLayout *layout = UI_block_layout(
-      block, UI_LAYOUT_VERTICAL, UI_LAYOUT_PANEL, x, y, width, 1, 0, style);
+  ui::Block *block = block_begin(&C, &region, __func__, ui::EmbossType::None);
+  ui::Layout &layout = ui::block_layout(
+      block, ui::LayoutDirection::Vertical, ui::LayoutType::Panel, x, y, width, 1, 0, style);
 
   const Vector<ui::ContextPathItem> context_path = ed::space_node::context_path_for_space_node(C);
-  ui::template_breadcrumbs(*layout, context_path);
+  ui::template_breadcrumbs(layout, context_path);
 
-  UI_block_layout_resolve(block, nullptr, nullptr);
-  UI_block_end(&C, block);
-  UI_block_draw(&C, block);
+  ui::block_layout_resolve(block);
+  block_end(&C, block);
+  block_draw(&C, block);
 
   GPU_matrix_pop_projection();
 }
 
-static void snode_setup_v2d(SpaceNode &snode, ARegion &region, const float2 &center)
+static void snode_setup_v2d(SpaceNode &snode,
+                            ARegion &region,
+                            const float2 &center,
+                            const float size_x)
 {
   View2D &v2d = region.v2d;
+  BLI_assert(!BLI_rctf_is_empty(&v2d.cur));
+  const float aspect = BLI_rctf_size_x(&v2d.cur) / BLI_rctf_size_y(&v2d.cur);
+  BLI_rctf_resize(&v2d.cur, size_x, size_x / aspect);
 
   /* Shift view to node tree center. */
-  UI_view2d_center_set(&v2d, center[0], center[1]);
-  UI_view2d_view_ortho(&v2d);
+  ui::view2d_center_set(&v2d, center[0], center[1]);
+  ui::view2d_view_ortho(&v2d);
 
   snode.runtime->aspect = BLI_rctf_size_x(&v2d.cur) / float(region.winx);
 }
 
-/* Similar to is_compositor_enabled() in `draw_manager.cc` but checks all 3D views. */
-static bool realtime_compositor_is_in_use(const bContext &context)
+static Map<const bNode *, const bNode *> find_menu_switch_sources_for_index_switch_nodes(
+    const SpaceNode &snode,
+    const bNodeTree &ntree,
+    bke::ComputeContextCache &compute_context_cache)
 {
-  const Scene *scene = CTX_data_scene(&context);
-  if (!scene->use_nodes) {
-    return false;
-  }
-
-  if (!scene->nodetree) {
-    return false;
-  }
-
-  if (U.experimental.use_full_frame_compositor &&
-      scene->nodetree->execution_mode == NTREE_EXECUTION_MODE_GPU)
-  {
-    return true;
-  }
-
-  wmWindowManager *wm = CTX_wm_manager(&context);
-  LISTBASE_FOREACH (const wmWindow *, win, &wm->windows) {
-    const bScreen *screen = WM_window_get_active_screen(win);
-    LISTBASE_FOREACH (const ScrArea *, area, &screen->areabase) {
-      const SpaceLink &space = *static_cast<const SpaceLink *>(area->spacedata.first);
-      if (space.spacetype == SPACE_VIEW3D) {
-        const View3D &view_3d = reinterpret_cast<const View3D &>(space);
-
-        if (view_3d.shading.use_compositor == V3D_SHADING_USE_COMPOSITOR_DISABLED) {
-          continue;
-        }
-
-        if (!(view_3d.shading.type >= OB_MATERIAL)) {
-          continue;
-        }
-
-        return true;
-      }
+  Map<const bNode *, const bNode *> result;
+  for (const bNode *index_switch_node : ntree.nodes_by_type("GeometryNodeIndexSwitch"_ustr)) {
+    const bNodeSocket &index_socket = index_switch_node->input_socket(0);
+    const ComputeContext *compute_context = ed::space_node::compute_context_for_edittree_socket(
+        snode, compute_context_cache, index_socket);
+    if (!compute_context) {
+      continue;
     }
+    const std::optional<nodes::NodeInContext> menu_switch = nodes::find_origin_index_menu_switch(
+        {compute_context, &index_socket}, compute_context_cache);
+    if (!menu_switch) {
+      continue;
+    }
+    result.add(index_switch_node, menu_switch->node);
   }
-
-  return false;
+  return result;
 }
 
-static void draw_nodetree(const bContext &C,
-                          ARegion &region,
-                          bNodeTree &ntree,
-                          bNodeInstanceKey parent_key)
+static void draw_nodetree(const bContext &C, ARegion &region, bNodeTree &ntree)
 {
   SpaceNode *snode = CTX_wm_space_node(&C);
   ntree.ensure_topology_cache();
 
   Array<bNode *> nodes = tree_draw_order_calc_nodes(ntree);
 
-  Array<uiBlock *> blocks = node_uiblocks_init(C, nodes);
+  Array<ui::Block *> blocks = node_uiblocks_init(C, nodes);
+
+  bke::ComputeContextCache compute_context_cache;
 
   TreeDrawContext tree_draw_ctx;
+  tree_draw_ctx.bmain = CTX_data_main(&C);
+  tree_draw_ctx.window = CTX_wm_window(&C);
+  tree_draw_ctx.scene = CTX_data_scene(&C);
+  tree_draw_ctx.region = CTX_wm_region(&C);
+  tree_draw_ctx.depsgraph = CTX_data_depsgraph_pointer(&C);
+  tree_draw_ctx.extra_info_rows_per_node.reinitialize(nodes.size());
+  tree_draw_ctx.menu_switch_source_by_index_switch =
+      find_menu_switch_sources_for_index_switch_nodes(*snode, ntree, compute_context_cache);
+
+  if (ELEM(ntree.type, NTREE_GEOMETRY, NTREE_COMPOSIT)) {
+    tree_draw_ctx.tree_logs = nodes::eval_log::NodesEvalLog::get_contextual_tree_logs(C);
+    tree_draw_ctx.tree_logs.foreach_tree_log([&](nodes::eval_log::NodeTreeLog &log) {
+      log.ensure_node_warnings(*tree_draw_ctx.bmain);
+      log.ensure_execution_times();
+      log.ensure_node_image_previews();
+    });
+  }
+
+  BLI_SCOPED_DEFER([&]() { ntree.runtime->sockets_on_active_gizmo_paths.clear(); });
   if (ntree.type == NTREE_GEOMETRY) {
-    tree_draw_ctx.geo_log_by_zone = geo_log::GeoModifierLog::get_tree_log_by_zone_for_node_editor(
-        *snode);
-    for (geo_log::GeoTreeLog *log : tree_draw_ctx.geo_log_by_zone.values()) {
-      log->ensure_node_warnings();
-      log->ensure_node_run_time();
-    }
     const WorkSpace *workspace = CTX_wm_workspace(&C);
     tree_draw_ctx.active_geometry_nodes_viewer = viewer_path::find_geometry_nodes_viewer(
         workspace->viewer_path, *snode);
+
+    /* This set of socket is used when drawing links to determine which links should use the
+     * special gizmo drawing. */
+    ntree.runtime->sockets_on_active_gizmo_paths = find_sockets_on_active_gizmo_paths(
+        C, *snode, compute_context_cache);
   }
-  else if (ntree.type == NTREE_COMPOSIT) {
-    const Scene *scene = CTX_data_scene(&C);
-    tree_draw_ctx.used_by_realtime_compositor = realtime_compositor_is_in_use(C);
-    tree_draw_ctx.compositor_per_node_execution_time =
-        &scene->runtime->compositor.per_node_execution_time;
+  else if (ntree.type == NTREE_SHADER) {
+    if (USER_EXPERIMENTAL_TEST(&U, use_shader_node_previews) &&
+        BKE_scene_uses_shader_previews(CTX_data_scene(&C)) &&
+        snode->overlay.flag & SN_OVERLAY_SHOW_OVERLAYS &&
+        snode->overlay.flag & SN_OVERLAY_SHOW_PREVIEWS)
+    {
+      tree_draw_ctx.nested_group_infos = get_nested_previews(C, *snode);
+    }
+    {
+      std::lock_guard lock(ntree.runtime->shader_node_errors_mutex);
+      /* Make a local copy to avoid mutex access for each node. Typically, there are only very few
+       * error message. */
+      tree_draw_ctx.shader_node_errors = ntree.runtime->shader_node_errors;
+    }
   }
-  else if (ntree.type == NTREE_SHADER && U.experimental.use_shader_node_previews &&
-           BKE_scene_uses_shader_previews(CTX_data_scene(&C)) &&
-           snode->overlay.flag & SN_OVERLAY_SHOW_OVERLAYS &&
-           snode->overlay.flag & SN_OVERLAY_SHOW_PREVIEWS)
-  {
-    tree_draw_ctx.nested_group_infos = get_nested_previews(C, *snode);
+
+  for (const int i : nodes.index_range()) {
+    const bNode &node = *nodes[i];
+    tree_draw_ctx.extra_info_rows_per_node[node.index()] = node_get_extra_info(
+        C, tree_draw_ctx, *snode, node);
   }
 
   node_update_nodetree(C, tree_draw_ctx, ntree, nodes, blocks);
-  node_draw_zones(tree_draw_ctx, region, *snode, ntree);
-  node_draw_nodetree(C, tree_draw_ctx, region, *snode, ntree, nodes, blocks, parent_key);
+  node_draw_zones_and_frames(region, *snode, ntree);
+  node_draw_nodetree(C, tree_draw_ctx, region, *snode, ntree, nodes, blocks);
 }
 
-/**
- * Make the background slightly brighter to indicate that users are inside a node-group.
- */
-static void draw_background_color(const SpaceNode &snode)
+static void draw_background_color()
 {
-  const int max_tree_length = 3;
-  const float bright_factor = 0.25f;
-
-  /* We ignore the first element of the path since it is the top-most tree and it doesn't need to
-   * be brighter. We also set a cap to how many levels we want to set apart, to avoid the
-   * background from getting too bright. */
-  const int clamped_tree_path_length = BLI_listbase_count_at_most(&snode.treepath,
-                                                                  max_tree_length);
-  const int depth = max_ii(0, clamped_tree_path_length - 1);
-
   float color[3];
-  UI_GetThemeColor3fv(TH_BACK, color);
-  mul_v3_fl(color, 1.0f + bright_factor * depth);
+  ui::theme::get_color_3fv(TH_BACK, color);
   GPU_clear_color(color[0], color[1], color[2], 1.0);
 }
 
@@ -4303,25 +4927,26 @@ void node_draw_space(const bContext &C, ARegion &region)
   wmWindow *win = CTX_wm_window(&C);
   SpaceNode &snode = *CTX_wm_space_node(&C);
   View2D &v2d = region.v2d;
+  Scene &scene = *CTX_data_scene(&C);
+  Main &bmain = *CTX_data_main(&C);
 
   /* Setup off-screen buffers. */
   GPUViewport *viewport = WM_draw_region_get_viewport(&region);
 
-  GPUFrameBuffer *framebuffer_overlay = GPU_viewport_framebuffer_overlay_get(viewport);
+  gpu::FrameBuffer *framebuffer_overlay = GPU_viewport_framebuffer_overlay_get(viewport);
   GPU_framebuffer_bind_no_srgb(framebuffer_overlay);
 
-  UI_view2d_view_ortho(&v2d);
-  draw_background_color(snode);
+  ui::view2d_view_ortho(&v2d);
+  draw_background_color();
   GPU_depth_test(GPU_DEPTH_NONE);
-  GPU_scissor_test(true);
 
   /* XXX `snode->runtime->cursor` set in coordinate-space for placing new nodes,
    * used for drawing noodles too. */
-  UI_view2d_region_to_view(&region.v2d,
-                           win->eventstate->xy[0] - region.winrct.xmin,
-                           win->eventstate->xy[1] - region.winrct.ymin,
-                           &snode.runtime->cursor[0],
-                           &snode.runtime->cursor[1]);
+  ui::view2d_region_to_view(&region.v2d,
+                            win->runtime->eventstate->xy[0] - region.winrct.xmin,
+                            win->runtime->eventstate->xy[1] - region.winrct.ymin,
+                            &snode.runtime->cursor[0],
+                            &snode.runtime->cursor[1]);
   snode.runtime->cursor[0] /= UI_SCALE_FAC;
   snode.runtime->cursor[1] /= UI_SCALE_FAC;
 
@@ -4333,38 +4958,65 @@ void node_draw_space(const bContext &C, ARegion &region)
   /* Nodes. */
   snode_set_context(C);
 
-  const int grid_levels = UI_GetThemeValueType(TH_NODE_GRID_LEVELS, SPACE_NODE);
-  UI_view2d_dot_grid_draw(&v2d, TH_GRID, NODE_GRID_STEP_SIZE, grid_levels);
+  const int grid_levels = ui::theme::get_value_type(TH_NODE_GRID_LEVELS, SPACE_NODE);
+  ui::view2d_dot_grid_draw(&v2d, TH_GRID, NODE_GRID_STEP_SIZE, grid_levels);
 
   /* Draw parent node trees. */
-  if (snode.treepath.last) {
-    bNodeTreePath *path = (bNodeTreePath *)snode.treepath.last;
+  if (snode.treepath.last()) {
+    bNodeTreePath *path = snode.treepath.last();
 
     /* Update tree path name (drawn in the bottom left). */
     ID *name_id = (path->nodetree && path->nodetree != snode.nodetree) ? &path->nodetree->id :
                                                                          snode.id;
 
     if (name_id && UNLIKELY(!STREQ(path->display_name, name_id->name + 2))) {
-      STRNCPY(path->display_name, name_id->name + 2);
+      STRNCPY_UTF8(path->display_name, name_id->name + 2);
     }
 
     /* Current View2D center, will be set temporarily for parent node trees. */
     float2 center;
-    UI_view2d_center_get(&v2d, &center.x, &center.y);
+    ui::view2d_center_get(&v2d, &center.x, &center.y);
+    const float size_x = BLI_rctf_size_x(&v2d.cur);
 
     /* Store new view center in path and current edit tree. */
     copy_v2_v2(path->view_center, center);
+    path->view_width = size_x;
     if (snode.edittree) {
       copy_v2_v2(snode.edittree->view_center, center);
+      snode.edittree->view_width = size_x;
     }
 
     /* Top-level edit tree. */
     bNodeTree *ntree = path->nodetree;
     if (ntree) {
-      snode_setup_v2d(snode, region, center);
+      snode_setup_v2d(snode, region, center, size_x);
 
       /* Backdrop. */
       draw_nodespace_back_pix(C, region, snode, path->parent_key);
+
+      {
+        GPU_matrix_push_projection();
+        wmOrtho2_region_pixelspace(&region);
+
+        const bool show_render_region = ED_node_is_compositor(&snode) &&
+                                        snode.overlay.flag & SN_OVERLAY_SHOW_OVERLAYS &&
+                                        snode.overlay.flag & SN_OVERLAY_SHOW_RENDER_REGION &&
+                                        snode.flag & SNODE_BACKDRAW;
+        if (show_render_region) {
+          int render_size_x, render_size_y;
+          BKE_render_resolution(&scene.r, true, &render_size_x, &render_size_y);
+          rcti render_region;
+          BLI_rcti_init(&render_region, 0, render_size_x, 0, render_size_y);
+
+          ED_region_render_region_draw(region.winx / 2 + snode.xof,
+                                       region.winy / 2 + snode.yof,
+                                       &render_region,
+                                       snode.zoom,
+                                       snode.zoom,
+                                       snode.overlay.passepartout_alpha);
+        }
+        GPU_matrix_pop_projection();
+      }
 
       {
         float original_proj[4][4];
@@ -4375,13 +5027,13 @@ void node_draw_space(const bContext &C, ARegion &region)
 
         wmOrtho2_pixelspace(region.winx, region.winy);
 
-        WM_gizmomap_draw(region.gizmo_map, &C, WM_GIZMOMAP_DRAWSTEP_2D);
+        WM_gizmomap_draw(region.runtime->gizmo_map, &C, WM_GIZMOMAP_DRAWSTEP_2D);
 
         GPU_matrix_pop();
         GPU_matrix_projection_set(original_proj);
       }
 
-      draw_nodetree(C, region, *ntree, path->parent_key);
+      draw_nodetree(C, region, *ntree);
     }
 
     /* Temporary links. */
@@ -4403,28 +5055,82 @@ void node_draw_space(const bContext &C, ARegion &region)
   else {
 
     /* Backdrop. */
-    draw_nodespace_back_pix(C, region, snode, NODE_INSTANCE_KEY_NONE);
+    draw_nodespace_back_pix(C, region, snode, bke::NODE_INSTANCE_KEY_NONE);
   }
 
   ED_region_draw_cb_draw(&C, &region, REGION_DRAW_POST_VIEW);
 
   /* Reset view matrix. */
-  UI_view2d_view_restore(&C);
+  ui::view2d_view_restore(&C);
 
+  int text_info_y_offset = 0;
   if (snode.overlay.flag & SN_OVERLAY_SHOW_OVERLAYS) {
-    if (snode.flag & SNODE_SHOW_GPENCIL && snode.treepath.last) {
+    if (snode.flag & SNODE_SHOW_GPENCIL && snode.treepath.last()) {
       /* Draw grease-pencil (screen strokes, and also paint-buffer). */
       ED_annotation_draw_view2d(&C, false);
     }
 
     /* Draw context path. */
-    if (snode.overlay.flag & SN_OVERLAY_SHOW_PATH && snode.edittree) {
+    if (snode.overlay.flag & SN_OVERLAY_SHOW_PATH) {
+      text_info_y_offset += UI_UNIT_Y;
       draw_tree_path(C, region);
     }
   }
 
+  const bool show_text_info = ED_node_is_compositor(&snode) &&
+                              (snode.overlay.flag & SN_OVERLAY_SHOW_OVERLAYS &&
+                               snode.overlay.flag & SN_OVERLAY_SHOW_TEXT_INFO &&
+                               snode.flag & SNODE_BACKDRAW);
+
+  if (show_text_info) {
+    int render_size_x, render_size_y;
+    BKE_render_resolution(&scene.r, true, &render_size_x, &render_size_y);
+
+    /* Use same padding as path tree. */
+    const rcti *rect = ED_region_visible_rect(&region);
+    int xoffset = rect->xmin + 16 * UI_SCALE_FAC;
+    int yoffset = rect->ymax - (0.4f * UI_UNIT_Y) - text_info_y_offset;
+
+    int viewer_size_x = 0;
+    int viewer_size_y = 0;
+    void *lock;
+
+    Image *ima = BKE_image_ensure_viewer(&bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
+    ImBuf *ibuf = BKE_image_acquire_ibuf(ima, nullptr, &lock);
+    if (ibuf) {
+      viewer_size_x = ibuf->x;
+      viewer_size_y = ibuf->y;
+    }
+    BKE_image_release_ibuf(ima, ibuf, lock);
+
+    ED_region_overlay_info_text_draw(
+        render_size_x, render_size_y, viewer_size_x, viewer_size_y, xoffset, yoffset);
+  }
+
   /* Scrollers. */
-  UI_view2d_scrollers_draw(&v2d, nullptr);
+
+  /* Hide the right scrollbar while a right-aligned region
+   * is open. Otherwise we can have two scroll bars. #141225 */
+  ScrArea *area = CTX_wm_area(&C);
+  bool sidebar = false;
+  for (ARegion &region : area->regionbase) {
+    if (region.alignment == RGN_ALIGN_RIGHT && region.overlap && !(region.flag & RGN_FLAG_HIDDEN))
+    {
+      sidebar = true;
+      break;
+    }
+  }
+
+  if (sidebar) {
+    v2d.scroll &= ~V2D_SCROLL_RIGHT;
+  }
+  else {
+    v2d.scroll |= V2D_SCROLL_RIGHT;
+  }
+
+  ui::view2d_scrollers_draw(&v2d, nullptr);
 }
 
-}  // namespace blender::ed::space_node
+}  // namespace ed::space_node
+
+}  // namespace blender

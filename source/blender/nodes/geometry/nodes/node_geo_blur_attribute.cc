@@ -8,19 +8,17 @@
 #include "BLI_index_range.hh"
 #include "BLI_span.hh"
 #include "BLI_task.hh"
-#include "BLI_vector.hh"
 #include "BLI_virtual_array.hh"
 
 #include "BKE_attribute_math.hh"
 #include "BKE_curves.hh"
 #include "BKE_geometry_fields.hh"
-#include "BKE_grease_pencil.hh"
 #include "BKE_mesh.hh"
 #include "BKE_mesh_mapping.hh"
 
 #include "NOD_rna_define.hh"
 
-#include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
 #include "RNA_enum_types.hh"
@@ -33,33 +31,38 @@ namespace blender::nodes::node_geo_blur_attribute_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
+  b.use_custom_socket_order();
+  b.allow_any_socket_order();
+  b.add_default_layout();
   const bNode *node = b.node_or_null();
 
   if (node != nullptr) {
     const eCustomDataType data_type = eCustomDataType(node->custom1);
-    b.add_input(data_type, "Value").supports_field().hide_value().is_default_link_socket();
+    b.add_input(data_type, "Value"_ustr)
+        .structure_type(StructureType::Field)
+        .hide_value()
+        .is_default_link_socket();
+    b.add_output(data_type, "Value"_ustr)
+        .structure_type(StructureType::Field)
+        .propagate_references()
+        .align_with_previous();
   }
-  b.add_input<decl::Int>("Iterations")
+  b.add_input<decl::Int>("Iterations"_ustr)
       .default_value(1)
       .min(0)
       .description("How many times to blur the values for all elements");
-  b.add_input<decl::Float>("Weight")
+  b.add_input<decl::Float>("Weight"_ustr)
       .default_value(1.0f)
       .subtype(PROP_FACTOR)
       .min(0.0f)
       .max(1.0f)
-      .supports_field()
+      .structure_type(StructureType::Field)
       .description("Relative mix weight of neighboring elements");
-
-  if (node != nullptr) {
-    const eCustomDataType data_type = eCustomDataType(node->custom1);
-    b.add_output(data_type, "Value").field_source_reference_all().dependent_field();
-  }
 }
 
-static void node_layout(uiLayout *layout, bContext * /*C*/, PointerRNA *ptr)
+static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  uiItemR(layout, ptr, "data_type", UI_ITEM_NONE, "", ICON_NONE);
+  layout.prop(ptr, "data_type", UI_ITEM_NONE, "", ICON_NONE);
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
@@ -69,14 +72,14 @@ static void node_init(bNodeTree * /*tree*/, bNode *node)
 
 static void node_gather_link_searches(GatherLinkSearchOpParams &params)
 {
-  const bNodeType &node_type = params.node_type();
+  const bke::bNodeType &node_type = params.node_type();
   const NodeDeclaration &declaration = *node_type.static_declaration;
 
   /* Weight and Iterations inputs don't change based on the data type. */
   search_link_ops_for_declarations(params, declaration.inputs);
 
   const std::optional<eCustomDataType> new_node_type = bke::socket_type_to_custom_data_type(
-      eNodeSocketDatatype(params.other_socket().type));
+      params.other_socket().type);
   if (!new_node_type.has_value()) {
     return;
   }
@@ -85,8 +88,7 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
     return;
   }
   if (fixed_data_type == CD_PROP_QUATERNION) {
-    /* Don't implement quaternion blurring for now. */
-    return;
+    fixed_data_type = CD_PROP_FLOAT3;
   }
   if (fixed_data_type == CD_PROP_FLOAT4X4) {
     /* Don't implement matrix blurring for now. */
@@ -99,7 +101,7 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
   params.add_item(IFACE_("Value"), [node_type, fixed_data_type](LinkSearchOpParams &params) {
     bNode &node = params.add_node(node_type);
     node.custom1 = fixed_data_type;
-    params.update_and_connect_available_socket(node, "Value");
+    params.update_and_connect_available_socket(node, "Value"_ustr);
   });
 }
 
@@ -202,6 +204,49 @@ static void build_face_to_face_by_edge_map(const OffsetIndices<int> faces,
   });
 }
 
+static void build_corner_to_corner_by_vert_map(const GroupedSpan<int> vert_to_corner_map,
+                                               const OffsetIndices<int> faces,
+                                               const Span<int> corner_verts,
+                                               const int corners_num,
+                                               Array<int> &r_offsets,
+                                               Array<int> &r_indices)
+{
+  r_offsets = Array<int>(corners_num + 1, 0);
+  threading::parallel_for(faces.index_range(), 4096, [&](const IndexRange range) {
+    for (const int face : range) {
+      for (const int corner : faces[face]) {
+        const int vert = corner_verts[corner];
+        constexpr int self_corner = -1;
+        constexpr int prev_and_next_corners = 2;
+        r_offsets[corner] += vert_to_corner_map.offsets[vert].size() + self_corner +
+                             prev_and_next_corners;
+      }
+    }
+  });
+  const OffsetIndices<int> offsets = offset_indices::accumulate_counts_to_offsets(r_offsets);
+  r_indices.reinitialize(offsets.total_size());
+
+  threading::parallel_for(faces.index_range(), 4096, [&](IndexRange range) {
+    for (const int face : range) {
+      for (const int corner : faces[face]) {
+        const int vert = corner_verts[corner];
+        const int prev_corner = bke::mesh::face_corner_prev(faces[face], corner);
+        const int next_corner = bke::mesh::face_corner_next(faces[face], corner);
+
+        MutableSpan<int> neighbors = r_indices.as_mutable_span().slice(offsets[corner]);
+
+        MutableSpan<int> vert_neighbors = neighbors.drop_back(1);
+        vert_neighbors.copy_from(vert_to_corner_map[vert]);
+
+        int *self_corner = std::find(vert_neighbors.begin(), vert_neighbors.end(), corner);
+        *self_corner = prev_corner;
+
+        neighbors.last() = next_corner;
+      }
+    }
+  });
+}
+
 static GroupedSpan<int> create_mesh_map(const Mesh &mesh,
                                         const AttrDomain domain,
                                         Array<int> &r_offsets,
@@ -217,6 +262,14 @@ static GroupedSpan<int> create_mesh_map(const Mesh &mesh,
     case AttrDomain::Face:
       build_face_to_face_by_edge_map(
           mesh.faces(), mesh.corner_edges(), mesh.edges_num, r_offsets, r_indices);
+      break;
+    case AttrDomain::Corner:
+      build_corner_to_corner_by_vert_map(mesh.vert_to_corner_map(),
+                                         mesh.faces(),
+                                         mesh.corner_verts(),
+                                         mesh.corners_num,
+                                         r_offsets,
+                                         r_indices);
       break;
     default:
       BLI_assert_unreachable();
@@ -256,6 +309,11 @@ static Span<T> blur_on_mesh_exec(const Span<float> neighbor_weights,
   return dst;
 }
 
+template<typename Func> static void to_static_type_for_blur(const CPPType &type, const Func &func)
+{
+  type.to_static_type<int, float, float3, ColorGeometry4f>([&]<typename T>() { func(T()); });
+}
+
 static GSpan blur_on_mesh(const Mesh &mesh,
                           const AttrDomain domain,
                           const int iterations,
@@ -269,12 +327,10 @@ static GSpan blur_on_mesh(const Mesh &mesh,
       mesh, domain, neighbor_offsets, neighbor_indices);
 
   GSpan result_buffer;
-  bke::attribute_math::convert_to_static_type(buffer_a.type(), [&](auto dummy) {
+  to_static_type_for_blur(buffer_a.type(), [&](auto dummy) {
     using T = decltype(dummy);
-    if constexpr (!std::is_same_v<T, bool>) {
-      result_buffer = blur_on_mesh_exec<T>(
-          neighbor_weights, neighbors_map, iterations, buffer_a.typed<T>(), buffer_b.typed<T>());
-    }
+    result_buffer = blur_on_mesh_exec<T>(
+        neighbor_weights, neighbors_map, iterations, buffer_a.typed<T>(), buffer_b.typed<T>());
   });
   return result_buffer;
 }
@@ -344,12 +400,10 @@ static GSpan blur_on_curves(const bke::CurvesGeometry &curves,
                             const GMutableSpan buffer_b)
 {
   GSpan result_buffer;
-  bke::attribute_math::convert_to_static_type(buffer_a.type(), [&](auto dummy) {
+  to_static_type_for_blur(buffer_a.type(), [&](auto dummy) {
     using T = decltype(dummy);
-    if constexpr (!std::is_same_v<T, bool>) {
-      result_buffer = blur_on_curve_exec<T>(
-          curves, neighbor_weights, iterations, buffer_a.typed<T>(), buffer_b.typed<T>());
-    }
+    result_buffer = blur_on_curve_exec<T>(
+        curves, neighbor_weights, iterations, buffer_a.typed<T>(), buffer_b.typed<T>());
   });
   return result_buffer;
 }
@@ -384,11 +438,11 @@ class BlurAttributeFieldInput final : public bke::GeometryFieldInput {
 
     /* Blurring does not make sense with a less than 2 elements. */
     if (domain_size <= 1) {
-      return GVArray::ForGArray(std::move(buffer_a));
+      return GVArray::from_garray(std::move(buffer_a));
     }
 
     if (iterations_ <= 0) {
-      return GVArray::ForGArray(std::move(buffer_a));
+      return GVArray::from_garray(std::move(buffer_a));
     }
 
     VArraySpan<float> neighbor_weights = evaluator.get_evaluated<float>(1);
@@ -397,7 +451,12 @@ class BlurAttributeFieldInput final : public bke::GeometryFieldInput {
     GSpan result_buffer = buffer_a.as_span();
     switch (context.type()) {
       case GeometryComponent::Type::Mesh:
-        if (ELEM(context.domain(), AttrDomain::Point, AttrDomain::Edge, AttrDomain::Face)) {
+        if (ELEM(context.domain(),
+                 AttrDomain::Point,
+                 AttrDomain::Edge,
+                 AttrDomain::Face,
+                 AttrDomain::Corner))
+        {
           if (const Mesh *mesh = context.mesh()) {
             result_buffer = blur_on_mesh(
                 *mesh, context.domain(), iterations_, neighbor_weights, buffer_a, buffer_b);
@@ -419,52 +478,41 @@ class BlurAttributeFieldInput final : public bke::GeometryFieldInput {
 
     BLI_assert(ELEM(result_buffer.data(), buffer_a.data(), buffer_b.data()));
     if (result_buffer.data() == buffer_a.data()) {
-      return GVArray::ForGArray(std::move(buffer_a));
+      return GVArray::from_garray(std::move(buffer_a));
     }
-    return GVArray::ForGArray(std::move(buffer_b));
+    return GVArray::from_garray(std::move(buffer_b));
   }
 
-  void for_each_field_input_recursive(FunctionRef<void(const FieldInput &)> fn) const override
+  void foreach_recursive_field(FunctionRef<void(const GField &)> fn) const override
   {
-    weight_field_.node().for_each_field_input_recursive(fn);
-    value_field_.node().for_each_field_input_recursive(fn);
+    fn(weight_field_);
+    fn(value_field_);
   }
 
-  uint64_t hash() const override
+  void hash_unique(UniqueHashBytes &hash, fn::FieldHashDeep &deep_hash_cache) const override
   {
-    return get_default_hash(iterations_, weight_field_, value_field_);
-  }
-
-  bool is_equal_to(const fn::FieldNode &other) const override
-  {
-    if (const BlurAttributeFieldInput *other_blur = dynamic_cast<const BlurAttributeFieldInput *>(
-            &other))
-    {
-      return weight_field_ == other_blur->weight_field_ &&
-             value_field_ == other_blur->value_field_ && iterations_ == other_blur->iterations_;
-    }
-    return false;
+    static constexpr int8_t id = 0;
+    hash.add(&id);
+    hash.add(deep_hash_cache.ensure(weight_field_));
+    hash.add(deep_hash_cache.ensure(value_field_));
+    hash.add(iterations_);
   }
 
   std::optional<AttrDomain> preferred_domain(const GeometryComponent &component) const override
   {
-    const std::optional<AttrDomain> domain = bke::try_detect_field_domain(component, value_field_);
-    if (domain.has_value() && *domain == AttrDomain::Corner) {
-      return AttrDomain::Point;
-    }
-    return domain;
+    return bke::try_detect_field_domain(component, value_field_);
   }
 };
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  const int iterations = params.extract_input<int>("Iterations");
-  Field<float> weight_field = params.extract_input<Field<float>>("Weight");
+  const int iterations = params.extract_input<int>("Iterations"_ustr);
+  Field<float> weight_field = params.extract_input<Field<float>>("Weight"_ustr);
 
-  GField value_field = params.extract_input<GField>("Value");
-  GField output_field{std::make_shared<BlurAttributeFieldInput>(
-      std::move(weight_field), std::move(value_field), iterations)};
-  params.set_output<GField>("Value", std::move(output_field));
+  GField value_field = params.extract_input<GField>("Value"_ustr);
+  params.set_output<GField>("Value"_ustr,
+                            GField::from_input<BlurAttributeFieldInput>(
+                                std::move(weight_field), std::move(value_field), iterations));
 }
 
 static void node_rna(StructRNA *srna)
@@ -487,14 +535,18 @@ static void node_rna(StructRNA *srna)
 
 static void node_register()
 {
-  static bNodeType ntype;
-  geo_node_type_base(&ntype, GEO_NODE_BLUR_ATTRIBUTE, "Blur Attribute", NODE_CLASS_ATTRIBUTE);
+  static bke::bNodeType ntype;
+  geo_node_type_base(&ntype, "GeometryNodeBlurAttribute"_ustr, GEO_NODE_BLUR_ATTRIBUTE);
+  ntype.ui_name = "Blur Attribute";
+  ntype.ui_description = "Mix attribute values of neighboring elements";
+  ntype.enum_name_legacy = "BLUR_ATTRIBUTE";
+  ntype.nclass = NODE_CLASS_ATTRIBUTE;
   ntype.initfunc = node_init;
   ntype.declare = node_declare;
   ntype.draw_buttons = node_layout;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.gather_link_search_ops = node_gather_link_searches;
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 
   node_rna(ntype.rna_ext.srna);
 }

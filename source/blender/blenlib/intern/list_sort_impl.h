@@ -129,11 +129,11 @@ struct SortInfo {
   list_node *ranks[MAX_RANKS];
 };
 
-BLI_INLINE void init_sort_info(struct SortInfo *si,
-                               CompareFn func
+inline void init_sort_info(struct SortInfo *si,
+                           CompareFn func
 #ifdef SORT_IMPL_USE_THUNK
-                               ,
-                               void *thunk
+                           ,
+                           void *thunk
 #endif
 )
 {
@@ -147,12 +147,12 @@ BLI_INLINE void init_sort_info(struct SortInfo *si,
 #endif
 }
 
-BLI_INLINE list_node *merge_lists(list_node *first,
-                                  list_node *second,
-                                  CompareFn func
+inline list_node *merge_lists(list_node *first,
+                              list_node *second,
+                              CompareFn func
 #ifdef SORT_IMPL_USE_THUNK
-                                  ,
-                                  void *thunk
+                              ,
+                              void *thunk
 #endif
 )
 {
@@ -222,7 +222,7 @@ BLI_INLINE void insert_list(struct SortInfo *si, list_node *list, unsigned int r
   unsigned int i;
 
   if (rank > si->n_ranks) {
-    if (UNLIKELY(rank > MAX_RANKS)) {
+    if (rank > MAX_RANKS) [[unlikely]] {
       // printf("Rank '%d' should not exceed " STRINGIFY(MAX_RANKS), rank);
       rank = MAX_RANKS;
     }
@@ -243,8 +243,8 @@ BLI_INLINE void insert_list(struct SortInfo *si, list_node *list, unsigned int r
     }
   }
 
-  /* Will _never_ happen: so we can just devolve into quadratic ;-) */
-  if (UNLIKELY(i == MAX_RANKS)) {
+  /* Will _never_ happen: so we can just devolve into quadratic. */
+  if (i == MAX_RANKS) [[unlikely]] {
     i--;
   }
 

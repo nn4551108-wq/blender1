@@ -6,9 +6,11 @@ set(SRC_DNA_INC
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_ID.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_ID_enums.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_action_types.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_anim_enums.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_anim_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_armature_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_asset_types.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_attribute_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_boid_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_brush_enums.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_brush_types.h
@@ -17,7 +19,9 @@ set(SRC_DNA_INC
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_cloth_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_collection_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_color_types.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_colorband_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_constraint_types.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_curve_enums.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_curve_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_curveprofile_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_curves_types.h
@@ -29,13 +33,12 @@ set(SRC_DNA_INC
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_fileglobal_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_fluid_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_freestyle_types.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_genfile.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_gpencil_legacy_types.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_gpencil_modifier_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_gpu_types.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_grease_pencil_modifier_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_grease_pencil_types.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_image_enums.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_image_types.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_ipo_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_key_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_lattice_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_layer_types.h
@@ -49,6 +52,7 @@ set(SRC_DNA_INC
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_mesh_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_meshdata_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_meta_types.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_modifier_enums.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_modifier_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_movieclip_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_nla_types.h
@@ -72,10 +76,12 @@ set(SRC_DNA_INC
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_session_uid_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_shader_fx_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_sound_types.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_space_enums.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_space_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_speaker_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_text_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_texture_types.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_theme_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_tracking_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_userdef_enums.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_userdef_types.h
@@ -87,49 +93,24 @@ set(SRC_DNA_INC
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_view3d_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_viewer_path_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_volume_types.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_windowmanager_enums.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_windowmanager_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_workspace_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_world_types.h
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_xr_types.h
 )
 
-set(SRC_DNA_DEFAULTS_INC
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_armature_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_asset_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_brush_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_cachefile_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_camera_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_collection_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_curve_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_curves_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_fluid_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_gpencil_modifier_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_image_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_lattice_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_light_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_lightprobe_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_linestyle_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_material_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_mesh_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_meta_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_modifier_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_movieclip_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_object_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_particle_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_pointcloud_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_scene_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_space_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_speaker_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_texture_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_userdef_defaults.h
+# Utility & other headers.
+set(SRC_DNA_OTHER_INC
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_array_utils.hh
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_print.hh
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_sdna_pointers.hh
+  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_sdna_type_ids.hh
   ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_vec_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_view3d_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_volume_defaults.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/makesdna/DNA_world_defaults.h
 )
 
 add_subdirectory(datatoc)
+add_subdirectory(gpu/shader_tool)
 add_subdirectory(editors)
 add_subdirectory(windowmanager)
 add_subdirectory(animrig)
@@ -138,20 +119,30 @@ add_subdirectory(blenkernel)
 add_subdirectory(blenlib)
 add_subdirectory(bmesh)
 add_subdirectory(draw)
+add_subdirectory(draw/intern/shaders)
+add_subdirectory(draw/engines/eevee/shaders)
+add_subdirectory(draw/engines/gpencil/shaders)
+add_subdirectory(draw/engines/overlay/shaders)
+add_subdirectory(draw/engines/workbench/shaders)
+add_subdirectory(draw/engines/select/shaders)
 add_subdirectory(render)
 add_subdirectory(blenfont)
 add_subdirectory(blentranslation)
 add_subdirectory(blenloader)
+add_subdirectory(blenloader_core)
 add_subdirectory(depsgraph)
 add_subdirectory(ikplugin)
 add_subdirectory(simulation)
 add_subdirectory(geometry)
 add_subdirectory(gpu)
+add_subdirectory(gpu/shaders)
+add_subdirectory(gpu/shaders/nodes)
+add_subdirectory(gpu/tests/shaders)
 add_subdirectory(imbuf)
 add_subdirectory(imbuf/intern/oiio)
+add_subdirectory(imbuf/intern/openexr)
 add_subdirectory(nodes)
 add_subdirectory(modifiers)
-add_subdirectory(gpencil_modifiers_legacy)
 add_subdirectory(sequencer)
 add_subdirectory(shader_fx)
 add_subdirectory(io)
@@ -159,14 +150,10 @@ add_subdirectory(functions)
 add_subdirectory(makesdna)
 add_subdirectory(makesrna)
 add_subdirectory(compositor)
+add_subdirectory(compositor/shaders)
 
 if(WITH_BLENDER_THUMBNAILER)
   add_subdirectory(blendthumb)
-endif()
-
-
-if(WITH_IMAGE_OPENEXR)
-  add_subdirectory(imbuf/intern/openexr)
 endif()
 
 if(WITH_IMAGE_CINEON)
@@ -179,4 +166,8 @@ endif()
 
 if(WITH_FREESTYLE)
   add_subdirectory(freestyle)
+endif()
+
+if(WITH_CPU_CHECK)
+  add_subdirectory(cpucheck)
 endif()

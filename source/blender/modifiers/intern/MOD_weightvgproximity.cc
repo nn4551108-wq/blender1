@@ -6,25 +6,27 @@
  * \ingroup modifiers
  */
 
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
-#include "BLI_ghash.h"
-#include "BLI_listbase.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
-#include "BLI_rand.h"
-#include "BLI_task.h"
+#include "BLI_ghash.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_rand_c.hh"
+#include "BLI_task_c.hh"
 
 #include "BLT_translation.hh"
 
 #include "DNA_color_types.h" /* CurveMapping. */
-#include "DNA_defaults.h"
 #include "DNA_mesh_types.h"
 #include "DNA_meshdata_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
 #include "DNA_screen_types.h"
+#include "DNA_texture_types.h"
 
+#include "BKE_bvh.hh"
 #include "BKE_bvhutils.hh"
 #include "BKE_colortools.hh" /* CurveMapping. */
 #include "BKE_customdata.hh"
@@ -36,12 +38,13 @@
 #include "BKE_texture.h" /* Texture masking. */
 
 #include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
 #include "BLO_read_write.hh"
 
 #include "RNA_access.hh"
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
 #include "DEG_depsgraph_build.hh"
 #include "DEG_depsgraph_query.hh"
@@ -52,90 +55,70 @@
 #include "MOD_util.hh"
 #include "MOD_weightvg_util.hh"
 
+namespace blender {
+
 // #define USE_TIMEIT
 
 #ifdef USE_TIMEIT
-#  include "BLI_time.h"
-#  include "BLI_time_utildefines.h"
+#  include "BLI_time.hh"
+#  include "BLI_time_utildefines.hh"
 #endif
 
-/**************************************
- * Util functions.                    *
- **************************************/
-
-/* Util macro. */
-#define OUT_OF_MEMORY() (void)printf("WeightVGProximity: Out of memory.\n")
+/* -------------------------------------------------------------------- */
+/** \name Util functions.
+ * \{ */
 
 struct Vert2GeomData {
   /* Read-only data */
-  blender::Span<blender::float3> positions;
+  Span<float3> positions;
 
   const int *indices;
 
   const SpaceTransform *loc2trgt;
 
-  BVHTreeFromMesh *treeData[3];
+  const bke::bvh::Tree *verts_tree;
+  const bke::bvh::Tree *edges_tree;
+  const bke::bvh::Tree *tris_tree;
 
   /* Write data, but not needing locking (two different threads will never write same index). */
-  float *dist[3];
+  float *dist_v;
+  float *dist_e;
+  float *dist_f;
 };
 
 /**
- * Data which is localized to each computed chunk
- * (i.e. thread-safe, and with continuous subset of index range).
+ * Compute the distance to the closest element in the tree, or #FLT_MAX when it is empty.
  */
-struct Vert2GeomDataChunk {
-  /* Read-only data */
-  float last_hit_co[3][3];
-  bool is_init[3];
-};
+static float distance_to_closest_point(const bke::bvh::Tree &tree, const float3 &position)
+{
+  const std::optional<bke::bvh::ClosestPointResult> nearest = tree.closest_point(position);
+  if (!nearest) {
+    return FLT_MAX;
+  }
+  return math::distance(position, nearest->position);
+}
 
 /**
  * Callback used by BLI_task 'for loop' helper.
  */
 static void vert2geom_task_cb_ex(void *__restrict userdata,
                                  const int iter,
-                                 const TaskParallelTLS *__restrict tls)
+                                 const TaskParallelTLS *__restrict /*tls*/)
 {
   Vert2GeomData *data = static_cast<Vert2GeomData *>(userdata);
-  Vert2GeomDataChunk *data_chunk = static_cast<Vert2GeomDataChunk *>(tls->userdata_chunk);
-
-  float tmp_co[3];
-  int i;
 
   /* Convert the vertex to tree coordinates. */
-  copy_v3_v3(tmp_co, data->positions[data->indices ? data->indices[iter] : iter]);
+  float3 tmp_co = data->positions[data->indices ? data->indices[iter] : iter];
   BLI_space_transform_apply(data->loc2trgt, tmp_co);
 
-  for (i = 0; i < ARRAY_SIZE(data->dist); i++) {
-    if (data->dist[i]) {
-      BVHTreeNearest nearest = {0};
-
-      /* Note that we use local proximity heuristics (to reduce the nearest search).
-       *
-       * If we already had an hit before in same chunk of tasks (i.e. previous vertex by index),
-       * we assume this vertex is going to have a close hit to that other vertex,
-       * so we can initiate the "nearest.dist" with the expected value to that last hit.
-       * This will lead in pruning of the search tree.
-       */
-      nearest.dist_sq = data_chunk->is_init[i] ?
-                            len_squared_v3v3(tmp_co, data_chunk->last_hit_co[i]) :
-                            FLT_MAX;
-      nearest.index = -1;
-
-      /* Compute and store result. If invalid (-1 idx), keep FLT_MAX dist. */
-      BLI_bvhtree_find_nearest(data->treeData[i]->tree,
-                               tmp_co,
-                               &nearest,
-                               data->treeData[i]->nearest_callback,
-                               data->treeData[i]);
-      data->dist[i][iter] = sqrtf(nearest.dist_sq);
-
-      if (nearest.index != -1) {
-        copy_v3_v3(data_chunk->last_hit_co[i], nearest.co);
-        data_chunk->is_init[i] = true;
-      }
-    }
+  if (data->dist_v) {
+    data->dist_v[iter] = distance_to_closest_point(*data->verts_tree, tmp_co);
+  }
+  if (data->dist_e) {
+    data->dist_e[iter] = distance_to_closest_point(*data->edges_tree, tmp_co);
+  }
+  if (data->dist_f) {
+    data->dist_f[iter] = distance_to_closest_point(*data->tris_tree, tmp_co);
   }
 }
 
@@ -143,7 +126,7 @@ static void vert2geom_task_cb_ex(void *__restrict userdata,
  * Find nearest vertex and/or edge and/or face, for each vertex (adapted from `shrinkwrap.cc`).
  */
 static void get_vert2geom_distance(int verts_num,
-                                   const blender::Span<blender::float3> positions,
+                                   const Span<float3> positions,
                                    const int *indices,
                                    float *dist_v,
                                    float *dist_e,
@@ -152,63 +135,31 @@ static void get_vert2geom_distance(int verts_num,
                                    const SpaceTransform *loc2trgt)
 {
   Vert2GeomData data{};
-  Vert2GeomDataChunk data_chunk = {{{0}}};
-
-  BVHTreeFromMesh treeData_v = {nullptr};
-  BVHTreeFromMesh treeData_e = {nullptr};
-  BVHTreeFromMesh treeData_f = {nullptr};
 
   if (dist_v) {
     /* Create a BVH-tree of the given target's verts. */
-    BKE_bvhtree_from_mesh_get(&treeData_v, target, BVHTREE_FROM_VERTS, 2);
-    if (treeData_v.tree == nullptr) {
-      OUT_OF_MEMORY();
-      return;
-    }
+    data.verts_tree = &target->bvh_verts();
   }
   if (dist_e) {
     /* Create a BVH-tree of the given target's edges. */
-    BKE_bvhtree_from_mesh_get(&treeData_e, target, BVHTREE_FROM_EDGES, 2);
-    if (treeData_e.tree == nullptr) {
-      OUT_OF_MEMORY();
-      return;
-    }
+    data.edges_tree = &target->bvh_edges();
   }
   if (dist_f) {
     /* Create a BVH-tree of the given target's faces. */
-    BKE_bvhtree_from_mesh_get(&treeData_f, target, BVHTREE_FROM_CORNER_TRIS, 2);
-    if (treeData_f.tree == nullptr) {
-      OUT_OF_MEMORY();
-      return;
-    }
+    data.tris_tree = &target->bvh_tris();
   }
 
   data.positions = positions;
   data.indices = indices;
   data.loc2trgt = loc2trgt;
-  data.treeData[0] = &treeData_v;
-  data.treeData[1] = &treeData_e;
-  data.treeData[2] = &treeData_f;
-  data.dist[0] = dist_v;
-  data.dist[1] = dist_e;
-  data.dist[2] = dist_f;
+  data.dist_v = dist_v;
+  data.dist_e = dist_e;
+  data.dist_f = dist_f;
 
   TaskParallelSettings settings;
   BLI_parallel_range_settings_defaults(&settings);
   settings.use_threading = (verts_num > 10000);
-  settings.userdata_chunk = &data_chunk;
-  settings.userdata_chunk_size = sizeof(data_chunk);
   BLI_task_parallel_range(0, verts_num, &data, vert2geom_task_cb_ex, &settings);
-
-  if (dist_v) {
-    free_bvhtree_from_mesh(&treeData_v);
-  }
-  if (dist_e) {
-    free_bvhtree_from_mesh(&treeData_e);
-  }
-  if (dist_f) {
-    free_bvhtree_from_mesh(&treeData_f);
-  }
 }
 
 /**
@@ -216,7 +167,7 @@ static void get_vert2geom_distance(int verts_num,
  * Note that it works in final world space (i.e. with constraints etc. applied).
  */
 static void get_vert2ob_distance(int verts_num,
-                                 const blender::Span<blender::float3> positions,
+                                 const Span<float3> positions,
                                  const int *indices,
                                  float *dist,
                                  Object *ob,
@@ -304,16 +255,16 @@ static void do_map(Object *ob,
   }
 }
 
-/**************************************
- * Modifiers functions.               *
- **************************************/
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Modifiers functions.
+ * \{ */
+
 static void init_data(ModifierData *md)
 {
-  WeightVGProximityModifierData *wmd = (WeightVGProximityModifierData *)md;
-
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(wmd, modifier));
-
-  MEMCPY_STRUCT_AFTER(wmd, DNA_struct_default_get(WeightVGProximityModifierData), modifier);
+  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
+  INIT_DEFAULT_STRUCT_AFTER(wmd, modifier);
 
   wmd->cmap_curve = BKE_curvemapping_add(1, 0.0, 0.0, 1.0, 1.0);
   BKE_curvemapping_init(wmd->cmap_curve);
@@ -321,14 +272,15 @@ static void init_data(ModifierData *md)
 
 static void free_data(ModifierData *md)
 {
-  WeightVGProximityModifierData *wmd = (WeightVGProximityModifierData *)md;
+  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
   BKE_curvemapping_free(wmd->cmap_curve);
 }
 
 static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
 {
-  const WeightVGProximityModifierData *wmd = (const WeightVGProximityModifierData *)md;
-  WeightVGProximityModifierData *twmd = (WeightVGProximityModifierData *)target;
+  const WeightVGProximityModifierData *wmd =
+      reinterpret_cast<const WeightVGProximityModifierData *>(md);
+  WeightVGProximityModifierData *twmd = reinterpret_cast<WeightVGProximityModifierData *>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
 
@@ -337,7 +289,7 @@ static void copy_data(const ModifierData *md, ModifierData *target, const int fl
 
 static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
 {
-  WeightVGProximityModifierData *wmd = (WeightVGProximityModifierData *)md;
+  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
 
   /* We need vertex groups! */
   r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
@@ -350,7 +302,7 @@ static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_
 
 static bool depends_on_time(Scene * /*scene*/, ModifierData *md)
 {
-  WeightVGProximityModifierData *wmd = (WeightVGProximityModifierData *)md;
+  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
 
   if (wmd->mask_texture) {
     return BKE_texture_dependsOnTime(wmd->mask_texture);
@@ -360,21 +312,23 @@ static bool depends_on_time(Scene * /*scene*/, ModifierData *md)
 
 static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  WeightVGProximityModifierData *wmd = (WeightVGProximityModifierData *)md;
+  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
 
-  walk(user_data, ob, (ID **)&wmd->mask_texture, IDWALK_CB_USER);
-  walk(user_data, ob, (ID **)&wmd->proximity_ob_target, IDWALK_CB_NOP);
-  walk(user_data, ob, (ID **)&wmd->mask_tex_map_obj, IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&wmd->mask_texture), IDWALK_CB_USER);
+  walk(user_data, ob, reinterpret_cast<ID **>(&wmd->proximity_ob_target), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&wmd->mask_tex_map_obj), IDWALK_CB_NOP);
 }
 
 static void foreach_tex_link(ModifierData *md, Object *ob, TexWalkFunc walk, void *user_data)
 {
-  walk(user_data, ob, md, "mask_texture");
+  PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_Modifier, md);
+  PropertyRNA *prop = RNA_struct_find_property(&ptr, "mask_texture");
+  walk(user_data, ob, md, &ptr, prop);
 }
 
 static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
 {
-  WeightVGProximityModifierData *wmd = (WeightVGProximityModifierData *)md;
+  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
   bool need_transform_relation = false;
 
   if (wmd->proximity_ob_target != nullptr) {
@@ -409,7 +363,7 @@ static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphCont
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  WeightVGProximityModifierData *wmd = (WeightVGProximityModifierData *)md;
+  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
   /* If no vertex group, bypass. */
   if (wmd->defgrp_name[0] == '\0') {
     return true;
@@ -422,7 +376,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 {
   BLI_assert(mesh != nullptr);
 
-  WeightVGProximityModifierData *wmd = (WeightVGProximityModifierData *)md;
+  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
   MDeformWeight **dw, **tdw;
   Object *ob = ctx->object;
   Object *obr = nullptr; /* Our target object. */
@@ -451,7 +405,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   /* Check if we can just return the original mesh.
    * Must have verts and therefore verts assigned to vgroups to do anything useful!
    */
-  if ((verts_num == 0) || BLI_listbase_is_empty(&mesh->vertex_group_names)) {
+  if ((verts_num == 0) || mesh->vertex_group_names.is_empty()) {
     return mesh;
   }
 
@@ -466,7 +420,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   if (defgrp_index == -1) {
     return mesh;
   }
-  const bool has_mdef = CustomData_has_layer(&mesh->vert_data, CD_MDEFORMVERT);
+  const bool has_mdef = !mesh->deform_verts().is_empty();
   /* If no vertices were ever added to an object's vgroup, dvert might be nullptr. */
   /* As this modifier never add vertices to vgroup, just return. */
   if (!has_mdef) {
@@ -480,10 +434,9 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   }
 
   /* Find out which vertices to work on (all vertices in vgroup), and get their relevant weight. */
-  tidx = static_cast<int *>(MEM_malloc_arrayN(verts_num, sizeof(int), __func__));
-  tw = static_cast<float *>(MEM_malloc_arrayN(verts_num, sizeof(float), __func__));
-  tdw = static_cast<MDeformWeight **>(
-      MEM_malloc_arrayN(verts_num, sizeof(MDeformWeight *), __func__));
+  tidx = MEM_new_array_uninitialized<int>(size_t(verts_num), __func__);
+  tw = MEM_new_array_uninitialized<float>(size_t(verts_num), __func__);
+  tdw = MEM_new_array_uninitialized<MDeformWeight *>(size_t(verts_num), __func__);
   for (i = 0; i < verts_num; i++) {
     MDeformWeight *_dw = BKE_defvert_find_index(&dvert[i], defgrp_index);
     if (_dw) {
@@ -494,30 +447,29 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   }
   /* If no vertices found, return org data! */
   if (index_num == 0) {
-    MEM_freeN(tidx);
-    MEM_freeN(tw);
-    MEM_freeN(tdw);
+    MEM_delete(tidx);
+    MEM_delete(tw);
+    MEM_delete(tdw);
     return mesh;
   }
   if (index_num != verts_num) {
-    indices = static_cast<int *>(MEM_malloc_arrayN(index_num, sizeof(int), __func__));
+    indices = MEM_new_array_uninitialized<int>(size_t(index_num), __func__);
     memcpy(indices, tidx, sizeof(int) * index_num);
-    org_w = static_cast<float *>(MEM_malloc_arrayN(index_num, sizeof(float), __func__));
+    org_w = MEM_new_array_uninitialized<float>(size_t(index_num), __func__);
     memcpy(org_w, tw, sizeof(float) * index_num);
-    dw = static_cast<MDeformWeight **>(
-        MEM_malloc_arrayN(index_num, sizeof(MDeformWeight *), __func__));
+    dw = MEM_new_array_uninitialized<MDeformWeight *>(size_t(index_num), __func__);
     memcpy(dw, tdw, sizeof(MDeformWeight *) * index_num);
-    MEM_freeN(tw);
-    MEM_freeN(tdw);
+    MEM_delete(tw);
+    MEM_delete(tdw);
   }
   else {
     org_w = tw;
     dw = tdw;
   }
-  new_w = static_cast<float *>(MEM_malloc_arrayN(index_num, sizeof(float), __func__));
-  MEM_freeN(tidx);
+  new_w = MEM_new_array_uninitialized<float>(size_t(index_num), __func__);
+  MEM_delete(tidx);
 
-  const blender::Span<blender::float3> positions = mesh->vert_positions();
+  const Span<float3> positions = mesh->vert_positions();
 
   /* Compute wanted distances. */
   if (wmd->proximity_mode == MOD_WVG_PROXIMITY_OBJECT) {
@@ -542,15 +494,15 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
         BKE_mesh_wrapper_ensure_mdata(target_mesh);
 
         SpaceTransform loc2trgt;
-        float *dists_v = use_trgt_verts ? static_cast<float *>(MEM_malloc_arrayN(
-                                              index_num, sizeof(float), __func__)) :
-                                          nullptr;
-        float *dists_e = use_trgt_edges ? static_cast<float *>(MEM_malloc_arrayN(
-                                              index_num, sizeof(float), __func__)) :
-                                          nullptr;
-        float *dists_f = use_trgt_faces ? static_cast<float *>(MEM_malloc_arrayN(
-                                              index_num, sizeof(float), __func__)) :
-                                          nullptr;
+        float *dists_v = use_trgt_verts ?
+                             MEM_new_array_uninitialized<float>(size_t(index_num), __func__) :
+                             nullptr;
+        float *dists_e = use_trgt_edges ?
+                             MEM_new_array_uninitialized<float>(size_t(index_num), __func__) :
+                             nullptr;
+        float *dists_f = use_trgt_faces ?
+                             MEM_new_array_uninitialized<float>(size_t(index_num), __func__) :
+                             nullptr;
 
         BLI_SPACE_TRANSFORM_SETUP(&loc2trgt, ob, obr);
         get_vert2geom_distance(
@@ -565,9 +517,9 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
           }
         }
 
-        MEM_SAFE_FREE(dists_v);
-        MEM_SAFE_FREE(dists_e);
-        MEM_SAFE_FREE(dists_f);
+        MEM_SAFE_DELETE(dists_v);
+        MEM_SAFE_DELETE(dists_e);
+        MEM_SAFE_DELETE(dists_f);
       }
       /* Else, fall back to default obj2vert behavior. */
       else {
@@ -621,10 +573,10 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 #endif
 
   /* Freeing stuff. */
-  MEM_freeN(org_w);
-  MEM_freeN(new_w);
-  MEM_freeN(dw);
-  MEM_SAFE_FREE(indices);
+  MEM_delete(org_w);
+  MEM_delete(new_w);
+  MEM_delete(dw);
+  MEM_SAFE_DELETE(indices);
 
 #ifdef USE_TIMEIT
   TIMEIT_END(perf);
@@ -638,57 +590,63 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
-  uiLayout *col;
-  uiLayout *layout = panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
 
-  uiLayoutSetPropSep(layout, true);
+  layout.use_property_split_set(true);
 
-  uiItemPointerR(
-      layout, ptr, "vertex_group", &ob_ptr, "vertex_groups", nullptr, ICON_GROUP_VERTEX);
+  layout.prop_search(
+      ptr, "vertex_group", &ob_ptr, "vertex_groups", std::nullopt, ICON_GROUP_VERTEX);
 
-  uiItemR(layout, ptr, "target", UI_ITEM_NONE, nullptr, ICON_NONE);
+  layout.prop(ptr, "target", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  uiItemS(layout);
+  layout.separator();
 
-  uiItemR(layout, ptr, "proximity_mode", UI_ITEM_NONE, nullptr, ICON_NONE);
+  layout.prop(ptr, "proximity_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   if (RNA_enum_get(ptr, "proximity_mode") == MOD_WVG_PROXIMITY_GEOMETRY) {
-    uiItemR(layout, ptr, "proximity_geometry", UI_ITEM_R_EXPAND, IFACE_("Geometry"), ICON_NONE);
+    layout.prop(ptr, "proximity_geometry", ui::ITEM_R_EXPAND, IFACE_("Geometry"), ICON_NONE);
   }
 
-  col = uiLayoutColumn(layout, true);
-  uiItemR(col, ptr, "min_dist", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "max_dist", UI_ITEM_NONE, nullptr, ICON_NONE);
+  ui::Layout &col = layout.column(true);
+  col.prop(ptr, "min_dist", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(ptr, "max_dist", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  uiItemR(layout, ptr, "normalize", UI_ITEM_NONE, nullptr, ICON_NONE);
+  layout.prop(ptr, "normalize", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
 static void falloff_panel_draw(const bContext * /*C*/, Panel *panel)
 {
-  uiLayout *row, *sub;
-  uiLayout *layout = panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
 
-  uiLayoutSetPropSep(layout, true);
+  layout.use_property_split_set(true);
 
-  row = uiLayoutRow(layout, true);
-  uiItemR(row, ptr, "falloff_type", UI_ITEM_NONE, IFACE_("Type"), ICON_NONE);
-  sub = uiLayoutRow(row, true);
-  uiLayoutSetPropSep(sub, false);
-  uiItemR(row, ptr, "invert_falloff", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
+  ui::Layout &row = layout.row(true);
+  row.prop(ptr, "falloff_type", UI_ITEM_NONE, IFACE_("Type"), ICON_NONE);
+  ui::Layout &sub = row.row(true);
+  sub.use_property_split_set(false);
+  row.prop(ptr, "invert_falloff", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
   if (RNA_enum_get(ptr, "falloff_type") == MOD_WVG_MAPPING_CURVE) {
-    uiTemplateCurveMapping(layout, ptr, "map_curve", 0, false, false, false, false);
+    template_curve_mapping(&layout,
+                           ptr,
+                           "map_curve",
+                           ui::CurveMappingLabels::None,
+                           false,
+                           false,
+                           false,
+                           false,
+                           false);
   }
-  modifier_panel_end(layout, ptr);
+  modifier_error_message_draw(layout, ptr);
 }
 
 static void influence_panel_draw(const bContext *C, Panel *panel)
 {
-  uiLayout *layout = panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
@@ -708,9 +666,10 @@ static void panel_register(ARegionType *region_type)
 
 static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
 {
-  const WeightVGProximityModifierData *wmd = (const WeightVGProximityModifierData *)md;
+  const WeightVGProximityModifierData *wmd =
+      reinterpret_cast<const WeightVGProximityModifierData *>(md);
 
-  BLO_write_struct(writer, WeightVGProximityModifierData, wmd);
+  writer->write_struct(wmd);
 
   if (wmd->cmap_curve) {
     BKE_curvemapping_blend_write(writer, wmd->cmap_curve);
@@ -719,13 +678,15 @@ static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const Modi
 
 static void blend_read(BlendDataReader *reader, ModifierData *md)
 {
-  WeightVGProximityModifierData *wmd = (WeightVGProximityModifierData *)md;
+  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
 
-  BLO_read_data_address(reader, &wmd->cmap_curve);
+  BLO_read_struct(reader, CurveMapping, &wmd->cmap_curve);
   if (wmd->cmap_curve) {
     BKE_curvemapping_blend_read(reader, wmd->cmap_curve);
   }
 }
+
+/** \} */
 
 ModifierTypeInfo modifierType_WeightVGProximity = {
     /*idname*/ "VertexWeightProximity",
@@ -761,4 +722,7 @@ ModifierTypeInfo modifierType_WeightVGProximity = {
     /*blend_write*/ blend_write,
     /*blend_read*/ blend_read,
     /*foreach_cache*/ nullptr,
+    /*foreach_working_space_color*/ nullptr,
 };
+
+}  // namespace blender

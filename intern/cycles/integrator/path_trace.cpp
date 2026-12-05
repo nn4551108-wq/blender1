@@ -2,31 +2,40 @@
  *
  * SPDX-License-Identifier: Apache-2.0 */
 
+#include <atomic>
+
 #include "integrator/path_trace.h"
 
 #include "device/cpu/device.h"
 #include "device/device.h"
+
 #include "integrator/pass_accessor.h"
 #include "integrator/path_trace_display.h"
 #include "integrator/path_trace_tile.h"
 #include "integrator/render_scheduler.h"
+
 #include "scene/pass.h"
 #include "scene/scene.h"
+
+#include "session/display_driver.h"
 #include "session/tile.h"
-#include "util/algorithm.h"
+
 #include "util/log.h"
 #include "util/progress.h"
+#include "util/scoped_defer.h"
 #include "util/tbb.h"
 #include "util/time.h"
 
 CCL_NAMESPACE_BEGIN
 
 PathTrace::PathTrace(Device *device,
+                     Device *denoise_device,
                      Film *film,
                      DeviceScene *device_scene,
                      RenderScheduler &render_scheduler,
                      TileManager &tile_manager)
     : device_(device),
+      denoise_device_(denoise_device),
       film_(film),
       device_scene_(device_scene),
       render_scheduler_(render_scheduler),
@@ -38,7 +47,8 @@ PathTrace::PathTrace(Device *device,
     vector<DeviceInfo> cpu_devices;
     device_cpu_info(cpu_devices);
 
-    cpu_device_.reset(device_cpu_create(cpu_devices[0], device->stats, device->profiler));
+    cpu_device_ = device_cpu_create(
+        cpu_devices[0], device->stats, device->profiler, device_->headless);
   }
 
   /* Create path tracing work in advance, so that it can be reused by incremental sampling as much
@@ -155,7 +165,7 @@ void PathTrace::render(const RenderWork &render_work)
 {
   /* Indicate that rendering has started and that it can be requested to cancel. */
   {
-    thread_scoped_lock lock(render_cancel_.mutex);
+    const thread_scoped_lock lock(render_cancel_.mutex);
     if (render_cancel_.is_requested) {
       return;
     }
@@ -167,7 +177,7 @@ void PathTrace::render(const RenderWork &render_work)
   /* Indicate that rendering has finished, making it so thread which requested `cancel()` can carry
    * on. */
   {
-    thread_scoped_lock lock(render_cancel_.mutex);
+    const thread_scoped_lock lock(render_cancel_.mutex);
     render_cancel_.is_rendering = false;
     render_cancel_.condition.notify_one();
   }
@@ -182,6 +192,7 @@ void PathTrace::render_pipeline(RenderWork render_work)
                                                   0);
 
   render_init_kernel_execution();
+  SCOPED_DEFER(render_deinit_kernel_execution());
 
   render_scheduler_.report_work_begin(render_work);
 
@@ -189,11 +200,21 @@ void PathTrace::render_pipeline(RenderWork render_work)
 
   rebalance(render_work);
 
+  /* Reset sample limit. */
+  render_scheduler_.set_limit_samples_per_update(0);
+
   /* Prepare all per-thread guiding structures before we start with the next rendering
    * iteration/progression. */
   const bool use_guiding = device_scene_->data.integrator.use_guiding;
   if (use_guiding) {
     guiding_prepare_structures();
+  }
+
+  const bool has_volume = device_scene_->data.integrator.use_volumes;
+  if (has_volume) {
+    const uint num_rendered_samples = render_scheduler_.get_num_rendered_samples();
+    const uint limit = next_power_of_two(num_rendered_samples) - num_rendered_samples;
+    render_scheduler_.set_limit_samples_per_update(limit);
   }
 
   path_trace(render_work);
@@ -223,6 +244,11 @@ void PathTrace::render_pipeline(RenderWork render_work)
     return;
   }
 
+  denoise_volume_guiding_buffers(render_work, has_volume);
+  if (render_cancel_.is_requested) {
+    return;
+  }
+
   write_tile_buffer(render_work);
   update_display(render_work);
 
@@ -238,82 +264,119 @@ void PathTrace::render_init_kernel_execution()
   }
 }
 
-/* TODO(sergey): Look into `std::function` rather than using a template. Should not be a
- * measurable performance impact at runtime, but will make compilation faster and binary somewhat
- * smaller. */
-template<typename Callback>
-static void foreach_sliced_buffer_params(const vector<unique_ptr<PathTraceWork>> &path_trace_works,
-                                         const vector<WorkBalanceInfo> &work_balance_infos,
-                                         const BufferParams &buffer_params,
-                                         const int overscan,
-                                         const Callback &callback)
+void PathTrace::render_deinit_kernel_execution()
 {
-  const int num_works = path_trace_works.size();
-  const int window_height = buffer_params.window_height;
-
-  int current_y = 0;
-  for (int i = 0; i < num_works; ++i) {
-    const double weight = work_balance_infos[i].weight;
-    const int slice_window_full_y = buffer_params.full_y + buffer_params.window_y + current_y;
-    const int slice_window_height = max(lround(window_height * weight), 1);
-
-    /* Disallow negative values to deal with situations when there are more compute devices than
-     * scan-lines. */
-    const int remaining_window_height = max(0, window_height - current_y);
-
-    BufferParams slice_params = buffer_params;
-
-    slice_params.full_y = max(slice_window_full_y - overscan, buffer_params.full_y);
-    slice_params.window_y = slice_window_full_y - slice_params.full_y;
-
-    if (i < num_works - 1) {
-      slice_params.window_height = min(slice_window_height, remaining_window_height);
-    }
-    else {
-      slice_params.window_height = remaining_window_height;
-    }
-
-    slice_params.height = slice_params.window_y + slice_params.window_height + overscan;
-    slice_params.height = min(slice_params.height,
-                              buffer_params.height + buffer_params.full_y - slice_params.full_y);
-
-    slice_params.update_offset_stride();
-
-    callback(path_trace_works[i].get(), slice_params);
-
-    current_y += slice_params.window_height;
+  for (auto &&path_trace_work : path_trace_works_) {
+    path_trace_work->deinit_execution();
   }
+}
+
+/* Scale down an Y coordinate for slicing the buffer. */
+static int scale_window_y(const int window_y,
+                          const int window_height,
+                          const int scaled_window_height,
+                          const float resolution_divider)
+{
+  if (window_y >= window_height) {
+    return scaled_window_height;
+  }
+
+  return min(int(window_y / resolution_divider), scaled_window_height);
+}
+
+/*
+ * Get the parameters of the horizontal slice of the buffer, for a given work index and
+ * balancing weights. Note the result can be empty with many devices and small height.
+ *
+ * The split is computed at the full resolution, and then scaled down. This keeps the slices
+ * filling the window exactly at every resolution and keeps a slice that is empty at full
+ * resolution empty at the downscaled resolution. Slicing at different resolutions with
+ * float weights can lead to mismatches.
+ */
+static BufferParams slice_buffer_params(const BufferParams &buffer_params,
+                                        const float resolution_divider,
+                                        const int full_res_window_height,
+                                        const vector<WorkBalanceInfo> &work_balance_infos,
+                                        const int index,
+                                        const int overscan)
+{
+  const int num_works = work_balance_infos.size();
+
+  /* Find the Y coordinates at which the slice starts and ends, at the full resolution. */
+  int full_res_window_y = 0;
+  int full_res_window_end_y = 0;
+
+  for (int i = 0; i <= index; i++) {
+    full_res_window_y = full_res_window_end_y;
+
+    const double weight = work_balance_infos[i].weight;
+    const int slice_window_height = max(lround(full_res_window_height * weight), 1);
+
+    const int remaining_window_height = max(0, full_res_window_height - full_res_window_y);
+    full_res_window_end_y = full_res_window_y +
+                            ((i < num_works - 1) ?
+                                 min(slice_window_height, remaining_window_height) :
+                                 remaining_window_height);
+  }
+
+  /* Scale the Y coordinates down to the resolution of the buffer. */
+  const int window_y = scale_window_y(
+      full_res_window_y, full_res_window_height, buffer_params.window_height, resolution_divider);
+  const int window_end_y = scale_window_y(full_res_window_end_y,
+                                          full_res_window_height,
+                                          buffer_params.window_height,
+                                          resolution_divider);
+
+  const int slice_window_full_y = buffer_params.full_y + buffer_params.window_y + window_y;
+
+  BufferParams slice_params = buffer_params;
+
+  slice_params.full_y = max(slice_window_full_y - overscan, buffer_params.full_y);
+  slice_params.window_y = slice_window_full_y - slice_params.full_y;
+  slice_params.window_height = window_end_y - window_y;
+
+  slice_params.height = slice_params.window_y + slice_params.window_height + overscan;
+  slice_params.height = min(slice_params.height,
+                            buffer_params.height + buffer_params.full_y - slice_params.full_y);
+
+  slice_params.update_offset_stride();
+
+  return slice_params;
 }
 
 void PathTrace::update_allocated_work_buffer_params()
 {
   const int overscan = tile_manager_.get_tile_overscan();
-  foreach_sliced_buffer_params(path_trace_works_,
-                               work_balance_infos_,
-                               big_tile_params_,
-                               overscan,
-                               [](PathTraceWork *path_trace_work, const BufferParams &params) {
-                                 RenderBuffers *buffers = path_trace_work->get_render_buffers();
-                                 buffers->reset(params);
-                               });
+
+  const int num_works = path_trace_works_.size();
+  for (int i = 0; i < num_works; ++i) {
+    const BufferParams slice_params = slice_buffer_params(
+        big_tile_params_, 1.0f, big_tile_params_.window_height, work_balance_infos_, i, overscan);
+
+    RenderBuffers *buffers = path_trace_works_[i]->get_render_buffers();
+    buffers->reset(slice_params);
+  }
 }
 
-static BufferParams scale_buffer_params(const BufferParams &params, int resolution_divider)
+static BufferParams scale_buffer_params(const BufferParams &params, const float resolution_divider)
 {
   BufferParams scaled_params = params;
 
-  scaled_params.width = max(1, params.width / resolution_divider);
-  scaled_params.height = max(1, params.height / resolution_divider);
+  scaled_params.window_x = int(params.window_x / resolution_divider);
+  scaled_params.window_y = int(params.window_y / resolution_divider);
+  scaled_params.window_width = max(1, int(params.window_width / resolution_divider));
+  scaled_params.window_height = max(1, int(params.window_height / resolution_divider));
 
-  scaled_params.window_x = params.window_x / resolution_divider;
-  scaled_params.window_y = params.window_y / resolution_divider;
-  scaled_params.window_width = max(1, params.window_width / resolution_divider);
-  scaled_params.window_height = max(1, params.window_height / resolution_divider);
+  /* Scaled down buffer size, but not smaller than the window that we need to write into. */
+  scaled_params.width = max(int(params.width / resolution_divider),
+                            scaled_params.window_x + scaled_params.window_width);
+  scaled_params.height = max(int(params.height / resolution_divider),
+                             scaled_params.window_y + scaled_params.window_height);
 
-  scaled_params.full_x = params.full_x / resolution_divider;
-  scaled_params.full_y = params.full_y / resolution_divider;
-  scaled_params.full_width = max(1, params.full_width / resolution_divider);
-  scaled_params.full_height = max(1, params.full_height / resolution_divider);
+  scaled_params.full_x = int(params.full_x / resolution_divider);
+  scaled_params.full_y = int(params.full_y / resolution_divider);
+  scaled_params.full_width = max(1, int(params.full_width / resolution_divider));
+  scaled_params.full_height = max(1, int(params.full_height / resolution_divider));
 
   scaled_params.update_offset_stride();
 
@@ -322,24 +385,40 @@ static BufferParams scale_buffer_params(const BufferParams &params, int resoluti
 
 void PathTrace::update_effective_work_buffer_params(const RenderWork &render_work)
 {
-  const int resolution_divider = render_work.resolution_divider;
+  const float denoised_resolution_divider = render_work.denoised_resolution_divider;
+  const float resolution_divider = render_work.resolution_divider / denoised_resolution_divider;
 
-  const BufferParams scaled_full_params = scale_buffer_params(full_params_, resolution_divider);
-  const BufferParams scaled_big_tile_params = scale_buffer_params(big_tile_params_,
+  const BufferParams denoised_big_tile_params = scale_buffer_params(big_tile_params_,
+                                                                    denoised_resolution_divider);
+  const BufferParams scaled_big_tile_params = scale_buffer_params(denoised_big_tile_params,
                                                                   resolution_divider);
 
   const int overscan = tile_manager_.get_tile_overscan();
+  const int scaled_overscan = int(overscan / resolution_divider);
+  const int full_res_window_height = big_tile_params_.window_height;
 
-  foreach_sliced_buffer_params(path_trace_works_,
-                               work_balance_infos_,
-                               scaled_big_tile_params,
-                               overscan,
-                               [&](PathTraceWork *path_trace_work, const BufferParams params) {
-                                 path_trace_work->set_effective_buffer_params(
-                                     scaled_full_params, scaled_big_tile_params, params);
-                               });
+  const int num_works = path_trace_works_.size();
+  for (int i = 0; i < num_works; ++i) {
+    const BufferParams denoised_slice_params = slice_buffer_params(denoised_big_tile_params,
+                                                                   denoised_resolution_divider,
+                                                                   full_res_window_height,
+                                                                   work_balance_infos_,
+                                                                   i,
+                                                                   overscan);
+
+    const BufferParams slice_params = slice_buffer_params(scaled_big_tile_params,
+                                                          render_work.resolution_divider,
+                                                          full_res_window_height,
+                                                          work_balance_infos_,
+                                                          i,
+                                                          scaled_overscan);
+
+    path_trace_works_[i]->set_effective_buffer_params(
+        scaled_big_tile_params, slice_params, denoised_big_tile_params, denoised_slice_params);
+  }
 
   render_state_.effective_big_tile_params = scaled_big_tile_params;
+  render_state_.effective_denoised_big_tile_params = denoised_big_tile_params;
 }
 
 void PathTrace::update_work_buffer_params_if_needed(const RenderWork &render_work)
@@ -378,7 +457,7 @@ void PathTrace::path_trace(RenderWork &render_work)
     return;
   }
 
-  VLOG_WORK << "Will path trace " << render_work.path_trace.num_samples
+  LOG_DEBUG << "Will path trace " << render_work.path_trace.num_samples
             << " samples at the resolution divider " << render_work.resolution_divider;
 
   const double start_time = time_dt();
@@ -402,13 +481,15 @@ void PathTrace::path_trace(RenderWork &render_work)
                                     num_samples,
                                     render_work.path_trace.sample_offset);
 
+    DCHECK(isfinite(statistics.occupancy));
+
     const double work_time = time_dt() - work_start_time;
     work_balance_infos_[i].time_spent += work_time;
     work_balance_infos_[i].occupancy = statistics.occupancy;
 
-    VLOG_INFO << "Rendered " << num_samples << " samples in " << work_time << " seconds ("
-              << work_time / num_samples
-              << " seconds per sample), occupancy: " << statistics.occupancy;
+    LOG_INFO << "Rendered " << num_samples << " samples in " << work_time << " seconds ("
+             << work_time / num_samples
+             << " seconds per sample), occupancy: " << statistics.occupancy;
   });
 
   float occupancy_accum = 0.0f;
@@ -431,48 +512,48 @@ void PathTrace::adaptive_sample(RenderWork &render_work)
   bool did_reschedule_on_idle = false;
 
   while (true) {
-    VLOG_WORK << "Will filter adaptive stopping buffer, threshold "
+    LOG_DEBUG << "Will filter adaptive stopping buffer, threshold "
               << render_work.adaptive_sampling.threshold;
     if (render_work.adaptive_sampling.reset) {
-      VLOG_WORK << "Will re-calculate convergency flag for currently converged pixels.";
+      LOG_DEBUG << "Will re-calculate convergency flag for currently converged pixels.";
     }
 
     const double start_time = time_dt();
 
-    uint num_active_pixels = 0;
+    std::atomic<uint> num_active_pixels = 0;
     parallel_for_each(path_trace_works_, [&](unique_ptr<PathTraceWork> &path_trace_work) {
       const uint num_active_pixels_in_work =
           path_trace_work->adaptive_sampling_converge_filter_count_active(
               render_work.adaptive_sampling.threshold, render_work.adaptive_sampling.reset);
       if (num_active_pixels_in_work) {
-        atomic_add_and_fetch_u(&num_active_pixels, num_active_pixels_in_work);
+        num_active_pixels.fetch_add(num_active_pixels_in_work);
       }
     });
 
     render_scheduler_.report_adaptive_filter_time(
         render_work, time_dt() - start_time, is_cancel_requested());
 
-    if (num_active_pixels == 0) {
-      VLOG_WORK << "All pixels converged.";
+    if (num_active_pixels.load() == 0) {
+      LOG_DEBUG << "All pixels converged.";
       if (!render_scheduler_.render_work_reschedule_on_converge(render_work)) {
         break;
       }
-      VLOG_WORK << "Continuing with lower threshold.";
+      LOG_DEBUG << "Continuing with lower threshold.";
     }
     else if (did_reschedule_on_idle) {
       break;
     }
-    else if (num_active_pixels < 128 * 128) {
+    else if (num_active_pixels.load() < 128 * 128) {
       /* NOTE: The hardcoded value of 128^2 is more of an empirical value to keep GPU busy so that
        * there is no performance loss from the progressive noise floor feature.
        *
        * A better heuristic is possible here: for example, use maximum of 128^2 and percentage of
        * the final resolution. */
       if (!render_scheduler_.render_work_reschedule_on_idle(render_work)) {
-        VLOG_WORK << "Rescheduling is not possible: final threshold is reached.";
+        LOG_DEBUG << "Rescheduling is not possible: final threshold is reached.";
         break;
       }
-      VLOG_WORK << "Rescheduling lower threshold.";
+      LOG_DEBUG << "Rescheduling lower threshold.";
       did_reschedule_on_idle = true;
     }
     else {
@@ -483,32 +564,80 @@ void PathTrace::adaptive_sample(RenderWork &render_work)
 
 void PathTrace::set_denoiser_params(const DenoiseParams &params)
 {
-  render_scheduler_.set_denoiser_params(params);
-
   if (!params.use) {
     denoiser_.reset();
+    render_scheduler_.set_denoiser_params(params);
     return;
   }
 
+  GraphicsInteropDevice interop_device;
+  if (display_) {
+    interop_device = display_->graphics_interop_get_device();
+  }
+
+  Device *effective_denoise_device;
+  Device *cpu_fallback_device = cpu_device_.get();
+  const DenoiseParams effective_denoise_params = get_effective_denoise_params(
+      denoise_device_, cpu_fallback_device, params, interop_device, effective_denoise_device);
+
+  bool need_to_recreate_denoiser = false;
   if (denoiser_) {
     const DenoiseParams old_denoiser_params = denoiser_->get_params();
-    const bool is_same_denoising_device_type = old_denoiser_params.use_gpu == params.use_gpu;
+
+    const bool is_cpu_denoising = old_denoiser_params.type == DENOISER_OPENIMAGEDENOISE &&
+                                  old_denoiser_params.use_gpu == false;
+    const bool always_gpu_denoising = effective_denoise_params.type == DENOISER_DLSS ||
+                                      effective_denoise_params.type == DENOISER_OPTIX;
+    const bool requested_gpu_denoising = always_gpu_denoising ||
+                                         (effective_denoise_params.type ==
+                                              DENOISER_OPENIMAGEDENOISE &&
+                                          effective_denoise_params.use_gpu == true);
+    if (requested_gpu_denoising && is_cpu_denoising &&
+        effective_denoise_device->info.type == DEVICE_CPU)
+    {
+      /* It won't be possible to use GPU denoising when according to user settings we have
+       * only CPU as available denoising device. So we just exiting early to avoid
+       * unnecessary denoiser recreation or parameters update. */
+      return;
+    }
+
+    const bool is_same_denoising_device_type = old_denoiser_params.use_gpu ==
+                                               effective_denoise_params.use_gpu;
     /* Optix Denoiser is not supporting CPU devices, so use_gpu option is not
      * shown in the UI and changes in the option value should not be checked. */
-    if (old_denoiser_params.type == params.type &&
-        (is_same_denoising_device_type || params.type == DENOISER_OPTIX))
+    if (old_denoiser_params.type == effective_denoise_params.type &&
+        (is_same_denoising_device_type || always_gpu_denoising))
     {
-      denoiser_->set_params(params);
-      return;
+      denoiser_->set_params(effective_denoise_params);
+    }
+    else {
+      need_to_recreate_denoiser = true;
+    }
+  }
+  else {
+    /* if there is no denoiser and param.use is true, then we need to create it. */
+    need_to_recreate_denoiser = true;
+  }
+
+  if (need_to_recreate_denoiser) {
+    denoiser_ = Denoiser::create(
+        effective_denoise_device, cpu_fallback_device, effective_denoise_params, interop_device);
+
+    if (denoiser_) {
+      /* Only take into account the "immediate" cancel to have interactive rendering responding to
+       * navigation as quickly as possible, but allow to run denoiser after user hit Escape key
+       * while doing offline rendering. */
+      denoiser_->is_cancelled_cb = [this]() { return render_cancel_.is_requested; };
     }
   }
 
-  denoiser_ = Denoiser::create(device_, params);
-
-  /* Only take into account the "immediate" cancel to have interactive rendering responding to
-   * navigation as quickly as possible, but allow to run denoiser after user hit Escape key while
-   * doing offline rendering. */
-  denoiser_->is_cancelled_cb = [this]() { return render_cancel_.is_requested; };
+  /* Use actual parameters, if available */
+  if (denoise_device_ && denoiser_) {
+    render_scheduler_.set_denoiser_params(denoiser_->get_params());
+  }
+  else {
+    render_scheduler_.set_denoiser_params(effective_denoise_params);
+  }
 }
 
 void PathTrace::set_adaptive_sampling(const AdaptiveSampling &adaptive_sampling)
@@ -521,7 +650,7 @@ void PathTrace::cryptomatte_postprocess(const RenderWork &render_work)
   if (!render_work.cryptomatte.postprocess) {
     return;
   }
-  VLOG_WORK << "Perform cryptomatte work.";
+  LOG_DEBUG << "Perform cryptomatte work.";
 
   parallel_for_each(path_trace_works_, [&](unique_ptr<PathTraceWork> &path_trace_work) {
     path_trace_work->cryptomatte_postproces();
@@ -539,7 +668,7 @@ void PathTrace::denoise(const RenderWork &render_work)
     return;
   }
 
-  VLOG_WORK << "Perform denoising work.";
+  LOG_DEBUG << "Perform denoising work.";
 
   const double start_time = time_dt();
 
@@ -552,12 +681,14 @@ void PathTrace::denoise(const RenderWork &render_work)
   }
 
   if (big_tile_denoise_work_) {
-    big_tile_denoise_work_->set_effective_buffer_params(render_state_.effective_big_tile_params,
-                                                        render_state_.effective_big_tile_params,
-                                                        render_state_.effective_big_tile_params);
+    big_tile_denoise_work_->set_effective_buffer_params(
+        render_state_.effective_big_tile_params,
+        render_state_.effective_big_tile_params,
+        render_state_.effective_denoised_big_tile_params,
+        render_state_.effective_denoised_big_tile_params);
 
     buffer_to_denoise = big_tile_denoise_work_->get_render_buffers();
-    buffer_to_denoise->reset(render_state_.effective_big_tile_params);
+    buffer_to_denoise->reset(render_state_.effective_denoised_big_tile_params);
 
     copy_to_render_buffers(buffer_to_denoise);
 
@@ -570,14 +701,36 @@ void PathTrace::denoise(const RenderWork &render_work)
   }
 
   if (denoiser_->denoise_buffer(render_state_.effective_big_tile_params,
+                                render_state_.effective_denoised_big_tile_params,
                                 buffer_to_denoise,
                                 get_num_samples_in_buffer(),
-                                allow_inplace_modification))
+                                allow_inplace_modification,
+                                device_scene_->data.integrator.pixel_jitter))
   {
     render_state_.has_denoised_result = true;
   }
 
   render_scheduler_.report_denoise_time(render_work, time_dt() - start_time);
+}
+
+void PathTrace::denoise_volume_guiding_buffers(const RenderWork &render_work,
+                                               const bool has_volume)
+{
+  if (!has_volume || !render_work.volume_guiding_denoise) {
+    return;
+  }
+
+  LOG_DEBUG << "Denoise volume guiding buffers.";
+
+  const double start_time = time_dt();
+
+  /* TODO: in the multi-GPU case, we can denoise on one device and copy to the rest, instead of
+   * denoising on each device separately. */
+  parallel_for_each(path_trace_works_, [&](unique_ptr<PathTraceWork> &path_trace_work) {
+    path_trace_work->denoise_volume_guiding_buffers();
+  });
+
+  render_scheduler_.report_volume_guiding_denoise_time(render_work, time_dt() - start_time);
 }
 
 void PathTrace::set_output_driver(unique_ptr<OutputDriver> driver)
@@ -600,10 +753,10 @@ void PathTrace::set_display_driver(unique_ptr<DisplayDriver> driver)
   }
 }
 
-void PathTrace::clear_display()
+void PathTrace::zero_display()
 {
   if (display_) {
-    display_->clear();
+    display_->zero();
   }
 }
 
@@ -632,38 +785,54 @@ void PathTrace::update_display(const RenderWork &render_work)
   }
 
   if (!display_ && !output_driver_) {
-    VLOG_WORK << "Ignore display update.";
+    LOG_DEBUG << "Ignore display update.";
     return;
   }
 
   if (full_params_.width == 0 || full_params_.height == 0) {
-    VLOG_WORK << "Skipping PathTraceDisplay update due to 0 size of the render buffer.";
+    LOG_DEBUG << "Skipping PathTraceDisplay update due to 0 size of the render buffer.";
     return;
   }
 
   const double start_time = time_dt();
 
   if (output_driver_) {
-    VLOG_WORK << "Invoke buffer update callback.";
+    LOG_DEBUG << "Invoke buffer update callback.";
 
-    PathTraceTile tile(*this);
+    const PathTraceTile tile(*this);
     output_driver_->update_render_tile(tile);
   }
 
   if (display_) {
-    VLOG_WORK << "Perform copy to GPUDisplay work.";
-
-    const int texture_width = render_state_.effective_big_tile_params.window_width;
-    const int texture_height = render_state_.effective_big_tile_params.window_height;
-    if (!display_->update_begin(texture_width, texture_height)) {
-      LOG(ERROR) << "Error beginning GPUDisplay update.";
+    Device *const device = (big_tile_denoise_work_ && render_state_.has_denoised_result) ?
+                               big_tile_denoise_work_->get_device() :
+                               device_;
+    if (device->have_error()) {
+      /* Don't attempt to update GPU display if the device has errors: the error state will make
+       * wrong decisions to happen about interop, causing more chained bugs. */
       return;
     }
 
-    const PassMode pass_mode = render_work.display.use_denoised_result &&
-                                       render_state_.has_denoised_result ?
-                                   PassMode::DENOISED :
-                                   PassMode::NOISY;
+    LOG_DEBUG << "Perform copy to GPUDisplay work.";
+
+    const PassType pass_type = film_->get_display_pass();
+    const bool show_denoised =
+        ((render_work.display.use_denoised_result && has_denoised_result() &&
+          big_tile_params_.get_pass_offset(pass_type, PassMode::DENOISED) != PASS_UNUSED) ||
+         is_volume_guiding_pass(pass_type));
+
+    const int texture_width = show_denoised ?
+                                  render_state_.effective_denoised_big_tile_params.window_width :
+                                  render_state_.effective_big_tile_params.window_width;
+    const int texture_height = show_denoised ?
+                                   render_state_.effective_denoised_big_tile_params.window_height :
+                                   render_state_.effective_big_tile_params.window_height;
+    if (!display_->update_begin(texture_width, texture_height)) {
+      LOG_ERROR << "Error beginning GPUDisplay update.";
+      return;
+    }
+
+    const PassMode pass_mode = show_denoised ? PassMode::DENOISED : PassMode::NOISY;
 
     /* TODO(sergey): When using multi-device rendering map the GPUDisplay once and copy data from
      * all works in parallel. */
@@ -692,33 +861,33 @@ void PathTrace::rebalance(const RenderWork &render_work)
   const int num_works = path_trace_works_.size();
 
   if (num_works == 1) {
-    VLOG_WORK << "Ignoring rebalance work due to single device render.";
+    LOG_DEBUG << "Ignoring rebalance work due to single device render.";
     return;
   }
 
   const double start_time = time_dt();
 
-  if (VLOG_IS_ON(3)) {
-    VLOG_WORK << "Perform rebalance work.";
-    VLOG_WORK << "Per-device path tracing time (seconds):";
+  if (LOG_IS_ON(LOG_LEVEL_DEBUG)) {
+    LOG_DEBUG << "Perform rebalance work.";
+    LOG_DEBUG << "Per-device path tracing time (seconds):";
     for (int i = 0; i < num_works; ++i) {
-      VLOG_WORK << path_trace_works_[i]->get_device()->info.description << ": "
+      LOG_DEBUG << path_trace_works_[i]->get_device()->info.description << ": "
                 << work_balance_infos_[i].time_spent;
     }
   }
 
   const bool did_rebalance = work_balance_do_rebalance(work_balance_infos_);
 
-  if (VLOG_IS_ON(3)) {
-    VLOG_WORK << "Calculated per-device weights for works:";
+  if (LOG_IS_ON(LOG_LEVEL_DEBUG)) {
+    LOG_DEBUG << "Calculated per-device weights for works:";
     for (int i = 0; i < num_works; ++i) {
-      VLOG_WORK << path_trace_works_[i]->get_device()->info.description << ": "
+      LOG_DEBUG << path_trace_works_[i]->get_device()->info.description << ": "
                 << work_balance_infos_[i].weight;
     }
   }
 
   if (!did_rebalance) {
-    VLOG_WORK << "Balance in path trace works did not change.";
+    LOG_DEBUG << "Balance in path trace works did not change.";
     render_scheduler_.report_rebalance_time(render_work, time_dt() - start_time, false);
     return;
   }
@@ -742,7 +911,7 @@ void PathTrace::write_tile_buffer(const RenderWork &render_work)
     return;
   }
 
-  VLOG_WORK << "Write tile result.";
+  LOG_DEBUG << "Write tile result.";
 
   render_state_.tile_written = true;
 
@@ -756,13 +925,13 @@ void PathTrace::write_tile_buffer(const RenderWork &render_work)
    *
    * Important thing is: tile should be written to the software via callback only once. */
   if (!has_multiple_tiles) {
-    VLOG_WORK << "Write tile result via buffer write callback.";
+    LOG_DEBUG << "Write tile result via buffer write callback.";
     tile_buffer_write();
   }
   /* Write tile to disk, so that the render work's render buffer can be re-used for the next tile.
    */
   else {
-    VLOG_WORK << "Write tile result to disk.";
+    LOG_DEBUG << "Write tile result to disk.";
     tile_buffer_write_to_disk();
   }
 }
@@ -773,10 +942,10 @@ void PathTrace::finalize_full_buffer_on_disk(const RenderWork &render_work)
     return;
   }
 
-  VLOG_WORK << "Handle full-frame render buffer work.";
+  LOG_DEBUG << "Handle full-frame render buffer work.";
 
   if (!tile_manager_.has_written_tiles()) {
-    VLOG_WORK << "No tiles on disk.";
+    LOG_DEBUG << "No tiles on disk.";
     return;
   }
 
@@ -793,13 +962,22 @@ void PathTrace::cancel()
 {
   thread_scoped_lock lock(render_cancel_.mutex);
 
-  render_cancel_.is_requested = true;
+  /* With interactive denoisers like DLSS always render 1 complete sample,
+   * otherwise interactivity becomes bad. Otherwise cancel immediately so
+   * the main thread isn't blocked. */
+  if (!render_scheduler_.is_denoiser_interactive() || get_num_samples_in_buffer() > 1) {
+    render_cancel_.is_requested = true;
+  }
 
   while (render_cancel_.is_rendering) {
     render_cancel_.condition.wait(lock);
   }
 
   render_cancel_.is_requested = false;
+
+  if (display_) {
+    display_->reset();
+  }
 }
 
 int PathTrace::get_num_samples_in_buffer()
@@ -828,7 +1006,7 @@ void PathTrace::tile_buffer_write()
     return;
   }
 
-  PathTraceTile tile(*this);
+  const PathTraceTile tile(*this);
   output_driver_->write_render_tile(tile);
 }
 
@@ -848,7 +1026,7 @@ void PathTrace::tile_buffer_read()
   });
 
   /* Read (subset of) passes from output driver. */
-  PathTraceTile tile(*this);
+  const PathTraceTile tile(*this);
   if (output_driver_->read_render_tile(tile)) {
     /* Copy buffers to device again. */
     parallel_for_each(path_trace_works_, [](unique_ptr<PathTraceWork> &path_trace_work) {
@@ -895,9 +1073,7 @@ void PathTrace::progress_update_if_needed(const RenderWork &render_work)
     const int2 tile_size = get_render_tile_size();
     const uint64_t num_samples_added = uint64_t(tile_size.x) * tile_size.y *
                                        render_work.path_trace.num_samples;
-    const int current_sample = render_work.path_trace.start_sample +
-                               render_work.path_trace.num_samples -
-                               render_work.path_trace.sample_offset;
+    const int current_sample = render_scheduler_.get_total_rendered_samples();
     progress_->add_samples(num_samples_added, current_sample);
   }
 
@@ -960,11 +1136,11 @@ static string get_layer_view_name(const RenderBuffers &buffers)
 {
   string result;
 
-  if (buffers.params.layer.size()) {
+  if (!buffers.params.layer.empty()) {
     result += string(buffers.params.layer);
   }
 
-  if (buffers.params.view.size()) {
+  if (!buffers.params.view.empty()) {
     if (!result.empty()) {
       result += ", ";
     }
@@ -976,7 +1152,7 @@ static string get_layer_view_name(const RenderBuffers &buffers)
 
 void PathTrace::process_full_buffer_from_disk(string_view filename)
 {
-  VLOG_WORK << "Processing full frame buffer file " << filename;
+  LOG_DEBUG << "Processing full frame buffer file " << filename;
 
   progress_set_status("Reading full buffer from disk");
 
@@ -990,7 +1166,7 @@ void PathTrace::process_full_buffer_from_disk(string_view filename)
       progress_->set_cancel(error_message);
     }
     else {
-      LOG(ERROR) << error_message;
+      LOG_ERROR << error_message;
     }
     return;
   }
@@ -999,7 +1175,7 @@ void PathTrace::process_full_buffer_from_disk(string_view filename)
 
   render_state_.has_denoised_result = false;
 
-  if (denoise_params.use) {
+  if (denoise_params.use && denoiser_ && !progress_->get_cancel()) {
     progress_set_status(layer_view_name, "Denoising");
 
     /* If GPU should be used is not based on file metadata. */
@@ -1014,9 +1190,8 @@ void PathTrace::process_full_buffer_from_disk(string_view filename)
     set_denoiser_params(denoise_params);
 
     /* Number of samples doesn't matter too much, since the samples count pass will be used. */
-    denoiser_->denoise_buffer(full_frame_buffers.params, &full_frame_buffers, 0, false);
-
-    render_state_.has_denoised_result = true;
+    render_state_.has_denoised_result = denoiser_->denoise_buffer(
+        full_frame_buffers.params, full_frame_buffers.params, &full_frame_buffers, 0, false);
   }
 
   full_frame_state_.render_buffers = &full_frame_buffers;
@@ -1209,13 +1384,20 @@ static string full_device_info_description(const DeviceInfo &device_info)
  *
  * Note that the newlines are placed in a way so that the result can be easily concatenated to the
  * full report. */
-static string device_info_list_report(const string &message, const DeviceInfo &device_info)
+static string device_info_list_report(const string &message,
+                                      const DeviceInfo &device_info,
+                                      const bool show_hardware_raytracing)
 {
   string result = "\n" + message + ": ";
   const string pad(message.length() + 2, ' ');
 
   if (device_info.multi_devices.empty()) {
     result += full_device_info_description(device_info) + "\n";
+    if (show_hardware_raytracing) {
+      result += pad +
+                "  Hardware Ray-Tracing: " + (device_info.use_hardware_raytracing ? "On" : "Off") +
+                "\n";
+    }
     return result;
   }
 
@@ -1226,6 +1408,10 @@ static string device_info_list_report(const string &message, const DeviceInfo &d
     }
 
     result += full_device_info_description(sub_device_info) + "\n";
+    if (show_hardware_raytracing) {
+      result += pad + "  Hardware Ray-Tracing: " +
+                (sub_device_info.use_hardware_raytracing ? "On" : "Off") + "\n";
+    }
 
     is_first = false;
   }
@@ -1242,7 +1428,7 @@ static string path_trace_devices_report(const vector<unique_ptr<PathTraceWork>> 
     device_info.multi_devices.push_back(path_trace_work->get_device()->info);
   }
 
-  return device_info_list_report("Path tracing on", device_info);
+  return device_info_list_report("Path tracing on", device_info, true);
 }
 
 static string denoiser_device_report(const Denoiser *denoiser)
@@ -1260,12 +1446,12 @@ static string denoiser_device_report(const Denoiser *denoiser)
     return "";
   }
 
-  return device_info_list_report("Denoising on", denoiser_device->info);
+  return device_info_list_report("Denoising on", denoiser_device->info, false);
 }
 
 string PathTrace::full_report() const
 {
-  string result = "\nFull path tracing report\n";
+  string result = "Full path tracing report:\n";
 
   result += path_trace_devices_report(path_trace_works_);
   result += denoiser_device_report(denoiser_.get());
@@ -1281,7 +1467,7 @@ string PathTrace::full_report() const
 
 void PathTrace::set_guiding_params(const GuidingParams &guiding_params, const bool reset)
 {
-#ifdef WITH_PATH_GUIDING
+#if defined(WITH_PATH_GUIDING)
   if (guiding_params_.modified(guiding_params)) {
     guiding_params_ = guiding_params;
 
@@ -1381,7 +1567,7 @@ void PathTrace::set_guiding_params(const GuidingParams &guiding_params, const bo
 
 void PathTrace::guiding_prepare_structures()
 {
-#ifdef WITH_PATH_GUIDING
+#if defined(WITH_PATH_GUIDING)
   const bool train = (guiding_params_.training_samples == 0) ||
                      (guiding_field_->GetIteration() < guiding_params_.training_samples);
 
@@ -1406,11 +1592,11 @@ void PathTrace::guiding_prepare_structures()
 
 void PathTrace::guiding_update_structures()
 {
-#ifdef WITH_PATH_GUIDING
-  VLOG_WORK << "Update path guiding structures";
+#if defined(WITH_PATH_GUIDING)
+  LOG_DEBUG << "Update path guiding structures";
 
-  VLOG_DEBUG << "Number of surface samples: " << guiding_sample_data_storage_->GetSizeSurface();
-  VLOG_DEBUG << "Number of volume samples: " << guiding_sample_data_storage_->GetSizeVolume();
+  LOG_TRACE << "Number of surface samples: " << guiding_sample_data_storage_->GetSizeSurface();
+  LOG_TRACE << "Number of volume samples: " << guiding_sample_data_storage_->GetSizeVolume();
 
   const size_t num_valid_samples = guiding_sample_data_storage_->GetSizeSurface() +
                                    guiding_sample_data_storage_->GetSizeVolume();
@@ -1420,7 +1606,7 @@ void PathTrace::guiding_update_structures()
     guiding_field_->Update(*guiding_sample_data_storage_);
     guiding_update_count++;
 
-    VLOG_DEBUG << "Path guiding field valid: " << guiding_field_->Validate();
+    LOG_TRACE << "Path guiding field valid: " << guiding_field_->Validate();
 
     guiding_sample_data_storage_->Clear();
   }

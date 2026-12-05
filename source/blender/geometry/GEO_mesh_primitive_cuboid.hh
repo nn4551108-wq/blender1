@@ -2,22 +2,27 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup geo
+ */
+
 #pragma once
 
+#include <optional>
+
 #include "BLI_math_vector_types.hh"
+#include "BLI_string_ref.hh"
+
+namespace blender {
 
 struct Mesh;
-namespace blender {
-namespace bke {
-class AttributeIDRef;
-}
-}  // namespace blender
 
-namespace blender::geometry {
+namespace geometry {
 
 Mesh *create_cuboid_mesh(
-    const float3 &size, int verts_x, int verts_y, int verts_z, const bke::AttributeIDRef &uv_id);
+    const float3 &size, int verts_x, int verts_y, int verts_z, std::optional<StringRef> uv_id);
 
 Mesh *create_cuboid_mesh(const float3 &size, int verts_x, int verts_y, int verts_z);
 
-}  // namespace blender::geometry
+}  // namespace geometry
+}  // namespace blender

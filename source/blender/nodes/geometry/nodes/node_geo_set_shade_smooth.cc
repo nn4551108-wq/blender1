@@ -4,12 +4,14 @@
 
 #include "DNA_mesh_types.h"
 
-#include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
 #include "NOD_rna_define.hh"
 
 #include "RNA_enum_types.hh"
+
+#include "GEO_foreach_geometry.hh"
 
 #include "node_geometry_util.hh"
 
@@ -17,15 +19,25 @@ namespace blender::nodes::node_geo_set_shade_smooth_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Geometry>("Geometry").supported_type(GeometryComponent::Type::Mesh);
-  b.add_input<decl::Bool>("Selection").default_value(true).hide_value().field_on_all();
-  b.add_input<decl::Bool>("Shade Smooth").default_value(true).field_on_all();
-  b.add_output<decl::Geometry>("Geometry").propagate_all();
+  b.use_custom_socket_order();
+  b.allow_any_socket_order();
+  b.add_default_layout();
+  b.add_input<decl::Geometry>("Mesh"_ustr, "Geometry"_ustr)
+      .supported_type(GeometryComponent::Type::Mesh)
+      .description("Geometry to set the smoothness of");
+  b.add_output<decl::Geometry>("Mesh"_ustr, "Geometry"_ustr)
+      .propagate_all_geometry()
+      .align_with_previous();
+  b.add_input<decl::Bool>("Selection"_ustr)
+      .default_value(true)
+      .hide_value()
+      .evaluated_geometry_field();
+  b.add_input<decl::Bool>("Shade Smooth"_ustr).default_value(true).evaluated_geometry_field();
 }
 
-static void node_layout(uiLayout *layout, bContext * /*C*/, PointerRNA *ptr)
+static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  uiItemR(layout, ptr, "domain", UI_ITEM_R_EXPAND, nullptr, ICON_NONE);
+  layout.prop(ptr, "domain", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
@@ -43,7 +55,7 @@ static bool try_removing_sharp_attribute(Mesh &mesh,
                                          const Field<bool> &selection,
                                          const Field<bool> &sharpness)
 {
-  if (selection.node().depends_on_input() || sharpness.node().depends_on_input()) {
+  if (selection.depends_on_input() || sharpness.depends_on_input()) {
     return false;
   }
   if (!fn::evaluate_constant_field(selection)) {
@@ -79,12 +91,12 @@ static void set_sharp(Mesh &mesh,
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  GeometrySet geometry_set = params.extract_input<GeometrySet>("Geometry");
+  GeometrySet geometry_set = params.extract_input<GeometrySet>("Geometry"_ustr);
   const AttrDomain domain = AttrDomain(params.node().custom1);
-  const Field<bool> selection = params.extract_input<Field<bool>>("Selection");
-  const Field<bool> smooth_field = params.extract_input<Field<bool>>("Shade Smooth");
+  const Field<bool> selection = params.extract_input<Field<bool>>("Selection"_ustr);
+  const Field<bool> smooth_field = params.extract_input<Field<bool>>("Shade Smooth"_ustr);
 
-  geometry_set.modify_geometry_sets([&](GeometrySet &geometry_set) {
+  geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
     if (Mesh *mesh = geometry_set.get_mesh_for_write()) {
       set_sharp(*mesh,
                 domain,
@@ -93,7 +105,7 @@ static void node_geo_exec(GeoNodeExecParams params)
                 fn::invert_boolean_field(smooth_field));
     }
   });
-  params.set_output("Geometry", std::move(geometry_set));
+  params.set_output("Geometry"_ustr, std::move(geometry_set));
 }
 
 static void node_rna(StructRNA *srna)
@@ -103,19 +115,26 @@ static void node_rna(StructRNA *srna)
                     "Domain",
                     "",
                     rna_enum_attribute_domain_edge_face_items,
-                    NOD_inline_enum_accessors(custom1));
+                    NOD_inline_enum_accessors(custom1),
+                    int(AttrDomain::Face));
 }
 
 static void node_register()
 {
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, GEO_NODE_SET_SHADE_SMOOTH, "Set Shade Smooth", NODE_CLASS_GEOMETRY);
+  geo_node_type_base(&ntype, "GeometryNodeSetShadeSmooth"_ustr, GEO_NODE_SET_SHADE_SMOOTH);
+  ntype.ui_name = "Set Shade Smooth";
+  ntype.ui_description =
+      "Control the smoothness of mesh normals around each face by changing the \"shade smooth\" "
+      "attribute";
+  ntype.enum_name_legacy = "SET_SHADE_SMOOTH";
+  ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
   ntype.draw_buttons = node_layout;
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 
   node_rna(ntype.rna_ext.srna);
 }

@@ -4,22 +4,21 @@
 #pragma once
 
 #include "BLI_map.hh"
-#include "BLI_vector.hh"
+#include "BLI_string_ref.hh"
 
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usdGeom/xformCache.h>
 #include <pxr/usd/usdSkel/bindingAPI.h>
 
+namespace blender {
+
 struct Depsgraph;
-struct Key;
 struct Main;
 struct Mesh;
 struct Object;
 struct ReportList;
 
-namespace blender::io::usd {
-
-struct ImportSettings;
+namespace io::usd {
 
 /**
  * This file contains utilities for converting between `UsdSkel` data and
@@ -73,16 +72,12 @@ void import_skeleton(Main *bmain,
  * modifier on the given mesh object. If the USD prim does not have a skeleton
  * binding defined, this function is a no-op.
  *
- * \param bmain: Main pointer
- * \param obj: Mesh object to which an armature modifier will be added
+ * \param mesh_obj: Mesh object to which an armature modifier will be added
  * \param prim: The USD primitive from which skinning data will be imported
  * \param reports: the storage for potential warning or error reports (generated using BKE_report
  *                 API).
  */
-void import_mesh_skel_bindings(Main *bmain,
-                               Object *mesh_obj,
-                               const pxr::UsdPrim &prim,
-                               ReportList *reports);
+void import_mesh_skel_bindings(Object *mesh_obj, const pxr::UsdPrim &prim, ReportList *reports);
 
 /**
  * Map an object to its USD prim export path.
@@ -97,7 +92,7 @@ using ObjExportMap = Map<const Object *, pxr::SdfPath>;
  * \param stage: The stage
  * \param armature_export_map: Map armature objects to USD skeletons
  * \param skinned_mesh_export_map: Map mesh objects to USD skinned meshes
- * \param shape_key_export_map: Map mesh objects with shape-key to USD meshes
+ * \param shape_key_mesh_export_map: Map mesh objects with shape-key to USD meshes
  *                              with blend shape targets
  * \param depsgraph: The dependency graph in which objects were evaluated
  */
@@ -126,7 +121,7 @@ void skinned_mesh_export_chaser(pxr::UsdStageRefPtr stage,
  * Complete the export process for shape keys.
  *
  * \param stage: The stage
- * \param shape_key_export_map: Map mesh objects with shape-key to USD meshes
+ * \param shape_key_mesh_export_map: Map mesh objects with shape-key to USD meshes
  *                              with blend shape targets
  */
 void shape_key_export_chaser(pxr::UsdStageRefPtr stage,
@@ -135,12 +130,13 @@ void shape_key_export_chaser(pxr::UsdStageRefPtr stage,
 /**
  * Convert deform groups on the given mesh to USD joint index and weight attributes.
  *
- * \param stage: The source mesh with deform groups to export
+ * \param mesh: The source mesh with deform groups to export
  * \param skel_api:  API for setting the attributes on the USD prim
  * \param bone_names:  List of armature bone names corresponding to the deform groups
  */
 void export_deform_verts(const Mesh *mesh,
                          const pxr::UsdSkelBindingAPI &skel_api,
-                         Span<std::string> bone_names);
+                         Span<StringRef> bone_names);
 
-}  // namespace blender::io::usd
+}  // namespace io::usd
+}  // namespace blender

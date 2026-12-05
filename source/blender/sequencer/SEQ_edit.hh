@@ -4,88 +4,111 @@
 
 #pragma once
 
+#include "BLI_vector.hh"
+
+#include "DNA_listBase.h"
+
+namespace blender {
+
 /** \file
  * \ingroup sequencer
  */
 
-struct ListBase;
+struct Editing;
 struct Main;
 struct Scene;
-struct Sequence;
+struct Strip;
 
-bool SEQ_edit_sequence_swap(Scene *scene,
-                            Sequence *seq_a,
-                            Sequence *seq_b,
-                            const char **error_str);
-/**
- * Move sequence to seqbase.
- *
- * \param scene: Scene containing the editing
- * \param seqbase: seqbase where `seq` is located
- * \param seq: Sequence to move
- * \param dst_seqbase: Target seqbase
- */
-bool SEQ_edit_move_strip_to_seqbase(Scene *scene,
-                                    ListBase *seqbase,
-                                    Sequence *seq,
-                                    ListBase *dst_seqbase);
-/**
- * Move sequence to meta sequence.
- *
- * \param scene: Scene containing the editing
- * \param src_seq: Sequence to move
- * \param dst_seqm: Target Meta sequence
- * \param error_str: Error message
- */
-bool SEQ_edit_move_strip_to_meta(Scene *scene,
-                                 Sequence *src_seq,
-                                 Sequence *dst_seqm,
-                                 const char **error_str);
-bool SEQ_meta_separate(Scene *scene, Sequence *src_meta, const char **error_str);
-/**
- * Flag seq and its users (effects) for removal.
- */
-void SEQ_edit_flag_for_removal(Scene *scene, ListBase *seqbase, Sequence *seq);
-/**
- * Remove all flagged sequences, return true if sequence is removed.
- */
-void SEQ_edit_remove_flagged_sequences(Scene *scene, ListBase *seqbase);
-void SEQ_edit_update_muting(Editing *ed);
+namespace seq {
 
-enum eSeqSplitMethod {
-  SEQ_SPLIT_SOFT,
-  SEQ_SPLIT_HARD,
+enum class StripRelation;
+
+bool edit_strip_swap(Scene *scene, Strip *strip_a, Strip *strip_b, const char **r_error_str);
+/**
+ * Move \a strip from \a seqbase to \a dst_seqbase.
+ */
+bool edit_move_strip_to_seqbase(Scene *scene,
+                                ListBaseT<Strip> *seqbase,
+                                Strip *strip,
+                                ListBaseT<Strip> *dst_seqbase);
+/**
+ * Move \a src_strip into meta-strip \a dst_stripm.
+ *
+ * \param r_error_str: Set on failure.
+ */
+bool edit_move_strip_to_meta(Scene *scene,
+                             Strip *src_strip,
+                             Strip *dst_stripm,
+                             const char **r_error_str);
+/**
+ * Flag strip and its users (effects) for removal.
+ */
+void edit_flag_for_removal(Scene *scene, Strip *strip);
+/**
+ * Remove all flagged strips.
+ */
+void edit_remove_flagged_strips(Scene *scene, ListBaseT<Strip> *seqbase);
+void edit_update_muting(const Scene *scene);
+
+enum eSplitMethod {
+  SPLIT_SOFT,
+  SPLIT_HARD,
 };
 
 /**
- * Split Sequence at timeline_frame in two.
+ * Test if this strip can be split at the given frame.
  *
- * \param bmain: Main in which Sequence is located
- * \param scene: Scene in which Sequence is located
- * \param seqbase: ListBase in which Sequence is located
- * \param seq: Sequence to be split
- * \param timeline_frame: frame at which seq is split.
- * \param method: affects type of offset to be applied to resize Sequence
- * \return The newly created sequence strip. This is always Sequence on right side.
+ * \param timeline_frame: absolute frame in the timeline
+ * \return true if \a timeline_frame exists in the strip's (start_frame, end_frame) range,
+ * i.e., exclusive start and end.
  */
-Sequence *SEQ_edit_strip_split(Main *bmain,
-                               Scene *scene,
-                               ListBase *seqbase,
-                               Sequence *seq,
-                               int timeline_frame,
-                               eSeqSplitMethod method,
-                               const char **r_error);
+bool edit_frame_splits_strip(const Scene *scene, const Strip *strip, const int timeline_frame);
+
 /**
- * Find gap after initial_frame and move strips on right side to close the gap
+ * Strips that #SEQUENCER_OT_split splits at \a frame; note that this does not include effects or
+ * connections, the caller must propagate to them by #edit_strip_split or #split_expand_strips.
  *
- * \param scene: Scene in which strips are located
- * \param seqbase: ListBase in which strips are located
- * \param initial_frame: frame on timeline from where gaps are searched for
- * \param remove_all_gaps: remove all gaps instead of one gap
- * \return true if gap is removed, otherwise false
+ * With \a channel set, there is only one possible strip split in that channel at that frame,
+ * assuming no bugged overlapping strips.
  */
-bool SEQ_edit_remove_gaps(Scene *scene,
-                          ListBase *seqbase,
-                          int initial_frame,
-                          bool remove_all_gaps);
-void SEQ_edit_sequence_name_set(Scene *scene, Sequence *seq, const char *new_name);
+Vector<Strip *> edit_split_strips_get(Scene *scene,
+                                      int frame,
+                                      std::optional<int> channel,
+                                      bool only_selected);
+
+/**
+ * Split \a strip in two at \a timeline_frame.
+ *
+ * \param method: Soft keeps content beyond the split point, hard turns them into hold frames.
+ * \return The new right-side strip, or null if the split failed.
+ */
+Strip *edit_strip_split(Main *bmain,
+                        Scene *scene,
+                        ListBaseT<Strip> *seqbase,
+                        Strip *strip,
+                        int timeline_frame,
+                        eSplitMethod method,
+                        bool ignore_connections,
+                        const char **r_error);
+Vector<Strip *> edit_strips_split(Main *bmain,
+                                  Scene *scene,
+                                  ListBaseT<Strip> *seqbase,
+                                  Span<Strip *> strips_to_split,
+                                  int timeline_frame,
+                                  eSplitMethod method,
+                                  StripRelation include,
+                                  const char **r_error);
+/**
+ * Find the gap after \a initial_frame and move strips on its right side to close it.
+ *
+ * \param remove_all_gaps: Close every gap after \a initial_frame, not just the first.
+ * \return Whether a gap was removed.
+ */
+bool edit_remove_gaps(Scene *scene,
+                      ListBaseT<Strip> *seqbase,
+                      int initial_frame,
+                      bool remove_all_gaps);
+void edit_strip_name_set(Scene *scene, Strip *strip, const char *new_name);
+
+}  // namespace seq
+}  // namespace blender

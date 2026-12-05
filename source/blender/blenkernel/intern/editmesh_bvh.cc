@@ -8,41 +8,39 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_kdopbvh.h"
-#include "BLI_math_geom.h"
-#include "BLI_math_vector.h"
+#include "BLI_kdopbvh.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_vector_c.hh"
 
 #include "BKE_editmesh.hh"
 
-#include "BKE_editmesh_bvh.h" /* own include */
+#include "BKE_editmesh_bvh.hh" /* own include */
 
-using blender::Span;
+namespace blender {
 
 struct BMBVHTree {
-  BVHTree *tree;
+  BVHTree *tree = nullptr;
 
-  Span<std::array<BMLoop *, 3>> looptris;
+  Span<std::array<BMLoop *, 3>> looptris = {};
 
-  BMesh *bm;
+  BMesh *bm = nullptr;
 
-  const float (*cos_cage)[3];
-  bool cos_cage_free;
+  const float3 *cos_cage = nullptr;
+  bool cos_cage_free = false;
 
-  int flag;
+  int flag = 0;
 };
 
-BMBVHTree *BKE_bmbvh_new_from_editmesh(BMEditMesh *em,
-                                       int flag,
-                                       const float (*cos_cage)[3],
-                                       const bool cos_cage_free)
+BMBVHTree *BKE_bmbvh_new_from_editmesh(
+    EditMesh *em, BMesh *bm, int flag, const float3 *cos_cage, const bool cos_cage_free)
 {
-  return BKE_bmbvh_new(em->bm, em->looptris, flag, cos_cage, cos_cage_free);
+  return BKE_bmbvh_new(bm, em->looptris, flag, cos_cage, cos_cage_free);
 }
 
 BMBVHTree *BKE_bmbvh_new_ex(BMesh *bm,
                             const Span<std::array<BMLoop *, 3>> looptris,
                             int flag,
-                            const float (*cos_cage)[3],
+                            const float3 *cos_cage,
                             const bool cos_cage_free,
                             bool (*test_fn)(BMFace *, void *user_data),
                             void *user_data)
@@ -50,7 +48,7 @@ BMBVHTree *BKE_bmbvh_new_ex(BMesh *bm,
   /* could become argument */
   const float epsilon = FLT_EPSILON * 2.0f;
 
-  BMBVHTree *bmtree = static_cast<BMBVHTree *>(MEM_callocN(sizeof(*bmtree), "BMBVHTree"));
+  BMBVHTree *bmtree = MEM_new<BMBVHTree>("BMBVHTree");
   float cos[3][3];
   int tottri;
 
@@ -125,7 +123,7 @@ BMBVHTree *BKE_bmbvh_new_ex(BMesh *bm,
       copy_v3_v3(cos[2], looptris[i][2]->v->co);
     }
 
-    BLI_bvhtree_insert(bmtree->tree, i, (float *)cos, 3);
+    BLI_bvhtree_insert(bmtree->tree, i, reinterpret_cast<float *>(cos), 3);
   }
 
   BLI_bvhtree_balance(bmtree->tree);
@@ -146,7 +144,7 @@ static bool bm_face_is_not_hidden(BMFace *f, void * /*user_data*/)
 BMBVHTree *BKE_bmbvh_new(BMesh *bm,
                          const Span<std::array<BMLoop *, 3>> looptris,
                          int flag,
-                         const float (*cos_cage)[3],
+                         const float3 *cos_cage,
                          const bool cos_cage_free)
 {
   bool (*test_fn)(BMFace *, void *user_data);
@@ -171,10 +169,10 @@ void BKE_bmbvh_free(BMBVHTree *bmtree)
   BLI_bvhtree_free(bmtree->tree);
 
   if (bmtree->cos_cage && bmtree->cos_cage_free) {
-    MEM_freeN((void *)bmtree->cos_cage);
+    MEM_delete(bmtree->cos_cage);
   }
 
-  MEM_freeN(bmtree);
+  MEM_delete(bmtree);
 }
 
 BVHTree *BKE_bmbvh_tree_get(BMBVHTree *bmtree)
@@ -190,7 +188,7 @@ BVHTree *BKE_bmbvh_tree_get(BMBVHTree *bmtree)
  */
 static void bmbvh_tri_from_face(const float *cos[3],
                                 const std::array<BMLoop *, 3> &ltri,
-                                const float (*cos_cage)[3])
+                                const float3 *cos_cage)
 {
   if (cos_cage == nullptr) {
     cos[0] = ltri[0]->v->co;
@@ -212,13 +210,13 @@ static void bmbvh_tri_from_face(const float *cos[3],
 struct RayCastUserData {
   /* from the bmtree */
   Span<std::array<BMLoop *, 3>> looptris;
-  const float (*cos_cage)[3];
+  const float3 *cos_cage;
 
   /* from the hit */
   float uv[2];
 };
 
-static BMFace *bmbvh_ray_cast_handle_hit(BMBVHTree *bmtree,
+static BMFace *bmbvh_ray_cast_handle_hit(const BMBVHTree *bmtree,
                                          RayCastUserData *bmcb_data,
                                          const BVHTreeRayHit *hit,
                                          float *r_dist,
@@ -286,7 +284,7 @@ static void bmbvh_ray_cast_cb(void *userdata, int index, const BVHTreeRay *ray, 
   }
 }
 
-BMFace *BKE_bmbvh_ray_cast(BMBVHTree *bmtree,
+BMFace *BKE_bmbvh_ray_cast(const BMBVHTree *bmtree,
                            const float co[3],
                            const float dir[3],
                            const float radius,
@@ -344,7 +342,7 @@ static void bmbvh_ray_cast_cb_filter(void *userdata,
   }
 }
 
-BMFace *BKE_bmbvh_ray_cast_filter(BMBVHTree *bmtree,
+BMFace *BKE_bmbvh_ray_cast_filter(const BMBVHTree *bmtree,
                                   const float co[3],
                                   const float dir[3],
                                   const float radius,
@@ -389,7 +387,7 @@ BMFace *BKE_bmbvh_ray_cast_filter(BMBVHTree *bmtree,
 struct VertSearchUserData {
   /* from the bmtree */
   Span<std::array<BMLoop *, 3>> looptris;
-  const float (*cos_cage)[3];
+  const float3 *cos_cage;
 
   /* from the hit */
   float dist_max_sq;
@@ -421,7 +419,9 @@ static void bmbvh_find_vert_closest_cb(void *userdata,
   }
 }
 
-BMVert *BKE_bmbvh_find_vert_closest(BMBVHTree *bmtree, const float co[3], const float dist_max)
+BMVert *BKE_bmbvh_find_vert_closest(const BMBVHTree *bmtree,
+                                    const float co[3],
+                                    const float dist_max)
 {
   BVHTreeNearest hit;
   VertSearchUserData bmcb_data;
@@ -450,7 +450,7 @@ BMVert *BKE_bmbvh_find_vert_closest(BMBVHTree *bmtree, const float co[3], const 
 struct FaceSearchUserData {
   /* from the bmtree */
   Span<std::array<BMLoop *, 3>> looptris;
-  const float (*cos_cage)[3];
+  const float3 *cos_cage;
 
   /* from the hit */
   float dist_max_sq;
@@ -480,7 +480,9 @@ static void bmbvh_find_face_closest_cb(void *userdata,
   }
 }
 
-BMFace *BKE_bmbvh_find_face_closest(BMBVHTree *bmtree, const float co[3], const float dist_max)
+BMFace *BKE_bmbvh_find_face_closest(const BMBVHTree *bmtree,
+                                    const float co[3],
+                                    const float dist_max)
 {
   BVHTreeNearest hit;
   FaceSearchUserData bmcb_data;
@@ -528,7 +530,7 @@ static bool bmbvh_overlap_cb(void *userdata, int index_a, int index_b, int /*thr
   int verts_shared = 0;
 
   if (bmtree_a->looptris == bmtree_b->looptris) {
-    if (UNLIKELY(ltri_a[0]->f == ltri_b[0]->f)) {
+    if (ltri_a[0]->f == ltri_b[0]->f) [[unlikely]] {
       return false;
     }
 
@@ -580,3 +582,5 @@ BVHTreeOverlap *BKE_bmbvh_overlap_self(const BMBVHTree *bmtree, uint *r_overlap_
   return BLI_bvhtree_overlap(
       bmtree->tree, bmtree->tree, r_overlap_tot, bmbvh_overlap_self_cb, &data);
 }
+
+}  // namespace blender

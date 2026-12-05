@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-set(VULKAN_HEADERS_EXTRA_ARGS)
+set(VULKAN_HEADERS_EXTRA_ARGS "")
 
 ExternalProject_Add(external_vulkan_headers
   URL file://${PACKAGE_DIR}/${VULKAN_HEADERS_FILE}
@@ -11,7 +11,8 @@ ExternalProject_Add(external_vulkan_headers
 
   CMAKE_ARGS
     -DCMAKE_INSTALL_PREFIX=${LIBDIR}/vulkan_headers
-    -Wno-dev ${DEFAULT_CMAKE_FLAGS}
+    -Wno-dev
+    ${DEFAULT_CMAKE_FLAGS}
     ${VULKAN_HEADERS_EXTRA_ARGS}
 
   INSTALL_DIR ${LIBDIR}/vulkan_headers
@@ -21,9 +22,72 @@ set(VULKAN_LOADER_EXTRA_ARGS
   -DVULKAN_HEADERS_INSTALL_DIR=${LIBDIR}/vulkan_headers
 )
 
+set(VULKAN_UTILITY_LIBRARIES_EXTRA_ARGS
+  -DVulkanHeaders_DIR=${LIBDIR}/vulkan_headers/share/cmake/VulkanHeaders)
+
+ExternalProject_Add(external_vulkan_utility_libraries
+  URL file://${PACKAGE_DIR}/${VULKAN_UTILITY_LIBRARIES_FILE}
+  URL_HASH ${VULKAN_UTILITY_LIBRARIES_HASH_TYPE}=${VULKAN_UTILITY_LIBRARIES_HASH}
+  PREFIX ${BUILD_DIR}/vulkan_utility_libraries
+
+  CMAKE_ARGS
+    -DCMAKE_INSTALL_PREFIX=${LIBDIR}/vulkan_headers
+    -Wno-dev
+    ${DEFAULT_CMAKE_FLAGS}
+    ${VULKAN_UTILITY_LIBRARIES_EXTRA_ARGS}
+
+  INSTALL_DIR ${LIBDIR}/vulkan_headers
+)
+
+add_dependencies(
+  external_vulkan_utility_libraries
+  external_vulkan_headers
+)
+
+set(SPIRV_HEADERS_EXTRA_ARGS "")
+
+ExternalProject_Add(external_spirv_headers
+  URL file://${PACKAGE_DIR}/${SPIRV_HEADERS_FILE}
+  URL_HASH ${SPIRV_HEADERS_HASH_TYPE}=${SPIRV_HEADERS_HASH}
+  PREFIX ${BUILD_DIR}/spirv_headers
+
+  CMAKE_ARGS
+    -DCMAKE_INSTALL_PREFIX=${LIBDIR}/vulkan_headers
+    -Wno-dev
+    ${DEFAULT_CMAKE_FLAGS}
+    ${SPIRV_HEADERS_EXTRA_ARGS}
+
+  INSTALL_DIR ${LIBDIR}/vulkan_headers
+)
+
+set(SPIRV_TOOLS_EXTRA_ARGS
+  -DSPIRV-Headers_SOURCE_DIR=${LIBDIR}/vulkan_headers
+  -DPython3_EXECUTABLE=${PYTHON_BINARY}
+)
+
+ExternalProject_Add(external_spirv_tools
+  URL file://${PACKAGE_DIR}/${SPIRV_TOOLS_FILE}
+  URL_HASH ${SPIRV_TOOLS_HASH_TYPE}=${SPIRV_TOOLS_HASH}
+  PREFIX ${BUILD_DIR}/spirv_tools
+
+  CMAKE_ARGS
+    -DCMAKE_INSTALL_PREFIX=${LIBDIR}/spirv_tools
+    -Wno-dev
+    ${DEFAULT_CMAKE_FLAGS}
+    ${SPIRV_TOOLS_EXTRA_ARGS}
+
+  INSTALL_DIR ${LIBDIR}/spirv_tools
+)
+
+add_dependencies(
+  external_spirv_tools
+  external_spirv_headers
+  external_python
+)
+
 if(UNIX AND NOT APPLE)
   # These are used in `cmake/FindWayland.cmake` from `external_vulkan_loader`.
-  # NOTE: When upgrading to CMAKE 3.22 we it would be cleaner to use: `PKG_CONFIG_ARGN`,
+  # NOTE: When upgrading to CMAKE 3.22 it would be cleaner to use: `PKG_CONFIG_ARGN`,
   # so `pkgconfig` would find wayland.
   set(VULKAN_LOADER_EXTRA_ARGS
     ${VULKAN_LOADER_EXTRA_ARGS}
@@ -61,7 +125,9 @@ if(UNIX AND NOT APPLE)
     external_vulkan_loader
     external_wayland
   )
-elseif(WIN32)
+endif()
+
+if(WIN32)
   if(BUILD_MODE STREQUAL Release)
     ExternalProject_Add_Step(external_vulkan_loader after_install
       COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -72,5 +138,11 @@ elseif(WIN32)
         ${HARVEST_TARGET}/vulkan
       DEPENDEES install
     )
+  endif()
+else()
+  harvest(external_vulkan_loader vulkan_headers vulkan "*")
+  harvest_rpath_lib(external_vulkan_loader vulkan_loader/lib vulkan/lib "*${SHAREDLIBEXT}*")
+  if(APPLE)
+    harvest(external_vulkan_loader vulkan_loader/loader vulkan/loader "*")
   endif()
 endif()

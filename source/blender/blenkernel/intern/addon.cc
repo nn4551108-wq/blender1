@@ -11,10 +11,9 @@
 
 #include "RNA_types.hh"
 
-#include "BLI_ghash.h"
-#include "BLI_listbase.h"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_ghash.hh"
+#include "BLI_listbase.hh"
+#include "BLI_string.hh"
 
 #include "BKE_addon.h" /* own include */
 #include "BKE_idprop.hh"
@@ -26,7 +25,9 @@
 
 #include "CLG_log.h"
 
-static CLG_LogRef LOG = {"bke.addon"};
+namespace blender {
+
+static CLG_LogRef LOG = {"addon"};
 
 /* -------------------------------------------------------------------- */
 /** \name Add-on New/Free
@@ -34,16 +35,16 @@ static CLG_LogRef LOG = {"bke.addon"};
 
 bAddon *BKE_addon_new()
 {
-  bAddon *addon = static_cast<bAddon *>(MEM_callocN(sizeof(bAddon), "bAddon"));
+  bAddon *addon = MEM_new<bAddon>("bAddon");
   return addon;
 }
 
-bAddon *BKE_addon_find(ListBase *addon_list, const char *module)
+bAddon *BKE_addon_find(const ListBaseT<bAddon> *addon_list, const char *module)
 {
   return static_cast<bAddon *>(BLI_findstring(addon_list, module, offsetof(bAddon, module)));
 }
 
-bAddon *BKE_addon_ensure(ListBase *addon_list, const char *module)
+bAddon *BKE_addon_ensure(ListBaseT<bAddon> *addon_list, const char *module)
 {
   bAddon *addon = BKE_addon_find(addon_list, module);
   if (addon == nullptr) {
@@ -54,7 +55,7 @@ bAddon *BKE_addon_ensure(ListBase *addon_list, const char *module)
   return addon;
 }
 
-bool BKE_addon_remove_safe(ListBase *addon_list, const char *module)
+bool BKE_addon_remove_safe(ListBaseT<bAddon> *addon_list, const char *module)
 {
   bAddon *addon = static_cast<bAddon *>(
       BLI_findstring(addon_list, module, offsetof(bAddon, module)));
@@ -71,7 +72,7 @@ void BKE_addon_free(bAddon *addon)
   if (addon->prop) {
     IDP_FreeProperty(addon->prop);
   }
-  MEM_freeN(addon);
+  MEM_delete(addon);
 }
 
 /** \} */
@@ -81,6 +82,11 @@ void BKE_addon_free(bAddon *addon)
  * \{ */
 
 static GHash *global_addonpreftype_hash = nullptr;
+
+static void addonpreftype_free(void *apt)
+{
+  MEM_delete(static_cast<bAddonPrefType *>(apt));
+}
 
 bAddonPrefType *BKE_addon_pref_type_find(const char *idname, bool quiet)
 {
@@ -112,7 +118,7 @@ void BKE_addon_pref_type_add(bAddonPrefType *apt)
 
 void BKE_addon_pref_type_remove(const bAddonPrefType *apt)
 {
-  BLI_ghash_remove(global_addonpreftype_hash, apt->idname, nullptr, MEM_freeN);
+  BLI_ghash_remove(global_addonpreftype_hash, apt->idname, nullptr, addonpreftype_free);
 }
 
 void BKE_addon_pref_type_init()
@@ -123,8 +129,10 @@ void BKE_addon_pref_type_init()
 
 void BKE_addon_pref_type_free()
 {
-  BLI_ghash_free(global_addonpreftype_hash, nullptr, MEM_freeN);
+  BLI_ghash_free(global_addonpreftype_hash, nullptr, addonpreftype_free);
   global_addonpreftype_hash = nullptr;
 }
 
 /** \} */
+
+}  // namespace blender

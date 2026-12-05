@@ -6,7 +6,6 @@
  * \ingroup edinterface
  */
 
-#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -16,22 +15,28 @@
 
 #include "DNA_userdef_types.h"
 
-#include "BLI_listbase.h"
-#include "BLI_rect.h"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_color_c.hh"
+#include "BLI_rect.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_global.hh"
 
 #include "BLF_api.hh"
 
-#include "UI_interface.hh"
+#include "CLG_log.h"
 
 #include "interface_intern.hh"
 
 #ifdef WIN32
-#  include "BLI_math_base.h" /* M_PI */
+#  include "BLI_math_base_c.hh" /* M_PI */
 #endif
+
+namespace blender::ui {
+
+static CLG_LogRef LOG = {"ui.font"};
 
 static void fontstyle_set_ex(const uiFontStyle *fs, const float dpi_fac);
 
@@ -54,49 +59,30 @@ static void fontstyle_set_ex(const uiFontStyle *fs, const float dpi_fac);
 
 /* ********************************************** */
 
-static uiStyle *ui_style_new(ListBase *styles, const char *name, short uifont_id)
+static uiStyle *style_new(ListBaseT<uiStyle> *styles, const char *name, short uifont_id)
 {
-  uiStyle *style = MEM_cnew<uiStyle>(__func__);
+  uiStyle *style = MEM_new_zeroed<uiStyle>(__func__);
 
   BLI_addtail(styles, style);
-  STRNCPY(style->name, name);
+  STRNCPY_UTF8(style->name, name);
 
   style->panelzoom = 1.0; /* unused */
 
   style->paneltitle.uifont_id = uifont_id;
   style->paneltitle.points = UI_DEFAULT_TITLE_POINTS;
   style->paneltitle.character_weight = 400;
-  style->paneltitle.shadow = 3;
-  style->paneltitle.shadx = 0;
-  style->paneltitle.shady = -1;
-  style->paneltitle.shadowalpha = 0.5f;
-  style->paneltitle.shadowcolor = 0.0f;
 
   style->grouplabel.uifont_id = uifont_id;
   style->grouplabel.points = UI_DEFAULT_TITLE_POINTS;
   style->grouplabel.character_weight = 400;
-  style->grouplabel.shadow = 3;
-  style->grouplabel.shadx = 0;
-  style->grouplabel.shady = -1;
-  style->grouplabel.shadowalpha = 0.5f;
-  style->grouplabel.shadowcolor = 0.0f;
-
-  style->widgetlabel.uifont_id = uifont_id;
-  style->widgetlabel.points = UI_DEFAULT_TEXT_POINTS;
-  style->widgetlabel.character_weight = 400;
-  style->widgetlabel.shadow = 3;
-  style->widgetlabel.shadx = 0;
-  style->widgetlabel.shady = -1;
-  style->widgetlabel.shadowalpha = 0.5f;
-  style->widgetlabel.shadowcolor = 0.0f;
 
   style->widget.uifont_id = uifont_id;
   style->widget.points = UI_DEFAULT_TEXT_POINTS;
   style->widget.character_weight = 400;
-  style->widget.shadow = 1;
-  style->widget.shady = -1;
-  style->widget.shadowalpha = 0.5f;
-  style->widget.shadowcolor = 0.0f;
+
+  style->tooltip.uifont_id = uifont_id;
+  style->tooltip.points = UI_DEFAULT_TOOLTIP_POINTS;
+  style->tooltip.character_weight = 400;
 
   style->columnspace = 8;
   style->templatespace = 5;
@@ -111,40 +97,67 @@ static uiStyle *ui_style_new(ListBase *styles, const char *name, short uifont_id
 
 static uiFont *uifont_to_blfont(int id)
 {
-  uiFont *font = static_cast<uiFont *>(U.uifonts.first);
+  uiFont *font = U.uifonts.first();
 
   for (; font; font = font->next) {
     if (font->uifont_id == id) {
       return font;
     }
   }
-  return static_cast<uiFont *>(U.uifonts.first);
+  return U.uifonts.first();
 }
 
 /* *************** draw ************************ */
 
-void UI_fontstyle_draw_ex(const uiFontStyle *fs,
-                          const rcti *rect,
-                          const char *str,
-                          const size_t str_len,
-                          const uchar col[4],
-                          const uiFontStyleDraw_Params *fs_params,
-                          int *r_xofs,
-                          int *r_yofs,
-                          ResultBLF *r_info)
+/**
+ * Set the text shadow from the theme, returns false when the theme shadow_type is set to 'NONE'.
+ * \param use_outline: Always draw an outline without offset, see #FontStyleDrawParams.
+ */
+static bool fontstyle_shadow_set(const uiFontStyle *fs, const bool use_outline = false)
+{
+  const ThemeUI &tui = theme::theme_get()->tui;
+  float shadow_color[4];
+  rgba_uchar_to_float(shadow_color, tui.text_shadow_color);
+
+  if (use_outline) {
+    BLF_shadow(fs->uifont_id, FontShadowType::Outline, shadow_color);
+    BLF_shadow_offset(fs->uifont_id, 0, 0);
+    return true;
+  }
+
+  const FontShadowType shadow_type = FontShadowType(tui.text_shadow_type);
+  if (shadow_type == FontShadowType::None) {
+    return false;
+  }
+
+  BLF_shadow(fs->uifont_id, shadow_type, shadow_color);
+  BLF_shadow_offset(fs->uifont_id,
+                    int(UI_SCALE_FAC * tui.text_shadow_offset[0]),
+                    int(UI_SCALE_FAC * tui.text_shadow_offset[1]));
+  return true;
+}
+
+void fontstyle_draw_ex(const uiFontStyle *fs,
+                       const rcti *rect,
+                       const char *str,
+                       const size_t str_len,
+                       const uchar col[4],
+                       const FontStyleDrawParams *fs_params,
+                       int *r_xofs,
+                       int *r_yofs,
+                       ResultBLF *r_info)
 {
   int xofs = 0, yofs;
-  int font_flag = BLF_CLIPPING;
+  FontFlags font_flag = {};
+  if (fs_params->word_clip) {
+    font_flag |= BLF_CLIPPING;
+  }
 
-  UI_fontstyle_set(fs);
+  fontstyle_set(fs);
 
   /* set the flag */
-  if (fs->shadow) {
+  if (fs_params->use_shadow && fontstyle_shadow_set(fs, fs_params->use_outline)) {
     font_flag |= BLF_SHADOW;
-    const float shadow_color[4] = {
-        fs->shadowcolor, fs->shadowcolor, fs->shadowcolor, fs->shadowalpha};
-    BLF_shadow(fs->uifont_id, fs->shadow, shadow_color);
-    BLF_shadow_offset(fs->uifont_id, fs->shadx, fs->shady);
   }
   if (fs_params->word_wrap == 1) {
     font_flag |= BLF_WORD_WRAP;
@@ -194,27 +207,123 @@ void UI_fontstyle_draw_ex(const uiFontStyle *fs,
   }
 }
 
-void UI_fontstyle_draw(const uiFontStyle *fs,
-                       const rcti *rect,
-                       const char *str,
-                       const size_t str_len,
-                       const uchar col[4],
-                       const uiFontStyleDraw_Params *fs_params)
+void fontstyle_draw(const uiFontStyle *fs,
+                    const rcti *rect,
+                    const char *str,
+                    const size_t str_len,
+                    const uchar col[4],
+                    const FontStyleDrawParams *fs_params)
 {
-  UI_fontstyle_draw_ex(fs, rect, str, str_len, col, fs_params, nullptr, nullptr, nullptr);
+  fontstyle_draw_ex(fs, rect, str, str_len, col, fs_params, nullptr, nullptr, nullptr);
 }
 
-void UI_fontstyle_draw_rotated(const uiFontStyle *fs,
-                               const rcti *rect,
-                               const char *str,
-                               const uchar col[4])
+void fontstyle_draw_multiline_clipped_ex(const uiFontStyle *fs,
+                                         const rcti *rect,
+                                         const char *str,
+                                         const uchar col[4],
+                                         const FontStyleAlign align,
+                                         int *r_xofs,
+                                         int *r_yofs,
+                                         ResultBLF *r_info)
+{
+  int xofs = 0, yofs;
+  FontFlags font_flag = BLF_CLIPPING;
+
+  /* Recommended for testing: Results should be the same with or without BLF clipping since the
+   * string is wrapped and shortened to fit. Disabling it can help spot issues. */
+  // font_flag &= ~BLF_CLIPPING;
+
+  fontstyle_set(fs);
+
+  /* set the flag */
+  if (fontstyle_shadow_set(fs)) {
+    font_flag |= BLF_SHADOW;
+  }
+  if (fs->bold) {
+    font_flag |= BLF_BOLD;
+  }
+  if (fs->italic) {
+    font_flag |= BLF_ITALIC;
+  }
+
+  BLF_enable(fs->uifont_id, font_flag);
+
+  const int max_width = BLI_rcti_size_x(rect);
+  const int max_height = BLI_rcti_size_y(rect);
+  const int line_height = BLF_height_max(fs->uifont_id);
+  const int max_line_count = max_height / line_height;
+
+  BLF_clipping(fs->uifont_id, rect->xmin, rect->ymin, rect->xmax, rect->ymax);
+  BLF_color4ubv(fs->uifont_id, col);
+
+  char str_buf[UI_MAX_DRAW_STR];
+  const Vector<StringRef> lines = text_clip_multiline_middle(
+      fs, str, str_buf, max_width, max_line_count);
+
+  BLI_assert(lines.size() <= max_line_count);
+
+  /* Draw so that overall text is centered vertically. */
+  yofs = (max_height + lines.size() * line_height) / 2.0f - BLF_ascender(fs->uifont_id) -
+         /* Not sure subtracting the descender is always wanted,
+          * gives best results where this is currently used. */
+         BLF_descender(fs->uifont_id) / 2.0f;
+  yofs = std::max(0, yofs);
+
+  ResultBLF line_result = {0, 0};
+  /* Draw each line with the given alignment. */
+  for (StringRef line : lines) {
+    /* String wrapping might have trailing/leading white-space. */
+    line = line.trim();
+
+    if (align == UI_STYLE_TEXT_CENTER) {
+      xofs = floor(0.5f * (max_width - BLF_width(fs->uifont_id, line.data(), line.size())));
+    }
+    else if (align == UI_STYLE_TEXT_RIGHT) {
+      xofs = max_width - BLF_width(fs->uifont_id, line.data(), line.size());
+    }
+    xofs = std::max(0, xofs);
+
+    BLF_position(fs->uifont_id, rect->xmin + xofs, rect->ymin + yofs, 0.0f);
+    BLF_draw(fs->uifont_id, line.data(), line.size(), &line_result);
+
+    yofs -= line_height;
+  }
+
+  if (r_info) {
+    r_info->width = rect->xmin + xofs + line_result.width;
+    r_info->lines = lines.size();
+  }
+
+  BLF_disable(fs->uifont_id, font_flag);
+
+  if (r_xofs) {
+    *r_xofs = xofs;
+  }
+  if (r_yofs) {
+    *r_yofs = yofs;
+  }
+}
+
+void fontstyle_draw_multiline_clipped(const uiFontStyle *fs,
+                                      const rcti *rect,
+                                      const char *str,
+                                      const uchar col[4],
+                                      const FontStyleAlign align)
+{
+  fontstyle_draw_multiline_clipped_ex(fs, rect, str, col, align, nullptr, nullptr, nullptr);
+}
+
+void fontstyle_draw_rotated(const uiFontStyle *fs,
+                            const rcti *rect,
+                            const char *str,
+                            const uchar col[4])
 {
   float height;
   int xofs, yofs;
   float angle;
   rcti txtrect;
 
-  UI_fontstyle_set(fs);
+  fontstyle_set(fs);
 
   height = BLF_ascender(fs->uifont_id) + BLF_descender(fs->uifont_id);
   /* becomes x-offset when rotated */
@@ -247,39 +356,36 @@ void UI_fontstyle_draw_rotated(const uiFontStyle *fs,
   BLF_rotation(fs->uifont_id, angle);
   BLF_color4ubv(fs->uifont_id, col);
 
-  if (fs->shadow) {
+  const bool use_shadow = fontstyle_shadow_set(fs);
+  if (use_shadow) {
     BLF_enable(fs->uifont_id, BLF_SHADOW);
-    const float shadow_color[4] = {
-        fs->shadowcolor, fs->shadowcolor, fs->shadowcolor, fs->shadowalpha};
-    BLF_shadow(fs->uifont_id, fs->shadow, shadow_color);
-    BLF_shadow_offset(fs->uifont_id, fs->shadx, fs->shady);
   }
 
   BLF_draw(fs->uifont_id, str, BLF_DRAW_STR_DUMMY_MAX);
   BLF_disable(fs->uifont_id, BLF_ROTATION);
   BLF_disable(fs->uifont_id, BLF_CLIPPING);
-  if (fs->shadow) {
+  if (use_shadow) {
     BLF_disable(fs->uifont_id, BLF_SHADOW);
   }
 }
 
-void UI_fontstyle_draw_simple(
+void fontstyle_draw_simple(
     const uiFontStyle *fs, float x, float y, const char *str, const uchar col[4])
 {
-  UI_fontstyle_set(fs);
+  fontstyle_set(fs);
   BLF_position(fs->uifont_id, x, y, 0.0f);
   BLF_color4ubv(fs->uifont_id, col);
   BLF_draw(fs->uifont_id, str, BLF_DRAW_STR_DUMMY_MAX);
 }
 
-void UI_fontstyle_draw_simple_backdrop(const uiFontStyle *fs,
-                                       float x,
-                                       float y,
-                                       const blender::StringRef str,
-                                       const float col_fg[4],
-                                       const float col_bg[4])
+void fontstyle_draw_simple_backdrop(const uiFontStyle *fs,
+                                    float x,
+                                    float y,
+                                    const StringRef str,
+                                    const float col_fg[4],
+                                    const float col_bg[4])
 {
-  UI_fontstyle_set(fs);
+  fontstyle_set(fs);
 
   {
     const int width = BLF_width(fs->uifont_id, str.data(), str.size());
@@ -292,8 +398,8 @@ void UI_fontstyle_draw_simple_backdrop(const uiFontStyle *fs,
     rect.xmax = x + width + margin;
     rect.ymin = (y + decent) - margin;
     rect.ymax = (y + decent) + height + margin;
-    UI_draw_roundbox_corner_set(UI_CNR_ALL);
-    UI_draw_roundbox_4fv(&rect, true, margin, col_bg);
+    draw_roundbox_corner_set(CNR_ALL);
+    draw_roundbox_4fv(&rect, true, margin, col_bg);
   }
 
   BLF_position(fs->uifont_id, x, y, 0.0f);
@@ -303,7 +409,7 @@ void UI_fontstyle_draw_simple_backdrop(const uiFontStyle *fs,
 
 /* ************** helpers ************************ */
 
-const uiStyle *UI_style_get()
+const uiStyle *style_get()
 {
 #if 0
   uiStyle *style = nullptr;
@@ -311,23 +417,16 @@ const uiStyle *UI_style_get()
   style = BLI_findstring(&U.uistyles, "Unifont Style", sizeof(style) * 2);
   return (style != nullptr) ? style : U.uistyles.first;
 #else
-  return static_cast<const uiStyle *>(U.uistyles.first);
+  return U.uistyles.first();
 #endif
 }
 
-const uiStyle *UI_style_get_dpi()
+const uiStyle *style_get_dpi()
 {
-  const uiStyle *style = UI_style_get();
+  const uiStyle *style = style_get();
   static uiStyle _style;
 
   _style = *style;
-
-  _style.paneltitle.shadx = short(UI_SCALE_FAC * _style.paneltitle.shadx);
-  _style.paneltitle.shady = short(UI_SCALE_FAC * _style.paneltitle.shady);
-  _style.grouplabel.shadx = short(UI_SCALE_FAC * _style.grouplabel.shadx);
-  _style.grouplabel.shady = short(UI_SCALE_FAC * _style.grouplabel.shady);
-  _style.widgetlabel.shadx = short(UI_SCALE_FAC * _style.widgetlabel.shadx);
-  _style.widgetlabel.shady = short(UI_SCALE_FAC * _style.widgetlabel.shady);
 
   _style.columnspace = short(UI_SCALE_FAC * _style.columnspace);
   _style.templatespace = short(UI_SCALE_FAC * _style.templatespace);
@@ -340,33 +439,33 @@ const uiStyle *UI_style_get_dpi()
   return &_style;
 }
 
-int UI_fontstyle_string_width(const uiFontStyle *fs, const char *str)
+int fontstyle_string_width(const uiFontStyle *fs, const char *str)
 {
-  UI_fontstyle_set(fs);
+  fontstyle_set(fs);
   return int(BLF_width(fs->uifont_id, str, BLF_DRAW_STR_DUMMY_MAX));
 }
 
-int UI_fontstyle_string_width_with_block_aspect(const uiFontStyle *fs,
-                                                const char *str,
-                                                const float aspect)
+int fontstyle_string_width_with_block_aspect(const uiFontStyle *fs,
+                                             const StringRef str,
+                                             const float aspect)
 {
   /* FIXME(@ideasman42): the final scale of the font is rounded which should be accounted for.
    * Failing to do so causes bad alignment when zoomed out very far in the node-editor. */
   fontstyle_set_ex(fs, UI_SCALE_FAC / aspect);
-  return int(BLF_width(fs->uifont_id, str, BLF_DRAW_STR_DUMMY_MAX) * aspect);
+  return int(BLF_width(fs->uifont_id, str.data(), str.size()) * aspect);
 }
 
-int UI_fontstyle_height_max(const uiFontStyle *fs)
+int fontstyle_height_max(const uiFontStyle *fs)
 {
-  UI_fontstyle_set(fs);
+  fontstyle_set(fs);
   return BLF_height_max(fs->uifont_id);
 }
 
 /* ************** init exit ************************ */
 
-void uiStyleInit()
+void style_init()
 {
-  const uiStyle *style = static_cast<uiStyle *>(U.uistyles.first);
+  const uiStyle *style = U.uistyles.first();
 
   /* Recover from uninitialized DPI. */
   if (U.dpi == 0) {
@@ -377,11 +476,11 @@ void uiStyleInit()
   /* Needed so that custom fonts are always first. */
   BLF_unload_all();
 
-  uiFont *font_first = static_cast<uiFont *>(U.uifonts.first);
+  uiFont *font_first = U.uifonts.first();
 
   /* default builtin */
   if (font_first == nullptr) {
-    font_first = MEM_cnew<uiFont>(__func__);
+    font_first = MEM_new_zeroed<uiFont>(__func__);
     BLI_addtail(&U.uifonts, font_first);
   }
 
@@ -394,35 +493,35 @@ void uiStyleInit()
     font_first->uifont_id = UIFONT_DEFAULT;
   }
 
-  LISTBASE_FOREACH (uiFont *, font, &U.uifonts) {
+  for (uiFont &font : U.uifonts) {
     const bool unique = false;
 
-    if (font->uifont_id == UIFONT_DEFAULT) {
-      font->blf_id = BLF_load_default(unique);
+    if (font.uifont_id == UIFONT_DEFAULT) {
+      font.blf_id = BLF_load_default(unique);
     }
     else {
-      font->blf_id = BLF_load(font->filepath);
-      if (font->blf_id == -1) {
-        font->blf_id = BLF_load_default(unique);
+      font.blf_id = BLF_load(font.filepath);
+      if (font.blf_id == -1) {
+        font.blf_id = BLF_load_default(unique);
       }
     }
 
-    BLF_default_set(font->blf_id);
+    BLF_default_set(font.blf_id);
 
-    if (font->blf_id == -1) {
+    if (font.blf_id == -1) {
       if (G.debug & G_DEBUG) {
-        printf("%s: error, no fonts available\n", __func__);
+        CLOG_WARN(&LOG, "%s: error, no fonts available", __func__);
       }
     }
   }
 
   if (style == nullptr) {
-    style = ui_style_new(&U.uistyles, "Default Style", UIFONT_DEFAULT);
+    style = style_new(&U.uistyles, "Default Style", UIFONT_DEFAULT);
   }
 
-  BLF_cache_flush_set_fn(UI_widgetbase_draw_cache_flush);
+  BLF_cache_flush_set_fn(widgetbase_draw_cache_flush);
 
-  BLF_default_size(style->widgetlabel.points);
+  BLF_default_size(style->widget.points);
 
   /* XXX, this should be moved into a style,
    * but for now best only load the monospaced font once. */
@@ -439,9 +538,9 @@ void uiStyleInit()
 
   /* Set default flags based on UI preferences (not render fonts) */
   {
-    const int flag_disable = (BLF_MONOCHROME | BLF_HINTING_NONE | BLF_HINTING_SLIGHT |
-                              BLF_HINTING_FULL | BLF_RENDER_SUBPIXELAA);
-    int flag_enable = 0;
+    const FontFlags flag_disable = (BLF_MONOCHROME | BLF_HINTING_NONE | BLF_HINTING_SLIGHT |
+                                    BLF_HINTING_FULL | BLF_RENDER_SUBPIXELAA);
+    FontFlags flag_enable = BLF_NONE;
 
     if (U.text_render & USER_TEXT_HINTING_NONE) {
       flag_enable |= BLF_HINTING_NONE;
@@ -462,10 +561,10 @@ void uiStyleInit()
       }
     }
 
-    LISTBASE_FOREACH (uiFont *, font, &U.uifonts) {
-      if (font->blf_id != -1) {
-        BLF_disable(font->blf_id, flag_disable);
-        BLF_enable(font->blf_id, flag_enable);
+    for (uiFont &font : U.uifonts) {
+      if (font.blf_id != -1) {
+        BLF_disable(font.blf_id, flag_disable);
+        BLF_enable(font.blf_id, flag_enable);
       }
     }
     if (blf_mono_font != -1) {
@@ -491,13 +590,15 @@ void uiStyleInit()
 
 static void fontstyle_set_ex(const uiFontStyle *fs, const float dpi_fac)
 {
-  uiFont *font = uifont_to_blfont(fs->uifont_id);
+  const uiFont *font = uifont_to_blfont(fs->uifont_id);
 
   BLF_size(font->blf_id, fs->points * dpi_fac);
   BLF_character_weight(font->blf_id, fs->character_weight);
 }
 
-void UI_fontstyle_set(const uiFontStyle *fs)
+void fontstyle_set(const uiFontStyle *fs)
 {
   fontstyle_set_ex(fs, UI_SCALE_FAC);
 }
+
+}  // namespace blender::ui

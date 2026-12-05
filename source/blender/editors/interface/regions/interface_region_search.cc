@@ -8,20 +8,21 @@
  * Search Box Region & Interaction
  */
 
+#include "MEM_guardedalloc.h"
+
 #include <cstdarg>
 #include <cstdlib>
 #include <cstring>
-#include <iostream>
-
-#include "DNA_ID.h"
-#include "MEM_guardedalloc.h"
 
 #include "DNA_userdef_types.h"
 
-#include "BLI_listbase.h"
-#include "BLI_rect.h"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_base_c.hh"
+#include "BLI_rect.hh"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_task.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_context.hh"
 #include "BKE_screen.hh"
@@ -31,7 +32,6 @@
 
 #include "RNA_access.hh"
 
-#include "UI_interface.hh"
 #include "UI_interface_icons.hh"
 #include "UI_view2d.hh"
 
@@ -39,17 +39,19 @@
 
 #include "ED_screen.hh"
 
+#include "BLF_api.hh"
+
 #include "GPU_state.hh"
 #include "interface_intern.hh"
 #include "interface_regions_intern.hh"
 
-#define MENU_BORDER int(0.3f * U.widget_unit)
+namespace blender::ui {
 
 /* -------------------------------------------------------------------- */
 /** \name Search Box Creation
  * \{ */
 
-struct uiSearchItems {
+struct SearchItems {
   int maxitem, totitem, maxstrlen;
 
   int offset, offset_i; /* offset for inserting in array */
@@ -58,7 +60,7 @@ struct uiSearchItems {
   char **names;
   void **pointers;
   int *icons;
-  int *but_flags;
+  int64_t *but_flags;
   uint8_t *name_prefix_offsets;
 
   /** Is there any item with an icon? */
@@ -71,10 +73,12 @@ struct uiSearchItems {
 struct uiSearchboxData {
   rcti bbox;
   uiFontStyle fstyle;
-  uiSearchItems items;
+  /** Region zoom level. */
+  float zoom;
+  SearchItems items;
   bool size_set;
   ARegion *butregion;
-  uiButSearch *search_but;
+  ButtonSearch *search_but;
   /** index in items array */
   int active;
   /** when menu opened with enough space for this */
@@ -90,23 +94,23 @@ struct uiSearchboxData {
    */
   const char *sep_string;
 
-  /* Owned by uiButSearch */
+  /* Owned by ButtonSearch */
   void *search_arg;
-  uiButSearchListenFn search_listener;
+  ButtonSearchListenFn search_listener;
 };
 
 #define SEARCH_ITEMS 10
 
-bool UI_search_item_add(uiSearchItems *items,
-                        const char *name,
-                        void *poin,
-                        int iconid,
-                        const int but_flag,
-                        const uint8_t name_prefix_offset)
+bool search_item_add(SearchItems *items,
+                     const StringRef name,
+                     void *poin,
+                     int iconid,
+                     const int64_t but_flag,
+                     const uint8_t name_prefix_offset)
 {
   /* hijack for autocomplete */
   if (items->autocpl) {
-    UI_autocomplete_update_name(items->autocpl, name + name_prefix_offset);
+    autocomplete_update_name(items->autocpl, name.drop_prefix(name_prefix_offset));
     return true;
   }
 
@@ -135,7 +139,7 @@ bool UI_search_item_add(uiSearchItems *items,
   }
 
   if (items->names) {
-    BLI_strncpy(items->names[items->totitem], name, items->maxstrlen);
+    name.copy_utf8_truncated(MutableCStr(items->names[items->totitem], items->maxstrlen));
   }
   if (items->pointers) {
     items->pointers[items->totitem] = poin;
@@ -147,16 +151,14 @@ bool UI_search_item_add(uiSearchItems *items,
   if (name_prefix_offset != 0) {
     /* Lazy initialize, as this isn't used often. */
     if (items->name_prefix_offsets == nullptr) {
-      items->name_prefix_offsets = (uint8_t *)MEM_callocN(
-          items->maxitem * sizeof(*items->name_prefix_offsets), __func__);
+      items->name_prefix_offsets = MEM_new_array_zeroed<uint8_t>(items->maxitem, __func__);
     }
     items->name_prefix_offsets[items->totitem] = name_prefix_offset;
   }
 
   /* Limit flags that can be set so flags such as 'UI_SELECT' aren't accidentally set
    * which will cause problems, add others as needed. */
-  BLI_assert((but_flag &
-              ~(UI_BUT_DISABLED | UI_BUT_INACTIVE | UI_BUT_REDALERT | UI_BUT_HAS_SEP_CHAR)) == 0);
+  BLI_assert((but_flag & ~(BUT_DISABLED | BUT_INACTIVE | BUT_REDALERT | BUT_HAS_SEP_CHAR)) == 0);
   if (items->but_flags) {
     items->but_flags[items->totitem] = but_flag;
   }
@@ -166,17 +168,68 @@ bool UI_search_item_add(uiSearchItems *items,
   return true;
 }
 
-int UI_searchbox_size_y()
+int searchbox_size_y()
 {
-  return SEARCH_ITEMS * UI_UNIT_Y + 2 * UI_POPUP_MENU_TOP;
+  return SEARCH_ITEMS * UI_UNIT_Y + 2 * UI_SEARCHBOX_TRIA_H;
 }
 
-int UI_searchbox_size_x()
+int searchbox_size_x()
 {
   return 12 * UI_UNIT_X;
 }
 
-int UI_search_items_find_index(uiSearchItems *items, const char *name)
+static int searchbox_size_x_from_items(const SearchItems &items)
+{
+  /* Compute the width of each item. */
+  Array<int> item_widths(items.totitem);
+  threading::parallel_for(item_widths.index_range(), 256, [&](const IndexRange range) {
+    for (const int i : range) {
+      const StringRefNull name = items.names[i];
+      const int icon = items.icons ? items.icons[i] : ICON_NONE;
+      const float text_width = BLF_width(BLF_default(), name.c_str(), name.size(), nullptr);
+      const float icon_with_padding = icon == ICON_NONE ? 0.0f : UI_ICON_SIZE + UI_UNIT_X;
+      const float padding = UI_UNIT_X;
+      item_widths[i] = int(text_width + padding + icon_with_padding);
+    }
+  });
+
+  /* Compute the final width of the search box. */
+  int box_width = searchbox_size_x();
+  for (const int width : item_widths) {
+    box_width = std::max(box_width, width);
+  }
+  /* Avoid extremely wide boxes. */
+  box_width = std::min(box_width, searchbox_size_x() * 5);
+  return box_width;
+}
+
+int searchbox_size_x_guess(const bContext *C, const ButtonSearchUpdateFn update_fn, void *arg)
+{
+  SearchItems items{};
+  /* Upper bound on the number of item names that are checked. */
+  items.maxitem = 1000;
+  items.maxstrlen = 256;
+
+  /* Prepare name buffers. */
+  Array<char> names_buffer(items.maxitem * items.maxstrlen);
+  Array<char *> names(items.maxitem);
+  Array<int> icons(items.maxitem);
+  items.names = names.data();
+  items.icons = icons.data();
+  for (int i : IndexRange(items.maxitem)) {
+    names[i] = names_buffer.data() + i * items.maxstrlen;
+  }
+
+  /* Gather the items shown in the search box. */
+  update_fn(C, arg, "", &items, true);
+
+  /* This is lazy-initialized in #search_item_add. */
+  MEM_SAFE_DELETE(items.name_prefix_offsets);
+
+  return searchbox_size_x_from_items(items);
+}
+
+int search_items_find_index(const SearchItems *items, const char *name)
 {
   if (items->name_prefix_offsets != nullptr) {
     for (int i = 0; i < items->totitem; i++) {
@@ -196,7 +249,7 @@ int UI_search_items_find_index(uiSearchItems *items, const char *name)
 }
 
 /* region is the search box itself */
-static void ui_searchbox_select(bContext *C, ARegion *region, uiBut *but, int step)
+static void searchbox_select(bContext *C, ARegion *region, Button *but, int step)
 {
   uiSearchboxData *data = static_cast<uiSearchboxData *>(region->regiondata);
 
@@ -210,7 +263,7 @@ static void ui_searchbox_select(bContext *C, ARegion *region, uiBut *but, int st
     if (data->items.more) {
       data->items.offset++;
       data->active = data->items.totitem - 1;
-      ui_searchbox_update(C, region, but, false);
+      searchbox_update(C, region, but, false);
     }
     else {
       data->active = data->items.totitem - 1;
@@ -220,23 +273,25 @@ static void ui_searchbox_select(bContext *C, ARegion *region, uiBut *but, int st
     if (data->items.offset) {
       data->items.offset--;
       data->active = 0;
-      ui_searchbox_update(C, region, but, false);
+      searchbox_update(C, region, but, false);
     }
     else {
       /* only let users step into an 'unset' state for unlink buttons */
-      data->active = (but->flag & UI_BUT_VALUE_CLEAR) ? -1 : 0;
+      data->active = (but->flag & BUT_VALUE_CLEAR) ? -1 : 0;
     }
   }
 
   ED_region_tag_redraw(region);
 }
 
-static void ui_searchbox_butrect(rcti *r_rect, uiSearchboxData *data, int itemnr)
+static void searchbox_butrect(rcti *r_rect, uiSearchboxData *data, int itemnr)
 {
+  const float tria_h = data->zoom * UI_SEARCHBOX_TRIA_H;
+
   /* thumbnail preview */
   if (data->preview) {
-    const int butw = (BLI_rcti_size_x(&data->bbox) - 2 * MENU_BORDER) / data->prv_cols;
-    const int buth = (BLI_rcti_size_y(&data->bbox) - 2 * MENU_BORDER) / data->prv_rows;
+    const int butw = BLI_rcti_size_x(&data->bbox) / data->prv_cols;
+    const int buth = (BLI_rcti_size_y(&data->bbox) - 2.0f * tria_h) / data->prv_rows;
     int row, col;
 
     *r_rect = data->bbox;
@@ -244,44 +299,45 @@ static void ui_searchbox_butrect(rcti *r_rect, uiSearchboxData *data, int itemnr
     col = itemnr % data->prv_cols;
     row = itemnr / data->prv_cols;
 
-    r_rect->xmin += MENU_BORDER + (col * butw);
+    r_rect->xmin += col * butw;
     r_rect->xmax = r_rect->xmin + butw;
 
-    r_rect->ymax -= MENU_BORDER + (row * buth);
+    r_rect->ymax -= tria_h + row * buth;
     r_rect->ymin = r_rect->ymax - buth;
   }
   /* list view */
   else {
-    const int buth = (BLI_rcti_size_y(&data->bbox) - 2 * UI_POPUP_MENU_TOP) / SEARCH_ITEMS;
+    const float buth = (BLI_rcti_size_y(&data->bbox) - 2.0f * tria_h) / SEARCH_ITEMS;
 
     *r_rect = data->bbox;
-    r_rect->xmin = data->bbox.xmin + 3.0f;
-    r_rect->xmax = data->bbox.xmax - 3.0f;
 
-    r_rect->ymax = data->bbox.ymax - UI_POPUP_MENU_TOP - itemnr * buth;
+    r_rect->xmin = data->bbox.xmin;
+    r_rect->xmax = data->bbox.xmax;
+
+    r_rect->ymax = data->bbox.ymax - tria_h - itemnr * buth;
     r_rect->ymin = r_rect->ymax - buth;
   }
 }
 
-int ui_searchbox_find_index(ARegion *region, const char *name)
+int searchbox_find_index(ARegion *region, const char *name)
 {
   uiSearchboxData *data = static_cast<uiSearchboxData *>(region->regiondata);
-  return UI_search_items_find_index(&data->items, name);
+  return search_items_find_index(&data->items, name);
 }
 
-bool ui_searchbox_inside(ARegion *region, const int xy[2])
+bool searchbox_inside(ARegion *region, const int xy[2])
 {
   uiSearchboxData *data = static_cast<uiSearchboxData *>(region->regiondata);
 
   return BLI_rcti_isect_pt(&data->bbox, xy[0] - region->winrct.xmin, xy[1] - region->winrct.ymin);
 }
 
-bool ui_searchbox_apply(uiBut *but, ARegion *region)
+bool searchbox_apply(Button *but, ARegion *region)
 {
   uiSearchboxData *data = static_cast<uiSearchboxData *>(region->regiondata);
-  uiButSearch *search_but = (uiButSearch *)but;
+  ButtonSearch *search_but = static_cast<ButtonSearch *>(but);
 
-  BLI_assert(but->type == UI_BTYPE_SEARCH_MENU);
+  BLI_assert(but->type == ButtonType::SearchMenu);
 
   search_but->item_active = nullptr;
 
@@ -297,11 +353,17 @@ bool ui_searchbox_apply(uiBut *but, ARegion *region)
     /* Search button with dynamic string properties may have their own method of applying
      * the search results, so only copy the result if there is a proper space for it. */
     if (but->hardmax != 0) {
-      BLI_strncpy(but->editstr, name, name_sep ? (name_sep - name) + 1 : data->items.maxstrlen);
+      const size_t name_maxncpy = name_sep ? (name_sep - name) + 1 : data->items.maxstrlen;
+      if (but_is_utf8(but)) {
+        BLI_strncpy_utf8(but->editstr, name, name_maxncpy);
+      }
+      else {
+        BLI_strncpy(but->editstr, name, name_maxncpy);
+      }
     }
 
     search_but->item_active = data->items.pointers[data->active];
-    MEM_SAFE_FREE(search_but->item_active_str);
+    MEM_SAFE_DELETE(search_but->item_active_str);
     search_but->item_active_str = BLI_strdup(data->items.names[data->active]);
 
     return true;
@@ -314,56 +376,56 @@ static ARegion *wm_searchbox_tooltip_init(
 {
   *r_exit_on_event = true;
 
-  LISTBASE_FOREACH (uiBlock *, block, &region->uiblocks) {
-    LISTBASE_FOREACH (uiBut *, but, &block->buttons) {
-      if (but->type != UI_BTYPE_SEARCH_MENU) {
+  for (Block &block : region->runtime->uiblocks) {
+    for (Button &but : block.buttons()) {
+      if (but.type != ButtonType::SearchMenu) {
         continue;
       }
 
-      uiButSearch *search_but = (uiButSearch *)but;
+      ButtonSearch *search_but = static_cast<ButtonSearch *>(&but);
       if (!search_but->item_tooltip_fn) {
         continue;
       }
 
-      ARegion *searchbox_region = UI_region_searchbox_region_get(region);
+      ARegion *searchbox_region = region_searchbox_region_get(region);
       uiSearchboxData *data = static_cast<uiSearchboxData *>(searchbox_region->regiondata);
 
       BLI_assert(data->items.pointers[data->active] == search_but->item_active);
 
       rcti rect;
-      ui_searchbox_butrect(&rect, data, data->active);
+      searchbox_butrect(&rect, data, data->active);
 
       return search_but->item_tooltip_fn(
-          C, region, &rect, search_but->arg, search_but->item_active);
+          C, region, &rect, search_but->arg.get(), search_but->item_active);
     }
   }
   return nullptr;
 }
 
-bool ui_searchbox_event(
-    bContext *C, ARegion *region, uiBut *but, ARegion *butregion, const wmEvent *event)
+bool searchbox_event(
+    bContext *C, ARegion *region, Button *but, ARegion *butregion, const wmEvent *event)
 {
   uiSearchboxData *data = static_cast<uiSearchboxData *>(region->regiondata);
-  uiButSearch *search_but = (uiButSearch *)but;
+  ButtonSearch *search_but = static_cast<ButtonSearch *>(but);
   int type = event->type, val = event->val;
   bool handled = false;
   bool tooltip_timer_started = false;
 
-  BLI_assert(but->type == UI_BTYPE_SEARCH_MENU);
+  BLI_assert(but->type == ButtonType::SearchMenu);
 
   if (type == MOUSEPAN) {
-    ui_pan_to_scroll(event, &type, &val);
+    pan_to_scroll(event, &type, &val);
   }
 
   switch (type) {
     case WHEELUPMOUSE:
     case EVT_UPARROWKEY:
-      ui_searchbox_select(C, region, but, -1);
+      searchbox_select(C, region, but, -1);
       handled = true;
       break;
     case WHEELDOWNMOUSE:
     case EVT_DOWNARROWKEY:
-      ui_searchbox_select(C, region, but, 1);
+      searchbox_select(C, region, but, 1);
       handled = true;
       break;
     case RIGHTMOUSE:
@@ -373,13 +435,13 @@ bool ui_searchbox_event(
             /* Check the cursor is over the active element
              * (a little confusing if this isn't the case, although it does work). */
             rcti rect;
-            ui_searchbox_butrect(&rect, data, data->active);
+            searchbox_butrect(&rect, data, data->active);
             if (BLI_rcti_isect_pt(
                     &rect, event->xy[0] - region->winrct.xmin, event->xy[1] - region->winrct.ymin))
             {
 
               void *active = data->items.pointers[data->active];
-              if (search_but->item_context_menu_fn(C, search_but->arg, active, event)) {
+              if (search_but->item_context_menu_fn(C, search_but->arg.get(), active, event)) {
                 handled = true;
               }
             }
@@ -388,6 +450,14 @@ bool ui_searchbox_event(
       }
       break;
     case MOUSEMOVE: {
+      /* Ignore the mouse event, in case the search popup is created underneath the cursor.
+       * We always want the first result to be selected by default. See: #144168 */
+      if (event->xy[0] == event->prev_xy[0] && event->xy[1] == event->prev_xy[1]) {
+        searchbox_select(C, region, but, 0);
+        handled = true;
+        break;
+      }
+
       bool is_inside = false;
 
       if (BLI_rcti_isect_pt(&region->winrct, event->xy[0], event->xy[1])) {
@@ -395,14 +465,14 @@ bool ui_searchbox_event(
         int a;
 
         for (a = 0; a < data->items.totitem; a++) {
-          ui_searchbox_butrect(&rect, data, a);
+          searchbox_butrect(&rect, data, a);
           if (BLI_rcti_isect_pt(
                   &rect, event->xy[0] - region->winrct.xmin, event->xy[1] - region->winrct.ymin))
           {
             is_inside = true;
             if (data->active != a) {
               data->active = a;
-              ui_searchbox_select(C, region, but, 0);
+              searchbox_select(C, region, but, 0);
               handled = true;
               break;
             }
@@ -433,11 +503,11 @@ bool ui_searchbox_event(
   return handled;
 }
 
-/** Wrap #uiButSearchUpdateFn callback. */
-static void ui_searchbox_update_fn(bContext *C,
-                                   uiButSearch *but,
-                                   const char *str,
-                                   uiSearchItems *items)
+/** Wrap #ButSearchUpdateFn callback. */
+static void searchbox_update_fn(bContext *C,
+                                ButtonSearch *but,
+                                const char *str,
+                                SearchItems *items)
 {
   /* While the button is in text editing mode (searchbox open), remove tooltips on every update. */
   if (but->editstr) {
@@ -445,15 +515,15 @@ static void ui_searchbox_update_fn(bContext *C,
     WM_tooltip_clear(C, win);
   }
   const bool is_first_search = !but->changed;
-  but->items_update_fn(C, but->arg, str, items, is_first_search);
+  but->items_update_fn(C, but->arg.get(), str, items, is_first_search);
 }
 
-void ui_searchbox_update(bContext *C, ARegion *region, uiBut *but, const bool reset)
+void searchbox_update(bContext *C, ARegion *region, Button *but, const bool reset)
 {
-  uiButSearch *search_but = (uiButSearch *)but;
+  ButtonSearch *search_but = static_cast<ButtonSearch *>(but);
   uiSearchboxData *data = static_cast<uiSearchboxData *>(region->regiondata);
 
-  BLI_assert(but->type == UI_BTYPE_SEARCH_MENU);
+  BLI_assert(but->type == ButtonType::SearchMenu);
 
   /* reset vars */
   data->items.totitem = 0;
@@ -469,7 +539,7 @@ void ui_searchbox_update(bContext *C, ARegion *region, uiBut *but, const bool re
     const bool is_first_search = !but->changed;
     if (is_first_search && search_but->items_update_fn && search_but->item_active) {
       data->items.active = search_but->item_active;
-      ui_searchbox_update_fn(C, search_but, but->editstr, &data->items);
+      searchbox_update_fn(C, search_but, but->editstr, &data->items);
       data->items.active = nullptr;
 
       /* found active item, calculate real offset by centering it */
@@ -499,7 +569,7 @@ void ui_searchbox_update(bContext *C, ARegion *region, uiBut *but, const bool re
 
   /* callback */
   if (search_but->items_update_fn) {
-    ui_searchbox_update_fn(C, search_but, but->editstr, &data->items);
+    searchbox_update_fn(C, search_but, but->editstr, &data->items);
   }
 
   /* handle case where editstr is equal to one of items */
@@ -520,33 +590,90 @@ void ui_searchbox_update(bContext *C, ARegion *region, uiBut *but, const bool re
     }
   }
 
+  /* Nothing active, check at mouse location. */
+  if (data->active == -1 && data->search_but && data->search_but->editstr[0] == '\0') {
+    wmWindow *win = CTX_wm_window(C);
+    if (win && win->runtime && win->runtime->eventstate) {
+      const int cursor_x = win->runtime->eventstate->xy[0];
+      const int cursor_y = win->runtime->eventstate->xy[1];
+      if (BLI_rcti_isect_pt(&region->winrct, cursor_x, cursor_y)) {
+        rcti rect;
+        for (int a = 0; a < data->items.totitem; a++) {
+          searchbox_butrect(&rect, data, a);
+          if (BLI_rcti_isect_pt(
+                  &rect, cursor_x - region->winrct.xmin, cursor_y - region->winrct.ymin))
+          {
+            data->active = a;
+            break;
+          }
+        }
+      }
+    }
+  }
+
   /* validate selected item */
-  ui_searchbox_select(C, region, but, 0);
+  searchbox_select(C, region, but, 0);
 
   ED_region_tag_redraw(region);
 }
 
-int ui_searchbox_autocomplete(bContext *C, ARegion *region, uiBut *but, char *str)
+int searchbox_autocomplete(bContext *C, ARegion *region, Button *but, char *str)
 {
-  uiButSearch *search_but = (uiButSearch *)but;
+  ButtonSearch *search_but = static_cast<ButtonSearch *>(but);
   uiSearchboxData *data = static_cast<uiSearchboxData *>(region->regiondata);
   int match = AUTOCOMPLETE_NO_MATCH;
 
-  BLI_assert(but->type == UI_BTYPE_SEARCH_MENU);
+  BLI_assert(but->type == ButtonType::SearchMenu);
 
   if (str[0]) {
-    data->items.autocpl = UI_autocomplete_begin(str, ui_but_string_get_maxncpy(but));
+    int maxncpy = button_string_get_maxncpy(but);
+    if (maxncpy == 0) {
+      /* The string length is dynamic, just assume a reasonable length. */
+      maxncpy = strlen(str) + 1024;
+    }
+    data->items.autocpl = autocomplete_begin(str, maxncpy, but_is_utf8(but));
 
-    ui_searchbox_update_fn(C, search_but, but->editstr, &data->items);
+    searchbox_update_fn(C, search_but, but->editstr, &data->items);
 
-    match = UI_autocomplete_end(data->items.autocpl, str);
+    match = autocomplete_end(data->items.autocpl, str);
     data->items.autocpl = nullptr;
   }
 
   return match;
 }
 
-static void ui_searchbox_region_draw_fn(const bContext *C, ARegion *region)
+/**
+ * Draws a downwards facing triangle.
+ * \param rect: Rectangle under which the triangle icon is drawn. Usually from the last result item
+ *              that can be displayed.
+ */
+static void searchbox_draw_clip_tri_down(rcti *rect, const float zoom)
+{
+  const float x = BLI_rcti_cent_x(rect) - (0.5f * zoom * UI_ICON_SIZE);
+  const float y = rect->ymin - (0.5f * zoom * (UI_SEARCHBOX_TRIA_H - UI_ICON_SIZE) - U.pixelsize) -
+                  zoom * UI_ICON_SIZE;
+  const float aspect = U.inv_scale_factor / zoom;
+  GPU_blend(GPU_BLEND_ALPHA);
+  icon_draw_ex(x, y, ICON_TRIA_DOWN, aspect, 1.0f, 0.0f, nullptr, false, UI_NO_ICON_OVERLAY_TEXT);
+  GPU_blend(GPU_BLEND_NONE);
+}
+
+/**
+ * Draws an upwards facing triangle.
+ * \param rect: Rectangle above which the triangle icon is drawn. Usually from the first result
+ *              item that can be displayed.
+ */
+static void searchbox_draw_clip_tri_up(rcti *rect, const float zoom)
+{
+  const float x = BLI_rcti_cent_x(rect) - (0.5f * zoom * UI_ICON_SIZE);
+  const float y = rect->ymax + (0.5f * zoom * (UI_SEARCHBOX_TRIA_H - UI_ICON_SIZE) - U.pixelsize);
+  const float aspect = U.inv_scale_factor / zoom;
+  GPU_blend(GPU_BLEND_ALPHA);
+  icon_draw_ex(x, y, ICON_TRIA_UP, aspect, 1.0f, 0.0f, nullptr, false, UI_NO_ICON_OVERLAY_TEXT);
+  GPU_blend(GPU_BLEND_NONE);
+}
+
+static void searchbox_region_draw_fn(const bContext *C, ARegion *region)
 {
   uiSearchboxData *data = static_cast<uiSearchboxData *>(region->regiondata);
 
@@ -554,7 +681,7 @@ static void ui_searchbox_region_draw_fn(const bContext *C, ARegion *region)
   wmOrtho2_region_pixelspace(region);
 
   if (data->noback == false) {
-    ui_draw_widget_menu_back(&data->bbox, true);
+    draw_widget_menu_back(&data->bbox, true);
   }
 
   /* draw text */
@@ -564,55 +691,62 @@ static void ui_searchbox_region_draw_fn(const bContext *C, ARegion *region)
     if (data->preview) {
       /* draw items */
       for (int a = 0; a < data->items.totitem; a++) {
-        const int but_flag = ((a == data->active) ? UI_HOVER : 0) | data->items.but_flags[a];
+        const int64_t but_flag = ((a == data->active) ? UI_HOVER : 0) | data->items.but_flags[a];
 
         /* ensure icon is up-to-date */
-        ui_icon_ensure_deferred(C, data->items.icons[a], data->preview);
+        icon_ensure_deferred(C, data->items.icons[a], data->preview);
 
-        ui_searchbox_butrect(&rect, data, a);
+        searchbox_butrect(&rect, data, a);
 
         /* widget itself */
-        ui_draw_preview_item(&data->fstyle,
-                             &rect,
-                             data->items.names[a],
-                             data->items.icons[a],
-                             but_flag,
-                             UI_STYLE_TEXT_LEFT);
+        draw_preview_item(&data->fstyle,
+                          &rect,
+                          data->zoom,
+                          data->items.names[a],
+                          data->items.icons[a],
+                          but_flag,
+                          UI_STYLE_TEXT_LEFT);
       }
 
       /* indicate more */
-      if (data->items.more) {
-        ui_searchbox_butrect(&rect, data, data->items.maxitem - 1);
-        GPU_blend(GPU_BLEND_ALPHA);
-        UI_icon_draw(rect.xmax - 18, rect.ymin - 7, ICON_TRIA_DOWN);
-        GPU_blend(GPU_BLEND_NONE);
-      }
-      if (data->items.offset) {
-        ui_searchbox_butrect(&rect, data, 0);
-        GPU_blend(GPU_BLEND_ALPHA);
-        UI_icon_draw(rect.xmin, rect.ymax - 9, ICON_TRIA_UP);
-        GPU_blend(GPU_BLEND_NONE);
+      if (data->items.more || data->items.offset) {
+        rcti rect_first_item;
+        searchbox_butrect(&rect_first_item, data, 0);
+        rcti rect_max_item;
+        searchbox_butrect(&rect_max_item, data, data->items.maxitem - 1);
+
+        if (data->items.offset) {
+          /* The first item is in the top left corner. Adjust width so the icon is centered. */
+          rect_first_item.xmax = rect_max_item.xmax;
+          searchbox_draw_clip_tri_up(&rect_first_item, data->zoom);
+        }
+
+        if (data->items.more) {
+          /* The last item is in the bottom right corner. Adjust width so the icon is centered. */
+          rect_max_item.xmin = rect_first_item.xmin;
+          searchbox_draw_clip_tri_down(&rect_max_item, data->zoom);
+        }
       }
     }
     else {
       const int search_sep_len = data->sep_string ? strlen(data->sep_string) : 0;
       /* draw items */
       for (int a = 0; a < data->items.totitem; a++) {
-        const int but_flag = ((a == data->active) ? UI_HOVER : 0) | data->items.but_flags[a];
-        char *name = data->items.names[a];
+        const int64_t but_flag = ((a == data->active) ? UI_HOVER : 0) | data->items.but_flags[a];
+        const char *name = data->items.names[a];
         int icon = data->items.icons[a];
         char *name_sep_test = nullptr;
 
-        uiMenuItemSeparatorType separator_type = UI_MENU_ITEM_SEPARATOR_NONE;
+        MenuItemSeparatorType separator_type = UI_MENU_ITEM_SEPARATOR_NONE;
         if (data->use_shortcut_sep) {
           separator_type = UI_MENU_ITEM_SEPARATOR_SHORTCUT;
         }
         /* Only set for displaying additional hint (e.g. library name of a linked data-block). */
-        else if (but_flag & UI_BUT_HAS_SEP_CHAR) {
+        else if (but_flag & BUT_HAS_SEP_CHAR) {
           separator_type = UI_MENU_ITEM_SEPARATOR_HINT;
         }
 
-        ui_searchbox_butrect(&rect, data, a);
+        searchbox_butrect(&rect, data, a);
 
         /* widget itself */
         if ((search_sep_len == 0) ||
@@ -624,7 +758,16 @@ static void ui_searchbox_region_draw_fn(const bContext *C, ARegion *region)
           }
 
           /* Simple menu item. */
-          ui_draw_menu_item(&data->fstyle, &rect, name, icon, but_flag, separator_type, nullptr);
+          draw_menu_item(&data->fstyle,
+                         &rect,
+                         &rect,
+                         data->zoom,
+                         data->noback,
+                         name,
+                         icon,
+                         but_flag,
+                         separator_type,
+                         nullptr);
         }
         else {
           /* Split menu item, faded text before the separator. */
@@ -638,77 +781,89 @@ static void ui_searchbox_region_draw_fn(const bContext *C, ARegion *region)
           const char name_sep_prev = *name_sep;
           *name_sep = '\0';
           int name_width = 0;
-          ui_draw_menu_item(&data->fstyle,
-                            &rect,
-                            name,
-                            0,
-                            but_flag | UI_BUT_INACTIVE,
-                            UI_MENU_ITEM_SEPARATOR_NONE,
-                            &name_width);
+          draw_menu_item(&data->fstyle,
+                         &rect,
+                         &rect,
+                         data->zoom,
+                         data->noback,
+                         name,
+                         ICON_NONE,
+                         but_flag | BUT_INACTIVE,
+                         UI_MENU_ITEM_SEPARATOR_NONE,
+                         &name_width);
           *name_sep = name_sep_prev;
           rect.xmin += name_width;
           rect.xmin += UI_UNIT_X / 4;
 
           if (icon == ICON_BLANK1) {
             icon = ICON_NONE;
-            rect.xmin -= UI_ICON_SIZE / 4;
+          }
+          if (icon != ICON_NONE) {
+            rect.xmin += UI_UNIT_X / 8;
           }
 
           /* The previous menu item draws the active selection. */
-          ui_draw_menu_item(
-              &data->fstyle, &rect, name_sep, icon, but_flag, separator_type, nullptr);
+          draw_menu_item(&data->fstyle,
+                         &rect,
+                         nullptr,
+                         data->zoom,
+                         data->noback,
+                         name_sep,
+                         icon,
+                         but_flag,
+                         separator_type,
+                         nullptr);
         }
       }
       /* indicate more */
       if (data->items.more) {
-        ui_searchbox_butrect(&rect, data, data->items.maxitem - 1);
-        GPU_blend(GPU_BLEND_ALPHA);
-        UI_icon_draw(BLI_rcti_size_x(&rect) / 2, rect.ymin - 9, ICON_TRIA_DOWN);
-        GPU_blend(GPU_BLEND_NONE);
+        searchbox_butrect(&rect, data, data->items.maxitem - 1);
+        searchbox_draw_clip_tri_down(&rect, data->zoom);
       }
       if (data->items.offset) {
-        ui_searchbox_butrect(&rect, data, 0);
-        GPU_blend(GPU_BLEND_ALPHA);
-        UI_icon_draw(BLI_rcti_size_x(&rect) / 2, rect.ymax - 7, ICON_TRIA_UP);
-        GPU_blend(GPU_BLEND_NONE);
+        searchbox_butrect(&rect, data, 0);
+        searchbox_draw_clip_tri_up(&rect, data->zoom);
       }
     }
   }
   else {
     rcti rect;
-    ui_searchbox_butrect(&rect, data, 0);
-    ui_draw_menu_item(&data->fstyle,
-                      &rect,
-                      IFACE_("No results found"),
-                      0,
-                      0,
-                      UI_MENU_ITEM_SEPARATOR_NONE,
-                      nullptr);
+    searchbox_butrect(&rect, data, 0);
+    draw_menu_item(&data->fstyle,
+                   &rect,
+                   &rect,
+                   data->zoom,
+                   data->noback,
+                   IFACE_("No results found"),
+                   0,
+                   0,
+                   UI_MENU_ITEM_SEPARATOR_NONE,
+                   nullptr);
   }
 }
 
-static void ui_searchbox_region_free_fn(ARegion *region)
+static void searchbox_region_free_fn(ARegion *region)
 {
   uiSearchboxData *data = static_cast<uiSearchboxData *>(region->regiondata);
 
   /* free search data */
   for (int a = 0; a < data->items.maxitem; a++) {
-    MEM_freeN(data->items.names[a]);
+    MEM_delete(data->items.names[a]);
   }
-  MEM_freeN(data->items.names);
-  MEM_freeN(data->items.pointers);
-  MEM_freeN(data->items.icons);
-  MEM_freeN(data->items.but_flags);
+  MEM_delete(data->items.names);
+  MEM_delete(data->items.pointers);
+  MEM_delete(data->items.icons);
+  MEM_delete(data->items.but_flags);
 
   if (data->items.name_prefix_offsets != nullptr) {
-    MEM_freeN(data->items.name_prefix_offsets);
+    MEM_delete(data->items.name_prefix_offsets);
   }
 
-  MEM_freeN(data);
+  MEM_delete(data);
   region->regiondata = nullptr;
 }
 
-static void ui_searchbox_region_listen_fn(const wmRegionListenerParams *params)
+static void searchbox_region_listen_fn(const wmRegionListenerParams *params)
 {
   uiSearchboxData *data = static_cast<uiSearchboxData *>(params->region->regiondata);
   if (data->search_listener) {
@@ -716,49 +871,37 @@ static void ui_searchbox_region_listen_fn(const wmRegionListenerParams *params)
   }
 }
 
-static uiMenuItemSeparatorType ui_searchbox_item_separator(uiSearchboxData *data)
+static void searchbox_region_layout_fn(const bContext *C, ARegion *region)
 {
-  uiMenuItemSeparatorType separator_type = data->use_shortcut_sep ?
-                                               UI_MENU_ITEM_SEPARATOR_SHORTCUT :
-                                               UI_MENU_ITEM_SEPARATOR_NONE;
-  if (separator_type == UI_MENU_ITEM_SEPARATOR_NONE && !data->preview) {
-    for (int a = 0; a < data->items.totitem; a++) {
-      if (data->items.but_flags[a] & UI_BUT_HAS_SEP_CHAR) {
-        separator_type = UI_MENU_ITEM_SEPARATOR_HINT;
-        break;
-      }
-    }
-  }
-  return separator_type;
-}
-
-static void ui_searchbox_region_layout_fn(const bContext *C, ARegion *region)
-{
-  uiSearchboxData *data = (uiSearchboxData *)region->regiondata;
+  uiSearchboxData *data = static_cast<uiSearchboxData *>(region->regiondata);
 
   if (data->size_set) {
     /* Already set. */
     return;
   }
 
-  uiButSearch *but = data->search_but;
+  ButtonSearch *but = data->search_but;
   ARegion *butregion = data->butregion;
   const int margin = UI_POPUP_MARGIN;
   wmWindow *win = CTX_wm_window(C);
 
   /* compute position */
-  if (but->block->flag & UI_BLOCK_SEARCH_MENU) {
-    const int search_but_h = BLI_rctf_size_y(&but->rect) + 10;
+  if (but->block->flag & BLOCK_SEARCH_MENU) {
     /* this case is search menu inside other menu */
     /* we copy region size */
 
     region->winrct = butregion->winrct;
 
+    /* Align menu items with the search button. */
+    const float zoom = data->zoom;
+    const int padding = zoom * UI_SEARCHBOX_BOUNDS - (data->preview ? 0 : U.pixelsize);
+    const int search_but_h = BLI_rctf_size_y(&but->rect) + zoom * UI_SEARCHBOX_BOUNDS;
+
     /* widget rect, in region coords */
-    data->bbox.xmin = margin;
-    data->bbox.xmax = BLI_rcti_size_x(&region->winrct) - margin;
+    data->bbox.xmin = margin + padding;
+    data->bbox.xmax = BLI_rcti_size_x(&region->winrct) - (margin + padding);
     data->bbox.ymin = margin;
-    data->bbox.ymax = BLI_rcti_size_y(&region->winrct) - margin;
+    data->bbox.ymax = BLI_rcti_size_y(&region->winrct) - UI_POPUP_MENU_TOP;
 
     /* check if button is lower half */
     if (but->rect.ymax < BLI_rctf_cent_y(&but->block->rect)) {
@@ -769,18 +912,13 @@ static void ui_searchbox_region_layout_fn(const bContext *C, ARegion *region)
     }
   }
   else {
-    int searchbox_width = UI_searchbox_size_x();
-
-    /* We should make this wider if there is a path or hint on the right. */
-    if (ui_searchbox_item_separator(data) != UI_MENU_ITEM_SEPARATOR_NONE) {
-      searchbox_width += 12 * data->fstyle.points * UI_SCALE_FAC;
-    }
+    const int searchbox_width = searchbox_size_x_from_items(data->items);
 
     rctf rect_fl;
-    rect_fl.xmin = but->rect.xmin - 5; /* align text with button */
-    rect_fl.xmax = but->rect.xmax + 5; /* symmetrical */
+    rect_fl.xmin = but->rect.xmin;
+    rect_fl.xmax = but->rect.xmax;
     rect_fl.ymax = but->rect.ymin;
-    rect_fl.ymin = rect_fl.ymax - UI_searchbox_size_y();
+    rect_fl.ymin = rect_fl.ymax - searchbox_size_y();
 
     const int ofsx = (but->block->panel) ? but->block->panel->ofsx : 0;
     const int ofsy = (but->block->panel) ? but->block->panel->ofsy : 0;
@@ -797,12 +935,12 @@ static void ui_searchbox_region_layout_fn(const bContext *C, ARegion *region)
     BLI_rcti_rctf_copy(&rect_i, &rect_fl);
 
     if (butregion->v2d.cur.xmin != butregion->v2d.cur.xmax) {
-      UI_view2d_view_to_region_rcti(&butregion->v2d, &rect_fl, &rect_i);
+      view2d_view_to_region_rcti(&butregion->v2d, &rect_fl, &rect_i);
     }
 
     BLI_rcti_translate(&rect_i, butregion->winrct.xmin, butregion->winrct.ymin);
 
-    int winx = WM_window_pixels_x(win);
+    int winx = WM_window_native_pixel_x(win);
     // winy = WM_window_pixels_y(win);  /* UNUSED */
     // wm_window_get_size(win, &winx, &winy);
 
@@ -822,7 +960,7 @@ static void ui_searchbox_region_layout_fn(const bContext *C, ARegion *region)
       int newy1 = but->rect.ymax + ofsy;
 
       if (butregion->v2d.cur.xmin != butregion->v2d.cur.xmax) {
-        newy1 = UI_view2d_view_to_region_y(&butregion->v2d, newy1);
+        newy1 = view2d_view_to_region_y(&butregion->v2d, newy1);
       }
 
       newy1 += butregion->winrct.ymin;
@@ -850,44 +988,45 @@ static void ui_searchbox_region_layout_fn(const bContext *C, ARegion *region)
   data->size_set = true;
 }
 
-static ARegion *ui_searchbox_create_generic_ex(bContext *C,
-                                               ARegion *butregion,
-                                               uiButSearch *but,
-                                               const bool use_shortcut_sep)
+static ARegion *searchbox_create_generic_ex(bContext *C,
+                                            ARegion *butregion,
+                                            ButtonSearch *but,
+                                            const bool use_shortcut_sep)
 {
-  const uiStyle *style = UI_style_get();
+  const uiStyle *style = style_get();
   const float aspect = but->block->aspect;
 
   /* create area region */
-  ARegion *region = ui_region_temp_add(CTX_wm_screen(C));
+  ARegion *region = region_temp_add(CTX_wm_screen(C));
 
   static ARegionType type;
   memset(&type, 0, sizeof(ARegionType));
-  type.layout = ui_searchbox_region_layout_fn;
-  type.draw = ui_searchbox_region_draw_fn;
-  type.free = ui_searchbox_region_free_fn;
-  type.listener = ui_searchbox_region_listen_fn;
+  type.layout = searchbox_region_layout_fn;
+  type.draw = searchbox_region_draw_fn;
+  type.free = searchbox_region_free_fn;
+  type.listener = searchbox_region_listen_fn;
   type.regionid = RGN_TYPE_TEMPORARY;
-  region->type = &type;
+  region->runtime->type = &type;
 
   /* Create search-box data. */
-  uiSearchboxData *data = MEM_cnew<uiSearchboxData>(__func__);
-  data->search_arg = but->arg;
+  uiSearchboxData *data = MEM_new<uiSearchboxData>(__func__);
+  data->search_arg = but->arg.get();
   data->search_but = but;
   data->butregion = butregion;
   data->size_set = false;
   data->search_listener = but->listen_fn;
+  data->zoom = 1.0f / aspect;
 
   /* Set font, get the bounding-box. */
   data->fstyle = style->widget; /* copy struct */
-  ui_fontscale(&data->fstyle.points, aspect);
-  UI_fontstyle_set(&data->fstyle);
+  fontscale(&data->fstyle.points, aspect);
+  fontstyle_set(&data->fstyle);
 
   region->regiondata = data;
 
   /* Special case, hard-coded feature, not draw backdrop when called from menus,
    * assume for design that popup already added it. */
-  if (but->block->flag & UI_BLOCK_SEARCH_MENU) {
+  if (but->block->flag & BLOCK_SEARCH_MENU) {
     data->noback = true;
   }
 
@@ -918,34 +1057,34 @@ static ARegion *ui_searchbox_create_generic_ex(bContext *C,
   /* In case the button's string is dynamic, make sure there are buffers available. */
   data->items.maxstrlen = but->hardmax == 0 ? UI_MAX_NAME_STR : but->hardmax;
   data->items.totitem = 0;
-  data->items.names = (char **)MEM_callocN(data->items.maxitem * sizeof(void *), __func__);
-  data->items.pointers = (void **)MEM_callocN(data->items.maxitem * sizeof(void *), __func__);
-  data->items.icons = (int *)MEM_callocN(data->items.maxitem * sizeof(int), __func__);
-  data->items.but_flags = (int *)MEM_callocN(data->items.maxitem * sizeof(int), __func__);
+  data->items.names = MEM_new_array_zeroed<char *>(data->items.maxitem, __func__);
+  data->items.pointers = MEM_new_array_zeroed<void *>(data->items.maxitem, __func__);
+  data->items.icons = MEM_new_array_zeroed<int>(data->items.maxitem, __func__);
+  data->items.but_flags = MEM_new_array_zeroed<int64_t>(data->items.maxitem, __func__);
   data->items.name_prefix_offsets = nullptr; /* Lazy initialized as needed. */
   for (int i = 0; i < data->items.maxitem; i++) {
-    data->items.names[i] = (char *)MEM_callocN(data->items.maxstrlen + 1, __func__);
+    data->items.names[i] = MEM_new_array_zeroed<char>(data->items.maxstrlen + 1, __func__);
   }
 
   return region;
 }
 
-ARegion *ui_searchbox_create_generic(bContext *C, ARegion *butregion, uiButSearch *search_but)
+ARegion *searchbox_create_generic(bContext *C, ARegion *butregion, ButtonSearch *search_but)
 {
-  return ui_searchbox_create_generic_ex(C, butregion, search_but, false);
+  return searchbox_create_generic_ex(C, butregion, search_but, false);
 }
 
 /**
  * Similar to Python's `str.title` except...
  *
- * - we know words are upper case and ascii only.
- * - '_' are replaces by spaces.
+ * - we know words are upper case and ASCII only.
+ * - `_` are replaced by spaces.
  */
-static void str_tolower_titlecaps_ascii(char *str, const size_t len)
+static void str_tolower_titlecaps_ascii(MutableCStr str)
 {
   bool prev_delim = true;
 
-  for (size_t i = 0; (i < len) && str[i]; i++) {
+  for (size_t i = 0; (i < str.size()) && str[i]; i++) {
     if (str[i] >= 'A' && str[i] <= 'Z') {
       if (prev_delim == false) {
         str[i] += 'a' - 'A';
@@ -959,7 +1098,7 @@ static void str_tolower_titlecaps_ascii(char *str, const size_t len)
   }
 }
 
-static void ui_searchbox_region_draw_cb__operator(const bContext * /*C*/, ARegion *region)
+static void searchbox_region_draw_cb__operator(const bContext * /*C*/, ARegion *region)
 {
   uiSearchboxData *data = static_cast<uiSearchboxData *>(region->regiondata);
 
@@ -967,7 +1106,7 @@ static void ui_searchbox_region_draw_cb__operator(const bContext * /*C*/, ARegio
   wmOrtho2_region_pixelspace(region);
 
   if (data->noback == false) {
-    ui_draw_widget_menu_back(&data->bbox, true);
+    draw_widget_menu_back(&data->bbox, true);
   }
 
   /* draw text */
@@ -977,7 +1116,7 @@ static void ui_searchbox_region_draw_cb__operator(const bContext * /*C*/, ARegio
     /* draw items */
     for (int a = 0; a < data->items.totitem; a++) {
       rcti rect_pre, rect_post;
-      ui_searchbox_butrect(&rect, data, a);
+      searchbox_butrect(&rect, data, a);
 
       rect_pre = rect;
       rect_post = rect;
@@ -987,7 +1126,7 @@ static void ui_searchbox_region_draw_cb__operator(const bContext * /*C*/, ARegio
       /* widget itself */
       /* NOTE: i18n messages extracting tool does the same, please keep it in sync. */
       {
-        const int but_flag = ((a == data->active) ? UI_HOVER : 0) | data->items.but_flags[a];
+        const int64_t but_flag = ((a == data->active) ? UI_HOVER : 0) | data->items.but_flags[a];
 
         wmOperatorType *ot = static_cast<wmOperatorType *>(data->items.pointers[a]);
         char text_pre[128];
@@ -998,89 +1137,93 @@ static void ui_searchbox_region_draw_cb__operator(const bContext * /*C*/, ARegio
         else {
           int text_pre_len;
           text_pre_p += 1;
-          text_pre_len = BLI_strncpy_rlen(
+          text_pre_len = BLI_strncpy_utf8_rlen(
               text_pre, ot->idname, min_ii(sizeof(text_pre), text_pre_p - ot->idname));
           text_pre[text_pre_len] = ':';
           text_pre[text_pre_len + 1] = '\0';
-          str_tolower_titlecaps_ascii(text_pre, sizeof(text_pre));
+          str_tolower_titlecaps_ascii(text_pre);
         }
 
-        rect_pre.xmax += 4; /* sneaky, avoid showing ugly margin */
-        ui_draw_menu_item(&data->fstyle,
-                          &rect_pre,
-                          CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, text_pre),
-                          data->items.icons[a],
-                          but_flag,
-                          UI_MENU_ITEM_SEPARATOR_NONE,
-                          nullptr);
-        ui_draw_menu_item(&data->fstyle,
-                          &rect_post,
-                          data->items.names[a],
-                          0,
-                          but_flag,
-                          data->use_shortcut_sep ? UI_MENU_ITEM_SEPARATOR_SHORTCUT :
-                                                   UI_MENU_ITEM_SEPARATOR_NONE,
-                          nullptr);
+        draw_menu_item(&data->fstyle,
+                       &rect_pre,
+                       &rect,
+                       data->zoom,
+                       data->noback,
+                       CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, text_pre),
+                       data->items.icons[a],
+                       but_flag,
+                       UI_MENU_ITEM_SEPARATOR_NONE,
+                       nullptr);
+        draw_menu_item(&data->fstyle,
+                       &rect_post,
+                       nullptr,
+                       data->zoom,
+                       data->noback,
+                       data->items.names[a],
+                       0,
+                       but_flag,
+                       data->use_shortcut_sep ? UI_MENU_ITEM_SEPARATOR_SHORTCUT :
+                                                UI_MENU_ITEM_SEPARATOR_NONE,
+                       nullptr);
       }
     }
     /* indicate more */
     if (data->items.more) {
-      ui_searchbox_butrect(&rect, data, data->items.maxitem - 1);
-      GPU_blend(GPU_BLEND_ALPHA);
-      UI_icon_draw(BLI_rcti_size_x(&rect) / 2, rect.ymin - 9, ICON_TRIA_DOWN);
-      GPU_blend(GPU_BLEND_NONE);
+      searchbox_butrect(&rect, data, data->items.maxitem - 1);
+      searchbox_draw_clip_tri_down(&rect, data->zoom);
     }
     if (data->items.offset) {
-      ui_searchbox_butrect(&rect, data, 0);
-      GPU_blend(GPU_BLEND_ALPHA);
-      UI_icon_draw(BLI_rcti_size_x(&rect) / 2, rect.ymax - 7, ICON_TRIA_UP);
-      GPU_blend(GPU_BLEND_NONE);
+      searchbox_butrect(&rect, data, 0);
+      searchbox_draw_clip_tri_up(&rect, data->zoom);
     }
   }
   else {
     rcti rect;
-    ui_searchbox_butrect(&rect, data, 0);
-    ui_draw_menu_item(&data->fstyle,
-                      &rect,
-                      IFACE_("No results found"),
-                      0,
-                      0,
-                      UI_MENU_ITEM_SEPARATOR_NONE,
-                      nullptr);
+    searchbox_butrect(&rect, data, 0);
+    draw_menu_item(&data->fstyle,
+                   &rect,
+                   &rect,
+                   data->zoom,
+                   data->noback,
+                   IFACE_("No results found"),
+                   0,
+                   0,
+                   UI_MENU_ITEM_SEPARATOR_NONE,
+                   nullptr);
   }
 }
 
-ARegion *ui_searchbox_create_operator(bContext *C, ARegion *butregion, uiButSearch *search_but)
+ARegion *searchbox_create_operator(bContext *C, ARegion *butregion, ButtonSearch *search_but)
 {
-  ARegion *region = ui_searchbox_create_generic_ex(C, butregion, search_but, true);
+  ARegion *region = searchbox_create_generic_ex(C, butregion, search_but, true);
 
-  region->type->draw = ui_searchbox_region_draw_cb__operator;
+  region->runtime->type->draw = searchbox_region_draw_cb__operator;
 
   return region;
 }
 
-void ui_searchbox_free(bContext *C, ARegion *region)
+void searchbox_free(bContext *C, ARegion *region)
 {
-  ui_region_temp_remove(C, CTX_wm_screen(C), region);
+  region_temp_remove(C, CTX_wm_screen(C), region);
 }
 
-static void ui_searchbox_region_draw_cb__menu(const bContext * /*C*/, ARegion * /*region*/)
+static void searchbox_region_draw_cb__menu(const bContext * /*C*/, ARegion * /*region*/)
 {
   /* Currently unused. */
 }
 
-ARegion *ui_searchbox_create_menu(bContext *C, ARegion *butregion, uiButSearch *search_but)
+ARegion *searchbox_create_menu(bContext *C, ARegion *butregion, ButtonSearch *search_but)
 {
-  ARegion *region = ui_searchbox_create_generic_ex(C, butregion, search_but, true);
+  ARegion *region = searchbox_create_generic_ex(C, butregion, search_but, true);
 
   if (false) {
-    region->type->draw = ui_searchbox_region_draw_cb__menu;
+    region->runtime->type->draw = searchbox_region_draw_cb__menu;
   }
 
   return region;
 }
 
-void ui_but_search_refresh(uiButSearch *but)
+void button_search_refresh(ButtonSearch *but)
 {
   /* possibly very large lists (such as ID datablocks) only
    * only validate string RNA buts (not pointers) */
@@ -1088,35 +1231,38 @@ void ui_but_search_refresh(uiButSearch *but)
     return;
   }
 
-  uiSearchItems *items = MEM_cnew<uiSearchItems>(__func__);
+  SearchItems *items = MEM_new<SearchItems>(__func__);
 
   /* setup search struct */
   items->maxitem = 10;
   items->maxstrlen = 256;
-  items->names = (char **)MEM_callocN(items->maxitem * sizeof(void *), __func__);
+  items->names = MEM_new_array_zeroed<char *>(items->maxitem, __func__);
   for (int i = 0; i < items->maxitem; i++) {
-    items->names[i] = (char *)MEM_callocN(but->hardmax + 1, __func__);
+    items->names[i] = MEM_new_array_zeroed<char>(but->hardmax + 1, __func__);
   }
 
-  ui_searchbox_update_fn((bContext *)but->block->evil_C, but, but->drawstr.c_str(), items);
+  searchbox_update_fn(
+      static_cast<bContext *>(but->block->evil_C), but, but->drawstr.c_str(), items);
 
   if (!but->results_are_suggestions) {
     /* Only red-alert when we are sure of it, this can miss cases when >10 matches. */
     if (items->totitem == 0) {
-      UI_but_flag_enable(but, UI_BUT_REDALERT);
+      button_flag_enable(but, BUT_REDALERT);
     }
     else if (items->more == 0) {
-      if (UI_search_items_find_index(items, but->drawstr.c_str()) == -1) {
-        UI_but_flag_enable(but, UI_BUT_REDALERT);
+      if (search_items_find_index(items, but->drawstr.c_str()) == -1) {
+        button_flag_enable(but, BUT_REDALERT);
       }
     }
   }
 
   for (int i = 0; i < items->maxitem; i++) {
-    MEM_freeN(items->names[i]);
+    MEM_delete(items->names[i]);
   }
-  MEM_freeN(items->names);
-  MEM_freeN(items);
+  MEM_delete(items->names);
+  MEM_delete(items);
 }
 
 /** \} */
+
+}  // namespace blender::ui

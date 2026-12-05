@@ -6,6 +6,16 @@
 #include <optional>
 #include <string>
 
+#include "BLI_array.hh"
+#include "BLI_math_matrix_types.hh"
+#include "BLI_math_vector_types.hh"
+#include "BLI_span.hh"
+
+#include "DNA_key_types.h"
+#include "DNA_listBase.h"
+
+namespace blender {
+
 /** \file
  * \ingroup bke
  */
@@ -14,15 +24,11 @@ struct ID;
 struct Key;
 struct KeyBlock;
 struct Lattice;
-struct ListBase;
 struct Main;
 struct Mesh;
+struct Nurb;
 struct Object;
 
-/**
- * Free (or release) any data used by this shape-key (does not free the key itself).
- */
-void BKE_key_free_data(Key *key);
 void BKE_key_free_nolib(Key *key);
 Key *BKE_key_add(Main *bmain, ID *id);
 /**
@@ -32,23 +38,28 @@ Key *BKE_key_add(Main *bmain, ID *id);
  */
 void BKE_key_sort(Key *key);
 
-void key_curve_position_weights(float t, float data[4], int type);
+void key_curve_position_weights(float t, float data[4], KeyInterpolationType type);
 /**
  * First derivative.
  */
-void key_curve_tangent_weights(float t, float data[4], int type);
+void key_curve_tangent_weights(float t, float data[4], KeyInterpolationType type);
 /**
  * Second derivative.
  */
-void key_curve_normal_weights(float t, float data[4], int type);
+void key_curve_normal_weights(float t, float data[4], KeyInterpolationType type);
 
 /**
  * Returns key coordinates (+ tilt) when key applied, NULL otherwise.
  *
+ * \param keys_to_process: If provided, only evaluate the keys at indices set to true.
  * \param obdata: if given, also update that geometry with the result of the shape keys evaluation.
  */
-float *BKE_key_evaluate_object_ex(
-    Object *ob, int *r_totelem, float *arr, size_t arr_size, ID *obdata);
+float *BKE_key_evaluate_object_ex(Object *ob,
+                                  int *r_totelem,
+                                  float *arr,
+                                  size_t arr_size,
+                                  std::optional<Span<bool>> keys_to_process,
+                                  ID *obdata);
 float *BKE_key_evaluate_object(Object *ob, int *r_totelem);
 
 /**
@@ -76,6 +87,13 @@ KeyBlock *BKE_keyblock_from_object(Object *ob);
 KeyBlock *BKE_keyblock_from_object_reference(Object *ob);
 
 KeyBlock *BKE_keyblock_add(Key *key, const char *name);
+
+/** Add a copy of the source key-block with a copy of its data array. */
+KeyBlock *BKE_keyblock_duplicate(Key *key, KeyBlock *kb_src);
+
+/** Allocate a copy of the key-block's data array, or return null if it has no data. */
+float3 *BKE_keyblock_data_copy(const KeyBlock &kb);
+
 /**
  * \note sorting is a problematic side effect in some cases,
  * better only do this explicitly by having its own function,
@@ -113,18 +131,18 @@ void BKE_keyblock_update_from_lattice(const Lattice *lt, KeyBlock *kb);
 void BKE_keyblock_convert_from_lattice(const Lattice *lt, KeyBlock *kb);
 void BKE_keyblock_convert_to_lattice(const KeyBlock *kb, Lattice *lt);
 
-int BKE_keyblock_curve_element_count(const ListBase *nurb);
-void BKE_keyblock_curve_data_transform(const ListBase *nurb,
+int BKE_keyblock_curve_element_count(const ListBaseT<Nurb> *nurb);
+void BKE_keyblock_curve_data_transform(const ListBaseT<Nurb> *nurb,
                                        const float mat[4][4],
                                        const void *src,
                                        void *dst);
-void BKE_keyblock_update_from_curve(const Curve *cu, KeyBlock *kb, const ListBase *nurb);
-void BKE_keyblock_convert_from_curve(const Curve *cu, KeyBlock *kb, const ListBase *nurb);
-void BKE_keyblock_convert_to_curve(KeyBlock *kb, Curve *cu, ListBase *nurb);
+void BKE_keyblock_update_from_curve(const Curve *cu, KeyBlock *kb, const ListBaseT<Nurb> *nurb);
+void BKE_keyblock_convert_from_curve(const Curve *cu, KeyBlock *kb, const ListBaseT<Nurb> *nurb);
+void BKE_keyblock_convert_to_curve(KeyBlock *kb, Curve *cu, ListBaseT<Nurb> *nurb);
 
 void BKE_keyblock_update_from_mesh(const Mesh *mesh, KeyBlock *kb);
 void BKE_keyblock_convert_from_mesh(const Mesh *mesh, const Key *key, KeyBlock *kb);
-void BKE_keyblock_convert_to_mesh(const KeyBlock *kb, float (*vert_positions)[3], int totvert);
+void BKE_keyblock_convert_to_mesh(const KeyBlock *kb, MutableSpan<float3> vert_positions);
 
 /**
  * Computes normals (vertices, faces and/or loops ones) of given mesh for given shape key.
@@ -140,13 +158,6 @@ void BKE_keyblock_mesh_calc_normals(const KeyBlock *kb,
                                     float (*r_vert_normals)[3],
                                     float (*r_face_normals)[3],
                                     float (*r_loop_normals)[3]);
-
-void BKE_keyblock_update_from_vertcos(const Object *ob, KeyBlock *kb, const float (*vertCos)[3]);
-void BKE_keyblock_convert_from_vertcos(const Object *ob, KeyBlock *kb, const float (*vertCos)[3]);
-float (*BKE_keyblock_convert_to_vertcos(const Object *ob, const KeyBlock *kb))[3];
-
-/** RAW coordinates offsets. */
-void BKE_keyblock_update_from_offset(const Object *ob, KeyBlock *kb, const float (*ofs)[3]);
 
 /* other management */
 
@@ -170,7 +181,7 @@ bool BKE_keyblock_is_basis(const Key *key, int index);
  * Returns a newly allocated array containing true for every key that has this one as basis.
  * If none are found, returns null.
  */
-bool *BKE_keyblock_get_dependent_keys(const Key *key, int index);
+std::optional<Array<bool>> BKE_keyblock_get_dependent_keys(const Key *key, int index);
 
 /* -------------------------------------------------------------------- */
 /** \name Key-Block Data Access
@@ -179,25 +190,31 @@ bool *BKE_keyblock_get_dependent_keys(const Key *key, int index);
 /**
  * \param shape_index: The index to use or all (when -1).
  */
-void BKE_keyblock_data_get_from_shape(const Key *key, float (*arr)[3], int shape_index);
-void BKE_keyblock_data_get(const Key *key, float (*arr)[3]);
+void BKE_keyblock_data_get_from_shape(const Key *key, MutableSpan<float3> arr, int shape_index);
+void BKE_keyblock_data_get(const Key *key, MutableSpan<float3> arr);
 
 /**
  * Set the data to all key-blocks (or shape_index if != -1).
  */
 void BKE_keyblock_data_set_with_mat4(Key *key,
                                      int shape_index,
-                                     const float (*coords)[3],
-                                     const float mat[4][4]);
+                                     Span<float3> coords,
+                                     const float4x4 &transform);
 /**
  * Set the data for all key-blocks (or shape_index if != -1),
  * transforming by \a mat.
  */
-void BKE_keyblock_curve_data_set_with_mat4(
-    Key *key, const ListBase *nurb, int shape_index, const void *data, const float mat[4][4]);
+void BKE_keyblock_curve_data_set_with_mat4(Key *key,
+                                           const ListBaseT<Nurb> *nurb,
+                                           int shape_index,
+                                           const void *data,
+                                           const float4x4 &transform);
 /**
  * Set the data for all key-blocks (or shape_index if != -1).
  */
 void BKE_keyblock_data_set(Key *key, int shape_index, const void *data);
 
+void BKE_keyblock_rename(Main &bmain, Key *key, KeyBlock *kb, const char *newname);
 /** \} */
+
+}  // namespace blender

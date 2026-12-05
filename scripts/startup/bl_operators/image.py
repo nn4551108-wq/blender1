@@ -3,8 +3,16 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 import bpy
-from bpy.types import Operator
-from bpy.props import StringProperty
+from bpy.types import (
+    FileHandler,
+    Operator,
+    OperatorFileListElement,
+)
+from bpy.props import (
+    BoolProperty,
+    CollectionProperty,
+    StringProperty,
+)
 from bpy.app.translations import pgettext_rpt as rpt_
 
 
@@ -54,21 +62,25 @@ class EditExternally(Operator):
             return {'CANCELLED'}
 
         if not os.path.exists(filepath) or not os.path.isfile(filepath):
-            self.report({'ERROR'},
-                        rpt_("Image path %r not found, image may be packed or "
-                             "unsaved") % filepath)
+            self.report(
+                {'ERROR'},
+                rpt_("Image path {!r} not found, image may be packed or unsaved").format(filepath),
+            )
             return {'CANCELLED'}
 
         cmd = self._editor_guess(context) + [filepath]
 
         try:
             subprocess.Popen(cmd)
-        except BaseException:
+        except Exception:
             import traceback
             traceback.print_exc()
-            self.report({'ERROR'},
-                        "Image editor could not be launched, ensure that "
-                        "the path in User Preferences > File is valid, and Blender has rights to launch it")
+            self.report(
+                {'ERROR'},
+                "Image editor could not be launched, ensure that "
+                "the path in User Preferences > File Paths > Applications > Image Editor is valid, "
+                "and Blender has rights to launch it",
+            )
 
             return {'CANCELLED'}
 
@@ -111,8 +123,6 @@ class ProjectEdit(Operator):
     def execute(self, context):
         import os
 
-        EXT = "png"  # could be made an option but for now ok
-
         for image in bpy.data.images:
             image.tag = True
 
@@ -133,6 +143,11 @@ class ProjectEdit(Operator):
             self.report({'ERROR'}, "Could not make new image")
             return {'CANCELLED'}
 
+        if image_new.is_float:
+            file_format, ext = "OPEN_EXR", "exr"
+        else:
+            file_format, ext = "PNG", "png"
+
         filepath = os.path.basename(bpy.data.filepath)
         filepath = os.path.splitext(filepath)[0]
         # fixes <memory> rubbish, needs checking
@@ -148,18 +163,18 @@ class ProjectEdit(Operator):
         if obj:
             filepath += "_" + bpy.path.clean_name(obj.name)
 
-        filepath_final = filepath + "." + EXT
+        filepath_final = filepath + "." + ext
         i = 0
 
         while os.path.exists(bpy.path.abspath(filepath_final)):
-            filepath_final = filepath + ("%.3d.%s" % (i, EXT))
+            filepath_final = filepath + "{:03d}.{:s}".format(i, ext)
             i += 1
 
         image_new.name = bpy.path.basename(filepath_final)
         ProjectEdit._proj_hack[0] = image_new.name
 
         image_new.filepath_raw = filepath_final  # TODO, filepath raw is crummy
-        image_new.file_format = 'PNG'
+        image_new.file_format = file_format
         image_new.save()
 
         filepath_final = bpy.path.abspath(filepath_final)
@@ -182,7 +197,7 @@ class ProjectApply(Operator):
         image_name = ProjectEdit._proj_hack[0]  # TODO, deal with this nicer
         image = bpy.data.images.get((image_name, None))
         if image is None:
-            self.report({'ERROR'}, rpt_("Could not find image '%s'") % image_name)
+            self.report({'ERROR'}, rpt_("Could not find image '{:s}'").format(image_name))
             return {'CANCELLED'}
 
         image.reload()
@@ -191,8 +206,121 @@ class ProjectApply(Operator):
         return {'FINISHED'}
 
 
+bl_file_extensions_image_movie = (*bpy.path.extensions_image, *bpy.path.extensions_movie)
+
+
+class IMAGE_OT_open_images(Operator):
+    bl_idname = "image.open_images"
+    bl_label = "Open Images"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    directory: StringProperty(
+        subtype='FILE_PATH',
+        options={'SKIP_SAVE', 'HIDDEN'},
+    )
+    files: CollectionProperty(
+        type=OperatorFileListElement,
+        options={'SKIP_SAVE', 'HIDDEN'},
+    )
+    relative_path: BoolProperty(
+        name="Relative Path",
+        default=True,
+    )
+    use_sequence_detection: BoolProperty(
+        name="Detect Sequence",
+        default=True,
+    )
+    use_udim_detection: BoolProperty(
+        name="Detect UDIM",
+        default=True,
+    )
+
+    @classmethod
+    def poll(cls, context):
+        return context.area and context.area.type == 'IMAGE_EDITOR'
+
+    def execute(self, context):
+        if not self.directory or len(self.files) == 0:
+            return {'CANCELLED'}
+        # List of files that are not part of an image sequence or UDIM group.
+        files = []
+        # Groups of files that may be part of an image sequence or a UDIM group.
+        sequences = []
+        import re
+        regex_extension = re.compile(
+            "(" + "|".join([re.escape(ext) for ext in bl_file_extensions_image_movie]) + ")$",
+            re.IGNORECASE,
+        )
+        regex_sequence = re.compile("(\\d+)(\\.[\\w\\d]+)$")
+        for file in self.files:
+            # Filter by extension
+            if not regex_extension.search(file.name):
+                continue
+            match = regex_sequence.search(file.name)
+            if not (match and (self.use_sequence_detection or self.use_udim_detection)):
+                files.append(file.name)
+                continue
+            seq = {
+                "prefix": file.name[:len(file.name) - len(match.group(0))],
+                "ext": match.group(2),
+                "frame_size": len(match.group(1)),
+                "files": [file.name],
+            }
+            for test_seq in sequences:
+                if (
+                    (test_seq["prefix"] == seq["prefix"]) and
+                    (test_seq["ext"] == seq["ext"]) and
+                    (test_seq["frame_size"] == seq["frame_size"])
+                ):
+                    test_seq["files"].append(file.name)
+                    seq = None
+                    break
+            if seq:
+                sequences.append(seq)
+
+        import os
+        for file in files:
+            filepath = os.path.join(self.directory, file)
+            bpy.ops.image.open(filepath=filepath, relative_path=self.relative_path)
+        for seq in sequences:
+            seq["files"].sort()
+            filepath = os.path.join(self.directory, seq["files"][0])
+            files = [{"name": file} for file in seq["files"]]
+            bpy.ops.image.open(
+                filepath=filepath,
+                directory=self.directory,
+                files=files,
+                use_sequence_detection=self.use_sequence_detection,
+                use_udim_detecting=self.use_udim_detection,
+                relative_path=self.relative_path,
+            )
+            is_tiled = context.edit_image.source == 'TILED'
+            if len(files) > 1 and self.use_sequence_detection and not is_tiled:
+                context.edit_image.name = "{:s}{:s}{:s}".format(seq["prefix"], ("#" * seq["frame_size"]), seq["ext"])
+
+        return {'FINISHED'}
+
+
+class IMAGE_FH_drop_handler(FileHandler):
+    bl_idname = "IMAGE_FH_drop_handler"
+    bl_label = "Open images"
+    bl_import_operator = "image.open_images"
+    bl_file_extensions = ";".join(bl_file_extensions_image_movie)
+
+    @classmethod
+    def poll_drop(cls, context):
+        return (
+            (context.area is not None) and
+            (context.area.type == 'IMAGE_EDITOR') and
+            (context.region is not None) and
+            (context.region.type == 'WINDOW')
+        )
+
+
 classes = (
     EditExternally,
     ProjectApply,
+    IMAGE_OT_open_images,
+    IMAGE_FH_drop_handler,
     ProjectEdit,
 )

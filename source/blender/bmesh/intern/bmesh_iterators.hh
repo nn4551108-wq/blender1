@@ -20,15 +20,21 @@
  */
 
 #include "BLI_bit_span.hh"
-#include "BLI_compiler_attrs.h"
-#include "BLI_mempool.h"
+#include "BLI_compiler_attrs.hh"
+#include "BLI_mempool.hh"
+
+#include "bmesh_class.hh"
+#include "intern/bmesh_operator_api.hh"
 
 /* these iterator over all elements of a specific
  * type in the mesh.
  *
  * be sure to keep 'bm_iter_itype_htype_map' in sync with any changes
  */
-typedef enum BMIterType {
+
+namespace blender {
+
+enum BMIterType {
   BM_VERTS_OF_MESH = 1,
   BM_EDGES_OF_MESH = 2,
   BM_FACES_OF_MESH = 3,
@@ -50,7 +56,7 @@ typedef enum BMIterType {
    * input loop's edge. */
   BM_LOOPS_OF_LOOP = 12,
   BM_LOOPS_OF_EDGE = 13,
-} BMIterType;
+};
 
 #define BM_ITYPE_MAX 14
 
@@ -144,8 +150,8 @@ struct BMIter__loop_of_face {
   BMLoop *l_first, *l_next;
 };
 
-typedef void (*BMIter__begin_cb)(void *);
-typedef void *(*BMIter__step_cb)(void *);
+using BMIter__begin_cb = void (*)(void *);
+using BMIter__step_cb = void *(*)(void *);
 
 /* Iterator Structure */
 /* NOTE: some of these vars are not used,
@@ -211,24 +217,17 @@ int BMO_iter_as_array(BMOpSlot slot_args[BMO_OP_MAX_SLOTS],
                       char restrictmask,
                       void **array,
                       int len);
-void *BMO_iter_as_arrayN(BMOpSlot slot_args[BMO_OP_MAX_SLOTS],
-                         const char *slot_name,
-                         char restrictmask,
-                         int *r_len,
-                         /* optional args to avoid an alloc (normally stack array) */
-                         void **stack_array,
-                         int stack_array_size);
 
 int BM_iter_mesh_bitmap_from_filter(char itype,
                                     BMesh *bm,
-                                    blender::MutableBitSpan bitmap,
+                                    MutableBitSpan bitmap,
                                     bool (*test_fn)(BMElem *, void *user_data),
                                     void *user_data);
 /**
  * Needed when we want to check faces, but return a loop aligned array.
  */
 int BM_iter_mesh_bitmap_from_filter_tessface(BMesh *bm,
-                                             blender::MutableBitSpan bitmap,
+                                             MutableBitSpan bitmap,
                                              bool (*test_fn)(BMFace *, void *user_data),
                                              void *user_data);
 
@@ -276,7 +275,9 @@ BMITER_CB_DEF(loop_of_face);
 
 #undef BMITER_CB_DEF
 
-#include "intern/bmesh_iterators_inline.hh"
+}  // namespace blender
+
+#include "intern/bmesh_iterators_inline.hh" /* IWYU pragma: export */
 
 #define BM_ITER_CHECK_TYPE_DATA(data) \
   CHECK_TYPE_ANY(data, void *, BMFace *, BMEdge *, BMVert *, BMLoop *, BMElem *)

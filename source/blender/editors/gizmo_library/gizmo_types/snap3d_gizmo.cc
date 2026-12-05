@@ -12,12 +12,10 @@
  * \brief Snap gizmo which exposes the location, normal and index in the props.
  */
 
-#include "MEM_guardedalloc.h"
-
-#include "BLI_math_color.h"
-#include "BLI_math_vector.h"
+#include "BLI_math_vector_c.hh"
 
 #include "BKE_context.hh"
+#include "BKE_screen.hh"
 
 #include "ED_gizmo_library.hh"
 #include "ED_screen.hh"
@@ -25,12 +23,14 @@
 
 #include "RNA_access.hh"
 #include "RNA_define.hh"
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
 #include "WM_api.hh"
 
 /* own includes */
 #include "../gizmo_library_intern.hh"
+
+namespace blender {
 
 struct SnapGizmo3D {
   wmGizmo gizmo;
@@ -42,14 +42,15 @@ struct SnapGizmo3D {
 /** \name ED_gizmo_library specific API
  * \{ */
 
-SnapObjectContext *ED_gizmotypes_snap_3d_context_ensure(Scene *scene, wmGizmo * /*gz*/)
+ed::transform::SnapObjectContext *ED_gizmotypes_snap_3d_context_ensure(Scene *scene,
+                                                                       wmGizmo * /*gz*/)
 {
   return ED_view3d_cursor_snap_context_ensure(scene);
 }
 
 void ED_gizmotypes_snap_3d_flag_set(wmGizmo *gz, int flag)
 {
-  V3DSnapCursorState *snap_state = ((SnapGizmo3D *)gz)->snap_state;
+  V3DSnapCursorState *snap_state = (reinterpret_cast<SnapGizmo3D *>(gz))->snap_state;
   snap_state->flag |= eV3DSnapCursor(flag);
 }
 
@@ -68,15 +69,15 @@ void ED_gizmotypes_snap_3d_data_get(const bContext *C,
 {
   if (C) {
     /* Snap values are updated too late at the cursor. Be sure to update ahead of time. */
-    wmWindowManager *wm = CTX_wm_manager(C);
-    const wmEvent *event = wm->winactive ? wm->winactive->eventstate : nullptr;
+    const wmEvent *event = CTX_wm_window(C)->runtime->eventstate;
     if (event) {
       ARegion *region = CTX_wm_region(C);
-      int x = event->xy[0] - region->winrct.xmin;
-      int y = event->xy[1] - region->winrct.ymin;
-
-      SnapGizmo3D *snap_gizmo = (SnapGizmo3D *)gz;
-      ED_view3d_cursor_snap_data_update(snap_gizmo->snap_state, C, x, y);
+      const int2 mval = {
+          event->xy[0] - region->winrct.xmin,
+          event->xy[1] - region->winrct.ymin,
+      };
+      SnapGizmo3D *snap_gizmo = reinterpret_cast<SnapGizmo3D *>(gz);
+      ED_view3d_cursor_snap_data_update(snap_gizmo->snap_state, C, region, mval);
     }
   }
 
@@ -104,8 +105,8 @@ void ED_gizmotypes_snap_3d_data_get(const bContext *C,
 
 static SnapGizmo3D *gizmo_snap_rna_find_operator(PointerRNA *ptr)
 {
-  return (SnapGizmo3D *)gizmo_find_from_properties(
-      static_cast<const IDProperty *>(ptr->data), SPACE_VIEW3D, RGN_TYPE_WINDOW);
+  return reinterpret_cast<SnapGizmo3D *>(gizmo_find_from_properties(
+      static_cast<const IDProperty *>(ptr->data), SPACE_VIEW3D, RGN_TYPE_WINDOW));
 }
 
 static V3DSnapCursorState *gizmo_snap_state_from_rna_get(PointerRNA *ptr)
@@ -166,18 +167,18 @@ static void gizmo_snap_rna_snap_elem_index_get_fn(PointerRNA * /*ptr*/,
   copy_v3_v3_int(values, snap_data->elem_index);
 }
 
-static int gizmo_snap_rna_snap_srouce_type_get_fn(PointerRNA * /*ptr*/, PropertyRNA * /*prop*/)
+static int gizmo_snap_rna_snap_source_type_get_fn(PointerRNA * /*ptr*/, PropertyRNA * /*prop*/)
 {
   V3DSnapCursorData *snap_data = ED_view3d_cursor_snap_data_get();
   return int(snap_data->type_source);
 }
 
-static void gizmo_snap_rna_snap_srouce_type_set_fn(PointerRNA * /*ptr*/,
+static void gizmo_snap_rna_snap_source_type_set_fn(PointerRNA * /*ptr*/,
                                                    PropertyRNA * /*prop*/,
                                                    const int value)
 {
   V3DSnapCursorData *snap_data = ED_view3d_cursor_snap_data_get();
-  snap_data->type_source = (eSnapMode)value;
+  snap_data->type_source = eSnapMode(value);
 }
 
 /** \} */
@@ -198,7 +199,7 @@ static void snap_cursor_free(SnapGizmo3D *snap_gizmo)
 /* XXX: Delayed snap cursor removal. */
 static bool snap_cursor_poll(ARegion *region, void *data)
 {
-  SnapGizmo3D *snap_gizmo = (SnapGizmo3D *)data;
+  SnapGizmo3D *snap_gizmo = static_cast<SnapGizmo3D *>(data);
   if (!(snap_gizmo->gizmo.state & WM_GIZMO_STATE_HIGHLIGHT) &&
       !(snap_gizmo->gizmo.flag & WM_GIZMO_DRAW_VALUE))
   {
@@ -210,7 +211,9 @@ static bool snap_cursor_poll(ARegion *region, void *data)
     return false;
   }
 
-  if (!WM_gizmomap_group_find_ptr(region->gizmo_map, snap_gizmo->gizmo.parent_gzgroup->type)) {
+  if (!WM_gizmomap_group_find_ptr(region->runtime->gizmo_map,
+                                  snap_gizmo->gizmo.parent_gzgroup->type))
+  {
     /* Wrong viewport. */
     snap_cursor_free(snap_gizmo);
     return false;
@@ -228,7 +231,7 @@ static void snap_gizmo_setup(wmGizmo *gz)
 {
   gz->flag |= WM_GIZMO_NO_TOOLTIP;
 
-  SnapGizmo3D *snap_gizmo = (SnapGizmo3D *)gz;
+  SnapGizmo3D *snap_gizmo = reinterpret_cast<SnapGizmo3D *>(gz);
   snap_gizmo->snap_state = ED_view3d_cursor_snap_state_create();
   snap_gizmo->snap_state->draw_point = true;
   snap_gizmo->snap_state->draw_plane = false;
@@ -240,7 +243,7 @@ static void snap_gizmo_setup(wmGizmo *gz)
 
 static void snap_gizmo_draw(const bContext * /*C*/, wmGizmo *gz)
 {
-  SnapGizmo3D *snap_gizmo = (SnapGizmo3D *)gz;
+  SnapGizmo3D *snap_gizmo = reinterpret_cast<SnapGizmo3D *>(gz);
   if (snap_gizmo->snap_state == nullptr) {
     snap_gizmo->snap_state = ED_view3d_cursor_snap_state_create();
     *snap_gizmo->snap_state = snap_gizmo->snap_state_stored;
@@ -253,24 +256,24 @@ static void snap_gizmo_draw(const bContext * /*C*/, wmGizmo *gz)
 
 static int snap_gizmo_test_select(bContext *C, wmGizmo *gz, const int mval[2])
 {
-  SnapGizmo3D *snap_gizmo = (SnapGizmo3D *)gz;
+  SnapGizmo3D *snap_gizmo = reinterpret_cast<SnapGizmo3D *>(gz);
+  const ARegion *region = CTX_wm_region(C);
 
   /* Snap values are updated too late at the cursor. Be sure to update ahead of time. */
-  int x, y;
+  int2 mval_copy;
   {
-    wmWindowManager *wm = CTX_wm_manager(C);
-    const wmEvent *event = wm->winactive ? wm->winactive->eventstate : nullptr;
+    const wmEvent *event = CTX_wm_window(C)->runtime->eventstate;
     if (event) {
-      ARegion *region = CTX_wm_region(C);
-      x = event->xy[0] - region->winrct.xmin;
-      y = event->xy[1] - region->winrct.ymin;
+      mval_copy = {
+          event->xy[0] - region->winrct.xmin,
+          event->xy[1] - region->winrct.ymin,
+      };
     }
     else {
-      x = mval[0];
-      y = mval[1];
+      mval_copy = mval;
     }
   }
-  ED_view3d_cursor_snap_data_update(snap_gizmo->snap_state, C, x, y);
+  ED_view3d_cursor_snap_data_update(snap_gizmo->snap_state, C, region, mval_copy);
   V3DSnapCursorData *snap_data = ED_view3d_cursor_snap_data_get();
 
   if (snap_data->type_target != SCE_SNAP_TO_NONE) {
@@ -279,22 +282,24 @@ static int snap_gizmo_test_select(bContext *C, wmGizmo *gz, const int mval[2])
   return -1;
 }
 
-static int snap_gizmo_modal(bContext * /*C*/,
-                            wmGizmo * /*gz*/,
-                            const wmEvent * /*event*/,
-                            eWM_GizmoFlagTweak /*tweak_flag*/)
+static wmOperatorStatus snap_gizmo_modal(bContext * /*C*/,
+                                         wmGizmo * /*gz*/,
+                                         const wmEvent * /*event*/,
+                                         eWM_GizmoFlagTweak /*tweak_flag*/)
 {
   return OPERATOR_RUNNING_MODAL;
 }
 
-static int snap_gizmo_invoke(bContext * /*C*/, wmGizmo * /*gz*/, const wmEvent * /*event*/)
+static wmOperatorStatus snap_gizmo_invoke(bContext * /*C*/,
+                                          wmGizmo * /*gz*/,
+                                          const wmEvent * /*event*/)
 {
   return OPERATOR_RUNNING_MODAL;
 }
 
 static void snap_gizmo_free(wmGizmo *gz)
 {
-  snap_cursor_free((SnapGizmo3D *)gz);
+  snap_cursor_free(reinterpret_cast<SnapGizmo3D *>(gz));
 }
 
 static void GIZMO_GT_snap_3d(wmGizmoType *gzt)
@@ -302,7 +307,7 @@ static void GIZMO_GT_snap_3d(wmGizmoType *gzt)
   /* identifiers */
   gzt->idname = "GIZMO_GT_snap_3d";
 
-  /* api callbacks */
+  /* API callbacks. */
   gzt->setup = snap_gizmo_setup;
   gzt->draw = snap_gizmo_draw;
   gzt->test_select = snap_gizmo_test_select;
@@ -316,7 +321,7 @@ static void GIZMO_GT_snap_3d(wmGizmoType *gzt)
   {
     /* Get Snap Element Items enum. */
     bool free;
-    PointerRNA toolsettings_ptr = RNA_pointer_create(nullptr, &RNA_ToolSettings, nullptr);
+    PointerRNA toolsettings_ptr = RNA_pointer_create_discrete(nullptr, RNA_ToolSettings, nullptr);
     PropertyRNA *prop = RNA_struct_find_property(&toolsettings_ptr, "snap_elements");
     RNA_property_enum_items(
         nullptr, &toolsettings_ptr, prop, &rna_enum_snap_element_items, nullptr, &free);
@@ -336,8 +341,12 @@ static void GIZMO_GT_snap_3d(wmGizmoType *gzt)
                              "Point that defines the location of the perpendicular snap",
                              FLT_MIN,
                              FLT_MAX);
-  RNA_def_property_float_array_funcs_runtime(
-      prop, gizmo_snap_rna_prevpoint_get_fn, gizmo_snap_rna_prevpoint_set_fn, nullptr);
+  RNA_def_property_float_array_funcs_runtime(prop,
+                                             gizmo_snap_rna_prevpoint_get_fn,
+                                             gizmo_snap_rna_prevpoint_set_fn,
+                                             nullptr,
+                                             nullptr,
+                                             nullptr);
 
   /* Returns. */
   prop = RNA_def_float_translation(gzt->srna,
@@ -350,8 +359,12 @@ static void GIZMO_GT_snap_3d(wmGizmoType *gzt)
                                    "Snap Point Location",
                                    FLT_MIN,
                                    FLT_MAX);
-  RNA_def_property_float_array_funcs_runtime(
-      prop, gizmo_snap_rna_location_get_fn, gizmo_snap_rna_location_set_fn, nullptr);
+  RNA_def_property_float_array_funcs_runtime(prop,
+                                             gizmo_snap_rna_location_get_fn,
+                                             gizmo_snap_rna_location_set_fn,
+                                             nullptr,
+                                             nullptr,
+                                             nullptr);
 
   prop = RNA_def_float_vector_xyz(gzt->srna,
                                   "normal",
@@ -363,7 +376,8 @@ static void GIZMO_GT_snap_3d(wmGizmoType *gzt)
                                   "Snap Point Normal",
                                   FLT_MIN,
                                   FLT_MAX);
-  RNA_def_property_float_array_funcs_runtime(prop, gizmo_snap_rna_normal_get_fn, nullptr, nullptr);
+  RNA_def_property_float_array_funcs_runtime(
+      prop, gizmo_snap_rna_normal_get_fn, nullptr, nullptr, nullptr, nullptr);
 
   prop = RNA_def_int_vector(gzt->srna,
                             "snap_elem_index",
@@ -376,7 +390,7 @@ static void GIZMO_GT_snap_3d(wmGizmoType *gzt)
                             INT_MIN,
                             INT_MAX);
   RNA_def_property_int_array_funcs_runtime(
-      prop, gizmo_snap_rna_snap_elem_index_get_fn, nullptr, nullptr);
+      prop, gizmo_snap_rna_snap_elem_index_get_fn, nullptr, nullptr, nullptr, nullptr);
 
   prop = RNA_def_enum(gzt->srna,
                       "snap_source_type",
@@ -385,8 +399,10 @@ static void GIZMO_GT_snap_3d(wmGizmoType *gzt)
                       "Snap Source Type",
                       "Snap Source type (influences drawing)");
   RNA_def_property_enum_funcs_runtime(prop,
-                                      gizmo_snap_rna_snap_srouce_type_get_fn,
-                                      gizmo_snap_rna_snap_srouce_type_set_fn,
+                                      gizmo_snap_rna_snap_source_type_get_fn,
+                                      gizmo_snap_rna_snap_source_type_set_fn,
+                                      nullptr,
+                                      nullptr,
                                       nullptr);
 }
 
@@ -396,3 +412,5 @@ void ED_gizmotypes_snap_3d()
 }
 
 /** \} */
+
+}  // namespace blender

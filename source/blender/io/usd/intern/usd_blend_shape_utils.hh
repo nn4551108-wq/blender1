@@ -5,18 +5,18 @@
 
 #include <pxr/usd/usd/prim.h>
 
+namespace blender {
+
 struct Key;
 struct Mesh;
 struct Object;
 
-namespace blender::io::usd {
+namespace io::usd {
 
 /* Name of the temporary USD primvar for storing blend shape
  * weight time samples on the mesh before they are copied
  * to the bound skeleton. */
 extern pxr::TfToken TempBlendShapeWeightsPrimvarName;
-
-struct ImportSettings;
 
 /**
  * Return the shape key on the given mesh object.
@@ -25,7 +25,7 @@ struct ImportSettings;
  * \return The shape key on the given object's mesh data, or
  *         null if the object isn't a mesh.
  */
-const Key *get_mesh_shape_key(const Object *obj);
+const Key *get_mesh_shape_key(const Object &obj);
 
 /**
  * Query whether the given object is a mesh with relative
@@ -34,7 +34,7 @@ const Key *get_mesh_shape_key(const Object *obj);
  * \param obj: The mesh object
  * \return True if the object is a mesh with shape keys, false otherwise
  */
-bool is_mesh_with_shape_keys(const Object *obj);
+bool is_mesh_with_shape_keys(const Object &obj);
 
 /**
  * Convert shape keys on the given object to USD blend shapes. The blend-shapes
@@ -44,10 +44,12 @@ bool is_mesh_with_shape_keys(const Object *obj);
  * \param stage: The stage
  * \param obj: The mesh object whose shape keys will be converted to blend shapes
  * \param mesh_prim: The USD mesh that will be assigned the blend shape targets
+ * \param allow_unicode: Whether to allow unicode encoded characters in the blend shape name
  */
 void create_blend_shapes(pxr::UsdStageRefPtr stage,
-                         const Object *obj,
-                         const pxr::UsdPrim &mesh_prim);
+                         const Object &obj,
+                         const pxr::UsdPrim &mesh_prim,
+                         bool allow_unicode);
 
 /**
  * Return the current weight values of the given key.
@@ -55,7 +57,7 @@ void create_blend_shapes(pxr::UsdStageRefPtr stage,
  * \param key: The key whose values will be queried
  * \return The array of key values.
  */
-pxr::VtFloatArray get_blendshape_weights(const Key *key);
+pxr::VtFloatArray get_blendshape_weights(const Key &key);
 
 /**
  * USD implementations expect that a mesh with blend shape targets
@@ -75,31 +77,6 @@ pxr::VtFloatArray get_blendshape_weights(const Key *key);
 void ensure_blend_shape_skeleton(pxr::UsdStageRefPtr stage, pxr::UsdPrim &mesh_prim);
 
 /**
- * Query whether the object is a mesh with animated shape keys.
- *
- * \param obj: The mesh object
- * \return True if the object has animated keys, false otherwise.
- */
-bool has_animated_mesh_shape_key(const Object *obj);
-
-/**
- * Return the block names of the given shape key.
- *
- * \param key: The key to query
- * \return The list of key block names.
- */
-pxr::VtTokenArray get_blend_shape_names(const Key *key);
-
-/**
- * Return the list of blend shape names given by the mesh
- * prim's 'blendShapes' attribute value.
- *
- * \param mesh_prim: The prim to query
- * \return The list of blend shape names.
- */
-pxr::VtTokenArray get_blend_shapes_attr_value(const pxr::UsdPrim &mesh_prim);
-
-/**
  * When multiple meshes with blend shape animations are bound to one skeleton, USD implementations
  * typically expect these animations to be combined in a single animation on the skeleton.  This
  * function creates an animation prim as a child of the skeleton and merges the blend shape time
@@ -109,7 +86,7 @@ pxr::VtTokenArray get_blend_shapes_attr_value(const pxr::UsdPrim &mesh_prim);
  *
  * \param stage: The stage
  * \param skel_path: Path to the skeleton
- * \param mesh_paths: Paths to one or more mesh prims bound to the skeleton
+ * \param mesh_paths: Paths to one or more mesh primitives bound to the skeleton
  */
 void remap_blend_shape_anim(pxr::UsdStageRefPtr stage,
                             const pxr::SdfPath &skel_path,
@@ -123,6 +100,7 @@ void remap_blend_shape_anim(pxr::UsdStageRefPtr stage,
  * \return A new mesh corresponding to the shape key basis shape, or null if the object
  *         isn't a mesh or has no shape keys.
  */
-Mesh *get_shape_key_basis_mesh(Object *obj);
+Mesh *get_shape_key_basis_mesh(const Object &obj);
 
-}  // namespace blender::io::usd
+}  // namespace io::usd
+}  // namespace blender

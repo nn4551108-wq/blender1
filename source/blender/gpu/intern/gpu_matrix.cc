@@ -14,15 +14,17 @@
 #include "GPU_matrix.hh"
 #undef USE_GPU_PY_MATRIX_API
 
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
 
 #include "MEM_guardedalloc.h"
 
+namespace blender {
+
 using namespace blender::gpu;
 
-#define MATRIX_STACK_DEPTH 32
+constexpr static int MATRIX_STACK_DEPTH = 32;
 
 using Mat4 = float[4][4];
 using Mat3 = float[3][3];
@@ -57,12 +59,10 @@ GPUMatrixState *GPU_matrix_state_create()
 #define MATRIX_4X4_IDENTITY \
   { \
     {1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, \
-    { \
-      0.0f, 0.0f, 0.0f, 1.0f \
-    } \
+        {0.0f, 0.0f, 0.0f, 1.0f} \
   }
 
-  GPUMatrixState *state = (GPUMatrixState *)MEM_mallocN(sizeof(*state), __func__);
+  GPUMatrixState *state = MEM_new_uninitialized<GPUMatrixState>(__func__);
   const MatrixStack identity_stack = {{MATRIX_4X4_IDENTITY}, 0};
 
   state->model_view_stack = state->projection_stack = identity_stack;
@@ -75,7 +75,7 @@ GPUMatrixState *GPU_matrix_state_create()
 
 void GPU_matrix_state_discard(GPUMatrixState *state)
 {
-  MEM_freeN(state);
+  MEM_delete(state);
 }
 
 static void gpu_matrix_state_active_set_dirty(bool value)
@@ -97,11 +97,11 @@ void GPU_matrix_reset()
 #ifdef WITH_GPU_SAFETY
 
 /* Check if matrix is numerically good */
-static void checkmat(cosnt float *m)
+static void checkmat(const float *m)
 {
   const int n = 16;
   for (int i = 0; i < n; i++) {
-#  if _MSC_VER
+#  ifdef _MSC_VER
     BLI_assert(_finite(m[i]));
 #  else
     BLI_assert(!isinf(m[i]));
@@ -148,21 +148,21 @@ void GPU_matrix_pop_projection()
 void GPU_matrix_set(const float m[4][4])
 {
   copy_m4_m4(ModelView, m);
-  CHECKMAT(ModelView3D);
+  CHECKMAT(ModelView);
   gpu_matrix_state_active_set_dirty(true);
 }
 
 void GPU_matrix_identity_projection_set()
 {
   unit_m4(Projection);
-  CHECKMAT(Projection3D);
+  CHECKMAT(Projection);
   gpu_matrix_state_active_set_dirty(true);
 }
 
 void GPU_matrix_projection_set(const float m[4][4])
 {
   copy_m4_m4(Projection, m);
-  CHECKMAT(Projection3D);
+  CHECKMAT(Projection);
   gpu_matrix_state_active_set_dirty(true);
 }
 
@@ -414,9 +414,8 @@ void GPU_matrix_ortho_set_z(float near, float far)
 
 void GPU_matrix_ortho_2d_set(float left, float right, float bottom, float top)
 {
-  Mat4 m;
-  mat4_ortho_set(m, left, right, bottom, top, -1.0f, 1.0f);
-  CHECKMAT(Projection2D);
+  mat4_ortho_set(Projection, left, right, bottom, top, -1.0f, 1.0f);
+  CHECKMAT(Projection);
   gpu_matrix_state_active_set_dirty(true);
 }
 
@@ -463,7 +462,7 @@ void GPU_matrix_project_3fv(const float world[3],
                             const float model[4][4],
                             const float proj[4][4],
                             const int view[4],
-                            float win[3])
+                            float r_win[3])
 {
   float v[4];
 
@@ -474,16 +473,16 @@ void GPU_matrix_project_3fv(const float world[3],
     mul_v3_fl(v, 1.0f / v[3]);
   }
 
-  win[0] = view[0] + (view[2] * (v[0] + 1)) * 0.5f;
-  win[1] = view[1] + (view[3] * (v[1] + 1)) * 0.5f;
-  win[2] = (v[2] + 1) * 0.5f;
+  r_win[0] = view[0] + (view[2] * (v[0] + 1)) * 0.5f;
+  r_win[1] = view[1] + (view[3] * (v[1] + 1)) * 0.5f;
+  r_win[2] = (v[2] + 1) * 0.5f;
 }
 
 void GPU_matrix_project_2fv(const float world[3],
                             const float model[4][4],
                             const float proj[4][4],
                             const int view[4],
-                            float win[2])
+                            float r_win[2])
 {
   float v[4];
 
@@ -494,8 +493,8 @@ void GPU_matrix_project_2fv(const float world[3],
     mul_v2_fl(v, 1.0f / v[3]);
   }
 
-  win[0] = view[0] + (view[2] * (v[0] + 1)) * 0.5f;
-  win[1] = view[1] + (view[3] * (v[1] + 1)) * 0.5f;
+  r_win[0] = view[0] + (view[2] * (v[0] + 1)) * 0.5f;
+  r_win[1] = view[1] + (view[3] * (v[1] + 1)) * 0.5f;
 }
 
 bool GPU_matrix_unproject_3fv(const float win[3],
@@ -588,7 +587,7 @@ const float (*GPU_matrix_normal_get(float m[3][3]))[3]
     m = temp3;
   }
 
-  copy_m3_m4(m, (const float(*)[4])GPU_matrix_model_view_get(nullptr));
+  copy_m3_m4(m, GPU_matrix_model_view_get(nullptr));
 
   invert_m3(m);
   transpose_m3(m);
@@ -609,7 +608,7 @@ const float (*GPU_matrix_normal_inverse_get(float m[3][3]))[3]
   return m;
 }
 
-void GPU_matrix_bind(GPUShader *shader)
+void GPU_matrix_bind(gpu::Shader *shader)
 {
   /* set uniform values to matrix stack values
    * call this before a draw call if desired matrices are dirty
@@ -625,30 +624,35 @@ void GPU_matrix_bind(GPUShader *shader)
 
   if (MV != -1) {
     GPU_shader_uniform_float_ex(
-        shader, MV, 16, 1, (const float *)GPU_matrix_model_view_get(nullptr));
+        shader, MV, 16, 1, reinterpret_cast<const float *>(GPU_matrix_model_view_get(nullptr)));
   }
   if (P != -1) {
     GPU_shader_uniform_float_ex(
-        shader, P, 16, 1, (const float *)GPU_matrix_projection_get(nullptr));
+        shader, P, 16, 1, reinterpret_cast<const float *>(GPU_matrix_projection_get(nullptr)));
   }
   if (MVP != -1) {
     GPU_shader_uniform_float_ex(
-        shader, MVP, 16, 1, (const float *)GPU_matrix_model_view_projection_get(nullptr));
+        shader,
+        MVP,
+        16,
+        1,
+        reinterpret_cast<const float *>(GPU_matrix_model_view_projection_get(nullptr)));
   }
   if (N != -1) {
-    GPU_shader_uniform_float_ex(shader, N, 9, 1, (const float *)GPU_matrix_normal_get(nullptr));
+    GPU_shader_uniform_float_ex(
+        shader, N, 9, 1, reinterpret_cast<const float *>(GPU_matrix_normal_get(nullptr)));
   }
   if (MV_inv != -1) {
     Mat4 m;
     GPU_matrix_model_view_get(m);
     invert_m4(m);
-    GPU_shader_uniform_float_ex(shader, MV_inv, 16, 1, (const float *)m);
+    GPU_shader_uniform_float_ex(shader, MV_inv, 16, 1, reinterpret_cast<const float *>(m));
   }
   if (P_inv != -1) {
     Mat4 m;
     GPU_matrix_projection_get(m);
     invert_m4(m);
-    GPU_shader_uniform_float_ex(shader, P_inv, 16, 1, (const float *)m);
+    GPU_shader_uniform_float_ex(shader, P_inv, 16, 1, reinterpret_cast<const float *>(m));
   }
 
   gpu_matrix_state_active_set_dirty(false);
@@ -744,3 +748,5 @@ void GPU_polygon_offset(float viewdist, float dist)
 }
 
 /** \} */
+
+}  // namespace blender

@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 __all__ = (
+    "connect_sockets",
+    "find_base_socket_type",
     "find_node_input",
 )
 
@@ -12,39 +14,26 @@ def find_base_socket_type(socket):
     Find the base class of the socket.
 
     Sockets can have a subtype such as NodeSocketFloatFactor,
-    but only the base type is allowed, e. g. NodeSocketFloat
+    but only the base type is allowed, e.g. NodeSocketFloat
+
+    :param socket: The socket to find the base type for.
+    :type socket: :class:`bpy.types.NodeSocket`
+    :return: The base socket type identifier.
+    :rtype: str
     """
     if socket.type == 'CUSTOM':
         # Custom socket types are used directly
         return socket.bl_idname
     if socket.type == 'VALUE':
         return 'NodeSocketFloat'
-    if socket.type == 'INT':
-        return 'NodeSocketInt'
     if socket.type == 'BOOLEAN':
-        return 'NodeSocketBoolean'
-    if socket.type == 'VECTOR':
-        return 'NodeSocketVector'
-    if socket.type == 'ROTATION':
-        return 'NodeSocketRotation'
-    if socket.type == 'STRING':
-        return 'NodeSocketString'
+        return 'NodeSocketBool'
     if socket.type == 'RGBA':
         return 'NodeSocketColor'
-    if socket.type == 'SHADER':
-        return 'NodeSocketShader'
-    if socket.type == 'OBJECT':
-        return 'NodeSocketObject'
-    if socket.type == 'IMAGE':
-        return 'NodeSocketImage'
-    if socket.type == 'GEOMETRY':
-        return 'NodeSocketGeometry'
-    if socket.type == 'COLLECTION':
-        return 'NodeSocketCollection'
-    if socket.type == 'TEXTURE':
-        return 'NodeSocketTexture'
-    if socket.type == 'MATERIAL':
-        return 'NodeSocketMaterial'
+    if socket.type == 'INT_VECTOR':
+        return "NodeSocketIntVector3D"
+    else:
+        return "NodeSocket" + socket.type.title()
 
 
 def connect_sockets(input, output):
@@ -56,6 +45,13 @@ def connect_sockets(input, output):
     Group Input and Group Output nodes).
 
     It replaces node_tree.links.new(input, output)
+
+    :param input: The input socket.
+    :type input: :class:`bpy.types.NodeSocket`
+    :param output: The output socket.
+    :type output: :class:`bpy.types.NodeSocket`
+    :return: The created link, or ``None`` when the sockets cannot be connected.
+    :rtype: :class:`bpy.types.NodeLink` | None
     """
     import bpy
 
@@ -74,25 +70,22 @@ def connect_sockets(input, output):
         print("Cannot connect two virtual sockets together")
         return
 
-    if output_node.type == 'GROUP_OUTPUT' and type(input) == bpy.types.NodeSocketVirtual:
-        output_type = find_base_socket_type(output)
-        socket_interface = output_node.id_data.interface.new_socket(
-            name=output.name, socket_type=output_type, in_out='OUTPUT'
-        )
-        input = output_node.inputs[-2]
-
-    if input_node.type == 'GROUP_INPUT' and type(output) == bpy.types.NodeSocketVirtual:
-        input_type = find_base_socket_type(input)
-        socket_interface = input_node.id_data.interface.new_socket(
-            name=input.name, socket_type=input_type, in_out='INPUT'
-        )
-        output = input_node.outputs[-2]
-
-    return input_node.id_data.links.new(input, output)
+    return input_node.id_data.links.new(input, output, handle_dynamic_sockets=True)
 
 
-# XXX Names are not unique. Returns the first match.
 def find_node_input(node, name):
+    """
+    Find a node input socket by name.
+
+    Note that names are not unique, returns the first match.
+
+    :param node: The node to search.
+    :type node: :class:`bpy.types.Node`
+    :param name: The name of the input socket.
+    :type name: str
+    :return: The input socket or None if not found.
+    :rtype: :class:`bpy.types.NodeSocket` | None
+    """
     for input in node.inputs:
         if input.name == name:
             return input

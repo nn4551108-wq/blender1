@@ -2,7 +2,13 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup nodes
+ */
+
 #pragma once
+
+namespace blender {
 
 void register_node_tree_type_sh();
 
@@ -20,7 +26,10 @@ void register_node_type_sh_bsdf_glass();
 void register_node_type_sh_bsdf_glossy();
 void register_node_type_sh_bsdf_hair_principled();
 void register_node_type_sh_bsdf_hair();
+void register_node_type_sh_bsdf_metallic();
+void register_node_type_sh_bsdf_open_pbr();
 void register_node_type_sh_bsdf_principled();
+void register_node_type_sh_bsdf_ray_portal();
 void register_node_type_sh_bsdf_refraction();
 void register_node_type_sh_bsdf_toon();
 void register_node_type_sh_bsdf_translucent();
@@ -30,8 +39,6 @@ void register_node_type_sh_bump();
 void register_node_type_sh_camera();
 void register_node_type_sh_clamp();
 void register_node_type_sh_combcolor();
-void register_node_type_sh_combhsv();
-void register_node_type_sh_combrgb();
 void register_node_type_sh_combxyz();
 void register_node_type_sh_curve_float();
 void register_node_type_sh_curve_rgb();
@@ -49,7 +56,12 @@ void register_node_type_sh_holdout();
 void register_node_type_sh_hue_sat();
 void register_node_type_sh_invert();
 void register_node_type_sh_layer_weight();
+void register_node_type_sh_light_accumulation();
+void register_node_type_sh_light_evaluation();
 void register_node_type_sh_light_falloff();
+void register_node_type_sh_light_info();
+void register_node_type_sh_light_iter_internal_input();
+void register_node_type_sh_light_iter_internal_output();
 void register_node_type_sh_light_path();
 void register_node_type_sh_map_range();
 void register_node_type_sh_mapping();
@@ -68,14 +80,15 @@ void register_node_type_sh_output_material();
 void register_node_type_sh_output_world();
 void register_node_type_sh_particle_info();
 void register_node_type_sh_point_info();
+void register_node_type_sh_radial_tiling();
+void register_node_type_sh_raycast();
 void register_node_type_sh_rgb();
 void register_node_type_sh_rgbtobw();
 void register_node_type_sh_script();
 void register_node_type_sh_sepcolor();
-void register_node_type_sh_sephsv();
-void register_node_type_sh_seprgb();
 void register_node_type_sh_sepxyz();
 void register_node_type_sh_shadertorgb();
+void register_node_type_sh_shadow_raycast();
 void register_node_type_sh_squeeze();
 void register_node_type_sh_subsurface_scattering();
 void register_node_type_sh_tangent();
@@ -83,12 +96,12 @@ void register_node_type_sh_tex_brick();
 void register_node_type_sh_tex_checker();
 void register_node_type_sh_tex_coord();
 void register_node_type_sh_tex_environment();
+void register_node_type_sh_tex_gabor();
 void register_node_type_sh_tex_gradient();
 void register_node_type_sh_tex_ies();
 void register_node_type_sh_tex_image();
 void register_node_type_sh_tex_magic();
 void register_node_type_sh_tex_noise();
-void register_node_type_sh_tex_pointdensity();
 void register_node_type_sh_tex_sky();
 void register_node_type_sh_tex_voronoi();
 void register_node_type_sh_tex_wave();
@@ -106,5 +119,8 @@ void register_node_type_sh_volume_absorption();
 void register_node_type_sh_volume_info();
 void register_node_type_sh_volume_principled();
 void register_node_type_sh_volume_scatter();
+void register_node_type_sh_volume_coefficients();
 void register_node_type_sh_wavelength();
 void register_node_type_sh_wireframe();
+
+}  // namespace blender

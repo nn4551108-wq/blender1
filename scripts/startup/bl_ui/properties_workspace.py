@@ -36,6 +36,8 @@ class WORKSPACE_PT_main(WorkSpaceButtonsPanel, Panel):
 
         layout.prop(workspace, "use_pin_scene")
         layout.prop(workspace, "object_mode", text="Mode")
+        layout.prop(workspace, "sequencer_scene")
+        layout.prop(workspace, "use_scene_time_sync")
 
 
 class WORKSPACE_PT_addons(WorkSpaceButtonsPanel, Panel):
@@ -55,7 +57,11 @@ class WORKSPACE_PT_addons(WorkSpaceButtonsPanel, Panel):
         prefs = context.preferences
 
         import addon_utils
-        WORKSPACE_PT_addons.addon_map = {mod.__name__: mod for mod in addon_utils.modules()}
+        WORKSPACE_PT_addons.addon_map = {
+            module_name: mod for mod in addon_utils.modules()
+            # These are excluded from filtering and should be ignored.
+            if (module_name := mod.__name__) not in addon_utils._addons_hidden_core
+        }
         WORKSPACE_PT_addons.owner_ids = {owner_id.name for owner_id in workspace.owner_ids}
         known_addons = set()
         for addon in prefs.addons:
@@ -73,7 +79,7 @@ class WORKSPACE_PT_addons(WorkSpaceButtonsPanel, Panel):
         )
         # Detect unused
         if unknown_addons:
-            layout.label(text="Unknown add-ons", icon='ERROR')
+            layout.label(text="Unknown add-ons", icon='STATUS_WARNING')
             col = layout.box().column(align=True)
             for addon_module_name in sorted(unknown_addons):
                 row = col.row()
@@ -96,7 +102,7 @@ class WORKSPACE_UL_addons_items(UIList):
         if not module:
             return addon.module
         bl_info = addon_utils.module_bl_info(module)
-        return "%s: %s" % (iface_(bl_info["category"]), iface_(bl_info["name"]))
+        return "{:s}: {:s}".format(iface_(bl_info["category"]), iface_(bl_info["name"]))
 
     @staticmethod
     def _filter_addons_by_category_name(pattern, bitflag, addons, reverse=False):
@@ -138,7 +144,8 @@ class WORKSPACE_UL_addons_items(UIList):
         # Filtering by category and name
         if self.filter_name:
             flags = self._filter_addons_by_category_name(
-                self.filter_name, self.bitflag_filter_item, addons, reverse=self.use_filter_invert)
+                self.filter_name, self.bitflag_filter_item, addons, reverse=self.use_filter_invert,
+            )
         if not flags:
             flags = [self.bitflag_filter_item] * len(addons)
         # Filer addons without registered modules
@@ -149,7 +156,7 @@ class WORKSPACE_UL_addons_items(UIList):
             indices = self._sort_addons_by_category_name(addons)
         return flags, indices
 
-    def draw_item(self, context, layout, _data, addon, icon, _active_data, _active_propname, _index):
+    def draw_item(self, context, layout, _data, addon, _icon, _active_data, _active_propname, _index):
         row = layout.row()
         row.active = context.workspace.use_filter_by_owner
         row.emboss = 'NONE'
@@ -181,7 +188,9 @@ classes = (
 
 
 bpy.types.WorkSpace.active_addon = bpy.props.IntProperty(
-    name="Active Add-on", description="Active Add-on in the Workspace Add-ons filter")
+    name="Active Add-on",
+    description="Active Add-on in the Workspace Add-ons filter",
+)
 
 
 if __name__ == "__main__":  # only for live edit.

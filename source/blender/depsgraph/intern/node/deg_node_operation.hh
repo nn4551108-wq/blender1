@@ -8,19 +8,24 @@
 
 #pragma once
 
+#include <functional>
+#include <string>
+
 #include "intern/node/deg_node.hh"
 
 #include "intern/depsgraph_type.hh"
 
+namespace blender {
+
 struct Depsgraph;
 
-namespace blender::deg {
+namespace deg {
 
 struct ComponentNode;
 
 /* Evaluation Operation for atomic operation */
 /* XXX: move this to another header that can be exposed? */
-using DepsEvalOperationCb = function<void(::Depsgraph *)>;
+using DepsEvalOperationCb = std::function<void(blender::Depsgraph *)>;
 
 /* Identifiers for common operations (as an enum). */
 enum class OperationCode {
@@ -46,9 +51,12 @@ enum class OperationCode {
   ANIMATION_EXIT,
   /* Driver */
   DRIVER,
+  /* Writes to RNA properties to ensure implicitly-shared data is un-shared. */
+  DRIVER_UNSHARE,
 
   /* Scene related. ------------------------------------------------------- */
   SCENE_EVAL,
+  AUDIO_CACHE_INVALIDATE,
   AUDIO_ENTRY,
   AUDIO_VOLUME,
 
@@ -120,16 +128,16 @@ enum class OperationCode {
   /* Bone. ---------------------------------------------------------------- */
   /* Bone local transforms - entry point */
   BONE_LOCAL,
-  /* Pose-space conversion (includes parent + rest-pose. */
+  /* Pose-space conversion (includes parent + rest-pose). */
   BONE_POSE_PARENT,
   /* Constraints */
   BONE_CONSTRAINTS,
   /* Bone transforms are ready
    *
-   * - "READY"  This (internal, noop is used to signal that all pre-IK
+   * - "READY"  This (internal, noop) is used to signal that all pre-IK
    *            operations are done. Its role is to help mediate situations
    *            where cyclic relations may otherwise form (i.e. one bone in
-   *            chain targeting another in same chain,
+   *            chain targeting another in same chain),
    *
    * - "DONE"   This noop is used to signal that the bone's final pose
    *            transform can be read by others. */
@@ -138,6 +146,8 @@ enum class OperationCode {
   BONE_DONE,
   /* B-Bone segment shape computation (after DONE) */
   BONE_SEGMENTS,
+  /* Getting the visibility doesn't need evaluation of the pose. */
+  BONE_VISIBILITY,
 
   /* Particle System. ----------------------------------------------------- */
   PARTICLE_SYSTEM_INIT,
@@ -198,6 +208,9 @@ enum class OperationCode {
 
   SEQUENCES_EVAL,
 
+  /* Compositor. ---------------------------------------------------------- */
+  COMPOSITOR_EVAL,
+
   /* instancing system. --------------------------------------------------- */
 
   /* Operation on an instancer object. Relations from instanced objects go here. */
@@ -205,6 +218,7 @@ enum class OperationCode {
 
   /* Operation on an object which is being instanced. */
   INSTANCE,
+  INSTANCE_GEOMETRY,
 };
 const char *operationCodeAsString(OperationCode opcode);
 
@@ -244,25 +258,25 @@ enum OperationFlag {
 struct OperationNode : public Node {
   OperationNode();
 
-  virtual string identifier() const override;
+  std::string identifier() const override;
   /**
    * Full node identifier, including owner name.
    * used for logging and debug prints.
    */
-  string full_identifier() const;
+  std::string full_identifier() const;
 
-  virtual void tag_update(Depsgraph *graph, eUpdateSource source) override;
+  void tag_update(Depsgraph *graph, eUpdateSource source) override;
 
   bool is_noop() const
   {
-    return (bool)evaluate == false;
+    return bool(evaluate) == false;
   }
 
-  virtual OperationNode *get_entry_operation() override
+  OperationNode *get_entry_operation() override
   {
     return this;
   }
-  virtual OperationNode *get_exit_operation() override
+  OperationNode *get_exit_operation() override
   {
     return this;
   }
@@ -293,4 +307,5 @@ struct OperationNode : public Node {
 
 void deg_register_operation_depsnodes();
 
-}  // namespace blender::deg
+}  // namespace deg
+}  // namespace blender

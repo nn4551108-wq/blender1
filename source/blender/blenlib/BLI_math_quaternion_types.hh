@@ -15,7 +15,7 @@
 #include "BLI_math_basis_types.hh"
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_struct_equality_utils.hh"
+#include "BLI_structure_of_array.hh"
 
 namespace blender::math {
 
@@ -24,10 +24,10 @@ namespace blender::math {
  * \{ */
 
 /**
- * A `blender::math::QuaternionBase<T>` represents either an orientation or a rotation.
+ * A `math::QuaternionBase<T>` represents either an orientation or a rotation.
  *
  * Mainly used for rigging and armature deformations as they have nice mathematical properties
- * (eg: smooth shortest path interpolation). A `blender::math::QuaternionBase<T>` is cheaper to
+ * (eg: smooth shortest path interpolation). A `math::QuaternionBase<T>` is cheaper to
  * combine than `MatBase<T, 3, 3>`. However, transforming points is slower. Consider converting to
  * a rotation matrix if you are rotating many points.
  *
@@ -40,19 +40,19 @@ template<typename T> struct QuaternionBase {
   QuaternionBase() = default;
 
   QuaternionBase(const T &new_w, const T &new_x, const T &new_y, const T &new_z)
-      : w(new_w), x(new_x), y(new_y), z(new_z){};
+      : w(new_w), x(new_x), y(new_y), z(new_z) {};
 
   /**
    * Creates a quaternion from an vector without reordering the components.
    * \note Component order must follow the scalar constructor (w, x, y, z).
    */
-  explicit QuaternionBase(const VecBase<T, 4> &vec) : QuaternionBase(UNPACK4(vec)){};
+  explicit QuaternionBase(const VecBase<T, 4> &vec) : QuaternionBase(UNPACK4(vec)) {};
 
   /**
    * Creates a quaternion from real (w) and imaginary parts (x, y, z).
    */
   QuaternionBase(const T &real, const VecBase<T, 3> &imaginary)
-      : QuaternionBase(real, UNPACK3(imaginary)){};
+      : QuaternionBase(real, UNPACK3(imaginary)) {};
 
   /** Static functions. */
 
@@ -78,6 +78,18 @@ template<typename T> struct QuaternionBase {
   explicit operator VecBase<T, 4>() const
   {
     return {this->w, this->x, this->y, this->z};
+  }
+
+  /** C-style pointer dereference. */
+
+  operator const T *() const
+  {
+    return reinterpret_cast<const T *>(this);
+  }
+
+  operator T *()
+  {
+    return reinterpret_cast<T *>(this);
   }
 
   /**
@@ -140,7 +152,7 @@ template<typename T> struct QuaternionBase {
             a.w * b.z + a.z * b.w + a.x * b.y - a.y * b.x};
   }
 
-  QuaternionBase &operator*=(const QuaternionBase &b)
+  QuaternionBase &operator*=(const QuaternionBase &b) &
   {
     *this = *this * b;
     return *this;
@@ -158,11 +170,16 @@ template<typename T> struct QuaternionBase {
     return {-a.w, -a.x, -a.y, -a.z};
   }
 
-  BLI_STRUCT_EQUALITY_OPERATORS_4(QuaternionBase, w, x, y, z)
+  friend bool operator==(const QuaternionBase &a, const QuaternionBase &b) = default;
 
-  uint64_t hash() const
+  constexpr uint64_t hash() const
   {
     return VecBase<T, 4>(*this).hash();
+  }
+
+  void hash_unique(UniqueHashBytes &hash) const
+  {
+    return VecBase<T, 4>(*this).hash_unique(hash);
   }
 
   friend std::ostream &operator<<(std::ostream &stream, const QuaternionBase &rot)
@@ -178,10 +195,10 @@ template<typename T> struct QuaternionBase {
  * \{ */
 
 /**
- * A `blender::math::DualQuaternionBase<T>` implements dual-quaternion skinning with scale aware
+ * A `math::DualQuaternionBase<T>` implements dual-quaternion skinning with scale aware
  * transformation. It allows volume preserving deformation for skinning.
  *
- * The type is implemented so that multiple weighted `blender::math::DualQuaternionBase<T>`
+ * The type is implemented so that multiple weighted `math::DualQuaternionBase<T>`
  * can be aggregated into a final rotation. Calling `normalize(dual_quat)` is mandatory before
  * trying to transform points with it.
  */
@@ -233,10 +250,10 @@ template<typename T> struct DualQuaternionBase {
   /** Operators. */
 
   /** Apply a scalar weight to a dual quaternion. */
-  DualQuaternionBase &operator*=(const T &t);
+  DualQuaternionBase &operator*=(const T &t) &;
 
   /** Add two weighted dual-quaternions rotations. */
-  DualQuaternionBase &operator+=(const DualQuaternionBase &b);
+  DualQuaternionBase &operator+=(const DualQuaternionBase &b) &;
 
   /** Apply a scalar weight to a dual quaternion. */
   friend DualQuaternionBase operator*(const DualQuaternionBase &a, const T &t)
@@ -262,8 +279,7 @@ template<typename T> struct DualQuaternionBase {
     return dq;
   }
 
-  BLI_STRUCT_EQUALITY_OPERATORS_5(
-      DualQuaternionBase, quat, trans, quat_weight, scale_weight, scale)
+  friend bool operator==(const DualQuaternionBase &a, const DualQuaternionBase &b) = default;
 
   friend std::ostream &operator<<(std::ostream &stream, const DualQuaternionBase &rot)
   {
@@ -318,4 +334,17 @@ using DualQuaternion = DualQuaternionBase<float>;
 
 /** \} */
 
+/* For compatibility with BLI_structure_of_array.hh tooling. */
+template<size_t I, typename T>
+constexpr const T &fetch_soa_component(const QuaternionBase<T> &quat)
+{
+  return quat[I];
+}
+
 }  // namespace blender::math
+
+namespace blender {
+
+template<typename T> constexpr size_t soa_component_num<math::QuaternionBase<T>> = 4;
+
+}  // namespace blender

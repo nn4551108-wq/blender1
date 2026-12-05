@@ -6,7 +6,6 @@
  * \ingroup eduv
  */
 
-#include <cstdio>
 #include <cstring>
 
 #include "MEM_guardedalloc.h"
@@ -16,9 +15,10 @@
 #include "DNA_screen_types.h"
 #include "DNA_space_types.h"
 
-#include "BLI_blenlib.h"
-#include "BLI_math_vector.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
@@ -34,12 +34,12 @@
 #include "ED_uvedit.hh"
 
 #include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
 
-using blender::Span;
-using blender::Vector;
+namespace blender {
 
 #define B_UVEDIT_VERTEX 3
 
@@ -56,16 +56,16 @@ static int uvedit_center(Scene *scene, const Span<Object *> objects, float cente
   zero_v2(center);
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    const BMUVOffsets offsets = BM_uv_map_get_offsets(em->bm);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
 
-    BM_ITER_MESH (f, &iter, em->bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
       if (!uvedit_face_visible_test(scene, f)) {
         continue;
       }
 
       BM_ITER_ELEM (l, &liter, f, BM_LOOPS_OF_FACE) {
-        if (uvedit_uv_select_test(scene, l, offsets)) {
+        if (uvedit_uv_select_test(scene, bm, l, offsets)) {
           luv = BM_ELEM_CD_GET_FLOAT_P(l, offsets.uv);
           add_v2_v2(center, luv);
           tot++;
@@ -90,17 +90,16 @@ static void uvedit_translate(Scene *scene, const Span<Object *> objects, const f
   float *luv;
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
 
-    const BMUVOffsets offsets = BM_uv_map_get_offsets(em->bm);
-
-    BM_ITER_MESH (f, &iter, em->bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
       if (!uvedit_face_visible_test(scene, f)) {
         continue;
       }
 
       BM_ITER_ELEM (l, &liter, f, BM_LOOPS_OF_FACE) {
-        if (uvedit_uv_select_test(scene, l, offsets)) {
+        if (uvedit_uv_select_test(scene, bm, l, offsets)) {
           luv = BM_ELEM_CD_GET_FLOAT_P(l, offsets.uv);
           add_v2_v2(luv, delta);
         }
@@ -113,14 +112,17 @@ static void uvedit_translate(Scene *scene, const Span<Object *> objects, const f
 
 static float uvedit_old_center[2];
 
-static void uvedit_vertex_buttons(const bContext *C, uiBlock *block)
+static void do_uvedit_vertex(bContext *C);
+
+static void uvedit_vertex_buttons(const bContext *C, ui::Block *block)
 {
   SpaceImage *sima = CTX_wm_space_image(C);
+  const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   float center[2];
   int imx, imy, step, digits;
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data_with_uvs(
-      scene, CTX_data_view_layer(C), CTX_wm_view3d(C));
+      *bmain, scene, CTX_data_view_layer(C), CTX_wm_view3d(C));
 
   ED_space_image_get_size(sima, &imx, &imy);
 
@@ -155,13 +157,12 @@ static void uvedit_vertex_buttons(const bContext *C, uiBlock *block)
       digits = 2;
     }
 
-    uiBut *but;
+    ui::Button *but;
 
     int y = 0;
-    UI_block_align_begin(block);
-    but = uiDefButF(block,
-                    UI_BTYPE_NUM,
-                    B_UVEDIT_VERTEX,
+    block_align_begin(block);
+    but = uiDefButV(block,
+                    ui::ButtonType::Num,
                     IFACE_("X:"),
                     0,
                     y -= UI_UNIT_Y,
@@ -170,11 +171,11 @@ static void uvedit_vertex_buttons(const bContext *C, uiBlock *block)
                     &uvedit_old_center[0],
                     UNPACK2(range_xy[0]),
                     "");
-    UI_but_number_step_size_set(but, step);
-    UI_but_number_precision_set(but, digits);
-    but = uiDefButF(block,
-                    UI_BTYPE_NUM,
-                    B_UVEDIT_VERTEX,
+    ui::button_func_set(but, [](bContext &C) { do_uvedit_vertex(&C); });
+    button_number_step_size_set(but, step);
+    button_number_precision_set(but, digits);
+    but = uiDefButV(block,
+                    ui::ButtonType::Num,
                     IFACE_("Y:"),
                     0,
                     y -= UI_UNIT_Y,
@@ -183,25 +184,23 @@ static void uvedit_vertex_buttons(const bContext *C, uiBlock *block)
                     &uvedit_old_center[1],
                     UNPACK2(range_xy[1]),
                     "");
-    UI_but_number_step_size_set(but, step);
-    UI_but_number_precision_set(but, digits);
-    UI_block_align_end(block);
+    ui::button_func_set(but, [](bContext &C) { do_uvedit_vertex(&C); });
+    button_number_step_size_set(but, step);
+    button_number_precision_set(but, digits);
+    block_align_end(block);
   }
 }
 
-static void do_uvedit_vertex(bContext *C, void * /*arg*/, int event)
+static void do_uvedit_vertex(bContext *C)
 {
   SpaceImage *sima = CTX_wm_space_image(C);
+  const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   float center[2], delta[2];
   int imx, imy;
 
-  if (event != B_UVEDIT_VERTEX) {
-    return;
-  }
-
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data_with_uvs(
-      scene, CTX_data_view_layer(C), CTX_wm_view3d(C));
+      *bmain, scene, CTX_data_view_layer(C), CTX_wm_view3d(C));
 
   ED_space_image_get_size(sima, &imx, &imy);
   uvedit_center(scene, objects, center);
@@ -219,7 +218,7 @@ static void do_uvedit_vertex(bContext *C, void * /*arg*/, int event)
 
   WM_event_add_notifier(C, NC_IMAGE, sima->image);
   for (Object *obedit : objects) {
-    DEG_id_tag_update((ID *)obedit->data, ID_RECALC_GEOMETRY);
+    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   }
 }
 
@@ -237,23 +236,22 @@ static bool image_panel_uv_poll(const bContext *C, PanelType * /*pt*/)
 
 static void image_panel_uv(const bContext *C, Panel *panel)
 {
-  uiBlock *block;
-
-  block = uiLayoutAbsoluteBlock(panel->layout);
-  UI_block_func_handle_set(block, do_uvedit_vertex, nullptr);
+  ui::Block *block = panel->layout->absolute().block();
 
   uvedit_vertex_buttons(C, block);
 }
 
 void ED_uvedit_buttons_register(ARegionType *art)
 {
-  PanelType *pt = MEM_cnew<PanelType>(__func__);
+  PanelType *pt = MEM_new_zeroed<PanelType>(__func__);
 
-  STRNCPY(pt->idname, "IMAGE_PT_uv");
-  STRNCPY(pt->label, N_("UV Vertex")); /* XXX C panels unavailable through RNA bpy.types! */
+  STRNCPY_UTF8(pt->idname, "IMAGE_PT_uv");
+  STRNCPY_UTF8(pt->label, N_("UV Vertex")); /* XXX C panels unavailable through RNA bpy.types! */
   /* Could be 'Item' matching 3D view, avoid new tab for two buttons. */
-  STRNCPY(pt->category, "Image");
+  STRNCPY_UTF8(pt->category, "Image");
   pt->draw = image_panel_uv;
   pt->poll = image_panel_uv_poll;
   BLI_addtail(&art->paneltypes, pt);
 }
+
+}  // namespace blender

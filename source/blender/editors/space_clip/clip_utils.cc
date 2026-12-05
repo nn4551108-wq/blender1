@@ -8,18 +8,17 @@
 
 #include "DNA_scene_types.h"
 
-#include "MEM_guardedalloc.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_rect.hh"
+#include "BLI_utildefines.hh"
 
-#include "BLI_listbase.h"
-#include "BLI_math_matrix.h"
-#include "BLI_rect.h"
-#include "BLI_utildefines.h"
-
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
 #include "BKE_context.hh"
-#include "BKE_mask.h"
-#include "BKE_movieclip.h"
-#include "BKE_tracking.h"
+#include "BKE_mask.hh"
+#include "BKE_movieclip.hh"
+#include "BKE_tracking.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_build.hh"
@@ -34,9 +33,10 @@
 #include "ED_mask.hh"
 
 #include "UI_resources.hh"
-#include "UI_view2d.hh"
 
 #include "clip_intern.hh" /* own include */
+
+namespace blender {
 
 bool clip_graph_value_visible(SpaceClip *sc, eClipCurveValueSource value_source)
 {
@@ -258,17 +258,17 @@ void clip_graph_tracking_values_iterate(SpaceClip *sc,
   MovieClip *clip = ED_space_clip_get_clip(sc);
   const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
 
-  LISTBASE_FOREACH (MovieTrackingTrack *, track, &tracking_object->tracks) {
-    if (!include_hidden && (track->flag & TRACK_HIDDEN) != 0) {
+  for (MovieTrackingTrack &track : tracking_object->tracks) {
+    if (!include_hidden && (track.flag & TRACK_HIDDEN) != 0) {
       continue;
     }
 
-    if (selected_only && !TRACK_SELECTED(track)) {
+    if (selected_only && !TRACK_SELECTED(&track)) {
       continue;
     }
 
     clip_graph_tracking_values_iterate_track(
-        sc, track, userdata, func, segment_start, segment_end);
+        sc, &track, userdata, func, segment_start, segment_end);
   }
 }
 
@@ -281,17 +281,17 @@ void clip_graph_tracking_iterate(SpaceClip *sc,
   MovieClip *clip = ED_space_clip_get_clip(sc);
   const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
 
-  LISTBASE_FOREACH (MovieTrackingTrack *, track, &tracking_object->tracks) {
-    if (!include_hidden && (track->flag & TRACK_HIDDEN) != 0) {
+  for (MovieTrackingTrack &track : tracking_object->tracks) {
+    if (!include_hidden && (track.flag & TRACK_HIDDEN) != 0) {
       continue;
     }
 
-    if (selected_only && !TRACK_SELECTED(track)) {
+    if (selected_only && !TRACK_SELECTED(&track)) {
       continue;
     }
 
-    for (int i = 0; i < track->markersnr; i++) {
-      MovieTrackingMarker *marker = &track->markers[i];
+    for (int i = 0; i < track.markersnr; i++) {
+      MovieTrackingMarker *marker = &track.markers[i];
 
       if (marker->flag & MARKER_DISABLED) {
         continue;
@@ -323,7 +323,7 @@ void clip_delete_track(bContext *C, MovieClip *clip, MovieTrackingTrack *track)
   /* Delete f-curves associated with the track (such as weight, i.e.) */
   /* Escaped object name, escaped track name, rest of the path. */
   char rna_path[MAX_NAME * 4 + 64];
-  BKE_tracking_get_rna_path_for_track(tracking, track, rna_path, sizeof(rna_path));
+  BKE_tracking_get_rna_path_for_track(tracking, track, rna_path);
   if (BKE_animdata_fix_paths_remove(&clip->id, rna_path)) {
     DEG_relations_tag_update(CTX_data_main(C));
   }
@@ -369,7 +369,7 @@ void clip_delete_plane_track(bContext *C, MovieClip *clip, MovieTrackingPlaneTra
   /* Delete f-curves associated with the track (such as weight, i.e.) */
   /* Escaped object name, escaped track name, rest of the path. */
   char rna_path[MAX_NAME * 4 + 64];
-  BKE_tracking_get_rna_path_for_plane_track(tracking, plane_track, rna_path, sizeof(rna_path));
+  BKE_tracking_get_rna_path_for_plane_track(tracking, plane_track, rna_path);
   if (BKE_animdata_fix_paths_remove(&clip->id, rna_path)) {
     DEG_relations_tag_update(CTX_data_main(C));
   }
@@ -412,15 +412,15 @@ static bool selected_tracking_boundbox(SpaceClip *sc, float min[2], float max[2]
 
   ED_space_clip_get_size(sc, &width, &height);
 
-  LISTBASE_FOREACH (MovieTrackingTrack *, track, &tracking_object->tracks) {
-    if (TRACK_VIEW_SELECTED(sc, track)) {
-      MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
+  for (MovieTrackingTrack &track : tracking_object->tracks) {
+    if (TRACK_VIEW_SELECTED(sc, &track)) {
+      MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
 
       if (marker) {
         float pos[3];
 
-        pos[0] = marker->pos[0] + track->offset[0];
-        pos[1] = marker->pos[1] + track->offset[1];
+        pos[0] = marker->pos[0] + track.offset[0];
+        pos[1] = marker->pos[1] + track.offset[1];
         pos[2] = 0.0f;
 
         /* undistortion happens for normalized coords */
@@ -450,11 +450,11 @@ static bool tracking_has_selection(SpaceClip *space_clip)
   const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
   const int framenr = ED_space_clip_get_clip_frame_number(space_clip);
 
-  LISTBASE_FOREACH (MovieTrackingTrack *, track, &tracking_object->tracks) {
-    if (!TRACK_VIEW_SELECTED(space_clip, track)) {
+  for (MovieTrackingTrack &track : tracking_object->tracks) {
+    if (!TRACK_VIEW_SELECTED(space_clip, &track)) {
       continue;
     }
-    const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
+    const MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
     if (marker != nullptr) {
       return true;
     }
@@ -470,15 +470,15 @@ static bool mask_has_selection(const bContext *C)
     return false;
   }
 
-  LISTBASE_FOREACH (MaskLayer *, mask_layer, &mask->masklayers) {
-    if (mask_layer->visibility_flag & (MASK_HIDE_VIEW | MASK_HIDE_SELECT)) {
+  for (MaskLayer &mask_layer : mask->masklayers) {
+    if (mask_layer.visibility_flag & (MASK_HIDE_VIEW | MASK_HIDE_SELECT)) {
       continue;
     }
-    LISTBASE_FOREACH (MaskSpline *, spline, &mask_layer->splines) {
-      for (int i = 0; i < spline->tot_point; i++) {
-        const MaskSplinePoint *point = &spline->points[i];
+    for (MaskSpline &spline : mask_layer.splines) {
+      for (int i = 0; i < spline.tot_point; i++) {
+        const MaskSplinePoint *point = &spline.points[i];
         const BezTriple *bezt = &point->bezt;
-        if (!MASKPOINT_ISSEL_ANY(point)) {
+        if (!BKE_mask_point_selected(point)) {
           continue;
         }
         if (bezt->f2 & SELECT) {
@@ -502,17 +502,14 @@ static bool mask_has_selection(const bContext *C)
   return false;
 }
 
-static bool selected_boundbox(const bContext *C,
-                              float min[2],
-                              float max[2],
-                              bool handles_as_control_point)
+static bool selected_boundbox(const bContext *C, float min[2], float max[2], bool handles_as_knot)
 {
   SpaceClip *sc = CTX_wm_space_clip(C);
   if (sc->mode == SC_MODE_TRACKING) {
     return selected_tracking_boundbox(sc, min, max);
   }
 
-  if (ED_mask_selected_minmax(C, min, max, handles_as_control_point)) {
+  if (ED_mask_selected_minmax(C, min, max, handles_as_knot, false)) {
     MovieClip *clip = ED_space_clip_get_clip(sc);
     int width, height;
     ED_space_clip_get_size(sc, &width, &height);
@@ -541,8 +538,8 @@ bool clip_view_calculate_view_selection(
 
   /* NOTE: The `fit` argument is set to truth when doing "View to Selected" operator, and it set to
    * false when this function is used for Lock-to-Selection functionality. When locking to
-   * selection the handles are to use control point position. So we can derive the
-   * `handles_as_control_point` from `fit`.
+   * selection the handles are to use the knot position.
+   * So we can derive `handles_as_knot` from `fit`.
    *
    * TODO(sergey): Make such decision more explicit. Maybe pass use-case for the calculation to
    * tell operator from lock-to-selection apart. */
@@ -602,33 +599,4 @@ bool clip_view_has_locked_selection(const bContext *C)
   return mask_has_selection(C);
 }
 
-void clip_draw_sfra_efra(View2D *v2d, Scene *scene)
-{
-  UI_view2d_view_ortho(v2d);
-
-  /* currently clip editor supposes that editing clip length is equal to scene frame range */
-  GPU_blend(GPU_BLEND_ALPHA);
-
-  uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", GPU_COMP_F32, 2, GPU_FETCH_FLOAT);
-  immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
-
-  immUniformColor4f(0.0f, 0.0f, 0.0f, 0.4f);
-  immRectf(pos, v2d->cur.xmin, v2d->cur.ymin, float(scene->r.sfra), v2d->cur.ymax);
-  immRectf(pos, float(scene->r.efra), v2d->cur.ymin, v2d->cur.xmax, v2d->cur.ymax);
-
-  GPU_blend(GPU_BLEND_NONE);
-
-  immUniformThemeColorShade(TH_BACK, -60);
-
-  /* thin lines where the actual frames are */
-  GPU_line_width(1.0f);
-
-  immBegin(GPU_PRIM_LINES, 4);
-  immVertex2f(pos, float(scene->r.sfra), v2d->cur.ymin);
-  immVertex2f(pos, float(scene->r.sfra), v2d->cur.ymax);
-  immVertex2f(pos, float(scene->r.efra), v2d->cur.ymin);
-  immVertex2f(pos, float(scene->r.efra), v2d->cur.ymax);
-  immEnd();
-
-  immUnbindProgram();
-}
+}  // namespace blender

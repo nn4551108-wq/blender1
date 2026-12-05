@@ -6,22 +6,19 @@
  * \ingroup edarmature
  */
 
-#include <cmath>
 #include <cstring>
 
 #include "AS_asset_representation.hh"
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_string.h"
-
 #include "BLT_translation.hh"
 
 #include "DNA_armature_types.h"
 
-#include "BKE_action.h"
+#include "BKE_action.hh"
 #include "BKE_anim_data.hh"
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
 #include "BKE_armature.hh"
 #include "BKE_context.hh"
 #include "BKE_lib_id.hh"
@@ -33,7 +30,7 @@
 
 #include "RNA_access.hh"
 #include "RNA_define.hh"
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
@@ -41,14 +38,22 @@
 #include "UI_interface.hh"
 
 #include "ED_asset.hh"
+#include "ED_asset_menu_utils.hh"
 #include "ED_keyframing.hh"
 #include "ED_screen.hh"
 #include "ED_util.hh"
 
-#include "ANIM_bone_collections.hh"
+#include "ANIM_action.hh"
+#include "ANIM_action_legacy.hh"
+#include "ANIM_armature.hh"
 #include "ANIM_keyframing.hh"
+#include "ANIM_keyingsets.hh"
+#include "ANIM_pose.hh"
+#include "ANIM_rna.hh"
 
 #include "armature_intern.hh"
+
+namespace blender {
 
 enum ePoseBlendState {
   POSE_BLEND_INIT,
@@ -78,9 +83,9 @@ struct PoseBlendData {
   bool is_flipped;
   PoseBackup *pose_backup;
 
-  Object *ob;           /* Object to work on. */
-  bAction *act;         /* Pose to blend into the current pose. */
-  bAction *act_flipped; /* Flipped copy of `act`. */
+  Vector<Object *> objects; /* Objects to work on. */
+  bAction *act;             /* Pose to blend into the current pose. */
+  bAction *act_flipped;     /* Flipped copy of `act`. */
 
   Scene *scene;  /* For auto-keying. */
   ScrArea *area; /* For drawing status text. */
@@ -103,8 +108,8 @@ static bAction *poselib_action_to_blend(PoseBlendData *pbd)
 /* Makes a copy of the current pose for restoration purposes - doesn't do constraints currently */
 static void poselib_backup_posecopy(PoseBlendData *pbd)
 {
-  const bAction *action = poselib_action_to_blend(pbd);
-  pbd->pose_backup = BKE_pose_backup_create_selected_bones(pbd->ob, action);
+  bAction *action = poselib_action_to_blend(pbd);
+  pbd->pose_backup = BKE_pose_backup_create_selected_bones(pbd->objects, action);
 
   if (pbd->state == POSE_BLEND_INIT) {
     /* Ready for blending now. */
@@ -117,54 +122,67 @@ static void poselib_backup_posecopy(PoseBlendData *pbd)
 /* Auto-key/tag bones affected by the pose Action. */
 static void poselib_keytag_pose(bContext *C, Scene *scene, PoseBlendData *pbd)
 {
-  if (!blender::animrig::autokeyframe_cfra_can_key(scene, &pbd->ob->id)) {
-    return;
-  }
-
-  AnimData *adt = BKE_animdata_from_id(&pbd->ob->id);
-  if (adt != nullptr && adt->action != nullptr &&
-      !BKE_id_is_editable(CTX_data_main(C), &adt->action->id))
-  {
-    /* Changes to linked-in Actions are not allowed. */
-    return;
-  }
-
-  bPose *pose = pbd->ob->pose;
-  bAction *act = poselib_action_to_blend(pbd);
-
-  KeyingSet *ks = ANIM_get_keyingset_for_autokeying(scene, ANIM_KS_WHOLE_CHARACTER_ID);
-  blender::Vector<PointerRNA> sources;
-
-  /* start tagging/keying */
-  const bArmature *armature = static_cast<const bArmature *>(pbd->ob->data);
-  LISTBASE_FOREACH (bActionGroup *, agrp, &act->groups) {
-    /* Only for selected bones unless there aren't any selected, in which case all are included. */
-    bPoseChannel *pchan = BKE_pose_channel_find_name(pose, agrp->name);
-    if (pchan == nullptr) {
-      continue;
+  for (Object *ob : pbd->objects) {
+    if (!animrig::autokeyframe_cfra_can_key(scene, &ob->id)) {
+      return;
     }
 
-    if (BKE_pose_backup_is_selection_relevant(pbd->pose_backup) &&
-        !PBONE_SELECTED(armature, pchan->bone))
+    AnimData *adt = BKE_animdata_from_id(&ob->id);
+    if (adt != nullptr && adt->action != nullptr &&
+        !BKE_id_is_editable(CTX_data_main(C), &adt->action->id))
     {
-      continue;
+      /* Changes to linked-in Actions are not allowed. */
+      return;
     }
 
-    /* Add data-source override for the PoseChannel, to be used later. */
-    ANIM_relative_keyingset_add_source(sources, &pbd->ob->id, &RNA_PoseBone, pchan);
+    bPose *pose = ob->pose;
+    bAction *act = poselib_action_to_blend(pbd);
+    const bArmature *armature = id_cast<const bArmature *>(ob->data);
+
+    animrig::Slot &slot = animrig::get_best_pose_slot_for_id(ob->id, act->wrap());
+
+    /* Storing which pose bones were already keyed since multiple FCurves will probably exist per
+     * pose bone. */
+    Set<bPoseChannel *> keyed_pose_bones;
+    auto autokey_pose_bones = [&](FCurve * /* fcu */, const char *bone_name) {
+      bPoseChannel *pchan = BKE_pose_channel_find_name(pose, bone_name);
+      if (!pchan) {
+        /* This bone cannot be found any more. This is fine, this can happen
+         * when F-Curves for a bone are included in a pose asset, and later the
+         * bone itself was renamed or removed. */
+        return;
+      }
+      if (BKE_pose_backup_is_selection_relevant(pbd->pose_backup) &&
+          !animrig::bone_is_selected(armature, {pchan, pchan->bone_get(*ob)}))
+      {
+        return;
+      }
+      if (keyed_pose_bones.contains(pchan)) {
+        return;
+      }
+      /* This mimics the Whole Character Keying Set that was used here previously. In the future we
+       * could only key rna paths of FCurves that are actually in the applied pose. */
+      PointerRNA pose_bone_pointer = RNA_pointer_create_discrete(&ob->id, RNA_PoseBone, pchan);
+      Vector<RNAPath> rna_paths = animrig::get_keyable_id_property_paths(pose_bone_pointer);
+      rna_paths.append({"location"});
+      const StringRefNull rotation_mode_path = animrig::get_rotation_mode_path(
+          eRotationModes(pchan->rotmode));
+      rna_paths.append({rotation_mode_path});
+      rna_paths.append({"scale"});
+      animrig::autokeyframe_pose_channel(C, scene, ob, pchan, rna_paths, 0);
+      keyed_pose_bones.add(pchan);
+    };
+    bke::BKE_action_find_fcurves_with_bones(act, slot.handle, autokey_pose_bones);
   }
 
-  /* Perform actual auto-keying. */
-  ANIM_apply_keyingset(C, &sources, ks, MODIFYKEY_MODE_INSERT, float(scene->r.cfra));
-
-  /* send notifiers for this */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_EDITED, nullptr);
+  /* Send notifiers for this. Auto-keying can create new animation data. */
+  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
 }
 
 /* Apply the relevant changes to the pose */
 static void poselib_blend_apply(bContext *C, wmOperator *op)
 {
-  PoseBlendData *pbd = (PoseBlendData *)op->customdata;
+  PoseBlendData *pbd = static_cast<PoseBlendData *>(op->customdata);
 
   if (!pbd->needs_redraw) {
     return;
@@ -175,8 +193,10 @@ static void poselib_blend_apply(bContext *C, wmOperator *op)
 
   /* The pose needs updating, whether it's for restoring the original pose or for showing the
    * result of the blend. */
-  DEG_id_tag_update(&pbd->ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_POSE, pbd->ob);
+  for (Object *ob : pbd->objects) {
+    DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+    WM_event_add_notifier(C, NC_OBJECT | ND_POSE, ob);
+  }
 
   if (pbd->state != POSE_BLEND_BLENDING) {
     return;
@@ -185,8 +205,12 @@ static void poselib_blend_apply(bContext *C, wmOperator *op)
   /* Perform the actual blending. */
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
   AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(depsgraph, 0.0f);
-  bAction *to_blend = poselib_action_to_blend(pbd);
-  BKE_pose_apply_action_blend(pbd->ob, to_blend, &anim_eval_context, pbd->blend_factor);
+  animrig::Action &pose_action = poselib_action_to_blend(pbd)->wrap();
+  if (pose_action.slot_array_num == 0) {
+    return;
+  }
+
+  animrig::pose_apply_action(pbd->objects, pose_action, &anim_eval_context, pbd->blend_factor);
 }
 
 /* ---------------------------- */
@@ -197,25 +221,23 @@ static void poselib_blend_set_factor(PoseBlendData *pbd, const float new_factor)
   pbd->needs_redraw = true;
 }
 
-static void poselib_set_flipped(PoseBlendData *pbd, const bool new_flipped)
+static void poselib_toggle_flipped(PoseBlendData *pbd)
 {
-  if (pbd->is_flipped == new_flipped) {
-    return;
-  }
-
   /* The pose will toggle between flipped and normal. This means the pose
    * backup has to change, as it only contains the bones for one side. */
   BKE_pose_backup_restore(pbd->pose_backup);
   BKE_pose_backup_free(pbd->pose_backup);
 
-  pbd->is_flipped = new_flipped;
+  pbd->is_flipped = !pbd->is_flipped;
   pbd->needs_redraw = true;
 
   poselib_backup_posecopy(pbd);
 }
 
 /* Return operator return value. */
-static int poselib_blend_handle_event(bContext * /*C*/, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus poselib_blend_handle_event(bContext * /*C*/,
+                                                   wmOperator *op,
+                                                   const wmEvent *event)
 {
   PoseBlendData *pbd = static_cast<PoseBlendData *>(op->customdata);
 
@@ -235,8 +257,13 @@ static int poselib_blend_handle_event(bContext * /*C*/, wmOperator *op, const wm
     return OPERATOR_RUNNING_MODAL;
   }
 
-  /* Ctrl manages the 'flipped' state. */
-  poselib_set_flipped(pbd, event->modifier & KM_CTRL);
+  /* Ctrl manages the 'flipped' state. It works as a toggle so if the operator started in flipped
+   * mode, pressing it will unflip the pose. */
+  if (ELEM(event->val, KM_PRESS, KM_RELEASE) &&
+      ELEM(event->type, EVT_LEFTCTRLKEY, EVT_RIGHTCTRLKEY))
+  {
+    poselib_toggle_flipped(pbd);
+  }
 
   /* only accept 'press' event, and ignore 'release', so that we don't get double actions */
   if (ELEM(event->val, KM_PRESS, KM_NOTHING) == 0) {
@@ -265,6 +292,9 @@ static int poselib_blend_handle_event(bContext * /*C*/, wmOperator *op, const wm
       pbd->state = pbd->state == POSE_BLEND_BLENDING ? POSE_BLEND_ORIGINAL : POSE_BLEND_BLENDING;
       pbd->needs_redraw = true;
       break;
+    default: {
+      break;
+    }
   }
 
   return OPERATOR_RUNNING_MODAL;
@@ -272,12 +302,27 @@ static int poselib_blend_handle_event(bContext * /*C*/, wmOperator *op, const wm
 
 /* ---------------------------- */
 
-static Object *get_poselib_object(bContext *C)
+static Vector<Object *> get_poselib_objects(bContext &C)
 {
-  if (C == nullptr) {
-    return nullptr;
+  Vector<PointerRNA> selected_objects;
+  CTX_data_selected_objects(&C, &selected_objects);
+
+  Vector<Object *> selected_pose_objects;
+  for (const PointerRNA &ptr : selected_objects) {
+    Object *object = reinterpret_cast<Object *>(ptr.owner_id);
+    if (!object || !object->pose) {
+      continue;
+    }
+    selected_pose_objects.append(object);
   }
-  return BKE_object_pose_armature_get(CTX_data_active_object(C));
+
+  Object *active_object = CTX_data_active_object(&C);
+  /* The active object may not be selected, it should be added because you can still switch to pose
+   * mode. */
+  if (active_object && active_object->pose && !selected_pose_objects.contains(active_object)) {
+    selected_pose_objects.append(active_object);
+  }
+  return selected_pose_objects;
 }
 
 static void poselib_tempload_exit(PoseBlendData *pbd)
@@ -289,29 +334,67 @@ static void poselib_tempload_exit(PoseBlendData *pbd)
 static bAction *poselib_blend_init_get_action(bContext *C, wmOperator *op)
 {
   using namespace blender::ed;
-  const AssetRepresentationHandle *asset = CTX_wm_asset(C);
+
+  const asset_system::AssetRepresentation *asset = nullptr;
+
+  if (asset::operator_asset_reference_props_is_set(*op->ptr)) {
+    asset = asset::operator_asset_reference_props_get_asset_from_all_library(
+        *C, *op->ptr, op->reports);
+    if (!asset) {
+      /* Explicit asset reference passed, but cannot be found. Error out. */
+      BKE_reportf(op->reports,
+                  RPT_ERROR,
+                  "Asset not found: '%s'",
+                  RNA_string_get(op->ptr, "relative_asset_identifier").c_str());
+      return nullptr;
+    }
+  }
+  else {
+    /* If no explicit asset reference was passed, get asset from context. */
+    asset = CTX_wm_asset(C);
+    if (!asset) {
+      BKE_report(op->reports, RPT_ERROR, "No asset in context");
+      return nullptr;
+    }
+  }
+
+  if (asset->get_id_type() != ID_AC) {
+    BKE_reportf(op->reports,
+                RPT_ERROR,
+                "Asset ('%s') is not an action data-block",
+                asset->get_name().c_str());
+    return nullptr;
+  }
+
+  if (asset->is_online_only()) {
+    BKE_reportf(op->reports,
+                RPT_ERROR,
+                "Pose '%s' needs downloading before it can be applied (check context menu)",
+                asset->get_name().c_str());
+    return nullptr;
+  }
 
   PoseBlendData *pbd = static_cast<PoseBlendData *>(op->customdata);
 
   pbd->temp_id_consumer = asset::temp_id_consumer_create(asset);
-  return (bAction *)asset::temp_id_consumer_ensure_local_id(
-      pbd->temp_id_consumer, ID_AC, CTX_data_main(C), op->reports);
+  return reinterpret_cast<bAction *>(asset::temp_id_consumer_ensure_local_id(
+      pbd->temp_id_consumer, ID_AC, CTX_data_main(C), op->reports));
 }
 
-static bAction *flip_pose(bContext *C, Object *ob, bAction *action)
+static bAction *flip_pose(bContext *C, Span<Object *> objects, bAction *action)
 {
-  bAction *action_copy = (bAction *)BKE_id_copy_ex(
-      nullptr, &action->id, nullptr, LIB_ID_COPY_LOCALIZE);
+  bAction *action_copy = reinterpret_cast<bAction *>(
+      BKE_id_copy_ex(nullptr, &action->id, nullptr, LIB_ID_COPY_LOCALIZE));
 
   /* Lock the window manager while flipping the pose. Flipping requires temporarily modifying the
    * pose, which can cause unwanted visual glitches. */
   wmWindowManager *wm = CTX_wm_manager(C);
   const bool interface_was_locked = CTX_wm_interface_locked(C);
-  WM_set_locked_interface(wm, true);
+  WM_locked_interface_set(wm, true);
 
-  BKE_action_flip_with_pose(action_copy, ob);
+  BKE_action_flip_with_pose(action_copy, objects);
 
-  WM_set_locked_interface(wm, interface_was_locked);
+  WM_locked_interface_set(wm, interface_was_locked);
   return action_copy;
 }
 
@@ -321,34 +404,41 @@ static bool poselib_blend_init_data(bContext *C, wmOperator *op, const wmEvent *
   op->customdata = nullptr;
 
   /* check if valid poselib */
-  Object *ob = get_poselib_object(C);
-  if (ELEM(nullptr, ob, ob->pose, ob->data)) {
+  Vector<Object *> selected_pose_objects = get_poselib_objects(*C);
+  if (selected_pose_objects.is_empty()) {
     BKE_report(op->reports, RPT_ERROR, "Pose lib is only for armatures in pose mode");
     return false;
   }
 
   /* Set up blend state info. */
   PoseBlendData *pbd;
-  op->customdata = pbd = static_cast<PoseBlendData *>(
-      MEM_callocN(sizeof(PoseBlendData), "PoseLib Preview Data"));
+  op->customdata = pbd = MEM_new<PoseBlendData>("PoseLib Preview Data");
 
   pbd->act = poselib_blend_init_get_action(C, op);
   if (pbd->act == nullptr) {
+    /* No report here. The poll function cannot check if the operator properties have an asset
+     * reference to determine the asset to operate on, in which case we fallback to getting the
+     * asset from context. */
+    return false;
+  }
+  if (pbd->act->wrap().slots().size() == 0) {
+    BKE_report(op->reports, RPT_ERROR, "This pose asset is empty, and thus has no pose");
     return false;
   }
 
-  pbd->is_flipped = RNA_boolean_get(op->ptr, "flipped");
+  pbd->is_flipped = RNA_struct_property_is_set(op->ptr, "flipped") ?
+                        RNA_boolean_get(op->ptr, "flipped") :
+                        (event && (event->modifier & KM_CTRL));
   pbd->blend_factor = RNA_float_get(op->ptr, "blend_factor");
 
   /* Only construct the flipped pose if there is a chance it's actually needed. */
   const bool is_interactive = (event != nullptr);
   if (is_interactive || pbd->is_flipped) {
-    pbd->act_flipped = flip_pose(C, ob, pbd->act);
+    pbd->act_flipped = flip_pose(C, selected_pose_objects, pbd->act);
   }
 
   /* Get the basic data. */
-  pbd->ob = ob;
-  pbd->ob->pose = ob->pose;
+  pbd->objects = selected_pose_objects;
 
   pbd->scene = CTX_data_scene(C);
   pbd->area = CTX_wm_area(C);
@@ -387,10 +477,6 @@ static bool poselib_blend_init_data(bContext *C, wmOperator *op, const wmEvent *
   /* Make backups for blending and restoring the pose. */
   poselib_backup_posecopy(pbd);
 
-  /* Set pose flags to ensure the depsgraph evaluation doesn't overwrite it. */
-  pbd->ob->pose->flag &= ~POSE_DO_UNLOCK;
-  pbd->ob->pose->flag |= POSE_LOCKED;
-
   return true;
 }
 
@@ -406,10 +492,6 @@ static void poselib_blend_cleanup(bContext *C, wmOperator *op)
   if (pbd->slider) {
     ED_slider_destroy(C, pbd->slider);
   }
-
-  /* This signals the depsgraph to unlock and reevaluate the pose on the next evaluation. */
-  bPose *pose = pbd->ob->pose;
-  pose->flag |= POSE_DO_UNLOCK;
 
   switch (pbd->state) {
     case POSE_BLEND_CONFIRM: {
@@ -434,8 +516,10 @@ static void poselib_blend_cleanup(bContext *C, wmOperator *op)
       break;
   }
 
-  DEG_id_tag_update(&pbd->ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_OBJECT | ND_POSE, pbd->ob);
+  for (Object *ob : pbd->objects) {
+    DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+    WM_event_add_notifier(C, NC_OBJECT | ND_POSE, ob);
+  }
   /* Update mouse-hover highlights. */
   WM_event_add_mousemove(win);
 }
@@ -456,10 +540,10 @@ static void poselib_blend_free(wmOperator *op)
   BKE_pose_backup_free(pbd->pose_backup);
   pbd->pose_backup = nullptr;
 
-  MEM_SAFE_FREE(op->customdata);
+  MEM_delete(pbd);
 }
 
-static int poselib_blend_exit(bContext *C, wmOperator *op)
+static wmOperatorStatus poselib_blend_exit(bContext *C, wmOperator *op)
 {
   PoseBlendData *pbd = static_cast<PoseBlendData *>(op->customdata);
   const ePoseBlendState exit_state = pbd->state;
@@ -485,9 +569,9 @@ static void poselib_blend_cancel(bContext *C, wmOperator *op)
 }
 
 /* Main modal status check. */
-static int poselib_blend_modal(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus poselib_blend_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const int operator_result = poselib_blend_handle_event(C, op, event);
+  const wmOperatorStatus operator_result = poselib_blend_handle_event(C, op, event);
 
   const PoseBlendData *pbd = static_cast<const PoseBlendData *>(op->customdata);
   if (ELEM(pbd->state, POSE_BLEND_CONFIRM, POSE_BLEND_CANCEL)) {
@@ -495,21 +579,19 @@ static int poselib_blend_modal(bContext *C, wmOperator *op, const wmEvent *event
   }
 
   if (pbd->needs_redraw) {
-    char status_string[UI_MAX_DRAW_STR];
-    char slider_string[UI_MAX_DRAW_STR];
-    char tab_string[50];
 
-    ED_slider_status_string_get(pbd->slider, slider_string, sizeof(slider_string));
+    WorkspaceStatus status(C);
 
     if (pbd->state == POSE_BLEND_BLENDING) {
-      STRNCPY(tab_string, IFACE_("[Tab] - Show original pose"));
+      status.item(IFACE_("Show Original Pose"), ICON_EVENT_TAB);
     }
     else {
-      STRNCPY(tab_string, IFACE_("[Tab] - Show blended pose"));
+      status.item(IFACE_("Show Blended Pose"), ICON_EVENT_TAB);
     }
 
-    SNPRINTF(status_string, IFACE_("%s | %s | [Ctrl] - Flip Pose"), tab_string, slider_string);
-    ED_workspace_status_text(C, status_string);
+    ED_slider_status_get(pbd->slider, status);
+
+    status.item_bool(IFACE_("Flip Pose"), pbd->is_flipped, ICON_EVENT_CTRL);
 
     poselib_blend_apply(C, op);
   }
@@ -517,8 +599,27 @@ static int poselib_blend_modal(bContext *C, wmOperator *op, const wmEvent *event
   return operator_result;
 }
 
+static wmOperatorStatus poselib_apply_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+{
+  if (!poselib_blend_init_data(C, op, event)) {
+    poselib_blend_free(op);
+    return OPERATOR_CANCELLED;
+  }
+
+  poselib_blend_apply(C, op);
+
+  PoseBlendData *pbd = static_cast<PoseBlendData *>(op->customdata);
+  pbd->state = POSE_BLEND_CONFIRM;
+  return poselib_blend_exit(C, op);
+}
+
+static wmOperatorStatus poselib_apply_exec(bContext *C, wmOperator *op)
+{
+  return poselib_apply_invoke(C, op, nullptr);
+}
+
 /* Modal Operator init. */
-static int poselib_blend_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus poselib_blend_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   if (!poselib_blend_init_data(C, op, event)) {
     poselib_blend_free(op);
@@ -536,39 +637,26 @@ static int poselib_blend_invoke(bContext *C, wmOperator *op, const wmEvent *even
 }
 
 /* Single-shot apply. */
-static int poselib_blend_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus poselib_blend_exec(bContext *C, wmOperator *op)
 {
-  if (!poselib_blend_init_data(C, op, nullptr)) {
-    poselib_blend_free(op);
-    return OPERATOR_CANCELLED;
-  }
-
-  poselib_blend_apply(C, op);
-
-  PoseBlendData *pbd = static_cast<PoseBlendData *>(op->customdata);
-  pbd->state = POSE_BLEND_CONFIRM;
-  return poselib_blend_exit(C, op);
-}
-
-static bool poselib_asset_in_context(bContext *C)
-{
-  /* Check whether the context provides the asset data needed to add a pose. */
-  const AssetRepresentationHandle *asset = CTX_wm_asset(C);
-  return asset && (asset->get_id_type() == ID_AC);
+  return poselib_apply_invoke(C, op, nullptr);
 }
 
 /* Poll callback for operators that require existing PoseLib data (with poses) to work. */
 static bool poselib_blend_poll(bContext *C)
 {
-  Object *ob = get_poselib_object(C);
-  if (ELEM(nullptr, ob, ob->pose, ob->data)) {
+  Span<Object *> selected_pose_objects = get_poselib_objects(*C);
+  if (selected_pose_objects.is_empty()) {
     /* Pose lib is only for armatures in pose mode. */
     return false;
   }
 
-  return poselib_asset_in_context(C);
+  return true;
 }
 
+/* Operator properties can set an asset reference to determine the asset to operate on (the pose
+ * can then be applied via shortcut too, for example). If this isn't set, an active asset from
+ * context is queried. */
 void POSELIB_OT_apply_pose_asset(wmOperatorType *ot)
 {
   PropertyRNA *prop;
@@ -579,13 +667,15 @@ void POSELIB_OT_apply_pose_asset(wmOperatorType *ot)
   ot->description = "Apply the given Pose Action to the rig";
 
   /* Callbacks: */
-  ot->exec = poselib_blend_exec;
+  ot->invoke = poselib_apply_invoke;
+  ot->exec = poselib_apply_exec;
   ot->poll = poselib_blend_poll;
 
   /* Flags: */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* Properties: */
+  ed::asset::operator_asset_reference_props_register(*ot->srna);
   RNA_def_float_factor(ot->srna,
                        "blend_factor",
                        1.0f,
@@ -604,6 +694,7 @@ void POSELIB_OT_apply_pose_asset(wmOperatorType *ot)
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 }
 
+/* See comment on #POSELIB_OT_apply_pose_asset. */
 void POSELIB_OT_blend_pose_asset(wmOperatorType *ot)
 {
   PropertyRNA *prop;
@@ -624,6 +715,7 @@ void POSELIB_OT_blend_pose_asset(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
   /* Properties: */
+  ed::asset::operator_asset_reference_props_register(*ot->srna);
   prop = RNA_def_float_factor(ot->srna,
                               "blend_factor",
                               0.0f,
@@ -653,3 +745,5 @@ void POSELIB_OT_blend_pose_asset(wmOperatorType *ot)
                          "Always confirm operation when releasing button");
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 }
+
+}  // namespace blender

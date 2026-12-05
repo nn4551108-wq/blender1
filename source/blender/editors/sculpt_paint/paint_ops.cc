@@ -6,30 +6,31 @@
  * \ingroup edsculpt
  */
 
-#include <cstddef>
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_listbase.h"
-#include "BLI_math_vector.h"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_ghash.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_color_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_utildefines.hh"
 
 #include "IMB_interp.hh"
 
 #include "DNA_brush_types.h"
-#include "DNA_customdata_types.h"
-#include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
 #include "BKE_brush.hh"
 #include "BKE_context.hh"
-#include "BKE_image.h"
+#include "BKE_image.hh"
 #include "BKE_lib_id.hh"
+#include "BKE_library.hh"
 #include "BKE_main.hh"
 #include "BKE_paint.hh"
+#include "BKE_paint_types.hh"
 #include "BKE_report.hh"
 
 #include "ED_image.hh"
@@ -37,245 +38,32 @@
 #include "ED_screen.hh"
 
 #include "WM_api.hh"
-#include "WM_toolsystem.hh"
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
 #include "RNA_define.hh"
 
-#include "curves_sculpt_intern.hh"
+#include "IMB_colormanagement.hh"
+
 #include "paint_intern.hh"
-#include "sculpt_intern.hh"
 
-/* Brush operators */
-static int brush_add_exec(bContext *C, wmOperator * /*op*/)
+#include "curves/sculpt_intern.hh"
+#include "mesh/paint_hide.hh"
+#include "mesh/paint_mask.hh"
+#include "mesh/sculpt_intern.hh"
+
+namespace blender {
+
+static wmOperatorStatus brush_scale_size_exec(bContext *C, wmOperator *op)
 {
-  // int type = RNA_enum_get(op->ptr, "type");
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *br = BKE_paint_brush(paint);
-  Main *bmain = CTX_data_main(C);
-  PaintMode mode = BKE_paintmode_get_active_from_context(C);
-
-  if (br) {
-    br = (Brush *)BKE_id_copy(bmain, &br->id);
-  }
-  else {
-    br = BKE_brush_add(bmain, "Brush", BKE_paint_object_mode_from_paintmode(mode));
-  }
-  id_us_min(&br->id); /* fake user only */
-
-  BKE_paint_brush_set(paint, br);
-
-  return OPERATOR_FINISHED;
-}
-
-static void BRUSH_OT_add(wmOperatorType *ot)
-{
-  /* identifiers */
-  ot->name = "Add Brush";
-  ot->description = "Add brush by mode type";
-  ot->idname = "BRUSH_OT_add";
-
-  /* api callbacks */
-  ot->exec = brush_add_exec;
-
-  /* flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-}
-
-static eGPBrush_Presets gpencil_get_brush_preset_from_tool(bToolRef *tool,
-                                                           enum eContextObjectMode mode)
-{
-  switch (mode) {
-    case CTX_MODE_PAINT_GPENCIL_LEGACY: {
-      if (STREQ(tool->runtime->data_block, "DRAW")) {
-        return GP_BRUSH_PRESET_PENCIL;
-      }
-      if (STREQ(tool->runtime->data_block, "FILL")) {
-        return GP_BRUSH_PRESET_FILL_AREA;
-      }
-      if (STREQ(tool->runtime->data_block, "ERASE")) {
-        return GP_BRUSH_PRESET_ERASER_SOFT;
-      }
-      if (STREQ(tool->runtime->data_block, "TINT")) {
-        return GP_BRUSH_PRESET_TINT;
-      }
-      break;
-    }
-    case CTX_MODE_SCULPT_GPENCIL_LEGACY: {
-      if (STREQ(tool->runtime->data_block, "SMOOTH")) {
-        return GP_BRUSH_PRESET_SMOOTH_STROKE;
-      }
-      if (STREQ(tool->runtime->data_block, "STRENGTH")) {
-        return GP_BRUSH_PRESET_STRENGTH_STROKE;
-      }
-      if (STREQ(tool->runtime->data_block, "THICKNESS")) {
-        return GP_BRUSH_PRESET_THICKNESS_STROKE;
-      }
-      if (STREQ(tool->runtime->data_block, "GRAB")) {
-        return GP_BRUSH_PRESET_GRAB_STROKE;
-      }
-      if (STREQ(tool->runtime->data_block, "PUSH")) {
-        return GP_BRUSH_PRESET_PUSH_STROKE;
-      }
-      if (STREQ(tool->runtime->data_block, "TWIST")) {
-        return GP_BRUSH_PRESET_TWIST_STROKE;
-      }
-      if (STREQ(tool->runtime->data_block, "PINCH")) {
-        return GP_BRUSH_PRESET_PINCH_STROKE;
-      }
-      if (STREQ(tool->runtime->data_block, "RANDOMIZE")) {
-        return GP_BRUSH_PRESET_RANDOMIZE_STROKE;
-      }
-      if (STREQ(tool->runtime->data_block, "CLONE")) {
-        return GP_BRUSH_PRESET_CLONE_STROKE;
-      }
-      break;
-    }
-    case CTX_MODE_WEIGHT_GPENCIL_LEGACY: {
-      if (STREQ(tool->runtime->data_block, "DRAW")) {
-        return GP_BRUSH_PRESET_WEIGHT_DRAW;
-      }
-      if (STREQ(tool->runtime->data_block, "BLUR")) {
-        return GP_BRUSH_PRESET_WEIGHT_BLUR;
-      }
-      if (STREQ(tool->runtime->data_block, "AVERAGE")) {
-        return GP_BRUSH_PRESET_WEIGHT_AVERAGE;
-      }
-      if (STREQ(tool->runtime->data_block, "SMEAR")) {
-        return GP_BRUSH_PRESET_WEIGHT_SMEAR;
-      }
-      break;
-    }
-    case CTX_MODE_VERTEX_GPENCIL_LEGACY: {
-      if (STREQ(tool->runtime->data_block, "DRAW")) {
-        return GP_BRUSH_PRESET_VERTEX_DRAW;
-      }
-      if (STREQ(tool->runtime->data_block, "BLUR")) {
-        return GP_BRUSH_PRESET_VERTEX_BLUR;
-      }
-      if (STREQ(tool->runtime->data_block, "AVERAGE")) {
-        return GP_BRUSH_PRESET_VERTEX_AVERAGE;
-      }
-      if (STREQ(tool->runtime->data_block, "SMEAR")) {
-        return GP_BRUSH_PRESET_VERTEX_SMEAR;
-      }
-      if (STREQ(tool->runtime->data_block, "REPLACE")) {
-        return GP_BRUSH_PRESET_VERTEX_REPLACE;
-      }
-      break;
-    }
-    default:
-      return GP_BRUSH_PRESET_UNKNOWN;
-  }
-  return GP_BRUSH_PRESET_UNKNOWN;
-}
-
-static int brush_add_gpencil_exec(bContext *C, wmOperator * /*op*/)
-{
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *br = BKE_paint_brush(paint);
-  Main *bmain = CTX_data_main(C);
-
-  if (br) {
-    br = (Brush *)BKE_id_copy(bmain, &br->id);
-  }
-  else {
-    /* Get the active tool to determine what type of brush is active. */
-    bScreen *screen = CTX_wm_screen(C);
-    if (screen == nullptr) {
-      return OPERATOR_CANCELLED;
-    }
-
-    bToolRef *tool = nullptr;
-    LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-      if (area->spacetype == SPACE_VIEW3D) {
-        /* Check the current tool is a brush. */
-        bToolRef *tref = area->runtime.tool;
-        if (tref && tref->runtime && tref->runtime->data_block[0]) {
-          tool = tref;
-          break;
-        }
-      }
-    }
-
-    if (tool == nullptr) {
-      return OPERATOR_CANCELLED;
-    }
-
-    /* Get Brush mode base on context mode. */
-    const enum eContextObjectMode mode = CTX_data_mode_enum(C);
-    eObjectMode obmode = OB_MODE_PAINT_GPENCIL_LEGACY;
-    switch (mode) {
-      case CTX_MODE_PAINT_GPENCIL_LEGACY:
-        obmode = OB_MODE_PAINT_GPENCIL_LEGACY;
-        break;
-      case CTX_MODE_SCULPT_GPENCIL_LEGACY:
-        obmode = OB_MODE_SCULPT_GPENCIL_LEGACY;
-        break;
-      case CTX_MODE_WEIGHT_GPENCIL_LEGACY:
-        obmode = OB_MODE_WEIGHT_GPENCIL_LEGACY;
-        break;
-      case CTX_MODE_VERTEX_GPENCIL_LEGACY:
-        obmode = OB_MODE_VERTEX_GPENCIL_LEGACY;
-        break;
-      default:
-        return OPERATOR_CANCELLED;
-        break;
-    }
-
-    /* Get brush preset using the actual tool. */
-    eGPBrush_Presets preset = gpencil_get_brush_preset_from_tool(tool, mode);
-
-    /* Capitalize Brush name first letter using the tool name. */
-    char name[64];
-    STRNCPY(name, tool->runtime->data_block);
-    BLI_str_tolower_ascii(name, sizeof(name));
-    name[0] = BLI_toupper_ascii(name[0]);
-
-    /* Create the brush and assign default values. */
-    br = BKE_brush_add(bmain, name, obmode);
-    if (br) {
-      BKE_brush_init_gpencil_settings(br);
-      BKE_gpencil_brush_preset_set(bmain, br, preset);
-    }
-  }
-
-  if (br) {
-    id_us_min(&br->id); /* fake user only */
-    BKE_paint_brush_set(paint, br);
-  }
-
-  return OPERATOR_FINISHED;
-}
-
-static void BRUSH_OT_add_gpencil(wmOperatorType *ot)
-{
-  /* identifiers */
-  ot->name = "Add Drawing Brush";
-  ot->description = "Add brush for Grease Pencil";
-  ot->idname = "BRUSH_OT_add_gpencil";
-
-  /* api callbacks */
-  ot->exec = brush_add_gpencil_exec;
-
-  /* flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-}
-
-static int brush_scale_size_exec(bContext *C, wmOperator *op)
-{
-  Scene *scene = CTX_data_scene(C);
   Paint *paint = BKE_paint_get_active_from_context(C);
   Brush *brush = BKE_paint_brush(paint);
-  const bool is_gpencil = (brush && brush->gpencil_settings != nullptr);
-  // Object *ob = CTX_data_active_object(C);
   float scalar = RNA_float_get(op->ptr, "scalar");
 
   if (brush) {
-    /* pixel radius */
+    /* Pixel diameter. */
     {
-      const int old_size = (!is_gpencil) ? BKE_brush_size_get(scene, brush) : brush->size;
+      const int old_size = BKE_brush_size_get(paint, brush);
       int size = int(scalar * old_size);
 
       if (abs(old_size - size) < U.pixelsize) {
@@ -286,25 +74,17 @@ static int brush_scale_size_exec(bContext *C, wmOperator *op)
           size -= U.pixelsize;
         }
       }
-      /* Grease Pencil does not use unified size. */
-      if (is_gpencil) {
-        brush->size = max_ii(size, 1);
-        WM_main_add_notifier(NC_BRUSH | NA_EDITED, brush);
-        return OPERATOR_FINISHED;
-      }
 
-      BKE_brush_size_set(scene, brush, size);
+      BKE_brush_size_set(paint, brush, size);
     }
 
-    /* unprojected radius */
+    /* Unprojected diameter. */
     {
-      float unprojected_radius = scalar * BKE_brush_unprojected_radius_get(scene, brush);
+      float unprojected_size = scalar * BKE_brush_unprojected_size_get(paint, brush);
 
-      if (unprojected_radius < 0.001f) { /* XXX magic number */
-        unprojected_radius = 0.001f;
-      }
+      unprojected_size = std::max(unprojected_size, 0.001f);
 
-      BKE_brush_unprojected_radius_set(scene, brush, unprojected_radius);
+      BKE_brush_unprojected_size_set(paint, brush, unprojected_size);
     }
 
     WM_main_add_notifier(NC_BRUSH | NA_EDITED, brush);
@@ -320,710 +100,13 @@ static void BRUSH_OT_scale_size(wmOperatorType *ot)
   ot->description = "Change brush size by a scalar";
   ot->idname = "BRUSH_OT_scale_size";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = brush_scale_size_exec;
 
   /* flags */
   ot->flag = 0;
 
   RNA_def_float(ot->srna, "scalar", 1, 0, 2, "Scalar", "Factor to scale brush size by", 0, 2);
-}
-
-/* Palette operators */
-
-static int palette_new_exec(bContext *C, wmOperator * /*op*/)
-{
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Main *bmain = CTX_data_main(C);
-  Palette *palette;
-
-  palette = BKE_palette_add(bmain, "Palette");
-
-  BKE_paint_palette_set(paint, palette);
-
-  return OPERATOR_FINISHED;
-}
-
-static void PALETTE_OT_new(wmOperatorType *ot)
-{
-  /* identifiers */
-  ot->name = "Add New Palette";
-  ot->description = "Add new palette";
-  ot->idname = "PALETTE_OT_new";
-
-  /* api callbacks */
-  ot->exec = palette_new_exec;
-
-  /* flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-}
-
-static bool palette_poll(bContext *C)
-{
-  Paint *paint = BKE_paint_get_active_from_context(C);
-
-  if (paint && paint->palette != nullptr && !ID_IS_LINKED(paint->palette) &&
-      !ID_IS_OVERRIDE_LIBRARY(paint->palette))
-  {
-    return true;
-  }
-
-  return false;
-}
-
-static int palette_color_add_exec(bContext *C, wmOperator * /*op*/)
-{
-  Scene *scene = CTX_data_scene(C);
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  PaintMode mode = BKE_paintmode_get_active_from_context(C);
-  Palette *palette = paint->palette;
-  PaletteColor *color;
-
-  color = BKE_palette_color_add(palette);
-  palette->active_color = BLI_listbase_count(&palette->colors) - 1;
-
-  const Brush *brush = BKE_paint_brush_for_read(paint);
-  if (brush) {
-    if (ELEM(mode,
-             PaintMode::Texture3D,
-             PaintMode::Texture2D,
-             PaintMode::Vertex,
-             PaintMode::Sculpt))
-    {
-      copy_v3_v3(color->rgb, BKE_brush_color_get(scene, brush));
-      color->value = 0.0;
-    }
-    else if (mode == PaintMode::Weight) {
-      zero_v3(color->rgb);
-      color->value = brush->weight;
-    }
-  }
-
-  return OPERATOR_FINISHED;
-}
-
-static void PALETTE_OT_color_add(wmOperatorType *ot)
-{
-  /* identifiers */
-  ot->name = "New Palette Color";
-  ot->description = "Add new color to active palette";
-  ot->idname = "PALETTE_OT_color_add";
-
-  /* api callbacks */
-  ot->exec = palette_color_add_exec;
-  ot->poll = palette_poll;
-  /* flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-}
-
-static int palette_color_delete_exec(bContext *C, wmOperator * /*op*/)
-{
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Palette *palette = paint->palette;
-  PaletteColor *color = static_cast<PaletteColor *>(
-      BLI_findlink(&palette->colors, palette->active_color));
-
-  if (color) {
-    BKE_palette_color_remove(palette, color);
-  }
-
-  return OPERATOR_FINISHED;
-}
-
-static void PALETTE_OT_color_delete(wmOperatorType *ot)
-{
-  /* identifiers */
-  ot->name = "Delete Palette Color";
-  ot->description = "Remove active color from palette";
-  ot->idname = "PALETTE_OT_color_delete";
-
-  /* api callbacks */
-  ot->exec = palette_color_delete_exec;
-  ot->poll = palette_poll;
-  /* flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-}
-
-/* --- Extract Palette from Image. */
-static bool palette_extract_img_poll(bContext *C)
-{
-  SpaceLink *sl = CTX_wm_space_data(C);
-  if ((sl != nullptr) && (sl->spacetype == SPACE_IMAGE)) {
-    SpaceImage *sima = CTX_wm_space_image(C);
-    Image *image = sima->image;
-    ImageUser iuser = sima->iuser;
-    return BKE_image_has_ibuf(image, &iuser);
-  }
-
-  return false;
-}
-
-static int palette_extract_img_exec(bContext *C, wmOperator *op)
-{
-  const int threshold = RNA_int_get(op->ptr, "threshold");
-
-  Main *bmain = CTX_data_main(C);
-  bool done = false;
-
-  SpaceImage *sima = CTX_wm_space_image(C);
-  Image *image = sima->image;
-  ImageUser iuser = sima->iuser;
-  void *lock;
-  ImBuf *ibuf;
-  GHash *color_table = BLI_ghash_int_new(__func__);
-
-  ibuf = BKE_image_acquire_ibuf(image, &iuser, &lock);
-
-  if (ibuf && ibuf->byte_buffer.data) {
-    /* Extract all colors. */
-    const int range = int(pow(10.0f, threshold));
-    for (int row = 0; row < ibuf->y; row++) {
-      for (int col = 0; col < ibuf->x; col++) {
-        float color[4];
-        IMB_sampleImageAtLocation(ibuf, float(col), float(row), false, color);
-        for (int i = 0; i < 3; i++) {
-          color[i] = truncf(color[i] * range) / range;
-        }
-
-        uint key = rgb_to_cpack(color[0], color[1], color[2]);
-        if (!BLI_ghash_haskey(color_table, POINTER_FROM_INT(key))) {
-          BLI_ghash_insert(color_table, POINTER_FROM_INT(key), POINTER_FROM_INT(key));
-        }
-      }
-    }
-
-    done = BKE_palette_from_hash(bmain, color_table, image->id.name + 2, false);
-  }
-
-  /* Free memory. */
-  BLI_ghash_free(color_table, nullptr, nullptr);
-  BKE_image_release_ibuf(image, ibuf, lock);
-
-  if (done) {
-    BKE_reportf(op->reports, RPT_INFO, "Palette created");
-  }
-
-  return OPERATOR_FINISHED;
-}
-
-static void PALETTE_OT_extract_from_image(wmOperatorType *ot)
-{
-  PropertyRNA *prop;
-
-  /* identifiers */
-  ot->name = "Extract Palette from Image";
-  ot->idname = "PALETTE_OT_extract_from_image";
-  ot->description = "Extract all colors used in Image and create a Palette";
-
-  /* api callbacks */
-  ot->exec = palette_extract_img_exec;
-  ot->poll = palette_extract_img_poll;
-
-  /* flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-
-  /* properties */
-  prop = RNA_def_int(ot->srna, "threshold", 1, 1, 1, "Threshold", "", 1, 1);
-  RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
-}
-
-/* Sort Palette color by Hue and Saturation. */
-static int palette_sort_exec(bContext *C, wmOperator *op)
-{
-  const int type = RNA_enum_get(op->ptr, "type");
-
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Palette *palette = paint->palette;
-
-  if (palette == nullptr) {
-    return OPERATOR_CANCELLED;
-  }
-
-  tPaletteColorHSV *color_array = nullptr;
-  tPaletteColorHSV *col_elm = nullptr;
-
-  const int totcol = BLI_listbase_count(&palette->colors);
-
-  if (totcol > 0) {
-    color_array = MEM_cnew_array<tPaletteColorHSV>(totcol, __func__);
-    /* Put all colors in an array. */
-    int t = 0;
-    LISTBASE_FOREACH (PaletteColor *, color, &palette->colors) {
-      float h, s, v;
-      rgb_to_hsv(color->rgb[0], color->rgb[1], color->rgb[2], &h, &s, &v);
-      col_elm = &color_array[t];
-      copy_v3_v3(col_elm->rgb, color->rgb);
-      col_elm->value = color->value;
-      col_elm->h = h;
-      col_elm->s = s;
-      col_elm->v = v;
-      t++;
-    }
-    /* Sort */
-    if (type == 1) {
-      BKE_palette_sort_hsv(color_array, totcol);
-    }
-    else if (type == 2) {
-      BKE_palette_sort_svh(color_array, totcol);
-    }
-    else if (type == 3) {
-      BKE_palette_sort_vhs(color_array, totcol);
-    }
-    else {
-      BKE_palette_sort_luminance(color_array, totcol);
-    }
-
-    /* Clear old color swatches. */
-    LISTBASE_FOREACH_MUTABLE (PaletteColor *, color, &palette->colors) {
-      BKE_palette_color_remove(palette, color);
-    }
-
-    /* Recreate swatches sorted. */
-    for (int i = 0; i < totcol; i++) {
-      col_elm = &color_array[i];
-      PaletteColor *palcol = BKE_palette_color_add(palette);
-      if (palcol) {
-        copy_v3_v3(palcol->rgb, col_elm->rgb);
-      }
-    }
-  }
-
-  /* Free memory. */
-  if (totcol > 0) {
-    MEM_SAFE_FREE(color_array);
-  }
-
-  WM_event_add_notifier(C, NC_BRUSH | NA_EDITED, nullptr);
-
-  return OPERATOR_FINISHED;
-}
-
-static void PALETTE_OT_sort(wmOperatorType *ot)
-{
-  static const EnumPropertyItem sort_type[] = {
-      {1, "HSV", 0, "Hue, Saturation, Value", ""},
-      {2, "SVH", 0, "Saturation, Value, Hue", ""},
-      {3, "VHS", 0, "Value, Hue, Saturation", ""},
-      {4, "LUMINANCE", 0, "Luminance", ""},
-      {0, nullptr, 0, nullptr, nullptr},
-  };
-
-  /* identifiers */
-  ot->name = "Sort Palette";
-  ot->idname = "PALETTE_OT_sort";
-  ot->description = "Sort Palette Colors";
-
-  /* api callbacks */
-  ot->exec = palette_sort_exec;
-  ot->poll = palette_poll;
-
-  /* flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-
-  ot->prop = RNA_def_enum(ot->srna, "type", sort_type, 1, "Type", "");
-}
-
-/* Move colors in palette. */
-static int palette_color_move_exec(bContext *C, wmOperator *op)
-{
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Palette *palette = paint->palette;
-  PaletteColor *palcolor = static_cast<PaletteColor *>(
-      BLI_findlink(&palette->colors, palette->active_color));
-
-  if (palcolor == nullptr) {
-    return OPERATOR_CANCELLED;
-  }
-
-  const int direction = RNA_enum_get(op->ptr, "type");
-
-  BLI_assert(ELEM(direction, -1, 0, 1)); /* we use value below */
-  if (BLI_listbase_link_move(&palette->colors, palcolor, direction)) {
-    palette->active_color += direction;
-    WM_event_add_notifier(C, NC_BRUSH | NA_EDITED, nullptr);
-  }
-
-  return OPERATOR_FINISHED;
-}
-
-static void PALETTE_OT_color_move(wmOperatorType *ot)
-{
-  static const EnumPropertyItem slot_move[] = {
-      {-1, "UP", 0, "Up", ""},
-      {1, "DOWN", 0, "Down", ""},
-      {0, nullptr, 0, nullptr, nullptr},
-  };
-
-  /* identifiers */
-  ot->name = "Move Palette Color";
-  ot->idname = "PALETTE_OT_color_move";
-  ot->description = "Move the active Color up/down in the list";
-
-  /* api callbacks */
-  ot->exec = palette_color_move_exec;
-  ot->poll = palette_poll;
-
-  /* flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-
-  ot->prop = RNA_def_enum(ot->srna, "type", slot_move, 0, "Type", "");
-}
-
-/* Join Palette swatches. */
-static int palette_join_exec(bContext *C, wmOperator *op)
-{
-  Main *bmain = CTX_data_main(C);
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Palette *palette = paint->palette;
-  Palette *palette_join = nullptr;
-  bool done = false;
-
-  char name[MAX_ID_NAME - 2];
-  RNA_string_get(op->ptr, "palette", name);
-
-  if ((palette == nullptr) || (name[0] == '\0')) {
-    return OPERATOR_CANCELLED;
-  }
-
-  palette_join = (Palette *)BKE_libblock_find_name(bmain, ID_PAL, name);
-  if (palette_join == nullptr) {
-    return OPERATOR_CANCELLED;
-  }
-
-  const int totcol = BLI_listbase_count(&palette_join->colors);
-
-  if (totcol > 0) {
-    LISTBASE_FOREACH (PaletteColor *, color, &palette_join->colors) {
-      PaletteColor *palcol = BKE_palette_color_add(palette);
-      if (palcol) {
-        copy_v3_v3(palcol->rgb, color->rgb);
-        palcol->value = color->value;
-        done = true;
-      }
-    }
-  }
-
-  if (done) {
-    /* Clear old color swatches. */
-    LISTBASE_FOREACH_MUTABLE (PaletteColor *, color, &palette_join->colors) {
-      BKE_palette_color_remove(palette_join, color);
-    }
-
-    /* Notifier. */
-    WM_event_add_notifier(C, NC_BRUSH | NA_EDITED, nullptr);
-  }
-
-  return OPERATOR_FINISHED;
-}
-
-static void PALETTE_OT_join(wmOperatorType *ot)
-{
-  /* identifiers */
-  ot->name = "Join Palette Swatches";
-  ot->idname = "PALETTE_OT_join";
-  ot->description = "Join Palette Swatches";
-
-  /* api callbacks */
-  ot->exec = palette_join_exec;
-  ot->poll = palette_poll;
-
-  /* flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-
-  /* properties */
-  RNA_def_string(ot->srna, "palette", nullptr, MAX_ID_NAME - 2, "Palette", "Name of the Palette");
-}
-
-static int brush_reset_exec(bContext *C, wmOperator * /*op*/)
-{
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = BKE_paint_brush(paint);
-  Object *ob = CTX_data_active_object(C);
-
-  if (!ob || !brush) {
-    return OPERATOR_CANCELLED;
-  }
-
-  /* TODO: other modes */
-  if (ob->mode & OB_MODE_SCULPT) {
-    BKE_brush_sculpt_reset(brush);
-  }
-  else {
-    return OPERATOR_CANCELLED;
-  }
-  WM_event_add_notifier(C, NC_BRUSH | NA_EDITED, brush);
-
-  return OPERATOR_FINISHED;
-}
-
-static void BRUSH_OT_reset(wmOperatorType *ot)
-{
-  /* identifiers */
-  ot->name = "Reset Brush";
-  ot->description = "Return brush to defaults based on current tool";
-  ot->idname = "BRUSH_OT_reset";
-
-  /* api callbacks */
-  ot->exec = brush_reset_exec;
-
-  /* flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-}
-
-static int brush_tool(const Brush *brush, size_t tool_offset)
-{
-  return *(((char *)brush) + tool_offset);
-}
-
-static void brush_tool_set(const Brush *brush, size_t tool_offset, int tool)
-{
-  *(((char *)brush) + tool_offset) = tool;
-}
-
-static Brush *brush_tool_cycle(Main *bmain, Paint *paint, Brush *brush_orig, const int tool)
-{
-  Brush *brush, *first_brush;
-
-  if (!brush_orig && !(brush_orig = static_cast<Brush *>(bmain->brushes.first))) {
-    return nullptr;
-  }
-
-  if (brush_tool(brush_orig, paint->runtime.tool_offset) != tool) {
-    /* If current brush's tool is different from what we need,
-     * start cycling from the beginning of the list.
-     * Such logic will activate the same exact brush not relating from
-     * which tool user requests other tool.
-     */
-
-    /* Try to tool-slot first. */
-    first_brush = BKE_paint_toolslots_brush_get(paint, tool);
-    if (first_brush == nullptr) {
-      first_brush = static_cast<Brush *>(bmain->brushes.first);
-    }
-  }
-  else {
-    /* If user wants to switch to brush with the same tool as
-     * currently active brush do a cycling via all possible
-     * brushes with requested tool. */
-    first_brush = brush_orig->id.next ? static_cast<Brush *>(brush_orig->id.next) :
-                                        static_cast<Brush *>(bmain->brushes.first);
-  }
-
-  /* get the next brush with the active tool */
-  brush = first_brush;
-  do {
-    if ((brush->ob_mode & paint->runtime.ob_mode) &&
-        (brush_tool(brush, paint->runtime.tool_offset) == tool))
-    {
-      return brush;
-    }
-
-    brush = brush->id.next ? static_cast<Brush *>(brush->id.next) :
-                             static_cast<Brush *>(bmain->brushes.first);
-  } while (brush != first_brush);
-
-  return nullptr;
-}
-
-static Brush *brush_tool_toggle(Main *bmain, Paint *paint, Brush *brush_orig, const int tool)
-{
-  if (!brush_orig || brush_tool(brush_orig, paint->runtime.tool_offset) != tool) {
-    Brush *br;
-    /* if the current brush is not using the desired tool, look
-     * for one that is */
-    br = brush_tool_cycle(bmain, paint, brush_orig, tool);
-    /* store the previously-selected brush */
-    if (br) {
-      br->toggle_brush = brush_orig;
-    }
-
-    return br;
-  }
-  if (brush_orig->toggle_brush) {
-    /* if current brush is using the desired tool, try to toggle
-     * back to the previously selected brush. */
-    return brush_orig->toggle_brush;
-  }
-  return nullptr;
-}
-
-/** The name of the active tool is "builtin_brush." concatenated with the returned string. */
-static blender::StringRefNull curves_active_tool_name_get(const eBrushCurvesSculptTool tool)
-{
-  switch (tool) {
-    case CURVES_SCULPT_TOOL_COMB:
-      return "comb";
-    case CURVES_SCULPT_TOOL_DELETE:
-      return "delete";
-    case CURVES_SCULPT_TOOL_SNAKE_HOOK:
-      return "snake_hook";
-    case CURVES_SCULPT_TOOL_ADD:
-      return "add";
-    case CURVES_SCULPT_TOOL_GROW_SHRINK:
-      return "grow_shrink";
-    case CURVES_SCULPT_TOOL_SELECTION_PAINT:
-      return "selection_paint";
-    case CURVES_SCULPT_TOOL_PINCH:
-      return "pinch";
-    case CURVES_SCULPT_TOOL_SMOOTH:
-      return "smooth";
-    case CURVES_SCULPT_TOOL_PUFF:
-      return "puff";
-    case CURVES_SCULPT_TOOL_DENSITY:
-      return "density";
-    case CURVES_SCULPT_TOOL_SLIDE:
-      return "slide";
-  }
-  return "";
-}
-
-static bool brush_generic_tool_set(bContext *C,
-                                   Main *bmain,
-                                   Paint *paint,
-                                   const int tool,
-                                   const char *tool_name,
-                                   const bool create_missing,
-                                   const bool toggle)
-{
-  Brush *brush, *brush_orig = BKE_paint_brush(paint);
-
-  if (toggle) {
-    brush = brush_tool_toggle(bmain, paint, brush_orig, tool);
-  }
-  else {
-    brush = brush_tool_cycle(bmain, paint, brush_orig, tool);
-  }
-
-  if (((brush == nullptr) && create_missing) &&
-      ((brush_orig == nullptr) || brush_tool(brush_orig, paint->runtime.tool_offset) != tool))
-  {
-    brush = BKE_brush_add(bmain, tool_name, eObjectMode(paint->runtime.ob_mode));
-    id_us_min(&brush->id); /* fake user only */
-    brush_tool_set(brush, paint->runtime.tool_offset, tool);
-    brush->toggle_brush = brush_orig;
-  }
-
-  if (brush) {
-    BKE_paint_brush_set(paint, brush);
-    BKE_paint_invalidate_overlay_all();
-
-    WM_main_add_notifier(NC_BRUSH | NA_EDITED, brush);
-
-    /* Tool System
-     * This is needed for when there is a non-sculpt tool active (transform for e.g.).
-     * In case we are toggling (and the brush changed to the toggle_brush), we need to get the
-     * tool_name again. */
-    int tool_result = brush_tool(brush, paint->runtime.tool_offset);
-    PaintMode paint_mode = BKE_paintmode_get_active_from_context(C);
-
-    if (paint_mode == PaintMode::SculptCurves) {
-      tool_name = curves_active_tool_name_get(eBrushCurvesSculptTool(tool)).c_str();
-    }
-    else {
-      const EnumPropertyItem *items = BKE_paint_get_tool_enum_from_paintmode(paint_mode);
-      RNA_enum_name_from_value(items, tool_result, &tool_name);
-    }
-
-    char tool_id[MAX_NAME];
-    SNPRINTF(tool_id, "builtin_brush.%s", tool_name);
-    WM_toolsystem_ref_set_by_id(C, tool_id);
-
-    return true;
-  }
-  return false;
-}
-
-static const PaintMode brush_select_paint_modes[] = {
-    PaintMode::Sculpt,
-    PaintMode::Vertex,
-    PaintMode::Weight,
-    PaintMode::Texture3D,
-    PaintMode::GPencil,
-    PaintMode::VertexGPencil,
-    PaintMode::SculptGPencil,
-    PaintMode::WeightGPencil,
-    PaintMode::SculptCurves,
-};
-
-static int brush_select_exec(bContext *C, wmOperator *op)
-{
-  Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  const bool create_missing = RNA_boolean_get(op->ptr, "create_missing");
-  const bool toggle = RNA_boolean_get(op->ptr, "toggle");
-  const char *tool_name = "Brush";
-  int tool = 0;
-
-  PaintMode paint_mode = PaintMode::Invalid;
-  for (int i = 0; i < ARRAY_SIZE(brush_select_paint_modes); i++) {
-    paint_mode = brush_select_paint_modes[i];
-    const char *op_prop_id = BKE_paint_get_tool_prop_id_from_paintmode(paint_mode);
-    PropertyRNA *prop = RNA_struct_find_property(op->ptr, op_prop_id);
-    if (RNA_property_is_set(op->ptr, prop)) {
-      tool = RNA_property_enum_get(op->ptr, prop);
-      break;
-    }
-  }
-
-  if (paint_mode == PaintMode::Invalid) {
-    return OPERATOR_CANCELLED;
-  }
-
-  Paint *paint = BKE_paint_get_active_from_paintmode(scene, paint_mode);
-  if (paint == nullptr) {
-    return OPERATOR_CANCELLED;
-  }
-
-  if (paint_mode == PaintMode::SculptCurves) {
-    tool_name = curves_active_tool_name_get(eBrushCurvesSculptTool(tool)).c_str();
-  }
-  else {
-    const EnumPropertyItem *items = BKE_paint_get_tool_enum_from_paintmode(paint_mode);
-    RNA_enum_name_from_value(items, tool, &tool_name);
-  }
-
-  if (brush_generic_tool_set(C, bmain, paint, tool, tool_name, create_missing, toggle)) {
-    return OPERATOR_FINISHED;
-  }
-  return OPERATOR_CANCELLED;
-}
-
-static void PAINT_OT_brush_select(wmOperatorType *ot)
-{
-  PropertyRNA *prop;
-
-  /* identifiers */
-  ot->name = "Brush Select";
-  ot->description = "Select a paint mode's brush by tool type";
-  ot->idname = "PAINT_OT_brush_select";
-
-  /* api callbacks */
-  ot->exec = brush_select_exec;
-
-  /* flags */
-  ot->flag = 0;
-
-  /* props */
-  /* All properties are hidden, so as not to show the redo panel. */
-  for (int i = 0; i < ARRAY_SIZE(brush_select_paint_modes); i++) {
-    const PaintMode paint_mode = brush_select_paint_modes[i];
-    const char *prop_id = BKE_paint_get_tool_prop_id_from_paintmode(paint_mode);
-    prop = RNA_def_enum(
-        ot->srna, prop_id, BKE_paint_get_tool_enum_from_paintmode(paint_mode), 0, prop_id, "");
-    RNA_def_property_translation_context(
-        prop, BKE_paint_get_tool_enum_translation_context_from_paintmode(paint_mode));
-    RNA_def_property_flag(prop, PROP_HIDDEN);
-  }
-
-  prop = RNA_def_boolean(
-      ot->srna, "toggle", false, "Toggle", "Toggle between two brushes rather than cycling");
-  RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
-  prop = RNA_def_boolean(ot->srna,
-                         "create_missing",
-                         false,
-                         "Create Missing",
-                         "If the requested brush type does not exist, create a new brush");
-  RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
 }
 
 /***** Stencil Control *****/
@@ -1040,27 +123,28 @@ enum StencilTextureMode {
 };
 
 enum StencilConstraint {
+  STENCIL_CONSTRAINT_NONE = 0,
   STENCIL_CONSTRAINT_X = 1,
   STENCIL_CONSTRAINT_Y = 2,
 };
 
 struct StencilControlData {
-  float init_mouse[2];
-  float init_spos[2];
-  float init_sdim[2];
-  float init_rot;
-  float init_angle;
-  float lenorig;
-  float area_size[2];
-  StencilControlMode mode;
-  StencilConstraint constrain_mode;
+  float init_mouse[2] = {0};
+  float init_spos[2] = {0};
+  float init_sdim[2] = {0};
+  float init_rot = 0.0f;
+  float init_angle = 0.0f;
+  float lenorig = 0.0f;
+  float area_size[2] = {0};
+  StencilControlMode mode = STENCIL_TRANSLATE;
+  StencilConstraint constrain_mode = STENCIL_CONSTRAINT_NONE;
   /** We are tweaking mask or color stencil. */
-  int mask;
-  Brush *br;
-  float *dim_target;
-  float *rot_target;
-  float *pos_target;
-  short launch_event;
+  int mask = 0;
+  Brush *br = nullptr;
+  float *dim_target = nullptr;
+  float *rot_target = nullptr;
+  float *pos_target = nullptr;
+  short launch_event = 0;
 };
 
 static void stencil_set_target(StencilControlData *scd)
@@ -1095,7 +179,7 @@ static void stencil_set_target(StencilControlData *scd)
   scd->init_angle = atan2f(mdiff[1], mdiff[0]);
 }
 
-static int stencil_control_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus stencil_control_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   Paint *paint = BKE_paint_get_active_from_context(C);
   Brush *br = BKE_paint_brush(paint);
@@ -1115,7 +199,7 @@ static int stencil_control_invoke(bContext *C, wmOperator *op, const wmEvent *ev
     }
   }
 
-  scd = static_cast<StencilControlData *>(MEM_mallocN(sizeof(StencilControlData), __func__));
+  scd = MEM_new<StencilControlData>(__func__);
   scd->mask = mask;
   scd->br = br;
 
@@ -1123,7 +207,7 @@ static int stencil_control_invoke(bContext *C, wmOperator *op, const wmEvent *ev
 
   stencil_set_target(scd);
 
-  scd->mode = StencilControlMode(RNA_enum_get(op->ptr, "mode"));
+  scd->mode = RNA_enum_get<StencilControlMode>(op->ptr, "mode");
   scd->launch_event = WM_userdef_event_type_from_keymap_type(event->type);
   scd->area_size[0] = region->winx;
   scd->area_size[1] = region->winy;
@@ -1145,7 +229,7 @@ static void stencil_control_cancel(bContext * /*C*/, wmOperator *op)
 {
   StencilControlData *scd = static_cast<StencilControlData *>(op->customdata);
   stencil_restore(scd);
-  MEM_freeN(scd);
+  MEM_delete(scd);
 }
 
 static void stencil_control_calculate(StencilControlData *scd, const int mval[2])
@@ -1165,6 +249,7 @@ static void stencil_control_calculate(StencilControlData *scd, const int mval[2]
       CLAMP(scd->pos_target[1],
             -scd->dim_target[1] + PIXEL_MARGIN,
             scd->area_size[1] + scd->dim_target[1] - PIXEL_MARGIN);
+      BKE_brush_tag_unsaved_changes(scd->br);
 
       break;
     case STENCIL_SCALE: {
@@ -1181,6 +266,7 @@ static void stencil_control_calculate(StencilControlData *scd, const int mval[2]
       }
       clamp_v2(mdiff, 5.0f, 10000.0f);
       copy_v2_v2(scd->dim_target, mdiff);
+      BKE_brush_tag_unsaved_changes(scd->br);
       break;
     }
     case STENCIL_ROTATE: {
@@ -1195,18 +281,19 @@ static void stencil_control_calculate(StencilControlData *scd, const int mval[2]
         angle -= float(2 * M_PI);
       }
       *scd->rot_target = angle;
+      BKE_brush_tag_unsaved_changes(scd->br);
       break;
     }
   }
 #undef PIXEL_MARGIN
 }
 
-static int stencil_control_modal(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus stencil_control_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
   StencilControlData *scd = static_cast<StencilControlData *>(op->customdata);
 
   if (event->type == scd->launch_event && event->val == KM_RELEASE) {
-    MEM_freeN(op->customdata);
+    MEM_delete(scd);
     WM_event_add_notifier(C, NC_WINDOW, nullptr);
     return OPERATOR_FINISHED;
   }
@@ -1226,7 +313,7 @@ static int stencil_control_modal(bContext *C, wmOperator *op, const wmEvent *eve
       if (event->val == KM_PRESS) {
 
         if (scd->constrain_mode == STENCIL_CONSTRAINT_X) {
-          scd->constrain_mode = StencilConstraint(0);
+          scd->constrain_mode = STENCIL_CONSTRAINT_NONE;
         }
         else {
           scd->constrain_mode = STENCIL_CONSTRAINT_X;
@@ -1238,7 +325,7 @@ static int stencil_control_modal(bContext *C, wmOperator *op, const wmEvent *eve
     case EVT_YKEY:
       if (event->val == KM_PRESS) {
         if (scd->constrain_mode == STENCIL_CONSTRAINT_Y) {
-          scd->constrain_mode = StencilConstraint(0);
+          scd->constrain_mode = STENCIL_CONSTRAINT_NONE;
         }
         else {
           scd->constrain_mode = STENCIL_CONSTRAINT_Y;
@@ -1263,7 +350,7 @@ static bool stencil_control_poll(bContext *C)
   Paint *paint;
   Brush *br;
 
-  if (!blender::ed::sculpt_paint::paint_supports_texture(mode)) {
+  if (!ed::sculpt_paint::paint_supports_texture(mode)) {
     return false;
   }
 
@@ -1292,7 +379,7 @@ static void BRUSH_OT_stencil_control(wmOperatorType *ot)
   ot->description = "Control the stencil brush";
   ot->idname = "BRUSH_OT_stencil_control";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = stencil_control_invoke;
   ot->modal = stencil_control_modal;
   ot->cancel = stencil_control_cancel;
@@ -1303,12 +390,12 @@ static void BRUSH_OT_stencil_control(wmOperatorType *ot)
 
   PropertyRNA *prop;
   prop = RNA_def_enum(ot->srna, "mode", stencil_control_items, STENCIL_TRANSLATE, "Tool", "");
-  RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
+  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
   prop = RNA_def_enum(ot->srna, "texmode", stencil_texture_items, STENCIL_PRIMARY, "Tool", "");
-  RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
+  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 }
 
-static int stencil_fit_image_aspect_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus stencil_fit_image_aspect_exec(bContext *C, wmOperator *op)
 {
   Paint *paint = BKE_paint_get_active_from_context(C);
   Brush *br = BKE_paint_brush(paint);
@@ -1357,6 +444,7 @@ static int stencil_fit_image_aspect_exec(bContext *C, wmOperator *op)
       br->stencil_dimension[0] = fabsf(factor * aspx);
       br->stencil_dimension[1] = fabsf(factor * aspy);
     }
+    BKE_brush_tag_unsaved_changes(br);
   }
 
   WM_event_add_notifier(C, NC_WINDOW, nullptr);
@@ -1372,7 +460,7 @@ static void BRUSH_OT_stencil_fit_image_aspect(wmOperatorType *ot)
       "When using an image texture, adjust the stencil size to fit the image aspect ratio";
   ot->idname = "BRUSH_OT_stencil_fit_image_aspect";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = stencil_fit_image_aspect_exec;
   ot->poll = stencil_control_poll;
 
@@ -1385,7 +473,7 @@ static void BRUSH_OT_stencil_fit_image_aspect(wmOperatorType *ot)
       ot->srna, "mask", false, "Modify Mask Stencil", "Modify either the primary or mask stencil");
 }
 
-static int stencil_reset_transform_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus stencil_reset_transform_exec(bContext *C, wmOperator *op)
 {
   Paint *paint = BKE_paint_get_active_from_context(C);
   Brush *br = BKE_paint_brush(paint);
@@ -1414,6 +502,7 @@ static int stencil_reset_transform_exec(bContext *C, wmOperator *op)
     br->mtex.rot = 0;
   }
 
+  BKE_brush_tag_unsaved_changes(br);
   WM_event_add_notifier(C, NC_WINDOW, nullptr);
 
   return OPERATOR_FINISHED;
@@ -1426,7 +515,7 @@ static void BRUSH_OT_stencil_reset_transform(wmOperatorType *ot)
   ot->description = "Reset the stencil transformation to the default";
   ot->idname = "BRUSH_OT_stencil_reset_transform";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = stencil_reset_transform_exec;
   ot->poll = stencil_control_poll;
 
@@ -1478,18 +567,17 @@ void ED_operatortypes_paint()
   WM_operatortype_append(PAINTCURVE_OT_cursor);
 
   /* brush */
-  WM_operatortype_append(BRUSH_OT_add);
-  WM_operatortype_append(BRUSH_OT_add_gpencil);
   WM_operatortype_append(BRUSH_OT_scale_size);
-  WM_operatortype_append(BRUSH_OT_curve_preset);
-  WM_operatortype_append(BRUSH_OT_sculpt_curves_falloff_preset);
-  WM_operatortype_append(BRUSH_OT_reset);
   WM_operatortype_append(BRUSH_OT_stencil_control);
   WM_operatortype_append(BRUSH_OT_stencil_fit_image_aspect);
   WM_operatortype_append(BRUSH_OT_stencil_reset_transform);
-
-  /* NOTE: particle uses a different system, can be added with existing operators in `wm.py`. */
-  WM_operatortype_append(PAINT_OT_brush_select);
+  WM_operatortype_append(BRUSH_OT_asset_activate);
+  WM_operatortype_append(BRUSH_OT_asset_save_as);
+  WM_operatortype_append(BRUSH_OT_asset_edit_metadata);
+  WM_operatortype_append(BRUSH_OT_asset_load_preview);
+  WM_operatortype_append(BRUSH_OT_asset_delete);
+  WM_operatortype_append(BRUSH_OT_asset_save);
+  WM_operatortype_append(BRUSH_OT_asset_revert);
 
   /* image */
   WM_operatortype_append(PAINT_OT_texture_paint_toggle);
@@ -1512,7 +600,9 @@ void ED_operatortypes_paint()
   WM_operatortype_append(PAINT_OT_weight_sample_group);
 
   /* uv */
-  WM_operatortype_append(SCULPT_OT_uv_sculpt_stroke);
+  WM_operatortype_append(SCULPT_OT_uv_sculpt_grab);
+  WM_operatortype_append(SCULPT_OT_uv_sculpt_relax);
+  WM_operatortype_append(SCULPT_OT_uv_sculpt_pinch);
 
   /* vertex selection */
   WM_operatortype_append(PAINT_OT_vert_select_all);
@@ -1522,6 +612,7 @@ void ED_operatortypes_paint()
   WM_operatortype_append(PAINT_OT_vert_select_linked_pick);
   WM_operatortype_append(PAINT_OT_vert_select_more);
   WM_operatortype_append(PAINT_OT_vert_select_less);
+  WM_operatortype_append(PAINT_OT_vert_select_loop);
 
   /* vertex */
   WM_operatortype_append(PAINT_OT_vertex_paint_toggle);
@@ -1552,13 +643,34 @@ void ED_operatortypes_paint()
   WM_operatortype_append(hide::PAINT_OT_hide_show);
   WM_operatortype_append(hide::PAINT_OT_hide_show_lasso_gesture);
   WM_operatortype_append(hide::PAINT_OT_hide_show_line_gesture);
+  WM_operatortype_append(hide::PAINT_OT_hide_show_polyline_gesture);
   WM_operatortype_append(hide::PAINT_OT_visibility_invert);
+  WM_operatortype_append(hide::PAINT_OT_visibility_filter);
 
   /* paint masking */
   WM_operatortype_append(mask::PAINT_OT_mask_flood_fill);
   WM_operatortype_append(mask::PAINT_OT_mask_lasso_gesture);
   WM_operatortype_append(mask::PAINT_OT_mask_box_gesture);
   WM_operatortype_append(mask::PAINT_OT_mask_line_gesture);
+  WM_operatortype_append(mask::PAINT_OT_mask_polyline_gesture);
+}
+
+static wmKeyMap *paint_stroke_modal_keymap(wmKeyConfig *keyconf)
+{
+  static const EnumPropertyItem modal_items[] = {
+      {PAINT_STROKE_MODAL_CANCEL, "CANCEL", 0, "Cancel", "Cancel and undo a stroke in progress"},
+      {0}};
+
+  static const char *name = "Paint Stroke Modal";
+
+  wmKeyMap *keymap = WM_modalkeymap_find(keyconf, name);
+
+  /* This function is called for each space-type, only needs to add map once. */
+  if (!keymap) {
+    keymap = WM_modalkeymap_ensure(keyconf, name, modal_items);
+  }
+
+  return keymap;
 }
 
 void ED_keymap_paint(wmKeyConfig *keyconf)
@@ -1571,7 +683,7 @@ void ED_keymap_paint(wmKeyConfig *keyconf)
 
   /* Sculpt mode */
   keymap = WM_keymap_ensure(keyconf, "Sculpt", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = SCULPT_mode_poll;
+  keymap->poll = sculpt_mode_poll;
 
   /* Vertex Paint mode */
   keymap = WM_keymap_ensure(keyconf, "Vertex Paint", SPACE_EMPTY, RGN_TYPE_WINDOW);
@@ -1598,6 +710,9 @@ void ED_keymap_paint(wmKeyConfig *keyconf)
   /* paint stroke */
   keymap = paint_stroke_modal_keymap(keyconf);
   WM_modalkeymap_assign(keymap, "SCULPT_OT_brush_stroke");
+  WM_modalkeymap_assign(keymap, "PAINT_OT_vertex_paint");
+  WM_modalkeymap_assign(keymap, "PAINT_OT_weight_paint");
+  WM_modalkeymap_assign(keymap, "PAINT_OT_image_paint");
 
   /* Curves Sculpt mode. */
   keymap = WM_keymap_ensure(keyconf, "Sculpt Curves", SPACE_EMPTY, RGN_TYPE_WINDOW);
@@ -1606,3 +721,5 @@ void ED_keymap_paint(wmKeyConfig *keyconf)
   /* sculpt expand. */
   expand::modal_keymap(keyconf);
 }
+
+}  // namespace blender

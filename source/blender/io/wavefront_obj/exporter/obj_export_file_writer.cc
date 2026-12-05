@@ -7,17 +7,22 @@
  */
 
 #include <algorithm>
-#include <cstdio>
-#include <sstream>
+#include <system_error>
 
 #include "BKE_attribute.hh"
 #include "BKE_blender_version.h"
 #include "BKE_mesh.hh"
 
-#include "BLI_color.hh"
+#include "BLI_color_types.hh"
 #include "BLI_enumerable_thread_specific.hh"
+#include "BLI_fileops.hh"
+#include "BLI_math_color_c.hh"
 #include "BLI_math_matrix.hh"
-#include "BLI_path_util.h"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_path_utils.hh"
+#include "BLI_string.hh"
 #include "BLI_task.hh"
 
 #include "IO_path_util.hh"
@@ -28,7 +33,13 @@
 
 #include "obj_export_file_writer.hh"
 
-namespace blender::io::obj {
+#include "CLG_log.h"
+
+namespace blender {
+
+static CLG_LogRef LOG = {"io.obj"};
+
+namespace io::obj {
 /**
  * Per reference http://www.martinreddy.net/gfx/3d/OBJ.spec:
  * To turn off smoothing groups, use a value of 0 or off.
@@ -46,8 +57,26 @@ static const char *DEFORM_GROUP_DISABLED = "off";
  * Per reference http://www.martinreddy.net/gfx/3d/OBJ.spec:
  * Once a material is assigned, it cannot be turned off; it can only be changed.
  * If a material name is not specified, a white material is used.
- * So an empty material name is written. */
+ * So an empty material name is written.
+ */
 static const char *MATERIAL_GROUP_DISABLED = "";
+
+OBJWriter::OBJWriter(const char *filepath, const OBJExportParams &export_params) noexcept(false)
+    : export_params_(export_params), outfile_path_(filepath), outfile_(nullptr)
+{
+  outfile_ = BLI_fopen(filepath, "wb");
+  if (!outfile_) {
+    throw std::system_error(errno, std::system_category(), "Cannot open file " + outfile_path_);
+  }
+}
+OBJWriter::~OBJWriter()
+{
+  if (outfile_ && std::fclose(outfile_)) {
+    CLOG_ERROR(&LOG,
+               "Error: could not close file '%s' properly, it may be corrupted.",
+               outfile_path_.c_str());
+  }
+}
 
 void OBJWriter::write_vert_uv_normal_indices(FormatHandler &fh,
                                              const IndexOffsets &offsets,
@@ -173,14 +202,10 @@ void OBJWriter::write_header() const
 
 void OBJWriter::write_mtllib_name(const StringRefNull mtl_filepath) const
 {
-  /* Split .MTL file path into parent directory and filename. */
+  /* Split `.MTL` file path into parent directory and filename. */
   char mtl_file_name[FILE_MAXFILE];
   char mtl_dir_name[FILE_MAXDIR];
-  BLI_path_split_dir_file(mtl_filepath.data(),
-                          mtl_dir_name,
-                          sizeof(mtl_dir_name),
-                          mtl_file_name,
-                          sizeof(mtl_file_name));
+  BLI_path_split_dir_file(mtl_filepath.data(), mtl_dir_name, mtl_file_name);
   FormatHandler fh;
   fh.write_obj_mtllib(mtl_file_name);
   fh.write_to_file(outfile_);
@@ -386,12 +411,16 @@ void OBJWriter::write_face_elements(FormatHandler &fh,
     }
 
     /* Write material name and material group if different from previous. */
-    if (export_params_.export_materials && obj_mesh_data.tot_materials() > 0) {
+    if ((export_params_.export_materials || export_params_.export_material_groups) &&
+        obj_mesh_data.tot_materials() > 0)
+    {
       const int16_t prev_mat = idx == 0 ? NEGATIVE_INIT : std::max(0, material_indices[prev_i]);
       const int16_t mat = std::max(0, material_indices[i]);
       if (mat != prev_mat) {
         if (mat == NOT_FOUND) {
-          buf.write_obj_usemtl(MATERIAL_GROUP_DISABLED);
+          if (export_params_.export_materials) {
+            buf.write_obj_usemtl(MATERIAL_GROUP_DISABLED);
+          }
         }
         else {
           const char *mat_name = matname_fn(mat);
@@ -403,7 +432,9 @@ void OBJWriter::write_face_elements(FormatHandler &fh,
             spaces_to_underscores(object_name);
             buf.write_obj_group(object_name + "_" + mat_name);
           }
-          buf.write_obj_usemtl(mat_name);
+          if (export_params_.export_materials) {
+            buf.write_obj_usemtl(mat_name);
+          }
         }
       }
     }
@@ -423,73 +454,97 @@ void OBJWriter::write_edges_indices(FormatHandler &fh,
                                     const OBJMesh &obj_mesh_data) const
 {
   const Mesh &mesh = *obj_mesh_data.get_mesh();
-  const bke::LooseEdgeCache &loose_edges = mesh.loose_edges();
-  if (loose_edges.count == 0) {
-    return;
-  }
-
   const Span<int2> edges = mesh.edges();
-  for (const int64_t i : edges.index_range()) {
-    if (loose_edges.is_loose_bits[i]) {
-      const int2 obj_edge = edges[i] + offsets.vertex_offset + 1;
-      fh.write_obj_edge(obj_edge[0], obj_edge[1]);
-    }
-  }
+  mesh.loose_edges().foreach_index([&](const int i) {
+    const int2 obj_edge = edges[i] + offsets.vertex_offset + 1;
+    fh.write_obj_edge(obj_edge[0], obj_edge[1]);
+  });
 }
 
-void OBJWriter::write_nurbs_curve(FormatHandler &fh, const OBJCurve &obj_nurbs_data) const
+static float4x4 compute_world_axes_transform(const OBJExportParams &export_params,
+                                             const float4x4 &object_to_world)
+{
+  float4x4 world_axes_transform;
+  float axes_transform[3][3];
+  unit_m3(axes_transform);
+  /* +Y-forward and +Z-up are the Blender's default axis settings. */
+  mat3_from_axis_conversion(
+      export_params.forward_axis, export_params.up_axis, IO_AXIS_Y, IO_AXIS_Z, axes_transform);
+  mul_m4_m3m4(world_axes_transform.ptr(), axes_transform, object_to_world.ptr());
+  /* #mul_m4_m3m4 does not transform last row of #Object.object_to_world, i.e. location data. */
+  mul_v3_m3v3(world_axes_transform[3], axes_transform, object_to_world.location());
+  world_axes_transform[3][3] = object_to_world[3][3];
+
+  /* Apply global scale transform. */
+  mul_v3_fl(world_axes_transform[0], export_params.global_scale);
+  mul_v3_fl(world_axes_transform[1], export_params.global_scale);
+  mul_v3_fl(world_axes_transform[2], export_params.global_scale);
+  mul_v3_fl(world_axes_transform[3], export_params.global_scale);
+
+  return world_axes_transform;
+}
+
+void OBJWriter::write_nurbs_curve(FormatHandler &fh, const IOBJCurve &obj_nurbs_data) const
 {
   const int total_splines = obj_nurbs_data.total_splines();
   for (int spline_idx = 0; spline_idx < total_splines; spline_idx++) {
-    const int total_vertices = obj_nurbs_data.total_spline_vertices(spline_idx);
-    for (int vertex_idx = 0; vertex_idx < total_vertices; vertex_idx++) {
-      const float3 vertex_coords = obj_nurbs_data.vertex_coordinates(
-          spline_idx, vertex_idx, export_params_.global_scale);
-      fh.write_obj_vertex(vertex_coords[0], vertex_coords[1], vertex_coords[2]);
-    }
+    /* Double check no surface is passed in as they are no supported (this is filtered when parsed)
+     */
+    BLI_assert(obj_nurbs_data.num_control_points_v(spline_idx) == 1);
+
+    const float4x4 world_axes_transform = compute_world_axes_transform(
+        export_params_, obj_nurbs_data.object_transform());
 
     const char *nurbs_name = obj_nurbs_data.get_curve_name();
-    const int nurbs_degree = obj_nurbs_data.get_nurbs_degree(spline_idx);
+    const int degree_u = obj_nurbs_data.get_nurbs_degree_u(spline_idx);
     fh.write_obj_group(nurbs_name);
     fh.write_obj_cstype();
-    fh.write_obj_nurbs_degree(nurbs_degree);
-    /**
-     * The numbers written here are indices into the vertex coordinates written
-     * earlier, relative to the line that is going to be written.
-     * [0.0 - 1.0] is the curve parameter range.
-     * 0.0 1.0 -1 -2 -3 -4 for a non-cyclic curve with 4 vertices.
-     * 0.0 1.0 -1 -2 -3 -4 -1 -2 -3 for a cyclic curve with 4 vertices.
-     */
-    const int total_control_points = obj_nurbs_data.total_spline_control_points(spline_idx);
+    fh.write_obj_nurbs_degree(degree_u);
+
+    const int num_points_u = obj_nurbs_data.num_control_points_u(spline_idx);
+
+    Vector<float> knot_buffer;
+    Span<float> knots_u = obj_nurbs_data.get_knots_u(spline_idx, knot_buffer);
+    IndexRange point_range(0, num_points_u);
+    knots_u = valid_nurb_control_point_range(degree_u + 1, knots_u, point_range);
+
+    /* Write coords */
+    Vector<float3> dynamic_point_buffer;
+    Span<float3> vertex_coords = obj_nurbs_data.vertex_coordinates(spline_idx,
+                                                                   dynamic_point_buffer);
+
+    /* Write only unique points. */
+    IndexRange point_loop_range = point_range.size() > vertex_coords.size() ?
+                                      point_range.drop_back(point_range.size() -
+                                                            vertex_coords.size()) :
+                                      point_range;
+    for (const int64_t index : point_loop_range) {
+      /* Modulo will loop back to the 0:th point, not the start of the point range! */
+      float3 co = vertex_coords[index % vertex_coords.size()];
+      mul_m4_v3(world_axes_transform.ptr(), &co.x);
+      fh.write_obj_vertex(co[0], co[1], co[2]);
+    }
+
     fh.write_obj_curve_begin();
-    for (int i = 0; i < total_control_points; i++) {
-      /* "+1" to keep indices one-based, even if they're negative: i.e., -1 refers to the
-       * last vertex coordinate, -2 second last. */
-      fh.write_obj_face_v(-((i % total_vertices) + 1));
+    fh.write_obj_nurbs_parm(knots_u[degree_u]);
+    fh.write_obj_nurbs_parm(knots_u.last(degree_u));
+
+    /* Loop over the [0, N) range, not its actual interval [x, N + x).
+     * For cyclic curves, up to [0, order) will be repeated.
+     */
+    for (int64_t index : point_range.index_range()) {
+      /* Write one based (1 ==> coords[0]) relative/negative indices.
+       * TODO: Write positive indices...
+       */
+      index = -(point_loop_range.size() - (index % point_loop_range.size()));
+      fh.write_obj_face_v(index);
     }
     fh.write_obj_curve_end();
 
-    /**
-     * In `parm u 0 0.1 ..` line:, (total control points + 2) equidistant numbers in the
-     * parameter range are inserted. However for curves with endpoint flag,
-     * first degree+1 numbers are zeroes, and last degree+1 numbers are ones
-     */
-
-    const short flagsu = obj_nurbs_data.get_nurbs_flagu(spline_idx);
-    const bool cyclic = flagsu & CU_NURB_CYCLIC;
-    const bool endpoint = !cyclic && (flagsu & CU_NURB_ENDPOINT);
+    /* Write knot vector. */
     fh.write_obj_nurbs_parm_begin();
-    for (int i = 1; i <= total_control_points + 2; i++) {
-      float parm = 1.0f * i / (total_control_points + 2 + 1);
-      if (endpoint) {
-        if (i <= nurbs_degree) {
-          parm = 0;
-        }
-        else if (i > total_control_points + 2 - nurbs_degree) {
-          parm = 1;
-        }
-      }
-      fh.write_obj_nurbs_parm(parm);
+    for (const float &u : knots_u) {
+      fh.write_obj_nurbs_parm(u);
     }
     fh.write_obj_nurbs_parm_end();
     fh.write_obj_nurbs_group_end();
@@ -497,7 +552,7 @@ void OBJWriter::write_nurbs_curve(FormatHandler &fh, const OBJCurve &obj_nurbs_d
 }
 
 /* -------------------------------------------------------------------- */
-/** \name .MTL writers.
+/** \name `.MTL` writers.
  * \{ */
 
 static const char *tex_map_type_to_string[] = {
@@ -521,21 +576,23 @@ BLI_STATIC_ASSERT(ARRAY_SIZE(tex_map_type_to_string) == int(MTLTexMapType::Count
  */
 static std::string float3_to_string(const float3 &numbers)
 {
-  std::ostringstream r_string;
-  r_string << numbers[0] << " " << numbers[1] << " " << numbers[2];
-  return r_string.str();
-};
+  return fmt::format("{} {} {}", numbers[0], numbers[1], numbers[2]);
+}
 
-MTLWriter::MTLWriter(const char *obj_filepath) noexcept(false)
+MTLWriter::MTLWriter(const char *obj_filepath, bool write_file) noexcept(false)
 {
-  mtl_filepath_ = obj_filepath;
-  /* It only makes sense to replace this extension if it's at least as long as the existing one. */
-  BLI_assert(strlen(BLI_path_extension(obj_filepath)) == 4);
-  const bool ok = BLI_path_extension_replace(
-      mtl_filepath_.data(), mtl_filepath_.size() + 1, ".mtl");
+  if (!write_file) {
+    return;
+  }
+  char mtl_path[FILE_MAX];
+  STRNCPY(mtl_path, obj_filepath);
+
+  const bool ok = BLI_path_extension_replace(mtl_path, ".mtl");
   if (!ok) {
     throw std::system_error(ENAMETOOLONG, std::system_category(), "");
   }
+
+  mtl_filepath_ = mtl_path;
   outfile_ = BLI_fopen(mtl_filepath_.c_str(), "wb");
   if (!outfile_) {
     throw std::system_error(errno, std::system_category(), "Cannot open file " + mtl_filepath_);
@@ -546,8 +603,9 @@ MTLWriter::~MTLWriter()
   if (outfile_) {
     fmt_handler_.write_to_file(outfile_);
     if (std::fclose(outfile_)) {
-      std::cerr << "Error: could not close the file '" << mtl_filepath_
-                << "' properly, it may be corrupted." << std::endl;
+      CLOG_ERROR(&LOG,
+                 "Error: could not close file '%s' properly, it may be corrupted.",
+                 mtl_filepath_.c_str());
     }
   }
 }
@@ -677,13 +735,12 @@ void MTLWriter::write_materials(const char *blen_filepath,
   }
 
   char blen_filedir[FILE_MAX];
-  BLI_path_split_dir_part(blen_filepath, blen_filedir, sizeof(blen_filedir));
+  BLI_path_split_dir_part(blen_filepath, blen_filedir);
   BLI_path_slash_native(blen_filedir);
   BLI_path_normalize(blen_filedir);
 
-  std::sort(mtlmaterials_.begin(),
-            mtlmaterials_.end(),
-            [](const MTLMaterial &a, const MTLMaterial &b) { return a.name < b.name; });
+  std::ranges::sort(mtlmaterials_,
+                    [](const MTLMaterial &a, const MTLMaterial &b) { return a.name < b.name; });
   Set<std::pair<std::string, std::string>> copy_set;
   for (const MTLMaterial &mtlmat : mtlmaterials_) {
     fmt_handler_.write_string("");
@@ -709,25 +766,25 @@ void MTLWriter::write_materials(const char *blen_filepath,
 
 Vector<int> MTLWriter::add_materials(const OBJMesh &mesh_to_export)
 {
-  Vector<int> r_mtl_indices;
-  r_mtl_indices.resize(mesh_to_export.tot_materials());
+  Vector<int> mtl_indices;
+  mtl_indices.resize(mesh_to_export.tot_materials());
   for (int16_t i = 0; i < mesh_to_export.tot_materials(); i++) {
     const Material *material = mesh_to_export.materials[i];
     if (!material) {
-      r_mtl_indices[i] = -1;
+      mtl_indices[i] = -1;
       continue;
     }
     int mtlmat_index = material_map_.lookup_default(material, -1);
     if (mtlmat_index != -1) {
-      r_mtl_indices[i] = mtlmat_index;
+      mtl_indices[i] = mtlmat_index;
     }
     else {
       mtlmaterials_.append(mtlmaterial_for_material(material));
-      r_mtl_indices[i] = mtlmaterials_.size() - 1;
-      material_map_.add_new(material, r_mtl_indices[i]);
+      mtl_indices[i] = mtlmaterials_.size() - 1;
+      material_map_.add_new(material, mtl_indices[i]);
     }
   }
-  return r_mtl_indices;
+  return mtl_indices;
 }
 
 const char *MTLWriter::mtlmaterial_name(int index)
@@ -739,4 +796,5 @@ const char *MTLWriter::mtlmaterial_name(int index)
 }
 /** \} */
 
-}  // namespace blender::io::obj
+}  // namespace io::obj
+}  // namespace blender

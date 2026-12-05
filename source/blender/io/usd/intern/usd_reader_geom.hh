@@ -4,15 +4,18 @@
 #pragma once
 
 #include "usd.hh"
+#include "usd_api_modifier.hh"
 #include "usd_reader_xform.hh"
+
+namespace blender {
 
 struct Mesh;
 
-namespace blender::bke {
+namespace bke {
 struct GeometrySet;
 }
 
-namespace blender::io::usd {
+namespace io::usd {
 
 class USDGeomReader : public USDXformReader {
 
@@ -26,15 +29,16 @@ class USDGeomReader : public USDXformReader {
 
   virtual void read_geometry(bke::GeometrySet &geometry_set,
                              USDMeshReadParams params,
-                             const char **err_str) = 0;
+                             const char **r_err_str) = 0;
 
-  virtual bool topology_changed(const Mesh * /*existing_mesh*/, double /*motionSampleTime*/)
+  virtual bool topology_changed(const Mesh * /*existing_mesh*/, pxr::UsdTimeCode /*time*/)
   {
     return true;
   }
 
   void add_cache_modifier();
-  void add_subdiv_modifier();
+  void add_subdiv_modifier(bool is_simple);
 };
 
-}  // namespace blender::io::usd
+}  // namespace io::usd
+}  // namespace blender

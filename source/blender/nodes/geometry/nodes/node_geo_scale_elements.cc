@@ -3,16 +3,20 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include "BLI_array.hh"
-#include "BLI_disjoint_set.hh"
+#include "BLI_array_utils.hh"
+#include "BLI_atomic_disjoint_set.hh"
 #include "BLI_math_matrix.hh"
+#include "BLI_ranked_bit_span.hh"
 #include "BLI_task.hh"
-#include "BLI_vector.hh"
-#include "BLI_vector_set.hh"
+#include "BLI_virtual_array.hh"
 
-#include "UI_interface.hh"
+#include "DNA_mesh_types.h"
+
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
-#include "BKE_mesh.hh"
+#include "GEO_foreach_geometry.hh"
+#include "GEO_mesh_selection.hh"
 
 #include "NOD_rna_define.hh"
 
@@ -20,84 +24,115 @@
 
 namespace blender::nodes::node_geo_scale_elements_cc {
 
+static const EnumPropertyItem scale_mode_items[] = {
+    {GEO_NODE_SCALE_ELEMENTS_UNIFORM,
+     "UNIFORM",
+     ICON_NONE,
+     N_("Uniform"),
+     N_("Scale elements by the same factor in every direction")},
+    {GEO_NODE_SCALE_ELEMENTS_SINGLE_AXIS,
+     "SINGLE_AXIS",
+     ICON_NONE,
+     N_("Single Axis"),
+     N_("Scale elements in a single direction")},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Geometry>("Geometry").supported_type(GeometryComponent::Type::Mesh);
-  b.add_input<decl::Bool>("Selection").default_value(true).hide_value().field_on_all();
-  b.add_input<decl::Float>("Scale", "Scale").default_value(1.0f).min(0.0f).field_on_all();
-  b.add_input<decl::Vector>("Center")
+  b.use_custom_socket_order();
+  b.allow_any_socket_order();
+  b.add_default_layout();
+  b.add_input<decl::Geometry>("Geometry"_ustr)
+      .supported_type(GeometryComponent::Type::Mesh)
+      .description("Geometry to scale elements of");
+  b.add_output<decl::Geometry>("Geometry"_ustr).propagate_all_geometry().align_with_previous();
+  b.add_input<decl::Bool>("Selection"_ustr)
+      .default_value(true)
+      .hide_value()
+      .evaluated_geometry_field();
+
+  b.add_input<decl::Float>("Scale"_ustr, "Scale"_ustr)
+      .default_value(1.0f)
+      .min(0.0f)
+      .evaluated_geometry_field();
+  b.add_input<decl::Vector>("Center"_ustr)
       .subtype(PROP_TRANSLATION)
-      .implicit_field_on_all(implicit_field_inputs::position)
+      .evaluated_geometry_field()
+      .default_input_type(NODE_DEFAULT_INPUT_POSITION_FIELD)
       .description(
           "Origin of the scaling for each element. If multiple elements are connected, their "
           "center is averaged");
-  b.add_input<decl::Vector>("Axis")
+  b.add_input<decl::Menu>("Scale Mode"_ustr)
+      .static_items(scale_mode_items)
+      .default_value(GEO_NODE_SCALE_ELEMENTS_UNIFORM)
+      .optional_label();
+  b.add_input<decl::Vector>("Axis"_ustr)
       .default_value({1.0f, 0.0f, 0.0f})
-      .field_on_all()
+      .evaluated_geometry_field()
       .description("Direction in which to scale the element")
-      .make_available([](bNode &node) { node.custom2 = GEO_NODE_SCALE_ELEMENTS_SINGLE_AXIS; });
-  b.add_output<decl::Geometry>("Geometry").propagate_all();
+      .usage_by_single_menu(GEO_NODE_SCALE_ELEMENTS_SINGLE_AXIS);
 };
 
-static void node_layout(uiLayout *layout, bContext * /*C*/, PointerRNA *ptr)
+static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  uiItemR(layout, ptr, "domain", UI_ITEM_NONE, "", ICON_NONE);
-  uiItemR(layout, ptr, "scale_mode", UI_ITEM_NONE, "", ICON_NONE);
+  layout.prop(ptr, "domain", UI_ITEM_NONE, "", ICON_NONE);
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
   node->custom1 = int16_t(AttrDomain::Face);
-  node->custom2 = GEO_NODE_SCALE_ELEMENTS_UNIFORM;
 }
 
-static void node_update(bNodeTree *ntree, bNode *node)
+template<typename T> static T gather_mean(const VArray<T> &values, const Span<int> indices)
 {
-  bNodeSocket *geometry_socket = static_cast<bNodeSocket *>(node->inputs.first);
-  bNodeSocket *selection_socket = geometry_socket->next;
-  bNodeSocket *scale_float_socket = selection_socket->next;
-  bNodeSocket *center_socket = scale_float_socket->next;
-  bNodeSocket *axis_socket = center_socket->next;
+  BLI_assert(!indices.is_empty());
+  using MeanAccumulator = std::pair<T, int>;
+  const auto join_accumulators = [](const MeanAccumulator a,
+                                    const MeanAccumulator b) -> MeanAccumulator {
+    return {(a.first + b.first) / (a.second + b.second), 1};
+  };
 
-  const GeometryNodeScaleElementsMode mode = GeometryNodeScaleElementsMode(node->custom2);
-  const bool use_single_axis = mode == GEO_NODE_SCALE_ELEMENTS_SINGLE_AXIS;
-
-  bke::nodeSetSocketAvailability(ntree, axis_socket, use_single_axis);
+  T value;
+  devirtualize_varray(values, [&](const auto values) {
+    const auto accumulator = threading::parallel_deterministic_reduce<MeanAccumulator>(
+        indices.index_range(),
+        2048,
+        MeanAccumulator(T(), 0),
+        [&](const IndexRange range, MeanAccumulator other) -> MeanAccumulator {
+          T value(0);
+          for (const int i : indices.slice(range)) {
+            value += values[i];
+          }
+          return join_accumulators({value, int(range.size())}, other);
+        },
+        join_accumulators);
+    value = accumulator.first / accumulator.second;
+  });
+  return value;
 }
 
-struct UniformScaleFields {
-  Field<bool> selection;
-  Field<float> scale;
-  Field<float3> center;
-};
+template<typename T>
+static void gather_means(const VArray<T> &values, GroupedSpan<int> groups, MutableSpan<T> means)
+{
+  threading::parallel_for(groups.index_range(), 512, [&](const IndexRange range) {
+    for (const int group : range) {
+      means[group] = gather_mean<T>(values, groups[group]);
+    }
+  });
+}
 
-struct UniformScaleParams {
-  IndexMask selection;
-  VArray<float> scales;
-  VArray<float3> centers;
-};
-
-struct AxisScaleFields {
-  Field<bool> selection;
-  Field<float> scale;
-  Field<float3> center;
-  Field<float3> axis;
-};
-
-struct AxisScaleParams {
-  IndexMask selection;
-  VArray<float> scales;
-  VArray<float3> centers;
-  VArray<float3> axis_vectors;
-};
-
-/**
- * When multiple elements share the same vertices, they are scaled together.
- */
-struct ElementIsland {
-  /* Either face or edge indices. */
-  Vector<int> element_indices;
-};
+template<typename T> static Array<T> gather_means(const VArray<T> &values, GroupedSpan<int> groups)
+{
+  if (const std::optional<T> value = values.get_if_single()) {
+    return Array<T>(groups.size(), *value);
+  }
+  Array<T> means(groups.size());
+  /* NOTE: This could also be implemented with #attribute_math::mix_groups if #values is a span and
+   * all the group sizes are below the grain size. */
+  gather_means<T>(values, groups, means);
+  return means;
+}
 
 static float3 transform_with_uniform_scale(const float3 &position,
                                            const float3 &center,
@@ -107,6 +142,35 @@ static float3 transform_with_uniform_scale(const float3 &position,
   const float3 scaled_diff = scale * diff;
   const float3 new_position = center + scaled_diff;
   return new_position;
+}
+
+static void scale_uniformly(const GroupedSpan<int> elem_islands,
+                            const GroupedSpan<int> vert_islands,
+                            const VArray<float> &scale_varray,
+                            const VArray<float3> &center_varray,
+                            Mesh &mesh)
+{
+  const Array<float> scales = gather_means(scale_varray, elem_islands);
+  const Array<float3> centers = gather_means(center_varray, elem_islands);
+  MutableSpan<float3> positions = mesh.vert_positions_for_write();
+  threading::parallel_for(
+      elem_islands.index_range(),
+      512,
+      [&](const IndexRange range) {
+        for (const int island_index : range) {
+          const Span<int> vert_island = vert_islands[island_index];
+          const float scale = scales[island_index];
+          const float3 center = centers[island_index];
+          threading::parallel_for(vert_island.index_range(), 2048, [&](const IndexRange range) {
+            for (const int vert_i : vert_island.slice(range)) {
+              positions[vert_i] = transform_with_uniform_scale(positions[vert_i], center, scale);
+            }
+          });
+        }
+      },
+      threading::accumulated_task_sizes([&](const IndexRange range) {
+        return elem_islands.offsets[range].size() + vert_islands.offsets[range].size();
+      }));
 }
 
 static float4x4 create_single_axis_transform(const float3 &center,
@@ -149,309 +213,254 @@ static float4x4 create_single_axis_transform(const float3 &center,
   return transform;
 }
 
-using GetVertexIndicesFn = FunctionRef<void(Span<int2> edges,
-                                            OffsetIndices<int> faces,
-                                            Span<int> corner_verts,
-                                            int element_index,
-                                            VectorSet<int> &r_vertex_indices)>;
-
-static void scale_vertex_islands_uniformly(Mesh &mesh,
-                                           const Span<ElementIsland> islands,
-                                           const UniformScaleParams &params,
-                                           const GetVertexIndicesFn get_vertex_indices)
+static void scale_on_axis(const GroupedSpan<int> elem_islands,
+                          const GroupedSpan<int> vert_islands,
+                          const VArray<float> &scale_varray,
+                          const VArray<float3> &center_varray,
+                          const VArray<float3> &axis_varray,
+                          Mesh &mesh)
 {
+  const Array<float> scales = gather_means(scale_varray, elem_islands);
+  const Array<float3> centers = gather_means(center_varray, elem_islands);
+  const Array<float3> axes = gather_means(axis_varray, elem_islands);
   MutableSpan<float3> positions = mesh.vert_positions_for_write();
-  const Span<int2> edges = mesh.edges();
-  const OffsetIndices faces = mesh.faces();
-  const Span<int> corner_verts = mesh.corner_verts();
-
-  threading::parallel_for_weighted(
-      islands.index_range(),
+  threading::parallel_for(
+      elem_islands.index_range(),
       512,
       [&](const IndexRange range) {
         for (const int island_index : range) {
-          const ElementIsland &island = islands[island_index];
-
-          float scale = 0.0f;
-          float3 center = {0.0f, 0.0f, 0.0f};
-
-          VectorSet<int> vertex_indices;
-          for (const int face_index : island.element_indices) {
-            get_vertex_indices(edges, faces, corner_verts, face_index, vertex_indices);
-            center += params.centers[face_index];
-            scale += params.scales[face_index];
-          }
-
-          /* Divide by number of elements to get the average. */
-          const float f = 1.0f / island.element_indices.size();
-          scale *= f;
-          center *= f;
-
-          for (const int vert_index : vertex_indices) {
-            positions[vert_index] = transform_with_uniform_scale(
-                positions[vert_index], center, scale);
-          }
+          const Span<int> vert_island = vert_islands[island_index];
+          const float scale = scales[island_index];
+          const float3 center = centers[island_index];
+          const float3 axis = axes[island_index];
+          const float3 fixed_axis = math::is_zero(axis) ? float3(1.0f, 0.0f, 0.0f) : axis;
+          const float4x4 transform = create_single_axis_transform(center, fixed_axis, scale);
+          threading::parallel_for(vert_island.index_range(), 2048, [&](const IndexRange range) {
+            for (const int vert_i : vert_island.slice(range)) {
+              positions[vert_i] = math::transform_point(transform, positions[vert_i]);
+            }
+          });
         }
       },
-      [&](const int64_t i) { return islands[i].element_indices.size(); });
-
-  mesh.tag_positions_changed();
+      threading::accumulated_task_sizes([&](const IndexRange range) {
+        return vert_islands.offsets[range].size() + elem_islands.offsets[range].size();
+      }));
 }
 
-static void scale_vertex_islands_on_axis(Mesh &mesh,
-                                         const Span<ElementIsland> islands,
-                                         const AxisScaleParams &params,
-                                         const GetVertexIndicesFn get_vertex_indices)
+static int face_to_vert_islands(const Mesh &mesh,
+                                const IndexMask &face_mask,
+                                const IndexMask &vert_mask,
+                                MutableSpan<int> face_island_indices,
+                                MutableSpan<int> vert_island_indices)
 {
-  MutableSpan<float3> positions = mesh.vert_positions_for_write();
-  const Span<int2> edges = mesh.edges();
-  const OffsetIndices faces = mesh.faces();
-  const Span<int> corner_verts = mesh.corner_verts();
+  IndexMaskMemory memory;
+  const RankedBitSpan verts_pos = RankedBitSpan::from_mask(vert_mask, mesh.verts_num, memory);
 
-  threading::parallel_for(islands.index_range(), 256, [&](const IndexRange range) {
-    for (const int island_index : range) {
-      const ElementIsland &island = islands[island_index];
+  AtomicDisjointSet disjoint_set(vert_mask.size());
+  const GroupedSpan<int> face_verts(mesh.faces(), mesh.corner_verts());
 
-      float scale = 0.0f;
-      float3 center = {0.0f, 0.0f, 0.0f};
-      float3 axis = {0.0f, 0.0f, 0.0f};
+  face_mask.foreach_index_optimized<int>(
+      [&](const int face_i) {
+        const Span<int> verts = face_verts[face_i];
+        const int v1 = verts_pos.index_of(verts.first());
+        for (const int vert_i : verts.drop_front(1)) {
+          const int v2 = verts_pos.index_of(vert_i);
+          disjoint_set.join(v1, v2);
+        }
+      },
+      exec_mode::grain_size(4096));
 
-      VectorSet<int> vertex_indices;
-      for (const int face_index : island.element_indices) {
-        get_vertex_indices(edges, faces, corner_verts, face_index, vertex_indices);
-        center += params.centers[face_index];
-        scale += params.scales[face_index];
-        axis += params.axis_vectors[face_index];
-      }
+  disjoint_set.calc_reduced_ids(vert_island_indices);
 
-      /* Divide by number of elements to get the average. */
-      const float f = 1.0f / island.element_indices.size();
-      scale *= f;
-      center *= f;
-      axis *= f;
+  face_mask.foreach_index(
+      [&](const int face_i, const int face_pos) {
+        const int face_vert_i = face_verts[face_i].first();
+        const int vert_pos = verts_pos.index_of(face_vert_i);
+        const int vert_island = vert_island_indices[vert_pos];
+        face_island_indices[face_pos] = vert_island;
+      },
+      exec_mode::grain_size(4096));
 
-      if (math::is_zero(axis)) {
-        axis = float3(1.0f, 0.0f, 0.0f);
-      }
-
-      const float4x4 transform = create_single_axis_transform(center, axis, scale);
-      for (const int vert_index : vertex_indices) {
-        positions[vert_index] = math::transform_point(transform, positions[vert_index]);
-      }
-    }
-  });
-
-  mesh.tag_positions_changed();
+  return disjoint_set.count_sets();
 }
 
-static Vector<ElementIsland> prepare_face_islands(const Mesh &mesh,
-                                                  const IndexMask &face_selection)
+static void gather_face_islands(const Mesh &mesh,
+                                const IndexMask &face_mask,
+                                Array<int> &r_item_offsets,
+                                Array<int> &r_item_indices,
+                                Array<int> &r_vert_offsets,
+                                Array<int> &r_vert_indices)
 {
-  const OffsetIndices faces = mesh.faces();
-  const Span<int> corner_verts = mesh.corner_verts();
+  IndexMaskMemory memory;
+  const IndexMask vert_mask = geometry::vert_selection_from_face(
+      mesh.face_offsets(), face_mask, mesh.corner_verts(), mesh.verts_num, memory);
 
-  /* Use the disjoint set data structure to determine which vertices have to be scaled together. */
-  DisjointSet<int> disjoint_set(mesh.verts_num);
-  face_selection.foreach_index([&](const int face_index) {
-    const Span<int> face_verts = corner_verts.slice(faces[face_index]);
-    for (const int loop_index : face_verts.index_range().drop_back(1)) {
-      const int v1 = face_verts[loop_index];
-      const int v2 = face_verts[loop_index + 1];
-      disjoint_set.join(v1, v2);
-    }
-    disjoint_set.join(face_verts.first(), face_verts.last());
-  });
+  Array<int> face_island_indices(face_mask.size());
+  Array<int> vert_island_indices(vert_mask.size());
+  const int total_islands = face_to_vert_islands(
+      mesh, face_mask, vert_mask, face_island_indices, vert_island_indices);
 
-  VectorSet<int> island_ids;
-  Vector<ElementIsland> islands;
-  /* There are at most as many islands as there are selected faces. */
-  islands.reserve(face_selection.size());
+  /* Group gathered vertices and faces. */
+  offset_indices::build_groups_from_indices(
+      vert_island_indices, total_islands, r_vert_offsets, r_vert_indices);
+  offset_indices::build_groups_from_indices(
+      face_island_indices, total_islands, r_item_offsets, r_item_indices);
 
-  /* Gather all of the face indices in each island into separate vectors. */
-  face_selection.foreach_index([&](const int face_index) {
-    const Span<int> face_verts = corner_verts.slice(faces[face_index]);
-    const int island_id = disjoint_set.find_root(face_verts[0]);
-    const int island_index = island_ids.index_of_or_add(island_id);
-    if (island_index == islands.size()) {
-      islands.append_as();
-    }
-    ElementIsland &island = islands[island_index];
-    island.element_indices.append(face_index);
-  });
-
-  return islands;
+  /* If result indices is for gathered array, map than back into global indices. */
+  if (face_mask.size() != mesh.faces_num) {
+    Array<int> face_mask_map(face_mask.size());
+    face_mask.to_indices<int>(face_mask_map);
+    array_utils::gather<int>(
+        face_mask_map.as_span(), r_item_indices.as_span(), r_item_indices.as_mutable_span());
+  }
+  if (vert_mask.size() != mesh.verts_num) {
+    Array<int> vert_mask_map(vert_mask.size());
+    vert_mask.to_indices<int>(vert_mask_map);
+    array_utils::gather<int>(
+        vert_mask_map.as_span(), r_vert_indices.as_span(), r_vert_indices.as_mutable_span());
+  }
 }
 
-static void get_face_verts(const Span<int2> /*edges*/,
-                           const OffsetIndices<int> faces,
-                           const Span<int> corner_verts,
-                           int face_index,
-                           VectorSet<int> &r_vertex_indices)
+static int edge_to_vert_islands(const Mesh &mesh,
+                                const IndexMask &edge_mask,
+                                const IndexMask &vert_mask,
+                                MutableSpan<int> edge_island_indices,
+                                MutableSpan<int> vert_island_indices)
 {
-  r_vertex_indices.add_multiple(corner_verts.slice(faces[face_index]));
-}
+  IndexMaskMemory memory;
+  const RankedBitSpan verts_pos = RankedBitSpan::from_mask(vert_mask, mesh.verts_num, memory);
 
-static AxisScaleParams evaluate_axis_scale_fields(FieldEvaluator &evaluator,
-                                                  const AxisScaleFields &fields)
-{
-  AxisScaleParams out;
-  evaluator.set_selection(fields.selection);
-  evaluator.add(fields.scale, &out.scales);
-  evaluator.add(fields.center, &out.centers);
-  evaluator.add(fields.axis, &out.axis_vectors);
-  evaluator.evaluate();
-  out.selection = evaluator.get_evaluated_selection_as_mask();
-  return out;
-}
-
-static void scale_faces_on_axis(Mesh &mesh, const AxisScaleFields &fields)
-{
-  const bke::MeshFieldContext field_context{mesh, AttrDomain::Face};
-  FieldEvaluator evaluator{field_context, mesh.faces_num};
-  AxisScaleParams params = evaluate_axis_scale_fields(evaluator, fields);
-
-  Vector<ElementIsland> island = prepare_face_islands(mesh, params.selection);
-  scale_vertex_islands_on_axis(mesh, island, params, get_face_verts);
-}
-
-static UniformScaleParams evaluate_uniform_scale_fields(FieldEvaluator &evaluator,
-                                                        const UniformScaleFields &fields)
-{
-  UniformScaleParams out;
-  evaluator.set_selection(fields.selection);
-  evaluator.add(fields.scale, &out.scales);
-  evaluator.add(fields.center, &out.centers);
-  evaluator.evaluate();
-  out.selection = evaluator.get_evaluated_selection_as_mask();
-  return out;
-}
-
-static void scale_faces_uniformly(Mesh &mesh, const UniformScaleFields &fields)
-{
-  const bke::MeshFieldContext field_context{mesh, AttrDomain::Face};
-  FieldEvaluator evaluator{field_context, mesh.faces_num};
-  UniformScaleParams params = evaluate_uniform_scale_fields(evaluator, fields);
-
-  Vector<ElementIsland> island = prepare_face_islands(mesh, params.selection);
-  scale_vertex_islands_uniformly(mesh, island, params, get_face_verts);
-}
-
-static Vector<ElementIsland> prepare_edge_islands(const Mesh &mesh,
-                                                  const IndexMask &edge_selection)
-{
+  AtomicDisjointSet disjoint_set(vert_mask.size());
   const Span<int2> edges = mesh.edges();
 
-  /* Use the disjoint set data structure to determine which vertices have to be scaled together. */
-  DisjointSet<int> disjoint_set(mesh.verts_num);
-  edge_selection.foreach_index([&](const int edge_index) {
-    const int2 &edge = edges[edge_index];
-    disjoint_set.join(edge[0], edge[1]);
-  });
+  edge_mask.foreach_index_optimized<int>(
+      [&](const int edge_i) {
+        const int2 edge = edges[edge_i];
+        const int v1 = verts_pos.index_of(edge[0]);
+        const int v2 = verts_pos.index_of(edge[1]);
+        disjoint_set.join(v1, v2);
+      },
+      exec_mode::grain_size(4096));
 
-  VectorSet<int> island_ids;
-  Vector<ElementIsland> islands;
-  /* There are at most as many islands as there are selected edges. */
-  islands.reserve(edge_selection.size());
+  disjoint_set.calc_reduced_ids(vert_island_indices);
 
-  /* Gather all of the edge indices in each island into separate vectors. */
-  edge_selection.foreach_index([&](const int edge_index) {
-    const int2 &edge = edges[edge_index];
-    const int island_id = disjoint_set.find_root(edge[0]);
-    const int island_index = island_ids.index_of_or_add(island_id);
-    if (island_index == islands.size()) {
-      islands.append_as();
-    }
-    ElementIsland &island = islands[island_index];
-    island.element_indices.append(edge_index);
-  });
+  edge_mask.foreach_index(
+      [&](const int edge_i, const int edge_pos) {
+        const int2 edge = edges[edge_i];
+        const int edge_vert_i = edge[0];
+        const int vert_pos = verts_pos.index_of(edge_vert_i);
+        const int vert_island = vert_island_indices[vert_pos];
+        edge_island_indices[edge_pos] = vert_island;
+      },
+      exec_mode::grain_size(4096));
 
-  return islands;
+  return disjoint_set.count_sets();
 }
 
-static void get_edge_verts(const Span<int2> edges,
-                           const OffsetIndices<int> /*faces*/,
-                           const Span<int> /*corner_verts*/,
-                           int edge_index,
-                           VectorSet<int> &r_vertex_indices)
+static void gather_edge_islands(const Mesh &mesh,
+                                const IndexMask &edge_mask,
+                                Array<int> &r_item_offsets,
+                                Array<int> &r_item_indices,
+                                Array<int> &r_vert_offsets,
+                                Array<int> &r_vert_indices)
 {
-  const int2 &edge = edges[edge_index];
-  r_vertex_indices.add(edge[0]);
-  r_vertex_indices.add(edge[1]);
-}
+  IndexMaskMemory memory;
+  const IndexMask vert_mask = geometry::vert_selection_from_edge(
+      mesh.edges(), edge_mask, mesh.verts_num, memory);
 
-static void scale_edges_uniformly(Mesh &mesh, const UniformScaleFields &fields)
-{
-  const bke::MeshFieldContext field_context{mesh, AttrDomain::Edge};
-  FieldEvaluator evaluator{field_context, mesh.edges_num};
-  UniformScaleParams params = evaluate_uniform_scale_fields(evaluator, fields);
+  Array<int> edge_island_indices(edge_mask.size());
+  Array<int> vert_island_indices(vert_mask.size());
+  const int total_islands = edge_to_vert_islands(
+      mesh, edge_mask, vert_mask, edge_island_indices, vert_island_indices);
 
-  Vector<ElementIsland> island = prepare_edge_islands(mesh, params.selection);
-  scale_vertex_islands_uniformly(mesh, island, params, get_edge_verts);
-}
+  /* Group gathered vertices and edges. */
+  offset_indices::build_groups_from_indices(
+      vert_island_indices, total_islands, r_vert_offsets, r_vert_indices);
+  offset_indices::build_groups_from_indices(
+      edge_island_indices, total_islands, r_item_offsets, r_item_indices);
 
-static void scale_edges_on_axis(Mesh &mesh, const AxisScaleFields &fields)
-{
-  const bke::MeshFieldContext field_context{mesh, AttrDomain::Edge};
-  FieldEvaluator evaluator{field_context, mesh.edges_num};
-  AxisScaleParams params = evaluate_axis_scale_fields(evaluator, fields);
-
-  Vector<ElementIsland> island = prepare_edge_islands(mesh, params.selection);
-  scale_vertex_islands_on_axis(mesh, island, params, get_edge_verts);
+  /* If result indices is for gathered array, map than back into global indices. */
+  if (edge_mask.size() != mesh.edges_num) {
+    Array<int> edge_mask_map(edge_mask.size());
+    edge_mask.to_indices<int>(edge_mask_map);
+    array_utils::gather<int>(
+        edge_mask_map.as_span(), r_item_indices.as_span(), r_item_indices.as_mutable_span());
+  }
+  if (vert_mask.size() != mesh.verts_num) {
+    Array<int> vert_mask_map(vert_mask.size());
+    vert_mask.to_indices<int>(vert_mask_map);
+    array_utils::gather<int>(
+        vert_mask_map.as_span(), r_vert_indices.as_span(), r_vert_indices.as_mutable_span());
+  }
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
   const bNode &node = params.node();
   const AttrDomain domain = AttrDomain(node.custom1);
-  const GeometryNodeScaleElementsMode scale_mode = GeometryNodeScaleElementsMode(node.custom2);
+  const auto scale_mode = params.get_input<GeometryNodeScaleElementsMode>("Scale Mode"_ustr);
 
-  GeometrySet geometry = params.extract_input<GeometrySet>("Geometry");
+  GeometrySet geometry = params.extract_input<GeometrySet>("Geometry"_ustr);
 
-  Field<bool> selection_field = params.get_input<Field<bool>>("Selection");
-  Field<float> scale_field = params.get_input<Field<float>>("Scale");
-  Field<float3> center_field = params.get_input<Field<float3>>("Center");
-  Field<float3> axis_field;
-  if (scale_mode == GEO_NODE_SCALE_ELEMENTS_SINGLE_AXIS) {
-    axis_field = params.get_input<Field<float3>>("Axis");
-  }
+  const Field<bool> selection_field = params.extract_input<Field<bool>>("Selection"_ustr);
+  const Field<float> scale_field = params.extract_input<Field<float>>("Scale"_ustr);
+  const Field<float3> center_field = params.extract_input<Field<float3>>("Center"_ustr);
 
-  geometry.modify_geometry_sets([&](GeometrySet &geometry) {
+  geometry::foreach_real_geometry(geometry, [&](GeometrySet &geometry) {
     if (Mesh *mesh = geometry.get_mesh_for_write()) {
+      const bke::MeshFieldContext context{*mesh, domain};
+      FieldEvaluator evaluator{context, mesh->attributes().domain_size(domain)};
+      evaluator.set_selection(selection_field);
+      evaluator.add(scale_field);
+      evaluator.add(center_field);
+      if (scale_mode == GEO_NODE_SCALE_ELEMENTS_SINGLE_AXIS) {
+        evaluator.add(params.get_input<Field<float3>>("Axis"_ustr));
+      }
+      evaluator.evaluate();
+      const IndexMask &mask = evaluator.get_evaluated_selection_as_mask();
+      if (mask.is_empty()) {
+        return;
+      }
+
+      Array<int> item_offsets;
+      Array<int> item_indices;
+
+      Array<int> vert_offsets;
+      Array<int> vert_indices;
+
       switch (domain) {
-        case AttrDomain::Face: {
-          switch (scale_mode) {
-            case GEO_NODE_SCALE_ELEMENTS_UNIFORM: {
-              scale_faces_uniformly(*mesh, {selection_field, scale_field, center_field});
-              break;
-            }
-            case GEO_NODE_SCALE_ELEMENTS_SINGLE_AXIS: {
-              scale_faces_on_axis(*mesh, {selection_field, scale_field, center_field, axis_field});
-              break;
-            }
-          }
+        case AttrDomain::Face:
+          gather_face_islands(*mesh, mask, item_offsets, item_indices, vert_offsets, vert_indices);
           break;
-        }
-        case AttrDomain::Edge: {
-          switch (scale_mode) {
-            case GEO_NODE_SCALE_ELEMENTS_UNIFORM: {
-              scale_edges_uniformly(*mesh, {selection_field, scale_field, center_field});
-              break;
-            }
-            case GEO_NODE_SCALE_ELEMENTS_SINGLE_AXIS: {
-              scale_edges_on_axis(*mesh, {selection_field, scale_field, center_field, axis_field});
-              break;
-            }
-          }
+        case AttrDomain::Edge:
+          gather_edge_islands(*mesh, mask, item_offsets, item_indices, vert_offsets, vert_indices);
           break;
-        }
         default:
           BLI_assert_unreachable();
-          break;
       }
+
+      const GroupedSpan<int> item_islands(item_offsets.as_span(), item_indices);
+      const GroupedSpan<int> vert_islands(vert_offsets.as_span(), vert_indices);
+
+      const VArray<float> scale_varray = evaluator.get_evaluated<float>(0);
+      const VArray<float3> center_varray = evaluator.get_evaluated<float3>(1);
+
+      switch (scale_mode) {
+        case GEO_NODE_SCALE_ELEMENTS_UNIFORM:
+          scale_uniformly(item_islands, vert_islands, scale_varray, center_varray, *mesh);
+          break;
+        case GEO_NODE_SCALE_ELEMENTS_SINGLE_AXIS: {
+          const VArray<float3> axis_varray = evaluator.get_evaluated<float3>(2);
+          scale_on_axis(
+              item_islands, vert_islands, scale_varray, center_varray, axis_varray, *mesh);
+          break;
+        }
+      }
+      mesh->tag_positions_changed();
     }
   });
 
-  params.set_output("Geometry", std::move(geometry));
+  params.set_output("Geometry"_ustr, std::move(geometry));
 }
 
 static void node_rna(StructRNA *srna)
@@ -470,20 +479,6 @@ static void node_rna(StructRNA *srna)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  static const EnumPropertyItem scale_mode_items[] = {
-      {GEO_NODE_SCALE_ELEMENTS_UNIFORM,
-       "UNIFORM",
-       ICON_NONE,
-       "Uniform",
-       "Scale elements by the same factor in every direction"},
-      {GEO_NODE_SCALE_ELEMENTS_SINGLE_AXIS,
-       "SINGLE_AXIS",
-       ICON_NONE,
-       "Single Axis",
-       "Scale elements in a single direction"},
-      {0, nullptr, 0, nullptr, nullptr},
-  };
-
   RNA_def_node_enum(srna,
                     "domain",
                     "Domain",
@@ -491,22 +486,22 @@ static void node_rna(StructRNA *srna)
                     domain_items,
                     NOD_inline_enum_accessors(custom1),
                     int(AttrDomain::Face));
-
-  RNA_def_node_enum(
-      srna, "scale_mode", "Scale Mode", "", scale_mode_items, NOD_inline_enum_accessors(custom2));
 }
 
 static void node_register()
 {
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, GEO_NODE_SCALE_ELEMENTS, "Scale Elements", NODE_CLASS_GEOMETRY);
+  geo_node_type_base(&ntype, "GeometryNodeScaleElements"_ustr, GEO_NODE_SCALE_ELEMENTS);
+  ntype.ui_name = "Scale Elements";
+  ntype.ui_description = "Scale groups of connected edges and faces";
+  ntype.enum_name_legacy = "SCALE_ELEMENTS";
+  ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.declare = node_declare;
   ntype.draw_buttons = node_layout;
   ntype.initfunc = node_init;
-  ntype.updatefunc = node_update;
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 
   node_rna(ntype.rna_ext.srna);
 }

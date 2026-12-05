@@ -6,8 +6,8 @@
  * \ingroup edtransform
  */
 
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
 
 #include "BKE_context.hh"
 #include "BKE_editmesh.hh"
@@ -19,15 +19,17 @@
 
 #include "transform_convert.hh"
 
+namespace blender::ed::transform {
+
 /* -------------------------------------------------------------------- */
 /** \name Edit Mesh Bevel Weight and Crease Transform Creation
  * \{ */
 
-static float *mesh_cdata_transdata_center(const TransIslandData *island_data,
-                                          const int island_index,
-                                          BMVert *eve)
+static const float *mesh_cdata_transdata_center(const TransIslandData *island_data,
+                                                const int island_index,
+                                                BMVert *eve)
 {
-  if (island_data->center && island_index != -1) {
+  if (!island_data->center.is_empty() && island_index != -1) {
     return island_data->center[island_index];
   }
   return eve->co;
@@ -56,15 +58,15 @@ static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
 {
   BLI_assert(ELEM(t->mode, TFM_BWEIGHT, TFM_VERT_CREASE));
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    BMEditMesh *em = BKE_editmesh_from_object(tc->obedit);
-    BMesh *bm = em->bm;
+    EditMesh *em = BKE_editmesh_from_object(tc->obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
     BMVert *eve;
     BMIter iter;
     float mtx[3][3], smtx[3][3];
     int a;
     const int prop_mode = (t->flag & T_PROP_EDIT) ? (t->flag & T_PROP_EDIT_ALL) : 0;
 
-    TransIslandData island_data = {nullptr};
+    TransIslandData island_data;
     TransMeshDataCrazySpace crazyspace_data = {nullptr};
 
     /* Support other objects using proportional editing to adjust these, unless connected is
@@ -119,7 +121,7 @@ static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
       const bool calc_island_axismtx = false;
 
       transform_convert_mesh_islands_calc(
-          em, calc_single_islands, calc_island_center, calc_island_axismtx, &island_data);
+          em, bm, calc_single_islands, calc_island_center, calc_island_axismtx, &island_data);
     }
 
     copy_m3_m4(mtx, tc->obedit->object_to_world().ptr());
@@ -132,21 +134,20 @@ static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
     int *dists_index = nullptr;
     float *dists = nullptr;
     if (prop_mode & T_PROP_CONNECTED) {
-      dists = static_cast<float *>(MEM_mallocN(bm->totvert * sizeof(float), __func__));
+      dists = MEM_new_array_uninitialized<float>(bm->totvert, __func__);
       if (is_island_center) {
-        dists_index = static_cast<int *>(MEM_mallocN(bm->totvert * sizeof(int), __func__));
+        dists_index = MEM_new_array_uninitialized<int>(bm->totvert, __func__);
       }
-      transform_convert_mesh_connectivity_distance(em->bm, mtx, dists, dists_index);
+      transform_convert_mesh_connectivity_distance(bm, mtx, dists, dists_index);
     }
 
     /* Detect CrazySpace [tm]. */
-    transform_convert_mesh_crazyspace_detect(t, tc, em, &crazyspace_data);
+    transform_convert_mesh_crazyspace_detect(t, tc, &crazyspace_data);
 
     /* Create TransData. */
     BLI_assert(data_len >= 1);
     tc->data_len = data_len;
-    tc->data = static_cast<TransData *>(
-        MEM_callocN(data_len * sizeof(TransData), "TransObData(Mesh EditMode)"));
+    tc->data = MEM_new_array_zeroed<TransData>(data_len, "TransObData(Mesh EditMode)");
 
     TransData *td = tc->data;
     BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, a) {
@@ -162,7 +163,8 @@ static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
 
       float *weight = static_cast<float *>(BM_ELEM_CD_GET_VOID_P(eve, cd_offset));
       if (prop_mode || BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
-        mesh_cdata_transdata_create((TransDataBasic *)td, eve, weight, &island_data, island_index);
+        mesh_cdata_transdata_create(
+            static_cast<TransDataBasic *>(td), eve, weight, &island_data, island_index);
 
         if (t->around == V3D_AROUND_LOCAL_ORIGINS) {
           createSpaceNormal(td->axismtx, eve->no);
@@ -200,10 +202,10 @@ static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
     transform_convert_mesh_islanddata_free(&island_data);
     transform_convert_mesh_crazyspace_free(&crazyspace_data);
     if (dists) {
-      MEM_freeN(dists);
+      MEM_delete(dists);
     }
     if (dists_index) {
-      MEM_freeN(dists_index);
+      MEM_delete(dists_index);
     }
   }
 }
@@ -216,7 +218,7 @@ static void createTransMeshVertCData(bContext * /*C*/, TransInfo *t)
 static void recalcData_mesh_cdata(TransInfo *t)
 {
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    DEG_id_tag_update(static_cast<ID *>(tc->obedit->data), ID_RECALC_GEOMETRY);
+    DEG_id_tag_update(tc->obedit->data, ID_RECALC_GEOMETRY);
   }
 }
 
@@ -228,3 +230,5 @@ TransConvertTypeInfo TransConvertType_MeshVertCData = {
     /*recalc_data*/ recalcData_mesh_cdata,
     /*special_aftertrans_update*/ nullptr,
 };
+
+}  // namespace blender::ed::transform

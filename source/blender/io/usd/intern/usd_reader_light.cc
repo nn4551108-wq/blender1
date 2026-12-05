@@ -3,8 +3,10 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include "usd_reader_light.hh"
+#include "usd_colorspace_utils.hh"
 
-#include "BLI_math_rotation.h"
+#include "BLI_math_base.hh"
+#include "BLI_math_rotation_c.hh"
 
 #include "BKE_light.h"
 #include "BKE_object.hh"
@@ -18,38 +20,70 @@
 #include <pxr/usd/usdLux/shapingAPI.h>
 #include <pxr/usd/usdLux/sphereLight.h>
 
+#include <optional>
+
 namespace blender::io::usd {
 
-void USDLightReader::create_object(Main *bmain, const double /*motionSampleTime*/)
-{
-  Light *blight = static_cast<Light *>(BKE_light_add(bmain, name_.c_str()));
+struct UsdShapingData {
+  std::optional<float> cone_angle;
+  std::optional<float> cone_softness;
+};
 
-  object_ = BKE_object_add_only_object(bmain, OB_LAMP, name_.c_str());
-  object_->data = blight;
+static UsdShapingData get_shaping_data(const pxr::UsdPrim &prim, const pxr::UsdTimeCode time)
+{
+  pxr::UsdLuxShapingAPI shaping_api = pxr::UsdLuxShapingAPI(prim);
+  if (!shaping_api) {
+    return {};
+  }
+
+  UsdShapingData shaping_data;
+
+  if (pxr::UsdAttribute cone_angle_attr = shaping_api.GetShapingConeAngleAttr()) {
+    float cone_angle = 0.0f;
+    if (cone_angle_attr.IsAuthored() && cone_angle_attr.Get(&cone_angle, time)) {
+      shaping_data.cone_angle = cone_angle;
+    }
+  }
+
+  if (pxr::UsdAttribute cone_softness_attr = shaping_api.GetShapingConeSoftnessAttr()) {
+    float cone_softness = 0.0f;
+    /* Unlike the cone angle, allow USD to use its fallback softness value when not authored
+     * because the Blender and USD defaults differ. */
+    if (cone_softness_attr.Get(&cone_softness, time)) {
+      shaping_data.cone_softness = cone_softness;
+    }
+  }
+  return shaping_data;
 }
 
-void USDLightReader::read_object_data(Main *bmain, const double motionSampleTime)
+/* Convert from USD to Blender's value and range (taken from RNA). */
+static float convert_cone_angle(const float cone_angle, const float min, const float max)
 {
-  Light *blight = (Light *)object_->data;
+  return math::clamp(DEG2RADF(cone_angle) * 2.0f, DEG2RADF(min), DEG2RADF(max));
+}
+
+void USDLightReader::create_object(Main *bmain)
+{
+  Light *blight = BKE_light_add(bmain, name_.c_str());
+
+  object_ = BKE_object_add_only_object(bmain, OB_LAMP, name_.c_str());
+  object_->data = id_cast<ID *>(blight);
+}
+
+void USDLightReader::read_object_data(Main *bmain, const pxr::UsdTimeCode time)
+{
+  Light *blight = id_cast<Light *>(object_->data);
 
   if (blight == nullptr) {
     return;
   }
 
-  if (!prim_) {
-    return;
-  }
-#if PXR_VERSION >= 2111
   pxr::UsdLuxLightAPI light_api(prim_);
-#else
-  pxr::UsdLuxLight light_api(prim_);
-#endif
-
   if (!light_api) {
     return;
   }
 
-  float light_surface_area = 1.0f;
+  const UsdShapingData shaping_data = get_shaping_data(prim_, time);
 
   if (prim_.IsA<pxr::UsdLuxDiskLight>()) {
     /* Disk area light. */
@@ -60,14 +94,15 @@ void USDLightReader::read_object_data(Main *bmain, const double motionSampleTime
     if (disk_light) {
       if (pxr::UsdAttribute radius_attr = disk_light.GetRadiusAttr()) {
         float radius = 0.0f;
-        if (radius_attr.Get(&radius, motionSampleTime)) {
+        if (radius_attr.Get(&radius, time)) {
           blight->area_size = radius * 2.0f;
         }
       }
     }
 
-    const float radius = 0.5f * blight->area_size;
-    light_surface_area = radius * radius * M_PI;
+    if (shaping_data.cone_angle.has_value()) {
+      blight->area_spread = convert_cone_angle(*shaping_data.cone_angle, 0.0f, 180.0f);
+    }
   }
   else if (prim_.IsA<pxr::UsdLuxRectLight>()) {
     /* Rectangular area light. */
@@ -78,20 +113,22 @@ void USDLightReader::read_object_data(Main *bmain, const double motionSampleTime
     if (rect_light) {
       if (pxr::UsdAttribute width_attr = rect_light.GetWidthAttr()) {
         float width = 0.0f;
-        if (width_attr.Get(&width, motionSampleTime)) {
+        if (width_attr.Get(&width, time)) {
           blight->area_size = width;
         }
       }
 
       if (pxr::UsdAttribute height_attr = rect_light.GetHeightAttr()) {
         float height = 0.0f;
-        if (height_attr.Get(&height, motionSampleTime)) {
+        if (height_attr.Get(&height, time)) {
           blight->area_sizey = height;
         }
       }
     }
 
-    light_surface_area = blight->area_size * blight->area_sizey;
+    if (shaping_data.cone_angle.has_value()) {
+      blight->area_spread = convert_cone_angle(*shaping_data.cone_angle, 0.0f, 180.0f);
+    }
   }
   else if (prim_.IsA<pxr::UsdLuxSphereLight>()) {
     /* Point and spot light. */
@@ -101,37 +138,23 @@ void USDLightReader::read_object_data(Main *bmain, const double motionSampleTime
     if (sphere_light) {
       pxr::UsdAttribute treatAsPoint_attr = sphere_light.GetTreatAsPointAttr();
       bool treatAsPoint;
-      if (treatAsPoint_attr && treatAsPoint_attr.Get(&treatAsPoint, motionSampleTime) &&
-          treatAsPoint)
-      {
+      if (treatAsPoint_attr && treatAsPoint_attr.Get(&treatAsPoint, time) && treatAsPoint) {
         blight->radius = 0.0f;
       }
       else if (pxr::UsdAttribute radius_attr = sphere_light.GetRadiusAttr()) {
         float radius = 0.0f;
-        if (radius_attr.Get(&radius, motionSampleTime)) {
+        if (radius_attr.Get(&radius, time)) {
           blight->radius = radius;
         }
       }
     }
 
-    light_surface_area = 4.0f * M_PI * blight->radius * blight->radius;
-
-    pxr::UsdLuxShapingAPI shaping_api = pxr::UsdLuxShapingAPI(prim_);
-    if (shaping_api && shaping_api.GetShapingConeAngleAttr().IsAuthored()) {
+    if (shaping_data.cone_angle.has_value()) {
       blight->type = LA_SPOT;
+      blight->spotsize = convert_cone_angle(*shaping_data.cone_angle, 1.0f, 180.0f);
 
-      if (pxr::UsdAttribute cone_angle_attr = shaping_api.GetShapingConeAngleAttr()) {
-        float cone_angle = 0.0f;
-        if (cone_angle_attr.Get(&cone_angle, motionSampleTime)) {
-          blight->spotsize = DEG2RADF(cone_angle) * 2.0f;
-        }
-      }
-
-      if (pxr::UsdAttribute cone_softness_attr = shaping_api.GetShapingConeSoftnessAttr()) {
-        float cone_softness = 0.0f;
-        if (cone_softness_attr.Get(&cone_softness, motionSampleTime)) {
-          blight->spotblend = cone_softness;
-        }
+      if (shaping_data.cone_softness.has_value()) {
+        blight->spotblend = *shaping_data.cone_softness;
       }
     }
   }
@@ -142,7 +165,7 @@ void USDLightReader::read_object_data(Main *bmain, const double motionSampleTime
     if (distant_light) {
       if (pxr::UsdAttribute angle_attr = distant_light.GetAngleAttr()) {
         float angle = 0.0f;
-        if (angle_attr.Get(&angle, motionSampleTime)) {
+        if (angle_attr.Get(&angle, time)) {
           blight->sun_angle = DEG2RADF(angle * 2.0f);
         }
       }
@@ -152,7 +175,7 @@ void USDLightReader::read_object_data(Main *bmain, const double motionSampleTime
   /* Intensity */
   if (pxr::UsdAttribute intensity_attr = light_api.GetIntensityAttr()) {
     float intensity = 0.0f;
-    if (intensity_attr.Get(&intensity, motionSampleTime)) {
+    if (intensity_attr.Get(&intensity, time)) {
       if (blight->type == LA_SUN) {
         /* Unclear why, but approximately matches Karma. */
         blight->energy = intensity * 4.0f;
@@ -168,52 +191,64 @@ void USDLightReader::read_object_data(Main *bmain, const double motionSampleTime
   /* Exposure. */
   if (pxr::UsdAttribute exposure_attr = light_api.GetExposureAttr()) {
     float exposure = 0.0f;
-    if (exposure_attr.Get(&exposure, motionSampleTime)) {
-      blight->energy *= pow(2.0f, exposure);
+    if (exposure_attr.Get(&exposure, time)) {
+      blight->exposure = exposure;
     }
   }
 
   /* Color. */
   if (pxr::UsdAttribute color_attr = light_api.GetColorAttr()) {
     pxr::GfVec3f color;
-    if (color_attr.Get(&color, motionSampleTime)) {
+    if (color_attr.Get(&color, time)) {
+      colorspace_attr_to_scene_linear(color_attr, color);
       blight->r = color[0];
       blight->g = color[1];
       blight->b = color[2];
     }
   }
 
+  /* Temperature */
+  if (pxr::UsdAttribute enable_temperature_attr = light_api.GetEnableColorTemperatureAttr()) {
+    bool enable_temperature = false;
+    if (enable_temperature_attr.Get(&enable_temperature, time)) {
+      if (enable_temperature) {
+        blight->mode |= LA_USE_TEMPERATURE;
+      }
+    }
+  }
+
+  if (pxr::UsdAttribute color_temperature_attr = light_api.GetColorTemperatureAttr()) {
+    float color_temperature = 6500.0f;
+    if (color_temperature_attr.Get(&color_temperature, time)) {
+      blight->temperature = color_temperature;
+    }
+  }
+
   /* Diffuse and Specular. */
   if (pxr::UsdAttribute diff_attr = light_api.GetDiffuseAttr()) {
     float diff_fac = 1.0f;
-    if (diff_attr.Get(&diff_fac, motionSampleTime)) {
+    if (diff_attr.Get(&diff_fac, time)) {
       blight->diff_fac = diff_fac;
     }
   }
   if (pxr::UsdAttribute spec_attr = light_api.GetSpecularAttr()) {
     float spec_fac = 1.0f;
-    if (spec_attr.Get(&spec_fac, motionSampleTime)) {
+    if (spec_attr.Get(&spec_fac, time)) {
       blight->spec_fac = spec_fac;
     }
   }
 
-  /* Normalize: Blender lights are always normalized, so inverse correct for it
-   * TODO: take into account object transform, or natively support this as a
-   * setting on lights in Blender. */
-  bool normalize = false;
+  /* Normalize */
   if (pxr::UsdAttribute normalize_attr = light_api.GetNormalizeAttr()) {
-    normalize_attr.Get(&normalize, motionSampleTime);
-  }
-  if (!normalize) {
-    blight->energy *= light_surface_area;
+    bool normalize = false;
+    if (normalize_attr.Get(&normalize, time)) {
+      if (!normalize) {
+        blight->mode |= LA_UNNORMALIZED;
+      }
+    }
   }
 
-  /* TODO:
-   * bool GetEnableColorTemperatureAttr
-   * float GetColorTemperatureAttr
-   */
-
-  USDXformReader::read_object_data(bmain, motionSampleTime);
+  USDXformReader::read_object_data(bmain, time);
 }
 
 }  // namespace blender::io::usd

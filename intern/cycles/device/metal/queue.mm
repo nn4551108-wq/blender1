@@ -4,9 +4,13 @@
 
 #ifdef WITH_METAL
 
+#  include <algorithm>
+#  include <mutex>
+
 #  include "device/metal/queue.h"
 
 #  include "device/metal/device_impl.h"
+#  include "device/metal/graphics_interop.h"
 #  include "device/metal/kernel.h"
 
 #  include "util/path.h"
@@ -31,22 +35,24 @@ MetalDeviceQueue::MetalDeviceQueue(MetalDevice *device)
     shared_event_id_ = 1;
 
     /* Shareable event listener */
-    event_queue_ = dispatch_queue_create("com.cycles.metal.event_queue", NULL);
+    event_queue_ = dispatch_queue_create("com.cycles.metal.event_queue", nullptr);
     shared_event_listener_ = [[MTLSharedEventListener alloc] initWithDispatchQueue:event_queue_];
 
     wait_semaphore_ = dispatch_semaphore_create(0);
 
-    if (getenv("CYCLES_METAL_PROFILING")) {
-      /* Enable per-kernel timing breakdown (shown at end of render). */
-      timing_shared_event_ = [mtlDevice_ newSharedEvent];
-      label_command_encoders_ = true;
+    if (auto *str = getenv("CYCLES_METAL_PROFILING")) {
+      if (atoi(str) && [mtlDevice_ supportsCounterSampling:MTLCounterSamplingPointAtStageBoundary])
+      {
+        /* Enable per-kernel timing breakdown (shown at end of render). */
+        profiling_enabled_ = true;
+        label_command_encoders_ = true;
+      }
     }
     if (getenv("CYCLES_METAL_DEBUG")) {
       /* Enable very verbose tracing (shows every dispatch). */
       verbose_tracing_ = true;
       label_command_encoders_ = true;
     }
-    timing_shared_event_id_ = 1;
 
     setup_capture();
   }
@@ -56,26 +62,26 @@ void MetalDeviceQueue::setup_capture()
 {
   capture_kernel_ = DeviceKernel(-1);
 
-  if (auto capture_kernel_str = getenv("CYCLES_DEBUG_METAL_CAPTURE_KERNEL")) {
+  if (auto *capture_kernel_str = getenv("CYCLES_DEBUG_METAL_CAPTURE_KERNEL")) {
     /* CYCLES_DEBUG_METAL_CAPTURE_KERNEL captures a single dispatch of the specified kernel. */
     capture_kernel_ = DeviceKernel(atoi(capture_kernel_str));
     printf("Capture kernel: %d = %s\n", capture_kernel_, device_kernel_as_string(capture_kernel_));
 
     capture_dispatch_counter_ = 0;
-    if (auto capture_dispatch_str = getenv("CYCLES_DEBUG_METAL_CAPTURE_DISPATCH")) {
+    if (auto *capture_dispatch_str = getenv("CYCLES_DEBUG_METAL_CAPTURE_DISPATCH")) {
       capture_dispatch_counter_ = atoi(capture_dispatch_str);
 
       printf("Capture dispatch number %d\n", capture_dispatch_counter_);
     }
   }
-  else if (auto capture_samples_str = getenv("CYCLES_DEBUG_METAL_CAPTURE_SAMPLES")) {
+  else if (auto *capture_samples_str = getenv("CYCLES_DEBUG_METAL_CAPTURE_SAMPLES")) {
     /* CYCLES_DEBUG_METAL_CAPTURE_SAMPLES captures a block of dispatches from reset#(N) to
      * reset#(N+1). */
     capture_samples_ = true;
     capture_reset_counter_ = atoi(capture_samples_str);
 
     capture_dispatch_counter_ = INT_MAX;
-    if (auto capture_limit_str = getenv("CYCLES_DEBUG_METAL_CAPTURE_LIMIT")) {
+    if (auto *capture_limit_str = getenv("CYCLES_DEBUG_METAL_CAPTURE_LIMIT")) {
       /* CYCLES_DEBUG_METAL_CAPTURE_LIMIT sets the maximum number of dispatches to capture. */
       capture_dispatch_counter_ = atoi(capture_limit_str);
     }
@@ -97,7 +103,7 @@ void MetalDeviceQueue::setup_capture()
 
   label_command_encoders_ = true;
 
-  if (auto capture_url = getenv("CYCLES_DEBUG_METAL_CAPTURE_URL")) {
+  if (auto *capture_url = getenv("CYCLES_DEBUG_METAL_CAPTURE_URL")) {
     if ([captureManager supportsDestination:MTLCaptureDestinationGPUTraceDocument]) {
 
       MTLCaptureDescriptor *captureDescriptor = [[MTLCaptureDescriptor alloc] init];
@@ -140,7 +146,7 @@ void MetalDeviceQueue::update_capture(DeviceKernel kernel)
 
   /* Handle single-capture start trigger. */
   if (kernel == capture_kernel_) {
-    /* Start capturing when the we hit the Nth dispatch of the specified kernel. */
+    /* Start capturing when we hit the Nth dispatch of the specified kernel. */
     if (capture_dispatch_counter_ == 0) {
       begin_capture();
     }
@@ -210,93 +216,90 @@ MetalDeviceQueue::~MetalDeviceQueue()
 
   /* Show per-kernel timings, if gathered (see CYCLES_METAL_PROFILING). */
   int64_t num_dispatches = 0;
-  for (auto &stat : timing_stats_) {
+  int64_t num_pathtracing_dispatches = 0;
+  for (size_t i = 0; i < DEVICE_KERNEL_NUM; i++) {
+    auto &stat = timing_stats_[i];
+    bool pathtracing_kernel = (i <= DEVICE_KERNEL_INTEGRATOR_RESET) &&
+                              (i != DEVICE_KERNEL_INTEGRATOR_MEGAKERNEL);
     total_time += stat.total_time;
     num_dispatches += stat.num_dispatches;
+    num_pathtracing_dispatches += pathtracing_kernel ? stat.num_dispatches : 0;
   }
+  bool has_extra = (num_pathtracing_dispatches && num_dispatches > num_pathtracing_dispatches);
 
   if (num_dispatches) {
-    printf("\nMetal dispatch stats:\n\n");
-    auto header = string_printf("%-40s %16s %12s %12s %7s %7s",
+    printf("\nMetal %sdispatch stats:\n", num_pathtracing_dispatches ? "path-tracing " : "");
+    auto header = string_printf("%-40s %16s %12s %12s %9s %9s",
                                 "Kernel name",
                                 "Total threads",
                                 "Dispatches",
                                 "Avg. T/D",
-                                "Time",
-                                "Time%");
+                                "Time/s",
+                                "Time/%");
     auto divider = string(header.length(), '-');
     printf("%s\n%s\n%s\n", divider.c_str(), header.c_str(), divider.c_str());
 
     for (size_t i = 0; i < DEVICE_KERNEL_NUM; i++) {
       auto &stat = timing_stats_[i];
-      if (stat.num_dispatches > 0) {
-        printf("%-40s %16s %12s %12s %6.2fs %6.2f%%\n",
+
+      bool pathtracing_kernel = (i <= DEVICE_KERNEL_INTEGRATOR_RESET) &&
+                                (i != DEVICE_KERNEL_INTEGRATOR_MEGAKERNEL);
+      if ((pathtracing_kernel && num_pathtracing_dispatches) || stat.num_dispatches > 0) {
+        printf("%-40s %16llu %12llu %12llu %9.4f %9.2f\n",
                device_kernel_as_string(DeviceKernel(i)),
-               string_human_readable_number(stat.total_work_size).c_str(),
-               string_human_readable_number(stat.num_dispatches).c_str(),
-               string_human_readable_number(stat.total_work_size / stat.num_dispatches).c_str(),
+               stat.total_work_size,
+               stat.num_dispatches,
+               stat.total_work_size / stat.num_dispatches,
                stat.total_time,
                stat.total_time * 100.0 / total_time);
       }
+      if (has_extra && i == DEVICE_KERNEL_INTEGRATOR_RESET) {
+        printf("%s\n", divider.c_str());
+      }
     }
     printf("%s\n", divider.c_str());
-    printf("%-40s %16s %12s %12s %6.2fs %6.2f%%\n",
-           "",
-           "",
-           string_human_readable_number(num_dispatches).c_str(),
-           "",
-           total_time,
-           100.0);
+    printf("%-40s %16s %12llu %12s %9.4f %9.2f\n", "", "", num_dispatches, "", total_time, 100.0);
     printf("%s\n\n", divider.c_str());
   }
 }
 
-int MetalDeviceQueue::num_concurrent_states(const size_t state_size) const
+ConcurrentStatesParams MetalDeviceQueue::concurrent_states_params() const
 {
-  static int result = 0;
-  if (result) {
-    return result;
+  ConcurrentStatesParams params;
+  params.baseline = 4194304;
+
+  /* Increasing the state count doesn't notably benefit M1-family systems. */
+  if (MetalInfo::get_apple_gpu_architecture(metal_device_->mtlDevice) == APPLE_M1) {
+    params.min = params.baseline;
+    params.max = params.baseline;
+    return params;
   }
 
-  result = 1048576;
-  if (metal_device_->device_vendor == METAL_GPU_APPLE) {
-    result *= 4;
-
-    /* Increasing the state count doesn't notably benefit M1-family systems. */
-    if (MetalInfo::get_apple_gpu_architecture(metal_device_->mtlDevice) != APPLE_M1) {
-      size_t system_ram = system_physical_ram();
-      size_t allocated_so_far = [metal_device_->mtlDevice currentAllocatedSize];
-      size_t max_recommended_working_set = [metal_device_->mtlDevice recommendedMaxWorkingSetSize];
-
-      /* Determine whether we can double the state count, and leave enough GPU-available memory
-       * (1/8 the system RAM or 1GB - whichever is largest). Enlarging the state size allows us to
-       * keep dispatch sizes high and minimize work submission overheads. */
-      size_t min_headroom = std::max(system_ram / 8, size_t(1024 * 1024 * 1024));
-      size_t total_state_size = result * state_size;
-      if (max_recommended_working_set - allocated_so_far - total_state_size * 2 >= min_headroom) {
-        result *= 2;
-        metal_printf("Doubling state count to exploit available RAM (new size = %d)\n", result);
-      }
-    }
-  }
-  else if (metal_device_->device_vendor == METAL_GPU_AMD) {
-    /* METAL_WIP */
-    /* TODO: compute automatically. */
-    /* TODO: must have at least num_threads_per_block. */
-    result *= 2;
-  }
-  return result;
+  /* Keep 10% of the working set free, and only grow within half of the remaining memory.
+   * Limit to 4x the baseline, we see diminishing returns after that. */
+  params.max = params.baseline * 4;
+  return params;
 }
 
-int MetalDeviceQueue::num_concurrent_busy_states(const size_t state_size) const
+void MetalDeviceQueue::get_memory_info(size_t &total, size_t &free) const
 {
-  /* A 1:4 busy:total ratio gives best rendering performance, independent of total state count. */
-  return num_concurrent_states(state_size) / 4;
+  total = [metal_device_->mtlDevice recommendedMaxWorkingSetSize];
+  free = total - std::min(stats_.mem_used.load(), total);
 }
 
-int MetalDeviceQueue::num_sort_partition_elements() const
+int MetalDeviceQueue::num_sort_partitions(int max_num_paths, uint max_scene_shaders) const
 {
-  return MetalInfo::optimal_sort_partition_elements(metal_device_->mtlDevice);
+  int sort_partition_elements = MetalInfo::optimal_sort_partition_elements();
+  /* Sort partitioning becomes less effective when more shaders are in the wavefront. In lieu of
+   * a more sophisticated heuristic we simply disable sort partitioning if the shader count is
+   * high.
+   */
+  if (max_scene_shaders < 300 && sort_partition_elements > 0) {
+    return max(max_num_paths / sort_partition_elements, 1);
+  }
+  else {
+    return 1;
+  }
 }
 
 bool MetalDeviceQueue::supports_local_atomic_sort() const
@@ -304,17 +307,108 @@ bool MetalDeviceQueue::supports_local_atomic_sort() const
   return metal_device_->use_local_atomic_sort();
 }
 
+static void zero_resource(void *address_in_arg_buffer, int index = 0)
+{
+  uint64_t *pptr = (uint64_t *)address_in_arg_buffer;
+  pptr[index] = 0;
+}
+
+template<class T> void write_resource(void *address_in_arg_buffer, T resource, int index = 0)
+{
+  zero_resource(address_in_arg_buffer, index);
+  uint64_t *pptr = (uint64_t *)address_in_arg_buffer;
+  if (resource) {
+    MTLResourceID resource_id = resource.gpuResourceID;
+    pptr[index] = (uint64_t &)resource_id;
+  }
+}
+
+template<> void write_resource(void *address_in_arg_buffer, id<MTLBuffer> buffer, int index)
+{
+  zero_resource(address_in_arg_buffer, index);
+  uint64_t *pptr = (uint64_t *)address_in_arg_buffer;
+  if (buffer) {
+    pptr[index] = buffer.gpuAddress;
+  }
+}
+
+static id<MTLBuffer> patch_resource(void *address_in_arg_buffer, int index = 0)
+{
+  uint64_t *pptr = (uint64_t *)address_in_arg_buffer;
+  if (MetalDevice::MetalMem *mmem = (MetalDevice::MetalMem *)pptr[index]) {
+    write_resource<id<MTLBuffer>>(address_in_arg_buffer, mmem->mtlBuffer, index);
+    return mmem->mtlBuffer;
+  }
+  return nil;
+}
+
 void MetalDeviceQueue::init_execution()
 {
-  /* Synchronize all textures and memory copies before executing task. */
-  metal_device_->load_texture_info();
+  /* Populate blas_array. */
+  uint64_t *blas_array = (uint64_t *)metal_device_->blas_buffer.contents;
+  for (uint64_t slot = 0; slot < metal_device_->blas_array.size(); ++slot) {
+    write_resource(blas_array, metal_device_->blas_array[slot], slot);
+  }
 
+  /* Populate image bindings. */
+  load_image_info();
+
+  /* Synchronize memory copies. */
   synchronize();
+}
+
+void MetalDeviceQueue::load_image_info()
+{
+  /* TODO: Can this be optimized to only update info ids that changed? */
+
+  /* Buffers below are modified and possibly reallocated, so pending kernels must finish first.
+   * This is why it's done here rather than in image_alloc(). */
+  synchronize();
+
+  /* CPU render threads may allocate images on this device concurrently, which can grow
+   * image_info and image_info_id_map on the host. */
+  std::lock_guard<std::recursive_mutex> lock(metal_device_->metal_mem_map_mutex);
+
+  device_vector<KernelImageInfo> &image_info = metal_device_->image_info;
+  id<MTLBuffer> &image_bindings = metal_device_->image_bindings;
+  std::vector<id<MTLResource>> &image_info_id_map = metal_device_->image_info_id_map;
+
+  /* Reallocate device buffer if image_info was grown with host_only_resize(). */
+  if (image_info.device_pointer && image_info.host_pointer != image_info.shared_pointer) {
+    metal_device_->generic_free(image_info);
+  }
+
+  const size_t min_bindings_length = sizeof(void *) * image_info.size();
+  if (image_bindings.length < min_bindings_length) {
+    metal_device_->metal_mem_free(image_bindings);
+    image_bindings = [metal_device_->mtlDevice newBufferWithLength:min_bindings_length
+                                                           options:MTLResourceStorageModeShared];
+    metal_device_->metal_mem_alloc(image_bindings);
+  }
+
+  /* Ensure image_info is allocated before populating. */
+  image_info.copy_to_device();
+
+  /* Populate texture bindings. */
+  uint64_t *bindings = (uint64_t *)image_bindings.contents;
+  memset(bindings, 0, image_bindings.length);
+  for (int image_info_id = 0; image_info_id < image_info.size(); ++image_info_id) {
+    if (image_info_id_map[image_info_id]) {
+      if (metal_device_->is_texture(image_info[image_info_id])) {
+        write_resource(bindings, id<MTLTexture>(image_info_id_map[image_info_id]), image_info_id);
+      }
+      else {
+        /* The GPU address of a 1D buffer texture is written into the image_info_id data field. */
+        write_resource(
+            &image_info[image_info_id].data, id<MTLBuffer>(image_info_id_map[image_info_id]), 0);
+      }
+    }
+  }
 }
 
 bool MetalDeviceQueue::enqueue(DeviceKernel kernel,
                                const int work_size,
-                               DeviceKernelArguments const &args)
+                               const DeviceKernelArguments &args)
 {
   @autoreleasepool {
     update_capture(kernel);
@@ -323,223 +417,105 @@ bool MetalDeviceQueue::enqueue(DeviceKernel kernel,
       return false;
     }
 
-    VLOG_DEVICE_STATS << "Metal queue launch " << device_kernel_as_string(kernel) << ", work_size "
-                      << work_size;
+    debug_enqueue_begin(kernel, work_size);
+
+    LOG_TRACE << "Metal queue launch " << device_kernel_as_string(kernel) << ", work_size "
+              << work_size;
 
     id<MTLComputeCommandEncoder> mtlComputeCommandEncoder = get_compute_encoder(kernel);
 
-    if (timing_shared_event_) {
-      command_encoder_labels_.push_back({kernel, work_size, timing_shared_event_id_});
+    if (profiling_enabled_) {
+      command_encoder_labels_.push_back({kernel, work_size, current_encoder_idx_});
     }
-
-    /* Determine size requirement for argument buffer. */
-    size_t arg_buffer_length = 0;
-    for (size_t i = 0; i < args.count; i++) {
-      size_t size_in_bytes = args.sizes[i];
-      arg_buffer_length = round_up(arg_buffer_length, size_in_bytes) + size_in_bytes;
-    }
-    /* 256 is the Metal offset alignment for constant address space bindings */
-    arg_buffer_length = round_up(arg_buffer_length, 256);
-
-    /* Globals placed after "vanilla" arguments. */
-    size_t globals_offsets = arg_buffer_length;
-    arg_buffer_length += sizeof(KernelParamsMetal);
-    arg_buffer_length = round_up(arg_buffer_length, 256);
-
-    /* Metal ancillary bindless pointers. */
-    size_t metal_offsets = arg_buffer_length;
-    arg_buffer_length += metal_device_->mtlAncillaryArgEncoder.encodedLength;
-    arg_buffer_length = round_up(arg_buffer_length,
-                                 metal_device_->mtlAncillaryArgEncoder.alignment);
-
-    /* Temporary buffer used to prepare arg_buffer */
-    uint8_t *init_arg_buffer = (uint8_t *)alloca(arg_buffer_length);
-    memset(init_arg_buffer, 0, arg_buffer_length);
-
-    /* Prepare the non-pointer "enqueue" arguments */
-    size_t bytes_written = 0;
-    for (size_t i = 0; i < args.count; i++) {
-      size_t size_in_bytes = args.sizes[i];
-      bytes_written = round_up(bytes_written, size_in_bytes);
-      if (args.types[i] != DeviceKernelArguments::POINTER) {
-        memcpy(init_arg_buffer + bytes_written, args.values[i], size_in_bytes);
-      }
-      bytes_written += size_in_bytes;
-    }
-
-    /* Prepare any non-pointer (i.e. plain-old-data) KernelParamsMetal data */
-    /* The plain-old-data is contiguous, continuing to the end of KernelParamsMetal */
-    size_t plain_old_launch_data_offset = offsetof(KernelParamsMetal, integrator_state) +
-                                          offsetof(IntegratorStateGPU, sort_partition_divisor);
-    size_t plain_old_launch_data_size = sizeof(KernelParamsMetal) - plain_old_launch_data_offset;
-    memcpy(init_arg_buffer + globals_offsets + plain_old_launch_data_offset,
-           (uint8_t *)&metal_device_->launch_params + plain_old_launch_data_offset,
-           plain_old_launch_data_size);
-
-    /* Allocate an argument buffer. */
-    MTLResourceOptions arg_buffer_options = MTLResourceStorageModeManaged;
-    if ([mtlDevice_ hasUnifiedMemory]) {
-      arg_buffer_options = MTLResourceStorageModeShared;
-    }
-
-    id<MTLBuffer> arg_buffer = temp_buffer_pool_.get_buffer(mtlDevice_,
-                                                            mtlCommandBuffer_,
-                                                            arg_buffer_length,
-                                                            arg_buffer_options,
-                                                            init_arg_buffer,
-                                                            stats_);
-
-    /* Encode the pointer "enqueue" arguments */
-    bytes_written = 0;
-    for (size_t i = 0; i < args.count; i++) {
-      size_t size_in_bytes = args.sizes[i];
-      bytes_written = round_up(bytes_written, size_in_bytes);
-      if (args.types[i] == DeviceKernelArguments::POINTER) {
-        [metal_device_->mtlBufferKernelParamsEncoder setArgumentBuffer:arg_buffer
-                                                                offset:bytes_written];
-        if (MetalDevice::MetalMem *mmem = *(MetalDevice::MetalMem **)args.values[i]) {
-          [mtlComputeCommandEncoder useResource:mmem->mtlBuffer
-                                          usage:MTLResourceUsageRead | MTLResourceUsageWrite];
-          [metal_device_->mtlBufferKernelParamsEncoder setBuffer:mmem->mtlBuffer
-                                                          offset:0
-                                                         atIndex:0];
-        }
-        else {
-          if (@available(macos 12.0, *)) {
-            [metal_device_->mtlBufferKernelParamsEncoder setBuffer:nil offset:0 atIndex:0];
-          }
-        }
-      }
-      bytes_written += size_in_bytes;
-    }
-
-    /* Encode KernelParamsMetal buffers */
-    [metal_device_->mtlBufferKernelParamsEncoder setArgumentBuffer:arg_buffer
-                                                            offset:globals_offsets];
-
     if (label_command_encoders_) {
       /* Add human-readable labels if we're doing any form of debugging / profiling. */
-      mtlComputeCommandEncoder.label = [[NSString alloc]
-          initWithFormat:@"Metal queue launch %s, work_size %d",
-                         device_kernel_as_string(kernel),
-                         work_size];
+      mtlComputeCommandEncoder.label = [NSString
+          stringWithFormat:@"Metal queue launch %s, work_size %d",
+                           device_kernel_as_string(kernel),
+                           work_size];
     }
 
-    /* this relies on IntegratorStateGPU layout being contiguous device_ptrs. */
-    const size_t pointer_block_end = offsetof(KernelParamsMetal, integrator_state) +
-                                     offsetof(IntegratorStateGPU, sort_partition_divisor);
-    for (size_t offset = 0; offset < pointer_block_end; offset += sizeof(device_ptr)) {
-      int pointer_index = int(offset / sizeof(device_ptr));
-      MetalDevice::MetalMem *mmem = *(
-          MetalDevice::MetalMem **)((uint8_t *)&metal_device_->launch_params + offset);
-      if (mmem && mmem->mem && (mmem->mtlBuffer || mmem->mtlTexture)) {
-        [metal_device_->mtlBufferKernelParamsEncoder setBuffer:mmem->mtlBuffer
-                                                        offset:0
-                                                       atIndex:pointer_index];
-      }
-      else {
-        if (@available(macos 12.0, *)) {
-          [metal_device_->mtlBufferKernelParamsEncoder setBuffer:nil
-                                                          offset:0
-                                                         atIndex:pointer_index];
-        }
-      }
-    }
-    bytes_written = globals_offsets + sizeof(KernelParamsMetal);
-
-    const MetalKernelPipeline *metal_kernel_pso = MetalDeviceKernels::get_best_pipeline(
-        metal_device_, kernel);
-    if (!metal_kernel_pso) {
+    if (!active_pipelines_[kernel].update(metal_device_, kernel)) {
       metal_device_->set_error(
-          string_printf("No MetalKernelPipeline for %s\n", device_kernel_as_string(kernel)));
+          string_printf("Could not activate pipeline for %s\n", device_kernel_as_string(kernel)));
       return false;
     }
+    MetalDispatchPipeline &active_pipeline = active_pipelines_[kernel];
+
+    uint8_t dynamic_args[512] = {0};
+
+    /* Prepare the dynamic "enqueue" arguments */
+    size_t dynamic_bytes_written = 0;
+    size_t max_size_in_bytes = 0;
+    for (size_t i = 0; i < args.count; i++) {
+      size_t size_in_bytes = args.sizes[i];
+      max_size_in_bytes = max(max_size_in_bytes, size_in_bytes);
+      dynamic_bytes_written = round_up(dynamic_bytes_written, size_in_bytes);
+      memcpy(dynamic_args + dynamic_bytes_written, args.values[i], size_in_bytes);
+      if (args.types[i] == DeviceKernelArguments::POINTER) {
+        patch_resource(dynamic_args + dynamic_bytes_written);
+      }
+      dynamic_bytes_written += size_in_bytes;
+    }
+    /* Apply conventional struct alignment (stops asserts firing when API validation is enabled).
+     */
+    dynamic_bytes_written = round_up(dynamic_bytes_written, max_size_in_bytes);
+
+    /* Check that the dynamic args didn't overflow. */
+    assert(dynamic_bytes_written <= sizeof(dynamic_args));
+
+    uint64_t ancillary_args[ANCILLARY_SLOT_COUNT] = {0};
 
     /* Encode ancillaries */
-    [metal_device_->mtlAncillaryArgEncoder setArgumentBuffer:arg_buffer offset:metal_offsets];
-    [metal_device_->mtlAncillaryArgEncoder setBuffer:metal_device_->texture_bindings_2d
-                                              offset:0
-                                             atIndex:0];
-    [metal_device_->mtlAncillaryArgEncoder setBuffer:metal_device_->texture_bindings_3d
-                                              offset:0
-                                             atIndex:1];
-    [metal_device_->mtlAncillaryArgEncoder setBuffer:metal_device_->buffer_bindings_1d
-                                              offset:0
-                                             atIndex:2];
-
-    if (@available(macos 12.0, *)) {
-      if (metal_device_->use_metalrt) {
-        if (metal_device_->bvhMetalRT) {
-          id<MTLAccelerationStructure> accel_struct = metal_device_->bvhMetalRT->accel_struct;
-          [metal_device_->mtlAncillaryArgEncoder setAccelerationStructure:accel_struct atIndex:3];
-          [metal_device_->mtlAncillaryArgEncoder setBuffer:metal_device_->blas_buffer
-                                                    offset:0
-                                                   atIndex:9];
-        }
-
-        for (int table = 0; table < METALRT_TABLE_NUM; table++) {
-          if (metal_kernel_pso->intersection_func_table[table]) {
-            [metal_kernel_pso->intersection_func_table[table] setBuffer:arg_buffer
-                                                                 offset:globals_offsets
-                                                                atIndex:1];
-            [metal_device_->mtlAncillaryArgEncoder
-                setIntersectionFunctionTable:metal_kernel_pso->intersection_func_table[table]
-                                     atIndex:4 + table];
-            [mtlComputeCommandEncoder useResource:metal_kernel_pso->intersection_func_table[table]
-                                            usage:MTLResourceUsageRead];
-          }
-          else {
-            [metal_device_->mtlAncillaryArgEncoder setIntersectionFunctionTable:nil
-                                                                        atIndex:4 + table];
-          }
-        }
-      }
-      bytes_written = metal_offsets + metal_device_->mtlAncillaryArgEncoder.encodedLength;
-    }
-
-    if (arg_buffer.storageMode == MTLStorageModeManaged) {
-      [arg_buffer didModifyRange:NSMakeRange(0, bytes_written)];
-    }
-
-    [mtlComputeCommandEncoder setBuffer:arg_buffer offset:0 atIndex:0];
-    [mtlComputeCommandEncoder setBuffer:arg_buffer offset:globals_offsets atIndex:1];
-    [mtlComputeCommandEncoder setBuffer:arg_buffer offset:metal_offsets atIndex:2];
+    int ancillary_index = 0;
+    write_resource(ancillary_args, metal_device_->image_bindings, ancillary_index++);
+    write_resource(ancillary_args, metal_device_->sampler_bindings, ancillary_index++);
 
     if (metal_device_->use_metalrt) {
-      if (@available(macos 12.0, *)) {
+      write_resource(ancillary_args, metal_device_->accel_struct, ancillary_index++);
+      write_resource(ancillary_args, metal_device_->blas_buffer, ancillary_index++);
 
-        auto bvhMetalRT = metal_device_->bvhMetalRT;
-        switch (kernel) {
-          case DEVICE_KERNEL_INTEGRATOR_INTERSECT_CLOSEST:
-          case DEVICE_KERNEL_INTEGRATOR_INTERSECT_SHADOW:
-          case DEVICE_KERNEL_INTEGRATOR_INTERSECT_SUBSURFACE:
-          case DEVICE_KERNEL_INTEGRATOR_INTERSECT_VOLUME_STACK:
-          case DEVICE_KERNEL_INTEGRATOR_INTERSECT_DEDICATED_LIGHT:
-          case DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE_RAYTRACE:
-          case DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE_MNEE:
-            break;
-          default:
-            bvhMetalRT = nil;
-            break;
-        }
+      /* Write the intersection function table. */
+      for (int table_idx = 0; table_idx < METALRT_TABLE_NUM; table_idx++) {
+        write_resource(
+            ancillary_args, active_pipeline.intersection_func_table[table_idx], ancillary_index++);
+      }
+      assert(ancillary_index == ANCILLARY_SLOT_COUNT);
+    }
 
-        if (bvhMetalRT && bvhMetalRT->accel_struct) {
-          /* Mark all Accelerations resources as used */
-          [mtlComputeCommandEncoder useResource:bvhMetalRT->accel_struct
-                                          usage:MTLResourceUsageRead];
+    [mtlComputeCommandEncoder setBytes:dynamic_args length:dynamic_bytes_written atIndex:0];
+    [mtlComputeCommandEncoder setBuffer:metal_device_->launch_params_buffer offset:0 atIndex:1];
+    [mtlComputeCommandEncoder setBytes:ancillary_args length:sizeof(ancillary_args) atIndex:2];
+
+    /* Fallback path in case residency sets aren't supported:
+     * Call useResource for MetalRT resources not covered by prepare_resources(). */
+    if (!metal_device_->mtlResidencySet_enabled && metal_device_->use_metalrt &&
+        device_kernel_has_intersection(kernel))
+    {
+      if (id<MTLAccelerationStructure> accel_struct = metal_device_->accel_struct) {
+        /* Mark all Accelerations resources as used */
+        [mtlComputeCommandEncoder useResource:accel_struct usage:MTLResourceUsageRead];
+        if (metal_device_->blas_buffer) {
           [mtlComputeCommandEncoder useResource:metal_device_->blas_buffer
                                           usage:MTLResourceUsageRead];
-          [mtlComputeCommandEncoder useResources:bvhMetalRT->unique_blas_array.data()
-                                           count:bvhMetalRT->unique_blas_array.size()
-                                           usage:MTLResourceUsageRead];
+        }
+        [mtlComputeCommandEncoder useResources:metal_device_->unique_blas_array.data()
+                                         count:metal_device_->unique_blas_array.size()
+                                         usage:MTLResourceUsageRead];
+      }
+
+      for (int table = 0; table < METALRT_TABLE_NUM; table++) {
+        if (active_pipeline.intersection_func_table[table]) {
+          [mtlComputeCommandEncoder useResource:active_pipeline.intersection_func_table[table]
+                                          usage:MTLResourceUsageRead];
         }
       }
     }
 
-    [mtlComputeCommandEncoder setComputePipelineState:metal_kernel_pso->pipeline];
+    [mtlComputeCommandEncoder setComputePipelineState:active_pipeline.pipeline];
 
     /* Compute kernel launch parameters. */
-    const int num_threads_per_block = metal_kernel_pso->num_threads_per_block;
+    const int num_threads_per_block = active_pipeline.num_threads_per_block;
 
     int shared_mem_bytes = 0;
 
@@ -559,7 +535,7 @@ bool MetalDeviceQueue::enqueue(DeviceKernel kernel,
 
       case DEVICE_KERNEL_INTEGRATOR_SORT_BUCKET_PASS:
       case DEVICE_KERNEL_INTEGRATOR_SORT_WRITE_PASS: {
-        int key_count = metal_device_->launch_params.data.max_shaders;
+        int key_count = metal_device_->launch_params->data.max_shaders;
         shared_mem_bytes = (int)round_up(key_count * sizeof(int), 16);
         break;
       }
@@ -578,6 +554,8 @@ bool MetalDeviceQueue::enqueue(DeviceKernel kernel,
     [mtlComputeCommandEncoder dispatchThreads:size_threads_per_dispatch
                         threadsPerThreadgroup:size_threads_per_threadgroup];
 
+    metal_device_->prepare_residency();
+
     [mtlCommandBuffer_ addCompletedHandler:^(id<MTLCommandBuffer> command_buffer) {
       /* Enhanced command buffer errors */
       string str;
@@ -590,7 +568,7 @@ bool MetalDeviceQueue::enqueue(DeviceKernel kernel,
           const char *errCStr = [[NSString stringWithFormat:@"%@", command_buffer.error]
               UTF8String];
           str += string_printf("(%s.%s):\n%s\n",
-                               kernel_type_as_string(metal_kernel_pso->pso_type),
+                               kernel_type_as_string(active_pipeline.pso_type),
                                device_kernel_as_string(kernel),
                                errCStr);
         }
@@ -620,21 +598,13 @@ bool MetalDeviceQueue::enqueue(DeviceKernel kernel,
         std::lock_guard<std::recursive_mutex> lock(metal_device_->metal_mem_map_mutex);
         for (auto &it : metal_device_->metal_mem_map) {
           const string c_integrator_queue_counter = "integrator_queue_counter";
-          if (it.first->name == c_integrator_queue_counter) {
-            /* Workaround "device_copy_from" being protected. */
-            struct MyDeviceMemory : device_memory {
-              void device_copy_from__IntegratorQueueCounter()
-              {
-                device_copy_from(0, data_width, 1, sizeof(IntegratorQueueCounter));
-              }
-            };
-            ((MyDeviceMemory *)it.first)->device_copy_from__IntegratorQueueCounter();
-
+          if (it.first->global_name() == c_integrator_queue_counter) {
             if (IntegratorQueueCounter *queue_counter = (IntegratorQueueCounter *)
                                                             it.first->host_pointer)
             {
-              for (int i = 0; i < DEVICE_KERNEL_INTEGRATOR_NUM; i++)
-                printf("%s%d", i == 0 ? "" : ",", int(queue_counter->num_queued[i]));
+              for (int i = 0; i < DEVICE_GPU_KERNEL_INTEGRATOR_NUM; i++) {
+                printf("%s%d", i == 0 ? "" : ",", queue_counter->num_queued[i]);
+              }
             }
             break;
           }
@@ -643,8 +613,32 @@ bool MetalDeviceQueue::enqueue(DeviceKernel kernel,
       }
     }
 
+    debug_enqueue_end();
+
     return !(metal_device_->have_error());
   }
+}
+
+void MetalDeviceQueue::flush_timing_stats()
+{
+  for (auto label : command_encoder_labels_) {
+    TimingStats &stat = timing_stats_[label.kernel];
+
+    double completion_time_gpu;
+    NSData *computeTimeStamps = [metal_device_->mtlCounterSampleBuffer
+        resolveCounterRange:NSMakeRange(label.timing_id, 2)];
+    MTLCounterResultTimestamp *timestamps = (MTLCounterResultTimestamp *)(computeTimeStamps.bytes);
+
+    uint64_t begTime = timestamps[0].timestamp;
+    uint64_t endTime = timestamps[1].timestamp;
+    completion_time_gpu = (endTime - begTime) / (double)NSEC_PER_SEC;
+
+    stat.num_dispatches++;
+    stat.total_time += completion_time_gpu;
+    stat.total_work_size += label.work_size;
+    last_completion_time_ = completion_time_gpu;
+  }
+  command_encoder_labels_.clear();
 }
 
 bool MetalDeviceQueue::synchronize()
@@ -659,28 +653,6 @@ bool MetalDeviceQueue::synchronize()
 
     if (mtlCommandBuffer_) {
       scoped_timer timer;
-
-      if (timing_shared_event_) {
-        /* For per-kernel timing, add event handlers to measure & accumulate dispatch times. */
-        __block double completion_time = 0;
-        for (uint64_t i = command_buffer_start_timing_id_; i < timing_shared_event_id_; i++) {
-          [timing_shared_event_
-              notifyListener:shared_event_listener_
-                     atValue:i
-                       block:^(id<MTLSharedEvent> /*sharedEvent*/, uint64_t value) {
-                         completion_time = timer.get_time() - completion_time;
-                         last_completion_time_ = completion_time;
-                         for (auto label : command_encoder_labels_) {
-                           if (label.timing_id == value) {
-                             TimingStats &stat = timing_stats_[label.kernel];
-                             stat.num_dispatches++;
-                             stat.total_time += completion_time;
-                             stat.total_work_size += label.work_size;
-                           }
-                         }
-                       }];
-        }
-      }
 
       uint64_t shared_event_id_ = this->shared_event_id_++;
 
@@ -697,17 +669,13 @@ bool MetalDeviceQueue::synchronize()
 
       [mtlCommandBuffer_ release];
 
-      for (const CopyBack &mmem : copy_back_mem_) {
-        memcpy((uchar *)mmem.host_pointer, (uchar *)mmem.gpu_mem, mmem.size);
-      }
-      copy_back_mem_.clear();
-
-      temp_buffer_pool_.process_command_buffer_completion(mtlCommandBuffer_);
       metal_device_->flush_delayed_free_list();
 
       mtlCommandBuffer_ = nil;
-      command_encoder_labels_.clear();
+      flush_timing_stats();
     }
+
+    debug_synchronize();
 
     return !(metal_device_->have_error());
   }
@@ -720,7 +688,7 @@ void MetalDeviceQueue::zero_to_device(device_memory &mem)
       return;
     }
 
-    assert(mem.type != MEM_GLOBAL && mem.type != MEM_TEXTURE);
+    assert(mem.type != MEM_IMAGE_TEXTURE);
 
     if (mem.memory_size() == 0) {
       return;
@@ -762,85 +730,38 @@ void MetalDeviceQueue::copy_to_device(device_memory &mem)
       metal_device_->mem_alloc(mem);
     }
 
-    assert(mem.device_pointer != 0);
+    assert(mem.device->mem_device_ptr(mem, metal_device_) != 0);
     assert(mem.host_pointer != nullptr);
-
-    std::lock_guard<std::recursive_mutex> lock(metal_device_->metal_mem_map_mutex);
-    auto result = metal_device_->metal_mem_map.find(&mem);
-    if (result != metal_device_->metal_mem_map.end()) {
-      if (mem.host_pointer == mem.shared_pointer) {
-        return;
-      }
-
-      MetalDevice::MetalMem &mmem = *result->second;
-      id<MTLBlitCommandEncoder> blitEncoder = get_blit_encoder();
-
-      id<MTLBuffer> buffer = temp_buffer_pool_.get_buffer(mtlDevice_,
-                                                          mtlCommandBuffer_,
-                                                          mmem.size,
-                                                          MTLResourceStorageModeShared,
-                                                          mem.host_pointer,
-                                                          stats_);
-
-      [blitEncoder copyFromBuffer:buffer
-                     sourceOffset:0
-                         toBuffer:mmem.mtlBuffer
-                destinationOffset:mmem.offset
-                             size:mmem.size];
-    }
-    else {
-      metal_device_->mem_copy_to(mem);
-    }
+    /* No need to copy - Apple Silicon has Unified Memory Architecture. */
   }
 }
 
-void MetalDeviceQueue::copy_from_device(device_memory &mem)
+void MetalDeviceQueue::copy_from_device(device_memory & /*mem*/)
 {
-  @autoreleasepool {
-    if (metal_device_->have_error()) {
-      return;
-    }
-
-    assert(mem.type != MEM_GLOBAL && mem.type != MEM_TEXTURE);
-
-    if (mem.memory_size() == 0) {
-      return;
-    }
-
-    assert(mem.device_pointer != 0);
-    assert(mem.host_pointer != nullptr);
-
-    std::lock_guard<std::recursive_mutex> lock(metal_device_->metal_mem_map_mutex);
-    MetalDevice::MetalMem &mmem = *metal_device_->metal_mem_map.at(&mem);
-    if (mmem.mtlBuffer) {
-      const size_t size = mem.memory_size();
-
-      if (mem.device_pointer) {
-        if ([mmem.mtlBuffer storageMode] == MTLStorageModeManaged) {
-          id<MTLBlitCommandEncoder> blitEncoder = get_blit_encoder();
-          [blitEncoder synchronizeResource:mmem.mtlBuffer];
-        }
-        if (mem.host_pointer != mmem.hostPtr) {
-          if (mtlCommandBuffer_) {
-            copy_back_mem_.push_back({mem.host_pointer, mmem.hostPtr, size});
-          }
-          else {
-            memcpy((uchar *)mem.host_pointer, (uchar *)mmem.hostPtr, size);
-          }
-        }
-      }
-      else {
-        memset((char *)mem.host_pointer, 0, size);
-      }
-    }
-    else {
-      metal_device_->mem_copy_from(mem);
-    }
-  }
+  /* No need to copy - Apple Silicon has Unified Memory Architecture. */
 }
 
-void MetalDeviceQueue::prepare_resources(DeviceKernel /*kernel*/)
+void *MetalDeviceQueue::copy_from_device_synchronized(device_memory &mem,
+                                                      vector<uint8_t> & /*storage*/)
 {
+  if (mem.memory_size() == 0) {
+    return nullptr;
+  }
+
+  /* Wait until kernels have finished before returning from unified memory. */
+  synchronize();
+
+  device_ptr d_ptr = mem.device->mem_device_ptr(mem, metal_device_);
+  return (d_ptr) ? reinterpret_cast<MetalDevice::MetalMem *>(d_ptr)->hostPtr : nullptr;
+}
+
+void MetalDeviceQueue::prepare_resources()
+{
+  if (metal_device_->mtlResidencySet_enabled) {
+    /* All resources are already resident - skip per-encoder useResource calls. */
+    return;
+  }
+
   std::lock_guard<std::recursive_mutex> lock(metal_device_->metal_mem_map_mutex);
 
   /* declare resource usage */
@@ -848,7 +769,7 @@ void MetalDeviceQueue::prepare_resources(DeviceKernel /*kernel*/)
     device_memory *mem = it.first;
 
     MTLResourceUsage usage = MTLResourceUsageRead;
-    if (mem->type != MEM_GLOBAL && mem->type != MEM_READ_ONLY && mem->type != MEM_TEXTURE) {
+    if (mem->type != MEM_GLOBAL && mem->type != MEM_READ_ONLY && mem->type != MEM_IMAGE_TEXTURE) {
       usage |= MTLResourceUsageWrite;
     }
 
@@ -858,21 +779,20 @@ void MetalDeviceQueue::prepare_resources(DeviceKernel /*kernel*/)
     }
     else if (it.second->mtlTexture) {
       /* METAL_WIP - use array version (i.e. useResources) */
-      [mtlComputeEncoder_ useResource:it.second->mtlTexture usage:usage | MTLResourceUsageSample];
+      [mtlComputeEncoder_ useResource:it.second->mtlTexture usage:usage];
     }
   }
 
   /* ancillaries */
-  [mtlComputeEncoder_ useResource:metal_device_->texture_bindings_2d usage:MTLResourceUsageRead];
-  [mtlComputeEncoder_ useResource:metal_device_->texture_bindings_3d usage:MTLResourceUsageRead];
-  [mtlComputeEncoder_ useResource:metal_device_->buffer_bindings_1d usage:MTLResourceUsageRead];
+  [mtlComputeEncoder_ useResource:metal_device_->image_bindings usage:MTLResourceUsageRead];
+  [mtlComputeEncoder_ useResource:metal_device_->sampler_bindings usage:MTLResourceUsageRead];
 }
 
 id<MTLComputeCommandEncoder> MetalDeviceQueue::get_compute_encoder(DeviceKernel kernel)
 {
-  bool concurrent = (kernel < DEVICE_KERNEL_INTEGRATOR_NUM);
+  bool concurrent = int(kernel) < int(DEVICE_GPU_KERNEL_INTEGRATOR_NUM);
 
-  if (timing_shared_event_) {
+  if (profiling_enabled_) {
     /* Close the current encoder to ensure we're able to capture per-encoder timing data. */
     close_compute_encoder();
   }
@@ -882,7 +802,7 @@ id<MTLComputeCommandEncoder> MetalDeviceQueue::get_compute_encoder(DeviceKernel 
                                                         MTLDispatchTypeSerial)
     {
       /* declare usage of MTLBuffers etc */
-      prepare_resources(kernel);
+      prepare_resources();
 
       return mtlComputeEncoder_;
     }
@@ -896,15 +816,30 @@ id<MTLComputeCommandEncoder> MetalDeviceQueue::get_compute_encoder(DeviceKernel 
     [mtlCommandBuffer_ retain];
   }
 
-  mtlComputeEncoder_ = [mtlCommandBuffer_
-      computeCommandEncoderWithDispatchType:concurrent ? MTLDispatchTypeConcurrent :
-                                                         MTLDispatchTypeSerial];
+  if (profiling_enabled_) {
+    MTLComputePassDescriptor *desc = [[MTLComputePassDescriptor alloc] init];
+
+    current_encoder_idx_ = (counter_sample_buffer_curr_idx_.fetch_add(2) %
+                            MAX_SAMPLE_BUFFER_LENGTH);
+    [desc.sampleBufferAttachments[0] setSampleBuffer:metal_device_->mtlCounterSampleBuffer];
+    [desc.sampleBufferAttachments[0] setStartOfEncoderSampleIndex:current_encoder_idx_];
+    [desc.sampleBufferAttachments[0] setEndOfEncoderSampleIndex:current_encoder_idx_ + 1];
+
+    [desc setDispatchType:concurrent ? MTLDispatchTypeConcurrent : MTLDispatchTypeSerial];
+
+    mtlComputeEncoder_ = [mtlCommandBuffer_ computeCommandEncoderWithDescriptor:desc];
+  }
+  else {
+    mtlComputeEncoder_ = [mtlCommandBuffer_
+        computeCommandEncoderWithDispatchType:concurrent ? MTLDispatchTypeConcurrent :
+                                                           MTLDispatchTypeSerial];
+  }
 
   [mtlComputeEncoder_ retain];
   [mtlComputeEncoder_ setLabel:@(device_kernel_as_string(kernel))];
 
   /* declare usage of MTLBuffers etc */
-  prepare_resources(kernel);
+  prepare_resources();
 
   return mtlComputeEncoder_;
 }
@@ -920,7 +855,6 @@ id<MTLBlitCommandEncoder> MetalDeviceQueue::get_blit_encoder()
   if (!mtlCommandBuffer_) {
     mtlCommandBuffer_ = [mtlCommandQueue_ commandBuffer];
     [mtlCommandBuffer_ retain];
-    command_buffer_start_timing_id_ = timing_shared_event_id_;
   }
 
   mtlBlitEncoder_ = [mtlCommandBuffer_ blitCommandEncoder];
@@ -934,10 +868,6 @@ void MetalDeviceQueue::close_compute_encoder()
     [mtlComputeEncoder_ endEncoding];
     [mtlComputeEncoder_ release];
     mtlComputeEncoder_ = nil;
-
-    if (timing_shared_event_) {
-      [mtlCommandBuffer_ encodeSignalEvent:timing_shared_event_ value:timing_shared_event_id_++];
-    }
   }
 }
 
@@ -953,6 +883,11 @@ void MetalDeviceQueue::close_blit_encoder()
 void *MetalDeviceQueue::native_queue()
 {
   return mtlCommandQueue_;
+}
+
+unique_ptr<DeviceGraphicsInterop> MetalDeviceQueue::graphics_interop_create()
+{
+  return make_unique<MetalDeviceGraphicsInterop>(this);
 }
 
 CCL_NAMESPACE_END

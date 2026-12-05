@@ -13,18 +13,34 @@
 #ifdef WITH_OPENVDB
 
 #  include <functional>
-#  include <mutex>
 #  include <optional>
 
 #  include "BKE_volume_enums.hh"
 #  include "BKE_volume_grid_type_traits.hh"
 
+#  include "BLI_cache_mutex.hh"
+#  include "BLI_cpp_type.hh"
 #  include "BLI_implicit_sharing_ptr.hh"
+#  include "BLI_mutex.hh"
 #  include "BLI_string_ref.hh"
 
 #  include "openvdb_fwd.hh"
 
 namespace blender::bke::volume_grid {
+
+/**
+ * A grid or tree may be loaded lazily when it's accessed. This is especially useful for grids that
+ * are loaded from disk. Those may even be unloaded temporarily to avoid using too much memory.
+ */
+struct LazyLoadedGrid {
+  /**
+   * The newly loaded grid. In some cases, only the tree if this is used. The referenced tree is
+   * expected to be either uniquely owned or implicitly-shared. In the latter case, the
+   * implicit-sharing info for the tree has to be available too.
+   */
+  std::shared_ptr<openvdb::GridBase> grid;
+  ImplicitSharingPtr<> tree_sharing_info;
+};
 
 /**
  * Main volume grid data structure. It wraps an OpenVDB grid and adds some features on top of it.
@@ -55,14 +71,18 @@ namespace blender::bke::volume_grid {
 class VolumeGridData : public ImplicitSharingMixin {
  private:
   /**
-   * Empty struct that exists so that it can be used as token in #VolumeTreeAccessToken.
+   * Exists so that it can be used as token in #VolumeTreeAccessToken.
    */
-  struct AccessToken {};
+  struct AccessToken {
+    const VolumeGridData &grid;
+
+    AccessToken(const VolumeGridData &grid) : grid(grid) {}
+  };
 
   /**
    * A mutex that needs to be locked whenever working with the data members below.
    */
-  mutable std::mutex mutex_;
+  mutable Mutex mutex_;
   /**
    * The actual grid. Depending on the current state, is in one of multiple possible states:
    * - Empty: When the grid is lazy-loaded and no meta-data is provided.
@@ -80,9 +100,9 @@ class VolumeGridData : public ImplicitSharingMixin {
    */
   mutable std::shared_ptr<openvdb::GridBase> grid_;
   /**
-   * Keeps track of whether the tree in `grid_` is current mutable or shared.
+   * Keeps track of whether the tree in `grid_` is currently mutable or shared.
    */
-  mutable const ImplicitSharingInfo *tree_sharing_info_ = nullptr;
+  mutable ImplicitSharingPtr<> tree_sharing_info_;
 
   /** The tree stored in the grid is valid. */
   mutable bool tree_loaded_ = false;
@@ -94,11 +114,23 @@ class VolumeGridData : public ImplicitSharingMixin {
   /**
    * A function that can load the full grid or also just the tree lazily.
    */
-  std::function<std::shared_ptr<openvdb::GridBase>()> lazy_load_grid_;
+  std::function<LazyLoadedGrid()> lazy_load_grid_;
   /**
    * An error produced while trying to lazily load the grid.
    */
   mutable std::string error_message_;
+
+  mutable CacheMutex active_voxels_mutex_;
+  mutable int64_t active_voxels_ = 0;
+  mutable CacheMutex active_leaf_voxels_mutex_;
+  mutable int64_t active_leaf_voxels_ = 0;
+  mutable CacheMutex active_tiles_mutex_;
+  mutable int64_t active_tiles_ = 0;
+  mutable CacheMutex size_in_bytes_mutex_;
+  mutable int64_t size_in_bytes_ = 0;
+  mutable CacheMutex active_bounds_mutex_;
+  mutable openvdb::CoordBBox active_bounds_;
+
   /**
    * A token that allows detecting whether some code is currently accessing the tree (not grid) or
    * not. If this variable is the only owner of the `shared_ptr`, no one else has access to the
@@ -109,10 +141,18 @@ class VolumeGridData : public ImplicitSharingMixin {
 
   friend class VolumeTreeAccessToken;
 
-  /** Private default constructor for internal purposes. */
-  VolumeGridData();
+  /**
+   * Only constructible by #VolumeGridData itself, so the constructor taking it can be public
+   * (allowing it to be used with #MEM_new) while still only being usable internally.
+   */
+  struct PrivateTag {
+    explicit PrivateTag() = default;
+  };
 
  public:
+  /** Constructs a grid without any data, for internal purposes. */
+  explicit VolumeGridData(PrivateTag);
+
   /**
    * Constructs a new volume grid of the given type where all voxels are inactive and the
    * background value is the default value (generally zero).
@@ -134,10 +174,10 @@ class VolumeGridData : public ImplicitSharingMixin {
    *   might come from e.g. #readAllGridMetadata. This allows working with the transform and
    *   meta-data without actually loading the tree.
    */
-  explicit VolumeGridData(std::function<std::shared_ptr<openvdb::GridBase>()> lazy_load_grid,
+  explicit VolumeGridData(std::function<LazyLoadedGrid()> lazy_load_grid,
                           std::shared_ptr<openvdb::GridBase> meta_data_and_transform_grid = {});
 
-  ~VolumeGridData();
+  ~VolumeGridData() override;
 
   /**
    * Create a copy of the volume grid. This should generally only be done when the current grid is
@@ -209,6 +249,13 @@ class VolumeGridData : public ImplicitSharingMixin {
   bool is_loaded() const;
 
   /**
+   * Standard Blender CPPType for the value type (e.g. float3 instead of openvdb::Vec3f).
+   */
+  const CPPType *cpp_type() const;
+
+  void count_memory(MemoryCounter &memory) const;
+
+  /**
    * Non-empty string if there was some error when trying to load the volume.
    */
   std::string error_message() const;
@@ -218,14 +265,40 @@ class VolumeGridData : public ImplicitSharingMixin {
    */
   bool is_reloadable() const;
 
+  void tag_tree_modified() const;
+
+  int64_t active_voxels() const;
+  int64_t active_leaf_voxels() const;
+  int64_t active_tiles() const;
+  int64_t size_in_bytes() const;
+  const openvdb::CoordBBox &active_bounds() const;
+
+ private:
   /**
    * Unloads the tree data if it's reloadable and no one is using it right now.
    */
   void unload_tree_if_possible() const;
 
- private:
   void ensure_grid_loaded() const;
-  void delete_self();
+  void delete_self() override;
+};
+
+/**
+ * Multiple #VolumeDataGrid can implicitly share the same underlying tree with different
+ * meta-data/transforms. Note that this is different from using a `shared_ptr`, because that is
+ * only used to please different APIs and does not enforce that shared data is immutable.
+ */
+class OpenvdbTreeSharingInfo : public ImplicitSharingInfo {
+ private:
+  std::shared_ptr<openvdb::tree::TreeBase> tree_;
+
+ public:
+  OpenvdbTreeSharingInfo(std::shared_ptr<openvdb::tree::TreeBase> tree);
+
+  static ImplicitSharingPtr<> make(std::shared_ptr<openvdb::tree::TreeBase> tree);
+
+  void delete_self_with_data() override;
+  void delete_data_only() override;
 };
 
 class VolumeTreeAccessToken {
@@ -235,6 +308,18 @@ class VolumeTreeAccessToken {
   friend VolumeGridData;
 
  public:
+  /**
+   * Defaulting everything but the destructor is fine because the default behavior works
+   * correctly on the single data member. The destructor has a special implementation because it
+   * may automatically unload the volume tree if it's not used anymore to conserve memory.
+   */
+  VolumeTreeAccessToken() = default;
+  VolumeTreeAccessToken(const VolumeTreeAccessToken &) = default;
+  VolumeTreeAccessToken(VolumeTreeAccessToken &&) = default;
+  VolumeTreeAccessToken &operator=(const VolumeTreeAccessToken &) = default;
+  VolumeTreeAccessToken &operator=(VolumeTreeAccessToken &&) = default;
+  ~VolumeTreeAccessToken();
+
   /** True if the access token can be used with the given grid. */
   bool valid_for(const VolumeGridData &grid) const;
 
@@ -293,31 +378,49 @@ class GVolumeGrid {
   operator bool() const;
 
   /** Converts to a typed VolumeGrid. This asserts if the type is wrong. */
-  template<typename T> VolumeGrid<T> typed() const;
+  template<typename T> const VolumeGrid<T> &typed() const;
+  template<typename T> VolumeGrid<T> &typed();
 };
 
 /**
  * Same as #GVolumeGrid but makes it easier to work with the grid if the type is known at compile
  * time.
  */
-template<typename T> class VolumeGrid : public GVolumeGrid {
+template<typename T> class VolumeGrid {
  public:
   using base_type = T;
+  using generic_type = GVolumeGrid;
 
+ private:
+  GVolumeGrid grid_;
+
+  friend GVolumeGrid;
+
+ public:
   VolumeGrid() = default;
   explicit VolumeGrid(const VolumeGridData *data);
   explicit VolumeGrid(std::shared_ptr<OpenvdbGridType<T>> grid);
+
+  operator const GVolumeGrid &() const;
+  operator GVolumeGrid &();
 
   /**
    * Wraps the same methods on #VolumeGridData but casts to the correct OpenVDB type.
    */
   const OpenvdbGridType<T> &grid(VolumeTreeAccessToken &r_token) const;
   OpenvdbGridType<T> &grid_for_write(VolumeTreeAccessToken &r_token);
+  operator bool() const;
+  const VolumeGridData *operator->() const;
+  const VolumeGridData &get() const;
 
  private:
   void assert_correct_type() const;
 };
 
+/**
+ * Get the volume grid type based on the tree's type.
+ */
+VolumeGridType get_type(const openvdb::tree::TreeBase &tree);
 /**
  * Get the volume grid type based on the tree type in the grid.
  */
@@ -332,7 +435,12 @@ inline GVolumeGrid::GVolumeGrid(const VolumeGridData *data) : data_(data) {}
 inline const VolumeGridData &GVolumeGrid::get() const
 {
   BLI_assert(*this);
-  return *data_.get();
+  return *data_;
+}
+
+template<typename T> inline const VolumeGridData &VolumeGrid<T>::get() const
+{
+  return grid_.get();
 }
 
 inline const VolumeGridData *GVolumeGrid::release()
@@ -345,12 +453,35 @@ inline GVolumeGrid::operator bool() const
   return bool(data_);
 }
 
-template<typename T> inline VolumeGrid<T> GVolumeGrid::typed() const
+template<typename T> inline VolumeGrid<T>::operator bool() const
 {
-  if (data_) {
-    data_->add_user();
-  }
-  return VolumeGrid<T>(data_.get());
+  return bool(grid_);
+}
+
+template<typename T> inline const VolumeGrid<T> &GVolumeGrid::typed() const
+{
+  static_assert(sizeof(GVolumeGrid) == sizeof(VolumeGrid<T>));
+  const auto &typed_grid = reinterpret_cast<const VolumeGrid<T> &>(*this);
+  typed_grid.assert_correct_type();
+  return typed_grid;
+}
+
+template<typename T> inline VolumeGrid<T> &GVolumeGrid::typed()
+{
+  static_assert(sizeof(GVolumeGrid) == sizeof(VolumeGrid<T>));
+  auto &typed_grid = reinterpret_cast<VolumeGrid<T> &>(*this);
+  typed_grid.assert_correct_type();
+  return typed_grid;
+}
+
+template<typename T> inline VolumeGrid<T>::operator const GVolumeGrid &() const
+{
+  return grid_;
+}
+
+template<typename T> inline VolumeGrid<T>::operator GVolumeGrid &()
+{
+  return grid_;
 }
 
 inline const VolumeGridData *GVolumeGrid::operator->() const
@@ -359,15 +490,19 @@ inline const VolumeGridData *GVolumeGrid::operator->() const
   return data_.get();
 }
 
-template<typename T>
-inline VolumeGrid<T>::VolumeGrid(const VolumeGridData *data) : GVolumeGrid(data)
+template<typename T> inline const VolumeGridData *VolumeGrid<T>::operator->() const
+{
+  BLI_assert(*this);
+  return grid_.GVolumeGrid::operator->();
+}
+
+template<typename T> inline VolumeGrid<T>::VolumeGrid(const VolumeGridData *data) : grid_(data)
 {
   this->assert_correct_type();
 }
 
 template<typename T>
-inline VolumeGrid<T>::VolumeGrid(std::shared_ptr<OpenvdbGridType<T>> grid)
-    : GVolumeGrid(std::move(grid))
+inline VolumeGrid<T>::VolumeGrid(std::shared_ptr<OpenvdbGridType<T>> grid) : grid_(std::move(grid))
 {
   this->assert_correct_type();
 }
@@ -375,21 +510,21 @@ inline VolumeGrid<T>::VolumeGrid(std::shared_ptr<OpenvdbGridType<T>> grid)
 template<typename T>
 inline const OpenvdbGridType<T> &VolumeGrid<T>::grid(VolumeTreeAccessToken &r_token) const
 {
-  return static_cast<const OpenvdbGridType<T> &>(data_->grid(r_token));
+  return static_cast<const OpenvdbGridType<T> &>(grid_->grid(r_token));
 }
 
 template<typename T>
 inline OpenvdbGridType<T> &VolumeGrid<T>::grid_for_write(VolumeTreeAccessToken &r_token)
 {
-  return static_cast<OpenvdbGridType<T> &>(this->get_for_write().grid_for_write(r_token));
+  return static_cast<OpenvdbGridType<T> &>(grid_.get_for_write().grid_for_write(r_token));
 }
 
 template<typename T> inline void VolumeGrid<T>::assert_correct_type() const
 {
 #  ifndef NDEBUG
-  if (data_) {
+  if (grid_) {
     const VolumeGridType expected_type = VolumeGridTraits<T>::EnumType;
-    if (const std::optional<VolumeGridType> actual_type = data_->grid_type_without_load()) {
+    if (const std::optional<VolumeGridType> actual_type = grid_->grid_type_without_load()) {
       BLI_assert(expected_type == *actual_type);
     }
   }

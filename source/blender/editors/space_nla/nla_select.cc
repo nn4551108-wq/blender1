@@ -6,7 +6,6 @@
  * \ingroup spnla
  */
 
-#include <cstdio>
 #include <cstring>
 
 #include "DNA_anim_types.h"
@@ -14,9 +13,9 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_math_base.h"
+#include "BLI_listbase.hh"
 
-#include "BKE_nla.h"
+#include "BKE_nla.hh"
 
 #include "ED_anim_api.hh"
 #include "ED_keyframes_edit.hh"
@@ -32,6 +31,8 @@
 #include "UI_view2d.hh"
 
 #include "nla_intern.hh" /* own include */
+
+namespace blender {
 
 /* ******************** Utilities ***************************************** */
 
@@ -76,7 +77,7 @@ enum {
  */
 static void deselect_nla_strips(bAnimContext *ac, short test, short sel)
 {
-  ListBase anim_data = {nullptr, nullptr};
+  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   short smode;
 
   /* determine type-based settings */
@@ -87,12 +88,12 @@ static void deselect_nla_strips(bAnimContext *ac, short test, short sel)
 
   /* See if we should be selecting or deselecting */
   if (test == DESELECT_STRIPS_TEST) {
-    LISTBASE_FOREACH (bAnimListElem *, ale, &anim_data) {
-      NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
+    for (bAnimListElem &ale : anim_data) {
+      NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
 
       /* if any strip is selected, break out, since we should now be deselecting */
-      LISTBASE_FOREACH (NlaStrip *, strip, &nlt->strips) {
-        if (strip->flag & NLASTRIP_FLAG_SELECT) {
+      for (NlaStrip &strip : nlt->strips) {
+        if (strip.flag & NLASTRIP_FLAG_SELECT) {
           sel = SELECT_SUBTRACT;
           break;
         }
@@ -108,20 +109,20 @@ static void deselect_nla_strips(bAnimContext *ac, short test, short sel)
   smode = selmodes_to_flagmodes(sel);
 
   /* Now set the flags */
-  LISTBASE_FOREACH (bAnimListElem *, ale, &anim_data) {
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
+  for (bAnimListElem &ale : anim_data) {
+    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
 
     /* apply same selection to all strips */
-    LISTBASE_FOREACH (NlaStrip *, strip, &nlt->strips) {
+    for (NlaStrip &strip : nlt->strips) {
       /* set selection */
       if (test != DESELECT_STRIPS_CLEARACTIVE) {
-        ACHANNEL_SET_FLAG(strip, smode, NLASTRIP_FLAG_SELECT);
+        ACHANNEL_SET_FLAG(&strip, smode, NLASTRIP_FLAG_SELECT);
       }
 
       /* clear active flag */
       /* TODO: for clear active,
        * do we want to limit this to only doing this on a certain set of tracks though? */
-      strip->flag &= ~NLASTRIP_FLAG_ACTIVE;
+      strip.flag &= ~NLASTRIP_FLAG_ACTIVE;
     }
   }
 
@@ -131,7 +132,7 @@ static void deselect_nla_strips(bAnimContext *ac, short test, short sel)
 
 /* ------------------- */
 
-static int nlaedit_deselectall_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus nlaedit_deselectall_exec(bContext *C, wmOperator *op)
 {
   bAnimContext ac;
 
@@ -173,7 +174,7 @@ void NLA_OT_select_all(wmOperatorType *ot)
   ot->idname = "NLA_OT_select_all";
   ot->description = "Select or deselect all NLA-Strips";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->exec = nlaedit_deselectall_exec;
   ot->poll = nlaop_poll_tweakmode_off;
 
@@ -203,15 +204,15 @@ enum {
 
 static void box_select_nla_strips(bAnimContext *ac, rcti rect, short mode, short selectmode)
 {
-  ListBase anim_data = {nullptr, nullptr};
+  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   SpaceNla *snla = reinterpret_cast<SpaceNla *>(ac->sl);
   View2D *v2d = &ac->region->v2d;
   rctf rectf;
 
   /* convert border-region to view coordinates */
-  UI_view2d_region_to_view(v2d, rect.xmin, rect.ymin + 2, &rectf.xmin, &rectf.ymin);
-  UI_view2d_region_to_view(v2d, rect.xmax, rect.ymax - 2, &rectf.xmax, &rectf.ymax);
+  ui::view2d_region_to_view(v2d, rect.xmin, rect.ymin + 2, &rectf.xmin, &rectf.ymin);
+  ui::view2d_region_to_view(v2d, rect.xmax, rect.ymax - 2, &rectf.xmax, &rectf.ymax);
 
   /* filter data */
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
@@ -223,9 +224,7 @@ static void box_select_nla_strips(bAnimContext *ac, rcti rect, short mode, short
 
   /* loop over data, doing box select */
   float ymax = NLATRACK_FIRST_TOP(ac);
-  for (bAnimListElem *ale = static_cast<bAnimListElem *>(anim_data.first); ale;
-       ale = ale->next, ymax -= NLATRACK_STEP(snla))
-  {
+  for (bAnimListElem *ale = anim_data.first(); ale; ale = ale->next, ymax -= NLATRACK_STEP(snla)) {
     float ymin = ymax - NLATRACK_HEIGHT(snla);
 
     /* perform vertical suitability check (if applicable) */
@@ -235,15 +234,15 @@ static void box_select_nla_strips(bAnimContext *ac, rcti rect, short mode, short
         NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
 
         /* only select strips if they fall within the required ranges (if applicable) */
-        LISTBASE_FOREACH (NlaStrip *, strip, &nlt->strips) {
+        for (NlaStrip &strip : nlt->strips) {
           if ((mode == NLA_BOXSEL_CHANNELS) ||
-              BKE_nlastrip_within_bounds(strip, rectf.xmin, rectf.xmax))
+              BKE_nlastrip_within_bounds(&strip, rectf.xmin, rectf.xmax))
           {
             /* set selection */
-            ACHANNEL_SET_FLAG(strip, selectmode, NLASTRIP_FLAG_SELECT);
+            ACHANNEL_SET_FLAG(&strip, selectmode, NLASTRIP_FLAG_SELECT);
 
             /* clear active flag */
-            strip->flag &= ~NLASTRIP_FLAG_ACTIVE;
+            strip.flag &= ~NLASTRIP_FLAG_ACTIVE;
           }
         }
       }
@@ -267,11 +266,11 @@ static void nlaedit_strip_at_region_position(
 
   float view_x, view_y;
   int track_index;
-  UI_view2d_region_to_view(v2d, region_x, region_y, &view_x, &view_y);
-  UI_view2d_listview_view_to_cell(
+  ui::view2d_region_to_view(v2d, region_x, region_y, &view_x, &view_y);
+  ui::view2d_listview_view_to_cell(
       0, NLATRACK_STEP(snla), 0, NLATRACK_FIRST_TOP(ac), view_x, view_y, nullptr, &track_index);
 
-  ListBase anim_data = {nullptr, nullptr};
+  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_LIST_CHANNELS | ANIMFILTER_FCURVESONLY);
   ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
@@ -279,9 +278,9 @@ static void nlaedit_strip_at_region_position(
   /* x-range to check is +/- 7 (in screen/region-space) on either side of mouse click
    * (that is the size of keyframe icons, so user should be expecting similar tolerances)
    */
-  const float mouse_x = UI_view2d_region_to_view_x(v2d, region_x);
-  const float xmin = UI_view2d_region_to_view_x(v2d, region_x - 7);
-  const float xmax = UI_view2d_region_to_view_x(v2d, region_x + 7);
+  const float mouse_x = ui::view2d_region_to_view_x(v2d, region_x);
+  const float xmin = ui::view2d_region_to_view_x(v2d, region_x - 7);
+  const float xmax = ui::view2d_region_to_view_x(v2d, region_x + 7);
 
   bAnimListElem *ale = static_cast<bAnimListElem *>(BLI_findlink(&anim_data, track_index));
   if (ale != nullptr) {
@@ -289,9 +288,9 @@ static void nlaedit_strip_at_region_position(
       NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
       float best_distance = MAXFRAMEF;
 
-      LISTBASE_FOREACH (NlaStrip *, strip, &nlt->strips) {
-        if (BKE_nlastrip_within_bounds(strip, xmin, xmax)) {
-          const float distance = BKE_nlastrip_distance_to_frame(strip, mouse_x);
+      for (NlaStrip &strip : nlt->strips) {
+        if (BKE_nlastrip_within_bounds(&strip, xmin, xmax)) {
+          const float distance = BKE_nlastrip_distance_to_frame(&strip, mouse_x);
 
           /* Skip if strip is further away from mouse cursor than any previous strip. */
           if (distance > best_distance) {
@@ -299,7 +298,7 @@ static void nlaedit_strip_at_region_position(
           }
 
           *r_ale = ale;
-          *r_strip = strip;
+          *r_strip = &strip;
           best_distance = distance;
 
           BLI_remlink(&anim_data, ale);
@@ -324,13 +323,15 @@ static bool nlaedit_mouse_is_over_strip(bAnimContext *ac, const int mval[2])
 
   if (ale != nullptr) {
     BLI_assert(strip != nullptr);
-    MEM_freeN(ale);
+    MEM_delete(ale);
     return true;
   }
   return false;
 }
 
-static int nlaedit_box_select_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus nlaedit_box_select_invoke(bContext *C,
+                                                  wmOperator *op,
+                                                  const wmEvent *event)
 {
   bAnimContext ac;
   if (ANIM_animdata_get_context(C, &ac) == 0) {
@@ -344,7 +345,7 @@ static int nlaedit_box_select_invoke(bContext *C, wmOperator *op, const wmEvent 
   return WM_gesture_box_invoke(C, op, event);
 }
 
-static int nlaedit_box_select_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus nlaedit_box_select_exec(bContext *C, wmOperator *op)
 {
   bAnimContext ac;
   rcti rect;
@@ -355,7 +356,7 @@ static int nlaedit_box_select_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  const eSelectOp sel_op = eSelectOp(RNA_enum_get(op->ptr, "mode"));
+  const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const int selectmode = (sel_op != SEL_OP_SUB) ? SELECT_ADD : SELECT_SUBTRACT;
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
     deselect_nla_strips(&ac, DESELECT_STRIPS_TEST, SELECT_SUBTRACT);
@@ -400,13 +401,13 @@ void NLA_OT_select_box(wmOperatorType *ot)
   ot->idname = "NLA_OT_select_box";
   ot->description = "Use box selection to grab NLA-Strips";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = nlaedit_box_select_invoke;
   ot->exec = nlaedit_box_select_exec;
   ot->modal = WM_gesture_box_modal;
   ot->cancel = WM_gesture_box_cancel;
 
-  ot->poll = nlaop_poll_tweakmode_off;
+  ot->poll = nlaop_poll_tweakmode_off_with_main_region;
 
   /* flags */
   ot->flag = OPTYPE_UNDO;
@@ -440,14 +441,15 @@ static void nlaedit_select_leftright(bContext *C,
                                      short leftright,
                                      short select_mode)
 {
-  ListBase anim_data = {nullptr, nullptr};
+  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   Scene *scene = ac->scene;
   float xmin, xmax;
 
   /* if currently in tweak-mode, exit tweak-mode first */
   if (scene->flag & SCE_NLA_EDIT_ON) {
-    WM_operator_name_call(C, "NLA_OT_tweakmode_exit", WM_OP_EXEC_DEFAULT, nullptr, nullptr);
+    WM_operator_name_call(
+        C, "NLA_OT_tweakmode_exit", wm::OpCallContext::ExecDefault, nullptr, nullptr);
   }
 
   /* if select mode is replace, deselect all keyframes (and tracks) first */
@@ -478,13 +480,13 @@ static void nlaedit_select_leftright(bContext *C,
   ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
 
   /* select strips on the side where most data occurs */
-  LISTBASE_FOREACH (bAnimListElem *, ale, &anim_data) {
-    NlaTrack *nlt = static_cast<NlaTrack *>(ale->data);
+  for (bAnimListElem &ale : anim_data) {
+    NlaTrack *nlt = static_cast<NlaTrack *>(ale.data);
 
     /* check each strip to see if it is appropriate */
-    LISTBASE_FOREACH (NlaStrip *, strip, &nlt->strips) {
-      if (BKE_nlastrip_within_bounds(strip, xmin, xmax)) {
-        ACHANNEL_SET_FLAG(strip, select_mode, NLASTRIP_FLAG_SELECT);
+    for (NlaStrip &strip : nlt->strips) {
+      if (BKE_nlastrip_within_bounds(&strip, xmin, xmax)) {
+        ACHANNEL_SET_FLAG(&strip, select_mode, NLASTRIP_FLAG_SELECT);
       }
     }
   }
@@ -495,7 +497,7 @@ static void nlaedit_select_leftright(bContext *C,
 
 /* ------------------- */
 
-static int nlaedit_select_leftright_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus nlaedit_select_leftright_exec(bContext *C, wmOperator *op)
 {
   bAnimContext ac;
   short leftright = RNA_enum_get(op->ptr, "mode");
@@ -529,7 +531,9 @@ static int nlaedit_select_leftright_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
-static int nlaedit_select_leftright_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus nlaedit_select_leftright_invoke(bContext *C,
+                                                        wmOperator *op,
+                                                        const wmEvent *event)
 {
   bAnimContext ac;
   short leftright = RNA_enum_get(op->ptr, "mode");
@@ -547,7 +551,7 @@ static int nlaedit_select_leftright_invoke(bContext *C, wmOperator *op, const wm
     float x;
 
     /* determine which side of the current frame mouse is on */
-    x = UI_view2d_region_to_view_x(v2d, event->mval[0]);
+    x = ui::view2d_region_to_view_x(v2d, event->mval[0]);
     if (x < scene->r.cfra) {
       RNA_enum_set(op->ptr, "mode", NLAEDIT_LRSEL_LEFT);
     }
@@ -569,10 +573,10 @@ void NLA_OT_select_leftright(wmOperatorType *ot)
   ot->idname = "NLA_OT_select_leftright";
   ot->description = "Select strips to the left or the right of the current frame";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = nlaedit_select_leftright_invoke;
   ot->exec = nlaedit_select_leftright_exec;
-  ot->poll = ED_operator_nla_active;
+  ot->poll = ED_operator_region_nla_active;
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
@@ -589,18 +593,18 @@ void NLA_OT_select_leftright(wmOperatorType *ot)
 /* ******************** Mouse-Click Select Operator *********************** */
 
 /* select strip directly under mouse */
-static int mouse_nla_strips(bContext *C,
-                            bAnimContext *ac,
-                            const int mval[2],
-                            short select_mode,
-                            const bool deselect_all,
-                            bool wait_to_deselect_others)
+static wmOperatorStatus mouse_nla_strips(bContext *C,
+                                         bAnimContext *ac,
+                                         const int mval[2],
+                                         short select_mode,
+                                         const bool deselect_all,
+                                         bool wait_to_deselect_others)
 {
   Scene *scene = ac->scene;
 
   bAnimListElem *ale = nullptr;
   NlaStrip *strip = nullptr;
-  int ret_value = OPERATOR_FINISHED;
+  wmOperatorStatus ret_value = OPERATOR_FINISHED;
 
   nlaedit_strip_at_region_position(ac, mval[0], mval[1], &ale, &strip);
 
@@ -608,7 +612,8 @@ static int mouse_nla_strips(bContext *C,
    * now that we've found our target...
    */
   if (scene->flag & SCE_NLA_EDIT_ON) {
-    WM_operator_name_call(C, "NLA_OT_tweakmode_exit", WM_OP_EXEC_DEFAULT, nullptr, nullptr);
+    WM_operator_name_call(
+        C, "NLA_OT_tweakmode_exit", wm::OpCallContext::ExecDefault, nullptr, nullptr);
   }
 
   if (select_mode != SELECT_REPLACE) {
@@ -622,7 +627,7 @@ static int mouse_nla_strips(bContext *C,
     /* reset selection mode for next steps */
     select_mode = SELECT_ADD;
 
-    if (strip && wait_to_deselect_others && (strip->flag & DESELECT_STRIPS_CLEARACTIVE)) {
+    if (strip && wait_to_deselect_others && (strip->flag & NLASTRIP_FLAG_SELECT)) {
       ret_value = OPERATOR_RUNNING_MODAL;
     }
     else {
@@ -664,7 +669,7 @@ static int mouse_nla_strips(bContext *C,
     }
 
     /* free this track */
-    MEM_freeN(ale);
+    MEM_delete(ale);
   }
 
   return ret_value;
@@ -673,10 +678,10 @@ static int mouse_nla_strips(bContext *C,
 /* ------------------- */
 
 /* handle clicking */
-static int nlaedit_clickselect_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus nlaedit_clickselect_exec(bContext *C, wmOperator *op)
 {
   bAnimContext ac;
-  int ret_value;
+  wmOperatorStatus ret_value;
 
   /* get editor data */
   if (ANIM_animdata_get_context(C, &ac) == 0) {
@@ -711,7 +716,7 @@ void NLA_OT_click_select(wmOperatorType *ot)
   ot->description = "Handle clicks to select NLA Strips";
 
   /* callbacks */
-  ot->poll = ED_operator_nla_active;
+  ot->poll = ED_operator_region_nla_active;
   ot->exec = nlaedit_clickselect_exec;
   ot->invoke = WM_generic_select_invoke;
   ot->modal = WM_generic_select_modal;
@@ -733,3 +738,5 @@ void NLA_OT_click_select(wmOperatorType *ot)
 }
 
 /* *********************************************** */
+
+}  // namespace blender

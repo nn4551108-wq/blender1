@@ -1,4 +1,4 @@
-/* SPDX-FileCopyrightText: 2011 Blender Authors
+/* SPDX-FileCopyrightText: 2011-2024 Blender Authors
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
@@ -6,1322 +6,1033 @@
  * \ingroup bke
  */
 
-#include <climits>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <algorithm>
+#include <fmt/format.h>
 
+#include "BKE_attribute_legacy_convert.hh"
 #include "CLG_log.h"
 
 #include "DNA_mesh_types.h"
 #include "DNA_meshdata_types.h"
-#include "DNA_object_types.h"
 
-#include "BLI_bitmap.h"
-#include "BLI_map.hh"
-#include "BLI_math_base.h"
-#include "BLI_math_vector.h"
+#include "BLI_array_utils.hh"
+#include "BLI_index_ranges_builder.hh"
+#include "BLI_listbase.hh"
 #include "BLI_ordered_edge.hh"
-#include "BLI_sys_types.h"
-#include "BLI_utildefines.h"
-#include "BLI_vector_set.hh"
 
 #include "BKE_attribute.hh"
 #include "BKE_customdata.hh"
-#include "BKE_deform.hh"
 #include "BKE_mesh.hh"
 
 #include "DEG_depsgraph.hh"
 
-#include "MEM_guardedalloc.h"
+namespace blender {
 
-using blender::float3;
-using blender::MutableSpan;
-using blender::Span;
+static CLG_LogRef LOG = {"geom.mesh"};
 
-/* loop v/e are unsigned, so using max uint_32 value as invalid marker... */
-#define INVALID_LOOP_EDGE_MARKER 4294967295u
+namespace bke {
 
-static CLG_LogRef LOG = {"bke.mesh"};
+/* Helper class to collect error messages in parallel. */
+class ErrorMessages {
+  Mutex mutex_;
+  bool verbose_;
 
-void strip_loose_facesloops(Mesh *mesh, blender::BitSpan faces_to_remove);
-void mesh_strip_edges(Mesh *mesh);
+ public:
+  Vector<std::string> messages;
 
-/* -------------------------------------------------------------------- */
-/** \name Internal functions
- * \{ */
-
-union EdgeUUID {
-  uint32_t verts[2];
-  int64_t edval;
-};
-
-struct SortFace {
-  EdgeUUID es[4];
-  uint index;
-};
-
-/* Used to detect faces using exactly the same vertices. */
-/* Used to detect loops used by no (disjoint) or more than one (intersect) faces. */
-struct SortPoly {
-  int *verts;
-  int numverts;
-  int loopstart;
-  uint index;
-  bool invalid; /* Poly index. */
-};
-
-static void edge_store_assign(uint32_t verts[2], const uint32_t v1, const uint32_t v2)
-{
-  if (v1 < v2) {
-    verts[0] = v1;
-    verts[1] = v2;
-  }
-  else {
-    verts[0] = v2;
-    verts[1] = v1;
-  }
-}
-
-static void edge_store_from_mface_quad(EdgeUUID es[4], MFace *mf)
-{
-  edge_store_assign(es[0].verts, mf->v1, mf->v2);
-  edge_store_assign(es[1].verts, mf->v2, mf->v3);
-  edge_store_assign(es[2].verts, mf->v3, mf->v4);
-  edge_store_assign(es[3].verts, mf->v4, mf->v1);
-}
-
-static void edge_store_from_mface_tri(EdgeUUID es[4], MFace *mf)
-{
-  edge_store_assign(es[0].verts, mf->v1, mf->v2);
-  edge_store_assign(es[1].verts, mf->v2, mf->v3);
-  edge_store_assign(es[2].verts, mf->v3, mf->v1);
-  es[3].verts[0] = es[3].verts[1] = UINT_MAX;
-}
-
-static int int64_cmp(const void *v1, const void *v2)
-{
-  const int64_t x1 = *(const int64_t *)v1;
-  const int64_t x2 = *(const int64_t *)v2;
-
-  if (x1 > x2) {
-    return 1;
-  }
-  if (x1 < x2) {
-    return -1;
-  }
-
-  return 0;
-}
-
-static int search_face_cmp(const void *v1, const void *v2)
-{
-  const SortFace *sfa = static_cast<const SortFace *>(v1);
-  const SortFace *sfb = static_cast<const SortFace *>(v2);
-
-  if (sfa->es[0].edval > sfb->es[0].edval) {
-    return 1;
-  }
-  if (sfa->es[0].edval < sfb->es[0].edval) {
-    return -1;
-  }
-
-  if (sfa->es[1].edval > sfb->es[1].edval) {
-    return 1;
-  }
-  if (sfa->es[1].edval < sfb->es[1].edval) {
-    return -1;
-  }
-
-  if (sfa->es[2].edval > sfb->es[2].edval) {
-    return 1;
-  }
-  if (sfa->es[2].edval < sfb->es[2].edval) {
-    return -1;
-  }
-
-  if (sfa->es[3].edval > sfb->es[3].edval) {
-    return 1;
-  }
-  if (sfa->es[3].edval < sfb->es[3].edval) {
-    return -1;
-  }
-
-  return 0;
-}
-
-/* TODO: check there is not some standard define of this somewhere! */
-static int int_cmp(const void *v1, const void *v2)
-{
-  return *(int *)v1 > *(int *)v2 ? 1 : *(int *)v1 < *(int *)v2 ? -1 : 0;
-}
-
-static int search_poly_cmp(const void *v1, const void *v2)
-{
-  const SortPoly *sp1 = static_cast<const SortPoly *>(v1);
-  const SortPoly *sp2 = static_cast<const SortPoly *>(v2);
-
-  /* Reject all invalid faces at end of list! */
-  if (sp1->invalid || sp2->invalid) {
-    return sp1->invalid ? (sp2->invalid ? 0 : 1) : -1;
-  }
-  /* Else, sort on first non-equal verts (remember verts of valid faces are sorted). */
-  const int max_idx = sp1->numverts > sp2->numverts ? sp2->numverts : sp1->numverts;
-  for (int idx = 0; idx < max_idx; idx++) {
-    const int v1_i = sp1->verts[idx];
-    const int v2_i = sp2->verts[idx];
-    if (v1_i != v2_i) {
-      return (v1_i > v2_i) ? 1 : -1;
-    }
-  }
-  return sp1->numverts > sp2->numverts ? 1 : sp1->numverts < sp2->numverts ? -1 : 0;
-}
-
-static int search_polyloop_cmp(const void *v1, const void *v2)
-{
-  const SortPoly *sp1 = static_cast<const SortPoly *>(v1);
-  const SortPoly *sp2 = static_cast<const SortPoly *>(v2);
-
-  /* Reject all invalid faces at end of list! */
-  if (sp1->invalid || sp2->invalid) {
-    return sp1->invalid && sp2->invalid ? 0 : sp1->invalid ? 1 : -1;
-  }
-  /* Else, sort on loopstart. */
-  return sp1->loopstart > sp2->loopstart ? 1 : sp1->loopstart < sp2->loopstart ? -1 : 0;
-}
-
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Mesh Validation
- * \{ */
-
-#define PRINT_MSG(...) \
-  if (do_verbose) { \
-    CLOG_INFO(&LOG, 1, __VA_ARGS__); \
-  } \
-  ((void)0)
-
-#define PRINT_ERR(...) \
-  do { \
-    is_valid = false; \
-    if (do_verbose) { \
-      CLOG_ERROR(&LOG, __VA_ARGS__); \
-    } \
-  } while (0)
-
-/* NOLINTNEXTLINE: readability-function-size */
-bool BKE_mesh_validate_arrays(Mesh *mesh,
-                              float (*vert_positions)[3],
-                              uint verts_num,
-                              blender::int2 *edges,
-                              uint edges_num,
-                              MFace *legacy_faces,
-                              uint legacy_faces_num,
-                              int *corner_verts,
-                              int *corner_edges,
-                              uint corners_num,
-                              const int *face_offsets,
-                              uint faces_num,
-                              MDeformVert *dverts, /* assume verts_num length */
-                              const bool do_verbose,
-                              const bool do_fixes,
-                              bool *r_changed)
-{
-  using namespace blender;
-  using namespace blender::bke;
-#define REMOVE_EDGE_TAG(_me) \
-  { \
-    _me[0] = _me[1]; \
-    free_flag.edges = do_fixes; \
-  } \
-  (void)0
-#define IS_REMOVED_EDGE(_me) (_me[0] == _me[1])
-
-#define REMOVE_LOOP_TAG(corner) \
-  { \
-    corner_edges[corner] = INVALID_LOOP_EDGE_MARKER; \
-    free_flag.polyloops = do_fixes; \
-  } \
-  (void)0
-  blender::BitVector<> faces_to_remove(faces_num);
-
-  blender::bke::AttributeWriter<int> material_indices =
-      mesh->attributes_for_write().lookup_for_write<int>("material_index");
-  blender::MutableVArraySpan<int> material_indices_span(material_indices.varray);
-
-#if 0
-  const blender::OffsetIndices<int> faces({face_offsets, faces_num + 1});
-  for (const int i : faces.index_range()) {
-    BLI_assert(faces[i].size() > 2);
-  }
-#endif
-
-  uint i, j;
-  int *v;
-
-  bool is_valid = true;
-
-  union {
-    struct {
-      int verts : 1;
-      int verts_weight : 1;
-      int loops_edge : 1;
-    };
-    int as_flag;
-  } fix_flag;
-
-  union {
-    struct {
-      int edges : 1;
-      int faces : 1;
-      /* This regroups loops and faces! */
-      int polyloops : 1;
-      int mselect : 1;
-    };
-    int as_flag;
-  } free_flag;
-
-  union {
-    struct {
-      int edges : 1;
-    };
-    int as_flag;
-  } recalc_flag;
-
-  Map<OrderedEdge, int> edge_hash;
-  edge_hash.reserve(edges_num);
-
-  BLI_assert(!(do_fixes && mesh == nullptr));
-
-  fix_flag.as_flag = 0;
-  free_flag.as_flag = 0;
-  recalc_flag.as_flag = 0;
-
-  PRINT_MSG("verts(%u), edges(%u), loops(%u), polygons(%u)",
-            verts_num,
-            edges_num,
-            corners_num,
-            faces_num);
-
-  if (edges_num == 0 && faces_num != 0) {
-    PRINT_ERR("\tLogical error, %u polygons and 0 edges", faces_num);
-    recalc_flag.edges = do_fixes;
-  }
-
-  for (i = 0; i < verts_num; i++) {
-    for (j = 0; j < 3; j++) {
-      if (!isfinite(vert_positions[i][j])) {
-        PRINT_ERR("\tVertex %u: has invalid coordinate", i);
-
-        if (do_fixes) {
-          zero_v3(vert_positions[i]);
-
-          fix_flag.verts = true;
-        }
-      }
-    }
-  }
-
-  for (i = 0; i < edges_num; i++) {
-    blender::int2 &edge = edges[i];
-    bool remove = false;
-
-    if (edge[0] == edge[1]) {
-      PRINT_ERR("\tEdge %u: has matching verts, both %d", i, edge[0]);
-      remove = do_fixes;
-    }
-    if (edge[0] >= verts_num) {
-      PRINT_ERR("\tEdge %u: v1 index out of range, %d", i, edge[0]);
-      remove = do_fixes;
-    }
-    if (edge[1] >= verts_num) {
-      PRINT_ERR("\tEdge %u: v2 index out of range, %d", i, edge[1]);
-      remove = do_fixes;
-    }
-
-    if ((edge[0] != edge[1]) && edge_hash.contains(edge)) {
-      PRINT_ERR("\tEdge %u: is a duplicate of %d", i, edge_hash.lookup(edge));
-      remove = do_fixes;
-    }
-
-    if (remove == false) {
-      if (edge[0] != edge[1]) {
-        edge_hash.add(edge, i);
-      }
-    }
-    else {
-      REMOVE_EDGE_TAG(edge);
-    }
-  }
-
-  if (legacy_faces && !face_offsets) {
-#define REMOVE_FACE_TAG(_mf) \
-  { \
-    _mf->v3 = 0; \
-    free_flag.faces = do_fixes; \
-  } \
-  (void)0
-#define CHECK_FACE_VERT_INDEX(a, b) \
-  if (mf->a == mf->b) { \
-    PRINT_ERR("    face %u: verts invalid, " STRINGIFY(a) "/" STRINGIFY(b) " both %u", i, mf->a); \
-    remove = do_fixes; \
-  } \
-  (void)0
-#define CHECK_FACE_EDGE(a, b) \
-  if (!edge_hash.contains({mf->a, mf->b})) { \
-    PRINT_ERR("    face %u: edge " STRINGIFY(a) "/" STRINGIFY(b) " (%u,%u) is missing edge data", \
-              i, \
-              mf->a, \
-              mf->b); \
-    recalc_flag.edges = do_fixes; \
-  } \
-  (void)0
-
-    MFace *mf;
-    MFace *mf_prev;
-
-    SortFace *sort_faces = (SortFace *)MEM_callocN(sizeof(SortFace) * legacy_faces_num,
-                                                   "search faces");
-    SortFace *sf;
-    SortFace *sf_prev;
-    uint totsortface = 0;
-
-    PRINT_ERR("No Polys, only tessellated Faces");
-
-    for (i = 0, mf = legacy_faces, sf = sort_faces; i < legacy_faces_num; i++, mf++) {
-      bool remove = false;
-      int fidx;
-      uint fv[4];
-
-      fidx = mf->v4 ? 3 : 2;
-      do {
-        fv[fidx] = *(&(mf->v1) + fidx);
-        if (fv[fidx] >= verts_num) {
-          PRINT_ERR("\tFace %u: 'v%d' index out of range, %u", i, fidx + 1, fv[fidx]);
-          remove = do_fixes;
-        }
-      } while (fidx--);
-
-      if (remove == false) {
-        if (mf->v4) {
-          CHECK_FACE_VERT_INDEX(v1, v2);
-          CHECK_FACE_VERT_INDEX(v1, v3);
-          CHECK_FACE_VERT_INDEX(v1, v4);
-
-          CHECK_FACE_VERT_INDEX(v2, v3);
-          CHECK_FACE_VERT_INDEX(v2, v4);
-
-          CHECK_FACE_VERT_INDEX(v3, v4);
-        }
-        else {
-          CHECK_FACE_VERT_INDEX(v1, v2);
-          CHECK_FACE_VERT_INDEX(v1, v3);
-
-          CHECK_FACE_VERT_INDEX(v2, v3);
-        }
-
-        if (remove == false) {
-          if (edges_num) {
-            if (mf->v4) {
-              CHECK_FACE_EDGE(v1, v2);
-              CHECK_FACE_EDGE(v2, v3);
-              CHECK_FACE_EDGE(v3, v4);
-              CHECK_FACE_EDGE(v4, v1);
-            }
-            else {
-              CHECK_FACE_EDGE(v1, v2);
-              CHECK_FACE_EDGE(v2, v3);
-              CHECK_FACE_EDGE(v3, v1);
-            }
-          }
-
-          sf->index = i;
-
-          if (mf->v4) {
-            edge_store_from_mface_quad(sf->es, mf);
-
-            qsort(sf->es, 4, sizeof(int64_t), int64_cmp);
-          }
-          else {
-            edge_store_from_mface_tri(sf->es, mf);
-            qsort(sf->es, 3, sizeof(int64_t), int64_cmp);
-          }
-
-          totsortface++;
-          sf++;
-        }
-      }
-
-      if (remove) {
-        REMOVE_FACE_TAG(mf);
-      }
-    }
-
-    qsort(sort_faces, totsortface, sizeof(SortFace), search_face_cmp);
-
-    sf = sort_faces;
-    sf_prev = sf;
-    sf++;
-
-    for (i = 1; i < totsortface; i++, sf++) {
-      bool remove = false;
-
-      /* on a valid mesh, code below will never run */
-      if (memcmp(sf->es, sf_prev->es, sizeof(sf_prev->es)) == 0) {
-        mf = legacy_faces + sf->index;
-
-        if (do_verbose) {
-          mf_prev = legacy_faces + sf_prev->index;
-
-          if (mf->v4) {
-            PRINT_ERR("\tFace %u & %u: are duplicates (%u,%u,%u,%u) (%u,%u,%u,%u)",
-                      sf->index,
-                      sf_prev->index,
-                      mf->v1,
-                      mf->v2,
-                      mf->v3,
-                      mf->v4,
-                      mf_prev->v1,
-                      mf_prev->v2,
-                      mf_prev->v3,
-                      mf_prev->v4);
-          }
-          else {
-            PRINT_ERR("\tFace %u & %u: are duplicates (%u,%u,%u) (%u,%u,%u)",
-                      sf->index,
-                      sf_prev->index,
-                      mf->v1,
-                      mf->v2,
-                      mf->v3,
-                      mf_prev->v1,
-                      mf_prev->v2,
-                      mf_prev->v3);
-          }
-        }
-
-        remove = do_fixes;
-      }
-      else {
-        sf_prev = sf;
-      }
-
-      if (remove) {
-        REMOVE_FACE_TAG(mf);
-      }
-    }
-
-    MEM_freeN(sort_faces);
-
-#undef REMOVE_FACE_TAG
-#undef CHECK_FACE_VERT_INDEX
-#undef CHECK_FACE_EDGE
-  }
-
-  /* Checking loops and faces is a bit tricky, as they are quite intricate...
-   *
-   * Polys must have:
-   * - a valid loopstart value.
-   * - a valid corners_num value (>= 3 and loopstart+corners_num < mesh.corners_num).
-   *
-   * Loops must have:
-   * - a valid v value.
-   * - a valid e value (corresponding to the edge it defines with the next loop in face).
-   *
-   * Also, loops not used by faces can be discarded.
-   * And "intersecting" loops (i.e. loops used by more than one face) are invalid,
-   * so be sure to leave at most one face per loop!
-   */
+  ErrorMessages(const bool verbose) : verbose_(verbose) {}
+  ~ErrorMessages()
   {
-    BLI_bitmap *vert_tag = BLI_BITMAP_NEW(mesh->verts_num, __func__);
+    std::ranges::sort(messages);
+    for (const std::string &message : messages) {
+      CLOG_ERROR(&LOG, "%s", message.c_str());
+    }
+  }
 
-    SortPoly *sort_polys = (SortPoly *)MEM_callocN(sizeof(SortPoly) * faces_num,
-                                                   "mesh validate's sort_polys");
-    SortPoly *prev_sp, *sp = sort_polys;
-    int prev_end;
+  void add(std::string message)
+  {
+    if (!verbose_) {
+      return;
+    }
+    std::lock_guard lock(mutex_);
+    this->messages.append(std::move(message));
+  }
 
-    for (const int64_t i : blender::IndexRange(faces_num)) {
-      const int poly_start = face_offsets[i];
-      const int poly_size = face_offsets[i + 1] - poly_start;
-      sp->index = i;
+  template<typename... T> void add(fmt::format_string<T...> fmt, T &&...args)
+  {
+    if (!verbose_) {
+      return;
+    }
+    this->add(fmt::format(fmt, std::forward<T>(args)...));
+  }
+};
 
-      /* Material index, isolated from other tests here. While large indices are clamped,
-       * negative indices aren't supported by drawing, exporters etc.
-       * To check the indices are in range, use #BKE_mesh_validate_material_indices */
-      if (material_indices && material_indices_span[i] < 0) {
-        PRINT_ERR("\tPoly %u has invalid material (%d)", sp->index, material_indices_span[i]);
-        if (do_fixes) {
-          material_indices_span[i] = 0;
-        }
-      }
+template<typename... T>
+static void print_error_with_indices(const IndexMask &mask,
+                                     fmt::format_string<T...> fmt,
+                                     T &&...args)
+{
+  fmt::memory_buffer buffer;
+  fmt::appender dst(buffer);
+  fmt::format_to(dst, fmt, std::forward<T>(args)...);
+  fmt::format_to(dst, " at indices: ");
+  mask.foreach_index([&](const int index, const int pos) {
+    if (pos != 0) {
+      fmt::format_to(dst, ", ");
+    }
+    fmt::format_to(dst, "{}", index);
+  });
+  CLOG_ERROR(&LOG, "%s", fmt::to_string(buffer).c_str());
+}
 
-      if (poly_start < 0 || poly_size < 3) {
-        /* Invalid loop data. */
-        PRINT_ERR("\tPoly %u is invalid (loopstart: %d, corners_num: %d)",
-                  sp->index,
-                  poly_start,
-                  poly_size);
-        sp->invalid = true;
-      }
-      else if (poly_start + poly_size > corners_num) {
-        /* Invalid loop data. */
-        PRINT_ERR(
-            "\tPoly %u uses loops out of range "
-            "(loopstart: %d, loopend: %d, max number of loops: %u)",
-            sp->index,
-            poly_start,
-            poly_start + poly_size - 1,
-            corners_num - 1);
-        sp->invalid = true;
-      }
-      else {
-        /* Poly itself is valid, for now. */
-        int v1, v2; /* v1 is prev loop vert idx, v2 is current loop one. */
-        sp->invalid = false;
-        sp->verts = v = (int *)MEM_mallocN(sizeof(int) * poly_size, "Vert idx of SortPoly");
-        sp->numverts = poly_size;
-        sp->loopstart = poly_start;
+static IndexMask find_edges_bad_verts(const Mesh &mesh,
+                                      IndexMaskMemory &memory,
+                                      const bool verbose)
+{
+  const IndexRange verts_range(mesh.verts_num);
+  const Span<int2> edges = mesh.edges();
 
-        /* Ideally we would only have to do that once on all vertices
-         * before we start checking each face, but several faces can use same vert,
-         * so we have to ensure here all verts of current face are cleared. */
-        for (j = 0; j < poly_size; j++) {
-          const int vert = corner_verts[sp->loopstart + j];
-          if (vert < verts_num) {
-            BLI_BITMAP_DISABLE(vert_tag, vert);
+  ErrorMessages errors(verbose);
+  return IndexMask::from_predicate(edges.index_range(), memory, [&](const int edge_i) {
+    const int2 edge = edges[edge_i];
+    if (edge[0] == edge[1]) {
+      errors.add("Edge {} has equal vertex indices {}", edge_i, edge[0]);
+      return true;
+    }
+    if (!verts_range.contains(edge[0]) || !verts_range.contains(edge[1])) {
+      errors.add("Edge {} has out of range vertex ({}, {})", edge_i, edge[0], edge[1]);
+      return true;
+    }
+    return false;
+  });
+}
+
+using EdgeMap = VectorSet<OrderedEdge,
+                          32,
+                          DefaultProbingStrategy,
+                          DefaultHash<OrderedEdge>,
+                          DefaultEquality<OrderedEdge>,
+                          SimpleVectorSetSlot<OrderedEdge, int>,
+                          GuardedAllocator>;
+
+static IndexMask find_edges_duplicates(const Mesh &mesh,
+                                       const IndexMask &mask,
+                                       IndexMaskMemory &memory,
+                                       const bool verbose,
+                                       EdgeMap &unique_edges)
+{
+  const Span<int2> edges = mesh.edges();
+  BitVector<> duplicate_edges(edges.size());
+  ErrorMessages errors(verbose);
+  mask.foreach_index([&](const int edge_i) {
+    const int2 edge = edges[edge_i];
+    if (!unique_edges.add(edge)) {
+      errors.add(fmt::runtime("Edge {} is a duplicate of {}"),
+                 edge_i,
+                 int(mask[unique_edges.index_of(edge)]));
+      duplicate_edges[edge_i].set();
+    }
+  });
+  return IndexMask::from_bits(mask, duplicate_edges, memory);
+}
+
+static IndexMask find_faces_bad_offsets(const Mesh &mesh,
+                                        IndexMaskMemory &memory,
+                                        const bool verbose)
+{
+  if (mesh.faces_num == 0) {
+    return {};
+  }
+  const Span<int> face_offsets = mesh.face_offsets();
+  ErrorMessages errors(verbose);
+  if (face_offsets.last() != mesh.corners_num) {
+    errors.add("Face offsets last value is {}, expected {}. Considering all faces invalid",
+               face_offsets.last(),
+               mesh.corners_num);
+    return IndexMask(mesh.faces_num);
+  }
+  if (face_offsets.first() != 0) {
+    errors.add("Faces offsets do not start at 0. Considering all faces invalid");
+    return IndexMask(mesh.faces_num);
+  }
+  std::atomic<bool> non_monotonic = false;
+  const IndexMask mask = IndexMask::from_batch_predicate(
+      IndexRange(mesh.faces_num),
+      memory,
+      [&](const IndexMaskSegment universe_segment, IndexRangesBuilder<int16_t> &builder) {
+        for (const int16_t i : universe_segment.base_span()) {
+          const int face_i = int(universe_segment.offset() + i);
+          const int face_start = face_offsets[face_i];
+          const int face_end = face_offsets[face_i + 1];
+          if (face_end < face_start) {
+            non_monotonic.store(true, std::memory_order_relaxed);
+            continue;
+          }
+          if (face_end - face_start < 3) {
+            errors.add("Face {} has invalid size {}", face_i, face_end - face_start);
+            builder.add(i);
           }
         }
+        return universe_segment.offset();
+      });
+  if (non_monotonic.load(std::memory_order_relaxed)) {
+    errors.add("Face offsets must be monotonically increasing. Considering all faces invalid");
+    return IndexMask(mesh.faces_num);
+  }
+  return mask;
+}
 
-        /* Test all face's loops' vert idx. */
-        for (j = 0; j < poly_size; j++, v++) {
-          const int vert = corner_verts[sp->loopstart + j];
-          if (vert >= verts_num) {
-            /* Invalid vert idx. */
-            PRINT_ERR("\tLoop %u has invalid vert reference (%d)", sp->loopstart + j, vert);
-            sp->invalid = true;
+static IndexMask find_faces_bad_verts(const Mesh &mesh,
+                                      const IndexMask &mask,
+                                      IndexMaskMemory &memory,
+                                      const bool verbose)
+{
+  const IndexRange verts_range(mesh.verts_num);
+  const OffsetIndices<int> faces(mesh.face_offsets(), offset_indices::NoSortCheck());
+  const Span<int> corner_verts = mesh.corner_verts();
+  ErrorMessages errors(verbose);
+  return IndexMask::from_predicate(
+      mask,
+      memory,
+      [&](const int face_i) {
+        const IndexRange face = faces[face_i];
+        for (const int vert : corner_verts.slice(face)) {
+          if (!verts_range.contains(vert)) {
+            errors.add("Face {} has invalid vertex {}", face_i, vert);
+            return true;
           }
-          else if (BLI_BITMAP_TEST(vert_tag, vert)) {
-            PRINT_ERR("\tPoly %u has duplicated vert reference at corner (%u)", uint(i), j);
-            sp->invalid = true;
-          }
-          else {
-            BLI_BITMAP_ENABLE(vert_tag, vert);
-          }
-          *v = vert;
         }
+        return false;
+      },
+      exec_mode::grain_size(512));
+}
 
-        if (sp->invalid) {
-          sp++;
+static IndexMask find_faces_duplicate_verts(const Mesh &mesh,
+                                            const IndexMask &mask,
+                                            IndexMaskMemory &memory,
+                                            const bool verbose)
+{
+  const IndexRange verts_range(mesh.verts_num);
+  const OffsetIndices<int> faces(mesh.face_offsets(), offset_indices::NoSortCheck());
+  const Span<int> corner_verts = mesh.corner_verts();
+  ErrorMessages errors(verbose);
+  return IndexMask::from_predicate(
+      mask,
+      memory,
+      [&](const int face_i) {
+        Set<int, 16> set;
+        const IndexRange face = faces[face_i];
+        for (const int vert : corner_verts.slice(face)) {
+          if (!set.add(vert)) {
+            errors.add("Face {} has duplicate vertex {}", face_i, vert);
+            return true;
+          }
+        }
+        return false;
+      },
+      exec_mode::grain_size(512));
+}
+
+static IndexMask find_faces_missing_edges(const Mesh &mesh,
+                                          const IndexMask &mask,
+                                          const EdgeMap &unique_edges,
+                                          IndexMaskMemory &memory,
+                                          const bool verbose)
+{
+  const IndexRange edges_range(mesh.edges_num);
+  const OffsetIndices<int> faces(mesh.face_offsets(), offset_indices::NoSortCheck());
+  const Span<int> corner_verts = mesh.corner_verts();
+
+  ErrorMessages errors(verbose);
+  return IndexMask::from_predicate(
+      mask,
+      memory,
+      [&](const int face_i) {
+        const IndexRange face = faces[face_i];
+        for (const int corner : face) {
+          const int corner_next = mesh::face_corner_next(face, corner);
+          const OrderedEdge actual_edge(corner_verts[corner], corner_verts[corner_next]);
+          if (!unique_edges.contains(actual_edge)) {
+            errors.add("Face {} has missing edge ({}, {})",
+                       face_i,
+                       actual_edge.v_low,
+                       actual_edge.v_high);
+            return true;
+          }
+        }
+        return false;
+      },
+      exec_mode::grain_size(1024));
+}
+
+static bool find_faces_bad_edges(const Mesh &mesh,
+                                 const IndexMask &mask,
+                                 IndexMaskMemory &memory,
+                                 const bool verbose)
+{
+  const IndexRange edges_range(mesh.edges_num);
+  const Span<int2> edges = mesh.edges();
+  const OffsetIndices<int> faces(mesh.face_offsets(), offset_indices::NoSortCheck());
+  const Span<int> corner_verts = mesh.corner_verts();
+  const Span<int> corner_edges = mesh.corner_edges();
+
+  ErrorMessages errors(verbose);
+  const IndexMask bad_faces = IndexMask::from_predicate(
+      mask,
+      memory,
+      [&](const int face_i) {
+        const IndexRange face = faces[face_i];
+        for (const int corner : face) {
+          const int edge_index = corner_edges[corner];
+          if (!edges_range.contains(edge_index)) {
+            errors.add("Corner {} has out of range edge index {}", corner, edge_index);
+            return true;
+          }
+          const int corner_next = mesh::face_corner_next(face, corner);
+          const OrderedEdge actual_edge(corner_verts[corner], corner_verts[corner_next]);
+          if (OrderedEdge(edges[edge_index]) != actual_edge) {
+            errors.add("Corner {} has incorrect edge index {}", corner, edge_index);
+            return true;
+          }
+        }
+        return false;
+      },
+      exec_mode::grain_size(1024));
+  return !bad_faces.is_empty();
+}
+
+static void fill_corner_edges(Mesh &mesh, const EdgeMap &unique_edges)
+{
+  const OffsetIndices<int> faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
+  MutableSpan<int> corner_edges = mesh.corner_edges_for_write();
+  threading::parallel_for(faces.index_range(), 1024, [&](const IndexRange range) {
+    for (const int face_i : range) {
+      const IndexRange face = faces[face_i];
+      for (const int corner : face) {
+        const int corner_next = mesh::face_corner_next(face, corner);
+        corner_edges[corner] = unique_edges.index_of(
+            OrderedEdge(corner_verts[corner], corner_verts[corner_next]));
+      }
+    }
+  });
+}
+
+IndexMask find_duplicate_faces(const OffsetIndices<int> faces,
+                               const Span<int> corner_verts,
+                               const IndexMask &mask,
+                               IndexMaskMemory &memory,
+                               MutableSpan<int> r_originals)
+{
+  Array<int> ordered_corner_verts(corner_verts.size());
+  mask.foreach_index(
+      [&](const int face_i) {
+        const IndexRange face = faces[face_i];
+        MutableSpan<int> ordered_face_verts = ordered_corner_verts.as_mutable_span().slice(face);
+        /* Order by the smallest index, then the smallest adjacent index this ensures:
+         * - Faces are only considered duplicates when they share vertices & edges.
+         * - Faces winding in opposite directions are considered duplicates.
+         * See: #150842. */
+        Span<int> face_verts = corner_verts.slice(face);
+        const int face_verts_num = face_verts.size();
+        int i_min = 0;
+        for (int i = 1; i < face_verts_num; i += 1) {
+          if (face_verts[i] < face_verts[i_min]) {
+            i_min = i;
+          }
+        }
+        /* Allow modulo after subtraction within the `face_verts_num` range. */
+        const int i_min_for_modulo = i_min + face_verts_num;
+        const int i_min_prev = (i_min_for_modulo - 1) % face_verts_num;
+        const int i_min_next = (i_min_for_modulo + 1) % face_verts_num;
+        const int sign = face_verts[i_min_next] < face_verts[i_min_prev] ? 1 : -1;
+        for (int i = 0; i < face_verts_num; i += 1) {
+          ordered_face_verts[i] = face_verts[(i_min_for_modulo + (i * sign)) % face_verts_num];
+        }
+      },
+      exec_mode::grain_size(1024));
+
+  /* Group faces by their first vertex in the order established above. */
+  Array<int> first_verts(mask.size());
+  mask.foreach_index(
+      [&](const int face_i, const int pos) {
+        first_verts[pos] = ordered_corner_verts[faces[face_i].first()];
+      },
+      exec_mode::grain_size(4096));
+  /* Compress indices of vertices to avoid empty groups for vertices not used by masked faces. */
+  Array<int> group_indices(mask.size());
+  const int groups_num = array_utils::group_ids_to_indices(
+      first_verts, first_verts.index_range(), group_indices);
+  Array<int> offset_data;
+  Array<int> index_data;
+  const OffsetIndices faces_by_first_vert =
+      offset_indices::build_groups_from_indices(
+          group_indices, groups_num, offset_data, index_data, mask)
+          .offsets;
+
+  Array<bool> duplicate_faces(faces.size(), false);
+  threading::parallel_for(faces_by_first_vert.index_range(), 1024, [&](const IndexRange range) {
+    for (const int group_index : range) {
+      MutableSpan<int> group = index_data.as_mutable_span().slice(
+          faces_by_first_vert[group_index]);
+      if (group.size() < 2) {
+        continue;
+      }
+      /* After sorting by the ordered vertices, duplicates are contiguous and the first
+       * of each group of duplicates has the lowest index. */
+      const auto face_verts = [&](const int face_i) {
+        return ordered_corner_verts.as_span().slice(faces[face_i]);
+      };
+      std::ranges::sort(group, [&](const int a, const int b) {
+        const Span<int> verts_a = face_verts(a);
+        const Span<int> verts_b = face_verts(b);
+        if (verts_a == verts_b) {
+          return a < b;
+        }
+        return std::ranges::lexicographical_compare(verts_a, verts_b);
+      });
+      int original = group[0];
+      for (const int face_i : group.drop_front(1)) {
+        if (face_verts(face_i) != face_verts(original)) {
+          original = face_i;
           continue;
         }
-
-        /* Test all face's loops. */
-        for (j = 0; j < poly_size; j++) {
-          const int corner = sp->loopstart + j;
-          const int vert = corner_verts[corner];
-          const int edge_i = corner_edges[corner];
-          v1 = vert;
-          v2 = corner_verts[sp->loopstart + (j + 1) % poly_size];
-          if (!edge_hash.contains({v1, v2})) {
-            /* Edge not existing. */
-            PRINT_ERR("\tPoly %u needs missing edge (%d, %d)", sp->index, v1, v2);
-            if (do_fixes) {
-              recalc_flag.edges = true;
-            }
-            else {
-              sp->invalid = true;
-            }
-          }
-          else if (edge_i >= edges_num) {
-            /* Invalid edge idx.
-             * We already know from previous text that a valid edge exists, use it (if allowed)! */
-            if (do_fixes) {
-              int prev_e = edge_i;
-              corner_edges[corner] = edge_hash.lookup({v1, v2});
-              fix_flag.loops_edge = true;
-              PRINT_ERR("\tLoop %d has invalid edge reference (%d), fixed using edge %d",
-                        corner,
-                        prev_e,
-                        corner_edges[corner]);
-            }
-            else {
-              PRINT_ERR("\tLoop %d has invalid edge reference (%d)", corner, edge_i);
-              sp->invalid = true;
-            }
-          }
-          else {
-            const blender::int2 &edge = edges[edge_i];
-            if (IS_REMOVED_EDGE(edge) ||
-                !((edge[0] == v1 && edge[1] == v2) || (edge[0] == v2 && edge[1] == v1)))
-            {
-              /* The pointed edge is invalid (tagged as removed, or vert idx mismatch),
-               * and we already know from previous test that a valid one exists,
-               * use it (if allowed)! */
-              if (do_fixes) {
-                int prev_e = edge_i;
-                corner_edges[corner] = edge_hash.lookup({v1, v2});
-                fix_flag.loops_edge = true;
-                PRINT_ERR(
-                    "\tPoly %u has invalid edge reference (%d, is_removed: %d), fixed using edge "
-                    "%d",
-                    sp->index,
-                    prev_e,
-                    IS_REMOVED_EDGE(edge),
-                    corner_edges[corner]);
-              }
-              else {
-                PRINT_ERR("\tPoly %u has invalid edge reference (%d)", sp->index, edge_i);
-                sp->invalid = true;
-              }
-            }
-          }
+        if (!r_originals.is_empty()) {
+          r_originals[face_i] = original;
         }
-
-        if (!sp->invalid) {
-          /* Needed for checking faces using same verts below. */
-          qsort(sp->verts, sp->numverts, sizeof(int), int_cmp);
-        }
+        duplicate_faces[face_i] = true;
       }
-      sp++;
     }
+  });
 
-    MEM_freeN(vert_tag);
+  return IndexMask::from_bools(mask, duplicate_faces, memory);
+}
 
-    /* Second check pass, testing faces using the same verts. */
-    qsort(sort_polys, faces_num, sizeof(SortPoly), search_poly_cmp);
-    sp = prev_sp = sort_polys;
-    sp++;
+static IndexMask find_duplicate_faces(const Mesh &mesh,
+                                      const IndexMask &mask,
+                                      IndexMaskMemory &memory,
+                                      const bool verbose)
+{
+  const OffsetIndices<int> faces(mesh.face_offsets(), offset_indices::NoSortCheck());
+  if (!verbose) {
+    return find_duplicate_faces(faces, mesh.corner_verts(), mask, memory);
+  }
+  Array<int> originals(faces.size());
+  const IndexMask duplicate_faces = find_duplicate_faces(
+      faces, mesh.corner_verts(), mask, memory, originals);
+  ErrorMessages errors(verbose);
+  duplicate_faces.foreach_index(
+      [&](const int face) { errors.add("Face {} is a duplicate of {}", face, originals[face]); });
+  return duplicate_faces;
+}
 
-    for (i = 1; i < faces_num; i++, sp++) {
-      int p1_nv = sp->numverts, p2_nv = prev_sp->numverts;
-      const int *p1_v = sp->verts, *p2_v = prev_sp->verts;
+static void remove_invalid_faces(Mesh &mesh, const IndexMask &valid_faces)
+{
+  const int valid_faces_num = valid_faces.size();
+  const OffsetIndices<int> old_faces(mesh.face_offsets(), offset_indices::NoSortCheck());
 
-      if (sp->invalid) {
-        /* Break, because all known invalid faces have been put at the end
-         * by qsort with search_poly_cmp. */
+  Vector<int> new_face_offsets(valid_faces_num + 1);
+  const OffsetIndices new_faces = offset_indices::gather_selected_offsets(
+      old_faces, valid_faces, new_face_offsets);
+
+  for (bke::Attribute &attr : mesh.attribute_storage.wrap()) {
+    const CPPType &type = attribute_type_to_cpp_type(attr.data_type());
+    switch (attr.domain()) {
+      case AttrDomain::Face: {
+        switch (attr.storage_type()) {
+          case GList::StorageType::Array: {
+            GArray<> dst_data(type, valid_faces_num, NoInitialization());
+            array_utils::gather(
+                std::get<GSpan>(attr.data().values()), valid_faces, dst_data.as_mutable_span());
+            attr.assign_data(GList(std::move(dst_data)));
+            break;
+          }
+          case GList::StorageType::Single:
+            attr.data().resize(valid_faces_num);
+            break;
+        }
         break;
       }
-
-      /* Test same faces. */
-      if ((p1_nv == p2_nv) && (memcmp(p1_v, p2_v, p1_nv * sizeof(*p1_v)) == 0)) {
-        if (do_verbose) {
-          /* TODO: convert list to string */
-          PRINT_ERR("\tPolys %u and %u use same vertices (%d", prev_sp->index, sp->index, *p1_v);
-          for (j = 1; j < p1_nv; j++) {
-            PRINT_ERR(", %d", p1_v[j]);
+      case AttrDomain::Corner: {
+        switch (attr.storage_type()) {
+          case GList::StorageType::Array: {
+            GArray<> dst_data(type, new_faces.total_size(), NoInitialization());
+            array_utils::gather_group_to_group(old_faces,
+                                               new_faces,
+                                               valid_faces,
+                                               std::get<GSpan>(attr.data().values()),
+                                               dst_data.as_mutable_span());
+            attr.assign_data(GList(std::move(dst_data)));
+            break;
           }
-          PRINT_ERR("), considering face %u as invalid.", sp->index);
+          case GList::StorageType::Single:
+            attr.data().resize(new_faces.total_size());
+            break;
         }
-        else {
-          is_valid = false;
-        }
-        sp->invalid = true;
-      }
-      else {
-        prev_sp = sp;
-      }
-    }
-
-    /* Third check pass, testing loops used by none or more than one face. */
-    qsort(sort_polys, faces_num, sizeof(SortPoly), search_polyloop_cmp);
-    sp = sort_polys;
-    prev_sp = nullptr;
-    prev_end = 0;
-    for (i = 0; i < faces_num; i++, sp++) {
-      /* Free this now, we don't need it anymore, and avoid us another loop! */
-      if (sp->verts) {
-        MEM_freeN(sp->verts);
-      }
-
-      /* Note above prev_sp: in following code, we make sure it is always valid face (or nullptr).
-       */
-      if (sp->invalid) {
-        if (do_fixes) {
-          faces_to_remove[sp->index].set();
-          free_flag.polyloops = do_fixes;
-          /* DO NOT REMOVE ITS LOOPS!!!
-           * As already invalid faces are at the end of the SortPoly list, the loops they
-           * were the only users have already been tagged as "to remove" during previous
-           * iterations, and we don't want to remove some loops that may be used by
-           * another valid face! */
-        }
-      }
-      /* Test loops users. */
-      else {
-        /* Unused loops. */
-        if (prev_end < sp->loopstart) {
-          int corner;
-          for (j = prev_end, corner = prev_end; j < sp->loopstart; j++, corner++) {
-            PRINT_ERR("\tLoop %u is unused.", j);
-            if (do_fixes) {
-              REMOVE_LOOP_TAG(corner);
-            }
-          }
-          prev_end = sp->loopstart + sp->numverts;
-          prev_sp = sp;
-        }
-        /* Multi-used loops. */
-        else if (prev_end > sp->loopstart) {
-          PRINT_ERR("\tPolys %u and %u share loops from %d to %d, considering face %u as invalid.",
-                    prev_sp->index,
-                    sp->index,
-                    sp->loopstart,
-                    prev_end,
-                    sp->index);
-          if (do_fixes) {
-            faces_to_remove[sp->index].set();
-            free_flag.polyloops = do_fixes;
-            /* DO NOT REMOVE ITS LOOPS!!!
-             * They might be used by some next, valid face!
-             * Just not updating prev_end/prev_sp vars is enough to ensure the loops
-             * effectively no more needed will be marked as "to be removed"! */
-          }
-        }
-        else {
-          prev_end = sp->loopstart + sp->numverts;
-          prev_sp = sp;
-        }
-      }
-    }
-    /* We may have some remaining unused loops to get rid of! */
-    if (prev_end < corners_num) {
-      int corner;
-      for (j = prev_end, corner = prev_end; j < corners_num; j++, corner++) {
-        PRINT_ERR("\tLoop %u is unused.", j);
-        if (do_fixes) {
-          REMOVE_LOOP_TAG(corner);
-        }
-      }
-    }
-
-    MEM_freeN(sort_polys);
-  }
-
-  /* fix deform verts */
-  if (dverts) {
-    MDeformVert *dv;
-    for (i = 0, dv = dverts; i < verts_num; i++, dv++) {
-      MDeformWeight *dw;
-
-      for (j = 0, dw = dv->dw; j < dv->totweight; j++, dw++) {
-        /* NOTE: greater than max defgroups is accounted for in our code, but not < 0. */
-        if (!isfinite(dw->weight)) {
-          PRINT_ERR("\tVertex deform %u, group %u has weight: %f", i, dw->def_nr, dw->weight);
-          if (do_fixes) {
-            dw->weight = 0.0f;
-            fix_flag.verts_weight = true;
-          }
-        }
-        else if (dw->weight < 0.0f || dw->weight > 1.0f) {
-          PRINT_ERR("\tVertex deform %u, group %u has weight: %f", i, dw->def_nr, dw->weight);
-          if (do_fixes) {
-            CLAMP(dw->weight, 0.0f, 1.0f);
-            fix_flag.verts_weight = true;
-          }
-        }
-
-        /* Not technically incorrect since this is unsigned, however,
-         * a value over INT_MAX is almost certainly caused by wrapping an uint. */
-        if (dw->def_nr >= INT_MAX) {
-          PRINT_ERR("\tVertex deform %u, has invalid group %u", i, dw->def_nr);
-          if (do_fixes) {
-            BKE_defvert_remove_group(dv, dw);
-            fix_flag.verts_weight = true;
-
-            if (dv->dw) {
-              /* re-allocated, the new values compensate for stepping
-               * within the for loop and may not be valid */
-              j--;
-              dw = dv->dw + j;
-            }
-            else { /* all freed */
-              break;
-            }
-          }
-        }
-      }
-    }
-  }
-
-#undef REMOVE_EDGE_TAG
-#undef IS_REMOVED_EDGE
-#undef REMOVE_LOOP_TAG
-#undef REMOVE_POLY_TAG
-
-  if (mesh) {
-    if (free_flag.faces) {
-      BKE_mesh_strip_loose_faces(mesh);
-    }
-
-    if (free_flag.polyloops) {
-      strip_loose_facesloops(mesh, faces_to_remove);
-    }
-
-    if (free_flag.edges) {
-      mesh_strip_edges(mesh);
-    }
-
-    if (recalc_flag.edges) {
-      mesh_calc_edges(*mesh, true, false);
-    }
-  }
-
-  if (mesh && mesh->mselect) {
-    MSelect *msel;
-
-    for (i = 0, msel = mesh->mselect; i < mesh->totselect; i++, msel++) {
-      int tot_elem = 0;
-
-      if (msel->index < 0) {
-        PRINT_ERR(
-            "\tMesh select element %u type %d index is negative, "
-            "resetting selection stack.\n",
-            i,
-            msel->type);
-        free_flag.mselect = do_fixes;
         break;
       }
+      default:
+        break;
+    }
+  }
 
-      switch (msel->type) {
+  for (CustomDataLayer &layer : MutableSpan(mesh.face_data.layers, mesh.face_data.totlayer)) {
+    if (layer.type == CD_ORIGINDEX) {
+      const Span src(static_cast<const int *>(layer.data), mesh.faces_num);
+
+      int *dst_data = MEM_new_array_uninitialized<int>(valid_faces_num, __func__);
+      MutableSpan dst(dst_data, valid_faces_num);
+
+      array_utils::gather(src, valid_faces, dst);
+
+      layer.sharing_info->remove_user_and_delete_if_last();
+      layer.data = dst_data;
+      layer.sharing_info = implicit_sharing::info_for_mem_free(dst_data);
+    }
+  }
+
+  for (CustomDataLayer &layer : MutableSpan(mesh.corner_data.layers, mesh.corner_data.totlayer)) {
+    const eCustomDataType cd_type = eCustomDataType(layer.type);
+    if (ELEM(layer.type,
+             CD_NORMAL,
+             CD_ORIGINDEX,
+             CD_MDISPS,
+             CD_GRID_PAINT_MASK,
+             CD_ORIGSPACE_MLOOP))
+    {
+      const size_t elem_size = CustomData_sizeof(cd_type);
+      const void *src = layer.data;
+
+      void *dst = MEM_new_array_uninitialized(new_faces.total_size(), elem_size, __func__);
+
+      valid_faces.foreach_index(
+          [&](const int64_t src_i, const int64_t dst_i) {
+            CustomData_copy_elements(cd_type,
+                                     POINTER_OFFSET(src, elem_size * old_faces[src_i].start()),
+                                     POINTER_OFFSET(dst, elem_size * new_faces[dst_i].start()),
+                                     new_faces[dst_i].size());
+          },
+          exec_mode::grain_size(512));
+
+      layer.sharing_info->remove_user_and_delete_if_last();
+      layer.data = dst;
+      layer.sharing_info = CustomData_make_layer_sharing_info(
+          cd_type, dst, new_faces.total_size());
+    }
+  }
+
+  mesh.faces_num = new_faces.size();
+  mesh.corners_num = new_faces.total_size();
+  mesh.face_offset_indices = new_face_offsets.release().data;
+  mesh.runtime->face_offsets_sharing_info->remove_user_and_delete_if_last();
+  mesh.runtime->face_offsets_sharing_info = implicit_sharing::info_for_mem_free(
+      mesh.face_offset_indices);
+
+  mesh.tag_topology_changed();
+}
+
+static void remove_invalid_edges(Mesh &mesh, const IndexMask &valid_edges)
+{
+  const int valid_edges_num = valid_edges.size();
+
+  for (bke::Attribute &attr : mesh.attribute_storage.wrap()) {
+    if (attr.domain() != AttrDomain::Edge) {
+      continue;
+    }
+    const CPPType &type = attribute_type_to_cpp_type(attr.data_type());
+    switch (attr.storage_type()) {
+      case GList::StorageType::Array: {
+        GArray<> dst_data(type, valid_edges_num, NoInitialization());
+        array_utils::gather(
+            std::get<GSpan>(attr.data().values()), valid_edges, dst_data.as_mutable_span());
+        attr.assign_data(GList(std::move(dst_data)));
+        break;
+      }
+      case GList::StorageType::Single:
+        attr.data().resize(valid_edges_num);
+        break;
+    }
+  }
+
+  for (CustomDataLayer &layer : MutableSpan(mesh.edge_data.layers, mesh.edge_data.totlayer)) {
+    if (layer.type == CD_ORIGINDEX) {
+      const Span src(static_cast<const int *>(layer.data), mesh.edges_num);
+
+      int *dst_data = MEM_new_array_uninitialized<int>(valid_edges_num, __func__);
+      MutableSpan dst(dst_data, valid_edges_num);
+
+      array_utils::gather(src, valid_edges, dst);
+
+      layer.sharing_info->remove_user_and_delete_if_last();
+      layer.data = dst_data;
+      layer.sharing_info = implicit_sharing::info_for_mem_free(dst_data);
+    }
+  }
+
+  mesh.edges_num = valid_edges.size();
+
+  mesh.tag_topology_changed();
+}
+
+static bool validate_vertex_groups(const Mesh &mesh, const bool verbose, Mesh *mesh_mut)
+{
+  const Span<MDeformVert> dverts = mesh.deform_verts();
+  if (dverts.is_empty()) {
+    return true;
+  }
+  const int vertex_groups_num = mesh.vertex_group_names.count();
+  Mutex mutex;
+  Vector<std::pair<int, Vector<std::string, 0>>> all_errors;
+  Vector<std::pair<int, Vector<MDeformWeight, 0>>> replacements;
+  threading::parallel_for(dverts.index_range(), 2048, [&](const IndexRange range) {
+    for (const int vert : range) {
+      const MDeformVert &dvert = dverts[vert];
+
+      Vector<std::string> errors;
+      bool invalid = false;
+      Vector<MDeformWeight, 64> fixed_weights;
+      for (const MDeformWeight &dw : Span(dvert.dw, dvert.totweight)) {
+        const uint def_nr = dw.def_nr;
+        if (dw.def_nr >= vertex_groups_num) {
+          invalid = true;
+          if (verbose) {
+            std::lock_guard lock(mutex);
+            errors.append(fmt::format("Vertex {} has invalid deform group {}", vert, def_nr));
+          }
+          continue;
+        }
+        if (!std::isfinite(dw.weight)) {
+          invalid = true;
+          if (verbose) {
+            std::lock_guard lock(mutex);
+            errors.append(fmt::format(
+                "Vertex {} deform group {} has invalid weight {}", vert, def_nr, dw.weight));
+          }
+          if (mesh_mut) {
+            fixed_weights.append({def_nr, 0.0f});
+          }
+          continue;
+        }
+        if (dw.weight < 0.0f || dw.weight > 1.0f) {
+          invalid = true;
+          if (verbose) {
+            std::lock_guard lock(mutex);
+            errors.append(fmt::format(
+                "Vertex {} deform group {} has invalid weight {}", vert, def_nr, dw.weight));
+          }
+          if (mesh_mut) {
+            fixed_weights.append({def_nr, std::clamp(dw.weight, 0.0f, 1.0f)});
+          }
+          continue;
+        }
+        if (mesh_mut) {
+          fixed_weights.append(dw);
+        }
+      }
+
+      if (invalid) {
+        std::lock_guard lock(mutex);
+        all_errors.append({vert, std::move(errors)});
+        replacements.append({vert, std::move(fixed_weights)});
+      }
+    }
+  });
+  if (replacements.is_empty()) {
+    return true;
+  }
+  if (verbose) {
+    for (const auto &[vert, errors] : all_errors) {
+      for (const std::string &error : errors) {
+        CLOG_ERROR(&LOG, "%s", error.c_str());
+      }
+    }
+  }
+  if (mesh_mut) {
+    MutableSpan<MDeformVert> dverts = mesh_mut->deform_verts_for_write();
+    for (auto &[vert, weights] : replacements) {
+      MEM_delete(dverts[vert].dw);
+      dverts[vert].totweight = weights.size();
+      dverts[vert].dw = weights.release().data;
+    }
+  }
+  return false;
+}
+
+static bool validate_material_indices(const Mesh &mesh,
+                                      const bool only_check_negative,
+                                      const bool verbose,
+                                      Mesh *mesh_mut)
+{
+  const IndexRange materials_range(only_check_negative ? std::numeric_limits<int>::max() :
+                                                         std::max(int(mesh.totcol), 1));
+  const bke::AttributeAccessor attributes = mesh.attributes();
+  const VArray material_indices = *attributes.lookup<int>("material_index", bke::AttrDomain::Face);
+  if (!material_indices) {
+    return true;
+  }
+  if (const std::optional<int> index = material_indices.get_if_single()) {
+    if (!materials_range.contains(*index)) {
+      if (mesh_mut) {
+        mesh_mut->attributes_for_write().remove("material_index");
+      }
+      return false;
+    }
+    return true;
+  }
+  const VArraySpan<int> material_indices_span(material_indices);
+  IndexMaskMemory memory;
+  const IndexMask invalid_indices = IndexMask::from_predicate(
+      material_indices.index_range(), memory, [&](const int face) {
+        return !materials_range.contains(material_indices_span[face]);
+      });
+  if (invalid_indices.is_empty()) {
+    return true;
+  }
+  if (verbose) {
+    invalid_indices.foreach_index([&](const int face) {
+      CLOG_ERROR(&LOG, "Face %d has invalid material index %d", face, material_indices_span[face]);
+    });
+  }
+  if (mesh_mut) {
+    bke::MutableAttributeAccessor attributes = mesh_mut->attributes_for_write();
+    bke::SpanAttributeWriter material_indices = attributes.lookup_for_write_span<int>(
+        "material_index");
+    index_mask::masked_fill(material_indices.span, 0, invalid_indices);
+    material_indices.finish();
+    DEG_id_tag_update(&mesh_mut->id, ID_RECALC_GEOMETRY_ALL_MODES);
+  }
+  return false;
+}
+
+static IndexMask find_invalid_selection_history(const Mesh &mesh, IndexMaskMemory &memory)
+{
+  if (!mesh.mselect) {
+    return {};
+  }
+  const Span<MSelect> mselect(mesh.mselect, mesh.totselect);
+  return IndexMask::from_predicate(mselect.index_range(), memory, [&](const int i) {
+    const int domain_size = [&]() {
+      switch (mselect[i].type) {
         case ME_VSEL:
-          tot_elem = mesh->verts_num;
-          break;
+          return mesh.verts_num;
         case ME_ESEL:
-          tot_elem = mesh->edges_num;
-          break;
+          return mesh.edges_num;
         case ME_FSEL:
-          tot_elem = mesh->faces_num;
-          break;
+          return mesh.faces_num;
       }
+      return 0;
+    }();
+    return !IndexRange(domain_size).contains(mselect[i].index);
+  });
+}
 
-      if (msel->index > tot_elem) {
-        PRINT_ERR(
-            "\tMesh select element %u type %d index %d is larger than data array size %d, "
-            "resetting selection stack.\n",
-            i,
-            msel->type,
-            msel->index,
-            tot_elem);
+static bool validate_selection_history(const Mesh &mesh, const bool verbose, Mesh *mesh_mut)
+{
+  IndexMaskMemory memory;
+  const IndexMask invalid = find_invalid_selection_history(mesh, memory);
+  if (invalid.is_empty()) {
+    return true;
+  }
 
-        free_flag.mselect = do_fixes;
+  if (verbose) {
+    const Span<MSelect> mselect(mesh.mselect, mesh.totselect);
+    invalid.foreach_index([&](const int i) {
+      CLOG_ERROR(&LOG,
+                 "Selection element (%d, %d) has invalid index, must not be negative",
+                 mselect[i].type,
+                 mselect[i].index);
+    });
+  }
+  if (mesh_mut) {
+    const Span<MSelect> src(mesh_mut->mselect, mesh_mut->totselect);
+    const IndexMask valid = invalid.complement(src.index_range(), memory);
+    MSelect *dst = nullptr;
+    if (!valid.is_empty()) {
+      dst = MEM_new_array<MSelect>(valid.size(), __func__);
+      index_mask::gather_assign(src, valid, MutableSpan(dst, valid.size()));
+    }
+    MEM_delete(mesh_mut->mselect);
+    mesh_mut->mselect = dst;
+    mesh_mut->totselect = valid.size();
+  }
+
+  return false;
+}
+
+static IndexMask get_invalid_float_mask(const Span<float> values,
+                                        const int floats_per_item,
+                                        IndexMaskMemory &memory)
+{
+  if (floats_per_item == 0) {
+    return {};
+  }
+  const int num_items = values.size() / floats_per_item;
+
+  return IndexMask::from_predicate(IndexRange(num_items), memory, [&](const int64_t index) {
+    const Span<float> item_floats = values.slice(index * floats_per_item, floats_per_item);
+    return std::any_of(item_floats.begin(), item_floats.end(), [](const float value) {
+      return !std::isfinite(value);
+    });
+  });
+}
+
+static void validate_float_attribute(const bke::AttributeIter &iter,
+                                     const int floats_per_item,
+                                     const bool verbose,
+                                     bool &all_attributes_valid,
+                                     Mesh *mesh_mut)
+{
+  const GVArraySpan span = *iter.get();
+  const Span<float> float_span(static_cast<const float *>(span.data()),
+                               span.size_in_bytes() / sizeof(float));
+  IndexMaskMemory memory;
+  const IndexMask invalid = get_invalid_float_mask(float_span, floats_per_item, memory);
+  if (invalid.is_empty()) {
+    return;
+  }
+  if (verbose) {
+    print_error_with_indices(invalid, "Attribute {} has invalid values", iter.name);
+  }
+  all_attributes_valid = false;
+  if (mesh_mut) {
+    bke::MutableAttributeAccessor attributes = mesh_mut->attributes_for_write();
+    bke::GSpanAttributeWriter attr = attributes.lookup_for_write_span(iter.name);
+    const CPPType &type = attr.span.type();
+    type.fill_assign_indices(type.default_value(), attr.span.data(), invalid);
+    attr.finish();
+  }
+}
+
+static void validate_bool_attribute(const bke::AttributeIter &iter,
+                                    const bool verbose,
+                                    bool &all_attributes_valid,
+                                    Mesh *mesh_mut)
+{
+  const VArraySpan<bool> span = *iter.get<bool>();
+  const Span<int8_t> int_span = span.cast<int8_t>();
+  IndexMaskMemory memory;
+  const IndexMask invalid = IndexMask::from_predicate(
+      int_span.index_range(), memory, [&](const int i) { return !ELEM(int_span[i], 0, 1); });
+  if (invalid.is_empty()) {
+    return;
+  }
+  if (verbose) {
+    print_error_with_indices(invalid, "Attribute {} has invalid values", iter.name);
+  }
+  all_attributes_valid = false;
+  if (mesh_mut) {
+    bke::MutableAttributeAccessor attributes = mesh_mut->attributes_for_write();
+    bke::SpanAttributeWriter<bool> attr = attributes.lookup_for_write_span<bool>(iter.name);
+    index_mask::masked_fill(attr.span, true, invalid);
+    attr.finish();
+  }
+}
+
+static bool validate_generic_attributes(const Mesh &mesh, const bool verbose, Mesh *mesh_mut)
+{
+  bool all_attributes_valid = true;
+  mesh.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
+    switch (iter.data_type) {
+      case AttrType::Bool:
+        validate_bool_attribute(iter, verbose, all_attributes_valid, mesh_mut);
         break;
-      }
+      case AttrType::Int8:
+        break;
+      case AttrType::Int16_2D:
+        break;
+      case AttrType::Int32:
+        break;
+      case AttrType::Int32_2D:
+        break;
+      case AttrType::Float:
+        validate_float_attribute(iter, 1, verbose, all_attributes_valid, mesh_mut);
+        break;
+      case AttrType::Float2:
+        validate_float_attribute(iter, 2, verbose, all_attributes_valid, mesh_mut);
+        break;
+      case AttrType::Float3:
+        validate_float_attribute(iter, 3, verbose, all_attributes_valid, mesh_mut);
+        break;
+      case AttrType::ColorFloat:
+        validate_float_attribute(iter, 4, verbose, all_attributes_valid, mesh_mut);
+        break;
+      case AttrType::Quaternion:
+        validate_float_attribute(iter, 4, verbose, all_attributes_valid, mesh_mut);
+        break;
+      case AttrType::Float4x4:
+        validate_float_attribute(iter, 16, verbose, all_attributes_valid, mesh_mut);
+        break;
+      case AttrType::ColorByte:
+        break;
+      case AttrType::String:
+        break;
+      case AttrType::Float4:
+        validate_float_attribute(iter, 4, verbose, all_attributes_valid, mesh_mut);
+        break;
     }
-
-    if (free_flag.mselect) {
-      MEM_freeN(mesh->mselect);
-      mesh->mselect = nullptr;
-      mesh->totselect = 0;
-    }
-  }
-
-  material_indices_span.save();
-  material_indices.finish();
-
-  PRINT_MSG("%s: finished\n\n", __func__);
-
-  *r_changed = (fix_flag.as_flag || free_flag.as_flag || recalc_flag.as_flag);
-
-  BLI_assert((*r_changed == false) || (do_fixes == true));
-
-  return is_valid;
+  });
+  return all_attributes_valid;
 }
 
-static bool mesh_validate_customdata(CustomData *data,
-                                     eCustomDataMask mask,
-                                     const uint totitems,
-                                     const bool do_verbose,
-                                     const bool do_fixes,
-                                     bool *r_change)
+static bool validate_mdisps(const Mesh &mesh, const bool verbose, Mesh *mesh_mut)
 {
-  bool is_valid = true;
-  bool has_fixes = false;
-  int i = 0;
-
-  PRINT_MSG("%s: Checking %d CD layers...\n", __func__, data->totlayer);
-
-  /* Set dummy values so the layer-type is always initialized on first access. */
-  int layer_num = -1;
-  int layer_num_type = -1;
-
-  while (i < data->totlayer) {
-    CustomDataLayer *layer = &data->layers[i];
-    const eCustomDataType type = eCustomDataType(layer->type);
-    bool ok = true;
-
-    /* Count layers when the type changes. */
-    if (layer_num_type != type) {
-      layer_num = CustomData_number_of_layers(data, type);
-      layer_num_type = type;
-    }
-
-    /* Validate active index, for a time this could be set to a negative value, see: #105860. */
-    int *active_index_array[] = {
-        &layer->active,
-        &layer->active_rnd,
-        &layer->active_clone,
-        &layer->active_mask,
-    };
-    for (int *active_index : Span(active_index_array, ARRAY_SIZE(active_index_array))) {
-      if (*active_index < 0) {
-        PRINT_ERR("\tCustomDataLayer type %d has a negative active index (%d)\n",
-                  layer->type,
-                  *active_index);
-        if (do_fixes) {
-          *active_index = 0;
-          has_fixes = true;
-        }
-      }
-      else {
-        if (*active_index >= layer_num) {
-          PRINT_ERR("\tCustomDataLayer type %d has an out of bounds active index (%d >= %d)\n",
-                    layer->type,
-                    *active_index,
-                    layer_num);
-          if (do_fixes) {
-            BLI_assert(layer_num > 0);
-            *active_index = layer_num - 1;
-            has_fixes = true;
-          }
-        }
-      }
-    }
-
-    if (CustomData_layertype_is_singleton(type)) {
-      if (layer_num > 1) {
-        PRINT_ERR("\tCustomDataLayer type %d is a singleton, found %d in Mesh structure\n",
-                  type,
-                  layer_num);
-        ok = false;
-      }
-    }
-
-    if (mask != 0) {
-      eCustomDataMask layer_typemask = CD_TYPE_AS_MASK(type);
-      if ((layer_typemask & mask) == 0) {
-        PRINT_ERR("\tCustomDataLayer type %d which isn't in the mask\n", type);
-        ok = false;
-      }
-    }
-
-    if (ok == false) {
-      if (do_fixes) {
-        CustomData_free_layer(data, type, 0, i);
-        has_fixes = true;
-      }
-    }
-
-    if (ok) {
-      if (CustomData_layer_validate(layer, totitems, do_fixes)) {
-        PRINT_ERR("\tCustomDataLayer type %d has some invalid data\n", type);
-        has_fixes = do_fixes;
-      }
-      i++;
-    }
-  }
-
-  PRINT_MSG("%s: Finished (is_valid=%d)\n\n", __func__, int(!has_fixes));
-
-  *r_change = has_fixes;
-
-  return is_valid;
-}
-
-bool BKE_mesh_validate_all_customdata(CustomData *vert_data,
-                                      const uint verts_num,
-                                      CustomData *edge_data,
-                                      const uint edges_num,
-                                      CustomData *corner_data,
-                                      const uint corners_num,
-                                      CustomData *face_data,
-                                      const uint faces_num,
-                                      const bool check_meshmask,
-                                      const bool do_verbose,
-                                      const bool do_fixes,
-                                      bool *r_change)
-{
-  bool is_valid = true;
-  bool is_change_v, is_change_e, is_change_l, is_change_p;
-  CustomData_MeshMasks mask = {0};
-  if (check_meshmask) {
-    mask = CD_MASK_MESH;
-  }
-
-  is_valid &= mesh_validate_customdata(
-      vert_data, mask.vmask, verts_num, do_verbose, do_fixes, &is_change_v);
-  is_valid &= mesh_validate_customdata(
-      edge_data, mask.emask, edges_num, do_verbose, do_fixes, &is_change_e);
-  is_valid &= mesh_validate_customdata(
-      corner_data, mask.lmask, corners_num, do_verbose, do_fixes, &is_change_l);
-  is_valid &= mesh_validate_customdata(
-      face_data, mask.pmask, faces_num, do_verbose, do_fixes, &is_change_p);
-
-  const int tot_uvloop = CustomData_number_of_layers(corner_data, CD_PROP_FLOAT2);
-  if (tot_uvloop > MAX_MTFACE) {
-    PRINT_ERR(
-        "\tMore UV layers than %d allowed, %d last ones won't be available for render, shaders, "
-        "etc.\n",
-        MAX_MTFACE,
-        tot_uvloop - MAX_MTFACE);
-  }
-
-  /* check indices of clone/stencil */
-  if (do_fixes && CustomData_get_clone_layer(corner_data, CD_PROP_FLOAT2) >= tot_uvloop) {
-    CustomData_set_layer_clone(corner_data, CD_PROP_FLOAT2, 0);
-    is_change_l = true;
-  }
-  if (do_fixes && CustomData_get_stencil_layer(corner_data, CD_PROP_FLOAT2) >= tot_uvloop) {
-    CustomData_set_layer_stencil(corner_data, CD_PROP_FLOAT2, 0);
-    is_change_l = true;
-  }
-
-  *r_change = (is_change_v || is_change_e || is_change_l || is_change_p);
-
-  return is_valid;
-}
-
-bool BKE_mesh_validate(Mesh *mesh, const bool do_verbose, const bool cddata_check_mask)
-{
-  bool changed;
-
-  if (do_verbose) {
-    CLOG_INFO(&LOG, 0, "MESH: %s", mesh->id.name + 2);
-  }
-
-  BKE_mesh_validate_all_customdata(&mesh->vert_data,
-                                   mesh->verts_num,
-                                   &mesh->edge_data,
-                                   mesh->edges_num,
-                                   &mesh->corner_data,
-                                   mesh->corners_num,
-                                   &mesh->face_data,
-                                   mesh->faces_num,
-                                   cddata_check_mask,
-                                   do_verbose,
-                                   true,
-                                   &changed);
-  MutableSpan<float3> positions = mesh->vert_positions_for_write();
-  MutableSpan<blender::int2> edges = mesh->edges_for_write();
-  MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
-  MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
-  MutableSpan<int> corner_edges = mesh->corner_edges_for_write();
-
-  BKE_mesh_validate_arrays(
-      mesh,
-      reinterpret_cast<float(*)[3]>(positions.data()),
-      positions.size(),
-      edges.data(),
-      edges.size(),
-      (MFace *)CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy),
-      mesh->totface_legacy,
-      corner_verts.data(),
-      corner_edges.data(),
-      corner_verts.size(),
-      face_offsets.data(),
-      mesh->faces_num,
-      mesh->deform_verts_for_write().data(),
-      do_verbose,
-      true,
-      &changed);
-
-  if (changed) {
-    DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY_ALL_MODES);
+  const MDisps *mdisps = static_cast<const MDisps *>(
+      CustomData_get_layer(&mesh.corner_data, CD_MDISPS));
+  if (!mdisps) {
     return true;
+  }
+
+  IndexMaskMemory memory;
+  const IndexMask invalid = IndexMask::from_predicate(
+      IndexRange(mesh.corners_num), memory, [&](const int i) {
+        const Span<float> disps = Span(reinterpret_cast<const float3 *>(mdisps[i].disps),
+                                       mdisps[i].totdisp)
+                                      .cast<float>();
+        return std::any_of(
+            disps.begin(), disps.end(), [&](const float &v) { return !std::isfinite(v); });
+      });
+
+  if (invalid.is_empty()) {
+    return true;
+  }
+
+  if (verbose) {
+    print_error_with_indices(invalid, "Multires displacement has invalid values");
+  }
+
+  if (mesh_mut) {
+    if (MDisps *mdisp_mut = static_cast<MDisps *>(
+            CustomData_get_layer_for_write(&mesh_mut->corner_data, CD_MDISPS, mesh.corners_num)))
+    {
+      invalid.foreach_index(
+          [&](const int i) {
+            MutableSpan<float> disps = MutableSpan(reinterpret_cast<float3 *>(mdisp_mut[i].disps),
+                                                   mdisp_mut[i].totdisp)
+                                           .cast<float>();
+            for (float &disp_component : disps) {
+              disp_component = std::isfinite(disp_component) ? disp_component : 0.0f;
+            }
+          },
+          exec_mode::grain_size(512));
+    }
+  }
+  return false;
+}
+
+static bool mesh_validate_impl(const Mesh &mesh,
+                               const bool verbose,
+                               const bool allow_missing_edges,
+                               Mesh *mesh_mut)
+{
+  IndexMaskMemory memory;
+
+  IndexMask valid_edges(mesh.edges_num);
+
+  const IndexMask edges_bad_verts = find_edges_bad_verts(mesh, memory, verbose);
+  valid_edges = IndexMask::from_difference(valid_edges, edges_bad_verts, memory);
+
+  EdgeMap unique_edges;
+  const IndexMask edges_duplicate = find_edges_duplicates(
+      mesh, valid_edges, memory, verbose, unique_edges);
+  valid_edges = IndexMask::from_difference(valid_edges, edges_duplicate, memory);
+
+  IndexMask valid_faces(mesh.faces_num);
+
+  const IndexMask faces_bad_offsets = find_faces_bad_offsets(mesh, memory, verbose);
+  valid_faces = IndexMask::from_difference(valid_faces, faces_bad_offsets, memory);
+
+  const IndexMask faces_bad_verts = find_faces_bad_verts(mesh, valid_faces, memory, verbose);
+  valid_faces = IndexMask::from_difference(valid_faces, faces_bad_verts, memory);
+
+  const IndexMask faces_duplicate_verts = find_faces_duplicate_verts(
+      mesh, valid_faces, memory, verbose);
+  valid_faces = IndexMask::from_difference(valid_faces, faces_duplicate_verts, memory);
+
+  const IndexMask duplicate_faces = find_duplicate_faces(mesh, valid_faces, memory, verbose);
+  valid_faces = IndexMask::from_difference(valid_faces, duplicate_faces, memory);
+
+  const IndexMask faces_missing_edges = find_faces_missing_edges(
+      mesh, valid_faces, unique_edges, memory, verbose && !allow_missing_edges);
+  const IndexMask valid_and_missing_edge_faces = valid_faces;
+  valid_faces = IndexMask::from_difference(valid_faces, faces_missing_edges, memory);
+
+  /* When missing edges are allowed, the corner-to-edge mapping can be uninitialized.
+   * Rebuild it below after invalid topology has been removed. */
+  const bool any_corner_edges_bad = !allow_missing_edges &&
+                                    find_faces_bad_edges(mesh, valid_faces, memory, verbose);
+
+  const int64_t valid_faces_count = allow_missing_edges ? valid_and_missing_edge_faces.size() :
+                                                          valid_faces.size();
+  bool valid = valid_edges.size() == mesh.edges_num && valid_faces_count == mesh.faces_num &&
+               !any_corner_edges_bad;
+
+  if (mesh_mut) {
+    Mesh &mesh = *mesh_mut;
+    if (valid_and_missing_edge_faces.size() < mesh.faces_num) {
+      remove_invalid_faces(mesh, valid_and_missing_edge_faces);
+    }
+
+    const bool any_edges_removed = valid_edges.size() < mesh.edges_num;
+    if (any_edges_removed) {
+      remove_invalid_edges(mesh, valid_edges);
+    }
+
+    /* Regenerate edges if edges are missing or corner edges are bad. */
+    if (any_corner_edges_bad || any_edges_removed || !faces_missing_edges.is_empty()) {
+      mesh_calc_edges(mesh, true, false);
+    }
+    else if (allow_missing_edges) {
+      /* All edges are present and none were removed, so the unique_edges lookup
+       * is valid; build corner-to-edge mapping directly from it. */
+      fill_corner_edges(mesh, unique_edges);
+    }
+  }
+
+  valid &= validate_vertex_groups(mesh, verbose, mesh_mut);
+  valid &= validate_material_indices(mesh, true, verbose, mesh_mut);
+  valid &= validate_selection_history(mesh, verbose, mesh_mut);
+  valid &= validate_generic_attributes(mesh, verbose, mesh_mut);
+  valid &= validate_mdisps(mesh, verbose, mesh_mut);
+
+  if (valid) {
+    return true;
+  }
+
+  if (mesh_mut) {
+    DEG_id_tag_update(&mesh_mut->id, ID_RECALC_GEOMETRY_ALL_MODES);
   }
 
   return false;
 }
 
-bool BKE_mesh_is_valid(Mesh *mesh)
+bool mesh_validate(Mesh &mesh, const bool verbose, const bool allow_missing_edges)
 {
-  const bool do_verbose = true;
-  const bool do_fixes = false;
-
-  bool is_valid = true;
-  bool changed = true;
-
-  is_valid &= BKE_mesh_validate_all_customdata(
-      &mesh->vert_data,
-      mesh->verts_num,
-      &mesh->edge_data,
-      mesh->edges_num,
-      &mesh->corner_data,
-      mesh->corners_num,
-      &mesh->face_data,
-      mesh->faces_num,
-      false, /* setting mask here isn't useful, gives false positives */
-      do_verbose,
-      do_fixes,
-      &changed);
-
-  MutableSpan<float3> positions = mesh->vert_positions_for_write();
-  MutableSpan<blender::int2> edges = mesh->edges_for_write();
-  MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
-  MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
-  MutableSpan<int> corner_edges = mesh->corner_edges_for_write();
-
-  is_valid &= BKE_mesh_validate_arrays(
-      mesh,
-      reinterpret_cast<float(*)[3]>(positions.data()),
-      positions.size(),
-      edges.data(),
-      edges.size(),
-      (MFace *)CustomData_get_layer_for_write(&mesh->fdata_legacy, CD_MFACE, mesh->totface_legacy),
-      mesh->totface_legacy,
-      corner_verts.data(),
-      corner_edges.data(),
-      corner_verts.size(),
-      face_offsets.data(),
-      mesh->faces_num,
-      mesh->deform_verts_for_write().data(),
-      do_verbose,
-      do_fixes,
-      &changed);
-
-  BLI_assert(changed == false);
-
-  return is_valid;
+  if (verbose) {
+    CLOG_INFO(&LOG, "Validating Mesh: %s", mesh.id.name + 2);
+  }
+  return mesh_validate_impl(mesh, verbose, allow_missing_edges, &mesh);
 }
 
-bool BKE_mesh_validate_material_indices(Mesh *mesh)
+bool mesh_is_valid(const Mesh &mesh, const bool verbose)
 {
-  const int mat_nr_max = max_ii(0, mesh->totcol - 1);
-  bool is_valid = true;
-
-  blender::bke::AttributeWriter<int> material_indices =
-      mesh->attributes_for_write().lookup_for_write<int>("material_index");
-  blender::MutableVArraySpan<int> material_indices_span(material_indices.varray);
-  for (const int i : material_indices_span.index_range()) {
-    if (material_indices_span[i] < 0 || material_indices_span[i] > mat_nr_max) {
-      material_indices_span[i] = 0;
-      is_valid = false;
-    }
-  }
-  material_indices_span.save();
-  material_indices.finish();
-
-  if (!is_valid) {
-    DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY_ALL_MODES);
-    return true;
-  }
-
-  return false;
+  return mesh_validate_impl(mesh, verbose, false, nullptr);
 }
 
-/** \} */
-
-/* -------------------------------------------------------------------- */
-/** \name Mesh Stripping (removing invalid data)
- * \{ */
-
-void strip_loose_facesloops(Mesh *mesh, blender::BitSpan faces_to_remove)
+bool mesh_validate_material_indices(Mesh &mesh)
 {
-  MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
-  MutableSpan<int> corner_edges = mesh->corner_edges_for_write();
-
-  int a, b;
-  /* New loops idx! */
-  int *new_idx = (int *)MEM_mallocN(sizeof(int) * mesh->corners_num, __func__);
-
-  for (a = b = 0; a < mesh->faces_num; a++) {
-    bool invalid = false;
-    int start = face_offsets[a];
-    int size = face_offsets[a + 1] - start;
-    int stop = start + size;
-
-    if (faces_to_remove[a]) {
-      invalid = true;
-    }
-    else if (stop > mesh->corners_num || stop < start || size < 0) {
-      invalid = true;
-    }
-    else {
-      /* If one of the face's loops is invalid, the whole face is invalid! */
-      if (corner_edges.slice(start, size).as_span().contains(INVALID_LOOP_EDGE_MARKER)) {
-        invalid = true;
-      }
-    }
-
-    if (size >= 3 && !invalid) {
-      if (a != b) {
-        face_offsets[b] = face_offsets[a];
-        CustomData_copy_data(&mesh->face_data, &mesh->face_data, a, b, 1);
-      }
-      b++;
-    }
-  }
-  if (a != b) {
-    CustomData_free_elem(&mesh->face_data, b, a - b);
-    mesh->faces_num = b;
-  }
-
-  /* And now, get rid of invalid loops. */
-  int corner = 0;
-  for (a = b = 0; a < mesh->corners_num; a++, corner++) {
-    if (corner_edges[corner] != INVALID_LOOP_EDGE_MARKER) {
-      if (a != b) {
-        CustomData_copy_data(&mesh->corner_data, &mesh->corner_data, a, b, 1);
-      }
-      new_idx[a] = b;
-      b++;
-    }
-    else {
-      /* XXX Theoretically, we should be able to not do this, as no remaining face
-       *     should use any stripped loop. But for security's sake... */
-      new_idx[a] = -a;
-    }
-  }
-  if (a != b) {
-    CustomData_free_elem(&mesh->corner_data, b, a - b);
-    mesh->corners_num = b;
-  }
-
-  face_offsets[mesh->faces_num] = mesh->corners_num;
-
-  /* And now, update faces' start loop index. */
-  /* NOTE: At this point, there should never be any face using a striped loop! */
-  for (const int i : blender::IndexRange(mesh->faces_num)) {
-    face_offsets[i] = new_idx[face_offsets[i]];
-    BLI_assert(face_offsets[i] >= 0);
-  }
-
-  MEM_freeN(new_idx);
+  return validate_material_indices(mesh, false, false, &mesh);
 }
 
-void mesh_strip_edges(Mesh *mesh)
+bool mesh_validate_selection_history(Mesh &mesh)
 {
-  blender::int2 *e;
-  int a, b;
-  uint *new_idx = (uint *)MEM_mallocN(sizeof(int) * mesh->edges_num, __func__);
-  MutableSpan<blender::int2> edges = mesh->edges_for_write();
-
-  for (a = b = 0, e = edges.data(); a < mesh->edges_num; a++, e++) {
-    if ((*e)[0] != (*e)[1]) {
-      if (a != b) {
-        memcpy(&edges[b], e, sizeof(edges[b]));
-        CustomData_copy_data(&mesh->edge_data, &mesh->edge_data, a, b, 1);
-      }
-      new_idx[a] = b;
-      b++;
-    }
-    else {
-      new_idx[a] = INVALID_LOOP_EDGE_MARKER;
-    }
-  }
-  if (a != b) {
-    CustomData_free_elem(&mesh->edge_data, b, a - b);
-    mesh->edges_num = b;
-  }
-
-  /* And now, update loops' edge indices. */
-  /* XXX We hope no loop was pointing to a striped edge!
-   *     Else, its e will be set to INVALID_LOOP_EDGE_MARKER :/ */
-  MutableSpan<int> corner_edges = mesh->corner_edges_for_write();
-  for (const int i : corner_edges.index_range()) {
-    corner_edges[i] = new_idx[corner_edges[i]];
-  }
-
-  MEM_freeN(new_idx);
+  return validate_selection_history(mesh, false, &mesh);
 }
 
-/** \} */
+IndexMask mesh_find_faces_duplicate_verts(const Mesh &mesh, IndexMaskMemory &memory)
+{
+  const IndexMask valid_faces(mesh.faces().size());
+  return find_faces_duplicate_verts(mesh, valid_faces, memory, false);
+}
+
+}  // namespace bke
+}  // namespace blender

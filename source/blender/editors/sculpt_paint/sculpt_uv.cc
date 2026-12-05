@@ -9,13 +9,12 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_ghash.h"
-#include "BLI_math_base_safe.h"
-#include "BLI_math_geom.h"
-#include "BLI_math_vector.h"
-#include "BLI_utildefines.h"
+#include "BLI_ghash.hh"
+#include "BLI_math_base_safe.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_utildefines.hh"
 
-#include "DNA_brush_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
@@ -24,7 +23,7 @@
 #include "BKE_context.hh"
 #include "BKE_customdata.hh"
 #include "BKE_editmesh.hh"
-#include "BKE_image.h"
+#include "BKE_image.hh"
 #include "BKE_mesh_mapping.hh"
 #include "BKE_paint.hh"
 
@@ -45,6 +44,22 @@
 #include "uvedit_intern.hh"
 
 #include "UI_view2d.hh"
+
+namespace blender {
+
+namespace {
+
+enum eBrushUVSculptTool {
+  UV_SCULPT_BRUSH_TYPE_GRAB = 0,
+  UV_SCULPT_BRUSH_TYPE_RELAX = 1,
+  UV_SCULPT_BRUSH_TYPE_PINCH = 2,
+};
+
+enum {
+  UV_SCULPT_BRUSH_TYPE_RELAX_LAPLACIAN = 0,
+  UV_SCULPT_BRUSH_TYPE_RELAX_HC = 1,
+  UV_SCULPT_BRUSH_TYPE_RELAX_COTAN = 2,
+};
 
 /* When set, the UV element is on the boundary of the graph.
  * i.e. Instead of a 2-dimensional laplace operator, use a 1-dimensional version.
@@ -73,7 +88,7 @@ struct UVInitialStrokeElement {
   /** index to unique UV. */
   int uv;
 
-  /** Strength of brush on initial position. */
+  /** Strength on initial position. */
   float strength;
 
   /** initial UV position. */
@@ -91,7 +106,7 @@ struct UVInitialStroke {
   float init_coord[2];
 };
 
-/** Custom data for UV smoothing brush. */
+/** Custom data for UV smoothing. */
 struct UvSculptData {
   /**
    * Contains the first of each set of coincident UVs.
@@ -111,14 +126,14 @@ struct UvSculptData {
   /** data for initial stroke, used by tools like grab */
   UVInitialStroke *initial_stroke;
 
-  /** Timer to be used for airbrush-type brush. */
+  /** Timer to be used for airbrush-type. */
   wmTimer *timer;
 
   /** To determine quickly adjacent UVs. */
   UvElementMap *elementMap;
 
-  /** UV-smooth Paint for fast reference. */
-  Paint *uvsculpt;
+  /** UV-smooth for fast reference. */
+  UvSculpt *uvsculpt;
 
   /** Tool to use. duplicating here to change if modifier keys are pressed. */
   char tool;
@@ -133,6 +148,8 @@ struct UvSculptData {
   float uv_base_offset[2];
 };
 
+}  // namespace
+
 static void apply_sculpt_data_constraints(UvSculptData *sculptdata, float uv[2])
 {
   if (!sculptdata->constrain_to_bounds) {
@@ -144,10 +161,25 @@ static void apply_sculpt_data_constraints(UvSculptData *sculptdata, float uv[2])
   uv[1] = clamp_f(uv[1], v, v + 1.0f);
 }
 
-/*********** Improved Laplacian Relaxation Operator ************************/
-/* original code by Raul Fernandez Hernandez "farsthary"                   *
- * adapted to uv smoothing by Antony Riakiatakis                           *
- ***************************************************************************/
+static float calc_strength(const UvSculptData *sculptdata, float p, const float len)
+{
+  float strength = BKE_brush_curve_strength(
+      eBrushCurvePreset(sculptdata->uvsculpt->curve_distance_falloff_preset),
+      sculptdata->uvsculpt->curve_distance_falloff,
+      p,
+      len);
+
+  CLAMP(strength, 0.0f, 1.0f);
+
+  return strength;
+}
+
+/* -------------------------------------------------------------------- */
+/** \name Improved Laplacian Relaxation Operator
+ *
+ * Original code by Raul Fernandez Hernandez "farsthary"
+ * adapted to uv smoothing by Antony Riakiatakis
+ * \{ */
 
 struct Temp_UVData {
   float sum_co[2], p[2], b[2], sum_b[2];
@@ -157,18 +189,16 @@ struct Temp_UVData {
 static void HC_relaxation_iteration_uv(UvSculptData *sculptdata,
                                        const int cd_loop_uv_offset,
                                        const float mouse_coord[2],
-                                       float alpha,
-                                       float radius,
-                                       float aspectRatio)
+                                       const float alpha,
+                                       const float radius_sq,
+                                       const float aspectRatio)
 {
-  Temp_UVData *tmp_uvdata;
   float diff[2];
   int i;
-  float radius_root = sqrtf(radius);
-  Brush *brush = BKE_paint_brush(sculptdata->uvsculpt);
+  const float radius = sqrtf(radius_sq);
 
-  tmp_uvdata = (Temp_UVData *)MEM_callocN(sculptdata->totalUniqueUvs * sizeof(Temp_UVData),
-                                          "Temporal data");
+  Temp_UVData *tmp_uvdata = MEM_new_array_zeroed<Temp_UVData>(sculptdata->totalUniqueUvs,
+                                                              "Temporal data");
 
   /* counting neighbors */
   for (i = 0; i < sculptdata->totalUvEdges; i++) {
@@ -203,10 +233,10 @@ static void HC_relaxation_iteration_uv(UvSculptData *sculptdata,
     sub_v2_v2v2(diff, sculptdata->uv[i].uv, mouse_coord);
     diff[1] /= aspectRatio;
     float dist = dot_v2v2(diff, diff);
-    if (dist <= radius) {
+    if (dist <= radius_sq) {
       UvElement *element;
       float strength;
-      strength = alpha * BKE_brush_curve_strength_clamped(brush, sqrtf(dist), radius_root);
+      strength = alpha * calc_strength(sculptdata, sqrtf(dist), radius);
 
       sculptdata->uv[i].uv[0] = (1.0f - strength) * sculptdata->uv[i].uv[0] +
                                 strength *
@@ -225,13 +255,13 @@ static void HC_relaxation_iteration_uv(UvSculptData *sculptdata,
         if (element->separate && element != sculptdata->uv[i].element) {
           break;
         }
-        float(*luv)[2] = BM_ELEM_CD_GET_FLOAT2_P(element->l, cd_loop_uv_offset);
+        float (*luv)[2] = BM_ELEM_CD_GET_FLOAT2_P(element->l, cd_loop_uv_offset);
         copy_v2_v2(*luv, sculptdata->uv[i].uv);
       }
     }
   }
 
-  MEM_SAFE_FREE(tmp_uvdata);
+  MEM_SAFE_DELETE(tmp_uvdata);
 }
 
 /* Legacy version which only does laplacian relaxation.
@@ -244,18 +274,16 @@ static void HC_relaxation_iteration_uv(UvSculptData *sculptdata,
 static void laplacian_relaxation_iteration_uv(UvSculptData *sculptdata,
                                               const int cd_loop_uv_offset,
                                               const float mouse_coord[2],
-                                              float alpha,
-                                              float radius,
-                                              float aspectRatio)
+                                              const float alpha,
+                                              const float radius_sq,
+                                              const float aspectRatio)
 {
-  Temp_UVData *tmp_uvdata;
   float diff[2];
   int i;
-  float radius_root = sqrtf(radius);
-  Brush *brush = BKE_paint_brush(sculptdata->uvsculpt);
+  const float radius = sqrtf(radius_sq);
 
-  tmp_uvdata = (Temp_UVData *)MEM_callocN(sculptdata->totalUniqueUvs * sizeof(Temp_UVData),
-                                          "Temporal data");
+  Temp_UVData *tmp_uvdata = MEM_new_array_zeroed<Temp_UVData>(sculptdata->totalUniqueUvs,
+                                                              "Temporal data");
 
   /* counting neighbors */
   for (i = 0; i < sculptdata->totalUvEdges; i++) {
@@ -287,10 +315,10 @@ static void laplacian_relaxation_iteration_uv(UvSculptData *sculptdata,
     sub_v2_v2v2(diff, sculptdata->uv[i].uv, mouse_coord);
     diff[1] /= aspectRatio;
     float dist = dot_v2v2(diff, diff);
-    if (dist <= radius) {
+    if (dist <= radius_sq) {
       UvElement *element;
       float strength;
-      strength = alpha * BKE_brush_curve_strength_clamped(brush, sqrtf(dist), radius_root);
+      strength = alpha * calc_strength(sculptdata, sqrtf(dist), radius);
 
       sculptdata->uv[i].uv[0] = (1.0f - strength) * sculptdata->uv[i].uv[0] +
                                 strength * tmp_uvdata[i].p[0];
@@ -304,13 +332,13 @@ static void laplacian_relaxation_iteration_uv(UvSculptData *sculptdata,
           break;
         }
 
-        float(*luv)[2] = BM_ELEM_CD_GET_FLOAT2_P(element->l, cd_loop_uv_offset);
+        float (*luv)[2] = BM_ELEM_CD_GET_FLOAT2_P(element->l, cd_loop_uv_offset);
         copy_v2_v2(*luv, sculptdata->uv[i].uv);
       }
     }
   }
 
-  MEM_SAFE_FREE(tmp_uvdata);
+  MEM_SAFE_DELETE(tmp_uvdata);
 }
 
 static void add_weighted_edge(float (*delta_buf)[3],
@@ -343,10 +371,10 @@ static void add_weighted_edge(float (*delta_buf)[3],
 static float tri_weight_v3(int method, const float *v1, const float *v2, const float *v3)
 {
   switch (method) {
-    case UV_SCULPT_TOOL_RELAX_LAPLACIAN:
-    case UV_SCULPT_TOOL_RELAX_HC:
+    case UV_SCULPT_BRUSH_TYPE_RELAX_LAPLACIAN:
+    case UV_SCULPT_BRUSH_TYPE_RELAX_HC:
       return 1.0f;
-    case UV_SCULPT_TOOL_RELAX_COTAN:
+    case UV_SCULPT_BRUSH_TYPE_RELAX_COTAN:
       return cotangent_tri_weight_v3(v1, v2, v3);
     default:
       BLI_assert_unreachable();
@@ -358,25 +386,25 @@ static void relaxation_iteration_uv(UvSculptData *sculptdata,
                                     const int cd_loop_uv_offset,
                                     const float mouse_coord[2],
                                     const float alpha,
-                                    const float radius_squared,
+                                    const float radius_sq,
                                     const float aspect_ratio,
                                     const int method)
 {
-  if (method == UV_SCULPT_TOOL_RELAX_HC) {
+  if (method == UV_SCULPT_BRUSH_TYPE_RELAX_HC) {
     HC_relaxation_iteration_uv(
-        sculptdata, cd_loop_uv_offset, mouse_coord, alpha, radius_squared, aspect_ratio);
+        sculptdata, cd_loop_uv_offset, mouse_coord, alpha, radius_sq, aspect_ratio);
     return;
   }
-  if (method == UV_SCULPT_TOOL_RELAX_LAPLACIAN) {
+  if (method == UV_SCULPT_BRUSH_TYPE_RELAX_LAPLACIAN) {
     laplacian_relaxation_iteration_uv(
-        sculptdata, cd_loop_uv_offset, mouse_coord, alpha, radius_squared, aspect_ratio);
+        sculptdata, cd_loop_uv_offset, mouse_coord, alpha, radius_sq, aspect_ratio);
     return;
   }
 
   UvElement **head_table = BM_uv_element_map_ensure_head_table(sculptdata->elementMap);
 
   const int total_uvs = sculptdata->elementMap->total_uvs;
-  float(*delta_buf)[3] = (float(*)[3])MEM_callocN(total_uvs * sizeof(float[3]), __func__);
+  float (*delta_buf)[3] = MEM_new_array_zeroed<float[3]>(total_uvs, __func__);
 
   const UvElement *storage = sculptdata->elementMap->storage;
   for (int j = 0; j < total_uvs; j++) {
@@ -388,9 +416,9 @@ static void relaxation_iteration_uv(UvSculptData *sculptdata,
     const float *v_prev_co = ele_prev->l->v->co;
     const float *v_next_co = ele_next->l->v->co;
 
-    const float(*luv_curr)[2] = BM_ELEM_CD_GET_FLOAT2_P(ele_curr->l, cd_loop_uv_offset);
-    const float(*luv_next)[2] = BM_ELEM_CD_GET_FLOAT2_P(ele_next->l, cd_loop_uv_offset);
-    const float(*luv_prev)[2] = BM_ELEM_CD_GET_FLOAT2_P(ele_prev->l, cd_loop_uv_offset);
+    const float (*luv_curr)[2] = BM_ELEM_CD_GET_FLOAT2_P(ele_curr->l, cd_loop_uv_offset);
+    const float (*luv_next)[2] = BM_ELEM_CD_GET_FLOAT2_P(ele_next->l, cd_loop_uv_offset);
+    const float (*luv_prev)[2] = BM_ELEM_CD_GET_FLOAT2_P(ele_prev->l, cd_loop_uv_offset);
 
     const UvElement *head_curr = head_table[ele_curr - sculptdata->elementMap->storage];
     const UvElement *head_next = head_table[ele_next - sculptdata->elementMap->storage];
@@ -404,7 +432,7 @@ static void relaxation_iteration_uv(UvSculptData *sculptdata,
     const float weight_prev = tri_weight_v3(method, v_prev_co, v_curr_co, v_next_co);
     add_weighted_edge(delta_buf, storage, head_next, head_curr, *luv_next, *luv_curr, weight_prev);
 
-    if (method == UV_SCULPT_TOOL_RELAX_LAPLACIAN) {
+    if (method == UV_SCULPT_BRUSH_TYPE_RELAX_LAPLACIAN) {
       /* Laplacian method has zero weights on virtual edges. */
       continue;
     }
@@ -414,28 +442,26 @@ static void relaxation_iteration_uv(UvSculptData *sculptdata,
     add_weighted_edge(delta_buf, storage, head_prev, head_curr, *luv_prev, *luv_curr, weight_next);
   }
 
-  Brush *brush = BKE_paint_brush(sculptdata->uvsculpt);
   for (int i = 0; i < sculptdata->totalUniqueUvs; i++) {
     UvAdjacencyElement *adj_el = &sculptdata->uv[i];
     if (adj_el->is_locked) {
       continue; /* Locked UVs can't move. */
     }
 
-    /* Is UV within brush's influence? */
+    /* Is UV within influence? */
     float diff[2];
     sub_v2_v2v2(diff, adj_el->uv, mouse_coord);
     diff[1] /= aspect_ratio;
-    const float dist_squared = len_squared_v2(diff);
-    if (dist_squared > radius_squared) {
+    const float dist_sq = len_squared_v2(diff);
+    if (dist_sq > radius_sq) {
       continue;
     }
-    const float strength = alpha * BKE_brush_curve_strength_clamped(
-                                       brush, sqrtf(dist_squared), sqrtf(radius_squared));
+    const float strength = alpha * calc_strength(sculptdata, sqrtf(dist_sq), sqrtf(radius_sq));
 
     const float *delta_sum = delta_buf[adj_el->element - storage];
 
     {
-      const float(*luv)[2] = BM_ELEM_CD_GET_FLOAT2_P(adj_el->element->l, cd_loop_uv_offset);
+      const float (*luv)[2] = BM_ELEM_CD_GET_FLOAT2_P(adj_el->element->l, cd_loop_uv_offset);
       BLI_assert(adj_el->uv == (float *)luv); /* Only true for head. */
       adj_el->uv[0] = (*luv)[0] + strength * safe_divide(delta_sum[0], delta_sum[2]);
       adj_el->uv[1] = (*luv)[1] + strength * safe_divide(delta_sum[1], delta_sum[2]);
@@ -445,7 +471,7 @@ static void relaxation_iteration_uv(UvSculptData *sculptdata,
     /* Copy UV co-ordinates to all UvElements. */
     UvElement *tail = adj_el->element;
     while (tail) {
-      float(*luv)[2] = BM_ELEM_CD_GET_FLOAT2_P(tail->l, cd_loop_uv_offset);
+      float (*luv)[2] = BM_ELEM_CD_GET_FLOAT2_P(tail->l, cd_loop_uv_offset);
       copy_v2_v2(*luv, adj_el->uv);
       tail = tail->next;
       if (tail && tail->separate) {
@@ -454,124 +480,115 @@ static void relaxation_iteration_uv(UvSculptData *sculptdata,
     }
   }
 
-  MEM_SAFE_FREE(delta_buf);
+  MEM_SAFE_DELETE(delta_buf);
 }
+
+/** \} */
 
 static void uv_sculpt_stroke_apply(bContext *C,
                                    wmOperator *op,
                                    const wmEvent *event,
                                    Object *obedit)
 {
-  float co[2], radius, radius_root;
-  Scene *scene = CTX_data_scene(C);
   ARegion *region = CTX_wm_region(C);
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
-  uint tool;
-  UvSculptData *sculptdata = (UvSculptData *)op->customdata;
-  SpaceImage *sima;
-  int invert;
-  int width, height;
-  float aspectRatio;
-  float alpha, zoomx, zoomy;
-  Brush *brush = BKE_paint_brush(sculptdata->uvsculpt);
-  ToolSettings *toolsettings = CTX_data_tool_settings(C);
-  tool = sculptdata->tool;
-  invert = sculptdata->invert ? -1 : 1;
-  alpha = BKE_brush_alpha_get(scene, brush);
-  UI_view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &co[0], &co[1]);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+  UvSculptData *sculptdata = static_cast<UvSculptData *>(op->customdata);
+  eBrushUVSculptTool tool = eBrushUVSculptTool(sculptdata->tool);
+  int invert = sculptdata->invert ? -1 : 1;
+  float alpha = sculptdata->uvsculpt->strength;
 
-  sima = CTX_wm_space_image(C);
+  float co[2];
+  ui::view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &co[0], &co[1]);
+
+  SpaceImage *sima = CTX_wm_space_image(C);
+
+  int width, height;
   ED_space_image_get_size(sima, &width, &height);
+
+  float zoomx, zoomy;
   ED_space_image_get_zoom(sima, region, &zoomx, &zoomy);
 
-  radius = BKE_brush_size_get(scene, brush) / (width * zoomx);
-  aspectRatio = width / float(height);
+  const float radius = (sculptdata->uvsculpt->size / 2.0f) / (width * zoomx);
+  float aspectRatio = width / float(height);
 
   /* We will compare squares to save some computation */
-  radius = radius * radius;
-  radius_root = sqrtf(radius);
+  const float radius_sq = radius * radius;
 
-  const int cd_loop_uv_offset = CustomData_get_offset(&em->bm->ldata, CD_PROP_FLOAT2);
+  const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
 
-  /*
-   * Pinch Tool
-   */
-  if (tool == UV_SCULPT_TOOL_PINCH) {
-    int i;
-    alpha *= invert;
-    for (i = 0; i < sculptdata->totalUniqueUvs; i++) {
-      if (sculptdata->uv[i].is_locked) {
-        continue;
+  switch (tool) {
+    case UV_SCULPT_BRUSH_TYPE_PINCH: {
+      int i;
+      alpha *= invert;
+      for (i = 0; i < sculptdata->totalUniqueUvs; i++) {
+        if (sculptdata->uv[i].is_locked) {
+          continue;
+        }
+
+        float diff[2];
+        sub_v2_v2v2(diff, sculptdata->uv[i].uv, co);
+        diff[1] /= aspectRatio;
+        float dist = dot_v2v2(diff, diff);
+        if (dist <= radius_sq) {
+          UvElement *element;
+          float strength;
+          strength = alpha * calc_strength(sculptdata, sqrtf(dist), radius);
+          normalize_v2(diff);
+
+          sculptdata->uv[i].uv[0] -= strength * diff[0] * 0.001f;
+          sculptdata->uv[i].uv[1] -= strength * diff[1] * 0.001f;
+
+          apply_sculpt_data_constraints(sculptdata, sculptdata->uv[i].uv);
+
+          for (element = sculptdata->uv[i].element; element; element = element->next) {
+            if (element->separate && element != sculptdata->uv[i].element) {
+              break;
+            }
+            float (*luv)[2] = BM_ELEM_CD_GET_FLOAT2_P(element->l, cd_loop_uv_offset);
+            copy_v2_v2(*luv, sculptdata->uv[i].uv);
+          }
+        }
       }
-
+      break;
+    }
+    case UV_SCULPT_BRUSH_TYPE_RELAX: {
+      relaxation_iteration_uv(sculptdata,
+                              cd_loop_uv_offset,
+                              co,
+                              alpha,
+                              radius_sq,
+                              aspectRatio,
+                              RNA_enum_get(op->ptr, "relax_method"));
+      break;
+    }
+    case UV_SCULPT_BRUSH_TYPE_GRAB: {
+      int i;
       float diff[2];
-      sub_v2_v2v2(diff, sculptdata->uv[i].uv, co);
-      diff[1] /= aspectRatio;
-      float dist = dot_v2v2(diff, diff);
-      if (dist <= radius) {
+      sub_v2_v2v2(diff, co, sculptdata->initial_stroke->init_coord);
+
+      for (i = 0; i < sculptdata->initial_stroke->totalInitialSelected; i++) {
         UvElement *element;
-        float strength;
-        strength = alpha * BKE_brush_curve_strength_clamped(brush, sqrtf(dist), radius_root);
-        normalize_v2(diff);
+        int uvindex = sculptdata->initial_stroke->initialSelection[i].uv;
+        float strength = sculptdata->initial_stroke->initialSelection[i].strength;
+        sculptdata->uv[uvindex].uv[0] =
+            sculptdata->initial_stroke->initialSelection[i].initial_uv[0] + strength * diff[0];
+        sculptdata->uv[uvindex].uv[1] =
+            sculptdata->initial_stroke->initialSelection[i].initial_uv[1] + strength * diff[1];
 
-        sculptdata->uv[i].uv[0] -= strength * diff[0] * 0.001f;
-        sculptdata->uv[i].uv[1] -= strength * diff[1] * 0.001f;
+        apply_sculpt_data_constraints(sculptdata, sculptdata->uv[uvindex].uv);
 
-        apply_sculpt_data_constraints(sculptdata, sculptdata->uv[i].uv);
-
-        for (element = sculptdata->uv[i].element; element; element = element->next) {
-          if (element->separate && element != sculptdata->uv[i].element) {
+        for (element = sculptdata->uv[uvindex].element; element; element = element->next) {
+          if (element->separate && element != sculptdata->uv[uvindex].element) {
             break;
           }
-          float(*luv)[2] = BM_ELEM_CD_GET_FLOAT2_P(element->l, cd_loop_uv_offset);
-          copy_v2_v2(*luv, sculptdata->uv[i].uv);
+          float (*luv)[2] = BM_ELEM_CD_GET_FLOAT2_P(element->l, cd_loop_uv_offset);
+          copy_v2_v2(*luv, sculptdata->uv[uvindex].uv);
         }
       }
-    }
-  }
-
-  /*
-   * Relax Tool
-   */
-  else if (tool == UV_SCULPT_TOOL_RELAX) {
-    relaxation_iteration_uv(sculptdata,
-                            cd_loop_uv_offset,
-                            co,
-                            alpha,
-                            radius,
-                            aspectRatio,
-                            toolsettings->uv_relax_method);
-  }
-
-  /*
-   * Grab Tool
-   */
-  else if (tool == UV_SCULPT_TOOL_GRAB) {
-    int i;
-    float diff[2];
-    sub_v2_v2v2(diff, co, sculptdata->initial_stroke->init_coord);
-
-    for (i = 0; i < sculptdata->initial_stroke->totalInitialSelected; i++) {
-      UvElement *element;
-      int uvindex = sculptdata->initial_stroke->initialSelection[i].uv;
-      float strength = sculptdata->initial_stroke->initialSelection[i].strength;
-      sculptdata->uv[uvindex].uv[0] =
-          sculptdata->initial_stroke->initialSelection[i].initial_uv[0] + strength * diff[0];
-      sculptdata->uv[uvindex].uv[1] =
-          sculptdata->initial_stroke->initialSelection[i].initial_uv[1] + strength * diff[1];
-
-      apply_sculpt_data_constraints(sculptdata, sculptdata->uv[uvindex].uv);
-
-      for (element = sculptdata->uv[uvindex].element; element; element = element->next) {
-        if (element->separate && element != sculptdata->uv[uvindex].element) {
-          break;
-        }
-        float(*luv)[2] = BM_ELEM_CD_GET_FLOAT2_P(element->l, cd_loop_uv_offset);
-        copy_v2_v2(*luv, sculptdata->uv[uvindex].uv);
+      if (sima->flag & SI_LIVE_UNWRAP) {
+        ED_uvedit_live_unwrap_re_solve();
       }
-    }
-    if (sima->flag & SI_LIVE_UNWRAP) {
-      ED_uvedit_live_unwrap_re_solve();
+      break;
     }
   }
 }
@@ -588,14 +605,14 @@ static void uv_sculpt_stroke_exit(bContext *C, wmOperator *op)
   }
   BM_uv_element_map_free(data->elementMap);
   data->elementMap = nullptr;
-  MEM_SAFE_FREE(data->uv);
-  MEM_SAFE_FREE(data->uvedges);
+  MEM_SAFE_DELETE(data->uv);
+  MEM_SAFE_DELETE(data->uvedges);
   if (data->initial_stroke) {
-    MEM_SAFE_FREE(data->initial_stroke->initialSelection);
-    MEM_SAFE_FREE(data->initial_stroke);
+    MEM_SAFE_DELETE(data->initial_stroke->initialSelection);
+    MEM_SAFE_DELETE(data->initial_stroke);
   }
 
-  MEM_SAFE_FREE(data);
+  MEM_SAFE_DELETE(data);
   op->customdata = nullptr;
 }
 
@@ -644,269 +661,265 @@ static UvSculptData *uv_sculpt_stroke_init(bContext *C, wmOperator *op, const wm
   Scene *scene = CTX_data_scene(C);
   Object *obedit = CTX_data_edit_object(C);
   ToolSettings *ts = scene->toolsettings;
-  UvSculptData *data = MEM_cnew<UvSculptData>(__func__);
-  BMEditMesh *em = BKE_editmesh_from_object(obedit);
-  BMesh *bm = em->bm;
-  Brush *brush = BKE_paint_brush(&ts->uvsculpt->paint);
+  UvSculptData *data = MEM_new_zeroed<UvSculptData>(__func__);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
   op->customdata = data;
 
-  BKE_curvemapping_init(brush->curve);
+  BKE_curvemapping_init(ts->uvsculpt.curve_distance_falloff);
 
-  if (data) {
-    ARegion *region = CTX_wm_region(C);
-    float co[2];
-    BMFace *efa;
-    float(*luv)[2];
-    BMLoop *l;
-    BMIter iter, liter;
+  if (!data) {
+    return nullptr;
+  }
 
-    UvEdge *edges;
-    GHash *edgeHash;
-    GHashIterator gh_iter;
+  ARegion *region = CTX_wm_region(C);
+  float co[2];
+  BMFace *efa;
+  float (*luv)[2];
+  BMLoop *l;
+  BMIter iter, liter;
 
-    bool do_island_optimization = !(ts->uv_sculpt_settings & UV_SCULPT_ALL_ISLANDS);
-    int island_index = 0;
-    data->tool = (RNA_enum_get(op->ptr, "mode") == BRUSH_STROKE_SMOOTH) ?
-                     UV_SCULPT_TOOL_RELAX :
-                     eBrushUVSculptTool(brush->uv_sculpt_tool);
-    data->invert = (RNA_enum_get(op->ptr, "mode") == BRUSH_STROKE_INVERT) ? 1 : 0;
+  GHashIterator gh_iter;
 
-    data->uvsculpt = &ts->uvsculpt->paint;
+  bool do_island_optimization = !(ts->uv_sculpt_settings & UV_SCULPT_ALL_ISLANDS);
+  int island_index = 0;
+  if (STREQ(op->type->idname, "SCULPT_OT_uv_sculpt_relax")) {
+    data->tool = UV_SCULPT_BRUSH_TYPE_RELAX;
+  }
+  else if (STREQ(op->type->idname, "SCULPT_OT_uv_sculpt_grab")) {
+    data->tool = UV_SCULPT_BRUSH_TYPE_GRAB;
+  }
+  else {
+    data->tool = UV_SCULPT_BRUSH_TYPE_PINCH;
+  }
+  data->invert = RNA_boolean_get(op->ptr, "use_invert");
 
-    /* Winding was added to island detection in 5197aa04c6bd
-     * However the sculpt tools can flip faces, potentially creating orphaned islands.
-     * See #100132 */
-    const bool use_winding = false;
-    const bool use_seams = true;
-    data->elementMap = BM_uv_element_map_create(
-        bm, scene, false, use_winding, use_seams, do_island_optimization);
+  data->uvsculpt = &ts->uvsculpt;
 
-    if (!data->elementMap) {
-      uv_sculpt_stroke_exit(C, op);
-      return nullptr;
+  /* Winding was added to island detection in 5197aa04c6bd
+   * However the sculpt tools can flip faces, potentially creating orphaned islands.
+   * See #100132 */
+  const bool use_winding = false;
+  const bool use_seams = true;
+  data->elementMap = BM_uv_element_map_create(
+      bm, scene, false, use_winding, use_seams, do_island_optimization);
+
+  if (!data->elementMap) {
+    uv_sculpt_stroke_exit(C, op);
+    return nullptr;
+  }
+
+  /* Mouse coordinates, useful for some functions like grab and sculpt all islands */
+  ui::view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &co[0], &co[1]);
+
+  /* We need to find the active island here. */
+  if (do_island_optimization) {
+    UvNearestHit hit = uv_nearest_hit_init_max(&region->v2d);
+    uv_find_nearest_vert(scene, obedit, co, 0.0f, &hit);
+
+    UvElement *element = BM_uv_element_get(data->elementMap, hit.l);
+    if (element) {
+      island_index = element->island;
     }
+  }
 
-    /* Mouse coordinates, useful for some functions like grab and sculpt all islands */
-    UI_view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &co[0], &co[1]);
+  /* Count 'unique' UVs */
+  int unique_uvs = data->elementMap->total_unique_uvs;
+  if (do_island_optimization) {
+    unique_uvs = data->elementMap->island_total_unique_uvs[island_index];
+  }
 
-    /* We need to find the active island here. */
-    if (do_island_optimization) {
-      UvNearestHit hit = uv_nearest_hit_init_max(&region->v2d);
-      uv_find_nearest_vert(scene, obedit, co, 0.0f, &hit);
-
-      UvElement *element = BM_uv_element_get(data->elementMap, hit.l);
-      if (element) {
-        island_index = element->island;
-      }
+  /* Allocate the unique uv buffers */
+  data->uv = MEM_new_array_zeroed<UvAdjacencyElement>(unique_uvs, __func__);
+  /* Holds, for each UvElement in elementMap, an index of its unique UV. */
+  int *uniqueUv = MEM_new_array_uninitialized<int>(data->elementMap->total_uvs, __func__);
+  GHash *edgeHash = BLI_ghash_new(uv_edge_hash, uv_edge_compare, "uv_brush_edge_hash");
+  /* we have at most totalUVs edges */
+  UvEdge *edges = MEM_new_array_zeroed<UvEdge>(data->elementMap->total_uvs, __func__);
+  if (!data->uv || !uniqueUv || !edgeHash || !edges) {
+    MEM_SAFE_DELETE(edges);
+    MEM_SAFE_DELETE(uniqueUv);
+    if (edgeHash) {
+      BLI_ghash_free(edgeHash, nullptr, nullptr);
     }
+    uv_sculpt_stroke_exit(C, op);
+    return nullptr;
+  }
 
-    /* Count 'unique' UVs */
-    int unique_uvs = data->elementMap->total_unique_uvs;
-    if (do_island_optimization) {
-      unique_uvs = data->elementMap->island_total_unique_uvs[island_index];
-    }
+  data->totalUniqueUvs = unique_uvs;
+  /* Index for the UvElements. */
+  int counter = -1;
 
-    /* Allocate the unique uv buffers */
-    data->uv = MEM_cnew_array<UvAdjacencyElement>(unique_uvs, __func__);
-    /* Holds, for each UvElement in elementMap, an index of its unique UV. */
-    int *uniqueUv = static_cast<int *>(
-        MEM_mallocN(sizeof(*uniqueUv) * data->elementMap->total_uvs, __func__));
-    edgeHash = BLI_ghash_new(uv_edge_hash, uv_edge_compare, "uv_brush_edge_hash");
-    /* we have at most totalUVs edges */
-    edges = MEM_cnew_array<UvEdge>(data->elementMap->total_uvs, __func__);
-    if (!data->uv || !uniqueUv || !edgeHash || !edges) {
-      MEM_SAFE_FREE(edges);
-      MEM_SAFE_FREE(uniqueUv);
-      if (edgeHash) {
-        BLI_ghash_free(edgeHash, nullptr, nullptr);
-      }
-      uv_sculpt_stroke_exit(C, op);
-      return nullptr;
-    }
-
-    data->totalUniqueUvs = unique_uvs;
-    /* Index for the UvElements. */
-    int counter = -1;
-
-    const BMUVOffsets offsets = BM_uv_map_get_offsets(em->bm);
-    /* initialize the unique UVs */
-    for (int i = 0; i < bm->totvert; i++) {
-      UvElement *element = data->elementMap->vertex[i];
-      for (; element; element = element->next) {
-        if (element->separate) {
-          if (do_island_optimization && (element->island != island_index)) {
-            /* skip this uv if not on the active island */
-            for (; element->next && !(element->next->separate); element = element->next) {
-              /* pass */
-            }
-            continue;
+  const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
+  /* initialize the unique UVs */
+  for (int i = 0; i < bm->totvert; i++) {
+    UvElement *element = data->elementMap->vertex[i];
+    for (; element; element = element->next) {
+      if (element->separate) {
+        if (do_island_optimization && (element->island != island_index)) {
+          /* skip this uv if not on the active island */
+          for (; element->next && !(element->next->separate); element = element->next) {
+            /* pass */
           }
-
-          luv = BM_ELEM_CD_GET_FLOAT2_P(element->l, offsets.uv);
-
-          counter++;
-          data->uv[counter].element = element;
-          data->uv[counter].uv = *luv;
-          if (data->tool != UV_SCULPT_TOOL_GRAB) {
-            if (BM_ELEM_CD_GET_BOOL(element->l, offsets.pin)) {
-              data->uv[counter].is_locked = true;
-            }
-          }
-        }
-        /* Pointer arithmetic to the rescue, as always :). */
-        uniqueUv[element - data->elementMap->storage] = counter;
-      }
-    }
-    BLI_assert(counter + 1 == unique_uvs);
-
-    /* Now, on to generate our uv connectivity data */
-    counter = 0;
-    BM_ITER_MESH (efa, &iter, em->bm, BM_FACES_OF_MESH) {
-      BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
-        int itmp1 = uv_element_offset_from_face_get(
-            data->elementMap, l, island_index, do_island_optimization);
-        int itmp2 = uv_element_offset_from_face_get(
-            data->elementMap, l->next, island_index, do_island_optimization);
-
-        /* Skip edge if not found(unlikely) or not on valid island */
-        if (itmp1 == -1 || itmp2 == -1) {
           continue;
         }
 
-        int offset1 = uniqueUv[itmp1];
-        int offset2 = uniqueUv[itmp2];
+        luv = BM_ELEM_CD_GET_FLOAT2_P(element->l, offsets.uv);
 
-        /* Using an order policy, sort UVs according to address space.
-         * This avoids having two different UvEdges with the same UVs on different positions. */
-        if (offset1 < offset2) {
-          edges[counter].uv1 = offset1;
-          edges[counter].uv2 = offset2;
+        counter++;
+        data->uv[counter].element = element;
+        data->uv[counter].uv = *luv;
+        if (data->tool != UV_SCULPT_BRUSH_TYPE_GRAB) {
+          if (BM_ELEM_CD_GET_BOOL(element->l, offsets.pin)) {
+            data->uv[counter].is_locked = true;
+          }
         }
-        else {
-          edges[counter].uv1 = offset2;
-          edges[counter].uv2 = offset1;
-        }
-        UvEdge *prev_edge = static_cast<UvEdge *>(BLI_ghash_lookup(edgeHash, &edges[counter]));
-        if (prev_edge) {
-          prev_edge->is_interior = true;
-          edges[counter].is_interior = true;
-        }
-        else {
-          BLI_ghash_insert(edgeHash, &edges[counter], &edges[counter]);
-        }
+      }
+      /* Pointer arithmetic to the rescue, as always :). */
+      uniqueUv[element - data->elementMap->storage] = counter;
+    }
+  }
+  BLI_assert(counter + 1 == unique_uvs);
+
+  /* Now, on to generate our uv connectivity data */
+  counter = 0;
+  BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
+      int itmp1 = uv_element_offset_from_face_get(
+          data->elementMap, l, island_index, do_island_optimization);
+      int itmp2 = uv_element_offset_from_face_get(
+          data->elementMap, l->next, island_index, do_island_optimization);
+
+      /* Skip edge if not found(unlikely) or not on valid island */
+      if (itmp1 == -1 || itmp2 == -1) {
+        continue;
+      }
+
+      int offset1 = uniqueUv[itmp1];
+      int offset2 = uniqueUv[itmp2];
+
+      /* Using an order policy, sort UVs according to address space.
+       * This avoids having two different UvEdges with the same UVs on different positions. */
+      if (offset1 < offset2) {
+        edges[counter].uv1 = offset1;
+        edges[counter].uv2 = offset2;
+      }
+      else {
+        edges[counter].uv1 = offset2;
+        edges[counter].uv2 = offset1;
+      }
+      UvEdge *prev_edge = static_cast<UvEdge *>(BLI_ghash_lookup(edgeHash, &edges[counter]));
+      if (prev_edge) {
+        prev_edge->is_interior = true;
+        edges[counter].is_interior = true;
+      }
+      else {
+        BLI_ghash_insert(edgeHash, &edges[counter], &edges[counter]);
+      }
+      counter++;
+    }
+  }
+
+  MEM_SAFE_DELETE(uniqueUv);
+
+  /* Allocate connectivity data, we allocate edges once */
+  data->uvedges = MEM_new_array_zeroed<UvEdge>(BLI_ghash_len(edgeHash), __func__);
+  if (!data->uvedges) {
+    BLI_ghash_free(edgeHash, nullptr, nullptr);
+    MEM_SAFE_DELETE(edges);
+    uv_sculpt_stroke_exit(C, op);
+    return nullptr;
+  }
+
+  /* fill the edges with data */
+  {
+    int i = 0;
+    GHASH_ITER (gh_iter, edgeHash) {
+      data->uvedges[i++] = *(static_cast<UvEdge *>(BLI_ghashIterator_getKey(&gh_iter)));
+    }
+    data->totalUvEdges = BLI_ghash_len(edgeHash);
+  }
+
+  /* cleanup temporary stuff */
+  BLI_ghash_free(edgeHash, nullptr, nullptr);
+  MEM_SAFE_DELETE(edges);
+
+  /* transfer boundary edge property to UVs */
+  for (int i = 0; i < data->totalUvEdges; i++) {
+    if (!data->uvedges[i].is_interior) {
+      data->uv[data->uvedges[i].uv1].is_boundary = true;
+      data->uv[data->uvedges[i].uv2].is_boundary = true;
+      if (ts->uv_sculpt_settings & UV_SCULPT_LOCK_BORDERS) {
+        data->uv[data->uvedges[i].uv1].is_locked = true;
+        data->uv[data->uvedges[i].uv2].is_locked = true;
+      }
+      set_element_flag(data->uv[data->uvedges[i].uv1].element, MARK_BOUNDARY);
+      set_element_flag(data->uv[data->uvedges[i].uv2].element, MARK_BOUNDARY);
+    }
+  }
+
+  SpaceImage *sima = CTX_wm_space_image(C);
+  data->constrain_to_bounds = (sima->flag & SI_CLIP_UV);
+  BKE_image_find_nearest_tile_with_offset(sima->image, co, data->uv_base_offset);
+
+  /* Allocate initial selection for grab tool */
+  if (data->tool == UV_SCULPT_BRUSH_TYPE_GRAB) {
+    float alpha = data->uvsculpt->strength;
+    float radius = data->uvsculpt->size / 2.0f;
+    int width, height;
+    ED_space_image_get_size(sima, &width, &height);
+    float zoomx, zoomy;
+    ED_space_image_get_zoom(sima, region, &zoomx, &zoomy);
+
+    float aspectRatio = width / float(height);
+    radius /= (width * zoomx);
+    const float radius_sq = radius * radius;
+
+    /* Allocate selection stack */
+    data->initial_stroke = MEM_new_uninitialized<UVInitialStroke>(__func__);
+    if (!data->initial_stroke) {
+      uv_sculpt_stroke_exit(C, op);
+    }
+    data->initial_stroke->initialSelection = MEM_new_array_uninitialized<UVInitialStrokeElement>(
+        data->totalUniqueUvs, __func__);
+    if (!data->initial_stroke->initialSelection) {
+      uv_sculpt_stroke_exit(C, op);
+    }
+
+    copy_v2_v2(data->initial_stroke->init_coord, co);
+
+    counter = 0;
+    for (int i = 0; i < data->totalUniqueUvs; i++) {
+      if (data->uv[i].is_locked) {
+        continue;
+      }
+
+      float diff[2];
+      sub_v2_v2v2(diff, data->uv[i].uv, co);
+      diff[1] /= aspectRatio;
+      float dist = dot_v2v2(diff, diff);
+      if (dist <= radius_sq) {
+        float strength;
+        strength = alpha * calc_strength(data, sqrtf(dist), radius);
+
+        data->initial_stroke->initialSelection[counter].uv = i;
+        data->initial_stroke->initialSelection[counter].strength = strength;
+        copy_v2_v2(data->initial_stroke->initialSelection[counter].initial_uv, data->uv[i].uv);
         counter++;
       }
     }
 
-    MEM_SAFE_FREE(uniqueUv);
-
-    /* Allocate connectivity data, we allocate edges once */
-    data->uvedges = MEM_cnew_array<UvEdge>(BLI_ghash_len(edgeHash), __func__);
-    if (!data->uvedges) {
-      BLI_ghash_free(edgeHash, nullptr, nullptr);
-      MEM_SAFE_FREE(edges);
-      uv_sculpt_stroke_exit(C, op);
-      return nullptr;
-    }
-
-    /* fill the edges with data */
-    {
-      int i = 0;
-      GHASH_ITER (gh_iter, edgeHash) {
-        data->uvedges[i++] = *((UvEdge *)BLI_ghashIterator_getKey(&gh_iter));
-      }
-      data->totalUvEdges = BLI_ghash_len(edgeHash);
-    }
-
-    /* cleanup temporary stuff */
-    BLI_ghash_free(edgeHash, nullptr, nullptr);
-    MEM_SAFE_FREE(edges);
-
-    /* transfer boundary edge property to UVs */
-    for (int i = 0; i < data->totalUvEdges; i++) {
-      if (!data->uvedges[i].is_interior) {
-        data->uv[data->uvedges[i].uv1].is_boundary = true;
-        data->uv[data->uvedges[i].uv2].is_boundary = true;
-        if (ts->uv_sculpt_settings & UV_SCULPT_LOCK_BORDERS) {
-          data->uv[data->uvedges[i].uv1].is_locked = true;
-          data->uv[data->uvedges[i].uv2].is_locked = true;
-        }
-        set_element_flag(data->uv[data->uvedges[i].uv1].element, MARK_BOUNDARY);
-        set_element_flag(data->uv[data->uvedges[i].uv2].element, MARK_BOUNDARY);
-      }
-    }
-
-    SpaceImage *sima = CTX_wm_space_image(C);
-    data->constrain_to_bounds = (sima->flag & SI_CLIP_UV);
-    BKE_image_find_nearest_tile_with_offset(sima->image, co, data->uv_base_offset);
-
-    /* Allocate initial selection for grab tool */
-    if (data->tool == UV_SCULPT_TOOL_GRAB) {
-      float radius, radius_root;
-      UvSculptData *sculptdata = (UvSculptData *)op->customdata;
-      int width, height;
-      float aspectRatio;
-      float alpha, zoomx, zoomy;
-      Brush *brush = BKE_paint_brush(sculptdata->uvsculpt);
-
-      alpha = BKE_brush_alpha_get(scene, brush);
-
-      radius = BKE_brush_size_get(scene, brush);
-      ED_space_image_get_size(sima, &width, &height);
-      ED_space_image_get_zoom(sima, region, &zoomx, &zoomy);
-
-      aspectRatio = width / float(height);
-      radius /= (width * zoomx);
-      radius = radius * radius;
-      radius_root = sqrtf(radius);
-
-      /* Allocate selection stack */
-      data->initial_stroke = static_cast<UVInitialStroke *>(
-          MEM_mallocN(sizeof(*data->initial_stroke), __func__));
-      if (!data->initial_stroke) {
-        uv_sculpt_stroke_exit(C, op);
-      }
-      data->initial_stroke->initialSelection = static_cast<UVInitialStrokeElement *>(MEM_mallocN(
-          sizeof(*data->initial_stroke->initialSelection) * data->totalUniqueUvs, __func__));
-      if (!data->initial_stroke->initialSelection) {
-        uv_sculpt_stroke_exit(C, op);
-      }
-
-      copy_v2_v2(data->initial_stroke->init_coord, co);
-
-      counter = 0;
-      for (int i = 0; i < data->totalUniqueUvs; i++) {
-        if (data->uv[i].is_locked) {
-          continue;
-        }
-
-        float diff[2];
-        sub_v2_v2v2(diff, data->uv[i].uv, co);
-        diff[1] /= aspectRatio;
-        float dist = dot_v2v2(diff, diff);
-        if (dist <= radius) {
-          float strength;
-          strength = alpha * BKE_brush_curve_strength_clamped(brush, sqrtf(dist), radius_root);
-
-          data->initial_stroke->initialSelection[counter].uv = i;
-          data->initial_stroke->initialSelection[counter].strength = strength;
-          copy_v2_v2(data->initial_stroke->initialSelection[counter].initial_uv, data->uv[i].uv);
-          counter++;
-        }
-      }
-
-      data->initial_stroke->totalInitialSelected = counter;
-      if (sima->flag & SI_LIVE_UNWRAP) {
-        ED_uvedit_live_unwrap_begin(scene, obedit);
-      }
+    data->initial_stroke->totalInitialSelected = counter;
+    if (sima->flag & SI_LIVE_UNWRAP) {
+      wmWindow *win_modal = CTX_wm_window(C);
+      ED_uvedit_live_unwrap_begin(scene, obedit, win_modal);
     }
   }
 
   return static_cast<UvSculptData *>(op->customdata);
 }
 
-static int uv_sculpt_stroke_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus uv_sculpt_stroke_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   UvSculptData *data;
   Object *obedit = CTX_data_edit_object(C);
@@ -928,9 +941,9 @@ static int uv_sculpt_stroke_invoke(bContext *C, wmOperator *op, const wmEvent *e
   return OPERATOR_RUNNING_MODAL;
 }
 
-static int uv_sculpt_stroke_modal(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus uv_sculpt_stroke_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  UvSculptData *data = (UvSculptData *)op->customdata;
+  UvSculptData *data = static_cast<UvSculptData *>(op->customdata);
   Object *obedit = CTX_data_edit_object(C);
 
   switch (event->type) {
@@ -955,61 +968,84 @@ static int uv_sculpt_stroke_modal(bContext *C, wmOperator *op, const wmEvent *ev
 
   ED_region_tag_redraw(CTX_wm_region(C));
   WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-  DEG_id_tag_update(static_cast<ID *>(obedit->data), 0);
+  DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
   return OPERATOR_RUNNING_MODAL;
 }
 
-static bool uv_sculpt_stroke_poll(bContext *C)
+static void register_common_props(wmOperatorType *ot)
 {
-  if (ED_operator_uvedit_space_image(C)) {
-    /* While these values could be initialized on demand,
-     * the only case this would be useful is running from the operator search popup.
-     * This is such a corner case that it's simpler to check a brush has already been created
-     * (something the tool system ensures). */
-    Scene *scene = CTX_data_scene(C);
-    ToolSettings *ts = scene->toolsettings;
-    Brush *brush = BKE_paint_brush(&ts->uvsculpt->paint);
-    if (brush != nullptr) {
-      return true;
-    }
-  }
-  return false;
-}
-
-void SCULPT_OT_uv_sculpt_stroke(wmOperatorType *ot)
-{
-  static const EnumPropertyItem stroke_mode_items[] = {
-      {BRUSH_STROKE_NORMAL, "NORMAL", 0, "Regular", "Apply brush normally"},
-      {BRUSH_STROKE_INVERT,
-       "INVERT",
-       0,
-       "Invert",
-       "Invert action of brush for duration of stroke"},
-      {BRUSH_STROKE_SMOOTH,
-       "RELAX",
-       0,
-       "Relax",
-       "Switch brush to relax mode for duration of stroke"},
-      {0},
-  };
-
-  /* identifiers */
-  ot->name = "Sculpt UVs";
-  ot->description = "Sculpt UVs using a brush";
-  ot->idname = "SCULPT_OT_uv_sculpt_stroke";
-
-  /* api callbacks */
-  ot->invoke = uv_sculpt_stroke_invoke;
-  ot->modal = uv_sculpt_stroke_modal;
-  ot->poll = uv_sculpt_stroke_poll;
-
-  /* flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
-
-  /* props */
   PropertyRNA *prop;
 
-  prop = RNA_def_enum(
-      ot->srna, "mode", stroke_mode_items, BRUSH_STROKE_NORMAL, "Mode", "Stroke Mode");
-  RNA_def_property_flag(prop, PropertyFlag(PROP_SKIP_SAVE));
+  prop = RNA_def_boolean(
+      ot->srna, "use_invert", false, "Invert", "Invert action for the duration of the stroke");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 }
+
+void SCULPT_OT_uv_sculpt_grab(wmOperatorType *ot)
+{
+  ot->name = "Grab UVs";
+  ot->description = "Grab UVs";
+  ot->idname = "SCULPT_OT_uv_sculpt_grab";
+
+  ot->invoke = uv_sculpt_stroke_invoke;
+  ot->modal = uv_sculpt_stroke_modal;
+  ot->poll = ED_operator_uvedit_space_image;
+
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  register_common_props(ot);
+}
+
+void SCULPT_OT_uv_sculpt_relax(wmOperatorType *ot)
+{
+  ot->name = "Relax UVs";
+  ot->description = "Relax UVs";
+  ot->idname = "SCULPT_OT_uv_sculpt_relax";
+
+  ot->invoke = uv_sculpt_stroke_invoke;
+  ot->modal = uv_sculpt_stroke_modal;
+  ot->poll = ED_operator_uvedit_space_image;
+
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  register_common_props(ot);
+
+  static const EnumPropertyItem relax_method_items[] = {
+      {UV_SCULPT_BRUSH_TYPE_RELAX_LAPLACIAN,
+       "LAPLACIAN",
+       0,
+       "Laplacian",
+       "Use Laplacian method for relaxation"},
+      {UV_SCULPT_BRUSH_TYPE_RELAX_HC, "HC", 0, "HC", "Use HC method for relaxation"},
+      {UV_SCULPT_BRUSH_TYPE_RELAX_COTAN,
+       "COTAN",
+       0,
+       "Geometry",
+       "Use Geometry (cotangent) relaxation, making UVs follow the underlying 3D geometry"},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+
+  RNA_def_enum(ot->srna,
+               "relax_method",
+               relax_method_items,
+               UV_SCULPT_BRUSH_TYPE_RELAX_LAPLACIAN,
+               "Relax Method",
+               "Algorithm used for UV relaxation");
+}
+
+void SCULPT_OT_uv_sculpt_pinch(wmOperatorType *ot)
+{
+  ot->name = "Pinch UVs";
+  ot->description = "Pinch UVs";
+  ot->idname = "SCULPT_OT_uv_sculpt_pinch";
+
+  ot->invoke = uv_sculpt_stroke_invoke;
+  ot->modal = uv_sculpt_stroke_modal;
+  ot->poll = ED_operator_uvedit_space_image;
+
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  register_common_props(ot);
+}
+
+}  // namespace blender

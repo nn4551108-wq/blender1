@@ -2,24 +2,36 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup gpu
+ */
+
 #include "BKE_global.hh"
 
 #include "DNA_userdef_types.h"
 
+#include "BLI_math_base_c.hh"
+
 #include "mtl_context.hh"
 #include "mtl_debug.hh"
 #include "mtl_memory.hh"
+#include "mtl_storage_buffer.hh"
 
-using namespace blender;
 using namespace blender::gpu;
 
+/* Allows a scratch buffer to temporarily grow beyond its maximum, which allows submission
+ * of one-time-use data packets which are too large. */
+#define MTL_SCRATCH_BUFFER_ALLOW_TEMPORARY_EXPANSION
+
 /* Memory size in bytes macros, used as pool flushing frequency thresholds. */
-#define MEMORY_SIZE_2GB 2147483648LL
-#define MEMORY_SIZE_1GB 1073741824LL
-#define MEMORY_SIZE_512MB 536870912LL
-#define MEMORY_SIZE_256MB 268435456LL
+constexpr static size_t MEMORY_SIZE_256MB = 256LL * (1024LL * 1024LL);
+constexpr static size_t MEMORY_SIZE_512MB = 512LL * (1024LL * 1024LL);
+constexpr static size_t MEMORY_SIZE_1GB = 1LL * (1024LL * 1024LL * 1024LL);
+constexpr static size_t MEMORY_SIZE_2GB = 2LL * (1024LL * 1024LL * 1024LL);
 
 namespace blender::gpu {
+
+static CLG_LogRef LOG = {"gpu.metal"};
 
 /* -------------------------------------------------------------------- */
 /** \name Memory Management - MTLBufferPool and MTLSafeFreeList implementations
@@ -152,7 +164,7 @@ gpu::MTLBuffer *MTLBufferPool::allocate_aligned(uint64_t size,
       if (found_size >= aligned_alloc_size &&
           found_size <= (aligned_alloc_size * mtl_buffer_size_threshold_factor_))
       {
-        MTL_LOG_INFO(
+        MTL_LOG_DEBUG(
             "[MemoryAllocator] Suitable Buffer of size %lld found, for requested size: %lld",
             found_size,
             aligned_alloc_size);
@@ -164,7 +176,7 @@ gpu::MTLBuffer *MTLBufferPool::allocate_aligned(uint64_t size,
         pool->erase(result);
       }
       else {
-        MTL_LOG_INFO(
+        MTL_LOG_DEBUG(
             "[MemoryAllocator] Buffer of size %lld found, but was incompatible with requested "
             "size: %lld",
             found_size,
@@ -234,13 +246,22 @@ bool MTLBufferPool::free_buffer(gpu::MTLBuffer *buffer)
   BLI_assert(buffer_in_use);
   if (buffer_in_use) {
 
-    /* Fetch active safe pool from atomic ptr. */
+    /* Reference the active safe pool while the buffer is inserted, otherwise other threads can
+     * begin new lists and release it in the meantime. Locked so that it can't be replaced and
+     * released before it is referenced. This doesn't flag the list as referenced by a workload,
+     * see #MTLSafeFreeList::should_flush. */
+    safelist_lock_.lock();
     MTLSafeFreeList *current_pool = this->get_current_safe_list();
+    BLI_assert(current_pool);
+    current_pool->reference_count_++;
+    safelist_lock_.unlock();
 
     /* Place buffer in safe_free_pool before returning to MemoryManager buffer pools. */
-    BLI_assert(current_pool);
     current_pool->insert_buffer(buffer);
     buffer->flag_in_use(false);
+
+    /* Release after the buffer is flagged as unused, the list can be completed here. */
+    current_pool->decrement_reference();
 
     return true;
   }
@@ -360,21 +381,22 @@ void MTLBufferPool::update_memory_pools()
   }
 
 #if MTL_DEBUG_MEMORY_STATISTICS == 1
-  printf("--- Allocation Stats ---\n");
-  printf("  Num buffers processed in pool (this frame): %u\n", num_buffers_added);
+  CLOG_DEBUG(&LOG, "--- Allocation Stats ---");
+  CLOG_DEBUG(&LOG, "  Num buffers processed in pool (this frame): %u", num_buffers_added);
 
   uint framealloc = (uint)per_frame_allocation_count_;
-  printf("  Allocations in frame: %u\n", framealloc);
-  printf("  Total Buffers allocated: %u\n", allocations_list_size_);
-  printf("  Total Memory allocated: %u MB\n", (uint)total_allocation_bytes_ / (1024 * 1024));
+  CLOG_DEBUG(&LOG, "  Allocations in frame: %u", framealloc);
+  CLOG_DEBUG(&LOG, "  Total Buffers allocated: %u", allocations_list_size_);
+  CLOG_DEBUG(
+      &LOG, "  Total Memory allocated: %u MB", (uint)total_allocation_bytes_ / (1024 * 1024));
 
   uint allocs = (uint)(allocations_in_pool_) / 1024 / 2024;
-  printf("  Free memory in pools: %u MB\n", allocs);
+  CLOG_DEBUG(&LOG, "  Free memory in pools: %u MB", allocs);
 
   uint buffs = (uint)buffers_in_pool_;
-  printf("  Buffers in pools: %u\n", buffs);
+  CLOG_DEBUG(&LOG, "  Buffers in pools: %u", buffs);
 
-  printf("  Pools %u:\n", (uint)buffer_pools_.size());
+  CLOG_DEBUG(&LOG, "  Pools %u:", (uint)buffer_pools_.size());
   auto key_iterator = buffer_pools_.keys().begin();
   auto value_iterator = buffer_pools_.values().begin();
   while (key_iterator != buffer_pools_.keys().end()) {
@@ -385,11 +407,12 @@ void MTLBufferPool::update_memory_pools()
       iters++;
     }
 
-    printf("    Buffers in pool (%u)(%llu): %u (%u MB)\n",
-           (uint)*key_iterator,
-           iters,
-           (uint)((*value_iterator)->size()),
-           (uint)mem_in_pool / 1024 / 1024);
+    CLOG_DEBUG(&LOG,
+               "    Buffers in pool (%u)(%llu): %u (%u MB)",
+               (uint)*key_iterator,
+               iters,
+               (uint)((*value_iterator)->size()),
+               (uint)mem_in_pool / 1024 / 1024);
     ++key_iterator;
     ++value_iterator;
   }
@@ -428,17 +451,43 @@ MTLSafeFreeList *MTLBufferPool::get_current_safe_list()
   return current_free_list_;
 }
 
-void MTLBufferPool::begin_new_safe_list()
+MTLSafeFreeList *MTLBufferPool::acquire_current_safe_list()
+{
+  /* Locked so that the list can't be replaced and released before it is referenced. */
+  std::scoped_lock lock(safelist_lock_);
+  MTLSafeFreeList *list = get_current_safe_list();
+  list->increment_reference();
+  return list;
+}
+
+bool MTLBufferPool::has_completed_safe_lists()
+{
+  std::scoped_lock lock(safelist_lock_);
+  return !completed_safelist_queue_.is_empty();
+}
+
+void MTLBufferPool::begin_new_safe_list(const bool only_if_should_flush)
 {
   safelist_lock_.lock();
   MTLSafeFreeList *previous_list = prev_free_buffer_list_;
   MTLSafeFreeList *active_list = get_current_safe_list();
-  current_free_list_ = new MTLSafeFreeList();
+  /* Check while locked, multiple threads may begin a new list at the same time. */
+  if (only_if_should_flush && !active_list->should_flush()) {
+    safelist_lock_.unlock();
+    return;
+  }
+  MTLSafeFreeList *new_list = new MTLSafeFreeList();
+  if (active_list) {
+    /* Released by the active list once it is released, see #MTLSafeFreeList::next_list_. */
+    new_list->reference_count_++;
+    active_list->next_list_ = new_list;
+  }
+  current_free_list_ = new_list;
   prev_free_buffer_list_ = active_list;
   safelist_lock_.unlock();
 
   /* Release final reference for previous list.
-   * Note: Outside of lock as this function itself locks. */
+   * NOTE: Outside of lock as this function itself locks. */
   if (previous_list) {
     previous_list->decrement_reference();
   }
@@ -564,11 +613,13 @@ MTLSafeFreeList::MTLSafeFreeList()
   in_free_queue_ = false;
   current_list_index_ = 0;
   next_ = nullptr;
+  referenced_by_workload_ = false;
 }
 
 void MTLSafeFreeList::insert_buffer(gpu::MTLBuffer *buffer)
 {
   BLI_assert(in_free_queue_ == false);
+  freed_size_ += buffer->get_size();
 
   /* Lockless list insert. */
   uint insert_index = current_list_index_++;
@@ -615,25 +666,32 @@ void MTLSafeFreeList::increment_reference()
  * completion callback thread. */
 void MTLSafeFreeList::decrement_reference()
 {
-  lock_.lock();
-  BLI_assert(in_free_queue_ == false);
-  int ref_count = --reference_count_;
+  /* Releasing a list releases the reference it holds on the next list. */
+  MTLSafeFreeList *list = this;
+  while (list) {
+    list->lock_.lock();
+    BLI_assert(list->in_free_queue_ == false);
+    int ref_count = --list->reference_count_;
 
-  if (ref_count == 0) {
-    MTLContext::get_global_memory_manager()->push_completed_safe_list(this);
+    MTLSafeFreeList *next_list = nullptr;
+    if (ref_count == 0) {
+      next_list = list->next_list_;
+      MTLContext::get_global_memory_manager()->push_completed_safe_list(list);
+    }
+    list->lock_.unlock();
+    list = next_list;
   }
-  lock_.unlock();
 }
 
 bool MTLSafeFreeList::should_flush()
 {
   /* We should only consider refreshing a list if it has been referenced by active workloads, and
-   * contains a sufficient buffer count to avoid overheads associated with flushing the list. If
-   * the reference count is only equal to 1, buffers may have been added, but no command
-   * submissions will have been issued, hence buffers could be returned to the pool prematurely if
-   * associated workload submission occurs later. */
-  return ((reference_count_ > 1 || referenced_by_workload_) &&
-          current_list_index_ > MIN_BUFFER_FLUSH_COUNT);
+   * contains a sufficient buffer count or size to avoid overheads associated with flushing the
+   * list. If the list hasn't been referenced by a command buffer, buffers may have been added, but
+   * no command submissions will have been issued, hence buffers could be returned to the pool
+   * prematurely if associated workload submission occurs later. */
+  return (referenced_by_workload_ &&
+          (current_list_index_ > MIN_BUFFER_FLUSH_COUNT || freed_size_ >= MIN_FLUSH_SIZE));
 }
 
 /** \} */
@@ -642,7 +700,6 @@ bool MTLSafeFreeList::should_flush()
 /** \name MTLBuffer wrapper class implementation.
  * \{ */
 
-/* Construct a gpu::MTLBuffer wrapper around a newly created metal::MTLBuffer. */
 MTLBuffer::MTLBuffer(id<MTLDevice> mtl_device,
                      uint64_t size,
                      MTLResourceOptions options,
@@ -897,10 +954,10 @@ void MTLScratchBufferManager::ensure_increment_scratch_buffer()
     active_scratch_buf = scratch_buffers_[current_scratch_buffer_];
     active_scratch_buf->reset();
     BLI_assert(&active_scratch_buf->own_context_ == &context_);
-    MTL_LOG_INFO("Scratch buffer %d reset - (ctx %p)(Frame index: %d)",
-                 current_scratch_buffer_,
-                 &context_,
-                 context_.get_current_frame_index());
+    MTL_LOG_DEBUG("Scratch buffer %d reset - (ctx %p)(Frame index: %d)",
+                  current_scratch_buffer_,
+                  &context_,
+                  context_.get_current_frame_index());
   }
 }
 
@@ -912,15 +969,29 @@ void MTLScratchBufferManager::flush_active_scratch_buffer()
   active_scratch_buf->flush();
 }
 
+void MTLScratchBufferManager::bind_as_ssbo(int slot)
+{
+  /* Fetch active scratch buffer and verify context. */
+  MTLCircularBuffer *active_scratch_buf = scratch_buffers_[current_scratch_buffer_];
+  BLI_assert(&active_scratch_buf->own_context_ == &context_);
+  active_scratch_buf->ssbo_source_->bind(slot);
+}
+
+void MTLScratchBufferManager::unbind_as_ssbo()
+{
+  /* Fetch active scratch buffer and verify context. */
+  MTLCircularBuffer *active_scratch_buf = scratch_buffers_[current_scratch_buffer_];
+  BLI_assert(&active_scratch_buf->own_context_ == &context_);
+  active_scratch_buf->ssbo_source_->unbind();
+}
+
 /* MTLCircularBuffer implementation. */
 MTLCircularBuffer::MTLCircularBuffer(MTLContext &ctx, uint64_t initial_size, bool allow_grow)
     : own_context_(ctx)
 {
   BLI_assert(this);
-  MTLResourceOptions options = ([own_context_.device hasUnifiedMemory]) ?
-                                   MTLResourceStorageModeShared :
-                                   MTLResourceStorageModeManaged;
-  cbuffer_ = new gpu::MTLBuffer(own_context_.device, initial_size, options, 256);
+  ssbo_source_ = new gpu::MTLStorageBuf(initial_size);
+  cbuffer_ = ssbo_source_->metal_buffer_;
   current_offset_ = 0;
   can_resize_ = allow_grow;
   cbuffer_->flag_in_use(true);
@@ -936,7 +1007,7 @@ MTLCircularBuffer::MTLCircularBuffer(MTLContext &ctx, uint64_t initial_size, boo
 
 MTLCircularBuffer::~MTLCircularBuffer()
 {
-  delete cbuffer_;
+  delete ssbo_source_;
 }
 
 MTLTemporaryBuffer MTLCircularBuffer::allocate_range(uint64_t alloc_size)
@@ -970,11 +1041,11 @@ MTLTemporaryBuffer MTLCircularBuffer::allocate_range_aligned(uint64_t alloc_size
       /* Resize to the maximum of basic resize heuristic OR the size of the current offset +
        * requested allocation -- we want the buffer to grow to a large enough size such that it
        * does not need to resize mid-frame. */
-      new_size = max_ulul(
-          min_ulul(MTLScratchBufferManager::mtl_scratch_buffer_max_size_, new_size * 1.2),
-          aligned_current_offset + aligned_alloc_size);
+      new_size = max_ulul(min_ulul(MTLScratchBufferManager::mtl_scratch_buffer_max_size_,
+                                   ceil_to_multiple_ul(new_size * 1.2f, 256)),
+                          aligned_current_offset + aligned_alloc_size);
 
-#if MTL_SCRATCH_BUFFER_ALLOW_TEMPORARY_EXPANSION == 1
+#ifdef MTL_SCRATCH_BUFFER_ALLOW_TEMPORARY_EXPANSION
       /* IF a requested allocation EXCEEDS the maximum supported size, temporarily allocate up to
        * this, but shrink down ASAP. */
       if (new_size > MTLScratchBufferManager::mtl_scratch_buffer_max_size_) {
@@ -984,11 +1055,12 @@ MTLTemporaryBuffer MTLCircularBuffer::allocate_range_aligned(uint64_t alloc_size
          * maximum */
         if (aligned_alloc_size > MTLScratchBufferManager::mtl_scratch_buffer_max_size_) {
           new_size = aligned_alloc_size;
-          MTL_LOG_INFO("Temporarily growing Scratch buffer to %d MB", (int)new_size / 1024 / 1024);
+          MTL_LOG_DEBUG("Temporarily growing Scratch buffer to %d MB",
+                        (int)new_size / 1024 / 1024);
         }
         else {
           new_size = MTLScratchBufferManager::mtl_scratch_buffer_max_size_;
-          MTL_LOG_INFO("Shrinking Scratch buffer back to %d MB", (int)new_size / 1024 / 1024);
+          MTL_LOG_DEBUG("Shrinking Scratch buffer back to %d MB", (int)new_size / 1024 / 1024);
         }
       }
       BLI_assert(aligned_alloc_size <= new_size);
@@ -1029,10 +1101,9 @@ MTLTemporaryBuffer MTLCircularBuffer::allocate_range_aligned(uint64_t alloc_size
 
     /* Discard old buffer and create a new one - Relying on Metal reference counting to track
      * in-use buffers */
-    MTLResourceOptions prev_options = cbuffer_->get_resource_options();
-    uint prev_alignment = cbuffer_->get_alignment();
-    delete cbuffer_;
-    cbuffer_ = new gpu::MTLBuffer(own_context_.device, new_size, prev_options, prev_alignment);
+    delete ssbo_source_;
+    ssbo_source_ = new gpu::MTLStorageBuf(new_size);
+    cbuffer_ = ssbo_source_->metal_buffer_;
     cbuffer_->flag_in_use(true);
     current_offset_ = 0;
     last_flush_base_offset_ = 0;
@@ -1041,7 +1112,7 @@ MTLTemporaryBuffer MTLCircularBuffer::allocate_range_aligned(uint64_t alloc_size
     if (G.debug & G_DEBUG_GPU) {
       cbuffer_->set_label(@"Circular Scratch Buffer");
     }
-    MTL_LOG_INFO("Resized Metal circular buffer to %llu bytes", new_size);
+    MTL_LOG_DEBUG("Resized Metal circular buffer to %llu bytes", new_size);
 
     /* Reset allocation Status. */
     aligned_current_offset = 0;

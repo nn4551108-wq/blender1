@@ -12,15 +12,11 @@
 
 #include "node_geometry_util.hh"
 
+#include "GEO_foreach_geometry.hh"
 #include "GEO_points_to_volume.hh"
 
 #include "BKE_lib_id.hh"
 #include "BKE_volume.hh"
-
-#include "NOD_rna_define.hh"
-
-#include "UI_interface.hh"
-#include "UI_resources.hh"
 
 namespace blender::nodes::node_geo_points_to_volume_cc {
 
@@ -35,6 +31,9 @@ static void gather_point_data_from_component(Field<float> radius_field,
     return;
   }
   const VArray<float3> positions = *component.attributes()->lookup<float3>("position");
+  if (!positions) {
+    return;
+  }
 
   const bke::GeometryFieldContext field_context{component, AttrDomain::Point};
   const int domain_num = component.attribute_domain_size(AttrDomain::Point);
@@ -74,12 +73,11 @@ static float compute_voxel_size_from_amount(const float voxel_amount,
  * The grid class should be either openvdb::GRID_FOG_VOLUME or openvdb::GRID_LEVEL_SET.
  */
 static void initialize_volume_component_from_points(GeoNodeExecParams &params,
-                                                    const NodeGeometryPointsToVolume &storage,
                                                     GeometrySet &r_geometry_set)
 {
   Vector<float3> positions;
   Vector<float> radii;
-  Field<float> radius_field = params.get_input<Field<float>>("Radius");
+  Field<float> radius_field = params.get_input<Field<float>>("Radius"_ustr);
 
   for (const GeometryComponent::Type type : {GeometryComponent::Type::Mesh,
                                              GeometryComponent::Type::PointCloud,
@@ -95,12 +93,15 @@ static void initialize_volume_component_from_points(GeoNodeExecParams &params,
     return;
   }
 
+  const auto resolution_mode = params.get_input<GeometryNodePointsToVolumeResolutionMode>(
+      "Resolution Mode"_ustr);
+
   float voxel_size = 0.0f;
-  if (storage.resolution_mode == GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_SIZE) {
-    voxel_size = params.get_input<float>("Voxel Size");
+  if (resolution_mode == GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_SIZE) {
+    voxel_size = params.get_input<float>("Voxel Size"_ustr);
   }
-  else if (storage.resolution_mode == GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_AMOUNT) {
-    const float voxel_amount = params.get_input<float>("Voxel Amount");
+  else if (resolution_mode == GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_AMOUNT) {
+    const float voxel_amount = params.get_input<float>("Voxel Amount"_ustr);
     const float max_radius = *std::max_element(radii.begin(), radii.end());
     voxel_size = compute_voxel_size_from_amount(voxel_amount, positions, max_radius);
   }
@@ -108,18 +109,17 @@ static void initialize_volume_component_from_points(GeoNodeExecParams &params,
     BLI_assert_msg(0, "Unknown volume resolution mode");
   }
 
-  const double determinant = std::pow(double(voxel_size), 3.0);
-  if (!BKE_volume_grid_determinant_valid(determinant)) {
+  if (!BKE_volume_voxel_size_valid(float3(voxel_size))) {
     return;
   }
 
-  Volume *volume = reinterpret_cast<Volume *>(BKE_id_new_nomain(ID_VO, nullptr));
+  Volume *volume = BKE_id_new_nomain<Volume>(nullptr);
 
-  const float density = params.get_input<float>("Density");
-  blender::geometry::fog_volume_grid_add_from_points(
+  const float density = params.get_input<float>("Density"_ustr);
+  geometry::fog_volume_grid_add_from_points(
       volume, "density", positions, radii, voxel_size, density);
 
-  r_geometry_set.keep_only_during_modify({GeometryComponent::Type::Volume});
+  r_geometry_set.keep_only({GeometryComponent::Type::Volume, GeometryComponent::Type::Edit});
   r_geometry_set.replace_volume(volume);
 }
 
@@ -127,117 +127,86 @@ static void initialize_volume_component_from_points(GeoNodeExecParams &params,
 
 NODE_STORAGE_FUNCS(NodeGeometryPointsToVolume)
 
+static EnumPropertyItem resolution_mode_items[] = {
+    {GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_AMOUNT,
+     "VOXEL_AMOUNT",
+     0,
+     CTX_N_(BLT_I18NCONTEXT_COUNTABLE, "Amount"),
+     N_("Specify the approximate number of voxels along the diagonal")},
+    {GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_SIZE,
+     "VOXEL_SIZE",
+     0,
+
+     CTX_N_(BLT_I18NCONTEXT_COUNTABLE, "Size"),
+     N_("Specify the voxel side length")},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Geometry>("Points");
-  b.add_input<decl::Float>("Density").default_value(1.0f).min(0.0f);
-  b.add_input<decl::Float>("Voxel Size")
+  b.add_input<decl::Geometry>("Points"_ustr)
+      .is_default_link_socket()
+      .description("Points which are converted to a volume");
+  b.add_input<decl::Float>("Density"_ustr).default_value(1.0f).min(0.0f);
+  b.add_input<decl::Menu>("Resolution Mode"_ustr)
+      .static_items(resolution_mode_items)
+      .optional_label()
+      .description("How the voxel size is specified")
+      .translation_context(BLT_I18NCONTEXT_COUNTABLE);
+  b.add_input<decl::Float>("Voxel Size"_ustr)
       .default_value(0.3f)
       .min(0.01f)
       .subtype(PROP_DISTANCE)
-      .make_available([](bNode &node) {
-        node_storage(node).resolution_mode = GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_SIZE;
-      });
-  b.add_input<decl::Float>("Voxel Amount")
+      .usage_by_single_menu(GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_SIZE);
+  b.add_input<decl::Float>("Voxel Amount"_ustr)
       .default_value(64.0f)
       .min(0.0f)
-      .make_available([](bNode &node) {
-        node_storage(node).resolution_mode = GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_AMOUNT;
-      });
-  b.add_input<decl::Float>("Radius")
+      .usage_by_single_menu(GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_AMOUNT);
+  b.add_input<decl::Float>("Radius"_ustr)
       .default_value(0.5f)
       .min(0.0f)
       .subtype(PROP_DISTANCE)
-      .field_on_all();
-  b.add_output<decl::Geometry>("Volume").translation_context(BLT_I18NCONTEXT_ID_ID);
-}
-
-static void node_layout(uiLayout *layout, bContext * /*C*/, PointerRNA *ptr)
-{
-  uiLayoutSetPropSep(layout, true);
-  uiLayoutSetPropDecorate(layout, false);
-  uiItemR(layout, ptr, "resolution_mode", UI_ITEM_NONE, IFACE_("Resolution"), ICON_NONE);
+      .evaluated_geometry_field();
+  b.add_output<decl::Geometry>("Volume"_ustr).translation_context(BLT_I18NCONTEXT_ID_ID);
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryPointsToVolume *data = MEM_cnew<NodeGeometryPointsToVolume>(__func__);
-  data->resolution_mode = GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_AMOUNT;
-  node->storage = data;
-}
-
-static void node_update(bNodeTree *ntree, bNode *node)
-{
-  const NodeGeometryPointsToVolume &storage = node_storage(*node);
-  bNodeSocket *voxel_size_socket = nodeFindSocket(node, SOCK_IN, "Voxel Size");
-  bNodeSocket *voxel_amount_socket = nodeFindSocket(node, SOCK_IN, "Voxel Amount");
-  bke::nodeSetSocketAvailability(ntree,
-                                 voxel_amount_socket,
-                                 storage.resolution_mode ==
-                                     GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_AMOUNT);
-  bke::nodeSetSocketAvailability(ntree,
-                                 voxel_size_socket,
-                                 storage.resolution_mode ==
-                                     GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_SIZE);
+  /* Still used for forward compatibility. */
+  node->storage = MEM_new<NodeGeometryPointsToVolume>(__func__);
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
 #ifdef WITH_OPENVDB
-  GeometrySet geometry_set = params.extract_input<GeometrySet>("Points");
-  const NodeGeometryPointsToVolume &storage = node_storage(params.node());
-  geometry_set.modify_geometry_sets([&](GeometrySet &geometry_set) {
-    initialize_volume_component_from_points(params, storage, geometry_set);
+  GeometrySet geometry_set = params.extract_input<GeometrySet>("Points"_ustr);
+  geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
+    initialize_volume_component_from_points(params, geometry_set);
   });
-  params.set_output("Volume", std::move(geometry_set));
+  params.set_output("Volume"_ustr, std::move(geometry_set));
 #else
   node_geo_exec_with_missing_openvdb(params);
 #endif
 }
 
-static void node_rna(StructRNA *srna)
-{
-  static EnumPropertyItem resolution_mode_items[] = {
-      {GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_AMOUNT,
-       "VOXEL_AMOUNT",
-       0,
-       "Amount",
-       "Specify the approximate number of voxels along the diagonal"},
-      {GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_SIZE,
-       "VOXEL_SIZE",
-       0,
-       "Size",
-       "Specify the voxel side length"},
-      {0, nullptr, 0, nullptr, nullptr},
-  };
-
-  RNA_def_node_enum(srna,
-                    "resolution_mode",
-                    "Resolution Mode",
-                    "How the voxel size is specified",
-                    resolution_mode_items,
-                    NOD_storage_enum_accessors(resolution_mode),
-                    GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_AMOUNT);
-}
-
 static void node_register()
 {
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, GEO_NODE_POINTS_TO_VOLUME, "Points to Volume", NODE_CLASS_GEOMETRY);
-  node_type_storage(&ntype,
-                    "NodeGeometryPointsToVolume",
-                    node_free_standard_storage,
-                    node_copy_standard_storage);
-  bke::node_type_size(&ntype, 170, 120, 700);
+  geo_node_type_base(&ntype, "GeometryNodePointsToVolume"_ustr, GEO_NODE_POINTS_TO_VOLUME);
+  ntype.ui_name = "Points to Volume";
+  ntype.ui_description = "Generate a fog volume sphere around every point";
+  ntype.enum_name_legacy = "POINTS_TO_VOLUME";
+  ntype.nclass = NODE_CLASS_GEOMETRY;
+  bke::node_type_storage(ntype,
+                         "NodeGeometryPointsToVolume",
+                         node_free_standard_storage<NodeGeometryPointsToVolume>,
+                         node_copy_standard_storage<NodeGeometryPointsToVolume>);
+  ntype.default_width = bke::NodeWidth::_180;
   ntype.initfunc = node_init;
-  ntype.updatefunc = node_update;
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
-  ntype.draw_buttons = node_layout;
-  nodeRegisterType(&ntype);
-
-  node_rna(ntype.rna_ext.srna);
+  bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)
 

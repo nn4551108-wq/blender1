@@ -4,6 +4,8 @@
 
 """
 Tests the evaluation of NLA strips based on their properties and placement on NLA tracks.
+
+blender -b --factory-startup --python tests/python/bl_animation_nla_strip.py
 """
 
 import bpy
@@ -23,24 +25,43 @@ class AbstractNlaStripTest(unittest.TestCase):
     action: bpy.types.Action = None
     """ Action with X Location keyed on frames 1 to 4 with the same value as the frame, with constant interpolation. """
 
-    @classmethod
-    def setUpClass(cls):
+    speaker_object: bpy.types.Object = None
+    """ Speaker object to test 'SOUND' NLA strips. """
+
+    speaker_nla_tracks: bpy.types.NlaTracks = None
+    """ NLA tracks of the Speaker object. """
+
+    def setUp(self):
         bpy.ops.wm.read_factory_settings(use_empty=True)
 
-        cls.test_object = bpy.data.objects.new(name="Object", object_data=bpy.data.meshes.new("Mesh"))
-        bpy.context.collection.objects.link(cls.test_object)
-        cls.test_object.animation_data_create()
+        self.test_object = bpy.data.objects.new(name="Object", object_data=bpy.data.meshes.new("Mesh"))
+        bpy.context.collection.objects.link(self.test_object)
+        self.test_object.animation_data_create()
 
-        cls.nla_tracks = cls.test_object.animation_data.nla_tracks
+        self.nla_tracks = self.test_object.animation_data.nla_tracks
 
-        cls.action = bpy.data.actions.new(name="ObjectAction")
-        x_location_fcurve = cls.action.fcurves.new(data_path="location", index=0, action_group="Object Transforms")
+        self.action = bpy.data.actions.new(name="ObjectAction")
+        slot = self.action.slots.new(self.test_object.id_type, self.test_object.name)
+        layer = self.action.layers.new("Layer")
+        strip = layer.strips.new(type="KEYFRAME")
+        channelbag = strip.channelbags.new(slot)
+
+        """ 'SOUND' NLA Strips related """
+        speaker_data = bpy.data.speakers.new(name="SpeakerData")
+        self.speaker_object = bpy.data.objects.new(name="SpeakerObject", object_data=speaker_data)
+        bpy.context.collection.objects.link(self.speaker_object)
+
+        self.speaker_object.animation_data_create()
+        self.speaker_nla_tracks = self.speaker_object.animation_data.nla_tracks
+
+        x_location_fcurve = channelbag.fcurves.new(data_path="location", index=0, group_name="Object Transforms")
         for frame in range(1, 5):
             x_location_fcurve.keyframe_points.insert(frame, value=frame).interpolation = "CONSTANT"
 
-    def tearDown(self):
-        while len(self.nla_tracks):
-            self.nla_tracks.remove(self.nla_tracks[0])
+    def add_strip_sound(self, nla_track: bpy.types.NlaTrack, start: int) -> bpy.types.NlaStrip:
+        """ Places a new 'SOUND' strip with the Speaker data. """
+        strip = nla_track.strips.new_sound("ObjectClip", start)
+        return strip
 
     def add_strip_no_extrapolation(self, nla_track: bpy.types.NlaTrack, start: int) -> bpy.types.NlaStrip:
         """ Places a new strip with the test action on the given track, setting extrapolation to nothing. """
@@ -114,6 +135,52 @@ class NlaStripBoundaryTest(AbstractNlaStripTest):
         self.assertFrameValue(3.9, 3.0)
         self.assertFrameValue(4.0, 1.0)
         self.assertFrameValue(4.1, 1.0)
+
+
+class NLAStripActionSlotSelectionTest(AbstractNlaStripTest):
+    def test_two_strips_for_same_action(self):
+        action = bpy.data.actions.new("StripAction")
+        action.slots.new('OBJECT', "Slot")
+        self.assertEqual(1, len(action.slots))
+
+        track = self.nla_tracks.new()
+
+        strip1 = track.strips.new("name", 1, action)
+        self.assertEqual(action.slots[0], strip1.action_slot)
+        self.assertEqual('OBJECT', action.slots[0].target_id_type, "Slot should have been rooted to object")
+
+        strip2 = track.strips.new("name", 10, action)
+        self.assertEqual(action.slots[0], strip2.action_slot)
+
+    def test_switch_action_via_assignment(self):
+        action1 = bpy.data.actions.new("StripAction 1")
+        action1.slots.new('OBJECT', "Slot")
+        self.assertEqual(1, len(action1.slots))
+
+        action2 = bpy.data.actions.new("StripAction 2")
+        action2.slots.new('OBJECT', "Slot")
+        self.assertEqual(1, len(action2.slots))
+
+        track = self.nla_tracks.new()
+
+        strip = track.strips.new("name", 1, action1)
+        self.assertEqual(action1.slots[0], strip.action_slot)
+        self.assertEqual('OBJECT', action1.slots[0].target_id_type,
+                         "Slot of Action 1 should have been rooted to object")
+
+        strip.action = action2
+        self.assertEqual(action2.slots[0], strip.action_slot)
+        self.assertEqual('OBJECT', action2.slots[0].target_id_type,
+                         "Slot of Action 2 should have been rooted to object")
+
+
+class NlaStripSoundTest(AbstractNlaStripTest):
+    """ Tests the ability to create functional 'SOUND' NLA strips. """
+
+    def test_sound_strip(self):
+        strip = self.add_strip_sound(self.speaker_nla_tracks.new(), 1)
+
+        self.assertEqual(strip.type, "SOUND")
 
 
 if __name__ == "__main__":

@@ -11,17 +11,18 @@
 #include "abc_customdata.h"
 #include "abc_util.h"
 
-#include "DNA_customdata_types.h"
 #include "DNA_material_types.h"
 #include "DNA_modifier_types.h"
 
 #include "DNA_object_types.h"
 
-#include "BLI_compiler_compat.h"
-#include "BLI_listbase.h"
+#include "BLI_compiler_compat.hh"
+#include "BLI_listbase.hh"
 #include "BLI_map.hh"
-#include "BLI_math_vector.h"
+#include "BLI_math_vector_c.hh"
+#include "BLI_offset_indices.hh"
 #include "BLI_ordered_edge.hh"
+#include "BLI_vector.hh"
 
 #include "BLT_translation.hh"
 
@@ -29,11 +30,21 @@
 #include "BKE_geometry_set.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_main.hh"
-#include "BKE_material.h"
+#include "BKE_material.hh"
 #include "BKE_mesh.hh"
+#include "BKE_modifier.hh"
 #include "BKE_object.hh"
+#include "BKE_subdiv.hh"
+
+#include "CLG_log.h"
+#include "IO_validate.hh"
+
+#include <algorithm>
+
+namespace blender {
 
 using Alembic::Abc::FloatArraySamplePtr;
+using Alembic::Abc::IInt32ArrayProperty;
 using Alembic::Abc::Int32ArraySamplePtr;
 using Alembic::Abc::P3fArraySamplePtr;
 using Alembic::Abc::PropertyHeader;
@@ -43,6 +54,7 @@ using Alembic::AbcGeom::IC3fGeomParam;
 using Alembic::AbcGeom::IC4fGeomParam;
 using Alembic::AbcGeom::IFaceSet;
 using Alembic::AbcGeom::IFaceSetSchema;
+using Alembic::AbcGeom::IInt32Property;
 using Alembic::AbcGeom::IN3fGeomParam;
 using Alembic::AbcGeom::IObject;
 using Alembic::AbcGeom::IPolyMesh;
@@ -57,9 +69,11 @@ using Alembic::AbcGeom::N3fArraySamplePtr;
 using Alembic::AbcGeom::UInt32ArraySamplePtr;
 using Alembic::AbcGeom::V2fArraySamplePtr;
 
-namespace blender::io::alembic {
+namespace io::alembic {
 
-/* NOTE: Alembic's face winding order is clockwise, to match with Renderman. */
+static CLG_LogRef LOG = {"io.alembic"};
+
+/* NOTE: Alembic's face winding order is clockwise, to match with RenderMan. */
 
 /* Some helpers for mesh generation */
 namespace utils {
@@ -67,27 +81,43 @@ namespace utils {
 static std::map<std::string, Material *> build_material_map(const Main *bmain)
 {
   std::map<std::string, Material *> mat_map;
-  LISTBASE_FOREACH (Material *, material, &bmain->materials) {
-    mat_map[material->id.name + 2] = material;
+  for (Material &material : bmain->materials) {
+    mat_map[material.id.name + 2] = &material;
   }
   return mat_map;
 }
 
-static void assign_materials(Main *bmain,
-                             Object *ob,
-                             const std::map<std::string, int> &mat_index_map)
+/* Copy of #IPolyMeshSchema::getFaceSetNames(), to avoid ASAN false positive
+ * when the std::vector is passed from ASAN enabled Blender code to the
+ * Alembic library built without ASAN. */
+static Vector<std::string> get_face_set_names(const IObject &object)
 {
-  std::map<std::string, int>::const_iterator it;
-  if (mat_index_map.size() > MAXMAT) {
+  Vector<std::string> names;
+  for (size_t i = 0; i < object.getNumChildren(); i++) {
+    const Alembic::AbcCoreAbstract::ObjectHeader &header = object.getChildHeader(i);
+    if (IFaceSet::matches(header)) {
+      names.append(header.getName());
+    }
+  }
+
+  std::sort(names.begin(), names.end());
+  return names;
+}
+
+static void assign_materials(Main *bmain, Object *ob, const IObject &object)
+{
+  const Vector<std::string> face_sets = get_face_set_names(object);
+  if (face_sets.is_empty() || face_sets.size() > MAXMAT) {
     return;
   }
 
   std::map<std::string, Material *> matname_to_material = build_material_map(bmain);
   std::map<std::string, Material *>::iterator mat_iter;
 
-  for (it = mat_index_map.begin(); it != mat_index_map.end(); ++it) {
-    const std::string mat_name = it->first;
-    const int mat_index = it->second;
+  int current_mat = 0;
+
+  for (const std::string &mat_name : face_sets) {
+    const int mat_index = ++current_mat;
 
     Material *assigned_mat;
     mat_iter = matname_to_material.find(mat_name);
@@ -107,10 +137,92 @@ static void assign_materials(Main *bmain,
   }
 }
 
+static void read_face_set_sample(Mesh *mesh,
+                                 const ISampleSelector &sample_sel,
+                                 const IObject &object,
+                                 const StringRefNull object_name,
+                                 const FunctionRef<IFaceSet(const std::string &)> get_face_set_fn)
+{
+  const size_t num_faces = mesh->faces_num;
+  if (num_faces == 0) {
+    return;
+  }
+
+  const Vector<std::string> face_sets = utils::get_face_set_names(object);
+  if (face_sets.is_empty() || face_sets.size() > MAXMAT) {
+    return;
+  }
+
+  /* Here we assume that the number of materials doesn't change, i.e. that
+   * the material slots that were created when the object was loaded from
+   * Alembic are still valid now. */
+  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  bke::SpanAttributeWriter<int> material_indices_attr = attributes.ensure_for_write_span<int>(
+      "material_index", bke::AttrDomain::Face);
+
+  MutableSpan<int> material_indices = material_indices_attr.span;
+  /* Avoid preserving old assignments. */
+  material_indices.fill(0);
+
+  int current_mat = 0;
+
+  for (const std::string &grp_name : face_sets) {
+    const int assigned_mat = ++current_mat;
+
+    const IFaceSet faceset = get_face_set_fn(grp_name);
+
+    if (!faceset.valid()) {
+      std::cerr << " Face set " << grp_name << " invalid for " << object_name << "\n";
+      continue;
+    }
+
+    const IFaceSetSchema face_schem = faceset.getSchema();
+    const IFaceSetSchema::Sample face_sample = face_schem.getValue(sample_sel);
+    const Int32ArraySamplePtr group_faces = face_sample.getFaces();
+    const size_t num_group_faces = group_faces->size();
+
+    for (size_t l = 0; l < num_group_faces; l++) {
+      size_t pos = (*group_faces)[l];
+
+      if (pos >= material_indices.size()) {
+        std::cerr << "Faceset overflow on " << faceset.getName() << '\n';
+        break;
+      }
+
+      material_indices[pos] = assigned_mat - 1;
+    }
+  }
+
+  material_indices_attr.finish();
+}
+
+template<typename SchemaType> bool has_animated_face_sets(SchemaType &schema)
+{
+  for (const std::string &face_set_name : utils::get_face_set_names(schema.getObject())) {
+    const IFaceSet face_set = schema.getFaceSet(face_set_name);
+    const IFaceSetSchema &face_set_schema = face_set.getSchema();
+    if (!face_set_schema.isConstant()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 } /* namespace utils */
 
+/**
+ * This utility structure holds mesh data arrays which are common between the IPolyMeshSchema and
+ * the ISubDSchema. As those schemas do not derive from one another, this structure is used to read
+ * mesh data generically.
+ */
 struct AbcMeshData {
+  StringRef iobject_full_name;
+  StringRef schema_name;
+
+  IInt32ArrayProperty face_indices_property;
   Int32ArraySamplePtr face_indices;
+
+  IInt32ArrayProperty face_counts_property;
   Int32ArraySamplePtr face_counts;
 
   /* Optional settings for reading interpolated vertices. If present, `ceil_positions` has to be
@@ -119,9 +231,11 @@ struct AbcMeshData {
   P3fArraySamplePtr positions;
   P3fArraySamplePtr ceil_positions;
 
-  AbcUvScope uv_scope;
-  V2fArraySamplePtr uvs;
-  UInt32ArraySamplePtr uvs_indices;
+  IV2fGeomParam uvs_param;
+  IN3fGeomParam normals_param;
+  V3fArraySamplePtr velocities;
+
+  ICompoundProperty arb_geom_params;
 };
 
 static void read_mverts_interp(float3 *vert_positions,
@@ -178,29 +292,50 @@ void read_mverts(Mesh &mesh, const P3fArraySamplePtr positions, const N3fArraySa
   }
 }
 
+/* Update references to mesh data. */
+static void config_reload_mesh(CDStreamConfig &config)
+{
+  config.positions = config.mesh->vert_positions_for_write().data();
+  config.corner_verts = config.mesh->corner_verts_for_write().data();
+  config.face_offsets = config.mesh->face_offsets_for_write().data();
+  config.totvert = config.mesh->verts_num;
+  config.totloop = config.mesh->corners_num;
+  config.faces_num = config.mesh->faces_num;
+}
+
+static CDStreamConfig get_config(Mesh *mesh)
+{
+  CDStreamConfig config;
+  config.mesh = mesh;
+  config_reload_mesh(config);
+
+  return config;
+}
+
 static void read_mpolys(CDStreamConfig &config, const AbcMeshData &mesh_data)
 {
   int *face_offsets = config.face_offsets;
   int *corner_verts = config.corner_verts;
-  float2 *mloopuvs = config.mloopuv;
+  float2 *uv_maps = config.uv_map.span.data();
 
   const Int32ArraySamplePtr &face_indices = mesh_data.face_indices;
   const Int32ArraySamplePtr &face_counts = mesh_data.face_counts;
-  const V2fArraySamplePtr &uvs = mesh_data.uvs;
-  const size_t uvs_size = uvs == nullptr ? 0 : uvs->size();
+  const V2fArraySamplePtr &uvs = config.uvs;
+  const int64_t uvs_size = uvs == nullptr ? 0 : int64_t(uvs->size());
 
-  const UInt32ArraySamplePtr &uvs_indices = mesh_data.uvs_indices;
+  const UInt32ArraySamplePtr &uvs_indices = config.uvs_indices;
+  const int64_t uvs_indices_size = uvs_indices == nullptr ? 0 : int64_t(uvs_indices->size());
 
-  const bool do_uvs = (mloopuvs && uvs && uvs_indices);
-  const bool do_uvs_per_loop = do_uvs && mesh_data.uv_scope == ABC_UV_SCOPE_LOOP;
-  BLI_assert(!do_uvs || mesh_data.uv_scope != ABC_UV_SCOPE_NONE);
-  uint loop_index = 0;
-  uint rev_loop_index = 0;
-  uint uv_index = 0;
-  bool seen_invalid_geometry = false;
+  const bool do_uvs = (uv_maps && uvs && uvs_indices);
+  const bool do_uvs_per_loop = do_uvs && config.uv_scope == ABC_UV_SCOPE_LOOP;
+  BLI_assert(!do_uvs || config.uv_scope != ABC_UV_SCOPE_NONE);
+  int64_t loop_index = 0;
+  int64_t rev_loop_index = 0;
 
-  for (int i = 0; i < face_counts->size(); i++) {
-    const int face_size = (*face_counts)[i];
+  const int64_t corners_num = int64_t(face_indices->size());
+
+  for (int64_t i = 0; i < face_counts->size(); i++) {
+    int face_size = (*face_counts)[i];
 
     face_offsets[i] = loop_index;
 
@@ -208,41 +343,61 @@ static void read_mpolys(CDStreamConfig &config, const AbcMeshData &mesh_data)
      * this is encoded in custom loop normals. See #71246. */
 
     /* NOTE: Alembic data is stored in the reverse order. */
-    rev_loop_index = loop_index + (face_size - 1);
+    if (face_size > 0 && face_size <= corners_num - loop_index) {
+      rev_loop_index = loop_index + (face_size - 1);
+    }
+    else {
+      rev_loop_index = loop_index;
+      face_size = 0;
+    }
 
-    uint last_vertex_index = 0;
-    for (int f = 0; f < face_size; f++, loop_index++, rev_loop_index--) {
-      const int vert = (*face_indices)[loop_index];
+    const int64_t last_vertex_index = 0;
+    for (int64_t f = 0; f < face_size; f++, loop_index++, rev_loop_index--) {
+      int vert = (*face_indices)[loop_index];
+      if (!validate::index_in_range(vert, config.mesh->verts_num)) {
+        vert = 0;
+      }
       corner_verts[rev_loop_index] = vert;
 
-      if (f > 0 && vert == last_vertex_index) {
-        /* This face is invalid, as it has consecutive loops from the same vertex. This is caused
-         * by invalid geometry in the Alembic file, such as in #76514. */
-        seen_invalid_geometry = true;
-      }
-      last_vertex_index = vert;
-
       if (do_uvs) {
-        uv_index = (*uvs_indices)[do_uvs_per_loop ? loop_index : last_vertex_index];
+        const int64_t lookup_index = do_uvs_per_loop ? loop_index : last_vertex_index;
+        if (!validate::index_in_range(lookup_index, uvs_indices_size)) {
+          continue;
+        }
+        const int64_t uv_index = (*uvs_indices)[lookup_index];
 
         /* Some Alembic files are broken (or at least export UVs in a way we don't expect). */
-        if (uv_index >= uvs_size) {
+        if (!validate::index_in_range(uv_index, uvs_size)) {
           continue;
         }
 
-        mloopuvs[rev_loop_index][0] = (*uvs)[uv_index][0];
-        mloopuvs[rev_loop_index][1] = (*uvs)[uv_index][1];
+        uv_maps[rev_loop_index][0] = (*uvs)[uv_index][0];
+        uv_maps[rev_loop_index][1] = (*uvs)[uv_index][1];
       }
     }
   }
 
-  bke::mesh_calc_edges(*config.mesh, false, false);
-  if (seen_invalid_geometry) {
+  config.uv_map.finish();
+
+  /* Check for faces with duplicate vertex indices. These will require a mesh validate to fix. */
+  IndexMaskMemory memory;
+  const IndexMask bad_faces = bke::mesh_find_faces_duplicate_verts(*config.mesh, memory);
+  const bool all_faces_ok = bad_faces.is_empty();
+
+  /* If we detect bad faces it would be unsafe to continue beyond this point without first
+   * performing a destructive validate. Any operation requiring mesh connectivity information can
+   * assert or crash if the problem isn't addressed. Performing the check here, before most of the
+   * data has been loaded, unfortunately means any remaining data will be lost. */
+  if (!all_faces_ok) {
     if (config.modifier_error_message) {
-      *config.modifier_error_message = "Mesh hash invalid geometry; more details on the console";
+      *config.modifier_error_message = "Mesh has invalid geometry";
     }
-    BKE_mesh_validate(config.mesh, true, true);
+    bke::mesh_validate(*config.mesh, false);
+
+    config_reload_mesh(config);
   }
+
+  bke::mesh_calc_edges(*config.mesh, false, false);
 }
 
 static void process_no_normals(CDStreamConfig & /*config*/)
@@ -269,8 +424,7 @@ static void process_loop_normals(CDStreamConfig &config, const N3fArraySamplePtr
     return;
   }
 
-  float(*lnors)[3] = static_cast<float(*)[3]>(
-      MEM_malloc_arrayN(loop_count, sizeof(float[3]), "ABC::FaceNormals"));
+  Array<float3> corner_normals(loop_count);
 
   const OffsetIndices faces = mesh->faces();
   const N3fArraySample &loop_normals = *loop_normals_ptr;
@@ -280,13 +434,11 @@ static void process_loop_normals(CDStreamConfig &config, const N3fArraySamplePtr
     /* As usual, ABC orders the loops in reverse. */
     for (int j = face.size() - 1; j >= 0; j--, abc_index++) {
       int blender_index = face[j];
-      copy_zup_from_yup(lnors[blender_index], loop_normals[abc_index].getValue());
+      copy_zup_from_yup(corner_normals[blender_index], loop_normals[abc_index].getValue());
     }
   }
 
-  BKE_mesh_set_custom_normals(mesh, lnors);
-
-  MEM_freeN(lnors);
+  bke::mesh_set_custom_normals(*mesh, corner_normals);
 }
 
 static void process_vertex_normals(CDStreamConfig &config,
@@ -298,16 +450,14 @@ static void process_vertex_normals(CDStreamConfig &config,
     return;
   }
 
-  float(*vert_normals)[3] = static_cast<float(*)[3]>(
-      MEM_malloc_arrayN(normals_count, sizeof(float[3]), "ABC::VertexNormals"));
+  Array<float3> vert_normals(normals_count);
 
   const N3fArraySample &vertex_normals = *vertex_normals_ptr;
   for (int index = 0; index < normals_count; index++) {
     copy_zup_from_yup(vert_normals[index], vertex_normals[index].getValue());
   }
 
-  BKE_mesh_set_custom_normals_from_verts(config.mesh, vert_normals);
-  MEM_freeN(vert_normals);
+  bke::mesh_set_custom_normals_from_verts(*config.mesh, vert_normals);
 }
 
 static void process_normals(CDStreamConfig &config,
@@ -339,7 +489,6 @@ static void process_normals(CDStreamConfig &config,
 }
 
 BLI_INLINE void read_uvs_params(CDStreamConfig &config,
-                                AbcMeshData &abc_data,
                                 const IV2fGeomParam &uv,
                                 const ISampleSelector &selector)
 {
@@ -358,9 +507,9 @@ BLI_INLINE void read_uvs_params(CDStreamConfig &config,
     return;
   }
 
-  abc_data.uv_scope = uv_scope;
-  abc_data.uvs = uvsamp.getVals();
-  abc_data.uvs_indices = uvs_indices;
+  config.uv_scope = uv_scope;
+  config.uvs = uvsamp.getVals();
+  config.uvs_indices = uvs_indices;
 
   std::string name = Alembic::Abc::GetSourceName(uv.getMetaData());
 
@@ -371,31 +520,12 @@ BLI_INLINE void read_uvs_params(CDStreamConfig &config,
     name = uv.getName();
   }
 
-  void *cd_ptr = config.add_customdata_cb(config.mesh, name.c_str(), CD_PROP_FLOAT2);
-  config.mloopuv = static_cast<float2 *>(cd_ptr);
-}
-
-static void *add_customdata_cb(Mesh *mesh, const char *name, int data_type)
-{
-  eCustomDataType cd_data_type = static_cast<eCustomDataType>(data_type);
-
-  /* unsupported custom data type -- don't do anything. */
-  if (!ELEM(cd_data_type, CD_PROP_FLOAT2, CD_PROP_BYTE_COLOR)) {
-    return nullptr;
-  }
-
-  void *cd_ptr = CustomData_get_layer_named_for_write(
-      &mesh->corner_data, cd_data_type, name, mesh->corners_num);
-  if (cd_ptr != nullptr) {
-    /* layer already exists, so just return it. */
-    return cd_ptr;
-  }
-
-  /* Create a new layer. */
-  int numloops = mesh->corners_num;
-  cd_ptr = CustomData_add_layer_named(
-      &mesh->corner_data, cd_data_type, CD_SET_DEFAULT, numloops, name);
-  return cd_ptr;
+  bke::MutableAttributeAccessor attributes = config.mesh->attributes_for_write();
+  /* ensure_for_write to force creation of the uv map, overwriting existing attributes of the same
+   * name. */
+  config.uv_map = attributes.ensure_for_write_span<float2>(name, bke::AttrDomain::Corner);
+  config.mesh->uv_maps_active_set(name);
+  config.mesh->uv_maps_default_set(name);
 }
 
 template<typename SampleType>
@@ -420,98 +550,233 @@ static bool samples_have_same_topology(const SampleType &sample, const SampleTyp
   /* Otherwise, we need to check the connectivity as files from e.g. videogrammetry may have the
    * same face count, but different connections between faces. */
 
-  if (memcmp(face_counts->get(), ceil_face_counts->get(), face_counts->size() * sizeof(int))) {
+  if (memcmp(face_counts->get(), ceil_face_counts->get(), face_counts->size() * sizeof(int)) != 0)
+  {
     return false;
   }
 
-  if (memcmp(face_indices->get(), ceil_face_indices->get(), face_indices->size() * sizeof(int))) {
+  if (memcmp(face_indices->get(), ceil_face_indices->get(), face_indices->size() * sizeof(int)) !=
+      0)
+  {
     return false;
   }
 
   return true;
 }
 
-static void read_mesh_sample(const std::string &iobject_full_name,
-                             ImportSettings *settings,
-                             const IPolyMeshSchema &schema,
-                             const ISampleSelector &selector,
-                             CDStreamConfig &config)
+static bool topology_changed(const AbcMeshData &abc_mesh_data,
+                             const Mesh *existing_mesh,
+                             const bool is_reading_a_file_sequence)
 {
-  const IPolyMeshSchema::Sample sample = schema.getValue(selector);
+  const P3fArraySamplePtr &positions = abc_mesh_data.positions;
+  const Int32ArraySamplePtr &face_indices = abc_mesh_data.face_indices;
+  const Int32ArraySamplePtr &face_counts = abc_mesh_data.face_counts;
 
-  AbcMeshData abc_mesh_data;
-  abc_mesh_data.face_counts = sample.getFaceCounts();
-  abc_mesh_data.face_indices = sample.getFaceIndices();
-  abc_mesh_data.positions = sample.getPositions();
+  /* It the counters are different, we can be sure the topology is different. */
+  const bool different_counters = positions->size() != existing_mesh->verts_num ||
+                                  face_counts->size() != existing_mesh->faces_num ||
+                                  face_indices->size() != existing_mesh->corners_num;
+  if (different_counters) {
+    return true;
+  }
 
-  const std::optional<SampleInterpolationSettings> interpolation_settings =
-      get_sample_interpolation_settings(
-          selector, schema.getTimeSampling(), schema.getNumSamples());
+  /* Check first if we indeed have multiple samples, unless we read a file sequence in which case
+   * we need to do a full topology comparison. */
+  if (!is_reading_a_file_sequence && (abc_mesh_data.face_indices_property.getNumSamples() == 1 &&
+                                      abc_mesh_data.face_counts_property.getNumSamples() == 1))
+  {
+    return false;
+  }
 
-  const bool use_vertex_interpolation = settings->read_flag & MOD_MESHSEQ_INTERPOLATE_VERTICES;
-  if (use_vertex_interpolation && interpolation_settings.has_value()) {
-    Alembic::AbcGeom::IPolyMeshSchema::Sample ceil_sample;
-    schema.get(ceil_sample, Alembic::Abc::ISampleSelector(interpolation_settings->ceil_index));
-    if (samples_have_same_topology(sample, ceil_sample)) {
-      /* Only set interpolation data if the samples are compatible. */
-      abc_mesh_data.ceil_positions = ceil_sample.getPositions();
-      abc_mesh_data.interpolation_settings = interpolation_settings;
+  /* Otherwise, we need to check the connectivity as files from e.g. videogrammetry may have the
+   * same face count, but different connections between faces. */
+  int64_t abc_index = 0;
+
+  const int *mesh_corner_verts = existing_mesh->corner_verts().data();
+  const int *mesh_face_offsets = existing_mesh->face_offsets().data();
+  const int64_t mesh_corners_num = existing_mesh->corners_num;
+  const int64_t abc_corners_num = int64_t(face_indices->size());
+
+  for (int64_t i = 0; i < face_counts->size(); i++) {
+    if (mesh_face_offsets[i] != abc_index) {
+      return true;
+    }
+
+    const int abc_face_size = (*face_counts)[i];
+    /* If the file's face_counts would advance abc_index past either array, the topology must
+     * differ from the existing mesh; treat as changed rather than read out of bounds. */
+    if (abc_face_size < 0 || abc_face_size > abc_corners_num - abc_index ||
+        abc_face_size > mesh_corners_num - abc_index)
+    {
+      return true;
+    }
+    /* NOTE: Alembic data is stored in the reverse order. */
+    int64_t rev_loop_index = abc_index + (abc_face_size > 0 ? abc_face_size - 1 : 0);
+    for (int64_t f = 0; f < abc_face_size; f++, abc_index++, rev_loop_index--) {
+      const int mesh_vert = mesh_corner_verts[rev_loop_index];
+      const int abc_vert = (*face_indices)[abc_index];
+      if (mesh_vert != abc_vert) {
+        return true;
+      }
     }
   }
 
-  if ((settings->read_flag & MOD_MESHSEQ_READ_UV) != 0) {
-    read_uvs_params(config, abc_mesh_data, schema.getUVsParam(), selector);
-  }
-
-  if ((settings->read_flag & MOD_MESHSEQ_READ_VERT) != 0) {
-    read_mverts(config, abc_mesh_data);
-    read_generated_coordinates(schema.getArbGeomParams(), config, selector);
-  }
-
-  if ((settings->read_flag & MOD_MESHSEQ_READ_POLY) != 0) {
-    read_mpolys(config, abc_mesh_data);
-    process_normals(config, schema.getNormalsParam(), selector);
-  }
-
-  if ((settings->read_flag & (MOD_MESHSEQ_READ_UV | MOD_MESHSEQ_READ_COLOR)) != 0) {
-    read_custom_data(iobject_full_name, schema.getArbGeomParams(), config, selector);
-  }
-
-  if (!settings->velocity_name.empty() && settings->velocity_scale != 0.0f) {
-    V3fArraySamplePtr velocities = get_velocity_prop(schema, selector, settings->velocity_name);
-    if (velocities) {
-      read_velocity(velocities, config, settings->velocity_scale);
-    }
-  }
+  return false;
 }
 
-static CDStreamConfig get_config(Mesh *mesh)
+static Mesh *read_mesh_sample(const AbcMeshData &abc_mesh_data,
+                              const ISampleSelector &selector,
+                              const AbcReadGeometryParams &read_params,
+                              Mesh *existing_mesh,
+                              const char **r_err_str,
+                              const bool is_reading_a_file_sequence)
 {
-  CDStreamConfig config;
-  config.mesh = mesh;
-  config.positions = mesh->vert_positions_for_write().data();
-  config.corner_verts = mesh->corner_verts_for_write().data();
-  config.face_offsets = mesh->face_offsets_for_write().data();
-  config.totvert = mesh->verts_num;
-  config.totloop = mesh->corners_num;
-  config.faces_num = mesh->faces_num;
-  config.loopdata = &mesh->corner_data;
-  config.add_customdata_cb = add_customdata_cb;
+  const P3fArraySamplePtr &positions = abc_mesh_data.positions;
+  const Int32ArraySamplePtr &face_indices = abc_mesh_data.face_indices;
+  const Int32ArraySamplePtr &face_counts = abc_mesh_data.face_counts;
 
-  return config;
+  /* Do some very minimal mesh validation. */
+  const int64_t poly_count = face_counts->size();
+  const int64_t loop_count = face_indices->size();
+  const int64_t vert_count = positions->size();
+  if (!validate::size_fits_in_int(poly_count) || !validate::size_fits_in_int(loop_count) ||
+      !validate::size_fits_in_int(vert_count))
+  {
+    if (r_err_str != nullptr) {
+      *r_err_str = RPT_("Mesh too large; more detail on the console");
+    }
+    CLOG_WARN(&LOG,
+              "Mesh too large for '%s/%s' at time %f, exceeds max int size",
+              abc_mesh_data.iobject_full_name.data(),
+              abc_mesh_data.schema_name.data(),
+              selector.getRequestedTime());
+    return existing_mesh;
+  }
+  /* This is the same test as in poly_to_tri_count(). */
+  if (poly_count > 0 && loop_count < poly_count * 2) {
+    if (r_err_str != nullptr) {
+      *r_err_str = RPT_("Invalid mesh; more detail on the console");
+    }
+    CLOG_WARN(&LOG,
+              "Invalid mesh sample for '%s/%s' at time %f, less than 2 loops per face",
+              abc_mesh_data.iobject_full_name.data(),
+              abc_mesh_data.schema_name.data(),
+              selector.getRequestedTime());
+    return existing_mesh;
+  }
+
+  Mesh *new_mesh = nullptr;
+
+  /* Only read point data when streaming meshes, unless we need to create new ones. */
+  int read_flag = read_params.read_flag;
+
+  if (topology_changed(abc_mesh_data, existing_mesh, is_reading_a_file_sequence)) {
+    new_mesh = BKE_mesh_new_nomain_from_template(
+        existing_mesh, positions->size(), 0, face_counts->size(), face_indices->size());
+
+    read_flag |= MOD_MESHSEQ_READ_ALL;
+  }
+  else {
+    /* If the face count changed (e.g. by triangulation), only read points.
+     * This prevents crash from #49813.
+     * TODO(kevin): perhaps find a better way to do this? */
+    if (face_counts->size() != existing_mesh->faces_num ||
+        face_indices->size() != existing_mesh->corners_num)
+    {
+      read_flag = MOD_MESHSEQ_READ_VERT;
+
+      if (r_err_str) {
+        *r_err_str = RPT_(
+            "Topology has changed, perhaps by triangulating the mesh. Only vertices will be "
+            "read!");
+      }
+    }
+  }
+
+  Mesh *mesh_to_export = new_mesh ? new_mesh : existing_mesh;
+  CDStreamConfig config = get_config(mesh_to_export);
+  config.time = selector.getRequestedTime();
+  config.modifier_error_message = r_err_str;
+
+  if ((read_flag & MOD_MESHSEQ_READ_UV) != 0) {
+    read_uvs_params(config, abc_mesh_data.uvs_param, selector);
+  }
+
+  if ((read_flag & MOD_MESHSEQ_READ_VERT) != 0) {
+    read_mverts(config, abc_mesh_data);
+    read_generated_coordinates(abc_mesh_data.arb_geom_params, config, selector);
+  }
+
+  if ((read_flag & MOD_MESHSEQ_READ_POLY) != 0) {
+    read_mpolys(config, abc_mesh_data);
+    process_normals(config, abc_mesh_data.normals_param, selector);
+  }
+
+  if ((read_flag & (MOD_MESHSEQ_READ_UV | MOD_MESHSEQ_READ_COLOR)) != 0) {
+    read_custom_data(
+        abc_mesh_data.iobject_full_name, abc_mesh_data.arb_geom_params, config, selector);
+  }
+
+  if (abc_mesh_data.velocities) {
+    read_velocity(abc_mesh_data.velocities, config, read_params.velocity_scale);
+  }
+
+  return mesh_to_export;
 }
 
 /* ************************************************************************** */
 
-AbcMeshReader::AbcMeshReader(const IObject &object, ImportSettings &settings)
-    : AbcObjectReader(object, settings)
+static AbcMeshData extract_mesh_data(const IObject &iobject,
+                                     const IPolyMeshSchema &schema,
+                                     const ISampleSelector &selector,
+                                     const AbcReadGeometryParams &params,
+                                     const bool for_topology_check)
+{
+  IPolyMeshSchema::Sample sample = schema.getValue(selector);
+
+  AbcMeshData result;
+  result.positions = sample.getPositions();
+  result.face_indices_property = schema.getFaceIndicesProperty();
+  result.face_indices = sample.getFaceIndices();
+  result.face_counts_property = schema.getFaceCountsProperty();
+  result.face_counts = sample.getFaceCounts();
+
+  if (!for_topology_check) {
+    result.iobject_full_name = iobject.getFullName();
+    result.schema_name = schema.getName();
+    result.arb_geom_params = schema.getArbGeomParams();
+    result.uvs_param = schema.getUVsParam();
+    result.normals_param = schema.getNormalsParam();
+
+    if (!params.velocity_name.empty() && params.velocity_scale != 0.0f) {
+      result.velocities = get_velocity_prop(schema, selector, params.velocity_name);
+    }
+
+    const std::optional<SampleInterpolationSettings> interpolation_settings =
+        get_sample_interpolation_settings(
+            selector, schema.getTimeSampling(), schema.getNumSamples());
+
+    const bool use_vertex_interpolation = params.read_flag & MOD_MESHSEQ_INTERPOLATE_VERTICES;
+    if (use_vertex_interpolation && interpolation_settings.has_value()) {
+      IPolyMeshSchema::Sample ceil_sample;
+      schema.get(ceil_sample, ISampleSelector(interpolation_settings->ceil_index));
+      if (samples_have_same_topology(sample, ceil_sample)) {
+        /* Only set interpolation data if the samples are compatible. */
+        result.ceil_positions = ceil_sample.getPositions();
+        result.interpolation_settings = interpolation_settings;
+      }
+    }
+  }
+
+  return result;
+}
+
+AbcMeshReader::AbcMeshReader(const AbcReaderConstructorArgs &args) : AbcObjectReader(args)
 {
   m_settings->read_flag |= MOD_MESHSEQ_READ_ALL;
 
   IPolyMesh ipoly_mesh(m_iobject, kWrapExisting);
   m_schema = ipoly_mesh.getSchema();
-
-  get_min_max_time(m_iobject, m_schema, m_min_time, m_max_time);
 }
 
 bool AbcMeshReader::valid() const
@@ -559,6 +824,10 @@ template<> bool has_animations(Alembic::AbcGeom::IPolyMeshSchema &schema, Import
     return true;
   }
 
+  if (utils::has_animated_face_sets(schema)) {
+    return true;
+  }
+
   IV2fGeomParam uvsParam = schema.getUVsParam();
   if (uvsParam.valid() && !uvsParam.isConstant()) {
     return true;
@@ -577,43 +846,90 @@ template<> bool has_animations(Alembic::AbcGeom::IPolyMeshSchema &schema, Import
   return false;
 }
 
+template<> bool has_animations(Alembic::AbcGeom::ISubDSchema &schema, ImportSettings *settings)
+{
+  if (settings->is_sequence || !schema.isConstant()) {
+    return true;
+  }
+
+  if (utils::has_animated_face_sets(schema)) {
+    return true;
+  }
+
+  IV2fGeomParam uvsParam = schema.getUVsParam();
+  if (uvsParam.valid() && !uvsParam.isConstant()) {
+    return true;
+  }
+
+  Alembic::AbcGeom::IInt32ArrayProperty creaseIndices = schema.getCreaseIndicesProperty();
+  if (creaseIndices.valid() && !creaseIndices.isConstant()) {
+    return true;
+  }
+  Alembic::AbcGeom::IFloatArrayProperty creaseSharpnesses = schema.getCreaseSharpnessesProperty();
+  if (creaseSharpnesses.valid() && !creaseSharpnesses.isConstant()) {
+    return true;
+  }
+
+  Alembic::AbcGeom::IInt32ArrayProperty cornerIndices = schema.getCornerIndicesProperty();
+  if (cornerIndices.valid() && !cornerIndices.isConstant()) {
+    return true;
+  }
+  Alembic::AbcGeom::IFloatArrayProperty cornerSharpnesses = schema.getCornerSharpnessesProperty();
+  if (cornerSharpnesses.valid() && !cornerSharpnesses.isConstant()) {
+    return true;
+  }
+
+  ICompoundProperty arbGeomParams = schema.getArbGeomParams();
+  if (has_animated_geom_params(arbGeomParams)) {
+    return true;
+  }
+
+  return false;
+}
+
 void AbcMeshReader::readObjectData(Main *bmain, const Alembic::Abc::ISampleSelector &sample_sel)
 {
   Mesh *mesh = BKE_mesh_add(bmain, m_data_name.c_str());
 
   m_object = BKE_object_add_only_object(bmain, OB_MESH, m_object_name.c_str());
-  m_object->data = mesh;
+  m_object->data = id_cast<ID *>(mesh);
 
-  Mesh *read_mesh = this->read_mesh(mesh, sample_sel, MOD_MESHSEQ_READ_ALL, "", 0.0f, nullptr);
+  utils::assign_materials(bmain, m_object, m_iobject);
+
+  AbcReadGeometryParams read_params{};
+  read_params.read_flag = MOD_MESHSEQ_READ_ALL;
+
+  Mesh *read_mesh = this->read_mesh(mesh, sample_sel, read_params, nullptr);
   if (read_mesh != mesh) {
     BKE_mesh_nomain_to_mesh(read_mesh, mesh, m_object);
   }
 
   if (m_settings->validate_meshes) {
-    BKE_mesh_validate(mesh, false, false);
+    bke::mesh_validate(*mesh, false);
   }
-
-  readFaceSetsSample(bmain, mesh, sample_sel);
 
   if (m_settings->always_add_cache_reader || has_animations(m_schema, m_settings)) {
     addCacheModifier();
   }
+
+  ICompoundProperty user_props = m_schema.getUserProperties();
+  read_active_and_default_color_attributes(*mesh, user_props, sample_sel);
 }
 
 bool AbcMeshReader::accepts_object_type(
     const Alembic::AbcCoreAbstract::ObjectHeader &alembic_header,
     const Object *const ob,
-    const char **err_str) const
+    const char **r_err_str) const
 {
   if (!Alembic::AbcGeom::IPolyMesh::matches(alembic_header)) {
-    *err_str = RPT_(
+    *r_err_str = RPT_(
         "Object type mismatch, Alembic object path pointed to PolyMesh when importing, but not "
         "any more");
     return false;
   }
 
   if (ob->type != OB_MESH) {
-    *err_str = RPT_("Object type mismatch, Alembic object path points to PolyMesh");
+    *r_err_str = RPT_("Object type mismatch, Alembic object path points to PolyMesh");
     return false;
   }
 
@@ -622,73 +938,29 @@ bool AbcMeshReader::accepts_object_type(
 
 bool AbcMeshReader::topology_changed(const Mesh *existing_mesh, const ISampleSelector &sample_sel)
 {
-  IPolyMeshSchema::Sample sample;
+  AbcMeshData abc_mesh_data;
   try {
-    sample = m_schema.getValue(sample_sel);
+    AbcReadGeometryParams read_params{};
+    abc_mesh_data = extract_mesh_data(m_iobject, m_schema, sample_sel, read_params, true);
   }
   catch (Alembic::Util::Exception &ex) {
-    printf("Alembic: error reading mesh sample for '%s/%s' at time %f: %s\n",
-           m_iobject.getFullName().c_str(),
-           m_schema.getName().c_str(),
-           sample_sel.getRequestedTime(),
-           ex.what());
+    CLOG_WARN(&LOG,
+              "Error reading mesh sample for '%s/%s' at time %f: %s",
+              m_iobject.getFullName().c_str(),
+              m_schema.getName().c_str(),
+              sample_sel.getRequestedTime(),
+              ex.what());
     /* A similar error in read_mesh() would just return existing_mesh. */
     return false;
   }
 
-  const P3fArraySamplePtr &positions = sample.getPositions();
-  const Alembic::Abc::Int32ArraySamplePtr &face_indices = sample.getFaceIndices();
-  const Alembic::Abc::Int32ArraySamplePtr &face_counts = sample.getFaceCounts();
-
-  /* It the counters are different, we can be sure the topology is different. */
-  const bool different_counters = positions->size() != existing_mesh->verts_num ||
-                                  face_counts->size() != existing_mesh->faces_num ||
-                                  face_indices->size() != existing_mesh->corners_num;
-  if (different_counters) {
-    return true;
-  }
-
-  /* Check first if we indeed have multiple samples, unless we read a file sequence in which case
-   * we need to do a full topology comparison. */
-  if (!m_is_reading_a_file_sequence && (m_schema.getFaceIndicesProperty().getNumSamples() == 1 &&
-                                        m_schema.getFaceCountsProperty().getNumSamples() == 1))
-  {
-    return false;
-  }
-
-  /* Otherwise, we need to check the connectivity as files from e.g. videogrammetry may have the
-   * same face count, but different connections between faces. */
-  uint abc_index = 0;
-
-  const int *mesh_corner_verts = existing_mesh->corner_verts().data();
-  const int *mesh_face_offsets = existing_mesh->face_offsets().data();
-
-  for (int i = 0; i < face_counts->size(); i++) {
-    if (mesh_face_offsets[i] != abc_index) {
-      return true;
-    }
-
-    const int abc_face_size = (*face_counts)[i];
-    /* NOTE: Alembic data is stored in the reverse order. */
-    uint rev_loop_index = abc_index + (abc_face_size - 1);
-    for (int f = 0; f < abc_face_size; f++, abc_index++, rev_loop_index--) {
-      const int mesh_vert = mesh_corner_verts[rev_loop_index];
-      const int abc_vert = (*face_indices)[abc_index];
-      if (mesh_vert != abc_vert) {
-        return true;
-      }
-    }
-  }
-
-  return false;
+  return alembic::topology_changed(abc_mesh_data, existing_mesh, m_is_reading_a_file_sequence);
 }
 
 void AbcMeshReader::read_geometry(bke::GeometrySet &geometry_set,
                                   const Alembic::Abc::ISampleSelector &sample_sel,
-                                  const int read_flag,
-                                  const char *velocity_name,
-                                  const float velocity_scale,
-                                  const char **err_str)
+                                  const AbcReadGeometryParams &read_params,
+                                  const char **r_err_str)
 {
   Mesh *mesh = geometry_set.get_mesh_for_write();
 
@@ -696,269 +968,157 @@ void AbcMeshReader::read_geometry(bke::GeometrySet &geometry_set,
     return;
   }
 
-  Mesh *new_mesh = read_mesh(mesh, sample_sel, read_flag, velocity_name, velocity_scale, err_str);
+  Mesh *new_mesh = read_mesh(mesh, sample_sel, read_params, r_err_str);
 
   geometry_set.replace_mesh(new_mesh);
 }
 
 Mesh *AbcMeshReader::read_mesh(Mesh *existing_mesh,
                                const ISampleSelector &sample_sel,
-                               const int read_flag,
-                               const char *velocity_name,
-                               const float velocity_scale,
-                               const char **err_str)
+                               const AbcReadGeometryParams &read_params,
+                               const char **r_err_str)
 {
-  IPolyMeshSchema::Sample sample;
+  AbcMeshData abc_mesh_data;
   try {
-    sample = m_schema.getValue(sample_sel);
+    abc_mesh_data = extract_mesh_data(m_iobject, m_schema, sample_sel, read_params, false);
   }
   catch (Alembic::Util::Exception &ex) {
-    if (err_str != nullptr) {
-      *err_str = RPT_("Error reading mesh sample; more detail on the console");
+    if (r_err_str != nullptr) {
+      *r_err_str = RPT_("Error reading mesh sample; more detail on the console");
     }
-    printf("Alembic: error reading mesh sample for '%s/%s' at time %f: %s\n",
-           m_iobject.getFullName().c_str(),
-           m_schema.getName().c_str(),
-           sample_sel.getRequestedTime(),
-           ex.what());
+    CLOG_WARN(&LOG,
+              "Error reading mesh sample for '%s/%s' at time %f: %s",
+              m_iobject.getFullName().c_str(),
+              m_schema.getName().c_str(),
+              sample_sel.getRequestedTime(),
+              ex.what());
     return existing_mesh;
   }
 
-  const P3fArraySamplePtr &positions = sample.getPositions();
-  const Alembic::Abc::Int32ArraySamplePtr &face_indices = sample.getFaceIndices();
-  const Alembic::Abc::Int32ArraySamplePtr &face_counts = sample.getFaceCounts();
+  Mesh *new_mesh = read_mesh_sample(abc_mesh_data,
+                                    sample_sel,
+                                    read_params,
+                                    existing_mesh,
+                                    r_err_str,
+                                    m_is_reading_a_file_sequence);
 
-  /* Do some very minimal mesh validation. */
-  const int poly_count = face_counts->size();
-  const int loop_count = face_indices->size();
-  /* This is the same test as in poly_to_tri_count(). */
-  if (poly_count > 0 && loop_count < poly_count * 2) {
-    if (err_str != nullptr) {
-      *err_str = RPT_("Invalid mesh; more detail on the console");
-    }
-    printf("Alembic: invalid mesh sample for '%s/%s' at time %f, less than 2 loops per face\n",
-           m_iobject.getFullName().c_str(),
-           m_schema.getName().c_str(),
-           sample_sel.getRequestedTime());
-    return existing_mesh;
+  if (read_params.read_flag & MOD_MESHSEQ_READ_POLY) {
+    utils::read_face_set_sample(
+        new_mesh, sample_sel, m_iobject, m_object_name, [&](const std::string &face_set_name) {
+          return m_schema.getFaceSet(face_set_name);
+        });
   }
 
-  Mesh *new_mesh = nullptr;
-
-  /* Only read point data when streaming meshes, unless we need to create new ones. */
-  ImportSettings settings;
-  settings.read_flag |= read_flag;
-  settings.velocity_name = velocity_name;
-  settings.velocity_scale = velocity_scale;
-
-  if (topology_changed(existing_mesh, sample_sel)) {
-    new_mesh = BKE_mesh_new_nomain_from_template(
-        existing_mesh, positions->size(), 0, face_counts->size(), face_indices->size());
-
-    settings.read_flag |= MOD_MESHSEQ_READ_ALL;
-  }
-  else {
-    /* If the face count changed (e.g. by triangulation), only read points.
-     * This prevents crash from #49813.
-     * TODO(kevin): perhaps find a better way to do this? */
-    if (face_counts->size() != existing_mesh->faces_num ||
-        face_indices->size() != existing_mesh->corners_num)
-    {
-      settings.read_flag = MOD_MESHSEQ_READ_VERT;
-
-      if (err_str) {
-        *err_str = RPT_(
-            "Topology has changed, perhaps by triangulating the mesh. Only vertices will be "
-            "read!");
-      }
-    }
-  }
-
-  Mesh *mesh_to_export = new_mesh ? new_mesh : existing_mesh;
-  CDStreamConfig config = get_config(mesh_to_export);
-  config.time = sample_sel.getRequestedTime();
-  config.modifier_error_message = err_str;
-
-  read_mesh_sample(m_iobject.getFullName(), &settings, m_schema, sample_sel, config);
-
-  if (new_mesh) {
-    /* Here we assume that the number of materials doesn't change, i.e. that
-     * the material slots that were created when the object was loaded from
-     * Alembic are still valid now. */
-    size_t num_faces = new_mesh->faces_num;
-    if (num_faces > 0) {
-      std::map<std::string, int> mat_map;
-      bke::MutableAttributeAccessor attributes = new_mesh->attributes_for_write();
-      bke::SpanAttributeWriter<int> material_indices =
-          attributes.lookup_or_add_for_write_span<int>("material_index", bke::AttrDomain::Face);
-      assign_facesets_to_material_indices(sample_sel, material_indices.span, mat_map);
-      material_indices.finish();
-    }
-
+  if (new_mesh != existing_mesh) {
     return new_mesh;
   }
 
   return existing_mesh;
 }
 
-void AbcMeshReader::assign_facesets_to_material_indices(const ISampleSelector &sample_sel,
-                                                        MutableSpan<int> material_indices,
-                                                        std::map<std::string, int> &r_mat_map)
-{
-  std::vector<std::string> face_sets;
-  m_schema.getFaceSetNames(face_sets);
-
-  if (face_sets.empty()) {
-    return;
-  }
-
-  int current_mat = 0;
-
-  for (const std::string &grp_name : face_sets) {
-    if (r_mat_map.find(grp_name) == r_mat_map.end()) {
-      r_mat_map[grp_name] = ++current_mat;
-    }
-
-    const int assigned_mat = r_mat_map[grp_name];
-
-    const IFaceSet faceset = m_schema.getFaceSet(grp_name);
-
-    if (!faceset.valid()) {
-      std::cerr << " Face set " << grp_name << " invalid for " << m_object_name << "\n";
-      continue;
-    }
-
-    const IFaceSetSchema face_schem = faceset.getSchema();
-    const IFaceSetSchema::Sample face_sample = face_schem.getValue(sample_sel);
-    const Int32ArraySamplePtr group_faces = face_sample.getFaces();
-    const size_t num_group_faces = group_faces->size();
-
-    for (size_t l = 0; l < num_group_faces; l++) {
-      size_t pos = (*group_faces)[l];
-
-      if (pos >= material_indices.size()) {
-        std::cerr << "Faceset overflow on " << faceset.getName() << '\n';
-        break;
-      }
-
-      material_indices[pos] = assigned_mat - 1;
-    }
-  }
-}
-
-void AbcMeshReader::readFaceSetsSample(Main *bmain, Mesh *mesh, const ISampleSelector &sample_sel)
-{
-  std::map<std::string, int> mat_map;
-  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
-  bke::SpanAttributeWriter<int> material_indices = attributes.lookup_or_add_for_write_span<int>(
-      "material_index", bke::AttrDomain::Face);
-  assign_facesets_to_material_indices(sample_sel, material_indices.span, mat_map);
-  material_indices.finish();
-  utils::assign_materials(bmain, m_object, mat_map);
-}
-
 /* ************************************************************************** */
 
-static void read_subd_sample(const std::string &iobject_full_name,
-                             ImportSettings *settings,
-                             const ISubDSchema &schema,
-                             const ISampleSelector &selector,
-                             CDStreamConfig &config)
+static AbcMeshData extract_mesh_data(const IObject &iobject,
+                                     const ISubDSchema &schema,
+                                     const ISampleSelector &selector,
+                                     const AbcReadGeometryParams &params,
+                                     const bool for_topology_check)
 {
-  const ISubDSchema::Sample sample = schema.getValue(selector);
+  ISubDSchema::Sample sample = schema.getValue(selector);
 
-  AbcMeshData abc_mesh_data;
-  abc_mesh_data.face_counts = sample.getFaceCounts();
-  abc_mesh_data.face_indices = sample.getFaceIndices();
-  abc_mesh_data.positions = sample.getPositions();
+  AbcMeshData result;
+  result.positions = sample.getPositions();
+  result.face_indices_property = schema.getFaceIndicesProperty();
+  result.face_indices = sample.getFaceIndices();
+  result.face_counts_property = schema.getFaceCountsProperty();
+  result.face_counts = sample.getFaceCounts();
 
-  const std::optional<SampleInterpolationSettings> interpolation_settings =
-      get_sample_interpolation_settings(
-          selector, schema.getTimeSampling(), schema.getNumSamples());
+  if (!for_topology_check) {
+    result.iobject_full_name = iobject.getFullName();
+    result.schema_name = schema.getName();
+    result.arb_geom_params = schema.getArbGeomParams();
+    result.uvs_param = schema.getUVsParam();
 
-  const bool use_vertex_interpolation = settings->read_flag & MOD_MESHSEQ_INTERPOLATE_VERTICES;
-  if (use_vertex_interpolation && interpolation_settings.has_value()) {
-    Alembic::AbcGeom::ISubDSchema::Sample ceil_sample;
-    schema.get(ceil_sample, Alembic::Abc::ISampleSelector(interpolation_settings->ceil_index));
-    if (samples_have_same_topology(sample, ceil_sample)) {
-      /* Only set interpolation data if the samples are compatible. */
-      abc_mesh_data.ceil_positions = ceil_sample.getPositions();
-      abc_mesh_data.interpolation_settings = interpolation_settings;
+    if (!params.velocity_name.empty() && params.velocity_scale != 0.0f) {
+      result.velocities = get_velocity_prop(schema, selector, params.velocity_name);
+    }
+
+    const std::optional<SampleInterpolationSettings> interpolation_settings =
+        get_sample_interpolation_settings(
+            selector, schema.getTimeSampling(), schema.getNumSamples());
+
+    const bool use_vertex_interpolation = params.read_flag & MOD_MESHSEQ_INTERPOLATE_VERTICES;
+    if (use_vertex_interpolation && interpolation_settings.has_value()) {
+      ISubDSchema::Sample ceil_sample;
+      schema.get(ceil_sample, Alembic::Abc::ISampleSelector(interpolation_settings->ceil_index));
+      if (samples_have_same_topology(sample, ceil_sample)) {
+        /* Only set interpolation data if the samples are compatible. */
+        result.ceil_positions = ceil_sample.getPositions();
+        result.interpolation_settings = interpolation_settings.value();
+      }
     }
   }
 
-  if ((settings->read_flag & MOD_MESHSEQ_READ_UV) != 0) {
-    read_uvs_params(config, abc_mesh_data, schema.getUVsParam(), selector);
-  }
-
-  if ((settings->read_flag & MOD_MESHSEQ_READ_VERT) != 0) {
-    read_mverts(config, abc_mesh_data);
-  }
-
-  if ((settings->read_flag & MOD_MESHSEQ_READ_POLY) != 0) {
-    /* Alembic's 'SubD' scheme is used to store subdivision surfaces, i.e. the pre-subdivision
-     * mesh. Currently we don't add a subdivision modifier when we load such data. This code is
-     * assuming that the subdivided surface should be smooth. */
-    read_mpolys(config, abc_mesh_data);
-    process_no_normals(config);
-  }
-
-  if ((settings->read_flag & (MOD_MESHSEQ_READ_UV | MOD_MESHSEQ_READ_COLOR)) != 0) {
-    read_custom_data(iobject_full_name, schema.getArbGeomParams(), config, selector);
-  }
-
-  if (!settings->velocity_name.empty() && settings->velocity_scale != 0.0f) {
-    V3fArraySamplePtr velocities = get_velocity_prop(schema, selector, settings->velocity_name);
-    if (velocities) {
-      read_velocity(velocities, config, settings->velocity_scale);
-    }
-  }
+  return result;
 }
 
 static void read_vertex_creases(Mesh *mesh,
                                 const Int32ArraySamplePtr &indices,
-                                const FloatArraySamplePtr &sharpnesses)
+                                const FloatArraySamplePtr &sharpnesses,
+                                const ImportSettings *settings)
 {
   if (!(indices && sharpnesses && indices->size() == sharpnesses->size() && indices->size() != 0))
   {
     return;
   }
 
-  float *vertex_crease_data = (float *)CustomData_add_layer_named(
-      &mesh->vert_data, CD_PROP_FLOAT, CD_SET_DEFAULT, mesh->verts_num, "crease_vert");
-  const int totvert = mesh->verts_num;
+  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  bke::SpanAttributeWriter creases = attributes.ensure_for_write_only_span<float>(
+      "crease_vert", bke::AttrDomain::Point);
+  creases.span.fill(0.0f);
 
-  for (int i = 0, v = indices->size(); i < v; ++i) {
+  const int totvert = mesh->verts_num;
+  const int64_t indices_num = indices->size();
+
+  for (int64_t i = 0, v = indices_num; i < v; ++i) {
     const int idx = (*indices)[i];
 
-    if (idx >= totvert) {
+    if (!validate::index_in_range(idx, totvert)) {
       continue;
     }
 
-    vertex_crease_data[idx] = (*sharpnesses)[i];
+    const float crease = settings->blender_archive_version_prior_44 ?
+                             (*sharpnesses)[i] :
+                             bke::subdiv::sharpness_to_crease((*sharpnesses)[i]);
+    creases.span[idx] = std::clamp(crease, 0.0f, 1.0f);
   }
+
+  creases.finish();
 }
 
 static void read_edge_creases(Mesh *mesh,
                               const Int32ArraySamplePtr &indices,
-                              const FloatArraySamplePtr &sharpnesses)
+                              const FloatArraySamplePtr &sharpnesses,
+                              const ImportSettings *settings)
 {
   if (!(indices && sharpnesses)) {
     return;
   }
 
-  MutableSpan<int2> edges = mesh->edges_for_write();
+  const Span<int2> edges = mesh->edges_for_write();
   Map<OrderedEdge, int> edge_hash;
   edge_hash.reserve(edges.size());
-
-  float *creases = static_cast<float *>(CustomData_add_layer_named(
-      &mesh->edge_data, CD_PROP_FLOAT, CD_SET_DEFAULT, edges.size(), "crease_edge"));
-
   for (const int i : edges.index_range()) {
     edge_hash.add(edges[i], i);
   }
 
-  for (int i = 0, s = 0, e = indices->size(); i < e; i += 2, s++) {
+  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  bke::SpanAttributeWriter<float> creases = attributes.ensure_for_write_span<float>(
+      "crease_edge", bke::AttrDomain::Edge);
+
+  const int64_t sharp_num = int64_t(sharpnesses->size());
+  const int64_t indices_num = int64_t(indices->size());
+  for (int64_t i = 0, s = 0; i + 1 < indices_num && s < sharp_num; i += 2, s++) {
     int v1 = (*indices)[i];
     int v2 = (*indices)[i + 1];
     const int *index = edge_hash.lookup_ptr({v1, v2});
@@ -966,21 +1126,23 @@ static void read_edge_creases(Mesh *mesh,
       continue;
     }
 
-    creases[*index] = unit_float_to_uchar_clamp((*sharpnesses)[s]);
+    const float crease = settings->blender_archive_version_prior_44 ?
+                             (*sharpnesses)[s] :
+                             bke::subdiv::sharpness_to_crease((*sharpnesses)[s]);
+    creases.span[*index] = std::clamp(crease, 0.0f, 1.0f);
   }
+
+  creases.finish();
 }
 
 /* ************************************************************************** */
 
-AbcSubDReader::AbcSubDReader(const IObject &object, ImportSettings &settings)
-    : AbcObjectReader(object, settings)
+AbcSubDReader::AbcSubDReader(const AbcReaderConstructorArgs &args) : AbcObjectReader(args)
 {
   m_settings->read_flag |= MOD_MESHSEQ_READ_ALL;
 
   ISubD isubd_mesh(m_iobject, kWrapExisting);
   m_schema = isubd_mesh.getSchema();
-
-  get_min_max_time(m_iobject, m_schema, m_min_time, m_max_time);
 }
 
 bool AbcSubDReader::valid() const
@@ -991,17 +1153,17 @@ bool AbcSubDReader::valid() const
 bool AbcSubDReader::accepts_object_type(
     const Alembic::AbcCoreAbstract::ObjectHeader &alembic_header,
     const Object *const ob,
-    const char **err_str) const
+    const char **r_err_str) const
 {
   if (!Alembic::AbcGeom::ISubD::matches(alembic_header)) {
-    *err_str = RPT_(
+    *r_err_str = RPT_(
         "Object type mismatch, Alembic object path pointed to SubD when importing, but not any "
         "more");
     return false;
   }
 
   if (ob->type != OB_MESH) {
-    *err_str = RPT_("Object type mismatch, Alembic object path points to SubD");
+    *r_err_str = RPT_("Object type mismatch, Alembic object path points to SubD");
     return false;
   }
 
@@ -1013,112 +1175,107 @@ void AbcSubDReader::readObjectData(Main *bmain, const Alembic::Abc::ISampleSelec
   Mesh *mesh = BKE_mesh_add(bmain, m_data_name.c_str());
 
   m_object = BKE_object_add_only_object(bmain, OB_MESH, m_object_name.c_str());
-  m_object->data = mesh;
+  m_object->data = id_cast<ID *>(mesh);
 
-  Mesh *read_mesh = this->read_mesh(mesh, sample_sel, MOD_MESHSEQ_READ_ALL, "", 0.0f, nullptr);
+  utils::assign_materials(bmain, m_object, m_iobject);
+
+  AbcReadGeometryParams read_params{};
+  read_params.read_flag = MOD_MESHSEQ_READ_ALL;
+
+  Mesh *read_mesh = this->read_mesh(mesh, sample_sel, read_params, nullptr);
   if (read_mesh != mesh) {
     BKE_mesh_nomain_to_mesh(read_mesh, mesh, m_object);
   }
 
-  ISubDSchema::Sample sample;
-  try {
-    sample = m_schema.getValue(sample_sel);
-  }
-  catch (Alembic::Util::Exception &ex) {
-    printf("Alembic: error reading mesh sample for '%s/%s' at time %f: %s\n",
-           m_iobject.getFullName().c_str(),
-           m_schema.getName().c_str(),
-           sample_sel.getRequestedTime(),
-           ex.what());
-    return;
-  }
-
-  read_edge_creases(mesh, sample.getCreaseIndices(), sample.getCreaseSharpnesses());
-
-  read_vertex_creases(mesh, sample.getCornerIndices(), sample.getCornerSharpnesses());
-
   if (m_settings->validate_meshes) {
-    BKE_mesh_validate(mesh, false, false);
+    bke::mesh_validate(*mesh, false);
   }
 
   if (m_settings->always_add_cache_reader || has_animations(m_schema, m_settings)) {
     addCacheModifier();
   }
+
+  add_subdiv_modifier();
+
+  ICompoundProperty user_props = m_schema.getUserProperties();
+  read_active_and_default_color_attributes(*mesh, user_props, sample_sel);
+}
+
+bool AbcSubDReader::topology_changed(const Mesh *existing_mesh, const ISampleSelector &sample_sel)
+{
+  AbcMeshData abc_mesh_data;
+  try {
+    AbcReadGeometryParams read_params{};
+    abc_mesh_data = extract_mesh_data(m_iobject, m_schema, sample_sel, read_params, true);
+  }
+  catch (Alembic::Util::Exception &ex) {
+    CLOG_WARN(&LOG,
+              "Error reading mesh sample for '%s/%s' at time %f: %s",
+              m_iobject.getFullName().c_str(),
+              m_schema.getName().c_str(),
+              sample_sel.getRequestedTime(),
+              ex.what());
+    /* A similar error in read_mesh() would just return existing_mesh. */
+    return false;
+  }
+
+  return alembic::topology_changed(abc_mesh_data, existing_mesh, m_is_reading_a_file_sequence);
 }
 
 Mesh *AbcSubDReader::read_mesh(Mesh *existing_mesh,
                                const ISampleSelector &sample_sel,
-                               const int read_flag,
-                               const char *velocity_name,
-                               const float velocity_scale,
-                               const char **err_str)
+                               const AbcReadGeometryParams &read_params,
+                               const char **r_err_str)
 {
-  ISubDSchema::Sample sample;
+  AbcMeshData abc_mesh_data;
   try {
-    sample = m_schema.getValue(sample_sel);
+    abc_mesh_data = extract_mesh_data(m_iobject, m_schema, sample_sel, read_params, false);
   }
   catch (Alembic::Util::Exception &ex) {
-    if (err_str != nullptr) {
-      *err_str = RPT_("Error reading mesh sample; more detail on the console");
+    if (r_err_str != nullptr) {
+      *r_err_str = RPT_("Error reading mesh sample; more detail on the console");
     }
-    printf("Alembic: error reading mesh sample for '%s/%s' at time %f: %s\n",
-           m_iobject.getFullName().c_str(),
-           m_schema.getName().c_str(),
-           sample_sel.getRequestedTime(),
-           ex.what());
+    CLOG_WARN(&LOG,
+              "Error reading mesh sample for '%s/%s' at time %f: %s",
+              m_iobject.getFullName().c_str(),
+              m_schema.getName().c_str(),
+              sample_sel.getRequestedTime(),
+              ex.what());
     return existing_mesh;
   }
 
-  const P3fArraySamplePtr &positions = sample.getPositions();
-  const Alembic::Abc::Int32ArraySamplePtr &face_indices = sample.getFaceIndices();
-  const Alembic::Abc::Int32ArraySamplePtr &face_counts = sample.getFaceCounts();
+  Mesh *mesh_to_export = read_mesh_sample(abc_mesh_data,
+                                          sample_sel,
+                                          read_params,
+                                          existing_mesh,
+                                          r_err_str,
+                                          m_is_reading_a_file_sequence);
 
-  Mesh *new_mesh = nullptr;
+  /* Access to m_schema.getValue is safe if the above extract_mesh_data succeeds. */
+  ISubDSchema::Sample sample = m_schema.getValue(sample_sel);
 
-  ImportSettings settings;
-  settings.read_flag |= read_flag;
-  settings.velocity_name = velocity_name;
-  settings.velocity_scale = velocity_scale;
+  read_edge_creases(
+      mesh_to_export, sample.getCreaseIndices(), sample.getCreaseSharpnesses(), m_settings);
 
-  if (existing_mesh->verts_num != positions->size()) {
-    new_mesh = BKE_mesh_new_nomain_from_template(
-        existing_mesh, positions->size(), 0, face_counts->size(), face_indices->size());
+  read_vertex_creases(
+      mesh_to_export, sample.getCornerIndices(), sample.getCornerSharpnesses(), m_settings);
 
-    settings.read_flag |= MOD_MESHSEQ_READ_ALL;
+  if (read_params.read_flag & MOD_MESHSEQ_READ_POLY) {
+    utils::read_face_set_sample(
+        mesh_to_export,
+        sample_sel,
+        m_iobject,
+        m_object_name,
+        [&](const std::string &face_set_name) { return m_schema.getFaceSet(face_set_name); });
   }
-  else {
-    /* If the face count changed (e.g. by triangulation), only read points.
-     * This prevents crash from #49813.
-     * TODO(kevin): perhaps find a better way to do this? */
-    if (face_counts->size() != existing_mesh->faces_num ||
-        face_indices->size() != existing_mesh->corners_num)
-    {
-      settings.read_flag = MOD_MESHSEQ_READ_VERT;
-
-      if (err_str) {
-        *err_str = RPT_(
-            "Topology has changed, perhaps by triangulating the mesh. Only vertices will be "
-            "read!");
-      }
-    }
-  }
-
-  /* Only read point data when streaming meshes, unless we need to create new ones. */
-  Mesh *mesh_to_export = new_mesh ? new_mesh : existing_mesh;
-  CDStreamConfig config = get_config(mesh_to_export);
-  config.time = sample_sel.getRequestedTime();
-  config.modifier_error_message = err_str;
-  read_subd_sample(m_iobject.getFullName(), &settings, m_schema, sample_sel, config);
 
   return mesh_to_export;
 }
 
 void AbcSubDReader::read_geometry(bke::GeometrySet &geometry_set,
                                   const Alembic::Abc::ISampleSelector &sample_sel,
-                                  const int read_flag,
-                                  const char *velocity_name,
-                                  const float velocity_scale,
-                                  const char **err_str)
+                                  const AbcReadGeometryParams &read_params,
+                                  const char **r_err_str)
 {
   Mesh *mesh = geometry_set.get_mesh_for_write();
 
@@ -1126,9 +1283,90 @@ void AbcSubDReader::read_geometry(bke::GeometrySet &geometry_set,
     return;
   }
 
-  Mesh *new_mesh = read_mesh(mesh, sample_sel, read_flag, velocity_name, velocity_scale, err_str);
+  Mesh *new_mesh = read_mesh(mesh, sample_sel, read_params, r_err_str);
 
   geometry_set.replace_mesh(new_mesh);
 }
 
-}  // namespace blender::io::alembic
+void AbcSubDReader::add_subdiv_modifier()
+{
+  ModifierData *md = BKE_modifier_new(eModifierType_Subsurf);
+  BLI_addtail(&m_object->modifiers, md);
+  BKE_modifiers_persistent_uid_init(*m_object, *md);
+
+  SubsurfModifierData *subdiv_data = reinterpret_cast<SubsurfModifierData *>(md);
+
+  try {
+    /* We only read the first sample as it is unlikely that those value are animated. */
+    ISampleSelector sample_selector = ISampleSelector(Alembic::Abc::index_t(0));
+    ISubDSchema::Sample sample = m_schema.getValue(sample_selector);
+
+    const AbcFaceVaryingInterpolateBoundary fvar_interpolate_boundary =
+        AbcFaceVaryingInterpolateBoundary(sample.getFaceVaryingInterpolateBoundary());
+
+    const AbcInterpolateBoundary interpolate_boundary = AbcInterpolateBoundary(
+        sample.getInterpolateBoundary());
+
+    /* FaceVaryingPropagateCorners should have a value of either 0 (false) or 1 (true). Consider
+     * only values that are greater than 0 as true to allow for bad values, but discard negative
+     * values for the potential set of true values are the value used by Alembic to tell that the
+     * property has not been initialized is negative. */
+    const bool propagate_corners = sample.getFaceVaryingPropagateCorners() > 0;
+
+    /* Confusingly, ALL is NONE and NONE is ALL. */
+    switch (fvar_interpolate_boundary) {
+      case AbcFaceVaryingInterpolateBoundary::ALL:
+        subdiv_data->uv_smooth = SUBSURF_UV_SMOOTH_NONE;
+        break;
+      case AbcFaceVaryingInterpolateBoundary::EDGE_AND_CORNERS: {
+        if (propagate_corners) {
+          subdiv_data->uv_smooth = SUBSURF_UV_SMOOTH_PRESERVE_CORNERS_JUNCTIONS_AND_CONCAVE;
+        }
+        else {
+          subdiv_data->uv_smooth = SUBSURF_UV_SMOOTH_PRESERVE_CORNERS;
+        }
+        break;
+      }
+      case AbcFaceVaryingInterpolateBoundary::NONE:
+        subdiv_data->uv_smooth = SUBSURF_UV_SMOOTH_ALL;
+        break;
+      case AbcFaceVaryingInterpolateBoundary::BOUNDARIES:
+        subdiv_data->uv_smooth = SUBSURF_UV_SMOOTH_PRESERVE_BOUNDARIES;
+        break;
+    }
+
+    switch (interpolate_boundary) {
+      case AbcInterpolateBoundary::NONE:
+        /* Blender has no concept for this. */
+        break;
+      case AbcInterpolateBoundary::EDGE_AND_CORNERS:
+        subdiv_data->boundary_smooth = SUBSURF_BOUNDARY_SMOOTH_PRESERVE_CORNERS;
+        break;
+      case AbcInterpolateBoundary::EDGE_ONLY:
+        subdiv_data->boundary_smooth = SUBSURF_BOUNDARY_SMOOTH_ALL;
+        break;
+    }
+
+    ICompoundProperty user_properties = m_schema.getUserProperties();
+
+    if (user_properties.valid() && user_properties.getPropertyHeader("subdivRenderLevels") &&
+        user_properties.getPropertyHeader("subdivViewportLevels"))
+    {
+      IInt32Property render_levels(user_properties, "subdivRenderLevels");
+      IInt32Property viewport_levels(user_properties, "subdivViewportLevels");
+
+      subdiv_data->renderLevels = short(render_levels.getValue(sample_selector));
+      subdiv_data->levels = short(viewport_levels.getValue(sample_selector));
+    }
+  }
+  catch (Alembic::Util::Exception &ex) {
+    CLOG_WARN(&LOG,
+              "Error reading subdivision parameter for '%s/%s' : %s",
+              m_iobject.getFullName().c_str(),
+              m_schema.getName().c_str(),
+              ex.what());
+  }
+}
+
+}  // namespace io::alembic
+}  // namespace blender

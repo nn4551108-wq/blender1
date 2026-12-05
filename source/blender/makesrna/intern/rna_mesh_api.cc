@@ -6,16 +6,13 @@
  * \ingroup RNA
  */
 
-#include <cstdio>
 #include <cstdlib>
 
 #include "RNA_define.hh"
 
 #include "DNA_customdata_types.h"
 
-#include "BLI_math_base.h"
-#include "BLI_sys_types.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_base_c.hh"
 
 #include "rna_internal.hh" /* own include */
 
@@ -25,9 +22,10 @@
 
 #  include "BKE_anim_data.hh"
 #  include "BKE_attribute.hh"
+#  include "BKE_customdata.hh"
+#  include "BKE_geometry_compare.hh"
 #  include "BKE_mesh.h"
 #  include "BKE_mesh.hh"
-#  include "BKE_mesh_compare.hh"
 #  include "BKE_mesh_mapping.hh"
 #  include "BKE_mesh_runtime.hh"
 #  include "BKE_mesh_tangent.hh"
@@ -39,10 +37,12 @@
 
 #  include "WM_api.hh"
 
+namespace blender {
+
 static const char *rna_Mesh_unit_test_compare(Mesh *mesh, Mesh *mesh2, float threshold)
 {
-  using namespace blender::bke::compare_meshes;
-  const std::optional<MeshMismatch> mismatch = compare_meshes(*mesh, *mesh2, threshold);
+  using namespace bke::compare_geometry;
+  const std::optional<GeoMismatch> mismatch = compare_meshes(*mesh, *mesh2, threshold);
 
   if (!mismatch) {
     return "Same";
@@ -55,31 +55,50 @@ static void rna_Mesh_sharp_from_angle_set(Mesh *mesh, const float angle)
 {
   mesh->attributes_for_write().remove("sharp_edge");
   mesh->attributes_for_write().remove("sharp_face");
-  blender::bke::mesh_sharp_edges_set_from_angle(*mesh, angle);
+  bke::mesh_sharp_edges_set_from_angle(*mesh, angle);
   DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
 }
 
 static void rna_Mesh_calc_tangents(Mesh *mesh, ReportList *reports, const char *uvmap)
 {
-  float(*r_looptangents)[4];
-
+  float4 *r_looptangents;
   if (CustomData_has_layer(&mesh->corner_data, CD_MLOOPTANGENT)) {
-    r_looptangents = static_cast<float(*)[4]>(
+    r_looptangents = static_cast<float4 *>(
         CustomData_get_layer_for_write(&mesh->corner_data, CD_MLOOPTANGENT, mesh->corners_num));
-    memset(r_looptangents, 0, sizeof(float[4]) * mesh->corners_num);
+    memset(reinterpret_cast<void *>(r_looptangents), 0, sizeof(float4) * mesh->corners_num);
   }
   else {
-    r_looptangents = static_cast<float(*)[4]>(CustomData_add_layer(
+    r_looptangents = static_cast<float4 *>(CustomData_add_layer(
         &mesh->corner_data, CD_MLOOPTANGENT, CD_SET_DEFAULT, mesh->corners_num));
     CustomData_set_layer_flag(&mesh->corner_data, CD_MLOOPTANGENT, CD_FLAG_TEMPORARY);
   }
 
-  BKE_mesh_calc_loop_tangent_single(mesh, uvmap, r_looptangents, reports);
+  if (!uvmap) {
+    uvmap = mesh->active_uv_map_name().c_str();
+  }
+
+  const bke::AttributeAccessor attributes = mesh->attributes();
+  const VArraySpan uv_map = *attributes.lookup<float2>(uvmap, bke::AttrDomain::Corner);
+  if (uv_map.is_empty()) {
+    BKE_reportf(reports,
+                RPT_ERROR,
+                "Tangent space computation needs a UV Map, \"%s\" not found, aborting",
+                uvmap);
+    return;
+  }
+
+  bke::mesh::calc_uv_tangent_tris_quads(mesh->vert_positions(),
+                                        mesh->faces(),
+                                        mesh->corner_verts(),
+                                        mesh->corner_normals(),
+                                        uv_map,
+                                        {r_looptangents, mesh->corners_num},
+                                        reports);
 }
 
 static void rna_Mesh_free_tangents(Mesh *mesh)
 {
-  CustomData_free_layers(&mesh->corner_data, CD_MLOOPTANGENT, mesh->corners_num);
+  CustomData_free_layers(&mesh->corner_data, CD_MLOOPTANGENT);
 }
 
 static void rna_Mesh_calc_corner_tri(Mesh *mesh)
@@ -87,21 +106,36 @@ static void rna_Mesh_calc_corner_tri(Mesh *mesh)
   mesh->corner_tris();
 }
 
-static void rna_Mesh_calc_smooth_groups(
-    Mesh *mesh, bool use_bitflags, int **r_poly_group, int *r_poly_group_num, int *r_group_total)
+static void rna_Mesh_calc_smooth_groups(Mesh *mesh,
+                                        bool use_bitflags,
+                                        bool use_boundary_vertices_for_bitflags,
+                                        int **r_poly_group,
+                                        int *r_poly_group_num,
+                                        int *r_group_total)
 {
-  using namespace blender;
   *r_poly_group_num = mesh->faces_num;
   const bke::AttributeAccessor attributes = mesh->attributes();
   const VArraySpan sharp_edges = *attributes.lookup<bool>("sharp_edge", bke::AttrDomain::Edge);
   const VArraySpan sharp_faces = *attributes.lookup<bool>("sharp_face", bke::AttrDomain::Face);
-  *r_poly_group = BKE_mesh_calc_smoothgroups(mesh->edges_num,
-                                             mesh->faces(),
-                                             mesh->corner_edges(),
-                                             sharp_edges,
-                                             sharp_faces,
-                                             r_group_total,
-                                             use_bitflags);
+  if (use_bitflags) {
+    *r_poly_group = BKE_mesh_calc_smoothgroups_bitflags(mesh->edges_num,
+                                                        mesh->verts_num,
+                                                        mesh->faces(),
+                                                        mesh->corner_edges(),
+                                                        mesh->corner_verts(),
+                                                        sharp_edges,
+                                                        sharp_faces,
+                                                        use_boundary_vertices_for_bitflags,
+                                                        r_group_total);
+  }
+  else {
+    *r_poly_group = BKE_mesh_calc_smoothgroups(mesh->edges_num,
+                                               mesh->faces(),
+                                               mesh->corner_edges(),
+                                               sharp_edges,
+                                               sharp_faces,
+                                               r_group_total);
+  }
 }
 
 static void rna_Mesh_normals_split_custom_set(Mesh *mesh,
@@ -109,7 +143,7 @@ static void rna_Mesh_normals_split_custom_set(Mesh *mesh,
                                               const float *normals,
                                               int normals_num)
 {
-  float(*corner_normals)[3] = (float(*)[3])normals;
+  float3 *corner_normals = reinterpret_cast<float3 *>(const_cast<float *>(normals));
   const int numloops = mesh->corners_num;
   if (normals_num != numloops * 3) {
     BKE_reportf(reports,
@@ -120,7 +154,7 @@ static void rna_Mesh_normals_split_custom_set(Mesh *mesh,
     return;
   }
 
-  BKE_mesh_set_custom_normals(mesh, corner_normals);
+  bke::mesh_set_custom_normals(*mesh, {corner_normals, numloops});
 
   DEG_id_tag_update(&mesh->id, 0);
 }
@@ -130,7 +164,7 @@ static void rna_Mesh_normals_split_custom_set_from_vertices(Mesh *mesh,
                                                             const float *normals,
                                                             int normals_num)
 {
-  float(*vert_normals)[3] = (float(*)[3])normals;
+  float3 *vert_normals = reinterpret_cast<float3 *>(const_cast<float *>(normals));
   const int numverts = mesh->verts_num;
   if (normals_num != numverts * 3) {
     BKE_reportf(reports,
@@ -141,21 +175,20 @@ static void rna_Mesh_normals_split_custom_set_from_vertices(Mesh *mesh,
     return;
   }
 
-  BKE_mesh_set_custom_normals_from_verts(mesh, vert_normals);
+  bke::mesh_set_custom_normals_from_verts(*mesh, {vert_normals, numverts});
 
   DEG_id_tag_update(&mesh->id, 0);
 }
 
 static void rna_Mesh_transform(Mesh *mesh, const float mat[16], bool shape_keys)
 {
-  BKE_mesh_transform(mesh, (const float(*)[4])mat, shape_keys);
+  bke::mesh_transform(*mesh, float4x4(mat), shape_keys);
 
   DEG_id_tag_update(&mesh->id, 0);
 }
 
 static void rna_Mesh_flip_normals(Mesh *mesh)
 {
-  using namespace blender;
   bke::mesh_flip_faces(*mesh, IndexMask(mesh->faces_num));
   BKE_mesh_tessface_clear(mesh);
   BKE_mesh_runtime_clear_geometry(mesh);
@@ -168,7 +201,7 @@ static void rna_Mesh_update(Mesh *mesh,
                             const bool calc_edges_loose)
 {
   if (calc_edges || ((mesh->faces_num || mesh->totface_legacy) && mesh->edges_num == 0)) {
-    blender::bke::mesh_calc_edges(*mesh, calc_edges, true);
+    bke::mesh_calc_edges(*mesh, calc_edges, true);
   }
 
   if (calc_edges_loose) {
@@ -181,6 +214,8 @@ static void rna_Mesh_update(Mesh *mesh,
   mesh->runtime->vert_normals_cache.tag_dirty();
   mesh->runtime->face_normals_cache.tag_dirty();
   mesh->runtime->corner_normals_cache.tag_dirty();
+  mesh->runtime->vert_normals_true_cache.tag_dirty();
+  mesh->runtime->face_normals_true_cache.tag_dirty();
 
   DEG_id_tag_update(&mesh->id, 0);
   WM_event_add_notifier(C, NC_GEOM | ND_DATA, mesh);
@@ -201,13 +236,27 @@ static void rna_Mesh_clear_geometry(Mesh *mesh)
   BKE_mesh_clear_geometry_and_metadata(mesh);
   BKE_animdata_free(&mesh->id, false);
 
-  blender::bke::mesh_ensure_required_data_layers(*mesh);
+  bke::mesh_ensure_required_data_layers(*mesh);
 
   DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY_ALL_MODES);
   WM_main_add_notifier(NC_GEOM | ND_DATA, mesh);
 }
 
+static bool rna_Mesh_validate(Mesh *mesh, const bool verbose, const bool /*clean_customdata*/)
+{
+  return !bke::mesh_validate(*mesh, verbose);
+}
+
+static bool rna_Mesh_validate_material_indices(Mesh *mesh)
+{
+  return !bke::mesh_validate_material_indices(*mesh);
+}
+
+}  // namespace blender
+
 #else
+
+namespace blender {
 
 void RNA_api_mesh(StructRNA *srna)
 {
@@ -249,9 +298,9 @@ void RNA_api_mesh(StructRNA *srna)
   RNA_def_function_flag(func, FUNC_USE_REPORTS);
   RNA_def_function_ui_description(
       func,
-      "Compute tangents and bitangent signs, to be used together with the split normals "
+      "Compute tangents and bitangent signs, to be used together with the custom normals "
       "to get a complete tangent space for normal mapping "
-      "(split normals are also computed if not yet present)");
+      "(custom normals are also computed if not yet present)");
   RNA_def_string(func,
                  "uvmap",
                  nullptr,
@@ -270,6 +319,16 @@ void RNA_api_mesh(StructRNA *srna)
   RNA_def_function_ui_description(func, "Calculate smooth groups from sharp edges");
   RNA_def_boolean(
       func, "use_bitflags", false, "", "Produce bitflags groups instead of simple numeric values");
+  RNA_def_boolean(
+      func,
+      "use_boundary_vertices_for_bitflags",
+      false,
+      "",
+      "Also consider different smoothgroups sharing only vertices (but without any common edge) "
+      "as neighbors, preventing them from sharing the same bitflag value. Only effective when "
+      "``use_bitflags`` is set. "
+      "WARNING: Will overflow (run out of available bits) easily with some types of topology, "
+      "e.g. large fans of sharp edges");
   /* return values */
   parm = RNA_def_int_array(func, "poly_groups", 1, nullptr, 0, 0, "", "Smooth Groups", 0, 0);
   RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_OUTPUT);
@@ -279,7 +338,7 @@ void RNA_api_mesh(StructRNA *srna)
 
   func = RNA_def_function(srna, "normals_split_custom_set", "rna_Mesh_normals_split_custom_set");
   RNA_def_function_ui_description(func,
-                                  "Define custom split normals of this mesh "
+                                  "Define custom normals of this mesh "
                                   "(use zero-vectors to keep auto ones)");
   RNA_def_function_flag(func, FUNC_USE_REPORTS);
   /* TODO: see how array size of 0 works, this shouldn't be used. */
@@ -290,10 +349,9 @@ void RNA_api_mesh(StructRNA *srna)
   func = RNA_def_function(srna,
                           "normals_split_custom_set_from_vertices",
                           "rna_Mesh_normals_split_custom_set_from_vertices");
-  RNA_def_function_ui_description(
-      func,
-      "Define custom split normals of this mesh, from vertices' normals "
-      "(use zero-vectors to keep auto ones)");
+  RNA_def_function_ui_description(func,
+                                  "Define custom normals of this mesh, from vertices' normals "
+                                  "(use zero-vectors to keep auto ones)");
   RNA_def_function_flag(func, FUNC_USE_REPORTS);
   /* TODO: see how array size of 0 works, this shouldn't be used. */
   parm = RNA_def_float_array(func, "normals", 1, nullptr, -1.0f, 1.0f, "", "Normals", 0.0f, 0.0f);
@@ -330,22 +388,19 @@ void RNA_api_mesh(StructRNA *srna)
   func = RNA_def_function(srna, "clear_geometry", "rna_Mesh_clear_geometry");
   RNA_def_function_ui_description(
       func,
-      "Remove all geometry from the mesh. Note that this does not free shape keys or materials");
+      "Remove all geometry from the mesh. Note that this does not free shape keys or materials.");
 
-  func = RNA_def_function(srna, "validate", "BKE_mesh_validate");
+  func = RNA_def_function(srna, "validate", "rna_Mesh_validate");
   RNA_def_function_ui_description(func,
                                   "Validate geometry, return True when the mesh has had "
                                   "invalid geometry corrected/removed");
   RNA_def_boolean(func, "verbose", false, "Verbose", "Output information about the errors found");
-  RNA_def_boolean(func,
-                  "clean_customdata",
-                  true,
-                  "Clean Custom Data",
-                  "Remove temp/cached custom-data layers, like e.g. normals...");
+  RNA_def_boolean(
+      func, "clean_customdata", true, "Clean Custom Data", "Deprecated, has no effect");
   parm = RNA_def_boolean(func, "result", false, "Result", "");
   RNA_def_function_return(func, parm);
 
-  func = RNA_def_function(srna, "validate_material_indices", "BKE_mesh_validate_material_indices");
+  func = RNA_def_function(srna, "validate_material_indices", "rna_Mesh_validate_material_indices");
   RNA_def_function_ui_description(
       func,
       "Validate material indices of polygons, return True when the mesh has had "
@@ -358,5 +413,7 @@ void RNA_api_mesh(StructRNA *srna)
   parm = RNA_def_int_vector(func, "result", 3, nullptr, 0, INT_MAX, "Result", nullptr, 0, INT_MAX);
   RNA_def_function_output(func, parm);
 }
+
+}  // namespace blender
 
 #endif

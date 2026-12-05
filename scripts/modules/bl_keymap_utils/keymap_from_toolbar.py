@@ -24,6 +24,7 @@ def generate(context, space_type, *, use_fallback_keys=True, use_reset=True):
                 ("ctrl", False),
                 ("alt", False),
                 ("oskey", False),
+                ("hyper", False),
                 ("key_modifier", 'NONE'),
         ):
             val = getattr(kmi, attr)
@@ -33,6 +34,9 @@ def generate(context, space_type, *, use_fallback_keys=True, use_reset=True):
 
     def dict_as_tuple(d):
         return tuple((k, v) for (k, v) in sorted(d.items()))
+
+    wm_tool_set_by_id_compat = {"wm.tool_set_by_id_hold"}
+    wm_tool_set_by_id_all = {"wm.tool_set_by_id", *wm_tool_set_by_id_compat}
 
     cls = ToolSelectPanelHelper._tool_class_from_space_type(space_type)
 
@@ -84,12 +88,18 @@ def generate(context, space_type, *, use_fallback_keys=True, use_reset=True):
     if keymap_src is not None:
         for kmi_src in keymap_src.keymap_items:
             # Skip tools that aren't currently shown.
+            kmi_src_idname = kmi_src.idname
             if (
-                    (kmi_src.idname == "wm.tool_set_by_id") and
+                    (kmi_src_idname in wm_tool_set_by_id_all) and
                     (kmi_src.properties.name not in items_all_id)
             ):
                 continue
-            keymap.keymap_items.new_from_item(kmi_src)
+            kmi_new = keymap.keymap_items.new_from_item(kmi_src)
+            if kmi_src_idname in wm_tool_set_by_id_compat:
+                # The popup closes once a tool is picked, so holding is meaningless, set the tool instead.
+                # NOTE: changing the `idname` clears all properties, so the tool name must be copied back.
+                kmi_new.idname = "wm.tool_set_by_id"
+                kmi_new.properties.name = kmi_src.properties.name
     del keymap_src
     del items_all_id
 
@@ -106,10 +116,6 @@ def generate(context, space_type, *, use_fallback_keys=True, use_reset=True):
         kmi_hack = keymap.keymap_items.new("wm.tool_set_by_id", 'NONE', 'PRESS')
         kmi_hack_properties = kmi_hack.properties
         kmi_hack.active = False
-
-        kmi_hack_brush_select = keymap.keymap_items.new("paint.brush_select", 'NONE', 'PRESS')
-        kmi_hack_brush_select_properties = kmi_hack_brush_select.properties
-        kmi_hack_brush_select.active = False
 
     if use_release_confirm or use_tap_reset:
         kmi_toolbar = wm.keyconfigs.find_item_from_operator(
@@ -161,53 +167,18 @@ def generate(context, space_type, *, use_fallback_keys=True, use_reset=True):
         if use_hack_properties:
             # First check for direct assignment.
             kmi_hack_properties.name = item.idname
-            kmi_found = wm.keyconfigs.find_item_from_operator(
-                idname="wm.tool_set_by_id",
-                context='INVOKE_REGION_WIN',
-                # properties={"name": item.idname},
-                properties=kmi_hack_properties,
-                include={'KEYBOARD'},
-            )[1]
-
-            if kmi_found is None:
-                if item.data_block:
-                    # PAINT_OT_brush_select
-                    mode = context.active_object.mode
-                    # See: BKE_paint_get_tool_prop_id_from_paintmode
-                    if space_type == 'IMAGE_EDITOR':
-                        if context.space_data.mode == 'PAINT':
-                            attr = "image_tool"
-                        else:
-                            attr = None
-                    elif space_type == 'VIEW_3D':
-                        attr = {
-                            'SCULPT': "sculpt_tool",
-                            'VERTEX_PAINT': "vertex_tool",
-                            'WEIGHT_PAINT': "weight_tool",
-                            'TEXTURE_PAINT': "image_tool",
-                            'PAINT_GPENCIL': "gpencil_tool",
-                            'VERTEX_GPENCIL': "gpencil_vertex_tool",
-                            'SCULPT_GPENCIL': "gpencil_sculpt_tool",
-                            'WEIGHT_GPENCIL': "gpencil_weight_tool",
-                            'SCULPT_CURVES': "curves_sculpt_tool",
-                        }.get(mode, None)
-                    else:
-                        attr = None
-
-                    if attr is not None:
-                        setattr(kmi_hack_brush_select_properties, attr, item.data_block)
-                        kmi_found = wm.keyconfigs.find_item_from_operator(
-                            idname="paint.brush_select",
-                            context='INVOKE_REGION_WIN',
-                            properties=kmi_hack_brush_select_properties,
-                            include={'KEYBOARD'},
-                        )[1]
-                    elif mode in {'EDIT', 'PARTICLE_EDIT', 'SCULPT_GPENCIL'}:
-                        # Doesn't use brushes
-                        pass
-                    else:
-                        print("Unsupported mode:", mode)
-                    del mode, attr
+            # Only the `name` is set, so these properties also match the "hold" operator.
+            for kmi_found_idname in ("wm.tool_set_by_id", *wm_tool_set_by_id_compat):
+                kmi_found = wm.keyconfigs.find_item_from_operator(
+                    idname=kmi_found_idname,
+                    context='INVOKE_REGION_WIN',
+                    # properties={"name": item.idname},
+                    properties=kmi_hack_properties,
+                    include={'KEYBOARD'},
+                )[1]
+                if kmi_found is not None:
+                    break
+            del kmi_found_idname
 
         else:
             kmi_found = None
@@ -268,7 +239,7 @@ def generate(context, space_type, *, use_fallback_keys=True, use_reset=True):
         if (
                 (len(kmi_found_type) == 1) or
                 # When a tool is being activated instead of running an operator, just copy the shortcut.
-                (kmi_found.idname in {"wm.tool_set_by_id", "WM_OT_tool_set_by_id"})
+                (kmi_found.idname in wm_tool_set_by_id_all)
         ):
             kmi_args = {"type": kmi_found_type, **modifier_keywords_from_item(kmi_found)}
             if kmi_unique_or_pass(kmi_args):
@@ -401,7 +372,6 @@ def generate(context, space_type, *, use_fallback_keys=True, use_reset=True):
 
     if use_hack_properties:
         keymap.keymap_items.remove(kmi_hack)
-        keymap.keymap_items.remove(kmi_hack_brush_select)
 
     # Keep last so we can try add a key without any modifiers
     # in the case this toolbar was activated with modifiers.

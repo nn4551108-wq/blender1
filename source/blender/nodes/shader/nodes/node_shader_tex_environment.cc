@@ -2,10 +2,14 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup shdnodes
+ */
+
 #include "node_shader_util.hh"
 #include "node_util.hh"
 
-#include "BKE_image.h"
+#include "BKE_image.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_texture.h"
 
@@ -13,17 +17,19 @@
 
 #include "DEG_depsgraph_query.hh"
 
-namespace blender::nodes::node_shader_tex_environment_cc {
+namespace blender {
+
+namespace nodes::node_shader_tex_environment_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Vector>("Vector").hide_value();
-  b.add_output<decl::Color>("Color").no_muted_links();
+  b.add_input<decl::Vector>("Vector"_ustr).hide_value();
+  b.add_output<decl::Color>("Color"_ustr).no_muted_links();
 }
 
 static void node_shader_init_tex_environment(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeTexEnvironment *tex = MEM_cnew<NodeTexEnvironment>("NodeTexEnvironment");
+  NodeTexEnvironment *tex = MEM_new<NodeTexEnvironment>("NodeTexEnvironment");
   BKE_texture_mapping_default(&tex->base.tex_mapping, TEXMAP_TYPE_POINT);
   BKE_texture_colormapping_default(&tex->base.color_mapping);
   tex->projection = SHD_PROJ_EQUIRECTANGULAR;
@@ -38,15 +44,19 @@ static int node_shader_gpu_tex_environment(GPUMaterial *mat,
                                            GPUNodeStack *in,
                                            GPUNodeStack *out)
 {
-  Image *ima = (Image *)node->id;
-  NodeTexEnvironment *tex = (NodeTexEnvironment *)node->storage;
+  Image *ima = id_cast<Image *>(node->id);
+  NodeTexEnvironment *tex = static_cast<NodeTexEnvironment *>(node->storage);
 
   /* We get the image user from the original node, since GPU image keeps
    * a pointer to it and the dependency refreshes the original. */
   bNode *node_original = node->runtime->original ? node->runtime->original : node;
-  NodeTexImage *tex_original = (NodeTexImage *)node_original->storage;
+  NodeTexImage *tex_original = static_cast<NodeTexImage *>(node_original->storage);
   ImageUser *iuser = &tex_original->iuser;
-  GPUSamplerState sampler = {GPU_SAMPLER_FILTERING_LINEAR | GPU_SAMPLER_FILTERING_ANISOTROPIC,
+  /* Setting the GPU_SAMPLER_FILTERING_ANISOTROPIC_ENABLE enables anisotropic filtering. The
+   * exact number of samples are being determined at bind time by the engine.
+   * See #blender::draw::PassBase<T>::material_set */
+  GPUSamplerState sampler = {GPU_SAMPLER_FILTERING_LINEAR |
+                                 GPU_SAMPLER_FILTERING_ANISOTROPIC_ENABLE,
                              GPU_SAMPLER_EXTEND_MODE_REPEAT,
                              GPU_SAMPLER_EXTEND_MODE_REPEAT};
   /* TODO(@fclem): For now assume mipmap is always enabled. */
@@ -56,14 +66,12 @@ static int node_shader_gpu_tex_environment(GPUMaterial *mat,
 
   GPUNodeLink *outalpha;
 
-  /* HACK(@fclem): For lookdev mode: do not compile an empty environment and just create an empty
-   * texture entry point. We manually bind to it after #DRW_shgroup_add_material_resources(). */
-  if (!ima && !GPU_material_flag_get(mat, GPU_MATFLAG_LOOKDEV_HACK)) {
+  if (!ima) {
     return GPU_stack_link(mat, node, "node_tex_environment_empty", in, out);
   }
 
   if (!in[0].link) {
-    GPU_link(mat, "node_tex_coord_position", &in[0].link);
+    GPU_link(mat, "node_tex_coord_position", GPU_shading_data(), &in[0].link);
     node_shader_gpu_bump_tex_coord(mat, node, &in[0].link);
   }
 
@@ -77,7 +85,7 @@ static int node_shader_gpu_tex_environment(GPUMaterial *mat,
     /* Force the highest mipmap and don't do anisotropic filtering.
      * This is to fix the artifact caused by derivatives discontinuity. */
     sampler.disable_filtering_flag(GPU_SAMPLER_FILTERING_MIPMAP |
-                                   GPU_SAMPLER_FILTERING_ANISOTROPIC);
+                                   GPU_SAMPLER_FILTERING_ANISOTROPIC_MASK);
   }
   else {
     GPU_link(mat, "node_tex_environment_mirror_ball", in[0].link, &in[0].link);
@@ -106,9 +114,15 @@ static int node_shader_gpu_tex_environment(GPUMaterial *mat,
   }
 
   /* Sample texture with correct interpolation. */
-  GPU_link(mat, gpu_fn, in[0].link, GPU_image(mat, ima, iuser, sampler), &out[0].link, &outalpha);
+  GPU_link(mat,
+           gpu_fn,
+           in[0].link,
+           GPU_image(mat, ima, iuser, sampler),
+           GPU_kernel_globals(),
+           &out[0].link,
+           &outalpha);
 
-  if (out[0].hasoutput && ima) {
+  if (out[0].hasoutput && out[0].link && ima) {
     if (ELEM(ima->alpha_mode, IMA_ALPHA_IGNORE, IMA_ALPHA_CHANNEL_PACKED) ||
         IMB_colormanagement_space_name_is_data(ima->colorspace_settings.name))
     {
@@ -142,10 +156,10 @@ NODE_SHADER_MATERIALX_BEGIN
   NodeTexEnvironment *tex_env = static_cast<NodeTexEnvironment *>(node_->storage);
 
   std::string image_path = image->id.name;
-  if (export_image_fn_) {
-    Scene *scene = DEG_get_input_scene(depsgraph_);
-    Main *bmain = DEG_get_bmain(depsgraph_);
-    image_path = export_image_fn_(bmain, scene, image, &tex_env->iuser);
+  if (graph_.export_params.image_fn) {
+    Scene *scene = DEG_get_input_scene(graph_.depsgraph);
+    Main *bmain = DEG_get_bmain(graph_.depsgraph);
+    image_path = graph_.export_params.image_fn(bmain, scene, image, &tex_env->iuser);
   }
 
   NodeItem vector = get_input_link("Vector", NodeItem::Type::Vector2);
@@ -180,24 +194,34 @@ NODE_SHADER_MATERIALX_BEGIN
 #endif
 NODE_SHADER_MATERIALX_END
 
-}  // namespace blender::nodes::node_shader_tex_environment_cc
+}  // namespace nodes::node_shader_tex_environment_cc
 
 /* node type definition */
 void register_node_type_sh_tex_environment()
 {
-  namespace file_ns = blender::nodes::node_shader_tex_environment_cc;
+  namespace file_ns = nodes::node_shader_tex_environment_cc;
 
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, SH_NODE_TEX_ENVIRONMENT, "Environment Texture", NODE_CLASS_TEXTURE);
+  sh_node_type_base(&ntype, "ShaderNodeTexEnvironment"_ustr, SH_NODE_TEX_ENVIRONMENT);
+  ntype.ui_name = "Environment Texture";
+  ntype.ui_description =
+      "Sample an image file as an environment texture. Typically used to light the scene with the "
+      "background node";
+  ntype.enum_name_legacy = "TEX_ENVIRONMENT";
+  ntype.nclass = NODE_CLASS_TEXTURE;
   ntype.declare = file_ns::node_declare;
   ntype.initfunc = file_ns::node_shader_init_tex_environment;
-  node_type_storage(
-      &ntype, "NodeTexEnvironment", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeTexEnvironment",
+                         node_free_standard_storage<NodeTexEnvironment>,
+                         node_copy_standard_storage<NodeTexEnvironment>);
   ntype.gpu_fn = file_ns::node_shader_gpu_tex_environment;
   ntype.labelfunc = node_image_label;
-  blender::bke::node_type_size_preset(&ntype, blender::bke::eNodeSizePreset::LARGE);
+  ntype.default_width = bke::NodeWidth::_240;
   ntype.materialx_fn = file_ns::node_shader_materialx;
 
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 }
+
+}  // namespace blender

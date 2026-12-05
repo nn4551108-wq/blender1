@@ -6,23 +6,20 @@
  * \ingroup edmesh
  */
 
-#include "BLI_color.hh"
 #include "BLI_generic_pointer.hh"
-#include "BLI_math_quaternion.hh"
 
 #include "BKE_attribute.hh"
+#include "BKE_attribute_legacy_convert.hh"
 #include "BKE_context.hh"
 #include "BKE_editmesh.hh"
 #include "BKE_layer.hh"
 #include "BKE_mesh.hh"
-#include "BKE_report.hh"
 #include "BKE_type_conversions.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
-#include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
 #include "ED_geometry.hh"
@@ -32,27 +29,20 @@
 #include "ED_transform.hh"
 #include "ED_view3d.hh"
 
-#include "BLT_translation.hh"
-
 #include "DNA_object_types.h"
 
-#include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
-
-#include "bmesh_tools.hh"
-
-#include "DEG_depsgraph.hh"
-#include "DEG_depsgraph_query.hh"
 
 #include "mesh_intern.hh"
 
-using blender::Vector;
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Delete Operator
  * \{ */
 
-namespace blender::ed::mesh {
+namespace ed::mesh {
 
 static char domain_to_htype(const bke::AttrDomain domain)
 {
@@ -77,6 +67,12 @@ static bool mesh_active_attribute_poll(bContext *C)
     return false;
   }
   const Mesh *mesh = ED_mesh_context(C);
+  if (mesh == nullptr) {
+    return false;
+  }
+  if (!mesh->runtime->edit_mesh) {
+    return false;
+  }
   if (!geometry::attribute_set_poll(*C, mesh->id)) {
     return false;
   }
@@ -104,15 +100,15 @@ static void bmesh_vert_edge_face_layer_selected_values_set(BMesh &bm,
  * For face select mode, set face corner values of any selected face. For edge and vertex
  * select mode, set face corner values of loops connected to selected vertices.
  */
-static void bmesh_loop_layer_selected_values_set(BMEditMesh &em,
+static void bmesh_loop_layer_selected_values_set(BMesh &bm,
+                                                 const short selectmode,
                                                  const GPointer value,
                                                  const int offset)
 {
   /* In the separate select modes we may set the same loop values more than once.
    * This is okay because we're always setting the same value. */
-  BMesh &bm = *em.bm;
   const CPPType &type = *value.type();
-  if (em.selectmode & SCE_SELECT_FACE) {
+  if (selectmode & SCE_SELECT_FACE) {
     BMIter face_iter;
     BMFace *face;
     BM_ITER_MESH (face, &face_iter, &bm, BM_FACES_OF_MESH) {
@@ -125,7 +121,7 @@ static void bmesh_loop_layer_selected_values_set(BMEditMesh &em,
       }
     }
   }
-  if (em.selectmode & (SCE_SELECT_VERTEX | SCE_SELECT_EDGE)) {
+  if (selectmode & (SCE_SELECT_VERTEX | SCE_SELECT_EDGE)) {
     BMIter vert_iter;
     BMVert *vert;
     BM_ITER_MESH (vert, &vert_iter, &bm, BM_VERTS_OF_MESH) {
@@ -140,18 +136,22 @@ static void bmesh_loop_layer_selected_values_set(BMEditMesh &em,
   }
 }
 
-static int mesh_set_attribute_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus mesh_set_attribute_exec(bContext *C, wmOperator *op)
 {
+  const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      scene, view_layer, CTX_wm_view3d(C));
+      *bmain, scene, view_layer, CTX_wm_view3d(C));
 
-  Mesh *mesh = ED_mesh_context(C);
-  CustomDataLayer *active_attribute = BKE_id_attributes_active_get(&mesh->id);
-  const eCustomDataType active_type = eCustomDataType(active_attribute->type);
-  const CPPType &type = *bke::custom_data_type_to_cpp_type(active_type);
+  Mesh *active_mesh = ED_mesh_context(C);
+  BMesh *active_bm = BKE_editmesh_bmesh_ensure(active_mesh);
+  AttributeOwner active_owner = AttributeOwner::from_id(&active_mesh->id);
+  const StringRef name = *BKE_attributes_active_name_get(active_owner);
+  const BMDataLayerLookup active_attr = BM_data_layer_lookup(*active_bm, name);
+  const bke::AttrType active_type = active_attr.type;
+  const CPPType &type = bke::attribute_type_to_cpp_type(active_type);
 
   BUFFER_FOR_CPP_TYPE_VALUE(type, buffer);
   BLI_SCOPED_DEFER([&]() { type.destruct(buffer); });
@@ -162,18 +162,16 @@ static int mesh_set_attribute_exec(bContext *C, wmOperator *op)
 
   bool changed = false;
   for (Object *object : objects) {
-    Mesh *mesh = static_cast<Mesh *>(object->data);
-    BMEditMesh *em = BKE_editmesh_from_object(object);
-    BMesh *bm = em->bm;
-
-    CustomDataLayer *layer = BKE_id_attributes_active_get(&mesh->id);
-    if (!layer) {
+    Mesh *mesh = id_cast<Mesh *>(object->data);
+    EditMesh *em = BKE_editmesh_from_object(object);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
+    BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name);
+    if (!attr) {
       continue;
     }
     /* Use implicit conversions to try to handle the case where the active attribute has a
      * different type on multiple objects. */
-    const eCustomDataType dst_data_type = eCustomDataType(active_attribute->type);
-    const CPPType &dst_type = *bke::custom_data_type_to_cpp_type(dst_data_type);
+    const CPPType &dst_type = bke::attribute_type_to_cpp_type(attr.type);
     if (&type != &dst_type && !conversions.is_convertible(type, dst_type)) {
       continue;
     }
@@ -181,21 +179,21 @@ static int mesh_set_attribute_exec(bContext *C, wmOperator *op)
     BLI_SCOPED_DEFER([&]() { dst_type.destruct(dst_buffer); });
     conversions.convert_to_uninitialized(type, dst_type, value.get(), dst_buffer);
     const GPointer dst_value(dst_type, dst_buffer);
-    switch (BKE_id_attribute_domain(&mesh->id, layer)) {
+    switch (attr.domain) {
       case bke::AttrDomain::Point:
         bmesh_vert_edge_face_layer_selected_values_set(
-            *bm, BM_VERTS_OF_MESH, dst_value, layer->offset);
+            *bm, BM_VERTS_OF_MESH, dst_value, attr.offset);
         break;
       case bke::AttrDomain::Edge:
         bmesh_vert_edge_face_layer_selected_values_set(
-            *bm, BM_EDGES_OF_MESH, dst_value, layer->offset);
+            *bm, BM_EDGES_OF_MESH, dst_value, attr.offset);
         break;
       case bke::AttrDomain::Face:
         bmesh_vert_edge_face_layer_selected_values_set(
-            *bm, BM_FACES_OF_MESH, dst_value, layer->offset);
+            *bm, BM_FACES_OF_MESH, dst_value, attr.offset);
         break;
       case bke::AttrDomain::Corner:
-        bmesh_loop_layer_selected_values_set(*em, dst_value, layer->offset);
+        bmesh_loop_layer_selected_values_set(*bm, em->selectmode, dst_value, attr.offset);
         break;
       default:
         BLI_assert_unreachable();
@@ -213,14 +211,18 @@ static int mesh_set_attribute_exec(bContext *C, wmOperator *op)
   return changed ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
 
-static int mesh_set_attribute_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+static wmOperatorStatus mesh_set_attribute_invoke(bContext *C,
+                                                  wmOperator *op,
+                                                  const wmEvent *event)
 {
   Mesh *mesh = ED_mesh_context(C);
-  BMesh *bm = mesh->runtime->edit_mesh->bm;
+  BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
+  AttributeOwner owner = AttributeOwner::from_id(&mesh->id);
 
-  const CustomDataLayer *layer = BKE_id_attributes_active_get(&mesh->id);
-  const eCustomDataType data_type = eCustomDataType(layer->type);
-  const bke::AttrDomain domain = BKE_id_attribute_domain(&mesh->id, layer);
+  const StringRef name = *BKE_attributes_active_name_get(owner);
+  const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name);
+  const bke::AttrType data_type = attr.type;
+  const bke::AttrDomain domain = attr.domain;
   const BMElem *active_elem = BM_mesh_active_elem_get(bm);
   if (!active_elem) {
     return WM_operator_props_popup(C, op, event);
@@ -232,8 +234,8 @@ static int mesh_set_attribute_invoke(bContext *C, wmOperator *op, const wmEvent 
     return WM_operator_props_popup(C, op, event);
   }
 
-  const CPPType &type = *bke::custom_data_type_to_cpp_type(data_type);
-  const GPointer active_value(type, POINTER_OFFSET(active_elem->head.data, layer->offset));
+  const CPPType &type = bke::attribute_type_to_cpp_type(data_type);
+  const GPointer active_value(type, POINTER_OFFSET(active_elem->head.data, attr.offset));
 
   PropertyRNA *prop = geometry::rna_property_for_type(*op->ptr, data_type);
   if (!RNA_property_is_set(op->ptr, prop)) {
@@ -245,21 +247,22 @@ static int mesh_set_attribute_invoke(bContext *C, wmOperator *op, const wmEvent 
 
 static void mesh_set_attribute_ui(bContext *C, wmOperator *op)
 {
-  uiLayout *layout = uiLayoutColumn(op->layout, true);
-  uiLayoutSetPropSep(layout, true);
-  uiLayoutSetPropDecorate(layout, false);
+  ui::Layout &layout = op->layout->column(true);
+  layout.use_property_split_set(true);
+  layout.use_property_decorate_set(false);
 
   Mesh *mesh = ED_mesh_context(C);
-  CustomDataLayer *active_attribute = BKE_id_attributes_active_get(&mesh->id);
-  const eCustomDataType active_type = eCustomDataType(active_attribute->type);
-  const StringRefNull prop_name = geometry::rna_property_name_for_type(active_type);
-  const char *name = active_attribute->name;
-  uiItemR(layout, op->ptr, prop_name.c_str(), UI_ITEM_NONE, name, ICON_NONE);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
+  AttributeOwner owner = AttributeOwner::from_id(&mesh->id);
+  const StringRef name = *BKE_attributes_active_name_get(owner);
+  const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name);
+  const StringRefNull prop_name = geometry::rna_property_name_for_type(attr.type);
+  layout.prop(op->ptr, prop_name, UI_ITEM_NONE, name, ICON_NONE);
 }
 
 }  // namespace set_attribute
 
-}  // namespace blender::ed::mesh
+}  // namespace ed::mesh
 
 void MESH_OT_attribute_set(wmOperatorType *ot)
 {
@@ -276,7 +279,9 @@ void MESH_OT_attribute_set(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  blender::ed::geometry::register_rna_properties_for_attribute_types(*ot->srna);
+  ed::geometry::register_rna_properties_for_attribute_types(*ot->srna);
 }
 
 /** \} */
+
+}  // namespace blender

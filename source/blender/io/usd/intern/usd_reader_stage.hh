@@ -8,19 +8,18 @@
 #include "BLI_vector.hh"
 
 #include "usd.hh"
-#include "usd_hash_types.hh"
+#include "usd_reader_domelight.hh"
 #include "usd_reader_prim.hh"
 
 #include <pxr/usd/usdGeom/imageable.h>
-
-#include <string>
+struct ImportSettings;
+namespace blender {
 
 struct Collection;
-struct ImportSettings;
 struct Main;
 struct ReportList;
 
-namespace blender::io::usd {
+namespace io::usd {
 
 class USDPointInstancerReader;
 
@@ -28,9 +27,9 @@ class USDPointInstancerReader;
  * Map a USD prototype prim path to the list of readers that convert
  * the prototype data.
  */
-using ProtoReaderMap = blender::Map<pxr::SdfPath, blender::Vector<USDPrimReader *>>;
+using ProtoReaderMap = Map<pxr::SdfPath, Vector<USDPrimReader *>>;
 
-using UsdPathSet = blender::Set<pxr::SdfPath>;
+using UsdPathSet = Set<pxr::SdfPath>;
 
 class USDStageReader {
 
@@ -39,11 +38,15 @@ class USDStageReader {
   USDImportParams params_;
   ImportSettings settings_;
 
-  blender::Vector<USDPrimReader *> readers_;
+  Vector<USDPrimReader *> readers_;
+
+  /* USD dome lights are converted to a world material,
+   * rather than light objects, so are handled differently */
+  Vector<USDDomeLightReader *> dome_light_readers_;
 
   /* USD material prim paths encountered during stage
    * traversal, for importing unused materials. */
-  blender::Vector<std::string> material_paths_;
+  Vector<pxr::SdfPath> material_paths_;
 
   /* Readers for scene-graph instance prototypes. */
   ProtoReaderMap proto_readers_;
@@ -54,13 +57,18 @@ class USDStageReader {
  public:
   USDStageReader(pxr::UsdStageRefPtr stage,
                  const USDImportParams &params,
-                 const ImportSettings &settings);
+                 const std::function<CacheFile *()> &get_cache_file_fn = {});
 
   ~USDStageReader();
 
+  /** Create a reader for the given prim if allowed by the import parameters. */
   USDPrimReader *create_reader_if_allowed(const pxr::UsdPrim &prim);
 
-  USDPrimReader *create_reader(const pxr::UsdPrim &prim);
+  /**
+   * Create a reader for the given prim for use with either the sequence cache modifier or the
+   * transform cache constraint.
+   */
+  USDPrimReader *create_reader_for_cache(const pxr::UsdPrim &prim);
 
   void collect_readers();
 
@@ -82,6 +90,19 @@ class USDStageReader {
    * materials. */
   void fake_users_for_unused_materials();
 
+  /**
+   * Discover the USD materials that can be converted
+   * by material import hook add-ons.
+   */
+  void find_material_import_hook_sources();
+
+  /**
+   * Invoke USD hook add-ons to convert materials.  This function
+   * should be called from the main thread and not from a
+   * background job.
+   */
+  void call_material_import_hooks(struct Main *bmain) const;
+
   bool valid() const;
 
   pxr::UsdStageRefPtr stage()
@@ -99,17 +120,19 @@ class USDStageReader {
   }
 
   /** Get the wmJobWorkerStatus-provided `reports` list pointer, to use with the BKE_report API. */
-  ReportList *reports() const
-  {
-    return params_.worker_status ? params_.worker_status->reports : nullptr;
-  }
+  ReportList *reports() const;
 
   /** Clear all cached reader collections. */
   void clear_readers();
 
-  const blender::Vector<USDPrimReader *> &readers() const
+  const Vector<USDPrimReader *> &readers() const
   {
     return readers_;
+  };
+
+  const Vector<USDDomeLightReader *> &dome_light_readers() const
+  {
+    return dome_light_readers_;
   };
 
   void sort_readers();
@@ -140,7 +163,7 @@ class USDStageReader {
   USDPrimReader *collect_readers(const pxr::UsdPrim &prim,
                                  const UsdPathSet &pruned_prims,
                                  bool defined_prims_only,
-                                 blender::Vector<USDPrimReader *> &r_readers);
+                                 Vector<USDPrimReader *> &r_readers);
 
   /**
    * Returns true if the given prim should be included in the
@@ -161,6 +184,13 @@ class USDStageReader {
   bool include_by_purpose(const pxr::UsdGeomImageable &imageable) const;
 
   /**
+   * Returns true if the given reader can use the parent of the encapsulated USD prim
+   * to compute the Blender object's transform. If so, the reader is appropriately
+   * flagged and the function returns true. Otherwise, the function returns false.
+   */
+  bool merge_with_parent(USDPrimReader *reader) const;
+
+  /**
    * Returns true if the specified UsdPrim is a UsdGeom primitive,
    * procedural shape, such as UsdGeomCube.
    */
@@ -174,6 +204,7 @@ class USDStageReader {
    *         does not contain any point instancers.
    */
   UsdPathSet collect_point_instancer_proto_paths() const;
+  void collect_point_instancer_proto_paths(const pxr::UsdPrim &prim, UsdPathSet &r_paths) const;
 
   /**
    * Populate the instancer_proto_readers_ map for the prototype prims
@@ -184,4 +215,6 @@ class USDStageReader {
   void create_point_instancer_proto_readers(const UsdPathSet &proto_paths);
 };
 
-};  // namespace blender::io::usd
+};  // namespace io::usd
+
+}  // namespace blender

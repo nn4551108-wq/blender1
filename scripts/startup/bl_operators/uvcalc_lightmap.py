@@ -215,8 +215,10 @@ class prettyface:
                 yspan = y2 - y1
                 for uvco in uv:
                     x, y = uvco
-                    uvco[:] = ((x1 + (x * xspan)),
-                               (y1 + (y * yspan)))
+                    uvco[:] = (
+                        (x1 + (x * xspan)),
+                        (y1 + (y * yspan))
+                    )
 
     def __hash__(self):
         # None unique hash
@@ -320,11 +322,11 @@ def lightmap_uvpack(
                 if added_ids[i]:
                     continue
                 tri1 = tri_lengths[i]
-                f1, lens1, lo1 = tri1
+                _f1, lens1, lo1 = tri1
 
                 sorted_l = (lens1[lo1[0]], lens1[lo1[1]], lens1[lo1[2]])
                 added_ids[i] = True
-                vec, nearest, dist = kd.find(sorted_l, filter=lambda idx: not added_ids[idx])
+                _vec, nearest, dist = kd.find(sorted_l, filter=lambda idx: not added_ids[idx])
                 if not nearest or nearest < 0:
                     pretty_faces.append(prettyface((tri1, None)))
                     break
@@ -551,7 +553,7 @@ def lightmap_uvpack(
     for me in meshes:
         me.update()
 
-    print("finished all %.2f " % (time.time() - t))
+    print("finished all {:.2f} ".format(time.time() - t))
 
 
 def unwrap(operator, context, **kwargs):
@@ -563,12 +565,13 @@ def unwrap(operator, context, **kwargs):
     else:
         objects = context.selected_objects
 
-    # define list of meshes
-    meshes = list({
+    # Remove duplicate meshes using `dict.fromkeys` instead of a `set`,
+    # because `dict.fromkeys` is ordered, and unwrapping results should be reproducible.
+    meshes = list(dict.fromkeys(
         me for obj in objects
         if obj.type == 'MESH'
-        if (me := obj.data).polygons and me.library is None
-    })
+        if (me := obj.data).polygons and me.is_editable
+    ))
 
     if not meshes:
         operator.report({'ERROR'}, "No mesh object")
@@ -598,14 +601,14 @@ class LightMapPack(Operator):
     # Proper solution would be to make undo stack aware of such things,
     # but for now just disable redo. Keep undo here so unwanted changes to uv
     # coords might be undone.
-    # This fixes infinite image creation reported there #30968 (sergey)
+    # NOTE(@sergey): This fixes infinite image creation reported there #30968.
     bl_options = {'UNDO'}
 
     PREF_CONTEXT: bpy.props.EnumProperty(
         name="Selection",
         items=(
-            ('SEL_FACES', "Selected Faces", "Space all UVs evenly"),
-            ('ALL_FACES', "All Faces", "Average space UVs edge length of each loop"),
+            ('SEL_FACES', "Selected Faces", "Pack only selected faces"),
+            ('ALL_FACES', "All Faces", "Pack all faces in the mesh"),
         ),
     )
 

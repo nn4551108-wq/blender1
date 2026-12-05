@@ -3,17 +3,20 @@
  * SPDX-License-Identifier: Apache-2.0 */
 
 #include "device/cuda/device.h"
+#include "device/device.h"
 
 #include "util/log.h"
 
 #ifdef WITH_CUDA
 #  include "device/cuda/device_impl.h"
-#  include "device/device.h"
 
-#  include "integrator/denoiser_oidn_gpu.h"
+#  include "integrator/denoiser_dlss.h"
+#  include "integrator/denoiser_oidn_gpu.h"  // IWYU pragma: keep
 
 #  include "util/string.h"
-#  include "util/windows.h"
+#  ifdef _WIN32
+#    include "util/windows.h"
+#  endif
 #endif /* WITH_CUDA */
 
 CCL_NAMESPACE_BEGIN
@@ -33,25 +36,25 @@ bool device_cuda_init()
   initialized = true;
   int cuew_result = cuewInit(CUEW_INIT_CUDA);
   if (cuew_result == CUEW_SUCCESS) {
-    VLOG_INFO << "CUEW initialization succeeded";
+    LOG_INFO << "CUEW initialization succeeded";
     if (CUDADevice::have_precompiled_kernels()) {
-      VLOG_INFO << "Found precompiled kernels";
+      LOG_INFO << "CUDA: Found precompiled kernels";
       result = true;
     }
-    else if (cuewCompilerPath() != NULL) {
-      VLOG_INFO << "Found CUDA compiler " << cuewCompilerPath();
+    else if (cuewCompilerPath() != nullptr) {
+      LOG_INFO << "Found CUDA compiler " << cuewCompilerPath();
       result = true;
     }
     else {
-      VLOG_INFO << "Neither precompiled kernels nor CUDA compiler was found,"
-                << " unable to use CUDA";
+      LOG_INFO << "Neither precompiled kernels nor CUDA compiler was found,"
+               << " unable to use CUDA";
     }
   }
   else {
-    VLOG_WARNING << "CUEW initialization failed: "
-                 << ((cuew_result == CUEW_ERROR_ATEXIT_FAILED) ?
-                         "Error setting up atexit() handler" :
-                         "Error opening the library");
+    LOG_WARNING << "CUEW initialization failed: "
+                << ((cuew_result == CUEW_ERROR_ATEXIT_FAILED) ?
+                        "Error setting up atexit() handler" :
+                        "Error opening the library");
   }
 
   return result;
@@ -60,16 +63,20 @@ bool device_cuda_init()
 #endif /* WITH_CUDA_DYNLOAD */
 }
 
-Device *device_cuda_create(const DeviceInfo &info, Stats &stats, Profiler &profiler)
+unique_ptr<Device> device_cuda_create(const DeviceInfo &info,
+                                      Stats &stats,
+                                      Profiler &profiler,
+                                      bool headless)
 {
 #ifdef WITH_CUDA
-  return new CUDADevice(info, stats, profiler);
+  return make_unique<CUDADevice>(info, stats, profiler, headless);
 #else
   (void)info;
   (void)stats;
   (void)profiler;
+  (void)headless;
 
-  LOG(FATAL) << "Request to create CUDA device without compiled-in support. Should never happen.";
+  LOG_FATAL << "Request to create CUDA device without compiled-in support. Should never happen.";
 
   return nullptr;
 #endif
@@ -79,12 +86,10 @@ Device *device_cuda_create(const DeviceInfo &info, Stats &stats, Profiler &profi
 static CUresult device_cuda_safe_init()
 {
 #  ifdef _WIN32
-  __try
-  {
+  __try {
     return cuInit(0);
   }
-  __except (EXCEPTION_EXECUTE_HANDLER)
-  {
+  __except (EXCEPTION_EXECUTE_HANDLER) {
     /* Ignore crashes inside the CUDA driver and hope we can
      * survive even with corrupted CUDA installs. */
     fprintf(stderr, "Cycles CUDA: driver crashed, continuing without CUDA.\n");
@@ -103,15 +108,37 @@ void device_cuda_info(vector<DeviceInfo> &devices)
   CUresult result = device_cuda_safe_init();
   if (result != CUDA_SUCCESS) {
     if (result != CUDA_ERROR_NO_DEVICE) {
-      fprintf(stderr, "CUDA cuInit: %s\n", cuewErrorString(result));
+      LOG_ERROR << "CUDA cuInit: " << cuewErrorString(result);
     }
     return;
+  }
+
+  /* Get the latest CUDA version supported by driver.
+   * The version is returned as (1000 * major + 10 * minor).
+   * For example, CUDA 9.2 would be represented by 9020. */
+  int driver_cuda_version;
+  result = cuDriverGetVersion(&driver_cuda_version);
+  if (result != CUDA_SUCCESS) {
+    LOG_ERROR << "CUDA cuDriverGetVersion: " << cuewErrorString(result);
+    return;
+  }
+
+  LOG_DEBUG << "CUDA version supported by the driver: " << driver_cuda_version;
+
+  /* Require driver version 580.
+   * This is a bit of indirect logic, but there is no easy way to query the driver
+   * version directly:
+   * - Driver version >= 525 and < 580 support CUDA 12.x
+   * - Driver version >= 580 support CUDA 13.x */
+  const bool meets_driver_requirement = driver_cuda_version / 1000 >= 13;
+  if (!meets_driver_requirement) {
+    LOG_INFO << "CUDA driver version 580 or above is required.";
   }
 
   int count = 0;
   result = cuDeviceGetCount(&count);
   if (result != CUDA_SUCCESS) {
-    fprintf(stderr, "CUDA cuDeviceGetCount: %s\n", cuewErrorString(result));
+    LOG_ERROR << "CUDA cuDeviceGetCount: " << cuewErrorString(result);
     return;
   }
 
@@ -122,15 +149,12 @@ void device_cuda_info(vector<DeviceInfo> &devices)
 
     result = cuDeviceGetName(name, 256, num);
     if (result != CUDA_SUCCESS) {
-      fprintf(stderr, "CUDA cuDeviceGetName: %s\n", cuewErrorString(result));
+      LOG_ERROR << "CUDA cuDeviceGetName: " << cuewErrorString(result);
       continue;
     }
 
-    int major;
-    cuDeviceGetAttribute(&major, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR, num);
-    if (major < 3) {
-      VLOG_INFO << "Ignoring device \"" << name
-                << "\", this graphics card is no longer supported.";
+    if (!cudaSupportsDevice(num)) {
+      LOG_INFO << "Ignoring device \"" << name << "\", this graphics card is no longer supported.";
       continue;
     }
 
@@ -144,13 +168,16 @@ void device_cuda_info(vector<DeviceInfo> &devices)
     info.denoisers = 0;
 
     info.has_gpu_queue = true;
+    info.meets_driver_requirement = meets_driver_requirement;
 
     /* Check if the device has P2P access to any other device in the system. */
     for (int peer_num = 0; peer_num < count && !info.has_peer_memory; peer_num++) {
       if (num != peer_num) {
-        int can_access = 0;
-        cuDeviceCanAccessPeer(&can_access, num, peer_num);
-        info.has_peer_memory = (can_access != 0);
+        if (cudaSupportsDevice(peer_num)) {
+          int can_access = 0;
+          cuDeviceCanAccessPeer(&can_access, num, peer_num);
+          info.has_peer_memory = (can_access != 0);
+        }
       }
     }
 
@@ -165,8 +192,17 @@ void device_cuda_info(vector<DeviceInfo> &devices)
                             (unsigned int)pci_location[2]);
 
 #  if defined(WITH_OPENIMAGEDENOISE)
+#    if OIDN_VERSION >= 20300
+    if (oidnIsCUDADeviceSupported(num)) {
+#    else
     if (OIDNDenoiserGPU::is_device_supported(info)) {
+#    endif
       info.denoisers |= DENOISER_OPENIMAGEDENOISE;
+    }
+#  endif
+#  if defined(WITH_DLSS)
+    if (DLSSDenoiser::is_device_supported(info)) {
+      info.denoisers |= DENOISER_DLSS;
     }
 #  endif
 
@@ -177,29 +213,34 @@ void device_cuda_info(vector<DeviceInfo> &devices)
     cuDeviceGetAttribute(&timeout_attr, CU_DEVICE_ATTRIBUTE_KERNEL_EXEC_TIMEOUT, num);
     cuDeviceGetAttribute(&preempt_attr, CU_DEVICE_ATTRIBUTE_COMPUTE_PREEMPTION_SUPPORTED, num);
 
+#  ifdef _WIN32
+    int major;
+    cuDeviceGetAttribute(&major, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR, num);
     /* The CUDA driver reports compute preemption as not being available on
      * Windows 10 even when it is, due to an issue in application profiles.
      * Detect case where we expect it to be available and override. */
     if (preempt_attr == 0 && (major >= 6) && system_windows_version_at_least(10, 17134)) {
-      VLOG_INFO << "Assuming device has compute preemption on Windows 10.";
+      LOG_INFO << "Assuming device has compute preemption on Windows 10.";
       preempt_attr = 1;
     }
+#  endif
 
     if (timeout_attr && !preempt_attr) {
-      VLOG_INFO << "Device is recognized as display.";
+      LOG_INFO << "Device is recognized as display.";
       info.description += " (Display)";
       info.display_device = true;
       display_devices.push_back(info);
     }
     else {
-      VLOG_INFO << "Device has compute preemption or is not used for display.";
+      LOG_INFO << "Device has compute preemption or is not used for display.";
       devices.push_back(info);
     }
-    VLOG_INFO << "Added device \"" << info.description << "\" with id \"" << info.id << "\".";
+    LOG_INFO << "Added device \"" << info.description << "\" with id \"" << info.id << "\".";
 
-    if (info.denoisers & DENOISER_OPENIMAGEDENOISE)
-      VLOG_INFO << "Device with id \"" << info.id << "\" supports "
-                << denoiserTypeToHumanReadable(DENOISER_OPENIMAGEDENOISE) << ".";
+    if (info.denoisers & DENOISER_OPENIMAGEDENOISE) {
+      LOG_INFO << "Device with id \"" << info.id << "\" supports "
+               << denoiserTypeToHumanReadable(DENOISER_OPENIMAGEDENOISE) << ".";
+    }
   }
 
   if (!display_devices.empty()) {
@@ -227,7 +268,7 @@ string device_cuda_capabilities()
     return string("Error getting devices: ") + cuewErrorString(result);
   }
 
-  string capabilities = "";
+  string capabilities;
   for (int num = 0; num < count; num++) {
     char name[256];
     if (cuDeviceGetName(name, 256, num) != CUDA_SUCCESS) {

@@ -34,9 +34,9 @@ class TEXT_HT_header(Header):
         row.template_ID(st, "text", new="text.new", unlink="text.unlink", open="text.open")
 
         if text:
-            is_osl = text.name.endswith((".osl", ".osl"))
+            is_osl = text.name.endswith((".osl", ".oso"))
             if is_osl:
-                row.operator("node.shader_script_update", text="", icon='FILE_REFRESH')
+                row.operator("text.update_shader", text="", icon='FILE_REFRESH')
             else:
                 row = layout.row()
                 row.active = is_syntax_highlight_supported
@@ -67,12 +67,12 @@ class TEXT_HT_footer(Header):
             if text.filepath:
                 if text.is_dirty:
                     row.label(
-                        text=iface_("File: *%s (unsaved)") % text.filepath,
+                        text=iface_("File: *{:s} (unsaved)").format(text.filepath),
                         translate=False,
                     )
                 else:
                     row.label(
-                        text=iface_("File: %s") % text.filepath,
+                        text=iface_("File: {:s}").format(text.filepath),
                         translate=False,
                     )
             else:
@@ -80,7 +80,7 @@ class TEXT_HT_footer(Header):
                     text=iface_("Text: External")
                     if text.library
                     else iface_("Text: Internal"),
-                    translate=False
+                    translate=False,
                 )
 
 
@@ -97,8 +97,8 @@ class TEXT_MT_editor_menus(Menu):
         layout.menu("TEXT_MT_text")
 
         if text:
-            layout.menu("TEXT_MT_edit")
             layout.menu("TEXT_MT_select")
+            layout.menu("TEXT_MT_edit")
             layout.menu("TEXT_MT_format")
 
         layout.menu("TEXT_MT_templates")
@@ -169,12 +169,13 @@ class TEXT_PT_find(Panel):
         layout.separator()
 
         # settings
-        row = layout.row(align=True)
+        layout.use_property_split = True
+        col = layout.column(heading="Search")
         if not st.text:
-            row.active = False
-        row.prop(st, "use_match_case", text="Case", text_ctxt=i18n_contexts.id_text, toggle=True)
-        row.prop(st, "use_find_wrap", text="Wrap", text_ctxt=i18n_contexts.id_text, toggle=True)
-        row.prop(st, "use_find_all", text="All", toggle=True)
+            col.active = False
+        col.prop(st, "use_match_case", text="Match Case")
+        col.prop(st, "use_find_wrap", text="Wrap Around")
+        col.prop(st, "use_find_all", text="All Data-Blocks")
 
 
 class TEXT_MT_view_navigation(Menu):
@@ -255,7 +256,7 @@ class TEXT_MT_text(Menu):
         if text:
             layout.separator()
             row = layout.row()
-            row.operator("text.reload")
+            row.operator("text.reload", icon='FILE_REFRESH')
             row.enabled = not text.is_in_memory
 
             row = layout.row()
@@ -288,6 +289,8 @@ class TEXT_MT_templates_py(Menu):
             "text.open",
             props_default={"internal": True},
             filter_ext=lambda ext: (ext.lower() == ".py"),
+            translate=False,
+            recursive_paths=True,
         )
 
 
@@ -310,6 +313,15 @@ class TEXT_MT_templates(Menu):
         layout = self.layout
         layout.menu("TEXT_MT_templates_py")
         layout.menu("TEXT_MT_templates_osl")
+        # We only have one Blender Manifest template for now,
+        # better to show it on the top level.
+        layout.separator()
+        self.path_menu(
+            bpy.utils.script_paths(subdir="templates_toml"),
+            "text.open",
+            props_default={"internal": True},
+            filter_ext=lambda ext: (ext.lower() == ".toml"),
+        )
 
 
 class TEXT_MT_select(Menu):
@@ -319,7 +331,7 @@ class TEXT_MT_select(Menu):
         layout = self.layout
 
         layout.operator("text.select_all", text="All")
-        layout.operator("text.select_line", text="Line")
+        layout.operator("text.select_line", text="Line", text_ctxt=i18n_contexts.id_text)
         layout.operator("text.select_word", text="Word")
 
         layout.separator()
@@ -367,12 +379,8 @@ class TEXT_MT_edit_to3d(Menu):
     def draw(self, _context):
         layout = self.layout
 
-        layout.operator("text.to_3d_object",
-                        text="One Object",
-                        ).split_lines = False
-        layout.operator("text.to_3d_object",
-                        text="One Object Per Line",
-                        ).split_lines = True
+        layout.operator("text.to_3d_object", text="One Object").split_lines = False
+        layout.operator("text.to_3d_object", text="One Object Per Line").split_lines = True
 
 
 class TEXT_MT_edit(Menu):
@@ -385,8 +393,8 @@ class TEXT_MT_edit(Menu):
     def draw(self, _context):
         layout = self.layout
 
-        layout.operator("ed.undo")
-        layout.operator("ed.redo")
+        layout.operator("ed.undo", icon='LOOP_BACK')
+        layout.operator("ed.redo", icon='LOOP_FORWARDS')
 
         layout.separator()
 
@@ -426,7 +434,7 @@ class TEXT_MT_context_menu(Menu):
         layout.operator("text.cut")
         layout.operator("text.copy", icon='COPYDOWN')
         layout.operator("text.paste", icon='PASTEDOWN')
-        layout.operator("text.duplicate_line")
+        layout.operator("text.duplicate_line", icon='DUPLICATE')
 
         layout.separator()
 

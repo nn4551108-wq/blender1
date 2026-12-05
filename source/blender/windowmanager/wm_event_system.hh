@@ -9,15 +9,20 @@
 #pragma once
 
 #include "WM_api.hh"
+struct GHOST_TabletData;
+namespace blender {
 
 struct ARegion;
 struct bToolRef;
-struct GHOST_TabletData;
 struct ScrArea;
 struct wmEvent;
 struct wmKeyMap;
+struct wmDropBox;
 struct wmKeyMapItem;
-enum wmOperatorCallContext;
+
+namespace wm {
+enum class OpCallContext : int8_t;
+}
 
 #ifdef WITH_XR_OPENXR
 struct wmXrActionData;
@@ -34,7 +39,10 @@ enum eWM_EventHandlerType {
   WM_HANDLER_TYPE_KEYMAP,
 };
 
-using EventHandlerPoll = bool (*)(const ARegion *region, const wmEvent *event);
+using EventHandlerPoll = bool (*)(const wmWindow *win,
+                                  const ScrArea *area,
+                                  const ARegion *region,
+                                  const wmEvent *event);
 
 struct wmEventHandler {
   wmEventHandler *next, *prev;
@@ -93,7 +101,11 @@ struct wmEventHandler_UI {
   struct {
     ScrArea *area;
     ARegion *region;
-    ARegion *menu;
+    /**
+     * Temporary, floating regions stored in #Screen::regionbase.
+     * Used for menus, popovers & dialogs.
+     */
+    ARegion *region_popup;
   } context;
 };
 
@@ -104,13 +116,17 @@ struct wmEventHandler_Op {
   /** Operator can be NULL. */
   wmOperator *op;
 
-  /** Hack, special case for file-select. */
+  /** Workaround: special case for file-select. */
   bool is_fileselect;
+  /** File-select was invoked from an operator popup, which must remain open. */
+  bool is_fileselect_keep_popup;
 
   /** Store context for this handler for derived/modal handlers. */
   struct {
-    /* To override the window, and hence the screen. Set for few cases only, usually window/screen
-     * can be taken from current context. */
+    /**
+     * To override the window, and hence the screen.
+     * Set for few cases only, usually window/screen can be taken from current context.
+     */
     wmWindow *win;
 
     ScrArea *area;
@@ -124,7 +140,7 @@ struct wmEventHandler_Dropbox {
   wmEventHandler head;
 
   /** Never NULL. */
-  ListBase *dropboxes;
+  ListBaseT<wmDropBox> *dropboxes;
 };
 
 /* `wm_event_system.cc` */
@@ -191,14 +207,16 @@ void wm_drop_end(bContext *C, wmDrag *drag, wmDropBox *drop);
 /**
  * Called in inner handler loop, region context.
  */
-void wm_drags_check_ops(bContext *C, const wmEvent *event);
+void wm_drags_handle_events(bContext *C, const wmEvent *event);
 /**
  * The operator of a dropbox should always be executed in the context determined by the mouse
  * coordinates. The dropbox poll should check the context area and region as needed.
- * So this always returns #WM_OP_INVOKE_DEFAULT.
+ * So this always returns #wm::OpCallContext::InvokeDefault.
  */
-wmOperatorCallContext wm_drop_operator_context_get(const wmDropBox *drop);
+wm::OpCallContext wm_drop_operator_context_get(const wmDropBox *drop);
 /**
  * Called in #wm_draw_window_onscreen.
  */
 void wm_drags_draw(bContext *C, wmWindow *win);
+
+}  // namespace blender

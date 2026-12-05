@@ -6,33 +6,31 @@
  * \ingroup edtransform
  */
 
+#include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
-#include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 #include "DNA_screen_types.h"
 #include "DNA_space_types.h"
+#include "DNA_userdef_types.h"
 #include "DNA_view3d_types.h"
 
 #include "GPU_immediate.hh"
 #include "GPU_matrix.hh"
 #include "GPU_state.hh"
 
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
-#include "BLI_rect.h"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
-
-#include "ED_view3d.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_rect.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
 #include "UI_resources.hh"
-#include "UI_view2d.hh"
 
 #include "transform.hh"
 #include "transform_gizmo.hh"
@@ -41,6 +39,8 @@
 
 /* Own include. */
 #include "transform_constraints.hh"
+
+namespace blender::ed::transform {
 
 static void drawObjectConstraint(TransInfo *t);
 
@@ -69,18 +69,12 @@ static void projection_matrix_calc(const TransInfo *t, float r_pmtx[3][3])
   mul_m3_m3m3(r_pmtx, t->spacemtx, mat);
 }
 
-static void view_vector_calc(const TransInfo *t, const float focus[3], float r_vec[3])
-{
-  if (t->persp != RV3D_ORTHO) {
-    sub_v3_v3v3(r_vec, t->viewinv[3], focus);
-  }
-  else {
-    copy_v3_v3(r_vec, t->viewinv[2]);
-  }
-  normalize_v3(r_vec);
-}
+/** \} */
 
-/* ************************** CONSTRAINTS ************************* */
+/* -------------------------------------------------------------------- */
+/** \name Constraints
+ * \{ */
+
 #define CONSTRAIN_EPSILON 0.0001f
 
 static void constraint_plane_normal_calc(const TransInfo *t, float r_plane_no[3])
@@ -369,16 +363,83 @@ static short transform_orientation_or_default(const TransInfo *t)
 }
 
 static const float (*transform_object_axismtx_get(const TransInfo *t,
-                                                  const TransDataContainer * /*tc*/,
+                                                  const TransDataContainer *tc,
                                                   const TransData *td))[3]
 {
   if (transform_orientation_or_default(t) == V3D_ORIENT_GIMBAL) {
     BLI_assert(t->orient_type_mask & (1 << V3D_ORIENT_GIMBAL));
     if (t->options & (CTX_POSE_BONE | CTX_OBJECT)) {
-      return td->ext->axismtx_gimbal;
+      TransDataExtension *td_ext = &tc->data_ext[td - tc->data];
+      return td_ext->axismtx_gimbal;
     }
   }
   return td->axismtx;
+}
+
+void transform_constraint_get_nearest(const TransInfo *t, const float3 &vec, float r_vec[3])
+{
+  bool is_snap_to_point = false, is_snap_to_edge = false, is_snap_to_face = false;
+
+  if (transform_snap_is_active(t)) {
+    if (validSnap(t)) {
+      is_snap_to_edge = (t->tsnap.target_type & SCE_SNAP_TO_EDGE) != 0;
+      is_snap_to_face = (t->tsnap.target_type & SCE_SNAP_TO_FACE) != 0;
+      is_snap_to_point = !is_snap_to_edge && !is_snap_to_face;
+    }
+  }
+
+  /* Fallback for when axes are aligned. */
+  mul_v3_m3v3(r_vec, t->con.pmtx, vec);
+
+  if (is_snap_to_point) {
+    /* Pass. With snap points, a projection is alright, no adjustments needed. */
+  }
+  else {
+    const int dims = getConstraintSpaceDimension(t);
+    if (dims == 2) {
+      if (!is_zero_v3(r_vec)) {
+        float plane_no[3];
+        constraint_plane_normal_calc(t, plane_no);
+
+        if (is_snap_to_edge) {
+          constraint_snap_plane_to_edge(t, plane_no, r_vec);
+        }
+        else if (is_snap_to_face) {
+          /* Disabled, as it has not proven to be really useful. (See #82386). */
+          // constraint_snap_plane_to_face(t, plane, out);
+        }
+        else if (!isPlaneProjectionViewAligned(t, plane_no)) {
+          /* View alignment correction. */
+          planeProjection(t, plane_no, vec, r_vec);
+        }
+      }
+    }
+    else if (dims == 1) {
+      float c[3];
+
+      if (t->con.mode & CON_AXIS0) {
+        copy_v3_v3(c, t->spacemtx[0]);
+      }
+      else if (t->con.mode & CON_AXIS1) {
+        copy_v3_v3(c, t->spacemtx[1]);
+      }
+      else {
+        BLI_assert(t->con.mode & CON_AXIS2);
+        copy_v3_v3(c, t->spacemtx[2]);
+      }
+
+      if (is_snap_to_edge) {
+        transform_constraint_snap_axis_to_edge(t, c, r_vec);
+      }
+      else if (is_snap_to_face) {
+        transform_constraint_snap_axis_to_face(t, c, r_vec);
+      }
+      else {
+        /* View alignment correction. */
+        axisProjection(t, c, vec, r_vec);
+      }
+    }
+  }
 }
 
 /**
@@ -394,71 +455,12 @@ static void applyAxisConstraintVec(const TransInfo *t,
                                    const float in[3],
                                    float out[3])
 {
-  copy_v3_v3(out, in);
-  if (!td && t->con.mode & CON_APPLY) {
-    bool is_snap_to_point = false, is_snap_to_edge = false, is_snap_to_face = false;
-
-    if (transform_snap_is_active(t)) {
-      if (validSnap(t)) {
-        is_snap_to_edge = (t->tsnap.target_type & SCE_SNAP_TO_EDGE) != 0;
-        is_snap_to_face = (t->tsnap.target_type & SCE_SNAP_TO_FACE) != 0;
-        is_snap_to_point = !is_snap_to_edge && !is_snap_to_face;
-      }
-    }
-
-    /* Fallback for when axes are aligned. */
-    mul_m3_v3(t->con.pmtx, out);
-
-    if (is_snap_to_point) {
-      /* Pass. With snap points, a projection is alright, no adjustments needed. */
-    }
-    else {
-      const int dims = getConstraintSpaceDimension(t);
-      if (dims == 2) {
-        if (!is_zero_v3(out)) {
-          float plane_no[3];
-          constraint_plane_normal_calc(t, plane_no);
-
-          if (is_snap_to_edge) {
-            constraint_snap_plane_to_edge(t, plane_no, out);
-          }
-          else if (is_snap_to_face) {
-            /* Disabled, as it has not proven to be really useful. (See #82386). */
-            // constraint_snap_plane_to_face(t, plane, out);
-          }
-          else if (!isPlaneProjectionViewAligned(t, plane_no)) {
-            /* View alignment correction. */
-            planeProjection(t, plane_no, in, out);
-          }
-        }
-      }
-      else if (dims == 1) {
-        float c[3];
-
-        if (t->con.mode & CON_AXIS0) {
-          copy_v3_v3(c, t->spacemtx[0]);
-        }
-        else if (t->con.mode & CON_AXIS1) {
-          copy_v3_v3(c, t->spacemtx[1]);
-        }
-        else {
-          BLI_assert(t->con.mode & CON_AXIS2);
-          copy_v3_v3(c, t->spacemtx[2]);
-        }
-
-        if (is_snap_to_edge) {
-          transform_constraint_snap_axis_to_edge(t, c, out);
-        }
-        else if (is_snap_to_face) {
-          transform_constraint_snap_axis_to_face(t, c, out);
-        }
-        else {
-          /* View alignment correction. */
-          axisProjection(t, c, in, out);
-        }
-      }
-    }
+  if (td || !(t->con.mode & CON_APPLY)) {
+    copy_v3_v3(out, in);
+    return;
   }
+
+  transform_constraint_get_nearest(t, in, out);
 }
 
 /**
@@ -485,7 +487,7 @@ static void applyObjectConstraintVec(const TransInfo *t,
     copy_v3_v3(out, in);
     if (t->con.mode & CON_APPLY) {
       mul_m3_v3(t->spacemtx_inv, out);
-      const float(*axismtx)[3] = transform_object_axismtx_get(t, tc, td);
+      const float (*axismtx)[3] = transform_object_axismtx_get(t, tc, td);
       mul_m3_v3(axismtx, out);
       if (t->flag & T_EDIT) {
         mul_m3_v3(tc->mat3_unit, out);
@@ -532,7 +534,7 @@ static void applyObjectConstraintSize(const TransInfo *t,
     float tmat[3][3];
     float imat[3][3];
 
-    const float(*axismtx)[3] = transform_object_axismtx_get(t, tc, td);
+    const float (*axismtx)[3] = transform_object_axismtx_get(t, tc, td);
     invert_m3_m3(imat, axismtx);
 
     if (!(t->con.mode & CON_AXIS0)) {
@@ -555,8 +557,7 @@ static void applyObjectConstraintSize(const TransInfo *t,
 
 static void constraints_rotation_impl(const TransInfo *t,
                                       const float axismtx[3][3],
-                                      float r_axis[3],
-                                      float *r_angle)
+                                      float r_axis[3])
 {
   BLI_assert(t->con.mode & CON_APPLY);
   int mode = t->con.mode & (CON_AXIS0 | CON_AXIS1 | CON_AXIS2);
@@ -575,16 +576,6 @@ static void constraints_rotation_impl(const TransInfo *t,
       copy_v3_v3(r_axis, axismtx[2]);
       break;
   }
-  /* Don't flip axis if asked to or if num input. */
-  if (r_angle &&
-      !((mode & CON_NOFLIP) || hasNumInput(&t->num) || (t->flag & T_INPUT_IS_VALUES_FINAL)))
-  {
-    float view_vector[3];
-    view_vector_calc(t, t->center_global, view_vector);
-    if (dot_v3v3(r_axis, view_vector) > 0.0f) {
-      *r_angle = -(*r_angle);
-    }
-  }
 }
 
 /**
@@ -594,20 +585,14 @@ static void constraints_rotation_impl(const TransInfo *t,
  *
  * In the case of single axis constraints, the rotation axis is directly the one constrained to.
  * For planar constraints (2 axis), the rotation axis is the normal of the plane.
- *
- * The following only applies when #CON_NOFLIP is not set.
- * The vector is then modified to always point away from the screen (in global space)
- * This insures that the rotation is always logically following the mouse.
- * (ie: not doing counterclockwise rotations when the mouse moves clockwise).
  */
 static void applyAxisConstraintRot(const TransInfo *t,
                                    const TransDataContainer * /*tc*/,
                                    const TransData *td,
-                                   float r_axis[3],
-                                   float *r_angle)
+                                   float r_axis[3])
 {
   if (!td && t->con.mode & CON_APPLY) {
-    constraints_rotation_impl(t, t->spacemtx, r_axis, r_angle);
+    constraints_rotation_impl(t, t->spacemtx, r_axis);
   }
 }
 
@@ -618,21 +603,15 @@ static void applyAxisConstraintRot(const TransInfo *t,
  *
  * In the case of single axis constraints, the rotation axis is directly the one constrained to.
  * For planar constraints (2 axis), the rotation axis is the normal of the plane.
- *
- * The following only applies when #CON_NOFLIP is not set.
- * The vector is then modified to always point away from the screen (in global space)
- * This insures that the rotation is always logically following the mouse.
- * (ie: not doing counterclockwise rotations when the mouse moves clockwise).
  */
 static void applyObjectConstraintRot(const TransInfo *t,
                                      const TransDataContainer *tc,
                                      const TransData *td,
-                                     float r_axis[3],
-                                     float *r_angle)
+                                     float r_axis[3])
 {
   if (t->con.mode & CON_APPLY) {
     float tmp_axismtx[3][3];
-    const float(*axismtx)[3];
+    const float (*axismtx)[3];
 
     /* On setup call, use first object. */
     if (td == nullptr) {
@@ -649,7 +628,7 @@ static void applyObjectConstraintRot(const TransInfo *t,
       axismtx = transform_object_axismtx_get(t, tc, td);
     }
 
-    constraints_rotation_impl(t, axismtx, r_axis, r_angle);
+    constraints_rotation_impl(t, axismtx, r_axis);
   }
 }
 
@@ -661,7 +640,7 @@ static void applyObjectConstraintRot(const TransInfo *t,
 
 void setConstraint(TransInfo *t, int mode, const char text[])
 {
-  BLI_strncpy(t->con.text + 1, text, sizeof(t->con.text) - 1);
+  STRNCPY_UTF8(MutableCStr(t->con.text).drop_front(1), text);
   t->con.mode = eTConstraint(mode);
   projection_matrix_calc(t, t->con.pmtx);
 
@@ -676,7 +655,7 @@ void setConstraint(TransInfo *t, int mode, const char text[])
 
 void setAxisMatrixConstraint(TransInfo *t, int mode, const char text[])
 {
-  BLI_strncpy(t->con.text + 1, text, sizeof(t->con.text) - 1);
+  STRNCPY_UTF8(MutableCStr(t->con.text).drop_front(1), text);
   t->con.mode = eTConstraint(mode);
   projection_matrix_calc(t, t->con.pmtx);
 
@@ -706,7 +685,7 @@ void setUserConstraint(TransInfo *t, int mode, const char text_[])
   char text[256];
   const short orientation = transform_orientation_or_default(t);
   const char *spacename = transform_orientations_spacename_get(t, orientation);
-  SNPRINTF(text, text_, spacename);
+  SNPRINTF_UTF8(text, text_, spacename);
 
   switch (orientation) {
     case V3D_ORIENT_LOCAL:
@@ -774,11 +753,11 @@ static void drawLine(
     col[0] = col[1] = col[2] = 220;
   }
   else {
-    UI_GetThemeColor3ubv(TH_GRID, col);
+    ui::theme::get_color_3ubv(TH_GRID, col);
   }
-  UI_make_axis_color(col, col2, axis);
+  ui::theme::make_axis_color(col, axis, col2);
 
-  uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", GPU_COMP_F32, 3, GPU_FETCH_FLOAT);
+  uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
   float viewport[4];
   GPU_viewport_size_get_f(viewport);
@@ -828,13 +807,13 @@ void drawConstraint(TransInfo *t)
       drawLine(t, t->center_global, t->spacemtx[1], 'Y', 0);
       drawLine(t, t->center_global, t->spacemtx[2], 'Z', 0);
 
-      eGPUDepthTest depth_test_enabled = GPU_depth_test_get();
+      GPUDepthTest depth_test_enabled = GPU_depth_test_get();
       if (depth_test_enabled) {
         GPU_depth_test(GPU_DEPTH_NONE);
       }
 
       const uint shdr_pos = GPU_vertformat_attr_add(
-          immVertexFormat(), "pos", GPU_COMP_F32, 3, GPU_FETCH_FLOAT);
+          immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
       immBindBuiltinProgram(GPU_SHADER_3D_LINE_DASHED_UNIFORM_COLOR);
 
@@ -901,12 +880,13 @@ void drawPropCircle(TransInfo *t)
       GPU_matrix_scale_2f(1.0f / t->aspect[0], 1.0f / t->aspect[1]);
     }
 
-    eGPUDepthTest depth_test_enabled = GPU_depth_test_get();
+    GPUDepthTest depth_test_enabled = GPU_depth_test_get();
     if (depth_test_enabled) {
       GPU_depth_test(GPU_DEPTH_NONE);
     }
 
-    uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", GPU_COMP_F32, 3, GPU_FETCH_FLOAT);
+    uint pos = GPU_vertformat_attr_add(
+        immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
     immBindBuiltinProgram(GPU_SHADER_3D_POLYLINE_UNIFORM_COLOR);
 
@@ -940,7 +920,7 @@ void drawPropRange(TransInfo *t)
     return;
   }
 
-  uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", GPU_COMP_F32, 3, GPU_FETCH_FLOAT);
+  uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_POLYLINE_UNIFORM_COLOR);
 
@@ -983,12 +963,12 @@ static void drawObjectConstraint(TransInfo *t)
     TransData *td = tc->data;
     for (int i = 0; i < tc->data_len; i++, td++) {
       float co[3];
-      const float(*axismtx)[3];
+      const float (*axismtx)[3];
 
       if (t->flag & T_PROP_EDIT) {
-        /* We're sorted, so skip the rest. */
+        /* Skip points with zero influence. */
         if (td->factor == 0.0f) {
-          break;
+          continue;
         }
       }
 
@@ -1049,7 +1029,13 @@ void startConstraint(TransInfo *t)
 {
   t->con.mode |= CON_APPLY;
   *t->con.text = ' ';
-  t->num.idx_max = min_ii(getConstraintSpaceDimension(t) - 1, t->idx_max);
+
+  /* When `dims` is zero, no constraints are set (or not set *yet*).
+   * In this case `t->num.idx_max` is unlikely to be used.
+   * Set to `t->idx_max` as it's the default when transform starts
+   * to prevent numeric errors, see: #144916. */
+  const short dims = getConstraintSpaceDimension(t);
+  t->num.idx_max = (dims > 0) ? std::min<short>(dims - 1, t->idx_max) : t->idx_max;
 }
 
 void stopConstraint(TransInfo *t)
@@ -1100,14 +1086,14 @@ static void setNearestAxis2d(TransInfo *t)
   t->con.mode &= ~(CON_AXIS0 | CON_AXIS1 | CON_AXIS2);
 
   /* No correction needed... just use whichever one is lower. */
-  blender::float2 dvec = t->mval - t->mouse.imval;
+  float2 dvec = t->mval - t->mouse.imval;
   if (abs(dvec.x) < abs(dvec.y)) {
     t->con.mode |= CON_AXIS1;
-    STRNCPY(t->con.text, IFACE_(" along Y axis"));
+    STRNCPY_UTF8(t->con.text, IFACE_(" along Y axis"));
   }
   else {
     t->con.mode |= CON_AXIS0;
-    STRNCPY(t->con.text, IFACE_(" along X axis"));
+    STRNCPY_UTF8(t->con.text, IFACE_(" along X axis"));
   }
 }
 
@@ -1161,31 +1147,31 @@ static void setNearestAxis3d(TransInfo *t)
   if (len[0] <= len[1] && len[0] <= len[2]) {
     if (t->modifiers & MOD_CONSTRAINT_SELECT_PLANE) {
       t->con.mode |= (CON_AXIS1 | CON_AXIS2);
-      SNPRINTF(t->con.text, IFACE_(" locking %s X axis"), t->spacename);
+      SNPRINTF_UTF8(t->con.text, IFACE_(" locking %s X axis"), t->spacename);
     }
     else {
       t->con.mode |= CON_AXIS0;
-      SNPRINTF(t->con.text, IFACE_(" along %s X axis"), t->spacename);
+      SNPRINTF_UTF8(t->con.text, IFACE_(" along %s X axis"), t->spacename);
     }
   }
   else if (len[1] <= len[0] && len[1] <= len[2]) {
     if (t->modifiers & MOD_CONSTRAINT_SELECT_PLANE) {
       t->con.mode |= (CON_AXIS0 | CON_AXIS2);
-      SNPRINTF(t->con.text, IFACE_(" locking %s Y axis"), t->spacename);
+      SNPRINTF_UTF8(t->con.text, IFACE_(" locking %s Y axis"), t->spacename);
     }
     else {
       t->con.mode |= CON_AXIS1;
-      SNPRINTF(t->con.text, IFACE_(" along %s Y axis"), t->spacename);
+      SNPRINTF_UTF8(t->con.text, IFACE_(" along %s Y axis"), t->spacename);
     }
   }
   else if (len[2] <= len[1] && len[2] <= len[0]) {
     if (t->modifiers & MOD_CONSTRAINT_SELECT_PLANE) {
       t->con.mode |= (CON_AXIS0 | CON_AXIS1);
-      SNPRINTF(t->con.text, IFACE_(" locking %s Z axis"), t->spacename);
+      SNPRINTF_UTF8(t->con.text, IFACE_(" locking %s Z axis"), t->spacename);
     }
     else {
       t->con.mode |= CON_AXIS2;
-      SNPRINTF(t->con.text, IFACE_(" along %s Z axis"), t->spacename);
+      SNPRINTF_UTF8(t->con.text, IFACE_(" along %s Z axis"), t->spacename);
     }
   }
 }
@@ -1281,3 +1267,5 @@ int getConstraintSpaceDimension(const TransInfo *t)
 }
 
 /** \} */
+
+}  // namespace blender::ed::transform

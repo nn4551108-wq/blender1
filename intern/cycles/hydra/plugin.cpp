@@ -16,35 +16,32 @@
 
 PXR_NAMESPACE_OPEN_SCOPE
 
-#ifdef WITH_CYCLES_LOGGING
 TF_DEFINE_ENV_SETTING(CYCLES_LOGGING, false, "Enable Cycles logging")
-TF_DEFINE_ENV_SETTING(CYCLES_LOGGING_SEVERITY, 1, "Cycles logging verbosity")
-#endif
+TF_DEFINE_ENV_SETTING(CYCLES_LOGGING_LEVEL, "warning", "Cycles logging level")
 
 HdCyclesPlugin::HdCyclesPlugin()
 {
   const PlugPluginPtr plugin = PLUG_THIS_PLUGIN;
   // Initialize Cycles paths relative to the plugin resource path
-  std::string rootPath = PXR_NS::ArchAbsPath(plugin->GetResourcePath());
+  const std::string rootPath = PXR_NS::ArchAbsPath(plugin->GetResourcePath());
   CCL_NS::path_init(std::move(rootPath));
 
-#ifdef WITH_CYCLES_LOGGING
   if (TfGetEnvSetting(CYCLES_LOGGING)) {
-    CCL_NS::util_logging_start();
-    CCL_NS::util_logging_verbosity_set(TfGetEnvSetting(CYCLES_LOGGING_SEVERITY));
+    CCL_NS::log_level_set(TfGetEnvSetting(CYCLES_LOGGING_LEVEL));
   }
-#endif
 }
 
 HdCyclesPlugin::~HdCyclesPlugin() {}
 
-#if PXR_VERSION < 2302
-bool HdCyclesPlugin::IsSupported() const
+#if PXR_VERSION >= 2511
+bool HdCyclesPlugin::IsSupported(HdRendererCreateArgs const & /*rendererCreateArgs*/,
+                                 std::string * /*reasonWhyNot*/) const
 {
   return true;
 }
-#else
-bool HdCyclesPlugin::IsSupported(bool gpuEnabled) const
+#endif
+#if PXR_VERSION < 2608
+bool HdCyclesPlugin::IsSupported(bool /*gpuEnabled*/) const
 {
   return true;
 }

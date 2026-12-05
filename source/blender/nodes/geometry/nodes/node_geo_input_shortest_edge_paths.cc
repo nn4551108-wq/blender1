@@ -5,13 +5,13 @@
 #include <queue>
 
 #include "BLI_array_utils.hh"
-#include "BLI_map.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_set.hh"
 #include "BLI_task.hh"
 
 #include "BKE_mesh.hh"
 #include "BKE_mesh_mapping.hh"
+
+#include "FN_field.hh"
 
 #include "node_geometry_util.hh"
 
@@ -19,10 +19,20 @@ namespace blender::nodes::node_geo_input_shortest_edge_paths_cc {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Bool>("End Vertex").default_value(false).hide_value().supports_field();
-  b.add_input<decl::Float>("Edge Cost").default_value(1.0f).hide_value().supports_field();
-  b.add_output<decl::Int>("Next Vertex Index").field_source().reference_pass_all();
-  b.add_output<decl::Float>("Total Cost").field_source().reference_pass_all();
+  b.add_input<decl::Bool>("End Vertex"_ustr)
+      .default_value(false)
+      .hide_value()
+      .structure_type(StructureType::Field);
+  b.add_input<decl::Float>("Edge Cost"_ustr)
+      .default_value(1.0f)
+      .hide_value()
+      .structure_type(StructureType::Field);
+  b.add_output<decl::Int>("Next Vertex Index"_ustr)
+      .structure_type(StructureType::Field)
+      .propagate_references();
+  b.add_output<decl::Float>("Total Cost"_ustr)
+      .structure_type(StructureType::Field)
+      .propagate_references();
 }
 
 using VertPriority = std::pair<float, int>;
@@ -37,7 +47,7 @@ static void shortest_paths(const Mesh &mesh,
   const Span<int2> edges = mesh.edges();
   Array<bool> visited(mesh.verts_num, false);
 
-  std::priority_queue<VertPriority, std::vector<VertPriority>, std::greater<VertPriority>> queue;
+  std::priority_queue<VertPriority, std::vector<VertPriority>, std::greater<>> queue;
 
   end_selection.foreach_index([&](const int start_vert_i) {
     r_cost[start_vert_i] = 0.0f;
@@ -92,12 +102,11 @@ class ShortestEdgePathsNextVertFieldInput final : public bke::MeshFieldInput {
         end_selection_(end_selection),
         cost_(cost)
   {
-    category_ = Category::Generated;
   }
 
   GVArray get_varray_for_context(const Mesh &mesh,
                                  const AttrDomain domain,
-                                 const IndexMask & /*mask*/) const final
+                                 const IndexMask &mask) const final
   {
     const bke::MeshFieldContext edge_context{mesh, AttrDomain::Edge};
     fn::FieldEvaluator edge_evaluator{edge_context, mesh.edges_num};
@@ -111,14 +120,19 @@ class ShortestEdgePathsNextVertFieldInput final : public bke::MeshFieldInput {
     point_evaluator.evaluate();
     const IndexMask end_selection = point_evaluator.get_evaluated_as_mask(0);
 
-    Array<int> next_index(mesh.verts_num, -1);
-    Array<float> cost(mesh.verts_num, FLT_MAX);
-
     if (end_selection.is_empty()) {
+      if (domain == AttrDomain::Point) {
+        return fn::IndexFieldInput::get_index_varray(mask);
+      }
+
+      Array<int> next_index(mesh.verts_num);
       array_utils::fill_index_range<int>(next_index);
       return mesh.attributes().adapt_domain<int>(
-          VArray<int>::ForContainer(std::move(next_index)), AttrDomain::Point, domain);
+          VArray<int>::from_container(std::move(next_index)), AttrDomain::Point, domain);
     }
+
+    Array<int> next_index(mesh.verts_num, -1);
+    Array<float> cost(mesh.verts_num, FLT_MAX);
 
     const Span<int2> edges = mesh.edges();
     Array<int> vert_to_edge_offset_data;
@@ -135,28 +149,21 @@ class ShortestEdgePathsNextVertFieldInput final : public bke::MeshFieldInput {
       }
     });
     return mesh.attributes().adapt_domain<int>(
-        VArray<int>::ForContainer(std::move(next_index)), AttrDomain::Point, domain);
+        VArray<int>::from_container(std::move(next_index)), AttrDomain::Point, domain);
   }
 
-  void for_each_field_input_recursive(FunctionRef<void(const FieldInput &)> fn) const override
+  void foreach_recursive_field(FunctionRef<void(const GField &)> fn) const override
   {
-    end_selection_.node().for_each_field_input_recursive(fn);
-    cost_.node().for_each_field_input_recursive(fn);
+    fn(end_selection_);
+    fn(cost_);
   }
 
-  uint64_t hash() const override
+  void hash_unique(UniqueHashBytes &hash, fn::FieldHashDeep &deep_hash_cache) const override
   {
-    return get_default_hash(end_selection_, cost_);
-  }
-
-  bool is_equal_to(const fn::FieldNode &other) const override
-  {
-    if (const ShortestEdgePathsNextVertFieldInput *other_field =
-            dynamic_cast<const ShortestEdgePathsNextVertFieldInput *>(&other))
-    {
-      return other_field->end_selection_ == end_selection_ && other_field->cost_ == cost_;
-    }
-    return false;
+    static constexpr int8_t id = 0;
+    hash.add(&id);
+    hash.add(deep_hash_cache.ensure(end_selection_));
+    hash.add(deep_hash_cache.ensure(cost_));
   }
 
   std::optional<AttrDomain> preferred_domain(const Mesh & /*mesh*/) const override
@@ -176,7 +183,6 @@ class ShortestEdgePathsCostFieldInput final : public bke::MeshFieldInput {
         end_selection_(end_selection),
         cost_(cost)
   {
-    category_ = Category::Generated;
   }
 
   GVArray get_varray_for_context(const Mesh &mesh,
@@ -197,7 +203,7 @@ class ShortestEdgePathsCostFieldInput final : public bke::MeshFieldInput {
 
     if (end_selection.is_empty()) {
       return mesh.attributes().adapt_domain<float>(
-          VArray<float>::ForSingle(0.0f, mesh.verts_num), AttrDomain::Point, domain);
+          VArray<float>::from_single(0.0f, mesh.verts_num), AttrDomain::Point, domain);
     }
 
     Array<int> next_index(mesh.verts_num, -1);
@@ -218,28 +224,21 @@ class ShortestEdgePathsCostFieldInput final : public bke::MeshFieldInput {
       }
     });
     return mesh.attributes().adapt_domain<float>(
-        VArray<float>::ForContainer(std::move(cost)), AttrDomain::Point, domain);
+        VArray<float>::from_container(std::move(cost)), AttrDomain::Point, domain);
   }
 
-  void for_each_field_input_recursive(FunctionRef<void(const FieldInput &)> fn) const override
+  void foreach_recursive_field(FunctionRef<void(const GField &)> fn) const override
   {
-    end_selection_.node().for_each_field_input_recursive(fn);
-    cost_.node().for_each_field_input_recursive(fn);
+    fn(end_selection_);
+    fn(cost_);
   }
 
-  uint64_t hash() const override
+  void hash_unique(UniqueHashBytes &hash, fn::FieldHashDeep &deep_hash_cache) const override
   {
-    return get_default_hash(end_selection_, cost_);
-  }
-
-  bool is_equal_to(const fn::FieldNode &other) const override
-  {
-    if (const ShortestEdgePathsCostFieldInput *other_field =
-            dynamic_cast<const ShortestEdgePathsCostFieldInput *>(&other))
-    {
-      return other_field->end_selection_ == end_selection_ && other_field->cost_ == cost_;
-    }
-    return false;
+    static constexpr int8_t id = 0;
+    hash.add(&id);
+    hash.add(deep_hash_cache.ensure(end_selection_));
+    hash.add(deep_hash_cache.ensure(cost_));
   }
 
   std::optional<AttrDomain> preferred_domain(const Mesh & /*mesh*/) const override
@@ -250,25 +249,33 @@ class ShortestEdgePathsCostFieldInput final : public bke::MeshFieldInput {
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  Field<bool> end_selection = params.extract_input<Field<bool>>("End Vertex");
-  Field<float> cost = params.extract_input<Field<float>>("Edge Cost");
+  Field<bool> end_selection = params.extract_input<Field<bool>>("End Vertex"_ustr);
+  Field<float> cost = params.extract_input<Field<float>>("Edge Cost"_ustr);
 
-  Field<int> next_vert_field{
-      std::make_shared<ShortestEdgePathsNextVertFieldInput>(end_selection, cost)};
-  Field<float> cost_field{std::make_shared<ShortestEdgePathsCostFieldInput>(end_selection, cost)};
-  params.set_output("Next Vertex Index", std::move(next_vert_field));
-  params.set_output("Total Cost", std::move(cost_field));
+  params.set_output(
+      "Next Vertex Index"_ustr,
+      Field<int>::from_input<ShortestEdgePathsNextVertFieldInput>(end_selection, cost));
+  params.set_output(
+      "Total Cost"_ustr,
+      Field<float>::from_input<ShortestEdgePathsCostFieldInput>(end_selection, cost));
 }
 
 static void node_register()
 {
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
   geo_node_type_base(
-      &ntype, GEO_NODE_INPUT_SHORTEST_EDGE_PATHS, "Shortest Edge Paths", NODE_CLASS_INPUT);
+      &ntype, "GeometryNodeInputShortestEdgePaths"_ustr, GEO_NODE_INPUT_SHORTEST_EDGE_PATHS);
+  ntype.ui_name = "Shortest Edge Paths";
+  ntype.ui_description =
+      "Find the shortest paths along mesh edges to selected end vertices, with customizable cost "
+      "per edge";
+  ntype.enum_name_legacy = "SHORTEST_EDGE_PATHS";
+  ntype.nclass = NODE_CLASS_INPUT;
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
-  nodeRegisterType(&ntype);
+  ntype.default_width = bke::NodeWidth::_160;
+  bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)
 

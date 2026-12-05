@@ -12,6 +12,7 @@
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_rotation_types.hh"
 #include "BLI_math_vector.hh"
+#include "BLI_unroll.hh"
 
 namespace blender::math {
 
@@ -99,8 +100,8 @@ template<typename T, int NumCol, int NumRow>
  *
  * Based on "Matrix Animation and Polar Decomposition", by Ken Shoemake & Tom Duff
  *
- * \param A: Input matrix which is totally effective with `t = 0.0`.
- * \param B: Input matrix which is totally effective with `t = 1.0`.
+ * \param a: Input matrix which is totally effective with `t = 0.0`.
+ * \param b: Input matrix which is totally effective with `t = 1.0`.
  * \param t: Interpolation factor.
  */
 template<typename T>
@@ -112,8 +113,8 @@ template<typename T>
  * Complete transform matrix interpolation,
  * based on polar-decomposition-based interpolation from #interpolate<T, 3, 3>.
  *
- * \param A: Input matrix which is totally effective with `t = 0.0`.
- * \param B: Input matrix which is totally effective with `t = 1.0`.
+ * \param a: Input matrix which is totally effective with `t = 0.0`.
+ * \param b: Input matrix which is totally effective with `t = 1.0`.
  * \param t: Interpolation factor.
  */
 template<typename T>
@@ -128,8 +129,8 @@ template<typename T>
  * However, it gives un-expected results even with non-uniformly scaled matrices,
  * see #46418 for an example.
  *
- * \param A: Input matrix which is totally effective with `t = 0.0`.
- * \param B: Input matrix which is totally effective with `t = 1.0`.
+ * \param a: Input matrix which is totally effective with `t = 0.0`.
+ * \param b: Input matrix which is totally effective with `t = 1.0`.
  * \param t: Interpolation factor.
  */
 template<typename T>
@@ -145,8 +146,8 @@ template<typename T>
  * However, it gives un-expected results even with non-uniformly scaled matrices,
  * see #46418 for an example.
  *
- * \param A: Input matrix which is totally effective with `t = 0.0`.
- * \param B: Input matrix which is totally effective with `t = 1.0`.
+ * \param a: Input matrix which is totally effective with `t = 0.0`.
+ * \param b: Input matrix which is totally effective with `t = 1.0`.
  * \param t: Interpolation factor.
  */
 template<typename T>
@@ -206,12 +207,25 @@ template<typename MatT, typename RotationT>
                                 const RotationT &rotation);
 
 /**
+ * Create a transform matrix with translation and scale applied in this order.
+ */
+template<typename MatT, int ScaleDim>
+[[nodiscard]] MatT from_loc_scale(const typename MatT::loc_type &location,
+                                  const VecBase<typename MatT::base_type, ScaleDim> &scale);
+
+/**
  * Create a transform matrix with translation, rotation and scale applied in this order.
  */
 template<typename MatT, typename RotationT, int ScaleDim>
 [[nodiscard]] MatT from_loc_rot_scale(const typename MatT::loc_type &location,
                                       const RotationT &rotation,
                                       const VecBase<typename MatT::base_type, ScaleDim> &scale);
+
+/**
+ * Create a rotation matrix with the angle that the given direction makes with the x axis. Assumes
+ * the direction vector is normalized.
+ */
+template<typename T> [[nodiscard]] MatBase<T, 2, 2> from_direction(const VecBase<T, 2> &direction);
 
 /**
  * Create a rotation matrix from 2 basis vectors.
@@ -253,7 +267,7 @@ template<typename MatT> [[nodiscard]] MatT orthogonalize(const MatT &mat, const 
 
 /**
  * Construct a transformation that is pivoted around the given origin point. So for instance,
- * from_origin_transform<MatT>(from_rotation(numbers::pi * 0.5), float2(0.0f, 2.0f))
+ * from_origin_transform<MatT>(from_rotation(std::numbers::pi * 0.5), float2(0.0f, 2.0f))
  * will construct a transformation representing a 90 degree rotation around the point (0, 2).
  */
 template<typename MatT, typename VectorT>
@@ -355,6 +369,20 @@ inline void to_loc_rot_scale(const MatBase<T, 4, 4> &mat,
  * \{ */
 
 /**
+ * Transform a 2d point using a 2x2 matrix (rotation & scale).
+ */
+template<typename T>
+[[nodiscard]] VecBase<T, 2> transform_point(const MatBase<T, 2, 2> &mat,
+                                            const VecBase<T, 2> &point);
+
+/**
+ * Transform a 2d point using a 3x3 matrix (location & rotation & scale).
+ */
+template<typename T>
+[[nodiscard]] VecBase<T, 2> transform_point(const MatBase<T, 3, 3> &mat,
+                                            const VecBase<T, 2> &point);
+
+/**
  * Transform a 3d point using a 3x3 matrix (rotation & scale).
  */
 template<typename T>
@@ -388,6 +416,12 @@ template<typename T>
 template<typename MatT, typename VectorT>
 [[nodiscard]] VectorT project_point(const MatT &mat, const VectorT &point);
 
+/**
+ * Safely project a point using a matrix (location & rotation & scale & perspective divide).
+ */
+template<typename MatT, typename VectorT>
+[[nodiscard]] VectorT project_point_safe(const MatT &mat, const VectorT &point);
+
 /** \} */
 
 /* -------------------------------------------------------------------- */
@@ -408,8 +442,8 @@ template<typename T>
 /**
  * \brief Create an orthographic projection matrix using OpenGL coordinate convention:
  * Maps each axis range to [-1..1] range for all axes except Z.
- * The Z axis is collapsed to 0 which eliminates the depth component. So it cannot be used with
- * depth testing.
+ * The Z axis is almost collapsed to 0 which eliminates the depth component.
+ * So it should not be used with depth testing.
  * The resulting matrix can be used with either #project_point or #transform_point.
  */
 template<typename T> MatBase<T, 4, 4> orthographic_infinite(T left, T right, T bottom, T top);
@@ -444,6 +478,14 @@ template<typename T>
 template<typename T>
 [[nodiscard]] MatBase<T, 4, 4> perspective_infinite(T left, T right, T bottom, T top, T near_clip);
 
+/**
+ * \brief Translate a projection matrix after creation in the screen plane.
+ *  Usually used for anti-aliasing jittering.
+ * `offset` is the translation vector in projected space.
+ */
+template<typename T>
+[[nodiscard]] MatBase<T, 4, 4> translate(const MatBase<T, 4, 4> &mat, const VecBase<T, 2> &offset);
+
 }  // namespace projection
 
 /** \} */
@@ -455,13 +497,10 @@ template<typename T>
 /**
  * Returns true if matrix has inverted handedness.
  *
- * \note It doesn't use determinant(mat4x4) as only the 3x3 components are needed
- * when the matrix is used as a transformation to represent location/scale/rotation.
+ * \note It doesn't use determinant(mat4x4) as only the 3x3 components are needed assuming
+ * the matrix is used as a transformation to represent 3D location/scale/rotation.
  */
-template<typename T, int Size> [[nodiscard]] bool is_negative(const MatBase<T, Size, Size> &mat)
-{
-  return determinant(mat) < T(0);
-}
+template<typename T> [[nodiscard]] bool is_negative(const MatBase<T, 3, 3> &mat);
 template<typename T> [[nodiscard]] bool is_negative(const MatBase<T, 4, 4> &mat);
 
 /**
@@ -475,6 +514,22 @@ template<typename T, int NumCol, int NumRow>
   for (int i = 0; i < NumCol; i++) {
     for (int j = 0; j < NumRow; j++) {
       if (math::abs(a[i][j] - b[i][j]) > epsilon) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Returns true if the matrix is exactly the identity matrix.
+ */
+template<typename T, int NumCol, int NumRow>
+[[nodiscard]] inline bool is_identity(const MatBase<T, NumCol, NumRow> &mat)
+{
+  for (int i = 0; i < NumCol; i++) {
+    for (int j = 0; j < NumRow; j++) {
+      if (mat[i][j] != (i != j ? 0.0f : 1.0f)) {
         return false;
       }
     }
@@ -843,7 +898,7 @@ template<typename T> QuaternionBase<T> normalized_to_quat_fast(const MatBase<T, 
       q.w = (mat[1][2] - mat[2][1]) * s;
       q.y = (mat[0][1] + mat[1][0]) * s;
       q.z = (mat[2][0] + mat[0][2]) * s;
-      if (UNLIKELY((trace == 1.0f) && (q.w == 0.0f && q.y == 0.0f && q.z == 0.0f))) {
+      if ((trace == 1.0f) && (q.w == 0.0f && q.y == 0.0f && q.z == 0.0f)) [[unlikely]] {
         /* Avoids the need to normalize the degenerate case. */
         q.x = 1.0f;
       }
@@ -860,7 +915,7 @@ template<typename T> QuaternionBase<T> normalized_to_quat_fast(const MatBase<T, 
       q.w = (mat[2][0] - mat[0][2]) * s;
       q.x = (mat[0][1] + mat[1][0]) * s;
       q.z = (mat[1][2] + mat[2][1]) * s;
-      if (UNLIKELY((trace == 1.0f) && (q.w == 0.0f && q.x == 0.0f && q.z == 0.0f))) {
+      if ((trace == 1.0f) && (q.w == 0.0f && q.x == 0.0f && q.z == 0.0f)) [[unlikely]] {
         /* Avoids the need to normalize the degenerate case. */
         q.y = 1.0f;
       }
@@ -879,7 +934,7 @@ template<typename T> QuaternionBase<T> normalized_to_quat_fast(const MatBase<T, 
       q.w = (mat[0][1] - mat[1][0]) * s;
       q.x = (mat[2][0] + mat[0][2]) * s;
       q.y = (mat[1][2] + mat[2][1]) * s;
-      if (UNLIKELY((trace == 1.0f) && (q.w == 0.0f && q.x == 0.0f && q.y == 0.0f))) {
+      if ((trace == 1.0f) && (q.w == 0.0f && q.x == 0.0f && q.y == 0.0f)) [[unlikely]] {
         /* Avoids the need to normalize the degenerate case. */
         q.z = 1.0f;
       }
@@ -895,7 +950,7 @@ template<typename T> QuaternionBase<T> normalized_to_quat_fast(const MatBase<T, 
       q.x = (mat[1][2] - mat[2][1]) * s;
       q.y = (mat[2][0] - mat[0][2]) * s;
       q.z = (mat[0][1] - mat[1][0]) * s;
-      if (UNLIKELY((trace == 1.0f) && (q.x == 0.0f && q.y == 0.0f && q.z == 0.0f))) {
+      if ((trace == 1.0f) && (q.x == 0.0f && q.y == 0.0f && q.z == 0.0f)) [[unlikely]] {
         /* Avoids the need to normalize the degenerate case. */
         q.w = 1.0f;
       }
@@ -903,6 +958,21 @@ template<typename T> QuaternionBase<T> normalized_to_quat_fast(const MatBase<T, 
   }
 
   BLI_assert(!(q.w < 0.0f));
+
+  /* Sometimes normalization is necessary due to round-off errors in the above
+   * calculations. The comparison here uses tighter tolerances than
+   * BLI_ASSERT_UNIT_QUAT(), so it's likely that even after a few more
+   * transformations the quaternion will still be considered unit-ish. */
+  const T q_len_squared = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+  const T threshold = 0.0002f /* #BLI_ASSERT_UNIT_EPSILON */;
+  if (math::abs(q_len_squared - 1.0f) >= threshold) {
+    const T q_len_inv = 1.0 / math::sqrt(q_len_squared);
+    q.x *= q_len_inv;
+    q.y *= q_len_inv;
+    q.z *= q_len_inv;
+    q.w *= q_len_inv;
+  }
+
   BLI_assert(math::is_unit_scale(VecBase<T, 4>(q)));
   return q;
 }
@@ -910,10 +980,10 @@ template<typename T> QuaternionBase<T> normalized_to_quat_fast(const MatBase<T, 
 template<typename T> QuaternionBase<T> normalized_to_quat_with_checks(const MatBase<T, 3, 3> &mat)
 {
   const T det = math::determinant(mat);
-  if (UNLIKELY(!std::isfinite(det))) {
+  if (!std::isfinite(det)) [[unlikely]] {
     return QuaternionBase<T>::identity();
   }
-  else if (UNLIKELY(det < T(0))) {
+  if (det < T(0)) [[unlikely]] {
     return normalized_to_quat_fast(-mat);
   }
   return normalized_to_quat_fast(mat);
@@ -985,10 +1055,10 @@ MatBase<T, NumCol, NumRow> from_rotation(const QuaternionBase<T> &rotation)
 {
   using MatT = MatBase<T, NumCol, NumRow>;
   using DoublePrecision = typename TypeTraits<T>::DoublePrecision;
-  const DoublePrecision q0 = numbers::sqrt2 * DoublePrecision(rotation.w);
-  const DoublePrecision q1 = numbers::sqrt2 * DoublePrecision(rotation.x);
-  const DoublePrecision q2 = numbers::sqrt2 * DoublePrecision(rotation.y);
-  const DoublePrecision q3 = numbers::sqrt2 * DoublePrecision(rotation.z);
+  const DoublePrecision q0 = std::numbers::sqrt2 * DoublePrecision(rotation.w);
+  const DoublePrecision q1 = std::numbers::sqrt2 * DoublePrecision(rotation.x);
+  const DoublePrecision q2 = std::numbers::sqrt2 * DoublePrecision(rotation.y);
+  const DoublePrecision q3 = std::numbers::sqrt2 * DoublePrecision(rotation.z);
 
   const DoublePrecision qda = q0 * q1;
   const DoublePrecision qdb = q0 * q2;
@@ -1213,12 +1283,25 @@ template<typename T>
   return to_quaternion<T>(MatBase<T, 3, 3>(mat));
 }
 
+/**
+ * This is "safe" in the sense that the input matrix may not actually encode a rotation but can
+ * also contain shearing etc.
+ */
+template<typename T>
+[[nodiscard]] inline QuaternionBase<T> normalized_to_quaternion_safe(const MatBase<T, 3, 3> &mat)
+{
+  /* Conversion to quaternion asserts when the matrix contains some kinds of shearing, conversion
+   * to euler does not. */
+  /* TODO: Find a better algorithm that can convert untrusted matrices to quaternions directly. */
+  return to_quaternion(to_euler(mat));
+}
+
 template<bool AllowNegativeScale, typename T, int NumCol, int NumRow>
 [[nodiscard]] inline VecBase<T, 3> to_scale(const MatBase<T, NumCol, NumRow> &mat)
 {
   VecBase<T, 3> result = {length(mat.x_axis()), length(mat.y_axis()), length(mat.z_axis())};
   if constexpr (AllowNegativeScale) {
-    if (UNLIKELY(is_negative(mat))) {
+    if (is_negative(mat)) [[unlikely]] {
       result = -result;
     }
   }
@@ -1230,7 +1313,7 @@ template<bool AllowNegativeScale, typename T>
 {
   VecBase<T, 2> result = {length(mat.x), length(mat.y)};
   if constexpr (AllowNegativeScale) {
-    if (UNLIKELY(is_negative(mat))) {
+    if (is_negative(mat)) [[unlikely]] {
       result = -result;
     }
   }
@@ -1273,7 +1356,7 @@ inline void to_rot_scale(const MatBase<T, 2, 2> &mat,
 {
   MatBase<T, 2, 2> normalized_mat = normalize_and_get_size(mat, r_scale);
   if constexpr (AllowNegativeScale) {
-    if (UNLIKELY(is_negative(normalized_mat))) {
+    if (is_negative(normalized_mat)) [[unlikely]] {
       normalized_mat = -normalized_mat;
       r_scale = -r_scale;
     }
@@ -1298,7 +1381,7 @@ inline void to_rot_scale(const MatBase<T, 3, 3> &mat,
 {
   MatBase<T, 3, 3> normalized_mat = normalize_and_get_size(mat, r_scale);
   if constexpr (AllowNegativeScale) {
-    if (UNLIKELY(is_negative(normalized_mat))) {
+    if (is_negative(normalized_mat)) [[unlikely]] {
       normalized_mat = -normalized_mat;
       r_scale = -r_scale;
     }
@@ -1314,6 +1397,26 @@ inline void to_loc_rot_scale(const MatBase<T, 4, 4> &mat,
 {
   r_location = mat.location();
   to_rot_scale<AllowNegativeScale>(MatBase<T, 3, 3>(mat), r_rotation, r_scale);
+}
+
+/**
+ * Same as #to_loc_rot_scale but is handles matrices that are not only location, rotation and scale
+ * more gracefully, e.g. when the matrix has skew.
+ */
+template<bool AllowNegativeScale, typename T, typename RotationT>
+inline void to_loc_rot_scale_safe(const MatBase<T, 4, 4> &mat,
+                                  VecBase<T, 3> &r_location,
+                                  RotationT &r_rotation,
+                                  VecBase<T, 3> &r_scale)
+{
+  EulerXYZBase<T> euler_rotation;
+  to_loc_rot_scale<AllowNegativeScale>(mat, r_location, euler_rotation, r_scale);
+  if constexpr (std::is_same_v<std::decay_t<RotationT>, QuaternionBase<T>>) {
+    r_rotation = to_quaternion(euler_rotation);
+  }
+  else {
+    r_rotation = RotationT(euler_rotation);
+  }
 }
 
 template<typename MatT> [[nodiscard]] MatT from_location(const typename MatT::loc_type &location)
@@ -1366,6 +1469,22 @@ template<typename MatT, typename RotationT>
   MatT mat = MatT(from_rotation<MatRotT>(rotation));
   mat.location() = location;
   return mat;
+}
+
+template<typename MatT, int ScaleDim>
+[[nodiscard]] MatT from_loc_scale(const typename MatT::loc_type &location,
+                                  const VecBase<typename MatT::base_type, ScaleDim> &scale)
+{
+  MatT mat = MatT(from_scale<MatT>(scale));
+  mat.location() = location;
+  return mat;
+}
+
+template<typename T> MatBase<T, 2, 2> from_direction(const VecBase<T, 2> &direction)
+{
+  BLI_assert(is_unit_scale(direction));
+  return MatBase<T, 2, 2>(direction,
+                          VecBase<T, 2>(direction.y, direction.x) * VecBase<T, 2>(-1, 1));
 }
 
 template<typename MatT, typename VectorT>
@@ -1513,6 +1632,18 @@ template<typename MatT, typename VectorT>
 }
 
 template<typename T>
+VecBase<T, 2> transform_point(const MatBase<T, 2, 2> &mat, const VecBase<T, 2> &point)
+{
+  return mat * point;
+}
+
+template<typename T>
+VecBase<T, 2> transform_point(const MatBase<T, 3, 3> &mat, const VecBase<T, 2> &point)
+{
+  return mat.template view<2, 2>() * point + mat.location();
+}
+
+template<typename T>
 VecBase<T, 3> transform_point(const MatBase<T, 3, 3> &mat, const VecBase<T, 3> &point)
 {
   return mat * point;
@@ -1536,6 +1667,37 @@ VecBase<T, 3> transform_direction(const MatBase<T, 4, 4> &mat, const VecBase<T, 
   return mat.template view<3, 3>() * direction;
 }
 
+/**
+ * `mat` is treated as if it were transposed.
+ * This is typically used for transforming normals which requires the use of the transpose of
+ * the inverse of the transformation matrix.
+ */
+template<typename T>
+VecBase<T, 3> transform_direction_transposed(const MatBase<T, 3, 3> &mat,
+                                             const VecBase<T, 3> &direction)
+{
+  const T x = direction[0];
+  const T y = direction[1];
+  const T z = direction[2];
+
+  return {x * mat[0][0] + y * mat[0][1] + z * mat[0][2],
+          x * mat[1][0] + y * mat[1][1] + z * mat[1][2],
+          x * mat[2][0] + y * mat[2][1] + z * mat[2][2]};
+}
+
+template<typename T>
+VecBase<T, 3> transform_direction_transposed(const MatBase<T, 4, 4> &mat,
+                                             const VecBase<T, 3> &direction)
+{
+  const T x = direction[0];
+  const T y = direction[1];
+  const T z = direction[2];
+
+  return {x * mat[0][0] + y * mat[0][1] + z * mat[0][2],
+          x * mat[1][0] + y * mat[1][1] + z * mat[1][2],
+          x * mat[2][0] + y * mat[2][1] + z * mat[2][2]};
+}
+
 template<typename T, int N, int NumRow>
 VecBase<T, N> project_point(const MatBase<T, N + 1, NumRow> &mat, const VecBase<T, N> &point)
 {
@@ -1545,12 +1707,23 @@ VecBase<T, N> project_point(const MatBase<T, N + 1, NumRow> &mat, const VecBase<
   return VecBase<T, N>(tmp) / math::abs(tmp[N]);
 }
 
+template<typename T, int N, int NumRow>
+VecBase<T, N> project_point_safe(const MatBase<T, N + 1, NumRow> &mat, const VecBase<T, N> &point)
+{
+  VecBase<T, N + 1> tmp(point, T(1));
+  tmp = mat * tmp;
+  /* Absolute value to not flip the frustum upside down behind the camera. */
+  return math::safe_divide(VecBase<T, N>(tmp), math::abs(tmp[N]));
+}
+
 extern template float3 transform_point(const float3x3 &mat, const float3 &point);
 extern template float3 transform_point(const float4x4 &mat, const float3 &point);
 extern template float3 transform_direction(const float3x3 &mat, const float3 &direction);
 extern template float3 transform_direction(const float4x4 &mat, const float3 &direction);
 extern template float3 project_point(const float4x4 &mat, const float3 &point);
 extern template float2 project_point(const float3x3 &mat, const float2 &point);
+extern template float3 project_point_safe(const float4x4 &mat, const float3 &point);
+extern template float2 project_point_safe(const float3x3 &mat, const float2 &point);
 
 namespace projection {
 
@@ -1573,7 +1746,8 @@ MatBase<T, 4, 4> orthographic(T left, T right, T bottom, T top, T near_clip, T f
   return mat;
 }
 
-template<typename T> MatBase<T, 4, 4> orthographic_infinite(T left, T right, T bottom, T top)
+template<typename T>
+MatBase<T, 4, 4> orthographic_infinite(T left, T right, T bottom, T top, T near_clip)
 {
   const T x_delta = right - left;
   const T y_delta = top - bottom;
@@ -1584,8 +1758,13 @@ template<typename T> MatBase<T, 4, 4> orthographic_infinite(T left, T right, T b
     mat[3][0] = -(right + left) / x_delta;
     mat[1][1] = T(2.0) / y_delta;
     mat[3][1] = -(top + bottom) / y_delta;
-    mat[2][2] = 0.0f;
-    mat[3][2] = 0.0f;
+    /* Page 17. Choosing an epsilon for 32 bit floating-point precision. */
+    constexpr float eps = 2.4e-7f;
+    /* From "Projection Matrix Tricks" by Eric Lengyel GDC 2007.
+     * Following same procedure as the reference but for orthographic matrix.
+     * This avoids degenerate matrix (0 determinant). */
+    mat[2][2] = -eps;
+    mat[3][2] = -1.0f - eps * near_clip;
   }
   return mat;
 }
@@ -1649,6 +1828,23 @@ template<typename T>
   return mat;
 }
 
+template<typename T>
+[[nodiscard]] MatBase<T, 4, 4> translate(const MatBase<T, 4, 4> &mat, const VecBase<T, 2> &offset)
+{
+  MatBase<T, 4, 4> result = mat;
+  const bool is_perspective = mat[2][3] == -1.0f;
+  const bool is_perspective_infinite = mat[2][2] == -1.0f;
+  if (is_perspective || is_perspective_infinite) {
+    result[2][0] -= mat[0][0] * offset.x / math::length(float3(mat[0][0], mat[1][0], mat[2][0]));
+    result[2][1] -= mat[1][1] * offset.y / math::length(float3(mat[0][1], mat[1][1], mat[2][1]));
+  }
+  else {
+    result[3][0] += offset.x;
+    result[3][1] += offset.y;
+  }
+  return result;
+}
+
 extern template float4x4 orthographic(
     float left, float right, float bottom, float top, float near_clip, float far_clip);
 extern template float4x4 perspective(
@@ -1657,5 +1853,21 @@ extern template float4x4 perspective(
 }  // namespace projection
 
 /** \} */
+
+/**
+ * Transform normal vectors, maintaining their unit length status, but implementing some
+ * optimizations for identity matrix and uniform scaling.
+ */
+void transform_normals(const float3x3 &transform, MutableSpan<float3> normals);
+void transform_normals(Span<float3> src, const float3x3 &transform, MutableSpan<float3> dst);
+
+/** Transform point vectors with matrix multiplication, optionally using multi-threading. */
+void transform_points(const float4x4 &transform,
+                      MutableSpan<float3> points,
+                      bool use_threading = true);
+void transform_points(Span<float3> src,
+                      const float4x4 &transform,
+                      MutableSpan<float3> dst,
+                      bool use_threading = true);
 
 }  // namespace blender::math

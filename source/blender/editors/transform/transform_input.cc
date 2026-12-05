@@ -10,11 +10,14 @@
 #include <cstdlib>
 
 #include "DNA_screen_types.h"
+#include "DNA_sequence_types.h"
+#include "DNA_space_types.h"
+#include "DNA_userdef_types.h"
 
 #include "BKE_context.hh"
 
-#include "BLI_math_vector.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_vector_c.hh"
+#include "BLI_utildefines.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
@@ -22,9 +25,11 @@
 #include "transform.hh"
 #include "transform_mode.hh"
 
+#include "ED_sequencer.hh"
+
 #include "MEM_guardedalloc.h"
 
-using namespace blender;
+namespace blender::ed::transform {
 
 /* -------------------------------------------------------------------- */
 /** \name Callbacks for #MouseInput.apply
@@ -71,16 +76,17 @@ static void InputSpringDelta(TransInfo *t, MouseInput *mi, const double mval[2],
 }
 
 /** Callback for #INPUT_TRACKBALL. */
-static void InputTrackBall(TransInfo * /*t*/,
-                           MouseInput *mi,
-                           const double mval[2],
-                           float output[3])
+static void InputTrackBall(TransInfo *t, MouseInput *mi, const double mval[2], float output[3])
 {
   output[0] = float(mi->imval[1] - mval[1]);
   output[1] = float(mval[0] - mi->imval[0]);
 
   output[0] *= mi->factor;
   output[1] *= mi->factor;
+
+  if (t->flag & T_VIEW_NEGATIVE) {
+    negate_v2(output);
+  }
 }
 
 /** Callback for #INPUT_HORIZONTAL_RATIO. */
@@ -140,9 +146,8 @@ static void InputCustomRatioFlip(TransInfo * /*t*/,
   double length;
   double distance;
   double dx, dy;
-  const int *data = static_cast<const int *>(mi->data);
-
-  if (data) {
+  if (mi->use_custom_points) {
+    const int4 &data = mi->custom_points;
     int mdx, mdy;
     dx = data[2] - data[0];
     dy = data[3] - data[1];
@@ -154,7 +159,7 @@ static void InputCustomRatioFlip(TransInfo * /*t*/,
 
     distance = (length != 0.0) ? (mdx * dx + mdy * dy) / length : 0.0;
 
-    output[0] = (length != 0.0) ? double(distance / length) : 0.0;
+    output[0] = (length != 0.0) ? (distance / length) : 0.0;
   }
 }
 
@@ -165,21 +170,15 @@ static void InputCustomRatio(TransInfo *t, MouseInput *mi, const double mval[2],
   output[0] = -output[0];
 }
 
-struct InputAngle_Data {
-  double angle;
-  double mval_prev[2];
-};
-
 /** Callback for #INPUT_ANGLE. */
-static void InputAngle(TransInfo * /*t*/, MouseInput *mi, const double mval[2], float output[3])
+static void InputAngle(TransInfo *t, MouseInput *mi, const double mval[2], float output[3])
 {
-  InputAngle_Data *data = static_cast<InputAngle_Data *>(mi->data);
+  auto &data = mi->angle_data;
   float dir_prev[2], dir_curr[2], mi_center[2];
   copy_v2_v2(mi_center, mi->center);
 
-  sub_v2_v2v2(
-      dir_prev, blender::float2{float(data->mval_prev[0]), float(data->mval_prev[1])}, mi_center);
-  sub_v2_v2v2(dir_curr, blender::float2{float(mval[0]), float(mval[1])}, mi_center);
+  sub_v2_v2v2(dir_prev, float2(data.mval_prev), mi_center);
+  sub_v2_v2v2(dir_curr, float2{float(mval[0]), float(mval[1])}, mi_center);
 
   if (normalize_v2(dir_prev) && normalize_v2(dir_curr)) {
     float dphi = angle_normalized_v2v2(dir_prev, dir_curr);
@@ -188,13 +187,16 @@ static void InputAngle(TransInfo * /*t*/, MouseInput *mi, const double mval[2], 
       dphi = -dphi;
     }
 
-    data->angle += double(dphi) * (mi->precision ? double(mi->precision_factor) : 1.0);
+    if (t->flag & T_VIEW_NEGATIVE) {
+      dphi = -dphi;
+    }
 
-    data->mval_prev[0] = mval[0];
-    data->mval_prev[1] = mval[1];
+    data.angle += double(dphi) * (mi->precision ? double(mi->precision_factor) : 1.0);
+
+    data.mval_prev = double2(mval);
   }
 
-  output[0] = data->angle;
+  output[0] = data.angle;
 }
 
 static void InputAngleSpring(TransInfo *t, MouseInput *mi, const double mval[2], float output[3])
@@ -221,16 +223,8 @@ void setCustomPoints(TransInfo * /*t*/,
                      const int mval_start[2],
                      const int mval_end[2])
 {
-  int *data;
-
-  mi->data = MEM_reallocN(mi->data, sizeof(int[4]));
-
-  data = static_cast<int *>(mi->data);
-
-  data[0] = mval_start[0];
-  data[1] = mval_start[1];
-  data[2] = mval_end[0];
-  data[3] = mval_end[1];
+  mi->custom_points = int4(mval_start[0], mval_start[1], mval_end[0], mval_end[1]);
+  mi->use_custom_points = true;
 }
 
 void setCustomPointsFromDirection(TransInfo *t, MouseInput *mi, const float2 &dir)
@@ -256,11 +250,9 @@ void transform_input_reset(TransInfo *t, const float2 &mval)
 
   mi->imval = mval;
 
-  if (mi->data && ELEM(mi->apply, InputAngle, InputAngleSpring)) {
-    InputAngle_Data *data = static_cast<InputAngle_Data *>(mi->data);
-    data->mval_prev[0] = mi->imval[0];
-    data->mval_prev[1] = mi->imval[1];
-    data->angle = 0.0f;
+  if (ELEM(mi->apply, InputAngle, InputAngleSpring)) {
+    mi->angle_data.mval_prev = double2(mi->imval);
+    mi->angle_data.angle = 0.0;
   }
 }
 
@@ -288,11 +280,54 @@ static void calcSpringFactor(MouseInput *mi)
   }
 }
 
+static int transform_seq_slide_strip_cursor_get(const Strip *strip)
+{
+  if ((strip->flag & SEQ_LEFTSEL) != 0) {
+    return WM_CURSOR_LEFT_HANDLE;
+  }
+  if ((strip->flag & SEQ_RIGHTSEL) != 0) {
+    return WM_CURSOR_RIGHT_HANDLE;
+  }
+  return WM_CURSOR_NSEW_SCROLL;
+}
+
+static int transform_seq_slide_cursor_get(TransInfo *t)
+{
+  const Scene *scene = t->scene;
+  VectorSet<Strip *> strips = vse::selected_strips_from_context(t->context);
+
+  if (strips.size() == 1) {
+    return transform_seq_slide_strip_cursor_get(strips[0]);
+  }
+  if (strips.size() == 2) {
+    Strip *strip1 = strips[0];
+    Strip *strip2 = strips[1];
+
+    if (strip1->left_handle() > strip2->left_handle()) {
+      SWAP(Strip *, strip1, strip2);
+    }
+
+    if (strip1->channel != strip2->channel) {
+      return WM_CURSOR_NSEW_SCROLL;
+    }
+
+    if (strip1->right_handle(scene) != strip2->left_handle()) {
+      return WM_CURSOR_NSEW_SCROLL;
+    }
+
+    const int cursor1 = transform_seq_slide_strip_cursor_get(strip1);
+    const int cursor2 = transform_seq_slide_strip_cursor_get(strip2);
+
+    if (cursor1 == WM_CURSOR_RIGHT_HANDLE && cursor2 == WM_CURSOR_LEFT_HANDLE) {
+      return WM_CURSOR_BOTH_HANDLES;
+    }
+  }
+
+  return WM_CURSOR_NSEW_SCROLL;
+}
+
 void initMouseInputMode(TransInfo *t, MouseInput *mi, MouseInputMode mode)
 {
-  /* In case we allocate a new value. */
-  void *mi_data_prev = mi->data;
-
   mi->use_virtual_mval = true;
   mi->precision_factor = 1.0f / 10.0f;
 
@@ -318,14 +353,10 @@ void initMouseInputMode(TransInfo *t, MouseInput *mi, MouseInputMode mode)
       break;
     case INPUT_ANGLE:
     case INPUT_ANGLE_SPRING: {
-      InputAngle_Data *data;
       mi->use_virtual_mval = false;
       mi->precision_factor = 1.0f / 30.0f;
-      data = static_cast<InputAngle_Data *>(
-          MEM_callocN(sizeof(InputAngle_Data), "angle accumulator"));
-      data->mval_prev[0] = mi->imval[0];
-      data->mval_prev[1] = mi->imval[1];
-      mi->data = data;
+      mi->angle_data.angle = 0.0;
+      mi->angle_data.mval_prev = double2(mi->imval);
       if (mode == INPUT_ANGLE) {
         mi->apply = InputAngle;
       }
@@ -367,6 +398,14 @@ void initMouseInputMode(TransInfo *t, MouseInput *mi, MouseInputMode mode)
       mi->apply = InputCustomRatioFlip;
       t->helpline = HLP_CARROW;
       break;
+    case INPUT_ERROR:
+      mi->apply = nullptr;
+      t->helpline = HLP_ERROR;
+      break;
+    case INPUT_ERROR_DASH:
+      mi->apply = nullptr;
+      t->helpline = HLP_ERROR_DASH;
+      break;
     case INPUT_NONE:
     default:
       mi->apply = nullptr;
@@ -383,6 +422,19 @@ void initMouseInputMode(TransInfo *t, MouseInput *mi, MouseInputMode mode)
         t->flag |= T_MODAL_CURSOR_SET;
         WM_cursor_modal_set(win, WM_CURSOR_NSEW_SCROLL);
       }
+      /* Only use special cursor, when tweaking strips with mouse. */
+      if (t->mode == TFM_SEQ_SLIDE) {
+        if ((t->flag & T_MODAL) && transform_mode_edge_seq_slide_use_restore_handle_selection(t)) {
+          WM_cursor_modal_set(win, transform_seq_slide_cursor_get(t));
+        }
+        else {
+          SpaceSeq *sseq = CTX_wm_space_seq(t->context);
+          if (sseq != nullptr) {
+            sseq->flag &= ~SPACE_SEQ_DESELECT_STRIP_HANDLE;
+          }
+        }
+      }
+
       break;
     case HLP_SPRING:
     case HLP_ANGLE:
@@ -395,14 +447,13 @@ void initMouseInputMode(TransInfo *t, MouseInput *mi, MouseInputMode mode)
         WM_cursor_modal_set(win, WM_CURSOR_NONE);
       }
       break;
+    case HLP_ERROR:
+    case HLP_ERROR_DASH:
+      t->flag |= T_MODAL_CURSOR_SET;
+      WM_cursor_modal_set(win, WM_CURSOR_STOP);
+      break;
     default:
       break;
-  }
-
-  /* If we've allocated new data, free the old data
-   * less hassle than checking before every alloc above. */
-  if (mi_data_prev && (mi_data_prev != mi->data)) {
-    MEM_freeN(mi_data_prev);
   }
 }
 
@@ -463,20 +514,18 @@ void transform_input_update(TransInfo *t, const float fac)
 
   if (mi->use_virtual_mval) {
     /* Update accumulator. */
-    double mval_delta[2];
+    double2 mval_delta;
     sub_v2_v2v2_db(mval_delta, mi->virtual_mval.accum, mi->virtual_mval.prev);
     mval_delta[0] *= fac;
     mval_delta[1] *= fac;
     copy_v2_v2_db(mi->virtual_mval.accum, mi->virtual_mval.prev);
-    add_v2_v2_db(mi->virtual_mval.accum, mval_delta);
+    mi->virtual_mval.accum += mval_delta;
   }
 
   if (ELEM(mi->apply, InputAngle, InputAngleSpring)) {
     float offset_center[2];
     sub_v2_v2v2(offset_center, mi->center, center_old);
-    InputAngle_Data *data = static_cast<InputAngle_Data *>(mi->data);
-    data->mval_prev[0] += offset_center[0];
-    data->mval_prev[1] += offset_center[1];
+    mi->angle_data.mval_prev += double2(float2(offset_center));
   }
 
   if (t->mode == TFM_EDGE_SLIDE) {
@@ -491,10 +540,8 @@ void transform_input_virtual_mval_reset(TransInfo *t)
 {
   MouseInput *mi = &t->mouse;
   if (ELEM(mi->apply, InputAngle, InputAngleSpring)) {
-    InputAngle_Data *data = static_cast<InputAngle_Data *>(mi->data);
-    data->angle = 0.0;
-    data->mval_prev[0] = mi->imval[0];
-    data->mval_prev[1] = mi->imval[1];
+    mi->angle_data.angle = 0.0;
+    mi->angle_data.mval_prev = double2(mi->imval);
   }
   else {
     memset(&mi->virtual_mval, 0, sizeof(mi->virtual_mval));
@@ -502,3 +549,5 @@ void transform_input_virtual_mval_reset(TransInfo *t)
 }
 
 /** \} */
+
+}  // namespace blender::ed::transform

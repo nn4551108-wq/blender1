@@ -21,10 +21,6 @@ ExternalProject_Add(external_igc_opencl_clang
   CONFIGURE_COMMAND echo .
   BUILD_COMMAND echo .
   INSTALL_COMMAND echo .
-
-  PATCH_COMMAND ${PATCH_CMD} -p 1 -d
-    ${BUILD_DIR}/igc_opencl_clang/src/external_igc_opencl_clang/ <
-    ${PATCH_DIR}/igc_opencl_clang.diff
 )
 
 set(IGC_OPENCL_CLANG_PATCH_DIR ${BUILD_DIR}/igc_opencl_clang/src/external_igc_opencl_clang/patches)
@@ -55,10 +51,7 @@ ExternalProject_Add(external_igc_llvm
       ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0004-OpenCL-Allow-undefining-header-only-macros.patch &&
     ${PATCH_CMD} -p 1 -d
       ${IGC_LLVM_SOURCE_DIR} <
-      ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0005-Enable-use-of-GNU-C-extension.patch &&
-    ${PATCH_CMD} -p 1 -d
-      ${IGC_LLVM_SOURCE_DIR} <
-      ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0006-Make-globals-used-for-array-initialization-codegen-c.patch
+      ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0005-Enable-use-of-GNU-C-extension.patch
 )
 add_dependencies(
   external_igc_llvm
@@ -87,17 +80,16 @@ else()
   set(IGC_TARGET Linux64)
 endif()
 
+string(REPLACE "-DCMAKE_CXX_STANDARD=20" " " IGC_CMAKE_FLAGS "${DEFAULT_CMAKE_FLAGS}")
 set(IGC_EXTRA_ARGS
   -DIGC_OPTION__ARCHITECTURE_TARGET=${IGC_TARGET}
   -DIGC_OPTION__ARCHITECTURE_HOST=${IGC_TARGET}
 )
 
-if(UNIX AND NOT APPLE)
-  list(APPEND IGC_EXTRA_ARGS
-       -DFLEX_EXECUTABLE=${LIBDIR}/flex/bin/flex
-       -DFLEX_INCLUDE_DIR=${LIBDIR}/flex/include
-  )
-endif()
+list(APPEND IGC_EXTRA_ARGS
+     -DFLEX_EXECUTABLE=${LIBDIR}/flex/bin/flex
+     -DFLEX_INCLUDE_DIR=${LIBDIR}/flex/include
+)
 
 ExternalProject_Add(external_igc
   URL file://${PACKAGE_DIR}/${IGC_FILE}
@@ -106,11 +98,11 @@ ExternalProject_Add(external_igc
 
   CMAKE_ARGS
     -DCMAKE_INSTALL_PREFIX=${LIBDIR}/igc
-    ${DEFAULT_CMAKE_FLAGS}
+    ${IGC_CMAKE_FLAGS}
     ${IGC_EXTRA_ARGS}
 
   # IGC is pretty set in its way where sub projects ought to live, for some it offers
-  # hooks to supply alternatives folders, other are just hard-coded with no way to configure
+  # hooks to supply alternative folders, other are just hard-coded with no way to configure
   # we symlink everything here, since it's less work than trying to convince the cmake
   # scripts to accept alternative locations.
   PATCH_COMMAND
@@ -144,15 +136,10 @@ add_dependencies(
   external_igc_vcintrinsics
   external_igc_llvm
   external_igc_opencl_clang
-  external_igc_vcintrinsics
   external_igc_spirv_headers
   external_igc_spirv_tools
   external_igc_spirv_translator
+  external_flex
 )
 
-if(UNIX AND NOT APPLE)
-  add_dependencies(
-    external_igc
-    external_flex
-  )
-endif()
+harvest(external_igc igc dpcpp/lib/igc "*")

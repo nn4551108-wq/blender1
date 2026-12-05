@@ -20,7 +20,7 @@
 #include <sys/stat.h>
 
 #ifdef WIN32
-#  include "BLI_winstuff.h"
+#  include "BLI_winstuff.hh"
 #  include "utfconv.hh"
 #  include <direct.h>
 #  include <io.h>
@@ -35,12 +35,14 @@
 
 #include "DNA_listBase.h"
 
-#include "BLI_fileops.h"
-#include "BLI_fileops_types.h"
-#include "BLI_listbase.h"
-#include "BLI_path_util.h"
-#include "BLI_string.h"
+#include "BLI_fileops.hh"
+#include "BLI_fileops_types.hh"
+#include "BLI_listbase.hh"
+#include "BLI_path_utils.hh"
+#include "BLI_string.hh"
 #include "BLI_string_utils.hh"
+
+namespace blender {
 
 /*
  * Ordering function for sorting lists of files/directories. Returns -1 if
@@ -108,8 +110,9 @@ struct BuildDirCtx {
  */
 static void bli_builddir(BuildDirCtx *dir_ctx, const char *dirname)
 {
+  BLI_assert(!BLI_path_is_rel(dirname));
   DIR *dir = opendir(dirname);
-  if (UNLIKELY(dir == nullptr)) {
+  if (dir == nullptr) [[unlikely]] {
     fprintf(stderr,
             "Failed to open dir (%s): %s\n",
             errno ? strerror(errno) : "unknown error",
@@ -117,7 +120,7 @@ static void bli_builddir(BuildDirCtx *dir_ctx, const char *dirname)
     return;
   }
 
-  ListBase dirbase = {nullptr, nullptr};
+  ListBaseT<dirlink> dirbase = {nullptr, nullptr};
   int newnum = 0;
   const dirent *fname;
   bool has_current = false, has_parent = false;
@@ -134,7 +137,7 @@ static void bli_builddir(BuildDirCtx *dir_ctx, const char *dirname)
   }
 
   while ((fname = readdir(dir)) != nullptr) {
-    dirlink *const dlink = (dirlink *)malloc(sizeof(dirlink));
+    dirlink *const dlink = static_cast<dirlink *>(malloc(sizeof(dirlink)));
     if (dlink != nullptr) {
       dlink->name = BLI_strdup(fname->d_name);
       if (FILENAME_IS_PARENT(dlink->name)) {
@@ -153,7 +156,7 @@ static void bli_builddir(BuildDirCtx *dir_ctx, const char *dirname)
 
     STRNCPY(pardir, dirname);
     if (BLI_path_parent_dir(pardir) && (BLI_access(pardir, R_OK) == 0)) {
-      dirlink *const dlink = (dirlink *)malloc(sizeof(dirlink));
+      dirlink *const dlink = static_cast<dirlink *>(malloc(sizeof(dirlink)));
       if (dlink != nullptr) {
         dlink->name = BLI_strdup(FILENAME_PARENT);
         BLI_addhead(&dirbase, dlink);
@@ -162,7 +165,7 @@ static void bli_builddir(BuildDirCtx *dir_ctx, const char *dirname)
     }
   }
   if (!has_current) {
-    dirlink *const dlink = (dirlink *)malloc(sizeof(dirlink));
+    dirlink *const dlink = static_cast<dirlink *>(malloc(sizeof(dirlink)));
     if (dlink != nullptr) {
       dlink->name = BLI_strdup(FILENAME_CURRENT);
       BLI_addhead(&dirbase, dlink);
@@ -171,28 +174,16 @@ static void bli_builddir(BuildDirCtx *dir_ctx, const char *dirname)
   }
 
   if (newnum) {
-    if (dir_ctx->files) {
-      void *const tmp = MEM_reallocN(dir_ctx->files,
-                                     (dir_ctx->files_num + newnum) * sizeof(direntry));
-      if (tmp) {
-        dir_ctx->files = (direntry *)tmp;
-      }
-      else { /* Reallocation may fail. */
-        MEM_freeN(dir_ctx->files);
-        dir_ctx->files = nullptr;
-      }
-    }
+    /* The context is only used for a single directory. */
+    BLI_assert(dir_ctx->files == nullptr);
+    dir_ctx->files = MEM_new_array_uninitialized<direntry>(size_t(newnum), __func__);
 
-    if (dir_ctx->files == nullptr) {
-      dir_ctx->files = (direntry *)MEM_mallocN(newnum * sizeof(direntry), __func__);
-    }
-
-    if (UNLIKELY(dir_ctx->files == nullptr)) {
+    if (dir_ctx->files == nullptr) [[unlikely]] {
       fprintf(stderr, "Couldn't get memory for dir: %s\n", dirname);
       dir_ctx->files_num = 0;
     }
     else {
-      dirlink *dlink = (dirlink *)dirbase.first;
+      dirlink *dlink = dirbase.first();
       direntry *file = &dir_ctx->files[dir_ctx->files_num];
 
       while (dlink) {
@@ -215,7 +206,7 @@ static void bli_builddir(BuildDirCtx *dir_ctx, const char *dirname)
       qsort(dir_ctx->files,
             dir_ctx->files_num,
             sizeof(direntry),
-            (int (*)(const void *, const void *))direntry_cmp);
+            reinterpret_cast<int (*)(const void *, const void *)>(direntry_cmp));
     }
 
     BLI_freelist(&dirbase);
@@ -239,7 +230,7 @@ uint BLI_filelist_dir_contents(const char *dirname, direntry **r_filelist)
   else {
     /* Keep Blender happy. Blender stores this in a variable
      * where 0 has special meaning..... */
-    *r_filelist = static_cast<direntry *>(MEM_mallocN(sizeof(**r_filelist), __func__));
+    *r_filelist = MEM_new_uninitialized<direntry>(__func__);
   }
 
   return dir_ctx.files_num;
@@ -250,27 +241,18 @@ void BLI_filelist_entry_size_to_string(const struct stat *st,
                                        const bool compact,
                                        char r_size[FILELIST_DIRENTRY_SIZE_LEN])
 {
-  /*
-   * Seems st_size is signed 32-bit value in *nix and Windows.  This
-   * will buy us some time until files get bigger than 4GB or until
-   * everyone starts using __USE_FILE_OFFSET64 or equivalent.
-   */
-  double size = double(st ? st->st_size : st_size_fallback);
+  const int64_t size = st ? int64_t(st->st_size) : int64_t(st_size_fallback);
 #ifdef WIN32
-  if (compact) {
-    BLI_str_format_byte_unit_compact(r_size, size, false);
-  }
-  else {
-    BLI_str_format_byte_unit(r_size, size, false);
-  }
+  const bool base_10 = false;
 #else
+  const bool base_10 = true;
+#endif
   if (compact) {
-    BLI_str_format_byte_unit_compact(r_size, size, true);
+    BLI_str_format_byte_unit_compact(r_size, size, base_10);
   }
   else {
-    BLI_str_format_byte_unit(r_size, size, true);
+    BLI_str_format_byte_unit(r_size, size, base_10);
   }
-#endif
 }
 
 void BLI_filelist_entry_mode_to_string(const struct stat *st,
@@ -329,7 +311,7 @@ void BLI_filelist_entry_owner_to_string(const struct stat *st,
   UNUSED_VARS(st);
   BLI_strncpy(r_owner, "unknown", FILELIST_DIRENTRY_OWNER_LEN);
 #else
-  passwd *pwuser = getpwuid(st->st_uid);
+  const passwd *pwuser = getpwuid(st->st_uid);
 
   if (pwuser) {
     BLI_strncpy(r_owner, pwuser->pw_name, sizeof(*r_owner) * FILELIST_DIRENTRY_OWNER_LEN);
@@ -340,76 +322,14 @@ void BLI_filelist_entry_owner_to_string(const struct stat *st,
 #endif
 }
 
-void BLI_filelist_entry_datetime_to_string(const struct stat *st,
-                                           const int64_t ts,
-                                           const bool compact,
-                                           char r_time[FILELIST_DIRENTRY_TIME_LEN],
-                                           char r_date[FILELIST_DIRENTRY_DATE_LEN],
-                                           bool *r_is_today,
-                                           bool *r_is_yesterday)
-{
-  int today_year = 0;
-  int today_yday = 0;
-  int yesterday_year = 0;
-  int yesterday_yday = 0;
-
-  if (r_is_today || r_is_yesterday) {
-    /* `localtime()` has only one buffer so need to get data out before called again. */
-    const time_t ts_now = time(nullptr);
-    tm *today = localtime(&ts_now);
-
-    today_year = today->tm_year;
-    today_yday = today->tm_yday;
-    /* Handle a yesterday that spans a year */
-    today->tm_mday--;
-    mktime(today);
-    yesterday_year = today->tm_year;
-    yesterday_yday = today->tm_yday;
-
-    if (r_is_today) {
-      *r_is_today = false;
-    }
-    if (r_is_yesterday) {
-      *r_is_yesterday = false;
-    }
-  }
-
-  const time_t ts_mtime = ts;
-  const tm *tm = localtime(st ? &st->st_mtime : &ts_mtime);
-  const time_t zero = 0;
-
-  /* Prevent impossible dates in windows. */
-  if (tm == nullptr) {
-    tm = localtime(&zero);
-  }
-
-  if (r_time) {
-    strftime(r_time, sizeof(*r_time) * FILELIST_DIRENTRY_TIME_LEN, "%H:%M", tm);
-  }
-
-  if (r_date) {
-    strftime(r_date,
-             sizeof(*r_date) * FILELIST_DIRENTRY_DATE_LEN,
-             compact ? "%d/%m/%y" : "%d %b %Y",
-             tm);
-  }
-
-  if (r_is_today && (tm->tm_year == today_year) && (tm->tm_yday == today_yday)) {
-    *r_is_today = true;
-  }
-  else if (r_is_yesterday && (tm->tm_year == yesterday_year) && (tm->tm_yday == yesterday_yday)) {
-    *r_is_yesterday = true;
-  }
-}
-
 void BLI_filelist_entry_duplicate(direntry *dst, const direntry *src)
 {
   *dst = *src;
   if (dst->relname) {
-    dst->relname = static_cast<char *>(MEM_dupallocN(src->relname));
+    dst->relname = MEM_dupalloc(src->relname);
   }
   if (dst->path) {
-    dst->path = static_cast<char *>(MEM_dupallocN(src->path));
+    dst->path = MEM_dupalloc(src->path);
   }
 }
 
@@ -419,10 +339,9 @@ void BLI_filelist_duplicate(direntry **dest_filelist,
 {
   uint i;
 
-  *dest_filelist = static_cast<direntry *>(
-      MEM_mallocN(sizeof(**dest_filelist) * size_t(nrentries), __func__));
+  *dest_filelist = MEM_new_array_uninitialized<direntry>(size_t(nrentries), __func__);
   for (i = 0; i < nrentries; i++) {
-    direntry *const src = &src_filelist[i];
+    const direntry *src = &src_filelist[i];
     direntry *dst = &(*dest_filelist)[i];
     BLI_filelist_entry_duplicate(dst, src);
   }
@@ -431,10 +350,10 @@ void BLI_filelist_duplicate(direntry **dest_filelist,
 void BLI_filelist_entry_free(direntry *entry)
 {
   if (entry->relname) {
-    MEM_freeN((void *)entry->relname);
+    MEM_delete(entry->relname);
   }
   if (entry->path) {
-    MEM_freeN((void *)entry->path);
+    MEM_delete(entry->path);
   }
 }
 
@@ -446,6 +365,8 @@ void BLI_filelist_free(direntry *filelist, const uint nrentries)
   }
 
   if (filelist != nullptr) {
-    MEM_freeN(filelist);
+    MEM_delete(filelist);
   }
 }
+
+}  // namespace blender

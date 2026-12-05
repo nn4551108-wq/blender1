@@ -9,23 +9,29 @@
 #include "node_shader_util.hh"
 #include "node_util.hh"
 
-#include "BKE_material.h"
+#include "BKE_material.hh"
 
-#include "BLI_math_vector.h"
+#include "BLI_math_vector_c.hh"
 
 #include "DNA_material_types.h"
 
 #include "NOD_multi_function.hh"
 
-namespace blender::nodes::node_shader_mix_rgb_cc {
+namespace blender {
+
+namespace nodes::node_shader_mix_rgb_cc {
 
 static void sh_node_mix_rgb_declare(NodeDeclarationBuilder &b)
 {
   b.is_function_node();
-  b.add_input<decl::Float>("Fac").default_value(0.5f).min(0.0f).max(1.0f).subtype(PROP_FACTOR);
-  b.add_input<decl::Color>("Color1").default_value({0.5f, 0.5f, 0.5f, 1.0f});
-  b.add_input<decl::Color>("Color2").default_value({0.5f, 0.5f, 0.5f, 1.0f});
-  b.add_output<decl::Color>("Color");
+  b.add_input<decl::Float>("Factor"_ustr, "Fac"_ustr)
+      .default_value(0.5f)
+      .min(0.0f)
+      .max(1.0f)
+      .subtype(PROP_FACTOR);
+  b.add_input<decl::Color>("Color1"_ustr).default_value({0.5f, 0.5f, 0.5f, 1.0f});
+  b.add_input<decl::Color>("Color2"_ustr).default_value({0.5f, 0.5f, 0.5f, 1.0f});
+  b.add_output<decl::Color>("Color"_ustr);
 }
 
 static const char *gpu_shader_get_name(int mode)
@@ -88,7 +94,7 @@ static int gpu_shader_mix_rgb(GPUMaterial *mat,
 
   const float min = 0.0f;
   const float max = 1.0f;
-  const GPUNodeLink *factor_link = in[0].link ? in[0].link : GPU_uniform(in[0].vec);
+  const GPUNodeLink *factor_link = in[0].link ? in[0].link : GPU_uniform(in[0]);
   GPU_link(mat, "clamp_value", factor_link, GPU_constant(&min), GPU_constant(&max), &in[0].link);
 
   int ret = GPU_stack_link(mat, node, name, in, out);
@@ -137,7 +143,8 @@ class MixRGBFunction : public mf::MultiFunction {
     });
 
     if (clamp_) {
-      mask.foreach_index([&](const int64_t i) { clamp_v3(results[i], 0.0f, 1.0f); });
+      mask.foreach_index_optimized<int64_t>(
+          [&](const int64_t i) { clamp_v4(results[i], 0.0f, 1.0f); });
     }
   }
 };
@@ -150,19 +157,25 @@ static void sh_node_mix_rgb_build_multi_function(NodeMultiFunctionBuilder &build
   builder.construct_and_set_matching_fn<MixRGBFunction>(clamp, mix_type);
 }
 
-}  // namespace blender::nodes::node_shader_mix_rgb_cc
+}  // namespace nodes::node_shader_mix_rgb_cc
 
 void register_node_type_sh_mix_rgb()
 {
-  namespace file_ns = blender::nodes::node_shader_mix_rgb_cc;
+  namespace file_ns = nodes::node_shader_mix_rgb_cc;
 
-  static bNodeType ntype;
+  static bke::bNodeType ntype;
 
-  sh_fn_node_type_base(&ntype, SH_NODE_MIX_RGB_LEGACY, "Mix (Legacy)", NODE_CLASS_OP_COLOR);
+  common_node_type_base(&ntype, "ShaderNodeMixRGB"_ustr, SH_NODE_MIX_RGB_LEGACY);
+  ntype.ui_name = "Mix (Legacy)";
+  ntype.ui_description = "Mix two input colors";
+  ntype.enum_name_legacy = "MIX_RGB";
+  ntype.nclass = NODE_CLASS_OP_COLOR;
   ntype.declare = file_ns::sh_node_mix_rgb_declare;
   ntype.labelfunc = node_blend_label;
   ntype.gpu_fn = file_ns::gpu_shader_mix_rgb;
   ntype.build_multi_function = file_ns::sh_node_mix_rgb_build_multi_function;
   ntype.gather_link_search_ops = nullptr;
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 }
+
+}  // namespace blender

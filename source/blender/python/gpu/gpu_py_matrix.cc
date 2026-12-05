@@ -16,11 +16,9 @@
 
 #include <Python.h>
 
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
-#include "../mathutils/mathutils.h"
-
-#include "../generic/py_capi_utils.h"
+#include "../mathutils/mathutils.hh"
 
 #define USE_GPU_PY_MATRIX_API
 #include "GPU_matrix.hh"
@@ -28,6 +26,8 @@
 
 #include "gpu_py.hh"
 #include "gpu_py_matrix.hh" /* own include */
+
+namespace blender {
 
 /* -------------------------------------------------------------------- */
 /** \name Helper Functions
@@ -87,6 +87,8 @@ PyDoc_STRVAR(
     "   Add to the model-view matrix stack.\n");
 static PyObject *pygpu_matrix_push(PyObject * /*self*/)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   if (!pygpu_stack_is_push_model_view_ok_or_error()) {
     return nullptr;
   }
@@ -102,6 +104,8 @@ PyDoc_STRVAR(
     "   Remove the last model-view matrix from the stack.\n");
 static PyObject *pygpu_matrix_pop(PyObject * /*self*/)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   if (!pygpu_stack_is_pop_model_view_ok_or_error()) {
     return nullptr;
   }
@@ -117,6 +121,8 @@ PyDoc_STRVAR(
     "   Add to the projection matrix stack.\n");
 static PyObject *pygpu_matrix_push_projection(PyObject * /*self*/)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   if (!pygpu_stack_is_push_projection_ok_or_error()) {
     return nullptr;
   }
@@ -132,6 +138,8 @@ PyDoc_STRVAR(
     "   Remove the last projection matrix from the stack.\n");
 static PyObject *pygpu_matrix_pop_projection(PyObject * /*self*/)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   if (!pygpu_stack_is_pop_projection_ok_or_error()) {
     return nullptr;
   }
@@ -162,24 +170,38 @@ enum {
 static PyObject *pygpu_matrix_stack_context_enter(BPyGPU_MatrixStackContext *self);
 static PyObject *pygpu_matrix_stack_context_exit(BPyGPU_MatrixStackContext *self, PyObject *args);
 
-#if (defined(__GNUC__) && !defined(__clang__))
-#  pragma GCC diagnostic push
-#  pragma GCC diagnostic ignored "-Wcast-function-type"
+#ifdef __GNUC__
+#  ifdef __clang__
+#    pragma clang diagnostic push
+#    pragma clang diagnostic ignored "-Wcast-function-type"
+#  else
+#    pragma GCC diagnostic push
+#    pragma GCC diagnostic ignored "-Wcast-function-type"
+#  endif
 #endif
 
 static PyMethodDef pygpu_matrix_stack_context__tp_methods[] = {
-    {"__enter__", (PyCFunction)pygpu_matrix_stack_context_enter, METH_NOARGS},
-    {"__exit__", (PyCFunction)pygpu_matrix_stack_context_exit, METH_VARARGS},
+    {"__enter__", reinterpret_cast<PyCFunction>(pygpu_matrix_stack_context_enter), METH_NOARGS},
+    {"__exit__", reinterpret_cast<PyCFunction>(pygpu_matrix_stack_context_exit), METH_VARARGS},
     {nullptr},
 };
 
-#if (defined(__GNUC__) && !defined(__clang__))
-#  pragma GCC diagnostic pop
+#ifdef __GNUC__
+#  ifdef __clang__
+#    pragma clang diagnostic pop
+#  else
+#    pragma GCC diagnostic pop
+#  endif
 #endif
 
-static PyTypeObject PyGPUMatrixStackContext_Type = {
+PyDoc_STRVAR(
+    /* Wrap. */
+    pygpu_matrix_stack_context__tp_doc,
+    "Context manager for matrix stack push/pop.");
+
+PyTypeObject PyGPUMatrixStackContext_Type = {
     /*ob_base*/ PyVarObject_HEAD_INIT(nullptr, 0)
-    /*tp_name*/ "GPUMatrixStackContext",
+    /*tp_name*/ "MatrixStackContext",
     /*tp_basicsize*/ sizeof(BPyGPU_MatrixStackContext),
     /*tp_itemsize*/ 0,
     /*tp_dealloc*/ nullptr,
@@ -198,7 +220,7 @@ static PyTypeObject PyGPUMatrixStackContext_Type = {
     /*tp_setattro*/ nullptr,
     /*tp_as_buffer*/ nullptr,
     /*tp_flags*/ Py_TPFLAGS_DEFAULT,
-    /*tp_doc*/ nullptr,
+    /*tp_doc*/ pygpu_matrix_stack_context__tp_doc,
     /*tp_traverse*/ nullptr,
     /*tp_clear*/ nullptr,
     /*tp_richcompare*/ nullptr,
@@ -231,6 +253,8 @@ static PyTypeObject PyGPUMatrixStackContext_Type = {
 
 static PyObject *pygpu_matrix_stack_context_enter(BPyGPU_MatrixStackContext *self)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   /* sanity - should never happen */
   if (self->level != -1) {
     PyErr_SetString(PyExc_RuntimeError, "Already in use");
@@ -260,6 +284,8 @@ static PyObject *pygpu_matrix_stack_context_enter(BPyGPU_MatrixStackContext *sel
 static PyObject *pygpu_matrix_stack_context_exit(BPyGPU_MatrixStackContext *self,
                                                  PyObject * /*args*/)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   /* sanity - should never happen */
   if (self->level == -1) {
     fprintf(stderr, "Not yet in use\n");
@@ -297,7 +323,7 @@ static PyObject *pygpu_matrix_push_pop_impl(int type)
                                                 &PyGPUMatrixStackContext_Type);
   ret->type = type;
   ret->level = -1;
-  return (PyObject *)ret;
+  return reinterpret_cast<PyObject *>(ret);
 }
 
 PyDoc_STRVAR(
@@ -305,9 +331,14 @@ PyDoc_STRVAR(
     pygpu_matrix_push_pop_doc,
     ".. function:: push_pop()\n"
     "\n"
-    "   Context manager to ensure balanced push/pop calls, even in the case of an error.\n");
+    "   Context manager to ensure balanced push/pop calls, even in the case of an error.\n"
+    "\n"
+    "   :return: The context manager.\n"
+    "   :rtype: :class:`gpu.types.MatrixStackContext`\n");
 static PyObject *pygpu_matrix_push_pop(PyObject * /*self*/)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   return pygpu_matrix_push_pop_impl(PYGPU_MATRIX_TYPE_MODEL_VIEW);
 }
 
@@ -316,7 +347,10 @@ PyDoc_STRVAR(
     pygpu_matrix_push_pop_projection_doc,
     ".. function:: push_pop_projection()\n"
     "\n"
-    "   Context manager to ensure balanced push/pop calls, even in the case of an error.\n");
+    "   Context manager to ensure balanced push/pop calls, even in the case of an error.\n"
+    "\n"
+    "   :return: The context manager.\n"
+    "   :rtype: :class:`gpu.types.MatrixStackContext`\n");
 static PyObject *pygpu_matrix_push_pop_projection(PyObject * /*self*/)
 {
   return pygpu_matrix_push_pop_impl(PYGPU_MATRIX_TYPE_PROJECTION);
@@ -335,10 +369,12 @@ PyDoc_STRVAR(
     "\n"
     "   Multiply the current stack matrix.\n"
     "\n"
-    "   :arg matrix: A 4x4 matrix.\n"
+    "   :param matrix: A 4x4 matrix.\n"
     "   :type matrix: :class:`mathutils.Matrix`\n");
 static PyObject *pygpu_matrix_multiply_matrix(PyObject * /*self*/, PyObject *value)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   MatrixObject *pymat;
   if (!Matrix_Parse4x4(value, &pymat)) {
     return nullptr;
@@ -354,10 +390,12 @@ PyDoc_STRVAR(
     "\n"
     "   Scale the current stack matrix.\n"
     "\n"
-    "   :arg scale: Scale the current stack matrix.\n"
-    "   :type scale: sequence of 2 or 3 floats\n");
+    "   :param scale: Scale the current stack matrix with 2 or 3 floats.\n"
+    "   :type scale: Sequence[float]\n");
 static PyObject *pygpu_matrix_scale(PyObject * /*self*/, PyObject *value)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   float scale[3];
   int len;
   if ((len = mathutils_array_parse(
@@ -379,10 +417,14 @@ PyDoc_STRVAR(
     pygpu_matrix_scale_uniform_doc,
     ".. function:: scale_uniform(scale)\n"
     "\n"
-    "   :arg scale: Scale the current stack matrix.\n"
+    "   Scale the current stack matrix uniformly.\n"
+    "\n"
+    "   :param scale: Uniform scale factor.\n"
     "   :type scale: float\n");
 static PyObject *pygpu_matrix_scale_uniform(PyObject * /*self*/, PyObject *value)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   float scalar;
   if ((scalar = PyFloat_AsDouble(value)) == -1.0f && PyErr_Occurred()) {
     PyErr_Format(PyExc_TypeError, "expected a number, not %.200s", Py_TYPE(value)->tp_name);
@@ -397,10 +439,10 @@ PyDoc_STRVAR(
     pygpu_matrix_translate_doc,
     ".. function:: translate(offset)\n"
     "\n"
-    "   Scale the current stack matrix.\n"
+    "   Translate the current stack matrix.\n"
     "\n"
-    "   :arg offset: Translate the current stack matrix.\n"
-    "   :type offset: sequence of 2 or 3 floats\n");
+    "   :param offset: Translate the current stack matrix with 2 or 3 floats.\n"
+    "   :type offset: Sequence[float]\n");
 static PyObject *pygpu_matrix_translate(PyObject * /*self*/, PyObject *value)
 {
   float offset[3];
@@ -433,6 +475,8 @@ PyDoc_STRVAR(
     "   Empty stack and set to identity.\n");
 static PyObject *pygpu_matrix_reset(PyObject * /*self*/)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   GPU_matrix_reset();
   Py_RETURN_NONE;
 }
@@ -445,6 +489,8 @@ PyDoc_STRVAR(
     "   Load an identity matrix into the stack.\n");
 static PyObject *pygpu_matrix_load_identity(PyObject * /*self*/)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   GPU_matrix_identity_set();
   Py_RETURN_NONE;
 }
@@ -456,10 +502,12 @@ PyDoc_STRVAR(
     "\n"
     "   Load a matrix into the stack.\n"
     "\n"
-    "   :arg matrix: A 4x4 matrix.\n"
+    "   :param matrix: A 4x4 matrix.\n"
     "   :type matrix: :class:`mathutils.Matrix`\n");
 static PyObject *pygpu_matrix_load_matrix(PyObject * /*self*/, PyObject *value)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   MatrixObject *pymat;
   if (!Matrix_Parse4x4(value, &pymat)) {
     return nullptr;
@@ -475,10 +523,12 @@ PyDoc_STRVAR(
     "\n"
     "   Load a projection matrix into the stack.\n"
     "\n"
-    "   :arg matrix: A 4x4 matrix.\n"
+    "   :param matrix: A 4x4 matrix.\n"
     "   :type matrix: :class:`mathutils.Matrix`\n");
 static PyObject *pygpu_matrix_load_projection_matrix(PyObject * /*self*/, PyObject *value)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   MatrixObject *pymat;
   if (!Matrix_Parse4x4(value, &pymat)) {
     return nullptr;
@@ -504,6 +554,8 @@ PyDoc_STRVAR(
     "   :rtype: :class:`mathutils.Matrix`\n");
 static PyObject *pygpu_matrix_get_projection_matrix(PyObject * /*self*/)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   float matrix[4][4];
   GPU_matrix_projection_get(matrix);
   return Matrix_CreatePyObject(&matrix[0][0], 4, 4, nullptr);
@@ -520,6 +572,8 @@ PyDoc_STRVAR(
     "   :rtype: :class:`mathutils.Matrix`\n");
 static PyObject *pygpu_matrix_get_model_view_matrix(PyObject * /*self*/)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   float matrix[4][4];
   GPU_matrix_model_view_get(matrix);
   return Matrix_CreatePyObject(&matrix[0][0], 4, 4, nullptr);
@@ -536,6 +590,8 @@ PyDoc_STRVAR(
     "   :rtype: :class:`mathutils.Matrix`\n");
 static PyObject *pygpu_matrix_get_normal_matrix(PyObject * /*self*/)
 {
+  BPYGPU_IS_INIT_OR_ERROR_OBJ;
+
   float matrix[3][3];
   GPU_matrix_normal_get(matrix);
   return Matrix_CreatePyObject(&matrix[0][0], 3, 3, nullptr);
@@ -547,43 +603,54 @@ static PyObject *pygpu_matrix_get_normal_matrix(PyObject * /*self*/)
 /** \name Module
  * \{ */
 
-#if (defined(__GNUC__) && !defined(__clang__))
-#  pragma GCC diagnostic push
-#  pragma GCC diagnostic ignored "-Wcast-function-type"
+#ifdef __GNUC__
+#  ifdef __clang__
+#    pragma clang diagnostic push
+#    pragma clang diagnostic ignored "-Wcast-function-type"
+#  else
+#    pragma GCC diagnostic push
+#    pragma GCC diagnostic ignored "-Wcast-function-type"
+#  endif
 #endif
 
 static PyMethodDef pygpu_matrix__tp_methods[] = {
     /* Manage Stack */
-    {"push", (PyCFunction)pygpu_matrix_push, METH_NOARGS, pygpu_matrix_push_doc},
-    {"pop", (PyCFunction)pygpu_matrix_pop, METH_NOARGS, pygpu_matrix_pop_doc},
+    {"push", reinterpret_cast<PyCFunction>(pygpu_matrix_push), METH_NOARGS, pygpu_matrix_push_doc},
+    {"pop", reinterpret_cast<PyCFunction>(pygpu_matrix_pop), METH_NOARGS, pygpu_matrix_pop_doc},
 
     {"push_projection",
-     (PyCFunction)pygpu_matrix_push_projection,
+     reinterpret_cast<PyCFunction>(pygpu_matrix_push_projection),
      METH_NOARGS,
      pygpu_matrix_push_projection_doc},
     {"pop_projection",
-     (PyCFunction)pygpu_matrix_pop_projection,
+     reinterpret_cast<PyCFunction>(pygpu_matrix_pop_projection),
      METH_NOARGS,
      pygpu_matrix_pop_projection_doc},
 
     /* Stack (Context Manager) */
-    {"push_pop", (PyCFunction)pygpu_matrix_push_pop, METH_NOARGS, pygpu_matrix_push_pop_doc},
+    {"push_pop",
+     reinterpret_cast<PyCFunction>(pygpu_matrix_push_pop),
+     METH_NOARGS,
+     pygpu_matrix_push_pop_doc},
     {"push_pop_projection",
-     (PyCFunction)pygpu_matrix_push_pop_projection,
+     reinterpret_cast<PyCFunction>(pygpu_matrix_push_pop_projection),
      METH_NOARGS,
      pygpu_matrix_push_pop_projection_doc},
 
     /* Manipulate State */
     {"multiply_matrix",
-     (PyCFunction)pygpu_matrix_multiply_matrix,
+     static_cast<PyCFunction>(pygpu_matrix_multiply_matrix),
      METH_O,
      pygpu_matrix_multiply_matrix_doc},
-    {"scale", (PyCFunction)pygpu_matrix_scale, METH_O, pygpu_matrix_scale_doc},
+    {"scale", static_cast<PyCFunction>(pygpu_matrix_scale), METH_O, pygpu_matrix_scale_doc},
     {"scale_uniform",
-     (PyCFunction)pygpu_matrix_scale_uniform,
+     static_cast<PyCFunction>(pygpu_matrix_scale_uniform),
      METH_O,
      pygpu_matrix_scale_uniform_doc},
-    {"translate", (PyCFunction)pygpu_matrix_translate, METH_O, pygpu_matrix_translate_doc},
+    {"translate",
+     static_cast<PyCFunction>(pygpu_matrix_translate),
+     METH_O,
+     pygpu_matrix_translate_doc},
 
 /* TODO */
 #if 0
@@ -593,36 +660,46 @@ static PyMethodDef pygpu_matrix__tp_methods[] = {
 #endif
 
     /* Write State */
-    {"reset", (PyCFunction)pygpu_matrix_reset, METH_NOARGS, pygpu_matrix_reset_doc},
+    {"reset",
+     reinterpret_cast<PyCFunction>(pygpu_matrix_reset),
+     METH_NOARGS,
+     pygpu_matrix_reset_doc},
     {"load_identity",
-     (PyCFunction)pygpu_matrix_load_identity,
+     reinterpret_cast<PyCFunction>(pygpu_matrix_load_identity),
      METH_NOARGS,
      pygpu_matrix_load_identity_doc},
-    {"load_matrix", (PyCFunction)pygpu_matrix_load_matrix, METH_O, pygpu_matrix_load_matrix_doc},
+    {"load_matrix",
+     static_cast<PyCFunction>(pygpu_matrix_load_matrix),
+     METH_O,
+     pygpu_matrix_load_matrix_doc},
     {"load_projection_matrix",
-     (PyCFunction)pygpu_matrix_load_projection_matrix,
+     static_cast<PyCFunction>(pygpu_matrix_load_projection_matrix),
      METH_O,
      pygpu_matrix_load_projection_matrix_doc},
 
     /* Read State */
     {"get_projection_matrix",
-     (PyCFunction)pygpu_matrix_get_projection_matrix,
+     reinterpret_cast<PyCFunction>(pygpu_matrix_get_projection_matrix),
      METH_NOARGS,
      pygpu_matrix_get_projection_matrix_doc},
     {"get_model_view_matrix",
-     (PyCFunction)pygpu_matrix_get_model_view_matrix,
+     reinterpret_cast<PyCFunction>(pygpu_matrix_get_model_view_matrix),
      METH_NOARGS,
      pygpu_matrix_get_model_view_matrix_doc},
     {"get_normal_matrix",
-     (PyCFunction)pygpu_matrix_get_normal_matrix,
+     reinterpret_cast<PyCFunction>(pygpu_matrix_get_normal_matrix),
      METH_NOARGS,
      pygpu_matrix_get_normal_matrix_doc},
 
     {nullptr, nullptr, 0, nullptr},
 };
 
-#if (defined(__GNUC__) && !defined(__clang__))
-#  pragma GCC diagnostic pop
+#ifdef __GNUC__
+#  ifdef __clang__
+#    pragma clang diagnostic pop
+#  else
+#    pragma GCC diagnostic pop
+#  endif
 #endif
 
 PyDoc_STRVAR(
@@ -645,13 +722,11 @@ PyObject *bpygpu_matrix_init()
 {
   PyObject *submodule;
 
-  submodule = bpygpu_create_module(&pygpu_matrix_module_def);
-
-  if (bpygpu_finalize_type(&PyGPUMatrixStackContext_Type) < 0) {
-    return nullptr;
-  }
+  submodule = PyModule_Create(&pygpu_matrix_module_def);
 
   return submodule;
 }
 
 /** \} */
+
+}  // namespace blender

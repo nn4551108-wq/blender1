@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup bke
+ */
+
 #include "BKE_geometry_set.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_volume.hh"
@@ -89,6 +93,13 @@ void VolumeComponent::ensure_owns_direct_data()
       volume_ = BKE_volume_copy_for_eval(volume_);
     }
     ownership_ = GeometryOwnershipType::Owned;
+  }
+}
+
+void VolumeComponent::count_memory(MemoryCounter &memory) const
+{
+  if (volume_) {
+    BKE_volume_count_memory(*volume_, memory);
   }
 }
 

@@ -6,12 +6,15 @@
  * \ingroup edcurves
  */
 
-#include "BLI_math_base_safe.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_base_safe.hh"
 #include "BLI_rand.hh"
 
 #include "BKE_attribute.hh"
 #include "BKE_context.hh"
 #include "BKE_curves.hh"
+#include "BKE_main_invariants.hh"
+#include "BKE_node_legacy_types.hh"
 #include "BKE_node_runtime.hh"
 
 #include "BLT_translation.hh"
@@ -28,7 +31,7 @@ namespace blender::ed::curves {
 
 static bool has_surface_deformation_node(const bNodeTree &ntree)
 {
-  if (!ntree.nodes_by_type("GeometryNodeDeformCurvesOnSurface").is_empty()) {
+  if (!ntree.nodes_by_type("GeometryNodeDeformCurvesOnSurface"_ustr).is_empty()) {
     return true;
   }
   for (const bNode *node : ntree.group_nodes()) {
@@ -43,12 +46,12 @@ static bool has_surface_deformation_node(const bNodeTree &ntree)
 
 static bool has_surface_deformation_node(const Object &curves_ob)
 {
-  LISTBASE_FOREACH (const ModifierData *, md, &curves_ob.modifiers) {
-    if (md->type != eModifierType_Nodes) {
+  for (const ModifierData &md : curves_ob.modifiers) {
+    if (md.type != eModifierType_Nodes) {
       continue;
     }
-    const NodesModifierData *nmd = reinterpret_cast<const NodesModifierData *>(md);
-    if (nmd->node_group == nullptr) {
+    const NodesModifierData *nmd = reinterpret_cast<const NodesModifierData *>(&md);
+    if (nmd->node_group == nullptr || ID_MISSING(nmd->node_group)) {
       continue;
     }
     if (has_surface_deformation_node(*nmd->node_group)) {
@@ -70,35 +73,41 @@ void ensure_surface_deformation_node_exists(bContext &C, Object &curves_ob)
   ModifierData *md = object::modifier_add(
       nullptr, bmain, scene, &curves_ob, DATA_("Surface Deform"), eModifierType_Nodes);
   NodesModifierData &nmd = *reinterpret_cast<NodesModifierData *>(md);
-  nmd.node_group = ntreeAddTree(bmain, DATA_("Surface Deform"), "GeometryNodeTree");
+  nmd.node_group = bke::node_tree_add_tree(bmain, DATA_("Surface Deform"), "GeometryNodeTree");
+
+  if (!nmd.node_group->geometry_node_asset_traits) {
+    nmd.node_group->geometry_node_asset_traits = MEM_new<GeometryNodeAssetTraits>(__func__);
+  }
+
+  nmd.node_group->geometry_node_asset_traits->flag |= GEO_NODE_ASSET_MODIFIER;
 
   bNodeTree *ntree = nmd.node_group;
   ntree->tree_interface.add_socket(
       "Geometry", "", "NodeSocketGeometry", NODE_INTERFACE_SOCKET_OUTPUT, nullptr);
   ntree->tree_interface.add_socket(
       "Geometry", "", "NodeSocketGeometry", NODE_INTERFACE_SOCKET_INPUT, nullptr);
-  bNode *group_input = nodeAddStaticNode(&C, ntree, NODE_GROUP_INPUT);
-  bNode *group_output = nodeAddStaticNode(&C, ntree, NODE_GROUP_OUTPUT);
-  bNode *deform_node = nodeAddStaticNode(&C, ntree, GEO_NODE_DEFORM_CURVES_ON_SURFACE);
+  bNode *group_input = bke::node_add_static_node(&C, *ntree, NODE_GROUP_INPUT);
+  bNode *group_output = bke::node_add_static_node(&C, *ntree, NODE_GROUP_OUTPUT);
+  bNode *deform_node = bke::node_add_static_node(&C, *ntree, GEO_NODE_DEFORM_CURVES_ON_SURFACE);
 
-  ED_node_tree_propagate_change(&C, bmain, nmd.node_group);
+  BKE_main_ensure_invariants(*bmain, nmd.node_group->id);
 
-  nodeAddLink(ntree,
-              group_input,
-              static_cast<bNodeSocket *>(group_input->outputs.first),
-              deform_node,
-              nodeFindSocket(deform_node, SOCK_IN, "Curves"));
-  nodeAddLink(ntree,
-              deform_node,
-              nodeFindSocket(deform_node, SOCK_OUT, "Curves"),
-              group_output,
-              static_cast<bNodeSocket *>(group_output->inputs.first));
+  bke::node_add_link(*ntree,
+                     *group_input,
+                     *group_input->outputs.first(),
+                     *deform_node,
+                     *bke::node_find_socket(*deform_node, SOCK_IN, "Curves"_ustr));
+  bke::node_add_link(*ntree,
+                     *deform_node,
+                     *bke::node_find_socket(*deform_node, SOCK_OUT, "Curves"_ustr),
+                     *group_output,
+                     *group_output->inputs.first());
 
-  group_input->locx = -200;
-  group_output->locx = 200;
-  deform_node->locx = 0;
+  group_input->location[0] = -200;
+  group_output->location[0] = 200;
+  deform_node->location[0] = 0;
 
-  ED_node_tree_propagate_change(&C, bmain, nmd.node_group);
+  BKE_main_ensure_invariants(*bmain, nmd.node_group->id);
 }
 
 bke::CurvesGeometry primitive_random_sphere(const int curves_size, const int points_per_curve)
@@ -108,7 +117,7 @@ bke::CurvesGeometry primitive_random_sphere(const int curves_size, const int poi
   MutableSpan<int> offsets = curves.offsets_for_write();
   MutableSpan<float3> positions = curves.positions_for_write();
   bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
-  bke::SpanAttributeWriter<float> radius = attributes.lookup_or_add_for_write_only_span<float>(
+  bke::SpanAttributeWriter<float> radius = attributes.ensure_for_write_only_span<float>(
       "radius", bke::AttrDomain::Point);
 
   for (const int i : offsets.index_range()) {

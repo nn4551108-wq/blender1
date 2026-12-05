@@ -11,14 +11,13 @@ There may be times this is needed, however they can typically be removed
 and any errors caused can be added to the headers which require the forward declarations.
 """
 
+__all__ = (
+    "main",
+)
+
 import os
 import sys
 import re
-
-from typing import (
-    Dict,
-    Optional,
-)
 
 PWD = os.path.dirname(__file__)
 sys.path.append(os.path.join(PWD, "modules"))
@@ -44,11 +43,11 @@ re_words = re.compile("[A-Za-z_][A-Za-z_0-9]*")
 re_match_struct = re.compile(r"struct\s+([A-Za-z_][A-Za-z_0-9]*)\s*;")
 
 
-def clean_structs(fn: str, data_src: str) -> Optional[str]:
+def clean_structs(fn: str, data_src: str) -> str | None:
     from pygments.token import Token
     from pygments import lexers
 
-    word_occurance: Dict[str, int] = {}
+    word_occurrence: dict[str, int] = {}
 
     lex = lexers.get_lexer_by_name("c++")
     lex.get_tokens(data_src)
@@ -65,9 +64,9 @@ def clean_structs(fn: str, data_src: str) -> Optional[str]:
     for w_match in re_words.finditer(data_src):
         w = w_match.group(0)
         try:
-            word_occurance[w] += 1
+            word_occurrence[w] += 1
         except KeyError:
-            word_occurance[w] = 1
+            word_occurrence[w] = 1
 
     lines = data_src.splitlines(keepends=True)
 
@@ -76,7 +75,7 @@ def clean_structs(fn: str, data_src: str) -> Optional[str]:
         m = re_match_struct.match(lines[i])
         if m is not None:
             struct_name = m.group(1)
-            if word_occurance[struct_name] == 1:
+            if word_occurrence[struct_name] == 1:
                 print(struct_name, fn)
                 del lines[i]
                 i -= 1
@@ -89,9 +88,15 @@ def clean_structs(fn: str, data_src: str) -> Optional[str]:
     return None
 
 
-run(
-    directories=[os.path.join(SOURCE_DIR, d) for d in SOURCE_DIRS],
-    is_text=lambda fn: fn.endswith(SOURCE_EXT),
-    text_operation=clean_structs,
-    use_multiprocess=False,
-)
+def main() -> int:
+    run(
+        directories=[os.path.join(SOURCE_DIR, d) for d in SOURCE_DIRS],
+        is_text=lambda fn: fn.endswith(SOURCE_EXT),
+        text_operation=clean_structs,
+        use_multiprocess=False,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

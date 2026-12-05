@@ -8,10 +8,12 @@
 #include <pxr/imaging/hd/light.h>
 #include <pxr/imaging/hd/renderBuffer.h>
 
+#include "DNA_layer_types.h"
 #include "DNA_scene_types.h"
 
-#include "BLI_time.h"
-#include "BLI_timecode.h"
+#include "BLI_listbase.hh"
+#include "BLI_time.hh"
+#include "BLI_timecode.hh"
 
 #include "BKE_lib_id.hh"
 
@@ -42,7 +44,7 @@ void FinalEngine::render()
   int width = image_res[0] * border[2];
   int height = image_res[1] * border[3];
 
-  pxr::GfCamera camera = gf_camera(scene_->camera, image_res, border);
+  pxr::GfCamera camera = gf_camera(camera_object(), image_res, border);
 
   free_camera_delegate_->SetCamera(camera);
   render_task_delegate_->set_viewport(pxr::GfVec4d(0, 0, width, height));
@@ -51,11 +53,11 @@ void FinalEngine::render()
   }
 
   RenderResult *rr = RE_engine_get_result(bl_engine_);
-  RenderLayer *rlayer = (RenderLayer *)rr->layers.first;
-  LISTBASE_FOREACH (RenderPass *, rpass, &rlayer->passes) {
-    pxr::TfToken *aov_token = aov_tokens_.lookup_ptr(rpass->name);
+  RenderLayer *rlayer = rr->layers.first();
+  for (RenderPass &rpass : rlayer->passes) {
+    pxr::TfToken *aov_token = aov_tokens_.lookup_ptr(rpass.name);
     if (!aov_token) {
-      CLOG_WARN(LOG_HYDRA_RENDER, "Couldn't find AOV token for render pass: %s", rpass->name);
+      CLOG_WARN(LOG_HYDRA_RENDER, "Couldn't find AOV token for render pass: %s", rpass.name);
       continue;
     }
     render_task_delegate_->add_aov(*aov_token);
@@ -69,20 +71,20 @@ void FinalEngine::render()
   render_task_delegate_->bind();
 
   auto t = tasks();
-  engine_->Execute(render_index_.get(), &t);
 
   char elapsed_time[32];
   double time_begin = BLI_time_now_seconds();
   float percent_done = 0.0;
 
   while (true) {
+    engine_->Execute(render_index_.get(), &t);
+
     if (RE_engine_test_break(bl_engine_)) {
       break;
     }
 
     percent_done = renderer_percent_done();
-    BLI_timecode_string_from_time_simple(
-        elapsed_time, sizeof(elapsed_time), BLI_time_now_seconds() - time_begin);
+    BLI_timecode_string_from_time_simple(elapsed_time, BLI_time_now_seconds() - time_begin);
     notify_status(percent_done / 100.0,
                   std::string(scene_name) + ": " + view_layer->name,
                   std::string("Render Time: ") + elapsed_time +
@@ -97,6 +99,14 @@ void FinalEngine::render()
 
   update_render_result(width, height, view_layer->name);
   render_task_delegate_->unbind();
+}
+
+const Object *FinalEngine::camera_object() const
+{
+  if (bl_engine_->camera_override) {
+    return DEG_get_evaluated(depsgraph_, bl_engine_->camera_override);
+  }
+  return scene_->camera;
 }
 
 void FinalEngine::set_render_setting(const std::string &key, const pxr::VtValue &val)
@@ -123,10 +133,10 @@ void FinalEngine::update_render_result(int width, int height, const char *layer_
       BLI_findstring(&rr->layers, layer_name, offsetof(RenderLayer, name)));
 
   if (rlayer) {
-    LISTBASE_FOREACH (RenderPass *, rpass, &rlayer->passes) {
-      pxr::TfToken *aov_token = aov_tokens_.lookup_ptr(rpass->name);
+    for (RenderPass &rpass : rlayer->passes) {
+      pxr::TfToken *aov_token = aov_tokens_.lookup_ptr(rpass.name);
       if (aov_token) {
-        render_task_delegate_->read_aov(*aov_token, rpass->ibuf->float_buffer.data);
+        render_task_delegate_->read_aov(*aov_token, rpass.ibuf->float_data_for_write());
       }
     }
   }

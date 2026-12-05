@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-if(CMAKE_COMPILER_IS_GNUCC)
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
   # add here so we fail early.
   string(APPEND CMAKE_C_FLAGS " -Werror=implicit-function-declaration")
 endif()
@@ -21,15 +21,18 @@ if(CMAKE_GENERATOR MATCHES ".*Unix Makefiles")
   add_definitions(-DUSE_MAKEFILE_WORKAROUND)
 endif()
 
-# files rna_access.cc rna_define.cc makesrna.cc intentionally excluded.
+# Files `rna_access.cc`, `rna_define.cc`, `makesrna.cc` intentionally excluded.
 set(DEFSRC
   rna_ID.cc
   rna_action.cc
   rna_animation.cc
   rna_animviz.cc
+  rna_annotations.cc
   rna_armature.cc
   rna_asset.cc
   rna_attribute.cc
+  rna_blender_project.cc
+  rna_blendfile_import.cc
   rna_boid.cc
   rna_brush.cc
   rna_cachefile.cc
@@ -46,8 +49,7 @@ set(DEFSRC
   rna_dynamicpaint.cc
   rna_fcurve.cc
   rna_fluid.cc
-  rna_gpencil_legacy.cc
-  rna_gpencil_legacy_modifier.cc
+  rna_grease_pencil.cc
   rna_image.cc
   rna_key.cc
   rna_lattice.cc
@@ -65,6 +67,11 @@ set(DEFSRC
   rna_nla.cc
   rna_node_socket.cc
   rna_node_tree_interface.cc
+  rna_nodes_compositor.cc
+  rna_nodes_function.cc
+  rna_nodes_geometry.cc
+  rna_nodes_shader.cc
+  rna_nodes_texture.cc
   rna_nodetree.cc
   rna_object.cc
   rna_object_force.cc
@@ -95,6 +102,7 @@ set(DEFSRC
   rna_volume.cc
   rna_wm.cc
   rna_wm_gizmo.cc
+  rna_wm_undo.cc
   rna_workspace.cc
   rna_world.cc
   rna_xr.cc
@@ -109,10 +117,6 @@ endif()
 
 if(WITH_EXPERIMENTAL_FEATURES)
   add_definitions(-DWITH_SIMULATION_DATABLOCK)
-  add_definitions(-DWITH_GREASE_PENCIL_V3)
-  list(APPEND DEFSRC
-    rna_grease_pencil.cc
-  )
 endif()
 
 set(APISRC
@@ -121,7 +125,9 @@ set(APISRC
   rna_armature_api.cc
   rna_camera_api.cc
   rna_curve_api.cc
+  rna_curves_api.cc
   rna_fcurve_api.cc
+  rna_grease_pencil_api.cc
   rna_image_api.cc
   rna_lattice_api.cc
   rna_main_api.cc
@@ -143,37 +149,43 @@ set(APISRC
   rna_workspace_api.cc
 )
 
-string(REGEX REPLACE "rna_([a-zA-Z0-9_-]*).c" "${CMAKE_CURRENT_BINARY_DIR}/rna_\\1_gen.c" GENSRC "${DEFSRC}")
+string(
+  REGEX REPLACE
+  "rna_([a-zA-Z0-9_-]*).cc" "${CMAKE_CURRENT_BINARY_DIR}/rna_\\1_gen.cc"
+  GENSRC "${DEFSRC}"
+)
 list(APPEND GENSRC
-  "${CMAKE_CURRENT_BINARY_DIR}/rna_prototypes_gen.h"
-  "${CMAKE_CURRENT_BINARY_DIR}/../RNA_prototypes.h"
+  "${CMAKE_CURRENT_BINARY_DIR}/rna_prototypes_gen.hh"
+  "${CMAKE_CURRENT_BINARY_DIR}/../RNA_prototypes.hh"
 )
 set_source_files_properties(${GENSRC} PROPERTIES GENERATED TRUE)
+
+# TODO: Remove the `GENSRC_C` flags and data, there are no C files anymore here.
 
 # --------------------------
 # CFLAGS for Generated Files
 #
 # less strict flags for generated source
-set(GENSRC_FLAGS)
-set(GENSRC_CFLAGS)
-set(GENSRC_CXXFLAGS)
-if(CMAKE_COMPILER_IS_GNUCC OR (CMAKE_C_COMPILER_ID MATCHES "Clang"))
+set(GENSRC_FLAGS "")
+set(GENSRC_CFLAGS "")
+set(GENSRC_CXXFLAGS "")
+if((CMAKE_C_COMPILER_ID STREQUAL "GNU") OR (CMAKE_C_COMPILER_ID MATCHES "Clang"))
   set(GENSRC_CFLAGS "-Wno-missing-prototypes")
   set(GENSRC_CXXFLAGS "-Wno-missing-declarations")
 endif()
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")
   string(APPEND GENSRC_FLAGS " -Wno-missing-variable-declarations")
 elseif(MSVC)
-  remove_cc_flag(
+  remove_c_and_cxx_flag(
     # Restore warn C4100 (unreferenced formal parameter) back to w4.
     "/w34100"
   )
 endif()
 
 set(GENSRC_C ${GENSRC})
-list(FILTER GENSRC_C INCLUDE REGEX ".*\.c$")
+list(FILTER GENSRC_C INCLUDE REGEX "[a-zA-Z0-9_-]\.c$")
 set(GENSRC_CXX ${GENSRC})
-list(FILTER GENSRC_CXX INCLUDE REGEX ".*\.cc$")
+list(FILTER GENSRC_CXX INCLUDE REGEX "[a-zA-Z0-9_-]\.cc$")
 
 if(GENSRC_FLAGS)
   set_source_files_properties(${GENSRC} PROPERTIES COMPILE_FLAGS "${GENSRC_FLAGS}")
@@ -211,29 +223,28 @@ set(SRC_RNA_INC
   ../RNA_enum_items.hh
   ../RNA_enum_types.hh
   ../RNA_path.hh
+  ../RNA_path_fwd.hh
   ../RNA_types.hh
+
+  rna_action_tools.hh
 )
 
 set(SRC
   makesrna.cc
+  makesrna_utils.cc
   rna_define.cc
   ${DEFSRC}
   ${APISRC}
-  ../../../../intern/clog/clog.c
-  ../../../../intern/guardedalloc/intern/leak_detector.cc
-  ../../../../intern/guardedalloc/intern/mallocn.c
-  ../../../../intern/guardedalloc/intern/mallocn_guarded_impl.c
-  ../../../../intern/guardedalloc/intern/mallocn_lockfree_impl.c
-  ../../../../intern/guardedalloc/intern/memory_usage.cc
+  ../../../../intern/clog/clog.cc
+  ../../makesdna/intern/dna_parse.cc
 
-  # Needed for defaults.
-  ../../../../release/datafiles/userdef/userdef_default.c
-  ../../../../release/datafiles/userdef/userdef_default_theme.c
+  makesrna_utils.hh
 )
 
 set(INC
   .
   ..
+  ../../animrig
   ../../asset_system
   ../../blenfont
   ../../blenkernel
@@ -243,12 +254,18 @@ set(INC
   ../../bmesh
   ../../depsgraph
   ../../draw
+  ../../functions
   ../../gpu
   ../../ikplugin
   ../../imbuf
+  ../../imbuf/movie
   ../../io/usd
+  ../../makesdna/intern
   ../../modifiers
   ../../nodes
+  ../../nodes/composite/include
+  ../../nodes/function/include
+  ../../nodes/geometry/include
   ../../sequencer
   ../../simulation
   ../../windowmanager
@@ -257,17 +274,16 @@ set(INC
   ../../render
   ../../../../intern/clog
   ../../../../intern/cycles/blender
-  ../../../../extern/fmtlib/include
   ../../../../intern/memutil
   ../../../../intern/mantaflow/extern
 
-
-  # RNA_prototypes.h
+  # RNA_prototypes.hh
   ${CMAKE_CURRENT_BINARY_DIR}/../../makesrna/
+  # dna_includes_as_strings.h
+  ${CMAKE_BINARY_DIR}/source/blender/makesdna
 )
 
 set(INC_SYS
-
 )
 
 if(WITH_CYCLES)
@@ -281,45 +297,19 @@ if(WITH_PYTHON)
   )
 endif()
 
-if(WITH_IMAGE_OPENEXR)
-  add_definitions(-DWITH_OPENEXR)
-endif()
-
 if(WITH_IMAGE_OPENJPEG)
-  add_definitions(-DWITH_OPENJPEG)
+  add_definitions(-DWITH_IMAGE_OPENJPEG)
 endif()
 
 if(WITH_IMAGE_CINEON)
-  add_definitions(-DWITH_CINEON)
+  add_definitions(-DWITH_IMAGE_CINEON)
 endif()
 
 if(WITH_IMAGE_WEBP)
-  add_definitions(-DWITH_WEBP)
-endif()
-
-if(WITH_AUDASPACE)
-  list(APPEND INC_SYS
-    ${AUDASPACE_C_INCLUDE_DIRS}
-  )
-  if(WITH_SYSTEM_AUDASPACE)
-    list(APPEND LIB
-      ${AUDASPACE_C_LIBRARIES}
-      ${AUDASPACE_PY_LIBRARIES}
-    )
-  endif()
-  add_definitions(-DWITH_AUDASPACE)
+  add_definitions(-DWITH_IMAGE_WEBP)
 endif()
 
 if(WITH_CODEC_FFMPEG)
-  list(APPEND INC
-    ../../../../intern/ffmpeg
-  )
-  list(APPEND INC_SYS
-    ${FFMPEG_INCLUDE_DIRS}
-  )
-  list(APPEND LIB
-    ${FFMPEG_LIBRARIES}
-  )
   add_definitions(-DWITH_FFMPEG)
 endif()
 
@@ -336,12 +326,6 @@ if(WITH_MOD_OCEANSIM)
 endif()
 
 if(WITH_SDL)
-  if(WITH_SDL_DYNLOAD)
-    add_definitions(-DWITH_SDL_DYNLOAD)
-    list(APPEND INC
-      ../../../../extern/sdlew/include
-    )
-  endif()
   add_definitions(-DWITH_SDL)
 endif()
 
@@ -363,10 +347,6 @@ endif()
 
 if(WITH_WASAPI)
   add_definitions(-DWITH_WASAPI)
-endif()
-
-if(WITH_OPENCOLLADA)
-  add_definitions(-DWITH_COLLADA)
 endif()
 
 if(WITH_INTERNATIONAL)
@@ -400,23 +380,6 @@ if(WITH_OPENSUBDIV)
   )
   add_definitions(-DWITH_OPENSUBDIV)
 endif()
-if(WITH_OPENVDB)
-  list(APPEND INC
-    ../../../../intern/openvdb
-  )
-  list(APPEND INC_SYS
-    ${OPENVDB_INCLUDE_DIRS}
-  )
-  add_definitions(-DWITH_OPENVDB ${OPENVDB_DEFINITIONS})
-endif()
-
-if(WITH_OPENVDB)
-  add_definitions(-DWITH_OPENVDB)
-
-  if(WITH_OPENVDB_BLOSC)
-    add_definitions(-DWITH_OPENVDB_BLOSC)
-  endif()
-endif()
 
 if(WITH_INPUT_NDOF)
   add_definitions(-DWITH_INPUT_NDOF)
@@ -442,8 +405,8 @@ if(WITH_GMP)
   add_definitions(-DWITH_GMP)
 endif()
 
-# Build makesrna executable
-add_cc_flags_custom_test(makesrna)
+# Build `makesrna` executable.
+add_c_and_cxx_flags_custom_test(makesrna)
 
 add_executable(makesrna ${SRC} ${SRC_RNA_INC} ${SRC_DNA_INC})
 setup_platform_linker_flags(makesrna)
@@ -452,22 +415,26 @@ blender_target_include_dirs(makesrna ${INC})
 blender_target_include_dirs_sys(makesrna ${INC_SYS})
 
 target_link_libraries(makesrna PRIVATE bf_dna)
-target_link_libraries(makesrna PRIVATE bf::intern::atomic)
 target_link_libraries(makesrna PRIVATE bf::intern::guardedalloc)
+target_link_libraries(makesrna PRIVATE bf::intern::profile)
 target_link_libraries(makesrna PRIVATE bf_dna_blenlib)
+target_link_libraries(makesrna PRIVATE bf_dna_defaults)
+target_link_libraries(makesrna PRIVATE bf::dependencies::optional::openvdb)
+target_link_libraries(makesrna PRIVATE bf::dependencies::optional::tbb)
+target_link_libraries(makesrna PRIVATE bf::dependencies::pthreads)
+target_link_libraries(makesrna PRIVATE bf::dependencies::fmt)
 
-if(WIN32 AND NOT UNIX)
-  if(DEFINED PTHREADS_LIBRARIES)
-    target_link_libraries(makesrna PRIVATE ${PTHREADS_LIBRARIES})
-  endif()
-endif()
-
-# Output `rna_*_gen.c`.
+# Output `rna_*_gen.cc`.
 # NOTE: (Linux only): with crashes try add this after COMMAND:
 # `valgrind --leak-check=full --track-origins=yes`
 add_custom_command(
   OUTPUT ${GENSRC}
-  COMMAND "$<TARGET_FILE:makesrna>" ${CMAKE_CURRENT_BINARY_DIR}/ ${CMAKE_CURRENT_BINARY_DIR}/../
+  COMMAND
+    ${CMAKE_COMMAND} -E env ${PLATFORM_ENV_BUILD}
+    "$<TARGET_FILE:makesrna>"
+    ${CMAKE_SOURCE_DIR}/source/blender/makesdna/
+    ${CMAKE_CURRENT_BINARY_DIR}/
+    ${CMAKE_CURRENT_BINARY_DIR}/../
   DEPENDS makesrna
 )
 
@@ -475,20 +442,24 @@ add_custom_command(
 set(SRC
   rna_access.cc
   rna_access_compare_override.cc
+  rna_define.cc
   rna_path.cc
   ${GENSRC}
 
   ${SRC_RNA_INC}
-  rna_access_internal.h
+  rna_access_internal.hh
+  rna_curves_utils.hh
+  rna_defaults.hh
   rna_internal.hh
   rna_internal_types.hh
-  rna_mesh_utils.hh
+  rna_nodetree_common.hh
+  rna_screen_utils.hh
 )
 
 set(LIB
   PRIVATE bf::animrig
+  PRIVATE bf::blenlib
   PRIVATE bf::dna
-  PRIVATE extern_fmtlib
   bf_editor_space_api
 
   bf_editor_animation
@@ -502,6 +473,7 @@ set(LIB
   bf_editor_mesh
   bf_editor_object
   bf_editor_physics
+  bf_editor_pointcloud
   bf_editor_render
   bf_editor_scene
   bf_editor_sculpt_paint
@@ -509,6 +481,27 @@ set(LIB
   bf_editor_transform
   bf_editor_undo
   PRIVATE bf::intern::guardedalloc
+  PRIVATE bf::dependencies::optional::openvdb
+  PRIVATE bf::dependencies::optional::tbb
+  PRIVATE bf::dependencies::optional::audaspace
+  PUBLIC bf::dependencies::fmt
+  PRIVATE bf::nodes::shader
 )
 
 blender_add_lib(bf_rna "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")
+
+target_compile_definitions(bf_rna PRIVATE RNA_RUNTIME)
+
+if(WITH_GTESTS)
+  set(TEST_SRC
+    makesrna_test.cc
+    rna_path_test.cc
+  )
+  set(TEST_LIB
+    ${LIB}
+  )
+  set(TEST_COMMON_SRC
+    makesrna_utils.cc
+  )
+  blender_add_test_suite_lib(bf_makesrna "${TEST_SRC}" "${INC}" "${INC_SYS}" "${TEST_LIB}" "${TEST_COMMON_SRC}")
+endif()

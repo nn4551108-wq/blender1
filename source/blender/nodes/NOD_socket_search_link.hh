@@ -2,10 +2,15 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup nodes
+ */
+
 #pragma once
 
 #include <functional>
 
+#include "BLI_set.hh"
 #include "BLI_string_ref.hh"
 #include "BLI_vector.hh"
 
@@ -13,10 +18,12 @@
 
 #include "NOD_node_declaration.hh"
 
+namespace blender {
+
 struct bContext;
 struct SpaceNode;
 
-namespace blender::nodes {
+namespace nodes {
 
 /**
  * Parameters for the operation of adding a node after the link drag search menu closes.
@@ -49,17 +56,21 @@ class LinkSearchOpParams {
   {
   }
 
-  bNode &add_node(StringRef idname);
-  bNode &add_node(const bNodeType &type);
+  bNode &add_node(UString idname);
+  bNode &add_node(const bke::bNodeType &node_type);
   /**
    * Find a socket with the given name (correctly checks for inputs and outputs)
    * and connect it to the socket the link drag started from (#socket).
    */
-  void connect_available_socket(bNode &new_node, StringRef socket_name);
+  void connect_available_socket(bNode &new_node, UString socket_name);
+  void connect_available_socket_by_identifier(bNode &new_node, UString socket_identifier);
+  void connect_socket(bNode &new_node, bNodeSocket &new_socket);
   /**
    * Like #connect_available_socket, but also calls the node's update function.
    */
-  void update_and_connect_available_socket(bNode &new_node, StringRef socket_name);
+  void update_and_connect_available_socket(bNode &new_node, UString socket_name);
+  void update_and_connect_available_socket_by_identifier(bNode &new_node,
+                                                         UString socket_identifier);
 };
 
 struct SocketLinkOperation {
@@ -72,7 +83,7 @@ struct SocketLinkOperation {
 
 class GatherLinkSearchOpParams {
   /** The current node type. */
-  const bNodeType &node_type_;
+  const bke::bNodeType &node_type_;
 
   const SpaceNode &snode_;
   const bNodeTree &node_tree_;
@@ -83,7 +94,7 @@ class GatherLinkSearchOpParams {
   Vector<SocketLinkOperation> &items_;
 
  public:
-  GatherLinkSearchOpParams(const bNodeType &node_type,
+  GatherLinkSearchOpParams(const bke::bNodeType &node_type,
                            const SpaceNode &snode,
                            const bNodeTree &node_tree,
                            const bNodeSocket &other_socket,
@@ -114,7 +125,7 @@ class GatherLinkSearchOpParams {
   /**
    * The type of the node in the current callback.
    */
-  const bNodeType &node_type() const;
+  const bke::bNodeType &node_type() const;
 
   /**
    * Whether to list the input or output sockets of the node.
@@ -129,6 +140,12 @@ class GatherLinkSearchOpParams {
    * class (`params`) that we do for the argument to `LinkSocketFn`.
    */
   void add_item(std::string socket_name, SocketLinkOperation::LinkSocketFn fn, int weight = 0);
+
+  /**
+   * Same as #add_item, but the provide the full name of the menu entry instead of just the socket
+   * name.
+   */
+  void add_item_full_name(std::string name, SocketLinkOperation::LinkSocketFn fn, int weight = 0);
 };
 
 /**
@@ -140,12 +157,19 @@ class GatherLinkSearchOpParams {
  * If a node type does not meet these criteria, the function will do nothing in a release build.
  * In a debug build, an assert will most likely be hit.
  *
- * \note For nodes with the deprecated #bNodeSocketTemplate instead of a declaration,
+ * \note For nodes with the deprecated #bke::bNodeSocketTemplate instead of a declaration,
  * these criteria do not apply and the function just tries its best without asserting.
  */
 void search_link_ops_for_basic_node(GatherLinkSearchOpParams &params);
 
+/**
+ * Same as search_link_ops_for_basic_node with additional filtering to exclude sockets.
+ */
+void search_filtered_link_ops_for_basic_node(GatherLinkSearchOpParams &params,
+                                             const Set<UString> &skip_socket_identifiers);
+
 void search_link_ops_for_declarations(GatherLinkSearchOpParams &params,
                                       Span<SocketDeclaration *> declarations);
 
-}  // namespace blender::nodes
+}  // namespace nodes
+}  // namespace blender

@@ -10,96 +10,15 @@
 
 #pragma once
 
-#include "DNA_defs.h"
+#include "BLI_enum_flags.hh"
+#include "BLI_sys_types.hh"
 
-#include "BLI_implicit_sharing.h"
+#include "BLI_implicit_sharing.hh"
 
-/** Workaround to forward-declare C++ type in C header. */
-#ifdef __cplusplus
-namespace blender::bke {
-class AnonymousAttributeID;
-}  // namespace blender::bke
-using AnonymousAttributeIDHandle = blender::bke::AnonymousAttributeID;
-#else
-typedef struct AnonymousAttributeIDHandle AnonymousAttributeIDHandle;
-#endif
-
-/** Descriptor and storage for a custom data layer. */
-typedef struct CustomDataLayer {
-  /** Type of data in layer. */
-  int type;
-  /** In editmode, offset of layer in block. */
-  int offset;
-  /** General purpose flag. */
-  int flag;
-  /** Number of the active layer of this type. */
-  int active;
-  /** Number of the layer to render. */
-  int active_rnd;
-  /** Number of the layer to render. */
-  int active_clone;
-  /** Number of the layer to render. */
-  int active_mask;
-  /** Shape key-block unique id reference. */
-  int uid;
-  /** Layer name, MAX_CUSTOMDATA_LAYER_NAME. */
-  char name[68];
-  char _pad1[4];
-  /** Layer data. */
-  void *data;
-  /**
-   * Run-time identifier for this layer. Can be used to retrieve information about where this
-   * attribute was created.
-   */
-  const AnonymousAttributeIDHandle *anonymous_id;
-  /**
-   * Run-time data that allows sharing `data` with other entities (mostly custom data layers on
-   * other geometries).
-   */
-  const ImplicitSharingInfoHandle *sharing_info;
-} CustomDataLayer;
-
-#define MAX_CUSTOMDATA_LAYER_NAME 68
-#define MAX_CUSTOMDATA_LAYER_NAME_NO_PREFIX 64
-
-typedef struct CustomDataExternal {
-  /** FILE_MAX. */
-  char filepath[1024];
-} CustomDataExternal;
-
-/**
- * #CustomData stores an arbitrary number of typed data "layers" for multiple elements.
- * The layers are typically geometry attributes, and the elements are typically geometry
- * elements like vertices, edges, or curves.
- *
- * Each layer has a type, often with certain semantics beyond the type of the raw data. However,
- * a subset of the layer types are exposed as attributes and accessed with a higher level API
- * built around #AttributeAccessor.
- *
- * For #BMesh, #CustomData is adapted to store the data from all layers in a single "block" which
- * is allocated for each element. Each layer's data is stored at a certain offset into every
- * block's data.
- */
-typedef struct CustomData {
-  /** Layers ordered by type. */
-  CustomDataLayer *layers;
-  /**
-   * Runtime only map from types to indices of first layer of that type,
-   * Correct size of #CD_NUMTYPES is ensured by CustomData_update_typemap.
-   */
-  int typemap[53];
-  /** Number of layers, size of layers array. */
-  int totlayer, maxlayer;
-  /** In editmode, total size of all data layers. */
-  int totsize;
-  /** (BMesh Only): Memory pool for allocation of blocks. */
-  struct BLI_mempool *pool;
-  /** External file storing custom-data layers. */
-  CustomDataExternal *external;
-} CustomData;
+namespace blender {
 
 /** #CustomDataLayer.type */
-typedef enum eCustomDataType {
+enum eCustomDataType : int {
   /**
    * Used by GPU attributes in the cases when we don't know which layer
    * we are addressing in advance.
@@ -136,13 +55,17 @@ typedef enum eCustomDataType {
   CD_MLOOPUV = 16,
 #endif
   CD_PROP_BYTE_COLOR = 17,
+  /**
+   * Previously used for runtime corner tangent storage in mesh #CustomData. Currently only used
+   * as an identifier to choose tangents in a few places.
+   */
   CD_TANGENT = 18,
   CD_MDISPS = 19,
   CD_PROP_FLOAT4X4 = 20,
   /* CD_ID_MCOL = 21, */
-  /* CD_TEXTURE_MLOOPCOL = 22, */ /* UNUSED */
+  CD_PROP_INT16_2D = 22,
   CD_CLOTH_ORCO = 23,
-/* CD_RECAST = 24, */ /* UNUSED */
+  CD_PROP_FLOAT4 = 24,
 
 #ifdef DNA_DEPRECATED_ALLOW
   CD_MPOLY = 25,
@@ -162,13 +85,15 @@ typedef enum eCustomDataType {
   CD_PAINT_MASK = 34,
 #endif
   CD_GRID_PAINT_MASK = 35,
+#ifdef DNA_DEPRECATED_ALLOW
   CD_MVERT_SKIN = 36,
   CD_FREESTYLE_EDGE = 37,
   CD_FREESTYLE_FACE = 38,
+#endif
   CD_MLOOPTANGENT = 39,
   CD_TESSLOOPNORMAL = 40,
-  CD_CUSTOMLOOPNORMAL = 41,
 #ifdef DNA_DEPRECATED_ALLOW
+  CD_CUSTOMLOOPNORMAL = 41,
   CD_SCULPT_FACE_SETS = 42,
 #endif
 
@@ -188,13 +113,10 @@ typedef enum eCustomDataType {
   CD_PROP_QUATERNION = 52,
 
   CD_NUMTYPES = 53,
-} eCustomDataType;
+};
 
-#ifdef __cplusplus
-using eCustomDataMask = uint64_t;
-#endif
+/* Bits for #eCustomDataMask */
 
-/* Bits for eCustomDataMask */
 #define CD_MASK_MDEFORMVERT (1 << CD_MDEFORMVERT)
 #define CD_MASK_MFACE (1 << CD_MFACE)
 #define CD_MASK_MTFACE (1 << CD_MTFACE)
@@ -207,7 +129,6 @@ using eCustomDataMask = uint64_t;
 #define CD_MASK_ORIGSPACE (1 << CD_ORIGSPACE)
 #define CD_MASK_ORCO (1 << CD_ORCO)
 #define CD_MASK_PROP_BYTE_COLOR (1 << CD_PROP_BYTE_COLOR)
-#define CD_MASK_TANGENT (1 << CD_TANGENT)
 #define CD_MASK_MDISPS (1 << CD_MDISPS)
 #define CD_MASK_CLOTH_ORCO (1 << CD_CLOTH_ORCO)
 
@@ -217,17 +138,15 @@ using eCustomDataMask = uint64_t;
 #define CD_MASK_BM_ELEM_PYPTR (1LL << CD_BM_ELEM_PYPTR)
 
 #define CD_MASK_GRID_PAINT_MASK (1LL << CD_GRID_PAINT_MASK)
-#define CD_MASK_MVERT_SKIN (1LL << CD_MVERT_SKIN)
-#define CD_MASK_FREESTYLE_EDGE (1LL << CD_FREESTYLE_EDGE)
-#define CD_MASK_FREESTYLE_FACE (1LL << CD_FREESTYLE_FACE)
 #define CD_MASK_MLOOPTANGENT (1LL << CD_MLOOPTANGENT)
 #define CD_MASK_TESSLOOPNORMAL (1LL << CD_TESSLOOPNORMAL)
-#define CD_MASK_CUSTOMLOOPNORMAL (1LL << CD_CUSTOMLOOPNORMAL)
 #define CD_MASK_PROP_COLOR (1ULL << CD_PROP_COLOR)
+#define CD_MASK_PROP_FLOAT4 (1ULL << CD_PROP_FLOAT4)
 #define CD_MASK_PROP_FLOAT3 (1ULL << CD_PROP_FLOAT3)
 #define CD_MASK_PROP_FLOAT2 (1ULL << CD_PROP_FLOAT2)
 #define CD_MASK_PROP_BOOL (1ULL << CD_PROP_BOOL)
 #define CD_MASK_PROP_INT8 (1ULL << CD_PROP_INT8)
+#define CD_MASK_PROP_INT16_2D (1ULL << CD_PROP_INT16_2D)
 #define CD_MASK_PROP_INT32_2D (1ULL << CD_PROP_INT32_2D)
 #define CD_MASK_PROP_QUATERNION (1ULL << CD_PROP_QUATERNION)
 #define CD_MASK_PROP_FLOAT4X4 (1ULL << CD_PROP_FLOAT4X4)
@@ -235,44 +154,126 @@ using eCustomDataMask = uint64_t;
 /** Multi-resolution loop data. */
 #define CD_MASK_MULTIRES_GRIDS (CD_MASK_MDISPS | CD_GRID_PAINT_MASK)
 
-/* All data layers. */
+/** All data layers. */
 #define CD_MASK_ALL (~0LL)
 
-/* All generic attributes. */
+/** All generic attributes. */
 #define CD_MASK_PROP_ALL \
-  (CD_MASK_PROP_FLOAT | CD_MASK_PROP_FLOAT2 | CD_MASK_PROP_FLOAT3 | CD_MASK_PROP_INT32 | \
-   CD_MASK_PROP_COLOR | CD_MASK_PROP_STRING | CD_MASK_PROP_BYTE_COLOR | CD_MASK_PROP_BOOL | \
-   CD_MASK_PROP_INT8 | CD_MASK_PROP_INT32_2D | CD_MASK_PROP_QUATERNION | CD_MASK_PROP_FLOAT4X4)
+  (CD_MASK_PROP_FLOAT | CD_MASK_PROP_FLOAT2 | CD_MASK_PROP_FLOAT3 | CD_MASK_PROP_FLOAT4 | \
+   CD_MASK_PROP_INT32 | CD_MASK_PROP_COLOR | CD_MASK_PROP_STRING | CD_MASK_PROP_BYTE_COLOR | \
+   CD_MASK_PROP_BOOL | CD_MASK_PROP_INT8 | CD_MASK_PROP_INT16_2D | CD_MASK_PROP_INT32_2D | \
+   CD_MASK_PROP_QUATERNION | CD_MASK_PROP_FLOAT4X4)
 
-/* All color attributes */
+/** All color attributes */
 #define CD_MASK_COLOR_ALL (CD_MASK_PROP_COLOR | CD_MASK_PROP_BYTE_COLOR)
 
-typedef struct CustomData_MeshMasks {
-  uint64_t vmask;
-  uint64_t emask;
-  uint64_t fmask;
-  uint64_t pmask;
-  uint64_t lmask;
-} CustomData_MeshMasks;
+/** Limits. */
+#define MAX_MTFACE 8
 
-/** #CustomData.flag */
-enum {
-  /* Indicates layer should not be copied by CustomData_from_template or CustomData_copy_data */
+#define MAX_CUSTOMDATA_LAYER_NAME 68
+#define MAX_CUSTOMDATA_LAYER_NAME_NO_PREFIX 64
+
+/** #CustomDataLayer.flag */
+enum eCustomDataLayer_Flag : int {
+  /**
+   * Indicates layer should not be copied by #CustomData_from_template or #CustomData_copy_data.
+   */
   CD_FLAG_NOCOPY = (1 << 0),
   CD_FLAG_UNUSED = (1 << 1),
-  /* Indicates the layer is only temporary, also implies no copy */
+  /** Indicates the layer is only temporary, also implies no copy */
   CD_FLAG_TEMPORARY = ((1 << 2) | CD_FLAG_NOCOPY),
-  /* Indicates the layer is stored in an external file */
+  /** Indicates the layer is stored in an external file */
   CD_FLAG_EXTERNAL = (1 << 3),
-  /* Indicates external data is read into memory */
+  /** Indicates external data is read into memory */
   CD_FLAG_IN_MEMORY = (1 << 4),
 #ifdef DNA_DEPRECATED_ALLOW
   CD_FLAG_COLOR_ACTIVE = (1 << 5),
-  CD_FLAG_COLOR_RENDER = (1 << 6)
+  CD_FLAG_COLOR_RENDER = (1 << 6),
 #endif
+  /**
+   * Indicates the layer should not be interpolated (the default value is used instead).
+   *
+   * Run-time only: set from the layer name when the layer is added,
+   * never written to files (cleared on read).
+   *
+   * \note Disabling interpolation isn't something we want to rely on, however existing cases
+   * (the skin modifier's flags were never interpolated) need to be supported, see: #165039.
+   */
+  CD_FLAG_RUNTIME_NOINTERP = (1 << 7),
+};
+ENUM_OPERATORS(eCustomDataLayer_Flag)
+
+/** Descriptor and storage for a custom data layer. */
+struct CustomDataLayer {
+  /** Type of data in layer. */
+  eCustomDataType type = {};
+  /** In editmode, offset of layer in block. */
+  int offset = 0;
+  /** General purpose flag. */
+  eCustomDataLayer_Flag flag = {};
+  /** Number of the active layer of this type. */
+  int active = 0;
+  /** Number of the layer to render. */
+  int active_rnd = 0;
+  /** Shape key-block unique id reference. */
+  int uid = 0;
+  /** Layer name. */
+  char name[/*MAX_CUSTOMDATA_LAYER_NAME*/ 68] = "";
+  char _pad1[4] = {};
+  /** Layer data. */
+  void *data = nullptr;
+  /**
+   * Run-time data that allows sharing `data` with other entities (mostly custom data layers on
+   * other geometries).
+   */
+  const ImplicitSharingInfoHandle *sharing_info = nullptr;
 };
 
-/* Limits */
-#define MAX_MTFACE 8
+struct CustomDataExternal {
+  char filepath[/*FILE_MAX*/ 1024] = "";
+};
 
-#define DYNTOPO_NODE_NONE -1
+/**
+ * #CustomData stores an arbitrary number of typed data "layers" for multiple elements.
+ * The layers are typically geometry attributes, and the elements are typically geometry
+ * elements like vertices, edges, or curves.
+ *
+ * Each layer has a type, often with certain semantics beyond the type of the raw data. However,
+ * a subset of the layer types are exposed as attributes and accessed with a higher level API
+ * built around #AttributeAccessor.
+ *
+ * For #BMesh, #CustomData is adapted to store the data from all layers in a single "block" which
+ * is allocated for each element. Each layer's data is stored at a certain offset into every
+ * block's data.
+ */
+struct CustomData {
+  /** Layers ordered by type. */
+  CustomDataLayer *layers = nullptr;
+  /**
+   * Runtime only map from types to indices of first layer of that type,
+   * Correct size of #CD_NUMTYPES is ensured by CustomData_update_typemap.
+   */
+  int typemap[53] = {};
+  /** Number of layers, size of layers array. */
+  int totlayer = 0, maxlayer = 0;
+  /** In editmode, total size of all data layers. */
+  int totsize = 0;
+  /** (BMesh Only): Memory pool for allocation of blocks. */
+  struct BLI_mempool *pool = nullptr;
+  /** External file storing custom-data layers. */
+  CustomDataExternal *external = nullptr;
+};
+
+#ifdef __cplusplus
+using eCustomDataMask = uint64_t;
+#endif
+
+struct CustomData_MeshMasks {
+  uint64_t vmask = 0;
+  uint64_t emask = 0;
+  uint64_t fmask = 0;
+  uint64_t pmask = 0;
+  uint64_t lmask = 0;
+};
+
+}  // namespace blender

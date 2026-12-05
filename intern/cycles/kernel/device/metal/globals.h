@@ -5,28 +5,30 @@
 /* Constant Globals */
 
 #include "kernel/types.h"
-#include "kernel/util/profiling.h"
 
 #include "kernel/integrator/state.h"
+#include "kernel/util/profiler.h"
+
+#include "util/color.h"
+#include "util/types_image.h"
 
 CCL_NAMESPACE_BEGIN
 
-typedef struct KernelParamsMetal {
+struct KernelParamsMetal {
 
-#define KERNEL_DATA_ARRAY(type, name) ccl_global const type *name;
+#define KERNEL_DATA_ARRAY(type, name) const ccl_global type *name;
+#define KERNEL_DATA_ARRAY_WRITABLE(type, name) ccl_global type *name;
 #include "kernel/data_arrays.h"
-#undef KERNEL_DATA_ARRAY
 
   const IntegratorStateGPU integrator_state;
   const KernelData data;
+};
 
-} KernelParamsMetal;
-
-typedef struct KernelGlobalsGPU {
+struct KernelGlobalsGPU {
   int unused[1];
-} KernelGlobalsGPU;
+};
 
-typedef ccl_global const KernelGlobalsGPU *ccl_restrict KernelGlobals;
+using KernelGlobals = const ccl_global KernelGlobalsGPU *ccl_restrict;
 
 /* Abstraction macros */
 #define kernel_data launch_params_metal.data

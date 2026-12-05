@@ -8,6 +8,8 @@ from bpy.app.translations import contexts as i18n_contexts
 from rna_prop_ui import PropertyPanel
 from bpy_extras.node_utils import find_node_input
 
+from bl_ui.space_properties import PropertiesAnimationMixin
+
 
 class MATERIAL_MT_context_menu(Menu):
     bl_label = "Material Specials"
@@ -18,7 +20,10 @@ class MATERIAL_MT_context_menu(Menu):
         layout.operator("material.copy", icon='COPYDOWN')
         layout.operator("object.material_slot_copy")
         layout.operator("material.paste", icon='PASTEDOWN')
+
+        layout.separator()
         layout.operator("object.material_slot_remove_unused")
+        layout.operator("object.material_slot_remove_all")
 
 
 class MATERIAL_UL_matslots(UIList):
@@ -32,13 +37,9 @@ class MATERIAL_UL_matslots(UIList):
         layout.context_pointer_set("id", ma)
         layout.context_pointer_set("material_slot", slot)
 
-        if self.layout_type in {'DEFAULT', 'COMPACT'}:
-            if ma:
-                layout.prop(ma, "name", text="", emboss=False, icon_value=icon)
-            else:
-                layout.label(text="", icon_value=icon)
-        elif self.layout_type == 'GRID':
-            layout.alignment = 'CENTER'
+        if ma:
+            layout.prop(ma, "name", text="", emboss=False, icon_value=icon)
+        else:
             layout.label(text="", icon_value=icon)
 
 
@@ -67,7 +68,6 @@ class MATERIAL_PT_custom_props(MaterialButtonsPanel, PropertyPanel, Panel):
     COMPAT_ENGINES = {
         'BLENDER_RENDER',
         'BLENDER_EEVEE',
-        'BLENDER_EEVEE_NEXT',
         'BLENDER_WORKBENCH',
     }
     _context_path = "material"
@@ -78,17 +78,25 @@ class EEVEE_MATERIAL_PT_context_material(MaterialButtonsPanel, Panel):
     bl_label = ""
     bl_context = "material"
     bl_options = {'HIDE_HEADER'}
-    COMPAT_ENGINES = {'BLENDER_EEVEE', 'BLENDER_EEVEE_NEXT', 'BLENDER_WORKBENCH'}
+    COMPAT_ENGINES = {
+        'BLENDER_EEVEE',
+        'BLENDER_WORKBENCH',
+    }
 
     @classmethod
     def poll(cls, context):
         ob = context.object
         mat = context.material
 
-        if (ob and ob.type == 'GPENCIL') or (mat and mat.grease_pencil):
+        if mat and mat.grease_pencil:
+            return False
+        if ob and ob.type == 'GREASEPENCIL':
             return False
 
-        return (ob or mat) and (context.engine in cls.COMPAT_ENGINES)
+        return (
+            (ob or mat) and
+            (context.engine in cls.COMPAT_ENGINES)
+        )
 
     def draw(self, context):
         layout = self.layout
@@ -128,14 +136,14 @@ class EEVEE_MATERIAL_PT_context_material(MaterialButtonsPanel, Panel):
             row.template_ID(ob, "active_material", new="material.new")
 
             if slot:
-                icon_link = 'MESH_DATA' if slot.link == 'DATA' else 'OBJECT_DATA'
-                row.prop(slot, "link", icon=icon_link, icon_only=True)
+                row.prop(slot, "link", icon_only=True)
 
             if ob.mode == 'EDIT':
                 row = layout.row(align=True)
                 row.operator("object.material_slot_assign", text="Assign")
-                row.operator("object.material_slot_select", text="Select")
-                row.operator("object.material_slot_deselect", text="Deselect")
+                if ob.type != 'FONT':
+                    row.operator("object.material_slot_select", text="Select")
+                    row.operator("object.material_slot_deselect", text="Deselect")
 
         elif mat:
             row.template_ID(space, "pin_id")
@@ -157,25 +165,15 @@ def panel_node_draw(layout, ntree, _output_type, input_name):
 class EEVEE_MATERIAL_PT_surface(MaterialButtonsPanel, Panel):
     bl_label = "Surface"
     bl_context = "material"
-    COMPAT_ENGINES = {'BLENDER_EEVEE', 'BLENDER_EEVEE_NEXT'}
+    COMPAT_ENGINES = {'BLENDER_EEVEE'}
 
     def draw(self, context):
         layout = self.layout
 
         mat = context.material
 
-        layout.prop(mat, "use_nodes", icon='NODETREE')
-        layout.separator()
-
         layout.use_property_split = True
-
-        if mat.use_nodes:
-            panel_node_draw(layout, mat.node_tree, 'OUTPUT_MATERIAL', "Surface")
-        else:
-            layout.prop(mat, "diffuse_color", text="Base Color")
-            layout.prop(mat, "metallic")
-            layout.prop(mat, "specular_intensity", text="Specular")
-            layout.prop(mat, "roughness")
+        panel_node_draw(layout, mat.node_tree, 'OUTPUT_MATERIAL', "Surface")
 
 
 class EEVEE_MATERIAL_PT_volume(MaterialButtonsPanel, Panel):
@@ -183,13 +181,13 @@ class EEVEE_MATERIAL_PT_volume(MaterialButtonsPanel, Panel):
     bl_translation_context = i18n_contexts.id_id
     bl_context = "material"
     bl_options = {'DEFAULT_CLOSED'}
-    COMPAT_ENGINES = {'BLENDER_EEVEE', 'BLENDER_EEVEE_NEXT'}
+    COMPAT_ENGINES = {'BLENDER_EEVEE'}
 
     @classmethod
     def poll(cls, context):
         engine = context.engine
         mat = context.material
-        return mat and mat.use_nodes and (engine in cls.COMPAT_ENGINES) and not mat.grease_pencil
+        return mat and (engine in cls.COMPAT_ENGINES) and not mat.grease_pencil
 
     def draw(self, context):
         layout = self.layout
@@ -203,16 +201,15 @@ class EEVEE_MATERIAL_PT_volume(MaterialButtonsPanel, Panel):
 
 class EEVEE_MATERIAL_PT_displacement(MaterialButtonsPanel, Panel):
     bl_label = "Displacement"
-    bl_translation_context = i18n_contexts.id_id
     bl_context = "material"
     bl_options = {'DEFAULT_CLOSED'}
-    COMPAT_ENGINES = {'BLENDER_EEVEE', 'BLENDER_EEVEE_NEXT'}
+    COMPAT_ENGINES = {'BLENDER_EEVEE'}
 
     @classmethod
     def poll(cls, context):
         engine = context.engine
         mat = context.material
-        return mat and mat.use_nodes and (engine in cls.COMPAT_ENGINES) and not mat.grease_pencil
+        return mat and (engine in cls.COMPAT_ENGINES) and not mat.grease_pencil
 
     def draw(self, context):
         layout = self.layout
@@ -224,6 +221,71 @@ class EEVEE_MATERIAL_PT_displacement(MaterialButtonsPanel, Panel):
         panel_node_draw(layout, mat.node_tree, 'OUTPUT_MATERIAL', "Displacement")
 
 
+class EEVEE_MATERIAL_PT_thickness(MaterialButtonsPanel, Panel):
+    bl_label = "Thickness"
+    bl_translation_context = i18n_contexts.id_material
+    bl_context = "material"
+    bl_options = {'DEFAULT_CLOSED'}
+    COMPAT_ENGINES = {'BLENDER_EEVEE'}
+
+    @classmethod
+    def poll(cls, context):
+        engine = context.engine
+        mat = context.material
+        return mat and (engine in cls.COMPAT_ENGINES) and not mat.grease_pencil
+
+    def draw(self, context):
+        layout = self.layout
+
+        layout.use_property_split = True
+
+        mat = context.material
+
+        panel_node_draw(layout, mat.node_tree, 'OUTPUT_MATERIAL', "Thickness")
+
+
+def draw_material_surface_settings(layout, mat, is_eevee=True):
+    col = layout.column(heading="Backface Culling")
+    col.prop(mat, "use_backface_culling", text="Camera")
+    col.prop(mat, "use_backface_culling_shadow", text="Shadow")
+    col.prop(mat, "use_backface_culling_lightprobe_volume", text="Light Probe Volume")
+
+    col = layout.column(align=True)
+
+    if is_eevee:
+        col.prop(mat, "displacement_method", text="Displacement")
+        col = col.column(align=True)
+
+    # NOTE: "max_vertex_displacement" also drives the max offset when using Shadow Ray-cast with a custom Position.
+    col.enabled = mat.displacement_method != 'BUMP' or is_eevee
+
+    # Clarify that this is for displacement if the displacement method setting is not above.
+    max_diplacement_text = "Max Distance" if is_eevee else "Max Displacement"
+    col.prop(mat, "max_vertex_displacement", text=max_diplacement_text)
+
+    if mat.displacement_method == 'DISPLACEMENT':
+        layout.label(text="Unsupported displacement method", icon='STATUS_ERROR')
+
+    if is_eevee:
+        layout.prop(mat, "use_transparent_shadow")
+
+    col = layout.column()
+    col.prop(mat, "surface_render_method", text="Render Method")
+    if mat.surface_render_method == 'BLENDED':
+        col.prop(mat, "use_transparency_overlap", text="Transparency Overlap")
+    elif mat.surface_render_method == 'DITHERED':
+        col.prop(mat, "use_raytrace_refraction", text="Raytraced Transmission")
+
+    col = layout.column()
+    col.prop(mat, "thickness_mode", text="Thickness")
+    if mat.surface_render_method == 'DITHERED':
+        col.prop(mat, "use_thickness_from_shadow", text="From Shadow")
+
+
+def draw_material_volume_settings(layout, mat, is_eevee=True):
+    layout.prop(mat, "volume_intersection_method", text="Intersection" if is_eevee else "Volume Intersection")
+
+
 def draw_material_settings(self, context):
     layout = self.layout
     layout.use_property_split = True
@@ -231,30 +293,8 @@ def draw_material_settings(self, context):
 
     mat = context.material
 
-    layout.prop(mat, "use_backface_culling")
-    layout.prop(mat, "blend_method")
-    layout.prop(mat, "shadow_method")
-
-    row = layout.row()
-    row.active = ((mat.blend_method == 'CLIP') or (mat.shadow_method == 'CLIP'))
-    row.prop(mat, "alpha_threshold")
-
-    if mat.blend_method not in {'OPAQUE', 'CLIP', 'HASHED'}:
-        layout.prop(mat, "show_transparent_back")
-
-    layout.prop(mat, "use_screen_refraction")
-    layout.prop(mat, "refraction_depth")
-    layout.prop(mat, "use_sss_translucency")
-    layout.prop(mat, "pass_index")
-
-
-class EEVEE_MATERIAL_PT_settings(MaterialButtonsPanel, Panel):
-    bl_label = "Settings"
-    bl_context = "material"
-    COMPAT_ENGINES = {'BLENDER_EEVEE'}
-
-    def draw(self, context):
-        draw_material_settings(self, context)
+    draw_material_surface_settings(layout, mat, False)
+    draw_material_volume_settings(layout, mat, False)
 
 
 class EEVEE_MATERIAL_PT_viewport_settings(MaterialButtonsPanel, Panel):
@@ -267,10 +307,10 @@ class EEVEE_MATERIAL_PT_viewport_settings(MaterialButtonsPanel, Panel):
         draw_material_settings(self, context)
 
 
-class EEVEE_NEXT_MATERIAL_PT_settings(MaterialButtonsPanel, Panel):
+class EEVEE_MATERIAL_PT_settings(MaterialButtonsPanel, Panel):
     bl_label = "Settings"
     bl_context = "material"
-    COMPAT_ENGINES = {'BLENDER_EEVEE_NEXT'}
+    COMPAT_ENGINES = {'BLENDER_EEVEE'}
 
     def draw(self, context):
         layout = self.layout
@@ -282,11 +322,11 @@ class EEVEE_NEXT_MATERIAL_PT_settings(MaterialButtonsPanel, Panel):
         layout.prop(mat, "pass_index")
 
 
-class EEVEE_NEXT_MATERIAL_PT_settings_surface(MaterialButtonsPanel, Panel):
+class EEVEE_MATERIAL_PT_settings_surface(MaterialButtonsPanel, Panel):
     bl_label = "Surface"
     bl_context = "material"
-    bl_parent_id = "EEVEE_NEXT_MATERIAL_PT_settings"
-    COMPAT_ENGINES = {'BLENDER_EEVEE_NEXT'}
+    bl_parent_id = "EEVEE_MATERIAL_PT_settings"
+    COMPAT_ENGINES = {'BLENDER_EEVEE'}
 
     def draw(self, context):
         layout = self.layout
@@ -295,33 +335,14 @@ class EEVEE_NEXT_MATERIAL_PT_settings_surface(MaterialButtonsPanel, Panel):
 
         mat = context.material
 
-        col = layout.column(heading="Backface Culling")
-        col.prop(mat, "use_backface_culling", text="Camera")
-        col.prop(mat, "use_backface_culling_shadow", text="Shadow")
-
-        layout.prop(mat, "displacement_method", text="Displacement")
-        if mat.displacement_method == 'DISPLACEMENT':
-            layout.label(text="Unsupported displacement method", icon='ERROR')
-        layout.prop(mat, "max_vertex_displacement", text="Max Displacement")
-
-        layout.prop(mat, "use_transparent_shadow")
-
-        col = layout.column()
-        col.prop(mat, "surface_render_method", text="Render Method")
-        if mat.surface_render_method == 'BLENDED':
-            col.prop(mat, "show_transparent_back", text="Transparency Overlap")
-        elif mat.surface_render_method == 'DITHERED':
-            col.prop(mat, "use_screen_refraction", text="Raytraced Refraction")
-
-        col = layout.column(heading="Light Probe Volume")
-        col.prop(mat, "lightprobe_volume_single_sided", text="Single Sided")
+        draw_material_surface_settings(layout, mat)
 
 
-class EEVEE_NEXT_MATERIAL_PT_settings_volume(MaterialButtonsPanel, Panel):
+class EEVEE_MATERIAL_PT_settings_volume(MaterialButtonsPanel, Panel):
     bl_label = "Volume"
     bl_context = "material"
-    bl_parent_id = "EEVEE_NEXT_MATERIAL_PT_settings"
-    COMPAT_ENGINES = {'BLENDER_EEVEE_NEXT'}
+    bl_parent_id = "EEVEE_MATERIAL_PT_settings"
+    COMPAT_ENGINES = {'BLENDER_EEVEE'}
 
     def draw(self, context):
         layout = self.layout
@@ -330,7 +351,7 @@ class EEVEE_NEXT_MATERIAL_PT_settings_volume(MaterialButtonsPanel, Panel):
 
         mat = context.material
 
-        layout.prop(mat, "volume_intersection_method", text="Intersection")
+        draw_material_volume_settings(layout, mat)
 
 
 class MATERIAL_PT_viewport(MaterialButtonsPanel, Panel):
@@ -393,6 +414,31 @@ class MATERIAL_PT_lineart(MaterialButtonsPanel, Panel):
         subrow.prop(lineart, "intersection_priority", text="")
 
 
+class MATERIAL_PT_animation(MaterialButtonsPanel, Panel, PropertiesAnimationMixin):
+    COMPAT_ENGINES = {
+        'BLENDER_RENDER',
+        'BLENDER_EEVEE',
+        'BLENDER_WORKBENCH',
+    }
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+
+        # MaterialButtonsPanel.poll ensures this is not None.
+        material = context.material
+
+        col = layout.column(align=True)
+        col.label(text="Material")
+        self.draw_action_and_slot_selector(context, col, material)
+
+        if node_tree := material.node_tree:
+            col = layout.column(align=True)
+            col.label(text="Shader Node Tree")
+            self.draw_action_and_slot_selector(context, col, node_tree)
+
+
 classes = (
     MATERIAL_MT_context_menu,
     MATERIAL_UL_matslots,
@@ -401,13 +447,14 @@ classes = (
     EEVEE_MATERIAL_PT_surface,
     EEVEE_MATERIAL_PT_volume,
     EEVEE_MATERIAL_PT_displacement,
+    EEVEE_MATERIAL_PT_thickness,
     EEVEE_MATERIAL_PT_settings,
-    EEVEE_NEXT_MATERIAL_PT_settings,
-    EEVEE_NEXT_MATERIAL_PT_settings_surface,
-    EEVEE_NEXT_MATERIAL_PT_settings_volume,
+    EEVEE_MATERIAL_PT_settings_surface,
+    EEVEE_MATERIAL_PT_settings_volume,
     MATERIAL_PT_lineart,
     MATERIAL_PT_viewport,
     EEVEE_MATERIAL_PT_viewport_settings,
+    MATERIAL_PT_animation,
     MATERIAL_PT_custom_props,
 )
 

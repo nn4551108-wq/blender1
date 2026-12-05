@@ -11,14 +11,14 @@
 
 #include <Python.h>
 
-#include "../generic/py_capi_rna.h"
-#include "../generic/python_utildefines.h"
+#include "../generic/py_capi_rna.hh"
+#include "../generic/python_utildefines.hh"
 
 #include "DNA_space_types.h"
 
 #include "RNA_access.hh"
 #include "RNA_enum_types.hh"
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
 #include "BKE_screen.hh"
 
@@ -26,15 +26,17 @@
 
 #include "ED_space_api.hh"
 
-#include "BPY_extern.h" /* For public API. */
+#include "BPY_extern.hh" /* For public API. */
 
-#include "bpy_capi_utils.h"
-#include "bpy_rna.h"
-#include "bpy_rna_callback.h" /* Own include. */
+#include "bpy_capi_utils.hh"
+#include "bpy_rna.hh"
+#include "bpy_rna_callback.hh" /* Own include. */
+
+namespace blender {
 
 /* Use this to stop other capsules from being mis-used. */
-static const char *rna_capsual_id = "RNA_HANDLE";
-static const char *rna_capsual_id_invalid = "RNA_HANDLE_REMOVED";
+static const char *rna_capsule_id = "RNA_HANDLE";
+static const char *rna_capsule_id_invalid = "RNA_HANDLE_REMOVED";
 
 static const EnumPropertyItem region_draw_mode_items[] = {
     {REGION_DRAW_POST_PIXEL, "POST_PIXEL", 0, "Post Pixel", ""},
@@ -46,10 +48,10 @@ static const EnumPropertyItem region_draw_mode_items[] = {
 
 static void cb_region_draw(const bContext *C, ARegion * /*region*/, void *customdata)
 {
-  PyObject *cb_func, *cb_args, *result;
   PyGILState_STATE gilstate;
+  bpy_context_set(const_cast<bContext *>(C), &gilstate);
 
-  bpy_context_set((bContext *)C, &gilstate);
+  PyObject *cb_func, *cb_args, *result;
 
   cb_func = PyTuple_GET_ITEM((PyObject *)customdata, 1);
   cb_args = PyTuple_GET_ITEM((PyObject *)customdata, 2);
@@ -60,10 +62,9 @@ static void cb_region_draw(const bContext *C, ARegion * /*region*/, void *custom
   }
   else {
     PyErr_Print();
-    PyErr_Clear();
   }
 
-  bpy_context_clear((bContext *)C, &gilstate);
+  bpy_context_clear(const_cast<bContext *>(C), &gilstate);
 }
 
 /* We could make generic utility */
@@ -80,20 +81,22 @@ static PyObject *PyC_Tuple_CopySized(PyObject *src, int len_dst)
   return dst;
 }
 
-static void cb_wm_cursor_draw(bContext *C, int x, int y, void *customdata)
+static void cb_wm_cursor_draw(bContext *C,
+                              const int2 &xy,
+                              const float2 & /*tilt*/,
+                              void *customdata)
 {
-  PyObject *cb_func, *cb_args, *result;
   PyGILState_STATE gilstate;
+  bpy_context_set(C, &gilstate);
 
-  bpy_context_set((bContext *)C, &gilstate);
-
+  PyObject *cb_func, *cb_args, *result;
   cb_func = PyTuple_GET_ITEM((PyObject *)customdata, 1);
   cb_args = PyTuple_GET_ITEM((PyObject *)customdata, 2);
 
   const int cb_args_len = PyTuple_GET_SIZE(cb_args);
 
   PyObject *cb_args_xy = PyTuple_New(2);
-  PyTuple_SET_ITEMS(cb_args_xy, PyLong_FromLong(x), PyLong_FromLong(y));
+  PyTuple_SET_ITEMS(cb_args_xy, PyLong_FromLong(xy.x), PyLong_FromLong(xy.y));
 
   PyObject *cb_args_with_xy = PyC_Tuple_CopySized(cb_args, cb_args_len + 1);
   PyTuple_SET_ITEM(cb_args_with_xy, cb_args_len, cb_args_xy);
@@ -107,10 +110,9 @@ static void cb_wm_cursor_draw(bContext *C, int x, int y, void *customdata)
   }
   else {
     PyErr_Print();
-    PyErr_Clear();
   }
 
-  bpy_context_clear((bContext *)C, &gilstate);
+  bpy_context_clear(C, &gilstate);
 }
 
 #if 0
@@ -122,8 +124,16 @@ PyObject *pyrna_callback_add(BPy_StructRNA *self, PyObject *args)
   char *cb_event_str = nullptr;
   int cb_event;
 
-  if (!PyArg_ParseTuple(
-          args, "OO!|s:bpy_struct.callback_add", &cb_func, &PyTuple_Type, &cb_args, &cb_event_str))
+  if (!PyArg_ParseTuple(args,
+                        "O" /* `callback` */
+                        "O!" /* `args` */
+                        "|" /* Optional arguments. */
+                        "s" /* `event` */
+                        ":bpy_struct.callback_add",
+                        &cb_func,
+                        &PyTuple_Type,
+                        &cb_args,
+                        &cb_event_str))
   {
     return nullptr;
   }
@@ -133,7 +143,7 @@ PyObject *pyrna_callback_add(BPy_StructRNA *self, PyObject *args)
     return nullptr;
   }
 
-  if (RNA_struct_is_a(self->ptr.type, &RNA_Region)) {
+  if (RNA_struct_is_a(self->ptr.type, RNA_Region)) {
     if (cb_event_str) {
       if (pyrna_enum_value_from_id(
               region_draw_mode_items, cb_event_str, &cb_event, "bpy_struct.callback_add()") == -1)
@@ -154,7 +164,7 @@ PyObject *pyrna_callback_add(BPy_StructRNA *self, PyObject *args)
     return nullptr;
   }
 
-  return PyCapsule_New((void *)handle, rna_capsual_id, nullptr);
+  return PyCapsule_New((void *)handle, rna_capsule_id, nullptr);
 }
 
 PyObject *pyrna_callback_remove(BPy_StructRNA *self, PyObject *args)
@@ -163,19 +173,24 @@ PyObject *pyrna_callback_remove(BPy_StructRNA *self, PyObject *args)
   void *handle;
   void *customdata;
 
-  if (!PyArg_ParseTuple(args, "O!:callback_remove", &PyCapsule_Type, &py_handle)) {
+  if (!PyArg_ParseTuple(args,
+                        "O!" /* `handle` */
+                        ":callback_remove",
+                        &PyCapsule_Type,
+                        &py_handle))
+  {
     return nullptr;
   }
 
-  handle = PyCapsule_GetPointer(py_handle, rna_capsual_id);
+  handle = PyCapsule_GetPointer(py_handle, rna_capsule_id);
 
   if (handle == nullptr) {
     PyErr_SetString(PyExc_ValueError,
-                    "callback_remove(handle): nullptr handle given, invalid or already removed");
+                    "callback_remove(handle): null handle given, invalid or already removed");
     return nullptr;
   }
 
-  if (RNA_struct_is_a(self->ptr.type, &RNA_Region)) {
+  if (RNA_struct_is_a(self->ptr.type, RNA_Region)) {
     customdata = ED_region_draw_cb_customdata(handle);
     Py_DECREF((PyObject *)customdata);
 
@@ -187,7 +202,7 @@ PyObject *pyrna_callback_remove(BPy_StructRNA *self, PyObject *args)
   }
 
   /* don't allow reuse */
-  PyCapsule_SetName(py_handle, rna_capsual_id_invalid);
+  PyCapsule_SetName(py_handle, rna_capsule_id_invalid);
 
   Py_RETURN_NONE;
 }
@@ -196,53 +211,56 @@ PyObject *pyrna_callback_remove(BPy_StructRNA *self, PyObject *args)
 /* reverse of rna_Space_refine() */
 static eSpace_Type rna_Space_refine_reverse(StructRNA *srna)
 {
-  if (srna == &RNA_SpaceView3D) {
+  if (srna == RNA_SpaceView3D) {
     return SPACE_VIEW3D;
   }
-  if (srna == &RNA_SpaceGraphEditor) {
+  if (srna == RNA_SpaceGraphEditor) {
     return SPACE_GRAPH;
   }
-  if (srna == &RNA_SpaceOutliner) {
+  if (srna == RNA_SpaceOutliner) {
     return SPACE_OUTLINER;
   }
-  if (srna == &RNA_SpaceProperties) {
+  if (srna == RNA_SpaceProperties) {
     return SPACE_PROPERTIES;
   }
-  if (srna == &RNA_SpaceFileBrowser) {
+  if (srna == RNA_SpaceFileBrowser) {
     return SPACE_FILE;
   }
-  if (srna == &RNA_SpaceImageEditor) {
+  if (srna == RNA_SpaceImageEditor) {
     return SPACE_IMAGE;
   }
-  if (srna == &RNA_SpaceInfo) {
+  if (srna == RNA_SpaceInfo) {
     return SPACE_INFO;
   }
-  if (srna == &RNA_SpaceSequenceEditor) {
+  if (srna == RNA_SpaceSequenceEditor) {
     return SPACE_SEQ;
   }
-  if (srna == &RNA_SpaceTextEditor) {
+  if (srna == RNA_SpaceTextEditor) {
     return SPACE_TEXT;
   }
-  if (srna == &RNA_SpaceDopeSheetEditor) {
+  if (srna == RNA_SpaceDopeSheetEditor) {
     return SPACE_ACTION;
   }
-  if (srna == &RNA_SpaceNLA) {
+  if (srna == RNA_SpaceNLA) {
     return SPACE_NLA;
   }
-  if (srna == &RNA_SpaceNodeEditor) {
+  if (srna == RNA_SpaceNodeEditor) {
     return SPACE_NODE;
   }
-  if (srna == &RNA_SpaceConsole) {
+  if (srna == RNA_SpaceConsole) {
     return SPACE_CONSOLE;
   }
-  if (srna == &RNA_SpacePreferences) {
+  if (srna == RNA_SpacePreferences) {
     return SPACE_USERPREF;
   }
-  if (srna == &RNA_SpaceClipEditor) {
+  if (srna == RNA_SpaceClipEditor) {
     return SPACE_CLIP;
   }
-  if (srna == &RNA_SpaceSpreadsheet) {
+  if (srna == RNA_SpaceSpreadsheet) {
     return SPACE_SPREADSHEET;
+  }
+  if (srna == RNA_SpaceProject) {
+    return SPACE_PROJECT;
   }
   return SPACE_EMPTY;
 }
@@ -277,7 +295,7 @@ PyObject *pyrna_callback_classmethod_add(PyObject * /*self*/, PyObject *args)
 
   /* class specific callbacks */
 
-  if (srna == &RNA_WindowManager) {
+  if (srna == RNA_WindowManager) {
     struct {
       BPy_EnumProperty_Parse space_type_enum;
       BPy_EnumProperty_Parse region_type_enum;
@@ -288,7 +306,13 @@ PyObject *pyrna_callback_classmethod_add(PyObject * /*self*/, PyObject *args)
     params.region_type_enum.value = RGN_TYPE_ANY;
 
     if (!PyArg_ParseTuple(args,
-                          "OOO!|O&O&:WindowManager.draw_cursor_add",
+                          "O"  /* `cls` */
+                          "O"  /* `callback` */
+                          "O!" /* `args` */
+                          "|"  /* Optional arguments. */
+                          "O&" /* `space_type` */
+                          "O&" /* `region_type` */
+                          ":WindowManager.draw_cursor_add",
                           &cls,
                           &cb_func, /* already assigned, no matter */
                           &PyTuple_Type,
@@ -301,13 +325,13 @@ PyObject *pyrna_callback_classmethod_add(PyObject * /*self*/, PyObject *args)
       return nullptr;
     }
 
-    handle = WM_paint_cursor_activate(params.space_type_enum.value,
-                                      params.region_type_enum.value,
-                                      nullptr,
-                                      cb_wm_cursor_draw,
-                                      (void *)args);
+    handle = WM_cursor_overlay_activate(params.space_type_enum.value,
+                                        params.region_type_enum.value,
+                                        nullptr,
+                                        cb_wm_cursor_draw,
+                                        static_cast<void *>(args));
   }
-  else if (RNA_struct_is_a(srna, &RNA_Space)) {
+  else if (RNA_struct_is_a(srna, RNA_Space)) {
     struct {
       BPy_EnumProperty_Parse region_type_enum;
       BPy_EnumProperty_Parse event_enum;
@@ -316,7 +340,12 @@ PyObject *pyrna_callback_classmethod_add(PyObject * /*self*/, PyObject *args)
     params.event_enum.items = region_draw_mode_items;
 
     if (!PyArg_ParseTuple(args,
-                          "OOO!O&O&:Space.draw_handler_add",
+                          "O"  /* `cls` */
+                          "O"  /* `callback` */
+                          "O!" /* `args` */
+                          "O&" /* `region_type` */
+                          "O&" /* `draw_type` */
+                          ":Space.draw_handler_add",
                           &cls,
                           &cb_func, /* already assigned, no matter */
                           &PyTuple_Type,
@@ -343,7 +372,7 @@ PyObject *pyrna_callback_classmethod_add(PyObject * /*self*/, PyObject *args)
       return nullptr;
     }
     handle = ED_region_draw_cb_activate(
-        art, cb_region_draw, (void *)args, params.event_enum.value);
+        art, cb_region_draw, static_cast<void *>(args), params.event_enum.value);
   }
   else {
     PyErr_SetString(PyExc_TypeError, "callback_add(): type does not support callbacks");
@@ -354,7 +383,9 @@ PyObject *pyrna_callback_classmethod_add(PyObject * /*self*/, PyObject *args)
    * This reference is decremented in #BPY_callback_screen_free and #BPY_callback_wm_free. */
   Py_INCREF(args);
 
-  PyObject *ret = PyCapsule_New((void *)handle, rna_capsual_id, nullptr);
+  PyObject *ret = PyCapsule_New(handle, rna_capsule_id, nullptr);
+  /* Failure to create `ret` means the system is likely out of memory. */
+  BLI_assert(ret != nullptr);
 
   /* Store 'args' in context as well for simple access. */
   PyCapsule_SetDestructor(ret, cb_rna_capsule_destructor);
@@ -383,23 +414,28 @@ PyObject *pyrna_callback_classmethod_remove(PyObject * /*self*/, PyObject *args)
     return nullptr;
   }
   py_handle = PyTuple_GET_ITEM(args, 1);
-  handle = PyCapsule_GetPointer(py_handle, rna_capsual_id);
+  handle = PyCapsule_GetPointer(py_handle, rna_capsule_id);
   if (handle == nullptr) {
     PyErr_SetString(PyExc_ValueError,
-                    "callback_remove(handler): nullptr handler given, invalid or already removed");
+                    "callback_remove(handler): null handler given, invalid or already removed");
     return nullptr;
   }
 
-  if (srna == &RNA_WindowManager) {
-    if (!PyArg_ParseTuple(
-            args, "OO!:WindowManager.draw_cursor_remove", &cls, &PyCapsule_Type, &py_handle))
+  if (srna == RNA_WindowManager) {
+    if (!PyArg_ParseTuple(args,
+                          "O"  /* `cls` */
+                          "O!" /* `handler` */
+                          ":WindowManager.draw_cursor_remove",
+                          &cls,
+                          &PyCapsule_Type,
+                          &py_handle))
     {
       return nullptr;
     }
-    handle_removed = WM_paint_cursor_end(static_cast<wmPaintCursor *>(handle));
+    handle_removed = WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(handle));
     capsule_clear = true;
   }
-  else if (RNA_struct_is_a(srna, &RNA_Space)) {
+  else if (RNA_struct_is_a(srna, RNA_Space)) {
     const char *error_prefix = "Space.draw_handler_remove";
     struct {
       BPy_EnumProperty_Parse region_type_enum;
@@ -407,7 +443,10 @@ PyObject *pyrna_callback_classmethod_remove(PyObject * /*self*/, PyObject *args)
     params.region_type_enum.items = rna_enum_region_type_items;
 
     if (!PyArg_ParseTuple(args,
-                          "OO!O&:Space.draw_handler_remove",
+                          "O"  /* `cls` */
+                          "O!" /* `handler` */
+                          "O&" /* `region_type` */
+                          ":Space.draw_handler_remove",
                           &cls,
                           &PyCapsule_Type,
                           &py_handle, /* already assigned, no matter */
@@ -459,7 +498,7 @@ PyObject *pyrna_callback_classmethod_remove(PyObject * /*self*/, PyObject *args)
       destructor_fn(py_handle);
       PyCapsule_SetDestructor(py_handle, nullptr);
     }
-    PyCapsule_SetName(py_handle, rna_capsual_id_invalid);
+    PyCapsule_SetName(py_handle, rna_capsule_id_invalid);
   }
 
   Py_RETURN_NONE;
@@ -471,19 +510,12 @@ PyObject *pyrna_callback_classmethod_remove(PyObject * /*self*/, PyObject *args)
 
 static void cb_customdata_free(void *customdata)
 {
+  PyGILState_STATE gilstate = PyGILState_Ensure();
+
   PyObject *tuple = static_cast<PyObject *>(customdata);
-  bool use_gil = true; /* !PyC_IsInterpreterActive(); */
-
-  PyGILState_STATE gilstate;
-  if (use_gil) {
-    gilstate = PyGILState_Ensure();
-  }
-
   Py_DECREF(tuple);
 
-  if (use_gil) {
-    PyGILState_Release(gilstate);
-  }
+  PyGILState_Release(gilstate);
 }
 
 void BPY_callback_screen_free(ARegionType *art)
@@ -494,8 +526,9 @@ void BPY_callback_screen_free(ARegionType *art)
 
 void BPY_callback_wm_free(wmWindowManager *wm)
 {
-  WM_paint_cursor_remove_by_type(
-      wm, reinterpret_cast<void *>(cb_wm_cursor_draw), cb_customdata_free);
+  WM_cursor_overlay_remove_by_type(wm, cb_wm_cursor_draw, cb_customdata_free);
 }
 
 /** \} */
+
+}  // namespace blender

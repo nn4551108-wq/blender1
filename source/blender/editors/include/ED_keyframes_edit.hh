@@ -9,9 +9,15 @@
 #pragma once
 
 #include "BLI_array.hh"
+#include "BLI_enum_flags.hh"
 #include "BLI_math_vector_types.hh"
 
 #include "ED_anim_api.hh" /* for enum eAnimFilter_Flags */
+
+#include "DNA_curve_types.h"
+#include "DNA_listBase.h"
+
+namespace blender {
 
 struct BezTriple;
 struct ButterworthCoefficients;
@@ -21,20 +27,22 @@ struct bAnimContext;
 struct bAnimListElem;
 struct bDopeSheet;
 
-/* ************************************************ */
-/* Common Macros and Defines */
-
 /* -------------------------------------------------------------------- */
 /** \name Tool Flags
+ *
+ * Common macros and defines.
  * \{ */
 
 /** bezt validation. */
 enum eEditKeyframes_Validate {
+  BEZT_NOT_OK = 0,
   /* Frame range */
-  BEZT_OK_FRAME = 1,
+  BEZT_OK_FRAME,
   BEZT_OK_FRAMERANGE,
-  /* Selection status */
+  /* Selection status (any of f1, f2, f3)  */
   BEZT_OK_SELECTED,
+  /* Selection status (f2 is enough) */
+  BEZT_OK_SELECTED_KEY,
   /* Values (y-val) only */
   BEZT_OK_VALUE,
   BEZT_OK_VALUERANGE,
@@ -42,24 +50,37 @@ enum eEditKeyframes_Validate {
   BEZT_OK_REGION,
   BEZT_OK_REGION_LASSO,
   BEZT_OK_REGION_CIRCLE,
-  /* Only for keyframes a certain Dopesheet channel */
+  /* Only for keyframes a certain Dope-sheet channel. */
   BEZT_OK_CHANNEL_LASSO,
   BEZT_OK_CHANNEL_CIRCLE,
 };
 
 /** \} */
 
+/* -------------------------------------------------------------------- */
+/** \name Tool Modes
+ * \{ */
+
 /* select modes */
 enum eEditKeyframes_Select {
   /* SELECT_SUBTRACT for all, followed by SELECT_ADD for some */
-  SELECT_REPLACE = (1 << 0),
+  SELECT_REPLACE = 0,
   /* add ok keyframes to selection */
-  SELECT_ADD = (1 << 1),
+  SELECT_ADD,
   /* remove ok keyframes from selection */
-  SELECT_SUBTRACT = (1 << 2),
+  SELECT_SUBTRACT,
   /* flip ok status of keyframes based on key status */
-  SELECT_INVERT = (1 << 3),
-  SELECT_EXTEND_RANGE = (1 << 4),
+  SELECT_INVERT,
+  /*
+   * Select all animation channels between the active channel and the last-clicked channel without
+   * deselecting the previous selection.
+   */
+  SELECT_EXTEND_RANGE,
+  /*
+   * Special case for ActionGroups only, which selects all of the channels underneath it only.
+   * TODO: Should this feature be extended to work with other channel types too?
+   */
+  SELECT_CHILDREN,
 };
 
 /* "selection map" building modes. */
@@ -100,7 +121,7 @@ enum eEditKeyframes_Mirror {
 struct KeyframeEdit_LassoData {
   rctf *rectf_scaled;
   const rctf *rectf_view;
-  blender::Array<blender::int2> mcoords;
+  Array<int2> mcoords;
 };
 
 /* use with BEZT_OK_REGION_CIRCLE */
@@ -111,11 +132,12 @@ struct KeyframeEdit_CircleData {
   float radius_squared;
 };
 
-/* ************************************************ */
-/* Non-Destructive Editing API (keyframes_edit.cc) */
+/** \} */
 
 /* -------------------------------------------------------------------- */
 /** \name Defines for 'OK' polls + KeyframeEditData Flags
+ *
+ * Non-destructive editing API, implemented in `keyframes_edit.cc`.
  * \{ */
 
 /* which verts of a keyframe is active (after polling) */
@@ -133,7 +155,12 @@ enum eKeyframeVertOk {
 
 /* Flags for use during iteration */
 enum eKeyframeIterFlags {
-  /* consider handles in addition to key itself */
+  KEYFRAME_ITER_NONE = 0,
+  /* Consider handles in addition to key itself. Used in #keyframe_ok_checks, #select_bezier_add,
+   * #select_bezier_subtract. If set, treat key and handles separately (e.g (de)select them
+   * individually, and do additional visibility checks on the handles if necessary), otherwise
+   * always treat key and handles the same (e.g. (de)select all of them).
+   */
   KEYFRAME_ITER_INCL_HANDLES = (1 << 0),
 
   /* Perform NLA time remapping (global -> strip) for the "f1" parameter
@@ -148,9 +175,13 @@ enum eKeyframeIterFlags {
    * get the actual visibility state. E.g. in some cases handles are only drawn if either a handle
    * or their control point is selected. The selection state will have to be checked in the
    * iterator callbacks then. */
+  /* Represents "Only Selected Keyframes" option (SIPO_SELVHANDLESONLY). */
   KEYFRAME_ITER_HANDLES_DEFAULT_INVISIBLE = (1 << 3),
+
+  /* Represents "Show Handles" option (SIPO_NOHANDLES). */
+  KEYFRAME_ITER_HANDLES_INVISIBLE = (1 << 4),
 };
-ENUM_OPERATORS(eKeyframeIterFlags, KEYFRAME_ITER_HANDLES_DEFAULT_INVISIBLE)
+ENUM_OPERATORS(eKeyframeIterFlags)
 
 /** \} */
 
@@ -164,6 +195,7 @@ ENUM_OPERATORS(eKeyframeIterFlags, KEYFRAME_ITER_HANDLES_DEFAULT_INVISIBLE)
  */
 struct CfraElem {
   CfraElem *next, *prev;
+  /* Expected to be in global scene time (e.g. not NLA unmapped). */
   float cfra;
   int sel;
 };
@@ -171,29 +203,30 @@ struct CfraElem {
 struct KeyframeEditData {
   /* generic properties/data access */
   /** temp list for storing custom list of data to check */
-  ListBase list;
+  ListBaseT<CfraElem> cfra_elem_list = {};
+  ListBaseT<TimeMarker> time_marker_list = {};
   /** pointer to current scene - many tools need access to cfra/etc. */
-  Scene *scene;
+  Scene *scene = nullptr;
   /** pointer to custom data - usually 'Object' but also 'rectf', but could be other types too */
-  void *data;
+  void *data = nullptr;
   /** storage of times/values as 'decimals' */
-  float f1, f2;
+  float f1 = 0.0f, f2 = 0.0f;
   /** storage of times/values/flags as 'whole' numbers */
-  int i1, i2;
+  int i1 = 0, i2 = 0;
 
   /* current iteration data */
   /** F-Curve that is being iterated over */
-  FCurve *fcu;
+  FCurve *fcu = nullptr;
   /** index of current keyframe being iterated over */
-  int curIndex;
-  /** y-position of midpoint of the channel (for the dopesheet) */
-  float channel_y;
+  int curIndex = 0;
+  /** Y-position of midpoint of the channel (for the dope-sheet). */
+  float channel_y = 0.0f;
 
   /* flags */
   /** current flags for the keyframe we're reached in the iteration process */
-  eKeyframeVertOk curflags;
+  eKeyframeVertOk curflags = KEYFRAME_NONE;
   /** settings for iteration process */
-  eKeyframeIterFlags iterflags;
+  eKeyframeIterFlags iterflags = KEYFRAME_ITER_NONE;
 };
 
 /** \} */
@@ -203,7 +236,7 @@ struct KeyframeEditData {
  * \{ */
 
 /** Callback function that refreshes the F-Curve after use. */
-using FcuEditFunc = void (*)(FCurve *fcu);
+using FcuEditFunc = void (*)(FCurve &fcu);
 /** Callback function that operates on the given #BezTriple. */
 using KeyframeEditFunc = short (*)(KeyframeEditData *ked, BezTriple *bezt);
 
@@ -306,17 +339,6 @@ short ANIM_animchannel_keyframes_loop(KeyframeEditData *ked,
                                       KeyframeEditFunc key_ok,
                                       KeyframeEditFunc key_cb,
                                       FcuEditFunc fcu_cb);
-/**
- * Same as above, except bAnimListElem wrapper is not needed.
- * \param keytype: is #eAnim_KeyType.
- */
-short ANIM_animchanneldata_keyframes_loop(KeyframeEditData *ked,
-                                          bDopeSheet *ads,
-                                          void *data,
-                                          int keytype,
-                                          KeyframeEditFunc key_ok,
-                                          KeyframeEditFunc key_cb,
-                                          FcuEditFunc fcu_cb);
 
 /**
  * Calls callback_fn() for each keyframe in each fcurve in the filtered animation context.
@@ -338,7 +360,7 @@ void ANIM_editkeyframes_refresh(bAnimContext *ac);
  * \{ */
 
 /* accessories */
-KeyframeEditFunc ANIM_editkeyframes_ok(short mode);
+KeyframeEditFunc ANIM_editkeyframes_ok(eEditKeyframes_Validate mode);
 
 /* edit */
 KeyframeEditFunc ANIM_editkeyframes_snap(short mode);
@@ -346,7 +368,7 @@ KeyframeEditFunc ANIM_editkeyframes_snap(short mode);
  * \note for markers and 'value', the values to use must be supplied as the first float value.
  */
 KeyframeEditFunc ANIM_editkeyframes_mirror(short mode);
-KeyframeEditFunc ANIM_editkeyframes_select(short mode);
+KeyframeEditFunc ANIM_editkeyframes_select(eEditKeyframes_Select selectmode);
 /**
  * Set all selected Bezier Handles to a single type.
  */
@@ -355,7 +377,7 @@ KeyframeEditFunc ANIM_editkeyframes_handles(short mode);
  * Set the interpolation type of the selected BezTriples in each F-Curve to the specified one.
  */
 KeyframeEditFunc ANIM_editkeyframes_ipo(short mode);
-KeyframeEditFunc ANIM_editkeyframes_keytype(short mode);
+KeyframeEditFunc ANIM_editkeyframes_keytype(eBezTriple_KeyframeType keyframe_type);
 KeyframeEditFunc ANIM_editkeyframes_easing(short mode);
 
 /** \} */
@@ -411,11 +433,16 @@ bool keyframe_region_lasso_test(const KeyframeEdit_LassoData *data_lasso, const 
 
 bool keyframe_region_circle_test(const KeyframeEdit_CircleData *data_circle, const float xy[2]);
 
-/* ************************************************ */
-/* Destructive Editing API `keyframes_general.cc`. */
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Destructive Editing API
+ *
+ * Implemented in `keyframes_general.cc`.
+ * \{ */
 
 bool duplicate_fcurve_keys(FCurve *fcu);
-float get_default_rna_value(FCurve *fcu, PropertyRNA *prop, PointerRNA *ptr);
+float get_default_rna_value(const FCurve *fcu, PropertyRNA *prop, PointerRNA *ptr);
 
 struct FCurveSegment {
   FCurveSegment *next, *prev;
@@ -428,12 +455,8 @@ struct FCurveSegment {
  * Keys that have BEZT_FLAG_IGNORE_TAG set are treated as unselected.
  * The caller is responsible for freeing the memory.
  */
-ListBase find_fcurve_segments(FCurve *fcu);
-void clean_fcurve(bAnimContext *ac,
-                  bAnimListElem *ale,
-                  float thresh,
-                  bool cleardefault,
-                  bool only_selected_keys);
+ListBaseT<FCurveSegment> find_fcurve_segments(FCurve *fcu);
+void clean_fcurve(bAnimListElem *ale, float thresh, bool cleardefault, bool only_selected_keys);
 void blend_to_neighbor_fcurve_segment(FCurve *fcu, FCurveSegment *segment, float factor);
 void breakdown_fcurve_segment(FCurve *fcu, FCurveSegment *segment, float factor);
 void scale_average_fcurve_segment(FCurve *fcu, FCurveSegment *segment, float factor);
@@ -453,7 +476,7 @@ void ED_ANIM_get_1d_gauss_kernel(const float sigma, int kernel_size, double *r_k
 
 ButterworthCoefficients *ED_anim_allocate_butterworth_coefficients(const int filter_order);
 void ED_anim_free_butterworth_coefficients(ButterworthCoefficients *bw_coeff);
-void ED_anim_calculate_butterworth_coefficients(float cutoff,
+void ED_anim_calculate_butterworth_coefficients(float cutoff_frequency,
                                                 float sampling_frequency,
                                                 ButterworthCoefficients *bw_coeff);
 /**
@@ -470,10 +493,12 @@ void butterworth_smooth_fcurve_segment(FCurve *fcu,
                                        ButterworthCoefficients *bw_coeff);
 void smooth_fcurve_segment(FCurve *fcu,
                            FCurveSegment *segment,
+                           const float *original_values,
                            float *samples,
+                           const int sample_count,
                            float factor,
                            int kernel_size,
-                           double *kernel);
+                           const double *kernel);
 /**
  * Snap the keys on the given FCurve segment to an S-Curve. By modifying the `factor` the part of
  * the S-Curve that the keys are snapped to is moved on the x-axis.
@@ -509,36 +534,43 @@ void blend_to_default_fcurve(PointerRNA *id_ptr, FCurve *fcu, float factor);
  * Use a weighted moving-means method to reduce intensity of fluctuations.
  */
 void smooth_fcurve(FCurve *fcu);
-void bake_fcurve_segments(FCurve *fcu);
-/**
- * \param sample_rate: indicates how many samples per frame should be generated.
- */
-void sample_fcurve_segment(
-    FCurve *fcu, float start_frame, float sample_rate, float *r_samples, int sample_count);
-
-enum class BakeCurveRemove {
-  REMOVE_NONE = 0,
-  REMOVE_IN_RANGE = 1,
-  REMOVE_OUT_RANGE = 2,
-  REMOVE_ALL = 3,
-};
-/** Creates keyframes in the given range at the given step interval.
- * \param range: start and end frame to bake. Is inclusive on both ends.
- * \param remove_existing: choice which keys to remove in relation to the given range.
- */
-void bake_fcurve(FCurve *fcu, blender::int2 range, float step, BakeCurveRemove remove_existing);
 
 /* ----------- */
 
-void ANIM_fcurves_copybuf_free();
-short copy_animedit_keys(bAnimContext *ac, ListBase *anim_data);
-eKeyPasteError paste_animedit_keys(bAnimContext *ac,
-                                   ListBase *anim_data,
-                                   eKeyPasteOffset offset_mode,
-                                   eKeyPasteValueOffset value_offset_mode,
-                                   eKeyMergeMode merge_mode,
-                                   bool flip);
+/**
+ * Clear the copy-paste buffer.
+ *
+ * Normally this is not necessary, as `copy_animedit_keys()` will do this for
+ * you.
+ */
+void ANIM_fcurves_copybuf_reset();
 
-/* ************************************************ */
+/**
+ * Free the copy-paste buffer.
+ */
+void ANIM_fcurves_copybuf_free();
+
+/**
+ * Copy animation keys into the copy buffer.
+ *
+ * \returns Whether anything was copied into the buffer.
+ */
+bool copy_animedit_keys(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data);
+
+struct KeyframePasteContext {
+  eKeyPasteOffset offset_mode;
+  eKeyPasteValueOffset value_offset_mode;
+  eKeyMergeMode merge_mode;
+  bool flip;
+
+  int num_slots_selected;   /* Number of selected Action Slots to paste into. */
+  int num_fcurves_selected; /* Number of selected F-Curves to paste into. */
+};
+
+eKeyPasteError paste_animedit_keys(bAnimContext *ac,
+                                   ListBaseT<bAnimListElem> *anim_data,
+                                   const KeyframePasteContext &paste_context);
 
 /** \} */
+
+}  // namespace blender

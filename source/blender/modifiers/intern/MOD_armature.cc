@@ -8,41 +8,41 @@
 
 #include <cstring>
 
-#include "BLI_listbase.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
 #include "DNA_armature_types.h"
-#include "DNA_defaults.h"
 #include "DNA_mesh_types.h"
 #include "DNA_object_types.h"
 #include "DNA_screen_types.h"
 
-#include "BKE_action.h"
+#include "BKE_action.hh"
 #include "BKE_armature.hh"
 #include "BKE_deform.hh"
+#include "BKE_editmesh.hh"
 #include "BKE_lib_query.hh"
 #include "BKE_mesh.hh"
 #include "BKE_modifier.hh"
 
-#include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
+#include "RNA_types.hh"
 
 #include "MEM_guardedalloc.h"
 
 #include "MOD_ui_common.hh"
 #include "MOD_util.hh"
 
+namespace blender {
+
 static void init_data(ModifierData *md)
 {
-  ArmatureModifierData *amd = (ArmatureModifierData *)md;
-
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(amd, modifier));
-
-  MEMCPY_STRUCT_AFTER(amd, DNA_struct_default_get(ArmatureModifierData), modifier);
+  ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
+  INIT_DEFAULT_STRUCT_AFTER(amd, modifier);
 }
 
 static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
@@ -50,7 +50,7 @@ static void copy_data(const ModifierData *md, ModifierData *target, const int fl
 #if 0
   const ArmatureModifierData *amd = (const ArmatureModifierData *)md;
 #endif
-  ArmatureModifierData *tamd = (ArmatureModifierData *)target;
+  ArmatureModifierData *tamd = reinterpret_cast<ArmatureModifierData *>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
   tamd->vert_coords_prev = nullptr;
@@ -64,7 +64,7 @@ static void required_data_mask(ModifierData * /*md*/, CustomData_MeshMasks *r_cd
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  ArmatureModifierData *amd = (ArmatureModifierData *)md;
+  ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
 
   /* The object type check is only needed here in case we have a placeholder
    * object assigned (because the library containing the armature is missing).
@@ -76,29 +76,29 @@ static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_re
 
 static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  ArmatureModifierData *amd = (ArmatureModifierData *)md;
+  ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
 
-  walk(user_data, ob, (ID **)&amd->object, IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&amd->object), IDWALK_CB_NOP);
 }
 
 static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
 {
-  ArmatureModifierData *amd = (ArmatureModifierData *)md;
+  ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
   if (amd->object != nullptr) {
     /* If not using envelopes,
      * create relations to individual bones for more rigging flexibility. */
     if ((amd->deformflag & ARM_DEF_ENVELOPE) == 0 && (amd->object->pose != nullptr) &&
-        ELEM(ctx->object->type, OB_MESH, OB_LATTICE, OB_GPENCIL_LEGACY))
+        ELEM(ctx->object->type, OB_MESH, OB_LATTICE))
     {
       /* If neither vertex groups nor envelopes are used, the modifier has no bone dependencies. */
       if ((amd->deformflag & ARM_DEF_VGROUP) != 0) {
         /* Enumerate groups that match existing bones. */
-        const ListBase *defbase = BKE_object_defgroup_list(ctx->object);
-        LISTBASE_FOREACH (bDeformGroup *, dg, defbase) {
-          if (BKE_pose_channel_find_name(amd->object->pose, dg->name) != nullptr) {
+        const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ctx->object);
+        for (bDeformGroup &dg : *defbase) {
+          if (BKE_pose_channel_find_name(amd->object->pose, dg.name) != nullptr) {
             /* Can't check BONE_NO_DEFORM because it can be animated. */
             DEG_add_bone_relation(
-                ctx->node, amd->object, dg->name, DEG_OB_COMP_BONE, "Armature Modifier");
+                ctx->node, amd->object, dg.name, DEG_OB_COMP_BONE, "Armature Modifier");
           }
         }
       }
@@ -116,117 +116,118 @@ static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphCont
 static void deform_verts(ModifierData *md,
                          const ModifierEvalContext *ctx,
                          Mesh *mesh,
-                         blender::MutableSpan<blender::float3> positions)
+                         MutableSpan<float3> positions)
 {
-  ArmatureModifierData *amd = (ArmatureModifierData *)md;
+  ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
+  std::optional<Span<float3>> vert_coords_prev;
+  if (amd->vert_coords_prev) {
+    vert_coords_prev = {reinterpret_cast<float3 *>(amd->vert_coords_prev), positions.size()};
+  }
 
   /* if next modifier needs original vertices */
-  MOD_previous_vcos_store(md, reinterpret_cast<float(*)[3]>(positions.data()));
+  MOD_previous_vcos_store(md, reinterpret_cast<float (*)[3]>(positions.data()));
 
-  BKE_armature_deform_coords_with_mesh(amd->object,
-                                       ctx->object,
-                                       reinterpret_cast<float(*)[3]>(positions.data()),
-                                       nullptr,
-                                       positions.size(),
+  BKE_armature_deform_coords_with_mesh(*amd->object,
+                                       *ctx->object,
+                                       positions,
+                                       vert_coords_prev,
+                                       std::nullopt,
                                        amd->deformflag,
-                                       amd->vert_coords_prev,
                                        amd->defgrp_name,
                                        mesh);
 
   /* free cache */
-  MEM_SAFE_FREE(amd->vert_coords_prev);
+  MEM_SAFE_DELETE(amd->vert_coords_prev);
 }
 
 static void deform_verts_EM(ModifierData *md,
                             const ModifierEvalContext *ctx,
-                            BMEditMesh *em,
                             Mesh *mesh,
-                            blender::MutableSpan<blender::float3> positions)
+                            MutableSpan<float3> positions)
 {
-  if (mesh->runtime->wrapper_type == ME_WRAPPER_TYPE_MDATA) {
+  const BMesh *bm = BKE_editmesh_bmesh_get(mesh);
+  if (!bm) {
     deform_verts(md, ctx, mesh, positions);
     return;
   }
 
-  ArmatureModifierData *amd = (ArmatureModifierData *)md;
+  ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
+  std::optional<Span<float3>> vert_coords_prev;
+  if (amd->vert_coords_prev) {
+    vert_coords_prev = {reinterpret_cast<float3 *>(amd->vert_coords_prev), positions.size()};
+  }
 
   /* if next modifier needs original vertices */
-  MOD_previous_vcos_store(md, reinterpret_cast<float(*)[3]>(positions.data()));
+  MOD_previous_vcos_store(md, reinterpret_cast<float (*)[3]>(positions.data()));
 
-  BKE_armature_deform_coords_with_editmesh(amd->object,
-                                           ctx->object,
-                                           reinterpret_cast<float(*)[3]>(positions.data()),
-                                           nullptr,
-                                           positions.size(),
+  BKE_armature_deform_coords_with_editmesh(*amd->object,
+                                           *ctx->object,
+                                           positions,
+                                           vert_coords_prev,
+                                           std::nullopt,
                                            amd->deformflag,
-                                           amd->vert_coords_prev,
                                            amd->defgrp_name,
-                                           em);
+                                           *bm);
 
   /* free cache */
-  MEM_SAFE_FREE(amd->vert_coords_prev);
+  MEM_SAFE_DELETE(amd->vert_coords_prev);
 }
 
 static void deform_matrices_EM(ModifierData *md,
                                const ModifierEvalContext *ctx,
-                               BMEditMesh *em,
-                               Mesh * /*mesh*/,
-                               blender::MutableSpan<blender::float3> positions,
-                               blender::MutableSpan<blender::float3x3> matrices)
+                               Mesh *mesh,
+                               MutableSpan<float3> positions,
+                               MutableSpan<float3x3> matrices)
 {
-  ArmatureModifierData *amd = (ArmatureModifierData *)md;
-
-  BKE_armature_deform_coords_with_editmesh(amd->object,
-                                           ctx->object,
-                                           reinterpret_cast<float(*)[3]>(positions.data()),
-                                           reinterpret_cast<float(*)[3][3]>(matrices.data()),
-                                           positions.size(),
+  ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
+  BKE_armature_deform_coords_with_editmesh(*amd->object,
+                                           *ctx->object,
+                                           positions,
+                                           std::nullopt,
+                                           matrices,
                                            amd->deformflag,
-                                           nullptr,
                                            amd->defgrp_name,
-                                           em);
+                                           *BKE_editmesh_bmesh_get(mesh));
 }
 
 static void deform_matrices(ModifierData *md,
                             const ModifierEvalContext *ctx,
                             Mesh *mesh,
-                            blender::MutableSpan<blender::float3> positions,
-                            blender::MutableSpan<blender::float3x3> matrices)
+                            MutableSpan<float3> positions,
+                            MutableSpan<float3x3> matrices)
 {
-  ArmatureModifierData *amd = (ArmatureModifierData *)md;
-  BKE_armature_deform_coords_with_mesh(amd->object,
-                                       ctx->object,
-                                       reinterpret_cast<float(*)[3]>(positions.data()),
-                                       reinterpret_cast<float(*)[3][3]>(matrices.data()),
-                                       positions.size(),
+  ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
+  BKE_armature_deform_coords_with_mesh(*amd->object,
+                                       *ctx->object,
+                                       positions,
+                                       std::nullopt,
+                                       matrices,
                                        amd->deformflag,
-                                       nullptr,
                                        amd->defgrp_name,
                                        mesh);
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
 {
-  uiLayout *col;
-  uiLayout *layout = panel->layout;
+  ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
   PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
 
-  uiLayoutSetPropSep(layout, true);
+  layout.use_property_split_set(true);
 
-  uiItemR(layout, ptr, "object", UI_ITEM_NONE, nullptr, ICON_NONE);
-  modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group", "invert_vertex_group", nullptr);
+  layout.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
 
-  col = uiLayoutColumn(layout, true);
-  uiItemR(col, ptr, "use_deform_preserve_volume", UI_ITEM_NONE, nullptr, ICON_NONE);
-  uiItemR(col, ptr, "use_multi_modifier", UI_ITEM_NONE, nullptr, ICON_NONE);
+  ui::Layout *col = &layout.column(true);
+  col->prop(ptr, "use_deform_preserve_volume", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col->prop(ptr, "use_multi_modifier", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  col = uiLayoutColumnWithHeading(layout, true, IFACE_("Bind To"));
-  uiItemR(col, ptr, "use_vertex_groups", UI_ITEM_NONE, IFACE_("Vertex Groups"), ICON_NONE);
-  uiItemR(col, ptr, "use_bone_envelopes", UI_ITEM_NONE, IFACE_("Bone Envelopes"), ICON_NONE);
+  col = &layout.column(true, IFACE_("Bind To"));
+  col->prop(ptr, "use_vertex_groups", UI_ITEM_NONE, IFACE_("Vertex Groups"), ICON_NONE);
+  col->prop(ptr, "use_bone_envelopes", UI_ITEM_NONE, IFACE_("Bone Envelopes"), ICON_NONE);
 
-  modifier_panel_end(layout, ptr);
+  modifier_error_message_draw(layout, ptr);
 }
 
 static void panel_register(ARegionType *region_type)
@@ -236,7 +237,7 @@ static void panel_register(ARegionType *region_type)
 
 static void blend_read(BlendDataReader * /*reader*/, ModifierData *md)
 {
-  ArmatureModifierData *amd = (ArmatureModifierData *)md;
+  ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
 
   amd->vert_coords_prev = nullptr;
 }
@@ -275,4 +276,7 @@ ModifierTypeInfo modifierType_Armature = {
     /*blend_write*/ nullptr,
     /*blend_read*/ blend_read,
     /*foreach_cache*/ nullptr,
+    /*foreach_working_space_color*/ nullptr,
 };
+
+}  // namespace blender

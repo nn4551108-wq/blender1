@@ -7,6 +7,11 @@ if(WIN32)
 else()
   set(EPOXY_LIB_TYPE static)
 endif()
+
+set(EPOXY_EXTRA_OPTIONS
+  -Dtests=false
+)
+
 ExternalProject_Add(external_epoxy
   URL file://${PACKAGE_DIR}/${EPOXY_FILE}
   DOWNLOAD_DIR ${DOWNLOAD_DIR}
@@ -20,33 +25,39 @@ ExternalProject_Add(external_epoxy
   CONFIGURE_COMMAND ${CONFIGURE_ENV} &&
     ${MESON} setup
       --prefix ${LIBDIR}/epoxy
-      --default-library ${EPOXY_LIB_TYPE}
       --libdir lib
+      --default-library ${EPOXY_LIB_TYPE}
+      ${MESON_BUILD_TYPE}
+      ${EPOXY_EXTRA_OPTIONS}
       ${BUILD_DIR}/epoxy/src/external_epoxy-build
       ${BUILD_DIR}/epoxy/src/external_epoxy
-      -Dtests=false ${MESON_BUILD_TYPE}
 
   BUILD_COMMAND ninja
   INSTALL_COMMAND ninja install
 )
-
-if(BUILD_MODE STREQUAL Release AND WIN32)
-  ExternalProject_Add_Step(external_epoxy after_install
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-      ${LIBDIR}/epoxy/include
-      ${HARVEST_TARGET}/epoxy/include
-    COMMAND ${CMAKE_COMMAND} -E copy
-      ${LIBDIR}/epoxy/bin/epoxy-0.dll
-      ${HARVEST_TARGET}/epoxy/bin/epoxy-0.dll
-    COMMAND ${CMAKE_COMMAND} -E copy
-      ${LIBDIR}/epoxy/lib/epoxy.lib
-      ${HARVEST_TARGET}/epoxy/lib/epoxy.lib
-    DEPENDEES install
-  )
-endif()
 
 add_dependencies(
   external_epoxy
   # Needed for `MESON`.
   external_python_site_packages
 )
+
+if(WIN32)
+  if(BUILD_MODE STREQUAL Release)
+    ExternalProject_Add_Step(external_epoxy after_install
+      COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${LIBDIR}/epoxy/include
+        ${HARVEST_TARGET}/epoxy/include
+      COMMAND ${CMAKE_COMMAND} -E copy
+        ${LIBDIR}/epoxy/bin/epoxy-0.dll
+        ${HARVEST_TARGET}/epoxy/bin/epoxy-0.dll
+      COMMAND ${CMAKE_COMMAND} -E copy
+        ${LIBDIR}/epoxy/lib/epoxy.lib
+        ${HARVEST_TARGET}/epoxy/lib/epoxy.lib
+      DEPENDEES install
+    )
+  endif()
+else()
+  harvest(external_epoxy epoxy/include epoxy/include "*.h")
+  harvest(external_epoxy epoxy/lib epoxy/lib "*.a")
+endif()

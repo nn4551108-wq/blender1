@@ -88,9 +88,10 @@ class BONE_PT_transform(BoneButtonsPanel, Panel):
                 row.prop(pchan, "rotation_euler", text="Rotation")
                 row.use_property_decorate = False
                 row.prop(pchan, "lock_rotation", text="", emboss=False, icon='DECORATE_UNLOCKED')
+
             row = layout.row(align=True)
             row.prop(pchan, "rotation_mode", text="Mode")
-            row.label(text="", icon='BLANK1')
+            row.menu("ANIM_MT_rotation_mode_convert", text="", icon='DOWNARROW_HLT')
 
             col = layout.column()
             row = col.row(align=True)
@@ -106,6 +107,7 @@ class BONE_PT_transform(BoneButtonsPanel, Panel):
 
             col = layout.column()
             col.prop(bone, "roll")
+            col.prop(bone, "length")
             col.prop(bone, "lock")
 
 
@@ -175,7 +177,7 @@ class BONE_PT_curved(BoneButtonsPanel, Panel):
 
         row = col.row(align=True)
         row.use_property_split = False
-        split = row.split(factor=0.4)
+        split = row.split(factor=row.property_split_factor)
         split.alignment = 'RIGHT'
         split.label(text="Scale")
         split2 = split.split(factor=0.7)
@@ -195,7 +197,7 @@ class BONE_PT_curved(BoneButtonsPanel, Panel):
 
         row = col.row(align=True)
         row.use_property_split = False
-        split = row.split(factor=0.4)
+        split = row.split(factor=row.property_split_factor)
         split.alignment = 'RIGHT'
         split.label(text="Scale")
         split2 = split.split(factor=0.7)
@@ -293,7 +295,7 @@ class BONE_PT_collections(BoneButtonsPanel, Panel):
 
             row.prop(bcoll, "is_solo", text="", icon='SOLO_ON' if bcoll.is_solo else 'SOLO_OFF')
 
-            # Unassignment operator, less safe so with a bit of spacing.
+            # Unassign operator, less safe so with a bit of spacing.
             props = bcoll_row.operator("armature.collection_unassign_named", text="", icon='X')
             props.name = bcoll.name
             props.bone_name = bone.name
@@ -322,13 +324,18 @@ class BONE_PT_display(BoneButtonsPanel, Panel):
         bone = context.bone
 
         col = layout.column()
-        col.prop(bone, "hide", text="Hide", toggle=False)
-
         # Figure out the pose bone.
         ob = context.object
-        if not ob:
+        pose_bone = ob and ob.pose.bones[bone.name]
+        hide_select_sub = col.column()
+        if pose_bone:
+            col.prop(pose_bone, "hide", text="Hide", toggle=False)
+            hide_select_sub.active = not pose_bone.hide
+        hide_select_sub.prop(bone, "hide_select", invert_checkbox=True)
+        col.prop(bone, "display_type", text="Display As")
+
+        if not pose_bone:
             return
-        pose_bone = ob.pose.bones[bone.name]
 
         # Allow the layout to use the space normally occupied by the 'set a key' diamond.
         layout.use_property_decorate = False
@@ -352,6 +359,10 @@ class BONE_PT_display(BoneButtonsPanel, Panel):
 
         col = layout.column()
         col.prop(bone, "hide", text="Hide", toggle=False)
+        hide_select_sub = col.column()
+        hide_select_sub.active = not bone.hide
+        hide_select_sub.prop(bone, "hide_select", invert_checkbox=True)
+        col.prop(bone, "display_type", text="Display As")
         layout.prop(bone.color, "palette", text="Bone Color")
         self.draw_bone_color_ui(layout, bone.color)
 
@@ -359,7 +370,7 @@ class BONE_PT_display(BoneButtonsPanel, Panel):
         if not bone_color.is_custom:
             return
 
-        split = layout.split(factor=0.401)
+        split = layout.split(factor=layout.property_split_factor)
 
         col = split.column()
         row = col.row()
@@ -403,15 +414,22 @@ class BONE_PT_display_custom_shape(BoneButtonsPanel, Panel):
             sub.active = bool(pchan and pchan.custom_shape)
             sub.separator()
 
-            sub.prop(pchan, "custom_shape_scale_xyz", text="Scale")
             sub.prop(pchan, "custom_shape_translation", text="Translation")
             sub.prop(pchan, "custom_shape_rotation_euler", text="Rotation")
+            sub.prop(pchan, "custom_shape_scale_xyz", text="Scale")
 
             sub.prop_search(pchan, "custom_shape_transform", ob.pose, "bones", text="Override Transform")
+            subsub = sub.column()
+            subsub.active = bool(pchan and pchan.custom_shape and pchan.custom_shape_transform)
+            subsub.prop(pchan, "use_transform_at_custom_shape")
+            subsubsub = subsub.column()
+            subsubsub.active = subsub.active and pchan.use_transform_at_custom_shape
+            subsubsub.prop(pchan, "use_transform_around_custom_shape")
             sub.prop(pchan, "use_custom_shape_bone_size")
 
             sub.separator()
             sub.prop(bone, "show_wire", text="Wireframe")
+            sub.prop(pchan, "custom_shape_wire_width")
 
 
 class BONE_PT_inverse_kinematics(BoneButtonsPanel, Panel):
@@ -431,7 +449,7 @@ class BONE_PT_inverse_kinematics(BoneButtonsPanel, Panel):
         bone = context.bone
         pchan = ob.pose.bones[bone.name]
 
-        active = pchan.is_in_ik_chain
+        active = pchan.is_in_ik_chain or ob.pose.use_auto_ik
 
         col = layout.column()
         col.prop(pchan, "ik_stretch", slider=True)
@@ -544,12 +562,6 @@ class BONE_PT_deform(BoneButtonsPanel, Panel):
 
 
 class BONE_PT_custom_props(BoneButtonsPanel, rna_prop_ui.PropertyPanel, Panel):
-    COMPAT_ENGINES = {
-        'BLENDER_RENDER',
-        'BLENDER_EEVEE',
-        'BLENDER_EEVEE_NEXT',
-        'BLENDER_WORKBENCH',
-    }
     _property_type = bpy.types.Bone, bpy.types.EditBone, bpy.types.PoseBone
 
     @classmethod

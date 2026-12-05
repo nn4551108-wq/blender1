@@ -9,50 +9,46 @@
 #pragma once
 
 #include "DNA_ID.h"
+#include "DNA_defs.h"
 #include "DNA_listBase.h"
 #include "DNA_node_tree_interface_types.h"
-#include "DNA_scene_types.h" /* for #ImageFormatData */
-#include "DNA_vec_types.h"   /* for #rctf */
+#include "DNA_scene_types.h"  /* for #ImageFormatData */
+#include "DNA_screen_types.h" /* For #TextboxState. */
+#include "DNA_texture_types.h"
+#include "DNA_vec_types.h" /* for #rctf */
 
-/** Workaround to forward-declare C++ type in C header. */
-#ifdef __cplusplus
-#  include <BLI_vector.hh>
-#  include <string>
+#include "BLI_enum_flags.hh"
+#include "BLI_ustring.hh"
+#include "BLI_vector.hh"
 
 namespace blender {
+
 template<typename T> class Span;
 template<typename T> class MutableSpan;
 class IndexRange;
 class StringRef;
 class StringRefNull;
-}  // namespace blender
-namespace blender::nodes {
+namespace nodes {
 class NodeDeclaration;
 class SocketDeclaration;
-}  // namespace blender::nodes
-namespace blender::bke {
+}  // namespace nodes
+namespace bke {
 class bNodeTreeRuntime;
 class bNodeRuntime;
 class bNodeSocketRuntime;
-struct bNodeTreeInterfaceCache;
-}  // namespace blender::bke
-namespace blender::bke {
+}  // namespace bke
+
+struct bNodeInternalLink;
+namespace bke {
 class bNodeTreeZones;
 class bNodeTreeZone;
-}  // namespace blender::bke
-namespace blender::bke {
+struct bNodeTreeType;
+struct bNodeType;
+struct bNodeSocketType;
+}  // namespace bke
+namespace bke {
 struct RuntimeNodeEnumItems;
-}  // namespace blender::bke
-using bNodeTreeRuntimeHandle = blender::bke::bNodeTreeRuntime;
-using bNodeRuntimeHandle = blender::bke::bNodeRuntime;
-using bNodeSocketRuntimeHandle = blender::bke::bNodeSocketRuntime;
-using RuntimeNodeEnumItemsHandle = blender::bke::RuntimeNodeEnumItems;
-#else
-typedef struct bNodeTreeRuntimeHandle bNodeTreeRuntimeHandle;
-typedef struct bNodeRuntimeHandle bNodeRuntimeHandle;
-typedef struct bNodeSocketRuntimeHandle bNodeSocketRuntimeHandle;
-typedef struct RuntimeNodeEnumItemsHandle RuntimeNodeEnumItemsHandle;
-#endif
+}  // namespace bke
 
 struct AnimData;
 struct Collection;
@@ -60,47 +56,24 @@ struct GeometryNodeAssetTraits;
 struct ID;
 struct Image;
 struct ImBuf;
-struct ListBase;
 struct Material;
 struct PreviewImage;
 struct Tex;
 struct bGPdata;
-struct bNodeInstanceHash;
 struct bNodeLink;
-struct bNodePreview;
-struct bNodeType;
 struct bNode;
 struct NodeEnumDefinition;
 
 #define NODE_MAXSTR 64
 
-typedef struct bNodeStack {
-  float vec[4];
-  float min, max;
-  void *data;
-  /** When input has link, tagged before executing. */
-  short hasinput;
-  /** When output is linked, tagged before executing. */
-  short hasoutput;
-  /** Type of data pointer. */
-  short datatype;
-  /** Type of socket stack comes from, to remap linking different sockets. */
-  short sockettype;
-  /** Data is a copy of external data (no freeing). */
-  short is_copy;
-  /** Data is used by external nodes (no freeing). */
-  short external;
-  char _pad[4];
-} bNodeStack;
-
 /** #bNodeStack.datatype (shade-tree only). */
-enum {
+enum eNodeStack_Datatype : short {
   NS_OSA_VECTORS = 1,
   NS_OSA_VALUES = 2,
 };
 
 /* node socket/node socket type -b conversion rules */
-enum {
+enum eNodeSocket_ConversionRule : short {
   NS_CR_CENTER = 0,
   NS_CR_NONE = 1,
   NS_CR_FIT_WIDTH = 2,
@@ -109,140 +82,8 @@ enum {
   NS_CR_STRETCH = 5,
 };
 
-typedef struct bNodeSocket {
-  struct bNodeSocket *next, *prev;
-
-  /** User-defined properties. */
-  IDProperty *prop;
-
-  /** Unique identifier for mapping. */
-  char identifier[64];
-
-  /** MAX_NAME. */
-  char name[64];
-
-  /** Only used for the Image and OutputFile nodes, should be removed at some point. */
-  void *storage;
-
-  /**
-   * The socket's data type. #eNodeSocketDatatype.
-   */
-  short type;
-  /** #eNodeSocketFlag */
-  short flag;
-  /**
-   * Maximum number of links that can connect to the socket. Read via #nodeSocketLinkLimit, because
-   * the limit might be defined on the socket type, in which case this value does not have any
-   * effect. It is necessary to store this in the socket because it is exposed as an RNA property
-   * for custom nodes.
-   */
-  short limit;
-  /** Input/output type. */
-  short in_out;
-  /** Runtime type information. */
-  struct bNodeSocketType *typeinfo;
-  /** Runtime type identifier. */
-  char idname[64];
-
-  /** Default input value used for unlinked sockets. */
-  void *default_value;
-
-  /** Local stack index for "node_exec". */
-  short stack_index;
-  char display_shape;
-
-  /* #AttrDomain used when the geometry nodes modifier creates an attribute for a group
-   * output. */
-  char attribute_domain;
-
-  char _pad[4];
-
-  /** Custom dynamic defined label, MAX_NAME. */
-  char label[64];
-  char short_label[64];
-  char description[64];
-
-  /**
-   * The default attribute name to use for geometry nodes modifier output attribute sockets.
-   * \note Storing this pointer in every single socket exposes the bad design of using sockets
-   * to describe group inputs and outputs. In the future, it should be stored in socket
-   * declarations.
-   */
-  char *default_attribute_name;
-
-  /* internal data to retrieve relations and groups
-   * DEPRECATED, now uses the generic identifier string instead
-   */
-  /** Group socket identifiers, to find matching pairs after reading files. */
-  int own_index DNA_DEPRECATED;
-  /* XXX deprecated, only used for restoring old group node links */
-  int to_index DNA_DEPRECATED;
-
-  /** A link pointer, set in #BKE_ntree_update_main. */
-  struct bNodeLink *link;
-
-  /* XXX deprecated, socket input values are stored in default_value now.
-   * kept for forward compatibility */
-  /** Custom data for inputs, only UI writes in this. */
-  bNodeStack ns DNA_DEPRECATED;
-
-  bNodeSocketRuntimeHandle *runtime;
-
-#ifdef __cplusplus
-  bool is_hidden() const;
-  bool is_available() const;
-  bool is_panel_collapsed() const;
-  bool is_visible() const;
-  bool is_multi_input() const;
-  bool is_input() const;
-  bool is_output() const;
-
-  /** Utility to access the value of the socket. */
-  template<typename T> T *default_value_typed();
-  template<typename T> const T *default_value_typed() const;
-
-  /* The following methods are only available when #bNodeTree.ensure_topology_cache has been
-   * called. */
-
-  /** Zero based index for every input and output socket. */
-  int index() const;
-  /** Socket index in the entire node tree. Inputs and outputs share the same index space. */
-  int index_in_tree() const;
-  /** Socket index in the entire node tree. All inputs share the same index space. */
-  int index_in_all_inputs() const;
-  /** Socket index in the entire node tree. All outputs share the same index space. */
-  int index_in_all_outputs() const;
-  /** Node this socket belongs to. */
-  bNode &owner_node();
-  const bNode &owner_node() const;
-  /** Node tree this socket belongs to. */
-  const bNodeTree &owner_tree() const;
-
-  /** Links which are incident to this socket. */
-  blender::Span<bNodeLink *> directly_linked_links();
-  blender::Span<const bNodeLink *> directly_linked_links() const;
-  /** Sockets which are connected to this socket with a link. */
-  blender::Span<bNodeSocket *> directly_linked_sockets();
-  blender::Span<const bNodeSocket *> directly_linked_sockets() const;
-  bool is_directly_linked() const;
-  /**
-   * Sockets which are connected to this socket when reroutes and muted nodes are taken into
-   * account.
-   */
-  blender::Span<const bNodeSocket *> logically_linked_sockets() const;
-  bool is_logically_linked() const;
-
-  /**
-   * For output sockets, this is the corresponding input socket the value of which should be
-   * forwarded when the node is muted.
-   */
-  const bNodeSocket *internal_link_input() const;
-
-#endif
-} bNodeSocket;
-
 /** #bNodeSocket.type & #bNodeSocketType.type */
-typedef enum eNodeSocketDatatype {
+enum eNodeSocketDatatype : short {
   SOCK_CUSTOM = -1, /* socket has no integer type */
   SOCK_FLOAT = 0,
   SOCK_VECTOR = 1,
@@ -260,35 +101,48 @@ typedef enum eNodeSocketDatatype {
   SOCK_ROTATION = 14,
   SOCK_MENU = 15,
   SOCK_MATRIX = 16,
-} eNodeSocketDatatype;
+  SOCK_BUNDLE = 17,
+  SOCK_CLOSURE = 18,
+  SOCK_FONT = 19,
+  SOCK_SCENE = 20,
+  /** Has _ID suffix to avoid using it instead of SOCK_STRING accidentally. */
+  SOCK_TEXT_ID = 21,
+  SOCK_MASK = 22,
+  SOCK_SOUND = 23,
+  SOCK_INT_VECTOR = 24,
+  SOCK_DYNAMIC = 25,
+};
 
 /** Socket shape. */
-typedef enum eNodeSocketDisplayShape {
+enum eNodeSocketDisplayShape : char {
   SOCK_DISPLAY_SHAPE_CIRCLE = 0,
   SOCK_DISPLAY_SHAPE_SQUARE = 1,
   SOCK_DISPLAY_SHAPE_DIAMOND = 2,
   SOCK_DISPLAY_SHAPE_CIRCLE_DOT = 3,
   SOCK_DISPLAY_SHAPE_SQUARE_DOT = 4,
   SOCK_DISPLAY_SHAPE_DIAMOND_DOT = 5,
-} eNodeSocketDisplayShape;
+  SOCK_DISPLAY_SHAPE_LINE = 6,
+  SOCK_DISPLAY_SHAPE_VOLUME_GRID = 7,
+  SOCK_DISPLAY_SHAPE_LIST = 8,
+};
 
 /** Socket side (input/output). */
-typedef enum eNodeSocketInOut {
+enum eNodeSocketInOut : short {
   SOCK_IN = 1 << 0,
   SOCK_OUT = 1 << 1,
-} eNodeSocketInOut;
-ENUM_OPERATORS(eNodeSocketInOut, SOCK_OUT);
+};
+ENUM_OPERATORS(eNodeSocketInOut);
 
 /** #bNodeSocket.flag, first bit is selection. */
-typedef enum eNodeSocketFlag {
+enum eNodeSocketFlag : short {
+  SOCK_SELECT = (1 << 0),
   /** Hidden is user defined, to hide unused sockets. */
   SOCK_HIDDEN = (1 << 1),
   /** For quick check if socket is linked. */
   SOCK_IS_LINKED = (1 << 2),
   /** Unavailable is for dynamic sockets. */
   SOCK_UNAVAIL = (1 << 3),
-  // /** DEPRECATED  dynamic socket (can be modified by user) */
-  // SOCK_DYNAMIC = (1 << 4),
+  SOCK_GIZMO_PIN = (1 << 4),
   // /** DEPRECATED  group socket should not be exposed */
   // SOCK_INTERNAL = (1 << 5),
   /** Socket collapsed in UI. */
@@ -297,188 +151,61 @@ typedef enum eNodeSocketFlag {
   SOCK_HIDE_VALUE = (1 << 7),
   /** Socket hidden automatically, to distinguish from manually hidden. */
   SOCK_AUTO_HIDDEN__DEPRECATED = (1 << 8),
-  SOCK_NO_INTERNAL_LINK = (1 << 9),
-  /** Draw socket in a more compact form. */
-  SOCK_COMPACT = (1 << 10),
+  /** Not used anymore but may still be set in files. */
+  SOCK_NO_INTERNAL_LINK_LEGACY = (1 << 9),
+  /** Not used anymore but may still be set in files. */
+  SOCK_COMPACT_LEGACY = (1 << 10),
   /** Make the input socket accept multiple incoming links in the UI. */
   SOCK_MULTI_INPUT = (1 << 11),
-  /**
-   * Don't show the socket's label in the interface, for situations where the
-   * type is obvious and the name takes up too much space.
-   */
-  SOCK_HIDE_LABEL = (1 << 12),
+  /** Not used anymore but may still be set in files. */
+  SOCK_HIDE_LABEL_LEGACY = (1 << 12),
   /**
    * Only used for geometry nodes. Don't show the socket value in the modifier interface.
    */
   SOCK_HIDE_IN_MODIFIER = (1 << 13),
   /** The panel containing the socket is collapsed. */
   SOCK_PANEL_COLLAPSED = (1 << 14),
-} eNodeSocketFlag;
+};
+ENUM_OPERATORS(eNodeSocketFlag)
 
-typedef enum eNodePanelFlag {
+enum eNodePanelFlag : char {
   /* Panel is collapsed (user setting). */
   NODE_PANEL_COLLAPSED = (1 << 0),
   /* The parent panel is collapsed. */
   NODE_PANEL_PARENT_COLLAPSED = (1 << 1),
   /* The panel has visible content. */
   NODE_PANEL_CONTENT_VISIBLE = (1 << 2),
-} eNodePanelFlag;
+};
+ENUM_OPERATORS(eNodePanelFlag)
 
-typedef struct bNodePanelState {
-  /* Unique identifier for validating state against panels in node declaration. */
-  int identifier;
-  /* eNodePanelFlag */
-  char flag;
-  char _pad[3];
+enum eViewerNodeShortcut {
+  NODE_VIEWER_SHORTCUT_NONE = 0,
+  /* Users can set custom keys to shortcuts,
+   * but shortcuts should always be referred to as enums. */
+  NODE_VIEWER_SHORTCUT_SLOT_1 = 1,
+  NODE_VIEWER_SHORTCUT_SLOT_2 = 2,
+  NODE_VIEWER_SHORTCUT_SLOT_3 = 3,
+  NODE_VIEWER_SHORTCUT_SLOT_4 = 4,
+  NODE_VIEWER_SHORTCUT_SLOT_5 = 5,
+  NODE_VIEWER_SHORTCUT_SLOT_6 = 6,
+  NODE_VIEWER_SHORTCUT_SLOT_7 = 7,
+  NODE_VIEWER_SHORTCUT_SLOT_8 = 8,
+  NODE_VIEWER_SHORTCUT_SLOT_9 = 9
+};
 
-#ifdef __cplusplus
-  bool is_collapsed() const;
-  bool is_parent_collapsed() const;
-  bool has_visible_content() const;
-#endif
-} bNodePanelState;
-
-typedef struct bNode {
-  struct bNode *next, *prev;
-
-  /* Input and output #bNodeSocket. */
-  ListBase inputs, outputs;
-
-  /** The node's name for unique identification and string lookup. MAX_NAME. */
-  char name[64];
-
-  /**
-   * A value that uniquely identifies a node in a node tree even when the name changes.
-   * This also allows referencing nodes more efficiently than with strings.
-   *
-   * Must be set whenever a node is added to a tree, besides a simple tree copy.
-   * Must always be positive.
-   */
-  int32_t identifier;
-
-  int flag;
-
-  /**
-   * String identifier of the type like "FunctionNodeCompare". Stored in files to allow retrieving
-   * the node type for node types including custom nodes defined in Python by addons.
-   */
-  char idname[64];
-
-  /** Type information retrieved from the #idname. TODO: Move to runtime data. */
-  struct bNodeType *typeinfo;
-
-  /**
-   * Integer type used for builtin nodes, allowing cheaper lookup and changing ID names with
-   * versioning code. Avoid using directly if possible, since may not match runtime node type if it
-   * wasn't found.
-   */
-  int16_t type;
-
-  /**
-   * Depth of the node in the node editor, used to keep recently selected nodes at the front, and
-   * to order frame nodes properly.
-   */
-  int16_t ui_order;
-
-  /** Used for some builtin nodes that store properties but don't have a storage struct. */
-  int16_t custom1, custom2;
-  float custom3, custom4;
-
-  /**
-   * Optional link to libdata.
-   *
-   * \see #bNodeType::initfunc & #bNodeType::freefunc for details on ID user-count.
-   */
-  struct ID *id;
-
-  /** Custom data struct for node properties for storage in files. */
-  void *storage;
-
-  /**
-   * Custom properties often defined by addons to store arbitrary data on nodes. A non-builtin
-   * equivalent to #storage.
-   */
-  IDProperty *prop;
-
-  /** Parent node (for frame nodes). */
-  struct bNode *parent;
-
-  /** Root location in the node canvas (in parent space). */
-  float locx, locy;
-  /**
-   * Custom width and height controlled by users. Height is calculate automatically for most
-   * nodes.
-   */
-  float width, height;
-  /** Additional offset from loc. TODO: Redundant with #locx and #locy, remove/deprecate. */
-  float offsetx, offsety;
-
-  /** Custom user-defined label, MAX_NAME. */
-  char label[64];
-
-  /** Custom user-defined color. */
-  float color[3];
-
-  /** Panel states for this node instance. */
-  int num_panel_states;
-  bNodePanelState *panel_states_array;
-
-  bNodeRuntimeHandle *runtime;
-
-#ifdef __cplusplus
-  /** The index in the owner node tree. */
-  int index() const;
-  blender::StringRefNull label_or_name() const;
-  bool is_muted() const;
-  bool is_reroute() const;
-  bool is_frame() const;
-  bool is_group() const;
-  bool is_group_input() const;
-  bool is_group_output() const;
-  const blender::nodes::NodeDeclaration *declaration() const;
-  /** A span containing all internal links when the node is muted. */
-  blender::Span<bNodeLink> internal_links() const;
-
-  /* True if the socket is visible and has a valid location. The icon may not be visible. */
-  bool is_socket_drawn(const bNodeSocket &socket) const;
-  /* True if the socket is drawn and the icon is visible. */
-  bool is_socket_icon_drawn(const bNodeSocket &socket) const;
-
-  /* The following methods are only available when #bNodeTree.ensure_topology_cache has been
-   * called. */
-
-  /** A span containing all input sockets of the node (including unavailable sockets). */
-  blender::Span<bNodeSocket *> input_sockets();
-  blender::Span<const bNodeSocket *> input_sockets() const;
-  /** A span containing all output sockets of the node (including unavailable sockets). */
-  blender::Span<bNodeSocket *> output_sockets();
-  blender::Span<const bNodeSocket *> output_sockets() const;
-  /** Utility to get an input socket by its index. */
-  bNodeSocket &input_socket(int index);
-  const bNodeSocket &input_socket(int index) const;
-  /** Utility to get an output socket by its index. */
-  bNodeSocket &output_socket(int index);
-  const bNodeSocket &output_socket(int index) const;
-  /** Lookup socket of this node by its identifier. */
-  const bNodeSocket &input_by_identifier(blender::StringRef identifier) const;
-  const bNodeSocket &output_by_identifier(blender::StringRef identifier) const;
-  bNodeSocket &input_by_identifier(blender::StringRef identifier);
-  bNodeSocket &output_by_identifier(blender::StringRef identifier);
-  /** If node is frame, will return all children nodes. */
-  blender::Span<bNode *> direct_children_in_frame() const;
-  blender::Span<bNodePanelState> panel_states() const;
-  blender::MutableSpan<bNodePanelState> panel_states();
-  /** Node tree this node belongs to. */
-  const bNodeTree &owner_tree() const;
-#endif
-} bNode;
+enum NodeWarningPropagation : int8_t {
+  NODE_WARNING_PROPAGATION_ALL = 0,
+  NODE_WARNING_PROPAGATION_NONE = 1,
+  NODE_WARNING_PROPAGATION_ONLY_ERRORS = 2,
+  NODE_WARNING_PROPAGATION_ONLY_ERRORS_AND_WARNINGS = 3,
+};
 
 /** #bNode::flag */
-enum {
+enum eNode_Flag : int {
   NODE_SELECT = 1 << 0,
   NODE_OPTIONS = 1 << 1,
   NODE_PREVIEW = 1 << 2,
-  NODE_HIDDEN = 1 << 3,
+  NODE_COLLAPSED = 1 << 3,
   NODE_ACTIVE = 1 << 4,
   // NODE_ACTIVE_ID = 1 << 5, /* Deprecated. */
   /** Used to indicate which group output node is used and which viewer node is active. */
@@ -489,8 +216,7 @@ enum {
   NODE_MUTED = 1 << 9,
   // NODE_CUSTOM_NAME = 1 << 10, /* Deprecated, dirty. */
   // NODE_CONST_OUTPUT = 1 << 11, /* Deprecated, dirty. */
-  /** Node is always behind others. */
-  NODE_BACKGROUND = 1 << 12,
+  // NODE_BACKGROUND = 1 << 12, /* Deprecated, dirty. */
   /** Automatic flag for nodes included in transforms */
   // NODE_TRANSFORM = 1 << 13, /* Deprecated, dirty. */
 
@@ -511,100 +237,24 @@ enum {
    * until the node type is registered.
    */
   NODE_INIT = 1 << 16,
-  /**
-   * Do recalculation of output, used to skip recalculation of unwanted
-   * composite out nodes when editing tree
-   */
-  NODE_DO_OUTPUT_RECALC = 1 << 17,
   /** A preview for the data in this node can be displayed in the spreadsheet editor. */
   // NODE_ACTIVE_PREVIEW = 1 << 18, /* deprecated */
   /** Active node that is used to paint on. */
   NODE_ACTIVE_PAINT_CANVAS = 1 << 19,
 };
+ENUM_OPERATORS(eNode_Flag)
 
 /** bNode::update */
-enum {
+enum eNode_Update : short {
   /** Associated id data block has changed. */
   NODE_UPDATE_ID = 1,
-  /** Node update triggered from update operator */
-  NODE_UPDATE_OPERATOR = 2,
 };
 
-/**
- * Unique hash key for identifying node instances
- * Defined as a struct because DNA does not support other typedefs.
- */
-typedef struct bNodeInstanceKey {
-  unsigned int value;
-
-#ifdef __cplusplus
-  inline bool operator==(const bNodeInstanceKey &other) const
-  {
-    return value == other.value;
-  }
-  inline bool operator!=(const bNodeInstanceKey &other) const
-  {
-    return !(*this == other);
-  }
-
-  inline uint64_t hash() const
-  {
-    return value;
-  }
-#endif
-} bNodeInstanceKey;
-
-/**
- * Base struct for entries in node instance hash.
- *
- * \warning pointers are cast to this struct internally,
- * it must be first member in hash entry structs!
- */
-#
-#
-typedef struct bNodeInstanceHashEntry {
-  bNodeInstanceKey key;
-
-  /** Tags for cleaning the cache. */
-  short tag;
-} bNodeInstanceHashEntry;
-
-#
-#
-typedef struct bNodePreview {
-  /** Must be first. */
-  bNodeInstanceHashEntry hash_entry;
-
-  struct ImBuf *ibuf;
-} bNodePreview;
-
-typedef struct bNodeLink {
-  struct bNodeLink *next, *prev;
-
-  bNode *fromnode, *tonode;
-  bNodeSocket *fromsock, *tosock;
-
-  int flag;
-  /**
-   * Determines the order in which links are connected to a multi-input socket.
-   * For historical reasons, larger ids come before lower ids.
-   * Usually, this should not be accessed directly. One can instead use e.g.
-   * `socket.directly_linked_links()` to get the links in the correct order.
-   */
-  int multi_input_sort_id;
-
-#ifdef __cplusplus
-  bool is_muted() const;
-  bool is_available() const;
-  /** Both linked sockets are available and the link is not muted. */
-  bool is_used() const;
-#endif
-
-} bNodeLink;
-
 /** #bNodeLink::flag */
-enum {
-  NODE_LINKFLAG_HILITE = 1 << 0, /** Link has been successfully validated. */
+enum eNodeLink_Flag : int {
+  /** Node should be inserted on this link on drop. */
+  NODE_LINK_INSERT_TARGET = 1 << 0,
+  /** Link has been successfully validated. */
   NODE_LINK_VALID = 1 << 1,
   /** Free test flag, undefined. */
   NODE_LINK_TEST = 1 << 2,
@@ -612,211 +262,16 @@ enum {
   NODE_LINK_TEMP_HIGHLIGHT = 1 << 3,
   /** Link is muted. */
   NODE_LINK_MUTED = 1 << 4,
+  /**
+   * The dragged node would be inserted here, but this link is ignored because it's not compatible
+   * with the node.
+   */
+  NODE_LINK_INSERT_TARGET_INVALID = 1 << 5,
 };
-
-/** #bNodeTree::edit_quality & #bNodeTree::render_quality */
-enum {
-  NTREE_QUALITY_HIGH = 0,
-  NTREE_QUALITY_MEDIUM = 1,
-  NTREE_QUALITY_LOW = 2,
-};
-
-typedef struct bNestedNodePath {
-  /** ID of the node that is or contains the nested node. */
-  int32_t node_id;
-  /** Unused if the node is the final nested node, otherwise an id inside of the (group) node. */
-  int32_t id_in_node;
-
-#ifdef __cplusplus
-  uint64_t hash() const;
-  friend bool operator==(const bNestedNodePath &a, const bNestedNodePath &b);
-#endif
-} bNestedNodePath;
-
-typedef struct bNestedNodeRef {
-  /** Identifies a potentially nested node. This ID remains stable even if the node is moved into
-   * and out of node groups. */
-  int32_t id;
-  char _pad[4];
-  /** Where to find the nested node in the current node tree. */
-  bNestedNodePath path;
-} bNestedNodeRef;
-
-/**
- * The basis for a Node tree, all links and nodes reside internal here.
- *
- * Only re-usable node trees are in the library though,
- * materials and textures allocate their own tree struct.
- */
-typedef struct bNodeTree {
-  ID id;
-  /** Animation data (must be immediately after id for utilities to use it). */
-  struct AnimData *adt;
-
-  /** The ID owning this node tree, in case it is an embedded one. */
-  ID *owner_id;
-
-  /** Runtime type information. */
-  struct bNodeTreeType *typeinfo;
-  /** Runtime type identifier. */
-  char idname[64];
-
-  /** Grease pencil data. */
-  struct bGPdata *gpd;
-  /** Node tree stores its own offset for consistent editor view. */
-  float view_center[2];
-
-  ListBase nodes, links;
-
-  int type;
-
-  /**
-   * Sockets in groups have unique identifiers, adding new sockets always
-   * will increase this counter.
-   */
-  int cur_index;
-  int flag;
-
-  /** Quality setting when editing. */
-  short edit_quality;
-  /** Quality setting when rendering. */
-  short render_quality;
-  /** Execution mode to use for compositor engine. */
-  int execution_mode;
-  /** Execution mode to use for compositor engine. */
-  int precision;
-
-  rctf viewer_border;
-
-  /**
-   * Lists of #bNodeSocket to hold default values and own_index.
-   * Warning! Don't make links to these sockets, input/output nodes are used for that.
-   * These sockets are used only for generating external interfaces.
-   */
-  ListBase inputs_legacy DNA_DEPRECATED, outputs_legacy DNA_DEPRECATED;
-
-  bNodeTreeInterface tree_interface;
-
-  /**
-   * Node preview hash table.
-   * Only available in base node trees (e.g. scene->node_tree).
-   */
-  struct bNodeInstanceHash *previews;
-  /**
-   * Defines the node tree instance to use for the "active" context,
-   * in case multiple different editors are used and make context ambiguous.
-   */
-  bNodeInstanceKey active_viewer_key;
-
-  /**
-   * Used to maintain stable IDs for a subset of nested nodes. For example, every simulation zone
-   * that is in the node tree has a unique entry here.
-   */
-  int nested_node_refs_num;
-  bNestedNodeRef *nested_node_refs;
-
-  struct GeometryNodeAssetTraits *geometry_node_asset_traits;
-
-  /** Image representing what the node group does. */
-  struct PreviewImage *preview;
-
-  bNodeTreeRuntimeHandle *runtime;
-
-#ifdef __cplusplus
-
-  /** A span containing all nodes in the node tree. */
-  blender::Span<bNode *> all_nodes();
-  blender::Span<const bNode *> all_nodes() const;
-
-  /** Retrieve a node based on its persistent integer identifier. */
-  struct bNode *node_by_id(int32_t identifier);
-  const struct bNode *node_by_id(int32_t identifier) const;
-
-  blender::MutableSpan<bNestedNodeRef> nested_node_refs_span();
-  blender::Span<bNestedNodeRef> nested_node_refs_span() const;
-
-  const bNestedNodeRef *find_nested_node_ref(int32_t nested_node_id) const;
-  /** Conversions between node id paths and their corresponding nested node ref. */
-  const bNestedNodeRef *nested_node_ref_from_node_id_path(blender::Span<int> node_ids) const;
-  [[nodiscard]] bool node_id_path_from_nested_node_ref(const int32_t nested_node_id,
-                                                       blender::Vector<int32_t> &r_node_ids) const;
-  const bNode *find_nested_node(int32_t nested_node_id, const bNodeTree **r_tree = nullptr) const;
-
-  /**
-   * Update a run-time cache for the node tree based on its current state. This makes many methods
-   * available which allow efficient lookup for topology information (like neighboring sockets).
-   */
-  void ensure_topology_cache() const;
-
-  /* The following methods are only available when #bNodeTree.ensure_topology_cache has been
-   * called. */
-
-  /** A span containing all group nodes in the node tree. */
-  blender::Span<bNode *> group_nodes();
-  blender::Span<const bNode *> group_nodes() const;
-  /** A span containing all input sockets in the node tree. */
-  blender::Span<bNodeSocket *> all_input_sockets();
-  blender::Span<const bNodeSocket *> all_input_sockets() const;
-  /** A span containing all output sockets in the node tree. */
-  blender::Span<bNodeSocket *> all_output_sockets();
-  blender::Span<const bNodeSocket *> all_output_sockets() const;
-  /** A span containing all sockets in the node tree. */
-  blender::Span<bNodeSocket *> all_sockets();
-  blender::Span<const bNodeSocket *> all_sockets() const;
-  /** Efficient lookup of all nodes with a specific type. */
-  blender::Span<bNode *> nodes_by_type(blender::StringRefNull type_idname);
-  blender::Span<const bNode *> nodes_by_type(blender::StringRefNull type_idname) const;
-  /** Frame nodes without any parents. */
-  blender::Span<bNode *> root_frames() const;
-  /** A span containing all links in the node tree. */
-  blender::Span<bNodeLink *> all_links();
-  blender::Span<const bNodeLink *> all_links() const;
-  /**
-   * Cached toposort of all nodes. If there are cycles, the returned array is not actually a
-   * toposort. However, if a connected component does not contain a cycle, this component is sorted
-   * correctly. Use #has_available_link_cycle to check for cycles.
-   */
-  blender::Span<bNode *> toposort_left_to_right();
-  blender::Span<const bNode *> toposort_left_to_right() const;
-  blender::Span<bNode *> toposort_right_to_left();
-  blender::Span<const bNode *> toposort_right_to_left() const;
-  /** True when there are any cycles in the node tree. */
-  bool has_available_link_cycle() const;
-  /**
-   * True when there are nodes or sockets in the node tree that don't use a known type. This can
-   * happen when nodes don't exist in the current Blender version that existed in the version where
-   * this node tree was saved.
-   */
-  bool has_undefined_nodes_or_sockets() const;
-  /** Get the active group output node. */
-  bNode *group_output_node();
-  const bNode *group_output_node() const;
-  /** Get all input nodes of the node group. */
-  blender::Span<bNode *> group_input_nodes();
-  blender::Span<const bNode *> group_input_nodes() const;
-
-  /** Zones in the node tree. Currently there are only simulation zones in geometry nodes. */
-  const blender::bke::bNodeTreeZones *zones() const;
-
-  /**
-   * Update a run-time cache for the node tree interface based on its current state.
-   * This should be done before accessing interface item spans below.
-   */
-  void ensure_interface_cache() const;
-
-  /* Cached interface item lists. */
-  blender::Span<bNodeTreeInterfaceSocket *> interface_inputs();
-  blender::Span<const bNodeTreeInterfaceSocket *> interface_inputs() const;
-  blender::Span<bNodeTreeInterfaceSocket *> interface_outputs();
-  blender::Span<const bNodeTreeInterfaceSocket *> interface_outputs() const;
-  blender::Span<bNodeTreeInterfaceItem *> interface_items();
-  blender::Span<const bNodeTreeInterfaceItem *> interface_items() const;
-#endif
-} bNodeTree;
+ENUM_OPERATORS(eNodeLink_Flag)
 
 /** #NodeTree.type, index */
-
-enum {
+enum eNodeTree_Type : int {
   /** Represents #NodeTreeTypeUndefined type. */
   NTREE_UNDEFINED = -2,
   /** For dynamically registered custom types. */
@@ -828,155 +283,81 @@ enum {
 };
 
 /** #NodeTree.flag */
-enum {
+enum eNodeTree_Flag : int {
   /** For animation editors. */
   NTREE_DS_EXPAND = 1 << 0,
   /** Two pass. */
-  NTREE_TWO_PASS = 1 << 2,
+  NTREE_UNUSED_2 = 1 << 2, /* cleared */
   /** Use a border for viewer nodes. */
   NTREE_VIEWER_BORDER = 1 << 4,
   /**
    * Tree is localized copy, free when deleting node groups.
-   * NOTE: DEPRECATED, use (id->tag & LIB_TAG_LOCALIZED) instead.
+   * NOTE: DEPRECATED, use (id->tag & ID_TAG_LOCALIZED) instead.
    */
   // NTREE_IS_LOCALIZED = 1 << 5,
+  /**
+   * Internal tree for building gpu shaders. This enables context-dependent node declarations for
+   * adding "Weight" input sockets.
+   */
+  NTREE_IS_GPU_SHADER_INTERNAL = 1 << 6,
 };
+ENUM_OPERATORS(eNodeTree_Flag)
 
-/* tree->execution_mode */
-typedef enum eNodeTreeExecutionMode {
-  NTREE_EXECUTION_MODE_CPU = 0,
-  NTREE_EXECUTION_MODE_GPU = 2,
-} eNodeTreeExecutionMode;
-
-/* tree->precision */
-typedef enum eNodeTreePrecision {
-  NODE_TREE_COMPOSITOR_PRECISION_AUTO = 0,
-  NODE_TREE_COMPOSITOR_PRECISION_FULL = 1,
-} eNodeTreePrecision;
-
-typedef enum eNodeTreeRuntimeFlag {
+enum eNodeTreeRuntimeFlag : int {
   /** There is a node that references an image with animation. */
   NTREE_RUNTIME_FLAG_HAS_IMAGE_ANIMATION = 1 << 0,
   /** There is a material output node in the group. */
   NTREE_RUNTIME_FLAG_HAS_MATERIAL_OUTPUT = 1 << 1,
   /** There is a simulation zone in the group. */
   NTREE_RUNTIME_FLAG_HAS_SIMULATION_ZONE = 1 << 2,
-} eNodeTreeRuntimeFlag;
+};
+ENUM_OPERATORS(eNodeTreeRuntimeFlag)
 
-/* socket value structs for input buttons
- * DEPRECATED now using ID properties
- */
-
-typedef struct bNodeSocketValueInt {
-  /** RNA subtype. */
-  int subtype;
-  int value;
-  int min, max;
-} bNodeSocketValueInt;
-
-typedef struct bNodeSocketValueFloat {
-  /** RNA subtype. */
-  int subtype;
-  float value;
-  float min, max;
-} bNodeSocketValueFloat;
-
-typedef struct bNodeSocketValueBoolean {
-  char value;
-} bNodeSocketValueBoolean;
-
-typedef struct bNodeSocketValueVector {
-  /** RNA subtype. */
-  int subtype;
-  float value[3];
-  float min, max;
-} bNodeSocketValueVector;
-
-typedef struct bNodeSocketValueRotation {
-  float value_euler[3];
-} bNodeSocketValueRotation;
-
-typedef struct bNodeSocketValueRGBA {
-  float value[4];
-} bNodeSocketValueRGBA;
-
-typedef struct bNodeSocketValueString {
-  int subtype;
-  char _pad[4];
-  /** 1024 = FILEMAX. */
-  char value[1024];
-} bNodeSocketValueString;
-
-typedef struct bNodeSocketValueObject {
-  struct Object *value;
-} bNodeSocketValueObject;
-
-typedef struct bNodeSocketValueImage {
-  struct Image *value;
-} bNodeSocketValueImage;
-
-typedef struct bNodeSocketValueCollection {
-  struct Collection *value;
-} bNodeSocketValueCollection;
-
-typedef struct bNodeSocketValueTexture {
-  struct Tex *value;
-} bNodeSocketValueTexture;
-
-typedef struct bNodeSocketValueMaterial {
-  struct Material *value;
-} bNodeSocketValueMaterial;
-
-typedef struct bNodeSocketValueMenu {
-  /* Default input enum identifier. */
-  int value;
-  /* #NodeSocketValueMenuRuntimeFlag */
-  int runtime_flag;
-  /* Immutable runtime enum definition. */
-  const RuntimeNodeEnumItemsHandle *enum_items;
-
-#ifdef __cplusplus
-  bool has_conflict() const;
-#endif
-} bNodeSocketValueMenu;
-
-typedef struct GeometryNodeAssetTraits {
-  int flag;
-} GeometryNodeAssetTraits;
-
-typedef enum GeometryNodeAssetTraitFlag {
+enum GeometryNodeAssetTraitFlag {
   GEO_NODE_ASSET_TOOL = (1 << 0),
   GEO_NODE_ASSET_EDIT = (1 << 1),
   GEO_NODE_ASSET_SCULPT = (1 << 2),
   GEO_NODE_ASSET_MESH = (1 << 3),
   GEO_NODE_ASSET_CURVE = (1 << 4),
-  GEO_NODE_ASSET_POINT_CLOUD = (1 << 5),
+  GEO_NODE_ASSET_POINTCLOUD = (1 << 5),
   GEO_NODE_ASSET_MODIFIER = (1 << 6),
   GEO_NODE_ASSET_OBJECT = (1 << 7),
-} GeometryNodeAssetTraitFlag;
-ENUM_OPERATORS(GeometryNodeAssetTraitFlag, GEO_NODE_ASSET_OBJECT);
+  GEO_NODE_ASSET_WAIT_FOR_CURSOR = (1 << 8),
+  GEO_NODE_ASSET_GREASE_PENCIL = (1 << 9),
+  /* Only used by Grease Pencil for now. */
+  GEO_NODE_ASSET_PAINT = (1 << 10),
+  GEO_NODE_ASSET_HIDE_MODIFIER_MANAGE_PANEL = (1 << 11),
+};
+ENUM_OPERATORS(GeometryNodeAssetTraitFlag);
+
+enum CompositorNodeAssetTraitFlag {
+  COMPOSIT_NODE_ASSET_STRIP_MODIFIER = (1 << 0),
+  COMPOSIT_NODE_ASSET_SCENE_EFFECT = (1 << 1),
+};
+ENUM_OPERATORS(CompositorNodeAssetTraitFlag);
 
 /* Data structs, for `node->storage`. */
 
-typedef enum CMPNodeMaskType {
+enum CMPNodeMaskType {
   CMP_NODE_MASKTYPE_ADD = 0,
   CMP_NODE_MASKTYPE_SUBTRACT = 1,
   CMP_NODE_MASKTYPE_MULTIPLY = 2,
   CMP_NODE_MASKTYPE_NOT = 3,
-} CMPNodeMaskType;
+};
 
-typedef enum CMPNodeDilateErodeMethod {
+enum CMPNodeDilateErodeMethod {
   CMP_NODE_DILATE_ERODE_STEP = 0,
   CMP_NODE_DILATE_ERODE_DISTANCE_THRESHOLD = 1,
   CMP_NODE_DILATE_ERODE_DISTANCE = 2,
   CMP_NODE_DILATE_ERODE_DISTANCE_FEATHER = 3,
-} CMPNodeDilateErodeMethod;
+};
 
-enum {
+/** #NodeInpaint.type */
+enum eNodeInpaint_Type : short {
   CMP_NODE_INPAINT_SIMPLE = 0,
 };
 
-typedef enum CMPNodeMaskFlags {
+enum CMPNodeMaskFlags {
   /* CMP_NODEFLAG_MASK_AA          = (1 << 0), */ /* DEPRECATED */
   CMP_NODE_MASK_FLAG_NO_FEATHER = (1 << 1),
   CMP_NODE_MASK_FLAG_MOTION_BLUR = (1 << 2),
@@ -984,1034 +365,92 @@ typedef enum CMPNodeMaskFlags {
   /** We may want multiple aspect options, exposed as an rna enum. */
   CMP_NODE_MASK_FLAG_SIZE_FIXED = (1 << 8),
   CMP_NODE_MASK_FLAG_SIZE_FIXED_SCENE = (1 << 9),
-} CMPNodeMaskFlags;
-
-enum {
-  CMP_NODEFLAG_BLUR_VARIABLE_SIZE = (1 << 0),
-  CMP_NODEFLAG_BLUR_EXTEND_BOUNDS = (1 << 1),
 };
 
-typedef struct NodeFrame {
-  short flag;
-  short label_size;
-} NodeFrame;
-
-/** \note This one has been replaced with #ImageUser, keep it for do_versions(). */
-typedef struct NodeImageAnim {
-  int frames DNA_DEPRECATED;
-  int sfra DNA_DEPRECATED;
-  int nr DNA_DEPRECATED;
-  char cyclic DNA_DEPRECATED;
-  char movie DNA_DEPRECATED;
-  char _pad[2];
-} NodeImageAnim;
-
-typedef struct ColorCorrectionData {
-  float saturation;
-  float contrast;
-  float gamma;
-  float gain;
-  float lift;
-  char _pad[4];
-} ColorCorrectionData;
-
-typedef struct NodeColorCorrection {
-  ColorCorrectionData master;
-  ColorCorrectionData shadows;
-  ColorCorrectionData midtones;
-  ColorCorrectionData highlights;
-  float startmidtones;
-  float endmidtones;
-} NodeColorCorrection;
-
-typedef struct NodeBokehImage {
-  float angle;
-  int flaps;
-  float rounding;
-  float catadioptric;
-  float lensshift;
-} NodeBokehImage;
-
-typedef struct NodeBoxMask {
-  float x;
-  float y;
-  float rotation;
-  float height;
-  float width;
-  char _pad[4];
-} NodeBoxMask;
-
-typedef struct NodeEllipseMask {
-  float x;
-  float y;
-  float rotation;
-  float height;
-  float width;
-  char _pad[4];
-} NodeEllipseMask;
-
-/** Layer info for image node outputs. */
-typedef struct NodeImageLayer {
-  /** Index in the `image->layers->passes` lists. */
-  int pass_index DNA_DEPRECATED;
-  /* render pass name */
-  /** Amount defined in IMB_openexr.hh. */
-  char pass_name[64];
-} NodeImageLayer;
-
-typedef struct NodeBlurData {
-  short sizex, sizey;
-  short samples, maxspeed, minspeed, relative, aspect;
-  short curved;
-  float fac, percentx, percenty;
-  short filtertype;
-  char bokeh, gamma;
-  /** Needed for absolute/relative conversions. */
-  int image_in_width, image_in_height;
-} NodeBlurData;
-
-typedef struct NodeDBlurData {
-  float center_x, center_y, distance, angle, spin, zoom;
-  short iter;
-  char _pad[2];
-} NodeDBlurData;
-
-typedef struct NodeBilateralBlurData {
-  float sigma_color, sigma_space;
-  short iter;
-  char _pad[2];
-} NodeBilateralBlurData;
-
-typedef struct NodeKuwaharaData {
-  short size DNA_DEPRECATED;
-  short variation;
-  int uniformity;
-  float sharpness;
-  float eccentricity;
-  char high_precision;
-  char _pad[3];
-} NodeKuwaharaData;
-
-typedef struct NodeAntiAliasingData {
-  float threshold;
-  float contrast_limit;
-  float corner_rounding;
-} NodeAntiAliasingData;
-
-/** \note Only for do-version code. */
-typedef struct NodeHueSat {
-  float hue, sat, val;
-} NodeHueSat;
-
-typedef struct NodeImageFile {
-  /** 1024 = FILE_MAX. */
-  char name[1024];
-  struct ImageFormatData im_format;
-  int sfra, efra;
-} NodeImageFile;
-
-/**
- * XXX: first struct fields should match #NodeImageFile to ensure forward compatibility.
- */
-typedef struct NodeImageMultiFile {
-  /** 1024 = FILE_MAX. */
-  char base_path[1024];
-  ImageFormatData format;
-  /** XXX old frame rand values from NodeImageFile for forward compatibility. */
-  int sfra DNA_DEPRECATED, efra DNA_DEPRECATED;
-  /** Selected input in details view list. */
-  int active_input;
-  char _pad[4];
-} NodeImageMultiFile;
-typedef struct NodeImageMultiFileSocket {
-  /* single layer file output */
-  short use_render_format DNA_DEPRECATED;
-  /** Use overall node image format. */
-  short use_node_format;
-  char save_as_render;
-  char _pad1[3];
-  /** 1024 = FILE_MAX. */
-  char path[1024];
-  ImageFormatData format;
-
-  /* Multi-layer output. */
-  /** EXR_TOT_MAXNAME-2 ('.' and channel char are appended). */
-  char layer[30];
-  char _pad2[2];
-} NodeImageMultiFileSocket;
-
-typedef struct NodeChroma {
-  float t1, t2, t3;
-  float fsize, fstrength, falpha;
-  float key[4];
-  short algorithm, channel;
-} NodeChroma;
-
-typedef struct NodeTwoXYs {
-  short x1, x2, y1, y2;
-  float fac_x1, fac_x2, fac_y1, fac_y2;
-} NodeTwoXYs;
-
-typedef struct NodeTwoFloats {
-  float x, y;
-} NodeTwoFloats;
-
-typedef struct NodeVertexCol {
-  char name[64];
-} NodeVertexCol;
-
-typedef struct NodeCMPCombSepColor {
-  /* CMPNodeCombSepColorMode */
-  uint8_t mode;
-  uint8_t ycc_mode;
-} NodeCMPCombSepColor;
-
-/** Defocus blur node. */
-typedef struct NodeDefocus {
-  char bktype, _pad0, preview, gamco;
-  short samples, no_zbuf;
-  float fstop, maxblur, bthresh, scale;
-  float rotation;
-  char _pad1[4];
-} NodeDefocus;
-
-typedef struct NodeScriptDict {
-  /** For PyObject *dict. */
-  void *dict;
-  /** For BPy_Node *node. */
-  void *node;
-} NodeScriptDict;
-
-/** glare node. */
-typedef struct NodeGlare {
-  char quality, type, iter;
-  /* XXX angle is only kept for backward/forward compatibility,
-   * was used for two different things, see #50736. */
-  char angle DNA_DEPRECATED, _pad0, size, star_45, streaks;
-  float colmod, mix, threshold, fade;
-  float angle_ofs;
-  char _pad1[4];
-} NodeGlare;
-
-/** Tone-map node. */
-typedef struct NodeTonemap {
-  float key, offset, gamma;
-  float f, m, a, c;
-  int type;
-} NodeTonemap;
-
-/** Lens distortion node. */
-typedef struct NodeLensDist {
-  short jit, proj, fit;
-  char _pad[2];
-} NodeLensDist;
-
-typedef struct NodeColorBalance {
-  /* ASC CDL parameters */
-  float slope[3];
-  float offset[3];
-  float power[3];
-  float offset_basis;
-  char _pad[4];
-
-  /* LGG parameters */
-  float lift[3];
-  float gamma[3];
-  float gain[3];
-} NodeColorBalance;
-
-typedef struct NodeColorspill {
-  short limchan, unspill;
-  float limscale;
-  float uspillr, uspillg, uspillb;
-} NodeColorspill;
-
-typedef struct NodeConvertColorSpace {
-  char from_color_space[64];
-  char to_color_space[64];
-} NodeConvertColorSpace;
-
-typedef struct NodeDilateErode {
-  char falloff;
-} NodeDilateErode;
-
-typedef struct NodeMask {
-  int size_x, size_y;
-} NodeMask;
-
-typedef struct NodeSetAlpha {
-  char mode;
-} NodeSetAlpha;
-
-typedef struct NodeTexBase {
-  TexMapping tex_mapping;
-  ColorMapping color_mapping;
-} NodeTexBase;
-
-typedef struct NodeTexSky {
-  NodeTexBase base;
-  int sky_model;
-  float sun_direction[3];
-  float turbidity;
-  float ground_albedo;
-  float sun_size;
-  float sun_intensity;
-  float sun_elevation;
-  float sun_rotation;
-  float altitude;
-  float air_density;
-  float dust_density;
-  float ozone_density;
-  char sun_disc;
-  char _pad[7];
-} NodeTexSky;
-
-typedef struct NodeTexImage {
-  NodeTexBase base;
-  ImageUser iuser;
-  int color_space DNA_DEPRECATED;
-  int projection;
-  float projection_blend;
-  int interpolation;
-  int extension;
-  char _pad[4];
-} NodeTexImage;
-
-typedef struct NodeTexChecker {
-  NodeTexBase base;
-} NodeTexChecker;
-
-typedef struct NodeTexBrick {
-  NodeTexBase base;
-  int offset_freq, squash_freq;
-  float offset, squash;
-} NodeTexBrick;
-
-typedef struct NodeTexEnvironment {
-  NodeTexBase base;
-  ImageUser iuser;
-  int color_space DNA_DEPRECATED;
-  int projection;
-  int interpolation;
-  char _pad[4];
-} NodeTexEnvironment;
-
-typedef struct NodeTexGradient {
-  NodeTexBase base;
-  int gradient_type;
-  char _pad[4];
-} NodeTexGradient;
-
-typedef struct NodeTexNoise {
-  NodeTexBase base;
-  int dimensions;
-  uint8_t type;
-  uint8_t normalize;
-  char _pad[2];
-} NodeTexNoise;
-
-typedef struct NodeTexVoronoi {
-  NodeTexBase base;
-  int dimensions;
-  int feature;
-  int distance;
-  int normalize;
-  int coloring DNA_DEPRECATED;
-  char _pad[4];
-} NodeTexVoronoi;
-
-typedef struct NodeTexMusgrave {
-  NodeTexBase base DNA_DEPRECATED;
-  int musgrave_type DNA_DEPRECATED;
-  int dimensions DNA_DEPRECATED;
-} NodeTexMusgrave;
-
-typedef struct NodeTexWave {
-  NodeTexBase base;
-  int wave_type;
-  int bands_direction;
-  int rings_direction;
-  int wave_profile;
-} NodeTexWave;
-
-typedef struct NodeTexMagic {
-  NodeTexBase base;
-  int depth;
-  char _pad[4];
-} NodeTexMagic;
-
-typedef struct NodeShaderAttribute {
-  char name[64];
-  int type;
-  char _pad[4];
-} NodeShaderAttribute;
-
-typedef struct NodeShaderVectTransform {
-  int type;
-  int convert_from, convert_to;
-  char _pad[4];
-} NodeShaderVectTransform;
-
-typedef struct NodeShaderTexPointDensity {
-  NodeTexBase base;
-  short point_source;
-  char _pad[2];
-  int particle_system;
-  float radius;
-  int resolution;
-  short space;
-  short interpolation;
-  short color_source;
-  short ob_color_source;
-  /** Used at runtime only by sampling RNA API. */
-  PointDensity pd;
-  int cached_resolution;
-  /** Vertex attribute layer for color source, MAX_CUSTOMDATA_LAYER_NAME. */
-  char vertex_attribute_name[68];
-} NodeShaderTexPointDensity;
-
-typedef struct NodeShaderPrincipled {
-  char use_subsurface_auto_radius;
-  char _pad[3];
-} NodeShaderPrincipled;
-
-typedef struct NodeShaderHairPrincipled {
-  short model;
-  short parametrization;
-  char _pad[4];
-} NodeShaderHairPrincipled;
-
-/** TEX_output. */
-typedef struct TexNodeOutput {
-  char name[64];
-} TexNodeOutput;
-
-typedef struct NodeKeyingScreenData {
-  char tracking_object[64];
-  float smoothness;
-} NodeKeyingScreenData;
-
-typedef struct NodeKeyingData {
-  float screen_balance;
-  float despill_factor;
-  float despill_balance;
-  int edge_kernel_radius;
-  float edge_kernel_tolerance;
-  float clip_black, clip_white;
-  int dilate_distance;
-  int feather_distance;
-  int feather_falloff;
-  int blur_pre, blur_post;
-} NodeKeyingData;
-
-typedef struct NodeTrackPosData {
-  char tracking_object[64];
-  char track_name[64];
-} NodeTrackPosData;
-
-typedef struct NodeTranslateData {
-  char wrap_axis;
-  char relative;
-} NodeTranslateData;
-
-typedef struct NodePlaneTrackDeformData {
-  char tracking_object[64];
-  char plane_track_name[64];
-  char flag;
-  char motion_blur_samples;
-  char _pad[2];
-  float motion_blur_shutter;
-} NodePlaneTrackDeformData;
-
-typedef struct NodeShaderScript {
-  int mode;
-  int flag;
-
-  /** 1024 = FILE_MAX. */
-  char filepath[1024];
-
-  char bytecode_hash[64];
-  char *bytecode;
-} NodeShaderScript;
-
-typedef struct NodeShaderTangent {
-  int direction_type;
-  int axis;
-  char uv_map[64];
-} NodeShaderTangent;
-
-typedef struct NodeShaderNormalMap {
-  int space;
-  char uv_map[64];
-} NodeShaderNormalMap;
-
-typedef struct NodeShaderUVMap {
-  char uv_map[64];
-} NodeShaderUVMap;
-
-typedef struct NodeShaderVertexColor {
-  char layer_name[64];
-} NodeShaderVertexColor;
-
-typedef struct NodeShaderTexIES {
-  int mode;
-
-  /** 1024 = FILE_MAX. */
-  char filepath[1024];
-} NodeShaderTexIES;
-
-typedef struct NodeShaderOutputAOV {
-  char name[64];
-} NodeShaderOutputAOV;
-
-typedef struct NodeSunBeams {
-  float source[2];
-
-  float ray_length;
-} NodeSunBeams;
-
-typedef struct CryptomatteEntry {
-  struct CryptomatteEntry *next, *prev;
-  float encoded_hash;
-  /** MAX_NAME. */
-  char name[64];
-  char _pad[4];
-} CryptomatteEntry;
-
-typedef struct CryptomatteLayer {
-  struct CryptomatteEntry *next, *prev;
-  char name[64];
-} CryptomatteLayer;
-
-typedef struct NodeCryptomatte_Runtime {
-  /** Contains #CryptomatteLayer. */
-  ListBase layers;
-  /** Temp storage for the crypto-matte picker. */
-  float add[3];
-  float remove[3];
-} NodeCryptomatte_Runtime;
-
-typedef struct NodeCryptomatte {
+/* Glare Node. Stored in NodeGlare.quality. */
+enum CMPNodeGlareQuality {
+  CMP_NODE_GLARE_QUALITY_HIGH = 0,
+  CMP_NODE_GLARE_QUALITY_MEDIUM = 1,
+  CMP_NODE_GLARE_QUALITY_LOW = 2,
+};
+
+enum NodeGeometryViewerItemFlag {
   /**
-   * `iuser` needs to be first element due to RNA limitations.
-   * When we define the #ImageData properties, we can't define them from
-   * `storage->iuser`, so storage needs to be cast to #ImageUser directly.
+   * Automatically remove the viewer item when there is no link connected to it. This simplifies
+   * working with viewers when one adds and removes values to view all the time.
+   *
+   * This is a flag instead of always being used, because sometimes the user or some script sets up
+   * multiple inputs which shouldn't be deleted immediately. This flag is automatically set when
+   * viewer items are added interactively in the node editor.
    */
-  ImageUser iuser;
-
-  /** Contains #CryptomatteEntry. */
-  ListBase entries;
-
-  /* MAX_NAME */
-  char layer_name[64];
-  /** Stores `entries` as a string for opening in 2.80-2.91. */
-  char *matte_id;
-
-  /* Legacy attributes. */
-  /** Number of input sockets. */
-  int inputs_num;
-
-  char _pad[4];
-  NodeCryptomatte_Runtime runtime;
-} NodeCryptomatte;
-
-typedef struct NodeDenoise {
-  char hdr;
-  char prefilter;
-} NodeDenoise;
-
-typedef struct NodeMapRange {
-  /** #eCustomDataType */
-  uint8_t data_type;
-
-  /** #NodeMapRangeType. */
-  uint8_t interpolation_type;
-  uint8_t clamp;
-  char _pad[5];
-} NodeMapRange;
-
-typedef struct NodeRandomValue {
-  /** #eCustomDataType. */
-  uint8_t data_type;
-} NodeRandomValue;
-
-typedef struct NodeAccumulateField {
-  /** #eCustomDataType. */
-  uint8_t data_type;
-  /** #AttrDomain. */
-  uint8_t domain;
-} NodeAccumulateField;
-
-typedef struct NodeInputBool {
-  uint8_t boolean;
-} NodeInputBool;
-
-typedef struct NodeInputInt {
-  int integer;
-} NodeInputInt;
-
-typedef struct NodeInputVector {
-  float vector[3];
-} NodeInputVector;
-
-typedef struct NodeInputColor {
-  float color[4];
-} NodeInputColor;
-
-typedef struct NodeInputString {
-  char *string;
-} NodeInputString;
-
-typedef struct NodeGeometryExtrudeMesh {
-  /** #GeometryNodeExtrudeMeshMode */
-  uint8_t mode;
-} NodeGeometryExtrudeMesh;
-
-typedef struct NodeGeometryObjectInfo {
-  /** #GeometryNodeTransformSpace. */
-  uint8_t transform_space;
-} NodeGeometryObjectInfo;
-
-typedef struct NodeGeometryPointsToVolume {
-  /** #GeometryNodePointsToVolumeResolutionMode */
-  uint8_t resolution_mode;
-  /** #GeometryNodeAttributeInputMode */
-  uint8_t input_type_radius;
-} NodeGeometryPointsToVolume;
-
-typedef struct NodeGeometryCollectionInfo {
-  /** #GeometryNodeTransformSpace. */
-  uint8_t transform_space;
-} NodeGeometryCollectionInfo;
-
-typedef struct NodeGeometryProximity {
-  /** #GeometryNodeProximityTargetType. */
-  uint8_t target_element;
-} NodeGeometryProximity;
-
-typedef struct NodeGeometryVolumeToMesh {
-  /** #VolumeToMeshResolutionMode */
-  uint8_t resolution_mode;
-} NodeGeometryVolumeToMesh;
-
-typedef struct NodeGeometryMeshToVolume {
-  /** #MeshToVolumeModifierResolutionMode */
-  uint8_t resolution_mode;
-} NodeGeometryMeshToVolume;
-
-typedef struct NodeGeometrySubdivisionSurface {
-  /** #eSubsurfUVSmooth. */
-  uint8_t uv_smooth;
-  /** #eSubsurfBoundarySmooth. */
-  uint8_t boundary_smooth;
-} NodeGeometrySubdivisionSurface;
-
-typedef struct NodeGeometryMeshCircle {
-  /** #GeometryNodeMeshCircleFillType. */
-  uint8_t fill_type;
-} NodeGeometryMeshCircle;
-
-typedef struct NodeGeometryMeshCylinder {
-  /** #GeometryNodeMeshCircleFillType. */
-  uint8_t fill_type;
-} NodeGeometryMeshCylinder;
-
-typedef struct NodeGeometryMeshCone {
-  /** #GeometryNodeMeshCircleFillType. */
-  uint8_t fill_type;
-} NodeGeometryMeshCone;
-
-typedef struct NodeGeometryMergeByDistance {
-  /** #GeometryNodeMergeByDistanceMode. */
-  uint8_t mode;
-} NodeGeometryMergeByDistance;
-
-typedef struct NodeGeometryMeshLine {
-  /** #GeometryNodeMeshLineMode. */
-  uint8_t mode;
-  /** #GeometryNodeMeshLineCountMode. */
-  uint8_t count_mode;
-} NodeGeometryMeshLine;
-
-typedef struct NodeSwitch {
-  /** #eNodeSocketDatatype. */
-  uint8_t input_type;
-} NodeSwitch;
-
-typedef struct NodeEnumItem {
-  char *name;
-  char *description;
-  /* Immutable unique identifier. */
-  int32_t identifier;
-  char _pad[4];
-} NodeEnumItem;
-
-typedef struct NodeEnumDefinition {
-  /* User-defined enum items owned and managed by this node. */
-  NodeEnumItem *items_array;
-  int16_t items_num;
-  int16_t active_index;
-  uint32_t next_identifier;
-
-#ifdef __cplusplus
-  blender::Span<NodeEnumItem> items() const;
-  blender::MutableSpan<NodeEnumItem> items_for_write();
-
-  NodeEnumItem *add_item(blender::StringRef name);
-  bool remove_item(NodeEnumItem &item);
-  void clear();
-  bool move_item(int from_index, int to_index);
-
-  const NodeEnumItem *active_item() const;
-  NodeEnumItem *active_item();
-  void active_item_set(NodeEnumItem *item);
-
-  void set_item_name(NodeEnumItem &item, blender::StringRef name);
-#endif
-} NodeEnumDefinition;
-
-typedef struct NodeMenuSwitch {
-  NodeEnumDefinition enum_definition;
-
-  /** #eNodeSocketDatatype. */
-  uint8_t data_type;
-  char _pad[7];
-} NodeMenuSwitch;
-
-typedef struct NodeGeometryCurveSplineType {
-  /** #GeometryNodeSplineType. */
-  uint8_t spline_type;
-} NodeGeometryCurveSplineType;
-
-typedef struct NodeGeometrySetCurveHandlePositions {
-  /** #GeometryNodeCurveHandleMode. */
-  uint8_t mode;
-} NodeGeometrySetCurveHandlePositions;
-
-typedef struct NodeGeometryCurveSetHandles {
-  /** #GeometryNodeCurveHandleType. */
-  uint8_t handle_type;
-  /** #GeometryNodeCurveHandleMode. */
-  uint8_t mode;
-} NodeGeometryCurveSetHandles;
-
-typedef struct NodeGeometryCurveSelectHandles {
-  /** #GeometryNodeCurveHandleType. */
-  uint8_t handle_type;
-  /** #GeometryNodeCurveHandleMode. */
-  uint8_t mode;
-} NodeGeometryCurveSelectHandles;
-
-typedef struct NodeGeometryCurvePrimitiveArc {
-  /** #GeometryNodeCurvePrimitiveArcMode. */
-  uint8_t mode;
-} NodeGeometryCurvePrimitiveArc;
-
-typedef struct NodeGeometryCurvePrimitiveLine {
-  /** #GeometryNodeCurvePrimitiveLineMode. */
-  uint8_t mode;
-} NodeGeometryCurvePrimitiveLine;
-
-typedef struct NodeGeometryCurvePrimitiveBezierSegment {
-  /** #GeometryNodeCurvePrimitiveBezierSegmentMode. */
-  uint8_t mode;
-} NodeGeometryCurvePrimitiveBezierSegment;
-
-typedef struct NodeGeometryCurvePrimitiveCircle {
-  /** #GeometryNodeCurvePrimitiveMode. */
-  uint8_t mode;
-} NodeGeometryCurvePrimitiveCircle;
-
-typedef struct NodeGeometryCurvePrimitiveQuad {
-  /** #GeometryNodeCurvePrimitiveQuadMode. */
-  uint8_t mode;
-} NodeGeometryCurvePrimitiveQuad;
-
-typedef struct NodeGeometryCurveResample {
-  /** #GeometryNodeCurveResampleMode. */
-  uint8_t mode;
-} NodeGeometryCurveResample;
-
-typedef struct NodeGeometryCurveFillet {
-  /** #GeometryNodeCurveFilletMode. */
-  uint8_t mode;
-} NodeGeometryCurveFillet;
-
-typedef struct NodeGeometryCurveTrim {
-  /** #GeometryNodeCurveSampleMode. */
-  uint8_t mode;
-} NodeGeometryCurveTrim;
-
-typedef struct NodeGeometryCurveToPoints {
-  /** #GeometryNodeCurveResampleMode. */
-  uint8_t mode;
-} NodeGeometryCurveToPoints;
-
-typedef struct NodeGeometryCurveSample {
-  /** #GeometryNodeCurveSampleMode. */
-  uint8_t mode;
-  int8_t use_all_curves;
-  /** #eCustomDataType. */
-  int8_t data_type;
-  char _pad[1];
-} NodeGeometryCurveSample;
-
-typedef struct NodeGeometryTransferAttribute {
-  /** #eCustomDataType. */
-  int8_t data_type;
-  /** #AttrDomain. */
-  int8_t domain;
-  /** #GeometryNodeAttributeTransferMode. */
-  uint8_t mode;
-  char _pad[1];
-} NodeGeometryTransferAttribute;
-
-typedef struct NodeGeometrySampleIndex {
-  /** #eCustomDataType. */
-  int8_t data_type;
-  /** #AttrDomain. */
-  int8_t domain;
-  int8_t clamp;
-  char _pad[1];
-} NodeGeometrySampleIndex;
-
-typedef struct NodeGeometryRaycast {
-  /** #GeometryNodeRaycastMapMode. */
-  uint8_t mapping;
-
-  /** #eCustomDataType. */
-  int8_t data_type;
-} NodeGeometryRaycast;
-
-typedef struct NodeGeometryCurveFill {
-  uint8_t mode;
-} NodeGeometryCurveFill;
-
-typedef struct NodeGeometryMeshToPoints {
-  /** #GeometryNodeMeshToPointsMode */
-  uint8_t mode;
-} NodeGeometryMeshToPoints;
-
-typedef struct NodeGeometryAttributeCapture {
-  /** #eCustomDataType. */
-  int8_t data_type;
-  /** #AttrDomain. */
-  int8_t domain;
-} NodeGeometryAttributeCapture;
-
-typedef struct NodeGeometryStoreNamedAttribute {
-  /** #eCustomDataType. */
-  int8_t data_type;
-  /** #AttrDomain. */
-  int8_t domain;
-} NodeGeometryStoreNamedAttribute;
-
-typedef struct NodeGeometryInputNamedAttribute {
-  /** #eCustomDataType. */
-  int8_t data_type;
-} NodeGeometryInputNamedAttribute;
-
-typedef struct NodeGeometryStringToCurves {
-  /** #GeometryNodeStringToCurvesOverflowMode */
-  uint8_t overflow;
-  /** #GeometryNodeStringToCurvesAlignXMode */
-  uint8_t align_x;
-  /** #GeometryNodeStringToCurvesAlignYMode */
-  uint8_t align_y;
-  /** #GeometryNodeStringToCurvesPivotMode */
-  uint8_t pivot_mode;
-} NodeGeometryStringToCurves;
-
-typedef struct NodeGeometryDeleteGeometry {
-  /** #AttrDomain. */
-  int8_t domain;
-  /** #GeometryNodeDeleteGeometryMode. */
-  int8_t mode;
-} NodeGeometryDeleteGeometry;
-
-typedef struct NodeGeometryDuplicateElements {
-  /** #AttrDomain. */
-  int8_t domain;
-} NodeGeometryDuplicateElements;
-
-typedef struct NodeGeometrySeparateGeometry {
-  /** #AttrDomain. */
-  int8_t domain;
-} NodeGeometrySeparateGeometry;
-
-typedef struct NodeGeometryImageTexture {
-  int8_t interpolation;
-  int8_t extension;
-} NodeGeometryImageTexture;
-
-typedef struct NodeGeometryViewer {
-  /** #eCustomDataType. */
-  int8_t data_type;
-  /** #AttrDomain. */
-  int8_t domain;
-} NodeGeometryViewer;
-
-typedef struct NodeGeometryUVUnwrap {
-  /** #GeometryNodeUVUnwrapMethod. */
-  uint8_t method;
-} NodeGeometryUVUnwrap;
-
-typedef struct NodeSimulationItem {
-  char *name;
-  /** #eNodeSocketDatatype. */
-  short socket_type;
-  /** #AttrDomain. */
-  short attribute_domain;
-  /**
-   * Generates unique identifier for sockets which stays the same even when the item order or
-   * names change.
-   */
-  int identifier;
-} NodeSimulationItem;
-
-typedef struct NodeGeometrySimulationInput {
-  /** bNode.identifier of the corresponding output node. */
-  int32_t output_node_id;
-} NodeGeometrySimulationInput;
-
-typedef struct NodeGeometrySimulationOutput {
-  NodeSimulationItem *items;
-  int items_num;
-  int active_index;
-  /** Number to give unique IDs to state items. */
-  int next_identifier;
-  int _pad;
-
-#ifdef __cplusplus
-  blender::Span<NodeSimulationItem> items_span() const;
-  blender::MutableSpan<NodeSimulationItem> items_span();
-#endif
-} NodeGeometrySimulationOutput;
-
-typedef struct NodeRepeatItem {
-  char *name;
-  /** #eNodeSocketDatatype. */
-  short socket_type;
-  char _pad[2];
-  /**
-   * Generated unique identifier for sockets which stays the same even when the item order or
-   * names change.
-   */
-  int identifier;
-} NodeRepeatItem;
-
-typedef struct NodeGeometryRepeatInput {
-  /** bNode.identifier of the corresponding output node. */
-  int32_t output_node_id;
-} NodeGeometryRepeatInput;
-
-typedef struct NodeGeometryRepeatOutput {
-  NodeRepeatItem *items;
-  int items_num;
-  int active_index;
-  /** Identifier to give to the next repeat item. */
-  int next_identifier;
-  int inspection_index;
-
-#ifdef __cplusplus
-  blender::Span<NodeRepeatItem> items_span() const;
-  blender::MutableSpan<NodeRepeatItem> items_span();
-#endif
-} NodeGeometryRepeatOutput;
-
-typedef struct IndexSwitchItem {
-  /** Generated unique identifier which stays the same even when the item order or names change. */
-  int identifier;
-} IndexSwitchItem;
-
-typedef struct NodeIndexSwitch {
-  IndexSwitchItem *items;
-  int items_num;
-
-  /* #eNodeSocketDataType. */
-  int data_type;
-  /** Identifier to give to the next item. */
-  int next_identifier;
-
-  char _pad[4];
-#ifdef __cplusplus
-  blender::Span<IndexSwitchItem> items_span() const;
-  blender::MutableSpan<IndexSwitchItem> items_span();
-#endif
-} NodeIndexSwitch;
-
-typedef struct NodeGeometryDistributePointsInVolume {
-  /** #GeometryNodePointDistributeVolumeMode. */
-  uint8_t mode;
-} NodeGeometryDistributePointsInVolume;
-
-typedef struct NodeFunctionCompare {
-  /** #NodeCompareOperation */
-  int8_t operation;
-  /** #eNodeSocketDatatype */
-  int8_t data_type;
-  /** #NodeCompareMode */
-  int8_t mode;
-  char _pad[1];
-} NodeFunctionCompare;
-
-typedef struct NodeCombSepColor {
-  /** #NodeCombSepColorMode */
-  int8_t mode;
-} NodeCombSepColor;
-
-typedef struct NodeShaderMix {
-  /** #eNodeSocketDatatype */
-  int8_t data_type;
-  /** #NodeShaderMixMode */
-  int8_t factor_mode;
-  int8_t clamp_factor;
-  int8_t clamp_result;
-  int8_t blend_type;
-  char _pad[3];
-} NodeShaderMix;
-
-typedef struct NodeGeometryBakeItem {
-  char *name;
-  int16_t socket_type;
-  int16_t attribute_domain;
-  int identifier;
-  int32_t flag;
-  char _pad[4];
-} NodeGeometryBakeItem;
-
-typedef enum NodeGeometryBakeItemFlag {
+  NODE_GEO_VIEWER_ITEM_FLAG_AUTO_REMOVE = (1 << 0),
+};
+
+enum NodeClosureFlag : uint8_t {
+  NODE_CLOSURE_FLAG_DEFINE_SIGNATURE = (1 << 0),
+};
+
+enum NodeEvaluateClosureFlag : uint8_t {
+  NODE_EVALUATE_CLOSURE_FLAG_DEFINE_SIGNATURE = (1 << 0),
+};
+
+enum NodeGeometryTransformGizmoFlag : uint32_t {
+  GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_X = 1 << 0,
+  GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_Y = 1 << 1,
+  GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_Z = 1 << 2,
+  GEO_NODE_TRANSFORM_GIZMO_USE_ROTATION_X = 1 << 3,
+  GEO_NODE_TRANSFORM_GIZMO_USE_ROTATION_Y = 1 << 4,
+  GEO_NODE_TRANSFORM_GIZMO_USE_ROTATION_Z = 1 << 5,
+  GEO_NODE_TRANSFORM_GIZMO_USE_SCALE_X = 1 << 6,
+  GEO_NODE_TRANSFORM_GIZMO_USE_SCALE_Y = 1 << 7,
+  GEO_NODE_TRANSFORM_GIZMO_USE_SCALE_Z = 1 << 8,
+};
+ENUM_OPERATORS(NodeGeometryTransformGizmoFlag)
+
+#define GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_ALL \
+  (GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_X | GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_Y | \
+   GEO_NODE_TRANSFORM_GIZMO_USE_TRANSLATION_Z)
+
+#define GEO_NODE_TRANSFORM_GIZMO_USE_ROTATION_ALL \
+  (GEO_NODE_TRANSFORM_GIZMO_USE_ROTATION_X | GEO_NODE_TRANSFORM_GIZMO_USE_ROTATION_Y | \
+   GEO_NODE_TRANSFORM_GIZMO_USE_ROTATION_Z)
+
+#define GEO_NODE_TRANSFORM_GIZMO_USE_SCALE_ALL \
+  (GEO_NODE_TRANSFORM_GIZMO_USE_SCALE_X | GEO_NODE_TRANSFORM_GIZMO_USE_SCALE_Y | \
+   GEO_NODE_TRANSFORM_GIZMO_USE_SCALE_Z)
+
+enum NodeGeometryBakeItemFlag {
   GEO_NODE_BAKE_ITEM_IS_ATTRIBUTE = (1 << 0),
-} NodeGeometryBakeItemFlag;
+};
 
-typedef struct NodeGeometryBake {
-  NodeGeometryBakeItem *items;
-  int items_num;
-  int next_identifier;
-  int active_index;
-  char _pad[4];
-} NodeGeometryBake;
+enum NodeCombineBundleFlag : uint8_t {
+  NODE_COMBINE_BUNDLE_FLAG_DEFINE_SIGNATURE = (1 << 0),
+};
+
+enum NodeSeparateBundleFlag : uint8_t {
+  NODE_SEPARATE_BUNDLE_FLAG_DEFINE_SIGNATURE = (1 << 0),
+};
 
 /* script node mode */
-enum {
+enum eNodeScript_Mode : char {
   NODE_SCRIPT_INTERNAL = 0,
   NODE_SCRIPT_EXTERNAL = 1,
 };
 
 /* script node flag */
-enum {
+enum eNodeScript_Flag : char {
   NODE_SCRIPT_AUTO_UPDATE = 1,
 };
 
 /* IES node mode. */
-enum {
+enum eNodeIES_Mode : char {
   NODE_IES_INTERNAL = 0,
   NODE_IES_EXTERNAL = 1,
 };
 
 /* Frame node flags. */
 
-enum {
+enum eNodeFrame_Flag : char {
   /** Keep the bounding box minimal. */
   NODE_FRAME_SHRINK = 1,
   /** Test flag, if frame can be resized by user. */
@@ -2020,22 +459,19 @@ enum {
 
 /* Proxy node flags. */
 
-enum {
+enum eNodeProxy_Flag : char {
   /** Automatically change output type based on link. */
   NODE_PROXY_AUTOTYPE = 1,
 };
 
-/* Comp channel matte. */
-
-enum {
-  CMP_NODE_CHANNEL_MATTE_CS_RGB = 1,
-  CMP_NODE_CHANNEL_MATTE_CS_HSV = 2,
-  CMP_NODE_CHANNEL_MATTE_CS_YUV = 3,
-  CMP_NODE_CHANNEL_MATTE_CS_YCC = 4,
+/* Conductive fresnel types */
+enum eNodeConductiveFresnel_Type : short {
+  SHD_PHYSICAL_CONDUCTOR = 0,
+  SHD_CONDUCTOR_F82 = 1,
 };
 
 /* glossy distributions */
-enum {
+enum eNodeGlossy_Dist : short {
   SHD_GLOSSY_BECKMANN = 0,
   SHD_GLOSSY_SHARP_DEPRECATED = 1, /* deprecated */
   SHD_GLOSSY_GGX = 2,
@@ -2043,58 +479,66 @@ enum {
   SHD_GLOSSY_MULTI_GGX = 4,
 };
 
+/* Light evaluation mode. */
+enum eNodeLightEval_Mode : short {
+  SHD_LIGHT_EVAL_DIFFUSE = 0,
+  SHD_LIGHT_EVAL_GLOSSY = 1,
+};
+
 /* sheen distributions */
 #define SHD_SHEEN_ASHIKHMIN 0
 #define SHD_SHEEN_MICROFIBER 1
 
 /* vector transform */
-enum {
+enum eNodeVectorTransform_Type : short {
   SHD_VECT_TRANSFORM_TYPE_VECTOR = 0,
   SHD_VECT_TRANSFORM_TYPE_POINT = 1,
   SHD_VECT_TRANSFORM_TYPE_NORMAL = 2,
 };
 
-enum {
+enum eNodeVectorTransform_Space : short {
   SHD_VECT_TRANSFORM_SPACE_WORLD = 0,
   SHD_VECT_TRANSFORM_SPACE_OBJECT = 1,
   SHD_VECT_TRANSFORM_SPACE_CAMERA = 2,
+  SHD_VECT_TRANSFORM_SPACE_LIGHT = 3,
 };
 
 /** #NodeShaderAttribute.type */
-enum {
+enum eNodeShader_AttributeType : short {
   SHD_ATTRIBUTE_GEOMETRY = 0,
   SHD_ATTRIBUTE_OBJECT = 1,
   SHD_ATTRIBUTE_INSTANCER = 2,
   SHD_ATTRIBUTE_VIEW_LAYER = 3,
+  SHD_ATTRIBUTE_LIGHT = 4,
 };
 
 /* toon modes */
-enum {
+enum eNodeToon_Mode : short {
   SHD_TOON_DIFFUSE = 0,
   SHD_TOON_GLOSSY = 1,
 };
 
 /* hair components */
-enum {
+enum eNodeHair_Component : short {
   SHD_HAIR_REFLECTION = 0,
   SHD_HAIR_TRANSMISSION = 1,
 };
 
 /* principled hair models */
-enum {
+enum eNodePrincipledHair_Model : short {
   SHD_PRINCIPLED_HAIR_CHIANG = 0,
   SHD_PRINCIPLED_HAIR_HUANG = 1,
 };
 
 /* principled hair color parametrization */
-enum {
+enum eNodePrincipledHair_Param : short {
   SHD_PRINCIPLED_HAIR_REFLECTANCE = 0,
   SHD_PRINCIPLED_HAIR_PIGMENT_CONCENTRATION = 1,
   SHD_PRINCIPLED_HAIR_DIRECT_ABSORPTION = 2,
 };
 
 /* blend texture */
-enum {
+enum eNodeBlend_Type : short {
   SHD_BLEND_LINEAR = 0,
   SHD_BLEND_QUADRATIC = 1,
   SHD_BLEND_EASING = 2,
@@ -2105,7 +549,7 @@ enum {
 };
 
 /* noise basis for textures */
-enum {
+enum eNodeNoise_Basis : short {
   SHD_NOISE_PERLIN = 0,
   SHD_NOISE_VORONOI_F1 = 1,
   SHD_NOISE_VORONOI_F2 = 2,
@@ -2116,21 +560,21 @@ enum {
   SHD_NOISE_CELL_NOISE = 7,
 };
 
-enum {
+enum eNodeNoise_Type : short {
   SHD_NOISE_SOFT = 0,
   SHD_NOISE_HARD = 1,
 };
 
 /* Voronoi Texture */
 
-enum {
+enum eNodeVoronoi_Dist : short {
   SHD_VORONOI_EUCLIDEAN = 0,
   SHD_VORONOI_MANHATTAN = 1,
   SHD_VORONOI_CHEBYCHEV = 2,
   SHD_VORONOI_MINKOWSKI = 3,
 };
 
-enum {
+enum eNodeVoronoi_Type : short {
   SHD_VORONOI_F1 = 0,
   SHD_VORONOI_F2 = 1,
   SHD_VORONOI_SMOOTH_F1 = 2,
@@ -2139,7 +583,7 @@ enum {
 };
 
 /* Deprecated Musgrave Texture. Keep for Versioning */
-enum {
+enum eNodeMusgrave_Type : short {
   SHD_MUSGRAVE_MULTIFRACTAL = 0,
   SHD_MUSGRAVE_FBM = 1,
   SHD_MUSGRAVE_HYBRID_MULTIFRACTAL = 2,
@@ -2148,7 +592,7 @@ enum {
 };
 
 /* Noise Texture */
-enum {
+enum eNodeNoiseTexture_Type : short {
   SHD_NOISE_MULTIFRACTAL = 0,
   SHD_NOISE_FBM = 1,
   SHD_NOISE_HYBRID_MULTIFRACTAL = 2,
@@ -2157,45 +601,51 @@ enum {
 };
 
 /* wave texture */
-enum {
+enum eNodeWave_Type : short {
   SHD_WAVE_BANDS = 0,
   SHD_WAVE_RINGS = 1,
 };
 
-enum {
+enum eNodeWave_BandsDir : short {
   SHD_WAVE_BANDS_DIRECTION_X = 0,
   SHD_WAVE_BANDS_DIRECTION_Y = 1,
   SHD_WAVE_BANDS_DIRECTION_Z = 2,
   SHD_WAVE_BANDS_DIRECTION_DIAGONAL = 3,
 };
 
-enum {
+enum eNodeWave_RingsDir : short {
   SHD_WAVE_RINGS_DIRECTION_X = 0,
   SHD_WAVE_RINGS_DIRECTION_Y = 1,
   SHD_WAVE_RINGS_DIRECTION_Z = 2,
   SHD_WAVE_RINGS_DIRECTION_SPHERICAL = 3,
 };
 
-enum {
+enum eNodeWave_Profile : short {
   SHD_WAVE_PROFILE_SIN = 0,
   SHD_WAVE_PROFILE_SAW = 1,
   SHD_WAVE_PROFILE_TRI = 2,
 };
 
 /* sky texture */
-enum {
+enum eNodeSky_Type : short {
   SHD_SKY_PREETHAM = 0,
   SHD_SKY_HOSEK = 1,
-  SHD_SKY_NISHITA = 2,
+  SHD_SKY_SINGLE_SCATTERING = 2,
+  SHD_SKY_MULTIPLE_SCATTERING = 3,
 };
 
 /* environment texture */
-enum {
+enum eNodeProj_Env : short {
   SHD_PROJ_EQUIRECTANGULAR = 0,
   SHD_PROJ_MIRROR_BALL = 1,
 };
 
-enum {
+enum NodeGaborType : char {
+  SHD_GABOR_TYPE_2D = 0,
+  SHD_GABOR_TYPE_3D = 1,
+};
+
+enum eNodeImage_Extension : short {
   SHD_IMAGE_EXTENSION_REPEAT = 0,
   SHD_IMAGE_EXTENSION_EXTEND = 1,
   SHD_IMAGE_EXTENSION_CLIP = 2,
@@ -2203,7 +653,7 @@ enum {
 };
 
 /* image texture */
-enum {
+enum eNodeProj_Image : short {
   SHD_PROJ_FLAT = 0,
   SHD_PROJ_BOX = 1,
   SHD_PROJ_SPHERE = 2,
@@ -2211,7 +661,7 @@ enum {
 };
 
 /* image texture interpolation */
-enum {
+enum eNodeInterp_Image : short {
   SHD_INTERP_LINEAR = 0,
   SHD_INTERP_CLOSEST = 1,
   SHD_INTERP_CUBIC = 2,
@@ -2219,20 +669,20 @@ enum {
 };
 
 /* tangent */
-enum {
+enum eNodeTangent_Type : short {
   SHD_TANGENT_RADIAL = 0,
   SHD_TANGENT_UVMAP = 1,
 };
 
 /* tangent */
-enum {
+enum eNodeTangent_Axis : short {
   SHD_TANGENT_AXIS_X = 0,
   SHD_TANGENT_AXIS_Y = 1,
   SHD_TANGENT_AXIS_Z = 2,
 };
 
 /* normal map, displacement space */
-enum {
+enum eNodeSpace_Normal : short {
   SHD_SPACE_TANGENT = 0,
   SHD_SPACE_OBJECT = 1,
   SHD_SPACE_WORLD = 2,
@@ -2240,13 +690,26 @@ enum {
   SHD_SPACE_BLENDER_WORLD = 4,
 };
 
-enum {
+/* normal map, convention */
+enum eNodeNormalMap_Convention : short {
+  SHD_NORMAL_MAP_CONVENTION_OPENGL = 0,
+  SHD_NORMAL_MAP_CONVENTION_DIRECTX = 1,
+};
+
+/* normal map, base */
+enum eNodeNormalMap_Base : short {
+  SHD_NORMAL_MAP_BASE_ORIGINAL = 0,
+  SHD_NORMAL_MAP_BASE_DISPLACED = 1,
+};
+
+enum eNodeAO_Flag : short {
   SHD_AO_INSIDE = 1,
   SHD_AO_LOCAL = 2,
 };
+ENUM_OPERATORS(eNodeAO_Flag)
 
 /** Mapping node vector types. */
-enum {
+enum eNodeMapping_VectorType : short {
   NODE_MAPPING_TYPE_POINT = 0,
   NODE_MAPPING_TYPE_TEXTURE = 1,
   NODE_MAPPING_TYPE_VECTOR = 2,
@@ -2254,7 +717,7 @@ enum {
 };
 
 /** Rotation node vector types. */
-enum {
+enum eNodeVectorRotate_Type : short {
   NODE_VECTOR_ROTATE_TYPE_AXIS = 0,
   NODE_VECTOR_ROTATE_TYPE_AXIS_X = 1,
   NODE_VECTOR_ROTATE_TYPE_AXIS_Y = 2,
@@ -2263,11 +726,11 @@ enum {
 };
 
 /* math node clamp */
-enum {
+enum eNodeShader_MathClamp : char {
   SHD_MATH_CLAMP = 1,
 };
 
-typedef enum NodeMathOperation {
+enum NodeMathOperation {
   NODE_MATH_ADD = 0,
   NODE_MATH_SUBTRACT = 1,
   NODE_MATH_MULTIPLY = 2,
@@ -2309,9 +772,9 @@ typedef enum NodeMathOperation {
   NODE_MATH_SMOOTH_MIN = 38,
   NODE_MATH_SMOOTH_MAX = 39,
   NODE_MATH_FLOORED_MODULO = 40,
-} NodeMathOperation;
+};
 
-typedef enum NodeVectorMathOperation {
+enum NodeVectorMathOperation {
   NODE_VECTOR_MATH_ADD = 0,
   NODE_VECTOR_MATH_SUBTRACT = 1,
   NODE_VECTOR_MATH_MULTIPLY = 2,
@@ -2342,9 +805,12 @@ typedef enum NodeVectorMathOperation {
   NODE_VECTOR_MATH_REFRACT = 24,
   NODE_VECTOR_MATH_FACEFORWARD = 25,
   NODE_VECTOR_MATH_MULTIPLY_ADD = 26,
-} NodeVectorMathOperation;
+  NODE_VECTOR_MATH_POWER = 27,
+  NODE_VECTOR_MATH_SIGN = 28,
+  NODE_VECTOR_MATH_ROUND = 29,
+};
 
-typedef enum NodeBooleanMathOperation {
+enum NodeBooleanMathOperation {
   NODE_BOOLEAN_MATH_AND = 0,
   NODE_BOOLEAN_MATH_OR = 1,
   NODE_BOOLEAN_MATH_NOT = 2,
@@ -2356,22 +822,22 @@ typedef enum NodeBooleanMathOperation {
 
   NODE_BOOLEAN_MATH_IMPLY = 7,
   NODE_BOOLEAN_MATH_NIMPLY = 8,
-} NodeBooleanMathOperation;
+};
 
-typedef enum NodeShaderMixMode {
+enum NodeShaderMixMode : int8_t {
   NODE_MIX_MODE_UNIFORM = 0,
   NODE_MIX_MODE_NON_UNIFORM = 1,
-} NodeShaderMixMode;
+};
 
-typedef enum NodeCompareMode {
+enum NodeCompareMode : int8_t {
   NODE_COMPARE_MODE_ELEMENT = 0,
   NODE_COMPARE_MODE_LENGTH = 1,
   NODE_COMPARE_MODE_AVERAGE = 2,
   NODE_COMPARE_MODE_DOT_PRODUCT = 3,
   NODE_COMPARE_MODE_DIRECTION = 4
-} NodeCompareMode;
+};
 
-typedef enum NodeCompareOperation {
+enum NodeCompareOperation : int8_t {
   NODE_COMPARE_LESS_THAN = 0,
   NODE_COMPARE_LESS_EQUAL = 1,
   NODE_COMPARE_GREATER_THAN = 2,
@@ -2380,23 +846,44 @@ typedef enum NodeCompareOperation {
   NODE_COMPARE_NOT_EQUAL = 5,
   NODE_COMPARE_COLOR_BRIGHTER = 6,
   NODE_COMPARE_COLOR_DARKER = 7,
-} NodeCompareOperation;
+};
 
-typedef enum FloatToIntRoundingMode {
+enum NodeIntegerMathOperation {
+  NODE_INTEGER_MATH_ADD = 0,
+  NODE_INTEGER_MATH_SUBTRACT = 1,
+  NODE_INTEGER_MATH_MULTIPLY = 2,
+  NODE_INTEGER_MATH_DIVIDE = 3,
+  NODE_INTEGER_MATH_MULTIPLY_ADD = 4,
+  NODE_INTEGER_MATH_POWER = 5,
+  NODE_INTEGER_MATH_FLOORED_MODULO = 6,
+  NODE_INTEGER_MATH_ABSOLUTE = 7,
+  NODE_INTEGER_MATH_MINIMUM = 8,
+  NODE_INTEGER_MATH_MAXIMUM = 9,
+  NODE_INTEGER_MATH_GCD = 10,
+  NODE_INTEGER_MATH_LCM = 11,
+  NODE_INTEGER_MATH_NEGATE = 12,
+  NODE_INTEGER_MATH_SIGN = 13,
+  NODE_INTEGER_MATH_DIVIDE_FLOOR = 14,
+  NODE_INTEGER_MATH_DIVIDE_CEIL = 15,
+  NODE_INTEGER_MATH_DIVIDE_ROUND = 16,
+  NODE_INTEGER_MATH_MODULO = 17,
+};
+
+enum FloatToIntRoundingMode {
   FN_NODE_FLOAT_TO_INT_ROUND = 0,
   FN_NODE_FLOAT_TO_INT_FLOOR = 1,
   FN_NODE_FLOAT_TO_INT_CEIL = 2,
   FN_NODE_FLOAT_TO_INT_TRUNCATE = 3,
-} FloatToIntRoundingMode;
+};
 
 /** Clamp node types. */
-enum {
+enum eNodeClamp_Type : char {
   NODE_CLAMP_MINMAX = 0,
   NODE_CLAMP_RANGE = 1,
 };
 
 /** Map range node types. */
-enum {
+enum eNodeMapRange_Type : char {
   NODE_MAP_RANGE_LINEAR = 0,
   NODE_MAP_RANGE_STEPPED = 1,
   NODE_MAP_RANGE_SMOOTHSTEP = 2,
@@ -2404,111 +891,109 @@ enum {
 };
 
 /* mix rgb node flags */
-enum {
+enum eNodeShader_MixRgbFlag : char {
   SHD_MIXRGB_USE_ALPHA = 1,
   SHD_MIXRGB_CLAMP = 2,
 };
+ENUM_OPERATORS(eNodeShader_MixRgbFlag)
 
 /* Subsurface. */
 
-enum {
+enum eNodeSubsurface_Type : short {
 #ifdef DNA_DEPRECATED_ALLOW
   SHD_SUBSURFACE_COMPATIBLE = 0, /* Deprecated */
   SHD_SUBSURFACE_CUBIC = 1,
   SHD_SUBSURFACE_GAUSSIAN = 2,
 #endif
   SHD_SUBSURFACE_BURLEY = 3,
-  SHD_SUBSURFACE_RANDOM_WALK = 4,
+  SHD_SUBSURFACE_RANDOM_WALK_LEGACY = 4,
   SHD_SUBSURFACE_RANDOM_WALK_SKIN = 5,
+  SHD_SUBSURFACE_RANDOM_WALK = 6,
 };
 
 /* blur node */
-enum {
+enum eNodeBlur_Aspect : short {
   CMP_NODE_BLUR_ASPECT_NONE = 0,
   CMP_NODE_BLUR_ASPECT_Y = 1,
   CMP_NODE_BLUR_ASPECT_X = 2,
 };
 
-/* wrapping */
-enum {
-  CMP_NODE_WRAP_NONE = 0,
-  CMP_NODE_WRAP_X = 1,
-  CMP_NODE_WRAP_Y = 2,
-  CMP_NODE_WRAP_XY = 3,
+enum CMPNodeTranslateRepeatAxis {
+  CMP_NODE_TRANSLATE_REPEAT_AXIS_NONE = 0,
+  CMP_NODE_TRANSLATE_REPEAT_AXIS_X = 1,
+  CMP_NODE_TRANSLATE_REPEAT_AXIS_Y = 2,
+  CMP_NODE_TRANSLATE_REPEAT_AXIS_XY = 3,
+};
+
+enum CMPExtensionMode {
+  CMP_NODE_EXTENSION_MODE_CLIP = 0,
+  CMP_NODE_EXTENSION_MODE_EXTEND = 1,
+  CMP_NODE_EXTENSION_MODE_REPEAT = 2,
 };
 
 #define CMP_NODE_MASK_MBLUR_SAMPLES_MAX 64
 
-/* image */
-enum {
-  CMP_NODE_IMAGE_USE_STRAIGHT_OUTPUT = 1,
-};
-
 /* viewer and composite output. */
-enum {
+enum eNodeCompositor_OutputFlag : char {
   CMP_NODE_OUTPUT_IGNORE_ALPHA = 1,
 };
-
-/** Split Node. Stored in `custom2`. */
-typedef enum CMPNodeSplitAxis {
-  CMP_NODE_SPLIT_HORIZONTAL = 0,
-  CMP_NODE_SPLIT_VERTICAL = 1,
-} CMPNodeSplitAxis;
+ENUM_OPERATORS(eNodeCompositor_OutputFlag)
 
 /** Color Balance Node. Stored in `custom1`. */
-typedef enum CMPNodeColorBalanceMethod {
+enum CMPNodeColorBalanceMethod {
   CMP_NODE_COLOR_BALANCE_LGG = 0,
   CMP_NODE_COLOR_BALANCE_ASC_CDL = 1,
-} CMPNodeColorBalanceMethod;
+  CMP_NODE_COLOR_BALANCE_WHITEPOINT = 2,
+};
 
 /** Alpha Convert Node. Stored in `custom1`. */
-typedef enum CMPNodeAlphaConvertMode {
+enum CMPNodeAlphaConvertMode {
   CMP_NODE_ALPHA_CONVERT_PREMULTIPLY = 0,
   CMP_NODE_ALPHA_CONVERT_UNPREMULTIPLY = 1,
-} CMPNodeAlphaConvertMode;
+};
 
 /** Distance Matte Node. Stored in #NodeChroma.channel. */
-typedef enum CMPNodeDistanceMatteColorSpace {
-  CMP_NODE_DISTANCE_MATTE_COLOR_SPACE_YCCA = 0,
-  CMP_NODE_DISTANCE_MATTE_COLOR_SPACE_RGBA = 1,
-} CMPNodeDistanceMatteColorSpace;
+enum CMPNodeDistanceMatteColorSpace {
+  CMP_NODE_DISTANCE_MATTE_COLOR_SPACE_RGBA = 0,
+  CMP_NODE_DISTANCE_MATTE_COLOR_SPACE_YCCA = 1,
+};
 
 /** Color Spill Node. Stored in `custom2`. */
-typedef enum CMPNodeColorSpillLimitAlgorithm {
+enum CMPNodeColorSpillLimitAlgorithm {
   CMP_NODE_COLOR_SPILL_LIMIT_ALGORITHM_SINGLE = 0,
   CMP_NODE_COLOR_SPILL_LIMIT_ALGORITHM_AVERAGE = 1,
-} CMPNodeColorSpillLimitAlgorithm;
+};
 
 /** Channel Matte Node. Stored in #NodeChroma.algorithm. */
-typedef enum CMPNodeChannelMatteLimitAlgorithm {
+enum CMPNodeChannelMatteLimitAlgorithm {
   CMP_NODE_CHANNEL_MATTE_LIMIT_ALGORITHM_SINGLE = 0,
   CMP_NODE_CHANNEL_MATTE_LIMIT_ALGORITHM_MAX = 1,
-} CMPNodeChannelMatteLimitAlgorithm;
+};
 
 /* Flip Node. Stored in custom1. */
-typedef enum CMPNodeFlipMode {
+enum CMPNodeFlipMode {
   CMP_NODE_FLIP_X = 0,
   CMP_NODE_FLIP_Y = 1,
   CMP_NODE_FLIP_X_Y = 2,
-} CMPNodeFlipMode;
+};
 
 /* Scale Node. Stored in custom1. */
-typedef enum CMPNodeScaleMethod {
+enum CMPNodeScaleMethod {
   CMP_NODE_SCALE_RELATIVE = 0,
   CMP_NODE_SCALE_ABSOLUTE = 1,
   CMP_NODE_SCALE_RENDER_PERCENT = 2,
   CMP_NODE_SCALE_RENDER_SIZE = 3,
-} CMPNodeScaleMethod;
+};
 
 /* Scale Node. Stored in custom2. */
-typedef enum CMPNodeScaleRenderSizeMethod {
+enum CMPNodeScaleRenderSizeMethod {
   CMP_NODE_SCALE_RENDER_SIZE_STRETCH = 0,
   CMP_NODE_SCALE_RENDER_SIZE_FIT = 1,
   CMP_NODE_SCALE_RENDER_SIZE_CROP = 2,
-} CMPNodeScaleRenderSizeMethod;
+};
 
 /* Filter Node. Stored in custom1. */
-typedef enum CMPNodeFilterMethod {
+enum CMPNodeFilterMethod {
   CMP_NODE_FILTER_SOFT = 0,
   CMP_NODE_FILTER_SHARP_BOX = 1,
   CMP_NODE_FILTER_LAPLACE = 2,
@@ -2517,336 +1002,372 @@ typedef enum CMPNodeFilterMethod {
   CMP_NODE_FILTER_KIRSCH = 5,
   CMP_NODE_FILTER_SHADOW = 6,
   CMP_NODE_FILTER_SHARP_DIAMOND = 7,
-} CMPNodeFilterMethod;
+};
 
 /* Levels Node. Stored in custom1. */
-typedef enum CMPNodeLevelsChannel {
+enum CMPNodeLevelsChannel {
   CMP_NODE_LEVLES_LUMINANCE = 1,
   CMP_NODE_LEVLES_RED = 2,
   CMP_NODE_LEVLES_GREEN = 3,
   CMP_NODE_LEVLES_BLUE = 4,
   CMP_NODE_LEVLES_LUMINANCE_BT709 = 5,
-} CMPNodeLevelsChannel;
+};
 
 /* Tone Map Node. Stored in NodeTonemap.type. */
-typedef enum CMPNodeToneMapType {
+enum CMPNodeToneMapType {
   CMP_NODE_TONE_MAP_SIMPLE = 0,
   CMP_NODE_TONE_MAP_PHOTORECEPTOR = 1,
-} CMPNodeToneMapType;
+};
 
 /* Track Position Node. Stored in custom1. */
-typedef enum CMPNodeTrackPositionMode {
+enum CMPNodeTrackPositionMode {
   CMP_NODE_TRACK_POSITION_ABSOLUTE = 0,
   CMP_NODE_TRACK_POSITION_RELATIVE_START = 1,
   CMP_NODE_TRACK_POSITION_RELATIVE_FRAME = 2,
   CMP_NODE_TRACK_POSITION_ABSOLUTE_FRAME = 3,
-} CMPNodeTrackPositionMode;
+};
 
 /* Glare Node. Stored in NodeGlare.type. */
-typedef enum CMPNodeGlareType {
+enum CMPNodeGlareType {
   CMP_NODE_GLARE_SIMPLE_STAR = 0,
   CMP_NODE_GLARE_FOG_GLOW = 1,
   CMP_NODE_GLARE_STREAKS = 2,
   CMP_NODE_GLARE_GHOST = 3,
   CMP_NODE_GLARE_BLOOM = 4,
-} CMPNodeGlareType;
+  CMP_NODE_GLARE_SUN_BEAMS = 5,
+  CMP_NODE_GLARE_KERNEL = 6,
+};
 
 /* Kuwahara Node. Stored in variation */
-typedef enum CMPNodeKuwahara {
+enum CMPNodeKuwahara {
   CMP_NODE_KUWAHARA_CLASSIC = 0,
   CMP_NODE_KUWAHARA_ANISOTROPIC = 1,
-} CMPNodeKuwahara;
+};
 
-/* Stabilize 2D node. Stored in custom1. */
-typedef enum CMPNodeStabilizeInterpolation {
-  CMP_NODE_STABILIZE_INTERPOLATION_NEAREST = 0,
-  CMP_NODE_STABILIZE_INTERPOLATION_BILINEAR = 1,
-  CMP_NODE_STABILIZE_INTERPOLATION_BICUBIC = 2,
-} CMPNodeStabilizeInterpolation;
-
-/* Stabilize 2D node. Stored in custom2. */
-typedef enum CMPNodeStabilizeInverse {
-  CMP_NODE_STABILIZE_FLAG_INVERSE = 1,
-} CMPNodeStabilizeInverse;
-
-#define CMP_NODE_PLANE_TRACK_DEFORM_MOTION_BLUR_SAMPLES_MAX 64
-
-/* Plane track deform node. */
-typedef enum CMPNodePlaneTrackDeformFlags {
-  CMP_NODE_PLANE_TRACK_DEFORM_FLAG_MOTION_BLUR = 1,
-} CMPNodePlaneTrackDeformFlags;
-
-/* Set Alpha Node. */
+/* Shared between nodes with interpolation option. */
+enum CMPNodeInterpolation {
+  CMP_NODE_INTERPOLATION_NEAREST = 0,
+  CMP_NODE_INTERPOLATION_BILINEAR = 1,
+  CMP_NODE_INTERPOLATION_BICUBIC = 2,
+  CMP_NODE_INTERPOLATION_ANISOTROPIC = 3,
+};
 
 /** #NodeSetAlpha.mode */
-typedef enum CMPNodeSetAlphaMode {
+enum CMPNodeSetAlphaMode {
   CMP_NODE_SETALPHA_MODE_APPLY = 0,
   CMP_NODE_SETALPHA_MODE_REPLACE_ALPHA = 1,
-} CMPNodeSetAlphaMode;
+};
 
-/* Denoise Node. */
+/** #NodeBlur.type */
+enum CMPNodeBlurType {
+  CMP_NODE_BLUR_TYPE_BOX = 0,
+  CMP_NODE_BLUR_TYPE_TENT = 1,
+  CMP_NODE_BLUR_TYPE_QUAD = 2,
+  CMP_NODE_BLUR_TYPE_CUBIC = 3,
+  CMP_NODE_BLUR_TYPE_CATROM = 4,
+  CMP_NODE_BLUR_TYPE_GAUSS = 5,
+  CMP_NODE_BLUR_TYPE_MITCH = 6,
+  CMP_NODE_BLUR_TYPE_FAST_GAUSS = 7,
+};
 
 /** #NodeDenoise.prefilter */
-typedef enum CMPNodeDenoisePrefilter {
+enum CMPNodeDenoisePrefilter {
   CMP_NODE_DENOISE_PREFILTER_FAST = 0,
   CMP_NODE_DENOISE_PREFILTER_NONE = 1,
   CMP_NODE_DENOISE_PREFILTER_ACCURATE = 2
-} CMPNodeDenoisePrefilter;
+};
+
+/** #NodeDenoise.quality */
+enum CMPNodeDenoiseQuality {
+  CMP_NODE_DENOISE_QUALITY_SCENE = 0,
+  CMP_NODE_DENOISE_QUALITY_HIGH = 1,
+  CMP_NODE_DENOISE_QUALITY_BALANCED = 2,
+  CMP_NODE_DENOISE_QUALITY_FAST = 3,
+};
 
 /* Color combine/separate modes */
 
-typedef enum CMPNodeCombSepColorMode {
+enum CMPNodeCombSepColorMode : uint8_t {
   CMP_NODE_COMBSEP_COLOR_RGB = 0,
   CMP_NODE_COMBSEP_COLOR_HSV = 1,
   CMP_NODE_COMBSEP_COLOR_HSL = 2,
   CMP_NODE_COMBSEP_COLOR_YCC = 3,
   CMP_NODE_COMBSEP_COLOR_YUV = 4,
-} CMPNodeCombSepColorMode;
-
-/* Filtering modes Compositor MapUV node, stored in custom2. */
-typedef enum CMPNodeMapUVFiltering {
-  CMP_NODE_MAP_UV_FILTERING_NEAREST = 0,
-  CMP_NODE_MAP_UV_FILTERING_BILINEAR = 1,
-  CMP_NODE_MAP_UV_FILTERING_BICUBIC = 2,
-  CMP_NODE_MAP_UV_FILTERING_ANISOTROPIC = 3,
-} CMPNodeMapUVFiltering;
+};
 
 /* Cryptomatte node source. */
-typedef enum CMPNodeCryptomatteSource {
+enum CMPNodeCryptomatteSource {
   CMP_NODE_CRYPTOMATTE_SOURCE_RENDER = 0,
   CMP_NODE_CRYPTOMATTE_SOURCE_IMAGE = 1,
-} CMPNodeCryptomatteSource;
-
-/* Point Density shader node */
-
-enum {
-  SHD_POINTDENSITY_SOURCE_PSYS = 0,
-  SHD_POINTDENSITY_SOURCE_OBJECT = 1,
 };
 
-enum {
-  SHD_POINTDENSITY_SPACE_OBJECT = 0,
-  SHD_POINTDENSITY_SPACE_WORLD = 1,
+/* Channel Matte node, stored in custom1. */
+enum CMPNodeChannelMatteColorSpace {
+  CMP_NODE_CHANNEL_MATTE_CS_RGB = 0,
+  CMP_NODE_CHANNEL_MATTE_CS_HSV = 1,
+  CMP_NODE_CHANNEL_MATTE_CS_YUV = 2,
+  CMP_NODE_CHANNEL_MATTE_CS_YCC = 3,
 };
 
-enum {
-  SHD_POINTDENSITY_COLOR_PARTAGE = 1,
-  SHD_POINTDENSITY_COLOR_PARTSPEED = 2,
-  SHD_POINTDENSITY_COLOR_PARTVEL = 3,
+/* NodeLensDist.distortion_type. */
+enum CMPNodeLensDistortionType {
+  CMP_NODE_LENS_DISTORTION_RADIAL = 0,
+  CMP_NODE_LENS_DISTORTION_HORIZONTAL = 1,
 };
 
-enum {
-  SHD_POINTDENSITY_COLOR_VERTCOL = 0,
-  SHD_POINTDENSITY_COLOR_VERTWEIGHT = 1,
-  SHD_POINTDENSITY_COLOR_VERTNOR = 2,
+/* Alpha Over node. Stored in custom1. */
+enum CMPNodeAlphaOverOperationType {
+  CMP_NODE_ALPHA_OVER_OPERATION_TYPE_OVER = 0,
+  CMP_NODE_ALPHA_OVER_OPERATION_TYPE_DISJOINT_OVER = 1,
+  CMP_NODE_ALPHA_OVER_OPERATION_TYPE_CONJOINT_OVER = 2,
+};
+
+/* Relative To Pixel node. Stored in custom1. */
+enum CMPNodeRelativeToPixelDataType {
+  CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_FLOAT = 0,
+  CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_VECTOR = 1,
+};
+
+/* Relative To Pixel node. Stored in custom2. */
+enum CMPNodeRelativeToPixelReferenceDimension {
+  CMP_NODE_RELATIVE_TO_PIXEL_REFERENCE_DIMENSION_PER_DIMENSION = 0,
+  CMP_NODE_RELATIVE_TO_PIXEL_REFERENCE_DIMENSION_X = 1,
+  CMP_NODE_RELATIVE_TO_PIXEL_REFERENCE_DIMENSION_Y = 2,
+  CMP_NODE_RELATIVE_TO_PIXEL_REFERENCE_DIMENSION_GREATER = 3,
+  CMP_NODE_RELATIVE_TO_PIXEL_REFERENCE_DIMENSION_SMALLER = 4,
+  CMP_NODE_RELATIVE_TO_PIXEL_REFERENCE_DIMENSION_DIAGONAL = 5,
+};
+
+enum CMPNodeStringToImageHorizontalAlignment {
+  CMP_NODE_STRING_TO_IMAGE_HORIZONTAL_ALIGNMENT_LEFT = 0,
+  CMP_NODE_STRING_TO_IMAGE_HORIZONTAL_ALIGNMENT_CENTER = 1,
+  CMP_NODE_STRING_TO_IMAGE_HORIZONTAL_ALIGNMENT_RIGHT = 2,
+};
+
+enum CMPNodeStringToImageVerticalAlignment {
+  CMP_NODE_STRING_TO_IMAGE_VERTICAL_ALIGNMENT_TOP = 0,
+  CMP_NODE_STRING_TO_IMAGE_VERTICAL_ALIGNMENT_TOP_BASELINE = 1,
+  CMP_NODE_STRING_TO_IMAGE_VERTICAL_ALIGNMENT_MIDDLE = 2,
+  CMP_NODE_STRING_TO_IMAGE_VERTICAL_ALIGNMENT_BOTTOM_BASELINE = 3,
+  CMP_NODE_STRING_TO_IMAGE_VERTICAL_ALIGNMENT_BOTTOM = 4,
+};
+
+/* Scattering phase functions */
+enum eNodeScattering_PhaseFunc : short {
+  SHD_PHASE_HENYEY_GREENSTEIN = 0,
+  SHD_PHASE_FOURNIER_FORAND = 1,
+  SHD_PHASE_DRAINE = 2,
+  SHD_PHASE_RAYLEIGH = 3,
+  SHD_PHASE_MIE = 4,
 };
 
 /* Output shader node */
 
-typedef enum NodeShaderOutputTarget {
+enum NodeShaderOutputTarget {
   SHD_OUTPUT_ALL = 0,
   SHD_OUTPUT_EEVEE = 1,
   SHD_OUTPUT_CYCLES = 2,
-} NodeShaderOutputTarget;
+};
 
 /* Geometry Nodes */
 
-typedef enum GeometryNodeProximityTargetType {
+enum GeometryNodeProximityTargetType : uint8_t {
   GEO_NODE_PROX_TARGET_POINTS = 0,
   GEO_NODE_PROX_TARGET_EDGES = 1,
   GEO_NODE_PROX_TARGET_FACES = 2,
-} GeometryNodeProximityTargetType;
+};
 
-typedef enum GeometryNodeCurvePrimitiveCircleMode {
+enum GeometryNodeCurvePrimitiveCircleMode {
   GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_POINTS = 0,
   GEO_NODE_CURVE_PRIMITIVE_CIRCLE_TYPE_RADIUS = 1
-} GeometryNodeCurvePrimitiveCircleMode;
+};
 
-typedef enum GeometryNodeCurveHandleType {
+enum GeometryNodeCurveHandleType : uint8_t {
   GEO_NODE_CURVE_HANDLE_FREE = 0,
   GEO_NODE_CURVE_HANDLE_AUTO = 1,
   GEO_NODE_CURVE_HANDLE_VECTOR = 2,
   GEO_NODE_CURVE_HANDLE_ALIGN = 3
-} GeometryNodeCurveHandleType;
+};
 
-typedef enum GeometryNodeCurveHandleMode {
+enum GeometryNodeCurveHandleMode : uint8_t {
   GEO_NODE_CURVE_HANDLE_LEFT = (1 << 0),
   GEO_NODE_CURVE_HANDLE_RIGHT = (1 << 1)
-} GeometryNodeCurveHandleMode;
+};
+ENUM_OPERATORS(GeometryNodeCurveHandleMode)
 
-typedef enum GeometryNodeTriangulateNGons {
-  GEO_NODE_TRIANGULATE_NGON_BEAUTY = 0,
-  GEO_NODE_TRIANGULATE_NGON_EARCLIP = 1,
-} GeometryNodeTriangulateNGons;
-
-typedef enum GeometryNodeTriangulateQuads {
-  GEO_NODE_TRIANGULATE_QUAD_BEAUTY = 0,
-  GEO_NODE_TRIANGULATE_QUAD_FIXED = 1,
-  GEO_NODE_TRIANGULATE_QUAD_ALTERNATE = 2,
-  GEO_NODE_TRIANGULATE_QUAD_SHORTEDGE = 3,
-  GEO_NODE_TRIANGULATE_QUAD_LONGEDGE = 4,
-} GeometryNodeTriangulateQuads;
-
-typedef enum GeometryNodeDistributePointsInVolumeMode {
+enum GeometryNodeDistributePointsInVolumeMode {
   GEO_NODE_DISTRIBUTE_POINTS_IN_VOLUME_DENSITY_RANDOM = 0,
   GEO_NODE_DISTRIBUTE_POINTS_IN_VOLUME_DENSITY_GRID = 1,
-} GeometryNodeDistributePointsInVolumeMode;
+};
 
-typedef enum GeometryNodeDistributePointsOnFacesMode {
+enum GeometryNodeDistributePointsOnFacesMode {
   GEO_NODE_POINT_DISTRIBUTE_POINTS_ON_FACES_RANDOM = 0,
   GEO_NODE_POINT_DISTRIBUTE_POINTS_ON_FACES_POISSON = 1,
-} GeometryNodeDistributePointsOnFacesMode;
+};
 
-typedef enum GeometryNodeExtrudeMeshMode {
+enum GeometryNodeExtrudeMeshMode : uint8_t {
   GEO_NODE_EXTRUDE_MESH_VERTICES = 0,
   GEO_NODE_EXTRUDE_MESH_EDGES = 1,
   GEO_NODE_EXTRUDE_MESH_FACES = 2,
-} GeometryNodeExtrudeMeshMode;
+};
 
-typedef enum FunctionNodeRotateEulerType {
+enum FunctionNodeRotateEulerType {
   FN_NODE_ROTATE_EULER_TYPE_EULER = 0,
   FN_NODE_ROTATE_EULER_TYPE_AXIS_ANGLE = 1,
-} FunctionNodeRotateEulerType;
+};
 
-typedef enum FunctionNodeRotateEulerSpace {
+enum FunctionNodeRotateEulerSpace {
   FN_NODE_ROTATE_EULER_SPACE_OBJECT = 0,
   FN_NODE_ROTATE_EULER_SPACE_LOCAL = 1,
-} FunctionNodeRotateEulerSpace;
+};
 
-typedef enum NodeAlignEulerToVectorAxis {
+enum NodeAlignEulerToVectorAxis {
   FN_NODE_ALIGN_EULER_TO_VECTOR_AXIS_X = 0,
   FN_NODE_ALIGN_EULER_TO_VECTOR_AXIS_Y = 1,
   FN_NODE_ALIGN_EULER_TO_VECTOR_AXIS_Z = 2,
-} NodeAlignEulerToVectorAxis;
+};
 
-typedef enum NodeAlignEulerToVectorPivotAxis {
+enum NodeAlignEulerToVectorPivotAxis {
   FN_NODE_ALIGN_EULER_TO_VECTOR_PIVOT_AXIS_AUTO = 0,
   FN_NODE_ALIGN_EULER_TO_VECTOR_PIVOT_AXIS_X = 1,
   FN_NODE_ALIGN_EULER_TO_VECTOR_PIVOT_AXIS_Y = 2,
   FN_NODE_ALIGN_EULER_TO_VECTOR_PIVOT_AXIS_Z = 3,
-} NodeAlignEulerToVectorPivotAxis;
+};
 
-typedef enum GeometryNodeTransformSpace {
+enum GeometryNodeTransformSpace : uint8_t {
   GEO_NODE_TRANSFORM_SPACE_ORIGINAL = 0,
   GEO_NODE_TRANSFORM_SPACE_RELATIVE = 1,
-} GeometryNodeTransformSpace;
+};
 
-typedef enum GeometryNodePointsToVolumeResolutionMode {
+enum GeometryNodePointsToVolumeResolutionMode : uint8_t {
   GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_AMOUNT = 0,
   GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_SIZE = 1,
-} GeometryNodePointsToVolumeResolutionMode;
+};
 
-typedef enum GeometryNodeMeshCircleFillType {
+enum GeometryNodeMeshCircleFillType : uint8_t {
   GEO_NODE_MESH_CIRCLE_FILL_NONE = 0,
   GEO_NODE_MESH_CIRCLE_FILL_NGON = 1,
   GEO_NODE_MESH_CIRCLE_FILL_TRIANGLE_FAN = 2,
-} GeometryNodeMeshCircleFillType;
+};
 
-typedef enum GeometryNodeMergeByDistanceMode {
+enum GeometryNodeMergeByDistanceMode : uint8_t {
   GEO_NODE_MERGE_BY_DISTANCE_MODE_ALL = 0,
   GEO_NODE_MERGE_BY_DISTANCE_MODE_CONNECTED = 1,
-} GeometryNodeMergeByDistanceMode;
+};
 
-typedef enum GeometryNodeUVUnwrapMethod {
+enum GeometryNodeUVUnwrapMethod : uint8_t {
   GEO_NODE_UV_UNWRAP_METHOD_ANGLE_BASED = 0,
   GEO_NODE_UV_UNWRAP_METHOD_CONFORMAL = 1,
-} GeometryNodeUVUnwrapMethod;
+  GEO_NODE_UV_UNWRAP_METHOD_MINIMUM_STRETCH = 2,
+};
 
-typedef enum GeometryNodeMeshLineMode {
+enum GeometryNodeRealizeInstanceFlag {
+  GEO_NODE_REALIZE_TO_POINT_DOMAIN = (1 << 0),
+};
+
+enum GeometryNodeMeshLineMode : uint8_t {
   GEO_NODE_MESH_LINE_MODE_END_POINTS = 0,
   GEO_NODE_MESH_LINE_MODE_OFFSET = 1,
-} GeometryNodeMeshLineMode;
+};
 
-typedef enum GeometryNodeMeshLineCountMode {
+enum GeometryNodeMeshLineCountMode : uint8_t {
   GEO_NODE_MESH_LINE_COUNT_TOTAL = 0,
   GEO_NODE_MESH_LINE_COUNT_RESOLUTION = 1,
-} GeometryNodeMeshLineCountMode;
+};
 
-typedef enum GeometryNodeCurvePrimitiveArcMode {
+enum GeometryNodeCurvePrimitiveArcMode : uint8_t {
   GEO_NODE_CURVE_PRIMITIVE_ARC_TYPE_POINTS = 0,
   GEO_NODE_CURVE_PRIMITIVE_ARC_TYPE_RADIUS = 1,
-} GeometryNodeCurvePrimitiveArcMode;
+};
 
-typedef enum GeometryNodeCurvePrimitiveLineMode {
+enum GeometryNodeCurvePrimitiveLineMode : uint8_t {
   GEO_NODE_CURVE_PRIMITIVE_LINE_MODE_POINTS = 0,
   GEO_NODE_CURVE_PRIMITIVE_LINE_MODE_DIRECTION = 1
-} GeometryNodeCurvePrimitiveLineMode;
+};
 
-typedef enum GeometryNodeCurvePrimitiveQuadMode {
+enum GeometryNodeCurvePrimitiveQuadMode : uint8_t {
   GEO_NODE_CURVE_PRIMITIVE_QUAD_MODE_RECTANGLE = 0,
   GEO_NODE_CURVE_PRIMITIVE_QUAD_MODE_PARALLELOGRAM = 1,
   GEO_NODE_CURVE_PRIMITIVE_QUAD_MODE_TRAPEZOID = 2,
   GEO_NODE_CURVE_PRIMITIVE_QUAD_MODE_KITE = 3,
   GEO_NODE_CURVE_PRIMITIVE_QUAD_MODE_POINTS = 4,
-} GeometryNodeCurvePrimitiveQuadMode;
+};
 
-typedef enum GeometryNodeCurvePrimitiveBezierSegmentMode {
+enum GeometryNodeCurvePrimitiveBezierSegmentMode : uint8_t {
   GEO_NODE_CURVE_PRIMITIVE_BEZIER_SEGMENT_POSITION = 0,
   GEO_NODE_CURVE_PRIMITIVE_BEZIER_SEGMENT_OFFSET = 1,
-} GeometryNodeCurvePrimitiveBezierSegmentMode;
+};
 
-typedef enum GeometryNodeCurveResampleMode {
+enum GeometryNodeCurveResampleMode : uint8_t {
   GEO_NODE_CURVE_RESAMPLE_COUNT = 0,
   GEO_NODE_CURVE_RESAMPLE_LENGTH = 1,
   GEO_NODE_CURVE_RESAMPLE_EVALUATED = 2,
-} GeometryNodeCurveResampleMode;
+};
 
-typedef enum GeometryNodeCurveSampleMode {
+enum GeometryNodeCurveSampleMode : uint8_t {
   GEO_NODE_CURVE_SAMPLE_FACTOR = 0,
   GEO_NODE_CURVE_SAMPLE_LENGTH = 1,
-} GeometryNodeCurveSampleMode;
+};
 
-typedef enum GeometryNodeCurveFilletMode {
+enum GeometryNodeCurveFilletMode : uint8_t {
   GEO_NODE_CURVE_FILLET_BEZIER = 0,
   GEO_NODE_CURVE_FILLET_POLY = 1,
-} GeometryNodeCurveFilletMode;
+};
 
-typedef enum GeometryNodeAttributeTransferMode {
+enum GeometryNodeAttributeTransferMode : uint8_t {
   GEO_NODE_ATTRIBUTE_TRANSFER_NEAREST_FACE_INTERPOLATED = 0,
   GEO_NODE_ATTRIBUTE_TRANSFER_NEAREST = 1,
   GEO_NODE_ATTRIBUTE_TRANSFER_INDEX = 2,
-} GeometryNodeAttributeTransferMode;
+};
 
-typedef enum GeometryNodeRaycastMapMode {
+enum GeometryNodeRaycastMapMode : uint8_t {
   GEO_NODE_RAYCAST_INTERPOLATED = 0,
   GEO_NODE_RAYCAST_NEAREST = 1,
-} GeometryNodeRaycastMapMode;
+};
 
-typedef enum GeometryNodeCurveFillMode {
+enum GeometryNodeCurveFillMode : uint8_t {
   GEO_NODE_CURVE_FILL_MODE_TRIANGULATED = 0,
   GEO_NODE_CURVE_FILL_MODE_NGONS = 1,
-} GeometryNodeCurveFillMode;
+};
 
-typedef enum GeometryNodeMeshToPointsMode {
+/** See #CDT_output_type in BLI_delaunay_2d.hh for winding rule details. */
+enum GeometryNodeCurveFillRule : uint8_t {
+  /** Even-odd winding rule for hole detection. */
+  GEO_NODE_CURVE_FILL_RULE_EVEN_ODD = 0,
+  /** Non-zero winding rule. */
+  GEO_NODE_CURVE_FILL_RULE_NON_ZERO = 1,
+};
+
+enum GeometryNodeMeshToPointsMode : uint8_t {
   GEO_NODE_MESH_TO_POINTS_VERTICES = 0,
   GEO_NODE_MESH_TO_POINTS_EDGES = 1,
   GEO_NODE_MESH_TO_POINTS_FACES = 2,
   GEO_NODE_MESH_TO_POINTS_CORNERS = 3,
-} GeometryNodeMeshToPointsMode;
+};
 
-typedef enum GeometryNodeStringToCurvesOverflowMode {
+enum GeometryNodeStringToCurvesOverflowMode : uint8_t {
   GEO_NODE_STRING_TO_CURVES_MODE_OVERFLOW = 0,
   GEO_NODE_STRING_TO_CURVES_MODE_SCALE_TO_FIT = 1,
   GEO_NODE_STRING_TO_CURVES_MODE_TRUNCATE = 2,
-} GeometryNodeStringToCurvesOverflowMode;
+};
 
-typedef enum GeometryNodeStringToCurvesAlignXMode {
+enum GeometryNodeStringToCurvesAlignXMode : uint8_t {
   GEO_NODE_STRING_TO_CURVES_ALIGN_X_LEFT = 0,
   GEO_NODE_STRING_TO_CURVES_ALIGN_X_CENTER = 1,
   GEO_NODE_STRING_TO_CURVES_ALIGN_X_RIGHT = 2,
   GEO_NODE_STRING_TO_CURVES_ALIGN_X_JUSTIFY = 3,
   GEO_NODE_STRING_TO_CURVES_ALIGN_X_FLUSH = 4,
-} GeometryNodeStringToCurvesAlignXMode;
+};
 
-typedef enum GeometryNodeStringToCurvesAlignYMode {
+enum GeometryNodeStringToCurvesAlignYMode : uint8_t {
   GEO_NODE_STRING_TO_CURVES_ALIGN_Y_TOP_BASELINE = 0,
   GEO_NODE_STRING_TO_CURVES_ALIGN_Y_TOP = 1,
   GEO_NODE_STRING_TO_CURVES_ALIGN_Y_MIDDLE = 2,
   GEO_NODE_STRING_TO_CURVES_ALIGN_Y_BOTTOM_BASELINE = 3,
   GEO_NODE_STRING_TO_CURVES_ALIGN_Y_BOTTOM = 4,
-} GeometryNodeStringToCurvesAlignYMode;
+};
 
-typedef enum GeometryNodeStringToCurvesPivotMode {
+enum GeometryNodeStringToCurvesPivotMode : uint8_t {
   GEO_NODE_STRING_TO_CURVES_PIVOT_MODE_MIDPOINT = 0,
   GEO_NODE_STRING_TO_CURVES_PIVOT_MODE_TOP_LEFT = 1,
   GEO_NODE_STRING_TO_CURVES_PIVOT_MODE_TOP_CENTER = 2,
@@ -2854,21 +1375,2671 @@ typedef enum GeometryNodeStringToCurvesPivotMode {
   GEO_NODE_STRING_TO_CURVES_PIVOT_MODE_BOTTOM_LEFT = 4,
   GEO_NODE_STRING_TO_CURVES_PIVOT_MODE_BOTTOM_CENTER = 5,
   GEO_NODE_STRING_TO_CURVES_PIVOT_MODE_BOTTOM_RIGHT = 6,
-} GeometryNodeStringToCurvesPivotMode;
+};
 
-typedef enum GeometryNodeDeleteGeometryMode {
+enum GeometryNodeDeleteGeometryMode : int8_t {
   GEO_NODE_DELETE_GEOMETRY_MODE_ALL = 0,
   GEO_NODE_DELETE_GEOMETRY_MODE_EDGE_FACE = 1,
   GEO_NODE_DELETE_GEOMETRY_MODE_ONLY_FACE = 2,
-} GeometryNodeDeleteGeometryMode;
+};
 
-typedef enum GeometryNodeScaleElementsMode {
+enum GeometryNodeScaleElementsMode {
   GEO_NODE_SCALE_ELEMENTS_UNIFORM = 0,
   GEO_NODE_SCALE_ELEMENTS_SINGLE_AXIS = 1,
-} GeometryNodeScaleElementsMode;
+};
 
-typedef enum NodeCombSepColorMode {
+enum NodeCombSepColorMode : int8_t {
   NODE_COMBSEP_COLOR_RGB = 0,
   NODE_COMBSEP_COLOR_HSV = 1,
   NODE_COMBSEP_COLOR_HSL = 2,
-} NodeCombSepColorMode;
+};
+
+enum GeometryNodeGizmoColor : int {
+  GEO_NODE_GIZMO_COLOR_PRIMARY = 0,
+  GEO_NODE_GIZMO_COLOR_SECONDARY = 1,
+  GEO_NODE_GIZMO_COLOR_X = 2,
+  GEO_NODE_GIZMO_COLOR_Y = 3,
+  GEO_NODE_GIZMO_COLOR_Z = 4,
+};
+
+enum GeometryNodeLinearGizmoDrawStyle : int {
+  GEO_NODE_LINEAR_GIZMO_DRAW_STYLE_ARROW = 0,
+  GEO_NODE_LINEAR_GIZMO_DRAW_STYLE_CROSS = 1,
+  GEO_NODE_LINEAR_GIZMO_DRAW_STYLE_BOX = 2,
+};
+
+enum NodeGeometryTransformMode {
+  GEO_NODE_TRANSFORM_MODE_COMPONENTS = 0,
+  GEO_NODE_TRANSFORM_MODE_MATRIX = 1,
+};
+
+enum NodeGeometryMergeLayersMode {
+  GEO_NODE_MERGE_LAYERS_BY_NAME = 0,
+  GEO_NODE_MERGE_LAYERS_BY_ID = 1,
+};
+
+enum NodeGeometryGreasePencilStrokeType : int8_t {
+  GEO_NODE_GREASE_PENCIL_STROKE = 0,
+  GEO_NODE_GREASE_PENCIL_FILL = 1,
+  GEO_NODE_GREASE_PENCIL_BOTH = 2,
+};
+
+struct bNodeStack {
+  float vec[4] = {};
+  float min = 0, max = 0;
+  void *data = nullptr;
+  /** When input has link, tagged before executing. */
+  short hasinput = 0;
+  /** When output is linked, tagged before executing. */
+  short hasoutput = 0;
+  /** Type of data pointer. */
+  eNodeStack_Datatype datatype = {};
+  /** Type of socket stack comes from, to remap linking different sockets. */
+  short sockettype = 0;
+  /** Data is a copy of external data (no freeing). */
+  short is_copy = 0;
+  /** Data is used by external nodes (no freeing). */
+  short external = 0;
+  char _pad[4] = {};
+};
+
+struct bNodeSocket {
+  struct bNodeSocket *next = nullptr, *prev = nullptr;
+
+  /** User-defined properties. */
+  IDProperty *prop = nullptr;
+
+  /** Unique identifier for mapping. */
+  char identifier[64] = "";
+
+  char name[/*MAX_NAME*/ 64] = "";
+
+  /** Only used for the Image and OutputFile nodes, should be removed at some point. */
+  void *storage = nullptr;
+
+  /**
+   * The socket's data type.
+   */
+  eNodeSocketDatatype type = {};
+  eNodeSocketFlag flag = {};
+  /**
+   * Maximum number of links that can connect to the socket. Read via #nodeSocketLinkLimit, because
+   * the limit might be defined on the socket type, in which case this value does not have any
+   * effect. It is necessary to store this in the socket because it is exposed as an RNA property
+   * for custom nodes.
+   */
+  short limit = 0;
+  /** Input/output type. */
+  eNodeSocketInOut in_out = {};
+  /** Runtime type information. */
+  bke::bNodeSocketType *typeinfo = nullptr;
+  /** Runtime type identifier. */
+  char idname[64] = "";
+
+  /** Default input value used for unlinked sockets. */
+  void *default_value = nullptr;
+
+  /** Local stack index for "node_exec". */
+  int stack_index = 0;
+  eNodeSocketDisplayShape display_shape = SOCK_DISPLAY_SHAPE_CIRCLE;
+
+  /* #AttrDomain used when the geometry nodes modifier creates an attribute for a group
+   * output. */
+  char attribute_domain = 0;
+
+  char _pad[2] = {};
+
+  /** Custom dynamic defined label. */
+  char label[/*MAX_NAME*/ 64] = "";
+  char description[/*MAX_NAME*/ 64] = "";
+
+  /**
+   * The default attribute name to use for geometry nodes modifier output attribute sockets.
+   * \note Storing this pointer in every single socket exposes the bad design of using sockets
+   * to describe group inputs and outputs. In the future, it should be stored in socket
+   * declarations.
+   */
+  char *default_attribute_name = nullptr;
+
+  /* internal data to retrieve relations and groups
+   * DEPRECATED, now uses the generic identifier string instead
+   */
+  /** Group socket identifiers, to find matching pairs after reading files. */
+  DNA_DEPRECATED int own_index = 0;
+  /* XXX deprecated, only used for restoring old group node links */
+  DNA_DEPRECATED int to_index = 0;
+
+  /** A link pointer, set in #BKE_ntree_update. */
+  struct bNodeLink *link = nullptr;
+
+  /* XXX deprecated, socket input values are stored in default_value now.
+   * kept for forward compatibility */
+  /** Custom data for inputs, only UI writes in this. */
+  DNA_DEPRECATED bNodeStack ns;
+
+  bke::bNodeSocketRuntime *runtime = nullptr;
+
+#ifdef __cplusplus
+  /** The cached #UString that matches the socket identifier. */
+  UString identifier_ustr() const;
+
+  /**
+   * Whether the socket is hidden in a way that the user can control.
+   *
+   * \note: This is not the exact opposite of `is_visible()` which takes other things into account.
+   */
+  bool is_user_hidden() const;
+  /**
+   * Socket visibility depends on a few different factors like whether it's hidden by the user,
+   * it's available or it's inferred to be hidden based on other inputs.
+   *
+   * A visible socket has a valid #bNodeSocketRuntime::location. However, it may not actually be
+   * drawn as stand-alone socket if it's in a collapsed panel. To check for that, use
+   * #is_icon_visible.
+   */
+  bool is_visible() const;
+  /**
+   * The socket is visible and it's drawn as a stand-alone icon in the node editor. So any parent
+   * panel is open.
+   */
+  bool is_icon_visible() const;
+  /**
+   * Unavailable sockets are usually treated as if they don't exist. It's not something that can be
+   * controlled by users for built-in nodes.
+   */
+  bool is_available() const;
+  /**
+   * Whether this socket is in a collapsed panel.
+   */
+  bool is_panel_collapsed() const;
+  /**
+   * Inputs may be grayed out if they are detected to be not affecting the output and the node is
+   * not itself some kind of output node.
+   */
+  bool is_inactive() const;
+  /**
+   * False when this input socket definitely does not affect the output.
+   */
+  bool affects_node_output() const;
+  /**
+   * This becomes false when it is detected that the socket is unused and should be hidden.
+   * Inputs: An input should be hidden if it's unused and its usage depends on a menu input (as
+   *   opposed to e.g. a boolean input).
+   * Outputs: An output is unused if it outputs the socket types fallback value as a constant given
+   *   the current set of menu inputs and its value depends on a menu input.
+   */
+  bool inferred_socket_visibility() const;
+  /**
+   * True when the value of this socket may be a field. This is inferred during structure type
+   * inferencing.
+   */
+  bool may_be_field() const;
+
+  bool is_multi_input() const;
+  bool is_input() const;
+  bool is_output() const;
+
+  /** Utility to access the value of the socket. */
+  template<typename T> T *default_value_typed();
+  template<typename T> const T *default_value_typed() const;
+
+  /* The following methods are only available when #bNodeTree.ensure_topology_cache has been
+   * called. */
+
+  /** Zero based index for every input and output socket. */
+  int index() const;
+  /** Socket index in the entire node tree. Inputs and outputs share the same index space. */
+  int index_in_tree() const;
+  /** Socket index in the entire node tree. All inputs share the same index space. */
+  int index_in_all_inputs() const;
+  /** Socket index in the entire node tree. All outputs share the same index space. */
+  int index_in_all_outputs() const;
+  /** Node this socket belongs to. */
+  bNode &owner_node();
+  const bNode &owner_node() const;
+  /** Node tree this socket belongs to. */
+  bNodeTree &owner_tree();
+  const bNodeTree &owner_tree() const;
+
+  /** Links which are incident to this socket. */
+  Span<bNodeLink *> directly_linked_links();
+  Span<const bNodeLink *> directly_linked_links() const;
+  /** Sockets which are connected to this socket with a link. */
+  Span<bNodeSocket *> directly_linked_sockets();
+  Span<const bNodeSocket *> directly_linked_sockets() const;
+  bool is_directly_linked() const;
+  /**
+   * Sockets which are connected to this socket when reroutes and muted nodes are taken into
+   * account.
+   */
+  Span<const bNodeSocket *> logically_linked_sockets() const;
+  bool is_logically_linked() const;
+
+  /**
+   * For output sockets, this is the corresponding input socket the value of which should be
+   * forwarded when the node is muted.
+   */
+  const bNodeSocket *internal_link_input() const;
+
+#endif
+};
+
+struct bNodePanelState {
+  /* Unique identifier for validating state against panels in node declaration. */
+  int identifier = 0;
+  eNodePanelFlag flag = {};
+  char _pad[3] = {};
+
+#ifdef __cplusplus
+  bool is_collapsed() const;
+  bool is_parent_collapsed() const;
+  bool has_visible_content() const;
+#endif
+};
+
+struct bNode {
+  struct bNode *next = nullptr, *prev = nullptr;
+
+  /* Input and output #bNodeSocket. */
+  ListBaseT<bNodeSocket> inputs, outputs;
+
+  /** The node's name for unique identification and string lookup. */
+  char name[/*MAX_NAME*/ 64] = "";
+
+  /**
+   * A value that uniquely identifies a node in a node tree even when the name changes.
+   * This also allows referencing nodes more efficiently than with strings.
+   *
+   * Must be set whenever a node is added to a tree, besides a simple tree copy.
+   * Must always be positive.
+   */
+  int32_t identifier = 0;
+
+  eNode_Flag flag = {};
+
+  /**
+   * String identifier of the type like "FunctionNodeCompare". Stored in files to allow retrieving
+   * the node type for node types including custom nodes defined in Python by addons.
+   */
+  char idname[64] = "";
+
+  /** Type information retrieved from the #idname. TODO: Move to runtime data. */
+  bke::bNodeType *typeinfo = nullptr;
+
+  /**
+   * Legacy integer type for nodes. It does not uniquely identify a node type, only the `idname`
+   * does that. For example, all custom nodes use #NODE_CUSTOM but do have different idnames.
+   * This is mainly kept for compatibility reasons.
+   *
+   * Currently, this type is also used in many parts of Blender, but that should slowly be phased
+   * out by either relying on idnames, accessor methods like `node.is_reroute()`.
+   *
+   * Older node types have a stable legacy-type (defined in `BKE_node_legacy_types.hh`). However,
+   * the legacy type of newer types is generated at runtime and is not guaranteed to be stable over
+   * time.
+   *
+   * A main benefit of this integer type over using idnames currently is that integer comparison is
+   * much cheaper than string comparison, especially if many idnames have the same prefix (e.g.
+   * "GeometryNode"). Eventually, we could introduce cheap-to-compare runtime identifier for node
+   * types. That could mean e.g. using `ustring` for idnames (where string comparison is just
+   * pointer comparison), or using a run-time generated integer that is automatically assigned when
+   * node types are registered.
+   */
+  int16_t type_legacy = 0;
+
+  /**
+   * Depth of the node in the node editor, used to keep recently selected nodes at the front, and
+   * to order frame nodes properly.
+   */
+  int16_t ui_order = 0;
+
+  /** Used for some builtin nodes that store properties but don't have a storage struct. */
+  int16_t custom1 = 0, custom2 = 0;
+  float custom3 = 0, custom4 = 0;
+
+  NodeWarningPropagation warning_propagation = NODE_WARNING_PROPAGATION_ALL;
+  char _pad[7] = {};
+
+  /**
+   * Optional link to libdata.
+   *
+   * \see #bNodeType::initfunc & #bNodeType::freefunc for details on ID user-count.
+   */
+  struct ID *id = nullptr;
+
+  /** Custom data struct for node properties for storage in files. */
+  void *storage = nullptr;
+
+  /**
+   * Custom properties often defined by addons to store arbitrary data on nodes. A non-builtin
+   * equivalent to #storage.
+   */
+  IDProperty *prop = nullptr;
+
+  /**
+   * System-defined properties, used e.g. to store data for custom node types.
+   */
+  IDProperty *system_properties = nullptr;
+
+  /** Parent node (for frame nodes). */
+  struct bNode *parent = nullptr;
+
+  /** The location of the top left corner of the node on the canvas. */
+  float location[2] = {};
+  /**
+   * Custom width and height controlled by users. Height is calculate automatically for most
+   * nodes.
+   */
+  float width = 0, height = 0;
+  float locx_legacy = 0, locy_legacy = 0;
+  float offsetx_legacy = 0, offsety_legacy = 0;
+
+  /** Custom user-defined label. */
+  char label[/*MAX_NAME*/ 64] = "";
+
+  /** Custom user-defined color. */
+  float color[3] = {};
+
+  /** Panel states for this node instance. */
+  int num_panel_states = 0;
+  bNodePanelState *panel_states_array = nullptr;
+
+  bke::bNodeRuntime *runtime = nullptr;
+
+#ifdef __cplusplus
+  /** The index in the owner node tree. */
+  int index() const;
+  StringRefNull label_or_name() const;
+  bool is_muted() const;
+  bool is_selected() const;
+  bool is_reroute() const;
+  bool is_frame() const;
+  bool is_group() const;
+  bool is_custom_group() const;
+  bool is_group_input() const;
+  bool is_group_output() const;
+  bool is_undefined() const;
+
+  /**
+   * Check if the node has the given idname.
+   *
+   * Note: This function assumes that the given idname is a valid registered idname. This is done
+   * to catch typos earlier. One can compare with `bNodeType::idname` directly if the idname might
+   * not be registered.
+   */
+  bool is_type(UString query_idname) const;
+
+  const nodes::NodeDeclaration *declaration() const;
+  /** A span containing all internal links when the node is muted. */
+  Span<bNodeInternalLink> internal_links() const;
+
+  /* This node is reroute which is not logically connected to any source of value. */
+  bool is_dangling_reroute() const;
+
+  /* The following methods are only available when #bNodeTree.ensure_topology_cache has been
+   * called. */
+
+  /** A span containing all input sockets of the node (including unavailable sockets). */
+  Span<bNodeSocket *> input_sockets();
+  Span<const bNodeSocket *> input_sockets() const;
+  IndexRange input_socket_indices_in_tree() const;
+  IndexRange input_socket_indices_in_all_inputs() const;
+  /** A span containing all output sockets of the node (including unavailable sockets). */
+  Span<bNodeSocket *> output_sockets();
+  Span<const bNodeSocket *> output_sockets() const;
+  IndexRange output_socket_indices_in_tree() const;
+  IndexRange output_socket_indices_in_all_outputs() const;
+  /** Utility to get an input socket by its index. */
+  bNodeSocket &input_socket(int index);
+  const bNodeSocket &input_socket(int index) const;
+  /** Utility to get an output socket by its index. */
+  bNodeSocket &output_socket(int index);
+  const bNodeSocket &output_socket(int index) const;
+  /** Lookup socket of this node by its identifier. */
+  const bNodeSocket *input_by_identifier(UString identifier) const;
+  const bNodeSocket *output_by_identifier(UString identifier) const;
+  bNodeSocket *input_by_identifier(UString identifier);
+  bNodeSocket *output_by_identifier(UString identifier);
+  /** Lookup socket by its declaration. */
+  const bNodeSocket &socket_by_decl(const nodes::SocketDeclaration &decl) const;
+  bNodeSocket &socket_by_decl(const nodes::SocketDeclaration &decl);
+  /** If node is frame, will return all children nodes. */
+  Span<bNode *> direct_children_in_frame() const;
+  Span<bNodePanelState> panel_states() const;
+  MutableSpan<bNodePanelState> panel_states();
+  /** Node tree this node belongs to. */
+  const bNodeTree &owner_tree() const;
+  bNodeTree &owner_tree();
+#endif
+};
+
+/**
+ * Unique hash key for identifying node instances
+ * Defined as a struct because DNA does not support other typedefs.
+ */
+struct bNodeInstanceKey {
+  unsigned int value = 0;
+
+#ifdef __cplusplus
+  bool operator==(const bNodeInstanceKey &other) const
+  {
+    return value == other.value;
+  }
+  bool operator!=(const bNodeInstanceKey &other) const
+  {
+    return !(*this == other);
+  }
+
+  uint64_t hash() const
+  {
+    return value;
+  }
+#endif
+};
+
+struct bNodeLink {
+  struct bNodeLink *next = nullptr, *prev = nullptr;
+
+  bNode *fromnode = nullptr, *tonode = nullptr;
+  bNodeSocket *fromsock = nullptr, *tosock = nullptr;
+
+  eNodeLink_Flag flag = {};
+  /**
+   * Determines the order in which links are connected to a multi-input socket.
+   * For historical reasons, larger ids come before lower ids.
+   * Usually, this should not be accessed directly. One can instead use e.g.
+   * `socket.directly_linked_links()` to get the links in the correct order.
+   */
+  int multi_input_sort_id = 0;
+
+#ifdef __cplusplus
+  bool is_muted() const;
+  bool is_available() const;
+  /** Both linked sockets are available and the link is not muted. */
+  bool is_used() const;
+#endif
+};
+
+struct bNestedNodePath {
+  /** ID of the node that is or contains the nested node. */
+  int32_t node_id = 0;
+  /** Unused if the node is the final nested node, otherwise an id inside of the (group) node. */
+  int32_t id_in_node = 0;
+
+#ifdef __cplusplus
+  uint64_t hash() const;
+  friend bool operator==(const bNestedNodePath &a, const bNestedNodePath &b);
+#endif
+};
+
+struct bNestedNodeRef {
+  /** Identifies a potentially nested node. This ID remains stable even if the node is moved into
+   * and out of node groups. */
+  int32_t id = 0;
+  char _pad[4] = {};
+  /** Where to find the nested node in the current node tree. */
+  bNestedNodePath path;
+};
+
+/**
+ * The basis for a Node tree, all links and nodes reside internal here.
+ *
+ * Only re-usable node trees are in the library though,
+ * materials and textures allocate their own tree struct.
+ */
+struct bNodeTree {
+#ifdef __cplusplus
+  /** See #ID_Type comment for why this is here. */
+  static constexpr ID_Type id_type = ID_NT;
+#endif
+
+  ID id;
+  /** Animation data (must be immediately after id for utilities to use it). */
+  struct AnimData *adt = nullptr;
+
+  /** The ID owning this node tree, in case it is an embedded one. */
+  ID *owner_id = nullptr;
+
+  /** Runtime type information. */
+  bke::bNodeTreeType *typeinfo = nullptr;
+  /** Runtime type identifier. */
+  char idname[64] = "";
+  /** User-defined description of the node tree. */
+  char *description = nullptr;
+
+  /** Grease pencil data. */
+  struct bGPdata *gpd = nullptr;
+  /** Node tree stores its own offset for consistent editor view. */
+  float view_center[2] = {};
+  /** Width of the current view. Used to store and set zoom level. */
+  float view_width = 0.0f;
+
+  /**
+   * Seed used when generating the next #bNode.identifier randomly. Using a more predictable seed
+   * helps keeping .blend files more stable.
+   */
+  uint32_t next_node_identifier_seed = 0;
+
+  ListBaseT<bNode> nodes;
+  ListBaseT<bNodeLink> links;
+
+  eNodeTree_Type type = {};
+
+  /**
+   * Sockets in groups have unique identifiers, adding new sockets always
+   * will increase this counter.
+   */
+  int cur_index = 0;
+  eNodeTree_Flag flag = {};
+
+  /** Tile size for compositor engine. */
+  DNA_DEPRECATED int chunksize = 0;
+  /** Execution mode to use for compositor engine. */
+  DNA_DEPRECATED int execution_mode = 0;
+  /** Precision used by the GPU execution of the compositor tree. */
+  DNA_DEPRECATED int precision = 0;
+
+  /** #bke::NodeColorTag. */
+  int color_tag = 0;
+
+  /**
+   * Default width of a group node created for this group. May be zero, in which case this value
+   * should be ignored.
+   */
+  int default_group_node_width = 0;
+
+  rctf viewer_border = {};
+
+  /**
+   * Lists of #bNodeSocket to hold default values and own_index.
+   * Warning! Don't make links to these sockets, input/output nodes are used for that.
+   * These sockets are used only for generating external interfaces.
+   */
+  DNA_DEPRECATED ListBaseT<bNodeSocket> inputs_legacy;
+  DNA_DEPRECATED ListBaseT<bNodeSocket> outputs_legacy;
+
+  bNodeTreeInterface tree_interface;
+
+  /**
+   * Defines the node tree instance to use for the "active" context,
+   * in case multiple different editors are used and make context ambiguous.
+   */
+  bNodeInstanceKey active_viewer_key;
+
+  /**
+   * Used to maintain stable IDs for a subset of nested nodes. For example, every simulation zone
+   * that is in the node tree has a unique entry here.
+   */
+  int nested_node_refs_num = 0;
+  bNestedNodeRef *nested_node_refs = nullptr;
+
+  struct GeometryNodeAssetTraits *geometry_node_asset_traits = nullptr;
+  struct CompositorNodeAssetTraits *compositor_node_asset_traits = nullptr;
+
+  /** Image representing what the node group does. */
+  struct PreviewImage *preview = nullptr;
+
+  bke::bNodeTreeRuntime *runtime = nullptr;
+
+#ifdef __cplusplus
+
+  /** A span containing all nodes in the node tree. */
+  Span<bNode *> all_nodes();
+  Span<const bNode *> all_nodes() const;
+
+  /** Retrieve a node based on its persistent integer identifier. */
+  struct bNode *node_by_id(int32_t identifier);
+  const struct bNode *node_by_id(int32_t identifier) const;
+
+  MutableSpan<bNestedNodeRef> nested_node_refs_span();
+  Span<bNestedNodeRef> nested_node_refs_span() const;
+
+  const bNestedNodeRef *find_nested_node_ref(int32_t nested_node_id) const;
+  /** Conversions between node id paths and their corresponding nested node ref. */
+  const bNestedNodeRef *nested_node_ref_from_node_id_path(Span<int> node_ids) const;
+  [[nodiscard]] bool node_id_path_from_nested_node_ref(const int32_t nested_node_id,
+                                                       Vector<int32_t> &r_node_ids) const;
+  const bNode *find_nested_node(int32_t nested_node_id, const bNodeTree **r_tree = nullptr) const;
+
+  /**
+   * Update a run-time cache for the node tree based on its current state. This makes many methods
+   * available which allow efficient lookup for topology information (like neighboring sockets).
+   */
+  void ensure_topology_cache() const;
+
+  /* The following methods are only available when #bNodeTree.ensure_topology_cache has been
+   * called. */
+
+  /** A span containing all group nodes in the node tree. */
+  Span<bNode *> group_nodes();
+  Span<const bNode *> group_nodes() const;
+  /** A span containing all input sockets in the node tree. */
+  Span<bNodeSocket *> all_input_sockets();
+  Span<const bNodeSocket *> all_input_sockets() const;
+  /** A span containing all output sockets in the node tree. */
+  Span<bNodeSocket *> all_output_sockets();
+  Span<const bNodeSocket *> all_output_sockets() const;
+  /** A span containing all sockets in the node tree. */
+  Span<bNodeSocket *> all_sockets();
+  Span<const bNodeSocket *> all_sockets() const;
+  /** Efficient lookup of all nodes with a specific type. */
+  Span<bNode *> nodes_by_type(UString type_idname);
+  Span<const bNode *> nodes_by_type(UString type_idname) const;
+  /** Frame nodes without any parents. */
+  Span<bNode *> root_frames() const;
+  /** A span containing all links in the node tree. */
+  Span<bNodeLink *> all_links();
+  Span<const bNodeLink *> all_links() const;
+  /**
+   * Cached toposort of all nodes.
+   * As if you go from left to right then for any right node all connected left nodes already being
+   * visited and vice versa. If there are cycles, the returned array is not actually a toposort.
+   * However, if a connected component does not contain a cycle, this component is sorted
+   * correctly. Use #has_available_link_cycle to check for cycles.
+   */
+  Span<bNode *> toposort_left_to_right();
+  Span<const bNode *> toposort_left_to_right() const;
+  Span<bNode *> toposort_right_to_left();
+  Span<const bNode *> toposort_right_to_left() const;
+  /** True when there are any cycles in the node tree. */
+  bool has_available_link_cycle() const;
+  /**
+   * True when there are nodes or sockets in the node tree that don't use a known type. This can
+   * happen when nodes don't exist in the current Blender version that existed in the version where
+   * this node tree was saved.
+   */
+  bool has_undefined_nodes_or_sockets() const;
+  /** Get the active group output node. */
+  bNode *group_output_node();
+  const bNode *group_output_node() const;
+  /** Get all input nodes of the node group. */
+  Span<bNode *> group_input_nodes();
+  Span<const bNode *> group_input_nodes() const;
+
+  /** Zones in the node tree. This is a valid but empty structure if no zones exist in the node
+   * tree. It is nullptr if the zones in the node tree are malformed. */
+  const bke::bNodeTreeZones *zones() const;
+
+  /**
+   * Update a run-time cache for the node tree interface based on its current state.
+   * This should be done before accessing interface item spans below.
+   */
+  void ensure_interface_cache() const;
+
+  /* Cached interface item lists. */
+  Span<bNodeTreeInterfaceSocket *> interface_inputs();
+  Span<const bNodeTreeInterfaceSocket *> interface_inputs() const;
+  Span<bNodeTreeInterfaceSocket *> interface_outputs();
+  Span<const bNodeTreeInterfaceSocket *> interface_outputs() const;
+  Span<bNodeTreeInterfaceItem *> interface_items();
+  Span<const bNodeTreeInterfaceItem *> interface_items() const;
+
+  int interface_input_index(const bNodeTreeInterfaceSocket &io_socket) const;
+  int interface_output_index(const bNodeTreeInterfaceSocket &io_socket) const;
+  int interface_item_index(const bNodeTreeInterfaceItem &io_item) const;
+
+  int interface_input_index_by_identifier(StringRef identifier) const;
+  int interface_output_index_by_identifier(StringRef identifier) const;
+#endif
+};
+
+/* socket value structs for input buttons
+ * DEPRECATED now using ID properties
+ */
+
+struct bNodeSocketValueInt {
+  /** RNA subtype. */
+  int subtype = 0;
+  int value = 0;
+  int min = 0, max = 0;
+};
+
+struct bNodeSocketValueFloat {
+  /** RNA subtype. */
+  int subtype = 0;
+  float value = 0;
+  float min = 0, max = 0;
+  /** Increment of the UI slider. */
+  float step = 0.1f;
+  /** Number of decimal places showing in the UI. */
+  int precision = 3;
+};
+
+struct bNodeSocketValueBoolean {
+  char value = 0;
+};
+
+struct bNodeSocketValueVector {
+  /** RNA subtype. */
+  int subtype = 0;
+  /* Only some of the values might be used depending on the dimensions. */
+  float value[4] = {};
+  float min = 0, max = 0;
+  /* The number of dimensions of the vector. Can be 2, 3, or 4. */
+  int dimensions = 0;
+};
+
+struct bNodeSocketValueIntVector {
+  /** RNA subtype. */
+  int subtype = 0;
+  /* Only some of the values might be used depending on the dimensions. */
+  int value[3] = {};
+  int min = 0, max = 0;
+  /* The number of dimensions of the vector. Can be 2 or 3. */
+  int dimensions = 0;
+};
+
+struct bNodeSocketValueRotation {
+  float value_euler[3] = {};
+};
+
+struct bNodeSocketValueRGBA {
+  float value[4] = {};
+};
+
+struct bNodeSocketValueString {
+  int subtype = 0;
+  char _pad[4] = {};
+  char value[/*FILE_MAX*/ 1024] = "";
+};
+
+struct bNodeSocketValueObject {
+  struct Object *value = nullptr;
+};
+
+struct bNodeSocketValueImage {
+  struct Image *value = nullptr;
+};
+
+struct bNodeSocketValueCollection {
+  struct Collection *value = nullptr;
+};
+
+struct bNodeSocketValueTexture {
+  struct Tex *value = nullptr;
+};
+
+struct bNodeSocketValueMaterial {
+  struct Material *value = nullptr;
+};
+
+struct bNodeSocketValueFont {
+  struct VFont *value = nullptr;
+};
+
+struct bNodeSocketValueScene {
+  struct Scene *value = nullptr;
+};
+
+struct bNodeSocketValueText {
+  struct Text *value = nullptr;
+};
+
+struct bNodeSocketValueMask {
+  struct Mask *value = nullptr;
+};
+
+struct bNodeSocketValueSound {
+  struct bSound *value = nullptr;
+};
+
+struct bNodeSocketValueMenu {
+  /* Default input enum identifier. */
+  int value = 0;
+  /* #NodeSocketValueMenuRuntimeFlag */
+  int runtime_flag = 0;
+  /* Immutable runtime enum definition. */
+  const bke::RuntimeNodeEnumItems *enum_items = nullptr;
+
+#ifdef __cplusplus
+  bool has_conflict() const;
+#endif
+};
+
+struct GeometryNodeAssetTraits {
+  int flag = 0;
+  char _pad[4] = {};
+  char *node_tool_idname = nullptr;
+};
+
+struct CompositorNodeAssetTraits {
+  /* #CompositorNodeAssetTraitFlag. */
+  int flag = 0;
+  char _pad[4] = {};
+};
+
+struct NodeFrame {
+  DNA_DEFINE_CXX_METHODS(NodeFrame)
+
+  short flag = 0;
+  short label_size = 0;
+};
+
+struct NodeReroute {
+  DNA_DEFINE_CXX_METHODS(NodeReroute)
+
+  /** Name of the socket type (e.g. `NodeSocketFloat`). */
+  char type_idname[64] = "";
+};
+
+struct NodeImplicitConversion {
+  DNA_DEFINE_CXX_METHODS(NodeImplicitConversion)
+
+  /** Name of the socket type (e.g. `NodeSocketFloat`). */
+  char type_idname[64] = "";
+};
+
+/** \note This one has been replaced with #ImageUser, keep it for do_versions(). */
+struct NodeImageAnim {
+  DNA_DEFINE_CXX_METHODS(NodeImageAnim)
+
+  DNA_DEPRECATED int frames = 0;
+  DNA_DEPRECATED int sfra = 0;
+  DNA_DEPRECATED int nr = 0;
+  DNA_DEPRECATED char cyclic = 0;
+  DNA_DEPRECATED char movie = 0;
+  char _pad[2] = {};
+};
+
+struct ColorCorrectionData {
+  DNA_DEFINE_CXX_METHODS(ColorCorrectionData)
+
+  DNA_DEPRECATED float saturation = 0;
+  DNA_DEPRECATED float contrast = 0;
+  DNA_DEPRECATED float gamma = 0;
+  DNA_DEPRECATED float gain = 0;
+  DNA_DEPRECATED float lift = 0;
+  char _pad[4] = {};
+};
+
+struct NodeColorCorrection {
+  DNA_DEFINE_CXX_METHODS(NodeColorCorrection)
+
+  DNA_DEPRECATED ColorCorrectionData master;
+  DNA_DEPRECATED ColorCorrectionData shadows;
+  DNA_DEPRECATED ColorCorrectionData midtones;
+  DNA_DEPRECATED ColorCorrectionData highlights;
+  DNA_DEPRECATED float startmidtones = 0;
+  DNA_DEPRECATED float endmidtones = 0;
+};
+
+struct NodeBokehImage {
+  DNA_DEFINE_CXX_METHODS(NodeBokehImage)
+
+  DNA_DEPRECATED float angle = 0;
+  DNA_DEPRECATED int flaps = 0;
+  DNA_DEPRECATED float rounding = 0;
+  DNA_DEPRECATED float catadioptric = 0;
+  DNA_DEPRECATED float lensshift = 0;
+};
+
+struct NodeBoxMask {
+  DNA_DEFINE_CXX_METHODS(NodeBoxMask)
+
+  DNA_DEPRECATED float x = 0;
+  DNA_DEPRECATED float y = 0;
+  DNA_DEPRECATED float rotation = 0;
+  DNA_DEPRECATED float height = 0;
+  DNA_DEPRECATED float width = 0;
+  char _pad[4] = {};
+};
+
+struct NodeEllipseMask {
+  DNA_DEFINE_CXX_METHODS(NodeEllipseMask)
+
+  DNA_DEPRECATED float x = 0;
+  DNA_DEPRECATED float y = 0;
+  DNA_DEPRECATED float rotation = 0;
+  DNA_DEPRECATED float height = 0;
+  DNA_DEPRECATED float width = 0;
+  char _pad[4] = {};
+};
+
+/** Layer info for image node outputs. */
+struct NodeImageLayer {
+  DNA_DEFINE_CXX_METHODS(NodeImageLayer)
+
+  /** Index in the `image->layers->passes` lists. */
+  DNA_DEPRECATED int pass_index = 0;
+  /* render pass name */
+  /** Amount defined in IMB_openexr.hh. */
+  char pass_name[64] = "";
+};
+
+struct NodeBlurData {
+  DNA_DEFINE_CXX_METHODS(NodeBlurData)
+
+  DNA_DEPRECATED short sizex = 0;
+  DNA_DEPRECATED short sizey = 0;
+  DNA_DEPRECATED short samples = 0;
+  DNA_DEPRECATED short maxspeed = 0;
+  DNA_DEPRECATED short minspeed = 0;
+  DNA_DEPRECATED short relative = 0;
+  DNA_DEPRECATED short aspect = 0;
+  DNA_DEPRECATED short curved = 0;
+  DNA_DEPRECATED float fac = 0;
+  DNA_DEPRECATED float percentx = 0;
+  DNA_DEPRECATED float percenty = 0;
+  DNA_DEPRECATED short filtertype = 0; /* CMPNodeBlurType */
+  DNA_DEPRECATED char bokeh = 0;
+  DNA_DEPRECATED char gamma = 0;
+};
+
+struct NodeDBlurData {
+  DNA_DEFINE_CXX_METHODS(NodeDBlurData)
+
+  DNA_DEPRECATED float center_x = 0;
+  DNA_DEPRECATED float center_y = 0;
+  DNA_DEPRECATED float distance = 0;
+  DNA_DEPRECATED float angle = 0;
+  DNA_DEPRECATED float spin = 0;
+  DNA_DEPRECATED float zoom = 0;
+  DNA_DEPRECATED short iter = 0;
+  char _pad[2] = {};
+};
+
+struct NodeBilateralBlurData {
+  DNA_DEFINE_CXX_METHODS(NodeBilateralBlurData)
+
+  DNA_DEPRECATED float sigma_color = 0;
+  DNA_DEPRECATED float sigma_space = 0;
+  DNA_DEPRECATED short iter = 0;
+  char _pad[2] = {};
+};
+
+struct NodeKuwaharaData {
+  DNA_DEFINE_CXX_METHODS(NodeKuwaharaData)
+
+  DNA_DEPRECATED short size = 0;
+  DNA_DEPRECATED short variation = 0;
+  DNA_DEPRECATED int uniformity = 0;
+  DNA_DEPRECATED float sharpness = 0;
+  DNA_DEPRECATED float eccentricity = 0;
+  DNA_DEPRECATED char high_precision = 0;
+  char _pad[3] = {};
+};
+
+struct NodeAntiAliasingData {
+  DNA_DEFINE_CXX_METHODS(NodeAntiAliasingData)
+
+  DNA_DEPRECATED float threshold = 0;
+  DNA_DEPRECATED float contrast_limit = 0;
+  DNA_DEPRECATED float corner_rounding = 0;
+};
+
+/** \note Only for do-version code. */
+struct NodeHueSat {
+  DNA_DEFINE_CXX_METHODS(NodeHueSat)
+
+  DNA_DEPRECATED float hue = 0;
+  DNA_DEPRECATED float sat = 0;
+  DNA_DEPRECATED float val = 0;
+};
+
+struct NodeImageFile {
+  DNA_DEFINE_CXX_METHODS(NodeImageFile)
+
+  char name[/*FILE_MAX*/ 1024] = "";
+  ImageFormatData im_format;
+  int sfra = 0, efra = 0;
+};
+
+struct NodeCompositorFileOutputItem {
+  /* The unique identifier of the item used to construct the socket identifier. */
+  int identifier = 0;
+  /* The type of socket for the item, which is limited to the types listed in the
+   * FileOutputItemsAccessor::supports_socket_type. */
+  eNodeSocketDatatype socket_type = {};
+  /* The number of dimensions in the vector socket if the socket type is vector, otherwise, it is
+   * unused, */
+  char vector_socket_dimensions = 0;
+  /* If true and the node is saving individual files, the format an save_as_render members of this
+   * struct will be used, otherwise, the members of the NodeCompositorFileOutput struct will be
+   * used for all items. */
+  char override_node_format = 0;
+  /* Apply the render part of the display transform when saving non-linear images. Unused if
+   * override_node_format is false or the node is saving multi-layer images. */
+  char save_as_render = 0;
+  char _pad[7] = {};
+  /* The unique name of the item. It is used as the file name when saving individual files and used
+   * as the layer name when saving multi-layer images. */
+  char *name = nullptr;
+  /* The image format to use when saving individual images and override_node_format is true. */
+  ImageFormatData format;
+};
+
+struct NodeCompositorFileOutput {
+  DNA_DEFINE_CXX_METHODS(NodeCompositorFileOutput)
+
+  char directory[/*FILE_MAX*/ 1024] = "";
+  /* The base name of the file. Can be nullptr. */
+  char *file_name = nullptr;
+  /* The image format to use when saving the images. */
+  ImageFormatData format;
+  /* The file output images. They can represent individual images or layers depending on whether
+   * multi-layer images are being saved. */
+  NodeCompositorFileOutputItem *items = nullptr;
+  /* The number of file output items. */
+  int items_count = 0;
+  /* The currently active file output item. */
+  int active_item_index = 0;
+  /* Apply the render part of the display transform when saving non-linear images. */
+  char save_as_render = 0;
+  /* Add a file extension to the file name. */
+  char use_file_extension = 0;
+  char _pad[6] = {};
+};
+
+struct NodeImageMultiFileSocket {
+  DNA_DEFINE_CXX_METHODS(NodeImageMultiFileSocket)
+
+  /* single layer file output */
+  DNA_DEPRECATED short use_render_format = 0;
+  /** Use overall node image format. */
+  DNA_DEPRECATED short use_node_format = 0;
+  DNA_DEPRECATED char save_as_render = 0;
+  char _pad1[3] = {};
+  DNA_DEPRECATED char path[/*FILE_MAX*/ 1024];
+  DNA_DEPRECATED ImageFormatData format;
+
+  /* Multi-layer output. */
+  /** Subtract 2 because '.' and channel char are appended. */
+  DNA_DEPRECATED char layer[/*EXR_TOT_MAXNAME - 2*/ 62];
+  char _pad2[2] = {};
+};
+
+struct NodeChroma {
+  DNA_DEFINE_CXX_METHODS(NodeChroma)
+
+  DNA_DEPRECATED float t1 = 0;
+  DNA_DEPRECATED float t2 = 0;
+  DNA_DEPRECATED float t3 = 0;
+  DNA_DEPRECATED float fsize = 0;
+  DNA_DEPRECATED float fstrength = 0;
+  DNA_DEPRECATED float falpha = 0;
+  DNA_DEPRECATED float key[4] = {};
+  DNA_DEPRECATED short algorithm = 0;
+  DNA_DEPRECATED short channel = 0;
+};
+
+struct NodeTwoXYs {
+  DNA_DEFINE_CXX_METHODS(NodeTwoXYs)
+
+  DNA_DEPRECATED short x1 = 0;
+  DNA_DEPRECATED short x2 = 0;
+  DNA_DEPRECATED short y1 = 0;
+  DNA_DEPRECATED short y2 = 0;
+  DNA_DEPRECATED float fac_x1 = 0;
+  DNA_DEPRECATED float fac_x2 = 0;
+  DNA_DEPRECATED float fac_y1 = 0;
+  DNA_DEPRECATED float fac_y2 = 0;
+};
+
+struct NodeTwoFloats {
+  DNA_DEFINE_CXX_METHODS(NodeTwoFloats)
+
+  DNA_DEPRECATED float x = 0;
+  DNA_DEPRECATED float y = 0;
+};
+
+struct NodeVertexCol {
+  DNA_DEFINE_CXX_METHODS(NodeVertexCol)
+
+  char name[64] = "";
+};
+
+struct NodeCMPCombSepColor {
+  DNA_DEFINE_CXX_METHODS(NodeCMPCombSepColor)
+
+  CMPNodeCombSepColorMode mode = CMP_NODE_COMBSEP_COLOR_RGB;
+  uint8_t ycc_mode = 0;
+};
+
+/** Defocus blur node. */
+struct NodeDefocus {
+  DNA_DEFINE_CXX_METHODS(NodeDefocus)
+
+  char bktype = 0;
+  DNA_DEPRECATED char gamco = 0;
+  char no_zbuf = 1;
+  char _pad0 = {};
+  float fstop = 0;
+  float maxblur = 0;
+  float scale = 0;
+  float rotation = 0;
+};
+
+struct NodeScriptDict {
+  DNA_DEFINE_CXX_METHODS(NodeScriptDict)
+
+  /** For PyObject *dict. */
+  void *dict = nullptr;
+  /** For BPy_Node *node. */
+  void *node = nullptr;
+};
+
+/** glare node. */
+struct NodeGlare {
+  DNA_DEFINE_CXX_METHODS(NodeGlare)
+
+  DNA_DEPRECATED char type = 0;
+  DNA_DEPRECATED char quality = 0;
+  DNA_DEPRECATED char iter = 0;
+  DNA_DEPRECATED char angle = 0;
+  char _pad0 = {};
+  DNA_DEPRECATED char size = 0;
+  DNA_DEPRECATED char star_45 = 0;
+  DNA_DEPRECATED char streaks = 0;
+  DNA_DEPRECATED float colmod = 0;
+  DNA_DEPRECATED float mix = 0;
+  DNA_DEPRECATED float threshold = 0;
+  DNA_DEPRECATED float fade = 0;
+  DNA_DEPRECATED float angle_ofs = 0;
+  char _pad1[4] = {};
+};
+
+/** Tone-map node. */
+struct NodeTonemap {
+  DNA_DEFINE_CXX_METHODS(NodeTonemap)
+
+  DNA_DEPRECATED float key = 0;
+  DNA_DEPRECATED float offset = 0;
+  DNA_DEPRECATED float gamma = 0;
+  DNA_DEPRECATED float f = 0;
+  DNA_DEPRECATED float m = 0;
+  DNA_DEPRECATED float a = 0;
+  DNA_DEPRECATED float c = 0;
+  DNA_DEPRECATED int type = 0;
+};
+
+/* Lens Distortion node. */
+struct NodeLensDist {
+  DNA_DEFINE_CXX_METHODS(NodeLensDist)
+
+  DNA_DEPRECATED short jit = 0;
+  DNA_DEPRECATED short proj = 0;
+  DNA_DEPRECATED short fit = 0;
+  char _pad[2] = {};
+  DNA_DEPRECATED int distortion_type = 0;
+};
+
+struct NodeColorBalance {
+  DNA_DEFINE_CXX_METHODS(NodeColorBalance)
+
+  /* ASC CDL parameters. */
+  DNA_DEPRECATED float slope[3] = {};
+  DNA_DEPRECATED float offset[3] = {};
+  DNA_DEPRECATED float power[3] = {};
+  DNA_DEPRECATED float offset_basis = 0;
+  char _pad[4] = {};
+
+  /* LGG parameters. */
+  DNA_DEPRECATED float lift[3] = {};
+  DNA_DEPRECATED float gamma[3] = {};
+  DNA_DEPRECATED float gain[3] = {};
+
+  /* White-point parameters. */
+  DNA_DEPRECATED float input_temperature = 0;
+  DNA_DEPRECATED float input_tint = 0;
+  DNA_DEPRECATED float output_temperature = 0;
+  DNA_DEPRECATED float output_tint = 0;
+};
+
+struct NodeColorspill {
+  DNA_DEFINE_CXX_METHODS(NodeColorspill)
+
+  DNA_DEPRECATED short limchan = 0;
+  DNA_DEPRECATED short unspill = 0;
+  DNA_DEPRECATED float limscale = 0;
+  DNA_DEPRECATED float uspillr = 0;
+  DNA_DEPRECATED float uspillg = 0;
+  DNA_DEPRECATED float uspillb = 0;
+};
+
+struct NodeConvertColorSpace {
+  DNA_DEFINE_CXX_METHODS(NodeConvertColorSpace)
+
+  char from_color_space[64] = "";
+  char from_interop_id[64] = "";
+
+  char to_color_space[64] = "";
+  char to_interop_id[64] = "";
+};
+
+struct NodeConvertToDisplay {
+  DNA_DEFINE_CXX_METHODS(NodeConvertToDisplay)
+
+  ColorManagedDisplaySettings display_settings;
+  ColorManagedViewSettings view_settings;
+};
+
+struct NodeDilateErode {
+  DNA_DEFINE_CXX_METHODS(NodeDilateErode)
+
+  char falloff = 0;
+};
+
+struct NodeMask {
+  DNA_DEFINE_CXX_METHODS(NodeMask)
+
+  DNA_DEPRECATED int size_x = 0;
+  DNA_DEPRECATED int size_y = 0;
+};
+
+struct NodeSetAlpha {
+  DNA_DEFINE_CXX_METHODS(NodeSetAlpha)
+
+  DNA_DEPRECATED char mode = 0;
+};
+
+struct NodeTexBase {
+  TexMapping tex_mapping;
+  ColorMapping color_mapping;
+};
+
+struct NodeTexSky {
+  DNA_DEFINE_CXX_METHODS(NodeTexSky)
+
+  NodeTexBase base;
+  int sky_model = 0;
+  float sun_direction[3] = {0.0f, 0.0f, 1.0f};
+  float turbidity = 0;
+  float ground_albedo = 0;
+  float sun_size = 0;
+  float sun_intensity = 0;
+  float sun_elevation = 0;
+  float sun_rotation = 0;
+  float altitude = 0;
+  float air_density = 0;
+  float aerosol_density = 0;
+  float ozone_density = 0;
+  char sun_disc = 0;
+  char _pad[7] = {};
+};
+
+struct NodeTexImage {
+  DNA_DEFINE_CXX_METHODS(NodeTexImage)
+
+  NodeTexBase base;
+  ImageUser iuser;
+  DNA_DEPRECATED int color_space = 0;
+  int projection = 0;
+  float projection_blend = 0;
+  int interpolation = 0;
+  int extension = 0;
+  char _pad[4] = {};
+};
+
+struct NodeTexChecker {
+  DNA_DEFINE_CXX_METHODS(NodeTexChecker)
+
+  NodeTexBase base;
+};
+
+struct NodeTexBrick {
+  DNA_DEFINE_CXX_METHODS(NodeTexBrick)
+
+  NodeTexBase base;
+  int offset_freq = 0, squash_freq = 0;
+  float offset = 0, squash = 0;
+};
+
+struct NodeTexEnvironment {
+  DNA_DEFINE_CXX_METHODS(NodeTexEnvironment)
+
+  NodeTexBase base;
+  ImageUser iuser;
+  DNA_DEPRECATED int color_space = 0;
+  int projection = 0;
+  int interpolation = 0;
+  char _pad[4] = {};
+};
+
+struct NodeTexGabor {
+  DNA_DEFINE_CXX_METHODS(NodeTexGabor)
+
+  NodeTexBase base;
+  NodeGaborType type = SHD_GABOR_TYPE_2D;
+  char _pad[7] = {};
+};
+
+struct NodeTexGradient {
+  DNA_DEFINE_CXX_METHODS(NodeTexGradient)
+
+  NodeTexBase base;
+  int gradient_type = 0;
+  char _pad[4] = {};
+};
+
+struct NodeTexNoise {
+  DNA_DEFINE_CXX_METHODS(NodeTexNoise)
+
+  NodeTexBase base;
+  int dimensions = 0;
+  uint8_t type = 0;
+  uint8_t normalize = 0;
+  char _pad[2] = {};
+};
+
+struct NodeTexVoronoi {
+  DNA_DEFINE_CXX_METHODS(NodeTexVoronoi)
+
+  NodeTexBase base;
+  int dimensions = 0;
+  int feature = 0;
+  int distance = 0;
+  int normalize = 0;
+  DNA_DEPRECATED int coloring = 0;
+  char _pad[4] = {};
+};
+
+struct NodeTexMusgrave {
+  DNA_DEFINE_CXX_METHODS(NodeTexMusgrave)
+
+  DNA_DEPRECATED NodeTexBase base;
+  DNA_DEPRECATED int musgrave_type = 0;
+  DNA_DEPRECATED int dimensions = 0;
+};
+
+struct NodeTexWave {
+  DNA_DEFINE_CXX_METHODS(NodeTexWave)
+
+  NodeTexBase base;
+  int wave_type = 0;
+  int bands_direction = 0;
+  int rings_direction = 0;
+  int wave_profile = 0;
+};
+
+struct NodeTexMagic {
+  DNA_DEFINE_CXX_METHODS(NodeTexMagic)
+
+  NodeTexBase base;
+  int depth = 0;
+  char _pad[4] = {};
+};
+
+struct NodeShaderAttribute {
+  DNA_DEFINE_CXX_METHODS(NodeShaderAttribute)
+
+  char name[256] = "";
+  int type = 0;
+  char _pad[4] = {};
+};
+
+struct NodeShaderVectTransform {
+  DNA_DEFINE_CXX_METHODS(NodeShaderVectTransform)
+
+  int type = 0;
+  int convert_from = 0, convert_to = 0;
+  char _pad[4] = {};
+};
+
+struct NodeShaderPrincipled {
+  DNA_DEFINE_CXX_METHODS(NodeShaderPrincipled)
+
+  char use_subsurface_auto_radius = 0;
+  char _pad[3] = {};
+};
+
+struct NodeShaderHairPrincipled {
+  DNA_DEFINE_CXX_METHODS(NodeShaderHairPrincipled)
+
+  short model = 0;
+  short parametrization = 0;
+  char _pad[4] = {};
+};
+
+/** TEX_output. */
+struct TexNodeOutput {
+  DNA_DEFINE_CXX_METHODS(TexNodeOutput)
+
+  char name[64] = "";
+};
+
+struct NodeKeyingScreenData {
+  DNA_DEFINE_CXX_METHODS(NodeKeyingScreenData)
+
+  char tracking_object[/*MAX_NAME*/ 64] = "";
+  DNA_DEPRECATED float smoothness = 0;
+};
+
+struct NodeKeyingData {
+  DNA_DEFINE_CXX_METHODS(NodeKeyingData)
+
+  DNA_DEPRECATED float screen_balance = 0;
+  DNA_DEPRECATED float despill_factor = 0;
+  DNA_DEPRECATED float despill_balance = 0;
+  DNA_DEPRECATED int edge_kernel_radius = 0;
+  DNA_DEPRECATED float edge_kernel_tolerance = 0;
+  DNA_DEPRECATED float clip_black = 0;
+  DNA_DEPRECATED float clip_white = 0;
+  DNA_DEPRECATED int dilate_distance = 0;
+  DNA_DEPRECATED int feather_distance = 0;
+  DNA_DEPRECATED int feather_falloff = 0;
+  DNA_DEPRECATED int blur_pre = 0;
+  DNA_DEPRECATED int blur_post = 0;
+};
+
+struct NodeTrackPosData {
+  DNA_DEFINE_CXX_METHODS(NodeTrackPosData)
+
+  char tracking_object[/*MAX_NAME*/ 64] = "";
+  char track_name[64] = "";
+};
+
+struct NodeTransformData {
+  DNA_DEFINE_CXX_METHODS(NodeTransformData)
+
+  DNA_DEPRECATED short interpolation = 0;
+  DNA_DEPRECATED char extension_x = 0;
+  DNA_DEPRECATED char extension_y = 0;
+};
+
+struct NodeTranslateData {
+  DNA_DEFINE_CXX_METHODS(NodeTranslateData)
+
+  DNA_DEPRECATED char wrap_axis = 0;
+  DNA_DEPRECATED char relative = 0;
+  DNA_DEPRECATED short extension_x = 0;
+  DNA_DEPRECATED short extension_y = 0;
+  DNA_DEPRECATED short interpolation = 0;
+};
+
+struct NodeRotateData {
+  DNA_DEFINE_CXX_METHODS(NodeRotateData)
+
+  DNA_DEPRECATED short interpolation = 0;
+  DNA_DEPRECATED char extension_x = 0;
+  DNA_DEPRECATED char extension_y = 0;
+};
+
+struct NodeScaleData {
+  DNA_DEFINE_CXX_METHODS(NodeScaleData)
+
+  DNA_DEPRECATED short interpolation = 0;
+  DNA_DEPRECATED char extension_x = 0;
+  DNA_DEPRECATED char extension_y = 0;
+};
+
+struct NodeCornerPinData {
+  DNA_DEFINE_CXX_METHODS(NodeCornerPinData)
+
+  DNA_DEPRECATED short interpolation = 0;
+  DNA_DEPRECATED char extension_x = 0;
+  DNA_DEPRECATED char extension_y = 0;
+};
+
+struct NodeDisplaceData {
+  DNA_DEFINE_CXX_METHODS(NodeDisplaceData)
+
+  DNA_DEPRECATED short interpolation = 0;
+  DNA_DEPRECATED char extension_x = 0;
+  DNA_DEPRECATED char extension_y = 0;
+};
+
+struct NodeMapUVData {
+  DNA_DEFINE_CXX_METHODS(NodeMapUVData)
+
+  DNA_DEPRECATED short interpolation = 0;
+  DNA_DEPRECATED char extension_x = 0;
+  DNA_DEPRECATED char extension_y = 0;
+};
+
+struct NodePlaneTrackDeformData {
+  DNA_DEFINE_CXX_METHODS(NodePlaneTrackDeformData)
+
+  char tracking_object[64] = "";
+  char plane_track_name[64] = "";
+  DNA_DEPRECATED char flag = 0;
+  DNA_DEPRECATED char motion_blur_samples = 0;
+  char _pad[2] = {};
+  DNA_DEPRECATED float motion_blur_shutter = 0;
+};
+
+struct NodeShaderScript {
+  DNA_DEFINE_CXX_METHODS(NodeShaderScript)
+
+  int mode = 0;
+  int flag = 0;
+
+  char filepath[/*FILE_MAX*/ 1024] = "";
+
+  char bytecode_hash[64] = "";
+  char *bytecode = nullptr;
+};
+
+struct NodeShaderTangent {
+  DNA_DEFINE_CXX_METHODS(NodeShaderTangent)
+
+  int direction_type = 0;
+  int axis = 0;
+  char uv_map[/*MAX_CUSTOMDATA_LAYER_NAME_NO_PREFIX*/ 64] = "";
+};
+
+struct NodeShaderNormalMap {
+  DNA_DEFINE_CXX_METHODS(NodeShaderNormalMap)
+
+  int space = 0;
+  char uv_map[/*MAX_CUSTOMDATA_LAYER_NAME_NO_PREFIX*/ 64] = "";
+  char convention = SHD_NORMAL_MAP_CONVENTION_OPENGL;
+  char base = SHD_NORMAL_MAP_BASE_DISPLACED;
+  char _pad[6];
+};
+
+struct NodeRadialTiling {
+  DNA_DEFINE_CXX_METHODS(NodeRadialTiling)
+
+  uint8_t normalize = 0;
+  char _pad[7] = {};
+};
+
+struct NodeShaderUVMap {
+  DNA_DEFINE_CXX_METHODS(NodeShaderUVMap)
+
+  char uv_map[/*MAX_CUSTOMDATA_LAYER_NAME_NO_PREFIX*/ 64] = "";
+};
+
+struct NodeShaderVertexColor {
+  DNA_DEFINE_CXX_METHODS(NodeShaderVertexColor)
+
+  char layer_name[/*MAX_CUSTOMDATA_LAYER_NAME_NO_PREFIX*/ 64] = "";
+};
+
+struct NodeShaderTexIES {
+  DNA_DEFINE_CXX_METHODS(NodeShaderTexIES)
+
+  int mode = 0;
+
+  char filepath[/*FILE_MAX*/ 1024] = "";
+};
+
+struct NodeShaderOutputAOV {
+  DNA_DEFINE_CXX_METHODS(NodeShaderOutputAOV)
+
+  char name[/*MAX_NAME*/ 64] = "";
+};
+
+struct NodeSunBeams {
+  DNA_DEFINE_CXX_METHODS(NodeSunBeams)
+
+  DNA_DEPRECATED float source[2] = {};
+  DNA_DEPRECATED float ray_length = 0;
+};
+
+struct CryptomatteEntry {
+  DNA_DEFINE_CXX_METHODS(CryptomatteEntry)
+
+  struct CryptomatteEntry *next = nullptr, *prev = nullptr;
+  float encoded_hash = 0;
+  char name[/*MAX_NAME*/ 64] = "";
+  char _pad[4] = {};
+};
+
+struct CryptomatteLayer {
+  DNA_DEFINE_CXX_METHODS(CryptomatteLayer)
+
+  struct CryptomatteEntry *next = nullptr, *prev = nullptr;
+  char name[64] = "";
+};
+
+struct NodeCryptomatte_Runtime {
+  DNA_DEFINE_CXX_METHODS(NodeCryptomatte_Runtime)
+
+  ListBaseT<CryptomatteLayer> layers = {nullptr, nullptr};
+  /** Temp storage for the crypto-matte picker. */
+  float add[3] = {1.0f, 1.0f, 1.0f};
+  float remove[3] = {1.0f, 1.0f, 1.0f};
+};
+
+struct NodeCryptomatte {
+  DNA_DEFINE_CXX_METHODS(NodeCryptomatte)
+
+  /**
+   * `iuser` needs to be first element due to RNA limitations.
+   * When we define the #ImageData properties, we can't define them from
+   * `storage->iuser`, so storage needs to be cast to #ImageUser directly.
+   */
+  ImageUser iuser;
+
+  ListBaseT<CryptomatteEntry> entries = {nullptr, nullptr};
+
+  char layer_name[/*MAX_NAME*/ 64] = "";
+  /** Stores `entries` as a string for opening in 2.80-2.91. */
+  char *matte_id = nullptr;
+
+  /* Legacy attributes. */
+  /** Number of input sockets. */
+  int inputs_num = 0;
+
+  char _pad[4] = {};
+  NodeCryptomatte_Runtime runtime;
+};
+
+struct NodeDenoise {
+  DNA_DEFINE_CXX_METHODS(NodeDenoise)
+
+  DNA_DEPRECATED char hdr = 0;
+  DNA_DEPRECATED char prefilter = 0;
+  DNA_DEPRECATED char quality = 0;
+  char _pad[1] = {};
+};
+
+struct NodeMapRange {
+  DNA_DEFINE_CXX_METHODS(NodeMapRange)
+
+  /** #eCustomDataType */
+  uint8_t data_type = 0;
+
+  /** #NodeMapRangeType. */
+  uint8_t interpolation_type = 0;
+  uint8_t clamp = 0;
+  char _pad[5] = {};
+};
+
+struct NodeRandomValue {
+  DNA_DEFINE_CXX_METHODS(NodeRandomValue)
+
+  /** #eCustomDataType. */
+  uint8_t data_type = 0;
+};
+
+struct NodeAccumulateField {
+  DNA_DEFINE_CXX_METHODS(NodeAccumulateField)
+
+  /** #eCustomDataType. */
+  uint8_t data_type = 0;
+  /** #AttrDomain. */
+  uint8_t domain = 0;
+};
+
+struct NodeInputBool {
+  DNA_DEFINE_CXX_METHODS(NodeInputBool)
+
+  uint8_t boolean = 0;
+};
+
+struct NodeInputInt {
+  DNA_DEFINE_CXX_METHODS(NodeInputInt)
+
+  int integer = 0;
+};
+
+struct NodeInputMenu {
+  DNA_DEFINE_CXX_METHODS(NodeInputMenu)
+
+  /* Note: enum items are determined by the node output socket. */
+  int value = 0;
+};
+
+struct NodeInputRotation {
+  DNA_DEFINE_CXX_METHODS(NodeInputRotation)
+
+  float rotation_euler[3] = {};
+};
+
+struct NodeInputVector {
+  DNA_DEFINE_CXX_METHODS(NodeInputVector)
+
+  float vector[4] = {};
+  int dimensions = 3;
+};
+
+struct NodeInputIntVector {
+  DNA_DEFINE_CXX_METHODS(NodeInputIntVector)
+
+  int vector[3] = {};
+  int dimensions = 3;
+};
+
+struct NodeInputColor {
+  DNA_DEFINE_CXX_METHODS(NodeInputColor)
+
+  float color[4] = {0.5f, 0.5f, 0.5f, 1.0f};
+};
+
+struct NodeInputString {
+  DNA_DEFINE_CXX_METHODS(NodeInputString)
+
+  char *string = nullptr;
+  TextboxState textbox_state;
+};
+
+struct NodeGeometryExtrudeMesh {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryExtrudeMesh)
+
+  GeometryNodeExtrudeMeshMode mode = GEO_NODE_EXTRUDE_MESH_VERTICES;
+};
+
+struct NodeGeometryObjectInfo {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryObjectInfo)
+
+  GeometryNodeTransformSpace transform_space = GEO_NODE_TRANSFORM_SPACE_ORIGINAL;
+};
+
+struct NodeGeometryPointsToVolume {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryPointsToVolume)
+
+  GeometryNodePointsToVolumeResolutionMode resolution_mode =
+      GEO_NODE_POINTS_TO_VOLUME_RESOLUTION_MODE_AMOUNT;
+};
+
+struct NodeGeometryCollectionInfo {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCollectionInfo)
+
+  GeometryNodeTransformSpace transform_space = GEO_NODE_TRANSFORM_SPACE_ORIGINAL;
+};
+
+struct NodeGeometryProximity {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryProximity)
+
+  GeometryNodeProximityTargetType target_element = GEO_NODE_PROX_TARGET_POINTS;
+};
+
+struct NodeGeometryVolumeToMesh {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryVolumeToMesh)
+
+  /** #VolumeToMeshResolutionMode */
+  uint8_t resolution_mode = 0;
+};
+
+struct NodeGeometryMeshToVolume {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryMeshToVolume)
+
+  /** #MeshToVolumeModifierResolutionMode */
+  uint8_t resolution_mode = 0;
+};
+
+struct NodeGeometrySubdivisionSurface {
+  DNA_DEFINE_CXX_METHODS(NodeGeometrySubdivisionSurface)
+
+  /** #eSubsurfUVSmooth. */
+  uint8_t uv_smooth = 0;
+  /** #eSubsurfBoundarySmooth. */
+  uint8_t boundary_smooth = 0;
+};
+
+struct NodeGeometryMeshCircle {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryMeshCircle)
+
+  GeometryNodeMeshCircleFillType fill_type = GEO_NODE_MESH_CIRCLE_FILL_NONE;
+};
+
+struct NodeGeometryMeshCylinder {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryMeshCylinder)
+
+  GeometryNodeMeshCircleFillType fill_type = GEO_NODE_MESH_CIRCLE_FILL_NONE;
+};
+
+struct NodeGeometryMeshCone {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryMeshCone)
+
+  GeometryNodeMeshCircleFillType fill_type = GEO_NODE_MESH_CIRCLE_FILL_NONE;
+};
+
+struct NodeGeometryMergeByDistance {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryMergeByDistance)
+
+  GeometryNodeMergeByDistanceMode mode = GEO_NODE_MERGE_BY_DISTANCE_MODE_ALL;
+};
+
+struct NodeGeometryMeshLine {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryMeshLine)
+
+  GeometryNodeMeshLineMode mode = GEO_NODE_MESH_LINE_MODE_END_POINTS;
+  GeometryNodeMeshLineCountMode count_mode = GEO_NODE_MESH_LINE_COUNT_TOTAL;
+};
+
+struct NodeSwitch {
+  DNA_DEFINE_CXX_METHODS(NodeSwitch)
+
+  eNodeSocketDatatype input_type = {};
+};
+
+struct NodeEnumItem {
+  char *name = nullptr;
+  char *description = nullptr;
+  /* Immutable unique identifier. */
+  int32_t identifier = 0;
+  char _pad[4] = {};
+};
+
+struct NodeEnumDefinition {
+  DNA_DEFINE_CXX_METHODS(NodeEnumDefinition)
+
+  /* User-defined enum items owned and managed by this node. */
+  NodeEnumItem *items_array = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+  uint32_t next_identifier = 0;
+  char _pad[4] = {};
+
+#ifdef __cplusplus
+  Span<NodeEnumItem> items() const;
+  MutableSpan<NodeEnumItem> items();
+#endif
+};
+
+struct NodeMenuSwitch {
+  DNA_DEFINE_CXX_METHODS(NodeMenuSwitch)
+
+  NodeEnumDefinition enum_definition;
+
+  eNodeSocketDatatype data_type = {};
+  char _pad[6] = {};
+};
+
+struct NodeGeometryCurveSplineType {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCurveSplineType)
+
+  /** #GeometryNodeSplineType. */
+  uint8_t spline_type = 0;
+};
+
+struct NodeGeometrySetCurveHandlePositions {
+  DNA_DEFINE_CXX_METHODS(NodeGeometrySetCurveHandlePositions)
+
+  GeometryNodeCurveHandleMode mode = {};
+};
+
+struct NodeGeometryCurveSetHandles {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCurveSetHandles)
+
+  GeometryNodeCurveHandleType handle_type = GEO_NODE_CURVE_HANDLE_FREE;
+  GeometryNodeCurveHandleMode mode = {};
+};
+
+struct NodeGeometryCurveSelectHandles {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCurveSelectHandles)
+
+  GeometryNodeCurveHandleType handle_type = GEO_NODE_CURVE_HANDLE_FREE;
+  GeometryNodeCurveHandleMode mode = {};
+};
+
+struct NodeGeometryCurvePrimitiveArc {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCurvePrimitiveArc)
+
+  GeometryNodeCurvePrimitiveArcMode mode = GEO_NODE_CURVE_PRIMITIVE_ARC_TYPE_POINTS;
+};
+
+struct NodeGeometryCurvePrimitiveLine {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCurvePrimitiveLine)
+
+  GeometryNodeCurvePrimitiveLineMode mode = GEO_NODE_CURVE_PRIMITIVE_LINE_MODE_POINTS;
+};
+
+struct NodeGeometryCurvePrimitiveBezierSegment {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCurvePrimitiveBezierSegment)
+
+  GeometryNodeCurvePrimitiveBezierSegmentMode mode =
+      GEO_NODE_CURVE_PRIMITIVE_BEZIER_SEGMENT_POSITION;
+};
+
+struct NodeGeometryCurvePrimitiveCircle {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCurvePrimitiveCircle)
+
+  /** #GeometryNodeCurvePrimitiveMode. */
+  uint8_t mode = 0;
+};
+
+struct NodeGeometryCurvePrimitiveQuad {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCurvePrimitiveQuad)
+
+  GeometryNodeCurvePrimitiveQuadMode mode = GEO_NODE_CURVE_PRIMITIVE_QUAD_MODE_RECTANGLE;
+};
+
+struct NodeGeometryCurveResample {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCurveResample)
+
+  GeometryNodeCurveResampleMode mode = GEO_NODE_CURVE_RESAMPLE_COUNT;
+  /**
+   * If false, curves may be collapsed to a single point. This is unexpected and is only supported
+   * for compatibility reasons (#102598).
+   */
+  uint8_t keep_last_segment = 0;
+};
+
+struct NodeGeometryCurveFillet {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCurveFillet)
+
+  GeometryNodeCurveFilletMode mode = GEO_NODE_CURVE_FILLET_BEZIER;
+};
+
+struct NodeGeometryCurveTrim {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCurveTrim)
+
+  GeometryNodeCurveSampleMode mode = GEO_NODE_CURVE_SAMPLE_FACTOR;
+};
+
+struct NodeGeometryCurveToPoints {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCurveToPoints)
+
+  GeometryNodeCurveResampleMode mode = GEO_NODE_CURVE_RESAMPLE_COUNT;
+};
+
+struct NodeGeometryCurveSample {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCurveSample)
+
+  GeometryNodeCurveSampleMode mode = GEO_NODE_CURVE_SAMPLE_FACTOR;
+  int8_t use_all_curves = 0;
+  /** #eCustomDataType. */
+  int8_t data_type = 0;
+  char _pad[1] = {};
+};
+
+struct NodeGeometryTransferAttribute {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryTransferAttribute)
+
+  /** #eCustomDataType. */
+  int8_t data_type = 0;
+  /** #AttrDomain. */
+  int8_t domain = 0;
+  GeometryNodeAttributeTransferMode mode = GEO_NODE_ATTRIBUTE_TRANSFER_NEAREST_FACE_INTERPOLATED;
+  char _pad[1] = {};
+};
+
+struct NodeGeometrySampleIndex {
+  DNA_DEFINE_CXX_METHODS(NodeGeometrySampleIndex)
+
+  /** #eCustomDataType. */
+  int8_t data_type = 0;
+  /** #AttrDomain. */
+  int8_t domain = 0;
+  int8_t clamp = 0;
+  char _pad[1] = {};
+};
+
+struct NodeRaycastSampleAttributeItem {
+  int8_t data_type = 0; /** #eCustomDataType. */
+  char _pad[3] = {};
+  int identifier;
+  char *name = nullptr;
+};
+
+struct NodeGeometryRaycast {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryRaycast)
+
+  GeometryNodeRaycastMapMode mapping = GEO_NODE_RAYCAST_INTERPOLATED;
+
+  /** #eCustomDataType. */
+  int8_t data_type = 0;
+};
+
+struct NodeShaderRaycast {
+  DNA_DEFINE_CXX_METHODS(NodeShaderRaycast)
+
+  int _pad0;
+  int next_identifier = 0;
+  NodeRaycastSampleAttributeItem *sample_attribute_items = nullptr;
+  int sample_attribute_items_num = 0;
+  int active_index = 0;
+};
+
+struct NodeGeometryCurveFill {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryCurveFill)
+
+  GeometryNodeCurveFillMode mode = GEO_NODE_CURVE_FILL_MODE_TRIANGULATED;
+  GeometryNodeCurveFillRule fill_rule = GEO_NODE_CURVE_FILL_RULE_EVEN_ODD;
+};
+
+struct NodeGeometryMeshToPoints {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryMeshToPoints)
+
+  GeometryNodeMeshToPointsMode mode = GEO_NODE_MESH_TO_POINTS_VERTICES;
+};
+
+struct NodeGeometryAttributeCaptureItem {
+  /** #eCustomDataType. */
+  int8_t data_type = 0;
+  char _pad[3] = {};
+  /**
+   * If the identifier is zero, the item supports forward-compatibility with older versions of
+   * Blender when it was only possible to capture a single attribute at a time.
+   */
+  int identifier = 0;
+  char *name = nullptr;
+};
+
+struct NodeGeometryAttributeCapture {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryAttributeCapture)
+
+  /** #eCustomDataType. */
+  int8_t data_type_legacy = 0;
+  /** #AttrDomain. */
+  int8_t domain = 0;
+  char _pad[2] = {};
+  int next_identifier = 0;
+  NodeGeometryAttributeCaptureItem *capture_items = nullptr;
+  int capture_items_num = 0;
+  int active_index = 0;
+};
+
+struct NodeGeometryStoreNamedAttribute {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryStoreNamedAttribute)
+
+  /** #eCustomDataType. */
+  int8_t data_type = 0;
+  /** #AttrDomain. */
+  int8_t domain = 0;
+};
+
+struct NodeGeometryInputNamedAttribute {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryInputNamedAttribute)
+
+  /** #eCustomDataType. */
+  int8_t data_type = 0;
+};
+
+struct NodeGeometryStringToCurves {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryStringToCurves)
+
+  GeometryNodeStringToCurvesOverflowMode overflow = GEO_NODE_STRING_TO_CURVES_MODE_OVERFLOW;
+  GeometryNodeStringToCurvesAlignXMode align_x = GEO_NODE_STRING_TO_CURVES_ALIGN_X_LEFT;
+  GeometryNodeStringToCurvesAlignYMode align_y = GEO_NODE_STRING_TO_CURVES_ALIGN_Y_TOP_BASELINE;
+  GeometryNodeStringToCurvesPivotMode pivot_mode = GEO_NODE_STRING_TO_CURVES_PIVOT_MODE_MIDPOINT;
+};
+
+struct NodeGeometryDeleteGeometry {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryDeleteGeometry)
+
+  /** #AttrDomain. */
+  int8_t domain = 0;
+  GeometryNodeDeleteGeometryMode mode = GEO_NODE_DELETE_GEOMETRY_MODE_ALL;
+};
+
+struct NodeGeometryDuplicateElements {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryDuplicateElements)
+
+  /** #AttrDomain. */
+  int8_t domain = 0;
+};
+
+struct NodeGeometryMergeLayers {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryMergeLayers)
+
+  /** #MergeLayerMode. */
+  DNA_DEPRECATED int8_t mode = 0;
+};
+
+struct NodeGeometrySeparateGeometry {
+  DNA_DEFINE_CXX_METHODS(NodeGeometrySeparateGeometry)
+
+  /** #AttrDomain. */
+  int8_t domain = 0;
+};
+
+struct NodeGeometryImageTexture {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryImageTexture)
+
+  int8_t interpolation = 0;
+  int8_t extension = 0;
+};
+
+struct NodeGeometryViewerItem {
+  char *name = nullptr;
+  eNodeSocketDatatype socket_type = {};
+  uint8_t flag = 0;
+  char _pad[1] = {};
+  /**
+   * Generated unique identifier for sockets which stays the same even when the item order or
+   * names change.
+   */
+  int identifier = 0;
+};
+
+struct NodeGeometryViewer {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryViewer)
+
+  NodeGeometryViewerItem *items = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+  int next_identifier = 0;
+
+  /** #eCustomDataType. */
+  int8_t data_type_legacy = 0;
+  /** #AttrDomainSelection. */
+  int8_t domain = 0;
+
+  char _pad[2] = {};
+};
+
+struct NodeGeometryUVUnwrap {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryUVUnwrap)
+
+  GeometryNodeUVUnwrapMethod method = GEO_NODE_UV_UNWRAP_METHOD_ANGLE_BASED;
+};
+
+struct NodeSimulationItem {
+  char *name = nullptr;
+  eNodeSocketDatatype socket_type = {};
+  /** #AttrDomain. */
+  short attribute_domain = 0;
+  /**
+   * Generates unique identifier for sockets which stays the same even when the item order or
+   * names change.
+   */
+  int identifier = 0;
+};
+
+struct NodeGeometrySimulationInput {
+  DNA_DEFINE_CXX_METHODS(NodeGeometrySimulationInput)
+
+  /** bNode.identifier of the corresponding output node. */
+  int32_t output_node_id = 0;
+};
+
+struct NodeGeometrySimulationOutput {
+  DNA_DEFINE_CXX_METHODS(NodeGeometrySimulationOutput)
+
+  NodeSimulationItem *items = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+  /** Number to give unique IDs to state items. */
+  int next_identifier = 0;
+  int _pad = {};
+
+#ifdef __cplusplus
+  Span<NodeSimulationItem> items_span() const;
+  MutableSpan<NodeSimulationItem> items_span();
+#endif
+};
+
+struct NodeRepeatItem {
+  char *name = nullptr;
+  eNodeSocketDatatype socket_type = {};
+  char _pad[2] = {};
+  /**
+   * Generated unique identifier for sockets which stays the same even when the item order or
+   * names change.
+   */
+  int identifier = 0;
+};
+
+struct NodeGeometryRepeatInput {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryRepeatInput)
+
+  /** bNode.identifier of the corresponding output node. */
+  int32_t output_node_id = 0;
+};
+
+struct NodeGeometryRepeatOutput {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryRepeatOutput)
+
+  NodeRepeatItem *items = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+  /** Identifier to give to the next repeat item. */
+  int next_identifier = 0;
+  int inspection_index = 0;
+
+#ifdef __cplusplus
+  Span<NodeRepeatItem> items_span() const;
+  MutableSpan<NodeRepeatItem> items_span();
+#endif
+};
+
+struct NodeGeometryForeachGeometryElementInput {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryForeachGeometryElementInput)
+
+  /** bNode.identifier of the corresponding output node. */
+  int32_t output_node_id = 0;
+};
+
+struct NodeForeachGeometryElementInputItem {
+  char *name = nullptr;
+  eNodeSocketDatatype socket_type = {};
+  char _pad[2] = {};
+  /** Generated identifier that stays the same even when the name or order changes. */
+  int identifier = 0;
+};
+
+struct NodeForeachGeometryElementMainItem {
+  char *name = nullptr;
+  eNodeSocketDatatype socket_type = {};
+  char _pad[2] = {};
+  /** Generated identifier that stays the same even when the name or order changes. */
+  int identifier = 0;
+};
+
+struct NodeForeachGeometryElementGenerationItem {
+  char *name = nullptr;
+  eNodeSocketDatatype socket_type = {};
+  /** #AttrDomain. */
+  uint8_t domain = 0;
+  char _pad[1] = {};
+  /** Generated identifier that stays the same even when the name or order changes. */
+  int identifier = 0;
+};
+
+struct NodeForeachGeometryElementInputItems {
+  DNA_DEFINE_CXX_METHODS(NodeForeachGeometryElementInputItems)
+
+  NodeForeachGeometryElementInputItem *items = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+  int next_identifier = 0;
+  char _pad[4] = {};
+};
+
+struct NodeForeachGeometryElementMainItems {
+  DNA_DEFINE_CXX_METHODS(NodeForeachGeometryElementMainItems)
+
+  NodeForeachGeometryElementMainItem *items = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+  int next_identifier = 0;
+  char _pad[4] = {};
+};
+
+struct NodeForeachGeometryElementGenerationItems {
+  DNA_DEFINE_CXX_METHODS(NodeForeachGeometryElementGenerationItems)
+
+  NodeForeachGeometryElementGenerationItem *items = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+  int next_identifier = 0;
+  char _pad[4] = {};
+};
+
+struct NodeGeometryForeachGeometryElementOutput {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryForeachGeometryElementOutput)
+
+  /**
+   * The `foreach` zone has three sets of dynamic sockets.
+   * One on the input node and two on the output node.
+   * All settings are stored centrally in the output node storage though.
+   */
+  NodeForeachGeometryElementInputItems input_items;
+  NodeForeachGeometryElementMainItems main_items;
+  NodeForeachGeometryElementGenerationItems generation_items;
+  /** This index is used when displaying socket values or using the viewer node. */
+  int inspection_index = 0;
+  /** #AttrDomain. This is the domain that is iterated over. */
+  uint8_t domain = 0;
+  char _pad[3] = {};
+};
+
+struct NodeClosureInput {
+  DNA_DEFINE_CXX_METHODS(NodeClosureInput)
+
+  /** bNode.identifier of the corresponding output node. */
+  int32_t output_node_id = 0;
+};
+
+struct NodeClosureInputItem {
+  char *name = nullptr;
+  eNodeSocketDatatype socket_type = {};
+  NodeSocketInterfaceStructureType structure_type = NodeSocketInterfaceStructureType::Auto;
+  char _pad[1] = {};
+  int identifier = 0;
+};
+
+struct NodeClosureOutputItem {
+  char *name = nullptr;
+  eNodeSocketDatatype socket_type = {};
+  NodeSocketInterfaceStructureType structure_type = NodeSocketInterfaceStructureType::Auto;
+  char _pad[1] = {};
+  int identifier = 0;
+};
+
+struct NodeClosureInputItems {
+  DNA_DEFINE_CXX_METHODS(NodeClosureInputItems)
+
+  NodeClosureInputItem *items = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+  int next_identifier = 0;
+  char _pad[4] = {};
+};
+
+struct NodeClosureOutputItems {
+  DNA_DEFINE_CXX_METHODS(NodeClosureOutputItems)
+
+  NodeClosureOutputItem *items = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+  int next_identifier = 0;
+  char _pad[4] = {};
+};
+
+struct NodeClosureOutput {
+  DNA_DEFINE_CXX_METHODS(NodeClosureOutput)
+
+  NodeClosureInputItems input_items;
+  NodeClosureOutputItems output_items;
+  NodeClosureFlag flag = {};
+  char _pad[7] = {};
+};
+
+struct NodeEvaluateClosureInputItem {
+  char *name = nullptr;
+  eNodeSocketDatatype socket_type = {};
+  NodeSocketInterfaceStructureType structure_type = NodeSocketInterfaceStructureType::Auto;
+  char _pad[1] = {};
+  int identifier = 0;
+};
+
+struct NodeEvaluateClosureOutputItem {
+  char *name = nullptr;
+  eNodeSocketDatatype socket_type = {};
+  NodeSocketInterfaceStructureType structure_type = NodeSocketInterfaceStructureType::Auto;
+  char _pad[1] = {};
+  int identifier = 0;
+};
+
+struct NodeEvaluateClosureInputItems {
+  DNA_DEFINE_CXX_METHODS(NodeEvaluateClosureInputItems)
+
+  NodeEvaluateClosureInputItem *items = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+  int next_identifier = 0;
+  char _pad[4] = {};
+};
+
+struct NodeEvaluateClosureOutputItems {
+  DNA_DEFINE_CXX_METHODS(NodeEvaluateClosureOutputItems)
+
+  NodeEvaluateClosureOutputItem *items = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+  int next_identifier = 0;
+  char _pad[4] = {};
+};
+
+struct NodeEvaluateClosure {
+  DNA_DEFINE_CXX_METHODS(NodeEvaluateClosure)
+
+  NodeEvaluateClosureInputItems input_items;
+  NodeEvaluateClosureOutputItems output_items;
+  NodeEvaluateClosureFlag flag = {};
+  char _pad[7] = {};
+};
+
+struct IndexSwitchItem {
+  /** Generated unique identifier which stays the same even when the item order or names change. */
+  int identifier = 0;
+};
+
+struct NodeIndexSwitch {
+  DNA_DEFINE_CXX_METHODS(NodeIndexSwitch)
+
+  IndexSwitchItem *items = nullptr;
+  int items_num = 0;
+
+  /** Identifier to give to the next item. */
+  int next_identifier = 0;
+  eNodeSocketDatatype data_type = {};
+
+  char _pad[6] = {};
+#ifdef __cplusplus
+  Span<IndexSwitchItem> items_span() const;
+  MutableSpan<IndexSwitchItem> items_span();
+#endif
+};
+
+struct CombineListItem {
+  int identifier = 0;
+};
+
+struct NodeCombineList {
+  DNA_DEFINE_CXX_METHODS(NodeCombineList)
+
+  CombineListItem *items = nullptr;
+  int items_num = 0;
+  int next_identifier = 0;
+  eNodeSocketDatatype data_type = {};
+
+  char _pad[6] = {};
+#ifdef __cplusplus
+  Span<CombineListItem> items_span() const;
+  MutableSpan<CombineListItem> items_span();
+#endif
+};
+
+struct GeometryNodeFieldToGridItem {
+  eNodeSocketDatatype data_type = {};
+  char _pad[2] = {};
+  int identifier = 0;
+  char *name = nullptr;
+};
+
+struct GeometryNodeFieldToGrid {
+  DNA_DEFINE_CXX_METHODS(GeometryNodeFieldToGrid)
+
+  eNodeSocketDatatype data_type = {};
+  char _pad[2] = {};
+  int next_identifier = 0;
+  GeometryNodeFieldToGridItem *items = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+};
+
+struct GeometryNodeFieldToListItem {
+  eNodeSocketDatatype socket_type = SOCK_FLOAT;
+  char _pad[2] = {};
+  int identifier = 0;
+  char *name = nullptr;
+};
+
+struct GeometryNodeFieldToList {
+  char _pad[4] = {};
+  int next_identifier = 0;
+  GeometryNodeFieldToListItem *items = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+};
+
+struct GeometryNodeClosureToListItem {
+  eNodeSocketDatatype socket_type = SOCK_FLOAT;
+  NodeSocketInterfaceStructureType structure_type = NodeSocketInterfaceStructureType::Auto;
+  char _pad[1] = {};
+  int identifier = 0;
+  char *name = nullptr;
+};
+
+struct GeometryNodeClosureToList {
+  char _pad[4] = {};
+  int next_identifier = 0;
+  GeometryNodeClosureToListItem *items = nullptr;
+  int items_num = 0;
+  int active_index = 0;
+};
+
+struct NodeGeometryDistributePointsInVolume {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryDistributePointsInVolume)
+
+  /** #GeometryNodePointDistributeVolumeMode. */
+  uint8_t mode = 0;
+};
+
+typedef struct NodeGeometryRasterizePointsItem {
+  char *name;
+  /* #NodeGeometryRasterizePointsItemType */
+  short type;
+  char _pad1[2];
+  /**
+   * Generated unique identifier for sockets which stays the same even when the item order or
+   * names change.
+   */
+  int identifier;
+} NodeGeometryRasterizePointsItem;
+
+/* Note: The field/grid type combination of an item is using this enum instead of a simple
+ * eNodeSocketDatatype. This is because in the future other modes of attribute rasterization will
+ * likely be added, such as
+ *   scalar -> vector gradients
+ *   vector -> scalar divergence
+ *   3x3 matrix -> vector divergence
+ *   full APIC transfer schemes (4x4 matrix -> vector)
+ *
+ * In these modes the input field type does not match the output grid type, so identifying an item
+ * by socket type would require additional mode selection, which is unnecessarily complicated.
+ * A dedicated enum for these modes makes it easier to add such advanced conversions later.
+ */
+typedef enum NodeGeometryRasterizePointsItemType {
+  GEO_NODE_RASTERIZE_POINTS_ITEM_TYPE_SCALAR = 0,
+  GEO_NODE_RASTERIZE_POINTS_ITEM_TYPE_VECTOR = 1,
+} NodeGeometryRasterizePointsItemType;
+
+typedef struct NodeGeometryRasterizePoints {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryRasterizePoints)
+
+  NodeGeometryRasterizePointsItem *items;
+  int items_num;
+  int active_index;
+  /** Identifier to give to the next repeat item. */
+  int next_identifier;
+  char _pad[4];
+
+#ifdef __cplusplus
+  blender::Span<NodeGeometryRasterizePointsItem> items_span() const;
+  blender::MutableSpan<NodeGeometryRasterizePointsItem> items_span();
+#endif
+} NodeGeometryRasterizePoints;
+
+struct NodeFunctionCompare {
+  DNA_DEFINE_CXX_METHODS(NodeFunctionCompare)
+
+  NodeCompareOperation operation = NODE_COMPARE_LESS_THAN;
+  NodeCompareMode mode = NODE_COMPARE_MODE_ELEMENT;
+  eNodeSocketDatatype data_type = {};
+};
+
+struct NodeCombSepColor {
+  DNA_DEFINE_CXX_METHODS(NodeCombSepColor)
+
+  NodeCombSepColorMode mode = NODE_COMBSEP_COLOR_RGB;
+};
+
+struct NodeShaderMix {
+  DNA_DEFINE_CXX_METHODS(NodeShaderMix)
+
+  eNodeSocketDatatype data_type = {};
+  NodeShaderMixMode factor_mode = NODE_MIX_MODE_UNIFORM;
+  int8_t clamp_factor = 0;
+  int8_t clamp_result = 0;
+  int8_t blend_type = 0;
+  char _pad[2] = {};
+};
+
+struct NodeGeometryLinearGizmo {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryLinearGizmo)
+
+  GeometryNodeGizmoColor color_id = GEO_NODE_GIZMO_COLOR_PRIMARY;
+  GeometryNodeLinearGizmoDrawStyle draw_style = GEO_NODE_LINEAR_GIZMO_DRAW_STYLE_ARROW;
+};
+
+struct NodeGeometryDialGizmo {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryDialGizmo)
+
+  GeometryNodeGizmoColor color_id = GEO_NODE_GIZMO_COLOR_PRIMARY;
+};
+
+struct NodeGeometryTransformGizmo {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryTransformGizmo)
+
+  NodeGeometryTransformGizmoFlag flag = {};
+};
+
+struct NodeGeometryBakeItem {
+  char *name = nullptr;
+  eNodeSocketDatatype socket_type = {};
+  int16_t attribute_domain = 0;
+  int identifier = 0;
+  int32_t flag = 0;
+  char _pad[4] = {};
+};
+
+struct NodeGeometryBake {
+  DNA_DEFINE_CXX_METHODS(NodeGeometryBake)
+
+  NodeGeometryBakeItem *items = nullptr;
+  int items_num = 0;
+  int next_identifier = 0;
+  int active_index = 0;
+  char _pad[4] = {};
+};
+
+struct NodeCombineBundleItem {
+  char *name = nullptr;
+  int identifier = 0;
+  eNodeSocketDatatype socket_type = {};
+  NodeSocketInterfaceStructureType structure_type = NodeSocketInterfaceStructureType::Auto;
+  char _pad[1] = {};
+};
+
+struct NodeCombineBundle {
+  DNA_DEFINE_CXX_METHODS(NodeCombineBundle)
+
+  NodeCombineBundleItem *items = nullptr;
+  int items_num = 0;
+  int next_identifier = 0;
+  int active_index = 0;
+  NodeCombineBundleFlag flag = {};
+  char _pad[3] = {};
+};
+
+struct NodeSeparateBundleItem {
+  char *name = nullptr;
+  int identifier = 0;
+  eNodeSocketDatatype socket_type = {};
+  NodeSocketInterfaceStructureType structure_type = NodeSocketInterfaceStructureType::Auto;
+  char _pad[1] = {};
+};
+
+struct NodeSeparateBundle {
+  DNA_DEFINE_CXX_METHODS(NodeSeparateBundle)
+
+  NodeSeparateBundleItem *items = nullptr;
+  int items_num = 0;
+  int next_identifier = 0;
+  int active_index = 0;
+  NodeSeparateBundleFlag flag = {};
+  char _pad[3] = {};
+};
+
+struct NodeFunctionFormatStringItem {
+  char *name = nullptr;
+  int identifier = 0;
+  eNodeSocketDatatype socket_type = {};
+  char _pad[2] = {};
+};
+
+struct NodeFunctionFormatString {
+  DNA_DEFINE_CXX_METHODS(NodeFunctionFormatString)
+
+  NodeFunctionFormatStringItem *items = nullptr;
+  int items_num = 0;
+  int next_identifier = 0;
+  int active_index = 0;
+  char _pad[4] = {};
+};
+
+struct NodeGeometryListGetItem {
+  eNodeSocketDatatype socket_type = SOCK_FLOAT;
+  NodeSocketInterfaceStructureType structure_type = NodeSocketInterfaceStructureType::Auto;
+  char _pad = {};
+};
+
+struct NodeGetBundleItem {
+  eNodeSocketDatatype socket_type = {};
+  NodeSocketInterfaceStructureType structure_type = NodeSocketInterfaceStructureType::Auto;
+  char _pad = {};
+};
+
+struct NodeStoreBundleItem {
+  eNodeSocketDatatype socket_type = {};
+  NodeSocketInterfaceStructureType structure_type = NodeSocketInterfaceStructureType::Auto;
+  char _pad = {};
+};
+
+struct NodeComment {
+  char *text = nullptr;
+  TextboxState textbox_state_node;
+  TextboxState textbox_state_panel;
+  /* NOTE: This had a "flag" property before, and the first bit may be set in older .blend files.
+   * Therefore, if a new flag is added, this might need to be zeroed in versioning. */
+};
+
+}  // namespace blender

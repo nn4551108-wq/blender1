@@ -2,121 +2,176 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-/** \file
- * \ingroup cmpnodes
- */
-
 #include "BLI_math_matrix.hh"
 
-#include "UI_interface.hh"
-#include "UI_resources.hh"
+#include "DNA_node_types.h"
 
-#include "COM_algorithm_transform.hh"
+#include "RNA_enum_types.hh"
+
+#include "COM_domain.hh"
 #include "COM_node_operation.hh"
 
 #include "node_composite_util.hh"
 
-/* **************** Translate ******************** */
-
 namespace blender::nodes::node_composite_translate_cc {
 
-NODE_STORAGE_FUNCS(NodeTranslateData)
-
-static void cmp_node_translate_declare(NodeDeclarationBuilder &b)
+static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Color>("Image")
+  b.use_custom_socket_order();
+  b.allow_any_socket_order();
+
+  b.add_input<decl::Color>("Image"_ustr)
       .default_value({1.0f, 1.0f, 1.0f, 1.0f})
-      .compositor_domain_priority(0);
-  b.add_input<decl::Float>("X")
+      .hide_value()
+      .compositor_realization_mode(CompositorInputRealizationMode::None)
+      .structure_type(StructureType::Dynamic);
+  b.add_output<decl::Color>("Image"_ustr)
+      .structure_type(StructureType::Dynamic)
+      .align_with_previous();
+
+  b.add_input<decl::Float>("X"_ustr)
       .default_value(0.0f)
+      .subtype(PROP_PIXEL)
       .min(-10000.0f)
-      .max(10000.0f)
-      .compositor_expects_single_value();
-  b.add_input<decl::Float>("Y")
+      .max(10000.0f);
+  b.add_input<decl::Float>("Y"_ustr)
       .default_value(0.0f)
+      .subtype(PROP_PIXEL)
       .min(-10000.0f)
-      .max(10000.0f)
-      .compositor_expects_single_value();
-  b.add_output<decl::Color>("Image");
+      .max(10000.0f);
+
+  PanelDeclarationBuilder &sampling_panel = b.add_panel("Sampling"_ustr).default_closed(true);
+  sampling_panel.add_input<decl::Menu>("Interpolation"_ustr)
+      .default_value(CMP_NODE_INTERPOLATION_BILINEAR)
+      .static_items(rna_enum_node_compositor_interpolation_items)
+      .optional_label()
+      .description("Interpolation method");
+  sampling_panel.add_input<decl::Menu>("Extension X"_ustr)
+      .default_value(CMP_NODE_EXTENSION_MODE_CLIP)
+      .static_items(rna_enum_node_compositor_extension_items)
+      .optional_label()
+      .description("The extension mode applied to the X axis");
+  sampling_panel.add_input<decl::Menu>("Extension Y"_ustr)
+      .default_value(CMP_NODE_EXTENSION_MODE_CLIP)
+      .static_items(rna_enum_node_compositor_extension_items)
+      .optional_label()
+      .description("The extension mode applied to the Y axis");
 }
 
-static void node_composit_init_translate(bNodeTree * /*ntree*/, bNode *node)
+static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeTranslateData *data = MEM_cnew<NodeTranslateData>(__func__);
+  /* Unused, kept for forward compatibility. */
+  NodeTranslateData *data = MEM_new<NodeTranslateData>(__func__);
   node->storage = data;
 }
 
-static void node_composit_buts_translate(uiLayout *layout, bContext * /*C*/, PointerRNA *ptr)
-{
-  uiItemR(layout, ptr, "use_relative", UI_ITEM_R_SPLIT_EMPTY_NAME, nullptr, ICON_NONE);
-  uiItemR(layout, ptr, "wrap_axis", UI_ITEM_R_SPLIT_EMPTY_NAME, nullptr, ICON_NONE);
-}
-
-using namespace blender::realtime_compositor;
+using namespace blender::compositor;
 
 class TranslateOperation : public NodeOperation {
  public:
-  using NodeOperation::NodeOperation;
+  TranslateOperation(Context &context, const bNode &node) : NodeOperation(context, node)
+  {
+    InputDescriptor &image_descriptor = this->get_input_descriptor("Image");
+    image_descriptor.skip_type_conversion = true;
+  }
 
   void execute() override
   {
-    Result &input = get_input("Image");
-    Result &result = get_result("Image");
-    input.pass_through(result);
+    const Result &input = this->get_input("Image");
 
-    float x = get_input("X").get_float_value_default(0.0f);
-    float y = get_input("Y").get_float_value_default(0.0f);
-    if (get_use_relative()) {
-      x *= input.domain().size.x;
-      y *= input.domain().size.y;
+    float x = this->get_input("X").get_single_value_default<float>();
+    float y = this->get_input("Y").get_single_value_default<float>();
+    const float2 translation = float2(x, y) * input.domain().pixel_size;
+
+    Result &output = this->get_result("Image");
+    output.set_type(input.type());
+    output.share_data(input);
+    output.transform(math::from_location<float3x3>(translation));
+    output.get_realization_options().interpolation = this->get_interpolation();
+    output.get_realization_options().extension_x = this->get_extension_mode_x();
+    output.get_realization_options().extension_y = this->get_extension_mode_y();
+  }
+
+  Interpolation get_interpolation()
+  {
+    const CMPNodeInterpolation interpolation = CMPNodeInterpolation(
+        this->get_input("Interpolation").get_single_value_default<MenuValue>().value);
+    switch (interpolation) {
+      case CMP_NODE_INTERPOLATION_NEAREST:
+        return Interpolation::Nearest;
+      case CMP_NODE_INTERPOLATION_BILINEAR:
+        return Interpolation::Bilinear;
+      case CMP_NODE_INTERPOLATION_BICUBIC:
+        return Interpolation::Bicubic;
+      case CMP_NODE_INTERPOLATION_ANISOTROPIC:
+        return Interpolation::Anisotropic;
     }
 
-    const float2 translation = float2(x, y);
-    const float3x3 transformation = math::from_location<float3x3>(translation);
-
-    RealizationOptions realization_options = input.get_realization_options();
-    realization_options.wrap_x = get_wrap_x();
-    realization_options.wrap_y = get_wrap_y();
-
-    transform(context(), input, result, transformation, realization_options);
+    return Interpolation::Nearest;
   }
 
-  bool get_use_relative()
+  Extension get_extension_mode_x()
   {
-    return node_storage(bnode()).relative;
+    const CMPExtensionMode extension_x = CMPExtensionMode(
+        this->get_input("Extension X").get_single_value_default<MenuValue>().value);
+    switch (extension_x) {
+      case CMP_NODE_EXTENSION_MODE_CLIP:
+        return Extension::Clip;
+      case CMP_NODE_EXTENSION_MODE_REPEAT:
+        return Extension::Repeat;
+      case CMP_NODE_EXTENSION_MODE_EXTEND:
+        return Extension::Extend;
+    }
+
+    return Extension::Clip;
   }
 
-  bool get_wrap_x()
+  Extension get_extension_mode_y()
   {
-    return ELEM(node_storage(bnode()).wrap_axis, CMP_NODE_WRAP_X, CMP_NODE_WRAP_XY);
+    const CMPExtensionMode extension_y = CMPExtensionMode(
+        this->get_input("Extension Y").get_single_value_default<MenuValue>().value);
+    switch (extension_y) {
+      case CMP_NODE_EXTENSION_MODE_CLIP:
+        return Extension::Clip;
+      case CMP_NODE_EXTENSION_MODE_REPEAT:
+        return Extension::Repeat;
+      case CMP_NODE_EXTENSION_MODE_EXTEND:
+        return Extension::Extend;
+    }
+
+    return Extension::Clip;
   }
 
-  bool get_wrap_y()
+  bool uses_asynchronous_execution() const override
   {
-    return ELEM(node_storage(bnode()).wrap_axis, CMP_NODE_WRAP_Y, CMP_NODE_WRAP_XY);
+    return false;
   }
 };
 
-static NodeOperation *get_compositor_operation(Context &context, DNode node)
+static NodeOperation *get_compositor_operation(Context &context, const bNode &node)
 {
   return new TranslateOperation(context, node);
 }
 
-}  // namespace blender::nodes::node_composite_translate_cc
-
-void register_node_type_cmp_translate()
+static void node_register()
 {
-  namespace file_ns = blender::nodes::node_composite_translate_cc;
+  static bke::bNodeType ntype;
 
-  static bNodeType ntype;
+  cmp_node_type_base(&ntype, "CompositorNodeTranslate"_ustr, CMP_NODE_TRANSLATE);
+  ntype.ui_name = "Translate";
+  ntype.ui_description = "Offset an image";
+  ntype.enum_name_legacy = "TRANSLATE";
+  ntype.nclass = NODE_CLASS_DISTORT;
+  ntype.declare = node_declare;
+  ntype.initfunc = node_init;
+  bke::node_type_storage(ntype,
+                         "NodeTranslateData",
+                         node_free_standard_storage<NodeTranslateData>,
+                         node_copy_standard_storage<NodeTranslateData>);
+  ntype.get_compositor_operation = get_compositor_operation;
 
-  cmp_node_type_base(&ntype, CMP_NODE_TRANSLATE, "Translate", NODE_CLASS_DISTORT);
-  ntype.declare = file_ns::cmp_node_translate_declare;
-  ntype.draw_buttons = file_ns::node_composit_buts_translate;
-  ntype.initfunc = file_ns::node_composit_init_translate;
-  node_type_storage(
-      &ntype, "NodeTranslateData", node_free_standard_storage, node_copy_standard_storage);
-  ntype.get_compositor_operation = file_ns::get_compositor_operation;
-
-  nodeRegisterType(&ntype);
+  bke::node_register_type(ntype);
 }
+NOD_REGISTER_NODE(node_register)
+
+}  // namespace blender::nodes::node_composite_translate_cc

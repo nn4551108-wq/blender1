@@ -6,11 +6,14 @@
 
 #include "node_parser.h"
 
+#include "BKE_lib_id.hh"
+
 #include "DEG_depsgraph.hh"
 
 #include "DNA_material_types.h"
 
 #include "NOD_shader.h"
+#include "NOD_shader_nodes_inline.hh"
 
 #include "material.h"
 
@@ -22,82 +25,70 @@ class DefaultMaterialNodeParser : public NodeParser {
 
   NodeItem compute() override
   {
+    const Material *material = graph_.material;
     NodeItem surface = create_node(
-        "standard_surface",
+        "open_pbr_surface",
         NodeItem::Type::SurfaceShader,
-        {{"base", val(1.0f)},
-         {"base_color", val(MaterialX::Color3(material_->r, material_->g, material_->b))},
-         {"diffuse_roughness", val(material_->roughness)},
-         {"specular", val(material_->spec)},
-         {"metalness", val(material_->metallic)}});
+        {{"base_weight", val(1.0f)},
+         {"base_color", val(MaterialX::Color3(material->r, material->g, material->b))},
+         {"base_diffuse_roughness", val(material->roughness)},
+         {"specular_weight", val(material->spec)},
+         {"base_metalness", val(material->metallic)}});
 
     NodeItem res = create_node(
         "surfacematerial", NodeItem::Type::Material, {{"surfaceshader", surface}});
-    res.node->setName("Material_Default");
     return res;
   }
 
   NodeItem compute_error()
   {
-    NodeItem surface = create_node("standard_surface",
+    NodeItem surface = create_node("open_pbr_surface",
                                    NodeItem::Type::SurfaceShader,
                                    {{"base_color", val(MaterialX::Color3(1.0f, 0.0f, 1.0f))}});
     NodeItem res = create_node(
         "surfacematerial", NodeItem::Type::Material, {{"surfaceshader", surface}});
-    res.node->setName("Material_Error");
     return res;
   }
 };
 
-MaterialX::DocumentPtr export_to_materialx(Depsgraph *depsgraph,
-                                           Material *material,
-                                           ExportImageFunction export_image_fn)
+MaterialX::DocumentPtr export_to_materialx(const Depsgraph *depsgraph,
+                                           const Material *material,
+                                           const ExportParams &export_params)
 {
-  CLOG_INFO(LOG_MATERIALX_SHADER, 0, "Material: %s", material->id.name);
+  CLOG_DEBUG(LOG_IO_MATERIALX, "Material: %s", material->id.name);
 
   MaterialX::DocumentPtr doc = MaterialX::createDocument();
-  if (material->use_nodes) {
-    material->nodetree->ensure_topology_cache();
-    bNode *output_node = ntreeShaderOutputNode(material->nodetree, SHD_OUTPUT_ALL);
-    if (output_node && output_node->typeinfo->materialx_fn) {
-      NodeParserData data = {doc.get(),
-                             depsgraph,
-                             material,
-                             NodeItem::Type::Material,
-                             nullptr,
-                             NodeItem(doc.get()),
-                             export_image_fn};
-      output_node->typeinfo->materialx_fn(&data, output_node, nullptr);
-    }
-    else {
-      DefaultMaterialNodeParser(doc.get(),
-                                depsgraph,
-                                material,
-                                nullptr,
-                                nullptr,
-                                NodeItem::Type::Material,
-                                nullptr,
-                                export_image_fn)
-          .compute_error();
-    }
+  NodeItem output_item;
+
+  NodeGraph graph(depsgraph, material, export_params, doc);
+
+  bNodeTree *local_tree = bke::node_tree_add_tree(
+      nullptr, "Inlined Tree", material->nodetree->idname);
+  BLI_SCOPED_DEFER([&]() { BKE_id_free(nullptr, &local_tree->id); });
+
+  InlineShaderNodeTreeParams params;
+  inline_shader_node_tree(*material->nodetree, *local_tree, params);
+
+  local_tree->ensure_topology_cache();
+  bNode *output_node = ntreeShaderOutputNode(local_tree, SHD_OUTPUT_ALL);
+  if (output_node && output_node->typeinfo->materialx_fn) {
+    NodeParserData data = {graph, NodeItem::Type::Material, nullptr, graph.empty_node()};
+    output_node->typeinfo->materialx_fn(&data, output_node, nullptr);
+    output_item = data.result;
   }
   else {
-    DefaultMaterialNodeParser(doc.get(),
-                              depsgraph,
-                              material,
-                              nullptr,
-                              nullptr,
-                              NodeItem::Type::Material,
-                              nullptr,
-                              export_image_fn)
-        .compute();
+    output_item = DefaultMaterialNodeParser(
+                      graph, nullptr, nullptr, NodeItem::Type::Material, nullptr)
+                      .compute_error();
   }
 
-  CLOG_INFO(LOG_MATERIALX_SHADER,
-            1,
-            "Material: %s\n%s",
-            material->id.name,
-            MaterialX::writeToXmlString(doc).c_str());
+  /* This node is expected to have a specific name to link up to USD. */
+  graph.set_output_node_name(output_item);
+
+  CLOG_DEBUG(LOG_IO_MATERIALX,
+             "Material: %s\n%s",
+             material->id.name,
+             MaterialX::writeToXmlString(doc).c_str());
   return doc;
 }
 

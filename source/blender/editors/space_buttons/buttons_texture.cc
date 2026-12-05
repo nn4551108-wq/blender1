@@ -11,15 +11,16 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_listbase.h"
-#include "BLI_string.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
 #include "DNA_ID.h"
 #include "DNA_brush_types.h"
 #include "DNA_linestyle_types.h"
+#include "DNA_modifier_types.h"
 #include "DNA_node_types.h"
 #include "DNA_object_force_types.h"
 #include "DNA_object_types.h"
@@ -30,18 +31,20 @@
 #include "DNA_windowmanager_types.h"
 
 #include "BKE_context.hh"
-#include "BKE_gpencil_modifier_legacy.h"
 #include "BKE_layer.hh"
+#include "BKE_lib_id.hh"
 #include "BKE_linestyle.h"
 #include "BKE_modifier.hh"
+#include "BKE_node_legacy_types.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_paint.hh"
 #include "BKE_particle.h"
 
 #include "RNA_access.hh"
-#include "RNA_prototypes.h"
+#include "RNA_prototypes.hh"
 
 #include "UI_interface.hh"
+#include "UI_interface_layout.hh"
 #include "UI_resources.hh"
 
 #include "ED_node.hh"
@@ -50,16 +53,16 @@
 #include "WM_api.hh"
 #include "WM_types.hh"
 
-#include "../interface/interface_intern.hh"
-
 #include "buttons_intern.hh" /* own include */
+
+namespace blender {
 
 static ScrArea *find_area_properties(const bContext *C);
 static SpaceProperties *find_space_properties(const bContext *C);
 
 /************************* Texture User **************************/
 
-static void buttons_texture_user_socket_property_add(ListBase *users,
+static void buttons_texture_user_socket_property_add(ListBaseT<ButsTextureUser> *users,
                                                      ID *id,
                                                      PointerRNA ptr,
                                                      PropertyRNA *prop,
@@ -70,7 +73,7 @@ static void buttons_texture_user_socket_property_add(ListBase *users,
                                                      int icon,
                                                      const char *name)
 {
-  ButsTextureUser *user = MEM_cnew<ButsTextureUser>("ButsTextureUser");
+  ButsTextureUser *user = MEM_new<ButsTextureUser>("ButsTextureUser");
 
   user->id = id;
   user->ptr = ptr;
@@ -81,12 +84,12 @@ static void buttons_texture_user_socket_property_add(ListBase *users,
   user->category = category;
   user->icon = icon;
   user->name = name;
-  user->index = BLI_listbase_count(users);
+  user->index = users->count();
 
   BLI_addtail(users, user);
 }
 
-static void buttons_texture_user_property_add(ListBase *users,
+static void buttons_texture_user_property_add(ListBaseT<ButsTextureUser> *users,
                                               ID *id,
                                               PointerRNA ptr,
                                               PropertyRNA *prop,
@@ -94,7 +97,7 @@ static void buttons_texture_user_property_add(ListBase *users,
                                               int icon,
                                               const char *name)
 {
-  ButsTextureUser *user = MEM_cnew<ButsTextureUser>("ButsTextureUser");
+  ButsTextureUser *user = MEM_new<ButsTextureUser>("ButsTextureUser");
 
   user->id = id;
   user->ptr = ptr;
@@ -102,83 +105,103 @@ static void buttons_texture_user_property_add(ListBase *users,
   user->category = category;
   user->icon = icon;
   user->name = name;
-  user->index = BLI_listbase_count(users);
+  user->index = users->count();
 
   BLI_addtail(users, user);
 }
 
-static void buttons_texture_user_node_add(ListBase *users,
+static void buttons_texture_user_node_add(ListBaseT<ButsTextureUser> *users,
                                           ID *id,
                                           bNodeTree *ntree,
                                           bNode *node,
+                                          PointerRNA ptr,
+                                          PropertyRNA *prop,
                                           const char *category,
                                           int icon,
                                           const char *name)
 {
-  ButsTextureUser *user = MEM_cnew<ButsTextureUser>("ButsTextureUser");
+  ButsTextureUser *user = MEM_new<ButsTextureUser>("ButsTextureUser");
 
   user->id = id;
   user->ntree = ntree;
   user->node = node;
+  user->ptr = ptr;
+  user->prop = prop;
   user->category = category;
   user->icon = icon;
   user->name = name;
-  user->index = BLI_listbase_count(users);
+  user->index = users->count();
 
   BLI_addtail(users, user);
 }
 
-static void buttons_texture_users_find_nodetree(ListBase *users,
+static void buttons_texture_user_mtex_add(ListBaseT<ButsTextureUser> *users,
+                                          ID *id,
+                                          MTex *mtex,
+                                          const char *category)
+{
+  PointerRNA ptr = RNA_pointer_create_discrete(id, RNA_TextureSlot, mtex);
+  PropertyRNA *prop = RNA_struct_find_property(&ptr, "texture");
+
+  buttons_texture_user_property_add(
+      users, id, ptr, prop, category, RNA_struct_ui_icon(ptr.type), BKE_id_name(mtex->tex->id));
+}
+
+static void buttons_texture_users_find_nodetree(ListBaseT<ButsTextureUser> *users,
                                                 ID *id,
                                                 bNodeTree *ntree,
                                                 const char *category)
 {
   if (ntree) {
-    LISTBASE_FOREACH (bNode *, node, &ntree->nodes) {
+    for (bNode *node : ntree->all_nodes()) {
       if (node->typeinfo->nclass == NODE_CLASS_TEXTURE) {
-        PointerRNA ptr = RNA_pointer_create(&ntree->id, &RNA_Node, node);
-        // PropertyRNA *prop; /* UNUSED */
-        // prop = RNA_struct_find_property(&ptr, "texture"); /* UNUSED */
-
-        buttons_texture_user_node_add(
-            users, id, ntree, node, category, RNA_struct_ui_icon(ptr.type), node->name);
+        PointerRNA ptr = RNA_pointer_create_discrete(&ntree->id, RNA_Node, node);
+        buttons_texture_user_node_add(users,
+                                      id,
+                                      ntree,
+                                      node,
+                                      {},
+                                      nullptr,
+                                      category,
+                                      RNA_struct_ui_icon(ptr.type),
+                                      node->name);
       }
-      else if (node->type == NODE_GROUP && node->id) {
-        buttons_texture_users_find_nodetree(users, id, (bNodeTree *)node->id, category);
+      else if (node->is_group() && node->id) {
+        buttons_texture_users_find_nodetree(users, id, id_cast<bNodeTree *>(node->id), category);
       }
     }
   }
 }
 
-static void buttons_texture_modifier_geonodes_users_add(
-    Object *ob,
-    NodesModifierData *nmd,
-    bNodeTree *node_tree,
-    ListBase *users,
-    blender::Set<const bNodeTree *> &handled_groups)
+static void buttons_texture_modifier_geonodes_users_add(Object *ob,
+                                                        NodesModifierData *nmd,
+                                                        bNodeTree *node_tree,
+                                                        ListBaseT<ButsTextureUser> *users,
+                                                        Set<const bNodeTree *> &handled_groups)
 {
   PropertyRNA *prop;
 
   for (bNode *node : node_tree->all_nodes()) {
-    if (node->type == NODE_GROUP && node->id) {
+    if (node->is_group() && node->id) {
       if (handled_groups.add(reinterpret_cast<bNodeTree *>(node->id))) {
         /* Recurse into the node group */
         buttons_texture_modifier_geonodes_users_add(
-            ob, nmd, (bNodeTree *)node->id, users, handled_groups);
+            ob, nmd, id_cast<bNodeTree *>(node->id), users, handled_groups);
       }
     }
-    LISTBASE_FOREACH (bNodeSocket *, socket, &node->inputs) {
-      if (socket->flag & SOCK_UNAVAIL) {
+    for (bNodeSocket &socket : node->inputs) {
+      if (socket.flag & SOCK_UNAVAIL) {
         continue;
       }
-      if (socket->type != SOCK_TEXTURE) {
+      if (socket.type != SOCK_TEXTURE) {
         continue;
       }
-      PointerRNA ptr = RNA_pointer_create(&node_tree->id, &RNA_NodeSocket, socket);
+      PointerRNA ptr = RNA_pointer_create_discrete(&node_tree->id, RNA_NodeSocket, &socket);
       prop = RNA_struct_find_property(&ptr, "default_value");
 
       PointerRNA texptr = RNA_property_pointer_get(&ptr, prop);
-      Tex *tex = RNA_struct_is_a(texptr.type, &RNA_Texture) ? (Tex *)texptr.data : nullptr;
+      Tex *tex = RNA_struct_is_a(texptr.type, RNA_Texture) ? static_cast<Tex *>(texptr.data) :
+                                                             nullptr;
       if (tex != nullptr) {
         buttons_texture_user_socket_property_add(users,
                                                  &ob->id,
@@ -186,7 +209,7 @@ static void buttons_texture_modifier_geonodes_users_add(
                                                  prop,
                                                  node_tree,
                                                  node,
-                                                 socket,
+                                                 &socket,
                                                  N_("Geometry Nodes"),
                                                  RNA_struct_ui_icon(ptr.type),
                                                  nmd->modifier.name);
@@ -198,49 +221,27 @@ static void buttons_texture_modifier_geonodes_users_add(
 static void buttons_texture_modifier_foreach(void *user_data,
                                              Object *ob,
                                              ModifierData *md,
-                                             const char *propname)
+                                             const PointerRNA *ptr,
+                                             PropertyRNA *texture_prop)
 {
-  ListBase *users = static_cast<ListBase *>(user_data);
+  ListBaseT<ButsTextureUser> *users = static_cast<ListBaseT<ButsTextureUser> *>(user_data);
 
   if (md->type == eModifierType_Nodes) {
-    NodesModifierData *nmd = (NodesModifierData *)md;
-    if (nmd->node_group != nullptr) {
-      blender::Set<const bNodeTree *> handled_groups;
+    NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(md);
+    if (nmd->node_group != nullptr && !ID_MISSING(nmd->node_group)) {
+      Set<const bNodeTree *> handled_groups;
       buttons_texture_modifier_geonodes_users_add(ob, nmd, nmd->node_group, users, handled_groups);
     }
   }
   else {
-    PropertyRNA *prop;
-
-    PointerRNA ptr = RNA_pointer_create(&ob->id, &RNA_Modifier, md);
-    prop = RNA_struct_find_property(&ptr, propname);
+    const ModifierTypeInfo *modifier_type = BKE_modifier_get_info(md->type);
 
     buttons_texture_user_property_add(
-        users, &ob->id, ptr, prop, N_("Modifiers"), RNA_struct_ui_icon(ptr.type), md->name);
+        users, &ob->id, *ptr, texture_prop, N_("Modifiers"), modifier_type->icon, md->name);
   }
 }
 
-static void buttons_texture_modifier_gpencil_foreach(void *user_data,
-                                                     Object *ob,
-                                                     GpencilModifierData *md,
-                                                     const char *propname)
-{
-  PropertyRNA *prop;
-  ListBase *users = static_cast<ListBase *>(user_data);
-
-  PointerRNA ptr = RNA_pointer_create(&ob->id, &RNA_GpencilModifier, md);
-  prop = RNA_struct_find_property(&ptr, propname);
-
-  buttons_texture_user_property_add(users,
-                                    &ob->id,
-                                    ptr,
-                                    prop,
-                                    N_("Grease Pencil Modifiers"),
-                                    RNA_struct_ui_icon(ptr.type),
-                                    md->name);
-}
-
-static void buttons_texture_users_from_context(ListBase *users,
+static void buttons_texture_users_from_context(ListBaseT<ButsTextureUser> *users,
                                                const bContext *C,
                                                SpaceProperties *sbuts)
 {
@@ -254,22 +255,23 @@ static void buttons_texture_users_from_context(ListBase *users,
   /* get data from context */
   if (pinid) {
     if (GS(pinid->name) == ID_SCE) {
-      scene = (Scene *)pinid;
+      scene = id_cast<Scene *>(pinid);
     }
     else if (GS(pinid->name) == ID_OB) {
-      ob = (Object *)pinid;
+      ob = id_cast<Object *>(pinid);
     }
     else if (GS(pinid->name) == ID_BR) {
-      brush = (Brush *)pinid;
+      brush = reinterpret_cast<Brush *>(pinid);
     }
     else if (GS(pinid->name) == ID_LS) {
-      linestyle = (FreestyleLineStyle *)pinid;
+      linestyle = id_cast<FreestyleLineStyle *>(pinid);
     }
   }
 
   if (!scene) {
     scene = CTX_data_scene(C);
   }
+  const Main *bmain = CTX_data_main(C);
 
   const ID_Type id_type = ID_Type(pinid != nullptr ? GS(pinid->name) : -1);
   if (!pinid || id_type == ID_SCE) {
@@ -279,14 +281,26 @@ static void buttons_texture_users_from_context(ListBase *users,
 
     brush = BKE_paint_brush(BKE_paint_get_active_from_context(C));
     linestyle = BKE_linestyle_active_from_view_layer(view_layer);
-    BKE_view_layer_synced_ensure(scene, view_layer);
+    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
     ob = BKE_view_layer_active_object_get(view_layer);
   }
 
   /* fill users */
-  BLI_listbase_clear(users);
+  users->clear_no_delete();
+
+  for (SceneCompositorEffect &effect : scene->compositor_effects) {
+    if (!effect.node_group || ID_MISSING(effect.node_group)) {
+      continue;
+    }
+    buttons_texture_users_find_nodetree(users, &scene->id, effect.node_group, N_("Compositor"));
+  }
 
   if (linestyle && !limited_mode) {
+    for (int i = 0; i < MAX_MTEX; i++) {
+      if (linestyle->mtex[i] && linestyle->mtex[i]->tex) {
+        buttons_texture_user_mtex_add(users, &linestyle->id, linestyle->mtex[i], N_("Line Style"));
+      }
+    }
     buttons_texture_users_find_nodetree(
         users, &linestyle->id, linestyle->nodetree, N_("Line Style"));
   }
@@ -299,9 +313,6 @@ static void buttons_texture_users_from_context(ListBase *users,
     /* modifiers */
     BKE_modifiers_foreach_tex_link(ob, buttons_texture_modifier_foreach, users);
 
-    /* grease pencil modifiers */
-    BKE_gpencil_modifiers_foreach_tex_link(ob, buttons_texture_modifier_gpencil_foreach, users);
-
     /* particle systems */
     if (psys && !limited_mode) {
       for (a = 0; a < MAX_MTEX; a++) {
@@ -310,8 +321,8 @@ static void buttons_texture_users_from_context(ListBase *users,
         if (mtex) {
           PropertyRNA *prop;
 
-          PointerRNA ptr = RNA_pointer_create(
-              &psys->part->id, &RNA_ParticleSettingsTextureSlot, mtex);
+          PointerRNA ptr = RNA_pointer_create_discrete(
+              &psys->part->id, RNA_ParticleSettingsTextureSlot, mtex);
           prop = RNA_struct_find_property(&ptr, "texture");
 
           buttons_texture_user_property_add(users,
@@ -319,7 +330,7 @@ static void buttons_texture_users_from_context(ListBase *users,
                                             ptr,
                                             prop,
                                             N_("Particles"),
-                                            RNA_struct_ui_icon(&RNA_ParticleSettings),
+                                            RNA_struct_ui_icon(RNA_ParticleSettings),
                                             psys->name);
         }
       }
@@ -329,7 +340,7 @@ static void buttons_texture_users_from_context(ListBase *users,
     if (ob->pd && ob->pd->forcefield == PFIELD_TEXTURE) {
       PropertyRNA *prop;
 
-      PointerRNA ptr = RNA_pointer_create(&ob->id, &RNA_FieldSettings, ob->pd);
+      PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_FieldSettings, ob->pd);
       prop = RNA_struct_find_property(&ptr, "texture");
 
       buttons_texture_user_property_add(
@@ -342,14 +353,14 @@ static void buttons_texture_users_from_context(ListBase *users,
     PropertyRNA *prop;
 
     /* texture */
-    PointerRNA ptr = RNA_pointer_create(&brush->id, &RNA_BrushTextureSlot, &brush->mtex);
+    PointerRNA ptr = RNA_pointer_create_discrete(&brush->id, RNA_BrushTextureSlot, &brush->mtex);
     prop = RNA_struct_find_property(&ptr, "texture");
 
     buttons_texture_user_property_add(
         users, &brush->id, ptr, prop, N_("Brush"), ICON_BRUSH_DATA, IFACE_("Brush"));
 
     /* mask texture */
-    ptr = RNA_pointer_create(&brush->id, &RNA_BrushTextureSlot, &brush->mask_mtex);
+    ptr = RNA_pointer_create_discrete(&brush->id, RNA_BrushTextureSlot, &brush->mask_mtex);
     prop = RNA_struct_find_property(&ptr, "texture");
 
     buttons_texture_user_property_add(
@@ -365,18 +376,21 @@ void buttons_texture_context_compute(const bContext *C, SpaceProperties *sbuts)
   ID *pinid = sbuts->pinid;
 
   if (!ct) {
-    ct = MEM_cnew<ButsContextTexture>("ButsContextTexture");
+    ct = MEM_new_zeroed<ButsContextTexture>("ButsContextTexture");
     sbuts->texuser = ct;
   }
   else {
-    BLI_freelistN(&ct->users);
+    for (ButsTextureUser &user : ct->users.items_mutable()) {
+      MEM_delete(&user);
+    }
+    ct->users.clear_no_delete();
   }
 
   buttons_texture_users_from_context(&ct->users, C, sbuts);
 
   if (pinid && GS(pinid->name) == ID_TE) {
     ct->user = nullptr;
-    ct->texture = (Tex *)pinid;
+    ct->texture = id_cast<Tex *>(pinid);
   }
   else {
     /* set one user as active based on active index */
@@ -392,25 +406,25 @@ void buttons_texture_context_compute(const bContext *C, SpaceProperties *sbuts)
         /* Detect change of active texture node in same node tree, in that
          * case we also automatically switch to the other node. */
         if ((ct->user->node->flag & NODE_ACTIVE_TEXTURE) == 0) {
-          LISTBASE_FOREACH (ButsTextureUser *, user, &ct->users) {
-            if (user->ntree == ct->user->ntree && user->node != ct->user->node) {
-              if (user->node->flag & NODE_ACTIVE_TEXTURE) {
-                ct->user = user;
-                ct->index = BLI_findindex(&ct->users, user);
+          for (ButsTextureUser &user : ct->users) {
+            if (user.ntree == ct->user->ntree && user.node != ct->user->node) {
+              if (user.node->flag & NODE_ACTIVE_TEXTURE) {
+                ct->user = &user;
+                ct->index = BLI_findindex(&ct->users, &user);
                 break;
               }
             }
           }
         }
       }
-      if (ct->user->ptr.data) {
+      if (ct->user->ptr) {
         PointerRNA texptr;
         Tex *tex;
 
         /* Get texture datablock pointer if it's a property. */
         texptr = RNA_property_pointer_get(&ct->user->ptr, ct->user->prop);
-        tex = RNA_struct_is_a(texptr.type, &RNA_Texture) ? static_cast<Tex *>(texptr.data) :
-                                                           nullptr;
+        tex = RNA_struct_is_a(texptr.type, RNA_Texture) ? static_cast<Tex *>(texptr.data) :
+                                                          nullptr;
 
         ct->texture = tex;
       }
@@ -423,7 +437,7 @@ static void template_texture_select(bContext *C, void *user_p, void * /*arg*/)
   /* callback when selecting a texture user in the menu */
   SpaceProperties *sbuts = find_space_properties(C);
   ButsContextTexture *ct = (sbuts) ? static_cast<ButsContextTexture *>(sbuts->texuser) : nullptr;
-  ButsTextureUser *user = (ButsTextureUser *)user_p;
+  ButsTextureUser *user = static_cast<ButsTextureUser *>(user_p);
   PointerRNA texptr;
   Tex *tex;
 
@@ -438,21 +452,21 @@ static void template_texture_select(bContext *C, void *user_p, void * /*arg*/)
 
     /* Not totally sure if we should also change selection? */
     for (bNode *node : user->ntree->all_nodes()) {
-      nodeSetSelected(node, false);
+      bke::node_set_selected(*node, false);
     }
-    nodeSetSelected(user->node, true);
+    bke::node_set_selected(*user->node, true);
     WM_event_add_notifier(C, NC_NODE | NA_SELECTED, nullptr);
   }
-  if (user->ptr.data) {
+  if (user->ptr) {
     texptr = RNA_property_pointer_get(&user->ptr, user->prop);
-    tex = RNA_struct_is_a(texptr.type, &RNA_Texture) ? static_cast<Tex *>(texptr.data) : nullptr;
+    tex = RNA_struct_is_a(texptr.type, RNA_Texture) ? static_cast<Tex *>(texptr.data) : nullptr;
 
     ct->texture = tex;
 
-    if (user->ptr.type == &RNA_ParticleSettingsTextureSlot) {
+    if (user->ptr.type == RNA_ParticleSettingsTextureSlot) {
       /* stupid exception for particle systems which still uses influence
        * from the old texture system, set the active texture slots as well */
-      ParticleSettings *part = (ParticleSettings *)user->ptr.owner_id;
+      ParticleSettings *part = id_cast<ParticleSettings *>(user->ptr.owner_id);
       int a;
 
       for (a = 0; a < MAX_MTEX; a++) {
@@ -471,69 +485,56 @@ static void template_texture_select(bContext *C, void *user_p, void * /*arg*/)
   ct->index = user->index;
 }
 
-static void template_texture_user_menu(bContext *C, uiLayout *layout, void * /*arg*/)
+static void template_texture_user_menu(bContext *C, ui::Layout *layout, void * /*arg*/)
 {
   /* callback when opening texture user selection menu, to create buttons. */
   SpaceProperties *sbuts = CTX_wm_space_properties(C);
   ButsContextTexture *ct = static_cast<ButsContextTexture *>(sbuts->texuser);
-  uiBlock *block = uiLayoutGetBlock(layout);
+  ui::Block *block = layout->block();
   const char *last_category = nullptr;
 
-  LISTBASE_FOREACH (ButsTextureUser *, user, &ct->users) {
-    uiBut *but;
+  for (ButsTextureUser &user : ct->users) {
     char name[UI_MAX_NAME_STR];
 
     /* add label per category */
-    if (!last_category || !STREQ(last_category, user->category)) {
-      uiItemL(layout, IFACE_(user->category), ICON_NONE);
-      but = static_cast<uiBut *>(block->buttons.last);
-      but->drawflag = UI_BUT_TEXT_LEFT;
+    if (!last_category || !STREQ(last_category, user.category)) {
+      layout->label(IFACE_(user.category), ICON_NONE);
     }
 
     /* create button */
-    if (user->prop) {
-      PointerRNA texptr = RNA_property_pointer_get(&user->ptr, user->prop);
+    if (user.prop) {
+      PointerRNA texptr = RNA_property_pointer_get(&user.ptr, user.prop);
       Tex *tex = static_cast<Tex *>(texptr.data);
 
       if (tex) {
-        SNPRINTF(name, "  %s - %s", user->name, tex->id.name + 2);
+        SNPRINTF_UTF8(name, "  %s - %s", user.name, tex->id.name + 2);
       }
       else {
-        SNPRINTF(name, "  %s", user->name);
+        SNPRINTF_UTF8(name, "  %s", user.name);
       }
     }
     else {
-      SNPRINTF(name, "  %s", user->name);
+      SNPRINTF_UTF8(name, "  %s", user.name);
     }
 
-    but = uiDefIconTextBut(block,
-                           UI_BTYPE_BUT,
-                           0,
-                           user->icon,
-                           name,
-                           0,
-                           0,
-                           UI_UNIT_X * 4,
-                           UI_UNIT_Y,
-                           nullptr,
-                           0.0,
-                           0.0,
-                           "");
-    UI_but_funcN_set(but, template_texture_select, MEM_dupallocN(user), nullptr);
+    ui::Button *but = uiDefIconTextBut(
+        block, ui::ButtonType::But, user.icon, name, 0, 0, UI_UNIT_X * 4, UI_UNIT_Y, nullptr, "");
+    button_funcN_set(
+        but, template_texture_select, MEM_new<ButsTextureUser>("ButsTextureUser", user), nullptr);
 
-    last_category = user->category;
+    last_category = user.category;
   }
 }
 
-void uiTemplateTextureUser(uiLayout *layout, bContext *C)
+void uiTemplateTextureUser(ui::Layout *layout, bContext *C)
 {
   /* Texture user selection drop-down menu. the available users have been
    * gathered before drawing in #ButsContextTexture, we merely need to
    * display the current item. */
   SpaceProperties *sbuts = CTX_wm_space_properties(C);
   ButsContextTexture *ct = (sbuts) ? static_cast<ButsContextTexture *>(sbuts->texuser) : nullptr;
-  uiBlock *block = uiLayoutGetBlock(layout);
-  uiBut *but;
+  ui::Block *block = layout->block();
+  ui::Button *but;
   ButsTextureUser *user;
   char name[UI_MAX_NAME_STR];
 
@@ -545,12 +546,12 @@ void uiTemplateTextureUser(uiLayout *layout, bContext *C)
   user = ct->user;
 
   if (!user) {
-    uiItemL(layout, TIP_("No textures in context"), ICON_NONE);
+    layout->label(TIP_("No textures in context"), ICON_NONE);
     return;
   }
 
   /* create button */
-  STRNCPY(name, user->name);
+  STRNCPY_UTF8(name, user->name);
 
   if (user->icon) {
     but = uiDefIconTextMenuBut(block,
@@ -570,9 +571,9 @@ void uiTemplateTextureUser(uiLayout *layout, bContext *C)
   }
 
   /* some cosmetic tweaks */
-  UI_but_type_set_menu_from_pulldown(but);
+  button_type_set_menu_from_pulldown(but);
 
-  but->flag &= ~UI_BUT_ICON_SUBMENU;
+  button_flag_disable(but, ui::BUT_ICON_SUBMENU);
 }
 
 /************************* Texture Show **************************/
@@ -582,13 +583,13 @@ static ScrArea *find_area_properties(const bContext *C)
   bScreen *screen = CTX_wm_screen(C);
   Object *ob = CTX_data_active_object(C);
 
-  LISTBASE_FOREACH (ScrArea *, area, &screen->areabase) {
-    if (area->spacetype == SPACE_PROPERTIES) {
+  for (ScrArea &area : screen->areabase) {
+    if (area.spacetype == SPACE_PROPERTIES) {
       /* Only if unpinned, or if pinned object matches. */
-      SpaceProperties *sbuts = static_cast<SpaceProperties *>(area->spacedata.first);
+      SpaceProperties *sbuts = area.spacedata.first_as<SpaceProperties>();
       ID *pinid = sbuts->pinid;
-      if (pinid == nullptr || ((GS(pinid->name) == ID_OB) && (Object *)pinid == ob)) {
-        return area;
+      if (pinid == nullptr || ((GS(pinid->name) == ID_OB) && id_cast<Object *>(pinid) == ob)) {
+        return &area;
       }
     }
   }
@@ -600,7 +601,7 @@ static SpaceProperties *find_space_properties(const bContext *C)
 {
   ScrArea *area = find_area_properties(C);
   if (area != nullptr) {
-    return static_cast<SpaceProperties *>(area->spacedata.first);
+    return area->spacedata.first_as<SpaceProperties>();
   }
 
   return nullptr;
@@ -617,14 +618,14 @@ static void template_texture_show(bContext *C, void *data_p, void *prop_p)
     return;
   }
 
-  SpaceProperties *sbuts = (SpaceProperties *)area->spacedata.first;
+  SpaceProperties *sbuts = area->spacedata.first_as<SpaceProperties>();
   ButsContextTexture *ct = (sbuts) ? static_cast<ButsContextTexture *>(sbuts->texuser) : nullptr;
   if (!ct) {
     return;
   }
 
   ButsTextureUser *user;
-  for (user = static_cast<ButsTextureUser *>(ct->users.first); user; user = user->next) {
+  for (user = ct->users.first(); user; user = user->next) {
     if (user->ptr.data == data_p && user->prop == prop_p) {
       break;
     }
@@ -644,7 +645,10 @@ static void template_texture_show(bContext *C, void *data_p, void *prop_p)
   }
 }
 
-void uiTemplateTextureShow(uiLayout *layout, const bContext *C, PointerRNA *ptr, PropertyRNA *prop)
+void uiTemplateTextureShow(ui::Layout *layout,
+                           const bContext *C,
+                           PointerRNA *ptr,
+                           PropertyRNA *prop)
 {
   /* Only show the button if there is actually a texture assigned. */
   Tex *texture = static_cast<Tex *>(RNA_property_pointer_get(ptr, prop).data);
@@ -665,7 +669,7 @@ void uiTemplateTextureShow(uiLayout *layout, const bContext *C, PointerRNA *ptr,
   ButsTextureUser *user;
   bool user_found = false;
   if (ct != nullptr) {
-    for (user = static_cast<ButsTextureUser *>(ct->users.first); user; user = user->next) {
+    for (user = ct->users.first(); user; user = user->next) {
       if (user->ptr.data == ptr->data && user->prop == prop) {
         user_found = true;
         break;
@@ -674,11 +678,10 @@ void uiTemplateTextureShow(uiLayout *layout, const bContext *C, PointerRNA *ptr,
   }
 
   /* Draw button (disabled if we cannot find a Properties Editor to display this in). */
-  uiBlock *block = uiLayoutGetBlock(layout);
-  uiBut *but;
+  ui::Block *block = layout->block();
+  ui::Button *but;
   but = uiDefIconBut(block,
-                     UI_BTYPE_BUT,
-                     0,
+                     ui::ButtonType::But,
                      ICON_PROPERTIES,
                      0,
                      0,
@@ -688,14 +691,16 @@ void uiTemplateTextureShow(uiLayout *layout, const bContext *C, PointerRNA *ptr,
                      0.0,
                      0.0,
                      TIP_("Show texture in texture tab"));
-  UI_but_func_set(but,
+  button_func_set(but,
                   template_texture_show,
                   user_found ? user->ptr.data : nullptr,
                   user_found ? user->prop : nullptr);
   if (ct == nullptr) {
-    UI_but_disable(but, "No (unpinned) Properties Editor found to display texture in");
+    button_disable(but, "No (unpinned) Properties Editor found to display texture in");
   }
   else if (!user_found) {
-    UI_but_disable(but, "No texture user found");
+    button_disable(but, "No texture user found");
   }
 }
+
+}  // namespace blender

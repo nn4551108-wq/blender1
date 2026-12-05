@@ -6,11 +6,12 @@
  * \ingroup edmesh
  */
 
+#include "DNA_mesh_types.h"
 #include "DNA_object_types.h"
 
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
-#include "BLI_string.h"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string.hh"
 
 #include "BKE_context.hh"
 #include "BKE_editmesh.hh"
@@ -26,11 +27,9 @@
 #include "ED_screen.hh"
 #include "ED_view3d.hh"
 
-#include "MEM_guardedalloc.h"
-
 #include "mesh_intern.hh" /* own include */
 
-using blender::Vector;
+namespace blender {
 
 #define USE_GIZMO
 
@@ -38,8 +37,9 @@ using blender::Vector;
 /** \name Spin Operator
  * \{ */
 
-static int edbm_spin_exec(bContext *C, wmOperator *op)
+static wmOperatorStatus edbm_spin_exec(bContext *C, wmOperator *op)
 {
+  const Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   float cent[3], axis[3];
@@ -60,15 +60,14 @@ static int edbm_spin_exec(bContext *C, wmOperator *op)
   }
 
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      scene, view_layer, CTX_wm_view3d(C));
+      *bmain, scene, view_layer, CTX_wm_view3d(C));
 
   for (Object *obedit : objects) {
-    BMEditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = em->bm;
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     BMOperator spinop;
 
     /* Keep the values in world-space since we're passing the `obmat`. */
-    if (!EDBM_op_init(em,
+    if (!EDBM_op_init(bm,
                       &spinop,
                       op,
                       "spin geom=%hvef cent=%v axis=%v dvec=%v steps=%i angle=%f space=%m4 "
@@ -88,11 +87,11 @@ static int edbm_spin_exec(bContext *C, wmOperator *op)
     }
     BMO_op_exec(bm, &spinop);
     if (use_auto_merge == false) {
-      EDBM_flag_disable_all(em, BM_ELEM_SELECT);
+      EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
       BMO_slot_buffer_hflag_enable(
           bm, spinop.slots_out, "geom_last.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, true);
     }
-    if (!EDBM_op_finish(em, &spinop, op, true)) {
+    if (!EDBM_op_finish(bm, &spinop, op, true)) {
       continue;
     }
 
@@ -100,14 +99,14 @@ static int edbm_spin_exec(bContext *C, wmOperator *op)
     params.calc_looptris = true;
     params.calc_normals = false;
     params.is_destructive = true;
-    EDBM_update(static_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
   }
 
   return OPERATOR_FINISHED;
 }
 
 /* get center and axis, in global coords */
-static int edbm_spin_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
+static wmOperatorStatus edbm_spin_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
   Scene *scene = CTX_data_scene(C);
   View3D *v3d = CTX_wm_view3d(C);
@@ -133,7 +132,7 @@ static int edbm_spin_invoke(bContext *C, wmOperator *op, const wmEvent * /*event
   }
 #endif
 
-  int ret = edbm_spin_exec(C, op);
+  wmOperatorStatus ret = edbm_spin_exec(C, op);
 
 #ifdef USE_GIZMO
   if (ret & OPERATOR_FINISHED) {
@@ -176,7 +175,7 @@ void MESH_OT_spin(wmOperatorType *ot)
       "Extrude selected vertices in a circle around the cursor in indicated viewport";
   ot->idname = "MESH_OT_spin";
 
-  /* api callbacks */
+  /* API callbacks. */
   ot->invoke = edbm_spin_invoke;
   ot->exec = edbm_spin_exec;
   ot->poll = ED_operator_editmesh;
@@ -228,3 +227,5 @@ void MESH_OT_spin(wmOperatorType *ot)
 }
 
 /** \} */
+
+}  // namespace blender

@@ -16,7 +16,19 @@ import bpy
 from bpy.app.translations import (
     contexts as i18n_contexts,
     pgettext_iface as iface_,
+    pgettext_rpt as rpt_,
 )
+
+
+def _is_operator_available(idname):
+    module, _, operator = idname.partition(".")
+
+    # Check if the module and operator exist.
+    return (
+        module and
+        operator and
+        getattr(getattr(bpy.ops, module, None), operator, None) is not None
+    )
 
 
 def _indented_layout(layout, level):
@@ -54,9 +66,8 @@ def draw_km(display_keymaps, kc, km, children, layout, level):
 
     layout.context_pointer_set("keymap", km)
 
-    col = _indented_layout(layout, level)
-
-    row = col.row(align=True)
+    subcol = _indented_layout(layout, level)
+    row = subcol.row(align=True)
     row.prop(km, "show_expanded_children", text="", emboss=False)
     row.label(text=km.name, text_ctxt=i18n_contexts.id_windowmanager)
 
@@ -66,33 +77,42 @@ def draw_km(display_keymaps, kc, km, children, layout, level):
 
         if km.is_user_modified:
             subrow.operator("preferences.keymap_restore", text="Restore")
+            # Add margin to space the button from the scroll-bar.
+            subrow.separator()
         if km.is_modal:
             subrow.label(text="", icon='LINKED')
         del subrow
 
     if km.show_expanded_children:
+        col = layout.column()
         if children:
             # Put the Parent key map's entries in a 'global' sub-category
             # equal in hierarchy to the other children categories
             subcol = _indented_layout(col, level + 1)
             subrow = subcol.row(align=True)
             subrow.prop(km, "show_expanded_items", text="", emboss=False)
-            subrow.label(text=iface_("%s (Global)") % iface_(km.name, i18n_contexts.id_windowmanager), translate=False)
+            subrow.label(
+                text=iface_("{:s} (Global)").format(iface_(km.name, i18n_contexts.id_windowmanager)),
+                translate=False,
+            )
         else:
             km.show_expanded_items = True
 
         # Key Map items
         if km.show_expanded_items:
-            kmi_level = level + 3 if children else level + 1
+            kmi_level = level + 2 if children else level + 1
             for kmi in km.keymap_items:
                 draw_kmi(display_keymaps, kc, km, kmi, col, kmi_level)
 
             # "Add New" at end of keymap item list
             subcol = _indented_layout(col, kmi_level)
             subcol = subcol.split(factor=0.2).column()
-            subcol.operator("preferences.keyitem_add", text="Add New", text_ctxt=i18n_contexts.id_windowmanager,
-                            icon='ADD')
-
+            subcol.operator(
+                "preferences.keyitem_add",
+                text="Add New",
+                text_ctxt=i18n_contexts.id_windowmanager,
+                icon='ADD',
+            )
             col.separator()
 
         # Child key maps
@@ -105,6 +125,7 @@ def draw_km(display_keymaps, kc, km, children, layout, level):
 
 def draw_kmi(display_keymaps, kc, km, kmi, layout, level):
     map_type = kmi.map_type
+    is_op_available = _is_operator_available(kmi.idname)
 
     col = _indented_layout(layout, level)
 
@@ -123,9 +144,19 @@ def draw_kmi(display_keymaps, kc, km, kmi, layout, level):
 
     if km.is_modal:
         row.separator()
+        row.alert = not kmi.propvalue
         row.prop(kmi, "propvalue", text="")
     else:
-        row.label(text=kmi.name)
+        if is_op_available:
+            row.label(text=kmi.name)
+        # The default item when adding a new item is "none"
+        # so consider this unassigned along with an empty string.
+        elif kmi.idname in {"none", ""}:
+            row.alert = True
+            row.label(text="(Unassigned)")
+        else:
+            row.alert = True
+            row.label(text=rpt_("{:s} (unavailable)").format(kmi.idname), icon='STATUS_WARNING', translate=False)
 
     row = split.row()
     row.prop(kmi, "map_type", text="")
@@ -154,19 +185,30 @@ def draw_kmi(display_keymaps, kc, km, kmi, layout, level):
             icon=('TRACKING_CLEAR_BACKWARDS' if kmi.is_user_defined else 'X')
         ).item_id = kmi.id
 
+    # Add margin to space the buttons from the scroll-bar.
+    row.separator(factor=0.25 if kmi.show_expanded else 1.0)
+
     # Expanded, additional event settings
     if kmi.show_expanded:
+        from _bpy import _wm_capabilities
+        capabilities = _wm_capabilities()
+
         box = col.box()
 
-        split = box.split(factor=0.4)
+        split = box.split(factor=box.property_split_factor)
         sub = split.row()
 
         if km.is_modal:
+            sub.alert = not kmi.propvalue
             sub.prop(kmi, "propvalue", text="")
         else:
-            sub.prop(kmi, "idname", text="")
+            subrow = sub.row()
+            subrow.alert = not is_op_available
+            subrow.prop(kmi, "idname", text="", placeholder="Operator")
 
         if map_type not in {'TEXTINPUT', 'TIMER'}:
+            from sys import platform
+
             sub = split.column()
             subrow = sub.row(align=True)
 
@@ -187,11 +229,26 @@ def draw_kmi(display_keymaps, kc, km, kmi, layout, level):
             subrow = sub.row()
             subrow.scale_x = 0.75
             subrow.prop(kmi, "any", toggle=True)
+
+            # Match text in `WM_key_event_string`.
+            match platform:
+                case "darwin":
+                    oskey_label = "Cmd"
+                case "win32":
+                    oskey_label = "Win"
+                case _:
+                    oskey_label = "OS"
+
             # Use `*_ui` properties as integers aren't practical.
             subrow.prop(kmi, "shift_ui", toggle=True)
             subrow.prop(kmi, "ctrl_ui", toggle=True)
             subrow.prop(kmi, "alt_ui", toggle=True)
-            subrow.prop(kmi, "oskey_ui", text="Cmd", toggle=True)
+            subrow.prop(kmi, "oskey_ui", text=oskey_label, toggle=True)
+
+            # On systems that don't support Hyper, only show if it's enabled.
+            # Otherwise the user may have a key binding that doesn't work and can't be changed.
+            if capabilities['KEYBOARD_HYPER_KEY'] or kmi.hyper == 1:
+                subrow.prop(kmi, "hyper_ui", text="Hyper", toggle=True)
 
             subrow.prop(kmi, "key_modifier", text="", event=True)
 
@@ -209,6 +266,133 @@ def draw_kmi(display_keymaps, kc, km, kmi, layout, level):
 _EVENT_TYPES = set()
 _EVENT_TYPE_MAP = {}
 _EVENT_TYPE_MAP_EXTRA = {}
+_EVENT_TYPE_MAP_I18N = {}
+
+_MODIFIER_ALIASES = {}
+_VALUE_ALIASES = {}
+
+_search_tables_language_init = None
+
+
+def _init_search_tables():
+    # Build all search lookup tables once from bl_rna enums + translations.
+    global _search_tables_language_init
+
+    current_language = bpy.context.preferences.view.language
+    if _search_tables_language_init == current_language:
+        return
+
+    _search_tables_language_init = current_language
+
+    _EVENT_TYPES.clear()
+    _EVENT_TYPE_MAP.clear()
+    _EVENT_TYPE_MAP_EXTRA.clear()
+    _EVENT_TYPE_MAP_I18N.clear()
+    _MODIFIER_ALIASES.clear()
+    _VALUE_ALIASES.clear()
+
+    from sys import platform
+
+    # Event type tables.
+    enum = bpy.types.Event.bl_rna.properties["type"].enum_items
+    _EVENT_TYPES.update(enum.keys())
+    _EVENT_TYPE_MAP.update({
+        item.name.replace(" ", "_").upper(): key
+        for key, item in enum.items()
+    })
+
+    # Translated event type names (only entries that differ from English).
+    # Match context used by WM_key_event_string.
+    for key, item in enum.items():
+        translated = iface_(item.name, i18n_contexts.ui_events_keymaps)
+        if translated != item.name:
+            _EVENT_TYPE_MAP_I18N[translated.replace(" ", "_").upper()] = key
+
+    del enum
+
+    _EVENT_TYPE_MAP_EXTRA.update({
+        "`": 'ACCENT_GRAVE',
+        "*": 'NUMPAD_ASTERIX',
+        "/": 'NUMPAD_SLASH',
+        '+': 'NUMPAD_PLUS',
+        "-": 'NUMPAD_MINUS',
+        ".": 'NUMPAD_PERIOD',
+        "'": 'QUOTE',
+        "RMB": 'RIGHTMOUSE',
+        "LMB": 'LEFTMOUSE',
+        "MMB": 'MIDDLEMOUSE',
+    })
+    _EVENT_TYPE_MAP_EXTRA.update({
+        "{:d}".format(i): "NUMPAD_{:d}".format(i) for i in range(10)
+    })
+
+    #  Modifier {alias: kmi_attribute}
+    _MODIFIER_ALIASES.update({
+        "ctrl": "ctrl",
+        "alt": "alt",
+        "shift": "shift",
+        "oskey": "oskey",
+        "hyper": "hyper",
+        "any": "any",
+
+        # macOS specific modifiers names
+        "control": "ctrl",
+        "option": "alt",
+        "cmd": "oskey",
+        "command": "oskey",
+    })
+
+    match platform:
+        case "darwin":
+            pass  # "cmd" already mapped above
+        case "win32":
+            _MODIFIER_ALIASES["win"] = "oskey"
+        case _:
+            _MODIFIER_ALIASES["os"] = "oskey"
+
+    # Translated modifier labels (e.g. "Maj" -> "shift" in French).
+    # Match contexts used by WM_key_event_string.
+    for english_label, attr, ctx in (
+        ("Shift", "shift", i18n_contexts.id_windowmanager),
+        ("Ctrl", "ctrl", None),
+        ("Alt", "alt", None),
+        ("Cmd", "oskey", None),
+        ("Win", "oskey", None),
+        ("OS", "oskey", None),
+        ("Hyper", "hyper", None),
+        ("Any", "any", None),
+    ):
+        translated = iface_(english_label, ctx).lower()
+        if translated not in _MODIFIER_ALIASES:
+            _MODIFIER_ALIASES[translated] = attr
+
+    # Event value {alias: enum_identifier}
+    _VALUE_ALIASES.update({
+        "dbl": "DOUBLE_CLICK",
+        "double": "DOUBLE_CLICK",
+        "doubleclick": "DOUBLE_CLICK",
+        "double_click": "DOUBLE_CLICK",
+        "press": "PRESS",
+        "release": "RELEASE",
+        "click": "CLICK",
+        "drag": "CLICK_DRAG",
+        "clickdrag": "CLICK_DRAG",
+        "click_drag": "CLICK_DRAG",
+    })
+
+    # Translated event value names from bl_rna.
+    value_prop = bpy.types.Event.bl_rna.properties["value"]
+    value_enum = value_prop.enum_items
+    for key, item in value_enum.items():
+        english_norm = item.name.replace(" ", "").replace("-", "").lower()
+        if english_norm not in _VALUE_ALIASES:
+            _VALUE_ALIASES[english_norm] = key
+        translated = iface_(item.name, value_prop.translation_context)
+        if translated != item.name:
+            translated_norm = translated.replace(" ", "").replace("-", "").lower()
+            if translated_norm not in _VALUE_ALIASES:
+                _VALUE_ALIASES[translated_norm] = key
+    del value_prop, value_enum
 
 
 def draw_filtered(display_keymaps, filter_type, filter_text, layout):
@@ -218,42 +402,10 @@ def draw_filtered(display_keymaps, filter_type, filter_text, layout):
             return (filter_text in kmi.idname.lower() or
                     filter_text in kmi.name.lower())
     else:
-        if not _EVENT_TYPES:
-            enum = bpy.types.Event.bl_rna.properties["type"].enum_items
-            _EVENT_TYPES.update(enum.keys())
-            _EVENT_TYPE_MAP.update({item.name.replace(" ", "_").upper(): key
-                                    for key, item in enum.items()})
+        _init_search_tables()
 
-            del enum
-            _EVENT_TYPE_MAP_EXTRA.update({
-                "`": 'ACCENT_GRAVE',
-                "*": 'NUMPAD_ASTERIX',
-                "/": 'NUMPAD_SLASH',
-                '+': 'NUMPAD_PLUS',
-                "-": 'NUMPAD_MINUS',
-                ".": 'NUMPAD_PERIOD',
-                "'": 'QUOTE',
-                "RMB": 'RIGHTMOUSE',
-                "LMB": 'LEFTMOUSE',
-                "MMB": 'MIDDLEMOUSE',
-            })
-            _EVENT_TYPE_MAP_EXTRA.update({
-                "%d" % i: "NUMPAD_%d" % i for i in range(10)
-            })
-        # done with once off init
-
-        filter_text_split = filter_text.strip()
         filter_text_split = filter_text.split()
 
-        # Modifier {kmi.attribute: name} mapping
-        key_mod = {
-            "ctrl": "ctrl",
-            "alt": "alt",
-            "shift": "shift",
-            "cmd": "oskey",
-            "oskey": "oskey",
-            "any": "any",
-        }
         # KeyMapItem like dict, use for comparing against
         # attr: {states, ...}
         kmi_test_dict = {}
@@ -261,15 +413,40 @@ def draw_filtered(display_keymaps, filter_type, filter_text, layout):
         # keymap items must match against all.
         kmi_test_type = []
 
-        # initialize? - so if a kmi has a MOD assigned it won't show up.
-        # for kv in key_mod.values():
-        #     kmi_test_dict[kv] = {False}
-
         # altname: attr
-        for kk, kv in key_mod.items():
-            if kk in filter_text_split:
-                filter_text_split.remove(kk)
-                kmi_test_dict[kv] = {True}
+        remaining = []
+        for token in filter_text_split:
+            attr = _MODIFIER_ALIASES.get(token)
+            if attr is not None:
+                kmi_test_dict[attr] = {True}
+            else:
+                remaining.append(token)
+        filter_text_split = remaining
+
+        # Recognize event value prefixes (e.g. "dbl-a", "press a").
+        normalized_tokens = []
+        for token in filter_text_split:
+            prefix, sep, rest = token.partition("-")
+
+            if sep:
+                # "dbl-a", "drag-left" -> check prefix as event value.
+                val = _VALUE_ALIASES.get(prefix)
+                if val is not None:
+                    kmi_test_dict.setdefault("value", set()).add(val)
+                    if rest:
+                        normalized_tokens.append(rest)
+                    continue
+
+            # Try the whole token as an event value (e.g. "press", "release").
+            val = _VALUE_ALIASES.get(token)
+            if val is not None:
+                kmi_test_dict.setdefault("value", set()).add(val)
+                continue
+
+            # Not a value -> keep as an event type token.
+            normalized_tokens.append(token)
+
+        filter_text_split = normalized_tokens
 
         # what's left should be the event type
         def kmi_type_set_from_string(kmi_type):
@@ -281,7 +458,7 @@ def draw_filtered(display_keymaps, filter_type, filter_text, layout):
 
             if not kmi_type_set or len(kmi_type) > 1:
                 # replacement table
-                for event_type_map in (_EVENT_TYPE_MAP, _EVENT_TYPE_MAP_EXTRA):
+                for event_type_map in (_EVENT_TYPE_MAP, _EVENT_TYPE_MAP_I18N, _EVENT_TYPE_MAP_EXTRA):
                     kmi_type_test = event_type_map.get(kmi_type)
                     if kmi_type_test is not None:
                         kmi_type_set.add(kmi_type_test)
@@ -294,7 +471,7 @@ def draw_filtered(display_keymaps, filter_type, filter_text, layout):
                                 kmi_type_set.add(v)
             return kmi_type_set
 
-        for i, kmi_type in enumerate(filter_text_split):
+        for kmi_type in filter_text_split:
             kmi_type_set = kmi_type_set_from_string(kmi_type)
 
             if not kmi_type_set:
@@ -335,13 +512,17 @@ def draw_filtered(display_keymaps, filter_type, filter_text, layout):
             col = layout.column()
 
             row = col.row(align=True)
-            row.label(text=km.name, icon='DOT',
-                      text_ctxt=i18n_contexts.id_windowmanager)
-
+            row.label(
+                text=km.name,
+                icon='DOT',
+                text_ctxt=i18n_contexts.id_windowmanager,
+            )
             if km.is_user_modified:
                 subrow = row.row()
                 subrow.alignment = 'RIGHT'
                 subrow.operator("preferences.keymap_restore", text="Restore")
+                # Add margin to space the button from the scroll-bar.
+                subrow.separator()
 
             for kmi in filtered_items:
                 draw_kmi(display_keymaps, kc, km, kmi, col, 1)
@@ -386,7 +567,7 @@ def draw_keymaps(context, layout):
 
     # layout.context_pointer_set("keyconfig", wm.keyconfigs.active)
     # row.operator("preferences.keyconfig_remove", text="", icon='X')
-    rowsub = row.split(factor=0.4, align=True)
+    rowsub = row.split(factor=row.property_split_factor, align=True)
     # postpone drawing into rowsub, so we can set alert!
 
     layout.separator()
@@ -406,7 +587,12 @@ def draw_keymaps(context, layout):
     rowsubsub = rowsub.row(align=True)
     if not ok:
         rowsubsub.alert = True
-    rowsubsub.prop(spref, "filter_text", text="", icon='VIEWZOOM')
+    search_placeholder = ""
+    if spref.filter_type == 'NAME':
+        search_placeholder = iface_("Search by Name")
+    elif spref.filter_type == 'KEY':
+        search_placeholder = iface_("Search by Key-Binding")
+    rowsubsub.prop(spref, "filter_text", text="", icon='VIEWZOOM', placeholder=search_placeholder)
 
     if not filter_text:
         # When the keyconfig defines its own preferences.
@@ -431,7 +617,7 @@ def draw_keymaps(context, layout):
                 # Defined by user preset, may contain mistakes out of our control.
                 try:
                     kc_prefs.draw(box)
-                except BaseException:
+                except Exception:
                     import traceback
                     traceback.print_exc()
             del box

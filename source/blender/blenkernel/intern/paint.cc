@@ -6,96 +6,97 @@
  * \ingroup bke
  */
 
+/* ALlow using deprecated color for sync legacy. */
+#define DNA_DEPRECATED_ALLOW
+
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <optional>
 
 #include "MEM_guardedalloc.h"
 
+#include "DNA_asset_types.h"
 #include "DNA_brush_types.h"
-#include "DNA_defaults.h"
-#include "DNA_gpencil_legacy_types.h"
 #include "DNA_key_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_meshdata_types.h"
 #include "DNA_modifier_types.h"
+#include "DNA_object_enums.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 #include "DNA_space_types.h"
+#include "DNA_userdef_types.h"
 #include "DNA_view3d_types.h"
 #include "DNA_workspace_types.h"
 
-#include "BLI_bitmap.h"
-#include "BLI_hash.h"
-#include "BLI_listbase.h"
-#include "BLI_math_color.h"
-#include "BLI_math_matrix.h"
+#include "BLI_hash_c.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_color_c.hh"
 #include "BLI_math_matrix.hh"
-#include "BLI_math_vector.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_vector_c.hh"
+#include "BLI_noise.hh"
+#include "BLI_string.hh"
+#include "BLI_utildefines.hh"
 #include "BLI_vector.hh"
 
 #include "BLT_translation.hh"
 
+#include "BKE_asset.hh"
+#include "BKE_asset_edit.hh"
+#include "BKE_attribute.h"
 #include "BKE_attribute.hh"
 #include "BKE_brush.hh"
-#include "BKE_ccg.h"
+#include "BKE_ccg.hh"
 #include "BKE_colortools.hh"
 #include "BKE_context.hh"
 #include "BKE_crazyspace.hh"
 #include "BKE_deform.hh"
-#include "BKE_gpencil_legacy.h"
 #include "BKE_idtype.hh"
-#include "BKE_image.h"
+#include "BKE_image.hh"
 #include "BKE_key.hh"
 #include "BKE_layer.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_main.hh"
-#include "BKE_material.h"
+#include "BKE_material.hh"
 #include "BKE_mesh.hh"
-#include "BKE_mesh_mapping.hh"
 #include "BKE_mesh_runtime.hh"
 #include "BKE_modifier.hh"
 #include "BKE_multires.hh"
 #include "BKE_object.hh"
-#include "BKE_object_types.hh"
 #include "BKE_paint.hh"
-#include "BKE_pbvh_api.hh"
+#include "BKE_paint_bvh.hh"
+#include "BKE_paint_types.hh"
 #include "BKE_scene.hh"
 #include "BKE_subdiv_ccg.hh"
-#include "BKE_subsurf.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
+
+#include "GPU_texture.hh"
+
+#include "PRF_profile.hh"
 
 #include "RNA_enum_types.hh"
 
 #include "BLO_read_write.hh"
 
+#include "IMB_colormanagement.hh"
+
+#include "WM_api.hh"
+
 #include "bmesh.hh"
 
-using blender::float3;
-using blender::MutableSpan;
-using blender::Span;
-using blender::Vector;
-using blender::bke::AttrDomain;
+namespace blender {
 
-static void sculpt_attribute_update_refs(Object *ob);
-static SculptAttribute *sculpt_attribute_ensure_ex(Object *ob,
-                                                   AttrDomain domain,
-                                                   eCustomDataType proptype,
-                                                   const char *name,
-                                                   const SculptAttributeParams *params,
-                                                   PBVHType pbvhtype,
-                                                   bool flat_array_for_bmesh);
-static void sculptsession_bmesh_add_layers(Object *ob);
+using bke::AttrDomain;
 
 static void palette_init_data(ID *id)
 {
-  Palette *palette = (Palette *)id;
+  Palette *palette = id_cast<Palette *>(id);
 
-  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO(palette, id));
+  INIT_DEFAULT_STRUCT_AFTER(palette, id);
 
   /* Enable fake user by default. */
   id_fake_user_set(&palette->id);
@@ -107,33 +108,44 @@ static void palette_copy_data(Main * /*bmain*/,
                               const ID *id_src,
                               const int /*flag*/)
 {
-  Palette *palette_dst = (Palette *)id_dst;
-  const Palette *palette_src = (const Palette *)id_src;
+  Palette *palette_dst = id_cast<Palette *>(id_dst);
+  const Palette *palette_src = id_cast<const Palette *>(id_src);
 
   BLI_duplicatelist(&palette_dst->colors, &palette_src->colors);
 }
 
 static void palette_free_data(ID *id)
 {
-  Palette *palette = (Palette *)id;
+  Palette *palette = id_cast<Palette *>(id);
 
-  BLI_freelistN(&palette->colors);
+  palette->colors.free_no_destruct();
+}
+
+static void palette_foreach_working_space_color(ID *id,
+                                                const IDTypeForeachColorFunctionCallback &fn)
+{
+  Palette *palette = id_cast<Palette *>(id);
+
+  for (PaletteColor &color : palette->colors) {
+    fn.single(color.color);
+    BKE_palette_color_sync_legacy(&color);
+  }
 }
 
 static void palette_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  Palette *palette = (Palette *)id;
+  Palette *palette = id_cast<Palette *>(id);
 
-  BLO_write_id_struct(writer, Palette, id_address, &palette->id);
+  writer->write_id_struct(id_address, palette);
   BKE_id_blend_write(writer, &palette->id);
 
-  BLO_write_struct_list(writer, PaletteColor, &palette->colors);
+  writer->write_struct_list(&palette->colors);
 }
 
 static void palette_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  Palette *palette = (Palette *)id;
-  BLO_read_list(reader, &palette->colors);
+  Palette *palette = id_cast<Palette *>(id);
+  BLO_read_struct_list(reader, PaletteColor, &palette->colors);
 }
 
 static void palette_undo_preserve(BlendLibReader * /*reader*/, ID *id_new, ID *id_old)
@@ -144,36 +156,41 @@ static void palette_undo_preserve(BlendLibReader * /*reader*/, ID *id_new, ID *i
    *       fairly delicate. */
   BKE_lib_id_swap(nullptr, id_new, id_old, false, 0);
   std::swap(id_new->properties, id_old->properties);
+  std::swap(id_new->system_properties, id_old->system_properties);
 }
 
 IDTypeInfo IDType_ID_PAL = {
-    /*id_code*/ ID_PAL,
-    /*id_filter*/ FILTER_ID_PAL,
-    /*dependencies_id_types*/ 0,
-    /*main_listbase_index*/ INDEX_ID_PAL,
-    /*struct_size*/ sizeof(Palette),
-    /*name*/ "Palette",
-    /*name_plural*/ N_("palettes"),
-    /*translation_context*/ BLT_I18NCONTEXT_ID_PALETTE,
-    /*flags*/ IDTYPE_FLAGS_NO_ANIMDATA,
-    /*asset_type_info*/ nullptr,
+    .id_code = Palette::id_type,
+    .id_filter = FILTER_ID_PAL,
+    .dependencies_id_types = 0,
+    .main_listbase_index = INDEX_ID_PAL,
+    .struct_size = sizeof(Palette),
+    .name = "Palette",
+    .name_plural = N_("palettes"),
+    .translation_context = BLT_I18NCONTEXT_ID_PALETTE,
+    .flags = IDTYPE_FLAGS_NO_ANIMDATA,
+    .asset_type_info = nullptr,
 
-    /*init_data*/ palette_init_data,
-    /*copy_data*/ palette_copy_data,
-    /*free_data*/ palette_free_data,
-    /*make_local*/ nullptr,
-    /*foreach_id*/ nullptr,
-    /*foreach_cache*/ nullptr,
-    /*foreach_path*/ nullptr,
-    /*owner_pointer_get*/ nullptr,
+    .init_data = palette_init_data,
+    .copy_data = palette_copy_data,
+    .free_data = palette_free_data,
+    .sanitize_data = nullptr,
+    .make_local = nullptr,
+    .foreach_id = nullptr,
+    .foreach_cache = nullptr,
+    .foreach_path = nullptr,
+    .foreach_working_space_color = palette_foreach_working_space_color,
+    .foreach_asset_weak_reference = nullptr,
+    .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
-    /*blend_write*/ palette_blend_write,
-    /*blend_read_data*/ palette_blend_read_data,
-    /*blend_read_after_liblink*/ nullptr,
+    .blend_write = palette_blend_write,
+    .blend_read_data = palette_blend_read_data,
+    .blend_read_after_liblink = nullptr,
 
-    /*blend_read_undo_preserve*/ palette_undo_preserve,
+    .blend_read_undo_preserve = palette_undo_preserve,
 
-    /*lib_override_apply_post*/ nullptr,
+    .lib_override_apply_post = nullptr,
 };
 
 static void paint_curve_copy_data(Main * /*bmain*/,
@@ -182,143 +199,169 @@ static void paint_curve_copy_data(Main * /*bmain*/,
                                   const ID *id_src,
                                   const int /*flag*/)
 {
-  PaintCurve *paint_curve_dst = (PaintCurve *)id_dst;
-  const PaintCurve *paint_curve_src = (const PaintCurve *)id_src;
+  PaintCurve *paint_curve_dst = id_cast<PaintCurve *>(id_dst);
+  const PaintCurve *paint_curve_src = id_cast<const PaintCurve *>(id_src);
 
   if (paint_curve_src->tot_points != 0) {
     paint_curve_dst->points = static_cast<PaintCurvePoint *>(
-        MEM_dupallocN(paint_curve_src->points));
+        MEM_dupalloc(paint_curve_src->points));
   }
 }
 
 static void paint_curve_free_data(ID *id)
 {
-  PaintCurve *paint_curve = (PaintCurve *)id;
+  PaintCurve *paint_curve = id_cast<PaintCurve *>(id);
 
-  MEM_SAFE_FREE(paint_curve->points);
+  MEM_SAFE_DELETE(paint_curve->points);
   paint_curve->tot_points = 0;
 }
 
 static void paint_curve_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  PaintCurve *pc = (PaintCurve *)id;
+  PaintCurve *pc = id_cast<PaintCurve *>(id);
 
-  BLO_write_id_struct(writer, PaintCurve, id_address, &pc->id);
+  writer->write_id_struct(id_address, pc);
   BKE_id_blend_write(writer, &pc->id);
 
-  BLO_write_struct_array(writer, PaintCurvePoint, pc->tot_points, pc->points);
+  writer->write_struct_array(pc->tot_points, pc->points);
 }
 
 static void paint_curve_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  PaintCurve *pc = (PaintCurve *)id;
-  BLO_read_data_address(reader, &pc->points);
+  PaintCurve *pc = id_cast<PaintCurve *>(id);
+  BLO_read_array_and_validate_size(reader, &pc->points, &pc->tot_points);
 }
 
 IDTypeInfo IDType_ID_PC = {
-    /*id_code*/ ID_PC,
-    /*id_filter*/ FILTER_ID_PC,
-    /*dependencies_id_types*/ 0,
-    /*main_listbase_index*/ INDEX_ID_PC,
-    /*struct_size*/ sizeof(PaintCurve),
-    /*name*/ "PaintCurve",
-    /*name_plural*/ N_("paint_curves"),
-    /*translation_context*/ BLT_I18NCONTEXT_ID_PAINTCURVE,
-    /*flags*/ IDTYPE_FLAGS_NO_ANIMDATA,
-    /*asset_type_info*/ nullptr,
+    .id_code = PaintCurve::id_type,
+    .id_filter = FILTER_ID_PC,
+    .dependencies_id_types = 0,
+    .main_listbase_index = INDEX_ID_PC,
+    .struct_size = sizeof(PaintCurve),
+    .name = "PaintCurve",
+    .name_plural = N_("paint_curves"),
+    .translation_context = BLT_I18NCONTEXT_ID_PAINTCURVE,
+    .flags = IDTYPE_FLAGS_NO_ANIMDATA,
+    .asset_type_info = nullptr,
 
-    /*init_data*/ nullptr,
-    /*copy_data*/ paint_curve_copy_data,
-    /*free_data*/ paint_curve_free_data,
-    /*make_local*/ nullptr,
-    /*foreach_id*/ nullptr,
-    /*foreach_cache*/ nullptr,
-    /*foreach_path*/ nullptr,
-    /*owner_pointer_get*/ nullptr,
+    .init_data = nullptr,
+    .copy_data = paint_curve_copy_data,
+    .free_data = paint_curve_free_data,
+    .sanitize_data = nullptr,
+    .make_local = nullptr,
+    .foreach_id = nullptr,
+    .foreach_cache = nullptr,
+    .foreach_path = nullptr,
+    .foreach_working_space_color = nullptr,
+    .foreach_asset_weak_reference = nullptr,
+    .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
-    /*blend_write*/ paint_curve_blend_write,
-    /*blend_read_data*/ paint_curve_blend_read_data,
-    /*blend_read_after_liblink*/ nullptr,
+    .blend_write = paint_curve_blend_write,
+    .blend_read_data = paint_curve_blend_read_data,
+    .blend_read_after_liblink = nullptr,
 
-    /*blend_read_undo_preserve*/ nullptr,
+    .blend_read_undo_preserve = nullptr,
 
-    /*lib_override_apply_post*/ nullptr,
+    .lib_override_apply_post = nullptr,
 };
 
-const uchar PAINT_CURSOR_SCULPT[3] = {255, 100, 100};
-const uchar PAINT_CURSOR_VERTEX_PAINT[3] = {255, 255, 255};
-const uchar PAINT_CURSOR_WEIGHT_PAINT[3] = {200, 200, 255};
-const uchar PAINT_CURSOR_TEXTURE_PAINT[3] = {255, 255, 255};
-const uchar PAINT_CURSOR_SCULPT_CURVES[3] = {255, 100, 100};
+namespace bke::paint {
 
-static ePaintOverlayControlFlags overlay_flags = (ePaintOverlayControlFlags)0;
-
-void BKE_paint_invalidate_overlay_tex(Scene *scene, ViewLayer *view_layer, const Tex *tex)
+void invalidate_overlay_tex(Scene &scene, const Tex *tex)
 {
-  Paint *p = BKE_paint_get_active(scene, view_layer);
-  if (!p) {
-    return;
-  }
+  BKE_paint_settings_foreach_mode(scene.toolsettings, [&](Paint &paint) {
+    const Brush *br = BKE_paint_brush_for_read(&paint);
+    if (!br) {
+      return;
+    }
 
-  Brush *br = BKE_paint_brush(p);
+    if (br->mtex.tex == tex) {
+      paint.runtime->overlay_flags |= eOverlayControlFlags::InvalidTexturePrimary;
+    }
+    if (br->mask_mtex.tex == tex) {
+      paint.runtime->overlay_flags |= eOverlayControlFlags::InvalidTextureSecondary;
+    }
+  });
+}
+
+void invalidate_cursor_overlay(Scene &scene, CurveMapping *curve)
+{
+  BKE_paint_settings_foreach_mode(scene.toolsettings, [&](Paint &paint) {
+    const Brush *br = BKE_paint_brush_for_read(&paint);
+    if (br && br->curve_distance_falloff == curve) {
+      paint.runtime->overlay_flags |= eOverlayControlFlags::InvalidCurve;
+    }
+  });
+}
+
+void invalidate_overlay_all(Paint &paint)
+{
+  const Brush *br = BKE_paint_brush_for_read(&paint);
   if (!br) {
     return;
   }
-
-  if (br->mtex.tex == tex) {
-    overlay_flags |= PAINT_OVERLAY_INVALID_TEXTURE_PRIMARY;
-  }
-  if (br->mask_mtex.tex == tex) {
-    overlay_flags |= PAINT_OVERLAY_INVALID_TEXTURE_SECONDARY;
-  }
+  paint.runtime->overlay_flags |= eOverlayControlFlags::InvalidMask;
 }
 
-void BKE_paint_invalidate_cursor_overlay(Scene *scene, ViewLayer *view_layer, CurveMapping *curve)
+void invalidate_overlay_all(Scene &scene)
 {
-  Paint *p = BKE_paint_get_active(scene, view_layer);
-  if (p == nullptr) {
-    return;
-  }
-
-  Brush *br = BKE_paint_brush(p);
-  if (br && br->curve == curve) {
-    overlay_flags |= PAINT_OVERLAY_INVALID_CURVE;
-  }
+  BKE_paint_settings_foreach_mode(scene.toolsettings,
+                                  [&](Paint &paint) { invalidate_overlay_all(paint); });
 }
 
-void BKE_paint_invalidate_overlay_all()
+eOverlayControlFlags get_overlay_flags(const Paint &paint)
 {
-  overlay_flags |= (PAINT_OVERLAY_INVALID_TEXTURE_SECONDARY |
-                    PAINT_OVERLAY_INVALID_TEXTURE_PRIMARY | PAINT_OVERLAY_INVALID_CURVE);
+  return paint.runtime->overlay_flags;
 }
 
-ePaintOverlayControlFlags BKE_paint_get_overlay_flags()
-{
-  return overlay_flags;
-}
-
-void BKE_paint_set_overlay_override(eOverlayFlags flags)
+void set_overlay_brush_override(Paint &paint, eOverlayFlags const flags)
 {
   if (flags & BRUSH_OVERLAY_OVERRIDE_MASK) {
     if (flags & BRUSH_OVERLAY_CURSOR_OVERRIDE_ON_STROKE) {
-      overlay_flags |= PAINT_OVERLAY_OVERRIDE_CURSOR;
+      paint.runtime->overlay_flags |= eOverlayControlFlags::OverrideCursor;
     }
     if (flags & BRUSH_OVERLAY_PRIMARY_OVERRIDE_ON_STROKE) {
-      overlay_flags |= PAINT_OVERLAY_OVERRIDE_PRIMARY;
+      paint.runtime->overlay_flags |= eOverlayControlFlags::OverridePrimary;
     }
     if (flags & BRUSH_OVERLAY_SECONDARY_OVERRIDE_ON_STROKE) {
-      overlay_flags |= PAINT_OVERLAY_OVERRIDE_SECONDARY;
+      paint.runtime->overlay_flags |= eOverlayControlFlags::OverrideSecondary;
     }
   }
   else {
-    overlay_flags &= ~(PAINT_OVERRIDE_MASK);
+    paint.runtime->overlay_flags &= ~eOverlayControlFlags::OverrideMask;
   }
 }
 
-void BKE_paint_reset_overlay_invalid(ePaintOverlayControlFlags flag)
+void reset_overlay_flag(Paint &paint, const eOverlayControlFlags flag)
 {
-  overlay_flags &= ~(flag);
+  paint.runtime->overlay_flags &= ~(flag);
 }
+
+TexSnapshot::~TexSnapshot()
+{
+  if (this->overlay_texture) {
+    GPU_texture_free(this->overlay_texture);
+  }
+}
+
+CursorSnapshot::~CursorSnapshot()
+{
+  if (this->overlay_texture) {
+    GPU_texture_free(this->overlay_texture);
+  }
+}
+
+void cursor_reinitialize_textures(Paint &paint)
+{
+  paint.runtime->primary_snap = std::make_unique<TexSnapshot>();
+  paint.runtime->secondary_snap = std::make_unique<TexSnapshot>();
+  paint.runtime->cursor_snap = std::make_unique<CursorSnapshot>();
+
+  invalidate_overlay_all(paint);
+}
+
+}  // namespace bke::paint
 
 bool BKE_paint_ensure_from_paintmode(Scene *sce, PaintMode mode)
 {
@@ -330,36 +373,33 @@ bool BKE_paint_ensure_from_paintmode(Scene *sce, PaintMode mode)
 
   switch (mode) {
     case PaintMode::Sculpt:
-      paint_ptr = (Paint **)&ts->sculpt;
+      paint_ptr = reinterpret_cast<Paint **>(&ts->sculpt);
       break;
     case PaintMode::Vertex:
-      paint_ptr = (Paint **)&ts->vpaint;
+      paint_ptr = reinterpret_cast<Paint **>(&ts->vpaint);
       break;
     case PaintMode::Weight:
-      paint_ptr = (Paint **)&ts->wpaint;
+      paint_ptr = reinterpret_cast<Paint **>(&ts->wpaint);
       break;
     case PaintMode::Texture2D:
     case PaintMode::Texture3D:
-      paint_tmp = (Paint *)&ts->imapaint;
+      paint_tmp = reinterpret_cast<Paint *>(&ts->imapaint);
       paint_ptr = &paint_tmp;
       break;
-    case PaintMode::SculptUV:
-      paint_ptr = (Paint **)&ts->uvsculpt;
-      break;
     case PaintMode::GPencil:
-      paint_ptr = (Paint **)&ts->gp_paint;
+      paint_ptr = reinterpret_cast<Paint **>(&ts->gp_paint);
       break;
     case PaintMode::VertexGPencil:
-      paint_ptr = (Paint **)&ts->gp_vertexpaint;
+      paint_ptr = reinterpret_cast<Paint **>(&ts->gp_vertexpaint);
       break;
     case PaintMode::SculptGPencil:
-      paint_ptr = (Paint **)&ts->gp_sculptpaint;
+      paint_ptr = reinterpret_cast<Paint **>(&ts->gp_sculptpaint);
       break;
     case PaintMode::WeightGPencil:
-      paint_ptr = (Paint **)&ts->gp_weightpaint;
+      paint_ptr = reinterpret_cast<Paint **>(&ts->gp_weightpaint);
       break;
     case PaintMode::SculptCurves:
-      paint_ptr = (Paint **)&ts->curves_sculpt;
+      paint_ptr = reinterpret_cast<Paint **>(&ts->curves_sculpt);
       break;
     case PaintMode::Invalid:
       break;
@@ -386,8 +426,6 @@ Paint *BKE_paint_get_active_from_paintmode(Scene *sce, PaintMode mode)
       case PaintMode::Texture2D:
       case PaintMode::Texture3D:
         return &ts->imapaint.paint;
-      case PaintMode::SculptUV:
-        return &ts->uvsculpt->paint;
       case PaintMode::GPencil:
         return &ts->gp_paint->paint;
       case PaintMode::VertexGPencil:
@@ -412,16 +450,14 @@ const EnumPropertyItem *BKE_paint_get_tool_enum_from_paintmode(const PaintMode m
 {
   switch (mode) {
     case PaintMode::Sculpt:
-      return rna_enum_brush_sculpt_tool_items;
+      return rna_enum_brush_sculpt_brush_type_items;
     case PaintMode::Vertex:
-      return rna_enum_brush_vertex_tool_items;
+      return rna_enum_brush_vertex_brush_type_items;
     case PaintMode::Weight:
-      return rna_enum_brush_weight_tool_items;
+      return rna_enum_brush_weight_brush_type_items;
     case PaintMode::Texture2D:
     case PaintMode::Texture3D:
-      return rna_enum_brush_image_tool_items;
-    case PaintMode::SculptUV:
-      return rna_enum_brush_uv_sculpt_tool_items;
+      return rna_enum_brush_image_brush_type_items;
     case PaintMode::GPencil:
       return rna_enum_brush_gpencil_types_items;
     case PaintMode::VertexGPencil:
@@ -431,73 +467,18 @@ const EnumPropertyItem *BKE_paint_get_tool_enum_from_paintmode(const PaintMode m
     case PaintMode::WeightGPencil:
       return rna_enum_brush_gpencil_weight_types_items;
     case PaintMode::SculptCurves:
-      return rna_enum_brush_curves_sculpt_tool_items;
+      return rna_enum_brush_curves_sculpt_brush_type_items;
     case PaintMode::Invalid:
       break;
   }
   return nullptr;
 }
 
-const char *BKE_paint_get_tool_prop_id_from_paintmode(const PaintMode mode)
-{
-  switch (mode) {
-    case PaintMode::Sculpt:
-      return "sculpt_tool";
-    case PaintMode::Vertex:
-      return "vertex_tool";
-    case PaintMode::Weight:
-      return "weight_tool";
-    case PaintMode::Texture2D:
-    case PaintMode::Texture3D:
-      return "image_tool";
-    case PaintMode::SculptUV:
-      return "uv_sculpt_tool";
-    case PaintMode::GPencil:
-      return "gpencil_tool";
-    case PaintMode::VertexGPencil:
-      return "gpencil_vertex_tool";
-    case PaintMode::SculptGPencil:
-      return "gpencil_sculpt_tool";
-    case PaintMode::WeightGPencil:
-      return "gpencil_weight_tool";
-    case PaintMode::SculptCurves:
-      return "curves_sculpt_tool";
-    case PaintMode::Invalid:
-      break;
-  }
-
-  /* Invalid paint mode. */
-  return nullptr;
-}
-
-const char *BKE_paint_get_tool_enum_translation_context_from_paintmode(const PaintMode mode)
-{
-  switch (mode) {
-    case PaintMode::Sculpt:
-    case PaintMode::GPencil:
-    case PaintMode::Texture2D:
-    case PaintMode::Texture3D:
-      return BLT_I18NCONTEXT_ID_BRUSH;
-    case PaintMode::Vertex:
-    case PaintMode::Weight:
-    case PaintMode::SculptUV:
-    case PaintMode::VertexGPencil:
-    case PaintMode::SculptGPencil:
-    case PaintMode::WeightGPencil:
-    case PaintMode::SculptCurves:
-    case PaintMode::Invalid:
-      break;
-  }
-
-  /* Invalid paint mode. */
-  return BLT_I18NCONTEXT_DEFAULT;
-}
-
-Paint *BKE_paint_get_active(Scene *sce, ViewLayer *view_layer)
+Paint *BKE_paint_get_active(const Main &bmain, Scene *sce, ViewLayer *view_layer)
 {
   if (sce && view_layer) {
     ToolSettings *ts = sce->toolsettings;
-    BKE_view_layer_synced_ensure(sce, view_layer);
+    BKE_view_layer_synced_ensure(bmain, sce, view_layer);
     Object *actob = BKE_view_layer_active_object_get(view_layer);
 
     if (actob) {
@@ -510,20 +491,16 @@ Paint *BKE_paint_get_active(Scene *sce, ViewLayer *view_layer)
           return &ts->wpaint->paint;
         case OB_MODE_TEXTURE_PAINT:
           return &ts->imapaint.paint;
-        case OB_MODE_PAINT_GPENCIL_LEGACY:
+        case OB_MODE_PAINT_GREASE_PENCIL:
           return &ts->gp_paint->paint;
-        case OB_MODE_VERTEX_GPENCIL_LEGACY:
+        case OB_MODE_VERTEX_GREASE_PENCIL:
           return &ts->gp_vertexpaint->paint;
-        case OB_MODE_SCULPT_GPENCIL_LEGACY:
+        case OB_MODE_SCULPT_GREASE_PENCIL:
           return &ts->gp_sculptpaint->paint;
-        case OB_MODE_WEIGHT_GPENCIL_LEGACY:
+        case OB_MODE_WEIGHT_GREASE_PENCIL:
           return &ts->gp_weightpaint->paint;
         case OB_MODE_SCULPT_CURVES:
           return &ts->curves_sculpt->paint;
-        case OB_MODE_PAINT_GREASE_PENCIL:
-          return &ts->gp_paint->paint;
-        case OB_MODE_EDIT:
-          return ts->uvsculpt ? &ts->uvsculpt->paint : nullptr;
         default:
           break;
       }
@@ -538,22 +515,20 @@ Paint *BKE_paint_get_active(Scene *sce, ViewLayer *view_layer)
 
 Paint *BKE_paint_get_active_from_context(const bContext *C)
 {
+  const Main *bmain = CTX_data_main(C);
   Scene *sce = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  SpaceImage *sima;
 
   if (sce && view_layer) {
     ToolSettings *ts = sce->toolsettings;
-    BKE_view_layer_synced_ensure(sce, view_layer);
+    BKE_view_layer_synced_ensure(*bmain, sce, view_layer);
     Object *obact = BKE_view_layer_active_object_get(view_layer);
 
-    if ((sima = CTX_wm_space_image(C)) != nullptr) {
+    SpaceImage *sima = CTX_wm_space_image(C);
+    if (sima != nullptr) {
       if (obact && obact->mode == OB_MODE_EDIT) {
         if (sima->mode == SI_MODE_PAINT) {
           return &ts->imapaint.paint;
-        }
-        if (sima->mode == SI_MODE_UV) {
-          return &ts->uvsculpt->paint;
         }
       }
       else {
@@ -561,7 +536,7 @@ Paint *BKE_paint_get_active_from_context(const bContext *C)
       }
     }
     else {
-      return BKE_paint_get_active(sce, view_layer);
+      return BKE_paint_get_active(*bmain, sce, view_layer);
     }
   }
 
@@ -570,21 +545,19 @@ Paint *BKE_paint_get_active_from_context(const bContext *C)
 
 PaintMode BKE_paintmode_get_active_from_context(const bContext *C)
 {
+  const Main *bmain = CTX_data_main(C);
   Scene *sce = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  SpaceImage *sima;
 
   if (sce && view_layer) {
-    BKE_view_layer_synced_ensure(sce, view_layer);
+    BKE_view_layer_synced_ensure(*bmain, sce, view_layer);
     Object *obact = BKE_view_layer_active_object_get(view_layer);
 
-    if ((sima = CTX_wm_space_image(C)) != nullptr) {
+    SpaceImage *sima = CTX_wm_space_image(C);
+    if (sima != nullptr) {
       if (obact && obact->mode == OB_MODE_EDIT) {
         if (sima->mode == SI_MODE_PAINT) {
           return PaintMode::Texture2D;
-        }
-        if (sima->mode == SI_MODE_UV) {
-          return PaintMode::SculptUV;
         }
       }
       else {
@@ -595,22 +568,25 @@ PaintMode BKE_paintmode_get_active_from_context(const bContext *C)
       switch (obact->mode) {
         case OB_MODE_SCULPT:
           return PaintMode::Sculpt;
-        case OB_MODE_SCULPT_GPENCIL_LEGACY:
-          return PaintMode::SculptGPencil;
-        case OB_MODE_WEIGHT_GPENCIL_LEGACY:
+        case OB_MODE_SCULPT_GREASE_PENCIL:
+          if (obact->type == OB_GREASE_PENCIL) {
+            return PaintMode::SculptGPencil;
+          }
+          return PaintMode::Invalid;
+        case OB_MODE_PAINT_GREASE_PENCIL:
+          return PaintMode::GPencil;
+        case OB_MODE_WEIGHT_GREASE_PENCIL:
           return PaintMode::WeightGPencil;
+        case OB_MODE_VERTEX_GREASE_PENCIL:
+          return PaintMode::VertexGPencil;
         case OB_MODE_VERTEX_PAINT:
           return PaintMode::Vertex;
         case OB_MODE_WEIGHT_PAINT:
           return PaintMode::Weight;
         case OB_MODE_TEXTURE_PAINT:
           return PaintMode::Texture3D;
-        case OB_MODE_EDIT:
-          return PaintMode::SculptUV;
         case OB_MODE_SCULPT_CURVES:
           return PaintMode::SculptCurves;
-        case OB_MODE_PAINT_GREASE_PENCIL:
-          return PaintMode::GPencil;
         default:
           return PaintMode::Texture2D;
       }
@@ -638,150 +614,680 @@ PaintMode BKE_paintmode_get_from_tool(const bToolRef *tref)
         return PaintMode::GPencil;
       case CTX_MODE_PAINT_TEXTURE:
         return PaintMode::Texture3D;
+      case CTX_MODE_VERTEX_GREASE_PENCIL:
       case CTX_MODE_VERTEX_GPENCIL_LEGACY:
         return PaintMode::VertexGPencil;
       case CTX_MODE_SCULPT_GPENCIL_LEGACY:
         return PaintMode::SculptGPencil;
+      case CTX_MODE_WEIGHT_GREASE_PENCIL:
       case CTX_MODE_WEIGHT_GPENCIL_LEGACY:
         return PaintMode::WeightGPencil;
       case CTX_MODE_SCULPT_CURVES:
         return PaintMode::SculptCurves;
       case CTX_MODE_PAINT_GREASE_PENCIL:
         return PaintMode::GPencil;
+      case CTX_MODE_SCULPT_GREASE_PENCIL:
+        return PaintMode::SculptGPencil;
     }
   }
   else if (tref->space_type == SPACE_IMAGE) {
     switch (tref->mode) {
       case SI_MODE_PAINT:
         return PaintMode::Texture2D;
-      case SI_MODE_UV:
-        return PaintMode::SculptUV;
     }
   }
 
   return PaintMode::Invalid;
 }
 
-Brush *BKE_paint_brush(Paint *p)
+/**
+ * After changing #Paint.brush_asset_reference, call this to activate the matching brush, importing
+ * it if necessary. Has no effect if #Paint.brush is set already.
+ */
+static bool paint_brush_update_from_asset_reference(Main *bmain, Paint *paint)
 {
-  return (Brush *)BKE_paint_brush_for_read((const Paint *)p);
+  /* Don't resolve this during file read, it will be done after. */
+  if (bmain->is_locked_for_linking) {
+    return false;
+  }
+  /* Attempt to restore a valid active brush from brush asset information. */
+  if (paint->brush != nullptr) {
+    return false;
+  }
+  if (paint->brush_asset_reference == nullptr) {
+    return false;
+  }
+
+  Brush *brush = reinterpret_cast<Brush *>(
+      bke::asset_edit_id_from_weak_reference(*bmain, ID_BR, *paint->brush_asset_reference));
+  BLI_assert(brush == nullptr || bke::asset_edit_id_is_editable(brush->id));
+
+  /* Ensure we have a brush with appropriate mode to assign.
+   * Could happen if contents of asset blend was manually changed. */
+  if (brush == nullptr || (paint->runtime->ob_mode & brush->ob_mode) == 0) {
+    MEM_delete(paint->brush_asset_reference);
+    paint->brush_asset_reference = nullptr;
+    return false;
+  }
+
+  paint->brush = brush;
+  return true;
 }
 
-const Brush *BKE_paint_brush_for_read(const Paint *p)
+Brush *BKE_paint_brush(Paint *paint)
 {
-  return p ? p->brush : nullptr;
+  return paint ? paint->brush : nullptr;
 }
 
-void BKE_paint_brush_set(Paint *p, Brush *br)
+const Brush *BKE_paint_brush_for_read(const Paint *paint)
 {
-  if (p) {
-    id_us_min((ID *)p->brush);
-    id_us_plus((ID *)br);
-    p->brush = br;
+  return paint ? paint->brush : nullptr;
+}
 
-    BKE_paint_toolslots_brush_update(p);
+bool BKE_paint_can_use_brush(const Paint *paint, const Brush *brush)
+{
+  if (paint == nullptr) {
+    return false;
+  }
+  return !brush || (paint->runtime->ob_mode & brush->ob_mode) != 0;
+}
+
+static AssetWeakReference *asset_reference_create_from_brush(Brush *brush)
+{
+  if (std::optional<AssetWeakReference> weak_ref = bke::asset_edit_weak_reference_from_id(
+          brush->id))
+  {
+    return MEM_new<AssetWeakReference>(__func__, *weak_ref);
+  }
+
+  return nullptr;
+}
+
+bool BKE_paint_brush_set(Main *bmain,
+                         Paint *paint,
+                         const AssetWeakReference &brush_asset_reference)
+{
+  /* Don't resolve this during file read, it will be done after. */
+  if (bmain->is_locked_for_linking) {
+    return false;
+  }
+
+  Brush *brush = reinterpret_cast<Brush *>(
+      bke::asset_edit_id_from_weak_reference(*bmain, ID_BR, brush_asset_reference));
+  BLI_assert(brush == nullptr || !ID_IS_LINKED(brush) ||
+             bke::asset_edit_id_is_editable(brush->id));
+
+  /* Ensure we have a brush with appropriate mode to assign.
+   * Could happen if contents of asset blend were manually changed. */
+  if (brush == nullptr || !BKE_paint_can_use_brush(paint, brush)) {
+    return false;
+  }
+
+  /* Update the brush itself. */
+  paint->brush = brush;
+  /* Update the brush asset reference. */
+  {
+    MEM_delete(paint->brush_asset_reference);
+    paint->brush_asset_reference = nullptr;
+    if (brush != nullptr) {
+      BLI_assert(bke::asset_edit_weak_reference_from_id(brush->id) == brush_asset_reference);
+      paint->brush_asset_reference = MEM_new<AssetWeakReference>(__func__, brush_asset_reference);
+      WM_main_add_notifier(NC_BRUSH | NA_SELECTED, nullptr);
+    }
+  }
+
+  return true;
+}
+
+bool BKE_paint_brush_set(Paint *paint, Brush *brush)
+{
+  if (!BKE_paint_can_use_brush(paint, brush)) {
+    return false;
+  }
+
+  paint->brush = brush;
+
+  MEM_delete(paint->brush_asset_reference);
+  paint->brush_asset_reference = nullptr;
+  if (brush != nullptr) {
+    paint->brush_asset_reference = asset_reference_create_from_brush(brush);
+  }
+
+  bke::paint::invalidate_overlay_all(*paint);
+
+  return true;
+}
+
+static const char *paint_brush_essentials_asset_file_name_from_asset_category(
+    const bke::paint::AssetCategory asset_category)
+{
+  switch (asset_category) {
+    case bke::paint::AssetCategory::MeshSculpt:
+      return "essentials_brushes-mesh_sculpt.blend";
+    case bke::paint::AssetCategory::MeshVertex:
+      return "essentials_brushes-mesh_vertex.blend";
+    case bke::paint::AssetCategory::MeshWeight:
+      return "essentials_brushes-mesh_weight.blend";
+    case bke::paint::AssetCategory::MeshTexture:
+      return "essentials_brushes-mesh_texture.blend";
+    case bke::paint::AssetCategory::GPencilDraw:
+      return "essentials_brushes-gp_draw.blend";
+    case bke::paint::AssetCategory::GPencilSculpt:
+      return "essentials_brushes-gp_sculpt.blend";
+    case bke::paint::AssetCategory::GPencilWeight:
+      return "essentials_brushes-gp_weight.blend";
+    case bke::paint::AssetCategory::GPencilVertex:
+      return "essentials_brushes-gp_vertex.blend";
+    case bke::paint::AssetCategory::CurvesSculpt:
+      return "essentials_brushes-curve_sculpt.blend";
+    default:
+      return nullptr;
   }
 }
 
-void BKE_paint_runtime_init(const ToolSettings *ts, Paint *paint)
+static AssetWeakReference *paint_brush_asset_reference_ptr_from_essentials(
+    const char *name, const bke::paint::AssetCategory asset_category)
 {
+  const char *essentials_file_name = paint_brush_essentials_asset_file_name_from_asset_category(
+      asset_category);
+  if (!essentials_file_name) {
+    return nullptr;
+  }
+
+  AssetWeakReference *weak_ref = MEM_new<AssetWeakReference>(__func__);
+  weak_ref->asset_library_type = eAssetLibraryType::ASSET_LIBRARY_ESSENTIALS;
+  weak_ref->asset_library_identifier = nullptr;
+  weak_ref->relative_asset_identifier = BLI_sprintfN(
+      "brushes/%s/Brush/%s", essentials_file_name, name);
+  return weak_ref;
+}
+
+static std::optional<AssetWeakReference> paint_brush_asset_reference_from_essentials(
+    const char *name, const bke::paint::AssetCategory asset_category)
+{
+  const char *essentials_file_name = paint_brush_essentials_asset_file_name_from_asset_category(
+      asset_category);
+  if (!essentials_file_name) {
+    return {};
+  }
+
+  AssetWeakReference weak_ref;
+  weak_ref.asset_library_type = eAssetLibraryType::ASSET_LIBRARY_ESSENTIALS;
+  weak_ref.asset_library_identifier = nullptr;
+  weak_ref.relative_asset_identifier = BLI_sprintfN(
+      "brushes/%s/Brush/%s", essentials_file_name, name);
+  return weak_ref;
+}
+
+Brush *BKE_paint_brush_from_essentials(Main *bmain,
+                                       const bke::paint::AssetCategory asset_category,
+                                       const char *name)
+{
+  std::optional<AssetWeakReference> weak_ref = paint_brush_asset_reference_from_essentials(
+      name, asset_category);
+  if (!weak_ref) {
+    return nullptr;
+  }
+
+  return reinterpret_cast<Brush *>(
+      bke::asset_edit_id_from_weak_reference(*bmain, ID_BR, *weak_ref));
+}
+
+static void paint_brush_set_essentials_reference(Paint *paint, const char *name)
+{
+  /* Set brush asset reference to a named brush in the essentials asset library. */
+  MEM_delete(paint->brush_asset_reference);
+
+  BLI_assert(paint->runtime->initialized);
+  paint->brush_asset_reference = paint_brush_asset_reference_ptr_from_essentials(
+      name, paint->runtime->asset_category);
+  paint->brush = nullptr;
+}
+
+static void paint_brush_default_essentials_name_get(const bke::paint::AssetCategory asset_category,
+                                                    std::optional<int> brush_type,
+                                                    StringRefNull *r_name)
+{
+  const char *name = "";
+
+  switch (asset_category) {
+    case bke::paint::AssetCategory::MeshSculpt:
+      name = "Draw";
+      if (brush_type) {
+        switch (eBrushSculptType(*brush_type)) {
+          case SCULPT_BRUSH_TYPE_MASK:
+            name = "Mask";
+            break;
+          case SCULPT_BRUSH_TYPE_DRAW_FACE_SETS:
+            name = "Face Set Paint";
+            break;
+          case SCULPT_BRUSH_TYPE_PAINT:
+            name = "Paint Hard";
+            break;
+          case SCULPT_BRUSH_TYPE_SIMPLIFY:
+            name = "Density";
+            break;
+          case SCULPT_BRUSH_TYPE_DISPLACEMENT_ERASER:
+            name = "Erase Multires Displacement";
+            break;
+          case SCULPT_BRUSH_TYPE_DISPLACEMENT_SMEAR:
+            name = "Smear Multires Displacement";
+            break;
+          default:
+            break;
+        }
+      }
+      break;
+    case bke::paint::AssetCategory::MeshVertex:
+      name = "Paint Hard";
+      if (brush_type) {
+        switch (eBrushVertexPaintType(*brush_type)) {
+          case VPAINT_BRUSH_TYPE_BLUR:
+            name = "Blur";
+            break;
+          case VPAINT_BRUSH_TYPE_AVERAGE:
+            name = "Average";
+            break;
+          case VPAINT_BRUSH_TYPE_SMEAR:
+            name = "Smear";
+            break;
+          case VPAINT_BRUSH_TYPE_DRAW:
+            /* Use default, don't override. */
+            break;
+        }
+      }
+      break;
+    case bke::paint::AssetCategory::MeshWeight:
+      name = "Add Weight";
+      if (brush_type) {
+        switch (eBrushWeightPaintType(*brush_type)) {
+          case WPAINT_BRUSH_TYPE_BLUR:
+            name = "Blur";
+            break;
+          case WPAINT_BRUSH_TYPE_AVERAGE:
+            name = "Average";
+            break;
+          case WPAINT_BRUSH_TYPE_SMEAR:
+            name = "Smear";
+            break;
+          case WPAINT_BRUSH_TYPE_DRAW:
+            /* Use default, don't override. */
+            break;
+        }
+      }
+      break;
+    case bke::paint::AssetCategory::MeshTexture:
+      name = "Paint Hard";
+      if (brush_type) {
+        switch (eBrushImagePaintType(*brush_type)) {
+          case IMAGE_PAINT_BRUSH_TYPE_SOFTEN:
+            name = "Blur";
+            break;
+          case IMAGE_PAINT_BRUSH_TYPE_SMEAR:
+            name = "Smear";
+            break;
+          case IMAGE_PAINT_BRUSH_TYPE_FILL:
+            name = "Fill";
+            break;
+          case IMAGE_PAINT_BRUSH_TYPE_MASK:
+            name = "Mask";
+            break;
+          case IMAGE_PAINT_BRUSH_TYPE_CLONE:
+            name = "Clone";
+            break;
+          case IMAGE_PAINT_BRUSH_TYPE_DRAW:
+            break;
+        }
+      }
+      break;
+    case bke::paint::AssetCategory::CurvesSculpt:
+      name = "Comb";
+      if (brush_type) {
+        switch (eBrushCurvesSculptType(*brush_type)) {
+          case CURVES_SCULPT_BRUSH_TYPE_ADD:
+            name = "Add";
+            break;
+          case CURVES_SCULPT_BRUSH_TYPE_DELETE:
+            name = "Delete";
+            break;
+          case CURVES_SCULPT_BRUSH_TYPE_DENSITY:
+            name = "Density";
+            break;
+          case CURVES_SCULPT_BRUSH_TYPE_SELECTION_PAINT:
+            name = "Select";
+            break;
+          default:
+            break;
+        }
+      }
+      break;
+    case bke::paint::AssetCategory::GPencilDraw:
+      name = "Pencil";
+      /* Different default brush for some brush types. */
+      if (brush_type) {
+        switch (eBrushGPaintType(*brush_type)) {
+          case GPAINT_BRUSH_TYPE_ERASE:
+            name = "Eraser Hard";
+            break;
+          case GPAINT_BRUSH_TYPE_FILL:
+            name = "Fill";
+            break;
+          case GPAINT_BRUSH_TYPE_DRAW:
+          case GPAINT_BRUSH_TYPE_TINT:
+            /* Use default, don't override. */
+            break;
+        }
+      }
+      break;
+    case bke::paint::AssetCategory::GPencilVertex:
+      name = "Paint";
+      if (brush_type) {
+        switch (eBrushGPVertexType(*brush_type)) {
+          case GPVERTEX_BRUSH_TYPE_BLUR:
+            name = "Blur";
+            break;
+          case GPVERTEX_BRUSH_TYPE_AVERAGE:
+            name = "Average";
+            break;
+          case GPVERTEX_BRUSH_TYPE_SMEAR:
+            name = "Smear";
+            break;
+          case GPVERTEX_BRUSH_TYPE_REPLACE:
+            name = "Replace";
+            break;
+          case GPVERTEX_BRUSH_TYPE_DRAW:
+            /* Use default, don't override. */
+            break;
+          case GPVERTEX_BRUSH_TYPE_TINT:
+            /* Unused brush type. */
+            BLI_assert_unreachable();
+            break;
+        }
+      }
+      break;
+    case bke::paint::AssetCategory::GPencilSculpt:
+      name = "Pull";
+      if (brush_type) {
+        switch (eBrushGPSculptType(*brush_type)) {
+          case GPSCULPT_BRUSH_TYPE_CLONE:
+            name = "Clone";
+            break;
+          default:
+            break;
+        }
+      }
+      break;
+    case bke::paint::AssetCategory::GPencilWeight:
+      name = "Paint";
+      if (brush_type) {
+        switch (eBrushGPWeightType(*brush_type)) {
+          case GPWEIGHT_BRUSH_TYPE_BLUR:
+            name = "Blur";
+            break;
+          case GPWEIGHT_BRUSH_TYPE_AVERAGE:
+            name = "Average";
+            break;
+          case GPWEIGHT_BRUSH_TYPE_SMEAR:
+            name = "Smear";
+            break;
+          case GPWEIGHT_BRUSH_TYPE_DRAW:
+            /* Use default, don't override. */
+            break;
+        }
+      }
+      break;
+    default:
+      BLI_assert_unreachable();
+      break;
+  }
+
+  *r_name = name;
+}
+
+std::optional<AssetWeakReference> BKE_paint_brush_type_default_reference(
+    const bke::paint::AssetCategory asset_category, std::optional<int> brush_type)
+{
+  StringRefNull name;
+
+  paint_brush_default_essentials_name_get(asset_category, brush_type, &name);
+  if (name.is_empty()) {
+    return {};
+  }
+
+  return paint_brush_asset_reference_from_essentials(name.c_str(), asset_category);
+}
+
+static void paint_brush_set_default_reference(Paint *paint, const bool do_regular = true)
+{
+  if (!paint->runtime || !paint->runtime->initialized) {
+    /* Can happen when loading old file where toolsettings are created in versioning, without
+     * calling #paint_runtime_init(). Will be done later when necessary. */
+    return;
+  }
+
+  StringRefNull name;
+
+  paint_brush_default_essentials_name_get(paint->runtime->asset_category, std::nullopt, &name);
+
+  if (do_regular && !name.is_empty()) {
+    paint_brush_set_essentials_reference(paint, name.c_str());
+  }
+}
+
+void BKE_paint_brushes_set_default_references(ToolSettings *ts)
+{
+  if (ts->sculpt) {
+    paint_brush_set_default_reference(&ts->sculpt->paint);
+  }
+  if (ts->curves_sculpt) {
+    paint_brush_set_default_reference(&ts->curves_sculpt->paint);
+  }
+  if (ts->wpaint) {
+    paint_brush_set_default_reference(&ts->wpaint->paint);
+  }
+  if (ts->vpaint) {
+    paint_brush_set_default_reference(&ts->vpaint->paint);
+  }
+  if (ts->gp_paint) {
+    paint_brush_set_default_reference(&ts->gp_paint->paint);
+  }
+  if (ts->gp_vertexpaint) {
+    paint_brush_set_default_reference(&ts->gp_vertexpaint->paint);
+  }
+  if (ts->gp_sculptpaint) {
+    paint_brush_set_default_reference(&ts->gp_sculptpaint->paint);
+  }
+  if (ts->gp_weightpaint) {
+    paint_brush_set_default_reference(&ts->gp_weightpaint->paint);
+  }
+  paint_brush_set_default_reference(&ts->imapaint.paint);
+}
+
+bool BKE_paint_brush_set_default(Main *bmain, Paint *paint)
+{
+  paint_brush_set_default_reference(paint, true);
+  return paint_brush_update_from_asset_reference(bmain, paint);
+}
+
+bool BKE_paint_brush_set_essentials(Main *bmain, Paint *paint, const char *name)
+{
+  paint_brush_set_essentials_reference(paint, name);
+  return paint_brush_update_from_asset_reference(bmain, paint);
+}
+
+void BKE_paint_previous_asset_reference_set(Paint *paint,
+                                            AssetWeakReference &&asset_weak_reference)
+{
+  if (!paint->runtime->previous_active_brush_reference) {
+    paint->runtime->previous_active_brush_reference = MEM_new<AssetWeakReference>(__func__);
+  }
+  *paint->runtime->previous_active_brush_reference = asset_weak_reference;
+}
+
+void BKE_paint_previous_asset_reference_clear(Paint *paint)
+{
+  MEM_SAFE_DELETE(paint->runtime->previous_active_brush_reference);
+}
+
+void BKE_paint_foreach_asset_weak_reference(Paint &paint,
+                                            FunctionRef<void(AssetWeakReference &weak_ref)> fn)
+{
+  const auto foreach_reference = [&](AssetWeakReference *weak_ref) {
+    if (weak_ref) {
+      fn(*weak_ref);
+    }
+  };
+
+  foreach_reference(paint.brush_asset_reference);
+  if (paint.runtime) {
+    foreach_reference(paint.runtime->previous_active_brush_reference);
+  }
+
+  foreach_reference(paint.tool_brush_bindings.main_brush_asset_reference);
+  for (NamedBrushAssetReference &brush_binding :
+       paint.tool_brush_bindings.active_brush_per_brush_type)
+  {
+    foreach_reference(brush_binding.brush_asset_reference);
+  }
+}
+
+void BKE_paint_brushes_validate(Main *bmain, Paint *paint)
+{
+  /* Clear brush with invalid mode. Unclear if this can still happen,
+   * but kept from old paint tool-slots code. */
+  Brush *brush = BKE_paint_brush(paint);
+  if (brush && (paint->runtime->ob_mode & brush->ob_mode) == 0) {
+    BKE_paint_brush_set(paint, nullptr);
+    BKE_paint_brush_set_default(bmain, paint);
+  }
+}
+
+static void paint_runtime_init(const ToolSettings *ts, Paint *paint)
+{
+  if (!paint->runtime) {
+    paint->runtime = MEM_new<bke::PaintRuntime>(__func__);
+  }
+
   if (paint == &ts->imapaint.paint) {
-    paint->runtime.tool_offset = offsetof(Brush, imagepaint_tool);
-    paint->runtime.ob_mode = OB_MODE_TEXTURE_PAINT;
+    paint->runtime->ob_mode = OB_MODE_TEXTURE_PAINT;
+    paint->runtime->asset_category = bke::paint::AssetCategory::MeshTexture;
   }
   else if (ts->sculpt && paint == &ts->sculpt->paint) {
-    paint->runtime.tool_offset = offsetof(Brush, sculpt_tool);
-    paint->runtime.ob_mode = OB_MODE_SCULPT;
+    paint->runtime->ob_mode = OB_MODE_SCULPT;
+    paint->runtime->asset_category = bke::paint::AssetCategory::MeshSculpt;
   }
   else if (ts->vpaint && paint == &ts->vpaint->paint) {
-    paint->runtime.tool_offset = offsetof(Brush, vertexpaint_tool);
-    paint->runtime.ob_mode = OB_MODE_VERTEX_PAINT;
+    paint->runtime->ob_mode = OB_MODE_VERTEX_PAINT;
+    paint->runtime->asset_category = bke::paint::AssetCategory::MeshVertex;
   }
   else if (ts->wpaint && paint == &ts->wpaint->paint) {
-    paint->runtime.tool_offset = offsetof(Brush, weightpaint_tool);
-    paint->runtime.ob_mode = OB_MODE_WEIGHT_PAINT;
-  }
-  else if (ts->uvsculpt && paint == &ts->uvsculpt->paint) {
-    paint->runtime.tool_offset = offsetof(Brush, uv_sculpt_tool);
-    paint->runtime.ob_mode = OB_MODE_EDIT;
+    paint->runtime->ob_mode = OB_MODE_WEIGHT_PAINT;
+    paint->runtime->asset_category = bke::paint::AssetCategory::MeshWeight;
   }
   else if (ts->gp_paint && paint == &ts->gp_paint->paint) {
-    paint->runtime.tool_offset = offsetof(Brush, gpencil_tool);
-    if (U.experimental.use_grease_pencil_version3) {
-      paint->runtime.ob_mode = OB_MODE_PAINT_GREASE_PENCIL;
-    }
-    else {
-      paint->runtime.ob_mode = OB_MODE_PAINT_GPENCIL_LEGACY;
-    }
+    paint->runtime->ob_mode = OB_MODE_PAINT_GREASE_PENCIL;
+    paint->runtime->asset_category = bke::paint::AssetCategory::GPencilDraw;
   }
   else if (ts->gp_vertexpaint && paint == &ts->gp_vertexpaint->paint) {
-    paint->runtime.tool_offset = offsetof(Brush, gpencil_vertex_tool);
-    paint->runtime.ob_mode = OB_MODE_VERTEX_GPENCIL_LEGACY;
+    paint->runtime->ob_mode = OB_MODE_VERTEX_GREASE_PENCIL;
+    paint->runtime->asset_category = bke::paint::AssetCategory::GPencilVertex;
   }
   else if (ts->gp_sculptpaint && paint == &ts->gp_sculptpaint->paint) {
-    paint->runtime.tool_offset = offsetof(Brush, gpencil_sculpt_tool);
-    paint->runtime.ob_mode = OB_MODE_SCULPT_GPENCIL_LEGACY;
+    paint->runtime->ob_mode = OB_MODE_SCULPT_GREASE_PENCIL;
+    paint->runtime->asset_category = bke::paint::AssetCategory::GPencilSculpt;
   }
   else if (ts->gp_weightpaint && paint == &ts->gp_weightpaint->paint) {
-    paint->runtime.tool_offset = offsetof(Brush, gpencil_weight_tool);
-    paint->runtime.ob_mode = OB_MODE_WEIGHT_GPENCIL_LEGACY;
+    paint->runtime->ob_mode = OB_MODE_WEIGHT_GREASE_PENCIL;
+    paint->runtime->asset_category = bke::paint::AssetCategory::GPencilWeight;
   }
   else if (ts->curves_sculpt && paint == &ts->curves_sculpt->paint) {
-    paint->runtime.tool_offset = offsetof(Brush, curves_sculpt_tool);
-    paint->runtime.ob_mode = OB_MODE_SCULPT_CURVES;
+    paint->runtime->ob_mode = OB_MODE_SCULPT_CURVES;
+    paint->runtime->asset_category = bke::paint::AssetCategory::CurvesSculpt;
   }
   else {
     BLI_assert_unreachable();
   }
+
+  paint->runtime->primary_snap = std::make_unique<bke::paint::TexSnapshot>();
+  paint->runtime->secondary_snap = std::make_unique<bke::paint::TexSnapshot>();
+  paint->runtime->cursor_snap = std::make_unique<bke::paint::CursorSnapshot>();
+  paint->runtime->initialized = true;
 }
 
-uint BKE_paint_get_brush_tool_offset_from_paintmode(const PaintMode mode)
+std::optional<int> BKE_paint_get_brush_type_from_obmode(const Brush *brush,
+                                                        const eObjectMode ob_mode)
+{
+  switch (ob_mode) {
+    case OB_MODE_TEXTURE_PAINT:
+    case OB_MODE_EDIT:
+      return brush->image_brush_type;
+    case OB_MODE_SCULPT:
+      return brush->sculpt_brush_type;
+    case OB_MODE_VERTEX_PAINT:
+      return brush->vertex_brush_type;
+    case OB_MODE_WEIGHT_PAINT:
+      return brush->weight_brush_type;
+    case OB_MODE_PAINT_GREASE_PENCIL:
+      return brush->gpencil_brush_type;
+    case OB_MODE_VERTEX_GREASE_PENCIL:
+      return brush->gpencil_vertex_brush_type;
+    case OB_MODE_SCULPT_GREASE_PENCIL:
+      return brush->gpencil_sculpt_brush_type;
+    case OB_MODE_WEIGHT_GREASE_PENCIL:
+      return brush->gpencil_weight_brush_type;
+    case OB_MODE_SCULPT_CURVES:
+      return brush->curves_sculpt_brush_type;
+    default:
+      return {};
+  }
+}
+
+std::optional<int> BKE_paint_get_brush_type_from_paintmode(const Brush *brush,
+                                                           const PaintMode mode)
 {
   switch (mode) {
     case PaintMode::Texture2D:
     case PaintMode::Texture3D:
-      return offsetof(Brush, imagepaint_tool);
+      return brush->image_brush_type;
     case PaintMode::Sculpt:
-      return offsetof(Brush, sculpt_tool);
+      return brush->sculpt_brush_type;
     case PaintMode::Vertex:
-      return offsetof(Brush, vertexpaint_tool);
+      return brush->vertex_brush_type;
     case PaintMode::Weight:
-      return offsetof(Brush, weightpaint_tool);
-    case PaintMode::SculptUV:
-      return offsetof(Brush, uv_sculpt_tool);
+      return brush->weight_brush_type;
     case PaintMode::GPencil:
-      return offsetof(Brush, gpencil_tool);
+      return brush->gpencil_brush_type;
     case PaintMode::VertexGPencil:
-      return offsetof(Brush, gpencil_vertex_tool);
+      return brush->gpencil_vertex_brush_type;
     case PaintMode::SculptGPencil:
-      return offsetof(Brush, gpencil_sculpt_tool);
+      return brush->gpencil_sculpt_brush_type;
     case PaintMode::WeightGPencil:
-      return offsetof(Brush, gpencil_weight_tool);
+      return brush->gpencil_weight_brush_type;
     case PaintMode::SculptCurves:
-      return offsetof(Brush, curves_sculpt_tool);
+      return brush->curves_sculpt_brush_type;
     case PaintMode::Invalid:
-      break; /* We don't use these yet. */
+    default:
+      return {};
   }
-  return 0;
 }
 
 PaintCurve *BKE_paint_curve_add(Main *bmain, const char *name)
 {
-  PaintCurve *pc = static_cast<PaintCurve *>(BKE_id_new(bmain, ID_PC, name));
+  PaintCurve *pc = BKE_id_new<PaintCurve>(bmain, name);
   return pc;
 }
 
-Palette *BKE_paint_palette(Paint *p)
+Palette *BKE_paint_palette(Paint *paint)
 {
-  return p ? p->palette : nullptr;
+  return paint ? paint->palette : nullptr;
 }
 
-void BKE_paint_palette_set(Paint *p, Palette *palette)
+void BKE_paint_palette_set(Paint *paint, Palette *palette)
 {
-  if (p) {
-    id_us_min((ID *)p->palette);
-    p->palette = palette;
-    id_us_plus((ID *)p->palette);
+  if (paint) {
+    id_us_min(id_cast<ID *>(paint->palette));
+    paint->palette = palette;
+    id_us_plus(id_cast<ID *>(paint->palette));
   }
 }
 
@@ -799,257 +1305,73 @@ void BKE_palette_color_remove(Palette *palette, PaletteColor *color)
 
   BLI_remlink(&palette->colors, color);
 
-  if (palette->active_color < 0 && !BLI_listbase_is_empty(&palette->colors)) {
+  if (palette->active_color < 0 && !palette->colors.is_empty()) {
     palette->active_color = 0;
   }
 
-  MEM_freeN(color);
+  MEM_delete(color);
 }
 
 void BKE_palette_clear(Palette *palette)
 {
-  BLI_freelistN(&palette->colors);
+  palette->colors.free_no_destruct();
   palette->active_color = 0;
+}
+
+void BKE_palette_color_set(PaletteColor *color, const float rgb[3])
+{
+  copy_v3_v3(color->color, rgb);
+  BKE_palette_color_sync_legacy(color);
+}
+
+void BKE_palette_color_sync_legacy(PaletteColor *color)
+{
+  linearrgb_to_srgb_v3_v3(color->rgb, color->color);
 }
 
 Palette *BKE_palette_add(Main *bmain, const char *name)
 {
-  Palette *palette = static_cast<Palette *>(BKE_id_new(bmain, ID_PAL, name));
+  Palette *palette = BKE_id_new<Palette>(bmain, name);
   return palette;
 }
 
 PaletteColor *BKE_palette_color_add(Palette *palette)
 {
-  PaletteColor *color = MEM_cnew<PaletteColor>(__func__);
+  PaletteColor *color = MEM_new<PaletteColor>(__func__);
   BLI_addtail(&palette->colors, color);
   return color;
-}
-
-bool BKE_palette_is_empty(const Palette *palette)
-{
-  return BLI_listbase_is_empty(&palette->colors);
-}
-
-/* helper function to sort using qsort */
-static int palettecolor_compare_hsv(const void *a1, const void *a2)
-{
-  const tPaletteColorHSV *ps1 = static_cast<const tPaletteColorHSV *>(a1);
-  const tPaletteColorHSV *ps2 = static_cast<const tPaletteColorHSV *>(a2);
-
-  /* Hue */
-  if (ps1->h > ps2->h) {
-    return 1;
-  }
-  if (ps1->h < ps2->h) {
-    return -1;
-  }
-
-  /* Saturation. */
-  if (ps1->s > ps2->s) {
-    return 1;
-  }
-  if (ps1->s < ps2->s) {
-    return -1;
-  }
-
-  /* Value. */
-  if (1.0f - ps1->v > 1.0f - ps2->v) {
-    return 1;
-  }
-  if (1.0f - ps1->v < 1.0f - ps2->v) {
-    return -1;
-  }
-
-  return 0;
-}
-
-/* helper function to sort using qsort */
-static int palettecolor_compare_svh(const void *a1, const void *a2)
-{
-  const tPaletteColorHSV *ps1 = static_cast<const tPaletteColorHSV *>(a1);
-  const tPaletteColorHSV *ps2 = static_cast<const tPaletteColorHSV *>(a2);
-
-  /* Saturation. */
-  if (ps1->s > ps2->s) {
-    return 1;
-  }
-  if (ps1->s < ps2->s) {
-    return -1;
-  }
-
-  /* Value. */
-  if (1.0f - ps1->v > 1.0f - ps2->v) {
-    return 1;
-  }
-  if (1.0f - ps1->v < 1.0f - ps2->v) {
-    return -1;
-  }
-
-  /* Hue */
-  if (ps1->h > ps2->h) {
-    return 1;
-  }
-  if (ps1->h < ps2->h) {
-    return -1;
-  }
-
-  return 0;
-}
-
-static int palettecolor_compare_vhs(const void *a1, const void *a2)
-{
-  const tPaletteColorHSV *ps1 = static_cast<const tPaletteColorHSV *>(a1);
-  const tPaletteColorHSV *ps2 = static_cast<const tPaletteColorHSV *>(a2);
-
-  /* Value. */
-  if (1.0f - ps1->v > 1.0f - ps2->v) {
-    return 1;
-  }
-  if (1.0f - ps1->v < 1.0f - ps2->v) {
-    return -1;
-  }
-
-  /* Hue */
-  if (ps1->h > ps2->h) {
-    return 1;
-  }
-  if (ps1->h < ps2->h) {
-    return -1;
-  }
-
-  /* Saturation. */
-  if (ps1->s > ps2->s) {
-    return 1;
-  }
-  if (ps1->s < ps2->s) {
-    return -1;
-  }
-
-  return 0;
-}
-
-static int palettecolor_compare_luminance(const void *a1, const void *a2)
-{
-  const tPaletteColorHSV *ps1 = static_cast<const tPaletteColorHSV *>(a1);
-  const tPaletteColorHSV *ps2 = static_cast<const tPaletteColorHSV *>(a2);
-
-  float lumi1 = (ps1->rgb[0] + ps1->rgb[1] + ps1->rgb[2]) / 3.0f;
-  float lumi2 = (ps2->rgb[0] + ps2->rgb[1] + ps2->rgb[2]) / 3.0f;
-
-  if (lumi1 > lumi2) {
-    return -1;
-  }
-  if (lumi1 < lumi2) {
-    return 1;
-  }
-
-  return 0;
-}
-
-void BKE_palette_sort_hsv(tPaletteColorHSV *color_array, const int totcol)
-{
-  /* Sort by Hue, Saturation and Value. */
-  qsort(color_array, totcol, sizeof(tPaletteColorHSV), palettecolor_compare_hsv);
-}
-
-void BKE_palette_sort_svh(tPaletteColorHSV *color_array, const int totcol)
-{
-  /* Sort by Saturation, Value and Hue. */
-  qsort(color_array, totcol, sizeof(tPaletteColorHSV), palettecolor_compare_svh);
-}
-
-void BKE_palette_sort_vhs(tPaletteColorHSV *color_array, const int totcol)
-{
-  /* Sort by Saturation, Value and Hue. */
-  qsort(color_array, totcol, sizeof(tPaletteColorHSV), palettecolor_compare_vhs);
-}
-
-void BKE_palette_sort_luminance(tPaletteColorHSV *color_array, const int totcol)
-{
-  /* Sort by Luminance (calculated with the average, enough for sorting). */
-  qsort(color_array, totcol, sizeof(tPaletteColorHSV), palettecolor_compare_luminance);
-}
-
-bool BKE_palette_from_hash(Main *bmain, GHash *color_table, const char *name, const bool linear)
-{
-  tPaletteColorHSV *color_array = nullptr;
-  tPaletteColorHSV *col_elm = nullptr;
-  bool done = false;
-
-  const int totpal = BLI_ghash_len(color_table);
-
-  if (totpal > 0) {
-    color_array = static_cast<tPaletteColorHSV *>(
-        MEM_calloc_arrayN(totpal, sizeof(tPaletteColorHSV), __func__));
-    /* Put all colors in an array. */
-    GHashIterator gh_iter;
-    int t = 0;
-    GHASH_ITER (gh_iter, color_table) {
-      const uint col = POINTER_AS_INT(BLI_ghashIterator_getValue(&gh_iter));
-      float r, g, b;
-      float h, s, v;
-      cpack_to_rgb(col, &r, &g, &b);
-      rgb_to_hsv(r, g, b, &h, &s, &v);
-
-      col_elm = &color_array[t];
-      col_elm->rgb[0] = r;
-      col_elm->rgb[1] = g;
-      col_elm->rgb[2] = b;
-      col_elm->h = h;
-      col_elm->s = s;
-      col_elm->v = v;
-      t++;
-    }
-  }
-
-  /* Create the Palette. */
-  if (totpal > 0) {
-    /* Sort by Hue and saturation. */
-    BKE_palette_sort_hsv(color_array, totpal);
-
-    Palette *palette = BKE_palette_add(bmain, name);
-    if (palette) {
-      for (int i = 0; i < totpal; i++) {
-        col_elm = &color_array[i];
-        PaletteColor *palcol = BKE_palette_color_add(palette);
-        if (palcol) {
-          copy_v3_v3(palcol->rgb, col_elm->rgb);
-          if (linear) {
-            linearrgb_to_srgb_v3_v3(palcol->rgb, palcol->rgb);
-          }
-        }
-      }
-      done = true;
-    }
-  }
-  else {
-    done = false;
-  }
-
-  if (totpal > 0) {
-    MEM_SAFE_FREE(color_array);
-  }
-
-  return done;
 }
 
 bool BKE_paint_select_face_test(const Object *ob)
 {
   return ((ob != nullptr) && (ob->type == OB_MESH) && (ob->data != nullptr) &&
-          (((Mesh *)ob->data)->editflag & ME_EDIT_PAINT_FACE_SEL) &&
+          ((id_cast<Mesh *>(ob->data))->editflag & ME_EDIT_PAINT_FACE_SEL) &&
           (ob->mode & (OB_MODE_VERTEX_PAINT | OB_MODE_WEIGHT_PAINT | OB_MODE_TEXTURE_PAINT)));
 }
 
 bool BKE_paint_select_vert_test(const Object *ob)
 {
   return ((ob != nullptr) && (ob->type == OB_MESH) && (ob->data != nullptr) &&
-          (((Mesh *)ob->data)->editflag & ME_EDIT_PAINT_VERT_SEL) &&
+          ((id_cast<Mesh *>(ob->data))->editflag & ME_EDIT_PAINT_VERT_SEL) &&
           (ob->mode & OB_MODE_WEIGHT_PAINT || ob->mode & OB_MODE_VERTEX_PAINT));
+}
+
+bool BKE_paint_select_grease_pencil_test(const Object *ob)
+{
+  if (ob == nullptr || ob->data == nullptr) {
+    return false;
+  }
+  if (ob->type == OB_GREASE_PENCIL) {
+    return (ob->mode & (OB_MODE_PAINT_GREASE_PENCIL | OB_MODE_SCULPT_GREASE_PENCIL |
+                        OB_MODE_VERTEX_GREASE_PENCIL));
+  }
+  return false;
 }
 
 bool BKE_paint_select_elem_test(const Object *ob)
 {
-  return (BKE_paint_select_vert_test(ob) || BKE_paint_select_face_test(ob));
+  return (BKE_paint_select_vert_test(ob) || BKE_paint_select_face_test(ob) ||
+          BKE_paint_select_grease_pencil_test(ob));
 }
 
 bool BKE_paint_always_hide_test(const Object *ob)
@@ -1058,20 +1380,20 @@ bool BKE_paint_always_hide_test(const Object *ob)
           (ob->mode & OB_MODE_WEIGHT_PAINT || ob->mode & OB_MODE_VERTEX_PAINT));
 }
 
-void BKE_paint_cavity_curve_preset(Paint *p, int preset)
+void BKE_paint_cavity_curve_preset(Paint *paint, int preset)
 {
   CurveMapping *cumap = nullptr;
   CurveMap *cuma = nullptr;
 
-  if (!p->cavity_curve) {
-    p->cavity_curve = BKE_curvemapping_add(1, 0, 0, 1, 1);
+  if (!paint->cavity_curve) {
+    paint->cavity_curve = BKE_curvemapping_add(1, 0, 0, 1, 1);
   }
-  cumap = p->cavity_curve;
+  cumap = paint->cavity_curve;
   cumap->flag &= ~CUMA_EXTEND_EXTRAPOLATE;
-  cumap->preset = preset;
+  cumap->preset = eCurveMappingPreset(preset);
 
   cuma = cumap->cm;
-  BKE_curvemap_reset(cuma, &cumap->clipr, cumap->preset, CURVEMAP_SLOPE_POSITIVE);
+  BKE_curvemap_reset(cuma, &cumap->clipr, cumap->preset, CurveMapSlopeType::Positive);
   BKE_curvemapping_changed(cumap, false);
 }
 
@@ -1087,8 +1409,6 @@ eObjectMode BKE_paint_object_mode_from_paintmode(const PaintMode mode)
     case PaintMode::Texture2D:
     case PaintMode::Texture3D:
       return OB_MODE_TEXTURE_PAINT;
-    case PaintMode::SculptUV:
-      return OB_MODE_EDIT;
     case PaintMode::SculptCurves:
       return OB_MODE_SCULPT_CURVES;
     case PaintMode::GPencil:
@@ -1099,17 +1419,38 @@ eObjectMode BKE_paint_object_mode_from_paintmode(const PaintMode mode)
   }
 }
 
+static void paint_init_data(Paint &paint)
+{
+  const UnifiedPaintSettings &default_ups = UnifiedPaintSettings();
+  paint.unified_paint_settings.size = default_ups.size;
+  paint.unified_paint_settings.input_samples = default_ups.input_samples;
+  paint.unified_paint_settings.unprojected_size = default_ups.unprojected_size;
+  paint.unified_paint_settings.alpha = default_ups.alpha;
+  paint.unified_paint_settings.weight = default_ups.weight;
+  paint.unified_paint_settings.flag = default_ups.flag;
+  if (!paint.unified_paint_settings.curve_rand_hue) {
+    paint.unified_paint_settings.curve_rand_hue = BKE_paint_default_curve();
+  }
+  if (!paint.unified_paint_settings.curve_rand_saturation) {
+    paint.unified_paint_settings.curve_rand_saturation = BKE_paint_default_curve();
+  }
+  if (!paint.unified_paint_settings.curve_rand_value) {
+    paint.unified_paint_settings.curve_rand_value = BKE_paint_default_curve();
+  }
+  copy_v3_v3(paint.unified_paint_settings.color, default_ups.color);
+  copy_v3_v3(paint.unified_paint_settings.secondary_color, default_ups.secondary_color);
+}
+
 bool BKE_paint_ensure(ToolSettings *ts, Paint **r_paint)
 {
   Paint *paint = nullptr;
   if (*r_paint) {
-    /* Tool offset should never be 0 for initialized paint settings, so it's a reliable way to
-     * check if already initialized. */
-    if ((*r_paint)->runtime.tool_offset == 0) {
-      /* Currently only image painting is initialized this way, others have to be allocated. */
-      BLI_assert(ELEM(*r_paint, (Paint *)&ts->imapaint));
-
-      BKE_paint_runtime_init(ts, *r_paint);
+    if (!(*r_paint)->runtime) {
+      (*r_paint)->runtime = MEM_new<bke::PaintRuntime>(__func__);
+    }
+    if (!(*r_paint)->runtime->initialized && *r_paint == reinterpret_cast<Paint *>(&ts->imapaint))
+    {
+      paint_runtime_init(ts, *r_paint);
     }
     else {
       BLI_assert(ELEM(*r_paint,
@@ -1121,177 +1462,441 @@ bool BKE_paint_ensure(ToolSettings *ts, Paint **r_paint)
                       (Paint *)ts->sculpt,
                       (Paint *)ts->vpaint,
                       (Paint *)ts->wpaint,
-                      (Paint *)ts->uvsculpt,
                       (Paint *)ts->curves_sculpt,
                       (Paint *)&ts->imapaint));
 #ifndef NDEBUG
-      Paint paint_test = **r_paint;
-      BKE_paint_runtime_init(ts, *r_paint);
+      Paint paint_test = dna::shallow_copy(**r_paint);
+      paint_runtime_init(ts, *r_paint);
       /* Swap so debug doesn't hide errors when release fails. */
-      std::swap(**r_paint, paint_test);
-      BLI_assert(paint_test.runtime.ob_mode == (*r_paint)->runtime.ob_mode);
-      BLI_assert(paint_test.runtime.tool_offset == (*r_paint)->runtime.tool_offset);
+      dna::shallow_swap(**r_paint, paint_test);
+      BLI_assert(paint_test.runtime->ob_mode == (*r_paint)->runtime->ob_mode);
 #endif
     }
     return true;
   }
 
-  if (((VPaint **)r_paint == &ts->vpaint) || ((VPaint **)r_paint == &ts->wpaint)) {
-    VPaint *data = MEM_cnew<VPaint>(__func__);
+  if ((reinterpret_cast<VPaint **>(r_paint) == &ts->vpaint) ||
+      (reinterpret_cast<VPaint **>(r_paint) == &ts->wpaint))
+  {
+    VPaint *data = MEM_new<VPaint>(__func__);
     paint = &data->paint;
+    paint_init_data(*paint);
+    BKE_paint_mesh_automasking_settings_ensure(*paint);
   }
-  else if ((Sculpt **)r_paint == &ts->sculpt) {
-    Sculpt *data = MEM_cnew<Sculpt>(__func__);
+  else if (reinterpret_cast<Sculpt **>(r_paint) == &ts->sculpt) {
+    Sculpt *data = MEM_new<Sculpt>(__func__);
 
-    *data = *DNA_struct_default_get(Sculpt);
-
     paint = &data->paint;
+    paint_init_data(*paint);
+    BKE_paint_mesh_automasking_settings_ensure(*paint);
   }
-  else if ((GpPaint **)r_paint == &ts->gp_paint) {
-    GpPaint *data = MEM_cnew<GpPaint>(__func__);
+  else if (reinterpret_cast<GpPaint **>(r_paint) == &ts->gp_paint) {
+    GpPaint *data = MEM_new<GpPaint>(__func__);
     paint = &data->paint;
+    paint_init_data(*paint);
   }
-  else if ((GpVertexPaint **)r_paint == &ts->gp_vertexpaint) {
-    GpVertexPaint *data = MEM_cnew<GpVertexPaint>(__func__);
+  else if (reinterpret_cast<GpVertexPaint **>(r_paint) == &ts->gp_vertexpaint) {
+    GpVertexPaint *data = MEM_new<GpVertexPaint>(__func__);
     paint = &data->paint;
+    paint_init_data(*paint);
   }
-  else if ((GpSculptPaint **)r_paint == &ts->gp_sculptpaint) {
-    GpSculptPaint *data = MEM_cnew<GpSculptPaint>(__func__);
+  else if (reinterpret_cast<GpSculptPaint **>(r_paint) == &ts->gp_sculptpaint) {
+    GpSculptPaint *data = MEM_new<GpSculptPaint>(__func__);
     paint = &data->paint;
+    paint_init_data(*paint);
   }
-  else if ((GpWeightPaint **)r_paint == &ts->gp_weightpaint) {
-    GpWeightPaint *data = MEM_cnew<GpWeightPaint>(__func__);
+  else if (reinterpret_cast<GpWeightPaint **>(r_paint) == &ts->gp_weightpaint) {
+    GpWeightPaint *data = MEM_new<GpWeightPaint>(__func__);
     paint = &data->paint;
+    paint_init_data(*paint);
   }
-  else if ((UvSculpt **)r_paint == &ts->uvsculpt) {
-    UvSculpt *data = MEM_cnew<UvSculpt>(__func__);
+  else if (reinterpret_cast<CurvesSculpt **>(r_paint) == &ts->curves_sculpt) {
+    CurvesSculpt *data = MEM_new<CurvesSculpt>(__func__);
     paint = &data->paint;
-  }
-  else if ((CurvesSculpt **)r_paint == &ts->curves_sculpt) {
-    CurvesSculpt *data = MEM_cnew<CurvesSculpt>(__func__);
-    paint = &data->paint;
+    paint_init_data(*paint);
   }
   else if (*r_paint == &ts->imapaint.paint) {
     paint = &ts->imapaint.paint;
+    paint_init_data(*paint);
   }
 
   paint->flags |= PAINT_SHOW_BRUSH;
 
   *r_paint = paint;
 
-  BKE_paint_runtime_init(ts, paint);
+  paint_runtime_init(ts, paint);
 
   return false;
 }
 
-void BKE_paint_init(Main *bmain, Scene *sce, PaintMode mode, const uchar col[3])
+void BKE_paint_brushes_ensure(Main *bmain, Paint *paint)
 {
-  UnifiedPaintSettings *ups = &sce->toolsettings->unified_paint_settings;
-  Paint *paint = BKE_paint_get_active_from_paintmode(sce, mode);
-
-  BKE_paint_ensure_from_paintmode(sce, mode);
-
-  /* If there's no brush, create one */
-  if (PAINT_MODE_HAS_BRUSH(mode)) {
-    Brush *brush = BKE_paint_brush(paint);
-    if (brush == nullptr) {
-      eObjectMode ob_mode = BKE_paint_object_mode_from_paintmode(mode);
-      brush = BKE_brush_first_search(bmain, ob_mode);
-      if (!brush) {
-        brush = BKE_brush_add(bmain, "Brush", ob_mode);
-        id_us_min(&brush->id); /* Fake user only. */
-      }
-      BKE_paint_brush_set(paint, brush);
-    }
+  if (paint->brush_asset_reference) {
+    paint_brush_update_from_asset_reference(bmain, paint);
   }
 
-  copy_v3_v3_uchar(paint->paint_cursor_col, col);
-  paint->paint_cursor_col[3] = 128;
-  ups->last_stroke_valid = false;
-  zero_v3(ups->average_stroke_accum);
-  ups->average_stroke_counter = 0;
+  if (!paint->brush) {
+    BKE_paint_brush_set_default(bmain, paint);
+  }
+}
+
+void BKE_paint_mesh_automasking_settings_ensure(Paint &paint)
+{
+  if (!paint.mesh_automasking_settings) {
+    paint.mesh_automasking_settings = MEM_new<MeshAutomaskingSettings>(__func__);
+    paint.mesh_automasking_settings->cavity_curve = BKE_sculpt_default_cavity_curve();
+    paint.mesh_automasking_settings->cavity_curve_op = BKE_sculpt_default_cavity_curve();
+  }
+}
+
+void BKE_paint_init(Main *bmain, Scene *sce, PaintMode mode, const bool ensure_brushes)
+{
+  BKE_paint_ensure_from_paintmode(sce, mode);
+  Paint *paint = BKE_paint_get_active_from_paintmode(sce, mode);
+
+  if (ensure_brushes) {
+    BKE_paint_brushes_ensure(bmain, paint);
+  }
+
   if (!paint->cavity_curve) {
     BKE_paint_cavity_curve_preset(paint, CURVE_PRESET_LINE);
+  }
+
+  if (ELEM(mode, PaintMode::Sculpt, PaintMode::Vertex, PaintMode::Weight, PaintMode::Texture3D)) {
+    BKE_paint_mesh_automasking_settings_ensure(*paint);
   }
 }
 
 void BKE_paint_free(Paint *paint)
 {
   BKE_curvemapping_free(paint->cavity_curve);
-  MEM_SAFE_FREE(paint->tool_slots);
+  MEM_delete(paint->brush_asset_reference);
+  MEM_delete(paint->tool_brush_bindings.main_brush_asset_reference);
+
+  for (NamedBrushAssetReference &brush_ref :
+       paint->tool_brush_bindings.active_brush_per_brush_type.items_mutable())
+  {
+    MEM_delete(brush_ref.name);
+    MEM_delete(brush_ref.brush_asset_reference);
+    MEM_delete(&brush_ref);
+  }
+
+  BKE_curvemapping_free(paint->unified_paint_settings.curve_rand_hue);
+  BKE_curvemapping_free(paint->unified_paint_settings.curve_rand_saturation);
+  BKE_curvemapping_free(paint->unified_paint_settings.curve_rand_value);
+
+  if (paint->mesh_automasking_settings) {
+    BKE_curvemapping_free(paint->mesh_automasking_settings->cavity_curve);
+    BKE_curvemapping_free(paint->mesh_automasking_settings->cavity_curve_op);
+    MEM_delete(paint->mesh_automasking_settings);
+  }
+
+  MEM_SAFE_DELETE(paint->runtime);
 }
 
-void BKE_paint_copy(const Paint *src, Paint *tar, const int flag)
+void BKE_paint_copy(const Paint *src, Paint *dst, const int flag)
 {
-  tar->brush = src->brush;
-  tar->cavity_curve = BKE_curvemapping_copy(src->cavity_curve);
-  tar->tool_slots = static_cast<PaintToolSlot *>(MEM_dupallocN(src->tool_slots));
+  dst->brush = src->brush;
+  dst->cavity_curve = BKE_curvemapping_copy(src->cavity_curve);
+
+  if (src->brush_asset_reference) {
+    dst->brush_asset_reference = MEM_new<AssetWeakReference>(__func__,
+                                                             *src->brush_asset_reference);
+  }
+  if (src->tool_brush_bindings.main_brush_asset_reference) {
+    dst->tool_brush_bindings.main_brush_asset_reference = MEM_new<AssetWeakReference>(
+        __func__, *src->tool_brush_bindings.main_brush_asset_reference);
+  }
+  BLI_duplicatelist(&dst->tool_brush_bindings.active_brush_per_brush_type,
+                    &src->tool_brush_bindings.active_brush_per_brush_type);
+  for (NamedBrushAssetReference &brush_ref : dst->tool_brush_bindings.active_brush_per_brush_type)
+  {
+    brush_ref.name = BLI_strdup(brush_ref.name);
+    brush_ref.brush_asset_reference = MEM_new<AssetWeakReference>(
+        __func__, *brush_ref.brush_asset_reference);
+  }
+
+  dst->unified_paint_settings.curve_rand_hue = BKE_curvemapping_copy(
+      src->unified_paint_settings.curve_rand_hue);
+  dst->unified_paint_settings.curve_rand_saturation = BKE_curvemapping_copy(
+      src->unified_paint_settings.curve_rand_saturation);
+  dst->unified_paint_settings.curve_rand_value = BKE_curvemapping_copy(
+      src->unified_paint_settings.curve_rand_value);
 
   if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0) {
-    id_us_plus((ID *)tar->brush);
-    id_us_plus((ID *)tar->palette);
-    if (src->tool_slots != nullptr) {
-      for (int i = 0; i < tar->tool_slots_len; i++) {
-        id_us_plus((ID *)tar->tool_slots[i].brush);
+    id_us_plus(id_cast<ID *>(dst->palette));
+  }
+
+  if (src->mesh_automasking_settings) {
+    dst->mesh_automasking_settings = MEM_new<MeshAutomaskingSettings>(
+        __func__, dna::shallow_copy(*src->mesh_automasking_settings));
+    dst->mesh_automasking_settings->cavity_curve = BKE_curvemapping_copy(
+        src->mesh_automasking_settings->cavity_curve);
+    dst->mesh_automasking_settings->cavity_curve_op = BKE_curvemapping_copy(
+        src->mesh_automasking_settings->cavity_curve_op);
+  }
+
+  dst->runtime = MEM_new<bke::PaintRuntime>(__func__);
+  if (src->runtime) {
+    dst->runtime->asset_category = src->runtime->asset_category;
+    dst->runtime->ob_mode = src->runtime->ob_mode;
+    dst->runtime->primary_snap = std::make_unique<bke::paint::TexSnapshot>();
+    dst->runtime->secondary_snap = std::make_unique<bke::paint::TexSnapshot>();
+    dst->runtime->cursor_snap = std::make_unique<bke::paint::CursorSnapshot>();
+    dst->runtime->initialized = true;
+  }
+}
+
+void BKE_paint_settings_foreach_mode(ToolSettings *ts, FunctionRef<void(Paint &paint)> fn)
+{
+  if (ts->vpaint) {
+    fn(*reinterpret_cast<Paint *>(ts->vpaint));
+  }
+  if (ts->wpaint) {
+    fn(*reinterpret_cast<Paint *>(ts->wpaint));
+  }
+  if (ts->sculpt) {
+    fn(*reinterpret_cast<Paint *>(ts->sculpt));
+  }
+  if (ts->gp_paint) {
+    fn(*reinterpret_cast<Paint *>(ts->gp_paint));
+  }
+  if (ts->gp_vertexpaint) {
+    fn(*reinterpret_cast<Paint *>(ts->gp_vertexpaint));
+  }
+  if (ts->gp_sculptpaint) {
+    fn(*reinterpret_cast<Paint *>(ts->gp_sculptpaint));
+  }
+  if (ts->gp_weightpaint) {
+    fn(*reinterpret_cast<Paint *>(ts->gp_weightpaint));
+  }
+  if (ts->curves_sculpt) {
+    fn(*reinterpret_cast<Paint *>(ts->curves_sculpt));
+  }
+  fn(*reinterpret_cast<Paint *>(&ts->imapaint));
+}
+
+namespace bke::paint {
+float3 stroke_get_average(const Paint *paint, const Object *ob)
+{
+  const PaintRuntime &paint_runtime = *paint->runtime;
+  if (paint_runtime.last_stroke_valid && paint_runtime.average_stroke_counter > 0) {
+    float fac = 1.0f / paint_runtime.average_stroke_counter;
+    return paint_runtime.average_stroke_accum * fac;
+  }
+
+  return ob->object_to_world().location();
+}
+void stroke_track_location(Paint &paint, float3 location)
+{
+  PaintRuntime &paint_runtime = *paint.runtime;
+  paint_runtime.average_stroke_accum += location;
+  paint_runtime.average_stroke_counter++;
+  paint_runtime.last_stroke_valid = true;
+}
+void stroke_set_location(Paint &paint, float3 location)
+{
+  PaintRuntime &paint_runtime = *paint.runtime;
+  paint_runtime.average_stroke_accum = location;
+  paint_runtime.average_stroke_counter = 1;
+  paint_runtime.last_stroke_valid = true;
+}
+}  // namespace bke::paint
+
+float3 BKE_paint_randomize_color(const BrushColorJitterSettings &color_jitter,
+                                 const float3 &initial_hsv_jitter,
+                                 const float distance,
+                                 const float pressure,
+                                 const float3 &color)
+{
+  constexpr float noise_scale = 1 / 20.0f;
+
+  const float random_hue = (color_jitter.flag & BRUSH_COLOR_JITTER_USE_HUE_AT_STROKE) ?
+                               initial_hsv_jitter[0] :
+                               noise::perlin(
+                                   float2(distance * noise_scale, initial_hsv_jitter[0] * 100));
+
+  const float random_sat = (color_jitter.flag & BRUSH_COLOR_JITTER_USE_SAT_AT_STROKE) ?
+                               initial_hsv_jitter[1] :
+                               noise::perlin(
+                                   float2(distance * noise_scale, initial_hsv_jitter[1] * 100));
+
+  const float random_val = (color_jitter.flag & BRUSH_COLOR_JITTER_USE_VAL_AT_STROKE) ?
+                               initial_hsv_jitter[2] :
+                               noise::perlin(
+                                   float2(distance * noise_scale, initial_hsv_jitter[2] * 100));
+
+  float hue_jitter_scale = color_jitter.hue;
+  if (color_jitter.flag & BRUSH_COLOR_JITTER_USE_HUE_RAND_PRESS) {
+    hue_jitter_scale *= BKE_curvemapping_evaluateF(color_jitter.curve_hue_jitter, 0, pressure);
+  }
+  float sat_jitter_scale = color_jitter.saturation;
+  if (color_jitter.flag & BRUSH_COLOR_JITTER_USE_SAT_RAND_PRESS) {
+    sat_jitter_scale *= BKE_curvemapping_evaluateF(color_jitter.curve_sat_jitter, 0, pressure);
+  }
+  float val_jitter_scale = color_jitter.value;
+  if (color_jitter.flag & BRUSH_COLOR_JITTER_USE_VAL_RAND_PRESS) {
+    val_jitter_scale *= BKE_curvemapping_evaluateF(color_jitter.curve_val_jitter, 0, pressure);
+  }
+
+  float3 hsv;
+  rgb_to_hsv_v(color, hsv);
+
+  hsv[0] += math::interpolate(0.5f, random_hue, hue_jitter_scale) - 0.5f;
+  /* Wrap hue. */
+  if (hsv[0] > 1.0f) {
+    hsv[0] -= 1.0f;
+  }
+  else if (hsv[0] < 0.0f) {
+    hsv[0] += 1.0f;
+  }
+
+  hsv[1] *= math::interpolate(1.0f, random_sat * 2.0f, sat_jitter_scale);
+  hsv[2] *= math::interpolate(1.0f, random_val * 2.0f, val_jitter_scale);
+
+  float3 random_color;
+  hsv_to_rgb_v(hsv, random_color);
+  return random_color;
+}
+
+void BKE_paint_blend_write(BlendWriter *writer, Paint *paint)
+{
+  if (paint->cavity_curve) {
+    BKE_curvemapping_blend_write(writer, paint->cavity_curve);
+  }
+  if (paint->brush_asset_reference) {
+    BKE_asset_weak_reference_write(writer, paint->brush_asset_reference);
+  }
+
+  {
+    /* Write tool system bindings. */
+    ToolSystemBrushBindings &tool_brush_bindings = paint->tool_brush_bindings;
+
+    if (tool_brush_bindings.main_brush_asset_reference) {
+      BKE_asset_weak_reference_write(writer, tool_brush_bindings.main_brush_asset_reference);
+    }
+    writer->write_struct_list(&tool_brush_bindings.active_brush_per_brush_type);
+    for (NamedBrushAssetReference &brush_ref : tool_brush_bindings.active_brush_per_brush_type) {
+      writer->write_string(brush_ref.name);
+      if (brush_ref.brush_asset_reference) {
+        BKE_asset_weak_reference_write(writer, brush_ref.brush_asset_reference);
       }
+    }
+  }
+
+  if (paint->unified_paint_settings.curve_rand_hue) {
+    BKE_curvemapping_blend_write(writer, paint->unified_paint_settings.curve_rand_hue);
+  }
+
+  if (paint->unified_paint_settings.curve_rand_saturation) {
+    BKE_curvemapping_blend_write(writer, paint->unified_paint_settings.curve_rand_saturation);
+  }
+
+  if (paint->unified_paint_settings.curve_rand_value) {
+    BKE_curvemapping_blend_write(writer, paint->unified_paint_settings.curve_rand_value);
+  }
+
+  if (paint->mesh_automasking_settings) {
+    writer->write_struct(paint->mesh_automasking_settings);
+    MeshAutomaskingSettings &automasking_settings = *paint->mesh_automasking_settings;
+    if (automasking_settings.cavity_curve) {
+      BKE_curvemapping_blend_write(writer, automasking_settings.cavity_curve);
+    }
+
+    if (automasking_settings.cavity_curve_op) {
+      BKE_curvemapping_blend_write(writer, automasking_settings.cavity_curve_op);
     }
   }
 }
 
-void BKE_paint_stroke_get_average(const Scene *scene, const Object *ob, float stroke[3])
+void BKE_paint_blend_read_data(BlendDataReader *reader, const Scene *scene, Paint *paint)
 {
-  const UnifiedPaintSettings *ups = &scene->toolsettings->unified_paint_settings;
-  if (ups->last_stroke_valid && ups->average_stroke_counter > 0) {
-    float fac = 1.0f / ups->average_stroke_counter;
-    mul_v3_v3fl(stroke, ups->average_stroke_accum, fac);
+  BLO_read_struct(reader, CurveMapping, &paint->cavity_curve);
+  if (paint->cavity_curve) {
+    BKE_curvemapping_blend_read(reader, paint->cavity_curve);
   }
   else {
-    copy_v3_v3(stroke, ob->object_to_world().location());
+    BKE_paint_cavity_curve_preset(paint, CURVE_PRESET_LINE);
   }
+
+  BLO_read_struct(reader, AssetWeakReference, &paint->brush_asset_reference);
+  if (paint->brush_asset_reference) {
+    BKE_asset_weak_reference_read(reader, paint->brush_asset_reference);
+  }
+
+  {
+    /* Read tool system bindings. */
+    ToolSystemBrushBindings &tool_brush_bindings = paint->tool_brush_bindings;
+
+    BLO_read_struct(reader, AssetWeakReference, &tool_brush_bindings.main_brush_asset_reference);
+    if (tool_brush_bindings.main_brush_asset_reference) {
+      BKE_asset_weak_reference_read(reader, tool_brush_bindings.main_brush_asset_reference);
+    }
+
+    BLO_read_struct_list(
+        reader, NamedBrushAssetReference, &tool_brush_bindings.active_brush_per_brush_type);
+    for (NamedBrushAssetReference &brush_ref : tool_brush_bindings.active_brush_per_brush_type) {
+      BLO_read_string(reader, &brush_ref.name);
+
+      BLO_read_struct(reader, AssetWeakReference, &brush_ref.brush_asset_reference);
+      if (brush_ref.brush_asset_reference) {
+        BKE_asset_weak_reference_read(reader, brush_ref.brush_asset_reference);
+      }
+    }
+  }
+  UnifiedPaintSettings *ups = &paint->unified_paint_settings;
+  BLO_read_struct(reader, CurveMapping, &ups->curve_rand_hue);
+  if (ups->curve_rand_hue) {
+    BKE_curvemapping_blend_read(reader, ups->curve_rand_hue);
+    BKE_curvemapping_init(ups->curve_rand_hue);
+  }
+
+  BLO_read_struct(reader, CurveMapping, &ups->curve_rand_saturation);
+  if (ups->curve_rand_saturation) {
+    BKE_curvemapping_blend_read(reader, ups->curve_rand_saturation);
+    BKE_curvemapping_init(ups->curve_rand_saturation);
+  }
+
+  BLO_read_struct(reader, CurveMapping, &ups->curve_rand_value);
+  if (ups->curve_rand_value) {
+    BKE_curvemapping_blend_read(reader, ups->curve_rand_value);
+    BKE_curvemapping_init(ups->curve_rand_value);
+  }
+
+  BLO_read_struct(reader, MeshAutomaskingSettings, &paint->mesh_automasking_settings);
+  if (paint->mesh_automasking_settings) {
+    MeshAutomaskingSettings &automasking_settings = *paint->mesh_automasking_settings;
+
+    BLO_read_struct(reader, CurveMapping, &automasking_settings.cavity_curve);
+    if (automasking_settings.cavity_curve) {
+      BKE_curvemapping_blend_read(reader, automasking_settings.cavity_curve);
+      BKE_curvemapping_init(automasking_settings.cavity_curve);
+    }
+
+    BLO_read_struct(reader, CurveMapping, &automasking_settings.cavity_curve_op);
+    if (automasking_settings.cavity_curve_op) {
+      BKE_curvemapping_blend_read(reader, automasking_settings.cavity_curve_op);
+      BKE_curvemapping_init(automasking_settings.cavity_curve_op);
+    }
+  }
+
+  paint->runtime = MEM_new<bke::PaintRuntime>(__func__);
+
+  paint_runtime_init(scene->toolsettings, paint);
 }
 
-void BKE_paint_blend_write(BlendWriter *writer, Paint *p)
+bool BKE_paint_is_grid_face_hidden(const BoundedBitSpan grid_hidden,
+                                   const int gridsize,
+                                   const int x,
+                                   const int y)
 {
-  if (p->cavity_curve) {
-    BKE_curvemapping_blend_write(writer, p->cavity_curve);
-  }
-  BLO_write_struct_array(writer, PaintToolSlot, p->tool_slots_len, p->tool_slots);
+  return grid_hidden[CCG_grid_xy_to_index(gridsize, x, y)] ||
+         grid_hidden[CCG_grid_xy_to_index(gridsize, x + 1, y)] ||
+         grid_hidden[CCG_grid_xy_to_index(gridsize, x + 1, y + 1)] ||
+         grid_hidden[CCG_grid_xy_to_index(gridsize, x, y + 1)];
 }
 
-void BKE_paint_blend_read_data(BlendDataReader *reader, const Scene *scene, Paint *p)
-{
-  BLO_read_data_address(reader, &p->cavity_curve);
-  if (p->cavity_curve) {
-    BKE_curvemapping_blend_read(reader, p->cavity_curve);
-  }
-  else {
-    BKE_paint_cavity_curve_preset(p, CURVE_PRESET_LINE);
-  }
-
-  BLO_read_data_address(reader, &p->tool_slots);
-
-  /* Workaround for invalid data written in older versions. */
-  const size_t expected_size = sizeof(PaintToolSlot) * p->tool_slots_len;
-  if (p->tool_slots && MEM_allocN_len(p->tool_slots) < expected_size) {
-    MEM_freeN(p->tool_slots);
-    p->tool_slots = static_cast<PaintToolSlot *>(MEM_callocN(expected_size, "PaintToolSlot"));
-  }
-
-  p->paint_cursor = nullptr;
-  BKE_paint_runtime_init(scene->toolsettings, p);
-}
-
-bool paint_is_grid_face_hidden(const blender::BoundedBitSpan grid_hidden,
-                               int gridsize,
-                               int x,
-                               int y)
-{
-  /* Skip face if any of its corners are hidden. */
-  return grid_hidden[y * gridsize + x] || grid_hidden[y * gridsize + x + 1] ||
-         grid_hidden[(y + 1) * gridsize + x + 1] || grid_hidden[(y + 1) * gridsize + x];
-}
-
-bool paint_is_bmesh_face_hidden(const BMFace *f)
+bool BKE_paint_is_bmesh_face_hidden(const BMFace *f)
 {
   BMLoop *l_iter;
   BMLoop *l_first;
@@ -1306,29 +1911,106 @@ bool paint_is_bmesh_face_hidden(const BMFace *f)
   return false;
 }
 
-float paint_grid_paint_mask(const GridPaintMask *gpm, uint level, uint x, uint y)
+namespace bke::paint {
+bool supports_scene_size(const PaintMode paint_mode, const Brush &brush)
 {
-  int factor = BKE_ccg_factor(level, gpm->level);
-  int gridsize = BKE_ccg_gridsize(gpm->level);
+  switch (paint_mode) {
+    case PaintMode::Sculpt:
+      return true;
+    case PaintMode::Vertex:
+    case PaintMode::Weight:
+      return false;
+    case PaintMode::Texture3D:
+      if (!USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint)) {
+        return false;
+      }
+      return brush::implements_3d_texture_paint(brush);
+    case PaintMode::GPencil:
+    case PaintMode::VertexGPencil:
+    case PaintMode::SculptGPencil:
+    case PaintMode::WeightGPencil:
+      return true;
+    case PaintMode::SculptCurves:
+      return false;
+    case PaintMode::Texture2D:
+      return false;
+    case PaintMode::Invalid:
+      BLI_assert_unreachable();
+      return false;
+  }
+  BLI_assert_unreachable();
+  return false;
+}
+bool supports_symmetry_tiling(const PaintMode paint_mode, const Brush &brush)
+{
+  switch (paint_mode) {
+    case PaintMode::Sculpt:
+      return true;
+    case PaintMode::Vertex:
+    case PaintMode::Weight:
+      return false;
+    case PaintMode::Texture3D:
+      if (!USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint)) {
+        return false;
+      }
+      return brush::implements_3d_texture_paint(brush);
+    case PaintMode::GPencil:
+    case PaintMode::VertexGPencil:
+    case PaintMode::SculptGPencil:
+    case PaintMode::WeightGPencil:
+      return false;
+    case PaintMode::SculptCurves:
+      return false;
+    case PaintMode::Texture2D:
+      return false;
+    case PaintMode::Invalid:
+      BLI_assert_unreachable();
+      return false;
+  }
+  BLI_assert_unreachable();
+  return false;
+}
+}  // namespace bke::paint
+
+float BKE_paint_grid_paint_mask(const GridPaintMask *gpm, uint level, uint x, uint y)
+{
+  int factor = CCG_grid_factor(level, gpm->level);
+  int gridsize = CCG_grid_size(gpm->level);
 
   return gpm->data[(y * factor) * gridsize + (x * factor)];
 }
 
 /* Threshold to move before updating the brush rotation, reduces jitter. */
-static float paint_rake_rotation_spacing(const UnifiedPaintSettings * /*ups*/, const Brush *brush)
+static float paint_rake_rotation_spacing(const Paint & /*paint*/,
+                                         const Brush &brush,
+                                         bool in_stroke,
+                                         bool is_first_dab)
 {
-  return brush->sculpt_tool == SCULPT_TOOL_CLAY_STRIPS ? 1.0f : 20.0f;
-}
-
-void paint_update_brush_rake_rotation(UnifiedPaintSettings *ups, Brush *brush, float rotation)
-{
-  ups->brush_rotation = rotation;
-
-  if (brush->mask_mtex.brush_angle_mode & MTEX_ANGLE_RAKE) {
-    ups->brush_rotation_sec = rotation;
+  const float rotation_spacing = brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_CLAY_STRIPS ? 1.0f :
+                                                                                            20.0f;
+  if (!in_stroke) {
+    /* Increase spacing when not in stroke to avoid cursor jitter. */
+    return std::max(rotation_spacing, 20.0f);
+  }
+  else if (is_first_dab) {
+    /* Use a smaller limit if the stroke hasn't started to prevent excessive pre-roll. */
+    return std::min(rotation_spacing, 4.0f);
   }
   else {
-    ups->brush_rotation_sec = 0.0f;
+    return rotation_spacing;
+  }
+}
+
+void BKE_paint_update_brush_rake_rotation(Paint &paint, const Brush &brush, float rotation)
+{
+  bke::PaintRuntime &paint_runtime = *paint.runtime;
+  paint_runtime.brush_rotation = rotation;
+
+  if (brush.mask_mtex.brush_angle_mode & MTEX_ANGLE_RAKE) {
+    paint_runtime.brush_rotation_sec = rotation;
+  }
+  else {
+    paint_runtime.brush_rotation_sec = 0.0f;
   }
 }
 
@@ -1337,51 +2019,49 @@ static bool paint_rake_rotation_active(const MTex &mtex)
   return mtex.tex && mtex.brush_angle_mode & MTEX_ANGLE_RAKE;
 }
 
-static const bool paint_rake_rotation_active(const Brush &brush, PaintMode paint_mode)
+static bool paint_rake_rotation_active(const Brush &brush, PaintMode paint_mode)
 {
   return paint_rake_rotation_active(brush.mtex) || paint_rake_rotation_active(brush.mask_mtex) ||
          BKE_brush_has_cube_tip(&brush, paint_mode);
 }
 
-bool paint_calculate_rake_rotation(UnifiedPaintSettings *ups,
-                                   Brush *brush,
-                                   const float mouse_pos[2],
-                                   PaintMode paint_mode,
-                                   bool stroke_has_started)
+bool BKE_paint_calculate_rake_rotation(Paint &paint,
+                                       const Brush &brush,
+                                       const float mouse_pos[2],
+                                       const PaintMode paint_mode,
+                                       bool in_stroke,
+                                       bool is_first_dab)
 {
+  bke::PaintRuntime &paint_runtime = *paint.runtime;
+
   bool ok = false;
-  if (paint_rake_rotation_active(*brush, paint_mode)) {
-    float r = paint_rake_rotation_spacing(ups, brush);
+  if (paint_rake_rotation_active(brush, paint_mode)) {
+    const float r = paint_rake_rotation_spacing(paint, brush, in_stroke, is_first_dab);
     float rotation;
 
-    /* Use a smaller limit if the stroke hasn't started to prevent excessive pre-roll. */
-    if (!stroke_has_started) {
-      r = min_ff(r, 4.0f);
-    }
-
     float dpos[2];
-    sub_v2_v2v2(dpos, mouse_pos, ups->last_rake);
+    sub_v2_v2v2(dpos, mouse_pos, paint_runtime.last_rake);
 
     /* Limit how often we update the angle to prevent jitter. */
     if (len_squared_v2(dpos) >= r * r) {
       rotation = atan2f(dpos[1], dpos[0]) + float(0.5f * M_PI);
 
-      copy_v2_v2(ups->last_rake, mouse_pos);
+      copy_v2_v2(paint_runtime.last_rake, mouse_pos);
 
-      ups->last_rake_angle = rotation;
+      paint_runtime.last_rake_angle = rotation;
 
-      paint_update_brush_rake_rotation(ups, brush, rotation);
+      BKE_paint_update_brush_rake_rotation(paint, brush, rotation);
       ok = true;
     }
     /* Make sure we reset here to the last rotation to avoid accumulating
      * values in case a random rotation is also added. */
     else {
-      paint_update_brush_rake_rotation(ups, brush, ups->last_rake_angle);
+      BKE_paint_update_brush_rake_rotation(paint, brush, paint_runtime.last_rake_angle);
       ok = false;
     }
   }
   else {
-    ups->brush_rotation = ups->brush_rotation_sec = 0.0f;
+    paint_runtime.brush_rotation = paint_runtime.brush_rotation_sec = 0.0f;
     ok = true;
   }
   return ok;
@@ -1389,68 +2069,43 @@ bool paint_calculate_rake_rotation(UnifiedPaintSettings *ups,
 
 void BKE_sculptsession_free_deformMats(SculptSession *ss)
 {
-  ss->orig_cos = {};
   ss->deform_cos = {};
   ss->deform_imats = {};
-}
-
-void BKE_sculptsession_free_vwpaint_data(SculptSession *ss)
-{
-  if (ss->mode_type == OB_MODE_WEIGHT_PAINT) {
-    MEM_SAFE_FREE(ss->mode.wpaint.alpha_weight);
-    if (ss->mode.wpaint.dvert_prev) {
-      BKE_defvert_array_free_elems(ss->mode.wpaint.dvert_prev, ss->totvert);
-      MEM_freeN(ss->mode.wpaint.dvert_prev);
-      ss->mode.wpaint.dvert_prev = nullptr;
-    }
-  }
+  ss->vert_normals_deform = {};
+  ss->face_normals_deform = {};
 }
 
 /**
  * Write out the sculpt dynamic-topology #BMesh to the #Mesh.
  */
-static void sculptsession_bm_to_me_update_data_only(Object *ob, bool reorder)
+static void sculptsession_bm_to_me_update_data_only(Object *ob)
 {
-  SculptSession *ss = ob->sculpt;
+  SculptSession &ss = *ob->runtime->sculpt_session;
 
-  if (ss->bm) {
+  if (ss.bm) {
     if (ob->data) {
-      if (reorder) {
-        BM_log_mesh_elems_reorder(ss->bm, ss->bm_log);
-      }
       BMeshToMeshParams params{};
       params.calc_object_remap = false;
-      BM_mesh_bm_to_me(nullptr, ss->bm, static_cast<Mesh *>(ob->data), &params);
+      BM_mesh_bm_to_me(nullptr, ss.bm, id_cast<Mesh *>(ob->data), &params);
     }
   }
 }
 
-void BKE_sculptsession_bm_to_me(Object *ob, bool reorder)
+void BKE_sculptsession_bm_to_me(Object *ob)
 {
-  if (ob && ob->sculpt) {
-    sculptsession_bm_to_me_update_data_only(ob, reorder);
-
-    /* Ensure the objects evaluated mesh doesn't hold onto arrays
-     * now realloc'd in the mesh #34473. */
-    DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  if (ob && ob->runtime->sculpt_session) {
+    sculptsession_bm_to_me_update_data_only(ob);
   }
 }
 
-static void sculptsession_free_pbvh(Object *object)
+void BKE_sculptsession_free_pbvh(Object &object)
 {
-  using namespace blender;
-  SculptSession *ss = object->sculpt;
-
+  SculptSession *ss = object.runtime->sculpt_session;
   if (!ss) {
     return;
   }
 
-  if (ss->pbvh) {
-    bke::pbvh::free(ss->pbvh);
-    ss->pbvh = nullptr;
-  }
-
-  ss->vert_to_face_map = {};
+  ss->pbvh.reset();
   ss->edge_to_face_offsets = {};
   ss->edge_to_face_indices = {};
   ss->edge_to_face_map = {};
@@ -1458,100 +2113,153 @@ static void sculptsession_free_pbvh(Object *object)
   ss->vert_to_edge_indices = {};
   ss->vert_to_edge_map = {};
 
-  MEM_SAFE_FREE(ss->preview_vert_list);
-  ss->preview_vert_count = 0;
+  ss->preview_verts = {};
 
-  ss->vertex_info.boundary.clear_and_shrink();
+  ss->boundary_info_cache.reset();
+  ss->fake_neighbors.fake_neighbor_index = {};
+  ss->topology_island_cache.reset();
 
-  MEM_SAFE_FREE(ss->fake_neighbors.fake_neighbor_index);
-}
-
-void BKE_sculptsession_bm_to_me_for_render(Object *object)
-{
-  if (object && object->sculpt) {
-    if (object->sculpt->bm) {
-      /* Ensure no points to old arrays are stored in DM
-       *
-       * Apparently, we could not use DEG_id_tag_update
-       * here because this will lead to the while object
-       * surface to disappear, so we'll release DM in place.
-       */
-      BKE_object_free_derived_caches(object);
-
-      sculptsession_bm_to_me_update_data_only(object, false);
-
-      /* In contrast with sculptsession_bm_to_me no need in
-       * DAG tag update here - derived mesh was freed and
-       * old pointers are nowhere stored.
-       */
-    }
-  }
+  ss->clear_active_elements(false);
 }
 
 void BKE_sculptsession_free(Object *ob)
 {
-  if (ob && ob->sculpt) {
-    SculptSession *ss = ob->sculpt;
-
-    BKE_sculpt_attribute_destroy_temporary_all(ob);
+  if (ob && ob->runtime->sculpt_session) {
+    SculptSession *ss = ob->runtime->sculpt_session;
 
     if (ss->bm) {
-      BKE_sculptsession_bm_to_me(ob, true);
+      BKE_sculptsession_bm_to_me(ob);
+      DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
       BM_mesh_free(ss->bm);
     }
 
-    sculptsession_free_pbvh(ob);
-
-    if (ss->bm_log) {
-      BM_log_free(ss->bm_log);
-    }
-
-    if (ss->tex_pool) {
-      BKE_image_pool_free(ss->tex_pool);
-    }
-
-    if (ss->pose_ik_chain_preview) {
-      for (int i = 0; i < ss->pose_ik_chain_preview->tot_segments; i++) {
-        MEM_SAFE_FREE(ss->pose_ik_chain_preview->segments[i].weights);
-      }
-      MEM_SAFE_FREE(ss->pose_ik_chain_preview->segments);
-      MEM_SAFE_FREE(ss->pose_ik_chain_preview);
-    }
-
-    if (ss->boundary_preview) {
-      MEM_SAFE_FREE(ss->boundary_preview->verts);
-      MEM_SAFE_FREE(ss->boundary_preview->edges);
-      MEM_SAFE_FREE(ss->boundary_preview->distance);
-      MEM_SAFE_FREE(ss->boundary_preview->edit_info);
-      MEM_SAFE_FREE(ss->boundary_preview);
-    }
-
-    BKE_sculptsession_free_vwpaint_data(ob->sculpt);
-
-    MEM_SAFE_FREE(ss->last_paint_canvas_key);
+    BKE_sculptsession_free_pbvh(*ob);
 
     MEM_delete(ss);
 
-    ob->sculpt = nullptr;
+    ob->runtime->sculpt_session = nullptr;
   }
+}
+
+SculptSession::SculptSession() = default;
+
+SculptSession::~SculptSession()
+{
+  if (this->bm_log) {
+    BM_log_free(this->bm_log);
+  }
+
+  if (this->tex_pool) {
+    BKE_image_pool_free(this->tex_pool);
+  }
+}
+
+ActiveVert SculptSession::active_vert() const
+{
+  return active_vert_;
+}
+
+ActiveVert SculptSession::last_active_vert() const
+{
+  return last_active_vert_;
+}
+
+int SculptSession::active_vert_index() const
+{
+  if (std::holds_alternative<int>(active_vert_)) {
+    return std::get<int>(active_vert_);
+  }
+  if (std::holds_alternative<BMVert *>(active_vert_)) {
+    BMVert *bm_vert = std::get<BMVert *>(active_vert_);
+    return BM_elem_index_get(bm_vert);
+  }
+
+  return -1;
+}
+
+int SculptSession::last_active_vert_index() const
+{
+  if (std::holds_alternative<int>(last_active_vert_)) {
+    return std::get<int>(last_active_vert_);
+  }
+  if (std::holds_alternative<BMVert *>(last_active_vert_)) {
+    BMVert *bm_vert = std::get<BMVert *>(last_active_vert_);
+    return BM_elem_index_get(bm_vert);
+  }
+
+  return -1;
+}
+
+float3 SculptSession::active_vert_position(const Depsgraph &depsgraph, const Object &object) const
+{
+  if (std::holds_alternative<int>(active_vert_)) {
+    if (this->subdiv_ccg) {
+      return this->subdiv_ccg->positions[std::get<int>(active_vert_)];
+    }
+    const Span<float3> positions = bke::pbvh::vert_positions_eval(depsgraph, object);
+    return positions[std::get<int>(active_vert_)];
+  }
+  if (std::holds_alternative<BMVert *>(active_vert_)) {
+    BMVert *bm_vert = std::get<BMVert *>(active_vert_);
+    return bm_vert->co;
+  }
+
+  BLI_assert_unreachable();
+  return float3(std::numeric_limits<float>::infinity());
+}
+
+void SculptSession::clear_active_elements(bool persist_last_active)
+{
+  if (persist_last_active) {
+    if (!std::holds_alternative<std::monostate>(active_vert_)) {
+      last_active_vert_ = active_vert_;
+    }
+  }
+  else {
+    last_active_vert_ = {};
+  }
+  active_vert_ = {};
+  active_grid_index.reset();
+  active_face_index.reset();
+}
+
+void SculptSession::set_active_vert(const ActiveVert vert)
+{
+  active_vert_ = vert;
+}
+
+std::optional<PersistentMultiresData> SculptSession::persistent_multires_data()
+{
+  BLI_assert(subdiv_ccg);
+  if (persistent.grids_num == -1 || persistent.grid_size == -1) {
+    return std::nullopt;
+  }
+
+  if (this->subdiv_ccg->grids_num != persistent.grids_num ||
+      this->subdiv_ccg->grid_size != persistent.grid_size)
+  {
+    return std::nullopt;
+  }
+
+  return PersistentMultiresData{persistent.sculpt_persistent_co,
+                                persistent.sculpt_persistent_no,
+                                persistent.sculpt_persistent_disp};
 }
 
 static MultiresModifierData *sculpt_multires_modifier_get(const Scene *scene,
                                                           Object *ob,
                                                           const bool auto_create_mdisps)
 {
-  Mesh *mesh = (Mesh *)ob->data;
-  ModifierData *md;
-  VirtualModifierData virtual_modifier_data;
+  Mesh &mesh = *id_cast<Mesh *>(ob->data);
 
-  if (ob->sculpt && ob->sculpt->bm) {
+  if (ob->runtime->sculpt_session && ob->runtime->sculpt_session->bm) {
     /* Can't combine multires and dynamic topology. */
     return nullptr;
   }
 
   bool need_mdisps = false;
 
-  if (!CustomData_get_layer(&mesh->corner_data, CD_MDISPS)) {
+  if (!CustomData_get_layer(&mesh.corner_data, CD_MDISPS)) {
     if (!auto_create_mdisps) {
       /* Multires can't work without displacement layer. */
       return nullptr;
@@ -1560,15 +2268,17 @@ static MultiresModifierData *sculpt_multires_modifier_get(const Scene *scene,
   }
 
   /* Weight paint operates on original vertices, and needs to treat multires as regular modifier
-   * to make it so that PBVH vertices are at the multires surface. */
+   * to make it so that pbvh::Tree vertices are at the multires surface. */
   if ((ob->mode & OB_MODE_SCULPT) == 0) {
     return nullptr;
   }
 
-  for (md = BKE_modifiers_get_virtual_modifierlist(ob, &virtual_modifier_data); md; md = md->next)
+  VirtualModifierData virtual_modifier_data;
+  for (ModifierData *md = BKE_modifiers_get_virtual_modifierlist(ob, &virtual_modifier_data); md;
+       md = md->next)
   {
     if (md->type == eModifierType_Multires) {
-      MultiresModifierData *mmd = (MultiresModifierData *)md;
+      MultiresModifierData *mmd = reinterpret_cast<MultiresModifierData *>(md);
 
       if (!BKE_modifier_is_enabled(scene, md, eModifierMode_Realtime)) {
         continue;
@@ -1576,7 +2286,7 @@ static MultiresModifierData *sculpt_multires_modifier_get(const Scene *scene,
 
       if (mmd->sculptlvl > 0 && !(mmd->flags & eMultiresModifierFlag_UseSculptBaseMesh)) {
         if (need_mdisps) {
-          CustomData_add_layer(&mesh->corner_data, CD_MDISPS, CD_SET_DEFAULT, mesh->corners_num);
+          CustomData_add_layer(&mesh.corner_data, CD_MDISPS, CD_SET_DEFAULT, mesh.corners_num);
         }
 
         return mmd;
@@ -1594,36 +2304,51 @@ MultiresModifierData *BKE_sculpt_multires_active(const Scene *scene, Object *ob)
   return sculpt_multires_modifier_get(scene, ob, false);
 }
 
-/* Checks if there are any supported deformation modifiers active */
-static bool sculpt_modifiers_active(Scene *scene, Sculpt *sd, Object *ob)
+int BKE_sculpt_get_grid_num_verts(const Object &object)
 {
-  ModifierData *md;
-  Mesh *mesh = (Mesh *)ob->data;
-  VirtualModifierData virtual_modifier_data;
+  const SculptSession &ss = *object.runtime->sculpt_session;
+  BLI_assert(bke::object::pbvh_get(object)->type() == bke::pbvh::Type::Grids);
+  const CCGKey key = BKE_subdiv_ccg_key_top_level(*ss.subdiv_ccg);
+  return ss.subdiv_ccg->grids_num * key.grid_area;
+}
 
-  if (ob->sculpt->bm || BKE_sculpt_multires_active(scene, ob)) {
+int BKE_sculpt_get_grid_num_faces(const Object &object)
+{
+  const SculptSession &ss = *object.runtime->sculpt_session;
+  BLI_assert(bke::object::pbvh_get(object)->type() == bke::pbvh::Type::Grids);
+  const CCGKey key = BKE_subdiv_ccg_key_top_level(*ss.subdiv_ccg);
+  return ss.subdiv_ccg->grids_num * square_i(key.grid_size - 1);
+}
+
+/* Checks if there are any supported deformation modifiers active */
+static bool sculpt_modifiers_active(const Scene *scene, const Sculpt *sd, Object *ob)
+{
+  const Mesh &mesh = *id_cast<Mesh *>(ob->data);
+
+  if (ob->runtime->sculpt_session->bm || BKE_sculpt_multires_active(scene, ob)) {
     return false;
   }
 
   /* Non-locked shape keys could be handled in the same way as deformed mesh. */
-  if ((ob->shapeflag & OB_SHAPE_LOCK) == 0 && mesh->key && ob->shapenr) {
+  if ((ob->shapeflag & OB_SHAPE_LOCK) == 0 && mesh.key && ob->shapenr) {
     return true;
   }
 
-  md = BKE_modifiers_get_virtual_modifierlist(ob, &virtual_modifier_data);
-
-  /* Exception for shape keys because we can edit those. */
-  for (; md; md = md->next) {
-    const ModifierTypeInfo *mti = BKE_modifier_get_info(static_cast<ModifierType>(md->type));
+  VirtualModifierData virtual_modifier_data;
+  for (ModifierData *md = BKE_modifiers_get_virtual_modifierlist(ob, &virtual_modifier_data); md;
+       md = md->next)
+  {
+    const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
     if (!BKE_modifier_is_enabled(scene, md, eModifierMode_Realtime)) {
       continue;
     }
     if (md->type == eModifierType_Multires && (ob->mode & OB_MODE_SCULPT)) {
-      MultiresModifierData *mmd = (MultiresModifierData *)md;
+      MultiresModifierData *mmd = reinterpret_cast<MultiresModifierData *>(md);
       if (!(mmd->flags & eMultiresModifierFlag_UseSculptBaseMesh)) {
         continue;
       }
     }
+    /* Exception for shape keys because we can edit those. */
     if (md->type == eModifierType_ShapeKey) {
       continue;
     }
@@ -1631,7 +2356,7 @@ static bool sculpt_modifiers_active(Scene *scene, Sculpt *sd, Object *ob)
     if (mti->type == ModifierTypeType::OnlyDeform) {
       return true;
     }
-    if ((sd->flags & SCULPT_ONLY_DEFORM) == 0) {
+    if (sd == nullptr || (sd->flags & SCULPT_ONLY_DEFORM) == 0) {
       return true;
     }
   }
@@ -1639,33 +2364,21 @@ static bool sculpt_modifiers_active(Scene *scene, Sculpt *sd, Object *ob)
   return false;
 }
 
-/* Helper function to keep persistent base attribute references up to
- * date.  This is a bit more tricky since they persist across strokes.
- */
-static void sculpt_update_persistent_base(Object *ob)
-{
-  SculptSession *ss = ob->sculpt;
-
-  ss->attrs.persistent_co = BKE_sculpt_attribute_get(
-      ob, AttrDomain::Point, CD_PROP_FLOAT3, SCULPT_ATTRIBUTE_NAME(persistent_co));
-  ss->attrs.persistent_no = BKE_sculpt_attribute_get(
-      ob, AttrDomain::Point, CD_PROP_FLOAT3, SCULPT_ATTRIBUTE_NAME(persistent_no));
-  ss->attrs.persistent_disp = BKE_sculpt_attribute_get(
-      ob, AttrDomain::Point, CD_PROP_FLOAT, SCULPT_ATTRIBUTE_NAME(persistent_disp));
-}
-
-static void sculpt_update_object(Depsgraph *depsgraph,
+static void sculptsession_update(Depsgraph *depsgraph,
                                  Object *ob,
                                  Object *ob_eval,
                                  bool is_paint_tool)
 {
+  using namespace blender::bke;
   Scene *scene = DEG_get_input_scene(depsgraph);
   Sculpt *sd = scene->toolsettings->sculpt;
-  SculptSession *ss = ob->sculpt;
+  SculptSession &ss = *ob->runtime->sculpt_session;
   Mesh *mesh_orig = BKE_object_get_original_mesh(ob);
-  Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
+  /* Use the "unchecked" function, because this code also runs as part of the depsgraph node that
+   * evaluates the object's geometry. So from perspective of the depsgraph, the mesh is not fully
+   * evaluated yet. */
+  Mesh *mesh_eval = BKE_object_get_evaluated_mesh_unchecked(ob_eval);
   MultiresModifierData *mmd = sculpt_multires_modifier_get(scene, ob, true);
-  const bool use_face_sets = (ob->mode & OB_MODE_SCULPT) != 0;
 
   BLI_assert(mesh_eval != nullptr);
 
@@ -1675,103 +2388,24 @@ static void sculpt_update_object(Depsgraph *depsgraph,
     return;
   }
 
-  ss->depsgraph = depsgraph;
+  ss.deform_modifiers_active = sculpt_modifiers_active(scene, sd, ob);
 
-  ss->deform_modifiers_active = sculpt_modifiers_active(scene, sd, ob);
+  ss.shapekey_active = (mmd == nullptr && ss.bm == nullptr) ? BKE_keyblock_from_object(ob) :
+                                                              nullptr;
 
-  ss->building_vp_handle = false;
+  ss.multires_modifier = mmd;
 
-  ss->scene = scene;
+  ss.subdiv_ccg = mesh_eval->runtime->subdiv_ccg.get();
 
-  ss->shapekey_active = (mmd == nullptr) ? BKE_keyblock_from_object(ob) : nullptr;
+  pbvh::Tree &pbvh = object::pbvh_ensure(*depsgraph, *ob);
 
-  /* NOTE: Weight pPaint require mesh info for loop lookup, but it never uses multires code path,
-   * so no extra checks is needed here. */
-  if (mmd) {
-    ss->multires.active = true;
-    ss->multires.modifier = mmd;
-    ss->multires.level = mmd->sculptlvl;
-    ss->totvert = mesh_eval->verts_num;
-    ss->faces_num = mesh_eval->faces_num;
-    ss->totfaces = mesh_orig->faces_num;
-
-    /* These are assigned to the base mesh in Multires. This is needed because Face Sets operators
-     * and tools use the Face Sets data from the base mesh when Multires is active. */
-    ss->vert_positions = mesh_orig->vert_positions_for_write();
-    ss->faces = mesh_orig->faces();
-    ss->corner_verts = mesh_orig->corner_verts();
-  }
-  else {
-    ss->totvert = mesh_orig->verts_num;
-    ss->faces_num = mesh_orig->faces_num;
-    ss->totfaces = mesh_orig->faces_num;
-    ss->vert_positions = mesh_orig->vert_positions_for_write();
-    ss->faces = mesh_orig->faces();
-    ss->corner_verts = mesh_orig->corner_verts();
-    ss->multires.active = false;
-    ss->multires.modifier = nullptr;
-    ss->multires.level = 0;
-
-    CustomDataLayer *layer;
-    AttrDomain domain;
-    if (BKE_pbvh_get_color_layer(mesh_orig, &layer, &domain)) {
-      if (layer->type == CD_PROP_COLOR) {
-        ss->vcol = static_cast<MPropCol *>(layer->data);
-      }
-      else {
-        ss->mcol = static_cast<MLoopCol *>(layer->data);
-      }
-
-      ss->vcol_domain = domain;
-      ss->vcol_type = static_cast<eCustomDataType>(layer->type);
-    }
-    else {
-      ss->vcol = nullptr;
-      ss->mcol = nullptr;
-
-      ss->vcol_type = (eCustomDataType)-1;
-      ss->vcol_domain = AttrDomain::Point;
-    }
-  }
-
-  /* Sculpt Face Sets. */
-  if (use_face_sets) {
-    ss->face_sets = static_cast<const int *>(
-        CustomData_get_layer_named(&mesh_orig->face_data, CD_PROP_INT32, ".sculpt_face_set"));
-  }
-  else {
-    ss->face_sets = nullptr;
-  }
-
-  ss->hide_poly = (bool *)CustomData_get_layer_named(
-      &mesh_orig->face_data, CD_PROP_BOOL, ".hide_poly");
-
-  ss->subdiv_ccg = mesh_eval->runtime->subdiv_ccg.get();
-
-  PBVH *pbvh = BKE_sculpt_object_pbvh_ensure(depsgraph, ob);
-  BLI_assert(pbvh == ss->pbvh);
-  UNUSED_VARS_NDEBUG(pbvh);
-
-  BKE_pbvh_subdiv_cgg_set(ss->pbvh, ss->subdiv_ccg);
-
-  sculpt_attribute_update_refs(ob);
-  sculpt_update_persistent_base(ob);
-
-  if (ob->type == OB_MESH) {
-    ss->vert_to_face_map = mesh_orig->vert_to_face_map();
-  }
-
-  if (ss->pbvh) {
-    BKE_pbvh_pmap_set(ss->pbvh, ss->vert_to_face_map);
-  }
-
-  if (ss->deform_modifiers_active) {
+  if (ss.deform_modifiers_active) {
     /* Painting doesn't need crazyspace, use already evaluated mesh coordinates if possible. */
     bool used_me_eval = false;
 
-    if (ob->mode & (OB_MODE_VERTEX_PAINT | OB_MODE_WEIGHT_PAINT)) {
+    if (ob->mode & (OB_MODE_VERTEX_PAINT | OB_MODE_WEIGHT_PAINT | OB_MODE_TEXTURE_PAINT)) {
       const Mesh *me_eval_deform = BKE_object_get_mesh_deform_eval(ob_eval);
-
+      BLI_assert(me_eval_deform != nullptr);
       /* If the fully evaluated mesh has the same topology as the deform-only version, use it.
        * This matters because crazyspace evaluation is very restrictive and excludes even modifiers
        * that simply recompute vertex weights (which can even include Geometry Nodes). */
@@ -1779,174 +2413,144 @@ static void sculpt_update_object(Depsgraph *depsgraph,
           me_eval_deform->corners_num == mesh_eval->corners_num &&
           me_eval_deform->verts_num == mesh_eval->verts_num)
       {
-        BKE_sculptsession_free_deformMats(ss);
+        BKE_sculptsession_free_deformMats(&ss);
 
         BLI_assert(me_eval_deform->verts_num == mesh_orig->verts_num);
 
-        ss->deform_cos = mesh_eval->vert_positions();
-        BKE_pbvh_vert_coords_apply(ss->pbvh, ss->deform_cos);
+        ss.deform_cos = mesh_eval->vert_positions();
+        BKE_pbvh_vert_coords_apply(pbvh, ss.deform_cos);
 
         used_me_eval = true;
       }
     }
 
-    if (ss->orig_cos.is_empty() && !used_me_eval) {
-      BKE_sculptsession_free_deformMats(ss);
+    /* We depend on the deform coordinates not being updated in the middle of a stroke. This array
+     * eventually gets cleared inside BKE_sculpt_update_object_before_eval.
+     * See #126713 for more information. */
+    if (ss.deform_cos.is_empty() && !used_me_eval) {
+      BKE_sculptsession_free_deformMats(&ss);
 
-      ss->orig_cos = (ss->shapekey_active) ?
-                         Span(static_cast<const float3 *>(ss->shapekey_active->data),
-                              mesh_orig->verts_num) :
-                         mesh_orig->vert_positions();
+      BKE_crazyspace_build_sculpt(depsgraph, scene, ob, ss.deform_imats, ss.deform_cos);
+      BKE_pbvh_vert_coords_apply(pbvh, ss.deform_cos);
 
-      BKE_crazyspace_build_sculpt(depsgraph, scene, ob, ss->deform_imats, ss->deform_cos);
-      BKE_pbvh_vert_coords_apply(ss->pbvh, ss->deform_cos);
-
-      for (blender::float3x3 &matrix : ss->deform_imats) {
-        matrix = blender::math::invert(matrix);
+      for (float3x3 &matrix : ss.deform_imats) {
+        matrix = math::invert(matrix);
       }
     }
   }
   else {
-    BKE_sculptsession_free_deformMats(ss);
+    BKE_sculptsession_free_deformMats(&ss);
   }
 
-  if (ss->shapekey_active != nullptr && ss->deform_cos.is_empty()) {
-    ss->deform_cos = Span(static_cast<const float3 *>(ss->shapekey_active->data),
-                          mesh_orig->verts_num);
-  }
-
-  /* if pbvh is deformed, key block is already applied to it */
-  if (ss->shapekey_active) {
-    bool pbvh_deformed = BKE_pbvh_is_deformed(ss->pbvh);
-    if (!pbvh_deformed || ss->deform_cos.is_empty()) {
-      const Span key_data(static_cast<const float3 *>(ss->shapekey_active->data),
-                          mesh_orig->verts_num);
-
-      if (key_data.data() != nullptr) {
-        if (!pbvh_deformed) {
-          /* apply shape keys coordinates to PBVH */
-          BKE_pbvh_vert_coords_apply(ss->pbvh, key_data);
-        }
-        if (ss->deform_cos.is_empty()) {
-          ss->deform_cos = key_data;
-        }
-      }
+  if (ss.shapekey_active != nullptr && ss.deform_cos.is_empty()) {
+    ss.deform_cos = Span(static_cast<const float3 *>(ss.shapekey_active->data),
+                         mesh_orig->verts_num);
+    if (!ss.deform_cos.is_empty()) {
+      BKE_pbvh_vert_coords_apply(pbvh, ss.deform_cos);
     }
   }
 
   if (is_paint_tool) {
-    if (ss->vcol_domain == AttrDomain::Corner) {
-      /* Ensure pbvh nodes have loop indices; the sculpt undo system
-       * needs them for color attributes.
-       */
-      BKE_pbvh_ensure_node_loops(ss->pbvh);
-    }
-
-    /*
-     * We should rebuild the PBVH_pixels when painting canvas changes.
+    /* We should rebuild the PBVH_pixels when painting canvas changes.
      *
      * The relevant changes are stored/encoded in the paint canvas key.
-     * These include the active uv map, and resolutions.
-     */
-    if (U.experimental.use_sculpt_texture_paint && ss->pbvh) {
-      char *paint_canvas_key = BKE_paint_canvas_key_get(&scene->toolsettings->paint_mode, ob);
-      if (ss->last_paint_canvas_key == nullptr ||
-          !STREQ(paint_canvas_key, ss->last_paint_canvas_key))
-      {
-        MEM_SAFE_FREE(ss->last_paint_canvas_key);
-        ss->last_paint_canvas_key = paint_canvas_key;
-        BKE_pbvh_mark_rebuild_pixels(ss->pbvh);
-      }
-      else {
-        MEM_freeN(paint_canvas_key);
+     * These include the active uv map, and resolutions. */
+    if (USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint)) {
+      std::string paint_canvas_key = BKE_paint_canvas_key_get(scene->toolsettings->imapaint, ob);
+      if (!ss.last_paint_canvas_key || paint_canvas_key != ss.last_paint_canvas_key) {
+        ss.last_paint_canvas_key = paint_canvas_key;
+        BKE_pbvh_mark_rebuild_pixels(pbvh);
       }
     }
 
-    /* We could be more precise when we have access to the active tool. */
-    const bool use_paint_slots = (ob->mode & OB_MODE_SCULPT) != 0;
-    if (use_paint_slots) {
+    /* Ensure attributes are correctly updated in the UI. */
+    if (ob->mode & OB_MODE_SCULPT) {
       BKE_texpaint_slots_refresh_object(scene, ob);
     }
   }
+
+  /* This solves a crash when running a sculpt brush in background mode, because there is no redraw
+   * after entering sculpt mode to make sure normals are allocated. Recalculating normals with
+   * every brush step is too expensive currently. */
+  bke::pbvh::update_normals(*depsgraph, *ob, pbvh);
 }
 
-void BKE_sculpt_update_object_before_eval(Object *ob_eval)
+void BKE_sculptsession_update_before_eval(Object *ob_eval)
 {
   /* Update before mesh evaluation in the dependency graph. */
-  SculptSession *ss = ob_eval->sculpt;
+  Object *ob_orig = DEG_get_original(ob_eval);
+  SculptSession *ss = ob_orig->runtime->sculpt_session;
+  if (!ss) {
+    return;
+  }
 
-  if (ss && ss->building_vp_handle == false) {
-    if (!ss->cache && !ss->filter_cache && !ss->expand_cache) {
-      /* We free pbvh on changes, except in the middle of drawing a stroke
-       * since it can't deal with changing PVBH node organization, we hope
-       * topology does not change in the meantime .. weak. */
-      sculptsession_free_pbvh(ob_eval);
+  bke::pbvh::Tree *pbvh = bke::object::pbvh_get(*ob_orig);
 
-      BKE_sculptsession_free_deformMats(ob_eval->sculpt);
-
-      /* In vertex/weight paint, force maps to be rebuilt. */
-      BKE_sculptsession_free_vwpaint_data(ob_eval->sculpt);
+  if (!ss->cache && !ss->filter_cache && !ss->expand_cache) {
+    /* Avoid performing the following normal update for Multires, as it causes race conditions
+     * and other intermittent crashes with shared meshes.
+     * See !125268 and #125157 for more information. */
+    if (pbvh && pbvh->type() != bke::pbvh::Type::Grids) {
+      /* pbvh::Tree nodes may contain dirty normal tags. To avoid losing that information when
+       * the pbvh::Tree is deleted, make sure all tagged geometry normals are up to date.
+       * See #122947 for more information. */
+      bke::pbvh::update_normals_from_eval(*ob_eval, *pbvh);
     }
-    else if (ss->pbvh) {
-      Vector<PBVHNode *> nodes = blender::bke::pbvh::search_gather(ss->pbvh, {});
+    /* We free pbvh on changes, except in the middle of drawing a stroke
+     * since it can't deal with changing PVBH node organization, we hope
+     * topology does not change in the meantime .. weak. */
+    BKE_sculptsession_free_pbvh(*ob_orig);
 
-      for (PBVHNode *node : nodes) {
-        BKE_pbvh_node_mark_update(node);
-      }
-    }
+    BKE_sculptsession_free_deformMats(ss);
+  }
+  else if (pbvh) {
+    IndexMaskMemory memory;
+    const IndexMask node_mask = bke::pbvh::all_leaf_nodes(*pbvh, memory);
+    pbvh->tag_positions_changed(node_mask);
+    BKE_pbvh_mark_rebuild_pixels(*pbvh);
   }
 }
 
-void BKE_sculpt_update_object_after_eval(Depsgraph *depsgraph, Object *ob_eval)
+void BKE_sculptsession_update_after_eval(Depsgraph *depsgraph, Object *ob_eval)
 {
-  /* Update after mesh evaluation in the dependency graph, to rebuild PBVH or
+  /* Update after mesh evaluation in the dependency graph, to rebuild pbvh::Tree or
    * other data when modifiers change the mesh. */
-  Object *ob_orig = DEG_get_original_object(ob_eval);
+  Object *ob_orig = DEG_get_original(ob_eval);
 
-  sculpt_update_object(depsgraph, ob_orig, ob_eval, false);
+  sculptsession_update(depsgraph, ob_orig, ob_eval, false);
 }
 
 void BKE_sculpt_color_layer_create_if_needed(Object *object)
 {
-  using namespace blender;
   using namespace blender::bke;
   Mesh *orig_me = BKE_object_get_original_mesh(object);
 
-  if (BKE_color_attribute_supported(*orig_me, orig_me->active_color_attribute)) {
+  if (BKE_id_attributes_color_find(&orig_me->id, orig_me->active_color_attribute)) {
     return;
   }
 
-  const std::string unique_name = BKE_id_attribute_calc_unique_name(orig_me->id, "Color");
+  AttributeOwner owner = AttributeOwner::from_id(&orig_me->id);
+  const std::string unique_name = BKE_attribute_calc_unique_name(owner, "Color");
   if (!orig_me->attributes_for_write().add(
-          unique_name, AttrDomain::Point, CD_PROP_COLOR, AttributeInitDefaultValue()))
+          unique_name, AttrDomain::Point, AttrType::ColorFloat, AttributeInitDefaultValue()))
   {
     return;
   }
 
-  BKE_id_attributes_active_color_set(&orig_me->id, unique_name.c_str());
-  BKE_id_attributes_default_color_set(&orig_me->id, unique_name.c_str());
+  BKE_id_attributes_active_color_set(&orig_me->id, unique_name);
+  BKE_id_attributes_default_color_set(&orig_me->id, unique_name);
   DEG_id_tag_update(&orig_me->id, ID_RECALC_GEOMETRY_ALL_MODES);
   BKE_mesh_tessface_clear(orig_me);
-
-  if (object->sculpt && object->sculpt->pbvh) {
-    BKE_pbvh_update_active_vcol(object->sculpt->pbvh, orig_me);
-  }
 }
 
-void BKE_sculpt_update_object_for_edit(Depsgraph *depsgraph, Object *ob_orig, bool is_paint_tool)
+void BKE_sculptsession_update_for_edit(Depsgraph *depsgraph, Object *ob_orig, bool is_paint_tool)
 {
-  BLI_assert(ob_orig == DEG_get_original_object(ob_orig));
+  PRF_scope(ProfileCategory::Editor);
+  BLI_assert(ob_orig == DEG_get_original(ob_orig));
 
-  Object *ob_eval = DEG_get_evaluated_object(depsgraph, ob_orig);
+  Object *ob_eval = DEG_get_evaluated(depsgraph, ob_orig);
 
-  sculpt_update_object(depsgraph, ob_orig, ob_eval, is_paint_tool);
-}
-
-void BKE_sculpt_hide_poly_pointer_update(Object &object)
-{
-  const Mesh &mesh = *static_cast<const Mesh *>(object.data);
-  object.sculpt->hide_poly = static_cast<const bool *>(
-      CustomData_get_layer_named(&mesh.face_data, CD_PROP_BOOL, ".hide_poly"));
+  sculptsession_update(depsgraph, ob_orig, ob_eval, is_paint_tool);
 }
 
 void BKE_sculpt_mask_layers_ensure(Depsgraph *depsgraph,
@@ -1954,9 +2558,8 @@ void BKE_sculpt_mask_layers_ensure(Depsgraph *depsgraph,
                                    Object *ob,
                                    MultiresModifierData *mmd)
 {
-  using namespace blender;
   using namespace blender::bke;
-  Mesh *mesh = static_cast<Mesh *>(ob->data);
+  Mesh *mesh = id_cast<Mesh *>(ob->data);
   const OffsetIndices faces = mesh->faces();
   const Span<int> corner_verts = mesh->corner_verts();
   MutableAttributeAccessor attributes = mesh->attributes_for_write();
@@ -1965,7 +2568,7 @@ void BKE_sculpt_mask_layers_ensure(Depsgraph *depsgraph,
    * isn't one already */
   if (mmd && !CustomData_has_layer(&mesh->corner_data, CD_GRID_PAINT_MASK)) {
     int level = max_ii(1, mmd->sculptlvl);
-    int gridsize = BKE_ccg_gridsize(level);
+    int gridsize = CCG_grid_size(level);
     int gridarea = gridsize * gridsize;
 
     GridPaintMask *gmask = static_cast<GridPaintMask *>(CustomData_add_layer(
@@ -1975,8 +2578,7 @@ void BKE_sculpt_mask_layers_ensure(Depsgraph *depsgraph,
       GridPaintMask *gpm = &gmask[i];
 
       gpm->level = level;
-      gpm->data = static_cast<float *>(
-          MEM_callocN(sizeof(float) * gridarea, "GridPaintMask.data"));
+      gpm->data = MEM_new_array_zeroed<float>(gridarea, "GridPaintMask.data");
     }
 
     /* If vertices already have mask, copy into multires data. */
@@ -2012,57 +2614,8 @@ void BKE_sculpt_mask_layers_ensure(Depsgraph *depsgraph,
       BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
     }
   }
-
-  /* Create vertex paint mask layer if there isn't one already. */
-  if (attributes.add<float>(".sculpt_mask", AttrDomain::Point, AttributeInitDefaultValue())) {
-    /* The evaluated mesh must be updated to contain the new data. */
-    DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  }
-}
-
-void BKE_sculpt_toolsettings_data_ensure(Scene *scene)
-{
-  BKE_paint_ensure(scene->toolsettings, (Paint **)&scene->toolsettings->sculpt);
-
-  Sculpt *sd = scene->toolsettings->sculpt;
-
-  const Sculpt *defaults = DNA_struct_default_get(Sculpt);
-
-  /* We have file versioning code here for historical
-   * reasons.  Don't add more checks here, do it properly
-   * in blenloader.
-   */
-  if (sd->automasking_start_normal_limit == 0.0f) {
-    sd->automasking_start_normal_limit = defaults->automasking_start_normal_limit;
-    sd->automasking_start_normal_falloff = defaults->automasking_start_normal_falloff;
-
-    sd->automasking_view_normal_limit = defaults->automasking_view_normal_limit;
-    sd->automasking_view_normal_falloff = defaults->automasking_view_normal_limit;
-  }
-
-  if (sd->detail_percent == 0.0f) {
-    sd->detail_percent = defaults->detail_percent;
-  }
-  if (sd->constant_detail == 0.0f) {
-    sd->constant_detail = defaults->constant_detail;
-  }
-  if (sd->detail_size == 0.0f) {
-    sd->detail_size = defaults->detail_size;
-  }
-
-  /* Set sane default tiling offsets. */
-  if (!sd->paint.tile_offset[0]) {
-    sd->paint.tile_offset[0] = 1.0f;
-  }
-  if (!sd->paint.tile_offset[1]) {
-    sd->paint.tile_offset[1] = 1.0f;
-  }
-  if (!sd->paint.tile_offset[2]) {
-    sd->paint.tile_offset[2] = 1.0f;
-  }
-
-  if (!sd->automasking_cavity_curve || !sd->automasking_cavity_curve_op) {
-    BKE_sculpt_check_cavity_curves(sd);
+  else {
+    attributes.add<float>(".sculpt_mask", AttrDomain::Point, AttributeInitDefaultValue());
   }
 }
 
@@ -2071,43 +2624,40 @@ static bool check_sculpt_object_deformed(Object *object, const bool for_construc
   bool deformed = false;
 
   /* Active modifiers means extra deformation, which can't be handled correct
-   * on birth of PBVH and sculpt "layer" levels, so use PBVH only for internal brush
+   * on birth of pbvh::Tree and sculpt "layer" levels, so use pbvh::Tree only for internal brush
    * stuff and show final evaluated mesh so user would see actual object shape. */
-  deformed |= object->sculpt->deform_modifiers_active;
+  deformed |= object->runtime->sculpt_session->deform_modifiers_active;
 
   if (for_construction) {
-    deformed |= object->sculpt->shapekey_active != nullptr;
+    deformed |= object->runtime->sculpt_session->shapekey_active != nullptr;
   }
   else {
     /* As in case with modifiers, we can't synchronize deformation made against
-     * PBVH and non-locked keyblock, so also use PBVH only for brushes and
+     * pbvh::Tree and non-locked keyblock, so also use pbvh::Tree only for brushes and
      * final DM to give final result to user. */
-    deformed |= object->sculpt->shapekey_active && (object->shapeflag & OB_SHAPE_LOCK) == 0;
+    deformed |= object->runtime->sculpt_session->shapekey_active &&
+                (object->shapeflag & OB_SHAPE_LOCK) == 0;
   }
 
   return deformed;
 }
 
-void BKE_sculpt_sync_face_visibility_to_grids(Mesh *mesh, SubdivCCG *subdiv_ccg)
+void BKE_sculpt_sync_face_visibility_to_grids(const Mesh &mesh, SubdivCCG &subdiv_ccg)
 {
-  using namespace blender;
   using namespace blender::bke;
-  if (!subdiv_ccg) {
-    return;
-  }
 
-  const AttributeAccessor attributes = mesh->attributes();
+  const AttributeAccessor attributes = mesh.attributes();
   const VArray<bool> hide_poly = *attributes.lookup_or_default<bool>(
       ".hide_poly", AttrDomain::Face, false);
   if (hide_poly.is_single() && !hide_poly.get_internal_single()) {
-    BKE_subdiv_ccg_grid_hidden_free(*subdiv_ccg);
+    BKE_subdiv_ccg_grid_hidden_free(subdiv_ccg);
     return;
   }
 
-  const OffsetIndices<int> faces = mesh->faces();
+  const OffsetIndices<int> faces = mesh.faces();
 
   const VArraySpan<bool> hide_poly_span(hide_poly);
-  BitGroupVector<> &grid_hidden = BKE_subdiv_ccg_grid_hidden_ensure(*subdiv_ccg);
+  BitGroupVector<> &grid_hidden = BKE_subdiv_ccg_grid_hidden_ensure(subdiv_ccg);
   threading::parallel_for(faces.index_range(), 1024, [&](const IndexRange range) {
     for (const int i : range) {
       const bool face_hidden = hide_poly_span[i];
@@ -2118,141 +2668,125 @@ void BKE_sculpt_sync_face_visibility_to_grids(Mesh *mesh, SubdivCCG *subdiv_ccg)
   });
 }
 
-namespace blender::bke {
+namespace bke {
 
-static PBVH *build_pbvh_for_dynamic_topology(Object *ob)
+static std::unique_ptr<pbvh::Tree> build_pbvh_for_dynamic_topology(Object *ob)
 {
-  sculptsession_bmesh_add_layers(ob);
+  BMesh &bm = *ob->runtime->sculpt_session->bm;
+  BM_data_layer_ensure_named(&bm, &bm.vdata, CD_PROP_INT32, ".sculpt_dyntopo_node_id_vertex");
+  BM_data_layer_ensure_named(&bm, &bm.pdata, CD_PROP_INT32, ".sculpt_dyntopo_node_id_face");
 
-  return pbvh::build_bmesh(ob->sculpt->bm,
-                           ob->sculpt->bm_log,
-                           ob->sculpt->attrs.dyntopo_node_id_vertex->bmesh_cd_offset,
-                           ob->sculpt->attrs.dyntopo_node_id_face->bmesh_cd_offset);
+  return std::make_unique<pbvh::Tree>(pbvh::Tree::from_bmesh(bm));
 }
 
-static PBVH *build_pbvh_from_regular_mesh(Object *ob, const Mesh *me_eval_deform)
+static std::unique_ptr<pbvh::Tree> build_pbvh_from_regular_mesh(Object *ob,
+                                                                const Mesh *me_eval_deform)
 {
-  Mesh *mesh = BKE_object_get_original_mesh(ob);
-  PBVH *pbvh = pbvh::build_mesh(mesh);
+  const Mesh &mesh = *BKE_object_get_original_mesh(ob);
+  std::unique_ptr<pbvh::Tree> pbvh = std::make_unique<pbvh::Tree>(pbvh::Tree::from_mesh(mesh));
 
   const bool is_deformed = check_sculpt_object_deformed(ob, true);
   if (is_deformed && me_eval_deform != nullptr) {
-    BKE_pbvh_vert_coords_apply(pbvh, me_eval_deform->vert_positions());
+    BKE_pbvh_vert_coords_apply(*pbvh, me_eval_deform->vert_positions());
   }
 
   return pbvh;
 }
 
-static PBVH *build_pbvh_from_ccg(Object *ob, SubdivCCG *subdiv_ccg)
+static std::unique_ptr<pbvh::Tree> build_pbvh_from_ccg(Object *ob, SubdivCCG &subdiv_ccg)
 {
-  const CCGKey key = BKE_subdiv_ccg_key_top_level(*subdiv_ccg);
-  Mesh *base_mesh = BKE_mesh_from_object(ob);
+  const Mesh &base_mesh = *BKE_mesh_from_object(ob);
   BKE_sculpt_sync_face_visibility_to_grids(base_mesh, subdiv_ccg);
 
-  return pbvh::build_grids(&key, base_mesh, subdiv_ccg);
+  return std::make_unique<pbvh::Tree>(pbvh::Tree::from_grids(base_mesh, subdiv_ccg));
 }
 
-}  // namespace blender::bke
+}  // namespace bke
 
-PBVH *BKE_sculpt_object_pbvh_ensure(Depsgraph *depsgraph, Object *ob)
+namespace bke::object {
+
+pbvh::Tree &pbvh_ensure(Depsgraph &depsgraph, Object &object)
 {
-  using namespace blender::bke;
-  if (ob->sculpt == nullptr) {
-    return nullptr;
+  if (pbvh::Tree *pbvh = pbvh_get(object)) {
+    return *pbvh;
   }
+  BLI_assert(object.runtime->sculpt_session != nullptr);
+  SculptSession &ss = *object.runtime->sculpt_session;
 
-  PBVH *pbvh = ob->sculpt->pbvh;
-  if (pbvh != nullptr) {
-    /* NOTE: It is possible that pointers to grids or other geometry data changed. Need to update
-     * those pointers. */
-    const PBVHType pbvh_type = BKE_pbvh_type(pbvh);
-    switch (pbvh_type) {
-      case PBVH_FACES: {
-        pbvh::update_mesh_pointers(pbvh, BKE_object_get_original_mesh(ob));
-        break;
-      }
-      case PBVH_GRIDS: {
-        Object *object_eval = DEG_get_evaluated_object(depsgraph, ob);
-        Mesh *mesh_eval = static_cast<Mesh *>(object_eval->data);
-        if (SubdivCCG *subdiv_ccg = mesh_eval->runtime->subdiv_ccg.get()) {
-          BKE_sculpt_bvh_update_from_ccg(pbvh, subdiv_ccg);
-        }
-        break;
-      }
-      case PBVH_BMESH: {
-        break;
-      }
-    }
-
-    BKE_pbvh_update_active_vcol(pbvh, BKE_object_get_original_mesh(ob));
-    BKE_pbvh_pmap_set(pbvh, ob->sculpt->vert_to_face_map);
-
-    return pbvh;
-  }
-
-  ob->sculpt->islands_valid = false;
-
-  if (ob->sculpt->bm != nullptr) {
-    /* Sculpting on a BMesh (dynamic-topology) gets a special PBVH. */
-    pbvh = build_pbvh_for_dynamic_topology(ob);
+  if (ss.bm != nullptr) {
+    /* Sculpting on a BMesh (dynamic-topology) gets a special pbvh::Tree. */
+    ss.pbvh = build_pbvh_for_dynamic_topology(&object);
   }
   else {
-    Object *object_eval = DEG_get_evaluated_object(depsgraph, ob);
-    Mesh *mesh_eval = static_cast<Mesh *>(object_eval->data);
+    Object *object_eval = DEG_get_evaluated(&depsgraph, &object);
+    Mesh *mesh_eval = id_cast<Mesh *>(object_eval->data);
     if (mesh_eval->runtime->subdiv_ccg != nullptr) {
-      pbvh = build_pbvh_from_ccg(ob, mesh_eval->runtime->subdiv_ccg.get());
+      ss.pbvh = build_pbvh_from_ccg(&object, *mesh_eval->runtime->subdiv_ccg);
     }
-    else if (ob->type == OB_MESH) {
+    else {
       const Mesh *me_eval_deform = BKE_object_get_mesh_deform_eval(object_eval);
-      pbvh = build_pbvh_from_regular_mesh(ob, me_eval_deform);
+      ss.pbvh = build_pbvh_from_regular_mesh(&object, me_eval_deform);
     }
   }
 
-  BKE_pbvh_pmap_set(pbvh, ob->sculpt->vert_to_face_map);
-  ob->sculpt->pbvh = pbvh;
-
-  sculpt_attribute_update_refs(ob);
-  return pbvh;
+  return *object::pbvh_get(object);
 }
 
-PBVH *BKE_object_sculpt_pbvh_get(Object *object)
+const pbvh::Tree *pbvh_get(const Object &object)
 {
-  if (!object->sculpt) {
+  if (!object.runtime->sculpt_session) {
     return nullptr;
   }
-  return object->sculpt->pbvh;
+  return object.runtime->sculpt_session->pbvh.get();
 }
+
+pbvh::Tree *pbvh_get(Object &object)
+{
+  BLI_assert(object.type == OB_MESH);
+  if (!object.runtime->sculpt_session) {
+    return nullptr;
+  }
+  return object.runtime->sculpt_session->pbvh.get();
+}
+
+}  // namespace bke::object
 
 bool BKE_object_sculpt_use_dyntopo(const Object *object)
 {
-  return object->sculpt && object->sculpt->bm;
-}
-
-void BKE_sculpt_bvh_update_from_ccg(PBVH *pbvh, SubdivCCG *subdiv_ccg)
-{
-  const CCGKey key = BKE_subdiv_ccg_key_top_level(*subdiv_ccg);
-  BKE_pbvh_grids_update(pbvh, &key);
+  return object->runtime->sculpt_session && object->runtime->sculpt_session->bm;
 }
 
 bool BKE_sculptsession_use_pbvh_draw(const Object *ob, const RegionView3D *rv3d)
 {
-  SculptSession *ss = ob->sculpt;
-  if (ss == nullptr || ss->pbvh == nullptr || ss->mode_type != OB_MODE_SCULPT) {
+  SculptSession *ss = ob->runtime->sculpt_session;
+  if (ss == nullptr || ss->mode_type != OB_MODE_SCULPT) {
+    return false;
+  }
+  const bke::pbvh::Tree *pbvh = bke::object::pbvh_get(*ob);
+  if (!pbvh) {
     return false;
   }
 
-  if (BKE_pbvh_type(ss->pbvh) == PBVH_FACES) {
-    /* Regular mesh only draws from PBVH without modifiers and shape keys, or for
-     * external engines that do not have access to the PBVH like Eevee does. */
-    const bool external_engine = rv3d && rv3d->view_render != nullptr;
+  /* External render engines like Cycles do not have access to the pbvh::Tree
+   * like Eevee does, and need evaluated mesh geometry to render from. */
+  const bool external_engine = rv3d && rv3d->runtime->view_render != nullptr;
+
+  if (pbvh->type() == bke::pbvh::Type::Mesh) {
+    /* Regular mesh only draws from pbvh::Tree without modifiers and shape keys,
+     * and without external render engine. */
     return !(ss->shapekey_active || ss->deform_modifiers_active || external_engine);
   }
 
-  /* Multires and dyntopo always draw directly from the PBVH. */
+  if (pbvh->type() == bke::pbvh::Type::BMesh) {
+    /* Dyntopo draws from pbvh::Tree, except for external render engines. */
+    return !external_engine;
+  }
+
+  /* Multires always draws directly from the pbvh::Tree. */
   return true;
 }
 
-/* Returns the Face Set random color for rendering in the overlay given its ID and a color seed. */
+/* Returns the face set random color for rendering in the overlay given its ID and a color seed. */
 #define GOLDEN_RATIO_CONJUGATE 0.618033988749895f
 void BKE_paint_face_set_overlay_color_get(const int face_set, const int seed, uchar r_color[4])
 {
@@ -2270,545 +2804,4 @@ void BKE_paint_face_set_overlay_color_get(const int face_set, const int seed, uc
   rgba_float_to_uchar(r_color, rgba);
 }
 
-int BKE_sculptsession_vertex_count(const SculptSession *ss)
-{
-  if (ss->bm) {
-    return ss->bm->totvert;
-  }
-  if (ss->subdiv_ccg) {
-    return ss->subdiv_ccg->grids.size() * BKE_subdiv_ccg_key_top_level(*ss->subdiv_ccg).grid_area;
-  }
-  return ss->totvert;
-}
-
-/**
- * Returns pointer to a CustomData associated with a given domain, if
- * one exists.  If not nullptr is returned (this may happen with e.g.
- * multires and #AttrDomain::Point).
- */
-static CustomData *sculpt_get_cdata(Object *ob, AttrDomain domain)
-{
-  SculptSession *ss = ob->sculpt;
-
-  if (ss->bm) {
-    switch (domain) {
-      case AttrDomain::Point:
-        return &ss->bm->vdata;
-      case AttrDomain::Face:
-        return &ss->bm->pdata;
-      default:
-        BLI_assert_unreachable();
-        return nullptr;
-    }
-  }
-  else {
-    Mesh *mesh = BKE_object_get_original_mesh(ob);
-
-    switch (domain) {
-      case AttrDomain::Point:
-        /* Cannot get vertex domain for multires grids. */
-        if (ss->pbvh && BKE_pbvh_type(ss->pbvh) == PBVH_GRIDS) {
-          return nullptr;
-        }
-
-        return &mesh->vert_data;
-      case AttrDomain::Face:
-        return &mesh->face_data;
-      default:
-        BLI_assert_unreachable();
-        return nullptr;
-    }
-  }
-}
-
-static int sculpt_attr_elem_count_get(Object *ob, AttrDomain domain)
-{
-  SculptSession *ss = ob->sculpt;
-
-  switch (domain) {
-    case AttrDomain::Point:
-      return BKE_sculptsession_vertex_count(ss);
-      break;
-    case AttrDomain::Face:
-      return ss->totfaces;
-      break;
-    default:
-      BLI_assert_unreachable();
-      return 0;
-  }
-}
-
-static bool sculpt_attribute_create(SculptSession *ss,
-                                    Object *ob,
-                                    AttrDomain domain,
-                                    eCustomDataType proptype,
-                                    const char *name,
-                                    SculptAttribute *out,
-                                    const SculptAttributeParams *params,
-                                    PBVHType pbvhtype,
-                                    bool flat_array_for_bmesh)
-{
-  Mesh *mesh = BKE_object_get_original_mesh(ob);
-
-  bool simple_array = params->simple_array;
-  bool permanent = params->permanent;
-
-  out->params = *params;
-  out->proptype = proptype;
-  out->domain = domain;
-  STRNCPY_UTF8(out->name, name);
-
-  /* Force non-CustomData simple_array mode if not PBVH_FACES. */
-  if (pbvhtype == PBVH_GRIDS || (pbvhtype == PBVH_BMESH && flat_array_for_bmesh)) {
-    if (permanent) {
-      printf(
-          "%s: error: tried to make permanent customdata in multires or bmesh mode; will make "
-          "local "
-          "array "
-          "instead.\n",
-          __func__);
-      permanent = (out->params.permanent = false);
-    }
-
-    simple_array = true;
-  }
-
-  BLI_assert(!(simple_array && permanent));
-
-  int totelem = sculpt_attr_elem_count_get(ob, domain);
-
-  if (simple_array) {
-    int elemsize = CustomData_sizeof(proptype);
-
-    out->data = MEM_calloc_arrayN(totelem, elemsize, __func__);
-
-    out->data_for_bmesh = ss->bm != nullptr;
-    out->simple_array = true;
-    out->bmesh_cd_offset = -1;
-    out->layer = nullptr;
-    out->elem_size = elemsize;
-    out->used = true;
-    out->elem_num = totelem;
-
-    return true;
-  }
-
-  out->simple_array = false;
-
-  if (BMesh *bm = ss->bm) {
-    CustomData *cdata = nullptr;
-    out->data_for_bmesh = true;
-
-    switch (domain) {
-      case AttrDomain::Point:
-        cdata = &bm->vdata;
-        break;
-      case AttrDomain::Face:
-        cdata = &bm->pdata;
-        break;
-      default:
-        out->used = false;
-        return false;
-    }
-
-    BLI_assert(CustomData_get_named_layer_index(cdata, proptype, name) == -1);
-
-    BM_data_layer_add_named(bm, cdata, proptype, name);
-    int index = CustomData_get_named_layer_index(cdata, proptype, name);
-
-    if (!permanent) {
-      cdata->layers[index].flag |= CD_FLAG_TEMPORARY | CD_FLAG_NOCOPY;
-    }
-
-    out->data = nullptr;
-    out->layer = cdata->layers + index;
-    out->bmesh_cd_offset = out->layer->offset;
-    out->elem_size = CustomData_sizeof(proptype);
-  }
-  else {
-    CustomData *cdata = nullptr;
-
-    switch (domain) {
-      case AttrDomain::Point:
-        cdata = &mesh->vert_data;
-        break;
-      case AttrDomain::Face:
-        cdata = &mesh->face_data;
-        break;
-      default:
-        out->used = false;
-        return false;
-    }
-
-    BLI_assert(CustomData_get_named_layer_index(cdata, proptype, name) == -1);
-
-    CustomData_add_layer_named(cdata, proptype, CD_SET_DEFAULT, totelem, name);
-    int index = CustomData_get_named_layer_index(cdata, proptype, name);
-
-    if (!permanent) {
-      cdata->layers[index].flag |= CD_FLAG_TEMPORARY | CD_FLAG_NOCOPY;
-    }
-
-    out->layer = cdata->layers + index;
-    out->data = out->layer->data;
-    out->data_for_bmesh = false;
-    out->bmesh_cd_offset = -1;
-    out->elem_size = CustomData_get_elem_size(out->layer);
-  }
-  /* GRIDS should have been handled as simple arrays. */
-
-  out->used = true;
-  out->elem_num = totelem;
-
-  return true;
-}
-
-static bool sculpt_attr_update(Object *ob, SculptAttribute *attr)
-{
-  SculptSession *ss = ob->sculpt;
-  int elem_num = sculpt_attr_elem_count_get(ob, attr->domain);
-
-  bool bad = false;
-
-  if (attr->data) {
-    bad = attr->elem_num != elem_num;
-  }
-
-  /* Check if we are a coerced simple array and shouldn't be. */
-  bad |= attr->simple_array && !attr->params.simple_array &&
-         !ELEM(BKE_pbvh_type(ss->pbvh), PBVH_GRIDS, PBVH_BMESH);
-
-  CustomData *cdata = sculpt_get_cdata(ob, attr->domain);
-  if (cdata && !attr->simple_array) {
-    int layer_index = CustomData_get_named_layer_index(cdata, attr->proptype, attr->name);
-
-    bad |= layer_index == -1;
-    bad |= (ss->bm != nullptr) != attr->data_for_bmesh;
-
-    if (!bad) {
-      if (attr->data_for_bmesh) {
-        attr->bmesh_cd_offset = cdata->layers[layer_index].offset;
-      }
-      else {
-        attr->data = cdata->layers[layer_index].data;
-      }
-    }
-  }
-
-  if (bad) {
-    if (attr->simple_array) {
-      MEM_SAFE_FREE(attr->data);
-    }
-
-    sculpt_attribute_create(ss,
-                            ob,
-                            attr->domain,
-                            attr->proptype,
-                            attr->name,
-                            attr,
-                            &attr->params,
-                            BKE_pbvh_type(ss->pbvh),
-                            attr->data_for_bmesh);
-  }
-
-  return bad;
-}
-
-static SculptAttribute *sculpt_get_cached_layer(SculptSession *ss,
-                                                AttrDomain domain,
-                                                eCustomDataType proptype,
-                                                const char *name)
-{
-  for (int i = 0; i < SCULPT_MAX_ATTRIBUTES; i++) {
-    SculptAttribute *attr = ss->temp_attributes + i;
-
-    if (attr->used && STREQ(attr->name, name) && attr->proptype == proptype &&
-        attr->domain == domain)
-    {
-
-      return attr;
-    }
-  }
-
-  return nullptr;
-}
-
-static SculptAttribute *sculpt_alloc_attr(SculptSession *ss)
-{
-  for (int i = 0; i < SCULPT_MAX_ATTRIBUTES; i++) {
-    if (!ss->temp_attributes[i].used) {
-      memset((void *)(ss->temp_attributes + i), 0, sizeof(SculptAttribute));
-      ss->temp_attributes[i].used = true;
-
-      return ss->temp_attributes + i;
-    }
-  }
-
-  BLI_assert_unreachable();
-  return nullptr;
-}
-
-SculptAttribute *BKE_sculpt_attribute_get(Object *ob,
-                                          AttrDomain domain,
-                                          eCustomDataType proptype,
-                                          const char *name)
-{
-  SculptSession *ss = ob->sculpt;
-
-  /* See if attribute is cached in ss->temp_attributes. */
-  SculptAttribute *attr = sculpt_get_cached_layer(ss, domain, proptype, name);
-
-  if (attr) {
-    if (sculpt_attr_update(ob, attr)) {
-      sculpt_attribute_update_refs(ob);
-    }
-
-    return attr;
-  }
-
-  /* Does attribute exist in CustomData layout? */
-  CustomData *cdata = sculpt_get_cdata(ob, domain);
-  if (cdata) {
-    int index = CustomData_get_named_layer_index(cdata, proptype, name);
-
-    if (index != -1) {
-      int totelem = 0;
-
-      switch (domain) {
-        case AttrDomain::Point:
-          totelem = BKE_sculptsession_vertex_count(ss);
-          break;
-        case AttrDomain::Face:
-          totelem = ss->totfaces;
-          break;
-        default:
-          BLI_assert_unreachable();
-          break;
-      }
-
-      attr = sculpt_alloc_attr(ss);
-
-      attr->used = true;
-      attr->domain = domain;
-      attr->proptype = proptype;
-      attr->data = cdata->layers[index].data;
-      attr->bmesh_cd_offset = cdata->layers[index].offset;
-      attr->elem_num = totelem;
-      attr->layer = cdata->layers + index;
-      attr->elem_size = CustomData_get_elem_size(attr->layer);
-
-      STRNCPY_UTF8(attr->name, name);
-      return attr;
-    }
-  }
-
-  return nullptr;
-}
-
-static SculptAttribute *sculpt_attribute_ensure_ex(Object *ob,
-                                                   AttrDomain domain,
-                                                   eCustomDataType proptype,
-                                                   const char *name,
-                                                   const SculptAttributeParams *params,
-                                                   PBVHType pbvhtype,
-                                                   bool flat_array_for_bmesh)
-{
-  SculptSession *ss = ob->sculpt;
-  SculptAttribute *attr = BKE_sculpt_attribute_get(ob, domain, proptype, name);
-
-  if (attr) {
-    sculpt_attr_update(ob, attr);
-
-    /* Since "stroke_only" is not a CustomData flag we have
-     * to sync its parameter setting manually. Fixes #104618.
-     */
-    attr->params.stroke_only = params->stroke_only;
-
-    return attr;
-  }
-
-  attr = sculpt_alloc_attr(ss);
-
-  /* Create attribute. */
-  sculpt_attribute_create(
-      ss, ob, domain, proptype, name, attr, params, pbvhtype, flat_array_for_bmesh);
-  sculpt_attribute_update_refs(ob);
-
-  return attr;
-}
-
-SculptAttribute *BKE_sculpt_attribute_ensure(Object *ob,
-                                             AttrDomain domain,
-                                             eCustomDataType proptype,
-                                             const char *name,
-                                             const SculptAttributeParams *params)
-{
-  SculptAttributeParams temp_params = *params;
-
-  return sculpt_attribute_ensure_ex(
-      ob, domain, proptype, name, &temp_params, BKE_pbvh_type(ob->sculpt->pbvh), true);
-}
-
-static void sculptsession_bmesh_attr_update_internal(Object *ob)
-{
-  using namespace blender;
-  SculptSession *ss = ob->sculpt;
-
-  sculptsession_bmesh_add_layers(ob);
-
-  if (ss->pbvh) {
-    bke::pbvh::update_bmesh_offsets(ss->pbvh,
-                                    ob->sculpt->attrs.dyntopo_node_id_vertex->bmesh_cd_offset,
-                                    ob->sculpt->attrs.dyntopo_node_id_face->bmesh_cd_offset);
-  }
-}
-
-static void sculptsession_bmesh_add_layers(Object *ob)
-{
-  SculptSession *ss = ob->sculpt;
-  SculptAttributeParams params = {0};
-
-  ss->attrs.dyntopo_node_id_vertex = sculpt_attribute_ensure_ex(
-      ob,
-      AttrDomain::Point,
-      CD_PROP_INT32,
-      SCULPT_ATTRIBUTE_NAME(dyntopo_node_id_vertex),
-      &params,
-      PBVH_BMESH,
-      false);
-
-  ss->attrs.dyntopo_node_id_face = sculpt_attribute_ensure_ex(
-      ob,
-      AttrDomain::Face,
-      CD_PROP_INT32,
-      SCULPT_ATTRIBUTE_NAME(dyntopo_node_id_face),
-      &params,
-      PBVH_BMESH,
-      false);
-}
-
-void BKE_sculpt_attributes_destroy_temporary_stroke(Object *ob)
-{
-  SculptSession *ss = ob->sculpt;
-
-  for (int i = 0; i < SCULPT_MAX_ATTRIBUTES; i++) {
-    SculptAttribute *attr = ss->temp_attributes + i;
-
-    if (attr->params.stroke_only) {
-      BKE_sculpt_attribute_destroy(ob, attr);
-    }
-  }
-}
-
-static void sculpt_attribute_update_refs(Object *ob)
-{
-  SculptSession *ss = ob->sculpt;
-
-  /* Run twice, in case sculpt_attr_update had to recreate a layer and messed up #BMesh offsets. */
-  for (int i = 0; i < 2; i++) {
-    for (int j = 0; j < SCULPT_MAX_ATTRIBUTES; j++) {
-      SculptAttribute *attr = ss->temp_attributes + j;
-
-      if (attr->used) {
-        sculpt_attr_update(ob, attr);
-      }
-    }
-
-    if (ss->bm) {
-      sculptsession_bmesh_attr_update_internal(ob);
-    }
-  }
-
-  Mesh *mesh = BKE_object_get_original_mesh(ob);
-
-  if (ss->pbvh) {
-    BKE_pbvh_update_active_vcol(ss->pbvh, mesh);
-  }
-}
-
-void BKE_sculpt_attribute_destroy_temporary_all(Object *ob)
-{
-  SculptSession *ss = ob->sculpt;
-
-  for (int i = 0; i < SCULPT_MAX_ATTRIBUTES; i++) {
-    SculptAttribute *attr = ss->temp_attributes + i;
-
-    if (attr->used && !attr->params.permanent) {
-      BKE_sculpt_attribute_destroy(ob, attr);
-    }
-  }
-}
-
-bool BKE_sculpt_attribute_destroy(Object *ob, SculptAttribute *attr)
-{
-  SculptSession *ss = ob->sculpt;
-  AttrDomain domain = attr->domain;
-
-  BLI_assert(attr->used);
-
-  /* Remove from convenience pointer struct. */
-  SculptAttribute **ptrs = (SculptAttribute **)&ss->attrs;
-  int ptrs_num = sizeof(ss->attrs) / sizeof(void *);
-
-  for (int i = 0; i < ptrs_num; i++) {
-    if (ptrs[i] == attr) {
-      ptrs[i] = nullptr;
-    }
-  }
-
-  /* Remove from internal temp_attributes array. */
-  for (int i = 0; i < SCULPT_MAX_ATTRIBUTES; i++) {
-    SculptAttribute *attr2 = ss->temp_attributes + i;
-
-    if (STREQ(attr2->name, attr->name) && attr2->domain == attr->domain &&
-        attr2->proptype == attr->proptype)
-    {
-
-      attr2->used = false;
-    }
-  }
-
-  Mesh *mesh = BKE_object_get_original_mesh(ob);
-
-  if (attr->simple_array) {
-    MEM_SAFE_FREE(attr->data);
-  }
-  else if (ss->bm) {
-    CustomData *cdata = attr->domain == AttrDomain::Point ? &ss->bm->vdata : &ss->bm->pdata;
-
-    BM_data_layer_free_named(ss->bm, cdata, attr->name);
-  }
-  else {
-    CustomData *cdata = nullptr;
-    int totelem = 0;
-
-    switch (domain) {
-      case AttrDomain::Point:
-        cdata = ss->bm ? &ss->bm->vdata : &mesh->vert_data;
-        totelem = ss->totvert;
-        break;
-      case AttrDomain::Face:
-        cdata = ss->bm ? &ss->bm->pdata : &mesh->face_data;
-        totelem = ss->totfaces;
-        break;
-      default:
-        BLI_assert_unreachable();
-        return false;
-    }
-
-    /* We may have been called after destroying ss->bm in which case attr->layer
-     * might be invalid.
-     */
-    int layer_i = CustomData_get_named_layer_index(cdata, attr->proptype, attr->name);
-    if (layer_i != 0) {
-      CustomData_free_layer(cdata, attr->proptype, totelem, layer_i);
-    }
-
-    sculpt_attribute_update_refs(ob);
-  }
-
-  attr->data = nullptr;
-  attr->used = false;
-
-  return true;
-}
+}  // namespace blender

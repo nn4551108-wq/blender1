@@ -9,13 +9,15 @@ from bpy.types import (
     Panel,
 )
 
-from bl_ui.properties_grease_pencil_common import (
-    GreasePencilLayerMasksPanel,
-    GreasePencilLayerTransformPanel,
-    GreasePencilLayerAdjustmentsPanel,
-    GreasePencilLayerRelationsPanel,
-    GreasePencilLayerDisplayPanel,
+from bl_ui.properties_data_grease_pencil import (
+    GreasePencil_LayerMaskPanel,
+    GreasePencil_LayerTransformPanel,
+    GreasePencil_LayerRelationsPanel,
+    GreasePencil_LayerAdjustmentsPanel,
+    GreasePencil_LayerDisplayPanel,
 )
+from bl_ui.space_time import playback_controls
+from bl_ui.properties_data_mesh import draw_shape_key_properties
 
 from rna_prop_ui import PropertyPanel
 
@@ -28,10 +30,15 @@ from rna_prop_ui import PropertyPanel
 def dopesheet_filter(layout, context):
     dopesheet = context.space_data.dopesheet
     is_nla = context.area.type == 'NLA_EDITOR'
+    is_action_editor = not is_nla and context.space_data.mode == 'ACTION'
 
     row = layout.row(align=True)
+    if is_action_editor:
+        row.prop(dopesheet, "show_only_slot_of_active_object", text="")
     row.prop(dopesheet, "show_only_selected", text="")
     row.prop(dopesheet, "show_hidden", text="")
+    if context.preferences.experimental.use_new_animfilter:
+        row.prop(dopesheet, "use_minimal_grouping", text="")
 
     if is_nla:
         row.prop(dopesheet, "show_missing_nla", text="")
@@ -119,6 +126,8 @@ class DopesheetFilterPopoverBase:
             flow.prop(dopesheet, "show_pointclouds", text="Point Clouds")
         if bpy.data.volumes:
             flow.prop(dopesheet, "show_volumes", text="Volumes")
+        if bpy.data.lightprobes:
+            flow.prop(dopesheet, "show_lightprobes", text="Light Probes")
 
         # data types
         flow.prop(dopesheet, "show_worlds", text="Worlds")
@@ -199,82 +208,54 @@ class DOPESHEET_HT_header(Header):
 
         layout.template_header()
 
-        if st.mode == 'TIMELINE':
-            from bl_ui.space_time import (
-                TIME_MT_editor_menus,
-                TIME_HT_editor_buttons,
-            )
-            TIME_MT_editor_menus.draw_collapsible(context, layout)
-            TIME_HT_editor_buttons.draw_header(context, layout)
-        else:
+        if st.mode != 'TIMELINE':
+            # Timeline mode is special, as it's presented as a sub-type of the
+            # dope sheet editor, rather than a mode. So this shouldn't show the
+            # mode selector.
             layout.prop(st, "ui_mode", text="")
 
-            DOPESHEET_MT_editor_menus.draw_collapsible(context, layout)
-            DOPESHEET_HT_editor_buttons.draw_header(context, layout)
+        DOPESHEET_MT_editor_menus.draw_collapsible(context, layout)
+        DOPESHEET_HT_editor_buttons.draw_header(context, layout)
 
 
 # Header for "normal" dopesheet editor modes (e.g. Dope Sheet, Action, Shape Keys, etc.)
 class DOPESHEET_HT_editor_buttons:
 
-    @staticmethod
-    def draw_header(context, layout):
+    @classmethod
+    def draw_header(cls, context, layout):
         st = context.space_data
-        tool_settings = context.tool_settings
 
-        if st.mode in {'ACTION', 'SHAPEKEY'}:
-            # TODO: These buttons need some tidying up -
-            # Probably by using a popover, and bypassing the template_id() here
-            row = layout.row(align=True)
-            row.operator("action.layer_prev", text="", icon='TRIA_DOWN')
-            row.operator("action.layer_next", text="", icon='TRIA_UP')
+        if st.mode == 'TIMELINE':
+            playback_controls(layout, context)
+            layout.separator()
+            cls._draw_overlay_selector(context, layout)
+            return
 
-            row = layout.row(align=True)
-            row.operator("action.push_down", text="Push Down", icon='NLA_PUSHDOWN')
-            row.operator("action.stash", text="Stash", icon='FREEZE')
-
+        if st.mode in {'ACTION', 'SHAPEKEY'} and context.object:
             layout.separator_spacer()
-
-            layout.template_ID(st, "action", new="action.new", unlink="action.unlink")
+            cls._draw_action_selector(context, layout)
 
         # Layer management
         if st.mode == 'GPENCIL':
             ob = context.active_object
 
-            if context.preferences.experimental.use_grease_pencil_version3:
-                enable_but = ob is not None and ob.type == 'GREASEPENCIL'
+            enable_but = ob is not None and ob.type == 'GREASEPENCIL'
 
-                row = layout.row(align=True)
-                row.enabled = enable_but
-                row.operator("grease_pencil.layer_add", icon='ADD', text="")
-                row.operator("grease_pencil.layer_remove", icon='REMOVE', text="")
-                row.menu("GREASE_PENCIL_MT_grease_pencil_add_layer_extra", icon='DOWNARROW_HLT', text="")
+            row = layout.row(align=True)
+            row.enabled = enable_but
+            row.operator("grease_pencil.layer_add", icon='ADD', text="")
+            row.operator("grease_pencil.layer_remove", icon='REMOVE', text="")
+            row.menu("GREASE_PENCIL_MT_grease_pencil_add_layer_extra", icon='DOWNARROW_HLT', text="")
 
-                row = layout.row(align=True)
-                row.enabled = enable_but
-                row.operator("anim.channels_move", icon='TRIA_UP', text="").direction = 'UP'
-                row.operator("anim.channels_move", icon='TRIA_DOWN', text="").direction = 'DOWN'
+            row = layout.row(align=True)
+            row.enabled = enable_but
+            row.operator("anim.channels_move", icon='TRIA_UP', text="").direction = 'UP'
+            row.operator("anim.channels_move", icon='TRIA_DOWN', text="").direction = 'DOWN'
 
-                row = layout.row(align=True)
-                row.enabled = enable_but
-                row.operator("grease_pencil.layer_isolate", icon='RESTRICT_VIEW_ON', text="").affect_visibility = True
-                row.operator("grease_pencil.layer_isolate", icon='LOCKED', text="").affect_visibility = False
-            else:
-                enable_but = ob is not None and ob.type == 'GPENCIL'
-                row = layout.row(align=True)
-                row.enabled = enable_but
-                row.operator("gpencil.layer_add", icon='ADD', text="")
-                row.operator("gpencil.layer_remove", icon='REMOVE', text="")
-                row.menu("GPENCIL_MT_layer_context_menu", icon='DOWNARROW_HLT', text="")
-
-                row = layout.row(align=True)
-                row.enabled = enable_but
-                row.operator("gpencil.layer_move", icon='TRIA_UP', text="").type = 'UP'
-                row.operator("gpencil.layer_move", icon='TRIA_DOWN', text="").type = 'DOWN'
-
-                row = layout.row(align=True)
-                row.enabled = enable_but
-                row.operator("gpencil.layer_isolate", icon='RESTRICT_VIEW_ON', text="").affect_visibility = True
-                row.operator("gpencil.layer_isolate", icon='LOCKED', text="").affect_visibility = False
+            row = layout.row(align=True)
+            row.enabled = enable_but
+            row.operator("grease_pencil.layer_isolate", icon='RESTRICT_VIEW_ON', text="").affect_visibility = True
+            row.operator("grease_pencil.layer_isolate", icon='LOCKED', text="").affect_visibility = False
 
         layout.separator_spacer()
 
@@ -292,6 +273,8 @@ class DOPESHEET_HT_editor_buttons:
             text="",
             icon='FILTER',
         )
+
+        tool_settings = context.tool_settings
 
         # Grease Pencil mode doesn't need snapping, as it's frame-aligned only
         if st.mode != 'GPENCIL':
@@ -314,6 +297,67 @@ class DOPESHEET_HT_editor_buttons:
             icon_only=True,
             panel="DOPESHEET_PT_proportional_edit",
         )
+
+        cls._draw_overlay_selector(context, layout)
+
+    @classmethod
+    def _draw_overlay_selector(cls, context, layout):
+        st = context.space_data
+
+        overlays = st.overlays
+        row = layout.row(align=True)
+        row.prop(overlays, "show_overlays", text="", icon='OVERLAY')
+        sub = row.row(align=True)
+        sub.popover(panel="DOPESHEET_PT_overlay", text="")
+        sub.active = overlays.show_overlays
+
+    @classmethod
+    def _draw_action_selector(cls, context, layout):
+        animated_id = cls._get_animated_id(context)
+        if not animated_id:
+            return
+
+        row = layout.row()
+        if animated_id.animation_data and animated_id.animation_data.use_tweak_mode:
+            row.enabled = False
+
+        row.template_action(animated_id, new="action.new", unlink="action.unlink")
+
+        adt = animated_id and animated_id.animation_data
+        if not adt or not adt.action:
+            return
+
+        # Store the animated ID in the context, so that the new/unlink operators
+        # have access to it.
+        row.context_pointer_set("animated_id", animated_id)
+        row.template_search(
+            adt, "action_slot",
+            adt, "action_suitable_slots",
+            new="anim.slot_new_for_id",
+            unlink="anim.slot_unassign_from_id",
+        )
+
+    @staticmethod
+    def _get_animated_id(context):
+        st = context.space_data
+        match st.mode:
+            case 'ACTION':
+                return context.object
+            case 'SHAPEKEY':
+                return getattr(context.object.data, "shape_keys", None)
+            case _:
+                print("Dope Sheet mode '{:s}' not expected to have an Action selector".format(st.mode))
+                return context.object
+
+
+class DOPESHEET_HT_playback_controls(Header):
+    bl_space_type = 'DOPESHEET_EDITOR'
+    bl_region_type = 'FOOTER'
+
+    def draw(self, context):
+        layout = self.layout
+
+        playback_controls(layout, context)
 
 
 class DOPESHEET_PT_snapping(Panel):
@@ -354,21 +398,37 @@ class DOPESHEET_MT_editor_menus(Menu):
     def draw(self, context):
         layout = self.layout
         st = context.space_data
+        active_action = context.active_action
+
+        if st.mode == 'TIMELINE':
+            # Draw the 'timeline' menus, which are simpler. Most importantly, the
+            # 'selected only' toggle is in the menu, and actually stored as a scene
+            # flag instead of the space data.
+            horizontal = (layout.direction == 'VERTICAL')
+            if horizontal:
+                row = layout.row()
+                sub = row.row(align=True)
+            else:
+                sub = layout
+            sub.menu("TIME_MT_view")
+            if st.show_markers:
+                sub.menu("DOPESHEET_MT_marker")
+            return
 
         layout.menu("DOPESHEET_MT_view")
         layout.menu("DOPESHEET_MT_select")
         if st.show_markers:
             layout.menu("DOPESHEET_MT_marker")
 
-        if st.mode == 'DOPESHEET' or (st.mode == 'ACTION' and st.action is not None):
+        if st.mode == 'DOPESHEET' or (st.mode == 'ACTION' and active_action is not None):
             layout.menu("DOPESHEET_MT_channel")
         elif st.mode == 'GPENCIL':
             layout.menu("DOPESHEET_MT_gpencil_channel")
 
-        if st.mode != 'GPENCIL':
-            layout.menu("DOPESHEET_MT_key")
-        else:
-            layout.menu("DOPESHEET_MT_gpencil_key")
+        layout.menu("DOPESHEET_MT_key")
+
+        if st.mode in {'ACTION', 'SHAPEKEY'} and active_action is not None:
+            layout.menu("DOPESHEET_MT_action")
 
 
 class DOPESHEET_MT_view(Menu):
@@ -382,10 +442,15 @@ class DOPESHEET_MT_view(Menu):
         layout.prop(st, "show_region_ui")
         layout.prop(st, "show_region_hud")
         layout.prop(st, "show_region_channels")
+        layout.prop(st, "show_region_footer", text="Playback Controls")
         layout.separator()
 
         layout.operator("action.view_selected")
         layout.operator("action.view_all")
+        if context.scene.use_preview_range:
+            layout.operator("anim.scene_range_frame", text="Frame Preview Range")
+        else:
+            layout.operator("anim.scene_range_frame", text="Frame Scene Range")
         layout.operator("action.view_frame")
         layout.separator()
 
@@ -420,19 +485,50 @@ class DOPESHEET_MT_view(Menu):
         props.value = 'GRAPH_EDITOR'
         layout.separator()
 
+        layout.menu("DOPESHEET_MT_cache")
+        layout.separator()
+
         layout.menu("INFO_MT_area")
 
 
 class DOPESHEET_MT_view_pie(Menu):
     bl_label = "View"
 
-    def draw(self, _context):
+    def draw(self, context):
         layout = self.layout
 
         pie = layout.menu_pie()
         pie.operator("action.view_all")
         pie.operator("action.view_selected", icon='ZOOM_SELECTED')
         pie.operator("action.view_frame")
+        if context.scene.use_preview_range:
+            pie.operator("anim.scene_range_frame", text="Frame Preview Range")
+        else:
+            pie.operator("anim.scene_range_frame", text="Frame Scene Range")
+
+
+class DOPESHEET_MT_cache(Menu):
+    bl_label = "Cache"
+
+    def draw(self, context):
+        layout = self.layout
+
+        st = context.space_data
+
+        layout.prop(st, "show_cache")
+
+        layout.separator()
+
+        col = layout.column()
+        col.enabled = st.show_cache
+        col.prop(st, "cache_softbody")
+        col.prop(st, "cache_particles")
+        col.prop(st, "cache_cloth")
+        col.prop(st, "cache_compositor")
+        col.prop(st, "cache_simulation_nodes")
+        col.prop(st, "cache_smoke")
+        col.prop(st, "cache_dynamicpaint")
+        col.prop(st, "cache_rigidbody")
 
 
 class DOPESHEET_MT_select(Menu):
@@ -448,9 +544,18 @@ class DOPESHEET_MT_select(Menu):
         layout.separator()
         layout.operator("action.select_box").axis_range = False
         layout.operator("action.select_box", text="Box Select (Axis Range)").axis_range = True
-
         layout.operator("action.select_circle")
         layout.operator_menu_enum("action.select_lasso", "mode")
+
+        # FIXME: grease pencil mode isn't supported for these yet, so skip for that mode only
+        if context.space_data.mode != 'GPENCIL':
+            layout.separator()
+            layout.operator("action.select_more", text="More")
+            layout.operator("action.select_less", text="Less")
+
+            layout.separator()
+            layout.operator("action.select_linked")
+            layout.operator_menu_enum("action.select_by_type", "type")
 
         layout.separator()
         layout.operator("action.select_column", text="Columns on Selected Keys").mode = 'KEYS'
@@ -467,15 +572,6 @@ class DOPESHEET_MT_select(Menu):
         props.extend = False
         props.mode = 'RIGHT'
 
-        # FIXME: grease pencil mode isn't supported for these yet, so skip for that mode only
-        if context.space_data.mode != 'GPENCIL':
-            layout.separator()
-            layout.operator("action.select_more")
-            layout.operator("action.select_less")
-
-            layout.separator()
-            layout.operator("action.select_linked")
-
 
 class DOPESHEET_MT_marker(Menu):
     bl_label = "Marker"
@@ -488,7 +584,7 @@ class DOPESHEET_MT_marker(Menu):
 
         st = context.space_data
 
-        if st.mode in {'ACTION', 'SHAPEKEY'} and st.action:
+        if st.mode in {'ACTION', 'SHAPEKEY'} and context.active_action:
             layout.separator()
             layout.prop(st, "show_pose_markers")
 
@@ -509,11 +605,10 @@ class DOPESHEET_MT_channel(Menu):
 
         layout.operator_context = 'INVOKE_REGION_CHANNELS'
 
-        layout.operator("anim.channels_delete")
-        layout.operator("action.clean", text="Clean Channels").channels = True
+        layout.operator("anim.channels_view_selected")
 
         layout.separator()
-        layout.operator("anim.channels_group")
+        layout.operator("anim.channels_group", text="Group Channels...")
         layout.operator("anim.channels_ungroup")
 
         layout.separator()
@@ -530,51 +625,78 @@ class DOPESHEET_MT_channel(Menu):
         layout.operator("anim.channels_collapse")
 
         layout.separator()
-        layout.operator_menu_enum("anim.channels_move", "direction", text="Move...")
+        layout.operator_menu_enum("anim.channels_move", "direction", text="Move Channels")
 
         layout.separator()
         layout.operator("anim.channels_fcurves_enable")
 
         layout.separator()
-        layout.operator("anim.channels_view_selected")
+        layout.operator("anim.channels_bake")
+
+        layout.separator()
+        layout.operator("action.clean", text="Clean Channels").channels = True
+        layout.operator("anim.channels_delete", icon='X')
+
+
+class DOPESHEET_MT_action(Menu):
+    bl_label = "Action"
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator("anim.merge_animation")
+        layout.operator("anim.separate_slots")
+        layout.operator("anim.replace_action", text="Replace Action...")
+        layout.operator("anim.replace_action_new")
+        layout.operator("anim.replace_action_duplicate")
+
+        layout.separator()
+        layout.operator("anim.slot_channels_move_to_new_action")
+
+        layout.separator()
+        layout.operator("action.push_down", text="Push Down Action", icon='NLA_PUSHDOWN')
+        layout.operator("action.stash", text="Stash Action", icon='FREEZE')
 
 
 class DOPESHEET_MT_key(Menu):
     bl_label = "Key"
 
-    def draw(self, _context):
+    def draw(self, context):
         layout = self.layout
+        ob = context.active_object
 
         layout.menu("DOPESHEET_MT_key_transform", text="Transform")
 
-        layout.operator_menu_enum("action.snap", "type", text="Snap")
         layout.operator_menu_enum("action.mirror", "type", text="Mirror")
+        layout.operator_menu_enum("action.snap", "type", text="Snap")
 
+        layout.separator()
+        layout.operator("action.frame_jump", text="Jump to Selected")
+
+        layout.separator()
+
+        layout.operator("action.copy", icon='COPYDOWN')
+        layout.operator("action.paste", icon='PASTEDOWN')
+        layout.operator("action.paste", text="Paste Flipped", icon='PASTEFLIPDOWN').flipped = True
         layout.separator()
         layout.operator("action.keyframe_insert")
-
-        layout.separator()
-        layout.operator("action.frame_jump")
-
-        layout.separator()
-        layout.operator("action.copy")
-        layout.operator("action.paste")
-        layout.operator("action.paste", text="Paste Flipped").flipped = True
-        layout.operator("action.duplicate_move")
-        layout.operator("action.delete")
+        layout.operator("action.duplicate_move", icon='DUPLICATE')
 
         layout.separator()
         layout.operator_menu_enum("action.keyframe_type", "type", text="Keyframe Type")
         layout.operator_menu_enum("action.handle_type", "type", text="Handle Type")
         layout.operator_menu_enum("action.interpolation_type", "type", text="Interpolation Mode")
-        layout.operator_menu_enum("action.easing_type", "type", text="Easing Mode")
+        layout.operator_menu_enum("action.easing_type", "type", text="Easing Type")
 
         layout.separator()
-        layout.operator("action.clean").channels = False
         layout.operator("action.bake_keys")
 
         layout.separator()
         layout.operator("graph.euler_filter", text="Discontinuity (Euler) Filter")
+        layout.separator()
+        layout.operator("action.clean").channels = False
+        if ob and ob.type == 'GREASEPENCIL':
+            layout.operator("grease_pencil.delete_breakdown")
+        layout.operator("action.delete", icon='X')
 
 
 class DOPESHEET_MT_key_transform(Menu):
@@ -595,7 +717,7 @@ class DopesheetActionPanelBase:
 
     @classmethod
     def draw_generic_panel(cls, _context, layout, action):
-        layout.label(text=action.name, icon='ACTION')
+        layout.label(text=action.name, icon='ACTION', translate=False)
 
         layout.prop(action, "use_frame_range")
 
@@ -635,6 +757,42 @@ class DOPESHEET_PT_action(DopesheetActionPanelBase, Panel):
         self.draw_generic_panel(context, self.layout, action)
 
 
+class DOPESHEET_PT_action_slot(Panel):
+    bl_space_type = 'DOPESHEET_EDITOR'
+    bl_region_type = 'UI'
+    bl_category = "Action"
+    bl_label = "Slot"
+
+    @classmethod
+    def poll(cls, context):
+        action = context.active_action
+        return bool(action and action.slots.active)
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+
+        action = context.active_action
+        slot = action.slots.active
+
+        layout.prop(slot, "name_display", text="Name")
+
+        # Draw the ID type of the slot.
+        try:
+            enum_items = slot.bl_rna.properties['target_id_type'].enum_items
+            idtype_label = enum_items[slot.target_id_type].name
+        except (KeyError, IndexError, AttributeError) as ex:
+            idtype_label = str(ex)
+
+        split = layout.split(factor=layout.property_split_factor)
+        split.alignment = 'RIGHT'
+        split.label(text="Type")
+        split.alignment = 'LEFT'
+
+        split.label(text=idtype_label, icon_value=slot.target_id_type_icon)
+
+
 #######################################
 # Grease Pencil Editing
 
@@ -646,7 +804,7 @@ class DOPESHEET_MT_gpencil_channel(Menu):
 
         layout.operator_context = 'INVOKE_REGION_CHANNELS'
 
-        layout.operator("anim.channels_delete")
+        layout.operator("anim.channels_view_selected")
 
         layout.separator()
         layout.operator("anim.channels_setting_toggle")
@@ -662,31 +820,10 @@ class DOPESHEET_MT_gpencil_channel(Menu):
         # layout.operator("anim.channels_collapse")
 
         layout.separator()
-        layout.operator_menu_enum("anim.channels_move", "direction", text="Move...")
+        layout.operator_menu_enum("anim.channels_move", "direction", text="Move Channels")
 
         layout.separator()
-        layout.operator("anim.channels_view_selected")
-
-
-class DOPESHEET_MT_gpencil_key(Menu):
-    bl_label = "Key"
-
-    def draw(self, _context):
-        layout = self.layout
-
-        layout.menu("DOPESHEET_MT_key_transform", text="Transform")
-        layout.operator_menu_enum("action.snap", "type", text="Snap")
-        layout.operator_menu_enum("action.mirror", "type", text="Mirror")
-
-        layout.separator()
-        layout.operator("action.keyframe_insert")
-
-        layout.separator()
-        layout.operator("action.delete")
-        layout.operator("gpencil.interpolate_reverse")
-
-        layout.separator()
-        layout.operator("action.keyframe_type", text="Keyframe Type")
+        layout.operator("anim.channels_delete", icon='X')
 
 
 class DOPESHEET_MT_delete(Menu):
@@ -695,7 +832,7 @@ class DOPESHEET_MT_delete(Menu):
     def draw(self, _context):
         layout = self.layout
 
-        layout.operator("action.delete")
+        layout.operator("action.delete", icon='X')
 
         layout.separator()
 
@@ -715,7 +852,10 @@ class DOPESHEET_MT_context_menu(Menu):
         layout.operator("action.copy", text="Copy", icon='COPYDOWN')
         layout.operator("action.paste", text="Paste", icon='PASTEDOWN')
         layout.operator("action.paste", text="Paste Flipped", icon='PASTEFLIPDOWN').flipped = True
+        layout.separator()
 
+        layout.operator("action.keyframe_insert").type = 'SEL'
+        layout.operator("action.duplicate_move", icon='DUPLICATE')
         layout.separator()
 
         layout.operator_menu_enum("action.keyframe_type", "type", text="Keyframe Type")
@@ -723,27 +863,18 @@ class DOPESHEET_MT_context_menu(Menu):
         if st.mode != 'GPENCIL':
             layout.operator_menu_enum("action.handle_type", "type", text="Handle Type")
             layout.operator_menu_enum("action.interpolation_type", "type", text="Interpolation Mode")
-            layout.operator_menu_enum("action.easing_type", "type", text="Easing Mode")
-
-        layout.separator()
-
-        layout.operator("action.keyframe_insert").type = 'SEL'
-        layout.operator("action.duplicate_move")
-
-        if st.mode == 'GPENCIL':
-            layout.separator()
-
-        layout.operator_context = 'EXEC_REGION_WIN'
-        layout.operator("action.delete")
-
-        if st.mode == 'GPENCIL':
-            layout.operator("gpencil.interpolate_reverse")
-            layout.operator("gpencil.frame_clean_duplicate", text="Delete Duplicate Frames")
+            layout.operator_menu_enum("action.easing_type", "type", text="Easing Type")
 
         layout.separator()
 
         layout.operator_menu_enum("action.mirror", "type", text="Mirror")
         layout.operator_menu_enum("action.snap", "type", text="Snap")
+
+        layout.separator()
+        if st.mode == 'GPENCIL':
+            layout.operator("grease_pencil.delete_breakdown")
+        layout.operator_context = 'EXEC_REGION_WIN'
+        layout.operator("action.delete", icon='X')
 
 
 class DOPESHEET_MT_channel_context_menu(Menu):
@@ -760,6 +891,7 @@ class DOPESHEET_MT_channel_context_menu(Menu):
         layout.separator()
         layout.operator("anim.channels_view_selected")
 
+        layout.separator()
         layout.operator("anim.channels_setting_enable", text="Mute Channels").type = 'MUTE'
         layout.operator("anim.channels_setting_disable", text="Unmute Channels").type = 'MUTE'
         layout.separator()
@@ -767,7 +899,7 @@ class DOPESHEET_MT_channel_context_menu(Menu):
         layout.operator("anim.channels_setting_disable", text="Unprotect Channels").type = 'PROTECT'
 
         layout.separator()
-        layout.operator("anim.channels_group")
+        layout.operator("anim.channels_group", text="Group Channels...")
         layout.operator("anim.channels_ungroup")
 
         layout.separator()
@@ -781,6 +913,7 @@ class DOPESHEET_MT_channel_context_menu(Menu):
 
         if is_graph_editor:
             layout.operator_menu_enum("graph.fmodifier_add", "type", text="Add F-Curve Modifier").only_active = False
+            layout.operator("graph.fmodifier_delete", text="Delete F-Curve Modifiers")
             layout.separator()
             layout.operator("graph.hide", text="Hide Selected Curves").unselected = False
             layout.operator("graph.hide", text="Hide Unselected Curves").unselected = True
@@ -791,14 +924,13 @@ class DOPESHEET_MT_channel_context_menu(Menu):
         layout.operator("anim.channels_collapse")
 
         layout.separator()
-        layout.operator_menu_enum("anim.channels_move", "direction", text="Move...")
+        layout.operator_menu_enum("anim.channels_move", "direction", text="Move Channels")
 
         layout.separator()
 
-        layout.operator("anim.channels_delete")
-
         if is_graph_editor and context.space_data.mode == 'DRIVERS':
             layout.operator("graph.driver_delete_invalid")
+        layout.operator("anim.channels_delete", icon='X')
 
 
 class DOPESHEET_MT_snap_pie(Menu):
@@ -814,7 +946,7 @@ class DOPESHEET_MT_snap_pie(Menu):
         pie.operator("action.snap", text="Selection to Nearest Marker").type = 'NEAREST_MARKER'
 
 
-class LayersDopeSheetPanel:
+class GreasePencilLayersDopeSheetPanel:
     bl_space_type = 'DOPESHEET_EDITOR'
     bl_region_type = 'UI'
     bl_category = "View"
@@ -823,21 +955,18 @@ class LayersDopeSheetPanel:
     def poll(cls, context):
         st = context.space_data
         ob = context.object
-        if st.mode != 'GPENCIL' or ob is None or ob.type != 'GPENCIL':
+        if st.mode != 'GPENCIL' or ob is None or ob.type != 'GREASEPENCIL':
             return False
 
-        gpd = ob.data
-        gpl = gpd.layers.active
-        if gpl:
+        grease_pencil = ob.data
+        active_layer = grease_pencil.layers.active
+        if active_layer:
             return True
 
         return False
 
 
-class DOPESHEET_PT_gpencil_mode(LayersDopeSheetPanel, Panel):
-    # bl_space_type = 'DOPESHEET_EDITOR'
-    # bl_region_type = 'UI'
-    # bl_category = "View"
+class DOPESHEET_PT_grease_pencil_mode(GreasePencilLayersDopeSheetPanel, Panel):
     bl_label = "Layer"
 
     def draw(self, context):
@@ -846,61 +975,134 @@ class DOPESHEET_PT_gpencil_mode(LayersDopeSheetPanel, Panel):
         layout.use_property_decorate = False
 
         ob = context.object
-        gpd = ob.data
-        gpl = gpd.layers.active
-        if gpl:
-            row = layout.row(align=True)
-            row.prop(gpl, "blend_mode", text="Blend")
+        grease_pencil = ob.data
+        active_layer = grease_pencil.layers.active
 
+        if active_layer:
             row = layout.row(align=True)
-            row.prop(gpl, "opacity", text="Opacity", slider=True)
+            row.prop(active_layer, "blend_mode", text="Blend")
 
             row = layout.row(align=True)
-            row.prop(gpl, "use_lights", text="Lights")
+            row.prop(active_layer, "opacity", text="Opacity", slider=True)
+
+            row = layout.row(align=True)
+            row.prop(active_layer, "use_lights", text="Lights")
 
 
-class DOPESHEET_PT_gpencil_layer_masks(LayersDopeSheetPanel, GreasePencilLayerMasksPanel, Panel):
+class DOPESHEET_PT_grease_pencil_layer_masks(GreasePencilLayersDopeSheetPanel, GreasePencil_LayerMaskPanel, Panel):
     bl_label = "Masks"
-    bl_parent_id = "DOPESHEET_PT_gpencil_mode"
+    bl_parent_id = "DOPESHEET_PT_grease_pencil_mode"
     bl_options = {'DEFAULT_CLOSED'}
 
 
-class DOPESHEET_PT_gpencil_layer_transform(LayersDopeSheetPanel, GreasePencilLayerTransformPanel, Panel):
+class DOPESHEET_PT_grease_pencil_layer_transform(
+        GreasePencilLayersDopeSheetPanel,
+        GreasePencil_LayerTransformPanel,
+        Panel,
+):
     bl_label = "Transform"
-    bl_parent_id = "DOPESHEET_PT_gpencil_mode"
+    bl_parent_id = "DOPESHEET_PT_grease_pencil_mode"
     bl_options = {'DEFAULT_CLOSED'}
 
 
-class DOPESHEET_PT_gpencil_layer_adjustments(LayersDopeSheetPanel, GreasePencilLayerAdjustmentsPanel, Panel):
-    bl_label = "Adjustments"
-    bl_parent_id = "DOPESHEET_PT_gpencil_mode"
-    bl_options = {'DEFAULT_CLOSED'}
-
-
-class DOPESHEET_PT_gpencil_layer_relations(LayersDopeSheetPanel, GreasePencilLayerRelationsPanel, Panel):
+class DOPESHEET_PT_grease_pencil_layer_relations(
+        GreasePencilLayersDopeSheetPanel,
+        GreasePencil_LayerRelationsPanel,
+        Panel,
+):
     bl_label = "Relations"
-    bl_parent_id = "DOPESHEET_PT_gpencil_mode"
+    bl_parent_id = "DOPESHEET_PT_grease_pencil_mode"
     bl_options = {'DEFAULT_CLOSED'}
 
 
-class DOPESHEET_PT_gpencil_layer_display(LayersDopeSheetPanel, GreasePencilLayerDisplayPanel, Panel):
+class DOPESHEET_PT_grease_pencil_layer_adjustments(
+        GreasePencilLayersDopeSheetPanel,
+        GreasePencil_LayerAdjustmentsPanel,
+        Panel,
+):
+    bl_label = "Adjustments"
+    bl_parent_id = "DOPESHEET_PT_grease_pencil_mode"
+    bl_options = {'DEFAULT_CLOSED'}
+
+
+class DOPESHEET_PT_grease_pencil_layer_display(
+        GreasePencilLayersDopeSheetPanel,
+        GreasePencil_LayerDisplayPanel,
+        Panel,
+):
     bl_label = "Display"
-    bl_parent_id = "DOPESHEET_PT_gpencil_mode"
+    bl_parent_id = "DOPESHEET_PT_grease_pencil_mode"
     bl_options = {'DEFAULT_CLOSED'}
+
+
+class DOPESHEET_PT_ShapeKey(Panel):
+    bl_space_type = 'DOPESHEET_EDITOR'
+    bl_region_type = 'UI'
+    bl_category = "Shape Key"
+    bl_label = "Shape Key"
+
+    @classmethod
+    def poll(cls, context):
+        st = context.space_data
+        if st.mode != 'SHAPEKEY':
+            return False
+
+        ob = context.object
+        if ob is None or ob.active_shape_key is None:
+            return False
+
+        if not ob.data.shape_keys.use_relative:
+            return False
+
+        return ob.active_shape_key_index > 0
+
+    def draw(self, context):
+        draw_shape_key_properties(context, self.layout)
+
+
+class DOPESHEET_PT_overlay(Panel):
+    bl_space_type = 'DOPESHEET_EDITOR'
+    bl_region_type = 'HEADER'
+    bl_label = "Overlays"
+    bl_ui_units_x = 10
+
+    def draw(self, _context):
+        pass
+
+
+class DOPESHEET_PT_dopesheet_overlay(Panel):
+    bl_space_type = 'DOPESHEET_EDITOR'
+    bl_region_type = 'HEADER'
+    bl_parent_id = "DOPESHEET_PT_overlay"
+    bl_label = "Dope Sheet Overlays"
+    bl_options = {'HIDE_HEADER'}
+
+    def draw(self, context):
+        st = context.space_data
+        workspace = context.workspace
+        overlay_settings = st.overlays
+        layout = self.layout
+
+        layout.active = overlay_settings.show_overlays
+        row = layout.row()
+        row.active = workspace.use_strip_scene_range_for_playback
+        row.prop(overlay_settings, "show_scene_strip_range")
 
 
 classes = (
     DOPESHEET_HT_header,
+    DOPESHEET_HT_playback_controls,
     DOPESHEET_PT_proportional_edit,
     DOPESHEET_MT_editor_menus,
     DOPESHEET_MT_view,
+    DOPESHEET_MT_cache,
     DOPESHEET_MT_select,
     DOPESHEET_MT_marker,
     DOPESHEET_MT_channel,
+    DOPESHEET_MT_action,
     DOPESHEET_MT_key,
     DOPESHEET_MT_key_transform,
     DOPESHEET_MT_gpencil_channel,
-    DOPESHEET_MT_gpencil_key,
     DOPESHEET_MT_delete,
     DOPESHEET_MT_context_menu,
     DOPESHEET_MT_channel_context_menu,
@@ -908,14 +1110,19 @@ classes = (
     DOPESHEET_MT_view_pie,
     DOPESHEET_PT_filters,
     DOPESHEET_PT_action,
-    DOPESHEET_PT_gpencil_mode,
-    DOPESHEET_PT_gpencil_layer_masks,
-    DOPESHEET_PT_gpencil_layer_transform,
-    DOPESHEET_PT_gpencil_layer_adjustments,
-    DOPESHEET_PT_gpencil_layer_relations,
-    DOPESHEET_PT_gpencil_layer_display,
+    DOPESHEET_PT_action_slot,
     DOPESHEET_PT_custom_props_action,
-    DOPESHEET_PT_snapping
+    DOPESHEET_PT_snapping,
+    DOPESHEET_PT_grease_pencil_mode,
+    DOPESHEET_PT_grease_pencil_layer_masks,
+    DOPESHEET_PT_grease_pencil_layer_transform,
+    DOPESHEET_PT_grease_pencil_layer_adjustments,
+    DOPESHEET_PT_grease_pencil_layer_relations,
+    DOPESHEET_PT_grease_pencil_layer_display,
+    DOPESHEET_PT_ShapeKey,
+
+    DOPESHEET_PT_overlay,
+    DOPESHEET_PT_dopesheet_overlay,
 )
 
 if __name__ == "__main__":  # only for live edit.

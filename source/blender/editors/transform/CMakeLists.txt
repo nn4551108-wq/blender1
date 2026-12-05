@@ -4,16 +4,9 @@
 
 set(INC
   ../include
-  ../../blenkernel
-  ../../blentranslation
-  ../../bmesh
-  ../../gpu
   ../../ikplugin
   ../../makesrna
-  ../../render
-  ../../sequencer
-  ../../windowmanager
-  # RNA_prototypes.h
+  # RNA_prototypes.hh
   ${CMAKE_BINARY_DIR}/source/blender/makesrna
 )
 set(INC_SYS
@@ -28,7 +21,6 @@ set(SRC
   transform_convert_cursor.cc
   transform_convert_curve.cc
   transform_convert_curves.cc
-  transform_convert_gpencil_legacy.cc
   transform_convert_graph.cc
   transform_convert_grease_pencil.cc
   transform_convert_lattice.cc
@@ -45,6 +37,7 @@ set(SRC
   transform_convert_object_texspace.cc
   transform_convert_paintcurve.cc
   transform_convert_particle.cc
+  transform_convert_pointcloud.cc
   transform_convert_sculpt.cc
   transform_convert_sequencer.cc
   transform_convert_sequencer_image.cc
@@ -61,7 +54,6 @@ set(SRC
   transform_input.cc
   transform_mode.cc
   transform_mode_align.cc
-  transform_mode_baketime.cc
   transform_mode_bbone_resize.cc
   transform_mode_bend.cc
   transform_mode_boneenvelope.cc
@@ -72,12 +64,13 @@ set(SRC
   transform_mode_edge_seq_slide.cc
   transform_mode_edge_slide.cc
   transform_mode_gpopacity.cc
-  transform_mode_gpshrinkfatten.cc
   transform_mode_maskshrinkfatten.cc
   transform_mode_mirror.cc
   transform_mode_push_pull.cc
   transform_mode_resize.cc
   transform_mode_rotate.cc
+  transform_mode_rotate_quadrants.cc
+  transform_mode_rotate_quadrants.hh
   transform_mode_shear.cc
   transform_mode_shrink_fatten.cc
   transform_mode_skin_resize.cc
@@ -99,13 +92,13 @@ set(SRC
   transform_snap_object_camera.cc
   transform_snap_object_curve.cc
   transform_snap_object_editmesh.cc
+  transform_snap_object_lattice.cc
   transform_snap_object_mesh.cc
   transform_snap_sequencer.cc
 
   transform.hh
   transform_constraints.hh
   transform_convert.hh
-  transform_data.hh
   transform_draw_cursors.hh
   transform_gizmo.hh
   transform_mode.hh
@@ -117,19 +110,24 @@ set(SRC
 set(LIB
   PRIVATE bf::animrig
   PRIVATE bf::blenfont
-  PRIVATE bf::extern::fmtlib
-  bf_blenkernel
+  PRIVATE bf::blentranslation
+  PRIVATE bf::blenkernel
   PRIVATE bf::blenlib
-  bf_bmesh
+  PRIVATE bf::bmesh
   PRIVATE bf::depsgraph
   PRIVATE bf::dna
   bf_editor_mask
-  bf_gpu
+  PRIVATE bf::geometry
+  PRIVATE bf::gpu
+  PRIVATE bf::imbuf
   PRIVATE bf::intern::guardedalloc
+  PRIVATE bf::nodes
+  PRIVATE bf::render
+  PRIVATE bf::sequencer
+  PRIVATE bf::windowmanager
 )
-
 
 blender_add_lib(bf_editor_transform "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")
 
-# RNA_prototypes.h
+# RNA_prototypes.hh
 add_dependencies(bf_editor_transform bf_rna)

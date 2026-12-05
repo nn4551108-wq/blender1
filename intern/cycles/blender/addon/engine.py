@@ -37,7 +37,8 @@ def _parse_command_line():
 
     if args.cycles_device:
         import _cycles
-        _cycles.set_device_override(args.cycles_device)
+        if not _cycles.set_device_override(args.cycles_device):
+            sys.exit(1)
 
 
 def init():
@@ -148,6 +149,12 @@ def view_draw(engine, depsgraph, region, v3d, rv3d):
     _cycles.view_draw(engine.session, depsgraph, v3d, rv3d)
 
 
+def view_pause(engine, pause):
+    import _cycles
+    if engine.session:
+        _cycles.view_pause(engine.session, pause)
+
+
 def available_devices():
     import _cycles
     return _cycles.available_devices()
@@ -175,6 +182,7 @@ def system_info():
 
 def list_render_passes(scene, srl):
     import _cycles
+    from bpy.app.translations import pgettext_n as n_
 
     crl = srl.cycles
 
@@ -185,36 +193,43 @@ def list_render_passes(scene, srl):
     # autopep8: off
 
     # Data passes.
-    if srl.use_pass_z:                     yield ("Depth",         "Z",    'VALUE')
-    if srl.use_pass_mist:                  yield ("Mist",          "Z",    'VALUE')
-    if srl.use_pass_position:              yield ("Position",      "XYZ",  'VECTOR')
-    if srl.use_pass_normal:                yield ("Normal",        "XYZ",  'VECTOR')
-    if srl.use_pass_vector:                yield ("Vector",        "XYZW", 'VECTOR')
-    if srl.use_pass_uv:                    yield ("UV",            "UVA",  'VECTOR')
-    if srl.use_pass_object_index:          yield ("IndexOB",       "X",    'VALUE')
-    if srl.use_pass_material_index:        yield ("IndexMA",       "X",    'VALUE')
+    if srl.use_pass_z:                     yield (n_("Depth"),           "Z",    'VALUE')
+    if srl.use_pass_mist:                  yield (n_("Mist"),            "Z",    'VALUE')
+    if srl.use_pass_position:              yield (n_("Position"),        "XYZ",  'VECTOR')
+    if srl.use_pass_normal:                yield (n_("Normal"),          "XYZ",  'VECTOR')
+    if srl.use_pass_vector:                yield (n_("Vector"),          "XYZW", 'VECTOR')
+    if srl.use_pass_uv:                    yield (n_("UV"),              "UVA",  'VECTOR')
+    if srl.use_pass_object_index:          yield (n_("Object Index"),    "X",    'VALUE')
+    if srl.use_pass_material_index:        yield (n_("Material Index"),  "X",    'VALUE')
 
     # Light passes.
-    if srl.use_pass_diffuse_direct:        yield ("DiffDir",       "RGB",  'COLOR')
-    if srl.use_pass_diffuse_indirect:      yield ("DiffInd",       "RGB",  'COLOR')
-    if srl.use_pass_diffuse_color:         yield ("DiffCol",       "RGB",  'COLOR')
-    if srl.use_pass_glossy_direct:         yield ("GlossDir",      "RGB",  'COLOR')
-    if srl.use_pass_glossy_indirect:       yield ("GlossInd",      "RGB",  'COLOR')
-    if srl.use_pass_glossy_color:          yield ("GlossCol",      "RGB",  'COLOR')
-    if srl.use_pass_transmission_direct:   yield ("TransDir",      "RGB",  'COLOR')
-    if srl.use_pass_transmission_indirect: yield ("TransInd",      "RGB",  'COLOR')
-    if srl.use_pass_transmission_color:    yield ("TransCol",      "RGB",  'COLOR')
-    if crl.use_pass_volume_direct:         yield ("VolumeDir",     "RGB",  'COLOR')
-    if crl.use_pass_volume_indirect:       yield ("VolumeInd",     "RGB",  'COLOR')
-    if srl.use_pass_emit:                  yield ("Emit",          "RGB",  'COLOR')
-    if srl.use_pass_environment:           yield ("Env",           "RGB",  'COLOR')
-    if srl.use_pass_ambient_occlusion:     yield ("AO",            "RGB",  'COLOR')
-    if crl.use_pass_shadow_catcher:        yield ("Shadow Catcher",      "RGB",  'COLOR')
+    if srl.use_pass_diffuse_direct:        yield (n_("Diffuse Direct"),        "RGB",  'COLOR')
+    if srl.use_pass_diffuse_indirect:      yield (n_("Diffuse Indirect"),      "RGB",  'COLOR')
+    if srl.use_pass_diffuse_color:         yield (n_("Diffuse Color"),         "RGB",  'COLOR')
+    if srl.use_pass_glossy_direct:         yield (n_("Glossy Direct"),         "RGB",  'COLOR')
+    if srl.use_pass_glossy_indirect:       yield (n_("Glossy Indirect"),       "RGB",  'COLOR')
+    if srl.use_pass_glossy_color:          yield (n_("Glossy Color"),          "RGB",  'COLOR')
+    if srl.use_pass_transmission_direct:   yield (n_("Transmission Direct"),   "RGB",  'COLOR')
+    if srl.use_pass_transmission_indirect: yield (n_("Transmission Indirect"), "RGB",  'COLOR')
+    if srl.use_pass_transmission_color:    yield (n_("Transmission Color"),    "RGB",  'COLOR')
+    if crl.use_pass_volume_direct:         yield (n_("Volume Direct"),         "RGB",  'COLOR')
+    if crl.use_pass_volume_indirect:       yield (n_("Volume Indirect"),       "RGB",  'COLOR')
+    if crl.use_pass_volume_scatter:        yield (n_("Volume Scatter"),        "RGB",  'COLOR')
+    if crl.use_pass_volume_transmit:       yield (n_("Volume Transmit"),       "RGB",  'COLOR')
+    if crl.use_pass_volume_majorant:       yield (n_("Volume Majorant"),       "Z",    'VALUE')
+    if srl.use_pass_emit:                  yield (n_("Emission"),              "RGB",  'COLOR')
+    if srl.use_pass_environment:           yield (n_("Environment"),           "RGB",  'COLOR')
+    if srl.use_pass_ambient_occlusion:     yield (n_("Ambient Occlusion"),     "RGB",  'COLOR')
+    if crl.use_pass_shadow_catcher:        yield (n_("Shadow Catcher"),        "RGB",  'COLOR')
     # autopep8: on
 
     # Debug passes.
     if crl.pass_debug_sample_count:
-        yield ("Debug Sample Count", "X", 'VALUE')
+        yield (n_("Debug Sample Count"), "X", 'VALUE')
+    if crl.pass_render_time:
+        # Only yield the pass if rendering on CPU
+        if scene.cycles.device == 'CPU':
+            yield (n_("Render Time"), "X", "VALUE")
 
     # Cryptomatte passes.
     # NOTE: Name channels are lowercase RGBA so that compression rules check in OpenEXR DWA code
@@ -233,13 +248,19 @@ def list_render_passes(scene, srl):
 
     # Denoising passes.
     if scene.cycles.use_denoising and crl.use_denoising:
-        yield ("Noisy Image", "RGBA", 'COLOR')
+        yield (n_("Noisy Image"), "RGBA", 'COLOR')
         if crl.use_pass_shadow_catcher:
-            yield ("Noisy Shadow Catcher", "RGB", 'COLOR')
+            yield (n_("Noisy Shadow Catcher"), "RGB", 'COLOR')
     if crl.denoising_store_passes:
-        yield ("Denoising Normal", "XYZ", 'VECTOR')
-        yield ("Denoising Albedo", "RGB", 'COLOR')
-        yield ("Denoising Depth", "Z", 'VALUE')
+        yield (n_("Denoising Albedo"), "RGB", 'COLOR')
+        yield (n_("Denoising Specular Albedo"), "RGB", 'COLOR')
+        yield (n_("Denoising Normal"), "XYZ", 'VECTOR')
+        yield (n_("Denoising Roughness"), "X", 'VALUE')
+        yield (n_("Denoising Depth"), "Z", 'VALUE')
+        if crl.denoising_store_motion_passes:
+            if not (scene.render.use_motion_blur and srl.use_motion_blur):
+                yield (n_("Denoising Backward Motion"), "XYZ", 'VECTOR')
+                yield (n_("Denoising Specular Motion"), "XYZ", 'VECTOR')
 
     # Custom AOV passes.
     for aov in srl.aovs:
@@ -255,10 +276,10 @@ def list_render_passes(scene, srl):
         yield ("Combined_%s" % lightgroup.name, "RGB", 'COLOR')
 
     # Path guiding debug passes.
-    if _cycles.with_debug:
-        yield ("Guiding Color", "RGB", 'COLOR')
-        yield ("Guiding Probability", "X", 'VALUE')
-        yield ("Guiding Average Roughness", "X", 'VALUE')
+    if _cycles.with_debug and scene.cycles.use_guiding:
+        yield (n_("Guiding Color"), "RGB", 'COLOR')
+        yield (n_("Guiding Probability"), "X", 'VALUE')
+        yield (n_("Guiding Average Roughness"), "X", 'VALUE')
 
 
 def register_passes(engine, scene, view_layer):

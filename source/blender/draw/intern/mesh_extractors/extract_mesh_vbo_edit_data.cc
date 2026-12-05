@@ -8,6 +8,8 @@
 
 #include "DNA_meshdata_types.h"
 
+#include "BKE_attribute.hh"
+
 #include "extract_mesh.hh"
 
 #include "draw_cache_impl.hh"
@@ -16,35 +18,31 @@
 
 namespace blender::draw {
 
-/* ---------------------------------------------------------------------- */
-/** \name Extract Edit Mode Data / Flags
- * \{ */
-
 static void mesh_render_data_edge_flag(const MeshRenderData &mr,
                                        const BMEdge *eed,
-                                       EditLoopData *eattr)
+                                       EditLoopData &eattr)
 {
   const ToolSettings *ts = mr.toolsettings;
   const bool is_vertex_select_mode = (ts != nullptr) && (ts->selectmode & SCE_SELECT_VERTEX) != 0;
   const bool is_face_only_select_mode = (ts != nullptr) && (ts->selectmode == SCE_SELECT_FACE);
 
   if (eed == mr.eed_act) {
-    eattr->e_flag |= VFLAG_EDGE_ACTIVE;
+    eattr.e_flag |= VFLAG_EDGE_ACTIVE;
   }
   if (!is_vertex_select_mode && BM_elem_flag_test(eed, BM_ELEM_SELECT)) {
-    eattr->e_flag |= VFLAG_EDGE_SELECTED;
+    eattr.e_flag |= VFLAG_EDGE_SELECTED;
   }
   if (is_vertex_select_mode && BM_elem_flag_test(eed->v1, BM_ELEM_SELECT) &&
       BM_elem_flag_test(eed->v2, BM_ELEM_SELECT))
   {
-    eattr->e_flag |= VFLAG_EDGE_SELECTED;
-    eattr->e_flag |= VFLAG_VERT_SELECTED;
+    eattr.e_flag |= VFLAG_EDGE_SELECTED;
+    eattr.e_flag |= VFLAG_VERT_SELECTED;
   }
   if (BM_elem_flag_test(eed, BM_ELEM_SEAM)) {
-    eattr->e_flag |= VFLAG_EDGE_SEAM;
+    eattr.e_flag |= VFLAG_EDGE_SEAM;
   }
   if (!BM_elem_flag_test(eed, BM_ELEM_SMOOTH)) {
-    eattr->e_flag |= VFLAG_EDGE_SHARP;
+    eattr.e_flag |= VFLAG_EDGE_SHARP;
   }
 
   /* Use active edge color for active face edges because
@@ -55,7 +53,7 @@ static void mesh_render_data_edge_flag(const MeshRenderData &mr,
   if (is_face_only_select_mode) {
     if (mr.efa_act != nullptr) {
       if (BM_edge_in_face(eed, mr.efa_act)) {
-        eattr->e_flag |= VFLAG_EDGE_ACTIVE;
+        eattr.e_flag |= VFLAG_EDGE_ACTIVE;
       }
     }
   }
@@ -64,22 +62,20 @@ static void mesh_render_data_edge_flag(const MeshRenderData &mr,
   if (mr.edge_crease_ofs != -1) {
     float crease = BM_ELEM_CD_GET_FLOAT(eed, mr.edge_crease_ofs);
     if (crease > 0) {
-      eattr->crease = uchar(ceil(crease * 15.0f));
+      eattr.crease |= uchar(ceil(crease * 15.0f));
     }
   }
   /* Use a byte for value range */
   if (mr.bweight_ofs != -1) {
     float bweight = BM_ELEM_CD_GET_FLOAT(eed, mr.bweight_ofs);
     if (bweight > 0) {
-      eattr->bweight = uchar(bweight * 255.0f);
+      eattr.bweight = uchar(bweight * 255.0f);
     }
   }
 #ifdef WITH_FREESTYLE
   if (mr.freestyle_edge_ofs != -1) {
-    const FreestyleEdge *fed = (const FreestyleEdge *)BM_ELEM_CD_GET_VOID_P(eed,
-                                                                            mr.freestyle_edge_ofs);
-    if (fed->flag & FREESTYLE_EDGE_MARK) {
-      eattr->e_flag |= VFLAG_EDGE_FREESTYLE;
+    if (BM_ELEM_CD_GET_BOOL(eed, mr.freestyle_edge_ofs)) {
+      eattr.e_flag |= VFLAG_EDGE_FREESTYLE;
     }
   }
 #endif
@@ -87,287 +83,559 @@ static void mesh_render_data_edge_flag(const MeshRenderData &mr,
 
 static void mesh_render_data_vert_flag(const MeshRenderData &mr,
                                        const BMVert *eve,
-                                       EditLoopData *eattr)
+                                       EditLoopData &eattr)
 {
   if (eve == mr.eve_act) {
-    eattr->e_flag |= VFLAG_VERT_ACTIVE;
+    eattr.e_flag |= VFLAG_VERT_ACTIVE;
   }
   if (BM_elem_flag_test(eve, BM_ELEM_SELECT)) {
-    eattr->e_flag |= VFLAG_VERT_SELECTED;
+    eattr.e_flag |= VFLAG_VERT_SELECTED;
   }
   /* Use half a byte for value range */
   if (mr.vert_crease_ofs != -1) {
     float crease = BM_ELEM_CD_GET_FLOAT(eve, mr.vert_crease_ofs);
     if (crease > 0) {
-      eattr->crease |= uchar(ceil(crease * 15.0f)) << 4;
+      eattr.crease |= uchar(ceil(crease * 15.0f)) << 4;
     }
   }
 }
 
-static GPUVertFormat *get_edit_data_format()
+/* The edit flags of each element of the original mesh, for edit mode without a #BMesh. The
+ * flags of evaluated elements are combined from these through the original indices. */
+
+static Array<EditLoopData> calc_orig_vert_flags(const MeshRenderData &mr)
 {
-  static GPUVertFormat format = {0};
-  if (format.attr_len == 0) {
+  const Mesh &mesh = *mr.orig_mesh;
+  const Span<bool> select_vert = mr.orig_select_vert;
+  const VArraySpan<float> crease_vert = *mesh.attributes().lookup<float>("crease_vert",
+                                                                         bke::AttrDomain::Point);
+  Array<EditLoopData> flags(mesh.verts_num);
+  threading::parallel_for(flags.index_range(), 4096, [&](const IndexRange range) {
+    for (const int vert : range) {
+      EditLoopData value = {};
+      if (!select_vert.is_empty() && select_vert[vert]) {
+        value.e_flag |= VFLAG_VERT_SELECTED;
+      }
+      /* Use half a byte for value range */
+      if (!crease_vert.is_empty() && crease_vert[vert] > 0) {
+        value.crease |= uchar(ceil(crease_vert[vert] * 15.0f)) << 4;
+      }
+      flags[vert] = value;
+    }
+  });
+  if (mr.orig_act_vert != -1) {
+    flags[mr.orig_act_vert].e_flag |= VFLAG_VERT_ACTIVE;
+  }
+  return flags;
+}
+
+static Array<EditLoopData> calc_orig_edge_flags(const MeshRenderData &mr)
+{
+  const Mesh &mesh = *mr.orig_mesh;
+  const ToolSettings *ts = mr.toolsettings;
+  const bool is_vertex_select_mode = (ts != nullptr) && (ts->selectmode & SCE_SELECT_VERTEX) != 0;
+  const bool is_face_only_select_mode = (ts != nullptr) && (ts->selectmode == SCE_SELECT_FACE);
+  const Span<int2> edges = mesh.edges();
+  const Span<bool> select_vert = mr.orig_select_vert;
+  const Span<bool> select_edge = mr.orig_select_edge;
+  const bke::AttributeAccessor attributes = mesh.attributes();
+  const VArraySpan<bool> sharp_edge = *attributes.lookup<bool>("sharp_edge",
+                                                               bke::AttrDomain::Edge);
+  const VArraySpan<bool> uv_seam = *attributes.lookup<bool>("uv_seam", bke::AttrDomain::Edge);
+  const VArraySpan<float> crease_edge = *attributes.lookup<float>("crease_edge",
+                                                                  bke::AttrDomain::Edge);
+  const VArraySpan<float> bweight_edge = *attributes.lookup<float>("bevel_weight_edge",
+                                                                   bke::AttrDomain::Edge);
+#ifdef WITH_FREESTYLE
+  const VArraySpan<bool> freestyle_edge = *attributes.lookup<bool>("freestyle_edge",
+                                                                   bke::AttrDomain::Edge);
+#endif
+  Array<EditLoopData> flags(mesh.edges_num);
+  threading::parallel_for(flags.index_range(), 4096, [&](const IndexRange range) {
+    for (const int edge : range) {
+      EditLoopData value = {};
+      if (!is_vertex_select_mode && !select_edge.is_empty() && select_edge[edge]) {
+        value.e_flag |= VFLAG_EDGE_SELECTED;
+      }
+      if (is_vertex_select_mode && !select_vert.is_empty() && select_vert[edges[edge][0]] &&
+          select_vert[edges[edge][1]])
+      {
+        value.e_flag |= VFLAG_EDGE_SELECTED;
+        value.e_flag |= VFLAG_VERT_SELECTED;
+      }
+      if (!uv_seam.is_empty() && uv_seam[edge]) {
+        value.e_flag |= VFLAG_EDGE_SEAM;
+      }
+      if (!sharp_edge.is_empty() && sharp_edge[edge]) {
+        value.e_flag |= VFLAG_EDGE_SHARP;
+      }
+      /* Use half a byte for value range */
+      if (!crease_edge.is_empty() && crease_edge[edge] > 0) {
+        value.crease |= uchar(ceil(crease_edge[edge] * 15.0f));
+      }
+      /* Use a byte for value range */
+      if (!bweight_edge.is_empty() && bweight_edge[edge] > 0) {
+        value.bweight = uchar(bweight_edge[edge] * 255.0f);
+      }
+#ifdef WITH_FREESTYLE
+      if (!freestyle_edge.is_empty() && freestyle_edge[edge]) {
+        value.e_flag |= VFLAG_EDGE_FREESTYLE;
+      }
+#endif
+      flags[edge] = value;
+    }
+  });
+  if (mr.orig_act_edge != -1) {
+    flags[mr.orig_act_edge].e_flag |= VFLAG_EDGE_ACTIVE;
+  }
+  /* Use active edge color for active face edges, see the #BMesh version for why. */
+  if (is_face_only_select_mode && mr.orig_act_face != -1) {
+    for (const int edge : mesh.corner_edges().slice(mesh.faces()[mr.orig_act_face])) {
+      flags[edge].e_flag |= VFLAG_EDGE_ACTIVE;
+    }
+  }
+  return flags;
+}
+
+static Array<EditLoopData> calc_orig_face_flags(const MeshRenderData &mr)
+{
+  const Mesh &mesh = *mr.orig_mesh;
+#ifdef WITH_FREESTYLE
+  const VArraySpan<bool> freestyle_face = *mesh.attributes().lookup<bool>("freestyle_face",
+                                                                          bke::AttrDomain::Face);
+#endif
+  Array<EditLoopData> flags(mesh.faces_num);
+  threading::parallel_for(flags.index_range(), 4096, [&](const IndexRange range) {
+    for (const int face : range) {
+      EditLoopData value = {};
+      mesh_render_data_face_flag_mesh(mr, face, value);
+#ifdef WITH_FREESTYLE
+      if (!freestyle_face.is_empty() && freestyle_face[face]) {
+        value.v_flag |= VFLAG_FACE_FREESTYLE;
+      }
+#endif
+      flags[face] = value;
+    }
+  });
+  return flags;
+}
+
+/** The flags of the original element an evaluated one maps to, or none. */
+static EditLoopData orig_flags_get(const Span<EditLoopData> orig_flags,
+                                   const int *orig_index,
+                                   const int index)
+{
+  const int orig = orig_index_get(orig_index, index);
+  return orig == ORIGINDEX_NONE ? EditLoopData{} : orig_flags[orig];
+}
+
+static const GPUVertFormat &get_edit_data_format()
+{
+  static const GPUVertFormat format = []() {
+    GPUVertFormat format{};
     /* WARNING: Adjust #EditLoopData struct accordingly. */
-    GPU_vertformat_attr_add(&format, "data", GPU_COMP_U8, 4, GPU_FETCH_INT);
+    GPU_vertformat_attr_add(&format, "data", gpu::VertAttrType::UINT_8_8_8_8);
     GPU_vertformat_alias_add(&format, "flag");
-  }
-  return &format;
+    return format;
+  }();
+  return format;
 }
 
-static void extract_edit_data_init(const MeshRenderData &mr,
-                                   MeshBatchCache & /*cache*/,
-                                   void *buf,
-                                   void *tls_data)
+static void extract_edit_data_mapped_bmesh(const MeshRenderData &mr,
+                                           MutableSpan<EditLoopData> vbo_data)
 {
-  gpu::VertBuf *vbo = static_cast<gpu::VertBuf *>(buf);
-  GPUVertFormat *format = get_edit_data_format();
-  GPU_vertbuf_init_with_format(vbo, format);
-  GPU_vertbuf_data_alloc(vbo, mr.corners_num + mr.loose_indices_num);
-  EditLoopData *vbo_data = (EditLoopData *)GPU_vertbuf_get_data(vbo);
-  *(EditLoopData **)tls_data = vbo_data;
-}
+  MutableSpan corners_data = vbo_data.take_front(mr.corners_num);
+  MutableSpan loose_edge_data = vbo_data.slice(mr.corners_num, mr.loose_edges.size() * 2);
+  MutableSpan loose_vert_data = vbo_data.take_back(mr.loose_verts.size());
 
-static void extract_edit_data_iter_face_bm(const MeshRenderData &mr,
-                                           const BMFace *f,
-                                           const int /*f_index*/,
-                                           void *_data)
-{
-  EditLoopData *vbo_data = *(EditLoopData **)_data;
-
-  BMLoop *l_iter, *l_first;
-  l_iter = l_first = BM_FACE_FIRST_LOOP(f);
-  do {
-    const int l_index = BM_elem_index_get(l_iter);
-
-    EditLoopData *data = vbo_data + l_index;
-    memset(data, 0x0, sizeof(*data));
-    mesh_render_data_face_flag(mr, f, {-1, -1, -1, -1}, data);
-    mesh_render_data_edge_flag(mr, l_iter->e, data);
-    mesh_render_data_vert_flag(mr, l_iter->v, data);
-  } while ((l_iter = l_iter->next) != l_first);
-}
-
-static void extract_edit_data_iter_face_mesh(const MeshRenderData &mr,
-                                             const int face_index,
-                                             void *_data)
-{
-  EditLoopData *vbo_data = *(EditLoopData **)_data;
-
-  for (const int corner : mr.faces[face_index]) {
-    EditLoopData *data = vbo_data + corner;
-    memset(data, 0x0, sizeof(*data));
-    BMFace *efa = bm_original_face_get(mr, face_index);
-    BMVert *eve = bm_original_vert_get(mr, mr.corner_verts[corner]);
-    BMEdge *eed = bm_original_edge_get(mr, mr.corner_edges[corner]);
-    if (efa) {
-      mesh_render_data_face_flag(mr, efa, {-1, -1, -1, -1}, data);
-    }
-    if (eed) {
-      mesh_render_data_edge_flag(mr, eed, data);
-    }
-    if (eve) {
-      mesh_render_data_vert_flag(mr, eve, data);
-    }
-  }
-}
-
-static void extract_edit_data_iter_loose_edge_bm(const MeshRenderData &mr,
-                                                 const BMEdge *eed,
-                                                 const int loose_edge_i,
-                                                 void *_data)
-{
-  EditLoopData *vbo_data = *(EditLoopData **)_data;
-  EditLoopData *data = vbo_data + mr.corners_num + (loose_edge_i * 2);
-  memset(data, 0x0, sizeof(*data) * 2);
-  mesh_render_data_edge_flag(mr, eed, &data[0]);
-  data[1] = data[0];
-  mesh_render_data_vert_flag(mr, eed->v1, &data[0]);
-  mesh_render_data_vert_flag(mr, eed->v2, &data[1]);
-}
-
-static void extract_edit_data_iter_loose_edge_mesh(const MeshRenderData &mr,
-                                                   const int2 edge,
-                                                   const int loose_edge_i,
-                                                   void *_data)
-{
-  EditLoopData *vbo_data = *(EditLoopData **)_data;
-  EditLoopData *data = vbo_data + mr.corners_num + loose_edge_i * 2;
-  memset(data, 0x0, sizeof(*data) * 2);
-  const int e_index = mr.loose_edges[loose_edge_i];
-  BMEdge *eed = bm_original_edge_get(mr, e_index);
-  BMVert *eve1 = bm_original_vert_get(mr, edge[0]);
-  BMVert *eve2 = bm_original_vert_get(mr, edge[1]);
-  if (eed) {
-    mesh_render_data_edge_flag(mr, eed, &data[0]);
-    data[1] = data[0];
-  }
-  if (eve1) {
-    mesh_render_data_vert_flag(mr, eve1, &data[0]);
-  }
-  if (eve2) {
-    mesh_render_data_vert_flag(mr, eve2, &data[1]);
-  }
-}
-
-static void extract_edit_data_iter_loose_vert_bm(const MeshRenderData &mr,
-                                                 const BMVert *eve,
-                                                 const int loose_vert_i,
-                                                 void *_data)
-{
-  EditLoopData *vbo_data = *(EditLoopData **)_data;
-  const int offset = mr.corners_num + (mr.loose_edges_num * 2);
-  EditLoopData *data = vbo_data + offset + loose_vert_i;
-  memset(data, 0x0, sizeof(*data));
-  mesh_render_data_vert_flag(mr, eve, data);
-}
-
-static void extract_edit_data_iter_loose_vert_mesh(const MeshRenderData &mr,
-                                                   const int loose_vert_i,
-                                                   void *_data)
-{
-  EditLoopData *vbo_data = *(EditLoopData **)_data;
-  const int offset = mr.corners_num + (mr.loose_edges_num * 2);
-
-  EditLoopData *data = vbo_data + offset + loose_vert_i;
-  memset(data, 0x0, sizeof(*data));
-  const int v_index = mr.loose_verts[loose_vert_i];
-  BMVert *eve = bm_original_vert_get(mr, v_index);
-  if (eve) {
-    mesh_render_data_vert_flag(mr, eve, data);
-  }
-}
-
-static void extract_edit_data_init_subdiv(const DRWSubdivCache &subdiv_cache,
-                                          const MeshRenderData & /*mr*/,
-                                          MeshBatchCache & /*cache*/,
-                                          void *buf,
-                                          void *data)
-{
-  const DRWSubdivLooseGeom &loose_geom = subdiv_cache.loose_geom;
-  gpu::VertBuf *vbo = static_cast<gpu::VertBuf *>(buf);
-  GPU_vertbuf_init_with_format(vbo, get_edit_data_format());
-  GPU_vertbuf_data_alloc(vbo, subdiv_cache.num_subdiv_loops + loose_geom.loop_len);
-  EditLoopData *vbo_data = (EditLoopData *)GPU_vertbuf_get_data(vbo);
-  *(EditLoopData **)data = vbo_data;
-}
-
-static void extract_edit_data_iter_subdiv_bm(const DRWSubdivCache &subdiv_cache,
-                                             const MeshRenderData &mr,
-                                             void *_data,
-                                             uint subdiv_quad_index,
-                                             const BMFace *coarse_quad)
-{
-  EditLoopData *vbo_data = *(EditLoopData **)_data;
-  int *subdiv_loop_vert_index = (int *)GPU_vertbuf_get_data(subdiv_cache.verts_orig_index);
-  int *subdiv_loop_edge_index = (int *)GPU_vertbuf_get_data(subdiv_cache.edges_orig_index);
-
-  uint start_loop_idx = subdiv_quad_index * 4;
-  uint end_loop_idx = (subdiv_quad_index + 1) * 4;
-  for (uint i = start_loop_idx; i < end_loop_idx; i++) {
-    const int vert_origindex = subdiv_loop_vert_index[i];
-    const int edge_origindex = subdiv_loop_edge_index[i];
-
-    EditLoopData *edit_loop_data = &vbo_data[i];
-    memset(edit_loop_data, 0, sizeof(EditLoopData));
-
-    if (vert_origindex != -1) {
-      const BMVert *eve = mr.v_origindex ? bm_original_vert_get(mr, vert_origindex) :
-                                           BM_vert_at_index(mr.bm, vert_origindex);
-      if (eve) {
-        mesh_render_data_vert_flag(mr, eve, edit_loop_data);
+  const BMUVOffsets uv_offsets_none = BMUVOFFSETS_NONE;
+  const OffsetIndices faces = mr.faces;
+  const Span<int> corner_verts = mr.corner_verts;
+  const Span<int> corner_edges = mr.corner_edges;
+  threading::parallel_for(faces.index_range(), 2048, [&](const IndexRange range) {
+    for (const int face : range) {
+      EditLoopData face_value = {};
+      if (const BMFace *bm_face = bm_original_face_get(mr, face)) {
+        mesh_render_data_face_flag(mr, bm_face, uv_offsets_none, face_value);
+      }
+      for (const int corner : faces[face]) {
+        EditLoopData value = face_value;
+        if (const BMVert *bm_vert = bm_original_vert_get(mr, corner_verts[corner])) {
+          mesh_render_data_vert_flag(mr, bm_vert, value);
+        }
+        if (const BMEdge *bm_edge = bm_original_edge_get(mr, corner_edges[corner])) {
+          mesh_render_data_edge_flag(mr, bm_edge, value);
+        }
+        corners_data[corner] = value;
       }
     }
+  });
 
-    if (edge_origindex != -1) {
-      /* NOTE: #subdiv_loop_edge_index already has the origindex layer baked in. */
-      const BMEdge *eed = BM_edge_at_index(mr.bm, edge_origindex);
-      mesh_render_data_edge_flag(mr, eed, edit_loop_data);
-    }
+  const Span<int2> edges = mr.edges;
+  mr.loose_edges.foreach_index(
+      [&](const int edge_i, const int pos) {
+        EditLoopData value_1 = {};
+        if (const BMEdge *bm_edge = bm_original_edge_get(mr, edge_i)) {
+          mesh_render_data_edge_flag(mr, bm_edge, value_1);
+        }
+        EditLoopData value_2 = value_1;
+        const int2 edge = edges[edge_i];
+        if (const BMVert *bm_vert = bm_original_vert_get(mr, edge[0])) {
+          mesh_render_data_vert_flag(mr, bm_vert, value_1);
+        }
+        if (const BMVert *bm_vert = bm_original_vert_get(mr, edge[1])) {
+          mesh_render_data_vert_flag(mr, bm_vert, value_2);
+        }
+        loose_edge_data[pos * 2 + 0] = value_1;
+        loose_edge_data[pos * 2 + 1] = value_2;
+      },
+      exec_mode::grain_size(2048));
 
-    /* coarse_quad can be null when called by the mesh iteration below. */
-    if (coarse_quad) {
-      /* The -1 parameter is for edit_uvs, which we don't do here. */
-      mesh_render_data_face_flag(mr, coarse_quad, {-1, -1, -1, -1}, edit_loop_data);
-    }
-  }
+  mr.loose_verts.foreach_index(
+      [&](const int vert, const int pos) {
+        EditLoopData value = {};
+        if (const BMVert *eve = bm_original_vert_get(mr, vert)) {
+          mesh_render_data_vert_flag(mr, eve, value);
+        }
+        loose_vert_data[pos] = value;
+      },
+      exec_mode::grain_size(2048));
 }
 
-static void extract_edit_data_iter_subdiv_mesh(const DRWSubdivCache &subdiv_cache,
-                                               const MeshRenderData &mr,
-                                               void *_data,
-                                               uint subdiv_quad_index,
-                                               const int coarse_quad_index)
+static void extract_edit_data_mapped_mesh(const MeshRenderData &mr,
+                                          MutableSpan<EditLoopData> vbo_data)
 {
-  BMFace *coarse_quad_bm = bm_original_face_get(mr, coarse_quad_index);
-  extract_edit_data_iter_subdiv_bm(subdiv_cache, mr, _data, subdiv_quad_index, coarse_quad_bm);
+  const Array<EditLoopData> vert_flags = calc_orig_vert_flags(mr);
+  const Array<EditLoopData> edge_flags = calc_orig_edge_flags(mr);
+  const Array<EditLoopData> face_flags = calc_orig_face_flags(mr);
+
+  MutableSpan corners_data = vbo_data.take_front(mr.corners_num);
+  MutableSpan loose_edge_data = vbo_data.slice(mr.corners_num, mr.loose_edges.size() * 2);
+  MutableSpan loose_vert_data = vbo_data.take_back(mr.loose_verts.size());
+
+  const OffsetIndices faces = mr.faces;
+  const Span<int> corner_verts = mr.corner_verts;
+  const Span<int> corner_edges = mr.corner_edges;
+  threading::parallel_for(faces.index_range(), 2048, [&](const IndexRange range) {
+    for (const int face : range) {
+      const EditLoopData face_value = orig_flags_get(face_flags, mr.orig_index_face, face);
+      for (const int corner : faces[face]) {
+        corners_data[corner] =
+            face_value | orig_flags_get(vert_flags, mr.orig_index_vert, corner_verts[corner]) |
+            orig_flags_get(edge_flags, mr.orig_index_edge, corner_edges[corner]);
+      }
+    }
+  });
+
+  const Span<int2> edges = mr.edges;
+  mr.loose_edges.foreach_index(
+      [&](const int edge_i, const int pos) {
+        const EditLoopData value = orig_flags_get(edge_flags, mr.orig_index_edge, edge_i);
+        const int2 edge = edges[edge_i];
+        loose_edge_data[pos * 2 + 0] = value |
+                                       orig_flags_get(vert_flags, mr.orig_index_vert, edge[0]);
+        loose_edge_data[pos * 2 + 1] = value |
+                                       orig_flags_get(vert_flags, mr.orig_index_vert, edge[1]);
+      },
+      exec_mode::grain_size(2048));
+
+  mr.loose_verts.foreach_index(
+      [&](const int vert, const int pos) {
+        loose_vert_data[pos] = orig_flags_get(vert_flags, mr.orig_index_vert, vert);
+      },
+      exec_mode::grain_size(2048));
 }
 
-static void extract_edit_data_loose_geom_subdiv(const DRWSubdivCache &subdiv_cache,
-                                                const MeshRenderData &mr,
-                                                void * /*buffer*/,
-                                                void *_data)
+static void extract_edit_data_bmesh(const MeshRenderData &mr, MutableSpan<EditLoopData> vbo_data)
 {
-  const DRWSubdivLooseGeom &loose_geom = subdiv_cache.loose_geom;
-  if (loose_geom.edge_len == 0) {
-    return;
-  }
+  MutableSpan corners_data = vbo_data.take_front(mr.corners_num);
+  MutableSpan loose_edge_data = vbo_data.slice(mr.corners_num, mr.loose_edges.size() * 2);
+  MutableSpan loose_vert_data = vbo_data.take_back(mr.loose_verts.size());
 
-  Span<DRWSubdivLooseEdge> loose_edges = draw_subdiv_cache_get_loose_edges(subdiv_cache);
+  const BMesh &bm = *mr.bm;
+  const BMUVOffsets uv_offsets_none = BMUVOFFSETS_NONE;
 
-  EditLoopData *vbo_data = *(EditLoopData **)_data;
-  int loose_edge_i = 0;
-
-  for (const DRWSubdivLooseEdge &loose_edge : loose_edges) {
-    const int offset = subdiv_cache.num_subdiv_loops + loose_edge_i++ * 2;
-    EditLoopData *data = &vbo_data[offset];
-    memset(data, 0, sizeof(EditLoopData));
-    const int edge_index = loose_edge.coarse_edge_index;
-    BMEdge *eed = mr.e_origindex ? bm_original_edge_get(mr, edge_index) :
-                                   BM_edge_at_index(mr.bm, edge_index);
-    if (eed) {
-      mesh_render_data_edge_flag(mr, eed, &data[0]);
-      data[1] = data[0];
-
-      const DRWSubdivLooseVertex &v1 = loose_geom.verts[loose_edge.loose_subdiv_v1_index];
-      const DRWSubdivLooseVertex &v2 = loose_geom.verts[loose_edge.loose_subdiv_v2_index];
-
-      if (v1.coarse_vertex_index != -1u) {
-        mesh_render_data_vert_flag(mr, eed->v1, &data[0]);
+  threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
+    for (const int face_index : range) {
+      const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+      EditLoopData face_value = {};
+      mesh_render_data_face_flag(mr, &face, uv_offsets_none, face_value);
+      const BMLoop *loop = BM_FACE_FIRST_LOOP(&face);
+      for ([[maybe_unused]] const int i : IndexRange(face.len)) {
+        EditLoopData value = face_value;
+        mesh_render_data_edge_flag(mr, loop->e, value);
+        mesh_render_data_vert_flag(mr, loop->v, value);
+        corners_data[BM_elem_index_get(loop)] = value;
+        loop = loop->next;
       }
-      if (v2.coarse_vertex_index != -1u) {
-        mesh_render_data_vert_flag(mr, eed->v2, &data[1]);
-      }
+    }
+  });
+
+  mr.loose_edges.foreach_index(
+      [&](const int edge_i, const int pos) {
+        const BMEdge &edge = *BM_edge_at_index(&const_cast<BMesh &>(bm), edge_i);
+        EditLoopData value_1 = {};
+        mesh_render_data_edge_flag(mr, &edge, value_1);
+        EditLoopData value_2 = value_1;
+        mesh_render_data_vert_flag(mr, edge.v1, value_1);
+        mesh_render_data_vert_flag(mr, edge.v2, value_2);
+        loose_edge_data[pos * 2 + 0] = value_1;
+        loose_edge_data[pos * 2 + 1] = value_2;
+      },
+      exec_mode::grain_size(2048));
+
+  mr.loose_verts.foreach_index(
+      [&](const int vert_i, const int pos) {
+        const BMVert &vert = *BM_vert_at_index(&const_cast<BMesh &>(bm), vert_i);
+        EditLoopData value = {};
+        mesh_render_data_vert_flag(mr, &vert, value);
+        loose_vert_data[pos] = value;
+      },
+      exec_mode::grain_size(2048));
+}
+
+gpu::VertBufPtr extract_edit_data(const MeshRenderData &mr)
+{
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(get_edit_data_format()));
+  const int size = mr.corners_num + mr.loose_indices_num;
+  GPU_vertbuf_data_alloc(*vbo, size);
+  MutableSpan vbo_data = vbo->data<EditLoopData>();
+  if (mr.extract_type == MeshExtractType::Mesh) {
+    if (mr.bm) {
+      extract_edit_data_mapped_bmesh(mr, vbo_data);
     }
     else {
-      memset(&data[1], 0, sizeof(EditLoopData));
+      extract_edit_data_mapped_mesh(mr, vbo_data);
     }
   }
+  else {
+    extract_edit_data_bmesh(mr, vbo_data);
+  }
+  return vbo;
 }
 
-constexpr MeshExtract create_extractor_edit_data()
+static void extract_edit_subdiv_data_mapped_bmesh(const MeshRenderData &mr,
+                                                  const DRWSubdivCache &subdiv_cache,
+                                                  MutableSpan<EditLoopData> vbo_data)
 {
-  MeshExtract extractor = {nullptr};
-  extractor.init = extract_edit_data_init;
-  extractor.iter_face_bm = extract_edit_data_iter_face_bm;
-  extractor.iter_face_mesh = extract_edit_data_iter_face_mesh;
-  extractor.iter_loose_edge_bm = extract_edit_data_iter_loose_edge_bm;
-  extractor.iter_loose_edge_mesh = extract_edit_data_iter_loose_edge_mesh;
-  extractor.iter_loose_vert_bm = extract_edit_data_iter_loose_vert_bm;
-  extractor.iter_loose_vert_mesh = extract_edit_data_iter_loose_vert_mesh;
-  extractor.init_subdiv = extract_edit_data_init_subdiv;
-  extractor.iter_subdiv_bm = extract_edit_data_iter_subdiv_bm;
-  extractor.iter_subdiv_mesh = extract_edit_data_iter_subdiv_mesh;
-  extractor.iter_loose_geom_subdiv = extract_edit_data_loose_geom_subdiv;
-  extractor.data_type = MR_DATA_NONE;
-  extractor.data_size = sizeof(EditLoopData *);
-  extractor.use_threading = true;
-  extractor.mesh_buffer_offset = offsetof(MeshBufferList, vbo.edit_data);
-  return extractor;
+  const BMUVOffsets uv_offsets_none = BMUVOFFSETS_NONE;
+  const int corners_num = subdiv_cache.num_subdiv_loops;
+  const int loose_edges_num = mr.loose_edges.size();
+  const int verts_per_edge = subdiv_verts_per_coarse_edge(subdiv_cache);
+  const Span<int> subdiv_loop_face_index(subdiv_cache.subdiv_loop_face_index, corners_num);
+  const Span<int> subdiv_loop_vert_index = subdiv_cache.verts_orig_index->data<int>();
+  /* NOTE: #subdiv_loop_edge_index already has the origindex layer baked in. */
+  const Span<int> subdiv_loop_edge_index = subdiv_cache.edges_orig_index->data<int>();
+
+  MutableSpan corners_data = vbo_data.take_front(corners_num);
+  MutableSpan loose_edge_data = vbo_data.slice(corners_num, loose_edges_num * verts_per_edge);
+  MutableSpan loose_vert_data = vbo_data.take_back(mr.loose_verts.size());
+
+  threading::parallel_for(IndexRange(subdiv_cache.num_subdiv_quads), 2048, [&](IndexRange range) {
+    for (const int subdiv_quad : range) {
+      const int coarse_face = subdiv_loop_face_index[subdiv_quad * 4];
+
+      EditLoopData face_value = {};
+      if (const BMFace *bm_face = bm_original_face_get(mr, coarse_face)) {
+        mesh_render_data_face_flag(mr, bm_face, uv_offsets_none, face_value);
+      }
+      for (const int subdiv_corner : IndexRange(subdiv_quad * 4, 4)) {
+        EditLoopData &value = corners_data[subdiv_corner];
+        value = face_value;
+
+        const int vert_origindex = subdiv_loop_vert_index[subdiv_corner];
+        if (vert_origindex != -1) {
+          if (const BMVert *bm_vert = bm_original_vert_get(mr, vert_origindex)) {
+            mesh_render_data_vert_flag(mr, bm_vert, value);
+          }
+        }
+
+        const int edge_origindex = subdiv_loop_edge_index[subdiv_corner];
+        if (edge_origindex != -1) {
+          if (const BMEdge *bm_edge = BM_edge_at_index(mr.bm, edge_origindex)) {
+            mesh_render_data_edge_flag(mr, bm_edge, value);
+          }
+        }
+      }
+    }
+  });
+
+  const Span<int2> edges = mr.edges;
+  mr.loose_edges.foreach_index(
+      [&](const int edge_i, const int pos) {
+        MutableSpan<EditLoopData> data = loose_edge_data.slice(pos * verts_per_edge,
+                                                               verts_per_edge);
+        if (const BMEdge *edge = bm_original_edge_get(mr, edge_i)) {
+          EditLoopData value{};
+          mesh_render_data_edge_flag(mr, edge, value);
+          data.fill(value);
+        }
+        else {
+          data.fill({});
+        }
+        const int2 edge = edges[edge_i];
+        if (const BMVert *bm_vert = bm_original_vert_get(mr, edge[0])) {
+          mesh_render_data_vert_flag(mr, bm_vert, data.first());
+        }
+        if (const BMVert *bm_vert = bm_original_vert_get(mr, edge[1])) {
+          mesh_render_data_vert_flag(mr, bm_vert, data.last());
+        }
+      },
+      exec_mode::grain_size(2048));
+
+  mr.loose_verts.foreach_index(
+      [&](const int vert, const int pos) {
+        loose_vert_data[pos] = {};
+        if (const BMVert *eve = bm_original_vert_get(mr, vert)) {
+          mesh_render_data_vert_flag(mr, eve, loose_vert_data[pos]);
+        }
+      },
+      exec_mode::grain_size(2048));
 }
 
-/** \} */
+static void extract_edit_subdiv_data_mapped_mesh(const MeshRenderData &mr,
+                                                 const DRWSubdivCache &subdiv_cache,
+                                                 MutableSpan<EditLoopData> vbo_data)
+{
+  const Array<EditLoopData> vert_flags = calc_orig_vert_flags(mr);
+  const Array<EditLoopData> edge_flags = calc_orig_edge_flags(mr);
+  const Array<EditLoopData> face_flags = calc_orig_face_flags(mr);
 
-const MeshExtract extract_edit_data = create_extractor_edit_data();
+  const int corners_num = subdiv_cache.num_subdiv_loops;
+  const int loose_edges_num = mr.loose_edges.size();
+  const int verts_per_edge = subdiv_verts_per_coarse_edge(subdiv_cache);
+  const Span<int> subdiv_loop_face_index(subdiv_cache.subdiv_loop_face_index, corners_num);
+  const Span<int> subdiv_loop_vert_index = subdiv_cache.verts_orig_index->data<int>();
+  /* NOTE: #subdiv_loop_edge_index already has the origindex layer baked in. */
+  const Span<int> subdiv_loop_edge_index = subdiv_cache.edges_orig_index->data<int>();
+
+  MutableSpan corners_data = vbo_data.take_front(corners_num);
+  MutableSpan loose_edge_data = vbo_data.slice(corners_num, loose_edges_num * verts_per_edge);
+  MutableSpan loose_vert_data = vbo_data.take_back(mr.loose_verts.size());
+
+  threading::parallel_for(IndexRange(subdiv_cache.num_subdiv_quads), 2048, [&](IndexRange range) {
+    for (const int subdiv_quad : range) {
+      const int coarse_face = subdiv_loop_face_index[subdiv_quad * 4];
+      const EditLoopData face_value = orig_flags_get(face_flags, mr.orig_index_face, coarse_face);
+      for (const int subdiv_corner : IndexRange(subdiv_quad * 4, 4)) {
+        EditLoopData value = face_value;
+        const int vert_origindex = subdiv_loop_vert_index[subdiv_corner];
+        if (vert_origindex != -1) {
+          value = value | orig_flags_get(vert_flags, mr.orig_index_vert, vert_origindex);
+        }
+        const int edge_origindex = subdiv_loop_edge_index[subdiv_corner];
+        if (edge_origindex != -1) {
+          value = value | edge_flags[edge_origindex];
+        }
+        corners_data[subdiv_corner] = value;
+      }
+    }
+  });
+
+  const Span<int2> edges = mr.edges;
+  mr.loose_edges.foreach_index(
+      [&](const int edge_i, const int pos) {
+        MutableSpan<EditLoopData> data = loose_edge_data.slice(pos * verts_per_edge,
+                                                               verts_per_edge);
+        data.fill(orig_flags_get(edge_flags, mr.orig_index_edge, edge_i));
+        const int2 edge = edges[edge_i];
+        data.first() = data.first() | orig_flags_get(vert_flags, mr.orig_index_vert, edge[0]);
+        data.last() = data.last() | orig_flags_get(vert_flags, mr.orig_index_vert, edge[1]);
+      },
+      exec_mode::grain_size(2048));
+
+  mr.loose_verts.foreach_index(
+      [&](const int vert, const int pos) {
+        loose_vert_data[pos] = orig_flags_get(vert_flags, mr.orig_index_vert, vert);
+      },
+      exec_mode::grain_size(2048));
+}
+
+static void extract_edit_subdiv_data_bmesh(const MeshRenderData &mr,
+                                           const DRWSubdivCache &subdiv_cache,
+                                           MutableSpan<EditLoopData> vbo_data)
+{
+  const BMUVOffsets uv_offsets_none = BMUVOFFSETS_NONE;
+  const int corners_num = subdiv_cache.num_subdiv_loops;
+  const int loose_edges_num = mr.loose_edges.size();
+  const int verts_per_edge = subdiv_verts_per_coarse_edge(subdiv_cache);
+  const Span<int> subdiv_loop_face_index(subdiv_cache.subdiv_loop_face_index, corners_num);
+  const Span<int> subdiv_loop_vert_index = subdiv_cache.verts_orig_index->data<int>();
+  const Span<int> subdiv_loop_edge_index = subdiv_cache.edges_orig_index->data<int>();
+
+  MutableSpan corners_data = vbo_data.take_front(corners_num);
+  MutableSpan loose_edge_data = vbo_data.slice(corners_num, loose_edges_num * verts_per_edge);
+  MutableSpan loose_vert_data = vbo_data.take_back(mr.loose_verts.size());
+
+  BMesh &bm = *mr.bm;
+  threading::parallel_for(IndexRange(subdiv_cache.num_subdiv_quads), 2048, [&](IndexRange range) {
+    for (const int subdiv_quad : range) {
+      const int coarse_face = subdiv_loop_face_index[subdiv_quad * 4];
+      const BMFace *bm_face = BM_face_at_index(&bm, coarse_face);
+
+      EditLoopData face_value = {};
+      mesh_render_data_face_flag(mr, bm_face, uv_offsets_none, face_value);
+
+      for (const int subdiv_corner : IndexRange(subdiv_quad * 4, 4)) {
+        EditLoopData &value = corners_data[subdiv_corner];
+        value = face_value;
+
+        const int vert_origindex = subdiv_loop_vert_index[subdiv_corner];
+        if (vert_origindex != -1) {
+          const BMVert *bm_vert = BM_vert_at_index(mr.bm, vert_origindex);
+          mesh_render_data_vert_flag(mr, bm_vert, value);
+        }
+
+        const int edge_origindex = subdiv_loop_edge_index[subdiv_corner];
+        if (edge_origindex != -1) {
+          const BMEdge *bm_edge = BM_edge_at_index(mr.bm, edge_origindex);
+          mesh_render_data_edge_flag(mr, bm_edge, value);
+        }
+      }
+    }
+  });
+
+  mr.loose_edges.foreach_index(
+      [&](const int edge_i, const int pos) {
+        MutableSpan<EditLoopData> data = loose_edge_data.slice(pos * verts_per_edge,
+                                                               verts_per_edge);
+        const BMEdge *edge = BM_edge_at_index(&bm, edge_i);
+        EditLoopData value{};
+        mesh_render_data_edge_flag(mr, edge, value);
+        data.fill(value);
+        mesh_render_data_vert_flag(mr, edge->v1, data.first());
+        mesh_render_data_vert_flag(mr, edge->v2, data.last());
+      },
+      exec_mode::grain_size(2048));
+
+  mr.loose_verts.foreach_index(
+      [&](const int vert_i, const int pos) {
+        loose_vert_data[pos] = {};
+        const BMVert *vert = BM_vert_at_index(&bm, vert_i);
+        mesh_render_data_vert_flag(mr, vert, loose_vert_data[pos]);
+      },
+      exec_mode::grain_size(2048));
+}
+
+gpu::VertBufPtr extract_edit_data_subdiv(const MeshRenderData &mr,
+                                         const DRWSubdivCache &subdiv_cache)
+{
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(get_edit_data_format()));
+  const int size = subdiv_full_vbo_size(mr, subdiv_cache);
+  GPU_vertbuf_data_alloc(*vbo, size);
+  MutableSpan vbo_data = vbo->data<EditLoopData>();
+  if (mr.extract_type == MeshExtractType::Mesh) {
+    if (mr.bm) {
+      extract_edit_subdiv_data_mapped_bmesh(mr, subdiv_cache, vbo_data);
+    }
+    else {
+      extract_edit_subdiv_data_mapped_mesh(mr, subdiv_cache, vbo_data);
+    }
+  }
+  else {
+    extract_edit_subdiv_data_bmesh(mr, subdiv_cache, vbo_data);
+  }
+  return vbo;
+}
 
 }  // namespace blender::draw

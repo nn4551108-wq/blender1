@@ -15,34 +15,58 @@
 
 #pragma once
 
-struct ListBase;
+#include "BLI_sys_types.hh"
 
-/** Opaque type hiding blender::gpu::UniformBuf. */
-struct GPUUniformBuf;
+#include "DNA_listBase.h"
 
-GPUUniformBuf *GPU_uniformbuf_create_ex(size_t size, const void *data, const char *name);
+namespace blender {
+
+struct GPUInput;
+
+namespace gpu {
+class UniformBuf;
+}  // namespace gpu
+
+gpu::UniformBuf *GPU_uniformbuf_create_ex(size_t size, const void *data, const char *name);
 /**
  * Create UBO from inputs list.
- * Return nullptr if failed to create or if \param inputs: is empty.
  *
- * \param inputs: ListBase of #BLI_genericNodeN(#GPUInput).
+ * \param inputs: ListBaseT<LinkData>
+ * \return nullptr if failed to create or if `inputs` is empty.
  */
-GPUUniformBuf *GPU_uniformbuf_create_from_list(ListBase *inputs, const char *name);
+gpu::UniformBuf *GPU_uniformbuf_create_from_list(ListBaseT<LinkData> *inputs, const char *name);
+
+/* Sort input list in order to ensure minimum padding. */
+void GPU_uniformbuf_inputs_sort(ListBaseT<LinkData> *inputs);
 
 #define GPU_uniformbuf_create(size) GPU_uniformbuf_create_ex(size, nullptr, __func__);
 
-void GPU_uniformbuf_free(GPUUniformBuf *ubo);
+void GPU_uniformbuf_free(gpu::UniformBuf *ubo);
 
-void GPU_uniformbuf_update(GPUUniformBuf *ubo, const void *data);
+void GPU_uniformbuf_update(gpu::UniformBuf *ubo, const void *data);
 
-void GPU_uniformbuf_bind(GPUUniformBuf *ubo, int slot);
-void GPU_uniformbuf_bind_as_ssbo(GPUUniformBuf *ubo, int slot);
-void GPU_uniformbuf_unbind(GPUUniformBuf *ubo);
-void GPU_uniformbuf_unbind_all();
+void GPU_uniformbuf_bind(gpu::UniformBuf *ubo, int slot);
+void GPU_uniformbuf_bind_as_ssbo(gpu::UniformBuf *ubo, int slot);
+void GPU_uniformbuf_unbind(gpu::UniformBuf *ubo);
+/**
+ * Resets the internal slot usage tracking. But there is no guarantee that
+ * this actually undo the bindings for the next draw call. Only has effect when G_DEBUG_GPU is set.
+ */
+void GPU_uniformbuf_debug_unbind_all();
 
-void GPU_uniformbuf_clear_to_zero(GPUUniformBuf *ubo);
+void GPU_uniformbuf_clear_to_zero(gpu::UniformBuf *ubo);
 
 #define GPU_UBO_BLOCK_NAME "node_tree"
 #define GPU_ATTRIBUTE_UBO_BLOCK_NAME "unf_attrs"
 #define GPU_LAYER_ATTRIBUTE_UBO_BLOCK_NAME "drw_layer_attrs"
-#define GPU_NODE_TREE_UBO_SLOT 0
+constexpr static int GPU_NODE_TREE_UBO_SLOT = 0;
+
+#define GPU_UBO_FREE_SAFE(ubo) \
+  do { \
+    if (ubo != nullptr) { \
+      GPU_uniformbuf_free(ubo); \
+      ubo = nullptr; \
+    } \
+  } while (0)
+
+}  // namespace blender

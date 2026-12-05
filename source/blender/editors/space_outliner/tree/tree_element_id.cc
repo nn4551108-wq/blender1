@@ -7,14 +7,14 @@
  */
 
 #include "DNA_ID.h"
+#include "DNA_key_types.h"
 #include "DNA_space_types.h"
-
-#include "BLI_utildefines.h"
 
 #include "BKE_anim_data.hh"
 
 #include "../outliner_intern.hh"
 #include "common.hh"
+#include "tree_element_id_action.hh"
 #include "tree_element_id_armature.hh"
 #include "tree_element_id_collection.hh"
 #include "tree_element_id_curve.hh"
@@ -27,7 +27,10 @@
 #include "tree_element_id_object.hh"
 #include "tree_element_id_scene.hh"
 #include "tree_element_id_texture.hh"
+#include "tree_element_shapekey.hh"
 
+#include "tree_display.hh"
+#include "tree_element_anim_data.hh"
 #include "tree_element_id.hh"
 
 namespace blender::ed::outliner {
@@ -64,11 +67,15 @@ std::unique_ptr<TreeElementID> TreeElementID::create_from_id(TreeElement &legacy
       return std::make_unique<TreeElementIDArmature>(legacy_te, (bArmature &)id);
     case ID_OB:
       return std::make_unique<TreeElementIDObject>(legacy_te, (Object &)id);
+    case ID_AC:
+      return std::make_unique<TreeElementIDAction>(legacy_te, (bAction &)id);
+    case ID_KE:
+      /* Shape Key is handled separately, see #TreeElementShapeKeyBase. */
+      return nullptr;
     case ID_MA:
     case ID_LT:
     case ID_LA:
     case ID_CA:
-    case ID_KE:
     case ID_SCR:
     case ID_WO:
     case ID_SPK:
@@ -87,15 +94,10 @@ std::unique_ptr<TreeElementID> TreeElementID::create_from_id(TreeElement &legacy
     case ID_VF:
     case ID_TXT:
     case ID_SO:
-    case ID_AC:
-    case ID_AN:
     case ID_PAL:
     case ID_PC:
     case ID_CF:
       return std::make_unique<TreeElementID>(legacy_te, id);
-    case ID_IP:
-      BLI_assert_unreachable();
-      break;
   }
 
   return nullptr;
@@ -133,7 +135,7 @@ void TreeElementID::expand(SpaceOutliner & /*space_outliner*/) const
 void TreeElementID::expand_animation_data(AnimData *anim_data) const
 {
   if (outliner_animdata_test(anim_data)) {
-    add_element(&legacy_te_.subtree, &id_, anim_data, &legacy_te_, TSE_ANIM_DATA, 0);
+    add_element<TreeElementAnimData>({.owner_id = &id_}, *anim_data);
   }
 }
 

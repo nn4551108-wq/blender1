@@ -10,14 +10,18 @@
  * since its the main purpose of the API.
  */
 
-#include <stddef.h>
+#include <cstddef>
 
 #include <optional>
 #include <string>
 
-#include "BLI_compiler_attrs.h"
+#include "BLI_compiler_attrs.hh"
+#include "BLI_span.hh"
+#include "BLI_string_ref.hh"
 
-struct ListBase;
+#include "DNA_listBase.h"
+
+namespace blender {
 
 /**
  * Sanity check to ensure correct API use in debug mode.
@@ -43,12 +47,6 @@ const char *BKE_appdir_folder_default() ATTR_WARN_UNUSED_RESULT;
 const char *BKE_appdir_folder_root() ATTR_WARN_UNUSED_RESULT ATTR_RETURNS_NONNULL;
 const char *BKE_appdir_folder_default_or_root() ATTR_WARN_UNUSED_RESULT ATTR_RETURNS_NONNULL;
 /**
- * Get the user's home directory, i.e.
- * - Unix: `$HOME`
- * - Windows: `%userprofile%`
- */
-const char *BKE_appdir_folder_home();
-/**
  * Get the user's document directory, i.e.
  * - Linux: `$HOME/Documents`
  * - Windows: `%userprofile%/Documents`
@@ -61,13 +59,17 @@ bool BKE_appdir_folder_documents(char *dir) ATTR_NONNULL(1) ATTR_WARN_UNUSED_RES
 /**
  * Get the user's cache directory, i.e.
  * - Linux: `$HOME/.cache/blender/`
- * - Windows: `%USERPROFILE%\AppData\Local\Blender Foundation\Blender\`
- * - MacOS: `/Library/Caches/Blender`
+ * - Windows: `%USERPROFILE%\AppData\Local\Blender Foundation\Blender\Cache\`
+ * - MacOS: `$HOME/Library/Caches/Blender/`
  *
- * \returns True if the path is valid. It doesn't create or checks format
- * if the `blender` folder exists. It does check if the parent of the path exists.
+ * \note In rare cases when the cache directory is inaccessible,
+ * the temporary session directory is used with a `.cache/` subdirectory.
+ *
+ * \note The value may be set without the directory existing.
+ * The caller is responsible for creating the directory.
  */
-bool BKE_appdir_folder_caches(char *r_path, size_t r_path_maxncpy) ATTR_NONNULL(1);
+void BKE_appdir_folder_caches(MutableCStr path);
+
 /**
  * Get a folder out of the \a folder_id presets for paths.
  *
@@ -75,10 +77,7 @@ bool BKE_appdir_folder_caches(char *r_path, size_t r_path_maxncpy) ATTR_NONNULL(
  * this may contain path separators but must resolve to a directory, checked with #BLI_is_dir.
  * \return The path if found, NULL string if not.
  */
-bool BKE_appdir_folder_id_ex(int folder_id,
-                             const char *subfolder,
-                             char *path,
-                             size_t path_maxncpy);
+bool BKE_appdir_folder_id_ex(int folder_id, const char *subfolder, MutableCStr path);
 std::optional<std::string> BKE_appdir_folder_id(int folder_id,
                                                 const char *subfolder) ATTR_WARN_UNUSED_RESULT;
 /**
@@ -101,18 +100,12 @@ std::optional<std::string> BKE_appdir_resource_path_id_with_version(int folder_i
 std::optional<std::string> BKE_appdir_resource_path_id(int folder_id, bool check_is_dir);
 
 /**
- * Check if this is an install with user files kept together
- * with the Blender executable and its installation files.
- */
-bool BKE_appdir_app_is_portable_install();
-/**
  * Return true if templates exist
  */
 bool BKE_appdir_app_template_any();
-bool BKE_appdir_app_template_id_search(const char *app_template, char *path, size_t path_maxncpy)
-    ATTR_NONNULL(1);
+bool BKE_appdir_app_template_id_search(const char *app_template, MutableCStr path) ATTR_NONNULL(1);
 bool BKE_appdir_app_template_has_userpref(const char *app_template) ATTR_NONNULL(1);
-void BKE_appdir_app_templates(ListBase *templates) ATTR_NONNULL(1);
+void BKE_appdir_app_templates(ListBaseT<LinkData> *templates) ATTR_NONNULL(1);
 
 /**
  * Initialize path to program executable.
@@ -131,15 +124,14 @@ const char *BKE_appdir_program_dir() ATTR_WARN_UNUSED_RESULT ATTR_RETURNS_NONNUL
 /**
  * Gets a good default directory for fonts.
  */
-bool BKE_appdir_font_folder_default(char *dir, size_t dir_maxncpy);
+bool BKE_appdir_font_folder_default(MutableCStr dir);
 
 /**
  * Find Python executable.
  */
-bool BKE_appdir_program_python_search(char *fullpath,
-                                      size_t fullpath_len,
+bool BKE_appdir_program_python_search(MutableCStr program_filepath,
                                       int version_major,
-                                      int version_minor) ATTR_NONNULL(1);
+                                      int version_minor);
 
 /**
  * Initialize path to temporary directory.
@@ -159,7 +151,11 @@ const char *BKE_tempdir_session() ATTR_WARN_UNUSED_RESULT ATTR_RETURNS_NONNULL;
  */
 void BKE_tempdir_session_purge();
 
-/* folder_id */
+/**
+ * The `folder_id` for #BKE_appdir_folder_id and related functions.
+ *
+ * Run-time only so existing values may change.
+ */
 enum {
   /* general, will find based on user/local/system priority */
   BLENDER_DATAFILES = 2,
@@ -173,7 +169,8 @@ enum {
   /* system */
   BLENDER_SYSTEM_DATAFILES = 52,
   BLENDER_SYSTEM_SCRIPTS = 53,
-  BLENDER_SYSTEM_PYTHON = 54,
+  BLENDER_SYSTEM_EXTENSIONS = 54,
+  BLENDER_SYSTEM_PYTHON = 55,
 };
 
 /** For #BKE_appdir_folder_id_version only. */
@@ -181,6 +178,15 @@ enum {
   BLENDER_RESOURCE_PATH_USER = 0,
   BLENDER_RESOURCE_PATH_LOCAL = 1,
   BLENDER_RESOURCE_PATH_SYSTEM = 2,
+  /**
+   * Architecture-dependent libraries, mirroring #BLENDER_RESOURCE_PATH_SYSTEM.
+   * Typically a path under `/usr/lib/...` instead of `/usr/share/...`,
+   * although exact paths are configurable at build-time.
+   *
+   * For run-time library checks, first check if this path is defined,
+   * then fallback to #BLENDER_RESOURCE_PATH_SYSTEM.
+   */
+  BLENDER_RESOURCE_PATH_SYSTEM_LIBS = 3,
 };
 
 #define BLENDER_STARTUP_FILE "startup.blend"
@@ -190,3 +196,6 @@ enum {
 #define BLENDER_HISTORY_FILE "recent-files.txt"
 #define BLENDER_RECENT_SEARCHES_FILE "recent-searches.txt"
 #define BLENDER_PLATFORM_SUPPORT_FILE "platform_support.txt"
+#define BLENDER_RECENTS_FILE "recents.toml"
+
+}  // namespace blender

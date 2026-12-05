@@ -8,21 +8,40 @@
 
 #pragma once
 
-#include <mutex>
+#include <atomic>
+#include <cmath>
 
+#include "DNA_vec_types.h"
+
+#include "BLF_api.hh"
+
+#include "BLI_enum_flags.hh"
 #include "BLI_map.hh"
+#include "BLI_mutex.hh"
 #include "BLI_vector.hh"
 
+#include "GPU_shader_shared.hh"
+#include "GPU_storage_buffer.hh"
 #include "GPU_texture.hh"
-#include "GPU_vertex_buffer.hh"
 
-struct ColorManagedDisplay;
+#include <ft2build.h>
+
+namespace blender {
+
 struct FontBLF;
-namespace blender::gpu {
+struct GlyphCacheBLF;
+struct GlyphBLF;
+
+namespace gpu {
 class Batch;
 class VertBuf;
-}  // namespace blender::gpu
+}  // namespace gpu
 struct GPUVertBufRaw;
+
+namespace ocio {
+class ColorSpace;
+}  // namespace ocio
+using ColorSpace = ocio::ColorSpace;
 
 #include FT_MULTIPLE_MASTERS_H /* Variable font support. */
 
@@ -32,11 +51,11 @@ struct GPUVertBufRaw;
 #define MAKE_DVAR_TAG(a, b, c, d) \
   ((uint32_t(a) << 24u) | (uint32_t(b) << 16u) | (uint32_t(c) << 8u) | (uint32_t(d)))
 
-#define BLF_VARIATION_AXIS_WEIGHT MAKE_DVAR_TAG('w', 'g', 'h', 't')  /* 'wght' weight axis. */
-#define BLF_VARIATION_AXIS_SLANT MAKE_DVAR_TAG('s', 'l', 'n', 't')   /* 'slnt' slant axis. */
-#define BLF_VARIATION_AXIS_WIDTH MAKE_DVAR_TAG('w', 'd', 't', 'h')   /* 'wdth' width axis. */
-#define BLF_VARIATION_AXIS_SPACING MAKE_DVAR_TAG('s', 'p', 'a', 'c') /* 'spac' spacing axis. */
-#define BLF_VARIATION_AXIS_OPTSIZE MAKE_DVAR_TAG('o', 'p', 's', 'z') /* 'opsz' optical size. */
+#define BLF_VARIATION_AXIS_WEIGHT MAKE_DVAR_TAG('w', 'g', 'h', 't')  /* `wght` weight axis. */
+#define BLF_VARIATION_AXIS_SLANT MAKE_DVAR_TAG('s', 'l', 'n', 't')   /* `slnt` slant axis. */
+#define BLF_VARIATION_AXIS_WIDTH MAKE_DVAR_TAG('w', 'd', 't', 'h')   /* `wdth` width axis. */
+#define BLF_VARIATION_AXIS_SPACING MAKE_DVAR_TAG('s', 'p', 'a', 'c') /* `spac` spacing axis. */
+#define BLF_VARIATION_AXIS_OPTSIZE MAKE_DVAR_TAG('o', 'p', 's', 'z') /* `opsz` optical size. */
 
 /* -------------------------------------------------------------------- */
 /** \name Sub-Pixel Offset & Utilities
@@ -49,7 +68,7 @@ struct GPUVertBufRaw;
  * This is an internal type that represents sub-pixel positioning,
  * users of this type are to use `ft_pix_*` functions to keep scaling/rounding in one place.
  */
-typedef int32_t ft_pix;
+using ft_pix = int32_t;
 
 /* Macros copied from `include/freetype/internal/ftobjs.h`. */
 
@@ -69,7 +88,7 @@ inline int ft_pix_to_int_floor(ft_pix v)
 
 inline int ft_pix_to_int_ceil(ft_pix v)
 {
-  return int(FT_PIX_CEIL(v) >> 6);
+  return (FT_PIX_CEIL(v) >> 6);
 }
 
 inline ft_pix ft_pix_from_int(int v)
@@ -84,7 +103,7 @@ inline ft_pix ft_pix_from_float(float v)
 
 /** \} */
 
-#define BLF_BATCH_DRAW_LEN_MAX 2048 /* in glyph */
+#define BLF_BATCH_DRAW_LEN_MAX 128 /* in glyph */
 
 /** Number of characters in #KerningCacheBLF.table. */
 #define KERNING_CACHE_TABLE_SIZE 128
@@ -95,25 +114,24 @@ inline ft_pix ft_pix_from_float(float v)
 struct BatchBLF {
   /** Can only batch glyph from the same font. */
   FontBLF *font;
-  blender::gpu::Batch *batch;
-  blender::gpu::VertBuf *verts;
-  GPUVertBufRaw pos_step, col_step, offset_step, glyph_size_step, glyph_comp_len_step,
-      glyph_mode_step;
-  unsigned int pos_loc, col_loc, offset_loc, glyph_size_loc, glyph_comp_len_loc, glyph_mode_loc;
-  unsigned int glyph_len;
+  gpu::Batch *batch;
+  gpu::StorageBuf *glyph_buf;
+  int glyph_len;
   /** Copy of `font->pos`. */
   int ofs[2];
-  /* Previous call `modelmatrix`. */
+  /** Previous call `modelmatrix`. */
   float mat[4][4];
   bool enabled, active, simple_shader;
   GlyphCacheBLF *glyph_cache;
+
+  GlyphQuad glyph_data[BLF_BATCH_DRAW_LEN_MAX];
 };
 
 extern BatchBLF g_batch;
 
 struct KerningCacheBLF {
   /**
-   * Cache a ascii glyph pairs. Only store the x offset we are interested in,
+   * Cache a ASCII glyph pairs. Only store the x offset we are interested in,
    * instead of the full #FT_Vector since it's not used for drawing at the moment.
    */
   int ascii_table[KERNING_CACHE_TABLE_SIZE][KERNING_CACHE_TABLE_SIZE];
@@ -128,7 +146,7 @@ struct GlyphCacheKey {
   }
   uint64_t hash() const
   {
-    return blender::get_default_hash(charcode, subpixel);
+    return get_default_hash(charcode, subpixel);
   }
 };
 
@@ -148,10 +166,10 @@ struct GlyphCacheBLF {
   int fixed_width;
 
   /** The glyphs. */
-  blender::Map<GlyphCacheKey, std::unique_ptr<GlyphBLF>> glyphs;
+  Map<GlyphCacheKey, std::unique_ptr<GlyphBLF>> glyphs;
 
   /** Texture array, to draw the glyphs. */
-  GPUTexture *texture;
+  gpu::Texture *texture;
   char *bitmap_result;
   int bitmap_len;
   int bitmap_len_landed;
@@ -160,8 +178,18 @@ struct GlyphCacheBLF {
   ~GlyphCacheBLF();
 };
 
+enum class GlyphFlagBLF : uint8_t {
+  None = 0,
+  /**
+   * Drawn over the previous base glyph, see #blf_glyph_is_combining.
+   * Independent of the font size, so this is the same for a glyph at every size.
+   */
+  Combining = (1 << 0),
+};
+ENUM_OPERATORS(GlyphFlagBLF);
+
 struct GlyphBLF {
-  /** The character, as UTF-32. */
+  /** The character, as UTF32. */
   unsigned int c;
 
   /** Freetype2 index, to speed-up the search. */
@@ -175,6 +203,7 @@ struct GlyphBLF {
 
   ft_pix advance_x;
   uint8_t subpixel;
+  GlyphFlagBLF flags;
 
   /** The difference in bearings when hinting is active, zero otherwise. */
   ft_pix lsb_delta;
@@ -192,10 +221,7 @@ struct GlyphBLF {
   /** Glyph width and height. */
   int dims[2];
   int pitch;
-  int depth;
-
-  /** Render mode (FT_Render_Mode). */
-  int render_mode;
+  int num_channels;
 
   /**
    * X and Y bearing of the glyph.
@@ -219,13 +245,19 @@ struct FontBufInfoBLF {
   /** Buffer size, keep signed so comparisons with negative values work. */
   int dims[2];
 
-  /** Number of channels. */
-  int ch;
+  /**
+   * The number of channels in the buffer. Can be either 1 or 4 for grayscale and color buffers
+   * respectively. The red channel of the color is used in case of a grayscale buffer.
+   */
+  int channel_count;
 
-  /** Display device used for color management. */
-  ColorManagedDisplay *display;
+  /** Color-space of the byte buffer (float is scene linear). */
+  const ColorSpace *colorspace;
 
-  /** The color, the alphas is get from the glyph! (color is sRGB space). */
+  /**
+   * The color, the alphas is get from the glyph! (color is sRGB space). The red channel of the
+   * color is used in case of a grayscale buffer.
+   */
   float col_init[4];
   /** Cached conversion from 'col_init'. */
   unsigned char col_char[4];
@@ -259,7 +291,8 @@ struct FontMetrics {
 
   /**
    * Positive number of font units from baseline to top of typical capitals. Can be slightly more
-   * than cap height when head serifs, terminals, or apexes extend above cap line. */
+   * than cap height when head serifs, terminals, or apexes extend above cap line.
+   */
   short ascender;
   /** Negative (!) number of font units from baseline to bottom of letters like `gjpqy`. */
   short descender;
@@ -299,11 +332,11 @@ struct FontMetrics {
 };
 
 struct FontBLF {
-  /** Full path to font file or NULL if from memory. */
+  /** The full path to font file or NULL when from memory. */
   char *filepath;
 
-  /** Pointer to in-memory font, or NULL if from file. */
-  void *mem;
+  /** Pointer to in-memory font, or NULL when from a file. */
+  const void *mem;
   size_t mem_size;
   /** Handle for in-memory fonts to avoid loading them multiple times. */
   char *mem_name;
@@ -315,8 +348,8 @@ struct FontBLF {
    */
   uint unicode_ranges[4];
 
-  /** Number of times this font was loaded. */
-  unsigned int reference_count;
+  /** Number of references to this font object. When it reaches zero, font is unloaded. */
+  std::atomic<uint32_t> reference_count;
 
   /** Aspect ratio or scale. */
   float aspect[3];
@@ -327,13 +360,8 @@ struct FontBLF {
   /** Angle in radians. */
   float angle;
 
-#if 0 /* BLF_BLUR_ENABLE */
-  /* blur: 3 or 5 large kernel */
-  int blur;
-#endif
-
-  /** Shadow level. */
-  int shadow;
+  /** Shadow type. */
+  FontShadowType shadow;
 
   /** And shadow offset. */
   int shadow_x;
@@ -345,17 +373,12 @@ struct FontBLF {
   /** Main text color. */
   unsigned char color[4];
 
-  /**
-   * Multiplied this matrix with the current one before draw the text!
-   * see #blf_draw_gpu__start.
-   */
-  float m[16];
-
   /** Clipping rectangle. */
   rcti clip_rec;
 
   /** The width to wrap the text, see #BLF_WORD_WRAP. */
   int wrap_width;
+  BLFWrapMode wrap_mode;
 
   /** Font size. */
   float size;
@@ -363,23 +386,28 @@ struct FontBLF {
   /** Axes data for Adobe MM, TrueType GX, or OpenType variation fonts. */
   FT_MM_Var *variations;
 
-  /** Character variations. */
-  int char_weight;    /* 100 - 900, 400 = normal. */
-  float char_slant;   /* Slant in clockwise degrees. 0.0 = upright. */
-  float char_width;   /* Factor of normal character width. 1.0 = normal. */
-  float char_spacing; /* Factor of normal character spacing. 0.0 = normal. */
+  /* Character variations. */
+
+  /** Wight in range: 100 - 900, 400 = normal. */
+  int char_weight;
+  /** Slant in clockwise degrees. 0.0 = upright. */
+  float char_slant;
+  /** Factor of normal character width. 1.0 = normal. */
+  float char_width;
+  /** Factor of normal character spacing. 0.0 = normal. */
+  float char_spacing;
 
   /** Max texture size. */
   int tex_size_max;
 
   /** Font options. */
-  int flags;
+  FontFlags flags;
 
   /**
    * List of glyph caches (#GlyphCacheBLF) for this font for size, DPI, bold, italic.
-   * Use blf_glyph_cache_acquire(font) and blf_glyph_cache_release(font) to access cache!
+   * Use `blf_glyph_cache_acquire(font)` and `blf_glyph_cache_release(font)` to access cache!
    */
-  blender::Vector<std::unique_ptr<GlyphCacheBLF>> cache;
+  Vector<std::unique_ptr<GlyphCacheBLF>> cache;
 
   /** Cache of unscaled kerning values. Will be NULL if font does not have kerning. */
   KerningCacheBLF *kerning_cache;
@@ -403,5 +431,7 @@ struct FontBLF {
   FontBufInfoBLF buf_info;
 
   /** Mutex lock for glyph cache. */
-  std::mutex glyph_cache_mutex;
+  Mutex glyph_cache_mutex;
 };
+
+}  // namespace blender

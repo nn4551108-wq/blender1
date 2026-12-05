@@ -6,6 +6,10 @@
  * \ingroup draw
  */
 
+#include "BKE_editmesh.hh"
+
+#include "BLI_math_geom_c.hh"
+
 #include "extract_mesh.hh"
 
 #include "GPU_index_buffer.hh"
@@ -13,151 +17,305 @@
 #include "draw_subdivision.hh"
 
 namespace blender::draw {
+
 /* ---------------------------------------------------------------------- */
 /** \name Extract Edit UV Triangles Indices
  * \{ */
 
-struct MeshExtract_EditUvElem_Data {
-  GPUIndexBufBuilder elb;
-  bool sync_selection;
-};
-
-static void extract_edituv_tris_init(const MeshRenderData &mr,
-                                     MeshBatchCache & /*cache*/,
-                                     void * /*ibo*/,
-                                     void *tls_data)
+inline bool skip_bm_face(const BMFace &face, const bool sync_selection)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(tls_data);
-  GPU_indexbuf_init(&data->elb, GPU_PRIM_TRIS, mr.corner_tris_num, mr.corners_num);
-  data->sync_selection = (mr.toolsettings->uv_flag & UV_SYNC_SELECTION) != 0;
-}
-
-BLI_INLINE void edituv_tri_add(
-    MeshExtract_EditUvElem_Data *data, bool hidden, bool selected, int v1, int v2, int v3)
-{
-  if (!hidden && (data->sync_selection || selected)) {
-    GPU_indexbuf_add_tri_verts(&data->elb, v1, v2, v3);
+  if (BM_elem_flag_test(&face, BM_ELEM_HIDDEN)) {
+    return true;
   }
+  if (!sync_selection) {
+    if (!BM_elem_flag_test_bool(&face, BM_ELEM_SELECT)) {
+      return true;
+    }
+  }
+  return false;
 }
 
-static void extract_edituv_tris_iter_looptri_bm(const MeshRenderData & /*mr*/,
-                                                BMLoop **elt,
-                                                const int /*elt_index*/,
-                                                void *_data)
+/**
+ * The faces of an evaluated mesh that are shown in the UV editor, based on the original #BMesh
+ * faces they map to. Faces without an original face are not shown.
+ */
+static IndexMask calc_face_visibility_mapped_bmesh(const MeshRenderData &mr,
+                                                   const bool sync_selection,
+                                                   IndexMaskMemory &memory)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  edituv_tri_add(data,
-                 BM_elem_flag_test(elt[0]->f, BM_ELEM_HIDDEN),
-                 BM_elem_flag_test(elt[0]->f, BM_ELEM_SELECT),
-                 BM_elem_index_get(elt[0]),
-                 BM_elem_index_get(elt[1]),
-                 BM_elem_index_get(elt[2]));
+  return IndexMask::from_predicate(mr.faces.index_range(), memory, [&](const int face) {
+    const BMFace *face_orig = bm_original_face_get(mr, face);
+    return face_orig && !skip_bm_face(*face_orig, sync_selection);
+  });
 }
 
-static void extract_edituv_tris_iter_corner_tri_mesh(const MeshRenderData &mr,
-                                                     const int3 &tri,
-                                                     const int elt_index,
-                                                     void *_data)
+/**
+ * The faces of an evaluated mesh that are shown in the UV editor in edit mode without a #BMesh,
+ * based on the original mesh faces they map to. Faces without an original face are not shown.
+ */
+static IndexMask calc_face_visibility_mapped_mesh(const MeshRenderData &mr,
+                                                  const bool sync_selection,
+                                                  IndexMaskMemory &memory)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  const int face_i = mr.corner_tri_faces[elt_index];
-  const BMFace *efa = bm_original_face_get(mr, face_i);
-  const bool mp_hidden = (efa) ? BM_elem_flag_test_bool(efa, BM_ELEM_HIDDEN) : true;
-  const bool mp_select = (efa) ? BM_elem_flag_test_bool(efa, BM_ELEM_SELECT) : false;
-
-  edituv_tri_add(data, mp_hidden, mp_select, tri[0], tri[1], tri[2]);
+  const Span<bool> hide_poly = mr.orig_hide_poly;
+  const Span<bool> select_poly = mr.orig_select_poly;
+  return IndexMask::from_predicate(mr.faces.index_range(), memory, [&](const int face) {
+    const int orig_face = orig_index_get(mr.orig_index_face, face);
+    if (orig_face == ORIGINDEX_NONE) {
+      return false;
+    }
+    if (!hide_poly.is_empty() && hide_poly[orig_face]) {
+      return false;
+    }
+    if (!sync_selection) {
+      return !select_poly.is_empty() && select_poly[orig_face];
+    }
+    return true;
+  });
 }
 
-static void extract_edituv_tris_finish(const MeshRenderData & /*mr*/,
-                                       MeshBatchCache & /*cache*/,
-                                       void *buf,
-                                       void *_data)
+/** The subdivided quads of the visible coarse faces. */
+static IndexMask calc_subdiv_quad_visibility(const MeshRenderData &mr,
+                                             const DRWSubdivCache &subdiv_cache,
+                                             const IndexMask &visible_faces,
+                                             IndexMaskMemory &memory)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  gpu::IndexBuf *ibo = static_cast<gpu::IndexBuf *>(buf);
-  GPU_indexbuf_build_in_place(&data->elb, ibo);
+  Array<bool> face_visible(mr.faces_num, false);
+  visible_faces.to_bools(face_visible);
+  const Span<int> subdiv_loop_face_index(subdiv_cache.subdiv_loop_face_index,
+                                         subdiv_cache.num_subdiv_loops);
+  return IndexMask::from_predicate(
+      IndexRange(subdiv_cache.num_subdiv_quads), memory, [&](const int subdiv_quad) {
+        return face_visible[subdiv_loop_face_index[subdiv_quad * 4]];
+      });
 }
 
-static void extract_edituv_tris_init_subdiv(const DRWSubdivCache &subdiv_cache,
-                                            const MeshRenderData &mr,
-                                            MeshBatchCache & /*cache*/,
-                                            void * /*buf*/,
-                                            void *tls_data)
+static OffsetIndices<int> build_bmesh_face_offsets(const BMesh &bm, Array<int> &r_offset_data)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(tls_data);
-  GPU_indexbuf_init(
-      &data->elb, GPU_PRIM_TRIS, subdiv_cache.num_subdiv_triangles, subdiv_cache.num_subdiv_loops);
-  data->sync_selection = (mr.toolsettings->uv_flag & UV_SYNC_SELECTION) != 0;
+  r_offset_data.reinitialize(bm.totface + 1);
+  threading::parallel_for(IndexRange(bm.totface), 4096, [&](const IndexRange range) {
+    for (const int face : range) {
+      r_offset_data[face] = BM_face_at_index(&const_cast<BMesh &>(bm), face)->len;
+    }
+  });
+  return offset_indices::accumulate_counts_to_offsets(r_offset_data);
 }
 
-static void extract_edituv_tris_iter_subdiv_bm(const DRWSubdivCache & /*subdiv_cache*/,
-                                               const MeshRenderData & /*mr*/,
-                                               void *_data,
-                                               uint subdiv_quad_index,
-                                               const BMFace *coarse_quad)
+static gpu::IndexBufPtr extract_edituv_tris_bmesh(const MeshRenderData &mr,
+                                                  const bool sync_selection)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  const uint loop_idx = subdiv_quad_index * 4;
+  const Span<std::array<BMLoop *, 3>> looptris = mr.edit_mesh->looptris;
+  const BMesh &bm = *mr.bm;
 
-  edituv_tri_add(data,
-                 BM_elem_flag_test(coarse_quad, BM_ELEM_HIDDEN) != 0,
-                 BM_elem_flag_test(coarse_quad, BM_ELEM_SELECT) != 0,
-                 loop_idx,
-                 loop_idx + 1,
-                 loop_idx + 2);
+  IndexMaskMemory memory;
+  const IndexMask selection = IndexMask::from_predicate(
+      IndexRange(bm.totface), memory, [&](const int face) {
+        return !skip_bm_face(*BM_face_at_index(&const_cast<BMesh &>(bm), face), sync_selection);
+      });
 
-  edituv_tri_add(data,
-                 BM_elem_flag_test(coarse_quad, BM_ELEM_HIDDEN) != 0,
-                 BM_elem_flag_test(coarse_quad, BM_ELEM_SELECT) != 0,
-                 loop_idx,
-                 loop_idx + 2,
-                 loop_idx + 3);
+  if (selection.size() == bm.totface) {
+    GPUIndexBufBuilder builder;
+    GPU_indexbuf_init(&builder, GPU_PRIM_TRIS, looptris.size(), mr.corners_num);
+    MutableSpan<uint3> data = GPU_indexbuf_get_data(&builder).cast<uint3>();
+    threading::parallel_for(looptris.index_range(), 4096, [&](const IndexRange range) {
+      for (const int i : range) {
+        data[i] = uint3(BM_elem_index_get(looptris[i][0]),
+                        BM_elem_index_get(looptris[i][1]),
+                        BM_elem_index_get(looptris[i][2]));
+      }
+    });
+    return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, mr.corners_num, false));
+  }
+
+  Array<int> face_offset_data;
+  const OffsetIndices faces = build_bmesh_face_offsets(bm, face_offset_data);
+
+  Array<int> selected_face_offset_data(selection.size() + 1);
+  const OffsetIndices selected_faces = offset_indices::gather_selected_offsets(
+      faces, selection, selected_face_offset_data);
+
+  const int tris_num = poly_to_tri_count(selected_faces.size(), selected_faces.total_size());
+
+  GPUIndexBufBuilder builder;
+  GPU_indexbuf_init(&builder, GPU_PRIM_TRIS, tris_num, mr.corners_num);
+  MutableSpan<uint3> data = GPU_indexbuf_get_data(&builder).cast<uint3>();
+
+  selection.foreach_index(
+      [&](const int face, const int mask) {
+        const IndexRange tris = bke::mesh::face_triangles_range(faces, face);
+        const IndexRange ibo_tris = bke::mesh::face_triangles_range(selected_faces, mask);
+        for (const int i : tris.index_range()) {
+          data[ibo_tris[i]] = uint3(BM_elem_index_get(looptris[tris[i]][0]),
+                                    BM_elem_index_get(looptris[tris[i]][1]),
+                                    BM_elem_index_get(looptris[tris[i]][2]));
+        }
+      },
+      exec_mode::grain_size(4096));
+
+  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, mr.corners_num, false));
 }
 
-static void extract_edituv_tris_iter_subdiv_mesh(const DRWSubdivCache & /*subdiv_cache*/,
-                                                 const MeshRenderData &mr,
-                                                 void *_data,
-                                                 uint subdiv_quad_index,
-                                                 const int coarse_quad_index)
+static gpu::IndexBufPtr build_tris_from_face_selection(const MeshRenderData &mr,
+                                                       const IndexMask &selection)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  const uint loop_idx = subdiv_quad_index * 4;
+  const OffsetIndices faces = mr.faces;
+  const Span<int3> corner_tris = mr.mesh->corner_tris();
 
-  const BMFace *efa = bm_original_face_get(mr, coarse_quad_index);
-  const bool mp_hidden = (efa) ? BM_elem_flag_test_bool(efa, BM_ELEM_HIDDEN) : true;
-  const bool mp_select = (efa) ? BM_elem_flag_test_bool(efa, BM_ELEM_SELECT) : false;
+  if (selection.size() == faces.size()) {
+    return gpu::IndexBufPtr(GPU_indexbuf_build_from_memory(GPU_PRIM_TRIS,
+                                                           corner_tris.cast<uint32_t>().data(),
+                                                           corner_tris.size(),
+                                                           0,
+                                                           mr.corners_num,
+                                                           false));
+  }
 
-  edituv_tri_add(data, mp_hidden, mp_select, loop_idx, loop_idx + 1, loop_idx + 2);
-  edituv_tri_add(data, mp_hidden, mp_select, loop_idx, loop_idx + 2, loop_idx + 3);
+  Array<int> selected_face_offset_data(selection.size() + 1);
+  const OffsetIndices selected_faces = offset_indices::gather_selected_offsets(
+      faces, selection, selected_face_offset_data);
+
+  const int tris_num = poly_to_tri_count(selected_faces.size(), selected_faces.total_size());
+
+  GPUIndexBufBuilder builder;
+  GPU_indexbuf_init(&builder, GPU_PRIM_TRIS, tris_num, mr.corners_num);
+  MutableSpan<uint3> data = GPU_indexbuf_get_data(&builder).cast<uint3>();
+
+  selection.foreach_index(
+      [&](const int face, const int mask) {
+        const IndexRange tris = bke::mesh::face_triangles_range(faces, face);
+        const IndexRange ibo_tris = bke::mesh::face_triangles_range(selected_faces, mask);
+        for (const int i : tris.index_range()) {
+          data[ibo_tris[i]] = uint3(
+              corner_tris[tris[i]][0], corner_tris[tris[i]][1], corner_tris[tris[i]][2]);
+        }
+      },
+      exec_mode::grain_size(4096));
+
+  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, mr.corners_num, false));
 }
 
-static void extract_edituv_tris_finish_subdiv(const DRWSubdivCache & /*subdiv_cache*/,
-                                              const MeshRenderData & /*mr*/,
-                                              MeshBatchCache & /*cache*/,
-                                              void *buf,
-                                              void *_data)
+static gpu::IndexBufPtr extract_edituv_tris_mapped_bmesh(const MeshRenderData &mr,
+                                                         const bool sync_selection)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  gpu::IndexBuf *ibo = static_cast<gpu::IndexBuf *>(buf);
-  GPU_indexbuf_build_in_place(&data->elb, ibo);
+  IndexMaskMemory memory;
+  return build_tris_from_face_selection(
+      mr, calc_face_visibility_mapped_bmesh(mr, sync_selection, memory));
 }
 
-constexpr MeshExtract create_extractor_edituv_tris()
+static gpu::IndexBufPtr extract_edituv_tris_mapped_mesh(const MeshRenderData &mr,
+                                                        const bool sync_selection)
 {
-  MeshExtract extractor = {nullptr};
-  extractor.init = extract_edituv_tris_init;
-  extractor.iter_looptri_bm = extract_edituv_tris_iter_looptri_bm;
-  extractor.iter_corner_tri_mesh = extract_edituv_tris_iter_corner_tri_mesh;
-  extractor.finish = extract_edituv_tris_finish;
-  extractor.init_subdiv = extract_edituv_tris_init_subdiv;
-  extractor.iter_subdiv_bm = extract_edituv_tris_iter_subdiv_bm;
-  extractor.iter_subdiv_mesh = extract_edituv_tris_iter_subdiv_mesh;
-  extractor.finish_subdiv = extract_edituv_tris_finish_subdiv;
-  extractor.data_type = MR_DATA_NONE;
-  extractor.data_size = sizeof(MeshExtract_EditUvElem_Data);
-  extractor.use_threading = false;
-  extractor.mesh_buffer_offset = offsetof(MeshBufferList, ibo.edituv_tris);
-  return extractor;
+  IndexMaskMemory memory;
+  return build_tris_from_face_selection(
+      mr, calc_face_visibility_mapped_mesh(mr, sync_selection, memory));
+}
+
+static gpu::IndexBufPtr extract_edituv_tris_mesh(const MeshRenderData &mr,
+                                                 const bool sync_selection)
+{
+  const OffsetIndices faces = mr.faces;
+  IndexMaskMemory memory;
+  IndexMask selection;
+  if (mr.hide_poly.is_empty()) {
+    selection = faces.index_range();
+  }
+  else {
+    selection = IndexMask::from_bools_inverse(faces.index_range(), mr.hide_poly, memory);
+  }
+  if (!sync_selection && !mr.select_poly.is_empty()) {
+    selection = IndexMask::from_bools(selection, mr.select_poly, memory);
+  }
+  return build_tris_from_face_selection(mr, selection);
+}
+
+gpu::IndexBufPtr extract_edituv_tris(const MeshRenderData &mr, const bool edit_uvs)
+{
+  const bool sync_selection = edit_uvs ? (mr.toolsettings->uv_flag & UV_FLAG_SELECT_SYNC) != 0 :
+                                         false;
+  if (mr.extract_type == MeshExtractType::BMesh) {
+    return extract_edituv_tris_bmesh(mr, sync_selection);
+  }
+  if (mr.bm) {
+    return extract_edituv_tris_mapped_bmesh(mr, sync_selection);
+  }
+  if (mr.is_edit_mode) {
+    return extract_edituv_tris_mapped_mesh(mr, sync_selection);
+  }
+  return extract_edituv_tris_mesh(mr, sync_selection);
+}
+
+static gpu::IndexBufPtr build_tris_from_subdiv_quad_selection(const DRWSubdivCache &subdiv_cache,
+                                                              const IndexMask &selection)
+{
+  const int tris_num = selection.size() * 2;
+
+  GPUIndexBufBuilder builder;
+  GPU_indexbuf_init(&builder, GPU_PRIM_TRIS, tris_num, subdiv_cache.num_subdiv_loops);
+  MutableSpan<uint3> data = GPU_indexbuf_get_data(&builder).cast<uint3>();
+
+  selection.foreach_index(
+      [&](const int subdiv_quad_index, const int mask) {
+        const uint corner_start = subdiv_quad_index * 4;
+        data[mask * 2 + 0] = uint3(corner_start, corner_start + 1, corner_start + 2);
+        data[mask * 2 + 1] = uint3(corner_start, corner_start + 2, corner_start + 3);
+      },
+      exec_mode::grain_size(4096));
+
+  return gpu::IndexBufPtr(
+      GPU_indexbuf_build_ex(&builder, 0, subdiv_cache.num_subdiv_loops, false));
+}
+
+static gpu::IndexBufPtr extract_edituv_tris_subdiv_bmesh(const MeshRenderData &mr,
+                                                         const DRWSubdivCache &subdiv_cache,
+                                                         const bool sync_selection)
+{
+  const BMesh &bm = *mr.bm;
+  const Span<int> subdiv_loop_face_index(subdiv_cache.subdiv_loop_face_index,
+                                         subdiv_cache.num_subdiv_loops);
+
+  IndexMaskMemory memory;
+  const IndexMask selection = IndexMask::from_predicate(
+      IndexRange(subdiv_cache.num_subdiv_quads), memory, [&](const int subdiv_quad_index) {
+        const uint corner_start = subdiv_quad_index * 4;
+        const int coarse_face = subdiv_loop_face_index[corner_start];
+        const BMFace &bm_face = *BM_face_at_index(&const_cast<BMesh &>(bm), coarse_face);
+        return !skip_bm_face(bm_face, sync_selection);
+      });
+
+  return build_tris_from_subdiv_quad_selection(subdiv_cache, selection);
+}
+
+static gpu::IndexBufPtr extract_edituv_tris_subdiv_mapped_bmesh(const MeshRenderData &mr,
+                                                                const DRWSubdivCache &subdiv_cache,
+                                                                const bool sync_selection)
+{
+  IndexMaskMemory memory;
+  const IndexMask visible_faces = calc_face_visibility_mapped_bmesh(mr, sync_selection, memory);
+  return build_tris_from_subdiv_quad_selection(
+      subdiv_cache, calc_subdiv_quad_visibility(mr, subdiv_cache, visible_faces, memory));
+}
+
+static gpu::IndexBufPtr extract_edituv_tris_subdiv_mapped_mesh(const MeshRenderData &mr,
+                                                               const DRWSubdivCache &subdiv_cache,
+                                                               const bool sync_selection)
+{
+  IndexMaskMemory memory;
+  const IndexMask visible_faces = calc_face_visibility_mapped_mesh(mr, sync_selection, memory);
+  return build_tris_from_subdiv_quad_selection(
+      subdiv_cache, calc_subdiv_quad_visibility(mr, subdiv_cache, visible_faces, memory));
+}
+
+gpu::IndexBufPtr extract_edituv_tris_subdiv(const MeshRenderData &mr,
+                                            const DRWSubdivCache &subdiv_cache)
+{
+  const bool sync_selection = (mr.toolsettings->uv_flag & UV_FLAG_SELECT_SYNC) != 0;
+  if (mr.extract_type == MeshExtractType::BMesh) {
+    return extract_edituv_tris_subdiv_bmesh(mr, subdiv_cache, sync_selection);
+  }
+  if (mr.is_edit_mode && !mr.bm) {
+    return extract_edituv_tris_subdiv_mapped_mesh(mr, subdiv_cache, sync_selection);
+  }
+  return extract_edituv_tris_subdiv_mapped_bmesh(mr, subdiv_cache, sync_selection);
 }
 
 /** \} */
@@ -166,180 +324,285 @@ constexpr MeshExtract create_extractor_edituv_tris()
 /** \name Extract Edit UV Line Indices around faces
  * \{ */
 
-static void extract_edituv_lines_init(const MeshRenderData &mr,
-                                      MeshBatchCache & /*cache*/,
-                                      void * /*ibo*/,
-                                      void *tls_data)
+static gpu::IndexBufPtr extract_edituv_lines_bmesh(const MeshRenderData &mr,
+                                                   const bool sync_selection)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(tls_data);
-  GPU_indexbuf_init(&data->elb, GPU_PRIM_LINES, mr.corners_num, mr.corners_num);
-  data->sync_selection = (mr.toolsettings->uv_flag & UV_SYNC_SELECTION) != 0;
-}
+  GPUIndexBufBuilder builder;
+  GPU_indexbuf_init(&builder, GPU_PRIM_LINES, mr.corners_num, mr.corners_num);
+  MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+  int line_index = 0;
 
-BLI_INLINE void edituv_edge_add(
-    MeshExtract_EditUvElem_Data *data, bool hidden, bool selected, int v1, int v2)
-{
-  if (!hidden && (data->sync_selection || selected)) {
-    GPU_indexbuf_add_line_verts(&data->elb, v1, v2);
+  const BMFace *face;
+  BMIter f_iter;
+  BM_ITER_MESH (face, &f_iter, mr.bm, BM_FACES_OF_MESH) {
+    if (skip_bm_face(*face, sync_selection)) {
+      continue;
+    }
+    const BMLoop *loop = BM_FACE_FIRST_LOOP(face);
+    for ([[maybe_unused]] const int i : IndexRange(face->len)) {
+      data[line_index++] = uint2(BM_elem_index_get(loop), BM_elem_index_get(loop->next));
+      loop = loop->next;
+    }
   }
+
+  /* Only upload the part of the index buffer that is used. Alternatively it might be beneficial to
+   * count the number of visible edges first, especially if that allows parallelizing filling the
+   * data array. */
+  builder.index_len = line_index * 2;
+  builder.index_min = 0;
+  builder.index_max = mr.corners_num;
+  builder.uses_restart_indices = false;
+  gpu::IndexBufPtr result = gpu::IndexBufPtr(GPU_indexbuf_calloc());
+  GPU_indexbuf_build_in_place(&builder, result.get());
+  return result;
 }
 
-static void extract_edituv_lines_iter_face_bm(const MeshRenderData & /*mr*/,
-                                              const BMFace *f,
-                                              const int /*f_index*/,
-                                              void *_data)
+static gpu::IndexBufPtr build_lines_from_face_selection(const MeshRenderData &mr,
+                                                        const IndexMask &selection)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  BMLoop *l_iter, *l_first;
-  l_iter = l_first = BM_FACE_FIRST_LOOP(f);
-  do {
-    const int l_index = BM_elem_index_get(l_iter);
+  const OffsetIndices faces = mr.faces;
+  const Span<int> corner_edges = mr.corner_edges;
+  const Span<int> orig_index_edge = mr.orig_index_edge ?
+                                        Span<int>(mr.orig_index_edge, mr.edges_num) :
+                                        Span<int>();
 
-    edituv_edge_add(data,
-                    BM_elem_flag_test_bool(f, BM_ELEM_HIDDEN),
-                    BM_elem_flag_test_bool(f, BM_ELEM_SELECT),
-                    l_index,
-                    BM_elem_index_get(l_iter->next));
-  } while ((l_iter = l_iter->next) != l_first);
+  GPUIndexBufBuilder builder;
+  GPU_indexbuf_init(&builder, GPU_PRIM_LINES, mr.corners_num, mr.corners_num);
+  MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+  int line_index = 0;
+
+  selection.foreach_index([&](const int face_index) {
+    const IndexRange face = faces[face_index];
+    for (const int corner : face) {
+      const int edge = corner_edges[corner];
+      if (!orig_index_edge.is_empty() && orig_index_edge[edge] == ORIGINDEX_NONE) {
+        continue;
+      }
+      data[line_index++] = edge_from_corners(face, corner);
+    }
+  });
+
+  /* Only upload the part of the index buffer that is used. Alternatively it might be beneficial to
+   * count the number of visible edges first, especially if that allows parallelizing filling the
+   * data array. */
+  builder.index_len = line_index * 2;
+  builder.index_min = 0;
+  builder.index_max = mr.corners_num;
+  builder.uses_restart_indices = false;
+  gpu::IndexBufPtr result = gpu::IndexBufPtr(GPU_indexbuf_calloc());
+  GPU_indexbuf_build_in_place(&builder, result.get());
+  return result;
 }
 
-static void extract_edituv_lines_iter_face_mesh(const MeshRenderData &mr,
-                                                const int face_index,
-                                                void *_data)
+static gpu::IndexBufPtr extract_edituv_lines_mapped_bmesh(const MeshRenderData &mr,
+                                                          const bool sync_selection)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  const IndexRange face = mr.faces[face_index];
+  IndexMaskMemory memory;
+  return build_lines_from_face_selection(
+      mr, calc_face_visibility_mapped_bmesh(mr, sync_selection, memory));
+}
 
-  bool mp_hidden, mp_select;
+static gpu::IndexBufPtr extract_edituv_lines_mapped_mesh(const MeshRenderData &mr,
+                                                         const bool sync_selection)
+{
+  IndexMaskMemory memory;
+  return build_lines_from_face_selection(
+      mr, calc_face_visibility_mapped_mesh(mr, sync_selection, memory));
+}
+
+static gpu::IndexBufPtr extract_edituv_lines_mesh(const MeshRenderData &mr,
+                                                  const bool sync_selection)
+{
+  IndexMaskMemory memory;
+  IndexMask visible = mr.faces.index_range();
+  if (!mr.hide_poly.is_empty()) {
+    visible = IndexMask::from_bools_inverse(visible, mr.hide_poly, memory);
+  }
+  if (!sync_selection) {
+    if (mr.select_poly.is_empty()) {
+      visible = {};
+    }
+    else {
+      visible = IndexMask::from_bools(visible, mr.select_poly, memory);
+    }
+  }
+  return build_lines_from_face_selection(mr, visible);
+}
+
+gpu::IndexBufPtr extract_edituv_lines(const MeshRenderData &mr, const UvExtractionMode mode)
+{
+  bool sync_selection = false;
+  switch (mode) {
+    case UvExtractionMode::All:
+      sync_selection = true;
+      break;
+    case UvExtractionMode::Edit:
+      sync_selection = ((mr.toolsettings->uv_flag & UV_FLAG_SELECT_SYNC) != 0);
+      break;
+    case UvExtractionMode::Selection:
+      sync_selection = false;
+      break;
+  }
+
+  if (mr.extract_type == MeshExtractType::BMesh) {
+    return extract_edituv_lines_bmesh(mr, sync_selection);
+  }
   if (mr.bm) {
-    const BMFace *efa = bm_original_face_get(mr, face_index);
-    mp_hidden = (efa) ? BM_elem_flag_test_bool(efa, BM_ELEM_HIDDEN) : true;
-    mp_select = (efa) ? BM_elem_flag_test_bool(efa, BM_ELEM_SELECT) : false;
+    return extract_edituv_lines_mapped_bmesh(mr, sync_selection);
   }
-  else {
-    mp_hidden = mr.hide_poly.is_empty() ? false : mr.hide_poly[face_index];
-    mp_select = !mr.select_poly.is_empty() && mr.select_poly[face_index];
+  if (mr.is_edit_mode) {
+    return extract_edituv_lines_mapped_mesh(mr, sync_selection);
   }
-
-  for (const int corner : face) {
-    const int edge = mr.corner_edges[corner];
-    const int corner_next = bke::mesh::face_corner_next(face, corner);
-
-    const bool real_edge = (mr.e_origindex == nullptr || mr.e_origindex[edge] != ORIGINDEX_NONE);
-    edituv_edge_add(data, mp_hidden || !real_edge, mp_select, corner, corner_next);
-  }
+  return extract_edituv_lines_mesh(mr, sync_selection);
 }
 
-static void extract_edituv_lines_finish(const MeshRenderData & /*mr*/,
-                                        MeshBatchCache & /*cache*/,
-                                        void *buf,
-                                        void *_data)
+static gpu::IndexBufPtr extract_edituv_lines_subdiv_bmesh(const MeshRenderData &mr,
+                                                          const DRWSubdivCache &subdiv_cache,
+                                                          const bool sync_selection)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  gpu::IndexBuf *ibo = static_cast<gpu::IndexBuf *>(buf);
-  GPU_indexbuf_build_in_place(&data->elb, ibo);
-}
+  const BMesh &bm = *mr.bm;
+  const Span<int> subdiv_loop_edge_index = subdiv_cache.edges_orig_index->data<int>();
+  const Span<int> subdiv_loop_face_index(subdiv_cache.subdiv_loop_face_index,
+                                         subdiv_cache.num_subdiv_loops);
 
-static void extract_edituv_lines_init_subdiv(const DRWSubdivCache &subdiv_cache,
-                                             const MeshRenderData &mr,
-                                             MeshBatchCache & /*cache*/,
-                                             void * /*buf*/,
-                                             void *tls_data)
-{
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(tls_data);
+  GPUIndexBufBuilder builder;
   GPU_indexbuf_init(
-      &data->elb, GPU_PRIM_LINES, subdiv_cache.num_subdiv_loops, subdiv_cache.num_subdiv_loops);
-  data->sync_selection = (mr.toolsettings->uv_flag & UV_SYNC_SELECTION) != 0;
-}
+      &builder, GPU_PRIM_LINES, subdiv_cache.num_subdiv_loops, subdiv_cache.num_subdiv_loops);
+  MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+  int line_index = 0;
 
-static void extract_edituv_lines_iter_subdiv_bm(const DRWSubdivCache &subdiv_cache,
-                                                const MeshRenderData &mr,
-                                                void *_data,
-                                                uint subdiv_quad_index,
-                                                const BMFace *coarse_face)
-{
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  int *subdiv_loop_edge_index = (int *)GPU_vertbuf_get_data(subdiv_cache.edges_orig_index);
-
-  const bool mp_hidden = BM_elem_flag_test_bool(coarse_face, BM_ELEM_HIDDEN);
-  const bool mp_select = BM_elem_flag_test_bool(coarse_face, BM_ELEM_SELECT);
-
-  uint start_loop_idx = subdiv_quad_index * 4;
-  uint end_loop_idx = (subdiv_quad_index + 1) * 4;
-  for (uint loop_idx = start_loop_idx; loop_idx < end_loop_idx; loop_idx++) {
-    const int edge_origindex = subdiv_loop_edge_index[loop_idx];
-    const bool real_edge = (edge_origindex != -1 &&
-                            (mr.e_origindex == nullptr ||
-                             mr.e_origindex[edge_origindex] != ORIGINDEX_NONE));
-    edituv_edge_add(data,
-                    mp_hidden || !real_edge,
-                    mp_select,
-                    loop_idx,
-                    (loop_idx + 1 == end_loop_idx) ? start_loop_idx : (loop_idx + 1));
+  for (const int subdiv_quad : IndexRange(subdiv_cache.num_subdiv_quads)) {
+    const int coarse_face = subdiv_loop_face_index[subdiv_quad * 4];
+    const BMFace &face_orig = *BM_face_at_index(&const_cast<BMesh &>(bm), coarse_face);
+    if (skip_bm_face(face_orig, sync_selection)) {
+      continue;
+    }
+    const IndexRange subdiv_face(subdiv_quad * 4, 4);
+    for (const int subdiv_corner : subdiv_face) {
+      const int coarse_edge = subdiv_loop_edge_index[subdiv_corner];
+      if (coarse_edge == -1) {
+        continue;
+      }
+      data[line_index++] = edge_from_corners(subdiv_face, subdiv_corner);
+    }
   }
+
+  return gpu::IndexBufPtr(
+      GPU_indexbuf_build_ex(&builder, 0, subdiv_cache.num_subdiv_loops, false));
 }
 
-static void extract_edituv_lines_iter_subdiv_mesh(const DRWSubdivCache &subdiv_cache,
-                                                  const MeshRenderData &mr,
-                                                  void *_data,
-                                                  uint subdiv_quad_index,
-                                                  const int coarse_face_index)
+static gpu::IndexBufPtr build_lines_from_subdiv_quad_selection(const DRWSubdivCache &subdiv_cache,
+                                                               const IndexMask &selection)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  int *subdiv_loop_edge_index = (int *)GPU_vertbuf_get_data(subdiv_cache.edges_orig_index);
-  bool mp_hidden, mp_select;
+  GPUIndexBufBuilder builder;
+  GPU_indexbuf_init(
+      &builder, GPU_PRIM_LINES, subdiv_cache.num_subdiv_loops, subdiv_cache.num_subdiv_loops);
+  MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+  int line_index = 0;
+
+  /* NOTE: #subdiv_loop_edge_index already has the #CD_ORIGINDEX layer baked in. */
+  const Span<int> subdiv_loop_edge_index = subdiv_cache.edges_orig_index->data<int>();
+  selection.foreach_index([&](const int subdiv_quad) {
+    const IndexRange subdiv_face(subdiv_quad * 4, 4);
+    for (const int subdiv_corner : subdiv_face) {
+      const int coarse_edge = subdiv_loop_edge_index[subdiv_corner];
+      if (coarse_edge == -1) {
+        continue;
+      }
+      data[line_index++] = edge_from_corners(subdiv_face, subdiv_corner);
+    }
+  });
+
+  /* Only upload the part of the index buffer that is used. Alternatively it might be beneficial to
+   * count the number of visible edges first, especially if that allows parallelizing filling the
+   * data array. */
+  builder.index_len = line_index * 2;
+  builder.index_min = 0;
+  builder.index_max = subdiv_cache.num_subdiv_loops;
+  builder.uses_restart_indices = false;
+  gpu::IndexBufPtr result = gpu::IndexBufPtr(GPU_indexbuf_calloc());
+  GPU_indexbuf_build_in_place(&builder, result.get());
+  return result;
+}
+
+static gpu::IndexBufPtr extract_edituv_lines_subdiv_mapped_bmesh(
+    const MeshRenderData &mr, const DRWSubdivCache &subdiv_cache, const bool sync_selection)
+{
+  const BMesh &bm = *mr.bm;
+  const Span<int> subdiv_loop_face_index(subdiv_cache.subdiv_loop_face_index,
+                                         subdiv_cache.num_subdiv_loops);
+  IndexMaskMemory memory;
+  const IndexMask selection = IndexMask::from_predicate(
+      IndexRange(subdiv_cache.num_subdiv_quads), memory, [&](const int subdiv_quad) {
+        const int coarse_face = subdiv_loop_face_index[subdiv_quad * 4];
+        const int orig_coarse_face = mr.orig_index_face ? mr.orig_index_face[coarse_face] :
+                                                          coarse_face;
+        const BMFace &face_orig = *BM_face_at_index(&const_cast<BMesh &>(bm), orig_coarse_face);
+        return !skip_bm_face(face_orig, sync_selection);
+      });
+  return build_lines_from_subdiv_quad_selection(subdiv_cache, selection);
+}
+
+static gpu::IndexBufPtr extract_edituv_lines_subdiv_mapped_mesh(const MeshRenderData &mr,
+                                                                const DRWSubdivCache &subdiv_cache,
+                                                                const bool sync_selection)
+{
+  IndexMaskMemory memory;
+  const IndexMask visible_faces = calc_face_visibility_mapped_mesh(mr, sync_selection, memory);
+  return build_lines_from_subdiv_quad_selection(
+      subdiv_cache, calc_subdiv_quad_visibility(mr, subdiv_cache, visible_faces, memory));
+}
+
+static gpu::IndexBufPtr extract_edituv_lines_subdiv_mesh(const MeshRenderData &mr,
+                                                         const DRWSubdivCache &subdiv_cache,
+                                                         const bool sync_selection)
+{
+  const Span<int> subdiv_loop_face_index(subdiv_cache.subdiv_loop_face_index,
+                                         subdiv_cache.num_subdiv_loops);
+  IndexMaskMemory memory;
+  const IndexMask selection = IndexMask::from_predicate(
+      IndexRange(subdiv_cache.num_subdiv_quads), memory, [&](const int subdiv_quad) {
+        const int coarse_face = subdiv_loop_face_index[subdiv_quad * 4];
+        if (!mr.hide_poly.is_empty() && mr.hide_poly[coarse_face]) {
+          return false;
+        }
+        if (!sync_selection) {
+          if (mr.select_poly.is_empty() || !mr.select_poly[coarse_face]) {
+            return false;
+          }
+        }
+        return true;
+      });
+  return build_lines_from_subdiv_quad_selection(subdiv_cache, selection);
+}
+
+gpu::IndexBufPtr extract_edituv_lines_subdiv(const MeshRenderData &mr,
+                                             const DRWSubdivCache &subdiv_cache,
+                                             const UvExtractionMode mode)
+{
+  bool sync_selection = false;
+  switch (mode) {
+    case UvExtractionMode::All:
+      sync_selection = true;
+      break;
+    case UvExtractionMode::Edit:
+      sync_selection = ((mr.toolsettings->uv_flag & UV_FLAG_SELECT_SYNC) != 0);
+      break;
+    case UvExtractionMode::Selection:
+      sync_selection = false;
+      break;
+  }
+
+  if (mr.extract_type == MeshExtractType::BMesh) {
+    return extract_edituv_lines_subdiv_bmesh(mr, subdiv_cache, sync_selection);
+  }
   if (mr.bm) {
-    const BMFace *efa = bm_original_face_get(mr, coarse_face_index);
-    mp_hidden = (efa) ? BM_elem_flag_test_bool(efa, BM_ELEM_HIDDEN) : true;
-    mp_select = (efa) ? BM_elem_flag_test_bool(efa, BM_ELEM_SELECT) : false;
+    return extract_edituv_lines_subdiv_mapped_bmesh(mr, subdiv_cache, sync_selection);
   }
-  else {
-    mp_hidden = mr.hide_poly.is_empty() ? false : mr.hide_poly[coarse_face_index];
-    mp_select = !mr.select_poly.is_empty() && mr.select_poly[coarse_face_index];
+  if (mr.is_edit_mode) {
+    return extract_edituv_lines_subdiv_mapped_mesh(mr, subdiv_cache, sync_selection);
   }
-
-  uint start_loop_idx = subdiv_quad_index * 4;
-  uint end_loop_idx = (subdiv_quad_index + 1) * 4;
-  for (uint loop_idx = start_loop_idx; loop_idx < end_loop_idx; loop_idx++) {
-    const int edge_origindex = subdiv_loop_edge_index[loop_idx];
-    const bool real_edge = (edge_origindex != -1 &&
-                            (mr.e_origindex == nullptr ||
-                             mr.e_origindex[edge_origindex] != ORIGINDEX_NONE));
-    edituv_edge_add(data,
-                    mp_hidden || !real_edge,
-                    mp_select,
-                    loop_idx,
-                    (loop_idx + 1 == end_loop_idx) ? start_loop_idx : (loop_idx + 1));
-  }
-}
-
-static void extract_edituv_lines_finish_subdiv(const DRWSubdivCache & /*subdiv_cache*/,
-                                               const MeshRenderData & /*mr*/,
-                                               MeshBatchCache & /*cache*/,
-                                               void *buf,
-                                               void *_data)
-{
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  gpu::IndexBuf *ibo = static_cast<gpu::IndexBuf *>(buf);
-  GPU_indexbuf_build_in_place(&data->elb, ibo);
-}
-
-constexpr MeshExtract create_extractor_edituv_lines()
-{
-  MeshExtract extractor = {nullptr};
-  extractor.init = extract_edituv_lines_init;
-  extractor.iter_face_bm = extract_edituv_lines_iter_face_bm;
-  extractor.iter_face_mesh = extract_edituv_lines_iter_face_mesh;
-  extractor.finish = extract_edituv_lines_finish;
-  extractor.init_subdiv = extract_edituv_lines_init_subdiv;
-  extractor.iter_subdiv_bm = extract_edituv_lines_iter_subdiv_bm;
-  extractor.iter_subdiv_mesh = extract_edituv_lines_iter_subdiv_mesh;
-  extractor.finish_subdiv = extract_edituv_lines_finish_subdiv;
-  extractor.data_type = MR_DATA_NONE;
-  extractor.data_size = sizeof(MeshExtract_EditUvElem_Data);
-  extractor.use_threading = false;
-  extractor.mesh_buffer_offset = offsetof(MeshBufferList, ibo.edituv_lines);
-  return extractor;
+  return extract_edituv_lines_subdiv_mesh(mr, subdiv_cache, sync_selection);
 }
 
 /** \} */
@@ -348,152 +611,163 @@ constexpr MeshExtract create_extractor_edituv_lines()
 /** \name Extract Edit UV Points Indices
  * \{ */
 
-static void extract_edituv_points_init(const MeshRenderData &mr,
-                                       MeshBatchCache & /*cache*/,
-                                       void * /*ibo*/,
-                                       void *tls_data)
+static void extract_edituv_points_bmesh(const MeshRenderData &mr,
+                                        const bool sync_selection,
+                                        GPUIndexBufBuilder &builder)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(tls_data);
-  GPU_indexbuf_init(&data->elb, GPU_PRIM_POINTS, mr.corners_num, mr.corners_num);
-  data->sync_selection = (mr.toolsettings->uv_flag & UV_SYNC_SELECTION) != 0;
-}
-
-BLI_INLINE void edituv_point_add(MeshExtract_EditUvElem_Data *data,
-                                 bool hidden,
-                                 bool selected,
-                                 int v1)
-{
-  if (!hidden && (data->sync_selection || selected)) {
-    GPU_indexbuf_add_point_vert(&data->elb, v1);
+  const BMesh &bm = *mr.bm;
+  const BMFace *face;
+  BMIter f_iter;
+  BM_ITER_MESH (face, &f_iter, &const_cast<BMesh &>(bm), BM_FACES_OF_MESH) {
+    if (skip_bm_face(*face, sync_selection)) {
+      continue;
+    }
+    const BMLoop *loop = BM_FACE_FIRST_LOOP(face);
+    for ([[maybe_unused]] const int i : IndexRange(face->len)) {
+      GPU_indexbuf_add_point_vert(&builder, BM_elem_index_get(loop));
+      loop = loop->next;
+    }
   }
 }
 
-static void extract_edituv_points_iter_face_bm(const MeshRenderData & /*mr*/,
-                                               const BMFace *f,
-                                               const int /*f_index*/,
-                                               void *_data)
+static void add_points_from_face_selection(const MeshRenderData &mr,
+                                           const IndexMask &selection,
+                                           GPUIndexBufBuilder &builder)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  BMLoop *l_iter, *l_first;
-  l_iter = l_first = BM_FACE_FIRST_LOOP(f);
-  do {
-    const int l_index = BM_elem_index_get(l_iter);
-
-    edituv_point_add(
-        data, BM_elem_flag_test(f, BM_ELEM_HIDDEN), BM_elem_flag_test(f, BM_ELEM_SELECT), l_index);
-  } while ((l_iter = l_iter->next) != l_first);
+  const OffsetIndices faces = mr.faces;
+  const Span<int> corner_verts = mr.corner_verts;
+  const Span<int> orig_index_vert = mr.orig_index_vert ?
+                                        Span<int>(mr.orig_index_vert, mr.verts_num) :
+                                        Span<int>();
+  selection.foreach_index([&](const int face_index) {
+    for (const int corner : faces[face_index]) {
+      const int vert = corner_verts[corner];
+      if (!orig_index_vert.is_empty() && orig_index_vert[vert] == ORIGINDEX_NONE) {
+        continue;
+      }
+      GPU_indexbuf_add_point_vert(&builder, corner);
+    }
+  });
 }
 
-static void extract_edituv_points_iter_face_mesh(const MeshRenderData &mr,
-                                                 const int face_index,
-                                                 void *_data)
+static void extract_edituv_points_mapped_bmesh(const MeshRenderData &mr,
+                                               const bool sync_selection,
+                                               GPUIndexBufBuilder &builder)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
+  IndexMaskMemory memory;
+  add_points_from_face_selection(
+      mr, calc_face_visibility_mapped_bmesh(mr, sync_selection, memory), builder);
+}
 
-  const BMFace *efa = bm_original_face_get(mr, face_index);
-  const bool mp_hidden = (efa) ? BM_elem_flag_test_bool(efa, BM_ELEM_HIDDEN) : true;
-  const bool mp_select = (efa) ? BM_elem_flag_test_bool(efa, BM_ELEM_SELECT) : false;
+static void extract_edituv_points_mapped_mesh(const MeshRenderData &mr,
+                                              const bool sync_selection,
+                                              GPUIndexBufBuilder &builder)
+{
+  IndexMaskMemory memory;
+  add_points_from_face_selection(
+      mr, calc_face_visibility_mapped_mesh(mr, sync_selection, memory), builder);
+}
 
-  for (const int corner : mr.faces[face_index]) {
-    const int vert = mr.corner_verts[corner];
+gpu::IndexBufPtr extract_edituv_points(const MeshRenderData &mr)
+{
+  const bool sync_selection = (mr.toolsettings->uv_flag & UV_FLAG_SELECT_SYNC) != 0;
 
-    const bool real_vert = !mr.v_origindex || mr.v_origindex[vert] != ORIGINDEX_NONE;
-    edituv_point_add(data, mp_hidden || !real_vert, mp_select, corner);
+  GPUIndexBufBuilder builder;
+  GPU_indexbuf_init(&builder, GPU_PRIM_POINTS, mr.corners_num, mr.corners_num);
+  if (mr.extract_type == MeshExtractType::BMesh) {
+    extract_edituv_points_bmesh(mr, sync_selection, builder);
+  }
+  else if (mr.is_edit_mode && !mr.bm) {
+    extract_edituv_points_mapped_mesh(mr, sync_selection, builder);
+  }
+  else {
+    extract_edituv_points_mapped_bmesh(mr, sync_selection, builder);
+  }
+  return gpu::IndexBufPtr(GPU_indexbuf_build(&builder));
+}
+
+static void extract_edituv_points_subdiv_bmesh(const MeshRenderData &mr,
+                                               const DRWSubdivCache &subdiv_cache,
+                                               const bool sync_selection,
+                                               GPUIndexBufBuilder &builder)
+{
+  const BMesh &bm = *mr.bm;
+  const Span<int> subdiv_loop_vert_index = subdiv_cache.verts_orig_index->data<int>();
+  const Span<int> subdiv_loop_face_index(subdiv_cache.subdiv_loop_face_index,
+                                         subdiv_cache.num_subdiv_loops);
+
+  for (const int subdiv_quad : IndexRange(subdiv_cache.num_subdiv_quads)) {
+    const int coarse_face = subdiv_loop_face_index[subdiv_quad * 4];
+    const BMFace &face_orig = *BM_face_at_index(&const_cast<BMesh &>(bm), coarse_face);
+    if (skip_bm_face(face_orig, sync_selection)) {
+      continue;
+    }
+    for (const int subdiv_corner : IndexRange(subdiv_quad * 4, 4)) {
+      const int coarse_vert = subdiv_loop_vert_index[subdiv_corner];
+      if (coarse_vert == -1) {
+        continue;
+      }
+      GPU_indexbuf_add_point_vert(&builder, subdiv_corner);
+    }
   }
 }
 
-static void extract_edituv_points_finish(const MeshRenderData & /*mr*/,
-                                         MeshBatchCache & /*cache*/,
-                                         void *buf,
-                                         void *_data)
+static void add_points_from_subdiv_quad_selection(const DRWSubdivCache &subdiv_cache,
+                                                  const IndexMask &selection,
+                                                  GPUIndexBufBuilder &builder)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  gpu::IndexBuf *ibo = static_cast<gpu::IndexBuf *>(buf);
-  GPU_indexbuf_build_in_place(&data->elb, ibo);
+  const Span<int> subdiv_loop_vert_index = subdiv_cache.verts_orig_index->data<int>();
+  selection.foreach_index([&](const int subdiv_quad) {
+    for (const int subdiv_corner : IndexRange(subdiv_quad * 4, 4)) {
+      const int coarse_vert = subdiv_loop_vert_index[subdiv_corner];
+      if (coarse_vert == -1) {
+        continue;
+      }
+      GPU_indexbuf_add_point_vert(&builder, subdiv_corner);
+    }
+  });
 }
 
-static void extract_edituv_points_init_subdiv(const DRWSubdivCache &subdiv_cache,
-                                              const MeshRenderData &mr,
-                                              MeshBatchCache & /*cache*/,
-                                              void * /*buf*/,
-                                              void *tls_data)
+static void extract_edituv_points_subdiv_mapped_bmesh(const MeshRenderData &mr,
+                                                      const DRWSubdivCache &subdiv_cache,
+                                                      const bool sync_selection,
+                                                      GPUIndexBufBuilder &builder)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(tls_data);
+  IndexMaskMemory memory;
+  const IndexMask visible_faces = calc_face_visibility_mapped_bmesh(mr, sync_selection, memory);
+  add_points_from_subdiv_quad_selection(
+      subdiv_cache, calc_subdiv_quad_visibility(mr, subdiv_cache, visible_faces, memory), builder);
+}
+
+static void extract_edituv_points_subdiv_mapped_mesh(const MeshRenderData &mr,
+                                                     const DRWSubdivCache &subdiv_cache,
+                                                     const bool sync_selection,
+                                                     GPUIndexBufBuilder &builder)
+{
+  IndexMaskMemory memory;
+  const IndexMask visible_faces = calc_face_visibility_mapped_mesh(mr, sync_selection, memory);
+  add_points_from_subdiv_quad_selection(
+      subdiv_cache, calc_subdiv_quad_visibility(mr, subdiv_cache, visible_faces, memory), builder);
+}
+
+gpu::IndexBufPtr extract_edituv_points_subdiv(const MeshRenderData &mr,
+                                              const DRWSubdivCache &subdiv_cache)
+{
+  const bool sync_selection = (mr.toolsettings->uv_flag & UV_FLAG_SELECT_SYNC) != 0;
+
+  GPUIndexBufBuilder builder;
   GPU_indexbuf_init(
-      &data->elb, GPU_PRIM_POINTS, subdiv_cache.num_subdiv_loops, subdiv_cache.num_subdiv_loops);
-  data->sync_selection = (mr.toolsettings->uv_flag & UV_SYNC_SELECTION) != 0;
-}
-
-static void extract_edituv_points_iter_subdiv_bm(const DRWSubdivCache &subdiv_cache,
-                                                 const MeshRenderData & /*mr*/,
-                                                 void *_data,
-                                                 uint subdiv_quad_index,
-                                                 const BMFace *coarse_quad)
-{
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  int *subdiv_loop_vert_index = (int *)GPU_vertbuf_get_data(subdiv_cache.verts_orig_index);
-
-  uint start_loop_idx = subdiv_quad_index * 4;
-  uint end_loop_idx = (subdiv_quad_index + 1) * 4;
-  for (uint i = start_loop_idx; i < end_loop_idx; i++) {
-    const int vert_origindex = subdiv_loop_vert_index[i];
-    edituv_point_add(data,
-                     (BM_elem_flag_test(coarse_quad, BM_ELEM_HIDDEN) || vert_origindex == -1),
-                     BM_elem_flag_test(coarse_quad, BM_ELEM_SELECT) != 0,
-                     i);
+      &builder, GPU_PRIM_POINTS, subdiv_cache.num_subdiv_loops, subdiv_cache.num_subdiv_loops);
+  if (mr.extract_type == MeshExtractType::BMesh) {
+    extract_edituv_points_subdiv_bmesh(mr, subdiv_cache, sync_selection, builder);
   }
-}
-
-static void extract_edituv_points_iter_subdiv_mesh(const DRWSubdivCache &subdiv_cache,
-                                                   const MeshRenderData &mr,
-                                                   void *_data,
-                                                   uint subdiv_quad_index,
-                                                   const int coarse_quad_index)
-{
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  int *subdiv_loop_vert_index = (int *)GPU_vertbuf_get_data(subdiv_cache.verts_orig_index);
-
-  const BMFace *efa = bm_original_face_get(mr, coarse_quad_index);
-  const bool mp_hidden = (efa) ? BM_elem_flag_test_bool(efa, BM_ELEM_HIDDEN) : true;
-  const bool mp_select = (efa) ? BM_elem_flag_test_bool(efa, BM_ELEM_SELECT) : false;
-
-  uint start_loop_idx = subdiv_quad_index * 4;
-  uint end_loop_idx = (subdiv_quad_index + 1) * 4;
-  for (uint i = start_loop_idx; i < end_loop_idx; i++) {
-    const int vert_origindex = subdiv_loop_vert_index[i];
-    const bool real_vert = !mr.v_origindex || (vert_origindex != -1 &&
-                                               mr.v_origindex[vert_origindex] != ORIGINDEX_NONE);
-    edituv_point_add(data, mp_hidden || !real_vert, mp_select, i);
+  else if (mr.is_edit_mode && !mr.bm) {
+    extract_edituv_points_subdiv_mapped_mesh(mr, subdiv_cache, sync_selection, builder);
   }
-}
-
-static void extract_edituv_points_finish_subdiv(const DRWSubdivCache & /*subdiv_cache*/,
-                                                const MeshRenderData & /*mr*/,
-                                                MeshBatchCache & /*cache*/,
-                                                void *buf,
-                                                void *_data)
-{
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  gpu::IndexBuf *ibo = static_cast<gpu::IndexBuf *>(buf);
-  GPU_indexbuf_build_in_place(&data->elb, ibo);
-}
-
-constexpr MeshExtract create_extractor_edituv_points()
-{
-  MeshExtract extractor = {nullptr};
-  extractor.init = extract_edituv_points_init;
-  extractor.iter_face_bm = extract_edituv_points_iter_face_bm;
-  extractor.iter_face_mesh = extract_edituv_points_iter_face_mesh;
-  extractor.finish = extract_edituv_points_finish;
-  extractor.init_subdiv = extract_edituv_points_init_subdiv;
-  extractor.iter_subdiv_bm = extract_edituv_points_iter_subdiv_bm;
-  extractor.iter_subdiv_mesh = extract_edituv_points_iter_subdiv_mesh;
-  extractor.finish_subdiv = extract_edituv_points_finish_subdiv;
-  extractor.data_type = MR_DATA_NONE;
-  extractor.data_size = sizeof(MeshExtract_EditUvElem_Data);
-  extractor.use_threading = false;
-  extractor.mesh_buffer_offset = offsetof(MeshBufferList, ibo.edituv_points);
-  return extractor;
+  else {
+    extract_edituv_points_subdiv_mapped_bmesh(mr, subdiv_cache, sync_selection, builder);
+  }
+  return gpu::IndexBufPtr(GPU_indexbuf_build(&builder));
 }
 
 /** \} */
@@ -502,97 +776,73 @@ constexpr MeshExtract create_extractor_edituv_points()
 /** \name Extract Edit UV Face-dots Indices
  * \{ */
 
-static void extract_edituv_fdots_init(const MeshRenderData &mr,
-                                      MeshBatchCache & /*cache*/,
-                                      void * /*ibo*/,
-                                      void *tls_data)
+static gpu::IndexBufPtr extract_edituv_face_dots_bmesh(const MeshRenderData &mr,
+                                                       const bool sync_selection)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(tls_data);
-  GPU_indexbuf_init(&data->elb, GPU_PRIM_POINTS, mr.faces_num, mr.faces_num);
-  data->sync_selection = (mr.toolsettings->uv_flag & UV_SYNC_SELECTION) != 0;
+  const BMesh &bm = *mr.bm;
+  IndexMaskMemory memory;
+  const IndexMask visible = IndexMask::from_predicate(
+      IndexMask(bm.totface), memory, [&](const int i) {
+        return !skip_bm_face(*BM_face_at_index(&const_cast<BMesh &>(bm), i), sync_selection);
+      });
+
+  GPUIndexBufBuilder builder;
+  GPU_indexbuf_init(&builder, GPU_PRIM_POINTS, visible.size(), bm.totface);
+  visible.to_indices(GPU_indexbuf_get_data(&builder).cast<int>());
+  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, bm.totface, false));
 }
 
-BLI_INLINE void edituv_facedot_add(MeshExtract_EditUvElem_Data *data,
-                                   bool hidden,
-                                   bool selected,
-                                   int face_index)
+static gpu::IndexBufPtr build_face_dots_from_face_selection(const MeshRenderData &mr,
+                                                            const IndexMask &selection)
 {
-  if (!hidden && (data->sync_selection || selected)) {
-    GPU_indexbuf_set_point_vert(&data->elb, face_index, face_index);
-  }
-  else {
-    GPU_indexbuf_set_point_restart(&data->elb, face_index);
-  }
-}
-
-static void extract_edituv_fdots_iter_face_bm(const MeshRenderData & /*mr*/,
-                                              const BMFace *f,
-                                              const int f_index,
-                                              void *_data)
-{
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  edituv_facedot_add(data,
-                     BM_elem_flag_test_bool(f, BM_ELEM_HIDDEN),
-                     BM_elem_flag_test_bool(f, BM_ELEM_SELECT),
-                     f_index);
-}
-
-static void extract_edituv_fdots_iter_face_mesh(const MeshRenderData &mr,
-                                                const int face_index,
-                                                void *_data)
-{
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-
-  const BMFace *efa = bm_original_face_get(mr, face_index);
-  const bool mp_hidden = (efa) ? BM_elem_flag_test_bool(efa, BM_ELEM_HIDDEN) : true;
-  const bool mp_select = (efa) ? BM_elem_flag_test_bool(efa, BM_ELEM_SELECT) : false;
-
+  const OffsetIndices faces = mr.faces;
+  IndexMaskMemory memory;
+  IndexMask visible = selection;
   if (mr.use_subsurf_fdots) {
     const BitSpan facedot_tags = mr.mesh->runtime->subsurf_face_dot_tags;
-
-    for (const int corner : mr.faces[face_index]) {
-      const int vert = mr.corner_verts[corner];
-
-      const bool real_fdot = !mr.p_origindex || (mr.p_origindex[face_index] != ORIGINDEX_NONE);
-      const bool subd_fdot = facedot_tags[vert];
-      edituv_facedot_add(data, mp_hidden || !real_fdot || !subd_fdot, mp_select, face_index);
-    }
+    const Span<int> corner_verts = mr.corner_verts;
+    visible = IndexMask::from_predicate(visible, memory, [&](const int i) {
+      const Span<int> face_verts = corner_verts.slice(faces[i]);
+      return std::any_of(face_verts.begin(), face_verts.end(), [&](const int vert) {
+        return facedot_tags[vert];
+      });
+    });
   }
-  else {
-    const bool real_fdot = !mr.p_origindex || (mr.p_origindex[face_index] != ORIGINDEX_NONE);
-    edituv_facedot_add(data, mp_hidden || !real_fdot, mp_select, face_index);
-  }
+
+  GPUIndexBufBuilder builder;
+  GPU_indexbuf_init(&builder, GPU_PRIM_POINTS, visible.size(), faces.size());
+  visible.to_indices(GPU_indexbuf_get_data(&builder).cast<int>());
+  return gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, faces.size(), false));
 }
 
-static void extract_edituv_fdots_finish(const MeshRenderData & /*mr*/,
-                                        MeshBatchCache & /*cache*/,
-                                        void *buf,
-                                        void *_data)
+static gpu::IndexBufPtr extract_edituv_face_dots_mapped_bmesh(const MeshRenderData &mr,
+                                                              const bool sync_selection)
 {
-  MeshExtract_EditUvElem_Data *data = static_cast<MeshExtract_EditUvElem_Data *>(_data);
-  gpu::IndexBuf *ibo = static_cast<gpu::IndexBuf *>(buf);
-  GPU_indexbuf_build_in_place(&data->elb, ibo);
+  IndexMaskMemory memory;
+  return build_face_dots_from_face_selection(
+      mr, calc_face_visibility_mapped_bmesh(mr, sync_selection, memory));
 }
 
-constexpr MeshExtract create_extractor_edituv_fdots()
+static gpu::IndexBufPtr extract_edituv_face_dots_mapped_mesh(const MeshRenderData &mr,
+                                                             const bool sync_selection)
 {
-  MeshExtract extractor = {nullptr};
-  extractor.init = extract_edituv_fdots_init;
-  extractor.iter_face_bm = extract_edituv_fdots_iter_face_bm;
-  extractor.iter_face_mesh = extract_edituv_fdots_iter_face_mesh;
-  extractor.finish = extract_edituv_fdots_finish;
-  extractor.data_type = MR_DATA_NONE;
-  extractor.data_size = sizeof(MeshExtract_EditUvElem_Data);
-  extractor.use_threading = false;
-  extractor.mesh_buffer_offset = offsetof(MeshBufferList, ibo.edituv_fdots);
-  return extractor;
+  IndexMaskMemory memory;
+  return build_face_dots_from_face_selection(
+      mr, calc_face_visibility_mapped_mesh(mr, sync_selection, memory));
+}
+
+gpu::IndexBufPtr extract_edituv_face_dots(const MeshRenderData &mr)
+{
+  const bool sync_selection = (mr.toolsettings->uv_flag & UV_FLAG_SELECT_SYNC) != 0;
+  if (mr.extract_type == MeshExtractType::BMesh) {
+    return extract_edituv_face_dots_bmesh(mr, sync_selection);
+  }
+  if (mr.is_edit_mode && !mr.bm) {
+    return extract_edituv_face_dots_mapped_mesh(mr, sync_selection);
+  }
+  return extract_edituv_face_dots_mapped_bmesh(mr, sync_selection);
 }
 
 /** \} */
-
-const MeshExtract extract_edituv_tris = create_extractor_edituv_tris();
-const MeshExtract extract_edituv_lines = create_extractor_edituv_lines();
-const MeshExtract extract_edituv_points = create_extractor_edituv_points();
-const MeshExtract extract_edituv_fdots = create_extractor_edituv_fdots();
 
 }  // namespace blender::draw
