@@ -7,3 +7,4 @@ Referenced by issue #148969, Sequencer - Impossible to add Image/sequence with m
 Referenced by issue #148212, Regression: Auto IK doesn't work in 5.0
 Referenced by issue #145137, Regression: Multires Bake: Broken with UDIM
 Referenced by issue #144840, Crash when attempting to Unlink linked IDs from the Unused Data Outliner
+Referenced by pull request #160035, Fix #156442: VSE sequence detection fails with 11 consecutive numbers
