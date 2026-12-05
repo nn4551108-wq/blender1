@@ -2938,6 +2938,48 @@ const char *IMB_colormanagement_view_get_raw_or_default_name(const char *display
   return view->name().c_str();
 }
 
+const char *IMB_colormanagement_view_get_untonemapped_or_default_name(const char *display_name)
+{
+  const ocio::Display *display = g_config()->get_display_by_name(display_name);
+  if (!display) {
+    return "";
+  }
+
+  const ocio::View *view = display->get_untonemapped_view();
+  if (!view) {
+    view = display->get_default_view();
+  }
+  return view ? view->name().c_str() : "";
+}
+
+const char *IMB_colormanagement_display_find_for_space(const char *colorspace_name)
+{
+  const ColorSpace *colorspace = g_config()->get_color_space(colorspace_name);
+  if (colorspace == nullptr) {
+    return nullptr;
+  }
+
+  /* Find a display with the same interop ID as this color space. */
+  const StringRefNull interop_id = colorspace->interop_id();
+  for (const int display_index : IndexRange(g_config()->get_num_displays())) {
+    const ocio::Display *display = g_config()->get_display_by_index(display_index);
+    const ocio::View *view = display->get_untonemapped_view();
+    if (view == nullptr) {
+      view = display->get_default_view();
+    }
+    const ColorSpace *display_colorspace = view ? view->display_colorspace() : nullptr;
+    if (display_colorspace == nullptr) {
+      continue;
+    }
+    if (display_colorspace == colorspace ||
+        (!interop_id.is_empty() && display_colorspace->interop_id() == interop_id))
+    {
+      return display->name().c_str();
+    }
+  }
+  return nullptr;
+}
+
 /** \} */
 
 /* -------------------------------------------------------------------- */

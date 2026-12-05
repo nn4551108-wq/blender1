@@ -123,7 +123,6 @@ void WM_init_state_normal_set();
 void WM_init_state_maximized_set();
 void WM_init_state_start_with_console_set(bool value);
 void WM_init_window_focus_set(bool do_it);
-bool WM_init_window_frame_get();
 void WM_init_window_frame_set(bool do_it);
 void WM_init_native_pixels(bool do_it);
 void WM_init_input_devices();
@@ -534,6 +533,11 @@ float WM_window_dpi_get_scale(const wmWindow *win);
  * automatically from window settings and areas. Only use custom title when really needed.
  */
 void WM_window_title_set(wmWindow *win, const char *title);
+/**
+ * Resize the window to \a size in pixels, as far as it fits on the screen.
+ * The window must not be maximized or fullscreen.
+ */
+void WM_window_size_set(wmWindow *win, int2 size);
 /**
  * Generate a window title automatically from window settings and areas.
  *
@@ -2252,8 +2256,6 @@ void WM_draw_region_viewport_unbind(ARegion *region);
 void WM_draw_region_free(ARegion *region);
 GPUViewport *WM_draw_region_get_viewport(ARegion *region);
 GPUViewport *WM_draw_region_get_bound_viewport(ARegion *region);
-
-int WM_main_playanim(int argc, const char **argv);
 
 /**
  * Debugging only, convenience function to write on crash.

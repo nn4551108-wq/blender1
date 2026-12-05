@@ -13,6 +13,7 @@ set(INC_SYS
 )
 
 set(SRC
+  render_animation_player.cc
   render_internal.cc
   render_opengl.cc
   render_ops.cc

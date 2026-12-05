@@ -29,6 +29,9 @@ from bl_ui.properties_paint_common import (
 from bl_ui.properties_grease_pencil_common import (
     AnnotationDataPanel,
 )
+from bl_ui.properties_render import (
+    RENDER_PT_color_management,
+)
 from bl_ui.space_time import playback_controls
 from bl_ui.space_toolsystem_common import (
     ToolActivePanelHelper,
@@ -876,10 +879,12 @@ class IMAGE_HT_header(Header):
         show_uvedit = sima.show_uvedit
         show_maskedit = sima.show_maskedit
 
-        layout.template_header()
+        import bpy
+        if not bpy.app.animation_player:
+            layout.template_header()
 
-        if sima.mode != 'UV':
-            layout.prop(sima, "ui_mode", text="")
+            if sima.mode != 'UV':
+                layout.prop(sima, "ui_mode", text="")
 
         # UV editing.
         if show_uvedit:
@@ -1000,7 +1005,8 @@ class IMAGE_HT_header(Header):
         if ima:
             row.template_image_layers(ima, iuser)
 
-        if render_scene:
+        import bpy
+        if render_scene and not bpy.app.animation_player:
             # Status of the displayed render, with render slots.
             # As wide as the pass menu, including the gap before it.
             sub = row.row()
@@ -1209,6 +1215,20 @@ class IMAGE_PT_view_display(Panel):
 
         if show_uvedit:
             col.prop(uvedit, "show_pixel_coords", text="Pixel Coordinates")
+
+
+# Basic color management in the animation player
+class IMAGE_PT_color_management(Panel):
+    bl_space_type = 'IMAGE_EDITOR'
+    bl_region_type = 'UI'
+    bl_category = "View"
+    bl_label = "Color Management"
+    draw = RENDER_PT_color_management.draw
+
+    @classmethod
+    def poll(cls, context):
+        import bpy
+        return bpy.app.animation_player
 
 
 class IMAGE_UL_render_slots(UIList):
@@ -1939,6 +1959,7 @@ classes = (
     IMAGE_UL_udim_tiles,
     IMAGE_PT_udim_tiles,
     IMAGE_PT_view_display,
+    IMAGE_PT_color_management,
     IMAGE_PT_paint_select,
     IMAGE_PT_paint_settings,
     IMAGE_PT_paint_color,

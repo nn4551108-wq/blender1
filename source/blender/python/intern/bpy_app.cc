@@ -116,6 +116,10 @@ static PyStructSequence_Field app_info_fields[] = {
      "Boolean, True when blender is running with --factory-startup\n"
      "\n"
      ":type: bool\n"},
+    {"animation_player",
+     "Boolean, True when blender is playing files as animation player (started with -a)\n"
+     "\n"
+     ":type: bool\n"},
     {"portable",
      "Boolean, True unless blender was built to reference absolute paths (on UNIX).\n"
      "\n"
@@ -233,6 +237,7 @@ static PyObject *make_app_info()
   SetObjItem(Py_NewRef(Py_False));
 #endif
   SetObjItem(PyBool_FromLong(G.factory_startup));
+  SetObjItem(PyBool_FromLong(G.animation_player));
 
 #ifdef WITH_INSTALL_PORTABLE
   SetObjItem(Py_NewRef(Py_True));

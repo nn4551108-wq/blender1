@@ -151,8 +151,15 @@ static bool image_render_output_is_display_referred(const Image *image, const Im
 
 bool BKE_image_view_as_render(const Image *image, const ImageUser *iuser)
 {
-  return (image->flag & IMA_VIEW_AS_RENDER) &&
-         !image_render_output_is_display_referred(image, iuser);
+  if (!(image->flag & IMA_VIEW_AS_RENDER)) {
+    return false;
+  }
+  /* The animation player shows display referred files with the scene view transform
+   * too, so exposure tweaking works. */
+  if (G.animation_player) {
+    return true;
+  }
+  return !image_render_output_is_display_referred(image, iuser);
 }
 
 static Image *image_scene_runtime_create(Scene *scene, const char *name, const eImageType type)

@@ -13,6 +13,7 @@
 #  include <cstdlib>
 #  include <cstring>
 #  include <limits>
+#  include <optional>
 
 #  include "MEM_guardedalloc.h"
 
@@ -26,6 +27,7 @@
 #  include "BLI_dynstr.hh"
 #  include "BLI_fileops.hh"
 #  include "BLI_listbase.hh"
+#  include "BLI_math_vector_types.hh"
 #  include "BLI_path_utils.hh"
 #  include "BLI_string.hh"
 #  include "BLI_string_utf8.hh"
@@ -67,6 +69,8 @@
 
 #  include "RE_engine.h"
 #  include "RE_pipeline.h"
+
+#  include "ED_animation_player.hh"
 
 #  include "WM_api.hh"
 
@@ -1989,8 +1993,6 @@ static const char arg_handle_playback_mode_doc[] =
     "\n"
     "\t-p <sx> <sy>\n"
     "\t\tOpen with lower left corner at <sx>, <sy>.\n"
-    "\t-m\n"
-    "\t\tRead from disk (Do not buffer).\n"
     "\t-f <fps> <fps_base>\n"
     "\t\tSpecify FPS to start with.\n"
     "\t-j <frame>\n"
@@ -2001,18 +2003,106 @@ static const char arg_handle_playback_mode_doc[] =
     "\t\tPlay until <frame>.\n"
     "\t-c <cache_memory>\n"
     "\t\tAmount of memory in megabytes to allow for caching images during playback.\n"
-    "\t\tZero disables (clamping to a fixed number of frames instead).";
+    "\t\tZero uses the default.";
+
+/** Parse the arguments after `-a`. */
+static std::optional<AnimationPlayerArgs> animation_player_args;
+
+static void playback_args_parse(const int argc, const char **argv)
+{
+  AnimationPlayerArgs &args = animation_player_args.emplace();
+  for (int i = 1; i < argc; i++) {
+    const char *arg = argv[i];
+    const int args_left = argc - i - 1;
+    if (STREQ(arg, "-f") && args_left >= 2) {
+      args.fps = atoi(argv[i + 1]);
+      args.fps_base = float(atof(argv[i + 2]));
+      i += 2;
+    }
+    else if (STREQ(arg, "-p") && args_left >= 2) {
+      args.window_position = int2(atoi(argv[i + 1]), atoi(argv[i + 2]));
+      i += 2;
+    }
+    else if (STREQ(arg, "-s") && args_left >= 1) {
+      args.frame_start = atoi(argv[++i]);
+    }
+    else if (STREQ(arg, "-e") && args_left >= 1) {
+      args.frame_end = atoi(argv[++i]);
+    }
+    else if (STREQ(arg, "-j") && args_left >= 1) {
+      args.frame_step = std::max(atoi(argv[++i]), 1);
+    }
+    else if (STREQ(arg, "-c") && args_left >= 1) {
+      args.cache_memory = std::max(atoi(argv[++i]), 0);
+    }
+    else if (STREQ(arg, "-m")) {
+      /* Read from disk option of the previous animation player. Not supported
+       * and silently ignored. */
+      continue;
+    }
+    else if (args.filepath.empty()) {
+      args.filepath = arg;
+    }
+    else {
+      fprintf(stderr, "Warning: only one file can be played, ignoring '%s'.\n", arg);
+    }
+  }
+}
+
 static int arg_handle_playback_mode(int argc, const char **argv, void * /*data*/)
 {
   /* Ignore the animation player if `-b` was given first. */
-  if (G.background == 0) {
-    /* Skip this argument (`-a`). */
-    const int exit_code = WM_main_playanim(argc - 1, argv + 1);
-
-    exit(exit_code);
+  if (G.background) {
+    return -2;
   }
 
-  return -2;
+  playback_args_parse(argc, argv);
+  const AnimationPlayerArgs &args = *animation_player_args;
+
+  /* Not maximized, can't resize to fit then. */
+  WM_init_state_normal_set();
+  if (args.window_position) {
+    WM_init_state_size_set(args.window_position->x,
+                           args.window_position->y,
+                           args.window_min_size.x,
+                           args.window_min_size.y);
+  }
+
+  G.animation_player = true;
+  G.factory_startup = true;
+  G.f |= G_FLAG_USERPREF_NO_SAVE_ON_EXIT;
+
+  return argc - 1;
+}
+
+bool main_args_playback_handle(bContext *C)
+{
+  if (!animation_player_args) {
+    return false;
+  }
+
+  const AnimationPlayerArgs args = std::move(*animation_player_args);
+  animation_player_args.reset();
+
+  if (args.filepath.empty()) {
+    fprintf(stderr, "Error: no movie or image sequence to play given for '-a', exiting!\n");
+    WM_exit(C, EXIT_FAILURE);
+    return true;
+  }
+
+  ReportList reports;
+  BKE_reports_init(&reports, RPT_PRINT);
+  BKE_report_print_level_set(&reports, RPT_WARNING);
+  const bool success = ED_animation_player_start(C, args, &reports);
+  BKE_reports_free(&reports);
+
+  if (!success) {
+    fprintf(stderr, "Error: cannot play '%s', exiting!\n", args.filepath.c_str());
+    WM_exit(C, EXIT_FAILURE);
+    return true;
+  }
+
+  return true;
 }
 
 static const char arg_handle_window_geometry_doc[] =

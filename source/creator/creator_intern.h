@@ -40,6 +40,11 @@ int main_args_handle_load_file(int argc, const char **argv, void *data);
 int main_arg_deferred_handle();
 void main_arg_deferred_free();
 
+/**
+ * Play animation from `-a` arguments. Returns false when there is none.
+ */
+bool main_args_playback_handle(struct bContext *C);
+
 /* `creator_signals.cc` */
 
 void main_signal_setup(void);

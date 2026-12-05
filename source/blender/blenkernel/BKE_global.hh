@@ -83,6 +83,11 @@ struct Global {
   bool factory_startup = false;
 
   /**
+   * Play files in the animation player, via the command line argument: `-a`.
+   */
+  bool animation_player = false;
+
+  /**
    * Set when the user is interactively moving (transforming) content.
    * see: #G_TRANSFORM_OBJ and related flags.
    */
