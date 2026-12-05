@@ -4050,6 +4050,10 @@ static void brush_delta_update(Paint &paint, const Object &ob, const Brush &brus
   cache->rake_rotation_symm = std::nullopt;
   mul_mat3_m4_v3(world_to_object_mat, grab_location);
 
+  if (stroke_is_first_brush_step_of_symmetry_pass(*ss.cache)) {
+    copy_v3_v3(cache->rake_data.follow_co, grab_location);
+  }
+
   if (!brush_needs_rake_rotation(brush)) {
     return;
   }
@@ -5358,19 +5362,6 @@ static void stroke_cache_init(ViewContext &vc,
                       world_location,
                       cache->initial_mouse,
                       cache->old_grab_location);
-
-  /* Seed the rake follow coordinate for the first brush step. It is stored in object space and is
-   * derived from the anchored origin, like `grab_location` in #brush_delta_update. */
-  const float3 grab_origin_world = math::transform_point(ob.object_to_world(),
-                                                         cache->orig_grab_location);
-  float rake_follow_co[3];
-  ED_view3d_win_to_3d(
-      cache->vc->v3d, cache->vc->region, grab_origin_world, cache->initial_mouse, rake_follow_co);
-
-  float4x4 world_to_object_mat;
-  invert_m4_m4(world_to_object_mat.ptr(), ob.object_to_world().ptr());
-  mul_mat3_m4_v3(world_to_object_mat.ptr(), rake_follow_co);
-  copy_v3_v3(cache->rake_data.follow_co, rake_follow_co);
 }
 
 bool SculptPaintStroke::test_start(wmOperator *op, const float2 mouse)
