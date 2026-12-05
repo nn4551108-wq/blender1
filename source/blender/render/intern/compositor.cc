@@ -307,6 +307,11 @@ class Context : public compositor::Context {
       return false;
     }
 
+    /* Passes read from files differ per frame. */
+    if (input_data_.render_result) {
+      return true;
+    }
+
     /* Only cache if any of the effects are time dependent. */
     const Scene &original_scene = *DEG_get_original(&input_data_.scene);
     if (DEG_scene_component_depends_on_time(*original_scene.runtime->compositor.preview_depsgraph,

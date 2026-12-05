@@ -307,12 +307,14 @@ void ED_node_compositor_job(Main *bmain,
     return;
   }
 
-  /* Composite the render result of the last slot, or the frame of the animation slot. */
+  /* Composite the render result of the last slot, or the files of the animation slot. */
   BKE_image_scene_render_ensure(scene);
   const int slot = BKE_render_slot_active_index(scene);
 
-  /* Nothing to composite at a frame the animation slot does not have in memory. */
-  if (BKE_image_render_source(scene, scene->r.cfra) == ImageRenderSource::None) {
+  /* Nothing to composite at a frame the animation slot has no file for. */
+  const int frame = scene->r.cfra;
+  const ImageRenderSource source = BKE_image_render_source(scene, frame);
+  if (source == ImageRenderSource::None) {
     return;
   }
 
@@ -326,9 +328,25 @@ void ED_node_compositor_job(Main *bmain,
     output_image = BKE_image_scene_compositor_output_ensure(scene);
   }
 
-  /* The animation slot may have the frame in memory, rather than the renderer. */
+  /* Read passes from a file on the main thread, unless the frame cache has the result. It only
+   * has the viewer, so the output is always computed. */
+  const bool use_render_file = BKE_image_render_source_is_file(source);
+  scene->runtime->compositor.input_file_frame = use_render_file ? std::optional<int>(frame) :
+                                                                  std::nullopt;
   RenderResult *render_result = nullptr;
-  if (BKE_render_slot_is_animation(scene, slot) && !BKE_render_slot_in_renderer(scene, slot)) {
+  if (use_render_file) {
+    ImBuf *cached_frame = output_image ? nullptr :
+                                         scene->runtime->compositor.cache.get_frame(frame, 0);
+    if (cached_frame) {
+      IMB_freeImBuf(cached_frame);
+    }
+    else {
+      render_result = BKE_image_render_file_acquire(scene, frame);
+    }
+  }
+  else if (BKE_render_slot_is_animation(scene, slot) && !BKE_render_slot_in_renderer(scene, slot))
+  {
+    /* The animation slot has the frame in memory, rather than the renderer. */
     render_result = BKE_render_slot_get(scene, slot)->render;
     if (render_result) {
       RE_ReferenceRenderResult(render_result);

@@ -83,6 +83,11 @@ static bool draw_render_source_info(Scene *scene,
   std::string text;
   const int file_frame = BKE_image_render_file_frame(scene, frame);
   switch (source) {
+    case ImageRenderSource::Cache:
+      text = fmt::format(fmt::runtime(IFACE_("Frame:{} | EXR Cache: {}")),
+                         file_frame,
+                         BLI_path_basename(filepath.c_str()));
+      break;
     case ImageRenderSource::Output:
       text = fmt::format(fmt::runtime(IFACE_("Frame:{} | Output: {}")),
                          file_frame,

@@ -28,6 +28,7 @@ namespace blender {
 
 struct Depsgraph;
 struct Image;
+struct RenderResult;
 struct RenderSlot;
 
 namespace nodes::eval_log {
@@ -48,6 +49,9 @@ class CompositorRuntime {
    * compositor to track changes to resources its uses as well as reduce the overhead of creating
    * the dependency graph every time it executes. */
   Depsgraph *preview_depsgraph = nullptr;
+  /* Frame of the file that the last interactive evaluation read render passes from, to
+   * evaluate again when this changes. */
+  std::optional<int> input_file_frame;
   /* The compositor was edited since the last render. The Render Viewer then shows the output of
    * interactive compositing rather than the final composite of the render. */
   bool edited_since_render = false;
@@ -148,10 +152,16 @@ class SceneRuntime : NonCopyable, NonMovable {
   /* Output of interactive compositing, shown once the compositor is edited after rendering. */
   Image *compositor_output_image = nullptr;
 
+  /* Render result of the EXR cache or multilayer output file that was last read, see
+   * #BKE_image_render_file_acquire. */
+  RenderResult *render_cache = nullptr;
+  std::string render_cache_filepath;
   /* Image sequence or movie of the render output, see #BKE_image_render_output_acquire. */
   Image *render_output_image = nullptr;
-  /* Output files of animation renders looked up per frame and view, kept until the scene changes
-   * to avoid building paths and accessing the file system on every redraw. */
+  /* Files of animation renders looked up per frame, kept until the scene changes to avoid
+   * building paths and accessing the file system on every redraw. EXR cache files are empty if
+   * they don't exist. Output files are per frame and view. */
+  Map<int, std::string> render_cache_files;
   Map<std::pair<int, int>, RenderOutputFile> render_output_files;
 
   ~SceneRuntime();

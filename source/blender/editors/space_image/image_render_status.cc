@@ -72,8 +72,14 @@ static void slot_status_get(Scene *scene, const int slot, ImageRenderStatus &sta
 /* Test if there are render passes for viewers to be composited from. */
 static bool viewer_has_passes(Scene *scene)
 {
-  if (BKE_image_render_source(scene, scene->r.cfra) == ImageRenderSource::None) {
-    return false;
+  switch (BKE_image_render_source(scene, scene->r.cfra)) {
+    case ImageRenderSource::Cache:
+    case ImageRenderSource::Output:
+      return true;
+    case ImageRenderSource::None:
+      return false;
+    case ImageRenderSource::Slot:
+      break;
   }
   return BKE_render_slot_has_result(scene, BKE_render_slot_active_index(scene));
 }
@@ -129,6 +135,7 @@ ImageRenderStatus ED_space_image_render_status(const wmWindowManager *wm, const 
   /* Frames of an animation render, read from files. */
   status.source = BKE_image_render_source(scene, scene->r.cfra, &sima->iuser);
   switch (status.source) {
+    case ImageRenderSource::Cache:
     case ImageRenderSource::Output:
       status.quality = ImageRenderStatus::Quality::Cache;
       status.frame = BKE_image_render_file_frame(scene, scene->r.cfra);
@@ -148,7 +155,7 @@ ImageRenderStatus ED_space_image_render_status(const wmWindowManager *wm, const 
 /** \name Template
  * \{ */
 
-/* Description of the displayed render, for example "Final render from output files". */
+/* Description of the displayed render, for example "Final render from the cache". */
 static std::string render_status_description(const ImageRenderStatus &status,
                                              const SpaceImage &sima)
 {
@@ -158,7 +165,8 @@ static std::string render_status_description(const ImageRenderStatus &status,
     case ImageRenderStatus::Quality::Final:
       return TIP_("Final render");
     case ImageRenderStatus::Quality::Cache:
-      return TIP_("Final render from output files");
+      return (status.source == ImageRenderSource::Cache) ? TIP_("Final render from the cache") :
+                                                           TIP_("Final render from output files");
     case ImageRenderStatus::Quality::Preview:
       return (BKE_image_space_render_stage(&sima) == SI_RENDER_STAGE_SEQUENCER) ?
                  TIP_("Interactive sequencer preview") :

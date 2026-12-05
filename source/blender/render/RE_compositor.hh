@@ -55,7 +55,7 @@ class CompositorInputData {
    * when the output is needed. */
   Image *output_image = nullptr;
   /* Render result to read passes of this scene from instead of the scene render, for the
-   * interactive compositor reading the frame that the animation render slot has in memory. */
+   * interactive compositor reading a file of an animation render. */
   RenderResult *render_result = nullptr;
 };
 

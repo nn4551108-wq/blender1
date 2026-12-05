@@ -702,7 +702,7 @@ static void render_endjob(void *rjv)
   /* XXX render stability hack */
   G.is_rendering = false;
   WM_main_add_notifier(NC_SCENE | ND_RENDER_RESULT, nullptr);
-  /* Composited frames may have used the render slot that changed. */
+  /* Composited frames may have used the render slot or EXR cache files that changed. */
   rj->scene->runtime->compositor.cache.clear_frames();
   rj->scene->runtime->compositor.output_image_computed = false;
   BKE_image_render_files_free(rj->scene);

@@ -325,6 +325,38 @@ class RENDER_PT_output(RenderOutputButtonsPanel, Panel):
             col.prop(rd, "use_placeholder")
 
 
+class RENDER_PT_output_exr_cache(RenderOutputButtonsPanel, Panel):
+    bl_label = "EXR Cache"
+    bl_parent_id = "RENDER_PT_output"
+    bl_options = {'DEFAULT_CLOSED'}
+    COMPAT_ENGINES = {
+        'BLENDER_RENDER',
+        'BLENDER_EEVEE',
+        'BLENDER_WORKBENCH',
+    }
+
+    @staticmethod
+    def _default_filepath(filepath):
+        # Next to the output, matching the path built by the render pipeline.
+        import os
+        head, tail = os.path.split(filepath)
+        if "#" not in tail:
+            tail += "####"
+        return os.path.join(head, os.path.splitext(tail)[0] + "_cache.exr")
+
+    def draw_header(self, context):
+        rd = context.scene.render
+        self.layout.prop(rd, "use_exr_cache", text="")
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_decorate = False
+
+        rd = context.scene.render
+        layout.active = rd.use_exr_cache
+        layout.prop(rd, "exr_cache_filepath", text="", placeholder=self._default_filepath(rd.filepath))
+
+
 class RENDER_PT_output_views(RenderOutputButtonsPanel, Panel):
     bl_label = "Views"
     bl_parent_id = "RENDER_PT_output"
@@ -737,6 +769,7 @@ classes = (
     RENDER_PT_time_stretching,
     RENDER_PT_stereoscopy,
     RENDER_PT_output,
+    RENDER_PT_output_exr_cache,
     RENDER_PT_output_views,
     RENDER_PT_output_color_management,
     RENDER_PT_output_pixel_density,

@@ -8,6 +8,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 
 #include "DNA_anim_types.h"
 #include "DNA_brush_types.h"
@@ -174,6 +175,16 @@ static void update_compositor(const DEGEditorUpdateContext *update_context)
 {
   const Scene *scene = DEG_get_evaluated(update_context->depsgraph, update_context->scene);
   if (!(scene->id.recalc & ID_RECALC_COMPOSITOR)) {
+    /* Passes read from files change with the frame. */
+    Scene *scene_orig = update_context->scene;
+    const int frame = scene_orig->r.cfra;
+    const std::optional<int> input_file_frame = BKE_image_render_source_is_file(
+                                                    BKE_image_render_source(scene_orig, frame)) ?
+                                                    std::optional<int>(frame) :
+                                                    std::nullopt;
+    if (input_file_frame != scene_orig->runtime->compositor.input_file_frame) {
+      ED_node_compositor_job(update_context->bmain, scene_orig, update_context->view_layer, false);
+    }
     return;
   }
 

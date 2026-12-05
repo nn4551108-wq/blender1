@@ -2351,6 +2351,26 @@ static bool do_write_image_or_movie(Render *re,
   return ok;
 }
 
+/* Write the render layers and passes of the frame to the EXR cache. */
+static void do_write_exr_cache(Render *re, Main *bmain, Scene *scene)
+{
+  char filepath[FILE_MAX];
+  if (!BKE_image_render_cache_filepath(bmain, scene, scene->r.cfra, re->reports, filepath)) {
+    return;
+  }
+  BLI_file_ensure_parent_dir_exists(filepath);
+
+  ImageFormatData format;
+  BKE_image_format_init_render_cache(&format);
+
+  RenderResult rres;
+  RE_AcquireResultImageViews(re, &rres);
+  BKE_image_render_write(re->reports, &rres, scene, false, filepath, &format, false);
+  RE_ReleaseResultImageViews(re, &rres);
+
+  BKE_image_format_free(&format);
+}
+
 static void get_videos_dimensions(const Render *re,
                                   const RenderData *rd,
                                   const ImageFormatData *imf,
@@ -2617,6 +2637,12 @@ void RE_RenderAnim(Render *re,
     if (re->display->test_break() == 0) {
       if (!G.is_break && should_write) {
         is_written = do_write_image_or_movie(re, bmain, scene, totvideos, nullptr, write_anim);
+        /* The frame is written, so keep rendering when the cache fails. */
+        if (is_written && (rd.scemode & R_EXR_CACHE_ANIMATION) &&
+            !RE_seq_render_active(scene, &rd))
+        {
+          do_write_exr_cache(re, bmain, scene);
+        }
         if (!is_written) {
           G.is_break = true;
         }

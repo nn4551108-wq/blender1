@@ -27,6 +27,7 @@
 #include "BLI_fileops.hh"
 #include "BLI_hash.hh"
 #include "BLI_listbase.hh"
+#include "BLI_memory_utils.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_rect.hh"
 #include "BLI_set.hh"
@@ -2877,7 +2878,7 @@ bool BKE_image_space_shows_previous_render(const SpaceImage *sima)
 }
 
 /* Test if the displayed render slot has render passes to composite interactively: the last render
- * slot, or the animation slot with the current frame in memory. */
+ * slot, or the animation slot with the current frame in memory or in a multilayer EXR file. */
 static bool space_has_render_passes(const SpaceImage *sima)
 {
   Scene *scene = sima->iuser_scene;
@@ -4307,6 +4308,20 @@ RenderResult *BKE_image_acquire_renderresult(Image *ima)
       rr = render_slot->render;
     }
 
+    /* Show the EXR cache or output file instead, or nothing for a frame the animation slot has no
+     * file for. A lock on the render is still released. */
+    const std::optional<int> slot_frame = rr ? std::optional<int>(rr->framenr) : std::nullopt;
+    ImageRenderSource source = ImageRenderSource::Slot;
+    if (RenderResult *file_rr = BKE_image_render_file_acquire(
+            scene, scene->r.cfra, slot_frame, &source))
+    {
+      image_init_multilayer_multiview(ima, file_rr);
+      return file_rr;
+    }
+    if (source == ImageRenderSource::None) {
+      return nullptr;
+    }
+
     /* set proper views */
     image_init_multilayer_multiview(ima, rr);
   }
@@ -4934,9 +4949,13 @@ static ImBuf *image_get_render_result(Image *ima,
     return nullptr;
   }
 
+  /* Show the EXR cache or output file instead of the render slot, see #BKE_image_render_source. */
   const int frame = scene->r.cfra;
   const int slot_index = BKE_render_slot_active_index(scene);
-  const bool from_render = BKE_render_slot_in_renderer(scene, slot_index);
+  RenderResult *file_rr = BKE_image_render_file_acquire(
+      scene, frame, BKE_render_slot_frame(scene, slot_index));
+  BLI_SCOPED_DEFER([&]() { RE_FreeRenderResult(file_rr); });
+  const bool from_render = !file_rr && BKE_render_slot_in_renderer(scene, slot_index);
 
   Render *re = RE_GetSceneRender(scene);
 
@@ -4948,22 +4967,27 @@ static ImBuf *image_get_render_result(Image *ima,
     actview = iuser->multiview_eye;
   }
 
-  /* Show the output file instead of the render slot, see #BKE_image_render_source. Output files
-   * are read as image sequence or movie. Nothing is shown for frames the animation slot has no
-   * file for. */
-  switch (BKE_image_render_source(scene, frame, iuser)) {
-    case ImageRenderSource::Output:
-      r_is_output_frame = true;
-      return BKE_image_render_output_acquire(scene, frame, actview);
-    case ImageRenderSource::None:
-      return nullptr;
-    case ImageRenderSource::Slot:
-      break;
+  /* Output files without render layers are read as image sequence or movie. Nothing is shown
+   * for frames the animation slot has no file for. */
+  if (!file_rr) {
+    switch (BKE_image_render_source(scene, frame, iuser)) {
+      case ImageRenderSource::Output:
+        r_is_output_frame = true;
+        return BKE_image_render_output_acquire(scene, frame, actview);
+      case ImageRenderSource::None:
+        return nullptr;
+      case ImageRenderSource::Slot:
+      case ImageRenderSource::Cache:
+        break;
+    }
   }
 
   RenderResult rres{};
   RenderSlot *slot;
-  if (from_render) {
+  if (file_rr) {
+    rres = *file_rr;
+  }
+  else if (from_render) {
     RE_AcquireResultImage(re, &rres, actview);
   }
   else if ((slot = BKE_render_slot_get(scene, slot_index)) && slot->render) {

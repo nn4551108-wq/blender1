@@ -157,6 +157,7 @@ SceneRuntime::~SceneRuntime()
   if (compositor_output_image) {
     BKE_image_free_runtime(compositor_output_image);
   }
+  RE_FreeRenderResult(render_cache);
   if (render_output_image) {
     BKE_image_free_runtime(render_output_image);
   }

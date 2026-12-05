@@ -7839,6 +7839,29 @@ static void rna_def_scene_render_data(BlenderRNA *brna)
           "Note: affects indirectly rendered scenes)")
       .update(NC_SCENE | ND_RENDER_OPTIONS);
 
+  /* EXR cache of animation renders. */
+  srna.add_bool("use_exr_cache")
+      .sdna("scemode", R_EXR_CACHE_ANIMATION)
+      .animatable(false)
+      .label("EXR Cache")
+      .description(
+          "Write render layers and passes of animation renders to multilayer "
+          "EXR files, to display and composite frames after rendering")
+      .update(NC_SCENE | ND_RENDER_OPTIONS);
+
+  srna.add_string("exr_cache_filepath", PROP_FILEPATH)
+      .sdna("exr_cache_path")
+      .path_output()
+      .path_supports_blend_relative()
+      .path_supports_templates()
+      .path_template_type(PROP_VARIABLES_RENDER_OUTPUT)
+      .label("EXR Cache Path")
+      .description(
+          "Directory/name of EXR cache files, # characters define the position "
+          "and padding of frame numbers. If empty, files are written next to the "
+          "output with a _cache suffix")
+      .update(NC_SCENE | ND_RENDER_OPTIONS);
+
   /* stamp */
 
   srna.add_bool("use_stamp_time")

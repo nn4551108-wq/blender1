@@ -815,6 +815,8 @@ enum eRender_SceMode : int {
   R_MULTIVIEW = 1 << 21,
   R_USE_TEXTURE_CACHE = 1 << 22,
   R_TEXTURE_CACHE_AUTO_GENERATE = 1 << 23,
+  /** Write a multilayer EXR cache of each frame in animation renders. */
+  R_EXR_CACHE_ANIMATION = 1 << 24,
 };
 ENUM_OPERATORS(eRender_SceMode)
 
@@ -1001,6 +1003,8 @@ struct RenderData {
    * \note Excluded from `BKE_bpath_foreach_path_` / `scene_foreach_path` code.
    */
   char pic[/*FILE_MAX*/ 1024] = "//";
+  /** Path to the EXR cache of animation renders, next to the render output if empty. */
+  char exr_cache_path[/*FILE_MAX*/ 1024] = "";
 
   /** Stamps flags. */
   int stamp = R_STAMP_TIME | R_STAMP_FRAME | R_STAMP_DATE | R_STAMP_CAMERA | R_STAMP_SCENE |
