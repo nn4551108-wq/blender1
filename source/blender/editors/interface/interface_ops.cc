@@ -641,9 +641,10 @@ static wmOperatorStatus override_remove_button_exec(bContext *C, wmOperator *op)
   /* The source (i.e. linked data) is required to restore values of deleted overrides. */
   PropertyRNA *src_prop;
   /* Use the RNA subtype of the local ID (e.g. an overridden light type), so that subtype specific
-   * properties resolve. Both IDs share the same DNA struct. */
-  ID *reference = id->override_library->reference;
-  PointerRNA id_refptr{reference, RNA_id_pointer_create(id).type, reference};
+   * properties resolve. Similar logic as in #RNA_struct_override_matches and
+   * #RNA_struct_override_apply, see comments there for details. */
+  ID *reference_id = id->override_library->reference;
+  PointerRNA id_refptr{reference_id, RNA_id_pointer_create(id).type, reference_id};
   if (!RNA_path_resolve_property(&id_refptr, oprop->rna_path, &src, &src_prop)) {
     BLI_assert_msg(0, "Failed to create matching source (linked data) RNA pointer");
   }
