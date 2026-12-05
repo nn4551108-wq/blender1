@@ -46,6 +46,10 @@ void MetalFXDenoiser::mtlfx_reset()
   mtlfx_release_resource(output_texture);
 }
 
+void MetalFXDenoiser::set_denoising_camera(const KernelCamera &cam) {
+  camera_ = cam;
+}
+
 MetalFXDenoiser::~MetalFXDenoiser()
 {
   mtlfx_reset();

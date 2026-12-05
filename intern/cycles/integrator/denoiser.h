@@ -101,6 +101,10 @@ class Denoiser {
                               int num_samples,
                               bool allow_inplace_modification,
                               float2 pixel_jitter = {}) = 0;
+  
+  /* Get the camera information to be used for denoising.
+   * This is primarily used by MetalFX and isn't required for other denoisers.*/
+  virtual void set_denoising_camera(const KernelCamera & /* camera */) {}
 
   /* Get a device which is used to perform actual denoising.
    *

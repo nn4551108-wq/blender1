@@ -19,6 +19,8 @@ public:
   
   static bool is_device_supported(const DeviceInfo &device);
   
+  virtual void set_denoising_camera(const KernelCamera &cam) override;
+  
 private:
   void *mtlfx_denoiser = nullptr;
   
@@ -39,6 +41,8 @@ private:
   void *color_pre_pso = nullptr;
   void *guiding_pre_pso = nullptr;
   void *color_post_pso = nullptr;
+  
+  KernelCamera camera_;
   
   int last_width = 0;
   int last_height = 0;
@@ -239,16 +243,6 @@ private:
         
         color.x = motion[0] * pixelScale;
         color.y = -motion[1] * pixelScale;
-  
-        // Combine reflected motion
-        if (params.pass_specular_motion != PASS_UNUSED) {
-          const device float *specular_motion = buffer + params.pass_specular_motion;
-  
-          if (specular_motion[0] != 0.0f || specular_motion[1] != 0.0f) {
-            color.x = specular_motion[0] * pixelScale;
-            color.y = -specular_motion[1] * pixelScale;
-          }
-        }
         
         motion_tex.write(float4(color.x, color.y, 0.0f, 1.0f), flip_tid);
       }

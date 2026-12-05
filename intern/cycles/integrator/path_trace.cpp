@@ -700,6 +700,10 @@ void PathTrace::denoise(const RenderWork &render_work)
 
     buffer_to_denoise = path_trace_works_.front()->get_render_buffers();
   }
+  
+  if (denoiser_->get_params().type == DENOISER_MTLFX) {
+    denoiser_->set_denoising_camera(device_scene_->data.cam);
+  }
 
   if (denoiser_->denoise_buffer(render_state_.effective_big_tile_params,
                                 render_state_.effective_denoised_big_tile_params,
