@@ -40,6 +40,9 @@ int main_args_handle_load_file(int argc, const char **argv, void *data);
 int main_arg_deferred_handle();
 void main_arg_deferred_free();
 
+/** Play the animation given with `-a`, after the user interface was initialized. */
+void main_args_playback_handle(struct bContext *C);
+
 /* `creator_signals.cc` */
 
 void main_signal_setup(void);
@@ -63,6 +66,12 @@ struct ApplicationState {
 
   /** Store the argument state for later handling. */
   struct BA_ArgCallback_Deferred *main_arg_deferred;
+
+  /** Arguments starting at `-a`, to play an animation in the user interface. */
+  struct {
+    int argc;
+    const char **argv;
+  } playback;
 };
 
 extern struct ApplicationState app_state; /* `creator.cc` */
@@ -74,7 +83,7 @@ extern struct ApplicationState app_state; /* `creator.cc` */
 enum {
   /** Run before sub-system initialization. */
   ARG_PASS_ENVIRONMENT = 1,
-  /** General settings parsing, also animation player. */
+  /** General settings parsing, also storing the animation player arguments. */
   ARG_PASS_SETTINGS = 2,
   /** Windowing & graphical settings (ignored in background mode). */
   ARG_PASS_SETTINGS_GUI = 3,

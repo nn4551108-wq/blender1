@@ -138,10 +138,6 @@ bool GPU_matrix_unproject_3fv(const float win[3],
                               const int view[4],
                               float r_world[3]);
 
-/* 2D Projection Matrix. */
-
-void GPU_matrix_ortho_2d_set(float left, float right, float bottom, float top);
-
 /* Functions to get matrix values. */
 
 const float (*GPU_matrix_model_view_get(float m[4][4]))[4];

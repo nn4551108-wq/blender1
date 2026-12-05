@@ -479,6 +479,13 @@ const char *IMB_colormanagement_colorspace_get_family(const ColorSpace *colorspa
 const char *IMB_colormanagement_colorspace_get_description(const ColorSpace *colorspace);
 const char *IMB_colormanagement_view_get_default_name(const char *display_name);
 const char *IMB_colormanagement_view_get_raw_or_default_name(const char *display_name);
+/** View without tone mapping like "Standard", or the default view if there is none. */
+const char *IMB_colormanagement_view_get_untonemapped_or_default_name(const char *display_name);
+/**
+ * Display that outputs to the color space, to show images in that color space as they are.
+ * For example Rec.2100-PQ for HDR video. Null if there is none.
+ */
+const char *IMB_colormanagement_display_find_for_space(const char *colorspace_name);
 
 void IMB_colormanagement_colorspace_from_ibuf_ftype(
     ColorManagedColorspaceSettings *colorspace_settings, ImBuf *ibuf);

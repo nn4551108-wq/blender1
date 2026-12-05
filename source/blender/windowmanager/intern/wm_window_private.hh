@@ -58,10 +58,8 @@ void wm_window_titlebar_theme_context_set(const wmWindow *win, const bScreen *sc
  * \param title: The window title or null to display no title.
  * \param font_id: The font to display the title.
  * \param font_size: The font size to display the  title
- * \param border_color: The border color or null of the CSD to display as an overlay
- * (used by the animation player).
- * \param alpha: Transparency so decorations can be an overlay that is "faded" out
- * (used by the animation player).
+ * \param border_color: The border color or null of the CSD to display as an overlay.
+ * \param alpha: Transparency so decorations can be an overlay that is "faded" out.
  */
 void WM_window_csd_draw_titlebar_ex(const int win_size[2],
                                     char win_state,

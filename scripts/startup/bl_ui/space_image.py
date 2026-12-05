@@ -29,6 +29,11 @@ from bl_ui.properties_paint_common import (
 from bl_ui.properties_grease_pencil_common import (
     AnnotationDataPanel,
 )
+from bl_ui.properties_render import (
+    RENDER_PT_color_management,
+    RENDER_PT_color_management_curves,
+    RENDER_PT_color_management_white_balance,
+)
 from bl_ui.space_time import playback_controls
 from bl_ui.space_toolsystem_common import (
     ToolActivePanelHelper,
@@ -1217,6 +1222,40 @@ class IMAGE_PT_view_display(Panel):
             col.prop(uvedit, "show_pixel_coords", text="Pixel Coordinates")
 
 
+# Scene color management in the animation player, which shows files with the scene view transform.
+class ImagePlayerColorManagementPanel:
+    bl_space_type = 'IMAGE_EDITOR'
+    bl_region_type = 'UI'
+    bl_category = "View"
+
+    @classmethod
+    def poll(cls, context):
+        import bpy
+        return bpy.app.animation_player
+
+
+class IMAGE_PT_color_management(ImagePlayerColorManagementPanel, Panel):
+    bl_label = "Color Management"
+    draw = RENDER_PT_color_management.draw
+
+
+class IMAGE_PT_color_management_curves(ImagePlayerColorManagementPanel, Panel):
+    bl_label = "Curves"
+    bl_parent_id = "IMAGE_PT_color_management"
+    bl_options = {'DEFAULT_CLOSED'}
+    draw_header = RENDER_PT_color_management_curves.draw_header
+    draw = RENDER_PT_color_management_curves.draw
+
+
+class IMAGE_PT_color_management_white_balance(ImagePlayerColorManagementPanel, Panel):
+    bl_label = "White Balance"
+    bl_parent_id = "IMAGE_PT_color_management"
+    bl_options = {'DEFAULT_CLOSED'}
+    draw_header = RENDER_PT_color_management_white_balance.draw_header
+    draw_header_preset = RENDER_PT_color_management_white_balance.draw_header_preset
+    draw = RENDER_PT_color_management_white_balance.draw
+
+
 class IMAGE_UL_render_slots(UIList):
     def draw_item(self, _context, layout, _data, item, _icon, _active_data, _active_propname, index):
         slot = item
@@ -1992,6 +2031,9 @@ classes = (
     IMAGE_UL_udim_tiles,
     IMAGE_PT_udim_tiles,
     IMAGE_PT_view_display,
+    IMAGE_PT_color_management,
+    IMAGE_PT_color_management_curves,
+    IMAGE_PT_color_management_white_balance,
     IMAGE_PT_paint_select,
     IMAGE_PT_paint_settings,
     IMAGE_PT_paint_color,

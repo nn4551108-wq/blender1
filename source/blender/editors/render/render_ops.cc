@@ -86,6 +86,7 @@ void ED_operatortypes_render()
   WM_operatortype_append(RENDER_OT_render);
   WM_operatortype_append(RENDER_OT_view_cancel);
   WM_operatortype_append(RENDER_OT_view_play_animation);
+  WM_operatortype_append(RENDER_OT_view_play_files);
   WM_operatortype_append(RENDER_OT_shutter_curve_preset);
 
   /* `render_opengl.cc` */

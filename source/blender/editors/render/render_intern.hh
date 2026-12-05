@@ -111,6 +111,7 @@ void RENDER_OT_view_cancel(wmOperatorType *ot);
 /* `render_view_play.cc` */
 
 void RENDER_OT_view_play_animation(wmOperatorType *ot);
+void RENDER_OT_view_play_files(wmOperatorType *ot);
 
 /* `render_opengl.cc` */
 

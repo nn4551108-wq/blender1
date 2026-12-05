@@ -3041,8 +3041,15 @@ bool BKE_image_shows_display_referred_output(const Image *image, const ImageUser
 
 bool BKE_image_view_as_render(const Image *image, const ImageUser *iuser)
 {
-  return (image->flag & IMA_VIEW_AS_RENDER) &&
-         !BKE_image_shows_display_referred_output(image, iuser);
+  if (!(image->flag & IMA_VIEW_AS_RENDER)) {
+    return false;
+  }
+  /* The animation player shows display referred files with the scene view transform too, as they
+   * were not written with it. */
+  if (G.animation_player) {
+    return true;
+  }
+  return !BKE_image_shows_display_referred_output(image, iuser);
 }
 
 static Image *image_scene_runtime_create(Scene *scene, const char *name, const eImageType type)

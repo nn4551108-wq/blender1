@@ -540,10 +540,8 @@ int main(int argc,
   /* The settings pass includes:
    * - Background-mode assignment (#Global.background), checked by other subsystems
    *   which may be skipped in background mode.
-   * - The animation player may be launched which takes over argument passing,
-   *   initializes the sub-systems it needs which have not yet been started.
-   *   The animation player will call `exit(..)` too, so code after this call
-   *   never runs when it's invoked.
+   * - The animation player arguments are stored, to play once the user interface is
+   *   initialized.
    * - All the `--debug-*` flags.
    */
   BLI_args_parse(ba, ARG_PASS_SETTINGS, nullptr, nullptr);
@@ -568,7 +566,6 @@ int main(int argc,
   /* Keep after #ARG_PASS_SETTINGS since debug flags are checked. */
   MOV_init();
 
-  /* After #ARG_PASS_SETTINGS arguments, this is so #WM_main_playanim skips #RNA_init. */
   RNA_init();
 
   RE_texture_rng_init();
@@ -626,6 +623,11 @@ int main(int argc,
 #ifndef WITH_PYTHON_MODULE
   /* Handles #ARG_PASS_FINAL. */
   BLI_args_parse(ba, ARG_PASS_FINAL, main_args_handle_load_file, C);
+
+  const bool use_playback = app_state.playback.argv != nullptr;
+  if (use_playback) {
+    main_args_playback_handle(C);
+  }
 #endif
 
   /* Explicitly free data allocated for argument parsing:
@@ -663,8 +665,10 @@ int main(int argc,
     /* Not supported, although it could be made to work if needed. */
     BLI_assert(app_state.main_arg_deferred == nullptr);
 
-    /* Shows the splash as needed. */
-    WM_init_splash_on_startup(C);
+    /* Shows the splash as needed, but not over the animation player. */
+    if (!use_playback) {
+      WM_init_splash_on_startup(C);
+    }
 
     WM_main(C);
   }

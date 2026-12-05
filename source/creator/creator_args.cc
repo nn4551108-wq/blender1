@@ -13,6 +13,8 @@
 #  include <cstdlib>
 #  include <cstring>
 #  include <limits>
+#  include <optional>
+#  include <string_view>
 
 #  include "MEM_guardedalloc.h"
 
@@ -36,6 +38,8 @@
 #  ifndef NDEBUG
 #    include "BLI_mempool.hh"
 #  endif
+
+#  include "DNA_userdef_types.h"
 
 #  include "BKE_appdir.hh"
 #  include "BKE_blender.hh"
@@ -66,6 +70,8 @@
 
 #  include "RE_engine.h"
 #  include "RE_pipeline.h"
+
+#  include "RNA_access.hh"
 
 #  include "WM_api.hh"
 
@@ -1980,38 +1986,133 @@ static int arg_handle_env_system_set(int argc, const char **argv, void * /*data*
 }
 
 static const char arg_handle_playback_mode_doc[] =
-    "<options> <file(s)>\n"
-    "\tInstead of showing Blender's user interface, this runs Blender as an animation player,\n"
-    "\tto view movies and image sequences rendered in Blender (ignored if '-b' is set).\n"
+    "<options> <file>\n"
+    "\tInstead of opening a blend file, play a movie or image sequence rendered in Blender\n"
+    "\tin the Render Viewer (ignored if '-b' is set). An image without frame number in its\n"
+    "\tname is shown in the Image Editor.\n"
     "\n"
     "\tPlayback Arguments:\n"
     "\n"
-    "\t-p <sx> <sy>\n"
-    "\t\tOpen with lower left corner at <sx>, <sy>.\n"
-    "\t-m\n"
-    "\t\tRead from disk (Do not buffer).\n"
     "\t-f <fps> <fps_base>\n"
     "\t\tSpecify FPS to start with.\n"
-    "\t-j <frame>\n"
-    "\t\tSet frame step to <frame>.\n"
     "\t-s <frame>\n"
     "\t\tPlay from <frame>.\n"
     "\t-e <frame>\n"
     "\t\tPlay until <frame>.\n"
-    "\t-c <cache_memory>\n"
-    "\t\tAmount of memory in megabytes to allow for caching images during playback.\n"
-    "\t\tZero disables (clamping to a fixed number of frames instead).";
+    "\n"
+    "\tThe -p, -m, -j and -c arguments of the previous animation player are ignored.\n"
+    "\tFactory settings are used, as with '--factory-startup'.";
 static int arg_handle_playback_mode(int argc, const char **argv, void * /*data*/)
 {
   /* Ignore the animation player if `-b` was given first. */
-  if (G.background == 0) {
-    /* Skip this argument (`-a`). */
-    const int exit_code = WM_main_playanim(argc - 1, argv + 1);
-
-    exit(exit_code);
+  if (G.background) {
+    return -2;
   }
 
-  return -2;
+  /* The window is resized to fit the frames, which is not possible when maximized. */
+  WM_init_state_normal_set();
+
+  /* Factory settings, for predictable playback controls like Space to play and pause. As with
+   * `--factory-startup`, preferences are not saved. */
+  G.factory_startup = true;
+  G.f |= G_FLAG_USERPREF_NO_SAVE_ON_EXIT;
+
+  G.animation_player = true;
+
+  /* Play once the user interface is initialized, see #main_args_playback_handle. */
+  app_state.playback.argc = argc;
+  app_state.playback.argv = argv;
+  return argc - 1;
+}
+
+void main_args_playback_handle(bContext *C)
+{
+  const int argc = app_state.playback.argc;
+  const char **argv = app_state.playback.argv;
+  /* The arguments are freed after this, on WIN32 in particular. */
+  app_state.playback.argc = 0;
+  app_state.playback.argv = nullptr;
+  const char *filepath = nullptr;
+  std::optional<int> fps, frame_start, frame_end;
+  float fps_base = 1.0f;
+
+  for (int i = 1; i < argc; i++) {
+    const char *arg = argv[i];
+    const int args_left = argc - i - 1;
+    if (STREQ(arg, "-f") && args_left >= 2) {
+      fps = atoi(argv[i + 1]);
+      fps_base = float(atof(argv[i + 2]));
+      i += 2;
+    }
+    else if (STREQ(arg, "-s") && args_left >= 1) {
+      frame_start = atoi(argv[++i]);
+    }
+    else if (STREQ(arg, "-e") && args_left >= 1) {
+      frame_end = atoi(argv[++i]);
+    }
+    /* Ignore arguments of the previous animation player. */
+    else if (STREQ(arg, "-p") && args_left >= 2) {
+      i += 2;
+    }
+    else if (ELEM(std::string_view(arg), "-j", "-c") && args_left >= 1) {
+      i += 1;
+    }
+    else if (STREQ(arg, "-m")) {
+      continue;
+    }
+    else if (filepath == nullptr) {
+      filepath = arg;
+    }
+    else {
+      fprintf(stderr, "Warning: only one file can be played, ignoring '%s'.\n", arg);
+    }
+  }
+
+  if (filepath == nullptr) {
+    fprintf(stderr, "Error: no movie or image sequence to play given for '-a', exiting!\n");
+    WM_exit(C, EXIT_FAILURE);
+    return;
+  }
+
+  wmWindowManager *wm = CTX_wm_manager(C);
+  if (wm == nullptr || wm->windows.is_empty()) {
+    return;
+  }
+
+  wmOperatorType *ot = WM_operatortype_find("RENDER_OT_view_play_files", false);
+  PointerRNA ptr = WM_operator_properties_create_ptr(ot);
+  RNA_string_set(&ptr, "filepath", filepath);
+  if (fps) {
+    RNA_int_set(&ptr, "fps", *fps);
+    RNA_float_set(&ptr, "fps_base", fps_base);
+  }
+  if (frame_start) {
+    RNA_int_set(&ptr, "frame_start", *frame_start);
+  }
+  if (frame_end) {
+    RNA_int_set(&ptr, "frame_end", *frame_end);
+  }
+
+  /* The blend file is only set up for playback, don't ask to save it when quitting. */
+  U.uiflag &= ~USER_SAVE_PROMPT;
+
+  /* Play in the first window, the event loop sets the context afterwards. */
+  ReportList reports;
+  BKE_reports_init(&reports, RPT_PRINT | RPT_STORE);
+  BKE_report_print_level_set(&reports, RPT_WARNING);
+  CTX_wm_window_set(C, wm->windows.first());
+  const wmOperatorStatus status = WM_operator_type_call_ptr_with_reports(
+      C, ot, wm::OpCallContext::ExecDefault, &ptr, &reports, nullptr);
+  WM_operator_properties_free(&ptr);
+  BKE_reports_free(&reports);
+
+  /* Errors are printed, quit instead of continuing with an empty session. */
+  if (!(status & OPERATOR_FINISHED)) {
+    fprintf(stderr, "Error: cannot play '%s', exiting!\n", filepath);
+    WM_exit(C, EXIT_FAILURE);
+    return;
+  }
+  CTX_wm_window_set(C, nullptr);
 }
 
 static const char arg_handle_window_geometry_doc[] =

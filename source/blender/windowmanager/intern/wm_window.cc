@@ -2923,6 +2923,23 @@ void wm_window_set_size(wmWindow *win, int width, int height)
   ghost_window->setClientSize(width, height);
 }
 
+void WM_window_size_set(wmWindow *win, const int2 size)
+{
+  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  if (ghost_window == nullptr) {
+    return;
+  }
+
+  /* Convert to native OS window size, fitting on the screen. */
+  const float native_pixel_size = ghost_window->getNativePixelSize();
+  rcti rect;
+  BLI_rcti_init(&rect, 0, int(size.x / native_pixel_size), 0, int(size.y / native_pixel_size));
+  wm_window_check_size(&rect);
+
+  wm_window_set_size(win, BLI_rcti_size_x(&rect), BLI_rcti_size_y(&rect));
+  wm_window_update_size_position(win);
+}
+
 /** \} */
 
 /* -------------------------------------------------------------------- */
@@ -3053,11 +3070,6 @@ void WM_init_state_maximized_set()
 {
   wm_init_state.windowstate = GHOST_kWindowStateMaximized;
   wm_init_state.override_flag |= WIN_OVERRIDE_WINSTATE;
-}
-
-bool WM_init_window_frame_get()
-{
-  return wm_init_state.window_frame;
 }
 
 void WM_init_window_frame_set(bool do_it)
