@@ -1,3 +1,4 @@
 Referenced by commit 6b8970d7286, Fix: VSE: Using redo panel causes operator to fail
 Referenced by issue #140736, Fix: VSE: Using redo panel causes operator to fail
 Referenced by issue #140099, VSE: Add preference for matching scene framerate to movie
+Referenced by pull request #140099, VSE: Add preference for matching scene framerate to movie
