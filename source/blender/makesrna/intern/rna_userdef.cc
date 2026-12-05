@@ -7086,7 +7086,7 @@ static void rna_def_userdef_filepaths(BlenderRNA *brna)
   PropertyRNA *prop;
 
   static const EnumPropertyItem anim_player_presets[] = {
-      {0, "INTERNAL", 0, "Internal", "Built-in animation player"},
+      {0, "INTERNAL", 0, "Internal", "Play in the Render Viewer"},
       {2, "DJV", 0, "DJV", "Open source frame player"},
       {3, "FRAMECYCLER", 0, "FrameCycler", "Frame player from IRIDAS"},
       {4, "RV", 0, "RV", "Frame player from Tweak Software"},

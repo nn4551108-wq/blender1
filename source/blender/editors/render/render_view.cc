@@ -74,7 +74,7 @@ static ScrArea *biggest_non_image_area(bContext *C)
   return big;
 }
 
-static ScrArea *find_area_showing_render_result(bContext *C, Scene *scene, wmWindow **r_win)
+ScrArea *find_area_showing_render_result(bContext *C, Scene *scene, wmWindow **r_win)
 {
   wmWindowManager *wm = CTX_wm_manager(C);
   ScrArea *area_render = nullptr;
@@ -131,18 +131,19 @@ static ScrArea *find_area_image_empty(bContext *C)
 /** \name Open Image Editor for Render
  * \{ */
 
-ScrArea *render_view_open(bContext *C, int mx, int my, ReportList *reports)
+ScrArea *render_view_open_ex(
+    bContext *C, int mx, int my, ReportList *reports, const int display_type)
 {
   Scene *scene = CTX_data_scene(C);
   ScrArea *area = nullptr;
   SpaceImage *sima;
   bool area_was_image = false;
 
-  if (U.render_display_type == USER_RENDER_DISPLAY_NONE) {
+  if (display_type == USER_RENDER_DISPLAY_NONE) {
     return nullptr;
   }
 
-  if (U.render_display_type == USER_RENDER_DISPLAY_WINDOW) {
+  if (display_type == USER_RENDER_DISPLAY_WINDOW) {
     int sizex, sizey;
     BKE_render_resolution(&scene->r, false, &sizex, &sizey);
 
@@ -198,7 +199,7 @@ ScrArea *render_view_open(bContext *C, int mx, int my, ReportList *reports)
       sima->flag |= SI_PREVSPACE;
     }
   }
-  else if (U.render_display_type == USER_RENDER_DISPLAY_SCREEN) {
+  else if (display_type == USER_RENDER_DISPLAY_SCREEN) {
     area = CTX_wm_area(C);
 
     /* If the active screen is already in full-screen mode, skip this and
@@ -286,6 +287,11 @@ ScrArea *render_view_open(bContext *C, int mx, int my, ReportList *reports)
   }
 
   return area;
+}
+
+ScrArea *render_view_open(bContext *C, int mx, int my, ReportList *reports)
+{
+  return render_view_open_ex(C, mx, my, reports, U.render_display_type);
 }
 
 /** \} */

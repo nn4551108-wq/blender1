@@ -21,6 +21,7 @@ set(SRC
   render_texture_cache.cc
   render_update.cc
   render_view.cc
+  render_view_play.cc
 
   render_intern.hh
 )

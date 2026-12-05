@@ -111,6 +111,11 @@ static void image_user_refresh_scene(const bContext *C, SpaceImage *sima)
     if (render_scene) {
       sima->iuser_scene = render_scene;
     }
+
+    /* Frames of the render output can be shown before rendering in this session. */
+    if (sima->iuser_scene && !BKE_image_space_shows_sequencer_preview(sima)) {
+      BKE_image_scene_render_ensure(sima->iuser_scene);
+    }
   }
 
   /* Auto switch image to show in UV editor when selection changes. */

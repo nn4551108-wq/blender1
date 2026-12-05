@@ -6405,6 +6405,10 @@ static bool match_region_with_redraws(const ScrArea *area,
         if ((redraws & TIME_ALL_IMAGE_WIN) || from_anim_edit) {
           return true;
         }
+        /* Render Viewers show the render of the current frame. */
+        if (area->spacedata.first_as<SpaceImage>()->flag & SI_RENDER_VIEWER) {
+          return true;
+        }
         break;
       case SPACE_CLIP:
         if ((redraws & TIME_CLIPS) || from_anim_edit) {
@@ -6439,6 +6443,10 @@ static bool match_region_with_redraws(const ScrArea *area,
     if (spacetype == SPACE_ACTION) {
       SpaceAction *saction = area->spacedata.first_as<SpaceAction>();
       return saction->mode == SACTCONT_TIMELINE;
+    }
+    /* Render Viewers show where the frame comes from in the header. */
+    if (spacetype == SPACE_IMAGE) {
+      return area->spacedata.first_as<SpaceImage>()->flag & SI_RENDER_VIEWER;
     }
   }
   else if (regiontype == RGN_TYPE_FOOTER) {

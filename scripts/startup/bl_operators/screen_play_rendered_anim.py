@@ -14,10 +14,7 @@ def guess_player_path(preset):
 
     found_version = (0, 0, 0)
 
-    if preset == 'INTERNAL':
-        return bpy.app.binary_path, found_version
-
-    elif preset == 'DJV':
+    if preset == 'DJV':
         player_path = "djv"
         if sys.platform == "linux":
             found_version = (3, 4, 0)  # Assume it is at least 3.4.0
@@ -109,7 +106,7 @@ def guess_player_path(preset):
 
 
 class PlayRenderedAnim(Operator):
-    """Play back rendered frames/movies using an external player"""
+    """Play back rendered frames/movies in the Render Viewer or using an external player"""
     bl_idname = "render.play_rendered_anim"
     bl_label = "Play Rendered Animation"
     bl_options = {'REGISTER'}
@@ -145,6 +142,9 @@ class PlayRenderedAnim(Operator):
         fps_final = rd.fps / rd.fps_base
 
         preset = prefs.filepaths.animation_player_preset
+        if preset == 'INTERNAL':
+            return bpy.ops.render.view_play_animation('INVOKE_DEFAULT')
+
         # file_path = bpy.path.abspath(rd.filepath)  # UNUSED
         is_movie = rd.is_movie_format
 
@@ -192,27 +192,7 @@ class PlayRenderedAnim(Operator):
         else:
             frame_start = scene.frame_start
             frame_end = scene.frame_end
-        if preset == 'INTERNAL':
-            # Use the current GPU backend for the player.
-            import gpu
-            gpu_backend = gpu.platform.backend_type_get()
-            if gpu_backend not in {'NONE', 'UNKNOWN'}:
-                cmd.extend([
-                    "--gpu-backend", gpu_backend.lower(),
-                ])
-            del gpu, gpu_backend
-
-            opts = [
-                "-a",
-                "-f", str(rd.fps), str(rd.fps_base),
-                "-s", str(frame_start),
-                "-e", str(frame_end),
-                "-j", str(scene.frame_step),
-                "-c", str(prefs.system.memory_cache_limit),
-                file,
-            ]
-            cmd.extend(opts)
-        elif preset == 'DJV':
+        if preset == 'DJV':
             if found_version >= (3, 4, 0):
                 opts = [
                     file,

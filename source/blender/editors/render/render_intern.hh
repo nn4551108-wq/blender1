@@ -14,6 +14,7 @@ struct ReportList;
 struct Scene;
 struct ScrArea;
 struct bContext;
+struct wmWindow;
 struct wmOperatorType;
 
 /* `render_shading.cc` */
@@ -99,9 +100,17 @@ void RENDER_OT_shutter_curve_preset(wmOperatorType *ot);
  * New window uses x,y to set position.
  */
 ScrArea *render_view_open(bContext *C, int mx, int my, ReportList *reports);
+/** Same, with \a display_type from #eUserpref_RenderDisplayType instead of the preference. */
+ScrArea *render_view_open_ex(bContext *C, int mx, int my, ReportList *reports, int display_type);
+/** Find an image editor showing the render result of \a scene, and the window it is in. */
+ScrArea *find_area_showing_render_result(bContext *C, Scene *scene, wmWindow **r_win);
 
 void RENDER_OT_view_show(wmOperatorType *ot);
 void RENDER_OT_view_cancel(wmOperatorType *ot);
+
+/* `render_view_play.cc` */
+
+void RENDER_OT_view_play_animation(wmOperatorType *ot);
 
 /* `render_opengl.cc` */
 
