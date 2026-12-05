@@ -1146,6 +1146,14 @@ static void write_result_func(TaskPool *__restrict pool, void *task_data_v)
   });
 }
 
+static void write_result_task_data_free(TaskPool *__restrict /*pool*/, void *task_data_v)
+{
+  /* Scene is non-trivially destructible, so we can't use the default free of task pool
+   * (which uses MEM_delete_void). */
+  WriteTaskData *task_data = static_cast<WriteTaskData *>(task_data_v);
+  MEM_delete(task_data);
+}
+
 static bool schedule_write_result(OGLRender *oglrender, RenderResult *rr)
 {
   if (!oglrender->pool_ok) {
@@ -1157,6 +1165,8 @@ static bool schedule_write_result(OGLRender *oglrender, RenderResult *rr)
   task_data->bmain = oglrender->bmain;
   task_data->rr = rr;
   task_data->tmp_scene = dna::shallow_copy(*scene);
+  task_data->tmp_scene.time_markers.list.clear_no_delete();
+  task_data->tmp_scene.time_markers.shallow_copy_from(scene->time_markers);
   {
     std::unique_lock lock(oglrender->task_mutex);
     oglrender->num_scheduled_frames++;
@@ -1164,7 +1174,8 @@ static bool schedule_write_result(OGLRender *oglrender, RenderResult *rr)
       oglrender->task_condition.wait(lock);
     }
   }
-  BLI_task_pool_push(oglrender->task_pool, write_result_func, task_data, true, nullptr);
+  BLI_task_pool_push(
+      oglrender->task_pool, write_result_func, task_data, true, write_result_task_data_free);
   return true;
 }
 
