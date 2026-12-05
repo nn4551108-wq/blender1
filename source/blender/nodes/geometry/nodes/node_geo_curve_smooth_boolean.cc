@@ -902,6 +902,37 @@ static bke::CurvesGeometry create_curves_from_cells(const Span<Cell> cells,
   return dst_curves;
 }
 
+static bke::CurvesGeometry create_curves_from_edges(const Span<Edge> all_edge,
+                                                    const IndexMask edge_mask,
+                                                    const Span<OutData> out_points,
+                                                    const ReprojectionFunc reproject_func)
+{
+  bke::CurvesGeometry dst_curves(edge_mask.size() * 2, edge_mask.size());
+
+  Array<int> out_offsets(edge_mask.size() + 1);
+
+  for (const int i : edge_mask.index_range()) {
+    out_offsets[i] = i * 2;
+  }
+
+  out_offsets.last() = edge_mask.size() * 2;
+
+  Array<float3> out_positions(edge_mask.size() * 2);
+
+  edge_mask.foreach_index([&](const int edge_index, const int pos) {
+    const Edge &edge = all_edge[edge_index];
+    const Edge &edge_other = all_edge[edge.other];
+    out_positions[pos * 2 + 0] = reproject_func(out_points[edge.start_point].co);
+    out_positions[pos * 2 + 1] = reproject_func(out_points[edge_other.start_point].co);
+  });
+
+  dst_curves.offsets_for_write().copy_from(out_offsets);
+  dst_curves.positions_for_write().copy_from(out_positions);
+  dst_curves.fill_curve_types(CURVE_TYPE_POLY);
+
+  return dst_curves;
+}
+
 class VoronoiDiagram {
  public:
   Vector<SiteInfo> sites;
@@ -1825,16 +1856,6 @@ static void node_geo_exec(GeoNodeExecParams params)
           return;
         }
 
-        if (curves.curves_num() == 1) {
-          const algo::VoronoiDiagram vori = algo::create_voronoi_diagram(
-              curves, curves.curves_range(), projection_func);
-
-          curves = algo::create_curves_from_cells(
-              vori.cells, vori.all_edge, vori.out_points, reprojection_func);
-          drawing->tag_topology_changed();
-          continue;
-        }
-
         std::optional<FieldEvaluator> curve_evaluator;
         std::optional<bke::CurvesFieldContext> curves_field_context;
 
@@ -1847,6 +1868,22 @@ static void node_geo_exec(GeoNodeExecParams params)
         const VArray<float> smooth = curve_evaluator->get_evaluated<float>(0);
         const VArray<MenuValue> operation_modes = curve_evaluator->get_evaluated<MenuValue>(1);
 
+        if (curves.curves_num() == 1) {
+          const algo::VoronoiDiagram vori = algo::create_voronoi_diagram(
+              curves, curves.curves_range(), projection_func);
+
+          if (smooth.first() == 0.0f) {
+            curves = algo::create_curves_from_edges(
+                vori.all_edge, vori.all_edge.index_range(), vori.out_points, reprojection_func);
+          }
+          else {
+            curves = algo::create_curves_from_cells(
+                vori.cells, vori.all_edge, vori.out_points, reprojection_func);
+          }
+          drawing->tag_topology_changed();
+          continue;
+        }
+
         const algo::VoronoiDiagram vori_a = algo::create_voronoi_diagram(
             curves, curves.curves_range().take_front(1), projection_func);
         const algo::VoronoiDiagram vori_b = algo::create_voronoi_diagram(
@@ -1854,10 +1891,18 @@ static void node_geo_exec(GeoNodeExecParams params)
 
         const OperationMode oper_mode = OperationMode(operation_modes[1].value);
 
-        /* Divide by 4 */
-        const float smooth_k = smooth[1] / 4.0f;
-        curves = algo::create_smooth_curves(
-            vori_a, vori_b, smooth_k, oper_mode, reprojection_func);
+        if (smooth.first() == 0.0f) {
+          curves = algo::create_curves_from_edges(vori_a.all_edge,
+                                                  vori_a.all_edge.index_range(),
+                                                  vori_a.out_points,
+                                                  reprojection_func);
+        }
+        else {
+          /* Divide by 4 */
+          const float smooth_k = smooth[1] / 4.0f;
+          curves = algo::create_smooth_curves(
+              vori_a, vori_b, smooth_k, oper_mode, reprojection_func);
+        }
         drawing->tag_topology_changed();
       }
     }
