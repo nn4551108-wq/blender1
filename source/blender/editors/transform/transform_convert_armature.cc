@@ -860,7 +860,8 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
     TransData *td, *td_old;
     float mtx[3][3], smtx[3][3], bonemat[3][3];
     bool mirror = ((arm->flag & ARM_MIRROR_EDIT) != 0);
-    auto &bid = *static_cast<Vector<BoneInitData> *>(tc->custom.type.data);
+    /* Only allocated when mirroring, may be null. */
+    Vector<BoneInitData> *bid = static_cast<Vector<BoneInitData> *>(tc->custom.type.data);
 
     copy_m3_m4(mtx, tc->obedit->object_to_world().ptr());
     pseudoinverse_m3_m3(smtx, mtx, PSEUDOINVERSE_EPSILON);
@@ -1016,7 +1017,7 @@ static void createTransArmatureVerts(bContext * /*C*/, TransInfo *t)
           bone_data.zwidth = eboflip->zwidth;
           copy_v3_v3(bone_data.head, eboflip->head);
           copy_v3_v3(bone_data.tail, eboflip->tail);
-          bid.append(bone_data);
+          bid->append(bone_data);
         }
       }
     }
@@ -1766,18 +1767,21 @@ static void special_aftertrans_update__pose(bContext *C, TransInfo *t)
         ob->pose->avs.recalc |= ANIMVIZ_RECALC_PATHS;
       }
     }
+    /* This needs to happen before the call to `ED_pose_recalculate_paths` because that clears the
+     * `ANIMVIZ_RECALC_PATHS` flag which makes the `animviz_build_motionpath_targets` find no
+     * targets. */
+    Vector<MPathTarget> targets;
+    for (Object *ob : motionpath_updates) {
+      animviz_build_motionpath_targets(ob, targets);
+    }
+    animviz_clear_motionpath_preview(targets);
+
     if (!canceled) {
       /* Update motion paths once for all transformed bones in an object. */
       for (Object *ob : motionpath_updates) {
         ED_pose_recalculate_paths(C, t->scene, ob);
       }
     }
-
-    Vector<MPathTarget> targets;
-    for (Object *ob : motionpath_updates) {
-      animviz_build_motionpath_targets(ob, targets);
-    }
-    animviz_clear_motionpath_preview(targets);
   }
 }
 

@@ -426,6 +426,7 @@ IDTypeInfo IDType_ID_PA = {
     .init_data = particle_settings_init,
     .copy_data = particle_settings_copy_data,
     .free_data = particle_settings_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = particle_settings_foreach_id,
     .foreach_cache = nullptr,
@@ -433,6 +434,7 @@ IDTypeInfo IDType_ID_PA = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = particle_settings_blend_write,
     .blend_read_data = particle_settings_blend_read_data,
@@ -3964,6 +3966,8 @@ static ModifierData *object_add_or_copy_particle_system(
   ModifierData *md;
   ParticleSystemModifierData *psmd;
 
+  BLI_assert(bmain);
+
   if (!ob || ob->type != OB_MESH) {
     return nullptr;
   }
@@ -4006,8 +4010,10 @@ static ModifierData *object_add_or_copy_particle_system(
     psys->cfra = BKE_scene_frame_to_ctime(scene, scene->r.cfra + 1);
   }
 
-  DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  if (bmain) {
+    DEG_relations_tag_update(bmain);
+    DEG_id_tag_update_ex(bmain, &ob->id, ID_RECALC_GEOMETRY);
+  }
 
   return md;
 }
@@ -4051,7 +4057,7 @@ void object_remove_particle_system(Main *bmain,
       }
     }
     /* Clear particle flag in domain settings when removing particle system manually. */
-    if (fmd->type == MOD_FLUID_TYPE_DOMAIN) {
+    if (psys->part && fmd->type == MOD_FLUID_TYPE_DOMAIN) {
       if (psys->part->type == PART_FLUID_FLIP) {
         fmd->domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_FLIP;
       }
@@ -4134,6 +4140,7 @@ void object_remove_particle_system(Main *bmain,
 
 ParticleSettings *BKE_particlesettings_add(Main *bmain, const char *name)
 {
+  BLI_assert(bmain);
   ParticleSettings *part;
 
   part = BKE_id_new<ParticleSettings>(bmain, name);

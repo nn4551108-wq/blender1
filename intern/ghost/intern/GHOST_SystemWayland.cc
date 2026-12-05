@@ -148,6 +148,10 @@ static bool xkb_compose_state_feed_and_get_utf8(
     xkb_state *state,
     const xkb_keycode_t key,
     char r_utf8_buf[sizeof(GHOST_TEventKeyData::utf8_buf)]);
+static void xkb_state_key_get_utf8_unterminated(
+    xkb_state *state,
+    const xkb_keycode_t key,
+    char r_utf8_buf[sizeof(GHOST_TEventKeyData::utf8_buf)]);
 
 #ifdef USE_EVENT_BACKGROUND_THREAD
 static void gwl_display_event_thread_destroy(GWL_Display *display);
@@ -1424,7 +1428,7 @@ static void gwl_seat_key_repeat_timer_fn(GHOST_ITimerTask *task, uint64_t time_m
     /* `utf8_buf` has been filled by a compose action. */
   }
   else {
-    xkb_state_key_get_utf8(seat->xkb.state, payload->key_code, utf8_buf, sizeof(utf8_buf));
+    xkb_state_key_get_utf8_unterminated(seat->xkb.state, payload->key_code, utf8_buf);
   }
 
   system->pushEvent_maybe_pending(std::make_unique<GHOST_EventKey>(
@@ -4082,9 +4086,12 @@ static void relative_pointer_handle_relative_motion(
   if (wl_surface *wl_surface_focus = seat->pointer.wl.surface_window) {
     CLOG_DEBUG(LOG, "relative_motion");
     GHOST_WindowWayland *win = ghost_wl_surface_user_data(wl_surface_focus);
+    /* In most cases `wl_fixed_t` values are scaled by the window: `win->wl_fixed_from_window(..)`
+     * In this case however, it's desired behavior that the mouse moves faster on outputs that
+     * use scaling, scaling here makes the pointers relative motion too slow, see: #129230. */
     const wl_fixed_t xy_next[2] = {
-        seat->pointer.xy[0] + win->wl_fixed_from_window(dx),
-        seat->pointer.xy[1] + win->wl_fixed_from_window(dy),
+        seat->pointer.xy[0] + dx,
+        seat->pointer.xy[1] + dy,
     };
     relative_pointer_handle_relative_motion_impl(seat, win, xy_next, event_ms);
   }
@@ -6853,6 +6860,19 @@ static bool xkb_compose_state_feed_and_get_utf8(
 }
 
 /**
+ * Like #xkb_state_key_get_utf8, without the null terminator when all bytes are used.
+ */
+static void xkb_state_key_get_utf8_unterminated(
+    xkb_state *state,
+    const xkb_keycode_t key,
+    char r_utf8_buf[sizeof(GHOST_TEventKeyData::utf8_buf)])
+{
+  char utf8_buf_terminated[sizeof(GHOST_TEventKeyData::utf8_buf) + 1] = {'\0'};
+  xkb_state_key_get_utf8(state, key, utf8_buf_terminated, sizeof(utf8_buf_terminated));
+  memcpy(r_utf8_buf, utf8_buf_terminated, sizeof(GHOST_TEventKeyData::utf8_buf));
+}
+
+/**
  * \note Caller must lock `timer_mutex`.
  */
 static void keyboard_handle_key_repeat_cancel(GWL_Seat *seat)
@@ -6997,7 +7017,7 @@ static void keyboard_handle_key(void *data,
       /* `utf8_buf` has been filled by a compose action. */
     }
     else {
-      xkb_state_key_get_utf8(seat->xkb.state, key_code, utf8_buf, sizeof(utf8_buf));
+      xkb_state_key_get_utf8_unterminated(seat->xkb.state, key_code, utf8_buf);
     }
   }
 

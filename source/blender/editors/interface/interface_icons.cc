@@ -634,6 +634,7 @@ DEF_ICON_NODE_SOCKET_DRAW(matrix, eNodeSocketDatatype::SOCK_MATRIX)
 DEF_ICON_NODE_SOCKET_DRAW(bundle, eNodeSocketDatatype::SOCK_BUNDLE)
 DEF_ICON_NODE_SOCKET_DRAW(closure, eNodeSocketDatatype::SOCK_CLOSURE)
 DEF_ICON_NODE_SOCKET_DRAW(int_vector, eNodeSocketDatatype::SOCK_INT_VECTOR)
+DEF_ICON_NODE_SOCKET_DRAW(dynamic, eNodeSocketDatatype::SOCK_DYNAMIC)
 
 /* Dynamically render icon instead of rendering a plain color to a texture/buffer
  * This is not strictly a "vicon", as it needs access to icon->obj to get the color info,
@@ -1031,6 +1032,7 @@ static void init_internal_icons()
   def_internal_vicon(ICON_NODE_SOCKET_MASK, icon_node_socket_draw_mask);
   def_internal_vicon(ICON_NODE_SOCKET_SOUND, icon_node_socket_draw_sound);
   def_internal_vicon(ICON_NODE_SOCKET_INT_VECTOR, icon_node_socket_draw_int_vector);
+  def_internal_vicon(ICON_NODE_SOCKET_DYNAMIC, icon_node_socket_draw_dynamic);
 }
 
 #else
@@ -1579,8 +1581,7 @@ static void svg_replace_color_attributes(std::string &svg,
       continue;
     }
 
-    std::string hexcolor = fmt::format(
-        "{:02x}{:02x}{:02x}{:02x}", color[0], color[1], color[2], color[3]);
+    std::string hexcolor = fmt::format("{:02x}{:02x}{:02x}", color[0], color[1], color[2]);
 
     size_t att_start = start;
     while (true) {
@@ -1593,7 +1594,7 @@ static void svg_replace_color_attributes(std::string &svg,
       if (att_end != std::string::npos && att_end < end) {
         svg.replace(att_start, att_end - att_start, key + "#" + hexcolor);
       }
-      att_start += StringRef(key + "#rrggbbaa\"").size();
+      att_start += StringRef(key + "#rrggbb\"").size();
     }
 
     att_start = start;
@@ -1607,7 +1608,7 @@ static void svg_replace_color_attributes(std::string &svg,
       if (att_end != std::string::npos && att_end - att_start < end) {
         svg.replace(att_start, att_end - att_start, key + "#" + hexcolor);
       }
-      att_start += StringRef(key + "#rrggbbaa").size();
+      att_start += StringRef(key + "#rrggbb").size();
     }
   }
 }
@@ -1804,11 +1805,10 @@ static void icon_draw_size(float x,
       const float zoom_factor = w / UI_ICON_SIZE;
       uiFontStyle fstyle_small = *UI_FSTYLE_WIDGET;
       fstyle_small.points *= zoom_factor * 0.8f;
-      fstyle_small.shadow = short(is_light ? FontShadowType::Outline : FontShadowType::None);
-      fstyle_small.shadx = 0;
-      fstyle_small.shady = 0;
       rcti text_rect = {int(x), int(x + UI_UNIT_X * zoom_factor), int(y), int(y)};
       FontStyleDrawParams params = {UI_STYLE_TEXT_RIGHT, 0};
+      params.use_shadow = is_light;
+      params.use_outline = true;
       fontstyle_draw(&fstyle_small,
                      &text_rect,
                      text_overlay->text,

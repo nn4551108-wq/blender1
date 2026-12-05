@@ -446,12 +446,14 @@ static void gather_attributes(const Span<StringRef> names,
                               MutableAttributeAccessor dst_attributes)
 {
   for (const StringRef name : names) {
-    const GVArraySpan src = *src_attributes.lookup(name, domain);
+    const GVArray src = *src_attributes.lookup(name, domain);
     const AttrType type = cpp_type_to_attribute_type(src.type());
-    GSpanAttributeWriter dst = dst_attributes.lookup_or_add_for_write_only_span(
-        name, domain, type);
-    array_utils::gather(src, index_map, dst.span);
-    dst.finish();
+    if (GSpanAttributeWriter dst = dst_attributes.lookup_or_add_for_write_only_span(
+            name, domain, type))
+    {
+      array_utils::gather(src, index_map, dst.span);
+      dst.finish();
+    }
   }
 }
 
@@ -466,16 +468,18 @@ static void sample_vertex_attributes(const Span<StringRef> names,
   for (const StringRef name : names) {
     const GVArray src = *src_attributes.lookup(name, AttrDomain::Point);
     const AttrType type = cpp_type_to_attribute_type(src.type());
-    GSpanAttributeWriter dst = dst_attributes.lookup_or_add_for_write_only_span(
-        name, AttrDomain::Point, type);
-    mesh_surface_sample::sample_point_attribute(corner_verts,
-                                                corner_tris,
-                                                tri_indices,
-                                                bary_coords,
-                                                src,
-                                                IndexMask(dst.span.size()),
-                                                dst.span);
-    dst.finish();
+    if (GSpanAttributeWriter dst = dst_attributes.lookup_or_add_for_write_only_span(
+            name, AttrDomain::Point, type))
+    {
+      mesh_surface_sample::sample_point_attribute(corner_verts,
+                                                  corner_tris,
+                                                  tri_indices,
+                                                  bary_coords,
+                                                  src,
+                                                  IndexMask(dst.span.size()),
+                                                  dst.span);
+      dst.finish();
+    }
   }
 }
 
@@ -516,7 +520,7 @@ void mesh_remesh_reproject_attributes(const Mesh &src, Mesh &dst)
     if (ELEM(iter.name, "position", ".edge_verts", ".corner_vert", ".corner_edge")) {
       return;
     }
-    if (iter.storage_type == bke::AttrStorageType::Single) {
+    if (iter.storage_type == bke::GList::StorageType::Single) {
       const GVArray src_attr = *iter.get();
       const CommonVArrayInfo info = src_attr.common_info();
       if (info.type == CommonVArrayInfo::Type::Single) {
