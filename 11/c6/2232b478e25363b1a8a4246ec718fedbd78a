@@ -1,1 +1,2 @@
 Referenced by issue #155487, Memory leak with opensubdiv+rendered viewport manipulation
+Referenced by issue #167380, Cyrillic text in monospace UI (Console / Text Editor) renders with random gaps between letters
