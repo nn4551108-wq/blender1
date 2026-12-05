@@ -933,6 +933,23 @@ static bke::CurvesGeometry create_curves_from_edges(const Span<Edge> all_edge,
   return dst_curves;
 }
 
+static bke::CurvesGeometry create_curves_from_points(const Span<OutData> out_points,
+                                                     const IndexMask point_mask,
+                                                     const ReprojectionFunc reproject_func)
+{
+  bke::CurvesGeometry dst_curves(point_mask.size(), point_mask.size());
+  MutableSpan<float3> positions = dst_curves.positions_for_write();
+
+  point_mask.foreach_index([&](const int point_index, const int pos) {
+    positions[pos] = reproject_func(out_points[point_index].co);
+  });
+
+  array_utils::fill_index_range<int>(dst_curves.offsets_for_write());
+  dst_curves.fill_curve_types(CURVE_TYPE_POLY);
+
+  return dst_curves;
+}
+
 class VoronoiDiagram {
  public:
   Vector<SiteInfo> sites;
@@ -1872,9 +1889,14 @@ static void node_geo_exec(GeoNodeExecParams params)
           const algo::VoronoiDiagram vori = algo::create_voronoi_diagram(
               curves, curves.curves_range(), projection_func);
 
+          /* Debug. */
           if (smooth.first() == 0.0f) {
             curves = algo::create_curves_from_edges(
                 vori.all_edge, vori.all_edge.index_range(), vori.out_points, reprojection_func);
+          }
+          else if (smooth.first() == 1.0f) {
+            curves = algo::create_curves_from_points(
+                vori.out_points, vori.out_points.index_range(), reprojection_func);
           }
           else {
             curves = algo::create_curves_from_cells(
