@@ -1082,6 +1082,19 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
             return true;
           }
         }
+        else if (is_point_close(site1->vert.co, point_i.co)) {
+          int S = 1;
+          if (is_point_close(site0->vert.co, point_i.co)) {
+            S = -1;
+          }
+          if (math::dot(point_j.co - site0->vert.co,
+                        math::orthogonal(site0->other_vert.co - site0->vert.co)) *
+                  S <
+              0.0f)
+          {
+            return true;
+          }
+        }
         else if (side_of_prabla(site1->vert.co, point_i.co, point_j.co, site0->vert.co)) {
           return true;
         }
@@ -1089,7 +1102,7 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
     }
     else if (site1->site_type == SiteType::Line) {
       if (site0->site_type == SiteType::Point) {
-        if (is_point_close(site1->vert.co, point_j.co)) {
+        if (is_point_close(site0->vert.co, point_j.co)) {
           int S = 1;
           if (is_point_close(site1->vert.co, point_j.co)) {
             S = -1;
@@ -1102,8 +1115,26 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
             return true;
           }
         }
+        else if (is_point_close(site0->vert.co, point_i.co)) {
+          int S = 1;
+          if (is_point_close(site1->vert.co, point_i.co)) {
+            S = -1;
+          }
+          if (math::dot(point_j.co - site1->vert.co,
+                        math::orthogonal(site1->other_vert.co - site1->vert.co)) *
+                  S >
+              0.0f)
+          {
+            return true;
+          }
+        }
         else if (!side_of_prabla(site0->vert.co, point_i.co, point_j.co, site1->vert.co)) {
           return true;
+        }
+      }
+      else if (site0->site_type == SiteType::Line) {
+        if (is_point_close(site0->vert.co, point_j.co)) {
+          return false;
         }
       }
     }
@@ -1115,11 +1146,25 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
         return true;
       }
     }
+    else if (site1->site_type == SiteType::Line) {
+      if (math::dot(math::orthogonal(site1->other_vert.co - site1->vert.co),
+                    math::orthogonal(point_j.co - point_i.co)) < 0.0f)
+      {
+        return true;
+      }
+    }
   }
   else {
     BLI_assert(site0);
     if (site0->site_type == SiteType::Point) {
       if (math::dot(site0->vert.co - point_i.co, math::orthogonal(point_j.co - point_i.co)) < 0.0f)
+      {
+        return true;
+      }
+    }
+    else if (site0->site_type == SiteType::Line) {
+      if (math::dot(math::orthogonal(site0->other_vert.co - site0->vert.co),
+                    math::orthogonal(point_j.co - point_i.co)) > 0.0f)
       {
         return true;
       }
