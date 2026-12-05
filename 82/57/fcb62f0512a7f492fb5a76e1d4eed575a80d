@@ -7,3 +7,4 @@ Referenced by issue #139383, The input method cannot input text normally, it may
 Referenced by issue #139388, Regression: Nodes: Frame node with text has wrong margins and line breaks
 Referenced by issue #139369, ASAN heap-buffer-overflow crash when copy-pasting to text object with fewer material slots
 Referenced by issue #139362, Vulkan: Crash from running out of VRAM when rendering animation with EEVEE and having all Blender windows minimized
+Referenced by pull request #140099, VSE: Add preference for matching scene framerate to movie
