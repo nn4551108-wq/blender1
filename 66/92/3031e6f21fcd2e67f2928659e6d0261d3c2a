@@ -1,3 +1,4 @@
 Referenced by commit adafd7257d0, Fix T88635: VSE: Select Linked gives unpredictable results
 Referenced by issue #124333, VSE: Connected Strips
 Referenced by issue #88635, Video Sequencer: Select Linked gives unpredictable results
+Referenced by pull request #124333, VSE: Connected Strips
