@@ -1196,7 +1196,18 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
       }
       else if (site0->site_type == SiteType::Line) {
         if (is_point_close(site0->vert.co, point_j.co)) {
-          return false;
+          return true;
+        }
+        else if (is_point_close(site0->vert.co, point_i.co)) {
+          if (is_point_close(site1->vert.co, point_j.co)) {
+            return false;
+          }
+          return true;
+        }
+        if (math::dot(math::orthogonal(site0->other_vert.co - site0->vert.co),
+                      math::orthogonal(point_j.co - point_i.co)) > 0.0f)
+        {
+          return true;
         }
       }
     }
