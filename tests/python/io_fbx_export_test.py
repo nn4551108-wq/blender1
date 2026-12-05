@@ -2519,6 +2519,56 @@ class FBXExportTest(unittest.TestCase):
                 self.assertIsNotNone(image.packed_file)
                 self.assertEqual(image.packed_file.data, expected)
 
+    def test_packed_textures_without_file(self):
+        def packed_images():
+            """Packed images without a file on disk (e.g. from a glTF import), two of them with
+            names that give the same file name."""
+            material, _ = self.material_object('Mesh')
+            images = {}
+            for index, (name, socket) in enumerate((('Tex', 'Base Color'), ('Tex.png', 'Roughness'),
+                                                    ('Missing', 'Emission Color'))):
+                image = self.texture_image('Source%d' % index)
+                image.pixels[0] = index / 4
+                image.save()
+                image.pack()
+                pathlib.Path(image.filepath).unlink()
+                image.name = name
+                # Like glTF imports; changing the path through filepath would repack the image.
+                image.filepath_raw = '' if name != 'Missing' else str(
+                    pathlib.Path(self.tempdir.name) / 'gone' / 'Missing.png')
+                images[name] = image.packed_file.data
+                self.image_texture(material, image, socket)
+            return images
+
+        def relative_names(text):
+            return sorted(set(re.findall(r'RelativeFilename: "([^"]*)"', text)))
+
+        # Copy writes the packed data next to the FBX, reusing files with the same contents.
+        images = packed_images()
+        text = self.export(ascii=True, texture_mode='COPY')
+        self.assertEqual(relative_names(text), ['Missing.png', 'Tex.png', 'Tex_1.png'])
+        written = sorted(path.read_bytes() for path in self.filepath.parent.glob('*.png'))
+        self.assertEqual(written, sorted(images.values()))
+        self.export(ascii=True, texture_mode='COPY')
+        self.assertEqual(len(list(self.filepath.parent.glob('*.png'))), 3)
+
+        # Embedded images get unique generated names (with extensions), relative to the FBX file.
+        text = self.export(ascii=True, texture_mode='EMBED')
+        self.assertEqual(relative_names(text), ['gone/Missing.png', 'textures/packed/Tex.png',
+                                                'textures/packed/Tex_1.png'])
+        for path in self.filepath.parent.glob('*.png'):
+            path.unlink()
+        self.import_exported()
+        self.assertEqual(sorted(image.packed_file.data for image in bpy.data.images if image.packed_file),
+                         sorted(images.values()))
+
+        # Other modes reference the generated names; there is nothing to load from them.
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        packed_images()
+        text = self.export(ascii=True, texture_mode='RELATIVE')
+        self.assertEqual(relative_names(text), ['gone/Missing.png', 'textures/packed/Tex.png',
+                                                'textures/packed/Tex_1.png'])
+
     def test_write_failure_is_reported(self):
         self.mesh_object("Mesh")
         with self.assertRaises(RuntimeError):

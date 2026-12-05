@@ -28,6 +28,7 @@ struct Bone;
 struct Image;
 struct Key;
 struct Material;
+struct PackedFile;
 }  // namespace blender
 
 namespace blender::io::fbx {
@@ -128,8 +129,13 @@ struct FbxExportContext : NonCopyable, NonMovable {
   Map<const Image *, ufbxw_video> image_videos;
   /* Pending texture copies, as pairs of absolute source and destination paths. */
   Set<std::pair<std::string, std::string>> texture_copies;
-  /* Reserved destination filenames (lowercase) mapped to absolute source paths. */
+  /* Reserved destination filenames (lowercase) mapped to the sources copied
+   * there (absolute paths or keys of packed images). */
   Map<std::string, std::string> texture_copy_sources;
+  /* Pending writes of packed image data, as destination paths and packed files. */
+  Vector<std::pair<std::string, const PackedFile *>> packed_texture_writes;
+  /* Generated paths (lowercase) of packed images without a file path. */
+  Set<std::string> packed_texture_paths;
   FbxExportContext(Main *bmain, Depsgraph *depsgraph, const FBXExportParams &params);
   ~FbxExportContext();
   Object *get_evaluated_object(int64_t node_index) const;

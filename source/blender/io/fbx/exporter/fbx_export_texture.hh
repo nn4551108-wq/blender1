@@ -23,5 +23,6 @@ const bNodeSocket *input_socket(const bNode *node, const char *name);
 const bNode *input_node(const bNode *node, const char *name);
 
 ufbxw_texture export_texture(FbxExportContext &ctx, const bNode &image_node);
+void write_texture_copies(const FbxExportContext &ctx);
 
 }  // namespace blender::io::fbx

@@ -19,6 +19,7 @@
 #include "fbx_export_scene.hh"
 #include "fbx_export_skin.hh"
 #include "fbx_export_transform.hh"
+#include "fbx_export_texture.hh"
 
 #include "MEM_guardedalloc.h"
 
@@ -282,7 +283,7 @@ void exporter_main(bContext *C, const FBXExportParams &params)
     return;
   }
   if (params.texture_mode == eFBXTextureMode::Copy) {
-    path_reference_copy(ctx.texture_copies);
+    write_texture_copies(ctx);
   }
 }
 
