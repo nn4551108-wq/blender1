@@ -43,6 +43,22 @@ enum class SiteType : int8_t {
   Line = 1,
 };
 
+using HomogeneousPoint = float3;
+
+static bool is_point_at_infinity(const HomogeneousPoint &h)
+{
+  return h.z == 0.0f;
+};
+
+static float2 homogeneous_to_float2(const HomogeneousPoint &h)
+{
+  if (is_point_at_infinity(h)) {
+    BLI_assert_unreachable();
+    return float2(0.0f);
+  }
+  return float2(h) / h.z;
+}
+
 constexpr int NULL_INDEX = -1;
 
 constexpr int Border_Top = -1;
@@ -306,16 +322,24 @@ static Vector<float2> center_1_point_2_lines(
   return {e00 + D0 * X0_[0] + Y0_[0] * T0, e00 + D0 * X0_[1] + Y0_[1] * T0};
 }
 
-static float2 center_3_lines(const float2 e00,
-                             const float2 e01,
-                             const float2 e10,
-                             const float2 e11,
-                             const float2 e20,
-                             const float2 e21)
+static HomogeneousPoint center_3_lines(const float2 e00,
+                                       const float2 e01,
+                                       const float2 e10,
+                                       const float2 e11,
+                                       const float2 e20,
+                                       const float2 e21)
 {
-  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
-  const float2 D1 = (e11 - e10) / math::length(e11 - e10);
-  const float2 D2 = (e21 - e20) / math::length(e21 - e20);
+  const float l0 = math::length(e01 - e00);
+  const float l1 = math::length(e11 - e10);
+  const float l2 = math::length(e21 - e20);
+
+  if (l0 == 0.0f || l1 == 0.0f || l2 == 0.0f) {
+    return HomogeneousPoint(0.0f);
+  }
+
+  const float2 D0 = (e01 - e00) / l0;
+  const float2 D1 = (e11 - e10) / l1;
+  const float2 D2 = (e21 - e20) / l2;
   const float2 T0 = math::orthogonal(D0);
   const float2 T1 = math::orthogonal(D1);
   const float2 T2 = math::orthogonal(D2);
@@ -336,7 +360,7 @@ static float2 center_3_lines(const float2 e00,
   const float B1 = E1b - E2b;
   const float C1 = E1c - E2c;
 
-  return float2(B0 * C1 - B1 * C0, -A0 * C1 + A1 * C0) / (A0 * B1 - A1 * B0);
+  return HomogeneousPoint(B0 * C1 - B1 * C0, -A0 * C1 + A1 * C0, A0 * B1 - A1 * B0);
 }
 
 static Vector<float2> border_2_point(const float2 p0, const float2 p1)
@@ -416,7 +440,13 @@ static Vector<float2> border_1_point_1_line(const float2 p0, const float2 e00, c
     return P;
   }
 
-  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
+  const float l0 = math::length(e01 - e00);
+
+  if (l0 == 0.0f) {
+    return {};
+  }
+
+  const float2 D0 = (e01 - e00) / l0;
   const float2 T0 = math::orthogonal(D0);
 
   const std::array<float2, 4> border_points = {float2(-Border_Size, -Border_Size),
@@ -489,8 +519,15 @@ static Vector<float2> border_2_lines(const float2 e00,
                                      const float2 e10,
                                      const float2 e11)
 {
-  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
-  const float2 D1 = (e11 - e10) / math::length(e11 - e10);
+  const float l0 = math::length(e01 - e00);
+  const float l1 = math::length(e11 - e10);
+
+  if (l0 == 0.0f || l1 == 0.0f) {
+    return {};
+  }
+
+  const float2 D0 = (e01 - e00) / l0;
+  const float2 D1 = (e11 - e10) / l1;
   const float2 T0 = math::orthogonal(D0);
   const float2 T1 = math::orthogonal(D1);
 
@@ -577,17 +614,27 @@ static std::optional<float> site_distance(const SiteInfo &site, const float2 &C)
   return d;
 }
 
-static float2 ab_to_xy_2_line(
+static HomogeneousPoint ab_to_xy_2_line(
     const float2 ab, const float2 e00, const float2 e01, const float2 e10, const float2 e11)
 {
-  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
-  const float2 D1 = (e11 - e10) / math::length(e11 - e10);
+  const float l0 = math::length(e01 - e00);
+  const float l1 = math::length(e11 - e10);
+
+  if (l0 == 0.0f || l1 == 0.0f) {
+    return HomogeneousPoint(0.0f);
+  }
+
+  const float2 D0 = (e01 - e00) / l0;
+  const float2 D1 = (e11 - e10) / l1;
   const float2 T0 = math::orthogonal(D0);
   const float2 T1 = math::orthogonal(D1);
 
-  return (float2(math::dot(ab, float2(T1.y, -T0.y)), math::dot(ab, float2(-T1.x, T0.x))) +
-          math::dot(e00, T0) * D1 - math::dot(e10, T1) * D0) /
-         math::dot(D1, T0);
+  const HomogeneousPoint h = HomogeneousPoint(
+      float2(math::dot(ab, float2(T1.y, -T0.y)), math::dot(ab, float2(-T1.x, T0.x))) +
+          math::dot(e00, T0) * D1 - math::dot(e10, T1) * D0,
+      math::dot(D1, T0));
+
+  return h;
 }
 
 static Array<float2> ab_to_xy_line_point(const float2 ab,
@@ -595,7 +642,13 @@ static Array<float2> ab_to_xy_line_point(const float2 ab,
                                          const float2 e01,
                                          const float2 p0)
 {
-  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
+  const float l = math::length(e01 - e00);
+
+  if (l == 0.0f) {
+    return {};
+  }
+
+  const float2 D0 = (e01 - e00) / l;
   const float2 T0 = math::orthogonal(D0);
 
   const float quad_a = (T0.y * T0.y) / (T0.x * T0.x) + 1.0f;
@@ -661,7 +714,11 @@ static Array<float2> ab_to_xy_site(const float2 ab, const SiteInfo &site_i, cons
     const float2 &e01 = site_i.other_vert.co;
     const float2 &e10 = site_j.vert.co;
     const float2 &e11 = site_j.other_vert.co;
-    return {ab_to_xy_2_line(ab, e00, e01, e10, e11)};
+    const HomogeneousPoint h = ab_to_xy_2_line(ab, e00, e01, e10, e11);
+    if (is_point_at_infinity(h)) {
+      return {};
+    }
+    return {homogeneous_to_float2(h)};
   }
   else if (site_i.site_type == SiteType::Point && site_j.site_type == SiteType::Line) {
     const float2 &p0 = site_i.vert.co;
@@ -1267,12 +1324,16 @@ static VoronoiDiagram create_curves_center_line(const bke::CurvesGeometry &curve
         else if (site_i.site_type == SiteType::Line && site_j.site_type == SiteType::Line &&
                  site_k.site_type == SiteType::Line)
         {
-          C.append(center_3_lines(site_i.vert.co,
-                                  site_i.other_vert.co,
-                                  site_j.vert.co,
-                                  site_j.other_vert.co,
-                                  site_k.vert.co,
-                                  site_k.other_vert.co));
+          const HomogeneousPoint h = center_3_lines(site_i.vert.co,
+                                                    site_i.other_vert.co,
+                                                    site_j.vert.co,
+                                                    site_j.other_vert.co,
+                                                    site_k.vert.co,
+                                                    site_k.other_vert.co);
+
+          if (!is_point_at_infinity(h)) {
+            C.append(homogeneous_to_float2(h));
+          }
         }
 
         for (const int c_i : C.index_range()) {
