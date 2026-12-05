@@ -1507,7 +1507,7 @@ ccl_device void integrator_evaluate_restir_pt(KernelGlobals kg,
 
     global_reservoir_finalize(&reservoir); 
 
-    Spectrum radiance       = zero_spectrum();
+    Spectrum radiance = zero_spectrum();
     Spectrum diffuse_weight = zero_spectrum();
     Spectrum glossy_weight  = zero_spectrum();
     bool has_pass_weights   = false;
@@ -1521,8 +1521,8 @@ ccl_device void integrator_evaluate_restir_pt(KernelGlobals kg,
       shader_data_setup_from_restir(kg, state, &receiver, render_buffer);
 
       /* Same restores as the DI final evaluation: volume attenuation of the primary hit and
-        * the throughput of an SSS exit. Without a record the throughput stays at its initial
-        * value, which is correct for a camera hit. */
+       * the throughput of an SSS exit. Without a record the throughput stays at its initial
+       * value, which is correct for a camera hit. */
       if (const ccl_global float *state_record = restir_surface_state_record(
               kg, render_pixel_index, render_buffer))
       {

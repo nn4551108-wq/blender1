@@ -101,9 +101,8 @@ struct GlobalReservoir {
   /* Octahedral-compressed normal. Could be a plain float3 at the cost of two more floats. */
   uint32_t x2_N;
 
-  /* `pdf` is the BSDF pdf of that x1 scatter. pdf == 0 means no gather sample could be built
-   * (a specular primary...), so `radiance` is stored final and never rescaled.
-   * Will be dropped once final shading evaluates the receiver's BSDF directly (soon). */
+  /* `pdf` is the BSDF pdf of that x1 scatter. pdf == 0 means BSDF pdf of the x1 scatter.
+   * Always positive in a stored reservoir. */
   float pdf;
 
   /* Confidence weight and age in frames, for temporal & spatial reuse. */
