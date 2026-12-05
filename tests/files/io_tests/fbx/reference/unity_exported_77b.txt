@@ -529,5 +529,5 @@
 
 ==== Images: 2
 - Image 'ground_tex.png' 32x32 24bpp
-- Image 'normal_tex.png' 32x32 24bpp
+- Image 'normal_tex.png' 32x32 24bpp data
 

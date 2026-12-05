@@ -74,6 +74,6 @@
 
 ==== Images: 3
 - Image 'checkerboard_emissive.png' 128x128 32bpp
-- Image 'checkerboard_transparency.png' 128x128 32bpp
+- Image 'checkerboard_transparency.png' 128x128 32bpp data
 - Image 'Image' 0x0 0bpp
 

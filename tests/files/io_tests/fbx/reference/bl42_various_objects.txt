@@ -2301,6 +2301,6 @@
 
 ==== Images: 3
 - Image 'checkerboard_emissive.png' 128x128 24bpp
-- Image 'checkerboard_roughness.png' 128x128 24bpp
-- Image 'checkerboard_transparency.png' 128x128 24bpp
+- Image 'checkerboard_roughness.png' 128x128 24bpp data
+- Image 'checkerboard_transparency.png' 128x128 24bpp data
 

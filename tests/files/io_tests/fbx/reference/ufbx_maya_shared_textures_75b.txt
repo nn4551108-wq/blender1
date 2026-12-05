@@ -110,7 +110,7 @@
 
 ==== Images: 4
 - Image 'checkerboard_ambient.png' 128x128 32bpp
-- Image 'checkerboard_bump.png' 128x128 32bpp
+- Image 'checkerboard_bump.png' 128x128 32bpp data
 - Image 'checkerboard_emissive.png' 128x128 32bpp
 - Image 'tiny_clouds.png' 32x32 24bpp
 

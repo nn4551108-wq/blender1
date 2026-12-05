@@ -805,8 +805,8 @@
 - Image 'checkerboard_ambient.png' 0x0 0bpp
 - Image 'checkerboard_diffuse.png' 0x0 0bpp
 - Image 'checkerboard_emissive.png' 0x0 0bpp
-- Image 'checkerboard_metallic.png' 0x0 0bpp
-- Image 'checkerboard_normal.png' 0x0 0bpp
-- Image 'checkerboard_roughness.png' 0x0 0bpp
-- Image 'tiny_clouds.png' 0x0 0bpp
+- Image 'checkerboard_metallic.png' 0x0 0bpp data
+- Image 'checkerboard_normal.png' 0x0 0bpp data
+- Image 'checkerboard_roughness.png' 0x0 0bpp data
+- Image 'tiny_clouds.png' 0x0 0bpp data
 

@@ -89,7 +89,7 @@
   - backface False probe True shadow False
 
 ==== Images: 3
-- Image 'texture_checker.png' 4x4 8bpp
+- Image 'texture_checker.png' 4x4 8bpp data
 - Image 'texture_illum.png' 8x8 24bpp
-- Image 'texture_roughness.png' 8x8 24bpp
+- Image 'texture_roughness.png' 8x8 24bpp data
 

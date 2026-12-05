@@ -55,7 +55,7 @@
   - backface False probe True shadow False
 
 ==== Images: 3
-- Image 'checkerboard_metallic.png' 128x128 32bpp
-- Image 'checkerboard_roughness.png' 128x128 32bpp
-- Image 'Image' 0x0 0bpp
+- Image 'checkerboard_metallic.png' 128x128 32bpp data
+- Image 'checkerboard_roughness.png' 128x128 32bpp data
+- Image 'Image' 0x0 0bpp data
 

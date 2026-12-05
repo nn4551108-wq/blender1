@@ -886,7 +886,10 @@ integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw
         if len(bpy.data.images):
             desc.write(f"==== Images: {len(bpy.data.images)}\n")
             for img in bpy.data.images:
-                desc.write(f"- Image '{img.name}' {img.size[0]}x{img.size[1]} {img.depth}bpp\n")
+                desc.write(f"- Image '{img.name}' {img.size[0]}x{img.size[1]} {img.depth}bpp")
+                if img.colorspace_settings.is_data:
+                    desc.write(f" data")
+                desc.write(f"\n")
                 if len(img.tiles) > 1:
                     desc.write(f"  - {len(img.tiles)} tiles: ")
                     Report._write_collection_single(img.tiles, desc, "")

@@ -35,5 +35,5 @@
   - backface False probe True shadow False
 
 ==== Images: 1
-- Image 'checkerboard_specular.png' 128x128 32bpp
+- Image 'checkerboard_specular.png' 128x128 32bpp data
 

@@ -37,15 +37,6 @@ class OBJImportTest(unittest.TestCase):
 
         report.finish("io_obj")
 
-    def test_import_obj_texture_colorspace(self):
-        bpy.ops.wm.open_mainfile(filepath=str(self.testdir / "../empty.blend"))
-        bpy.ops.wm.obj_import(filepath=str(self.testdir / "materials_pbr.obj"))
-        images = bpy.data.images
-        # Data maps (roughness, sheen) are imported as non-color, the emission color map is not.
-        self.assertTrue(images["texture_roughness.png"].colorspace_settings.is_data)
-        self.assertTrue(images["texture_checker.png"].colorspace_settings.is_data)
-        self.assertFalse(images["texture_illum.png"].colorspace_settings.is_data)
-
 
 def main():
     global args

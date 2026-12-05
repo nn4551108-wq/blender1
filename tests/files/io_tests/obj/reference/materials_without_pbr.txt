@@ -90,5 +90,5 @@
 
 ==== Images: 2
 - Image 'texture_illum.png' 8x8 24bpp
-- Image 'texture_roughness.png' 8x8 24bpp
+- Image 'texture_roughness.png' 8x8 24bpp data
 

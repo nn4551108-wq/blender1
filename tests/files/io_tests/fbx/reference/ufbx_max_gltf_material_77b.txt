@@ -60,10 +60,10 @@
 - Image 'checkerboard_ambient.png' 128x128 32bpp
 - Image 'checkerboard_diffuse.png' 128x128 32bpp
 - Image 'checkerboard_emissive.png' 128x128 32bpp
-- Image 'checkerboard_metallic.png' 128x128 32bpp
-- Image 'checkerboard_normal.png' 128x128 32bpp
-- Image 'checkerboard_roughness.png' 128x128 32bpp
+- Image 'checkerboard_metallic.png' 128x128 32bpp data
+- Image 'checkerboard_normal.png' 128x128 32bpp data
+- Image 'checkerboard_roughness.png' 128x128 32bpp data
 - Image 'checkerboard_specular.png' 128x128 32bpp
-- Image 'checkerboard_transparency.png' 128x128 32bpp
-- Image 'checkerboard_weight.png' 128x128 32bpp
+- Image 'checkerboard_transparency.png' 128x128 32bpp data
+- Image 'checkerboard_weight.png' 128x128 32bpp data
 

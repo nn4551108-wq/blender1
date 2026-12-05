@@ -59,13 +59,13 @@
   - backface False probe True shadow False
 
 ==== Images: 9
-- Image 'checkerboard_bump.png' 128x128 32bpp
+- Image 'checkerboard_bump.png' 128x128 32bpp data
 - Image 'checkerboard_diffuse.png' 128x128 32bpp
-- Image 'checkerboard_emissive.png' 128x128 32bpp
-- Image 'checkerboard_metallic.png' 128x128 32bpp
-- Image 'checkerboard_reflection.png' 128x128 32bpp
-- Image 'checkerboard_roughness.png' 128x128 32bpp
-- Image 'checkerboard_specular.png' 128x128 32bpp
-- Image 'checkerboard_transparency.png' 128x128 32bpp
-- Image 'checkerboard_weight.png' 128x128 32bpp
+- Image 'checkerboard_emissive.png' 128x128 32bpp data
+- Image 'checkerboard_metallic.png' 128x128 32bpp data
+- Image 'checkerboard_reflection.png' 128x128 32bpp data
+- Image 'checkerboard_roughness.png' 128x128 32bpp data
+- Image 'checkerboard_specular.png' 128x128 32bpp data
+- Image 'checkerboard_transparency.png' 128x128 32bpp data
+- Image 'checkerboard_weight.png' 128x128 32bpp data
 

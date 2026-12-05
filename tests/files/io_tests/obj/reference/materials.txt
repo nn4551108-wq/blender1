@@ -112,11 +112,11 @@
 
 ==== Images: 8
 - Image 'someHatTexture_BaseColor.jpg' 0x0 0bpp
-- Image 'someHatTexture_Metalness.jpg' 0x0 0bpp
-- Image 'someHatTexture_Normal.jpg' 0x0 0bpp
-- Image 'someHatTexture_Roughness.jpg' 0x0 0bpp
-- Image 'sometexture_Metallic.png' 0x0 0bpp
-- Image 'sometexture_Normal.png' 0x0 0bpp
-- Image 'sometexture_Roughness.png' 0x0 0bpp
+- Image 'someHatTexture_Metalness.jpg' 0x0 0bpp data
+- Image 'someHatTexture_Normal.jpg' 0x0 0bpp data
+- Image 'someHatTexture_Roughness.jpg' 0x0 0bpp data
+- Image 'sometexture_Metallic.png' 0x0 0bpp data
+- Image 'sometexture_Normal.png' 0x0 0bpp data
+- Image 'sometexture_Roughness.png' 0x0 0bpp data
 - Image 'texture.png' 4x4 24bpp
 

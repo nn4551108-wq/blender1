@@ -266,6 +266,6 @@
   - props: int:caustics=False int:dielectric_priority=0 int:exit_to_background=False fl:indirect_diffuse=1.000 fl:indirect_specular=1.000 int:internal_reflections=True
 
 ==== Images: 2
-- Image 'checker16.png' 16x16 24bpp
-- Image 'normalmap64.png' 64x64 24bpp
+- Image 'checker16.png' 16x16 24bpp data
+- Image 'normalmap64.png' 64x64 24bpp data
 

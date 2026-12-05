@@ -33,7 +33,7 @@
 
 ==== Images: 4
 - Image 'Metal046A_2K-JPG_Color.jpg' 0x0 0bpp
-- Image 'Metal046A_2K-JPG_Metalness.jpg' 0x0 0bpp
-- Image 'Metal046A_2K-JPG_NormalGL.jpg' 0x0 0bpp
-- Image 'Metal046A_2K-JPG_Roughness.jpg' 0x0 0bpp
+- Image 'Metal046A_2K-JPG_Metalness.jpg' 0x0 0bpp data
+- Image 'Metal046A_2K-JPG_NormalGL.jpg' 0x0 0bpp data
+- Image 'Metal046A_2K-JPG_Roughness.jpg' 0x0 0bpp data
 

@@ -220,7 +220,7 @@
 
 ==== Images: 4
 - Image 'texture.png' 4x4 24bpp
-- Image 'texture_checker.png' 4x4 8bpp
+- Image 'texture_checker.png' 4x4 8bpp data
 - Image 'texture_illum.png' 8x8 24bpp
-- Image 'texture_normal.png' 8x8 24bpp
+- Image 'texture_normal.png' 8x8 24bpp data
 

@@ -49,7 +49,7 @@
 
 ==== Images: 4
 - Image 'checkerboard_diffuse.png' 128x128 32bpp
-- Image 'checkerboard_emissive.png' 128x128 32bpp
+- Image 'checkerboard_emissive.png' 128x128 32bpp data
 - Image 'checkerboard_specular.png' 128x128 32bpp
-- Image 'checkerboard_weight.png' 128x128 32bpp
+- Image 'checkerboard_weight.png' 128x128 32bpp data
 
