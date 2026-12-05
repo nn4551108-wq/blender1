@@ -845,7 +845,6 @@ int PaintStroke::space_stroke(bContext *C,
                                                                   pressure,
                                                                   pressure_delta,
                                                                   length);
-    rake_start_step = false;
     BLI_assert(spacing >= 0.0f);
 
     if (length >= spacing) {
@@ -864,8 +863,8 @@ int PaintStroke::space_stroke(bContext *C,
       }
       pressure = last_pressure_ + (spacing / length) * pressure_delta;
 
-      paint_runtime->overlap_factor = paint_stroke_integrate_overlap(
-          brush, spacing / no_pressure_spacing);
+      const int factor = rake_start_step ? 1.0 : spacing / no_pressure_spacing;
+      paint_runtime->overlap_factor = paint_stroke_integrate_overlap(brush, factor);
 
       stroke_distance_ += spacing / zoom_2d_;
       this->add_step(C, op, mouse, pressure);
@@ -875,6 +874,7 @@ int PaintStroke::space_stroke(bContext *C,
       pressure_delta = final_pressure - last_pressure_;
 
       count++;
+      rake_start_step = false;
     }
     else {
       break;
