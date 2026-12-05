@@ -12,3 +12,4 @@ Referenced by issue #99133, Regression: VSE Speed control - animating multiply f
 Referenced by issue #98797, Regression: VSE Slip Strip Contents doesn't work properly
 Referenced by issue #98621, Video Sequencer: Video does not update while being transformed until frame is changed.
 Referenced by pull request #167010, Fix #114252: VSE: Hard split of a meta strip leaves an empty tail
+Referenced by pull request #125039, VSE: Fix linked time option for sequencer select
