@@ -1587,11 +1587,6 @@ static const EnumPropertyItem operation_items[] = {
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
-  b.add_input<decl::Menu>("Operation"_ustr)
-      .static_items(operation_items)
-      .default_value(MenuValue(OperationMode::Difference))
-      .optional_label();
-
   b.add_input<decl::Geometry>("Geometry"_ustr)
       .supported_type({GeometryComponent::Type::Curve, GeometryComponent::Type::GreasePencil})
       .description("TODO");
@@ -1602,7 +1597,12 @@ static void node_declare(NodeDeclarationBuilder &b)
       .structure_type(StructureType::Dynamic)
       .evaluated_geometry_field()
       .description("Smoothing distance");
-
+  b.add_input<decl::Menu>("Operation"_ustr)
+      .static_items(operation_items)
+      .default_value(MenuValue(OperationMode::Difference))
+      .structure_type(StructureType::Dynamic)
+      .evaluated_geometry_field()
+      .optional_label();
   b.add_input<decl::Menu>("Projection"_ustr)
       .static_items(projection_items)
       .default_value(MenuValue(ProjectionMode::Front))
@@ -1628,7 +1628,8 @@ static void node_geo_exec(GeoNodeExecParams params)
 {
   GeometrySet geometry = params.extract_input<GeometrySet>("Geometry"_ustr);
   Field<float> smooth_field = params.extract_input<Field<float>>("Distance"_ustr);
-  const OperationMode operation_mode = params.extract_input<OperationMode>("Operation"_ustr);
+  Field<MenuValue> operation_mode_field =
+      params.extract_input<GField>("Operation"_ustr).typed<MenuValue>();
 
   const ProjectionMode projection_mode = params.extract_input<ProjectionMode>("Projection"_ustr);
   const Object *camera_obj = params.extract_input<Object *>("Camera"_ustr);
@@ -1721,18 +1722,22 @@ static void node_geo_exec(GeoNodeExecParams params)
         curves_field_context.emplace(bke::CurvesFieldContext(curves, bke::AttrDomain::Curve));
         curve_evaluator.emplace(*curves_field_context, curves.curves_num());
         curve_evaluator->add(smooth_field);
+        curve_evaluator->add(operation_mode_field);
         curve_evaluator->evaluate();
 
         const VArray<float> smooth = curve_evaluator->get_evaluated<float>(0);
+        const VArray<MenuValue> operation_modes = curve_evaluator->get_evaluated<MenuValue>(1);
 
         const algo::VoronoiDiagram vori_a = algo::create_curves_center_line(
             curves, curves.curves_range().take_front(1), viewinv);
         const algo::VoronoiDiagram vori_b = algo::create_curves_center_line(
             curves, curves.curves_range().drop_front(1), viewinv);
 
+        const OperationMode oper_mode = OperationMode(operation_modes[1].value);
+
         /* Divide by 4 */
         const float smooth_k = smooth[1] / 4.0f;
-        curves = algo::create_smooth_curves(vori_a, vori_b, smooth_k, operation_mode);
+        curves = algo::create_smooth_curves(vori_a, vori_b, smooth_k, oper_mode);
         drawing->tag_topology_changed();
       }
     }
