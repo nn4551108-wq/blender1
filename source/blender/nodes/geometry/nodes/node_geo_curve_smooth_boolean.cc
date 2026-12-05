@@ -1231,9 +1231,9 @@ static bool get_flip(const std::optional<SiteInfo> &site0,
   return false;
 }
 
-static VoronoiDiagram create_curves_center_line(const bke::CurvesGeometry &curves,
-                                                const IndexMask &strokes,
-                                                const float4x4 &transform)
+static VoronoiDiagram create_voronoi_diagram(const bke::CurvesGeometry &curves,
+                                             const IndexMask &strokes,
+                                             const float4x4 &transform)
 {
   Vector<SiteInfo> sites = create_sites(curves, strokes, transform);
 
@@ -1814,7 +1814,7 @@ static void node_geo_exec(GeoNodeExecParams params)
         }
 
         if (curves.curves_num() == 1) {
-          const algo::VoronoiDiagram vori = algo::create_curves_center_line(
+          const algo::VoronoiDiagram vori = algo::create_voronoi_diagram(
               curves, curves.curves_range(), viewinv);
 
           curves = algo::create_curves_from_cells(vori.cells, vori.all_edge, vori.out_points);
@@ -1834,9 +1834,9 @@ static void node_geo_exec(GeoNodeExecParams params)
         const VArray<float> smooth = curve_evaluator->get_evaluated<float>(0);
         const VArray<MenuValue> operation_modes = curve_evaluator->get_evaluated<MenuValue>(1);
 
-        const algo::VoronoiDiagram vori_a = algo::create_curves_center_line(
+        const algo::VoronoiDiagram vori_a = algo::create_voronoi_diagram(
             curves, curves.curves_range().take_front(1), viewinv);
-        const algo::VoronoiDiagram vori_b = algo::create_curves_center_line(
+        const algo::VoronoiDiagram vori_b = algo::create_voronoi_diagram(
             curves, curves.curves_range().drop_front(1), viewinv);
 
         const OperationMode oper_mode = OperationMode(operation_modes[1].value);
