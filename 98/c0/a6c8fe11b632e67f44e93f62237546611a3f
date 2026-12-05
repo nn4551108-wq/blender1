@@ -8,3 +8,4 @@ Referenced by issue #139363, Newest Build crashes on Startup
 Referenced by issue #139330, Geometry Nodes: Frame layout causes big offset inside new node group
 Referenced by issue #139319, Failure of auto-hide unused inputs if usage depends on menu
 Referenced by issue #138656, Cycles HIP RT: Rendering stalls on certain scenes with bevel shaders on RDNA4
+Referenced by pull request #140099, VSE: Add preference for matching scene framerate to movie
