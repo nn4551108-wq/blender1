@@ -13,6 +13,7 @@
 
 #  include <MetalFX/MetalFX.h>
 #  include <MetalFX/MTLFXTemporalDenoisedScaler.h>
+#  include <simd/simd.h>
 
 CCL_NAMESPACE_BEGIN
 
@@ -364,10 +365,13 @@ bool MetalFXDenoiser::denoise_run(const DenoiseContext &context, const DenoisePa
   denoiser.outputTexture              = (id<MTLTexture>) output_texture;
   denoiser.depthReversed              = false;
   denoiser.jitterOffsetX              = context.pixel_jitter.x;
-  denoiser.jitterOffsetY              = -context.pixel_jitter.y;
+  denoiser.jitterOffsetY              = context.pixel_jitter.y;
   denoiser.motionVectorScaleX         = 1.0;
   denoiser.motionVectorScaleY         = 1.0;
   
+  const simd_float4x4 world_to_view = matrix_from_transform(camera_.worldtocamera);
+  denoiser.worldToViewMatrix = world_to_view;
+
   denoiser.shouldResetHistory = should_reset_history;
   
   [denoiser encodeToCommandBuffer: command_buffer];

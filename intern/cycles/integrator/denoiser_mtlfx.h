@@ -9,6 +9,8 @@
 
 #  include "integrator/denoiser_gpu.h"
 
+#  include <simd/simd.h>
+
 CCL_NAMESPACE_BEGIN
 
 /* Implementation of denoising API which uses MTLFXTemporalDenoisedScaler. */
@@ -65,6 +67,20 @@ private:
   void mtlfx_release_resource(void *&resource);
   
   void mtlfx_reset();
+  
+  simd_float4x4 matrix_from_transform(const Transform &t) {
+    return simd_matrix(simd_make_float4(t.x.x, t.y.x, t.z.x, 0.0f),
+                       simd_make_float4(t.x.y, t.y.y, t.z.y, 0.0f),
+                       simd_make_float4(t.x.z, t.y.z, t.z.z, 0.0f),
+                       simd_make_float4(t.x.w, t.y.w, t.z.w, 1.0f));
+  }
+  
+  simd_float4x4 matrix_from_transform(const ProjectionTransform &t) {
+    return simd_matrix(simd_make_float4(t.x.x, t.y.x, t.z.x, t.w.x),
+                       simd_make_float4(t.x.y, t.y.y, t.z.y, t.w.y),
+                       simd_make_float4(t.x.z, t.y.z, t.z.z, t.w.z),
+                       simd_make_float4(t.x.w, t.y.w, t.z.w, t.w.w));
+  }
   
   struct PreProcessParams {
     int full_x;
@@ -189,10 +205,8 @@ private:
       color.y = denoised_pixel[1];
       color.z = denoised_pixel[2];
       color.w = params.num_components > 3 ? denoised_pixel[3] : 1.0f;
-
-      uint2 flip_tid = uint2(tid.x, params.height - 1 - tid.y);
       
-      color_tex.write(color, flip_tid);
+      color_tex.write(color, tid);
     }
 
     // MARK: Guiding preprocess
@@ -223,8 +237,6 @@ private:
       } else {
         pixelScale = 1.0f / float(as_type<uint>(buffer[params.pass_sample_count]));
       }
-
-      uint2 flip_tid = uint2(tid.x, params.height - 1 - tid.y);
       
       // MARK: Depth pass
       
@@ -232,7 +244,7 @@ private:
         const device float *depth = buffer + params.pass_depth;
         float color = depth[0] * pixelScale;
         
-        depth_tex.write(float4(color, 0.0f, 0.0f, 1.0f), flip_tid);
+        depth_tex.write(float4(color, 0.0f, 0.0f, 1.0f), tid);
       }
       
       // MARK: Motion pass
@@ -242,9 +254,9 @@ private:
         float4 color;
         
         color.x = motion[0] * pixelScale;
-        color.y = -motion[1] * pixelScale;
+        color.y = motion[1] * pixelScale;
         
-        motion_tex.write(float4(color.x, color.y, 0.0f, 1.0f), flip_tid);
+        motion_tex.write(float4(color.x, color.y, 0.0f, 1.0f), tid);
       }
       
       // MARK: Normal Pass
@@ -259,7 +271,7 @@ private:
         
         float3 normal_out = any(normalColor != 0.0f) ? normalize(normalColor) : float3(0.0f);
   
-        normal_tex.write(float4(normal_out.x, normal_out.y, normal_out.z, 1.0f), flip_tid);
+        normal_tex.write(float4(normal_out.x, normal_out.y, normal_out.z, 1.0f), tid);
       }
       
       // MARK: Roughness pass
@@ -270,7 +282,7 @@ private:
         
         rough.x = roughness[0] * pixelScale;
         
-        roughness_tex.write(float4(rough.x, 0.0f, 0.0f, 1.0f), flip_tid);
+        roughness_tex.write(float4(rough.x, 0.0f, 0.0f, 1.0f), tid);
       }
       
       // MARK: Diffuse albedo pass
@@ -284,7 +296,7 @@ private:
         albedo.z = diffuse[2] * pixelScale;
         albedo.w = 1.0f;
         
-        diffuse_albedo_tex.write(albedo, flip_tid);
+        diffuse_albedo_tex.write(albedo, tid);
       }
       
       // MARK: Specular Albedo Pass
@@ -298,7 +310,7 @@ private:
         albedo.z = specular[2] * pixelScale;
         albedo.w = 1.0f;
         
-        specular_albedo_tex.write(albedo, flip_tid);
+        specular_albedo_tex.write(albedo, tid);
       }
 
       // MARK: Specular Hit Distance Pass
@@ -308,7 +320,7 @@ private:
 
         float distance = specular_dist[0] * pixelScale;
 
-        specular_hit_distance_tex.write(float4(distance, 0.0f, 0.0f, 1.0f), flip_tid);
+        specular_hit_distance_tex.write(float4(distance, 0.0f, 0.0f, 1.0f), tid);
       }
     }
 
@@ -342,10 +354,8 @@ private:
       /* const uint64_t denoised_pixel_index = params.offset + (tid.x + params.full_x) + (tid.y + params.full_y) * params.stride; */
       /* device float *denoised_pixel = render_buffer + denoised_pixel_index * params.pass_stride + params.pass_denoised; */
       device float *denoised_pixel = buffer + params.pass_denoised;
-      
-      uint2 flip_tid = uint2(tid.x, params.height - 1 - tid.y);
-      
-      float4 color_value = output_texture.read(flip_tid);
+            
+      float4 color_value = output_texture.read(tid);
       
       denoised_pixel[0] = color_value.x;
       denoised_pixel[1] = color_value.y;
