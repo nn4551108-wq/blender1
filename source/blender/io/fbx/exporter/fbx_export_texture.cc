@@ -112,9 +112,9 @@ static std::string texture_copy_filename(FbxExportContext &ctx,
       continue;
     }
     const bool exists = BLI_exists(path.c_str());
-    if (exists && !(packed ? packed_file_matches(*packed, path.c_str()) :
-                             BLI_path_cmp(src, path.c_str()) == 0 ||
-                                 texture_files_match(src, path.c_str())))
+    if (exists &&
+        !(packed ? packed_file_matches(*packed, path.c_str()) :
+                   BLI_path_cmp(src, path.c_str()) == 0 || texture_files_match(src, path.c_str())))
     {
       continue;
     }
@@ -257,8 +257,7 @@ void write_texture_copies(const FbxExportContext &ctx)
     bool written = false;
     if (BLI_file_ensure_parent_dir_exists(path.c_str())) {
       if (FILE *file = BLI_fopen(path.c_str(), "wb")) {
-        written = std::fwrite(packed->data, 1, size_t(packed->size), file) ==
-                  size_t(packed->size);
+        written = std::fwrite(packed->data, 1, size_t(packed->size), file) == size_t(packed->size);
         written &= std::fclose(file) == 0;
       }
     }
