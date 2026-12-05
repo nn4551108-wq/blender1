@@ -3959,14 +3959,10 @@ static bool need_delta_for_tip_orientation(const Brush &brush)
               SCULPT_BRUSH_TYPE_SNAKE_HOOK);
 }
 
-static void brush_delta_update(const Depsgraph &depsgraph,
-                               Paint &paint,
-                               const Object &ob,
-                               const Brush &brush)
+static void brush_delta_update(Paint &paint, const Object &ob, const Brush &brush)
 {
   bke::PaintRuntime &paint_runtime = *paint.runtime;
   SculptSession &ss = *ob.runtime->sculpt_session;
-  const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   StrokeCache *cache = ss.cache;
   const float mval[2] = {
       cache->mouse_event[0],
@@ -3994,27 +3990,12 @@ static void brush_delta_update(const Depsgraph &depsgraph,
   {
     return;
   }
-  float grab_location[3], imat[4][4], delta[3], loc[3];
+  float grab_location[3], world_to_object_mat[4][4], delta[3], loc[3];
+  invert_m4_m4(world_to_object_mat, ob.object_to_world().ptr());
 
-  if (stroke_is_first_brush_step_of_symmetry_pass(*ss.cache)) {
-    if (brush_type == SCULPT_BRUSH_TYPE_GRAB && brush.flag & BRUSH_GRAB_ACTIVE_VERTEX &&
-        !std::holds_alternative<std::monostate>(ss.active_vert()))
-    {
-      if (pbvh.type() == bke::pbvh::Type::Mesh) {
-        const Span<float3> positions = vert_positions_for_grab_active_get(depsgraph, ob);
-        cache->orig_grab_location = positions[std::get<int>(ss.active_vert())];
-      }
-      else {
-        cache->orig_grab_location = ss.active_vert_position(depsgraph, ob);
-      }
-    }
-    else {
-      copy_v3_v3(cache->orig_grab_location, cache->location);
-    }
-  }
-  else if (brush_type == SCULPT_BRUSH_TYPE_SNAKE_HOOK ||
-           (brush_type == SCULPT_BRUSH_TYPE_CLOTH &&
-            brush.cloth_deform_type == BRUSH_CLOTH_DEFORM_SNAKE_HOOK))
+  if (brush_type == SCULPT_BRUSH_TYPE_SNAKE_HOOK ||
+      (brush_type == SCULPT_BRUSH_TYPE_CLOTH &&
+       brush.cloth_deform_type == BRUSH_CLOTH_DEFORM_SNAKE_HOOK))
   {
     add_v3_v3(cache->location, cache->grab_delta);
   }
@@ -4022,34 +4003,31 @@ static void brush_delta_update(const Depsgraph &depsgraph,
   /* Compute 3d coordinate at same z from original location + mval. */
   mul_v3_m4v3(loc, ob.object_to_world().ptr(), cache->orig_grab_location);
   ED_view3d_win_to_3d(cache->vc->v3d, cache->vc->region, loc, mval, grab_location);
-
-  /* Compute delta to move verts by. */
-  if (!stroke_is_first_brush_step_of_symmetry_pass(*ss.cache)) {
-    if (need_delta_from_anchored_origin(brush)) {
-      sub_v3_v3v3(delta, grab_location, cache->old_grab_location);
-      invert_m4_m4(imat, ob.object_to_world().ptr());
-      mul_mat3_m4_v3(imat, delta);
-      add_v3_v3(cache->grab_delta, delta);
-    }
-    else if (need_delta_for_tip_orientation(brush)) {
-      if (brush.stroke_method == BRUSH_STROKE_ANCHORED) {
-        float orig[3];
-        mul_v3_m4v3(orig, ob.object_to_world().ptr(), cache->orig_grab_location);
-        sub_v3_v3v3(cache->grab_delta, grab_location, orig);
-      }
-      else {
-        sub_v3_v3v3(cache->grab_delta, grab_location, cache->old_grab_location);
-      }
-      invert_m4_m4(imat, ob.object_to_world().ptr());
-      mul_mat3_m4_v3(imat, cache->grab_delta);
+  /* Compute mouse delta in 3D world coordinates. */
+  if (need_delta_from_anchored_origin(brush)) {
+    /* Add delta from last step to total grab delta. */
+    /* TODO: Investigate whether this can be replaced by calculating from orig_grab_location,
+     * like the anchored path below. */
+    sub_v3_v3v3(delta, grab_location, cache->old_grab_location);
+    mul_mat3_m4_v3(world_to_object_mat, delta);
+    add_v3_v3(cache->grab_delta, delta);
+  }
+  else if (need_delta_for_tip_orientation(brush)) {
+    if (brush.stroke_method == BRUSH_STROKE_ANCHORED) {
+      /* Compute delta from anchored origin. */
+      float orig[3];
+      mul_v3_m4v3(orig, ob.object_to_world().ptr(), cache->orig_grab_location);
+      sub_v3_v3v3(cache->grab_delta, grab_location, orig);
     }
     else {
-      /* Use for 'Brush.topology_rake_factor'. */
       sub_v3_v3v3(cache->grab_delta, grab_location, cache->old_grab_location);
     }
+    /* Convert grab_delta back to object space. */
+    mul_mat3_m4_v3(world_to_object_mat, cache->grab_delta);
   }
   else {
-    zero_v3(cache->grab_delta);
+    /* Use for 'Brush.topology_rake_factor'. */
+    sub_v3_v3v3(cache->grab_delta, grab_location, cache->old_grab_location);
   }
 
   if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
@@ -4070,12 +4048,7 @@ static void brush_delta_update(const Depsgraph &depsgraph,
   /* Handle 'rake' */
   cache->rake_rotation = std::nullopt;
   cache->rake_rotation_symm = std::nullopt;
-  invert_m4_m4(imat, ob.object_to_world().ptr());
-  mul_mat3_m4_v3(imat, grab_location);
-
-  if (stroke_is_first_brush_step_of_symmetry_pass(*ss.cache)) {
-    copy_v3_v3(cache->rake_data.follow_co, grab_location);
-  }
+  mul_mat3_m4_v3(world_to_object_mat, grab_location);
 
   if (!brush_needs_rake_rotation(brush)) {
     return;
@@ -5250,17 +5223,17 @@ static bool over_mesh(bContext *C, wmOperator * /*op*/, const float mval[2])
       .has_value();
 }
 
-static bool over_mesh(Depsgraph &depsgraph,
-                      ViewContext &vc,
-                      const Sculpt &sd,
-                      const Brush *brush,
-                      wmOperator * /*op*/,
-                      const float mval[2])
+static std::optional<float3> over_mesh(Depsgraph &depsgraph,
+                                       ViewContext &vc,
+                                       const Sculpt &sd,
+                                       const Brush *brush,
+                                       wmOperator * /*op*/,
+                                       const float mval[2])
 {
   const bool check_closest = brush->falloff_shape == PAINT_FALLOFF_SHAPE_TUBE;
 
-  return stroke_get_location_bvh_ex(depsgraph, vc, sd.paint, &sd, mval, false, check_closest, true)
-      .has_value();
+  return stroke_get_location_bvh_ex(
+      depsgraph, vc, sd.paint, &sd, mval, false, check_closest, true);
 }
 
 bool color_supported_check(const Scene &scene, Object &object, ReportList *reports)
@@ -5277,8 +5250,24 @@ bool color_supported_check(const Scene &scene, Object &object, ReportList *repor
   return true;
 }
 
-static void stroke_cache_init(
-    ViewContext &vc, const Sculpt &sd, const Brush &brush, Object &ob, const float mval[2])
+static float3 grab_origin_get(const Depsgraph &depsgraph,
+                              const Object &ob,
+                              const SculptSession &ss)
+{
+  if (bke::object::pbvh_get(ob)->type() == bke::pbvh::Type::Mesh) {
+    const Span<float3> positions = vert_positions_for_grab_active_get(depsgraph, ob);
+    return positions[std::get<int>(ss.active_vert())];
+  }
+  return ss.active_vert_position(depsgraph, ob);
+}
+
+static void stroke_cache_init(ViewContext &vc,
+                              const Depsgraph &depsgraph,
+                              const Sculpt &sd,
+                              const Brush &brush,
+                              Object &ob,
+                              const float mval[2],
+                              const float3 &location)
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
   StrokeCache *cache = ss.cache;
@@ -5348,12 +5337,48 @@ static void stroke_cache_init(
     constexpr int pixel_input_threshold = 5;
     cache->dial = BLI_dial_init(cache->initial_mouse, pixel_input_threshold);
   }
+
+  /* The origin of the grab delta stays constant for the whole stroke, so compute it once here
+   * instead of on the first brush step. */
+  if (brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_GRAB &&
+      (brush.flag & BRUSH_GRAB_ACTIVE_VERTEX) &&
+      !std::holds_alternative<std::monostate>(ss.active_vert()))
+  {
+    cache->orig_grab_location = grab_origin_get(depsgraph, ob, ss);
+  }
+  else {
+    copy_v3_v3(cache->orig_grab_location, location);
+  }
+
+  /* Convert the initial grab location to 3D world coordinates. Assign old_grab_location here so it
+   * can be used by brush_delta_udpate. */
+  const float3 world_location = math::transform_point(ob.object_to_world(), location);
+  ED_view3d_win_to_3d(cache->vc->v3d,
+                      cache->vc->region,
+                      world_location,
+                      cache->initial_mouse,
+                      cache->old_grab_location);
+
+  /* Seed the rake follow coordinate for the first brush step. It is stored in object space and is
+   * derived from the anchored origin, like `grab_location` in #brush_delta_update. */
+  const float3 grab_origin_world = math::transform_point(ob.object_to_world(),
+                                                         cache->orig_grab_location);
+  float rake_follow_co[3];
+  ED_view3d_win_to_3d(
+      cache->vc->v3d, cache->vc->region, grab_origin_world, cache->initial_mouse, rake_follow_co);
+
+  float4x4 world_to_object_mat;
+  invert_m4_m4(world_to_object_mat.ptr(), ob.object_to_world().ptr());
+  mul_mat3_m4_v3(world_to_object_mat.ptr(), rake_follow_co);
+  copy_v3_v3(cache->rake_data.follow_co, rake_follow_co);
 }
 
 bool SculptPaintStroke::test_start(wmOperator *op, const float2 mouse)
 {
   /* Don't start the stroke until `mouse` goes over the mesh. */
-  if (over_mesh(*this->depsgraph, this->vc, *sculpt_, this->brush, op, mouse)) {
+  const std::optional<float3> location = over_mesh(
+      *this->depsgraph, this->vc, *sculpt_, this->brush, op, mouse);
+  if (location) {
     Brush &brush = *this->brush;
 
     /* NOTE: This should be removed when paint mode is available. Paint mode can force based on the
@@ -5365,14 +5390,17 @@ bool SculptPaintStroke::test_start(wmOperator *op, const float2 mouse)
       }
     }
 
-    stroke_cache_init(this->vc, *sculpt_, *this->brush, *this->object, mouse);
+    /* Update the active vertex before initializing the stroke so that the grab origin is based on
+     * the vertex under the mouse at the start of the stroke. */
+    cursor_geometry_info_update(*this->depsgraph, *paint, sculpt_, this->vc, base_, mouse, false);
+
+    stroke_cache_init(
+        this->vc, *this->depsgraph, *sculpt_, *this->brush, *this->object, mouse, *location);
     if (brush_type_is_paint(brush.sculpt_brush_type)) {
       BKE_curvemapping_init(brush.curve_rand_hue);
       BKE_curvemapping_init(brush.curve_rand_saturation);
       BKE_curvemapping_init(brush.curve_rand_value);
     }
-
-    cursor_geometry_info_update(*this->depsgraph, *paint, sculpt_, this->vc, base_, mouse, false);
 
     undo::push_begin_ex(*this->scene, *this->object, sculpt_brush_type_name(brush));
 
@@ -5481,7 +5509,7 @@ static void stroke_cache_update(ViewContext &vc,
     cache.radius_squared = cache.radius * cache.radius;
   }
 
-  brush_delta_update(depsgraph, paint, object, brush);
+  brush_delta_update(paint, object, brush);
 
   if (brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_ROTATE) {
     cache.vertex_rotation = -BLI_dial_angle(cache.dial, cache.mouse) * cache.bstrength;
