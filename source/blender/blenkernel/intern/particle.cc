@@ -32,8 +32,9 @@
 #include "DNA_scene_types.h"
 #include "DNA_texture_types.h"
 
+#include "BLI_array.hh"
 #include "BLI_kdopbvh.hh"
-#include "BLI_kdtree.hh"
+#include "BLI_kdtree_new.hh"
 #include "BLI_linklist.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_base_safe.hh"
@@ -316,6 +317,29 @@ void BKE_particle_partdeflect_blend_read_data(BlendDataReader * /*reader*/, Part
 {
 }
 
+/** Struct size for the rule type, or zero for unknown types. */
+static size_t boid_rule_struct_size(const eBoidRuleType type)
+{
+  switch (type) {
+    case eBoidRuleType_None:
+    case eBoidRuleType_Separate:
+    case eBoidRuleType_Flock:
+      return sizeof(BoidRule);
+    case eBoidRuleType_Goal:
+    case eBoidRuleType_Avoid:
+      return sizeof(BoidRuleGoalAvoid);
+    case eBoidRuleType_AvoidCollision:
+      return sizeof(BoidRuleAvoidCollision);
+    case eBoidRuleType_FollowLeader:
+      return sizeof(BoidRuleFollowLeader);
+    case eBoidRuleType_AverageSpeed:
+      return sizeof(BoidRuleAverageSpeed);
+    case eBoidRuleType_Fight:
+      return sizeof(BoidRuleFight);
+  }
+  return 0;
+}
+
 static void particle_settings_blend_read_data(BlendDataReader *reader, ID *id)
 {
   ParticleSettings *part = id_cast<ParticleSettings *>(id);
@@ -352,7 +376,17 @@ static void particle_settings_blend_read_data(BlendDataReader *reader, ID *id)
     BLO_read_struct_list(reader, BoidState, &part->boids->states);
 
     for (BoidState &state : part->boids->states) {
-      BLO_read_struct_list(reader, BoidRule, &state.rules);
+      BLO_read_struct_list_with_type_size<BoidRule>(
+          reader, &state.rules, [](const BoidRule &rule) {
+            return std::max(boid_rule_struct_size(rule.type), sizeof(BoidRule));
+          });
+
+      /* Disable rules of unknown type, for upward compatibility. */
+      for (BoidRule &rule : state.rules) {
+        if (boid_rule_struct_size(rule.type) == 0) {
+          rule.type = eBoidRuleType_None;
+        }
+      }
 #if 0
       /* Not implemented yet. */
       BLO_read_struct_list(reader, BoidCondition, &state->conditions);
@@ -392,6 +426,7 @@ IDTypeInfo IDType_ID_PA = {
     .init_data = particle_settings_init,
     .copy_data = particle_settings_copy_data,
     .free_data = particle_settings_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = particle_settings_foreach_id,
     .foreach_cache = nullptr,
@@ -399,6 +434,7 @@ IDTypeInfo IDType_ID_PA = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = particle_settings_blend_write,
     .blend_read_data = particle_settings_blend_read_data,
@@ -1032,7 +1068,7 @@ void psys_free(Object *ob, ParticleSystem *psys)
     psys->targets.free_no_destruct();
 
     BLI_bvhtree_free(psys->bvhtree);
-    kdtree_free<float3>(psys->tree);
+    MEM_delete(psys->tree);
 
     if (psys->fluid_springs) {
       MEM_delete(psys->fluid_springs);
@@ -2615,7 +2651,6 @@ void psys_find_parents(ParticleSimulationData *sim, const bool use_render_params
 {
   ParticleSystem *psys = sim->psys;
   ParticleSettings *part = sim->psys->part;
-  KDTree<float3> *tree;
   ChildParticle *cpa;
   ParticleTexture ptex;
   int p, totparent, totchild = sim->psys->totchild;
@@ -2630,7 +2665,8 @@ void psys_find_parents(ParticleSimulationData *sim, const bool use_render_params
   /* hard limit, workaround for it being ignored above */
   totparent = std::min(sim->psys->totpart, totparent);
 
-  tree = kdtree_new<float3>(totparent);
+  Array<float3> parent_orcos(totparent);
+  Vector<int> parents;
 
   for (p = 0, cpa = sim->psys->child; p < totparent; p++, cpa++) {
     psys_particle_on_emitter(sim->psmd,
@@ -2660,11 +2696,12 @@ void psys_find_parents(ParticleSimulationData *sim, const bool use_render_params
                     psys->cfra);
 
     if (ptex.exist >= psys_frand(psys, p + 24)) {
-      kdtree_insert<float3>(tree, p, orco);
+      parent_orcos[p] = orco;
+      parents.append(p);
     }
   }
 
-  kdtree_balance<float3>(tree);
+  const KDTree<float3> tree(parent_orcos, parents);
 
   for (; p < totchild; p++, cpa++) {
     psys_particle_on_emitter(sim->psmd,
@@ -2678,10 +2715,8 @@ void psys_find_parents(ParticleSimulationData *sim, const bool use_render_params
                              nullptr,
                              nullptr,
                              orco);
-    cpa->parent = kdtree_find_nearest<float3>(tree, orco, nullptr);
+    cpa->parent = tree.find_nearest(orco);
   }
-
-  kdtree_free<float3>(tree);
 }
 
 static bool psys_thread_context_init_path(ParticleThreadContext *ctx,
@@ -3931,6 +3966,8 @@ static ModifierData *object_add_or_copy_particle_system(
   ModifierData *md;
   ParticleSystemModifierData *psmd;
 
+  BLI_assert(bmain);
+
   if (!ob || ob->type != OB_MESH) {
     return nullptr;
   }
@@ -3973,8 +4010,10 @@ static ModifierData *object_add_or_copy_particle_system(
     psys->cfra = BKE_scene_frame_to_ctime(scene, scene->r.cfra + 1);
   }
 
-  DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+  if (bmain) {
+    DEG_relations_tag_update(bmain);
+    DEG_id_tag_update_ex(bmain, &ob->id, ID_RECALC_GEOMETRY);
+  }
 
   return md;
 }
@@ -4018,7 +4057,7 @@ void object_remove_particle_system(Main *bmain,
       }
     }
     /* Clear particle flag in domain settings when removing particle system manually. */
-    if (fmd->type == MOD_FLUID_TYPE_DOMAIN) {
+    if (psys->part && fmd->type == MOD_FLUID_TYPE_DOMAIN) {
       if (psys->part->type == PART_FLUID_FLIP) {
         fmd->domain->particle_type &= ~FLUID_DOMAIN_PARTICLE_FLIP;
       }
@@ -4101,6 +4140,7 @@ void object_remove_particle_system(Main *bmain,
 
 ParticleSettings *BKE_particlesettings_add(Main *bmain, const char *name)
 {
+  BLI_assert(bmain);
   ParticleSettings *part;
 
   part = BKE_id_new<ParticleSettings>(bmain, name);

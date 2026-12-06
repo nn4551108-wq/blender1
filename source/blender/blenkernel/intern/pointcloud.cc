@@ -179,6 +179,7 @@ IDTypeInfo IDType_ID_PT = {
     .init_data = pointcloud_init_data,
     .copy_data = pointcloud_copy_data,
     .free_data = pointcloud_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = pointcloud_foreach_id,
     .foreach_cache = nullptr,
@@ -186,6 +187,7 @@ IDTypeInfo IDType_ID_PT = {
     .foreach_working_space_color = pointcloud_foreach_working_space_color,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = pointcloud_blend_write,
     .blend_read_data = pointcloud_blend_read_data,

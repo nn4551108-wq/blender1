@@ -1,10 +1,10 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.3.0 Beta (b'8f7aae950179')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'62e45a516c66')\n"
 "Report-Msgid-Bugs-To: Leandro Paganelli <leandrobp@fastmail.com>\n"
-"POT-Creation-Date: 2026-10-12 07:32+0000\n"
-"PO-Revision-Date: 2026-04-13 10:12+0000\n"
+"POT-Creation-Date: 2026-11-30 08:37+0000\n"
+"PO-Revision-Date: 2026-10-20 16:12+0000\n"
 "Last-Translator: Gilberto Rodrigues <gilbertorodrigues@outlook.com>\n"
 "Language-Team: Portuguese (Brazil) <https://translate.blender.org/projects/blender-ui/ui/pt_BR/>\n"
 "Language: pt_BR\n"
@@ -12,7 +12,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n > 1;\n"
-"X-Generator: Weblate 5.16.2\n"
+"X-Generator: Weblate 2026.6.1\n"
 "X-Poedit-SourceCharset: utf-8"
 
 
@@ -3013,10 +3013,6 @@ msgid "Collection of worlds"
 msgstr "Coleção de mundos"
 
 
-msgid "Project"
-msgstr "Projetar"
-
-
 msgctxt "ID"
 msgid "ID Type"
 msgstr "Tipo de identificador"
@@ -4141,18 +4137,6 @@ msgid "UV Random"
 msgstr "UV Aleatório"
 
 
-msgid "Stroke"
-msgstr "Traços"
-
-
-msgid "Fill"
-msgstr "Preencher"
-
-
-msgid "Both"
-msgstr "Ambos"
-
-
 msgid "Path to the archive"
 msgstr "Caminho para o arquivo"
 
@@ -4390,7 +4374,7 @@ msgstr "Olhais para eixos"
 
 
 msgid "Off-axis frustums converging in a plane"
-msgstr "Usa olhais (ou passadores) para os eixos dos troncos de bases paralelas que convergem na direção de um plano."
+msgstr "Volumes de visão deslocados do eixo que convergem em um plano"
 
 
 msgid "Parallel"
@@ -6613,6 +6597,10 @@ msgstr "Pontos mais próximos da superfície"
 
 msgid "Shrink the location to the nearest target surface"
 msgstr "Encolhe a localização para as superfícies mais próximas do alvo."
+
+
+msgid "Project"
+msgstr "Projetar"
 
 
 msgid "Shrink the location to the nearest target surface along a given axis"
@@ -10714,6 +10702,10 @@ msgid "Sound"
 msgstr "Som"
 
 
+msgid "Dynamic"
+msgstr "Dinâmico"
+
+
 msgid "Freestyle Line Set"
 msgstr "Freestyle - Conjuntos de linhas"
 
@@ -11196,10 +11188,6 @@ msgstr "A projeção dos traços será bloqueada no eixo Z do plano."
 
 msgid "Use Falloff"
 msgstr "Usar decaimento"
-
-
-msgid "Dynamic"
-msgstr "Dinâmico"
 
 
 msgid "Single"
@@ -21136,196 +21124,116 @@ msgid "Material slot name"
 msgstr "Nome do compartimento do material."
 
 
-msgid "Light"
-msgstr "Luz"
-
-
-msgid "Metaball"
-msgstr "Meta-esfera"
-
-
-msgid "Select More/Less"
-msgstr "Selecionar mais ou menos"
-
-
-msgid "View Regions"
-msgstr "Visualizar Regiões"
-
-
-msgid "Align View to Active"
-msgstr "Alinhar vista para o ativo"
-
-
-msgid "Align View"
-msgstr "Alinhar visualização"
-
-
-msgid "Clean Up"
-msgstr "Limpeza"
-
-
-msgid "Math"
-msgstr "Matemática"
-
-
-msgid "Navigation"
-msgstr "Navegação"
-
-
-msgid "Show/Hide"
-msgstr "Mostrar ou ocultar"
-
-
-msgid "Viewpoint"
-msgstr "Ponto de visualização"
-
-
-msgid "Hooks"
-msgstr "Ganchos"
-
-
-msgid "Local View"
-msgstr "Visão local"
-
-
-msgid "Convert"
-msgstr "Converter"
-
-
-msgid "Face Data"
-msgstr "Dados das faces"
-
-
-msgid "Make Single User"
-msgstr "Tornar usuário único"
-
-
 msgid "Import"
 msgstr "Importar"
 
 
-msgid "Layout"
-msgstr "Organizar"
-
-
-msgid "Special Characters"
-msgstr "Caracteres especiais"
-
-
-msgid "Linked"
-msgstr "Vinculando"
-
-
-msgid "Mesh Select Mode"
-msgstr "Modo de seleção de malhas"
-
-
-msgid "Quick Effects"
-msgstr "Efeitos instantâneos"
-
-
-msgid "Disable Bone Options"
-msgstr "Desabilitar as opções de ossos"
-
-
-msgid "Enable Bone Options"
-msgstr "Habilitar opções de ossos"
-
-
-msgid "Toggle Bone Options"
-msgstr "Alternar opções de ossos"
-
-
-msgid "Instances"
-msgstr "Instâncias"
-
-
-msgid "UV"
-msgstr "UV"
-
-
-msgid "Apply"
-msgstr "Aplicar"
-
-
-msgid "Names"
-msgstr "Nomes"
-
-
-msgid "Keying"
-msgstr "Inserção de chaves"
-
-
-msgid "Light Probe"
-msgstr "Sonda de Luz"
-
-
-msgid "Propagate"
-msgstr "Propagar"
-
-
-msgid "In-Betweens"
-msgstr "Entre as continuidades"
-
-
-msgid "UV Mapping"
-msgstr "Mapeamento UV"
-
-
-msgid "Clear Transform"
-msgstr "Limpar transformações"
+msgid "Pivot Point"
+msgstr "Pontos de pivô"
 
 
 msgid "Snap"
 msgstr "Atrair"
 
 
-msgid "Mirror"
-msgstr "Espelhar"
-
-
-msgid "Random Mask"
-msgstr "Máscara Aleatória"
-
-
-msgid "Select Loops"
-msgstr "Selecionar anéis"
-
-
-msgid "Bone Roll"
-msgstr "Rolagem dos ossos"
-
-
-msgid "Select Linked"
-msgstr "Selecionar vinculados(as)"
-
-
 msgid "Proportional Editing Falloff"
 msgstr "Tipo de decaimento para edição proporcional"
 
 
-msgid "Track"
-msgstr "Rastrear"
+msgid "Math"
+msgstr "Matemática"
 
 
-msgid "Select All by Trait"
-msgstr "Selecionar todos por características..."
+msgid "UV"
+msgstr "UV"
+
+
+msgid "Mirror"
+msgstr "Espelhar"
+
+
+msgid "UV Mapping"
+msgstr "Mapeamento UV"
+
+
+msgid "Local View"
+msgstr "Visão local"
+
+
+msgid "Viewpoint"
+msgstr "Ponto de visualização"
+
+
+msgid "Navigation"
+msgstr "Navegação"
+
+
+msgid "Align View"
+msgstr "Alinhar visualização"
+
+
+msgid "Align View to Active"
+msgstr "Alinhar vista para o ativo"
+
+
+msgid "View Regions"
+msgstr "Visualizar Regiões"
+
+
+msgid "Select More/Less"
+msgstr "Selecionar mais ou menos"
 
 
 msgid "Select Similar"
 msgstr "Selecionar por similaridades"
 
 
-msgid "Relations"
-msgstr "Relações"
+msgid "Select All by Trait"
+msgstr "Selecionar todos por características..."
+
+
+msgid "Select Linked"
+msgstr "Selecionar vinculados(as)"
+
+
+msgid "Select Loops"
+msgstr "Selecionar anéis"
+
+
+msgid "Stroke"
+msgstr "Traços"
+
+
+msgid "Linked"
+msgstr "Vinculando"
+
+
+msgid "Layout"
+msgstr "Organizar"
+
+
+msgid "Metaball"
+msgstr "Meta-esfera"
+
+
+msgid "Light"
+msgstr "Luz"
+
+
+msgid "Light Probe"
+msgstr "Sonda de Luz"
 
 
 msgid "Add Image"
 msgstr "Adicionar Imagem"
 
 
-msgid "Pivot Point"
-msgstr "Pontos de pivô"
+msgid "Relations"
+msgstr "Relações"
+
+
+msgid "Keying"
+msgstr "Inserção de chaves"
 
 
 msgid "Tracking"
@@ -21336,8 +21244,92 @@ msgid "Rigid Body"
 msgstr "Corpo rígido"
 
 
+msgid "Apply"
+msgstr "Aplicar"
+
+
+msgid "Track"
+msgstr "Rastrear"
+
+
+msgid "Quick Effects"
+msgstr "Efeitos instantâneos"
+
+
+msgid "Show/Hide"
+msgstr "Mostrar ou ocultar"
+
+
+msgid "Clean Up"
+msgstr "Limpeza"
+
+
+msgid "Make Single User"
+msgstr "Tornar usuário único"
+
+
+msgid "Convert"
+msgstr "Converter"
+
+
+msgid "Hooks"
+msgstr "Ganchos"
+
+
+msgid "Random Mask"
+msgstr "Máscara Aleatória"
+
+
+msgid "Clear Transform"
+msgstr "Limpar transformações"
+
+
+msgid "In-Betweens"
+msgstr "Entre as continuidades"
+
+
+msgid "Propagate"
+msgstr "Propagar"
+
+
+msgid "Names"
+msgstr "Nomes"
+
+
+msgid "Toggle Bone Options"
+msgstr "Alternar opções de ossos"
+
+
+msgid "Enable Bone Options"
+msgstr "Habilitar opções de ossos"
+
+
+msgid "Disable Bone Options"
+msgstr "Desabilitar as opções de ossos"
+
+
+msgid "Mesh Select Mode"
+msgstr "Modo de seleção de malhas"
+
+
+msgid "Face Data"
+msgstr "Dados das faces"
+
+
 msgid "Merge"
 msgstr "Fundir"
+
+
+msgid "Special Characters"
+msgstr "Caracteres especiais"
+
+
+msgid "Bone Roll"
+msgstr "Rolagem dos ossos"
+
+
+msgid "Instances"
+msgstr "Instâncias"
 
 
 msgid "Basic"
@@ -23459,6 +23451,10 @@ msgstr "Crescer"
 
 msgid "Stroke & Fill"
 msgstr "Contorno e Preenchimento"
+
+
+msgid "Fill"
+msgstr "Preencher"
 
 
 msgid "Hook Modifier"
@@ -27178,6 +27174,10 @@ msgid "Repeat Output"
 msgstr "Repetir Resultado"
 
 
+msgid "Both"
+msgstr "Ambos"
+
+
 msgid "Tangent Space"
 msgstr "Espaço tangente"
 
@@ -28231,11 +28231,6 @@ msgstr "Exportar conjunto de inserção de chaves..."
 
 
 msgctxt "Operator"
-msgid "Update Animated Transform Constraints"
-msgstr "Atualizar as restrições de transformações de animação"
-
-
-msgctxt "Operator"
 msgid "Show All"
 msgstr "Mostrar tudo"
 
@@ -28929,11 +28924,6 @@ msgstr "Carrega e aplica um arquivo de temas XML Blender."
 msgctxt "Operator"
 msgid "Install Theme..."
 msgstr "Instalar tema..."
-
-
-msgctxt "Operator"
-msgid "Add Asset Library"
-msgstr "Adicionar Biblioteca de Recursos"
 
 
 msgid "Add an Integrator Preset"
@@ -30422,18 +30412,6 @@ msgstr "Permite definir interativamente um intervalo de quadros usado para a rep
 msgctxt "Operator"
 msgid "Set Start Frame"
 msgstr "Definir quadro inicial"
-
-
-msgid "Convert to Radians"
-msgstr "Converter para radianos"
-
-
-msgid ""
-"Convert f-curves/drivers affecting rotations to radians.\n"
-"Warning: Use this only once"
-msgstr ""
-"Converte controladores ou curvas-f que afetam as rotações para radianos.\n"
-"AVISO: use somente uma vez"
 
 
 msgctxt "Operator"
@@ -34954,6 +34932,11 @@ msgstr "Alternar Para Modo de Esculpir Traços"
 msgctxt "Operator"
 msgid "(De)select All Strokes"
 msgstr "(De)selecionar todos os traços"
+
+
+msgctxt "Operator"
+msgid "Select Linked Pick"
+msgstr "Selecionar por escolha de vínculo"
 
 
 msgid "Select all strokes with similar characteristics"
@@ -40930,16 +40913,12 @@ msgid "New Collection"
 msgstr "Nova Coleção"
 
 
-msgid "Add a new collection inside selected collection"
-msgstr "Adicionar uma nova coleção dentro da coleção selecionada"
-
-
 msgid "Nested"
 msgstr "Aninhada"
 
 
-msgid "Add as child of selected collection"
-msgstr "Adicionar como filha da coleção selecionada"
+msgid "Rename"
+msgstr "Renomear"
 
 
 msgctxt "Operator"
@@ -41065,10 +41044,6 @@ msgstr "Assegura que o bloco de dados seja salvo mesmo que não esteja em uso (p
 
 msgid "Clear Fake User"
 msgstr "Limpar usuário virtual"
-
-
-msgid "Rename"
-msgstr "Renomear"
 
 
 msgid "New ID"
@@ -41422,11 +41397,6 @@ msgstr "Oculta as faces selecionadas"
 
 msgid "Select linked faces"
 msgstr "Seleciona as faces conectadas"
-
-
-msgctxt "Operator"
-msgid "Select Linked Pick"
-msgstr "Selecionar por escolha de vínculo"
 
 
 msgid "Select linked faces under the cursor"
@@ -42401,10 +42371,6 @@ msgid "Select Constraint Target"
 msgstr "Selecionar o alvo da restrição"
 
 
-msgid "Select bones used as targets for the currently selected bones"
-msgstr "Seleciona os ossos usados como alvos para os ossos atualmente selecionados."
-
-
 msgid "Select all visible bones grouped by similar properties"
 msgstr "Seleciona todos os ossos visíveis agrupados por propriedades similares."
 
@@ -42480,6 +42446,11 @@ msgstr "O nome do módulo de complemento a ser removido."
 
 msgid "Remove existing template with the same ID"
 msgstr "Remove os modelos existentes com o mesmo identificador."
+
+
+msgctxt "Operator"
+msgid "Add Asset Library"
+msgstr "Adicionar Biblioteca de Recursos"
 
 
 msgctxt "Operator"
@@ -46607,14 +46578,6 @@ msgid "Link the objects or data-blocks rather than appending"
 msgstr "Vincula os objetos ou blocos de dados ao invés de anexar."
 
 
-msgid "Localize All"
-msgstr "Localizar todos(as)"
-
-
-msgid "Localize all appended data, including those indirectly linked from other libraries"
-msgstr "Localiza todos os dados anexados, incluindo aqueles que são vinculados indiretamente a partir de outras bibliotecas."
-
-
 msgctxt "Operator"
 msgid "Call Menu"
 msgstr "Chamada de menu"
@@ -47850,24 +47813,24 @@ msgid "Active Palette Color"
 msgstr "Cor ativa da paleta"
 
 
-msgid "Quad View"
-msgstr "Exibição Quadrante"
-
-
-msgid "Stereoscopy"
-msgstr "Estereoscopia"
-
-
-msgid "Transform Orientations"
-msgstr "Orientações de transformação"
+msgid "Render Pass"
+msgstr "Passo de renderização"
 
 
 msgid "Motion Tracking"
 msgstr "Captura de movimentos"
 
 
-msgid "Render Pass"
-msgstr "Passo de renderização"
+msgid "Transform Orientations"
+msgstr "Orientações de transformação"
+
+
+msgid "Quad View"
+msgstr "Exibição Quadrante"
+
+
+msgid "Stereoscopy"
+msgstr "Estereoscopia"
 
 
 msgid "Bone Constraints"
@@ -48285,6 +48248,10 @@ msgid "Helpers"
 msgstr "Assistentes"
 
 
+msgid "Splash Screen"
+msgstr "Tela de abertura"
+
+
 msgid "White Balance"
 msgstr "Balanço dos tons brancos"
 
@@ -48382,6 +48349,10 @@ msgid "Text Rendering"
 msgstr "Processamento de Texto"
 
 
+msgid "Font Style"
+msgstr "Estilo de fonte"
+
+
 msgid "Preferences Navigation"
 msgstr "Preferências de Navegação"
 
@@ -48420,10 +48391,6 @@ msgstr "Menus setorizados"
 
 msgid "Toolbar Item"
 msgstr "Item na Barra de Ferramentas"
-
-
-msgid "Text Style"
-msgstr "Estilo de texto"
 
 
 msgid "User Interface"
@@ -51541,7 +51508,7 @@ msgstr "Permite usar valores diferentes de semeadura (e portanto, diferentes pad
 
 
 msgid "Allow objects to be culled based on the camera frustum"
-msgstr "Permite que os objetos sejam abatidos com base no frustrum da câmera."
+msgstr "Permite descartar objetos da renderização com base no volume de visão da câmera."
 
 
 msgid "Allow objects to be culled based on the distance from camera"
@@ -55148,6 +55115,10 @@ msgid "Show the left and right cameras"
 msgstr "Mostra as câmeras esquerda e direita."
 
 
+msgid "Show the stereo 3D frustum volume"
+msgstr "Mostrar o volume de visão estereoscópica 3D"
+
+
 msgid "3D"
 msgstr "3D"
 
@@ -55177,7 +55148,7 @@ msgstr "Alfa para o volume"
 
 
 msgid "Opacity (alpha) of the cameras' frustum volume"
-msgstr "Opacidade (alfa) do volume do tronco de bases paralelas da câmera (volume piramidal ou cônico)."
+msgstr "Opacidade (alfa) do volume de visão da câmera"
 
 
 msgid "Tracks Size"
@@ -56535,6 +56506,10 @@ msgid "Active Theme Area"
 msgstr "Área de tema ativo"
 
 
+msgid "Text Style"
+msgstr "Estilo de texto"
+
+
 msgid "Theme Bone Color Set"
 msgstr "Tema de cor de conjunto de ossos"
 
@@ -56795,40 +56770,8 @@ msgid "Theme settings for the File Browser"
 msgstr "Configurações de tema para o navegador de arquivos."
 
 
-msgid "Font Style"
-msgstr "Estilo de fonte"
-
-
 msgid "Theme settings for Font"
 msgstr "Tema - Configurações para fontes"
-
-
-msgid "Shadow Size"
-msgstr "Sombras - Tamanho"
-
-
-msgid "Shadow Alpha"
-msgstr "Sombras - Alfa"
-
-
-msgid "Shadow X Offset"
-msgstr "Sombras - Deslocamento em X"
-
-
-msgid "Shadow offset in pixels"
-msgstr "O deslocamento das sombras em pixeis."
-
-
-msgid "Shadow Y Offset"
-msgstr "Sombras - Deslocamento em Y"
-
-
-msgid "Shadow Brightness"
-msgstr "Sombras - Brilho"
-
-
-msgid "Shadow color in gray value"
-msgstr "A cor das sombras em valores de cinza."
 
 
 msgid "Theme Background Color"
@@ -56995,10 +56938,6 @@ msgid "Node Selected"
 msgstr "Nós selecionados"
 
 
-msgid "Curving of the noodle"
-msgstr "Curvamento do nódulo."
-
-
 msgid "Script Node"
 msgstr "Nós de scripts"
 
@@ -57079,10 +57018,6 @@ msgid "Text Highlight"
 msgstr "Texto - Realce"
 
 
-msgid "Theme settings for style sets"
-msgstr "Configurações de tema para conjuntos de estilo."
-
-
 msgid "Panel Title Font"
 msgstr "Fonte de título do painel"
 
@@ -57145,6 +57080,10 @@ msgstr "Transparência dos ícones na interface, para reduzir contraste."
 
 msgid "Color of folders in the file browser"
 msgstr "Cor das pastas no navegador de arquivos"
+
+
+msgid "Shadow offset in pixels"
+msgstr "O deslocamento das sombras em pixeis."
 
 
 msgid "Primary Color"
@@ -58981,6 +58920,11 @@ msgstr "Blender é um software livre"
 
 
 msgctxt "Operator"
+msgid "Close"
+msgstr "Fechado"
+
+
+msgctxt "Operator"
 msgid "Credits"
 msgstr "Créditos"
 
@@ -59872,6 +59816,11 @@ msgstr "Modo de interpolação"
 
 
 msgctxt "Operator"
+msgid "Easing Type"
+msgstr "Tipos de facilitação"
+
+
+msgctxt "Operator"
 msgid "Discontinuity (Euler) Filter"
 msgstr "Filtro de descontinuidade (Euler)"
 
@@ -59931,11 +59880,6 @@ msgid "Hide Unselected Curves"
 msgstr "Ocultar curvas não selecionadas"
 
 
-msgctxt "Operator"
-msgid "Cleanup"
-msgstr "Limpeza"
-
-
 msgid "Source List"
 msgstr "Fonte das listas"
 
@@ -59981,11 +59925,6 @@ msgstr "Aumentar Número"
 msgctxt "Operator"
 msgid "Decrease Number"
 msgstr "Diminuir Número"
-
-
-msgctxt "Operator"
-msgid "Easing Type"
-msgstr "Tipos de facilitação"
 
 
 msgctxt "Operator"
@@ -60169,11 +60108,6 @@ msgstr "Dividir na Vertical"
 msgctxt "Operator"
 msgid "Sound"
 msgstr "Som"
-
-
-msgctxt "Operator"
-msgid "Rename..."
-msgstr "Renomear..."
 
 
 msgctxt "Operator"
@@ -60399,13 +60333,13 @@ msgstr "Espelhamento interativo"
 
 
 msgctxt "Operator"
-msgid "Change Path/Files"
-msgstr "Alterar caminhos e / ou arquivos"
+msgid "Swap Data"
+msgstr "Trocar dados"
 
 
 msgctxt "Operator"
-msgid "Swap Data"
-msgstr "Trocar dados"
+msgid "Rename..."
+msgstr "Renomear..."
 
 
 msgid "Raw"
@@ -60805,10 +60739,6 @@ msgid "Revert to Saved Preferences"
 msgstr "Reverter para Preferências Salvas"
 
 
-msgid "Splash Screen"
-msgstr "Tela de abertura"
-
-
 msgid "User Tooltips"
 msgstr "Dicas de Ferramentas do Usuário"
 
@@ -61020,11 +60950,6 @@ msgstr "Seleciona a Câmera Ativa"
 msgctxt "Operator"
 msgid "Select Pattern..."
 msgstr "Selecionar padrão..."
-
-
-msgctxt "Operator"
-msgid "Constraint Target"
-msgstr "Alvo de restrição"
 
 
 msgctxt "Operator"
@@ -61660,16 +61585,6 @@ msgstr "Suavizar Arestas"
 
 
 msgctxt "Operator"
-msgid "Delete Segment"
-msgstr "Apagar segmento"
-
-
-msgctxt "Operator"
-msgid "Delete Point"
-msgstr "Apagar ponto"
-
-
-msgctxt "Operator"
 msgid "Previous Character"
 msgstr "Caractere anterior"
 
@@ -61712,11 +61627,6 @@ msgstr "Alternar versalete"
 msgctxt "Operator"
 msgid "Set Roll"
 msgstr "Definir rolagem"
-
-
-msgctxt "Operator"
-msgid "Close"
-msgstr "Fechado"
 
 
 msgid "To 3D Cursor"
@@ -61786,11 +61696,6 @@ msgstr "Remover Arestas"
 
 
 msgctxt "Operator"
-msgid "Bridge Faces"
-msgstr "Interligar Faces"
-
-
-msgctxt "Operator"
 msgid "Delete Faces"
 msgstr "Remover Faces"
 
@@ -61847,11 +61752,6 @@ msgstr "Escalonar distância do envelope"
 msgctxt "Operator"
 msgid "Scale Radius"
 msgstr "Escalonar raio"
-
-
-msgctxt "Operator"
-msgid "DOF Distance (Pick)"
-msgstr "Obter distância DOF"
 
 
 msgctxt "Operator"
@@ -63617,14 +63517,6 @@ msgstr "Não é possível remover arestas no modo de edição."
 
 msgid "Cannot remove more edges than the mesh contains"
 msgstr "Não é possível remover mais arestas do que a malha contém."
-
-
-msgid "%d %s mirrored, %d failed"
-msgstr "%d %s espelhados, %d falharam."
-
-
-msgid "%d %s mirrored"
-msgstr "%d %s espelhados."
 
 
 msgid "Cannot join while in edit mode"
@@ -65592,14 +65484,6 @@ msgid " (Viewer)"
 msgstr " (Visualizador)"
 
 
-msgid "fps: %.2f"
-msgstr "Quadros/Seg: %.2f"
-
-
-msgid "fps: %i"
-msgstr "Quadros/Seg: %i"
-
-
 msgid "Cannot fly when the view offset is locked"
 msgstr "Não é possível voar quando o deslocamento de visão está bloqueado."
 
@@ -65975,10 +65859,6 @@ msgstr "Freestyle: Criação do mapa de visualização..."
 
 msgid "Freestyle: Stroke rendering"
 msgstr "Freestyle: Renderização de traços..."
-
-
-msgid "Error writing frame"
-msgstr "Erro ao escrever quadro"
 
 
 msgid "No valid formats found"
@@ -66758,8 +66638,16 @@ msgid "Coat"
 msgstr "Capa"
 
 
+msgid "Transmission Depth"
+msgstr "Profundidade de transmissão "
+
+
 msgid "Subsurface Radius"
 msgstr "Raio para subdivisão de superfície"
+
+
+msgid "Emission Color"
+msgstr "Cor de emissão"
 
 
 msgid "Subsurface IOR"
@@ -66768,10 +66656,6 @@ msgstr "Índice de Refração da Sub-superfície"
 
 msgid "Anisotropic Rotation"
 msgstr "Rotação anisotrópica"
-
-
-msgid "Emission Color"
-msgstr "Cor de emissão"
 
 
 msgid "View Vector"
@@ -66864,10 +66748,6 @@ msgstr "Profundidade de polimento"
 
 msgid "Transparent Depth"
 msgstr "Profundidade de transparência"
-
-
-msgid "Transmission Depth"
-msgstr "Profundidade de transmissão "
 
 
 msgid "Color1"

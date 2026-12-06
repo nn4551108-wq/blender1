@@ -241,15 +241,15 @@ static void stats_object_edit(Object *obedit, SceneStats *stats)
     const BMesh *bm = BKE_editmesh_bmesh_get(obedit);
 
     stats->totvert += bm->totvert;
-    stats->totvertsel += bm->totvertsel;
-
     stats->totedge += bm->totedge;
-    stats->totedgesel += bm->totedgesel;
-
     stats->totface += bm->totface;
-    stats->totfacesel += bm->totfacesel;
-
     stats->tottri += poly_to_tri_count(bm->totface, bm->totloop);
+
+    int selected[3];
+    BKE_mesh_count_selected_items(id_cast<const Mesh *>(obedit->data), selected);
+    stats->totvertsel += selected[0];
+    stats->totedgesel += selected[1];
+    stats->totfacesel += selected[2];
   }
   else if (obedit->type == OB_ARMATURE) {
     /* Armature Edit */
@@ -775,12 +775,8 @@ const char *ED_info_statusbar_string_ex(Main *bmain,
     const int relative_current_frame = (scene->r.cfra - scene->r.sfra) + 1;
     const int frame_count = (scene->r.efra - scene->r.sfra) + 1;
     char timecode[32];
-    BLI_timecode_string_from_time(timecode,
-                                  sizeof(timecode),
-                                  -2,
-                                  FRA2TIME(frame_count),
-                                  scene->frames_per_second(),
-                                  U.timecode_style);
+    BLI_timecode_string_from_time(
+        timecode, -2, FRA2TIME(frame_count), scene->frames_per_second(), U.timecode_style);
     const std::string scene_duration = fmt::format(
         fmt::runtime(IFACE_("Duration: {} (Frame {}/{})")),
         timecode,

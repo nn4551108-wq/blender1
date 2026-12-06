@@ -332,8 +332,7 @@ struct IDFilePathMapData {
 };
 
 static bool foreach_id_file_path_map_callback(BPathForeachPathData *bpath_data,
-                                              char * /*path_dst*/,
-                                              size_t /*path_dst_maxncpy*/,
+                                              MutableCStr /*path_dst*/,
                                               const char *path_src)
 {
   IDFilePathMapData &data = *static_cast<IDFilePathMapData *>(bpath_data->user_data);
@@ -582,17 +581,20 @@ const EnumPropertyItem rna_enum_file_path_foreach_flag_items[] = {
      0,
      "Expand Tokens",
      "Expand template tokens in virtual file paths and invoke the callback once for each "
-     "concrete file. Currently only used for UDIM tiles"},
+     "concrete file. File paths are made absolute when passed to the callback. Currently only "
+     "used for UDIM tiles"},
     {BKE_BPATH_FOREACH_PATH_EXPAND_SEQUENCES,
      "EXPAND_SEQUENCES",
      0,
      "Expand Sequences",
-     "Expand image and volume sequences, invoking the callback once per file on disk"},
+     "Expand image and volume sequences, invoking the callback once per file on disk. File paths "
+     "are made absolute when passed to the callback"},
     {BKE_BPATH_FOREACH_PATH_EXPAND_CACHES,
      "EXPAND_CACHES",
      0,
      "Expand Caches",
-     "Visit cache files, like texture cache files associated with images"},
+     "Visit cache files, like texture cache files associated with images. File paths are made "
+     "absolute when passed to the callback"},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
@@ -738,8 +740,7 @@ static PyObject *bpy_file_path_meta_CreatePyObject(const BPathForeachPathData *b
 }
 
 static bool foreach_id_file_path_foreach_callback(BPathForeachPathData *bpath_data,
-                                                  char *path_dst,
-                                                  const size_t path_dst_maxncpy,
+                                                  MutableCStr path_dst,
                                                   const char *path_src)
 {
   IDFilePathForeachData &data = *static_cast<IDFilePathForeachData *>(bpath_data->user_data);
@@ -752,7 +753,7 @@ static bool foreach_id_file_path_foreach_callback(BPathForeachPathData *bpath_da
   if (!path_src || !path_src[0]) {
     return false;
   }
-  BLI_assert(path_dst);
+  BLI_assert(path_dst.data());
 
   /* Construct the callback function parameters. */
   PointerRNA id_ptr = RNA_id_pointer_create(bpath_data->owner_id);
@@ -821,8 +822,7 @@ static bool foreach_id_file_path_foreach_callback(BPathForeachPathData *bpath_da
   /* Copy the returned string back into the path.
    * BLI_strncpy wants buffer size, but PyC_UnicodeAsBytesAndSize reports string
    * length, hence the +1. */
-  BLI_strncpy(
-      path_dst, replacement_path, std::min(path_dst_maxncpy, size_t(replacement_path_length + 1)));
+  STRNCPY(path_dst.take_front(replacement_path_length + 1), replacement_path);
 
   Py_XDECREF(value_coerce);
   Py_DECREF(result);

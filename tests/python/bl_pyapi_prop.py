@@ -310,8 +310,16 @@ class TestPropByteString(unittest.TestCase):
             set=set_,
         )
 
+        # Doubles the value, so the stored value is longer than the one assigned.
+        id_type.test_byte_string_transform = StringProperty(
+            default=self.default_value.decode(),
+            subtype="BYTE_STRING",
+            set_transform=lambda s, n_v, c_v, isset: n_v * 2,
+        )
+
     def tearDown(self):
         del id_type.test_byte_string
+        del id_type.test_byte_string_transform
 
     def do_test_access(self, prop_name, py_type, expected_value):
         v = getattr(id_inst, prop_name)
@@ -326,6 +334,13 @@ class TestPropByteString(unittest.TestCase):
     def test_access_byte_string(self):
         self.do_test_access("test_byte_string", bytes, self.default_value)
 
+    def test_access_byte_string_transform(self):
+        # The first assignment creates the property, the second updates the existing one.
+        id_inst.test_byte_string_transform = b"ab"
+        self.assertEqual(id_inst.test_byte_string_transform, b"abab")
+        id_inst.test_byte_string_transform = b"cdef"
+        self.assertEqual(id_inst.test_byte_string_transform, b"cdefcdef")
+
     # TODO: get/set is known essentially broken (aka unsupported) with byte strings properties currently.
     # See #150755, and comments in `bpy_props.cc`:
     # `bpy_prop_string_get_transform_locked_fn`, `bpy_prop_string_set_fn`, etc.
@@ -333,6 +348,12 @@ class TestPropByteString(unittest.TestCase):
     #     self.do_test_access("test_byte_string_getset", bytes, self.custom_value)
 
     # TODO: Add expected failure cases (e.g. handling of too long values, etc.).
+
+
+class TestPropPointerInvalid(unittest.TestCase):
+    def test_pointer_invalid_type(self):
+        with self.assertRaises(ValueError):
+            id_type.test_pointer_invalid = PointerProperty(type=int)
 
 
 class TestPropEnum(unittest.TestCase):
