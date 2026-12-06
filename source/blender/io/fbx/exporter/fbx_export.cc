@@ -190,8 +190,6 @@ static void setup_ufbxw_threading(ufbxw_save_opts &opts)
   opts.thread_pool.init_fn = ufbxw_pool_init;
   opts.thread_pool.run_fn = ufbxw_pool_run;
   opts.thread_pool.free_fn = ufbxw_pool_free;
-  /* Smaller than default cutoff for when arrays are compressed on worker threads. */
-  opts.threaded_min_deflate_bytes = 16;
 }
 
 void exporter_main(bContext *C, const FBXExportParams &params)
