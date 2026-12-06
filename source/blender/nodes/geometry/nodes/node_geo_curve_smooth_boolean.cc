@@ -277,7 +277,13 @@ static Vector<float2> center_1_point_2_lines(
     return {};
   }
 
-  const float2 D0 = (e01 - e00) / math::length(e01 - e00);
+  const float l0 = math::length(e01 - e00);
+
+  if (l0 == 0.0f) {
+    return {};
+  }
+
+  const float2 D0 = (e01 - e00) / l0;
   const float2 T0 = math::orthogonal(D0);
 
   const float X0 = math::dot(e10 - e00, D0);
