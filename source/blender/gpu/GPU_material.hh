@@ -17,6 +17,7 @@
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_set.hh"
+#include "BLI_span.hh"
 
 #include "DNA_customdata_types.h" /* for eCustomDataType */
 #include "DNA_image_types.h"
@@ -30,6 +31,10 @@ namespace blender {
 struct GHash;
 struct GPUMaterial;
 struct GPUInput;
+struct GPUNode;
+struct GPUNodeGraph;
+struct GPUNodeGraphFunctionLink;
+struct GPUNodeGraphOutputLink;
 struct GPUNodeLink;
 struct GPUNodeStack;
 struct GPUPass;
@@ -405,6 +410,94 @@ const GPUUniformAttrList *GPU_material_uniform_attributes(const GPUMaterial *mat
 
 /* Functions to create GPU Materials nodes. */
 /* TODO: Move to its own header. */
+
+/**
+ * Intermediate shader node graph shared by EEVEE materials, the compositor, and compute shader
+ * builders. Provides type-safe, non-variadic graph construction decoupled from material-specific
+ * metadata and compilation state.
+ */
+struct GPUNodeGraph {
+  /* Nodes */
+  ListBaseT<GPUNode> nodes;
+
+  /* Main Outputs. */
+  GPUNodeLink *outlink_surface;
+  GPUNodeLink *outlink_volume;
+  GPUNodeLink *outlink_displacement;
+  GPUNodeLink *outlink_thickness;
+  /* List of GPUNodeGraphOutputLink */
+  ListBaseT<GPUNodeGraphOutputLink> outlink_aovs;
+  /* List of GPUNodeGraphFunctionLink */
+  ListBaseT<GPUNodeGraphFunctionLink> material_functions;
+  /* List of GPUNodeGraphOutputLink */
+  ListBaseT<GPUNodeGraphOutputLink> outlink_compositor;
+
+  /* Requested attributes and textures. */
+  ListBaseT<GPUMaterialAttribute> attributes;
+  ListBaseT<GPUMaterialTexture> textures;
+
+  /* The list of uniform attributes. */
+  GPUUniformAttrList uniform_attrs;
+
+  /* The list of layer attributes. */
+  ListBaseT<GPULayerAttr> layer_attrs;
+
+  /* Value-owned constant and uniform links (no raw-pointer lifetime dependencies). */
+  GPUNodeLink *constant(float value);
+  GPUNodeLink *constant(const float2 &value);
+  GPUNodeLink *constant(const float3 &value);
+  GPUNodeLink *constant(const float4 &value);
+  GPUNodeLink *constant(const float3x3 &value);
+  GPUNodeLink *constant(const float4x4 &value);
+  GPUNodeLink *constant(int value);
+  GPUNodeLink *constant(const int2 &value);
+  GPUNodeLink *constant(const int3 &value);
+  GPUNodeLink *constant(const int4 &value);
+  GPUNodeLink *constant(bool value);
+  GPUNodeLink *constant(const GPUNodeStack &stack);
+
+  GPUNodeLink *uniform(float value);
+  GPUNodeLink *uniform(const float2 &value);
+  GPUNodeLink *uniform(const float3 &value);
+  GPUNodeLink *uniform(const float4 &value);
+  GPUNodeLink *uniform(const float3x3 &value);
+  GPUNodeLink *uniform(const float4x4 &value);
+  GPUNodeLink *uniform(int value);
+  GPUNodeLink *uniform(const int2 &value);
+  GPUNodeLink *uniform(const int3 &value);
+  GPUNodeLink *uniform(const int4 &value);
+  GPUNodeLink *uniform(bool value);
+  GPUNodeLink *uniform(const GPUNodeStack &stack);
+
+  /**
+   * Add a shader library function call with explicit input and output link spans.
+   * Non-variadic replacement for #GPU_link.
+   */
+  bool link(const char *name, Span<GPUNodeLink *> inputs, Span<GPUNodeLink **> outputs = {});
+
+  /**
+   * Add a shader library function call wired from node socket stacks plus optional extra
+   * inputs/outputs. Non-variadic replacement for #GPU_stack_link.
+   */
+  bool stack_link(const bNode *bnode,
+                  const char *name,
+                  GPUNodeStack *in,
+                  GPUNodeStack *out,
+                  Span<GPUNodeLink *> extra_inputs = {},
+                  Span<GPUNodeLink **> extra_outputs = {});
+
+  /**
+   * Add a generic attribute input to the graph without material-specific side effects.
+   */
+  GPUNodeLink *attribute(eCustomDataType type, const char *name);
+
+  /**
+   * Register a compute/compositor output link so its upstream subgraph is retained and serialized.
+   */
+  void add_output_composite(GPUNodeLink *link);
+};
+
+GPUNodeGraph &GPU_material_node_graph(GPUMaterial &material);
 
 /**
  * Held type matches GPUType when the socket stores a constant.

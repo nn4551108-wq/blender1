@@ -434,6 +434,11 @@ const ListBaseT<GPULayerAttr> *GPU_material_layer_attributes(const GPUMaterial *
   return !attrs->is_empty() ? attrs : nullptr;
 }
 
+GPUNodeGraph &GPU_material_node_graph(GPUMaterial &material)
+{
+  return material.graph;
+}
+
 GPUNodeGraph *gpu_material_node_graph(GPUMaterial *material)
 {
   return &material->graph;
@@ -582,9 +587,7 @@ void GPU_material_add_output_link_aov(GPUMaterial *material, GPUNodeLink *link, 
 
 void GPU_material_add_output_link_composite(GPUMaterial *material, GPUNodeLink *link)
 {
-  GPUNodeGraphOutputLink *compositor_link = MEM_new_zeroed<GPUNodeGraphOutputLink>(__func__);
-  compositor_link->outlink = link;
-  BLI_addtail(&material->graph.outlink_compositor, compositor_link);
+  material->graph.add_output_composite(link);
 }
 
 char *GPU_material_split_sub_function(GPUMaterial *material,
