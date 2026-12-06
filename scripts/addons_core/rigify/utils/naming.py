@@ -339,6 +339,31 @@ def choose_derived_bone(generator: 'BaseGenerator', original: str, subtype: str,
     return None
 
 
+def split_chain_name(org_names: [str]) -> (str, str, str):
+    """Choose base, separator and suffix for common controls of a bone chain."""
+    parts0 = split_name(org_names[0])
+    parts1 = split_name(org_names[1])
+
+    # First, simply split the name, drop number and choose suffix from the side.
+    # This supports naming pattern tentacle-1.L.001, tentacle-1.L.002...
+    base = parts0.base
+    suffix = combine_name(parts0, prefix='', base='', number='')
+
+    # Take the separator from the trailing number of the base, then sides
+    pattern = r'^(.*?)(?:([._-])\d+)?$'
+    stem0, sep0 = re.match(pattern, parts0.base).groups()
+    sep = (sep0 or parts0.side_z or parts0.side or '.')[0]
+
+    # If the base differs by a number suffix, strip it too.
+    # This supports naming pattern tentacle1-1.L, tentacle1-2.L...
+    if parts0.base != parts1.base:
+        stem1, sep1 = re.match(pattern, parts1.base).groups()
+        if sep0 and sep0 == sep1 and stem0 == stem1:
+            base = stem0
+
+    return (base, sep, suffix)
+
+
 _MIRROR_MAP_RAW = [
     ("Left", "Right"),
     ("L", "R"),

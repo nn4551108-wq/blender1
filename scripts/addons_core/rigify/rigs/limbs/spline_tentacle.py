@@ -11,7 +11,7 @@ import bisect
 import math
 import json
 
-from ...utils.naming import strip_org, make_derived_name
+from ...utils.naming import strip_org, make_derived_name, split_chain_name
 from ...utils.bones import set_bone_widget_transform
 from ...utils.mechanism import make_driver, make_constraint, driver_var_transform
 from ...utils.widgets import create_widget
@@ -72,13 +72,7 @@ class Rig(SimpleChainRig):
         org_bones = [self.get_bone(org) for org in org_chain]
 
         # Compute master bone name: inherit .LR suffix, but strip trailing digits
-        name_parts = re.match(r'^(.*?)(?:([._-])\d+)?((?:[._-][LlRr])?)(?:\.\d+)?$',
-                              strip_org(org_chain[0]))
-        name_base, name_sep, name_suffix = name_parts.groups()
-
-        self.name_base = name_base
-        self.name_sep = name_sep if name_sep else '-'
-        self.name_suffix = name_suffix
+        self.name_base, self.name_sep, self.name_suffix = split_chain_name(org_chain)
 
         # Create a spline object (replacing the old one if it exists)
         self.spline_obj = self.generator.artifacts.create_new(self, 'CURVE', 'spline')
