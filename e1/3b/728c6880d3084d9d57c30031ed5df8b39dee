@@ -63,3 +63,4 @@ Referenced by issue #167168, Crash in undo redo (camera_foreach_id) after camera
 Referenced by issue #167215, Texture Paint: face selection mask display does not update with CPU-evaluated Subdivision Surface modifier
 Referenced by issue #167348, Copy Particle Systems does not preserve a hair tip edit when copying in Object space
 Referenced by issue #167349, LTS: Crash during Blender shutdown after an uncaught exception in a script using BlendData.temp_data()
+Referenced by issue #167716, Vulkan Backend on macOS Interface Rendering Artifacts
