@@ -39,50 +39,62 @@ namespace blender {
 
 /* Node Link Functions */
 
+static bool gpu_constant_data_matches_type(const GPUInputConstantData &data, const GPUType type)
+{
+  switch (type) {
+    case GPU_FLOAT:
+      return std::holds_alternative<float>(data);
+    case GPU_VEC2:
+      return std::holds_alternative<float2>(data);
+    case GPU_VEC3:
+      return std::holds_alternative<float3>(data);
+    case GPU_VEC4:
+      return std::holds_alternative<float4>(data);
+    case GPU_MAT3:
+      return std::holds_alternative<float3x3>(data);
+    case GPU_MAT4:
+      return std::holds_alternative<float4x4>(data);
+    case GPU_INT:
+      return std::holds_alternative<int>(data);
+    case GPU_INT2:
+      return std::holds_alternative<int2>(data);
+    case GPU_INT3:
+      return std::holds_alternative<int3>(data);
+    case GPU_INT4:
+      return std::holds_alternative<int4>(data);
+    case GPU_BOOL:
+      return std::holds_alternative<bool>(data);
+    default:
+      return false;
+  }
+}
+
+static bool gpu_node_link_matches_param_type(const GPUNodeLink &link, const GPUType type)
+{
+  if (!ELEM(link.link_type, GPU_NODE_LINK_CONSTANT, GPU_NODE_LINK_UNIFORM) || type == GPU_CLOSURE)
+  {
+    return true;
+  }
+  if (const auto *owned = std::get_if<GPUInputConstantData>(&link.data)) {
+    return gpu_constant_data_matches_type(*owned, type);
+  }
+  return true;
+}
+
+static void gpu_node_links_free_unconsumed(const Span<GPUNodeLink *> links)
+{
+  for (GPUNodeLink *link : links) {
+    if (link != nullptr && link->link_type != GPU_NODE_LINK_OUTPUT) {
+      MEM_delete(link);
+    }
+  }
+}
+
 static GPUInputConstantData gpu_input_constant_data_from_link(const GPUNodeLink *link,
                                                               const GPUType type)
 {
   if (const auto *owned = std::get_if<GPUInputConstantData>(&link->data)) {
-#ifndef NDEBUG
-    switch (type) {
-      case GPU_FLOAT:
-        BLI_assert(std::holds_alternative<float>(*owned));
-        break;
-      case GPU_VEC2:
-        BLI_assert(std::holds_alternative<float2>(*owned));
-        break;
-      case GPU_VEC3:
-        BLI_assert(std::holds_alternative<float3>(*owned));
-        break;
-      case GPU_VEC4:
-        BLI_assert(std::holds_alternative<float4>(*owned));
-        break;
-      case GPU_MAT3:
-        BLI_assert(std::holds_alternative<float3x3>(*owned));
-        break;
-      case GPU_MAT4:
-        BLI_assert(std::holds_alternative<float4x4>(*owned));
-        break;
-      case GPU_INT:
-        BLI_assert(std::holds_alternative<int>(*owned));
-        break;
-      case GPU_INT2:
-        BLI_assert(std::holds_alternative<int2>(*owned));
-        break;
-      case GPU_INT3:
-        BLI_assert(std::holds_alternative<int3>(*owned));
-        break;
-      case GPU_INT4:
-        BLI_assert(std::holds_alternative<int4>(*owned));
-        break;
-      case GPU_BOOL:
-        BLI_assert(std::holds_alternative<bool>(*owned));
-        break;
-      default:
-        BLI_assert_unreachable();
-        break;
-    }
-#endif
+    BLI_assert(gpu_constant_data_matches_type(*owned, type));
     return *owned;
   }
 
@@ -1162,13 +1174,29 @@ static bool gpu_node_graph_link_impl(GPUNodeGraph &graph,
             expected_outputs,
             static_cast<long long>(inputs.size()),
             static_cast<long long>(outputs.size()));
+    gpu_node_links_free_unconsumed(inputs);
     return false;
   }
 
-  for (const GPUNodeLink *link : inputs) {
+  int64_t validate_input_index = 0;
+  for (int i = 0; i < function.totparam; i++) {
+    if (function.paramqual[i] == FUNCTION_QUAL_OUT) {
+      continue;
+    }
+    const GPUNodeLink *link = inputs[validate_input_index++];
     if (link == nullptr) {
       BLI_assert_msg(false, "GPU_node_graph_link: null input link");
       fprintf(stderr, "GPU_node_graph_link: function '%s' received null input link\n", name);
+      gpu_node_links_free_unconsumed(inputs);
+      return false;
+    }
+    if (!gpu_node_link_matches_param_type(*link, function.paramtype[i])) {
+      BLI_assert_msg(false, "GPU_node_graph_link: input constant/uniform type mismatch");
+      fprintf(stderr,
+              "GPU_node_graph_link: function '%s' input %lld type mismatch\n",
+              name,
+              static_cast<long long>(validate_input_index - 1));
+      gpu_node_links_free_unconsumed(inputs);
       return false;
     }
   }
@@ -1232,15 +1260,38 @@ static bool gpu_node_graph_stack_link_impl(GPUNodeGraph &graph,
             static_cast<long long>(needed_extra_outputs),
             static_cast<long long>(extra_inputs.size()),
             static_cast<long long>(extra_outputs.size()));
+    gpu_node_links_free_unconsumed(extra_inputs);
     return false;
   }
 
-  for (const GPUNodeLink *link : extra_inputs) {
+  int remaining_stack_inputs = stack_in_count;
+  int64_t validate_extra_in_index = 0;
+  for (int i = 0; i < function.totparam; i++) {
+    if (function.paramqual[i] == FUNCTION_QUAL_OUT) {
+      continue;
+    }
+    if (remaining_stack_inputs > 0) {
+      remaining_stack_inputs--;
+      continue;
+    }
+    const GPUNodeLink *link = extra_inputs[validate_extra_in_index++];
     if (link == nullptr) {
       BLI_assert_msg(false, "GPU_node_graph_stack_link: null extra input link");
       fprintf(stderr,
               "GPU_node_graph_stack_link: function '%s' received null extra input link\n",
               name);
+      gpu_node_links_free_unconsumed(extra_inputs);
+      return false;
+    }
+    if (link->socket == nullptr &&
+        !gpu_node_link_matches_param_type(*link, function.paramtype[i]))
+    {
+      BLI_assert_msg(false, "GPU_node_graph_stack_link: extra input constant/uniform type mismatch");
+      fprintf(stderr,
+              "GPU_node_graph_stack_link: function '%s' extra input %lld type mismatch\n",
+              name,
+              static_cast<long long>(validate_extra_in_index - 1));
+      gpu_node_links_free_unconsumed(extra_inputs);
       return false;
     }
   }
@@ -1307,6 +1358,7 @@ bool GPU_node_graph_link(GPUNodeGraph &graph,
   GPUFunction *function = gpu_material_library_get_function(name);
   if (!function) {
     fprintf(stderr, "GPU failed to find function %s\n", name);
+    gpu_node_links_free_unconsumed(inputs);
     return false;
   }
 
@@ -1324,6 +1376,7 @@ bool GPU_node_graph_stack_link(GPUNodeGraph &graph,
   GPUFunction *function = gpu_material_library_get_function(name);
   if (!function) {
     fprintf(stderr, "GPU failed to find function %s\n", name);
+    gpu_node_links_free_unconsumed(extra_inputs);
     return false;
   }
 
