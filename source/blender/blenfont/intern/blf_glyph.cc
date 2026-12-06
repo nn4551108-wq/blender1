@@ -1262,6 +1262,55 @@ static bool blf_glyph_transform_monospace(FT_GlyphSlot glyph, int width)
 /** \name Glyph Access (Ensure/Free)
  * \{ */
 
+/** Style values, see #FontBLF::char_weight & #FontMetrics::weight for e.g. */
+struct BLFGlyphStyle {
+  float weight;
+  float slant;
+  float width;
+  float spacing;
+};
+
+/** The style glyphs are drawn with, the targets are on the settings font. */
+static BLFGlyphStyle blf_glyph_style_target(const FontBLF *settings_font)
+{
+  BLFGlyphStyle target;
+  target.weight = float(settings_font->char_weight);
+  if (settings_font->flags & BLF_BOLD) {
+    target.weight = std::min(target.weight + 300.0f, 900.0f);
+  }
+  target.slant = settings_font->char_slant;
+  if (settings_font->flags & BLF_ITALIC) {
+    target.slant = std::min(target.slant + 8.0f, 15.0f);
+  }
+  target.width = settings_font->char_width;
+  target.spacing = settings_font->char_spacing;
+  return target;
+}
+
+/**
+ * Set the variation axes in `coords` (design coordinates of `glyph_font`) to the style target
+ * & the settings font's size.
+ * \return the style the axes give, the default style of `glyph_font` for axes it lacks
+ * (which the fallback glyph transforms then apply).
+ */
+static BLFGlyphStyle blf_glyph_variation_coords_set(const FontBLF *settings_font,
+                                                    const FontBLF *glyph_font,
+                                                    const BLFGlyphStyle &target,
+                                                    FT_Fixed coords[])
+{
+  BLFGlyphStyle style;
+  style.weight = blf_glyph_set_variation_weight(
+      glyph_font, coords, glyph_font->metrics.weight, target.weight);
+  style.slant = blf_glyph_set_variation_slant(
+      glyph_font, coords, glyph_font->metrics.slant, target.slant);
+  style.width = blf_glyph_set_variation_width(
+      glyph_font, coords, glyph_font->metrics.width, target.width);
+  style.spacing = blf_glyph_set_variation_spacing(
+      glyph_font, coords, glyph_font->metrics.spacing, target.spacing);
+  blf_glyph_set_variation_optical_size(glyph_font, coords, settings_font->size);
+  return style;
+}
+
 int blf_glyph_variation_coords_get(FontBLF *font,
                                    uint32_t r_tags[],
                                    float r_values[],
@@ -1270,23 +1319,9 @@ int blf_glyph_variation_coords_get(FontBLF *font,
   if (!blf_ensure_face(font) || !font->variations) {
     return 0;
   }
-
-  float weight_target = float(font->char_weight);
-  if (font->flags & BLF_BOLD) {
-    weight_target = std::min(weight_target + 300.0f, 900.0f);
-  }
-  float slant_target = font->char_slant;
-  if (font->flags & BLF_ITALIC) {
-    slant_target = std::min(slant_target + 8.0f, 15.0f);
-  }
-
   FT_Fixed coords[BLF_VARIATIONS_MAX];
   FT_Get_Var_Design_Coordinates(font->face, BLF_VARIATIONS_MAX, &coords[0]);
-  blf_glyph_set_variation_weight(font, coords, font->metrics.weight, weight_target);
-  blf_glyph_set_variation_slant(font, coords, font->metrics.slant, slant_target);
-  blf_glyph_set_variation_width(font, coords, font->metrics.width, font->char_width);
-  blf_glyph_set_variation_spacing(font, coords, font->metrics.spacing, font->char_spacing);
-  blf_glyph_set_variation_optical_size(font, coords, font->size);
+  blf_glyph_variation_coords_set(font, font, blf_glyph_style_target(font), coords);
 
   const int coords_num = std::min(
       {int(font->variations->num_axis), BLF_VARIATIONS_MAX, coords_max});
@@ -1315,22 +1350,13 @@ static FT_GlyphSlot blf_glyph_render(FontBLF *settings_font,
   blf_ensure_size(glyph_font);
 
   /* Default style values of the font containing the glyph. */
-  float weight = glyph_font->metrics.weight;
-  float slant = glyph_font->metrics.slant;
-  float width = glyph_font->metrics.width;
-  float spacing = glyph_font->metrics.spacing;
-
-  /* Style targets are on the settings_font. */
-  float weight_target = float(settings_font->char_weight);
-  if (settings_font->flags & BLF_BOLD) {
-    weight_target = std::min(weight_target + 300.0f, 900.0f);
-  }
-  float slant_target = settings_font->char_slant;
-  if (settings_font->flags & BLF_ITALIC) {
-    slant_target = std::min(slant_target + 8.0f, 15.0f);
-  }
-  float width_target = settings_font->char_width;
-  float spacing_target = settings_font->char_spacing;
+  BLFGlyphStyle style = {
+      .weight = float(glyph_font->metrics.weight),
+      .slant = glyph_font->metrics.slant,
+      .width = glyph_font->metrics.width,
+      .spacing = glyph_font->metrics.spacing,
+  };
+  const BLFGlyphStyle target = blf_glyph_style_target(settings_font);
 
   /* Font variations need to be set before glyph loading. Even if new value is zero. */
 
@@ -1339,13 +1365,7 @@ static FT_GlyphSlot blf_glyph_render(FontBLF *settings_font,
     /* Load current design coordinates. */
     FT_Get_Var_Design_Coordinates(glyph_font->face, BLF_VARIATIONS_MAX, &coords[0]);
     /* Update design coordinates with new values. */
-
-    weight = blf_glyph_set_variation_weight(glyph_font, coords, weight, weight_target);
-    slant = blf_glyph_set_variation_slant(glyph_font, coords, slant, slant_target);
-    width = blf_glyph_set_variation_width(glyph_font, coords, width, width_target);
-    spacing = blf_glyph_set_variation_spacing(glyph_font, coords, spacing, spacing_target);
-    blf_glyph_set_variation_optical_size(glyph_font, coords, settings_font->size);
-
+    style = blf_glyph_variation_coords_set(settings_font, glyph_font, target, coords);
     /* Save updated design coordinates. */
     FT_Set_Var_Design_Coordinates(glyph_font->face, BLF_VARIATIONS_MAX, &coords[0]);
   }
@@ -1364,20 +1384,20 @@ static FT_GlyphSlot blf_glyph_render(FontBLF *settings_font,
 
   /* Fallback glyph transforms, but only if required and not yet done. */
 
-  if (weight != weight_target) {
+  if (style.weight != target.weight) {
     /* Check the settings font as fallback glyphs are also given a fixed advance,
      * see #blf_glyph_transform_monospace. */
     blf_glyph_transform_weight(
-        glyph, weight_target - weight, (settings_font->flags & BLF_MONOSPACED) != 0);
+        glyph, target.weight - style.weight, (settings_font->flags & BLF_MONOSPACED) != 0);
   }
-  if (slant != slant_target) {
-    blf_glyph_transform_slant(glyph, slant_target - slant);
+  if (style.slant != target.slant) {
+    blf_glyph_transform_slant(glyph, target.slant - style.slant);
   }
-  if (width != width_target) {
-    blf_glyph_transform_width(glyph, width_target - width);
+  if (style.width != target.width) {
+    blf_glyph_transform_width(glyph, target.width - style.width);
   }
-  if (spacing != spacing_target) {
-    blf_glyph_transform_spacing(glyph, spacing_target - spacing);
+  if (style.spacing != target.spacing) {
+    blf_glyph_transform_spacing(glyph, target.spacing - style.spacing);
   }
 
   if (outline_only) {
