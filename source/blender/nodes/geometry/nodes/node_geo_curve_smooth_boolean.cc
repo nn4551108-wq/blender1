@@ -164,6 +164,9 @@ class Edge {
 class Cell {
  public:
   int edge = NULL_INDEX;
+
+  int src_i = NULL_INDEX;
+  int src_j = NULL_INDEX;
 };
 
 static float2 center_3_points(const float2 p0, const float2 p1, const float2 p2)
@@ -1717,6 +1720,33 @@ static VoronoiDiagram create_voronoi_diagram(const bke::CurvesGeometry &curves,
   return vori;
 }
 
+static VoronoiDiagram create_map_overlay(const VoronoiDiagram &vori_a,
+                                         const VoronoiDiagram &vori_b)
+{
+  Vector<Cell> cells;
+
+  for (const int cell_index_i : vori_a.cells.index_range()) {
+    for (const int cell_index_j : vori_b.cells.index_range()) {
+      const Cell &cell_i = vori_a.cells[cell_index_i];
+      const Cell &cell_j = vori_b.cells[cell_index_j];
+
+      if (cell_i.edge == NULL_INDEX || cell_j.edge == NULL_INDEX) {
+        continue;
+      }
+
+      Cell new_cell;
+      new_cell.src_i = cell_index_i;
+      new_cell.src_j = cell_index_j;
+
+      cells.append(new_cell);
+    }
+  }
+
+  VoronoiDiagram vori;
+
+  return vori;
+}
+
 }  // namespace algo
 
 enum class ProjectionMode : int8_t {
@@ -1911,12 +1941,26 @@ static void node_geo_exec(GeoNodeExecParams params)
         const algo::VoronoiDiagram vori_b = algo::create_voronoi_diagram(
             curves, curves.curves_range().drop_front(1), projection_func);
 
+        const algo::VoronoiDiagram vori_c = algo::create_map_overlay(vori_a, vori_b);
+
         const OperationMode oper_mode = OperationMode(operation_modes[1].value);
 
         if (smooth.first() == 0.0f) {
           curves = algo::create_curves_from_edges(vori_a.all_edge,
                                                   vori_a.all_edge.index_range(),
                                                   vori_a.out_points,
+                                                  reprojection_func);
+        }
+        else if (smooth.first() == 1.0f) {
+          curves = algo::create_curves_from_edges(vori_b.all_edge,
+                                                  vori_b.all_edge.index_range(),
+                                                  vori_b.out_points,
+                                                  reprojection_func);
+        }
+        else if (smooth.first() == 2.0f) {
+          curves = algo::create_curves_from_edges(vori_c.all_edge,
+                                                  vori_c.all_edge.index_range(),
+                                                  vori_c.out_points,
                                                   reprojection_func);
         }
         else {
