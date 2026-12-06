@@ -1,1 +1,2 @@
 Referenced by issue #145029, The painted color differs significantly from the selected color in texture paint mode.
+Referenced by issue #130791, Texture painting on 32 bit images in 3D viewport works incorrect
