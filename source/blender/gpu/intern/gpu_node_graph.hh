@@ -193,6 +193,33 @@ struct GPUNodeGraphFunctionLink {
   GPUNodeLink *outlink;
 };
 
+struct GPUNodeGraph {
+  /* Nodes */
+  ListBaseT<GPUNode> nodes;
+
+  /* Main Outputs. */
+  GPUNodeLink *outlink_surface;
+  GPUNodeLink *outlink_volume;
+  GPUNodeLink *outlink_displacement;
+  GPUNodeLink *outlink_thickness;
+  /* List of GPUNodeGraphOutputLink */
+  ListBaseT<GPUNodeGraphOutputLink> outlink_aovs;
+  /* List of GPUNodeGraphFunctionLink */
+  ListBaseT<GPUNodeGraphFunctionLink> material_functions;
+  /* List of GPUNodeGraphOutputLink */
+  ListBaseT<GPUNodeGraphOutputLink> outlink_compositor;
+
+  /* Requested attributes and textures. */
+  ListBaseT<GPUMaterialAttribute> attributes;
+  ListBaseT<GPUMaterialTexture> textures;
+
+  /* The list of uniform attributes. */
+  GPUUniformAttrList uniform_attrs;
+
+  /* The list of layer attributes. */
+  ListBaseT<GPULayerAttr> layer_attrs;
+};
+
 /* Node Graph */
 
 void gpu_nodes_tag(GPUNodeGraph *graph, GPUNodeLink *link_start, GPUNodeTag tag);

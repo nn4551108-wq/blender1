@@ -605,7 +605,7 @@ void GPU_material_add_output_link_aov(GPUMaterial *material, GPUNodeLink *link, 
 
 void GPU_material_add_output_link_composite(GPUMaterial *material, GPUNodeLink *link)
 {
-  material->graph.add_output_composite(link);
+  GPU_node_graph_add_output_composite(material->graph, link);
 }
 
 char *GPU_material_split_sub_function(GPUMaterial *material,

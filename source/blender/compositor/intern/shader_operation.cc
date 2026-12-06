@@ -241,28 +241,26 @@ void ShaderOperation::link_node_input_unavailable(const bNodeSocket &input)
    * method description. */
   GPUNodeGraph &graph = GPU_material_node_graph(*material_);
   stack.value = GPU_node_stack_default_value(stack.type);
-  GPUNodeLink *link = graph.constant(stack);
+  GPUNodeLink *link = GPU_constant(stack);
 
   const ResultType type = get_node_socket_result_type(&input);
-  graph.link(get_set_function_name(type), {link}, {&stack.link});
+  GPU_node_graph_link(graph, get_set_function_name(type), {link}, {&stack.link});
 }
 
 /* Initializes the given GPU node stack from the default value of the given input socket
  * and creates a constant or uniform link that holds the typed value. */
-static GPUNodeLink *get_input_value_link(GPUNodeGraph &graph,
-                                         const bNodeSocket &input,
-                                         GPUNodeStack &stack)
+static GPUNodeLink *get_input_value_link(const bNodeSocket &input, GPUNodeStack &stack)
 {
   /* Use a constant for socket types that rarely change like booleans and menus, and use a
    * uniform for socket types that might change a lot to avoid excessive shader recompilation. */
   switch (input.type) {
     case SOCK_INT: {
       stack.value = input.default_value_typed<bNodeSocketValueInt>()->value;
-      return graph.uniform(stack);
+      return GPU_uniform(stack);
     }
     case SOCK_MENU: {
       stack.value = input.default_value_typed<bNodeSocketValueMenu>()->value;
-      return graph.constant(stack);
+      return GPU_constant(stack);
     }
     case SOCK_INT_VECTOR: {
       const bNodeSocketValueIntVector *storage =
@@ -270,10 +268,10 @@ static GPUNodeLink *get_input_value_link(GPUNodeGraph &graph,
       switch (storage->dimensions) {
         case 2:
           stack.value = int2(storage->value);
-          return graph.uniform(stack);
+          return GPU_uniform(stack);
         case 3:
           stack.value = int3(storage->value);
-          return graph.uniform(stack);
+          return GPU_uniform(stack);
         default:
           break;
       }
@@ -281,24 +279,24 @@ static GPUNodeLink *get_input_value_link(GPUNodeGraph &graph,
     }
     case SOCK_BOOLEAN: {
       stack.value = bool(input.default_value_typed<bNodeSocketValueBoolean>()->value);
-      return graph.constant(stack);
+      return GPU_constant(stack);
     }
     case SOCK_FLOAT: {
       stack.value = input.default_value_typed<bNodeSocketValueFloat>()->value;
-      return graph.uniform(stack);
+      return GPU_uniform(stack);
     }
     case SOCK_VECTOR: {
       const bNodeSocketValueVector *storage = input.default_value_typed<bNodeSocketValueVector>();
       switch (storage->dimensions) {
         case 2:
           stack.value = float2(storage->value);
-          return graph.uniform(stack);
+          return GPU_uniform(stack);
         case 3:
           stack.value = float3(storage->value);
-          return graph.uniform(stack);
+          return GPU_uniform(stack);
         case 4:
           stack.value = float4(storage->value);
-          return graph.uniform(stack);
+          return GPU_uniform(stack);
         default:
           break;
       }
@@ -306,14 +304,14 @@ static GPUNodeLink *get_input_value_link(GPUNodeGraph &graph,
     }
     case SOCK_RGBA: {
       stack.value = float4(Color(input.default_value_typed<bNodeSocketValueRGBA>()->value));
-      return graph.uniform(stack);
+      return GPU_uniform(stack);
     }
     case SOCK_ROTATION: {
       const bNodeSocketValueRotation *rotation =
           input.default_value_typed<bNodeSocketValueRotation>();
       const math::EulerXYZ euler(float3(rotation->value_euler));
       stack.value = float4(math::to_quaternion(euler));
-      return graph.uniform(stack);
+      return GPU_uniform(stack);
     }
     case SOCK_MATRIX:
       /* Matrix sockets do not have default values. */
@@ -348,15 +346,15 @@ void ShaderOperation::link_node_input_constant(const bNodeSocket &input)
 
   /* Matrix sockets have no socket default values, so we default initialize them. */
   if (input.type == SOCK_MATRIX) {
-    graph.link("set_float4x4_default", {}, {&stack.link});
+    GPU_node_graph_link(graph, "set_float4x4_default", {}, {&stack.link});
     return;
   }
 
-  GPUNodeLink *link = get_input_value_link(graph, input, stack);
+  GPUNodeLink *link = get_input_value_link(input, stack);
 
   const ResultType type = get_node_socket_result_type(&input);
   const char *function_name = get_set_function_name(type);
-  graph.link(function_name, {link}, {&stack.link});
+  GPU_node_graph_link(graph, function_name, {link}, {&stack.link});
 }
 
 void ShaderOperation::link_node_input_implicit(const bNodeSocket &input)
@@ -398,9 +396,10 @@ void ShaderOperation::link_node_input_implicit(const bNodeSocket &input)
    * linked to a GPU node. */
   GPUNodeGraph &graph = GPU_material_node_graph(*material_);
   GPUNodeLink *attribute_link;
-  graph.link(get_set_function_name(input_descriptor.type),
-             {graph.attribute(CD_AUTO_FROM_NAME, input_identifier.c_str())},
-             {&attribute_link});
+  GPU_node_graph_link(graph,
+                      get_set_function_name(input_descriptor.type),
+                      {GPU_node_graph_attribute(graph, CD_AUTO_FROM_NAME, input_identifier.c_str())},
+                      {&attribute_link});
 
   /* Map the implicit input to the attribute that was created for it. */
   implicit_input_to_material_attribute_map_.add(implicit_input, attribute_link);
@@ -423,37 +422,37 @@ void ShaderOperation::link_node_input_internal(const bNodeSocket &input_socket,
 }
 
 /* Creates a constant or a uniform link that holds the single value of the given result. */
-static GPUNodeLink *get_result_single_value_link(GPUNodeGraph &graph, const Result &result)
+static GPUNodeLink *get_result_single_value_link(const Result &result)
 {
   /* Use a constant for types that rarely change like booleans and menus, and use a uniform for
    * socket types that might change a lot to avoid excessive shader recompilation. */
   switch (result.type()) {
     case ResultType::Float:
-      return graph.uniform(result.get_single_value<float>());
+      return GPU_uniform(result.get_single_value<float>());
     case ResultType::Float2:
-      return graph.uniform(result.get_single_value<float2>());
+      return GPU_uniform(result.get_single_value<float2>());
     case ResultType::Float3:
-      return graph.uniform(result.get_single_value<float3>());
+      return GPU_uniform(result.get_single_value<float3>());
     case ResultType::Float4:
-      return graph.uniform(result.get_single_value<float4>());
+      return GPU_uniform(result.get_single_value<float4>());
     case ResultType::Color:
-      return graph.uniform(float4(result.get_single_value<Color>()));
+      return GPU_uniform(float4(result.get_single_value<Color>()));
     case ResultType::Int:
-      return graph.uniform(result.get_single_value<int32_t>());
+      return GPU_uniform(result.get_single_value<int32_t>());
     case ResultType::Int2:
-      return graph.uniform(result.get_single_value<int2>());
+      return GPU_uniform(result.get_single_value<int2>());
     case ResultType::Int3:
-      return graph.uniform(result.get_single_value<int3>());
+      return GPU_uniform(result.get_single_value<int3>());
     case ResultType::Int4:
-      return graph.uniform(result.get_single_value<int4>());
+      return GPU_uniform(result.get_single_value<int4>());
     case ResultType::Bool:
-      return graph.constant(result.get_single_value<bool>());
+      return GPU_constant(result.get_single_value<bool>());
     case ResultType::Float4x4:
-      return graph.uniform(result.get_single_value<float4x4>());
+      return GPU_uniform(result.get_single_value<float4x4>());
     case ResultType::Menu:
-      return graph.constant(result.get_single_value<nodes::MenuValue>().value);
+      return GPU_constant(result.get_single_value<nodes::MenuValue>().value);
     case ResultType::Quaternion:
-      return graph.uniform(float4(result.get_single_value<math::Quaternion>()));
+      return GPU_uniform(float4(result.get_single_value<math::Quaternion>()));
     case ResultType::String:
     case ResultType::Object:
     case ResultType::Image:
@@ -492,9 +491,9 @@ void ShaderOperation::link_node_input_external(const bNodeSocket &input_socket,
     }
 
     GPUNodeGraph &graph = GPU_material_node_graph(*material_);
-    GPUNodeLink *link = get_result_single_value_link(graph, result);
+    GPUNodeLink *link = get_result_single_value_link(result);
     const char *function_name = get_set_function_name(result.type());
-    graph.link(function_name, {link}, {&stack.link});
+    GPU_node_graph_link(graph, function_name, {link}, {&stack.link});
     result.release();
     return;
   }
@@ -561,9 +560,10 @@ void ShaderOperation::declare_operation_input(const bNodeSocket &input_socket,
    * linked to a GPU node. */
   GPUNodeGraph &graph = GPU_material_node_graph(*material_);
   GPUNodeLink *attribute_link;
-  graph.link(get_set_function_name(input_descriptor.type),
-             {graph.attribute(CD_AUTO_FROM_NAME, input_identifier.c_str())},
-             {&attribute_link});
+  GPU_node_graph_link(graph,
+                      get_set_function_name(input_descriptor.type),
+                      {GPU_node_graph_attribute(graph, CD_AUTO_FROM_NAME, input_identifier.c_str())},
+                      {&attribute_link});
 
   /* Map the output socket to the attribute that was created for it. */
   output_to_material_attribute_map_.add(&output_socket, attribute_link);
@@ -685,13 +685,13 @@ void ShaderOperation::populate_operation_result(const bNodeSocket &output_socket
    * contribute to the output of the compositor node tree. */
   GPUNodeGraph &graph = GPU_material_node_graph(*material_);
   GPUNodeLink *storer_output_link;
-  GPUNodeLink *id_link = graph.constant(std::bit_cast<float>(output_id));
+  GPUNodeLink *id_link = GPU_constant(std::bit_cast<float>(output_id));
   const char *store_function_name = get_store_function_name(result_type);
-  graph.link(store_function_name, {id_link, output_link}, {&storer_output_link});
+  GPU_node_graph_link(graph, store_function_name, {id_link, output_link}, {&storer_output_link});
 
   /* Declare the output link of the storer node as an output of the GPU material to help the GPU
    * code generator to track the nodes that contribute to the output of the shader. */
-  graph.add_output_composite(storer_output_link);
+  GPU_node_graph_add_output_composite(graph, storer_output_link);
 }
 
 static GPUNodeLink *get_default_input_value_link(const ResultType type)
@@ -748,9 +748,10 @@ void ShaderOperation::convert_input_link_type(const bNodeSocket &input, const bN
   GPUNodeGraph &graph = GPU_material_node_graph(*material_);
   const bke::DataTypeConversions &conversions = bke::get_implicit_type_conversions();
   if (!conversions.is_convertible(Result::cpp_type(source_type), Result::cpp_type(target_type))) {
-    graph.link(get_set_function_name(target_type),
-               {get_default_input_value_link(target_type)},
-               {&input_stack.link});
+    GPU_node_graph_link(graph,
+                        get_set_function_name(target_type),
+                        {get_default_input_value_link(target_type)},
+                        {&input_stack.link});
     return;
   }
 
@@ -762,12 +763,13 @@ void ShaderOperation::convert_input_link_type(const bNodeSocket &input, const bN
   {
     float3 luminance_coefficients;
     IMB_colormanagement_get_luminance_coefficients(luminance_coefficients);
-    graph.link(function_name.c_str(),
-               {input_stack.link, graph.constant(luminance_coefficients)},
-               {&input_stack.link});
+    GPU_node_graph_link(graph,
+                        function_name.c_str(),
+                        {input_stack.link, GPU_constant(luminance_coefficients)},
+                        {&input_stack.link});
   }
   else {
-    graph.link(function_name.c_str(), {input_stack.link}, {&input_stack.link});
+    GPU_node_graph_link(graph, function_name.c_str(), {input_stack.link}, {&input_stack.link});
   }
 }
 
