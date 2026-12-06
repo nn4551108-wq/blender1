@@ -38,8 +38,8 @@ static int node_gpu_material(GPUMaterial *material,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_material_node_graph(*material).stack_link(
-      node, "node_composite_bright_contrast", inputs, outputs);
+  return GPU_node_graph_stack_link(
+      GPU_material_node_graph(*material), node, "node_composite_bright_contrast", inputs, outputs);
 }
 
 /* The algorithm is by Werner D. Streidt, extracted of OpenCV `demhist.c`:

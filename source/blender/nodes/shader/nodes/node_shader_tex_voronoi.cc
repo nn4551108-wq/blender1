@@ -210,8 +210,8 @@ static int node_shader_gpu_tex_voronoi(GPUMaterial *mat,
   const char *name = gpu_shader_get_name(tex->feature, tex->dimensions);
   GPUNodeGraph &graph = GPU_material_node_graph(*mat);
 
-  return graph.stack_link(
-      node, name, in, out, {graph.constant(float(tex->distance)), graph.constant(float(tex->normalize))});
+  return GPU_node_graph_stack_link(
+      graph, node, name, in, out, {GPU_constant(float(tex->distance)), GPU_constant(float(tex->normalize))});
 }
 
 static mf::MultiFunction::ExecutionHints voronoi_execution_hints{50, false};
