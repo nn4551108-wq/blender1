@@ -309,4 +309,30 @@ static void test_vertex_buffer_copy_range_validation()
 
 GPU_TEST(vertex_buffer_copy_range_validation);
 
+#ifdef WITH_METAL_BACKEND
+static void test_metal_vertex_buffer_memory_usage()
+{
+  const uint baseline_vbo_mem = GPU_vertbuf_get_memory_usage();
+
+  GPUVertFormat format = {0};
+  GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32_32_32);
+
+  constexpr int VertexCount = 4096;
+  VertBuf *vbo = GPU_vertbuf_create_with_format(format);
+  GPU_vertbuf_data_alloc(*vbo, VertexCount);
+
+  Vector<float4> init_data(VertexCount, float4(1.0f));
+  vbo->data<float4>().copy_from(init_data);
+  GPU_vertbuf_use(vbo);
+
+  const uint after_upload = GPU_vertbuf_get_memory_usage();
+  EXPECT_GE(after_upload, baseline_vbo_mem + uint(VertexCount * sizeof(float4)));
+
+  GPU_vertbuf_discard(vbo);
+
+  EXPECT_EQ(GPU_vertbuf_get_memory_usage(), baseline_vbo_mem);
+}
+GPU_METAL_TEST(metal_vertex_buffer_memory_usage);
+#endif
+
 }  // namespace blender::gpu::tests

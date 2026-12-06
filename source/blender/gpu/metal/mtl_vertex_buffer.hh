@@ -47,6 +47,9 @@ class MTLVertBuf : public VertBuf {
   bool contents_in_flight_ = false;
   /* SSBO wrapper for bind_as_ssbo support. */
   MTLStorageBuf *ssbo_wrapper_ = nullptr;
+  size_t tracked_vbo_bytes_ = 0;
+
+  void update_tracked_vbo_bytes(size_t new_bytes);
 
   /* Fetch Metal buffer and offset into allocation if necessary.
    * Access limited to friend classes. */

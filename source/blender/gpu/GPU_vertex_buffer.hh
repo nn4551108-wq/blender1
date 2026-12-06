@@ -10,6 +10,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include "BLI_array_utils.hh"
 #include "BLI_assert.hh"
 #include "BLI_enum_flags.hh"
@@ -101,7 +103,7 @@ using VertBufPtr = std::unique_ptr<gpu::VertBuf, gpu::VertBufDeleter>;
  */
 class VertBuf {
  public:
-  static size_t memory_usage;
+  static std::atomic<size_t> memory_usage;
 
   GPUVertFormat format = {};
   /** Number of verts we want to draw. */

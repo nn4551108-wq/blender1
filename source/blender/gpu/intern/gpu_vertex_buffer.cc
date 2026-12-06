@@ -10,6 +10,9 @@
 
 #include "MEM_guardedalloc.h"
 
+#include <algorithm>
+#include <climits>
+
 #include "gpu_backend.hh"
 #include "gpu_vertex_format_private.hh"
 
@@ -28,7 +31,7 @@ namespace blender {
 
 namespace gpu {
 
-size_t VertBuf::memory_usage = 0;
+std::atomic<size_t> VertBuf::memory_usage = 0;
 
 VertBuf::VertBuf()
 {
@@ -299,7 +302,7 @@ void GPU_vertbuf_tag_dirty(VertBuf *verts)
 
 uint GPU_vertbuf_get_memory_usage()
 {
-  return VertBuf::memory_usage;
+  return uint(std::min<size_t>(VertBuf::memory_usage.load(std::memory_order_relaxed), UINT_MAX));
 }
 
 void GPU_vertbuf_use(VertBuf *verts)

@@ -560,7 +560,8 @@ void MTLBackend::capabilities_init(MTLContext *ctx)
   GCaps.max_varying_floats = 60;
 
   /* Feature support */
-  GCaps.mem_stats_support = false;
+  GCaps.mem_stats_support = (ctx->device != nil &&
+                             [ctx->device recommendedMaxWorkingSetSize] > 0);
   GCaps.hdr_viewport_support = true;
   GCaps.multi_viewport_support = true;
 

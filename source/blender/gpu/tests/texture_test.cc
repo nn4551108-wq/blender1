@@ -8,6 +8,7 @@
 
 #include "BLI_math_vector_types.hh"
 
+#include "GPU_capabilities.hh"
 #include "GPU_context.hh"
 #include "GPU_state.hh"
 #include "GPU_texture.hh"
@@ -1191,6 +1192,45 @@ static void test_texture_pool()
   pool.reset();
 }
 GPU_TEST(texture_pool);
+
+#ifdef WITH_METAL_BACKEND
+static void test_metal_texture_memory_stats()
+{
+  EXPECT_TRUE(GPU_mem_stats_supported());
+
+  int total_mem_kb = 0;
+  int free_mem_kb = 0;
+  GPU_mem_stats_get(&total_mem_kb, &free_mem_kb);
+  EXPECT_GT(total_mem_kb, 0);
+  EXPECT_GE(free_mem_kb, 0);
+  EXPECT_LE(free_mem_kb, total_mem_kb);
+
+  const uint baseline_tex_mem = GPU_texture_memory_usage_get();
+  GPU_render_begin();
+
+  constexpr int Size = 256;
+  gpu::Texture *tex = GPU_texture_create_2d(
+      "metal_mem_stats_test",
+      Size,
+      Size,
+      1,
+      TextureFormat::UNORM_8_8_8_8,
+      GPU_TEXTURE_USAGE_ATTACHMENT | GPU_TEXTURE_USAGE_SHADER_READ,
+      nullptr);
+  ASSERT_NE(tex, nullptr);
+  GPU_texture_clear(tex, GPU_DATA_FLOAT, float4(0.0f));
+  GPU_flush();
+
+  const uint after_alloc = GPU_texture_memory_usage_get();
+  EXPECT_GE(after_alloc, baseline_tex_mem + uint(Size * Size * 4));
+
+  GPU_texture_free(tex);
+  GPU_render_end();
+
+  EXPECT_EQ(GPU_texture_memory_usage_get(), baseline_tex_mem);
+}
+GPU_METAL_TEST(metal_texture_memory_stats);
+#endif
 
 /** \} */
 

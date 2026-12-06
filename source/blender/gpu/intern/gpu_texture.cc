@@ -8,6 +8,9 @@
 
 #include "BLI_string.hh"
 
+#include <algorithm>
+#include <climits>
+
 #include "DNA_userdef_types.h"
 
 #include "GPU_framebuffer.hh"
@@ -231,8 +234,7 @@ using namespace blender::gpu;
 
 uint GPU_texture_memory_usage_get()
 {
-  /* TODO(fclem): Do that inside the new Texture class. */
-  return 0;
+  return uint(std::min<size_t>(Texture::memory_usage.load(std::memory_order_relaxed), UINT_MAX));
 }
 
 /* ------ Creation ------ */

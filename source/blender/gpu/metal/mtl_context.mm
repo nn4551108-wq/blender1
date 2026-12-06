@@ -33,6 +33,8 @@
 
 #include "BLI_time.hh"
 
+#include <algorithm>
+#include <climits>
 #include <fstream>
 #include <string>
 
@@ -453,9 +455,17 @@ void MTLContext::finish()
 
 void MTLContext::memory_statistics_get(int *r_total_mem, int *r_free_mem)
 {
-  /* TODO(Metal): Implement. */
-  *r_total_mem = 0;
-  *r_free_mem = 0;
+  if (this->device == nil) {
+    *r_total_mem = 0;
+    *r_free_mem = 0;
+    return;
+  }
+  /* Returned values are in KiB to match GL/Vulkan memory statistics. */
+  const uint64_t total_bytes = uint64_t([this->device recommendedMaxWorkingSetSize]);
+  const uint64_t used_bytes = uint64_t([this->device currentAllocatedSize]);
+  const uint64_t free_bytes = (total_bytes > used_bytes) ? (total_bytes - used_bytes) : 0ULL;
+  *r_total_mem = int(std::min<uint64_t>(total_bytes / 1024ULL, uint64_t(INT_MAX)));
+  *r_free_mem = int(std::min<uint64_t>(free_bytes / 1024ULL, uint64_t(INT_MAX)));
 }
 
 void MTLContext::framebuffer_bind(MTLFrameBuffer *framebuffer)

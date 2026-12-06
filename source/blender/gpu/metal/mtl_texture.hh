@@ -267,6 +267,9 @@ class MTLTexture : public Texture {
   /* Whether the texture's properties or state has changed (e.g. mipmap range), and re-baking of
    * GPU resource is required. */
   bool is_dirty_;
+  size_t tracked_allocated_bytes_ = 0;
+
+  void update_tracked_memory_usage(size_t new_bytes);
 
  public:
   MTLTexture(const char *name);

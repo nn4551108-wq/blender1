@@ -2410,6 +2410,9 @@ void gpu::MTLTexture::ensure_baked()
 
       /* Standard texture allocation. */
       texture_ = [ctx->device newTextureWithDescriptor:texture_descriptor_];
+      if (texture_ != nil) {
+        this->update_tracked_memory_usage(size_t([texture_ allocatedSize]));
+      }
 
 #ifndef NDEBUG
       if (internal_gpu_image_usage_flags_ & GPU_TEXTURE_USAGE_MEMORYLESS) {
@@ -2433,9 +2436,26 @@ void gpu::MTLTexture::ensure_baked()
   }
 }
 
+void gpu::MTLTexture::update_tracked_memory_usage(const size_t new_bytes)
+{
+  if (new_bytes == tracked_allocated_bytes_) {
+    return;
+  }
+  if (new_bytes > tracked_allocated_bytes_) {
+    Texture::memory_usage.fetch_add(new_bytes - tracked_allocated_bytes_,
+                                    std::memory_order_relaxed);
+  }
+  else {
+    Texture::memory_usage.fetch_sub(tracked_allocated_bytes_ - new_bytes,
+                                    std::memory_order_relaxed);
+  }
+  tracked_allocated_bytes_ = new_bytes;
+}
+
 void gpu::MTLTexture::reset()
 {
   MTL_LOG_DEBUG("Texture %s reset. Size %d, %d, %d", this->get_name(), w_, h_, d_);
+  this->update_tracked_memory_usage(0);
   /* Delete associated METAL resources. */
   if (texture_ != nil) {
     [texture_ release];

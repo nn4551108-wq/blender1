@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include "BLI_assert.hh"
 #include "BLI_enum_flags.hh"
 #include "BLI_map.hh"
@@ -108,6 +110,8 @@ class Texture {
   GPUSamplerState sampler_state = GPUSamplerState::default_sampler();
   /** Reference counter. */
   int refcount = 1;
+  /** Tracked backend allocation size in bytes (populated by backends where supported). */
+  static inline std::atomic<size_t> memory_usage = 0;
   /** Width & Height (of source data), optional. */
   int src_w = 0, src_h = 0;
 #ifndef GPU_NO_USE_PY_REFERENCES

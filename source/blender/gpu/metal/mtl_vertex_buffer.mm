@@ -37,8 +37,22 @@ void MTLVertBuf::acquire_data()
   }
 }
 
+void MTLVertBuf::update_tracked_vbo_bytes(const size_t new_bytes)
+{
+  if (new_bytes == tracked_vbo_bytes_) {
+    return;
+  }
+  if (new_bytes > tracked_vbo_bytes_) {
+    VertBuf::memory_usage.fetch_add(new_bytes - tracked_vbo_bytes_, std::memory_order_relaxed);
+  }
+  else {
+    VertBuf::memory_usage.fetch_sub(tracked_vbo_bytes_ - new_bytes, std::memory_order_relaxed);
+  }
+  tracked_vbo_bytes_ = new_bytes;
+}
 void MTLVertBuf::release_data()
 {
+  update_tracked_vbo_bytes(0);
   if (vbo_ != nullptr) {
     vbo_->free();
     vbo_ = nullptr;
@@ -199,6 +213,9 @@ void MTLVertBuf::bind()
 
   /* Ensure buffer has been created. */
   BLI_assert(vbo_ != nullptr);
+  if (!is_wrapper_ && vbo_ != nullptr) {
+    update_tracked_vbo_bytes(size_t(vbo_->get_size()));
+  }
 }
 
 /* Update Sub currently only used by hair */
