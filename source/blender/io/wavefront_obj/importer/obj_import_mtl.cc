@@ -382,6 +382,7 @@ static void add_image_textures(Main *bmain,
      * color image. */
     if (!ELEM(key,
               int(MTLTexMapType::Color),
+              int(MTLTexMapType::Specular),
               int(MTLTexMapType::Emission),
               int(MTLTexMapType::Alpha)))
     {
