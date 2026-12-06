@@ -580,9 +580,17 @@ static void block_bounds_calc_popup(
 
   /* Place the default button under the cursor. */
   if (bounds_calc == BLOCK_BOUNDS_POPUP_MOUSE) {
-    if (const Button *but = block_active_default_button_find(block)) {
-      block->bounds_offset[0] = -(but->rect.xmin + 0.8f * BLI_rctf_size_x(&but->rect));
-      block->bounds_offset[1] = -BLI_rctf_cent_y(&but->rect);
+    if (block->handle && block->handle->refresh) {
+      copy_v2_v2_int(block->bounds_offset, block->handle->prev_bounds_offset);
+    }
+    else {
+      if (const Button *but = block_active_default_button_find(block)) {
+        block->bounds_offset[0] = -(but->rect.xmin + 0.8f * BLI_rctf_size_x(&but->rect));
+        block->bounds_offset[1] = -BLI_rctf_cent_y(&but->rect);
+      }
+      if (block->handle) {
+        copy_v2_v2_int(block->handle->prev_bounds_offset, block->bounds_offset);
+      }
     }
   }
 
