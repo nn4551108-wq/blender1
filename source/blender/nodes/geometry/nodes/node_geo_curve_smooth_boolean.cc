@@ -421,7 +421,7 @@ static Vector<float2> border_1_point_1_line(const float2 p0, const float2 e00, c
     return P;
   }
   if (is_point_close(p0, e01)) {
-    const float Ex = p0.y - e00.x;
+    const float Ex = p0.x - e00.x;
     const float Ey = p0.y - e00.y;
     const float Ez = -math::dot(p0, p0 - e00);
 
