@@ -522,11 +522,19 @@ static bool parent_clear_poll(bContext *C, wmDrag *drag, const wmEvent *event)
     }
   }
 
-  Object *ob = id_cast<Object *>(WM_drag_get_local_ID(drag, ID_OB));
-  if (!ob) {
+  if (!drag_ids_are_all_objects(drag)) {
     return false;
   }
-  if (!ob->parent) {
+
+  bool has_parented_object = false;
+  for (const wmDragID &drag_id : drag->ids) {
+    Object *ob = id_cast<Object *>(drag_id.id);
+    if (!ID_IS_LINKED(ob) && ob->parent != nullptr) {
+      has_parented_object = true;
+      break;
+    }
+  }
+  if (!has_parented_object) {
     return false;
   }
 
