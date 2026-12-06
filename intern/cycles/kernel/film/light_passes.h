@@ -725,6 +725,14 @@ ccl_device_inline void film_write_direct_light(KernelGlobals kg,
   const uint32_t path_flag = INTEGRATOR_STATE(state, shadow_path, flag);
   const int sample = INTEGRATOR_STATE(state, shadow_path, sample);
 
+// ccl_debug_printf(
+//     "film_write_direct_light(): shadow_bounce=%d: path_flag=%u: contribution=(%f, %f, %f)\n",
+//     (int)INTEGRATOR_STATE(state, shadow_path, bounce),
+//     INTEGRATOR_STATE(state, shadow_path, flag),
+//     (double)contribution.x,
+//     (double)contribution.y,
+//     (double)contribution.z);
+
 // !!!(Tri): Wrong! It would feed the legacy shadow results into the PT reservoir as well
 // // ???: Wrong? GI/PT reservoir insertion point? Do inside `film_write_background()` instead?
 // // !!!: >>> TEMPORARILY DISABLED

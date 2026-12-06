@@ -1041,10 +1041,23 @@ restir_dbg_nee(state, 1);
     kernel_assert(light_reference_is_valid(&reference));
 
     /* Evaluate light shader. */
-    const bool check_visibility = kernel_data.integrator.restir_unbiased; // 
+    const bool check_visibility = kernel_data.integrator.restir_unbiased; // !!!: socket is defaulted here to unbiased!
 
     /* Evaluates light emission, BSDF response, and the geometry conversion. */
     const float bsdf_pdf = radiance_eval(kg, state, sd, &ls, &radiance, &reference, check_visibility);
+
+// ccl_debug_printf(
+//     "integrate_surface_nee(): pixel=%u: bounce=%d: transparent_bounce=%d: ls_pdf=%f: "
+//     "bsdf_pdf=%f: radiance=(%f, %f, %f): check_visibility=%d\n",
+//     INTEGRATOR_STATE(state, path, render_pixel_index),
+//     (int)INTEGRATOR_STATE(state, path, bounce),
+//     (int)INTEGRATOR_STATE(state, path, transparent_bounce),
+//     (double)ls.pdf,
+//     (double)bsdf_pdf,
+//     (double)radiance.sum.x,
+//     (double)radiance.sum.y,
+//     (double)radiance.sum.z,
+//     (int)check_visibility);
 
     PROFILING_EVENT(PROFILING_RESTIR_RESERVOIR);
 
@@ -1472,6 +1485,17 @@ ccl_debug_printf("integrate_surface() px=%u is_sss_exit_primary=%u\n",
       if (restir_gi_enabled(kg) && INTEGRATOR_STATE(state, path, bounce) == 1) {
         film_write_gi_x2(kg, state, render_buffer, sd.P, sd.N);
       }
+
+ccl_debug_printf(
+    "integrate_surface(): pixel=%u: bounce=%d: transparent_bounce=%d: sd_flag=%u: path_flag=%u: "
+    "diverted=%d: gather=%d\n\n",
+    INTEGRATOR_STATE(state, path, render_pixel_index),
+    (int)INTEGRATOR_STATE(state, path, bounce),
+    (int)INTEGRATOR_STATE(state, path, transparent_bounce),
+    sd.flag,
+    INTEGRATOR_STATE(state, path, flag),
+    (int)INTEGRATOR_STATE(state, path, restir_path_diverted),
+    (int)INTEGRATOR_STATE(state, path, restir_gi_gather));
 
       /* Write emission. */
       if (sd.flag & SD_EMISSION) {

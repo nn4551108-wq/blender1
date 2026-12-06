@@ -329,9 +329,9 @@ ccl_device_inline void light_sample_to_volume_shadow_ray(
   shadow_ray_setup(sd, ls, P, ray, false);
 }
 
-/* Binary occlusion that ignores volumetric boundary surfaces. */
-ccl_device_inline bool light_ray_blocked_skip_volume_bounds(KernelGlobals kg,
-                                                            ccl_private Ray *ray)
+/* Binary occlusion for ReSTIR candidate weights. 
+ * Volume boundary surfaces & surfaces with transparent shadows do not occlude. */
+ccl_device_inline bool light_ray_blocked_for_candidate(KernelGlobals kg, ccl_private Ray *ray)
 {
   for (int hit = 0; hit < 8; hit++) {
     Intersection isect;
@@ -340,10 +340,12 @@ ccl_device_inline bool light_ray_blocked_skip_volume_bounds(KernelGlobals kg,
     }
 
     const int shader = intersection_get_shader(kg, &isect);
-    if (!(kernel_data_fetch(shaders, shader).flags & SD_HAS_ONLY_VOLUME)) {
+    const int shader_flags = kernel_data_fetch(shaders, shader).flags;
+    if (!(shader_flags & (SD_HAS_ONLY_VOLUME | SD_HAS_TRANSPARENT_SHADOW))) {
       return true;
     }
 
+    /* Continue behind the surface that does NOT occlude. */
     ray->tmin = intersection_t_offset(isect.t);
     ray->self.object = isect.object;
     ray->self.prim = isect.prim;
@@ -352,14 +354,6 @@ ccl_device_inline bool light_ray_blocked_skip_volume_bounds(KernelGlobals kg,
   return true;
 }
 
-/*
-no light_sample_shader_eval_forward()
-no light_sample_shader_eval_nee_constant()
-no light_normal_uv_from_position()
-no reconstruction of ray_P
-no reconstruction of P = ray_P + D * t
-no splitting of the constant/non-constant logic into helper functions
-*/
 template<typename ConstIntegratorGenericState>
 ccl_device ShaderEvalResult light_sample_shader_eval(
     KernelGlobals kg,
@@ -472,7 +466,7 @@ ccl_device ShaderEvalResult light_sample_shader_eval(
     Ray ray ccl_optional_struct_init;
     light_sample_to_surface_shadow_ray(kg, sd, ls, &ray);
 
-    if (light_ray_blocked_skip_volume_bounds(kg, &ray)) {
+    if (light_ray_blocked_for_candidate(kg, &ray)) {
       r_eval = zero_spectrum();
       return SHADER_EVAL_EMPTY;
     }

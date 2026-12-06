@@ -28,7 +28,6 @@ ccl_device_forceinline uint integrate_intersect_shadow_visibility(ConstIntegrato
   return visibility;
 }
 
-// !!!
 ccl_device bool integrate_intersect_shadow_opaque(KernelGlobals kg,
                                                   IntegratorShadowState state,
                                                   const ccl_private Ray *ray,
@@ -43,6 +42,20 @@ ccl_device bool integrate_intersect_shadow_opaque(KernelGlobals kg,
                                      PATH_RAY_VISIBILITY_SHADOW_OPAQUE;
 
   const bool opaque_hit = scene_intersect_shadow(kg, ray, visibility & opaque_mask);
+
+// if (opaque_hit) {
+//   ccl_debug_printf(
+//       "integrate_intersect_shadow_opaque(): "
+//       // "opaque_hit=%d: object=%d: prim=%d: t=%f: \n" // !!!:
+//       "visibility=%u: shadow_flag=%u: shadow_bounce=%d\n",
+//       // (int)opaque_hit,
+//       // isect.object,
+//       // isect.prim,
+//       // (double)isect.t,
+//       visibility,
+//       INTEGRATOR_STATE(state, shadow_path, flag),
+//       (int)INTEGRATOR_STATE(state, shadow_path, bounce));
+// }
 
   /* Only record the number of hits if nothing was hit, so that the shadow shading kernel does not
    * consider any intersections. There is no need to write anything to the state if the hit is
