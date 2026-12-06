@@ -77,7 +77,7 @@ static int gpu_shader_tex_white_noise(GPUMaterial *mat,
                                       GPUNodeStack *out)
 {
   const char *name = gpu_shader_get_name(node->custom1);
-  return GPU_stack_link(mat, node, name, in, out);
+  return GPU_material_node_graph(*mat).stack_link(node, name, in, out);
 }
 
 class WhiteNoiseFunction : public gpu_field::MultiFunctionWithGPU {
