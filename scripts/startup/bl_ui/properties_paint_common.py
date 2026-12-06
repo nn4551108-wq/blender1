@@ -2255,7 +2255,9 @@ def brush_tip_orientation_settings(layout, mode, brush):
     if has_rake:
         layout.prop(tip_settings, "use_rake", text="Rake")
 
-    if mode != 'WEIGHT_PAINT':
+    # Weight Paint has no tip roundness and no brush texture, so the tip
+    # angle has no effect.
+    if mode != 'PAINT_WEIGHT':
         layout.prop(tip_settings, "angle", text="Angle")
 
     if has_rake:
