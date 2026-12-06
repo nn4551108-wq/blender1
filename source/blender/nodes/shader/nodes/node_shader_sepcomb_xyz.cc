@@ -91,12 +91,10 @@ class MF_SeparateXYZ : public nodes::gpu_field::MultiFunctionWithGPU {
   bool link_gpu(nodes::gpu_field::MultiFunctionGPULinkParams &params) const override
   {
     /* `separate_xyz(vec, x, y, z)`. */
-    return GPU_link(params.material,
-                    "separate_xyz",
-                    params.inputs[0],
-                    &params.outputs[0],
-                    &params.outputs[1],
-                    &params.outputs[2]);
+    return GPU_node_graph_link(params.graph,
+                               "separate_xyz",
+                               {params.inputs[0]},
+                               {&params.outputs[0], &params.outputs[1], &params.outputs[2]});
   }
 };
 

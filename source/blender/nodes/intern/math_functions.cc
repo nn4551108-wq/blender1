@@ -66,10 +66,8 @@ class ClampWrapperFunction : public gpu_field::MultiFunctionWithGPU {
       return false;
     }
     GPUNodeLink *&result = params.outputs.last();
-    const float min = 0.0f;
-    const float max = 1.0f;
-    return GPU_link(
-        params.material, "clamp_value", result, GPU_constant(&min), GPU_constant(&max), &result);
+    return GPU_node_graph_link(
+        params.graph, "clamp_value", {result, GPU_constant(0.0f), GPU_constant(1.0f)}, {&result});
   }
 };
 

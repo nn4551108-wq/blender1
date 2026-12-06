@@ -1271,12 +1271,11 @@ void add_compare_gpu_functions(StaticFunctionsGPUBuilder &builder)
     builder.add(*fn, [shader_name](MultiFunctionGPULinkParams &params) {
       float3 luminance_coefficients;
       IMB_colormanagement_get_luminance_coefficients(luminance_coefficients);
-      return GPU_link(params.material,
-                      shader_name,
-                      params.inputs[0],
-                      params.inputs[1],
-                      GPU_constant(luminance_coefficients),
-                      &params.outputs[0]);
+      return GPU_node_graph_link(
+          params.graph,
+          shader_name,
+          {params.inputs[0], params.inputs[1], GPU_constant(luminance_coefficients)},
+          {&params.outputs[0]});
     });
   }
 }

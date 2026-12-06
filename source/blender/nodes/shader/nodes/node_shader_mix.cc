@@ -553,31 +553,25 @@ class MixColorFunction : public gpu_field::MultiFunctionWithGPU {
     }
     GPUNodeLink *factor = params.inputs[0];
     if (clamp_factor_) {
-      const float min = 0.0f;
-      const float max = 1.0f;
-      if (!GPU_link(params.material,
-                    "node_mix_clamp_value",
-                    factor,
-                    GPU_constant(&min),
-                    GPU_constant(&max),
-                    &factor))
+      if (!GPU_node_graph_link(params.graph,
+                               "node_mix_clamp_value",
+                               {factor, GPU_constant(0.0f), GPU_constant(1.0f)},
+                               {&factor}))
       {
         return false;
       }
     }
     GPUNodeLink *result = nullptr;
-    if (!GPU_link(params.material, name, factor, params.inputs[1], params.inputs[2], &result)) {
+    if (!GPU_node_graph_link(
+            params.graph, name, {factor, params.inputs[1], params.inputs[2]}, {&result}))
+    {
       return false;
     }
     if (clamp_result_) {
-      const float min[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-      const float max[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-      if (!GPU_link(params.material,
-                    "node_mix_clamp_color",
-                    result,
-                    GPU_constant(min),
-                    GPU_constant(max),
-                    &result))
+      if (!GPU_node_graph_link(params.graph,
+                               "node_mix_clamp_color",
+                               {result, GPU_constant(float4(0.0f)), GPU_constant(float4(1.0f))},
+                               {&result}))
       {
         return false;
       }
@@ -741,20 +735,16 @@ void nodes::gpu_field::add_mix_gpu_functions(StaticFunctionsGPUBuilder &builder)
 
   const auto link_clamped_float_factor = [](const char *name) -> LinkGPUFn {
     return [name](MultiFunctionGPULinkParams &params) {
-      const float min = 0.0f;
-      const float max = 1.0f;
       GPUNodeLink *factor = params.inputs[0];
-      if (!GPU_link(params.material,
-                    "node_mix_clamp_value",
-                    factor,
-                    GPU_constant(&min),
-                    GPU_constant(&max),
-                    &factor))
+      if (!GPU_node_graph_link(params.graph,
+                               "node_mix_clamp_value",
+                               {factor, GPU_constant(0.0f), GPU_constant(1.0f)},
+                               {&factor}))
       {
         return false;
       }
-      return GPU_link(
-          params.material, name, factor, params.inputs[1], params.inputs[2], &params.outputs[0]);
+      return GPU_node_graph_link(
+          params.graph, name, {factor, params.inputs[1], params.inputs[2]}, {&params.outputs[0]});
     };
   };
 
@@ -782,24 +772,18 @@ void nodes::gpu_field::add_mix_gpu_functions(StaticFunctionsGPUBuilder &builder)
                     Call::parameter(2, GPU_VEC3)},
                    {{GPU_VEC3, 0}}});
   builder.add(node_sh_mix_cc::get_vector_fn(false, true), [](MultiFunctionGPULinkParams &params) {
-    const float min[3] = {0.0f, 0.0f, 0.0f};
-    const float max[3] = {1.0f, 1.0f, 1.0f};
     GPUNodeLink *factor = params.inputs[0];
-    if (!GPU_link(params.material,
-                  "node_mix_clamp_vector",
-                  factor,
-                  GPU_constant(min),
-                  GPU_constant(max),
-                  &factor))
+    if (!GPU_node_graph_link(params.graph,
+                             "node_mix_clamp_vector",
+                             {factor, GPU_constant(float3(0.0f)), GPU_constant(float3(1.0f))},
+                             {&factor}))
     {
       return false;
     }
-    return GPU_link(params.material,
-                    "node_mix_vector_non_uniform",
-                    factor,
-                    params.inputs[1],
-                    params.inputs[2],
-                    &params.outputs[0]);
+    return GPU_node_graph_link(params.graph,
+                               "node_mix_vector_non_uniform",
+                               {factor, params.inputs[1], params.inputs[2]},
+                               {&params.outputs[0]});
   });
 }
 

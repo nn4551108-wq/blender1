@@ -544,38 +544,39 @@ void nodes::gpu_field::add_map_range_gpu_functions(StaticFunctionsGPUBuilder &bu
    * negative step counts differently from the CPU multi-functions (and are shared with EEVEE
    * shader nodes). Compose the exact CPU formulas from the scalar math and clamp material library
    * functions instead. */
-  const auto link_float_factor = [](GPUMaterial *material,
+  const auto link_float_factor = [](GPUNodeGraph &graph,
                                     GPUNodeLink *value,
                                     GPUNodeLink *from_min,
                                     GPUNodeLink *from_max,
                                     GPUNodeLink **r_factor) {
-    const float zero = 0.0f;
     GPUNodeLink *numerator = nullptr;
     GPUNodeLink *denominator = nullptr;
-    return GPU_link(material, "math_subtract", value, from_min, GPU_constant(&zero), &numerator) &&
-           GPU_link(
-               material, "math_subtract", from_max, from_min, GPU_constant(&zero), &denominator) &&
-           GPU_link(
-               material, "math_divide", numerator, denominator, GPU_constant(&zero), r_factor);
+    return GPU_node_graph_link(
+               graph, "math_subtract", {value, from_min, GPU_constant(0.0f)}, {&numerator}) &&
+           GPU_node_graph_link(
+               graph, "math_subtract", {from_max, from_min, GPU_constant(0.0f)}, {&denominator}) &&
+           GPU_node_graph_link(
+               graph, "math_divide", {numerator, denominator, GPU_constant(0.0f)}, {r_factor});
   };
 
-  const auto link_float_lerp = [](GPUMaterial *material,
+  const auto link_float_lerp = [](GPUNodeGraph &graph,
                                   GPUNodeLink *factor,
                                   GPUNodeLink *to_min,
                                   GPUNodeLink *to_max,
                                   const bool clamp,
                                   GPUNodeLink **r_result) {
-    const float zero = 0.0f;
     GPUNodeLink *range = nullptr;
     GPUNodeLink *scaled = nullptr;
     GPUNodeLink *result = nullptr;
-    if (!GPU_link(material, "math_subtract", to_max, to_min, GPU_constant(&zero), &range) ||
-        !GPU_link(material, "math_multiply", factor, range, GPU_constant(&zero), &scaled) ||
-        !GPU_link(material, "math_add", to_min, scaled, GPU_constant(&zero), &result))
+    if (!GPU_node_graph_link(
+            graph, "math_subtract", {to_max, to_min, GPU_constant(0.0f)}, {&range}) ||
+        !GPU_node_graph_link(
+            graph, "math_multiply", {factor, range, GPU_constant(0.0f)}, {&scaled}) ||
+        !GPU_node_graph_link(graph, "math_add", {to_min, scaled, GPU_constant(0.0f)}, {&result}))
     {
       return false;
     }
-    if (clamp && !GPU_link(material, "clamp_range", result, to_min, to_max, &result)) {
+    if (clamp && !GPU_node_graph_link(graph, "clamp_range", {result, to_min, to_max}, {&result})) {
       return false;
     }
     *r_result = result;
@@ -586,12 +587,12 @@ void nodes::gpu_field::add_map_range_gpu_functions(StaticFunctionsGPUBuilder &bu
     builder.add(*node_shader_map_range_cc::get_float_fn(NODE_MAP_RANGE_LINEAR, clamp),
                 [link_float_factor, link_float_lerp, clamp](MultiFunctionGPULinkParams &params) {
                   GPUNodeLink *factor = nullptr;
-                  return link_float_factor(params.material,
+                  return link_float_factor(params.graph,
                                            params.inputs[0],
                                            params.inputs[1],
                                            params.inputs[2],
                                            &factor) &&
-                         link_float_lerp(params.material,
+                         link_float_lerp(params.graph,
                                          factor,
                                          params.inputs[3],
                                          params.inputs[4],
@@ -605,45 +606,35 @@ void nodes::gpu_field::add_map_range_gpu_functions(StaticFunctionsGPUBuilder &bu
   const auto add_float_stepped = [&](const bool clamp) {
     builder.add(*node_shader_map_range_cc::get_float_fn(NODE_MAP_RANGE_STEPPED, clamp),
                 [link_float_factor, link_float_lerp, clamp](MultiFunctionGPULinkParams &params) {
-                  const float zero = 0.0f;
-                  const float one = 1.0f;
                   GPUNodeLink *factor = nullptr;
                   GPUNodeLink *steps_plus_one = nullptr;
                   GPUNodeLink *scaled = nullptr;
                   GPUNodeLink *floored = nullptr;
-                  if (!link_float_factor(params.material,
+                  if (!link_float_factor(params.graph,
                                          params.inputs[0],
                                          params.inputs[1],
                                          params.inputs[2],
                                          &factor) ||
-                      !GPU_link(params.material,
-                                "math_add",
-                                params.inputs[5],
-                                GPU_constant(&one),
-                                GPU_constant(&zero),
-                                &steps_plus_one) ||
-                      !GPU_link(params.material,
-                                "math_multiply",
-                                factor,
-                                steps_plus_one,
-                                GPU_constant(&zero),
-                                &scaled) ||
-                      !GPU_link(params.material,
-                                "math_floor",
-                                scaled,
-                                GPU_constant(&zero),
-                                GPU_constant(&zero),
-                                &floored) ||
-                      !GPU_link(params.material,
-                                "math_divide",
-                                floored,
-                                params.inputs[5],
-                                GPU_constant(&zero),
-                                &factor))
+                      !GPU_node_graph_link(params.graph,
+                                           "math_add",
+                                           {params.inputs[5], GPU_constant(1.0f), GPU_constant(0.0f)},
+                                           {&steps_plus_one}) ||
+                      !GPU_node_graph_link(params.graph,
+                                           "math_multiply",
+                                           {factor, steps_plus_one, GPU_constant(0.0f)},
+                                           {&scaled}) ||
+                      !GPU_node_graph_link(params.graph,
+                                           "math_floor",
+                                           {scaled, GPU_constant(0.0f), GPU_constant(0.0f)},
+                                           {&floored}) ||
+                      !GPU_node_graph_link(params.graph,
+                                           "math_divide",
+                                           {floored, params.inputs[5], GPU_constant(0.0f)},
+                                           {&factor}))
                   {
                     return false;
                   }
-                  return link_float_lerp(params.material,
+                  return link_float_lerp(params.graph,
                                          factor,
                                          params.inputs[3],
                                          params.inputs[4],
@@ -657,46 +648,34 @@ void nodes::gpu_field::add_map_range_gpu_functions(StaticFunctionsGPUBuilder &bu
   builder.add(
       *node_shader_map_range_cc::get_float_fn(NODE_MAP_RANGE_SMOOTHSTEP, true),
       [link_float_factor, link_float_lerp](MultiFunctionGPULinkParams &params) {
-        const float zero = 0.0f;
-        const float one = 1.0f;
-        const float two = 2.0f;
-        const float three = 3.0f;
         GPUNodeLink *factor = nullptr;
         GPUNodeLink *two_f = nullptr;
         GPUNodeLink *three_minus_two_f = nullptr;
         GPUNodeLink *f2 = nullptr;
         if (!link_float_factor(
-                params.material, params.inputs[0], params.inputs[1], params.inputs[2], &factor) ||
-            !GPU_link(params.material,
-                      "clamp_value",
-                      factor,
-                      GPU_constant(&zero),
-                      GPU_constant(&one),
-                      &factor) ||
-            !GPU_link(params.material,
-                      "math_multiply",
-                      GPU_constant(&two),
-                      factor,
-                      GPU_constant(&zero),
-                      &two_f) ||
-            !GPU_link(params.material,
-                      "math_subtract",
-                      GPU_constant(&three),
-                      two_f,
-                      GPU_constant(&zero),
-                      &three_minus_two_f) ||
-            !GPU_link(
-                params.material, "math_multiply", factor, factor, GPU_constant(&zero), &f2) ||
-            !GPU_link(params.material,
-                      "math_multiply",
-                      three_minus_two_f,
-                      f2,
-                      GPU_constant(&zero),
-                      &factor))
+                params.graph, params.inputs[0], params.inputs[1], params.inputs[2], &factor) ||
+            !GPU_node_graph_link(params.graph,
+                                 "clamp_value",
+                                 {factor, GPU_constant(0.0f), GPU_constant(1.0f)},
+                                 {&factor}) ||
+            !GPU_node_graph_link(params.graph,
+                                 "math_multiply",
+                                 {GPU_constant(2.0f), factor, GPU_constant(0.0f)},
+                                 {&two_f}) ||
+            !GPU_node_graph_link(params.graph,
+                                 "math_subtract",
+                                 {GPU_constant(3.0f), two_f, GPU_constant(0.0f)},
+                                 {&three_minus_two_f}) ||
+            !GPU_node_graph_link(
+                params.graph, "math_multiply", {factor, factor, GPU_constant(0.0f)}, {&f2}) ||
+            !GPU_node_graph_link(params.graph,
+                                 "math_multiply",
+                                 {three_minus_two_f, f2, GPU_constant(0.0f)},
+                                 {&factor}))
         {
           return false;
         }
-        return link_float_lerp(params.material,
+        return link_float_lerp(params.graph,
                                factor,
                                params.inputs[3],
                                params.inputs[4],
@@ -707,11 +686,6 @@ void nodes::gpu_field::add_map_range_gpu_functions(StaticFunctionsGPUBuilder &bu
   builder.add(
       *node_shader_map_range_cc::get_float_fn(NODE_MAP_RANGE_SMOOTHERSTEP, true),
       [link_float_factor, link_float_lerp](MultiFunctionGPULinkParams &params) {
-        const float zero = 0.0f;
-        const float one = 1.0f;
-        const float six = 6.0f;
-        const float ten = 10.0f;
-        const float fifteen = 15.0f;
         GPUNodeLink *factor = nullptr;
         GPUNodeLink *f2 = nullptr;
         GPUNodeLink *f3 = nullptr;
@@ -720,36 +694,33 @@ void nodes::gpu_field::add_map_range_gpu_functions(StaticFunctionsGPUBuilder &bu
         GPUNodeLink *t3 = nullptr;
         GPUNodeLink *t4 = nullptr;
         if (!link_float_factor(
-                params.material, params.inputs[0], params.inputs[1], params.inputs[2], &factor) ||
-            !GPU_link(params.material,
-                      "clamp_value",
-                      factor,
-                      GPU_constant(&zero),
-                      GPU_constant(&one),
-                      &factor) ||
-            !GPU_link(
-                params.material, "math_multiply", factor, factor, GPU_constant(&zero), &f2) ||
-            !GPU_link(params.material, "math_multiply", f2, factor, GPU_constant(&zero), &f3) ||
-            !GPU_link(params.material,
-                      "math_multiply",
-                      factor,
-                      GPU_constant(&six),
-                      GPU_constant(&zero),
-                      &t1) ||
-            !GPU_link(params.material,
-                      "math_subtract",
-                      t1,
-                      GPU_constant(&fifteen),
-                      GPU_constant(&zero),
-                      &t2) ||
-            !GPU_link(params.material, "math_multiply", factor, t2, GPU_constant(&zero), &t3) ||
-            !GPU_link(
-                params.material, "math_add", t3, GPU_constant(&ten), GPU_constant(&zero), &t4) ||
-            !GPU_link(params.material, "math_multiply", f3, t4, GPU_constant(&zero), &factor))
+                params.graph, params.inputs[0], params.inputs[1], params.inputs[2], &factor) ||
+            !GPU_node_graph_link(params.graph,
+                                 "clamp_value",
+                                 {factor, GPU_constant(0.0f), GPU_constant(1.0f)},
+                                 {&factor}) ||
+            !GPU_node_graph_link(
+                params.graph, "math_multiply", {factor, factor, GPU_constant(0.0f)}, {&f2}) ||
+            !GPU_node_graph_link(
+                params.graph, "math_multiply", {f2, factor, GPU_constant(0.0f)}, {&f3}) ||
+            !GPU_node_graph_link(params.graph,
+                                 "math_multiply",
+                                 {factor, GPU_constant(6.0f), GPU_constant(0.0f)},
+                                 {&t1}) ||
+            !GPU_node_graph_link(params.graph,
+                                 "math_subtract",
+                                 {t1, GPU_constant(15.0f), GPU_constant(0.0f)},
+                                 {&t2}) ||
+            !GPU_node_graph_link(
+                params.graph, "math_multiply", {factor, t2, GPU_constant(0.0f)}, {&t3}) ||
+            !GPU_node_graph_link(
+                params.graph, "math_add", {t3, GPU_constant(10.0f), GPU_constant(0.0f)}, {&t4}) ||
+            !GPU_node_graph_link(
+                params.graph, "math_multiply", {f3, t4, GPU_constant(0.0f)}, {&factor}))
         {
           return false;
         }
-        return link_float_lerp(params.material,
+        return link_float_lerp(params.graph,
                                factor,
                                params.inputs[3],
                                params.inputs[4],

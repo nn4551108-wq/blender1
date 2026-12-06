@@ -636,7 +636,7 @@ class FieldShaderBuilder {
   {
     FieldShaderBuilder &builder = *static_cast<FieldShaderBuilder *>(thunk);
     builder.material_ = material;
-    static const float output_indices[GEOMETRY_FIELD_OUTPUT_LEN] = {0.0f, 1.0f, 2.0f, 3.0f};
+    GPUNodeGraph &graph = GPU_material_node_graph(*material);
     for (const int k : builder.fields_.index_range()) {
       GPUNodeLink *link = builder.link_field(builder.fields_[k]);
       if (!link) {
@@ -646,13 +646,11 @@ class FieldShaderBuilder {
         link = GPU_constant(zero);
       }
       GPUNodeLink *store_link;
-      GPU_link(material,
-               builder.output_types_[k].store_function,
-               link,
-               GPU_constant(&output_indices[k]),
-               GPU_shading_data(),
-               &store_link);
-      GPU_material_add_output_link_composite(material, store_link);
+      GPU_node_graph_link(graph,
+                          builder.output_types_[k].store_function,
+                          {link, GPU_constant(float(k)), GPU_shading_data()},
+                          {&store_link});
+      GPU_node_graph_add_output_composite(graph, store_link);
     }
   }
 
@@ -679,9 +677,10 @@ class FieldShaderBuilder {
           uniform = GPU_uniform(static_cast<const float *>(value));
           break;
       }
+      GPUNodeGraph &graph = GPU_material_node_graph(*material_);
       GPU_uniform_set_index(uniform, constant_index);
       GPUNodeLink *link;
-      GPU_link(material_, type_info->set_function, uniform, &link);
+      GPU_node_graph_link(graph, type_info->set_function, {uniform}, {&link});
       return link;
     }
     if (const auto *input = std::get_if<fn::GField::Input>(&field_ref.variant())) {
@@ -702,11 +701,12 @@ class FieldShaderBuilder {
     if (GPUNodeLink *const *link = input_links_.lookup_ptr(&field_input)) {
       return *link;
     }
+    GPUNodeGraph &graph = GPU_material_node_graph(*material_);
     if (dynamic_cast<const fn::IndexFieldInput *>(&field_input) ||
         (!use_id_attribute_ && dynamic_cast<const bke::IDAttributeFieldInput *>(&field_input)))
     {
       GPUNodeLink *link;
-      GPU_link(material_, "node_geometry_field_index", GPU_shading_data(), &link);
+      GPU_node_graph_link(graph, "node_geometry_field_index", {GPU_shading_data()}, {&link});
       input_links_.add(&field_input, link);
       return link;
     }
@@ -715,10 +715,10 @@ class FieldShaderBuilder {
       return nullptr;
     }
     GPUNodeLink *link;
-    GPU_link(material_,
-             type_info.set_function,
-             GPU_attribute(material_, CD_AUTO_FROM_NAME, input->attribute_name.c_str()),
-             &link);
+    GPU_node_graph_link(graph,
+                        type_info.set_function,
+                        {GPU_node_graph_attribute(graph, CD_AUTO_FROM_NAME, input->attribute_name.c_str())},
+                        {&link});
     input_links_.add(&field_input, link);
     return link;
   }
@@ -796,7 +796,7 @@ class FieldShaderBuilder {
       }
     }
     Array<GPUNodeLink *> output_links(fn.param_amount() - input_links.size(), nullptr);
-    MultiFunctionGPULinkParams params{material_, input_links, output_links};
+    MultiFunctionGPULinkParams params{GPU_material_node_graph(*material_), input_links, output_links};
     if (!link_gpu(fn, params) || output_links.as_span().contains(nullptr)) {
       return nullptr;
     }
