@@ -557,12 +557,12 @@ bool ExperimentalTexturePaintStroke::test_start(wmOperator *op, float2 mouse)
   if (this->brush && this->brush->image_brush_type != IMAGE_PAINT_BRUSH_TYPE_MASK &&
       (settings_->flag & IMAGEPAINT_PROJECT_LAYER_STENCIL) != 0 && mask_image &&
       canvas_image->source == IMA_SRC_TILED && mask_image->source != IMA_SRC_TILED &&
-      canvas_image->tiles.count() > mask_image->tiles.count())
+      canvas_image->tiles.count() > 1)
   {
     BKE_report(op->reports,
                RPT_WARNING,
-               "Canvas image has more tiles than the stencil mask image. Canvas tiles without a "
-               "corresponding mask tile will ignore the stencil mask.");
+               "Using a single image stencil mask with a tiled canvas image will apply the mask "
+               "to the first canvas tile only.");
   }
 
   mode_data_ = std::move(texture_paint_data);
