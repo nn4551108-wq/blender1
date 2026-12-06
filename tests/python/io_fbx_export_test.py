@@ -1039,6 +1039,24 @@ class FBXExportTest(unittest.TestCase):
                     bpy.context.scene.frame_set(frame)
                     self.assert_close(rig.matrix_world @ rig.pose.bones['Spine'].tail, tail)
 
+    def test_bone_rest_matrices_are_orthonormal(self):
+        import numpy as np
+        # Blender computes a slightly skewed rest matrix for this bone direction and roll.
+        rig = self.armature_object('Rig', [('Bone', None, (0, 0, 0), (0.006065, -0.286362, 0.056788),
+                                            {'roll': -2.994932})])
+        rest = np.array(rig.data.bones['Bone'].matrix_local.to_3x3())
+        self.assertGreater(np.max(np.abs(np.linalg.svd(rest, compute_uv=False) - 1)), 1e-6)
+        body = self.mesh_object('Body', quad_mesh('BodyMesh'), parent=rig)
+        skin_to(body, rig, {'Bone': {0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0}})
+        text = self.export(ascii=True)
+        # Some importers reject skewed bind poses (#163711).
+        matrices = re.findall(r'(?:TransformLink|Matrix): \*16 \{\s*a: ([^}]*)\}', text)
+        self.assertGreaterEqual(len(matrices), 3)
+        for values in matrices:
+            matrix = np.array([float(x) for x in values.split(',')]).reshape(4, 4)[:3, :3]
+            singular = np.linalg.svd(matrix, compute_uv=False)
+            self.assertLess(np.max(np.abs(singular / singular.mean() - 1)), 1e-6)
+
     def test_skinned_armature_has_single_bind_pose(self):
         rig = self.skeleton_with_pose()
         body = self.mesh_object('Body', quad_mesh('BodyMesh'), parent=rig)

@@ -128,20 +128,32 @@ float4x4 export_bone_local_matrix(const FbxExportContext &ctx, const Bone &bone,
   return convert_bone_local(ctx, parent_inverse * matrix);
 }
 
+/* Rest matrices computed from bone head, tail and roll can have tiny skew (by around 1e-6) due
+ * to floating point inaccuracies. Some importers reject such bind poses (#163711), so explicitly
+ * orthonormalize them. */
+static float4x4 calc_bone_rest_matrix(const Bone &bone)
+{
+  float4x4 matrix(bone.arm_mat);
+  const float3 y = math::normalize(matrix.y_axis());
+  const float3 z = math::normalize(math::cross(matrix.x_axis(), y));
+  matrix.x_axis() = math::cross(y, z);
+  matrix.y_axis() = y;
+  matrix.z_axis() = z;
+  return matrix;
+}
+
 float4x4 export_bone_rest_matrix(const FbxExportContext &ctx, const Bone &bone)
 {
-  return convert_bone_local(ctx, float4x4(bone.arm_mat));
+  return convert_bone_local(ctx, calc_bone_rest_matrix(bone));
 }
 
 float4x4 export_bone_rest_local_matrix(const FbxExportContext &ctx, const Bone &bone)
 {
-  const float4x4 matrix(bone.arm_mat);
+  const float4x4 matrix = calc_bone_rest_matrix(bone);
   if (!bone.parent) {
     return convert_bone_local(ctx, matrix);
   }
-  float4x4 parent_inverse;
-  invert_m4_m4_safe(parent_inverse.ptr(), bone.parent->arm_mat);
-  return convert_bone_local(ctx, parent_inverse * matrix);
+  return convert_bone_local(ctx, math::invert(calc_bone_rest_matrix(*bone.parent)) * matrix);
 }
 
 static bool armature_is_skeleton_only(const FbxExportContext &ctx, const int64_t armature_index)
