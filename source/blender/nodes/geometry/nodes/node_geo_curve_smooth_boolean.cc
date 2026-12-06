@@ -963,15 +963,15 @@ class VoronoiDiagram {
 
 static bke::CurvesGeometry create_smooth_curves(const VoronoiDiagram &vori_a,
                                                 const VoronoiDiagram &vori_b,
+                                                const int resolution,
                                                 const float smooth_k,
                                                 const OperationMode operation_mode,
                                                 const ReprojectionFunc reproject_func)
 {
-  constexpr int num_ab_points = 63;
-  Array<float2> ab_points(num_ab_points);
+  Array<float2> ab_points(resolution + 2);
 
   for (const int i : ab_points.index_range()) {
-    const float t = float(i) / float(num_ab_points - 1);
+    const float t = float(i) / float(ab_points.size() - 1);
     ab_points[i] = float2((1.0f - t) * (1.0f - t), t * t) * 4.0f * smooth_k;
   }
 
@@ -1799,6 +1799,12 @@ static void node_declare(NodeDeclarationBuilder &b)
       .structure_type(StructureType::Dynamic)
       .evaluated_geometry_field()
       .optional_label();
+  b.add_input<decl::Int>("Resolution"_ustr)
+      .default_value(12)
+      .min(1)
+      .structure_type(StructureType::Dynamic)
+      .evaluated_geometry_field()
+      .description("Smoothing distance");
   b.add_input<decl::Menu>("Projection"_ustr)
       .static_items(projection_items)
       .default_value(MenuValue(ProjectionMode::Front))
@@ -1824,6 +1830,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 {
   GeometrySet geometry = params.extract_input<GeometrySet>("Geometry"_ustr);
   Field<float> smooth_field = params.extract_input<Field<float>>("Distance"_ustr);
+  Field<int> resolution_field = params.extract_input<Field<int>>("Resolution"_ustr);
   Field<MenuValue> operation_mode_field =
       params.extract_input<GField>("Operation"_ustr).typed<MenuValue>();
 
@@ -1909,11 +1916,13 @@ static void node_geo_exec(GeoNodeExecParams params)
         curves_field_context.emplace(bke::CurvesFieldContext(curves, bke::AttrDomain::Curve));
         curve_evaluator.emplace(*curves_field_context, curves.curves_num());
         curve_evaluator->add(smooth_field);
+        curve_evaluator->add(resolution_field);
         curve_evaluator->add(operation_mode_field);
         curve_evaluator->evaluate();
 
         const VArray<float> smooth = curve_evaluator->get_evaluated<float>(0);
-        const VArray<MenuValue> operation_modes = curve_evaluator->get_evaluated<MenuValue>(1);
+        const VArray<int> resolutions = curve_evaluator->get_evaluated<int>(1);
+        const VArray<MenuValue> operation_modes = curve_evaluator->get_evaluated<MenuValue>(2);
 
         if (curves.curves_num() == 1) {
           const algo::VoronoiDiagram vori = algo::create_voronoi_diagram(
@@ -1964,10 +1973,11 @@ static void node_geo_exec(GeoNodeExecParams params)
                                                   reprojection_func);
         }
         else {
+          const int resolution = resolutions[1];
           /* Divide by 4 */
           const float smooth_k = smooth[1] / 4.0f;
           curves = algo::create_smooth_curves(
-              vori_a, vori_b, smooth_k, oper_mode, reprojection_func);
+              vori_a, vori_b, resolution, smooth_k, oper_mode, reprojection_func);
         }
         drawing->tag_topology_changed();
       }
