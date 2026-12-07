@@ -165,6 +165,11 @@ struct SymbolClass : SymbolScope {
 
   enum OperatorSide { LHS, RHS };
 
+  bool has_operator(OperatorType type) const
+  {
+    return (overloaded_operators & (uint64_t(1) << uint64_t(type))) != 0;
+  }
+
   Result<SymbolFunction *> lookup_operator(const SymbolTable &table,
                                            ast::Node op_tok,
                                            OperatorType type,

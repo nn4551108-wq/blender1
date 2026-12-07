@@ -122,8 +122,13 @@ Result<SymbolFunction *> SymbolClass::lookup_operator(const SymbolTable &table,
                                                       OperatorSide this_side,
                                                       const SymbolClass &other) const
 {
-  if ((overloaded_operators & (uint64_t(1) << uint64_t(type))) == 0) {
-    return {table.err_func, AstNodeException{op_tok, Diag::InvalidBinaryOperands}};
+  if (!has_operator(type)) {
+    return {table.err_func,
+            AstNodeException{op_tok,
+                             Diag::InvalidBinaryOperands,
+                             this->identifier,
+                             to_str(op_tok.front().type()),
+                             other.identifier}};
   }
 
   SymbolFunction &fn_base = *lookup_function(operator_id(type));
@@ -135,7 +140,13 @@ Result<SymbolFunction *> SymbolClass::lookup_operator(const SymbolTable &table,
   }
   /* TODO(fclem): For now, friend operator are not supported. */
   // return fn_base.lookup_overload(op_tok, table, {&other, this});
-  return {table.err_func, AstNodeException{op_tok, Diag::InvalidBinaryOperands}};
+  /* Note: `other` is the left hand side operand for a right hand side lookup. */
+  return {table.err_func,
+          AstNodeException{op_tok,
+                           Diag::InvalidBinaryOperands,
+                           other.identifier,
+                           to_str(op_tok.front().type()),
+                           this->identifier}};
 }
 
 void SymbolClass::ensure_size_and_align(NodeErrorHandler *err_handler, bool check_st430)

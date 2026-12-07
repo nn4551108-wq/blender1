@@ -945,9 +945,18 @@ static void lex_angle(const std::string_view str,
     preceded_by_space = is_whitespace(str[start - 1]);
   }
 
+  /* Operator syntax also have no space. The BSL keywords are not parsed yet, so we have to
+   * do string comparison. */
+  bool preceded_by_space_or_operator = preceded_by_space;
+  if (prev == Word && !preceded_by_space) {
+    const uint32_t start = offsets[cursor - 1];
+    const uint32_t end = offsets_end[cursor - 1];
+    preceded_by_space_or_operator = str.substr(start, end - start) == "operator";
+  }
+
   /* Mimic the template token identification logic. */
   if (out_type == LThan) {
-    if (!preceded_by_space && prev != AngleOpen) {
+    if (!preceded_by_space_or_operator && prev != AngleOpen) {
       /* TODO(fclem): Can't mutate them here because the whole legacy compiler depends on template
        * token being AngleOpen. */
       // out_type = TemplateOpen;
@@ -968,7 +977,7 @@ static void lex_angle(const std::string_view str,
     }
   }
   else if (out_type == GThan) {
-    if (!preceded_by_space && prev != Minus
+    if (!preceded_by_space_or_operator && prev != Minus
         /* && prev != AngleClose // Only possible if we tag as TemplateClose. See below. */)
     {
       /* TODO(fclem): Can't mutate them here because the whole legacy compiler depends on template

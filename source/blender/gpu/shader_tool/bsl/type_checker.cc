@@ -547,7 +547,25 @@ struct ExpressionTypeParser
 
     ClassId type_id = unary_prefix_operator_return_type(op_type, *right.type);
     if (type_id == builtin::Invalid) {
-      error(t, Diag::InvalidUnaryArgumentType, to_str(op_type), right.type->identifier);
+      /* Try operator overloading. */
+      OperatorType op_t = operator_id_from_token(op_type);
+      auto op = right.type->lookup_operator(table, t, op_t, SymbolClass::LHS, *table.err_cls);
+      if (!op.err.has_value()) {
+        const SymbolFunction &fn_op = *op.unwrap(err);
+        if (is_reference && (op_type == Increment || op_type == Decrement)) {
+          error(t, Diag::ReferenceCannotBindSideEffect);
+          return *table.err_cls;
+        }
+        /* Operator calls are function calls, which are never constexpr. */
+        return *fn_op.return_type;
+      }
+      if (right.type->has_operator(op_t)) {
+        /* The class declares the operator, but no overload matched. */
+        op.unwrap(err);
+      }
+      else {
+        error(t, Diag::InvalidUnaryArgumentType, to_str(op_type), right.type->identifier);
+      }
       return *table.err_cls;
     }
 
@@ -610,7 +628,27 @@ struct ExpressionTypeParser
 
     ClassId type_id = unary_suffix_operator_return_type(*left.type, op_type);
     if (type_id == builtin::Invalid) {
-      error(t, Diag::InvalidUnaryArgumentType, to_str(op_type), left.type->identifier);
+      /* Try operator overloading. */
+      const bool is_incr_or_decr = op_type == Increment || op_type == Decrement;
+      OperatorType op_t = operator_id_from_token(op_type);
+      const SymbolClass &arg_type = is_incr_or_decr ? *table.int_cls : *table.err_cls;
+      auto op = left.type->lookup_operator(table, t, op_t, SymbolClass::LHS, arg_type);
+      if (!op.err.has_value()) {
+        const SymbolFunction &fn_op = *op.unwrap(err);
+        if (is_reference && (op_type == Increment || op_type == Decrement)) {
+          error(t, Diag::ReferenceCannotBindSideEffect);
+          return *table.err_cls;
+        }
+        /* Operator calls are function calls, which are never constexpr. */
+        return *fn_op.return_type;
+      }
+      if (left.type->has_operator(op_t)) {
+        /* The class declares the operator, but no overload matched. */
+        op.unwrap(err);
+      }
+      else {
+        error(t, Diag::InvalidUnaryArgumentType, to_str(op_type), left.type->identifier);
+      }
       return *table.err_cls;
     }
 
@@ -674,11 +712,25 @@ struct ExpressionTypeParser
 
     ClassId type_id = binary_operator_return_type(*lhs.type, op_type, *rhs.type);
     if (type_id == builtin::Invalid) {
-      error(t,
-            Diag::InvalidBinaryOperands,
-            lhs.type->identifier,
-            to_str(op_type),
-            rhs.type->identifier);
+      /* Try operator overloading, mirroring codegen. */
+      OperatorType op_t = operator_id_from_token(op_type);
+      auto op_lhs = lhs.type->lookup_operator(table, t, op_t, SymbolClass::LHS, *rhs.type);
+      if (!op_lhs.err.has_value()) {
+        const SymbolFunction &fn_op = *op_lhs.unwrap(err);
+        /* Operator calls are function calls, which are never constexpr. */
+        return {*fn_op.return_type, ExprFlag::IsNone};
+      }
+      if (lhs.type->has_operator(op_t)) {
+        /* The class declares the operator, but no overload matched. */
+        op_lhs.unwrap(err);
+      }
+      else {
+        error(t,
+              Diag::InvalidBinaryOperands,
+              lhs.type->identifier,
+              to_str(op_type),
+              rhs.type->identifier);
+      }
       return *table.err_cls;
     }
 

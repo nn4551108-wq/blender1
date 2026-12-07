@@ -137,6 +137,8 @@ struct SymbolFunction : SymbolScope {
     if (decl.identifier().name().front() == Operator) {
       TokenType type = decl.identifier().name().child_first().front().type();
       this->op_type = operator_id_from_token(type);
+      /* The parser is expected to reject tokens that are not overloadable operators. */
+      assert(this->op_type != OperatorType::Invalid);
       this->identifier = string(operator_id(this->op_type)) + suffix;
     }
 
@@ -228,12 +230,13 @@ struct SymbolFunction : SymbolScope {
                                            const SymbolTable &table,
                                            const vector<const SymbolClass *> &arg_types);
 
-  /* Tie break between two functions. */
+  /* Tie break between two functions, each ranked against its own argument list. */
   static Result<const SymbolFunction *> tie_break(ast::Node id,
                                                   const SymbolTable &table,
                                                   const SymbolFunction &fn_a,
+                                                  const vector<const SymbolClass *> &args_a,
                                                   const SymbolFunction &fn_b,
-                                                  const vector<const SymbolClass *> &arg_types);
+                                                  const vector<const SymbolClass *> &args_b);
 
   void add_overload(SymbolFunction *fn);
   void add_argument(bool is_const, const SymbolClass &type, ast::Expr default_value = {});

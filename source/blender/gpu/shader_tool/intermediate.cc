@@ -348,15 +348,16 @@ void LexerBase::identify_template_tokens()
     TokenType type = tok.type();
     if (type == '<' || type == '>') {
       Token prev = (*this)[i - 1];
-      const bool preceded_by_space = prev.followed_by_whitespace();
+      const bool preceded_by_space_or_operator = prev.followed_by_whitespace() ||
+                                                 prev.type() == Operator;
       /* Rely on the fact that template are formatted without spaces but comparison isn't. */
       if (type == '<') {
-        if ((!preceded_by_space && prev != AngleOpen) || prev == Template) {
+        if ((!preceded_by_space_or_operator && prev != AngleOpen) || prev == Template) {
           tok.type() = TemplateOpen;
         }
       }
       else {
-        if (!preceded_by_space && (prev != AngleClose) && (prev != Minus)) {
+        if (!preceded_by_space_or_operator && (prev != AngleClose) && (prev != Minus)) {
           tok.type() = TemplateClose;
         }
       }

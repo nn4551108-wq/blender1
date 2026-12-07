@@ -97,6 +97,7 @@ if(WITH_GTESTS)
     tests/grammar_test.cc
     tests/metadata_test.cc
     tests/namespace_test.cc
+    tests/operator_test.cc
     tests/parser_test.cc
     tests/resource_table_test.cc
     tests/shader_tool_testing.hh

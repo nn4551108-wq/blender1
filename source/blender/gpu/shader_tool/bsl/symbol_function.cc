@@ -96,6 +96,11 @@ optional<vector<MatchRank>> SymbolFunction::get_match_ranks(
 static bool is_strictly_better(const std::vector<MatchRank> &candidate,
                                const std::vector<MatchRank> &best)
 {
+  if (candidate.size() != best.size()) {
+    /* Different number of matched arguments, so the candidates are not comparable. */
+    return false;
+  }
+
   bool has_strictly_better_arg = false;
 
   for (size_t i = 0; i < candidate.size(); ++i) {
@@ -186,26 +191,36 @@ Result<SymbolFunction *> SymbolFunction::lookup_overload(
           AstNodeException(id, error_type, original, to_str(arg_types), candidates)};
 }
 
-Result<const SymbolFunction *> SymbolFunction::tie_break(
-    ast::Node id,
-    const SymbolTable &table,
-    const SymbolFunction &fn_a,
-    const SymbolFunction &fn_b,
-    const vector<const SymbolClass *> &arg_types)
+Result<const SymbolFunction *> SymbolFunction::tie_break(ast::Node id,
+                                                         const SymbolTable &table,
+                                                         const SymbolFunction &fn_a,
+                                                         const vector<const SymbolClass *> &args_a,
+                                                         const SymbolFunction &fn_b,
+                                                         const vector<const SymbolClass *> &args_b)
 {
-  const vector<MatchRank> ranks_a = *fn_a.get_match_ranks(table, arg_types);
-  const vector<MatchRank> ranks_b = *fn_a.get_match_ranks(table, arg_types);
+  const optional<vector<MatchRank>> ranks_a = fn_a.get_match_ranks(table, args_a);
+  const optional<vector<MatchRank>> ranks_b = fn_b.get_match_ranks(table, args_b);
 
-  const bool a_is_better = is_strictly_better(ranks_a, ranks_b);
-  const bool b_is_better = is_strictly_better(ranks_b, ranks_a);
+  if (ranks_a && ranks_b) {
+    const bool a_is_better = is_strictly_better(*ranks_a, *ranks_b);
+    const bool b_is_better = is_strictly_better(*ranks_b, *ranks_a);
 
-  if (a_is_better) {
+    if (a_is_better) {
+      return {&fn_a, {}};
+    }
+    if (b_is_better) {
+      return {&fn_b, {}};
+    }
+    /* Tie-Breaker: Neither is strictly better based on argument match ranks. */
+  }
+  else if (ranks_a) {
+    /* Only the left hand side candidate is viable. */
     return {&fn_a, {}};
   }
-  if (b_is_better) {
+  else if (ranks_b) {
+    /* Only the right hand side candidate is viable. */
     return {&fn_b, {}};
   }
-  /* Tie-Breaker: Neither is strictly better based on argument match ranks. */
 
   /* C++ Rule: Prefer non-template functions over template functions. */
   const bool a_is_template = fn_a.is_specialization;
@@ -229,7 +244,7 @@ Result<const SymbolFunction *> SymbolFunction::tie_break(
 
   return {
       table.root.lookup_function(SymbolTable::err_symbol),
-      AstNodeException(id, Diag::OverloadAmbiguous, fn_a.original, to_str(arg_types), candidates)};
+      AstNodeException(id, Diag::OverloadAmbiguous, fn_a.original, to_str(args_a), candidates)};
 }
 
 void SymbolFunction::add_overload(SymbolFunction *fn)
@@ -310,7 +325,11 @@ string operator_resolved_identifier(ast::Id id)
   if (id.front() == Operator) {
     TokenType type = id.child_first().front().type();
     OperatorType op_type = operator_id_from_token(type);
-    return string(operator_id(op_type));
+    if (op_type != OperatorType::Invalid) {
+      return string(operator_id(op_type));
+    }
+    /* Invalid operator tokens should be caught by the parser. Fall back to the raw identifier
+     * to avoid registering a symbol with an empty name. */
   }
   return string(id.str());
 }

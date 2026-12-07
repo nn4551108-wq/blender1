@@ -139,8 +139,7 @@ struct ScopeParser {
           next();
           break;
         case Operator: /* For C++ operators. */
-          next();      /* Match operator keyword. */
-          next();      /* Match operator type token. */
+          operator_declaration();
           break;
         case EndOfFile:
         case BracketClose:
@@ -284,21 +283,36 @@ struct ScopeParser {
           next();
           break;
         case Operator: /* For C++ operators. */
-          next();      /* Match operator keyword. */
-          if (match_if('(')) {
-            match(')');
-          }
-          else if (match_if('[')) {
-            match(']');
-          }
-          else {
-            next(); /* Match operator type token. */
-          }
+          operator_declaration();
           break;
         default:
           error("Unexpected token \"" + to_str(peek()) + "\"");
           return;
       }
+    }
+  }
+
+  void operator_declaration()
+  {
+    next(); /* Match operator keyword. */
+    if (match_if('(')) {
+      match(')');
+    }
+    else if (match_if('[')) {
+      match(']');
+    }
+    else if (match_if('<')) {
+      match_if('<');
+      match_if('=');
+      match_if(LEqual);
+    }
+    else if (match_if('>')) {
+      match_if('>');
+      match_if('=');
+      match_if(GEqual);
+    }
+    else {
+      next(); /* Match operator type token. */
     }
   }
 

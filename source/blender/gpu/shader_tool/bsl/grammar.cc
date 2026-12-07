@@ -1368,8 +1368,6 @@ struct BSLParser {
           case LogicalAnd:
           case Increment:
           case Decrement:
-          case Comma:
-          case Deref:
             next();
             break;
           case ParOpen:

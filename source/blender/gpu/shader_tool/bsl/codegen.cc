@@ -416,7 +416,8 @@ struct CodegenContext : NodeErrorHandler {
       auto op = lhs.type->lookup_operator(ctx.table, t, op_t, SymbolClass::LHS, arg_type);
       if (!op.err.has_value()) {
         const SymbolFunction &fn_op = *op.unwrap(&ctx);
-        lhs.str = fn_op.identifier + '(' + lhs.str + ')';
+        /* Post fix increment and decrement operators take a dummy integer argument. */
+        lhs.str = fn_op.identifier + '(' + lhs.str + (is_incr_or_decr ? ", 0" : "") + ")";
         return {lhs.str, *fn_op.return_type};
       }
       ctx.error(t, Diag::InvalidUnaryOperand, to_str(op_type), lhs.type->identifier);
@@ -470,7 +471,7 @@ struct CodegenContext : NodeErrorHandler {
       /* If both sides are invalid, use neither. */
       if (op_lhs.err.has_value() && op_rhs.err.has_value()) {
         op_lhs.unwrap(&ctx);
-        return rhs;
+        return {"", *ctx.table.err_cls};
       }
       /* If left side op is invalid, use right. */
       if (op_lhs.err.has_value()) {
@@ -482,11 +483,13 @@ struct CodegenContext : NodeErrorHandler {
         const SymbolFunction &op = *op_lhs.unwrap(&ctx);
         return {op.identifier + '(' + lhs.str + ',' + rhs.str + ')', *op.return_type};
       }
-      /* If both sides are valid, do tie break. */
+      /* If both sides are valid, do tie break. Note that the member operator functions exclude
+       * the implicit object parameter from their signature, so each candidate is ranked against
+       * the other operand only. */
       const SymbolFunction &fn_lhs = *op_lhs.unwrap(&ctx);
       const SymbolFunction &fn_rhs = *op_rhs.unwrap(&ctx);
       const SymbolFunction &op = *SymbolFunction::tie_break(
-                                      t, ctx.table, fn_lhs, fn_rhs, {lhs.type, rhs.type})
+                                      t, ctx.table, fn_lhs, {rhs.type}, fn_rhs, {lhs.type})
                                       .unwrap(&ctx);
       if (!op.is_error) {
         return {op.identifier + '(' + lhs.str + ',' + rhs.str + ')', *op.return_type};
