@@ -4338,7 +4338,7 @@ AnimationChannel *get_channel_by_index(const SummaryChannel *root,
     return nullptr;
   }
   int current_index = 0;
-  const AnimationChannel *channel;
+  const AnimationChannel *channel = nullptr;
   if (visit_root) {
     channel = get_channel_by_index_recursive(*root, current_index, search_index);
   }
