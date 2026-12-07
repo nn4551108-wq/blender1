@@ -1610,8 +1610,32 @@ static wmOperatorStatus actkeys_select_more_exec(bContext *C, wmOperator * /*op*
     return OPERATOR_CANCELLED;
   }
 
-  /* perform select changes */
-  select_moreless_action_keys(&ac, SELMAP_MORE);
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArena channels = ed::action::get_data_channels(*C);
+
+    for (DataChannel *channel : channels.data_channels) {
+      const Span<KeyPoint> keys = channel->datapoints();
+      Vector<float> frames_to_select;
+      for (const int i : keys.index_range()) {
+        if (keys[i].is_selected) {
+          continue;
+        }
+        const bool prev_selected = i > 0 && keys[i - 1].is_selected;
+        const bool next_selected = i < keys.size() - 1 && keys[i + 1].is_selected;
+        if (prev_selected || next_selected) {
+          frames_to_select.append(keys[i].frame);
+        }
+      }
+      for (const float frame : frames_to_select) {
+        channel->change_datapoint_selection(SelectionMode::ADD, Bounds<float>{frame, frame});
+      }
+    }
+  }
+  else {
+    /* perform select changes */
+    select_moreless_action_keys(&ac, SELMAP_MORE);
+  }
 
   /* set notifier that keyframe selection has changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
