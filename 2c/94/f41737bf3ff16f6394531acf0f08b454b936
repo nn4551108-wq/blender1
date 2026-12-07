@@ -1,1 +1,2 @@
 Referenced by issue #167746, Potential undocumented change where bpy.types.PropertyGroup no longer stores name attribute in ImportHelper/Operator class
+Referenced by issue #167752, Get Extensions "Available" panel enabled by default causes severe lag, no option to disable by default
