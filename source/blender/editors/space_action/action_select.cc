@@ -16,6 +16,7 @@
 #include "BLI_array.hh"
 #include "BLI_lasso_2d.hh"
 #include "BLI_listbase.hh"
+#include "BLI_set.hh"
 #include "BLI_utildefines.hh"
 
 #include "DNA_anim_types.h"
@@ -1395,7 +1396,54 @@ static wmOperatorStatus actkeys_columnselect_exec(bContext *C, wmOperator *op)
   /* action to take depends on the mode */
   mode = RNA_enum_get(op->ptr, "mode");
 
-  if (mode == ACTKEYS_COLUMNSEL_MARKERS_BETWEEN) {
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArena channels = ed::action::get_data_channels(*C);
+
+    if (mode == ACTKEYS_COLUMNSEL_MARKERS_BETWEEN) {
+      if (ED_markers_get_selected(ac.markers).size() >= 2) {
+        float min, max;
+        ED_markers_get_minmax(ac.markers, true, &min, &max);
+        const Bounds<float> range = {min - 0.5f, max + 0.5f};
+        for (DataChannel *channel : channels.data_channels) {
+          channel->change_datapoint_selection(SelectionMode::ADD, range);
+        }
+      }
+    }
+    else {
+      /* `column_frames` are the frames on which the all keyframes will be selected on. */
+      Set<float> column_frames;
+      switch (mode) {
+        case ACTKEYS_COLUMNSEL_KEYS:
+          for (DataChannel *channel : channels.data_channels) {
+            for (const KeyPoint &point : channel->datapoints()) {
+              if (point.is_selected) {
+                column_frames.add(point.frame);
+              }
+            }
+          }
+          break;
+        case ACTKEYS_COLUMNSEL_CFRA:
+          column_frames.add(float(ac.scene->r.cfra));
+          break;
+        case ACTKEYS_COLUMNSEL_MARKERS_COLUMN:
+          for (const TimeMarker *marker : ED_markers_get_selected(ac.markers)) {
+            column_frames.add(float(marker->frame));
+          }
+          break;
+        default:
+          BLI_assert_unreachable();
+          break;
+      }
+
+      for (DataChannel *channel : channels.data_channels) {
+        for (const float frame : column_frames) {
+          channel->change_datapoint_selection(SelectionMode::ADD, {frame, frame});
+        }
+      }
+    }
+  }
+  else if (mode == ACTKEYS_COLUMNSEL_MARKERS_BETWEEN) {
     markers_selectkeys_between(&ac);
   }
   else {
