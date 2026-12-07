@@ -1165,20 +1165,38 @@ static bool delete_action_keys(bContext &C)
     /* We want to visit all data channels here even if collapsed. Any channel selection will bubble
      * up to the summary so it will be visible to the user. */
     const ChannelVisitRule visit_rule = ChannelVisitRule::DATACHANNEL | ChannelVisitRule::UNLOCKED;
-    foreach_channel(*arena->root(), visit_rule, [&changed_final](AnimationChannel &channel) {
+    Set<void *> deleted_data;
+    foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
       BLI_assert(channel.type() == AnimationChannelType::DATA);
       DataChannel &data_channel = static_cast<DataChannel &>(channel);
       switch (data_channel.data_type()) {
         case DataChannelType::DRIVER:
         case DataChannelType::FCURVE: {
           FCurve *fcurve = data_channel.get_source<FCurve>();
-          changed_final |= BKE_fcurve_delete_keys_selected(*fcurve);
-          /* TODO delete FCurve if empty */
+          const bool changed = BKE_fcurve_delete_keys_selected(*fcurve);
+          if (changed && BKE_fcurve_is_empty(fcurve)) {
+            ed::animfilter::delete_datachannel_source(data_channel, deleted_data);
+          }
+          changed_final |= changed;
           break;
         }
-        case DataChannelType::GREASE_PENCIL:
-          /* TODO */
+        case DataChannelType::GREASE_PENCIL: {
+          using namespace blender::bke::greasepencil;
+          const ChannelTag *id_tag = data_channel.tags().first_by_type(
+              ChannelTagType::ANIMATED_ID);
+          if (!id_tag) {
+            BLI_assert_unreachable();
+            return;
+          }
+          Layer &layer = data_channel.get_source<GreasePencilLayer>()->wrap();
+          GreasePencil *grease_pencil = id_cast<GreasePencil *>(id_tag->source_data().owner_id);
+          const bool changed = ed::greasepencil::remove_all_selected_frames(*grease_pencil, layer);
+          if (changed) {
+            DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
+          }
+          changed_final |= changed;
           break;
+        }
       }
     });
   }

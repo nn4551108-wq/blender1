@@ -2949,60 +2949,6 @@ void ED_anim_ale_fcurve_delete(bAnimContext &ac, bAnimListElem &ale)
   tag_update_animation_element(&ale);
 }
 
-static void delete_datachannel(ed::animfilter::DataChannel &data_channel,
-                               Set<void *> &deleted_data)
-{
-  using namespace ed::animfilter;
-  switch (data_channel.data_type()) {
-    case DataChannelType::DRIVER: {
-      FCurve *fcurve = data_channel.get_source<FCurve>();
-      const ChannelTag *id_tag = data_channel.tags().first_by_type(ChannelTagType::ANIMATED_ID);
-      if (!id_tag) {
-        BLI_assert_unreachable();
-        return;
-      }
-      if (!deleted_data.add(fcurve)) {
-        return;
-      }
-      ID *id = id_tag->source_data().owner_id;
-      animrig::animdata_fcurve_delete(BKE_animdata_from_id(id), fcurve);
-      break;
-    }
-
-    case DataChannelType::FCURVE: {
-      FCurve *fcurve = data_channel.get_source<FCurve>();
-      const ChannelTag *action_tag = data_channel.tags().first_by_type(ChannelTagType::ACTION);
-      if (!action_tag) {
-        BLI_assert_unreachable();
-        return;
-      }
-      animrig::Action &action = action_tag->source_data().data_as<bAction>()->wrap();
-      if (!deleted_data.add(fcurve)) {
-        return;
-      }
-      action_fcurve_remove(action, *fcurve);
-      break;
-    }
-
-    case DataChannelType::GREASE_PENCIL: {
-      using namespace blender::bke::greasepencil;
-      const ChannelTag *id_tag = data_channel.tags().first_by_type(ChannelTagType::ANIMATED_ID);
-      if (!id_tag) {
-        BLI_assert_unreachable();
-        return;
-      }
-      GreasePencil *grease_pencil = id_cast<GreasePencil *>(id_tag->source_data().owner_id);
-      Layer &layer = data_channel.get_source<GreasePencilLayer>()->wrap();
-      if (!deleted_data.add(&layer)) {
-        return;
-      }
-      grease_pencil->remove_layer(layer);
-      DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
-      break;
-    }
-  }
-}
-
 static wmOperatorStatus animchannels_delete_exec(bContext *C, wmOperator * /*op*/)
 {
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
@@ -3019,7 +2965,7 @@ static wmOperatorStatus animchannels_delete_exec(bContext *C, wmOperator * /*op*
                                         ChannelVisitRule::IGNORE_CHILDREN_OF_VISITED;
     foreach_channel(*arena->root(), visit_rule, [&deleted_data](AnimationChannel &channel) {
       if (channel.type() == AnimationChannelType::DATA) {
-        delete_datachannel(static_cast<DataChannel &>(channel), deleted_data);
+        delete_datachannel_source(static_cast<DataChannel &>(channel), deleted_data);
         return;
       }
       if (channel.type() != AnimationChannelType::SUMMARY) {
@@ -3032,7 +2978,7 @@ static wmOperatorStatus animchannels_delete_exec(bContext *C, wmOperator * /*op*
         if (child_channel.type() != AnimationChannelType::DATA) {
           return;
         }
-        delete_datachannel(static_cast<DataChannel &>(child_channel), deleted_data);
+        delete_datachannel_source(static_cast<DataChannel &>(child_channel), deleted_data);
       });
     });
   }
@@ -6387,6 +6333,62 @@ void setting_button_pushed(bContext *C, void *setting_key, void * /*arg2*/)
   channel_under_cursor->set_setting(key, state.value != ChannelSettingValue::ON);
 
   WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
+}
+
+void delete_datachannel_source(ed::animfilter::DataChannel &data_channel,
+                               Set<void *> &deleted_data)
+{
+  using namespace ed::animfilter;
+  switch (data_channel.data_type()) {
+    case DataChannelType::DRIVER: {
+      FCurve *fcurve = data_channel.get_source<FCurve>();
+      const ChannelTag *id_tag = data_channel.tags().first_by_type(ChannelTagType::ANIMATED_ID);
+      if (!id_tag) {
+        BLI_assert_unreachable();
+        return;
+      }
+      if (!deleted_data.add(fcurve)) {
+        return;
+      }
+      ID *id = id_tag->source_data().owner_id;
+      animrig::animdata_fcurve_delete(BKE_animdata_from_id(id), fcurve);
+      DEG_id_tag_update(id, ID_RECALC_ANIMATION);
+      break;
+    }
+
+    case DataChannelType::FCURVE: {
+      FCurve *fcurve = data_channel.get_source<FCurve>();
+      const ChannelTag *action_tag = data_channel.tags().first_by_type(ChannelTagType::ACTION);
+      if (!action_tag) {
+        /* This can happen for NLA curves since they are not part of an action. */
+        return;
+      }
+      animrig::Action &action = action_tag->source_data().data_as<bAction>()->wrap();
+      if (!deleted_data.add(fcurve)) {
+        return;
+      }
+      action_fcurve_remove(action, *fcurve);
+      DEG_id_tag_update(&action.id, ID_RECALC_ANIMATION);
+      break;
+    }
+
+    case DataChannelType::GREASE_PENCIL: {
+      using namespace blender::bke::greasepencil;
+      const ChannelTag *id_tag = data_channel.tags().first_by_type(ChannelTagType::ANIMATED_ID);
+      if (!id_tag) {
+        BLI_assert_unreachable();
+        return;
+      }
+      GreasePencil *grease_pencil = id_cast<GreasePencil *>(id_tag->source_data().owner_id);
+      Layer &layer = data_channel.get_source<GreasePencilLayer>()->wrap();
+      if (!deleted_data.add(&layer)) {
+        return;
+      }
+      grease_pencil->remove_layer(layer);
+      DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
+      break;
+    }
+  }
 }
 
 }  // namespace ed::animfilter

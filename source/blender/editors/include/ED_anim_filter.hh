@@ -1284,5 +1284,14 @@ void sync_runtime(const AnimfilterSpaceRuntime &from, AnimfilterSpaceRuntime &to
 
 void sync_region_sizes(const ListBaseT<ARegion> &from, ListBaseT<ARegion> &to);
 
+/**
+ * Deletes the underlying data of the `data_channel`. The channel itself is not deleted.
+ *
+ * \param deleted_data Before deleting data, it is checked if the pointer is already in the set.
+ * Any data deleted will be added here. This is because multiple channels can point to the same
+ * source data potentially leading to double frees.
+ */
+void delete_datachannel_source(DataChannel &data_channel, Set<void *> &deleted_data);
+
 }  // namespace ed::animfilter
 }  // namespace blender
