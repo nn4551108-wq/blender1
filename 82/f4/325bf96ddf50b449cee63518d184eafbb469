@@ -1,1 +1,2 @@
 Referenced by issue #167723, Loading .blend files fail to locate the correct fonts for text strips in VSE and causing crash
+Referenced by pull request #166912, Fix #166367: Make BLF drawing state thread-local to fix concurrency problems
