@@ -5631,7 +5631,7 @@ static wmOperatorStatus channels_bake_exec(bContext *C, wmOperator *op)
       return OPERATOR_CANCELLED;
     }
     const ChannelVisitRule visit_rule = ChannelVisitRule::VISIBLE | ChannelVisitRule::SELECTED |
-                                        ChannelVisitRule::DATACHANNEL;
+                                        ChannelVisitRule::DATACHANNEL | ChannelVisitRule::UNLOCKED;
     foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
       BLI_assert(channel.type() == AnimationChannelType::DATA);
       DataChannel &data_channel = static_cast<DataChannel &>(channel);
@@ -5771,23 +5771,18 @@ static wmOperatorStatus slot_channels_move_to_new_action_exec(bContext *C, wmOpe
     if (!arena.has_value()) {
       return OPERATOR_CANCELLED;
     }
-    for (SummaryChannel *summary_channel : arena->summary_channels) {
-      if (!summary_channel->is_selected()) {
-        continue;
-      }
-      if (!summary_channel->source_is_type(RNA_ActionSlot)) {
-        continue;
-      }
-      Slot *slot = static_cast<Slot *>(summary_channel->source().data);
-      ChannelTag *action_tag = summary_channel->tags().first_by_type(ChannelTagType::ACTION);
+    const ChannelVisitRule visit_rule = ChannelVisitRule::SELECTED | ChannelVisitRule::VISIBLE;
+    foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
+      Slot *slot = static_cast<Slot *>(channel.source().data);
+      ChannelTag *action_tag = channel.tags().first_by_type(ChannelTagType::ACTION);
       if (!action_tag) {
         /* The slot should always have an action tag. */
         BLI_assert_unreachable();
-        continue;
+        return;
       }
       bAction *action = reinterpret_cast<bAction *>(action_tag->source_data().data);
       slots.append({slot, action});
-    }
+    });
   }
   else {
     ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
