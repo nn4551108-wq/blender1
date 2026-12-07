@@ -9,3 +9,4 @@ Referenced by issue #164323, UV Editor: Edge Ring Select (Ctrl+Alt+Click) freeze
 Referenced by issue #156888, "UV Island Selection Mode (4) is hidden when Sync Selection is enabled."
 Referenced by issue #153492, Slow UV Box Selection in Edge Island Mode
 Referenced by issue #147649, dynamic enum with matcap previews no longer works
+Referenced by commit 75e6c610ec644f6cc3b7f47b1306603633e1636d, Fix: wrong UV selection box-selecting in the viewport with sticky select
