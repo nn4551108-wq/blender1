@@ -2663,11 +2663,10 @@ static wmOperatorStatus animchannels_ungroup_exec(bContext *C, wmOperator * /*op
     if (!arena.has_value()) {
       return OPERATOR_CANCELLED;
     }
-    const ChannelVisitRule visit_rule = ChannelVisitRule::VISIBLE | ChannelVisitRule::SELECTED;
+    const ChannelVisitRule visit_rule = ChannelVisitRule::VISIBLE | ChannelVisitRule::SELECTED |
+                                        ChannelVisitRule::DATACHANNEL;
     foreach_channel(*arena->root(), visit_rule, [](AnimationChannel &channel) {
-      if (channel.type() != AnimationChannelType::DATA) {
-        return;
-      }
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
       DataChannel &data_channel = static_cast<DataChannel &>(channel);
       if (data_channel.data_type() != DataChannelType::FCURVE) {
         return;
@@ -5306,8 +5305,8 @@ static wmOperatorStatus graphkeys_view_selected_channels_exec(bContext *C, wmOpe
     const ChannelVisitRule visit_rule = ChannelVisitRule::VISIBLE | ChannelVisitRule::SELECTED |
                                         ChannelVisitRule::IGNORE_CHILDREN_OF_VISITED;
     Set<AnimationChannel *> visited_channels;
+    ScrArea *area = CTX_wm_area(C);
     foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
-      ScrArea *area = CTX_wm_area(C);
       ChannelTag *id_tag = channel.tags().first_by_type(ChannelTagType::ANIMATED_ID);
       ID *id = id_tag ? id_tag->source_data().owner_id : nullptr;
       std::optional<rctf> channel_data_bounds = get_channel_data_bounds(
@@ -5631,20 +5630,21 @@ static wmOperatorStatus channels_bake_exec(bContext *C, wmOperator *op)
     if (!arena.has_value()) {
       return OPERATOR_CANCELLED;
     }
-    for (DataChannel *data_channel : arena->data_channels) {
-      if (data_channel->data_type() != DataChannelType::FCURVE) {
-        continue;
+    const ChannelVisitRule visit_rule = ChannelVisitRule::VISIBLE | ChannelVisitRule::SELECTED |
+                                        ChannelVisitRule::DATACHANNEL;
+    foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      if (data_channel.data_type() != DataChannelType::FCURVE) {
+        return;
       }
-      if (!data_channel->is_selected()) {
-        continue;
-      }
-      FCurveChannel *fcurve_channel = static_cast<FCurveChannel *>(data_channel);
-      FCurve *fcurve = data_channel->get_source<FCurve>();
-      TimeMapping fcurve_to_scene_time = fcurve_channel->get_time_mapping();
-      int2 fcurve_range(fcurve_to_scene_time.unmap(scene_range[0]),
-                        fcurve_to_scene_time.unmap(scene_range[1]));
+      FCurveChannel &fcurve_channel = static_cast<FCurveChannel &>(data_channel);
+      FCurve *fcurve = data_channel.get_source<FCurve>();
+      const TimeMapping fcurve_to_scene_time = fcurve_channel.get_time_mapping();
+      const int2 fcurve_range(fcurve_to_scene_time.unmap(scene_range[0]),
+                              fcurve_to_scene_time.unmap(scene_range[1]));
       bake_fcurve(fcurve, fcurve_range, step, bake_modifiers, remove_existing, interpolation_type);
-    }
+    });
   }
   else {
     ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
