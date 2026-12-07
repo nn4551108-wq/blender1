@@ -1,2 +1,3 @@
 Referenced by issue #161229, Blender LTS: Maintenance Task 5.2
 Referenced by issue #166139, 5.3: Candidates for corrective releases
+Referenced by pull request #167755, Fix: Nodes: improve forward compatibility for socket type changes (5.3 backport)
