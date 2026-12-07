@@ -250,6 +250,9 @@ static const Map<StringRef, StringRef> &subtype_none_to_pixel()
 
 static void socket_data_read_data(BlendDataReader *reader, bNodeTreeInterfaceSocket &socket)
 {
+  if (socket.socket_type == nullptr) {
+    return;
+  }
   bool data_read = false;
   socket_data_to_static_type(socket.socket_type, [&]<typename SocketDataType>() {
     socket_data_read_data_impl(reader, reinterpret_cast<SocketDataType **>(&socket.socket_data));
