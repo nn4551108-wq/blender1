@@ -1439,34 +1439,44 @@ static wmOperatorStatus actkeys_select_linked_exec(bContext *C, wmOperator * /*o
 {
   bAnimContext ac;
 
-  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  eAnimFilter_Flags filter;
-
-  KeyframeEditFunc ok_cb = ANIM_editkeyframes_ok(BEZT_OK_SELECTED);
-  KeyframeEditFunc sel_cb = ANIM_editkeyframes_select(SELECT_ADD);
-
   /* get editor data */
   if (ANIM_animdata_get_context(C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
-  /* loop through all of the keys and select additional keyframes based on these */
-  filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FCURVESONLY |
-            ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArena channels = ed::action::get_data_channels(*C);
 
-  for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
-
-    /* check if anything selected? */
-    if (ANIM_fcurve_keyframes_loop(nullptr, fcu, nullptr, ok_cb, nullptr)) {
-      /* select every keyframe in this curve then */
-      ANIM_fcurve_keyframes_loop(nullptr, fcu, nullptr, sel_cb, nullptr);
+    for (DataChannel *channel : channels.data_channels) {
+      if (is_any_data_selected(*channel)) {
+        channel->change_datapoint_selection(SelectionMode::ADD);
+      }
     }
   }
+  else {
+    KeyframeEditFunc ok_cb = ANIM_editkeyframes_ok(BEZT_OK_SELECTED);
+    KeyframeEditFunc sel_cb = ANIM_editkeyframes_select(SELECT_ADD);
 
-  /* Cleanup */
-  ANIM_animdata_freelist(&anim_data);
+    /* loop through all of the keys and select additional keyframes based on these */
+    const eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
+                                      ANIMFILTER_FCURVESONLY | ANIMFILTER_NODUPLIS);
+    ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
+    ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+
+    for (bAnimListElem &ale : anim_data) {
+      FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+
+      /* check if anything selected? */
+      if (ANIM_fcurve_keyframes_loop(nullptr, fcu, nullptr, ok_cb, nullptr)) {
+        /* select every keyframe in this curve then */
+        ANIM_fcurve_keyframes_loop(nullptr, fcu, nullptr, sel_cb, nullptr);
+      }
+    }
+
+    /* Cleanup */
+    ANIM_animdata_freelist(&anim_data);
+  }
 
   /* set notifier that keyframe selection has changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
