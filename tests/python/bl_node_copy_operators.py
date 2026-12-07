@@ -537,7 +537,8 @@ class NodeMakeGroupTest(AbstractNodeCopyOperatorTest):
             with self.subTest(case=test_case):
                 test_group_tree = find_test_group(test_tree, f"test.{test_case}").node_tree
                 expected_group_tree = find_test_group(expected_tree, f"group_insert.{test_case}").node_tree
-                mapping = execute__group_insert(test_options(test_case), test_case, test_group_tree, expected_group_tree)
+                mapping = execute__group_insert(test_options(test_case), test_case,
+                                                test_group_tree, expected_group_tree)
                 self.compare(mapping)
 
     def test_ungroup(self):
@@ -628,8 +629,10 @@ def generate_test_data():
         execute__group_insert(test_options(test_case), test_case, expected_group_tree__group_insert)
 
     expected_tree__ungroup = copy_modifier_tree(expected_tree__make_group, ob.modifiers["ExpectedUngroup"])
-    expected_tree__group_separate_copy = copy_modifier_tree(expected_tree__make_group, ob.modifiers["ExpectedGroupSeparateCopy"])
-    expected_tree__group_separate_move = copy_modifier_tree(expected_tree__make_group, ob.modifiers["ExpectedGroupSeparateMove"])
+    expected_tree__group_separate_copy = copy_modifier_tree(
+        expected_tree__make_group, ob.modifiers["ExpectedGroupSeparateCopy"])
+    expected_tree__group_separate_move = copy_modifier_tree(
+        expected_tree__make_group, ob.modifiers["ExpectedGroupSeparateMove"])
     for test_case in test_cases():
         src_node__ungroup = find_test_group(expected_tree__ungroup, f"make_group.{test_case}")
         src_node__separate_copy = find_test_group(expected_tree__group_separate_copy, f"make_group.{test_case}")
