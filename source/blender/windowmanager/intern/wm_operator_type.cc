@@ -26,6 +26,7 @@
 #include "BKE_idprop.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -132,8 +133,8 @@ static void wm_operatortype_append__end(wmOperatorType *ot)
   WM_operatortype_props_advanced_end(ot);
 
   /* XXX All ops should have a description but for now allow them not to. */
-  RNA_def_struct_ui_text(
-      ot->srna, ot->name, ot->description ? ot->description : UNDOCUMENTED_OPERATOR_TIP);
+  rna::StructBuilder srna = ot->srna;
+  srna.label(ot->name).description(ot->description ? ot->description : UNDOCUMENTED_OPERATOR_TIP);
   RNA_def_struct_identifier(&RNA_blender_rna_get(), ot->srna, ot->idname);
 
   BLI_assert(WM_operator_bl_idname_is_valid(ot->idname));
@@ -578,8 +579,12 @@ wmOperatorTypeMacro *WM_operatortype_macro_define(wmOperatorType *ot, const char
   BLI_addtail(&ot->macro, otmacro);
 
   /* Operator should always be found but in the event its not. don't segfault. */
+  rna::StructBuilder srna = ot->srna;
   if (wmOperatorType *otsub = WM_operatortype_find(idname, false)) {
-    RNA_def_pointer_runtime(ot->srna, otsub->idname, otsub->srna, otsub->name, otsub->description);
+    srna.add_pointer(otsub->idname)
+        .struct_type(otsub->srna)
+        .label(otsub->name)
+        .description(otsub->description);
   }
 
   return otmacro;

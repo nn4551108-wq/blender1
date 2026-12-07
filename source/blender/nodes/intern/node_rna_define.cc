@@ -26,7 +26,7 @@ const EnumPropertyItem *enum_items_filter(const EnumPropertyItem *original_item_
   return item_array;
 }
 
-PropertyRNA *RNA_def_node_enum(StructRNA *srna,
+PropertyRNA *RNA_def_node_enum(rna::StructBuilder srna,
                                const char *identifier,
                                const char *ui_name,
                                const char *ui_description,
@@ -36,10 +36,9 @@ PropertyRNA *RNA_def_node_enum(StructRNA *srna,
                                const EnumPropertyItemFunc item_func,
                                const bool allow_animation)
 {
-  PropertyRNA *prop = RNA_def_property(srna, identifier, PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_funcs_runtime(
-      prop, accessors.getter, accessors.setter, item_func, nullptr, nullptr);
-  RNA_def_property_enum_items(prop, static_items);
+  PropertyRNA *prop = srna.add_enum(identifier)
+                          .funcs(accessors.getter, accessors.setter, item_func)
+                          .items(static_items);
   if (default_value.has_value()) {
     RNA_def_property_enum_default(prop, *default_value);
   }
@@ -55,7 +54,7 @@ PropertyRNA *RNA_def_node_enum(StructRNA *srna,
   return prop;
 }
 
-PropertyRNA *RNA_def_node_boolean(StructRNA *srna,
+PropertyRNA *RNA_def_node_boolean(rna::StructBuilder srna,
                                   const char *identifier,
                                   const char *ui_name,
                                   const char *ui_description,
@@ -63,9 +62,7 @@ PropertyRNA *RNA_def_node_boolean(StructRNA *srna,
                                   std::optional<bool> default_value,
                                   bool allow_animation)
 {
-  PropertyRNA *prop = RNA_def_property(srna, identifier, PROP_BOOLEAN, PROP_NONE);
-  RNA_def_property_boolean_funcs_runtime(
-      prop, accessors.getter, accessors.setter, nullptr, nullptr);
+  PropertyRNA *prop = srna.add_bool(identifier).funcs(accessors.getter, accessors.setter);
   if (default_value.has_value()) {
     RNA_def_property_boolean_default(prop, *default_value);
   }

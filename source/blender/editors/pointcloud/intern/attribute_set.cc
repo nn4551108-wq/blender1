@@ -26,6 +26,7 @@
 #include "ED_view3d.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 
 #include "UI_interface_layout.hh"
 #include "UI_resources.hh"

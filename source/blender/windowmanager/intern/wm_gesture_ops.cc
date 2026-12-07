@@ -721,8 +721,6 @@ static wmOperatorStatus gesture_lasso_exec(bContext *C, wmOperator *op)
 
 void WM_OT_lasso_gesture(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Lasso Gesture";
   ot->idname = "WM_OT_lasso_gesture";
   ot->description = "Draw a shape defined by the cursor";
@@ -937,8 +935,6 @@ static wmOperatorStatus gesture_polyline_exec(bContext *C, wmOperator *op)
 
 void WM_OT_polyline_gesture(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Polyline Gesture";
   ot->idname = "WM_OT_polyline_gesture";
   ot->description = "Outline a selection area with each mouse click";
@@ -1272,8 +1268,6 @@ void WM_gesture_straightline_cancel(bContext *C, wmOperator *op)
 /* Template to copy from. */
 void WM_OT_straightline_gesture(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Straight Line Gesture";
   ot->idname = "WM_OT_straightline_gesture";
   ot->description = "Draw a straight line defined by the cursor";

@@ -29,6 +29,8 @@
 
 #include "NOD_composite.hh"
 
+#include "RNA_builder.hh"
+
 #include "UI_interface.hh"
 #include "UI_interface_layout.hh"
 

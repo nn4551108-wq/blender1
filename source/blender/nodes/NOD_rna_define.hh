@@ -14,6 +14,7 @@
 
 #include "DNA_node_types.h"
 
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_types.hh" /* For notifier defines */
@@ -113,7 +114,7 @@ struct BooleanRNAAccessors {
 const EnumPropertyItem *enum_items_filter(const EnumPropertyItem *original_item_array,
                                           FunctionRef<bool(const EnumPropertyItem &item)> fn);
 
-PropertyRNA *RNA_def_node_enum(StructRNA *srna,
+PropertyRNA *RNA_def_node_enum(rna::StructBuilder srna,
                                const char *identifier,
                                const char *ui_name,
                                const char *ui_description,
@@ -123,7 +124,7 @@ PropertyRNA *RNA_def_node_enum(StructRNA *srna,
                                const EnumPropertyItemFunc item_func = nullptr,
                                bool allow_animation = false);
 
-PropertyRNA *RNA_def_node_boolean(StructRNA *srna,
+PropertyRNA *RNA_def_node_boolean(rna::StructBuilder srna,
                                   const char *identifier,
                                   const char *ui_name,
                                   const char *ui_description,

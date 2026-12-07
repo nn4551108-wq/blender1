@@ -17,6 +17,7 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -112,8 +113,9 @@ void BPY_RNA_operator_macro_wrapper(wmOperatorType *ot, void *userdata)
   ot->rna_ext = data->rna_ext;
 
   /* Use i18n context from rna_ext.srna if possible (py operators). */
+  rna::StructBuilder srna = ot->srna;
   if (ot->rna_ext.srna) {
-    RNA_def_struct_translation_context(ot->srna, RNA_struct_translation_context(ot->rna_ext.srna));
+    srna.translation_context(RNA_struct_translation_context(ot->rna_ext.srna));
   }
 
   operator_properties_init(ot);
