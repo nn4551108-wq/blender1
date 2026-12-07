@@ -411,6 +411,19 @@ TimeMarker *ED_markers_get_first_selected(ListBaseT<TimeMarker> *markers)
   return nullptr;
 }
 
+Vector<TimeMarker *> ED_markers_get_selected(ListBaseT<TimeMarker> *markers)
+{
+  Vector<TimeMarker *> selected_markers;
+  if (markers) {
+    for (TimeMarker &marker : *markers) {
+      if (marker.flag & SELECT) {
+        selected_markers.append(&marker);
+      }
+    }
+  }
+  return selected_markers;
+}
+
 bool ED_markers_region_visible(const ScrArea *area, const ARegion *region)
 {
   if (region->winy <= (UI_ANIM_MINY + UI_MARKER_MARGIN_Y)) {

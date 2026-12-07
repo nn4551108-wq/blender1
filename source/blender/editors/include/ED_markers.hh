@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "BLI_vector.hh"
+
 #include "DNA_listBase.h"
 
 namespace blender {
@@ -115,6 +117,13 @@ void ED_markers_select_all(ListBaseT<TimeMarker> *markers, int action);
  * Get the first selected marker.
  */
 TimeMarker *ED_markers_get_first_selected(ListBaseT<TimeMarker> *markers);
+
+/**
+ * Get all selected markers, in list order.
+ *
+ * \param markers: may be null, in which case an empty vector is returned.
+ */
+Vector<TimeMarker *> ED_markers_get_selected(ListBaseT<TimeMarker> *markers);
 
 /**
  * Returns true if the marker region is currently visible in the area.
