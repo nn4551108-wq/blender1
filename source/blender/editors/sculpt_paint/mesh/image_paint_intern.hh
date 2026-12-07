@@ -106,6 +106,7 @@ struct BlurScratchTiles {
 struct ImageData : NonCopyable {
   Image *image = nullptr;
   CanvasImageUser image_user;
+  eImagePaint_Interpolation interp = IMAGEPAINT_INTERP_LINEAR;
   bool is_data_colorspace = false;
 
   Map<bke::image::TileNumber, ImBuf *> image_buffers = {};

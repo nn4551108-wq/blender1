@@ -130,13 +130,13 @@ std::string BKE_paint_canvas_key_get(ImagePaintSettings &settings, Object *ob)
   else if (std::optional<CanvasImageData> canvas_image_data = BKE_paint_canvas_image_get(settings,
                                                                                          *ob))
   {
-    image = canvas_image_data->first;
+    image = canvas_image_data->image;
 
-    if (std::holds_alternative<ImageUser *>(canvas_image_data->second)) {
-      tile_user = *std::get<ImageUser *>(canvas_image_data->second);
+    if (std::holds_alternative<ImageUser *>(canvas_image_data->image_user)) {
+      tile_user = *std::get<ImageUser *>(canvas_image_data->image_user);
     }
     else {
-      tile_user = std::get<ImageUser>(canvas_image_data->second);
+      tile_user = std::get<ImageUser>(canvas_image_data->image_user);
     }
   }
 

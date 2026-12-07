@@ -618,7 +618,12 @@ bool BKE_object_sculpt_use_dyntopo(const Object *object);
 /* paint_canvas.cc */
 
 using CanvasImageUser = std::variant<ImageUser, ImageUser *>;
-using CanvasImageData = std::pair<Image *, CanvasImageUser>;
+
+struct CanvasImageData {
+  Image *image;
+  CanvasImageUser image_user;
+  eImagePaint_Interpolation interp;
+};
 
 /**
  * Create a key that can be used to compare with previous ones to identify changes.
