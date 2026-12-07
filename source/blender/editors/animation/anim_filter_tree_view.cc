@@ -536,6 +536,19 @@ std::optional<ChannelItem::SliderProperty> ChannelItem::get_row_slider_property(
 
 void ChannelItem::build_row_settings(const ChannelTreeView &tree_view, ui::Layout &layout)
 {
+  /* Special case for shape key mode of dopesheet. */
+  if (tree_view.is_shape_key_editor()) {
+    if (channel_.type() != AnimationChannelType::SUMMARY || !channel_.source_is_type(RNA_ShapeKey))
+    {
+      return;
+    }
+    PointerRNA key_block_ptr = this->channel_.source();
+    layout.prop(&key_block_ptr, "mute", ui::eUI_Item_Flag(0), "", ICON_NONE);
+    layout.prop(&key_block_ptr, "lock_shape", ui::eUI_Item_Flag(0), "", ICON_NONE);
+    return;
+  }
+
+  /* Normal case. */
   const ChannelSettings &settings = channel_.channel_settings();
   for (const int setting_int : IndexRange(int(ChannelSettingKey::_MAX))) {
     const ChannelSettingKey key = ChannelSettingKey(setting_int);
