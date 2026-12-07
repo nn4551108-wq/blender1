@@ -329,11 +329,15 @@ ccl_device_inline void light_sample_to_volume_shadow_ray(
   shadow_ray_setup(sd, ls, P, ray, false);
 }
 
+/* Most non-occluding surfaces (volume bounds, transparent shadows) a candidate visibility ray
+ * steps over before the light counts as blocked. Bounds the loop. */
+#define RESTIR_VISIBILITY_MAX_PASS_THROUGH_HITS 8 // TODO(Tri): Maybe decrease this?
+
 /* Binary occlusion for ReSTIR candidate weights. 
  * Volume boundary surfaces & surfaces with transparent shadows do not occlude. */
 ccl_device_inline bool light_ray_blocked_for_candidate(KernelGlobals kg, ccl_private Ray *ray)
 {
-  for (int hit = 0; hit < 8; hit++) {
+  for (int hit = 0; hit < RESTIR_VISIBILITY_MAX_PASS_THROUGH_HITS; hit++) {
     Intersection isect;
     if (!scene_intersect(kg, ray, PATH_RAY_VISIBILITY_SHADOW_OPAQUE, &isect)) {
       return false;

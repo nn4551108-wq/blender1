@@ -585,6 +585,9 @@ ccl_device_inline void film_add_reservoir_pt(KernelGlobals kg,
   kernel_assert(pdf > 0.0f);
   const float3 added = spectrum_to_rgb(safe_divide(contribution, prefix));
 
+ccl_debug_printf("film_add_reservoir_pt(): x2_N_slot=%f: pdf=%f: path_flag=%u\n",
+                 (double)kernel_read_pass_float(ptr + RESTIR_PT_X2_N), (double)pdf, path_flag);
+
   /* TODO(Tri): GPU. A pixel's shadow paths & its main path can reach this read-modify-write at
    * the same time, and a contribution is lost whenever two of them interleave. 
    * Use atomic adds on slots RESTIR_PT_GATHER_RADIANCE..+2, and derive the weight from them at read time? */
@@ -597,10 +600,10 @@ ccl_device_inline void film_add_reservoir_pt(KernelGlobals kg,
   film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 1, gather.y);
   film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 2, gather.z);
 
-  /* The weight slot is the luminance of the stored radiance, the same quantity that unpack
-   * returns, so finalize leaves a single candidate unscaled. */
-  film_overwrite_pass_float(
-      ptr + RESTIR_PT_WEIGHT, dot(gather, float4_to_float3(kernel_data.film.rgb_to_y)));
+  /* Resampling weight of this candidate: its target (luminance of the gathered radiance) over the
+   * source pdf of the primary scatter. Finalize turns it into W = 1 / pdf. */
+  film_overwrite_pass_float(ptr + RESTIR_PT_WEIGHT,
+                            dot(gather, float4_to_float3(kernel_data.film.rgb_to_y)) / pdf);
 
   /* One flag per sample. The flag of the latest contribution wins. It selects the surface or
    * volume light passes and the shadow catcher test at the final evaluation. It only differs

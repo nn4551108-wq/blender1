@@ -9,6 +9,9 @@
 
 CCL_NAMESPACE_BEGIN
 
+/* Cap on the sample count a merged reservoir may bring, so old samples cannot dominate. */
+#define RESTIR_GI_SPATIAL_M_CAP 100
+
 /* ReSTIR GI (PT) reservoir. See the pass layout in `pass.cpp`. */
 #define RESTIR_PT_X2_P 0
 #define RESTIR_PT_X2_N 3
@@ -135,9 +138,11 @@ ccl_device_inline float global_reservoir_compute_luminance(
 
 ccl_device_inline bool global_reservoir_add_sample(ccl_private GlobalReservoir *reservoir,
                                                    const ccl_private Spectrum &radiance,
-                                                   const float rand)
+                                                   const float rand,
+                                                   const float weight_scale = 1.0f)
 {
-  const float weight = global_reservoir_compute_luminance(reservoir, radiance);
+  /* Target (luminance of the outgoing radiance) times the confidence and Jacobian scale. */
+  const float weight = global_reservoir_compute_luminance(reservoir, radiance) * weight_scale;
   if (!(weight > 0.0f)) {
 ccl_debug_printf("global_reservoir_add_sample() early returned false, 1!\n");
     /* Also rejects NaN, which the comparison below would let through. */
@@ -178,8 +183,10 @@ ccl_debug_printf("global_reservoir_finalize() early returned; reservoir is empty
     return false;
   }
 
-  /* Apply unbiased contribution weight. */
-  reservoir->total_weight /= global_reservoir_compute_luminance(reservoir, reservoir->radiance);
+  /* Apply unbiased contribution weight.
+   * W = (sum of weights) / (M * target of the selected sample). */
+  reservoir->total_weight /= global_reservoir_compute_luminance(reservoir, reservoir->radiance) *
+                             (float)max(reservoir->M, 1);
   reservoir->radiance *= reservoir->total_weight;
 
 ccl_debug_printf("global_reservoir_finalize(): total=%f radiance=(%f, %f, %f)\n",
@@ -189,11 +196,15 @@ ccl_debug_printf("global_reservoir_finalize(): total=%f radiance=(%f, %f, %f)\n"
   return true;
 }
 
-ccl_device_inline void global_reservoir_add_reservoir(
-    ccl_private GlobalReservoir *reservoir,
-    const ccl_private GlobalReservoir &other,
-    const float rand)
+ccl_device_inline void global_reservoir_add_reservoir(ccl_private GlobalReservoir *reservoir,
+                                                      const ccl_private GlobalReservoir &other,
+                                                      const float rand,
+                                                      const float jacobian = 1.0f)
 {
+  /* Every merged reservoir counts its candidates, including those that found no light. */
+  const int other_M = min(other.M, RESTIR_GI_SPATIAL_M_CAP);
+  reservoir->M += other_M;
+
   if (global_reservoir_is_empty(&other)) {
 ccl_debug_printf("global_reservoir_add_reservoir() early returned! other res is empty!\n\n");
     return;
@@ -203,7 +214,7 @@ ccl_debug_printf("global_reservoir_add_reservoir() early returned! other res is 
     reservoir->path_flag = other.path_flag;
     reservoir->x2_P = other.x2_P;
     reservoir->x2_N = other.x2_N;
-    /* The winner brings its own scatter pdf. The final evaluation needs it. */
+    /* Kept for the checks that need a positive scatter pdf. */
     reservoir->pdf = other.pdf;
   }
 }

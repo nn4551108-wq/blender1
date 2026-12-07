@@ -507,10 +507,12 @@ ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg,
   return false;
 }
 
+/* GI overload: also returns the donor's visible point. */
 ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg, // !!!: GI
                                               const ccl_private SpatialResampling *resampling,
                                               const ccl_private ShaderData *current_sd,
                                               ccl_private GlobalReservoir *neighbor,
+                                              ccl_private float3 *neighbor_x1,
                                               const int id,
                                               const float3 rand,
                                               ccl_global float *ccl_restrict render_buffer,
@@ -529,6 +531,9 @@ ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg, // !!!: GI
 
   ShaderData neighbor_sd;
   if (integrator_restir_unpack_shader(kg, &neighbor_sd, pixel_index.z, render_buffer)) {
+    /* The donor's visible point, needed for the Jacobian of reusing its gather_sample. */
+    *neighbor_x1 = neighbor_sd.P;
+
     integrator_restir_unpack_reservoir(kg, neighbor, pixel_index.z, render_buffer, read_prev);
 
     // TODO(Tri): is_sss_exit in GI as well?
@@ -599,8 +604,10 @@ ccl_device_noinline void streaming_di_balance_denominator(
         kernel_data.integrator.restir_spatial_iterations * samples, PRNG_SPATIAL_RESAMPLING);
 
     SpatialReservoir neighbor;
+
     spatial_reservoir_init(kg, &neighbor);
-    if (!restir_unpack_neighbor(kg, resampling, current, &neighbor, i, rand, render_buffer, read_prev)) {
+    if (!restir_unpack_neighbor(
+            kg, resampling, current, &neighbor, i, rand, render_buffer, read_prev)) {
       continue;
     }
 
@@ -668,7 +675,10 @@ ccl_device_noinline bool streaming_di_samples_balance(
 
     SpatialReservoir neighbor;
     spatial_reservoir_init(kg, &neighbor);
-    if (!restir_unpack_neighbor(kg, resampling, current, &neighbor, i, rand, render_buffer, read_prev)) {
+
+    if (!restir_unpack_neighbor(
+            kg, resampling, current, &neighbor, i, rand, render_buffer, read_prev))
+    {
       continue;
     }
     if (spatial_reservoir_is_empty(&neighbor)) {
@@ -1368,6 +1378,31 @@ ccl_debug_printf("FINAL px=%u thr=(%f,%f,%f) rad=(%f,%f,%f)\n", pixel_index,
   restir_final_next(state, has_volume);
 }
 
+/* Jacobian of reusing a gather sample at another visible point. The ratio of the solid angle
+ * measures (cos / distance²), taken at the gather point. Zero if the mapping is degenerate. */
+ccl_device_inline float restir_gi_jacobian(const float3 receiver_x1,
+                                           const float3 donor_x1,
+                                           const float3 x2,
+                                           const float3 x2_N)
+{
+  const float3 to_receiver = receiver_x1 - x2;
+  const float3 to_donor = donor_x1 - x2;
+  const float distance_receiver_sq = len_squared(to_receiver);
+  const float distance_donor_sq = len_squared(to_donor);
+  if (!(distance_receiver_sq > 0.0f) || !(distance_donor_sq > 0.0f)) {
+    return 0.0f;
+  }
+
+  const float cos_receiver = fabsf(dot(x2_N, to_receiver)) * inversesqrtf(distance_receiver_sq);
+  const float cos_donor = fabsf(dot(x2_N, to_donor)) * inversesqrtf(distance_donor_sq);
+  /* The donor sees the gather point edge-on: the mapping is degenerate, so reject it. */
+  if (!(cos_donor > 1e-4f)) {
+    return 0.0f;
+  }
+
+  return (cos_receiver * distance_donor_sq) / (cos_donor * distance_receiver_sq);
+}
+
 // TODO(Tri): Mark this & restir_unpack_neighbor() as ccl_device_noinline to avoid stackoverflow?
 // !!!: still compares only object/type, so exit and non-exit pixels can mix
 /* GI/PT spatial neighbor-combine step.
@@ -1395,16 +1430,13 @@ ccl_device_inline void streaming_pt_samples(KernelGlobals kg,
   ShaderData current_sd;
   integrator_restir_unpack_reservoir(kg, &canonical, render_pixel_index, render_buffer, read_prev); // !!!
   integrator_restir_unpack_shader(kg, &current_sd, render_pixel_index, render_buffer);
+
+  /* The merged count starts at zero. Each merged reservoir adds its own. */
+  reservoir->M = 0;
   
-// !!!: BasedOnDebugs: canonical is valid reservoir
-  if (global_reservoir_finalize(&canonical)) {
-
-    /* TODO(weizhen): should use rand_pick but it doesn't matter when the reservoir is empty. */
-    global_reservoir_add_reservoir(reservoir, canonical, 0.0f);
-  }
-
-  int valid_neighbors = 1;
-  // const int neighbors = samples - 1;
+  global_reservoir_finalize(&canonical);
+  /* The canonical sample is merged first and always wins the first slot. */
+  global_reservoir_add_reservoir(reservoir, canonical, 0.0f);
 
   for (int i = 1; i < samples; i++) {
     const float4 rand = path_branched_rng_4D(
@@ -1422,8 +1454,10 @@ ccl_device_inline void streaming_pt_samples(KernelGlobals kg,
     GlobalReservoir neighbor;
     global_reservoir_init(kg, &neighbor);
 
-    const bool is_unpacked = restir_unpack_neighbor(
-            kg, resampling, &current_sd, &neighbor, i, rand_neighbor, render_buffer, read_prev);
+    float3 neighbor_x1 = zero_float3();
+    const bool is_unpacked = restir_unpack_neighbor(kg, resampling, &current_sd, &neighbor,
+                                                    &neighbor_x1, i, rand_neighbor,
+                                                    render_buffer, read_prev);
     if (!is_unpacked)
     {
       ccl_debug_printf("streaming_pt_samples() is_unpacked=%d\n", is_unpacked);
@@ -1443,39 +1477,34 @@ ccl_debug_printf(
     (double)canonical.radiance.y,
     (double)canonical.radiance.z);
 
-    valid_neighbors++;
-    if (global_reservoir_finalize(&neighbor)) {
-
-ccl_debug_printf(
-    "streaming_pt_samples: canonical AFTER finalize: W=%f flag=%u rad=(%f,%f,%f)\n",
-    (double)canonical.total_weight,
-    canonical.path_flag,
-    (double)canonical.radiance.x,
-    (double)canonical.radiance.y,
-    (double)canonical.radiance.z);
-
-      global_reservoir_add_reservoir(reservoir, neighbor, rand_pick); // RIS
-
-ccl_debug_printf(
-    "streaming_pt_samples: current_pt AFTER CANONICAL: W=%f flag=%u rad=(%f,%f,%f)\n",
-    (double)reservoir->total_weight,
-    reservoir->path_flag,
-    (double)reservoir->radiance.x,
-    (double)reservoir->radiance.y,
-    (double)reservoir->radiance.z);
-
+    /* A neighbor without light still counts in M, so it is merged in any case. */
+    global_reservoir_finalize(&neighbor);
+    const float jacobian = restir_gi_jacobian(
+        current_sd.P, neighbor_x1, neighbor.x2_P, restir_unpack_normal(neighbor.x2_N));
+    /* A neighbor that found light but whose sample canNOT be mapped to this pixel is not a usable
+     * candidate. Skip it so its count does not dilute M. A neighbor without light still counts. */
+    if (!global_reservoir_is_empty(&neighbor) && !(jacobian > 0.0f)) {
+      continue;
     }
+
+ccl_debug_printf(
+    "streaming_pt_samples() GI: pixel=%u: neighbor=%d: jacobian=%f: neighbor_M=%d: "
+    "neighbor_W=%f: x2_N=(%f, %f, %f)\n",
+    render_pixel_index, i, (double)jacobian, neighbor.M, (double)neighbor.total_weight,
+    (double)restir_unpack_normal(neighbor.x2_N).x,
+    (double)restir_unpack_normal(neighbor.x2_N).y,
+    (double)restir_unpack_normal(neighbor.x2_N).z);
+
+    global_reservoir_add_reservoir(reservoir, neighbor, rand_pick, jacobian); // RIS
+
   }
 
-  reservoir->total_weight /= valid_neighbors;
-
-// !!!(Tri): Nothing is re-evaluated at the receiving pixel. There's no BSDF, Jacobian or visibility & no M
+// No visibility check yet; incoming...
 
 ccl_debug_printf(
-    "streaming_pt_samples: PT CURRENT FINAL: pixel=%u valid_neighbors=%d W=%f "
+    "streaming_pt_samples: PT CURRENT FINAL: pixel=%u W=%f "
     "rad=(%f,%f,%f)\n",
     render_pixel_index,
-    valid_neighbors,
     (double)reservoir->total_weight,
     (double)reservoir->radiance.x,
     (double)reservoir->radiance.y,
@@ -1546,10 +1575,10 @@ ccl_device void integrator_evaluate_restir_pt(KernelGlobals kg,
             kg, state, &receiver.sd, to_gather / distance_to_gather, &receiver_eval, 0);
 
         /* `f * cos` of the receiver times the unbiased contribution weight `1 / pdf`. The
-          * reservoir holds radiance leaving `x2` per unit throughput after the primary scatter. */
+         * reservoir holds radiance leaving `x2` per unit throughput after the primary scatter. */
         const Spectrum throughput = INTEGRATOR_STATE(state, path, throughput);
-        radiance = throughput * bsdf_eval_sum(&receiver_eval) * reservoir.radiance *
-                    (1.0f / reservoir.pdf);
+        /* `reservoir.radiance` is the radiance leaving x2 times the contribution weight W. */
+        radiance = throughput * bsdf_eval_sum(&receiver_eval) * reservoir.radiance;
 
         diffuse_weight = bsdf_eval_pass_diffuse_weight(&receiver_eval);
         glossy_weight  = bsdf_eval_pass_glossy_weight(&receiver_eval);
