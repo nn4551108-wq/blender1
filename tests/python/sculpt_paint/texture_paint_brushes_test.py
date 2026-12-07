@@ -114,6 +114,133 @@ class ExperimentalBrushTests(unittest.TestCase):
                 self._check_paint_stroke(image_name="Mask")
 
 
+# TODO: Rename this once the 3d texture paint project goes out of experimental.
+class ExperimentalDrawAccumulateTests(unittest.TestCase):
+    """
+    Test the Draw brush with and without "Accumulate". Without it, the brush strength limits the
+    opacity of a whole stroke. Paints black over a white image.
+    """
+
+    STRENGTH = 0.5
+    TOLERANCE = 0.01
+
+    def _initialize(self, data_type: DataType, use_accumulate: bool, strength: float = STRENGTH):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.context.preferences.experimental.use_3d_texture_paint = True
+        bpy.ops.ed.undo_push()
+        generate_monkey(BackendType.MESH)
+        bpy.ops.paint.texture_paint_toggle()
+
+        bpy.ops.paint.add_texture_paint_slot(
+            type='BASE_COLOR',
+            slot_type='IMAGE',
+            name="Base_Color",
+            color=(1.0, 1.0, 1.0, 1.0),
+            width=512,
+            height=512,
+            alpha=True,
+            generated_type='BLANK',
+            float=data_type == DataType.FLOAT)
+        bpy.ops.ed.undo_push(message="Add Texture Paint Slot")
+
+        self.data_type = data_type
+
+        result = bpy.ops.brush.asset_activate(
+            asset_library_type='ESSENTIALS',
+            relative_asset_identifier='brushes/essentials_brushes-mesh_texture.blend/Brush/Paint Hard')
+        self.assertEqual({'FINISHED'}, result)
+
+        paint_settings = bpy.context.tool_settings.image_paint
+        brush = paint_settings.brush
+        brush.use_accumulate = use_accumulate
+        brush.blend = 'MIX'
+        brush.use_pressure_strength = False
+        brush.use_unified_strength = False
+        brush.strength = strength
+        brush.use_unified_color = False
+        brush.color = (0.0, 0.0, 0.0)
+        paint_settings.unified_paint_settings.color = (0.0, 0.0, 0.0)
+
+    def _get_rgb(self):
+        # Get the scene linear RGB values of the image as a flat array.
+        import numpy as np
+        image = bpy.data.images["Base_Color"]
+        pixels = np.empty(len(image.pixels), dtype=np.float32)
+        image.pixels.foreach_get(pixels)
+        rgb = pixels.reshape(-1, 4)[:, :3].ravel()
+        if self.data_type == DataType.BYTE:
+            # Convert from srgb to linear
+            rgb = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+        return rgb
+
+    def _paint(self, stroke_fn=None):
+        context_override = bpy.context.copy()
+        set_view3d_context_override(context_override)
+        with bpy.context.temp_override(**context_override):
+            stroke = stroke_fn(context_override) if stroke_fn else generate_stroke(context_override)
+            result = bpy.ops.paint.image_paint(stroke=stroke, override_location=True)
+        self.assertEqual({'FINISHED'}, result)
+        return self._get_rgb()
+
+    def _assert_limited_by_strength(self, rgb):
+        limit = 1.0 - self.STRENGTH
+        self.assertGreaterEqual(rgb.min(), limit - self.TOLERANCE,
+                                "No pixel should be painted more opaque than the brush strength")
+        self.assertLessEqual(rgb.min(), limit + self.TOLERANCE,
+                             "The stroke should reach the brush strength")
+
+    def _assert_exceeds_strength(self, rgb):
+        limit = 1.0 - self.STRENGTH
+        self.assertLess(rgb.min(), limit - 0.1,
+                        "Overlapping dabs should paint more opaque than the brush strength")
+
+    def test_draw_non_accumulate_limits_stroke_opacity(self):
+        for data_type in DataType:
+            with self.subTest(data_type):
+                self._initialize(data_type, use_accumulate=False)
+                self._assert_limited_by_strength(self._paint())
+
+    def test_draw_accumulate_exceeds_strength(self):
+        for data_type in DataType:
+            with self.subTest(data_type):
+                self._initialize(data_type, use_accumulate=True)
+                self._assert_exceeds_strength(self._paint())
+
+    def test_draw_non_accumulate_separate_strokes_stack(self):
+        for data_type in DataType:
+            with self.subTest(data_type):
+                self._initialize(data_type, use_accumulate=False)
+                self._assert_limited_by_strength(self._paint())
+                self._assert_exceeds_strength(self._paint())
+
+    def test_draw_non_accumulate_undo_restores_image(self):
+        import numpy as np
+        for data_type in DataType:
+            with self.subTest(data_type):
+                self._initialize(data_type, use_accumulate=False)
+                initial_rgb = self._get_rgb()
+                painted_rgb = self._paint()
+                self.assertFalse(np.array_equal(initial_rgb, painted_rgb), "Stroke should change pixels")
+
+                bpy.ops.ed.undo()
+                self.assertTrue(np.array_equal(initial_rgb, self._get_rgb()),
+                                "Undo should restore the image from before the stroke")
+
+    def test_draw_full_strength_matches_accumulate_in_center(self):
+        for data_type in DataType:
+            with self.subTest(data_type):
+                self._initialize(data_type, use_accumulate=True, strength=1.0)
+                accumulate_rgb = self._paint()
+                self._initialize(data_type, use_accumulate=False, strength=1.0)
+                non_accumulate_rgb = self._paint()
+
+                # Only compare fully painted pixels, flow mixing makes the stroke edges differ.
+                center = accumulate_rgb < self.TOLERANCE
+                self.assertTrue(center.any(), "The stroke should fully paint some pixels")
+                self.assertLess(non_accumulate_rgb[center].max(), 2 * self.TOLERANCE,
+                                "With full strength, the stroke center should be fully painted")
+
+
 class BrushTests(unittest.TestCase):
     """
     Test that none of the included brushes create NaN or inf valued pixels
