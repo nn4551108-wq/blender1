@@ -255,8 +255,8 @@ enum MenuScrollType {
 
 struct BlockInteraction_Handle {
   BlockInteraction_Params params;
-  /** Owns the data referenced by #BlockInteraction_Params::unique_retval_ids. */
-  Vector<int> unique_retval_ids;
+  /** Owns the data referenced by #BlockInteraction_Params::unique_interaction_ids. */
+  Vector<int> unique_interaction_ids;
   void *user_data = nullptr;
   /**
    * This is shared between #HandleButtonData and #uiAfterFunc,
@@ -420,7 +420,6 @@ struct HandleButtonData {
 
   /* overall state */
   HandleButtonState state = {};
-  int retval = 0;
   /* booleans (could be made into flags) */
   bool cancel = false;
   bool escapecancel = false;
@@ -541,7 +540,6 @@ struct AfterFunc {
 
   BlockHandleFunc handle_func;
   void *handle_func_arg;
-  int retval;
 
   wmOperator *popup_op;
   wmOperatorType *optype;
@@ -987,7 +985,6 @@ static void apply_but_func(bContext *C, Button *but)
 
   after->handle_func = block->handle_func;
   after->handle_func_arg = block->handle_func_arg;
-  after->retval = but->retval;
 
   if (block->handle) {
     after->popup_op = block->handle->popup_op;
@@ -1113,8 +1110,10 @@ static void apply_but_undo(Button *but, bool use_undo_grouped = false)
 
   /* Delayed, after all other functions run, popups are closed, etc. */
   AfterFunc *after = afterfunc_new();
-  str->copy_utf8_truncated(
+  /* Account for buttons which aren't UTF8 (editing paths for example). */
+  str->copy_bytes_truncated(
       MutableCStr(after->undostr, min_zz(str_len_clip + 1, sizeof(after->undostr))));
+  BLI_str_utf8_invalid_strip(after->undostr, strlen(after->undostr));
   after->use_undo_grouped = use_undo_grouped;
   after->undo_hints = undo_hints_or_none.value_or(UndoEncodeHints::None);
 }
@@ -1235,7 +1234,7 @@ static void apply_but_funcs_after(bContext *C)
     }
 
     if (after.handle_func) {
-      after.handle_func(C, after.handle_func_arg, after.retval);
+      after.handle_func(C, after.handle_func_arg);
     }
 
     if (after.rename_func) {
@@ -1277,16 +1276,14 @@ static void apply_but_BUT(bContext *C, Button *but, HandleButtonData *data)
 {
   apply_but_func(C, but);
 
-  data->retval = but->retval;
   data->applied = true;
 }
 
 static void apply_but_BUTM(bContext *C, Button *but, HandleButtonData *data)
 {
-  button_value_set(but, double(but->retval));
+  button_value_set(but, double(but->enum_value));
   apply_but_func(C, but);
 
-  data->retval = but->retval;
   data->applied = true;
 }
 
@@ -1298,7 +1295,6 @@ static void apply_but_BLOCK(bContext *C, Button *but, HandleButtonData *data)
 
   button_update_edited(but);
   apply_but_func(C, but);
-  data->retval = but->retval;
   data->applied = true;
 }
 
@@ -1320,7 +1316,6 @@ static void apply_but_TOG(bContext *C, Button *but, HandleButtonData *data)
 
   apply_but_func(C, but);
 
-  data->retval = but->retval;
   data->applied = true;
 }
 
@@ -1338,7 +1333,6 @@ static void apply_but_ROW(bContext *C, Block *block, Button *but, HandleButtonDa
     }
   }
 
-  data->retval = but->retval;
   data->applied = true;
 }
 
@@ -1365,9 +1359,9 @@ static void apply_but_TEX(bContext *C, Button *but, HandleButtonData *data)
                                                             nullptr;
   /* only if there are afterfuncs, otherwise 'rename_orig' isn't freed */
   if (text_button && afterfunc_check(but->block, but)) {
-    /* give butfunc a copy of the original text too.
+    /* give `butfunc` a copy of the original text too.
      * feature used for bone renaming, channels, etc.
-     * afterfunc frees rename_orig */
+     * `afterfunc` frees `rename_orig` */
     if (data->text_edit.original_string && (but->flag & BUT_TEXTEDIT_UPDATE)) {
       /* In this case, we need to keep `original_string` available,
        * to restore real org string in case we cancel after having typed something already. */
@@ -1394,7 +1388,6 @@ static void apply_but_TEX(bContext *C, Button *but, HandleButtonData *data)
 
   but->func_arg2 = orig_arg2;
 
-  data->retval = but->retval;
   data->applied = true;
 }
 
@@ -1409,7 +1402,6 @@ static void apply_but_TAB(bContext *C, Button *but, HandleButtonData *data)
     apply_but_func(C, but);
   }
 
-  data->retval = but->retval;
   data->applied = true;
 }
 
@@ -1448,7 +1440,6 @@ static void apply_but_NUM(bContext *C, Button *but, HandleButtonData *data)
   button_update_edited(but);
   apply_but_func(C, but);
 
-  data->retval = but->retval;
   data->applied = true;
 }
 
@@ -1458,28 +1449,24 @@ static void apply_but_VEC(bContext *C, Button *but, HandleButtonData *data)
   button_update_edited(but);
   apply_but_func(C, but);
 
-  data->retval = but->retval;
   data->applied = true;
 }
 
 static void apply_but_COLORBAND(bContext *C, Button *but, HandleButtonData *data)
 {
   apply_but_func(C, but);
-  data->retval = but->retval;
   data->applied = true;
 }
 
 static void apply_but_CURVE(bContext *C, Button *but, HandleButtonData *data)
 {
   apply_but_func(C, but);
-  data->retval = but->retval;
   data->applied = true;
 }
 
 static void apply_but_CURVEPROFILE(bContext *C, Button *but, HandleButtonData *data)
 {
   apply_but_func(C, but);
-  data->retval = but->retval;
   data->applied = true;
 }
 
@@ -2333,28 +2320,24 @@ static bool but_drag_init(bContext *C, Button *but, HandleButtonData *data, cons
 static void apply_but_IMAGE(bContext *C, Button *but, HandleButtonData *data)
 {
   apply_but_func(C, but);
-  data->retval = but->retval;
   data->applied = true;
 }
 
 static void apply_but_HISTOGRAM(bContext *C, Button *but, HandleButtonData *data)
 {
   apply_but_func(C, but);
-  data->retval = but->retval;
   data->applied = true;
 }
 
 static void apply_but_WAVEFORM(bContext *C, Button *but, HandleButtonData *data)
 {
   apply_but_func(C, but);
-  data->retval = but->retval;
   data->applied = true;
 }
 
 static void apply_but_TRACKPREVIEW(bContext *C, Button *but, HandleButtonData *data)
 {
   apply_but_func(C, but);
-  data->retval = but->retval;
   data->applied = true;
 }
 
@@ -2362,8 +2345,6 @@ static void apply_but(
     bContext *C, Block *block, Button *but, HandleButtonData *data, const bool interactive)
 {
   const ButtonType but_type = but->type; /* Store as const to quiet maybe uninitialized warning. */
-
-  data->retval = 0;
 
   /* if we cancel and have not applied yet, there is nothing to do,
    * otherwise we have to restore the original value again */
@@ -4852,7 +4833,7 @@ static void but_extra_operator_icon_apply(bContext *C, Button *but, ButtonExtraO
 
 static void block_open_begin(bContext *C, Button *but, HandleButtonData *data)
 {
-  BlockCreateFunc func = nullptr;
+  PopupBlockCreateFunc func = nullptr;
   BlockHandleCreateFunc handlefunc = nullptr;
   MenuCreateFunc menufunc = nullptr;
   MenuCreateFunc popoverfunc = nullptr;
@@ -8127,7 +8108,7 @@ static bool numedit_but_COLORBAND(
   CLAMP(data->dragcbd->pos, 0.0f, 1.0f);
 
   BKE_colorband_update_sort(data->coba);
-  data->dragcbd = data->coba->data + data->coba->cur; /* because qsort */
+  data->dragcbd = data->coba->data + data->coba->cur; /* because `qsort` */
 
 #ifdef USE_CONT_MOUSE_CORRECT
   if (button_is_cursor_warp(but)) {
@@ -8143,6 +8124,27 @@ static bool numedit_but_COLORBAND(
   return changed;
 }
 
+/** Return the index of the color stop closest to \a mx, or the active one if none is close. */
+static int colorband_stop_at(const Block *block, const Button *but, const ColorBand *coba, int mx)
+{
+  /* Ignore zoom-level for mindist. */
+  int mindist = (50 * UI_SCALE_FAC) * block->aspect;
+  int cur = coba->cur;
+  for (int a = 0; a < coba->tot; a++) {
+    int xco = but->rect.xmin + (coba->data[a].pos * BLI_rctf_size_x(&but->rect));
+    xco = abs(xco - mx);
+    if (a == coba->cur) {
+      /* Selected one disadvantage. */
+      xco += 5;
+    }
+    if (xco < mindist) {
+      cur = a;
+      mindist = xco;
+    }
+  }
+  return cur;
+}
+
 static int do_but_COLORBAND(
     bContext *C, Block *block, Button *but, HandleButtonData *data, const wmEvent *event)
 {
@@ -8151,6 +8153,45 @@ static int do_but_COLORBAND(
   window_to_block(data->region, block, &mx, &my);
 
   if (data->state == BUTTON_STATE_HIGHLIGHT) {
+    /* Show hints in the status bar. */
+    if (!data->changed_wokspace_status) {
+      WorkspaceStatus status(C);
+      status.item(IFACE_("Edit Color"), ICON_MOUSE_LMB_2X);
+      status.item(IFACE_("Add Stop"), ICON_EVENT_CTRL, ICON_MOUSE_LMB);
+      data->changed_wokspace_status = true;
+    }
+    if (event->type == LEFTMOUSE && event->val == KM_DBL_CLICK) {
+      /* On double click, open the color picker for the color stop under the mouse.
+       * Also select the stop, since the first click may have been used to close another popup. */
+      ColorBand *coba = reinterpret_cast<ColorBand *>(but->poin);
+      coba->cur = colorband_stop_at(block, but, coba, mx);
+      for (Button &but_color : block->buttons() | std::views::drop(block->but_index(but) + 1)) {
+        if (but_color.type != ButtonType::Color ||
+            but_color.rnapoin.type != RNA_ColorRampElement || but_color.rnaindex != -1)
+        {
+          continue;
+        }
+        /* Only use the color button of this color ramp. */
+        const CBData *cbd = static_cast<const CBData *>(but_color.rnapoin.data);
+        if (cbd < coba->data || cbd >= coba->data + coba->tot) {
+          continue;
+        }
+        /* Make the color button edit the selected stop. */
+        but_color.rnapoin.data = coba->data + coba->cur;
+        /* Temporarily move the color button to the active stop so the popup opens here. */
+        const rctf rect_orig = but_color.rect;
+        but_color.rect = but->rect;
+        /* Center on the stop, using the popup width (contents plus padding). */
+        const float stop_x = but->rect.xmin +
+                             coba->data[coba->cur].pos * BLI_rctf_size_x(&but->rect);
+        const float half_width = (PICKER_TOTAL_W + UI_UNIT_X) / 2.0f;
+        but_color.rect.xmin = stop_x - half_width;
+        but_color.rect.xmax = stop_x + half_width;
+        handle_button_activate(C, data->region, &but_color, BUTTON_ACTIVATE_OPEN);
+        but_color.rect = rect_orig;
+        return WM_UI_HANDLER_BREAK;
+      }
+    }
     if (event->type == LEFTMOUSE && event->val == KM_PRESS) {
       ColorBand *coba = reinterpret_cast<ColorBand *>(but->poin);
 
@@ -8161,29 +8202,13 @@ static int do_but_COLORBAND(
         button_activate_state(C, but, BUTTON_STATE_EXIT);
       }
       else {
-        CBData *cbd;
-        /* ignore zoom-level for mindist */
-        int mindist = (50 * UI_SCALE_FAC) * block->aspect;
-        int xco;
         data->dragstartx = mx;
         data->dragstarty = my;
         data->draglastx = mx;
         data->draglasty = my;
 
         /* activate new key when mouse is close */
-        int a;
-        for (a = 0, cbd = coba->data; a < coba->tot; a++, cbd++) {
-          xco = but->rect.xmin + (cbd->pos * BLI_rctf_size_x(&but->rect));
-          xco = abs(xco - mx);
-          if (a == coba->cur) {
-            /* Selected one disadvantage. */
-            xco += 5;
-          }
-          if (xco < mindist) {
-            coba->cur = a;
-            mindist = xco;
-          }
-        }
+        coba->cur = colorband_stop_at(block, but, coba, mx);
 
         data->dragcbd = coba->data + coba->cur;
         data->dragfstart = data->dragcbd->pos;
@@ -10136,7 +10161,7 @@ void context_active_but_prop_handle(bContext *C, const bool handle_undo)
       activebut->func(C, activebut->func_arg1, activebut->func_arg2);
     }
     if (block->handle_func) {
-      block->handle_func(C, block->handle_func_arg, activebut->retval);
+      block->handle_func(C, block->handle_func_arg);
     }
     if (handle_undo) {
       /* Update the button so the undo text uses the correct value. */
@@ -13719,18 +13744,19 @@ static BlockInteraction_Handle *block_interaction_begin(bContext *C,
   BLI_assert(block->custom_interaction_callbacks.begin_fn != nullptr);
   BlockInteraction_Handle *interaction = MEM_new<BlockInteraction_Handle>(__func__);
 
-  Vector<int> &unique_retval_ids = interaction->unique_retval_ids;
+  Vector<int> &unique_interaction_ids = interaction->unique_interaction_ids;
   for (const Button &but : block->buttons()) {
     if (but.active || (but.flag & BUT_DRAG_MULTI)) {
-      unique_retval_ids.append(but.retval);
+      unique_interaction_ids.append(but.enum_value);
     }
   }
-  std::sort(unique_retval_ids.begin(), unique_retval_ids.end());
-  unique_retval_ids.resize(std::unique(unique_retval_ids.begin(), unique_retval_ids.end()) -
-                           unique_retval_ids.begin());
+  std::sort(unique_interaction_ids.begin(), unique_interaction_ids.end());
+  unique_interaction_ids.resize(
+      std::unique(unique_interaction_ids.begin(), unique_interaction_ids.end()) -
+      unique_interaction_ids.begin());
 
   interaction->params.is_click = is_click;
-  interaction->params.unique_retval_ids = unique_retval_ids;
+  interaction->params.unique_interaction_ids = unique_interaction_ids;
 
   interaction->user_data = block->custom_interaction_callbacks.begin_fn(
       C, &interaction->params, block->custom_interaction_callbacks.arg1);
@@ -13760,7 +13786,7 @@ static void block_interaction_update(bContext *C,
  *
  * - Other buttons may still be activated using #BUT_DRAG_MULTI
  *   which is necessary before gathering all the #Button.retval values to initialize
- *   #uiBlockInteraction_Params.unique_retval_ids.
+ *   #uiBlockInteraction_Params.unique_interaction_ids.
  * - When clicking on a number button it's not known if the event is a click or a drag.
  *
  * Instead, it must be called immediately before the drag action begins.
