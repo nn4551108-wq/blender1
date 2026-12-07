@@ -684,6 +684,27 @@ static PointCloud *try_load_pointcloud(const DictionaryValue &io_geometry,
   return pointcloud;
 }
 
+static bool offsets_are_valid(const Span<int> offsets, const int expected_total)
+{
+  if (offsets.is_empty() || offsets.first() != 0 || offsets.last() != expected_total) {
+    return false;
+  }
+  return std::is_sorted(offsets.begin(), offsets.end());
+}
+
+static bool has_required_array_attribute(const AttributeStorage &storage,
+                                         const StringRef name,
+                                         const AttrDomain domain,
+                                         const AttrType data_type)
+{
+  const Attribute *attr = storage.lookup(name);
+  if (!attr) {
+    return false;
+  }
+  return attr->domain() == domain && attr->data_type() == data_type &&
+         attr->storage_type() == GList::StorageType::Array;
+}
+
 static std::optional<CurvesGeometry> try_load_curves_geometry(const DictionaryValue &io_curves,
                                                               const BlobReader &blob_reader,
                                                               const BlobReadSharing &blob_sharing)
@@ -697,6 +718,9 @@ static std::optional<CurvesGeometry> try_load_curves_geometry(const DictionaryVa
   const std::optional<int> curves_num = lookup_int_in_range(
       io_curves, "num_curves", std::numeric_limits<int>::max() - 1);
   if (!points_num || !curves_num) {
+    return std::nullopt;
+  }
+  if (*curves_num == 0 && *points_num > 0) {
     return std::nullopt;
   }
   CurvesGeometry curves;
@@ -718,11 +742,38 @@ static std::optional<CurvesGeometry> try_load_curves_geometry(const DictionaryVa
     {
       return std::nullopt;
     }
+    if (!offsets_are_valid(Span(curves.curve_offsets, curves.curves_num() + 1),
+                           curves.points_num()))
+    {
+      return std::nullopt;
+    }
   }
 
   MutableAttributeAccessor attributes = curves.attributes_for_write();
   if (!load_attributes(*io_attributes, attributes, blob_reader, blob_sharing)) {
     return std::nullopt;
+  }
+
+  if (curves.points_num() > 0) {
+    if (!has_required_array_attribute(
+            curves.attribute_storage.wrap(), "position", AttrDomain::Point, AttrType::Float3))
+    {
+      return std::nullopt;
+    }
+  }
+  else if (!curves.attribute_storage.wrap().lookup("position")) {
+    attributes.add("position", AttrDomain::Point, AttrType::Float3, AttributeInitDefaultValue());
+  }
+
+  if (const AttributeReader<int8_t> curve_types = attributes.lookup<int8_t>("curve_type",
+                                                                            AttrDomain::Curve))
+  {
+    const VArraySpan<int8_t> curve_types_span(*curve_types);
+    for (const int8_t type : curve_types_span) {
+      if (type < 0 || type >= CURVE_TYPES_NUM) {
+        return std::nullopt;
+      }
+    }
   }
 
   if (const io::serialize::ArrayValue *io_materials = io_curves.lookup_array("materials")) {
@@ -900,13 +951,12 @@ static void load_texspace(const DictionaryValue *io_mesh, Mesh *mesh)
       "texture_space_location");
   const io::serialize::ArrayValue *io_texsize_array = io_mesh->lookup_array("texture_space_size");
 
-  if (!io_texloc_array || !io_texsize_array) {
+  if (!io_texloc_array || !io_texsize_array || io_texloc_array->elements().size() != 3 ||
+      io_texsize_array->elements().size() != 3)
+  {
     reset_texspace_default(mesh);
     return;
   }
-
-  BLI_assert(io_texloc_array->elements().size() == 3);
-  BLI_assert(io_texsize_array->elements().size() == 3);
 
   if (!fill_texspace_values(io_texloc_array, mesh->texspace_location) ||
       !fill_texspace_values(io_texsize_array, mesh->texspace_size))
@@ -938,6 +988,9 @@ static Mesh *try_load_mesh(const DictionaryValue &io_geometry,
   if (!verts_num || !edges_num || !faces_num || !corners_num) {
     return nullptr;
   }
+  if (*faces_num == 0 && *corners_num > 0) {
+    return nullptr;
+  }
   Mesh *mesh = bke::mesh_new_no_attributes(0, 0, 0, 0);
   mesh->verts_num = *verts_num;
   mesh->edges_num = *edges_num;
@@ -963,6 +1016,11 @@ static Mesh *try_load_mesh(const DictionaryValue &io_geometry,
     {
       return cancel();
     }
+    if (!offsets_are_valid(Span(mesh->face_offset_indices, mesh->faces_num + 1),
+                           mesh->corners_num))
+    {
+      return cancel();
+    }
   }
 
   /* Create the vertex group name list, then later on when processing generic attributes, these
@@ -980,6 +1038,26 @@ static Mesh *try_load_mesh(const DictionaryValue &io_geometry,
 
   MutableAttributeAccessor attributes = mesh->attributes_for_write();
   if (!load_attributes(*io_attributes, attributes, blob_reader, blob_sharing)) {
+    return cancel();
+  }
+
+  const AttributeStorage &storage = mesh->attribute_storage.wrap();
+  if (mesh->verts_num > 0 &&
+      !has_required_array_attribute(storage, "position", AttrDomain::Point, AttrType::Float3))
+  {
+    return cancel();
+  }
+  if (mesh->edges_num > 0 &&
+      !has_required_array_attribute(storage, ".edge_verts", AttrDomain::Edge, AttrType::Int32_2D))
+  {
+    return cancel();
+  }
+  if (mesh->corners_num > 0 &&
+      (!has_required_array_attribute(
+           storage, ".corner_vert", AttrDomain::Corner, AttrType::Int32) ||
+       !has_required_array_attribute(
+           storage, ".corner_edge", AttrDomain::Corner, AttrType::Int32)))
+  {
     return cancel();
   }
 
