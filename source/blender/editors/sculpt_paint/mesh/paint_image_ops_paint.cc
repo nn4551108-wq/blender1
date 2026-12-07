@@ -534,7 +534,11 @@ std::optional<float3> ExperimentalTexturePaintStroke::get_location(float2 mouse,
  */
 static bool brush_use_accumulate(const Brush &brush)
 {
-  if (!ELEM(brush.image_brush_type, IMAGE_PAINT_BRUSH_TYPE_DRAW, IMAGE_PAINT_BRUSH_TYPE_CLONE)) {
+  if (!ELEM(brush.image_brush_type,
+            IMAGE_PAINT_BRUSH_TYPE_DRAW,
+            IMAGE_PAINT_BRUSH_TYPE_CLONE,
+            IMAGE_PAINT_BRUSH_TYPE_MASK))
+  {
     return true;
   }
   if (brush.flag & BRUSH_ACCUMULATE) {
