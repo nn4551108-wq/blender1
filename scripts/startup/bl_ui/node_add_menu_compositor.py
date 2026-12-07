@@ -135,7 +135,6 @@ class NODE_MT_compositor_node_color_adjust_base(node_add_menu.NodeMenu):
         self.node_operator(layout, "CompositorNodeHueCorrect")
         self.node_operator(layout, "CompositorNodeHueSat")
         self.node_operator(layout, "CompositorNodeCurveRGB")
-        self.node_operator(layout, "CompositorNodeTonemap")
 
         self.draw_assets_for_catalog(layout, self.menu_path)
 

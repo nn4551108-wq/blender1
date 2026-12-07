@@ -39,6 +39,8 @@ f57862b2-0845-4ce7-a860-ce343dee67b9:Brushes/Mesh Texture Paint/Utilities:Brushe
 77635e98-1a5a-482e-9cb1-ba9ec4bc5b74:Brushes/Mesh Weight Paint:Brushes-Mesh Weight Paint
 a9683cf8-6e3d-4d54-9621-689ef9ecc214:Compositing:Compositing
 81249800-1dfd-4eec-9257-20019aa3ef5d:Compositing/Camera & Lens Effects:Compositing-Camera & Lens Effects
+e904af1a-aeac-4b48-b46e-71477a536374:Compositing/Color:Compositing-Color
+de50745b-f57f-4f13-a3db-c4f7bd22c949:Compositing/Color/Adjust:Compositing-Color-Adjust
 679c9c61-2227-41c9-b483-0112dcd65b71:Compositing/Creative:Compositing-Creative
 daa42d0b-0cfc-4e0e-87ea-a826249b5830:Compositing/Mask:Compositing-Mask
 d45c1e49-afbc-446f-a4c8-b07c95404d1f:Compositing/Utilities:Compositing-Utilities
