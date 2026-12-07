@@ -1,0 +1,1 @@
+Referenced by commit 8e8a19f0505badec598c30d4f82588841c26effd, Fix: Cycles: Metal may read an uninitialized error pointer
