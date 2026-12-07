@@ -69,20 +69,19 @@ TEST_F(BlfLoadTest, load_shared)
 TEST_F(BlfLoadTest, load_mem_shared)
 {
   BLF_init();
-  size_t size = 0;
-  void *data = BLI_file_read_binary_as_mem(font_path("Ahem.ttf").c_str(), 0, &size);
-  ASSERT_NE(data, nullptr);
-  const uchar *mem = static_cast<const uchar *>(data);
+  const std::optional<Vector<char>> data = BLI_file_read_binary_as_mem(
+      font_path("Ahem.ttf").c_str(), 0);
+  EXPECT_TRUE(data.has_value());
+  const uchar *mem = reinterpret_cast<const uchar *>(data->data());
 
   /* Fonts are identified by memory pointer, not name. */
-  const int id = BLF_load_mem("a", mem, int(size));
+  const int id = BLF_load_mem("a", mem, int(data->size()));
   EXPECT_NE(id, -1);
-  EXPECT_EQ(BLF_load_mem("b", mem, int(size)), id);
+  EXPECT_EQ(BLF_load_mem("b", mem, int(data->size())), id);
   EXPECT_FALSE(BLF_unload(id));
   EXPECT_TRUE(BLF_unload(id));
   EXPECT_FALSE(BLF_is_loaded_id(id));
 
-  MEM_delete_void(data);
   BLF_exit();
 }
 

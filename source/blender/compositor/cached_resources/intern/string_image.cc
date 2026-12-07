@@ -214,7 +214,7 @@ StringImage::StringImage(Context &context,
 
   BLFBuffer buffer;
   buffer.float_data = static_cast<float *>(result_cpu.cpu_data_for_write().data());
-  buffer.size = int2(total_width, total_height);
+  buffer.size = int2(result_cpu.domain().data_size.x, result_cpu.domain().data_size.y);
   buffer.channels = 1;
 
   /* Draw each of lines in the appropriate position. */

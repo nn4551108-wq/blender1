@@ -82,7 +82,7 @@ static void text_font_begin(TextDrawContext *tdc)
 
 static void text_font_end(const TextDrawContext * /*tdc*/) {}
 
-static int text_font_draw(const TextDrawContext *tdc, int x, int y, const char *str)
+static int text_font_draw(const TextDrawContext *tdc, int x, int y, const StringRef str)
 {
   const char tab_columns = 1; /* Tab characters aren't used here. */
   BLFDrawParams params;
@@ -605,7 +605,7 @@ static void space_text_draw(const SpaceText *st,
     }
   }
   else {
-    text_font_draw(tdc, x, y, in);
+    text_font_draw(tdc, x, y, StringRef(in, str));
   }
 
   flatten_string_free(&fs);

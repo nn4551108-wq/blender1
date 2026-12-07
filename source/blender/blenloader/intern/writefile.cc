@@ -223,11 +223,12 @@ bool RawWriteWrap::write(const void *buf, size_t buf_len)
 
 class ZstdWriteWrap : public WriteWrap {
   struct ZstdFrame {
-    const void *uncompressed_data = nullptr;
+    Array<std::byte, 0> uncompressed_data;
     uint32_t uncompressed_size = 0;
 
+    /** Allocated with the worst-case compressed size, only the first #compressed_size are used. */
+    Array<std::byte, 0> compressed_data;
     uint32_t compressed_size = 0;
-    const void *compressed_data = nullptr;
 
     /**
      * Marker that the related compression task is done.
@@ -309,17 +310,14 @@ void ZstdWriteWrap::compress_task_run(TaskPool *pool, void *taskdata)
   auto *frame = static_cast<ZstdFrame *>(taskdata);
   auto *ww = static_cast<ZstdWriteWrap *>(BLI_task_pool_user_data(pool));
 
-  size_t out_buf_len = ZSTD_compressBound(frame->uncompressed_size);
-  void *out_buf = MEM_new_uninitialized(out_buf_len, "Zstd out buffer");
-  const size_t out_size = ZSTD_compress(out_buf,
-                                        out_buf_len,
-                                        frame->uncompressed_data,
-                                        frame->uncompressed_size,
+  frame->compressed_data.reinitialize(ZSTD_compressBound(frame->uncompressed_data.size()));
+  const size_t out_size = ZSTD_compress(frame->compressed_data.data(),
+                                        frame->compressed_data.size(),
+                                        frame->uncompressed_data.data(),
+                                        frame->uncompressed_data.size(),
                                         ZSTD_COMPRESSION_LEVEL);
-  MEM_delete_void(frame->uncompressed_data);
-  frame->uncompressed_data = nullptr;
+  frame->uncompressed_data = {};
 
-  frame->compressed_data = out_buf;
   /* Do not store 'error code' size, as its value will be out of uint32_t range. The size value
    * is not used in case an error has occurred anyway (compressed frames are not written, and
    * neither is the final seek table). */
@@ -343,14 +341,15 @@ void ZstdWriteWrap::write_compressed_frames()
     }
     if (!write_error) [[likely]] {
       BLI_assert(frame->compressed_size > 0);
-      const bool has_error = !base_wrap.write(frame->compressed_data, frame->compressed_size);
+      const bool has_error = !base_wrap.write(frame->compressed_data.data(),
+                                              frame->compressed_size);
       if (has_error) [[unlikely]] {
         write_error = true;
       }
     }
     next_frame++;
-    BLI_assert(frame->uncompressed_data == nullptr);
-    MEM_SAFE_DELETE_VOID(frame->compressed_data);
+    BLI_assert(frame->uncompressed_data.is_empty());
+    frame->compressed_data = {};
   }
 }
 
@@ -423,11 +422,8 @@ bool ZstdWriteWrap::write(const void *buf, const size_t buf_len)
     return false;
   }
 
-  void *uncompressed_data = MEM_new_uninitialized(buf_len, __func__);
-  memcpy(uncompressed_data, buf, buf_len);
-
   auto task = std::make_unique<ZstdFrame>();
-  task->uncompressed_data = uncompressed_data;
+  task->uncompressed_data = Span(static_cast<const std::byte *>(buf), int64_t(buf_len));
   task->uncompressed_size = uint32_t(buf_len);
   ZstdFrame *frame_p = task.get();
 
@@ -1385,7 +1381,7 @@ static void write_id_placeholder(WriteData *wd, ID *id)
   /* Only copy required data for the placeholder ID. */
   BLO_Write_IDBuffer id_buffer{*id, wd->use_memfile, true};
 
-  writestruct_at_address(wd, ID_LINK_PLACEHOLDER, ID, 1, id, &id_buffer, nullptr);
+  writestruct_at_address(wd, ID_LINK_PLACEHOLDER, ID, 1, id, id_buffer.get(), nullptr);
 
   mywrite_id_end(wd, id);
 }
@@ -1640,6 +1636,11 @@ BLO_Write_IDBuffer::BLO_Write_IDBuffer(ID &id, const bool is_undo, const bool is
   const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(&id);
   ID *temp_id = static_cast<ID *>(buffer_.buffer());
 
+  /* Note: Missing linked IDs have no liboverride data by definition, but will still have the
+   * `ID_FLAG_LIB_OVERRIDE_REAL` set to preserve this information in the written placeholder. */
+  BLI_assert(ID_IS_OVERRIDE_LIBRARY_REAL(&id) || (id.tag & ID_TAG_MISSING) != 0 ||
+             (id.override_library == nullptr && (id.flag & ID_FLAG_LIB_OVERRIDE_REAL) == 0));
+
   if (is_undo) {
     /* Record the changes that happened up to this undo push in
      * recalc_up_to_undo_push, and clear `recalc_after_undo_push` again
@@ -1651,17 +1652,10 @@ BLO_Write_IDBuffer::BLO_Write_IDBuffer(ID &id, const bool is_undo, const bool is
   /* Copy ID data itself into buffer, to be able to freely modify it. */
 
   if (is_placeholder) {
-    /* For placeholders (references to linked data), zero-initialize, and only explicitly copy the
-     * very small subset of required data. */
-    *temp_id = ID{};
-    temp_id->lib = id.lib;
-    STRNCPY(temp_id->name, id.name);
-    temp_id->flag = id.flag;
-    temp_id->session_uid = id.session_uid;
-    if (is_undo) {
-      temp_id->recalc_up_to_undo_push = id.recalc_up_to_undo_push;
-      temp_id->tag = id.tag & ID_TAG_KEEP_ON_UNDO;
-    }
+    /* For placeholders (references to linked data), only preserve the very small subset of
+     * required data. */
+    *temp_id = id;
+    BKE_libblock_link_placeholder_clear_data(*temp_id, is_undo);
     return;
   }
 
