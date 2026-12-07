@@ -2378,7 +2378,7 @@ static wmOperatorStatus select_by_type_exec(bContext *C, wmOperator *op)
   const bool extend = RNA_boolean_get(op->ptr, "extend");
 
   auto do_key_selection_on_fcurve = [&](FCurve &fcurve) {
-    if (fcurve.bezt != nullptr) {
+    if (fcurve.bezt == nullptr) {
       return;
     }
     for (int i = 0; i < fcurve.totvert; i++) {
@@ -2413,6 +2413,7 @@ static wmOperatorStatus select_by_type_exec(bContext *C, wmOperator *op)
       });
     }
 
+    WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
     return OPERATOR_FINISHED;
   }
 
