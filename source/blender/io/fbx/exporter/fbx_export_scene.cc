@@ -214,9 +214,8 @@ bool FbxHierarchyIterator::should_visit_dupli_object(const DupliObject *dupli,
          context.is_object_visible(this->ctx.params.evaluation_mode);
 }
 
-void FbxHierarchyIterator::collect(const bool update_transforms_only)
+void FbxHierarchyIterator::collect()
 {
-  this->update_transforms_only = update_transforms_only;
   this->path_to_node.clear();
   this->iterate_and_write();
 }
@@ -255,20 +254,28 @@ static void update_node(const FbxExportContext &ctx,
 
 void FbxHierarchyIterator::update_nodes()
 {
-  const bool has_instances = std::any_of(
-      ctx.nodes.begin(), ctx.nodes.end(), [](const FbxExportNode &record) {
-        return record.is_instance;
-      });
-  if (has_instances) {
-    /* Only the hierarchy iterator knows the world matrices of instances. */
-    this->collect(true);
-    return;
-  }
   /* Rebuilding the export hierarchy is much more expensive than reading the evaluated objects,
    * which have the same world matrices as their hierarchy contexts. */
   for (FbxExportNode &record : ctx.nodes) {
-    const Object &object = *DEG_get_evaluated(ctx.depsgraph, record.object);
-    update_node(ctx, record, object, object.object_to_world());
+    if (!record.is_instance) {
+      const Object &object = *DEG_get_evaluated(ctx.depsgraph, record.object);
+      update_node(ctx, record, object, object.object_to_world());
+    }
+  }
+  /* World matrices of instances come from their instancers. Instances that do not exist at this
+   * frame keep their previous matrix. */
+  DupliList duplilist;
+  for (Object *instancer : this->instancers) {
+    Object *instancer_eval = DEG_get_evaluated(ctx.depsgraph, instancer);
+    object_duplilist(ctx.depsgraph, instancer_eval, nullptr, duplilist);
+    for (const DupliObject &dupli : duplilist) {
+      ObjectIdentifier key = ObjectIdentifier::for_duplicated_object(&dupli, instancer);
+      key.object = DEG_get_original(key.object);
+      if (const int64_t *index = ctx.node_indices.lookup_ptr(key)) {
+        update_node(ctx, ctx.nodes[*index], *instancer_eval, float4x4(dupli.mat));
+      }
+    }
+    duplilist.clear();
   }
 }
 
@@ -276,15 +283,6 @@ void FbxHierarchyIterator::collect_node(const HierarchyContext &context)
 {
   const ObjectIdentifier key = source_identifier(context);
   int64_t index = this->ctx.node_indices.lookup_default(key, -1);
-  if (this->update_transforms_only) {
-    if (index >= 0) {
-      update_node(this->ctx,
-                  this->ctx.nodes[index],
-                  context.duplicator ? *context.duplicator : *context.object,
-                  context.matrix_world);
-    }
-    return;
-  }
   const int64_t parent_index = this->path_to_node.lookup_default(context.higher_up_export_path,
                                                                  -1);
   if (index < 0) {
@@ -297,6 +295,9 @@ void FbxHierarchyIterator::collect_node(const HierarchyContext &context)
     record.name = context.export_name;
     record.parent_index = parent_index;
     record.is_instance = context.duplicator != nullptr;
+    if (context.duplicator) {
+      this->instancers.add(DEG_get_original(context.duplicator));
+    }
     record.export_data = !context.weak_export && is_type_included(this->ctx.params,
                                                                   *context.object,
                                                                   context.instance_data);

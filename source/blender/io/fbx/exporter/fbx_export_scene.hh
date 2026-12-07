@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "BLI_vector_set.hh"
+
 #include "fbx_export_context.hh"
 
 namespace blender::io::fbx {
@@ -18,12 +20,13 @@ bool is_node_visible(const HierarchyContext &context);
 class FbxHierarchyIterator : public AbstractHierarchyIterator {
   FbxExportContext &ctx;
   Map<std::string, int64_t> path_to_node;
-  bool update_transforms_only = false;
+  /* Original objects that create the instance nodes, in the order they were collected. */
+  VectorSet<Object *> instancers;
 
  public:
   explicit FbxHierarchyIterator(FbxExportContext &ctx);
   ~FbxHierarchyIterator() override;
-  void collect(bool update_transforms_only = false);
+  void collect();
   void update_nodes();
   void collect_node(const HierarchyContext &context);
 
