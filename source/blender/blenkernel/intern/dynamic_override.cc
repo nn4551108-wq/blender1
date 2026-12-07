@@ -82,7 +82,7 @@ static void rule_foreach_id(DynamicOverrideRule &dynoverride_rule, LibraryForeac
 
 static void rule_write(BlendWriter &writer, DynamicOverrideRule &dynoverride_rule);
 
-static void rule_read_data(BlendDataReader &reader, DynamicOverrideRule &dynoverride_rule);
+static bool rule_read_data(BlendDataReader &reader, DynamicOverrideRule &dynoverride_rule);
 
 static void init_data(ID *id)
 {
@@ -157,8 +157,14 @@ static void blend_read_data(BlendDataReader *reader, ID *id)
   dynoverride->runtime = MEM_new<Runtime>(__func__);
 
   BLO_read_struct_list(reader, DynamicOverrideRule, &dynoverride->rules);
-  for (DynamicOverrideRule &dynoverride_rule : dynoverride->rules) {
-    rule_read_data(*reader, dynoverride_rule);
+  for (DynamicOverrideRule &dynoverride_rule : dynoverride->rules.items_mutable()) {
+    if (!rule_read_data(*reader, dynoverride_rule)) {
+      BLI_remlink(&dynoverride->rules, &dynoverride_rule);
+      /* Free as raw memory, as this has been allocated by readfile/DNA code, and there is no
+       * guarantee about actual type & size of the allocated memory. #rule_read_data does take care
+       * to not read any internal data before validating the rule type. */
+      MEM_delete_void(static_cast<void *>(&dynoverride_rule));
+    }
   }
 }
 
@@ -277,11 +283,14 @@ static void rule_copy(DynamicOverrideRule &dynoverride_rule_dst,
       {
         rule_property_copy(*property_dst, *property_src, flag);
       }
-      break;
+      return;
     }
-    default:
+    case DynamicOverrideRuleType::Unknown: {
       BLI_assert_unreachable();
+      return;
+    }
   }
+  BLI_assert_unreachable();
 }
 
 static void rule_property_free(DynamicOverrideRuleProperty &dynoverride_rule_property)
@@ -314,10 +323,12 @@ static void rule_free(DynamicOverrideRule &dynoverride_rule)
       }
 
       MEM_delete(rule.runtime);
-      break;
+      return;
     }
-    default:
-      break;
+    case DynamicOverrideRuleType::Unknown: {
+      BLI_assert_unreachable();
+      return;
+    }
   }
 }
 
@@ -340,10 +351,12 @@ static void rule_foreach_id(DynamicOverrideRule &dynoverride_rule, LibraryForeac
       IDP_foreach_property(rule.original_values, IDP_TYPE_FILTER_ID, [&](IDProperty *prop) {
         BKE_lib_query_idpropertiesForeachIDLink_callback(prop, &data);
       });
-      break;
+      return;
     }
-    default:
-      break;
+    case DynamicOverrideRuleType::Unknown: {
+      BLI_assert_unreachable();
+      return;
+    }
   }
 }
 
@@ -379,11 +392,12 @@ static void rule_write(BlendWriter &writer, DynamicOverrideRule &dynoverride_rul
       for (DynamicOverrideRuleProperty &property : rule.properties) {
         rule_property_write(writer, property);
       }
-      break;
+      return;
     }
-    default:
-      writer.write_struct(&dynoverride_rule);
-      break;
+    case DynamicOverrideRuleType::Unknown: {
+      BLI_assert_unreachable();
+      return;
+    }
   }
 }
 
@@ -396,8 +410,33 @@ static void rule_property_read_data(BlendDataReader &reader,
       dynoverride_rule_property.rna_path);
 }
 
-static void rule_read_data(BlendDataReader &reader, DynamicOverrideRule &dynoverride_rule)
+static bool rule_read_data(BlendDataReader &reader, DynamicOverrideRule &dynoverride_rule)
 {
+  /* Early return on unknown/invalid rule or target filter types. */
+  bool is_valid = false;
+  switch (dynoverride_rule.type) {
+    case DynamicOverrideRuleType::IDData:
+      is_valid = true;
+      break;
+    case DynamicOverrideRuleType::Unknown:
+      break;
+  }
+  if (!is_valid) {
+    return false;
+  }
+
+  is_valid = false;
+  switch (dynoverride_rule.target_filter.type) {
+    case DynamicOverrideRuleTargetFilterType::IDSingle:
+      is_valid = true;
+      break;
+    case DynamicOverrideRuleTargetFilterType::Unknown:
+      return false;
+  }
+  if (!is_valid) {
+    return false;
+  }
+
   BLO_read_string(&reader, &dynoverride_rule.name);
 
   switch (dynoverride_rule.type) {
@@ -415,11 +454,15 @@ static void rule_read_data(BlendDataReader &reader, DynamicOverrideRule &dynover
       for (DynamicOverrideRuleProperty &property : rule.properties) {
         rule_property_read_data(reader, property);
       }
-      break;
+      return true;
     }
-    default:
-      break;
+    case DynamicOverrideRuleType::Unknown: {
+      BLI_assert_unreachable();
+      return false;
+    }
   }
+  BLI_assert_unreachable();
+  return false;
 }
 
 /** \} */

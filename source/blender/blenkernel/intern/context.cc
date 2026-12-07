@@ -1356,7 +1356,7 @@ DynamicOverride *CTX_data_dynamic_override(const bContext *C)
     return dynoverride;
   }
 
-  /* TODO: Check active collection first, and active viewlayer, in the future. */
+  /* TODO: Check active collection first, and active viewlayer, in the future (see #132565). */
   return C->data.scene->dynamic_override;
 }
 

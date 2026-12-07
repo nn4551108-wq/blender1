@@ -1358,6 +1358,7 @@ void DepsgraphNodeBuilder::build_drivers_and_dynamic_overrides(ID *id)
     }
     switch (rule_with_owner.rule->type) {
       case DynamicOverrideRuleType::Unknown: {
+        BLI_assert_unreachable();
         break;
       }
       case DynamicOverrideRuleType::IDData: {

@@ -209,7 +209,7 @@ struct RuleWithOwner {
 
 class DepsgraphCtx final {
   Scene *scene_;
-  ViewLayer *layer_;
+  ViewLayer *layer_ [[maybe_unused]];
 
   /**
    * All ID targets, i.e. all overridden IDs according to the active DynamicOverride
