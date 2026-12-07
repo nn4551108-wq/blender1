@@ -1736,7 +1736,6 @@ static wmOperatorStatus actkeys_select_leftright_exec(bContext *C, wmOperator *o
 {
   bAnimContext ac;
   short leftright = RNA_enum_get(op->ptr, "mode");
-  eEditKeyframes_Select selectmode;
 
   /* get editor data */
   if (ANIM_animdata_get_context(C, &ac) == 0) {
@@ -1744,20 +1743,59 @@ static wmOperatorStatus actkeys_select_leftright_exec(bContext *C, wmOperator *o
   }
 
   /* select mode is either replace (deselect all, then add) or add/extend */
-  if (RNA_boolean_get(op->ptr, "extend")) {
-    selectmode = SELECT_INVERT;
-  }
-  else {
-    selectmode = SELECT_REPLACE;
-  }
+  const bool extend = RNA_boolean_get(op->ptr, "extend");
 
   /* if "test" mode is set, we don't have any info to set this with */
   if (leftright == ACTKEYS_LRSEL_TEST) {
     return OPERATOR_CANCELLED;
   }
 
-  /* do the selecting now */
-  actkeys_select_leftright(&ac, leftright, selectmode);
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArena channels = ed::action::get_data_channels(*C);
+
+    if (!extend) {
+      change_selection_on_all(channels, SEL_DESELECT);
+    }
+
+    /* Legacy code adds 0.1f of margin, `change_datapoint_selection` being inclusive,
+     * the margin is dropped. */
+    Bounds<float> range;
+    if (leftright == ACTKEYS_LRSEL_LEFT) {
+      range = {-INFINITY, float(ac.scene->r.cfra)};
+    }
+    else {
+      range = {float(ac.scene->r.cfra), INFINITY};
+    }
+
+    const SelectionMode mode = extend ? SelectionMode::INVERT : SelectionMode::ADD;
+    for (DataChannel *channel : channels.data_channels) {
+      channel->change_datapoint_selection(mode, range);
+    }
+
+    /* Sync marker support */
+    if (mode == SelectionMode::ADD) {
+      SpaceAction *saction = reinterpret_cast<SpaceAction *>(ac.sl);
+
+      if (saction && ac.markers && (saction->flag & SACTION_MARKERS_MOVE)) {
+        for (TimeMarker &marker : *ac.markers) {
+          if (((leftright == ACTKEYS_LRSEL_LEFT) && (marker.frame < ac.scene->r.cfra)) ||
+              ((leftright == ACTKEYS_LRSEL_RIGHT) && (marker.frame >= ac.scene->r.cfra)))
+          {
+            marker.flag |= SELECT;
+          }
+          else {
+            marker.flag &= ~SELECT;
+          }
+        }
+      }
+    }
+  }
+  else {
+    const eEditKeyframes_Select selectmode = extend ? SELECT_INVERT : SELECT_REPLACE;
+    /* do the selecting now */
+    actkeys_select_leftright(&ac, leftright, selectmode);
+  }
 
   /* set notifier that keyframe selection (and channels too) have changed */
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
