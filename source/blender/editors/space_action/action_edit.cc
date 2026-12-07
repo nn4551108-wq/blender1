@@ -48,6 +48,8 @@
 #include "ANIM_fcurve.hh"
 #include "ANIM_keyframing.hh"
 #include "ED_anim_api.hh"
+#include "ED_anim_filter.hh"
+#include "ED_anim_filter_iter.hh"
 #include "ED_gpencil_legacy.hh"
 #include "ED_grease_pencil.hh"
 #include "ED_keyframes_edit.hh"
@@ -1151,56 +1153,90 @@ void ACTION_OT_duplicate(wmOperatorType *ot)
 /** \name Keyframes: Delete Operator
  * \{ */
 
-static bool delete_action_keys(bAnimContext *ac)
+static bool delete_action_keys(bContext &C)
 {
-  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  eAnimFilter_Flags filter;
   bool changed_final = false;
-
-  /* filter data */
-  filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
-            ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
-
-  /* loop through filtered data and delete selected keys */
-  for (bAnimListElem &ale : anim_data) {
-    bool changed = false;
-
-    if (ale.type == ANIMTYPE_GPLAYER) {
-      changed = ED_gpencil_layer_frames_delete(static_cast<bGPDlayer *>(ale.data));
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(C);
+    if (!arena.has_value()) {
+      return false;
     }
-    else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER) {
-      GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ale.id);
-      changed = ed::greasepencil::remove_all_selected_frames(
-          *grease_pencil, static_cast<GreasePencilLayer *>(ale.data)->wrap());
+    /* We want to visit all data channels here even if collapsed. Any channel selection will bubble
+     * up to the summary so it will be visible to the user. */
+    const ChannelVisitRule visit_rule = ChannelVisitRule::DATACHANNEL | ChannelVisitRule::UNLOCKED;
+    foreach_channel(*arena->root(), visit_rule, [&changed_final](AnimationChannel &channel) {
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      switch (data_channel.data_type()) {
+        case DataChannelType::DRIVER:
+        case DataChannelType::FCURVE: {
+          FCurve *fcurve = data_channel.get_source<FCurve>();
+          changed_final |= BKE_fcurve_delete_keys_selected(*fcurve);
+          /* TODO delete FCurve if empty */
+          break;
+        }
+        case DataChannelType::GREASE_PENCIL:
+          /* TODO */
+          break;
+      }
+    });
+  }
+  else {
+    bAnimContext ac;
+
+    /* get editor data */
+    if (ANIM_animdata_get_context(&C, &ac) == 0) {
+      return false;
+    }
+    ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
+    eAnimFilter_Flags filter;
+
+    /* filter data */
+    filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
+              ANIMFILTER_NODUPLIS);
+    ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+
+    /* loop through filtered data and delete selected keys */
+    for (bAnimListElem &ale : anim_data) {
+      bool changed = false;
+
+      if (ale.type == ANIMTYPE_GPLAYER) {
+        changed = ED_gpencil_layer_frames_delete(static_cast<bGPDlayer *>(ale.data));
+      }
+      else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER) {
+        GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ale.id);
+        changed = ed::greasepencil::remove_all_selected_frames(
+            *grease_pencil, static_cast<GreasePencilLayer *>(ale.data)->wrap());
+
+        if (changed) {
+          DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
+        }
+      }
+      else if (ale.type == ANIMTYPE_MASKLAYER) {
+        changed = ED_masklayer_frames_delete(ac.bmain, static_cast<MaskLayer *>(ale.data));
+      }
+      else {
+        FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+        if (fcu) {
+          changed = BKE_fcurve_delete_keys_selected(*fcu);
+        }
+
+        if (changed && BKE_fcurve_is_empty(fcu)) {
+          ED_anim_ale_fcurve_delete(ac, ale);
+          ale.key_data = nullptr;
+        }
+      }
 
       if (changed) {
-        DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
-      }
-    }
-    else if (ale.type == ANIMTYPE_MASKLAYER) {
-      changed = ED_masklayer_frames_delete(ac->bmain, static_cast<MaskLayer *>(ale.data));
-    }
-    else {
-      FCurve *fcu = static_cast<FCurve *>(ale.key_data);
-      if (fcu) {
-        changed = BKE_fcurve_delete_keys_selected(*fcu);
-      }
-
-      if (changed && BKE_fcurve_is_empty(fcu)) {
-        ED_anim_ale_fcurve_delete(*ac, ale);
-        ale.key_data = nullptr;
+        ale.update |= ANIM_UPDATE_DEFAULT;
+        changed_final = true;
       }
     }
 
-    if (changed) {
-      ale.update |= ANIM_UPDATE_DEFAULT;
-      changed_final = true;
-    }
+    ANIM_animdata_update(&ac, &anim_data);
+    ANIM_animdata_freelist(&anim_data);
   }
-
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
 
   return changed_final;
 }
@@ -1209,15 +1245,9 @@ static bool delete_action_keys(bAnimContext *ac)
 
 static wmOperatorStatus actkeys_delete_exec(bContext *C, wmOperator * /*op*/)
 {
-  bAnimContext ac;
-
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
-    return OPERATOR_CANCELLED;
-  }
 
   /* delete keyframes */
-  if (!delete_action_keys(&ac)) {
+  if (!delete_action_keys(*C)) {
     return OPERATOR_CANCELLED;
   }
 

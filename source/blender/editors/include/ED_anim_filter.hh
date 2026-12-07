@@ -615,6 +615,15 @@ class AnimationChannel {
   };
 
   /**
+   * Returns true if the given setting is ON. If the setting is OFF, MIXED or UNDEFINED, returns
+   * false.
+   *
+   * \note that this cannot be const because it may have to do a lookup of child channel settings
+   * which caches the result.
+   */
+  bool is_setting_on(ChannelSettingKey setting);
+
+  /**
    * Selects the channel itself (in contrast to selecting its datapoints).
    *
    * If selection syncing is used (do_sync_to_secondary is on) this can also select the secondary

@@ -67,4 +67,43 @@ void foreach_channel(SummaryChannel &root, const ForEachChannelCallback callback
   foreach_channel_recursive(root, callback);
 }
 
+void foreach_channel(AnimationChannel &channel,
+                     const ChannelVisitRule visit_rule,
+                     const ForEachChannelCallback callback)
+{
+  bool execute_callback = true;
+  bool visit_children = channel.type() == AnimationChannelType::SUMMARY;
+
+  if (visit_rule & ChannelVisitRule::SELECTED) {
+    execute_callback &= channel.is_selected();
+  }
+  if (visit_rule & ChannelVisitRule::DATACHANNEL) {
+    execute_callback &= channel.type() == AnimationChannelType::DATA;
+  }
+  if (visit_rule & ChannelVisitRule::UNLOCKED) {
+    execute_callback &= !channel.is_setting_on(ChannelSettingKey::LOCKED);
+  }
+
+  if (execute_callback) {
+    callback(channel);
+    if (visit_rule & ChannelVisitRule::IGNORE_CHILDREN_OF_VISITED) {
+      visit_children = false;
+    }
+  }
+
+  if (!visit_children) {
+    return;
+  }
+
+  BLI_assert(channel.type() == AnimationChannelType::SUMMARY);
+  SummaryChannel &summary_channel = static_cast<SummaryChannel &>(channel);
+  if ((visit_rule & ChannelVisitRule::VISIBLE) && summary_channel.is_collapsed()) {
+    /* Child channels are not visible. */
+    return;
+  }
+  for (AnimationChannel *child : summary_channel.children()) {
+    foreach_channel(*child, visit_rule, callback);
+  }
+}
+
 }  // namespace blender::ed::animfilter
