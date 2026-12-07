@@ -1147,6 +1147,13 @@ void DataChannel::datachannel_hash(UniqueHashBytes &hash) const
    * same type, then this data channel should be safe to use. */
   hash.add(source.owner_id ? source.owner_id->id_type() : ID_Type(0));
   hash.add(source.data);
+
+  /* Include sort priority of both the data channel itself and its tags, to ensure that the UI
+   * tree gets rebuilt with the proper ordering when sort order changes. */
+  hash.add(this->sorting_priority());
+  for (const ChannelTag &tag : this->tags_.all()) {
+    hash.add(tag.sort_priority());
+  }
 }
 
 template<> FCurve *DataChannel::get_source<FCurve>() const
