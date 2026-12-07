@@ -213,6 +213,7 @@ static bool actedit_get_context(bAnimContext *ac, SpaceAction *saction)
   /* Set the default filters. These can be overridden later. */
   ac->filters.flag = eDopeSheet_FilterFlag(ac->ads->filterflag);
   ac->filters.flag2 = eDopeSheet_FilterFlag2(ac->ads->filterflag2);
+  ac->filters.flag &= ~ADS_FILTER_ONLYDRIVERS;
 
   ac->active_action = ANIM_active_action_from_area(
       *ac->bmain, ac->scene, ac->view_layer, ac->area, &ac->active_action_user);
