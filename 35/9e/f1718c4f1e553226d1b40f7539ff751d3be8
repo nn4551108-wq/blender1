@@ -1,1 +1,2 @@
 Referenced by issue #167751, An unknown 1x1 white pixel appears in this specific .blend file at certain frames.
+Referenced by issue #167781, Crash in NodeTree.update() after re-registering node tree classes
