@@ -1,0 +1,1 @@
+Referenced by issue #167614, Image Editor crash: Flipping or Inverting the image on a none RGBA pass like Depth or Normal causes a crash.
