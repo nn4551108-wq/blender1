@@ -1493,8 +1493,7 @@ static void rna_def_dopesheet(BlenderRNA *brna)
       .sdna_negative("filterflag", ADS_FILTER_NOOBJ)
       .label("Display Transforms")
       .description("Include visualization of object-level animation data (mostly transforms)")
-      .icon(ICON_ORIENTATION_GLOBAL)
-      /* XXX? */
+      .icon(ICON_ORIENTATION_GLOBAL) /* XXX? */
       .update(NC_ANIMATION | ND_ANIMCHAN | NA_EDITED);
 
   srna.add_bool("show_shapekeys")
@@ -1680,8 +1679,6 @@ static void rna_def_dopesheet(BlenderRNA *brna)
 
 static void rna_def_action_slots(BlenderRNA *brna, rna::CollectionPropertyBuilder cprop)
 {
-  PropertyRNA *parm;
-
   cprop.srna("ActionSlots");
   rna::StructBuilder srna = rna::add_struct(brna, "ActionSlots");
   srna.sdna("bAction").label("Action Slots").description("Collection of action slots");
@@ -1708,15 +1705,14 @@ static void rna_def_action_slots(BlenderRNA *brna, rna::CollectionPropertyBuilde
       .items(rna_enum_id_type_items)
       .default_value(ID_OB)
       .required();
-  parm = RNA_def_string(
-      func,
-      "name",
-      nullptr,
+  func.add_string("name")
       /* Minus 2 for the ID-type prefix. */
-      sizeof(ActionSlot::identifier) - 2,
-      "Name",
-      "Name of the slot. This will be made unique within the Action among slots of the same type");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+      .maxlength(sizeof(ActionSlot::identifier) - 2)
+      .label("Name")
+      .description(
+          "Name of the slot. This will be made unique within the Action among slots of the same "
+          "type")
+      .required();
 
   func.add_pointer("slot")
       .struct_type("ActionSlot")
@@ -1776,8 +1772,6 @@ static void rna_def_action_layers(BlenderRNA *brna, rna::CollectionPropertyBuild
 
 static void rna_def_action_slot(BlenderRNA *brna)
 {
-  PropertyRNA *parm;
-
   rna::StructBuilder srna = rna::add_struct(brna, "ActionSlot");
   srna.path_func("rna_ActionSlot_path")
       .icon(ICON_ACTION_SLOT)
@@ -1870,12 +1864,13 @@ static void rna_def_action_slot(BlenderRNA *brna)
   func = srna.add_function("duplicate", "rna_ActionSlot_duplicate");
   func.description("Duplicate this slot, including all the animation data associated with it");
   /* Return value. */
-  parm = func.add_pointer("slot");
-  func.flag(FUNC_USE_SELF_ID);
-  RNA_def_property_struct_type(parm, "ActionSlot");
-  RNA_def_property_ui_text(parm, "Duplicated Slot", "The slot created by duplicating this one");
-  RNA_def_property_flag(parm, PROP_NEVER_NULL);
-  RNA_def_function_return(func, parm);
+  func.add_pointer("slot")
+      .struct_type("ActionSlot")
+      .label("Duplicated Slot")
+      .description("The slot created by duplicating this one")
+      .never_null()
+      .function_return();
+  func.use_self_id();
 }
 
 static void rna_def_ActionLayer_strips(BlenderRNA *brna, rna::CollectionPropertyBuilder cprop)

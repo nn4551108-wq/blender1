@@ -398,13 +398,13 @@ static StructRNA *rna_Panel_register(Main *bmain,
     pt->description = nullptr;
   }
 
-  pt->rna_ext.srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), pt->idname, RNA_Panel);
-  RNA_def_struct_translation_context(pt->rna_ext.srna, pt->translation_context);
+  pt->rna_ext.srna = rna::add_struct(&RNA_blender_rna_get(), pt->idname, RNA_Panel);
+  rna::StructBuilder(pt->rna_ext.srna).translation_context(pt->translation_context);
   pt->rna_ext.data = data;
   pt->rna_ext.call = call;
   pt->rna_ext.free = free;
   RNA_struct_blender_type_set(pt->rna_ext.srna, pt);
-  RNA_def_struct_flag(pt->rna_ext.srna, STRUCT_NO_IDPROPERTIES);
+  rna::StructBuilder(pt->rna_ext.srna).no_idproperties();
 
   pt->poll = (have_function[0]) ? panel_poll : nullptr;
   pt->draw = (have_function[1]) ? panel_draw : nullptr;
@@ -774,7 +774,7 @@ static StructRNA *rna_UIList_register(Main *bmain,
   ult = MEM_new_zeroed<uiListType>("python uilist");
   memcpy(ult, &dummy_ult, sizeof(dummy_ult));
 
-  ult->rna_ext.srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), ult->idname, RNA_UIList);
+  ult->rna_ext.srna = rna::add_struct(&RNA_blender_rna_get(), ult->idname, RNA_UIList);
   ult->rna_ext.data = data;
   ult->rna_ext.call = call;
   ult->rna_ext.free = free;
@@ -915,7 +915,7 @@ static StructRNA *rna_Header_register(Main *bmain,
   ht = MEM_new_zeroed<HeaderType>(__func__);
   memcpy(ht, &dummy_ht, sizeof(dummy_ht));
 
-  ht->rna_ext.srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), ht->idname, RNA_Header);
+  ht->rna_ext.srna = rna::add_struct(&RNA_blender_rna_get(), ht->idname, RNA_Header);
   ht->rna_ext.data = data;
   ht->rna_ext.call = call;
   ht->rna_ext.free = free;
@@ -1088,13 +1088,13 @@ static StructRNA *rna_Menu_register(Main *bmain,
     mt->description = nullptr;
   }
 
-  mt->rna_ext.srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), mt->idname, RNA_Menu);
-  RNA_def_struct_translation_context(mt->rna_ext.srna, mt->translation_context);
+  mt->rna_ext.srna = rna::add_struct(&RNA_blender_rna_get(), mt->idname, RNA_Menu);
+  rna::StructBuilder(mt->rna_ext.srna).translation_context(mt->translation_context);
   mt->rna_ext.data = data;
   mt->rna_ext.call = call;
   mt->rna_ext.free = free;
   RNA_struct_blender_type_set(mt->rna_ext.srna, mt);
-  RNA_def_struct_flag(mt->rna_ext.srna, STRUCT_NO_IDPROPERTIES);
+  rna::StructBuilder(mt->rna_ext.srna).no_idproperties();
 
   mt->poll = (have_function[0]) ? menu_poll : nullptr;
   mt->draw = (have_function[1]) ? menu_draw : nullptr;
@@ -1292,7 +1292,7 @@ static StructRNA *rna_AssetShelf_register(Main *bmain,
   }
 
   /* Create the new shelf type. */
-  shelf_type->rna_ext.srna = RNA_def_struct_ptr(
+  shelf_type->rna_ext.srna = rna::add_struct(
       &RNA_blender_rna_get(), shelf_type->idname, RNA_AssetShelf);
   shelf_type->rna_ext.data = data;
   shelf_type->rna_ext.call = call;
@@ -1657,7 +1657,7 @@ static StructRNA *rna_FileHandler_register(Main *bmain,
   auto file_handler_type = std::make_unique<bke::FileHandlerType>();
   *file_handler_type = dummy_file_handler_type;
 
-  file_handler_type->rna_ext.srna = RNA_def_struct_ptr(
+  file_handler_type->rna_ext.srna = rna::add_struct(
       &RNA_blender_rna_get(), file_handler_type->idname, RNA_FileHandler);
   file_handler_type->rna_ext.data = data;
   file_handler_type->rna_ext.call = call;
@@ -1930,13 +1930,11 @@ static void rna_def_panel(BlenderRNA *brna)
 
   srna.add_string("bl_description")
       .sdna("type->description")
-      .maxlength(RNA_DYN_DESCR_MAX)
-      /* else it uses the pointer size! */
+      .maxlength(RNA_DYN_DESCR_MAX) /* else it uses the pointer size! */
       .funcs(nullptr, nullptr, "rna_Panel_bl_description_set")
-      // RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-      .flag(PROP_REGISTER_OPTIONAL)
-      .clear_flag(PROP_NEVER_NULL)
-      /* check for nullptr */
+      // .editable(false)
+      .registerable_optional()
+      .never_null(false) /* check for nullptr */
       .label("")
       .description("The panel tooltip");
 
@@ -1981,8 +1979,7 @@ static void rna_def_panel(BlenderRNA *brna)
 
   srna.add_string("bl_context")
       .sdna("type->context")
-      .registerable_optional()
-      /* Only used in Properties Editor and 3D View - Thomas */
+      .registerable_optional() /* Only used in Properties Editor and 3D View - Thomas */
       .label("Context")
       .description(
           "The context in which the panel belongs to. (TODO: explain the "
@@ -2194,18 +2191,18 @@ static void rna_def_uilist(BlenderRNA *brna)
       .label("")
       .description("Identifier of property in data, for the collection")
       .required();
+  /* XXX Dummy value, default 0 does not work. */
   func.add_int_array("filter_flags", 1, PROP_UNSIGNED)
       .dynamic()
-      /* XXX Dummy value, default 0 does not work */
       .label("")
       .description(
           "An array of filter flags, one for each item in the collection (NOTE: "
           "The upper 16 bits, including FILTER_ITEM, are reserved, only use the "
           "lower 16 bits for custom usages)")
       .function_output();
+  /* XXX Dummy value, default 0 does not work. */
   func.add_int_array("filter_neworder", 1, PROP_UNSIGNED)
       .dynamic()
-      /* XXX Dummy value, default 0 does not work */
       .label("")
       .description(
           "An array of indices, one for each item in the collection, mapping the org "
@@ -2359,12 +2356,11 @@ static void rna_def_menu(BlenderRNA *brna)
 
   srna.add_string("bl_description")
       .sdna("type->description")
-      .maxlength(RNA_DYN_DESCR_MAX)
-      /* else it uses the pointer size! */
+      .maxlength(RNA_DYN_DESCR_MAX) /* else it uses the pointer size! */
       .funcs(nullptr, nullptr, "rna_Menu_bl_description_set")
-      // RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-      .flag(PROP_REGISTER_OPTIONAL)
-      .clear_flag(PROP_NEVER_NULL); /* check for nullptr */
+      // .editable(false)
+      .registerable_optional()
+      .never_null(false); /* check for nullptr */
 
   srna.add_string("bl_owner_id").sdna("type->owner_id").registerable_optional();
 
@@ -2380,8 +2376,6 @@ static void rna_def_menu(BlenderRNA *brna)
 
 static void rna_def_asset_shelf(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   static const EnumPropertyItem asset_shelf_flag_items[] = {
       {ASSET_SHELF_TYPE_FLAG_NO_ASSET_DRAG,
        "NO_ASSET_DRAG",
@@ -2462,12 +2456,12 @@ static void rna_def_asset_shelf(BlenderRNA *brna)
       .label("Drag Operator")
       .description("Operator to call when dragging an item with asset reference properties");
 
-  prop = srna.add_int("bl_default_preview_size", PROP_UNSIGNED)
-             .sdna("type->default_preview_size")
-             .range(32, 256)
-             .registerable_optional()
-             .label("Default Preview Size")
-             .description("Default size of the asset preview thumbnails in pixels");
+  srna.add_int("bl_default_preview_size", PROP_UNSIGNED)
+      .sdna("type->default_preview_size")
+      .range(32, 256)
+      .registerable_optional()
+      .label("Default Preview Size")
+      .description("Default size of the asset preview thumbnails in pixels");
 
   for (uint i = 0; rna_enum_id_type_filter_items[i].identifier; i++) {
     const IDFilterEnumPropertyItem *item = &rna_enum_id_type_filter_items[i];
@@ -2537,11 +2531,11 @@ static void rna_def_asset_shelf(BlenderRNA *brna)
       .description("The layout to draw into")
       .required();
 
-  prop = rna_def_asset_library_ui_reference_common(
-      srna, "rna_AssetShelf_asset_library_get", "rna_AssetShelf_asset_library_set");
-  RNA_def_property_ui_text(
-      prop, "Asset Library", "Choose the asset library to display assets from");
-  RNA_def_property_update(prop, NC_SPACE | ND_REGIONS_ASSET_SHELF, nullptr);
+  rna_def_asset_library_ui_reference_common(
+      srna, "rna_AssetShelf_asset_library_get", "rna_AssetShelf_asset_library_set")
+      .label("Asset Library")
+      .description("Choose the asset library to display assets from")
+      .update(NC_SPACE | ND_REGIONS_ASSET_SHELF);
 
   srna.add_bool("show_names")
       .sdna("settings.display_flag", ASSETSHELF_SHOW_NAMES)

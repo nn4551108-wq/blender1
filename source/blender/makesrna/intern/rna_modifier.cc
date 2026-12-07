@@ -3013,8 +3013,7 @@ static void rna_def_modifier_warp(BlenderRNA *brna)
   srna.add_enum("falloff_type")
       .items(modifier_warp_falloff_items)
       .label("Falloff Type")
-      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY)
-      /* Abusing id_curve :/ */
+      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY) /* Abusing id_curve :/ */
       .update("rna_Modifier_update");
 
   srna.add_float("falloff_radius", PROP_DISTANCE)
@@ -3514,8 +3513,7 @@ static void rna_def_modifier_decimate(BlenderRNA *brna)
       .description("Dissolve all vertices in between face boundaries (planar only)")
       .update("rna_Modifier_update");
 
-  srna.add_enum_flag("delimit")
-      /* important to run before default set */
+  srna.add_enum_flag("delimit") /* important to run before default set */
       .items(rna_enum_mesh_delimit_mode_items)
       .label("Delimit")
       .description("Limit merging geometry")
@@ -3775,11 +3773,9 @@ static void rna_def_modifier_hook(BlenderRNA *brna)
       .update("rna_Modifier_update");
 
   srna.add_enum("falloff_type")
-      .items(modifier_warp_falloff_items)
-      /* share the enum */
+      .items(modifier_warp_falloff_items) /* share the enum */
       .label("Falloff Type")
-      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY)
-      /* Abusing id_curve :/ */
+      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY) /* Abusing id_curve :/ */
       .update("rna_Modifier_update");
 
   srna.add_float("falloff_radius", PROP_DISTANCE)
@@ -5365,8 +5361,7 @@ static void rna_def_modifier_bevel(BlenderRNA *brna)
       .description("Number of segments for round edges/verts")
       .update("rna_BevelModifier_update_segments");
 
-  srna.add_enum("affect")
-      /* as an enum */
+  srna.add_enum("affect") /* as an enum */
       .sdna("affect_type")
       .items(prop_affect_items)
       .label("Affect")
@@ -6446,8 +6441,7 @@ static void rna_def_modifier_weightvgedit(BlenderRNA *brna)
       .items(weightvg_edit_falloff_type_items)
       .label("Falloff Type")
       .description("How weights are mapped to their new values")
-      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY)
-      /* Abusing id_curve :/ */
+      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY) /* Abusing id_curve :/ */
       .update("rna_Modifier_update");
 
   srna.add_bool("invert_falloff")
@@ -6756,8 +6750,7 @@ static void rna_def_modifier_weightvgproximity(BlenderRNA *brna)
       .items(weightvg_proximity_falloff_type_items)
       .label("Falloff Type")
       .description("How weights are mapped to their new values")
-      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY)
-      /* Abusing id_curve :/ */
+      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY) /* Abusing id_curve :/ */
       .update("rna_Modifier_update");
 
   srna.add_bool("invert_falloff")
@@ -7218,7 +7211,7 @@ static void rna_def_modifier_ocean(BlenderRNA *brna)
       .path_supports_blend_relative()
       .label("Cache Path")
       .description("Path to a folder to store external baked images");
-  // RNA_def_property_update(prop, 0, "rna_Modifier_update");
+  // .update("rna_Modifier_update")
   /* XXX how to update? */
 
   RNA_define_lib_overridable(false);
@@ -7555,8 +7548,6 @@ static void rna_def_modifier_meshseqcache(BlenderRNA *brna)
 
 static void rna_def_modifier_laplaciandeform(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, "LaplacianDeformModifier", "Modifier");
   srna.label("Laplacian Deform Modifier")
       .description("Mesh deform modifier")
@@ -7583,15 +7574,15 @@ static void rna_def_modifier_laplaciandeform(BlenderRNA *brna)
       .description("Whether geometry has been bound to anchors")
       .editable(false);
 
-  prop = srna.add_bool("invert_vertex_group")
-             .sdna("flag", MOD_LAPLACIANDEFORM_INVERT_VGROUP)
-             .label("Invert")
-             .description("Invert vertex group influence")
-             .update("rna_Modifier_update");
+  rna::BoolPropertyBuilder prop = srna.add_bool("invert_vertex_group")
+                                      .sdna("flag", MOD_LAPLACIANDEFORM_INVERT_VGROUP)
+                                      .label("Invert")
+                                      .description("Invert vertex group influence")
+                                      .update("rna_Modifier_update");
 
   RNA_define_lib_overridable(false);
 
-  RNA_def_property_update(prop, 0, "rna_Modifier_update");
+  prop.update("rna_Modifier_update");
 }
 
 static void rna_def_modifier_weld(BlenderRNA *brna)
@@ -10744,11 +10735,9 @@ static void rna_def_modifier_grease_pencil_hook(BlenderRNA *brna)
       .update("rna_Modifier_update");
 
   srna.add_enum("falloff_type")
-      .items(hook_falloff_items)
-      /* share the enum */
+      .items(hook_falloff_items) /* share the enum */
       .label("Falloff Type")
-      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY)
-      /* Abusing id_curve :/ */
+      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY) /* Abusing id_curve :/ */
       .update("rna_Modifier_update");
 
   srna.add_float("falloff_radius", PROP_DISTANCE)

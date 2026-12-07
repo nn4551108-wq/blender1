@@ -1099,8 +1099,7 @@ static void rna_def_unified_paint_settings(BlenderRNA *brna)
       .description("Number of input samples to average together to smooth the brush stroke")
       .update("rna_UnifiedPaintSettings_update");
 
-  srna.add_enum("use_locked_size")
-      /* as an enum */
+  srna.add_enum("use_locked_size") /* as an enum */
       .context_update()
       .no_deg_update()
       .sdna_bitflag("flag")
@@ -1112,8 +1111,6 @@ static void rna_def_unified_paint_settings(BlenderRNA *brna)
 
 static void rna_def_mesh_automasking_settings(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, "MeshAutomaskingSettings");
   srna.path_func("rna_MeshAutomaskingSettings_path")
       .label("Automasking Settings")
@@ -1122,22 +1119,21 @@ static void rna_def_mesh_automasking_settings(BlenderRNA *brna)
 
   const EnumPropertyItem *entry = rna_enum_shared_automasking_flag_items;
   do {
-    prop = srna.add_bool(entry->identifier)
-               .context_update()
-               .no_deg_update()
-               .sdna("flags", entry->value)
-               .label(entry->name)
-               .description(entry->description);
+    rna::BoolPropertyBuilder prop = srna.add_bool(entry->identifier)
+                                        .context_update()
+                                        .no_deg_update()
+                                        .sdna("flags", entry->value)
+                                        .label(entry->name)
+                                        .description(entry->description);
 
     if (entry->value == BRUSH_AUTOMASKING_CAVITY_NORMAL) {
-      RNA_def_property_boolean_funcs(prop, nullptr, "rna_MeshAutomaskingSettings_cavity_set");
+      prop.funcs(nullptr, "rna_MeshAutomaskingSettings_cavity_set");
     }
     else if (entry->value == BRUSH_AUTOMASKING_CAVITY_INVERTED) {
-      RNA_def_property_boolean_funcs(
-          prop, nullptr, "rna_MeshAutomaskingSettings_invert_cavity_set");
+      prop.funcs(nullptr, "rna_MeshAutomaskingSettings_invert_cavity_set");
     }
 
-    RNA_def_property_update(prop, 0, "rna_MeshAutomaskingSettings_update");
+    prop.update("rna_MeshAutomaskingSettings_update");
   } while ((++entry)->identifier);
 
   srna.add_int("boundary_edges_propagation_steps", PROP_UNSIGNED)

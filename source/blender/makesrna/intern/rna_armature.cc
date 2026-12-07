@@ -1179,13 +1179,13 @@ void rna_def_bone_curved_common(rna::StructBuilder srna, bool is_posebone, bool 
 #  define RNA_DEF_CURVEBONE_UPDATE(prop, is_posebone, is_editbone) \
     { \
       if (is_posebone) { \
-        RNA_def_property_update(prop, NC_OBJECT | ND_POSE, "rna_Pose_update"); \
+        rna::PropertyBuilder(prop).update(NC_OBJECT | ND_POSE, "rna_Pose_update"); \
       } \
       else if (is_editbone) { \
-        RNA_def_property_update(prop, 0, "rna_Armature_editbone_transform_update"); \
+        rna::PropertyBuilder(prop).update("rna_Armature_editbone_transform_update"); \
       } \
       else { \
-        RNA_def_property_update(prop, 0, "rna_Armature_update_data"); \
+        rna::PropertyBuilder(prop).update("rna_Armature_update_data"); \
       } \
     } \
     ((void)0)
@@ -1410,24 +1410,21 @@ static void rna_def_bone_common(rna::StructBuilder srna, int editbone)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  PropertyRNA *prop;
-
   /* strings */
-  prop = srna.add_string("name").sdna("name").label("Name").name_property().editable_func(
-      "rna_ID_owner_editable_if_in_bmain");
-  if (editbone) {
-    RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_EditBone_name_set");
-  }
-  else {
-    RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_Bone_name_set");
-  }
-  RNA_def_property_update(prop, 0, "rna_Bone_update_renamed");
+  srna.add_string("name")
+      .sdna("name")
+      .label("Name")
+      .name_property()
+      .editable_func("rna_ID_owner_editable_if_in_bmain")
+      .funcs(nullptr, nullptr, editbone ? "rna_EditBone_name_set" : "rna_Bone_name_set")
+      .update("rna_Bone_update_renamed");
 
   RNA_define_lib_overridable(true);
 
-  prop = srna.add_pointer("color").never_null().struct_type("BoneColor").editable(false);
+  rna::PointerPropertyBuilder prop_color =
+      srna.add_pointer("color").never_null().struct_type("BoneColor").editable(false);
   if (editbone) {
-    RNA_def_property_pointer_funcs(prop, "rna_EditBone_color_get", nullptr, nullptr, nullptr);
+    prop_color.funcs("rna_EditBone_color_get");
   }
 
   srna.add_enum("display_type")
@@ -1438,16 +1435,17 @@ static void rna_def_bone_common(rna::StructBuilder srna, int editbone)
       .library_editable();
 
   /* flags */
-  prop = srna.add_bool("use_connect").sdna("flag", BONE_CONNECTED);
+  rna::BoolPropertyBuilder prop_connect =
+      srna.add_bool("use_connect").sdna("flag", BONE_CONNECTED);
   if (editbone) {
-    RNA_def_property_boolean_funcs(prop, nullptr, "rna_EditBone_connected_set");
+    prop_connect.funcs(nullptr, "rna_EditBone_connected_set");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_connect.editable(false);
   }
-  RNA_def_property_ui_text(
-      prop, "Connected", "When bone has a parent, bone's head is stuck to the parent's tail");
-  RNA_def_property_update(prop, 0, "rna_Armature_update_data");
+  prop_connect.label("Connected")
+      .description("When bone has a parent, bone's head is stuck to the parent's tail")
+      .update("rna_Armature_update_data");
 
   srna.add_bool("use_inherit_rotation")
       .default_value(true)
@@ -1505,30 +1503,20 @@ static void rna_def_bone_common(rna::StructBuilder srna, int editbone)
           "When bone does not have a parent, it receives cyclic offset effects (Deprecated)")
       .update("rna_Armature_update_data");
 
-  prop = srna.add_bool("hide_select")
-             .sdna("flag", BONE_UNSELECTABLE)
-             .label("Selectable")
-             .description("Bone is able to be selected");
-  if (editbone) {
-    RNA_def_property_update(prop, 0, "rna_EditBone_hide_update");
-  }
-  else {
-    RNA_def_property_update(prop, 0, "rna_Bone_hide_update");
-  }
+  srna.add_bool("hide_select")
+      .sdna("flag", BONE_UNSELECTABLE)
+      .label("Selectable")
+      .description("Bone is able to be selected")
+      .update(editbone ? "rna_EditBone_hide_update" : "rna_Bone_hide_update");
 
   /* Number values */
   /* envelope deform settings */
-  prop = srna.add_float("envelope_distance", PROP_DISTANCE);
-  if (editbone) {
-    RNA_def_property_update(prop, 0, "rna_Armature_editbone_transform_update");
-  }
-  else {
-    RNA_def_property_update(prop, 0, "rna_Armature_update_data");
-  }
-  RNA_def_property_float_sdna(prop, nullptr, "dist");
-  RNA_def_property_range(prop, 0.0f, 1000.0f);
-  RNA_def_property_ui_text(
-      prop, "Envelope Deform Distance", "Bone deformation distance (for Envelope deform only)");
+  srna.add_float("envelope_distance", PROP_DISTANCE)
+      .update(editbone ? "rna_Armature_editbone_transform_update" : "rna_Armature_update_data")
+      .sdna("dist")
+      .range(0.0f, 1000.0f)
+      .label("Envelope Deform Distance")
+      .description("Bone deformation distance (for Envelope deform only)");
 
   srna.add_float("envelope_weight")
       .sdna("weight")
@@ -1537,46 +1525,34 @@ static void rna_def_bone_common(rna::StructBuilder srna, int editbone)
       .description("Bone deformation weight (for Envelope deform only)")
       .update("rna_Armature_update_data");
 
-  prop = srna.add_float("head_radius", PROP_DISTANCE);
-  if (editbone) {
-    RNA_def_property_update(prop, 0, "rna_Armature_editbone_transform_update");
-  }
-  else {
-    RNA_def_property_update(prop, 0, "rna_Armature_update_data");
-  }
-  RNA_def_property_float_sdna(prop, nullptr, "rad_head");
   /* XXX: range is 0 to limit, where `limit = 10000.0f * std::max(1.0, view3d->grid)`. */
-  // RNA_def_property_range(prop, 0, 1000);
-  RNA_def_property_ui_range(prop, 0.01, 100, 0.1, 3);
-  RNA_def_property_ui_text(
-      prop, "Envelope Head Radius", "Radius of head of bone (for Envelope deform only)");
+  // .range(0, 1000)
+  srna.add_float("head_radius", PROP_DISTANCE)
+      .update(editbone ? "rna_Armature_editbone_transform_update" : "rna_Armature_update_data")
+      .sdna("rad_head")
+      .soft_range(0.01, 100)
+      .step(0.1)
+      .label("Envelope Head Radius")
+      .description("Radius of head of bone (for Envelope deform only)");
 
-  prop = srna.add_float("tail_radius", PROP_DISTANCE);
-  if (editbone) {
-    RNA_def_property_update(prop, 0, "rna_Armature_editbone_transform_update");
-  }
-  else {
-    RNA_def_property_update(prop, 0, "rna_Armature_update_data");
-  }
-  RNA_def_property_float_sdna(prop, nullptr, "rad_tail");
   /* XXX range is 0 to limit, where limit = `10000.0f * std::max(1.0, view3d->grid)`. */
-  // RNA_def_property_range(prop, 0, 1000);
-  RNA_def_property_ui_range(prop, 0.01, 100, 0.1, 3);
-  RNA_def_property_ui_text(
-      prop, "Envelope Tail Radius", "Radius of tail of bone (for Envelope deform only)");
+  // .range(0, 1000)
+  srna.add_float("tail_radius", PROP_DISTANCE)
+      .update(editbone ? "rna_Armature_editbone_transform_update" : "rna_Armature_update_data")
+      .sdna("rad_tail")
+      .soft_range(0.01, 100)
+      .step(0.1)
+      .label("Envelope Tail Radius")
+      .description("Radius of tail of bone (for Envelope deform only)");
 
   /* b-bones deform settings */
-  prop = srna.add_int("bbone_segments");
-  if (editbone) {
-    RNA_def_property_update(prop, 0, "rna_Armature_editbone_transform_update");
-  }
-  else {
-    RNA_def_property_update(prop, 0, "rna_Armature_dependency_update");
-  }
-  RNA_def_property_int_sdna(prop, nullptr, "segments");
-  RNA_def_property_range(prop, 1, 32);
-  RNA_def_property_ui_text(
-      prop, "B-Bone Segments", "Number of subdivisions of bone (for B-Bones only)");
+  srna.add_int("bbone_segments")
+      .update(editbone ? "rna_Armature_editbone_transform_update" :
+                         "rna_Armature_dependency_update")
+      .sdna("segments")
+      .range(1, 32)
+      .label("B-Bone Segments")
+      .description("Number of subdivisions of bone (for B-Bones only)");
 
   srna.add_enum("bbone_mapping_mode")
       .sdna("bbone_mapping_mode")
@@ -1587,29 +1563,25 @@ static void rna_def_bone_common(rna::StructBuilder srna, int editbone)
           "Selects how the vertices are mapped to B-Bone segments based on their position")
       .update("rna_Armature_update_data");
 
-  prop = srna.add_float("bbone_x");
-  if (editbone) {
-    RNA_def_property_update(prop, 0, "rna_Armature_editbone_transform_update");
-  }
-  else {
-    RNA_def_property_update(prop, 0, "rna_Armature_update_data");
-  }
-  RNA_def_property_float_sdna(prop, nullptr, "xwidth");
-  RNA_def_property_ui_range(prop, 0.0f, 1000.0f, 1, RNA_TRANSLATION_PREC_DEFAULT);
-  RNA_def_property_float_default(prop, 0.1f);
-  RNA_def_property_ui_text(prop, "B-Bone Display X Width", "B-Bone X size");
+  srna.add_float("bbone_x")
+      .update(editbone ? "rna_Armature_editbone_transform_update" : "rna_Armature_update_data")
+      .sdna("xwidth")
+      .soft_range(0.0f, 1000.0f)
+      .step(1)
+      .precision(RNA_TRANSLATION_PREC_DEFAULT)
+      .default_value(0.1f)
+      .label("B-Bone Display X Width")
+      .description("B-Bone X size");
 
-  prop = srna.add_float("bbone_z");
-  if (editbone) {
-    RNA_def_property_update(prop, 0, "rna_Armature_editbone_transform_update");
-  }
-  else {
-    RNA_def_property_update(prop, 0, "rna_Armature_update_data");
-  }
-  RNA_def_property_float_sdna(prop, nullptr, "zwidth");
-  RNA_def_property_ui_range(prop, 0.0f, 1000.0f, 1, RNA_TRANSLATION_PREC_DEFAULT);
-  RNA_def_property_float_default(prop, 0.1f);
-  RNA_def_property_ui_text(prop, "B-Bone Display Z Width", "B-Bone Z size");
+  srna.add_float("bbone_z")
+      .update(editbone ? "rna_Armature_editbone_transform_update" : "rna_Armature_update_data")
+      .sdna("zwidth")
+      .soft_range(0.0f, 1000.0f)
+      .step(1)
+      .precision(RNA_TRANSLATION_PREC_DEFAULT)
+      .default_value(0.1f)
+      .label("B-Bone Display Z Width")
+      .description("B-Bone Z size");
 
   /* B-Bone Start Handle settings. */
   srna.add_enum("bbone_handle_type_start")
@@ -1620,22 +1592,22 @@ static void rna_def_bone_common(rna::StructBuilder srna, int editbone)
       .description("Selects how the start handle of the B-Bone is computed")
       .update("rna_Armature_dependency_update");
 
-  prop = srna.add_pointer("bbone_custom_handle_start")
-             .sdna("bbone_prev")
-             .struct_type(editbone ? "EditBone" : "Bone");
+  rna::PointerPropertyBuilder prop_handle_start = srna.add_pointer("bbone_custom_handle_start")
+                                                      .sdna("bbone_prev")
+                                                      .struct_type(editbone ? "EditBone" : "Bone");
   if (editbone) {
-    RNA_def_property_pointer_funcs(
-        prop, "rna_EditBone_bbone_prev_get", "rna_EditBone_bbone_prev_set", nullptr, nullptr);
-    RNA_def_property_update(prop, 0, "rna_Armature_dependency_update");
+    prop_handle_start.funcs("rna_EditBone_bbone_prev_get", "rna_EditBone_bbone_prev_set")
+        .update("rna_Armature_dependency_update");
   }
   else {
-    RNA_def_property_pointer_funcs(prop, nullptr, "rna_Bone_bbone_prev_set", nullptr, nullptr);
-    RNA_def_property_update(prop, 0, "rna_Bone_bbone_handle_update");
+    prop_handle_start.funcs(nullptr, "rna_Bone_bbone_prev_set")
+        .update("rna_Bone_bbone_handle_update");
   }
-  RNA_def_property_flag(prop, PROP_EDITABLE | PROP_PTR_NO_OWNERSHIP);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
-  RNA_def_property_ui_text(
-      prop, "B-Bone Start Handle", "Bone that serves as the start handle for the B-Bone curve");
+  prop_handle_start.editable()
+      .no_ownership()
+      .override_no_comparison()
+      .label("B-Bone Start Handle")
+      .description("Bone that serves as the start handle for the B-Bone curve");
 
   srna.add_bool_array("bbone_handle_use_scale_start", 3)
       .label("Start Handle Scale")
@@ -1662,22 +1634,22 @@ static void rna_def_bone_common(rna::StructBuilder srna, int editbone)
       .description("Selects how the end handle of the B-Bone is computed")
       .update("rna_Armature_dependency_update");
 
-  prop = srna.add_pointer("bbone_custom_handle_end")
-             .sdna("bbone_next")
-             .struct_type(editbone ? "EditBone" : "Bone");
+  rna::PointerPropertyBuilder prop_handle_end = srna.add_pointer("bbone_custom_handle_end")
+                                                    .sdna("bbone_next")
+                                                    .struct_type(editbone ? "EditBone" : "Bone");
   if (editbone) {
-    RNA_def_property_pointer_funcs(
-        prop, "rna_EditBone_bbone_next_get", "rna_EditBone_bbone_next_set", nullptr, nullptr);
-    RNA_def_property_update(prop, 0, "rna_Armature_dependency_update");
+    prop_handle_end.funcs("rna_EditBone_bbone_next_get", "rna_EditBone_bbone_next_set")
+        .update("rna_Armature_dependency_update");
   }
   else {
-    RNA_def_property_pointer_funcs(prop, nullptr, "rna_Bone_bbone_next_set", nullptr, nullptr);
-    RNA_def_property_update(prop, 0, "rna_Bone_bbone_handle_update");
+    prop_handle_end.funcs(nullptr, "rna_Bone_bbone_next_set")
+        .update("rna_Bone_bbone_handle_update");
   }
-  RNA_def_property_flag(prop, PROP_EDITABLE | PROP_PTR_NO_OWNERSHIP);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
-  RNA_def_property_ui_text(
-      prop, "B-Bone End Handle", "Bone that serves as the end handle for the B-Bone curve");
+  prop_handle_end.editable()
+      .no_ownership()
+      .override_no_comparison()
+      .label("B-Bone End Handle")
+      .description("Bone that serves as the end handle for the B-Bone curve");
 
   srna.add_bool_array("bbone_handle_use_scale_end", 3)
       .label("End Handle Scale")
@@ -1933,10 +1905,9 @@ static void rna_def_edit_bone(BlenderRNA *brna)
 
   /* calculated and read only, not actual data access */
   srna.add_float_array("matrix", {4, 4}, PROP_MATRIX)
-      // RNA_def_property_float_sdna(prop, nullptr, ""); /* Doesn't access any real data. */
-      // RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-      .flag(PROP_THICK_WRAP)
-      /* no reference to original data */
+      // .sdna("") /* Doesn't access any real data. */
+      // .editable(false)
+      .py_copy() /* no reference to original data */
       .label("Edit Bone Matrix")
       .description(
           "Matrix combining location and rotation of the bone (head position, direction and "
@@ -2224,44 +2195,41 @@ static void rna_def_armature(BlenderRNA *brna)
   rna_def_armature_edit_bones(brna, prop);
 
   /* Bone Collection properties. */
-  prop = srna.add_collection("collections").struct_type("BoneCollection");
-  RNA_def_property_collection_funcs(prop,
-                                    "rna_iterator_bone_collections_roots_begin",
-                                    "rna_iterator_array_next",
-                                    "rna_iterator_array_end",
-                                    "rna_iterator_array_dereference_get",
-                                    "rna_iterator_bone_collections_roots_length",
-                                    nullptr, /* TODO */
-                                    nullptr, /* TODO */
-                                    nullptr);
-  RNA_def_property_ui_text(prop, "Bone Collections (Roots)", "");
-  RNA_def_property_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_funcs(
-      prop, nullptr, nullptr, "rna_Armature_collections_override_apply");
-  RNA_def_property_override_flag(
-      prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY | PROPOVERRIDE_LIBRARY_INSERTION);
+  prop = srna.add_collection("collections")
+             .struct_type("BoneCollection")
+             .funcs("rna_iterator_bone_collections_roots_begin",
+                    "rna_iterator_array_next",
+                    "rna_iterator_array_end",
+                    "rna_iterator_array_dereference_get",
+                    "rna_iterator_bone_collections_roots_length",
+                    nullptr, /* TODO */
+                    nullptr /* TODO */)
+             .label("Bone Collections (Roots)")
+             .editable()
+             .override_funcs(nullptr, nullptr, "rna_Armature_collections_override_apply")
+             .overridable_library()
+             .override_library_insertion();
   rna_def_armature_collections(brna, prop);
 
-  prop = srna.add_collection("collections_all").struct_type("BoneCollection");
-  RNA_def_property_collection_funcs(prop,
-                                    "rna_iterator_bone_collections_all_begin",
-                                    "rna_iterator_array_next",
-                                    "rna_iterator_array_end",
-                                    "rna_iterator_array_dereference_get",
-                                    "rna_iterator_bone_collections_all_length",
-                                    nullptr, /* TODO */
-                                    nullptr, /* TODO */
-                                    nullptr);
-  RNA_def_property_ui_text(
-      prop, "Bone Collections (All)", "List of all bone collections of the armature");
-  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  /* Overrides on `armature.collections_all` are only there to override specific properties, like
-   * is_visible.
-   *
-   * New Bone collections are added as overrides via the `armature.collections` (the roots)
-   * property. It's up to its 'apply' function to also copy the children of a
-   * library-override-added root. */
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  srna.add_collection("collections_all")
+      .struct_type("BoneCollection")
+      .funcs("rna_iterator_bone_collections_all_begin",
+             "rna_iterator_array_next",
+             "rna_iterator_array_end",
+             "rna_iterator_array_dereference_get",
+             "rna_iterator_bone_collections_all_length",
+             nullptr, /* TODO */
+             nullptr /* TODO */)
+      .label("Bone Collections (All)")
+      .description("List of all bone collections of the armature")
+      .editable(false)
+      /* Overrides on `armature.collections_all` are only there to override specific properties,
+       * like is_visible.
+       *
+       * New Bone collections are added as overrides via the `armature.collections` (the roots)
+       * property. It's up to its 'apply' function to also copy the children of a
+       * library-override-added root. */
+      .overridable_library();
 
   /* Enum values */
   srna.add_enum("pose_position")
@@ -2344,8 +2312,6 @@ static void rna_def_armature(BlenderRNA *brna)
 
 static void rna_def_bonecollection(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, "BoneCollection");
   srna.label("BoneCollection")
       .description("Bone collection in an Armature data-block")
@@ -2435,18 +2401,17 @@ static void rna_def_bonecollection(BlenderRNA *brna)
           "will always return an empty list of bones, as the bone collection "
           "memberships are only synchronized when exiting edit mode.");
 
-  prop = srna.add_collection("children").struct_type("BoneCollection");
-  RNA_def_property_collection_funcs(prop,
-                                    "rna_iterator_bone_collection_children_begin",
-                                    "rna_iterator_array_next",
-                                    "rna_iterator_array_end",
-                                    "rna_iterator_array_dereference_get",
-                                    "rna_iterator_bone_collection_children_length",
-                                    nullptr, /* TODO */
-                                    nullptr, /* TODO */
-                                    nullptr);
-  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  srna.add_collection("children")
+      .struct_type("BoneCollection")
+      .funcs("rna_iterator_bone_collection_children_begin",
+             "rna_iterator_array_next",
+             "rna_iterator_array_end",
+             "rna_iterator_array_dereference_get",
+             "rna_iterator_bone_collection_children_length",
+             nullptr, /* TODO */
+             nullptr /* TODO */)
+      .editable(false)
+      .override_no_comparison();
 
   srna.add_pointer("parent")
       .struct_type("BoneCollection")

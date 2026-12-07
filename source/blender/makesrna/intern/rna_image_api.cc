@@ -410,8 +410,7 @@ void RNA_api_image(rna::StructBuilder srna)
   func.add_string("filepath", PROP_FILEPATH)
       .label("File Path")
       .description("The resulting filepath from the image and its user")
-      .buffer(FILE_MAX)
-      /* needed for string return value */
+      .buffer(FILE_MAX) /* needed for string return value */
       .function_output();
 
   func = srna.add_function("buffers_free", "rna_Image_buffers_free");

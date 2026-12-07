@@ -4192,17 +4192,15 @@ static IDFilterEnumPropertyItem rna_enum_space_file_id_filter_categories[] = {
 static void rna_def_space_generic_show_region_toggles(rna::StructBuilder srna,
                                                       int region_type_mask)
 {
-  PropertyRNA *prop;
-
-#  define DEF_SHOW_REGION_PROPERTY(identifier, label, description) \
+#  define DEF_SHOW_REGION_PROPERTY(identifier, label_, description_) \
     { \
-      prop = RNA_def_property(srna, STRINGIFY(identifier), PROP_BOOLEAN, PROP_NONE); \
-      RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE); \
-      RNA_def_property_boolean_funcs(prop, \
-                                     STRINGIFY(rna_Space_##identifier##_get), \
-                                     STRINGIFY(rna_Space_##identifier##_set)); \
-      RNA_def_property_ui_text(prop, label, description); \
-      RNA_def_property_update(prop, 0, STRINGIFY(rna_Space_##identifier##_update)); \
+      srna.add_bool(STRINGIFY(identifier)) \
+          .context_update() \
+          .funcs(STRINGIFY(rna_Space_##identifier##_get), \
+                 STRINGIFY(rna_Space_##identifier##_set)) \
+          .label(label_) \
+          .description(description_) \
+          .update(STRINGIFY(rna_Space_##identifier##_update)); \
     } \
     ((void)0)
 
@@ -4880,8 +4878,6 @@ static void rna_def_space_outliner(BlenderRNA *brna)
 
 static void rna_def_space_view3d_shading(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   static const EnumPropertyItem background_type_items[] = {
       {V3D_SHADING_BACKGROUND_THEME, "THEME", 0, "Theme", "Use the theme for background color"},
       {V3D_SHADING_BACKGROUND_WORLD, "WORLD", 0, "World", "Use the world for background color"},
@@ -5031,12 +5027,14 @@ static void rna_def_space_view3d_shading(BlenderRNA *brna)
       .animatable(false)
       .update(NC_SPACE | ND_SPACE_VIEW3D | NS_VIEW3D_SHADING);
 
-  prop = srna.add_pointer("selected_studio_light").struct_type("StudioLight");
   RNA_define_verify_sdna(false);
-  RNA_def_property_ui_text(prop, "Studio Light", "Selected StudioLight");
-  RNA_def_property_pointer_funcs(
-      prop, "rna_View3DShading_selected_studio_light_get", nullptr, nullptr, nullptr);
-  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE | PROP_EDITABLE);
+  srna.add_pointer("selected_studio_light")
+      .struct_type("StudioLight")
+      .label("Studio Light")
+      .description("Selected StudioLight")
+      .funcs("rna_View3DShading_selected_studio_light_get")
+      .animatable(false)
+      .editable(false);
   RNA_define_verify_sdna(true);
 
   srna.add_float("studiolight_rotate_z", PROP_ANGLE)
@@ -5917,8 +5915,6 @@ static void rna_def_space_view3d_overlay(BlenderRNA *brna)
 
 static void rna_def_space_view3d(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   static const EnumPropertyItem rv3d_persp_items[] = {
       {RV3D_PERSP, "PERSP", 0, "Perspective", ""},
       {RV3D_ORTHO, "ORTHO", 0, "Orthographic", ""},
@@ -6312,8 +6308,7 @@ static void rna_def_space_view3d(BlenderRNA *brna)
 
   srna.add_float_array("perspective_matrix", {4, 4}, PROP_MATRIX)
       .sdna("persmat")
-      .editable(false)
-      /* XXX: for now, it's too risky for users to do this */
+      .editable(false) /* XXX: for now, it's too risky for users to do this */
       .label("Perspective Matrix")
       .description("Current perspective matrix (``window_matrix * view_matrix``)");
 
@@ -6361,28 +6356,27 @@ static void rna_def_space_view3d(BlenderRNA *brna)
 
   srna.add_float_array("clip_planes", {6, 4}).sdna("clip").label("Clip Planes");
 
-  prop = srna.add_float("view_location", PROP_TRANSLATION);
+  srna.add_float_array("view_location", 3, PROP_TRANSLATION)
 #  if 0
-  RNA_def_property_float_sdna(prop, nullptr, "ofs"); /* can't use because it's negated */
+      .sdna("ofs") /* can't use because it's negated */
 #  else
-  RNA_def_property_array(prop, 3);
-  RNA_def_property_float_funcs(
-      prop, "rna_RegionView3D_view_location_get", "rna_RegionView3D_view_location_set", nullptr);
+      .funcs("rna_RegionView3D_view_location_get", "rna_RegionView3D_view_location_set")
 #  endif
-  RNA_def_property_ui_text(prop, "View Location", "View pivot location");
-  RNA_def_property_ui_range(prop, -10000.0, 10000.0, 10, RNA_TRANSLATION_PREC_DEFAULT);
-  RNA_def_property_update(prop, NC_WINDOW, nullptr);
+      .label("View Location")
+      .description("View pivot location")
+      .soft_range(-10000.0, 10000.0)
+      .precision(RNA_TRANSLATION_PREC_DEFAULT)
+      .update(NC_WINDOW);
 
-  prop = srna.add_float("view_rotation", PROP_QUATERNION); /* can't use because it's inverted */
+  srna.add_float_array("view_rotation", 4, PROP_QUATERNION) /* can't use because it's inverted */
 #  if 0
-  RNA_def_property_float_sdna(prop, nullptr, "viewquat");
+      .sdna("viewquat")
 #  else
-  RNA_def_property_array(prop, 4);
-  RNA_def_property_float_funcs(
-      prop, "rna_RegionView3D_view_rotation_get", "rna_RegionView3D_view_rotation_set", nullptr);
+      .funcs("rna_RegionView3D_view_rotation_get", "rna_RegionView3D_view_rotation_set")
 #  endif
-  RNA_def_property_ui_text(prop, "View Rotation", "Rotation in quaternions (keep normalized)");
-  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+      .label("View Rotation")
+      .description("Rotation in quaternions (keep normalized)")
+      .update(NC_SPACE | ND_SPACE_VIEW3D);
 
   /* not sure we need rna access to these but adding anyway */
   srna.add_float("view_distance", PROP_UNSIGNED)
@@ -6508,7 +6502,6 @@ static void rna_def_space_properties(BlenderRNA *brna)
   /* Property search. */
 
   srna.add_bool_array("tab_search_results", 0)
-      /* Dynamic length, see next line. */
       .editable(false)
       .funcs("rna_SpaceProperties_tab_search_results_get")
       .dynamic("rna_SpaceProperties_tab_search_results_getlength")
@@ -7369,8 +7362,7 @@ static void rna_def_space_text(BlenderRNA *brna)
 
   srna.add_int("font_size")
       .sdna("line_height")
-      .range(1, 256)
-      /* Large range since Hi-DPI scales down size. */
+      .range(1, 256) /* Large range since Hi-DPI scales down size. */
       .label("Font Size")
       .description("Font size to use for displaying the text")
       .update(NC_SPACE | ND_SPACE_TEXT);
@@ -7852,8 +7844,7 @@ static void rna_def_console_line(BlenderRNA *brna)
       .update(NC_SPACE | ND_SPACE_CONSOLE)
       .translation_context(BLT_I18NCONTEXT_ID_TEXT);
 
-  srna.add_int("current_character")
-      /* copied from text editor */
+  srna.add_int("current_character") /* copied from text editor */
       .funcs("rna_ConsoleLine_current_character_get", "rna_ConsoleLine_current_character_set")
       .update(NC_SPACE | ND_SPACE_CONSOLE);
 
@@ -7870,22 +7861,18 @@ static void rna_def_space_console(BlenderRNA *brna)
   srna.sdna("SpaceConsole").label("Space Console").description("Interactive Python console");
 
   /* display */
-  srna.add_int("font_size")
-      /* copied from text editor */
+  srna.add_int("font_size") /* copied from text editor */
       .sdna("line_height")
-      .range(1, 256)
-      /* Large range since Hi-DPI scales down size. */
+      .range(1, 256) /* Large range since Hi-DPI scales down size. */
       .label("Font Size")
       .description("Font size to use for displaying the text")
       .update("rna_SpaceConsole_rect_update");
 
-  srna.add_int("select_start", PROP_UNSIGNED)
-      /* copied from text editor */
+  srna.add_int("select_start", PROP_UNSIGNED) /* copied from text editor */
       .sdna("sel_start")
       .update(NC_SPACE | ND_SPACE_CONSOLE);
 
-  srna.add_int("select_end", PROP_UNSIGNED)
-      /* copied from text editor */
+  srna.add_int("select_end", PROP_UNSIGNED) /* copied from text editor */
       .sdna("sel_end")
       .update(NC_SPACE | ND_SPACE_CONSOLE);
 
@@ -8243,17 +8230,15 @@ static void rna_def_fileselect_params(BlenderRNA *brna)
 
 static void rna_def_fileselect_asset_params(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, "FileAssetSelectParams", "FileSelectParams");
   srna.label("Asset Select Parameters")
       .description("Settings for the file selection in Asset Browser mode");
 
-  prop = rna_def_asset_library_ui_reference_common(srna,
-                                                   "rna_FileAssetSelectParams_asset_library_get",
-                                                   "rna_FileAssetSelectParams_asset_library_set");
-  RNA_def_property_ui_text(prop, "Asset Library", "");
-  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
+  rna_def_asset_library_ui_reference_common(srna,
+                                            "rna_FileAssetSelectParams_asset_library_get",
+                                            "rna_FileAssetSelectParams_asset_library_set")
+      .label("Asset Library")
+      .update(NC_SPACE | ND_SPACE_FILE_PARAMS);
 
   srna.add_string("catalog_id")
       .funcs("rna_FileAssetSelectParams_catalog_id_get",
@@ -8528,7 +8513,6 @@ static void rna_def_space_userpref(BlenderRNA *brna)
       .description("Search term for filtering in the UI");
 
   srna.add_bool_array("tab_search_results", 0)
-      /* Dynamic length, see next line. */
       .editable(false)
       .funcs("rna_SpaceUserPref_tab_search_results_get")
       .dynamic("rna_SpaceUserPref_tab_search_results_getlength")
@@ -8563,19 +8547,17 @@ static void rna_def_node_tree_path(BlenderRNA *brna)
 
 static void rna_def_space_node_path_api(BlenderRNA *brna, rna::CollectionPropertyBuilder cprop)
 {
-  PropertyRNA *prop;
-
   cprop.srna("SpaceNodeEditorPath");
   rna::StructBuilder srna = rna::add_struct(brna, "SpaceNodeEditorPath");
   srna.sdna("SpaceNode")
       .label("Space Node Editor Path")
       .description("History of node trees in the editor");
 
-  prop = srna.add_string("to_string")
-             .funcs("rna_SpaceNodeEditor_path_get", "rna_SpaceNodeEditor_path_length")
-             .editable(false);
+  srna.add_string("to_string")
+      .funcs("rna_SpaceNodeEditor_path_get", "rna_SpaceNodeEditor_path_length")
+      .editable(false)
+      .translation_context(BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
   srna.label("Path").description("Get the node tree path as a string");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
 
   rna::FunctionBuilder func = srna.add_function("clear", "rna_SpaceNodeEditor_path_clear");
   func.description("Reset the node tree path").use_context();

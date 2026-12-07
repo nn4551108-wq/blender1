@@ -184,8 +184,7 @@ static void rna_def_animviz_motion_path(BlenderRNA *brna)
   /* Settings */
   srna.add_bool("use_bone_head")
       .sdna("flag", MOTIONPATH_FLAG_BHEAD)
-      .editable(false)
-      /* xxx */
+      .editable(false) /* xxx */
       .label("Use Bone Heads")
       .description("For PoseBone paths, use the bone head location when calculating this path");
 

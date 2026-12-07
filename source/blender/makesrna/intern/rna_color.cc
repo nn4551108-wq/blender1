@@ -1272,8 +1272,7 @@ static void rna_def_color_ramp(BlenderRNA *brna)
       .sdna("tot")
       /* needs a function to do the right thing when adding elements like colorband_add_cb() */
       .editable(false)
-      .range(0, 31)
-      /* MAXCOLORBAND = 32 */
+      .range(0, 31) /* MAXCOLORBAND = 32 */
       .label("Total")
       .description("Total number of elements")
       .update("rna_ColorRamp_update");

@@ -514,18 +514,15 @@ namespace blender {
 
 static void rna_def_material_display(rna::StructBuilder srna)
 {
-  PropertyRNA *prop;
-
-  prop = srna.add_float_array("diffuse_color", 4, PROP_COLOR)
-             .sdna("r")
-             .overridable_library()
-             .label("Diffuse Color")
-             .description("Diffuse color of the material");
+  rna::FloatArrayPropertyBuilder prop = srna.add_float_array("diffuse_color", 4, PROP_COLOR)
+                                            .sdna("r")
+                                            .overridable_library()
+                                            .label("Diffuse Color")
+                                            .description("Diffuse color of the material");
   /* See #82514 for details, for now re-define defaults here. Keep in sync with
    * #DNA_material_defaults.h */
   static const float diffuse_color_default[4] = {0.8f, 0.8f, 0.8f, 1.0f};
-  RNA_def_property_float_array_default(prop, diffuse_color_default);
-  RNA_def_property_update(prop, 0, "rna_Material_draw_update");
+  prop.default_value(diffuse_color_default).update("rna_Material_draw_update");
 
   srna.add_float_array("specular_color", 3, PROP_COLOR)
       .sdna("specr")
@@ -1068,8 +1065,6 @@ static void rna_def_material_lineart(BlenderRNA *brna)
 void RNA_def_material(BlenderRNA *brna)
 {
   rna::StructBuilder srna;
-  PropertyRNA *prop;
-
   /* Render Preview Types */
   static const EnumPropertyItem preview_type_items[] = {
       {MA_FLAT, "FLAT", ICON_MATPLANE, "Flat", "Flat XY plane"},
@@ -1185,11 +1180,11 @@ void RNA_def_material(BlenderRNA *brna)
       .funcs(nullptr, "rna_Material_render_method_set")
       .update("rna_Material_draw_update");
 
-  prop = srna.add_enum("displacement_method")
-             .items(prop_displacement_method_items)
-             .label("Displacement Method")
-             .description("Method to use for the displacement")
-             .update("rna_Material_draw_update");
+  srna.add_enum("displacement_method")
+      .items(prop_displacement_method_items)
+      .label("Displacement Method")
+      .description("Method to use for the displacement")
+      .update("rna_Material_draw_update");
 
 #  if 1 /* Delete this section once we remove old eevee. */
   /* Blending (only Eevee for now) */
@@ -1201,22 +1196,22 @@ void RNA_def_material(BlenderRNA *brna)
       .translation_context(BLT_I18NCONTEXT_ID_MATERIAL)
       .update("rna_Material_draw_update");
 
-  prop = srna.add_float("alpha_threshold", PROP_FACTOR)
-             .range(0, 1)
-             .label("Clip Threshold")
-             .description("A pixel is rendered only if its alpha value is above this threshold")
-             .update("rna_Material_draw_update");
+  srna.add_float("alpha_threshold", PROP_FACTOR)
+      .range(0, 1)
+      .label("Clip Threshold")
+      .description("A pixel is rendered only if its alpha value is above this threshold")
+      .update("rna_Material_draw_update");
 #  endif
 
-  prop = srna.add_bool("use_transparency_overlap")
-             .sdna_negative("blend_flag", MA_BL_HIDE_BACKFACE)
-             .label("Use Transparency Overlap")
-             .description(
-                 "Render multiple transparent layers "
-                 "(may introduce transparency sorting problems)");
+  rna::BoolPropertyBuilder prop_overlap = srna.add_bool("use_transparency_overlap")
+                                              .sdna_negative("blend_flag", MA_BL_HIDE_BACKFACE)
+                                              .label("Use Transparency Overlap")
+                                              .description(
+                                                  "Render multiple transparent layers "
+                                                  "(may introduce transparency sorting problems)");
 
 #  if 1 /* This should be deleted in Blender 4.5 */
-  RNA_def_property_update(prop, 0, "rna_Material_draw_update");
+  prop_overlap.update("rna_Material_draw_update");
   srna.add_bool("show_transparent_back")
       .sdna_negative("blend_flag", MA_BL_HIDE_BACKFACE)
       .label("Show Backface")
@@ -1459,13 +1454,15 @@ void rna_def_mtex_common(BlenderRNA *brna,
              .description("Texture slots defining the mapping and influence of textures");
   rna_def_texture_slots(brna, prop, structname, structname_slots);
 
-  prop = srna.add_pointer("active_texture").struct_type("Texture").editable().id_refcount();
+  rna::PointerPropertyBuilder prop_active =
+      srna.add_pointer("active_texture").struct_type("Texture").editable().id_refcount();
   if (activeeditable) {
-    RNA_def_property_editable_func(prop, activeeditable);
+    prop_active.editable_func(activeeditable);
   }
-  RNA_def_property_pointer_funcs(prop, activeget, activeset, nullptr, nullptr);
-  RNA_def_property_ui_text(prop, "Active Texture", "Active texture slot being displayed");
-  RNA_def_property_update(prop, NC_MATERIAL | ND_SHADING_LINKS, update);
+  prop_active.funcs(activeget, activeset)
+      .label("Active Texture")
+      .description("Active texture slot being displayed")
+      .update(NC_MATERIAL | ND_SHADING_LINKS, update);
 
   srna.add_int("active_texture_index", PROP_UNSIGNED)
       .sdna("texact")
@@ -1495,8 +1492,7 @@ static void rna_def_tex_slot(BlenderRNA *brna)
       .description("Paint slot icon");
 
   srna.add_string("uv_layer")
-      .maxlength(MAX_CUSTOMDATA_LAYER_NAME_NO_PREFIX)
-      /* Else it uses the pointer size! */
+      .maxlength(MAX_CUSTOMDATA_LAYER_NAME_NO_PREFIX) /* Else it uses the pointer size! */
       .sdna("uvname")
       .funcs("rna_TexPaintSlot_uv_layer_get",
              "rna_TexPaintSlot_uv_layer_length",

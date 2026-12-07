@@ -1894,7 +1894,7 @@ static void rna_def_fmodifier(BlenderRNA *brna)
   srna.add_bool("show_expanded")
       .no_deg_update()
       .sdna("ui_expand_flag")
-      // RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+      // .overridable_library()
       .funcs(nullptr, "rna_FModifier_show_expanded_set")
       .label("Expanded")
       .description("F-Curve Modifier's panel is expanded in UI")
@@ -1911,7 +1911,7 @@ static void rna_def_fmodifier(BlenderRNA *brna)
   srna.add_bool("is_valid")
       .editable(false)
       .sdna_negative("flag", FMODIFIER_FLAG_DISABLED)
-      // RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+      // .overridable_library()
       .label("Disabled")
       .description("F-Curve Modifier has invalid settings and will not be evaluated")
       .update(NC_ANIMATION | ND_KEYFRAME_PROP, "rna_FModifier_update");
@@ -2308,8 +2308,7 @@ static void rna_def_fpoint(BlenderRNA *brna)
       .update(NC_ANIMATION | ND_KEYFRAME | NA_SELECTED);
 
   /* Vector value */
-  srna.add_float_array("co", 2, PROP_COORDS)
-      /* keyframes are dimensionless */
+  srna.add_float_array("co", 2, PROP_COORDS) /* keyframes are dimensionless */
       .sdna("vec")
       .label("Point")
       .description("Point coordinates")
@@ -2397,8 +2396,7 @@ static void rna_def_fkeyframe(BlenderRNA *brna)
 
   srna.add_float("amplitude")
       .sdna("amplitude")
-      .range(0.0f, FLT_MAX)
-      /* only positive values... */
+      .range(0.0f, FLT_MAX) /* only positive values... */
       .label("Amplitude")
       .description("Amount to boost elastic bounces for 'elastic' easing")
       .update(NC_ANIMATION | ND_KEYFRAME_PROP, "rna_Keyframe_update");
@@ -2410,22 +2408,19 @@ static void rna_def_fkeyframe(BlenderRNA *brna)
       .update(NC_ANIMATION | ND_KEYFRAME_PROP, "rna_Keyframe_update");
 
   /* Vector values */
-  srna.add_float_array("handle_left", 2, PROP_COORDS)
-      /* keyframes are dimensionless */
+  srna.add_float_array("handle_left", 2, PROP_COORDS) /* keyframes are dimensionless */
       .funcs("rna_FKeyframe_handle1_get", "rna_FKeyframe_handle1_set")
       .label("Left Handle")
       .description("Coordinates of the left handle (before the control point)")
       .update(NC_ANIMATION | ND_KEYFRAME | NA_EDITED, "rna_Keyframe_update");
 
-  srna.add_float_array("co", 2, PROP_COORDS)
-      /* keyframes are dimensionless */
+  srna.add_float_array("co", 2, PROP_COORDS) /* keyframes are dimensionless */
       .funcs("rna_FKeyframe_ctrlpoint_get", "rna_FKeyframe_ctrlpoint_set")
       .label("Control Point")
       .description("Coordinates of the control point")
       .update(NC_ANIMATION | ND_KEYFRAME | NA_EDITED, "rna_Keyframe_update");
 
-  srna.add_float_array("co_ui", 2, PROP_COORDS)
-      /* keyframes are dimensionless */
+  srna.add_float_array("co_ui", 2, PROP_COORDS) /* keyframes are dimensionless */
       .funcs("rna_FKeyframe_ctrlpoint_get", "rna_FKeyframe_ctrlpoint_ui_set")
       .label("Control Point")
       .description(
@@ -2433,8 +2428,7 @@ static void rna_def_fkeyframe(BlenderRNA *brna)
           "similar to using the graph editor transform operator")
       .update(NC_ANIMATION | ND_KEYFRAME | NA_EDITED, "rna_Keyframe_update");
 
-  srna.add_float_array("handle_right", 2, PROP_COORDS)
-      /* keyframes are dimensionless */
+  srna.add_float_array("handle_right", 2, PROP_COORDS) /* keyframes are dimensionless */
       .funcs("rna_FKeyframe_handle2_get", "rna_FKeyframe_handle2_set")
       .label("Right Handle")
       .description("Coordinates of the right handle (after the control point)")

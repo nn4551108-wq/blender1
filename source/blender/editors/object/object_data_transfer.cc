@@ -691,13 +691,12 @@ void OBJECT_OT_data_transfer(wmOperatorType *ot)
           "handy to change several things at once with heavy geometry");
 
   /* Data type to transfer. */
-  ot->prop = RNA_def_enum(ot->srna,
-                          "data_type",
-                          DT_layer_items,
-                          /* The default is not significant, just use a valid value. */
-                          DT_TYPE_MDEFORMVERT,
-                          "Data Type",
-                          "Which data to transfer");
+  ot->prop = srna.add_enum("data_type")
+                 .items(DT_layer_items)
+                 /* The default is not significant, just use a valid value. */
+                 .default_value(DT_TYPE_MDEFORMVERT)
+                 .label("Data Type")
+                 .description("Which data to transfer");
   srna.add_bool("use_create")
       .label("Create Data")
       .description("Add data layers on destination meshes if needed")
@@ -914,14 +913,13 @@ void OBJECT_OT_datalayout_transfer(wmOperatorType *ot)
   edit_modifier_properties(ot);
 
   /* Data type to transfer. */
-  ot->prop = RNA_def_enum(ot->srna,
-                          "data_type",
-                          DT_layer_items,
-                          /* The default is not significant, just use a valid value. */
-                          DT_TYPE_MDEFORMVERT,
-                          "Data Type",
-                          "Which data to transfer");
   rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("data_type")
+                 .label("Data Type")
+                 .description("Which data to transfer")
+                 .items(DT_layer_items)
+                 /* The default is not significant, just use a valid value. */
+                 .default_value(DT_TYPE_MDEFORMVERT);
   srna.add_bool("use_delete")
       .label("Exact Match")
       .description(

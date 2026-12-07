@@ -1016,20 +1016,18 @@ static void rna_def_pose_channel(BlenderRNA *brna)
       .precision(RNA_TRANSLATION_PREC_DEFAULT)
       .update(NC_OBJECT | ND_POSE, "rna_Pose_update");
 
-  prop = srna.add_enum("rotation_mode")
-             .sdna("rotmode")
-             .overridable_library()
-             .items(rna_enum_object_rotation_mode_items)
-             .funcs(nullptr, "rna_PoseChannel_rotation_mode_set")
-             /* XXX... disabled, since proxy-locked layers are currently
-              * used for ensuring proxy-syncing too */
-             .editable_func("rna_PoseChannel_proxy_editable");
-  RNA_def_property_ui_text(
-      prop,
-      "Rotation Mode",
+  srna.add_enum("rotation_mode")
+      .sdna("rotmode")
+      .overridable_library()
+      .items(rna_enum_object_rotation_mode_items)
+      .funcs(nullptr, "rna_PoseChannel_rotation_mode_set")
+      /* XXX... disabled, since proxy-locked layers are currently
+       * used for ensuring proxy-syncing too */
+      .editable_func("rna_PoseChannel_proxy_editable")
+      .label("Rotation Mode")
       /* This description is shared by other "rotation_mode" properties. */
-      "The kind of rotation to apply, values from other rotation modes are not used");
-  RNA_def_property_update(prop, NC_OBJECT | ND_POSE, "rna_Pose_update");
+      .description("The kind of rotation to apply, values from other rotation modes are not used")
+      .update(NC_OBJECT | ND_POSE, "rna_Pose_update");
 
   rna::FunctionBuilder func = srna.add_function("convert_rotation_mode",
                                                 "rna_PoseChannel_convert_rotation_mode");
@@ -1621,8 +1619,6 @@ static void rna_def_pose_ikparam(BlenderRNA *brna)
 
 static void rna_def_pose(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   /* struct definition */
   rna::StructBuilder srna = rna::add_struct(brna, "Pose");
   srna.sdna("bPose").label("Pose").description(
@@ -1657,30 +1653,29 @@ static void rna_def_pose(BlenderRNA *brna)
   RNA_define_lib_overridable(true);
 
   /* pose edit options */
-  prop = srna.add_bool("use_mirror_x")
-             .sdna("flag", POSE_MIRROR_EDIT)
-             .label("X-Axis Mirror")
-             .description("Apply changes to matching bone on opposite side of X-Axis");
+  srna.add_bool("use_mirror_x")
+      .sdna("flag", POSE_MIRROR_EDIT)
+      .label("X-Axis Mirror")
+      .description("Apply changes to matching bone on opposite side of X-Axis")
+      .update("rna_Pose_update")
+      .library_editable();
   srna.path_func("rna_Pose_path");
-  RNA_def_property_update(prop, 0, "rna_Pose_update");
-  RNA_def_property_flag(prop, PROP_LIB_EXCEPTION);
 
-  prop = srna.add_bool("use_mirror_relative")
-             .sdna("flag", POSE_MIRROR_RELATIVE)
-             .label("Relative Mirror")
-             .description(
-                 "Apply relative transformations in X-mirror mode (not supported with Auto IK)");
+  srna.add_bool("use_mirror_relative")
+      .sdna("flag", POSE_MIRROR_RELATIVE)
+      .label("Relative Mirror")
+      .description("Apply relative transformations in X-mirror mode (not supported with Auto IK)")
+      .update("rna_Pose_update")
+      .library_editable();
   srna.path_func("rna_Pose_path");
-  RNA_def_property_update(prop, 0, "rna_Pose_update");
-  RNA_def_property_flag(prop, PROP_LIB_EXCEPTION);
 
-  prop = srna.add_bool("use_auto_ik")
-             .sdna("flag", POSE_AUTO_IK)
-             .label("Auto IK")
-             .description("Add temporary IK constraints while grabbing bones in Pose Mode");
+  srna.add_bool("use_auto_ik")
+      .sdna("flag", POSE_AUTO_IK)
+      .label("Auto IK")
+      .description("Add temporary IK constraints while grabbing bones in Pose Mode")
+      .update("rna_Pose_update")
+      .library_editable();
   srna.path_func("rna_Pose_path");
-  RNA_def_property_update(prop, 0, "rna_Pose_update");
-  RNA_def_property_flag(prop, PROP_LIB_EXCEPTION);
 
   RNA_define_lib_overridable(false);
 

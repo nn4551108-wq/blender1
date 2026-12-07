@@ -2082,30 +2082,30 @@ static void def_sh_script(BlenderRNA * /*brna*/, rna::StructBuilder srna)
   /* API functions */
 
 #  if 0 /* XXX TODO: use general node API for this. */
-  func = RNA_def_function(srna, "find_socket", "rna_ShaderNodeScript_find_socket");
-  RNA_def_function_ui_description(func, "Find a socket by name");
-  parm = RNA_def_string(func, "name", nullptr, 0, "Socket name", "");
-  RNA_def_parameter_flags(parm, 0, PARM_REQUIRED);
-  /*parm =*/RNA_def_boolean(func, "is_output", false, "Output", "Whether the socket is an output");
-  parm = RNA_def_pointer(func, "result", "NodeSocket", "", "");
-  RNA_def_function_return(func, parm);
+  rna::FunctionBuilder func = srna.add_function("find_socket", "rna_ShaderNodeScript_find_socket");
+  func.description("Find a socket by name");
+  func.add_string("name").label("Socket name").required();
+  /*parm =*/func.add_bool("is_output").label("Output").description("Whether the socket is an output");
+  func.add_pointer("result").struct_type("NodeSocket").function_return();
 
-  func = RNA_def_function(srna, "add_socket", "rna_ShaderNodeScript_add_socket");
-  RNA_def_function_ui_description(func, "Add a socket");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
-  parm = RNA_def_string(func, "name", nullptr, 0, "Name", "");
-  RNA_def_parameter_flags(parm, 0, PARM_REQUIRED);
-  parm = RNA_def_enum(func, "type", rna_enum_node_socket_type_items, SOCK_FLOAT, "Type", "");
-  RNA_def_parameter_flags(parm, 0, PARM_REQUIRED);
-  /*parm =*/RNA_def_boolean(func, "is_output", false, "Output", "Whether the socket is an output");
-  parm = RNA_def_pointer(func, "result", "NodeSocket", "", "");
-  RNA_def_function_return(func, parm);
+  func = srna.add_function("add_socket", "rna_ShaderNodeScript_add_socket");
+  func.description("Add a socket").use_self_id();
+  func.add_string("name").label("Name").required();
+  func.add_enum("type")
+      .label("Type")
+      .items(rna_enum_node_socket_type_items)
+      .default_value(SOCK_FLOAT)
+      .required();
+  /*parm =*/func.add_bool("is_output").label("Output").description("Whether the socket is an output");
+  func.add_pointer("result").struct_type("NodeSocket").function_return();
 
-  func = RNA_def_function(srna, "remove_socket", "rna_ShaderNodeScript_remove_socket");
-  RNA_def_function_ui_description(func, "Remove a socket");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
-  parm = RNA_def_pointer(func, "sock", "NodeSocket", "Socket", "");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  func = srna.add_function("remove_socket", "rna_ShaderNodeScript_remove_socket");
+  func.description("Remove a socket").use_self_id();
+  func.add_pointer("sock")
+      .struct_type("NodeSocket")
+      .label("Socket")
+      .never_null()
+      .required();
 #  endif
 }
 

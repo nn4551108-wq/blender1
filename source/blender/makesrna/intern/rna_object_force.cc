@@ -2037,8 +2037,7 @@ static void rna_def_softbody(BlenderRNA *brna)
 
   srna.add_string("vertex_group_goal")
       .sdna("vertgroup")
-      .animatable(false)
-      /* not impossible .. but not supported yet */
+      .animatable(false) /* not impossible .. but not supported yet */
       .funcs("rna_SoftBodySettings_goal_vgroup_get",
              "rna_SoftBodySettings_goal_vgroup_length",
              "rna_SoftBodySettings_goal_vgroup_set")
@@ -2157,8 +2156,7 @@ static void rna_def_softbody(BlenderRNA *brna)
 
   srna.add_float("ball_size", PROP_DISTANCE)
       .sdna("colball")
-      .animatable(false)
-      /* code is not ready for that yet */
+      .animatable(false) /* code is not ready for that yet */
       .range(-10.0f, 10.0f)
       .label("Ball Size")
       .description("Absolute ball size or factor if not manually adjusted")

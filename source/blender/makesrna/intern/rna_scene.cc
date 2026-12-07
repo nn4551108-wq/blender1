@@ -3422,8 +3422,6 @@ static void rna_def_transform_orientation_slot(BlenderRNA *brna)
 
 static void rna_def_view3d_cursor(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, "View3DCursor");
   srna.sdna("View3DCursor")
       .path_func("rna_View3DCursor_path")
@@ -3465,22 +3463,19 @@ static void rna_def_view3d_cursor(BlenderRNA *brna)
       .precision(RNA_TRANSLATION_PREC_DEFAULT)
       .update(NC_WINDOW);
 
-  prop = srna.add_enum("rotation_mode")
-             .animatable(false)
-             .sdna("rotation_mode")
-             .items(rna_enum_object_rotation_mode_items)
-             .funcs(nullptr, "rna_View3DCursor_rotation_mode_set");
-  RNA_def_property_ui_text(
-      prop,
-      "Rotation Mode",
+  srna.add_enum("rotation_mode")
+      .animatable(false)
+      .sdna("rotation_mode")
+      .items(rna_enum_object_rotation_mode_items)
+      .funcs(nullptr, "rna_View3DCursor_rotation_mode_set")
+      .label("Rotation Mode")
       /* This description is shared by other "rotation_mode" properties. */
-      "The kind of rotation to apply, values from other rotation modes are not used");
-  RNA_def_property_update(prop, NC_WINDOW, nullptr);
+      .description("The kind of rotation to apply, values from other rotation modes are not used")
+      .update(NC_WINDOW);
 
   /* Matrix access to avoid having to check current rotation mode. */
   srna.add_float_array("matrix", {4, 4}, PROP_MATRIX)
-      .py_copy()
-      /* no reference to original data */
+      .py_copy() /* no reference to original data */
       .label("Transform Matrix")
       .description("Matrix combining location and rotation of the cursor")
       .funcs("rna_View3DCursor_matrix_get", "rna_View3DCursor_matrix_set")
@@ -3489,8 +3484,6 @@ static void rna_def_view3d_cursor(BlenderRNA *brna)
 
 static void rna_def_tool_settings(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   /* the construction of this enum is quite special - everything is stored as bitflags,
    * with 1st position only for on/off (and exposed as boolean), while others are mutually
    * exclusive options but which will only have any effect when autokey is enabled
@@ -4524,47 +4517,48 @@ static void rna_def_tool_settings(BlenderRNA *brna)
       .description("Create scale keys when fixing to the scene camera");
 
   /* UV */
-  prop = srna.add_enum("uv_select_mode").sdna("uv_selectmode");
-  RNA_def_property_flag(prop,
-                        (PROP_DEG_SYNC_ONLY |
-                         /* Tracked by edit-mode undo. */
-                         PROP_FORCE_UNDO));
-  RNA_def_property_enum_items(prop, rna_enum_mesh_select_mode_uv_items);
-  RNA_def_property_ui_text(prop, "UV Selection Mode", "UV selection and display mode");
-  RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
-  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_IMAGE, "rna_Scene_uv_select_mode_update");
+  srna.add_enum("uv_select_mode")
+      .sdna("uv_selectmode")
+      .deg_sync_only()
+      /* Tracked by edit-mode undo. */
+      .force_undo()
+      .items(rna_enum_mesh_select_mode_uv_items)
+      .label("UV Selection Mode")
+      .description("UV selection and display mode")
+      .context_update()
+      .update(NC_SPACE | ND_SPACE_IMAGE, "rna_Scene_uv_select_mode_update");
 
-  prop = srna.add_enum("uv_sticky_select_mode").sdna("uv_sticky");
-  RNA_def_property_flag(prop,
-                        (PROP_DEG_SYNC_ONLY |
-                         /* Tracked by edit-mode undo. */
-                         PROP_FORCE_UNDO));
-  RNA_def_property_enum_items(prop, uv_sticky_mode_items);
-  RNA_def_property_ui_text(
-      prop, "Sticky Selection Mode", "Method for extending UV vertex selection");
-  RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
-  RNA_def_property_update(
-      prop, NC_SPACE | ND_SPACE_IMAGE, "rna_Scene_uv_sticky_select_mode_update");
+  srna.add_enum("uv_sticky_select_mode")
+      .sdna("uv_sticky")
+      .deg_sync_only()
+      /* Tracked by edit-mode undo. */
+      .force_undo()
+      .items(uv_sticky_mode_items)
+      .label("Sticky Selection Mode")
+      .description("Method for extending UV vertex selection")
+      .context_update()
+      .update(NC_SPACE | ND_SPACE_IMAGE, "rna_Scene_uv_sticky_select_mode_update");
 
-  prop = srna.add_bool("use_uv_select_sync").sdna("uv_flag", UV_FLAG_SELECT_SYNC);
-  RNA_def_property_flag(prop,
-                        (PROP_DEG_SYNC_ONLY |
-                         /* Tracked by edit-mode undo. */
-                         PROP_FORCE_UNDO));
-  RNA_def_property_ui_text(
-      prop, "UV Sync Selection", "Keep UV and edit mode mesh selection in sync");
-  RNA_def_property_ui_icon(prop, ICON_UV_SYNC_SELECT, 0);
-  RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
-  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_IMAGE, "rna_Scene_uv_select_sync_update");
+  srna.add_bool("use_uv_select_sync")
+      .sdna("uv_flag", UV_FLAG_SELECT_SYNC)
+      .deg_sync_only()
+      /* Tracked by edit-mode undo. */
+      .force_undo()
+      .label("UV Sync Selection")
+      .description("Keep UV and edit mode mesh selection in sync")
+      .icon(ICON_UV_SYNC_SELECT)
+      .context_update()
+      .update(NC_SPACE | ND_SPACE_IMAGE, "rna_Scene_uv_select_sync_update");
 
-  prop = srna.add_bool("use_uv_select_island").sdna("uv_flag", UV_FLAG_SELECT_ISLAND);
-  RNA_def_property_flag(prop,
-                        (PROP_DEG_SYNC_ONLY |
-                         /* Tracked by edit-mode undo. */
-                         PROP_FORCE_UNDO));
-  RNA_def_property_ui_text(prop, "UV Island Selection", "Island selection");
-  RNA_def_property_ui_icon(prop, ICON_UV_ISLANDSEL, 0);
-  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_IMAGE, nullptr);
+  srna.add_bool("use_uv_select_island")
+      .sdna("uv_flag", UV_FLAG_SELECT_ISLAND)
+      .deg_sync_only()
+      /* Tracked by edit-mode undo. */
+      .force_undo()
+      .label("UV Island Selection")
+      .description("Island selection")
+      .icon(ICON_UV_ISLANDSEL)
+      .update(NC_SPACE | ND_SPACE_IMAGE);
 
   srna.add_bool("show_uv_local_view")
       .sdna("uv_flag", UV_FLAG_SHOW_SAME_IMAGE)
@@ -4581,16 +4575,17 @@ static void rna_def_tool_settings(BlenderRNA *brna)
       .update(NC_SPACE | ND_SPACE_IMAGE);
 
   /* Mesh */
-  prop = srna.add_bool_array("mesh_select_mode", 3).sdna_bitset("selectmode", 1 << 0);
-  RNA_def_property_flag(prop,
-                        (PROP_DEG_SYNC_ONLY |
-                         /* Tracked by edit-mode undo. */
-                         PROP_FORCE_UNDO));
-  RNA_def_property_boolean_funcs(prop, nullptr, "rna_Scene_editmesh_select_mode_set");
-  RNA_def_property_editable_func(prop, "rna_ID_owner_editable_if_in_bmain");
-  RNA_def_property_ui_text(prop, "Mesh Selection Mode", "Which mesh elements selection works on");
-  RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
-  RNA_def_property_update(prop, 0, "rna_Scene_editmesh_select_mode_update");
+  srna.add_bool_array("mesh_select_mode", 3)
+      .sdna_bitset("selectmode", 1 << 0)
+      .deg_sync_only()
+      /* Tracked by edit-mode undo. */
+      .force_undo()
+      .funcs(nullptr, "rna_Scene_editmesh_select_mode_set")
+      .editable_func("rna_ID_owner_editable_if_in_bmain")
+      .label("Mesh Selection Mode")
+      .description("Which mesh elements selection works on")
+      .context_update()
+      .update("rna_Scene_editmesh_select_mode_update");
 
   srna.add_float("vertex_group_weight", PROP_FACTOR)
       .sdna("vgroup_weight")
@@ -5123,25 +5118,25 @@ static void rna_def_unit_settings(BlenderRNA *brna)
 
 static void rna_def_view_layer_eevee(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
   rna::StructBuilder srna = rna::add_struct(brna, "ViewLayerEEVEE");
   srna.path_func("rna_ViewLayerEEVEE_path")
       .label("EEVEE Settings")
       .description("View Layer settings for EEVEE");
 
-  prop = srna.add_bool("use_pass_volume_direct")
-             .sdna("render_passes", EEVEE_RENDER_PASS_VOLUME_LIGHT)
-             .label("Volume Light")
-             .description("Deliver volume direct light pass")
-             .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+  srna.add_bool("use_pass_volume_direct")
+      .sdna("render_passes", EEVEE_RENDER_PASS_VOLUME_LIGHT)
+      .label("Volume Light")
+      .description("Deliver volume direct light pass")
+      .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
 
 #  if 1
   /* Bloom is deprecated since Blender 4.2, is kept for add-on compatibility reasons and needs to
    * be removed in a future release. */
-  prop = srna.add_bool("use_pass_bloom");
-  RNA_def_property_boolean_sdna(prop, nullptr, "render_passes", 0 /*EEVEE_RENDER_PASS_BLOOM*/);
-  RNA_def_property_ui_text(prop, "Bloom", "Deliver bloom pass (deprecated)");
-  RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+  srna.add_bool("use_pass_bloom")
+      .sdna("render_passes", 0 /*EEVEE_RENDER_PASS_BLOOM*/)
+      .label("Bloom")
+      .description("Deliver bloom pass (deprecated)")
+      .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
 #  endif
 
   srna.add_bool("use_pass_transparent")
@@ -5175,8 +5170,6 @@ static void rna_def_view_layer_aovs(BlenderRNA *brna, rna::CollectionPropertyBui
 {
   // PropertyRNA *prop;
 
-  PropertyRNA *parm;
-
   cprop.srna("AOVs");
   rna::StructBuilder srna = rna::add_struct(brna, "AOVs");
   srna.sdna("ViewLayer").label("List of AOVs").description("Collection of AOVs");
@@ -5191,9 +5184,13 @@ static void rna_def_view_layer_aovs(BlenderRNA *brna, rna::CollectionPropertyBui
 
   /* Defined in `rna_layer.cc`. */
   func = srna.add_function("remove", "rna_ViewLayer_remove_aov");
-  parm = func.add_pointer("aov").struct_type("AOV").label("").description("AOV to remove");
-  func.description("Remove an AOV").flag(FUNC_USE_REPORTS);
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  func.add_pointer("aov")
+      .struct_type("AOV")
+      .label("")
+      .description("AOV to remove")
+      .never_null()
+      .required();
+  func.description("Remove an AOV").use_reports();
 }
 
 static void rna_def_view_layer_aov(BlenderRNA *brna)
@@ -5227,8 +5224,6 @@ static void rna_def_view_layer_lightgroups(BlenderRNA *brna, rna::CollectionProp
 {
   // PropertyRNA *prop;
 
-  PropertyRNA *parm;
-
   cprop.srna("Lightgroups");
   rna::StructBuilder srna = rna::add_struct(brna, "Lightgroups");
   srna.sdna("ViewLayer").label("List of Lightgroups").description("Collection of Lightgroups");
@@ -5243,12 +5238,13 @@ static void rna_def_view_layer_lightgroups(BlenderRNA *brna, rna::CollectionProp
   func.add_string("name").label("Name").description("Name of newly created lightgroup");
 
   func = srna.add_function("remove", "BKE_view_layer_remove_lightgroup");
-  parm = func.add_pointer("lightgroup")
-             .struct_type("Lightgroup")
-             .label("")
-             .description("Lightgroup to remove");
+  func.add_pointer("lightgroup")
+      .struct_type("Lightgroup")
+      .label("")
+      .description("Lightgroup to remove")
+      .never_null()
+      .required();
   func.description("Remove given light group");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
 }
 
 static void rna_def_view_layer_lightgroup(BlenderRNA *brna)
@@ -5271,21 +5267,20 @@ void rna_def_view_layer_common(BlenderRNA *brna, rna::StructBuilder srna, const 
 {
   PropertyRNA *prop;
 
-  prop = srna.add_string("name");
+  rna::StringPropertyBuilder prop_name = srna.add_string("name");
   if (scene) {
-    RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_ViewLayer_name_set");
-    RNA_def_property_editable_func(prop, "rna_ID_owner_editable_if_in_bmain");
+    prop_name.funcs(nullptr, nullptr, "rna_ViewLayer_name_set")
+        .editable_func("rna_ID_owner_editable_if_in_bmain");
   }
   else {
-    RNA_def_property_string_sdna(prop, nullptr, "name");
+    prop_name.sdna("name");
   }
-  RNA_def_property_ui_text(prop, "Name", "View layer name");
-  RNA_def_struct_name_property(srna, prop);
+  prop_name.label("Name").description("View layer name").name_property();
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
+    prop_name.update(NC_SCENE | ND_RENDER_OPTIONS);
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_name.editable(false);
   }
 
   if (scene) {
@@ -5398,357 +5393,357 @@ void rna_def_view_layer_common(BlenderRNA *brna, rna::StructBuilder srna, const 
                .update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
 
-  prop = srna.add_bool("use_solid")
-             .sdna("layflag", SCE_LAY_SOLID)
-             .label("Solid")
-             .description("Render Solid faces in this Layer");
+  rna::BoolPropertyBuilder prop_bool = srna.add_bool("use_solid")
+                                           .sdna("layflag", SCE_LAY_SOLID)
+                                           .label("Solid")
+                                           .description("Render Solid faces in this Layer");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS);
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
-  prop = srna.add_bool("use_sky")
-             .sdna("layflag", SCE_LAY_SKY)
-             .label("Sky")
-             .description("Render Sky in this Layer");
+  prop_bool = srna.add_bool("use_sky")
+                  .sdna("layflag", SCE_LAY_SKY)
+                  .label("Sky")
+                  .description("Render Sky in this Layer");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_ao")
-             .sdna("layflag", SCE_LAY_AO)
-             .label("Ambient Occlusion")
-             .description("Render Ambient Occlusion in this Layer");
+  prop_bool = srna.add_bool("use_ao")
+                  .sdna("layflag", SCE_LAY_AO)
+                  .label("Ambient Occlusion")
+                  .description("Render Ambient Occlusion in this Layer");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_Scene_render_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_strand")
-             .sdna("layflag", SCE_LAY_STRAND)
-             .label("Strand")
-             .description("Render Strands in this Layer");
+  prop_bool = srna.add_bool("use_strand")
+                  .sdna("layflag", SCE_LAY_STRAND)
+                  .label("Strand")
+                  .description("Render Strands in this Layer");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS);
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_volumes")
-             .sdna("layflag", SCE_LAY_VOLUMES)
-             .label("Volumes")
-             .description("Render volumes in this Layer");
+  prop_bool = srna.add_bool("use_volumes")
+                  .sdna("layflag", SCE_LAY_VOLUMES)
+                  .label("Volumes")
+                  .description("Render volumes in this Layer");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS);
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_motion_blur")
-             .sdna("layflag", SCE_LAY_MOTION_BLUR)
-             .label("Motion Blur")
-             .description("Render motion blur in this Layer, if enabled in the scene");
+  prop_bool = srna.add_bool("use_motion_blur")
+                  .sdna("layflag", SCE_LAY_MOTION_BLUR)
+                  .label("Motion Blur")
+                  .description("Render motion blur in this Layer, if enabled in the scene");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS);
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_grease_pencil")
-             .sdna("layflag", SCE_LAY_GREASE_PENCIL)
-             .label("Grease Pencil")
-             .description("Render Grease Pencil on this layer");
+  prop_bool = srna.add_bool("use_grease_pencil")
+                  .sdna("layflag", SCE_LAY_GREASE_PENCIL)
+                  .label("Grease Pencil")
+                  .description("Render Grease Pencil on this layer");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS);
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
   /* passes */
-  prop = srna.add_bool("use_pass_combined")
-             .sdna("passflag", SCE_PASS_COMBINED)
-             .label("Combined")
-             .description("Deliver full combined RGBA buffer");
+  prop_bool = srna.add_bool("use_pass_combined")
+                  .sdna("passflag", SCE_PASS_COMBINED)
+                  .label("Combined")
+                  .description("Deliver full combined RGBA buffer");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_z")
-             .sdna("passflag", SCE_PASS_DEPTH)
-             .label("Depth")
-             .description("Deliver depth values pass");
+  prop_bool = srna.add_bool("use_pass_z")
+                  .sdna("passflag", SCE_PASS_DEPTH)
+                  .label("Depth")
+                  .description("Deliver depth values pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_vector")
-             .sdna("passflag", SCE_PASS_VECTOR)
-             .label("Vector")
-             .description("Deliver speed vector pass");
+  prop_bool = srna.add_bool("use_pass_vector")
+                  .sdna("passflag", SCE_PASS_VECTOR)
+                  .label("Vector")
+                  .description("Deliver speed vector pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_position")
-             .sdna("passflag", SCE_PASS_POSITION)
-             .label("Position")
-             .description("Deliver position pass");
+  prop_bool = srna.add_bool("use_pass_position")
+                  .sdna("passflag", SCE_PASS_POSITION)
+                  .label("Position")
+                  .description("Deliver position pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_normal")
-             .sdna("passflag", SCE_PASS_NORMAL)
-             .label("Normal")
-             .description("Deliver normal pass");
+  prop_bool = srna.add_bool("use_pass_normal")
+                  .sdna("passflag", SCE_PASS_NORMAL)
+                  .label("Normal")
+                  .description("Deliver normal pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_uv")
-             .sdna("passflag", SCE_PASS_UV)
-             .label("UV")
-             .description("Deliver texture UV pass");
+  prop_bool = srna.add_bool("use_pass_uv")
+                  .sdna("passflag", SCE_PASS_UV)
+                  .label("UV")
+                  .description("Deliver texture UV pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_mist")
-             .sdna("passflag", SCE_PASS_MIST)
-             .label("Mist")
-             .description("Deliver mist factor pass (0.0 to 1.0)");
+  prop_bool = srna.add_bool("use_pass_mist")
+                  .sdna("passflag", SCE_PASS_MIST)
+                  .label("Mist")
+                  .description("Deliver mist factor pass (0.0 to 1.0)");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_object_index")
-             .sdna("passflag", SCE_PASS_INDEXOB)
-             .label("Object Index")
-             .description("Deliver object index pass")
-             .translation_context(BLT_I18NCONTEXT_ID_SCENE);
+  prop_bool = srna.add_bool("use_pass_object_index")
+                  .sdna("passflag", SCE_PASS_INDEXOB)
+                  .label("Object Index")
+                  .description("Deliver object index pass")
+                  .translation_context(BLT_I18NCONTEXT_ID_SCENE);
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_material_index")
-             .sdna("passflag", SCE_PASS_INDEXMA)
-             .label("Material Index")
-             .description("Deliver material index pass");
+  prop_bool = srna.add_bool("use_pass_material_index")
+                  .sdna("passflag", SCE_PASS_INDEXMA)
+                  .label("Material Index")
+                  .description("Deliver material index pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_shadow")
-             .sdna("passflag", SCE_PASS_SHADOW)
-             .label("Shadow")
-             .description("Deliver shadow pass");
+  prop_bool = srna.add_bool("use_pass_shadow")
+                  .sdna("passflag", SCE_PASS_SHADOW)
+                  .label("Shadow")
+                  .description("Deliver shadow pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_ambient_occlusion")
-             .sdna("passflag", SCE_PASS_AO)
-             .label("Ambient Occlusion")
-             .description("Deliver Ambient Occlusion pass");
+  prop_bool = srna.add_bool("use_pass_ambient_occlusion")
+                  .sdna("passflag", SCE_PASS_AO)
+                  .label("Ambient Occlusion")
+                  .description("Deliver Ambient Occlusion pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_emit")
-             .sdna("passflag", SCE_PASS_EMIT)
-             .label("Emission")
-             .description("Deliver emission pass");
+  prop_bool = srna.add_bool("use_pass_emit")
+                  .sdna("passflag", SCE_PASS_EMIT)
+                  .label("Emission")
+                  .description("Deliver emission pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_environment")
-             .sdna("passflag", SCE_PASS_ENVIRONMENT)
-             .label("Environment")
-             .description("Deliver environment lighting pass");
+  prop_bool = srna.add_bool("use_pass_environment")
+                  .sdna("passflag", SCE_PASS_ENVIRONMENT)
+                  .label("Environment")
+                  .description("Deliver environment lighting pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_diffuse_direct")
-             .sdna("passflag", SCE_PASS_DIFFUSE_DIRECT)
-             .label("Diffuse Direct")
-             .description("Deliver diffuse direct pass");
+  prop_bool = srna.add_bool("use_pass_diffuse_direct")
+                  .sdna("passflag", SCE_PASS_DIFFUSE_DIRECT)
+                  .label("Diffuse Direct")
+                  .description("Deliver diffuse direct pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_diffuse_indirect")
-             .sdna("passflag", SCE_PASS_DIFFUSE_INDIRECT)
-             .label("Diffuse Indirect")
-             .description("Deliver diffuse indirect pass");
+  prop_bool = srna.add_bool("use_pass_diffuse_indirect")
+                  .sdna("passflag", SCE_PASS_DIFFUSE_INDIRECT)
+                  .label("Diffuse Indirect")
+                  .description("Deliver diffuse indirect pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_diffuse_color")
-             .sdna("passflag", SCE_PASS_DIFFUSE_COLOR)
-             .label("Diffuse Color")
-             .description("Deliver diffuse color pass");
+  prop_bool = srna.add_bool("use_pass_diffuse_color")
+                  .sdna("passflag", SCE_PASS_DIFFUSE_COLOR)
+                  .label("Diffuse Color")
+                  .description("Deliver diffuse color pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_glossy_direct")
-             .sdna("passflag", SCE_PASS_GLOSSY_DIRECT)
-             .label("Glossy Direct")
-             .description("Deliver glossy direct pass");
+  prop_bool = srna.add_bool("use_pass_glossy_direct")
+                  .sdna("passflag", SCE_PASS_GLOSSY_DIRECT)
+                  .label("Glossy Direct")
+                  .description("Deliver glossy direct pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_glossy_indirect")
-             .sdna("passflag", SCE_PASS_GLOSSY_INDIRECT)
-             .label("Glossy Indirect")
-             .description("Deliver glossy indirect pass");
+  prop_bool = srna.add_bool("use_pass_glossy_indirect")
+                  .sdna("passflag", SCE_PASS_GLOSSY_INDIRECT)
+                  .label("Glossy Indirect")
+                  .description("Deliver glossy indirect pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_glossy_color")
-             .sdna("passflag", SCE_PASS_GLOSSY_COLOR)
-             .label("Glossy Color")
-             .description("Deliver glossy color pass");
+  prop_bool = srna.add_bool("use_pass_glossy_color")
+                  .sdna("passflag", SCE_PASS_GLOSSY_COLOR)
+                  .label("Glossy Color")
+                  .description("Deliver glossy color pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_transmission_direct")
-             .sdna("passflag", SCE_PASS_TRANSM_DIRECT)
-             .label("Transmission Direct")
-             .description("Deliver transmission direct pass");
+  prop_bool = srna.add_bool("use_pass_transmission_direct")
+                  .sdna("passflag", SCE_PASS_TRANSM_DIRECT)
+                  .label("Transmission Direct")
+                  .description("Deliver transmission direct pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_transmission_indirect")
-             .sdna("passflag", SCE_PASS_TRANSM_INDIRECT)
-             .label("Transmission Indirect")
-             .description("Deliver transmission indirect pass");
+  prop_bool = srna.add_bool("use_pass_transmission_indirect")
+                  .sdna("passflag", SCE_PASS_TRANSM_INDIRECT)
+                  .label("Transmission Indirect")
+                  .description("Deliver transmission indirect pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_transmission_color")
-             .sdna("passflag", SCE_PASS_TRANSM_COLOR)
-             .label("Transmission Color")
-             .description("Deliver transmission color pass");
+  prop_bool = srna.add_bool("use_pass_transmission_color")
+                  .sdna("passflag", SCE_PASS_TRANSM_COLOR)
+                  .label("Transmission Color")
+                  .description("Deliver transmission color pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_subsurface_direct")
-             .sdna("passflag", SCE_PASS_SUBSURFACE_DIRECT)
-             .label("Subsurface Direct")
-             .description("Deliver subsurface direct pass");
+  prop_bool = srna.add_bool("use_pass_subsurface_direct")
+                  .sdna("passflag", SCE_PASS_SUBSURFACE_DIRECT)
+                  .label("Subsurface Direct")
+                  .description("Deliver subsurface direct pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_subsurface_indirect")
-             .sdna("passflag", SCE_PASS_SUBSURFACE_INDIRECT)
-             .label("Subsurface Indirect")
-             .description("Deliver subsurface indirect pass");
+  prop_bool = srna.add_bool("use_pass_subsurface_indirect")
+                  .sdna("passflag", SCE_PASS_SUBSURFACE_INDIRECT)
+                  .label("Subsurface Indirect")
+                  .description("Deliver subsurface indirect pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 
-  prop = srna.add_bool("use_pass_subsurface_color")
-             .sdna("passflag", SCE_PASS_SUBSURFACE_COLOR)
-             .label("Subsurface Color")
-             .description("Deliver subsurface color pass");
+  prop_bool = srna.add_bool("use_pass_subsurface_color")
+                  .sdna("passflag", SCE_PASS_SUBSURFACE_COLOR)
+                  .label("Subsurface Color")
+                  .description("Deliver subsurface color pass");
   if (scene) {
-    RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
+    prop_bool.update(NC_SCENE | ND_RENDER_OPTIONS, "rna_ViewLayer_pass_update");
   }
   else {
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+    prop_bool.editable(false);
   }
 }
 
@@ -6821,8 +6816,7 @@ static void rna_def_scene_image_format_data(BlenderRNA *brna)
   /* was 'file_quality' */
   srna.add_int("quality", PROP_PERCENTAGE)
       .sdna("quality")
-      .range(0, 100)
-      /* 0 is needed for compression. */
+      .range(0, 100) /* 0 is needed for compression. */
       .label("Quality")
       .description("Quality for image formats that support lossy compression")
       .update(NC_SCENE | ND_RENDER_OPTIONS);
@@ -6830,8 +6824,7 @@ static void rna_def_scene_image_format_data(BlenderRNA *brna)
   /* was shared with file_quality */
   srna.add_int("compression", PROP_PERCENTAGE)
       .sdna("compress")
-      .range(0, 100)
-      /* 0 is needed for compression. */
+      .range(0, 100) /* 0 is needed for compression. */
       .label("Compression")
       .description(
           "Amount of time to determine best compression: "
@@ -7977,8 +7970,7 @@ static void rna_def_scene_render_data(BlenderRNA *brna)
       .description("Display stamp labels (\"Camera\" in front of camera name, etc.)")
       .update(NC_SCENE | ND_RENDER_OPTIONS);
 
-  srna.add_enum("metadata_input")
-      /* as an enum */
+  srna.add_enum("metadata_input") /* as an enum */
       .sdna_bitflag("stamp")
       .items(meta_input_items)
       .label("Metadata Input")
@@ -9697,8 +9689,7 @@ void RNA_def_scene(BlenderRNA *brna)
   /* Readonly Properties */
   prop = srna.add_bool("is_nla_tweakmode")
              .sdna("flag", SCE_NLA_EDIT_ON)
-             .editable(false)
-             /* DO NOT MAKE THIS EDITABLE, OR NLA EDITOR BREAKS */
+             .editable(false) /* DO NOT MAKE THIS EDITABLE, OR NLA EDITOR BREAKS */
              .label("NLA Tweak Mode")
              .description(
                  "Whether there is any action referenced by NLA being edited (strictly read-only)")

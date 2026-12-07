@@ -65,8 +65,8 @@ static void rna_def_speaker(BlenderRNA *brna)
       .label("Sound")
       .description("Sound data-block used by this speaker");
 #  if 0
-  RNA_def_property_float_funcs(prop, nullptr, "rna_Speaker_sound_set", nullptr);
-  RNA_def_property_update(prop, 0, "rna_Speaker_update");
+  rna::FloatPropertyBuilder(prop).funcs(nullptr, "rna_Speaker_sound_set", nullptr);
+  rna::PropertyBuilder(prop).update("rna_Speaker_update");
 #  endif
 
   srna.add_float("volume_max", PROP_FACTOR)

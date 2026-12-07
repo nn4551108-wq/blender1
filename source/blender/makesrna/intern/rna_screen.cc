@@ -559,8 +559,7 @@ static void rna_def_area(BlenderRNA *brna)
       .update("rna_Area_type_update");
 
   srna.add_enum("ui_type")
-      .items(rna_enum_dummy_NULL_items)
-      /* in fact dummy */
+      .items(rna_enum_dummy_NULL_items) /* in fact dummy */
       .default_value(SPACE_VIEW3D << 16)
       .funcs("rna_Area_ui_type_get", "rna_Area_ui_type_set", "rna_Area_ui_type_itemf")
       .label("Editor Type")

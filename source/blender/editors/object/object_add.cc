@@ -1237,7 +1237,7 @@ void OBJECT_OT_camera_add(wmOperatorType *ot)
 
   /* hide this for cameras, default */
   prop = RNA_struct_type_find_property(ot->srna, "align");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::PropertyBuilder(prop).hidden();
 }
 
 /** \} */
@@ -1614,9 +1614,9 @@ void OBJECT_OT_empty_image_add(wmOperatorType *ot)
       .skip_save();
   /* Hide the filepath and relative path prop */
   prop = RNA_struct_type_find_property(ot->srna, "filepath");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_PRESET);
+  rna::PropertyBuilder(prop).hidden().skip_preset();
   prop = RNA_struct_type_find_property(ot->srna, "relative_path");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  rna::PropertyBuilder(prop).hidden();
 }
 
 /** \} */

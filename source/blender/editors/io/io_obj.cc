@@ -287,24 +287,18 @@ void WM_OT_obj_export(wmOperatorType *ot)
   srna.add_bool("export_animation")
       .label("Export Animation")
       .description("Export multiple frames instead of the current frame only");
-  RNA_def_int(ot->srna,
-              "start_frame",
-              INT_MIN, /* wm_obj_export_check uses this to set scene->r.sfra. */
-              INT_MIN,
-              INT_MAX,
-              "Start Frame",
-              "The first frame to be exported",
-              INT_MIN,
-              INT_MAX);
-  RNA_def_int(ot->srna,
-              "end_frame",
-              INT_MAX, /* wm_obj_export_check uses this to set scene->r.efra. */
-              INT_MIN,
-              INT_MAX,
-              "End Frame",
-              "The last frame to be exported",
-              INT_MIN,
-              INT_MAX);
+  srna.add_int("start_frame")
+      .default_value(INT_MIN) /* wm_obj_export_check uses this to set scene->r.sfra. */
+      .range(INT_MIN, INT_MAX)
+      .label("Start Frame")
+      .description("The first frame to be exported")
+      .soft_range(INT_MIN, INT_MAX);
+  srna.add_int("end_frame")
+      .default_value(INT_MAX) /* wm_obj_export_check uses this to set scene->r.efra. */
+      .range(INT_MIN, INT_MAX)
+      .label("End Frame")
+      .description("The last frame to be exported")
+      .soft_range(INT_MIN, INT_MAX);
   /* Object transform options. */
   srna.add_enum("forward_axis")
       .label("Forward Axis")

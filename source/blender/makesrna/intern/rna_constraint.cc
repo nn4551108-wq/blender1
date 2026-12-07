@@ -3188,8 +3188,7 @@ static void rna_def_constraint_shrinkwrap(BlenderRNA *brna)
   RNA_define_lib_overridable(true);
 
   srna.add_pointer("target")
-      .sdna("target")
-      /* TODO: mesh type. */
+      .sdna("target") /* TODO: mesh type. */
       .funcs(nullptr, nullptr, nullptr, "rna_Mesh_object_poll")
       .label("Target")
       .description("Target Mesh object")
@@ -3376,8 +3375,8 @@ static void rna_def_constraint_spline_ik(BlenderRNA *brna)
 
   /* direct access to bindings */
   /* NOTE: only to be used by experienced users */
+  /* XXX this is the maximum value allowed - why? */
   srna.add_float_array("joint_bindings", 32, PROP_FACTOR)
-      /* XXX this is the maximum value allowed - why? */
       .dynamic("rna_SplineIKConstraint_joint_bindings_get_length")
       .funcs("rna_SplineIKConstraint_joint_bindings_get",
              "rna_SplineIKConstraint_joint_bindings_set")

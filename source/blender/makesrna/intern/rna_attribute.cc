@@ -2161,19 +2161,19 @@ void rna_def_attributes_common(rna::StructBuilder srna, const AttributeOwnerType
              .description("Geometry attributes");
   switch (type) {
     case AttributeOwnerType::Mesh:
-      RNA_def_property_srna(prop, "AttributeGroupMesh");
+      rna::CollectionPropertyBuilder(prop).srna("AttributeGroupMesh");
       break;
     case AttributeOwnerType::PointCloud:
-      RNA_def_property_srna(prop, "AttributeGroupPointCloud");
+      rna::CollectionPropertyBuilder(prop).srna("AttributeGroupPointCloud");
       break;
     case AttributeOwnerType::Curves:
-      RNA_def_property_srna(prop, "AttributeGroupCurves");
+      rna::CollectionPropertyBuilder(prop).srna("AttributeGroupCurves");
       break;
     case AttributeOwnerType::GreasePencil:
-      RNA_def_property_srna(prop, "AttributeGroupGreasePencil");
+      rna::CollectionPropertyBuilder(prop).srna("AttributeGroupGreasePencil");
       break;
     case AttributeOwnerType::GreasePencilDrawing:
-      RNA_def_property_srna(prop, "AttributeGroupGreasePencilDrawing");
+      rna::CollectionPropertyBuilder(prop).srna("AttributeGroupGreasePencilDrawing");
       break;
   }
 
@@ -2188,19 +2188,19 @@ void rna_def_attributes_common(rna::StructBuilder srna, const AttributeOwnerType
              .description("Geometry color attributes");
   switch (type) {
     case AttributeOwnerType::Mesh:
-      RNA_def_property_srna(prop, "AttributeGroupMesh");
+      rna::CollectionPropertyBuilder(prop).srna("AttributeGroupMesh");
       break;
     case AttributeOwnerType::PointCloud:
-      RNA_def_property_srna(prop, "AttributeGroupPointCloud");
+      rna::CollectionPropertyBuilder(prop).srna("AttributeGroupPointCloud");
       break;
     case AttributeOwnerType::Curves:
-      RNA_def_property_srna(prop, "AttributeGroupCurves");
+      rna::CollectionPropertyBuilder(prop).srna("AttributeGroupCurves");
       break;
     case AttributeOwnerType::GreasePencil:
-      RNA_def_property_srna(prop, "AttributeGroupGreasePencil");
+      rna::CollectionPropertyBuilder(prop).srna("AttributeGroupGreasePencil");
       break;
     case AttributeOwnerType::GreasePencilDrawing:
-      RNA_def_property_srna(prop, "AttributeGroupGreasePencilDrawing");
+      rna::CollectionPropertyBuilder(prop).srna("AttributeGroupGreasePencilDrawing");
       break;
   }
 }

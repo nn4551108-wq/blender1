@@ -1998,11 +1998,10 @@ static void MARKER_OT_rename(wmOperatorType *ot)
                  .maxlength(sizeof(TimeMarker::name))
                  .default_value("RenamedMarker");
 #if 0
-  RNA_def_boolean(ot->srna,
-                  "ensure_unique",
-                  0,
-                  "Ensure Unique",
-                  "Ensure that new name is unique within collection of markers");
+  rna::StructBuilder(ot->srna)
+      .add_bool("ensure_unique")
+      .label("Ensure Unique")
+      .description("Ensure that new name is unique within collection of markers");
 #endif
 }
 

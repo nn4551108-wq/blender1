@@ -464,13 +464,13 @@ static void rna_def_workspace(BlenderRNA *brna)
       .description("Filter the UI by tags")
       .update("rna_window_update_all");
 
-  prop = rna_def_asset_library_ui_reference_common(
-      srna, "rna_WorkSpace_asset_library_get", "rna_WorkSpace_asset_library_set");
-  RNA_def_property_ui_text(prop,
-                           "Asset Library",
-                           "Active asset library to show in the UI, not used by the Asset Browser "
-                           "(which has its own active asset library)");
-  RNA_def_property_update(prop, NC_ASSET | ND_ASSET_LIST_READING, nullptr);
+  rna_def_asset_library_ui_reference_common(
+      srna, "rna_WorkSpace_asset_library_get", "rna_WorkSpace_asset_library_set")
+      .label("Asset Library")
+      .description(
+          "Active asset library to show in the UI, not used by the Asset Browser "
+          "(which has its own active asset library)")
+      .update(NC_ASSET | ND_ASSET_LIST_READING);
 
   srna.add_pointer("sequencer_scene")
       .sdna("sequencer_scene")

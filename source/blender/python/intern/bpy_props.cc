@@ -29,6 +29,7 @@
 #include "bpy_rna.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh" /* for defining our own rna */
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -136,7 +137,7 @@ struct BPyPropStore {
    */
   struct {
     /**
-     * Wrap: `RNA_def_property_*_funcs` (depending on type).
+     * Wrap: `funcs` of the typed property builder.
      *
      * - `get`/`set` are used to provide access to a non-standard storage for the value (i.e. not
      *   in the default 'system-defined' IDProperties storage).
@@ -158,24 +159,24 @@ struct BPyPropStore {
     PyObject *set_fn;
     PyObject *get_transform_fn;
     PyObject *set_transform_fn;
-    /** Wrap: #RNA_def_property_update_runtime */
+    /** Wrap: #rna::PropertyBuilderBase::update */
     PyObject *update_fn;
 
     /** Arguments by type. */
     union {
       /** #PROP_ENUM type. */
       struct {
-        /** Wrap: #RNA_def_property_enum_funcs_runtime */
+        /** Wrap: #rna::EnumPropertyBuilder::funcs */
         PyObject *itemf_fn;
       } enum_data;
       /** #PROP_POINTER type. */
       struct {
-        /** Wrap: #RNA_def_property_poll_runtime */
+        /** Wrap: #rna::PointerPropertyBuilder::poll */
         PyObject *poll_fn;
       } pointer_data;
       /** #PROP_STRING type. */
       struct {
-        /** Wrap: #RNA_def_property_string_search_func_runtime */
+        /** Wrap: #rna::StringPropertyBuilder::search_func */
         PyObject *search_fn;
       } string_data;
     };
@@ -203,7 +204,7 @@ static BPyPropStore *bpy_prop_py_data_ensure(PropertyRNA *prop)
   BPyPropStore *prop_store = static_cast<BPyPropStore *>(RNA_property_py_data_get(prop));
   if (prop_store == nullptr) {
     prop_store = MEM_new_zeroed<BPyPropStore>(__func__);
-    RNA_def_py_data(prop, prop_store);
+    rna::PropertyBuilder(prop).py_data(prop_store);
     BLI_addtail(&g_bpy_prop_store_list, prop_store);
   }
   return prop_store;
@@ -458,17 +459,17 @@ static void bpy_prop_assign_flag(PropertyRNA *prop, int flag)
   const int flag_mask_clear = ((PROP_ANIMATABLE | PROP_EDITABLE) & ~flag);
 
   if (flag_mask_set) {
-    RNA_def_property_flag(prop, PropertyFlag(flag_mask_set));
+    rna::PropertyBuilder(prop).flag(PropertyFlag(flag_mask_set));
   }
 
   if (flag_mask_clear) {
-    RNA_def_property_clear_flag(prop, PropertyFlag(flag_mask_clear));
+    rna::PropertyBuilder(prop).clear_flag(PropertyFlag(flag_mask_clear));
   }
 }
 
 static void bpy_prop_assign_flag_override(PropertyRNA *prop, const int flag_override)
 {
-  RNA_def_property_override_flag(prop, PropertyOverrideFlag(flag_override));
+  rna::PropertyBuilder(prop).override_flag(PropertyOverrideFlag(flag_override));
 }
 
 /* These utility functions de-duplicate boiler plate code used by most property callbacks.
@@ -515,6 +516,13 @@ struct BPyPropArrayLength {
   {
     this->len_total = RNA_property_array_length(ptr, prop);
     this->dims_len = RNA_property_array_dimension(ptr, prop, this->dims);
+  }
+
+  /** Length of each dimension. */
+  Span<int> lengths() const
+  {
+    return (this->dims_len == 0) ? Span<int>(&this->len_total, 1) :
+                                   Span<int>(this->dims, this->dims_len);
   }
 
   bool operator==(const BPyPropArrayLength &other) const
@@ -2872,7 +2880,7 @@ static void bpy_prop_callback_assign_update(PropertyRNA *prop, PyObject *update_
   if (update_fn && update_fn != Py_None) {
     BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
 
-    RNA_def_property_update_runtime_with_context_and_property(prop, bpy_prop_update_fn);
+    rna::PropertyBuilder(prop).update(bpy_prop_update_fn);
     ASSIGN_PYOBJECT_INCREF(prop_store->py_data.update_fn, update_fn);
   }
 }
@@ -2882,7 +2890,8 @@ static void bpy_prop_callback_assign_pointer(PropertyRNA *prop, PyObject *poll_f
   if (poll_fn && poll_fn != Py_None) {
     BPyPropStore *prop_store = bpy_prop_py_data_ensure(prop);
 
-    RNA_def_property_poll_runtime(prop, reinterpret_cast<const void *>(bpy_prop_pointer_poll_fn));
+    rna::PointerPropertyBuilder(prop).poll(
+        reinterpret_cast<const void *>(bpy_prop_pointer_poll_fn));
     ASSIGN_PYOBJECT_INCREF(prop_store->py_data.pointer_data.poll_fn, poll_fn);
   }
 }
@@ -2933,8 +2942,8 @@ static bool bpy_prop_callback_assign_boolean(PropertyRNA *prop,
     ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
   }
 
-  RNA_def_property_boolean_funcs_runtime(
-      prop, rna_get_fn, rna_set_fn, rna_get_transform_fn, rna_set_transform_fn);
+  rna::BoolPropertyBuilder(prop).funcs(
+      rna_get_fn, rna_set_fn, rna_get_transform_fn, rna_set_transform_fn);
 
   return true;
 }
@@ -2985,8 +2994,8 @@ static bool bpy_prop_callback_assign_boolean_array(PropertyRNA *prop,
     ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
   }
 
-  RNA_def_property_boolean_array_funcs_runtime(
-      prop, rna_get_fn, rna_set_fn, rna_get_transform_fn, rna_set_transform_fn);
+  rna::BoolArrayPropertyBuilder(prop).funcs(
+      rna_get_fn, rna_set_fn, rna_get_transform_fn, rna_set_transform_fn);
 
   return true;
 }
@@ -3037,8 +3046,8 @@ static bool bpy_prop_callback_assign_int(PropertyRNA *prop,
     ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
   }
 
-  RNA_def_property_int_funcs_runtime(
-      prop, rna_get_fn, rna_set_fn, nullptr, rna_get_transform_fn, rna_set_transform_fn);
+  rna::IntPropertyBuilder(prop).funcs(
+      rna_get_fn, rna_set_fn, nullptr, rna_get_transform_fn, rna_set_transform_fn);
 
   return true;
 }
@@ -3088,8 +3097,8 @@ static void bpy_prop_callback_assign_int_array(PropertyRNA *prop,
     ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
   }
 
-  RNA_def_property_int_array_funcs_runtime(
-      prop, rna_get_fn, rna_set_fn, nullptr, rna_get_transform_fn, rna_set_transform_fn);
+  rna::IntArrayPropertyBuilder(prop).funcs(
+      rna_get_fn, rna_set_fn, nullptr, rna_get_transform_fn, rna_set_transform_fn);
 }
 
 static bool bpy_prop_callback_assign_float(PropertyRNA *prop,
@@ -3138,8 +3147,8 @@ static bool bpy_prop_callback_assign_float(PropertyRNA *prop,
     ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
   }
 
-  RNA_def_property_float_funcs_runtime(
-      prop, rna_get_fn, rna_set_fn, nullptr, rna_get_transform_fn, rna_set_transform_fn);
+  rna::FloatPropertyBuilder(prop).funcs(
+      rna_get_fn, rna_set_fn, nullptr, rna_get_transform_fn, rna_set_transform_fn);
 
   return true;
 }
@@ -3189,8 +3198,8 @@ static void bpy_prop_callback_assign_float_array(PropertyRNA *prop,
     ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
   }
 
-  RNA_def_property_float_array_funcs_runtime(
-      prop, rna_get_fn, rna_set_fn, nullptr, rna_get_transform_fn, rna_set_transform_fn);
+  rna::FloatArrayPropertyBuilder(prop).funcs(
+      rna_get_fn, rna_set_fn, nullptr, rna_get_transform_fn, rna_set_transform_fn);
 }
 
 static bool bpy_prop_callback_assign_string(PropertyRNA *prop,
@@ -3251,10 +3260,11 @@ static bool bpy_prop_callback_assign_string(PropertyRNA *prop,
     ASSIGN_PYOBJECT_INCREF(prop_store->py_data.string_data.search_fn, search_fn);
   }
 
-  RNA_def_property_string_funcs_runtime(
-      prop, rna_get_fn, rna_length_fn, rna_set_fn, rna_get_transform_fn, rna_set_transform_fn);
+  rna::StringPropertyBuilder string_prop(prop);
+  string_prop.funcs(
+      rna_get_fn, rna_length_fn, rna_set_fn, rna_get_transform_fn, rna_set_transform_fn);
   if (rna_search_fn) {
-    RNA_def_property_string_search_func_runtime(prop, rna_search_fn, search_flag);
+    string_prop.search_func(rna_search_fn, search_flag);
   }
 
   return true;
@@ -3314,8 +3324,8 @@ static bool bpy_prop_callback_assign_enum(PropertyRNA *prop,
     ASSIGN_PYOBJECT_INCREF(prop_store->py_data.set_transform_fn, set_transform_fn);
   }
 
-  RNA_def_property_enum_funcs_runtime(
-      prop, rna_get_fn, rna_set_fn, rna_itemf_fn, rna_get_transform_fn, rna_set_transform_fn);
+  rna::EnumPropertyBuilder(prop).funcs(
+      rna_get_fn, rna_set_fn, rna_itemf_fn, rna_get_transform_fn, rna_set_transform_fn);
 
   return true;
 }
@@ -3713,7 +3723,6 @@ static PyObject *BPy_BoolProperty(PyObject *self, PyObject *args, PyObject *kw)
   const char *name = nullptr, *description = "";
   const char *translation_context = nullptr;
   bool default_value = false;
-  PropertyRNA *prop;
   BPy_EnumProperty_Parse options_enum{};
   options_enum.items = rna_enum_property_flag_items;
   options_enum.value = 0;
@@ -3819,16 +3828,17 @@ static PyObject *BPy_BoolProperty(PyObject *self, PyObject *args, PyObject *kw)
   if (id_data.prop_free_handle != nullptr) {
     RNA_def_property_free_identifier_deferred_finish(srna, id_data.prop_free_handle);
   }
-  prop = RNA_def_property(srna, id_data.value, PROP_BOOLEAN, subtype_enum.value);
+  rna::BoolPropertyBuilder prop = rna::StructBuilder(srna).add_bool(
+      id_data.value, PropertySubType(subtype_enum.value));
 
-  RNA_def_property_boolean_default(prop, default_value);
-  RNA_def_property_ui_text(prop, name ? name : id_data.value, description);
+  prop.default_value(default_value);
+  prop.label(name ? name : id_data.value).description(description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    prop.translation_context(translation_context);
   }
 
   if (tags_enum.base.is_set) {
-    RNA_def_property_tags(prop, tags_enum.base.value);
+    prop.tags(tags_enum.base.value);
   }
   if (options_enum.is_set) {
     bpy_prop_assign_flag(prop, options_enum.value);
@@ -3908,7 +3918,6 @@ static PyObject *BPy_BoolVectorProperty(PyObject *self, PyObject *args, PyObject
   Array<bool, RNA_STACK_ARRAY> default_value;
   BPyPropArrayLength array_len_info{};
   array_len_info.len_total = 3;
-  PropertyRNA *prop;
   PyObject *default_py = nullptr;
 
   BPy_EnumProperty_Parse options_enum{};
@@ -4031,28 +4040,19 @@ static PyObject *BPy_BoolVectorProperty(PyObject *self, PyObject *args, PyObject
   if (id_data.prop_free_handle != nullptr) {
     RNA_def_property_free_identifier_deferred_finish(srna, id_data.prop_free_handle);
   }
-  prop = RNA_def_property(srna, id_data.value, PROP_BOOLEAN, subtype_enum.value);
-
-  if (array_len_info.dims_len == 0) {
-    RNA_def_property_array(prop, array_len_info.len_total);
-    if (default_py != nullptr) {
-      RNA_def_property_boolean_array_default(prop, default_value.data());
-    }
-  }
-  else {
-    RNA_def_property_multi_array(prop, array_len_info.dims_len, array_len_info.dims);
-    if (default_py != nullptr) {
-      RNA_def_property_boolean_array_default(prop, default_value.data());
-    }
+  rna::BoolArrayPropertyBuilder prop = rna::StructBuilder(srna).add_bool_array(
+      id_data.value, array_len_info.lengths(), PropertySubType(subtype_enum.value));
+  if (default_py != nullptr) {
+    prop.default_value(default_value);
   }
 
-  RNA_def_property_ui_text(prop, name ? name : id_data.value, description);
+  prop.label(name ? name : id_data.value).description(description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    prop.translation_context(translation_context);
   }
 
   if (tags_enum.base.is_set) {
-    RNA_def_property_tags(prop, tags_enum.base.value);
+    prop.tags(tags_enum.base.value);
   }
   if (options_enum.is_set) {
     bpy_prop_assign_flag(prop, options_enum.value);
@@ -4131,7 +4131,6 @@ static PyObject *BPy_IntProperty(PyObject *self, PyObject *args, PyObject *kw)
   int min = INT_MIN, max = INT_MAX, soft_min = INT_MIN, soft_max = INT_MAX;
   int step = 1;
   int default_value = 0;
-  PropertyRNA *prop;
 
   BPy_EnumProperty_Parse options_enum{};
   options_enum.items = rna_enum_property_flag_items;
@@ -4236,18 +4235,19 @@ static PyObject *BPy_IntProperty(PyObject *self, PyObject *args, PyObject *kw)
   if (id_data.prop_free_handle != nullptr) {
     RNA_def_property_free_identifier_deferred_finish(srna, id_data.prop_free_handle);
   }
-  prop = RNA_def_property(srna, id_data.value, PROP_INT, subtype_enum.value);
+  rna::IntPropertyBuilder prop = rna::StructBuilder(srna).add_int(
+      id_data.value, PropertySubType(subtype_enum.value));
 
-  RNA_def_property_int_default(prop, default_value);
-  RNA_def_property_ui_text(prop, name ? name : id_data.value, description);
+  prop.default_value(default_value);
+  prop.label(name ? name : id_data.value).description(description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    prop.translation_context(translation_context);
   }
-  RNA_def_property_range(prop, min, max);
-  RNA_def_property_ui_range(prop, std::max(soft_min, min), std::min(soft_max, max), step, 3);
+  prop.range(min, max);
+  prop.soft_range(std::max(soft_min, min), std::min(soft_max, max)).step(step);
 
   if (tags_enum.base.is_set) {
-    RNA_def_property_tags(prop, tags_enum.base.value);
+    prop.tags(tags_enum.base.value);
   }
   if (options_enum.is_set) {
     bpy_prop_assign_flag(prop, options_enum.value);
@@ -4332,7 +4332,6 @@ static PyObject *BPy_IntVectorProperty(PyObject *self, PyObject *args, PyObject 
   Array<int, RNA_STACK_ARRAY> default_value;
   BPyPropArrayLength array_len_info{};
   array_len_info.len_total = 3;
-  PropertyRNA *prop;
   PyObject *default_py = nullptr;
 
   BPy_EnumProperty_Parse options_enum{};
@@ -4455,30 +4454,21 @@ static PyObject *BPy_IntVectorProperty(PyObject *self, PyObject *args, PyObject 
   if (id_data.prop_free_handle != nullptr) {
     RNA_def_property_free_identifier_deferred_finish(srna, id_data.prop_free_handle);
   }
-  prop = RNA_def_property(srna, id_data.value, PROP_INT, subtype_enum.value);
-
-  if (array_len_info.dims_len == 0) {
-    RNA_def_property_array(prop, array_len_info.len_total);
-    if (default_py != nullptr) {
-      RNA_def_property_int_array_default(prop, default_value.data());
-    }
-  }
-  else {
-    RNA_def_property_multi_array(prop, array_len_info.dims_len, array_len_info.dims);
-    if (default_py != nullptr) {
-      RNA_def_property_int_array_default(prop, default_value.data());
-    }
+  rna::IntArrayPropertyBuilder prop = rna::StructBuilder(srna).add_int_array(
+      id_data.value, array_len_info.lengths(), PropertySubType(subtype_enum.value));
+  if (default_py != nullptr) {
+    prop.default_value(default_value);
   }
 
-  RNA_def_property_range(prop, min, max);
-  RNA_def_property_ui_text(prop, name ? name : id_data.value, description);
+  prop.range(min, max);
+  prop.label(name ? name : id_data.value).description(description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    prop.translation_context(translation_context);
   }
-  RNA_def_property_ui_range(prop, std::max(soft_min, min), std::min(soft_max, max), step, 3);
+  prop.soft_range(std::max(soft_min, min), std::min(soft_max, max)).step(step);
 
   if (tags_enum.base.is_set) {
-    RNA_def_property_tags(prop, tags_enum.base.value);
+    prop.tags(tags_enum.base.value);
   }
   if (options_enum.is_set) {
     bpy_prop_assign_flag(prop, options_enum.value);
@@ -4562,7 +4552,6 @@ static PyObject *BPy_FloatProperty(PyObject *self, PyObject *args, PyObject *kw)
   float step = 3;
   float default_value = 0.0f;
   int precision = 2;
-  PropertyRNA *prop;
 
   BPy_EnumProperty_Parse options_enum{};
   options_enum.items = rna_enum_property_flag_items;
@@ -4677,19 +4666,21 @@ static PyObject *BPy_FloatProperty(PyObject *self, PyObject *args, PyObject *kw)
   if (id_data.prop_free_handle != nullptr) {
     RNA_def_property_free_identifier_deferred_finish(srna, id_data.prop_free_handle);
   }
-  prop = RNA_def_property(srna, id_data.value, PROP_FLOAT, subtype_enum.value | unit_enum.value);
+  rna::FloatPropertyBuilder prop = rna::StructBuilder(srna).add_float(
+      id_data.value, PropertySubType(subtype_enum.value | unit_enum.value));
 
-  RNA_def_property_float_default(prop, default_value);
-  RNA_def_property_range(prop, min, max);
-  RNA_def_property_ui_text(prop, name ? name : id_data.value, description);
+  prop.default_value(default_value);
+  prop.range(min, max);
+  prop.label(name ? name : id_data.value).description(description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    prop.translation_context(translation_context);
   }
-  RNA_def_property_ui_range(
-      prop, std::max(soft_min, min), std::min(soft_max, max), step, precision);
+  prop.soft_range(std::max(soft_min, min), std::min(soft_max, max))
+      .step(step)
+      .precision(precision);
 
   if (tags_enum.base.is_set) {
-    RNA_def_property_tags(prop, tags_enum.base.value);
+    prop.tags(tags_enum.base.value);
   }
   if (options_enum.is_set) {
     bpy_prop_assign_flag(prop, options_enum.value);
@@ -4779,7 +4770,6 @@ static PyObject *BPy_FloatVectorProperty(PyObject *self, PyObject *args, PyObjec
   int precision = 2;
   BPyPropArrayLength array_len_info{};
   array_len_info.len_total = 3;
-  PropertyRNA *prop;
   PyObject *default_py = nullptr;
 
   BPy_EnumProperty_Parse options_enum{};
@@ -4914,31 +4904,25 @@ static PyObject *BPy_FloatVectorProperty(PyObject *self, PyObject *args, PyObjec
   if (id_data.prop_free_handle != nullptr) {
     RNA_def_property_free_identifier_deferred_finish(srna, id_data.prop_free_handle);
   }
-  prop = RNA_def_property(srna, id_data.value, PROP_FLOAT, subtype_enum.value | unit_enum.value);
-
-  if (array_len_info.dims_len == 0) {
-    RNA_def_property_array(prop, array_len_info.len_total);
-    if (default_py != nullptr) {
-      RNA_def_property_float_array_default(prop, default_value.data());
-    }
-  }
-  else {
-    RNA_def_property_multi_array(prop, array_len_info.dims_len, array_len_info.dims);
-    if (default_py != nullptr) {
-      RNA_def_property_float_array_default(prop, default_value.data());
-    }
+  rna::FloatArrayPropertyBuilder prop = rna::StructBuilder(srna).add_float_array(
+      id_data.value,
+      array_len_info.lengths(),
+      PropertySubType(subtype_enum.value | unit_enum.value));
+  if (default_py != nullptr) {
+    prop.default_value(default_value);
   }
 
-  RNA_def_property_range(prop, min, max);
-  RNA_def_property_ui_text(prop, name ? name : id_data.value, description);
+  prop.range(min, max);
+  prop.label(name ? name : id_data.value).description(description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    prop.translation_context(translation_context);
   }
-  RNA_def_property_ui_range(
-      prop, std::max(soft_min, min), std::min(soft_max, max), step, precision);
+  prop.soft_range(std::max(soft_min, min), std::min(soft_max, max))
+      .step(step)
+      .precision(precision);
 
   if (tags_enum.base.is_set) {
-    RNA_def_property_tags(prop, tags_enum.base.value);
+    prop.tags(tags_enum.base.value);
   }
   if (options_enum.is_set) {
     bpy_prop_assign_flag(prop, options_enum.value);
@@ -5018,7 +5002,6 @@ static PyObject *BPy_StringProperty(PyObject *self, PyObject *args, PyObject *kw
   const char *translation_context = nullptr;
   PyObject *default_py = nullptr;
   int maxlen = 0;
-  PropertyRNA *prop;
 
   BPy_EnumProperty_Parse options_enum{};
   options_enum.items = rna_enum_property_flag_items;
@@ -5161,22 +5144,23 @@ static PyObject *BPy_StringProperty(PyObject *self, PyObject *args, PyObject *kw
   if (id_data.prop_free_handle != nullptr) {
     RNA_def_property_free_identifier_deferred_finish(srna, id_data.prop_free_handle);
   }
-  prop = RNA_def_property(srna, id_data.value, PROP_STRING, subtype_enum.value);
+  rna::StringPropertyBuilder prop = rna::StructBuilder(srna).add_string(
+      id_data.value, PropertySubType(subtype_enum.value));
 
   if (maxlen != 0) {
     /* +1 since it includes null terminator. */
-    RNA_def_property_string_maxlength(prop, maxlen + 1);
+    prop.maxlength(maxlen + 1);
   }
   if (default_value[0]) {
-    RNA_def_property_string_default(prop, default_value);
+    prop.default_value(default_value);
   }
-  RNA_def_property_ui_text(prop, name ? name : id_data.value, description);
+  prop.label(name ? name : id_data.value).description(description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    prop.translation_context(translation_context);
   }
 
   if (tags_enum.base.is_set) {
-    RNA_def_property_tags(prop, tags_enum.base.value);
+    prop.tags(tags_enum.base.value);
   }
   if (options_enum.is_set) {
     bpy_prop_assign_flag(prop, options_enum.value);
@@ -5309,7 +5293,6 @@ static PyObject *BPy_EnumProperty(PyObject *self, PyObject *args, PyObject *kw)
   int default_value = 0;
   PyObject *items, *items_fast;
   const EnumPropertyItem *eitems;
-  PropertyRNA *prop;
 
   BPy_EnumProperty_Parse options_enum{};
   options_enum.items = rna_enum_property_flag_enum_items;
@@ -5459,20 +5442,21 @@ static PyObject *BPy_EnumProperty(PyObject *self, PyObject *args, PyObject *kw)
   if (id_data.prop_free_handle != nullptr) {
     RNA_def_property_free_identifier_deferred_finish(srna, id_data.prop_free_handle);
   }
+  rna::EnumPropertyBuilder prop = rna::StructBuilder(srna).add_enum(id_data.value);
   if (options_enum.value & PROP_ENUM_FLAG) {
-    prop = RNA_def_enum_flag(
-        srna, id_data.value, eitems, default_value, name ? name : id_data.value, description);
+    /* Important to run before default set. */
+    prop.flag(PROP_ENUM_FLAG);
   }
-  else {
-    prop = RNA_def_enum(
-        srna, id_data.value, eitems, default_value, name ? name : id_data.value, description);
-  }
+  prop.items(eitems)
+      .default_value(default_value)
+      .label(name ? name : id_data.value)
+      .description(description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    prop.translation_context(translation_context);
   }
 
   if (tags_enum.base.is_set) {
-    RNA_def_property_tags(prop, tags_enum.base.value);
+    prop.tags(tags_enum.base.value);
   }
   if (options_enum.is_set) {
     bpy_prop_assign_flag(prop, options_enum.value);
@@ -5575,7 +5559,6 @@ PyObject *BPy_PointerProperty(PyObject *self, PyObject *args, PyObject *kw)
 
   const char *name = nullptr, *description = "";
   const char *translation_context = nullptr;
-  PropertyRNA *prop;
   StructRNA *ptype;
   PyObject *type = Py_None;
 
@@ -5666,14 +5649,17 @@ PyObject *BPy_PointerProperty(PyObject *self, PyObject *args, PyObject *kw)
   if (id_data.prop_free_handle != nullptr) {
     RNA_def_property_free_identifier_deferred_finish(srna, id_data.prop_free_handle);
   }
-  prop = RNA_def_pointer_runtime(
-      srna, id_data.value, ptype, name ? name : id_data.value, description);
+  rna::PointerPropertyBuilder prop = rna::StructBuilder(srna)
+                                         .add_pointer(id_data.value)
+                                         .struct_type(ptype)
+                                         .label(name ? name : id_data.value)
+                                         .description(description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    prop.translation_context(translation_context);
   }
 
   if (tags_enum.base.is_set) {
-    RNA_def_property_tags(prop, tags_enum.base.value);
+    prop.tags(tags_enum.base.value);
   }
   if (options_enum.is_set) {
     bpy_prop_assign_flag(prop, options_enum.value);
@@ -5684,12 +5670,12 @@ PyObject *BPy_PointerProperty(PyObject *self, PyObject *args, PyObject *kw)
 
   if (RNA_struct_idprops_contains_datablock(ptype)) {
     if (RNA_struct_is_a(srna, RNA_PropertyGroup)) {
-      RNA_def_struct_flag(srna, STRUCT_CONTAINS_DATABLOCK_IDPROPERTIES);
+      rna::StructBuilder(srna).flag(STRUCT_CONTAINS_DATABLOCK_IDPROPERTIES);
     }
   }
   if (RNA_struct_idprops_contains_struct(ptype)) {
     if (RNA_struct_is_a(srna, RNA_PropertyGroup)) {
-      RNA_def_struct_flag(srna, STRUCT_CONTAINS_DNASTRUCT_IDPROPERTIES);
+      rna::StructBuilder(srna).flag(STRUCT_CONTAINS_DNASTRUCT_IDPROPERTIES);
     }
   }
   bpy_prop_callback_assign_update(prop, update_fn);
@@ -5743,7 +5729,6 @@ PyObject *BPy_CollectionProperty(PyObject *self, PyObject *args, PyObject *kw)
 
   const char *name = nullptr, *description = "";
   const char *translation_context = nullptr;
-  PropertyRNA *prop;
   StructRNA *ptype;
   PyObject *type = Py_None;
 
@@ -5817,14 +5802,17 @@ PyObject *BPy_CollectionProperty(PyObject *self, PyObject *args, PyObject *kw)
   if (id_data.prop_free_handle != nullptr) {
     RNA_def_property_free_identifier_deferred_finish(srna, id_data.prop_free_handle);
   }
-  prop = RNA_def_collection_runtime(
-      srna, id_data.value, ptype, name ? name : id_data.value, description);
+  rna::CollectionPropertyBuilder prop = rna::StructBuilder(srna)
+                                            .add_collection(id_data.value)
+                                            .struct_type(ptype)
+                                            .label(name ? name : id_data.value)
+                                            .description(description);
   if (translation_context) {
-    RNA_def_property_translation_context(prop, translation_context);
+    prop.translation_context(translation_context);
   }
 
   if (tags_enum.base.is_set) {
-    RNA_def_property_tags(prop, tags_enum.base.value);
+    prop.tags(tags_enum.base.value);
   }
   if (options_enum.is_set) {
     bpy_prop_assign_flag(prop, options_enum.value);
@@ -5835,12 +5823,12 @@ PyObject *BPy_CollectionProperty(PyObject *self, PyObject *args, PyObject *kw)
 
   if (RNA_struct_idprops_contains_datablock(ptype)) {
     if (RNA_struct_is_a(srna, RNA_PropertyGroup)) {
-      RNA_def_struct_flag(srna, STRUCT_CONTAINS_DATABLOCK_IDPROPERTIES);
+      rna::StructBuilder(srna).flag(STRUCT_CONTAINS_DATABLOCK_IDPROPERTIES);
     }
   }
   if (RNA_struct_idprops_contains_struct(ptype)) {
     if (RNA_struct_is_a(srna, RNA_PropertyGroup)) {
-      RNA_def_struct_flag(srna, STRUCT_CONTAINS_DNASTRUCT_IDPROPERTIES);
+      rna::StructBuilder(srna).flag(STRUCT_CONTAINS_DNASTRUCT_IDPROPERTIES);
     }
   }
   RNA_def_property_duplicate_pointers(srna, prop);

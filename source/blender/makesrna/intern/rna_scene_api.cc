@@ -348,8 +348,7 @@ void RNA_api_scene_render(rna::StructBuilder srna)
   func.add_string("filepath", PROP_FILEPATH)
       .label("File Path")
       .description("The resulting filepath from the scenes render settings")
-      .buffer(FILE_MAX)
-      /* needed for string return value */
+      .buffer(FILE_MAX) /* needed for string return value */
       .function_output();
 }
 

@@ -1087,8 +1087,7 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
   /* Physics Parameters */
   srna.add_float("mass", PROP_MASS)
       .sdna("mass")
-      .range(0.001f, FLT_MAX)
-      /* range must always be positive (and non-zero) */
+      .range(0.001f, FLT_MAX) /* range must always be positive (and non-zero) */
       .default_value(1.0f)
       .funcs(nullptr, "rna_RigidBodyOb_mass_set")
       .label("Mass")
@@ -1118,8 +1117,7 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
 
   srna.add_float("deactivate_linear_velocity", PropertySubType(PROP_UNIT_VELOCITY))
       .sdna("lin_sleep_thresh")
-      .range(FLT_MIN, FLT_MAX)
-      /* range must always be positive (and non-zero) */
+      .range(FLT_MIN, FLT_MAX) /* range must always be positive (and non-zero) */
       .default_value(0.4f)
       .funcs(nullptr, "rna_RigidBodyOb_linear_sleepThresh_set")
       .label("Linear Velocity Deactivation Threshold")
@@ -1128,8 +1126,7 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
 
   srna.add_float("deactivate_angular_velocity", PropertySubType(PROP_UNIT_VELOCITY))
       .sdna("ang_sleep_thresh")
-      .range(FLT_MIN, FLT_MAX)
-      /* range must always be positive (and non-zero) */
+      .range(FLT_MIN, FLT_MAX) /* range must always be positive (and non-zero) */
       .default_value(0.5f)
       .funcs(nullptr, "rna_RigidBodyOb_angular_sleepThresh_set")
       .label("Angular Velocity Deactivation Threshold")

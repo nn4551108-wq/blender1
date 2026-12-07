@@ -1244,11 +1244,11 @@ static StructRNA *get_input_socket_struct_rna(IDProperty &input_idprop,
   if (!type) {
     return nullptr;
   }
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       &RNA_blender_rna_get(), identifier.c_str(), RNA_PropertyGroup);
   BLI_assert(!RNA_struct_in_public_namespace(srna));
   type_data.generated_structs.append(srna);
-  // RNA_def_struct_path_func_runtime(srna, rna_NodesModifierPropertyInput_path);
+  // srna.path_func(rna_NodesModifierPropertyInput_path);
   const StringRefNull name = IDP_group_lookup_string(input_idprop, "name").value_or(identifier);
   const StringRefNull description =
       IDP_group_lookup_string(input_idprop, "description").value_or("");
@@ -1392,7 +1392,7 @@ static StructRNA *get_input_socket_struct_rna(IDProperty &input_idprop,
 
 static StructRNA *create_inputs_srna(const IDProperty &properties, OperatorTypeData &type_data)
 {
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       &RNA_blender_rna_get(), "GeometryNodesInterfaceInputs", RNA_PropertyGroup);
   BLI_assert(!RNA_struct_in_public_namespace(srna));
   type_data.generated_structs.append(srna);
@@ -1423,7 +1423,7 @@ static StructRNA *create_panels_srna(const IDProperty &properties,
   if (!panels_props || panels_props->type != IDP_GROUP) {
     return nullptr;
   }
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       &RNA_blender_rna_get(), "GeometryNodesInterfacePanels", RNA_PropertyGroup);
   BLI_assert(!RNA_struct_in_public_namespace(srna));
   r_generated.append(srna);

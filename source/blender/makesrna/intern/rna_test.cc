@@ -103,8 +103,7 @@ DEF_GET_SET_LEN(bdmarr, DYNAMIC_MARRAY_SIZE(int));
 void RNA_def_test(BlenderRNA *brna)
 {
 #  ifdef UNIT_TEST
-  PropertyRNA *prop;
-  ushort dimsize[] = {MARRAY_DIMSIZE};
+  const int dimsize[] = {MARRAY_DIMSIZE};
 
   rna::StructBuilder srna = rna::add_struct(brna, "Test");
   srna.sdna("Test");
@@ -152,41 +151,28 @@ void RNA_def_test(BlenderRNA *brna)
 
   /* multidimensional arrays */
 
-  prop = srna.add_float("fmarr");
-  RNA_def_property_multidimensional_array(prop, MARRAY_SIZE(float), MARRAY_TOTDIM, dimsize);
-  RNA_def_property_float_funcs(prop, "rna_Test_fmarr_get", "rna_Test_fmarr_set", nullptr);
+  srna.add_float_array("fmarr", Span<int>(dimsize, MARRAY_TOTDIM))
+      .funcs("rna_Test_fmarr_get", "rna_Test_fmarr_set", nullptr);
 
-  prop = srna.add_int("imarr");
-  RNA_def_property_multidimensional_array(prop, MARRAY_SIZE(int), MARRAY_TOTDIM, dimsize);
-  RNA_def_property_int_funcs(prop, "rna_Test_imarr_get", "rna_Test_imarr_set", nullptr);
+  srna.add_int_array("imarr", Span<int>(dimsize, MARRAY_TOTDIM))
+      .funcs("rna_Test_imarr_get", "rna_Test_imarr_set", nullptr);
 
-  prop = srna.add_bool("bmarr");
-  RNA_def_property_multidimensional_array(prop, MARRAY_SIZE(int), MARRAY_TOTDIM, dimsize);
-  RNA_def_property_boolean_funcs(prop, "rna_Test_bmarr_get", "rna_Test_bmarr_set");
+  srna.add_bool_array("bmarr", Span<int>(dimsize, MARRAY_TOTDIM))
+      .funcs("rna_Test_bmarr_get", "rna_Test_bmarr_set");
 
   /* dynamic multidimensional arrays */
 
-  prop = srna.add_float("fdmarr");
-  RNA_def_property_multidimensional_array(
-      prop, DYNAMIC_MARRAY_SIZE(float), MARRAY_TOTDIM, dimsize);
-  RNA_def_property_flag(prop, PROP_DYNAMIC);
-  RNA_def_property_dynamic_array_funcs(
-      prop, "rna_Test_fdmarr_get_length", "rna_Test_fdmarr_set_length");
-  RNA_def_property_float_funcs(prop, "rna_Test_fdmarr_get", "rna_Test_fdmarr_set", nullptr);
+  srna.add_float_array("fdmarr", Span<int>(dimsize, MARRAY_TOTDIM))
+      .dynamic("rna_Test_fdmarr_get_length", "rna_Test_fdmarr_set_length")
+      .funcs("rna_Test_fdmarr_get", "rna_Test_fdmarr_set", nullptr);
 
-  prop = srna.add_int("idmarr");
-  RNA_def_property_multidimensional_array(prop, DYNAMIC_MARRAY_SIZE(int), MARRAY_TOTDIM, dimsize);
-  RNA_def_property_flag(prop, PROP_DYNAMIC);
-  RNA_def_property_dynamic_array_funcs(
-      prop, "rna_Test_idmarr_get_length", "rna_Test_idmarr_set_length");
-  RNA_def_property_int_funcs(prop, "rna_Test_idmarr_get", "rna_Test_idmarr_set", nullptr);
+  srna.add_int_array("idmarr", Span<int>(dimsize, MARRAY_TOTDIM))
+      .dynamic("rna_Test_idmarr_get_length", "rna_Test_idmarr_set_length")
+      .funcs("rna_Test_idmarr_get", "rna_Test_idmarr_set", nullptr);
 
-  prop = srna.add_bool("bdmarr");
-  RNA_def_property_multidimensional_array(prop, DYNAMIC_MARRAY_SIZE(int), MARRAY_TOTDIM, dimsize);
-  RNA_def_property_flag(prop, PROP_DYNAMIC);
-  RNA_def_property_dynamic_array_funcs(
-      prop, "rna_Test_bdmarr_get_length", "rna_Test_bdmarr_set_length");
-  RNA_def_property_boolean_funcs(prop, "rna_Test_bdmarr_get", "rna_Test_bdmarr_set");
+  srna.add_bool_array("bdmarr", Span<int>(dimsize, MARRAY_TOTDIM))
+      .dynamic("rna_Test_bdmarr_get_length", "rna_Test_bdmarr_set_length")
+      .funcs("rna_Test_bdmarr_get", "rna_Test_bdmarr_set");
 #  else
   (void)brna;
 #  endif

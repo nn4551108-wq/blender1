@@ -358,8 +358,7 @@ void NLA_OT_channels_click(wmOperatorType *ot)
   /* props */
   rna::StructBuilder srna = ot->srna;
   srna.add_bool("extend")
-      .label("Extend Select")
-      /* SHIFTKEY */
+      .label("Extend Select") /* SHIFTKEY */
       .skip_save();
 }
 

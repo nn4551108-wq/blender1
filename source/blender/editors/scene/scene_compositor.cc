@@ -577,7 +577,7 @@ static void SCENE_OT_add_compositor_effect_node_group_asset(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::asset::operator_asset_reference_props_register(*ot->srna);
+  ed::asset::operator_asset_reference_props_register(ot->srna);
   WM_operator_properties_id_lookup(ot, false);
 }
 

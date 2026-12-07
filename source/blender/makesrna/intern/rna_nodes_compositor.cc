@@ -591,8 +591,7 @@ static void def_node_image_user(BlenderRNA * /*brna*/, rna::StructBuilder srna)
       .sdna("frames")
       .range(0, MAXFRAMEF)
       .label("Frames")
-      .description("Number of images of a movie to use")
-      /* copied from the rna_image.cc */
+      .description("Number of images of a movie to use") /* copied from the rna_image.cc */
       .update(NC_NODE | NA_EDITED, "rna_Node_update");
 
   srna.add_int("frame_start")
@@ -614,8 +613,7 @@ static void def_node_image_user(BlenderRNA * /*brna*/, rna::StructBuilder srna)
   srna.add_bool("use_cyclic")
       .sdna("cycl", 1)
       .label("Cyclic")
-      .description("Cycle the images in the movie")
-      /* copied from the rna_image.cc */
+      .description("Cycle the images in the movie") /* copied from the rna_image.cc */
       .update(NC_NODE | NA_EDITED, "rna_Node_update");
 
   srna.add_bool("use_auto_refresh")
@@ -999,8 +997,7 @@ static void def_cmp_combsep_color(BlenderRNA * /*brna*/, rna::StructBuilder srna
 
   srna.add_enum("ycc_mode")
       .items(node_ycc_items)
-      .default_value(1)
-      /* ITU BT.709 */
+      .default_value(1) /* ITU BT.709 */
       .label("Color Space")
       .description("Color space used for YCbCrA processing")
       .update(NC_NODE | NA_EDITED, "rna_Node_update");

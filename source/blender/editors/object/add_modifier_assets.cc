@@ -373,7 +373,7 @@ static void OBJECT_OT_modifier_add_node_group(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  asset::operator_asset_reference_props_register(*ot->srna);
+  asset::operator_asset_reference_props_register(ot->srna);
   WM_operator_properties_id_lookup(ot, false);
   modifier_register_use_selected_objects_prop(ot);
 }

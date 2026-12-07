@@ -2285,7 +2285,6 @@ static void rna_def_mloop(BlenderRNA *brna)
 
 static void rna_def_mpolygon(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
   rna::FunctionBuilder func;
 
   rna::StructBuilder srna = rna::add_struct(brna, "MeshPolygon");
@@ -2320,14 +2319,14 @@ static void rna_def_mpolygon(BlenderRNA *brna)
       .label("Loop Total")
       .description("Number of loops used by this face");
 
-  prop = srna.add_int("material_index", PROP_UNSIGNED)
-             .funcs("rna_MeshPolygon_material_index_get", "rna_MeshPolygon_material_index_set")
-             .label("Material Index")
-             .description("Material slot index of this face");
+  srna.add_int("material_index", PROP_UNSIGNED)
+      .funcs("rna_MeshPolygon_material_index_get", "rna_MeshPolygon_material_index_set")
+      .label("Material Index")
+      .description("Material slot index of this face")
 #  if 0
-  RNA_def_property_int_funcs(prop, nullptr, nullptr, "rna_MeshPoly_material_index_range");
+      .funcs(nullptr, nullptr, "rna_MeshPoly_material_index_range")
 #  endif
-  RNA_def_property_update(prop, 0, "rna_Mesh_update_data_legacy_deg_tag_all");
+      .update("rna_Mesh_update_data_legacy_deg_tag_all");
 
   srna.add_bool("select")
       .funcs("rna_MeshPolygon_select_get", "rna_MeshPolygon_select_set")
@@ -2556,8 +2555,7 @@ void rna_def_texmat_common(rna::StructBuilder srna, const char *texspace_editabl
       .sdna("mat", "totcol")
       .struct_type("Material")
       .label("Materials")
-      .srna("IDMaterials")
-      /* see rna_ID.cc */
+      .srna("IDMaterials") /* see rna_ID.cc */
       .overridable_library()
       .override_funcs(nullptr, nullptr, "rna_Mesh_materials_override_apply")
       .funcs(nullptr,

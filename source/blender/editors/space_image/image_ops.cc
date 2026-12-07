@@ -4425,29 +4425,43 @@ static void tile_fill_init(PointerRNA *ptr, Image *ima, ImageTile *tile)
   }
 }
 
-static void def_fill_tile(StructOrFunctionRNA *srna)
+static void def_fill_tile(rna::StructBuilder srna)
 {
-  PropertyRNA *prop;
   static const float default_color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-  prop = RNA_def_float_color(
-      srna, "color", 4, nullptr, 0.0f, FLT_MAX, "Color", "Default fill color", 0.0f, 1.0f);
-  RNA_def_property_subtype(prop, PROP_COLOR_GAMMA);
-  RNA_def_property_float_array_default(prop, default_color);
-  RNA_def_enum(srna,
-               "generated_type",
-               rna_enum_image_generated_type_items,
-               IMA_GENTYPE_BLANK,
-               "Generated Type",
-               "Fill the image with a grid for UV map testing");
-  prop = RNA_def_int(srna, "width", 1024, 1, INT_MAX, "Width", "Image width", 1, 16384);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
-  prop = RNA_def_int(srna, "height", 1024, 1, INT_MAX, "Height", "Image height", 1, 16384);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  srna.add_float_array("color", 4, PROP_COLOR)
+      .range(0.0f, FLT_MAX)
+      .label("Color")
+      .description("Default fill color")
+      .soft_range(0.0f, 1.0f)
+      .step(1)
+      .subtype(PROP_COLOR_GAMMA)
+      .default_value(default_color);
+  srna.add_enum("generated_type")
+      .items(rna_enum_image_generated_type_items)
+      .default_value(IMA_GENTYPE_BLANK)
+      .label("Generated Type")
+      .description("Fill the image with a grid for UV map testing");
+  srna.add_int("width")
+      .default_value(1024)
+      .range(1, INT_MAX)
+      .label("Width")
+      .description("Image width")
+      .soft_range(1, 16384)
+      .subtype(PROP_PIXEL);
+  srna.add_int("height")
+      .default_value(1024)
+      .range(1, INT_MAX)
+      .label("Height")
+      .description("Image height")
+      .soft_range(1, 16384)
+      .subtype(PROP_PIXEL);
 
   /* Only needed when filling the first tile. */
-  RNA_def_boolean(
-      srna, "float", false, "32-bit Float", "Create image with 32-bit floating-point bit depth");
-  RNA_def_boolean(srna, "alpha", true, "Alpha", "Create an image with an alpha channel");
+  srna.add_bool("float")
+      .label("32-bit Float")
+      .description("Create image with 32-bit floating-point bit depth");
+  srna.add_bool("alpha").default_value(true).label("Alpha").description(
+      "Create an image with an alpha channel");
 }
 
 static bool tile_add_poll(bContext *C)

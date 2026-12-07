@@ -2804,8 +2804,7 @@ static void rna_def_strip(BlenderRNA *brna)
       .soft_range(MINAFRAME, MAXFRAME)
       .step(100.0f)
       .precision(0)
-      .funcs(nullptr, "rna_Strip_content_start_set")
-      /* overlap tests and calc_seq_disp */
+      .funcs(nullptr, "rna_Strip_content_start_set") /* overlap tests and calc_seq_disp */
       .editable_func("rna_Strip_time_editable")
       .update(NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_preprocessed_update")
       .deprecated("Replaced by '.content_start'.", 501, 600);
@@ -2818,8 +2817,7 @@ static void rna_def_strip(BlenderRNA *brna)
       .soft_range(MINAFRAME, MAXFRAME)
       .step(100.0f)
       .precision(0)
-      .funcs(nullptr, "rna_Strip_content_start_set")
-      /* overlap tests and calc_seq_disp */
+      .funcs(nullptr, "rna_Strip_content_start_set") /* overlap tests and calc_seq_disp */
       .editable_func("rna_Strip_time_editable")
       .update(NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_preprocessed_update");
 
@@ -2889,7 +2887,7 @@ static void rna_def_strip(BlenderRNA *brna)
 
   srna.add_float("frame_offset_start", PROP_TIME)
       .sdna("startofs")
-      //  RNA_def_property_clear_flag(prop, PROP_EDITABLE); /* overlap tests */
+      //  .editable(false) /* overlap tests */
       .label("Start Offset")
       .description("Offset from the start of the strip in frames")
       .funcs(nullptr, "rna_Strip_left_handle_offset_set", "rna_Strip_left_handle_offset_range")
@@ -2905,7 +2903,7 @@ static void rna_def_strip(BlenderRNA *brna)
 
   srna.add_float("frame_offset_end", PROP_TIME)
       .sdna("endofs")
-      //  RNA_def_property_clear_flag(prop, PROP_EDITABLE); /* overlap tests */
+      //  .editable(false) /* overlap tests */
       .label("End Offset")
       .description("Offset from the end of the strip in frames")
       .funcs(nullptr, "rna_Strip_right_handle_offset_set", "rna_Strip_right_handle_offset_range")
@@ -2925,8 +2923,7 @@ static void rna_def_strip(BlenderRNA *brna)
       .range(1, seq::MAX_CHANNELS)
       .label("Channel")
       .description("Vertical position of the strip")
-      .funcs(nullptr, "rna_Strip_channel_set")
-      /* overlap test */
+      .funcs(nullptr, "rna_Strip_channel_set") /* overlap test */
       .update(NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_preprocessed_update");
 
   /* Blending. */
@@ -3285,8 +3282,9 @@ static void rna_def_input(rna::StructBuilder srna)
   srna.add_int("animation_offset_start", PROP_UNSIGNED)
       .sdna("anim_startofs")
       .animatable(false)
-      .funcs(nullptr, "rna_Strip_content_trim_start_set", "rna_Strip_content_trim_start_range")
-      /* overlap tests */
+      .funcs(nullptr,
+             "rna_Strip_content_trim_start_set",
+             "rna_Strip_content_trim_start_range") /* overlap tests */
       .label("Animation Start Offset")
       .description("Animation start offset (trim start)")
       .update(NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_preprocessed_update")
@@ -3295,8 +3293,9 @@ static void rna_def_input(rna::StructBuilder srna)
   srna.add_int("content_trim_start", PROP_UNSIGNED)
       .sdna("anim_startofs")
       .animatable(false)
-      .funcs(nullptr, "rna_Strip_content_trim_start_set", "rna_Strip_content_trim_start_range")
-      /* overlap tests */
+      .funcs(nullptr,
+             "rna_Strip_content_trim_start_set",
+             "rna_Strip_content_trim_start_range") /* overlap tests */
       .label("Content Trim Start")
       .description(
           "Number of frames to ignore from the start of the underlying source. The source content "
@@ -3307,8 +3306,9 @@ static void rna_def_input(rna::StructBuilder srna)
   srna.add_int("animation_offset_end", PROP_UNSIGNED)
       .sdna("anim_endofs")
       .animatable(false)
-      .funcs(nullptr, "rna_Strip_content_trim_end_set", "rna_Strip_content_trim_end_range")
-      /* overlap tests */
+      .funcs(nullptr,
+             "rna_Strip_content_trim_end_set",
+             "rna_Strip_content_trim_end_range") /* overlap tests */
       .label("Animation End Offset")
       .description("Animation end offset (trim end)")
       .update(NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_preprocessed_update")
@@ -3317,8 +3317,9 @@ static void rna_def_input(rna::StructBuilder srna)
   srna.add_int("content_trim_end", PROP_UNSIGNED)
       .sdna("anim_endofs")
       .animatable(false)
-      .funcs(nullptr, "rna_Strip_content_trim_end_set", "rna_Strip_content_trim_end_range")
-      /* overlap tests */
+      .funcs(nullptr,
+             "rna_Strip_content_trim_end_set",
+             "rna_Strip_content_trim_end_range") /* overlap tests */
       .label("Content Trim End")
       .description(
           "Number of frames to ignore from the end of the underlying source. The "
@@ -3709,8 +3710,7 @@ static void rna_def_sound(BlenderRNA *brna)
       .sdna("sound_offset")
       .range(-FLT_MAX, FLT_MAX)
       .step(1)
-      .animatable(false)
-      /* not meant to be animated */
+      .animatable(false) /* not meant to be animated */
       .label("Sound Offset")
       .description("Subframe offset of the sound source start expressed in seconds")
       .translation_context(BLT_I18NCONTEXT_ID_SOUND)
@@ -4693,8 +4693,6 @@ static void rna_def_graphical_sound_equalizer(BlenderRNA *brna)
 
 static void rna_def_sound_equalizer_modifier(BlenderRNA *brna)
 {
-  PropertyRNA *parm;
-
   rna::StructBuilder srna = rna::add_struct(brna, "SoundEqualizerModifier", "StripModifier");
   srna.sdna("SoundEqualizerModifierData")
       .label("SoundEqualizerModifier")
@@ -4710,26 +4708,20 @@ static void rna_def_sound_equalizer_modifier(BlenderRNA *brna)
                                                 "rna_Strip_SoundEqualizer_Curve_add");
   func.use_context().description("Add a new EQ band");
 
-  parm = RNA_def_float(func,
-                       "min_freq",
-                       SOUND_EQUALIZER_DEFAULT_MIN_FREQ,
-                       0.0,
-                       SOUND_EQUALIZER_DEFAULT_MAX_FREQ, /* Hard min and max */
-                       "Minimum Frequency",
-                       "Minimum Frequency",
-                       0.0,
-                       SOUND_EQUALIZER_DEFAULT_MAX_FREQ); /* Soft min and max */
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
-  parm = RNA_def_float(func,
-                       "max_freq",
-                       SOUND_EQUALIZER_DEFAULT_MAX_FREQ,
-                       0.0,
-                       SOUND_EQUALIZER_DEFAULT_MAX_FREQ, /* Hard min and max */
-                       "Maximum Frequency",
-                       "Maximum Frequency",
-                       0.0,
-                       SOUND_EQUALIZER_DEFAULT_MAX_FREQ); /* Soft min and max */
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  func.add_float("min_freq")
+      .label("Minimum Frequency")
+      .description("Minimum Frequency")
+      .default_value(SOUND_EQUALIZER_DEFAULT_MIN_FREQ) /* Hard min and max */
+      .range(0.0, SOUND_EQUALIZER_DEFAULT_MAX_FREQ)
+      .step(1)
+      .required();
+  func.add_float("max_freq")
+      .label("Maximum Frequency")
+      .description("Maximum Frequency")
+      .default_value(SOUND_EQUALIZER_DEFAULT_MAX_FREQ) /* Hard min and max */
+      .range(0.0, SOUND_EQUALIZER_DEFAULT_MAX_FREQ)
+      .step(1)
+      .required();
 
   /* return type */
   func.add_pointer("graphic_eqs")

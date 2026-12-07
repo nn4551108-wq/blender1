@@ -635,7 +635,7 @@ static void rna_def_maskParent(BlenderRNA *brna)
       .struct_type("ID")
       .editable()
       .id_refcount(false)
-      // RNA_def_property_editable_func(prop, "rna_maskSpline_id_editable");
+      // .editable_func("rna_maskSpline_id_editable")
       .funcs(nullptr, nullptr, "rna_MaskParent_id_typef")
       .label("ID")
       .description("ID-block to which masking element would be parented to or to its property")
@@ -646,7 +646,7 @@ static void rna_def_maskParent(BlenderRNA *brna)
       .items(mask_id_type_items)
       .default_value(ID_MC)
       .funcs(nullptr, "rna_MaskParent_id_type_set")
-      // RNA_def_property_editable_func(prop, "rna_MaskParent_id_type_editable");
+      // .editable_func("rna_MaskParent_id_type_editable")
       .label("ID Type")
       .description("Type of ID-block that can be used")
       .update("rna_Mask_update_parent");
@@ -1051,7 +1051,7 @@ static void rna_def_mask_layer(BlenderRNA *brna)
       .sdna("flag", MASK_LAYERFLAG_SELECT)
       .label("Select")
       .description("Layer is selected for editing in the Dope Sheet");
-  //  RNA_def_property_update(prop, NC_SCREEN | ND_MASK, nullptr);
+  //  .update(NC_SCREEN | ND_MASK)
 
   /* render settings */
   srna.add_float("alpha")
@@ -1082,8 +1082,7 @@ static void rna_def_mask_layer(BlenderRNA *brna)
       .items(rna_enum_proportional_falloff_curve_only_items)
       .label("Falloff")
       .description("Falloff type of the feather")
-      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY)
-      /* Abusing id_curve :/ */
+      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY) /* Abusing id_curve :/ */
       .update(NC_MASK | NA_EDITED);
 
   /* filling options */

@@ -40,6 +40,7 @@
 #include "UI_view2d.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 
 #define GESTURE_EDGE_PAN_INSIDE_PAD 2
 #define GESTURE_EDGE_PAN_OUTSIDE_PAD 0
@@ -733,8 +734,7 @@ void WM_OT_lasso_gesture(wmOperatorType *ot)
 
   ot->flag = OPTYPE_DEPENDS_ON_CURSOR;
 
-  prop = RNA_def_property(ot->srna, "path", PROP_COLLECTION, PROP_NONE);
-  RNA_def_property_struct_runtime(ot->srna, prop, RNA_OperatorMousePath);
+  rna::StructBuilder(ot->srna).add_collection("path").struct_type(RNA_OperatorMousePath);
 }
 #endif
 

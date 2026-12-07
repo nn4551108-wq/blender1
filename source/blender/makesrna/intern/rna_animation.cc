@@ -630,7 +630,7 @@ static StructRNA *rna_KeyingSetInfo_register(Main *bmain,
   memcpy(ksi, &dummy_ksi, sizeof(KeyingSetInfo));
 
   /* set RNA-extensions info */
-  ksi->rna_ext.srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), ksi->idname, RNA_KeyingSetInfo);
+  ksi->rna_ext.srna = rna::add_struct(&RNA_blender_rna_get(), ksi->idname, RNA_KeyingSetInfo);
   ksi->rna_ext.data = data;
   ksi->rna_ext.call = call;
   ksi->rna_ext.free = free;
@@ -1147,43 +1147,45 @@ namespace blender {
 /* helper function for Keying Set -> keying settings */
 static void rna_def_common_keying_flags(rna::StructBuilder srna, short reg)
 {
-  PropertyRNA *prop;
-
   /* override scene/userpref defaults? */
-  prop = srna.add_bool("use_insertkey_override_needed")
-             .sdna("keyingoverride", INSERTKEY_NEEDED)
-             .label("Override Insert Keyframes Default- Only Needed")
-             .description(
-                 "Override default setting to only insert keyframes where they're "
-                 "needed in the relevant F-Curves");
+  rna::BoolPropertyBuilder prop_override_needed =
+      srna.add_bool("use_insertkey_override_needed")
+          .sdna("keyingoverride", INSERTKEY_NEEDED)
+          .label("Override Insert Keyframes Default- Only Needed")
+          .description(
+              "Override default setting to only insert keyframes where they're "
+              "needed in the relevant F-Curves");
   if (reg) {
-    RNA_def_property_flag(prop, PROP_REGISTER_OPTIONAL);
+    prop_override_needed.registerable_optional();
   }
 
-  prop = srna.add_bool("use_insertkey_override_visual")
-             .sdna("keyingoverride", INSERTKEY_MATRIX)
-             .label("Override Insert Keyframes Default - Visual")
-             .description(
-                 "Override default setting to insert keyframes based on 'visual transforms'");
+  rna::BoolPropertyBuilder prop_override_visual =
+      srna.add_bool("use_insertkey_override_visual")
+          .sdna("keyingoverride", INSERTKEY_MATRIX)
+          .label("Override Insert Keyframes Default - Visual")
+          .description(
+              "Override default setting to insert keyframes based on 'visual transforms'");
   if (reg) {
-    RNA_def_property_flag(prop, PROP_REGISTER_OPTIONAL);
+    prop_override_visual.registerable_optional();
   }
 
   /* value to override defaults with */
-  prop = srna.add_bool("use_insertkey_needed")
-             .sdna("keyingflag", INSERTKEY_NEEDED)
-             .label("Insert Keyframes - Only Needed")
-             .description("Only insert keyframes where they're needed in the relevant F-Curves");
+  rna::BoolPropertyBuilder prop_needed =
+      srna.add_bool("use_insertkey_needed")
+          .sdna("keyingflag", INSERTKEY_NEEDED)
+          .label("Insert Keyframes - Only Needed")
+          .description("Only insert keyframes where they're needed in the relevant F-Curves");
   if (reg) {
-    RNA_def_property_flag(prop, PROP_REGISTER_OPTIONAL);
+    prop_needed.registerable_optional();
   }
 
-  prop = srna.add_bool("use_insertkey_visual")
-             .sdna("keyingflag", INSERTKEY_MATRIX)
-             .label("Insert Keyframes - Visual")
-             .description("Insert keyframes based on 'visual transforms'");
+  rna::BoolPropertyBuilder prop_visual = srna.add_bool("use_insertkey_visual")
+                                             .sdna("keyingflag", INSERTKEY_MATRIX)
+                                             .label("Insert Keyframes - Visual")
+                                             .description(
+                                                 "Insert keyframes based on 'visual transforms'");
   if (reg) {
-    RNA_def_property_flag(prop, PROP_REGISTER_OPTIONAL);
+    prop_visual.registerable_optional();
   }
 }
 
@@ -1219,8 +1221,7 @@ static void rna_def_keyingset_info(BlenderRNA *brna)
 
   srna.add_string("bl_description")
       .sdna("description")
-      .maxlength(RNA_DYN_DESCR_MAX)
-      /* else it uses the pointer size! */
+      .maxlength(RNA_DYN_DESCR_MAX) /* else it uses the pointer size! */
       .registerable_optional()
       .label("Description")
       .description("A short description of the keying set");
@@ -1340,8 +1341,7 @@ static void rna_def_keyingset_path(BlenderRNA *brna)
       .funcs("rna_ksPath_RnaPath_get", "rna_ksPath_RnaPath_length", "rna_ksPath_RnaPath_set")
       .label("Data Path")
       .description("Path to property setting")
-      .name_property()
-      /* XXX this is the best indicator for now... */
+      .name_property() /* XXX this is the best indicator for now... */
       .update(NC_SCENE | ND_KEYINGSET | NA_EDITED);
 
   /* called 'index' when given as function arg */
@@ -1463,21 +1463,20 @@ static void rna_def_keyingset(BlenderRNA *brna)
              .description(KEYINGSET_IDNAME_DOC);
   /* NOTE: disabled, as ID name shouldn't be editable */
 #  if 0
-  RNA_def_property_update(prop, NC_SCENE | ND_KEYINGSET | NA_RENAME, nullptr);
+  rna::PropertyBuilder(prop).update(NC_SCENE | ND_KEYINGSET | NA_RENAME);
 #  endif
 
-  prop = srna.add_string("bl_label")
-             .sdna("name")
-             .funcs(nullptr, nullptr, "rna_KeyingSet_name_set")
-             .label("UI Name");
+  srna.add_string("bl_label")
+      .sdna("name")
+      .funcs(nullptr, nullptr, "rna_KeyingSet_name_set")
+      .label("UI Name")
+      .name_property()
+      .update(NC_SCENE | ND_KEYINGSET | NA_RENAME);
   srna.icon(ICON_KEYINGSET);
-  RNA_def_struct_name_property(srna, prop);
-  RNA_def_property_update(prop, NC_SCENE | ND_KEYINGSET | NA_RENAME, nullptr);
 
   srna.add_string("bl_description")
       .sdna("description")
-      .maxlength(RNA_DYN_DESCR_MAX)
-      /* else it uses the pointer size! */
+      .maxlength(RNA_DYN_DESCR_MAX) /* else it uses the pointer size! */
       .label("Description")
       .description("A short description of the keying set");
 
@@ -1655,27 +1654,27 @@ static void rna_def_animdata(BlenderRNA *brna)
   RNA_define_lib_overridable(true);
 
   /* Active Action */
-  prop = srna.add_pointer("action")
-             .struct_type("Action")
-             /* this flag as well as the dynamic test must be defined for this to be editable... */
-             .editable()
-             .id_refcount()
-             .overridable_library();
-  RNA_def_property_pointer_funcs(
-      prop,
-      /* Define a getter that is NULL-safe, so that an RNA_AnimData prop with `ptr->data = nullptr`
-       * can still be used to get the property. In that case it will always return nullptr, of
-       * course, but it won't crash Blender. */
-      "rna_AnimData_action_get",
-      /* Similarly, for the setter, the NULL-safety allows constructing the AnimData struct on
-       * assignment of this "action" property. This is possible because RNA has typed NULL
-       * pointers, and thus it knows which setter to call even when `ptr->data` is NULL. */
-      "rna_AnimData_action_set",
-      nullptr,
-      "rna_Action_id_poll");
-  RNA_def_property_editable_func(prop, "rna_AnimData_action_editable");
-  RNA_def_property_ui_text(prop, "Action", "Active Action for this data-block");
-  RNA_def_property_update(prop, NC_ANIMATION | ND_NLA_ACTCHANGE, "rna_AnimData_dependency_update");
+  srna.add_pointer("action")
+      .struct_type("Action")
+      /* this flag as well as the dynamic test must be defined for this to be editable... */
+      .editable()
+      .id_refcount()
+      .overridable_library()
+      .funcs(
+          /* Define a getter that is NULL-safe, so that an RNA_AnimData prop with
+           * `ptr->data = nullptr` can still be used to get the property. In that case it will
+           * always return nullptr, of course, but it won't crash Blender. */
+          "rna_AnimData_action_get",
+          /* Similarly, for the setter, the NULL-safety allows constructing the AnimData struct on
+           * assignment of this "action" property. This is possible because RNA has typed NULL
+           * pointers, and thus it knows which setter to call even when `ptr->data` is NULL. */
+          "rna_AnimData_action_set",
+          nullptr,
+          "rna_Action_id_poll")
+      .editable_func("rna_AnimData_action_editable")
+      .label("Action")
+      .description("Active Action for this data-block")
+      .update(NC_ANIMATION | ND_NLA_ACTCHANGE, "rna_AnimData_dependency_update");
 
   /* Active Action Settings */
   srna.add_enum("action_extrapolation")

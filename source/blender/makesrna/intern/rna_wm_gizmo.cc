@@ -489,9 +489,9 @@ static StructRNA *rna_Gizmo_register(Main *bmain,
   }
 
   /* create a new gizmo type */
-  dummy_gt.rna_ext.srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), dummy_gt.idname, RNA_Gizmo);
+  dummy_gt.rna_ext.srna = rna::add_struct(&RNA_blender_rna_get(), dummy_gt.idname, RNA_Gizmo);
   /* gizmo properties are registered separately */
-  RNA_def_struct_flag(dummy_gt.rna_ext.srna, STRUCT_NO_IDPROPERTIES);
+  rna::StructBuilder(dummy_gt.rna_ext.srna).no_idproperties();
   dummy_gt.rna_ext.data = data;
   dummy_gt.rna_ext.call = call;
   dummy_gt.rna_ext.free = free;
@@ -885,11 +885,11 @@ static StructRNA *rna_GizmoGroup_register(Main *bmain,
   }
 
   /* create a new gizmogroup type */
-  dummy_wgt.rna_ext.srna = RNA_def_struct_ptr(
+  dummy_wgt.rna_ext.srna = rna::add_struct(
       &RNA_blender_rna_get(), dummy_wgt.idname, RNA_GizmoGroup);
 
   /* Gizmo group properties are registered separately. */
-  RNA_def_struct_flag(dummy_wgt.rna_ext.srna, STRUCT_NO_IDPROPERTIES);
+  rna::StructBuilder(dummy_wgt.rna_ext.srna).no_idproperties();
 
   dummy_wgt.rna_ext.data = data;
   dummy_wgt.rna_ext.call = call;
@@ -987,8 +987,7 @@ static void rna_def_gizmos(BlenderRNA *brna, rna::CollectionPropertyBuilder cpro
   func.add_string("type")
       .label("")
       .description("Gizmo identifier")
-      .default_value("Type")
-      /* optional */
+      .default_value("Type") /* optional */
       .required();
   func.add_pointer("gizmo")
       .struct_type("Gizmo")
@@ -1041,8 +1040,8 @@ static void rna_def_gizmo(BlenderRNA *brna, rna::CollectionPropertyBuilder cprop
       .sdna("type->idname")
       .maxlength(MAX_NAME)
       .funcs(nullptr, nullptr, "rna_Gizmo_bl_idname_set")
-      // RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-      .flag(PROP_REGISTER);
+      // .editable(false)
+      .registerable();
 
   RNA_define_verify_sdna(true); /* not in sdna */
 
@@ -1343,11 +1342,10 @@ static void rna_def_gizmogroup(BlenderRNA *brna)
 
   srna.add_string("bl_label")
       .sdna("type->name")
-      .maxlength(MAX_NAME)
-      /* else it uses the pointer size! */
+      .maxlength(MAX_NAME) /* else it uses the pointer size! */
       .funcs(nullptr, nullptr, "rna_GizmoGroup_bl_label_set")
-      // RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-      .flag(PROP_REGISTER);
+      // .editable(false)
+      .registerable();
 
   srna.add_enum("bl_space_type")
       .sdna("type->gzmap_params.spaceid")

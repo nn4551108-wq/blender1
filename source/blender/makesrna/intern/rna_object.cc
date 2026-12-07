@@ -2639,7 +2639,7 @@ static void rna_def_object_modifiers(BlenderRNA *brna, rna::CollectionPropertyBu
       .editable()
       .label("Active EditBone")
       .description("Armatures active edit bone")
-      // RNA_def_property_update(prop, 0, "rna_Armature_act_editbone_update");
+      // .update("rna_Armature_act_editbone_update")
       .funcs(nullptr, "rna_Armature_act_edit_bone_set");
 
   /* TODO: redraw. */
@@ -3307,16 +3307,14 @@ static void rna_def_object(BlenderRNA *brna)
       .description("Rotation in Eulers")
       .update(NC_OBJECT | ND_TRANSFORM, "rna_Object_internal_update");
 
-  prop = srna.add_enum("rotation_mode")
-             .sdna("rotmode")
-             .items(rna_enum_object_rotation_mode_items)
-             .funcs(nullptr, "rna_Object_rotation_mode_set");
-  RNA_def_property_ui_text(
-      prop,
-      "Rotation Mode",
+  srna.add_enum("rotation_mode")
+      .sdna("rotmode")
+      .items(rna_enum_object_rotation_mode_items)
+      .funcs(nullptr, "rna_Object_rotation_mode_set")
+      .label("Rotation Mode")
       /* This description is shared by other "rotation_mode" properties. */
-      "The kind of rotation to apply, values from other rotation modes are not used");
-  RNA_def_property_update(prop, NC_OBJECT | ND_TRANSFORM, "rna_Object_internal_update");
+      .description("The kind of rotation to apply, values from other rotation modes are not used")
+      .update(NC_OBJECT | ND_TRANSFORM, "rna_Object_internal_update");
 
   rna::FunctionBuilder func = srna.add_function("convert_rotation_mode",
                                                 "rna_Object_convert_rotation_mode");
@@ -3507,16 +3505,15 @@ static void rna_def_object(BlenderRNA *brna)
              .description("Constraints affecting the transformation of the object")
              .override_funcs(nullptr, nullptr, "rna_Object_constraints_override_apply");
 #  if 0
-  RNA_def_property_collection_funcs(prop,
-                                    nullptr,
-                                    nullptr,
-                                    nullptr,
-                                    nullptr,
-                                    nullptr,
-                                    nullptr,
-                                    nullptr,
-                                    "constraints__add",
-                                    "constraints__remove");
+  rna::CollectionPropertyBuilder(prop).funcs(nullptr,
+                                             nullptr,
+                                             nullptr,
+                                             nullptr,
+                                             nullptr,
+                                             nullptr,
+                                             nullptr,
+                                             "constraints__add",
+                                             "constraints__remove");
 #  endif
   rna_def_object_constraints(brna, prop);
 
@@ -3824,8 +3821,7 @@ static void rna_def_object(BlenderRNA *brna)
 
   srna.add_int("active_shape_key_index")
       .sdna("shapenr")
-      .animatable(false)
-      /* XXX this is really unpredictable... */
+      .animatable(false) /* XXX this is really unpredictable... */
       .funcs("rna_Object_active_shape_key_index_get",
              "rna_Object_active_shape_key_index_set",
              "rna_Object_active_shape_key_index_range")

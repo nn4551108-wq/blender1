@@ -1656,20 +1656,20 @@ static void rna_def_particle(BlenderRNA *brna)
 
   srna.add_float("birth_time", PROP_TIME)
       .sdna("time")
-      // RNA_def_property_range(prop, lowerLimitf, upperLimitf);
+      // .range(lowerLimitf, upperLimitf)
       .label("Birth Time");
 
   srna.add_float("lifetime", PROP_TIME)
-      // RNA_def_property_range(prop, lowerLimitf, upperLimitf);
+      // .range(lowerLimitf, upperLimitf)
       .label("Lifetime");
 
   srna.add_float("die_time", PROP_TIME)
       .sdna("dietime")
-      // RNA_def_property_range(prop, lowerLimitf, upperLimitf);
+      // .range(lowerLimitf, upperLimitf)
       .label("Die Time");
 
   srna.add_float("size")
-      // RNA_def_property_range(prop, lowerLimitf, upperLimitf);
+      // .range(lowerLimitf, upperLimitf)
       .label("Size");
 
   // int num; /* index to vert/edge/face */
@@ -2663,8 +2663,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
 
   /* TODO: not found in UI, read-only? */
   srna.add_int("keys_step")
-      .range(0, SHRT_MAX)
-      /* TODO: min,max. */
+      .range(0, SHRT_MAX) /* TODO: min,max. */
       .label("Keys Step");
 
   /* adaptive path rendering */
@@ -2732,8 +2731,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
 
   /* general values */
   srna.add_float("frame_start", PROP_TIME)
-      .sdna("sta")
-      /* Optional if prop names are the same. */
+      .sdna("sta") /* Optional if prop names are the same. */
       .range(MINAFRAMEF, MAXFRAMEF)
       .animatable(false)
       .funcs(nullptr, "rna_PartSettings_start_set")
@@ -2827,8 +2825,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
       .translation_context(BLT_I18NCONTEXT_AMOUNT)
       .update("rna_Particle_reset");
 
-  srna.add_int("userjit", PROP_UNSIGNED)
-      /* TODO: can we get a better name for userjit? */
+  srna.add_int("userjit", PROP_UNSIGNED) /* TODO: can we get a better name for userjit? */
       .sdna("userjit")
       .animatable(false)
       .range(0, 1000)
@@ -2839,10 +2836,8 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   srna.add_int("grid_resolution", PROP_UNSIGNED)
       .sdna("grid_res")
       .animatable(false)
-      .range(1, 250)
-      /* ~15M particles in a cube (ouch!), but could be very usable in a plane */
-      .soft_range(1, 50)
-      /* ~100k particles in a cube */
+      .range(1, 250) /* ~15M particles in a cube (ouch!), but could be very usable in a plane */
+      .soft_range(1, 50) /* ~100k particles in a cube */
       .label("Resolution")
       .description("The resolution of the particle grid")
       .update("rna_Particle_reset");
@@ -2857,8 +2852,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   srna.add_int("effector_amount", PROP_UNSIGNED)
       /* In theory PROP_ANIMATABLE perhaps should be cleared,
        * but animating this can give some interesting results! */
-      .range(0, 10000)
-      /* 10000 effectors will be SLOW, but who knows */
+      .range(0, 10000) /* 10000 effectors will be SLOW, but who knows */
       .soft_range(0, 100)
       .label("Effector Number")
       .description("How many particles are effectors (0 is all particles)")
@@ -2866,8 +2860,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
 
   /* initial velocity factors */
   srna.add_float("normal_factor", PROP_VELOCITY)
-      .sdna("normfac")
-      /* Optional if prop names are the same. */
+      .sdna("normfac") /* Optional if prop names are the same. */
       .range(-1000.0f, 1000.0f)
       .soft_range(0, 100)
       .step(1)
@@ -2885,8 +2878,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
       .update("rna_Particle_reset");
 
   srna.add_float("factor_random")
-      .sdna("randfac")
-      /* Optional if prop names are the same. */
+      .sdna("randfac") /* Optional if prop names are the same. */
       .range(0.0f, 200.0f)
       .soft_range(0, 100)
       .step(1)
@@ -3046,8 +3038,7 @@ static void rna_def_particle_settings(BlenderRNA *brna)
   /* children */
 
   srna.add_int("child_percent")
-      .sdna("child_percent")
-      /* Optional if prop names are the same. */
+      .sdna("child_percent") /* Optional if prop names are the same. */
       .range(0, 100000)
       .soft_range(0, 1000)
       .label("Children Per Parent")
@@ -3595,7 +3586,7 @@ static void rna_def_particle_system(BlenderRNA *brna)
   /* access to particle settings is redirected through functions */
   /* to allow proper id-buttons functionality */
   srna.add_pointer("settings")
-      // RNA_def_property_pointer_sdna(prop, nullptr, "part");
+      // .sdna("part")
       .struct_type("ParticleSettings")
       .editable()
       .never_null()

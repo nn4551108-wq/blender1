@@ -601,8 +601,7 @@ static void rna_def_object_base(BlenderRNA *brna)
   srna.add_bool("hide_viewport")
       .sdna("flag", BASE_HIDDEN)
       .library_editable()
-      .no_deg_update()
-      /* The update callback does tagging. */
+      .no_deg_update() /* The update callback does tagging. */
       .overridable_library()
       .icon(ICON_HIDE_OFF, -1)
       .label("Hide in Viewport")
@@ -701,13 +700,13 @@ void RNA_def_view_layer(BlenderRNA *brna)
       "Update data tagged to be updated from previous access to data or operators");
 
   /* Dependency Graph */
-  srna.add_pointer("depsgraph")
-      .struct_type("Depsgraph")
-      .hide_from_ui_workaround()
-      .override_no_comparison()
-      .label("Dependency Graph")
-      .description("Dependencies in the scene data")
-      .funcs("rna_ViewLayer_depsgraph_get");
+  prop = srna.add_pointer("depsgraph")
+             .struct_type("Depsgraph")
+             .override_no_comparison()
+             .label("Dependency Graph")
+             .description("Dependencies in the scene data")
+             .funcs("rna_ViewLayer_depsgraph_get")
+             .hide_from_ui_workaround();
 
   /* Nested Data. */
   /* *** Non-Animated *** */

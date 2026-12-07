@@ -226,7 +226,7 @@ static StructRNA *rna_NodeSocket_register(Main *bmain,
     RNA_struct_free_extension(srna, &st->ext_socket);
     RNA_struct_free(&RNA_blender_rna_get(), srna);
   }
-  st->ext_socket.srna = RNA_def_struct_ptr(
+  st->ext_socket.srna = rna::add_struct(
       &RNA_blender_rna_get(), st->idname.c_str(), RNA_NodeSocket);
   st->ext_socket.data = data;
   st->ext_socket.call = call;
@@ -772,7 +772,7 @@ const EnumPropertyItem *RNA_node_socket_menu_itemf(bContext * /*C*/,
     return rna_enum_dummy_NULL_items;
   }
   const char *socket_translation_context = bke::node_socket_translation_context(*socket);
-  RNA_def_property_translation_context(prop, socket_translation_context);
+  rna::PropertyBuilder(prop).translation_context(socket_translation_context);
   return RNA_node_enum_definition_itemf(*data->enum_items, r_free);
 }
 
@@ -1015,7 +1015,7 @@ static void rna_def_node_socket(BlenderRNA *brna)
   func.add_string("text")
       .label("Text")
       .description("Text label to draw alongside properties")
-      // RNA_def_property_string_default(parm, "");
+      // .default_value("")
       .required();
 
   func = srna.add_function("draw_color");
@@ -1087,7 +1087,7 @@ static void rna_def_node_socket_standard(BlenderRNA *brna)
   func.add_string("text")
       .label("Text")
       .description("Text label to draw alongside properties")
-      // RNA_def_property_string_default(parm, "");
+      // .default_value("")
       .required();
 
   func = srna.add_function("draw_color", "rna_NodeSocketStandard_draw_color");
@@ -1419,7 +1419,6 @@ static void rna_def_node_socket_rotation(BlenderRNA *brna, const char *identifie
 
   srna.add_float_array("default_value", 3, PROP_EULER)
       .sdna("value_euler")
-      // RNA_def_property_array(prop, 3);
       .ui_name_func("rna_NodeSocketStandard_name_func")
       .ui_description_func("rna_NodeSocketStandard_description_func")
       .update(NC_NODE | NA_EDITED, "rna_NodeSocketStandard_value_update")
@@ -1673,8 +1672,6 @@ static void rna_def_node_socket_string(BlenderRNA *brna,
                                        const char *identifier,
                                        PropertySubType subtype)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, identifier, "NodeSocketStandard");
   srna.label("String Node Socket")
       .description("String socket of a node")
@@ -1682,17 +1679,19 @@ static void rna_def_node_socket_string(BlenderRNA *brna,
       .sdna("bNodeSocket")
       .sdna_from("bNodeSocketValueString", "default_value");
 
-  prop = srna.add_string("default_value", subtype)
-             .sdna("value")
-             .ui_name_func("rna_NodeSocketStandard_name_func")
-             .ui_description_func("rna_NodeSocketStandard_description_func")
-             .default_func("rna_NodeSocketStandard_string_default")
-             .update(NC_NODE | NA_EDITED, "rna_NodeSocketStandard_value_update")
-             .context_update();
+  rna::StringPropertyBuilder prop = srna.add_string("default_value", subtype)
+                                        .sdna("value")
+                                        .ui_name_func("rna_NodeSocketStandard_name_func")
+                                        .ui_description_func(
+                                            "rna_NodeSocketStandard_description_func")
+                                        .default_func("rna_NodeSocketStandard_string_default")
+                                        .update(NC_NODE | NA_EDITED,
+                                                "rna_NodeSocketStandard_value_update")
+                                        .context_update();
 
   if (subtype == PROP_FILEPATH) {
-    RNA_def_property_flag(prop, PROP_PATH_SUPPORTS_BLEND_RELATIVE);
-    RNA_def_property_string_filepath_filter_func(prop, "rna_NodeSocketString_filepath_filter");
+    prop.path_supports_blend_relative().filepath_filter_func(
+        "rna_NodeSocketString_filepath_filter");
   }
 
   srna.sdna_from("bNodeSocket", nullptr);
@@ -1702,8 +1701,6 @@ static void rna_def_node_socket_interface_string(BlenderRNA *brna,
                                                  const char *identifier,
                                                  PropertySubType subtype)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, identifier, "NodeTreeInterfaceSocket");
   srna.label("String Node Socket Interface")
       .description("String socket of a node")
@@ -1720,16 +1717,17 @@ static void rna_def_node_socket_interface_string(BlenderRNA *brna,
       .translation_context(BLT_I18NCONTEXT_UNIT)
       .update(NC_NODE | NA_EDITED, "rna_NodeTreeInterfaceItem_subtype_update");
 
-  prop = srna.add_string("default_value", subtype)
-             .sdna("value")
-             .animatable(false)
-             // TODO: Do I need to call RNA_def_property_string_funcs() ?
-             .label("Default Value")
-             .description("Input value used for unconnected socket")
-             .update(NC_NODE | NA_EDITED, "rna_NodeTreeInterfaceItem_update");
+  rna::StringPropertyBuilder prop =
+      srna.add_string("default_value", subtype)
+          .sdna("value")
+          .animatable(false)
+          // TODO: Do I need to call rna::StringPropertyBuilder::funcs() here?
+          .label("Default Value")
+          .description("Input value used for unconnected socket")
+          .update(NC_NODE | NA_EDITED, "rna_NodeTreeInterfaceItem_update");
 
   if (subtype == PROP_FILEPATH) {
-    RNA_def_property_flag(prop, PROP_PATH_SUPPORTS_BLEND_RELATIVE);
+    prop.path_supports_blend_relative();
   }
 
   srna.sdna_from("bNodeTreeInterfaceSocket", nullptr);

@@ -729,8 +729,7 @@ void NLA_OT_click_select(wmOperatorType *ot)
   WM_operator_properties_generic_select(ot);
   rna::StructBuilder srna = ot->srna;
   srna.add_bool("extend")
-      .label("Extend Select")
-      /* SHIFTKEY */
+      .label("Extend Select") /* SHIFTKEY */
       .skip_save();
 
   srna.add_bool("deselect_all")

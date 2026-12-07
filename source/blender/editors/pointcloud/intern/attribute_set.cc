@@ -203,7 +203,7 @@ void POINTCLOUD_OT_attribute_set(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  geometry::register_rna_properties_for_attribute_types(*ot->srna);
+  geometry::register_rna_properties_for_attribute_types(ot->srna);
 }
 
 }  // namespace blender::ed::pointcloud

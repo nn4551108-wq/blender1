@@ -389,7 +389,7 @@ static StructRNA *rna_NodeTreeInterfaceSocket_register(Main *bmain,
     RNA_struct_free_extension(srna, &st->ext_interface);
     RNA_struct_free(&RNA_blender_rna_get(), srna);
   }
-  st->ext_interface.srna = RNA_def_struct_ptr(
+  st->ext_interface.srna = rna::add_struct(
       &RNA_blender_rna_get(), identifier, RNA_NodeTreeInterfaceSocket);
   st->ext_interface.data = data;
   st->ext_interface.call = call;
@@ -1543,8 +1543,6 @@ static void rna_def_node_interface_panel(BlenderRNA *brna)
 
 static void rna_def_node_tree_interface_items_api(rna::StructBuilder srna)
 {
-  PropertyRNA *parm;
-
   srna.add_int("active_index", PROP_UNSIGNED)
       .sdna("active_index")
       .funcs(nullptr, "rna_NodeTreeInterfaceItems_active_index_set")
@@ -1591,14 +1589,12 @@ static void rna_def_node_tree_interface_items_api(rna::StructBuilder srna)
       .function_return();
 
   func = srna.add_function("new_panel", "rna_NodeTreeInterfaceItems_new_panel");
-  func.description("Add a new panel to the interface")
-      .flag(FUNC_USE_SELF_ID | FUNC_USE_MAIN | FUNC_USE_REPORTS);
-  parm = func.add_string("name").label("Name").description("Name of the new panel");
+  func.description("Add a new panel to the interface").use_self_id().use_main().use_reports();
+  func.add_string("name").label("Name").description("Name of the new panel").required();
   func.add_string("description").label("Description").description("Description of the panel");
   func.add_bool("default_closed")
       .label("Default Closed")
       .description("Panel is closed by default on new nodes");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
   /* return value */
   func.add_pointer("item")
       .struct_type("NodeTreeInterfacePanel")

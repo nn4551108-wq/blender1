@@ -419,7 +419,7 @@ static StructRNA *rna_RenderEngine_register(Main *bmain,
   et = MEM_new_uninitialized<RenderEngineType>("Python render engine");
   memcpy(et, &dummy_et, sizeof(dummy_et));
 
-  et->rna_ext.srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), et->idname, RNA_RenderEngine);
+  et->rna_ext.srna = rna::add_struct(&RNA_blender_rna_get(), et->idname, RNA_RenderEngine);
   et->rna_ext.data = data;
   et->rna_ext.call = call;
   et->rna_ext.free = free;
@@ -584,8 +584,6 @@ namespace blender {
 
 static void rna_def_render_engine(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   static const EnumPropertyItem render_pass_type_items[] = {
       {SOCK_FLOAT, "VALUE", 0, "Value", ""},
       {SOCK_VECTOR, "VECTOR", 0, "Vector", ""},
@@ -814,8 +812,7 @@ static void rna_def_render_engine(BlenderRNA *brna)
   func = srna.add_function("active_view_set", "RE_engine_active_view_set");
   func.add_string("view")
       .label("View")
-      .description("Single view to set as active")
-      /* nullptr ok here */
+      .description("Single view to set as active") /* nullptr ok here */
       .required();
 
   func = srna.add_function("camera_shift_x", "RE_engine_get_camera_shift_x");
@@ -955,11 +952,10 @@ static void rna_def_render_engine(BlenderRNA *brna)
 
   srna.add_int("resolution_y", PROP_PIXEL).sdna("resolution_y").editable(false);
 
-  prop = srna.add_string("temporary_directory");
+  srna.add_string("temporary_directory")
+      .funcs("rna_RenderEngine_tempdir_get", "rna_RenderEngine_tempdir_length")
+      .editable(false);
   func.description("The temp directory used by Blender");
-  RNA_def_property_string_funcs(
-      prop, "rna_RenderEngine_tempdir_get", "rna_RenderEngine_tempdir_length", nullptr);
-  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
 
   /* Render Data */
   srna.add_pointer("render")
@@ -1164,8 +1160,7 @@ static void rna_def_render_passes(BlenderRNA *brna, rna::CollectionPropertyBuild
   func.add_string("name").label("Pass").default_value(RE_PASSNAME_COMBINED).required();
   func.add_string("view")
       .label("View")
-      .description("Render view to get pass from")
-      /* nullptr ok here */
+      .description("Render view to get pass from") /* nullptr ok here */
       .required();
   func.add_pointer("render_pass")
       .struct_type("RenderPass")

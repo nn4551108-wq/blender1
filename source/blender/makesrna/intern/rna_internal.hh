@@ -330,9 +330,9 @@ int rna_ID_owner_editable_if_in_bmain(const PointerRNA *ptr, const char **r_info
  * essentials library to the user.
  * \note the UI text and updating has to be set by the caller.
  */
-PropertyRNA *rna_def_asset_library_ui_reference_common(rna::StructBuilder srna,
-                                                       const char *get,
-                                                       const char *set);
+rna::EnumPropertyBuilder rna_def_asset_library_ui_reference_common(rna::StructBuilder srna,
+                                                                   const char *get,
+                                                                   const char *set);
 const EnumPropertyItem *rna_asset_library_ui_reference_itemf(bContext *C,
                                                              PointerRNA *ptr,
                                                              PropertyRNA *prop,

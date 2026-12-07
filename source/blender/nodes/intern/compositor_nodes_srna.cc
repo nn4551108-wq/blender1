@@ -145,11 +145,11 @@ static StructRNA *get_input_socket_struct_rna(const bNodeTree &tree,
   const StringRefNull srna_identifier = r_generated.scope.allocator().copy_string(
       socket.identifier);
 
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       r_generated.generated_rna, srna_identifier.c_str(), RNA_PropertyGroup);
   srna.path_func(context.path_func);
   if (stype.make_compositor_nodes_input_srna) {
-    stype.make_compositor_nodes_input_srna(tree, *srna, socket, r_generated);
+    stype.make_compositor_nodes_input_srna(tree, srna, socket, r_generated);
   }
 
   return srna;
@@ -159,7 +159,7 @@ static StructRNA *create_inputs_srna(const bNodeTree &tree,
                                      const CompositorNodesSrnaContext &context,
                                      GeneratedTreeSrnaData &r_generated)
 {
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       r_generated.generated_rna, "CompositorNodesInterfaceInputs", RNA_PropertyGroup);
 
   for (const bNodeTreeInterfaceSocket *socket : tree.interface_inputs()) {
@@ -176,7 +176,7 @@ static StructRNA *create_inputs_srna(const bNodeTree &tree,
 
 static StructRNA *create_panels_srna(const bNodeTree &tree, GeneratedTreeSrnaData &r_generated)
 {
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       r_generated.generated_rna, "CompositorNodesInterfacePanels", RNA_PropertyGroup);
 
   LinearAllocator<> &allocator = r_generated.scope.allocator();
@@ -204,7 +204,7 @@ static std::shared_ptr<GeneratedTreeSrnaData> create_compositor_nodes_rna(
   auto generated = std::make_unique<GeneratedTreeSrnaData>();
   tree.ensure_interface_cache();
 
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       generated->generated_rna, "CompositorNodesInterface", context.properties_struct);
   generated->properties_struct = srna;
 

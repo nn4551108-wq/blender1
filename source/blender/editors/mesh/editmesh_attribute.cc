@@ -280,7 +280,7 @@ void MESH_OT_attribute_set(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::geometry::register_rna_properties_for_attribute_types(*ot->srna);
+  ed::geometry::register_rna_properties_for_attribute_types(ot->srna);
 }
 
 /** \} */

@@ -673,7 +673,7 @@ void NODE_OT_add_group_asset(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  asset::operator_asset_reference_props_register(*ot->srna);
+  asset::operator_asset_reference_props_register(ot->srna);
 }
 
 void NODE_OT_swap_group_asset(wmOperatorType *ot)
@@ -688,7 +688,7 @@ void NODE_OT_swap_group_asset(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  asset::operator_asset_reference_props_register(*ot->srna);
+  asset::operator_asset_reference_props_register(ot->srna);
 }
 
 /** \} */

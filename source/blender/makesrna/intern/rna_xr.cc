@@ -2523,7 +2523,7 @@ static void rna_def_xr_session_settings(BlenderRNA *brna)
 
 static void rna_def_xr_session_state(BlenderRNA *brna)
 {
-  PropertyRNA *parm, *prop;
+  PropertyRNA *prop;
 
   rna::StructBuilder srna = rna::add_struct(brna, "XrSessionState");
   srna.label("Session State").description("Runtime state information about the VR session");
@@ -2732,25 +2732,18 @@ static void rna_def_xr_session_state(BlenderRNA *brna)
   func = srna.add_function("controller_grip_rotation_get",
                            "rna_XrSessionState_controller_grip_rotation_get");
   func.description("Get the last known controller grip rotation (quaternion) in world space")
-      .flag(FUNC_NO_SELF);
-  func.add_pointer("context")
-      .struct_type("Context")
-      .label("")
-      .flag(PROP_NEVER_NULL)
-      .parameter_flag(PARM_REQUIRED);
-  func.add_int("index")
-      .label("Index")
-      .description("Controller index")
-      .range(0, 255)
-      .parameter_flag(PARM_REQUIRED);
-  parm = func.add_float_array("rotation", 4, PROP_XYZ)
-             .label("Rotation")
-             .description("Controller grip quaternion rotation")
-             .range(-FLT_MAX, FLT_MAX)
-             .step(1);
-  parm->subtype = PROP_QUATERNION;
-  RNA_def_property_ui_range(parm, -FLT_MAX, FLT_MAX, 1, 5);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_OUTPUT);
+      .no_self();
+  func.add_pointer("context").struct_type("Context").label("").never_null().required();
+  func.add_int("index").label("Index").description("Controller index").range(0, 255).required();
+  func.add_float_array("rotation", 4, PROP_XYZ)
+      .label("Rotation")
+      .description("Controller grip quaternion rotation")
+      .range(-FLT_MAX, FLT_MAX)
+      .step(1)
+      .subtype(PROP_QUATERNION)
+      .soft_range(-FLT_MAX, FLT_MAX)
+      .precision(5)
+      .output();
 
   func = srna.add_function("controller_aim_location_get",
                            "rna_XrSessionState_controller_aim_location_get");
@@ -2768,25 +2761,18 @@ static void rna_def_xr_session_state(BlenderRNA *brna)
   func = srna.add_function("controller_aim_rotation_get",
                            "rna_XrSessionState_controller_aim_rotation_get");
   func.description("Get the last known controller aim rotation (quaternion) in world space")
-      .flag(FUNC_NO_SELF);
-  func.add_pointer("context")
-      .struct_type("Context")
-      .label("")
-      .flag(PROP_NEVER_NULL)
-      .parameter_flag(PARM_REQUIRED);
-  func.add_int("index")
-      .label("Index")
-      .description("Controller index")
-      .range(0, 255)
-      .parameter_flag(PARM_REQUIRED);
-  parm = func.add_float_array("rotation", 4, PROP_XYZ)
-             .label("Rotation")
-             .description("Controller aim quaternion rotation")
-             .range(-FLT_MAX, FLT_MAX)
-             .step(1);
-  parm->subtype = PROP_QUATERNION;
-  RNA_def_property_ui_range(parm, -FLT_MAX, FLT_MAX, 1, 5);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_OUTPUT);
+      .no_self();
+  func.add_pointer("context").struct_type("Context").label("").never_null().required();
+  func.add_int("index").label("Index").description("Controller index").range(0, 255).required();
+  func.add_float_array("rotation", 4, PROP_XYZ)
+      .label("Rotation")
+      .description("Controller aim quaternion rotation")
+      .range(-FLT_MAX, FLT_MAX)
+      .step(1)
+      .subtype(PROP_QUATERNION)
+      .soft_range(-FLT_MAX, FLT_MAX)
+      .precision(5)
+      .output();
 
   srna.add_float_array("viewer_pose_location", 3, PROP_TRANSLATION)
       .funcs("rna_XrSessionState_viewer_pose_location_get")

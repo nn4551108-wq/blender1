@@ -647,7 +647,7 @@ static void rna_def_asset_data(BlenderRNA *brna)
   srna.path_func("rna_AssetMetaData_path")
       .label("Asset Data")
       .description("Additional data stored for an asset data-block")
-      //  RNA_def_struct_ui_icon(srna, ICON_ASSET); /* TODO: Icon doesn't exist! */
+      //  .icon(ICON_ASSET) /* TODO: Icon doesn't exist! */
       /* The struct has custom properties, but no pointer properties to other IDs! */
       /* FIXME: These need to remain 'user-defined' properties for now, as they are _not_
        * accessible through RNA system. Current situation is not great, as these idprops are
@@ -740,16 +740,11 @@ static void rna_def_asset_data(BlenderRNA *brna)
              .funcs(nullptr, nullptr, "rna_AssetMetaData_preferred_import_method_itemf")
              .default_func("rna_AssetMetaData_preferred_import_method_default")
              .editable_func("rna_AssetMetaData_editable");
-  RNA_def_property_ui_text(prop,
-                           "Default Import Method",
-                           /* TODO */
-                           "");
+  rna::PropertyBuilder(prop).label("Default Import Method").description(/* TODO */ "");
 }
 
 static void rna_def_asset_representation(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, "AssetRepresentation");
   srna.label("Asset Representation")
       .description(
@@ -774,17 +769,15 @@ static void rna_def_asset_representation(BlenderRNA *brna)
       .label("Asset Metadata")
       .description("Additional information about the asset");
 
-  prop = srna.add_enum("id_type")
-             .items(rna_enum_id_type_items)
-             .funcs("rna_AssetRepresentation_id_type_get")
-             .editable(false);
-  RNA_def_property_ui_text(
-      prop,
-      "Data-block Type",
+  srna.add_enum("id_type")
+      .items(rna_enum_id_type_items)
+      .funcs("rna_AssetRepresentation_id_type_get")
+      .editable(false)
+      .label("Data-block Type")
       /* Won't ever actually return 'NONE' currently, this is just for information for once non-ID
        * assets are supported. */
-      "The type of the data-block, if the asset represents one ('NONE' otherwise)");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_ID);
+      .description("The type of the data-block, if the asset represents one ('NONE' otherwise)")
+      .translation_context(BLT_I18NCONTEXT_ID_ID);
 
   srna.add_pointer("local_id")
       .struct_type("ID")
@@ -864,15 +857,13 @@ static void rna_def_asset_library(BlenderRNA *brna)
       .function_return();
 }
 
-PropertyRNA *rna_def_asset_library_ui_reference_common(rna::StructBuilder srna,
-                                                       const char *get,
-                                                       const char *set)
+rna::EnumPropertyBuilder rna_def_asset_library_ui_reference_common(rna::StructBuilder srna,
+                                                                   const char *get,
+                                                                   const char *set)
 {
-  PropertyRNA *prop = srna.add_enum("asset_library_reference")
-                          .items(rna_enum_asset_library_type_items)
-                          .funcs(get, set, "rna_asset_library_ui_reference_itemf");
-
-  return prop;
+  return srna.add_enum("asset_library_reference")
+      .items(rna_enum_asset_library_type_items)
+      .funcs(get, set, "rna_asset_library_ui_reference_itemf");
 }
 
 static void rna_def_asset_weak_reference(BlenderRNA *brna)

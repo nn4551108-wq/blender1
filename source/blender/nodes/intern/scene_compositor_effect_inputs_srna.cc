@@ -49,11 +49,11 @@ static StructRNA *get_input_socket_struct_rna(const bNodeTree &node_group,
   const StringRefNull srna_identifier = r_generated.scope.allocator().copy_string(
       socket.identifier);
 
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       r_generated.generated_rna, srna_identifier.c_str(), RNA_PropertyGroup);
   srna.path_func(rna_SceneCompositorEffectInputProperty_path);
   if (stype.make_scene_compositor_effect_input_srna) {
-    stype.make_scene_compositor_effect_input_srna(node_group, *srna, socket, r_generated);
+    stype.make_scene_compositor_effect_input_srna(node_group, srna, socket, r_generated);
   }
 
   return srna;
@@ -62,7 +62,7 @@ static StructRNA *get_input_socket_struct_rna(const bNodeTree &node_group,
 static StructRNA *create_inputs_srna(const bNodeTree &node_group,
                                      GeneratedTreeSrnaData &r_generated)
 {
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       r_generated.generated_rna, "SceneCompositorEffectInterfaceInputs", RNA_PropertyGroup);
 
   node_group.ensure_interface_cache();
@@ -84,7 +84,7 @@ static StructRNA *create_inputs_srna(const bNodeTree &node_group,
 static StructRNA *create_panels_srna(const bNodeTree &node_group,
                                      GeneratedTreeSrnaData &r_generated)
 {
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       r_generated.generated_rna, "SceneCompositorEffectInterfacePanels", RNA_PropertyGroup);
 
   LinearAllocator<> &allocator = r_generated.scope.allocator();
@@ -111,9 +111,9 @@ std::shared_ptr<GeneratedTreeSrnaData> create_scene_compositor_effect_inputs_srn
 {
   std::unique_ptr<GeneratedTreeSrnaData> generated = std::make_unique<GeneratedTreeSrnaData>();
 
-  rna::StructBuilder srna = RNA_def_struct_ptr(generated->generated_rna,
-                                               "SceneCompositorEffectInterface",
-                                               RNA_SceneCompositorEffectProperties);
+  rna::StructBuilder srna = rna::add_struct(generated->generated_rna,
+                                            "SceneCompositorEffectInterface",
+                                            RNA_SceneCompositorEffectProperties);
   generated->properties_struct = srna;
 
   StructRNA *inputs_srna = create_inputs_srna(node_group, *generated);

@@ -678,35 +678,35 @@ static void sound_mixdown_draw(bContext *C, wmOperator *op)
   prop_codec = RNA_struct_find_property(op->ptr, "codec");
   prop_bitrate = RNA_struct_find_property(op->ptr, "bitrate");
 
-  RNA_def_property_clear_flag(prop_bitrate, PROP_HIDDEN);
-  RNA_def_property_flag(prop_codec, PROP_HIDDEN);
-  RNA_def_property_flag(prop_format, PROP_HIDDEN);
+  rna::PropertyBuilder(prop_bitrate).hidden(false);
+  rna::PropertyBuilder(prop_codec).hidden();
+  rna::PropertyBuilder(prop_format).hidden();
 
   switch (container) {
     case aud::CONTAINER_AAC:
-      RNA_def_property_enum_items(prop_codec, all_codec_items);
+      rna::EnumPropertyBuilder(prop_codec).items(all_codec_items);
       RNA_enum_set(op->ptr, "codec", aud::CODEC_AAC);
       RNA_enum_set(op->ptr, "format", aud::FORMAT_FLOAT32);
       break;
     case aud::CONTAINER_AC3:
-      RNA_def_property_enum_items(prop_codec, all_codec_items);
+      rna::EnumPropertyBuilder(prop_codec).items(all_codec_items);
       RNA_enum_set(op->ptr, "codec", aud::CODEC_AC3);
       RNA_enum_set(op->ptr, "format", aud::FORMAT_FLOAT32);
       break;
     case aud::CONTAINER_FLAC:
-      RNA_def_property_flag(prop_bitrate, PROP_HIDDEN);
-      RNA_def_property_enum_items(prop_codec, all_codec_items);
+      rna::PropertyBuilder(prop_bitrate).hidden();
+      rna::EnumPropertyBuilder(prop_codec).items(all_codec_items);
       RNA_enum_set(op->ptr, "codec", aud::CODEC_FLAC);
 #  ifdef WITH_SNDFILE
-      RNA_def_property_clear_flag(prop_format, PROP_HIDDEN);
-      RNA_def_property_enum_items(prop_format, flac_format_items);
+      rna::PropertyBuilder(prop_format).hidden(false);
+      rna::EnumPropertyBuilder(prop_format).items(flac_format_items);
 #  else
       RNA_enum_set(op->ptr, "format", aud::FORMAT_S16);
 #  endif
       break;
     case aud::CONTAINER_MATROSKA:
-      RNA_def_property_clear_flag(prop_codec, PROP_HIDDEN);
-      RNA_def_property_enum_items(prop_codec, all_codec_items);
+      rna::PropertyBuilder(prop_codec).hidden(false);
+      rna::EnumPropertyBuilder(prop_codec).items(all_codec_items);
 
       switch (codec) {
         case aud::CODEC_AAC:
@@ -716,20 +716,20 @@ static void sound_mixdown_draw(bContext *C, wmOperator *op)
           RNA_enum_set(op->ptr, "format", aud::FORMAT_FLOAT32);
           break;
         case aud::CODEC_FLAC:
-          RNA_def_property_flag(prop_bitrate, PROP_HIDDEN);
+          rna::PropertyBuilder(prop_bitrate).hidden();
           RNA_enum_set(op->ptr, "format", aud::FORMAT_S16);
           break;
         case aud::CODEC_MP2:
           RNA_enum_set(op->ptr, "format", aud::FORMAT_S16);
           break;
         case aud::CODEC_MP3:
-          RNA_def_property_enum_items(prop_format, mp3_format_items);
-          RNA_def_property_clear_flag(prop_format, PROP_HIDDEN);
+          rna::EnumPropertyBuilder(prop_format).items(mp3_format_items);
+          rna::PropertyBuilder(prop_format).hidden(false);
           break;
         case aud::CODEC_PCM:
-          RNA_def_property_flag(prop_bitrate, PROP_HIDDEN);
-          RNA_def_property_enum_items(prop_format, pcm_format_items);
-          RNA_def_property_clear_flag(prop_format, PROP_HIDDEN);
+          rna::PropertyBuilder(prop_bitrate).hidden();
+          rna::EnumPropertyBuilder(prop_format).items(pcm_format_items);
+          rna::PropertyBuilder(prop_format).hidden(false);
           break;
         case aud::CODEC_VORBIS:
           RNA_enum_set(op->ptr, "format", aud::FORMAT_S16);
@@ -742,24 +742,24 @@ static void sound_mixdown_draw(bContext *C, wmOperator *op)
     case aud::CONTAINER_MP2:
       RNA_enum_set(op->ptr, "format", aud::FORMAT_S16);
       RNA_enum_set(op->ptr, "codec", aud::CODEC_MP2);
-      RNA_def_property_enum_items(prop_codec, all_codec_items);
+      rna::EnumPropertyBuilder(prop_codec).items(all_codec_items);
       break;
     case aud::CONTAINER_MP3:
-      RNA_def_property_clear_flag(prop_format, PROP_HIDDEN);
-      RNA_def_property_enum_items(prop_format, mp3_format_items);
-      RNA_def_property_enum_items(prop_codec, all_codec_items);
+      rna::PropertyBuilder(prop_format).hidden(false);
+      rna::EnumPropertyBuilder(prop_format).items(mp3_format_items);
+      rna::EnumPropertyBuilder(prop_codec).items(all_codec_items);
       RNA_enum_set(op->ptr, "codec", aud::CODEC_MP3);
       break;
     case aud::CONTAINER_OGG:
-      RNA_def_property_clear_flag(prop_codec, PROP_HIDDEN);
-      RNA_def_property_enum_items(prop_codec, ogg_codec_items);
+      rna::PropertyBuilder(prop_codec).hidden(false);
+      rna::EnumPropertyBuilder(prop_codec).items(ogg_codec_items);
       RNA_enum_set(op->ptr, "format", aud::FORMAT_S16);
       break;
     case aud::CONTAINER_WAV:
-      RNA_def_property_flag(prop_bitrate, PROP_HIDDEN);
-      RNA_def_property_clear_flag(prop_format, PROP_HIDDEN);
-      RNA_def_property_enum_items(prop_format, pcm_format_items);
-      RNA_def_property_enum_items(prop_codec, all_codec_items);
+      rna::PropertyBuilder(prop_bitrate).hidden();
+      rna::PropertyBuilder(prop_format).hidden(false);
+      rna::EnumPropertyBuilder(prop_format).items(pcm_format_items);
+      rna::EnumPropertyBuilder(prop_codec).items(all_codec_items);
       RNA_enum_set(op->ptr, "codec", aud::CODEC_PCM);
       break;
     default:

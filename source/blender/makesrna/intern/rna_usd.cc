@@ -107,7 +107,7 @@ static StructRNA *rna_USDHook_register(Main *bmain,
   *hook = dummy_hook;
 
   /* set RNA-extensions info */
-  hook->rna_ext.srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), hook->idname, RNA_USDHook);
+  hook->rna_ext.srna = rna::add_struct(&RNA_blender_rna_get(), hook->idname, RNA_USDHook);
   hook->rna_ext.data = data;
   hook->rna_ext.call = call;
   hook->rna_ext.free = free;
@@ -142,14 +142,18 @@ static void rna_def_usd_hook(BlenderRNA *brna)
 
   RNA_define_verify_sdna(false); /* not in sdna */
 
-  srna.add_string("bl_idname").sdna("idname").registerable().label("ID Name");
+  srna.add_string("bl_idname").sdna("idname").registerable().label("ID Name").description("");
 
-  srna.add_string("bl_label").sdna("name").label("UI Name").name_property().registerable();
+  srna.add_string("bl_label")
+      .sdna("name")
+      .label("UI Name")
+      .description("")
+      .name_property()
+      .registerable();
 
   srna.add_string("bl_description")
       .sdna("description")
-      .maxlength(RNA_DYN_DESCR_MAX)
-      /* else it uses the pointer size! */
+      .maxlength(RNA_DYN_DESCR_MAX) /* else it uses the pointer size! */
       .registerable_optional()
       .label("Description")
       .description("A short description of the USD hook");

@@ -10,6 +10,7 @@
 
 #include "BKE_node.hh"
 
+#include "RNA_builder.hh"
 #include "RNA_enum_types.hh"
 
 #include "UI_interface_c.hh"
@@ -131,7 +132,7 @@ const EnumPropertyItem *rna_NodeInputMenu_menu_itemf(bContext * /*C*/,
     return rna_enum_dummy_NULL_items;
   }
   const char *socket_translation_context = bke::node_socket_translation_context(*socket);
-  RNA_def_property_translation_context(prop, socket_translation_context);
+  rna::PropertyBuilder(prop).translation_context(socket_translation_context);
   return RNA_node_enum_definition_itemf(*data->enum_items, r_free);
 }
 

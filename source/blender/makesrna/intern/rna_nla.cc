@@ -848,8 +848,7 @@ static void rna_def_nlastrip(BlenderRNA *brna)
   /* Enums */
   srna.add_enum("type")
       .sdna("type")
-      .editable(false)
-      /* XXX for now, not editable, since this is dangerous */
+      .editable(false) /* XXX for now, not editable, since this is dangerous */
       .items(prop_type_items)
       .translation_context(BLT_I18NCONTEXT_ID_ACTION)
       .label("Type")
@@ -1088,8 +1087,8 @@ static void rna_def_nlastrip(BlenderRNA *brna)
   /* XXX: Update temporarily disabled so that the property can be edited at all!
    * Even auto-key only applies after the curves have been re-evaluated,
    * causing the unkeyed values to be lost. */
-  RNA_def_property_update(
-      prop, NC_ANIMATION | ND_NLA | NA_EDITED, /*"rna_NlaStrip_update"*/ nullptr);
+  rna::PropertyBuilder(prop).update(NC_ANIMATION | ND_NLA | NA_EDITED
+                                    /*"rna_NlaStrip_update"*/);
 
   prop = srna.add_float("strip_time", PROP_TIME)
              .label("Strip Time")
@@ -1097,8 +1096,8 @@ static void rna_def_nlastrip(BlenderRNA *brna)
   /* XXX: Update temporarily disabled so that the property can be edited at all!
    * Even auto-key only applies after the curves have been re-evaluated,
    * causing the unkeyed values to be lost. */
-  RNA_def_property_update(
-      prop, NC_ANIMATION | ND_NLA | NA_EDITED, /*"rna_NlaStrip_update"*/ nullptr);
+  rna::PropertyBuilder(prop).update(NC_ANIMATION | ND_NLA | NA_EDITED
+                                    /*"rna_NlaStrip_update"*/);
 
   /* TODO: should the animated_influence/time settings be animatable themselves? */
   srna.add_bool("use_animated_influence")

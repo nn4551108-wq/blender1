@@ -1204,7 +1204,7 @@ static void rna_def_texture_image(BlenderRNA *brna)
   /* XXX: did this as an array, but needs better descriptions than "1 2 3 4"
    * perhaps a new sub-type could be added?
    * --I actually used single values for this, maybe change later with a RNA_Rect thing? */
-  srna.add_float_array("crop_rectangle", 4)
+  PropertyRNA *prop = srna.add_float_array("crop_rectangle", 4)
       .sdna("cropxmin")
       .range(-10, 10)
       .label("Crop Rectangle")
@@ -1552,7 +1552,7 @@ static void rna_def_texture(BlenderRNA *brna)
       .refine_func("rna_Texture_refine");
 
   srna.add_enum("type")
-      // RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+      // .editable(false)
       .sdna("type")
       .items(rna_enum_texture_type_items)
       .funcs(nullptr, "rna_Texture_type_set")

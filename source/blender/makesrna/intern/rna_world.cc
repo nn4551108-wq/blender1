@@ -239,7 +239,7 @@ void RNA_def_world(BlenderRNA *brna)
       .default_value(default_world_color)
       .label("Color")
       .description("Color of the background")
-      // RNA_def_property_update(prop, 0, "rna_World_update");
+      // .update("rna_World_update")
       /* render-only uses this */
       .update("rna_World_draw_update");
 

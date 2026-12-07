@@ -1562,21 +1562,21 @@ static void rna_def_fluid_domain_settings(BlenderRNA *brna)
 
   /* domain object data */
 
+  /* Can change each frame when using adaptive domain. */
   srna.add_float_array("start_point", 3, PROP_XYZ)
-      /* can change each frame when using adaptive domain */
       .sdna("p0")
       .editable(false)
       .label("p0")
       .description("Start point");
 
+  /* Can change each frame when using adaptive domain. */
   srna.add_float_array("cell_size", 3, PROP_XYZ)
-      /* can change each frame when using adaptive domain */
       .editable(false)
       .label("cell_size")
       .description("Cell Size");
 
+  /* Can change each frame when using adaptive domain. */
   srna.add_int_array("domain_resolution", 3, PROP_XYZ)
-      /* can change each frame when using adaptive domain */
       .sdna("res")
       .editable(false)
       .label("res")

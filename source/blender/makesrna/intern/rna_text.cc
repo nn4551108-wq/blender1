@@ -231,8 +231,7 @@ static void rna_def_text(BlenderRNA *brna)
       .label("Register")
       .description("Run this text as a Python script on loading");
 
-  srna.add_enum("indentation")
-      /* as an enum */
+  srna.add_enum("indentation") /* as an enum */
       .sdna_bitflag("flags")
       .items(indentation_items)
       .translation_context(BLT_I18NCONTEXT_ID_TEXT)

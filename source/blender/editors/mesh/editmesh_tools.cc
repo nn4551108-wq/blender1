@@ -3334,7 +3334,8 @@ void MESH_OT_uvs_reverse(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  // RNA_def_enum(ot->srna, "axis", axis_items, DIRECTION_CW, "Axis", "Axis to mirror UVs around");
+  // rna::StructBuilder(ot->srna).add_enum("axis").items(axis_items).default_value(DIRECTION_CW)
+  //     .label("Axis").description("Axis to mirror UVs around");
 }
 
 void MESH_OT_colors_rotate(wmOperatorType *ot)
@@ -3372,7 +3373,12 @@ void MESH_OT_colors_reverse(wmOperatorType *ot)
 
   /* props */
 #if 0
-  RNA_def_enum(ot->srna, "axis", axis_items, DIRECTION_CW, "Axis", "Axis to mirror colors around");
+  rna::StructBuilder(ot->srna)
+      .add_enum("axis")
+      .items(axis_items)
+      .default_value(DIRECTION_CW)
+      .label("Axis")
+      .description("Axis to mirror colors around");
 #endif
 }
 
@@ -6020,19 +6026,14 @@ void MESH_OT_decimate(wmOperatorType *ot)
 /** \name Dissolve Vertices Operator
  * \{ */
 
-static void edbm_dissolve_prop__use_verts(wmOperatorType *ot, bool value, int flag)
+static void edbm_dissolve_prop__use_verts(wmOperatorType *ot, bool value, bool skip_save)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = ot->srna;
-  prop = srna.add_bool("use_verts")
-             .label("Dissolve Vertices")
-             .description("Dissolve remaining vertices which connect to only two edges")
-             .default_value(value);
-
-  if (flag) {
-    RNA_def_property_flag(prop, PropertyFlag(flag));
-  }
+  srna.add_bool("use_verts")
+      .label("Dissolve Vertices")
+      .description("Dissolve remaining vertices which connect to only two edges")
+      .default_value(value)
+      .skip_save(skip_save);
 }
 static void edbm_dissolve_prop__use_face_split(wmOperatorType *ot)
 {
@@ -6048,32 +6049,27 @@ static void edbm_dissolve_prop__use_boundary_tear(wmOperatorType *ot)
       .label("Tear Boundary")
       .description("Split off face corners instead of merging faces");
 }
-static void edbm_dissolve_prop__use_angle_threshold(wmOperatorType *ot, int flag)
+static void edbm_dissolve_prop__use_angle_threshold(wmOperatorType *ot, bool skip_save)
 {
   rna::StructBuilder srna = ot->srna;
-  PropertyRNA *prop = srna.add_float("angle_threshold", PROP_ANGLE)
-                          .label("Angle Threshold")
-                          .description(
-                              "Remaining vertices which separate edge pairs are preserved if "
-                              "their edge angle exceeds "
-                              "this threshold.")
-                          .range(0.0f, DEG2RADF(180.0f))
-                          .default_value(DEG2RADF(180.0f));
-  if (flag) {
-    RNA_def_property_flag(prop, PropertyFlag(flag));
-  }
+  srna.add_float("angle_threshold", PROP_ANGLE)
+      .label("Angle Threshold")
+      .description(
+          "Remaining vertices which separate edge pairs are preserved if "
+          "their edge angle exceeds "
+          "this threshold.")
+      .range(0.0f, DEG2RADF(180.0f))
+      .default_value(DEG2RADF(180.0f))
+      .skip_save(skip_save);
 }
-static void edbm_dissolve_prop__use_preserve_quads(wmOperatorType *ot, bool value, int flag)
+static void edbm_dissolve_prop__use_preserve_quads(wmOperatorType *ot, bool value, bool skip_save)
 {
   rna::StructBuilder srna = ot->srna;
-  PropertyRNA *prop =
-      srna.add_bool("use_preserve_quads")
-          .label("Preserve Quads")
-          .description("When dissolving the edge between two triangles, don't dissolve vertices")
-          .default_value(value);
-  if (flag) {
-    RNA_def_property_flag(prop, PropertyFlag(flag));
-  }
+  srna.add_bool("use_preserve_quads")
+      .label("Preserve Quads")
+      .description("When dissolving the edge between two triangles, don't dissolve vertices")
+      .default_value(value)
+      .skip_save(skip_save);
 }
 
 static wmOperatorStatus edbm_dissolve_verts_exec(bContext *C, wmOperator *op)
@@ -6217,10 +6213,10 @@ void MESH_OT_dissolve_edges(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  edbm_dissolve_prop__use_verts(ot, true, 0);
-  edbm_dissolve_prop__use_angle_threshold(ot, 0);
+  edbm_dissolve_prop__use_verts(ot, true, false);
+  edbm_dissolve_prop__use_angle_threshold(ot, false);
   edbm_dissolve_prop__use_face_split(ot);
-  edbm_dissolve_prop__use_preserve_quads(ot, true, 0);
+  edbm_dissolve_prop__use_preserve_quads(ot, true, false);
 }
 
 /** \} */
@@ -6282,7 +6278,7 @@ void MESH_OT_dissolve_faces(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  edbm_dissolve_prop__use_verts(ot, false, 0);
+  edbm_dissolve_prop__use_verts(ot, false, false);
 }
 
 /** \} */
@@ -6359,9 +6355,9 @@ void MESH_OT_dissolve_mode(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  edbm_dissolve_prop__use_verts(ot, false, PROP_SKIP_SAVE);
-  edbm_dissolve_prop__use_angle_threshold(ot, PROP_SKIP_SAVE);
-  edbm_dissolve_prop__use_preserve_quads(ot, true, PROP_SKIP_SAVE);
+  edbm_dissolve_prop__use_verts(ot, false, true);
+  edbm_dissolve_prop__use_angle_threshold(ot, true);
+  edbm_dissolve_prop__use_preserve_quads(ot, true, true);
   edbm_dissolve_prop__use_face_split(ot);
   edbm_dissolve_prop__use_boundary_tear(ot);
 }

@@ -1061,7 +1061,7 @@ void SEQUENCER_OT_add_scene_strip_from_scene_asset(wmOperatorType *ot)
 
   sequencer_generic_props__internal(ot, SEQPROP_STARTFRAME | SEQPROP_MOVE);
 
-  asset::operator_asset_reference_props_register(*ot->srna);
+  asset::operator_asset_reference_props_register(ot->srna);
 }
 
 /** \} */

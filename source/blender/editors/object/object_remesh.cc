@@ -1085,15 +1085,15 @@ static bool quadriflow_poll_property(const bContext *C, wmOperator *op, const Pr
         if (area < -0.8f) {
           area += 0.2f;
           /* Make sure we have up to date values from the start */
-          RNA_def_property_flag(const_cast<PropertyRNA *>(prop), PROP_EDITABLE);
+          rna::PropertyBuilder(const_cast<PropertyRNA *>(prop)).editable();
           quadriflow_check(const_cast<bContext *>(C), op);
         }
 
         /* Only disable input */
-        RNA_def_property_clear_flag(const_cast<PropertyRNA *>(prop), PROP_EDITABLE);
+        rna::PropertyBuilder(const_cast<PropertyRNA *>(prop)).editable(false);
       }
       else {
-        RNA_def_property_flag(const_cast<PropertyRNA *>(prop), PROP_EDITABLE);
+        rna::PropertyBuilder(const_cast<PropertyRNA *>(prop)).editable();
       }
     }
     else if (STREQ(prop_id, "target_ratio") && mode != QUADRIFLOW_REMESH_RATIO) {

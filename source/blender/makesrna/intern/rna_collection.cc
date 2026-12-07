@@ -950,17 +950,13 @@ static void rna_def_collection_importer_data(BlenderRNA *brna)
 
 static void rna_def_collection_exporter_data(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, "CollectionExport");
   srna.sdna("CollectionExport")
       .label("Collection Export Data")
       .description("Exporter configured for the collection");
 
-  prop = srna.add_string("name");
+  srna.add_string("name").name_property().funcs(nullptr, nullptr, "rna_CollectionExport_name_set");
   srna.label("Name").description("");
-  RNA_def_struct_name_property(srna, prop);
-  RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_CollectionExport_name_set");
 
   srna.add_bool("is_open")
       .sdna("flag", IO_HANDLER_PANEL_OPEN)

@@ -1446,7 +1446,7 @@ static StructRNA *rna_wmKeyConfigPref_register(Main *bmain,
 
   BKE_keyconfig_pref_type_add(kpt_rt);
 
-  kpt_rt->rna_ext.srna = RNA_def_struct_ptr(
+  kpt_rt->rna_ext.srna = rna::add_struct(
       &RNA_blender_rna_get(), identifier, RNA_KeyConfigPreferences);
   kpt_rt->rna_ext.data = data;
   kpt_rt->rna_ext.call = call;
@@ -1908,14 +1908,13 @@ static StructRNA *rna_Operator_register(Main *bmain,
    * for now just remove from `dir(bpy.types)`. */
 
   /* create a new operator type */
-  dummy_ot.rna_ext.srna = RNA_def_struct_ptr(
-      &RNA_blender_rna_get(), dummy_ot.idname, RNA_Operator);
+  dummy_ot.rna_ext.srna = rna::add_struct(&RNA_blender_rna_get(), dummy_ot.idname, RNA_Operator);
 
   /* Operator properties are registered separately. */
-  RNA_def_struct_flag(dummy_ot.rna_ext.srna, STRUCT_NO_IDPROPERTIES);
+  rna::StructBuilder(dummy_ot.rna_ext.srna).no_idproperties();
 
-  RNA_def_struct_property_tags(dummy_ot.rna_ext.srna, rna_enum_operator_property_tag_items);
-  RNA_def_struct_translation_context(dummy_ot.rna_ext.srna, dummy_ot.translation_context);
+  rna::StructBuilder(dummy_ot.rna_ext.srna).property_tags(rna_enum_operator_property_tag_items);
+  rna::StructBuilder(dummy_ot.rna_ext.srna).translation_context(dummy_ot.translation_context);
   dummy_ot.rna_ext.data = data;
   dummy_ot.rna_ext.call = call;
   dummy_ot.rna_ext.free = free;
@@ -2083,9 +2082,8 @@ static StructRNA *rna_MacroOperator_register(Main *bmain,
    * for now just remove from `dir(bpy.types)`. */
 
   /* create a new operator type */
-  dummy_ot.rna_ext.srna = RNA_def_struct_ptr(
-      &RNA_blender_rna_get(), dummy_ot.idname, RNA_Operator);
-  RNA_def_struct_translation_context(dummy_ot.rna_ext.srna, dummy_ot.translation_context);
+  dummy_ot.rna_ext.srna = rna::add_struct(&RNA_blender_rna_get(), dummy_ot.idname, RNA_Operator);
+  rna::StructBuilder(dummy_ot.rna_ext.srna).translation_context(dummy_ot.translation_context);
   dummy_ot.rna_ext.data = data;
   dummy_ot.rna_ext.call = call;
   dummy_ot.rna_ext.free = free;
@@ -2241,8 +2239,7 @@ static void rna_def_operator_common(rna::StructBuilder srna)
       .funcs("rna_Operator_properties_get");
 
   srna.add_bool("has_reports")
-      .editable(false)
-      /* this is 'virtual' property */
+      .editable(false) /* this is 'virtual' property */
       .funcs("rna_Operator_has_reports_get")
       .label("Has Reports")
       .description("Operator has a set of reports (warnings and errors) from last execution");
@@ -2254,22 +2251,20 @@ static void rna_def_operator_common(rna::StructBuilder srna)
        * not the 'python' identifier (`opmodule.my_op`). */
       .maxlength(OP_MAX_TYPENAME)
       .funcs(nullptr, nullptr, "rna_Operator_bl_idname_set")
-      // RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-      .flag(PROP_REGISTER)
+      // .editable(false)
+      .registerable()
       .name_property();
 
   srna.add_string("bl_label")
       .sdna("type->name")
-      .maxlength(OP_MAX_TYPENAME)
-      /* else it uses the pointer size! */
+      .maxlength(OP_MAX_TYPENAME) /* else it uses the pointer size! */
       .funcs(nullptr, nullptr, "rna_Operator_bl_label_set")
-      // RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-      .flag(PROP_REGISTER);
+      // .editable(false)
+      .registerable();
 
   srna.add_string("bl_translation_context")
       .sdna("type->translation_context")
-      .maxlength(BKE_ST_MAXNAME)
-      /* else it uses the pointer size! */
+      .maxlength(BKE_ST_MAXNAME) /* else it uses the pointer size! */
       .funcs("rna_Operator_bl_translation_context_get",
              "rna_Operator_bl_translation_context_length",
              "rna_Operator_bl_translation_context_set")
@@ -2278,23 +2273,21 @@ static void rna_def_operator_common(rna::StructBuilder srna)
 
   srna.add_string("bl_description")
       .sdna("type->description")
-      .maxlength(RNA_DYN_DESCR_MAX)
-      /* else it uses the pointer size! */
+      .maxlength(RNA_DYN_DESCR_MAX) /* else it uses the pointer size! */
       .funcs("rna_Operator_bl_description_get",
              "rna_Operator_bl_description_length",
              "rna_Operator_bl_description_set")
-      // RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-      .flag(PROP_REGISTER_OPTIONAL);
+      // .editable(false)
+      .registerable_optional();
 
   srna.add_string("bl_undo_group")
       .sdna("type->undo_group")
-      .maxlength(OP_MAX_TYPENAME)
-      /* else it uses the pointer size! */
+      .maxlength(OP_MAX_TYPENAME) /* else it uses the pointer size! */
       .funcs("rna_Operator_bl_undo_group_get",
              "rna_Operator_bl_undo_group_length",
              "rna_Operator_bl_undo_group_set")
-      // RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-      .flag(PROP_REGISTER_OPTIONAL);
+      // .editable(false)
+      .registerable_optional();
 
   srna.add_enum_flag("bl_options")
       .sdna("type->flag")
@@ -2344,7 +2337,7 @@ static void rna_def_operator(BlenderRNA *brna)
   srna.label("Operator Properties")
       .description("Input properties of an operator")
       .refine_func("rna_OperatorProperties_refine")
-      /* NOTE: `RNA_def_struct_idprops_func` can be removed now that #132129 is implemented.
+      /* NOTE: `idprops_func` can be removed now that #132129 is implemented.
        * Similar to the issue with the nodes modifiers, see #rna_def_modifier_nodes.
        * However this is an API breaking change and should only be done in a major release. */
       .idprops_func("rna_OperatorProperties_idprops")
@@ -2900,8 +2893,7 @@ static void rna_def_wm_keyconfigs(BlenderRNA *brna, rna::CollectionPropertyBuild
       .label("User Key Configuration")
       .description(
           "Final key configuration that combines keymaps from the active and add-on "
-          "configurations, "
-          "and can be edited by the user");
+          "configurations, and can be edited by the user");
 
   RNA_api_keyconfigs(srna);
 }
@@ -3035,8 +3027,7 @@ static void rna_def_keyconfig_prefs(BlenderRNA *brna)
 {
   rna::StructBuilder srna = rna::add_struct(brna, "KeyConfigPreferences");
   srna.label("Key-Config Preferences")
-      .sdna("wmKeyConfigPref")
-      /* WARNING: only a bAddon during registration */
+      .sdna("wmKeyConfigPref") /* WARNING: only a bAddon during registration */
       .refine_func("rna_wmKeyConfigPref_refine")
       .register_funcs("rna_wmKeyConfigPref_register", "rna_wmKeyConfigPref_unregister", nullptr)
       .system_idprops_func("rna_wmKeyConfigPref_idprops")
@@ -3279,7 +3270,7 @@ static void rna_def_keyconfig(BlenderRNA *brna)
   srna.add_bool("shift_ui")
       .sdna("shift")
       .funcs("rna_KeyMapItem_shift_get")
-      // RNA_def_property_enum_items(prop, keymap_modifiers_items);
+      // .items(keymap_modifiers_items)
       .label("Shift")
       .description("Shift key pressed")
       .translation_context(BLT_I18NCONTEXT_ID_WINDOWMANAGER)
@@ -3288,7 +3279,7 @@ static void rna_def_keyconfig(BlenderRNA *brna)
   srna.add_bool("ctrl_ui")
       .sdna("ctrl")
       .funcs("rna_KeyMapItem_ctrl_get")
-      // RNA_def_property_enum_items(prop, keymap_modifiers_items);
+      // .items(keymap_modifiers_items)
       .label("Ctrl")
       .description("Control key pressed")
       .update("rna_KeyMapItem_update");
@@ -3296,7 +3287,7 @@ static void rna_def_keyconfig(BlenderRNA *brna)
   srna.add_bool("alt_ui")
       .sdna("alt")
       .funcs("rna_KeyMapItem_alt_get")
-      // RNA_def_property_enum_items(prop, keymap_modifiers_items);
+      // .items(keymap_modifiers_items)
       .label("Alt")
       .description("Alt key pressed")
       .update("rna_KeyMapItem_update");
@@ -3304,20 +3295,21 @@ static void rna_def_keyconfig(BlenderRNA *brna)
   srna.add_bool("oskey_ui")
       .sdna("oskey")
       .funcs("rna_KeyMapItem_oskey_get")
-      // RNA_def_property_enum_items(prop, keymap_modifiers_items);
+      // .items(keymap_modifiers_items)
       .label("OS Key")
       .description("Operating system key pressed")
       .update("rna_KeyMapItem_update");
 
-  prop = srna.add_bool("hyper_ui").sdna("hyper").funcs("rna_KeyMapItem_hyper_get");
-  // RNA_def_property_enum_items(prop, keymap_modifiers_items);
-  RNA_def_property_ui_text(
-      prop,
-      "Hyper",
-      "Hyper key pressed. "
-      /* Additional info since this is not so widely known. */
-      "An additional modifier which can be configured on Linux, typically replacing CapsLock");
-  RNA_def_property_update(prop, 0, "rna_KeyMapItem_update");
+  srna.add_bool("hyper_ui")
+      .sdna("hyper")
+      .funcs("rna_KeyMapItem_hyper_get")
+      // .items(keymap_modifiers_items)
+      .label("Hyper")
+      .description(
+          "Hyper key pressed. "
+          /* Additional info since this is not so widely known. */
+          "An additional modifier which can be configured on Linux, typically replacing CapsLock")
+      .update("rna_KeyMapItem_update");
   /* End `_ui` modifiers. */
 
   srna.add_enum("key_modifier")

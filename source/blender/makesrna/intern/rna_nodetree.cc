@@ -867,14 +867,16 @@ static StructRNA *rna_NodeTree_register(Main *bmain,
 
   nt->type = NTREE_CUSTOM;
 
-  nt->rna_ext.srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), nt->idname.c_str(), RNA_NodeTree);
+  nt->rna_ext.srna = rna::add_struct(&RNA_blender_rna_get(), nt->idname.c_str(), RNA_NodeTree);
   nt->rna_ext.data = data;
   nt->rna_ext.call = call;
   nt->rna_ext.free = free;
   RNA_struct_blender_type_set(nt->rna_ext.srna, nt);
 
-  RNA_def_struct_ui_text(nt->rna_ext.srna, nt->ui_name.c_str(), nt->ui_description.c_str());
-  RNA_def_struct_ui_icon(nt->rna_ext.srna, nt->ui_icon);
+  rna::StructBuilder(nt->rna_ext.srna)
+      .label(nt->ui_name.c_str())
+      .description(nt->ui_description.c_str())
+      .icon(nt->ui_icon);
 
   nt->poll = (have_function[0]) ? rna_NodeTree_poll : nullptr;
   nt->update = (have_function[1]) ? rna_NodeTree_update_reg : nullptr;
@@ -1747,8 +1749,6 @@ static bke::bNodeType *rna_Node_register_base(Main *bmain,
 {
   bke::bNodeType *nt;
   bNode dummy_node = {};
-  FunctionRNA *func;
-  PropertyRNA *parm;
   bool have_function[10];
 
   /* setup dummy node & node type to store static properties in */
@@ -1808,21 +1808,22 @@ static bke::bNodeType *rna_Node_register_base(Main *bmain,
   nt = MEM_new<bke::bNodeType>(__func__, dummy_nt);
   nt->free_self = [](bke::bNodeType *type) { MEM_delete(type); };
 
-  nt->rna_ext.srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), nt->idname.c_str(), basetype);
+  nt->rna_ext.srna = rna::add_struct(&RNA_blender_rna_get(), nt->idname.c_str(), basetype);
   nt->rna_ext.data = data;
   nt->rna_ext.call = call;
   nt->rna_ext.free = free;
   RNA_struct_blender_type_set(nt->rna_ext.srna, nt);
 
-  RNA_def_struct_ui_text(nt->rna_ext.srna, nt->ui_name.c_str(), nt->ui_description.c_str());
-  RNA_def_struct_ui_icon(nt->rna_ext.srna, nt->ui_icon);
+  rna::StructBuilder(nt->rna_ext.srna)
+      .label(nt->ui_name.c_str())
+      .description(nt->ui_description.c_str())
+      .icon(nt->ui_icon);
 
-  func = RNA_def_function_runtime(
-      nt->rna_ext.srna, "is_registered_node_type", rna_Node_is_registered_node_type_runtime);
-  RNA_def_function_ui_description(func, "True if a registered node type");
-  RNA_def_function_flag(func, FUNC_NO_SELF | FUNC_USE_SELF_TYPE);
-  parm = RNA_def_boolean(func, "result", false, "Result", "");
-  RNA_def_function_return(func, parm);
+  rna::FunctionBuilder func = rna::StructBuilder(nt->rna_ext.srna)
+                                  .add_function("is_registered_node_type",
+                                                rna_Node_is_registered_node_type_runtime);
+  func.description("True if a registered node type").use_self_type();
+  func.add_bool("result").default_value(false).label("Result").description("").function_return();
 
   /* XXX bad level call! needed to initialize the basic draw functions ... */
   ED_init_custom_node_type(nt);
@@ -4106,9 +4107,9 @@ static void rna_def_node(BlenderRNA *brna)
           .funcs(
               nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, "rna_NodeInputs_lookup_string")
           .struct_type("NodeSocket")
-          .hide_from_ui_workaround()
           .overridable_library()
-          .label("Inputs");
+          .label("Inputs")
+          .hide_from_ui_workaround();
   rna_def_node_sockets_api(brna, prop, SOCK_IN);
 
   prop = srna.add_collection("outputs")
@@ -4121,9 +4122,9 @@ static void rna_def_node(BlenderRNA *brna)
                     nullptr,
                     "rna_NodeOutputs_lookup_string")
              .struct_type("NodeSocket")
-             .hide_from_ui_workaround()
              .overridable_library()
-             .label("Outputs");
+             .label("Outputs")
+             .hide_from_ui_workaround();
   rna_def_node_sockets_api(brna, prop, SOCK_OUT);
 
   srna.add_collection("panel_states")
@@ -4384,8 +4385,7 @@ static void rna_def_node(BlenderRNA *brna)
   func.description("Returns a dynamic label string").registerable_optional();
   func.add_string("label")
       .label("Label")
-      .buffer(MAX_NAME)
-      /* needed for string return value */
+      .buffer(MAX_NAME) /* needed for string return value */
       .function_output();
 
   func = srna.add_function("debug_zone_body_lazy_function_graph",

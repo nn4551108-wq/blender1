@@ -628,7 +628,7 @@ static void rna_def_camera_dof_settings_data(BlenderRNA *brna)
       .update(NC_OBJECT | ND_DRAW, "rna_Camera_dependency_update");
 
   srna.add_float("focus_distance", PROP_DISTANCE)
-      // RNA_def_property_pointer_sdna(prop, nullptr, "focus_distance");
+      // .sdna("focus_distance")
       .range(0.0f, FLT_MAX)
       .soft_range(0.0f, 5000.0f)
       .step(1)

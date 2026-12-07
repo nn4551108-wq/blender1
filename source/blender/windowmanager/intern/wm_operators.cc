@@ -845,12 +845,7 @@ void WM_operator_properties_sanitize(PointerRNA *ptr, const bool no_context)
   RNA_STRUCT_BEGIN (ptr, prop) {
     switch (RNA_property_type(prop)) {
       case PROP_ENUM:
-        if (no_context) {
-          RNA_def_property_flag(prop, PROP_ENUM_NO_CONTEXT);
-        }
-        else {
-          RNA_def_property_clear_flag(prop, PROP_ENUM_NO_CONTEXT);
-        }
+        rna::EnumPropertyBuilder(prop).enum_no_context(no_context);
         break;
       case PROP_POINTER: {
         StructRNA *ptype = RNA_property_pointer_type(ptr, prop);
@@ -2324,15 +2319,12 @@ static void WM_OT_call_menu(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL;
 
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = ot->srna;
-  prop = srna.add_string("name")
-             .label("Name")
-             .description("Name of the menu")
-             .maxlength(BKE_ST_MAXNAME);
-  RNA_def_property_string_search_func_runtime(
-      prop,
+  rna::StringPropertyBuilder prop = srna.add_string("name")
+                                        .label("Name")
+                                        .description("Name of the menu")
+                                        .maxlength(BKE_ST_MAXNAME);
+  prop.search_func(
       WM_menutype_idname_visit_for_search,
       /* Only a suggestion as menu items may be referenced from add-ons that have been disabled. */
       (PROP_STRING_SEARCH_SORT | PROP_STRING_SEARCH_SUGGESTION));
@@ -2367,15 +2359,12 @@ static void WM_OT_call_menu_pie(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL;
 
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = ot->srna;
-  prop = srna.add_string("name")
-             .label("Name")
-             .description("Name of the pie menu")
-             .maxlength(BKE_ST_MAXNAME);
-  RNA_def_property_string_search_func_runtime(
-      prop,
+  rna::StringPropertyBuilder prop = srna.add_string("name")
+                                        .label("Name")
+                                        .description("Name of the pie menu")
+                                        .maxlength(BKE_ST_MAXNAME);
+  prop.search_func(
       WM_menutype_idname_visit_for_search,
       /* Only a suggestion as menu items may be referenced from add-ons that have been disabled. */
       (PROP_STRING_SEARCH_SORT | PROP_STRING_SEARCH_SUGGESTION));
@@ -2412,20 +2401,17 @@ static void WM_OT_call_panel(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL;
 
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = ot->srna;
-  prop = srna.add_string("name")
-             .label("Name")
-             .description("Name of the menu")
-             .maxlength(BKE_ST_MAXNAME);
-  RNA_def_property_string_search_func_runtime(
-      prop,
+  rna::StringPropertyBuilder prop = srna.add_string("name")
+                                        .label("Name")
+                                        .description("Name of the menu")
+                                        .maxlength(BKE_ST_MAXNAME);
+  prop.search_func(
       WM_paneltype_idname_visit_for_search,
       /* Only a suggestion as menu items may be referenced from add-ons that have been disabled. */
       (PROP_STRING_SEARCH_SORT | PROP_STRING_SEARCH_SUGGESTION));
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  srna.add_bool("keep_open").label("Keep Open").default_value(true).flag(PROP_SKIP_SAVE);
+  prop.skip_save();
+  srna.add_bool("keep_open").label("Keep Open").default_value(true).skip_save();
   srna.add_bool("auto_keymap")
       .label("Auto Keymap")
       .description("Assign accelerator keys to buttons, shown as underlined characters")

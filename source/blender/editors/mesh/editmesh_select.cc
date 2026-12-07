@@ -4312,7 +4312,7 @@ void MESH_OT_select_linked(wmOperatorType *ot)
              .items(rna_enum_mesh_delimit_mode_items)
              .default_value(BMO_DELIM_SEAM);
 #ifdef USE_LINKED_SELECT_DEFAULT_HACK
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::PropertyBuilder(prop).skip_save();
 #else
   UNUSED_VARS(prop);
 #endif
@@ -4601,7 +4601,7 @@ void MESH_OT_select_linked_pick(wmOperatorType *ot)
              .items(rna_enum_mesh_delimit_mode_items)
              .default_value(BMO_DELIM_SEAM);
 #ifdef USE_LINKED_SELECT_DEFAULT_HACK
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::PropertyBuilder(prop).skip_save();
 #endif
 
   /* Use for redo. */

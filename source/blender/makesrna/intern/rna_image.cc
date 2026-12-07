@@ -880,22 +880,19 @@ static void rna_def_imageuser(BlenderRNA *brna)
 
   srna.add_int("multilayer_layer", PROP_UNSIGNED)
       .sdna("layer")
-      .editable(false)
-      /* image_multi_cb */
+      .editable(false) /* image_multi_cb */
       .label("Layer")
       .description("Layer in multilayer image");
 
   srna.add_int("multilayer_pass", PROP_UNSIGNED)
       .sdna("pass")
-      .editable(false)
-      /* image_multi_cb */
+      .editable(false) /* image_multi_cb */
       .label("Pass")
       .description("Pass in multilayer image");
 
   srna.add_int("multilayer_view", PROP_UNSIGNED)
       .sdna("view")
-      .editable(false)
-      /* image_multi_cb */
+      .editable(false) /* image_multi_cb */
       .label("View")
       .description("View in multilayer image");
 

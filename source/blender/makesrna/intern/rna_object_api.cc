@@ -1365,8 +1365,7 @@ void RNA_api_object(rna::StructBuilder srna)
   func.add_string("result")
       .label("")
       .description("Requested information")
-      .buffer(MESH_DM_INFO_STR_MAX)
-      /* needed for string return value */
+      .buffer(MESH_DM_INFO_STR_MAX) /* needed for string return value */
       .function_output();
 #  endif /* !NDEBUG */
 

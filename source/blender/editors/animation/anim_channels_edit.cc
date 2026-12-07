@@ -2645,7 +2645,7 @@ static void ANIM_OT_channels_group(wmOperatorType *ot)
                  .description("Name of newly created group")
                  .maxlength(sizeof(bActionGroup::name));
   /* XXX: still not too sure about this - keeping same text is confusing... */
-  // RNA_def_property_flag(ot->prop, PROP_SKIP_SAVE);
+  // rna::PropertyBuilder(ot->prop).skip_save();
 }
 
 /** \} */

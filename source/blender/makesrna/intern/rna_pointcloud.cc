@@ -207,8 +207,7 @@ static void rna_def_pointcloud(BlenderRNA *brna)
       .sdna("mat", "totcol")
       .struct_type("Material")
       .label("Materials")
-      .srna("IDMaterials")
-      /* see rna_ID.cc */
+      .srna("IDMaterials") /* see rna_ID.cc */
       .funcs(nullptr,
              nullptr,
              nullptr,

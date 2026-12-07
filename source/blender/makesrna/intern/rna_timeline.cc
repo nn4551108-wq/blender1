@@ -74,8 +74,6 @@ namespace blender {
 
 static void rna_def_timeline_marker(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, "TimelineMarker");
   srna.sdna("TimeMarker")
       .label("Marker")
@@ -90,10 +88,11 @@ static void rna_def_timeline_marker(BlenderRNA *brna)
       .description("The frame on which the timeline marker appears")
       .update("rna_TimelineMarker_frame_update");
 
-  prop = srna.add_bool("select");
-  RNA_def_property_boolean_sdna(prop, nullptr, "flag", 1 /*SELECT*/);
-  RNA_def_property_ui_text(prop, "Select", "Marker selection state");
-  RNA_def_property_update(prop, 0, "rna_TimelineMarker_update");
+  srna.add_bool("select")
+      .sdna("flag", 1 /*SELECT*/)
+      .label("Select")
+      .description("Marker selection state")
+      .update("rna_TimelineMarker_update");
 
   srna.add_pointer("camera")
       .struct_type("Object")

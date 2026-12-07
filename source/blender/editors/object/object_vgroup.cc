@@ -820,12 +820,12 @@ static void vgroup_operator_subset_select_props(wmOperatorType *ot, bool use_act
              .default_value(use_active ? WT_VGROUP_ACTIVE : WT_VGROUP_ALL);
 
   if (use_active) {
-    RNA_def_enum_funcs(prop, rna_vertex_group_with_single_itemf);
+    rna::EnumPropertyBuilder(prop).items_func(rna_vertex_group_with_single_itemf);
   }
   else {
-    RNA_def_enum_funcs(prop, rna_vertex_group_select_itemf);
+    rna::EnumPropertyBuilder(prop).items_func(rna_vertex_group_select_itemf);
   }
-  RNA_def_property_flag(prop, PROP_ENUM_NO_TRANSLATE);
+  rna::EnumPropertyBuilder(prop).enum_no_translate();
   ot->prop = prop;
 }
 

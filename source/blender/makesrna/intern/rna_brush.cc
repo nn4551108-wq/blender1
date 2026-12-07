@@ -1183,7 +1183,6 @@ namespace blender {
 static void rna_def_brush_texture_slot(BlenderRNA *brna)
 {
   rna::StructBuilder srna;
-  PropertyRNA *prop;
 
   static const EnumPropertyItem prop_mask_paint_map_mode_items[] = {
       {MTEX_MAP_MODE_VIEW, "VIEW_PLANE", 0, "View Plane", ""},
@@ -1194,11 +1193,12 @@ static void rna_def_brush_texture_slot(BlenderRNA *brna)
   };
 
 #  define TEXTURE_CAPABILITY(prop_name_, ui_name_, deprecated_msg_) \
-    prop = RNA_def_property(srna, #prop_name_, PROP_BOOLEAN, PROP_NONE); \
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE); \
-    RNA_def_property_boolean_funcs(prop, "rna_TextureCapabilities_" #prop_name_ "_get", nullptr); \
-    RNA_def_property_ui_text(prop, ui_name_, nullptr); \
-    RNA_def_property_deprecated(prop, deprecated_msg_, 504, 600)
+    srna.add_bool(#prop_name_) \
+        .editable(false) \
+        .funcs("rna_TextureCapabilities_" #prop_name_ "_get", nullptr) \
+        .label(ui_name_) \
+        .description(nullptr) \
+        .deprecated(deprecated_msg_, 504, 600)
 
   srna = rna::add_struct(brna, "BrushTextureSlot", "TextureSlot");
   srna.sdna("MTex")
@@ -1312,8 +1312,6 @@ static void rna_def_brush_tip_settings(BlenderRNA *brna)
 
 static void rna_def_sculpt_capabilities(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, "BrushCapabilitiesSculpt");
   srna.sdna("Brush")
       .nested(brna, "Brush")
@@ -1323,11 +1321,11 @@ static void rna_def_sculpt_capabilities(BlenderRNA *brna)
           "are supported by the current sculpt tool");
 
 #  define SCULPT_BRUSH_CAPABILITY(prop_name_, ui_name_) \
-    prop = RNA_def_property(srna, #prop_name_, PROP_BOOLEAN, PROP_NONE); \
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE); \
-    RNA_def_property_boolean_funcs( \
-        prop, "rna_BrushCapabilitiesSculpt_" #prop_name_ "_get", nullptr); \
-    RNA_def_property_ui_text(prop, ui_name_, nullptr)
+    srna.add_bool(#prop_name_) \
+        .editable(false) \
+        .funcs("rna_BrushCapabilitiesSculpt_" #prop_name_ "_get", nullptr) \
+        .label(ui_name_) \
+        .description(nullptr)
 
   SCULPT_BRUSH_CAPABILITY(has_accumulate, "Has Accumulate");
   SCULPT_BRUSH_CAPABILITY(has_auto_smooth, "Has Auto Smooth");
@@ -1365,8 +1363,6 @@ static void rna_def_sculpt_capabilities(BlenderRNA *brna)
 
 static void rna_def_brush_capabilities(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, "BrushCapabilities");
   srna.sdna("Brush")
       .nested(brna, "Brush")
@@ -1374,10 +1370,11 @@ static void rna_def_brush_capabilities(BlenderRNA *brna)
       .description("Read-only indications of supported operations");
 
 #  define BRUSH_CAPABILITY(prop_name_, ui_name_) \
-    prop = RNA_def_property(srna, #prop_name_, PROP_BOOLEAN, PROP_NONE); \
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE); \
-    RNA_def_property_boolean_funcs(prop, "rna_BrushCapabilities_" #prop_name_ "_get", nullptr); \
-    RNA_def_property_ui_text(prop, ui_name_, nullptr)
+    srna.add_bool(#prop_name_) \
+        .editable(false) \
+        .funcs("rna_BrushCapabilities_" #prop_name_ "_get", nullptr) \
+        .label(ui_name_) \
+        .description(nullptr)
 
   BRUSH_CAPABILITY(has_overlay, "Has Overlay");
   BRUSH_CAPABILITY(has_random_texture_angle, "Has Random Texture Angle");
@@ -1389,8 +1386,6 @@ static void rna_def_brush_capabilities(BlenderRNA *brna)
 
 static void rna_def_image_paint_capabilities(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, "BrushCapabilitiesImagePaint");
   srna.sdna("Brush")
       .nested(brna, "Brush")
@@ -1398,11 +1393,11 @@ static void rna_def_image_paint_capabilities(BlenderRNA *brna)
       .description("Read-only indications of supported operations");
 
 #  define IMAPAINT_BRUSH_CAPABILITY(prop_name_, ui_name_) \
-    prop = RNA_def_property(srna, #prop_name_, PROP_BOOLEAN, PROP_NONE); \
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE); \
-    RNA_def_property_boolean_funcs( \
-        prop, "rna_BrushCapabilitiesImagePaint_" #prop_name_ "_get", nullptr); \
-    RNA_def_property_ui_text(prop, ui_name_, nullptr)
+    srna.add_bool(#prop_name_) \
+        .editable(false) \
+        .funcs("rna_BrushCapabilitiesImagePaint_" #prop_name_ "_get", nullptr) \
+        .label(ui_name_) \
+        .description(nullptr)
 
   IMAPAINT_BRUSH_CAPABILITY(has_accumulate, "Has Accumulate");
   IMAPAINT_BRUSH_CAPABILITY(has_space_attenuation, "Has Space Attenuation");
@@ -1414,8 +1409,6 @@ static void rna_def_image_paint_capabilities(BlenderRNA *brna)
 
 static void rna_def_vertex_paint_capabilities(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, "BrushCapabilitiesVertexPaint");
   srna.sdna("Brush")
       .nested(brna, "Brush")
@@ -1423,11 +1416,11 @@ static void rna_def_vertex_paint_capabilities(BlenderRNA *brna)
       .description("Read-only indications of supported operations");
 
 #  define VPAINT_BRUSH_CAPABILITY(prop_name_, ui_name_) \
-    prop = RNA_def_property(srna, #prop_name_, PROP_BOOLEAN, PROP_NONE); \
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE); \
-    RNA_def_property_boolean_funcs( \
-        prop, "rna_BrushCapabilitiesVertexPaint_" #prop_name_ "_get", nullptr); \
-    RNA_def_property_ui_text(prop, ui_name_, nullptr)
+    srna.add_bool(#prop_name_) \
+        .editable(false) \
+        .funcs("rna_BrushCapabilitiesVertexPaint_" #prop_name_ "_get", nullptr) \
+        .label(ui_name_) \
+        .description(nullptr)
 
   VPAINT_BRUSH_CAPABILITY(has_color, "Has Color");
 
@@ -1436,8 +1429,6 @@ static void rna_def_vertex_paint_capabilities(BlenderRNA *brna)
 
 static void rna_def_weight_paint_capabilities(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, "BrushCapabilitiesWeightPaint");
   srna.sdna("Brush")
       .nested(brna, "Brush")
@@ -1445,11 +1436,11 @@ static void rna_def_weight_paint_capabilities(BlenderRNA *brna)
       .description("Read-only indications of supported operations");
 
 #  define WPAINT_BRUSH_CAPABILITY(prop_name_, ui_name_) \
-    prop = RNA_def_property(srna, #prop_name_, PROP_BOOLEAN, PROP_NONE); \
-    RNA_def_property_clear_flag(prop, PROP_EDITABLE); \
-    RNA_def_property_boolean_funcs( \
-        prop, "rna_BrushCapabilitiesWeightPaint_" #prop_name_ "_get", nullptr); \
-    RNA_def_property_ui_text(prop, ui_name_, nullptr)
+    srna.add_bool(#prop_name_) \
+        .editable(false) \
+        .funcs("rna_BrushCapabilitiesWeightPaint_" #prop_name_ "_get", nullptr) \
+        .label(ui_name_) \
+        .description(nullptr)
 
   WPAINT_BRUSH_CAPABILITY(has_weight, "Has Weight");
 
@@ -2885,8 +2876,7 @@ static void rna_def_brush(BlenderRNA *brna)
   srna.add_enum("curve_distance_falloff_preset")
       .items(rna_enum_brush_curve_preset_items)
       .label("Falloff Curve Preset")
-      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY)
-      /* Abusing id_curve :/ */
+      .translation_context(BLT_I18NCONTEXT_ID_CURVE_LEGACY) /* Abusing id_curve :/ */
       .update("rna_Brush_curves_update");
 
   srna.add_enum("deform_target")
@@ -2994,16 +2984,14 @@ static void rna_def_brush(BlenderRNA *brna)
       .description("Method to set the rotation origins for the segments of the brush")
       .update("rna_Brush_update");
 
-  srna.add_enum("jitter_unit")
-      /* as an enum */
+  srna.add_enum("jitter_unit") /* as an enum */
       .sdna_bitflag("flag")
       .items(brush_jitter_unit_items)
       .label("Jitter Unit")
       .description("Jitter in screen space or relative to brush size")
       .update("rna_Brush_update");
 
-  srna.add_enum("falloff_shape")
-      /* as an enum */
+  srna.add_enum("falloff_shape") /* as an enum */
       .sdna_bitflag("falloff_shape")
       .items(falloff_shape_unit_items)
       .label("Falloff Shape")
@@ -4036,16 +4024,14 @@ static void rna_def_brush(BlenderRNA *brna)
       .description("Space daubs according to surface orientation instead of screen space")
       .update("rna_Brush_update");
 
-  srna.add_enum("use_locked_size")
-      /* as an enum */
+  srna.add_enum("use_locked_size") /* as an enum */
       .sdna_bitflag("flag")
       .items(brush_size_unit_items)
       .label("Size Unit")
       .description("Measure brush size relative to the view or the scene")
       .update("rna_Brush_update");
 
-  srna.add_enum("color_type")
-      /* as an enum */
+  srna.add_enum("color_type") /* as an enum */
       .sdna_bitflag("flag")
       .items(color_gradient_items)
       .funcs(nullptr, "rna_Brush_use_gradient_set")

@@ -744,8 +744,7 @@ static void rna_def_depsgraph(BlenderRNA *brna)
   /* weak!, no way to return dynamic string type */
   func.add_string("result")
       .label("result")
-      .buffer(STATS_MAX_SIZE)
-      /* needed for string return value */
+      .buffer(STATS_MAX_SIZE) /* needed for string return value */
       .function_output();
 
   /* Updates. */
@@ -812,27 +811,26 @@ static void rna_def_depsgraph(BlenderRNA *brna)
 
   srna.add_collection("ids")
       .struct_type("ID")
-      .hide_from_ui_workaround()
       .funcs("rna_Depsgraph_ids_begin",
              "rna_Depsgraph_ids_next",
              "rna_Depsgraph_ids_end",
              "rna_Depsgraph_ids_get")
       .label("IDs")
-      .description("All evaluated data-blocks");
+      .description("All evaluated data-blocks")
+      .hide_from_ui_workaround();
 
   srna.add_collection("objects")
       .struct_type("Object")
-      .hide_from_ui_workaround()
       .funcs("rna_Depsgraph_objects_begin",
              "rna_Depsgraph_objects_next",
              "rna_Depsgraph_objects_end",
              "rna_Depsgraph_objects_get")
       .label("Objects")
-      .description("Evaluated objects in the dependency graph");
+      .description("Evaluated objects in the dependency graph")
+      .hide_from_ui_workaround();
 
   srna.add_collection("object_instances")
       .struct_type("DepsgraphObjectInstance")
-      .hide_from_ui_workaround()
       .funcs("rna_Depsgraph_object_instances_begin",
              "rna_Depsgraph_object_instances_next",
              "rna_Depsgraph_object_instances_end",
@@ -841,17 +839,18 @@ static void rna_def_depsgraph(BlenderRNA *brna)
       .description(
           "All object instances to display or render "
           "(Warning: Only use this as an iterator, never as a sequence, "
-          "and do not keep any references to its items)");
+          "and do not keep any references to its items)")
+      .hide_from_ui_workaround();
 
   srna.add_collection("updates")
       .struct_type("DepsgraphUpdate")
-      .hide_from_ui_workaround()
       .funcs("rna_Depsgraph_updates_begin",
              "rna_Depsgraph_ids_next",
              "rna_Depsgraph_ids_end",
              "rna_Depsgraph_updates_get")
       .label("Updates")
-      .description("Updates to data-blocks");
+      .description("Updates to data-blocks")
+      .hide_from_ui_workaround();
 }
 
 void RNA_def_depsgraph(BlenderRNA *brna)

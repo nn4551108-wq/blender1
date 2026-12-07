@@ -930,7 +930,7 @@ static void rna_def_grease_pencil_layer_mask(BlenderRNA *brna)
   srna.sdna("GreasePencilLayerMask")
       .label("Grease Pencil Masking Layers")
       .description("List of Mask Layers");
-  // RNA_def_struct_path_func(srna, "rna_GreasePencilLayerMask_path");
+  // .path_func("rna_GreasePencilLayerMask_path")
 
   srna.add_string("name")
       .label("Layer")
@@ -1511,8 +1511,7 @@ static void rna_def_grease_pencil_data(BlenderRNA *brna)
       .sdna("material_array", "material_array_num")
       .struct_type("Material")
       .label("Materials")
-      .srna("IDMaterials")
-      /* see rna_ID.cc */
+      .srna("IDMaterials") /* see rna_ID.cc */
       .funcs(nullptr,
              nullptr,
              nullptr,
@@ -1523,31 +1522,31 @@ static void rna_def_grease_pencil_data(BlenderRNA *brna)
              "rna_IDMaterials_assign_int");
 
   /* Layers */
-  prop = srna.add_collection("layers").struct_type("GreasePencilLayer");
-  RNA_def_property_collection_funcs(prop,
-                                    "rna_iterator_grease_pencil_layers_begin",
-                                    "rna_iterator_grease_pencil_layers_next",
-                                    nullptr,
-                                    "rna_iterator_grease_pencil_layers_get",
-                                    "rna_iterator_grease_pencil_layers_length",
-                                    nullptr, /* TODO */
-                                    nullptr, /* TODO */
-                                    nullptr);
-  RNA_def_property_ui_text(prop, "Layers", "Grease Pencil layers");
+  prop = srna.add_collection("layers")
+             .struct_type("GreasePencilLayer")
+             .funcs("rna_iterator_grease_pencil_layers_begin",
+                    "rna_iterator_grease_pencil_layers_next",
+                    nullptr,
+                    "rna_iterator_grease_pencil_layers_get",
+                    "rna_iterator_grease_pencil_layers_length",
+                    nullptr, /* TODO */
+                    nullptr /* TODO */)
+             .label("Layers")
+             .description("Grease Pencil layers");
   rna_def_grease_pencil_layers(brna, prop);
 
   /* Layer Groups */
-  prop = srna.add_collection("layer_groups").struct_type("GreasePencilLayerGroup");
-  RNA_def_property_collection_funcs(prop,
-                                    "rna_iterator_grease_pencil_layer_groups_begin",
-                                    "rna_iterator_grease_pencil_layer_groups_next",
-                                    nullptr,
-                                    "rna_iterator_grease_pencil_layer_groups_get",
-                                    "rna_iterator_grease_pencil_layer_groups_length",
-                                    nullptr, /* TODO */
-                                    nullptr, /* TODO */
-                                    nullptr);
-  RNA_def_property_ui_text(prop, "Layer Groups", "Grease Pencil layer groups");
+  prop = srna.add_collection("layer_groups")
+             .struct_type("GreasePencilLayerGroup")
+             .funcs("rna_iterator_grease_pencil_layer_groups_begin",
+                    "rna_iterator_grease_pencil_layer_groups_next",
+                    nullptr,
+                    "rna_iterator_grease_pencil_layer_groups_get",
+                    "rna_iterator_grease_pencil_layer_groups_length",
+                    nullptr, /* TODO */
+                    nullptr /* TODO */)
+             .label("Layer Groups")
+             .description("Grease Pencil layer groups");
   rna_def_grease_pencil_layer_groups(brna, prop);
 
   /* Root nodes. */

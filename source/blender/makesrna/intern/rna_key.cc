@@ -935,8 +935,6 @@ static void rna_def_keydata(BlenderRNA *brna)
 
 static void rna_def_keyblock(BlenderRNA *brna)
 {
-  PropertyRNA *parm;
-
   rna::StructBuilder srna = rna::add_struct(brna, "ShapeKey");
   srna.label("Shape Key")
       .description("Shape key in a shape keys data-block")
@@ -1066,30 +1064,25 @@ static void rna_def_keyblock(BlenderRNA *brna)
    */
   rna::FunctionBuilder func = srna.add_function("normals_vertex_get",
                                                 "rna_KeyBlock_normals_vert_calc");
-  func.description("Compute local space vertices' normals for this shape key")
-      .flag(FUNC_USE_SELF_ID);
-  parm = RNA_def_property(func, "normals", PROP_FLOAT, /*PROP_DIRECTION*/ PROP_NONE);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_OUTPUT);
-  RNA_def_property_multi_array(parm, 2, nullptr);
-  RNA_def_property_range(parm, -1.0f, 1.0f);
-  RNA_def_property_dynamic_array_funcs(parm, "rna_KeyBlock_normals_vert_len");
+  func.description("Compute local space vertices' normals for this shape key").use_self_id();
+  func.add_float_array("normals" /*, PROP_DIRECTION*/, {0, 0})
+      .output()
+      .range(-1.0f, 1.0f)
+      .dynamic("rna_KeyBlock_normals_vert_len");
 
   func = srna.add_function("normals_polygon_get", "rna_KeyBlock_normals_poly_calc");
-  func.description("Compute local space faces' normals for this shape key").flag(FUNC_USE_SELF_ID);
-  parm = RNA_def_property(func, "normals", PROP_FLOAT, /*PROP_DIRECTION*/ PROP_NONE);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_OUTPUT);
-  RNA_def_property_multi_array(parm, 2, nullptr);
-  RNA_def_property_range(parm, -1.0f, 1.0f);
-  RNA_def_property_dynamic_array_funcs(parm, "rna_KeyBlock_normals_poly_len");
+  func.description("Compute local space faces' normals for this shape key").use_self_id();
+  func.add_float_array("normals" /*, PROP_DIRECTION*/, {0, 0})
+      .output()
+      .range(-1.0f, 1.0f)
+      .dynamic("rna_KeyBlock_normals_poly_len");
 
   func = srna.add_function("normals_split_get", "rna_KeyBlock_normals_loop_calc");
-  func.description("Compute local space face corners' normals for this shape key")
-      .flag(FUNC_USE_SELF_ID);
-  parm = RNA_def_property(func, "normals", PROP_FLOAT, /*PROP_DIRECTION*/ PROP_NONE);
-  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_OUTPUT);
-  RNA_def_property_multi_array(parm, 2, nullptr);
-  RNA_def_property_range(parm, -1.0f, 1.0f);
-  RNA_def_property_dynamic_array_funcs(parm, "rna_KeyBlock_normals_loop_len");
+  func.description("Compute local space face corners' normals for this shape key").use_self_id();
+  func.add_float_array("normals" /*, PROP_DIRECTION*/, {0, 0})
+      .output()
+      .range(-1.0f, 1.0f)
+      .dynamic("rna_KeyBlock_normals_loop_len");
 }
 
 static void rna_def_key(BlenderRNA *brna)

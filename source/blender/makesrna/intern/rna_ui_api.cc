@@ -1450,8 +1450,6 @@ static void api_ui_item_rna_common(rna::FunctionBuilder func)
 
 void RNA_api_ui_layout(rna::StructBuilder srna)
 {
-  PropertyRNA *parm;
-
   static const EnumPropertyItem curve_type_items[] = {
       {int(ui::CurveMappingLabels::None), "NONE", 0, "None", ""},
       {int(ui::CurveMappingLabels::XYZ), "VECTOR", 0, "Vector", ""},
@@ -1787,17 +1785,15 @@ void RNA_api_ui_layout(rna::StructBuilder srna)
           "Draw the button itself, not just the icon/text. When false, corresponds to the "
           "'NONE_OR_STATUS' layout emboss type.")
       .default_value(true);
-  RNA_def_int(func,
-              "index",
-              /* RNA_NO_INDEX == -1 */
-              -1,
-              -2,
-              INT_MAX,
-              "",
-              "The index of this button, when set a single member of an array can be accessed, "
-              "when set to -1 all array members are used",
-              -2,
-              INT_MAX);
+  func.add_int("index")
+      /* RNA_NO_INDEX == -1 */
+      .default_value(-1)
+      .range(-2, INT_MAX)
+      .label("")
+      .description(
+          "The index of this button, when set a single member of an array can be accessed, "
+          "when set to -1 all array members are used")
+      .soft_range(-2, INT_MAX);
   func.add_int("icon_value", PROP_UNSIGNED)
       .label("Icon Value")
       .description("Override automatic icon of the item");
@@ -1882,21 +1878,19 @@ void RNA_api_ui_layout(rna::StructBuilder srna)
 
   func = srna.add_function("prop_decorator", "rna_uiLayoutDecorator");
   api_ui_item_rna_common(func);
-  RNA_def_int(func,
-              "index",
-              /* RNA_NO_INDEX == -1 */
-              -1,
-              -2,
-              INT_MAX,
-              "",
-              "The index of this button, when set a single member of an array can be accessed, "
-              "when set to -1 all array members are used",
-              -2,
-              INT_MAX);
+  func.add_int("index")
+      /* RNA_NO_INDEX == -1 */
+      .default_value(-1)
+      .range(-2, INT_MAX)
+      .label("")
+      .description(
+          "The index of this button, when set a single member of an array can be accessed, "
+          "when set to -1 all array members are used")
+      .soft_range(-2, INT_MAX);
 
   for (int is_menu_hold = 0; is_menu_hold < 2; is_menu_hold++) {
-    func = (is_menu_hold) ? RNA_def_function(srna, "operator_menu_hold", "rna_uiItemOMenuHold") :
-                            RNA_def_function(srna, "operator", "rna_uiItemO");
+    func = (is_menu_hold) ? srna.add_function("operator_menu_hold", "rna_uiItemOMenuHold") :
+                            srna.add_function("operator", "rna_uiItemO");
     api_ui_item_op_common(func);
     func.add_bool("emboss")
         .label("")
@@ -1907,7 +1901,7 @@ void RNA_api_ui_layout(rna::StructBuilder srna)
         .label("Icon Value")
         .description("Override automatic icon of the item");
     if (is_menu_hold) {
-      parm = func.add_string("menu").label("").description("Identifier of the menu").required();
+      func.add_string("menu").label("").description("Identifier of the menu").required();
     }
     else {
       func.add_float("search_weight")
@@ -1916,13 +1910,13 @@ void RNA_api_ui_layout(rna::StructBuilder srna)
           .range(-FLT_MAX, FLT_MAX)
           .step(1);
     }
-    parm = func.add_pointer("properties")
-               .struct_type("OperatorProperties")
-               .label("")
-               .description("Operator properties to fill in")
-               .required()
-               .rna_pointer()
-               .function_return();
+    func.add_pointer("properties")
+        .struct_type("OperatorProperties")
+        .label("")
+        .description("Operator properties to fill in")
+        .required()
+        .rna_pointer()
+        .function_return();
     func.description("Item. Places a button into the layout to call an Operator.");
   }
 
@@ -1993,9 +1987,8 @@ void RNA_api_ui_layout(rna::StructBuilder srna)
       .description("Override automatic icon of the item");
 
   func = srna.add_function("menu", "rna_uiItemM");
-  parm = func.add_string("menu").label("").description("Identifier of the menu");
+  func.add_string("menu").label("").description("Identifier of the menu").required();
   api_ui_item_common(func);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
   func.add_int("icon_value", PROP_UNSIGNED)
       .label("Icon Value")
       .description("Override automatic icon of the item");
@@ -2004,10 +1997,9 @@ void RNA_api_ui_layout(rna::StructBuilder srna)
   func.add_string("menu").label("").description("Identifier of the menu").required();
 
   func = srna.add_function("popover", "rna_uiItemPopoverPanel");
-  func.flag(FUNC_USE_CONTEXT);
-  parm = func.add_string("panel").label("").description("Identifier of the panel");
+  func.use_context();
+  func.add_string("panel").label("").description("Identifier of the panel").required();
   api_ui_item_common(func);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
   func.add_int("icon_value", PROP_UNSIGNED)
       .label("Icon Value")
       .description("Override automatic icon of the item");

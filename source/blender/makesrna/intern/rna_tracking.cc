@@ -1500,7 +1500,6 @@ static void rna_def_trackingMarker(BlenderRNA *brna)
 
 static void rna_def_trackingMarkers(BlenderRNA *brna, rna::CollectionPropertyBuilder cprop)
 {
-  PropertyRNA *parm;
 
   cprop.srna("MovieTrackingMarkers");
   rna::StructBuilder srna = rna::add_struct(brna, "MovieTrackingMarkers");
@@ -1528,19 +1527,18 @@ static void rna_def_trackingMarkers(BlenderRNA *brna, rna::CollectionPropertyBui
 
   func = srna.add_function("insert_frame", "rna_trackingMarkers_insert_frame");
   func.description("Insert a new marker at the specified frame");
-  parm = func.add_int("frame")
-             .label("Frame")
-             .description("Frame number to insert marker to")
-             .default_value(1)
-             .range(MINFRAME, MAXFRAME)
-             .required();
+  func.add_int("frame")
+      .label("Frame")
+      .description("Frame number to insert marker to")
+      .default_value(1)
+      .range(MINFRAME, MAXFRAME)
+      .required();
   func.add_float_array("co", 2, PROP_XYZ)
       .label("Coordinate")
       .description(
           "Place new marker at the given frame using specified in normalized space coordinates")
       .range(-1.0, 1.0)
       .step(1);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
   func.add_pointer("marker")
       .struct_type("MovieTrackingMarker")
       .label("")
@@ -2075,8 +2073,7 @@ static void rna_def_trackingStabilization(BlenderRNA *brna)
   /* target position */
   srna.add_float_array("target_position", 2, PROP_TRANSLATION)
       .soft_range(-FLT_MAX, FLT_MAX)
-      .step(1)
-      /* increment in steps of 0.01 and show 3 digit after point */
+      .step(1) /* increment in steps of 0.01 and show 3 digit after point */
       .sdna("target_pos")
       .label("Expected Position")
       .description(
@@ -2098,8 +2095,7 @@ static void rna_def_trackingStabilization(BlenderRNA *brna)
       .sdna("scale")
       .range(FLT_EPSILON, FLT_MAX)
       .soft_range(0.01f, 10.0f)
-      .step(0.001f)
-      /* increment in steps of 0.001. Show 3 digit after point */
+      .step(0.001f) /* increment in steps of 0.001. Show 3 digit after point */
       .label("Expected Scale")
       .description("Explicitly scale resulting frame to compensate zoom of original shot")
       .update(NC_MOVIECLIP | ND_DISPLAY, "rna_tracking_flushUpdate");

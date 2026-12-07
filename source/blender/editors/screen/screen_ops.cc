@@ -7325,7 +7325,12 @@ static void SCREEN_OT_box_select(wmOperatorType *ot)
   ot->poll = ED_operator_areaactive;
 
   /* rna */
-  RNA_def_int(ot->srna, "event_type", 0, INT_MIN, INT_MAX, "Event Type", "", INT_MIN, INT_MAX);
+  rna::StructBuilder(ot->srna)
+      .add_int("event_type")
+      .range(INT_MIN, INT_MAX)
+      .label("Event Type")
+      .description("")
+      .soft_range(INT_MIN, INT_MAX);
   WM_operator_properties_border(ot);
 }
 #endif

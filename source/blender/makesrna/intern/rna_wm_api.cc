@@ -1363,8 +1363,7 @@ void RNA_api_operator(rna::StructBuilder srna)
   func.add_pointer("context").struct_type("Context").label("").never_null().required();
 
   func.add_bool("result")
-      .label("result")
-      /* better name? */
+      .label("result") /* better name? */
       .function_return();
 
   /* invoke */

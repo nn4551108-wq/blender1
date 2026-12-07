@@ -2537,7 +2537,7 @@ static void stitch_exit(bContext *C, wmOperator *op, int finished)
     }
 
     PropertyRNA *prop = RNA_struct_find_property(op->ptr, "objects_selection_count");
-    RNA_def_property_array(prop, ssc->objects_len);
+    RNA_def_property_array_length_set(prop, ssc->objects_len);
     RNA_int_set_array(op->ptr, "objects_selection_count", objs_selection_count);
     MEM_delete(objs_selection_count);
   }

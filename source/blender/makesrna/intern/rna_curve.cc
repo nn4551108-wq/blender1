@@ -1472,7 +1472,7 @@ static void rna_def_charinfo(BlenderRNA *brna)
       .update("rna_Curve_update_data");
 
   srna.add_int("material_index", PROP_UNSIGNED)
-      // RNA_def_property_int_sdna(prop, nullptr, "mat_nr");
+      // .sdna("mat_nr")
       .label("Material Index")
       .description("Material slot index of this character")
       .funcs("rna_ChariInfo_material_index_get",
@@ -1621,7 +1621,6 @@ static void rna_def_curve_splines(BlenderRNA *brna, rna::CollectionPropertyBuild
 
 static void rna_def_curve(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
 
   static const EnumPropertyItem curve_twist_mode_items[] = {
       {CU_TWIST_Z_UP,
@@ -1714,24 +1713,19 @@ static void rna_def_curve(BlenderRNA *brna)
       .no_ownership(false)
       .label("Shape Keys");
 
-  prop = srna.add_collection("splines");
+  rna::CollectionPropertyBuilder prop_splines = srna.add_collection("splines");
 #  if 0
-  RNA_def_property_collection_sdna(prop, nullptr, "nurb", nullptr);
+  prop_splines.sdna("nurb");
 #  else
   /* this way we get editmode nurbs too, keyframe in editmode */
-  RNA_def_property_collection_funcs(prop,
-                                    "rna_Curve_splines_begin",
-                                    "rna_iterator_listbase_next",
-                                    "rna_iterator_listbase_end",
-                                    "rna_iterator_listbase_get",
-                                    nullptr,
-                                    nullptr,
-                                    nullptr,
-                                    nullptr);
+  prop_splines.funcs("rna_Curve_splines_begin",
+                     "rna_iterator_listbase_next",
+                     "rna_iterator_listbase_end",
+                     "rna_iterator_listbase_get");
 #  endif
-  RNA_def_property_struct_type(prop, "Spline");
-  RNA_def_property_ui_text(prop, "Splines", "Collection of splines in this curve data object");
-  rna_def_curve_splines(brna, prop);
+  prop_splines.struct_type("Spline").label("Splines").description(
+      "Collection of splines in this curve data object");
+  rna_def_curve_splines(brna, prop_splines);
 
   rna_def_path(brna, srna);
 
@@ -1760,29 +1754,33 @@ static void rna_def_curve(BlenderRNA *brna)
       .description("The number of segments in each quarter-circle of the bevel")
       .update("rna_Curve_bevel_resolution_update");
 
-  prop = RNA_def_property(srna, "offset", PROP_FLOAT, PROP_NONE | PROP_UNIT_LENGTH);
-  RNA_def_property_float_sdna(prop, nullptr, "offset");
-  RNA_def_property_ui_range(prop, -1.0, 1.0, 0.1, 3);
-  RNA_def_property_float_funcs(prop, "rna_Curve_offset_get", "rna_Curve_offset_set", nullptr);
-  RNA_def_property_ui_text(prop, "Offset", "Distance to move the curve parallel to its normals");
-  RNA_def_property_update(prop, 0, "rna_Curve_update_data");
+  srna.add_float("offset", PropertySubType(PROP_UNIT_LENGTH))
+      .sdna("offset")
+      .soft_range(-1.0, 1.0)
+      .step(0.1)
+      .funcs("rna_Curve_offset_get", "rna_Curve_offset_set")
+      .label("Offset")
+      .description("Distance to move the curve parallel to its normals")
+      .update("rna_Curve_update_data");
 
-  prop = RNA_def_property(srna, "extrude", PROP_FLOAT, PROP_NONE | PROP_UNIT_LENGTH);
-  RNA_def_property_float_sdna(prop, nullptr, "extrude");
-  RNA_def_property_ui_range(prop, 0, 100.0, 0.1, 3);
-  RNA_def_property_range(prop, 0.0, FLT_MAX);
-  RNA_def_property_ui_text(prop,
-                           "Extrude",
-                           "Length of the depth added in the local Z direction along the curve, "
-                           "perpendicular to its normals");
-  RNA_def_property_update(prop, 0, "rna_Curve_update_data");
+  srna.add_float("extrude", PropertySubType(PROP_UNIT_LENGTH))
+      .sdna("extrude")
+      .soft_range(0, 100.0)
+      .step(0.1)
+      .range(0.0, FLT_MAX)
+      .label("Extrude")
+      .description(
+          "Length of the depth added in the local Z direction along the curve, "
+          "perpendicular to its normals")
+      .update("rna_Curve_update_data");
 
-  prop = RNA_def_property(srna, "bevel_depth", PROP_FLOAT, PROP_NONE | PROP_UNIT_LENGTH);
-  RNA_def_property_float_sdna(prop, nullptr, "bevel_radius");
-  RNA_def_property_ui_range(prop, 0, 100.0, 0.1, 3);
-  RNA_def_property_ui_text(
-      prop, "Bevel Depth", "Radius of the bevel geometry, not including extrusion");
-  RNA_def_property_update(prop, 0, "rna_Curve_update_data");
+  srna.add_float("bevel_depth", PropertySubType(PROP_UNIT_LENGTH))
+      .sdna("bevel_radius")
+      .soft_range(0, 100.0)
+      .step(0.1)
+      .label("Bevel Depth")
+      .description("Radius of the bevel geometry, not including extrusion")
+      .update("rna_Curve_update_data");
 
   srna.add_int("resolution_u")
       .sdna("resolu")
@@ -1858,8 +1856,7 @@ static void rna_def_curve(BlenderRNA *brna)
 
   /* Flags */
 
-  srna.add_enum("dimensions")
-      /* as an enum */
+  srna.add_enum("dimensions") /* as an enum */
       .sdna_bitflag("flag")
       .items(curve_axis_items)
       .funcs(nullptr, "rna_Curve_dimension_set")
@@ -1969,8 +1966,7 @@ static void rna_def_curve(BlenderRNA *brna)
       .sdna("mat", "totcol")
       .struct_type("Material")
       .label("Materials")
-      .srna("IDMaterials")
-      /* see rna_ID.cc */
+      .srna("IDMaterials") /* see rna_ID.cc */
       .funcs(nullptr,
              nullptr,
              nullptr,
@@ -2067,16 +2063,14 @@ static void rna_def_curve_nurb(BlenderRNA *brna)
       .update("rna_Curve_update_data");
 
   srna.add_int("point_count_u", PROP_UNSIGNED)
-      .editable(false)
-      /* Editing this needs knot recalc. */
+      .editable(false) /* Editing this needs knot recalc. */
       .sdna("pntsu")
       .label("Points U")
       .description("Total number points for the curve or surface in the U direction")
       .update("rna_Curve_update_data");
 
   srna.add_int("point_count_v", PROP_UNSIGNED)
-      .editable(false)
-      /* Editing this needs knot recalc. */
+      .editable(false) /* Editing this needs knot recalc. */
       .sdna("pntsv")
       .label("Points V")
       .description("Total number points for the surface on the V direction")
@@ -2185,8 +2179,7 @@ static void rna_def_curve_nurb(BlenderRNA *brna)
 
   srna.add_int("character_index", PROP_UNSIGNED)
       .sdna("charidx")
-      .editable(false)
-      /* Editing this needs knot recalc. */
+      .editable(false) /* Editing this needs knot recalc. */
       .label("Character Index")
       .description("Location of this character in the text data (only for text curves)")
       .update("rna_Curve_update_data");

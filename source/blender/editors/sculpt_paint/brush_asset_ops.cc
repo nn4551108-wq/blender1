@@ -142,7 +142,7 @@ void BRUSH_OT_asset_activate(wmOperatorType *ot)
 
   ot->exec = brush_asset_activate_exec;
 
-  asset::operator_asset_reference_props_register(*ot->srna);
+  asset::operator_asset_reference_props_register(ot->srna);
   rna::StructBuilder srna = ot->srna;
   srna.add_bool("use_toggle")
       .label("Toggle")

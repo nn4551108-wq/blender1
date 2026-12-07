@@ -108,11 +108,11 @@ static StructRNA *get_input_socket_struct_rna(const bNodeTree &tree,
   const StringRefNull srna_identifier = r_generated.scope.allocator().copy_string(
       socket.identifier);
 
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       r_generated.generated_rna, srna_identifier.c_str(), RNA_PropertyGroup);
   srna.path_func(rna_NodesModifierPropertyInput_path);
   if (stype.make_geometry_nodes_input_srna) {
-    stype.make_geometry_nodes_input_srna(tree, *srna, socket, r_generated);
+    stype.make_geometry_nodes_input_srna(tree, srna, socket, r_generated);
   }
 
   return srna;
@@ -120,7 +120,7 @@ static StructRNA *get_input_socket_struct_rna(const bNodeTree &tree,
 
 static StructRNA *create_inputs_srna(const bNodeTree &tree, GeneratedTreeSrnaData &r_generated)
 {
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       r_generated.generated_rna, "GeometryNodesInterfaceInputs", RNA_PropertyGroup);
 
   for (const bNodeTreeInterfaceSocket *socket : tree.interface_inputs()) {
@@ -154,7 +154,7 @@ void geometry_nodes_property_update(Main * /*bmain*/, Scene * /*scene*/, Pointer
 
 static StructRNA *create_outputs_srna(const bNodeTree &tree, GeneratedTreeSrnaData &r_generated)
 {
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       r_generated.generated_rna, "GeometryNodesInterfaceOutputs", RNA_PropertyGroup);
 
   LinearAllocator<> &allocator = r_generated.scope.allocator();
@@ -170,7 +170,7 @@ static StructRNA *create_outputs_srna(const bNodeTree &tree, GeneratedTreeSrnaDa
     const StringRefNull description = allocator.copy_string(output->description());
     const StringRefNull default_value = allocator.copy_string(output->default_attribute_name);
 
-    rna::StructBuilder output_srna = RNA_def_struct_ptr(
+    rna::StructBuilder output_srna = rna::add_struct(
         r_generated.generated_rna, identifier.c_str(), RNA_PropertyGroup);
     output_srna.path_func(rna_NodesModifierPropertyOutput_path);
     output_srna.add_string("attribute_name")
@@ -191,7 +191,7 @@ static StructRNA *create_outputs_srna(const bNodeTree &tree, GeneratedTreeSrnaDa
 
 static StructRNA *create_panels_srna(const bNodeTree &tree, GeneratedTreeSrnaData &r_generated)
 {
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       r_generated.generated_rna, "GeometryNodesInterfacePanels", RNA_PropertyGroup);
 
   LinearAllocator<> &allocator = r_generated.scope.allocator();
@@ -220,7 +220,7 @@ std::shared_ptr<GeneratedTreeSrnaData> create_geometry_nodes_rna_for_modifier(
   auto generated = std::make_unique<GeneratedTreeSrnaData>();
   tree.ensure_interface_cache();
 
-  rna::StructBuilder srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       generated->generated_rna, "GeometryNodesModifierInterface", RNA_NodesModifierProperties);
   generated->properties_struct = srna;
 

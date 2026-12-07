@@ -535,10 +535,10 @@ static bool mass_calculate_poll_property(const bContext * /*C*/,
   if (STREQ(prop_id, "density")) {
     int material = RNA_enum_get(op->ptr, "material");
     if (material >= 0) {
-      RNA_def_property_clear_flag(const_cast<PropertyRNA *>(prop), PROP_EDITABLE);
+      rna::PropertyBuilder(const_cast<PropertyRNA *>(prop)).editable(false);
     }
     else {
-      RNA_def_property_flag(const_cast<PropertyRNA *>(prop), PROP_EDITABLE);
+      rna::PropertyBuilder(const_cast<PropertyRNA *>(prop)).editable();
     }
   }
 

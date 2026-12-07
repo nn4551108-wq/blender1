@@ -674,7 +674,7 @@ void POSELIB_OT_apply_pose_asset(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* Properties: */
-  ed::asset::operator_asset_reference_props_register(*ot->srna);
+  ed::asset::operator_asset_reference_props_register(ot->srna);
   rna::StructBuilder srna = ot->srna;
   srna.add_float("blend_factor", PROP_FACTOR)
       .label("Blend Factor")
@@ -710,7 +710,7 @@ void POSELIB_OT_blend_pose_asset(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_X;
 
   /* Properties: */
-  ed::asset::operator_asset_reference_props_register(*ot->srna);
+  ed::asset::operator_asset_reference_props_register(ot->srna);
   rna::StructBuilder srna = ot->srna;
   srna.add_float("blend_factor", PROP_FACTOR)
       .label("Blend Factor")

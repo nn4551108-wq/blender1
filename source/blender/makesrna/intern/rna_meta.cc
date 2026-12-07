@@ -188,8 +188,6 @@ namespace blender {
 
 static void rna_def_metaelement(BlenderRNA *brna)
 {
-  PropertyRNA *prop;
-
   rna::StructBuilder srna = rna::add_struct(brna, "MetaElement");
   srna.sdna("MetaElem")
       .label("Metaball Element")
@@ -216,11 +214,11 @@ static void rna_def_metaelement(BlenderRNA *brna)
       .description("Normalized quaternion rotation")
       .update("rna_MetaBall_update_rotation");
 
-  prop = RNA_def_property(srna, "radius", PROP_FLOAT, PROP_UNSIGNED | PROP_UNIT_LENGTH);
-  RNA_def_property_float_sdna(prop, nullptr, "rad");
-  RNA_def_property_ui_text(prop, "Radius", "");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_update(prop, 0, "rna_MetaBall_update_data");
+  srna.add_float("radius", PropertySubType(PROP_UNSIGNED | PROP_UNIT_LENGTH))
+      .sdna("rad")
+      .label("Radius")
+      .range(0.0f, FLT_MAX)
+      .update("rna_MetaBall_update_data");
 
   srna.add_float("size_x", PROP_DISTANCE)
       .sdna("expx")
@@ -268,8 +266,7 @@ static void rna_def_metaelement(BlenderRNA *brna)
       .update("rna_MetaBall_redraw_data");
 
   srna.add_bool("select")
-      .sdna("flag", 1)
-      /* SELECT */
+      .sdna("flag", 1) /* SELECT */
       .label("Select")
       .description("Select element")
       .update("rna_MetaBall_redraw_data");
@@ -406,12 +403,15 @@ static void rna_def_metaball(BlenderRNA *brna)
 
   /* not supported yet */
 #  if 0
-  prop = srna.add_float("texspace_rot", PROP_EULER);
-  RNA_def_property_float(prop, nullptr, "rot");
-  RNA_def_property_ui_text(prop, "Texture Space Rotation", "Texture space rotation");
-  RNA_def_property_editable_func(prop, "rna_Meta_texspace_editable");
-  RNA_def_property_ui_range(prop, -FLT_MAX, FLT_MAX, 100, RNA_TRANSLATION_PREC_DEFAULT);
-  RNA_def_property_update(prop, 0, "rna_MetaBall_update_data");
+  srna.add_float("texspace_rot", PROP_EULER)
+      .sdna("rot")
+      .label("Texture Space Rotation")
+      .description("Texture space rotation")
+      .editable_func("rna_Meta_texspace_editable")
+      .soft_range(-FLT_MAX, FLT_MAX)
+      .step(100)
+      .precision(RNA_TRANSLATION_PREC_DEFAULT)
+      .update("rna_MetaBall_update_data");
 #  endif
 
   /* materials */
@@ -419,8 +419,7 @@ static void rna_def_metaball(BlenderRNA *brna)
       .sdna("mat", "totcol")
       .struct_type("Material")
       .label("Materials")
-      .srna("IDMaterials")
-      /* see rna_ID.cc */
+      .srna("IDMaterials") /* see rna_ID.cc */
       .funcs(nullptr,
              nullptr,
              nullptr,

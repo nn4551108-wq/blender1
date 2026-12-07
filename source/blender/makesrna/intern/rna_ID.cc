@@ -779,7 +779,7 @@ StructRNA *rna_PropertyGroup_register(Main * /*bmain*/,
     return nullptr;
   }
 
-  return RNA_def_struct_ptr(&RNA_blender_rna_get(), identifier, RNA_PropertyGroup); /* XXX */
+  return rna::add_struct(&RNA_blender_rna_get(), identifier, RNA_PropertyGroup); /* XXX */
 }
 
 StructRNA *rna_PropertyGroup_refine(PointerRNA *ptr)
@@ -1964,8 +1964,7 @@ static void rna_def_ID_override_library_property_operation(BlenderRNA *brna)
       .label("Subitem Reference Name")
       .description("Used to handle changes into collection")
       .maxlength(INT_MAX)
-      .editable(false)
-      /* For now. */
+      .editable(false) /* For now. */
       .funcs("rna_ID_override_library_property_operation_refname_get",
              "rna_ID_override_library_property_operation_refname_length");
 
@@ -1973,8 +1972,7 @@ static void rna_def_ID_override_library_property_operation(BlenderRNA *brna)
       .label("Subitem Local Name")
       .description("Used to handle changes into collection")
       .maxlength(INT_MAX)
-      .editable(false)
-      /* For now. */
+      .editable(false) /* For now. */
       .funcs("rna_ID_override_library_property_operation_locname_get",
              "rna_ID_override_library_property_operation_locname_length");
 
@@ -2013,8 +2011,7 @@ static void rna_def_ID_override_library_property_operation(BlenderRNA *brna)
       .description(
           "UI label to display in dedicated view of the Outliner, in place of the "
           "actual UI widget to edit the value")
-      .editable(false)
-      /* For now. */
+      .editable(false) /* For now. */
       .funcs("rna_ID_override_library_property_operation_label_get",
              "rna_ID_override_library_property_operation_label_length");
 
@@ -2023,8 +2020,7 @@ static void rna_def_ID_override_library_property_operation(BlenderRNA *brna)
       .description(
           "UI tooltip to display in dedicated view of the Outliner, when the label "
           "itself cannot provide all required information")
-      .editable(false)
-      /* For now. */
+      .editable(false) /* For now. */
       .funcs("rna_ID_override_library_property_operation_tooltip_get",
              "rna_ID_override_library_property_operation_tooltip_length");
 }

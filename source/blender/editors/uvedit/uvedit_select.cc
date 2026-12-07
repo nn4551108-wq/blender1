@@ -7216,11 +7216,14 @@ void UV_OT_select_similar(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  PropertyRNA *prop = ot->prop = RNA_def_enum(
-      ot->srna, "type", uv_select_similar_type_items, SIMVERT_NORMAL, "Type", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MESH);
-  RNA_def_enum_funcs(prop, uv_select_similar_type_itemf);
   rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .items(uv_select_similar_type_items)
+                 .default_value(SIMVERT_NORMAL)
+                 .label("Type")
+                 .description("")
+                 .translation_context(BLT_I18NCONTEXT_ID_MESH)
+                 .items_func(uv_select_similar_type_itemf);
   srna.add_enum("compare")
       .label("Compare")
       .items(prop_similar_compare_types)

@@ -686,7 +686,6 @@ void view3d_operator_properties_common(wmOperatorType *ot, const enum eV3D_OpPro
 {
   rna::StructBuilder srna = ot->srna;
   if (flag & V3D_OP_PROP_MOUSE_CO) {
-    PropertyRNA *prop;
     srna.add_int("mx").label("Region Position X").range(0, INT_MAX).hidden();
     srna.add_int("my").label("Region Position Y").range(0, INT_MAX).hidden();
   }

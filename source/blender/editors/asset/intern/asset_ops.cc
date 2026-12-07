@@ -1843,7 +1843,7 @@ static void ASSET_OT_asset_download(wmOperatorType *ot)
   ot->exec = asset_download_exec;
   ot->poll = assets_download_any_poll;
 
-  operator_asset_reference_props_register(*ot->srna);
+  operator_asset_reference_props_register(ot->srna);
 }
 
 /* -------------------------------------------------------------------- */

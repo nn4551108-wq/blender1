@@ -1492,7 +1492,7 @@ static StructRNA *rna_AddonPref_register(Main *bmain,
   memcpy(apt, &dummy_apt, sizeof(dummy_apt));
   BKE_addon_pref_type_add(apt);
 
-  apt->rna_ext.srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), identifier, RNA_AddonPreferences);
+  apt->rna_ext.srna = rna::add_struct(&RNA_blender_rna_get(), identifier, RNA_AddonPreferences);
   apt->rna_ext.data = data;
   apt->rna_ext.call = call;
   apt->rna_ext.free = free;
@@ -4563,8 +4563,7 @@ static void rna_def_userdef_addon_pref(BlenderRNA *brna)
 {
   rna::StructBuilder srna = rna::add_struct(brna, "AddonPreferences");
   srna.label("Add-on Preferences")
-      .sdna("bAddon")
-      /* WARNING: only a bAddon during registration */
+      .sdna("bAddon") /* WARNING: only a bAddon during registration */
       .refine_func("rna_AddonPref_refine")
       .register_funcs("rna_AddonPref_register", "rna_AddonPref_unregister", nullptr)
       .system_idprops_func("rna_AddonPref_idprops")
@@ -4861,8 +4860,6 @@ static void rna_def_userdef_view(BlenderRNA *brna)
        "Open the temporary editor in a new window"},
       {0, nullptr, 0, nullptr, nullptr},
   };
-
-  PropertyRNA *prop;
 
   rna::StructBuilder srna = rna::add_struct(brna, "PreferencesView");
   srna.sdna("UserDef")
@@ -5213,8 +5210,7 @@ static void rna_def_userdef_view(BlenderRNA *brna)
   /* View2D Grid Displays */
   srna.add_int("view2d_grid_spacing_min", PROP_PIXEL)
       .sdna("v2d_min_gridsize")
-      .range(1, 500)
-      /* XXX: perhaps the lower range should only go down to 5? */
+      .range(1, 500) /* XXX: perhaps the lower range should only go down to 5? */
       .label("2D View Minimum Grid Spacing")
       .description("Minimum number of pixels between each gridline in 2D Viewports")
       .update("rna_userdef_update");
@@ -5279,19 +5275,19 @@ static void rna_def_userdef_view(BlenderRNA *brna)
 
   /* Language. */
 
-  prop = srna.add_enum("language")
-             /* Set this flag so scripts can access language information at run-time via
-                `enum_items`. */
-             .enum_no_context()
-             .items(rna_enum_language_default_items);
+  srna.add_enum("language")
+      /* Set this flag so scripts can access language information at run-time via
+         `enum_items`. */
+      .enum_no_context()
+      .items(rna_enum_language_default_items)
 #  ifdef WITH_INTERNATIONAL
-  RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_lang_enum_properties_itemf");
+      .funcs(nullptr, nullptr, "rna_lang_enum_properties_itemf")
 #  else
-  RNA_def_property_enum_funcs(
-      prop, "rna_lang_enum_properties_get_no_international", nullptr, nullptr);
+      .funcs("rna_lang_enum_properties_get_no_international")
 #  endif
-  RNA_def_property_ui_text(prop, "Language", "Language used for translation");
-  RNA_def_property_update(prop, NC_WINDOW, "rna_userdef_language_update");
+      .label("Language")
+      .description("Language used for translation")
+      .update(NC_WINDOW, "rna_userdef_language_update");
 
   srna.add_bool("use_translate_tooltips")
       .sdna("transopts", USER_TR_TOOLTIPS)

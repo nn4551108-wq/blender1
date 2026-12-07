@@ -3428,14 +3428,13 @@ void UV_OT_smart_project(wmOperatorType *ot)
       .label("Margin Method")
       .items(pack_margin_method_items)
       .default_value(ED_UVPACK_MARGIN_SCALED);
-  RNA_def_enum(ot->srna,
-               "rotate_method",
-               /* Only show aligned options as the rotation from a projection
-                * generated from a direction vector isn't meaningful. */
-               pack_rotate_method_items + PACK_ROTATE_METHOD_AXIS_ALIGNED_OFFSET,
-               ED_UVPACK_ROTATION_AXIS_ALIGNED_Y,
-               "Rotation Method",
-               "");
+  srna.add_enum("rotate_method")
+      .label("Rotation Method")
+      .description("")
+      /* Only show aligned options as the rotation from a projection
+       * generated from a direction vector isn't meaningful. */
+      .items(pack_rotate_method_items + PACK_ROTATE_METHOD_AXIS_ALIGNED_OFFSET)
+      .default_value(ED_UVPACK_ROTATION_AXIS_ALIGNED_Y);
   srna.add_float("island_margin")
       .label("Island Margin")
       .description("Margin to reduce bleed from adjacent islands")

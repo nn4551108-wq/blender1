@@ -803,8 +803,7 @@ static void rna_def_annotation_layers_api(BlenderRNA *brna, rna::CollectionPrope
       .funcs("rna_annotation_active_layer_index_get",
              "rna_annotation_active_layer_index_set",
              "rna_annotation_active_layer_itemf")
-      .items(rna_enum_dummy_DEFAULT_items)
-      /* purely dynamic, as it maps to user-data */
+      .items(rna_enum_dummy_DEFAULT_items) /* purely dynamic, as it maps to user-data */
       .label("Active Note")
       .description("Note/Layer to add annotation strokes to")
       .update(NC_GPENCIL | ND_DATA, "rna_annotation_update");

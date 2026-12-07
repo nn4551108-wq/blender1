@@ -689,7 +689,7 @@ void properties_register(wmOperatorType *ot, int flags)
     prop = srna.add_bool("mirror").label("Mirror Editing");
     if ((flags & P_MIRROR_DUMMY) == P_MIRROR_DUMMY) {
       /* Only used so macros can disable this option. */
-      RNA_def_property_flag(prop, PROP_HIDDEN);
+      rna::PropertyBuilder(prop).hidden();
     }
   }
 

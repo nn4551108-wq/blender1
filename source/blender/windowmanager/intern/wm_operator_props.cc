@@ -344,7 +344,7 @@ static void wm_operator_properties_select_action_ex(wmOperatorType *ot,
              .default_value(default_action);
 
   if (hide_gui) {
-    RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+    rna::PropertyBuilder(prop).hidden().skip_save();
   }
 }
 
