@@ -1,0 +1,1 @@
+Referenced by issue #167746, Potential undocumented change where bpy.types.PropertyGroup no longer stores name attribute in ImportHelper/Operator class
