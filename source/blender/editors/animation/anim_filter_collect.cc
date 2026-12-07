@@ -956,6 +956,12 @@ static void collect_shape_key_channels(ChannelArena &arena, Key &key)
       continue;
     }
 
+    /* Skip creating a sentinel channel for the shape key if it doesn't match the
+     * current filter. */
+    if (!arena.filters.text_matches_filter(shape_key.name)) {
+      continue;
+    }
+
     /* Push shape key lookup key. */
     rna_path_items.append(rna_path::LookupKey{UString(shape_key.name)});
 
