@@ -1,2 +1,3 @@
 Referenced by commit 6dc9cd366a2, Fix: Cycles volume assert on Windows due to wrong comparator
 Referenced by issue #144167, Fix: Cycles volume assert on Windows due to wrong comparator
+Referenced by commit c994cf0b67d84a01822a8e3a2be3794ba71d0652, Fix: Cycles: Volume wrong stochastic sampling with some nodes
