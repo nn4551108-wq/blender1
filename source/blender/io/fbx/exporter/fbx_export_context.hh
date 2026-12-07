@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 
 #include "BLI_map.hh"
@@ -136,6 +137,8 @@ struct FbxExportContext : NonCopyable, NonMovable {
   Vector<std::pair<std::string, const PackedFile *>> packed_texture_writes;
   /* Generated paths (lowercase) of packed images without a file path. */
   Set<std::string> packed_texture_paths;
+  /* Contents of embedded image files. */
+  Vector<std::unique_ptr<Vector<char>>> embedded_files;
   FbxExportContext(Main *bmain, Depsgraph *depsgraph, const FBXExportParams &params);
   ~FbxExportContext();
   Object *get_evaluated_object(int64_t node_index) const;

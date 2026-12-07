@@ -37,15 +37,8 @@ namespace blender::io::fbx {
 
 static Mesh *triangulate_mesh(const Mesh &mesh)
 {
-  const OffsetIndices faces = mesh.faces();
-  bool needs_triangulation = false;
-  for (const int face : faces.index_range()) {
-    if (faces[face].size() > 3) {
-      needs_triangulation = true;
-      break;
-    }
-  }
-  if (!needs_triangulation) {
+  /* Faces have at least three corners, so more means some are not triangles. */
+  if (mesh.corners_num <= mesh.faces_num * 3) {
     return nullptr;
   }
 

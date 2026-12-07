@@ -231,14 +231,19 @@ static ufbxw_video export_video(FbxExportContext &ctx, const Image &image)
     ufbxw_video_set_relative_filename(ctx.fbx, video, relative.c_str());
     export_custom_properties(ctx, video.id, image.id);
     if (ctx.params.texture_mode == eFBXTextureMode::Embed) {
+      /* Reference the image data instead of copying it into the FBX scene.
+       * Packed data is shared with the original image, so it stays valid until
+       * the export finishes. */
       if (packed) {
         ufbxw_video_set_content(
-            ctx.fbx, video, ufbxw_copy_byte_array(ctx.fbx, packed->data, packed->size));
+            ctx.fbx, video, ufbxw_external_byte_array(ctx.fbx, packed->data, packed->size));
       }
       else {
-        if (const std::optional<Vector<char>> data = BLI_file_read_binary_as_mem(source)) {
+        if (std::optional<Vector<char>> data = BLI_file_read_binary_as_mem(source)) {
+          ctx.embedded_files.append(std::make_unique<Vector<char>>(std::move(*data)));
+          const Vector<char> &file = *ctx.embedded_files.last();
           ufbxw_video_set_content(
-              ctx.fbx, video, ufbxw_copy_byte_array(ctx.fbx, data->data(), data->size()));
+              ctx.fbx, video, ufbxw_external_byte_array(ctx.fbx, file.data(), file.size()));
         }
         else {
           BKE_reportf(

@@ -45,10 +45,12 @@ static ObjectIdentifier source_identifier(const HierarchyContext &context)
 {
   /* Note: Use original objects for identifiers, since evaluated objects can change with
    * depsgraph updates. */
-  HierarchyContext source_context = context;
-  source_context.object = DEG_get_original(context.object);
-  source_context.duplicator = context.duplicator ? DEG_get_original(context.duplicator) : nullptr;
-  return ObjectIdentifier::for_hierarchy_context(&source_context);
+  ObjectIdentifier identifier = ObjectIdentifier::for_hierarchy_context(&context);
+  identifier.object = DEG_get_original(identifier.object);
+  if (identifier.duplicated_by) {
+    identifier.duplicated_by = DEG_get_original(identifier.duplicated_by);
+  }
+  return identifier;
 }
 
 class FbxNodeCollector : public AbstractHierarchyWriter {
@@ -393,8 +395,7 @@ static void export_mesh_data(FbxExportContext &ctx,
                              const FbxExportNode &record,
                              Object &object,
                              const bool apply_mesh_modifiers,
-                             Map<const ID *, FbxExportMesh> &meshes,
-                             Map<const Material *, ufbxw_material> &materials)
+                             Map<const ID *, FbxExportMesh> &meshes)
 {
   const Mesh *original_mesh = !record.instance_mesh && record.object->type == OB_MESH ?
                                   id_cast<const Mesh *>(record.object->data) :
@@ -458,6 +459,11 @@ static void export_mesh_data(FbxExportContext &ctx,
   else if (!prepared.owned) {
     geometry_key = &mesh->id;
   }
+  /* Baked conversion is the identity with default settings. */
+  const FbxGeometryTransform *geometry_transform = ctx.geometry_transform.points ==
+                                                           float3x3::identity() ?
+                                                       nullptr :
+                                                       &ctx.geometry_transform;
   const auto create_mesh = [&]() {
     const Key *evaluated_keys = shape_keys ? DEG_get_evaluated(ctx.depsgraph, shape_keys) :
                                              nullptr;
@@ -477,7 +483,7 @@ static void export_mesh_data(FbxExportContext &ctx,
         object,
         evaluated_keys,
         shape_channels,
-        &ctx.geometry_transform,
+        geometry_transform,
         record.instance_mesh ? nullptr : export_subdiv_modifier(ctx, *record.object));
     const Mesh *property_mesh = original_mesh ? DEG_get_evaluated(ctx.depsgraph, original_mesh) :
                                                 mesh;
@@ -507,7 +513,7 @@ static void export_mesh_data(FbxExportContext &ctx,
   /* Materials. */
   for (int mi = 0; mi < mesh->totcol; mi++) {
     const Material *material = BKE_object_material_get_eval(object, mesh->id, mi + 1);
-    const ufbxw_material fmat = materials.lookup_or_add_cb(
+    const ufbxw_material fmat = ctx.materials.lookup_or_add_cb(
         material, [&]() { return export_material(ctx, material); });
     ufbxw_node_set_material(ctx.fbx, record.fnode, mi, fmat);
   }
@@ -516,7 +522,6 @@ static void export_mesh_data(FbxExportContext &ctx,
 void export_object_data(FbxExportContext &ctx)
 {
   Map<const ID *, FbxExportMesh> meshes;
-  Map<const Material *, ufbxw_material> &materials = ctx.materials;
 
   /* Node index and whether mesh modifiers are applied. */
   Vector<std::pair<int64_t, bool>> skinned_meshes;
@@ -553,8 +558,7 @@ void export_object_data(FbxExportContext &ctx)
       continue;
     }
     if (object->type == OB_MESH || record.instance_mesh || is_other_geometry_type(*object)) {
-      export_mesh_data(
-          ctx, record, *object, applies_mesh_modifiers(ctx, record, *object), meshes, materials);
+      export_mesh_data(ctx, record, *object, applies_mesh_modifiers(ctx, record, *object), meshes);
     }
   }
 
@@ -569,7 +573,7 @@ void export_object_data(FbxExportContext &ctx)
     Object *object = ctx.get_evaluated_object(i);
     const FbxExportNode &record = ctx.nodes[i];
     export_custom_properties(ctx, record.fnode.id, object->id);
-    export_mesh_data(ctx, record, *object, apply_mesh_modifiers, meshes, materials);
+    export_mesh_data(ctx, record, *object, apply_mesh_modifiers, meshes);
   }
   if (needs_bind_evaluation && ctx.params.export_animation) {
     /* Restore the evaluated pose before sampling animation. */
