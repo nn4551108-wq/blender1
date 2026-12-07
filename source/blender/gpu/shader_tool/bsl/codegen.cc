@@ -464,6 +464,16 @@ struct CodegenContext : NodeErrorHandler {
         return {lhs.str + string(t.str_full()) + rhs.str, ctx.table.to_class(type)};
       }
 
+      /* Assignment between classes does not require a declared `operator=`. The implicit
+       * memberwise assignment already works, and slicing to a base class was handled by the
+       * cast above. A declared `operator=` still takes precedence over the implicit one. */
+      if (op_type == Assign && !lhs.type->is_builtin() && !rhs.type->is_builtin() &&
+          !lhs.type->has_operator(OperatorType::Assign) &&
+          (lhs.type == rhs.type || !rhs.type->get_path_to_base_class(*lhs.type).empty()))
+      {
+        return {lhs.str + string(t.str_full()) + rhs.str, *lhs.type};
+      }
+
       /* Try operator overloading. */
       OperatorType op_t = operator_id_from_token(op_type);
       auto op_lhs = lhs.type->lookup_operator(ctx.table, t, op_t, SymbolClass::LHS, *rhs.type);

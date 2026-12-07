@@ -712,6 +712,14 @@ struct ExpressionTypeParser
 
     ClassId type_id = binary_operator_return_type(*lhs.type, op_type, *rhs.type);
     if (type_id == builtin::Invalid) {
+      /* Implicit assignment between classes does not require a declared `operator=`,
+       * mirroring codegen. */
+      if (op_type == Assign && !lhs.type->is_builtin() && !rhs.type->is_builtin() &&
+          !lhs.type->has_operator(OperatorType::Assign) &&
+          (lhs.type == rhs.type || !rhs.type->get_path_to_base_class(*lhs.type).empty()))
+      {
+        return {*lhs.type, ExprFlag::IsNone};
+      }
       /* Try operator overloading, mirroring codegen. */
       OperatorType op_t = operator_id_from_token(op_type);
       auto op_lhs = lhs.type->lookup_operator(table, t, op_t, SymbolClass::LHS, *rhs.type);
