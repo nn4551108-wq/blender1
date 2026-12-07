@@ -121,8 +121,8 @@ static void do_versions_idproperty_ui_data(Main *bmain)
   }
 
   /* Nodes and node sockets. */
-  for (bNodeTree &ntree : bmain->nodetrees) {
-    for (bNode &node : ntree.nodes) {
+  FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    for (bNode &node : ntree->nodes) {
       version_idproperty_ui_data(node.prop);
       for (bNodeSocket &socket : node.inputs) {
         version_idproperty_ui_data(socket.prop);
@@ -134,9 +134,10 @@ static void do_versions_idproperty_ui_data(Main *bmain)
 
     /* Legacy sockets are already freed in previous versioning code, just ensure here if they're
      * empty. */
-    BLI_assert(BLI_listbase_is_empty(&ntree.inputs_legacy));
-    BLI_assert(BLI_listbase_is_empty(&ntree.outputs_legacy));
+    BLI_assert(BLI_listbase_is_empty(&ntree->inputs_legacy));
+    BLI_assert(BLI_listbase_is_empty(&ntree->outputs_legacy));
   }
+  FOREACH_NODETREE_END;
 
   for (Object &ob : bmain->objects) {
     /* The UI data from exposed node modifier properties is just copied from the corresponding node
