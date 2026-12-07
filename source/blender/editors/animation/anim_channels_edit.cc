@@ -5357,37 +5357,20 @@ static wmOperatorStatus graphkeys_view_selected_channels_exec(bContext *C, wmOpe
       BLI_assert_unreachable();
       return OPERATOR_CANCELLED;
     }
-    bool show_summary = false;
-    if (CTX_wm_area(C)->spacetype == SPACE_ACTION) {
-      show_summary = dope_sheet->filterflag & ADS_FILTER_SUMMARY;
-    }
+    const ChannelVisitRule visit_rule = ChannelVisitRule::VISIBLE | ChannelVisitRule::SELECTED |
+                                        ChannelVisitRule::IGNORE_CHILDREN_OF_VISITED;
     Set<AnimationChannel *> visited_channels;
-    foreach_expanded(
-        *arena->root(), show_summary, [&](AnimationChannel &channel, int /* row_index */) {
-          if (!channel.is_selected()) {
-            return;
-          }
-          if (!visited_channels.add(&channel)) {
-            /* Channel already visited by `get_channel_bounds`. */
-            return;
-          }
-          ScrArea *area = CTX_wm_area(C);
-          ChannelTag *id_tag = channel.tags().first_by_type(ChannelTagType::ANIMATED_ID);
-          ID *id = id_tag ? id_tag->source_data().owner_id : nullptr;
-          std::optional<rctf> channel_data_bounds = get_channel_data_bounds(
-              channel, area->spacedata.first(), CTX_data_scene(C), id);
-          if (channel_data_bounds) {
-            BLI_rctf_union(&bounds, &channel_data_bounds.value());
-            valid_bounds = true;
-          }
-          if (channel.type() == AnimationChannelType::SUMMARY) {
-            /* `get_channel_bounds` visits all children of summaries and already returns their
-             * combined bounds. No need to visit them again. */
-            SummaryChannel &summary_channel = static_cast<SummaryChannel &>(channel);
-            foreach_channel(summary_channel,
-                            [&](AnimationChannel &child) { visited_channels.add(&child); });
-          }
-        });
+    foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
+      ScrArea *area = CTX_wm_area(C);
+      ChannelTag *id_tag = channel.tags().first_by_type(ChannelTagType::ANIMATED_ID);
+      ID *id = id_tag ? id_tag->source_data().owner_id : nullptr;
+      std::optional<rctf> channel_data_bounds = get_channel_data_bounds(
+          channel, area->spacedata.first(), CTX_data_scene(C), id);
+      if (channel_data_bounds) {
+        BLI_rctf_union(&bounds, &channel_data_bounds.value());
+        valid_bounds = true;
+      }
+    });
   }
   else {
     ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
@@ -5461,32 +5444,6 @@ static void ANIM_OT_channels_view_selected(wmOperatorType *ot)
                              true,
                              "Use Preview Range",
                              "Ignore frames outside of the preview range");
-}
-
-/* Return the channel at the given y coordinates. This assumes that the channel height is known
- * which at the time of writing this is guaranteed due to how the drawing code is set up. See
- * `draw_dopesheet_key_area`. */
-static ed::animfilter::AnimationChannel *find_channel_at_y(ed::animfilter::ChannelArena &arena,
-                                                           ARegion &region,
-                                                           const float region_y,
-                                                           const bool show_summary)
-{
-  using namespace ed::animfilter;
-  if (!arena.root()) {
-    return nullptr;
-  }
-  const float channel_step = ANIM_UI_get_channel_step();
-  const float first_channel = ANIM_UI_get_first_channel_top(&region.v2d);
-
-  const float v2d_y = ui::view2d_region_to_view_y(&region.v2d, region_y);
-  AnimationChannel *channel_under_cursor = nullptr;
-  foreach_expanded(*arena.root(), show_summary, [&](AnimationChannel &channel, int row_index) {
-    const float row_top = first_channel - row_index * channel_step;
-    if (v2d_y < row_top && v2d_y > row_top - channel_step) {
-      channel_under_cursor = &channel;
-    }
-  });
-  return channel_under_cursor;
 }
 
 static wmOperatorStatus graphkeys_channel_view_pick_invoke(bContext *C,
