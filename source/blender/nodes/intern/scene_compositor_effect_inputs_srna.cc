@@ -24,6 +24,11 @@
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
+/* TEMPORARY RNA dump. */
+namespace blender {
+void RNA_debug_dump_generated(BlenderRNA *brna);
+}
+
 namespace blender::nodes {
 
 static std::optional<std::string> rna_SceneCompositorEffectInputProperty_path(
@@ -121,6 +126,8 @@ std::shared_ptr<GeneratedTreeSrnaData> create_scene_compositor_effect_inputs_srn
   prop = RNA_def_pointer_runtime(srna, "panels", panels_srna, "Panels", "Settings for panels");
   RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 
+  /* TEMPORARY RNA dump. */
+  RNA_debug_dump_generated(generated->generated_rna);
   return generated;
 }
 

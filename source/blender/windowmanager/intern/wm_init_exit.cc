@@ -388,6 +388,11 @@ void WM_init(bContext *C, int argc, const char **argv)
   WM_keyconfig_update_on_startup(G_MAIN->wm.first());
 
   wm_homefile_read_post(C, params_file_read_post);
+
+  /* TEMPORARY RNA dump. */
+  void RNA_debug_dump(BlenderRNA * brna);
+  BlenderRNA &RNA_blender_rna_get();
+  RNA_debug_dump(&RNA_blender_rna_get());
 }
 
 static bool wm_init_splash_show_on_startup_check()
@@ -526,6 +531,11 @@ void WM_exit_ex(bContext *C, const bool do_python_exit, const bool do_user_exit_
    * if automated scripts happen to write changes to the preferences for example.
    * Saving #BLENDER_QUIT_FILE is also not likely to be desired either. */
   BLI_assert(G.background ? (do_user_exit_actions == false) : true);
+
+  /* TEMPORARY RNA dump. */
+  void RNA_debug_dump_exit(BlenderRNA * brna);
+  BlenderRNA &RNA_blender_rna_get();
+  RNA_debug_dump_exit(&RNA_blender_rna_get());
 
   if (C) {
     /* Run `exit_pre` Python handlers. */
