@@ -29,11 +29,6 @@
 
 #include "PRF_profile.hh"
 
-/* TEMPORARY RNA dump. */
-namespace blender {
-void RNA_debug_dump_generated(BlenderRNA *brna);
-}
-
 namespace blender::nodes {
 
 static constexpr EnumPropertyItem input_type_item_fallback = {
@@ -244,8 +239,6 @@ std::shared_ptr<GeneratedTreeSrnaData> create_geometry_nodes_rna_for_modifier(
       .description("Settings for panels")
       .overridable_library();
 
-  /* TEMPORARY RNA dump. */
-  RNA_debug_dump_generated(generated->generated_rna);
   return generated;
 }
 

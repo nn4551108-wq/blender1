@@ -444,7 +444,6 @@ add_custom_command(
 set(SRC
   rna_access.cc
   rna_access_compare_override.cc
-  rna_debug_dump.cc
   rna_define.cc
   rna_path.cc
   ${GENSRC}
