@@ -6,6 +6,7 @@
  * \ingroup bke
  */
 
+#include <algorithm>
 #include <optional>
 
 #include "MEM_guardedalloc.h"
@@ -67,6 +68,7 @@
 #include "BKE_multires.hh"
 #include "BKE_object.hh"
 #include "BKE_paint_bvh.hh"
+#include "BKE_report.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
@@ -278,6 +280,14 @@ static void mesh_free_data(ID *id)
   MEM_SAFE_DELETE(mesh->mselect);
   MEM_SAFE_DELETE(mesh->mat);
   delete mesh->runtime;
+}
+
+static void mesh_sanitize_data(ID *id, ReportList *reports)
+{
+  Mesh *mesh = reinterpret_cast<Mesh *>(id);
+  if (!bke::mesh_validate(*mesh, true)) {
+    BKE_reportf(reports, RPT_WARNING, "Corrected invalid mesh data in '%s'", BKE_id_name(*id));
+  }
 }
 
 static void mesh_foreach_id(ID *id, LibraryForeachIDData *data)
@@ -523,6 +533,7 @@ IDTypeInfo IDType_ID_ME = {
     .init_data = mesh_init_data,
     .copy_data = mesh_copy_data,
     .free_data = mesh_free_data,
+    .sanitize_data = mesh_sanitize_data,
     .make_local = nullptr,
     .foreach_id = mesh_foreach_id,
     .foreach_cache = nullptr,
@@ -530,6 +541,7 @@ IDTypeInfo IDType_ID_ME = {
     .foreach_working_space_color = mesh_foreach_working_space_color,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = mesh_blend_write,
     .blend_read_data = mesh_blend_read_data,
@@ -995,7 +1007,7 @@ void mesh_apply_spatial_organization(Mesh &mesh)
 
   MutableAttributeAccessor attributes_for_write = mesh.attributes_for_write();
   attributes_for_write.foreach_attribute([&](const bke::AttributeIter &iter) {
-    if (iter.storage_type == bke::AttrStorageType::Single) {
+    if (iter.storage_type == bke::GList::StorageType::Single) {
       return;
     }
     if (iter.domain == bke::AttrDomain::Face) {
@@ -1880,6 +1892,7 @@ void BKE_mesh_material_remap(Mesh *mesh, const uint *remap, uint remap_len)
     BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
       MAT_NR_REMAP(efa->mat_nr);
     }
+    MAT_NR_REMAP(mesh->runtime->edit_mesh->mat_nr);
   }
   else {
     MutableAttributeAccessor attributes = mesh->attributes_for_write();
@@ -2164,8 +2177,10 @@ void BKE_mesh_mselect_validate(Mesh *mesh)
     mselect_dst = nullptr;
   }
   else if (i_dst != mesh->totselect) {
-    mselect_dst = static_cast<MSelect *>(
-        MEM_realloc_uninitialized(mselect_dst, sizeof(MSelect) * i_dst));
+    MSelect *new_mselect = MEM_new_array_uninitialized<MSelect>(i_dst, __func__);
+    std::copy_n(mselect_dst, i_dst, new_mselect);
+    MEM_delete(mselect_dst);
+    mselect_dst = new_mselect;
   }
 
   mesh->totselect = i_dst;
@@ -2203,8 +2218,10 @@ void BKE_mesh_mselect_active_set(Mesh *mesh, int index, eMSelect_Type type)
 
   if (msel_index == -1) {
     /* add to the end */
-    mesh->mselect = static_cast<MSelect *>(
-        MEM_realloc_uninitialized(mesh->mselect, sizeof(MSelect) * (mesh->totselect + 1)));
+    MSelect *new_mselect = MEM_new_array_uninitialized<MSelect>(mesh->totselect + 1, __func__);
+    std::copy_n(mesh->mselect, mesh->totselect, new_mselect);
+    MEM_delete(mesh->mselect);
+    mesh->mselect = new_mselect;
     mesh->mselect[mesh->totselect].index = index;
     mesh->mselect[mesh->totselect].type = eMSelect_Type(type);
     mesh->totselect++;

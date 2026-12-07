@@ -511,6 +511,7 @@ IDTypeInfo IDType_ID_IM = {
     .init_data = image_init_data,
     .copy_data = image_copy_data,
     .free_data = image_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = nullptr,
     .foreach_cache = image_foreach_cache,
@@ -518,6 +519,7 @@ IDTypeInfo IDType_ID_IM = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = image_blend_write,
     .blend_read_data = image_blend_read_data,
@@ -2233,6 +2235,7 @@ void BKE_image_stamp_buf(Scene *scene,
                          const StampData *stamp_data_template,
                          ImBuf *ibuf)
 {
+  std::lock_guard lock(blf_mono_font_render_mutex);
   StampData stamp_data;
   int w, h, pad;
   int x, y, y_ofs;
