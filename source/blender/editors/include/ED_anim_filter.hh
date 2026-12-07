@@ -898,9 +898,17 @@ class GreasePencilChannel : public DataChannel {
 
 class SentinelChannel : public DataChannel {
  public:
-  SentinelChannel(ParsedSourcePath source_rna_path)
+  /**
+   * Constructor.
+   *
+   * For sentinel channels the `PointerRNA` and `ParsedSourcePath` parameters
+   * generally match the item that the deepest (child-most in terms of real
+   * data) channel tag has.
+   */
+  SentinelChannel(const PointerRNA &data_ptr, ParsedSourcePath source_rna_path)
       : DataChannel("__SENTINEL__", DataChannelType::SENTINEL, source_rna_path)
   {
+    this->source_set(data_ptr);
   }
 
   void set_setting(ChannelSettingKey /* setting */, bool /* value */) override

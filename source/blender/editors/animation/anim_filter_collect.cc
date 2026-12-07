@@ -975,7 +975,7 @@ static void collect_shape_key_channels(ChannelArena &arena, Key &key)
     /* Sentinel data channel. */
     PointerRNA shape_key_ptr = RNA_pointer_create_with_parent(key_ptr, RNA_ShapeKey, &shape_key);
     SentinelChannel *channel = arena.allocate_data_channel<SentinelChannel>(
-        ParsedRNAPathRef(rna_path_items));
+        shape_key_ptr, ParsedRNAPathRef(rna_path_items));
     channel->tags().set(tags.snapshot());
 
     /* Pop shape key lookup key. */
