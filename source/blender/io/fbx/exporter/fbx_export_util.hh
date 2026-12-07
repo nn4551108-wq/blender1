@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "BLI_map.hh"
@@ -26,10 +27,13 @@
 
 namespace blender {
 struct Bone;
+struct ID;
+struct IDProperty;
 struct Image;
 struct Key;
 struct Material;
 struct PackedFile;
+struct bPoseChannel;
 }  // namespace blender
 
 namespace blender::io::fbx {
@@ -145,5 +149,14 @@ struct FbxExportContext : NonCopyable, NonMovable {
   ~FbxExportContext();
   Object *get_evaluated_object(int64_t node_index) const;
 };
+
+std::optional<double3> animatable_custom_property_value_get(const IDProperty *prop);
+
+void export_custom_properties(const FbxExportContext &ctx, ufbxw_id element, const ID &id);
+/* Custom properties of a pose bone. */
+void export_custom_properties(const FbxExportContext &ctx,
+                              ufbxw_id element,
+                              const Object &armature,
+                              const bPoseChannel &pchan);
 
 }  // namespace blender::io::fbx

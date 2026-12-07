@@ -50,9 +50,6 @@
 #include <fmt/format.h>
 
 #include "fbx_export.hh"
-#include "fbx_export_camera.hh"
-#include "fbx_export_custom_props.hh"
-#include "fbx_export_light.hh"
 #include "fbx_export_material.hh"
 #include "fbx_export_scene.hh"
 #include "fbx_export_transform.hh"

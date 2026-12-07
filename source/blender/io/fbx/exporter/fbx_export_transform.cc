@@ -8,7 +8,7 @@
 
 #include "fbx_export_transform.hh"
 
-#include "fbx_export_custom_props.hh"
+#include "fbx_export_util.hh"
 
 #include "BKE_action.hh"
 #include "BLI_listbase.hh"

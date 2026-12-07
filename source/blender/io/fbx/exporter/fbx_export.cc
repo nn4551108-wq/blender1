@@ -14,9 +14,9 @@
 #include <thread>
 
 #include "fbx_export_anim.hh"
+#include "fbx_export_material.hh"
 #include "fbx_export_scene.hh"
 #include "fbx_export_skin.hh"
-#include "fbx_export_texture.hh"
 #include "fbx_export_transform.hh"
 
 #include "MEM_guardedalloc.h"

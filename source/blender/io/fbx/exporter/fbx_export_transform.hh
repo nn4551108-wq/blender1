@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "fbx_export_context.hh"
+#include "fbx_export_util.hh"
 
 namespace blender {
 struct bPose;

@@ -10,7 +10,11 @@
 
 #include "BLI_vector_set.hh"
 
-#include "fbx_export_context.hh"
+#include "fbx_export_util.hh"
+
+namespace blender {
+struct Light;
+}
 
 namespace blender::io::fbx {
 
@@ -45,6 +49,11 @@ class FbxHierarchyIterator : public AbstractHierarchyIterator {
 };
 
 void create_export_nodes(FbxExportContext &ctx);
+
+Vector<FbxAnimatableValue> camera_animatable_values_get(const FbxExportContext &ctx,
+                                                        const Object &object);
+Vector<FbxAnimatableValue> light_animatable_values_get(const Light &light);
+
 void export_object_data(FbxExportContext &ctx);
 
 }  // namespace blender::io::fbx
