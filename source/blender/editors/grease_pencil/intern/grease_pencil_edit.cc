@@ -2370,8 +2370,7 @@ static bool grease_pencil_separate_layer(bContext &C,
                            src_to_dst_layer_indices.as_span(),
                            grease_pencil_dst.attributes_for_write());
 
-    /* Select and activate the separated layer. */
-    layer_dst.set_selected(true);
+    /* Set the separated layer as active. */
     grease_pencil_dst.set_active_layer(&layer_dst);
 
     BKE_object_material_remove_unused(&bmain, object_dst);
