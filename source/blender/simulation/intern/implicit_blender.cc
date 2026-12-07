@@ -1640,7 +1640,7 @@ BLI_INLINE void dfdx_spring(float to[3][3], const float dir[3], float length, fl
   outerproduct(to, dir, dir);
   sub_m3_m3m3(to, I, to);
 
-  mul_m3_fl(to, (L / length));
+  mul_m3_fl(to, min_ff(1.0f, L / length));
   sub_m3_m3m3(to, to, I);
   mul_m3_fl(to, k);
 }
@@ -1683,7 +1683,7 @@ BLI_INLINE float fbderiv(float length, float L)
   float x = length / L;
   float xx = x * x;
   float xxx = xx * x;
-  return (-46.164f * xxx + 102.579f * xx - 78.166f * x + 23.116f);
+  return (-46.164f * xxx + 102.579f * xx - 78.166f * x + 23.116f) / L;
 }
 
 BLI_INLINE float fbstar(float length, float L, float kb, float cb)
@@ -1788,7 +1788,7 @@ bool SIM_mass_spring_force_spring_linear(Implicit_Data *data,
   /* This code computes not only the force, but also its derivative.
    * Zero derivative effectively disables the spring for the implicit solver.
    * Thus length > restlen makes cloth unconstrained at the start of simulation. */
-  if ((length >= restlen && length > 0) || resist_compress) {
+  if (length > ALMOST_ZERO && (length >= restlen || resist_compress)) {
     float stretch_force;
 
     damping = damping_tension;
@@ -1796,12 +1796,16 @@ bool SIM_mass_spring_force_spring_linear(Implicit_Data *data,
     stretch_force = stiffness_tension * (length - restlen);
     if (clamp_force > 0.0f && stretch_force > clamp_force) {
       stretch_force = clamp_force;
+      outerproduct(dfdx, dir, dir);
+      sub_m3_m3m3(dfdx, I, dfdx);
+      mul_m3_fl(dfdx, -clamp_force / length);
+    }
+    else {
+      dfdx_spring(dfdx, dir, length, restlen, stiffness_tension);
     }
     mul_v3_v3fl(f, dir, stretch_force);
-
-    dfdx_spring(dfdx, dir, length, restlen, stiffness_tension);
   }
-  else if (new_compress) {
+  else if (new_compress && restlen > ALMOST_ZERO) {
     /* This is based on the Choi and Ko bending model,
      * which works surprisingly well for compression. */
     float kb = stiffness_compression;
