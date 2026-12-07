@@ -799,8 +799,8 @@ static void push_undo_tiles(ImageData &image_data,
     const ImBuf *orig_buffer = ED_image_paint_tile_push(
         undo_tiles, image_data.image, &image_buffer, &tile_user, tile_x, tile_y, nullptr, nullptr);
     if (image_data.limit_stroke_opacity) {
-      const int2 tile_start = int2(tile_x, tile_y) << ED_IMAGE_UNDO_TILE_BITS;
-      const int2 size = math::min(int2(ED_IMAGE_UNDO_TILE_SIZE),
+      const int2 tile_start = int2(tile_x, tile_y) << SCRATCH_TILE_BITS;
+      const int2 size = math::min(int2(SCRATCH_TILE_SIZE),
                                   int2(image_buffer.x, image_buffer.y) - tile_start);
       stroke_tile_ensure(image_data,
                          stroke_tiles,
