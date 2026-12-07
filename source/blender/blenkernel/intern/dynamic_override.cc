@@ -616,7 +616,7 @@ void rule_move(Main &bmain,
                DynamicOverride &dynoverride,
                DynamicOverrideRule &anchor_rule,
                DynamicOverrideRule &moved_rule,
-               bool move_after)
+               const bool move_after)
 {
   bool is_moved_down = false;
   for (DynamicOverrideRule *rule_iter = moved_rule.next; rule_iter; rule_iter = rule_iter->next) {
@@ -731,6 +731,7 @@ DynamicOverrideRuleProperty *rule_rna_property_add(Main &bmain,
     return nullptr;
   }
 
+  /* Pass `nullptr` as Main to get a 'raw copy', so that no extra 'update' code is called. */
   RNA_property_copy(nullptr, override_data_ptr, target_data_ptr, override_rna_prop, target_prop);
   RNA_property_copy(nullptr, original_data_ptr, target_data_ptr, original_rna_prop, target_prop);
 
@@ -1107,13 +1108,13 @@ static std::optional<std::string> rna_path_rename_fix(
 void fix_rna_paths_rename(Main &bmain,
                           DynamicOverride &dynamic_override,
                           ID &target_id,
-                          StringRef prefix,
-                          StringRefNull old_infix,
-                          StringRefNull new_infix,
-                          int old_subscript,
-                          int new_subscript,
-                          bool verify_paths,
-                          bool infix_is_name)
+                          const StringRef prefix,
+                          const StringRefNull old_infix,
+                          const StringRefNull new_infix,
+                          const int old_subscript,
+                          const int new_subscript,
+                          const bool verify_paths,
+                          const bool infix_is_name)
 {
   auto &&[old_key, new_key] = RNA_generate_keys_for_path_rename(
       old_infix, new_infix, old_subscript, new_subscript, infix_is_name);
@@ -1160,13 +1161,13 @@ void fix_rna_paths_rename(Main &bmain,
 
 void fix_rna_paths_rename(Main &bmain,
                           ID &target_id,
-                          StringRef prefix,
-                          StringRefNull old_infix,
-                          StringRefNull new_infix,
-                          int old_subscript,
-                          int new_subscript,
-                          bool verify_paths,
-                          bool infix_is_name)
+                          const StringRef prefix,
+                          const StringRefNull old_infix,
+                          const StringRefNull new_infix,
+                          const int old_subscript,
+                          const int new_subscript,
+                          const bool verify_paths,
+                          const bool infix_is_name)
 {
   for (DynamicOverride &dynamic_override : bmain.dynamic_overrides) {
     fix_rna_paths_rename(bmain,

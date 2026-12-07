@@ -3814,7 +3814,7 @@ void DepsgraphRelationBuilder::build_dynamic_override(DynamicOverride *dynamic_o
   build_animdata(&dynamic_override->id);
   build_parameters(&dynamic_override->id);
 
-  /* TODO: dependencies (imported DynamicOverride IDs). */
+  /* TODO: dependencies (imported DynamicOverride IDs), see #132565. */
 }
 
 void DepsgraphRelationBuilder::build_copy_on_write_relations()

@@ -1431,52 +1431,53 @@ void DepsgraphNodeBuilder::build_dynamic_property_override_rule(
   ID *id_cow = get_cow_id(&id);
 
   const RNAPath rna_path = {property.rna_path};
-  ensure_operation_node(
-      &id,
-      NodeType::PARAMETERS,
-      OperationCode::DRIVER,
-      [id_cow, dynamic_override_cow, rule_i, rna_path](blender::Depsgraph * /*depsgraph*/) {
-        const DynamicOverrideRule *rule_cow = static_cast<const DynamicOverrideRule *>(
-            BLI_findlink(&dynamic_override_cow->rules, rule_i));
-        BLI_assert(rule_cow && rule_cow->type == DynamicOverrideRuleType::IDData);
-        const DynamicOverrideRuleIDData &rule_iddata_cow =
-            reinterpret_cast<const DynamicOverrideRuleIDData &>(*rule_cow);
-        const DynamicOverrideRuleProperty *property_cow =
-            bke::dynoverride::rule_rna_property_lookup(*rule_cow, rna_path);
-        BLI_assert(property_cow);
+  auto ensure_operation_node_cb = [id_cow, dynamic_override_cow, rule_i, rna_path](
+                                      blender::Depsgraph * /*depsgraph*/) -> void {
+    const DynamicOverrideRule *rule_cow = static_cast<const DynamicOverrideRule *>(
+        BLI_findlink(&dynamic_override_cow->rules, rule_i));
+    BLI_assert(rule_cow && rule_cow->type == DynamicOverrideRuleType::IDData);
+    const DynamicOverrideRuleIDData &rule_iddata_cow =
+        reinterpret_cast<const DynamicOverrideRuleIDData &>(*rule_cow);
+    const DynamicOverrideRuleProperty *property_cow = bke::dynoverride::rule_rna_property_lookup(
+        *rule_cow, rna_path);
+    BLI_assert(property_cow);
 
-        PointerRNA id_cow_ptr = RNA_id_pointer_create(id_cow);
-        PointerRNA data_cow_ptr;
-        PropertyRNA *data_cow_rna_prop;
-        RNA_path_resolve(&id_cow_ptr,
-                         bke::dynoverride::rule_property_rna_path_parsed(*property_cow),
-                         &data_cow_ptr,
-                         &data_cow_rna_prop);
-        if (!data_cow_ptr.data || !data_cow_rna_prop) {
-          return;
-        }
+    PointerRNA id_cow_ptr = RNA_id_pointer_create(id_cow);
+    PointerRNA data_cow_ptr;
+    PropertyRNA *data_cow_rna_prop;
+    RNA_path_resolve(&id_cow_ptr,
+                     bke::dynoverride::rule_property_rna_path_parsed(*property_cow),
+                     &data_cow_ptr,
+                     &data_cow_rna_prop);
+    if (!data_cow_ptr.data || !data_cow_rna_prop) {
+      return;
+    }
 
-        PointerRNA override_data_ptr = RNA_pointer_create_id_subdata(
-            dynamic_override_cow->id,
-            RNA_DynamicOverrideRuleIDDataOverrideValues,
-            const_cast<DynamicOverrideRuleIDData *>(&rule_iddata_cow));
-        PropertyRNA *override_rna_prop = RNA_struct_find_property(
-            &override_data_ptr,
-            bke::dynoverride::rule_property_rna_identifier(*property_cow).c_str());
-        if (!override_data_ptr.data || !override_rna_prop) {
-          BLI_assert_unreachable();
-          return;
-        }
-        RNA_property_copy(nullptr,
-                          data_cow_ptr,
-                          override_data_ptr,
-                          data_cow_rna_prop,
-                          override_rna_prop,
-                          -1,
-                          -1,
-                          RNAPropertyCopyFlag::IgnoreNonEditable);
-      },
-      property.rna_path);
+    PointerRNA override_data_ptr = RNA_pointer_create_id_subdata(
+        dynamic_override_cow->id,
+        RNA_DynamicOverrideRuleIDDataOverrideValues,
+        const_cast<DynamicOverrideRuleIDData *>(&rule_iddata_cow));
+    PropertyRNA *override_rna_prop = RNA_struct_find_property(
+        &override_data_ptr, bke::dynoverride::rule_property_rna_identifier(*property_cow).c_str());
+    if (!override_data_ptr.data || !override_rna_prop) {
+      BLI_assert_unreachable();
+      return;
+    }
+    RNA_property_copy(nullptr,
+                      data_cow_ptr,
+                      override_data_ptr,
+                      data_cow_rna_prop,
+                      override_rna_prop,
+                      -1,
+                      -1,
+                      RNAPropertyCopyFlag::IgnoreNonEditable);
+  };
+
+  ensure_operation_node(&id,
+                        NodeType::PARAMETERS,
+                        OperationCode::DRIVER,
+                        ensure_operation_node_cb,
+                        property.rna_path);
 
   build_rna_path_id_property(RNA_id_pointer_create(&id), property.rna_path);
 }
@@ -2515,7 +2516,7 @@ void DepsgraphNodeBuilder::build_dynamic_override(DynamicOverride *dynamic_overr
   build_animdata(&dynamic_override->id);
   build_parameters(&dynamic_override->id);
 
-  /* TODO: dependencies (imported DynamicOverride IDs). */
+  /* TODO: dependencies (imported DynamicOverride IDs), see #132565. */
 }
 
 static bool strip_node_build_cb(Strip *strip, void *user_data)

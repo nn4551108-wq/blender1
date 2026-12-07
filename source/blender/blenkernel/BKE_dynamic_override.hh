@@ -50,6 +50,7 @@ DynamicOverrideRuleIDData &rule_iddata_ensure_for_id(Main &bmain,
                                                      ID &owner_id);
 
 DynamicOverrideRule *rule_lookup_by_name(DynamicOverride &dynamic_override, StringRef rule_name);
+/** Set the rule name, also ensure its uniqueness. */
 void rule_name_set(DynamicOverride &dynamic_override,
                    DynamicOverrideRule &rule,
                    StringRef rule_name);

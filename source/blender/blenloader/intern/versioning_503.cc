@@ -347,14 +347,6 @@ void do_versions_after_linking_503(FileData * /*fd*/, Main *bmain)
    *
    * \note Keep this message at the bottom of the function.
    */
-  /* Temp for WIP dev testing files, to be removed. */
-  {
-    for (DynamicOverride &dynoverride : bmain->dynamic_overrides) {
-      for (DynamicOverrideRule &rule : dynoverride.rules) {
-        rule.target_filter.id_type = GS(rule.target_filter.target_id->name);
-      }
-    }
-  }
 }
 
 void blo_do_versions_503(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
