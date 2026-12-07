@@ -1,1 +1,2 @@
 Referenced by pull request #167782, Fix: Mesh: Draw: Potential crash extracting normals with loose edges
+Referenced by commit c811f9f78c925d01ca08bb1f03fa2901ac37d2bb, Fix: Mesh: Draw: Potential crash extracting normals with loose edges
