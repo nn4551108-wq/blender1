@@ -1510,11 +1510,22 @@ static std::shared_ptr<DictionaryValue> serialize_geometry_set(const GeometrySet
   return io_geometry;
 }
 
+static std::shared_ptr<io::serialize::Value> serialize_float(const float value)
+{
+  if (std::isfinite(value)) {
+    return std::make_shared<io::serialize::DoubleValue>(value);
+  }
+  if (std::isnan(value)) {
+    return std::make_shared<io::serialize::StringValue>("nan");
+  }
+  return std::make_shared<io::serialize::StringValue>(value > 0.0f ? "inf" : "-inf");
+}
+
 static std::shared_ptr<io::serialize::ArrayValue> serialize_float_array(const Span<float> values)
 {
   auto io_value = std::make_shared<io::serialize::ArrayValue>();
   for (const float value : values) {
-    io_value->append_double(value);
+    io_value->append(serialize_float(value));
   }
   return io_value;
 }
@@ -1534,7 +1545,7 @@ static std::shared_ptr<io::serialize::Value> serialize_primitive_value(
   switch (data_type) {
     case CD_PROP_FLOAT: {
       const float value = *static_cast<const float *>(value_ptr);
-      return std::make_shared<io::serialize::DoubleValue>(value);
+      return serialize_float(value);
     }
     case CD_PROP_FLOAT2: {
       const float2 value = *static_cast<const float2 *>(value_ptr);
@@ -1635,6 +1646,21 @@ static std::optional<float> deserialize_float(const io::serialize::Value &io_val
   }
   if (const io::serialize::IntValue *io_int = io_value.as_int_value()) {
     return io_int->value();
+  }
+  if (const io::serialize::StringValue *io_str = io_value.as_string_value()) {
+    if (io_str->value() == "nan") {
+      return std::numeric_limits<float>::quiet_NaN();
+    }
+    if (io_str->value() == "inf") {
+      return std::numeric_limits<float>::infinity();
+    }
+    if (io_str->value() == "-inf") {
+      return -std::numeric_limits<float>::infinity();
+    }
+  }
+  if (io_value.type() == io::serialize::eValueType::Null) {
+    /* Older bakes serialized non-finite floats as JSON null. */
+    return std::numeric_limits<float>::quiet_NaN();
   }
   return std::nullopt;
 }
