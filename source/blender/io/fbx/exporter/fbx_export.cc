@@ -9,9 +9,7 @@
 #include "fbx_export.hh"
 
 #include <atomic>
-#include <condition_variable>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <thread>
 
@@ -100,53 +98,24 @@ static ufbxw_coordinate_axis fbx_coordinate_axis(const float3 &axis)
 /* ufbx_write threading: similar to their upstream `extra/ufbxw_cpp_threads.h`,
  * except using our own task pool. */
 
-struct UfbxwThreadSync {
-  struct Slot {
-    std::mutex mutex;
-    std::condition_variable cv;
-  };
-  static constexpr int slot_bits = 4;
-  Slot slots[1 << slot_bits];
-
-  Slot &slot_for(const uint32_t *ptr)
-  {
-    const uint64_t hash = uint64_t(uintptr_t(ptr)) * 0x9E3779B97F4A7C15ull;
-    return this->slots[hash >> (64 - slot_bits)];
-  }
-};
-
 static void *ufbxw_sync_init(void * /*user*/)
 {
-  return MEM_new<UfbxwThreadSync>(__func__);
+  /* No context is needed, but ufbx_write requires the callback and a non-null result. */
+  static char dummy;
+  return &dummy;
 }
 
-static void ufbxw_sync_wait(void * /*user*/, void *ctx, uint32_t *p_value, uint32_t ref_value)
+static void ufbxw_sync_wait(void * /*user*/, void * /*ctx*/, uint32_t *p_value, uint32_t ref_value)
 {
-  UfbxwThreadSync::Slot &slot = static_cast<UfbxwThreadSync *>(ctx)->slot_for(p_value);
-  std::unique_lock lock(slot.mutex);
-  while (std::atomic_ref(*p_value).load(std::memory_order_acquire) == ref_value) {
-    slot.cv.wait(lock);
-  }
+  std::atomic_ref(*p_value).wait(ref_value, std::memory_order_acquire);
 }
 
 static void ufbxw_sync_notify(void * /*user*/,
-                              void *ctx,
+                              void * /*ctx*/,
                               uint32_t *p_value,
                               uint32_t /*wake_count*/)
 {
-  UfbxwThreadSync::Slot &slot = static_cast<UfbxwThreadSync *>(ctx)->slot_for(p_value);
-  /* Taking the mutex makes sure that any waiter that saw the old value is already waiting on
-   * the condition variable, so the notification below is not lost. Other addresses can
-   * share the slot, so wake all waiters; they re-check their values. */
-  {
-    std::lock_guard lock(slot.mutex);
-  }
-  slot.cv.notify_all();
-}
-
-static void ufbxw_sync_free(void * /*user*/, void *ctx)
-{
-  MEM_delete(static_cast<UfbxwThreadSync *>(ctx));
+  std::atomic_ref(*p_value).notify_all();
 }
 
 static void ufbxw_pool_task_run(TaskPool *__restrict pool, void * /*taskdata*/)
@@ -186,7 +155,6 @@ static void setup_ufbxw_threading(ufbxw_save_opts &opts)
   opts.thread_sync.init_fn = ufbxw_sync_init;
   opts.thread_sync.wait_fn = ufbxw_sync_wait;
   opts.thread_sync.notify_fn = ufbxw_sync_notify;
-  opts.thread_sync.free_fn = ufbxw_sync_free;
   opts.thread_pool.init_fn = ufbxw_pool_init;
   opts.thread_pool.run_fn = ufbxw_pool_run;
   opts.thread_pool.free_fn = ufbxw_pool_free;
