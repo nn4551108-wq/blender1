@@ -461,26 +461,8 @@ void Resources::update_theme_settings(const DRWContext *ctx, const State &state)
   gb.size_viewport_inv = 1.0f / gb.size_viewport;
 
   if (state.v3d) {
-    eRenderEngineUseBackfaceCulling use_backface_culling = RE_USE_BACKFACE_CULLING_NONE;
-    if (state.v3d->shading.flag & V3D_SHADING_BACKFACE_CULLING &&
-        state.v3d->shading.type == OB_SOLID)
-    {
-      use_backface_culling = RE_USE_BACKFACE_CULLING_ALL;
-    }
-    if (ELEM(state.v3d->shading.type, OB_MATERIAL, OB_RENDER)) {
-      if (BKE_scene_uses_blender_workbench(ctx->scene)) {
-        use_backface_culling = ctx->scene->display.shading.flag & V3D_SHADING_BACKFACE_CULLING ?
-                                   RE_USE_BACKFACE_CULLING_ALL :
-                                   RE_USE_BACKFACE_CULLING_NONE;
-      }
-      else if (state.rv3d->runtime->view_render) {
-        RenderEngine *render_engine = RE_view_engine_get(state.rv3d->runtime->view_render);
-        if (render_engine && render_engine->type->view_use_backface_culling) {
-          use_backface_culling = render_engine->type->view_use_backface_culling(render_engine,
-                                                                                ctx->scene);
-        }
-      }
-    }
+    eRenderEngineUseBackfaceCulling use_backface_culling = get_use_backface_culling(
+        state.v3d, state.rv3d, ctx->scene);
 
     gb.backface_culling = use_backface_culling == RE_USE_BACKFACE_CULLING_ALL;
     const View3DShading &shading = state.v3d->shading;
