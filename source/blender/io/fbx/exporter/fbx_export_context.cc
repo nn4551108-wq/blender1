@@ -27,7 +27,7 @@ void write_static_values(ufbxw_scene *fbx, const ufbxw_id element, Span<FbxAnima
   }
 }
 
-double fbx_meters_per_unit(const eFBXSceneUnits units)
+static double fbx_meters_per_unit(const eFBXSceneUnits units)
 {
   switch (units) {
     case eFBXSceneUnits::Meters:

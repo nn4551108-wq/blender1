@@ -54,6 +54,8 @@ bool export_bones_static_rest(const FbxExportContext &ctx, int64_t armature_inde
 /* Write the current pose as static bone transforms, when no animation was written. */
 void export_bones_static_pose(FbxExportContext &ctx);
 
+ufbxw_matrix to_fbx_matrix(const double4x4 &matrix);
+
 FbxNodeTransform decompose_transform(const float4x4 &local,
                                      const float3 *previous_rotation = nullptr);
 

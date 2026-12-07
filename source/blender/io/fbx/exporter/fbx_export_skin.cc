@@ -9,8 +9,7 @@
 #include "fbx_export_skin.hh"
 #include "fbx_export_transform.hh"
 
-#include <algorithm>
-
+#include "BLI_array.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_memory_utils.hh"
@@ -73,7 +72,9 @@ void find_skin_armatures(FbxExportContext &ctx)
         }
       }
       if (armature) {
-        record.skin_armatures.append_non_duplicates(ctx.node_indices.lookup(*armature));
+        const int64_t armature_index = ctx.node_indices.lookup(*armature);
+        record.skin_armatures.append_non_duplicates(armature_index);
+        ctx.nodes[armature_index].is_skin_armature = true;
       }
     }
   }
@@ -128,13 +129,6 @@ struct FbxSkinWeights {
   Vector<ufbxw_real> weights;
 };
 
-static ufbxw_matrix to_fbx_matrix(const double4x4 &matrix)
-{
-  ufbxw_matrix result;
-  std::copy_n(matrix.base_ptr(), 16, result.m);
-  return result;
-}
-
 void export_skin(const FbxExportContext &ctx,
                  const FbxExportNode &record,
                  const Mesh &mesh,
@@ -154,28 +148,31 @@ void export_skin(const FbxExportContext &ctx,
     ufbxw_bind_pose_add_node(ctx.fbx, pose, armature.fnode, armature_bind);
     const double4x4 armature_matrix(armature_bind.m);
 
-    Vector<const FbxExportBone *> group_bones;
+    /* Index into the armature's bones for each vertex group, or -1. */
+    Vector<int64_t> group_bones;
     for (const bDeformGroup &group : mesh.vertex_group_names) {
-      const FbxExportBone *bone = bones.lookup_bone(group.name);
-      group_bones.append(bone && !(bone->bone->flag & BONE_NO_DEFORM) ? bone : nullptr);
+      const int64_t index = bones.bone_indices.lookup_default(group.name, -1);
+      const bool deforms = index >= 0 && !(bones.bones[index].bone->flag & BONE_NO_DEFORM);
+      group_bones.append(deforms ? index : -1);
     }
 
-    Map<const Bone *, FbxSkinWeights> bone_weights;
+    Array<FbxSkinWeights> bone_weights(bones.bones.size());
     const Span<MDeformVert> deform_verts = mesh.deform_verts();
     for (const int vertex : deform_verts.index_range()) {
       const MDeformVert &deform = deform_verts[vertex];
       for (const MDeformWeight &weight : Span(deform.dw, deform.totweight)) {
-        if (weight.weight != 0.0f && group_bones.index_range().contains(weight.def_nr)) {
-          if (const FbxExportBone *bone = group_bones[weight.def_nr]) {
-            FbxSkinWeights &weights = bone_weights.lookup_or_add_default(bone->bone);
-            weights.vertices.append(vertex);
-            weights.weights.append(weight.weight);
-          }
+        if (weight.weight != 0.0f && group_bones.index_range().contains(weight.def_nr) &&
+            group_bones[weight.def_nr] >= 0)
+        {
+          FbxSkinWeights &weights = bone_weights[group_bones[weight.def_nr]];
+          weights.vertices.append(vertex);
+          weights.weights.append(weight.weight);
         }
       }
     }
 
-    for (const FbxExportBone &bone : bones.bones) {
+    for (const int64_t bone_index : bones.bones.index_range()) {
+      const FbxExportBone &bone = bones.bones[bone_index];
       const ufbxw_skin_cluster cluster = ufbxw_create_skin_cluster(ctx.fbx, skin, bone.node);
       ufbxw_set_name(ctx.fbx, cluster.id, bone.bone->name);
 
@@ -190,11 +187,12 @@ void export_skin(const FbxExportContext &ctx,
       const double4x4 mesh_to_bone = math::invert(bone_bind) * mesh_matrix;
       ufbxw_skin_cluster_set_transform(ctx.fbx, cluster, to_fbx_matrix(mesh_to_bone));
 
-      if (const FbxSkinWeights *weights = bone_weights.lookup_ptr(bone.bone)) {
+      const FbxSkinWeights &weights = bone_weights[bone_index];
+      if (!weights.vertices.is_empty()) {
         const ufbxw_int_buffer indices = ufbxw_copy_int_array(
-            ctx.fbx, weights->vertices.data(), weights->vertices.size());
+            ctx.fbx, weights.vertices.data(), weights.vertices.size());
         const ufbxw_real_buffer values = ufbxw_copy_real_array(
-            ctx.fbx, weights->weights.data(), weights->weights.size());
+            ctx.fbx, weights.weights.data(), weights.weights.size());
         ufbxw_skin_cluster_set_weights(ctx.fbx, cluster, indices, values);
       }
     }

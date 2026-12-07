@@ -53,26 +53,23 @@ static Mesh *triangulate_mesh(const Mesh &mesh)
     }
   }
   else {
+    bke::AttrDomain domain = bke::AttrDomain::Point;
+    Span<float3> normals;
     switch (mesh.normals_domain()) {
       case bke::MeshNormalDomain::Point:
-        attributes.add<float3>(
-            "custom_normal",
-            bke::AttrDomain::Point,
-            bke::AttributeInitVArray(VArray<float3>::from_span(mesh.vert_normals())));
+        normals = mesh.vert_normals();
         break;
       case bke::MeshNormalDomain::Face:
-        attributes.add<float3>(
-            "custom_normal",
-            bke::AttrDomain::Face,
-            bke::AttributeInitVArray(VArray<float3>::from_span(mesh.face_normals())));
+        domain = bke::AttrDomain::Face;
+        normals = mesh.face_normals();
         break;
       case bke::MeshNormalDomain::Corner:
-        attributes.add<float3>(
-            "custom_normal",
-            bke::AttrDomain::Corner,
-            bke::AttributeInitVArray(VArray<float3>::from_span(mesh.corner_normals())));
+        domain = bke::AttrDomain::Corner;
+        normals = mesh.corner_normals();
         break;
     }
+    attributes.add<float3>(
+        "custom_normal", domain, bke::AttributeInitVArray(VArray<float3>::from_span(normals)));
   }
 
   Mesh *result = geometry::mesh_triangulate(*source,

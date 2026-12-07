@@ -8,8 +8,6 @@
 
 #include "fbx_export_scene.hh"
 
-#include <algorithm>
-
 #include "fbx_export_camera.hh"
 #include "fbx_export_custom_props.hh"
 #include "fbx_export_light.hh"
@@ -225,11 +223,6 @@ static bool is_object_visible(const Object &object)
   return (object.base_flag & BASE_ENABLED_AND_MAYBE_VISIBLE_IN_VIEWPORT) != 0;
 }
 
-bool is_node_visible(const HierarchyContext &context)
-{
-  return is_object_visible(context.duplicator ? *context.duplicator : *context.object);
-}
-
 /* Whether the depsgraph evaluates the object. Disabled (hidden) objects are not evaluated at other
  * frames, so their evaluated transforms are stale. */
 static bool is_object_evaluated(const FbxExportContext &ctx, const Object &object)
@@ -306,7 +299,7 @@ void FbxHierarchyIterator::collect_node(const HierarchyContext &context)
   }
   FbxExportNode &record = this->ctx.nodes[index];
   record.matrix_world = context.matrix_world;
-  record.visible = is_node_visible(context);
+  record.visible = is_object_visible(context.duplicator ? *context.duplicator : *context.object);
   this->path_to_node.add(context.export_path, index);
 }
 
@@ -339,10 +332,14 @@ void create_export_nodes(FbxExportContext &ctx)
   }
 }
 
-static bool has_enabled_mesh_modifier(const FbxExportContext &ctx,
-                                      const FbxExportNode &record,
-                                      Object &object)
+/* Whether mesh modifiers other than skinning are applied to the exported mesh of a node. */
+static bool applies_mesh_modifiers(const FbxExportContext &ctx,
+                                   const FbxExportNode &record,
+                                   Object &object)
 {
+  if (!ctx.params.apply_modifiers) {
+    return false;
+  }
   const Scene *scene = DEG_get_evaluated_scene(ctx.depsgraph);
   const int mode = ctx.params.evaluation_mode == DAG_EVAL_RENDER ? eModifierMode_Render :
                                                                    eModifierMode_Realtime;
@@ -354,14 +351,6 @@ static bool has_enabled_mesh_modifier(const FbxExportContext &ctx,
     }
   }
   return false;
-}
-
-/* Whether mesh modifiers other than skinning are applied to the exported mesh of a node. */
-static bool applies_mesh_modifiers(const FbxExportContext &ctx,
-                                   const FbxExportNode &record,
-                                   Object &object)
-{
-  return ctx.params.apply_modifiers && has_enabled_mesh_modifier(ctx, record, object);
 }
 
 /* The Catmull-Clark modifier to export. When applying modifiers, it is the one that

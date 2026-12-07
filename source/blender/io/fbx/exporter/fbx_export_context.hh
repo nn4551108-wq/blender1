@@ -85,6 +85,8 @@ struct FbxExportNode {
   float4x4 matrix_world = float4x4::identity();
   ufbxw_node fnode = {};
   Vector<int64_t> skin_armatures; /* Indices into FbxExportContext::nodes. */
+  /* Armature that is in #skin_armatures of some node. */
+  bool is_skin_armature = false;
 };
 
 struct FbxExportContext : NonCopyable, NonMovable {
@@ -143,7 +145,5 @@ struct FbxExportContext : NonCopyable, NonMovable {
   ~FbxExportContext();
   Object *get_evaluated_object(int64_t node_index) const;
 };
-
-double fbx_meters_per_unit(eFBXSceneUnits units);
 
 }  // namespace blender::io::fbx

@@ -85,6 +85,13 @@ static float4x4 convert_bone_local(const FbxExportContext &ctx, const float4x4 &
   return ctx.node_frame_inv * local * ctx.node_frame;
 }
 
+ufbxw_matrix to_fbx_matrix(const double4x4 &matrix)
+{
+  ufbxw_matrix result;
+  std::copy_n(matrix.base_ptr(), 16, result.m);
+  return result;
+}
+
 FbxNodeTransform decompose_transform(const float4x4 &local, const float3 *previous_rotation)
 {
   FbxNodeTransform transform;
@@ -156,20 +163,10 @@ float4x4 export_bone_rest_local_matrix(const FbxExportContext &ctx, const Bone &
   return convert_bone_local(ctx, math::invert(calc_bone_rest_matrix(*bone.parent)) * matrix);
 }
 
-static bool armature_is_skeleton_only(const FbxExportContext &ctx, const int64_t armature_index)
-{
-  for (const FbxExportNode &record : ctx.nodes) {
-    if (record.skin_armatures.contains(armature_index)) {
-      return false;
-    }
-  }
-  return true;
-}
-
 bool export_bones_static_rest(const FbxExportContext &ctx, const int64_t armature_index)
 {
   /* Without animation, the static transforms are the only place for the pose. */
-  return ctx.params.export_animation && armature_is_skeleton_only(ctx, armature_index);
+  return ctx.params.export_animation && !ctx.nodes[armature_index].is_skin_armature;
 }
 
 ufbxw_node create_fbx_node(ufbxw_scene *fbx, const char *name)
@@ -307,10 +304,10 @@ void export_transforms(FbxExportContext &ctx)
    * a bind pose of the armature and its bones. Some importers read it, others only use static
    * transforms, see #export_bones_static_rest. */
   for (const auto item : ctx.armature_bones.items()) {
-    if (!armature_is_skeleton_only(ctx, item.key) || item.value.bones.is_empty()) {
+    const FbxExportNode &armature = ctx.nodes[item.key];
+    if (armature.is_skin_armature || item.value.bones.is_empty()) {
       continue;
     }
-    const FbxExportNode &armature = ctx.nodes[item.key];
     const ufbxw_bind_pose pose = ufbxw_create_bind_pose(ctx.fbx);
     ufbxw_set_name(ctx.fbx, pose.id, armature.name.c_str());
     const ufbxw_matrix armature_bind = ufbxw_node_get_global_transform(ctx.fbx, armature.fnode);
@@ -319,9 +316,7 @@ void export_transforms(FbxExportContext &ctx)
     for (const FbxExportBone &bone : item.value.bones) {
       const double4x4 bone_bind = armature_matrix *
                                   double4x4(export_bone_rest_matrix(ctx, *bone.bone));
-      ufbxw_matrix matrix;
-      std::copy_n(bone_bind.base_ptr(), 16, matrix.m);
-      ufbxw_bind_pose_add_node(ctx.fbx, pose, bone.node, matrix);
+      ufbxw_bind_pose_add_node(ctx.fbx, pose, bone.node, to_fbx_matrix(bone_bind));
     }
   }
 }
