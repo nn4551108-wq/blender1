@@ -697,7 +697,19 @@ static wmOperatorStatus actkeys_box_select_invoke(bContext *C,
   if (tweak) {
     int mval[2];
     WM_event_drag_start_mval(event, ac.region, mval);
-    if (actkeys_is_key_at_position(&ac, mval[0], mval[1])) {
+    bool is_key_at_position = false;
+    if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+      using namespace ed::animfilter;
+      ChannelArena &channels = ed::action::get_summary_tree(*C);
+      const SummaryChannel *root = channels.root();
+      is_key_at_position =
+          root &&
+          dopesheet_key_area_closest_to_pos(*root, ac.region->v2d, int2(mval[0], mval[1])).second;
+    }
+    else {
+      is_key_at_position = actkeys_is_key_at_position(&ac, mval[0], mval[1]);
+    }
+    if (is_key_at_position) {
       return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
     }
   }
