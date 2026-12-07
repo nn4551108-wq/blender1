@@ -300,7 +300,8 @@ void DEG_graph_replace_owners(Depsgraph *depsgraph,
   deg_graph->bmain = bmain;
   deg_graph->scene = scene;
   deg_graph->view_layer = view_layer;
-  deg_graph->dynamic_override_ctx_->reset_data(scene, view_layer);
+  deg_graph->dynamic_override_ctx_ = std::make_shared<bke::dynoverride::DepsgraphCtx>(scene,
+                                                                                      view_layer);
 
   if (do_update_register) {
     deg::register_graph(deg_graph);

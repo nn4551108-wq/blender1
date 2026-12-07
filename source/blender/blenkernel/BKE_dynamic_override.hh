@@ -232,15 +232,6 @@ class DepsgraphCtx final {
    * Building/updating API.
    */
 
-  /** Reset internal data, clear any cached/evaluated override info. */
-  void reset_data(Scene *scene, ViewLayer *layer)
-  {
-    scene_ = scene;
-    layer_ = layer;
-    id_targets_.reset();
-    dynamic_overrides_.reset();
-  }
-
   /**
    * Gather all active DynamicOverride IDs for the current scene & view layer.
    *

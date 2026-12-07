@@ -2164,7 +2164,8 @@ bool button_context_poll_operator(bContext *C, wmOperatorType *ot, const Button 
   return button_context_poll_operator_ex(C, but, &params);
 }
 
-void button_swap_rna_data_for_dynoverride(Button &but, const RNAOverrideStatus &override_status)
+static void button_swap_rna_data_for_dynoverride(Button &but,
+                                                 const RNAOverrideStatus &override_status)
 {
   PointerRNA *rnapoin = &but.rnapoin;
   PropertyRNA *rnaprop = but.rnaprop;
