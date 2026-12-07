@@ -13,6 +13,7 @@
 #include "BKE_editmesh.hh"
 #include "BKE_mesh_types.hh"
 #include "BKE_object.hh"
+#include "BKE_scene.hh"
 #include "BKE_view3d_runtime.hh"
 
 #include "BLI_math_matrix_c.hh"
@@ -144,13 +145,19 @@ struct Instance : public DrawEngine {
     {
       use_backface_culling = RE_USE_BACKFACE_CULLING_ALL;
     }
-    if (ELEM(draw_ctx->v3d->shading.type, OB_MATERIAL, OB_RENDER) &&
-        draw_ctx->rv3d->runtime->view_render)
-    {
-      RenderEngine *render_engine = RE_view_engine_get(draw_ctx->rv3d->runtime->view_render);
-      if (render_engine && render_engine->type->view_use_backface_culling) {
-        use_backface_culling = render_engine->type->view_use_backface_culling(render_engine,
-                                                                              draw_ctx->scene);
+    if (ELEM(draw_ctx->v3d->shading.type, OB_MATERIAL, OB_RENDER)) {
+      if (BKE_scene_uses_blender_workbench(draw_ctx->scene)) {
+        use_backface_culling = draw_ctx->scene->display.shading.flag &
+                                       V3D_SHADING_BACKFACE_CULLING ?
+                                   RE_USE_BACKFACE_CULLING_ALL :
+                                   RE_USE_BACKFACE_CULLING_NONE;
+      }
+      else if (draw_ctx->rv3d->runtime->view_render) {
+        RenderEngine *render_engine = RE_view_engine_get(draw_ctx->rv3d->runtime->view_render);
+        if (render_engine && render_engine->type->view_use_backface_culling) {
+          use_backface_culling = render_engine->type->view_use_backface_culling(render_engine,
+                                                                                draw_ctx->scene);
+        }
       }
     }
 
