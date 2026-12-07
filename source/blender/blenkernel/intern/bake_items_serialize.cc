@@ -646,6 +646,19 @@ static std::optional<int> lookup_int_in_range(const DictionaryValue &io_dict,
   return int(*value);
 }
 
+static bool has_required_array_attribute(const AttributeStorage &storage,
+                                         const StringRef name,
+                                         const AttrDomain domain,
+                                         const AttrType data_type)
+{
+  const Attribute *attr = storage.lookup(name);
+  if (!attr) {
+    return false;
+  }
+  return attr->domain() == domain && attr->data_type() == data_type &&
+         attr->storage_type() == GList::StorageType::Array;
+}
+
 static PointCloud *try_load_pointcloud(const DictionaryValue &io_geometry,
                                        const BlobReader &blob_reader,
                                        const BlobReadSharing &blob_sharing)
@@ -675,6 +688,12 @@ static PointCloud *try_load_pointcloud(const DictionaryValue &io_geometry,
   if (!load_attributes(*io_attributes, attributes, blob_reader, blob_sharing)) {
     return cancel();
   }
+  if (pointcloud->totpoint > 0 &&
+      !has_required_array_attribute(
+          pointcloud->attribute_storage.wrap(), "position", AttrDomain::Point, AttrType::Float3))
+  {
+    return cancel();
+  }
 
   if (const io::serialize::ArrayValue *io_materials = io_pointcloud->lookup_array("materials")) {
     if (!load_materials(*io_materials, pointcloud->runtime->bake_materials)) {
@@ -690,19 +709,6 @@ static bool offsets_are_valid(const Span<int> offsets, const int expected_total)
     return false;
   }
   return std::is_sorted(offsets.begin(), offsets.end());
-}
-
-static bool has_required_array_attribute(const AttributeStorage &storage,
-                                         const StringRef name,
-                                         const AttrDomain domain,
-                                         const AttrType data_type)
-{
-  const Attribute *attr = storage.lookup(name);
-  if (!attr) {
-    return false;
-  }
-  return attr->domain() == domain && attr->data_type() == data_type &&
-         attr->storage_type() == GList::StorageType::Array;
 }
 
 static std::optional<CurvesGeometry> try_load_curves_geometry(const DictionaryValue &io_curves,
@@ -761,7 +767,14 @@ static std::optional<CurvesGeometry> try_load_curves_geometry(const DictionaryVa
       return std::nullopt;
     }
   }
-  else if (!curves.attribute_storage.wrap().lookup("position")) {
+  else if (curves.attribute_storage.wrap().lookup("position")) {
+    if (!has_required_array_attribute(
+            curves.attribute_storage.wrap(), "position", AttrDomain::Point, AttrType::Float3))
+    {
+      return std::nullopt;
+    }
+  }
+  else {
     attributes.add("position", AttrDomain::Point, AttrType::Float3, AttributeInitDefaultValue());
   }
 
@@ -988,7 +1001,9 @@ static Mesh *try_load_mesh(const DictionaryValue &io_geometry,
   if (!verts_num || !edges_num || !faces_num || !corners_num) {
     return nullptr;
   }
-  if (*faces_num == 0 && *corners_num > 0) {
+  if ((*faces_num == 0 && *corners_num > 0) || (*edges_num > 0 && *verts_num == 0) ||
+      (*corners_num > 0 && (*verts_num == 0 || *edges_num == 0)))
+  {
     return nullptr;
   }
   Mesh *mesh = bke::mesh_new_no_attributes(0, 0, 0, 0);
@@ -1047,18 +1062,33 @@ static Mesh *try_load_mesh(const DictionaryValue &io_geometry,
   {
     return cancel();
   }
-  if (mesh->edges_num > 0 &&
-      !has_required_array_attribute(storage, ".edge_verts", AttrDomain::Edge, AttrType::Int32_2D))
-  {
-    return cancel();
+  if (mesh->edges_num > 0) {
+    if (!has_required_array_attribute(storage, ".edge_verts", AttrDomain::Edge, AttrType::Int32_2D))
+    {
+      return cancel();
+    }
+    for (const int2 &edge : mesh->edges()) {
+      if (edge[0] < 0 || edge[0] >= mesh->verts_num || edge[1] < 0 || edge[1] >= mesh->verts_num) {
+        return cancel();
+      }
+    }
   }
-  if (mesh->corners_num > 0 &&
-      (!has_required_array_attribute(
-           storage, ".corner_vert", AttrDomain::Corner, AttrType::Int32) ||
-       !has_required_array_attribute(
-           storage, ".corner_edge", AttrDomain::Corner, AttrType::Int32)))
-  {
-    return cancel();
+  if (mesh->corners_num > 0) {
+    if (!has_required_array_attribute(storage, ".corner_vert", AttrDomain::Corner, AttrType::Int32) ||
+        !has_required_array_attribute(storage, ".corner_edge", AttrDomain::Corner, AttrType::Int32))
+    {
+      return cancel();
+    }
+    for (const int vert : mesh->corner_verts()) {
+      if (vert < 0 || vert >= mesh->verts_num) {
+        return cancel();
+      }
+    }
+    for (const int edge : mesh->corner_edges()) {
+      if (edge < 0 || edge >= mesh->edges_num) {
+        return cancel();
+      }
+    }
   }
 
   if (const io::serialize::ArrayValue *io_materials = io_mesh->lookup_array("materials")) {
