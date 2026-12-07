@@ -94,21 +94,6 @@ void Instance::init()
      * outputs valid depth. Otherwise depth is cleared and is valid. */
     state.is_render_depth_available |= state.is_depth_only_drawing;
 
-    state.use_backface_culling = RE_USE_BACKFACE_CULLING_NONE;
-    if (state.v3d->shading.flag & V3D_SHADING_BACKFACE_CULLING &&
-        state.v3d->shading.type == OB_SOLID)
-    {
-      state.use_backface_culling = RE_USE_BACKFACE_CULLING_ALL;
-    }
-    if (ELEM(state.v3d->shading.type, OB_MATERIAL, OB_RENDER) && state.rv3d->runtime->view_render)
-    {
-      RenderEngine *render_engine = RE_view_engine_get(state.rv3d->runtime->view_render);
-      if (render_engine && render_engine->type->view_use_backface_culling) {
-        state.use_backface_culling = render_engine->type->view_use_backface_culling(render_engine,
-                                                                                    ctx->scene);
-      }
-    }
-
     if (!state.hide_overlays) {
       state.overlay = state.v3d->overlay;
       state.v3d_flag = state.v3d->flag;
@@ -475,7 +460,21 @@ void Resources::update_theme_settings(const DRWContext *ctx, const State &state)
   gb.size_viewport = ctx->viewport_size_get();
   gb.size_viewport_inv = 1.0f / gb.size_viewport;
 
-  gb.backface_culling = state.use_backface_culling == RE_USE_BACKFACE_CULLING_ALL;
+  eRenderEngineUseBackfaceCulling use_backface_culling = RE_USE_BACKFACE_CULLING_NONE;
+  if (state.v3d->shading.flag & V3D_SHADING_BACKFACE_CULLING &&
+      state.v3d->shading.type == OB_SOLID)
+  {
+    use_backface_culling = RE_USE_BACKFACE_CULLING_ALL;
+  }
+  if (ELEM(state.v3d->shading.type, OB_MATERIAL, OB_RENDER) && state.rv3d->runtime->view_render) {
+    RenderEngine *render_engine = RE_view_engine_get(state.rv3d->runtime->view_render);
+    if (render_engine && render_engine->type->view_use_backface_culling) {
+      use_backface_culling = render_engine->type->view_use_backface_culling(render_engine,
+                                                                            ctx->scene);
+    }
+  }
+
+  gb.backface_culling = use_backface_culling == RE_USE_BACKFACE_CULLING_ALL;
   if (state.v3d) {
     const View3DShading &shading = state.v3d->shading;
 

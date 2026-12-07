@@ -73,9 +73,6 @@ struct Instance : public DrawEngine {
 
   const DRWContext *draw_ctx = nullptr;
 
-  /** How to handle backface culling according to the current render engine */
-  eRenderEngineUseBackfaceCulling use_backface_culling = RE_USE_BACKFACE_CULLING_NONE;
-
  public:
   struct StaticData {
     gpu::FrameBuffer *framebuffer_select_id;
@@ -141,7 +138,7 @@ struct Instance : public DrawEngine {
       state |= DRW_STATE_CLIP_PLANES;
     }
 
-    use_backface_culling = RE_USE_BACKFACE_CULLING_NONE;
+    eRenderEngineUseBackfaceCulling use_backface_culling = RE_USE_BACKFACE_CULLING_NONE;
     if (draw_ctx->v3d->shading.flag & V3D_SHADING_BACKFACE_CULLING &&
         draw_ctx->v3d->shading.type == OB_SOLID)
     {
