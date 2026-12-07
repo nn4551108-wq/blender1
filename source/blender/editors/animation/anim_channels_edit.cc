@@ -2961,7 +2961,8 @@ static wmOperatorStatus animchannels_delete_exec(bContext *C, wmOperator * /*op*
      * channels.*/
     Set<void *> deleted_data;
     const ChannelVisitRule visit_rule = ChannelVisitRule::SELECTED | ChannelVisitRule::VISIBLE |
-                                        ChannelVisitRule::IGNORE_CHILDREN_OF_VISITED;
+                                        ChannelVisitRule::IGNORE_CHILDREN_OF_VISITED |
+                                        ChannelVisitRule::UNLOCKED;
     foreach_channel(*arena->root(), visit_rule, [&deleted_data](AnimationChannel &channel) {
       if (channel.type() == AnimationChannelType::DATA) {
         delete_datachannel_source(static_cast<DataChannel &>(channel), deleted_data);
@@ -5773,6 +5774,9 @@ static wmOperatorStatus slot_channels_move_to_new_action_exec(bContext *C, wmOpe
     }
     const ChannelVisitRule visit_rule = ChannelVisitRule::SELECTED | ChannelVisitRule::VISIBLE;
     foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
+      if (!channel.source_is_type(RNA_ActionSlot)) {
+        return;
+      }
       Slot *slot = static_cast<Slot *>(channel.source().data);
       ChannelTag *action_tag = channel.tags().first_by_type(ChannelTagType::ACTION);
       if (!action_tag) {

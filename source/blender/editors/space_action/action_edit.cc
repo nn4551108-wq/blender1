@@ -1173,6 +1173,9 @@ static bool delete_action_keys(bContext &C)
         case DataChannelType::DRIVER:
         case DataChannelType::FCURVE: {
           FCurve *fcurve = data_channel.get_source<FCurve>();
+          if (deleted_data.contains(fcurve)) {
+            return;
+          }
           const bool changed = BKE_fcurve_delete_keys_selected(*fcurve);
           if (changed && BKE_fcurve_is_empty(fcurve)) {
             ed::animfilter::delete_datachannel_source(data_channel, deleted_data);
