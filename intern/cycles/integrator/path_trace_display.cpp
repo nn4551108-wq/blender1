@@ -29,6 +29,7 @@ void PathTraceDisplay::reset(const BufferParams &buffer_params, const bool reset
   params_.size = make_int2(buffer_params.window_width, buffer_params.window_height);
 
   texture_state_.is_outdated = true;
+  texture_state_.did_draw_after_reset = false;
 
   if (!reset_rendering) {
     driver_->next_tile_begin();
@@ -37,7 +38,7 @@ void PathTraceDisplay::reset(const BufferParams &buffer_params, const bool reset
 
 void PathTraceDisplay::mark_texture_updated()
 {
-  texture_state_.is_outdated = false;
+  update_state_.texture_updated = true;
 }
 
 /* --------------------------------------------------------------------
@@ -69,6 +70,7 @@ bool PathTraceDisplay::update_begin(const int texture_width, const int texture_h
   }
 
   update_state_.is_active = true;
+  update_state_.texture_updated = false;
 
   return true;
 }
@@ -85,6 +87,12 @@ void PathTraceDisplay::update_end()
   driver_->update_end();
 
   update_state_.is_active = false;
+
+  /* Reset runs on this same thread, so it can't interleave with the update. */
+  if (update_state_.texture_updated) {
+    const thread_scoped_lock lock(mutex_);
+    texture_state_.is_outdated = false;
+  }
 }
 
 int2 PathTraceDisplay::get_texture_size() const
@@ -241,23 +249,31 @@ void PathTraceDisplay::zero()
   driver_->zero();
 }
 
-bool PathTraceDisplay::draw()
+void PathTraceDisplay::draw()
 {
   /* Get parameters within a mutex lock, to avoid reset() modifying them at the same time.
    * The drawing itself is non-blocking however, for better performance and to avoid
    * potential deadlocks due to locks held by the subclass. */
   DisplayDriver::Params params;
-  bool is_outdated;
 
   {
     const thread_scoped_lock lock(mutex_);
     params = params_;
-    is_outdated = texture_state_.is_outdated;
   }
 
   driver_->draw(params);
 
-  return !is_outdated;
+  /* Check after drawing, as the driver may wait while a reset and update happen. */
+  const thread_scoped_lock lock(mutex_);
+  if (!texture_state_.is_outdated) {
+    texture_state_.did_draw_after_reset = true;
+  }
+}
+
+bool PathTraceDisplay::did_draw_after_reset()
+{
+  const thread_scoped_lock lock(mutex_);
+  return texture_state_.did_draw_after_reset;
 }
 
 void PathTraceDisplay::flush()

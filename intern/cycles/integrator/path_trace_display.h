@@ -143,10 +143,11 @@ class PathTraceDisplay {
    * delegated to the device via the `GraphicsInterop`. */
   void zero();
 
-  /* Draw the current state of the texture.
-   *
-   * Returns true if this call did draw an updated state of the texture. */
-  bool draw();
+  /* Draw the current state of the texture. */
+  void draw();
+
+  /* True when a texture updated after the last `reset()` was drawn. */
+  bool did_draw_after_reset();
 
   /* Flush outstanding display commands before ending the render loop. */
   void flush();
@@ -169,14 +170,19 @@ class PathTraceDisplay {
   struct {
     /* True when update is in process, indicated by `update_begin()` / `update_end()`. */
     bool is_active = false;
+
+    /* True when the texture content was modified during the active update. */
+    bool texture_updated = false;
   } update_state_;
 
   /* State of the texture, which is needed for an integration with render session and interactive
    * updates and navigation. */
   struct {
-    /* Texture is considered outdated after `reset()` until the next call of
-     * `copy_pixels_to_texture()`. */
+    /* Texture is considered outdated after `reset()` until an update with new content ends. */
     bool is_outdated = true;
+
+    /* Used by the path tracer. Initially true so the first reset is not delayed. */
+    bool did_draw_after_reset = true;
 
     /* Texture size in pixels. */
     int2 size = make_int2(0, 0);
