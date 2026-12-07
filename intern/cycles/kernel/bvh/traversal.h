@@ -28,10 +28,10 @@ ccl_device
 #else
 ccl_device_noinline
 #endif
-    ccl_device_noinline bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
-                                                         const ccl_private Ray *ray,
-                                                         ccl_private Intersection *isect,
-                                                         const uint visibility)
+    bool BVH_FUNCTION_FULL_NAME(BVH)(KernelGlobals kg,
+                                     const ccl_private Ray *ray,
+                                     ccl_private Intersection *isect,
+                                     const uint visibility)
 {
   /* todo:
    * - test if pushing distance on the stack helps (for non shadow rays)
