@@ -1498,6 +1498,12 @@ void DepsgraphCtx::gather_id_targets(const bool force_reset)
 
 Span<RuleWithOwner> DepsgraphCtx::get_override_rules_for_id(ID &id) const
 {
+  const bool is_disabled = !USER_EXPERIMENTAL_TEST(&U, use_dynamic_overrides);
+
+  if (is_disabled) {
+    return {};
+  }
+
   BLI_assert(dynamic_overrides_ && id_targets_);
   return id_targets_->lookup(&id);
 }
