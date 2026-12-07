@@ -117,20 +117,17 @@ class ShapeKeyDragController : public ui::AbstractViewItemDragController {
 
 class ShapeKeyDropTarget : public ui::TreeViewItemDropTarget {
  private:
-  Object &object_;
+  Key &key_;
   KeyBlock &drop_kb_;
   int drop_index_;
 
  public:
   ShapeKeyDropTarget(ui::AbstractTreeViewItem &item,
                      ui::DropBehavior behavior,
-                     Object &object,
+                     Key &key,
                      KeyBlock &drop_kb,
                      int index)
-      : TreeViewItemDropTarget(item, behavior),
-        object_(object),
-        drop_kb_(drop_kb),
-        drop_index_(index)
+      : TreeViewItemDropTarget(item, behavior), key_(key), drop_kb_(drop_kb), drop_index_(index)
   {
   }
 
@@ -145,8 +142,8 @@ class ShapeKeyDropTarget : public ui::TreeViewItemDropTarget {
       return false;
     }
 
-    if (drag_shapekeys[0].object != &object_) {
-      *r_disabled_hint = "Cannot drag & drop Shape Keys between different objects.";
+    if (drag_shapekeys[0].key != &key_) {
+      *r_disabled_hint = "Cannot drag & drop Shape Keys between different keys.";
       return false;
     }
 
@@ -343,7 +340,7 @@ class ShapeKeyItem : public ui::AbstractTreeViewItem {
   std::unique_ptr<ui::TreeViewItemDropTarget> create_drop_target() override
   {
     return std::make_unique<ShapeKeyDropTarget>(
-        *this, ui::DropBehavior::Reorder, *shape_key_.object, *shape_key_.kb, shape_key_.index);
+        *this, ui::DropBehavior::Reorder, *shape_key_.key, *shape_key_.kb, shape_key_.index);
   }
 };
 
