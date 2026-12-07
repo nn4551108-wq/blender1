@@ -155,6 +155,7 @@ void sort_main([[resource_table]] Sort &srt,
   }
 
   float local_zdist = srt.in_zdist_buf[src_index];
+  uint local_key = srt.in_key_buf[src_index];
 
   int prefix_sum = 0;
   /* Iterate over the whole key buffer. */
@@ -175,7 +176,7 @@ void sort_main([[resource_table]] Sort &srt,
       }
       else if (srt.zdists_cache[j] == local_zdist) {
         /* Same depth, use index to order and avoid same prefix for 2 different lights. */
-        if ((group_size * i + j) < src_index) {
+        if (srt.in_key_buf[group_size * i + j] < local_key) {
           prefix_sum++;
         }
       }

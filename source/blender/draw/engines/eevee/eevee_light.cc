@@ -389,7 +389,7 @@ void LightModule::add_world_sun_light(const ObjectKey &key, bool use_diffuse, bo
              draw::LIGHT_LINK_MASK_ALL,
              light_threshold_);
 
-  sun_lights_len_ += 1;
+  light.sync_index = sun_lights_len_++;
 }
 
 void LightModule::begin_sync()
@@ -457,8 +457,7 @@ void LightModule::sync_light(const ObjectRef &ob_ref)
                ob_ref.get_shadow_set_membership(),
                light_threshold_);
   }
-  sun_lights_len_ += int(is_sun_light(light.type));
-  local_lights_len_ += int(!is_sun_light(light.type));
+  light.sync_index = is_sun_light(light.type) ? sun_lights_len_++ : local_lights_len_++;
 }
 
 void LightModule::end_sync()
@@ -472,10 +471,6 @@ void LightModule::end_sync()
   light_buf_.resize(lights_allocated);
 
   /* Track light deletion. */
-  /* Indices inside GPU data array. */
-  int sun_lights_idx = 0;
-  int local_lights_idx = sun_lights_len_;
-
   /* Fill GPU data with scene data. */
   auto it_end = light_map_.items().end();
   for (auto it = light_map_.items().begin(); it != it_end; ++it) {
@@ -486,7 +481,7 @@ void LightModule::end_sync()
       continue;
     }
 
-    int dst_idx = is_sun_light(light.type) ? sun_lights_idx++ : local_lights_idx++;
+    int dst_idx = is_sun_light(light.type) ? light.sync_index : sun_lights_len_ + light.sync_index;
     /* Put all light data into global data SSBO. */
     light_buf_[dst_idx] = light;
 

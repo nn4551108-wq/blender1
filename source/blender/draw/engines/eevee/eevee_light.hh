@@ -52,6 +52,7 @@ struct Light : public LightData, NonCopyable {
  public:
   bool initialized = false;
   bool used = false;
+  int sync_index = 0;
 
   /** Pointers to source Shadow. Type depends on `LightData::type`. */
   ShadowDirectional *directional = nullptr;
@@ -73,6 +74,7 @@ struct Light : public LightData, NonCopyable {
     *static_cast<LightData *>(this) = other;
     this->initialized = other.initialized;
     this->used = other.used;
+    this->sync_index = other.sync_index;
     this->directional = other.directional;
     this->punctual = other.punctual;
     this->shadow_set_membership = other.shadow_set_membership;
