@@ -100,8 +100,30 @@ static void idp_repr_fn_recursive(ReprState *state, const IDProperty *prop)
     case IDP_STRING: {
       if (prop->subtype == IDP_STRING_SUB_BYTE) {
         STR_APPEND_STR("b'");
-        for (const int64_t i : IndexRange(prop->len)) {
-          STR_APPEND_FMT("\\x%02x", uint(uint8_t(IDP_string_get(prop)[i])));
+        uint len = 0;
+        for (const uchar c : Span(IDP_string_get(prop), prop->len)) {
+          /* Flush the pending output if next byte's possible longest output
+           * ("\xHH") might not fit. */
+          if (len + 4 > sizeof(state->buf)) {
+            state->str_append_fn(state->user_data, state->buf, len);
+            len = 0;
+          }
+          if (c >= 32 && c < 127) {
+            if (ELEM(c, '\\', '\'')) {
+              state->buf[len++] = '\\';
+            }
+            state->buf[len++] = char(c);
+          }
+          else {
+            static constexpr char hex[] = "0123456789abcdef";
+            state->buf[len++] = '\\';
+            state->buf[len++] = 'x';
+            state->buf[len++] = hex[c >> 4];
+            state->buf[len++] = hex[c & 0xf];
+          }
+        }
+        if (len != 0) {
+          state->str_append_fn(state->user_data, state->buf, len);
         }
         STR_APPEND_STR("'");
         break;
@@ -128,7 +150,7 @@ static void idp_repr_fn_recursive(ReprState *state, const IDProperty *prop)
       break;
     }
     case IDP_BOOLEAN: {
-      STR_APPEND_FMT("%s", IDP_bool_get(prop) ? "True" : "False");
+      STR_APPEND_STR(IDP_bool_get(prop) ? "True" : "False");
       break;
     }
     case IDP_ARRAY: {
@@ -175,7 +197,7 @@ static void idp_repr_fn_recursive(ReprState *state, const IDProperty *prop)
             if (v != prop->data.pointer) {
               STR_APPEND_STR(", ");
             }
-            STR_APPEND_FMT("%s", *v ? "True" : "False");
+            STR_APPEND_STR(*v ? "True" : "False");
           }
           break;
       }
