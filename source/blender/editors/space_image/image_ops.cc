@@ -3244,12 +3244,6 @@ static wmOperatorStatus image_invert_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  ED_image_undo_push_begin_with_image(op->type->name, ima, ibuf, &iuser);
-
-  if (is_paint) {
-    ED_imapaint_clear_partial_redraw();
-  }
-
   if (ibuf->channels != 4) {
     BKE_reportf(op->reports,
                 RPT_ERROR_INVALID_INPUT,
@@ -3257,6 +3251,12 @@ static wmOperatorStatus image_invert_exec(bContext *C, wmOperator *op)
                 ibuf->channels);
     BKE_image_release_ibuf(ima, ibuf, nullptr);
     return OPERATOR_CANCELLED;
+  }
+
+  ED_image_undo_push_begin_with_image(op->type->name, ima, ibuf, &iuser);
+
+  if (is_paint) {
+    ED_imapaint_clear_partial_redraw();
   }
 
   /* TODO: make this into an IMB_invert_channels(ibuf,r,g,b,a) method!? */
