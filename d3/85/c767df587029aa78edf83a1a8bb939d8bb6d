@@ -1,2 +1,3 @@
 Referenced by issue #167345, EEVEE: AO Thickness parameter grayed out when `Raytracing` or `Fast GI Approximation` are off
 Referenced by issue #167338, EEVEE: Ambient Occlusion node has no effect when Samples is 1-4
+Referenced by issue #166139, 5.3: Candidates for corrective releases
