@@ -22,7 +22,6 @@
 
 #include "DRW_gpu_wrapper.hh"
 #include "DRW_render.hh"
-#include "RE_engine.h"
 #include "UI_resources.hh"
 #include "draw_manager.hh"
 #include "draw_meshlet.hh"
