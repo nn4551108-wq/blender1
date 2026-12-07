@@ -49,10 +49,12 @@
 #include "BKE_editmesh.hh"
 #include "BKE_layer.hh"
 #include "BKE_library.hh"
+#include "BKE_material.hh"
 #include "BKE_mesh_types.hh"
 #include "BKE_object.hh"
 #include "BKE_object_deform.h"
 #include "BKE_object_types.hh"
+#include "BKE_preview_image.hh"
 #include "BKE_report.hh"
 #include "BKE_screen.hh"
 
@@ -139,6 +141,7 @@ struct CurvesDataPanelState {
   float u_scale;
   float aspect_ratio;
   int8_t stroke_type;
+  int material_index;
 };
 
 /**
@@ -854,6 +857,7 @@ struct CurvesSelectionStatus {
   StatusValue<float> u_scale;
   StatusValue<float> aspect_ratio;
   StatusValue<int> stroke_type;
+  StatusValue<int> material_index;
 
   static CurvesSelectionStatus sum(const CurvesSelectionStatus &a, const CurvesSelectionStatus &b)
   {
@@ -876,6 +880,7 @@ struct CurvesSelectionStatus {
         StatusValue<float>::sum(a.u_scale, b.u_scale),
         StatusValue<float>::sum(a.aspect_ratio, b.aspect_ratio),
         StatusValue<int>::sum(a.stroke_type, b.stroke_type),
+        StatusValue<int>::sum(a.material_index, b.material_index),
     };
   }
 };
@@ -1017,6 +1022,9 @@ static CurvesSelectionStatus init_grease_pencil_selection_status(
                              }),
       selection,
       int(bke::greasepencil::StrokeType::Stroke));
+
+  status.material_index = init_status_from_attribute(
+      *attributes.lookup<int>("material_index", bke::AttrDomain::Curve), selection, 0);
 
   return status;
 }
@@ -3157,6 +3165,25 @@ static void handle_curves_stroke_type(bContext *C, void * /*arg1*/, void * /*arg
       });
 }
 
+static void handle_curves_material_index(bContext *C, void * /*arg1*/, void * /*arg2*/)
+{
+  using namespace blender;
+
+  apply_to_active_object(
+      C,
+      [](const CurvesDataPanelState &modified_state,
+         const IndexMask &selection,
+         bke::CurvesGeometry &curves) {
+        bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
+        if (bke::SpanAttributeWriter<int> material_index = attributes.ensure_for_write_span<int>(
+                "material_index", bke::AttrDomain::Curve))
+        {
+          index_mask::masked_fill(material_index.span, modified_state.material_index, selection);
+          material_index.finish();
+        }
+      });
+}
+
 constexpr std::array<EnumPropertyItem, 5> enum_curve_knot_mode_items{{
     {NURBS_KNOT_MODE_NORMAL,
      "NORMAL",
@@ -3262,6 +3289,49 @@ static void grease_pencil_stroke_type_menu(bContext * /*C*/,
   }
 }
 
+static void grease_pencil_material_menu(bContext *C, ui::Layout *layout, void *material_index_p)
+{
+  Object *ob = (C) ? CTX_data_active_object(C) : nullptr;
+
+  if (ob == nullptr) {
+    return;
+  }
+
+  ui::Block *block = layout->block();
+  blender::ui::block_layout_set_current(block, layout);
+  layout->column(false);
+
+  for (const int i : IndexRange(ob->totcol)) {
+    if (Material *ma = BKE_object_material_get(ob, i + 1)) {
+      ui::Button *but = uiDefIconTextBut(block,
+                                         ui::ButtonType::ButMenu,
+                                         ma->preview ? ma->preview->runtime->icon_id : ICON_NONE,
+                                         CTX_IFACE_(BLT_I18NCONTEXT_ID_GPENCIL, ma->id.name + 2),
+                                         0,
+                                         0,
+                                         UI_UNIT_X * 5,
+                                         UI_UNIT_Y,
+                                         reinterpret_cast<int *>(material_index_p),
+                                         "");
+      button_enum_prop_value_set(but, i);
+    }
+    else {
+      ui::Button *but = uiDefButV(block,
+                                  ui::ButtonType::ButMenu,
+                                  "",
+                                  0,
+                                  0,
+                                  UI_UNIT_X * 5,
+                                  UI_UNIT_Y,
+                                  reinterpret_cast<int *>(material_index_p),
+                                  0.0,
+                                  0.0,
+                                  "");
+      button_enum_prop_value_set(but, i);
+    }
+  }
+}
+
 static void view3d_panel_curve_data(const bContext *C, Panel *panel)
 {
   using namespace ed::curves;
@@ -3336,6 +3406,7 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
   current.aspect_ratio = math::safe_divide(status.aspect_ratio.value_sum,
                                            float(status.curve_count));
   current.stroke_type = math::safe_divide(status.stroke_type.value_sum, status.curve_count);
+  current.material_index = math::safe_divide(status.material_index.value_sum, status.curve_count);
 
   modified = current;
 
@@ -3570,6 +3641,40 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
                         button_func_set(but, handle_curves_aspect_ratio, nullptr, nullptr);
                         return but;
                       });
+
+    add_labeled_field(
+        IFACE_("Material"),
+        status.material_index.value_max * status.curve_count == status.material_index.value_sum,
+        [&]() {
+          ui::Button *but;
+          if (const Material *ma = BKE_object_material_get(ob, modified.material_index + 1)) {
+            but = uiDefIconTextMenuBut(block,
+                                       grease_pencil_material_menu,
+                                       &modified.material_index,
+                                       ma->preview ? ma->preview->runtime->icon_id : ICON_NONE,
+                                       CTX_IFACE_(BLT_I18NCONTEXT_ID_GPENCIL, ma->id.name + 2),
+                                       0,
+                                       0,
+                                       butw,
+                                       buth,
+                                       "");
+          }
+          else {
+            but = uiDefMenuBut(block,
+                               grease_pencil_material_menu,
+                               &modified.material_index,
+                               "",
+                               0,
+                               0,
+                               butw,
+                               buth,
+                               "");
+          }
+
+          button_type_set_menu_from_pulldown(but);
+          button_func_set(but, handle_curves_material_index, nullptr, nullptr);
+          return but;
+        });
   }
 }
 
