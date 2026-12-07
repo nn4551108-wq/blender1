@@ -111,6 +111,7 @@
 
 #include "IMB_colormanagement.hh"
 #include "IMB_imbuf.hh"
+#include "IMB_imbuf_types.hh"
 
 #include "DRW_engine.hh"
 
@@ -1408,7 +1409,7 @@ static void scene_blend_read_data(BlendDataReader *reader, ID *id)
   BLO_read_struct_list(reader, KeyingSet, &sce->keyingsets);
   BKE_keyingsets_blend_read_data(reader, &sce->keyingsets);
 
-  BLO_read_struct(reader, Base, &sce->basact);
+  BLO_read_struct_multi_users(reader, Base, &sce->basact);
 
   BLO_read_struct(reader, ToolSettings, &sce->toolsettings);
   /* Tool settings are required, except in old files where versioning adds them. */
@@ -1524,7 +1525,7 @@ static void scene_blend_read_data(BlendDataReader *reader, ID *id)
     BLO_read_struct_list(reader, MetaStack, &(ed->metastack));
 
     for (MetaStack &ms : ed->metastack) {
-      BLO_read_struct(reader, Strip, &ms.parent_strip);
+      BLO_read_struct_multi_users(reader, Strip, &ms.parent_strip);
 
       BLO_read_struct_no_us(reader, Strip, &ms.old_strip);
     }
@@ -1594,7 +1595,7 @@ static void scene_blend_read_data(BlendDataReader *reader, ID *id)
   BKE_curvemapping_blend_read(reader, &sce->r.mblur_shutter_curve);
 
   /* insert into global old-new map for reading without UI (link_global accesses it again) */
-  BLO_read_glob_list(reader, &sce->view_layers);
+  BLO_read_glob_list(reader, ViewLayer, &sce->view_layers);
   for (ViewLayer &view_layer : sce->view_layers) {
     BKE_view_layer_blend_read_data(reader, &view_layer);
   }
@@ -1690,6 +1691,7 @@ IDTypeInfo IDType_ID_SCE = {
     .init_data = scene_init_data,
     .copy_data = scene_copy_data,
     .free_data = scene_free_data,
+    .sanitize_data = nullptr,
     /* For now default `BKE_lib_id_make_local_generic()` should work, may need more work though to
      * support all possible corner cases. */
     .make_local = nullptr,
@@ -3536,6 +3538,13 @@ void BKE_scene_ppm_get(const RenderData *rd, double r_ppm[2])
 
   r_ppm[0] = (ppm_factor / ppm_base) * xasp;
   r_ppm[1] = (ppm_factor / ppm_base) * yasp;
+}
+
+void BKE_scene_image_metadata_get(const RenderData *rd, ImBufMetadata *meta)
+{
+  BKE_scene_ppm_get(rd, meta->ppm);
+  meta->frs_sec = rd->frs_sec;
+  meta->frs_sec_base = rd->frs_sec_base;
 }
 
 /* Manipulation of depsgraph storage. */

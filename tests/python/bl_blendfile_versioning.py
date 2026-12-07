@@ -476,6 +476,10 @@ class TestBlendFileOpenLinkSaveAllTestFiles(TestHelper):
                 (OSError, RuntimeError),
                 "Corrupt .blend file, unexpected data size"
             ),
+            "invalid_struct_size_view_layer.blend": (
+                (OSError, RuntimeError),
+                "Corrupt .blend file, unexpected data size"
+            ),
             # invalid_blendfiles/invalid_area_space_type.blend
             # An area space type that does not match its active space data.
             "invalid_area_space_type.blend": (
@@ -517,6 +521,16 @@ class TestBlendFileOpenLinkSaveAllTestFiles(TestHelper):
             "invalid_scene_tool_settings_missing.blend": (
                 (OSError, RuntimeError),
                 "Corrupt .blend file, missing scene tool settings"
+            ),
+            # invalid_blendfiles/invalid_shared_*.blend
+            # Data owned by multiple pointers.
+            "invalid_shared_material_bits.blend": (
+                (OSError, RuntimeError),
+                "Read block of data has more than one owner"
+            ),
+            "invalid_shared_socket_default_value.blend": (
+                (OSError, RuntimeError),
+                "Read block of data has more than one owner"
             ),
         }
 
