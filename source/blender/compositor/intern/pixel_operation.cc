@@ -246,7 +246,7 @@ void PixelOperation::compute_node_domain(const bNode &node)
     /* Notice that the lower the domain priority value is, the higher the priority is, hence the
      * less than comparison. */
     if (input_descriptor.domain_priority < current_domain_priority) {
-      node_domain = result.domain();
+      node_domain = result.domain().realize_transformation();
       current_domain_priority = input_descriptor.domain_priority;
     }
   }
