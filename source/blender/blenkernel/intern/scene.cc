@@ -869,11 +869,20 @@ static bool strip_foreach_member_id_cb(Strip *strip, void *user_data)
 static void scene_foreach_embedded_id(ID *id, IDTypeForeachEmbeddedIDFunctionCallback fn)
 {
   Scene *scene = id_cast<Scene *>(id);
+
   /* Only used in files. When there is a compositing node group, the node tree was written for
-   * forward compatibility only and is ignored, see #scene_blend_read_data. */
-  if (scene->compositing_node_group == nullptr) {
-    fn(reinterpret_cast<ID **>(&scene->nodetree), ID_NT, "node_tree");
-  }
+   * forward compatibility only and is ignored, see #scene_blend_read_data. Pass a null slot
+   * pointer then, to keep the same slots for all scenes.
+   *
+   * Within readfile context, the only case when this pointer should be processed is for versioning
+   * of older blendfiles, i.e. when there is a legacy embedded `nodetree`, but no modern
+   * `compositing_node_group`. */
+  const bool do_embedded_nodetree = (scene->compositing_node_group == nullptr &&
+                                     scene->nodetree != nullptr);
+  fn(do_embedded_nodetree ? reinterpret_cast<ID **>(&scene->nodetree) : nullptr,
+     ID_NT,
+     "node_tree");
+
   fn(reinterpret_cast<ID **>(&scene->master_collection), ID_GR, "collection");
 }
 
@@ -1399,7 +1408,7 @@ static void scene_blend_read_data(BlendDataReader *reader, ID *id)
   BLO_read_struct_list(reader, KeyingSet, &sce->keyingsets);
   BKE_keyingsets_blend_read_data(reader, &sce->keyingsets);
 
-  BLO_read_struct(reader, Base, &sce->basact);
+  BLO_read_struct_multi_users(reader, Base, &sce->basact);
 
   BLO_read_struct(reader, ToolSettings, &sce->toolsettings);
   /* Tool settings are required, except in old files where versioning adds them. */
@@ -1515,7 +1524,7 @@ static void scene_blend_read_data(BlendDataReader *reader, ID *id)
     BLO_read_struct_list(reader, MetaStack, &(ed->metastack));
 
     for (MetaStack &ms : ed->metastack) {
-      BLO_read_struct(reader, Strip, &ms.parent_strip);
+      BLO_read_struct_multi_users(reader, Strip, &ms.parent_strip);
 
       BLO_read_struct_no_us(reader, Strip, &ms.old_strip);
     }
@@ -1585,7 +1594,7 @@ static void scene_blend_read_data(BlendDataReader *reader, ID *id)
   BKE_curvemapping_blend_read(reader, &sce->r.mblur_shutter_curve);
 
   /* insert into global old-new map for reading without UI (link_global accesses it again) */
-  BLO_read_glob_list(reader, &sce->view_layers);
+  BLO_read_glob_list(reader, ViewLayer, &sce->view_layers);
   for (ViewLayer &view_layer : sce->view_layers) {
     BKE_view_layer_blend_read_data(reader, &view_layer);
   }
@@ -1681,6 +1690,7 @@ IDTypeInfo IDType_ID_SCE = {
     .init_data = scene_init_data,
     .copy_data = scene_copy_data,
     .free_data = scene_free_data,
+    .sanitize_data = nullptr,
     /* For now default `BKE_lib_id_make_local_generic()` should work, may need more work though to
      * support all possible corner cases. */
     .make_local = nullptr,

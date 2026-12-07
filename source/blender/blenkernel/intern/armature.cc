@@ -416,15 +416,15 @@ static void direct_link_bones(BlendDataReader *reader, Bone *bone, bool *all_bon
   if (bone->name[0] == '\0') {
     *all_bones_are_named = false;
   }
-  BLO_read_struct(reader, Bone, &bone->parent);
+  BLO_read_struct_multi_users(reader, Bone, &bone->parent);
 
   BLO_read_struct(reader, IDProperty, &bone->prop);
   IDP_BlendDataRead(reader, &bone->prop);
   BLO_read_struct(reader, IDProperty, &bone->system_properties);
   IDP_BlendDataRead(reader, &bone->system_properties);
 
-  BLO_read_struct(reader, Bone, &bone->bbone_next);
-  BLO_read_struct(reader, Bone, &bone->bbone_prev);
+  BLO_read_struct_multi_users(reader, Bone, &bone->bbone_next);
+  BLO_read_struct_multi_users(reader, Bone, &bone->bbone_prev);
 
   bone->flag &= ~(BONE_DRAW_ACTIVE | BONE_DRAW_LOCKED_WEIGHT);
 
@@ -446,7 +446,7 @@ static void direct_link_bone_collection(BlendDataReader *reader, BoneCollection 
 
   BLO_read_struct_list(reader, BoneCollectionMember, &bcoll->bones);
   for (BoneCollectionMember &member : bcoll->bones) {
-    BLO_read_struct(reader, Bone, &member.bone);
+    BLO_read_struct_multi_users(reader, Bone, &member.bone);
   }
 }
 
@@ -477,10 +477,11 @@ static bool bone_collections_hierarchy_is_valid(const bArmature &arm)
       }
       continue;
     }
-    /* The child index cannot point at a root collection, or beyond the end of the collections
-     * array. */
+    /* The child index cannot point at a root collection, and the final child (child_index +
+     * child_count - 1) should be within the array bounds. Use subtraction to be safe from integer
+     * overflows. */
     if (bcoll->child_index < roots_num ||
-        bcoll->child_index + bcoll->child_count > collections_num)
+        bcoll->child_index > collections_num - bcoll->child_count)
     {
       return false;
     }
@@ -622,7 +623,7 @@ static void armature_blend_read_data(BlendDataReader *reader, ID *id)
 
   read_bone_collections(reader, arm);
 
-  BLO_read_struct(reader, Bone, &arm->act_bone);
+  BLO_read_struct_multi_users(reader, Bone, &arm->act_bone);
   arm->act_edbone = nullptr;
 
   BKE_armature_bone_hash_make(arm);
@@ -660,6 +661,7 @@ IDTypeInfo IDType_ID_AR = {
     .init_data = armature_init_data,
     .copy_data = armature_copy_data,
     .free_data = armature_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = armature_foreach_id,
     .foreach_cache = nullptr,

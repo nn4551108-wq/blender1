@@ -146,7 +146,7 @@ static void shapekey_blend_read_data(BlendDataReader *reader, ID *id)
   Key *key = id_cast<Key *>(id);
   BLO_read_struct_list(reader, KeyBlock, &(key->block));
 
-  BLO_read_struct(reader, KeyBlock, &key->refkey);
+  BLO_read_struct_multi_users(reader, KeyBlock, &key->refkey);
 
   for (KeyBlock &kb : key->block) {
     BLO_read_array_and_validate_size(
@@ -182,6 +182,7 @@ IDTypeInfo IDType_ID_KE = {
     .init_data = nullptr,
     .copy_data = shapekey_copy_data,
     .free_data = shapekey_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = shapekey_foreach_id,
     .foreach_cache = nullptr,

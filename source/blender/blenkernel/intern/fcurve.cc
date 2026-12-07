@@ -946,11 +946,18 @@ bool BKE_fcurve_has_selected_control_points(const FCurve &fcu)
 {
   int i;
   BezTriple *bezt;
+
+  if (!fcu.bezt) {
+    /* Sampled FCurves not supported. */
+    return false;
+  }
+
   for (bezt = fcu.bezt, i = 0; i < fcu.totvert; ++i, ++bezt) {
     if ((bezt->f2 & SELECT) != 0) {
       return true;
     }
   }
+
   return false;
 }
 
@@ -2696,7 +2703,7 @@ void BKE_fcurve_blend_read_data(BlendDataReader *reader, FCurve *fcu)
   }
 
   /* group */
-  BLO_read_struct(reader, bActionGroup, &fcu->grp);
+  BLO_read_struct_multi_users(reader, bActionGroup, &fcu->grp);
 
   /* driver */
   BLO_read_struct(reader, ChannelDriver, &fcu->driver);
