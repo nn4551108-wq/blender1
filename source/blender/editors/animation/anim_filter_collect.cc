@@ -129,7 +129,7 @@ static PointerRNA pose_bone_for_fcurve(const FCurve &fcurve, const ChannelTagSta
 }
 
 /**
- * Find the KeyBlock that this FCurve references.
+ * Find the KeyBlock that this FCurve references, if any.
  *
  * If it does not reference a KeyBlock, a null (dataless) RNA pointer is returned.
  *
@@ -248,6 +248,8 @@ static void collect_channels_for_channelbag(const PointerRNA &channelbag_ptr,
     }
 
     if (arena.filters.only_shape_key_eval_time) {
+      /* This is a little hacky, but this is only done in the context of the shape key
+       * mode of the dopesheet, where this simple check suffices. */
       const bool is_eval_time_path = fcu->rna_path_parsed().size() > 0 &&
                                      fcu->rna_path_parsed().last() ==
                                          rna_path::Item(rna_path::Member("eval_time"_ustr));
@@ -889,7 +891,7 @@ void collect_action_editor_channels(const bContext &C, ChannelArena &arena)
 }
 
 /**
- * Collect all shape key channels, including unanimated ones, from the given key datablock.
+ * Collect all shape key channels, including unanimated ones, from the given Key datablock.
  *
  * This is only intended to be used for the shape key mode of the dope sheet editor. Simply
  * collecting animated shape key channels is already handled normally by
@@ -948,7 +950,7 @@ static void collect_shape_key_channels(ChannelArena &arena, Key &key)
       continue;
     }
 
-    /* If tags for the shape key already exists, assign it the right sorting priority. */
+    /* If tags for the shape key already exist, assign it the right sorting priority. */
     if (const Vector<ChannelTag *> *vec = shape_key_tag_map.lookup_ptr(&shape_key)) {
       for (ChannelTag *tag : *vec) {
         tag->set_sort_priority(sort_priority);
@@ -972,7 +974,7 @@ static void collect_shape_key_channels(ChannelArena &arena, Key &key)
                ParsedRNAPathRef(rna_path_items),
                sort_priority});
 
-    /* Sentinel data channel. */
+    /* Create sentinel data channel. */
     PointerRNA shape_key_ptr = RNA_pointer_create_with_parent(key_ptr, RNA_ShapeKey, &shape_key);
     SentinelChannel *channel = arena.allocate_data_channel<SentinelChannel>(
         shape_key_ptr, ParsedRNAPathRef(rna_path_items));

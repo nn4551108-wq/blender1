@@ -953,7 +953,8 @@ struct CollectionFilters {
   StringRefNull filter_text = "";
 
   /* Bespoke flag for shape key mode of dopesheet.
-   * Show only the fcurve for the Key's eval time property. */
+   * Show only the fcurve for the Key's eval time property.
+   * This is specifically used when the shape keys are non-relative. */
   bool only_shape_key_eval_time = false;
 
   /* Limit the returned data to only channels of the given type.

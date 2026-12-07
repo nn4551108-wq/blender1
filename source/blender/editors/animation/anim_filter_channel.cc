@@ -379,8 +379,6 @@ class ShapeKeyChannelAPI : public AbstractChannelAPI {
     if (active_object == nullptr) {
       return;
     }
-
-    /* Double-check that the active object uses the `Key` that has this shape key. */
     Key *key = BKE_key_from_object(active_object);
     if (key == nullptr || &key->id != this->shape_key_ptr_.owner_id) {
       return;

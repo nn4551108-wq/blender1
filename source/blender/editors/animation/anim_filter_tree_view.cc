@@ -549,6 +549,12 @@ void ChannelItem::build_row_settings(const ChannelTreeView &tree_view, ui::Layou
   if (tree_view.dopesheet_mode() == std::optional(SACTCONT_SHAPEKEY)) {
     if (channel_.type() != AnimationChannelType::SUMMARY || !channel_.source_is_type(RNA_ShapeKey))
     {
+      /* Only the shape key summary channels get settings. Otherwise it's easy to
+       * confuse e.g. the checkbox for enabling/disabling f-curves with the checkbox
+       * for enabling/disabling the shape key itself.
+       *
+       * In the future we can revisit this, but for now this keeps things more consistent
+       * with the old animfilter system. */
       return;
     }
     PointerRNA key_block_ptr = this->channel_.source();
@@ -557,7 +563,6 @@ void ChannelItem::build_row_settings(const ChannelTreeView &tree_view, ui::Layou
     return;
   }
 
-  /* Normal case. */
   const ChannelSettings &settings = channel_.channel_settings();
   for (const int setting_int : IndexRange(int(ChannelSettingKey::_MAX))) {
     const ChannelSettingKey key = ChannelSettingKey(setting_int);

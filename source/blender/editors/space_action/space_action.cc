@@ -491,6 +491,7 @@ static void action_channel_region_draw(const bContext *C, ARegion *region)
       settings.setting_blocklist = {ChannelSettingKey::VISIBLE_ANIM_EDITOR,
                                     ChannelSettingKey::LOCKED};
     }
+
     std::unique_ptr<ui::AbstractTreeView> tree_view = build_channel_tree_view(channels, settings);
     draw_channel_tree(*C, std::move(tree_view));
 
