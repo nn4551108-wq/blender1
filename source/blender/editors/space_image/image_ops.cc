@@ -2954,10 +2954,10 @@ static wmOperatorStatus image_flip_exec(bContext *C, wmOperator *op)
         const int source_pixel_y = use_flip_y ? size_y - y - 1 : y;
 
         const uchar *source_pixel =
-            &orig_char_pixels[ibuf->channels * (source_pixel_x + source_pixel_y * size_x)];
-        uchar *target_pixel = &char_pixels[ibuf->channels * (x + y * size_x)];
+            &orig_char_pixels[4 * (source_pixel_x + source_pixel_y * size_x)];
+        uchar *target_pixel = &char_pixels[4 * (x + y * size_x)];
 
-        std::copy(source_pixel, source_pixel + ibuf->channels, target_pixel);
+        copy_v4_v4_uchar(target_pixel, source_pixel);
       }
     }
     MEM_delete(orig_char_pixels);
