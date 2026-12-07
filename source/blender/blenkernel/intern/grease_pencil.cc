@@ -185,7 +185,7 @@ static void grease_pencil_set_runtime_visibilities(ID &id_dst, GreasePencil &gre
  *
  * They can't be created anymore, but older versions could write them. Replace them with regular
  * frames using an empty drawing, instead of treating them as corrupt, since there could exist
- * valid blendfiles containing them.
+ * valid blend-files containing them.
  */
 static void grease_pencil_replace_end_frames_after_read(GreasePencil &grease_pencil)
 {
@@ -436,6 +436,7 @@ IDTypeInfo IDType_ID_GP = {
     .init_data = grease_pencil_init_data,
     .copy_data = grease_pencil_copy_data,
     .free_data = grease_pencil_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = grease_pencil_foreach_id,
     .foreach_cache = nullptr,

@@ -2311,7 +2311,7 @@ class USERPREF_MT_extensions_active_repo_remove(Menu):
 
         is_system_repo = (active_repo.use_remote_url is False) and (active_repo.source == 'SYSTEM')
 
-        props = layout.operator("preferences.extension_repo_remove", text="Remove Repository")
+        props = layout.operator("preferences.extension_repo_remove", text="Remove Repository", icon='X')
         props.index = active_repo_index
 
         if not is_system_repo:
@@ -3071,6 +3071,7 @@ class USERPREF_PT_experimental_prototypes(ExperimentalPanel, Panel):
             (
                 ({"property": "use_new_curves_tools"}, ("blender/blender/issues/68981", "#68981")),
                 ({"property": "use_3d_texture_paint"}, ("blender/blender/issues/156410", "#156410")),
+                ({"property": "use_new_animfilter"}, ("blender/blender/issues/154504", "#154504")),
             ),
         )
 
