@@ -13,3 +13,4 @@ Referenced by issue #143948, Fix: Grease Pencil Vertex Paint uses old path for `
 Referenced by issue #143872, Fix #143110: Custom keymaps missing versioning for unified settings
 Referenced by issue #141871, Blender LTS: Maintenance Task 4.5
 Referenced by issue #124452, Blender LTS: Maintenance Task 4.2
+Referenced by issue #167754, No datapath for brush size and color properties in Texture Paint since Blender 5.0
