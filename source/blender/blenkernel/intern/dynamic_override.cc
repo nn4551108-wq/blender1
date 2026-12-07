@@ -199,6 +199,7 @@ IDTypeInfo IDType_ID_OV = {
     .init_data = bke::dynoverride::init_data,
     .copy_data = bke::dynoverride::copy_data,
     .free_data = bke::dynoverride::free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = bke::dynoverride::foreach_id,
     .foreach_cache = nullptr,

@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.4.0 Alpha (b'6c6f527b5ffb')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'b7e0de734d8e')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 08:41+0000\n"
+"POT-Creation-Date: 2026-12-07 10:03+0000\n"
 "PO-Revision-Date: 2026-05-04 00:12+0000\n"
 "Last-Translator: Alessandro Vecchio <alessandrovecchio1907@gmail.com>\n"
 "Language-Team: Italian <https://translate.blender.org/projects/blender-ui/ui/it/>\n"
@@ -10587,10 +10587,6 @@ msgstr "Gruppo di Azioni a cui appartiene questa Curva-F"
 
 msgid "F-Curve and its keyframes are hidden in the Graph Editor graphs"
 msgstr "La Curva Funzione ed i suoi keyframes sono nascosti nei grafici dell'Editor Grafi"
-
-
-msgid "False when F-Curve could not be evaluated in past, so should be skipped when evaluating"
-msgstr "Falso quando la Curva-F non può essere valutata nel passato, per cui dovrebbe essere saltata nella valutazione"
 
 
 msgid "Keyframes"
@@ -24454,12 +24450,36 @@ msgid "Material slot name"
 msgstr "Nome dello slot materiale"
 
 
+msgid "Metaball"
+msgstr "Metaball"
+
+
+msgid "Instances"
+msgstr "Istanze"
+
+
+msgid "Show/Hide"
+msgstr "Mostra/Nascondi"
+
+
+msgid "Read"
+msgstr "Lettura"
+
+
+msgid "Sample"
+msgstr "Campione"
+
+
+msgid "Names"
+msgstr "Nomi"
+
+
 msgid "Write"
 msgstr "Scrittura"
 
 
-msgid "Merge"
-msgstr "Unisci"
+msgid "Bone Roll"
+msgstr "Rollio Osso"
 
 
 msgid "Primitives"
@@ -24470,28 +24490,16 @@ msgid "Import"
 msgstr "Importa"
 
 
-msgid "Show/Hide"
-msgstr "Mostra/Nascondi"
-
-
 msgid "Clean Up"
 msgstr "Ripulisci"
 
 
+msgid "Stroke"
+msgstr "Tratto"
+
+
 msgid "Utilities"
 msgstr "Utilità"
-
-
-msgid "Special Characters"
-msgstr "Caratteri Speciali"
-
-
-msgid "Kerning"
-msgstr "Crenatura"
-
-
-msgid "Metaball"
-msgstr "Metaball"
 
 
 msgid "Math"
@@ -24500,26 +24508,6 @@ msgstr "Matematica"
 
 msgid "UV"
 msgstr "UV"
-
-
-msgid "Read"
-msgstr "Lettura"
-
-
-msgid "Names"
-msgstr "Nomi"
-
-
-msgid "Sample"
-msgstr "Campione"
-
-
-msgid "Bone Roll"
-msgstr "Rollio Osso"
-
-
-msgid "Stroke"
-msgstr "Tratto"
 
 
 msgid "Pivot Point"
@@ -24548,14 +24536,6 @@ msgstr "Modifica Sets di Facce"
 
 msgid "Vertex Group Locks"
 msgstr "Blocchi del Gruppo di Vertici"
-
-
-msgid "Linked"
-msgstr "Collegato"
-
-
-msgid "Layout"
-msgstr "Layout"
 
 
 msgid "Mirror"
@@ -24594,10 +24574,6 @@ msgid "Select More/Less"
 msgstr "Seleziona Più/Meno"
 
 
-msgid "Adjust"
-msgstr "Regola"
-
-
 msgid "Select Similar"
 msgstr "Seleziona Simili"
 
@@ -24606,24 +24582,36 @@ msgid "Select All by Trait"
 msgstr "Seleziona Tutto per Caratteristica"
 
 
-msgid "Keying"
-msgstr "Keying"
-
-
 msgid "Select Linked"
 msgstr "Seleziona Collegati"
-
-
-msgid "Tracking"
-msgstr "Tracciamento"
 
 
 msgid "Select Loops"
 msgstr "Seleziona Anelli"
 
 
+msgid "Linked"
+msgstr "Collegato"
+
+
+msgid "Layout"
+msgstr "Layout"
+
+
 msgid "Assign Material"
 msgstr "Assegna Materiale"
+
+
+msgid "Adjust"
+msgstr "Regola"
+
+
+msgid "Keying"
+msgstr "Keying"
+
+
+msgid "Tracking"
+msgstr "Tracciamento"
 
 
 msgid "Light"
@@ -24730,8 +24718,16 @@ msgid "Set Face Strength"
 msgstr "Imposta Intensità Faccia"
 
 
-msgid "Instances"
-msgstr "Istanze"
+msgid "Merge"
+msgstr "Unisci"
+
+
+msgid "Special Characters"
+msgstr "Caratteri Speciali"
+
+
+msgid "Kerning"
+msgstr "Crenatura"
 
 
 msgid "Keyframe Insert Pie"
@@ -43959,6 +43955,10 @@ msgid "Nested"
 msgstr "Nidificato"
 
 
+msgid "Rename"
+msgstr "Rinomina"
+
+
 msgctxt "Operator"
 msgid "Deselect Objects"
 msgstr "Deseleziona Oggetti"
@@ -44076,10 +44076,6 @@ msgstr "Garantisce che il blocco-dati viene salvato anche se non è in uso (es. 
 
 msgid "Clear Fake User"
 msgstr "Pulisci Utilizzatore Fittizio"
-
-
-msgid "Rename"
-msgstr "Rinomina"
 
 
 msgid "New ID"
@@ -57120,6 +57116,10 @@ msgid "Color balance modifier for sequence strip"
 msgstr "Modificatore bilanciamento colore di uno spezzone sequenza"
 
 
+msgid "Release"
+msgstr "Rilascio"
+
+
 msgid "RGB curves modifier for sequence strip"
 msgstr "Modificatore curve RGB di uno spzzone sequenza"
 
@@ -59297,10 +59297,6 @@ msgstr "Legature"
 
 msgid "Press"
 msgstr "Pressione"
-
-
-msgid "Release"
-msgstr "Rilascio"
 
 
 msgid "Operator Properties"
@@ -61576,6 +61572,11 @@ msgstr "Modo Interpolazione"
 
 
 msgctxt "Operator"
+msgid "Easing Type"
+msgstr "Tipo Curva di Raccordo"
+
+
+msgctxt "Operator"
 msgid "Discontinuity (Euler) Filter"
 msgstr "Filtro di Discontinuità (Eulero)"
 
@@ -61645,11 +61646,6 @@ msgstr "Ordina Per"
 
 msgid "Folders"
 msgstr "Cartelle"
-
-
-msgctxt "Operator"
-msgid "Cleanup"
-msgstr "Ripulisci"
 
 
 msgctxt "Operator"
@@ -61741,11 +61737,6 @@ msgstr "Spingere Tirare"
 msgctxt "Operator"
 msgid "Time Offset"
 msgstr "Offset Tempo"
-
-
-msgctxt "Operator"
-msgid "Easing Type"
-msgstr "Tipo Curva di Raccordo"
 
 
 msgctxt "Operator"
@@ -61988,11 +61979,6 @@ msgstr "Divisione Verticale"
 msgctxt "Operator"
 msgid "Sound"
 msgstr "Suono"
-
-
-msgctxt "Operator"
-msgid "Rename..."
-msgstr "Rinomina..."
 
 
 msgctxt "Operator"
@@ -62240,11 +62226,6 @@ msgstr "Specchio Interattivo"
 
 
 msgctxt "Operator"
-msgid "Change Path/Files"
-msgstr "Cambia Percorso/Files"
-
-
-msgctxt "Operator"
 msgid "Swap Data"
 msgstr "Scambia Dati"
 
@@ -62252,6 +62233,11 @@ msgstr "Scambia Dati"
 msgctxt "Operator"
 msgid "Copy to Selected Strips..."
 msgstr "Copia agli Spezzoni Selezionati..."
+
+
+msgctxt "Operator"
+msgid "Rename..."
+msgstr "Rinomina..."
 
 
 msgid "Storage"
@@ -63654,16 +63640,6 @@ msgstr "Vertici Netti"
 
 
 msgctxt "Operator"
-msgid "Delete Segment"
-msgstr "Cancella Segmento"
-
-
-msgctxt "Operator"
-msgid "Delete Point"
-msgstr "Cancella Punto"
-
-
-msgctxt "Operator"
 msgid "Copyright ©"
 msgstr "Copyright ©"
 
@@ -63990,11 +63966,6 @@ msgstr "Scala Distanza Inviluppo"
 msgctxt "Operator"
 msgid "Scale Radius"
 msgstr "Scala Raggio"
-
-
-msgctxt "Operator"
-msgid "DOF Distance (Pick)"
-msgstr "Distanza PdC (Prendi)"
 
 
 msgctxt "Operator"
@@ -65900,6 +65871,10 @@ msgid "Modifier is disabled"
 msgstr "Il Modificatore è disabilitato"
 
 
+msgid "No frames to bake"
+msgstr "Nessun fotogramma da precalcolare"
+
+
 msgid "Modifiers cannot be added to object '%s'"
 msgstr "Non possono essere aggiunti modificatori all'oggetto '%s'"
 
@@ -65998,10 +65973,6 @@ msgstr "Il gruppo vertici è bloccato"
 
 msgid "%d vertex weights limited"
 msgstr "%d pesi vertice limitati"
-
-
-msgid "No frames to bake"
-msgstr "Nessun fotogramma da precalcolare"
 
 
 msgid "Bake failed: no Dynamic Paint modifier found"
@@ -68557,8 +68528,16 @@ msgid "Random Roughness"
 msgstr "Rugosità Casuale"
 
 
+msgid "Transmission Depth"
+msgstr "Profondità Trasmissione"
+
+
 msgid "Subsurface Radius"
 msgstr "Raggio Subsuperficie"
+
+
+msgid "Emission Color"
+msgstr "Colore Emissione"
 
 
 msgid "Anisotropic Rotation"
@@ -68571,10 +68550,6 @@ msgstr "Peso Lucentezza"
 
 msgid "Sheen Roughness"
 msgstr "Rugosità della lucentezza"
-
-
-msgid "Emission Color"
-msgstr "Colore Emissione"
 
 
 msgctxt "NodeTree"
@@ -68680,10 +68655,6 @@ msgstr "Profondità Lucido"
 
 msgid "Transparent Depth"
 msgstr "Profondità Trasparenza"
-
-
-msgid "Transmission Depth"
-msgstr "Profondità Trasmissione"
 
 
 msgid "From Min"

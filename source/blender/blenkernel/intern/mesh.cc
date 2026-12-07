@@ -68,6 +68,7 @@
 #include "BKE_multires.hh"
 #include "BKE_object.hh"
 #include "BKE_paint_bvh.hh"
+#include "BKE_report.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
@@ -281,6 +282,14 @@ static void mesh_free_data(ID *id)
   delete mesh->runtime;
 }
 
+static void mesh_sanitize_data(ID *id, ReportList *reports)
+{
+  Mesh *mesh = reinterpret_cast<Mesh *>(id);
+  if (!bke::mesh_validate(*mesh, true)) {
+    BKE_reportf(reports, RPT_WARNING, "Corrected invalid mesh data in '%s'", BKE_id_name(*id));
+  }
+}
+
 static void mesh_foreach_id(ID *id, LibraryForeachIDData *data)
 {
   Mesh *mesh = reinterpret_cast<Mesh *>(id);
@@ -449,15 +458,18 @@ static void mesh_blend_read_data(BlendDataReader *reader, ID *id)
   /* Deprecated pointers to custom data layers are read here for backward compatibility
    * with files where these were owning pointers rather than a view into custom data.
    *
+   * NOTE: In files where they are a view into custom data, they alias the layer data read in
+   * #CustomData_blend_read, so read them as multi-users.
+   *
    * Ignore failure to read, these arrays are not further accessed here and blend file
    * read will abort before versioning runs. */
-  (void)BLO_read_array(reader, &mesh->mvert, mesh->verts_num);
-  (void)BLO_read_array(reader, &mesh->medge, mesh->edges_num);
-  (void)BLO_read_array(reader, &mesh->mface, mesh->totface_legacy);
-  (void)BLO_read_array(reader, &mesh->mtface, mesh->totface_legacy);
-  (void)BLO_read_array(reader, &mesh->dvert, mesh->verts_num);
-  (void)BLO_read_array(reader, &mesh->tface, mesh->totface_legacy);
-  (void)BLO_read_array(reader, &mesh->mcol, mesh->totface_legacy);
+  (void)BLO_read_array_multi_users(reader, &mesh->mvert, mesh->verts_num);
+  (void)BLO_read_array_multi_users(reader, &mesh->medge, mesh->edges_num);
+  (void)BLO_read_array_multi_users(reader, &mesh->mface, mesh->totface_legacy);
+  (void)BLO_read_array_multi_users(reader, &mesh->mtface, mesh->totface_legacy);
+  (void)BLO_read_array_multi_users(reader, &mesh->dvert, mesh->verts_num);
+  (void)BLO_read_array_multi_users(reader, &mesh->tface, mesh->totface_legacy);
+  (void)BLO_read_array_multi_users(reader, &mesh->mcol, mesh->totface_legacy);
 
   BLO_read_array_and_validate_size(reader, &mesh->mselect, &mesh->totselect);
 
@@ -524,6 +536,7 @@ IDTypeInfo IDType_ID_ME = {
     .init_data = mesh_init_data,
     .copy_data = mesh_copy_data,
     .free_data = mesh_free_data,
+    .sanitize_data = mesh_sanitize_data,
     .make_local = nullptr,
     .foreach_id = mesh_foreach_id,
     .foreach_cache = nullptr,
@@ -1882,6 +1895,7 @@ void BKE_mesh_material_remap(Mesh *mesh, const uint *remap, uint remap_len)
     BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
       MAT_NR_REMAP(efa->mat_nr);
     }
+    MAT_NR_REMAP(mesh->runtime->edit_mesh->mat_nr);
   }
   else {
     MutableAttributeAccessor attributes = mesh->attributes_for_write();

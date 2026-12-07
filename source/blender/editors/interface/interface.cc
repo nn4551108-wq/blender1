@@ -832,7 +832,7 @@ static bool but_equals_old(const Button *but, const Button *oldbut)
 
   /* various properties are being compared here, hopefully sufficient
    * to catch all cases, but it is simple to add more checks later */
-  if (but->retval != oldbut->retval) {
+  if (but->enum_value != oldbut->enum_value) {
     return false;
   }
   if (!button_rna_equals(but, oldbut)) {
@@ -1593,7 +1593,7 @@ static std::optional<std::string> but_event_property_operator_string(const bCont
              def_but_rna__panel_type,
              def_but_rna__menu_type))
     {
-      prop_enum_value = but->retval;
+      prop_enum_value = but->enum_value;
       ptr = &but_parent->rnapoin;
       prop = but_parent->rnaprop;
       prop_enum_value_ok = true;
@@ -2939,11 +2939,9 @@ bool button_is_unit(const Button *but)
     return false;
   }
 
-  if (unit->system == USER_UNIT_NONE) {
-    /* These types have units irrespective of scene units. */
-    if (!ELEM(unit_type, PROP_UNIT_ROTATION, PROP_UNIT_TIME_ABSOLUTE)) {
-      return false;
-    }
+  /* The natural system (#USER_UNIT_NONE) only has units that don't depend on the scene. */
+  if (!BKE_unit_system_has_type(unit->system, RNA_SUBTYPE_UNIT_VALUE(unit_type))) {
+    return false;
   }
 
   return true;
@@ -4658,7 +4656,7 @@ static Button *def_but(Block *block,
   but->bit = flag_is_set(but_and_ptr_type.pointer_type, ButPointerType::Bit);
   but->bitnr = but_and_ptr_type.bit_index;
 
-  but->retval = 0;
+  but->enum_value = 0;
 
   but->str = str;
 
@@ -5434,12 +5432,12 @@ Button *uiDefButAlert(Block *block, AlertIcon icon, int x, int y, short width, s
 
 void button_enum_prop_value_set(Button *but, int retval)
 {
-  but->retval = retval;
+  but->enum_value = retval;
 }
 
-void button_retval_set(Button *but, int retval)
+void button_interaction_id_set(Button *but, int id)
 {
-  but->retval = retval;
+  but->enum_value = id;
 }
 
 /** \} */
@@ -6016,11 +6014,6 @@ void button_type_set_menu_from_pulldown(Button *but)
   button_drawflag_enable(but, BUT_TEXT_LEFT);
 }
 
-int button_return_value_get(Button *but)
-{
-  return but->retval;
-}
-
 PointerRNA *button_operator_ptr_ensure(Button *but)
 {
   if (but->optype && !but->opptr) {
@@ -6259,7 +6252,7 @@ void button_func_pushed_state_set(Button *but, std::function<bool(const Button &
  * \{ */
 
 Button *uiDefBlockBut(Block *block,
-                      BlockCreateFunc func,
+                      PopupBlockCreateFunc func,
                       void *arg,
                       const StringRef str,
                       int x,
@@ -6275,7 +6268,7 @@ Button *uiDefBlockBut(Block *block,
 }
 
 Button *uiDefBlockButN(Block *block,
-                       BlockCreateFunc func,
+                       PopupBlockCreateFunc func,
                        void *argN,
                        const StringRef str,
                        int x,
@@ -6361,7 +6354,7 @@ Button *uiDefIconMenuBut(Block *block,
 }
 
 Button *uiDefIconBlockBut(Block *block,
-                          BlockCreateFunc func,
+                          PopupBlockCreateFunc func,
                           void *arg,
                           int icon,
                           int x,

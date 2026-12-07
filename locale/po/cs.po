@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.4.0 Alpha (b'6c6f527b5ffb')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'b7e0de734d8e')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 08:41+0000\n"
+"POT-Creation-Date: 2026-12-07 10:03+0000\n"
 "PO-Revision-Date: 2025-12-01 09:17+0000\n"
 "Last-Translator: Matt Mitacek <mattmitacek@gmail.com>\n"
 "Language-Team: Czech <https://translate.blender.org/projects/blender-ui/ui/cs/>\n"
@@ -13783,36 +13783,16 @@ msgid "Material slot name"
 msgstr "Název okénka materiálu"
 
 
-msgid "Merge"
-msgstr "Sloučit"
-
-
-msgid "Import"
-msgstr "Importovat"
-
-
-msgid "Show/Hide"
-msgstr "Zobrazit/skrýt"
-
-
-msgid "Clean Up"
-msgstr "Vyčistit"
-
-
-msgid "Utilities"
-msgstr "Nástroje"
-
-
-msgid "Special Characters"
-msgstr "Speciální Znaky"
-
-
 msgid "Metaball"
 msgstr "Meta objekt"
 
 
-msgid "Math"
-msgstr "Matematika"
+msgid "Instances"
+msgstr "Instance"
+
+
+msgid "Show/Hide"
+msgstr "Zobrazit/skrýt"
 
 
 msgid "Names"
@@ -13823,8 +13803,24 @@ msgid "Bone Roll"
 msgstr "Kost"
 
 
+msgid "Import"
+msgstr "Importovat"
+
+
+msgid "Clean Up"
+msgstr "Vyčistit"
+
+
 msgid "Stroke"
 msgstr "Tah"
+
+
+msgid "Utilities"
+msgstr "Nástroje"
+
+
+msgid "Math"
+msgstr "Matematika"
 
 
 msgid "Pivot Point"
@@ -13837,14 +13833,6 @@ msgstr "Přichytit"
 
 msgid "Proportional Editing Falloff"
 msgstr "Způsob útlumu"
-
-
-msgid "Linked"
-msgstr "Propojené"
-
-
-msgid "Layout"
-msgstr "Rozložení"
 
 
 msgid "Mirror"
@@ -13867,20 +13855,28 @@ msgid "Align View"
 msgstr "Zarovnat pohled"
 
 
-msgid "Keying"
-msgstr "Klíčovací sestava"
-
-
 msgid "Select Linked"
 msgstr "Vybrat Propojené"
 
 
-msgid "Tracking"
-msgstr "Sledování"
+msgid "Linked"
+msgstr "Propojené"
+
+
+msgid "Layout"
+msgstr "Rozložení"
 
 
 msgid "Assign Material"
 msgstr "Přiřadit Materiál"
+
+
+msgid "Keying"
+msgstr "Klíčovací sestava"
+
+
+msgid "Tracking"
+msgstr "Sledování"
 
 
 msgid "Light"
@@ -13931,8 +13927,12 @@ msgid "Face Data"
 msgstr "Data Ploch"
 
 
-msgid "Instances"
-msgstr "Instance"
+msgid "Merge"
+msgstr "Sloučit"
+
+
+msgid "Special Characters"
+msgstr "Speciální Znaky"
 
 
 msgid "Basic"
@@ -25873,6 +25873,10 @@ msgid "New Collection"
 msgstr "Nová Kolekce"
 
 
+msgid "Rename"
+msgstr "Zobrazit jméno"
+
+
 msgctxt "Operator"
 msgid "Deselect Objects"
 msgstr "Odznačit Objekty"
@@ -25952,10 +25956,6 @@ msgstr "Prohlížeč obrázků"
 
 msgid "Clear Fake User"
 msgstr "Prohlížeč obrázků"
-
-
-msgid "Rename"
-msgstr "Zobrazit jméno"
 
 
 msgid "New ID"
@@ -35165,6 +35165,10 @@ msgid "Color balance modifier for sequence strip"
 msgstr "První frame animace"
 
 
+msgid "Release"
+msgstr "Pustit"
+
+
 msgid "RGB curves modifier for sequence strip"
 msgstr "První frame animace"
 
@@ -36555,10 +36559,6 @@ msgstr "Limity"
 
 msgid "Press"
 msgstr "Stisknout"
-
-
-msgid "Release"
-msgstr "Pustit"
 
 
 msgid "Operator Properties"
@@ -38146,11 +38146,6 @@ msgid "Folders"
 msgstr "Složky"
 
 
-msgctxt "Operator"
-msgid "Cleanup"
-msgstr "Vyčistit"
-
-
 msgid "Source List"
 msgstr "Seznam Zdrojů"
 
@@ -38410,11 +38405,6 @@ msgstr "Zvuk"
 
 
 msgctxt "Operator"
-msgid "Rename..."
-msgstr "Přejmenovat..."
-
-
-msgctxt "Operator"
 msgid "Stop Tweaking Strip Actions"
 msgstr "Zrušit Akci"
 
@@ -38556,13 +38546,13 @@ msgstr "Interaktivní zrcadlení"
 
 
 msgctxt "Operator"
-msgid "Change Path/Files"
-msgstr "Změna cesty/souborů"
+msgid "Swap Data"
+msgstr "Zaměnit data"
 
 
 msgctxt "Operator"
-msgid "Swap Data"
-msgstr "Zaměnit data"
+msgid "Rename..."
+msgstr "Přejmenovat..."
 
 
 msgid "Storage"
@@ -39742,16 +39732,6 @@ msgstr "Přepočítat vnitřní"
 msgctxt "Operator"
 msgid "Smooth Edges"
 msgstr "Vyhladit hrany"
-
-
-msgctxt "Operator"
-msgid "Delete Segment"
-msgstr "Odstranit segmenth"
-
-
-msgctxt "Operator"
-msgid "Delete Point"
-msgstr "Odstranit bod"
 
 
 msgctxt "Operator"
@@ -41230,6 +41210,10 @@ msgid "Modifier is disabled"
 msgstr "Modifikátor je zakázán"
 
 
+msgid "No frames to bake"
+msgstr "Klíčové snímky"
+
+
 msgid "Modifier '%s' not in object '%s'"
 msgstr "Modifikátor %s není v objektu %s."
 
@@ -41324,10 +41308,6 @@ msgstr "Všechny skupiny jsou uzamčeny"
 
 msgid "No active editable object"
 msgstr "Žádný aktivní upravitelný objekt"
-
-
-msgid "No frames to bake"
-msgstr "Klíčové snímky"
 
 
 msgid "Bake failed: no Dynamic Paint modifier found"
