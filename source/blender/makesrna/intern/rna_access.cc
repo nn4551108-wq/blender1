@@ -5017,8 +5017,10 @@ static void rna_property_collection_get_idp(CollectionPropertyIterator *iter)
 {
   CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(iter->prop);
 
-  void *data = (iter->idprop_type == IDP_ARRAY) ? rna_iterator_array_dereference_get(iter) :
-                                                  rna_iterator_array_get(iter);
+  BLI_assert(iter->idprop_type);
+  void *data = (iter->idprop_type.value() == IDP_ARRAY) ?
+                   rna_iterator_array_dereference_get(iter) :
+                   rna_iterator_array_get(iter);
   rna_pointer_create_with_ancestors(iter->parent, cprop->item_type, data, iter->ptr);
 }
 
@@ -5064,7 +5066,7 @@ void RNA_property_collection_begin(PointerRNA *ptr,
     }
     else {
       rna_iterator_array_begin(iter, ptr, nullptr, sizeof(IDProperty), 0, false, nullptr);
-      iter->idprop_type = IDP_IDPARRAY;
+      iter->idprop_type = IDP_IDPARRAY; /* Dummy place-holder value. */
     }
 
     if (iter->valid) {

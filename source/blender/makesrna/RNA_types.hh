@@ -700,8 +700,9 @@ struct CollectionPropertyIterator {
     CountIterator count;
     void *custom;
   } internal = {};
-  /* When non-zero, the type of IDProperty iterated over. */
-  eIDPropertyType idprop_type = {};
+  /* When set, the underlying data is an IDProperty, and this contains the type of IDProperty
+   * container iterated over. */
+  std::optional<eIDPropertyType> idprop_type = {};
   int level = 0;
 
   /* external */
