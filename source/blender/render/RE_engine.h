@@ -78,9 +78,9 @@ enum RenderEngineFlag {
 /** The purpose of this enum is informing the selection engine of which faces are visible to the
  * user. */
 enum eRenderEngineUseBackfaceCulling {
-  /** Render engine doesn't do backface culling */
+  /** Render engine doesn't do backface culling. */
   RE_USE_BACKFACE_CULLING_NONE,
-  /** Render engine culls all backfaces */
+  /** Render engine culls all backfaces. */
   RE_USE_BACKFACE_CULLING_ALL
 };
 
