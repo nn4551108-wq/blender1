@@ -5445,6 +5445,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
   LinkNode *node;
   ProjPixel *projPixel;
   Brush *brush = ps->brush;
+  const MTex *mtex = BKE_brush_mask_texture_get(brush, PaintMode::Texture3D);
 
   int last_index = -1;
   ProjPaintImage *last_projIma = nullptr;
@@ -5684,8 +5685,13 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
 
             /* Mask texture. */
             if (ps->is_maskbrush) {
-              float texmask = BKE_brush_sample_masktex(
-                  ps->paint, ps->brush, projPixel->projCoSS, ps->pressure, thread_index, pool);
+              float texmask = BKE_brush_sample_masktex(ps->paint,
+                                                       ps->brush,
+                                                       mtex,
+                                                       projPixel->projCoSS,
+                                                       ps->pressure,
+                                                       thread_index,
+                                                       pool);
               CLAMP(texmask, 0.0f, 1.0f);
               custom_mask *= texmask;
             }
@@ -5709,7 +5715,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
               /* NOTE: for clone and smear,
                * we only use the alpha, could be a special function */
               BKE_brush_sample_tex_3d(
-                  ps->paint, brush, mtex, samplecos, texrgba, thread_index, pool);
+                  ps->paint, brush, mtex, samplecos, thread_index, pool, texrgba);
 
               copy_v3_v3(texrgb, texrgba);
               custom_mask *= texrgba[3];
@@ -6908,8 +6914,8 @@ static std::optional<std::string> proj_paint_color_attribute_create(wmOperator *
   if (op) {
     RNA_string_get(op->ptr, "name", name);
     RNA_float_get_array(op->ptr, "color", color);
-    domain = bke::AttrDomain(RNA_enum_get(op->ptr, "domain"));
-    type = eCustomDataType(RNA_enum_get(op->ptr, "data_type"));
+    domain = RNA_enum_get<bke::AttrDomain>(op->ptr, "domain");
+    type = RNA_enum_get<eCustomDataType>(op->ptr, "data_type");
   }
 
   Mesh *mesh = id_cast<Mesh *>(ob.data);
@@ -7032,8 +7038,8 @@ static bool proj_paint_add_slot(bContext *C, wmOperator *op)
     }
 
     const ePaintCanvasSource slot_type = ob->mode == OB_MODE_SCULPT ?
-                                             ePaintCanvasSource(
-                                                 RNA_enum_get(op->ptr, "slot_type")) :
+                                             RNA_enum_get<ePaintCanvasSource>(op->ptr,
+                                                                              "slot_type") :
                                              PAINT_CANVAS_SOURCE_IMAGE;
 
     /* Create a new node. */
@@ -7204,7 +7210,7 @@ static void texture_paint_add_texture_paint_slot_ui(bContext *C, wmOperator *op)
   ePaintCanvasSource slot_type = PAINT_CANVAS_SOURCE_IMAGE;
 
   if (ob->mode == OB_MODE_SCULPT) {
-    slot_type = ePaintCanvasSource(RNA_enum_get(op->ptr, "slot_type"));
+    slot_type = RNA_enum_get<ePaintCanvasSource>(op->ptr, "slot_type");
     layout.prop(op->ptr, "slot_type", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
   }
 

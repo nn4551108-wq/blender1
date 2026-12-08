@@ -61,7 +61,8 @@ struct EffectInfo {
 #define RNA_ENUM_SEQUENCER_AUDIO_MODIFIER_TYPE_ITEMS \
   {eSeqModifierType_SoundEqualizer, "SOUND_EQUALIZER", ICON_NONE, "Sound Equalizer", ""}, \
   {eSeqModifierType_Pitch, "PITCH", ICON_NONE, "Pitch", ""}, \
-  {eSeqModifierType_Echo, "ECHO", ICON_NONE, "Echo", ""}
+  {eSeqModifierType_Echo, "ECHO", ICON_NONE, "Echo", ""}, \
+  {eSeqModifierType_Compressor, "COMPRESSOR", ICON_NONE, "Compressor", ""}
 /* clang-format on */
 
 const EnumPropertyItem rna_enum_strip_modifier_type_items[] = {
@@ -1673,6 +1674,8 @@ static StructRNA *rna_StripModifier_refine(PointerRNA *ptr)
       return RNA_PitchModifier;
     case eSeqModifierType_Echo:
       return RNA_EchoModifier;
+    case eSeqModifierType_Compressor:
+      return RNA_CompressorModifier;
     default:
       return RNA_StripModifier;
   }
@@ -2295,14 +2298,12 @@ static void rna_def_strip_transform(BlenderRNA *brna)
   RNA_def_property_float_sdna(prop, nullptr, "scale_x");
   RNA_def_property_ui_text(prop, "Scale X", "Scale along X axis");
   RNA_def_property_ui_range(prop, 0, FLT_MAX, 3, 3);
-  RNA_def_property_float_default(prop, 1.0f);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripTransform_update");
 
   prop = RNA_def_property(srna, "scale_y", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "scale_y");
   RNA_def_property_ui_text(prop, "Scale Y", "Scale along Y axis");
   RNA_def_property_ui_range(prop, 0, FLT_MAX, 3, 3);
-  RNA_def_property_float_default(prop, 1.0f);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripTransform_update");
 
   prop = RNA_def_property(srna, "offset_x", PROP_FLOAT, PROP_PIXEL);
@@ -2331,7 +2332,6 @@ static void rna_def_strip_transform(BlenderRNA *brna)
   prop = RNA_def_property(srna, "filter", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "filter");
   RNA_def_property_enum_items(prop, transform_filter_items);
-  RNA_def_property_enum_default(prop, SEQ_TRANSFORM_FILTER_AUTO);
   RNA_def_property_ui_text(prop, "Filter", "Type of filter to use for image transformation");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripTransform_update");
 
@@ -2431,38 +2431,32 @@ static void rna_def_color_balance(BlenderRNA *brna)
   prop = RNA_def_property(srna, "lift", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_ui_text(prop, "Lift", "Color balance lift (shadows)");
   RNA_def_property_ui_range(prop, 0, 2, 0.1, 3);
-  RNA_def_property_float_default(prop, 1.0f);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 
   prop = RNA_def_property(srna, "gamma", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_ui_text(prop, "Gamma", "Color balance gamma (midtones)");
   RNA_def_property_ui_range(prop, 0, 2, 0.1, 3);
-  RNA_def_property_float_default(prop, 1.0f);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 
   prop = RNA_def_property(srna, "gain", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_ui_text(prop, "Gain", "Color balance gain (highlights)");
   RNA_def_property_ui_range(prop, 0, 2, 0.1, 3);
-  RNA_def_property_float_default(prop, 1.0f);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 
   prop = RNA_def_property(srna, "slope", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_ui_text(prop, "Slope", "Correction for highlights");
   RNA_def_property_ui_range(prop, 0, 2, 0.1, 3);
-  RNA_def_property_float_default(prop, 1.0f);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 
   prop = RNA_def_property(srna, "offset", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_ui_text(prop, "Offset", "Correction for entire tonal range");
   RNA_def_property_ui_range(prop, 0, 2, 0.1, 3);
-  RNA_def_property_float_default(prop, 1.0f);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 
   prop = RNA_def_property(srna, "power", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_ui_text(prop, "Power", "Correction for midtones");
   RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MOVIECLIP);
   RNA_def_property_ui_range(prop, 0, 2, 0.1, 3);
-  RNA_def_property_float_default(prop, 1.0f);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 
   prop = RNA_def_property(srna, "invert_lift", PROP_BOOLEAN, PROP_NONE);
@@ -2896,7 +2890,6 @@ static void rna_def_strip(BlenderRNA *brna)
   prop = RNA_def_property(srna, "blend_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "blend_mode");
   RNA_def_property_enum_items(prop, blend_mode_items);
-  RNA_def_property_enum_default(prop, STRIP_TYPE_ALPHAOVER);
   RNA_def_property_ui_text(
       prop, "Blending Mode", "Method for controlling how the strip combines with other strips");
   RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_COLOR);
@@ -3229,7 +3222,6 @@ static void rna_def_filter_video(StructRNA *srna)
   prop = RNA_def_property(srna, "color_multiply", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "mul");
   RNA_def_property_range(prop, 0.0f, 20.0f);
-  RNA_def_property_float_default(prop, 1.0f);
   RNA_def_property_ui_text(prop, "Multiply Colors", "");
   RNA_def_property_update(
       prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_preprocessed_update");
@@ -3243,7 +3235,6 @@ static void rna_def_filter_video(StructRNA *srna)
   RNA_def_property_float_sdna(prop, nullptr, "sat");
   RNA_def_property_range(prop, 0.0f, 20.0f);
   RNA_def_property_ui_range(prop, 0.0f, 2.0f, 3, 3);
-  RNA_def_property_float_default(prop, 1.0f);
   RNA_def_property_ui_text(prop, "Saturation", "Adjust the intensity of the input's color");
   RNA_def_property_update(
       prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_preprocessed_update");
@@ -3474,7 +3465,6 @@ static void rna_def_audio_options(StructRNA *srna)
   prop = RNA_def_property(srna, "volume", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "volume");
   RNA_def_property_range(prop, 0.0f, 100.0f);
-  RNA_def_property_float_default(prop, 1.0f);
   RNA_def_property_ui_text(prop, "Volume", "Playback volume of the sound");
   RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SOUND);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_audio_update");
@@ -4103,13 +4093,11 @@ static void rna_def_text(StructRNA *srna)
   RNA_def_property_float_sdna(prop, nullptr, "shadow_angle");
   RNA_def_property_range(prop, 0, M_PI * 2);
   RNA_def_property_ui_text(prop, "Shadow Angle", "");
-  RNA_def_property_float_default(prop, DEG2RADF(65.0f));
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "shadow_offset", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "shadow_offset");
   RNA_def_property_ui_text(prop, "Shadow Offset", "");
-  RNA_def_property_float_default(prop, 0.04f);
   RNA_def_property_range(prop, 0.0f, 1.0f);
   RNA_def_property_ui_range(prop, 0.0f, 1.0f, 1.0f, 2);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
@@ -4117,7 +4105,6 @@ static void rna_def_text(StructRNA *srna)
   prop = RNA_def_property(srna, "shadow_blur", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "shadow_blur");
   RNA_def_property_ui_text(prop, "Shadow Blur", "");
-  RNA_def_property_float_default(prop, 0.0f);
   RNA_def_property_range(prop, 0.0f, 1.0f);
   RNA_def_property_ui_range(prop, 0.0f, 1.0f, 1.0f, 2);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
@@ -4130,7 +4117,6 @@ static void rna_def_text(StructRNA *srna)
   prop = RNA_def_property(srna, "outline_width", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "outline_width");
   RNA_def_property_ui_text(prop, "Outline Width", "");
-  RNA_def_property_float_default(prop, 0.05f);
   RNA_def_property_range(prop, 0.0f, 1.0f);
   RNA_def_property_ui_range(prop, 0.0f, 1.0f, 1.0f, 2);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
@@ -4159,7 +4145,6 @@ static void rna_def_text(StructRNA *srna)
   RNA_def_property_ui_text(prop, "Box Margin", "Box margin as factor of image width");
   RNA_def_property_range(prop, 0, 1.0);
   RNA_def_property_ui_range(prop, 0.0, 1.0, 1, -1);
-  RNA_def_property_float_default(prop, 0.01f);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "box_roundness", PROP_FLOAT, PROP_NONE);
@@ -4474,7 +4459,6 @@ static void rna_def_colorbalance_modifier(BlenderRNA *brna)
   prop = RNA_def_property(srna, "color_multiply", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "color_multiply");
   RNA_def_property_range(prop, 0.0f, 20.0f);
-  RNA_def_property_float_default(prop, 1.0f);
   RNA_def_property_ui_text(prop, "Multiply Colors", "Multiply the intensity of each pixel");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
@@ -4871,11 +4855,75 @@ static void rna_def_echo_modifier(BlenderRNA *brna)
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
 }
 
+static void rna_def_compressor_modifier(BlenderRNA *brna)
+{
+  StructRNA *srna;
+  PropertyRNA *prop;
+
+  srna = RNA_def_struct(brna, "CompressorModifier", "StripModifier");
+  RNA_def_struct_sdna(srna, "CompressorModifierData");
+  RNA_def_struct_ui_text(srna, "CompressorModifier", "Compress the dynamic range of audio");
+
+  prop = RNA_def_property(srna, "threshold", PROP_FLOAT, PROP_UNIT_AUDIO_LEVEL);
+  RNA_def_property_float_sdna(prop, nullptr, "threshold");
+  RNA_def_property_range(prop, -60.0, 0.0);
+  RNA_def_property_ui_range(prop, -60.0f, 0.0f, 0.5f, 1);
+  RNA_def_property_ui_text(prop, "Threshold", "Signal level in dB above which compression starts");
+  RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+
+  prop = RNA_def_property(srna, "ratio", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "ratio");
+  RNA_def_property_range(prop, 1.0, 30.0);
+  RNA_def_property_ui_range(prop, 1.0f, 30.0f, 0.1f, 1);
+  RNA_def_property_ui_text(
+      prop, "Ratio", "Ratio by which the signal is reduced once it exceeds the threshold");
+  RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+
+  prop = RNA_def_property(srna, "knee", PROP_FLOAT, PROP_UNIT_AUDIO_LEVEL);
+  RNA_def_property_float_sdna(prop, nullptr, "knee");
+  RNA_def_property_range(prop, 0.0, 30.0);
+  RNA_def_property_ui_range(prop, 0.0f, 30.0f, 0.5f, 1);
+  RNA_def_property_ui_text(
+      prop, "Knee", "Transition width in dB around the threshold (0 dB for hard knee)");
+  RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+
+  prop = RNA_def_property(srna, "attack", PROP_FLOAT, PROP_TIME_ABSOLUTE);
+  RNA_def_property_float_sdna(prop, nullptr, "attack");
+  RNA_def_property_range(prop, 0.0001, 0.4);
+  RNA_def_property_ui_range(prop, 0.0001f, 0.4f, 0.001f, -1);
+  RNA_def_property_ui_text(
+      prop, "Attack", "Time in ms for compression to apply once threshold is exceeded");
+  RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+
+  prop = RNA_def_property(srna, "release", PROP_FLOAT, PROP_TIME_ABSOLUTE);
+  RNA_def_property_float_sdna(prop, nullptr, "release");
+  RNA_def_property_range(prop, 0.001, 4.0);
+  RNA_def_property_ui_range(prop, 0.001f, 4.0f, 0.01f, -1);
+  RNA_def_property_ui_text(
+      prop, "Release", "Time in ms for compression to stop after signal drops below threshold");
+  RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+
+  prop = RNA_def_property(srna, "makeup_gain", PROP_FLOAT, PROP_UNIT_AUDIO_LEVEL);
+  RNA_def_property_float_sdna(prop, nullptr, "makeup_gain");
+  RNA_def_property_range(prop, 0.0, 30.0);
+  RNA_def_property_ui_range(prop, 0.0f, 30.0f, 0.5f, 1);
+  RNA_def_property_ui_text(
+      prop, "Makeup Gain", "Gain in dB added to compensate for compressed volume");
+  RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+}
+
 static void rna_def_sound_modifiers(BlenderRNA *brna)
 {
   rna_def_sound_equalizer_modifier(brna);
   rna_def_pitch_modifier(brna);
   rna_def_echo_modifier(brna);
+  rna_def_compressor_modifier(brna);
 }
 
 void RNA_def_sequencer(BlenderRNA *brna)
