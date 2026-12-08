@@ -54,6 +54,10 @@ NODE_SHADER_MATERIALX_BEGIN
   if (name == "Location") {
     res = create_node("position", NodeItem::Type::Vector3, {{"space", val(std::string("world"))}});
   }
+  if (name == "Scale") {
+    /* Unsupported, use unit scale instead of zero. */
+    res = val(MaterialX::Vector3(1.0f, 1.0f, 1.0f));
+  }
   else if (name == "Random") {
     res = create_node("randomfloat", NodeItem::Type::Float);
   }
