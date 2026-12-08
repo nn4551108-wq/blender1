@@ -2460,7 +2460,7 @@ static size_t animdata_filter_mask_data(bAnimContext *ac,
       continue;
     }
 
-    if ((filter_mode & ANIMFILTER_ACTIVE) & (masklay_act != &masklay)) {
+    if ((filter_mode & ANIMFILTER_ACTIVE) && (masklay_act != &masklay)) {
       continue;
     }
 
