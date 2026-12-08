@@ -4,3 +4,4 @@ Referenced by issue #155507, incorrect header decoration in gnome wayland
 Referenced by issue #153796, Wayland: Fullscreen startup files start in the wrong position with the wrong size on dual monitor setups.
 Referenced by issue #144742, Vulkan: Window resize is wobbly
 Referenced by issue #76428, GHOST/Wayland Support
+Referenced by commit 0408f9d4fd8e787e96377e4bd353c8d7d77a938c, Fix: UI: Wayland inactive window title drawn with uninitialized alpha
