@@ -637,12 +637,6 @@ static bool paint_clone_source_set_poll(bContext *C)
   return brush && brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE;
 }
 
-static SculptSession *paint_clone_source_sculpt_session(bContext *C)
-{
-  Object *ob = CTX_data_active_object(C);
-  return ob ? ob->runtime->sculpt_session : nullptr;
-}
-
 static std::optional<float3> clone_source_raycast(const Depsgraph &depsgraph,
                                                   const ARegion &region,
                                                   const View3D &v3d,
@@ -694,9 +688,9 @@ static void paint_clone_source_set_end(bContext *C)
 {
   wmWindow *win = CTX_wm_window(C);
   WM_cursor_modal_restore(win);
-  if (SculptSession *ss = paint_clone_source_sculpt_session(C)) {
-    ss->texture_paint.is_clone_source_picking = false;
-  }
+  Object *ob = CTX_data_active_object(C);
+  SculptSession *ss = ob->runtime->sculpt_session;
+  ss->texture_paint.is_clone_source_picking = false;
   WM_cursor_overlay_tag_redraw(win, nullptr);
 }
 
@@ -708,7 +702,9 @@ static wmOperatorStatus paint_clone_source_set_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
   const float2 position(RNA_float_get(op->ptr, "mouse_x"), RNA_float_get(op->ptr, "mouse_y"));
-  clone_source_location_set(C, *paint_clone_source_sculpt_session(C), *region, *v3d, position);
+  Object *ob = CTX_data_active_object(C);
+  SculptSession *ss = ob->runtime->sculpt_session;
+  clone_source_location_set(C, *ss, *region, *v3d, position);
   return OPERATOR_FINISHED;
 }
 
@@ -718,7 +714,8 @@ static wmOperatorStatus paint_clone_source_set_invoke(bContext *C,
 {
   /* Wait for a click, both when invoked from a shortcut or from a button. */
   wmWindow *win = CTX_wm_window(C);
-  SculptSession *ss = paint_clone_source_sculpt_session(C);
+  Object *ob = CTX_data_active_object(C);
+  SculptSession *ss = ob->runtime->sculpt_session;
   ss->texture_paint.is_clone_source_picking = true;
   WM_cursor_modal_set(win, WM_CURSOR_CROSS);
   WM_cursor_overlay_tag_redraw(win, nullptr);
@@ -730,7 +727,8 @@ static wmOperatorStatus paint_clone_source_set_modal(bContext *C,
                                                      wmOperator * /*op*/,
                                                      const wmEvent *event)
 {
-  SculptSession *ss = paint_clone_source_sculpt_session(C);
+  Object *ob = CTX_data_active_object(C);
+  SculptSession *ss = ob->runtime->sculpt_session;
   if (ss == nullptr) {
     paint_clone_source_set_end(C);
     return OPERATOR_CANCELLED;
