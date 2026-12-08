@@ -224,26 +224,27 @@ struct Line {
    */
   Line local_to_world([[resource_table]] const Grid &grid) const
   {
-    Line wLine = {
+    Line ws_line = {
         .level = grid.world_level(level),
         .plane = grid.world_plane(),
         .is_major_axis = is_major_axis,
     };
     /* Rotate grid to correct plane. */
-    wLine.axis = rotate_to_plane(wLine.plane, axis);
-    wLine.P = rotate_to_plane(wLine.plane, P);
+    ws_line.axis = rotate_to_plane(ws_line.plane, axis);
+    ws_line.P = rotate_to_plane(ws_line.plane, P);
     /* Scale grid lines to [-N, N] so they step 1m intervals. */
-    wLine.P *= max(float(grid.num_lines >> 1u), 1.0f);
+    ws_line.P *= max(float(grid.num_lines >> 1u), 1.0f);
     /* Scale and offset grid lines, so each level follows the camera in level-appropriate steps. */
-    wLine.P = wLine.P * grid.step_size(wLine.axis, wLine.level) +
-              grid.step_offset(wLine.plane, wLine.axis, wLine.level, wLine.is_major_axis);
+    ws_line.P = ws_line.P * grid.step_size(ws_line.axis, ws_line.level) +
+                grid.step_offset(
+                    ws_line.plane, ws_line.axis, ws_line.level, ws_line.is_major_axis);
     /* Apply additional SpaceImage constraints. */
     if (flag_test(grid.flags, GRID_SIMA)) {
       /* Hardcode z to place the grid in front of/behind image overlays, and always behind mesh
        * UVs. See `overlay_edit_uv_edges_vert.glsl` for the full z-order. */
-      wLine.P.z = flag_test(grid.flags, GRID_OVER_IMAGE) ? 0.74f : 0.76f;
+      ws_line.P.z = flag_test(grid.flags, GRID_OVER_IMAGE) ? 0.74f : 0.76f;
     }
-    return wLine;
+    return ws_line;
   }
 
   /** Clamp line endpoint to within a bounding box. */
@@ -304,46 +305,49 @@ struct Line {
 namespace cull {
 
 /** Discard lines entirely outside a specified region. */
-bool line_outside_bounds(BBox bbox, Line &wLine)
+bool line_outside_bounds(BBox bbox, Line &ws_line)
 {
-  float3 clip_min = max(bbox.minv, wLine.P);
-  float3 clip_max = min(bbox.maxv, wLine.P);
-  const Axis other = flip_axis(wLine.plane, wLine.axis);
+  float3 clip_min = max(bbox.minv, ws_line.P);
+  float3 clip_max = min(bbox.maxv, ws_line.P);
+  const Axis other = flip_axis(ws_line.plane, ws_line.axis);
   return clip_min[uint(other)] != clip_max[uint(other)];
 }
 
 /** Discard orthogonal lines if they are disabled. */
-bool line_orthogonal_unused(Line wLine, [[resource_table]] const Grid &grid)
+bool line_orthogonal_unused(Line ws_line, [[resource_table]] const Grid &grid)
 {
-  return wLine.is_orthogonal() && !grid.is_major_axis_enabled(wLine.axis);
+  return ws_line.is_orthogonal() && !grid.is_major_axis_enabled(ws_line.axis);
 }
 
 /** Discard lines if their level exceeds the maximum. */
-bool line_level_exceeded(Line wLine)
+bool line_level_exceeded(Line ws_line)
 {
-  return wLine.level >= OVERLAY_GRID_STEPS_LEN;
+  return ws_line.level >= OVERLAY_GRID_STEPS_LEN;
 }
 
 /** Discard lines if they are overlapped by higher-level or axis lines. */
-bool line_occluded(Line lLine, Line wLine, ViewMatrices view, [[resource_table]] const Grid &grid)
+bool line_occluded(Line ls_line,
+                   Line ws_line,
+                   ViewMatrices view,
+                   [[resource_table]] const Grid &grid)
 {
   /* Check whether a higher-level grid line occludes this one: given step sizes s1
    * (current) and s2 (one up) and integer position i*s1, compute j = i*s1/s2.
    * If j is close to integer, we can discard the current line. */
-  if (lLine.level < OVERLAY_GRID_STEPS_DRAW - 1 && wLine.level < OVERLAY_GRID_STEPS_LEN - 1 &&
+  if (ls_line.level < OVERLAY_GRID_STEPS_DRAW - 1 && ws_line.level < OVERLAY_GRID_STEPS_LEN - 1 &&
       view.is_perspective())
   {
-    const Axis other = flip_axis(wLine.plane, wLine.axis);
-    const float j = abs(wLine.P[uint(other)]) / grid.step_size(wLine.axis, wLine.level, 1);
+    const Axis other = flip_axis(ws_line.plane, ws_line.axis);
+    const float j = abs(ws_line.P[uint(other)]) / grid.step_size(ws_line.axis, ws_line.level, 1);
     if (is_equal(floor(j), j, 1e-4f)) {
       return true;
     }
   }
 
   /* Discard a non-axis line if it is occluded by an axis line. */
-  if (!wLine.is_major_axis) {
-    const Axis other = flip_axis(wLine.plane, wLine.axis);
-    const float j = wLine.P[uint(other)];
+  if (!ws_line.is_major_axis) {
+    const Axis other = flip_axis(ws_line.plane, ws_line.axis);
+    const float j = ws_line.P[uint(other)];
     if (is_equal(j, 0.0f, 2e-5f)) {
       return true;
     }
@@ -388,36 +392,37 @@ struct FragOut {
   position = float4(NAN_FLT);
 
   /* Build local and world-space grid lines. */
-  Line lLine = Line::create(vert_id, grid.num_lines, OVERLAY_GRID_STEPS_DRAW);
-  Line wLine = lLine.local_to_world(grid);
+  Line ls_line = Line::create(vert_id, grid.num_lines, OVERLAY_GRID_STEPS_DRAW);
+  Line ws_line = ls_line.local_to_world(grid);
 
-  const BBox bbox = grid.world_bbox(wLine.plane, wLine.axis, wLine.level, wLine.is_major_axis);
+  const BBox bbox = grid.world_bbox(
+      ws_line.plane, ws_line.axis, ws_line.level, ws_line.is_major_axis);
   if (
       /* Lines entirely outside the bounding box are discarded. */
-      cull::line_outside_bounds(bbox, wLine) ||
+      cull::line_outside_bounds(bbox, ws_line) ||
       /* Unused orthogonal lines disabled lines are discarded. */
-      cull::line_orthogonal_unused(wLine, grid) ||
+      cull::line_orthogonal_unused(ws_line, grid) ||
       /* Lines occluded by higher-level lines or major lines are discarded. */
-      cull::line_occluded(lLine, wLine, view, grid) ||
+      cull::line_occluded(ls_line, ws_line, view, grid) ||
       /* Lines exceeding level step size information are discarded. */
-      cull::line_level_exceeded(wLine))
+      cull::line_level_exceeded(ws_line))
   {
     return;
   }
   /* Surviving lines are clamped to within a bounding box. */
-  wLine = wLine.clip(bbox);
+  ws_line = ws_line.clip(bbox);
 
   /* Line endpoint stage outputs. */
-  v_out.lP = lLine.P;
-  v_out.wP = wLine.P;
+  v_out.lP = ls_line.P;
+  v_out.wP = ws_line.P;
 
   /* Line color stage output. */
-  if (wLine.is_major_axis && grid.is_major_axis_enabled(wLine.axis)) {
+  if (ws_line.is_major_axis && grid.is_major_axis_enabled(ws_line.axis)) {
     /* Colored axis line is shown. Alpha is not modified. */
-    if (wLine.axis == Axis::X) {
+    if (ws_line.axis == Axis::X) {
       v_out.color = uni.uniform_buf.colors.grid_axis_x;
     }
-    else if (wLine.axis == Axis::Y) {
+    else if (ws_line.axis == Axis::Y) {
       v_out.color = uni.uniform_buf.colors.grid_axis_y;
     }
     else { /* Axis::Z */
@@ -426,15 +431,15 @@ struct FragOut {
   }
   else if (flag_test(grid.flags, SHOW_GRID)) {
     /* Grid (floor) line is shown. Emphasis is interpolated based on grid level. */
-    float emphasis = saturate(float(lLine.level) - fract(grid.camera_level));
+    float emphasis = saturate(float(ls_line.level) - fract(grid.camera_level));
     v_out.color = mix(uni.uniform_buf.colors.grid, uni.uniform_buf.colors.grid_emphasis, emphasis);
 
     /* Add fade so the grid rotates in/out lower/higher levels. */
-    v_out.color.a *= saturate(lLine.level + 1.0f - fract(grid.camera_level));
+    v_out.color.a *= saturate(ls_line.level + 1.0f - fract(grid.camera_level));
     if (!view.is_perspective()) {
       /* Add pixel-size fade for orthographic and image views to stage output alpha,
        * as we lack proper df/dx, df/dy. */
-      const float step = grid.step_size(wLine.axis, wLine.level);
+      const float step = grid.step_size(ws_line.axis, ws_line.level);
       v_out.color.a *= smoothstep(step * 0.25f, step * pow3f(0.25f), uni.uniform_buf.pixel_fac);
     }
   }
@@ -443,7 +448,7 @@ struct FragOut {
     return;
   }
 
-  position = view.point_world_to_homogenous(wLine.P);
+  position = view.point_world_to_homogenous(ws_line.P);
   if (view.is_perspective() || flag_test(grid.flags, GRID_SIMA)) {
     /* To minimize z-fighting, the grid is drawn N times with progressive z-bias, making it fade
      * through geometry. The slight negative z-offset makes the grid "ghost" over geometry on the
@@ -451,7 +456,8 @@ struct FragOut {
     static constexpr float z_near_offset = -0.00020f;
     static constexpr float z_far_offset = 0.00025f;
     static constexpr float z_steps = float(OVERLAY_GRID_ITER_LEN * OVERLAY_GRID_STEPS_DRAW);
-    const float z_factor = float(grid.grid_iter * OVERLAY_GRID_STEPS_DRAW + lLine.level) / z_steps;
+    const float z_factor = float(grid.grid_iter * OVERLAY_GRID_STEPS_DRAW + ls_line.level) /
+                           z_steps;
     position.z += mix(z_far_offset, z_near_offset, z_factor);
   }
   else if (flag_test(grid.flags, GRID_BEHIND_GEOMETRY)) {
