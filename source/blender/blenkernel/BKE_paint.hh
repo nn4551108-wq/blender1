@@ -365,6 +365,18 @@ struct PersistentMultiresData {
   MutableSpan<float> displacements;
 };
 
+struct TexturePaintSession {
+  /** World space location of the clone source on the mesh surface. */
+  std::optional<float3> paint_clone_source_location;
+  /**
+   * Region space offset from the mouse to the #paint_clone_source_location (projected in 2d region
+   * space). Set when a stroke starts, from then on the source follows the mouse movement.
+   */
+  std::optional<float2> paint_clone_source_offset;
+  /* Used by the cursor drawing code. */
+  bool is_clone_source_picking = false;
+};
+
 struct SculptSession : NonCopyable, NonMovable {
   /* The current active shapekey for the mesh. Only non-null for Type::Mesh */
   KeyBlock *shapekey_active = nullptr;
@@ -474,15 +486,7 @@ struct SculptSession : NonCopyable, NonMovable {
   float4 prev_pivot_rot = float4(1.0f, 0.0f, 0.0f, 0.0f);
   float3 prev_pivot_scale = {};
 
-  /** World space location of the clone source on the mesh surface. */
-  std::optional<float3> paint_clone_source_location;
-  /**
-   * Region space offset from the mouse to the #paint_clone_source_location (projected in 2d region
-   * space). Set when a stroke starts, from then on the source follows the mouse movement.
-   */
-  std::optional<float2> paint_clone_source_offset;
-  /* Used by the cursor drawing code. */
-  bool is_clone_source_picking = false;
+  TexturePaintSession texture_paint;
 
   eObjectMode mode_type = OB_MODE_OBJECT;
 

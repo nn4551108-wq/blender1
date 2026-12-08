@@ -1307,7 +1307,7 @@ static void paint_draw_cursor(bContext *C, const int2 &xy, const float2 &tilt, v
                                  pcontext.brush->image_brush_type ==
                                      IMAGE_PAINT_BRUSH_TYPE_CLONE &&
                                  pcontext.ss;
-  if (is_3d_clone_brush && pcontext.ss->is_clone_source_picking) {
+  if (is_3d_clone_brush && pcontext.ss->texture_paint.is_clone_source_picking) {
     /* Only draw the clone source preview at the mouse cursor while picking it. */
     const rcti &winrct = pcontext.region->winrct;
     paint_cursor_draw_clone_source(pcontext,
@@ -1349,14 +1349,16 @@ static void paint_draw_cursor(bContext *C, const int2 &xy, const float2 &tilt, v
     const rcti &winrct = pcontext.region->winrct;
     const float2 mouse(pcontext.mval - int2(winrct.xmin, winrct.ymin));
     const SculptSession &ss = *pcontext.ss;
-    if (ss.paint_clone_source_offset) {
-      paint_cursor_draw_clone_source(pcontext, mouse + *ss.paint_clone_source_offset);
+    if (ss.texture_paint.paint_clone_source_offset) {
+      paint_cursor_draw_clone_source(pcontext,
+                                     mouse + *ss.texture_paint.paint_clone_source_offset);
     }
-    else if (ss.paint_clone_source_location) {
+    else if (ss.texture_paint.paint_clone_source_location) {
       float2 source;
-      if (ED_view3d_project_float_global(
-              pcontext.region, *ss.paint_clone_source_location, source, V3D_PROJ_TEST_CLIP_NEAR) ==
-          V3D_PROJ_RET_OK)
+      if (ED_view3d_project_float_global(pcontext.region,
+                                         *ss.texture_paint.paint_clone_source_location,
+                                         source,
+                                         V3D_PROJ_TEST_CLIP_NEAR) == V3D_PROJ_RET_OK)
       {
         paint_cursor_draw_clone_source(pcontext, source);
       }

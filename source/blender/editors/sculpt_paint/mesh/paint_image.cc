@@ -678,15 +678,15 @@ static void clone_source_location_set(
   const Object &ob = *CTX_data_active_object(C);
   if (const std::optional<float3> hit = clone_source_raycast(depsgraph, region, v3d, ob, position))
   {
-    ss.paint_clone_source_location = *hit;
+    ss.texture_paint.paint_clone_source_location = *hit;
   }
   else {
     const RegionView3D &rv3d = *CTX_wm_region_view3d(C);
     float3 location;
     ED_view3d_win_to_3d(&v3d, &region, -float3(rv3d.ofs), position, location);
-    ss.paint_clone_source_location = location;
+    ss.texture_paint.paint_clone_source_location = location;
   }
-  ss.paint_clone_source_offset.reset();
+  ss.texture_paint.paint_clone_source_offset.reset();
   ED_region_tag_redraw(&region);
 }
 
@@ -695,7 +695,7 @@ static void paint_clone_source_set_end(bContext *C)
   wmWindow *win = CTX_wm_window(C);
   WM_cursor_modal_restore(win);
   if (SculptSession *ss = paint_clone_source_sculpt_session(C)) {
-    ss->is_clone_source_picking = false;
+    ss->texture_paint.is_clone_source_picking = false;
   }
   WM_cursor_overlay_tag_redraw(win, nullptr);
 }
@@ -718,7 +718,8 @@ static wmOperatorStatus paint_clone_source_set_invoke(bContext *C,
 {
   /* Wait for a click, both when invoked from a shortcut or from a button. */
   wmWindow *win = CTX_wm_window(C);
-  paint_clone_source_sculpt_session(C)->is_clone_source_picking = true;
+  SculptSession *ss = paint_clone_source_sculpt_session(C);
+  ss->texture_paint.is_clone_source_picking = true;
   WM_cursor_modal_set(win, WM_CURSOR_CROSS);
   WM_cursor_overlay_tag_redraw(win, nullptr);
   WM_event_add_modal_handler(C, op);
@@ -869,6 +870,11 @@ void ED_object_texture_paint_mode_enter_ex(Main &bmain,
 
   if (USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint)) {
     ed::sculpt_paint::mode_enter_generic(bmain, depsgraph, scene, ob, OB_MODE_TEXTURE_PAINT);
+
+    /* Initialize the screen space clone source offset so that it's immediatly clear what the  tool
+     * does. */
+    SculptSession *ss = ob.runtime->sculpt_session;
+    ss->texture_paint.paint_clone_source_offset = float2(-80.0f, 80.0f) * UI_SCALE_FAC;
   }
   else {
     ob.mode |= OB_MODE_TEXTURE_PAINT;

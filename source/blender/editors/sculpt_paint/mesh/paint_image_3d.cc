@@ -2315,10 +2315,10 @@ void do_3d_image_clone_brush(const Depsgraph &depsgraph,
   const SculptSession &ss = *ob.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  if (!ss.paint_clone_source_offset) {
+  if (!ss.texture_paint.paint_clone_source_offset) {
     return;
   }
-  const float2 source_offset = *ss.paint_clone_source_offset;
+  const float2 source_offset = *ss.texture_paint.paint_clone_source_offset;
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
