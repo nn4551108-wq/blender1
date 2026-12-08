@@ -111,9 +111,12 @@ int socket_type_from_osl(const OSL::TypeDesc &type, bool is_bool_widget)
       return SOCK_STRING;
     }
   }
+  /*
+  FIXME: Cycles doesn't support matrix types yet
   if (type.aggregate == OSL::TypeDesc::MATRIX44) {
     return SOCK_MATRIX;
   }
+  */
   return SOCK_CUSTOM;
 }
 
@@ -325,8 +328,8 @@ static void node_shader_script_declare(NodeDeclarationBuilder &b)
   }
 
   /* Declare the sockets from the node's oso bytecode. If there is no bytecode
-   * yet, it fails parsed, or the application was built without OSL, no sockets
-   * are declared. */
+   * yet, it fails to parse, or the application was built without OSL, the
+   * existing sockets are kept as they are so links don't get broken. */
   std::vector<OSLParamMeta> params;
 #ifdef WITH_OSL
   const NodeShaderScript *nss = static_cast<const NodeShaderScript *>(node->storage);
@@ -334,10 +337,12 @@ static void node_shader_script_declare(NodeDeclarationBuilder &b)
       !query_osl_params_from_bytecode(nss->bytecode, params))
   {
     b.add_default_layout();
+    b.declaration().skip_updating_sockets = true;
     return;
   }
 #else
   b.add_default_layout();
+  b.declaration().skip_updating_sockets = true;
   return;
 #endif
 
@@ -614,11 +619,6 @@ bool node_shader_script_rebuild_sockets(Main &bmain,
     return false;
   }
 
-  auto update_node = [&]() {
-    BKE_ntree_update_tag_node_property(&ntree, &node);
-    BKE_main_ensure_invariants(bmain, ntree.id);
-  };
-
   if (nss->mode == NODE_SCRIPT_EXTERNAL) {
     if (!external_oso_path || external_oso_path[0] == '\0') {
       r_error = "No OSL shader file available";
@@ -645,15 +645,14 @@ bool node_shader_script_rebuild_sockets(Main &bmain,
     }
     OSL::OSLQuery query;
     if (!query.open_bytecode(nss->bytecode)) {
-      /* Update anyway so the node falls back to the default layout. */
-      update_node();
       r_error = "OSL query failed to open the script bytecode";
       return false;
     }
   }
 
   /* The declaration re-queries the bytecode, which rebuilds the sockets. */
-  update_node();
+  BKE_ntree_update_tag_node_property(&ntree, &node);
+  BKE_main_ensure_invariants(bmain, ntree.id);
   return true;
 #endif
 }

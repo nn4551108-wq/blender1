@@ -14,6 +14,8 @@
 #include "NOD_socket_search_link.hh"
 
 #include "BKE_context.hh"
+#include "BKE_lib_id.hh"
+#include "BKE_library.hh"
 #include "BKE_main_invariants.hh"
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
@@ -159,6 +161,11 @@ static wmOperatorStatus enum_set_exec(bContext *C, wmOperator *op)
   PointerRNA sock_ptr = CTX_data_pointer_get_type(C, "active_socket", RNA_NodeSocket);
   bNodeSocket *sock = static_cast<bNodeSocket *>(sock_ptr.data);
   if (!sock || !socket_enum_is_supported(*sock)) {
+    return OPERATOR_CANCELLED;
+  }
+  if (!sock_ptr.owner_id || !ID_IS_EDITABLE(sock_ptr.owner_id) ||
+      ID_IS_OVERRIDE_LIBRARY(sock_ptr.owner_id))
+  {
     return OPERATOR_CANCELLED;
   }
   const Span<nodes::SocketEnumItem> items = socket_enum_items(*sock);
