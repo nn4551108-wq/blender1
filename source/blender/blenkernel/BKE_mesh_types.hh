@@ -9,11 +9,13 @@
  */
 
 #include <memory>
+#include <optional>
 #include <variant>
 
 #include "BLI_array.hh"
 #include "BLI_bit_vector.hh"
 #include "BLI_bounds_types.hh"
+#include "BLI_cache_mutex.hh"
 #include "BLI_implicit_sharing.hh"
 #include "BLI_index_mask.hh"
 #include "BLI_kdopbvh.hh"
@@ -31,14 +33,14 @@
 
 namespace blender {
 
-struct BMEditMesh;
+struct EditMesh;
 struct BVHTree;
 struct Mesh;
 class ShrinkwrapBoundaryData;
 struct SubdivCCG;
 struct SubsurfRuntimeData;
 namespace bke {
-struct EditMeshData;
+struct MeshWrapperCacheData;
 }  // namespace bke
 namespace bke::bake {
 struct BakeMaterialsList;
@@ -108,16 +110,17 @@ class NormalsCache {
 };
 
 struct TrianglesCache {
+  /** The triangulation for the current positions and topology. */
   SharedCache<Array<int3>> data;
-  bool frozen = false;
-  bool dirty_while_frozen = false;
+  /** The triangulation used instead of #data while frozen. */
+  std::optional<SharedCache<Array<int3>>> frozen;
 
   /** Delay applying dirty tags from #tag_dirty() until #unfreeze is called. */
   void freeze();
-  /** Apply dirty tags from after #freeze, and make future dirty tags apply immediately. */
+  /** Use the triangulation for the current positions again. */
   void unfreeze();
-  /** Call instead of `data.tag_dirty()`. */
-  void tag_dirty();
+  /** Discard the triangulation, even while frozen, because it doesn't match the topology. */
+  void tag_topology_changed();
 };
 
 struct MeshGroup {
@@ -161,7 +164,7 @@ struct MeshRuntime {
    *   the whole struct and making sure the reference is valid.
    * \note When the object is available, the preferred access method is #BKE_editmesh_from_object.
    */
-  std::shared_ptr<BMEditMesh> edit_mesh;
+  std::shared_ptr<EditMesh> edit_mesh;
 
   /**
    * A cache of bounds shared between data-blocks with unchanged positions. When changing positions
@@ -170,10 +173,10 @@ struct MeshRuntime {
   SharedCache<Bounds<float3>> bounds_cache;
 
   /**
-   * Lazily initialized SoA data from the #edit_mesh field in #Mesh. Used when the mesh is a BMesh
-   * wrapper (#ME_WRAPPER_TYPE_BMESH).
+   * Lazily initialized SoA data from the #edit_mesh field in #Mesh. Used when the mesh is a
+   * BMesh wrapper (#ME_WRAPPER_TYPE_BMESH).
    */
-  std::unique_ptr<EditMeshData> edit_data;
+  std::unique_ptr<MeshWrapperCacheData> bmesh_wrapper_data;
 
   /**
    * Data used to efficiently draw the mesh in the viewport, especially useful when
@@ -201,6 +204,15 @@ struct MeshRuntime {
 
   SharedCache<std::optional<int>> max_material_index;
   SharedCache<VectorSet<int>> used_material_indices;
+
+  /**
+   * Material index caches read from the edit mode #BMesh, used instead of the caches above when
+   * #BKE_editmesh_bmesh_get gives as BMesh. They are not shared with copies.
+   */
+  std::optional<int> bmesh_max_material_index;
+  CacheMutex bmesh_max_material_index_mutex;
+  VectorSet<int> bmesh_used_material_indices;
+  CacheMutex bmesh_used_material_indices_mutex;
 
   /** Needed in case we need to lazily initialize the mesh. */
   CustomData_MeshMasks cd_mask_extra = {};

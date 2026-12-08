@@ -429,13 +429,13 @@ static void block_bounds_calc_text(Block *block, float offset)
   std::unique_ptr<Button> *col_bt;
   int i = 0, j, x1addval = offset;
 
-  fontstyle_set(&style->widget);
+  const BLFStyle blf_style = fontstyle_blf(&style->widget);
   std::unique_ptr<Button> *end = block->buttons_ptrs.end();
 
   std::unique_ptr<Button> *init_col_bt = block->buttons_ptrs.begin();
   for (std::unique_ptr<Button> *bt = init_col_bt; bt < end; bt++) {
     if (!ELEM((*bt)->type, ButtonType::Sepr, ButtonType::SeprLine, ButtonType::SeprSpacer)) {
-      j = BLF_width(style->widget.uifont_id, (*bt)->drawstr.c_str(), (*bt)->drawstr.size());
+      j = BLF_width(blf_style, (*bt)->drawstr);
 
       i = std::max(j, i);
     }
@@ -574,15 +574,27 @@ static void block_bounds_calc_centered_pie(Block *block)
 }
 
 static void block_bounds_calc_popup(
-    wmWindow *window, Block *block, BlockBoundsCalc bounds_calc, const int xy[2], int r_xy[2])
+    wmWindow *window, Block *block, BlockBoundsCalc bounds_calc, const int xy_init[2], int r_xy[2])
 {
   const int oldbounds = block->bounds;
 
+  /* The cursor location which may be adjusted if needed. */
+  int xy[2] = {xy_init[0], xy_init[1]};
+
   /* Place the default button under the cursor. */
   if (bounds_calc == BLOCK_BOUNDS_POPUP_MOUSE) {
-    if (const Button *but = block_active_default_button_find(block)) {
-      block->bounds_offset[0] = -(but->rect.xmin + 0.8f * BLI_rctf_size_x(&but->rect));
-      block->bounds_offset[1] = -BLI_rctf_cent_y(&but->rect);
+    /* Manipulate `xy` to simulate the cursor being positioned where the active-default button is.
+     * Use this instead of `block->bounds_offset` so refreshing keeps the popup's location,
+     * see: #167690. */
+    if (!block->handle->refresh) {
+      if (const Button *but = block_active_default_button_find(block)) {
+        const int but_offset[2] = {
+            int(-(but->rect.xmin + 0.8f * BLI_rctf_size_x(&but->rect))),
+            int(-BLI_rctf_cent_y(&but->rect)),
+        };
+        xy[0] += but_offset[0] - block->bounds_offset[0];
+        xy[1] += but_offset[1] - block->bounds_offset[1];
+      }
     }
   }
 
@@ -830,7 +842,7 @@ static bool but_equals_old(const Button *but, const Button *oldbut)
 
   /* various properties are being compared here, hopefully sufficient
    * to catch all cases, but it is simple to add more checks later */
-  if (but->retval != oldbut->retval) {
+  if (but->enum_value != oldbut->enum_value) {
     return false;
   }
   if (!button_rna_equals(but, oldbut)) {
@@ -1587,7 +1599,7 @@ static std::optional<std::string> but_event_property_operator_string(const bCont
              def_but_rna__panel_type,
              def_but_rna__menu_type))
     {
-      prop_enum_value = but->retval;
+      prop_enum_value = but->enum_value;
       ptr = &but_parent->rnapoin;
       prop = but_parent->rnaprop;
       prop_enum_value_ok = true;
@@ -2156,6 +2168,7 @@ bool button_context_poll_operator(bContext *C, wmOperatorType *ot, const Button 
 
 void block_post_layout_callbacks_exec(const bContext *C, ARegion *region, Block *block)
 {
+  BLI_assert(region);
   BLI_assert(block->active);
   for (const std::function<void(const bContext &C, ui::Block &block)> &callback :
        region->runtime->post_block_layout_fns)
@@ -2282,7 +2295,11 @@ void block_end_ex(const bContext *C,
 
   block->endblock = true;
   if (!postpone_callbacks) {
-    block_post_layout_callbacks_exec(C, region, block);
+    /* Post layout callbacks are stored in region data, skip blocks created without a region (like
+     * the `F3` search menu).  */
+    if (region) {
+      block_post_layout_callbacks_exec(C, region, block);
+    }
   }
   else {
     block->post_block_layout_fns_pending = true;
@@ -2835,11 +2852,9 @@ bool button_is_unit(const Button *but)
     return false;
   }
 
-  if (unit->system == USER_UNIT_NONE) {
-    /* These types have units irrespective of scene units. */
-    if (!ELEM(unit_type, PROP_UNIT_ROTATION, PROP_UNIT_TIME_ABSOLUTE)) {
-      return false;
-    }
+  /* The natural system (#USER_UNIT_NONE) only has units that don't depend on the scene. */
+  if (!BKE_unit_system_has_type(unit->system, RNA_SUBTYPE_UNIT_VALUE(unit_type))) {
+    return false;
   }
 
   return true;
@@ -3236,7 +3251,7 @@ void button_string_get_ex(Button *but,
                                  value,
                                  &buf))
       {
-        STRNCPY(str, buf);
+        STRNCPY_UTF8(str, buf);
         buf = str.data();
       }
     }
@@ -4548,7 +4563,7 @@ static Button *def_but(Block *block,
   but->bit = flag_is_set(but_and_ptr_type.pointer_type, ButPointerType::Bit);
   but->bitnr = but_and_ptr_type.bit_index;
 
-  but->retval = 0;
+  but->enum_value = 0;
 
   but->str = str;
 
@@ -4725,7 +4740,7 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
   const int max_rows = std::max(int(vertical_space / row_height) - 1, 1);
 
   float text_width = 0.0f;
-  BLF_size(BLF_default(), style_get()->widget.points * UI_SCALE_FAC);
+  const BLFStyle blf_style = fontstyle_blf(&style_get()->widget);
   int col_rows = 0;
   float col_width = 0.0f;
 
@@ -4746,7 +4761,7 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
       has_item_with_icon = true;
     }
     if (item->name && item->name[0]) {
-      float item_width = BLF_width(BLF_default(), item->name, BLF_DRAW_STR_DUMMY_MAX);
+      float item_width = BLF_width(blf_style, item->name);
       col_width = std::max(col_width, item_width + (100.0f * UI_SCALE_FAC));
     }
     rows = std::max(rows, col_rows);
@@ -5324,12 +5339,12 @@ Button *uiDefButAlert(Block *block, AlertIcon icon, int x, int y, short width, s
 
 void button_enum_prop_value_set(Button *but, int retval)
 {
-  but->retval = retval;
+  but->enum_value = retval;
 }
 
-void button_retval_set(Button *but, int retval)
+void button_interaction_id_set(Button *but, int id)
 {
-  but->retval = retval;
+  but->enum_value = id;
 }
 
 /** \} */
@@ -5342,9 +5357,10 @@ struct AutoComplete {
   int matches;
   MutableCStr truncate;
   const char *startname;
+  bool is_utf8;
 };
 
-AutoComplete *autocomplete_begin(const char *startname, size_t maxncpy)
+AutoComplete *autocomplete_begin(const char *startname, size_t maxncpy, bool is_utf8)
 {
   AutoComplete *autocpl;
 
@@ -5352,6 +5368,7 @@ AutoComplete *autocomplete_begin(const char *startname, size_t maxncpy)
   autocpl->matches = 0;
   autocpl->truncate = MutableCStr(MEM_new_array_zeroed<char>(maxncpy, __func__), maxncpy);
   autocpl->startname = startname;
+  autocpl->is_utf8 = is_utf8;
 
   return autocpl;
 }
@@ -5395,6 +5412,14 @@ void autocomplete_update_name(AutoComplete *autocpl, const StringRef name)
 
 int autocomplete_end(AutoComplete *autocpl, char *autoname)
 {
+  if (autocpl->is_utf8) {
+    /* Byte-wise matching can stop part way through a multi-byte character. */
+    char *truncate = autocpl->truncate.data();
+    size_t len_bytes;
+    BLI_strnlen_utf8_ex(truncate, strlen(truncate), &len_bytes);
+    truncate[len_bytes] = '\0';
+  }
+
   int match = AUTOCOMPLETE_NO_MATCH;
   if (autocpl->truncate[0]) {
     if (autocpl->matches == 1) {
@@ -5896,11 +5921,6 @@ void button_type_set_menu_from_pulldown(Button *but)
   button_drawflag_enable(but, BUT_TEXT_LEFT);
 }
 
-int button_return_value_get(Button *but)
-{
-  return but->retval;
-}
-
 PointerRNA *button_operator_ptr_ensure(Button *but)
 {
   if (but->optype && !but->opptr) {
@@ -6139,7 +6159,7 @@ void button_func_pushed_state_set(Button *but, std::function<bool(const Button &
  * \{ */
 
 Button *uiDefBlockBut(Block *block,
-                      BlockCreateFunc func,
+                      PopupBlockCreateFunc func,
                       void *arg,
                       const StringRef str,
                       int x,
@@ -6155,7 +6175,7 @@ Button *uiDefBlockBut(Block *block,
 }
 
 Button *uiDefBlockButN(Block *block,
-                       BlockCreateFunc func,
+                       PopupBlockCreateFunc func,
                        void *argN,
                        const StringRef str,
                        int x,
@@ -6241,7 +6261,7 @@ Button *uiDefIconMenuBut(Block *block,
 }
 
 Button *uiDefIconBlockBut(Block *block,
-                          BlockCreateFunc func,
+                          PopupBlockCreateFunc func,
                           void *arg,
                           int icon,
                           int x,
@@ -6882,20 +6902,28 @@ void init_userdef()
 void reinit_font()
 {
   style_init();
+  label_markdown_layout_invalidate();
 }
 
 void update_text_styles()
 {
-  if (BLF_has_variable_weight(0)) {
+  const int fontid = BLF_default_style().fontid;
+  if (BLF_has_variable_weight(fontid)) {
     return;
   }
 
   uiStyle *style = U.uistyles.first();
-  const int weight = BLF_default_weight(0);
+  const int weight = BLF_default_weight(fontid);
+  const bool widget_weight_changed = (style->widget.character_weight != weight);
   style->paneltitle.character_weight = weight;
   style->grouplabel.character_weight = weight;
   style->widget.character_weight = weight;
   style->tooltip.character_weight = weight;
+
+  /* The default style takes its weight from the widget style. */
+  if (widget_weight_changed) {
+    reinit_font();
+  }
 }
 
 void exit()
@@ -6950,6 +6978,11 @@ std::string button_get_link(const Button *button, bContext *C)
 #else
   return "";
 #endif
+}
+
+void menutypes_ui()
+{
+  template_id_menu();
 }
 
 /** \} */

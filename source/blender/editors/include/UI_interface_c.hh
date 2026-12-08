@@ -36,6 +36,8 @@ namespace blender {
 /* Struct Declarations */
 
 struct ARegion;
+struct BLFStyle;
+enum class BLFWrapMode : int;
 struct Depsgraph;
 struct EnumPropertyItem;
 struct FileSelectParams;
@@ -763,9 +765,7 @@ Vector<StringRef> text_clip_multiline_middle(const uiFontStyle *fstyle,
 /**
  * Callbacks.
  *
- * #block_func_handle_set/ButmFunc are for handling events through a callback.
- * HandleFunc gets the retval passed on, and ButmFunc gets a2. The latter is
- * mostly for compatibility with older code.
+ * - #block_func_handle_set sets general block button callback.
  *
  * - #button_func_complete_set is for tab completion.
  *
@@ -835,7 +835,8 @@ using ButtonSearchTooltipFn =
     ARegion *(*)(bContext * C, ARegion *region, const rcti *item_rect, void *arg, void *active);
 using ButtonSearchListenFn = void (*)(const wmRegionListenerParams *params, void *arg);
 
-using BlockHandleFunc = void (*)(bContext *C, void *arg, int event);
+using BlockHandleFunc = void (*)(bContext *C, void *arg);
+using PopupBlockHandleFunc = void (*)(bContext *C, void *arg, int event);
 
 /* -------------------------------------------------------------------- */
 /** \name Custom Interaction
@@ -852,13 +853,12 @@ struct BlockInteraction_Params {
    * When true, this interaction is not modal
    * (user clicking on a number button arrows or pasting a value for example).
    */
-  bool is_click;
+  bool is_click = false;
   /**
-   * Array of unique event ID's (values from #Button.retval).
+   * Array of unique interaction ID's (values from #Button.enum_value).
    * There may be more than one for multi-button editing (see #BUT_DRAG_MULTI).
    */
-  int *unique_retval_ids;
-  uint unique_retval_ids_len;
+  Span<int> unique_interaction_ids;
 };
 
 /** Returns 'user_data', freed by #uiBlockInteractionEndFn. */
@@ -1023,11 +1023,11 @@ Layout *pie_menu_layout(PieMenu *pie);
  *
  * Functions used to create popup blocks. These are like popup menus
  * but allow using all button types and creating their own layout. */
-using BlockCreateFunc = Block *(*)(bContext * C, ARegion *region, void *arg1);
-using BlockCancelFunc = void (*)(bContext *C, void *arg1);
+using PopupBlockCreateFunc = Block *(*)(bContext * C, ARegion *region, void *arg1);
+using PopupBlockCancelFunc = void (*)(bContext *C, void *arg1);
 
 void popup_block_invoke(bContext *C,
-                        BlockCreateFunc func,
+                        PopupBlockCreateFunc func,
                         void *arg,
                         FreeArgFunc arg_free,
                         StructRNA *srna_owner = nullptr);
@@ -1039,15 +1039,15 @@ void popup_block_invoke(bContext *C,
  * type gets unregistered.
  */
 void popup_block_invoke_ex(bContext *C,
-                           BlockCreateFunc func,
+                           PopupBlockCreateFunc func,
                            void *arg,
                            FreeArgFunc arg_free,
                            bool can_refresh,
                            StructRNA *srna_owner = nullptr);
 void popup_block_ex(bContext *C,
-                    BlockCreateFunc func,
-                    BlockHandleFunc popup_func,
-                    BlockCancelFunc cancel_func,
+                    PopupBlockCreateFunc func,
+                    PopupBlockHandleFunc popup_func,
+                    PopupBlockCancelFunc cancel_func,
                     void *arg,
                     wmOperator *op);
 
@@ -1639,7 +1639,8 @@ Button *uiDefIconTextButO_ptr(Block *block,
                               std::optional<StringRef> tip);
 
 void button_enum_prop_value_set(Button *but, int retval);
-void button_retval_set(Button *but, int retval);
+/* Sets a custom interaction identifier. See #BlockInteraction_Params. */
+void button_interaction_id_set(Button *but, int id);
 
 void button_operator_set(Button *but,
                          wmOperatorType *optype,
@@ -1755,7 +1756,7 @@ Button *uiDefIconMenuBut(Block *block,
                          std::optional<StringRef> tip);
 
 Button *uiDefBlockBut(Block *block,
-                      BlockCreateFunc func,
+                      PopupBlockCreateFunc func,
                       void *arg,
                       StringRef str,
                       int x,
@@ -1764,7 +1765,7 @@ Button *uiDefBlockBut(Block *block,
                       short height,
                       std::optional<StringRef> tip);
 Button *uiDefBlockButN(Block *block,
-                       BlockCreateFunc func,
+                       PopupBlockCreateFunc func,
                        void *argN,
                        StringRef str,
                        int x,
@@ -1777,7 +1778,7 @@ Button *uiDefBlockButN(Block *block,
 /** Variant that frees and copies \a argN based on its type, see #but_func_argN_free. */
 template<typename T>
 Button *uiDefBlockButN(Block *block,
-                       BlockCreateFunc func,
+                       PopupBlockCreateFunc func,
                        T *argN,
                        StringRef str,
                        int x,
@@ -1803,7 +1804,7 @@ Button *uiDefBlockButN(Block *block,
  * Block button containing icon.
  */
 Button *uiDefIconBlockBut(Block *block,
-                          BlockCreateFunc func,
+                          PopupBlockCreateFunc func,
                           void *arg,
                           int icon,
                           int x,
@@ -2041,7 +2042,9 @@ void button_search_preview_grid_size_set(Button *but, int rows, int cols);
 void button_view_item_draw_size_set(Button *but,
                                     const std::optional<int> draw_width = std::nullopt,
                                     const std::optional<int> draw_height = std::nullopt);
-
+/**
+ * #block_func_handle_set sets general block button callback.
+ */
 void block_func_handle_set(Block *block, BlockHandleFunc func, void *arg);
 void block_func_set(Block *block, ButtonHandleFunc func, void *arg1, void *arg2);
 void block_funcN_set(Block *block,
@@ -2257,7 +2260,7 @@ struct AutoComplete;
 #define AUTOCOMPLETE_FULL_MATCH 1
 #define AUTOCOMPLETE_PARTIAL_MATCH 2
 
-AutoComplete *autocomplete_begin(const char *startname, size_t maxncpy);
+AutoComplete *autocomplete_begin(const char *startname, size_t maxncpy, bool is_utf8);
 void autocomplete_update_name(AutoComplete *autocpl, StringRef name);
 int autocomplete_end(AutoComplete *autocpl, char *autoname);
 
@@ -2727,10 +2730,23 @@ void template_icon_view(Layout *layout,
 void template_histogram(Layout *layout, PointerRNA *ptr, StringRefNull propname);
 void template_waveform(Layout *layout, PointerRNA *ptr, StringRefNull propname);
 void template_vectorscope(Layout *layout, PointerRNA *ptr, StringRefNull propname);
+
+/**
+ * Determines how the curve mapping is drawn:
+ * - Whether or not a RGB/XYZ selection is drawn.
+ * - What the exact labels of the curve selector are.
+ * - How many curve mappings are editable from this UI.
+ */
+enum class CurveMappingLabels : int8_t {
+  None,
+  XYZ,
+  CRGB,
+  HSV,
+};
 void template_curve_mapping(Layout *layout,
                             PointerRNA *ptr,
                             StringRefNull propname,
-                            int type,
+                            CurveMappingLabels labels,
                             bool levels,
                             bool brush,
                             bool neg_slope,
@@ -2941,6 +2957,8 @@ void template_light_linking_collection(
 void template_bone_collection_tree(Layout *layout, bContext *C);
 void template_grease_pencil_layer_tree(Layout *layout, bContext *C);
 
+void template_project_asset_libraries_tree(Layout *layout, bContext *C);
+
 void template_tree_interface(Layout *layout, const bContext *C, PointerRNA *ptr);
 /**
  * Draw all node buttons and socket default values with the same panel structure used by the node.
@@ -2975,6 +2993,7 @@ struct DragColorHandle {
 };
 
 void operatortypes_ui();
+void menutypes_ui();
 /**
  * \brief User Interface Keymap
  */
@@ -3062,10 +3081,26 @@ struct FontStyleDrawParams {
   FontStyleAlign align;
   uint word_wrap : 1;
   bool word_clip = true;
+  /** Draw the theme text shadow, disabled for hint text for example. */
+  bool use_shadow = true;
+  /**
+   * Draw an outline using the theme text shadow color, ignoring the theme shadow type and offset.
+   * Used to override outlines for example on text drawn over icons.
+   */
+  bool use_outline = false;
+  /** Use the monospaced interface font. */
+  bool use_mono = false;
+  /** Wrap width in pixels with #word_wrap, -1 for no limit. */
+  int wrap_width = -1;
+  BLFWrapMode wrap_mode = BLFWrapMode(0);
 };
 
+/**
+ * Text style for measuring and drawing with the BLF API, with interface scale applied.
+ */
+BLFStyle fontstyle_blf(const uiFontStyle *fs);
+
 /* Styled text draw */
-void fontstyle_set(const uiFontStyle *fs);
 void fontstyle_draw_ex(const uiFontStyle *fs,
                        const rcti *rect,
                        const char *str,
@@ -3252,6 +3287,9 @@ ARegion *tooltip_create_from_search_item_generic(bContext *C,
 /* For float buttons the 'step', is scaled */
 #define UI_PRECISION_FLOAT_SCALE 0.01f
 
+#define UI_PRECISION_FLOAT_STEP_MIN 0.000001f
+#define UI_PRECISION_FLOAT_STEP_MAX 10.0f
+
 /* Typical UI text */
 #define UI_FSTYLE_WIDGET (const uiFontStyle *)&(ui::style_get()->widget)
 #define UI_FSTYLE_TOOLTIP (const uiFontStyle *)&(ui::style_get()->tooltip)
@@ -3279,8 +3317,6 @@ namespace theme {
 void init_default();
 
 }  // namespace theme
-
-void style_init_default();
 
 void interface_tag_script_reload();
 

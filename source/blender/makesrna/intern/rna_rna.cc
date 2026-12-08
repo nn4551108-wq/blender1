@@ -83,7 +83,8 @@ const EnumPropertyItem rna_enum_property_type_items[] = {
   {PROP_TEMPERATURE, "TEMPERATURE", 0, "Temperature", ""}, \
   {PROP_WAVELENGTH, "WAVELENGTH", 0, "Wavelength", ""}, \
   {PROP_COLOR_TEMPERATURE, "COLOR_TEMPERATURE", 0, "Color Temperature", ""}, \
-  {PROP_FREQUENCY, "FREQUENCY", 0, "Frequency", ""}
+  {PROP_FREQUENCY, "FREQUENCY", 0, "Frequency", ""}, \
+  {PROP_WAVELENGTH_UM, "WAVELENGTH_UM", 0, "Wavelength (um)", ""}
 
 #define RNA_ENUM_PROPERTY_SUBTYPE_NUMBER_ARRAY_ITEMS \
   {PROP_COLOR, "COLOR", 0, "Linear Color", "Color in the scene linear working color space"}, \
@@ -158,6 +159,8 @@ const EnumPropertyItem rna_enum_property_unit_items[] = {
     {PROP_UNIT_WAVELENGTH, "WAVELENGTH", 0, "Wavelength", ""},
     {PROP_UNIT_COLOR_TEMPERATURE, "COLOR_TEMPERATURE", 0, "Color Temperature", ""},
     {PROP_UNIT_FREQUENCY, "FREQUENCY", 0, "Frequency", ""},
+    {PROP_UNIT_WAVELENGTH_UM, "WAVELENGTH_UM", 0, "Wavelength (um)", ""},
+    {PROP_UNIT_AUDIO_LEVEL, "AUDIO_LEVEL", 0, "Audio Level", ""},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
@@ -392,17 +395,26 @@ static bool rna_idproperty_known(CollectionPropertyIterator *iter, void *data)
   PropertyRNA *prop;
   StructRNA *ptype = iter->builtin_parent.type;
 
+  /* Structs id properties are only exposed through RNA PointerProperty definitions (typically
+   * system IDProperties). */
+  if (IDP_struct_type_info(idprop->type)) {
+    return true;
+  }
+
   /* Function to skip any id properties that are already known by RNA,
    * for the second loop where we go over unknown id properties.
    *
    * Note that only dynamically-defined RNA properties (the ones actually using IDProperties as
    * storage back-end) should be checked here. If a custom property is named the same as a 'normal'
    * RNA property, they are different data. */
-  const UString idprop_name(idprop->name);
+  const std::optional<UString> idprop_name = UString::find(idprop->name);
+  if (!idprop_name) {
+    return false;
+  }
   do {
     for (prop = ptype->cont.properties.first(); prop; prop = prop->next) {
       if ((prop->flag_internal & PROP_INTERN_BUILTIN) == 0 &&
-          (prop->flag & PROP_IDPROPERTY) != 0 && prop->identifier == idprop_name)
+          (prop->flag & PROP_IDPROPERTY) != 0 && prop->identifier == *idprop_name)
       {
         return true;
       }
@@ -598,7 +610,8 @@ PointerRNA rna_builtin_properties_get(CollectionPropertyIterator *iter)
 
 bool rna_builtin_properties_lookup_string(PointerRNA *ptr, const char *key, PointerRNA *r_ptr)
 {
-  PropertyRNA *prop = RNA_struct_find_property(ptr, UString(key));
+  const std::optional<UString> key_ustr = UString::find(key);
+  PropertyRNA *prop = key_ustr ? RNA_struct_find_property(ptr, *key_ustr) : nullptr;
   if (!prop) {
     *r_ptr = {};
     return false;
@@ -1357,7 +1370,7 @@ static bool rna_BlenderRNA_structs_lookup_string(PointerRNA *ptr,
                                                  PointerRNA *r_ptr)
 {
   BlenderRNA *brna = static_cast<BlenderRNA *>(ptr->data);
-  StructRNA *srna = brna->structs_map.lookup_default(UString(key), nullptr);
+  StructRNA *srna = brna->structs_map.lookup_default_as(StringRef(key), nullptr);
   if (srna != nullptr) {
     *r_ptr = RNA_pointer_create_discrete(nullptr, RNA_Struct, srna);
     return true;
@@ -1451,6 +1464,10 @@ static void rna_property_override_diff_propptr_validate_diffing(
   const bool no_ownership = ptrdiff_ctx.no_ownership;
   const bool no_prop_name = ptrdiff_ctx.no_prop_name;
   const bool do_force_name = ptrdiff_ctx.do_force_name;
+  const bool is_same_type = propptr_b != nullptr && (ptrdiff_ctx.rnadiff_ctx.liboverride ?
+                                                         rna_struct_override_type_matches(
+                                                             propptr_a->type, propptr_b->type) :
+                                                         propptr_a->type == propptr_b->type);
 
   ptrdiff_ctx.is_valid_for_diffing = true;
 
@@ -1468,14 +1485,14 @@ static void rna_property_override_diff_propptr_validate_diffing(
     else {
       ptrdiff_ctx.is_id = RNA_struct_is_ID(propptr_b->type);
       ptrdiff_ctx.is_null = true;
-      ptrdiff_ctx.is_type_diff = propptr_a->type != propptr_b->type;
+      ptrdiff_ctx.is_type_diff = !is_same_type;
     }
     ptrdiff_ctx.is_valid_for_diffing = false;
   }
   else {
     ptrdiff_ctx.is_id = RNA_struct_is_ID(propptr_a->type);
     ptrdiff_ctx.is_null = (propptr_b == nullptr || !*propptr_b);
-    ptrdiff_ctx.is_type_diff = (propptr_b == nullptr || propptr_b->type != propptr_a->type);
+    ptrdiff_ctx.is_type_diff = !is_same_type;
     ptrdiff_ctx.is_valid_for_diffing = !((ptrdiff_ctx.is_id && no_ownership) ||
                                          ptrdiff_ctx.is_null || ptrdiff_ctx.is_type_diff);
   }
@@ -2179,7 +2196,7 @@ void rna_property_override_diff_default(Main *bmain, RNAPropertyOverrideDiffCont
        * pointer.
        * Doing this here avoids having to manually specify `PROPOVERRIDE_NO_PROP_NAME` to things
        * like ShapeKey pointers. */
-      if (prop_a->identifier == "rna_type"_ustr) {
+      if (prop_a->identifier == "rna_type") {
         /* Dummy 'pass' answer, this is a meta-data and must be ignored... */
         return;
       }
@@ -3162,7 +3179,7 @@ bool rna_property_override_apply_default(Main *bmain,
   }
 
   /* Default apply callback always call property update. */
-  if (ret_success) {
+  if (ret_success && bmain) {
     RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
   }
 
