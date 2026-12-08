@@ -9,9 +9,6 @@
 /* Paint a color made from hash of node pointer. */
 // #define DEBUG_PIXEL_NODES
 
-#include "BKE_bvh.hh"
-#include "BKE_mesh_sample.hh"
-#include "BKE_object.hh"
 #include "DNA_brush_types.h"
 #include "DNA_image_types.h"
 #include "DNA_object_types.h"
@@ -32,20 +29,24 @@
 #include "BLI_math_vector.hh"
 #include "BLI_task_c.hh"
 #include "BLI_vector_set.hh"
-#include "DEG_depsgraph_query.hh"
-#include "IMB_interp.hh"
 #ifdef DEBUG_PIXEL_NODES
 #  include "BLI_hash_c.hh"
 #endif
 
 #include "DNA_mesh_types.h"
 
+#include "DEG_depsgraph_query.hh"
+
 #include "IMB_colormanagement.hh"
 #include "IMB_imbuf.hh"
+#include "IMB_interp.hh"
 
 #include "BKE_attribute.hh"
 #include "BKE_brush.hh"
+#include "BKE_bvh.hh"
 #include "BKE_image_wrappers.hh"
+#include "BKE_mesh_sample.hh"
+#include "BKE_object.hh"
 #include "BKE_object_types.hh"
 #include "BKE_paint.hh"
 #include "BKE_paint_bvh.hh"
@@ -92,6 +93,7 @@ std::unique_ptr<ImageData> ImageData::init_active_image(Object &ob, ImagePaintSe
   std::unique_ptr<ImageData> image_data = std::make_unique<ImageData>();
   image_data->image = canvas_image_data->image;
   image_data->image_user = canvas_image_data->image_user;
+  image_data->interp = canvas_image_data->interp;
 
   BLI_assert(image_data->image);
 
@@ -2023,7 +2025,9 @@ static Array<float> calc_1d_weights(const int blur_radius, const eBlurKernelType
   return weights;
 }
 
-static void blur_source_texture(SourceTexture &texture, const int blur_radius, const eBlurKernelType kernel_type)
+static void blur_source_texture(SourceTexture &texture,
+                                const int blur_radius,
+                                const eBlurKernelType kernel_type)
 {
   const Array<float> weights = calc_1d_weights(blur_radius, kernel_type);
   const int side = blur_radius * 2 + 1;
