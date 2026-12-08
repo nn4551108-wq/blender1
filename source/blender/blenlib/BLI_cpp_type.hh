@@ -72,13 +72,11 @@
  *    pointers to virtual member functions.
  */
 
-#include <atomic>
-
+#include "BLI_array.hh"
 #include "BLI_dynamic_stack_buffer.hh"  // IWYU pragma: keep
 #include "BLI_enum_flags.hh"
 #include "BLI_hash.hh"
 #include "BLI_index_mask_fwd.hh"
-#include "BLI_map.hh"
 #include "BLI_parameter_pack_utils.hh"
 #include "BLI_string_ref.hh"
 #include "BLI_utility_mixins.hh"
@@ -441,6 +439,21 @@ class CPPType : NonCopyable, NonMovable {
     fn.template operator()<T>();
   }
 };
+
+/**
+ * Checks if the value type of a container is the given type. If the container is statically typed,
+ * this is a static-assert. Otherwise it is a runtime-assert.
+ */
+template<typename T, typename Container>
+inline void assert_value_type([[maybe_unused]] const Container &container)
+{
+  if constexpr (requires { typename Container::value_type; }) {
+    static_assert(std::is_same_v<typename Container::value_type, T>);
+  }
+  else {
+    BLI_assert(container.type().template is<T>());
+  }
+}
 
 namespace detail {
 /**

@@ -484,7 +484,13 @@ static bool collection_importer_add_poll(bContext *C)
 static bool collection_importer_remove_poll(bContext *C)
 {
   const Collection *collection = CTX_data_collection(C);
-  return collection && collection->importer != nullptr;
+  if (!collection || !collection->importer || ID_IS_LINKED(&collection->id) ||
+      ID_IS_OVERRIDE_LIBRARY(&collection->id))
+  {
+    return false;
+  }
+
+  return true;
 }
 
 static bool collection_importer_import_poll(bContext *C)
@@ -530,6 +536,14 @@ static Collection *collection_importer_add_ensure(bContext *C,
   }
   if (!fh) {
     BKE_reportf(op->reports, RPT_ERROR, "File handler '%s' not found", name.c_str());
+    return nullptr;
+  }
+
+  if (!fh->collection_import_enabled) {
+    BKE_reportf(op->reports,
+                RPT_ERROR,
+                "File handler '%s' does not support collection import",
+                name.c_str());
     return nullptr;
   }
 
@@ -625,10 +639,9 @@ static wmOperatorStatus collection_importer_add_invoke(bContext *C,
   if (!collection) {
     return OPERATOR_CANCELLED;
   }
-  CollectionImport *collection_importer = collection->importer;
-  BLI_assert(collection_importer);
+
+  BLI_assert(collection->importer);
   BLI_assert(fh);
-  UNUSED_VARS_NDEBUG(collection_importer);
 
   const std::optional<std::string> filter_glob = fh->filter_glob_from_extensions();
   if (filter_glob) {
@@ -679,6 +692,28 @@ static void COLLECTION_OT_importer_add(wmOperatorType *ot)
                   "Select the file relative to the blend file");
 }
 
+/* Removes all imported IDs from a collection including the external archive library and its parent
+ * library (when empty). */
+static void collection_importer_clear_ids(Main *bmain, Library *external_archive_lib)
+{
+  Library *external_library = external_archive_lib->archive_parent_library;
+
+  Set<ID *> ids_to_delete;
+  for (ID &id_iter : MainAllIDsIterator(*bmain)) {
+    if (id_iter.lib == external_archive_lib) {
+      ids_to_delete.add(&id_iter);
+    }
+  }
+
+  ids_to_delete.add(&external_archive_lib->id);
+  BKE_id_multi_delete(bmain, ids_to_delete);
+
+  /* Remove the parent archive library if that is now empty. */
+  if (external_library->runtime->archived_libraries.is_empty()) {
+    BKE_id_delete(bmain, &external_library->id);
+  }
+}
+
 static wmOperatorStatus collection_importer_remove_exec(bContext *C, wmOperator * /*op*/)
 {
   Collection *collection = CTX_data_collection(C);
@@ -686,6 +721,13 @@ static wmOperatorStatus collection_importer_remove_exec(bContext *C, wmOperator 
 
   if (!data) {
     return OPERATOR_CANCELLED;
+  }
+
+  /* Clear all imported data, including the chain of libraries, if an import has occurred. */
+  Library *external_archive_lib = data->runtime->archive_library;
+  if (external_archive_lib) {
+    Main *bmain = CTX_data_main(C);
+    collection_importer_clear_ids(bmain, external_archive_lib);
   }
 
   BKE_collection_importer_free_data(data);
@@ -706,9 +748,7 @@ static void COLLECTION_OT_importer_remove(wmOperatorType *ot)
 {
   /* identifiers */
   ot->name = "Remove Importer";
-  ot->description =
-      "Remove Collection Importer (does not delete any of the imported data in the collection, if "
-      "any)";
+  ot->description = "Remove Collection Importer and delete its imported data";
   ot->idname = "COLLECTION_OT_importer_remove";
 
   /* api callbacks */
@@ -731,6 +771,14 @@ static wmOperatorStatus collection_importer_import_exec(bContext *C, wmOperator 
   bke::FileHandlerType *fh = bke::file_handler_find(data->fh_idname);
   if (!fh) {
     BKE_reportf(op->reports, RPT_ERROR, "File handler '%s' not found", data->fh_idname);
+    return OPERATOR_CANCELLED;
+  }
+
+  if (!fh->collection_import_enabled) {
+    BKE_reportf(op->reports,
+                RPT_ERROR,
+                "File handler '%s' does not support collection import",
+                data->fh_idname);
     return OPERATOR_CANCELLED;
   }
 
@@ -910,6 +958,95 @@ static void COLLECTION_OT_importer_import(wmOperatorType *ot)
   ot->exec = collection_importer_import_exec;
   ot->poll = collection_importer_import_poll;
 
+  /* flags */
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+}
+
+static wmOperatorStatus collection_importer_clear_exec(bContext *C, wmOperator * /*op*/)
+{
+  const Collection *collection = CTX_data_collection(C);
+  CollectionImport *data = collection->importer;
+  if (!data) {
+    return OPERATOR_CANCELLED;
+  }
+
+  Library *external_archive_lib = data->runtime->archive_library;
+  if (!external_archive_lib) {
+    /* It is ok to clear a collection which hasn't been imported yet (e.g. if executing the Reload
+     * operator on an empty collection). */
+    return OPERATOR_FINISHED;
+  }
+
+  /* Clear all imported data, including the chain of libraries. */
+  Main *bmain = CTX_data_main(C);
+  collection_importer_clear_ids(bmain, external_archive_lib);
+
+  data->runtime->archive_library = nullptr;
+
+  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  return OPERATOR_FINISHED;
+}
+
+static void COLLECTION_OT_importer_clear(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "Clear Importer";
+  ot->description = "Clear the importer data";
+  ot->idname = "COLLECTION_OT_importer_clear";
+
+  /* api callbacks */
+  ot->exec = collection_importer_clear_exec;
+  ot->poll = collection_importer_remove_poll;
+
+  /* flags */
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+}
+
+static wmOperatorStatus collection_importer_make_local_exec(bContext *C, wmOperator * /*op*/)
+{
+  Main *bmain = CTX_data_main(C);
+  Collection *collection = CTX_data_collection(C);
+  CollectionImport *data = collection->importer;
+  if (!data) {
+    return OPERATOR_CANCELLED;
+  }
+
+  Library *external_archive_lib = data->runtime->archive_library;
+  if (external_archive_lib) {
+    /* Make local every ID associated with the external archive library */
+    BKE_library_make_local(bmain, external_archive_lib, nullptr, false, false, false);
+
+    /* Remove external archive library and the main external library too if it's now empty. */
+    Library *external_library = external_archive_lib->archive_parent_library;
+    BKE_id_delete(bmain, &external_archive_lib->id);
+    if (external_library->runtime->archived_libraries.is_empty()) {
+      BKE_id_delete(bmain, &external_library->id);
+    }
+  }
+
+  BKE_collection_importer_free_data(data);
+  MEM_delete(data);
+
+  collection->importer = nullptr;
+
+  BKE_view_layer_need_resync_tag(CTX_data_view_layer(C));
+  DEG_id_tag_update(&collection->id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_PROPERTIES, nullptr);
+  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+
+  return OPERATOR_FINISHED;
+}
+
+static void COLLECTION_OT_importer_make_local(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "Make Importer Local";
+  ot->description = "Make the importer data local";
+  ot->idname = "COLLECTION_OT_importer_make_local";
+  /* api callbacks */
+  ot->exec = collection_importer_make_local_exec;
+  ot->poll = collection_importer_import_poll;
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 }
@@ -1097,8 +1234,7 @@ static wmOperatorStatus collection_exporter_export(bContext *C,
   char filepath[FILE_MAX];
   RNA_string_get(&properties, "filepath", filepath);
   if (!filepath[0]) {
-    BLI_path_join(
-        filepath, sizeof(filepath), "//", fh->get_default_filename(collection_name).c_str());
+    BLI_path_join(filepath, "//", fh->get_default_filename(collection_name).c_str());
   }
   else {
     const char *filename = BLI_path_basename(filepath);
@@ -1307,7 +1443,7 @@ static void collection_importer_menu_draw(const bContext * /*C*/, Menu *menu)
   /* Add all file handlers capable of being imported to the menu. */
   bool at_least_one = false;
   for (const auto &fh : bke::file_handlers()) {
-    if (STREQ(fh->idname, "IO_FH_usd") && WM_operatortype_find(fh->import_operator, true)) {
+    if (fh->collection_import_enabled && WM_operatortype_find(fh->import_operator, true)) {
       PointerRNA op_ptr = layout.op(
           "COLLECTION_OT_importer_add", fh->label_with_extensions(), ICON_NONE);
       RNA_string_set(&op_ptr, "name", fh->idname);
@@ -1318,6 +1454,15 @@ static void collection_importer_menu_draw(const bContext * /*C*/, Menu *menu)
   if (!at_least_one) {
     layout.label(IFACE_("No file handlers available"), ICON_NONE);
   }
+}
+
+static void collection_importer_control_menu_draw(const bContext * /*C*/, Menu *menu)
+{
+  ui::Layout &layout = *menu->layout;
+  layout.op("COLLECTION_OT_importer_make_local", IFACE_("Apply and Make Local"), ICON_CHECKMARK);
+  layout.op("COLLECTION_OT_importer_clear", IFACE_("Delete Collection Content"), ICON_NONE);
+  layout.separator();
+  layout.op("COLLECTION_OT_importer_remove", IFACE_("Remove Importer"), ICON_TRASH);
 }
 
 static void collection_exporter_menu_draw(const bContext * /*C*/, Menu *menu)
@@ -1346,11 +1491,29 @@ void collection_importer_register()
   STRNCPY_UTF8(mt->idname, "COLLECTION_MT_importer_add");
   STRNCPY_UTF8(mt->label, N_("Add Importer"));
   mt->draw = collection_importer_menu_draw;
-
   WM_menutype_add(mt);
+
+  mt = MEM_new_zeroed<MenuType>(__func__);
+  STRNCPY_UTF8(mt->idname, "COLLECTION_MT_importer_control");
+  STRNCPY_UTF8(mt->label, N_("Importer Control"));
+  mt->draw = collection_importer_control_menu_draw;
+  WM_menutype_add(mt);
+
   WM_operatortype_append(COLLECTION_OT_importer_add);
   WM_operatortype_append(COLLECTION_OT_importer_remove);
   WM_operatortype_append(COLLECTION_OT_importer_import);
+  WM_operatortype_append(COLLECTION_OT_importer_clear);
+  WM_operatortype_append(COLLECTION_OT_importer_make_local);
+}
+
+void collection_importer_macros_register()
+{
+  wmOperatorType *ot = WM_operatortype_append_macro("COLLECTION_OT_importer_reload",
+                                                    "Reload Importer",
+                                                    "Clear and reload the importer data",
+                                                    OPTYPE_REGISTER | OPTYPE_UNDO);
+  WM_operatortype_macro_define(ot, "COLLECTION_OT_importer_clear");
+  WM_operatortype_macro_define(ot, "COLLECTION_OT_importer_import");
 }
 
 void collection_exporter_register()

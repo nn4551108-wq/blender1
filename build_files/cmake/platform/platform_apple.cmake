@@ -138,6 +138,8 @@ if(WITH_FFTW3)
   find_package(Fftw3)
 endif()
 
+find_package(ThorVG REQUIRED)
+
 # FreeType compiled with Brotli compression for woff2.
 find_package(Freetype REQUIRED)
 set(BROTLI_LIBRARIES
@@ -374,6 +376,11 @@ if(WITH_MESHOPTIMIZER)
   find_package(meshoptimizer REQUIRED CONFIG)
 endif()
 add_bundled_libraries(meshoptimizer/lib)
+
+if(WITH_KTX)
+  find_package(Ktx REQUIRED CONFIG)
+endif()
+add_bundled_libraries(ktx/lib)
 
 if(WITH_TRACY)
   find_package(Tracy REQUIRED CONFIG)

@@ -225,7 +225,7 @@ void BKE_crazyspace_set_quats_mesh(Mesh *mesh,
 int BKE_crazyspace_get_first_deform_matrices_editbmesh(Depsgraph *depsgraph,
                                                        Scene *scene,
                                                        Object *ob,
-                                                       BMEditMesh *em,
+                                                       EditMesh *em,
                                                        Array<float3x3, 0> &deformmats,
                                                        Array<float3, 0> &deformcos)
 {
@@ -233,7 +233,8 @@ int BKE_crazyspace_get_first_deform_matrices_editbmesh(Depsgraph *depsgraph,
   Mesh *me_input = id_cast<Mesh *>(ob->data);
   Mesh *mesh = nullptr;
   int i, modifiers_left_num = 0;
-  const BMesh *bm = BKE_editmesh_bmesh_get(ob);
+  /* The evaluated mesh may not have an edit-mesh, use the original. */
+  const BMesh *bm = BKE_editmesh_bmesh_get(DEG_get_original(ob));
   const int verts_num = bm->totvert;
   int cageIndex = BKE_modifiers_get_cage_index(scene, ob, nullptr, true);
   VirtualModifierData virtual_modifier_data;
@@ -263,13 +264,13 @@ int BKE_crazyspace_get_first_deform_matrices_editbmesh(Depsgraph *depsgraph,
         BLI_linklist_free(reinterpret_cast<LinkNode *>(datamasks), nullptr);
 
         mesh = BKE_mesh_wrapper_from_editmesh(
-            std::make_shared<BMEditMesh>(*em), &cd_mask_extra, me_input);
+            std::make_shared<EditMesh>(*em), &cd_mask_extra, me_input);
         deformcos.reinitialize(verts_num);
         BKE_mesh_wrapper_vert_coords_copy(mesh, deformcos);
         deformmats.reinitialize(verts_num);
         deformmats.fill(float3x3::identity());
       }
-      mti->deform_matrices_EM(md, &mectx, em, mesh, deformcos, deformmats);
+      mti->deform_matrices_EM(md, &mectx, mesh, deformcos, deformmats);
     }
     else {
       break;
@@ -578,6 +579,9 @@ GeometryDeformation get_evaluated_curves_deformation(const Object *ob_eval, cons
   GeometryDeformation deformation;
   /* Use the undeformed positions by default. */
   deformation.positions = curves_orig.positions();
+  deformation.handle_positions_left = curves_orig.handle_positions_left().value_or(Span<float3>());
+  deformation.handle_positions_right = curves_orig.handle_positions_right().value_or(
+      Span<float3>());
 
   if (ob_eval == nullptr) {
     return deformation;
@@ -615,6 +619,10 @@ GeometryDeformation get_evaluated_curves_deformation(const Object *ob_eval, cons
         const CurvesGeometry &curves_eval = curves_id_eval->geometry.wrap();
         if (curves_eval.points_num() == points_num) {
           deformation.positions = curves_eval.positions();
+          deformation.handle_positions_left = curves_eval.handle_positions_left().value_or(
+              Span<float3>());
+          deformation.handle_positions_right = curves_eval.handle_positions_right().value_or(
+              Span<float3>());
         }
       }
     }
@@ -649,6 +657,10 @@ GeometryDeformation get_evaluated_grease_pencil_drawing_deformation(
   GeometryDeformation deformation;
   /* Use the undeformed positions by default. */
   deformation.positions = drawing_orig.strokes().positions();
+  deformation.handle_positions_left = drawing_orig.strokes().handle_positions_left().value_or(
+      Span<float3>());
+  deformation.handle_positions_right = drawing_orig.strokes().handle_positions_right().value_or(
+      Span<float3>());
 
   if (ob_eval == nullptr) {
     return deformation;
@@ -673,6 +685,12 @@ GeometryDeformation get_evaluated_grease_pencil_drawing_deformation(
       {
         if (drawing_hints->positions()) {
           deformation.positions = *drawing_hints->positions();
+        }
+        if (drawing_hints->handle_positions_left()) {
+          deformation.handle_positions_left = *drawing_hints->handle_positions_left();
+        }
+        if (drawing_hints->handle_positions_right()) {
+          deformation.handle_positions_right = *drawing_hints->handle_positions_right();
         }
         if (drawing_hints->deform_mats.has_value()) {
           deformation.deform_mats = *drawing_hints->deform_mats;
@@ -708,6 +726,10 @@ GeometryDeformation get_evaluated_grease_pencil_drawing_deformation(
         drawing_eval->strokes().points_num() == drawing_orig.strokes().points_num())
     {
       deformation.positions = drawing_eval->strokes().positions();
+      deformation.handle_positions_left = drawing_eval->strokes().handle_positions_left().value_or(
+          Span<float3>());
+      deformation.handle_positions_right =
+          drawing_eval->strokes().handle_positions_right().value_or(Span<float3>());
     }
     break;
   }

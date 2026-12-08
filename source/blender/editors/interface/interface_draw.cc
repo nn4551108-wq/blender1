@@ -333,9 +333,9 @@ void draw_but_IMAGE(ARegion * /*region*/,
   (void)rect;
   (void)but;
 #else
-  ImBuf *ibuf = reinterpret_cast<ImBuf *>(but->poin);
+  const ImBuf *ibuf = reinterpret_cast<const ImBuf *>(but->poin);
 
-  if (!ibuf) {
+  if (!ibuf || ibuf->x <= 0 || ibuf->y <= 0) {
     return;
   }
 
@@ -353,10 +353,9 @@ void draw_but_IMAGE(ARegion * /*region*/,
   /* Combine with premultiplied alpha. */
   GPU_blend(GPU_BLEND_ALPHA_PREMULT);
 
-  if (w != ibuf->x || h != ibuf->y) {
-    /* We scale the bitmap, rather than have OGL do a worse job. */
-    IMB_scale(ibuf, w, h, IMBScaleFilter::Box, false);
-  }
+  /* Scale while drawing, using filtering and mipmaps. Without scaling,
+   * draw unfiltered for exact pixels. */
+  const bool use_filter = (w != ibuf->x || h != ibuf->y);
 
   float col[4] = {1.0f, 1.0f, 1.0f, 1.0f};
   if (but->col[3] != 0) {
@@ -370,10 +369,10 @@ void draw_but_IMAGE(ARegion * /*region*/,
               ibuf->x,
               ibuf->y,
               gpu::TextureFormat::UNORM_8_8_8_8,
-              false,
+              use_filter,
               ibuf->byte_data(),
-              1.0f,
-              1.0f,
+              float(w) / ibuf->x,
+              float(h) / ibuf->y,
               col);
 
   GPU_blend(GPU_BLEND_NONE);
@@ -761,7 +760,7 @@ void draw_but_WAVEFORM(const bContext *C,
 
   /* Draw labels centered on each grid line, with the line starting after the text.
    * Font size is chosen so all labels fit without overlap. */
-  const int font_id = BLF_default();
+  BLFStyle style = BLF_default_style();
   float font_size = 8.0f * UI_SCALE_FAC;
   float min_gap = FLT_MAX;
   for (int i = 1; i < scope_info.graticules.size(); i++) {
@@ -769,8 +768,9 @@ void draw_but_WAVEFORM(const bContext *C,
                        scope_info.graticules[i].value - scope_info.graticules[i - 1].value);
   }
   font_size = std::min(font_size, min_gap * h * 0.8f);
-  BLF_size(font_id, font_size);
-  BLF_color4f(font_id, 1.0f, 1.0f, 1.0f, 0.2f);
+  style.size = font_size;
+  BLFDrawParams params;
+  params.color = float4(1.0f, 1.0f, 1.0f, 0.2f);
 
   struct GraticuleLine {
     float x_start, y;
@@ -779,14 +779,13 @@ void draw_but_WAVEFORM(const bContext *C,
 
   for (const ocio::ScopeGraticule &graticule : scope_info.graticules) {
     const float y = yofs + graticule.value * h;
-    const size_t label_len = strlen(graticule.label);
 
     float text_width, text_height;
-    BLF_width_and_height(font_id, graticule.label, label_len, &text_width, &text_height);
+    BLF_width_and_height(style, graticule.label, &text_width, &text_height);
     const float gap = text_width + text_height;
 
-    BLF_position(font_id, rect.xmin + (gap - text_width) * 0.5f, y - text_height * 0.5f, 0);
-    BLF_draw(font_id, graticule.label, label_len);
+    params.position = float3(rect.xmin + (gap - text_width) * 0.5f, y - text_height * 0.5f, 0.0f);
+    BLF_draw(style, params, graticule.label);
 
     grid_lines.append({rect.xmin + gap, y});
   }
@@ -1012,12 +1011,12 @@ static void vectorscope_draw_target(uint pos,
               polar_to_y(centery, diam, tampli + dampli, tangle - dangle));
 
   /* draw color letter as text */
-  BLF_color4f(BLF_default(), 1.0f, 1.0f, 1.0f, 0.3f);
-  BLF_draw_default(polar_to_x(centerx, diam, tampli, tangle) + 5,
-                   polar_to_y(centery, diam, tampli, tangle),
-                   0,
-                   labelstr,
-                   strlen(labelstr));
+  BLFDrawParams params;
+  params.position = float3(polar_to_x(centerx, diam, tampli, tangle) + 5,
+                           polar_to_y(centery, diam, tampli, tangle),
+                           0.0f);
+  params.color = float4(1.0f, 1.0f, 1.0f, 0.3f);
+  BLF_draw(BLF_default_style(), params, labelstr);
 
   immEnd();
 }

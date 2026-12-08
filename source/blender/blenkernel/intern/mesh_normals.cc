@@ -1649,18 +1649,31 @@ void normals_corner_custom_set_from_verts(const Span<float3> vert_positions,
                                  r_clnors_data);
 }
 
+/**
+ * Set the custom normals from normals in float3 free normal format, either on the face corner
+ * domain or the vertex domain ( use_vertices == true).
+ * The function always *creates* normals in the <short2> tangent space format. It takes into
+ * account the sharp_faces attribute, and sets the sharp_edges attribute as needed to make the
+ * appearance of the mesh match the normals.
+ */
 static void mesh_set_custom_normals(Mesh &mesh,
                                     MutableSpan<float3> r_custom_nors,
                                     const bool use_vertices)
 {
+
   MutableAttributeAccessor attributes = mesh.attributes_for_write();
-  SpanAttributeWriter custom_normals = attributes.lookup_or_add_for_write_span<short2>(
-      "custom_normal", AttrDomain::Corner);
-  if (!custom_normals) {
-    return;
+  const std::optional<AttributeMetaData> custom = attributes.lookup_meta_data("custom_normal");
+
+  if (custom.has_value() && custom->data_type == AttrType::Float3) {
+    mesh_custom_normals_to_tangent_space(mesh);
   }
-  SpanAttributeWriter<bool> sharp_edges = attributes.lookup_or_add_for_write_span<bool>(
-      "sharp_edge", AttrDomain::Edge);
+
+  SpanAttributeWriter custom_normals = attributes.ensure_for_write_span<short2>(
+      "custom_normal", AttrDomain::Corner);
+
+  SpanAttributeWriter<bool> sharp_edges = attributes.ensure_for_write_span<bool>("sharp_edge",
+                                                                                 AttrDomain::Edge);
+
   const VArraySpan sharp_faces = *attributes.lookup<bool>("sharp_face", AttrDomain::Face);
 
   mesh_normals_corner_custom_set(mesh.vert_positions(),
@@ -1711,6 +1724,32 @@ void mesh_set_custom_normals_from_verts(Mesh &mesh, MutableSpan<float3> vert_nor
 void mesh_set_custom_normals_from_verts_normalized(Mesh &mesh, MutableSpan<float3> vert_normals)
 {
   mesh::mesh_set_custom_normals(mesh, vert_normals, true);
+}
+
+void mesh_custom_normals_to_free(Mesh &mesh)
+{
+  MutableAttributeAccessor attributes = mesh.attributes_for_write();
+  if (!attributes.contains("custom_normal")) {
+    return;
+  }
+  auto *normals = new ImplicitSharedValue<Array<float3>>(mesh.corner_normals());
+  attributes.add_override("custom_normal",
+                          AttrDomain::Corner,
+                          AttrType::Float3,
+                          AttributeInitShared(normals->data.data(), *normals));
+  normals->remove_user_and_delete_if_last();
+}
+
+void mesh_custom_normals_to_tangent_space(Mesh &mesh)
+{
+  MutableAttributeAccessor attributes = mesh.attributes_for_write();
+  std::optional<bke::AttributeMetaData> meta_data = attributes.lookup_meta_data("custom_normal");
+  if (!meta_data.has_value() || meta_data->data_type != bke::AttrType::Float3) {
+    return;
+  }
+  Array<float3> corner_normals(mesh.corner_normals());
+  attributes.remove("custom_normal");
+  mesh_set_custom_normals_normalized(mesh, corner_normals);
 }
 
 namespace mesh {

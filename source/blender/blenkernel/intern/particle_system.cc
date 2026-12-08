@@ -28,7 +28,7 @@
 #include "DNA_texture_types.h"
 
 #include "BLI_kdopbvh.hh"
-#include "BLI_kdtree.hh"
+#include "BLI_kdtree_new.hh"
 #include "BLI_linklist.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_base_safe.hh"
@@ -530,7 +530,8 @@ void psys_thread_context_free(ParticleThreadContext *ctx)
     MEM_delete(ctx->seams);
   }
   // if (ctx->vertpart) MEM_delete(ctx->vertpart);
-  kdtree_free<float3>(ctx->tree);
+  MEM_delete(ctx->tree);
+  MEM_delete(ctx->tree_positions);
 
   if (ctx->clumpcurve != nullptr) {
     BKE_curvemapping_free(ctx->clumpcurve);
@@ -1371,25 +1372,18 @@ void psys_update_particle_tree(ParticleSystem *psys, float cfra)
     PARTICLE_P;
 
     if (!psys->tree || psys->tree_frame != cfra) {
-      int totpart = 0;
+      Array<float3> positions(psys->totpart);
+      Vector<int> alive_particles;
       LOOP_SHOWN_PARTICLES
       {
         if (pa->alive == PARS_ALIVE) {
-          totpart++;
+          positions[p] = (pa->state.time == cfra) ? pa->prev_state.co : pa->state.co;
+          alive_particles.append(p);
         }
       }
 
-      kdtree_free<float3>(psys->tree);
-      psys->tree = kdtree_new<float3>(totpart);
-
-      LOOP_SHOWN_PARTICLES
-      {
-        if (pa->alive == PARS_ALIVE) {
-          const float *co = (pa->state.time == cfra) ? pa->prev_state.co : pa->state.co;
-          kdtree_insert<float3>(psys->tree, p, co);
-        }
-      }
-      kdtree_balance<float3>(psys->tree);
+      MEM_delete(psys->tree);
+      psys->tree = MEM_new<bke::ParticleKDTree>(__func__, std::move(positions), alive_particles);
 
       psys->tree_frame = cfra;
     }
@@ -1567,6 +1561,16 @@ static void integrate_particle(
  * \{ */
 
 #define PSYS_FLUID_SPRINGS_INITIAL_SIZE 256
+static void sph_springs_realloc(ParticleSystem *psys, const int alloc_num)
+{
+  BLI_assert(psys->tot_fluidsprings <= alloc_num);
+  ParticleSpring *new_springs = MEM_new_array_uninitialized<ParticleSpring>(alloc_num, __func__);
+  std::copy_n(psys->fluid_springs, psys->tot_fluidsprings, new_springs);
+  MEM_delete(psys->fluid_springs);
+  psys->fluid_springs = new_springs;
+  psys->alloc_fluidsprings = alloc_num;
+}
+
 static ParticleSpring *sph_spring_add(ParticleSystem *psys, ParticleSpring *spring)
 {
   /* Are more refs required? */
@@ -1577,9 +1581,7 @@ static ParticleSpring *sph_spring_add(ParticleSystem *psys, ParticleSpring *spri
   }
   else if (psys->tot_fluidsprings == psys->alloc_fluidsprings) {
     /* Double the number of refs allocated */
-    psys->alloc_fluidsprings *= 2;
-    psys->fluid_springs = static_cast<ParticleSpring *>(MEM_realloc_uninitialized(
-        psys->fluid_springs, psys->alloc_fluidsprings * sizeof(ParticleSpring)));
+    sph_springs_realloc(psys, psys->alloc_fluidsprings * 2);
   }
 
   memcpy(psys->fluid_springs + psys->tot_fluidsprings, spring, sizeof(ParticleSpring));
@@ -1598,9 +1600,7 @@ static void sph_spring_delete(ParticleSystem *psys, int j)
   if (psys->tot_fluidsprings < psys->alloc_fluidsprings / 2 &&
       psys->alloc_fluidsprings > PSYS_FLUID_SPRINGS_INITIAL_SIZE)
   {
-    psys->alloc_fluidsprings /= 2;
-    psys->fluid_springs = static_cast<ParticleSpring *>(MEM_realloc_uninitialized(
-        psys->fluid_springs, psys->alloc_fluidsprings * sizeof(ParticleSpring)));
+    sph_springs_realloc(psys, psys->alloc_fluidsprings / 2);
   }
 }
 static void sph_springs_modify(ParticleSystem *psys, float dtime)
@@ -2565,7 +2565,7 @@ static void collision_point_on_surface(
   }
 }
 /* find first root in range [0-1] starting from 0 */
-static float collision_newton_rhapson(ParticleCollision *col,
+static float collision_newton_raphson(ParticleCollision *col,
                                       float radius,
                                       ParticleCollisionElement *pce,
                                       NRDistanceFunc distance_func)
@@ -2671,7 +2671,7 @@ static int collision_sphere_to_tri(ParticleCollision *col,
   pce->inv_nor = -1;
   pce->inside = 0;
 
-  ct = collision_newton_rhapson(col, radius, pce, nr_signed_distance_to_plane);
+  ct = collision_newton_raphson(col, radius, pce, nr_signed_distance_to_plane);
 
   if (ct >= 0.0f && ct < *t && (result->inside == 0 || pce->inside == 1)) {
     float e1[3], e2[3], p0[3];
@@ -2726,7 +2726,7 @@ static int collision_sphere_to_edges(ParticleCollision *col,
     cur->tot = 2;
     cur->inside = 0;
 
-    ct = collision_newton_rhapson(col, radius, cur, nr_distance_to_edge);
+    ct = collision_newton_raphson(col, radius, cur, nr_distance_to_edge);
 
     if (ct >= 0.0f && ct < *t) {
       float u, e[3], vec[3];
@@ -2771,7 +2771,7 @@ static int collision_sphere_to_verts(ParticleCollision *col,
     cur->tot = 1;
     cur->inside = 0;
 
-    ct = collision_newton_rhapson(col, radius, cur, nr_distance_to_vert);
+    ct = collision_newton_raphson(col, radius, cur, nr_distance_to_vert);
 
     if (ct >= 0.0f && ct < *t) {
       *result = *cur;

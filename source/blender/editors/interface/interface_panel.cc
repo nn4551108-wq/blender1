@@ -1492,8 +1492,7 @@ void panel_category_tabs_draw_all(const bContext *C,
   View2D *v2d = &region->v2d;
   const uiStyle *style = style_get();
   const uiFontStyle *fstyle = &style->widget;
-  fontstyle_set(fstyle);
-  const int fontid = fstyle->uifont_id;
+  BLFStyle blf_style = fontstyle_blf(fstyle);
   const float aspect = BLI_rctf_size_y(&region->v2d.cur) /
                        (BLI_rcti_size_y(&region->v2d.mask) + 1);
   const float zoom = 1.0f / aspect;
@@ -1585,7 +1584,7 @@ void panel_category_tabs_draw_all(const bContext *C,
   }
   float fstyle_points = fstyle->points;
   fontscale(&fstyle_points, aspect);
-  BLF_size(fontid, fstyle_points * UI_SCALE_FAC);
+  blf_style.size = fstyle_points * UI_SCALE_FAC;
 
   PointerRNA ptr = RNA_pointer_create_discrete(
       reinterpret_cast<ID *>(CTX_wm_screen(C)), RNA_Region, region);
@@ -1594,8 +1593,8 @@ void panel_category_tabs_draw_all(const bContext *C,
     Button *button = nullptr;
     const char *category_id = pc_dyn.idname;
     const char *category_id_draw = IFACE_(category_id);
-    const int category_width = round_fl_to_int(
-        compact ? 0 : BLF_width(fontid, category_id_draw, BLF_DRAW_STR_DUMMY_MAX));
+    const int category_width = round_fl_to_int(compact ? 0 :
+                                                         BLF_width(blf_style, category_id_draw));
 
     const int h = compact ? w + align_pad : category_width + tab_v_pad_text * 2;
 
@@ -1606,7 +1605,7 @@ void panel_category_tabs_draw_all(const bContext *C,
     else {
       std::string title = category_id_draw;
       if (compact) {
-        size_t category_draw_len = BLF_DRAW_STR_DUMMY_MAX;
+        const size_t category_draw_len = strlen(category_id_draw);
 
         int char_offset1 = BLI_str_utf8_offset_from_index(category_id_draw, category_draw_len, 1);
         if (char_offset1 > 2) {
@@ -2630,6 +2629,7 @@ static int handle_panel_category_cycling(const wmEvent *event,
 
 void panel_region_width_set(ARegion *region, const float aspect, int unscaled_size)
 {
+  BLI_assert(BKE_regiontype_uses_category_tabs(region->runtime->type));
   const float size_new = unscaled_size / aspect;
   if (region->alignment & RGN_ALIGN_RIGHT) {
     region->winrct.xmin = region->winrct.xmax - (size_new * UI_SCALE_FAC);
@@ -3015,6 +3015,19 @@ void region_panels_sort_for_search_filter_visibility_change(bContext *C, const A
   }
   std::stable_sort(panel_sort.begin(), panel_sort.end(), find_highest_panel);
   panel_activate_state(C, panel_sort.first().panel, PANEL_STATE_ANIMATION);
+}
+
+bool panel_region_visible_width_ensure(ARegion *region)
+{
+  BLI_assert(BKE_regiontype_uses_category_tabs(region->runtime->type));
+  if (!region_panels_fits_only_categories(region)) {
+    return false;
+  }
+  const float aspect = BLI_rctf_size_y(&region->v2d.cur) /
+                       (BLI_rcti_size_y(&region->v2d.mask) + 1);
+  const int new_width = region->runtime->type->prefsizex ? region->runtime->type->prefsizex : 250;
+  panel_region_width_set(region, aspect, new_width);
+  return true;
 }
 
 /** \} */

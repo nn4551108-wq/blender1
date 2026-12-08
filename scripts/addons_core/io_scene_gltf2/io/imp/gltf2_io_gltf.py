@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2018-2021 The glTF-Blender-IO authors
+# SPDX-FileCopyrightText: 2018-2026 The glTF-Blender-IO authors
 #
 # SPDX-License-Identifier: Apache-2.0
 
@@ -58,9 +58,11 @@ class glTFImporter():
             'KHR_animation_pointer',
             'KHR_materials_volume',
             'EXT_texture_webp',
+            "KHR_texture_basisu",
             'KHR_materials_anisotropy',
             'KHR_materials_dispersion',
             'KHR_materials_iridescence',
+            'KHR_node_visibility',
             'KHR_gaussian_splatting',
         ]
 

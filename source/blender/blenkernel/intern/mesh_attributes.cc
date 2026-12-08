@@ -6,6 +6,7 @@
  * \ingroup bke
  */
 
+#include "BLI_array_utils.hh"
 #include "BLI_generic_virtual_array.hh"
 #include "BLI_math_quaternion.hh"
 #include "BLI_virtual_array.hh"
@@ -243,7 +244,7 @@ static GVArray adapt_mesh_domain_face_to_corner(const Mesh &mesh, const GVArray 
 {
   const OffsetIndices faces = mesh.faces();
   GArray<> values(varray.type(), mesh.corners_num);
-  attribute_math::gather_to_groups(faces, faces.index_range(), GVArraySpan(varray), values);
+  array_utils::gather_to_groups(faces, faces.index_range(), GVArraySpan(varray), values);
   return GVArray::from_garray(std::move(values));
 }
 
@@ -971,8 +972,8 @@ static AttributeAccessorFunctions get_mesh_accessor_functions()
       return false;
     }
     const bool array = array_storage_required().contains(name);
-    Attribute::DataVariant data = attribute_init_to_data(type, domain_size, initializer, array);
-    storage.add(name, domain, type, std::move(data));
+    GList data = attribute_init_to_list(type, domain_size, initializer, array);
+    storage.add(name, domain, std::move(data));
     if (initializer.type != AttributeInit::Type::Construct) {
       if (const std::optional<AttrUpdateOnChange> fn = changed_tags().lookup_try(name)) {
         (*fn)(owner);
@@ -999,10 +1000,10 @@ static AttributeAccessorFunctions get_mesh_accessor_functions()
     if (!attr) {
       return false;
     }
-    Attribute::DataVariant data = attribute_init_to_data(attr->data_type(),
-                                                         get_domain_size(owner, attr->domain()),
-                                                         initializer,
-                                                         array_storage_required().contains(name));
+    GList data = attribute_init_to_list(attr->data_type(),
+                                        get_domain_size(owner, attr->domain()),
+                                        initializer,
+                                        array_storage_required().contains(name));
     attr->assign_data(std::move(data));
     if (initializer.type != AttributeInit::Type::Construct) {
       if (const std::optional<AttrUpdateOnChange> fn = changed_tags().lookup_try(name)) {

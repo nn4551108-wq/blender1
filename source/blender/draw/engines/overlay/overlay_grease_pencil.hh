@@ -137,7 +137,7 @@ class GreasePencil : Overlay {
 
       if (show_lines_) {
         auto &sub = pass.sub("Lines");
-        sub.shader_set(res.shaders->curve_edit_line.get());
+        sub.shader_set(res.shaders->curves_edit_line.get());
         sub.bind_texture("weight_tx", &res.weight_ramp_tx);
         sub.push_constant("use_weight", show_weight_);
         sub.push_constant("use_grease_pencil", true);
@@ -148,15 +148,14 @@ class GreasePencil : Overlay {
       if (show_handles_) {
         auto &sub = pass.sub("Handles");
         sub.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_BLEND_ALPHA, state.clipping_plane_count);
-        sub.shader_set(res.shaders->curve_edit_handles.get());
-        sub.push_constant("show_curve_handles", handle_display != int(CURVE_HANDLE_NONE));
+        sub.shader_set(res.shaders->curves_edit_handles.get());
         sub.push_constant("curve_handle_display", handle_display);
         edit_handles_ = &sub;
       }
 
       if (show_points_) {
         auto &sub = pass.sub("Points");
-        sub.shader_set(res.shaders->curve_edit_points.get());
+        sub.shader_set(res.shaders->curves_edit_points.get());
         sub.bind_texture("weight_tx", &res.weight_ramp_tx);
         sub.push_constant("use_weight", show_weight_);
         sub.push_constant("use_grease_pencil", true);
@@ -201,22 +200,21 @@ class GreasePencil : Overlay {
     Object *ob = ob_ref.object;
 
     if (show_lines_) {
-      gpu::Batch *geom = show_weight_ ? DRW_cache_grease_pencil_weight_lines_get(state.scene, ob) :
-                                        DRW_cache_grease_pencil_edit_lines_get(state.scene, ob);
+      Batch *geom = show_weight_ ? DRW_cache_grease_pencil_weight_lines_get(state.scene, ob) :
+                                   DRW_cache_grease_pencil_edit_lines_get(state.scene, ob);
       if (geom) {
         edit_lines_->draw(geom, manager.unique_handle(ob_ref));
       }
     }
     if (show_handles_) {
-      gpu::Batch *geom = DRW_cache_grease_pencil_edit_handles_get(state.scene, ob);
+      Batch *geom = DRW_cache_grease_pencil_edit_handles_get(state.scene, ob);
       if (geom) {
         edit_handles_->draw_expand(geom, GPU_PRIM_TRIS, 8, 1, manager.unique_handle(ob_ref));
       }
     }
     if (show_points_) {
-      gpu::Batch *geom = show_weight_ ?
-                             DRW_cache_grease_pencil_weight_points_get(state.scene, ob) :
-                             DRW_cache_grease_pencil_edit_points_get(state.scene, ob);
+      Batch *geom = show_weight_ ? DRW_cache_grease_pencil_weight_points_get(state.scene, ob) :
+                                   DRW_cache_grease_pencil_edit_points_get(state.scene, ob);
       if (geom) {
         edit_points_->draw(geom, manager.unique_handle(ob_ref));
       }
@@ -421,7 +419,7 @@ class GreasePencil : Overlay {
           return;
         }
 
-        gpu::Batch *geom = draw::DRW_cache_grease_pencil_get(scene, ob);
+        Batch *geom = draw::DRW_cache_grease_pencil_get(scene, ob);
 
         const bool show_stroke = !hide_stroke[curve_i];
         const bool show_fill = (num_stroke_triangles != 0) && active_filled;

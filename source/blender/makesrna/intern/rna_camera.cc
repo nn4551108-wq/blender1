@@ -267,7 +267,9 @@ static bool rna_Camera_background_images_override_apply(
   /* This handles nullptr anchor as expected by adding at head of list. */
   BLI_insertlinkafter(&cam_dst->bg_images, bgpic_anchor, bgpic_dst);
 
-  RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+  if (bmain) {
+    RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+  }
   return true;
 }
 
@@ -1109,6 +1111,7 @@ void RNA_def_camera(BlenderRNA *brna)
 
   /* pointers */
   prop = RNA_def_property(srna, "dof", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "CameraDOFSettings");
   RNA_def_property_ui_text(prop, "Depth Of Field", "");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);

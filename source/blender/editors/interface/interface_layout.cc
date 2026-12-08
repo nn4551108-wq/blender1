@@ -36,6 +36,8 @@
 #include "BKE_path_templates.hh"
 #include "BKE_screen.hh"
 
+#include "IMB_imbuf_types.hh"
+
 #include "RNA_access.hh"
 #include "RNA_prototypes.hh"
 
@@ -936,6 +938,8 @@ static void item_enum_expand_elem_exec(Layout *layout,
   if (but_type == ButtonType::Tab) {
     but->flag |= BUT_DRAG_LOCK;
   }
+
+  button_enum_prop_value_set(but, item->value);
 }
 
 static void item_enum_expand_exec(Layout *layout,
@@ -2293,6 +2297,8 @@ void Layout::prop(PointerRNA *ptr,
       uiDefButR_prop(
           block, ButtonType::Row, name, 0, 0, w, h, ptr, prop, -1, 0, value, std::nullopt);
     }
+    Button *enum_but = block->last_but();
+    button_enum_prop_value_set(enum_but, value);
   }
   /* expanded enum */
   else if (type == PROP_ENUM && expand) {
@@ -3409,6 +3415,48 @@ void Layout::label_markdown(const StringRef text)
   if (this->red_alert()) {
     button_flag_enable(button, BUT_REDALERT);
   }
+}
+
+static ButtonImage *image_find_in_old_block(Block *block, const StringRef key)
+{
+  /* Take over the image with the given key from the previous redraw. */
+  if (block->oldblock == nullptr) {
+    return nullptr;
+  }
+  for (const std::unique_ptr<Button> &old_but : block->oldblock->buttons_ptrs) {
+    if (old_but->type != ButtonType::Image) {
+      continue;
+    }
+    ButtonImage *old_image_but = static_cast<ButtonImage *>(old_but.get());
+    if (old_image_but->key != key) {
+      continue;
+    }
+    return old_image_but;
+  }
+  return nullptr;
+}
+
+bool Layout::image(const StringRef key, const FunctionRef<ImBuf *()> create_fn)
+{
+  BLI_assert(!key.is_empty());
+  Block *block = this->block();
+
+  ImBuf *ibuf = nullptr;
+  if (ButtonImage *old_but = image_find_in_old_block(block, key)) {
+    ibuf = reinterpret_cast<ImBuf *>(std::exchange(old_but->poin, nullptr));
+    old_but->key.clear();
+  }
+  else {
+    ibuf = create_fn();
+  }
+
+  block_layout_set_current(block, this);
+  /* Placeholder size, the height is resolved from the final width. */
+  ButtonImage *but = static_cast<ButtonImage *>(
+      uiDefButImage(block, ibuf, 0, 0, UI_UNIT_X, ibuf ? UI_UNIT_Y : 0, nullptr));
+  but->key = key;
+  this->root_->use_dynamic_height = true;
+  return ibuf != nullptr;
 }
 
 void Layout::link(const StringRef url, const StringRef name, int icon)
@@ -5119,9 +5167,26 @@ PanelLayout Layout::panel_prop(const bContext *C,
                                PointerRNA *open_prop_owner,
                                const StringRefNull open_prop_name)
 {
+  PropertyRNA *prop = RNA_struct_find_property(open_prop_owner, open_prop_name.c_str());
+
+  if (!prop) {
+    item_disabled(this, open_prop_name.c_str());
+    RNA_warning_bare("UILayout.panel_prop(): property not found: %s.%s",
+                     RNA_struct_identifier(open_prop_owner->type),
+                     open_prop_name.c_str());
+    return PanelLayout{};
+  }
+  if (RNA_property_type(prop) != PROP_BOOLEAN) {
+    item_disabled(this, open_prop_name.c_str());
+    RNA_warning_bare("UILayout.panel_prop(): %s.%s is not an boolean property",
+                     RNA_struct_identifier(open_prop_owner->type),
+                     open_prop_name.c_str());
+    return PanelLayout{};
+  }
+
   const ARegion *region = CTX_wm_region(C);
 
-  const bool is_real_open = RNA_boolean_get(open_prop_owner, open_prop_name.c_str());
+  const bool is_real_open = RNA_property_boolean_get(open_prop_owner, prop);
   const bool search_filter_active = region && (region->flag & RGN_FLAG_SEARCH_FILTER_ACTIVE);
   const bool is_open = is_real_open || search_filter_active;
 
@@ -5191,6 +5256,9 @@ PanelLayout Layout::panel_prop_with_bool_header(const bContext *C,
                                                 const std::optional<StringRef> label)
 {
   PanelLayout panel_layout = this->panel_prop(C, open_prop_owner, open_prop_name);
+  if (!panel_layout.header) {
+    return panel_layout;
+  }
 
   Layout *panel_header = panel_layout.header;
   panel_header->flag_ &= ~(ItemInternalFlag::PropSep | ItemInternalFlag::PropDecorate |
@@ -5206,6 +5274,9 @@ Layout *Layout::panel_prop(const bContext *C,
                            const StringRef label)
 {
   PanelLayout panel_layout = this->panel_prop(C, open_prop_owner, open_prop_name);
+  if (!panel_layout.header) {
+    return nullptr;
+  }
   panel_layout.header->label(label, ICON_NONE);
 
   return panel_layout.body;
@@ -5371,6 +5442,20 @@ Layout &Layout::list_box(uiList *ui_list, PointerRNA *actptr, PropertyRNA *actpr
   if (but->flag & BUT_UNDO) {
     but->tip = RNA_property_description(actprop);
   }
+
+  return *item_box;
+}
+
+Layout &Layout::list_box(uiList *ui_list, int *active_index)
+{
+  LayoutItemBx *item_box = layout_box(this, ButtonType::ListBox);
+  Button *but = item_box->roundbox;
+
+  but->custom_data = ui_list;
+
+  /* The rows bind to the same pointer, see #listbox_contains_listrow. */
+  but->poin = reinterpret_cast<char *>(active_index);
+  but->pointype = ButPointerType::Int;
 
   return *item_box;
 }
@@ -5770,6 +5855,17 @@ static void resolve_label_multiline(ButtonLabel *button)
   button->rect.ymin = button->rect.ymax - std::max<float>(UI_UNIT_Y, height);
 }
 
+/** Keep the image aspect ratio for the resolved button width. */
+static void resolve_image_height(Button *button)
+{
+  const ImBuf *ibuf = reinterpret_cast<const ImBuf *>(button->poin);
+  if (ibuf == nullptr || ibuf->x <= 0 || ibuf->y <= 0) {
+    return;
+  }
+  const float height = BLI_rctf_size_x(&button->rect) * ibuf->y / ibuf->x;
+  button->rect.ymin = button->rect.ymax - std::max(height, 1.0f);
+}
+
 void Layout::resolve_dynamic_height()
 {
   if (this->items().is_empty()) {
@@ -5832,6 +5928,9 @@ void Layout::resolve_dynamic_height()
         }
         else if (button_label_is_markdown(sub_bitem->but)) {
           label_markdown_resolve(static_cast<ButtonLabel *>(sub_bitem->but));
+        }
+        else if (sub_bitem->but->type == ButtonType::Image) {
+          resolve_image_height(sub_bitem->but);
         }
       }
       else {

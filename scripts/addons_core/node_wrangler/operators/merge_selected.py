@@ -3,9 +3,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 from bpy.types import Operator
-from bpy.props import EnumProperty
+from bpy.props import EnumProperty, StringProperty
 from bpy_extras.node_utils import connect_sockets
-from bpy.app.translations import contexts as i18n_contexts
+from bpy.app.translations import (
+    contexts as i18n_contexts,
+    pgettext_tip as tip_,
+)
 from .. import __package__ as base_package
 
 from ..utils.constants import (
@@ -19,6 +22,7 @@ from ..utils.nodes import (
     nw_check_selected,
     nw_check_space_type,
     get_first_enabled_output,
+    get_node_description,
 )
 
 
@@ -30,15 +34,17 @@ class NODE_OT_merge_selected(Operator, NWBase):
     bl_description = "Merge selected nodes"
     bl_options = {'REGISTER', 'UNDO'}
 
+    mode_items = (
+        blend_types +
+        [op for op in geo_combine_operations if op not in blend_types] +
+        [op for op in operations if op not in blend_types]
+    )
+
     mode: EnumProperty(
         name="Mode",
         translation_context=i18n_contexts.id_nodetree,
         description="All possible blend types, boolean operations and math operations",
-        items=(
-            blend_types +
-            [op for op in geo_combine_operations if op not in blend_types] +
-            [op for op in operations if op not in blend_types]
-        ),
+        items=mode_items,
     )
     merge_type: EnumProperty(
         name="Merge Type",
@@ -53,6 +59,32 @@ class NODE_OT_merge_selected(Operator, NWBase):
             ('ALPHAOVER', 'Alpha Over Node', 'Merge using Alpha Over nodes'),
         ),
     )
+
+    @classmethod
+    def description(cls, _context, properties):
+        merge_type = properties.merge_type
+        mode = properties.mode
+
+        if merge_type == 'MIX':
+            items = blend_types
+        elif merge_type == 'MATH':
+            items = operations
+        elif merge_type == 'GEOMETRY':
+            items = geo_combine_operations
+        elif merge_type == 'SHADER':
+            return get_node_description(f"ShaderNode{mode.capitalize()}Shader")
+        elif merge_type == 'DEPTH_COMBINE':
+            return get_node_description("CompositorNodeZcombine")
+        elif merge_type == 'ALPHAOVER':
+            return get_node_description("CompositorNodeAlphaOver")
+        else:
+            return ""
+
+        for identifier, _name, description in items:
+            if identifier == mode:
+                return tip_(description)
+
+        return ""
 
     # Check if the link connects to a node that is in selected_nodes
     # If not, then check recursively for each link in the nodes outputs.
@@ -226,7 +258,7 @@ class NODE_OT_merge_selected(Operator, NWBase):
                             output_type = 'RGBA'
                             valid_mode = True
                         if output_type == type and valid_mode:
-                            dst.append([i, node.location.x, node.location.y, node.dimensions.x, node.hide])
+                            dst.append([i, node.location.x, node.location.y, node.width, node.hide])
                 else:
                     for (type, types_list, dst) in (
                             ('SHADER', ('MIX', 'ADD'), selected_shader),
@@ -239,7 +271,7 @@ class NODE_OT_merge_selected(Operator, NWBase):
                     ):
                         if (merge_type == type and mode in types_list):
                             dst.append(
-                                [i, node.location.x, node.location.y, node.dimensions.x, node.hide])
+                                [i, node.location.x, node.location.y, node.width, node.hide])
         # When nodes with output kinds 'RGBA' and 'VALUE' are selected at the same time
         # use only 'Mix' nodes for merging.
         # For that we add selected_math list to selected_mix list and clear selected_math.

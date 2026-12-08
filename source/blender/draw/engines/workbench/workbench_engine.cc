@@ -267,7 +267,7 @@ class Instance : public DrawEngine {
 
   void draw_mesh(ObjectRef &ob_ref,
                  Material &material,
-                 gpu::Batch *batch,
+                 draw::Batch *batch,
                  ResourceHandleRange handle,
                  const MaterialTexture *texture = nullptr,
                  bool show_missing_texture = false)
@@ -294,7 +294,7 @@ class Instance : public DrawEngine {
     if (object_state.use_per_material_batches) {
       const int material_count = BKE_object_material_used_with_fallback_eval(*ob_ref.object);
 
-      Span<gpu::Batch *> batches;
+      Span<draw::Batch *> batches;
       if (object_state.color_type == V3D_SHADING_TEXTURE_COLOR) {
         batches = DRW_cache_mesh_surface_texpaint_get(ob_ref.object);
       }
@@ -324,7 +324,7 @@ class Instance : public DrawEngine {
       }
     }
     else {
-      gpu::Batch *batch;
+      draw::Batch *batch;
       if (object_state.color_type == V3D_SHADING_TEXTURE_COLOR) {
         batch = DRW_cache_mesh_surface_texpaint_single_get(ob_ref.object);
       }
@@ -409,7 +409,7 @@ class Instance : public DrawEngine {
       PassMain::Sub &pass =
           is_gsplat ? mesh_pass.get_subpass(eGeometryType::GSPLAT).sub("GSplatSubPass") :
                       mesh_pass.get_subpass(eGeometryType::POINTCLOUD).sub("PointCloudSubPass");
-      gpu::Batch *batch = pointcloud_sub_pass_setup(pass, ob_ref, handle);
+      draw::Batch *batch = pointcloud_sub_pass_setup(pass, ob_ref, handle);
       pass.draw(batch, handle, material_index);
     });
   }
@@ -436,7 +436,7 @@ class Instance : public DrawEngine {
       PassMain::Sub &pass =
           mesh_pass.get_subpass(eGeometryType::CURVES, &texture).sub("Hair SubPass");
       pass.push_constant("emitter_object_id", int(emitter_handle.raw()));
-      gpu::Batch *batch = hair_sub_pass_setup(pass, scene_state_.scene, ob_ref, psys, md);
+      draw::Batch *batch = hair_sub_pass_setup(pass, scene_state_.scene, ob_ref, psys, md);
       pass.draw(batch, {ResourceID(handle)}, material_index);
     });
   }
@@ -453,7 +453,7 @@ class Instance : public DrawEngine {
       PassMain::Sub &pass = mesh_pass.get_subpass(eGeometryType::CURVES).sub("Curves SubPass");
 
       const char *error = nullptr;
-      gpu::Batch *batch = curves_sub_pass_setup(pass, scene_state_.scene, ob_ref.object, error);
+      draw::Batch *batch = curves_sub_pass_setup(pass, scene_state_.scene, ob_ref.object, error);
       if (error) {
         hair_buffer_overflow_error_ = error;
       }
@@ -490,10 +490,10 @@ class Instance : public DrawEngine {
       return;
     }
 
+    anti_aliasing_ps_.setup_view(view_, scene_state_);
+
     /* Hand off gsplat compute workload before draws. */
     DRW_gsplat_ensure_radiance(manager, view_);
-
-    anti_aliasing_ps_.setup_view(view_, scene_state_);
 
     GPUAttachment id_attachment = GPU_ATTACHMENT_NONE;
     if (scene_state_.draw_object_id) {
@@ -669,13 +669,15 @@ static bool workbench_render_framebuffers_init(const DRWContext *draw_ctx)
          GPU_framebuffer_check_valid(dfbl->depth_only_fb, nullptr);
 }
 
-static void write_render_color_output(RenderLayer *layer,
+static void write_render_color_output(RenderEngine *engine,
+                                      RenderLayer *layer,
                                       const char *viewname,
                                       gpu::FrameBuffer *fb,
                                       const rcti *rect)
 {
   RenderPass *rp = RE_pass_find_by_name(layer, RE_PASSNAME_COMBINED, viewname);
   if (rp) {
+    RE_AcquireResultWrite(engine->re);
     GPU_framebuffer_bind(fb);
     GPU_framebuffer_read_color(fb,
                                rect->xmin,
@@ -686,10 +688,12 @@ static void write_render_color_output(RenderLayer *layer,
                                0,
                                GPU_DATA_FLOAT,
                                rp->ibuf->float_data_for_write());
+    RE_ReleaseResult(engine->re);
   }
 }
 
-static void write_render_z_output(RenderLayer *layer,
+static void write_render_z_output(RenderEngine *engine,
+                                  RenderLayer *layer,
                                   const char *viewname,
                                   gpu::FrameBuffer *fb,
                                   const rcti *rect,
@@ -697,6 +701,7 @@ static void write_render_z_output(RenderLayer *layer,
 {
   RenderPass *rp = RE_pass_find_by_name(layer, RE_PASSNAME_DEPTH, viewname);
   if (rp) {
+    RE_AcquireResultWrite(engine->re);
     GPU_framebuffer_bind(fb);
     GPU_framebuffer_read_depth(fb,
                                rect->xmin,
@@ -735,6 +740,7 @@ static void write_render_z_output(RenderLayer *layer,
         }
       }
     }
+    RE_ReleaseResult(engine->re);
   }
 }
 
@@ -793,8 +799,8 @@ static void workbench_render_to_image(RenderEngine *engine, RenderLayer *layer, 
 
   /* Write image */
   const char *viewname = RE_GetActiveRenderView(engine->re);
-  write_render_color_output(layer, viewname, dfbl->default_fb, &rect);
-  write_render_z_output(layer, viewname, dfbl->default_fb, &rect, winmat);
+  write_render_color_output(engine, layer, viewname, dfbl->default_fb, &rect);
+  write_render_z_output(engine, layer, viewname, dfbl->default_fb, &rect, winmat);
 }
 
 static void workbench_render_update_passes(RenderEngine *engine,
@@ -832,7 +838,6 @@ RenderEngineType DRW_engine_viewport_workbench_type = {
     /*update_script_node*/ nullptr,
     /*update_render_passes*/ &workbench_render_update_passes,
     /*update_custom_camera*/ nullptr,
-    /*draw_engine*/ nullptr,
     /*rna_ext*/
     {
         /*data*/ nullptr,
