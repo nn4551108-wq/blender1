@@ -22,6 +22,7 @@
 
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
+#include "DNA_particle_types.h"
 #include "DNA_scene_types.h"
 
 #include "DEG_depsgraph.hh"
@@ -222,6 +223,20 @@ bool is_modifier_subframe_operation(const OperationNode *operation_node)
   }
   const Object *object = reinterpret_cast<const Object *>(id_node->id_cow);
   for (const ModifierData &md : object->modifiers) {
+    /* Cloth and legacy hair update shared collider data during geometry evaluation. */
+    if (operation_node->opcode == OperationCode::GEOMETRY_EVAL) {
+      if (md.type == eModifierType_Cloth) {
+        return true;
+      }
+      if (md.type == eModifierType_ParticleSystem) {
+        const auto &psmd = reinterpret_cast<const ParticleSystemModifierData &>(md);
+        const ParticleSystem *psys = psmd.psys;
+        if (psys && psys->part && psys->part->type == PART_HAIR && (psys->flag & PSYS_HAIR_DYNAMICS))
+        {
+          return true;
+        }
+      }
+    }
     if (md.type == eModifierType_Fluid) {
       const auto &fmd = reinterpret_cast<const FluidModifierData &>(md);
       if (fmd.type == MOD_FLUID_TYPE_DOMAIN) {
