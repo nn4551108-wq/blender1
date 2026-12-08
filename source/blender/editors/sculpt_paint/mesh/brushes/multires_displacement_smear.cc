@@ -69,13 +69,13 @@ static void calc_node(const Depsgraph &depsgraph,
         float3 current_disp;
         switch (brush.smear_deform_type) {
           case BRUSH_SMEAR_DEFORM_DRAG:
-            current_disp = cache.location_symm - cache.last_location_symm;
+            current_disp = cache.symmetry.location - cache.symmetry.last_location;
             break;
           case BRUSH_SMEAR_DEFORM_PINCH:
-            current_disp = cache.location_symm - ccg_positions[vert];
+            current_disp = cache.symmetry.location - ccg_positions[vert];
             break;
           case BRUSH_SMEAR_DEFORM_EXPAND:
-            current_disp = ccg_positions[vert] - cache.location_symm;
+            current_disp = ccg_positions[vert] - cache.symmetry.location;
             break;
         }
 

@@ -122,10 +122,10 @@ static void calc_faces(const Depsgraph &depsgraph,
   }
 
   Array<float3, bke::pbvh::MESH_LEAF_LIMIT> translations(verts.size());
-  translations_from_position(position_data.eval, verts, cache.location_symm, translations);
+  translations_from_position(position_data.eval, verts, cache.symmetry.location, translations);
 
   if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
-    project_translations(translations, cache.view_normal_symm);
+    project_translations(translations, cache.symmetry.view_normal);
   }
 
   scale_translations(translations, factors);
@@ -133,7 +133,7 @@ static void calc_faces(const Depsgraph &depsgraph,
 
   /* The vertices are pinched towards a line instead of a single point. Without this we get a
    * 'flat' surface surrounding the pinch. */
-  project_translations(translations, cache.sculpt_normal_symm);
+  project_translations(translations, cache.symmetry.sculpt_normal);
 
   add_offset_to_translations(translations, factors, offset);
 
@@ -180,16 +180,16 @@ static void calc_grids(const Depsgraph &depsgraph,
 
   tls.translations.resize(positions.size());
   const MutableSpan<float3> translations = tls.translations;
-  translations_from_position(positions, cache.location_symm, translations);
+  translations_from_position(positions, cache.symmetry.location, translations);
 
   if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
-    project_translations(translations, cache.view_normal_symm);
+    project_translations(translations, cache.symmetry.view_normal);
   }
 
   scale_translations(translations, tls.factors);
   scale_translations(translations, strength);
 
-  project_translations(translations, cache.sculpt_normal_symm);
+  project_translations(translations, cache.symmetry.sculpt_normal);
 
   add_offset_to_translations(translations, tls.factors, offset);
 
@@ -235,16 +235,16 @@ static void calc_bmesh(const Depsgraph &depsgraph,
 
   tls.translations.resize(verts.size());
   const MutableSpan<float3> translations = tls.translations;
-  translations_from_position(positions, cache.location_symm, translations);
+  translations_from_position(positions, cache.symmetry.location, translations);
 
   if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
-    project_translations(translations, cache.view_normal_symm);
+    project_translations(translations, cache.symmetry.view_normal);
   }
 
   scale_translations(translations, tls.factors);
   scale_translations(translations, strength);
 
-  project_translations(translations, cache.sculpt_normal_symm);
+  project_translations(translations, cache.symmetry.sculpt_normal);
 
   add_offset_to_translations(translations, tls.factors, offset);
 
@@ -264,7 +264,7 @@ static void do_crease_or_blob_brush(const Depsgraph &depsgraph,
   const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
 
   /* Offset with as much as possible factored in already. */
-  const float3 offset = cache.sculpt_normal_symm * cache.scale * cache.radius * cache.bstrength;
+  const float3 offset = cache.symmetry.sculpt_normal * cache.scale * cache.radius * cache.bstrength;
 
   /* We divide out the squared alpha and multiply by the squared crease
    * to give us the pinch strength. */

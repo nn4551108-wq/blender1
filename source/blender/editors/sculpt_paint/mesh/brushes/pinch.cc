@@ -117,9 +117,9 @@ static void calc_faces(const Depsgraph &depsgraph,
   scale_factors(factors, strength);
 
   Array<float3, bke::pbvh::MESH_LEAF_LIMIT> translations(verts.size());
-  calc_translations(positions, cache.location_symm, stroke_xz, translations);
+  calc_translations(positions, cache.symmetry.location, stroke_xz, translations);
   if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
-    project_translations(translations, cache.view_normal_symm);
+    project_translations(translations, cache.symmetry.view_normal);
   }
 
   scale_translations(translations, factors);
@@ -169,9 +169,9 @@ static void calc_grids(const Depsgraph &depsgraph,
 
   tls.translations.resize(positions.size());
   const MutableSpan<float3> translations = tls.translations;
-  calc_translations(positions, cache.location_symm, stroke_xz, translations);
+  calc_translations(positions, cache.symmetry.location, stroke_xz, translations);
   if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
-    project_translations(translations, cache.view_normal_symm);
+    project_translations(translations, cache.symmetry.view_normal);
   }
 
   scale_translations(translations, tls.factors);
@@ -221,9 +221,9 @@ static void calc_bmesh(const Depsgraph &depsgraph,
 
   tls.translations.resize(verts.size());
   const MutableSpan<float3> translations = tls.translations;
-  calc_translations(positions, cache.location_symm, stroke_xz, translations);
+  calc_translations(positions, cache.symmetry.location, stroke_xz, translations);
   if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
-    project_translations(translations, cache.view_normal_symm);
+    project_translations(translations, cache.symmetry.view_normal);
   }
 
   scale_translations(translations, tls.factors);
@@ -249,18 +249,18 @@ void do_pinch_brush(const Depsgraph &depsgraph,
     return;
   }
 
-  if (math::is_zero(ss.cache->grab_delta_symm)) {
+  if (math::is_zero(ss.cache->symmetry.grab_delta)) {
     return;
   }
 
-  const float3 plane_normal = ss.cache->sculpt_normal_symm;
+  const float3 plane_normal = ss.cache->symmetry.sculpt_normal;
 
   /* Initialize `mat`. */
   float4x4 mat = float4x4::identity();
-  mat.x_axis() = math::cross(plane_normal, ss.cache->grab_delta_symm);
+  mat.x_axis() = math::cross(plane_normal, ss.cache->symmetry.grab_delta);
   mat.y_axis() = math::cross(plane_normal, mat.x_axis());
   mat.z_axis() = plane_normal;
-  mat.location() = ss.cache->location_symm;
+  mat.location() = ss.cache->symmetry.location;
   mat = math::normalize(mat);
 
   const std::array<float3, 2> stroke_xz{math::normalize(mat.x_axis()),

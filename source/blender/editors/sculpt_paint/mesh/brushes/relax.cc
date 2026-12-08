@@ -130,7 +130,7 @@ BLI_NOINLINE static void calc_factors_faces(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(attribute_data.hide_vert, attribute_data.mask, verts, factors);
   filter_region_clip_factors(ss, positions_eval, verts, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, vert_normals, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, vert_normals, verts, factors);
   }
 
   tls.distances.resize(verts.size());
@@ -257,7 +257,7 @@ BLI_NOINLINE static void calc_factors_grids(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(subdiv_ccg, grids, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, subdiv_ccg, grids, factors);
+    calc_front_face(cache.symmetry.view_normal, subdiv_ccg, grids, factors);
   }
 
   tls.distances.resize(grid_verts_num);
@@ -386,7 +386,7 @@ static void calc_factors_bmesh(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, verts, factors);
   }
 
   tls.distances.resize(verts.size());

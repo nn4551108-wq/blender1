@@ -76,14 +76,14 @@ BLI_NOINLINE static void calc_translations(const Brush &brush,
     case BRUSH_ELASTIC_DEFORM_SCALE: {
       for (const int i : positions.index_range()) {
         BKE_kelvinlet_scale(
-            translations[i], &kelvinet_params, positions[i], location, cache.sculpt_normal_symm);
+            translations[i], &kelvinet_params, positions[i], location, cache.symmetry.sculpt_normal);
       }
       break;
     }
     case BRUSH_ELASTIC_DEFORM_TWIST: {
       for (const int i : positions.index_range()) {
         BKE_kelvinlet_twist(
-            translations[i], &kelvinet_params, positions[i], location, cache.sculpt_normal_symm);
+            translations[i], &kelvinet_params, positions[i], location, cache.symmetry.sculpt_normal);
       }
       break;
     }
@@ -116,7 +116,7 @@ static void calc_faces(const Depsgraph &depsgraph,
   calc_translations(brush,
                     cache,
                     kelvinet_params,
-                    cache.location_symm,
+                    cache.symmetry.location,
                     offset,
                     orig_data.positions,
                     translations);
@@ -157,7 +157,7 @@ static void calc_grids(const Depsgraph &depsgraph,
   calc_translations(brush,
                     cache,
                     kelvinet_params,
-                    cache.location_symm,
+                    cache.symmetry.location,
                     offset,
                     orig_data.positions,
                     translations);
@@ -196,7 +196,7 @@ static void calc_bmesh(const Depsgraph &depsgraph,
   tls.translations.resize(verts.size());
   const MutableSpan<float3> translations = tls.translations;
   calc_translations(
-      brush, cache, kelvinet_params, cache.location_symm, offset, orig_positions, translations);
+      brush, cache, kelvinet_params, cache.symmetry.location, offset, orig_positions, translations);
 
   scale_translations(translations, factors);
 
@@ -228,7 +228,7 @@ void do_elastic_deform_brush(const Depsgraph &depsgraph,
   }
 
   if (brush.elastic_deform_type == BRUSH_ELASTIC_DEFORM_TWIST) {
-    int symm = ss.cache->mirror_symmetry_pass;
+    int symm = ss.cache->symmetry.mirror_pass;
     if (ELEM(symm, 1, 2, 4, 7)) {
       dir = -dir;
     }

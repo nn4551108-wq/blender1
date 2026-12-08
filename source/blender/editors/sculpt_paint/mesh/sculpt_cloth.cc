@@ -182,9 +182,9 @@ static float3 cloth_brush_simulation_location_get(const SculptSession &ss, const
     return float3(0);
   }
   if (brush->cloth_simulation_area_type == BRUSH_CLOTH_SIMULATION_AREA_LOCAL) {
-    return ss.cache->initial_location_symm;
+    return ss.cache->symmetry.initial_location;
   }
-  return ss.cache->location_symm;
+  return ss.cache->symmetry.location;
 }
 
 IndexMask brush_affected_nodes_gather(const Object &object,
@@ -200,7 +200,7 @@ IndexMask brush_affected_nodes_gather(const Object &object,
     case BRUSH_CLOTH_SIMULATION_AREA_LOCAL: {
       const float radius = ss.cache->initial_radius * (1.0 + brush.cloth_sim_limit);
       return bke::pbvh::search_nodes(pbvh, memory, [&](const bke::pbvh::Node &node) {
-        return node_in_sphere(node, ss.cache->initial_location_symm, radius, false);
+        return node_in_sphere(node, ss.cache->symmetry.initial_location, radius, false);
       });
     }
     case BRUSH_CLOTH_SIMULATION_AREA_GLOBAL:
@@ -208,7 +208,7 @@ IndexMask brush_affected_nodes_gather(const Object &object,
     case BRUSH_CLOTH_SIMULATION_AREA_DYNAMIC: {
       const float radius = ss.cache->radius * (1.0 + brush.cloth_sim_limit);
       return bke::pbvh::search_nodes(pbvh, memory, [&](const bke::pbvh::Node &node) {
-        return node_in_sphere(node, ss.cache->location_symm, radius, false);
+        return node_in_sphere(node, ss.cache->symmetry.location, radius, false);
       });
     }
   }
@@ -478,7 +478,7 @@ static void add_constraints_for_verts(const Object &object,
 
     if (pin_simulation_boundary) {
       const float sim_falloff = cloth_brush_simulation_falloff_get(
-          *brush, ss.cache->initial_radius, ss.cache->location_symm, init_positions[vert]);
+          *brush, ss.cache->initial_radius, ss.cache->symmetry.location, init_positions[vert]);
       /* Vertex is inside the area of the simulation without any falloff applied. */
       if (sim_falloff < 1.0f) {
         /* Create constraints with more strength the closer the vertex is to the simulation
@@ -808,7 +808,7 @@ static void calc_forces_mesh(const Depsgraph &depsgraph,
   }
 
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, vert_normals, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, vert_normals, verts, factors);
   }
 
   Array<float, bke::pbvh::MESH_LEAF_LIMIT> distances(verts.size());
@@ -833,7 +833,9 @@ static void calc_forces_mesh(const Depsgraph &depsgraph,
   switch (brush.cloth_deform_type) {
     case BRUSH_CLOTH_DEFORM_DRAG:
       translations_from_offset_and_factors(
-          math::normalize(cache.location_symm - cache.last_location_symm), factors, forces);
+          math::normalize(cache.symmetry.location - cache.symmetry.last_location),
+          factors,
+          forces);
       apply_forces(cloth_sim, forces, verts);
       break;
     case BRUSH_CLOTH_DEFORM_PUSH:
@@ -842,23 +844,23 @@ static void calc_forces_mesh(const Depsgraph &depsgraph,
       break;
     case BRUSH_CLOTH_DEFORM_GRAB:
       apply_grab_brush(
-          cloth_sim, verts, factors, falloff_plane.has_value(), cache.grab_delta_symm);
+          cloth_sim, verts, factors, falloff_plane.has_value(), cache.symmetry.grab_delta);
       break;
     case BRUSH_CLOTH_DEFORM_SNAKE_HOOK:
-      apply_snake_hook_brush(cloth_sim, verts, factors, cache.grab_delta_symm);
+      apply_snake_hook_brush(cloth_sim, verts, factors, cache.symmetry.grab_delta);
       break;
     case BRUSH_CLOTH_DEFORM_PINCH_POINT:
       if (falloff_plane) {
         calc_plane_pinch_forces(positions, falloff_plane->plane, falloff_plane->normal, forces);
       }
       else {
-        calc_pinch_forces(positions, cache.location_symm, forces);
+        calc_pinch_forces(positions, cache.symmetry.location, forces);
       }
       scale_translations(forces, factors);
       apply_forces(cloth_sim, forces, verts);
       break;
     case BRUSH_CLOTH_DEFORM_PINCH_PERPENDICULAR: {
-      calc_perpendicular_pinch_forces(positions, imat, cache.location_symm, forces);
+      calc_perpendicular_pinch_forces(positions, imat, cache.symmetry.location, forces);
       scale_translations(forces, factors);
       apply_forces(cloth_sim, forces, verts);
       break;
@@ -918,7 +920,7 @@ static void calc_forces_grids(const Depsgraph &depsgraph,
   }
 
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, subdiv_ccg, grids, factors);
+    calc_front_face(cache.symmetry.view_normal, subdiv_ccg, grids, factors);
   }
 
   tls.distances.resize(verts.size());
@@ -944,7 +946,9 @@ static void calc_forces_grids(const Depsgraph &depsgraph,
   switch (brush.cloth_deform_type) {
     case BRUSH_CLOTH_DEFORM_DRAG:
       translations_from_offset_and_factors(
-          math::normalize(cache.location_symm - cache.last_location_symm), factors, forces);
+          math::normalize(cache.symmetry.location - cache.symmetry.last_location),
+          factors,
+          forces);
       apply_forces(cloth_sim, forces, verts);
       break;
     case BRUSH_CLOTH_DEFORM_PUSH:
@@ -953,23 +957,23 @@ static void calc_forces_grids(const Depsgraph &depsgraph,
       break;
     case BRUSH_CLOTH_DEFORM_GRAB:
       apply_grab_brush(
-          cloth_sim, verts, factors, falloff_plane.has_value(), cache.grab_delta_symm);
+          cloth_sim, verts, factors, falloff_plane.has_value(), cache.symmetry.grab_delta);
       break;
     case BRUSH_CLOTH_DEFORM_SNAKE_HOOK:
-      apply_snake_hook_brush(cloth_sim, verts, factors, cache.grab_delta_symm);
+      apply_snake_hook_brush(cloth_sim, verts, factors, cache.symmetry.grab_delta);
       break;
     case BRUSH_CLOTH_DEFORM_PINCH_POINT:
       if (falloff_plane) {
         calc_plane_pinch_forces(positions, falloff_plane->plane, falloff_plane->normal, forces);
       }
       else {
-        calc_pinch_forces(positions, cache.location_symm, forces);
+        calc_pinch_forces(positions, cache.symmetry.location, forces);
       }
       scale_translations(forces, factors);
       apply_forces(cloth_sim, forces, verts);
       break;
     case BRUSH_CLOTH_DEFORM_PINCH_PERPENDICULAR: {
-      calc_perpendicular_pinch_forces(positions, imat, cache.location_symm, forces);
+      calc_perpendicular_pinch_forces(positions, imat, cache.symmetry.location, forces);
       scale_translations(forces, factors);
       apply_forces(cloth_sim, forces, verts);
       break;
@@ -1027,7 +1031,7 @@ static void calc_forces_bmesh(const Depsgraph &depsgraph,
   }
 
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, bm_verts, factors);
+    calc_front_face(cache.symmetry.view_normal, bm_verts, factors);
   }
 
   tls.distances.resize(verts.size());
@@ -1053,7 +1057,9 @@ static void calc_forces_bmesh(const Depsgraph &depsgraph,
   switch (brush.cloth_deform_type) {
     case BRUSH_CLOTH_DEFORM_DRAG:
       translations_from_offset_and_factors(
-          math::normalize(cache.location_symm - cache.last_location_symm), factors, forces);
+          math::normalize(cache.symmetry.location - cache.symmetry.last_location),
+          factors,
+          forces);
       apply_forces(cloth_sim, forces, verts);
       break;
     case BRUSH_CLOTH_DEFORM_PUSH:
@@ -1062,23 +1068,23 @@ static void calc_forces_bmesh(const Depsgraph &depsgraph,
       break;
     case BRUSH_CLOTH_DEFORM_GRAB:
       apply_grab_brush(
-          cloth_sim, verts, factors, falloff_plane.has_value(), cache.grab_delta_symm);
+          cloth_sim, verts, factors, falloff_plane.has_value(), cache.symmetry.grab_delta);
       break;
     case BRUSH_CLOTH_DEFORM_SNAKE_HOOK:
-      apply_snake_hook_brush(cloth_sim, verts, factors, cache.grab_delta_symm);
+      apply_snake_hook_brush(cloth_sim, verts, factors, cache.symmetry.grab_delta);
       break;
     case BRUSH_CLOTH_DEFORM_PINCH_POINT:
       if (falloff_plane) {
         calc_plane_pinch_forces(positions, falloff_plane->plane, falloff_plane->normal, forces);
       }
       else {
-        calc_pinch_forces(positions, cache.location_symm, forces);
+        calc_pinch_forces(positions, cache.symmetry.location, forces);
       }
       scale_translations(forces, factors);
       apply_forces(cloth_sim, forces, verts);
       break;
     case BRUSH_CLOTH_DEFORM_PINCH_PERPENDICULAR: {
-      calc_perpendicular_pinch_forces(positions, imat, cache.location_symm, forces);
+      calc_perpendicular_pinch_forces(positions, imat, cache.symmetry.location, forces);
       scale_translations(forces, factors);
       apply_forces(cloth_sim, forces, verts);
       break;
@@ -1580,15 +1586,15 @@ static void cloth_brush_apply_brush_forces(const Depsgraph &depsgraph,
   float3 area_co;
   float3 offset;
 
-  if (math::is_zero(cache.grab_delta_symm)) {
+  if (math::is_zero(cache.symmetry.grab_delta)) {
     return;
   }
 
-  float3 grab_delta = math::normalize(cache.grab_delta_symm);
+  float3 grab_delta = math::normalize(cache.symmetry.grab_delta);
 
   /* Calculate push offset. */
   if (brush.cloth_deform_type == BRUSH_CLOTH_DEFORM_PUSH) {
-    offset = cache.sculpt_normal_symm * cache.radius * cache.scale * 2.0f;
+    offset = cache.symmetry.sculpt_normal * cache.radius * cache.scale * 2.0f;
   }
 
   float4x4 mat = float4x4::identity();
@@ -1598,14 +1604,14 @@ static void cloth_brush_apply_brush_forces(const Depsgraph &depsgraph,
     calc_brush_plane(depsgraph, brush, ob, node_mask, area_no, area_co);
 
     /* Initialize stroke local space matrix. */
-    mat.x_axis() = math::cross(area_no, cache.grab_delta_symm);
+    mat.x_axis() = math::cross(area_no, cache.symmetry.grab_delta);
     mat.y_axis() = math::cross(area_no, mat.x_axis());
     mat.z_axis() = area_no;
-    mat.location() = cache.location_symm;
+    mat.location() = cache.symmetry.location;
     normalize_m4(mat.ptr());
 
     /* Update matrix for the cursor preview. */
-    if (cache.mirror_symmetry_pass == 0) {
+    if (cache.symmetry.mirror_pass == 0) {
       cache.stroke_local_mat = mat;
     }
   }
@@ -1621,7 +1627,7 @@ static void cloth_brush_apply_brush_forces(const Depsgraph &depsgraph,
   /* Gravity */
   float3 gravity(0);
   if (cache.supports_gravity) {
-    gravity += cache.gravity_direction_symm * -sd.gravity_factor;
+    gravity += cache.symmetry.gravity_direction * -sd.gravity_factor;
   }
 
   std::optional<FalloffPlane> falloff_plane;

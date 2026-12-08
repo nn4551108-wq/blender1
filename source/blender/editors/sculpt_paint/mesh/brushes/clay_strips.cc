@@ -110,7 +110,7 @@ static void calc_faces(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(attribute_data.hide_vert, attribute_data.mask, verts, factors);
   filter_region_clip_factors(ss, position_data.eval, verts, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, vert_normals, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, vert_normals, verts, factors);
   }
 
   Array<float2, bke::pbvh::MESH_LEAF_LIMIT> xy_positions(verts.size());
@@ -119,8 +119,8 @@ static void calc_faces(const Depsgraph &depsgraph,
   calc_local_positions(position_data.eval,
                        verts,
                        mat,
-                       cache.location_symm,
-                       cache.view_normal_symm,
+                       cache.symmetry.location,
+                       cache.symmetry.view_normal,
                        eBrushFalloffShape(brush.falloff_shape),
                        xy_positions,
                        z_positions);
@@ -172,7 +172,7 @@ static void calc_grids(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(subdiv_ccg, grids, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, subdiv_ccg, grids, factors);
+    calc_front_face(cache.symmetry.view_normal, subdiv_ccg, grids, factors);
   }
 
   tls.xy_positions.resize(positions.size());
@@ -182,8 +182,8 @@ static void calc_grids(const Depsgraph &depsgraph,
 
   calc_local_positions(positions,
                        mat,
-                       cache.location_symm,
-                       cache.view_normal_symm,
+                       cache.symmetry.location,
+                       cache.symmetry.view_normal,
                        eBrushFalloffShape(brush.falloff_shape),
                        xy_positions,
                        z_positions);
@@ -235,7 +235,7 @@ static void calc_bmesh(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, verts, factors);
   }
 
   tls.xy_positions.resize(positions.size());
@@ -245,8 +245,8 @@ static void calc_bmesh(const Depsgraph &depsgraph,
 
   calc_local_positions(positions,
                        mat,
-                       cache.location_symm,
-                       cache.view_normal_symm,
+                       cache.symmetry.location,
+                       cache.symmetry.view_normal,
                        eBrushFalloffShape(brush.falloff_shape),
                        xy_positions,
                        z_positions);
@@ -295,14 +295,14 @@ void do_clay_strips_brush(const Depsgraph &depsgraph,
 
   /* Note: This return has to happen *after* the call to calc_brush_plane for now, as
    * the method is not idempotent and sets variables inside the stroke cache. */
-  if (math::is_zero(ss.cache->grab_delta_symm)) {
+  if (math::is_zero(ss.cache->symmetry.grab_delta)) {
     return;
   }
 
   const float3 &tip_normal = eBrushFalloffShape(brush.falloff_shape) ==
                                      PAINT_FALLOFF_SHAPE_SPHERE ?
                                  plane_normal :
-                                 ss.cache->view_normal_symm;
+                                 ss.cache->symmetry.view_normal;
   const float4x4 mat = clay_strips::calc_local_matrix(
       brush, *ss.cache, tip_normal, plane_center, flip);
 
@@ -374,7 +374,7 @@ float4x4 calc_local_matrix(const Brush &brush,
    * calc_brush_local_mat in sculpt.cc to fix the issue. */
 
   float4x4 mat = float4x4::identity();
-  mat.x_axis() = math::cross(tip_normal, cache.grab_delta_symm);
+  mat.x_axis() = math::cross(tip_normal, cache.symmetry.grab_delta);
   mat.y_axis() = math::cross(tip_normal, mat.x_axis());
   mat.z_axis() = tip_normal;
 
@@ -416,9 +416,9 @@ CursorSampleResult calc_node_mask(const Depsgraph &depsgraph,
   const IndexMask initial_node_mask = gather_nodes(pbvh,
                                                    falloff_shape,
                                                    use_original,
-                                                   ss.cache->location_symm,
+                                                   ss.cache->symmetry.location,
                                                    initial_radius,
-                                                   ss.cache->view_normal_symm,
+                                                   ss.cache->symmetry.view_normal,
                                                    memory);
 
   float3 plane_center;
@@ -427,7 +427,7 @@ CursorSampleResult calc_node_mask(const Depsgraph &depsgraph,
   plane_normal = tilt_apply_to_normal(plane_normal, *ss.cache, brush.tilt_strength_factor);
   plane_center += plane_normal * ss.cache->scale * displace;
 
-  if (math::is_zero(ss.cache->grab_delta_symm) || math::is_zero(plane_normal)) {
+  if (math::is_zero(ss.cache->symmetry.grab_delta) || math::is_zero(plane_normal)) {
     /* The brush local matrix is degenerate: return an empty index mask. */
     return {IndexMask(), plane_center, plane_normal};
   }
@@ -447,7 +447,7 @@ CursorSampleResult calc_node_mask(const Depsgraph &depsgraph,
 
     case PAINT_FALLOFF_SHAPE_TUBE: {
       const float4x4 mat = calc_local_matrix(
-          brush, *ss.cache, ss.cache->view_normal_symm, plane_center, flip);
+          brush, *ss.cache, ss.cache->symmetry.view_normal, plane_center, flip);
       const IndexMask plane_mask = bke::pbvh::search_nodes(
           pbvh, memory, [&](const bke::pbvh::Node &node) {
             if (node_fully_masked_or_hidden(node)) {

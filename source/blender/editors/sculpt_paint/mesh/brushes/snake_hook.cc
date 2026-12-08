@@ -80,7 +80,7 @@ static float3 sculpt_rake_rotate(const StrokeCache &cache,
                                  float factor)
 {
   float3 vec_rot = v_co - sculpt_co;
-  const math::Quaternion rotation = math::pow(*cache.rake_rotation_symm, factor);
+  const math::Quaternion rotation = math::pow(*cache.symmetry.rake_rotation, factor);
   vec_rot = math::transform_point(rotation, vec_rot);
 
   vec_rot += sculpt_co;
@@ -105,7 +105,7 @@ BLI_NOINLINE static void calc_pinch_influence(const Brush &brush,
 
   for (const int i : positions.index_range()) {
     /* Negative pinch will inflate, helps maintain volume. */
-    float3 delta_pinch = positions[i] - cache.location_symm;
+    float3 delta_pinch = positions[i] - cache.symmetry.location;
 
     if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
       project_plane_v3_v3v3(delta_pinch, delta_pinch, cache.view_normal);
@@ -138,11 +138,11 @@ BLI_NOINLINE static void calc_rake_rotation_influence(const StrokeCache &cache,
                                                       const MutableSpan<float3> translations)
 {
   PRF_scope(ProfileCategory::Editor);
-  if (!cache.rake_rotation_symm) {
+  if (!cache.symmetry.rake_rotation) {
     return;
   }
   for (const int i : positions.index_range()) {
-    translations[i] += sculpt_rake_rotate(cache, cache.location_symm, positions[i], factors[i]);
+    translations[i] += sculpt_rake_rotate(cache, cache.symmetry.location, positions[i], factors[i]);
   }
 }
 
@@ -156,7 +156,7 @@ BLI_NOINLINE static void calc_kelvinet_translation(const StrokeCache &cache,
   BKE_kelvinlet_init_params(&params, cache.radius, cache.bstrength, 1.0f, 0.4f);
   for (const int i : positions.index_range()) {
     float3 disp;
-    BKE_kelvinlet_grab_triscale(disp, &params, positions[i], cache.location_symm, translations[i]);
+    BKE_kelvinlet_grab_triscale(disp, &params, positions[i], cache.symmetry.location, translations[i]);
     translations[i] = disp * factors[i];
   }
 }
@@ -189,7 +189,7 @@ static void calc_faces(const Depsgraph &depsgraph,
     fill_factor_from_hide_and_mask(attribute_data.hide_vert, attribute_data.mask, verts, factors);
     filter_region_clip_factors(ss, positions, factors);
     if (brush.flag & BRUSH_FRONTFACE) {
-      calc_front_face(cache.view_normal_symm, vert_normals, verts, factors);
+      calc_front_face(cache.symmetry.view_normal, vert_normals, verts, factors);
     }
 
     Array<float, bke::pbvh::MESH_LEAF_LIMIT> distances(verts.size());
@@ -250,7 +250,7 @@ static void calc_grids(const Depsgraph &depsgraph,
     fill_factor_from_hide_and_mask(subdiv_ccg, grids, factors);
     filter_region_clip_factors(ss, positions, factors);
     if (brush.flag & BRUSH_FRONTFACE) {
-      calc_front_face(cache.view_normal_symm, subdiv_ccg, grids, factors);
+      calc_front_face(cache.symmetry.view_normal, subdiv_ccg, grids, factors);
     }
 
     tls.distances.resize(positions.size());
@@ -314,7 +314,7 @@ static void calc_bmesh(const Depsgraph &depsgraph,
     fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
     filter_region_clip_factors(ss, positions, factors);
     if (brush.flag & BRUSH_FRONTFACE) {
-      calc_front_face(cache.view_normal_symm, verts, factors);
+      calc_front_face(cache.symmetry.view_normal, verts, factors);
     }
 
     tls.distances.resize(verts.size());

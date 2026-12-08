@@ -392,7 +392,7 @@ static void do_paint_brush_task(const Depsgraph &depsgraph,
       attribute_data.hide_vert, attribute_data.mask, verts, opacity_factors);
   filter_region_clip_factors(ss, vert_positions, verts, opacity_factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, vert_normals, verts, opacity_factors);
+    calc_front_face(cache.symmetry.view_normal, vert_normals, verts, opacity_factors);
   }
 
   float radius;
@@ -404,8 +404,8 @@ static void do_paint_brush_task(const Depsgraph &depsgraph,
     calc_local_positions(vert_positions,
                          verts,
                          mat,
-                         cache.location_symm,
-                         cache.view_normal_symm,
+                         cache.symmetry.location,
+                         cache.symmetry.view_normal,
                          eBrushFalloffShape(brush.falloff_shape),
                          tls.positions);
     calc_brush_cube_distances<float3>(brush, tls.positions, distances);
@@ -577,7 +577,7 @@ static void do_sample_wet_paint_task(const Depsgraph &depsgraph,
   const MutableSpan<float> factors = tls.opacity_factors;
   fill_factor_from_hide_and_mask(attribute_data.hide_vert, attribute_data.mask, verts, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, vert_normals, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, vert_normals, verts, factors);
   }
   auto_mask::calc_vert_factors(depsgraph, object, cache.automasking.get(), node, verts, factors);
 
@@ -611,7 +611,7 @@ void do_paint_brush(const Depsgraph &depsgraph,
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
 
   if (!ss.cache->paint_brush.density_seed) {
-    ss.cache->paint_brush.density_seed = BLI_hash_int_01(ss.cache->location_symm[0] * 1000);
+    ss.cache->paint_brush.density_seed = BLI_hash_int_01(ss.cache->symmetry.location[0] * 1000);
   }
 
   float4x4 mat;
@@ -769,10 +769,10 @@ static void do_smear_brush_task(const Depsgraph &depsgraph,
 
   float3 brush_delta;
   if (brush.stroke_method == BRUSH_STROKE_ANCHORED) {
-    brush_delta = ss.cache->grab_delta_symm;
+    brush_delta = ss.cache->symmetry.grab_delta;
   }
   else {
-    brush_delta = ss.cache->location_symm - ss.cache->last_location_symm;
+    brush_delta = ss.cache->symmetry.location - ss.cache->symmetry.last_location;
   }
 
   Vector<int> neighbors;
@@ -791,10 +791,10 @@ static void do_smear_brush_task(const Depsgraph &depsgraph,
         current_disp = brush_delta;
         break;
       case BRUSH_SMEAR_DEFORM_PINCH:
-        current_disp = ss.cache->location_symm - vert_positions[vert];
+        current_disp = ss.cache->symmetry.location - vert_positions[vert];
         break;
       case BRUSH_SMEAR_DEFORM_EXPAND:
-        current_disp = vert_positions[vert] - ss.cache->location_symm;
+        current_disp = vert_positions[vert] - ss.cache->symmetry.location;
         break;
     }
 
@@ -980,7 +980,7 @@ void do_blur_brush(const Depsgraph &depsgraph,
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
 
   if (!ss.cache->paint_brush.density_seed) {
-    ss.cache->paint_brush.density_seed = BLI_hash_int_01(ss.cache->location_symm[0] * 1000);
+    ss.cache->paint_brush.density_seed = BLI_hash_int_01(ss.cache->symmetry.location[0] * 1000);
   }
 
   Mesh &mesh = *id_cast<Mesh *>(ob.data);

@@ -54,16 +54,16 @@ BLI_NOINLINE static void calc_translation_directions(const Brush &brush,
   PRF_scope(ProfileCategory::Editor);
   switch (brush.slide_deform_type) {
     case BRUSH_SLIDE_DEFORM_DRAG:
-      r_translations.fill(math::normalize(cache.location_symm - cache.last_location_symm));
+      r_translations.fill(math::normalize(cache.symmetry.location - cache.symmetry.last_location));
       break;
     case BRUSH_SLIDE_DEFORM_PINCH:
       for (const int i : positions.index_range()) {
-        r_translations[i] = math::normalize(cache.location_symm - positions[i]);
+        r_translations[i] = math::normalize(cache.symmetry.location - positions[i]);
       }
       break;
     case BRUSH_SLIDE_DEFORM_EXPAND:
       for (const int i : positions.index_range()) {
-        r_translations[i] = math::normalize(positions[i] - cache.location_symm);
+        r_translations[i] = math::normalize(positions[i] - cache.symmetry.location);
       }
       break;
   }

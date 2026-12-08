@@ -103,10 +103,10 @@ void do_bmesh_topology_rake_brush(const Depsgraph &depsgraph,
   const int count = iterations * strength + 1;
   const float factor = iterations * strength / count;
 
-  float3 direction = ss.cache->grab_delta_symm;
+  float3 direction = ss.cache->symmetry.grab_delta;
 
   /* TODO: Is this just the same as one of the projection utility functions? */
-  float3 tmp = ss.cache->sculpt_normal_symm * math::dot(ss.cache->sculpt_normal_symm, direction);
+  float3 tmp = ss.cache->symmetry.sculpt_normal * math::dot(ss.cache->symmetry.sculpt_normal, direction);
   direction -= tmp;
   direction = math::normalize(direction);
 

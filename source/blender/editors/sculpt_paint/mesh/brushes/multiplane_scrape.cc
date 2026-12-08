@@ -161,7 +161,7 @@ static void sample_node_surface_mesh(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(attribute_data.hide_vert, attribute_data.mask, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, vert_normals, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, vert_normals, verts, factors);
   }
   auto_mask::calc_vert_factors(depsgraph, object, cache.automasking.get(), node, verts, factors);
 
@@ -206,7 +206,7 @@ static void sample_node_surface_grids(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(subdiv_ccg, grids, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, subdiv_ccg, grids, factors);
+    calc_front_face(cache.symmetry.view_normal, subdiv_ccg, grids, factors);
   }
   auto_mask::calc_grids_factors(depsgraph, object, cache.automasking.get(), node, grids, factors);
 
@@ -255,7 +255,7 @@ static void sample_node_surface_bmesh(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, verts, factors);
   }
   auto_mask::calc_vert_factors(depsgraph, object, cache.automasking.get(), node, verts, factors);
 
@@ -388,7 +388,7 @@ static void calc_faces(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(attribute_data.hide_vert, attribute_data.mask, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, vert_normals, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, vert_normals, verts, factors);
   }
   auto_mask::calc_vert_factors(depsgraph, object, cache.automasking.get(), node, verts, factors);
 
@@ -447,7 +447,7 @@ static void calc_grids(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(subdiv_ccg, grids, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, subdiv_ccg, grids, factors);
+    calc_front_face(cache.symmetry.view_normal, subdiv_ccg, grids, factors);
   }
   auto_mask::calc_grids_factors(depsgraph, object, cache.automasking.get(), node, grids, factors);
 
@@ -508,7 +508,7 @@ static void calc_bmesh(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, verts, factors);
   }
   auto_mask::calc_vert_factors(depsgraph, object, cache.automasking.get(), node, verts, factors);
 
@@ -578,7 +578,7 @@ void do_multiplane_scrape_brush(const Depsgraph &depsgraph,
     return;
   }
 
-  if (is_zero_v3(ss.cache->grab_delta_symm)) {
+  if (is_zero_v3(ss.cache->symmetry.grab_delta)) {
     return;
   }
 
@@ -586,16 +586,16 @@ void do_multiplane_scrape_brush(const Depsgraph &depsgraph,
 
   /* Init brush local space matrix. */
   float4x4 mat = float4x4::identity();
-  mat.x_axis() = math::cross(area_normal, ss.cache->grab_delta_symm);
+  mat.x_axis() = math::cross(area_normal, ss.cache->symmetry.grab_delta);
   mat.y_axis() = math::cross(area_normal, mat.x_axis());
   mat.z_axis() = area_normal;
-  mat.location() = ss.cache->location_symm;
+  mat.location() = ss.cache->symmetry.location;
   /* NOTE: #math::normalize behaves differently for some reason. */
   normalize_m4(mat.ptr());
   mat = math::invert(mat);
 
   /* Update matrix for the cursor preview. */
-  if (ss.cache->mirror_symmetry_pass == 0 && ss.cache->radial_symmetry_pass == 0) {
+  if (ss.cache->symmetry.mirror_pass == 0 && ss.cache->symmetry.radial_pass == 0) {
     ss.cache->stroke_local_mat = mat;
   }
 
@@ -623,7 +623,7 @@ void do_multiplane_scrape_brush(const Depsgraph &depsgraph,
         math::normalize(sample->area_nos[1] * 1.0f / float(sample->area_count[1]))};
 
     float sampled_angle = angle_v3v3(sampled_plane_normals[0], sampled_plane_normals[1]);
-    const std::array<float3, 2> sampled_cv{area_normal, ss.cache->location_symm - mid_co};
+    const std::array<float3, 2> sampled_cv{area_normal, ss.cache->symmetry.location - mid_co};
 
     sampled_angle += DEG2RADF(brush.multiplane_scrape_angle) * ss.cache->pressure;
 
@@ -638,7 +638,7 @@ void do_multiplane_scrape_brush(const Depsgraph &depsgraph,
       sampled_angle = 0.0f;
     }
     else {
-      area_position = ss.cache->location_symm;
+      area_position = ss.cache->symmetry.location;
     }
 
     /* Interpolate between the previous and new sampled angles to avoid artifacts when if angle
@@ -648,7 +648,7 @@ void do_multiplane_scrape_brush(const Depsgraph &depsgraph,
   }
   else {
     /* Standard mode: Scrape with the brush property fixed angle. */
-    area_position = ss.cache->location_symm;
+    area_position = ss.cache->symmetry.location;
     ss.cache->multiplane_scrape_angle = brush.multiplane_scrape_angle;
     if (flip) {
       ss.cache->multiplane_scrape_angle *= -1.0f;

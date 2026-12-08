@@ -153,7 +153,7 @@ static void calc_faces(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(attribute_data.hide_vert, attribute_data.mask, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, vert_normals, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, vert_normals, verts, factors);
   }
 
   Array<float, bke::pbvh::MESH_LEAF_LIMIT> distances(verts.size());
@@ -161,8 +161,8 @@ static void calc_faces(const Depsgraph &depsgraph,
     Array<float3, bke::pbvh::MESH_LEAF_LIMIT> local_positions(verts.size());
     calc_local_positions(orig_data.positions,
                          mat,
-                         cache.location_symm,
-                         cache.view_normal_symm,
+                         cache.symmetry.location,
+                         cache.symmetry.view_normal,
                          eBrushFalloffShape(brush.falloff_shape),
                          local_positions);
     calc_brush_cube_distances<float3>(brush, local_positions, distances);
@@ -264,7 +264,7 @@ static void calc_grids(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(subdiv_ccg, grids, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, subdiv_ccg, grids, factors);
+    calc_front_face(cache.symmetry.view_normal, subdiv_ccg, grids, factors);
   }
 
   tls.distances.resize(positions.size());
@@ -275,8 +275,8 @@ static void calc_grids(const Depsgraph &depsgraph,
     const MutableSpan<float3> local_positions = tls.local_positions;
     calc_local_positions(orig_data.positions,
                          mat,
-                         cache.location_symm,
-                         cache.view_normal_symm,
+                         cache.symmetry.location,
+                         cache.symmetry.view_normal,
                          eBrushFalloffShape(brush.falloff_shape),
                          local_positions);
     calc_brush_cube_distances<float3>(brush, local_positions, distances);
@@ -389,7 +389,7 @@ static void calc_bmesh(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, verts, factors);
   }
 
   tls.distances.resize(verts.size());
@@ -400,8 +400,8 @@ static void calc_bmesh(const Depsgraph &depsgraph,
     const MutableSpan<float3> local_positions = tls.local_positions;
     calc_local_positions(orig_positions,
                          mat,
-                         cache.location_symm,
-                         cache.view_normal_symm,
+                         cache.symmetry.location,
+                         cache.symmetry.view_normal,
                          eBrushFalloffShape(brush.falloff_shape),
                          local_positions);
     calc_brush_cube_distances<float3>(brush, local_positions, distances);

@@ -201,7 +201,7 @@ static float calc_brush_normal_factor(const Cache &automasking,
   float3 initial_normal;
 
   if (ss.cache) {
-    initial_normal = ss.cache->initial_normal_symm;
+    initial_normal = ss.cache->symmetry.initial_normal;
   }
   else {
     initial_normal = ss.filter_cache->initial_normal;
@@ -223,7 +223,7 @@ static float calc_view_normal_factor(const Cache &automasking,
   float3 view_normal;
 
   if (ss.cache) {
-    view_normal = ss.cache->view_normal_symm;
+    view_normal = ss.cache->symmetry.view_normal;
   }
   else {
     view_normal = ss.filter_cache->view_normal;
@@ -680,7 +680,7 @@ void calc_vert_factors(const Depsgraph &depsgraph,
 
   /* The filter tools do not take symmetry into consideration, use the "generic" (i.e. 0)
    * symmetry pass instead */
-  const int current_symmetry_pass = ss.cache ? ss.cache->mirror_symmetry_pass : 0;
+  const int current_symmetry_pass = ss.cache ? ss.cache->symmetry.mirror_pass : 0;
   if (!automasking.settings.topology_use_brush_limit &&
       flag_is_set(automasking.settings.flags, BRUSH_AUTOMASKING_TOPOLOGY))
   {
@@ -799,7 +799,7 @@ void calc_interpolated_face_factors(const Depsgraph &depsgraph,
 
       /* The filter tools do not take symmetry into consideration, use the "generic" (i.e. 0)
        * symmetry pass instead */
-      const int current_symmetry_pass = ss.cache ? ss.cache->mirror_symmetry_pass : 0;
+      const int current_symmetry_pass = ss.cache ? ss.cache->symmetry.mirror_pass : 0;
       if (!automasking.settings.topology_use_brush_limit &&
           flag_is_set(automasking.settings.flags, BRUSH_AUTOMASKING_TOPOLOGY) &&
           islands::vert_id_get(ss, vert) !=
@@ -924,7 +924,7 @@ void calc_grids_factors(const Depsgraph &depsgraph,
 
   /* The filter tools do not take symmetry into consideration, use the "generic" (i.e. 0)
    * symmetry pass instead */
-  const int current_symmetry_pass = ss.cache ? ss.cache->mirror_symmetry_pass : 0;
+  const int current_symmetry_pass = ss.cache ? ss.cache->symmetry.mirror_pass : 0;
   if (!automasking.settings.topology_use_brush_limit &&
       flag_is_set(automasking.settings.flags, BRUSH_AUTOMASKING_TOPOLOGY))
   {
@@ -1099,7 +1099,7 @@ void calc_vert_factors(const Depsgraph &depsgraph,
 
   /* The filter tools do not take symmetry into consideration, use the "generic" (i.e. 0)
    * symmetry pass instead */
-  const int current_symmetry_pass = ss.cache ? ss.cache->mirror_symmetry_pass : 0;
+  const int current_symmetry_pass = ss.cache ? ss.cache->symmetry.mirror_pass : 0;
   if (!automasking.settings.topology_use_brush_limit &&
       flag_is_set(automasking.settings.flags, BRUSH_AUTOMASKING_TOPOLOGY))
   {

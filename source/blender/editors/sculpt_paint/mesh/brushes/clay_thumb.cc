@@ -151,9 +151,9 @@ void do_clay_thumb_brush(const Depsgraph &depsgraph,
   const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
-  const float3 &location = ss.cache->location_symm;
+  const float3 &location = ss.cache->symmetry.location;
 
-  const float3 plane_normal = ss.cache->sculpt_normal_symm;
+  const float3 plane_normal = ss.cache->symmetry.sculpt_normal;
   float3 normal = plane_normal;
   /* Ignore brush settings and recalculate the area normal. */
   if (brush.sculpt_plane != SCULPT_DISP_DIR_AREA || (brush.flag & BRUSH_ORIGINAL_NORMAL)) {
@@ -174,16 +174,16 @@ void do_clay_thumb_brush(const Depsgraph &depsgraph,
         ss.cache->clay_thumb_brush.front_angle, 0.0f, 60.0f);
   }
 
-  if (math::is_zero(ss.cache->grab_delta_symm)) {
+  if (math::is_zero(ss.cache->symmetry.grab_delta)) {
     return;
   }
 
   /* Initialize brush local-space matrix. */
   float4x4 mat = float4x4::identity();
-  mat.x_axis() = math::cross(normal, ss.cache->grab_delta_symm);
+  mat.x_axis() = math::cross(normal, ss.cache->symmetry.grab_delta);
   mat.y_axis() = math::cross(normal, mat.x_axis());
   mat.z_axis() = normal;
-  mat.location() = ss.cache->location_symm;
+  mat.location() = ss.cache->symmetry.location;
   /* NOTE: #math::normalize behaves differently for some reason. */
   normalize_m4(mat.ptr());
 

@@ -53,12 +53,12 @@ static float3x3 calc_vertex_displacement_matrix(const StrokeCache &cache, const 
 
   const float3x3 brush_local_mat_inv = float3x3(math::invert(cache.brush_local_mat));
 
-  const float3x3 rotation = cache.radial_symmetry_pass ? float3x3(cache.symm_rot_mat) :
+  const float3x3 rotation = cache.symmetry.radial_pass ? float3x3(cache.symmetry.rotation) :
                                                          float3x3::identity();
 
-  const float3 mirror_sign((cache.mirror_symmetry_pass & PAINT_SYMM_X) ? -1.0f : 1.0f,
-                           (cache.mirror_symmetry_pass & PAINT_SYMM_Y) ? -1.0f : 1.0f,
-                           (cache.mirror_symmetry_pass & PAINT_SYMM_Z) ? -1.0f : 1.0f);
+  const float3 mirror_sign((cache.symmetry.mirror_pass & PAINT_SYMM_X) ? -1.0f : 1.0f,
+                           (cache.symmetry.mirror_pass & PAINT_SYMM_Y) ? -1.0f : 1.0f,
+                           (cache.symmetry.mirror_pass & PAINT_SYMM_Z) ? -1.0f : 1.0f);
 
   return math::from_scale<float3x3>(mirror_sign) * rotation * brush_local_mat_inv *
          math::from_scale<float3x3>(scale);
@@ -135,7 +135,7 @@ static void calc_faces(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(attribute_data.hide_vert, attribute_data.mask, verts, factors);
   filter_region_clip_factors(ss, position_data.eval, verts, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, vert_normals, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, vert_normals, verts, factors);
   }
 
   Array<float, bke::pbvh::MESH_LEAF_LIMIT> distances(verts.size());
@@ -144,8 +144,8 @@ static void calc_faces(const Depsgraph &depsgraph,
     calc_local_positions(position_data.eval,
                          verts,
                          mat,
-                         cache.location_symm,
-                         cache.view_normal_symm,
+                         cache.symmetry.location,
+                         cache.symmetry.view_normal,
                          eBrushFalloffShape(brush.falloff_shape),
                          local_positions);
     calc_brush_cube_distances<float3>(brush, local_positions, distances);
@@ -199,7 +199,7 @@ static void calc_grids(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(subdiv_ccg, grids, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, subdiv_ccg, grids, factors);
+    calc_front_face(cache.symmetry.view_normal, subdiv_ccg, grids, factors);
   }
 
   tls.distances.resize(positions.size());
@@ -209,8 +209,8 @@ static void calc_grids(const Depsgraph &depsgraph,
     const MutableSpan<float3> local_positions = tls.local_positions;
     calc_local_positions(positions,
                          mat,
-                         cache.location_symm,
-                         cache.view_normal_symm,
+                         cache.symmetry.location,
+                         cache.symmetry.view_normal,
                          eBrushFalloffShape(brush.falloff_shape),
                          local_positions);
     calc_brush_cube_distances<float3>(brush, local_positions, distances);
@@ -263,7 +263,7 @@ static void calc_bmesh(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, verts, factors);
   }
 
   tls.distances.resize(verts.size());
@@ -273,8 +273,8 @@ static void calc_bmesh(const Depsgraph &depsgraph,
     const MutableSpan<float3> local_positions = tls.local_positions;
     calc_local_positions(positions,
                          mat,
-                         cache.location_symm,
-                         cache.view_normal_symm,
+                         cache.symmetry.location,
+                         cache.symmetry.view_normal,
                          eBrushFalloffShape(brush.falloff_shape),
                          local_positions);
     calc_brush_cube_distances<float3>(brush, local_positions, distances);

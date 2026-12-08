@@ -237,8 +237,8 @@ void do_clay_brush(const Depsgraph &depsgraph,
     displace = -displace;
   }
 
-  const float3 plane_normal = ss.cache->sculpt_normal_symm;
-  const float3 modified_plane_center = ss.cache->location_symm +
+  const float3 plane_normal = ss.cache->symmetry.sculpt_normal;
+  const float3 modified_plane_center = ss.cache->symmetry.location +
                                        (plane_normal * ss.cache->scale * displace);
 
   float4 test_plane;

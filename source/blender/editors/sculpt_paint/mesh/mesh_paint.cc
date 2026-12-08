@@ -200,7 +200,7 @@ static void do_radial_symmetry(const Depsgraph &depsgraph,
 
   for (int i = 1; i < mesh.radial_symmetry[axis - 'X']; i++) {
     const float angle = 2.0f * M_PI * i / mesh.radial_symmetry[axis - 'X'];
-    ss.cache->radial_symmetry_pass = i;
+    ss.cache->symmetry.radial_pass = i;
     cache_calc_brushdata_symm(*ss.cache, symm, axis, angle);
     action_fn(depsgraph, scene, brush, object, paint_mode_data);
   }
@@ -227,8 +227,8 @@ void do_symmetrical_brush_actions(const Depsgraph &depsgraph,
       continue;
     }
     const ePaintSymmetryFlags symm_pass = ePaintSymmetryFlags(i);
-    cache.mirror_symmetry_pass = symm_pass;
-    cache.radial_symmetry_pass = 0;
+    cache.symmetry.mirror_pass = symm_pass;
+    cache.symmetry.radial_pass = 0;
 
     cache_calc_brushdata_symm(cache, symm_pass, 0, 0);
     action_fn(depsgraph, scene, brush, object, paint_mode_data);
@@ -332,9 +332,9 @@ static void do_tiled(const Depsgraph &depsgraph,
   float orgLoc[3];
   float original_last_location[3];
   float original_initial_location[3];
-  copy_v3_v3(orgLoc, cache->location_symm);
-  copy_v3_v3(original_last_location, cache->last_location_symm);
-  copy_v3_v3(original_initial_location, cache->initial_location_symm);
+  copy_v3_v3(orgLoc, cache->symmetry.location);
+  copy_v3_v3(original_last_location, cache->symmetry.last_location);
+  copy_v3_v3(original_initial_location, cache->symmetry.initial_location);
 
   for (int dim = 0; dim < 3; dim++) {
     if ((paint.symmetry_flags & (PAINT_TILE_X << dim)) && step[dim] > 0) {
@@ -364,10 +364,10 @@ static void do_tiled(const Depsgraph &depsgraph,
 
         for (int dim = 0; dim < 3; dim++) {
           cache->plane_offset[dim] = cur[dim] * step[dim];
-          cache->location_symm[dim] = cur[dim] * step[dim] + orgLoc[dim];
-          cache->initial_location_symm[dim] = cur[dim] * step[dim] +
+          cache->symmetry.location[dim] = cur[dim] * step[dim] + orgLoc[dim];
+          cache->symmetry.initial_location[dim] = cur[dim] * step[dim] +
                                               original_initial_location[dim];
-          cache->last_location_symm[dim] = cur[dim] * step[dim] + original_last_location[dim];
+          cache->symmetry.last_location[dim] = cur[dim] * step[dim] + original_last_location[dim];
         }
         action_fn(depsgraph, scene, brush, object, paint_mode_data);
       }
@@ -394,7 +394,7 @@ static void do_radial_symmetry_with_tiling(const Depsgraph &depsgraph,
 
   for (int i = 1; i < mesh.radial_symmetry[axis - 'X']; i++) {
     const float angle = 2.0f * M_PI * i / mesh.radial_symmetry[axis - 'X'];
-    ss.cache->radial_symmetry_pass = i;
+    ss.cache->symmetry.radial_pass = i;
     cache_calc_brushdata_symm(*ss.cache, symm, axis, angle);
     do_tiled(depsgraph, scene, paint, brush, object, action_fn, paint_mode_data);
   }
@@ -423,8 +423,8 @@ void do_symmetrical_brush_actions_with_tiling_and_feathering(const Depsgraph &de
       continue;
     }
     const ePaintSymmetryFlags symm_pass = ePaintSymmetryFlags(i);
-    cache.mirror_symmetry_pass = symm_pass;
-    cache.radial_symmetry_pass = 0;
+    cache.symmetry.mirror_pass = symm_pass;
+    cache.symmetry.radial_pass = 0;
 
     cache_calc_brushdata_symm(cache, symm_pass, 0, 0);
     do_tiled(depsgraph, scene, paint, brush, object, action_fn, paint_mode_data);
@@ -468,9 +468,9 @@ void stroke_cache_common_init(
   cache->view_normal = math::normalize(math::transform_direction(
       object.world_to_object() * float4x4(cache->vc->rv3d->viewinv), z_axis));
 
-  cache->initial_location_symm = ss.cursor_location;
+  cache->symmetry.initial_location = ss.cursor_location;
   cache->initial_location = ss.cursor_location;
-  cache->initial_normal_symm = ss.cursor_sampled_normal.value_or(ss.cursor_normal);
+  cache->symmetry.initial_normal = ss.cursor_sampled_normal.value_or(ss.cursor_normal);
   cache->initial_normal = ss.cursor_sampled_normal.value_or(ss.cursor_normal);
 }
 
@@ -494,11 +494,11 @@ IndexMask gather_brush_nodes(const Object &ob,
         if (node_ignore_fn(node)) {
           return false;
         }
-        return node_in_sphere(node, ss.cache->location_symm, ss.cache->radius, true);
+        return node_in_sphere(node, ss.cache->symmetry.location, ss.cache->radius, true);
       });
     case PAINT_FALLOFF_SHAPE_TUBE:
       const DistRayAABB_Precalc ray_dist_precalc = dist_squared_ray_to_aabb_v3_precalc(
-          ss.cache->location_symm, ss.cache->view_normal_symm);
+          ss.cache->symmetry.location, ss.cache->symmetry.view_normal);
       return bke::pbvh::search_nodes(pbvh, memory, [&](const bke::pbvh::Node &node) {
         if (node_ignore_fn(node)) {
           return false;

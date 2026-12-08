@@ -1285,8 +1285,8 @@ static void do_wpaint_brush_smear(const Depsgraph &depsgraph,
   const bool use_vert_sel = (mesh.editflag & ME_EDIT_PAINT_VERT_SEL) != 0;
   float brush_dir[3];
 
-  sub_v3_v3v3(brush_dir, cache.location_symm, cache.last_location_symm);
-  project_plane_v3_v3v3(brush_dir, brush_dir, cache.view_normal_symm);
+  sub_v3_v3v3(brush_dir, cache.symmetry.location, cache.symmetry.last_location);
+  project_plane_v3_v3v3(brush_dir, brush_dir, cache.symmetry.view_normal);
   if (normalize_v3(brush_dir) == 0.0f) {
     return;
   }
@@ -1355,7 +1355,7 @@ static void do_wpaint_brush_smear(const Depsgraph &depsgraph,
             /* Get the direction from the selected vert to the neighbor. */
             float other_dir[3];
             sub_v3_v3v3(other_dir, vert_positions[vert], vert_positions[vert_other]);
-            project_plane_v3_v3v3(other_dir, other_dir, cache.view_normal_symm);
+            project_plane_v3_v3v3(other_dir, other_dir, cache.symmetry.view_normal);
 
             normalize_v3(other_dir);
 
@@ -1824,8 +1824,8 @@ void WeightPaintStroke::update_step(wmOperator * /*op*/, const StrokeStep &strok
   if (mesh.editflag & ME_EDIT_MIRROR_VERTEX_GROUPS) {
     /* We don't do any symmetry strokes when mirroring vertex groups. */
     cache.bstrength = cache.base_brush_strength;
-    cache.mirror_symmetry_pass = ePaintSymmetryFlags(0);
-    cache.radial_symmetry_pass = 0;
+    cache.symmetry.mirror_pass = ePaintSymmetryFlags(0);
+    cache.symmetry.radial_pass = 0;
     cache_calc_brushdata_symm(cache, ePaintSymmetryFlags(0), 0, 0);
     wpaint_do_paint(*this->depsgraph, *this->scene, brush, *ob, wpd);
   }

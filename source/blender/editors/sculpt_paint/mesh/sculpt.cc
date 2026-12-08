@@ -682,13 +682,13 @@ bool vert_is_boundary(BMVert *vert)
 
 bool stroke_is_main_symmetry_pass(const StrokeCache &cache)
 {
-  return cache.mirror_symmetry_pass == 0 && cache.radial_symmetry_pass == 0 &&
+  return cache.symmetry.mirror_pass == 0 && cache.symmetry.radial_pass == 0 &&
          cache.tile_pass == 0;
 }
 
 bool stroke_is_first_brush_step(const StrokeCache &cache)
 {
-  return cache.first_time && cache.mirror_symmetry_pass == 0 && cache.radial_symmetry_pass == 0 &&
+  return cache.first_time && cache.symmetry.mirror_pass == 0 && cache.symmetry.radial_pass == 0 &&
          cache.tile_pass == 0;
 }
 
@@ -719,33 +719,34 @@ bool check_vertex_pivot_symmetry(const float vco[3], const float pco[3], const c
 /**
  * Align the grab delta to the brush normal.
  *
- * \param grab_delta: Typically from `ss.cache->grab_delta_symmetry`.
+ * \param grab_delta: Typically from `ss.cache->symmetry.grab_delta`.
  */
 static void sculpt_project_v3_normal_align(const StrokeCache &cache,
                                            const float normal_weight,
                                            float grab_delta[3])
 {
   /* Signed to support grabbing in (to make a hole) as well as out. */
-  const float len_signed = dot_v3v3(cache.sculpt_normal_symm, grab_delta);
+  const float len_signed = dot_v3v3(cache.symmetry.sculpt_normal, grab_delta);
 
   /* This scale effectively projects the offset so dragging follows the cursor,
    * as the normal points towards the view, the scale increases. */
   float len_view_scale;
   {
     float view_aligned_normal[3];
-    project_plane_v3_v3v3(view_aligned_normal, cache.sculpt_normal_symm, cache.view_normal_symm);
-    len_view_scale = fabsf(dot_v3v3(view_aligned_normal, cache.sculpt_normal_symm));
+    project_plane_v3_v3v3(
+        view_aligned_normal, cache.symmetry.sculpt_normal, cache.symmetry.view_normal);
+    len_view_scale = fabsf(dot_v3v3(view_aligned_normal, cache.symmetry.sculpt_normal));
     len_view_scale = (len_view_scale > FLT_EPSILON) ? 1.0f / len_view_scale : 1.0f;
   }
 
   mul_v3_fl(grab_delta, 1.0f - normal_weight);
   madd_v3_v3fl(
-      grab_delta, cache.sculpt_normal_symm, (len_signed * normal_weight) * len_view_scale);
+      grab_delta, cache.symmetry.sculpt_normal, (len_signed * normal_weight) * len_view_scale);
 }
 
 float3 grab_delta_get(const Brush &brush, const StrokeCache &cache)
 {
-  float3 grab_delta = cache.grab_delta_symm;
+  float3 grab_delta = cache.symmetry.grab_delta;
 
   const float normal_weight = bke::brush::normal_weight_get(brush, cache.toggle_settings.invert);
   if (normal_weight > 0.0f) {
@@ -1372,10 +1373,10 @@ static void restore_from_undo_step(const Depsgraph &depsgraph, const Sculpt &sd,
 const float *brush_frontface_normal_from_falloff_shape(const SculptSession &ss, char falloff_shape)
 {
   if (falloff_shape == PAINT_FALLOFF_SHAPE_SPHERE) {
-    return ss.cache->sculpt_normal_symm;
+    return ss.cache->symmetry.sculpt_normal;
   }
   BLI_assert(falloff_shape == PAINT_FALLOFF_SHAPE_TUBE);
-  return ss.cache->view_normal_symm;
+  return ss.cache->symmetry.view_normal;
 }
 
 /** \} */
@@ -1459,7 +1460,7 @@ static void sample_plane_normal_and_center_mesh(const Brush &brush,
 {
   PRF_scope(ProfileCategory::Editor);
   const SculptSession &ss = *object.runtime->sculpt_session;
-  const float3 &view_normal = ss.cache ? ss.cache->view_normal_symm : ss.cursor_view_normal;
+  const float3 &view_normal = ss.cache ? ss.cache->symmetry.view_normal : ss.cursor_view_normal;
   const float position_radius_sq = position_radius * position_radius;
   const float position_radius_inv = math::safe_rcp(position_radius);
   const float normal_radius_sq = normal_radius * normal_radius;
@@ -1543,7 +1544,7 @@ static void sample_plane_normal_and_center_grids(const Brush &brush,
 {
   PRF_scope(ProfileCategory::Editor);
   const SculptSession &ss = *object.runtime->sculpt_session;
-  const float3 &view_normal = ss.cache ? ss.cache->view_normal_symm : ss.cursor_view_normal;
+  const float3 &view_normal = ss.cache ? ss.cache->symmetry.view_normal : ss.cursor_view_normal;
   const float position_radius_sq = position_radius * position_radius;
   const float position_radius_inv = math::safe_rcp(position_radius);
   const float normal_radius_sq = normal_radius * normal_radius;
@@ -1656,7 +1657,7 @@ static void sample_plane_normal_and_center_bmesh(const Brush &brush,
 {
   PRF_scope(ProfileCategory::Editor);
   const SculptSession &ss = *object.runtime->sculpt_session;
-  const float3 &view_normal = ss.cache ? ss.cache->view_normal_symm : ss.cursor_view_normal;
+  const float3 &view_normal = ss.cache ? ss.cache->symmetry.view_normal : ss.cursor_view_normal;
   const float position_radius_sq = position_radius * position_radius;
   const float position_radius_inv = math::safe_rcp(position_radius);
   const float normal_radius_sq = normal_radius * normal_radius;
@@ -1817,7 +1818,7 @@ static void sample_plane_normal_and_center(const Depsgraph &depsgraph,
   PRF_scope(ProfileCategory::Editor);
   const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   const SculptSession &ss = *ob.runtime->sculpt_session;
-  const float3 &location = ss.cache ? ss.cache->location_symm : ss.cursor_location;
+  const float3 &location = ss.cache ? ss.cache->symmetry.location : ss.cursor_location;
 
   SamplePlaneData sample_data;
   threading::EnumerableThreadSpecific<SampleLocalData> all_tls;
@@ -2296,10 +2297,10 @@ void apply_brush_texture(const SculptSession &ss,
      * across the symmetry axis and rotate it back to the original
      * position in order to project it. This insures that the
      * brush texture will be oriented correctly. */
-    if (cache.radial_symmetry_pass) {
-      mul_m4_v3(cache.symm_rot_mat_inv.ptr(), point);
+    if (cache.symmetry.radial_pass) {
+      mul_m4_v3(cache.symmetry.rotation_inv.ptr(), point);
     }
-    float3 symm_point = symmetry_flip(point, cache.mirror_symmetry_pass);
+    float3 symm_point = symmetry_flip(point, cache.symmetry.mirror_pass);
 
     /* Still no symmetry supported for other paint modes.
      * Sculpt does it DIY. */
@@ -2448,7 +2449,7 @@ static IndexMask pbvh_gather_cursor_update(Object &ob, bool use_original, IndexM
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
   const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
-  const float3 center = ss.cache ? ss.cache->location_symm : ss.cursor_location;
+  const float3 center = ss.cache ? ss.cache->symmetry.location : ss.cursor_location;
   return bke::pbvh::search_nodes(pbvh, memory, [&](const bke::pbvh::Node &node) {
     return node_in_sphere(node, center, ss.cursor_radius, use_original);
   });
@@ -2464,7 +2465,7 @@ static IndexMask pbvh_gather_generic(Object &ob,
   SculptSession &ss = *ob.runtime->sculpt_session;
   const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
 
-  const float3 center = ss.cache->location_symm;
+  const float3 center = ss.cache->symmetry.location;
   const float radius = ss.cache->radius * radius_scale;
   const bool ignore_ineffective = brush.sculpt_brush_type != SCULPT_BRUSH_TYPE_MASK;
   switch (brush.falloff_shape) {
@@ -2479,7 +2480,7 @@ static IndexMask pbvh_gather_generic(Object &ob,
 
     case PAINT_FALLOFF_SHAPE_TUBE: {
       const DistRayAABB_Precalc ray_dist_precalc = dist_squared_ray_to_aabb_v3_precalc(
-          center, ss.cache->view_normal_symm);
+          center, ss.cache->symmetry.view_normal);
       return bke::pbvh::search_nodes(pbvh, memory, [&](const bke::pbvh::Node &node) {
         if (ignore_ineffective && node_fully_masked_or_hidden(node)) {
           return false;
@@ -2611,7 +2612,7 @@ static void update_sculpt_normal(const Depsgraph &depsgraph,
    * remain uninitialized if we do not add this zero check. */
   /* TODO: sculpt_normal can't always be initialized at a usual point. To distinguish a degenerate
    * normal <0,0,0> from an uninitialized one, we can make it into an std::optional. */
-  if (cache.mirror_symmetry_pass == 0 && cache.radial_symmetry_pass == 0 &&
+  if (cache.symmetry.mirror_pass == 0 && cache.symmetry.radial_pass == 0 &&
       (stroke_is_first_brush_step_of_symmetry_pass(cache) || update_normal ||
        math::is_zero(cache.sculpt_normal)))
   {
@@ -2621,15 +2622,16 @@ static void update_sculpt_normal(const Depsgraph &depsgraph,
     else {
       cache.sculpt_normal = calc_sculpt_normal(depsgraph, sd, ob, cursor_sample_result.node_mask);
       if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
-        project_plane_v3_v3v3(cache.sculpt_normal, cache.sculpt_normal, cache.view_normal_symm);
+        project_plane_v3_v3v3(
+            cache.sculpt_normal, cache.sculpt_normal, cache.symmetry.view_normal);
         normalize_v3(cache.sculpt_normal);
       }
     }
-    copy_v3_v3(cache.sculpt_normal_symm, cache.sculpt_normal);
+    copy_v3_v3(cache.symmetry.sculpt_normal, cache.sculpt_normal);
   }
   else {
-    cache.sculpt_normal_symm = symmetry_flip(cache.sculpt_normal, cache.mirror_symmetry_pass);
-    mul_m4_v3(cache.symm_rot_mat.ptr(), cache.sculpt_normal_symm);
+    cache.symmetry.sculpt_normal = symmetry_flip(cache.sculpt_normal, cache.symmetry.mirror_pass);
+    mul_m4_v3(cache.symmetry.rotation.ptr(), cache.symmetry.sculpt_normal);
   }
 }
 
@@ -2745,7 +2747,8 @@ float3 tilt_apply_to_normal(const float3 &normal,
 
 float3 tilt_effective_normal_get(const SculptSession &ss, const Brush &brush)
 {
-  return tilt_apply_to_normal(ss.cache->sculpt_normal_symm, *ss.cache, brush.tilt_strength_factor);
+  return tilt_apply_to_normal(
+      ss.cache->symmetry.sculpt_normal, *ss.cache, brush.tilt_strength_factor);
 }
 
 static void update_brush_texture_local_mat(const Sculpt &sd, Object &ob)
@@ -2753,18 +2756,18 @@ static void update_brush_texture_local_mat(const Sculpt &sd, Object &ob)
   PRF_scope(ProfileCategory::Editor);
   StrokeCache *cache = ob.runtime->sculpt_session->cache;
 
-  if (cache->mirror_symmetry_pass == 0 && cache->radial_symmetry_pass == 0) {
+  if (cache->symmetry.mirror_pass == 0 && cache->symmetry.radial_pass == 0) {
     const Brush *brush = BKE_paint_brush_for_read(&sd.paint);
     const float3 tip_normal = eBrushFalloffShape(brush->falloff_shape) ==
                                       PAINT_FALLOFF_SHAPE_SPHERE ?
-                                  cache->sculpt_normal_symm :
-                                  cache->view_normal_symm;
+                                  cache->symmetry.sculpt_normal :
+                                  cache->symmetry.view_normal;
     const float3 motion_normal = calc_motion_normal_from_angle(
-        *cache->vc, cache->location_symm, bke::brush::tip_rotation_get(sd.paint, *brush));
+        *cache->vc, cache->symmetry.location, bke::brush::tip_rotation_get(sd.paint, *brush));
     float4x4 unused;
     calc_brush_local_mat(tip_normal,
                          motion_normal,
-                         cache->location_symm,
+                         cache->symmetry.location,
                          cache->radius,
                          cache->brush_local_mat.ptr(),
                          unused.ptr());
@@ -2942,7 +2945,7 @@ void calc_brush_plane(const Depsgraph &depsgraph,
       case SCULPT_DISP_DIR_AREA:
         sample_plane(depsgraph, brush, ob, node_mask, r_area_no, r_area_co);
         if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
-          project_plane_v3_v3v3(r_area_no, r_area_no, ss.cache->view_normal_symm);
+          project_plane_v3_v3v3(r_area_no, r_area_no, ss.cache->symmetry.view_normal);
           r_area_no = math::normalize(r_area_no);
         }
         break;
@@ -2969,15 +2972,15 @@ void calc_brush_plane(const Depsgraph &depsgraph,
     }
   }
   else {
-    BLI_assert(math::is_zero(ss.cache->symm_rot_mat.location().xyz()));
+    BLI_assert(math::is_zero(ss.cache->symmetry.rotation.location().xyz()));
 
     r_area_no = ss.cache->sculpt_normal;
-    r_area_no = symmetry_flip(r_area_no, ss.cache->mirror_symmetry_pass);
-    r_area_no = math::transform_direction(ss.cache->symm_rot_mat, r_area_no);
+    r_area_no = symmetry_flip(r_area_no, ss.cache->symmetry.mirror_pass);
+    r_area_no = math::transform_direction(ss.cache->symmetry.rotation, r_area_no);
 
     r_area_co = ss.cache->last_center;
-    r_area_co = symmetry_flip(r_area_co, ss.cache->mirror_symmetry_pass);
-    r_area_co = math::transform_point(ss.cache->symm_rot_mat, r_area_co);
+    r_area_co = symmetry_flip(r_area_co, ss.cache->symmetry.mirror_pass);
+    r_area_co = math::transform_point(ss.cache->symmetry.rotation, r_area_co);
 
     /* Shift the plane for the current tile. */
     r_area_co += ss.cache->plane_offset;
@@ -3071,8 +3074,8 @@ static void dynamic_topology_update(const Depsgraph &depsgraph,
                                    mode,
                                    min_edge_len,
                                    max_edge_len,
-                                   ss.cache->location_symm,
-                                   ss.cache->view_normal_symm,
+                                   ss.cache->symmetry.location,
+                                   ss.cache->symmetry.view_normal,
                                    ss.cache->radius,
                                    (brush.flag & BRUSH_FRONTFACE) != 0,
                                    (brush.falloff_shape != PAINT_FALLOFF_SHAPE_SPHERE));
@@ -3159,9 +3162,9 @@ static brushes::CursorSampleResult calc_brush_node_mask(const Depsgraph &depsgra
       const IndexMask initial_node_mask = gather_nodes(pbvh,
                                                        eBrushFalloffShape(brush.falloff_shape),
                                                        use_original,
-                                                       ss.cache->location_symm,
+                                                       ss.cache->symmetry.location,
                                                        initial_radius,
-                                                       ss.cache->view_normal_symm,
+                                                       ss.cache->symmetry.view_normal,
                                                        memory);
       tip_normal = calc_sculpt_normal(depsgraph, sd, ob, initial_node_mask);
 
@@ -3171,10 +3174,10 @@ static brushes::CursorSampleResult calc_brush_node_mask(const Depsgraph &depsgra
       }
     }
     else {
-      tip_normal = ss.cache->view_normal_symm;
+      tip_normal = ss.cache->symmetry.view_normal;
     }
 
-    if (math::is_zero(ss.cache->grab_delta_symm)) {
+    if (math::is_zero(ss.cache->symmetry.grab_delta)) {
       /* The brush local matrix is degenerate: return an empty index mask. */
       return {IndexMask(), std::nullopt, std::nullopt};
     }
@@ -3184,8 +3187,8 @@ static brushes::CursorSampleResult calc_brush_node_mask(const Depsgraph &depsgra
     float4x4 brush_local_mat;
     float4x4 brush_local_mat_inv;
     calc_brush_local_mat(tip_normal,
-                         ss.cache->tip_motion_normal_symm,
-                         ss.cache->location_symm,
+                         ss.cache->symmetry.tip_motion_normal,
+                         ss.cache->symmetry.location,
                          ss.cache->radius,
                          brush_local_mat.ptr(),
                          brush_local_mat_inv.ptr());
@@ -3367,7 +3370,7 @@ static void do_brush_action(const Depsgraph &depsgraph,
                                     ob,
                                     node_mask,
                                     *ss.cache->cloth_sim,
-                                    ss.cache->location_symm,
+                                    ss.cache->symmetry.location,
                                     std::numeric_limits<float>::max());
   }
 
@@ -3563,14 +3566,16 @@ void cache_calc_brushdata_symm(StrokeCache &cache,
                                const char axis,
                                const float angle)
 {
-  cache.location_symm = symmetry_flip(cache.location, symm);
-  cache.last_location_symm = symmetry_flip(cache.last_location, symm);
-  cache.grab_delta_symm = symmetry_flip(cache.grab_delta, symm);
-  cache.view_normal_symm = symmetry_flip(cache.view_normal, symm);
+  BrushSymmetryData &symmetry = cache.symmetry;
 
-  cache.initial_location_symm = symmetry_flip(cache.initial_location, symm);
-  cache.initial_normal_symm = symmetry_flip(cache.initial_normal, symm);
-  cache.tip_motion_normal_symm = symmetry_flip(cache.tip_motion_normal, symm);
+  symmetry.location = symmetry_flip(cache.location, symm);
+  symmetry.last_location = symmetry_flip(cache.last_location, symm);
+  symmetry.grab_delta = symmetry_flip(cache.grab_delta, symm);
+  symmetry.view_normal = symmetry_flip(cache.view_normal, symm);
+
+  symmetry.initial_location = symmetry_flip(cache.initial_location, symm);
+  symmetry.initial_normal = symmetry_flip(cache.initial_normal, symm);
+  symmetry.tip_motion_normal = symmetry_flip(cache.tip_motion_normal, symm);
 
   /* XXX This reduces the length of the grab delta if it approaches the line of symmetry
    * XXX However, a different approach appears to be needed. */
@@ -3582,33 +3587,35 @@ void cache_calc_brushdata_symm(StrokeCache &cache,
     printf("feather: %f frac: %f reduce: %f\n", feather, frac, reduce);
 
     if (frac < 1.0f) {
-      mul_v3_fl(cache.grab_delta_symmetry, reduce);
+      mul_v3_fl(symmetry.grab_delta, reduce);
     }
   }
 #endif
 
-  cache.symm_rot_mat = float4x4::identity();
-  cache.symm_rot_mat_inv = float4x4::identity();
+  symmetry.rotation = float4x4::identity();
+  symmetry.rotation_inv = float4x4::identity();
   zero_v3(cache.plane_offset);
 
   /* Expects XYZ. */
   if (axis) {
-    rotate_m4(cache.symm_rot_mat.ptr(), axis, angle);
-    rotate_m4(cache.symm_rot_mat_inv.ptr(), axis, -angle);
+    rotate_m4(symmetry.rotation.ptr(), axis, angle);
+    rotate_m4(symmetry.rotation_inv.ptr(), axis, -angle);
   }
 
-  mul_m4_v3(cache.symm_rot_mat.ptr(), cache.location_symm);
-  mul_m4_v3(cache.symm_rot_mat.ptr(), cache.last_location_symm);
-  mul_m4_v3(cache.symm_rot_mat.ptr(), cache.grab_delta_symm);
+  mul_m4_v3(symmetry.rotation.ptr(), symmetry.location);
+  mul_m4_v3(symmetry.rotation.ptr(), symmetry.last_location);
+  mul_m4_v3(symmetry.rotation.ptr(), symmetry.grab_delta);
 
-  mul_m4_v3(cache.symm_rot_mat.ptr(), cache.initial_location_symm);
-  mul_m4_v3(cache.symm_rot_mat.ptr(), cache.initial_normal_symm);
-  mul_m4_v3(cache.symm_rot_mat.ptr(), cache.tip_motion_normal_symm);
+  mul_m4_v3(symmetry.rotation.ptr(), symmetry.initial_location);
+  mul_m4_v3(symmetry.rotation.ptr(), symmetry.initial_normal);
+  mul_m4_v3(symmetry.rotation.ptr(), symmetry.tip_motion_normal);
 
   if (cache.supports_gravity) {
-    cache.gravity_direction_symm = symmetry_flip(cache.gravity_direction, symm);
-    mul_m4_v3(cache.symm_rot_mat.ptr(), cache.gravity_direction_symm);
+    symmetry.gravity_direction = symmetry_flip(cache.gravity_direction, symm);
+    mul_m4_v3(symmetry.rotation.ptr(), symmetry.gravity_direction);
   }
+
+  symmetry.rake_rotation = std::nullopt;
 
   if (cache.rake_rotation) {
     float4 new_quat;
@@ -3617,7 +3624,7 @@ void cache_calc_brushdata_symm(StrokeCache &cache,
                     cache.rake_rotation->y,
                     cache.rake_rotation->z);
     flip_qt_qt(new_quat, existing, symm);
-    cache.rake_rotation_symm = math::Quaternion(new_quat);
+    symmetry.rake_rotation = math::Quaternion(new_quat);
   }
 }
 
@@ -4068,7 +4075,7 @@ static void brush_delta_update(const Depsgraph &depsgraph,
 
   /* Handle 'rake' */
   cache->rake_rotation = std::nullopt;
-  cache->rake_rotation_symm = std::nullopt;
+  cache->symmetry.rake_rotation = std::nullopt;
   invert_m4_m4(imat, ob.object_to_world().ptr());
   mul_mat3_m4_v3(imat, grab_location);
 
@@ -6294,10 +6301,10 @@ float4x4 cube_tip_init(const Object &ob, const Brush &brush)
   float4x4 mat;
 
   calc_brush_local_mat(eBrushFalloffShape(brush.falloff_shape) == PAINT_FALLOFF_SHAPE_SPHERE ?
-                           ss.cache->sculpt_normal_symm :
-                           ss.cache->view_normal_symm,
-                       ss.cache->tip_motion_normal_symm,
-                       ss.cache->location_symm,
+                           ss.cache->symmetry.sculpt_normal :
+                           ss.cache->symmetry.view_normal,
+                       ss.cache->symmetry.tip_motion_normal,
+                       ss.cache->symmetry.location,
                        ss.cache->radius,
                        unused.ptr(),
                        mat.ptr());
@@ -6585,7 +6592,7 @@ void calc_factors_common_mesh_indexed(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(attribute_data.hide_vert, attribute_data.mask, verts, factors);
   filter_region_clip_factors(ss, vert_positions, verts, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, vert_normals, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, vert_normals, verts, factors);
   }
 
   calc_brush_distances(
@@ -6618,7 +6625,7 @@ void calc_factors_common_mesh(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(attribute_data.hide_vert, attribute_data.mask, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, vert_normals, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, vert_normals, verts, factors);
   }
 
   calc_brush_distances(ss, positions, eBrushFalloffShape(brush.falloff_shape), distances);
@@ -6650,14 +6657,14 @@ void calc_cube_tip_factors_common_mesh_indexed(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(attribute_data.hide_vert, attribute_data.mask, verts, factors);
   filter_region_clip_factors(ss, vert_positions, verts, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, vert_normals, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, vert_normals, verts, factors);
   }
 
   calc_local_positions(vert_positions,
                        verts,
                        mat,
-                       cache.location_symm,
-                       cache.view_normal_symm,
+                       cache.symmetry.location,
+                       cache.symmetry.view_normal,
                        eBrushFalloffShape(brush.falloff_shape),
                        local_positions);
 
@@ -6695,7 +6702,7 @@ void calc_factors_common_grids(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(subdiv_ccg, grids, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, subdiv_ccg, grids, factors);
+    calc_front_face(cache.symmetry.view_normal, subdiv_ccg, grids, factors);
   }
 
   calc_brush_distances(ss, positions, eBrushFalloffShape(brush.falloff_shape), distances);
@@ -6728,14 +6735,14 @@ void calc_cube_tip_factors_common_grids(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(subdiv_ccg, grids, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, subdiv_ccg, grids, factors);
+    calc_front_face(cache.symmetry.view_normal, subdiv_ccg, grids, factors);
   }
 
   /* Calculate local positions. */
   calc_local_positions(positions,
                        mat,
-                       cache.location_symm,
-                       cache.view_normal_symm,
+                       cache.symmetry.location,
+                       cache.symmetry.view_normal,
                        eBrushFalloffShape(brush.falloff_shape),
                        local_positions);
 
@@ -6772,7 +6779,7 @@ void calc_factors_common_bmesh(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, verts, factors);
   }
 
   calc_brush_distances(ss, positions, eBrushFalloffShape(brush.falloff_shape), distances);
@@ -6804,14 +6811,14 @@ void calc_cube_tip_factors_common_bmesh(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, verts, factors);
+    calc_front_face(cache.symmetry.view_normal, verts, factors);
   }
 
   /* Calculate local positions. */
   calc_local_positions(positions,
                        mat,
-                       cache.location_symm,
-                       cache.view_normal_symm,
+                       cache.symmetry.location,
+                       cache.symmetry.view_normal,
                        eBrushFalloffShape(brush.falloff_shape),
                        local_positions);
 
@@ -6851,7 +6858,7 @@ void calc_factors_common_from_orig_data_mesh(const Depsgraph &depsgraph,
   filter_region_clip_factors(ss, positions, factors);
 
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, normals, factors);
+    calc_front_face(cache.symmetry.view_normal, normals, factors);
   }
 
   calc_brush_distances(ss, positions, eBrushFalloffShape(brush.falloff_shape), distances);
@@ -6885,13 +6892,13 @@ void calc_cube_tip_factors_common_from_orig_data_mesh(const Depsgraph &depsgraph
   filter_region_clip_factors(ss, positions, factors);
 
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, normals, factors);
+    calc_front_face(cache.symmetry.view_normal, normals, factors);
   }
 
   calc_local_positions(positions,
                        mat,
-                       cache.location_symm,
-                       cache.view_normal_symm,
+                       cache.symmetry.location,
+                       cache.symmetry.view_normal,
                        eBrushFalloffShape(brush.falloff_shape),
                        local_positions);
 
@@ -6927,7 +6934,7 @@ void calc_factors_common_from_orig_data_grids(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(subdiv_ccg, grids, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, normals, factors);
+    calc_front_face(cache.symmetry.view_normal, normals, factors);
   }
 
   calc_brush_distances(ss, positions, eBrushFalloffShape(brush.falloff_shape), distances);
@@ -6960,13 +6967,13 @@ void calc_cube_tip_factors_common_from_orig_data_grids(const Depsgraph &depsgrap
   fill_factor_from_hide_and_mask(subdiv_ccg, grids, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, normals, factors);
+    calc_front_face(cache.symmetry.view_normal, normals, factors);
   }
 
   calc_local_positions(positions,
                        mat,
-                       cache.location_symm,
-                       cache.view_normal_symm,
+                       cache.symmetry.location,
+                       cache.symmetry.view_normal,
                        eBrushFalloffShape(brush.falloff_shape),
                        local_positions);
 
@@ -7001,7 +7008,7 @@ void calc_factors_common_from_orig_data_bmesh(const Depsgraph &depsgraph,
   fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, normals, factors);
+    calc_front_face(cache.symmetry.view_normal, normals, factors);
   }
 
   calc_brush_distances(ss, positions, eBrushFalloffShape(brush.falloff_shape), distances);
@@ -7033,13 +7040,13 @@ void calc_cube_tip_factors_common_from_orig_data_bmesh(const Depsgraph &depsgrap
   fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
   if (brush.flag & BRUSH_FRONTFACE) {
-    calc_front_face(cache.view_normal_symm, normals, factors);
+    calc_front_face(cache.symmetry.view_normal, normals, factors);
   }
 
   calc_local_positions(positions,
                        mat,
-                       cache.location_symm,
-                       cache.view_normal_symm,
+                       cache.symmetry.location,
+                       cache.symmetry.view_normal,
                        eBrushFalloffShape(brush.falloff_shape),
                        local_positions);
 
@@ -7279,10 +7286,11 @@ void filter_region_clip_factors(const SculptSession &ss,
     return;
   }
 
-  const ePaintSymmetryFlags mirror_symmetry_pass = ss.cache ? ss.cache->mirror_symmetry_pass :
+  const ePaintSymmetryFlags mirror_symmetry_pass = ss.cache ? ss.cache->symmetry.mirror_pass :
                                                               ePaintSymmetryFlags(0);
-  const int radial_symmetry_pass = ss.cache ? ss.cache->radial_symmetry_pass : 0;
-  const float4x4 symm_rot_mat_inv = ss.cache ? ss.cache->symm_rot_mat_inv : float4x4::identity();
+  const int radial_symmetry_pass = ss.cache ? ss.cache->symmetry.radial_pass : 0;
+  const float4x4 symm_rot_mat_inv = ss.cache ? ss.cache->symmetry.rotation_inv :
+                                               float4x4::identity();
   for (const int i : verts.index_range()) {
     float3 symm_co = symmetry_flip(positions[verts[i]], mirror_symmetry_pass);
     if (radial_symmetry_pass) {
@@ -7307,10 +7315,11 @@ void filter_region_clip_factors(const SculptSession &ss,
     return;
   }
 
-  const ePaintSymmetryFlags mirror_symmetry_pass = ss.cache ? ss.cache->mirror_symmetry_pass :
+  const ePaintSymmetryFlags mirror_symmetry_pass = ss.cache ? ss.cache->symmetry.mirror_pass :
                                                               ePaintSymmetryFlags(0);
-  const int radial_symmetry_pass = ss.cache ? ss.cache->radial_symmetry_pass : 0;
-  const float4x4 symm_rot_mat_inv = ss.cache ? ss.cache->symm_rot_mat_inv : float4x4::identity();
+  const int radial_symmetry_pass = ss.cache ? ss.cache->symmetry.radial_pass : 0;
+  const float4x4 symm_rot_mat_inv = ss.cache ? ss.cache->symmetry.rotation_inv :
+                                               float4x4::identity();
   for (const int i : positions.index_range()) {
     float3 symm_co = symmetry_flip(positions[i], mirror_symmetry_pass);
     if (radial_symmetry_pass) {
@@ -7330,10 +7339,10 @@ void calc_brush_distances_squared(const SculptSession &ss,
 {
   BLI_assert(verts.size() == r_distances.size());
 
-  const float3 &test_location = ss.cache ? ss.cache->location_symm : ss.cursor_location;
+  const float3 &test_location = ss.cache ? ss.cache->symmetry.location : ss.cursor_location;
   if (falloff_shape == PAINT_FALLOFF_SHAPE_TUBE && (ss.cache || ss.filter_cache)) {
     /* The tube falloff shape requires the cached view normal. */
-    const float3 &view_normal = ss.cache ? ss.cache->view_normal_symm :
+    const float3 &view_normal = ss.cache ? ss.cache->symmetry.view_normal :
                                            ss.filter_cache->view_normal;
     float4 test_plane;
     plane_from_point_normal_v3(test_plane, test_location, view_normal);
@@ -7370,10 +7379,10 @@ void calc_brush_distances_squared(const SculptSession &ss,
 {
   BLI_assert(positions.size() == r_distances.size());
 
-  const float3 &test_location = ss.cache ? ss.cache->location_symm : ss.cursor_location;
+  const float3 &test_location = ss.cache ? ss.cache->symmetry.location : ss.cursor_location;
   if (falloff_shape == PAINT_FALLOFF_SHAPE_TUBE && (ss.cache || ss.filter_cache)) {
     /* The tube falloff shape requires the cached view normal. */
-    const float3 &view_normal = ss.cache ? ss.cache->view_normal_symm :
+    const float3 &view_normal = ss.cache ? ss.cache->symmetry.view_normal :
                                            ss.filter_cache->view_normal;
     float4 test_plane;
     plane_from_point_normal_v3(test_plane, test_location, view_normal);

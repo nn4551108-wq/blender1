@@ -55,7 +55,7 @@ BLI_NOINLINE static void calc_silhouette_factors(const StrokeCache &cache,
   PRF_scope(ProfileCategory::Editor);
   BLI_assert(normals.size() == factors.size());
 
-  const float sign = math::sign(math::dot(cache.initial_normal_symm, cache.grab_delta_symm));
+  const float sign = math::sign(math::dot(cache.symmetry.initial_normal, cache.symmetry.grab_delta));
   const float3 test_dir = math::normalize(offset) * sign;
   for (const int i : factors.index_range()) {
     factors[i] *= std::max(math::dot(test_dir, normals[i]), 0.0f);

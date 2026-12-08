@@ -2139,7 +2139,7 @@ void do_pose_brush(const Depsgraph &depsgraph,
 
   /* The pose brush applies all enabled symmetry axis in a single iteration, so the rest can be
    * ignored. */
-  if (ss.cache->mirror_symmetry_pass != 0) {
+  if (ss.cache->symmetry.mirror_pass != 0) {
     return;
   }
 

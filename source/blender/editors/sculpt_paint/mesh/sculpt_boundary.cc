@@ -2130,7 +2130,7 @@ static void do_grab_brush(const Depsgraph &depsgraph,
                            boundary.edit_info.propagation_steps_num,
                            boundary.edit_info.strength_factor,
                            nodes[i],
-                           ss.cache->grab_delta_symm,
+                           ss.cache->symmetry.grab_delta,
                            boundary.initial_vert_position,
                            strength,
                            deform_target,
@@ -2156,7 +2156,7 @@ static void do_grab_brush(const Depsgraph &depsgraph,
                             boundary.edit_info.strength_factor,
                             nodes[i],
                             tls,
-                            ss.cache->grab_delta_symm,
+                            ss.cache->symmetry.grab_delta,
                             boundary.initial_vert_position,
                             strength,
                             deform_target);
@@ -2178,7 +2178,7 @@ static void do_grab_brush(const Depsgraph &depsgraph,
                             boundary.edit_info.strength_factor,
                             nodes[i],
                             tls,
-                            ss.cache->grab_delta_symm,
+                            ss.cache->symmetry.grab_delta,
                             boundary.initial_vert_position,
                             strength,
                             deform_target);
@@ -2853,10 +2853,11 @@ static float displacement_from_grab_delta_get(const SculptSession &ss,
                                               const SculptBoundary &boundary)
 {
   float4 plane;
-  const float3 normal = math::normalize(ss.cache->initial_location_symm - boundary.pivot_position);
-  plane_from_point_normal_v3(plane, ss.cache->initial_location_symm, normal);
+  const float3 normal = math::normalize(ss.cache->symmetry.initial_location -
+                                        boundary.pivot_position);
+  plane_from_point_normal_v3(plane, ss.cache->symmetry.initial_location, normal);
 
-  const float3 pos = ss.cache->initial_location_symm + ss.cache->grab_delta_symm;
+  const float3 pos = ss.cache->symmetry.initial_location + ss.cache->symmetry.grab_delta;
   return dist_signed_to_plane_v3(pos, plane);
 }
 
@@ -3069,7 +3070,7 @@ static void init_boundary_mesh(const Depsgraph &depsgraph,
   }
 
   std::optional<int> initial_vert;
-  if (ss.cache->mirror_symmetry_pass == 0) {
+  if (ss.cache->symmetry.mirror_pass == 0) {
     initial_vert = std::get<int>(initial_vert_ref);
   }
   else {
@@ -3124,7 +3125,7 @@ static void init_boundary_grids(Object &object,
   }
 
   std::optional<SubdivCCGCoord> initial_vert;
-  if (ss.cache->mirror_symmetry_pass == 0) {
+  if (ss.cache->symmetry.mirror_pass == 0) {
     initial_vert = SubdivCCGCoord::from_index(key, std::get<int>(initial_vert_ref));
   }
   else {
@@ -3179,7 +3180,7 @@ static void init_boundary_bmesh(Object &object,
   }
 
   std::optional<BMVert *> initial_vert;
-  if (ss.cache->mirror_symmetry_pass == 0) {
+  if (ss.cache->symmetry.mirror_pass == 0) {
     initial_vert = std::get<BMVert *>(initial_vert_ref);
   }
   else {
@@ -3219,7 +3220,7 @@ static void init_boundary_bmesh(Object &object,
 
 static float get_mesh_strength(const SculptSession &ss, const Brush &brush)
 {
-  const int symm_area = ss.cache->mirror_symmetry_pass;
+  const int symm_area = ss.cache->symmetry.mirror_pass;
   SculptBoundary &boundary = *ss.cache->boundaries[symm_area];
 
   const float strength = ss.cache->bstrength;
@@ -3269,7 +3270,7 @@ void do_boundary_brush(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
 
-  const ePaintSymmetryFlags symm_area = ss.cache->mirror_symmetry_pass;
+  const ePaintSymmetryFlags symm_area = ss.cache->symmetry.mirror_pass;
   if (stroke_is_first_brush_step_of_symmetry_pass(*ss.cache)) {
     switch (pbvh.type()) {
       case bke::pbvh::Type::Mesh:

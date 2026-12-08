@@ -185,20 +185,20 @@ void update_sculpt_normal(const Depsgraph &depsgraph,
   const bool use_normal = vwpaint::use_normal(vp);
 
   if (!use_normal) {
-    ss.cache->sculpt_normal_symm = float3(0);
+    ss.cache->symmetry.sculpt_normal = float3(0);
     return;
   }
 
   if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_SPHERE) {
     /* TODO: This is inefficient for symmetry */
-    ss.cache->sculpt_normal_symm =
+    ss.cache->symmetry.sculpt_normal =
         sample_plane_normal(depsgraph, brush, ob, node_mask).value_or(float3(0));
     return;
   }
 
   /* TODO: This should be removed after the normal is fixed */
   BLI_assert(brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE);
-  ss.cache->sculpt_normal_symm = ss.cache->view_normal_symm;
+  ss.cache->symmetry.sculpt_normal = ss.cache->symmetry.view_normal;
 }
 
 bool mode_toggle_poll_test(bContext *C)
@@ -1188,8 +1188,8 @@ static void do_vpaint_brush_smear(const Depsgraph &depsgraph,
   const bool use_face_sel = (mesh.editflag & ME_EDIT_PAINT_FACE_SEL) != 0;
 
   float brush_dir[3];
-  sub_v3_v3v3(brush_dir, cache.location_symm, cache.last_location_symm);
-  project_plane_v3_v3v3(brush_dir, brush_dir, cache.view_normal_symm);
+  sub_v3_v3v3(brush_dir, cache.symmetry.location, cache.symmetry.last_location);
+  project_plane_v3_v3v3(brush_dir, brush_dir, cache.symmetry.view_normal);
   if (normalize_v3(brush_dir) == 0.0f) {
     return;
   }
@@ -1283,7 +1283,7 @@ static void do_vpaint_brush_smear(const Depsgraph &depsgraph,
                  * selected vert to the neighbor. */
                 float other_dir[3];
                 sub_v3_v3v3(other_dir, vert_positions[vert], vert_positions[v_other_index]);
-                project_plane_v3_v3v3(other_dir, other_dir, cache.view_normal_symm);
+                project_plane_v3_v3v3(other_dir, other_dir, cache.symmetry.view_normal);
 
                 normalize_v3(other_dir);
 
@@ -1602,11 +1602,11 @@ static void vpaint_do_draw(const Depsgraph &depsgraph,
                * brush texture will be oriented correctly.
                * This is the method also used in #sculpt_apply_texture(). */
               float3 position = vert_positions[vert];
-              if (cache.radial_symmetry_pass) {
-                position = math::transform_point(cache.symm_rot_mat_inv, position);
+              if (cache.symmetry.radial_pass) {
+                position = math::transform_point(cache.symmetry.rotation_inv, position);
               }
               const float3 symm_point = ed::sculpt_paint::symmetry_flip(
-                  position, cache.mirror_symmetry_pass);
+                  position, cache.symmetry.mirror_pass);
 
               tex_alpha = paint_and_tex_color_alpha<Color>(
                   vp, vpd, symm_point, thread_id, &color_final);

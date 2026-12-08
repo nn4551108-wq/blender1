@@ -1027,7 +1027,7 @@ static void foreach_run(const PaintStepContext &ctx,
 
   const eBrushFalloffShape falloff_shape = eBrushFalloffShape(brush.falloff_shape);
   const BrushBounds brush_bounds(
-      falloff_shape, cache.location_symm, cache.radius, cache.view_normal_symm);
+      falloff_shape, cache.symmetry.location, cache.radius, cache.symmetry.view_normal);
   BitVector<> brush_test = init_uv_primitives_brush_test(brush_bounds,
                                                          ctx.corner_verts,
                                                          ctx.corner_tris,
@@ -2013,15 +2013,15 @@ void do_3d_image_smear_brush(const Depsgraph &depsgraph,
   /* TODO: does this need to be projected in some way? Based on the normals of the specific vertex
    * maybe, or the view plane? */
   const float3 brush_delta = -1.0f * (brush.stroke_method == BRUSH_STROKE_ANCHORED ?
-                                          ss.cache->grab_delta_symm :
-                                          ss.cache->location_symm - ss.cache->last_location_symm);
+                                          ss.cache->symmetry.grab_delta :
+                                          ss.cache->symmetry.location - ss.cache->symmetry.last_location);
 
   /* Every affected pixel is inside the brush bounds, and nothing further from its sample position
    * than its own position is used, so these bounds contain every pixel that can be sampled. */
-  const float3 location = ss.cache->location_symm + brush_delta;
+  const float3 location = ss.cache->symmetry.location + brush_delta;
   const float radius = ss.cache->radius + math::length(brush_delta);
   const BrushBounds brush_bounds(
-      eBrushFalloffShape(brush.falloff_shape), location, radius, ss.cache->view_normal_symm);
+      eBrushFalloffShape(brush.falloff_shape), location, radius, ss.cache->symmetry.view_normal);
 
   IndexMaskMemory memory;
   IndexMask search_nodes = calculate_search_nodes(

@@ -272,8 +272,8 @@ void do_nudge_brush(const Depsgraph &depsgraph,
   const SculptSession &ss = *object.runtime->sculpt_session;
 
   const float3 offset = math::cross(
-      math::cross(ss.cache->sculpt_normal_symm, ss.cache->grab_delta_symm),
-      ss.cache->sculpt_normal_symm);
+      math::cross(ss.cache->symmetry.sculpt_normal, ss.cache->symmetry.grab_delta),
+      ss.cache->symmetry.sculpt_normal);
 
   offset_positions(depsgraph, sd, object, offset * ss.cache->bstrength, node_mask);
 }
@@ -286,7 +286,7 @@ void do_gravity_brush(const Depsgraph &depsgraph,
   PRF_scope(ProfileCategory::Editor);
   const SculptSession &ss = *object.runtime->sculpt_session;
 
-  const float3 offset = ss.cache->gravity_direction_symm * -ss.cache->radius_squared *
+  const float3 offset = ss.cache->symmetry.gravity_direction * -ss.cache->radius_squared *
                         ss.cache->scale * sd.gravity_factor;
 
   offset_positions(depsgraph, sd, object, offset, node_mask);

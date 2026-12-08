@@ -203,8 +203,8 @@ void do_thumb_brush(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
 
-  const float3 &grab_delta = ss.cache->grab_delta_symm;
-  const float3 &normal = ss.cache->sculpt_normal_symm;
+  const float3 &grab_delta = ss.cache->symmetry.grab_delta;
+  const float3 &normal = ss.cache->symmetry.sculpt_normal;
   const float3 offset = math::cross(math::cross(normal, grab_delta), normal) * ss.cache->bstrength;
   const float4x4 mat = cube_tip_init(object, brush);
 
