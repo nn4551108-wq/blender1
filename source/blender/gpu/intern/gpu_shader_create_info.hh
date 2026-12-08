@@ -528,9 +528,6 @@ enum class BuiltinBits {
   /* Selective enablement of ray queries. */
   RAY_QUERY = (1 << 21),
 
-  /* Selective enablement of descriptor arrays. */
-  DESCRIPTOR_ARRAY = (1 << 22),
-
   /* Disable our own GPU shader preprocessor optimizer in case we can't ensure the
    * input is within spec. */
   NO_PREPROCESSOR = (1 << 23),
@@ -1485,7 +1482,6 @@ struct ShaderCreateInfo {
     res.buffer_descriptor_array.name = name;
     resources_get_(freq).append(res);
     interface_names_size_ += name.size() + 1;
-    builtins(BuiltinBits::DESCRIPTOR_ARRAY);
     return *static_cast<Self *>(this);
   }
 
