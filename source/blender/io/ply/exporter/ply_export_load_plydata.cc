@@ -381,11 +381,12 @@ void load_plydata(PlyData &plyData, Depsgraph *depsgraph, const PLYExportParams 
     }
 
     /* UV's */
-    if (uvs.is_empty()) {
-      uvs.append_n_times(float2(0), ply_to_vertex.size());
-    }
-    else {
+    if (!uvs.is_empty()) {
       BLI_assert(uvs.size() == ply_to_vertex.size());
+      /* Pad the vertices of previously exported objects that have no UVs. */
+      if (plyData.uv_coordinates.size() != vertex_offset) {
+        plyData.uv_coordinates.resize(vertex_offset, float2(0));
+      }
       plyData.uv_coordinates.extend(uvs);
     }
 
@@ -451,7 +452,8 @@ void load_plydata(PlyData &plyData, Depsgraph *depsgraph, const PLYExportParams 
     /* Loose edges */
     Span<int2> edges = mesh->edges();
     mesh->loose_edges().foreach_index([&](const int i) {
-      plyData.edges.append({vertex_to_ply[edges[i][0]], vertex_to_ply[edges[i][1]]});
+      plyData.edges.append({vertex_to_ply[edges[i][0]] + int(vertex_offset),
+                            vertex_to_ply[edges[i][1]] + int(vertex_offset)});
     });
 
     vertex_offset = int(plyData.vertices.size());
@@ -462,7 +464,11 @@ void load_plydata(PlyData &plyData, Depsgraph *depsgraph, const PLYExportParams 
 
   DEG_OBJECT_ITER_END;
 
-  /* Make sure color and attribute arrays are encompassing all input objects */
+  /* Make sure UV, color and attribute arrays are encompassing all input objects */
+  if (!plyData.uv_coordinates.is_empty()) {
+    BLI_assert(plyData.uv_coordinates.size() <= vertex_offset);
+    plyData.uv_coordinates.resize(vertex_offset, float2(0));
+  }
   if (!plyData.vertex_colors.is_empty()) {
     BLI_assert(plyData.vertex_colors.size() <= vertex_offset);
     plyData.vertex_colors.resize(vertex_offset, float4(0));
