@@ -107,6 +107,7 @@
 #include "eevee_shadow_tilemap_lib.bsl.hh"           /* IWYU pragma: export */
 #include "eevee_shadow_tracing.bsl.hh"               /* IWYU pragma: export */
 #include "eevee_shadow_visibility.bsl.hh"            /* IWYU pragma: export */
+#include "eevee_stratified_reservoir_lib.bsl.hh"     /* IWYU pragma: export */
 #include "eevee_subsurface.bsl.hh"                   /* IWYU pragma: export */
 #include "eevee_subsurface_lib.bsl.hh"               /* IWYU pragma: export */
 #include "eevee_surf_capture.bsl.hh"                 /* IWYU pragma: export */
@@ -135,5 +136,6 @@
 // #include "eevee_test_gbuffer_normal.bsl.hh"          /* IWYU pragma: export */
 // #include "eevee_test_occupancy.bsl.hh"               /* IWYU pragma: export */
 // #include "eevee_test_shadow.bsl.hh"                  /* IWYU pragma: export */
+// #include "eevee_test_stratified_reservoir.bsl.hh"    /* IWYU pragma: export */
 
 void main() {}

@@ -493,6 +493,7 @@ set(SHADER_SRC_EEVEE
   engines/eevee/shaders/eevee_shadow_tilemap_lib.bsl.hh
   engines/eevee/shaders/eevee_shadow_tracing.bsl.hh
   engines/eevee/shaders/eevee_shadow_visibility.bsl.hh
+  engines/eevee/shaders/eevee_stratified_reservoir_lib.bsl.hh
   engines/eevee/shaders/eevee_subsurface.bsl.hh
   engines/eevee/shaders/eevee_subsurface_lib.bsl.hh
   engines/eevee/shaders/eevee_surf_capture.bsl.hh
@@ -665,6 +666,7 @@ set(GLSL_TEST_SRC
   engines/eevee/shaders/eevee_test_gbuffer_normal.bsl.hh
   engines/eevee/shaders/eevee_test_occupancy.bsl.hh
   engines/eevee/shaders/eevee_test_shadow.bsl.hh
+  engines/eevee/shaders/eevee_test_stratified_reservoir.bsl.hh
 )
 
 if(WITH_GTESTS)
