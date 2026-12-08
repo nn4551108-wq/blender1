@@ -1927,36 +1927,21 @@ static void paint_constant_color(const Depsgraph &depsgraph,
 /** \name Clone brush helpers
  * \{ */
 
-namespace {
-
-/** Canvas image colors as seen from the view, used as the source of the clone brush. */
-struct CloneSourceTexture {
-  /** Region space position of the first pixel. */
-  int2 offset = int2(0);
-  int2 size = int2(0);
-  /** Premultiplied scene linear colors, transparent where no visible surface was hit. */
-  Array<float4> colors;
-
-  /** Bilinear sample at a region space position, transparent outside of the texture. */
-  float4 sample(const float2 &position) const
-  {
-    const float2 co = position - float2(this->offset);
-    const int2 co0 = int2(math::floor(co));
-    const float2 frac = co - float2(co0);
-    const auto texel = [&](const int x, const int y) -> float4 {
-      if (x < 0 || y < 0 || x >= this->size.x || y >= this->size.y) {
-        return float4(0.0f);
-      }
-      return this->colors[y * this->size.x + x];
-    };
-    const float4 a = math::interpolate(texel(co0.x, co0.y), texel(co0.x + 1, co0.y), frac.x);
-    const float4 b = math::interpolate(
-        texel(co0.x, co0.y + 1), texel(co0.x + 1, co0.y + 1), frac.x);
-    return math::interpolate(a, b, frac.y);
-  }
-};
-
-}  // namespace
+float4 CloneSourceTexture::sample(const float2 &position) const
+{
+  const float2 co = position - float2(this->offset);
+  const int2 co0 = int2(math::floor(co));
+  const float2 frac = co - float2(co0);
+  const auto texel = [&](const int x, const int y) -> float4 {
+    if (x < 0 || y < 0 || x >= this->size.x || y >= this->size.y) {
+      return float4(0.0f);
+    }
+    return this->colors[y * this->size.x + x];
+  };
+  const float4 a = math::interpolate(texel(co0.x, co0.y), texel(co0.x + 1, co0.y), frac.x);
+  const float4 b = math::interpolate(texel(co0.x, co0.y + 1), texel(co0.x + 1, co0.y + 1), frac.x);
+  return math::interpolate(a, b, frac.y);
+}
 
 /**
  * Sample the canvas image at a UV coordinate with the interpolation it is displayed with.
@@ -2104,20 +2089,38 @@ static std::optional<float2> project_to_region(const ARegion &region,
 }
 
 /**
- * Region space bounds of every pixel the brush step can paint: the square around the projected
- * brush center with the brush radius in pixels. Returns nothing when the center is behind the
- * view.
+ * Projection of positions painted by the current symmetry pass to where the original,
+ * non-symmetrical stroke is in region space. Symmetrical passes paint a mirrored copy of the
+ * original stroke, so they sample the clone source where the original stroke does.
+ */
+static float4x4 calc_clone_source_projection(const StrokeCache &cache)
+{
+  const ePaintSymmetryFlags symm = cache.mirror_symmetry_pass;
+  const float3 mirror_sign((symm & PAINT_SYMM_X) ? -1.0f : 1.0f,
+                           (symm & PAINT_SYMM_Y) ? -1.0f : 1.0f,
+                           (symm & PAINT_SYMM_Z) ? -1.0f : 1.0f);
+  /* Inverse of #cache_calc_brushdata_symm and the tiling offset. */
+  const float4x4 pass_to_original = math::from_scale<float4x4>(mirror_sign) *
+                                    cache.symm_rot_mat_inv *
+                                    math::from_location<float4x4>(-float3(cache.plane_offset));
+  return cache.projection_mat * pass_to_original;
+}
+
+/**
+ * Region space bounds of every pixel the brush step can paint, mapped back to the original
+ * stroke: the square around the projected brush center with the brush radius in pixels. Returns
+ * nothing when the center is behind the view.
  */
 static std::optional<Bounds<float2>> calc_clone_target_bounds(const StrokeCache &cache,
                                                               const Object &ob)
 {
   const std::optional<float2> center = project_to_region(
-      *cache.vc->region, cache.projection_mat, cache.location_symm);
+      *cache.vc->region, cache.projection_mat, cache.location);
   if (!center) {
     return std::nullopt;
   }
   /* Inverse of #paint_calc_object_space_radius. */
-  const float3 center_world = math::transform_point(ob.object_to_world(), cache.location_symm);
+  const float3 center_world = math::transform_point(ob.object_to_world(), cache.location);
   const float scale = math::abs(mat4_to_scale(ob.object_to_world().ptr()));
   const float pixel_size = ED_view3d_pixel_size_no_ui_scale(cache.vc->rv3d, center_world);
   const float pixel_radius = cache.radius * (scale == 0.0f ? 1.0f : scale) / pixel_size;
@@ -2128,6 +2131,7 @@ static void do_paint_pixels_from_clone_source(const PaintStepContext &ctx,
                                               const PaintBlendSettings &blend_settings,
                                               const CloneSourceTexture &source,
                                               const float2 &source_offset,
+                                              const float4x4 &source_projection_mat,
                                               ImageData &image_data,
                                               bke::pbvh::MeshNode &node,
                                               PixelNode &pixel_node)
@@ -2146,7 +2150,7 @@ static void do_paint_pixels_from_clone_source(const PaintStepContext &ctx,
                     continue;
                   }
                   if (const std::optional<float2> target = project_to_region(
-                          region, ctx.cache.projection_mat, run.positions[i]))
+                          region, source_projection_mat, run.positions[i]))
                   {
                     tls.texture_colors[i] = source.sample(*target + source_offset);
                   }
@@ -2307,6 +2311,7 @@ void do_3d_image_clone_brush(const Depsgraph &depsgraph,
                              Object &ob,
                              ImageData &image_data,
                              ImageData *mask_data,
+                             std::optional<CloneSourceTexture> &clone_source,
                              const IndexMask &node_mask)
 {
   PRF_scope(ProfileCategory::Editor);
@@ -2328,24 +2333,35 @@ void do_3d_image_clone_brush(const Depsgraph &depsgraph,
     fetch_image_buffers(image_data, mask_data, nodes[i], pixel_nodes[i]);
   }
 
-  /* Sample the source before painting, as the source and target regions can overlap. When the
-   * target bounds are unknown, sample the whole region. The sampling is clamped to the region. */
-  const ARegion &region = *cache.vc->region;
-  const std::optional<Bounds<float2>> target_bounds = calc_clone_target_bounds(cache, ob);
-  const Bounds<int2> source_bounds =
-      target_bounds ? Bounds<int2>(int2(math::floor(target_bounds->min + source_offset)) - 1,
-                                   int2(math::ceil(target_bounds->max + source_offset)) + 1) :
-                      Bounds<int2>(int2(0), int2(region.winx, region.winy) - 1);
-  const CloneSourceTexture source = sample_clone_source_texture(
-      depsgraph, ob, image_data, source_bounds);
+  /* Sample the source before painting, as the source and target regions can overlap. The first
+   * symmetry pass of the step samples it, the other passes reuse it, so that they don't sample
+   * pixels painted by earlier passes. When the target bounds are unknown, sample the whole
+   * region. The sampling is clamped to the region. */
+  if (!clone_source) {
+    const ARegion &region = *cache.vc->region;
+    const std::optional<Bounds<float2>> target_bounds = calc_clone_target_bounds(cache, ob);
+    const Bounds<int2> source_bounds =
+        target_bounds ? Bounds<int2>(int2(math::floor(target_bounds->min + source_offset)) - 1,
+                                     int2(math::ceil(target_bounds->max + source_offset)) + 1) :
+                        Bounds<int2>(int2(0), int2(region.winx, region.winy) - 1);
+    clone_source = sample_clone_source_texture(depsgraph, ob, image_data, source_bounds);
+  }
+  const CloneSourceTexture &source = *clone_source;
+  const float4x4 source_projection_mat = calc_clone_source_projection(cache);
 
   const PaintBlendSettings blend_settings(brush);
   const PaintStepContext ctx(depsgraph, paint_settings, brush, ob, mask_data);
 
   node_mask.foreach_index(
       [&](const int i) {
-        do_paint_pixels_from_clone_source(
-            ctx, blend_settings, source, source_offset, image_data, nodes[i], pixel_nodes[i]);
+        do_paint_pixels_from_clone_source(ctx,
+                                          blend_settings,
+                                          source,
+                                          source_offset,
+                                          source_projection_mat,
+                                          image_data,
+                                          nodes[i],
+                                          pixel_nodes[i]);
       },
       exec_mode::grain_size(1));
 

@@ -465,6 +465,7 @@ bool TexturePaintStroke::test_start(wmOperator *op, const float2 mouse)
 struct TexturePaintData : public PaintModeData {
   std::unique_ptr<ImageData> image_data;
   std::unique_ptr<ImageData> mask_data;
+  std::optional<CloneSourceTexture> clone_source;
 };
 
 struct ExperimentalTexturePaintStroke final : public PaintStroke {
@@ -744,6 +745,7 @@ static void do_brush_action(const Depsgraph &depsgraph,
                               ob,
                               *mode_data->image_data,
                               mask_data,
+                              mode_data->clone_source,
                               node_mask);
       break;
     default:
@@ -777,6 +779,11 @@ void ExperimentalTexturePaintStroke::update_step(wmOperator * /*op*/, const Stro
                              1.0f;
   /* TODO: Remove hardcoded square pressure, this should be controlled by the user. */
   cache.base_brush_strength = pressure * pressure * overlap;
+
+  if (this->brush && this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE) {
+    /* Resample the clone source for every step. */
+    mode_data.clone_source.reset();
+  }
 
   do_symmetrical_brush_actions_with_tiling_and_feathering(
       *this->depsgraph, *this->scene, *this->paint, object, do_brush_action, &mode_data);

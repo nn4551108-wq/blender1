@@ -106,6 +106,18 @@ struct ImageData : NonCopyable {
   }
 };
 
+/** Canvas image colors as seen from the view, used as the source of the clone brush. */
+struct CloneSourceTexture {
+  /** Region space position of the first pixel. */
+  int2 offset = int2(0);
+  int2 size = int2(0);
+  /** Premultiplied scene linear colors, transparent where no visible surface was hit. */
+  Array<float4> colors;
+
+  /** Bilinear sample at a region space position, transparent outside of the texture. */
+  float4 sample(const float2 &position) const;
+};
+
 void do_3d_image_paint_brush(const Depsgraph &depsgraph,
                              const ImagePaintSettings &paint_settings,
                              const Brush &brush,
@@ -135,6 +147,7 @@ void do_3d_image_clone_brush(const Depsgraph &depsgraph,
                              Object &ob,
                              ImageData &image_data,
                              ImageData *mask_data,
+                             std::optional<CloneSourceTexture> &clone_source,
                              const IndexMask &node_mask);
 /** \} */
 }  // namespace blender::ed::sculpt_paint::image
