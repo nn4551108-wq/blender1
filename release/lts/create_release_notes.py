@@ -33,6 +33,10 @@ def main() -> int:
         "--format",
         help="Format the result in `text`, `steam`, `markdown` or `html`",
         default="text")
+    parser.add_argument(
+        "--sorted",
+        action="store_true",
+        help="Sort the release notes by title")
     args = parser.parse_args()
 
     # Determine issue number
@@ -61,7 +65,7 @@ def main() -> int:
         lts_download.print_urls(version=version)
         print("")
 
-    lts_issue.print_notes(version=version, format=args.format, issue=issue)
+    lts_issue.print_notes(version=version, format=args.format, issue=issue, sort=args.sorted)
 
 
 if __name__ == "__main__":

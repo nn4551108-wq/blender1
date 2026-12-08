@@ -158,7 +158,7 @@ def extract_release_notes(version: str, issue: str):
             yield log_line
 
 
-def print_notes(version: str, format: str, issue: str):
+def print_notes(version: str, format: str, issue: str, sort: bool):
     """
         Generate and print the release notes to the console.
     """
@@ -166,7 +166,10 @@ def print_notes(version: str, format: str, issue: str):
         print("<ul>")
     if format == 'steam':
         print("[ul]")
-    for log_item in extract_release_notes(version=version, issue=issue):
+    log_items = extract_release_notes(version=version, issue=issue)
+    if sort:
+        log_items = sorted(log_items, key=lambda log_item: log_item.title.lower())
+    for log_item in log_items:
         print(log_item.format(format=format))
     if format == 'html':
         print("</ul>")
