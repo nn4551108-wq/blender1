@@ -19,6 +19,8 @@
 #include "BLI_listbase.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_vector_c.hh"
+#include "BLI_mutex.hh"
+#include "BLI_task.hh"
 #include "BLI_task_c.hh"
 
 #include "BKE_cloth.hh"
@@ -37,6 +39,8 @@ namespace blender {
 #ifdef WITH_ELTOPO
 #  include "eltopo-capi.h"
 #endif
+
+static Mutex g_ext_collider_lock;
 
 struct ColDetectData {
   ClothModifierData *clmd;
@@ -1359,7 +1363,10 @@ ListBaseT<ColliderCache> *BKE_collider_cache_create(Depsgraph *depsgraph,
       col->ob = ob;
       col->collmd = cmd;
       /* make sure collider is properly set up */
-      collision_move_object(cmd, 1.0, 0.0, true);
+      {
+        std::scoped_lock lock(g_ext_collider_lock);
+        collision_move_object(cmd, 1.0, 0.0, true);
+      }
       BLI_addtail(cache, col);
     }
   }
@@ -1544,7 +1551,7 @@ static bool cloth_bvh_self_overlap_cb(void *userdata, int index_a, int index_b, 
   return false;
 }
 
-int cloth_bvh_collision(
+static int cloth_bvh_collision_exec(
     Depsgraph *depsgraph, Object *ob, ClothModifierData *clmd, float step, float dt)
 {
   Cloth *cloth = clmd->clothObject;
@@ -1713,6 +1720,17 @@ int cloth_bvh_collision(
   BKE_collision_objects_free(collobjs);
 
   return std::min(ret, 1);
+}
+
+int cloth_bvh_collision(
+    Depsgraph *depsgraph, Object *ob, ClothModifierData *clmd, float step, float dt)
+{
+  if (clmd->coll_parms->flags & CLOTH_COLLSETTINGS_FLAG_ENABLED) {
+    std::scoped_lock lock(g_ext_collider_lock);
+    return threading::isolate_task(
+        [&]() { return cloth_bvh_collision_exec(depsgraph, ob, clmd, step, dt); });
+  }
+  return cloth_bvh_collision_exec(depsgraph, ob, clmd, step, dt);
 }
 
 BLI_INLINE void max_v3_v3v3(float r[3], const float a[3], const float b[3])
