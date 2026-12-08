@@ -7,6 +7,7 @@ __all__ = (
 )
 
 import concurrent.futures
+import re
 import sys
 
 import requests
@@ -33,40 +34,17 @@ class ReleaseLogLine:
     * url: (str) url of the ticket issue or commit.
     """
 
-    def __init__(self, line: str):
+    def __init__(self, line: str, issue_repo=None, issue_id=None, commit_repo=None, commit_id=None):
         self.line = line
-        items = line.split("|")
-        self.issue_id = None
-        self.issue_repo = None
-        self.commit_id = None
-        self.commit_repo = None
+        self.issue_id = issue_id
+        self.issue_repo = issue_repo
+        self.commit_id = commit_id
+        self.commit_repo = commit_repo
         base_url = "https://projects.blender.org"
-        try:
-            issue_tokens = items[1].strip().split("#")
-            if len(issue_tokens[0]) > 0:
-                self.issue_repo = issue_tokens[0]
-                self.issue_id = issue_tokens[1]
-            else:
-                self.issue_repo = "blender/blender"
-                self.issue_id = issue_tokens[1]
-
+        if self.issue_id:
             self.ref = f"#{self.issue_id}"
             self.url = f"{base_url}/{self.issue_repo}/issues/{self.issue_id}"
-        except IndexError:
-            # no issue
-            commit_string = items[3].strip()
-            commit_string = commit_string.split(",")[0]
-            commit_string = commit_string.split("]")[0]
-            commit_string = commit_string.replace("[", "")
-
-            commit_tokens = commit_string.split("@")
-            if len(commit_tokens) > 1:
-                self.commit_repo = commit_tokens[0]
-                self.commit_id = commit_tokens[1]
-            else:
-                self.commit_repo = "blender/blender"
-                self.commit_id = commit_tokens[0]
-
+        else:
             self.ref = f"{self.commit_id}"
             self.url = f"{base_url}/{self.commit_repo}/commit/{self.commit_id}"
 
@@ -102,6 +80,22 @@ class ReleaseLogLine:
             return self.__format_as_markdown()
         else:
             return self.__format_as_text()
+
+
+def release_log_lines_from_row(line: str) -> list[ReleaseLogLine]:
+    items = line.split("|")
+    # Grab all items that look like repo/repo#issue_id in the reports column (repo defaults to blender/blender).
+    issues = re.findall(r"([\w.-]+/[\w.-]+)?#(\d+)", items[1])
+    if issues:
+        # If there are any issues, only print them, and not commits (since
+        # followup fixes may be needed for the same report).
+        return [ReleaseLogLine(line, issue_repo=repo or "blender/blender", issue_id=issue_id)
+                for repo, issue_id in issues]
+    else:
+        # Grab all items that look like repo/repo@commit_id in the commits column (repo defaults to blender/blender).
+        commits = re.findall(r"(?:([\w.-]+/[\w.-]+)@)?\b([0-9a-f]{7,40})\b", items[3])
+        return [ReleaseLogLine(line, commit_repo=repo or "blender/blender", commit_id=commit_id)
+                for repo, commit_id in commits]
 
 
 def format_title(title: str) -> str:
@@ -143,9 +137,7 @@ def extract_release_notes(version: str, issue: str):
         if line.find("| -- |") != -1:
             continue
 
-        log_line = ReleaseLogLine(line)
-        if log_line.issue_id or log_line.commit_id:
-            log_lines.append(log_line)
+        log_lines += release_log_lines_from_row(line)
 
     def log_line_title_set(log_line: ReleaseLogLine) -> ReleaseLogLine:
         if log_line.issue_id:
