@@ -1996,15 +1996,44 @@ static SourceTexture sample_source_texture(const Depsgraph &depsgraph,
   return texture;
 }
 
-static void blur_source_texture(SourceTexture &texture, const int blur_radius)
+/* TODO: Should we change the default size of this array to avoid stack allocations? */
+static Array<float> calc_1d_weights(const int blur_radius, const eBlurKernelType kernel_type)
 {
   const int side = blur_radius * 2 + 1;
+  Array<float> weights(side);
+
+  switch (kernel_type) {
+    case KERNEL_BOX: {
+      weights.fill(1.0f);
+      return weights;
+    }
+    case KERNEL_GAUSSIAN: {
+      constexpr float standard_deviations = 3.0f;
+      const float sigma = blur_radius / standard_deviations;
+      const float factor = -2.0f * sigma * sigma;
+      for (const int i : weights.index_range()) {
+        weights[i] = exp(float(blur_radius) - i / factor);
+      }
+      return weights;
+    }
+  }
+
+  BLI_assert_unreachable();
+  weights.fill(0.0f);
+  return weights;
+}
+
+static void blur_source_texture(SourceTexture &texture, const int blur_radius, const eBlurKernelType kernel_type)
+{
+  const Array<float> weights = calc_1d_weights(blur_radius, kernel_type);
+  const int side = blur_radius * 2 + 1;
+
   Array<float4> buffer(texture.colors.size());
   threading::parallel_for(IndexRange(texture.size.y), 1, [&](const IndexRange rows) {
     for (const int y : rows) {
       threading::parallel_for(IndexRange(texture.size.x), 256, [&](const IndexRange columns) {
         for (const int x : columns) {
-          int count = 0;
+          float total_weight = 0.0f;
           float4 accum(0.0f);
           for (const int side_i : IndexRange(side)) {
             const int neighbor_offset = side_i - blur_radius;
@@ -2015,12 +2044,12 @@ static void blur_source_texture(SourceTexture &texture, const int blur_radius)
               // No-op
             }
             else {
-              count++;
+              total_weight += weights[side_i];
               const int neighbor_pixel_i = neighbor_y * texture.size.x + x;
-              accum += texture.colors[neighbor_pixel_i];
+              accum += texture.colors[neighbor_pixel_i] * weights[side_i];
             }
           }
-          buffer[y * texture.size.x + x] = math::safe_divide(accum, float(count));
+          buffer[y * texture.size.x + x] = math::safe_divide(accum, total_weight);
         }
       });
     }
@@ -2030,7 +2059,7 @@ static void blur_source_texture(SourceTexture &texture, const int blur_radius)
     for (const int y : rows) {
       threading::parallel_for(IndexRange(texture.size.x), 256, [&](const IndexRange columns) {
         for (const int x : columns) {
-          int count = 0;
+          float total_weight = 0.0f;
           float4 accum(0.0f);
           for (const int side_i : IndexRange(side)) {
             const int neighbor_offset = side_i - blur_radius;
@@ -2041,12 +2070,12 @@ static void blur_source_texture(SourceTexture &texture, const int blur_radius)
               // No-op
             }
             else {
-              count++;
+              total_weight += weights[side_i];
               const int neighbor_pixel_i = y * texture.size.x + neighbor_x;
-              accum += buffer[neighbor_pixel_i];
+              accum += buffer[neighbor_pixel_i] * weights[side_i];
             }
           }
-          texture.colors[y * texture.size.x + x] = math::safe_divide(accum, float(count));
+          texture.colors[y * texture.size.x + x] = math::safe_divide(accum, total_weight);
         }
       });
     }
@@ -2422,7 +2451,7 @@ void do_3d_image_blur_brush(const Depsgraph &depsgraph,
                                          Bounds<int2>(int2(0), int2(region.winx, region.winy) - 1);
   SourceTexture source = sample_source_texture(
       depsgraph, ob, image_data, source_bounds, brush.blur_kernel_radius, cache.radius_squared);
-  blur_source_texture(source, brush.blur_kernel_radius);
+  blur_source_texture(source, brush.blur_kernel_radius, brush.blur_mode);
 
   const PaintBlendSettings blend_settings(brush);
   const PaintStepContext ctx(depsgraph, paint_settings, brush, ob, mask_data);
