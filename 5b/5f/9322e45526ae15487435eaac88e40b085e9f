@@ -1,0 +1,1 @@
+Referenced by issue #167877, GPU: An unknown GPU vendor leaves the GPUDeviceType set to GPU_DEVICE_ANY, which can cause false GPU type matches.
