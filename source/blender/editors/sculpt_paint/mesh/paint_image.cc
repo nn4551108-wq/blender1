@@ -746,11 +746,11 @@ static wmOperatorStatus paint_clone_source_set_modal(bContext *C,
     return OPERATOR_RUNNING_MODAL;
   }
 
-  switch (event->val) {
-    case CLONE_SOURCE_SET_MODAL_CANCEL:
+  switch (SetCloneSourceEvent(event->val)) {
+    case SetCloneSourceEvent::Cancel:
       paint_clone_source_set_end(C);
       return OPERATOR_CANCELLED;
-    case CLONE_SOURCE_SET_MODAL_CONFIRM: {
+    case SetCloneSourceEvent::Confirm: {
       paint_clone_source_set_end(C);
       bScreen *screen = CTX_wm_screen(C);
       ScrArea *area = BKE_screen_find_area_xy(screen, SPACE_VIEW3D, event->xy);
@@ -776,8 +776,8 @@ static void paint_clone_source_set_cancel(bContext *C, wmOperator * /*op*/)
 wmKeyMap *paint_clone_source_set_modal_keymap(wmKeyConfig *keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
-      {CLONE_SOURCE_SET_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
-      {CLONE_SOURCE_SET_MODAL_CONFIRM, "CONFIRM", 0, "Confirm", ""},
+      {int(SetCloneSourceEvent::Cancel), "CANCEL", 0, "Cancel", ""},
+      {int(SetCloneSourceEvent::Confirm), "CONFIRM", 0, "Confirm", ""},
       {0, nullptr, 0, nullptr, nullptr},
   };
 

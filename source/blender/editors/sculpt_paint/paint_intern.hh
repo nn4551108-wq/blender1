@@ -491,9 +491,9 @@ void paint_brush_exit_tex(Brush *brush);
 
 void PAINT_OT_grab_clone(wmOperatorType *ot);
 void PAINT_OT_clone_source_set(wmOperatorType *ot);
-enum {
-  CLONE_SOURCE_SET_MODAL_CANCEL = 1,
-  CLONE_SOURCE_SET_MODAL_CONFIRM = 2,
+enum class SetCloneSourceEvent : int8_t {
+  Cancel = 1,
+  Confirm = 2,
 };
 wmKeyMap *paint_clone_source_set_modal_keymap(wmKeyConfig *keyconf);
 namespace ed::sculpt_paint {
