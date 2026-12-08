@@ -1889,6 +1889,35 @@ static std::optional<float4> sample_canvas_image(const ImageData &image_data, co
   return float4(color.xyz() * color.w, color.w);
 }
 
+static std::optional<float> calc_center_depth(const Depsgraph &depsgraph,
+                                              const Object &object,
+                                              const float2 &position)
+{
+  const ViewContext &vc = *object.runtime->sculpt_session->cache->vc;
+  const Object &ob_eval = *DEG_get_evaluated(&depsgraph, &object);
+  const float4x4 &world_to_object = ob_eval.world_to_object();
+  const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(&ob_eval);
+  const bke::bvh::Tree &bvh = mesh_eval->bvh_tris();
+
+  float3 start;
+  float3 end;
+  if (!ED_view3d_win_to_segment_clipped(
+          vc.depsgraph, vc.region, vc.v3d, position, start, end, true))
+  {
+    return std::nullopt;
+  }
+  start = math::transform_point(world_to_object, start);
+  end = math::transform_point(world_to_object, end);
+
+  const std::optional<bke::bvh::RayHit> hit = bvh.ray_intersect(
+      bke::bvh::Ray(start, end - start, 1.0f));
+  if (!hit) {
+    return std::nullopt;
+  }
+
+  return hit->distance;
+}
+
 /**
  * Sample the canvas image as seen from the view into a temporary texture, by ray casting the
  * evaluated mesh below every region pixel within the bounds.
@@ -1897,7 +1926,8 @@ static SourceTexture sample_source_texture(const Depsgraph &depsgraph,
                                            Object &ob,
                                            const ImageData &image_data,
                                            const Bounds<int2> &region_bounds,
-                                           const int blur_pad)
+                                           const int blur_pad,
+                                           const float radius)
 {
   PRF_scope(ProfileCategory::Editor);
 
@@ -1933,6 +1963,15 @@ static SourceTexture sample_source_texture(const Depsgraph &depsgraph,
   const bke::bvh::Tree &bvh = mesh_eval->bvh_tris();
   const float4x4 &world_to_object = ob_eval.world_to_object();
 
+  std::optional<float> center_depth = calc_center_depth(
+      depsgraph, ob, ob.runtime->sculpt_session->cache->mouse);
+
+  if (!center_depth) {
+    return texture;
+  }
+
+  printf("Center depth: %f, Radius: %f\n", *center_depth, radius);
+
   threading::parallel_for(IndexRange(texture.size.y), 1, [&](const IndexRange rows) {
     for (const int y : rows) {
       threading::parallel_for(IndexRange(texture.size.x), 256, [&](const IndexRange columns) {
@@ -1953,6 +1992,11 @@ static SourceTexture sample_source_texture(const Depsgraph &depsgraph,
           if (!hit) {
             continue;
           }
+
+          if (hit->distance - *center_depth > radius) {
+            continue;
+          }
+
           const float2 uv = bke::mesh_surface_sample::sample_corner_attribute_with_bary_coords(
               hit->bary_coord, corner_tris[hit->index], uv_map);
           if (const std::optional<float4> color = sample_canvas_image(image_data, uv)) {
@@ -2719,7 +2763,7 @@ void do_3d_image_blur_brush(const Depsgraph &depsgraph,
                                                       int2(math::ceil(target_bounds->max)) + 1) :
                                          Bounds<int2>(int2(0), int2(region.winx, region.winy) - 1);
   SourceTexture source = sample_source_texture(
-      depsgraph, ob, image_data, source_bounds, brush.blur_kernel_radius);
+      depsgraph, ob, image_data, source_bounds, brush.blur_kernel_radius, cache.radius);
   blur_source_texture(source, brush.blur_kernel_radius);
 
   const PaintBlendSettings blend_settings(brush);
