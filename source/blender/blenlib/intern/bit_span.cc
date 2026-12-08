@@ -187,7 +187,7 @@ RankedBitSpan RankedBitSpan::from_group_ends(const OffsetIndices<int> groups,
 {
   const int64_t universe_size = groups.total_size();
   BLI_assert(r_bits.size() == universe_size);
-  BLI_assert(groups.data().first() == 0);
+  BLI_assert(groups.is_empty() || groups.data().first() == 0);
   BLI_assert(groups.is_empty() || !groups[0].is_empty());
   bits::BitInt *ints = r_bits.data();
   return RankedBitSpan::build(
