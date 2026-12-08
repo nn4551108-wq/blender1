@@ -68,18 +68,24 @@ private:
   
   void mtlfx_reset();
   
-  simd_float4x4 matrix_from_transform(const Transform &t) {
+  static simd_float4x4 matrix_from_transform(const Transform &t) {
     return simd_matrix(simd_make_float4(t.x.x, t.y.x, t.z.x, 0.0f),
                        simd_make_float4(t.x.y, t.y.y, t.z.y, 0.0f),
                        simd_make_float4(t.x.z, t.y.z, t.z.z, 0.0f),
                        simd_make_float4(t.x.w, t.y.w, t.z.w, 1.0f));
   }
   
-  simd_float4x4 matrix_from_transform(const ProjectionTransform &t) {
+  static simd_float4x4 matrix_from_transform(const ProjectionTransform &t) {
     return simd_matrix(simd_make_float4(t.x.x, t.y.x, t.z.x, t.w.x),
                        simd_make_float4(t.x.y, t.y.y, t.z.y, t.w.y),
                        simd_make_float4(t.x.z, t.y.z, t.z.z, t.w.z),
                        simd_make_float4(t.x.w, t.y.w, t.z.w, t.w.w));
+  }
+  
+  static ProjectionTransform view_to_clip(const KernelCamera &cam) {
+    const ProjectionTransform ndc_to_clip(transform_translate(-1.0f, 1.0f, 0.0f) * transform_scale(2.0f, -2.0f, 1.0f));
+  
+    return ndc_to_clip * cam.worldtondc * ProjectionTransform(cam.cameratoworld);
   }
   
   struct PreProcessParams {
@@ -242,7 +248,7 @@ private:
       
       if (params.pass_depth != PASS_UNUSED) {
         const device float *depth = buffer + params.pass_depth;
-        float color = depth[0] * pixelScale;
+        float color = depth[0] < 1.0f ? (depth[0] * pixelScale) : 1.0f;
         
         depth_tex.write(float4(color, 0.0f, 0.0f, 1.0f), tid);
       }
@@ -320,7 +326,7 @@ private:
 
         float distance = specular_dist[0] * pixelScale;
 
-        specular_hit_distance_tex.write(float4(distance, 0.0f, 0.0f, 1.0f), tid);
+        specular_hit_distance_tex.write(float4(1.0f, 0.0f, 0.0f, 1.0f), tid);
       }
     }
 

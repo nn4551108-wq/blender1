@@ -369,9 +369,9 @@ bool MetalFXDenoiser::denoise_run(const DenoiseContext &context, const DenoisePa
   denoiser.motionVectorScaleX         = 1.0;
   denoiser.motionVectorScaleY         = 1.0;
   
-  const simd_float4x4 world_to_view = matrix_from_transform(camera_.worldtocamera);
-  denoiser.worldToViewMatrix = world_to_view;
-
+  const Transform flip_z = transform_scale(1.0f, 1.0f, -1.0f);
+  denoiser.worldToViewMatrix = matrix_from_transform(flip_z * camera_.worldtocamera);
+  denoiser.viewToClipMatrix  = matrix_from_transform(view_to_clip(camera_) * ProjectionTransform(flip_z));
   denoiser.shouldResetHistory = should_reset_history;
   
   [denoiser encodeToCommandBuffer: command_buffer];
