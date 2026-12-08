@@ -446,6 +446,9 @@ class OUTLINER_PT_filter(Panel):
             col.use_property_decorate = False
             sub = col.column()
             sub.prop(space, "sort_method", text="Sort")
+            row = sub.row()
+            row.active = space.sort_method != 'NONE'
+            row.prop(space, "use_sort_collections_first")
             layout.separator()
 
         if display_mode != 'LIBRARY_OVERRIDES':

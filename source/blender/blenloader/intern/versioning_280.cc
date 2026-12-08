@@ -5181,7 +5181,7 @@ void blo_do_versions_280(FileData *fd, Library * /*lib*/, Main *bmain)
             continue;
           }
           SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(&sl);
-          space_outliner->filter &= ~eSpaceOutliner_Filter(SO_FLAG_UNUSED_1);
+          space_outliner->filter &= ~eSpaceOutliner_Filter(SO_SORT_COLLECTIONS_FIRST);
           space_outliner->show_restrict_flags = SO_RESTRICT_ENABLE | SO_RESTRICT_HIDE;
         }
       }

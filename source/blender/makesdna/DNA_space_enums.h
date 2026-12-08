@@ -149,7 +149,7 @@ enum eSpaceButtons_OutlinerSync : char {
 enum eSpaceOutliner_Flag : short {
   /* SO_TESTBLOCKS = (1 << 0), */         /* UNUSED */
   /* SO_NEWSELECTED = (1 << 1), */        /* UNUSED */
-  SO_FLAG_UNUSED_1 = (1 << 2),            /* cleared */
+  SO_SORT_COLLECTIONS_FIRST = (1 << 2),   /* cleared */
   /* SO_HIDE_KEYINGSETINFO = (1 << 3), */ /* UNUSED */
   SO_FLAG_UNUSED_4 = (1 << 4),            /* cleared */
   SO_SYNC_SELECT = (1 << 5),

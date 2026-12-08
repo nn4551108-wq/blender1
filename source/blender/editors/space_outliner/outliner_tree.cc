@@ -352,6 +352,22 @@ static bool treesort_alpha_ob(const tTreeSort &x1, const tTreeSort &x2)
   return outliner_treesort_tiebreak(a_is_ob, x1.name, b_is_ob, x2.name);
 }
 
+static bool treesort_alpha_interleaved(const tTreeSort &x1, const tTreeSort &x2)
+{
+  const bool x1_sortable = ELEM(x1.idcode, ID_OB, ID_GR);
+  const bool x2_sortable = ELEM(x2.idcode, ID_OB, ID_GR);
+  if (x1_sortable != x2_sortable) {
+    return !x1_sortable;
+  }
+  if (!x1_sortable) {
+    return false;
+  }
+  if (std::optional<bool> comp = treesort_child_not_in_collection(x1, x2)) {
+    return *comp;
+  }
+  return BLI_strcasecmp_natural(x1.name, x2.name) < 0;
+}
+
 struct OutlinerSortMaps {
   Map<std::pair<Collection *, Object *>, CollectionObject *> collection_and_object_to_cob_map;
   Map<Object *, CollectionObject *> object_to_any_cob_map;
@@ -458,7 +474,7 @@ static int treesort_obtype_alpha(const void *v1, const void *v2)
 #endif
 
 /* sort happens on each subtree individual */
-static void outliner_sort(ListBaseT<TreeElement> *lb)
+static void outliner_sort(ListBaseT<TreeElement> *lb, const bool collections_first)
 {
   /* Sorting trying to handle these cases:
    * - contents of collections (where contained collections
@@ -485,9 +501,13 @@ static void outliner_sort(ListBaseT<TreeElement> *lb)
   const bool has_armature_data_bone_collections = ELEM(last_tselem->type,
                                                        TSE_BONE_COLLECTION_BASE);
 
+  const bool interleave_collections = !collections_first && last_te->parent &&
+                                      outliner_is_collection_tree_element(last_te->parent);
+
   /* Sorting rules; only object lists, ID lists, bones or deform-groups. */
   if (inside_armature_data || ELEM(last_tselem->type, TSE_DEFGROUP, TSE_ID_BASE) ||
-      ((last_tselem->type == TSE_SOME_ID) && (last_te->idcode == ID_OB)))
+      ((last_tselem->type == TSE_SOME_ID) && (last_te->idcode == ID_OB)) ||
+      (interleave_collections && outliner_is_collection_tree_element(last_te)))
   {
     int totelem = lb->count();
 
@@ -509,6 +529,9 @@ static void outliner_sort(ListBaseT<TreeElement> *lb)
         if (ELEM(tselem->type, TSE_ID_BASE, TSE_DEFGROUP, TSE_BONE, TSE_EBONE, TSE_POSE_CHANNEL)) {
           tp->idcode = 1; /* Do sort this. */
         }
+        else if (interleave_collections && outliner_is_collection_tree_element(&te)) {
+          tp->idcode = ID_GR;
+        }
         tp++;
       }
 
@@ -516,6 +539,9 @@ static void outliner_sort(ListBaseT<TreeElement> *lb)
       if (tear->idcode == 1) {
         const int skip_back = has_armature_data_bone_collections ? 1 : 0;
         std::sort(tear, tear + totelem - skip_back, treesort_alpha);
+      }
+      else if (interleave_collections) {
+        std::stable_sort(tear, tear + totelem, treesort_alpha_interleaved);
       }
       else {
         /* keep beginning of list */
@@ -540,14 +566,15 @@ static void outliner_sort(ListBaseT<TreeElement> *lb)
   }
 
   for (TreeElement &te_iter : *lb) {
-    outliner_sort(&te_iter.subtree);
+    outliner_sort(&te_iter.subtree, collections_first);
   }
 }
 
 static void outliner_sort_custom(Main *bmain,
                                  Scene *scene,
                                  ListBaseT<TreeElement> *lb,
-                                 const OutlinerSortMaps &sort_maps)
+                                 const OutlinerSortMaps &sort_maps,
+                                 const bool collections_first)
 {
   TreeElement *last_te = lb->last();
   if (last_te == nullptr) {
@@ -638,6 +665,12 @@ static void outliner_sort_custom(Main *bmain,
         }
       }
 
+      if (collections_first) {
+        /* Collections before objects, each keeping its sort index order. */
+        std::stable_partition(
+            tear, tear + totelem, [](const tTreeSort &x) { return x.idcode != ID_OB; });
+      }
+
       lb->clear_no_delete();
       tp = tear;
       for (int i = 0; i < totelem; i++, tp++) {
@@ -647,7 +680,7 @@ static void outliner_sort_custom(Main *bmain,
   }
 
   for (TreeElement &te_iter : *lb) {
-    outliner_sort_custom(bmain, scene, &te_iter.subtree, sort_maps);
+    outliner_sort_custom(bmain, scene, &te_iter.subtree, sort_maps, collections_first);
   }
 }
 
@@ -661,14 +694,17 @@ static void map_all_objects_to_collection(Collection *collection, OutlinerSortMa
     map_all_objects_to_collection(child.collection, sort_maps);
   }
 }
-static void outliner_sort_custom(Main *bmain, Scene *scene, ListBaseT<TreeElement> *lb)
+static void outliner_sort_custom(Main *bmain,
+                                 Scene *scene,
+                                 ListBaseT<TreeElement> *lb,
+                                 const bool collections_first)
 {
   OutlinerSortMaps sort_maps;
   if (scene != nullptr) {
     map_all_objects_to_collection(scene->master_collection, sort_maps);
   }
 
-  outliner_sort_custom(bmain, scene, lb, sort_maps);
+  outliner_sort_custom(bmain, scene, lb, sort_maps, collections_first);
 }
 /** \} */
 
@@ -1256,13 +1292,14 @@ void outliner_build_tree(Main *mainvar,
   space_outliner->runtime->tree = ListBaseT<TreeElement>{
       space_outliner->runtime->tree_display->build_tree(source_data)};
 
+  const bool collections_first = (space_outliner->flag & SO_SORT_COLLECTIONS_FIRST) != 0;
   switch (space_outliner->sort_method) {
     case SO_SORT_ALPHA:
-      outliner_sort(&space_outliner->runtime->tree);
+      outliner_sort(&space_outliner->runtime->tree, collections_first);
       break;
 
     case SO_SORT_CUSTOM:
-      outliner_sort_custom(mainvar, scene, &space_outliner->runtime->tree);
+      outliner_sort_custom(mainvar, scene, &space_outliner->runtime->tree, collections_first);
       break;
 
     case SO_SORT_NONE:

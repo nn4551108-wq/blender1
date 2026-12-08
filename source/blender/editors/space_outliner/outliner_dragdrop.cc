@@ -1254,6 +1254,24 @@ static bool collection_drop_init(bContext *C, wmDrag *drag, const int xy[2], Col
     }
   }
 
+  /* When collections are listed first, objects and collections can't be placed next to each
+   * other: drop into the collection instead, or not at all when the target is an object. */
+  if (space_outliner->sort_method == SO_SORT_CUSTOM &&
+      (space_outliner->flag & SO_SORT_COLLECTIONS_FIRST) &&
+      ELEM(insert_type, TE_INSERT_BEFORE, TE_INSERT_AFTER))
+  {
+    const bool target_is_object = is_object_element(te);
+    for (const wmDragID &drag_id_iter : drag->ids) {
+      if ((GS(drag_id_iter.id->name) == ID_OB) != target_is_object) {
+        if (te != collection_te) {
+          return false;
+        }
+        insert_type = TE_INSERT_INTO;
+        break;
+      }
+    }
+  }
+
   /* Currently this should not be allowed, cannot edit items in an override of a Collection. */
   if (ID_IS_OVERRIDE_LIBRARY(to_collection) &&
       !ELEM(insert_type, TE_INSERT_AFTER, TE_INSERT_BEFORE))
