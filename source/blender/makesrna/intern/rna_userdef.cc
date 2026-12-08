@@ -5123,11 +5123,11 @@ static void rna_def_userdef_walk_navigation(BlenderRNA *brna)
   RNA_def_property_ui_text(
       prop, "Teleport Duration", "Interval of time warp when teleporting in navigation mode");
 
-  prop = RNA_def_property(srna, "use_gravity", PROP_BOOLEAN, PROP_BOOLEAN);
+  prop = RNA_def_property(srna, "use_gravity", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", USER_WALK_GRAVITY);
   RNA_def_property_ui_text(prop, "Gravity", "Walk with gravity, or free navigate");
 
-  prop = RNA_def_property(srna, "use_mouse_reverse", PROP_BOOLEAN, PROP_BOOLEAN);
+  prop = RNA_def_property(srna, "use_mouse_reverse", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", USER_WALK_MOUSE_REVERSE);
   RNA_def_property_ui_text(prop, "Reverse Mouse", "Reverse the vertical movement of the mouse");
 }
@@ -8124,6 +8124,11 @@ static void rna_def_userdef_experimental(BlenderRNA *brna)
                            "nodes that they use");
   RNA_def_property_update(prop, 0, "rna_experimental_use_modal_node_tools_update");
 
+  prop = RNA_def_property(srna, "use_new_animfilter", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_ui_text(
+      prop, "New Animfilter", "Switches between the new/legacy animfilter system");
+  RNA_def_property_update(prop, 0, "rna_userdef_ui_update");
+
   prop = RNA_def_property(srna, "use_remote_asset_libraries", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(
@@ -8134,6 +8139,13 @@ static void rna_def_userdef_experimental(BlenderRNA *brna)
       prop,
       "Extensions Debug",
       "Extra debugging information & developer support utilities for extensions");
+  RNA_def_property_update(prop, 0, "rna_userdef_update");
+
+  prop = RNA_def_property(srna, "use_new_datablock_id_selector", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_ui_text(prop,
+                           "Use New Data-Block ID Selector",
+                           "Uses the new data-block ID selector that has a drop-down menu with "
+                           "extended options, but removes quick access buttons");
   RNA_def_property_update(prop, 0, "rna_userdef_update");
 
   prop = RNA_def_property(srna, "use_recompute_usercount_on_save_debug", PROP_BOOLEAN, PROP_NONE);
