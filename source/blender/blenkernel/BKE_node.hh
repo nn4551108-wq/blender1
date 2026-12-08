@@ -599,7 +599,8 @@ struct bNodeTreeType {
   bool (*validate_link)(eNodeSocketDatatype from, eNodeSocketDatatype to) = nullptr;
 
   /* Check if the socket type is valid for this tree type. */
-  bool (*valid_socket_type)(bNodeTreeType *ntreetype, bNodeSocketType *socket_type) = nullptr;
+  bool (*valid_socket_type)(bNodeTreeType *ntreetype,
+                            const bNodeSocketType *socket_type) = nullptr;
 
   /**
    * If true, then some UI elements related to building node groups will be hidden.
@@ -1176,6 +1177,12 @@ inline bool socket_data_to_static_type(const eNodeSocketDatatype type, Fn &&fn)
  * \note ID user reference-counting and changing the `nodes_by_id` vector are up to the caller.
  */
 void node_free_node(bNodeTree *tree, bNode &node);
+
+/**
+ * Free the #NodeImageLayer storage of the output sockets of Image and Render Layers compositor
+ * nodes. That storage is only used by older files and for forward compatibility when writing.
+ */
+void node_free_legacy_socket_storage(bNode &node);
 
 /**
  * Iterate over all ID usages of the given node.

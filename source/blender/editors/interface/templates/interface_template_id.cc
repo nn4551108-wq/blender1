@@ -1069,7 +1069,7 @@ static void template_id_menu_draw(const bContext *C, Menu *menu)
   if (idptr.has_data()) {
     ID *idfrom = ptr.owner_id;
     ID *id = static_cast<ID *>(idptr.data);
-    const bool prop_flag = RNA_property_flag(pprop.prop);
+    const int prop_flag = RNA_property_flag(pprop.prop);
     const int real_users = ID_REAL_USERS(id);
     const bool is_object_mode = (idfrom && GS(idfrom->name) == ID_OB &&
                                  ((id_cast<Object *>(idfrom))->mode & OB_MODE_EDIT));
@@ -1300,18 +1300,19 @@ static void template_ID(const bContext *C,
                              TIP_("Packed library data-block, click to unpack and make local"));
         }
         else if (id->tag & ID_TAG_INDIRECT) {
-          but = uiDefIconBut(block,
-                             ButtonType::But,
-                             ICON_LIBRARY_DATA_INDIRECT,
-                             0,
-                             0,
-                             UI_UNIT_X,
-                             UI_UNIT_Y,
-                             nullptr,
-                             0,
-                             0,
-                             TIP_("Indirect library data-block, cannot be made local, "
-                                  "Shift + Click to create a library override hierarchy"));
+          but = uiDefIconBut(
+              block,
+              ButtonType::But,
+              ICON_LIBRARY_DATA_INDIRECT,
+              0,
+              0,
+              UI_UNIT_X,
+              UI_UNIT_Y,
+              nullptr,
+              0,
+              0,
+              TIP_("Indirect library data-block, click to make local if unused by other linked "
+                   "data-blocks, Shift + Click to create a library override hierarchy"));
         }
         else {
           but = uiDefIconBut(block,

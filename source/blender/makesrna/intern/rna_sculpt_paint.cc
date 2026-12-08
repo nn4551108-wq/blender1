@@ -673,6 +673,9 @@ static std::optional<std::string> rna_UnifiedPaintSettings_path(const PointerRNA
   {
     return "tool_settings.curves_sculpt.unified_paint_settings";
   }
+  if (rna_UnifiedPaintSettings_address_get(&tool_settings->imapaint.paint) == ptr->data) {
+    return "tool_settings.image_paint.unified_paint_settings";
+  }
   return std::nullopt;
 }
 
@@ -850,6 +853,20 @@ static void rna_def_paint(BlenderRNA *brna)
       srna, "show_auto_smooth_curve", "Show Auto-Smooth Curve", PAINT_CURVE_SHOW_AUTO_SMOOTH);
   rna_def_paint_curve_visibility_flag(
       srna, "show_spacing_curve", "Show Spacing Curve", PAINT_CURVE_SHOW_SPACING);
+  rna_def_paint_curve_visibility_flag(
+      srna, "show_plane_offset_curve", "Show Plane Offset Curve", PAINT_CURVE_SHOW_PLANE_OFFSET);
+  rna_def_paint_curve_visibility_flag(
+      srna, "show_area_radius_curve", "Show Area Radius Curve", PAINT_CURVE_SHOW_AREA_RADIUS);
+  rna_def_paint_curve_visibility_flag(
+      srna, "show_flow_curve", "Show Flow Curve", PAINT_CURVE_SHOW_FLOW);
+  rna_def_paint_curve_visibility_flag(
+      srna, "show_wet_mix_curve", "Show Wet Mix Curve", PAINT_CURVE_SHOW_WET_MIX);
+  rna_def_paint_curve_visibility_flag(srna,
+                                      "show_wet_persistence_curve",
+                                      "Show Wet Persistence Curve",
+                                      PAINT_CURVE_SHOW_WET_PERSISTENCE);
+  rna_def_paint_curve_visibility_flag(
+      srna, "show_density_curve", "Show Density Curve", PAINT_CURVE_SHOW_DENSITY);
 
   /* Unified Paint Settings */
   prop = RNA_def_property(srna, "unified_paint_settings", PROP_POINTER, PROP_NONE);
@@ -1783,6 +1800,7 @@ static void rna_def_particle_edit(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Keys", "How many keys to make new particles with");
 
   prop = RNA_def_property(srna, "brush", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "ParticleBrush");
   RNA_def_property_pointer_funcs(prop, "rna_ParticleEdit_brush_get", nullptr, nullptr, nullptr);
   RNA_def_property_ui_text(prop, "Brush", "");
@@ -2003,6 +2021,7 @@ static void rna_def_gpencil_sculpt(BlenderRNA *brna)
   RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
 
   prop = RNA_def_property(srna, "guide", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "GPencilSculptGuide");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(prop, "Guide", "");
