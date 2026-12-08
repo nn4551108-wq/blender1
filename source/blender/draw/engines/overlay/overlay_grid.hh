@@ -82,7 +82,7 @@ class Grid : Overlay {
       auto &sub = grid_ps_.sub("grid");
       sub.shader_set(res.shaders->grid.get());
       sub.bind_ubo("steps", &grid_steps_buf_);
-      sub.push_constant("flag", &flags_);
+      sub.push_constant("flags", &flags_);
       sub.push_constant("num_lines", &num_lines_);
       sub.push_constant("camera_level", &grid_level_);
       sub.push_constant("camera_offset", &grid_offset_);
@@ -181,6 +181,9 @@ class Grid : Overlay {
     grid_offset_.x = 0.5f * (v2d->cur.xmax + v2d->cur.xmin);
     grid_offset_.y = 0.5f * (v2d->cur.ymax + v2d->cur.ymin);
     grid_offset_.z = 0.0f;
+
+    /* Restrict center to clip. Otherwise, user moving away from image will see grid vanish. */
+    grid_offset_ = math::clamp(grid_offset_, float3(0.0f), grid_clip_dist_);
 
     /* Query grid image zoom level. Then find the lowest relevant grid level + fractional. */
     float dist = ED_space_image_zoom_level(v2d, SI_GRID_STEPS_LEN) * 4.0f;
