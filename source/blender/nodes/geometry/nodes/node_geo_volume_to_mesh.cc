@@ -13,6 +13,7 @@
 #include "BKE_mesh.hh"
 #include "BKE_volume.hh"
 #include "BKE_volume_grid.hh"
+#include "BKE_mesh_remesh_voxel.hh"
 #include "BKE_volume_to_mesh.hh"
 
 #include "GEO_foreach_geometry.hh"
@@ -62,6 +63,9 @@ static void node_declare(NodeDeclarationBuilder &b)
       .default_value(64.0f)
       .min(0.0f)
       .usage_by_single_menu(VOLUME_TO_MESH_RESOLUTION_MODE_VOXEL_AMOUNT);
+  b.add_input<decl::Bool>("Fix Poles"_ustr)
+      .default_value(false)
+      .description("Produces fewer poles and a better topology flow.");
   b.add_input<decl::Float>("Threshold"_ustr)
       .default_value(0.1f)
       .description("Values larger than the threshold are inside the generated mesh");
@@ -96,7 +100,8 @@ static Mesh *create_mesh_from_volume_grids(Span<const openvdb::GridBase *> grids
                                            GeoNodeExecParams &params,
                                            const float threshold,
                                            const float adaptivity,
-                                           const bke::VolumeToMeshResolution &resolution)
+                                           const bke::VolumeToMeshResolution &resolution,
+                                           const bool fix_poles)
 {
   Array<bke::VolumeToMeshDataResult> mesh_data(grids.size());
   for (const int i : grids.index_range()) {
@@ -149,10 +154,17 @@ static Mesh *create_mesh_from_volume_grids(Span<const openvdb::GridBase *> grids
 
   geometry::debug_randomize_mesh_order(mesh);
 
+  if (fix_poles) {
+    Mesh *fixed_mesh = BKE_mesh_remesh_voxel_fix_poles(mesh);
+    if (fixed_mesh != nullptr) {
+      mesh = fixed_mesh;
+    }
+  }
+
   return mesh;
 }
 
-static Mesh *create_mesh_from_volume(GeometrySet &geometry_set, GeoNodeExecParams &params)
+static Mesh *create_mesh_from_volume(GeometrySet &geometry_set, GeoNodeExecParams &params, bool fix_poles)
 {
   const Volume *volume = geometry_set.get_volume();
   if (volume == nullptr) {
@@ -190,7 +202,8 @@ static Mesh *create_mesh_from_volume(GeometrySet &geometry_set, GeoNodeExecParam
                                        params,
                                        params.get_input<float>("Threshold"_ustr),
                                        params.get_input<float>("Adaptivity"_ustr),
-                                       resolution);
+                                       resolution,
+                                       params.get_input<bool>("Fix Poles"_ustr));
 }
 
 #endif /* WITH_OPENVDB */
@@ -198,9 +211,10 @@ static Mesh *create_mesh_from_volume(GeometrySet &geometry_set, GeoNodeExecParam
 static void node_geo_exec(GeoNodeExecParams params)
 {
 #ifdef WITH_OPENVDB
+  const bool fix_poles = params.get_input<bool>("Fix Poles"_ustr);
   GeometrySet geometry_set = params.extract_input<GeometrySet>("Volume"_ustr);
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
-    Mesh *mesh = create_mesh_from_volume(geometry_set, params);
+    Mesh *mesh = create_mesh_from_volume(geometry_set, params, fix_poles);
     geometry_set.replace_mesh(mesh);
     geometry_set.keep_only({GeometryComponent::Type::Mesh, GeometryComponent::Type::Edit});
   });
