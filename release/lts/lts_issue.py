@@ -6,7 +6,12 @@ __all__ = (
     "print_notes",
 )
 
+import concurrent.futures
+import sys
+
 import requests
+
+MAX_WORKERS = 8
 
 
 class ReleaseLogLine:
@@ -127,6 +132,7 @@ def extract_release_notes(version: str, issue: str):
     lines = description.split("\n")
     start_index = lines.index(f"## Blender {version}")
     lines = lines[start_index + 1:]
+    log_lines = []
     for line in lines:
         if not line.strip():
             continue
@@ -138,6 +144,10 @@ def extract_release_notes(version: str, issue: str):
             continue
 
         log_line = ReleaseLogLine(line)
+        if log_line.issue_id or log_line.commit_id:
+            log_lines.append(log_line)
+
+    def log_line_title_set(log_line: ReleaseLogLine) -> ReleaseLogLine:
         if log_line.issue_id:
             issue_url = f"{base_url}/{log_line.issue_repo}/issues/{log_line.issue_id}"
             response = requests.get(issue_url, headers=headers)
@@ -145,7 +155,6 @@ def extract_release_notes(version: str, issue: str):
                 raise ValueError("Issue not found: " + str(log_line.issue_id))
 
             log_line.title = format_title(response.json()["title"])
-            yield log_line
         elif log_line.commit_id:
             commit_url = f"{base_url}/{log_line.commit_repo}/git/commits/{log_line.commit_id}"
             response = requests.get(commit_url, headers=headers)
@@ -155,7 +164,13 @@ def extract_release_notes(version: str, issue: str):
             commit_message = response.json()['commit']['message']
             commit_title = commit_message.split("\n")[0]
             log_line.title = format_title(commit_title)
-            yield log_line
+        return log_line
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+        for i, _ in enumerate(executor.map(log_line_title_set, log_lines), 1):
+            print(f"\r[{'#' * (i * 40 // len(log_lines)):<40}] {i}/{len(log_lines)}", end="", file=sys.stderr)
+        print(file=sys.stderr)
+    return log_lines
 
 
 def print_notes(version: str, format: str, issue: str, sort: bool):
