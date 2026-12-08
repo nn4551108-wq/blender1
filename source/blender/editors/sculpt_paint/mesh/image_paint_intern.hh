@@ -100,7 +100,8 @@ struct BlurScratchTiles {
         modified(tiles_num, true),
         colors_secondary(tiles_num),
         dilated_pixels(tiles_num)
-  {}
+  {
+  }
 };
 
 struct ImageData : NonCopyable {
