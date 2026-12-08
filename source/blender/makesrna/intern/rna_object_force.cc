@@ -273,6 +273,12 @@ static void rna_Cache_toggle_disk_cache(Main * /*bmain*/, Scene * /*scene*/, Poi
 
   PTCacheID pid = BKE_ptcache_id_find(ob, scene, cache);
 
+  if (pid.cache && pid.type == PTCACHE_TYPE_RIGIDBODY) {
+    /* Rigid body worlds only support memory cache. */
+    cache->flag &= ~PTCACHE_DISK_CACHE;
+    return;
+  }
+
   /* smoke can only use disk cache */
   if (pid.cache && pid.type != PTCACHE_TYPE_SMOKE_DOMAIN) {
     BKE_ptcache_toggle_disk_cache(&pid);
