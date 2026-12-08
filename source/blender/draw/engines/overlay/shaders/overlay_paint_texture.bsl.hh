@@ -7,6 +7,7 @@
 #include "draw_colormanagement.bsl.hh"
 #include "draw_model.bsl.hh"
 #include "draw_view.bsl.hh"
+#include "gpu_shader_tiled_image_lookup.bsl.hh"
 #include "overlay_common.bsl.hh"
 
 namespace overlay::paint::texture {
@@ -25,8 +26,11 @@ struct Resources {
   [[push_constant]] float opacity; /* `1.0f` by default. */
   [[push_constant]] bool mask_invert_stencil;
   [[push_constant]] bool mask_image_premultiplied;
+  [[push_constant]] bool is_image_tile;
 
   [[sampler(0)]] sampler2D mask_image;
+  [[sampler(1)]] sampler2DArray mask_tiles;
+  [[sampler(2)]] sampler1DArray mask_mapping;
 };
 
 /**
@@ -68,15 +72,33 @@ void frag_main([[resource_table]] const Resources &srt,
                [[in]] const VertOut &v_out,
                [[out]] FragOut &frag_out)
 {
-  float4 mask = texture_read_as_srgb(srt.mask_image, srt.mask_image_premultiplied, v_out.uv);
-  mask.a = 1.0f;
+  float4 mask;
+  bool tile_missing = false;
 
-  if (srt.mask_invert_stencil) {
-    mask.rgb = 1.0f - mask.rgb;
+  if (srt.is_image_tile) {
+    float3 uv_coords = float3(v_out.uv, 0.0f);
+    if (tiled_image_lookup(uv_coords, srt.mask_tiles, srt.mask_mapping)) {
+      mask = texture_read_as_srgb(srt.mask_tiles, srt.mask_image_premultiplied, uv_coords);
+      mask.a = 1.0f;
+    }
+    else {
+      mask = float4(0.0f);
+      tile_missing = true;
+    }
   }
-  float mask_step = smoothstep(0.0f, 3.0f, mask.r + mask.g + mask.b);
-  mask.rgb *= srt.mask_color;
-  mask.a = mask_step * srt.opacity;
+  else {
+    mask = texture_read_as_srgb(srt.mask_image, srt.mask_image_premultiplied, v_out.uv);
+    mask.a = 1.0f;
+  }
+
+  if (!tile_missing) {
+    if (srt.mask_invert_stencil) {
+      mask.rgb = 1.0f - mask.rgb;
+    }
+    float mask_step = smoothstep(0.0f, 3.0f, mask.r + mask.g + mask.b);
+    mask.rgb *= srt.mask_color;
+    mask.a = mask_step * srt.opacity;
+  }
 
   frag_out.color = mask;
   frag_out.line_output = float4(0.0f);

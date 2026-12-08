@@ -177,7 +177,7 @@ class Paints : Overlay {
                           mask_textures.need_tile_mapping ? mask_textures.tile_mapping :
                                                             dummy_tile_data_tx_);
         pass.push_constant("is_image_tile", mask_textures.need_tile_mapping);
-        pass.push_constant("mask_premultiplied", mask_premult);
+        pass.push_constant("mask_image_premultiplied", mask_premult);
         pass.push_constant("mask_invert_stencil", mask_inverted);
         pass.push_constant("mask_color", float3(paint_settings.stencil_col));
         pass.push_constant("opacity", state.overlay.texture_paint_mode_opacity);
