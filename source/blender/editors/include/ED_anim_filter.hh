@@ -1210,10 +1210,9 @@ struct ChannelTreeSettings {
   /* Draw property sliders for fcurve channels that resolve to a property. */
   bool show_property_sliders = false;
 
-  /* Whether this is the dopesheet or graph editor. */
-  bool is_dopesheet = false;
-  /* If dopesheet, which mode. */
-  eAnimEdit_Context dopesheet_mode = eAnimEdit_Context::SACTCONT_ACTION;
+  /* Whether the channel tree is for the shape key editor.
+   * \see ChannelTreeView::is_shape_key_editor() */
+  bool is_shape_key_editor = false;
 
   ChannelTreeSettings(const CollectionFilters &filters)
   {

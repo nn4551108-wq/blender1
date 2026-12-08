@@ -405,17 +405,20 @@ class ChannelTreeView : public ui::AbstractTreeView {
   }
 
   /**
-   * The dopesheet mode this tree view is for, if any.
+   * Whether this is a channel tree for the shape key editor.
    *
-   * If it's not for a dopesheet mode at all (e.g. the graph editor),
-   * returns nullopt.
+   * In general we want to avoid "is this X editor" queries for UI differences,
+   * but the shape key editor is different/strange in several ways that are
+   * nonsensical outside of its context. So rather than itemize them all, we
+   * just check if we're in the shape key editor or not.
+   *
+   * In the future we may want to revisit the shape key editor design to make
+   * it only differ in ways that are also (potentially) meaningful outside of
+   * its context, and then properly itemize those.
    */
-  std::optional<eAnimEdit_Context> dopesheet_mode() const
+  bool is_shape_key_editor() const
   {
-    if (!tree_settings_.is_dopesheet) {
-      return std::nullopt;
-    }
-    return tree_settings_.dopesheet_mode;
+    return tree_settings_.is_shape_key_editor;
   }
 
   bool show_property_sliders() const
@@ -495,8 +498,8 @@ std::optional<ChannelItem::SliderProperty> ChannelItem::get_row_slider_property(
   const ChannelTreeView &tree_view = static_cast<ChannelTreeView &>(this->get_tree_view());
 
   /* Special case for shape key summary channels in shape key mode of dopesheet. */
-  if (tree_view.dopesheet_mode() == std::optional(SACTCONT_SHAPEKEY) &&
-      channel_.type() == AnimationChannelType::SUMMARY && channel_.source_is_type(RNA_ShapeKey))
+  if (tree_view.is_shape_key_editor() && channel_.type() == AnimationChannelType::SUMMARY &&
+      channel_.source_is_type(RNA_ShapeKey))
   {
     const SummaryChannel &summary_channel = static_cast<const SummaryChannel &>(channel_);
     if (!summary_channel.children().is_empty() && !this->is_collapsed()) {
@@ -546,7 +549,7 @@ std::optional<ChannelItem::SliderProperty> ChannelItem::get_row_slider_property(
 void ChannelItem::build_row_settings(const ChannelTreeView &tree_view, ui::Layout &layout)
 {
   /* Special case for shape key mode of dopesheet. */
-  if (tree_view.dopesheet_mode() == std::optional(SACTCONT_SHAPEKEY)) {
+  if (tree_view.is_shape_key_editor()) {
     if (channel_.type() != AnimationChannelType::SUMMARY || !channel_.source_is_type(RNA_ShapeKey))
     {
       /* Only the shape key summary channels get settings. Otherwise it's easy to
