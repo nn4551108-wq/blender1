@@ -98,13 +98,6 @@ static ufbxw_coordinate_axis fbx_coordinate_axis(const float3 &axis)
 /* ufbx_write threading: similar to their upstream `extra/ufbxw_cpp_threads.h`,
  * except using our own task pool. */
 
-static void *ufbxw_sync_init(void * /*user*/)
-{
-  /* No context is needed, but ufbx_write requires the callback and a non-null result. */
-  static char dummy;
-  return &dummy;
-}
-
 static void ufbxw_sync_wait(void * /*user*/, void * /*ctx*/, uint32_t *p_value, uint32_t ref_value)
 {
   std::atomic_ref(*p_value).wait(ref_value, std::memory_order_acquire);
@@ -152,7 +145,6 @@ static void ufbxw_pool_free(void * /*user*/, ufbxw_thread_pool_context ctx)
 
 static void setup_ufbxw_threading(ufbxw_save_opts &opts)
 {
-  opts.thread_sync.init_fn = ufbxw_sync_init;
   opts.thread_sync.wait_fn = ufbxw_sync_wait;
   opts.thread_sync.notify_fn = ufbxw_sync_notify;
   opts.thread_pool.init_fn = ufbxw_pool_init;
