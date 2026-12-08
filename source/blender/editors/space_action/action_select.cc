@@ -2401,8 +2401,11 @@ static wmOperatorStatus select_by_type_exec(bContext *C, wmOperator *op)
 
   if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
     using namespace ed::animfilter;
-    ChannelArena &channels = ed::action::get_summary_tree(*C);
-    if (SummaryChannel *root = channels.root()) {
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
+    if (!arena.has_value()) {
+      return OPERATOR_CANCELLED;
+    }
+    if (SummaryChannel *root = arena->root()) {
       foreach_channel(*root, [&](AnimationChannel &channel) {
         if (channel.type() != AnimationChannelType::DATA) {
           return;
