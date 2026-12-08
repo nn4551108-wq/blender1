@@ -223,7 +223,7 @@ void Strip::createStrip(const vector<StrokeVertex *> &iStrokeVertices)
       Vec2r userDir = svPrev->attribute().getAttributeVec2f("orientation");
       if (userDir.norm() > 1e-6) {
         userDir.normalize();
-        real dp = userDir * orthDir;
+        real dp = userDir * orthDirPrev;
         if (dp < 0) {
           userDir = userDir * (-1.0f);
         }
