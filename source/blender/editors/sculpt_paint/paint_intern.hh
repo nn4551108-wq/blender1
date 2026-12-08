@@ -332,11 +332,11 @@ struct PaintStroke : NonCopyable, NonMovable {
                           PaintMode mode,
                           bool first_modal);
   bool update_regular_stroke(bContext *C,
-                          wmOperator *op,
-                          const Brush &brush,
-                          const PaintSample &sample_average,
-                          float pressure,
-                          PaintMode mode);
+                             wmOperator *op,
+                             const Brush &brush,
+                             const PaintSample &sample_average,
+                             float pressure,
+                             PaintMode mode);
 };
 
 float2 paint_stroke_jitter_pos(Paint *paint,
