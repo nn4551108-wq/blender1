@@ -773,7 +773,7 @@ void ExperimentalTexturePaintStroke::update_step(wmOperator * /*op*/, const Stro
   /* TODO: 'restore' support */
 
   const bke::PaintRuntime &paint_runtime = *this->paint->runtime;
-  const float overlap = paint_runtime.overlap_factor;
+  const float overlap = (brush->flag & BRUSH_ACCUMULATE) ? paint_runtime.overlap_factor : 1.0f;
   const float pressure = BKE_brush_use_alpha_pressure(brush) ?
                              BKE_curvemapping_evaluateF(brush->curve_strength, 0, cache.pressure) :
                              1.0f;
