@@ -234,7 +234,7 @@ static bool paint_brush_type_require_inbetween_mouse_events(const Brush &brush,
 
 void PaintStroke::update_texture_coords(const Brush &brush,
                                         const PaintMode mode,
-                                        const float2 mouse)
+                                        const float2 &mouse)
 {
   if (!paint_supports_dynamic_tex_coords(brush, mode)) {
     return;
@@ -259,7 +259,7 @@ void PaintStroke::update_texture_coords(const Brush &brush,
   }
 }
 
-void PaintStroke::apply_texture_randomization(const Brush &brush)
+void PaintStroke::apply_brush_randomization(const Brush &brush)
 {
   bke::PaintRuntime &paint_runtime = *this->paint->runtime;
 
@@ -415,7 +415,7 @@ bool PaintStroke::update(bContext *C,
     is_dry_run = !this->update_rake_rotation(brush, mode, mouse_init);
   }
 
-  this->apply_texture_randomization(brush);
+  this->apply_brush_randomization(brush);
 
   if (!location_sampled) {
     if (mode != PaintMode::Texture2D) {
@@ -498,33 +498,6 @@ std::optional<PaintStroke::StrokeStep> PaintStroke::sample_step(bContext *C,
   const Brush &brush = *BKE_paint_brush_for_read(this->paint);
   bke::PaintRuntime *paint_runtime = this->paint->runtime;
 
-/* the following code is adapted from texture paint. It may not be needed but leaving here
- * just in case for reference (code in texpaint removed as part of refactoring).
- * It's strange that only texpaint had these guards. */
-#if 0
-  /* special exception here for too high pressure values on first touch in
-   * windows for some tablets, then we just skip first touch. */
-  if (tablet && (pressure >= 0.99f) &&
-      ((pop->s.brush.flag & BRUSH_SPACING_PRESSURE) ||
-       BKE_brush_use_alpha_pressure(pop->s.brush) || BKE_brush_use_size_pressure(pop->s.brush)))
-  {
-    return std::nullopt;
-  }
-
-  /* This can be removed once fixed properly in
-   * BKE_brush_painter_paint(
-   *     BrushPainter *painter, BrushFunc func,
-   *     float *pos, double time, float pressure, void *user);
-   * at zero pressure we should do nothing 1/2^12 is 0.0002
-   * which is the sensitivity of the most sensitive pen tablet available */
-  if (tablet && (pressure < 0.0002f) &&
-      ((pop->s.brush.flag & BRUSH_SPACING_PRESSURE) ||
-       BKE_brush_use_alpha_pressure(pop->s.brush) || BKE_brush_use_size_pressure(pop->s.brush)))
-  {
-    return std::nullopt;
-  }
-#endif
-
   /* copy last position -before- jittering, or space fill code
    * will create too many dabs */
   this->last_mouse_position = mval;
@@ -548,13 +521,12 @@ std::optional<PaintStroke::StrokeStep> PaintStroke::sample_step(bContext *C,
 
   float3 location;
   bool is_location_is_set;
-  const bool is_step_ready = update(
+  paint_runtime->is_step_ready = update(
       C, brush, mode, mval, mouse_out, pressure, location, &is_location_is_set);
-  paint_runtime->last_hit = is_step_ready;
   if (is_location_is_set) {
     copy_v3_v3(paint_runtime->last_location, location);
   }
-  if (!is_step_ready) {
+  if (!paint_runtime->is_step_ready) {
     return std::nullopt;
   }
 

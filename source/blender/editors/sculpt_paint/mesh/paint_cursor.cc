@@ -186,7 +186,7 @@ void mesh_cursor_update_and_init(PaintCursorOverlayContext &pcontext)
     pcontext.normal = info.normal;
   }
   else {
-    pcontext.is_cursor_over_mesh = paint_runtime.last_hit;
+    pcontext.is_cursor_over_mesh = paint_runtime.is_step_ready;
     pcontext.location = paint_runtime.last_location;
   }
 

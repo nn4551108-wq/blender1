@@ -138,7 +138,7 @@ struct PaintRuntime : NonCopyable, NonMovable {
    * Valid only while stroke is active.
    */
   float3 last_location = float3(0.0f, 0.0f, 0.0f);
-  bool last_hit = false;
+  bool is_step_ready = false;
 
   float2 anchored_initial_mouse = float2(0.0f, 0.0f);
 

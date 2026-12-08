@@ -282,20 +282,18 @@ struct PaintStroke : NonCopyable, NonMovable {
 
  private:
   void done(bContext *C, bool is_cancel);
-  /**
-   * Update texture coordinates.
-   */
-  void update_texture_coords(const Brush &brush, PaintMode mode, const float2 mouse);
-  /**
-   * Apply random brush rotations after the stroke-specific rotation was calculated.
-   */
-  void apply_texture_randomization(const Brush &brush);
+  void update_texture_coords(const Brush &brush, PaintMode mode, const float2 &mouse);
+  void apply_brush_randomization(const Brush &brush);
   /**
    * Update the anchored stroke position.
+   *
+   * \param mouse: The mouse position, modified to the center position of the anchored stroke.
    */
   std::optional<float3> update_anchored_stroke(const Brush &brush, PaintMode mode, float2 &mouse);
   /**
-   * Update rake rotation. Returns false when the stroke is still a dry run.
+   * Update rake rotation.
+   *
+   * \returns false when the stroke is still a dry run.
    */
   bool update_rake_rotation(const Brush &brush, PaintMode mode, const float2 mouse_init);
   bool update(bContext *C,
@@ -309,8 +307,8 @@ struct PaintStroke : NonCopyable, NonMovable {
   /**
    * Sample the current stroke input and prepare a new step when one should be added.
    *
-   * Returns an nothing when there is no valid location, when stroke is still
-   * waiting for enough motion, or when the sample falls inside a dash gap.
+   * \returns An empty optional when there is no valid location, when the stroke is still waiting
+   * for enough motion, or when the sample falls inside a dash gap.
    */
   std::optional<StrokeStep> sample_step(bContext *C, float2 mval, float pressure);
 
