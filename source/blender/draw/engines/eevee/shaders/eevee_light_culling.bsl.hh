@@ -116,6 +116,57 @@ void cull_main([[resource_table]] Cull &srt,
   }
 }
 
+uint4 light_sort_data(LightData light, int i)
+{
+  LightSpotData spot = light.spot;
+  LightAreaData area = light.area;
+  /* Skip the resource id and tile-map index since they depend on the depsgraph eval order. */
+  switch (i) {
+    case 0:
+      return floatBitsToUint(light.object_to_world.x);
+    case 1:
+      return floatBitsToUint(light.object_to_world.y);
+    case 2:
+      return floatBitsToUint(light.object_to_world.z);
+    case 3:
+      return floatBitsToUint(light.power_factor);
+    case 4:
+      return floatBitsToUint(float4(float3(light.color), light.shape_power));
+    case 5:
+      return floatBitsToUint(
+          float4(light.point_power, light.filter_radius, light.lod_min, spot.spot_mul));
+    case 6:
+      return uint4(uint(light.type), uint(light.flags), light.light_set_membership);
+    case 7:
+      return floatBitsToUint(float4(float3(spot.local.shadow_position), spot.local.shadow_radius));
+    case 8:
+      return floatBitsToUint(float4(spot.local.shape_radius,
+                                    spot.local.influence_radius_max,
+                                    spot.local.influence_radius_invsqr_surface,
+                                    spot.local.influence_radius_invsqr_volume));
+    case 9:
+      if (is_area_light(light.type)) {
+        return floatBitsToUint(float4(area.size, area.shadow_scale, 0.0f));
+      }
+      return floatBitsToUint(float4(spot.spot_size_inv, spot.spot_tan, spot.spot_bias));
+  }
+  return uint4(0u);
+}
+
+int light_data_compare(LightData a, LightData b)
+{
+  for (int i = 0; i < 10; i++) {
+    uint4 a_data = light_sort_data(a, i);
+    uint4 b_data = light_sort_data(b, i);
+    for (int c = 0; c < 4; c++) {
+      if (a_data[c] != b_data[c]) {
+        return (a_data[c] < b_data[c]) ? -1 : 1;
+      }
+    }
+  }
+  return 0;
+}
+
 /**
  * Sort the lights by their Z distance to the camera.
  * Outputs ordered light buffer.
@@ -158,6 +209,8 @@ void sort_main([[resource_table]] Sort &srt,
   uint local_key = srt.in_key_buf[src_index];
 
   int prefix_sum = 0;
+  /* Number of lights at the same depth, including this one. */
+  int same_depth_len = 0;
   /* Iterate over the whole key buffer. */
   uint iter = divide_ceil(srt.light_cull_buf.visible_count, group_size);
   for (uint i = 0u; i < iter; i++) {
@@ -175,14 +228,28 @@ void sort_main([[resource_table]] Sort &srt,
         prefix_sum++;
       }
       else if (srt.zdists_cache[j] == local_zdist) {
-        /* Same depth, use index to order and avoid same prefix for 2 different lights. */
-        if (srt.in_key_buf[group_size * i + j] < local_key) {
-          prefix_sum++;
-        }
+        same_depth_len++;
       }
     }
 
     barrier();
+  }
+
+  /* Same depth, use the light data then the index to order and avoid same prefix for 2 different
+   * lights. Done in a separate loop since comparing the light data in the loop above makes it
+   * slower even when no lights share depth. */
+  if (same_depth_len > 1) {
+    LightData local_light = srt.in_light_buf[local_key];
+    for (uint i = 0u; i < srt.light_cull_buf.visible_count; i++) {
+      if (srt.in_zdist_buf[i] == local_zdist) {
+        uint key = srt.in_key_buf[i];
+        LightData light = srt.in_light_buf[key];
+        int order = light_data_compare(light, local_light);
+        if (order < 0 || (order == 0 && key < local_key)) {
+          prefix_sum++;
+        }
+      }
+    }
   }
 
   if (valid_thread) {
