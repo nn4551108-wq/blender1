@@ -23,6 +23,7 @@ set(SRC
   intermediate.cc
   metadata.cc
   namespace.cc
+  preprocessor.cc
   processor.cc
   resource_table.cc
   string.cc
