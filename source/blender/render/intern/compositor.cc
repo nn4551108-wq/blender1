@@ -552,8 +552,8 @@ class Context : public compositor::Context {
           GPUTextureCreateFlags::HighBitDepth | GPUTextureCreateFlags::Premultiplied);
       render->result_has_gpu_texture_caches = true;
       pass_data.set_precision(compositor::Result::precision(GPU_texture_format(pass_texture)));
-      const ImplicitSharedValue<compositor::GPUTextureReference> *texture_reference =
-          new ImplicitSharedValue<compositor::GPUTextureReference>(pass_texture);
+      const auto *texture_reference = new ImplicitSharedValue<compositor::GPUTextureReference>(
+          pass_texture);
       pass_data.share_data(pass_texture, ImplicitSharingPtr<>(texture_reference));
       cached_gpu_passes_.append(pass_texture);
     }

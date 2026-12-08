@@ -263,8 +263,8 @@ class Context : public compositor::Context {
     if (DRW_viewport_pass_texture_exists(pass_name)) {
       gpu::Texture *pass_texture = DRW_viewport_pass_texture_get(pass_name).gpu_texture();
       compositor::Result pass = compositor::Result(*this, GPU_texture_format(pass_texture));
-      const ImplicitSharedValue<compositor::GPUTextureReference> *texture_reference =
-          new ImplicitSharedValue<compositor::GPUTextureReference>(pass_texture);
+      const auto *texture_reference = new ImplicitSharedValue<compositor::GPUTextureReference>(
+          pass_texture);
       pass.share_data(pass_texture, ImplicitSharingPtr<>(texture_reference));
       return pass;
     }
@@ -274,8 +274,8 @@ class Context : public compositor::Context {
     if (STREQ(pass_name, RE_PASSNAME_COMBINED)) {
       gpu::Texture *combined_texture = DRW_context_get()->viewport_texture_list_get()->color;
       compositor::Result pass = compositor::Result(*this, GPU_texture_format(combined_texture));
-      const ImplicitSharedValue<compositor::GPUTextureReference> *texture_reference =
-          new ImplicitSharedValue<compositor::GPUTextureReference>(combined_texture);
+      const auto *texture_reference = new ImplicitSharedValue<compositor::GPUTextureReference>(
+          combined_texture);
       pass.share_data(combined_texture, ImplicitSharingPtr<>(texture_reference));
       return pass;
     }

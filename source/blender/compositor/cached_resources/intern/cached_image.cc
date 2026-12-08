@@ -338,8 +338,7 @@ CachedImage::CachedImage(Context &context,
                                         GPUTextureCreateFlags::Premultiplied;
     texture_ = IMB_create_gpu_texture("Image Texture", linear_image_buffer, flags);
 
-    const ImplicitSharedValue<GPUTextureReference> *texture_reference =
-        new ImplicitSharedValue<GPUTextureReference>(texture_);
+    const auto *texture_reference = new ImplicitSharedValue<GPUTextureReference>(texture_);
     this->result.share_data(texture_, ImplicitSharingPtr<>(texture_reference));
   }
   else {
