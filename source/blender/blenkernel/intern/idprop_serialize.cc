@@ -285,10 +285,10 @@ struct DictionaryEntryParser {
 
     Vector<PrimitiveType> result;
     for (const std::shared_ptr<Value> &element : value->get()->as_array_value()->elements()) {
-      const ValueType *value_typed = static_cast<const ValueType *>(element.get());
-      if (value_typed->type() != value_typed->static_type) {
+      if (element->type() != ValueType::static_type) {
         return std::nullopt;
       }
+      const ValueType *value_typed = static_cast<const ValueType *>(element.get());
       PrimitiveType primitive_value = value_typed->value();
       result.append_as(primitive_value);
     }
