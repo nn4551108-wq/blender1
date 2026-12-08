@@ -70,10 +70,11 @@ void GLIndexBuf::bind_as_ssbo(uint binding)
   BLI_assert(ibo_id_ != 0);
   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, binding, ibo_id_);
 
-#ifndef NDEBUG
-  BLI_assert(binding < 16);
-  GLContext::get()->bound_ssbo_slots |= 1 << binding;
-#endif
+  /* Track the bound slots in all builds, the shared SSBO validation reads this mask. */
+  BLI_assert(binding < GPU_SSBO_TRACKING_MAX);
+  if (binding < GPU_SSBO_TRACKING_MAX) {
+    GLContext::get()->bound_ssbo_slots |= 1 << binding;
+  }
 }
 
 void GLIndexBuf::read(uint32_t *data) const
@@ -107,6 +108,7 @@ void GLIndexBuf::update_sub(uint start, uint len, const void *data)
 void GLIndexBuf::copy_sub(IndexBuf &source_buf, Span<IndexBufCopyRange> ranges)
 {
   GLIndexBuf &src = static_cast<GLIndexBuf &>(source_buf);
+#ifndef NDEBUG
   for (const IndexBufCopyRange &range : ranges) {
     BLI_assert(!is_subrange_);
     BLI_assert(!src.is_subrange_);
@@ -119,6 +121,7 @@ void GLIndexBuf::copy_sub(IndexBuf &source_buf, Span<IndexBufCopyRange> ranges)
   }
   BLI_assert_msg(ibo_id_, "GPU_indexbuf_use() not called on this buffer");
   BLI_assert_msg(src.ibo_id_, "GPU_indexbuf_use() not called on the source buffer");
+#endif
 
   if (G.debug & G_DEBUG_GPU) {
     gpu_indexbuf_validate_non_overlapping_copy_ranges(*this, source_buf, ranges);

@@ -98,6 +98,7 @@ IDTypeInfo IDType_ID_LINK_PLACEHOLDER = {
     .init_data = nullptr,
     .copy_data = nullptr,
     .free_data = nullptr,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = nullptr,
     .foreach_cache = nullptr,
@@ -105,6 +106,7 @@ IDTypeInfo IDType_ID_LINK_PLACEHOLDER = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = nullptr,
     .blend_read_data = nullptr,
@@ -656,9 +658,13 @@ bool BKE_lib_id_make_local(Main *bmain, ID *id, const int flags)
 {
   const bool lib_local = (flags & LIB_ID_MAKELOCAL_FULL_LIBRARY) != 0;
 
-  /* Skip indirectly linked IDs, unless the whole library is made local, or handling them is
-   * explicitly requested. */
-  if (!(lib_local || (flags & LIB_ID_MAKELOCAL_INDIRECT) != 0) && (id->tag & ID_TAG_INDIRECT)) {
+  /* Skip indirectly linked IDs, unless the whole library is made local, handling them is
+   * explicitly requested, or the ID is not actually used by any other linked ID (e.g. an
+   * explicitly linked data-block without users, which is tagged as indirect because it has no
+   * local ID users). */
+  if (!(lib_local || (flags & LIB_ID_MAKELOCAL_INDIRECT) != 0) && (id->tag & ID_TAG_INDIRECT) &&
+      BKE_library_ID_is_indirectly_used(bmain, id))
+  {
     return false;
   }
 
@@ -1023,6 +1029,29 @@ static void id_swap(Main *bmain,
 
   BKE_idtype_id_foreach_embedded_id_pair(id_a, id_b, [&](ID **embedded_a_p, ID **embedded_b_p) {
     id_embedded_swap(bmain, embedded_a_p, embedded_b_p, do_full_id, remapper_id_a, remapper_id_b);
+    /* Manual 'remap' of owner pointer in embedded ID.
+     *
+     * NOTE: This is done unconditionally here, because this 'owner' pointer in embedded IDs is
+     * closer to a 'private internal pointer' than a regular ID pointer. E.g. in readfile code it
+     * will be set directly to the real address of the owner in direct link code (see
+     * `direct_link_id_embedded_id_owner()`), and is therefore not processed by regular lib linking
+     * process later on.
+     *
+     * NOTE: This is done here, and not in `id_embedded_swap`, to ensure that even if embedded ID
+     * swapping does not happen (e.g. because one of the owner ID does not have embedded ID), all
+     * existing embedded IDs _do_ have a valid owner pointer. */
+    for (const std::pair<ID **, ID *> &item :
+         {std::pair<ID **, ID *>{embedded_a_p, id_a}, std::pair<ID **, ID *>{embedded_b_p, id_b}})
+    {
+      ID *embedded_id = *item.first;
+      if (embedded_id == nullptr) {
+        continue;
+      }
+      const IDTypeInfo *idtype = BKE_idtype_get_info_from_id(embedded_id);
+      if (ID **owner_id_p = idtype->owner_pointer_get(embedded_id, false)) {
+        *owner_id_p = item.second;
+      }
+    }
   });
 
   if (remapper_id_a != nullptr) {
@@ -1082,6 +1111,7 @@ static void id_embedded_swap(Main *bmain,
       /* Cannot swap anything if one of the embedded IDs is nullptr. */
       return;
     }
+    BLI_assert((*embedded_id_a)->id_type() == (*embedded_id_b)->id_type());
 
     /* Do not remap internal references to itself here, since embedded IDs pointers also need to be
      * potentially remapped in owner ID's data, which will also handle embedded IDs data. */
