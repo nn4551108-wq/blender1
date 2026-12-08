@@ -39,7 +39,7 @@ ExternalProject_Add(external_igc_llvm
   PATCH_COMMAND
     ${PATCH_CMD} -p 1 -d
       ${IGC_LLVM_SOURCE_DIR} <
-      ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0001-Remove-__IMAGE_SUPPORT__-macro-for-SPIR.patch &&
+      ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0001-OpenCL-Warn-if-filter_mode-is-linear-in-read_image-i.patch &&
     ${PATCH_CMD} -p 1 -d
       ${IGC_LLVM_SOURCE_DIR} <
       ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0002-Remove-wrong-check-of-__opencl_c_images-feature-macr.patch &&
@@ -48,10 +48,22 @@ ExternalProject_Add(external_igc_llvm
       ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0003-Fix-checking-mechanism-for-read_write-Image-type.patch &&
     ${PATCH_CMD} -p 1 -d
       ${IGC_LLVM_SOURCE_DIR} <
-      ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0004-OpenCL-Allow-undefining-header-only-macros.patch &&
+      ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0004-OpenCL-Diagnose-invalid-conversion-from-pointer-to-v.patch &&
     ${PATCH_CMD} -p 1 -d
       ${IGC_LLVM_SOURCE_DIR} <
-      ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0005-Enable-use-of-GNU-C-extension.patch
+      ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0005-Remove-__IMAGE_SUPPORT__-macro-for-SPIR.patch &&
+    ${PATCH_CMD} -p 1 -d
+      ${IGC_LLVM_SOURCE_DIR} <
+      ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0006-Enable-use-of-GNU-C-extension.patch &&
+    ${PATCH_CMD} -p 1 -d
+      ${IGC_LLVM_SOURCE_DIR} <
+      ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0007-Clang-OpenCL-Add-OpenCL-3.1-language-version-204043.patch &&
+    ${PATCH_CMD} -p 1 -d
+      ${IGC_LLVM_SOURCE_DIR} <
+      ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0008-OpenCL-Fix-extensions-checks-for-3.1-208370.patch &&
+    ${PATCH_CMD} -p 1 -d
+      ${IGC_LLVM_SOURCE_DIR} <
+      ${IGC_OPENCL_CLANG_PATCH_DIR}/clang/0009-Clang-OpenCL-Promote-a-few-extensions-to-OpenCL-3.1-.patch
 )
 add_dependencies(
   external_igc_llvm
