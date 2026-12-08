@@ -34,7 +34,6 @@
 #include "DNA_scene_types.h"
 
 namespace blender {
-enum eNodeInterp_Image : short;
 
 struct AssetWeakReference;
 struct BMFace;
