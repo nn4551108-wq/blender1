@@ -380,9 +380,9 @@ void clothModifier_do(ClothModifierData *clmd,
    * Therefore some fields in simulation data need to be updated accordingly */
   clmd->clothObject->edges = mesh->edges().data();
 
-  /* try to read from cache */
+  /* Only advance the simulation from the previously evaluated frame. */
   bool can_simulate = (framenr == clmd->clothObject->last_frame + 1) &&
-                      !(cache->flag & PTCACHE_BAKED);
+                      (framenr == cache->simframe + 1) && !(cache->flag & PTCACHE_BAKED);
 
   cache_result = BKE_ptcache_read(&pid, float(framenr) + scene->r.subframe, can_simulate);
 
@@ -392,7 +392,8 @@ void clothModifier_do(ClothModifierData *clmd,
     SIM_cloth_solver_set_positions(clmd);
     cloth_to_object(ob, clmd, vertexCos);
 
-    BKE_ptcache_validate(cache, framenr);
+    /* An old cache entry leaves the simulation at the cached frame. */
+    BKE_ptcache_validate(cache, cache_result == PTCACHE_READ_OLD ? cache->simframe : framenr);
 
     if (cache_result == PTCACHE_READ_INTERPOLATED && cache->flag & PTCACHE_REDO_NEEDED) {
       BKE_ptcache_write(&pid, framenr);
