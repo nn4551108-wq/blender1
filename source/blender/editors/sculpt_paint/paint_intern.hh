@@ -289,7 +289,7 @@ struct PaintStroke : NonCopyable, NonMovable {
   /**
    * Apply random brush rotations after the stroke-specific rotation was calculated.
    */
-  void apply_texture_randomization(const Brush &brush, PaintMode mode);
+  void apply_texture_randomization(const Brush &brush);
   /**
    * Update the anchored stroke position.
    */
