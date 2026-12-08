@@ -16,21 +16,22 @@ CCL_NAMESPACE_BEGIN
 
 OptiXDeviceQueue::OptiXDeviceQueue(OptiXDevice *device) : CUDADeviceQueue(device) {}
 
-int OptiXDeviceQueue::num_concurrent_threads(DeviceKernel kernel) const
-{
-  if (!device_kernel_has_intersection(kernel)) {
-    return CUDADeviceQueue::num_concurrent_threads(kernel);
-  }
-
-  /* No occupancy information for OptiX programs, use the upper bound. */
-  const int num_threads = cuda_device_->get_num_multiprocessors() *
-                          cuda_device_->get_max_num_threads_per_multiprocessor();
-  return (num_threads > 0) ? num_threads : INT_MAX;
-}
-
 void OptiXDeviceQueue::init_execution()
 {
   CUDADeviceQueue::init_execution();
+}
+
+static void get_osl_usage(OptiXDevice *optix_device, bool &osl_shading, bool &osl_camera)
+{
+#  ifdef WITH_OSL
+  const OSLGlobals *og = static_cast<const OSLGlobals *>(optix_device->get_cpu_osl_memory());
+  osl_shading = og->use_shading;
+  osl_camera = og->use_camera;
+#  else
+  (void)optix_device;
+  osl_shading = false;
+  osl_camera = false;
+#  endif
 }
 
 static bool is_optix_specific_kernel(DeviceKernel kernel, bool osl_shading, bool osl_camera)
@@ -51,20 +52,31 @@ static bool is_optix_specific_kernel(DeviceKernel kernel, bool osl_shading, bool
   return device_kernel_has_intersection(kernel);
 }
 
+int OptiXDeviceQueue::num_concurrent_threads(DeviceKernel kernel) const
+{
+  OptiXDevice *const optix_device = static_cast<OptiXDevice *>(cuda_device_);
+
+  bool osl_shading, osl_camera;
+  get_osl_usage(optix_device, osl_shading, osl_camera);
+
+  if (!is_optix_specific_kernel(kernel, osl_shading, osl_camera)) {
+    return CUDADeviceQueue::num_concurrent_threads(kernel);
+  }
+
+  /* No occupancy information for OptiX programs, use the upper bound. */
+  const int num_threads = cuda_device_->get_num_multiprocessors() *
+                          cuda_device_->get_max_num_threads_per_multiprocessor();
+  return (num_threads > 0) ? num_threads : INT_MAX;
+}
+
 bool OptiXDeviceQueue::enqueue(DeviceKernel kernel,
                                const int work_size,
                                const DeviceKernelArguments &args)
 {
   OptiXDevice *const optix_device = static_cast<OptiXDevice *>(cuda_device_);
 
-#  ifdef WITH_OSL
-  const OSLGlobals *og = static_cast<const OSLGlobals *>(optix_device->get_cpu_osl_memory());
-  const bool osl_shading = og->use_shading;
-  const bool osl_camera = og->use_camera;
-#  else
-  const bool osl_shading = false;
-  const bool osl_camera = false;
-#  endif
+  bool osl_shading, osl_camera;
+  get_osl_usage(optix_device, osl_shading, osl_camera);
 
   if (!is_optix_specific_kernel(kernel, osl_shading, osl_camera)) {
     return CUDADeviceQueue::enqueue(kernel, work_size, args);
@@ -104,6 +116,12 @@ bool OptiXDeviceQueue::enqueue(DeviceKernel kernel,
   if (kernel == DEVICE_KERNEL_INTEGRATOR_INTERSECT_SUBSURFACE) {
     set_launch_param(offsetof(KernelParamsOptiX, work_counter), sizeof(device_ptr), 1);
     set_launch_param(offsetof(KernelParamsOptiX, work_size), sizeof(int32_t), 2);
+  }
+  if (kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_VOLUME ||
+      kernel == DEVICE_KERNEL_INTEGRATOR_SHADE_VOLUME_RAY_MARCHING)
+  {
+    set_launch_param(offsetof(KernelParamsOptiX, work_counter), sizeof(device_ptr), 2);
+    set_launch_param(offsetof(KernelParamsOptiX, work_size), sizeof(int32_t), 3);
   }
 
   if (kernel == DEVICE_KERNEL_INTEGRATOR_INIT_FROM_CAMERA) {

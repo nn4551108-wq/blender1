@@ -17,18 +17,32 @@
 
 extern "C" __global__ void __raygen__kernel_optix_integrator_shade_volume()
 {
-  const int global_index = optixGetLaunchIndex().x;
-  const int path_index = (kernel_params.path_index_array) ?
-                             kernel_params.path_index_array[global_index] :
-                             global_index;
-  integrator_shade_volume(nullptr, path_index, kernel_params.render_buffer);
+  /* Persistent threads fetch work until done, see the GPU kernel. */
+  for (;;) {
+    const int work_index = int(atomic_fetch_and_add_uint32(kernel_params.work_counter, 1));
+    if (work_index >= kernel_params.work_size) {
+      break;
+    }
+
+    const int path_index = (kernel_params.path_index_array) ?
+                               kernel_params.path_index_array[work_index] :
+                               work_index;
+    integrator_shade_volume(nullptr, path_index, kernel_params.render_buffer);
+  }
 }
 
 extern "C" __global__ void __raygen__kernel_optix_integrator_shade_volume_ray_marching()
 {
-  const int global_index = optixGetLaunchIndex().x;
-  const int path_index = (kernel_params.path_index_array) ?
-                             kernel_params.path_index_array[global_index] :
-                             global_index;
-  integrator_shade_volume_ray_marching(nullptr, path_index, kernel_params.render_buffer);
+  /* Persistent threads fetch work until done, see the GPU kernel. */
+  for (;;) {
+    const int work_index = int(atomic_fetch_and_add_uint32(kernel_params.work_counter, 1));
+    if (work_index >= kernel_params.work_size) {
+      break;
+    }
+
+    const int path_index = (kernel_params.path_index_array) ?
+                               kernel_params.path_index_array[work_index] :
+                               work_index;
+    integrator_shade_volume_ray_marching(nullptr, path_index, kernel_params.render_buffer);
+  }
 }

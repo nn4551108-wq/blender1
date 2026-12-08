@@ -620,16 +620,11 @@ void PathTraceWorkGPU::enqueue_path_iteration(DeviceKernel kernel, const int num
     }
 
     case DEVICE_KERNEL_INTEGRATOR_INTERSECT_SUBSURFACE: {
-      /* Persistent threads, to balance varying random walk lengths. Only launch as many
-       * threads as can run concurrently, each fetching paths until all are done. */
-      const int num_threads = min(work_size, queue_->num_concurrent_threads(kernel));
-
-      queue_->zero_to_device(persistent_work_counter_);
-
+      /* Persistent threads, to balance varying random walk lengths. */
       const DeviceKernelArguments args(
           &d_path_index, &persistent_work_counter_.device_pointer, &work_size);
 
-      queue_->enqueue(kernel, num_threads, args);
+      enqueue_persistent_threads(kernel, work_size, args);
       break;
     }
 
@@ -649,8 +644,6 @@ void PathTraceWorkGPU::enqueue_path_iteration(DeviceKernel kernel, const int num
     case DEVICE_KERNEL_INTEGRATOR_SHADE_SHADOW:
     case DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE:
     case DEVICE_KERNEL_INTEGRATOR_SHADE_SURFACE_RAYTRACE:
-    case DEVICE_KERNEL_INTEGRATOR_SHADE_VOLUME:
-    case DEVICE_KERNEL_INTEGRATOR_SHADE_VOLUME_RAY_MARCHING:
     case DEVICE_KERNEL_INTEGRATOR_SHADE_DEDICATED_LIGHT: {
       /* Shading kernels with integrator state and render buffer. */
       const DeviceKernelArguments args(
@@ -659,11 +652,34 @@ void PathTraceWorkGPU::enqueue_path_iteration(DeviceKernel kernel, const int num
       queue_->enqueue(kernel, work_size, args);
       break;
     }
+    case DEVICE_KERNEL_INTEGRATOR_SHADE_VOLUME:
+    case DEVICE_KERNEL_INTEGRATOR_SHADE_VOLUME_RAY_MARCHING: {
+      /* Persistent threads, to balance varying volume step counts. */
+      const DeviceKernelArguments args(&d_path_index,
+                                       &buffers_->buffer.device_pointer,
+                                       &persistent_work_counter_.device_pointer,
+                                       &work_size);
+
+      enqueue_persistent_threads(kernel, work_size, args);
+      break;
+    }
     default:
       LOG_FATAL << "Unhandled kernel " << device_kernel_as_string(kernel)
                 << " used for path iteration, should never happen.";
       break;
   }
+}
+
+void PathTraceWorkGPU::enqueue_persistent_threads(DeviceKernel kernel,
+                                                  const int work_size,
+                                                  const DeviceKernelArguments &args)
+{
+  /* Only launch as many threads as can run concurrently, each fetching paths until all are
+   * done. Threads finishing cheap paths pick up more instead of idling. */
+  const int num_threads = min(work_size, queue_->num_concurrent_threads(kernel));
+
+  queue_->zero_to_device(persistent_work_counter_);
+  queue_->enqueue(kernel, num_threads, args);
 }
 
 void PathTraceWorkGPU::compute_sorted_queued_paths(DeviceKernel queued_kernel,

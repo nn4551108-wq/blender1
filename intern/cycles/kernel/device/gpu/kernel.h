@@ -384,12 +384,17 @@ ccl_gpu_kernel(GPU_KERNEL_BLOCK_NUM_THREADS, GPU_KERNEL_MAX_REGISTERS)
     ccl_gpu_kernel_signature(integrator_shade_volume,
                              const ccl_global int *path_index_array,
                              ccl_global float *render_buffer,
+                             ccl_global uint *work_counter,
                              const int work_size)
 {
-  const int global_index = ccl_gpu_global_id_x();
+  /* Persistent threads fetch work until done, to balance varying volume step counts. */
+  for (;;) {
+    const int work_index = int(atomic_fetch_and_add_uint32(work_counter, 1));
+    if (work_index >= work_size) {
+      break;
+    }
 
-  if (ccl_gpu_kernel_within_bounds(global_index, work_size)) {
-    const int state = (path_index_array) ? path_index_array[global_index] : global_index;
+    const int state = (path_index_array) ? path_index_array[work_index] : work_index;
     ccl_gpu_kernel_call(integrator_shade_volume(nullptr, state, render_buffer));
   }
 }
@@ -399,12 +404,17 @@ ccl_gpu_kernel(GPU_KERNEL_BLOCK_NUM_THREADS, GPU_KERNEL_MAX_REGISTERS)
     ccl_gpu_kernel_signature(integrator_shade_volume_ray_marching,
                              const ccl_global int *path_index_array,
                              ccl_global float *render_buffer,
+                             ccl_global uint *work_counter,
                              const int work_size)
 {
-  const int global_index = ccl_gpu_global_id_x();
+  /* Persistent threads fetch work until done, to balance varying volume step counts. */
+  for (;;) {
+    const int work_index = int(atomic_fetch_and_add_uint32(work_counter, 1));
+    if (work_index >= work_size) {
+      break;
+    }
 
-  if (ccl_gpu_kernel_within_bounds(global_index, work_size)) {
-    const int state = (path_index_array) ? path_index_array[global_index] : global_index;
+    const int state = (path_index_array) ? path_index_array[work_index] : work_index;
     ccl_gpu_kernel_call(integrator_shade_volume_ray_marching(nullptr, state, render_buffer));
   }
 }

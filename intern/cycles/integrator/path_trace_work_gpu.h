@@ -70,6 +70,10 @@ class PathTraceWorkGPU : public PathTraceWork {
 
   bool enqueue_path_iteration();
   void enqueue_path_iteration(DeviceKernel kernel, const int num_paths_limit = INT_MAX);
+  /* Launch kernel with persistent threads fetching work from #persistent_work_counter_. */
+  void enqueue_persistent_threads(DeviceKernel kernel,
+                                  const int work_size,
+                                  const DeviceKernelArguments &args);
 
   bool update_queue_counter_and_cache();
 
