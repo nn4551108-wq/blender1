@@ -608,9 +608,9 @@ std::unique_ptr<IDProperty, IDPropertyDeleter> create(StringRef prop_name,
  *
  * \param values: The values will be copied into the IDProperty.
  */
-std::unique_ptr<IDProperty, IDPropertyDeleter> create_bool(StringRef prop_name,
-                                                           Span<bool> values,
-                                                           eIDPropertyFlag flags = {});
+std::unique_ptr<IDProperty, IDPropertyDeleter> create(StringRef prop_name,
+                                                      Span<bool> values,
+                                                      eIDPropertyFlag flags = {});
 
 /**
  * \brief Allocate a new IDProperty of type IDP_GROUP.

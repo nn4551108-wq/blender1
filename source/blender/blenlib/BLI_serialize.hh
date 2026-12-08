@@ -73,6 +73,7 @@ namespace blender::io::serialize {
  * \see #Value::type()
  */
 enum class eValueType {
+  Unknown,
   String,
   Int,
   Array,
@@ -176,6 +177,14 @@ template<
     /** Value type of the class. */
     eValueType V>
 class PrimitiveValue : public Value {
+ public:
+  static constexpr eValueType static_type = std::is_same_v<T, int64_t> ? eValueType::Int :
+                                            std::is_same_v<T, double>  ? eValueType::Double :
+                                            std::is_same_v<T, bool>    ? eValueType::Boolean :
+                                            std::is_same_v<T, int>     ? eValueType::Enum :
+                                                                         eValueType::Unknown;
+  BLI_STATIC_ASSERT(static_type != eValueType::Unknown, "Invalid type used for Primitive Value")
+
  private:
   T inner_value_{};
 
@@ -190,10 +199,16 @@ class PrimitiveValue : public Value {
 
 class NullValue : public Value {
  public:
+  static constexpr eValueType static_type = eValueType::Null;
+
+ public:
   NullValue() : Value(eValueType::Null) {}
 };
 
 class StringValue : public Value {
+ public:
+  static constexpr eValueType static_type = eValueType::String;
+
  private:
   std::string string_;
 
@@ -207,6 +222,10 @@ class StringValue : public Value {
 };
 
 class ArrayValue : public Value {
+ public:
+  static constexpr eValueType static_type = eValueType::Array;
+
+ private:
   Vector<std::shared_ptr<Value>> values_;
 
  public:
@@ -239,6 +258,8 @@ class DictionaryValue : public Value {
    */
   using Item = std::pair<std::string, std::shared_ptr<Value>>;
   using Lookup = Map<std::string, std::shared_ptr<Value>>;
+
+  static constexpr eValueType static_type = eValueType::Dictionary;
 
  private:
   Vector<Item> values_;

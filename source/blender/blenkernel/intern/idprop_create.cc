@@ -152,9 +152,9 @@ std::unique_ptr<IDProperty, IDPropertyDeleter> create(const StringRef prop_name,
   return create_array<double, IDP_DOUBLE>(prop_name, values, flags);
 }
 
-std::unique_ptr<IDProperty, IDPropertyDeleter> create_bool(const StringRef prop_name,
-                                                           const Span<bool> values,
-                                                           const eIDPropertyFlag flags)
+std::unique_ptr<IDProperty, IDPropertyDeleter> create(const StringRef prop_name,
+                                                      const Span<bool> values,
+                                                      const eIDPropertyFlag flags)
 {
   std::unique_ptr<IDProperty, IDPropertyDeleter> property = array_create(
       prop_name, IDP_BOOLEAN, values.size(), flags);

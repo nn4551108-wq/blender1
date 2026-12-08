@@ -285,8 +285,11 @@ struct DictionaryEntryParser {
 
     Vector<PrimitiveType> result;
     for (const std::shared_ptr<Value> &element : value->get()->as_array_value()->elements()) {
-      const ValueType *value_type = static_cast<const ValueType *>(element.get());
-      PrimitiveType primitive_value = value_type->value();
+      const ValueType *value_typed = static_cast<const ValueType *>(element.get());
+      if (value_typed->type() != value_typed->static_type) {
+        return std::nullopt;
+      }
+      PrimitiveType primitive_value = value_typed->value();
       result.append_as(primitive_value);
     }
 
@@ -674,7 +677,7 @@ class IDPArraySerializer : public IDPropertySerializer {
     if (!extracted_value.has_value()) {
       return nullptr;
     }
-    return create_bool(name->c_str(), *extracted_value);
+    return create(name->c_str(), *extracted_value);
   }
 };
 
