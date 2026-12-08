@@ -1822,7 +1822,7 @@ void MTLFrameBuffer::blit(uint read_slot,
   /* If the color format is not the same, we cannot use the BlitCommandEncoder, and instead use
    * a Graphics-based blit. */
   if (do_color && (this->get_color_attachment(read_slot).texture->format_get() !=
-                   metal_fb_write->get_color_attachment(read_slot).texture->format_get()))
+                   metal_fb_write->get_color_attachment(write_slot).texture->format_get()))
   {
 
     MTLAttachment src_attachment = this->get_color_attachment(read_slot);
