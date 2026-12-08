@@ -1227,7 +1227,6 @@ def brush_settings(layout, context, brush, popover=False):
 
         elif brush.image_brush_type == 'CLONE':
             if mode == 'PAINT_TEXTURE' and show_experimental_texture_paint(brush):
-                # TODO: Should we expose this elsewhere? At all?
                 layout.operator("paint.clone_source_set", text="Set Clone Source", icon='EYEDROPPER')
 
     elif mode == 'SCULPT_CURVES':
