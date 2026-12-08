@@ -2,3 +2,4 @@ Referenced by pull request #167813, Cleanup: replace interpf/interpd with math::
 Referenced by issue #167820, Blender crashes when enabling Disk Cache on a Rigid Body World in a saved file
 Referenced by issue #167831, Assets: "Shading" catalogs and their assets are skipped in the Add menu
 Referenced by issue #167841, Vulkan: Crash when opening Image/UV Editor due to missing select_info_buf UBO bind in overlay_image_border
+Referenced by issue #167866, 5.4 : Viewport compositor freeze crashes blender
