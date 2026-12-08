@@ -251,7 +251,7 @@ class GHOST_DeviceVK {
     features_timeline_semaphore.pNext = &features_buffer_device_address;
     features_buffer_device_address.pNext = &features_robustness2;
     features_robustness2.pNext = &features_acceleration_structure;
-    features_buffer_device_address.pNext = &features_scalar_block_layout;
+    features_acceleration_structure.pNext = &features_scalar_block_layout;
 
     volk::vkGetPhysicalDeviceFeatures2(vk_physical_device, &features);
     init_extensions();
