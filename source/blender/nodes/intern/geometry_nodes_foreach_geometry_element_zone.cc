@@ -134,6 +134,8 @@ struct LazyFunctionForReduceForeachGeometryElement : public LazyFunction {
                                               const lf::Context &context,
                                               int geometry_item_i,
                                               IndexRange generation_items_range) const;
+  SocketValueVariant &body_value(lf::Params &params, int body_i, int item_i) const;
+  bool request_body_value(lf::Params &params, int body_i, int item_i) const;
 };
 
 /**
@@ -144,6 +146,7 @@ class ForeachGeometryElementNodeExecuteWrapper : public lf::GraphExecutorNodeExe
  public:
   const bNode *output_bnode_ = nullptr;
   VectorSet<lf::FunctionNode *> *lf_body_nodes_ = nullptr;
+  int index_offset_ = 0;
 
   void execute_node(const lf::FunctionNode &node,
                     lf::Params &params,
@@ -160,7 +163,7 @@ class ForeachGeometryElementNodeExecuteWrapper : public lf::GraphExecutorNodeExe
 
     /* Setup context for the loop body evaluation. */
     bke::ForeachGeometryElementZoneComputeContext body_compute_context{
-        user_data.compute_context, *output_bnode_, index};
+        user_data.compute_context, *output_bnode_, index_offset_ + index};
     GeoNodesUserData body_user_data = user_data;
     body_user_data.compute_context = &body_compute_context;
     body_user_data.verbose_log = should_log_verbose_in_context(user_data,
@@ -180,6 +183,8 @@ class ForeachGeometryElementZoneSideEffectProvider : public lf::GraphExecutorSid
  public:
   const bNode *output_bnode_ = nullptr;
   Span<lf::FunctionNode *> lf_body_nodes_;
+  int index_offset_ = 0;
+  int iterations_per_node_ = 1;
 
   Vector<const lf::FunctionNode *> get_nodes_with_side_effects(
       const lf::Context &context) const override
@@ -196,13 +201,16 @@ class ForeachGeometryElementZoneSideEffectProvider : public lf::GraphExecutorSid
 
     Vector<const lf::FunctionNode *> lf_nodes;
     for (const int i : iterations_with_side_effects) {
-      if (i >= 0 && i < lf_body_nodes_.size()) {
-        lf_nodes.append(lf_body_nodes_[i]);
+      const int node_i = (i - index_offset_) / iterations_per_node_;
+      if (i >= index_offset_ && node_i < lf_body_nodes_.size()) {
+        lf_nodes.append(lf_body_nodes_[node_i]);
       }
     }
     return lf_nodes;
   }
 };
+
+struct LazyFunctionForForeachGeometryElementChunk;
 
 /**
  * This is only evaluated when the zone is actually evaluated. It contains all the temporary data
@@ -228,12 +236,135 @@ struct ForeachGeometryElementEvalStorage {
    */
   VectorSet<lf::FunctionNode *> lf_body_nodes;
 
+  /** Used instead of #lf_body_nodes when there are many iterations. */
+  int chunk_size = 0;
+  Vector<std::unique_ptr<LazyFunctionForForeachGeometryElementChunk>> chunk_functions;
+  Vector<lf::FunctionNode *> lf_chunk_nodes;
+  Array<SocketValueVariant> body_output_values;
+
   /** The main input geometry that is iterated over. */
   GeometrySet main_geometry;
   /** Data for each geometry component that is iterated over. */
   Array<ForeachElementComponent> components;
   /** Amount of iterations across all components. */
   int total_iterations_num = 0;
+};
+
+/** Moves the outputs of the loop bodies in a chunk to #body_output_values. */
+struct LazyFunctionForGatherForeachGeometryElement : public LazyFunction {
+  ForeachGeometryElementEvalStorage &eval_storage_;
+  IndexRange bodies_;
+  int items_num_;
+
+  LazyFunctionForGatherForeachGeometryElement(ForeachGeometryElementEvalStorage &eval_storage,
+                                              const IndexRange bodies,
+                                              const int main_items_num,
+                                              const int generation_items_num)
+      : eval_storage_(eval_storage),
+        bodies_(bodies),
+        items_num_(main_items_num + generation_items_num)
+  {
+    debug_name_ = "Gather";
+    inputs_.reserve(bodies.size() * items_num_);
+    for ([[maybe_unused]] const int i : bodies.index_range()) {
+      for ([[maybe_unused]] const int item_i : IndexRange(main_items_num)) {
+        inputs_.append_as("Item", CPPType::get<SocketValueVariant>(), lf::ValueUsage::Used);
+      }
+      for ([[maybe_unused]] const int item_i : IndexRange(generation_items_num)) {
+        inputs_.append_as("Item", CPPType::get<SocketValueVariant>(), lf::ValueUsage::Maybe);
+      }
+    }
+    for ([[maybe_unused]] const int item_i : IndexRange(items_num_)) {
+      outputs_.append_as("Item", CPPType::get<SocketValueVariant>());
+    }
+  }
+
+  void execute_impl(lf::Params &params, const lf::Context & /*context*/) const override
+  {
+    for (const int item_i : IndexRange(items_num_)) {
+      if (params.output_was_set(item_i)) {
+        continue;
+      }
+      if (params.get_output_usage(item_i) != lf::ValueUsage::Used) {
+        continue;
+      }
+      bool has_missing_input = false;
+      for (const int i : bodies_.index_range()) {
+        if (params.try_get_input_data_ptr_or_request(i * items_num_ + item_i) == nullptr) {
+          has_missing_input = true;
+        }
+      }
+      if (has_missing_input) {
+        continue;
+      }
+      for (const int i : bodies_.index_range()) {
+        eval_storage_.body_output_values[bodies_[i] * items_num_ + item_i] =
+            params.extract_input<SocketValueVariant>(i * items_num_ + item_i);
+      }
+      params.set_output(item_i, SocketValueVariant());
+    }
+  }
+};
+
+struct ForeachChunkEvalStorage {
+  LinearAllocator<> allocator;
+  lf::Graph graph;
+  VectorSet<lf::FunctionNode *> lf_body_nodes;
+  std::optional<LazyFunctionForGatherForeachGeometryElement> gather_function;
+  std::optional<LazyFunctionForLogicalOr> or_function;
+  std::optional<ForeachGeometryElementZoneSideEffectProvider> side_effect_provider;
+  std::optional<ForeachGeometryElementNodeExecuteWrapper> body_execute_wrapper;
+  std::optional<lf::GraphExecutor> graph_executor;
+  void *graph_executor_storage = nullptr;
+};
+
+/** Evaluates a range of loop bodies with its own graph that is built on first execution. */
+struct LazyFunctionForForeachGeometryElementChunk : public LazyFunction {
+  const LazyFunctionForForeachGeometryElementZone &parent_;
+  ForeachGeometryElementEvalStorage &eval_storage_;
+  IndexRange bodies_;
+  Vector<int> body_input_indices_;
+
+  LazyFunctionForForeachGeometryElementChunk(
+      const LazyFunctionForForeachGeometryElementZone &parent,
+      ForeachGeometryElementEvalStorage &eval_storage,
+      const IndexRange bodies,
+      const Span<int> body_input_indices,
+      const Span<const CPPType *> input_types,
+      const int items_num,
+      const int border_links_num)
+      : parent_(parent),
+        eval_storage_(eval_storage),
+        bodies_(bodies),
+        body_input_indices_(body_input_indices)
+  {
+    debug_name_ = "Foreach Chunk";
+    for (const CPPType *type : input_types) {
+      inputs_.append_as("Input", *type, lf::ValueUsage::Maybe);
+    }
+    for ([[maybe_unused]] const int i : IndexRange(items_num)) {
+      outputs_.append_as("Item", CPPType::get<SocketValueVariant>());
+    }
+    for ([[maybe_unused]] const int i : IndexRange(border_links_num)) {
+      outputs_.append_as("Border Link Usage", CPPType::get<bool>());
+    }
+  }
+
+  void *init_storage(LinearAllocator<> &allocator) const override
+  {
+    return allocator.construct<ForeachChunkEvalStorage>().release();
+  }
+
+  void destruct_storage(void *storage) const override
+  {
+    auto *s = static_cast<ForeachChunkEvalStorage *>(storage);
+    if (s->graph_executor_storage) {
+      s->graph_executor->destruct_storage(s->graph_executor_storage);
+    }
+    std::destroy_at(s);
+  }
+
+  void execute_impl(lf::Params &params, const lf::Context &context) const override;
 };
 
 class LazyFunctionForForeachGeometryElementZone : public LazyFunction {
@@ -262,6 +393,7 @@ class LazyFunctionForForeachGeometryElementZone : public LazyFunction {
   } indices_;
 
   friend LazyFunctionForReduceForeachGeometryElement;
+  friend LazyFunctionForForeachGeometryElementChunk;
 
  public:
   LazyFunctionForForeachGeometryElementZone(const bNodeTree &btree,
@@ -395,7 +527,13 @@ class LazyFunctionForForeachGeometryElementZone : public LazyFunction {
 
     eval_storage.side_effect_provider.emplace();
     eval_storage.side_effect_provider->output_bnode_ = &output_bnode_;
-    eval_storage.side_effect_provider->lf_body_nodes_ = eval_storage.lf_body_nodes;
+    if (eval_storage.chunk_size > 0) {
+      eval_storage.side_effect_provider->lf_body_nodes_ = eval_storage.lf_chunk_nodes;
+      eval_storage.side_effect_provider->iterations_per_node_ = eval_storage.chunk_size;
+    }
+    else {
+      eval_storage.side_effect_provider->lf_body_nodes_ = eval_storage.lf_body_nodes;
+    }
 
     eval_storage.body_execute_wrapper.emplace();
     eval_storage.body_execute_wrapper->output_bnode_ = &output_bnode_;
@@ -661,6 +799,12 @@ class LazyFunctionForForeachGeometryElementZone : public LazyFunction {
                             Span<lf::GraphInputSocket *> graph_inputs,
                             Span<lf::GraphOutputSocket *> graph_outputs) const
   {
+    constexpr int min_iterations_for_chunks = 4096;
+    if (eval_storage.total_iterations_num >= min_iterations_for_chunks) {
+      this->build_chunked_graph_contents(eval_storage, node_storage, graph_inputs, graph_outputs);
+      return;
+    }
+
     lf::Graph &lf_graph = eval_storage.graph;
 
     /* Create body nodes. */
@@ -682,29 +826,11 @@ class LazyFunctionForForeachGeometryElementZone : public LazyFunction {
       }
     }
 
-    const bNodeSocket &element_geometry_bsocket = zone_.input_node()->output_socket(1);
-
-    static const SocketValueVariant empty_geometry_value = SocketValueVariant::from(GeometrySet());
     for (const ForeachElementComponent &component_info : eval_storage.components) {
       for (const int i : component_info.body_nodes_range.index_range()) {
         const int body_i = component_info.body_nodes_range[i];
         lf::FunctionNode &lf_body_node = *lf_body_nodes[body_i];
-        /* Set index input for loop body. */
-        lf_body_node.input(body_fn_.indices.inputs.main[0])
-            .set_default_value(&component_info.index_values[i]);
-        /* Set geometry element input for loop body. */
-        if (element_geometry_bsocket.is_available()) {
-          const SocketValueVariant *element_geometry =
-              component_info.element_geometries.has_value() ?
-                  &(*component_info.element_geometries)[i] :
-                  &empty_geometry_value;
-          lf_body_node.input(body_fn_.indices.inputs.main[1]).set_default_value(element_geometry);
-        }
-        /* Set main input values for loop body. */
-        for (const int item_i : IndexRange(node_storage.input_items.items_num)) {
-          lf_body_node.input(body_fn_.indices.inputs.main[indices_.inputs.lf_inner[item_i]])
-              .set_default_value(&component_info.item_input_values[item_i][i]);
-        }
+        this->set_body_node_inputs(lf_body_node, component_info, i, node_storage);
         /* Link up border-link inputs to the loop body. */
         for (const int border_link_i : zone_info_.indices.inputs.border_links.index_range()) {
           lf_graph.add_link(
@@ -741,24 +867,7 @@ class LazyFunctionForForeachGeometryElementZone : public LazyFunction {
       }
     }
 
-    /* Link up reduce function outputs to final zone outputs. */
-    lf_graph.add_link(lf_reduce.output(0), *graph_outputs[zone_info_.indices.outputs.main[0]]);
-    for (const int item_i : IndexRange(node_storage.main_items.items_num)) {
-      const int output_i = indices_.main.lf_outer[item_i];
-      lf_graph.add_link(lf_reduce.output(output_i),
-                        *graph_outputs[zone_info_.indices.outputs.main[output_i]]);
-    }
-    for (const int item_i : IndexRange(node_storage.generation_items.items_num)) {
-      const int output_i = indices_.generation.lf_outer[item_i];
-      lf_graph.add_link(lf_reduce.output(output_i),
-                        *graph_outputs[zone_info_.indices.outputs.main[output_i]]);
-    }
-
-    /* All zone inputs are used for now. */
-    static bool static_true{true};
-    for (const int i : zone_info_.indices.outputs.input_usages) {
-      graph_outputs[i]->set_default_value(&static_true);
-    }
+    this->link_reduce_outputs(lf_graph, lf_reduce, node_storage, graph_outputs);
 
     /* Handle usage outputs for border-links. A border-link is used if it's used by any of the
      * iterations. */
@@ -777,6 +886,227 @@ class LazyFunctionForForeachGeometryElementZone : public LazyFunction {
     }
   }
 
+  void build_chunked_graph_contents(ForeachGeometryElementEvalStorage &eval_storage,
+                                    const NodeGeometryForeachGeometryElementOutput &node_storage,
+                                    Span<lf::GraphInputSocket *> graph_inputs,
+                                    Span<lf::GraphOutputSocket *> graph_outputs) const
+  {
+    lf::Graph &lf_graph = eval_storage.graph;
+    const int items_num = node_storage.main_items.items_num +
+                          node_storage.generation_items.items_num;
+    const int bodies_num = eval_storage.total_iterations_num;
+    const int border_links_num = zone_.border_links.size();
+    constexpr int chunk_size = 1024;
+    const int chunks_num = divide_ceil_u(bodies_num, chunk_size);
+
+    eval_storage.chunk_size = chunk_size;
+    eval_storage.body_output_values.reinitialize(int64_t(bodies_num) * items_num);
+
+    Vector<int> shared_body_inputs;
+    Vector<int> shared_zone_inputs;
+    this->get_shared_body_inputs(shared_body_inputs, shared_zone_inputs);
+    Vector<const CPPType *> shared_input_types;
+    for (const int i : shared_body_inputs) {
+      shared_input_types.append(body_fn_.function->inputs()[i].type);
+    }
+
+    eval_storage.reduce_function.emplace(*this, eval_storage);
+    lf::FunctionNode &lf_reduce = lf_graph.add_function(*eval_storage.reduce_function);
+
+    Vector<lf::FunctionNode *> lf_or_nodes;
+    if (border_links_num > 0) {
+      eval_storage.or_function.emplace(chunks_num);
+      for (const int border_link_i : IndexRange(border_links_num)) {
+        lf::FunctionNode &lf_or = lf_graph.add_function(*eval_storage.or_function);
+        lf_graph.add_link(
+            lf_or.output(0),
+            *graph_outputs[zone_info_.indices.outputs.border_link_usages[border_link_i]]);
+        lf_or_nodes.append(&lf_or);
+      }
+    }
+
+    for (const int chunk_i : IndexRange(chunks_num)) {
+      const IndexRange bodies = IndexRange::from_begin_end(
+          chunk_i * chunk_size, std::min(bodies_num, (chunk_i + 1) * chunk_size));
+      eval_storage.chunk_functions.append(
+          std::make_unique<LazyFunctionForForeachGeometryElementChunk>(*this,
+                                                                       eval_storage,
+                                                                       bodies,
+                                                                       shared_body_inputs,
+                                                                       shared_input_types,
+                                                                       items_num,
+                                                                       border_links_num));
+      lf::FunctionNode &lf_chunk = lf_graph.add_function(*eval_storage.chunk_functions.last());
+      eval_storage.lf_chunk_nodes.append(&lf_chunk);
+      for (const int i : shared_zone_inputs.index_range()) {
+        lf_graph.add_link(*graph_inputs[shared_zone_inputs[i]], lf_chunk.input(i));
+      }
+      for (const int item_i : IndexRange(items_num)) {
+        lf_graph.add_link(lf_chunk.output(item_i), lf_reduce.input(chunk_i * items_num + item_i));
+      }
+      for (const int border_link_i : IndexRange(border_links_num)) {
+        lf_graph.add_link(lf_chunk.output(items_num + border_link_i),
+                          lf_or_nodes[border_link_i]->input(chunk_i));
+      }
+    }
+
+    this->link_reduce_outputs(lf_graph, lf_reduce, node_storage, graph_outputs);
+  }
+
+  void build_chunk_graph(const LazyFunctionForForeachGeometryElementChunk &chunk,
+                         ForeachChunkEvalStorage &chunk_storage) const
+  {
+    const auto &node_storage = *static_cast<const NodeGeometryForeachGeometryElementOutput *>(
+        output_bnode_.storage);
+    const ForeachGeometryElementEvalStorage &eval_storage = chunk.eval_storage_;
+    const int items_num = node_storage.main_items.items_num +
+                          node_storage.generation_items.items_num;
+    const int border_links_num = zone_.border_links.size();
+    lf::Graph &lf_graph = chunk_storage.graph;
+
+    Vector<lf::GraphInputSocket *> graph_inputs;
+    for (const lf::Input &input : chunk.inputs()) {
+      graph_inputs.append(&lf_graph.add_input(*input.type, input.debug_name));
+    }
+    Vector<lf::GraphOutputSocket *> graph_outputs;
+    for (const lf::Output &output : chunk.outputs()) {
+      graph_outputs.append(&lf_graph.add_output(*output.type, output.debug_name));
+    }
+
+    VectorSet<lf::FunctionNode *> &lf_body_nodes = chunk_storage.lf_body_nodes;
+    for ([[maybe_unused]] const int i : chunk.bodies_.index_range()) {
+      lf::FunctionNode &lf_body_node = lf_graph.add_function(*body_fn_.function);
+      lf_body_nodes.add_new(&lf_body_node);
+      for (const int input_i : graph_inputs.index_range()) {
+        lf_graph.add_link(*graph_inputs[input_i],
+                          lf_body_node.input(chunk.body_input_indices_[input_i]));
+      }
+    }
+    for (const ForeachElementComponent &component_info : eval_storage.components) {
+      for (const int body_i : component_info.body_nodes_range.intersect(chunk.bodies_)) {
+        this->set_body_node_inputs(*lf_body_nodes[body_i - chunk.bodies_.start()],
+                                   component_info,
+                                   body_i - component_info.body_nodes_range.start(),
+                                   node_storage);
+      }
+    }
+
+    if (items_num > 0) {
+      chunk_storage.gather_function.emplace(chunk.eval_storage_,
+                                            chunk.bodies_,
+                                            node_storage.main_items.items_num,
+                                            node_storage.generation_items.items_num);
+      lf::FunctionNode &lf_gather = lf_graph.add_function(*chunk_storage.gather_function);
+      for (const int i : lf_body_nodes.index_range()) {
+        for (const int item_i : IndexRange(items_num)) {
+          lf_graph.add_link(lf_body_nodes[i]->output(body_fn_.indices.outputs.main[item_i]),
+                            lf_gather.input(i * items_num + item_i));
+        }
+      }
+      for (const int item_i : IndexRange(items_num)) {
+        lf_graph.add_link(lf_gather.output(item_i), *graph_outputs[item_i]);
+      }
+    }
+
+    if (border_links_num > 0) {
+      chunk_storage.or_function.emplace(lf_body_nodes.size());
+      for (const int border_link_i : IndexRange(border_links_num)) {
+        lf::FunctionNode &lf_or = lf_graph.add_function(*chunk_storage.or_function);
+        for (const int i : lf_body_nodes.index_range()) {
+          lf_graph.add_link(
+              lf_body_nodes[i]->output(body_fn_.indices.outputs.border_link_usages[border_link_i]),
+              lf_or.input(i));
+        }
+        lf_graph.add_link(lf_or.output(0), *graph_outputs[items_num + border_link_i]);
+      }
+    }
+
+    chunk_storage.side_effect_provider.emplace();
+    chunk_storage.side_effect_provider->output_bnode_ = &output_bnode_;
+    chunk_storage.side_effect_provider->lf_body_nodes_ = lf_body_nodes;
+    chunk_storage.side_effect_provider->index_offset_ = chunk.bodies_.start();
+
+    chunk_storage.body_execute_wrapper.emplace();
+    chunk_storage.body_execute_wrapper->output_bnode_ = &output_bnode_;
+    chunk_storage.body_execute_wrapper->lf_body_nodes_ = &lf_body_nodes;
+    chunk_storage.body_execute_wrapper->index_offset_ = chunk.bodies_.start();
+
+    lf_graph.update_node_indices();
+    chunk_storage.graph_executor.emplace(lf_graph,
+                                         graph_inputs.as_span(),
+                                         graph_outputs.as_span(),
+                                         nullptr,
+                                         &*chunk_storage.side_effect_provider,
+                                         &*chunk_storage.body_execute_wrapper);
+    chunk_storage.graph_executor_storage = chunk_storage.graph_executor->init_storage(
+        chunk_storage.allocator);
+  }
+
+  void get_shared_body_inputs(Vector<int> &r_body_inputs, Vector<int> &r_zone_inputs) const
+  {
+    for (const int zone_output_i : body_fn_.indices.inputs.output_usages.index_range()) {
+      r_body_inputs.append(body_fn_.indices.inputs.output_usages[zone_output_i]);
+      /* +1 because of geometry output. */
+      r_zone_inputs.append(zone_info_.indices.inputs.output_usages[1 + zone_output_i]);
+    }
+    for (const int border_link_i : zone_info_.indices.inputs.border_links.index_range()) {
+      r_body_inputs.append(body_fn_.indices.inputs.border_links[border_link_i]);
+      r_zone_inputs.append(zone_info_.indices.inputs.border_links[border_link_i]);
+    }
+    for (const auto &item : body_fn_.indices.inputs.reference_sets.items()) {
+      r_body_inputs.append(item.value);
+      r_zone_inputs.append(zone_info_.indices.inputs.reference_sets.lookup(item.key));
+    }
+  }
+
+  void set_body_node_inputs(lf::FunctionNode &lf_body_node,
+                            const ForeachElementComponent &component_info,
+                            const int i,
+                            const NodeGeometryForeachGeometryElementOutput &node_storage) const
+  {
+    /* Set index input for loop body. */
+    lf_body_node.input(body_fn_.indices.inputs.main[0])
+        .set_default_value(&component_info.index_values[i]);
+    /* Set geometry element input for loop body. */
+    static const SocketValueVariant empty_geometry_value = SocketValueVariant::from(GeometrySet());
+    if (zone_.input_node()->output_socket(1).is_available()) {
+      const SocketValueVariant *element_geometry = component_info.element_geometries.has_value() ?
+                                                       &(*component_info.element_geometries)[i] :
+                                                       &empty_geometry_value;
+      lf_body_node.input(body_fn_.indices.inputs.main[1]).set_default_value(element_geometry);
+    }
+    /* Set main input values for loop body. */
+    for (const int item_i : IndexRange(node_storage.input_items.items_num)) {
+      lf_body_node.input(body_fn_.indices.inputs.main[indices_.inputs.lf_inner[item_i]])
+          .set_default_value(&component_info.item_input_values[item_i][i]);
+    }
+  }
+
+  void link_reduce_outputs(lf::Graph &lf_graph,
+                           lf::FunctionNode &lf_reduce,
+                           const NodeGeometryForeachGeometryElementOutput &node_storage,
+                           Span<lf::GraphOutputSocket *> graph_outputs) const
+  {
+    /* Link up reduce function outputs to final zone outputs. */
+    lf_graph.add_link(lf_reduce.output(0), *graph_outputs[zone_info_.indices.outputs.main[0]]);
+    for (const int item_i : IndexRange(node_storage.main_items.items_num)) {
+      const int output_i = indices_.main.lf_outer[item_i];
+      lf_graph.add_link(lf_reduce.output(output_i),
+                        *graph_outputs[zone_info_.indices.outputs.main[output_i]]);
+    }
+    for (const int item_i : IndexRange(node_storage.generation_items.items_num)) {
+      const int output_i = indices_.generation.lf_outer[item_i];
+      lf_graph.add_link(lf_reduce.output(output_i),
+                        *graph_outputs[zone_info_.indices.outputs.main[output_i]]);
+    }
+
+    /* All zone inputs are used for now. */
+    static bool static_true{true};
+    for (const int i : zone_info_.indices.outputs.input_usages) {
+      graph_outputs[i]->set_default_value(&static_true);
+    }
+  }
+
   std::string input_name(const int i) const override
   {
     return zone_wrapper_input_name(zone_info_, zone_, inputs_, i);
@@ -788,6 +1118,18 @@ class LazyFunctionForForeachGeometryElementZone : public LazyFunction {
   }
 };
 
+void LazyFunctionForForeachGeometryElementChunk::execute_impl(lf::Params &params,
+                                                              const lf::Context &context) const
+{
+  auto &chunk_storage = *static_cast<ForeachChunkEvalStorage *>(context.storage);
+  if (!chunk_storage.graph_executor) {
+    parent_.build_chunk_graph(*this, chunk_storage);
+  }
+  lf::Context chunk_context{
+      chunk_storage.graph_executor_storage, context.user_data, context.local_user_data};
+  chunk_storage.graph_executor->execute(params, chunk_context);
+}
+
 LazyFunctionForReduceForeachGeometryElement::LazyFunctionForReduceForeachGeometryElement(
     const LazyFunctionForForeachGeometryElementZone &parent,
     ForeachGeometryElementEvalStorage &eval_storage)
@@ -798,10 +1140,14 @@ LazyFunctionForReduceForeachGeometryElement::LazyFunctionForReduceForeachGeometr
   const auto &node_storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(
       parent.output_bnode_.storage);
 
-  inputs_.reserve(eval_storage.total_iterations_num *
+  const int input_groups_num = eval_storage.chunk_size > 0 ?
+                                   divide_ceil_u(eval_storage.total_iterations_num,
+                                                 eval_storage.chunk_size) :
+                                   eval_storage.total_iterations_num;
+  inputs_.reserve(input_groups_num *
                   (node_storage.main_items.items_num + node_storage.generation_items.items_num));
 
-  for ([[maybe_unused]] const int i : eval_storage.lf_body_nodes.index_range()) {
+  for ([[maybe_unused]] const int i : IndexRange(input_groups_num)) {
     /* Add parameters for main items. */
     for (const int item_i : IndexRange(node_storage.main_items.items_num)) {
       const NodeForeachGeometryElementMainItem &item = node_storage.main_items.items[item_i];
@@ -869,8 +1215,6 @@ void LazyFunctionForReduceForeachGeometryElement::handle_main_items_and_geometry
   auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
   const auto &node_storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(
       parent_.output_bnode_.storage);
-  const int body_main_outputs_num = node_storage.main_items.items_num +
-                                    node_storage.generation_items.items_num;
 
   const int main_geometry_output = 0;
   if (params.output_was_set(main_geometry_output)) {
@@ -915,8 +1259,7 @@ void LazyFunctionForReduceForeachGeometryElement::handle_main_items_and_geometry
 
         /* Copy the values from each iteration into the attribute. */
         mask.foreach_index([&](const int i, const int pos) {
-          const int lf_param_index = pos * body_main_outputs_num + item_i;
-          SocketValueVariant &value_variant = params.get_input<SocketValueVariant>(lf_param_index);
+          SocketValueVariant &value_variant = this->body_value(params, pos, item_i);
           const void *value = value_variant.ensure_type(*base_cpp_type);
           base_cpp_type->copy_construct(value, attribute.span[i]);
         });
@@ -1016,8 +1359,6 @@ void LazyFunctionForReduceForeachGeometryElement::handle_generation_items_group(
   auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
   const auto &node_storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(
       parent_.output_bnode_.storage);
-  const int body_main_outputs_num = node_storage.main_items.items_num +
-                                    node_storage.generation_items.items_num;
 
   /* Handle the case when the output is not needed or the inputs have not been computed yet. */
   if (!this->handle_generation_items_group_lazyness(
@@ -1029,7 +1370,7 @@ void LazyFunctionForReduceForeachGeometryElement::handle_generation_items_group(
   /* TODO: Get propagation info from input, but that's not necessary for correctness for now. */
   bke::AttributeFilter attribute_filter;
 
-  const int bodies_num = eval_storage_.lf_body_nodes.size();
+  const int bodies_num = eval_storage_.total_iterations_num;
   Array<GeometrySet> geometries(bodies_num + 1);
 
   /* Create attribute names for the outputs. */
@@ -1070,10 +1411,10 @@ void LazyFunctionForReduceForeachGeometryElement::handle_generation_items_group(
     /* Add attributes for each field on the geometry created by each iteration. */
     mask.foreach_index([&](const int element_i, const int local_body_i) {
       const int body_i = component_info.body_nodes_range[local_body_i];
-      const int geometry_param_i = body_i * body_main_outputs_num +
-                                   parent_.indices_.generation.lf_inner[geometry_item_i];
       GeometrySet &geometry = geometries[body_i];
-      geometry = params.extract_input<SocketValueVariant>(geometry_param_i).extract<GeometrySet>();
+      geometry = this->body_value(
+                         params, body_i, parent_.indices_.generation.lf_inner[geometry_item_i])
+                     .extract<GeometrySet>();
 
       for (const GeometryComponent::Type dst_component_type :
            {GeometryComponent::Type::Mesh,
@@ -1140,9 +1481,9 @@ void LazyFunctionForReduceForeachGeometryElement::handle_generation_items_group(
         const NodeForeachGeometryElementGenerationItem &item =
             node_storage.generation_items.items[item_i];
         const AttrDomain capture_domain = AttrDomain(item.domain);
-        const int field_param_i = body_i * body_main_outputs_num +
-                                  parent_.indices_.generation.lf_inner[item_i];
-        GField field = params.get_input<SocketValueVariant>(field_param_i).copy_as<GField>();
+        GField field = this->body_value(
+                               params, body_i, parent_.indices_.generation.lf_inner[item_i])
+                           .copy_as<GField>();
 
         if (capture_domain == AttrDomain::Instance) {
           if (geometry.has_instances()) {
@@ -1211,11 +1552,6 @@ bool LazyFunctionForReduceForeachGeometryElement::handle_generation_items_group_
     const int geometry_item_i,
     const IndexRange generation_items_range) const
 {
-  const auto &node_storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(
-      parent_.output_bnode_.storage);
-  const int body_main_outputs_num = node_storage.main_items.items_num +
-                                    node_storage.generation_items.items_num;
-
   const int geometry_output_param = parent_.indices_.generation.lf_outer[geometry_item_i];
 
   if (params.output_was_set(geometry_output_param)) {
@@ -1244,15 +1580,15 @@ bool LazyFunctionForReduceForeachGeometryElement::handle_generation_items_group_
     /* Only execute below if we are sure that the output is actually needed. */
     return false;
   }
-  const int bodies_num = eval_storage_.lf_body_nodes.size();
+  const int bodies_num = eval_storage_.total_iterations_num;
+  const int step = std::max(eval_storage_.chunk_size, 1);
 
   /* Check if all inputs are available, and request them if not. */
   bool has_missing_input = false;
-  for (const int body_i : IndexRange(bodies_num)) {
-    const int offset = body_i * body_main_outputs_num +
-                       parent_.indices_.generation.lf_inner[geometry_item_i];
+  for (int body_i = 0; body_i < bodies_num; body_i += step) {
+    const int offset = parent_.indices_.generation.lf_inner[geometry_item_i];
     for (const int i : IndexRange(1 + generation_items_range.size())) {
-      const bool is_available = params.try_get_input_data_ptr_or_request(offset + i) != nullptr;
+      const bool is_available = this->request_body_value(params, body_i, offset + i);
       if (!is_available) {
         has_missing_input = true;
       }
@@ -1263,6 +1599,34 @@ bool LazyFunctionForReduceForeachGeometryElement::handle_generation_items_group_
     return false;
   }
   return true;
+}
+
+SocketValueVariant &LazyFunctionForReduceForeachGeometryElement::body_value(lf::Params &params,
+                                                                            const int body_i,
+                                                                            const int item_i) const
+{
+  const auto &node_storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(
+      parent_.output_bnode_.storage);
+  const int items_num = node_storage.main_items.items_num +
+                        node_storage.generation_items.items_num;
+  const int index = body_i * items_num + item_i;
+  if (eval_storage_.chunk_size > 0) {
+    return eval_storage_.body_output_values[index];
+  }
+  return params.get_input<SocketValueVariant>(index);
+}
+
+bool LazyFunctionForReduceForeachGeometryElement::request_body_value(lf::Params &params,
+                                                                     const int body_i,
+                                                                     const int item_i) const
+{
+  const auto &node_storage = *static_cast<NodeGeometryForeachGeometryElementOutput *>(
+      parent_.output_bnode_.storage);
+  const int items_num = node_storage.main_items.items_num +
+                        node_storage.generation_items.items_num;
+  const int input_group_i = eval_storage_.chunk_size > 0 ? body_i / eval_storage_.chunk_size :
+                                                           body_i;
+  return params.try_get_input_data_ptr_or_request(input_group_i * items_num + item_i) != nullptr;
 }
 
 LazyFunction &build_foreach_geometry_element_zone_lazy_function(ResourceScope &scope,
