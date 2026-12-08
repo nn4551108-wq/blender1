@@ -712,7 +712,6 @@ static wmOperatorStatus paint_clone_source_set_invoke(bContext *C,
                                                       wmOperator *op,
                                                       const wmEvent * /*event*/)
 {
-  /* Wait for a click, both when invoked from a shortcut or from a button. */
   wmWindow *win = CTX_wm_window(C);
   Object *ob = CTX_data_active_object(C);
   SculptSession *ss = ob->runtime->sculpt_session;
