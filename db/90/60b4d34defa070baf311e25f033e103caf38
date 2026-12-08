@@ -1,2 +1,3 @@
 Referenced by issue #140281, Cycles: OSL: corrupted texture values
 Referenced by issue #135003, Open Shading Language Image Texture node Alpha mode except "None" does not render images without an Alpha channel
+Referenced by commit 89970baca0cb47edb2033d1b229ffece7f08ff65, Fix: Cycles: OSL gettextureinfo fails for constant and cached textures
