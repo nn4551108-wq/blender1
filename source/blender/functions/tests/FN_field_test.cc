@@ -37,9 +37,9 @@ class IndexFieldInput final : public FieldInput {
  public:
   IndexFieldInput() : FieldInput(CPPType::get<int>(), "Index") {}
 
-  GVArray get_varray_for_context(const FieldContext & /*context*/,
-                                 const IndexMask &mask,
-                                 ResourceScope & /*scope*/) const final
+  FieldInputValues get_values_for_context(const FieldContext & /*context*/,
+                                          const IndexMask &mask,
+                                          ResourceScope & /*scope*/) const final
   {
     auto index_func = [](int i) { return i; };
     return VArray<int>::from_func(mask.min_array_size(), index_func);
