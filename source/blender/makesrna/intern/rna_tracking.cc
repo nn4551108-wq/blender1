@@ -2482,6 +2482,7 @@ static void rna_def_trackingObject(BlenderRNA *brna)
 
   /* reconstruction */
   prop = RNA_def_property(srna, "reconstruction", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "MovieTrackingReconstruction");
   RNA_def_property_pointer_funcs(
       prop, "rna_trackingObject_reconstruction_get", nullptr, nullptr, nullptr);
@@ -2639,10 +2640,12 @@ static void rna_def_tracking(BlenderRNA *brna)
 
   /* settings */
   prop = RNA_def_property(srna, "settings", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "MovieTrackingSettings");
 
   /* camera properties */
   prop = RNA_def_property(srna, "camera", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "MovieTrackingCamera");
 
   /* tracks */
@@ -2683,6 +2686,7 @@ static void rna_def_tracking(BlenderRNA *brna)
 
   /* stabilization */
   prop = RNA_def_property(srna, "stabilization", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "MovieTrackingStabilization");
 
   /* reconstruction */
@@ -2720,6 +2724,7 @@ static void rna_def_tracking(BlenderRNA *brna)
 
   /* dopesheet */
   prop = RNA_def_property(srna, "dopesheet", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "MovieTrackingDopesheet");
 }
 
