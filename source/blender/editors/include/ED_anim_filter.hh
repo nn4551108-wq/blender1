@@ -724,7 +724,7 @@ class SummaryChannel final : public AnimationChannel {
    * WARNING: in order to be O(N), this rearranges the children while removing!
    * This should be run *prior* to channel sorting!
    */
-  void scrub_sentinel_children();
+  void remove_sentinel_children();
 
   /**
    * Sort the children of this summary channel.

@@ -1095,7 +1095,7 @@ void SummaryChannel::finalize_after_grouping(const bool collapse_leaf_summaries)
   this->is_default_collapsed_ = all_children_are_datachannel && collapse_leaf_summaries;
 }
 
-void SummaryChannel::scrub_sentinel_children()
+void SummaryChannel::remove_sentinel_children()
 {
   for (int64_t i = 0; i < this->children_.size();) {
     AnimationChannel *child = this->children_[i];

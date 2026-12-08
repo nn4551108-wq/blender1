@@ -220,12 +220,12 @@ void group_channels(ChannelArena &arena)
     }
   }
 
-  /* Note: we gather tags *prior* to scrubbing sentinel channels, so the
+  /* Note: we gather tags *prior* to removing sentinel channels, so the
    * sentinel's tags get properly propagated to their parents. */
   gather_tags(*root);
 
   for (SummaryChannel *channel : arena.summary_channels) {
-    channel->scrub_sentinel_children();
+    channel->remove_sentinel_children();
     channel->sort_children();
   }
 
