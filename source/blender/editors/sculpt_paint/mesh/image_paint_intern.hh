@@ -72,38 +72,6 @@ struct ScratchTiles {
   }
 };
 
-/* Separate scratch data for blur information.
- *
- * Separating the 2D blur kernel into two 1D passes requires further intermediary storage that
- * should not increase general memory usage.
- *
- * TODO: Maybe this is better as a variant inside the `ScratchTiles` struct?
- */
-struct BlurScratchTiles {
-  Array<uint32_t> allocated;
-
-  /**
-   * The tiles used as part of dilation.
-   */
-  Array<bool> modified;
-  /**
-   * Intermediate color buffer for separable blur algorithms.
-   */
-  Vector<Vector<float4>, 0> colors_secondary;
-
-  /**
-   * "Bitmask" of pixels that should be processed by the first pass of a blur algorithm.
-   */
-  Vector<Vector<bool>, 0> dilated_pixels;
-  explicit BlurScratchTiles(const int64_t tiles_num)
-      : allocated(tiles_num, 0),
-        modified(tiles_num, true),
-        colors_secondary(tiles_num),
-        dilated_pixels(tiles_num)
-  {
-  }
-};
-
 struct ImageData : NonCopyable {
   Image *image = nullptr;
   CanvasImageUser image_user;
@@ -124,9 +92,6 @@ struct ImageData : NonCopyable {
   /** Intermediate storage helper to allow creating scratch tiles in parallel. */
   Mutex scratch_mutex;
   Map<bke::image::TileNumber, ScratchTiles> scratch_tiles = {};
-  /* TODO: Might not need this mutex, possibly share with above ? */
-  Mutex blur_scratch_mutex;
-  Map<bke::image::TileNumber, BlurScratchTiles> blur_scratch_tiles = {};
 
   ~ImageData();
 

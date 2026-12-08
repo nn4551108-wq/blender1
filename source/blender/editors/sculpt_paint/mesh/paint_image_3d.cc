@@ -1407,20 +1407,6 @@ static void prepare_scratch_tiles(ImageData &image_data)
         scratch.modified[i] = false;
       }
     }
-
-    BlurScratchTiles &blur_scratch = image_data.blur_scratch_tiles.lookup_or_add_cb(
-        item.key, [&]() {
-          const int64_t tiles_x = (image_buffer->x + SCRATCH_TILE_SIZE - 1) >> SCRATCH_TILE_BITS;
-          const int64_t tiles_y = (image_buffer->y + SCRATCH_TILE_SIZE - 1) >> SCRATCH_TILE_BITS;
-          return BlurScratchTiles(tiles_x * tiles_y);
-        });
-
-    for (const int i : blur_scratch.modified.index_range()) {
-      if (blur_scratch.modified[i]) {
-        blur_scratch.dilated_pixels[i].fill(false);
-        blur_scratch.modified[i] = false;
-      }
-    }
   }
 }
 
