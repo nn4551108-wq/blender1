@@ -22,6 +22,8 @@ class HIPDeviceQueue : public DeviceQueue {
   HIPDeviceQueue(HIPDevice *device);
   ~HIPDeviceQueue() override;
 
+  int num_concurrent_threads(DeviceKernel kernel) const override;
+
   void init_execution() override;
   void load_image_info() override;
 

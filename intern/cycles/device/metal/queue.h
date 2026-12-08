@@ -29,6 +29,7 @@ class MetalDeviceQueue : public DeviceQueue {
   ~MetalDeviceQueue() override;
 
   int num_sort_partitions(int max_num_paths, uint max_scene_shaders) const override;
+  int num_concurrent_threads(DeviceKernel kernel) const override;
   bool supports_local_atomic_sort() const override;
 
   void init_execution() override;
@@ -81,6 +82,7 @@ class MetalDeviceQueue : public DeviceQueue {
   dispatch_semaphore_t wait_semaphore_;
 
   uint64_t shared_event_id_;
+  int num_concurrent_threads_ = 0;
   uint64_t command_buffers_submitted_ = 0;
   uint64_t command_buffers_completed_ = 0;
   Stats &stats_;

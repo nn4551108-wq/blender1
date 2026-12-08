@@ -16,6 +16,18 @@ CCL_NAMESPACE_BEGIN
 
 OptiXDeviceQueue::OptiXDeviceQueue(OptiXDevice *device) : CUDADeviceQueue(device) {}
 
+int OptiXDeviceQueue::num_concurrent_threads(DeviceKernel kernel) const
+{
+  if (!device_kernel_has_intersection(kernel)) {
+    return CUDADeviceQueue::num_concurrent_threads(kernel);
+  }
+
+  /* No occupancy information for OptiX programs, use the upper bound. */
+  const int num_threads = cuda_device_->get_num_multiprocessors() *
+                          cuda_device_->get_max_num_threads_per_multiprocessor();
+  return (num_threads > 0) ? num_threads : INT_MAX;
+}
+
 void OptiXDeviceQueue::init_execution()
 {
   CUDADeviceQueue::init_execution();
@@ -87,6 +99,11 @@ bool OptiXDeviceQueue::enqueue(DeviceKernel kernel,
   {
     set_launch_param(offsetof(KernelParamsOptiX, shader_eval_cache_miss), sizeof(device_ptr), 2);
     set_launch_param(offsetof(KernelParamsOptiX, shader_eval_offset), sizeof(int32_t), 3);
+  }
+
+  if (kernel == DEVICE_KERNEL_INTEGRATOR_INTERSECT_SUBSURFACE) {
+    set_launch_param(offsetof(KernelParamsOptiX, work_counter), sizeof(device_ptr), 1);
+    set_launch_param(offsetof(KernelParamsOptiX, work_size), sizeof(int32_t), 2);
   }
 
   if (kernel == DEVICE_KERNEL_INTEGRATOR_INIT_FROM_CAMERA) {

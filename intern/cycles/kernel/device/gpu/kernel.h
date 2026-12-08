@@ -193,12 +193,18 @@ ccl_gpu_kernel_postfix
 ccl_gpu_kernel(GPU_KERNEL_BLOCK_NUM_THREADS, GPU_KERNEL_MAX_REGISTERS)
     ccl_gpu_kernel_signature(integrator_intersect_subsurface,
                              const ccl_global int *path_index_array,
+                             ccl_global uint *work_counter,
                              const int work_size)
 {
-  const int global_index = ccl_gpu_global_id_x();
+  /* Persistent threads fetch work until done, so threads finishing short random walks
+   * pick up more paths instead of idling while others are still walking. */
+  for (;;) {
+    const int work_index = int(atomic_fetch_and_add_uint32(work_counter, 1));
+    if (work_index >= work_size) {
+      break;
+    }
 
-  if (ccl_gpu_kernel_within_bounds(global_index, work_size)) {
-    const int state = (path_index_array) ? path_index_array[global_index] : global_index;
+    const int state = (path_index_array) ? path_index_array[work_index] : work_index;
     ccl_gpu_kernel_call(integrator_intersect_subsurface(ccl_gpu_kernel_kg, state));
   }
 }

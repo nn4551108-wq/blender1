@@ -147,6 +147,9 @@ class PathTraceWorkGPU : public PathTraceWork {
   device_vector<int> queued_paths_;
   device_vector<int> num_queued_paths_;
 
+  /* Next work index for kernels using persistent threads. */
+  device_vector<uint> persistent_work_counter_;
+
   /* Temporary buffer for passing work tiles to kernel. */
   device_vector<KernelWorkTile> work_tiles_;
 

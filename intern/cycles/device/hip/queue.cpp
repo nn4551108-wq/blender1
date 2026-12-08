@@ -47,6 +47,16 @@ void HIPDeviceQueue::get_memory_info(size_t &total, size_t &free) const
   hip_device_->get_device_memory_info(total, free);
 }
 
+int HIPDeviceQueue::num_concurrent_threads(DeviceKernel kernel) const
+{
+  /* Grid size for full occupancy, as computed when loading the kernel. */
+  const HIPDeviceKernel &hip_kernel = hip_device_->kernels.get(kernel);
+  if (hip_kernel.min_blocks <= 0 || hip_kernel.num_threads_per_block <= 0) {
+    return INT_MAX;
+  }
+  return hip_kernel.min_blocks * hip_kernel.num_threads_per_block;
+}
+
 void HIPDeviceQueue::init_execution()
 {
   /* Synchronize all textures and memory copies before executing task. */

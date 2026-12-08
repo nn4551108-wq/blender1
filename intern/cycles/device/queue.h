@@ -127,6 +127,14 @@ class DeviceQueue {
     }
   }
 
+  /* Number of threads of the kernel that can be resident on the device at the same time.
+   * Used to launch persistent threads that fetch work until done. Overestimating only
+   * adds threads that find no work, underestimating leaves the device underutilized. */
+  virtual int num_concurrent_threads(DeviceKernel /*kernel*/) const
+  {
+    return INT_MAX;
+  }
+
   /* Does device support local atomic sorting kernels (INTEGRATOR_SORT_BUCKET_PASS and
    * INTEGRATOR_SORT_WRITE_PASS)? */
   virtual bool supports_local_atomic_sort() const

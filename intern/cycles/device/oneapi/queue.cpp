@@ -85,6 +85,14 @@ int OneapiDeviceQueue::num_sort_partitions(int max_num_paths, uint max_scene_sha
   return max(max_num_paths / sort_partition_elements, 1);
 }
 
+int OneapiDeviceQueue::num_concurrent_threads(DeviceKernel /*kernel*/) const
+{
+  /* Hardware threads times SIMD width, as upper bound. */
+  const int num_threads = oneapi_device_->get_num_multiprocessors() *
+                          oneapi_device_->get_max_num_threads_per_multiprocessor();
+  return (num_threads > 0) ? num_threads : INT_MAX;
+}
+
 void OneapiDeviceQueue::init_execution()
 {
   oneapi_device_->load_image_info(nullptr);

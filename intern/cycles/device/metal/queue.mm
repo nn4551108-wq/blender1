@@ -34,6 +34,10 @@ MetalDeviceQueue::MetalDeviceQueue(MetalDevice *device)
     shared_event_ = [mtlDevice_ newSharedEvent];
     shared_event_id_ = 1;
 
+    /* Upper bound of resident threads per Apple GPU core. Cached since querying the
+     * core count is slow. */
+    num_concurrent_threads_ = MetalInfo::get_apple_gpu_core_count(mtlDevice_) * 4096;
+
     /* Shareable event listener */
     event_queue_ = dispatch_queue_create("com.cycles.metal.event_queue", nullptr);
     shared_event_listener_ = [[MTLSharedEventListener alloc] initWithDispatchQueue:event_queue_];
@@ -300,6 +304,11 @@ int MetalDeviceQueue::num_sort_partitions(int max_num_paths, uint max_scene_shad
   else {
     return 1;
   }
+}
+
+int MetalDeviceQueue::num_concurrent_threads(DeviceKernel /*kernel*/) const
+{
+  return (num_concurrent_threads_ > 0) ? num_concurrent_threads_ : INT_MAX;
 }
 
 bool MetalDeviceQueue::supports_local_atomic_sort() const

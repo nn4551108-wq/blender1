@@ -63,14 +63,20 @@ ccl_gpu_kernel_postfix
 ccl_gpu_kernel_threads(GPU_HIPRT_KERNEL_BLOCK_NUM_THREADS)
     ccl_gpu_kernel_signature(integrator_intersect_subsurface,
                              const ccl_global int *path_index_array,
+                             ccl_global uint *work_counter,
                              const int work_size,
                              ccl_global hiprtGlobalStackBuffer stack_buffer)
 {
-  const int global_index = ccl_gpu_global_id_x();
+  HIPRT_INIT_KERNEL_GLOBAL()
 
-  if (global_index < work_size) {
-    HIPRT_INIT_KERNEL_GLOBAL()
-    const int state = (path_index_array) ? path_index_array[global_index] : global_index;
+  /* Persistent threads fetch work until done, see the GPU kernel. */
+  for (;;) {
+    const int work_index = int(atomic_fetch_and_add_uint32(work_counter, 1));
+    if (work_index >= work_size) {
+      break;
+    }
+
+    const int state = (path_index_array) ? path_index_array[work_index] : work_index;
     ccl_gpu_kernel_call(integrator_intersect_subsurface(kg, state));
   }
 }

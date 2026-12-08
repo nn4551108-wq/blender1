@@ -62,6 +62,16 @@ int CUDADeviceQueue::num_sort_partitions(int max_num_paths, uint max_scene_shade
   }
 }
 
+int CUDADeviceQueue::num_concurrent_threads(DeviceKernel kernel) const
+{
+  /* Grid size for full occupancy, as computed when loading the kernel. */
+  const CUDADeviceKernel &cuda_kernel = cuda_device_->kernels.get(kernel);
+  if (cuda_kernel.min_blocks <= 0 || cuda_kernel.num_threads_per_block <= 0) {
+    return INT_MAX;
+  }
+  return cuda_kernel.min_blocks * cuda_kernel.num_threads_per_block;
+}
+
 bool CUDADeviceQueue::supports_local_atomic_sort() const
 {
   return DebugFlags().cuda.use_local_atomic_sort;

@@ -31,6 +31,10 @@ struct KernelParamsOptiX {
   uint *shader_eval_cache_miss;
   int shader_eval_offset;
 
+  /* Persistent threads kernel arguments */
+  uint *work_counter;
+  int work_size;
+
   /* Init kernel arguments */
   int num_tiles;
   int max_tile_work_size;

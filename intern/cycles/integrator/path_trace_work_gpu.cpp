@@ -105,6 +105,8 @@ PathTraceWorkGPU::PathTraceWorkGPU(Device *device,
           device, "integrator_next_shadow_path_index", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
       queued_paths_(device, "queued_paths", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
       num_queued_paths_(device, "num_queued_paths", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
+      persistent_work_counter_(
+          device, "persistent_work_counter", MEM_READ_WRITE, MEM_FLAG_NO_HOST_FALLBACK),
       work_tiles_(device, "work_tiles", MEM_READ_WRITE),
       display_rgba_half_(device, "display buffer half", MEM_READ_WRITE),
       max_num_paths_(0),
@@ -246,6 +248,11 @@ void PathTraceWorkGPU::alloc_integrator_queue()
   if (num_queued_paths_.size() == 0) {
     num_queued_paths_.alloc(1);
     num_queued_paths_.zero_to_device();
+  }
+
+  if (persistent_work_counter_.size() == 0) {
+    persistent_work_counter_.alloc(1);
+    persistent_work_counter_.zero_to_device();
   }
 
   if (queued_paths_.size() != max_num_paths_) {
@@ -612,8 +619,21 @@ void PathTraceWorkGPU::enqueue_path_iteration(DeviceKernel kernel, const int num
       break;
     }
 
+    case DEVICE_KERNEL_INTEGRATOR_INTERSECT_SUBSURFACE: {
+      /* Persistent threads, to balance varying random walk lengths. Only launch as many
+       * threads as can run concurrently, each fetching paths until all are done. */
+      const int num_threads = min(work_size, queue_->num_concurrent_threads(kernel));
+
+      queue_->zero_to_device(persistent_work_counter_);
+
+      const DeviceKernelArguments args(
+          &d_path_index, &persistent_work_counter_.device_pointer, &work_size);
+
+      queue_->enqueue(kernel, num_threads, args);
+      break;
+    }
+
     case DEVICE_KERNEL_INTEGRATOR_INTERSECT_SHADOW:
-    case DEVICE_KERNEL_INTEGRATOR_INTERSECT_SUBSURFACE:
     case DEVICE_KERNEL_INTEGRATOR_INTERSECT_VOLUME_STACK:
     case DEVICE_KERNEL_INTEGRATOR_INTERSECT_DEDICATED_LIGHT:
     case DEVICE_KERNEL_INTEGRATOR_INTERSECT_MNEE: {

@@ -17,6 +17,8 @@ class OptiXDeviceQueue : public CUDADeviceQueue {
  public:
   OptiXDeviceQueue(OptiXDevice *device);
 
+  int num_concurrent_threads(DeviceKernel kernel) const override;
+
   void init_execution() override;
 
   bool enqueue(DeviceKernel kernel,
