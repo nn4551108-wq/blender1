@@ -113,6 +113,8 @@ if(WITH_CYCLES_HYDRA_RENDER_DELEGATE)
   set(SRC_HD_CYCLES_PLUGIN
     plugin.h
     plugin.cpp
+    shader_registry.h
+    shader_registry.cpp
   )
   set(HdCyclesPluginName hdCycles)
   add_library(${HdCyclesPluginName} SHARED ${SRC_HD_CYCLES_PLUGIN})
@@ -134,6 +136,11 @@ if(WITH_CYCLES_HYDRA_RENDER_DELEGATE)
   target_link_libraries(${HdCyclesPluginName}
     cycles_hydra
   )
+  if(WITH_EMBREE)
+    target_link_libraries(${HdCyclesPluginName}
+      bf::dependencies::optional::embree
+    )
+  endif()
 
   if(APPLE)
     set_property(
@@ -175,18 +182,19 @@ if(WITH_CYCLES_HYDRA_RENDER_DELEGATE)
     # Full path not yet known at this point and RELATIVE_PATH requires
     # absolute path as input. So just set manually.
     set(PLUG_INFO_LIBRARY_PATH "../${HdCyclesPluginName}${CMAKE_SHARED_LIBRARY_SUFFIX}")
+    set(PLUG_INFO_LIBRARY_PATH "..")
     set(PLUG_INFO_RESOURCE_PATH "../..")
   else()
     file(RELATIVE_PATH
       PLUG_INFO_LIBRARY_PATH
       "${CYCLES_HYDRA_INSTALL_PATH}/${HdCyclesPluginName}"
-      "${CYCLES_HYDRA_INSTALL_PATH}/${HdCyclesPluginName}${CMAKE_SHARED_LIBRARY_SUFFIX}")
+      "${CYCLES_HYDRA_INSTALL_PATH}")
     file(RELATIVE_PATH PLUG_INFO_RESOURCE_PATH
       "${CYCLES_HYDRA_INSTALL_PATH}/${HdCyclesPluginName}"
       "${CYCLES_INSTALL_PATH}")
   endif()
 
-  configure_file(resources/plugInfo.json
+  configure_file(resources/plugInfo.json.in
     ${CMAKE_CURRENT_BINARY_DIR}/resources/plugInfo.json
     @ONLY
   )
