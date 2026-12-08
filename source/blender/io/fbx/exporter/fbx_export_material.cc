@@ -348,7 +348,7 @@ static ufbxw_texture export_texture(FbxExportContext &ctx, const bNode &image_no
     ufbxw_set_string(ctx.fbx, texture.id, "UVSet", uvmap.uv_map);
   }
   /* TODO: Non-UV projections, arbitrary mapping nodes, image sequences and UDIM tiles.
-   * The importer does not yet restore UV-set selection or image alpha-channel selection. */
+   * The importer does not yet restore image alpha-channel selection. */
   return texture;
 }
 
