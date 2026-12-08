@@ -5,3 +5,4 @@ Referenced by issue #118180, Odd menubar mouse scroll behavior
 Referenced by issue #118118, Smooth By Angle (Node Group 4.1) Does not work in older Blenders!
 Referenced by issue #118066, File tooltips in File Browser show up inconsistently across Display Modes
 Referenced by issue #118020, Cycles: Instant crash when switching to OptiX with OSL
+Referenced by pull request #167844, Fix: Instances: Out of bounds unique ids after deleting trailing instances
