@@ -1971,49 +1971,57 @@ static void blur_source_texture(SourceTexture &texture, const int blur_radius)
 {
   const int side = blur_radius * 2 + 1;
   Array<float4> buffer(texture.colors.size());
-  for (const int y : IndexRange(texture.size.y)) {
-    for (const int x : IndexRange(texture.size.x)) {
-      int count = 0;
-      float4 accum(0.0f);
-      for (const int side_i : IndexRange(side)) {
-        const int neighbor_offset = side_i - blur_radius;
-        const int neighbor_y = y + neighbor_offset;
+  threading::parallel_for(IndexRange(texture.size.y), 1, [&](const IndexRange rows) {
+    for (const int y : rows) {
+      threading::parallel_for(IndexRange(texture.size.x), 256, [&](const IndexRange columns) {
+        for (const int x : columns) {
+          int count = 0;
+          float4 accum(0.0f);
+          for (const int side_i : IndexRange(side)) {
+            const int neighbor_offset = side_i - blur_radius;
+            const int neighbor_y = y + neighbor_offset;
 
-        /* TODO: Not technically correct and will probably lead to darkening artifacts */
-        if (neighbor_y < 0 || neighbor_y >= texture.size.y) {
-          // No-op
+            /* TODO: Not technically correct and will probably lead to darkening artifacts */
+            if (neighbor_y < 0 || neighbor_y >= texture.size.y) {
+              // No-op
+            }
+            else {
+              count++;
+              const int neighbor_pixel_i = neighbor_y * texture.size.x + x;
+              accum += texture.colors[neighbor_pixel_i];
+            }
+          }
+          buffer[y * texture.size.x + x] = math::safe_divide(accum, float(count));
         }
-        else {
-          count++;
-          const int neighbor_pixel_i = neighbor_y * texture.size.x + x;
-          accum += texture.colors[neighbor_pixel_i];
-        }
-      }
-      buffer[y * texture.size.x + x] = math::safe_divide(accum, float(count));
+      });
     }
-  }
+  });
 
-  for (const int y : IndexRange(texture.size.y)) {
-    for (const int x : IndexRange(texture.size.x)) {
-      int count = 0;
-      float4 accum(0.0f);
-      for (const int side_i : IndexRange(side)) {
-        const int neighbor_offset = side_i - blur_radius;
-        const int neighbor_x = x + neighbor_offset;
+  threading::parallel_for(IndexRange(texture.size.y), 1, [&](const IndexRange rows) {
+    for (const int y : rows) {
+      threading::parallel_for(IndexRange(texture.size.x), 256, [&](const IndexRange columns) {
+        for (const int x : columns) {
+          int count = 0;
+          float4 accum(0.0f);
+          for (const int side_i : IndexRange(side)) {
+            const int neighbor_offset = side_i - blur_radius;
+            const int neighbor_x = x + neighbor_offset;
 
-        /* TODO: Not technically correct and will probably lead to darkening artifacts */
-        if (neighbor_x < 0 || neighbor_x >= texture.size.x) {
-          // No-op
+            /* TODO: Not technically correct and will probably lead to darkening artifacts */
+            if (neighbor_x < 0 || neighbor_x >= texture.size.x) {
+              // No-op
+            }
+            else {
+              count++;
+              const int neighbor_pixel_i = y * texture.size.x + neighbor_x;
+              accum += buffer[neighbor_pixel_i];
+            }
+          }
+          texture.colors[y * texture.size.x + x] = math::safe_divide(accum, float(count));
         }
-        else {
-          count++;
-          const int neighbor_pixel_i = y * texture.size.x + neighbor_x;
-          accum += buffer[neighbor_pixel_i];
-        }
-      }
-      texture.colors[y * texture.size.x + x] = math::safe_divide(accum, float(count));
+      });
     }
-  }
+  });
 }
 
 static std::optional<float2> project_to_region(const ARegion &region,
