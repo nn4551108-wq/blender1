@@ -1962,21 +1962,21 @@ struct CloneSourceTexture {
  * Sample the canvas image at a UV coordinate with the interpolation it is displayed with.
  * \return Premultiplied scene linear color, or nothing when there is no image buffer at the UV.
  */
-static std::optional<float4> sample_canvas_image(const ImageData &image_data, const float2 &uv)
+static float4 sample_canvas_image(const ImageData &image_data, const float2 &uv)
 {
   TileNumber tile_number = 1001;
   float2 tile_uv = uv;
   if (image_data.image->source == IMA_SRC_TILED) {
     tile_number = BKE_image_get_tile_from_pos(image_data.image, uv, tile_uv, nullptr);
     if (tile_number == 0) {
-      return std::nullopt;
+      return float4(0.0f);
     }
   }
 
   ImBuf *const *image_buffer = image_data.image_buffers.lookup_ptr(tile_number);
   const TileColorspaceProcessor *processor = image_data.processors.lookup_ptr(tile_number);
   if (image_buffer == nullptr || *image_buffer == nullptr || processor == nullptr) {
-    return std::nullopt;
+    return float4(0.0f);
   }
   const ImBuf *ibuf = *image_buffer;
 
@@ -2074,10 +2074,9 @@ static CloneSourceTexture sample_clone_source_texture(const Depsgraph &depsgraph
           }
           const float2 uv = bke::mesh_surface_sample::sample_corner_attribute_with_bary_coords(
               hit->bary_coord, corner_tris[hit->index], uv_map);
-          if (const std::optional<float4> color = sample_canvas_image(image_data, uv)) {
-            const int index = y * texture.size.x + x;
-            texture.colors[index] = *color;
-          }
+          const float4 color = sample_canvas_image(image_data, uv);
+          const int index = y * texture.size.x + x;
+          texture.colors[index] = color;
         }
       });
     }
