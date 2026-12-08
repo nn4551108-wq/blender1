@@ -1023,7 +1023,7 @@ static void id_local_fn(bContext *C,
                         TreeStoreElem * /*tsep*/,
                         TreeStoreElem *tselem)
 {
-  if (ID_IS_LINKED(tselem->id) && (tselem->id->tag & ID_TAG_EXTERN)) {
+  if (ID_IS_LINKED(tselem->id) && BKE_idtype_idcode_is_localizable(tselem->id->id_type())) {
     Main *bmain = CTX_data_main(C);
     if (BKE_lib_id_make_local(bmain, tselem->id, LIB_ID_MAKELOCAL_ASSET_DATA_CLEAR)) {
       BKE_id_newptr_and_tag_clear(tselem->id);
@@ -2232,7 +2232,11 @@ static bool outliner_liboverride_property_remove_do(bContext *C,
 
   /* The source (i.e. linked data) is required to restore values of deleted overrides. */
   PropertyRNA *reference_rna_prop;
-  PointerRNA id_refptr = RNA_id_pointer_create(current_id->override_library->reference);
+  /* Use the RNA subtype of the local ID (e.g. an overridden light type), so that subtype specific
+   * properties resolve. Similar logic as in #RNA_struct_override_matches and
+   * #RNA_struct_override_apply, see comments there for details. */
+  ID *reference_id = current_id->override_library->reference;
+  PointerRNA id_refptr{reference_id, RNA_id_pointer_create(current_id).type, reference_id};
   PointerRNA reference_rna_ptr;
   if (!RNA_path_resolve_property(
           &id_refptr, liboverride_property->rna_path, &reference_rna_ptr, &reference_rna_prop))

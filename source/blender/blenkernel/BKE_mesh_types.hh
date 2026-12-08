@@ -9,11 +9,13 @@
  */
 
 #include <memory>
+#include <optional>
 #include <variant>
 
 #include "BLI_array.hh"
 #include "BLI_bit_vector.hh"
 #include "BLI_bounds_types.hh"
+#include "BLI_cache_mutex.hh"
 #include "BLI_implicit_sharing.hh"
 #include "BLI_index_mask.hh"
 #include "BLI_kdopbvh.hh"
@@ -109,16 +111,17 @@ class NormalsCache {
 };
 
 struct TrianglesCache {
+  /** The triangulation for the current positions and topology. */
   SharedCache<Array<int3>> data;
-  bool frozen = false;
-  bool dirty_while_frozen = false;
+  /** The triangulation used instead of #data while frozen. */
+  std::optional<SharedCache<Array<int3>>> frozen;
 
   /** Delay applying dirty tags from #tag_dirty() until #unfreeze is called. */
   void freeze();
-  /** Apply dirty tags from after #freeze, and make future dirty tags apply immediately. */
+  /** Use the triangulation for the current positions again. */
   void unfreeze();
-  /** Call instead of `data.tag_dirty()`. */
-  void tag_dirty();
+  /** Discard the triangulation, even while frozen, because it doesn't match the topology. */
+  void tag_topology_changed();
 };
 
 /** Storage for the #RankedBitSpan returned by #Mesh::corner_to_face_map(). */
@@ -210,6 +213,15 @@ struct MeshRuntime {
 
   SharedCache<std::optional<int>> max_material_index;
   SharedCache<VectorSet<int>> used_material_indices;
+
+  /**
+   * Material index caches read from the edit mode #BMesh, used instead of the caches above when
+   * #BKE_editmesh_bmesh_get gives as BMesh. They are not shared with copies.
+   */
+  std::optional<int> bmesh_max_material_index;
+  CacheMutex bmesh_max_material_index_mutex;
+  VectorSet<int> bmesh_used_material_indices;
+  CacheMutex bmesh_used_material_indices_mutex;
 
   /** Needed in case we need to lazily initialize the mesh. */
   CustomData_MeshMasks cd_mask_extra = {};
