@@ -22,7 +22,6 @@
 
 #include "draw_shader_shared.hh"
 #include "overlay_base.hh"
-#include <cfloat>
 
 namespace blender::draw::overlay {
 

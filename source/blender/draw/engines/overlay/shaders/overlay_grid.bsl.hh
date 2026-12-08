@@ -5,11 +5,12 @@
 /** \file
  * \ingroup draw
  *
- * Overlay implementation of the infinite grid and axes. This is used in both the 3D viewport and
- * in 2D image views. The shader draws a plane/floor of intersecting lines, with colored central
- * X/Y/Z axes. The shader supports XY/YZ/XZ floor planes, as well as perspective/orthographic
- * cameras. In total, it is drawn N times and overlapped for a soft, blended appearance. It can be
- * toggled in various overlay dropdown.
+ * Infinite grid and axes implementation. This is shown in both 3D viewport and 2D image views.
+ * The shader draws a regularly spaced infinite grid of intersecting lines on a foor, and up to
+ * three colored major axes through origin. The floor can be placed on XY/YZ/XZ planes, with axes
+ * following X/Y/Z. It supports perspective and orthographic cameras. In the 3D viewport, it is
+ * drawn several times at different depths and overlapped for a softer, blended appearance. It
+ * can be toggled in the overlay dropdown, and follows Blender's unit system settings.
  */
 
 #pragma once
@@ -192,14 +193,12 @@ struct Grid {
 /** \name Line definition.
  * \{ */
 
-/**
- * A single grid line. The grid is two-dimensional, multi-level, and has three added axis lines
- * through origin. Every line is defined by implicit data based on vertex id, which for each
- * vertex is stored as one of a line's endpoints, at a particular level/axis/plane.
- */
 struct Line {
+  /* Vertex position, which is an endpoint of the line. */
   float3 P;
+  /* Level: a single draw produces multiple grids at increasing levels of a hierarchy. */
   int level;
+  /* Axis and plane define the line's placement. */
   Axis axis;
   Plane plane;
   /* Lines are either regular, or one of the colored axes. */
@@ -221,7 +220,7 @@ struct Line {
 
   /**
    * Transform a local grid into world space: scale, rotate, translate to match
-   * the intended state of the grid in the viewport.
+   * the intended state of the grid in the view.
    */
   Line local_to_world([[resource_table]] const Grid &grid) const
   {
@@ -302,10 +301,10 @@ struct Line {
   }
 };
 
-namespace culling {
+namespace cull {
 
 /** Discard lines entirely outside a specified region. */
-bool cull_line_outside_bounds(BBox bbox, Line &wLine)
+bool line_outside_bounds(BBox bbox, Line &wLine)
 {
   float3 clip_min = max(bbox.minv, wLine.P);
   float3 clip_max = min(bbox.maxv, wLine.P);
@@ -313,23 +312,20 @@ bool cull_line_outside_bounds(BBox bbox, Line &wLine)
   return clip_min[uint(other)] != clip_max[uint(other)];
 }
 
-/** Discard orthogonal lines if they are disabled or invisible. */
-bool cull_line_orthogonal_unused(Line wLine, [[resource_table]] const Grid &grid)
+/** Discard orthogonal lines if they are disabled. */
+bool line_orthogonal_unused(Line wLine, [[resource_table]] const Grid &grid)
 {
   return wLine.is_orthogonal() && !grid.is_major_axis_enabled(wLine.axis);
 }
 
 /** Discard lines if their level exceeds the maximum. */
-bool cull_line_level_exceeded(Line wLine)
+bool line_level_exceeded(Line wLine)
 {
   return wLine.level >= OVERLAY_GRID_STEPS_LEN;
 }
 
 /** Discard lines if they are overlapped by higher-level or axis lines. */
-bool cull_line_occluded(Line lLine,
-                        Line wLine,
-                        ViewMatrices view,
-                        [[resource_table]] const Grid &grid)
+bool line_occluded(Line lLine, Line wLine, ViewMatrices view, [[resource_table]] const Grid &grid)
 {
   /* Check whether a higher-level grid line occludes this one: given step sizes s1
    * (current) and s2 (one up) and integer position i*s1, compute j = i*s1/s2.
@@ -355,7 +351,7 @@ bool cull_line_occluded(Line lLine,
   return false;
 }
 
-}  // namespace culling
+}  // namespace cull
 
 /** \} */
 
@@ -398,13 +394,13 @@ struct FragOut {
   const BBox bbox = grid.world_bbox(wLine.plane, wLine.axis, wLine.level, wLine.is_major_axis);
   if (
       /* Lines entirely outside the bounding box are discarded. */
-      culling::cull_line_outside_bounds(bbox, wLine) ||
+      cull::line_outside_bounds(bbox, wLine) ||
       /* Unused orthogonal lines disabled lines are discarded. */
-      culling::cull_line_orthogonal_unused(wLine, grid) ||
+      cull::line_orthogonal_unused(wLine, grid) ||
       /* Lines occluded by higher-level lines or major lines are discarded. */
-      culling::cull_line_occluded(lLine, wLine, view, grid) ||
+      cull::line_occluded(lLine, wLine, view, grid) ||
       /* Lines exceeding level step size information are discarded. */
-      culling::cull_line_level_exceeded(wLine))
+      cull::line_level_exceeded(wLine))
   {
     return;
   }
