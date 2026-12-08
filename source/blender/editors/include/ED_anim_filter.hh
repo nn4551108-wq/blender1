@@ -956,6 +956,10 @@ struct CollectionFilters {
    * Show only the fcurve for the Key's eval time property.
    * This is specifically used when the shape keys are non-relative. */
   bool only_shape_key_eval_time = false;
+  /* Bespoke flag for shape key mode of dopesheet.
+   * Show only fcurves for properties that belong to shape keys.
+   * This is specifically used when the shape keys are relative. */
+  bool only_shape_keys = false;
 
   /* Limit the returned data to only channels of the given type.
    * If empty, all channel types are returned. */

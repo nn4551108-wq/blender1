@@ -256,6 +256,10 @@ static void collect_channels_for_channelbag(const PointerRNA &channelbag_ptr,
       skip_fcurve = !is_eval_time_path;
     }
 
+    if (arena.filters.only_shape_keys && !shape_key_pointer.has_data()) {
+      skip_fcurve = true;
+    }
+
     if (!skip_fcurve) {
       PointerRNA fcurve_ptr = RNA_pointer_create_with_parent(channelbag_ptr, RNA_FCurve, fcu);
       FCurveChannel *channel = arena.allocate_data_channel<FCurveChannel>(
@@ -1014,6 +1018,7 @@ void collect_shape_key_editor_channels(const bContext &C, ChannelArena &arena)
     collect_channels_for_id(&active_object_key->id, ctx);
   }
   else {
+    arena.filters.only_shape_keys = true;
     collect_shape_key_channels(arena, *active_object_key);
   }
 }
