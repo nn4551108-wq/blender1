@@ -81,7 +81,9 @@ enum eRenderEngineUseBackfaceCulling {
   /** Render engine doesn't do backface culling. */
   RE_USE_BACKFACE_CULLING_NONE,
   /** Render engine culls all backfaces. */
-  RE_USE_BACKFACE_CULLING_ALL
+  RE_USE_BACKFACE_CULLING_ALL,
+  /** Render engine respects #MA_BL_CULL_BACKFACE (Material.use_backface_culling). */
+  RE_USE_BACKFACE_CULLING_MATERIAL
 };
 
 extern ListBaseT<RenderEngineType> R_engines;

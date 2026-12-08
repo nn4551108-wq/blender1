@@ -25,6 +25,7 @@
 
 #include "DRW_gpu_wrapper.hh"
 #include "DRW_render.hh"
+#include "RE_engine.h"
 #include "UI_resources.hh"
 #include "draw_manager.hh"
 #include "draw_meshlet.hh"
@@ -161,6 +162,8 @@ struct State {
   bool draw_background = false;
   /** True if the render engine outputs satisfactory depth information to the depth buffer. */
   bool is_render_depth_available = false;
+  /** How to handle backface culling according to the current render engine. */
+  eRenderEngineUseBackfaceCulling use_backface_culling = RE_USE_BACKFACE_CULLING_NONE;
   /** Whether we should render a vignette over the scene. */
   bool vignette_enabled = false;
   /** Should text draw in this mode? */
@@ -529,6 +532,7 @@ class ShaderModule {
   StaticShader depth_grease_pencil = shader_selectable("overlay_depth_grease_pencil");
   StaticShader depth_mesh = shader_selectable("overlay_depth_mesh");
   StaticShader depth_mesh_conservative = shader_selectable("overlay_depth_mesh_conservative");
+  StaticShader depth_mesh_conservative_bfcull = shader_selectable("overlay_depth_mesh_conservative_bfcull");
   StaticShader depth_pointcloud = shader_selectable("overlay_depth_pointcloud");
   StaticShader depth_gsplat = shader_selectable("overlay_depth_gsplat");
   StaticShader extra_shape = shader_selectable("overlay_extra");
@@ -1223,6 +1227,9 @@ static inline eRenderEngineUseBackfaceCulling get_use_backface_culling(const Vie
       use_backface_culling = scene->display.shading.flag & V3D_SHADING_BACKFACE_CULLING ?
                                  RE_USE_BACKFACE_CULLING_ALL :
                                  RE_USE_BACKFACE_CULLING_NONE;
+    }
+    else if (BKE_scene_uses_blender_eevee(scene)) {
+      use_backface_culling = RE_USE_BACKFACE_CULLING_MATERIAL;
     }
     else if (rv3d->runtime->view_render) {
       RenderEngine *render_engine = RE_view_engine_get(rv3d->runtime->view_render);

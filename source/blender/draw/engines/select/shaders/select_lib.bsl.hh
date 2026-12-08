@@ -11,6 +11,7 @@ namespace draw {
 
 struct SelectConstant {
   [[compilation_constant]] bool selectable;
+  [[compilation_constant]] bool backface_culling = false;
 };
 
 struct Select {

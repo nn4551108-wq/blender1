@@ -257,6 +257,7 @@ Batch *DRW_mesh_batch_cache_get_edit_skin_roots(Mesh &mesh);
  * \{ */
 
 Batch *DRW_mesh_batch_cache_get_triangles_with_select_id(Mesh &mesh);
+Span<Batch *> DRW_mesh_batch_cache_get_triangles_per_material_with_select_id(Mesh &mesh);
 Batch *DRW_mesh_batch_cache_get_facedots_with_select_id(Mesh &mesh);
 Batch *DRW_mesh_batch_cache_get_edges_with_select_id(Mesh &mesh);
 Batch *DRW_mesh_batch_cache_get_verts_with_select_id(Mesh &mesh);

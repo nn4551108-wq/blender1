@@ -110,15 +110,17 @@ void frag_main([[resource_table, condition(selectable)]] const Uniform &uni,
                [[resource_table, condition(selectable)]] draw::Select &sel,
                [[in, condition(selectable)]] const draw::SelectOut &sel_out,
                [[frag_coord, condition(selectable)]] const float4 frag_co,
-               [[front_facing, condition(selectable)]] const bool front_face)
+               [[front_facing, condition(selectable &&backface_culling)]] const bool front_face)
 {
   /* No color output, only depth (line below is implicit). */
   // gl_FragDepth = gl_FragCoord.z;
 
   if (sel.consts.selectable) [[static_branch]] {
-    if (uni.uniform_buf.backface_culling && !front_face) {
-      /* Return instead of discard since we might be using early depth testing. */
-      return;
+    if (sel.consts.backface_culling) [[static_branch]] {
+      if (!front_face) {
+        /* Return instead of discard since we might be using early depth testing. */
+        return;
+      }
     }
     sel.select_id_output(sel_out.select_id, frag_co);
   }
@@ -494,7 +496,9 @@ PipelineGraphic mesh_selectable_clipped(vert_main, frag_main, Resources{.object_
 PipelineGraphic mesh_conservative(                   conservative::vert_main, frag_main, ClippingConstant{.use_clipping = false}, draw::SelectConstant{.selectable = false});
 PipelineGraphic mesh_conservative_clipped(           conservative::vert_main, frag_main, ClippingConstant{.use_clipping = true }, draw::SelectConstant{.selectable = false});
 PipelineGraphic mesh_conservative_selectable(        conservative::vert_main, frag_main, ClippingConstant{.use_clipping = false}, draw::SelectConstant{.selectable = true});
+PipelineGraphic mesh_conservative_bfcull_selectable( conservative::vert_main, frag_main, ClippingConstant{.use_clipping = false}, draw::SelectConstant{.selectable = true, .backface_culling = true});
 PipelineGraphic mesh_conservative_selectable_clipped(conservative::vert_main, frag_main, ClippingConstant{.use_clipping = true }, draw::SelectConstant{.selectable = true});
+PipelineGraphic mesh_conservative_bfcull_selectable_clipped(conservative::vert_main, frag_main, ClippingConstant{.use_clipping = true}, draw::SelectConstant{.selectable = true, .backface_culling = true});
 
 PipelineGraphic pointcloud(                   vert_main, frag_main, Resources{.object_type = POINTCLOUD}, ClippingConstant{.use_clipping = false}, draw::SelectConstant{.selectable = false});
 PipelineGraphic pointcloud_clipped(           vert_main, frag_main, Resources{.object_type = POINTCLOUD}, ClippingConstant{.use_clipping = true }, draw::SelectConstant{.selectable = false});

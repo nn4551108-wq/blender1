@@ -94,6 +94,8 @@ void Instance::init()
      * outputs valid depth. Otherwise depth is cleared and is valid. */
     state.is_render_depth_available |= state.is_depth_only_drawing;
 
+    state.use_backface_culling = get_use_backface_culling(state.v3d, state.rv3d, ctx->scene);
+
     if (!state.hide_overlays) {
       state.overlay = state.v3d->overlay;
       state.v3d_flag = state.v3d->flag;
@@ -459,26 +461,6 @@ void Resources::update_theme_settings(const DRWContext *ctx, const State &state)
 
   gb.size_viewport = ctx->viewport_size_get();
   gb.size_viewport_inv = 1.0f / gb.size_viewport;
-
-  if (state.v3d) {
-    eRenderEngineUseBackfaceCulling use_backface_culling = get_use_backface_culling(
-        state.v3d, state.rv3d, ctx->scene);
-
-    gb.backface_culling = use_backface_culling == RE_USE_BACKFACE_CULLING_ALL;
-    const View3DShading &shading = state.v3d->shading;
-
-    if (is_selection() || state.is_depth_only_drawing) {
-      /* This is bad as this makes a solid mode setting affect material preview / render mode
-       * selection and auto-depth. But users are relying on this to work in scene using backface
-       * culling in shading (see #136335 and #136418). */
-      if (shading.flag & V3D_SHADING_BACKFACE_CULLING) {
-        gb.backface_culling = true;
-      }
-    }
-  }
-  else {
-    gb.backface_culling = false;
-  }
 
   globals_buf.push_update();
 }

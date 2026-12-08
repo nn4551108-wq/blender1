@@ -268,11 +268,6 @@ struct VertOut {
   }
 
   if (pipe.selectable) [[static_branch]] {
-    if (srt.uniform_buf.backface_culling && !in_frontfacing) {
-      /* Return early since we are not using early depth testing. */
-      return;
-    }
-
     /* This is optimized to NOP in the non select case. */
     select.select_id_output(v_in.select_id, frag_coord);
   }

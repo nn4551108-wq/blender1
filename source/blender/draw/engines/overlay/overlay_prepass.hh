@@ -12,6 +12,7 @@
 
 #include "DNA_particle_types.h"
 
+#include "RE_engine.h"
 #include "draw_sculpt.hh"
 
 #include "overlay_base.hh"
@@ -63,6 +64,8 @@ class Prepass : Overlay {
  private:
   PassMain ps_ = {"prepass"};
   PassMain::Sub *mesh_ps_ = nullptr;
+  /** Like mesh_ps_ but with backface culling. */
+  PassMain::Sub *mesh_bfcull_ps_ = nullptr;
   PassMain::Sub *mesh_flat_ps_ = nullptr;
   PassMain::Sub *hair_ps_ = nullptr;
   PassMain::Sub *curves_ps_ = nullptr;
@@ -89,7 +92,7 @@ class Prepass : Overlay {
 
     use_material_slot_selection_ = state.is_material_select;
 
-    bool use_cull = res.globals_buf.backface_culling;
+    bool use_cull = state.use_backface_culling == RE_USE_BACKFACE_CULLING_ALL;
     DRWState backface_cull_state = use_cull ? DRW_STATE_CULL_BACK : DRWState(0);
 
     ps_.init();
@@ -100,9 +103,19 @@ class Prepass : Overlay {
     res.select_bind(ps_);
     {
       auto &sub = ps_.sub("Mesh");
-      sub.shader_set(res.is_selection() ? res.shaders->depth_mesh_conservative.get() :
-                                          res.shaders->depth_mesh.get());
+      sub.shader_set(res.is_selection() ?
+                         (use_cull ? res.shaders->depth_mesh_conservative_bfcull.get() :
+                                     res.shaders->depth_mesh_conservative.get()) :
+                         res.shaders->depth_mesh.get());
       mesh_ps_ = &sub;
+    }
+    {
+      auto &sub = ps_.sub("MeshBFCull");
+      sub.state_set(DRW_STATE_WRITE_DEPTH | DRW_STATE_DEPTH_LESS_EQUAL | DRW_STATE_CULL_BACK,
+                    state.clipping_plane_count);
+      sub.shader_set(res.is_selection() ? res.shaders->depth_mesh_conservative_bfcull.get() :
+                                          res.shaders->depth_mesh.get());
+      mesh_bfcull_ps_ = &sub;
     }
     {
       auto &sub = ps_.sub("MeshFlat");
@@ -220,7 +233,8 @@ class Prepass : Overlay {
       return;
     }
 
-    /* At most one of these is set. geom_list is only filled for material slot selection. */
+    /* At most one of these is set. geom_list is only filled for material slot selection,
+     * and mesh selection in the case of per-material backface culling. */
     Batch *geom_single = nullptr;
     Span<Batch *> geom_list;
 
@@ -236,7 +250,14 @@ class Prepass : Overlay {
           geom_list = DRW_cache_mesh_surface_shaded_get(ob_ref.object, materials);
         }
         else {
-          geom_single = DRW_cache_mesh_surface_get(ob_ref.object);
+          if (state.use_backface_culling != RE_USE_BACKFACE_CULLING_MATERIAL) {
+            geom_single = DRW_cache_mesh_surface_get(ob_ref.object);
+          }
+          else {
+            const int materials_len = BKE_object_material_used_with_fallback_eval(*ob_ref.object);
+            Array<GPUMaterial *> materials(materials_len, nullptr);
+            geom_list = DRW_cache_mesh_surface_shaded_get(ob_ref.object, materials);
+          }
 
           if (res.is_selection() && !use_material_slot_selection_ &&
               FlatObjectRef::flat_axis_index_get(ob_ref) != -1)
@@ -247,7 +268,18 @@ class Prepass : Overlay {
                                 res.select_id(ob_ref).get());
           }
         }
-        pass = mesh_ps_;
+
+        switch (state.use_backface_culling) {
+          case RE_USE_BACKFACE_CULLING_NONE:
+            pass = mesh_ps_;
+            break;
+          case RE_USE_BACKFACE_CULLING_ALL:
+            pass = mesh_bfcull_ps_;
+            break;
+          case RE_USE_BACKFACE_CULLING_MATERIAL:
+            // A different sub-pass is used depending on the material.
+            break;
+        }
         break;
       case OB_VOLUME:
         if (!res.is_selection()) {
@@ -291,7 +323,7 @@ class Prepass : Overlay {
         break;
     }
 
-    if (pass == nullptr) {
+    if (ob_ref.object->type != OB_MESH && pass == nullptr) {
       return;
     }
 
@@ -304,8 +336,18 @@ class Prepass : Overlay {
           continue;
         }
 
+        if (ob_ref.object->type == OB_MESH &&
+            state.use_backface_culling == RE_USE_BACKFACE_CULLING_MATERIAL)
+        {
+          pass = mesh_ps_;
+          const Material *ma = BKE_object_material_get_eval(ob_ref.object, material_id + 1);
+          if (ma && (ma->blend_flag & MA_BL_CULL_BACKFACE)) {
+            pass = mesh_bfcull_ps_;
+          }
+        }
+
         select::ID select_id = res.select_id(ob_ref, (material_id + 1) << 16);
-        if (res.is_selection() && (pass == mesh_ps_)) {
+        if (res.is_selection() && (pass == mesh_ps_ || pass == mesh_bfcull_ps_)) {
           /* Conservative shader needs expanded draw-call. */
           pass->draw_expand(
               geom_list[material_id], GPU_PRIM_TRIS, 1, 1, res_handle, select_id.get());

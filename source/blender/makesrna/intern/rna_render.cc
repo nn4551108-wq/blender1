@@ -692,6 +692,7 @@ static void rna_def_render_engine(BlenderRNA *brna)
   static const EnumPropertyItem use_backface_culling_items[] = {
       {RE_USE_BACKFACE_CULLING_NONE, "NONE", 0, "None", ""},
       {RE_USE_BACKFACE_CULLING_ALL, "ALL", 0, "All", ""},
+      {RE_USE_BACKFACE_CULLING_MATERIAL, "MATERIAL", 0, "Material", ""},
       {0, nullptr, 0, nullptr, nullptr},
   };
   parm = RNA_def_enum(func,

@@ -14,6 +14,7 @@
 #include "BKE_editmesh.hh"
 #include "BKE_image_gpu.hh"
 #include "BKE_mask.hh"
+#include "BKE_material.hh"
 #include "BKE_mesh.hh"
 #include "BKE_mesh_types.hh"
 #include "BKE_paint.hh"
@@ -63,6 +64,7 @@ class Meshes : Overlay {
 
   /* Depth pre-pass to cull edit cage in case the object is not opaque. */
   PassSimple edit_mesh_prepass_ps_ = {"Prepass"};
+  PassSimple edit_mesh_prepass_bfcull_ps_ = {"PrepassBFCull"};
 
   bool xray_enabled_ = false;
   bool xray_flag_enabled_ = false;
@@ -131,7 +133,10 @@ class Meshes : Overlay {
     float retopology_offset = state.is_depth_only_drawing ? 0.0f : RETOPOLOGY_OFFSET(state.v3d);
     /* Cull back-faces for retopology face pass. This makes it so back-faces are not drawn.
      * Doing so lets us distinguish back-faces from front-faces. */
-    DRWState face_culling = (show_retopology_) ? DRW_STATE_CULL_BACK : DRWState(0);
+    DRWState face_culling = (show_retopology_ ||
+                             state.use_backface_culling == RE_USE_BACKFACE_CULLING_ALL) ?
+                                DRW_STATE_CULL_BACK :
+                                DRWState(0);
 
     gpu::Texture **depth_tex = (state.xray_flag_enabled) ? &res.depth_tx : &res.dummy_depth_tx;
 
@@ -139,6 +144,16 @@ class Meshes : Overlay {
       auto &pass = edit_mesh_prepass_ps_;
       pass.init();
       pass.state_set(DRW_STATE_WRITE_DEPTH | DRW_STATE_DEPTH_LESS_EQUAL | face_culling,
+                     state.clipping_plane_count);
+      pass.shader_set(res.shaders->mesh_edit_depth.get());
+      pass.push_constant("retopology_offset", retopology_offset);
+      pass.bind_ubo(OVERLAY_GLOBALS_SLOT, &res.globals_buf);
+      pass.bind_ubo(DRW_CLIPPING_UBO_SLOT, &res.clip_planes_buf);
+    }
+    {
+      auto &pass = edit_mesh_prepass_bfcull_ps_;
+      pass.init();
+      pass.state_set(DRW_STATE_WRITE_DEPTH | DRW_STATE_DEPTH_LESS_EQUAL | DRW_STATE_CULL_BACK,
                      state.clipping_plane_count);
       pass.shader_set(res.shaders->mesh_edit_depth.get());
       pass.push_constant("retopology_offset", retopology_offset);
@@ -312,8 +327,22 @@ class Meshes : Overlay {
       edit_mesh_prepass_ps_.draw(geom, res_handle);
     }
     if (draw_as_solid && !state.is_render_depth_available) {
-      Batch *geom = DRW_cache_mesh_surface_get(ob);
-      edit_mesh_prepass_ps_.draw(geom, res_handle);
+      if (state.use_backface_culling != RE_USE_BACKFACE_CULLING_MATERIAL) {
+        Batch *geom = DRW_cache_mesh_surface_get(ob);
+        edit_mesh_prepass_ps_.draw(geom, res_handle);
+      }
+      else {
+        Span<Batch *> geom_faces_per_mat =
+            DRW_mesh_batch_cache_get_triangles_per_material_with_select_id(mesh);
+        for (int mat : geom_faces_per_mat.index_range()) {
+          PassSimple *pass = &edit_mesh_prepass_ps_;
+          const Material *ma = BKE_object_material_get_eval(ob, mat + 1);
+          if (ma && (ma->blend_flag & MA_BL_CULL_BACKFACE)) {
+            pass = &edit_mesh_prepass_bfcull_ps_;
+          }
+          pass->draw(geom_faces_per_mat[mat], res_handle);
+        }
+      }
     }
 
     if (show_mesh_analysis_) {
