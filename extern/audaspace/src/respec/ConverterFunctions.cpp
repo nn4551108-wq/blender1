@@ -303,7 +303,7 @@ void convert_float_s16(data_t* target, data_t* source, int length)
 	float* s = (float*) source;
 	for(int i = 0; i < length; i++)
 	{
-		if(s[i] <= FLT_MIN)
+		if(s[i] < FLT_MIN)
 			t[i] = S16_MIN;
 		else if(s[i] >= FLT_MAX)
 			t[i] = S16_MAX;
@@ -393,7 +393,7 @@ void convert_double_s16(data_t* target, data_t* source, int length)
 	double* s = (double*) source;
 	for(int i = 0; i < length; i++)
 	{
-		if(s[i] <= FLT_MIN)
+		if(s[i] < FLT_MIN)
 			t[i] = S16_MIN;
 		else if(s[i] >= FLT_MAX)
 			t[i] = S16_MAX;

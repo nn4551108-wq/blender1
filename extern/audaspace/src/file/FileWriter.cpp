@@ -22,6 +22,16 @@
 
 AUD_NAMESPACE_BEGIN
 
+/**
+ * The lowest value a sample may have when it reaches a writer. Readers map 16-bit samples to value / 32767, so -32768
+ * reads as a little below -1, and a 16-bit writer must get it back unchanged. Other formats get the usual -1: some
+ * (libsndfile's) do not clamp themselves, and their formats cannot hold less.
+ */
+static sample_t clampMin(const DeviceSpecs& specs)
+{
+	return specs.format == FORMAT_S16 ? -32768.0f / 32767.0f : -1.0f;
+}
+
 std::shared_ptr<IWriter> FileWriter::createWriter(const std::string &filename,DeviceSpecs specs, Container format, Codec codec, unsigned int bitrate)
 {
 	return FileManager::createWriter(filename, specs, format, codec, bitrate);
@@ -35,6 +45,7 @@ void FileWriter::writeReader(std::shared_ptr<IReader> reader, std::shared_ptr<IW
 	int len;
 	bool eos = false;
 	int channels = writer->getSpecs().channels;
+	const sample_t min = clampMin(writer->getSpecs());
 
 	for(unsigned int pos = 0; ((pos < length) || (length <= 0)) && !eos; pos += len)
 	{
@@ -48,8 +59,8 @@ void FileWriter::writeReader(std::shared_ptr<IReader> reader, std::shared_ptr<IW
 			// clamping!
 			if(buf[i] > 1)
 				buf[i] = 1;
-			else if(buf[i] < -1)
-				buf[i] = -1;
+			else if(buf[i] < min)
+				buf[i] = min;
 		}
 
 		writer->write(len, buf);
@@ -87,13 +98,15 @@ void FileWriter::writeReader(std::shared_ptr<IReader> reader, std::vector<std::s
 
 		for(int channel = 0; channel < channels; channel++)
 		{
+			const sample_t min = clampMin(writers[channel]->getSpecs());
+
 			for(int i = 0; i < len; i++)
 			{
 				// clamping!
 				if(buf[i * channels + channel] > 1)
 					buf2[i] = 1;
-				else if(buf[i * channels + channel] < -1)
-					buf2[i] = -1;
+				else if(buf[i * channels + channel] < min)
+					buf2[i] = min;
 				else
 					buf2[i] = buf[i * channels + channel];
 			}
