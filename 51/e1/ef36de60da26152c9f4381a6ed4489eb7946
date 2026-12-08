@@ -1,1 +1,2 @@
 Referenced by pull request #167813, Cleanup: replace interpf/interpd with math::interpolate
+Referenced by issue #167820, Blender crashes when enabling Disk Cache on a Rigid Body World in a saved file
