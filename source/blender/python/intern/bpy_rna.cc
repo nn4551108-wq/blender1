@@ -8890,8 +8890,8 @@ PyObject *pyrna_struct_CreatePyObject(PointerRNA *ptr)
     }
 
     /* Existing users will need to use 'type_recast' method. */
-    Py_DECREF(pyrna);
     *instance = nullptr;
+    Py_DECREF(pyrna);
     /* Continue as if no instance was available. */
   }
 
@@ -10028,10 +10028,16 @@ static int bpy_class_call(bContext *C, PointerRNA *ptr, FunctionRNA *func, Param
     if (*ptr) {
       void **instance = RNA_struct_instance(ptr);
 
-      if (instance) {
-        if (*instance) {
-          py_class_instance = static_cast<PyObject *>(*instance);
+      if (instance && *instance) {
+        BPy_StructRNA *pyrna = static_cast<BPy_StructRNA *>(*instance);
+        /* Refine may have changed types after the first instance was created. */
+        if (ptr->type == pyrna->ptr->type) {
+          py_class_instance = reinterpret_cast<PyObject *>(pyrna);
           Py_INCREF(py_class_instance);
+        }
+        else {
+          *instance = nullptr;
+          Py_DECREF(pyrna);
         }
       }
     }

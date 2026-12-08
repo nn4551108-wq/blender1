@@ -460,6 +460,14 @@ void DEG_foreach_dependent_component(const Depsgraph *depsgraph,
 void DEG_foreach_ID(const Depsgraph *depsgraph, DEGForeachIDCallback callback);
 
 /**
+ * Invoke `callback` for every expanded evaluated (copy-on-write) ID across all registered
+ * dependency graphs associated with `bmain`.
+ *
+ * \note `callback` must not modify, rebuild, add, or remove dependency graphs.
+ */
+void DEG_foreach_evaluated_ID(Main *bmain, DEGForeachIDCallback callback);
+
+/**
  * Checks if the given component type of the given scene depends on time. The given scene is
  * expected to be an original ID. A component is expected to exist for the given component type,
  * otherwise, the function will assert.

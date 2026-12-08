@@ -15,7 +15,9 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "intern/depsgraph.hh"
+#include "intern/depsgraph_registry.hh"
 #include "intern/depsgraph_relation.hh"
+#include "intern/eval/deg_eval_copy_on_write.h"
 #include "intern/node/deg_node.hh"
 #include "intern/node/deg_node_component.hh"
 #include "intern/node/deg_node_id.hh"
@@ -433,6 +435,20 @@ void DEG_foreach_dependent_component(const Depsgraph *depsgraph,
 void DEG_foreach_ID(const Depsgraph *depsgraph, DEGForeachIDCallback callback)
 {
   deg::deg_foreach_id(reinterpret_cast<const deg::Depsgraph *>(depsgraph), callback);
+}
+
+void DEG_foreach_evaluated_ID(Main *bmain, DEGForeachIDCallback callback)
+{
+  if (bmain == nullptr) {
+    return;
+  }
+  for (deg::Depsgraph *depsgraph : deg::get_all_registered_graphs(bmain)) {
+    for (deg::IDNode *id_node : depsgraph->id_nodes) {
+      if (deg::deg_eval_copy_is_expanded(id_node->id_cow)) {
+        callback(id_node->id_cow);
+      }
+    }
+  }
 }
 
 bool DEG_scene_component_depends_on_time(const Depsgraph &depsgraph,

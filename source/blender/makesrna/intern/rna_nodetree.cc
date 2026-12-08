@@ -798,10 +798,14 @@ static bool rna_NodeTree_unregister(Main *bmain, StructRNA *type)
   }
   ui::refresh_for_srna_unregister(bmain, type);
 
+  /* Clear `rna_ext.srna` and unlink the tree type before freeing the StructRNA so cached Python
+   * instances (including on evaluated depsgraph copies) are released and invalidated while the
+   * type is still valid and cannot be re-wrapped via `rna_NodeTree_refine`. */
+  nt->rna_ext.srna = nullptr;
+  bke::node_tree_type_free_link(*nt);
+
   RNA_struct_free_extension(type, &nt->rna_ext);
   RNA_struct_free(&RNA_blender_rna_get(), type);
-
-  bke::node_tree_type_free_link(*nt);
 
   /* update while blender is running */
   WM_main_add_notifier(NC_NODE | NA_EDITED, nullptr);

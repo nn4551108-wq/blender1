@@ -114,8 +114,13 @@
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_build.hh"
+#include "DEG_depsgraph_query.hh"
 
 #include "BLO_read_write.hh"
+
+#ifdef WITH_PYTHON
+#  include "BPY_extern.hh"
+#endif
 
 namespace blender {
 
@@ -134,7 +139,9 @@ bNodeTreeType NodeTreeTypeUndefined;
 bNodeType NodeTypeUndefined;
 bNodeSocketType NodeSocketTypeUndefined;
 
-static void ntree_set_typeinfo(bNodeTree *ntree, bNodeTreeType *typeinfo);
+static void ntree_set_typeinfo(bNodeTree *ntree,
+                               bNodeTreeType *typeinfo,
+                               bool defer_py_instance_release = false);
 static void node_socket_set_typeinfo(bNodeTree *ntree,
                                      bNodeSocket *sock,
                                      bNodeSocketType *typeinfo);
@@ -2633,14 +2640,39 @@ static void node_init(const bContext *C, bNodeTree *ntree, bNode *node)
   node->flag |= NODE_INIT;
 }
 
-static void ntree_set_typeinfo(bNodeTree *ntree, bNodeTreeType *typeinfo)
+#ifdef WITH_PYTHON
+static void ntree_release_py_instance(void *py_instance, const bool invalidate)
 {
-  if (typeinfo) {
-    ntree->typeinfo = typeinfo;
+  if (invalidate) {
+    /* The previous type is being unregistered and its StructRNA will be freed; invalidate any
+     * surviving external Python references so they cannot access freed type memory. */
+    BPY_DECREF_RNA_INVALIDATE(py_instance);
   }
   else {
-    ntree->typeinfo = &NodeTreeTypeUndefined;
+    /* The type changed (e.g. from undefined to newly registered); release the cached wrapper so
+     * subsequent accesses and callbacks construct an instance of the new Python subclass. */
+    BPY_DECREF(py_instance);
   }
+}
+#endif
+
+static void ntree_set_typeinfo(bNodeTree *ntree,
+                               bNodeTreeType *typeinfo,
+                               const bool defer_py_instance_release)
+{
+  bNodeTreeType *new_typeinfo = typeinfo ? typeinfo : &NodeTreeTypeUndefined;
+  const bool typeinfo_changed = (ntree->typeinfo != new_typeinfo);
+  ntree->typeinfo = new_typeinfo;
+
+#ifdef WITH_PYTHON
+  if (!defer_py_instance_release && typeinfo_changed && ntree->id.py_instance) {
+    void *py_instance = ntree->id.py_instance;
+    ntree->id.py_instance = nullptr;
+    ntree_release_py_instance(py_instance, typeinfo == nullptr);
+  }
+#else
+  UNUSED_VARS(typeinfo_changed, defer_py_instance_release);
+#endif
 
   /* Deprecated integer type. */
   ntree->type = ntree->typeinfo->type;
@@ -2711,7 +2743,7 @@ static void update_typeinfo(Main *bmain,
 
   FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
     if (treetype && ntree->idname == treetype->idname) {
-      ntree_set_typeinfo(ntree, unregister ? nullptr : treetype);
+      ntree_set_typeinfo(ntree, unregister ? nullptr : treetype, true);
     }
 
     /* initialize nodes */
@@ -2734,6 +2766,47 @@ static void update_typeinfo(Main *bmain,
     }
   }
   FOREACH_NODETREE_END;
+
+#ifdef WITH_PYTHON
+  if (treetype) {
+    /* Release cached Python wrappers one at a time, exiting all Main and Depsgraph traversals
+     * before each release. This ensures Python `__del__` callbacks cannot invalidate live
+     * iterators, while keeping remaining trees' `id.py_instance` attached so any reentrant
+     * deletion or depsgraph rebuild invalidates them via #BKE_libblock_free_data_py before
+     * freeing their C structs. */
+    while (true) {
+      void *py_instance = nullptr;
+      FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+        if (ntree->id.py_instance && ntree->idname == treetype->idname) {
+          py_instance = ntree->id.py_instance;
+          ntree->id.py_instance = nullptr;
+          break;
+        }
+      }
+      FOREACH_NODETREE_END;
+
+      if (py_instance == nullptr && unregister) {
+        DEG_foreach_evaluated_ID(bmain, [&](ID *id_cow) {
+          if (py_instance != nullptr) {
+            return;
+          }
+          bNodeTree *ntree_cow = (GS(id_cow->name) == ID_NT) ?
+                                     reinterpret_cast<bNodeTree *>(id_cow) :
+                                     node_tree_from_id(id_cow);
+          if (ntree_cow && ntree_cow->id.py_instance && ntree_cow->idname == treetype->idname) {
+            py_instance = ntree_cow->id.py_instance;
+            ntree_cow->id.py_instance = nullptr;
+          }
+        });
+      }
+
+      if (py_instance == nullptr) {
+        break;
+      }
+      ntree_release_py_instance(py_instance, unregister);
+    }
+  }
+#endif
 }
 
 void node_tree_set_type(bNodeTree &ntree)

@@ -426,26 +426,7 @@ static PyObject *pymeth_RemoveProperty = nullptr;
 
 static PyObject *pyrna_struct_as_instance(PointerRNA *ptr)
 {
-  PyObject *self = nullptr;
-  /* first get self */
-  /* operators can store their own instance for later use */
-  if (*ptr) {
-    void **instance = RNA_struct_instance(ptr);
-
-    if (instance) {
-      if (*instance) {
-        self = static_cast<PyObject *>(*instance);
-        Py_INCREF(self);
-      }
-    }
-  }
-
-  /* in most cases this will run */
-  if (self == nullptr) {
-    self = pyrna_struct_CreatePyObject(ptr);
-  }
-
-  return self;
+  return pyrna_struct_CreatePyObject(ptr);
 }
 
 static void bpy_prop_assign_flag(PropertyRNA *prop, int flag)
