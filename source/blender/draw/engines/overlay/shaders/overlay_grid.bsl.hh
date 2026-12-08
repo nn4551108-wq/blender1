@@ -99,8 +99,8 @@ Axis rotate_to_plane(Plane plane, Axis axis)
 struct Grid {
   /* Per level step size, based on selected units/subdivision, padded for std140. */
   [[uniform(0)]] const float4 (&steps)[OVERLAY_GRID_STEPS_LEN];
-  /* Flag bits setting grid plane, visible axes, and miscellaneous state. */
-  [[push_constant]] const int flag;
+  /* Flags toggling grid plane, visible axes, and miscellaneous camera state. */
+  [[push_constant]] const int flags;
   /* Index of current grid draw. */
   [[push_constant]] const int grid_iter;
   /* Nr. of lines along an axis. */
@@ -117,11 +117,11 @@ struct Grid {
   {
     switch (axis) {
       case Axis::X:
-        return flag_test(flag, AXIS_X);
+        return flag_test(flags, AXIS_X);
       case Axis::Y:
-        return flag_test(flag, AXIS_Y);
+        return flag_test(flags, AXIS_Y);
       case Axis::Z:
-        return flag_test(flag, AXIS_Z);
+        return flag_test(flags, AXIS_Z);
       default:
         return false;
     }
@@ -130,10 +130,10 @@ struct Grid {
   /** Return the floor plane to which the grid is oriented in world space. */
   Plane world_plane() const
   {
-    if (flag_test(flag, PLANE_XZ)) {
+    if (flag_test(flags, PLANE_XZ)) {
       return Plane::XZ;
     }
-    if (flag_test(flag, PLANE_YZ)) {
+    if (flag_test(flags, PLANE_YZ)) {
       return Plane::YZ;
     }
     return Plane::XY;
@@ -143,7 +143,7 @@ struct Grid {
   int world_level(int local_level) const
   {
     /* In 3D views (non-SIMA, non-aligned), offset by -1 to render a sub-level. */
-    const int level_offset = flag_test(flag, GRID_SIMA | GRID_ALIGNED) ? 0 : 1;
+    const int level_offset = flag_test(flags, GRID_SIMA | GRID_ALIGNED) ? 0 : 1;
     return clamp(
         int(camera_level) - level_offset + local_level, 0, int(OVERLAY_GRID_STEPS_LEN - 1));
   }
@@ -151,7 +151,7 @@ struct Grid {
   /* Get bounding box for the grid's clipping region. */
   BBox world_bbox(Plane plane, Axis axis, int level, bool is_major_axis) const
   {
-    if (flag_test(flag, GRID_SIMA)) {
+    if (flag_test(flags, GRID_SIMA)) {
       /* SpaceImage views simply clip to a region. */
       return BBox{.minv = float3(0.0f), .maxv = float3(clip_dist.xy, 1.0f)};
     }
@@ -238,10 +238,10 @@ struct Line {
     wLine.P = wLine.P * grid.step_size(wLine.axis, wLine.level) +
               grid.step_offset(wLine.plane, wLine.axis, wLine.level, wLine.is_major_axis);
     /* Apply additional SpaceImage constraints. */
-    if (flag_test(grid.flag, GRID_SIMA)) {
+    if (flag_test(grid.flags, GRID_SIMA)) {
       /* Hardcode z to place the grid in front of/behind image overlays, and always behind mesh
        * UVs. See `overlay_edit_uv_edges_vert.glsl` for the full z-order. */
-      wLine.P.z = flag_test(grid.flag, GRID_OVER_IMAGE) ? 0.74f : 0.76f;
+      wLine.P.z = flag_test(grid.flags, GRID_OVER_IMAGE) ? 0.74f : 0.76f;
     }
     return wLine;
   }
@@ -424,7 +424,7 @@ struct FragOut {
       v_out.color = uni.uniform_buf.colors.grid_axis_z;
     }
   }
-  else if (flag_test(grid.flag, SHOW_GRID)) {
+  else if (flag_test(grid.flags, SHOW_GRID)) {
     /* Grid (floor) line is shown. Emphasis is interpolated based on grid level. */
     float emphasis = saturate(float(lLine.level) - fract(grid.camera_level));
     v_out.color = mix(uni.uniform_buf.colors.grid, uni.uniform_buf.colors.grid_emphasis, emphasis);
@@ -444,7 +444,7 @@ struct FragOut {
   }
 
   position = view.point_world_to_homogenous(wLine.P);
-  if (view.is_perspective() || flag_test(grid.flag, GRID_SIMA)) {
+  if (view.is_perspective() || flag_test(grid.flags, GRID_SIMA)) {
     /* To minimize z-fighting, the grid is drawn N times with progressive z-bias, making it fade
      * through geometry. The slight negative z-offset makes the grid "ghost" over geometry on the
      * same plane, while the offset range determines how much fade-in there is. */
@@ -454,7 +454,7 @@ struct FragOut {
     const float z_factor = float(grid.grid_iter * OVERLAY_GRID_STEPS_DRAW + lLine.level) / z_steps;
     position.z += mix(z_far_offset, z_near_offset, z_factor);
   }
-  else if (flag_test(grid.flag, GRID_BEHIND_GEOMETRY)) {
+  else if (flag_test(grid.flags, GRID_BEHIND_GEOMETRY)) {
     /* Force z to far plane, placing the grid behind all geometry. */
     position.z = 1.0f;
   }
@@ -497,7 +497,7 @@ struct FragOut {
   }
   else {
     /* Fade at edge of grid for orthographic cameras, in case of extremely small units. */
-    if (!flag_test(grid.flag, GRID_SIMA | GRID_ALIGNED)) {
+    if (!flag_test(grid.flags, GRID_SIMA | GRID_ALIGNED)) {
       float length_fade = 1.0f - min(1.0f, dot(v_in.lP, v_in.lP));
       f_out.color.a *= pow2f(length_fade);
     }
@@ -530,7 +530,7 @@ struct FragOut {
   /* Viewport anti-aliasing output.
    * #159243: do not output AA information on straight lines in e.g. orthographic views,
    * as these will periodically lie above/below a pixel, causing shimmering in motion. */
-  if (f_out.color.a != 0.0f && !flag_test(grid.flag, GRID_SIMA | GRID_ALIGNED)) {
+  if (f_out.color.a != 0.0f && !flag_test(grid.flags, GRID_SIMA | GRID_ALIGNED)) {
     f_out.line = overlay::pack_line_data(frag_coord.xy, v_in.edge_start, v_in.edge_pos);
   }
   else {

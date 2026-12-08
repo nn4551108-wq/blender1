@@ -35,7 +35,7 @@ class Grid : Overlay {
   /* Grid level step sizes. */
   UniformArrayBuffer<float4, OVERLAY_GRID_STEPS_LEN> grid_steps_buf_;
   /* Push constants. */
-  int grid_flag_ = 0;
+  int flags_ = 0;
   int num_iters_ = 0;
   int num_lines_ = 0;
   float grid_level_ = 0.0f;
@@ -74,7 +74,7 @@ class Grid : Overlay {
     }
 
     /* Grid and axis line draws. */
-    if (grid_flag_) {
+    if (flags_) {
       /* Floor lines, plus 3 axis lines. */
       const uint num_verts = 4 * OVERLAY_GRID_STEPS_DRAW * num_lines_ + 6;
       const auto draw_state = ps_draw_state | DRW_STATE_DEPTH_LESS_EQUAL | DRW_STATE_BLEND_ADD;
@@ -82,7 +82,7 @@ class Grid : Overlay {
       auto &sub = grid_ps_.sub("grid");
       sub.shader_set(res.shaders->grid.get());
       sub.bind_ubo("steps", &grid_steps_buf_);
-      sub.push_constant("flag", &grid_flag_);
+      sub.push_constant("flag", &flags_);
       sub.push_constant("num_lines", &num_lines_);
       sub.push_constant("camera_level", &grid_level_);
       sub.push_constant("camera_offset", &grid_offset_);
@@ -134,7 +134,7 @@ class Grid : Overlay {
   bool init(const State &state)
   {
     /* Set config flags to default values. */
-    grid_flag_ = 0;
+    flags_ = 0;
     if (state.hide_overlays) {
       return false;
     }
@@ -160,9 +160,9 @@ class Grid : Overlay {
     }
 
     /* Configure grid flags s.t. GRID_OVER_IMAGE is taken into account. */
-    grid_flag_ = SHOW_GRID | GRID_SIMA;
+    flags_ = SHOW_GRID | GRID_SIMA;
     if (sima->flag & SI_GRID_OVER_IMAGE) {
-      grid_flag_ |= GRID_OVER_IMAGE;
+      flags_ |= GRID_OVER_IMAGE;
     }
 
     /* Query grid step/level scaling; these can differ per axis. */
@@ -233,40 +233,40 @@ class Grid : Overlay {
     if (rv3d->is_persp || rv3d->view == RV3D_VIEW_USER) {
       /* Perspective/orthographic; set selected axes and floor bit. */
       int plane_flag = PLANE_XY;
-      grid_flag_ |= (show_axis_x ? (AXIS_X | plane_flag) : 0) |
-                    (show_axis_y ? (AXIS_Y | plane_flag) : 0) |
-                    (show_axis_z ? (AXIS_Z | plane_flag) : 0) |
-                    (show_persp ? (SHOW_GRID | plane_flag) : 0);
+      flags_ |= (show_axis_x ? (AXIS_X | plane_flag) : 0) |
+                (show_axis_y ? (AXIS_Y | plane_flag) : 0) |
+                (show_axis_z ? (AXIS_Z | plane_flag) : 0) |
+                (show_persp ? (SHOW_GRID | plane_flag) : 0);
     }
     else {
       /* Fixed plane orthographic: set axis/plane bits dependent on the view
        * (top, right, left, etc.) that is selected. */
       if (ELEM(rv3d->view, RV3D_VIEW_RIGHT, RV3D_VIEW_LEFT)) {
         int plane_flag = PLANE_YZ | GRID_ALIGNED;
-        grid_flag_ |= (show_axis_y ? (AXIS_Y | plane_flag) : 0) |
-                      (show_axis_z ? (AXIS_Z | plane_flag) : 0) |
-                      (show_ortho ? (SHOW_GRID | plane_flag) : 0);
+        flags_ |= (show_axis_y ? (AXIS_Y | plane_flag) : 0) |
+                  (show_axis_z ? (AXIS_Z | plane_flag) : 0) |
+                  (show_ortho ? (SHOW_GRID | plane_flag) : 0);
       }
       else if (ELEM(rv3d->view, RV3D_VIEW_TOP, RV3D_VIEW_BOTTOM)) {
         int plane_flag = PLANE_XY | GRID_ALIGNED;
-        grid_flag_ |= (show_axis_x ? (AXIS_X | plane_flag) : 0) |
-                      (show_axis_y ? (AXIS_Y | plane_flag) : 0) |
-                      (show_ortho ? (SHOW_GRID | plane_flag) : 0);
+        flags_ |= (show_axis_x ? (AXIS_X | plane_flag) : 0) |
+                  (show_axis_y ? (AXIS_Y | plane_flag) : 0) |
+                  (show_ortho ? (SHOW_GRID | plane_flag) : 0);
       }
       else if (ELEM(rv3d->view, RV3D_VIEW_FRONT, RV3D_VIEW_BACK)) {
         int plane_flag = PLANE_XZ | GRID_ALIGNED;
-        grid_flag_ |= (show_axis_x ? (AXIS_X | plane_flag) : 0) |
-                      (show_axis_z ? (AXIS_Z | plane_flag) : 0) |
-                      (show_ortho ? (SHOW_GRID | plane_flag) : 0);
+        flags_ |= (show_axis_x ? (AXIS_X | plane_flag) : 0) |
+                  (show_axis_z ? (AXIS_Z | plane_flag) : 0) |
+                  (show_ortho ? (SHOW_GRID | plane_flag) : 0);
       }
 
       /* Force `GRID_BEHIND_GEOMETRY` for fixed plane views, to place it on the far plane. */
-      if (grid_flag_) {
-        grid_flag_ |= GRID_BEHIND_GEOMETRY;
+      if (flags_) {
+        flags_ |= GRID_BEHIND_GEOMETRY;
       }
     }
 
-    if (grid_flag_ == 0) {
+    if (flags_ == 0) {
       /* Skip draw when no flag is set. */
       return false;
     }
@@ -298,7 +298,7 @@ class Grid : Overlay {
                          abs(drw_view_position.z),
                          1.0f - abs(drw_view_forward.z));
     }
-    else if (bool(grid_flag_ & GRID_ALIGNED)) {
+    else if (bool(flags_ & GRID_ALIGNED)) {
       /* #155497: use the same zoom-derived distance as `ED_view3d_grid_view_scale()` for
        * axis-aligned orthographic views. */
       dist = 10.0f * 12.0f / (state.region->sizex * rv3d->winmat[0][0]);
@@ -359,8 +359,8 @@ class Grid : Overlay {
       Object *camera_object = DEG_get_evaluated(state.depsgraph, v3d->camera);
       /* Only set the GRID_CAMERA flag when the grid/axis is being drawn. Otherwise this could lead
        * to an out of bound access in the shader. */
-      if (grid_flag_) {
-        grid_flag_ |= GRID_CAMERA;
+      if (flags_) {
+        flags_ |= GRID_CAMERA;
       }
 
       float clip_dist = ((Camera *)(camera_object->data))->clip_end;
@@ -381,7 +381,7 @@ class Grid : Overlay {
       num_lines_ = 151u;
       num_iters_ = OVERLAY_GRID_ITER_LEN;
     }
-    else if ((grid_flag_ & GRID_ALIGNED) != 0) {
+    else if ((flags_ & GRID_ALIGNED) != 0) {
       /* Determine the practical size of the viewport in line steps. */
 
       const uint lowest_level = std::min(uint(grid_level_), uint(OVERLAY_GRID_STEPS_LEN - 1));
