@@ -1650,12 +1650,11 @@ void normals_corner_custom_set_from_verts(const Span<float3> vert_positions,
 }
 
 /**
- * Set the custom normals from normals in float3 free normal format.
+ * Set the custom normals from normals in float3 free normal format, either on the face corner
+ * domain or the vertex domain ( use_vertices == true).
  * The function always *creates* normals in the <short2> tangent space
- * format. Existing custom normals are converted to tangent space and
- * merged with the incoming custom normals, where the existing custom
- * normals are used everywhere the incoming normals are (approximately)
- * zero.
+ * format. It takes into account the sharp_faces attribute, and sets the sharp_edges attribute
+ * as needed to make the appearance of the mesh match the normals.
  */
 static void mesh_set_custom_normals(Mesh &mesh,
                                     MutableSpan<float3> r_custom_nors,
