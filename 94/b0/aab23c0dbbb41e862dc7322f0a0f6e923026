@@ -1,1 +1,1 @@
-Referenced by pull request #167813, Cleanup: replace interpf/interpd with std::lerp
+Referenced by pull request #167813, Cleanup: replace interpf/interpd with math::interpolate
