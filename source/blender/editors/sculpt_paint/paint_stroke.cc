@@ -261,6 +261,8 @@ void PaintStroke::update_texture_coords(const Brush &brush,
 
 void PaintStroke::apply_texture_randomization(const Brush &brush)
 {
+  bke::PaintRuntime &paint_runtime = *this->paint->runtime;
+
   if (brush.tip_settings.flags & BRUSH_TIP_RANDOM_ANGLE) {
     if (!rng_) {
       /* Lazy initialization. */
@@ -413,7 +415,7 @@ bool PaintStroke::update(bContext *C,
     is_dry_run = !this->update_rake_rotation(brush, mode, mouse_init);
   }
 
-  this->apply_texture_randomization(brush, mode);
+  this->apply_texture_randomization(brush);
 
   if (!location_sampled) {
     if (mode != PaintMode::Texture2D) {
@@ -1417,6 +1419,8 @@ void PaintStroke::update_line_stroke(const wmEvent *event,
                                      const PaintMode mode,
                                      const bool first_modal)
 {
+  bke::PaintRuntime &paint_runtime = *this->paint->runtime;
+
   this->constrain_line = (event->modifier & KM_ALT) != 0;
 
   float2 mouse = {float(event->mval[0]), float(event->mval[1])};
@@ -1425,7 +1429,7 @@ void PaintStroke::update_line_stroke(const wmEvent *event,
   }
   if (stroke_started_ && (first_modal || ISMOUSE_MOTION(event->type))) {
     if (brush.tip_settings.flags & BRUSH_TIP_RAKE) {
-      copy_v2_v2(this->paint->runtime->last_rake, this->last_mouse_position);
+      copy_v2_v2(paint_runtime.last_rake, this->last_mouse_position);
     }
     BKE_paint_calculate_rake_rotation(*paint, brush, mouse, true, true);
   }
