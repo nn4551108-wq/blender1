@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
@@ -48,6 +49,8 @@
 #include "ANIM_fcurve.hh"
 #include "ANIM_keyframing.hh"
 #include "ED_anim_api.hh"
+#include "ED_anim_filter.hh"
+#include "ED_anim_filter_iter.hh"
 #include "ED_gpencil_legacy.hh"
 #include "ED_grease_pencil.hh"
 #include "ED_keyframes_edit.hh"
@@ -164,6 +167,81 @@ void ACTION_OT_markers_make_local(wmOperatorType *ot)
 /** \name Calculate Range
  * \{ */
 
+static bool get_keyframe_extents(ed::animfilter::ChannelArena &arena,
+                                 float *min,
+                                 float *max,
+                                 bool only_selected_keys)
+{
+  using namespace ed::animfilter;
+
+  SummaryChannel *root = arena.root();
+  if (root == nullptr) {
+    return false;
+  };
+
+  bool found_range = false;
+
+  *min = std::numeric_limits<float>::infinity();
+  *max = -std::numeric_limits<float>::infinity();
+
+  foreach_channel(*root, [&](AnimationChannel &channel) {
+    if (channel.type() != AnimationChannelType::DATA) {
+      return;
+    }
+    DataChannel &data_channel = static_cast<DataChannel &>(channel);
+
+    switch (data_channel.data_type()) {
+      case DataChannelType::FCURVE: {
+        FCurve *fcurve = data_channel.get_source<FCurve>();
+        if (fcurve == nullptr) {
+          BLI_assert_unreachable();
+          return;
+        }
+
+        float tmin = std::numeric_limits<float>::infinity();
+        float tmax = -std::numeric_limits<float>::infinity();
+        if (BKE_fcurve_calc_range(fcurve, &tmin, &tmax, only_selected_keys)) {
+          FCurveChannel &fcurve_channel = static_cast<FCurveChannel &>(data_channel);
+          const TimeMapping fcurve_to_scene_time = fcurve_channel.get_time_mapping();
+          *min = min_ff(*min, fcurve_to_scene_time.map(tmin));
+          *max = max_ff(*max, fcurve_to_scene_time.map(tmax));
+          found_range = true;
+        }
+        break;
+      }
+
+      case DataChannelType::DRIVER: {
+        /* TODO */
+        break;
+      }
+
+      case DataChannelType::GREASE_PENCIL: {
+        using namespace blender::bke::greasepencil;
+
+        Layer &layer = data_channel.get_source<GreasePencilLayer>()->wrap();
+        if (layer.is_empty()) {
+          return;
+        }
+
+        int tmin = std::numeric_limits<int>::max();
+        int tmax = std::numeric_limits<int>::min();
+        for (FramesMapKeyT frame : layer.frames().keys()) {
+          tmin = min_ii(tmin, frame);
+          tmax = max_ii(tmax, frame);
+        }
+
+        *min = min_ff(*min, float(tmin));
+        *max = max_ff(*max, float(tmax));
+        found_range = true;
+
+        break;
+      }
+    }
+  });
+
+  return found_range;
+}
+
 /* Get the min/max keyframes. */
 static bool get_keyframe_extents(bAnimContext *ac, float *min, float *max, const short onlySel)
 {
@@ -270,23 +348,41 @@ static bool get_keyframe_extents(bAnimContext *ac, float *min, float *max, const
 
 static wmOperatorStatus actkeys_previewrange_exec(bContext *C, wmOperator * /*op*/)
 {
-  bAnimContext ac;
   Scene *scene;
   float min, max;
 
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
-    return OPERATOR_CANCELLED;
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+
+    scene = CTX_data_scene(C);
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
+
+    if (scene == nullptr || !arena.has_value()) {
+      return OPERATOR_CANCELLED;
+    }
+
+    if (!get_keyframe_extents(*arena, &min, &max, true)) {
+      return OPERATOR_CANCELLED;
+    }
   }
-  if (ac.scene == nullptr) {
-    return OPERATOR_CANCELLED;
+  else {
+    bAnimContext ac;
+
+    /* get editor data */
+    if (ANIM_animdata_get_context(C, &ac) == 0) {
+      return OPERATOR_CANCELLED;
+    }
+    if (ac.scene == nullptr) {
+      return OPERATOR_CANCELLED;
+    }
+
+    /* set the range directly */
+    if (!get_keyframe_extents(&ac, &min, &max, true)) {
+      return OPERATOR_CANCELLED;
+    }
+    scene = ac.scene;
   }
 
-  /* set the range directly */
-  if (!get_keyframe_extents(&ac, &min, &max, true)) {
-    return OPERATOR_CANCELLED;
-  }
-  scene = ac.scene;
   scene->r.flag |= SCER_PRV_RANGE;
   scene->r.psfra = floorf(min);
   scene->r.pefra = ceilf(max);
@@ -297,7 +393,7 @@ static wmOperatorStatus actkeys_previewrange_exec(bContext *C, wmOperator * /*op
 
   /* set notifier that things have changed */
   /* XXX err... there's nothing for frame ranges yet, but this should do fine too */
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, ac.scene);
+  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
 
   return OPERATOR_FINISHED;
 }
