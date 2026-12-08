@@ -549,7 +549,8 @@ struct ArrayPaintColor {
 
   float4 operator[](const int i) const
   {
-    return colors[i];
+    /* TODO: Should this read the alpha of the source pixel or just use the color? */
+    return float4(colors[i].xyz(), 1.0f);
   }
 };
 
