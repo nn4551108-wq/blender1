@@ -1693,9 +1693,8 @@ static wmOperatorStatus run_node_group_execute(bContext *C,
     Array<GMutablePointer> param_inputs(num_inputs);
     for (const int i : interface_inputs.index_range()) {
       const bNodeTreeInterfaceSocket &interface_socket = *interface_inputs[i];
-      const bke::bNodeSocketType *typeinfo = interface_socket.socket_typeinfo();
-      const eNodeSocketDatatype socket_type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
-      if (socket_type == SOCK_GEOMETRY && i == 0) {
+      const bke::bNodeSocketType &typeinfo = interface_socket.socket_typeinfo();
+      if (typeinfo.type == SOCK_GEOMETRY && i == 0) {
         bke::SocketValueVariant &value = scope.construct<bke::SocketValueVariant>();
         value = bke::SocketValueVariant::from(op_data.geometry_orig[object_i]);
         param_inputs[function.inputs.main[0]] = &value;
