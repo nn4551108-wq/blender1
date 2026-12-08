@@ -1307,13 +1307,6 @@ static void paint_draw_cursor(bContext *C, const int2 &xy, const float2 &tilt, v
                                  pcontext.brush->image_brush_type ==
                                      IMAGE_PAINT_BRUSH_TYPE_CLONE &&
                                  pcontext.ss;
-  if (is_3d_clone_brush && pcontext.ss->texture_paint.is_clone_source_picking) {
-    /* Only draw the clone source preview at the mouse cursor while picking it. */
-    const rcti &winrct = pcontext.region->winrct;
-    paint_cursor_draw_clone_source(pcontext,
-                                   float2(pcontext.mval - int2(winrct.xmin, winrct.ymin)));
-    return;
-  }
 
   switch (pcontext.cursor_type) {
     case PaintCursorDrawingType::Curve:

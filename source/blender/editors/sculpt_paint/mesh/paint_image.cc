@@ -50,7 +50,6 @@
 #include "BKE_paint.hh"
 #include "BKE_paint_types.hh"
 #include "BKE_scene.hh"
-#include "BKE_screen.hh"
 
 #include "NOD_texture.h"
 
@@ -684,16 +683,6 @@ static void clone_source_location_set(
   ED_region_tag_redraw(&region);
 }
 
-static void paint_clone_source_set_end(bContext *C)
-{
-  wmWindow *win = CTX_wm_window(C);
-  WM_cursor_modal_restore(win);
-  Object *ob = CTX_data_active_object(C);
-  SculptSession *ss = ob->runtime->sculpt_session;
-  ss->texture_paint.is_clone_source_picking = false;
-  WM_cursor_overlay_tag_redraw(win, nullptr);
-}
-
 static wmOperatorStatus paint_clone_source_set_exec(bContext *C, wmOperator *op)
 {
   ARegion *region = CTX_wm_region(C);
@@ -710,90 +699,11 @@ static wmOperatorStatus paint_clone_source_set_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus paint_clone_source_set_invoke(bContext *C,
                                                       wmOperator *op,
-                                                      const wmEvent * /*event*/)
+                                                      const wmEvent *event)
 {
-  wmWindow *win = CTX_wm_window(C);
-  Object *ob = CTX_data_active_object(C);
-  SculptSession *ss = ob->runtime->sculpt_session;
-  ss->texture_paint.is_clone_source_picking = true;
-  WM_cursor_modal_set(win, WM_CURSOR_CROSS);
-  WM_cursor_overlay_tag_redraw(win, nullptr);
-  WM_event_add_modal_handler(C, op);
-  return OPERATOR_RUNNING_MODAL;
-}
-
-static wmOperatorStatus paint_clone_source_set_modal(bContext *C,
-                                                     wmOperator * /*op*/,
-                                                     const wmEvent *event)
-{
-  Object *ob = CTX_data_active_object(C);
-  SculptSession *ss = ob->runtime->sculpt_session;
-  if (ss == nullptr) {
-    paint_clone_source_set_end(C);
-    return OPERATOR_CANCELLED;
-  }
-
-  if (event->type == MOUSEMOVE) {
-    /* Let the window manager update the active region and redraw the paint cursor. */
-    wmWindow *win = CTX_wm_window(C);
-    /* TODO: Is this safe? I was testing running the operator from the side panel and without
-     * changing the active region, the cursor would not be drawn. */
-    ED_screen_set_active_region(C, win, event->xy);
-    WM_cursor_overlay_tag_redraw(win, nullptr);
-    return OPERATOR_RUNNING_MODAL | OPERATOR_PASS_THROUGH;
-  }
-  if (event->type != EVT_MODAL_MAP) {
-    return OPERATOR_RUNNING_MODAL;
-  }
-
-  switch (SetCloneSourceEvent(event->val)) {
-    case SetCloneSourceEvent::Cancel:
-      paint_clone_source_set_end(C);
-      return OPERATOR_CANCELLED;
-    case SetCloneSourceEvent::Confirm: {
-      paint_clone_source_set_end(C);
-      bScreen *screen = CTX_wm_screen(C);
-      ScrArea *area = BKE_screen_find_area_xy(screen, SPACE_VIEW3D, event->xy);
-      ARegion *region = area ? BKE_area_find_region_xy(area, RGN_TYPE_WINDOW, event->xy) : nullptr;
-      if (region == nullptr) {
-        return OPERATOR_CANCELLED;
-      }
-      const float2 position(event->xy[0] - region->winrct.xmin,
-                            event->xy[1] - region->winrct.ymin);
-      const View3D &v3d = *reinterpret_cast<const View3D *>(area->spacedata.first());
-      clone_source_location_set(C, *ss, *region, v3d, position);
-      return OPERATOR_FINISHED;
-    }
-  }
-  return OPERATOR_RUNNING_MODAL;
-}
-
-static void paint_clone_source_set_cancel(bContext *C, wmOperator * /*op*/)
-{
-  paint_clone_source_set_end(C);
-}
-
-wmKeyMap *paint_clone_source_set_modal_keymap(wmKeyConfig *keyconf)
-{
-  static const EnumPropertyItem modal_items[] = {
-      {int(SetCloneSourceEvent::Cancel), "CANCEL", 0, "Cancel", ""},
-      {int(SetCloneSourceEvent::Confirm), "CONFIRM", 0, "Confirm", ""},
-      {0, nullptr, 0, nullptr, nullptr},
-  };
-
-  static const char *name = "Clone Source Set Modal Map";
-
-  wmKeyMap *keymap = WM_modalkeymap_find(keyconf, name);
-
-  /* This function is called for each space-type, only needs to add map once. */
-  if (keymap && keymap->modal_items) {
-    return nullptr;
-  }
-
-  keymap = WM_modalkeymap_ensure(keyconf, name, modal_items);
-  WM_modalkeymap_assign(keymap, "PAINT_OT_clone_source_set");
-
-  return keymap;
+  RNA_float_set(op->ptr, "mouse_x", event->mval[0]);
+  RNA_float_set(op->ptr, "mouse_y", event->mval[1]);
+  return paint_clone_source_set_exec(C, op);
 }
 
 void PAINT_OT_clone_source_set(wmOperatorType *ot)
@@ -803,10 +713,10 @@ void PAINT_OT_clone_source_set(wmOperatorType *ot)
   ot->description = "Set the location on the mesh surface the clone brush samples from";
 
   ot->invoke = paint_clone_source_set_invoke;
-  ot->modal = paint_clone_source_set_modal;
   ot->exec = paint_clone_source_set_exec;
-  ot->cancel = paint_clone_source_set_cancel;
   ot->poll = paint_clone_source_set_poll;
+
+  ot->flag = OPTYPE_REGISTER | OPTYPE_DEPENDS_ON_CURSOR;
 
   RNA_def_float(ot->srna,
                 "mouse_x",

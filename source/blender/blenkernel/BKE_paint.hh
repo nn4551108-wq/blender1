@@ -373,8 +373,6 @@ struct TexturePaintSession {
    * space). Set when a stroke starts, from then on the source follows the mouse movement.
    */
   std::optional<float2> paint_clone_source_offset;
-  /* Used by the cursor drawing code. */
-  bool is_clone_source_picking = false;
 };
 
 struct SculptSession : NonCopyable, NonMovable {
