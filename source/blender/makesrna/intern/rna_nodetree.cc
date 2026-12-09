@@ -766,7 +766,7 @@ static void rna_NodeTree_get_from_context(
 }
 
 static bool rna_NodeTree_valid_socket_type(bke::bNodeTreeType *ntreetype,
-                                           bke::bNodeSocketType *socket_type)
+                                           const bke::bNodeSocketType *socket_type)
 {
   ParameterList list;
   FunctionRNA *func;
@@ -4811,6 +4811,7 @@ static void rna_def_nodetree(BlenderRNA *brna)
       "Node Tree type (deprecated, bl_idname is the actual node tree type identifier)");
 
   prop = RNA_def_property(srna, "interface", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "tree_interface");
   RNA_def_property_struct_type(prop, "NodeTreeInterface");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);

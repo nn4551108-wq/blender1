@@ -44,15 +44,6 @@ class AbcMeshReader final : public AbcObjectReader {
 
   bool topology_changed(const Mesh *existing_mesh,
                         const Alembic::Abc::ISampleSelector &sample_sel) override;
-
- private:
-  void readFaceSetsSample(Main *bmain,
-                          Mesh *mesh,
-                          const Alembic::AbcGeom::ISampleSelector &sample_sel);
-
-  void assign_facesets_to_material_indices(const Alembic::Abc::ISampleSelector &sample_sel,
-                                           MutableSpan<int> material_indices,
-                                           std::map<std::string, int> &r_mat_map);
 };
 
 class AbcSubDReader final : public AbcObjectReader {
@@ -83,10 +74,6 @@ class AbcSubDReader final : public AbcObjectReader {
 
   void add_subdiv_modifier();
 };
-
-void read_mverts(Mesh &mesh,
-                 const Alembic::AbcGeom::P3fArraySamplePtr positions,
-                 const Alembic::AbcGeom::N3fArraySamplePtr normals);
 
 }  // namespace io::alembic
 }  // namespace blender

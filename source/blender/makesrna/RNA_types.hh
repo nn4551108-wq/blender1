@@ -18,6 +18,8 @@
 #include "../blenlib/BLI_sys_types.hh"
 #include "../blenlib/BLI_vector.hh"
 
+#include "DNA_ID_enums.h"
+
 namespace blender {
 
 struct BlenderRNA;
@@ -234,6 +236,8 @@ enum PropertyUnit {
   PROP_UNIT_WAVELENGTH = (13 << 16),        /* `nm` (independent of scene). */
   PROP_UNIT_COLOR_TEMPERATURE = (14 << 16), /* K */
   PROP_UNIT_FREQUENCY = (15 << 16),         /* Hz */
+  PROP_UNIT_WAVELENGTH_UM = (16 << 16),     /* `um` (independent of scene). */
+  PROP_UNIT_AUDIO_LEVEL = (17 << 16),       /* dB (independent of scene). */
 };
 ENUM_OPERATORS(PropertyUnit)
 
@@ -343,7 +347,7 @@ enum PropertySubType {
   /* wavelength */
   PROP_WAVELENGTH = 44 | PROP_UNIT_WAVELENGTH,
 
-  /* wavelength */
+  /* color temperature */
   PROP_COLOR_TEMPERATURE = 45 | PROP_UNIT_COLOR_TEMPERATURE,
 
   PROP_FREQUENCY = 46 | PROP_UNIT_FREQUENCY,
@@ -351,6 +355,9 @@ enum PropertySubType {
   PROP_DISTANCE_DIAMETER = 48 | PROP_UNIT_LENGTH,
   /** Mass based on scene defined units. */
   PROP_MASS = 49 | PROP_UNIT_MASS,
+
+  /* Wavelength with default unit um. */
+  PROP_WAVELENGTH_UM = 50 | PROP_UNIT_WAVELENGTH_UM,
 };
 
 /** These two enum types can be combined. */
@@ -683,22 +690,24 @@ struct CountIterator {
 
 struct CollectionPropertyIterator {
   /* internal */
-  PointerRNA parent;
-  PointerRNA builtin_parent;
-  PropertyRNA *prop;
+  PointerRNA parent = {};
+  PointerRNA builtin_parent = {};
+  PropertyRNA *prop = nullptr;
   union {
     /* Keep biggest object first in the union, for zero-initialization to work properly. */
     ArrayIterator array;
     ListBaseIterator listbase;
     CountIterator count;
     void *custom;
-  } internal;
-  int idprop;
-  int level;
+  } internal = {};
+  /* When set, the underlying data is an IDProperty, and this contains the type of IDProperty
+   * container iterated over. */
+  std::optional<eIDPropertyType> idprop_type = {};
+  int level = 0;
 
   /* external */
-  PointerRNA ptr;
-  bool valid;
+  PointerRNA ptr = {};
+  bool valid = false;
 };
 
 struct CollectionVector {
