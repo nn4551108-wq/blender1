@@ -390,6 +390,9 @@ class StaleFiles:
         try:
             os.rename(path_abs, path_abs_stale)
             rename_ok = True
+        except FileNotFoundError:
+            # The source path was already renamed/moved or does not exist.
+            return ""
         except Exception as ex:
             if debug:
                 print(base_directory, "failed to rename path", str(ex))
@@ -410,6 +413,8 @@ class StaleFiles:
 
         if rename:
             path_abs = self._filepath_rename_to_stale(path_abs)
+            if not path_abs:
+                return False
         path = self._filepath_relative_and_canonicalize(path_abs)
 
         self._is_modified = True
