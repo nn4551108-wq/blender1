@@ -1,1 +1,2 @@
 Referenced by issue #162811, Regression: Redoing add mesh in edit mode can change it's position
+Referenced by issue #167876, Edit Mode Transform Redo jumps in wrong direction after changing Transform Pivot Point
