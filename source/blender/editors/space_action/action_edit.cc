@@ -1235,7 +1235,7 @@ static bool delete_selected_keys(ed::animfilter::DataChannel &data_channel)
       const ChannelTag *id_tag = data_channel.tags().first_by_type(ChannelTagType::ANIMATED_ID);
       if (!id_tag) {
         BLI_assert_unreachable();
-        return;
+        break;
       }
       Layer &layer = data_channel.get_source<GreasePencilLayer>()->wrap();
       GreasePencil *grease_pencil = id_cast<GreasePencil *>(id_tag->source_data().owner_id);
