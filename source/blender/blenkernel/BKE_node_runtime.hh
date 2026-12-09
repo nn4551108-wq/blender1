@@ -514,8 +514,13 @@ namespace node_dynamic_type_inferencing {
  */
 void update_inferred_types(bNodeTree &tree);
 
-/** Check the link against the supported types of dynamic sockets it is connected to. */
-std::optional<std::string> get_link_type_error(const bNodeTree &tree, const bNodeLink &link);
+/**
+ * Check a link between the sockets against the supported types of dynamic sockets it is connected
+ * to. The sockets don't have to be linked already.
+ */
+std::optional<std::string> get_link_type_error(const bNodeTree &tree,
+                                               const bNodeSocket &from_socket,
+                                               const bNodeSocket &to_socket);
 
 }  // namespace node_dynamic_type_inferencing
 

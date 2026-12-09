@@ -1701,7 +1701,7 @@ class NodeTreeMainUpdater {
         }
       }
       if (std::optional<std::string> error = node_dynamic_type_inferencing::get_link_type_error(
-              ntree, link))
+              ntree, *link.fromsock, *link.tosock))
       {
         link.flag &= ~NODE_LINK_VALID;
         ntree.runtime->link_errors.add(NodeLinkKey{link}, NodeLinkError{std::move(*error)});

@@ -2603,23 +2603,32 @@ static bNode *get_selected_node_for_insertion(bNodeTree &node_tree)
   return selected_node;
 }
 
+static bool socket_types_can_be_linked(const bNodeTree &tree,
+                                       const bNodeSocket &from_socket,
+                                       const bNodeSocket &to_socket)
+{
+  if (tree.typeinfo->validate_link &&
+      !tree.typeinfo->validate_link(from_socket.type, to_socket.type))
+  {
+    return false;
+  }
+  return !bke::node_dynamic_type_inferencing::get_link_type_error(tree, from_socket, to_socket);
+}
+
 static bool node_can_be_inserted_on_link(bNodeTree &tree, bNode &node, const bNodeLink &link)
 {
   const bNodeSocket *main_input = get_main_socket(tree, node, SOCK_IN);
-  const bNodeSocket *main_output = get_main_socket(tree, node, SOCK_IN);
+  const bNodeSocket *main_output = get_main_socket(tree, node, SOCK_OUT);
   if (ELEM(nullptr, main_input, main_output)) {
     return false;
   }
   if (node.is_reroute()) {
     return true;
   }
-  if (!tree.typeinfo->validate_link) {
-    return true;
-  }
-  if (!tree.typeinfo->validate_link(link.fromsock->type, main_input->type)) {
+  if (!socket_types_can_be_linked(tree, *link.fromsock, *main_input)) {
     return false;
   }
-  if (!tree.typeinfo->validate_link(main_output->type, link.tosock->type)) {
+  if (!socket_types_can_be_linked(tree, *main_output, *link.tosock)) {
     return false;
   }
   return true;
@@ -2796,13 +2805,13 @@ void node_insert_on_link_flags(Main &bmain, SpaceNode &snode, bool is_new_node)
 
   if (!node_to_insert->is_reroute()) {
     /* Ignore main sockets when the types don't match. */
-    if (best_input != nullptr && ntree.typeinfo->validate_link != nullptr &&
-        !ntree.typeinfo->validate_link(old_link->fromsock->type, best_input->type))
+    if (best_input != nullptr &&
+        !socket_types_can_be_linked(ntree, *old_link->fromsock, *best_input))
     {
       best_input = nullptr;
     }
-    if (best_output != nullptr && ntree.typeinfo->validate_link != nullptr &&
-        !ntree.typeinfo->validate_link(best_output->type, old_link->tosock->type))
+    if (best_output != nullptr &&
+        !socket_types_can_be_linked(ntree, *best_output, *old_link->tosock))
     {
       best_output = nullptr;
     }
@@ -2860,7 +2869,6 @@ static int get_main_socket_priority(const bNodeSocket *socket)
 {
   switch (socket->type) {
     case SOCK_CUSTOM:
-    case SOCK_DYNAMIC:
       return 0;
     case SOCK_MENU:
       return 1;
@@ -2892,6 +2900,9 @@ static int get_main_socket_priority(const bNodeSocket *socket)
     case SOCK_SOUND:
     case SOCK_BUNDLE:
     case SOCK_CLOSURE:
+    /* Dynamic sockets accept many types and are usually the node's main data, e.g. on the
+     * Switch node. */
+    case SOCK_DYNAMIC:
       return 7;
   }
   return -1;

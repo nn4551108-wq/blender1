@@ -335,7 +335,9 @@ void update_inferred_types(bNodeTree &tree)
   }
 }
 
-std::optional<std::string> get_link_type_error(const bNodeTree &tree, const bNodeLink &link)
+std::optional<std::string> get_link_type_error(const bNodeTree &tree,
+                                               const bNodeSocket &from_socket,
+                                               const bNodeSocket &to_socket)
 {
   const auto unsupported_error = [](const eNodeSocketDatatype type) {
     const bNodeSocketType *typeinfo = node_socket_type_find_static(type);
@@ -343,13 +345,13 @@ std::optional<std::string> get_link_type_error(const bNodeTree &tree, const bNod
                        typeinfo ? TIP_(typeinfo->label) : "");
   };
   /* Values are passed to dynamic inputs without conversion, even if they store a type. */
-  const eNodeSocketDatatype from_type = node_socket_display_type(*link.fromsock);
-  if (is_known_socket_type(from_type) && !supports_type(*link.tosock, from_type)) {
+  const eNodeSocketDatatype from_type = node_socket_display_type(from_socket);
+  if (is_known_socket_type(from_type) && !supports_type(to_socket, from_type)) {
     return unsupported_error(from_type);
   }
   /* Values from dynamic outputs can be converted implicitly. */
-  const eNodeSocketDatatype to_type = node_socket_display_type(*link.tosock);
-  const nodes::decl::Dynamic *from_decl = get_dynamic_declaration(*link.fromsock);
+  const eNodeSocketDatatype to_type = node_socket_display_type(to_socket);
+  const nodes::decl::Dynamic *from_decl = get_dynamic_declaration(from_socket);
   if (from_decl && !from_decl->supported_types.is_empty() && is_known_socket_type(to_type)) {
     const bool is_convertible = std::ranges::any_of(
         from_decl->supported_types, [&](const eNodeSocketDatatype type) {
