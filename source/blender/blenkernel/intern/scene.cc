@@ -20,6 +20,7 @@
 #include "DNA_brush_types.h"
 #include "DNA_collection_types.h"
 #include "DNA_curveprofile_types.h"
+#include "DNA_dynamic_override_types.h"
 #include "DNA_gpencil_legacy_types.h"
 #include "DNA_lightprobe_types.h"
 #include "DNA_linestyle_types.h"
@@ -111,6 +112,7 @@
 
 #include "IMB_colormanagement.hh"
 #include "IMB_imbuf.hh"
+#include "IMB_imbuf_types.hh"
 
 #include "DRW_engine.hh"
 
@@ -993,6 +995,8 @@ static void scene_foreach_id(ID *id, LibraryForeachIDData *data)
         BKE_rigidbody_world_id_loop(
             scene->rigidbody_world, scene_foreach_rigidbodyworldSceneLooper, data));
   }
+
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, scene->dynamic_override, IDWALK_CB_USER);
 
   if (flag & IDWALK_DO_DEPRECATED_POINTERS) {
     for (Base &base_legacy : scene->base.items_mutable()) {
@@ -3537,6 +3541,13 @@ void BKE_scene_ppm_get(const RenderData *rd, double r_ppm[2])
 
   r_ppm[0] = (ppm_factor / ppm_base) * xasp;
   r_ppm[1] = (ppm_factor / ppm_base) * yasp;
+}
+
+void BKE_scene_image_metadata_get(const RenderData *rd, ImBufMetadata *meta)
+{
+  BKE_scene_ppm_get(rd, meta->ppm);
+  meta->frs_sec = rd->frs_sec;
+  meta->frs_sec_base = rd->frs_sec_base;
 }
 
 /* Manipulation of depsgraph storage. */
