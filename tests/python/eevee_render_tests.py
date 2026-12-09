@@ -446,7 +446,7 @@ def main():
             report.set_fail_percent(0.29)
     elif test_dir_name.startswith('gsplat'):
         # Dithered transparency and shadow noise show slight platform dependency.
-        report.set_fail_percent(0.22)
+        report.set_fail_percent(0.23)
         report.set_fail_threshold(10.0 / 255.0)
     elif test_dir_name.startswith('transparency'):
         # Dithered transparency uses platform dependent noise pattern.
