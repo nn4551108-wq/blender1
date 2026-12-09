@@ -252,9 +252,7 @@ struct NativeFieldDomain {
 class GeometryFieldInput : public fn::FieldInput {
  public:
   using fn::FieldInput::FieldInput;
-  fn::FieldInputValues get_values_for_context(const fn::FieldContext &context,
-                                              const IndexMask &mask,
-                                              ResourceScope &scope) const override;
+  fn::FieldInputValues get_values_for_context(const GetValuesParams &params) const override;
   virtual fn::FieldInputValues get_values_for_context(const GeometryFieldContext &context,
                                                       const IndexMask &mask) const = 0;
   virtual std::optional<AttrDomain> preferred_domain(const GeometryComponent &component) const;
@@ -264,9 +262,7 @@ class GeometryFieldInput : public fn::FieldInput {
 class MeshFieldInput : public fn::FieldInput {
  public:
   using fn::FieldInput::FieldInput;
-  fn::FieldInputValues get_values_for_context(const fn::FieldContext &context,
-                                              const IndexMask &mask,
-                                              ResourceScope &scope) const override;
+  fn::FieldInputValues get_values_for_context(const GetValuesParams &params) const override;
   virtual fn::FieldInputValues get_values_for_context(const Mesh &mesh,
                                                       AttrDomain domain,
                                                       const IndexMask &mask) const = 0;
@@ -277,9 +273,7 @@ class MeshFieldInput : public fn::FieldInput {
 class CurvesFieldInput : public fn::FieldInput {
  public:
   using fn::FieldInput::FieldInput;
-  fn::FieldInputValues get_values_for_context(const fn::FieldContext &context,
-                                              const IndexMask &mask,
-                                              ResourceScope &scope) const override;
+  fn::FieldInputValues get_values_for_context(const GetValuesParams &params) const override;
   virtual fn::FieldInputValues get_values_for_context(const CurvesGeometry &curves,
                                                       AttrDomain domain,
                                                       const IndexMask &mask) const = 0;
@@ -289,9 +283,7 @@ class CurvesFieldInput : public fn::FieldInput {
 class PointCloudFieldInput : public fn::FieldInput {
  public:
   using fn::FieldInput::FieldInput;
-  fn::FieldInputValues get_values_for_context(const fn::FieldContext &context,
-                                              const IndexMask &mask,
-                                              ResourceScope &scope) const override;
+  fn::FieldInputValues get_values_for_context(const GetValuesParams &params) const override;
   virtual fn::FieldInputValues get_values_for_context(const PointCloud &pointcloud,
                                                       const IndexMask &mask) const = 0;
 };
@@ -299,9 +291,7 @@ class PointCloudFieldInput : public fn::FieldInput {
 class InstancesFieldInput : public fn::FieldInput {
  public:
   using fn::FieldInput::FieldInput;
-  fn::FieldInputValues get_values_for_context(const fn::FieldContext &context,
-                                              const IndexMask &mask,
-                                              ResourceScope &scope) const override;
+  fn::FieldInputValues get_values_for_context(const GetValuesParams &params) const override;
   virtual fn::FieldInputValues get_values_for_context(const Instances &instances,
                                                       const IndexMask &mask) const = 0;
 };

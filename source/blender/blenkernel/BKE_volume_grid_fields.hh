@@ -70,9 +70,7 @@ class VoxelCoordinateFieldInput : public fn::FieldInput {
  public:
   VoxelCoordinateFieldInput(math::Axis axis);
 
-  fn::FieldInputValues get_values_for_context(const fn::FieldContext &context,
-                                              const IndexMask &mask,
-                                              ResourceScope &scope) const override;
+  fn::FieldInputValues get_values_for_context(const GetValuesParams &params) const override;
 };
 
 class VoxelExtentFieldInput : public fn::FieldInput {
@@ -82,18 +80,14 @@ class VoxelExtentFieldInput : public fn::FieldInput {
  public:
   VoxelExtentFieldInput(math::Axis axis);
 
-  fn::FieldInputValues get_values_for_context(const fn::FieldContext &context,
-                                              const IndexMask &mask,
-                                              ResourceScope &scope) const override;
+  fn::FieldInputValues get_values_for_context(const GetValuesParams &params) const override;
 };
 
 class IsTileFieldInput : public fn::FieldInput {
  public:
   IsTileFieldInput();
 
-  fn::FieldInputValues get_values_for_context(const fn::FieldContext &context,
-                                              const IndexMask &mask,
-                                              ResourceScope &scope) const override;
+  fn::FieldInputValues get_values_for_context(const GetValuesParams &params) const override;
 };
 
 }  // namespace blender::bke

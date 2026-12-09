@@ -379,12 +379,16 @@ class FieldInput : public ImplicitSharingMixin {
    */
   virtual void foreach_recursive_field(FunctionRef<void(const GField &)> fn) const;
 
+  struct GetValuesParams {
+    const FieldContext &context;
+    const IndexMask &mask;
+    ResourceScope &scope;
+  };
+
   /**
    * The values for the given index mask in the given context.
    */
-  virtual FieldInputValues get_values_for_context(const FieldContext &context,
-                                                  const IndexMask &mask,
-                                                  ResourceScope &scope) const = 0;
+  virtual FieldInputValues get_values_for_context(const GetValuesParams &params) const = 0;
 
   void delete_self() override;
 };
@@ -445,9 +449,7 @@ class IndexFieldInput final : public FieldInput {
 
   static GVArray get_index_varray(const IndexMask &mask);
 
-  FieldInputValues get_values_for_context(const FieldContext &context,
-                                          const IndexMask &mask,
-                                          ResourceScope &scope) const final;
+  FieldInputValues get_values_for_context(const GetValuesParams &params) const final;
 
   void hash_unique(UniqueHashBytes &hash, FieldHashDeep &deep_hash_cache) const override;
 
