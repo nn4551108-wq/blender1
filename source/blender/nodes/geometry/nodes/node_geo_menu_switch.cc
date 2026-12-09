@@ -53,18 +53,11 @@ static void node_declare(nodes::NodeDeclarationBuilder &b)
     return;
   }
   const NodeMenuSwitch &storage = node_storage(*node);
-  const auto add_value_socket = [&](const eNodeSocketInOut in_out,
-                                    const UString name,
-                                    const UString identifier) -> BaseSocketDeclarationBuilder & {
-    return b.add_socket<decl::Dynamic>(name, identifier, in_out)
-        .store_inferred_type()
-        .optional_label_for_data_blocks(in_out == SOCK_IN);
-  };
-
   const StructureType menu_structure_type = ntree->type == NTREE_COMPOSIT ? StructureType::Single :
                                                                             StructureType::Dynamic;
 
-  add_value_socket(SOCK_OUT, "Output"_ustr, "Output"_ustr)
+  b.add_output<decl::Dynamic>("Output"_ustr)
+      .store_inferred_type()
       .propagate_all()
       .inferred_structure_type()
       .structure_type(StructureType::Dynamic);
@@ -79,7 +72,9 @@ static void node_declare(nodes::NodeDeclarationBuilder &b)
   for (const NodeEnumItem &enum_item : storage.enum_definition.items()) {
     const UString name(enum_item.name);
     const UString identifier(MenuSwitchItemsAccessor::socket_identifier_for_item(enum_item));
-    auto &input = add_value_socket(SOCK_IN, name, identifier)
+    auto &input = b.add_input<decl::Dynamic>(name, identifier)
+                      .store_inferred_type()
+                      .optional_label_for_data_blocks()
                       .socket_name_ptr(
                           &ntree->id, *MenuSwitchItemsAccessor::item_srna, &enum_item, "name")
                       .compositor_realization_mode(CompositorInputRealizationMode::None)
@@ -554,8 +549,6 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
   bNodeTree &tree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
   bNode &node = *static_cast<bNode *>(ptr->data);
 
-  layout.prop(ptr, "data_type", UI_ITEM_NONE, "", ICON_NONE);
-
   if (ui::Layout *panel = layout.panel(C, "menu_switch_items", false, IFACE_("Menu Items"))) {
     socket_items::ui::draw_items_list_with_operators<MenuSwitchItemsAccessor>(
         C, panel, tree, node);
@@ -621,14 +614,15 @@ static const EnumPropertyItem *data_type_items_callback(bContext * /*C*/,
 
 static void node_rna(StructRNA *srna)
 {
-  RNA_def_node_enum(srna,
-                    "data_type",
-                    "Data Type",
-                    "",
-                    rna_enum_node_socket_data_type_items,
-                    NOD_stored_dynamic_type_enum_accessors(),
-                    SOCK_GEOMETRY,
-                    data_type_items_callback);
+  PropertyRNA *prop = RNA_def_node_enum(srna,
+                                        "data_type",
+                                        "Data Type",
+                                        "",
+                                        rna_enum_node_socket_data_type_items,
+                                        NOD_stored_dynamic_type_enum_accessors(),
+                                        SOCK_GEOMETRY,
+                                        data_type_items_callback);
+  RNA_def_property_deprecated(prop, "Replaced by dynamic type", 504, 600);
 }
 
 static void register_node()

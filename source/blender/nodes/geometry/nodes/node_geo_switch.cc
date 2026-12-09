@@ -54,11 +54,6 @@ static void node_declare(NodeDeclarationBuilder &b)
   }
 }
 
-static void node_layout_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
-{
-  layout.prop(ptr, "input_type", UI_ITEM_NONE, "", ICON_NONE);
-}
-
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
   NodeSwitch *data = MEM_new<NodeSwitch>(__func__);
@@ -270,23 +265,24 @@ static const bNodeSocket *node_internally_linked_input(const bNodeTree & /*tree*
 
 static void node_rna(StructRNA *srna)
 {
-  RNA_def_node_enum(srna,
-                    "input_type",
-                    "Input Type",
-                    "",
-                    rna_enum_node_socket_data_type_items,
-                    NOD_stored_dynamic_type_enum_accessors(),
-                    SOCK_GEOMETRY,
-                    [](bContext * /*C*/, PointerRNA *ptr, PropertyRNA * /*prop*/, bool *r_free) {
-                      *r_free = true;
-                      const bNodeTree &ntree = *id_cast<const bNodeTree *>(ptr->owner_id);
-                      return enum_items_filter(
-                          rna_enum_node_socket_data_type_items,
-                          [&](const EnumPropertyItem &item) -> bool {
-                            return bke::node_tree_type_supports_socket_type_static(
-                                ntree.type, eNodeSocketDatatype(item.value));
-                          });
-                    });
+  PropertyRNA *prop = RNA_def_node_enum(
+      srna,
+      "input_type",
+      "Input Type",
+      "",
+      rna_enum_node_socket_data_type_items,
+      NOD_stored_dynamic_type_enum_accessors(),
+      SOCK_GEOMETRY,
+      [](bContext * /*C*/, PointerRNA *ptr, PropertyRNA * /*prop*/, bool *r_free) {
+        *r_free = true;
+        const bNodeTree &ntree = *id_cast<const bNodeTree *>(ptr->owner_id);
+        return enum_items_filter(rna_enum_node_socket_data_type_items,
+                                 [&](const EnumPropertyItem &item) -> bool {
+                                   return bke::node_tree_type_supports_socket_type_static(
+                                       ntree.type, eNodeSocketDatatype(item.value));
+                                 });
+      });
+  RNA_def_property_deprecated(prop, "Replaced by dynamic type", 504, 600);
 }
 
 static void register_node()
@@ -305,7 +301,6 @@ static void register_node()
                          node_free_standard_storage<NodeSwitch>,
                          node_copy_standard_storage<NodeSwitch>);
   ntype.gather_link_search_ops = node_gather_link_searches;
-  ntype.draw_buttons_ex = node_layout_ex;
   ntype.ignore_inferred_input_socket_visibility = true;
   ntype.internally_linked_input = node_internally_linked_input;
   ntype.get_compositor_operation = get_compositor_operation;

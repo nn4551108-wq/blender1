@@ -90,24 +90,17 @@ static void node_declare(NodeDeclarationBuilder &b)
   }
   const NodeIndexSwitch &storage = node_storage(*node);
   const bool is_compositor = ntree->type == NTREE_COMPOSIT;
-  const auto add_value_socket = [&](const eNodeSocketInOut in_out,
-                                    const UString name,
-                                    const UString identifier) -> BaseSocketDeclarationBuilder & {
-    /* Labels are ugly in combination with data-block pickers and are usually disabled. */
-    return b.add_socket<decl::Dynamic>(name, identifier, in_out)
-        .store_inferred_type()
-        .optional_label_for_data_blocks(in_out == SOCK_IN);
-  };
 
   const Span<IndexSwitchItem> items = storage.items_span();
   auto &index =
       b.add_input<decl::Int>("Index"_ustr).min(0).max(std::max<int>(0, items.size() - 1));
-  /* Whether the values can be switched by a field is only known when evaluating. */
   index.structure_type(is_compositor ? StructureType::Single : StructureType::Dynamic);
 
   for (const int i : items.index_range()) {
     const std::string identifier = IndexSwitchItemsAccessor::socket_identifier_for_item(items[i]);
-    auto &input = add_value_socket(SOCK_IN, UString(std::to_string(i)), UString(identifier));
+    auto &input = b.add_input<decl::Dynamic>(UString(std::to_string(i)), UString(identifier))
+                      .store_inferred_type()
+                      .optional_label_for_data_blocks();
     input.custom_draw(
         [index = i](CustomSocketDrawParams &params) { draw_item_socket(params, index); });
     input.structure_type(StructureType::Dynamic);
@@ -116,7 +109,8 @@ static void node_declare(NodeDeclarationBuilder &b)
     }
   }
 
-  add_value_socket(SOCK_OUT, "Output"_ustr, "Output"_ustr)
+  b.add_output<decl::Dynamic>("Output"_ustr)
+      .store_inferred_type()
       .propagate_all()
       .inferred_structure_type()
       .structure_type(StructureType::Dynamic);
@@ -127,7 +121,6 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  layout.prop(ptr, "data_type", UI_ITEM_NONE, "", ICON_NONE);
   bNode &node = *static_cast<bNode *>(ptr->data);
   NodeIndexSwitch &storage = node_storage(node);
   if (ui::Layout *panel = layout.panel(C, "index_switch_items", false, IFACE_("Items"))) {
@@ -440,14 +433,15 @@ static const EnumPropertyItem *data_type_items_callback(bContext * /*C*/,
 
 static void node_rna(StructRNA *srna)
 {
-  RNA_def_node_enum(srna,
-                    "data_type",
-                    "Data Type",
-                    "",
-                    rna_enum_node_socket_data_type_items,
-                    NOD_stored_dynamic_type_enum_accessors(),
-                    SOCK_GEOMETRY,
-                    data_type_items_callback);
+  PropertyRNA *prop = RNA_def_node_enum(srna,
+                                        "data_type",
+                                        "Data Type",
+                                        "",
+                                        rna_enum_node_socket_data_type_items,
+                                        NOD_stored_dynamic_type_enum_accessors(),
+                                        SOCK_GEOMETRY,
+                                        data_type_items_callback);
+  RNA_def_property_deprecated(prop, "Replaced by dynamic type", 504, 600);
 }
 
 static void node_free_storage(bNode *node)
