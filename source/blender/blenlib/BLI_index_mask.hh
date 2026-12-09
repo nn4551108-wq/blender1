@@ -663,9 +663,6 @@ void foreach_segment_with_group(const IndexMask &mask,
                                 Fn &&fn,
                                 Mode mode = exec_mode::serial);
 
-template<typename Fn>
-concept GroupIndicesFn = std::invocable<Fn, int, const IndexMask &>;
-
 /**
  * Calls the function once for every group containing a mask index along with all the mask indices
  * in that group. This is similar to #foreach_segment_with_group, but at the cost of a bit more
@@ -673,11 +670,10 @@ concept GroupIndicesFn = std::invocable<Fn, int, const IndexMask &>;
  *
  * The grain size refers to the number of elements in the groups, not the number of groups.
  */
-template<GroupIndicesFn Fn, exec_mode::Tag Mode = exec_mode::Serial>
 void foreach_group_with_indices(const IndexMask &mask,
                                 OffsetIndices<int> groups,
-                                Fn &&fn,
-                                Mode mode = exec_mode::serial);
+                                FunctionRef<void(int group, const IndexMask &indices)> fn,
+                                exec_mode::Mode mode = exec_mode::serial);
 
 /**
  * Joins segments together based on heuristics. Generally, one wants as few segments as possible,
@@ -1510,64 +1506,6 @@ inline void foreach_segment_with_group(const IndexMask &mask,
   }
   else {
     mask.foreach_segment(process_segment);
-  }
-}
-
-template<GroupIndicesFn Fn, exec_mode::Tag Mode>
-inline void foreach_group_with_indices(const IndexMask &mask,
-                                       const OffsetIndices<int> groups,
-                                       Fn &&fn,
-                                       const Mode mode)
-{
-  if (mask.is_empty()) {
-    return;
-  }
-  BLI_assert(mask.first() >= groups.data().first() && mask.last() < groups.data().last());
-  auto process_groups = [&](const IndexRange group_range) {
-    const IndexMask mask_in_groups = mask.slice_content(groups[group_range]);
-    if (mask_in_groups.is_empty()) {
-      return;
-    }
-    /* A group can span multiple segments, so the function is only called for a group once a part
-     * in another group starts. Most groups are contained in a single part, which can be passed
-     * to the function without the cost of slicing the mask using #IndexMaskFromSegment. */
-    IndexMaskFromSegment mask_from_segment;
-    int current_group = -1;
-    IndexMaskSegment current_part(0, {});
-    int64_t current_start_pos = 0;
-    auto flush = [&](const int64_t end_pos) {
-      if (current_start_pos + current_part.size() == end_pos) {
-        fn(current_group, mask_from_segment.update(current_part));
-      }
-      else {
-        fn(current_group, mask_in_groups.slice(current_start_pos, end_pos - current_start_pos));
-      }
-    };
-    foreach_segment_with_group(
-        mask_in_groups,
-        groups,
-        [&](const IndexMaskSegment part, const int64_t part_pos, const int group) {
-          if (group == current_group) {
-            return;
-          }
-          if (current_group != -1) {
-            flush(part_pos);
-          }
-          current_group = group;
-          current_part = part;
-          current_start_pos = part_pos;
-        });
-    flush(mask_in_groups.size());
-  };
-  if constexpr (mode.is_parallel) {
-    threading::parallel_for(groups.index_range(),
-                            mode.grain_size(4096),
-                            process_groups,
-                            threading::accumulated_task_sizes(
-                                [&](const IndexRange range) { return groups[range].size(); }));
-  }
-  else {
-    process_groups(groups.index_range());
   }
 }
 
