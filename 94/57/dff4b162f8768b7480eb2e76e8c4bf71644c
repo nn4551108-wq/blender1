@@ -6,3 +6,4 @@ Referenced by pull request #167934, Fix: Core: Dynamic override rule names escap
 Referenced by commit 97a4b651c525cde28c3ce8aea62f1abaee473c1e, Fix: Core: Crash after renaming data with a dynamic override
 Referenced by commit 7d172e4075ae512c27eef3db36baabd08688f046, Fix: Core: Invalid memory access with invalid dynamic override RNA path
 Referenced by commit 44bd72257a83e33c850bcf7d9534ef8c01d5bab8, Fix: Core: Copying a dynamic override adds users to the target ID
+Referenced by commit 9a9c965af777f01c24c8514c95b22a507ea9ad38, Fix: Core: Dynamic override RNA paths do not resolve
