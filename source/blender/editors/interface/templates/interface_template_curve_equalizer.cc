@@ -233,7 +233,7 @@ static void curve_equalizer_buttons_layout(Layout *layout, PointerRNA *ptr, cons
     /* X-axis slider */
     bt = uiDefButV(block,
                    ButtonType::Num,
-                   IFACE_("Frequency:"),
+                   IFACE_(""),
                    0,
                    0,
                    UI_UNIT_X * 7,
@@ -242,6 +242,7 @@ static void curve_equalizer_buttons_layout(Layout *layout, PointerRNA *ptr, cons
                    slider_min_freq,
                    slider_max_freq,
                    TIP_("Frequency (Hz)"));
+    button_unit_type_set(bt, PROP_UNIT_FREQUENCY);
     button_number_step_size_set(bt, 100.0f);
     button_number_precision_set(bt, 2.0f);
     button_func_set(bt, [cumap, cb, curve_runtime](bContext &C) {
@@ -254,7 +255,7 @@ static void curve_equalizer_buttons_layout(Layout *layout, PointerRNA *ptr, cons
     /* Y-axis slider */
     bt = uiDefButV(block,
                    ButtonType::Num,
-                   IFACE_("Gain:"),
+                   IFACE_(""),
                    0,
                    0,
                    UI_UNIT_X * 5,
@@ -263,6 +264,7 @@ static void curve_equalizer_buttons_layout(Layout *layout, PointerRNA *ptr, cons
                    -SOUND_EQUALIZER_DEFAULT_MAX_DB,
                    SOUND_EQUALIZER_DEFAULT_MAX_DB,
                    TIP_("Gain (dB)"));
+    button_unit_type_set(bt, PROP_UNIT_AUDIO_LEVEL);
     button_number_step_size_set(bt, 10.0f);
     button_number_precision_set(bt, 2.0f);
     button_func_set(bt, [cumap, cb](bContext &C) {

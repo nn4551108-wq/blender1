@@ -1614,6 +1614,11 @@ static void draw_but_curve_grid(const uint pos,
   immEnd();
 }
 
+/* Sound Equalizer grid line positions */
+static constexpr float eq_freq_lines[] = {
+    20.0f, 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f, 20000.0f};
+static constexpr float eq_db_lines[] = {-30.0f, -20.0f, -10.0f, 0.0f, 10.0f, 20.0f, 30.0f};
+
 void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, const rcti *rect)
 {
   ButtonCurveMapping *but_cumap = static_cast<ButtonCurveMapping *>(but);
@@ -1728,9 +1733,6 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
     }
 
     if (but_cumap->gradient_type == GRAD_EQ) {
-      static constexpr float eq_freq_lines[] = {
-          20.0f, 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f, 20000.0f};
-      static constexpr float eq_db_lines[] = {-30.0f, -20.0f, -10.0f, 0.0f, 10.0f, 20.0f, 30.0f};
       const float font_size = 9.0f * UI_SCALE_FAC;
       const float margin = 2.0f * UI_SCALE_FAC;
       const float pad_y = 3.0f * UI_SCALE_FAC;
@@ -2039,30 +2041,32 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
   GPU_blend(GPU_BLEND_NONE);
 
   if (but_cumap->gradient_type == GRAD_EQ) {
-    static constexpr float eq_freq_lines[] = {
-        20.0f, 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f, 20000.0f};
-    static constexpr float eq_db_lines[] = {-30.0f, -20.0f, -10.0f, 0.0f, 10.0f, 20.0f, 30.0f};
     const float font_size = 9.0f * UI_SCALE_FAC;
     const float margin = 2.0f * UI_SCALE_FAC;
     const float pad_y = 3.0f * UI_SCALE_FAC;
     const float freq_bar_height = pad_y + font_size + margin;
     const float min_gap_x = 6.0f * UI_SCALE_FAC;
     const float min_gap_y = 3.0f * UI_SCALE_FAC;
-    const int font_id = BLF_default();
-    BLF_size(font_id, font_size);
-    BLF_color3ubv_alpha(font_id, wcol->outline_sel, 128 / fade_factor_uchar);
+    BLFStyle style = BLF_default_style();
+    style.size = font_size;
+    BLFDrawParams params;
+    rgba_uchar_to_float(params.color, wcol->outline_sel);
+    params.color[3] = float(128 / fade_factor_uchar) / 255.0f;
 
     /* Frequency labels along the bottom. */
     float prev_right = -FLT_MAX;
     const float y_pos = rect->ymin + pad_y;
     for (const float f : eq_freq_lines) {
       char label[16];
-      const size_t len = (f >= 1000.0f) ?
-                             BLI_snprintf_utf8(label, sizeof(label), "%dk", int(f / 1000.0f)) :
-                             BLI_snprintf_utf8(label, sizeof(label), "%d", int(f));
+      if (f >= 1000.0f) {
+        BLI_snprintf_utf8(label, sizeof(label), "%dk", int(f / 1000.0f));
+      }
+      else {
+        BLI_snprintf_utf8(label, sizeof(label), "%d", int(f));
+      }
 
       float text_width, text_height;
-      BLF_width_and_height(font_id, label, len, &text_width, &text_height);
+      BLF_width_and_height(style, label, &text_width, &text_height);
 
       const float norm_x = seq::sound_equalizermodifier_linear_to_log(f);
       const float grid_x = rect->xmin + zoomx * (norm_x - offsx);
@@ -2076,8 +2080,8 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
 
       /* Avoid overlap */
       if (text_x > prev_right + min_gap_x) {
-        BLF_position(font_id, text_x, y_pos, 0.0f);
-        BLF_draw(font_id, label, len);
+        params.position = float3(text_x, y_pos, 0.0f);
+        BLF_draw(style, params, label);
         prev_right = text_x + text_width;
       }
     }
@@ -2086,11 +2090,10 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
     float prev_top = -FLT_MAX;
     for (const float db : eq_db_lines) {
       char label[16];
-      const size_t len = BLI_snprintf_utf8(
-          label, sizeof(label), (db > 0.0f) ? "+%d" : "%d", int(db));
+      BLI_snprintf_utf8(label, sizeof(label), (db > 0.0f) ? "+%d" : "%d", int(db));
 
       float text_width, text_height;
-      BLF_width_and_height(font_id, label, len, &text_width, &text_height);
+      BLF_width_and_height(style, label, &text_width, &text_height);
 
       const float text_x = rect->xmax - text_width - margin;
       const float grid_y = rect->ymin + zoomy * (db - offsy);
@@ -2106,13 +2109,12 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
 
       /* Avoid overlap */
       if (text_y > prev_top + min_gap_y) {
-        BLF_position(font_id, text_x, text_y, 0.0f);
-        BLF_draw(font_id, label, len);
+        params.position = float3(text_x, text_y, 0.0f);
+        BLF_draw(style, params, label);
         prev_top = text_y + text_height;
       }
     }
     BLF_batch_draw_flush();
-    BLF_size(font_id, style_get()->widget.points * UI_SCALE_FAC);
   }
   /* Restore scissor-test. */
   GPU_scissor_test(false);
