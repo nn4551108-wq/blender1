@@ -10,6 +10,8 @@
 
 namespace blender {
 
+struct BLFDrawParams;
+struct BLFStyle;
 struct Main;
 struct Scene;
 struct View3D;
@@ -34,7 +36,14 @@ void ED_view3d_local_stats_free(View3D *v3d);
  * Note that this must only be used for local-view, otherwise report specific statistics
  * will be written into the global scene statistics giving incorrect results.
  */
-void ED_info_draw_stats(
-    Main *bmain, Scene *scene, ViewLayer *view_layer, View3D *v3d, int x, int *y, int height);
+void ED_info_draw_stats(Main *bmain,
+                        Scene *scene,
+                        ViewLayer *view_layer,
+                        View3D *v3d,
+                        const BLFStyle &font_style,
+                        const BLFDrawParams &params,
+                        int x,
+                        int *y,
+                        int height);
 
 }  // namespace blender

@@ -22,6 +22,16 @@
 
 using namespace mem_guarded::internal;
 
+#ifdef WITH_MEM_JEMALLOC
+/**
+ * If JEMALLOC is used, it reads this global variable and enables background
+ * threads to purge dirty pages. Otherwise we release memory too slowly or not
+ * at all if the thread that did the allocation stays inactive.
+ */
+const char *malloc_conf =
+    "background_thread:true,dirty_decay_ms:4000,thp:always,metadata_thp:always";
+#endif
+
 /* NOTE: Keep in sync with MEM_use_lockfree_allocator(). */
 
 size_t (*MEM_allocN_len)(const void *vmemh) = MEM_lockfree_allocN_len;
@@ -102,6 +112,9 @@ void aligned_free(void *ptr)
 
 void MEM_delete_void(void *vmemh)
 {
+  if (vmemh == nullptr) {
+    return;
+  }
   mem_freeN_ex(vmemh, DestructorType::Trivial);
 }
 
@@ -128,11 +141,6 @@ void *MEM_new_array_uninitialized(size_t len, size_t size, const char *str)
 void *MEM_new_uninitialized_aligned(size_t len, size_t alignment, const char *str)
 {
   return mem_mallocN_aligned_ex(len, alignment, str, DestructorType::Trivial);
-}
-
-void *MEM_dupalloc_void(const void *vmemh)
-{
-  return mem_dupallocN(vmemh);
 }
 
 /**

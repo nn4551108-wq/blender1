@@ -21,6 +21,7 @@
 
 #include "ED_asset.hh"
 #include "ED_buttons.hh"
+#include "ED_space_action.hh"
 #include "ED_space_graph.hh"
 #include "ED_spreadsheet.hh"
 #include "ED_userpref.hh"
@@ -960,7 +961,7 @@ static void rna_Space_bool_from_region_flag_update_by_type(bContext *C,
     }
     else if (region_flag == RGN_FLAG_HIDDEN_BY_USER) {
       if (!(region->flag & RGN_FLAG_HIDDEN_BY_USER) != !(region->flag & RGN_FLAG_HIDDEN)) {
-        ED_region_toggle_hidden(C, region);
+        ED_region_toggle_hidden(C, area, region);
 
         if ((region->flag & RGN_FLAG_HIDDEN_BY_USER) == 0) {
           ui::ED_area_type_hud_ensure(C, area);
@@ -2688,7 +2689,7 @@ static void rna_SpaceDopeSheetEditor_mode_update(bContext *C, PointerRNA *ptr)
   }
 
   /* recalculate extents of channel list */
-  saction->runtime.flag |= SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
+  saction->runtime->flag |= SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC;
 
   /* store current mode as "old mode",
    * so that returning from other editors doesn't always reset to "Action Editor" */
@@ -6552,6 +6553,7 @@ static void rna_def_space_image(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_SPACE | ND_SPACE_IMAGE, nullptr);
 
   prop = RNA_def_property(srna, "scopes", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "scopes");
   RNA_def_property_struct_type(prop, "Scopes");
   RNA_def_property_ui_text(prop, "Scopes", "Scopes to visualize image statistics");
@@ -6566,6 +6568,7 @@ static void rna_def_space_image(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_SPACE | ND_SPACE_IMAGE, nullptr);
 
   prop = RNA_def_property(srna, "sample_histogram", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "sample_line_hist");
   RNA_def_property_struct_type(prop, "Histogram");
   RNA_def_property_ui_text(prop, "Line Sample", "Sampled colors along line");
@@ -7502,6 +7505,7 @@ static void rna_def_space_dopesheet(BlenderRNA *brna)
 
   /* dopesheet */
   prop = RNA_def_property(srna, "dopesheet", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "DopeSheet");
   RNA_def_property_pointer_sdna(prop, nullptr, "ads");
   RNA_def_property_ui_text(prop, "Dope Sheet", "Settings for filtering animation data");
@@ -9116,6 +9120,7 @@ static void rna_def_space_clip(BlenderRNA *brna)
 
   /* scopes */
   prop = RNA_def_property(srna, "scopes", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "scopes");
   RNA_def_property_struct_type(prop, "MovieClipScopes");
   RNA_def_property_ui_text(prop, "Scopes", "Scopes to visualize movie clip statistics");
@@ -9382,6 +9387,7 @@ static void rna_def_spreadsheet_table_id_geometry(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Geometry Item Type", "Item Type");
 
   prop = RNA_def_property(srna, "viewer_path", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_ui_text(prop, "Viewer Path", "Path to the data that is displayed");
 
   prop = RNA_def_property(srna, "layer_index", PROP_INT, PROP_NONE);
@@ -9721,6 +9727,7 @@ static void rna_def_space_spreadsheet(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_SPACE | ND_SPACE_SPREADSHEET, nullptr);
 
   prop = RNA_def_property(srna, "viewer_path", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "geometry_id.viewer_path");
   RNA_def_property_ui_text(
       prop, "Viewer Path", "Path to the data that is displayed in the spreadsheet");
