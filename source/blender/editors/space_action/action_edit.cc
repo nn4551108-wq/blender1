@@ -167,9 +167,18 @@ void ACTION_OT_markers_make_local(wmOperatorType *ot)
 /** \name Calculate Range
  * \{ */
 
+/**
+ * Compute min/max frames of the animation data in `arena`, in scene time.
+ *
+ * \parama only_selected_keys: only include selected keys in the computation.
+ *
+ * \returns Whether a min/max was found. False only when there is no relevant
+ * animation data to compute a min/max from (or if nothing is selected when
+ * `only_selected_keys` is true).
+ */
 static bool get_keyframe_extents(ed::animfilter::ChannelArena &arena,
-                                 float *min,
-                                 float *max,
+                                 float *r_min,
+                                 float *r_max,
                                  bool only_selected_keys)
 {
   using namespace ed::animfilter;
@@ -181,8 +190,8 @@ static bool get_keyframe_extents(ed::animfilter::ChannelArena &arena,
 
   bool found_range = false;
 
-  *min = std::numeric_limits<float>::infinity();
-  *max = -std::numeric_limits<float>::infinity();
+  *r_min = std::numeric_limits<float>::infinity();
+  *r_max = -std::numeric_limits<float>::infinity();
 
   foreach_channel(*root, [&](AnimationChannel &channel) {
     if (channel.type() != AnimationChannelType::DATA) {
@@ -203,8 +212,8 @@ static bool get_keyframe_extents(ed::animfilter::ChannelArena &arena,
         if (BKE_fcurve_calc_range(fcurve, &tmin, &tmax, only_selected_keys)) {
           FCurveChannel &fcurve_channel = static_cast<FCurveChannel &>(data_channel);
           const TimeMapping fcurve_to_scene_time = fcurve_channel.get_time_mapping();
-          *min = min_ff(*min, fcurve_to_scene_time.map(tmin));
-          *max = max_ff(*max, fcurve_to_scene_time.map(tmax));
+          *r_min = min_ff(*r_min, fcurve_to_scene_time.map(tmin));
+          *r_max = max_ff(*r_max, fcurve_to_scene_time.map(tmax));
           found_range = true;
         }
         break;
@@ -238,8 +247,8 @@ static bool get_keyframe_extents(ed::animfilter::ChannelArena &arena,
           tmax = std::max(tmax, frame.key);
         }
 
-        *min = min_ff(*min, float(tmin));
-        *max = max_ff(*max, float(tmax));
+        *r_min = min_ff(*r_min, float(tmin));
+        *r_max = max_ff(*r_max, float(tmax));
         found_range = true;
 
         break;
@@ -250,7 +259,16 @@ static bool get_keyframe_extents(ed::animfilter::ChannelArena &arena,
   return found_range;
 }
 
-/* Get the min/max keyframes. */
+/**
+ * Legacy animfilter system. Compute min/max keyframes of the animation data in `ac`,
+ * in scene time.
+ *
+ * \parama onlySel: only include selected keys in the computation.
+ *
+ * \returns Whether a min/max was found. False only when there is no relevant
+ * animation data to compute a min/max from (or if nothing is selected when
+ * `onlySel` is true).
+ */
 static bool get_keyframe_extents(bAnimContext *ac, float *min, float *max, const short onlySel)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
