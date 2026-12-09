@@ -211,7 +211,8 @@ static bool get_keyframe_extents(ed::animfilter::ChannelArena &arena,
       }
 
       case DataChannelType::DRIVER: {
-        /* TODO */
+        /* X-axis isn't time for drivers, so it's non-sensical
+         * to derive a scene time range from them. Skip. */
         break;
       }
 
@@ -223,11 +224,15 @@ static bool get_keyframe_extents(ed::animfilter::ChannelArena &arena,
           return;
         }
 
-        int tmin = std::numeric_limits<int>::max();
-        int tmax = std::numeric_limits<int>::min();
+        /* Verify FramesMapKeyT is an integer type, because std::numeric_limits<T>::min below
+         * is only sane for integer types. */
+        static_assert(std::is_integral_v<FramesMapKeyT>);
+
+        FramesMapKeyT tmin = std::numeric_limits<FramesMapKeyT>::max();
+        FramesMapKeyT tmax = std::numeric_limits<FramesMapKeyT>::min();
         for (FramesMapKeyT frame : layer.frames().keys()) {
-          tmin = min_ii(tmin, frame);
-          tmax = max_ii(tmax, frame);
+          tmin = std::min(tmin, frame);
+          tmax = std::max(tmax, frame);
         }
 
         *min = min_ff(*min, float(tmin));
