@@ -19,3 +19,4 @@ Referenced by issue #72111, Visual Stripe in the middle of the Viewport in LOCAL
 Referenced by issue #72114, Curves are not drawing anymore (objectmode)
 Referenced by issue #72071, Blender crashes upon moving extruded vertices/edges with edge snapping enabled
 Referenced by issue #62668, Cannot select beveled curves in the viewport wherever the bevel is not visible if bevel start and/or end are set
+Referenced by commit fad9b7403e9839d20d7c78832ed8d3e0762df46c, Fix: Overlay: premultiplied stencil image shown with straight alpha
