@@ -230,9 +230,12 @@ static bool get_keyframe_extents(ed::animfilter::ChannelArena &arena,
 
         FramesMapKeyT tmin = std::numeric_limits<FramesMapKeyT>::max();
         FramesMapKeyT tmax = std::numeric_limits<FramesMapKeyT>::min();
-        for (FramesMapKeyT frame : layer.frames().keys()) {
-          tmin = std::min(tmin, frame);
-          tmax = std::max(tmax, frame);
+        for (MapItem<FramesMapKeyT, GreasePencilFrame> frame : layer.frames().items()) {
+          if (!frame.value.is_selected()) {
+            continue;
+          }
+          tmin = std::min(tmin, frame.key);
+          tmax = std::max(tmax, frame.key);
         }
 
         *min = min_ff(*min, float(tmin));
