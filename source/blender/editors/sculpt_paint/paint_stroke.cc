@@ -248,7 +248,6 @@ void PaintStroke::update_texture_coords(const Brush &brush,
     copy_v2_v2(paint_runtime.tex_mouse, mouse);
   }
 
-  /* take care of mask texture, if any */
   if (brush.mask_mtex.tex) {
     if (brush.mask_mtex.brush_map_mode == MTEX_MAP_MODE_RANDOM) {
       BKE_brush_randomize_texture_coords(this->paint, true);
@@ -400,7 +399,7 @@ bool PaintStroke::update(bContext *C,
 
   if (brush.stroke_method == BRUSH_STROKE_ANCHORED) {
     if (std::optional<float3> location = this->update_anchored_stroke(brush, mode, mouse)) {
-      copy_v3_v3(r_location, *location);
+      r_location = *location;
       location_sampled = true;
       location_success = true;
       *r_location_is_set = true;
@@ -415,7 +414,7 @@ bool PaintStroke::update(bContext *C,
   if (!location_sampled) {
     if (mode != PaintMode::Texture2D) {
       if (std::optional<float3> location = this->get_location(mouse, original_)) {
-        copy_v3_v3(r_location, *location);
+        r_location = *location;
         location_success = true;
         *r_location_is_set = true;
       }
