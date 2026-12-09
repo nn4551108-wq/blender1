@@ -78,6 +78,19 @@ static void primitive_face_set_init(const Mesh *object_mesh, Mesh *primitive_mes
   primitive_face_sets.finish();
 }
 
+/* Mask all existing vertices, including hidden ones, and leave the new primitive unmasked.
+ * Part of the same undo step as adding the geometry itself. */
+static void add_primitive_mask_everything(Mesh *object_mesh, Mesh *primitive_mesh)
+{
+  bke::MutableAttributeAccessor object_attributes = object_mesh->attributes_for_write();
+  object_attributes.add_override(
+      ".sculpt_mask", bke::AttrDomain::Point, bke::AttrType::Float, bke::AttributeInitValue(1.0f));
+
+  bke::MutableAttributeAccessor primitive_attributes = primitive_mesh->attributes_for_write();
+  primitive_attributes.add_override(
+      ".sculpt_mask", bke::AttrDomain::Point, bke::AttrType::Float, bke::AttributeInitValue(0.0f));
+}
+
 /**
  * The UV map primitives write into, empty when the mesh has none.
  */
@@ -98,7 +111,7 @@ static StringRefNull mesh_uv_map_name_for_primitive(const Mesh &mesh)
   return uv_map_names.is_empty() ? StringRefNull() : uv_map_names[0];
 }
 
-static void mesh_join_sculpt(Object &ob, Mesh *primitive_mesh)
+static void mesh_join_sculpt(Object &ob, Mesh *primitive_mesh, bool mask_everything)
 {
   BLI_assert(ob.type == OB_MESH);
   BLI_assert(primitive_mesh->id.tag & ID_TAG_NO_MAIN);
@@ -111,6 +124,10 @@ static void mesh_join_sculpt(Object &ob, Mesh *primitive_mesh)
   /* Match the object's material slots, otherwise joining adds a new slot. */
   for (const int i : IndexRange(object_mesh->totcol)) {
     BKE_id_material_eval_assign(&primitive_mesh->id, i + 1, object_mesh->mat[i]);
+  }
+
+  if(mask_everything) {
+    add_primitive_mask_everything(object_mesh, primitive_mesh);
   }
 
   bke::GeometrySet joined = geometry::join_geometries(
@@ -126,7 +143,7 @@ static void mesh_join_sculpt(Object &ob, Mesh *primitive_mesh)
   BKE_sculptsession_free_pbvh(ob);
 }
 
-static void mesh_join_editmesh(Object &ob, Mesh *primitive_mesh)
+static void mesh_join_editmesh(Object &ob, Mesh *primitive_mesh, bool mask_everything)
 {
   BLI_assert(ob.type == OB_MESH);
   BLI_assert(primitive_mesh->id.tag & ID_TAG_NO_MAIN);
@@ -141,6 +158,10 @@ static void mesh_join_editmesh(Object &ob, Mesh *primitive_mesh)
   primitive_mesh->act_face = -1;
   /* Selection is applied when merging into the BMesh, so the new geometry ends up selected. */
   mesh_select_all(*primitive_mesh);
+
+  if(mask_everything) {
+    add_primitive_mask_everything(object_mesh, primitive_mesh);
+  }
 
   BM_mesh_elem_hflag_disable_all(bm, BM_VERT | BM_EDGE | BM_FACE, BM_ELEM_SELECT, false);
   BMeshFromMeshParams convert_params{};
@@ -246,11 +267,11 @@ static wmOperatorStatus add_primitive_from_mesh(bContext *C,
   switch (mode) {
     case CTX_MODE_SCULPT:
       ed::sculpt_paint::undo::geometry_begin(*CTX_data_scene(C), *ob, op);
-      mesh_join_sculpt(*ob, primitive_mesh);
+      mesh_join_sculpt(*ob, primitive_mesh, RNA_boolean_get(op->ptr, "mask_everything"));
       ed::sculpt_paint::undo::geometry_end(*ob);
       break;
     case CTX_MODE_EDIT_MESH:
-      mesh_join_editmesh(*ob, primitive_mesh);
+      mesh_join_editmesh(*ob, primitive_mesh, RNA_boolean_get(op->ptr, "mask_everything"));
       break;
     default:
       mesh_assign(*ob, primitive_mesh);

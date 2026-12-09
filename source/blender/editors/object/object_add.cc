@@ -481,9 +481,24 @@ void add_generic_props(wmOperatorType *ot, bool do_editmode)
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 }
 
+static bool add_mesh_poll_property(const bContext *C,
+                                   wmOperator * /*op*/,
+                                   const PropertyRNA *prop)
+{
+  if (STREQ(RNA_property_identifier(prop), "mask_everything")) {
+    const eContextObjectMode mode = CTX_data_mode_enum(C);
+    return ELEM(mode, CTX_MODE_SCULPT);
+  }
+
+  return true;
+}
+
 void add_mesh_props(wmOperatorType *ot)
 {
+  ot->poll_property = add_mesh_poll_property;
+
   RNA_def_boolean(ot->srna, "calc_uvs", true, "Generate UVs", "Generate a default UV map");
+  RNA_def_boolean(ot->srna, "mask_everything", false, "Mask Everything", "Mask already present geometry");
 }
 
 void add_generic_get_opts(bContext *C,

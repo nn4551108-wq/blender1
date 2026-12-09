@@ -606,6 +606,13 @@ class _defs_view3d_add:
     def cube_add():
         def draw_settings(context, layout, tool, *, extra=False):
             show_extra = _defs_view3d_add.draw_settings_interactive_add(layout, context.tool_settings, tool, extra)
+
+            props = tool.operator_properties("mesh.primitive_cone_add")
+
+            # Mask Everything is only applicable to Sculpt Mode
+            if context.mode == 'SCULPT':
+                layout.prop(props, "mask_everything")
+
             if show_extra:
                 layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
 
@@ -633,6 +640,10 @@ class _defs_view3d_add:
             props = tool.operator_properties("mesh.primitive_cone_add")
             layout.prop(props, "vertices")
             layout.prop(props, "end_fill_type")
+
+            # Mask Everything is only applicable to Sculpt Mode
+            if context.mode == 'SCULPT':
+                layout.prop(props, "mask_everything")
 
             if show_extra:
                 layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
@@ -662,6 +673,10 @@ class _defs_view3d_add:
             layout.prop(props, "vertices")
             layout.prop(props, "end_fill_type")
 
+            # Mask Everything is only applicable to Sculpt Mode
+            if context.mode == 'SCULPT':
+                layout.prop(props, "mask_everything")
+
             if show_extra:
                 layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
 
@@ -689,6 +704,10 @@ class _defs_view3d_add:
             props = tool.operator_properties("mesh.primitive_uv_sphere_add")
             layout.prop(props, "segments")
             layout.prop(props, "ring_count")
+
+            # Mask Everything is only applicable to Sculpt Mode
+            if context.mode == 'SCULPT':
+                layout.prop(props, "mask_everything")
 
             if show_extra:
                 layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
@@ -718,6 +737,10 @@ class _defs_view3d_add:
             layout.prop(props, "segments")
             layout.prop(props, "method")
 
+            # Mask Everything is only applicable to Sculpt Mode
+            if context.mode == 'SCULPT':
+                layout.prop(props, "mask_everything")
+
             if show_extra:
                 layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
 
@@ -744,6 +767,10 @@ class _defs_view3d_add:
 
             props = tool.operator_properties("mesh.primitive_ico_sphere_add")
             layout.prop(props, "subdivisions")
+
+            # Mask Everything is only applicable to Sculpt Mode
+            if context.mode == 'SCULPT':
+                layout.prop(props, "mask_everything")
 
             if show_extra:
                 layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
