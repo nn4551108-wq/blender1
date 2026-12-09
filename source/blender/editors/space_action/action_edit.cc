@@ -1267,6 +1267,11 @@ static bool delete_action_keys(bContext &C)
           changed_final |= changed;
           break;
         }
+        case DataChannelType::SENTINEL: {
+          /* Sentinel channels don't directly represent any real data.
+           * Skip. */
+          break;
+        }
       }
     });
   }
