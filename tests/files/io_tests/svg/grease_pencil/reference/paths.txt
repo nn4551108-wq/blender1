@@ -5,7 +5,7 @@
   - scl 1.000, 1.000, 1.000
   - 1 materials: Stroke
   - Layer 'Layer_001' frames:1
-    - Frame 1 strokes:10
+    - Frame 1 strokes:9
       - stroke 0 points:4 cyclic:True material:0
       - stroke 1 points:4 cyclic:True material:0
       - stroke 2 points:3 cyclic:False material:0
@@ -14,44 +14,43 @@
       - stroke 5 points:2 cyclic:False material:0
       - stroke 6 points:2 cyclic:False material:0
       - stroke 7 points:2 cyclic:False material:0
-      - stroke 8 points:3 cyclic:True material:0
-      - stroke 9 points:2 cyclic:False material:0
+      - stroke 8 points:4 cyclic:True material:0
   - attr 'curve_type' INT8 CURVE
-    - 2 2 2 2 2 2 2 2 2 2 
+    - 2 2 2 2 2 2 2 2 2 
   - attr 'cyclic' BOOLEAN CURVE
-    - 1 1 0 0 1 0 0 0 1 0 
+    - 1 1 0 0 1 0 0 0 1 
   - attr 'fill_color' FLOAT_COLOR CURVE
-    - (0.000, 0.000, 0.000, 1.000)
-    - (0.000, 0.000, 0.000, 1.000)
-    - (0.000, 0.000, 0.000, 1.000)
+    - (0.000, 0.000, 0.000, 0.000)
+    - (0.000, 0.000, 0.000, 0.000)
+    - (0.000, 0.000, 0.000, 0.000)
       ...
-    - (0.000, 0.000, 0.000, 1.000)
-    - (0.000, 0.000, 0.000, 1.000)
-    - (0.000, 0.000, 0.000, 1.000)
+    - (0.000, 0.000, 0.000, 0.000)
+    - (0.000, 0.000, 0.000, 0.000)
+    - (0.000, 0.000, 0.000, 0.000)
   - attr 'fill_opacity' FLOAT CURVE
-    - 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 
+    - 0.000 0.000 0.000 0.000 0.000 0.000 0.000 0.000 0.000 
   - attr 'handle_left' FLOAT_VECTOR POINT
     - (-0.106, 0.000, 0.099)
-    - (-0.079, 0.000, 0.099)
-    - (-0.079, 0.000, 0.073)
+    - (-0.088, 0.000, 0.099)
+    - (-0.079, 0.000, 0.082)
       ...
-    - (0.106, 0.000, -0.033)
-    - (0.079, 0.000, -0.007)
-    - (0.079, 0.000, -0.060)
+    - (0.097, 0.000, -0.007)
+    - (0.106, 0.000, -0.024)
+    - (0.088, 0.000, -0.051)
   - attr 'handle_right' FLOAT_VECTOR POINT
-    - (-0.106, 0.000, 0.099)
-    - (-0.079, 0.000, 0.099)
-    - (-0.079, 0.000, 0.073)
+    - (-0.097, 0.000, 0.099)
+    - (-0.079, 0.000, 0.090)
+    - (-0.088, 0.000, 0.073)
       ...
-    - (0.106, 0.000, -0.033)
-    - (0.079, 0.000, -0.007)
+    - (0.106, 0.000, -0.015)
+    - (0.097, 0.000, -0.042)
     - (0.079, 0.000, -0.060)
   - attr 'handle_type_left' INT8 POINT
-    - 0 0 0 0 0 ... 0 0 0 0 0 
+    - 2 2 2 2 2 ... 2 2 2 2 2 
   - attr 'handle_type_right' INT8 POINT
-    - 0 0 0 0 0 ... 0 0 0 0 0 
+    - 2 2 2 2 2 ... 2 2 2 2 2 
   - attr 'material_index' INT CURVE
-    - 0 0 0 0 0 0 0 0 0 0 
+    - 0 0 0 0 0 0 0 0 0 
   - attr 'opacity' FLOAT POINT
     - 1.000 1.000 1.000 1.000 1.000 ... 1.000 1.000 1.000 1.000 1.000 
   - attr 'position' FLOAT_VECTOR POINT
@@ -59,8 +58,8 @@
     - (-0.079, 0.000, 0.099)
     - (-0.079, 0.000, 0.073)
       ...
+    - (0.106, 0.000, -0.007)
     - (0.106, 0.000, -0.033)
-    - (0.079, 0.000, -0.007)
     - (0.079, 0.000, -0.060)
   - attr 'radius' FLOAT POINT
     - 0.001 0.001 0.001 0.001 0.001 ... 0.001 0.001 0.001 0.001 0.001 
