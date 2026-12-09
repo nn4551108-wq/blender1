@@ -6,3 +6,4 @@ Referenced by issue #162826, Mesh: remove object geometry tag when reading edit-
 Referenced by issue #162811, Regression: Redoing add mesh in edit mode can change it's position
 Referenced by issue #151864, WIP: Sculpt & Memfile Undo Integration
 Referenced by issue #167155, Edit Mode redo (Adjust Last Operation) is slow right after opening a file and scales with file size, until an Undo is done in Object Mode
+Referenced by issue #167876, Edit Mode Transform Redo jumps in wrong direction after changing Transform Pivot Point
