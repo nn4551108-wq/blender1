@@ -600,10 +600,11 @@ ccl_debug_printf("film_add_reservoir_pt(): x2_N_slot=%f: pdf=%f: path_flag=%u\n"
   film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 1, gather.y);
   film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 2, gather.z);
 
-  /* Resampling weight of this candidate: its target (luminance of the gathered radiance) over the
-   * source pdf of the primary scatter. Finalize turns it into W = 1 / pdf. */
-  film_overwrite_pass_float(ptr + RESTIR_PT_WEIGHT,
-                            dot(gather, float4_to_float3(kernel_data.film.rgb_to_y)) / pdf);
+  /* A fresh candidate: weight = target / scatter pdf, with the target being the luminance of the
+   * gathered radiance. Finalize turns the pair into W = 1 / pdf. */
+  const float target = dot(gather, float4_to_float3(kernel_data.film.rgb_to_y));
+  film_overwrite_pass_float(ptr + RESTIR_PT_WEIGHT, target / pdf);
+  film_overwrite_pass_float(ptr + RESTIR_PT_TARGET, target);
 
   /* One flag per sample. The flag of the latest contribution wins. It selects the surface or
    * volume light passes and the shadow catcher test at the final evaluation. It only differs
@@ -646,6 +647,8 @@ ccl_device_inline void film_write_pass_reservoir_pt(KernelGlobals kg,
   /* Persist the winner's scatter pdf: zero would turn a gather sample into a finished
    * contribution at the final evaluation. */
   film_overwrite_pass_float(ptr + RESTIR_PT_PDF, reservoir->pdf);
+
+  film_overwrite_pass_float(ptr + RESTIR_PT_TARGET, reservoir->target);
 }
 
 /* Write the indirect light passes of a final GI sample. Mirrors the pass split at the end of

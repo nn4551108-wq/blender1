@@ -588,7 +588,7 @@ static void panel_custom_pin_to_last_set(const bContext *C, const Panel *panel, 
 static bool panel_custom_data_active_get(const Panel *panel)
 {
   /* The caller should make sure the panel is active and has a type. */
-  BLI_assert(panel_is_active(panel));
+  BLI_assert(panel_is_active(panel)); // !!!: Asserts time to time... kinda randomly
   BLI_assert(panel->type != nullptr);
 
   if (panel->type->active_property[0] != '\0') {

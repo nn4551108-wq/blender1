@@ -440,19 +440,20 @@ PassInfo Pass::get_info(const PassType type,
       break;
     case PASS_RESTIR_PT_PREVIOUS_RESERVOIR:
     /*
-     * 0–2	  x2 position
-     * 3	    x2 normal, octahedral 12+12 bits
-     * 4–6	  gather_radiance, float3
-     * 7	    total_weight
-     * 8	    M + (age << 12), an exact integer
-     * 9	    path_flag
-     * 10	    pdf (0 means no gather sample)
-     * 11–13	prefix (temporary)
+     * 0–2    x2 position
+     * 3      x2 normal, octahedral 12+12 bits
+     * 4–6    gather_radiance (radiance leaving x2), float3
+     * 7      total_weight (sum of resampling weights)
+     * 8      M + (age << 12), an exact integer
+     * 9      path_flag
+     * 10     pdf (scatter pdf of the primary hit)
+     * 11–13  prefix (temporary, read only while the path runs)
+     * 14     target of the selected sample
      */
-      pass_info.num_components = 14;
+      pass_info.num_components = 15;
       break;
     case PASS_RESTIR_PT_RESERVOIR:
-      pass_info.num_components = 14;
+      pass_info.num_components = 15;
       break;
 	  case PASS_SURFACE_DATA:
       pass_info.num_components = 8;

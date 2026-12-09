@@ -9,10 +9,16 @@
 
 CCL_NAMESPACE_BEGIN
 
+// MARK: - Must be user-faced?
+
 /* Cap on the sample count a merged reservoir may bring, so old samples cannot dominate. */
 #define RESTIR_GI_SPATIAL_M_CAP 100
 
-/* ReSTIR GI (PT) reservoir. See the pass layout in `pass.cpp`. */
+/* Cap on the contribution weight W of a spatially merged reservoir. */
+#define RESTIR_GI_SPATIAL_WEIGHT_CLAMP 10.0f
+
+// MARK: - ReSTIR GI (PT) reservor pass layout.
+
 #define RESTIR_PT_X2_P 0
 #define RESTIR_PT_X2_N 3
 #define RESTIR_PT_GATHER_RADIANCE 4
@@ -21,7 +27,8 @@ CCL_NAMESPACE_BEGIN
 #define RESTIR_PT_FLAG 9
 #define RESTIR_PT_PDF 10
 #define RESTIR_PT_PREFIX 11
-#define RESTIR_PT_STRIDE 14
+#define RESTIR_PT_TARGET 14
+#define RESTIR_PT_STRIDE 15
 
 #define RESTIR_PT_AGE_SHIFT 12
 #define RESTIR_PT_M_MASK ((1u << RESTIR_PT_AGE_SHIFT) - 1u)
@@ -97,6 +104,9 @@ struct GlobalReservoir {
    * gather_radiance * prefix, so the resampling code never needs to know about the gather point. */
   Spectrum radiance;
   float total_weight = 0.0f;
+  /* Target (luminance of the radiance times the receiver's f * cos) of the selected sample.
+   * total_weight / (M * target) is the contribution weight W. */
+  float target;
   uint32_t path_flag;
 
   /* Gather point x2, the first surface hit after the primary scatter (at x1). */
@@ -121,6 +131,7 @@ ccl_device_inline void global_reservoir_init(KernelGlobals kg,
 {
   reservoir->radiance = zero_spectrum();
   reservoir->total_weight = 0.0f;
+  reservoir->target = 0.0f;
   reservoir->path_flag = 0;
   reservoir->x2_P = zero_float3();
   reservoir->x2_N = 0;
@@ -130,7 +141,7 @@ ccl_device_inline void global_reservoir_init(KernelGlobals kg,
   reservoir->rgb_to_y = float4_to_float3(kernel_data.film.rgb_to_y);
 }
 
-ccl_device_inline float global_reservoir_compute_luminance(
+ccl_device_inline float global_reservoir_compute_luminance( // TODO(Tri): Remove?
     ccl_private const GlobalReservoir *reservoir, const ccl_private Spectrum &radiance)
 {
   return dot(spectrum_to_rgb(radiance), reservoir->rgb_to_y);
@@ -139,13 +150,12 @@ ccl_device_inline float global_reservoir_compute_luminance(
 ccl_device_inline bool global_reservoir_add_sample(ccl_private GlobalReservoir *reservoir,
                                                    const ccl_private Spectrum &radiance,
                                                    const float rand,
-                                                   const float weight_scale = 1.0f)
+                                                   const float weight,
+                                                   const float target)
 {
-  /* Target (luminance of the outgoing radiance) times the confidence and Jacobian scale. */
-  const float weight = global_reservoir_compute_luminance(reservoir, radiance) * weight_scale;
+  /* Also rejects NaN, which the comparison below would let through. */
   if (!(weight > 0.0f)) {
 ccl_debug_printf("global_reservoir_add_sample() early returned false, 1!\n");
-    /* Also rejects NaN, which the comparison below would let through. */
     return false;
   }
 
@@ -161,6 +171,7 @@ ccl_debug_printf("global_reservoir_add_sample() early returned false, 2!\n");
   }
 
   reservoir->radiance = radiance;
+  reservoir->target = target;
 
 // // !!!: just enough to establish whether the path is entering it.
 // ccl_debug_printf("global_reservoir_add_sample() TOTAL=%f path_flag=%d\n\n\n",
@@ -183,15 +194,12 @@ ccl_debug_printf("global_reservoir_finalize() early returned; reservoir is empty
     return false;
   }
 
-  /* Apply unbiased contribution weight.
-   * W = (sum of weights) / (M * target of the selected sample). */
-  reservoir->total_weight /= global_reservoir_compute_luminance(reservoir, reservoir->radiance) *
-                             (float)max(reservoir->M, 1);
-  reservoir->radiance *= reservoir->total_weight;
-
-ccl_debug_printf("global_reservoir_finalize(): total=%f radiance=(%f, %f, %f)\n",
-       (double)reservoir->total_weight, // Would be 1.0
-       (double)reservoir->radiance.x, (double)reservoir->radiance.y, (double)reservoir->radiance.z);
+  if (!(reservoir->target > 0.0f)) {
+    reservoir->total_weight = 0.0f; return false;
+  }
+  /* Contribution weight W = (sum of weights) / (M * target of the selected sample).
+   * `radiance` keeps the radiance leaving x2, so the final shading applies W. */
+  reservoir->total_weight /= reservoir->target * (float)max(reservoir->M, 1);
 
   return true;
 }
@@ -199,6 +207,7 @@ ccl_debug_printf("global_reservoir_finalize(): total=%f radiance=(%f, %f, %f)\n"
 ccl_device_inline void global_reservoir_add_reservoir(ccl_private GlobalReservoir *reservoir,
                                                       const ccl_private GlobalReservoir &other,
                                                       const float rand,
+                                                      const float target,
                                                       const float jacobian = 1.0f)
 {
   /* Every merged reservoir counts its candidates, including those that found no light. */
@@ -210,7 +219,11 @@ ccl_debug_printf("global_reservoir_add_reservoir() early returned! other res is 
     return;
   }
 
-  if (global_reservoir_add_sample(reservoir, other.radiance, rand)) {
+  /* Resampling weight: target at the receiver * contribution weight of the donor * its count
+   * * Jacobian of the changed visible point. */
+  const float weight = target * other.total_weight * (float)other_M * jacobian;
+
+  if (global_reservoir_add_sample(reservoir, other.radiance, rand, weight, target)) {
     reservoir->path_flag = other.path_flag;
     reservoir->x2_P = other.x2_P;
     reservoir->x2_N = other.x2_N;
@@ -243,6 +256,8 @@ ccl_device_inline bool restir_unpack_reservoir_pt(KernelGlobals kg,
               kernel_read_pass_float(buffer + RESTIR_PT_GATHER_RADIANCE),
               kernel_read_pass_float(buffer + RESTIR_PT_GATHER_RADIANCE + 1),
               kernel_read_pass_float(buffer + RESTIR_PT_GATHER_RADIANCE + 2)));
+              
+  reservoir->target = kernel_read_pass_float(buffer + RESTIR_PT_TARGET);
 
   /* A gather sample keeps radiance per unit throughput; the final evaluation applies the receiver's
    * own BSDF. A path without a gather sample stores its finished contribution. */

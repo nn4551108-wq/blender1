@@ -1403,19 +1403,43 @@ ccl_device_inline float restir_gi_jacobian(const float3 receiver_x1,
   return (cos_receiver * distance_donor_sq) / (cos_donor * distance_receiver_sq);
 }
 
+/* Target function of a gather sample at the receiver: luminance of the radiance leaving x2 times
+ * the receiver's f * cos toward x2. Zero when the receiver cannot produce that direction. */
+ccl_device_inline float restir_gi_target(KernelGlobals kg,
+                                         IntegratorState state,
+                                         ccl_private ShaderData *receiver_sd,
+                                         const ccl_private GlobalReservoir *luminance_weights,
+                                         const float3 x2_P,
+                                         const Spectrum radiance)
+{
+  const float3 to_x2 = x2_P - receiver_sd->P;
+  const float distance = len(to_x2);
+  if (!(distance > 0.0f)) {
+    return 0.0f;
+  }
+
+  BsdfEval receiver_eval;
+  bsdf_eval_init(&receiver_eval, zero_spectrum());
+  /* No light-shader exclusion flags apply to an indirect gather. */
+  surface_shader_bsdf_eval(kg, state, receiver_sd, to_x2 / distance, &receiver_eval, 0);
+
+  return global_reservoir_compute_luminance(luminance_weights,
+                                            radiance * bsdf_eval_sum(&receiver_eval));
+}
+
 // TODO(Tri): Mark this & restir_unpack_neighbor() as ccl_device_noinline to avoid stackoverflow?
 // !!!: still compares only object/type, so exit and non-exit pixels can mix
 /* GI/PT spatial neighbor-combine step.
  * A reused sample keeps the radiance it had towards its original pixel; it is not re-evaluated
  * for the receiver's direction. That is exact for a diffuse gather point & BIASED for a glossy
  * one. Accepted for now; Fixed in Enhanced-ReSTIR? */
-ccl_device_inline void streaming_pt_samples(KernelGlobals kg,
-                                            IntegratorState state,
-                                            const ccl_private SpatialResampling *resampling,
-                                            ccl_private GlobalReservoir *reservoir,
-                                            const ccl_private RNGState *rng_state,
-                                            const int samples,
-                                            ccl_global float *ccl_restrict render_buffer)
+ccl_device_noinline void streaming_pt_samples(KernelGlobals kg,
+                                              IntegratorState state,
+                                              const ccl_private SpatialResampling *resampling,
+                                              ccl_private GlobalReservoir *reservoir,
+                                              const ccl_private RNGState *rng_state,
+                                              const int samples,
+                                              ccl_global float *ccl_restrict render_buffer)
 {
   PROFILING_INIT(kg, PROFILING_RESTIR_SPATIAL_RESAMPLING);
 
@@ -1423,20 +1447,41 @@ ccl_device_inline void streaming_pt_samples(KernelGlobals kg,
 
   const uint32_t render_pixel_index = INTEGRATOR_STATE(state, path, render_pixel_index);
 
-  GlobalReservoir canonical;
-  global_reservoir_init(kg, &canonical);
-
-  // TODO: Do not ignore the return value.
-  ShaderData current_sd;
-  integrator_restir_unpack_reservoir(kg, &canonical, render_pixel_index, render_buffer, read_prev); // !!!
-  integrator_restir_unpack_shader(kg, &current_sd, render_pixel_index, render_buffer);
+  /* The receiver's surface with its closures, for evaluating the target at each candidate. */
+  SpatialReservoir receiver;
+  spatial_reservoir_init(kg, &receiver);
+  if (!integrator_restir_unpack_shader(kg, &receiver, render_pixel_index, render_buffer)) {
+    return;
+  }
+  shader_data_setup_from_restir(kg, state, &receiver, render_buffer);
 
   /* The merged count starts at zero. Each merged reservoir adds its own. */
   reservoir->M = 0;
-  
+
+  GlobalReservoir canonical;
+  global_reservoir_init(kg, &canonical);
+  integrator_restir_unpack_reservoir(kg, &canonical, render_pixel_index, render_buffer, read_prev);
   global_reservoir_finalize(&canonical);
+
+  /* The canonical sample is merged first and always wins the first slot. Its own target is
+   * evaluated like any other candidate's. */
+  const float canonical_target = restir_gi_target(
+      kg, state, &receiver.sd, reservoir, canonical.x2_P, canonical.radiance);
+
+if (canonical.pdf > 0.0f) {
+  ccl_debug_printf(
+      "streaming_pt_samples(): pixel=%u: canonical_M=%d: canonical_W=%f: canonical_target=%f: "
+      "stored_target=%f: pdf=%f\n",
+      render_pixel_index,
+      canonical.M,
+      (double)canonical.total_weight,
+      (double)canonical_target,
+      (double)canonical.target,
+      (double)canonical.pdf);
+}
+
   /* The canonical sample is merged first and always wins the first slot. */
-  global_reservoir_add_reservoir(reservoir, canonical, 0.0f);
+  global_reservoir_add_reservoir(reservoir, canonical, 0.0f, canonical_target);
 
   for (int i = 1; i < samples; i++) {
     const float4 rand = path_branched_rng_4D(
@@ -1455,7 +1500,7 @@ ccl_device_inline void streaming_pt_samples(KernelGlobals kg,
     global_reservoir_init(kg, &neighbor);
 
     float3 neighbor_x1 = zero_float3();
-    const bool is_unpacked = restir_unpack_neighbor(kg, resampling, &current_sd, &neighbor,
+    const bool is_unpacked = restir_unpack_neighbor(kg, resampling, &receiver.sd, &neighbor,
                                                     &neighbor_x1, i, rand_neighbor,
                                                     render_buffer, read_prev);
     if (!is_unpacked)
@@ -1480,12 +1525,15 @@ ccl_debug_printf(
     /* A neighbor without light still counts in M, so it is merged in any case. */
     global_reservoir_finalize(&neighbor);
     const float jacobian = restir_gi_jacobian(
-        current_sd.P, neighbor_x1, neighbor.x2_P, restir_unpack_normal(neighbor.x2_N));
+        receiver.sd.P, neighbor_x1, neighbor.x2_P, restir_unpack_normal(neighbor.x2_N));
     /* A neighbor that found light but whose sample canNOT be mapped to this pixel is not a usable
      * candidate. Skip it so its count does not dilute M. A neighbor without light still counts. */
     if (!global_reservoir_is_empty(&neighbor) && !(jacobian > 0.0f)) {
       continue;
     }
+
+    const float target = restir_gi_target(
+        kg, state, &receiver.sd, reservoir, neighbor.x2_P, neighbor.radiance);
 
 ccl_debug_printf(
     "streaming_pt_samples() GI: pixel=%u: neighbor=%d: jacobian=%f: neighbor_M=%d: "
@@ -1495,20 +1543,27 @@ ccl_debug_printf(
     (double)restir_unpack_normal(neighbor.x2_N).y,
     (double)restir_unpack_normal(neighbor.x2_N).z);
 
-    global_reservoir_add_reservoir(reservoir, neighbor, rand_pick, jacobian); // RIS
+    global_reservoir_add_reservoir(reservoir, neighbor, rand_pick, target, jacobian); // RIS
 
   }
 
+  /* Cap the contribution weight W the output reservoir will produce. A reused sample whose
+   * Jacobian explodes (the donor sees the gather point edge-on) would otherwise become a
+   * firefly. The cap trades a small energy loss on legitimately large W for stability. */
+  const float max_total_weight = RESTIR_GI_SPATIAL_WEIGHT_CLAMP * reservoir->target *
+                                 (float)max(reservoir->M, 1);
+  reservoir->total_weight = min(reservoir->total_weight, max_total_weight);
+
 // No visibility check yet; incoming...
 
-ccl_debug_printf(
-    "streaming_pt_samples: PT CURRENT FINAL: pixel=%u W=%f "
-    "rad=(%f,%f,%f)\n",
-    render_pixel_index,
-    (double)reservoir->total_weight,
-    (double)reservoir->radiance.x,
-    (double)reservoir->radiance.y,
-    (double)reservoir->radiance.z);
+if (reservoir->pdf > 0.0f) {
+  ccl_debug_printf(
+      "streaming_pt_samples(): pixel=%u: out_weight=%f: out_target=%f: out_M=%d\n",
+      render_pixel_index,
+      (double)reservoir->total_weight,
+      (double)reservoir->target,
+      reservoir->M);
+}
 }
 
 // TODO(weizhen): TODO(Tri): merge with restir DI?
@@ -1534,7 +1589,16 @@ ccl_device void integrator_evaluate_restir_pt(KernelGlobals kg,
     // !!!: PathRayVisibility path_visibility
     const PathRayVisibility path_visibility = INTEGRATOR_STATE(state, path, visibility);
 
-    global_reservoir_finalize(&reservoir); 
+    // global_reservoir_finalize(&reservoir);
+    const bool finalize_ok = global_reservoir_finalize(&reservoir);
+// ccl_debug_printf(
+//     "integrator_evaluate_restir_pt(): pixel=%u: finalize_ok=%d: W=%f: target=%f: M=%d: pdf=%f\n",
+//     render_pixel_index,
+//     (int)finalize_ok,
+//     (double)reservoir.total_weight,
+//     (double)reservoir.target,
+//     reservoir.M,
+//     (double)reservoir.pdf);
 
     Spectrum radiance = zero_spectrum();
     Spectrum diffuse_weight = zero_spectrum();
@@ -1577,8 +1641,10 @@ ccl_device void integrator_evaluate_restir_pt(KernelGlobals kg,
         /* `f * cos` of the receiver times the unbiased contribution weight `1 / pdf`. The
          * reservoir holds radiance leaving `x2` per unit throughput after the primary scatter. */
         const Spectrum throughput = INTEGRATOR_STATE(state, path, throughput);
-        /* `reservoir.radiance` is the radiance leaving x2 times the contribution weight W. */
-        radiance = throughput * bsdf_eval_sum(&receiver_eval) * reservoir.radiance;
+        /* `reservoir.total_weight` is the contribution weight W after finalize, and
+         * `reservoir.radiance` the radiance leaving x2. */
+        radiance = throughput * bsdf_eval_sum(&receiver_eval) * reservoir.radiance *
+                   reservoir.total_weight;
 
         diffuse_weight = bsdf_eval_pass_diffuse_weight(&receiver_eval);
         glossy_weight  = bsdf_eval_pass_glossy_weight(&receiver_eval);
@@ -1601,14 +1667,14 @@ ccl_device void integrator_evaluate_restir_pt(KernelGlobals kg,
     }
   }
 
-const float3 rad_ = reservoir.radiance;
-if (rad_.x > 0 || rad_.y > 0 || rad_.z > 0) {
-ccl_debug_printf("integrator_evaluate_restir_pt(): path_flag & PATH_RAY_VOLUME_PASS=%d\n\n",
-    reservoir.path_flag & PATH_RAY_VOLUME_PASS);
-} else {
-  ccl_debug_printf("integrator_evaluate_restir_pt(): rad=(%f, %f, %f)\n\n", 
-      (double)rad_.x, (double)rad_.y, (double)rad_.z);
-}
+// const float3 rad_ = reservoir.radiance;
+// if (rad_.x > 0 || rad_.y > 0 || rad_.z > 0) {
+// ccl_debug_printf("integrator_evaluate_restir_pt(): pixel=%u path_flag & PATH_RAY_VOLUME_PASS=%d\n\n",
+//     render_pixel_index, reservoir.path_flag & PATH_RAY_VOLUME_PASS);
+// } else {
+//   ccl_debug_printf("integrator_evaluate_restir_pt(): pixel=%u rad=(%f, %f, %f)\n\n", 
+//       render_pixel_index, (double)rad_.x, (double)rad_.y, (double)rad_.z);
+// }
 
   integrator_path_terminate(kg, state, render_buffer, DEVICE_KERNEL_INTEGRATOR_RESTIR_PT_EVALUATION);
 }
