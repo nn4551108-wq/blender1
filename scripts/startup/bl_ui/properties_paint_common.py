@@ -1531,8 +1531,12 @@ def brush_settings_advanced(layout, context, settings, brush, popover=False):
 
         # Tool specific settings
         if brush.image_brush_type == 'SOFTEN':
-            container.row().prop(brush, "direction", expand=True)
-            container.prop(brush, "sharp_threshold")
+            row = container.row()
+            row.prop(brush, "direction", expand=True)
+            row.active = not show_experimental_texture_paint(brush)
+            row = container.row()
+            row.prop(brush, "sharp_threshold")
+            row.active = not show_experimental_texture_paint(brush)
             if mode == 'PAINT_2D' or show_experimental_texture_paint(brush):
                 container.prop(brush, "blur_kernel_radius")
             container.prop(brush, "blur_mode")
