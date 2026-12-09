@@ -5638,7 +5638,7 @@ static wmOperatorStatus channels_bake_exec(bContext *C, wmOperator *op)
        * that any selected summary channel will bake all child data channels. */
       foreach_channel(
           channel,
-          {ChannelVisitRule::DATACHANNEL | ChannelVisitRule::DATA_EDITABLE},
+          ChannelVisitRule::DATACHANNEL | ChannelVisitRule::DATA_EDITABLE,
           [&](AnimationChannel &child_channel) {
             BLI_assert(child_channel.type() == AnimationChannelType::DATA);
             DataChannel &data_channel = static_cast<DataChannel &>(child_channel);
