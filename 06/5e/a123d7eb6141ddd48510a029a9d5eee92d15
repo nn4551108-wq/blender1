@@ -1,3 +1,4 @@
 Referenced by issue #167895, Crash when switching to uv editing/texture/shading/rendering/composition workspace
 Referenced by issue #167897, Crash on rendering
 Referenced by issue #167914, VFX Tracking Box Locked and Cannot Be Resized
+Referenced by issue #167935, Crash when opening a file in vulcan
