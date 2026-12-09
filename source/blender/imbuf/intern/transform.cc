@@ -68,7 +68,18 @@ struct TransformContext {
     const int2 margin(2);
     rcti rect;
     BLI_rcti_init_minmax(&rect);
-    float3x3 inverse = math::invert(transform_matrix);
+    bool is_invertible;
+    const float3x3 inverse = math::invert(transform_matrix, is_invertible);
+    if (!is_invertible) {
+      /* A non-invertible transform (e.g. zero scale) covers no pixels. Continuing would use the
+       * zero matrix from the failed inversion and draw a block at the origin. */
+      for (float2 &corner : src_corners) {
+        corner = float2(0.0f);
+      }
+      dst_region_x_range = IndexRange();
+      dst_region_y_range = IndexRange();
+      return;
+    }
     const int2 src_coords[4] = {int2(src_crop.xmin, src_crop.ymin),
                                 int2(src_crop.xmax, src_crop.ymin),
                                 int2(src_crop.xmax, src_crop.ymax),
