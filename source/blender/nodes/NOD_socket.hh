@@ -61,6 +61,13 @@ Vector<const bNodeSocket *> get_stored_dynamic_type_group(const bNode &node,
  */
 bool store_first_inferred_dynamic_types(bNodeTree &ntree);
 
+/**
+ * The socket type that values passed through the socket are evaluated with. Dynamic sockets that
+ * store their inferred type only do that for the UI and for the default value of unlinked inputs,
+ * so their values keep the type they have at run-time.
+ */
+const bke::bNodeSocketType &get_evaluation_typeinfo(const bNodeSocket &socket);
+
 constexpr std::array FIELD_SOCKET_TYPES{SOCK_FLOAT,
                                         SOCK_VECTOR,
                                         SOCK_RGBA,

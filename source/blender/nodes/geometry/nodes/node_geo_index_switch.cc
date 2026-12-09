@@ -89,49 +89,29 @@ static void node_declare(NodeDeclarationBuilder &b)
     return;
   }
   const NodeIndexSwitch &storage = node_storage(*node);
-  const eNodeSocketDatatype data_type = storage.data_type;
-  const bool is_geometry = ntree->type == NTREE_GEOMETRY;
+  const bool is_compositor = ntree->type == NTREE_COMPOSIT;
   const auto add_value_socket = [&](const eNodeSocketInOut in_out,
                                     const UString name,
                                     const UString identifier) -> BaseSocketDeclarationBuilder & {
     /* Labels are ugly in combination with data-block pickers and are usually disabled. */
-    if (is_geometry) {
-      return b.add_socket<decl::Dynamic>(name, identifier, in_out)
-          .store_inferred_type()
-          .optional_label_for_data_blocks(in_out == SOCK_IN);
-    }
-    auto &decl = in_out == SOCK_IN ? b.add_input(data_type, name, identifier) :
-                                     b.add_output(data_type, name, identifier);
-    return decl.optional_label(in_out == SOCK_IN && socket_type_is_data_block(data_type));
+    return b.add_socket<decl::Dynamic>(name, identifier, in_out)
+        .store_inferred_type()
+        .optional_label_for_data_blocks(in_out == SOCK_IN);
   };
-
-  StructureType value_structure_type = StructureType::Dynamic;
-  StructureType index_structure_type = value_structure_type;
-
-  if (ntree->type == NTREE_COMPOSIT) {
-    const bool is_single_compositor_type = compositor::Result::is_single_value_only_type(
-        compositor::socket_data_type_to_result_type(data_type));
-    if (is_single_compositor_type) {
-      value_structure_type = StructureType::Single;
-    }
-    index_structure_type = StructureType::Single;
-  }
 
   const Span<IndexSwitchItem> items = storage.items_span();
   auto &index =
       b.add_input<decl::Int>("Index"_ustr).min(0).max(std::max<int>(0, items.size() - 1));
-  if (is_geometry) {
-    /* Whether the values can be switched by a field is only known when evaluating. */
-    index.structure_type(index_structure_type);
-  }
+  /* Whether the values can be switched by a field is only known when evaluating. */
+  index.structure_type(is_compositor ? StructureType::Single : StructureType::Dynamic);
 
   for (const int i : items.index_range()) {
     const std::string identifier = IndexSwitchItemsAccessor::socket_identifier_for_item(items[i]);
     auto &input = add_value_socket(SOCK_IN, UString(std::to_string(i)), UString(identifier));
     input.custom_draw(
         [index = i](CustomSocketDrawParams &params) { draw_item_socket(params, index); });
-    input.structure_type(value_structure_type);
-    if (ntree->type == NTREE_COMPOSIT) {
+    input.structure_type(StructureType::Dynamic);
+    if (is_compositor) {
       input.compositor_realization_mode(CompositorInputRealizationMode::None);
     }
   }
@@ -139,7 +119,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   add_value_socket(SOCK_OUT, "Output"_ustr, "Output"_ustr)
       .propagate_all()
       .inferred_structure_type()
-      .structure_type(value_structure_type);
+      .structure_type(StructureType::Dynamic);
 
   b.add_input<decl::Extend>(""_ustr, "__extend__"_ustr)
       .custom_draw(socket_items::ui::draw_extend_socket_fn<IndexSwitchItemsAccessor>());
@@ -169,10 +149,10 @@ static void node_operators()
   socket_items::ops::make_move_item_operator<IndexSwitchItemsAccessor>();
 }
 
-static void node_init(bNodeTree *tree, bNode *node)
+static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
   NodeIndexSwitch *data = MEM_new<NodeIndexSwitch>(__func__);
-  data->data_type = tree->type == NTREE_GEOMETRY ? SOCK_DYNAMIC : SOCK_RGBA;
+  data->data_type = SOCK_DYNAMIC;
   data->next_identifier = 0;
 
   BLI_assert(data->items == nullptr);
@@ -191,7 +171,6 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
   if (params.in_out() == SOCK_OUT) {
     params.add_item(IFACE_("Output"), [](LinkSearchOpParams &params) {
       bNode &node = params.add_node("GeometryNodeIndexSwitch"_ustr);
-      node_storage(node).data_type = bke::node_socket_display_type(params.socket);
       params.update_and_connect_available_socket(node, "Output"_ustr);
     });
   }
@@ -216,7 +195,6 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
           IFACE_("Value"),
           [](LinkSearchOpParams &params) {
             bNode &node = params.add_node("GeometryNodeIndexSwitch"_ustr);
-            node_storage(node).data_type = bke::node_socket_display_type(params.socket);
             params.update_and_connect_available_socket(node, "0"_ustr);
           },
           value_weight);
@@ -429,6 +407,8 @@ class IndexSwitchOperation : public NodeOperation {
     const std::string identifier = IndexSwitchItemsAccessor::socket_identifier_for_item(
         storage.items[index]);
     const Result &input = this->get_input(identifier);
+    /* The value keeps its type, like in Geometry Nodes. */
+    output.set_type(input.type());
     output.share_data(input);
   }
 
@@ -465,7 +445,7 @@ static void node_rna(StructRNA *srna)
                     "Data Type",
                     "",
                     rna_enum_node_socket_data_type_items,
-                    NOD_stored_dynamic_type_enum_accessors(data_type),
+                    NOD_stored_dynamic_type_enum_accessors(),
                     SOCK_GEOMETRY,
                     data_type_items_callback);
 }

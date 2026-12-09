@@ -31,52 +31,27 @@ static void node_declare(NodeDeclarationBuilder &b)
 {
   auto &switch_decl = b.add_input<decl::Bool>("Switch"_ustr);
   const bNodeTree *node_tree = b.tree_or_null();
-  const bNode *node = b.node_or_null();
-  if (!node_tree || !node) {
+  if (!node_tree) {
     return;
   }
 
-  if (node_tree->type == NTREE_GEOMETRY) {
-    b.add_input<decl::Dynamic>("False"_ustr)
-        .store_inferred_type()
-        .structure_type(StructureType::Dynamic);
-    b.add_input<decl::Dynamic>("True"_ustr)
-        .store_inferred_type()
-        .structure_type(StructureType::Dynamic);
-    b.add_output<decl::Dynamic>("Output"_ustr)
-        .store_inferred_type()
-        .propagate_all()
-        .inferred_structure_type();
-    switch_decl.structure_type(StructureType::Dynamic);
-    return;
-  }
+  auto &false_decl = b.add_input<decl::Dynamic>("False"_ustr).store_inferred_type();
+  auto &true_decl = b.add_input<decl::Dynamic>("True"_ustr).store_inferred_type();
+  b.add_output<decl::Dynamic>("Output"_ustr)
+      .store_inferred_type()
+      .propagate_all()
+      .inferred_structure_type();
 
-  const NodeSwitch &storage = node_storage(*node);
-  const eNodeSocketDatatype socket_type = storage.input_type;
-
-  auto &false_decl = b.add_input(socket_type, "False"_ustr);
-  auto &true_decl = b.add_input(socket_type, "True"_ustr);
-  auto &output_decl = b.add_output(socket_type, "Output"_ustr).propagate_all();
-
-  StructureType value_structure_type = StructureType::Dynamic;
-  StructureType condition_structure_type = StructureType::Dynamic;
-
+  false_decl.structure_type(StructureType::Dynamic);
+  true_decl.structure_type(StructureType::Dynamic);
   if (node_tree->type == NTREE_COMPOSIT) {
-    const bool is_single_compositor_type = compositor::Result::is_single_value_only_type(
-        compositor::socket_data_type_to_result_type(socket_type));
-    if (is_single_compositor_type) {
-      value_structure_type = StructureType::Single;
-    }
-    condition_structure_type = StructureType::Single;
-
+    switch_decl.structure_type(StructureType::Single);
     false_decl.compositor_realization_mode(CompositorInputRealizationMode::None);
     true_decl.compositor_realization_mode(CompositorInputRealizationMode::None);
   }
-
-  switch_decl.structure_type(condition_structure_type);
-  false_decl.structure_type(value_structure_type);
-  true_decl.structure_type(value_structure_type);
-  output_decl.structure_type(value_structure_type);
+  else {
+    switch_decl.structure_type(StructureType::Dynamic);
+  }
 }
 
 static void node_layout_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -84,10 +59,10 @@ static void node_layout_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr
   layout.prop(ptr, "input_type", UI_ITEM_NONE, "", ICON_NONE);
 }
 
-static void node_init(bNodeTree *tree, bNode *node)
+static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
   NodeSwitch *data = MEM_new<NodeSwitch>(__func__);
-  data->input_type = tree->type == NTREE_GEOMETRY ? SOCK_DYNAMIC : SOCK_RGBA;
+  data->input_type = SOCK_DYNAMIC;
   node->storage = data;
 }
 
@@ -96,7 +71,6 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
   if (params.in_out() == SOCK_OUT) {
     params.add_item(IFACE_("Output"), [](LinkSearchOpParams &params) {
       bNode &node = params.add_node("GeometryNodeSwitch"_ustr);
-      node_storage(node).input_type = bke::node_socket_display_type(params.socket);
       params.update_and_connect_available_socket(node, "Output"_ustr);
     });
   }
@@ -115,7 +89,6 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
         IFACE_("False"),
         [](LinkSearchOpParams &params) {
           bNode &node = params.add_node("GeometryNodeSwitch"_ustr);
-          node_storage(node).input_type = bke::node_socket_display_type(params.socket);
           params.update_and_connect_available_socket(node, "False"_ustr);
         },
         true_false_weights);
@@ -123,7 +96,6 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
         IFACE_("True"),
         [](LinkSearchOpParams &params) {
           bNode &node = params.add_node("GeometryNodeSwitch"_ustr);
-          node_storage(node).input_type = bke::node_socket_display_type(params.socket);
           params.update_and_connect_available_socket(node, "True"_ustr);
         },
         true_false_weights);
@@ -267,6 +239,8 @@ class SwitchOperation : public NodeOperation {
   {
     const Result &input = this->get_input(this->get_condition() ? "True" : "False");
     Result &output = this->get_result("Output");
+    /* The value keeps its type, like in Geometry Nodes. */
+    output.set_type(input.type());
     output.share_data(input);
   }
 
@@ -301,7 +275,7 @@ static void node_rna(StructRNA *srna)
                     "Input Type",
                     "",
                     rna_enum_node_socket_data_type_items,
-                    NOD_stored_dynamic_type_enum_accessors(input_type),
+                    NOD_stored_dynamic_type_enum_accessors(),
                     SOCK_GEOMETRY,
                     [](bContext * /*C*/, PointerRNA *ptr, PropertyRNA * /*prop*/, bool *r_free) {
                       *r_free = true;
@@ -310,7 +284,7 @@ static void node_rna(StructRNA *srna)
                           rna_enum_node_socket_data_type_items,
                           [&](const EnumPropertyItem &item) -> bool {
                             if (item.value == SOCK_DYNAMIC) {
-                              return ntree.type == NTREE_GEOMETRY;
+                              return true;
                             }
                             return bke::node_tree_type_supports_socket_type_static(
                                 ntree.type, eNodeSocketDatatype(item.value));

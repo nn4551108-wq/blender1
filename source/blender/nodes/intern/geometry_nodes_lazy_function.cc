@@ -29,6 +29,7 @@
 #include "NOD_multi_function.hh"
 #include "NOD_node_declaration.hh"
 #include "NOD_shader_nodes_multi_function.hh"
+#include "NOD_socket.hh"
 #include "NOD_socket_declarations.hh"
 
 #include "BLI_array_utils.hh"
@@ -79,20 +80,6 @@ using bke::SocketValueVariant;
 using bke::node_tree_reference_lifetimes::ReferenceLifetimesInfo;
 using bke::node_tree_reference_lifetimes::ReferenceSetInfo;
 using bke::node_tree_reference_lifetimes::ReferenceSetType;
-
-/**
- * The socket type that values passed through the socket are evaluated with. Dynamic sockets that
- * store their inferred type only do that for the UI and for the default value of unlinked inputs,
- * so their values keep the type they have at run-time.
- */
-static const bke::bNodeSocketType &get_evaluation_typeinfo(const bNodeSocket &socket)
-{
-  const auto *decl = dynamic_cast<const decl::Dynamic *>(socket.runtime->declaration);
-  if (decl && decl->store_inferred_type) {
-    return *bke::node_socket_type_find_static(SOCK_DYNAMIC);
-  }
-  return *socket.typeinfo;
-}
 
 /**
  * Checks which sockets of the node are available and creates corresponding inputs/outputs on the

@@ -14,6 +14,7 @@
 #include "BKE_node_runtime.hh"
 
 #include "NOD_node_declaration.hh"
+#include "NOD_socket.hh"
 
 #include "GPU_compute.hh"
 #include "GPU_shader.hh"
@@ -202,6 +203,9 @@ InputDescriptor input_descriptor_from_input_socket(const bNodeSocket *socket)
   input_descriptor.realization_mode = static_cast<InputRealizationMode>(
       socket_declaration->compositor_realization_mode());
   input_descriptor.implicit_input = get_implicit_input(socket_declaration->default_input_type);
+  /* Like in Geometry Nodes, values passed to dynamic inputs keep their type. */
+  input_descriptor.skip_type_conversion = nodes::get_evaluation_typeinfo(*socket).type ==
+                                          SOCK_DYNAMIC;
 
   return input_descriptor;
 }

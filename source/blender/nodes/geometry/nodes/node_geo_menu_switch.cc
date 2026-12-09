@@ -53,37 +53,21 @@ static void node_declare(nodes::NodeDeclarationBuilder &b)
     return;
   }
   const NodeMenuSwitch &storage = node_storage(*node);
-  const eNodeSocketDatatype data_type = storage.data_type;
-  const bool is_geometry = ntree->type == NTREE_GEOMETRY;
   const auto add_value_socket = [&](const eNodeSocketInOut in_out,
                                     const UString name,
                                     const UString identifier) -> BaseSocketDeclarationBuilder & {
-    if (is_geometry) {
-      return b.add_socket<decl::Dynamic>(name, identifier, in_out)
-          .store_inferred_type()
-          .optional_label_for_data_blocks(in_out == SOCK_IN);
-    }
-    auto &decl = in_out == SOCK_IN ? b.add_input(data_type, name, identifier) :
-                                     b.add_output(data_type, name, identifier);
-    return decl.optional_label(in_out == SOCK_IN && socket_type_is_data_block(data_type));
+    return b.add_socket<decl::Dynamic>(name, identifier, in_out)
+        .store_inferred_type()
+        .optional_label_for_data_blocks(in_out == SOCK_IN);
   };
 
-  StructureType value_structure_type = StructureType::Dynamic;
-  StructureType menu_structure_type = value_structure_type;
-
-  if (ntree->type == NTREE_COMPOSIT) {
-    const bool is_single_compositor_type = compositor::Result::is_single_value_only_type(
-        compositor::socket_data_type_to_result_type(data_type));
-    if (is_single_compositor_type) {
-      value_structure_type = StructureType::Single;
-    }
-    menu_structure_type = StructureType::Single;
-  }
+  const StructureType menu_structure_type = ntree->type == NTREE_COMPOSIT ? StructureType::Single :
+                                                                            StructureType::Dynamic;
 
   add_value_socket(SOCK_OUT, "Output"_ustr, "Output"_ustr)
       .propagate_all()
       .inferred_structure_type()
-      .structure_type(value_structure_type);
+      .structure_type(StructureType::Dynamic);
 
   auto &menu = b.add_input<decl::Menu>("Menu"_ustr);
   menu.default_value(MenuValue(storage.enum_definition.items().is_empty() ?
@@ -100,7 +84,7 @@ static void node_declare(nodes::NodeDeclarationBuilder &b)
                           &ntree->id, *MenuSwitchItemsAccessor::item_srna, &enum_item, "name")
                       .compositor_realization_mode(CompositorInputRealizationMode::None)
                       .description("Becomes the output value if it is chosen by the menu input");
-    input.structure_type(value_structure_type);
+    input.structure_type(StructureType::Dynamic);
     b.add_output<decl::Bool>(name, identifier)
         .align_with_previous()
         .description("True if this item is chosen by the menu input")
@@ -113,10 +97,10 @@ static void node_declare(nodes::NodeDeclarationBuilder &b)
       .custom_draw(socket_items::ui::draw_extend_socket_fn<MenuSwitchItemsAccessor>());
 }
 
-static void node_init(bNodeTree *tree, bNode *node)
+static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
   NodeMenuSwitch *data = MEM_new<NodeMenuSwitch>(__func__);
-  data->data_type = tree->type == NTREE_GEOMETRY ? SOCK_DYNAMIC : SOCK_RGBA;
+  data->data_type = SOCK_DYNAMIC;
   data->enum_definition.next_identifier = 0;
   data->enum_definition.items_array = nullptr;
   data->enum_definition.items_num = 0;
@@ -156,7 +140,6 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
     if (data_type != SOCK_MENU) {
       params.add_item(IFACE_("Output"), [](LinkSearchOpParams &params) {
         bNode &node = params.add_node("GeometryNodeMenuSwitch"_ustr);
-        node_storage(node).data_type = bke::node_socket_display_type(params.socket);
         params.update_and_connect_available_socket(node, "Output"_ustr);
       });
     }
@@ -543,6 +526,8 @@ class MenuSwitchOperation : public NodeOperation {
         continue;
       }
       const Result &input = this->get_input(identifier);
+      /* The value keeps its type, like in Geometry Nodes. */
+      value_output.set_type(input.type());
       value_output.share_data(input);
       found_item = true;
     }
@@ -641,7 +626,7 @@ static void node_rna(StructRNA *srna)
                     "Data Type",
                     "",
                     rna_enum_node_socket_data_type_items,
-                    NOD_stored_dynamic_type_enum_accessors(data_type),
+                    NOD_stored_dynamic_type_enum_accessors(),
                     SOCK_GEOMETRY,
                     data_type_items_callback);
 }

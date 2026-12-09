@@ -504,7 +504,7 @@ class ShaderNodesInliner {
         this->store_socket_value(socket, {DanglingValue{}});
       }
       else {
-        this->store_socket_value(socket, {InputSocketValue{socket.socket}});
+        this->store_input_socket_own_value(socket);
       }
       return;
     }
@@ -518,7 +518,7 @@ class ShaderNodesInliner {
         }
         else {
           /* If the input value is dangling, use the value of the socket itself. */
-          this->store_socket_value(socket, {InputSocketValue{socket.socket}});
+          this->store_input_socket_own_value(socket);
         }
         return;
       }
@@ -1376,21 +1376,30 @@ class ShaderNodesInliner {
       return;
     }
 
+    const EnsureInputsResult ensured_inputs = this->ensure_node_inputs(node);
+    if (ensured_inputs.has_missing_inputs) {
+      /* Wait until all inputs values are available. */
+      return;
+    }
+
     /* If the index is not a constant value, we imitate the index switch node using a chain of
      * mix nodes. This allows renderers using the Index Switch node with rendering backends which
      * don't support it natively. */
+    Vector<const SocketValue *> item_values;
+    for (const int i : IndexRange(storage.items_num)) {
+      item_values.append(&value_by_socket_.lookup(node.input_socket(i + 1)));
+    }
+    const std::optional<eNodeSocketDatatype> value_type = get_switch_value_type(item_values);
+    if (!value_type) {
+      this->store_socket_value_fallback(socket);
+      return;
+    }
     const std::optional<eNodeSocketDatatype> internal_mix_type =
-        this->get_internal_mix_socket_type(storage.data_type);
+        this->get_internal_mix_socket_type(*value_type);
     if (!internal_mix_type) {
       this->report_required_constant_input_or_backtrack(
           node, TIP_("Index must be a constant value for this data type"));
       this->store_socket_value_fallback(socket);
-      return;
-    }
-
-    const EnsureInputsResult ensured_inputs = this->ensure_node_inputs(node);
-    if (ensured_inputs.has_missing_inputs) {
-      /* Wait until all inputs values are available. */
       return;
     }
 
@@ -1441,7 +1450,7 @@ class ShaderNodesInliner {
         const SocketInContext input_socket = node.input_socket(i + 1);
         const SocketValue &input_value = value_by_socket_.lookup(input_socket);
         const SocketValue converted_value = this->handle_implicit_conversion(
-            input_value, *input_socket->typeinfo, *mix.b_in->typeinfo);
+            input_value, get_evaluation_typeinfo(*input_socket), *mix.b_in->typeinfo);
         this->set_input_socket_value(node, *mix.node, *mix.b_in, converted_value);
       }
       else {
@@ -1458,7 +1467,6 @@ class ShaderNodesInliner {
   void handle_output_socket__switch(const SocketInContext &socket)
   {
     const NodeInContext node = socket.owner_node();
-    const auto &storage = *static_cast<const NodeSwitch *>(node->storage);
 
     const SocketInContext switch_input = node.input_socket(0);
     const SocketValue *switch_input_value = value_by_socket_.lookup_ptr(switch_input);
@@ -1476,21 +1484,31 @@ class ShaderNodesInliner {
       return;
     }
 
+    const EnsureInputsResult ensured_inputs = this->ensure_node_inputs(node);
+    if (ensured_inputs.has_missing_inputs) {
+      /* Wait until all inputs values are available. */
+      return;
+    }
+
     /* If the switch condition is not a constant value, imitate the Switch node using a mix node.
      * This allows using the Switch node with rendering backends which don't support it natively.
      */
+    const SocketInContext false_input = node.input_socket(1);
+    const SocketInContext true_input = node.input_socket(2);
+    const SocketValue &false_value = value_by_socket_.lookup(false_input);
+    const SocketValue &true_value = value_by_socket_.lookup(true_input);
+    const std::optional<eNodeSocketDatatype> value_type = get_switch_value_type(
+        {&false_value, &true_value});
+    if (!value_type) {
+      this->store_socket_value_fallback(socket);
+      return;
+    }
     const std::optional<eNodeSocketDatatype> internal_mix_type =
-        this->get_internal_mix_socket_type(storage.input_type);
+        this->get_internal_mix_socket_type(*value_type);
     if (!internal_mix_type) {
       this->report_required_constant_input_or_backtrack(
           node, TIP_("Switch must be a constant value for this data type"));
       this->store_socket_value_fallback(socket);
-      return;
-    }
-
-    const EnsureInputsResult ensured_inputs = this->ensure_node_inputs(node);
-    if (ensured_inputs.has_missing_inputs) {
-      /* Wait until all inputs values are available. */
       return;
     }
 
@@ -1501,21 +1519,18 @@ class ShaderNodesInliner {
                                  this->handle_implicit_conversion(*switch_input_value,
                                                                   *switch_input->typeinfo,
                                                                   *mix.factor_in->typeinfo));
-
-    const SocketInContext false_input = node.input_socket(1);
-    const SocketInContext true_input = node.input_socket(2);
-    const SocketValue &false_value = value_by_socket_.lookup(false_input);
-    const SocketValue &true_value = value_by_socket_.lookup(true_input);
-    this->set_input_socket_value(node,
-                                 *mix.node,
-                                 *mix.a_in,
-                                 this->handle_implicit_conversion(
-                                     false_value, *false_input->typeinfo, *mix.a_in->typeinfo));
+    this->set_input_socket_value(
+        node,
+        *mix.node,
+        *mix.a_in,
+        this->handle_implicit_conversion(
+            false_value, get_evaluation_typeinfo(*false_input), *mix.a_in->typeinfo));
     this->set_input_socket_value(
         node,
         *mix.node,
         *mix.b_in,
-        this->handle_implicit_conversion(true_value, *true_input->typeinfo, *mix.b_in->typeinfo));
+        this->handle_implicit_conversion(
+            true_value, get_evaluation_typeinfo(*true_input), *mix.b_in->typeinfo));
 
     this->store_socket_value(socket, {LinkedSocketValue{mix.node, mix.result_out}});
   }
@@ -1616,18 +1631,23 @@ class ShaderNodesInliner {
       this->store_socket_value_fallback(socket);
       return;
     }
-    const std::optional<eNodeSocketDatatype> internal_mix_type =
-        this->get_internal_mix_socket_type(value_input_socket->type);
-    if (!internal_mix_type) {
-      this->report_required_constant_input_or_backtrack(
-          node, TIP_("Enable input must be a constant value for this data type"));
-      this->store_socket_value_fallback(socket);
-      return;
-    }
     const SocketValue *value = value_by_socket_.lookup_ptr(value_input_socket);
     if (!value) {
       /* Wait until the value is available. */
       this->schedule_socket(value_input_socket);
+      return;
+    }
+    const std::optional<eNodeSocketDatatype> value_type = get_switch_value_type({value});
+    if (!value_type) {
+      this->store_socket_value_fallback(socket);
+      return;
+    }
+    const std::optional<eNodeSocketDatatype> internal_mix_type =
+        this->get_internal_mix_socket_type(*value_type);
+    if (!internal_mix_type) {
+      this->report_required_constant_input_or_backtrack(
+          node, TIP_("Enable input must be a constant value for this data type"));
+      this->store_socket_value_fallback(socket);
       return;
     }
     const MixNodeInfo mix = this->create_mix_node(*internal_mix_type);
@@ -1638,11 +1658,12 @@ class ShaderNodesInliner {
                                                                   *enable_socket->typeinfo,
                                                                   *mix.factor_in->typeinfo));
     this->set_input_socket_value(node, *mix.node, *mix.a_in, {FallbackValue{}});
-    this->set_input_socket_value(node,
-                                 *mix.node,
-                                 *mix.b_in,
-                                 this->handle_implicit_conversion(
-                                     *value, *value_input_socket->typeinfo, *mix.b_in->typeinfo));
+    this->set_input_socket_value(
+        node,
+        *mix.node,
+        *mix.b_in,
+        this->handle_implicit_conversion(
+            *value, get_evaluation_typeinfo(*value_input_socket), *mix.b_in->typeinfo));
     this->store_socket_value(socket, {LinkedSocketValue{mix.node, mix.result_out}});
   }
 
@@ -2162,6 +2183,9 @@ class ShaderNodesInliner {
     if (const auto *linked_value = std::get_if<LinkedSocketValue>(&value.value)) {
       return linked_value->socket->typeinfo;
     }
+    if (const auto *input_value = std::get_if<InputSocketValue>(&value.value)) {
+      return input_value->socket->typeinfo;
+    }
     if (const auto *primitive_value = std::get_if<PrimitiveSocketValue>(&value.value)) {
       const eNodeSocketDatatype type = std::visit(
           [](const auto &value) {
@@ -2193,6 +2217,23 @@ class ShaderNodesInliner {
       return bke::node_socket_type_find_static(type);
     }
     return nullptr;
+  }
+
+  /**
+   * Like in Geometry Nodes, values of different types are switched with the type of the first
+   * value whose type is known. None is returned if no value has a known type.
+   */
+  static std::optional<eNodeSocketDatatype> get_switch_value_type(
+      const Span<const SocketValue *> values)
+  {
+    for (const SocketValue *value : values) {
+      if (const bke::bNodeSocketType *type = get_value_socket_type(*value)) {
+        if (type->type != SOCK_DYNAMIC) {
+          return type->type;
+        }
+      }
+    }
+    return std::nullopt;
   }
 
   /** Converts the given socket value if necessary. */
@@ -2531,12 +2572,10 @@ class ShaderNodesInliner {
   void forward_value_or_schedule(const SocketInContext &socket, const SocketInContext &origin)
   {
     if (const SocketValue *value = value_by_socket_.lookup_ptr(origin)) {
-      if (socket->type == origin->type) {
-        this->store_socket_value(socket, *value);
-        return;
-      }
-      this->store_socket_value(
-          socket, this->handle_implicit_conversion(*value, *origin->typeinfo, *socket->typeinfo));
+      this->store_socket_value(socket,
+                               this->handle_implicit_conversion(*value,
+                                                                get_evaluation_typeinfo(*origin),
+                                                                get_evaluation_typeinfo(*socket)));
       return;
     }
     this->schedule_socket(origin);
@@ -2550,6 +2589,17 @@ class ShaderNodesInliner {
   void store_socket_value(const SocketInContext &socket, SocketValue value)
   {
     value_by_socket_.add_new(socket, std::move(value));
+  }
+
+  /** Use the value of the input socket itself, for when it's not linked. */
+  void store_input_socket_own_value(const SocketInContext &socket)
+  {
+    if (socket->type == SOCK_DYNAMIC) {
+      /* Dynamic sockets don't have a value. */
+      this->store_socket_value_fallback(socket);
+      return;
+    }
+    this->store_socket_value(socket, {InputSocketValue{socket.socket}});
   }
 
   void store_socket_value_fallback(const SocketInContext &socket)

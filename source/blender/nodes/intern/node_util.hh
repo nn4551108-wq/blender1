@@ -67,31 +67,21 @@ bool node_insert_link_default(bke::NodeInsertLinkParams &params);
 namespace nodes {
 
 /**
- * Like #NOD_storage_enum_accessors, but for dynamic sockets in Geometry Nodes, the type is stored
- * on the sockets. The first output is expected to store its type and to share it with all other
- * sockets that store their type..
+ * Like #NOD_storage_enum_accessors, but for dynamic sockets that store their type on the sockets.
+ * The first output is expected to store its type and to share it with all other sockets that store
+ * their type.
  */
-#define NOD_stored_dynamic_type_enum_accessors(member) \
+#define NOD_stored_dynamic_type_enum_accessors() \
   EnumRNAAccessors( \
       [](PointerRNA *ptr, PropertyRNA * /*prop*/) -> int { \
-        const bNodeTree &ntree = *id_cast<const bNodeTree *>(ptr->owner_id); \
         const bNode &node = *static_cast<const bNode *>(ptr->data); \
-        if (ntree.type == NTREE_GEOMETRY) { \
-          /* The switched output is first. */ \
-          return node.outputs.first()->type; \
-        } \
-        return int(node_storage(node).member); \
+        /* The switched output is first. */ \
+        return node.outputs.first()->type; \
       }, \
       [](PointerRNA *ptr, PropertyRNA * /*prop*/, const int value) { \
         bNodeTree &ntree = *id_cast<bNodeTree *>(ptr->owner_id); \
         bNode &node = *static_cast<bNode *>(ptr->data); \
-        if (ntree.type == NTREE_GEOMETRY) { \
-          set_stored_dynamic_type( \
-              ntree, node, *node.outputs.first(), eNodeSocketDatatype(value)); \
-        } \
-        else { \
-          node_storage(node).member = eNodeSocketDatatype(value); \
-        } \
+        set_stored_dynamic_type(ntree, node, *node.outputs.first(), eNodeSocketDatatype(value)); \
       })
 
 }  // namespace nodes

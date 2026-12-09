@@ -1219,9 +1219,6 @@ static std::optional<eNodeSocketDatatype> get_linked_grid_socket_type(const bNod
 /** For sockets that are now dynamic, write the legacy data type property. */
 static void write_legacy_dynamic_socket_types(const bNodeTree &ntree, bNode &node)
 {
-  if (ntree.type != NTREE_GEOMETRY) {
-    return;
-  }
   if (node.is_type("GeometryNodeSwitch"_ustr)) {
     static_cast<NodeSwitch *>(node.storage)->input_type =
         get_dynamic_socket_type(node, SOCK_OUT, "Output"_ustr).value_or(SOCK_FLOAT);
@@ -1232,7 +1229,8 @@ static void write_legacy_dynamic_socket_types(const bNodeTree &ntree, bNode &nod
   }
   else if (node.is_type("GeometryNodeMenuSwitch"_ustr)) {
     static_cast<NodeMenuSwitch *>(node.storage)->data_type =
-        get_dynamic_socket_type(node, SOCK_OUT, "Output"_ustr).value_or(SOCK_GEOMETRY);
+        get_dynamic_socket_type(node, SOCK_OUT, "Output"_ustr)
+            .value_or(ntree.type == NTREE_GEOMETRY ? SOCK_GEOMETRY : SOCK_RGBA);
   }
   else if (node.is_type("GeometryNodeCaptureAttribute"_ustr)) {
     auto &storage = *static_cast<NodeGeometryAttributeCapture *>(node.storage);

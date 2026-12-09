@@ -184,7 +184,8 @@ static bool shader_node_tree_socket_type_valid(bke::bNodeTreeType * /*ntreetype*
                                                                SOCK_BUNDLE,
                                                                SOCK_CLOSURE,
                                                                SOCK_MENU,
-                                                               SOCK_STRING);
+                                                               SOCK_STRING,
+                                                               SOCK_DYNAMIC);
 }
 
 bke::bNodeTreeType *ntreeType_Shader;

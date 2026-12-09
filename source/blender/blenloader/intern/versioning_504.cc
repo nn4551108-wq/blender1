@@ -512,11 +512,10 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 15)) {
-    for (bNodeTree &tree : bmain->nodetrees) {
-      if (tree.type == NTREE_GEOMETRY) {
-        version_dynamic_socket_types(tree);
-      }
+    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+      version_dynamic_socket_types(*ntree);
     }
+    FOREACH_NODETREE_END;
   }
 
   /**

@@ -35,40 +35,11 @@ static void node_declare(NodeDeclarationBuilder &b)
       .default_value(false)
       .structure_type(StructureType::Single);
 
-  const bNodeTree *tree = b.tree_or_null();
-  if (!tree) {
-    return;
-  }
-  if (tree->type == NTREE_GEOMETRY) {
-    b.add_input<decl::Dynamic>("Value"_ustr).hide_value().structure_type(StructureType::Dynamic);
-    b.add_output<decl::Dynamic>("Value"_ustr)
-        .align_with_previous()
-        .inferred_structure_type()
-        .propagate_all();
-    return;
-  }
-  const bNode *node = b.node_or_null();
-  if (!node) {
-    return;
-  }
-  const eNodeSocketDatatype data_type = eNodeSocketDatatype(node->custom1);
-  b.add_input(data_type, "Value"_ustr).hide_value().structure_type(StructureType::Dynamic);
-  b.add_output(data_type, "Value"_ustr)
+  b.add_input<decl::Dynamic>("Value"_ustr).hide_value().structure_type(StructureType::Dynamic);
+  b.add_output<decl::Dynamic>("Value"_ustr)
       .align_with_previous()
       .inferred_structure_type()
       .propagate_all();
-}
-
-static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
-{
-  const bNodeTree &ntree = *id_cast<const bNodeTree *>(ptr->owner_id);
-  if (ntree.type == NTREE_GEOMETRY) {
-    /* The type is dynamic in Geometry Nodes. */
-    return;
-  }
-  layout.use_property_split_set(true);
-  layout.use_property_decorate_set(false);
-  layout.prop(ptr, "data_type", UI_ITEM_NONE, "", ICON_NONE);
 }
 
 class LazyFunctionForEnableOutputNode : public LazyFunction {
@@ -126,6 +97,8 @@ class EnableOutputOperation : public NodeOperation {
     Result &output = this->get_result("Value");
     if (keep) {
       const Result &input = this->get_input("Value");
+      /* The value keeps its type, like in Geometry Nodes. */
+      output.set_type(input.type());
       output.share_data(input);
     }
     else {
@@ -221,14 +194,15 @@ static const EnumPropertyItem *data_type_items_callback(bContext * /*C*/,
 
 static void node_rna(StructRNA *srna)
 {
-  RNA_def_node_enum(srna,
-                    "data_type",
-                    "Data Type",
-                    "",
-                    rna_enum_node_socket_data_type_items,
-                    NOD_inline_enum_accessors(custom1),
-                    SOCK_FLOAT,
-                    data_type_items_callback);
+  PropertyRNA *prop = RNA_def_node_enum(srna,
+                                        "data_type",
+                                        "Data Type",
+                                        "",
+                                        rna_enum_node_socket_data_type_items,
+                                        NOD_inline_enum_accessors(custom1),
+                                        SOCK_FLOAT,
+                                        data_type_items_callback);
+  RNA_def_property_deprecated(prop, "Replaced by dynamic type", 504, 600);
 }
 
 static const bNodeSocket *node_internally_linked_input(const bNodeTree & /*tree*/,
@@ -249,7 +223,6 @@ static void node_register()
   ntype.nclass = NODE_CLASS_INTERFACE;
   ntype.ignore_inferred_input_socket_visibility = true;
   ntype.initfunc = node_init;
-  ntype.draw_buttons = node_layout;
   ntype.declare = node_declare;
   ntype.get_compositor_operation = get_compositor_operation;
   ntype.get_extra_info = node_extra_info;

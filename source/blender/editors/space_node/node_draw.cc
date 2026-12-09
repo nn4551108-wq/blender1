@@ -2956,7 +2956,7 @@ static void node_draw_stored_type_updates(const SpaceNode &snode,
                                           const bNode &node,
                                           ui::Block &block)
 {
-  if (ntree.type != NTREE_GEOMETRY || !draw_node_details(snode) || !ID_IS_EDITABLE(&ntree.id)) {
+  if (!draw_node_details(snode) || !ID_IS_EDITABLE(&ntree.id)) {
     return;
   }
   const float size = NODE_DY;

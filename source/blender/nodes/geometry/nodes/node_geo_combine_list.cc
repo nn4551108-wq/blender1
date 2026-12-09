@@ -221,7 +221,7 @@ static void node_rna(StructRNA *srna)
                     "Data Type",
                     "",
                     rna_enum_node_socket_data_type_items,
-                    NOD_stored_dynamic_type_enum_accessors(data_type),
+                    NOD_stored_dynamic_type_enum_accessors(),
                     SOCK_FLOAT,
                     data_type_items_callback);
 }

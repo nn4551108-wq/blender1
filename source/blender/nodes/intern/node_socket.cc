@@ -656,7 +656,7 @@ static bool stores_dynamic_type(const bNodeSocket &socket)
 }
 
 Vector<const bNodeSocket *> get_stored_dynamic_type_group(const bNode &node,
-                                                             const bNodeSocket &socket)
+                                                          const bNodeSocket &socket)
 {
   Vector<const bNodeSocket *> inputs;
   Vector<const bNodeSocket *> stored_inputs;
@@ -703,6 +703,15 @@ void set_stored_dynamic_type(bNodeTree &ntree,
       BKE_ntree_update_tag_socket_type(&ntree, group_socket);
     }
   }
+}
+
+const bke::bNodeSocketType &get_evaluation_typeinfo(const bNodeSocket &socket)
+{
+  const auto *decl = dynamic_cast<const decl::Dynamic *>(socket.runtime->declaration);
+  if (decl && decl->store_inferred_type) {
+    return *bke::node_socket_type_find_static(SOCK_DYNAMIC);
+  }
+  return *socket.typeinfo;
 }
 
 bool store_first_inferred_dynamic_types(bNodeTree &ntree)
