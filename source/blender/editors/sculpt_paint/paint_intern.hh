@@ -296,7 +296,7 @@ struct PaintStroke : NonCopyable, NonMovable {
    *
    * \returns false when the stroke is still a dry run.
    */
-  bool update_rake_rotation(const Brush &brush, PaintMode mode, const float2 mouse_init);
+  bool update_rake_rotation(const Brush &brush, const float2 mouse_init);
   bool update(bContext *C,
               const Brush &brush,
               PaintMode mode,
@@ -328,7 +328,6 @@ struct PaintStroke : NonCopyable, NonMovable {
   bool curve_end(bContext *C, wmOperator *op);
   void update_line_stroke(const wmEvent *event,
                           const Brush &brush,
-                          PaintMode mode,
                           bool first_modal);
   bool update_regular_stroke(bContext *C,
                              wmOperator *op,
