@@ -2121,7 +2121,7 @@ int icon_from_idcode(const int idcode)
     case ID_OB:
       return ICON_OBJECT_DATA;
     case ID_OV:
-      return ICON_NONE;
+      return ICON_DYNAMIC_OVERRIDE_DATA;
     case ID_PA:
       return ICON_PARTICLE_DATA;
     case ID_PAL:

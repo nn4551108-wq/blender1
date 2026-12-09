@@ -789,7 +789,7 @@ static void rna_def_dynamic_override(BlenderRNA *brna)
   RNA_def_struct_ui_text(
       srna, "Dynamic Override", "Set of rules overriding values of data at evaluation time");
   RNA_def_struct_sdna(srna, "DynamicOverride");
-  RNA_def_struct_ui_icon(srna, ICON_DATA_ID);
+  RNA_def_struct_ui_icon(srna, ICON_DYNAMIC_OVERRIDE_DATA);
 
   prop = RNA_def_collection(
       srna, "rules", "DynamicOverrideRule", "Rules", "List of dynamic override rules");
