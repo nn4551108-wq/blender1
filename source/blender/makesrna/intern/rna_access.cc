@@ -506,6 +506,13 @@ static bool rna_idproperty_verify_valid(PointerRNA *ptr, PropertyRNA *prop, IDPr
       if (prop->type != PROP_STRING) {
         return false;
       }
+      /* Byte strings may not be valid UTF8, so cannot be used for non-byte string properties
+       * (e.g. when the property is redefined with a different subtype). The other way around
+       * is fine, as UTF8 idprops are also created for byte string properties by
+       * #RNA_property_string_set. */
+      if (idprop->subtype == IDP_STRING_SUB_BYTE && prop->subtype != PROP_BYTESTRING) {
+        return false;
+      }
       break;
     case IDP_GROUP:
     case IDP_ID: {
@@ -4409,8 +4416,9 @@ void RNA_property_string_set_bytes(PointerRNA *ptr, PropertyRNA *prop, const cha
   }
 
   if (idprop) {
-    IDP_ResizeArray(idprop, value_set.size());
-    memcpy(idprop->data.pointer, value_set.data(), value_set.size());
+    /* Might be a UTF8 string idprop, see #rna_idproperty_verify_valid. */
+    idprop->subtype = IDP_STRING_SUB_BYTE;
+    IDP_AssignStringBytes(idprop, value_set);
     rna_idproperty_touch(idprop);
   }
   else if (sprop->set) {
@@ -4421,12 +4429,8 @@ void RNA_property_string_set_bytes(PointerRNA *ptr, PropertyRNA *prop, const cha
   }
   else if (sprop->flag & PROP_EDITABLE) {
     if (IDProperty *group = RNA_struct_system_idprops(ptr, true)) {
-      IDPropertyTemplate val = {0};
-      val.string.str = value_set.c_str();
-      val.string.len = value_set.size();
-      val.string.subtype = IDP_STRING_SUB_BYTE;
-      IDP_AddToGroup(group,
-                     IDP_New(IDP_STRING, &val, prop_rna_or_id.identifier, IDP_FLAG_STATIC_TYPE));
+      IDP_AddToGroup(
+          group, IDP_NewStringBytes(value_set, prop_rna_or_id.identifier, IDP_FLAG_STATIC_TYPE));
     }
   }
 }
@@ -5013,8 +5017,11 @@ static void rna_property_collection_get_idp(CollectionPropertyIterator *iter)
 {
   CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(iter->prop);
 
-  rna_pointer_create_with_ancestors(
-      iter->parent, cprop->item_type, rna_iterator_array_get(iter), iter->ptr);
+  BLI_assert(iter->idprop_type);
+  void *data = (iter->idprop_type.value() == IDP_ARRAY) ?
+                   rna_iterator_array_dereference_get(iter) :
+                   rna_iterator_array_get(iter);
+  rna_pointer_create_with_ancestors(iter->parent, cprop->item_type, data, iter->ptr);
 }
 
 void RNA_property_collection_begin(PointerRNA *ptr,
@@ -5032,23 +5039,39 @@ void RNA_property_collection_begin(PointerRNA *ptr,
     iter->prop = prop;
 
     if (idprop) {
-      rna_iterator_array_begin(iter,
-                               ptr,
-                               IDP_property_array_get(idprop),
-                               sizeof(IDProperty),
-                               idprop->len,
-                               false,
-                               nullptr);
+      BLI_assert(ELEM(idprop->type, IDP_IDPARRAY, IDP_ARRAY));
+      iter->idprop_type = idprop->type;
+      if (idprop->type == IDP_ARRAY) {
+        /* NOTE: AFAICT, this is effectively dead code currently? There does not seem to be any way
+         * to create such an IDProp array of groups for a RNA collection property anyway. --mont29
+         */
+        BLI_assert(idprop->subtype == IDP_GROUP);
+        rna_iterator_array_begin(iter,
+                                 ptr,
+                                 IDP_array_voidp_get(idprop),
+                                 sizeof(IDProperty *),
+                                 idprop->len,
+                                 false,
+                                 nullptr);
+      }
+      else {
+        rna_iterator_array_begin(iter,
+                                 ptr,
+                                 IDP_property_array_get(idprop),
+                                 sizeof(IDProperty),
+                                 idprop->len,
+                                 false,
+                                 nullptr);
+      }
     }
     else {
       rna_iterator_array_begin(iter, ptr, nullptr, sizeof(IDProperty), 0, false, nullptr);
+      iter->idprop_type = IDP_IDPARRAY; /* Dummy place-holder value. */
     }
 
     if (iter->valid) {
       rna_property_collection_get_idp(iter);
     }
-
-    iter->idprop = 1;
   }
   else {
     BLI_assert(rna_property_can_access_pointer_data(*ptr, *prop));
@@ -5062,7 +5085,7 @@ void RNA_property_collection_next(CollectionPropertyIterator *iter)
   CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(
       rna_ensure_property(iter->prop));
 
-  if (iter->idprop) {
+  if (iter->idprop_type) {
     rna_iterator_array_next(iter);
 
     if (iter->valid) {
@@ -5080,7 +5103,7 @@ void RNA_property_collection_skip(CollectionPropertyIterator *iter, int num)
       rna_ensure_property(iter->prop));
   int i;
 
-  if (num > 1 && (iter->idprop || (cprop->flag_internal & PROP_INTERN_RAW_ARRAY))) {
+  if (num > 1 && (iter->idprop_type || (cprop->flag_internal & PROP_INTERN_RAW_ARRAY))) {
     /* fast skip for array */
     ArrayIterator *internal = &iter->internal.array;
 
@@ -5105,7 +5128,7 @@ void RNA_property_collection_end(CollectionPropertyIterator *iter)
   CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(
       rna_ensure_property(iter->prop));
 
-  if (iter->idprop) {
+  if (iter->idprop_type) {
     rna_iterator_array_end(iter);
   }
   else {
@@ -5203,6 +5226,13 @@ void RNA_property_collection_add(PointerRNA *ptr, PropertyRNA *prop, PointerRNA 
   }
 
   if ((idprop = rna_idproperty_check(&prop, ptr))) {
+    if (idprop->type != IDP_IDPARRAY) {
+      /* Arrays of groups are read-only. */
+      if (r_ptr) {
+        *r_ptr = {};
+      }
+      return;
+    }
     IDProperty *item;
 
     item = bke::idprop::create_group("", IDP_FLAG_STATIC_TYPE).release();
@@ -5260,6 +5290,10 @@ bool RNA_property_collection_remove(PointerRNA *ptr, PropertyRNA *prop, int key)
   }
 
   if ((idprop = rna_idproperty_check(&prop, ptr))) {
+    if (idprop->type != IDP_IDPARRAY) {
+      /* Arrays of groups are read-only. */
+      return false;
+    }
     IDProperty tmp, *array;
     int len;
 
@@ -5305,6 +5339,10 @@ eRNAStatus RNA_property_collection_move(PointerRNA *ptr,
 
   IDProperty *idprop;
   if ((idprop = rna_idproperty_check(&prop, ptr))) {
+    if (idprop->type != IDP_IDPARRAY) {
+      /* Arrays of groups are read-only. */
+      return eRNAStatus::Immutable;
+    }
     int len = idprop->len;
     IDProperty *array = IDP_property_array_get(idprop);
 
@@ -5354,6 +5392,10 @@ void RNA_property_collection_clear(PointerRNA *ptr, PropertyRNA *prop)
   }
 
   if ((idprop = rna_idproperty_check(&prop, ptr))) {
+    if (idprop->type != IDP_IDPARRAY) {
+      /* Arrays of groups are read-only. */
+      return;
+    }
     if (is_liboverride) {
       /* We can only move items that we actually inserted in the local override. */
       int len = idprop->len;
@@ -6567,6 +6609,7 @@ static void update_idprop_float(PointerRNA &rna_ptr, PropertyRNA &rna_prop, IDPr
 static void update_idprop_id(Main &bmain,
                              PointerRNA &rna_ptr,
                              PropertyRNA &rna_prop,
+                             const StructRNA *prop_srna,
                              IDProperty &idprop)
 {
   const auto fill_new = [&]() {
@@ -6576,7 +6619,10 @@ static void update_idprop_id(Main &bmain,
     IDP_AssignID(&idprop, default_ptr.data_as<ID>(), 0);
   };
   if (idprop.type == IDP_ID) {
-    return;
+    ID *id = IDP_ID_get(&idprop);
+    if (!id || RNA_struct_is_a(RNA_id_pointer_create(id).type, prop_srna)) {
+      return;
+    }
   }
   fill_new();
 }
@@ -6650,7 +6696,7 @@ static void sync_system_properties(
       case PROP_POINTER: {
         StructRNA *prop_srna = RNA_property_pointer_type(&ptr, &rna_prop);
         if (RNA_struct_is_ID(prop_srna)) {
-          update_idprop_id(bmain, ptr, rna_prop, *idprop);
+          update_idprop_id(bmain, ptr, rna_prop, prop_srna, *idprop);
         }
         else if (const IDPropertyStructTypeInfo *info = rna_struct_idprop_struct_type(prop_srna)) {
           if (idprop->type != info->idp_type || idprop->data.pointer == nullptr) {

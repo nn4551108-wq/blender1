@@ -557,8 +557,8 @@ static void rna_Image_resolution_get(PointerRNA *ptr, float *values)
 
   ibuf = BKE_image_acquire_ibuf(im, nullptr, &lock);
   if (ibuf) {
-    values[0] = ibuf->ppm[0];
-    values[1] = ibuf->ppm[1];
+    values[0] = ibuf->meta.ppm[0];
+    values[1] = ibuf->meta.ppm[1];
   }
   else {
     values[0] = 0;
@@ -576,8 +576,8 @@ static void rna_Image_resolution_set(PointerRNA *ptr, const float *values)
 
   ibuf = BKE_image_acquire_ibuf(im, nullptr, &lock);
   if (ibuf) {
-    ibuf->ppm[0] = values[0];
-    ibuf->ppm[1] = values[1];
+    ibuf->meta.ppm[0] = values[0];
+    ibuf->meta.ppm[1] = values[1];
   }
 
   BKE_image_release_ibuf(im, ibuf, lock);
@@ -1395,6 +1395,7 @@ static void rna_def_image(BlenderRNA *brna)
       prop, "Is Float", "True if this image is stored in floating-point buffer");
 
   prop = RNA_def_property(srna, "colorspace_settings", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "colorspace_settings");
   RNA_def_property_struct_type(prop, "ColorManagedInputColorspaceSettings");
   RNA_def_property_ui_text(prop, "Color Space Settings", "Input color space settings");
