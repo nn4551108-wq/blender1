@@ -1,1 +1,2 @@
 Referenced by pull request #167846, Fix: Python: Crash accessing ID property array of groups
+Referenced by pull request #167925, Fix: Python: wrong exception for buffer of unsupported ID property array
