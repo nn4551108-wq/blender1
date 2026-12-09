@@ -138,11 +138,6 @@ static void convert_to_json(nlohmann::ordered_json &j, const Value &value)
       j = value.as_enum_value()->value();
       break;
     }
-
-    case eValueType::Unknown: {
-      j = nullptr;
-      break;
-    }
   }
 }
 

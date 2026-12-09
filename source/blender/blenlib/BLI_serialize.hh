@@ -73,7 +73,6 @@ namespace blender::io::serialize {
  * \see #Value::type()
  */
 enum class eValueType {
-  Unknown,
   String,
   Int,
   Array,
@@ -178,12 +177,7 @@ template<
     eValueType V>
 class PrimitiveValue : public Value {
  public:
-  static constexpr eValueType static_type = std::is_same_v<T, int64_t> ? eValueType::Int :
-                                            std::is_same_v<T, double>  ? eValueType::Double :
-                                            std::is_same_v<T, bool>    ? eValueType::Boolean :
-                                            std::is_same_v<T, int>     ? eValueType::Enum :
-                                                                         eValueType::Unknown;
-  BLI_STATIC_ASSERT(static_type != eValueType::Unknown, "Invalid type used for Primitive Value")
+  static constexpr eValueType static_type = V;
 
  private:
   T inner_value_{};
