@@ -597,6 +597,26 @@ static void handle_group_output_node_selection(bNodeTree &tree,
   activate_interface_socket(tree, io_socket);
 }
 
+/**
+ * Auto-collapse closure widgets of other nodes to make expanding them feel more temporary.
+ */
+static bool collapse_closure_widgets_except(bNodeTree &node_tree, const bNode *node_to_keep)
+{
+  bool changed = false;
+  for (bNode *node : node_tree.all_nodes()) {
+    if (node == node_to_keep) {
+      continue;
+    }
+    for (bNodeSocket &socket : node->inputs) {
+      if (socket.type == SOCK_CLOSURE && !(socket.flag & SOCK_COLLAPSED)) {
+        socket.flag |= SOCK_COLLAPSED;
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
 static bool node_mouse_select(bContext *C,
                               wmOperator *op,
                               const int2 mval,
@@ -728,6 +748,10 @@ static bool node_mouse_select(bContext *C,
 
       changed = true;
     }
+  }
+
+  if (collapse_closure_widgets_except(node_tree, node)) {
+    changed = true;
   }
 
   if (RNA_boolean_get(op->ptr, "clear_viewer")) {

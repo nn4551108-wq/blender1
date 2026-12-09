@@ -1544,15 +1544,13 @@ static void std_node_socket_draw(
         break;
       }
       const bool is_open = !(sock->flag & SOCK_COLLAPSED);
-      const int icon = is_open ? ICON_DOWNARROW_HLT : ICON_RIGHTARROW;
       ui::Layout &col = layout->column(false);
-      ui::Layout &header = is_open ? col.row(false) : col.split(0.5f, false);
-      ui::Layout &toggle = header.row(false);
-      toggle.alignment_set(ui::LayoutAlign::Left);
-      toggle.emboss_set(ui::EmbossType::None);
-      toggle.prop(ptr, "show_expanded", UI_ITEM_NONE, label, icon);
-      nodes::draw_builtin_closure_value(
-          is_open ? col : header, *ptr, closure_type, !is_open, "show_expanded");
+      ui::Layout &header = col.split(0.5f, false);
+      header.label(label, ICON_NONE);
+      nodes::draw_builtin_closure_value(header, *ptr, closure_type, true, "show_expanded");
+      if (is_open) {
+        nodes::draw_builtin_closure_value(col, *ptr, closure_type, false, "show_expanded");
+      }
       break;
     }
     default:
