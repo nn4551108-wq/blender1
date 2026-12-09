@@ -1654,8 +1654,6 @@ static bke::bNodeSocketType *make_socket_type_closure()
     }
     return std::nullopt;
   };
-  socktype->update_props_on_interface_change__geometry_nodes =
-      update_props_on_interface_change__fallback;
   socktype->make_compositor_nodes_input_srna = [](const bNodeTree & /*tree*/,
                                                   StructRNA &srna,
                                                   const bNodeTreeInterfaceSocket &socket,
