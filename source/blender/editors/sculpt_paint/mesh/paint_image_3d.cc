@@ -2014,7 +2014,8 @@ static Array<float> calc_1d_weights(const int blur_radius, const eBlurKernelType
       const float sigma = blur_radius / standard_deviations;
       const float factor = -2.0f * sigma * sigma;
       for (const int i : weights.index_range()) {
-        weights[i] = exp(float(blur_radius) - i / factor);
+        const int dist = blur_radius - i;
+        weights[i] = exp(float(dist * dist) / factor);
       }
       return weights;
     }
