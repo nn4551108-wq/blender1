@@ -192,69 +192,15 @@ static bool get_keyframe_extents(ed::animfilter::ChannelArena &arena,
 
   *r_min = std::numeric_limits<float>::infinity();
   *r_max = -std::numeric_limits<float>::infinity();
-
-  foreach_channel(*root, [&](AnimationChannel &channel) {
-    if (channel.type() != AnimationChannelType::DATA) {
-      return;
+  for (const KeyPoint &key_point : root->datapoints()) {
+    if (only_selected_keys && !key_point.is_selected) {
+      continue;
     }
-    DataChannel &data_channel = static_cast<DataChannel &>(channel);
 
-    switch (data_channel.data_type()) {
-      case DataChannelType::FCURVE: {
-        FCurve *fcurve = data_channel.get_source<FCurve>();
-        if (fcurve == nullptr) {
-          BLI_assert_unreachable();
-          return;
-        }
-
-        float tmin = std::numeric_limits<float>::infinity();
-        float tmax = -std::numeric_limits<float>::infinity();
-        if (BKE_fcurve_calc_range(fcurve, &tmin, &tmax, only_selected_keys)) {
-          FCurveChannel &fcurve_channel = static_cast<FCurveChannel &>(data_channel);
-          const TimeMapping fcurve_to_scene_time = fcurve_channel.get_time_mapping();
-          *r_min = min_ff(*r_min, fcurve_to_scene_time.map(tmin));
-          *r_max = max_ff(*r_max, fcurve_to_scene_time.map(tmax));
-          found_range = true;
-        }
-        break;
-      }
-
-      case DataChannelType::DRIVER: {
-        /* X-axis isn't time for drivers, so it's non-sensical
-         * to derive a scene time range from them. Skip. */
-        break;
-      }
-
-      case DataChannelType::GREASE_PENCIL: {
-        using namespace blender::bke::greasepencil;
-
-        Layer &layer = data_channel.get_source<GreasePencilLayer>()->wrap();
-        if (layer.is_empty()) {
-          return;
-        }
-
-        /* Verify FramesMapKeyT is an integer type, because std::numeric_limits<T>::min below
-         * is only sane for integer types. */
-        static_assert(std::is_integral_v<FramesMapKeyT>);
-
-        FramesMapKeyT tmin = std::numeric_limits<FramesMapKeyT>::max();
-        FramesMapKeyT tmax = std::numeric_limits<FramesMapKeyT>::min();
-        for (MapItem<FramesMapKeyT, GreasePencilFrame> frame : layer.frames().items()) {
-          if (!frame.value.is_selected()) {
-            continue;
-          }
-          tmin = std::min(tmin, frame.key);
-          tmax = std::max(tmax, frame.key);
-        }
-
-        *r_min = min_ff(*r_min, float(tmin));
-        *r_max = max_ff(*r_max, float(tmax));
-        found_range = true;
-
-        break;
-      }
-    }
-  });
+    *r_min = min_ff(*r_min, key_point.frame);
+    *r_max = max_ff(*r_max, key_point.frame);
+    found_range = true;
+  }
 
   return found_range;
 }
