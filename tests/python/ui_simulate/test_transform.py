@@ -62,7 +62,7 @@ def _mesh_edit_verts(window):
 
 
 def _mesh_edit_select_single_vert(window, index):
-    """Leave only the vertex at \\a index selected, returning its world-space location."""
+    """Leave only the vertex at the index selected, returning its world-space location."""
     import bmesh
 
     ob, bm = _mesh_edit_verts(window)
@@ -75,7 +75,7 @@ def _mesh_edit_select_single_vert(window, index):
 
 
 def _snap_vert_onto_location(e, window, vert_index, co_world_target):
-    """Drag \\a vert_index with the mouse over \\a co_world_target, letting snapping take over."""
+    """Drag the indexed vertex with the mouse over co_world_target, letting snapping take over."""
     location_src = _mesh_edit_select_single_vert(window, vert_index)
     yield
 
@@ -271,7 +271,7 @@ def _curves_edit_setup(window):
 
 
 def _curves_transform_test(t, window, curves, positions, operator, expected):
-    """Run the operator on the original positions and compare the result with \a expected."""
+    """Run the operator on the original positions and compare the result with the expected results."""
     for point, position in zip(curves.points, positions):
         point.position = position
     with _view3d_context_override(window):
