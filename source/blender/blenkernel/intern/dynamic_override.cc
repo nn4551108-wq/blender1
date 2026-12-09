@@ -278,10 +278,6 @@ static void rule_copy(DynamicOverrideRule &dynoverride_rule_dst,
       rule_dst.runtime = MEM_new<RuleIDDataRuntime>(__func__);
       rule_dst.runtime->rule_srna_data = rule_src.runtime->rule_srna_data;
 
-      if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0) {
-        id_us_plus(rule_dst.base.target_filter.target_id);
-      }
-
       if (rule_src.override_values) {
         rule_dst.override_values = IDP_CopyProperty_ex(rule_src.override_values, flag);
       }
@@ -599,8 +595,7 @@ void rule_name_set(DynamicOverride &dynamic_override,
                    StringRef rule_name)
 {
   MEM_SAFE_DELETE(rule.name);
-  std::string rule_name_final = BLI_str_escape(rule_name);
-  rule.name = BLI_strdup(rule_unique_name_get(dynamic_override, rule, rule_name_final).c_str());
+  rule.name = BLI_strdup(rule_unique_name_get(dynamic_override, rule, rule_name).c_str());
 }
 
 void rule_remove(Main &bmain,
@@ -786,7 +781,10 @@ Vector<DynamicOverrideRuleProperty *> rule_rna_property_lookup_root_rnapath(
       reinterpret_cast<const DynamicOverrideRuleIDData &>(rule);
   Vector<DynamicOverrideRuleProperty *> rule_properties;
   for (DynamicOverrideRuleProperty &rule_property : rule_iddata.properties) {
-    BLI_assert(rule_property.runtime->parsed_rna_path.has_value());
+    /* The path may be invalid, e.g. when edited by the user. */
+    if (!rule_property.runtime->parsed_rna_path) {
+      continue;
+    }
     if (rule_property.runtime->parsed_rna_path->is_subpath(rna_path)) {
       rule_properties.append_as(&rule_property);
     }
@@ -980,6 +978,8 @@ bool rule_property_rna_path_set(Main &bmain,
 
     DEG_id_tag_update_ex(&bmain, target_id, ID_RECALC_DYNAMIC_OVERRIDE);
     DEG_id_tag_update_ex(&bmain, &dynamic_override.id, ID_RECALC_SYNC_TO_EVAL);
+    /* Depsgraph operations refer to the rule properties by their RNA path. */
+    DEG_relations_tag_update(&bmain);
     BKE_main_ensure_invariants(bmain, dynamic_override.id);
   };
 
@@ -1146,7 +1146,10 @@ static std::optional<std::string> rna_path_rename_fix(
 
   std::optional<ParsedRNAPath<>> new_parsed_rna_path_ref = ParsedRNAPath<>::from_string(
       modified_path);
-  BLI_assert(new_parsed_rna_path_ref.has_value());
+  if (!new_parsed_rna_path_ref) {
+    /* The old path may already be invalid, e.g. when edited by the user. */
+    return std::nullopt;
+  }
 
   /* If the new path is not valid, the renaming failed. */
   if (verify_paths && !rna_path_is_valid(*new_parsed_rna_path_ref)) {
@@ -1206,6 +1209,8 @@ void fix_rna_paths_rename(Main &bmain,
   if (is_changed) {
     DEG_id_tag_update(&target_id, ID_RECALC_DYNAMIC_OVERRIDE);
     DEG_id_tag_update(&dynamic_override.id, ID_RECALC_SYNC_TO_EVAL);
+    /* Depsgraph operations refer to the rule properties by their RNA path. */
+    DEG_relations_tag_update(&bmain);
     BKE_main_ensure_invariants(bmain, dynamic_override.id);
   }
 }
