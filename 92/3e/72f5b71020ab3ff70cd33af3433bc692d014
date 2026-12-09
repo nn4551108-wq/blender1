@@ -1,3 +1,4 @@
 Referenced by issue #165206, Unable to add Shortcuts or Quick favorites to all UI buttons in Grease Pencil Draw Mode
 Referenced by pull request #167891, Fix: Set enum values to preview icon buttons
 Referenced by commit 9e53c29c9fe9ecaea5c35d987f29a383efa0b10d, Fix: Set enum values to preview icon buttons
+Referenced by pull request #167901, Fix: Shortcut assigned to a flag enum item fails with TypeError
