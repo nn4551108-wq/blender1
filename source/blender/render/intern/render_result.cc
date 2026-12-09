@@ -205,7 +205,7 @@ static void render_layer_allocate_pass(RenderResult *rr, RenderPass *rp)
     ImBuf *ibuf = IMB_allocImBuf(rr->rectx, rr->recty, ImBufFlags::Zero);
     ibuf->color_mode = IMB_color_mode_from_channels(rp->channels);
     ibuf->channels = rp->channels;
-    copy_v2_v2_db(ibuf->ppm, rr->ppm);
+    ibuf->meta = rr->meta;
     ibuf->assign_float_data(buffer_data);
 
     if (STREQ(rp->name, RE_PASSNAME_VECTOR)) {
@@ -294,7 +294,7 @@ RenderResult *render_result_new(Render *re,
   rr->rectx = rectx;
   rr->recty = recty;
 
-  BKE_scene_ppm_get(&re->r, rr->ppm);
+  BKE_scene_image_metadata_get(&re->r, &rr->meta);
 
   /* tilerect is relative coordinates within render disprect. do not subtract crop yet */
   rr->tilerect.xmin = partrct->xmin - re->disprect.xmin;
@@ -642,7 +642,7 @@ RenderResult *render_result_new_from_exr(
 
   rr->rectx = rectx;
   rr->recty = recty;
-  IMB_exr_get_ppm(exrhandle, rr->ppm);
+  IMB_exr_get_image_metadata(exrhandle, &rr->meta);
 
   Vector<ExrPassInfo> entries = IMB_exr_get_passes(exrhandle);
 
@@ -1094,7 +1094,7 @@ ImBuf *RE_render_result_rect_to_ibuf(RenderResult *rr,
   /* float factor for random dither, imbuf takes care of it */
   ibuf->dither = dither;
 
-  copy_v2_v2_db(ibuf->ppm, rr->ppm);
+  ibuf->meta = rr->meta;
 
   /* prepare to gamma correct to sRGB color space
    * note that sequence editor can generate 8bpc render buffers
@@ -1321,7 +1321,7 @@ RenderResult *RE_DuplicateRenderResult(RenderResult *rr)
 
   new_rr->stamp_data = BKE_stamp_data_copy(new_rr->stamp_data);
 
-  copy_v2_v2_db(new_rr->ppm, rr->ppm);
+  new_rr->meta = rr->meta;
 
   return new_rr;
 }

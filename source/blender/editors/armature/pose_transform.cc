@@ -625,15 +625,16 @@ static void blend_bbone_values(const bPoseChannel &copy_bone,
   const float roll2 = copy_bone.roll2 * flip_factor;
 
   /* B-Bone posing options should also be included... */
-  paste_bone.curve_in_x = interpf(curve_in_x, paste_bone.curve_in_x, factor);
-  paste_bone.curve_in_z = interpf(copy_bone.curve_in_z, paste_bone.curve_in_z, factor);
-  paste_bone.curve_out_x = interpf(curve_out_x, paste_bone.curve_out_x, factor);
-  paste_bone.curve_out_z = interpf(copy_bone.curve_out_z, paste_bone.curve_out_z, factor);
+  paste_bone.curve_in_x = math::interpolate(paste_bone.curve_in_x, curve_in_x, factor);
+  paste_bone.curve_in_z = math::interpolate(paste_bone.curve_in_z, copy_bone.curve_in_z, factor);
+  paste_bone.curve_out_x = math::interpolate(paste_bone.curve_out_x, curve_out_x, factor);
+  paste_bone.curve_out_z = math::interpolate(
+      paste_bone.curve_out_z, copy_bone.curve_out_z, factor);
 
-  paste_bone.roll1 = interpf(roll1, paste_bone.roll1, factor);
-  paste_bone.roll2 = interpf(roll2, paste_bone.roll2, factor);
-  paste_bone.ease1 = interpf(copy_bone.ease1, paste_bone.ease1, factor);
-  paste_bone.ease2 = interpf(copy_bone.ease2, paste_bone.ease2, factor);
+  paste_bone.roll1 = math::interpolate(paste_bone.roll1, roll1, factor);
+  paste_bone.roll2 = math::interpolate(paste_bone.roll2, roll2, factor);
+  paste_bone.ease1 = math::interpolate(paste_bone.ease1, copy_bone.ease1, factor);
+  paste_bone.ease2 = math::interpolate(paste_bone.ease2, copy_bone.ease2, factor);
 
   interp_v3_v3v3(paste_bone.scale_in, paste_bone.scale_in, copy_bone.scale_in, factor);
   interp_v3_v3v3(paste_bone.scale_out, paste_bone.scale_out, copy_bone.scale_out, factor);
@@ -653,19 +654,20 @@ static void blend_id_property(IDProperty &prop, const IDProperty &target, const 
     case IDP_INT: {
       const int prop_val = IDP_int_get(&prop);
       const int target_val = IDP_int_get(&target);
-      IDP_int_set(&prop, round_fl_to_int(interpf(target_val, prop_val, factor)));
+      IDP_int_set(&prop,
+                  round_fl_to_int(math::interpolate(float(prop_val), float(target_val), factor)));
       return;
     }
     case IDP_FLOAT: {
       const float prop_val = IDP_float_get(&prop);
       const float target_val = IDP_float_get(&target);
-      IDP_float_set(&prop, interpf(target_val, prop_val, factor));
+      IDP_float_set(&prop, math::interpolate(prop_val, target_val, factor));
       return;
     }
     case IDP_DOUBLE: {
       const double prop_val = IDP_double_get(&prop);
       const double target_val = IDP_double_get(&target);
-      IDP_double_set(&prop, interpd(target_val, prop_val, factor));
+      IDP_double_set(&prop, math::interpolate(prop_val, target_val, factor));
       return;
     }
     case IDP_ARRAY: {
@@ -678,7 +680,8 @@ static void blend_id_property(IDProperty &prop, const IDProperty &target, const 
           int *prop_val = IDP_array_int_get(&prop);
           const int *target_val = IDP_array_int_get(&target);
           for (int i = 0; i < prop.len; i++) {
-            prop_val[i] = round_fl_to_int(interpf(target_val[i], prop_val[i], factor));
+            prop_val[i] = round_fl_to_int(
+                math::interpolate(float(prop_val[i]), float(target_val[i]), factor));
           }
           return;
         }
@@ -686,7 +689,7 @@ static void blend_id_property(IDProperty &prop, const IDProperty &target, const 
           float *prop_val = IDP_array_float_get(&prop);
           const float *target_val = IDP_array_float_get(&target);
           for (int i = 0; i < prop.len; i++) {
-            prop_val[i] = interpf(target_val[i], prop_val[i], factor);
+            prop_val[i] = math::interpolate(prop_val[i], target_val[i], factor);
           }
           return;
         }
@@ -694,7 +697,7 @@ static void blend_id_property(IDProperty &prop, const IDProperty &target, const 
           double *prop_val = IDP_array_double_get(&prop);
           const double *target_val = IDP_array_double_get(&target);
           for (int i = 0; i < prop.len; i++) {
-            prop_val[i] = interpd(target_val[i], prop_val[i], factor);
+            prop_val[i] = math::interpolate(prop_val[i], target_val[i], factor);
           }
           return;
         }
@@ -718,7 +721,7 @@ static void blend_id_property(IDProperty &prop, const IDProperty &target, const 
  */
 static void blend_properties(IDProperty *copy_props, IDProperty *paste_props, const float factor)
 {
-  IDP_foreach_property(copy_props, 0, [&](IDProperty *copy_prop) {
+  IDP_foreach_property(copy_props, {}, [&](IDProperty *copy_prop) {
     IDProperty *paste_prop = IDP_GetPropertyFromGroup(paste_props, copy_prop->name);
     if (!paste_prop || copy_prop->type != paste_prop->type ||
         copy_prop->subtype != paste_prop->subtype)
@@ -1318,7 +1321,6 @@ static wmOperatorStatus pose_clear_transform_generic_exec(bContext *C,
                                                                              bPoseChannel *),
                                                           const char default_ksName[])
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   bool changed_multi = false;
@@ -1336,8 +1338,6 @@ static wmOperatorStatus pose_clear_transform_generic_exec(bContext *C,
   View3D *v3d = CTX_wm_view3d(C);
   FOREACH_OBJECT_IN_MODE_BEGIN (bmain, scene, view_layer, v3d, OB_ARMATURE, OB_MODE_POSE, ob_iter)
   {
-    /* XXX: UGLY HACK (for auto-key + clear transforms). */
-    Object *ob_eval = DEG_get_evaluated(depsgraph, ob_iter);
     Vector<PointerRNA> sources;
     bool changed = false;
 
@@ -1350,11 +1350,6 @@ static wmOperatorStatus pose_clear_transform_generic_exec(bContext *C,
       if (animrig::autokeyframe_cfra_can_key(scene, &ob_iter->id)) {
         /* tag for autokeying later */
         animrig::relative_keyingset_add_source(sources, &ob_iter->id, RNA_PoseBone, pchan);
-
-#if 1 /* XXX: Ugly Hack - Run clearing function on evaluated copy of pchan */
-        bPoseChannel *pchan_eval = BKE_pose_channel_find_name(ob_eval->pose, pchan->name);
-        clear_func(ob_iter->pose, pchan_eval);
-#endif
       }
     }
     FOREACH_PCHAN_SELECTED_IN_OBJECT_END;
@@ -1362,8 +1357,14 @@ static wmOperatorStatus pose_clear_transform_generic_exec(bContext *C,
     if (changed) {
       changed_multi = true;
 
-      /* perform autokeying on the bones if needed */
+      /* Tag _before_ autokeying (see below). */
+      DEG_id_tag_update(&ob_iter->id, ID_RECALC_GEOMETRY);
+
+      /* Perform autokeying on the bones if needed */
       if (!sources.is_empty()) {
+        /* Needed to ensure #bPoseChannel.pose_mat are up to date. */
+        CTX_data_ensure_evaluated_depsgraph(C);
+
         /* get KeyingSet to use */
         KeyingSet *ks = animrig::get_keyingset_for_autokeying(scene, default_ksName);
 
@@ -1376,8 +1377,6 @@ static wmOperatorStatus pose_clear_transform_generic_exec(bContext *C,
           ED_pose_recalculate_paths(C, scene, ob_iter);
         }
       }
-
-      DEG_id_tag_update(&ob_iter->id, ID_RECALC_GEOMETRY);
 
       /* NOTE: notifier might evolve. */
       WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, ob_iter);

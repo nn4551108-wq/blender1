@@ -56,6 +56,7 @@ const EnumPropertyItem rna_enum_id_type_items[] = {
     {ID_MC, "MOVIECLIP", ICON_TRACKER, "Movie Clip", ""},
     {ID_NT, "NODETREE", ICON_NODETREE, "Node Tree", ""},
     {ID_OB, "OBJECT", ICON_OBJECT_DATA, "Object", ""},
+    {ID_OV, "DYNAMIC_OVERRIDE", ICON_DYNAMIC_OVERRIDE_DATA, "Dynamic Override", ""},
     {ID_PC, "PAINTCURVE", ICON_CURVE_BEZCURVE, "Paint Curve", ""},
     {ID_PAL, "PALETTE", ICON_COLOR, "Palette", ""},
     {ID_PA, "PARTICLE", ICON_PARTICLE_DATA, "Particle", ""},
@@ -146,6 +147,11 @@ const IDFilterEnumPropertyItem rna_enum_id_type_filter_items[] = {
      "Grease Pencil",
      "Show Grease Pencil data-blocks"},
     {FILTER_ID_GR, "filter_group", ICON_GROUP, "Collections", "Show Collection data-blocks"},
+    {FILTER_ID_OV,
+     "filter_dynamic_override",
+     ICON_DYNAMIC_OVERRIDE_DATA,
+     "Dynamic Overrides",
+     "Show Dynamic Override data-blocks"},
     {FILTER_ID_CV,
      "filter_curves",
      ICON_CURVES_DATA,
@@ -555,6 +561,9 @@ short RNA_type_to_ID_code(const StructRNA *type)
   if (base_type == RNA_WindowManager) {
     return ID_WM;
   }
+  if (base_type == RNA_DynamicOverride) {
+    return ID_OV;
+  }
 
   return 0;
 }
@@ -610,6 +619,8 @@ StructRNA *ID_code_to_RNA_type(short idcode)
       return RNA_NodeTree;
     case ID_OB:
       return RNA_Object;
+    case ID_OV:
+      return RNA_DynamicOverride;
     case ID_PA:
       return RNA_ParticleSettings;
     case ID_PAL:
@@ -780,8 +791,14 @@ static ID *rna_ID_evaluated_get(ID *id, Depsgraph *depsgraph)
   return DEG_get_evaluated(depsgraph, id);
 }
 
-static ID *rna_ID_copy(ID *id, Main *bmain)
+static ID *rna_ID_copy(ID *id, Main *bmain, ReportList *reports)
 {
+  const IDTypeInfo *idtype_info = BKE_idtype_get_info_from_id(id);
+  if (idtype_info->flags & IDTYPE_FLAGS_NO_COPY) {
+    BKE_reportf(reports, RPT_ERROR, "'%s' data-blocks do not support copying", idtype_info->name);
+    return nullptr;
+  }
+
   ID *newid = BKE_id_copy_for_use_in_bmain(bmain, id);
 
   if (newid != nullptr) {
@@ -1755,6 +1772,24 @@ static void rna_def_ID_properties(BlenderRNA *brna)
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_struct_type(prop, "PropertyGroup");
 
+  /* IDP_CURVE_MAPPING */
+  prop = RNA_def_property(srna, "curve_mapping", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_IDPROPERTY);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_struct_type(prop, "CurveMapping");
+
+  /* IDP_COLOR_BAND */
+  prop = RNA_def_property(srna, "color_ramp", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_IDPROPERTY);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_struct_type(prop, "ColorRamp");
+
+  /* IDP_CURVE_PROFILE */
+  prop = RNA_def_property(srna, "curve_profile", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_IDPROPERTY);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_struct_type(prop, "CurveProfile");
+
   prop = RNA_def_property(srna, "collection", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_flag(prop, PROP_IDPROPERTY);
   RNA_def_property_struct_type(prop, "PropertyGroup");
@@ -2653,7 +2688,7 @@ static void rna_def_ID(BlenderRNA *brna)
       "Create a copy of this data-block (not supported for all data-blocks). "
       "The result is added to the Blend-File Data (Main database), with all references to other "
       "data-blocks ensured to be from within the same Blend-File Data.");
-  RNA_def_function_flag(func, FUNC_USE_MAIN);
+  RNA_def_function_flag(func, FUNC_USE_MAIN | FUNC_USE_REPORTS);
   parm = RNA_def_pointer(func, "id", "ID", "", "New copy of the ID");
   RNA_def_function_return(func, parm);
 

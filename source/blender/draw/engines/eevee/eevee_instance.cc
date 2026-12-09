@@ -610,7 +610,8 @@ void Instance::render_sample()
   motion_blur.step();
 }
 
-void Instance::render_read_result(RenderLayer *render_layer,
+void Instance::render_read_result(RenderEngine *engine,
+                                  RenderLayer *render_layer,
                                   const char *view_name,
                                   int compositor_sample)
 {
@@ -632,6 +633,7 @@ void Instance::render_read_result(RenderLayer *render_layer,
       float *result = film.read_pass(pass_type, pass_offset);
 
       if (result) {
+        RE_AcquireResultWrite(engine->re);
         /* WORKAROUND: We use texture read to avoid using a frame-buffer to get the render result.
          * However, on some implementation, we need a buffer with a few extra bytes for the read to
          * happen correctly (see #GLTexture::read()). So we need a custom memory allocation. */
@@ -643,6 +645,7 @@ void Instance::render_read_result(RenderLayer *render_layer,
           // TODO: Async read_pass
           RE_pass_set_subsample_buffer_data(rp, compositor_sample, result);
         }
+        RE_ReleaseResult(engine->re);
       }
     }
   }
@@ -659,6 +662,7 @@ void Instance::render_read_result(RenderLayer *render_layer,
     float *result = film.read_aov(&aov);
 
     if (result) {
+      RE_AcquireResultWrite(engine->re);
       /* WORKAROUND: We use texture read to avoid using a frame-buffer to get the render result.
        * However, on some implementation, we need a buffer with a few extra bytes for the read to
        * happen correctly (see #GLTexture::read()). So we need a custom memory allocation. */
@@ -670,6 +674,7 @@ void Instance::render_read_result(RenderLayer *render_layer,
         // TODO: Async read_aov
         RE_pass_set_subsample_buffer_data(rp, compositor_sample, result);
       }
+      RE_ReleaseResult(engine->re);
     }
   }
 
@@ -744,6 +749,7 @@ void Instance::render_frame(RenderEngine *engine, const char *layer_name, const 
         sampling.sample_index() % sampling.sample_count_per_compositor_sample() == 0)
     {
       this->render_read_result(
+          engine,
           render_layer,
           view_name,
           sampling.sample_index() / sampling.sample_count_per_compositor_sample() - 1);
@@ -757,7 +763,7 @@ void Instance::render_frame(RenderEngine *engine, const char *layer_name, const 
     if (G.background == false && first_read) {
       /* Allow to preview the first sample. */
       /* TODO(fclem): Might want to not do this during animation render to avoid too much stall. */
-      this->render_read_result(render_layer, view_name);
+      this->render_read_result(engine, render_layer, view_name);
       first_read = false;
       DRW_render_context_disable(render->re);
       /* Allow the 2D viewport to grab the ticket mutex to display the render. */
@@ -768,7 +774,7 @@ void Instance::render_frame(RenderEngine *engine, const char *layer_name, const 
 
   if (sampling.compositor_sample_count() == 0) {
     this->film.cryptomatte_sort();
-    this->render_read_result(render_layer, view_name);
+    this->render_read_result(engine, render_layer, view_name);
   }
 
   RE_engine_end_result(engine, render_result, false, false, false);

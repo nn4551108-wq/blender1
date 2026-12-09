@@ -59,6 +59,7 @@ const EnumPropertyItem rna_enum_node_socket_data_type_items[] = {
     {SOCK_MASK, "MASK", ICON_NODE_SOCKET_MASK, "Mask", ""},
     {SOCK_SOUND, "SOUND", ICON_NODE_SOCKET_SOUND, "Sound", ""},
     {SOCK_INT_VECTOR, "INT_VECTOR", ICON_NODE_SOCKET_INT_VECTOR, "Integer Vector", ""},
+    {SOCK_DYNAMIC, "DYNAMIC", ICON_NODE_SOCKET_DYNAMIC, "Dynamic", ""},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
@@ -403,6 +404,7 @@ const EnumPropertyItem prop_shader_output_target_items[] = {
 
 #  include "BLF_api.hh"
 
+#  include "BKE_dynamic_override.hh"
 #  include "BKE_scene.hh"
 
 #  include "DEG_depsgraph_query.hh"
@@ -765,7 +767,7 @@ static void rna_NodeTree_get_from_context(
 }
 
 static bool rna_NodeTree_valid_socket_type(bke::bNodeTreeType *ntreetype,
-                                           bke::bNodeSocketType *socket_type)
+                                           const bke::bNodeSocketType *socket_type)
 {
   ParameterList list;
   FunctionRNA *func;
@@ -2397,14 +2399,25 @@ static void rna_Node_name_set(PointerRNA *ptr, const char *value)
 
   bke::node_unique_name(*ntree, *node);
 
-  /* fix all the animation data which may link to this */
+  /* fix all the animation data and dynoverrides which may link to this */
   if (Main *bmain = ntree->id.owner_bmain_for_write()) {
+    const std::string old_infix = RNA_path_name_to_infix(oldname);
+    const std::string new_infix = RNA_path_name_to_infix(node->name);
     BKE_animdata_fix_paths(ntree->id,
                            "nodes",
-                           RNA_path_name_to_infix(oldname),
-                           RNA_path_name_to_infix(node->name),
+                           old_infix,
+                           new_infix,
                            /*verify_paths=*/true,
                            *bmain);
+    bke::dynoverride::fix_rna_paths_rename(*bmain,
+                                           ntree->id,
+                                           "nodes",
+                                           old_infix,
+                                           new_infix,
+                                           0,
+                                           0,
+                                           /*verify_paths=*/true,
+                                           /*infix_is_name=*/false);
   }
 }
 
@@ -2443,7 +2456,8 @@ static bNodeSocket *rna_Node_inputs_new(ID *id,
   }
 
   bNodeTree *ntree = reinterpret_cast<bNodeTree *>(id);
-  bNodeSocket *sock = bke::node_add_socket(*ntree, *node, SOCK_IN, type, identifier, name);
+  bNodeSocket *sock = bke::node_add_socket(
+      *ntree, *node, SOCK_IN, UString(type), identifier, name);
 
   if (sock == nullptr) {
     BKE_report(reports, RPT_ERROR, "Unable to create socket");
@@ -2484,7 +2498,8 @@ static bNodeSocket *rna_Node_outputs_new(ID *id,
   }
 
   bNodeTree *ntree = reinterpret_cast<bNodeTree *>(id);
-  bNodeSocket *sock = bke::node_add_socket(*ntree, *node, SOCK_OUT, type, identifier, name);
+  bNodeSocket *sock = bke::node_add_socket(
+      *ntree, *node, SOCK_OUT, UString(type), identifier, name);
 
   if (sock == nullptr) {
     BKE_report(reports, RPT_ERROR, "Unable to create socket");
@@ -4808,6 +4823,7 @@ static void rna_def_nodetree(BlenderRNA *brna)
       "Node Tree type (deprecated, bl_idname is the actual node tree type identifier)");
 
   prop = RNA_def_property(srna, "interface", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "tree_interface");
   RNA_def_property_struct_type(prop, "NodeTreeInterface");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);

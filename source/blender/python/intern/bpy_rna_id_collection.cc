@@ -18,6 +18,7 @@
 
 #include "BKE_bpath.hh"
 #include "BKE_global.hh"
+#include "BKE_idtype.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_lib_query.hh"
 #include "BKE_main.hh"
@@ -581,17 +582,20 @@ const EnumPropertyItem rna_enum_file_path_foreach_flag_items[] = {
      0,
      "Expand Tokens",
      "Expand template tokens in virtual file paths and invoke the callback once for each "
-     "concrete file. Currently only used for UDIM tiles"},
+     "concrete file. File paths are made absolute when passed to the callback. Currently only "
+     "used for UDIM tiles"},
     {BKE_BPATH_FOREACH_PATH_EXPAND_SEQUENCES,
      "EXPAND_SEQUENCES",
      0,
      "Expand Sequences",
-     "Expand image and volume sequences, invoking the callback once per file on disk"},
+     "Expand image and volume sequences, invoking the callback once per file on disk. File paths "
+     "are made absolute when passed to the callback"},
     {BKE_BPATH_FOREACH_PATH_EXPAND_CACHES,
      "EXPAND_CACHES",
      0,
      "Expand Caches",
-     "Visit cache files, like texture cache files associated with images"},
+     "Visit cache files, like texture cache files associated with images. File paths are made "
+     "absolute when passed to the callback"},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
@@ -1030,6 +1034,15 @@ static PyObject *bpy_batch_remove(PyObject *self, PyObject *args, PyObject *kwds
     if (!pyrna_id_FromPyObject(*ids_array, &id)) {
       PyErr_Format(
           PyExc_TypeError, "Expected an ID type, not %.200s", Py_TYPE(*ids_array)->tp_name);
+      Py_DECREF(ids_fast);
+      return nullptr;
+    }
+
+    if ((id->tag & ID_TAG_NO_MAIN) || (id->flag & ID_FLAG_EMBEDDED_DATA)) {
+      PyErr_Format(PyExc_RuntimeError,
+                   "%s '%s' is outside of main database and cannot be removed from it",
+                   BKE_idtype_idcode_to_name(GS(id->name)),
+                   id->name + 2);
       Py_DECREF(ids_fast);
       return nullptr;
     }

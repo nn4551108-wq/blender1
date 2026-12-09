@@ -130,12 +130,6 @@ enum eMesh_RemeshMode : char {
   REMESH_QUAD = 1,
 };
 
-/** #SubsurfModifierData.subdivType */
-enum MeshSubdivType : int {
-  ME_CC_SUBSURF = 0,
-  ME_SIMPLE_SUBSURF = 1,
-};
-
 /** #Mesh.symmetry */
 enum eMeshSymmetryType : char {
   ME_SYMMETRY_X = 1 << 0,
@@ -231,7 +225,7 @@ struct Mesh {
    *
    * \note This is mainly stored for use in edit-mode.
    */
-  int act_face = 0;
+  int act_face = -1;
 
   /**
    * An optional mesh owned elsewhere (by #Main) that can be used to override
@@ -447,6 +441,9 @@ struct Mesh {
 
   /** Get the largest material index used by the mesh or `nullopt` if it has no faces. */
   std::optional<int> material_index_max() const;
+
+  /** Set the cached largest material index to a known-correct value to avoid its calculation. */
+  void material_index_max_set_eager(std::optional<int> max);
 
   /** Get all the material indices actually used by the mesh. */
   const VectorSet<int> &material_indices_used() const;

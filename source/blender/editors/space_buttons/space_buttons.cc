@@ -878,7 +878,6 @@ static void buttons_area_listener(const wmSpaceTypeListenerParams *params)
     case NC_BRUSH:
       buttons_area_redraw(area, BCONTEXT_TEXTURE);
       buttons_area_redraw(area, BCONTEXT_TOOL);
-      sbuts->preview = 1;
       break;
     case NC_TEXTURE:
     case NC_IMAGE:
@@ -943,9 +942,16 @@ static void buttons_area_listener(const wmSpaceTypeListenerParams *params)
       break;
     /* Listener for preview render, when doing an global undo. */
     case NC_WM:
-      if (wmn->data == ND_UNDO) {
-        ED_area_tag_redraw(area);
-        sbuts->preview = 1;
+      switch (wmn->data) {
+        case ND_DYN_OVERRIDE_CHANGED: {
+          ED_area_tag_redraw(area);
+          break;
+        }
+        case ND_UNDO: {
+          ED_area_tag_redraw(area);
+          sbuts->preview = 1;
+          break;
+        }
       }
       break;
     case NC_SCREEN:
@@ -1085,9 +1091,9 @@ static void buttons_space_blend_read_after_liblink(BlendLibReader * /*reader*/,
   }
 }
 
-static void buttons_space_blend_write(BlendWriter *writer, SpaceLink *sl)
+static void buttons_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
 {
-  writer->write_struct_cast<SpaceProperties>(
+  screen_writer.writer->write_struct_cast<SpaceProperties>(
       sl, [](BlendStructWriter<SpaceProperties> &struct_writer) {
         SpaceProperties &shallow_sbuts = struct_writer.shallow_data;
         shallow_sbuts.path = nullptr;

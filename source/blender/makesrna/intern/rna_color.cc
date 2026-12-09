@@ -401,12 +401,16 @@ static void rna_ColorRamp_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr
         WM_main_add_notifier(NC_LINESTYLE, linestyle);
         break;
       }
-      /* Color Ramp for particle display is owned by the object (see #54422) */
-      case ID_OB:
+      case ID_OB: {
+        Object *ob = id_cast<Object *>(ptr->owner_id);
+        /* Color Ramp for particle display is owned by the object (see #54422) */
+        WM_main_add_notifier(NC_OBJECT | ND_PARTICLE | NA_EDITED, ob);
+        break;
+      }
       case ID_PA: {
         ParticleSettings *part = id_cast<ParticleSettings *>(ptr->owner_id);
-
         WM_main_add_notifier(NC_OBJECT | ND_PARTICLE | NA_EDITED, part);
+        break;
       }
       default:
         break;
@@ -1372,6 +1376,7 @@ static void rna_def_scopes(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Scopes_update");
 
   prop = RNA_def_property(srna, "histogram", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, "Scopes", "hist");
   RNA_def_property_struct_type(prop, "Histogram");
   RNA_def_property_ui_text(prop, "Histogram", "Histogram for viewing image statistics");

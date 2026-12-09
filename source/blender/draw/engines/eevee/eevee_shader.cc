@@ -671,12 +671,14 @@ class SlotAllocator {
      * currently because we do not use the create info from any pipeline declaration and declare
      * all constants inside this file. */
     reserve_slots_recursive(info, info.compilation_constants_, {});
-    total_requested_samplers_ = count_bits_i(~available_samplers_);
   }
 
+  /* Must be called before #get_next_sampler, which relies on the count matching the used slots
+   * once all of them are taken. */
   void reserve_sampler_slot(int slot)
   {
     available_samplers_ &= ~(uint32_t(1) << slot);
+    total_requested_samplers_ = count_bits_i(~available_samplers_);
   }
 
   bool sampler_overflow() const
@@ -1136,9 +1138,11 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
           gpumat, GPU_MATFLAG_REFLECTION_MAYBE_COLORED);
       const bool colorless_refraction = !GPU_material_flag_get(
           gpumat, GPU_MATFLAG_REFRACTION_MAYBE_COLORED);
+      const bool use_diffuse_roughness = GPU_material_flag_get(gpumat,
+                                                               GPU_MATFLAG_DIFFUSE_ROUGHNESS);
       int closure_layer_count = 0;
       if (closure_bits & CLOSURE_DIFFUSE) {
-        closure_layer_count += 1;
+        closure_layer_count += use_diffuse_roughness ? 2 : 1;
       }
       if (closure_bits & CLOSURE_SSS) {
         closure_layer_count += 2;
@@ -1387,7 +1391,7 @@ void ShaderModule::material_create_info_amend(GPUMaterial *gpumat, GPUCodegenOut
 
     vert_gen << "#line 1 \"" __FILE__ "\"\n";
     vert_gen << "#line " STRINGIFY(__LINE__) "\n";
-    vert_gen << "float3 nodetree_displacement(KernelGlobals kg, _ref(ShadingData, sd))\n";
+    vert_gen << "float3 nodetree_displacement_vert(KernelGlobals kg, _ref(ShadingData, sd))\n";
     vert_gen << "{\n";
     vert_gen << ((use_vertex_displacement) ? codegen.displacement.serialized :
                                              "return float3(0);\n");

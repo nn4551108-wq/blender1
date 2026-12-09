@@ -240,6 +240,10 @@ void SceneState::init(const DRWContext *context,
     reset_taa = true;
   }
 
+  /* Make alpha hash scale sub-pixel so that it converges to a noise free image.
+   * If there is motion, use pixel scale for stability. */
+  alpha_hash_scale = (is_navigating || is_playback) ? 1.0f : 0.1f;
+
   /* TODO(@pragma37): volumes_do */
 
   draw_cavity = shading.flag & V3D_SHADING_CAVITY &&
@@ -282,9 +286,8 @@ static bool mesh_has_color_attribute(const Mesh &mesh)
   if (name.is_empty()) {
     return false;
   }
-  if (mesh.runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH) {
-    const BMesh &bm = *BKE_editmesh_bmesh_get(&mesh);
-    const BMDataLayerLookup attr = BM_data_layer_lookup(bm, name);
+  if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
+    const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name);
     return attr && bke::mesh::is_color_attribute(bke::AttributeMetaData{attr.domain, attr.type});
   }
   const bke::AttributeAccessor attributes = mesh.attributes();
@@ -294,9 +297,8 @@ static bool mesh_has_color_attribute(const Mesh &mesh)
 static bool mesh_has_uv_map_attribute(const Mesh &mesh)
 {
   StringRef active_uv_map = mesh.active_or_default_uv_map_name();
-  if (mesh.runtime->wrapper_type == ME_WRAPPER_TYPE_BMESH) {
-    const BMesh &bm = *BKE_editmesh_bmesh_get(&mesh);
-    const BMDataLayerLookup attr = BM_data_layer_lookup(bm, active_uv_map);
+  if (const BMesh *bm = BKE_editmesh_bmesh_get(&mesh)) {
+    const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, active_uv_map);
     return attr && bke::mesh::is_uv_map(bke::AttributeMetaData{attr.domain, attr.type});
   }
   const bke::AttributeAccessor attributes = mesh.attributes();

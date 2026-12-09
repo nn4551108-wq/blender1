@@ -259,7 +259,8 @@ static void rna_ImageUser_update(Main *bmain, Scene *scene, PointerRNA *ptr)
   ImageUser *iuser = static_cast<ImageUser *>(ptr->data);
   ID *id = ptr->owner_id;
 
-  if (scene != nullptr) {
+  /* Without Auto Refresh the stored frame must be kept, nothing recomputes it afterwards. */
+  if (scene != nullptr && (iuser->flag & IMA_ANIM_ALWAYS)) {
     BKE_image_user_frame_calc(nullptr, iuser, scene->r.cfra);
   }
 
@@ -294,6 +295,22 @@ static std::optional<std::string> rna_ImageUser_path(const PointerRNA *ptr)
         return rna_Node_ImageUser_path(ptr);
       case ID_CA:
         return rna_CameraBackgroundImage_image_or_movieclip_user_path(ptr);
+      case ID_MA: {
+        const Material *material = reinterpret_cast<Material *>(ptr->owner_id);
+        const ImageUser *iuser = static_cast<ImageUser *>(ptr->data);
+
+        if (!material->gp_style) {
+          break;
+        }
+
+        if (material->gp_style->stroke_iuser == iuser) {
+          return "grease_pencil.stroke_image_user";
+        }
+        if (material->gp_style->fill_iuser == iuser) {
+          return "grease_pencil.fill_image_user";
+        }
+        break;
+      }
       case ID_SCR: {
         const bScreen *screen = reinterpret_cast<bScreen *>(ptr->owner_id);
         const ImageUser *iuser = static_cast<ImageUser *>(ptr->data);
@@ -540,8 +557,8 @@ static void rna_Image_resolution_get(PointerRNA *ptr, float *values)
 
   ibuf = BKE_image_acquire_ibuf(im, nullptr, &lock);
   if (ibuf) {
-    values[0] = ibuf->ppm[0];
-    values[1] = ibuf->ppm[1];
+    values[0] = ibuf->meta.ppm[0];
+    values[1] = ibuf->meta.ppm[1];
   }
   else {
     values[0] = 0;
@@ -559,8 +576,8 @@ static void rna_Image_resolution_set(PointerRNA *ptr, const float *values)
 
   ibuf = BKE_image_acquire_ibuf(im, nullptr, &lock);
   if (ibuf) {
-    ibuf->ppm[0] = values[0];
-    ibuf->ppm[1] = values[1];
+    ibuf->meta.ppm[0] = values[0];
+    ibuf->meta.ppm[1] = values[1];
   }
 
   BKE_image_release_ibuf(im, ibuf, lock);
@@ -1378,6 +1395,7 @@ static void rna_def_image(BlenderRNA *brna)
       prop, "Is Float", "True if this image is stored in floating-point buffer");
 
   prop = RNA_def_property(srna, "colorspace_settings", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "colorspace_settings");
   RNA_def_property_struct_type(prop, "ColorManagedInputColorspaceSettings");
   RNA_def_property_ui_text(prop, "Color Space Settings", "Input color space settings");
