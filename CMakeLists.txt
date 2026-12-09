@@ -798,6 +798,10 @@ Enable multi-threading. TBB is also required for features such as Cycles, OpenVD
 # - On Unix/Linux.
 if((WIN32 AND NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "ARM64") OR (UNIX AND NOT APPLE))
   option(WITH_TBB_MALLOC_PROXY "Enable the TBB malloc replacement" ON)
+elseif(WIN32)
+  # There is no TBB malloc proxy for Windows ARM64 yet, use TBB malloc for OpenEXR instead.
+  option(WITH_TBB_MALLOC_EXR "Use the TBB scalable allocator for OpenEXR" ON)
+  mark_as_advanced(WITH_TBB_MALLOC_EXR)
 endif()
 
 option(WITH_EXPERIMENTAL_FEATURES "\
@@ -1031,6 +1035,9 @@ mark_as_advanced(WITH_COMPILER_ASAN_EXTERN)
 # "alloc-dealloc-mismatch" errors, see #165242.
 if(DEFINED WITH_TBB_MALLOC_PROXY)
   set_and_warn_incompatible(WITH_COMPILER_ASAN WITH_TBB_MALLOC_PROXY OFF)
+endif()
+if(DEFINED WITH_TBB_MALLOC_EXR)
+  set_and_warn_incompatible(WITH_COMPILER_ASAN WITH_TBB_MALLOC_EXR OFF)
 endif()
 set_and_warn_incompatible(WITH_COMPILER_ASAN WITH_MEM_VALGRIND OFF)
 set_and_warn_incompatible(WITH_COMPILER_ASAN_EXTERN WITH_MEM_VALGRIND OFF)
@@ -1369,6 +1376,9 @@ set_and_warn_dependency(WITH_TBB WITH_CYCLES            OFF)
 set_and_warn_dependency(WITH_TBB WITH_USD               OFF)
 set_and_warn_dependency(WITH_TBB WITH_OPENVDB           OFF)
 set_and_warn_dependency(WITH_TBB WITH_MOD_FLUID         OFF)
+if(DEFINED WITH_TBB_MALLOC_EXR)
+  set_and_warn_dependency(WITH_TBB WITH_TBB_MALLOC_EXR  OFF)
+endif()
 
 # NanoVDB requires OpenVDB to convert the data structure
 set_and_warn_dependency(WITH_OPENVDB WITH_NANOVDB       OFF)
