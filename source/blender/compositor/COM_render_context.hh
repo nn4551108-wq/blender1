@@ -82,12 +82,6 @@ class FileOutput {
   /* Add meta data that will eventually be saved to the file if the format supports it. */
   void add_meta_data(std::string key, std::string value);
 
-  /* Get the internal render result that stores the added views and passes. */
-  RenderResult &render_result()
-  {
-    return *render_result_;
-  }
-
   /* Save the file to the path along with its meta data, reporting any reports to the standard
    * output. */
   void save(Scene *scene);
@@ -128,12 +122,6 @@ class RenderContext {
                               ImageFormatData format,
                               int2 size,
                               bool save_as_render);
-
-  /* Get the mapping between the added file outputs and their image file paths. */
-  Map<std::string, std::unique_ptr<FileOutput>> &file_outputs()
-  {
-    return file_outputs_;
-  }
 
   /* Write the file outputs that were added to the context. The render pipeline code should call
    * this method after all views were evaluated to write the file outputs. See the get_file_output

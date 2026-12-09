@@ -7,16 +7,12 @@
  */
 
 #include <cstring>
-#include <memory>
-#include <optional>
 #include <string>
 
 #include "BLI_listbase.hh"
-#include "BLI_math_base.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_memory_utils.hh"
-#include "BLI_task.hh"
 #include "BLI_threads.hh"
 #include "BLI_vector.hh"
 
@@ -70,49 +66,6 @@ namespace blender {
 
 namespace render {
 
-/* Accumulate the image buffers of the source render views or passes into the matching ones in the
- * destination list, as identified by is_same. The destination buffers store the running average
- * of the previous samples, and weight is the weight of the source sample, 1 / (sample + 1). Items
- * without a match are moved to the destination list instead. */
-template<typename T, typename IsSameFn>
-static void accumulate_items(ListBaseT<T> &destination,
-                             ListBaseT<T> &source,
-                             const float weight,
-                             const IsSameFn &is_same)
-{
-  for (T &source_item : source.items_mutable()) {
-    T *destination_item = nullptr;
-    for (T &item : destination) {
-      if (is_same(item, source_item)) {
-        destination_item = &item;
-        break;
-      }
-    }
-
-    if (!destination_item) {
-      BLI_remlink(&source, &source_item);
-      BLI_addtail(&destination, &source_item);
-      continue;
-    }
-
-    /* Empty views have no image buffer. */
-    ImBuf *destination_ibuf = destination_item->ibuf;
-    const ImBuf *source_ibuf = source_item.ibuf;
-    if (!destination_ibuf || !source_ibuf) {
-      continue;
-    }
-    const MutableSpan<float> accumulated(destination_ibuf->float_data_for_write(),
-                                         int64_t(destination_ibuf->x) * destination_ibuf->y *
-                                             destination_ibuf->channels);
-    const Span<float> pixels(source_ibuf->float_data(), accumulated.size());
-    threading::parallel_for(accumulated.index_range(), 4096, [&](const IndexRange range) {
-      for (const int64_t i : range) {
-        accumulated[i] += (pixels[i] - accumulated[i]) * weight;
-      }
-    });
-  }
-}
-
 class Context : public compositor::Context {
  private:
   /* Input data. */
@@ -122,23 +75,12 @@ class Context : public compositor::Context {
 
   /* Cached GPU and CPU passes that the compositor took ownership of. Those had their reference
    * count incremented when accessed and need to be freed/have their reference count decremented
-   * when destroying the context, or at the end of every AA compositor sample. */
+   * when destroying the context. */
   Vector<gpu::Texture *> cached_gpu_passes_;
   Vector<ImBuf *> cached_cpu_passes_;
 
   /* True if GPU compute is supported and can be used, if false, we fallback to CPU. */
   bool gpu_supported_ = true;
-
-  /* The number of AA compositor samples, zero if disabled. */
-  int aa_sample_count_ = 0;
-  /* The AA compositor sample currently being evaluated, passes will be read from their matching
-   * subsample. Negative if the AA compositor is disabled. */
-  int aa_sample_ = -1;
-  /* The accumulated viewer outputs of the AA compositor samples, see write_viewer. */
-  std::optional<compositor::Result> viewer_accumulator_;
-  /* The render context the File Output nodes write to when the AA compositor is enabled.
-   * Mutable because render_context() (const) returns a mutable pointer to it. */
-  mutable std::optional<compositor::RenderContext> sample_render_context_;
 
  public:
   Context(compositor::StaticCacheManager &cache_manager,
@@ -153,19 +95,12 @@ class Context : public compositor::Context {
 
   virtual ~Context()
   {
-    this->free_cached_passes();
-  }
-
-  void free_cached_passes()
-  {
-    for (gpu::Texture *pass : this->cached_gpu_passes_) {
+    for (gpu::Texture *pass : cached_gpu_passes_) {
       GPU_texture_free(pass);
     }
-    for (ImBuf *pass : this->cached_cpu_passes_) {
+    for (ImBuf *pass : cached_cpu_passes_) {
       IMB_freeImBuf(pass);
     }
-    this->cached_gpu_passes_.clear();
-    this->cached_cpu_passes_.clear();
   }
 
   const Main &get_main() const override
@@ -489,14 +424,6 @@ class Context : public compositor::Context {
   {
     using namespace compositor;
 
-    if (this->aa_sample_ >= 0) {
-      const Domain domain = viewer_result.is_single_value() ? Domain(this->get_render_size()) :
-                                                              viewer_result.domain();
-      this->accumulate_sample(this->viewer_accumulator_, viewer_result, domain);
-      /* Written once all samples have finalized. */
-      return;
-    }
-
     /* Realize the transforms if needed. */
     const InputDescriptor input_descriptor = {ResultType::Color,
                                               InputRealizationMode::OperationDomain};
@@ -618,44 +545,28 @@ class Context : public compositor::Context {
       return this->get_invalid_pass();
     }
 
-    ImBuf *ibuf = render_pass->ibuf;
-
-    const bool use_subsample = this->aa_sample_count_ > 0 && !render_pass->subsamples.is_empty();
-    if (use_subsample) {
-      /* Layers with less samples than aa_sample_count_ reuse the same samples multiple times. */
-      const int64_t pass_sample = int64_t(this->aa_sample_) * render_pass->subsamples.size() /
-                                  this->aa_sample_count_;
-      ibuf = render_pass->subsamples[pass_sample];
-    }
-
-    if (!ibuf || !ibuf->float_data()) {
+    if (!render_pass || !render_pass->ibuf || !render_pass->ibuf->float_data()) {
       return this->get_invalid_pass();
     }
 
     compositor::Result pass_data = this->create_result(this->get_pass_data_type(render_pass));
     if (this->use_gpu()) {
-      const GPUTextureCreateFlags flags = GPUTextureCreateFlags::HighBitDepth |
-                                          GPUTextureCreateFlags::Premultiplied;
-      gpu::Texture *pass_texture;
-      if (use_subsample) {
-        /* Subsamples are only needed during their AA compositor sample, so their textures are not
-         * cached in the image buffer, they're freed at the end of the sample. */
-        pass_texture = IMB_create_gpu_texture(__func__, ibuf, flags);
-      }
-      else {
-        pass_texture = IMB_acquire_gpu_texture(__func__, ibuf, flags);
-        render->result_has_gpu_texture_caches = true;
-      }
+      gpu::Texture *pass_texture = IMB_acquire_gpu_texture(
+          __func__,
+          render_pass->ibuf,
+          GPUTextureCreateFlags::HighBitDepth | GPUTextureCreateFlags::Premultiplied);
+      render->result_has_gpu_texture_caches = true;
       pass_data.set_precision(compositor::Result::precision(GPU_texture_format(pass_texture)));
       pass_data.share_data(pass_texture);
       cached_gpu_passes_.append(pass_texture);
     }
     else {
       /* Don't assume render will keep pass data stored, add our own reference. */
-      IMB_refImBuf(ibuf);
-      pass_data.share_data(
-          ibuf->float_buffer.data, int2(ibuf->x, ibuf->y), ibuf->float_buffer.sharing_info);
-      cached_cpu_passes_.append(ibuf);
+      IMB_refImBuf(render_pass->ibuf);
+      pass_data.share_data(render_pass->ibuf->float_buffer.data,
+                           int2(render_pass->ibuf->x, render_pass->ibuf->y),
+                           render_pass->ibuf->float_buffer.sharing_info);
+      cached_cpu_passes_.append(render_pass->ibuf);
     }
 
     compositor::Result pass = this->create_result(this->get_pass_type(render_pass));
@@ -743,10 +654,7 @@ class Context : public compositor::Context {
 
   compositor::RenderContext *render_context() const override
   {
-    if (this->sample_render_context_) {
-      return &this->sample_render_context_.value();
-    }
-    return this->input_data_.render_context;
+    return input_data_.render_context;
   }
 
   nodes::eval_log::NodesEvalLog *nodes_evaluation_log() const override
@@ -844,208 +752,19 @@ class Context : public compositor::Context {
     this->get_scene().runtime->compositor.nodes_evaluation_log =
         std::make_unique<nodes::eval_log::NodesEvalLog>();
 
-    /* Each layer can have different sample counts. Retrieve the max one. */
-    if (RenderResult *render_result = RE_AcquireResultRead(&this->input_data_.render)) {
-      for (const RenderLayer &render_layer : render_result->layers) {
-        for (const RenderPass &render_pass : render_layer.passes) {
-          this->aa_sample_count_ = math::max(this->aa_sample_count_,
-                                             int(render_pass.subsamples.size()));
-        }
-      }
-    }
-    RE_ReleaseResult(&this->input_data_.render);
-
-    if (this->aa_sample_count_ == 0) {
-      /* AA Compositor is disabled. Evaluate once. */
-      this->aa_sample_ = -1;
-      if (std::optional<compositor::Result> output = this->evaluate_effects()) {
-        this->write_outputs(*output);
-      }
-      return;
-    }
-
-    /* AA compositor: Evaluate the node tree once for every subsample and accumulate the results.
-     * Viewer outputs are accumulated in write_viewer.
-     * File Output nodes write each sample to a separate sample_render_context_, which is then
-     * accumulated into the main one. */
-
-    std::optional<compositor::Result> output_accumulator;
-    BLI_SCOPED_DEFER([&]() {
-      if (output_accumulator) {
-        output_accumulator->release();
-      }
-      if (this->viewer_accumulator_) {
-        this->viewer_accumulator_->release();
-        this->viewer_accumulator_.reset();
-      }
-      this->sample_render_context_.reset();
-    });
-
-    compositor::RenderContext *render_context = this->input_data_.render_context;
-    for (const int sample : IndexRange(this->aa_sample_count_)) {
-      if (this->is_canceled()) {
-        return;
-      }
-
-      this->aa_sample_ = sample;
-
-      if (render_context) {
-        this->sample_render_context_.emplace();
-        this->sample_render_context_->is_animation_render = render_context->is_animation_render;
-      }
-
-      if (std::optional<compositor::Result> output = this->evaluate_effects()) {
-        this->accumulate_sample(output_accumulator, *output, this->get_compositing_domain());
-        output->release();
-      }
-
-      /* Free the passes of the sample, all of its other results were released by now. */
-      this->free_cached_passes();
-
-      if (!render_context) {
-        continue;
-      }
-
-      /* Accumulate the file outputs of the sample into the actual render context. File outputs are
-       * matched by their path, and their views and passes by their names. The ones that don't
-       * exist yet, either because this is the first sample or because they belong to a different
-       * view, are moved. */
-      const float weight = 1.0f / (sample + 1);
-      for (auto item : this->sample_render_context_->file_outputs().items()) {
-        std::unique_ptr<compositor::FileOutput> *file_output =
-            render_context->file_outputs().lookup_ptr(item.key);
-        if (!file_output) {
-          render_context->file_outputs().add_new(item.key, std::move(item.value));
-          continue;
-        }
-
-        RenderResult &result = (*file_output)->render_result();
-        RenderResult &sample_result = item.value->render_result();
-        accumulate_items(
-            result.views,
-            sample_result.views,
-            weight,
-            [](const RenderView &a, const RenderView &b) { return STREQ(a.name, b.name); });
-        accumulate_items(result.layers.first()->passes,
-                         sample_result.layers.first()->passes,
-                         weight,
-                         [](const RenderPass &a, const RenderPass &b) {
-                           return STREQ(a.name, b.name) && STREQ(a.view, b.view);
-                         });
-      }
-    }
-    this->sample_render_context_.reset();
-
-    if (this->viewer_accumulator_) {
-      compositor::Result viewer_result = this->resolve_accumulation(this->viewer_accumulator_);
-      this->write_viewer(viewer_result);
-      viewer_result.release();
-    }
-
-    if (output_accumulator) {
-      compositor::Result output_result = this->resolve_accumulation(output_accumulator);
-      this->write_outputs(output_result);
-    }
-  }
-
-  /* Evaluate the scene compositor effects on the combined pass, returning their output, or nullopt
-   * if they have none. */
-  std::optional<compositor::Result> evaluate_effects()
-  {
-    compositor::SceneCompositorEffectsOperation operation(*this);
+    compositor::SceneCompositorEffectsOperation operation =
+        compositor::SceneCompositorEffectsOperation(*this);
     compositor::Result combined_pass = this->get_pass(&this->get_scene(), 0, RE_PASSNAME_COMBINED);
     operation.map_input_to_result(&combined_pass);
     operation.evaluate();
 
     if (!operation.has_output()) {
       operation.free_results();
-      return std::nullopt;
-    }
-    return std::move(operation.get_result());
-  }
-
-  void accumulate_sample(std::optional<compositor::Result> &accumulator,
-                         compositor::Result &sample,
-                         const compositor::Domain &domain)
-  {
-    // TODO: Accumulate on the GPU instead of reading back every sample.
-    using namespace compositor;
-
-    const bool is_first_sample = this->aa_sample_ == 0;
-    BLI_assert(is_first_sample == !accumulator.has_value());
-    if (is_first_sample) {
-      accumulator.emplace(this->create_result(ResultType::Color, ResultPrecision::Full));
-      accumulator->allocate_texture(domain, false, ResultStorageType::CPUImage);
+      return;
     }
 
-    std::unique_ptr<SimpleOperation> realization_operation(
-        RealizeOnDomainOperation::construct_if_needed(
-            *this, sample, {ResultType::Color, InputRealizationMode::OperationDomain}, domain));
-    if (realization_operation) {
-      Result realize_input = this->create_result(sample.type(), sample.precision());
-      realize_input.share_data(sample);
-      realization_operation->map_input_to_result(&realize_input);
-      realization_operation->evaluate();
-    }
-    Result &realized_sample = realization_operation ? realization_operation->get_result() : sample;
+    compositor::Result &output_result = operation.get_result();
 
-    std::optional<Result> downloaded_sample;
-    if (this->use_gpu() && !realized_sample.is_single_value()) {
-      downloaded_sample = realized_sample.download_to_cpu();
-    }
-    const Result &cpu_sample = downloaded_sample ? *downloaded_sample : realized_sample;
-    BLI_assert(cpu_sample.is_single_value() ||
-               cpu_sample.domain().data_size == accumulator->domain().data_size);
-
-    MutableSpan<Color> accumulated_pixels = accumulator->cpu_data_for_write().typed<Color>();
-
-    /* Blend with previous samples. */
-    const float weight = 1.0f / (this->aa_sample_ + 1);
-    MutableSpan<float4> accumulated = accumulated_pixels.cast<float4>();
-    if (cpu_sample.is_single_value()) {
-      const float4 value = float4(cpu_sample.get_single_value<Color>());
-      threading::parallel_for(accumulated.index_range(), 4096, [&](const IndexRange range) {
-        for (const int64_t i : range) {
-          accumulated[i] += (value - accumulated[i]) * weight;
-        }
-      });
-    }
-    else {
-      const Span<float4> pixels = cpu_sample.cpu_data().typed<Color>().cast<float4>();
-      threading::parallel_for(accumulated.index_range(), 4096, [&](const IndexRange range) {
-        for (const int64_t i : range) {
-          accumulated[i] += (pixels[i] - accumulated[i]) * weight;
-        }
-      });
-    }
-
-    if (downloaded_sample) {
-      downloaded_sample->release();
-    }
-
-    if (realization_operation) {
-      realized_sample.release();
-    }
-  }
-
-  /* Return the averaged samples of the given accumulator on the device used by the compositor. The
-   * accumulator is consumed. */
-  compositor::Result resolve_accumulation(std::optional<compositor::Result> &accumulator)
-  {
-    compositor::Result result = std::move(*accumulator);
-    accumulator.reset();
-    if (this->use_gpu()) {
-      compositor::Result uploaded = result.upload_to_gpu(false);
-      result.release();
-      return uploaded;
-    }
-    return result;
-  }
-
-  /* Write the given compositor output to the render result and the viewer as needed, then release
-   * it. */
-  void write_outputs(compositor::Result &output_result)
-  {
     /* If the operation does not have a viewer output but one is needed, write the output as a
      * viewer. */
     const bool needs_viewer_output = flag_is_set(this->needed_side_effect_output_types(),
