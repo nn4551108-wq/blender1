@@ -38,6 +38,41 @@ struct BBox {
 enum class Axis : uchar { X = 0u, Y = 1u, Z = 2u };
 enum class Plane : uchar { XY = 0u, YZ = 1u, XZ = 2u };
 
+/** Swizzle helper on Axis, to avoid using `v[i]` access on some platforms. */
+template<typename T, typename VecT> T swizzle_axis_get(VecT v, Axis axis)
+{
+  switch (axis) {
+    case Axis::X:
+      return v.x;
+    case Axis::Y:
+      return v.y;
+    case Axis::Z:
+      return v.z;
+    default:
+      return T(0.0f);
+  }
+}
+template float swizzle_axis_get<float, float3>(float3, Axis axis);
+template uint swizzle_axis_get<uint, uint3>(uint3, Axis axis);
+
+/** Swizzle helper on Axis, to avoid using `v[i] = value` on some platforms. */
+template<typename VecT, typename T> void swizzle_axis_set(VecT &v, T value, Axis axis)
+{
+  switch (axis) {
+    case Axis::X:
+      v.x = value;
+      break;
+    case Axis::Y:
+      v.y = value;
+      break;
+    case Axis::Z:
+      v.z = value;
+      break;
+  }
+}
+template void swizzle_axis_set<float3, float>(float3 &, float, Axis axis);
+template void swizzle_axis_set<uint3, uint>(uint3 &, uint, Axis axis);
+
 /** Given a plane, return the axis orthogonal to that plane. */
 Axis orthogonal_axis(Plane plane)
 {
@@ -85,7 +120,7 @@ template float3 rotate_to_plane<float3>(Plane, float3);
 Axis rotate_to_plane(Plane plane, Axis axis)
 {
   uint3 mask = uint3(0u);
-  mask[uint(axis)] = 1u;
+  swizzle_axis_set(mask, 1u, axis);
   mask = rotate_to_plane(plane, mask) * uint3(0u, 1u, 2u);
   return Axis(mask.x + mask.y + mask.z);
 }
@@ -168,20 +203,23 @@ struct Grid {
   float step_size(Axis axis, int level, int level_offset = 0) const
   {
     const int level_clamp = clamp(level + level_offset, 0, int(OVERLAY_GRID_STEPS_LEN - 1));
-    return steps[level_clamp][uint(axis)];
+    return swizzle_axis_get<float, float3>(steps[level_clamp].xyz, axis);
   }
 
   /** Get the correct, rounded offset for a grid line to move/snap along axes. */
   float3 step_offset(Plane plane, Axis axis, int level, bool is_major_axis = false) const
   {
-    /* All (major, minor) lines move along one axis. */
+    /* Load camera offsets along line axis, and flipped axis on the same plane. */
+    const Axis flip = flip_axis(plane, axis);
+    const float axis_offset = swizzle_axis_get<float, float3>(camera_offset, axis);
+    const float flip_offset = swizzle_axis_get<float, float3>(camera_offset, flip);
+    /* All (major, minor) lines move along the line axis. */
     float3 offset = float3(0.0f);
-    offset[uint(axis)] = camera_offset[uint(axis)];
+    swizzle_axis_set(offset, axis_offset, axis);
     if (!is_major_axis) {
-      /* Minor lines also snap along the other. Major lines go through origin. */
+      /* Minor lines also snap along the flipped axis. Major lines go through origin. */
       const float step = step_size(axis, level);
-      const Axis other = flip_axis(plane, axis);
-      offset[uint(other)] = round(camera_offset[uint(other)] / step) * step;
+      swizzle_axis_set(offset, round(flip_offset / step) * step, flip);
     }
     return offset;
   }
@@ -297,7 +335,7 @@ struct Line {
     line.level = int(num_levels) - 1;
     /* Output a vertex as [-1, 1] on the axis, through origin. */
     line.P = float3(0.0f);
-    line.P[uint(line.axis)] = side ? 1.0f : -1.0f;
+    swizzle_axis_set(line.P, side ? 1.0f : -1.0f, line.axis);
     return line;
   }
 };
@@ -307,10 +345,10 @@ namespace cull {
 /** Discard lines entirely outside a specified region. */
 bool line_outside_bounds(BBox bbox, Line &ws_line)
 {
-  float3 clip_min = max(bbox.minv, ws_line.P);
-  float3 clip_max = min(bbox.maxv, ws_line.P);
   const Axis other = flip_axis(ws_line.plane, ws_line.axis);
-  return clip_min[uint(other)] != clip_max[uint(other)];
+  const float clip_min = swizzle_axis_get<float, float3>(max(bbox.minv, ws_line.P), other);
+  const float clip_max = swizzle_axis_get<float, float3>(min(bbox.maxv, ws_line.P), other);
+  return clip_min != clip_max;
 }
 
 /** Discard orthogonal lines if they are disabled. */
@@ -338,7 +376,8 @@ bool line_occluded(Line ls_line,
       view.is_perspective())
   {
     const Axis other = flip_axis(ws_line.plane, ws_line.axis);
-    const float j = abs(ws_line.P[uint(other)]) / grid.step_size(ws_line.axis, ws_line.level, 1);
+    const float f = swizzle_axis_get<float, float3>(ws_line.P, other);
+    const float j = abs(f) / grid.step_size(ws_line.axis, ws_line.level, 1);
     if (is_equal(floor(j), j, 1e-4f)) {
       return true;
     }
@@ -347,8 +386,8 @@ bool line_occluded(Line ls_line,
   /* Discard a non-axis line if it is occluded by an axis line. */
   if (!ws_line.is_major_axis) {
     const Axis other = flip_axis(ws_line.plane, ws_line.axis);
-    const float j = ws_line.P[uint(other)];
-    if (is_equal(j, 0.0f, 2e-5f)) {
+    const float f = swizzle_axis_get<float, float3>(ws_line.P, other);
+    if (is_equal(f, 0.0f, 2e-5f)) {
       return true;
     }
   }
