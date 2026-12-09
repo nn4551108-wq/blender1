@@ -672,7 +672,7 @@ void BlenderSync::sync_film(blender::ViewLayer &b_view_layer,
   film->set_denoising_pass_use_albedo_roughness_weighting(
       get_boolean(crl, "denoising_pass_use_albedo_roughness_weighting") && !is_metalfx);
   film->set_denoising_pass_use_world_normals(is_metalfx);
-  film->set_denoising_pass_use_roughness_reflections(is_metalfx);
+  film->set_denoising_pass_use_roughness_reflections(!is_metalfx);
   film->set_denoising_pass_use_normalized_depth(is_metalfx);
 }
 

@@ -326,7 +326,7 @@ private:
 
         float distance = specular_dist[0] * pixelScale;
 
-        specular_hit_distance_tex.write(float4(1.0f, 0.0f, 0.0f, 1.0f), tid);
+        specular_hit_distance_tex.write(float4(distance, 0.0f, 0.0f, 1.0f), tid);
       }
     }
 
