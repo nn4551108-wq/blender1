@@ -265,17 +265,21 @@ void draw_builtin_closure_value_panel(const bContext &C,
   if (type == ClosureSocketValueType::None) {
     return;
   }
-  ui::PanelLayout panel = layout.panel_prop(&C, &ptr, expanded_prop);
+  ui::PanelLayout panel = layout.panel_prop_custom_header(&C, &ptr, expanded_prop);
   if (!panel.header) {
     return;
   }
-  ui::Layout &header = panel.header->split(0.4f, false);
-  header.label(label, ICON_NONE);
+  ui::Layout &split = panel.header->split(ui::Layout::PROPERTY_SPLIT_FACTOR, true);
+  ui::Layout &name_row = split.row(true);
+  name_row.panel_header_arrow(panel.body != nullptr);
+  name_row.label(label, ICON_NONE);
+  ui::Layout &value_row = split.row(true);
+  panel.header->decorator(nullptr, nullptr, 0);
   if (panel.body) {
     draw_builtin_closure_value(*panel.body, ptr, type, false, expanded_prop);
   }
   else {
-    draw_builtin_closure_value(header, ptr, type, true, expanded_prop);
+    draw_builtin_closure_value(value_row, ptr, type, true, expanded_prop);
   }
 }
 
