@@ -1,1 +1,2 @@
 Referenced by pull request #167929, Fix: Core: Crash after renaming data with a dynamic override
+Referenced by pull request #167931, Fix: Core: Invalid memory access with invalid dynamic override RNA path
