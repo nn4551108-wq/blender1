@@ -1,2 +1,3 @@
 Referenced by commit 96abe8a3e85, Add versioning code removed in 91561629cd0b
 Referenced by pull request #167807, Fix #167792: VSE Prefetch does not use proxies
+Referenced by commit 3396b5b790294593fc1b0a7c86817216610735d2, Fix #167792: VSE Prefetch does not use proxies
