@@ -373,7 +373,7 @@ void VolumeModule::set_view(View &main_view, int2 render_extent)
      * artifacts on lights because of voxels stretched in Z or anisotropy. */
     exponential_frame_count = 8;
   }
-  else if (viewport_sampling_is_reset_) {
+  else if (viewport_sampling_is_reset_ && !inst_.velocity.camera_has_motion()) {
     /* If we are not falling in any cases above, this usually means there is a scene or object
      * parameter update. Reset accumulation completely. */
     exponential_frame_count = 0;
