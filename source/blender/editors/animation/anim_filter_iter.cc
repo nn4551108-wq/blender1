@@ -86,10 +86,7 @@ void foreach_channel(AnimationChannel &channel,
   }
   if (visit_rule & ChannelVisitRule::DATA_EDITABLE) {
     execute_callback &= !channel.is_setting_on(ChannelSettingKey::LOCKED);
-    const PointerRNA &channel_data = channel.source();
-    if (channel_data.has_owner_id()) {
-      execute_callback &= ID_IS_EDITABLE(channel_data.owner_id);
-    }
+    execute_callback &= channel.is_source_editable();
   }
 
   if (execute_callback) {
