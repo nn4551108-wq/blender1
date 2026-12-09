@@ -112,10 +112,10 @@ static std::optional<std::string> rna_PaletteColor_path(const PointerRNA *ptr)
   }
   const PaletteColor *color = static_cast<const PaletteColor *>(ptr->data);
   const int index = BLI_findindex(&palette->colors, color);
-  if (index != -1) {
-    return fmt::format("colors[{}]", index);
+  if (index == -1) {
+    return std::nullopt;
   }
-  return std::nullopt;
+  return fmt::format("colors[{}]", index);
 }
 
 }  // namespace blender
