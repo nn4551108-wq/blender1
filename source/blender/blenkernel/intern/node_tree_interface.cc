@@ -1367,6 +1367,12 @@ bNodeTreeInterfaceSocket *add_interface_socket_from_node(
           SET_FLAG_FROM_TEST(flag, menu_decl->is_expanded, NODE_INTERFACE_SOCKET_MENU_EXPANDED);
         }
       }
+      else if (from_sock.type == SOCK_CLOSURE) {
+        if (const auto *closure_decl = dynamic_cast<const nodes::decl::Closure *>(decl)) {
+          SET_FLAG_FROM_TEST(
+              flag, closure_decl->always_expanded, NODE_INTERFACE_SOCKET_ALWAYS_EXPANDED);
+        }
+      }
     }
 
     const StringRef io_name = name ? *name : node_socket_label(from_sock);

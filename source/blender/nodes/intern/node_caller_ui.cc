@@ -260,9 +260,15 @@ void draw_builtin_closure_value_panel(const bContext &C,
                                       PointerRNA &ptr,
                                       const StringRefNull expanded_prop,
                                       const ClosureSocketValueType type,
-                                      const StringRef label)
+                                      const StringRef label,
+                                      const bool always_expanded)
 {
   if (type == ClosureSocketValueType::None) {
+    return;
+  }
+  if (always_expanded) {
+    layout.label(label, ICON_NONE);
+    draw_builtin_closure_value(layout, ptr, type, false, expanded_prop);
     return;
   }
   ui::PanelLayout panel = layout.panel_prop_custom_header(&C, &ptr, expanded_prop);

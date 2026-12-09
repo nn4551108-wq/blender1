@@ -1543,8 +1543,14 @@ static void std_node_socket_draw(
         draw_node_socket_without_value(layout, sock, label_or_empty);
         break;
       }
-      const bool is_open = !(sock->flag & SOCK_COLLAPSED);
       ui::Layout &col = layout->column(false);
+      const auto *closure_decl = dynamic_cast<const nodes::decl::Closure *>(socket_decl);
+      if (closure_decl && closure_decl->always_expanded) {
+        col.label(label, ICON_NONE);
+        nodes::draw_builtin_closure_value(col, *ptr, closure_type, false, "show_expanded");
+        break;
+      }
+      const bool is_open = !(sock->flag & SOCK_COLLAPSED);
       ui::Layout &header = col.split(0.5f, false);
       header.label(label, ICON_NONE);
       nodes::draw_builtin_closure_value(header, *ptr, closure_type, true, "show_expanded");
@@ -1648,6 +1654,7 @@ static void std_node_socket_interface_draw(ID *id,
     }
     case SOCK_CLOSURE: {
       col->prop(&ptr, "closure_type", DEFAULT_FLAGS, IFACE_("Subtype"), ICON_NONE);
+      col->prop(&ptr, "always_expanded", DEFAULT_FLAGS, IFACE_("Always Expanded"), ICON_NONE);
       const bNodeSocketValueClosure &socket_data = *static_cast<bNodeSocketValueClosure *>(
           interface_socket->socket_data);
       nodes::draw_builtin_closure_value(

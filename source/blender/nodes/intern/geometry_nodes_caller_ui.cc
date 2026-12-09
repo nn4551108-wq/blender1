@@ -484,8 +484,13 @@ static void draw_property_for_socket(DrawGroupInputsContext &ctx,
         RNA_enum_get(socket_props_ptr, "closure_type"));
     ui::Layout &col = layout.column(false);
     col.active_set(ctx.input_is_active(socket));
-    draw_builtin_closure_value_panel(
-        ctx.C, col, *socket_props_ptr, "show_expanded", closure_type, name);
+    draw_builtin_closure_value_panel(ctx.C,
+                                     col,
+                                     *socket_props_ptr,
+                                     "show_expanded",
+                                     closure_type,
+                                     name,
+                                     socket.flag & NODE_INTERFACE_SOCKET_ALWAYS_EXPANDED);
     return;
   }
 

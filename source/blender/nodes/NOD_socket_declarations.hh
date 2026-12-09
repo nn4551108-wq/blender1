@@ -359,6 +359,7 @@ class Closure : public SocketDeclaration {
   static constexpr eNodeSocketDatatype static_socket_type = SOCK_CLOSURE;
 
   ClosureSocketValueType closure_type = ClosureSocketValueType::None;
+  bool always_expanded = false;
 
   std::unique_ptr<CurveMapping, CurveMappingDeleter> default_curve_mapping;
   std::unique_ptr<ColorBand, ColorRampDeleter> default_color_ramp;
@@ -376,6 +377,7 @@ class Closure : public SocketDeclaration {
 class ClosureBuilder : public SocketDeclarationBuilder<Closure> {
  public:
   ClosureBuilder &closure_type(ClosureSocketValueType type);
+  ClosureBuilder &always_expanded(bool value = true);
   ClosureBuilder &default_curve_mapping(const CurveMapping *curve_mapping);
   ClosureBuilder &default_color_ramp(const ColorBand *color_ramp);
   ClosureBuilder &create_signature(
@@ -828,6 +830,12 @@ inline MenuBuilder &MenuBuilder::expanded(const bool value)
 inline ClosureBuilder &ClosureBuilder::closure_type(ClosureSocketValueType type)
 {
   decl_->closure_type = type;
+  return *this;
+}
+
+inline ClosureBuilder &ClosureBuilder::always_expanded(const bool value)
+{
+  decl_->always_expanded = value;
   return *this;
 }
 
