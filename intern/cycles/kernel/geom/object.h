@@ -264,17 +264,18 @@ ccl_device_inline float3 object_scale(KernelGlobals kg, const ccl_private Shader
 
 #ifdef __OBJECT_MOTION__
   if (sd->object_flag & SD_OBJECT_MOTION) {
-    return make_float3(len(transform_get_column(&sd->ob_tfm_motion, 0)),
-                       len(transform_get_column(&sd->ob_tfm_motion, 1)),
-                       len(transform_get_column(&sd->ob_tfm_motion, 2)));
+    return make_float3(
+        len(make_float3(sd->ob_tfm_motion.x.x, sd->ob_tfm_motion.y.x, sd->ob_tfm_motion.z.x)),
+        len(make_float3(sd->ob_tfm_motion.x.y, sd->ob_tfm_motion.y.y, sd->ob_tfm_motion.z.y)),
+        len(make_float3(sd->ob_tfm_motion.x.z, sd->ob_tfm_motion.y.z, sd->ob_tfm_motion.z.z)));
   }
 #endif
 
   const Transform tfm = object_fetch_transform(kg, sd->object, OBJECT_TRANSFORM);
 
-  return make_float3(len(transform_get_column(&tfm, 0)),
-                     len(transform_get_column(&tfm, 1)),
-                     len(transform_get_column(&tfm, 2)));
+  return make_float3(len(make_float3(tfm.x.x, tfm.y.x, tfm.z.x)),
+                     len(make_float3(tfm.x.y, tfm.y.y, tfm.z.y)),
+                     len(make_float3(tfm.x.z, tfm.y.z, tfm.z.z)));
 }
 
 /* Object center position */
