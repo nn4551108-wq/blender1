@@ -100,6 +100,11 @@ ResultType socket_data_type_to_result_type(const eNodeSocketDatatype data_type,
   }
 }
 
+bool is_socket_type_dynamic(const bNodeSocket &socket)
+{
+  return nodes::get_evaluation_typeinfo(socket).type == SOCK_DYNAMIC;
+}
+
 ResultType get_node_socket_result_type(const bNodeSocket *socket)
 {
   /* Gracefully handle undefined sockets, falling back to a float. */
@@ -203,9 +208,7 @@ InputDescriptor input_descriptor_from_input_socket(const bNodeSocket *socket)
   input_descriptor.realization_mode = static_cast<InputRealizationMode>(
       socket_declaration->compositor_realization_mode());
   input_descriptor.implicit_input = get_implicit_input(socket_declaration->default_input_type);
-  /* Like in Geometry Nodes, values passed to dynamic inputs keep their type. */
-  input_descriptor.skip_type_conversion = nodes::get_evaluation_typeinfo(*socket).type ==
-                                          SOCK_DYNAMIC;
+  input_descriptor.skip_type_conversion = is_socket_type_dynamic(*socket);
 
   return input_descriptor;
 }

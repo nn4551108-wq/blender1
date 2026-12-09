@@ -38,6 +38,9 @@ class NodeTreeInputNodeOperation : public NodeOperation {
       Result &output_result = this->get_result(output_socket->identifier);
       if (output_result.should_compute()) {
         const Result &operation_input = operation_.get_input(output_socket->identifier);
+        if (is_socket_type_dynamic(*output_socket)) {
+          output_result.set_type(operation_input.type());
+        }
         output_result.share_data(operation_input);
       }
     }

@@ -32,8 +32,9 @@ ZoneOperation::ZoneOperation(Context &context,
       continue;
     }
 
-    const InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(input),
-                                                             InputRealizationMode::None};
+    InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(input),
+                                                       InputRealizationMode::None};
+    input_descriptor.skip_type_conversion = is_socket_type_dynamic(*input);
     this->declare_input_descriptor(input->identifier, input_descriptor);
   }
 
@@ -50,8 +51,9 @@ ZoneOperation::ZoneOperation(Context &context,
     }
     outputs_already_considered.add_new(output);
 
-    const InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(output),
-                                                             InputRealizationMode::None};
+    InputDescriptor input_descriptor = InputDescriptor{get_node_socket_result_type(output),
+                                                       InputRealizationMode::None};
+    input_descriptor.skip_type_conversion = is_socket_type_dynamic(*output);
     const std::string input_identifier = ZoneTreeOperation::get_external_input_identifier(*output);
     this->declare_input_descriptor(input_identifier, input_descriptor);
   }

@@ -22,6 +22,7 @@
 #include "COM_bundle_item.hh"
 #include "COM_conversion_operation.hh"
 #include "COM_node_operation.hh"
+#include "COM_utilities.hh"
 
 #include "UI_interface_layout.hh"
 #include "shader/node_shader_util.hh"
@@ -232,6 +233,9 @@ class SeparateBundleOperation : public NodeOperation {
 
       Result bundle_result = BundleItem::get_result(this->context(), *item_value);
       BLI_SCOPED_DEFER([&]() { bundle_result.release(); });
+      if (is_socket_type_dynamic(this->node().output_socket(i))) {
+        result.set_type(bundle_result.type());
+      }
       if (result.type() == bundle_result.type()) {
         result.share_data(bundle_result);
         continue;
