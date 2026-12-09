@@ -283,9 +283,6 @@ static void node_rna(StructRNA *srna)
                       return enum_items_filter(
                           rna_enum_node_socket_data_type_items,
                           [&](const EnumPropertyItem &item) -> bool {
-                            if (item.value == SOCK_DYNAMIC) {
-                              return true;
-                            }
                             return bke::node_tree_type_supports_socket_type_static(
                                 ntree.type, eNodeSocketDatatype(item.value));
                           });

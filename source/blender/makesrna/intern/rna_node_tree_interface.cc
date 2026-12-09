@@ -452,6 +452,12 @@ static bool is_socket_type_supported(bke::bNodeTreeType *ntreetype,
     return false;
   }
 
+  /* Node groups don't support dynamic types yet, because that requires inferring which group
+   * sockets share their type. */
+  if (socket_type->type == SOCK_DYNAMIC) {
+    return false;
+  }
+
   /* Only basic socket types are supported. Custom sockets don't have a base type. */
   if (socket_type->type != SOCK_CUSTOM) {
     bke::bNodeSocketType *base_socket_type = bke::node_socket_type_find_static(socket_type->type,

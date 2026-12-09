@@ -1289,6 +1289,31 @@ static bNodeTreeInterfaceSocket *make_socket(const int uid,
   return new_socket;
 }
 
+/**
+ * The inferred type of the dynamic socket, or if it's ambiguous, the type of the first directly
+ * linked socket that has a known type.
+ */
+static std::optional<eNodeSocketDatatype> get_known_dynamic_socket_type(const bNodeSocket &socket)
+{
+  const auto is_known = [](const eNodeSocketDatatype type) {
+    return !ELEM(type, SOCK_DYNAMIC, SOCK_CUSTOM) && node_socket_type_find_static(type);
+  };
+  const eNodeSocketDatatype type = node_socket_display_type(socket);
+  if (is_known(type)) {
+    return type;
+  }
+  if (!node_tree_runtime::topology_cache_is_available(socket)) {
+    return std::nullopt;
+  }
+  for (const bNodeSocket *linked_socket : socket.directly_linked_sockets()) {
+    const eNodeSocketDatatype linked_type = node_socket_display_type(*linked_socket);
+    if (is_known(linked_type)) {
+      return linked_type;
+    }
+  }
+  return std::nullopt;
+}
+
 bNodeTreeInterfaceSocket *add_interface_socket_from_node(
     bNodeTree &ntree,
     const bNode &from_node,
@@ -1300,15 +1325,14 @@ bNodeTreeInterfaceSocket *add_interface_socket_from_node(
 
   BLI_assert(from_sock.typeinfo);
   StringRef socket_type = from_sock.typeinfo->idname.ref();
-  bool use_inferred_type = false;
-  if (from_sock.type == SOCK_DYNAMIC && from_node.is_reroute()) {
-    /* Reroutes only pass on values, so use the type of these values. */
-    if (const bNodeSocketType *typeinfo = node_socket_type_find_static(
-            node_socket_display_type(from_sock)))
-    {
-      socket_type = typeinfo->idname.ref();
-      use_inferred_type = typeinfo->type != SOCK_DYNAMIC;
+  const bool is_dynamic = from_sock.type == SOCK_DYNAMIC;
+  if (is_dynamic) {
+    /* Interface sockets can't be dynamic, so use the inferred type if it's available. */
+    const std::optional<eNodeSocketDatatype> type = get_known_dynamic_socket_type(from_sock);
+    if (!type) {
+      return nullptr;
     }
+    socket_type = node_socket_type_find_static(*type)->idname.ref();
   }
   const bool is_input = in_out ? bool(*in_out & SOCK_IN) : from_sock.is_input();
 
@@ -1361,8 +1385,8 @@ bNodeTreeInterfaceSocket *add_interface_socket_from_node(
     return nullptr;
   }
   const bke::bNodeSocketType &typeinfo = iosock->socket_typeinfo();
-  /* The reroute socket itself has no value to copy. */
-  if (typeinfo.interface_from_socket && !use_inferred_type) {
+  /* The dynamic socket itself has no value to copy. */
+  if (typeinfo.interface_from_socket && !is_dynamic) {
     typeinfo.interface_from_socket(&ntree.id, iosock, &from_node, &from_sock);
   }
   return iosock;
