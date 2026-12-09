@@ -166,7 +166,7 @@ RankedBitSpan RankedBitSpan::from_mask(const IndexMask &mask,
 {
   BLI_assert(mask.min_array_size() <= universe_size);
   const MutableSpan<bits::BitInt> ints = allocator.allocate_array<bits::BitInt>(
-      (universe_size + bits::BitsPerInt - 1) >> bits::BitToIntIndexShift);
+      bits::required_ints_for_bits(universe_size));
   return RankedBitSpan::build(
       ints.data(),
       universe_size,
@@ -214,7 +214,7 @@ RankedBitSpan RankedBitSpan::from_group_ends(const OffsetIndices<int> groups,
 {
   const int64_t universe_size = groups.total_size();
   const MutableSpan<bits::BitInt> ints = allocator.allocate_array<bits::BitInt>(
-      (universe_size + bits::BitsPerInt - 1) >> bits::BitToIntIndexShift);
+      bits::required_ints_for_bits(universe_size));
   return RankedBitSpan::from_group_ends(
       groups,
       MutableBoundedBitSpan(ints.data(), universe_size),

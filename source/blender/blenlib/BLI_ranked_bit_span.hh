@@ -127,7 +127,7 @@ inline RankedBitSpan::RankedBitSpan(const BoundedBitSpan bits, const Span<int> i
 
 inline int64_t RankedBitSpan::int_offsets_num(const int64_t universe_size)
 {
-  return ((universe_size + bits::BitsPerInt - 1) >> bits::BitToIntIndexShift) + 1;
+  return bits::required_ints_for_bits(universe_size) + 1;
 }
 
 template<typename Fn>
@@ -136,7 +136,7 @@ inline RankedBitSpan RankedBitSpan::from_predicate(const int64_t universe_size,
                                                    const Fn &predicate)
 {
   const MutableSpan<bits::BitInt> ints = allocator.allocate_array<bits::BitInt>(
-      (universe_size + bits::BitsPerInt - 1) >> bits::BitToIntIndexShift);
+      bits::required_ints_for_bits(universe_size));
   const MutableSpan<int> offsets = allocator.allocate_array<int>(int_offsets_num(universe_size));
   return RankedBitSpan::build(
       ints.data(), universe_size, offsets, [&](const IndexRange ints_range) {
