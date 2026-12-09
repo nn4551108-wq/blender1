@@ -1,3 +1,3 @@
 Referenced by pull request #167542, Fix: Crash evaluating drivers after removing a shape key from Python
 Referenced by issue #167914, VFX Tracking Box Locked and Cannot Be Resized
-Referenced by pull request #167943, Revert "UI: Remove Button retval mechanism"
+Referenced by pull request #167943, Fix #167914: Revert "UI: Remove Button retval mechanism"
