@@ -509,8 +509,10 @@ struct AssetIndex {
    * Versions are written to each index file. When reading the version is checked against
    * `CURRENT_VERSION` to make sure we can use the index. Developer should increase
    * `CURRENT_VERSION` when changes are made to the structure of the stored index.
+   *
+   * Version 2: boolean arrays in meta-data, previously written as empty lists.
    */
-  static const int CURRENT_VERSION = 1;
+  static const int CURRENT_VERSION = 2;
 
   /**
    * Version number to use when version couldn't be read from an index file.
