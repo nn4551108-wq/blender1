@@ -1287,9 +1287,9 @@ void sync_region_sizes(const ListBaseT<ARegion> &from, ListBaseT<ARegion> &to);
 /**
  * Deletes the underlying data of the `data_channel`. The channel itself is not deleted.
  *
- * \param deleted_data Before deleting data, it is checked if the pointer is already in the set.
- * Any data deleted will be added here. This is because multiple channels can point to the same
- * source data potentially leading to double frees.
+ * \param deleted_data Before deleting data, it is checked if the pointer is already in this set.
+ * The pointer of the deleted data (if any) is also added to this set. This is because multiple
+ * channels can point to the same source data potentially leading to double frees.
  */
 void delete_datachannel_source(DataChannel &data_channel, Set<void *> &deleted_data);
 

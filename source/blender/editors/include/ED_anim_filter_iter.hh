@@ -25,16 +25,17 @@ using ForEachChannelCallback = FunctionRef<void(AnimationChannel &channel)>;
 void foreach_channel(SummaryChannel &root, ForEachChannelCallback callback);
 
 enum ChannelVisitRule : uint8_t {
-  /* The parent of the channel has to be expanded. */
+  /* Only visit channels that aren't hidden under collapsed parents. */
   VISIBLE = 1 << 0,
   /* The channel has to be selected. */
   SELECTED = 1 << 1,
   /* The channel has to be a datachannel. */
   DATACHANNEL = 1 << 2,
-  /* The channel has to be unlocked. See ChannelSettingKey::LOCKED. */
-  UNLOCKED = 1 << 3,
-  /* If set, the iteration will not visit children of a channel on which the callback is called.
-     This is useful for operations that already flush to children. */
+  /** The channel has to be unlocked and the data must be editable in the local file. See
+   * ChannelSettingKey::LOCKED. */
+  DATA_EDITABLE = 1 << 3,
+  /** If set, the iteration will not visit children of a channel on which the callback is called.
+   * This is useful for operations that already flush to children. */
   IGNORE_CHILDREN_OF_VISITED = 1 << 4,
 
 };

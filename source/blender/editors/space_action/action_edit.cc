@@ -1164,7 +1164,8 @@ static bool delete_action_keys(bContext &C)
     }
     /* We want to visit all data channels here even if collapsed. Any channel selection will bubble
      * up to the summary so it will be visible to the user. */
-    const ChannelVisitRule visit_rule = ChannelVisitRule::DATACHANNEL | ChannelVisitRule::UNLOCKED;
+    const ChannelVisitRule visit_rule = ChannelVisitRule::DATACHANNEL |
+                                        ChannelVisitRule::DATA_EDITABLE;
     Set<void *> deleted_data;
     foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
       BLI_assert(channel.type() == AnimationChannelType::DATA);

@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+#include "DNA_ID.h"
+
+#include "BKE_library.hh"
+
 #include "ED_anim_filter.hh"
 #include "ED_anim_filter_iter.hh"
 
@@ -72,7 +76,7 @@ void foreach_channel(AnimationChannel &channel,
                      const ForEachChannelCallback callback)
 {
   bool execute_callback = true;
-  bool visit_children = channel.type() == AnimationChannelType::SUMMARY;
+  bool visit_children = true;
 
   if (visit_rule & ChannelVisitRule::SELECTED) {
     execute_callback &= channel.is_selected();
@@ -80,8 +84,12 @@ void foreach_channel(AnimationChannel &channel,
   if (visit_rule & ChannelVisitRule::DATACHANNEL) {
     execute_callback &= channel.type() == AnimationChannelType::DATA;
   }
-  if (visit_rule & ChannelVisitRule::UNLOCKED) {
+  if (visit_rule & ChannelVisitRule::DATA_EDITABLE) {
     execute_callback &= !channel.is_setting_on(ChannelSettingKey::LOCKED);
+    const PointerRNA &channel_data = channel.source();
+    if (channel_data.has_owner_id()) {
+      execute_callback &= ID_IS_EDITABLE(channel_data.owner_id);
+    }
   }
 
   if (execute_callback) {
@@ -91,11 +99,10 @@ void foreach_channel(AnimationChannel &channel,
     }
   }
 
-  if (!visit_children) {
+  if (channel.type() != AnimationChannelType::SUMMARY || !visit_children) {
     return;
   }
 
-  BLI_assert(channel.type() == AnimationChannelType::SUMMARY);
   SummaryChannel &summary_channel = static_cast<SummaryChannel &>(channel);
   if ((visit_rule & ChannelVisitRule::VISIBLE) && summary_channel.is_collapsed()) {
     /* Child channels are not visible. */
