@@ -1470,8 +1470,11 @@ void USDMaterialReader::convert_usd_primvar_reader_float2(const pxr::UsdShadeSha
       if (varname_input.Get(&varname_val) && varname_val.CanCastToTypeid(typeid(std::string))) {
         std::string varname = varname_val.Cast<std::string>().Get<std::string>();
         if (!varname.empty()) {
-          NodeShaderUVMap *storage = static_cast<NodeShaderUVMap *>(uv_map->storage);
-          STRNCPY(storage->uv_map, varname.c_str());
+          bNodeSocket *socket = bke::node_find_socket(*uv_map, SOCK_IN, "UV Map"_ustr);
+          bNodeSocketValueString *socket_value =
+              socket->default_value_typed<bNodeSocketValueString>();
+
+          STRNCPY(socket_value->value, varname.c_str());
         }
       }
     }
@@ -1529,8 +1532,11 @@ void USDMaterialReader::convert_usd_primvar_reader_generic(const pxr::UsdShadeSh
       if (varname_input.Get(&varname_val) && varname_val.CanCastToTypeid(typeid(std::string))) {
         std::string varname = varname_val.Cast<std::string>().Get<std::string>();
         if (!varname.empty()) {
-          NodeShaderAttribute *storage = static_cast<NodeShaderAttribute *>(attribute->storage);
-          STRNCPY(storage->name, varname.c_str());
+          bNodeSocket *socket = bke::node_find_socket(*attribute, SOCK_IN, "Name"_ustr);
+          bNodeSocketValueString *socket_value =
+              socket->default_value_typed<bNodeSocketValueString>();
+
+          STRNCPY(socket_value->value, varname.c_str());
         }
       }
     }

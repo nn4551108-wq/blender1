@@ -3138,7 +3138,10 @@ void DepsgraphRelationBuilder::build_nodetree(bNodeTree *ntree)
 
     if (ntree->type == NTREE_SHADER && bnode->is_type("ShaderNodeAttribute"_ustr)) {
       NodeShaderAttribute *attr = static_cast<NodeShaderAttribute *>(bnode->storage);
-      if (attr->type == SHD_ATTRIBUTE_VIEW_LAYER && STREQ(attr->name, "frame_current")) {
+      bNodeSocket *socket = bke::node_find_socket(*bnode, SOCK_IN, "Name"_ustr);
+      bNodeSocketValueString *socket_value = socket->default_value_typed<bNodeSocketValueString>();
+
+      if (attr->type == SHD_ATTRIBUTE_VIEW_LAYER && STREQ(socket_value->value, "frame_current")) {
         TimeSourceKey time_src_key;
         add_relation(time_src_key, ntree_output_key, "TimeSrc -> Node");
       }

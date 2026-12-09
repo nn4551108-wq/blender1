@@ -58,8 +58,6 @@ static int node_shader_gpu_uvmap(GPUMaterial *mat,
                                  GPUNodeStack *in,
                                  GPUNodeStack *out)
 {
-  NodeShaderUVMap *attr = static_cast<NodeShaderUVMap *>(node->storage);
-
   const bNodeSocket &sock = *node->input_by_identifier("UV Map"_ustr);
   bNodeSocketValueString *value = (bNodeSocketValueString *)sock.default_value;
   const char *uv_map = value->value;

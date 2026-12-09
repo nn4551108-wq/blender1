@@ -7053,7 +7053,11 @@ static bool proj_paint_add_slot(bContext *C, wmOperator *op)
       case PAINT_CANVAS_SOURCE_COLOR_ATTRIBUTE: {
         new_node = bke::node_add_static_node(C, *ntree, SH_NODE_ATTRIBUTE);
         if (const std::optional<std::string> name = proj_paint_color_attribute_create(op, *ob)) {
-          STRNCPY_UTF8(((NodeShaderAttribute *)new_node->storage)->name, name->c_str());
+          bNodeSocket *socket = bke::node_find_socket(*new_node, SOCK_IN, "Name"_ustr);
+          bNodeSocketValueString *socket_value =
+              socket->default_value_typed<bNodeSocketValueString>();
+
+          STRNCPY_UTF8(socket_value->value, name->c_str());
         }
         break;
       }

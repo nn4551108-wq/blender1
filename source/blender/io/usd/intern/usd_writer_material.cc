@@ -376,8 +376,11 @@ static void process_inputs(const USDExporterContext &usd_export_context,
     /* No upstream Image was found. Check for an Attribute node instead */
     input_link = traverse_channel(&sock, SH_NODE_ATTRIBUTE);
     if (input_link) {
-      const bNode *attr_node = input_link->fromnode;
+      bNode *attr_node = input_link->fromnode;
       const NodeShaderAttribute *storage = (NodeShaderAttribute *)attr_node->storage;
+
+      bNodeSocket *socket = bke::node_find_socket(*attr_node, SOCK_IN, "Name"_ustr);
+      bNodeSocketValueString *socket_value = socket->default_value_typed<bNodeSocketValueString>();
 
       if (storage->type == SHD_ATTRIBUTE_GEOMETRY) {
         pxr::SdfValueTypeName output_type;
@@ -399,7 +402,7 @@ static void process_inputs(const USDExporterContext &usd_export_context,
         }
 
         std::string attr_name = make_safe_primvar_name(
-            storage->name, usd_export_context.export_params.allow_unicode);
+            socket_value->value, usd_export_context.export_params.allow_unicode);
         usd_shader.CreateInput(usdtokens::varname, pxr::SdfValueTypeNames->String).Set(attr_name);
 
         pxr::UsdShadeConnectionSourceInfo source_info(usd_shader.ConnectableAPI(),
@@ -650,7 +653,7 @@ static void create_uvmap_shader(const USDExporterContext &usd_export_context,
                                 ReportList *reports)
 
 {
-  const bNode *uv_node = (uvmap_link && uvmap_link->fromnode ? uvmap_link->fromnode : nullptr);
+  bNode *uv_node = (uvmap_link && uvmap_link->fromnode ? uvmap_link->fromnode : nullptr);
 
   BLI_assert(!uv_node || uv_node->type_legacy == SH_NODE_UVMAP);
 
@@ -665,9 +668,11 @@ static void create_uvmap_shader(const USDExporterContext &usd_export_context,
   }
 
   std::string uv_name = active_uvmap_name;
-  if (uv_node && uv_node->storage) {
-    const NodeShaderUVMap *shader_uv_map = static_cast<const NodeShaderUVMap *>(uv_node->storage);
-    uv_name = shader_uv_map->uv_map;
+  if (uv_node) {
+    bNodeSocket *socket = bke::node_find_socket(*uv_node, SOCK_IN, "UV Map"_ustr);
+    bNodeSocketValueString *socket_value = socket->default_value_typed<bNodeSocketValueString>();
+
+    uv_name = socket_value->value;
   }
   if (usd_export_context.export_params.rename_uvmaps && uv_name == active_uvmap_name) {
     uv_name = usdtokens::st;

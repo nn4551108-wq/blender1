@@ -209,7 +209,6 @@ Material *BlenderStrokeRenderer::GetStrokeShader(blender::Main *bmain,
   bNode *output_linestyle = nullptr;
   bNodeSocket *fromsock, *tosock;
   PointerRNA fromptr, toptr;
-  NodeShaderAttribute *storage;
 
   id_us_min(&ma->id);
 
@@ -237,11 +236,15 @@ Material *BlenderStrokeRenderer::GetStrokeShader(blender::Main *bmain,
   }
   ma->blend_method = MA_BM_HASHED;
 
+  bNodeSocket *socket;
+  bNodeSocketValueString *socket_value;
+
   bNode *input_attr_color = blender::bke::node_add_static_node(nullptr, *ntree, SH_NODE_ATTRIBUTE);
   input_attr_color->location[0] = 0.0f;
   input_attr_color->location[1] = -200.0f;
-  storage = (NodeShaderAttribute *)input_attr_color->storage;
-  STRNCPY(storage->name, "Color");
+  socket = bke::node_find_socket(*input_attr_color, SOCK_IN, "Name"_ustr);
+  socket_value = socket->default_value_typed<bNodeSocketValueString>();
+  STRNCPY(socket_value->value, "Color");
 
   bNode *mix_rgb_color = blender::bke::node_add_static_node(
       nullptr, *ntree, SH_NODE_MIX_RGB_LEGACY);
@@ -255,8 +258,9 @@ Material *BlenderStrokeRenderer::GetStrokeShader(blender::Main *bmain,
   bNode *input_attr_alpha = blender::bke::node_add_static_node(nullptr, *ntree, SH_NODE_ATTRIBUTE);
   input_attr_alpha->location[0] = 400.0f;
   input_attr_alpha->location[1] = 300.0f;
-  storage = (NodeShaderAttribute *)input_attr_alpha->storage;
-  STRNCPY(storage->name, "Alpha");
+  socket = bke::node_find_socket(*input_attr_alpha, SOCK_IN, "Name"_ustr);
+  socket_value = socket->default_value_typed<bNodeSocketValueString>();
+  STRNCPY(socket_value->value, "Alpha");
 
   bNode *mix_rgb_alpha = blender::bke::node_add_static_node(
       nullptr, *ntree, SH_NODE_MIX_RGB_LEGACY);
@@ -405,12 +409,14 @@ Material *BlenderStrokeRenderer::GetStrokeShader(blender::Main *bmain,
         bNode *input_uvmap = blender::bke::node_add_static_node(nullptr, *ntree, SH_NODE_UVMAP);
         input_uvmap->location[0] = node.location[0] - 200.0f;
         input_uvmap->location[1] = node.location[1];
-        NodeShaderUVMap *storage = (NodeShaderUVMap *)input_uvmap->storage;
+        bNodeSocket *socket = bke::node_find_socket(*input_uvmap, SOCK_IN, "UV Map"_ustr);
+        bNodeSocketValueString *socket_value =
+            socket->default_value_typed<bNodeSocketValueString>();
         if (node.custom1 & 1) {  // use_tips
-          STRNCPY(storage->uv_map, uvNames[1]);
+          STRNCPY(socket_value->value, uvNames[1]);
         }
         else {
-          STRNCPY(storage->uv_map, uvNames[0]);
+          STRNCPY(socket_value->value, uvNames[0]);
         }
         fromsock = (bNodeSocket *)BLI_findlink(&input_uvmap->outputs, 0);  // UV
 

@@ -1767,8 +1767,11 @@ static bool fill_texpaint_slots_cb(bNodeTree * /*nodetree*/, bNode *node, void *
       bNode *uvnode = nodetree_uv_node_recursive(node);
 
       if (uvnode) {
-        NodeShaderUVMap *uv_storage = static_cast<NodeShaderUVMap *>(uvnode->storage);
-        slot->uvname = uv_storage->uv_map;
+        bNodeSocket *socket = bke::node_find_socket(*uvnode, SOCK_IN, "UV Map"_ustr);
+        bNodeSocketValueString *socket_value =
+            socket->default_value_typed<bNodeSocketValueString>();
+
+        slot->uvname = socket_value->value;
         /* set a value to index so UI knows that we have a valid pointer for the mesh */
         slot->valid = true;
       }
@@ -1782,16 +1785,20 @@ static bool fill_texpaint_slots_cb(bNodeTree * /*nodetree*/, bNode *node, void *
     case SH_NODE_ATTRIBUTE: {
       TexPaintSlot *slot = &ma->texpaintslot[index];
       NodeShaderAttribute *storage = static_cast<NodeShaderAttribute *>(node->storage);
-      slot->attribute_name = storage->name;
+      bNodeSocket *socket = bke::node_find_socket(*node, SOCK_IN, "Name"_ustr);
+      bNodeSocketValueString *socket_value = socket->default_value_typed<bNodeSocketValueString>();
+
+      slot->attribute_name = socket_value->value;
       if (storage->type == SHD_ATTRIBUTE_GEOMETRY) {
         const Mesh *mesh = id_cast<const Mesh *>(fill_data->ob->data);
         if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
-          const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, storage->name);
+          const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, socket_value->value);
           slot->valid = attr && bke::mesh::is_color_attribute({attr.domain, attr.type});
         }
         else {
           const bke::AttributeAccessor attributes = mesh->attributes();
-          slot->valid = bke::mesh::is_color_attribute(attributes.lookup_meta_data(storage->name));
+          slot->valid = bke::mesh::is_color_attribute(
+              attributes.lookup_meta_data(socket_value->value));
         }
       }
 
@@ -1910,8 +1917,12 @@ static bool texpaint_slot_node_find_cb(bNodeTree *nodetree, bNode *node, void *u
   }
 
   if (find_data->slot->attribute_name && node->type_legacy == SH_NODE_ATTRIBUTE) {
-    NodeShaderAttribute *storage = static_cast<NodeShaderAttribute *>(node->storage);
-    if (STREQLEN(find_data->slot->attribute_name, storage->name, sizeof(storage->name))) {
+    bNodeSocket *socket = bke::node_find_socket(*node, SOCK_IN, "Name"_ustr);
+    bNodeSocketValueString *socket_value = socket->default_value_typed<bNodeSocketValueString>();
+
+    if (STREQLEN(
+            find_data->slot->attribute_name, socket_value->value, sizeof(socket_value->value)))
+    {
       find_data->r_nodetree = nodetree;
       find_data->r_node = node;
       return false;
@@ -2312,8 +2323,9 @@ static void material_default_gsplat_init(Material **ma_p)
   bNodeTree *ntree = ma->nodetree;
 
   bNode *attribute = bke::node_add_static_node(nullptr, *ntree, SH_NODE_ATTRIBUTE);
-  NodeShaderAttribute *storage = static_cast<NodeShaderAttribute *>(attribute->storage);
-  STRNCPY(storage->name, "radiance");
+  bNodeSocket *socket = bke::node_find_socket(*attribute, SOCK_IN, "Name"_ustr);
+  bNodeSocketValueString *socket_value = socket->default_value_typed<bNodeSocketValueString>();
+  STRNCPY(socket_value->value, "radiance");
 
   bNode *emission = bke::node_add_static_node(nullptr, *ntree, SH_NODE_EMISSION);
   bNodeSocket *color = bke::node_find_socket(*emission, SOCK_IN, "Color"_ustr);

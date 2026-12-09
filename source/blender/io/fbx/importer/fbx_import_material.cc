@@ -355,8 +355,10 @@ static void add_image_texture(Main *bmain,
     uv_node = add_node(
         ntree, use_named_uv ? SH_NODE_UVMAP : SH_NODE_TEX_COORD, node_locx_texcoord, node_locy);
     if (use_named_uv) {
-      auto &storage = *static_cast<NodeShaderUVMap *>(uv_node->storage);
-      uv_set.copy_utf8_truncated(storage.uv_map);
+      bNodeSocket *socket = bke::node_find_socket(*uv_node, SOCK_IN, "UV Map"_ustr);
+      bNodeSocketValueString *socket_value = socket->default_value_typed<bNodeSocketValueString>();
+
+      uv_set.copy_utf8_truncated(socket_value->value);
     }
   }
 
