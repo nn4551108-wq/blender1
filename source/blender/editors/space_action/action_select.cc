@@ -2415,32 +2415,31 @@ static wmOperatorStatus select_by_type_exec(bContext *C, wmOperator *op)
           return;
         }
         FCurve *fcurve = data_channel.get_source<FCurve>();
-        if (fcurve == nullptr || fcurve->bezt == nullptr) {
+        if (fcurve == nullptr) {
+          BLI_assert_unreachable();
           return;
         }
 
         do_key_selection_on_fcurve(*fcurve);
       });
     }
-
-    WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
-    return OPERATOR_FINISHED;
   }
+  else {
+    ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
+    const eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
+                                      ANIMFILTER_NODUPLIS | ANIMFILTER_FOREDIT |
+                                      ANIMFILTER_FCURVESONLY);
+    ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, ac.datatype);
 
-  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  const eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
-                                    ANIMFILTER_NODUPLIS | ANIMFILTER_FOREDIT |
-                                    ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, ac.datatype);
+    for (bAnimListElem &elem : anim_data) {
+      FCurve *fcurve = static_cast<FCurve *>(elem.data);
+      do_key_selection_on_fcurve(*fcurve);
+    }
 
-  for (bAnimListElem &elem : anim_data) {
-    FCurve *fcurve = static_cast<FCurve *>(elem.data);
-    do_key_selection_on_fcurve(*fcurve);
+    ANIM_animdata_freelist(&anim_data);
   }
 
   WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_SELECTED, nullptr);
-  ANIM_animdata_freelist(&anim_data);
-
   return OPERATOR_FINISHED;
 }
 
