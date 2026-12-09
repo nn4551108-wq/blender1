@@ -144,6 +144,7 @@ struct PaintStroke : NonCopyable, NonMovable {
   void *stroke_cursor_ = nullptr;
 
   wmTimer *timer_ = nullptr;
+  /* Used to randomize the brush tip rotation for each stroke. */
   std::optional<RandomNumberGenerator> rng_ = std::nullopt;
 
   /* Paint stroke can use up to PAINT_MAX_INPUT_SAMPLES prior inputs

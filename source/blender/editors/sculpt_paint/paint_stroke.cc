@@ -264,11 +264,6 @@ void PaintStroke::apply_brush_randomization(const Brush &brush)
   bke::PaintRuntime &paint_runtime = *this->paint->runtime;
 
   if (brush.tip_settings.flags & BRUSH_TIP_RANDOM_ANGLE) {
-    if (!rng_) {
-      /* Lazy initialization. */
-      rng_ = RandomNumberGenerator::from_random_seed();
-    }
-
     const float random_rotation = -brush.tip_settings.random_angle / 2.0f +
                                   brush.tip_settings.random_angle * rng_->get_float();
     paint_runtime.brush_rotation += random_rotation;
@@ -874,6 +869,9 @@ PaintStroke::PaintStroke(bContext *C,
   this->ups = &paint->unified_paint_settings;
   bke::PaintRuntime *paint_runtime = this->paint->runtime;
   this->brush = BKE_paint_brush(this->paint);
+  if (this->brush->tip_settings.flags & BRUSH_TIP_RANDOM_ANGLE) {
+    rng_ = RandomNumberGenerator::from_random_seed();
+  }
   RegionView3D *rv3d = CTX_wm_region_view3d(C);
 
   this->evil_C = C;
