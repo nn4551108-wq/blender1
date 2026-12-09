@@ -3338,13 +3338,13 @@ static void textedit_set_cursor_pos(Button *but, const ARegion *region, const fl
 
   fontscale(&fstyle.points, aspect);
 
-  fontstyle_set(&fstyle);
+  const BLFStyle style = fontstyle_blf(&fstyle);
 
   button_text_password_hide(password_str, but, false);
 
   /* Compute shift due to right-alignment after password filter. */
   if (right_aligned) {
-    int width = BLF_width(fstyle.uifont_id, str + but->ofs, strlen(str + but->ofs));
+    int width = BLF_width(style, str + but->ofs);
     const float align_x_ofs = endx - startx - width;
     startx += max_ff(0.0f, align_x_ofs);
   }
@@ -3358,7 +3358,7 @@ static void textedit_set_cursor_pos(Button *but, const ARegion *region, const fl
     while (i > 0) {
       if (BLI_str_cursor_step_prev_utf8(str, but->ofs, &i)) {
         /* 0.25 == scale factor for less sensitivity */
-        if (BLF_width(fstyle.uifont_id, str + i, (str_last - str) - i) > (startx - xy.x) * 0.25f) {
+        if (BLF_width(style, StringRef(str + i, (str_last - str) - i)) > (startx - xy.x) * 0.25f) {
           break;
         }
       }
@@ -3372,8 +3372,7 @@ static void textedit_set_cursor_pos(Button *but, const ARegion *region, const fl
   /* mouse inside the widget, mouse coords mapped in widget space */
   else {
     but->pos = but->ofs +
-               BLF_str_offset_from_cursor_position(
-                   fstyle.uifont_id, str + but->ofs, strlen(str + but->ofs), int(xy.x - startx));
+               BLF_str_offset_from_cursor_position(style, str + but->ofs, int(xy.x - startx));
   }
 
   button_text_password_hide(password_str, but, true);
@@ -10132,6 +10131,27 @@ Button *region_active_but_prop_get(const ARegion *region,
   return activebut;
 }
 
+Button *region_active_but_dynoverride_target_prop_get(const ARegion *region,
+                                                      PointerRNA *r_ptr,
+                                                      PropertyRNA **r_prop,
+                                                      int *r_index)
+{
+  Button *activebut = region_active_but_get(region);
+
+  if (activebut && activebut->rnapoin.data) {
+    *r_ptr = activebut->dynoverride_target.rnapoin;
+    *r_prop = activebut->dynoverride_target.rnaprop;
+    *r_index = activebut->dynoverride_target.rnaindex;
+  }
+  else {
+    *r_ptr = {};
+    *r_prop = nullptr;
+    *r_index = 0;
+  }
+
+  return activebut;
+}
+
 Button *context_active_but_prop_get(const bContext *C,
                                     PointerRNA *r_ptr,
                                     PropertyRNA **r_prop,
@@ -10139,6 +10159,16 @@ Button *context_active_but_prop_get(const bContext *C,
 {
   ARegion *region_popup = CTX_wm_region_popup(C);
   return region_active_but_prop_get(
+      region_popup ? region_popup : CTX_wm_region(C), r_ptr, r_prop, r_index);
+}
+
+Button *context_active_but_dynoverride_target_prop_get(const bContext *C,
+                                                       PointerRNA *r_ptr,
+                                                       PropertyRNA **r_prop,
+                                                       int *r_index)
+{
+  ARegion *region_popup = CTX_wm_region_popup(C);
+  return region_active_but_dynoverride_target_prop_get(
       region_popup ? region_popup : CTX_wm_region(C), r_ptr, r_prop, r_index);
 }
 
@@ -10233,7 +10263,7 @@ void context_update_anim_flag(const bContext *C)
     for (Block &block : region->runtime->uiblocks) {
       for (Button &but : block.buttons()) {
         button_anim_flag(&but, &anim_eval_context);
-        button_override_flag(CTX_data_main(C), &but);
+        button_override_flag(but);
         if (button_is_decorator(&but)) {
           button_anim_decorate_update_from_flag(static_cast<ButtonDecorator *>(&but));
         }
