@@ -567,7 +567,7 @@ class NODE_OT_add_node(NodeAddOperator, SingleNodeOperator, Operator):
     sync_sockets: BoolProperty(
         name="Sync Sockets",
         default=False,
-        description="Sync the sockets immediately after adding the node",
+        description="Run the node.sockets_sync operator immediately on the new node which update its sockets",
         options={'SKIP_SAVE'},
     )
 
