@@ -93,7 +93,7 @@ BLOCKLIST = [
 
     ### Cycles only tests go here ###
     # ...
-    
+
     # Test is failing. Needs to be updated for EEVEE
     "openpbr_geometry_opacity.blend",
 ]
