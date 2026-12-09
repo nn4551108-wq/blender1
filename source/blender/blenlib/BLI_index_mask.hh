@@ -1470,15 +1470,25 @@ inline void foreach_segment_with_group(const IndexMask &mask,
   const Span<int> offsets = groups.data();
   auto process_segment = [&](const IndexMaskSegment segment, const int64_t segment_pos) {
     const int64_t size = segment.size();
+    /* Without gaps, a group section in the segment ends at the group's end. */
+    const bool is_range = unique_sorted_indices::non_empty_is_range(segment.base_span());
     int group = int(groups.find_group(segment[0]));
     int64_t start = 0;
     while (true) {
       const int64_t group_end = offsets[group + 1];
       int64_t end = size;
       if (segment.last() >= group_end) {
-        end = start + 1;
-        while (segment[end] < group_end) {
-          end++;
+        if (is_range) {
+          end = group_end - segment[0];
+        }
+        else {
+          /* Linear search through the segment is better than binary search for all but large
+           * contiguous mask groups, checking large groups to use binary search gives worse
+           * downsides for more sparse masks. */
+          end = start + 1;
+          while (segment[end] < group_end) {
+            end++;
+          }
         }
       }
       const IndexMaskSegment part = segment.slice(start, end - start);
