@@ -1146,8 +1146,8 @@ MetaData &Result::meta_data_for_write()
 const MetaData &Result::meta_data() const
 {
   if (!meta_data_) {
-    static const MetaData empty_meta_data;
-    return empty_meta_data;
+    static const MetaDataPtr empty_meta_data = MetaData::create();
+    return *empty_meta_data;
   }
   return *meta_data_;
 }
