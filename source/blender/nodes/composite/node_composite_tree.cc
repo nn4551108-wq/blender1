@@ -106,8 +106,6 @@ static void foreach_nodeclass(void *calldata, bke::bNodeClassCallback func)
 static void update(bNodeTree *ntree)
 {
   bke::node_tree_set_output(*ntree);
-
-  ntree_update_reroute_nodes(ntree);
 }
 
 static bool composite_node_tree_socket_type_valid(bke::bNodeTreeType * /*ntreetype*/,
@@ -136,6 +134,10 @@ static bool composite_node_tree_socket_type_valid(bke::bNodeTreeType * /*ntreety
  */
 static bool composite_validate_link(eNodeSocketDatatype from_type, eNodeSocketDatatype to_type)
 {
+  if (ELEM(SOCK_DYNAMIC, from_type, to_type)) {
+    /* Dynamic sockets can be connected to any type. */
+    return true;
+  }
   /* Basic math types can be implicitly converted to each other. */
   if (ELEM(from_type,
            SOCK_FLOAT,

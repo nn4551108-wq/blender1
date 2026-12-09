@@ -74,9 +74,6 @@ static void geometry_node_tree_get_from_context(const bContext *C,
 static void geometry_node_tree_update(bNodeTree *ntree)
 {
   bke::node_tree_set_output(*ntree);
-
-  /* Needed to give correct types to reroutes. */
-  ntree_update_reroute_nodes(ntree);
 }
 
 static void foreach_nodeclass(void *calldata, bke::bNodeClassCallback func)

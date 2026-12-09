@@ -118,11 +118,6 @@ static void localize(bNodeTree *localtree, bNodeTree * /*ntree*/)
 static void localize(bNodeTree * /*localtree*/, bNodeTree * /*ntree*/) {}
 #endif
 
-static void update(bNodeTree *ntree)
-{
-  ntree_update_reroute_nodes(ntree);
-}
-
 static bool texture_node_tree_socket_type_valid(bke::bNodeTreeType * /*ntreetype*/,
                                                 const bke::bNodeSocketType *socket_type)
 {
@@ -147,7 +142,6 @@ void register_node_tree_type_tex()
   // tt->asset_catalog_path_prefix = "Textures";
 
   tt->foreach_nodeclass = foreach_nodeclass;
-  tt->update = update;
   tt->localize = localize;
   tt->get_from_context = texture_get_from_context;
   tt->valid_socket_type = texture_node_tree_socket_type_valid;

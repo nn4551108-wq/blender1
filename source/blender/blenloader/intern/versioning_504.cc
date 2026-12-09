@@ -525,6 +525,19 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
    *
    * \note Keep this message at the bottom of the function.
    */
+
+  /* Keep this versioning always enabled at the bottom of the function. Reroute nodes don't have
+   * storage anymore, but #NodeReroute is still written for forward compatibility, so files saved
+   * by *this* version contain it too. */
+  FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    for (bNode &node : ntree->nodes) {
+      if (node.is_reroute() && node.storage) {
+        MEM_delete(static_cast<NodeReroute *>(node.storage));
+        node.storage = nullptr;
+      }
+    }
+  }
+  FOREACH_NODETREE_END;
 }
 
 }  // namespace blender

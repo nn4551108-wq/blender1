@@ -115,14 +115,10 @@ static void fix_built_in_curve_attribute_defaults(Main *bmain)
   }
 }
 
-static void node_reroute_add_storage(bNodeTree &tree)
+static void node_reroute_version_socket_identifiers(bNodeTree &tree)
 {
   for (bNode *node : tree.all_nodes()) {
     if (node->is_reroute()) {
-      if (node->storage != nullptr) {
-        continue;
-      }
-
       bNodeSocket &input = *node->inputs.first();
       bNodeSocket &output = *node->outputs.first();
 
@@ -132,10 +128,6 @@ static void node_reroute_add_storage(bNodeTree &tree)
        * declarations. */
       version_node_socket_identifier_set(input, "Input");
       version_node_socket_identifier_set(output, "Output");
-
-      NodeReroute *data = MEM_new<NodeReroute>(__func__);
-      STRNCPY_UTF8(data->type_idname, input.idname);
-      node->storage = data;
     }
   }
 }
@@ -458,7 +450,7 @@ void blo_do_versions_403(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 403, 24)) {
     FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
-      node_reroute_add_storage(*ntree);
+      node_reroute_version_socket_identifiers(*ntree);
     }
     FOREACH_NODETREE_END;
   }

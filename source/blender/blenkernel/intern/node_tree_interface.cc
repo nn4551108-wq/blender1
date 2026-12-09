@@ -1299,7 +1299,17 @@ bNodeTreeInterfaceSocket *add_interface_socket_from_node(
   ntree.ensure_topology_cache();
 
   BLI_assert(from_sock.typeinfo);
-  const StringRef socket_type = from_sock.typeinfo->idname.ref();
+  StringRef socket_type = from_sock.typeinfo->idname.ref();
+  bool use_inferred_type = false;
+  if (from_sock.type == SOCK_DYNAMIC && from_node.is_reroute()) {
+    /* Reroutes only pass on values, so use the type of these values. */
+    if (const bNodeSocketType *typeinfo = node_socket_type_find_static(
+            node_socket_display_type(from_sock)))
+    {
+      socket_type = typeinfo->idname.ref();
+      use_inferred_type = typeinfo->type != SOCK_DYNAMIC;
+    }
+  }
   const bool is_input = in_out ? bool(*in_out & SOCK_IN) : from_sock.is_input();
 
   bNodeTreeInterfaceSocket *iosock = nullptr;
@@ -1351,7 +1361,8 @@ bNodeTreeInterfaceSocket *add_interface_socket_from_node(
     return nullptr;
   }
   const bke::bNodeSocketType &typeinfo = iosock->socket_typeinfo();
-  if (typeinfo.interface_from_socket) {
+  /* The reroute socket itself has no value to copy. */
+  if (typeinfo.interface_from_socket && !use_inferred_type) {
     typeinfo.interface_from_socket(&ntree.id, iosock, &from_node, &from_sock);
   }
   return iosock;

@@ -2220,6 +2220,10 @@ struct NodeFrame {
   short label_size = 0;
 };
 
+/**
+ * Reroute sockets are dynamic now, so this is only written for forward compatibility. It is freed
+ * by versioning when reading files.
+ */
 struct NodeReroute {
   DNA_DEFINE_CXX_METHODS(NodeReroute)
 

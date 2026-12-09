@@ -13,8 +13,6 @@
 #include "DNA_node_types.h"
 #include "DNA_space_types.h"
 
-#include "BLI_array.hh"
-#include "BLI_disjoint_set.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
 #include "BLI_multi_value_map.hh"
@@ -24,7 +22,6 @@
 #include "BLI_string.hh"
 #include "BLI_string_ref.hh"
 #include "BLI_string_utf8.hh"
-#include "BLI_vector_set.hh"
 
 #include "BLT_translation.hh"
 
@@ -604,47 +601,8 @@ void register_node_type_frame()
 
 static void node_reroute_declare(nodes::NodeDeclarationBuilder &b)
 {
-  const bNode *node = b.node_or_null();
-  if (node == nullptr) {
-    return;
-  }
-
-  const UString socket_idname(static_cast<const NodeReroute *>(node->storage)->type_idname);
-  b.add_input<nodes::decl::Custom>("Input"_ustr)
-      .idname(socket_idname)
-      .structure_type(nodes::StructureType::Dynamic);
-  b.add_output<nodes::decl::Custom>("Output"_ustr)
-      .idname(socket_idname)
-      .structure_type(nodes::StructureType::Dynamic);
-}
-
-static void node_reroute_init(bNodeTree * /*ntree*/, bNode *node)
-{
-  NodeReroute *data = MEM_new<NodeReroute>(__func__);
-  STRNCPY(data->type_idname, "NodeSocketColor");
-  node->storage = data;
-}
-
-static bool node_reroute_poll_instance(const bNode *node,
-                                       const bNodeTree *nodetree,
-                                       const char **r_disabled_hint)
-{
-  const NodeReroute &data = *static_cast<NodeReroute *>(node->storage);
-  bke::bNodeSocketType *socket_type = bke::node_socket_type_find(data.type_idname);
-  if (!socket_type) {
-    if (r_disabled_hint) {
-      *r_disabled_hint = "Socket type not found";
-    }
-    return false;
-  }
-  bke::bNodeTreeType &tree_type = *nodetree->typeinfo;
-  if (tree_type.valid_socket_type && !tree_type.valid_socket_type(&tree_type, socket_type)) {
-    if (r_disabled_hint) {
-      *r_disabled_hint = "Socket type not supported";
-    }
-    return false;
-  }
-  return true;
+  b.add_input<nodes::decl::Dynamic>("Input"_ustr);
+  b.add_output<nodes::decl::Dynamic>("Output"_ustr);
 }
 
 void register_node_type_reroute()
@@ -660,149 +618,8 @@ void register_node_type_reroute()
   ntype->enum_name_legacy = "REROUTE";
   ntype->nclass = NODE_CLASS_LAYOUT;
   ntype->declare = node_reroute_declare;
-  ntype->initfunc = node_reroute_init;
-  node_type_storage(*ntype,
-                    "NodeReroute",
-                    node_free_standard_storage<NodeReroute>,
-                    node_copy_standard_storage<NodeReroute>);
-  ntype->poll_instance = node_reroute_poll_instance;
 
   bke::node_register_type(*ntype);
-}
-
-struct RerouteTargetPriority {
-  int node_i = std::numeric_limits<int>::max();
-  int socket_in_node_i = std::numeric_limits<int>::max();
-
-  RerouteTargetPriority() = default;
-  RerouteTargetPriority(const bNodeSocket &socket)
-      : node_i(socket.owner_node().index()), socket_in_node_i(socket.index())
-  {
-  }
-
-  bool operator>(const RerouteTargetPriority other)
-  {
-    if (this->node_i == other.node_i) {
-      return this->socket_in_node_i < other.socket_in_node_i;
-    }
-    return this->node_i < other.node_i;
-  }
-};
-
-void ntree_update_reroute_nodes(bNodeTree *ntree)
-{
-  ntree->ensure_topology_cache();
-
-  const Span<bNode *> all_reroute_nodes = ntree->nodes_by_type("NodeReroute"_ustr);
-
-  VectorSet<int> reroute_nodes;
-  for (const bNode *reroute : all_reroute_nodes) {
-    reroute_nodes.add(reroute->index());
-  }
-
-  /* Any reroute can be connected only to one source, or can be not connected at all.
-   * So reroute forms a trees. It is possible that there will be cycle, but such cycle
-   * can be only one in strongly connected set of reroutes. To propagate a types from
-   * some certain target to all the reroutes in such a tree we need to know all such
-   * a trees and all possible targets for each tree. */
-  DisjointSet reroutes_groups(reroute_nodes.size());
-
-  for (const bNode *src_reroute : all_reroute_nodes) {
-    const int src_reroute_i = reroute_nodes.index_of(src_reroute->index());
-    for (const bNodeSocket *dst_socket :
-         src_reroute->output_sockets().first()->directly_linked_sockets())
-    {
-      const bNode &dst_node = dst_socket->owner_node();
-      if (!dst_node.is_reroute()) {
-        continue;
-      }
-      const int dst_reroute_i = reroute_nodes.index_of(dst_node.index());
-      reroutes_groups.join(src_reroute_i, dst_reroute_i);
-    }
-  }
-
-  VectorSet<int> reroute_groups;
-  for (const int reroute_i : reroute_nodes.index_range()) {
-    const int root_reroute_i = reroutes_groups.find_root(reroute_i);
-    reroute_groups.add(root_reroute_i);
-  }
-
-  /* Any reroute can have only one source and many destination targets. Type propagation considers
-   * source as target with highest priority. */
-  Array<const bke::bNodeSocketType *> dst_type_by_reroute_group(reroute_groups.size(), nullptr);
-  Array<const bke::bNodeSocketType *> src_type_by_reroute_group(reroute_groups.size(), nullptr);
-
-  /* Reroute type priority based on the indices of target sockets in the node and the nodes in the
-   * tree. */
-  Array<RerouteTargetPriority> reroute_group_dst_type_priority(reroute_groups.size(),
-                                                               RerouteTargetPriority{});
-
-  for (const bNodeLink *link : ntree->all_links()) {
-    const bNode *src_node = link->fromnode;
-    const bNode *dst_node = link->tonode;
-
-    if (src_node->is_reroute() == dst_node->is_reroute()) {
-      continue;
-    }
-
-    if (!dst_node->is_reroute()) {
-      const int src_reroute_i = reroute_nodes.index_of(src_node->index());
-      const int src_reroute_root_i = reroutes_groups.find_root(src_reroute_i);
-      const int src_reroute_group_i = reroute_groups.index_of(src_reroute_root_i);
-
-      const RerouteTargetPriority type_priority(*link->tosock);
-      if (reroute_group_dst_type_priority[src_reroute_group_i] > type_priority) {
-        continue;
-      }
-
-      reroute_group_dst_type_priority[src_reroute_group_i] = type_priority;
-
-      const bNodeSocket *dst_socket = link->tosock;
-      /* There could be a function which will choose best from
-       * #dst_type_by_reroute_group and #dst_socket, but right now this match behavior as-is. */
-      dst_type_by_reroute_group[src_reroute_group_i] = dst_socket->typeinfo;
-      continue;
-    }
-
-    BLI_assert(!src_node->is_reroute());
-    const int dst_reroute_i = reroute_nodes.index_of(dst_node->index());
-    const int dst_reroute_root_i = reroutes_groups.find_root(dst_reroute_i);
-    const int dst_reroute_group_i = reroute_groups.index_of(dst_reroute_root_i);
-
-    const bNodeSocket *src_socket = link->fromsock;
-    /* There could be a function which will choose best from
-     * #src_type_by_reroute_group and #src_socket, but right now this match behavior as-is. */
-    src_type_by_reroute_group[dst_reroute_group_i] = src_socket->typeinfo;
-  }
-
-  const Span<bNode *> all_nodes = ntree->all_nodes();
-  for (const int reroute_i : reroute_nodes.index_range()) {
-    const int reroute_root_i = reroutes_groups.find_root(reroute_i);
-    const int reroute_group_i = reroute_groups.index_of(reroute_root_i);
-
-    const bke::bNodeSocketType *reroute_type = nullptr;
-    if (dst_type_by_reroute_group[reroute_group_i] != nullptr) {
-      reroute_type = dst_type_by_reroute_group[reroute_group_i];
-    }
-    if (src_type_by_reroute_group[reroute_group_i] != nullptr) {
-      reroute_type = src_type_by_reroute_group[reroute_group_i];
-    }
-
-    if (reroute_type == nullptr) {
-      const int root_node_index = reroute_nodes[reroute_root_i];
-      const bNode &root_reroute = *all_nodes[root_node_index];
-      const bNodeSocket *root_socket = root_reroute.inputs.first();
-      reroute_type = root_socket->typeinfo;
-    }
-
-    const int reroute_index = reroute_nodes[reroute_i];
-    bNode &reroute_node = *all_nodes[reroute_index];
-    NodeReroute *storage = static_cast<NodeReroute *>(reroute_node.storage);
-    if (reroute_type->idname != storage->type_idname) {
-      reroute_type->idname.ref().copy_utf8_truncated(storage->type_idname);
-      nodes::update_node_declaration_and_sockets(*ntree, reroute_node);
-    }
-  }
 }
 
 bool bke::node_is_connected_to_output(const bNodeTree &ntree, const bNode &node)

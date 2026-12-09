@@ -1069,6 +1069,23 @@ static void initialize_legacy_socket_storage(bNode &node)
   }
 }
 
+/**
+ * Reroute nodes used to store their socket type, which older versions use to build the sockets.
+ * The returned storage has to be freed after writing.
+ */
+static NodeReroute *create_legacy_reroute_storage(const bNode &node)
+{
+  NodeReroute *storage = MEM_new<NodeReroute>(__func__);
+  const eNodeSocketDatatype type = node_socket_display_type(*node.outputs.first());
+  const bNodeSocketType *typeinfo = ELEM(type, SOCK_DYNAMIC, SOCK_CUSTOM) ?
+                                        nullptr :
+                                        node_socket_type_find_static(type);
+  /* The default type of new reroute nodes in older versions. */
+  const StringRef idname = typeinfo ? typeinfo->idname.ref() : StringRef("NodeSocketColor");
+  idname.copy_utf8_truncated(storage->type_idname);
+  return storage;
+}
+
 static const Map<StringRef, StringRef> &subtype_pixel_to_none()
 {
   static const Map<StringRef, StringRef> map = {
@@ -1525,9 +1542,15 @@ void node_tree_blend_write(BlendWriter *writer, bNodeTree *ntree)
     forward_compat::write_legacy_properties(*ntree, ids_to_restore);
   }
 
+  Vector<NodeReroute *> legacy_reroute_storages;
   for (bNode *node : ntree->all_nodes()) {
+    NodeReroute *legacy_reroute_storage = nullptr;
     if (!writer->is_undo()) {
       forward_compat::write_legacy_dynamic_socket_types(*ntree, *node);
+      if (node->is_reroute()) {
+        legacy_reroute_storage = forward_compat::create_legacy_reroute_storage(*node);
+        legacy_reroute_storages.append(legacy_reroute_storage);
+      }
     }
     if (ntree->type == NTREE_SHADER && node->type_legacy == SH_NODE_BSDF_HAIR_PRINCIPLED) {
       /* For Principled Hair BSDF, also write to `node->custom1` for forward compatibility, because
@@ -1537,14 +1560,20 @@ void node_tree_blend_write(BlendWriter *writer, bNodeTree *ntree)
       node->custom1 = data->parametrization;
     }
 
-    writer->write_struct(node, [](BlendStructWriter<bNode> &struct_writer) {
+    writer->write_struct(node, [&](BlendStructWriter<bNode> &struct_writer) {
       bNode &shallow_node = struct_writer.shallow_data;
       shallow_node.runtime = nullptr;
       shallow_node.typeinfo = nullptr;
       if (shallow_node.num_panel_states == 0) {
         shallow_node.panel_states_array = nullptr;
       }
+      if (legacy_reroute_storage) {
+        shallow_node.storage = legacy_reroute_storage;
+      }
     });
+    if (legacy_reroute_storage) {
+      writer->write_struct(legacy_reroute_storage);
+    }
 
     if (node->prop) {
       IDP_BlendWrite(writer, node->prop);
@@ -1600,6 +1629,9 @@ void node_tree_blend_write(BlendWriter *writer, bNodeTree *ntree)
   if (!writer->is_undo()) {
     for (bNode *node : ntree->all_nodes()) {
       node_free_legacy_socket_storage(*node);
+    }
+    for (NodeReroute *storage : legacy_reroute_storages) {
+      MEM_delete(storage);
     }
     for (const auto &item : ids_to_restore.items()) {
       *item.key = item.value;

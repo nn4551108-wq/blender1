@@ -150,12 +150,14 @@ static void localize(bNodeTree *localtree, bNodeTree * /*ntree*/)
 static void update(bNodeTree *ntree)
 {
   bke::node_tree_set_output(*ntree);
-
-  ntree_update_reroute_nodes(ntree);
 }
 
 static bool shader_validate_link(eNodeSocketDatatype from, eNodeSocketDatatype to)
 {
+  if (ELEM(SOCK_DYNAMIC, from, to)) {
+    /* Dynamic sockets can be connected to any type. */
+    return true;
+  }
   /* Can't connect shader into other socket types, other way around is fine
    * since it will be interpreted as emission. */
   if (from == SOCK_SHADER) {

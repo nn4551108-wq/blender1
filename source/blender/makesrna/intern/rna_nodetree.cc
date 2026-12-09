@@ -405,6 +405,7 @@ const EnumPropertyItem prop_shader_output_target_items[] = {
 #  include "BLF_api.hh"
 
 #  include "BKE_dynamic_override.hh"
+#  include "BKE_node_runtime.hh"
 #  include "BKE_scene.hh"
 
 #  include "DEG_depsgraph_query.hh"
@@ -3016,28 +3017,31 @@ static void rna_GroupOutput_is_active_output_set(PointerRNA *ptr, bool value)
   }
 }
 
-static void rna_reroute_node_socket_type_set(PointerRNA *ptr, const char *value)
+/** The idname of the reroute's inferred socket type, see #NodeReroute. */
+static StringRefNull rna_reroute_node_socket_idname(const bNode &node)
 {
-  const bNodeTree &ntree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
-  bke::bNodeTreeType *ntree_type = ntree.typeinfo;
+  const bNodeSocket &socket = *node.outputs.first();
+  if (const bke::bNodeSocketType *typeinfo = bke::node_socket_type_find_static(
+          bke::node_socket_display_type(socket)))
+  {
+    return typeinfo->idname.ref();
+  }
+  return socket.idname;
+}
 
-  bNode &node = *ptr->data_as<bNode>();
+static void rna_reroute_node_socket_idname_get(PointerRNA *ptr, char *value)
+{
+  rna_reroute_node_socket_idname(*ptr->data_as<bNode>()).copy_unsafe(value);
+}
 
-  if (value == nullptr) {
-    return;
-  }
-  bke::bNodeSocketType *socket_type = bke::node_socket_type_find(value);
-  if (socket_type == nullptr) {
-    return;
-  }
-  if (socket_type->subtype != PROP_NONE) {
-    return;
-  }
-  if (ntree_type->valid_socket_type && !ntree_type->valid_socket_type(ntree_type, socket_type)) {
-    return;
-  }
-  NodeReroute *storage = static_cast<NodeReroute *>(node.storage);
-  STRNCPY(storage->type_idname, value);
+static int rna_reroute_node_socket_idname_length(PointerRNA *ptr)
+{
+  return rna_reroute_node_socket_idname(*ptr->data_as<bNode>()).size();
+}
+
+static void rna_reroute_node_socket_idname_set(PointerRNA * /*ptr*/, const char * /*value*/)
+{
+  /* The type is inferred from links, so it can't be set anymore. */
 }
 
 static void rna_implicit_conversion_node_socket_type_set(PointerRNA *ptr, const char *value)
@@ -3906,13 +3910,15 @@ static void rna_def_function_node(BlenderRNA *brna)
 
 static void def_reroute(BlenderRNA * /*brna*/, StructRNA *srna)
 {
-  RNA_def_struct_sdna_from(srna, "NodeReroute", "storage");
-
   PropertyRNA *prop = RNA_def_property(srna, "socket_idname", PROP_STRING, PROP_NONE);
-  RNA_def_property_string_sdna(prop, nullptr, "type_idname");
-  RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_reroute_node_socket_type_set");
-  RNA_def_property_ui_text(prop, "Type of socket", "");
-  RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_socket_update");
+  RNA_def_property_string_funcs(prop,
+                                "rna_reroute_node_socket_idname_get",
+                                "rna_reroute_node_socket_idname_length",
+                                "rna_reroute_node_socket_idname_set");
+  RNA_def_property_ui_text(
+      prop, "Type of socket", "Inferred type of the sockets. Setting it has no effect");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_deprecated(prop, "Replaced by dynamic type", 504, 600);
 }
 
 static void def_implicit_conversion(BlenderRNA * /*brna*/, StructRNA *srna)

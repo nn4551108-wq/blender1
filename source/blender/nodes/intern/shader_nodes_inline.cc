@@ -2156,11 +2156,62 @@ class ShaderNodesInliner {
     return copied_node;
   }
 
+  /** The type of the value itself, which is necessary when it comes from a dynamic socket. */
+  static const bke::bNodeSocketType *get_value_socket_type(const SocketValue &value)
+  {
+    if (const auto *linked_value = std::get_if<LinkedSocketValue>(&value.value)) {
+      return linked_value->socket->typeinfo;
+    }
+    if (const auto *primitive_value = std::get_if<PrimitiveSocketValue>(&value.value)) {
+      const eNodeSocketDatatype type = std::visit(
+          [](const auto &value) {
+            using T = std::decay_t<decltype(value)>;
+            if constexpr (std::is_same_v<T, int>) {
+              return SOCK_INT;
+            }
+            else if constexpr (std::is_same_v<T, float>) {
+              return SOCK_FLOAT;
+            }
+            else if constexpr (std::is_same_v<T, bool>) {
+              return SOCK_BOOLEAN;
+            }
+            else if constexpr (std::is_same_v<T, ColorGeometry4f>) {
+              return SOCK_RGBA;
+            }
+            else if constexpr (std::is_same_v<T, float3>) {
+              return SOCK_VECTOR;
+            }
+            else if constexpr (std::is_same_v<T, MenuValue>) {
+              return SOCK_MENU;
+            }
+            else {
+              static_assert(std::is_same_v<T, std::string>);
+              return SOCK_STRING;
+            }
+          },
+          primitive_value->value);
+      return bke::node_socket_type_find_static(type);
+    }
+    return nullptr;
+  }
+
   /** Converts the given socket value if necessary. */
   SocketValue handle_implicit_conversion(const SocketValue &src_value,
                                          const bke::bNodeSocketType &from_socket_type,
                                          const bke::bNodeSocketType &to_socket_type)
   {
+    if (to_socket_type.type == SOCK_DYNAMIC) {
+      /* Dynamic sockets (e.g. on reroute nodes) pass values through without conversion. */
+      return src_value;
+    }
+    if (from_socket_type.type == SOCK_DYNAMIC) {
+      if (const bke::bNodeSocketType *value_type = get_value_socket_type(src_value)) {
+        if (value_type->type != SOCK_DYNAMIC) {
+          return this->handle_implicit_conversion(src_value, *value_type, to_socket_type);
+        }
+      }
+      return src_value;
+    }
     if (from_socket_type.type == to_socket_type.type) {
       return src_value;
     }

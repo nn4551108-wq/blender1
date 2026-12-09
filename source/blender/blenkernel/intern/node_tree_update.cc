@@ -674,12 +674,10 @@ class NodeTreeMainUpdater {
 
     this->propagate_runtime_flags(ntree);
 
-    if (ntree.type == NTREE_GEOMETRY) {
+    node_dynamic_type_inferencing::update_inferred_types(ntree);
+    /* Before propagating enum definitions, because this can create menu sockets. */
+    if (nodes::store_first_inferred_dynamic_types(ntree)) {
       node_dynamic_type_inferencing::update_inferred_types(ntree);
-      /* Before propagating enum definitions, because this can create menu sockets. */
-      if (nodes::store_first_inferred_dynamic_types(ntree)) {
-        node_dynamic_type_inferencing::update_inferred_types(ntree);
-      }
     }
 
     if (ELEM(ntree.type, NTREE_GEOMETRY, NTREE_COMPOSIT, NTREE_SHADER)) {
@@ -1686,17 +1684,21 @@ class NodeTreeMainUpdater {
         continue;
       }
       if (ntree.typeinfo->validate_link) {
-        const eNodeSocketDatatype from_type = link.fromsock->type;
-        const eNodeSocketDatatype to_type = link.tosock->type;
+        /* Use the inferred types of dynamic sockets, so that links that can never pass a value of
+         * the right type are invalid, e.g. a link from a reroute that passes a geometry. */
+        const eNodeSocketDatatype from_type = node_socket_display_type(*link.fromsock);
+        const eNodeSocketDatatype to_type = node_socket_display_type(*link.tosock);
         if (!ntree.typeinfo->validate_link(from_type, to_type)) {
+          const bNodeSocketType *from_typeinfo = node_socket_type_find_static(from_type);
+          const bNodeSocketType *to_typeinfo = node_socket_type_find_static(to_type);
           link.flag &= ~NODE_LINK_VALID;
           ntree.runtime->link_errors.add(
               NodeLinkKey{link},
-              NodeLinkError{fmt::format("{}: {} " BLI_STR_UTF8_BLACK_RIGHT_POINTING_SMALL_TRIANGLE
-                                        " {}",
-                                        TIP_("Conversion is not supported"),
-                                        TIP_(link.fromsock->typeinfo->label),
-                                        TIP_(link.tosock->typeinfo->label))});
+              NodeLinkError{fmt::format(
+                  "{}: {} " BLI_STR_UTF8_BLACK_RIGHT_POINTING_SMALL_TRIANGLE " {}",
+                  TIP_("Conversion is not supported"),
+                  TIP_(from_typeinfo ? from_typeinfo->label : link.fromsock->typeinfo->label),
+                  TIP_(to_typeinfo ? to_typeinfo->label : link.tosock->typeinfo->label))});
           continue;
         }
       }
