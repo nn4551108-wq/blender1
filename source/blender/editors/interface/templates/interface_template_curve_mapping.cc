@@ -948,7 +948,7 @@ void template_curve_mapping_preview(Layout *layout,
   curve_but->preview_labels = labels;
   curve_but->rnapoin = *ptr;
   curve_but->rnaprop = prop;
-  button_func_set(curve_but, std::move(on_click));
+  curve_but->preview_on_click = std::move(on_click);
 
   block_lock_clear(block);
 }

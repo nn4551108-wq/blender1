@@ -8145,12 +8145,12 @@ static int colorband_stop_at(const Block *block, const Button *but, const ColorB
 }
 
 static int handle_preview_button_click(bContext *C,
-                                       Button *but,
+                                       const std::function<void(bContext &)> &on_click,
                                        HandleButtonData *data,
                                        const wmEvent *event)
 {
-  if (but->apply_func && event->type == LEFTMOUSE && event->val == KM_PRESS) {
-    but->apply_func(*C);
+  if (on_click && event->type == LEFTMOUSE && event->val == KM_PRESS) {
+    on_click(*C);
     ED_region_tag_redraw(data->region);
     return WM_UI_HANDLER_BREAK;
   }
@@ -8168,7 +8168,7 @@ static int do_but_COLORBAND(
 
   if (data->state == BUTTON_STATE_HIGHLIGHT) {
     if (but_colorband->is_preview) {
-      return handle_preview_button_click(C, but, data, event);
+      return handle_preview_button_click(C, but_colorband->preview_on_click, data, event);
     }
     /* Show hints in the status bar. */
     if (!data->changed_wokspace_status) {
@@ -8393,7 +8393,7 @@ static int do_but_CURVE(
 
   if (data->state == BUTTON_STATE_HIGHLIGHT) {
     if (but_cumap->is_preview) {
-      return handle_preview_button_click(C, but, data, event);
+      return handle_preview_button_click(C, but_cumap->preview_on_click, data, event);
     }
     if (event->type == LEFTMOUSE && event->val == KM_PRESS) {
       CurveMapping *cumap = reinterpret_cast<CurveMapping *>(but->poin);

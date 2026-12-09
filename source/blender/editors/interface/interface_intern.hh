@@ -559,6 +559,7 @@ struct ButtonHSVCube : public Button {
 struct ButtonColorBand : public Button {
   ColorBand *edit_coba = nullptr;
   bool is_preview = false;
+  std::function<void(bContext &)> preview_on_click;
 };
 
 /** Derived struct for #ButtonType::CurveProfile. */
@@ -572,6 +573,7 @@ struct ButtonCurveMapping : public Button {
   eButGradientType gradient_type = GRAD_SV;
   bool is_preview = false;
   CurveMappingLabels preview_labels = CurveMappingLabels::None;
+  std::function<void(bContext &)> preview_on_click;
 };
 
 /** Derived struct for #ButtonType::HotkeyEvent. */

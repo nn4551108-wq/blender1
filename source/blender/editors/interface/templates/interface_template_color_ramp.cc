@@ -458,7 +458,7 @@ void template_color_ramp_preview(Layout *layout,
   colorband_but->rnapoin = *ptr;
   colorband_but->rnaprop = prop;
   colorband_but->is_preview = true;
-  button_func_set(colorband_but, std::move(on_click));
+  colorband_but->preview_on_click = std::move(on_click);
 
   block_lock_clear(block);
 }
