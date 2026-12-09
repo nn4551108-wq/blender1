@@ -167,8 +167,6 @@ class TestDynamicOverrides(TestHelper):
         self.assertEqual(len(obj_dynoverride_rule.override_values.bl_rna.properties), 3)
         self.assertEqual(len(obj_dynoverride_rule.original_values.bl_rna.properties), 3)
 
-        print(dir(obj_dynoverride_rule.override_values))
-
         mod1_angle_identifier = "modifiers__AVeryVeryVeryLongAndBoringNameThatIsJustVer_c15b8691"
         mod2_angle_identifier = "modifiers__AVeryVeryVeryLongAndBoringNameThatIsJustVer_02122dc9"
         self.assertTrue(hasattr(obj_dynoverride_rule.override_values, mod1_angle_identifier))
