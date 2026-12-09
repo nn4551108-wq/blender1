@@ -2,3 +2,4 @@ Referenced by pull request #167929, Fix: Core: Crash after renaming data with a 
 Referenced by pull request #167931, Fix: Core: Invalid memory access with invalid dynamic override RNA path
 Referenced by pull request #167932, Fix: Core: Copying a dynamic override adds users to the target ID
 Referenced by pull request #167933, Fix: Core: Dynamic override RNA paths do not resolve
+Referenced by pull request #167934, Fix: Core: Dynamic override rule names escaped on every rename
