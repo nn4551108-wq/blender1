@@ -2410,11 +2410,12 @@ static wmOperatorStatus select_by_type_exec(bContext *C, wmOperator *op)
       return OPERATOR_CANCELLED;
     }
     if (SummaryChannel *root = arena->root()) {
-      foreach_channel(*root, [&](AnimationChannel &channel) {
-        if (channel.type() != AnimationChannelType::DATA) {
-          return;
-        }
+      const ChannelVisitRule visit_rule = ChannelVisitRule::DATACHANNEL |
+                                          ChannelVisitRule::DATA_EDITABLE;
+      foreach_channel(*root, visit_rule, [&](AnimationChannel &channel) {
+        BLI_assert(channel.type() == AnimationChannelType::DATA);
         DataChannel &data_channel = static_cast<DataChannel &>(channel);
+
         if (data_channel.data_type() != DataChannelType::FCURVE) {
           return;
         }
