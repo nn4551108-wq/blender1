@@ -1270,18 +1270,22 @@ static bool delete_action_keys(bContext &C)
       DataChannel &data_channel = static_cast<DataChannel &>(channel);
       if (delete_selected_keys(data_channel)) {
         modified_channels.append(&data_channel);
+        changed_final = true;
       }
     });
 
     /* Cleanup stage for empty FCurves. */
-    Set<void *> modified_data;
+    Set<void *> deleted_data;
     for (DataChannel *data_channel : modified_channels) {
       switch (data_channel->data_type()) {
         case DataChannelType::DRIVER:
         case DataChannelType::FCURVE: {
           FCurve *fcurve = data_channel->get_source<FCurve>();
+          if (deleted_data.contains(fcurve)) {
+            break;
+          }
           if (BKE_fcurve_is_empty(fcurve)) {
-            ed::animfilter::delete_datachannel_source(*data_channel, modified_data);
+            ed::animfilter::delete_datachannel_source(*data_channel, deleted_data);
           }
           break;
         }

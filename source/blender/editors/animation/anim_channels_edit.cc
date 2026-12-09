@@ -2968,17 +2968,17 @@ static wmOperatorStatus animchannels_delete_exec(bContext *C, wmOperator * /*op*
 
     Vector<DataChannel *> datachannels_to_delete;
     const ChannelVisitRule visit_rule = ChannelVisitRule::SELECTED | ChannelVisitRule::VISIBLE |
-                                        ChannelVisitRule::IGNORE_CHILDREN_OF_VISITED |
-                                        ChannelVisitRule::DATA_EDITABLE;
+                                        ChannelVisitRule::IGNORE_CHILDREN_OF_VISITED;
     foreach_channel(
         *arena->root(), visit_rule, [&datachannels_to_delete](AnimationChannel &channel) {
           /* We visit all children since deleting a summary channel should delete all child
            * channels. */
-          foreach_channel(
-              channel, ChannelVisitRule::DATACHANNEL, [&](AnimationChannel &child_channel) {
-                BLI_assert(child_channel.type() == AnimationChannelType::DATA);
-                datachannels_to_delete.append(static_cast<DataChannel *>(&child_channel));
-              });
+          const ChannelVisitRule data_visit_rule = ChannelVisitRule::DATACHANNEL |
+                                                   ChannelVisitRule::DATA_EDITABLE;
+          foreach_channel(channel, data_visit_rule, [&](AnimationChannel &child_channel) {
+            BLI_assert(child_channel.type() == AnimationChannelType::DATA);
+            datachannels_to_delete.append(static_cast<DataChannel *>(&child_channel));
+          });
         });
 
     /* We have to track which data was freed because the same data may be present in different
