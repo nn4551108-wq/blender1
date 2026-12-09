@@ -429,13 +429,13 @@ static void block_bounds_calc_text(Block *block, float offset)
   std::unique_ptr<Button> *col_bt;
   int i = 0, j, x1addval = offset;
 
-  fontstyle_set(&style->widget);
+  const BLFStyle blf_style = fontstyle_blf(&style->widget);
   std::unique_ptr<Button> *end = block->buttons_ptrs.end();
 
   std::unique_ptr<Button> *init_col_bt = block->buttons_ptrs.begin();
   for (std::unique_ptr<Button> *bt = init_col_bt; bt < end; bt++) {
     if (!ELEM((*bt)->type, ButtonType::Sepr, ButtonType::SeprLine, ButtonType::SeprSpacer)) {
-      j = BLF_width(style->widget.uifont_id, (*bt)->drawstr.c_str(), (*bt)->drawstr.size());
+      j = BLF_width(blf_style, (*bt)->drawstr);
 
       i = std::max(j, i);
     }
@@ -574,15 +574,27 @@ static void block_bounds_calc_centered_pie(Block *block)
 }
 
 static void block_bounds_calc_popup(
-    wmWindow *window, Block *block, BlockBoundsCalc bounds_calc, const int xy[2], int r_xy[2])
+    wmWindow *window, Block *block, BlockBoundsCalc bounds_calc, const int xy_init[2], int r_xy[2])
 {
   const int oldbounds = block->bounds;
 
+  /* The cursor location which may be adjusted if needed. */
+  int xy[2] = {xy_init[0], xy_init[1]};
+
   /* Place the default button under the cursor. */
   if (bounds_calc == BLOCK_BOUNDS_POPUP_MOUSE) {
-    if (const Button *but = block_active_default_button_find(block)) {
-      block->bounds_offset[0] = -(but->rect.xmin + 0.8f * BLI_rctf_size_x(&but->rect));
-      block->bounds_offset[1] = -BLI_rctf_cent_y(&but->rect);
+    /* Manipulate `xy` to simulate the cursor being positioned where the active-default button is.
+     * Use this instead of `block->bounds_offset` so refreshing keeps the popup's location,
+     * see: #167690. */
+    if (!block->handle->refresh) {
+      if (const Button *but = block_active_default_button_find(block)) {
+        const int but_offset[2] = {
+            int(-(but->rect.xmin + 0.8f * BLI_rctf_size_x(&but->rect))),
+            int(-BLI_rctf_cent_y(&but->rect)),
+        };
+        xy[0] += but_offset[0] - block->bounds_offset[0];
+        xy[1] += but_offset[1] - block->bounds_offset[1];
+      }
     }
   }
 
@@ -4728,7 +4740,7 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
   const int max_rows = std::max(int(vertical_space / row_height) - 1, 1);
 
   float text_width = 0.0f;
-  BLF_size(BLF_default(), style_get()->widget.points * UI_SCALE_FAC);
+  const BLFStyle blf_style = fontstyle_blf(&style_get()->widget);
   int col_rows = 0;
   float col_width = 0.0f;
 
@@ -4749,7 +4761,7 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
       has_item_with_icon = true;
     }
     if (item->name && item->name[0]) {
-      float item_width = BLF_width(BLF_default(), item->name, BLF_DRAW_STR_DUMMY_MAX);
+      float item_width = BLF_width(blf_style, item->name);
       col_width = std::max(col_width, item_width + (100.0f * UI_SCALE_FAC));
     }
     rows = std::max(rows, col_rows);
@@ -6883,27 +6895,37 @@ void init()
 
 void init_userdef()
 {
-  /* Initialize UI variables from values set in the preferences. */
+  /* Initialize UI variables from values set in the preferences. Fonts may
+   * have been reloaded, so cached layouts using them are invalidated. */
   style_init();
+  label_markdown_layout_invalidate();
 }
 
 void reinit_font()
 {
   style_init();
+  label_markdown_layout_invalidate();
 }
 
 void update_text_styles()
 {
-  if (BLF_has_variable_weight(0)) {
+  const int fontid = BLF_default_style().fontid;
+  if (BLF_has_variable_weight(fontid)) {
     return;
   }
 
   uiStyle *style = U.uistyles.first();
-  const int weight = BLF_default_weight(0);
+  const int weight = BLF_default_weight(fontid);
+  const bool widget_weight_changed = (style->widget.character_weight != weight);
   style->paneltitle.character_weight = weight;
   style->grouplabel.character_weight = weight;
   style->widget.character_weight = weight;
   style->tooltip.character_weight = weight;
+
+  /* The default style takes its weight from the widget style. */
+  if (widget_weight_changed) {
+    reinit_font();
+  }
 }
 
 void exit()
