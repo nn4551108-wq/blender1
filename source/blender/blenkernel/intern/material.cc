@@ -710,8 +710,8 @@ Material *BKE_id_material_pop(Main *bmain, ID *id, int index_i)
         MEM_delete(*matar);
         *matar = new_matar;
         (*totcol)--;
-        BKE_objects_materials_sync_length_all(bmain, id);
       }
+      BKE_objects_materials_sync_length_all(bmain, id);
 
       material_data_index_remove_id(id, index);
 
