@@ -1018,6 +1018,28 @@ bool mesh_is_valid(const Mesh &mesh, const bool verbose)
   return mesh_validate_impl(mesh, verbose, false, nullptr);
 }
 
+bool mesh_topology_is_valid(const Mesh &mesh, const bool verbose)
+{
+  if (mesh.faces_num == 0 && mesh.corners_num > 0) {
+    return false;
+  }
+  IndexMaskMemory memory;
+  if (!find_edges_bad_verts(mesh, memory, verbose).is_empty()) {
+    return false;
+  }
+  if (!find_faces_bad_offsets(mesh, memory, verbose).is_empty()) {
+    return false;
+  }
+  const IndexMask all_faces(mesh.faces_num);
+  if (!find_faces_bad_verts(mesh, all_faces, memory, verbose).is_empty()) {
+    return false;
+  }
+  if (find_faces_bad_edges(mesh, all_faces, memory, verbose)) {
+    return false;
+  }
+  return true;
+}
+
 bool mesh_validate_material_indices(Mesh &mesh)
 {
   return validate_material_indices(mesh, false, false, &mesh);

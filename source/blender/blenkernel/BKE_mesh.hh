@@ -507,6 +507,14 @@ bool mesh_validate(Mesh &mesh, bool verbose = false, bool allow_missing_edges = 
 bool mesh_is_valid(const Mesh &mesh, bool verbose = true);
 
 /**
+ * Check basic mesh topology invariants (valid face offsets, edge vertex indices, corner vertex
+ * indices, and corner-to-edge consistency) without checking for duplicate edges/faces or
+ * attribute values.
+ * \return True if the mesh topology is valid.
+ */
+bool mesh_topology_is_valid(const Mesh &mesh, bool verbose = false);
+
+/**
  * Check whether face material indices are valid, and correct them if not.
  * \return True if the indices were valid.
  */

@@ -703,12 +703,19 @@ static PointCloud *try_load_pointcloud(const DictionaryValue &io_geometry,
   return pointcloud;
 }
 
-static bool offsets_are_valid(const Span<int> offsets, const int expected_total)
+static bool offsets_are_valid(const Span<int> offsets,
+                              const int expected_total,
+                              const int min_size)
 {
   if (offsets.is_empty() || offsets.first() != 0 || offsets.last() != expected_total) {
     return false;
   }
-  return std::is_sorted(offsets.begin(), offsets.end());
+  for (const int i : offsets.index_range().drop_back(1)) {
+    if (offsets[i + 1] - offsets[i] < min_size) {
+      return false;
+    }
+  }
+  return true;
 }
 
 static std::optional<CurvesGeometry> try_load_curves_geometry(const DictionaryValue &io_curves,
@@ -748,8 +755,8 @@ static std::optional<CurvesGeometry> try_load_curves_geometry(const DictionaryVa
     {
       return std::nullopt;
     }
-    if (!offsets_are_valid(Span(curves.curve_offsets, curves.curves_num() + 1),
-                           curves.points_num()))
+    if (!offsets_are_valid(
+            Span(curves.curve_offsets, curves.curves_num() + 1), curves.points_num(), 1))
     {
       return std::nullopt;
     }
@@ -1031,11 +1038,6 @@ static Mesh *try_load_mesh(const DictionaryValue &io_geometry,
     {
       return cancel();
     }
-    if (!offsets_are_valid(Span(mesh->face_offset_indices, mesh->faces_num + 1),
-                           mesh->corners_num))
-    {
-      return cancel();
-    }
   }
 
   /* Create the vertex group name list, then later on when processing generic attributes, these
@@ -1062,33 +1064,21 @@ static Mesh *try_load_mesh(const DictionaryValue &io_geometry,
   {
     return cancel();
   }
-  if (mesh->edges_num > 0) {
-    if (!has_required_array_attribute(storage, ".edge_verts", AttrDomain::Edge, AttrType::Int32_2D))
-    {
-      return cancel();
-    }
-    for (const int2 &edge : mesh->edges()) {
-      if (edge[0] < 0 || edge[0] >= mesh->verts_num || edge[1] < 0 || edge[1] >= mesh->verts_num) {
-        return cancel();
-      }
-    }
+  if (mesh->edges_num > 0 &&
+      !has_required_array_attribute(storage, ".edge_verts", AttrDomain::Edge, AttrType::Int32_2D))
+  {
+    return cancel();
   }
-  if (mesh->corners_num > 0) {
-    if (!has_required_array_attribute(storage, ".corner_vert", AttrDomain::Corner, AttrType::Int32) ||
-        !has_required_array_attribute(storage, ".corner_edge", AttrDomain::Corner, AttrType::Int32))
-    {
-      return cancel();
-    }
-    for (const int vert : mesh->corner_verts()) {
-      if (vert < 0 || vert >= mesh->verts_num) {
-        return cancel();
-      }
-    }
-    for (const int edge : mesh->corner_edges()) {
-      if (edge < 0 || edge >= mesh->edges_num) {
-        return cancel();
-      }
-    }
+  if (mesh->corners_num > 0 &&
+      (!has_required_array_attribute(
+           storage, ".corner_vert", AttrDomain::Corner, AttrType::Int32) ||
+       !has_required_array_attribute(
+           storage, ".corner_edge", AttrDomain::Corner, AttrType::Int32)))
+  {
+    return cancel();
+  }
+  if (!mesh_topology_is_valid(*mesh)) {
+    return cancel();
   }
 
   if (const io::serialize::ArrayValue *io_materials = io_mesh->lookup_array("materials")) {
