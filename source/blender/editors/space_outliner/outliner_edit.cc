@@ -801,6 +801,29 @@ static wmOperatorStatus outliner_id_remap_exec(bContext *C, wmOperator *op)
                 old_id->name);
   }
 
+  if (GS(old_id->name) == ID_Type::ID_OB) {
+    Object *old_object = id_cast<Object *>(old_id);
+    Object *new_object = id_cast<Object *>(new_id);
+
+    if (BKE_object_parent_loop_check(old_object, new_object)) {
+      BKE_reportf(op->reports,
+                  RPT_ERROR_INVALID_INPUT,
+                  "Id '%s' can't be remapped to one of it's parents ('%s')",
+                  old_id->name,
+                  new_id->name);
+      return OPERATOR_CANCELLED;
+    }
+
+    if (BKE_object_parent_loop_check(new_object, old_object)) {
+      BKE_reportf(op->reports,
+                  RPT_ERROR_INVALID_INPUT,
+                  "Id '%s' can't be remapped to one of it's children ('%s')",
+                  old_id->name,
+                  new_id->name);
+      return OPERATOR_CANCELLED;
+    }
+  }
+
   BKE_libblock_remap(
       bmain, old_id, new_id, ID_REMAP_SKIP_INDIRECT_USAGE | ID_REMAP_SKIP_NEVER_NULL_USAGE);
 
@@ -1502,7 +1525,7 @@ static wmOperatorStatus outliner_start_filter_exec(bContext *C, wmOperator * /*o
   ScrArea *area = CTX_wm_area(C);
   ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_HEADER);
 
-  ED_region_activate_rna_prop(C, region, space_outliner, "filter_text");
+  ED_region_activate_rna_prop(C, area, region, space_outliner, "filter_text");
 
   return OPERATOR_FINISHED;
 }
@@ -2529,15 +2552,13 @@ static int unused_message_popup_width_compute(bContext *C)
 
   std::string unused_message;
   const uiStyle *style = ui::style_get_dpi();
+  const BLFStyle font_style = ui::fontstyle_blf(&style->widget);
   unused_message_gen(unused_message, data.num_local);
-  float max_messages_width = BLF_width(
-      style->widget.uifont_id, unused_message.c_str(), BLF_DRAW_STR_DUMMY_MAX);
+  float max_messages_width = BLF_width(font_style, unused_message);
 
   unused_message = "";
   unused_message_gen(unused_message, data.num_linked);
-  max_messages_width = std::max(
-      max_messages_width,
-      BLF_width(style->widget.uifont_id, unused_message.c_str(), BLF_DRAW_STR_DUMMY_MAX));
+  max_messages_width = std::max(max_messages_width, BLF_width(font_style, unused_message));
 
   return int(std::max(max_messages_width, 300.0f));
 }
