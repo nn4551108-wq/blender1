@@ -12,3 +12,4 @@ Referenced by pull request #167524, Fix: several IDProperty fixes
 Referenced by commit f2a212f6430c29aefee2e561e57f1a0df0035d5c, Fix: IDProperty formatting for boolean arrays and byte strings
 Referenced by pull request #167848, Fix: Assets: Boolean array metadata lost from the asset index
 Referenced by pull request #167868, Fix: Assets: Boolean array metadata lost from the asset index
+Referenced by commit b98ddf6b1b9a9dafd13fb1d0bf2e1acf9973199b, Fix: Assets: Boolean array metadata lost from the asset index
