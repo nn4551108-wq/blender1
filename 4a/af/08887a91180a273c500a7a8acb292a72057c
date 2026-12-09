@@ -4,3 +4,4 @@ Referenced by issue #141871, Blender LTS: Maintenance Task 4.5
 Referenced by pull request #167832, Fix: Core: Out of bounds access to ID property array of groups in RNA
 Referenced by pull request #167846, Fix: Python: Crash accessing ID property array of groups
 Referenced by commit 05a67a1af74acec46a0733d9a8f193be675ec180, Fix: Core: Out of bounds access to ID property array of groups in RNA
+Referenced by commit a19d3b78fac140e84ca7faa9f6b1e771b217470c, Fix: Python: Crash accessing ID property array of groups
