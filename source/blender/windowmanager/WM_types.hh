@@ -125,6 +125,8 @@ struct ID;
 struct ImBuf;
 struct bContext;
 struct bContextStore;
+struct DynamicOverride;
+struct DynamicOverrideRule;
 struct GreasePencil;
 struct GreasePencilLayerTreeNode;
 struct ReportList;
@@ -147,10 +149,9 @@ struct View2DEdgePanData;
 using wmGenericUserDataFreeFn = void (*)(void *data);
 
 struct wmGenericUserData {
-  void *data;
-  /** When NULL, use #MEM_delete_void. */
-  wmGenericUserDataFreeFn free_fn;
-  bool use_free;
+  void *data = nullptr;
+  /** When set, #data is owned and freed with this function. */
+  wmGenericUserDataFreeFn free_fn = nullptr;
 };
 
 using wmGenericCallbackFn = void (*)(bContext *C, void *user_data);
@@ -435,6 +436,7 @@ struct wmNotifier {
 #define ND_XR_DATA_CHANGED (7 << 16)
 #define ND_LIB_OVERRIDE_CHANGED (8 << 16)
 #define ND_PROJECT_CHANGED (9 << 16)
+#define ND_DYN_OVERRIDE_CHANGED (10 << 16)
 
 /* NC_SCREEN. */
 #define ND_LAYOUTBROWSE (1 << 16)
@@ -829,7 +831,7 @@ struct wmEvent {
    * - #BLI_str_utf8_size_or_error() must _always_ return a valid value,
    *   check when assigning so we don't need to check on every access after.
    */
-  char utf8_buf[6];
+  char utf8_buf[/*BLI_UTF8_MAX*/ 4];
 
   /** Modifier states: #KM_SHIFT, #KM_CTRL, #KM_ALT, #KM_OSKEY & #KM_HYPER. */
   wmEventModifierFlag modifier;
@@ -1318,6 +1320,7 @@ enum eWM_DragDataType : int8_t {
   WM_DRAG_NODE_TREE_INTERFACE,
   WM_DRAG_BONE_COLLECTION,
   WM_DRAG_SHAPE_KEY,
+  WM_DRAG_DYNAMIC_OVERRIDE_RULE,
 };
 
 enum eWM_DragFlags {
@@ -1376,6 +1379,11 @@ struct wmDragPath {
 struct wmDragGreasePencilLayer {
   GreasePencil *grease_pencil;
   GreasePencilLayerTreeNode *node;
+};
+
+struct wmDragDynamicOverrideRule {
+  DynamicOverride *dynoverride;
+  DynamicOverrideRule *dynoverride_rule;
 };
 
 using WMDropboxTooltipFunc = std::string (*)(bContext *C,
