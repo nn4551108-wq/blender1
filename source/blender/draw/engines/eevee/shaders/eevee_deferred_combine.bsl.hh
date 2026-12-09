@@ -163,6 +163,13 @@ void combine_frag([[resource_table]] Combine &srt,
           }
         }
 
+        /* We model two transmission event, so the surface color need to be applied twice. */
+        const float3 exit_color = (cl.type == CLOSURE_BSDF_TRANSLUCENT_ID ||
+                                   cl.type == CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID) &&
+                                          !is_thin ?
+                                      square(cl.color) :
+                                      cl.color;
+
         switch (cl.type) {
           case CLOSURE_BSDF_TRANSLUCENT_ID:
           case CLOSURE_BSSRDF_BURLEY_ID:
@@ -170,8 +177,8 @@ void combine_frag([[resource_table]] Combine &srt,
           case CLOSURE_BSDF_OREN_NAYAR_ID:
           case CLOSURE_BSDF_SHEEN_ID:
             diffuse_color += cl.color;
-            diffuse_direct += closure_direct_light * cl.color;
-            diffuse_indirect += closure_indirect_light * cl.color;
+            diffuse_direct += closure_direct_light * exit_color;
+            diffuse_indirect += closure_indirect_light * exit_color;
             if (srt.render_passes_denoising_diffuse_albedo_enabled &&
                 !srt.use_albedo_roughness_weighting)
             {
@@ -180,8 +187,8 @@ void combine_frag([[resource_table]] Combine &srt,
             break;
           case CLOSURE_BSDF_MICROFACET_GGX_REFLECTION_ID:
             specular_color += cl.color;
-            specular_direct += closure_direct_light * cl.color;
-            specular_indirect += closure_indirect_light * cl.color;
+            specular_direct += closure_direct_light * exit_color;
+            specular_indirect += closure_indirect_light * exit_color;
             if (srt.render_passes_denoising_specular_albedo_enabled &&
                 !srt.use_albedo_roughness_weighting)
             {
@@ -190,8 +197,6 @@ void combine_frag([[resource_table]] Combine &srt,
             break;
           case CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID:
           case CLOSURE_BSDF_THIN_GLASS_TRANSMISSION_ID: {
-            /* We model two transmission event, so the surface color need to be applied twice. */
-            const float3 exit_color = is_thin ? cl.color : square(cl.color);
             transmission_color += cl.color;
             transmission_direct += closure_direct_light * exit_color;
             transmission_indirect += closure_indirect_light * exit_color;
@@ -207,16 +212,8 @@ void combine_frag([[resource_table]] Combine &srt,
             break;
         }
 
-        if ((cl.type == CLOSURE_BSDF_TRANSLUCENT_ID ||
-             cl.type == CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID) &&
-            !is_thin)
-        {
-          /* We model two transmission event, so the surface color need to be applied twice. */
-          cl.color *= cl.color;
-        }
-
-        out_direct += closure_direct_light * cl.color;
-        out_indirect += closure_indirect_light * cl.color;
+        out_direct += closure_direct_light * exit_color;
+        out_indirect += closure_indirect_light * exit_color;
       }
     }
   }
