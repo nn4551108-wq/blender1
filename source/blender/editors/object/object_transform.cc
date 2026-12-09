@@ -542,6 +542,13 @@ static void ignore_parent_tx(Main *bmain, Depsgraph *depsgraph, Scene *scene, Ob
   for (Object &ob_child : bmain->objects) {
     if (ob_child.parent == ob) {
       Object *ob_child_eval = DEG_get_evaluated(depsgraph, &ob_child);
+
+      /* Excluded objects may not have a separate evaluated copy.
+       * Recalculate their world transform before preserving it. */
+      if (ob_child_eval == &ob_child) {
+        BKE_object_where_is_calc(depsgraph, scene, ob_child_eval);
+      }
+
       BKE_object_apply_mat4(ob_child_eval, ob_child_eval->object_to_world().ptr(), true, false);
       invert_m4_m4(ob_child.parentinv,
                    BKE_object_calc_parent(depsgraph, scene, ob_child_eval).ptr());
