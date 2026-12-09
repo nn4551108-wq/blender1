@@ -711,7 +711,7 @@ static bool offsets_are_valid(const Span<int> offsets,
     return false;
   }
   for (const int i : offsets.index_range().drop_back(1)) {
-    if (offsets[i + 1] - offsets[i] < min_size) {
+    if (offsets[i + 1] < offsets[i] || offsets[i + 1] - offsets[i] < min_size) {
       return false;
     }
   }
