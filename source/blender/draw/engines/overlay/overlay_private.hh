@@ -461,7 +461,7 @@ class ShaderModule {
   StaticShader curves_edit_line = shader_clippable("overlay_edit_curves_line");
   StaticShader curves_edit_handles = shader_clippable("overlay_edit_curves_handle");
   StaticShader facing = shader_clippable("overlay_facing");
-  StaticShader grid = {"overlay_grid_next"};
+  StaticShader grid = {"overlay_grid"};
   StaticShader grid_grease_pencil = shader_clippable("overlay_gpencil_canvas");
   StaticShader lattice_points = shader_clippable("overlay_edit_lattice_point");
   StaticShader lattice_wire = shader_clippable("overlay_edit_lattice_wire");
@@ -719,6 +719,7 @@ struct Resources : public select::SelectMap {
     shaders->fluid_velocity_streamline.ensure_compile_async();
     shaders->grid.ensure_compile_async();
     shaders->gsplat_points.ensure_compile_async();
+    shaders->image_plane.ensure_compile_async();
     shaders->lattice.ensure_compile_async();
     shaders->lattice_points.ensure_compile_async();
     shaders->lattice_wire.ensure_compile_async();
