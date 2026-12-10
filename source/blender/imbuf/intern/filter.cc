@@ -10,8 +10,10 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "BLI_array.hh"
 #include "BLI_math_base_c.hh"
 #include "BLI_utildefines.hh"
+#include "BLI_vector.hh"
 
 #include "IMB_filter.hh"
 #include "IMB_imbuf.hh"
@@ -200,136 +202,155 @@ static int check_pixel_assigned(
   return res;
 }
 
+namespace {
+
+struct ExtendPixel {
+  int index;
+  bool written;
+  float color[4];
+};
+
+}  // namespace
+
+/**
+ * Each pass fills every unassigned pixel that has an assigned 4-neighbour with the weighted
+ * average of its assigned 8-neighbours, using the state from before the pass.
+ *
+ * Assigned pixels never change, so after the first pass a pixel can only get a different value
+ * if one of its 8-neighbours became assigned in the previous pass. Only those pixels are visited,
+ * instead of scanning and copying the whole image for every pass. The arithmetic per pixel is
+ * unchanged, so the result is identical to scanning everything.
+ */
 void IMB_filter_extend(ImBuf *ibuf, char *mask, int filter)
 {
   const int width = ibuf->x;
   const int height = ibuf->y;
   const int depth = 4; /* always 4 channels */
-  const int chsize = ibuf->float_data() ? sizeof(float) : sizeof(uchar);
-  const size_t bsize = size_t(width) * height * depth * chsize;
   const bool is_float = (ibuf->float_data() != nullptr);
-  void *dstbuf = ibuf->float_data() ? static_cast<void *>(MEM_dupalloc(ibuf->float_data())) :
-                                      static_cast<void *>(MEM_dupalloc(ibuf->byte_data()));
-  char *dstmask = mask == nullptr ? nullptr : MEM_dupalloc(mask);
-  void *srcbuf = ibuf->float_data() ? static_cast<void *>(ibuf->float_data_for_write()) :
-                                      static_cast<void *>(ibuf->byte_data_for_write());
-  char *srcmask = mask;
-  int cannot_early_out = 1, r, n, k, i, j, c;
-  float weight[25];
+  void *buf = is_float ? static_cast<void *>(ibuf->float_data_for_write()) :
+                         static_cast<void *>(ibuf->byte_data_for_write());
+  const float weight[9] = {1, 2, 1, 2, 0, 2, 1, 2, 1};
 
-  /* build a weights buffer */
-  n = 1;
+  auto is_assigned = [&](const int x, const int y) {
+    return check_pixel_assigned(
+               buf, mask, filter_make_index(x, y, width, height), depth, is_float) != 0;
+  };
+  auto touches_assigned = [&](const int x, const int y) {
+    return is_assigned(x - 1, y) || is_assigned(x + 1, y) || is_assigned(x, y - 1) ||
+           is_assigned(x, y + 1);
+  };
 
-#if 0
-  k = 0;
-  for (i = -n; i <= n; i++) {
-    for (j = -n; j <= n; j++) {
-      weight[k++] = sqrt(float(i) * i + j * j);
+  if (filter <= 0 || width <= 0 || height <= 0) {
+    return;
+  }
+
+  /* Pixels to visit in this pass. First pass: every unassigned pixel next to an assigned one. */
+  Vector<int> candidates;
+  for (int y = 0; y < height; y++) {
+    for (int x = 0; x < width; x++) {
+      if (!is_assigned(x, y) && touches_assigned(x, y)) {
+        candidates.append(y * width + x);
+      }
     }
   }
-#endif
 
-  weight[0] = 1;
-  weight[1] = 2;
-  weight[2] = 1;
-  weight[3] = 2;
-  weight[4] = 0;
-  weight[5] = 2;
-  weight[6] = 1;
-  weight[7] = 2;
-  weight[8] = 1;
+  Vector<ExtendPixel> pixels;
+  Vector<int> next;
+  Array<bool> queued(size_t(width) * height, false);
 
-  /* run passes */
-  for (r = 0; cannot_early_out == 1 && r < filter; r++) {
-    int x, y;
-    cannot_early_out = 0;
-
-    for (y = 0; y < height; y++) {
-      for (x = 0; x < width; x++) {
-        const int index = filter_make_index(x, y, width, height);
-
-        /* only update unassigned pixels */
-        if (!check_pixel_assigned(srcbuf, srcmask, index, depth, is_float)) {
-          float tmp[4];
-          float wsum = 0;
-          float acc[4] = {0, 0, 0, 0};
-          k = 0;
-
-          if (check_pixel_assigned(
-                  srcbuf, srcmask, filter_make_index(x - 1, y, width, height), depth, is_float) ||
-              check_pixel_assigned(
-                  srcbuf, srcmask, filter_make_index(x + 1, y, width, height), depth, is_float) ||
-              check_pixel_assigned(
-                  srcbuf, srcmask, filter_make_index(x, y - 1, width, height), depth, is_float) ||
-              check_pixel_assigned(
-                  srcbuf, srcmask, filter_make_index(x, y + 1, width, height), depth, is_float))
-          {
-            for (i = -n; i <= n; i++) {
-              for (j = -n; j <= n; j++) {
-                if (i != 0 || j != 0) {
-                  const int tmpindex = filter_make_index(x + i, y + j, width, height);
-
-                  if (check_pixel_assigned(srcbuf, srcmask, tmpindex, depth, is_float)) {
-                    if (is_float) {
-                      for (c = 0; c < depth; c++) {
-                        tmp[c] = (static_cast<const float *>(srcbuf))[depth * tmpindex + c];
-                      }
-                    }
-                    else {
-                      for (c = 0; c < depth; c++) {
-                        tmp[c] = float((static_cast<const uchar *>(srcbuf))[depth * tmpindex + c]);
-                      }
-                    }
-
-                    wsum += weight[k];
-
-                    for (c = 0; c < depth; c++) {
-                      acc[c] += weight[k] * tmp[c];
-                    }
-                  }
-                }
-                k++;
+  for (int r = 0; r < filter && !candidates.is_empty(); r++) {
+    /* Compute the new values from the state before this pass. */
+    pixels.resize(candidates.size());
+    for (const int64_t i : candidates.index_range()) {
+      ExtendPixel &pixel = pixels[i];
+      pixel.index = candidates[i];
+      pixel.written = false;
+      const int x = pixel.index % width;
+      const int y = pixel.index / width;
+      if (is_assigned(x, y) || !touches_assigned(x, y)) {
+        continue;
+      }
+      float wsum = 0;
+      float acc[4] = {0, 0, 0, 0};
+      int k = 0;
+      for (int i_ofs = -1; i_ofs <= 1; i_ofs++) {
+        for (int j_ofs = -1; j_ofs <= 1; j_ofs++) {
+          if (i_ofs != 0 || j_ofs != 0) {
+            const int tmpindex = filter_make_index(x + i_ofs, y + j_ofs, width, height);
+            if (check_pixel_assigned(buf, mask, tmpindex, depth, is_float)) {
+              float tmp[4];
+              for (int c = 0; c < depth; c++) {
+                tmp[c] = is_float ? static_cast<const float *>(buf)[depth * tmpindex + c] :
+                                    float(static_cast<const uchar *>(buf)[depth * tmpindex + c]);
+              }
+              wsum += weight[k];
+              for (int c = 0; c < depth; c++) {
+                acc[c] += weight[k] * tmp[c];
               }
             }
+          }
+          k++;
+        }
+      }
+      if (wsum != 0) {
+        for (int c = 0; c < depth; c++) {
+          pixel.color[c] = acc[c] / wsum;
+        }
+        pixel.written = true;
+      }
+    }
 
-            if (wsum != 0) {
-              for (c = 0; c < depth; c++) {
-                acc[c] /= wsum;
-              }
+    /* Write them all at once. */
+    bool any_written = false;
+    for (const ExtendPixel &pixel : pixels) {
+      if (!pixel.written) {
+        continue;
+      }
+      if (is_float) {
+        float *dst = static_cast<float *>(buf) + size_t(depth) * pixel.index;
+        for (int c = 0; c < depth; c++) {
+          dst[c] = pixel.color[c];
+        }
+      }
+      else {
+        uchar *dst = static_cast<uchar *>(buf) + size_t(depth) * pixel.index;
+        for (int c = 0; c < depth; c++) {
+          const float value = pixel.color[c];
+          dst[c] = value > 255 ? 255 : (value < 0 ? 0 : uchar(roundf(value)));
+        }
+      }
+      if (mask != nullptr) {
+        mask[pixel.index] = FILTER_MASK_MARGIN; /* assigned */
+      }
+      any_written = true;
+    }
+    if (!any_written) {
+      break;
+    }
 
-              if (is_float) {
-                for (c = 0; c < depth; c++) {
-                  (static_cast<float *>(dstbuf))[depth * index + c] = acc[c];
-                }
-              }
-              else {
-                for (c = 0; c < depth; c++) {
-                  (static_cast<uchar *>(dstbuf))[depth * index + c] =
-                      acc[c] > 255 ? 255 : (acc[c] < 0 ? 0 : uchar(roundf(acc[c])));
-                }
-              }
-
-              if (dstmask != nullptr) {
-                dstmask[index] = FILTER_MASK_MARGIN; /* assigned */
-              }
-              cannot_early_out = 1;
-            }
+    /* Next pass: unassigned 8-neighbours of the pixels that became assigned. Without a mask a
+     * written pixel whose alpha averaged to zero stays unassigned, as before. */
+    next.clear();
+    for (const ExtendPixel &pixel : pixels) {
+      const int x = pixel.index % width;
+      const int y = pixel.index / width;
+      if (!pixel.written || !is_assigned(x, y)) {
+        continue;
+      }
+      for (int i_ofs = -1; i_ofs <= 1; i_ofs++) {
+        for (int j_ofs = -1; j_ofs <= 1; j_ofs++) {
+          const int nindex = filter_make_index(x + i_ofs, y + j_ofs, width, height);
+          if (nindex >= 0 && !queued[nindex] && !is_assigned(x + i_ofs, y + j_ofs)) {
+            queued[nindex] = true;
+            next.append(nindex);
           }
         }
       }
     }
-
-    /* keep the original buffer up to date. */
-    memcpy(srcbuf, dstbuf, bsize);
-    if (dstmask != nullptr) {
-      memcpy(srcmask, dstmask, size_t(width) * height);
+    for (const int index : next) {
+      queued[index] = false;
     }
-  }
-
-  /* free memory */
-  MEM_delete_void(dstbuf);
-  if (dstmask != nullptr) {
-    MEM_delete(dstmask);
+    std::swap(candidates, next);
   }
 }
 
