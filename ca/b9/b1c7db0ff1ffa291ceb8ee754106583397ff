@@ -1,2 +1,3 @@
 Referenced by pull request #167990, Refactor: RNA: Reduce code size of generated data
 Referenced by pull request #167768, Refactor: RNA: Use node socket style builder API for definitions
+Referenced by commit 0b7205c145b3655e59507d289f2e92556677b311, Refactor: RNA: Reduce code size of generated data
