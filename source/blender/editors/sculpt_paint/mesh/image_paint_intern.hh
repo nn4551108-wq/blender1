@@ -141,13 +141,17 @@ void do_3d_image_smear_brush(const Depsgraph &depsgraph,
                              ImageData *mask_data,
                              const IndexMask &node_mask);
 
+CloneSourceTexture sample_clone_source(const Depsgraph &depsgraph,
+                                       Object &ob,
+                                       ImageData &image_data);
+
 void do_3d_image_clone_brush(const Depsgraph &depsgraph,
                              const ImagePaintSettings &paint_settings,
                              const Brush &brush,
                              Object &ob,
                              ImageData &image_data,
                              ImageData *mask_data,
-                             std::optional<CloneSourceTexture> &clone_source,
+                             const CloneSourceTexture &source,
                              const IndexMask &node_mask);
 /** \} */
 }  // namespace blender::ed::sculpt_paint::image

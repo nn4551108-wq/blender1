@@ -2306,23 +2306,15 @@ void do_3d_image_smear_brush(const Depsgraph &depsgraph,
   finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
 }
 
-void do_3d_image_clone_brush(const Depsgraph &depsgraph,
-                             const ImagePaintSettings &paint_settings,
-                             const Brush &brush,
-                             Object &ob,
-                             ImageData &image_data,
-                             ImageData *mask_data,
-                             std::optional<CloneSourceTexture> &clone_source,
-                             const IndexMask &node_mask)
+CloneSourceTexture sample_clone_source(const Depsgraph &depsgraph,
+                                       Object &ob,
+                                       ImageData &image_data)
 {
   PRF_scope(ProfileCategory::Editor);
 
   const SculptSession &ss = *ob.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
-
-  if (!ss.texture_paint.paint_clone_source_offset) {
-    return;
-  }
+  BLI_assert(ss.texture_paint.paint_clone_source_offset);
   const float2 source_offset = *ss.texture_paint.paint_clone_source_offset;
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
@@ -2331,23 +2323,43 @@ void do_3d_image_clone_brush(const Depsgraph &depsgraph,
 
   /* The clone source can be anywhere on the mesh, so the buffers of all tiles are needed. */
   for (const int i : pixel_nodes.index_range()) {
-    fetch_image_buffers(image_data, mask_data, nodes[i], pixel_nodes[i]);
+    fetch_image_buffers(image_data, nullptr, nodes[i], pixel_nodes[i]);
   }
 
-  /* Sample the source before painting, as the source and target regions can overlap. The first
-   * symmetry pass of the step samples it, the other passes reuse it, so that they don't sample
-   * pixels painted by earlier passes. When the target bounds are unknown, sample the whole
-   * region. The sampling is clamped to the region. */
-  if (!clone_source) {
-    const ARegion &region = *cache.vc->region;
-    const std::optional<Bounds<float2>> target_bounds = calc_clone_target_bounds(cache, ob);
-    const Bounds<int2> source_bounds =
-        target_bounds ? Bounds<int2>(int2(math::floor(target_bounds->min + source_offset)) - 1,
-                                     int2(math::ceil(target_bounds->max + source_offset)) + 1) :
-                        Bounds<int2>(int2(0), int2(region.winx, region.winy) - 1);
-    clone_source = sample_clone_source_texture(depsgraph, ob, image_data, source_bounds);
-  }
-  const CloneSourceTexture &source = *clone_source;
+  /* When the target bounds are unknown, sample the whole region. The sampling is clamped to the
+   * region. */
+  const ARegion &region = *cache.vc->region;
+  const std::optional<Bounds<float2>> target_bounds = calc_clone_target_bounds(cache, ob);
+  const Bounds<int2> source_bounds =
+      target_bounds ? Bounds<int2>(int2(math::floor(target_bounds->min + source_offset)) - 1,
+                                   int2(math::ceil(target_bounds->max + source_offset)) + 1) :
+                      Bounds<int2>(int2(0), int2(region.winx, region.winy) - 1);
+  return sample_clone_source_texture(depsgraph, ob, image_data, source_bounds);
+}
+
+void do_3d_image_clone_brush(const Depsgraph &depsgraph,
+                             const ImagePaintSettings &paint_settings,
+                             const Brush &brush,
+                             Object &ob,
+                             ImageData &image_data,
+                             ImageData *mask_data,
+                             const CloneSourceTexture &source,
+                             const IndexMask &node_mask)
+{
+  PRF_scope(ProfileCategory::Editor);
+
+  const SculptSession &ss = *ob.runtime->sculpt_session;
+  const StrokeCache &cache = *ss.cache;
+  BLI_assert(ss.texture_paint.paint_clone_source_offset);
+  const float2 source_offset = *ss.texture_paint.paint_clone_source_offset;
+
+  bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
+  MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
+  MutableSpan<PixelNode> pixel_nodes = pbvh.pixels_->nodes;
+
+  node_mask.foreach_index(
+      [&](const int i) { fetch_image_buffers(image_data, mask_data, nodes[i], pixel_nodes[i]); });
+
   const float4x4 source_projection_mat = calc_clone_source_projection(cache);
 
   const PaintBlendSettings blend_settings(brush);

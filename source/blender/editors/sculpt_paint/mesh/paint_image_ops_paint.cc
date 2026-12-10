@@ -739,14 +739,16 @@ static void do_brush_action(const Depsgraph &depsgraph,
       break;
     }
     case IMAGE_PAINT_BRUSH_TYPE_CLONE:
-      do_3d_image_clone_brush(depsgraph,
-                              image_paint_settings,
-                              brush,
-                              ob,
-                              *mode_data->image_data,
-                              mask_data,
-                              mode_data->clone_source,
-                              node_mask);
+      if (mode_data->clone_source) {
+        do_3d_image_clone_brush(depsgraph,
+                                image_paint_settings,
+                                brush,
+                                ob,
+                                *mode_data->image_data,
+                                mask_data,
+                                *mode_data->clone_source,
+                                node_mask);
+      }
       break;
     default:
       /* TODO: Implement the rest of them... */
@@ -780,9 +782,15 @@ void ExperimentalTexturePaintStroke::update_step(wmOperator * /*op*/, const Stro
   /* TODO: Remove hardcoded square pressure, this should be controlled by the user. */
   cache.base_brush_strength = pressure * pressure * overlap;
 
-  if (this->brush && this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE) {
-    /* Resample the clone source for every step. */
+  if (this->brush && this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE &&
+      ss.texture_paint.paint_clone_source_offset)
+  {
     mode_data.clone_source.reset();
+
+    ImageData &image_data = *mode_data.image_data;
+    bke::pbvh::build_pixels(
+        *this->depsgraph, object, *image_data.image, image_data.image_user_get());
+    mode_data.clone_source = sample_clone_source(*this->depsgraph, object, image_data);
   }
 
   do_symmetrical_brush_actions_with_tiling_and_feathering(
