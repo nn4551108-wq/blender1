@@ -6384,10 +6384,8 @@ void setting_button_pushed(bContext *C, void *setting_key, void * /*arg2*/)
   WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
 }
 
-void delete_datachannel_source(ed::animfilter::DataChannel &data_channel,
-                               Set<void *> &deleted_data)
+void delete_datachannel_source(DataChannel &data_channel, Set<void *> &deleted_data)
 {
-  using namespace ed::animfilter;
   switch (data_channel.data_type()) {
     case DataChannelType::DRIVER: {
       FCurve *fcurve = data_channel.get_source<FCurve>();
@@ -6440,6 +6438,20 @@ void delete_datachannel_source(ed::animfilter::DataChannel &data_channel,
 
     case DataChannelType::SENTINEL:
       break;
+  }
+}
+
+void tag_id_for_update(AnimationChannel &channel)
+{
+  const ChannelTagSet &tags = channel.tags();
+  /* We check for the ACTION tag first which exists on FCurve channels. That will also update any
+   * ID using that action. */
+  ID *owner_id = tags.data_of_first_tag<ID>(ChannelTagType::ACTION);
+  if (!owner_id) {
+    owner_id = tags.data_of_first_tag<ID>(ChannelTagType::ANIMATED_ID);
+  }
+  if (owner_id) {
+    DEG_id_tag_update(owner_id, ID_RECALC_ANIMATION);
   }
 }
 
