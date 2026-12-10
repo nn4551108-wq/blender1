@@ -1,0 +1,1 @@
+Referenced by issue #167983, Hydra render engine reads render buffers without calling Resolve()
