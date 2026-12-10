@@ -12,6 +12,7 @@
 
 #include <dbghelp.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <shlwapi.h>
 #include <tlhelp32.h>
 
@@ -593,6 +594,77 @@ static std::wstring url_encode_wstring(const std::string &str)
   return result;
 }
 
+/* Put the file on the clipboard, as if it was copied in the file explorer. */
+static void copy_file_to_clipboard(HWND hwnd, const wchar_t *filepath)
+{
+  /* The path list is terminated by an additional null character. */
+  const size_t path_size = (wcslen(filepath) + 1) * sizeof(wchar_t);
+  const size_t drop_size = sizeof(DROPFILES) + path_size + sizeof(wchar_t);
+
+  HGLOBAL drop_mem = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, drop_size);
+  if (!drop_mem) {
+    return;
+  }
+  DROPFILES *drop = static_cast<DROPFILES *>(GlobalLock(drop_mem));
+  if (!drop) {
+    GlobalFree(drop_mem);
+    return;
+  }
+  drop->pFiles = sizeof(DROPFILES);
+  drop->fWide = TRUE;
+  memcpy(reinterpret_cast<char *>(drop) + sizeof(DROPFILES), filepath, path_size);
+  GlobalUnlock(drop_mem);
+
+  /* Make pasting copy the file instead of moving it out of the temp directory. */
+  HGLOBAL effect_mem = GlobalAlloc(GMEM_MOVEABLE, sizeof(DWORD));
+  if (effect_mem) {
+    DWORD *effect = static_cast<DWORD *>(GlobalLock(effect_mem));
+    if (effect) {
+      *effect = DROPEFFECT_COPY;
+      GlobalUnlock(effect_mem);
+    }
+    else {
+      GlobalFree(effect_mem);
+      effect_mem = nullptr;
+    }
+  }
+
+  /* Another application can have the clipboard open, retry for a short time. */
+  bool is_open = false;
+  for (int i = 0; i < 10 && !is_open; i++) {
+    is_open = OpenClipboard(hwnd);
+    if (!is_open) {
+      Sleep(50);
+    }
+  }
+  if (!is_open) {
+    GlobalFree(drop_mem);
+    if (effect_mem) {
+      GlobalFree(effect_mem);
+    }
+    return;
+  }
+
+  EmptyClipboard();
+  /* On success the clipboard owns the memory. */
+  if (SetClipboardData(CF_HDROP, drop_mem)) {
+    drop_mem = nullptr;
+  }
+  if (effect_mem &&
+      SetClipboardData(RegisterClipboardFormatW(L"Preferred DropEffect"), effect_mem))
+  {
+    effect_mem = nullptr;
+  }
+  CloseClipboard();
+
+  if (drop_mem) {
+    GlobalFree(drop_mem);
+  }
+  if (effect_mem) {
+    GlobalFree(effect_mem);
+  }
+}
+
 void BLI_windows_exception_show_dialog(const char *filepath_crashlog,
                                        const char *filepath_relaunch,
                                        const char *gpu_name,
@@ -612,7 +684,9 @@ void BLI_windows_exception_show_dialog(const char *filepath_crashlog,
       L"reproduce this issue, please submit a bug report.\n"
       "\n"
       L"The crash log can be found at:\n" +
-      std::wstring(filepath_crashlog_utf16);
+      std::wstring(filepath_crashlog_utf16) +
+      L"\n\nClicking \"Report a Bug\" also copies the crash log file to the clipboard, so it can "
+      L"be pasted into the report.";
 
   TASKDIALOGCONFIG config = {0};
   const TASKDIALOG_BUTTON buttons[] = {{IDRETRY, L"Restart"},
@@ -641,7 +715,7 @@ void BLI_windows_exception_show_dialog(const char *filepath_crashlog,
   config.lpCallbackData = reinterpret_cast<LONG_PTR>(&data);
 
   /* Callback for handling button events. */
-  config.pfCallback = [](HWND /*hwnd*/,
+  config.pfCallback = [](HWND hwnd,
                          UINT uNotification,
                          WPARAM wParam,
                          LPARAM /*lParam*/,
@@ -678,6 +752,8 @@ void BLI_windows_exception_show_dialog(const char *filepath_crashlog,
             nullptr, L"open", data_ptr->filepath_crashlog_utf16, nullptr, nullptr, SW_SHOWNORMAL);
         return S_FALSE;
       case IDOK: {
+        copy_file_to_clipboard(hwnd, data_ptr->filepath_crashlog_utf16);
+
         /* Open the bug report form with pre-filled data. */
         /* clang-format off */
         std::wstring link =
