@@ -776,14 +776,14 @@ static bool uv_rip_object(Scene *scene,
   BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(efa, BM_ELEM_TAG)) {
       bool is_all = true;
-      bool has_selected_edge_without_seam = false;
+      bool has_selected_non_seam_edge = false;
       BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
         if (uvedit_loop_vert_select_get(ts, bm, l)) {
           if (uvedit_loop_edge_select_get(ts, bm, l)) {
             UL(l)->is_select_edge = true;
 
             if (!BM_elem_flag_test(l->e, BM_ELEM_SEAM)) {
-              has_selected_edge_without_seam = true;
+              has_selected_non_seam_edge = true;
             }
           }
           else if (!uvedit_loop_edge_select_get(ts, bm, l->prev)) {
@@ -800,7 +800,7 @@ static bool uv_rip_object(Scene *scene,
           is_all = false;
         }
       }
-      if (is_all || (only_seam && has_selected_edge_without_seam)) {
+      if (is_all || (only_seam && has_selected_non_seam_edge)) {
         BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
           UL(l)->is_select_all = true;
         }
