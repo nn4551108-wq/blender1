@@ -1096,7 +1096,7 @@ int ED_curve_updateAnimPaths(Main *bmain, Curve *cu)
   AnimData *adt = BKE_animdata_from_id(&cu->id);
   EditNurb *editnurb = cu->editnurb;
 
-  if (!editnurb->keyindex) {
+  if (editnurb == nullptr || editnurb->keyindex == nullptr) {
     return 0;
   }
 
@@ -1503,6 +1503,44 @@ void CURVE_OT_separate(wmOperatorType *ot)
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+}
+
+/* Each Nurb object keeps track of the selected points on its control polygon.
+ * This information is also used to decide which nurbs to show in the UV editor.
+ * A Nurb is shown iff it has one or more of its BPoints selected.
+ * The CU_SELECTED2 flag of nu->flag2 is where this data is stored.
+ */
+void ED_curve_propagate_selected_pts_to_flag2(Curve *cu) {
+  Nurb *nu;
+  EditNurb *editnurb = cu->editnurb;
+  int numpts, i;
+  BPoint *bp;
+  BezTriple *bezt;
+
+  for (nu = (Nurb*)editnurb->nurbs.first(); nu; nu = nu->next) {
+    nu->flag2 &= ~CU_SELECTED2;
+
+    if (nu->type == CU_BEZIER) {
+      numpts = nu->pntsu;
+      bezt = nu->bezt;
+      for (i = 0; i < numpts; i++, bezt++) {
+        if (BEZT_ISSEL_ANY(bezt)) {
+          nu->flag2 |= CU_SELECTED2;
+          break;
+        }
+      }
+    }
+    else {
+      numpts = nu->pntsu * nu->pntsv;
+      bp = nu->bp;
+      for (i = 0; i < numpts; i++, bp++) {
+        if (bp->f1 & SELECT) {
+          nu->flag2 |= CU_SELECTED2;
+          break;
+        }
+      }
+    }
+  }
 }
 
 /** \} */
@@ -5592,6 +5630,7 @@ int ed_editcurve_addvert(Curve *cu, EditNurb *editnurb, View3D *v3d, const float
       nurb_new->resolu = cu->resolu;
       nurb_new->orderu = 4;
       nurb_new->flag |= CU_SMOOTH;
+      nurb_new->editknot = nullptr;
       BKE_nurb_bezierPoints_add(nurb_new, 1);
     }
     else {

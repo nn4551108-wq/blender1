@@ -726,6 +726,37 @@ class SocketTooltipBuilder {
                                       this->count_to_string(info.layers_num));
           break;
         }
+        case bke::GeometryComponent::Type::Sheet: {
+          if (geometry_log.sheet_info.has_value()) {
+            const eval_log::GeometryInfoLog::SheetInfo &info = *geometry_log.sheet_info;
+            if (info.bodies_num > 1) {
+              component_str = fmt::format(
+                  fmt::runtime(TIP_("Sheet: {} bodies, {} faces, {} coedges, {}")),
+                  this->count_to_string(info.bodies_num),
+                  this->count_to_string(info.faces_num),
+                  this->count_to_string(info.edges_num),
+                  info.solid ? TIP_("solid") : TIP_("open"));
+            }
+            else {
+              component_str = fmt::format(fmt::runtime(TIP_("Sheet: {} faces, {} coedges, {}")),
+                                          this->count_to_string(info.faces_num),
+                                          this->count_to_string(info.edges_num),
+                                          info.solid ? TIP_("solid") : TIP_("open"));
+            }
+          }
+          break;
+        }
+        case bke::GeometryComponent::Type::Sketch: {
+          if (geometry_log.sketch_info.has_value()) {
+            const eval_log::GeometryInfoLog::SketchInfo &info = *geometry_log.sketch_info;
+            component_str = fmt::format(
+                fmt::runtime(TIP_("Sketch: {} entities, {} curves, {} named dimensions")),
+                this->count_to_string(info.entities_num),
+                this->count_to_string(info.curves_num),
+                this->count_to_string(info.named_num));
+          }
+          break;
+        }
         case bke::GeometryComponent::Type::Edit: {
           if (geometry_log.edit_data_info.has_value()) {
             const eval_log::GeometryInfoLog::EditDataInfo &info = *geometry_log.edit_data_info;

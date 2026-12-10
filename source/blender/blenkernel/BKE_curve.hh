@@ -21,6 +21,8 @@
 #include "DNA_curve_types.h"
 #include "DNA_listBase.h"
 
+struct GridMesh;
+
 namespace blender {
 
 struct BezTriple;
@@ -30,9 +32,15 @@ struct BPoint;
 struct Curve;
 struct Depsgraph;
 struct DispList;
+struct GHash;
+struct ListBase;
 struct Main;
 struct MDeformVert;
 struct Nurb;
+struct NurbTrim;
+struct CurveOnSurf;
+struct CurveSheetCurve;
+struct CurveHistStep;
 struct Object;
 struct rctf;
 struct TextBox;
@@ -78,6 +86,8 @@ enum eNurbHandleTest_Mode {
    */
   NURB_HANDLE_TEST_KNOT_ONLY = 3,
 };
+
+#define NURBS_MAX_ORDER 10
 
 #define KNOTSU(nu) \
   ((nu)->orderu + (nu)->pntsu + (((nu)->flagu & CU_NURB_CYCLIC) ? ((nu)->orderu - 1) : 0))
@@ -225,6 +235,41 @@ void BKE_nurbList_handles_recalculate(ListBaseT<Nurb> *editnurb,
 
 void BKE_nurbList_handles_autocalc(ListBaseT<Nurb> *editnurb, eBezTriple_Flag flag);
 void BKE_nurbList_flag_set(ListBaseT<Nurb> *editnurb, eBezTriple_Flag flag, bool set);
+void BKE_nurbTrim_free(NurbTrim *nt);
+NurbTrim *BKE_nurbTrim_duplicate(NurbTrim *nt);
+int BKE_nurbTrim_tess(NurbTrim *nt, float (**uv)[2]); /* Returns: # verts in uv */
+void BKE_nurbTrim_update_data(NurbTrim *nt);
+/** Split sheet display exteriors crossing a periodic seam into polygons in the UV chart. */
+void BKE_nurb_clip_periodic_sheet_exteriors(Nurb *nu);
+
+void BKE_curve_on_surf_free(CurveOnSurf *cos);
+/** Free one #CurveSheetCurve and its sample arrays. The caller unlinks it. */
+void BKE_curve_sheet_curve_free(CurveSheetCurve *curve);
+/**
+ * Swap the surfaces, the curves on them and the sheet topology of two curves, so an edit can
+ * be undone from a copy made with #BKE_id_copy_ex before it: swap them back and free the copy.
+ * Edit data, materials and the draw cache stay where they are.
+ */
+void BKE_curve_sheet_swap(Curve *a, Curve *b);
+/**
+ * Give every sheet face a carrier and an orientation, and every sheet vertex its exact
+ * position, where the file predates them: an UNKNOWN carrier per surface, the sense from
+ * #CU_NURB_FACE_REVERSED, `p` from `co`. Fields already set stay. Nothing is sampled.
+ */
+void BKE_curve_sheet_fill_types(Curve *cu);
+/** Free every sheet list of `cu`: faces, loops, edges, vertices and edge curves. */
+void BKE_curve_sheet_clear(Curve *cu);
+void BKE_curve_hist_step_free(CurveHistStep *step);
+/** Replace the UV NURBS on \a cos with one polyline. XY are normalized surface parameters. */
+bool BKE_curve_on_surf_set_points(
+    CurveOnSurf *cos, const float *uv_xy, int count, bool cyclic, short resolu);
+/** Sample the UV curve. \a r_xy is a flat array of \a count pairs. Caller frees it. */
+int BKE_curve_on_surf_sample_uv(const CurveOnSurf *cos, float **r_xy);
+/**
+ * Fill #CurveOnSurf.disp_co by mapping each UV sample through #BKE_nurb_eval_surface.
+ * The cache is runtime only.
+ */
+void BKE_curve_on_surf_eval_display(const Nurb *host_nu, CurveOnSurf *cos);
 /**
  * Set \a flag for every point that already has \a from_flag set.
  */
@@ -240,7 +285,11 @@ Nurb *BKE_nurb_duplicate(const Nurb *nu);
 Nurb *BKE_nurb_copy(Nurb *src, int pntsu, int pntsv);
 
 void BKE_nurb_project_2d(Nurb *nu);
+void BKE_nurb_ensure2D(Nurb *nu);
 float BKE_nurb_calc_length(const Nurb *nu, int resolution);
+void BKE_nurbs_domain(Nurb *nu, float *umin, float *umax, float *vmin, float *vmax);
+void BKE_nurbs_uvbounds(Nurb *nu, float *umin, float *umax, float *vmin, float *vmax);
+void BKE_nurbs_printknots(Nurb *nu);
 
 /**
  * \param coord_array: has to be `(3 * 4 * resolu * resolv)` in size, and zero-ed.
@@ -251,13 +300,26 @@ void BKE_nurb_makeFaces(const Nurb *nu, float *coord_array, int rowstride, int r
  * \param tilt_array: set when non-NULL
  * \param radius_array: set when non-NULL
  */
+/**
+ * First parameter of #BKE_nurb_makeCurve.
+ * Degree-1 curves start on a knot. Higher-order curves use #CU_TESS_MIDPOINT
+ * only when `tess_mode` asks for the half-step shift.
+ */
+float BKE_nurb_sample_u0(const Nurb *nu, float ustart, float ustep, int tess_mode);
+
 void BKE_nurb_makeCurve(const Nurb *nu,
                         float *coord_array,
                         float *tilt_array,
                         float *radius_array,
                         float *weight_array,
                         int resolu,
-                        int stride);
+                        int stride,
+                        int tess_mode = CU_TESS_AUTO);
+::GridMesh *BKE_nurb_compute_trimmed_GridMesh(Nurb *nu);
+void BKE_nurb_compute_trimmed_UV_mesh(Nurb *nu);
+void BKE_nurbs_cached_UV_mesh_clear(Nurb *nu, bool free_mem);
+void BKE_nurb_make_displist(Nurb *nurb, DispList *dl);
+void BKE_surf_to_mesh(Object *surf);
 
 /**
  * Calculate the length for arrays filled in by #BKE_curve_calc_coords_axis.
@@ -460,4 +522,55 @@ void BKE_curve_deform_co(const Object *ob_curve,
  */
 Curve *BKE_curve_new_from_object(Object *object, Depsgraph *depsgraph, bool apply_modifiers);
 
+/* Does not traverse nurb's linked list. Fills dl with a mesh corresponding to
+ * the single surface nurb, performing trim if necessary.
+ */
+struct DispList;
+void BKE_nurb_make_displist(Nurb *nurb, DispList *dl);
+/* Remove duplicate declaration - now defined above */
+
+/* NURBS evaluation functions */
+void BKE_nurb_eval_surface(const Nurb *nu, float u, float v,
+                          float point[3], float du[3], float dv[3],
+                          float duu[3], float duv[3], float dvv[3]);
+int BKE_nurb_find_span(int n, int p, float u, const float *U);
+void BKE_nurb_basis_funcs_derivs(int i, float u, int p, int n, const float *U,
+                                float *N, float *dN, float *d2N);
+
+/* Caches the value of basis functions evaluated at a given u coordinate
+ * so that a surface patch only has to evaluate once per row. We could do
+ * this with columns, too, but at a much worse space/time tradeoff.
+ */
+typedef struct BSplineCacheU {
+	float u;
+	int iu;
+	float Nu[NURBS_MAX_ORDER][NURBS_MAX_ORDER];
+} BSplineCacheU;
+
+/* Additional NURBS evaluation functions */
+void BKE_bspline_knot_calc(int flags, int pnts, int order, float knots[]);
+int BKE_bspline_nz_basis_range(float u, float *knots, int num_pts, int order);
+void BKE_bspline_basis_eval(float u, int i, float *U, int num_knots, int order, int nd, float out[][NURBS_MAX_ORDER]);
+
+/* NURBS editing functions */
+struct NurbEditKnot* BKE_nurbs_editKnot_get(struct Nurb *nu);
+void BKE_nurbs_editKnot_propagate_ek2nurb(struct Nurb *nu);
+void BKE_nurbs_editKnot_propagate_nurb2ek(struct Nurb *nu);
+void BKE_nurbs_editKnot_destroy(struct Nurb *nu);
+
+/* NURBS UV mesh cache functions */
+void BKE_nurbs_cached_UV_mesh_clear(struct Nurb* nu, bool free_mem);
+void BKE_bspline_curve_eval(float u, float *U, int num_pts, int order, BPoint *P, int stride, int nd, BPoint *out, bool premultiply_weights = false);
+void BKE_nurbs_curve_eval(float u, float *U, int num_pts, int order, BPoint *P, int stride, int nd, BPoint *out);
+void BKE_bspline_surf_eval(float u, float v,
+                          int pntsu, int orderu, float *U,
+                          int pntsv, int orderv, float *V,
+                          BPoint *P, int nd, BPoint *out,
+                          bool premultiply_weights = false, BSplineCacheU *ucache = nullptr,
+                          bool u_cyclic = false, bool v_cyclic = false);
+void BKE_nurbs_surf_eval(float u, float v,
+                        int pntsu, int orderu, float *U,
+                        int pntsv, int orderv, float *V,
+                        BPoint *P, int nd, BPoint *out, BSplineCacheU *ucache = nullptr,
+                        bool u_cyclic = false, bool v_cyclic = false);
 }  // namespace blender

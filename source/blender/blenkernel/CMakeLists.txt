@@ -4,6 +4,8 @@
 
 set(INC
   PUBLIC .
+  PUBLIC ../geometry/garment
+  ../geometry/xpbd
   ../ikplugin
   ../makesrna
   ../modifiers
@@ -25,6 +27,7 @@ set(INC
 )
 
 set(INC_SYS
+  ../../../extern/clipper2/include
 )
 
 set(SRC
@@ -91,6 +94,13 @@ set(SRC
   intern/crazyspace.cc
   intern/cryptomatte.cc
   intern/curve.cc
+  intern/curve_geometry_io.cc
+  intern/curve_eval.cpp
+  intern/nurbs_deriv.cc
+  intern/nurbs_bezier.cc
+  intern/nurbs_fit.cc
+  intern/nurbs_quality.cc
+  intern/nurbs_seam.cc
   intern/curve_bevel.cc
   intern/curve_bezier.cc
   intern/curve_catmull_rom.cc
@@ -102,6 +112,8 @@ set(SRC
   intern/curve_poly.cc
   intern/curve_to_mesh_convert.cc
   intern/curveprofile.cc
+  intern/sketch.cc
+  intern/sketch_geom.cc
   intern/curves.cc
   intern/curves_attributes.cc
   intern/curves_geometry.cc
@@ -125,6 +137,36 @@ set(SRC
   intern/fluid.cc
   intern/fmodifier.cc
   intern/freestyle.cc
+  intern/garment.cc
+  intern/garment_avatar.cc
+  intern/garment_avatar_hm08.cc
+  intern/garment_avatar_winding.cc
+  intern/garment_pattern.cc
+  intern/garment_edit.cc
+  intern/garment_board_marks.cc
+  intern/garment_board_pick.cc
+  intern/garment_board_zones.cc
+  intern/garment_draw.cc
+  intern/garment_mirror.cc
+  intern/garment_tee.cc
+  intern/garment_remap.cc
+  intern/garment_inspect.cc
+  intern/garment_allowance.cc
+  intern/garment_dart.cc
+  intern/garment_sew.cc
+  intern/garment_seam_direction.cc
+  intern/garment_exchange.cc
+  intern/garment_dxf_import.cc
+  intern/garment_sim.cc
+  ../geometry/garment/intern/garment_offset.cc
+  ../geometry/garment/intern/garment_export.cc
+  ../geometry/garment/intern/garment_mesh.cc
+  ../geometry/garment/intern/garment_material.cc
+  ../geometry/garment/intern/garment_solver.cc
+  ../geometry/garment/intern/garment_solver_xpbd.cc
+  ../geometry/garment/intern/garment_solver_pd.cc
+  ../geometry/garment/intern/garment_solver_contact.hh
+  ../geometry/garment/intern/garment_assembly.cc
   intern/geometry_compare.cc
   intern/geometry_component_curves.cc
   intern/geometry_component_edit_data.cc
@@ -132,6 +174,9 @@ set(SRC
   intern/geometry_component_instances.cc
   intern/geometry_component_mesh.cc
   intern/geometry_component_pointcloud.cc
+  intern/geometry_component_sheet.cc
+  intern/geometry_component_sketch.cc
+  intern/sheet_kernel.cc
   intern/geometry_component_volume.cc
   intern/geometry_fields.cc
   intern/geometry_set.cc
@@ -275,6 +320,7 @@ set(SRC
   intern/shader_fx.cc
   intern/shrinkwrap.cc
   intern/softbody.cc
+  intern/solid.cc
   intern/sound.cc
   intern/sound_reader_cache.cc
   intern/speaker.cc
@@ -293,6 +339,13 @@ set(SRC
   intern/subdiv_modifier.cc
   intern/subdiv_stats.cc
   intern/subdiv_topology.cc
+  intern/surf_gridmesh.cpp
+  intern/surf_gridmesh_hybrid_intersection.cpp
+  intern/surf_gridmesh_test.cpp
+  intern/cellclip/cellclip.cpp
+  ../../../extern/clipper2/src/clipper.engine.cpp
+  ../../../extern/clipper2/src/clipper.offset.cpp
+  ../../../extern/clipper2/src/clipper.rectclip.cpp
   intern/text.cc
   intern/text_suggestions.cc
   intern/texture.cc
@@ -390,6 +443,13 @@ set(SRC
   BKE_cryptomatte.h
   BKE_cryptomatte.hh
   BKE_curve.hh
+  BKE_curve_geometry_io.hh
+  BKE_differential_geometry.hh
+  BKE_nurbs_deriv.hh
+  BKE_nurbs_bezier.hh
+  BKE_nurbs_fit.hh
+  BKE_nurbs_quality.hh
+  BKE_nurbs_seam.hh
   BKE_curve_legacy_convert.hh
   BKE_curve_to_mesh.hh
   BKE_curveprofile.h
@@ -415,6 +475,17 @@ set(SRC
   BKE_file_handler.hh
   BKE_fluid.h
   BKE_freestyle.h
+  BKE_garment.hh
+  BKE_garment_board.hh
+  BKE_garment_draw.hh
+  BKE_garment_mirror.hh
+  BKE_garment_tee.hh
+  BKE_garment_remap.hh
+  BKE_garment_inspect.hh
+  BKE_garment_allowance.hh
+  BKE_garment_dart.hh
+  BKE_garment_sew.hh
+  BKE_garment_zones.hh
   BKE_geometry_compare.hh
   BKE_geometry_fields.hh
   BKE_geometry_nodes_gizmos_transforms.hh
@@ -524,8 +595,11 @@ set(SRC
   BKE_scene_runtime.hh
   BKE_screen.hh
   BKE_shader_fx.hh
+  BKE_sheet_kernel.hh
   BKE_shrinkwrap.hh
+  BKE_sketch_geom.hh
   BKE_softbody.h
+  BKE_solid.hh
   BKE_sound.hh
   BKE_sound_sample.hh
   BKE_sound_types.hh
@@ -539,6 +613,7 @@ set(SRC
   BKE_subdiv_mesh_layout.hh
   BKE_subdiv_modifier.hh
   BKE_subdiv_topology.hh
+  BKE_surf_trimtess.h
   BKE_text.h
   BKE_text_suggestions.h
   BKE_texture.h
@@ -633,6 +708,7 @@ set(LIB
   PRIVATE bf::dependencies::optional::fftw3
   PRIVATE bf::dependencies::optional::opensubdiv
   PRIVATE bf::dependencies::optional::audaspace
+  PRIVATE bf::dependencies::eigen  # Sparse LDLT in `garment_solver.cc`.
 )
 
 if(WITH_BINRELOC)
@@ -772,7 +848,28 @@ endif()
 #    string(APPEND CMAKE_C_FLAGS " /WX")
 # endif()
 
+set_source_files_properties(
+  intern/surf_gridmesh.cpp
+  intern/surf_gridmesh_hybrid_intersection.cpp
+  intern/surf_gridmesh_test.cpp
+  intern/cellclip/cellclip.cpp
+  ../../../extern/clipper2/src/clipper.engine.cpp
+  ../../../extern/clipper2/src/clipper.offset.cpp
+  ../../../extern/clipper2/src/clipper.rectclip.cpp
+  PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON
+)
+if(MSVC)
+  set_source_files_properties(
+    intern/surf_gridmesh.cpp
+    intern/surf_gridmesh_hybrid_intersection.cpp
+    intern/surf_gridmesh_test.cpp
+    intern/cellclip/cellclip.cpp
+    PROPERTIES COMPILE_OPTIONS "/utf-8"
+  )
+endif()
+
 blender_add_lib(bf_blenkernel "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")
+target_compile_definitions(bf_blenkernel PRIVATE HAVE_CLIPPER2)
 add_library(bf::blenkernel ALIAS bf_blenkernel)
 
 # RNA_prototypes.hh
@@ -810,10 +907,31 @@ if(WITH_GTESTS)
     intern/main_test.cc
     intern/mesh_validate_test.cc
     intern/nla_test.cc
+    intern/nurbs_bezier_test.cc
     intern/node_socket_value_iter_test.cc
     intern/node_socket_value_test.cc
     intern/object_test.cc
     intern/path_templates_test.cc
+    intern/garment_test.cc
+    intern/garment_avatar_test.cc
+    intern/garment_pattern_test.cc
+    intern/garment_edit_test.cc
+    intern/garment_board_test.cc
+    intern/garment_sew_test.cc
+    intern/garment_zones_test.cc
+    intern/garment_draw_test.cc
+    intern/garment_mirror_test.cc
+    intern/garment_tee_test.cc
+    intern/garment_remap_test.cc
+    intern/garment_inspect_test.cc
+    intern/garment_allowance_test.cc
+    intern/garment_dart_test.cc
+    intern/garment_dxf_test.cc
+    intern/garment_seam_direction_test.cc
+    intern/garment_baseline_test.cc
+    intern/garment_assembly_test.cc
+    intern/garment_dynamics_test.cc
+    intern/sketch_test.cc
     intern/recents_test.cc
     intern/scene_test.cc
     intern/sound_reader_cache_test.cc

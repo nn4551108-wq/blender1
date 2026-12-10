@@ -209,7 +209,8 @@ static CurveRenderData *curve_render_data_create(Curve *cu,
   rdata->curve_eval = cu->curve_eval;
 
   if (types & CU_DATATYPE_WIRE) {
-    if (rdata->curve_eval != nullptr) {
+    /* A sheet solid draws its feature edges itself. The surface isoparm net is not those edges. */
+    if (cu->sheet_kind == 0 && rdata->curve_eval != nullptr) {
       curve_eval_render_wire_verts_edges_len_get(rdata->curve_eval->geometry.wrap(),
                                                  &rdata->wire.curve_len,
                                                  &rdata->wire.vert_len,

@@ -464,6 +464,10 @@ class ShaderModule {
   StaticShader legacy_curve_edit_normals = shader_clippable("overlay_edit_curve_normals");
   StaticShader legacy_curve_edit_points = shader_clippable("overlay_edit_curve_point");
   StaticShader legacy_curve_edit_wires = shader_clippable("overlay_edit_curve_wire");
+  StaticShader surface_stripes = shader_clippable("overlay_surface_stripes");
+  StaticShader surface_analysis_fill = shader_clippable("overlay_surface_analysis_fill");
+  StaticShader surface_analysis_line = shader_clippable("overlay_surface_analysis_line");
+  StaticShader nurbs_edge = shader_clippable("overlay_nurbs_edge");
   StaticShader light_spot_cone = shader_clippable("overlay_extra_spot_cone");
   StaticShader mesh_analysis = shader_clippable("overlay_edit_mesh_analysis");
   StaticShader mesh_edit_depth = shader_clippable("overlay_edit_mesh_depth");
@@ -721,6 +725,10 @@ struct Resources : public select::SelectMap {
     shaders->legacy_curve_edit_handles.ensure_compile_async();
     shaders->legacy_curve_edit_points.ensure_compile_async();
     shaders->legacy_curve_edit_wires.ensure_compile_async();
+    shaders->surface_stripes.ensure_compile_async();
+    shaders->surface_analysis_fill.ensure_compile_async();
+    shaders->surface_analysis_line.ensure_compile_async();
+    shaders->nurbs_edge.ensure_compile_async();
     shaders->light_spot_cone.ensure_compile_async();
     shaders->mesh_analysis.ensure_compile_async();
     shaders->mesh_edit_depth.ensure_compile_async();

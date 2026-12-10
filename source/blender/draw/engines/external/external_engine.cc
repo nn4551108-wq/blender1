@@ -171,6 +171,11 @@ class Prepass {
         geom_single = DRW_cache_mesh_surface_get(ob_ref.object);
         pass = mesh_ps_;
         break;
+      case OB_SURF:
+        /* NURBS surfaces are converted to mesh via displist system */
+        geom_single = DRW_cache_object_surface_get(ob_ref.object);
+        pass = mesh_ps_;
+        break;
       case OB_POINTCLOUD:
         pass = pointcloud_is_gsplat(ob_ref.object) ? gsplat_ps_ : pointcloud_ps_;
         geom_single = pointcloud_sub_pass_setup(*pass, ob_ref, res_handle);

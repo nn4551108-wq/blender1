@@ -477,6 +477,9 @@ option(WITH_IO_STL "Enable STL 3D file format support (*.stl)" ON)
 option(WITH_IO_FBX "Enable FBX 3D file format support (*.fbx)" ON)
 option(WITH_IO_GREASE_PENCIL "Enable Grease Pencil file format IO (*.svg, *.pdf)" ON)
 option(WITH_IO_SPZ "Enable SPZ compressed 3D gaussian splats file format support (*.spz)" ON)
+option(WITH_OPENCASCADE "Import and export IGES/STEP NURBS with OpenCASCADE" ON)
+set(OPENCASCADE_ROOT "E:/blenderdev/opencascade/8.0.1/opencascade-8.0.1-vc14-64" CACHE PATH
+    "OpenCASCADE install prefix (directory that contains cmake/OpenCASCADEConfig.cmake)")
 
 # Sound output
 option(WITH_SDL_AUDIO "Enable SDL audio support" OFF)
@@ -1606,6 +1609,7 @@ elseif(APPLE)
   include(build_files/cmake/platform/platform_apple.cmake)
 endif()
 
+include(${CMAKE_SOURCE_DIR}/build_files/cmake/opencascade.cmake)
 
 # -----------------------------------------------------------------------------
 # Common Checks for Compatible Options
@@ -2577,6 +2581,7 @@ if(FIRST_RUN)
 
   info_cfg_text("Build Options:")
   info_cfg_option(WITH_ALEMBIC)
+  info_cfg_option(WITH_OPENCASCADE)
   info_cfg_option(WITH_BULLET)
   info_cfg_option(WITH_CLANG)
   info_cfg_option(WITH_CYCLES)

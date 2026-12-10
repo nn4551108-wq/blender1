@@ -6,10 +6,21 @@
  * \ingroup RNA
  */
 
+#include "BLI_listbase.hh"
+
 #include "BLT_translation.hh"
 
 #include "BKE_attribute.hh"
+#include "BKE_main_invariants.hh"
 #include "BKE_node.hh"
+#include "BKE_node_tree_update.hh"
+
+#include "DNA_curve_types.h"
+
+#include "NOD_socket_items.hh"
+#include "NOD_geo_sketch.hh"
+
+#include "WM_api.hh"
 
 #include "RNA_enum_types.hh"
 
@@ -116,6 +127,7 @@ using nodes::MenuSwitchItemsAccessor;
 using nodes::RasterizePointsItemsAccessor;
 using nodes::RepeatItemsAccessor;
 using nodes::SimulationItemsAccessor;
+using nodes::SketchDimensionItemsAccessor;
 
 static bool generic_attribute_type_supported(const EnumPropertyItem *item)
 {
@@ -358,6 +370,126 @@ static void rna_SetGreasePencilDepth_depth_order_set(PointerRNA *ptr, int value)
   bNode *node = ptr->data_as<bNode>();
   bNodeSocket *socket = bke::node_find_socket(*node, SOCK_IN, "Depth Order"_ustr);
   socket->default_value_typed<bNodeSocketValueMenu>()->value = value;
+}
+
+static int rna_NodeSheet_references_num_get(PointerRNA *ptr)
+{
+  const bNode *node = static_cast<const bNode *>(ptr->data);
+  const NodeGeometrySheet *storage = static_cast<const NodeGeometrySheet *>(node->storage);
+  return storage ? BLI_listbase_count(&storage->refs) : 0;
+}
+
+static int rna_NodeSheet_regions_num_get(PointerRNA *ptr)
+{
+  const bNode *node = static_cast<const bNode *>(ptr->data);
+  const NodeGeometrySheet *storage = static_cast<const NodeGeometrySheet *>(node->storage);
+  return storage ? BLI_listbase_count(&storage->regions) : 0;
+}
+
+static int rna_NodeSheet_element_ids_length(const PointerRNA *ptr,
+                                            int length[RNA_MAX_ARRAY_DIMENSION])
+{
+  const bNode *node = static_cast<const bNode *>(ptr->data);
+  const NodeGeometrySheet *storage = static_cast<const NodeGeometrySheet *>(node->storage);
+  length[0] = storage ? storage->elem_ids_num : 0;
+  return length[0];
+}
+
+static void rna_NodeSheet_element_ids_get(PointerRNA *ptr, int *values)
+{
+  const bNode *node = static_cast<const bNode *>(ptr->data);
+  const NodeGeometrySheet *storage = static_cast<const NodeGeometrySheet *>(node->storage);
+  if (storage && storage->elem_ids) {
+    std::copy_n(storage->elem_ids, storage->elem_ids_num, values);
+  }
+}
+
+static void rna_NodeSheet_elements_set(
+    ID *id, bNode *node, Main *bmain, const int *ids, int ids_num)
+{
+  NodeGeometrySheet *storage = static_cast<NodeGeometrySheet *>(node->storage);
+  if (storage == nullptr) {
+    return;
+  }
+  MEM_SAFE_FREE(storage->elem_ids);
+  storage->elem_ids_num = 0;
+  if (ids_num > 0) {
+    storage->elem_ids = MEM_malloc_arrayN<int>(size_t(ids_num), __func__);
+    std::copy_n(ids, ids_num, storage->elem_ids);
+    storage->elem_ids_num = ids_num;
+  }
+  BKE_ntree_update_tag_node_property(reinterpret_cast<bNodeTree *>(id), node);
+  BKE_main_ensure_invariants(*bmain, *id);
+}
+
+static void rna_NodeSheet_references_clear(ID *id, bNode *node, Main *bmain)
+{
+  NodeGeometrySheet *storage = static_cast<NodeGeometrySheet *>(node->storage);
+  if (storage == nullptr) {
+    return;
+  }
+  BLI_freelistN(&storage->refs);
+  BKE_ntree_update_tag_node_property(reinterpret_cast<bNodeTree *>(id), node);
+  BKE_main_ensure_invariants(*bmain, *id);
+}
+
+static void rna_NodeSheet_references_copy(ID *id, bNode *node, Main *bmain, bNode *source)
+{
+  if (source == nullptr || source->typeinfo == nullptr ||
+      source->typeinfo->storagename != "NodeGeometrySheet" || source->storage == nullptr ||
+      node == source)
+  {
+    return;
+  }
+  auto &dst = *static_cast<NodeGeometrySheet *>(node->storage);
+  const auto &src = *static_cast<const NodeGeometrySheet *>(source->storage);
+  BLI_freelistN(&dst.refs);
+  for (const CurveHistRef &ref : src.refs) {
+    CurveHistRef *copy = MEM_callocN<CurveHistRef>(__func__);
+    *copy = ref;
+    BLI_addtail(&dst.refs, copy);
+  }
+  dst.selection_body = src.selection_body;
+  BKE_ntree_update_tag_node_property(reinterpret_cast<bNodeTree *>(id), node);
+  BKE_main_ensure_invariants(*bmain, *id);
+}
+
+static NodeGeometrySketchDimension *rna_NodeGeometrySketchDimensions_new(ID *id,
+                                                                         bNode *node,
+                                                                         Main *bmain,
+                                                                         const char *name)
+{
+  NodeGeometrySketchDimension *item =
+      nodes::socket_items::add_item_with_name<SketchDimensionItemsAccessor>(*node, name);
+  bNodeTree *ntree = reinterpret_cast<bNodeTree *>(id);
+  BKE_ntree_update_tag_node_property(ntree, node);
+  BKE_main_ensure_invariants(*bmain, ntree->id);
+  WM_main_add_notifier(NC_NODE | NA_EDITED, ntree);
+  return item;
+}
+
+static bool rna_NodeSketch_sync(ID *id, bNode *node, Main *bmain, ReportList *reports)
+{
+  bNodeTree *ntree = reinterpret_cast<bNodeTree *>(id);
+  std::string message;
+  const bool ok = nodes::sketch_node_sync(*ntree, *node, message);
+  BKE_report(reports, ok ? RPT_INFO : RPT_WARNING, message.c_str());
+  BKE_main_ensure_invariants(*bmain, ntree->id);
+  WM_main_add_notifier(NC_NODE | NA_EDITED, ntree);
+  return ok;
+}
+
+static bool rna_NodeSketch_write_back(
+    ID *id, bNode *node, Main *bmain, ReportList *reports, Object *object)
+{
+  bNodeTree *ntree = reinterpret_cast<bNodeTree *>(id);
+  std::string message;
+  const bool ok = nodes::sketch_node_write_back(*bmain, *ntree, *node, object, message);
+  BKE_report(reports, ok ? RPT_INFO : RPT_WARNING, message.c_str());
+  if (ok) {
+    WM_main_add_notifier(NC_GEOM | ND_DATA, nullptr);
+  }
+  return ok;
 }
 
 }  // namespace blender
@@ -1757,6 +1889,194 @@ static void def_geo_menu_switch(BlenderRNA *brna, StructRNA *srna)
                            "exists for backward compatibility.");
 }
 
+static void rna_def_geo_sketch_dimension(BlenderRNA *brna)
+{
+  static const EnumPropertyItem kind_items[] = {
+      {NODE_GEO_SKETCH_DIMENSION_LENGTH,
+       "LENGTH",
+       0,
+       "Length",
+       "A distance, an offset or a radius; a diameter is given as a diameter"},
+      {NODE_GEO_SKETCH_DIMENSION_ANGLE, "ANGLE", 0, "Angle", ""},
+      {NODE_GEO_SKETCH_DIMENSION_VALUE, "VALUE", 0, "Value", "A ratio or a curvature"},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+
+  StructRNA *srna = RNA_def_struct(brna, "NodeGeometrySketchDimension", nullptr);
+  RNA_def_struct_ui_text(
+      srna, "Sketch Dimension", "A named dimension of the sketch that the Sketch node sets");
+
+  PropertyRNA *prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
+  RNA_def_property_string_funcs(
+      prop, nullptr, nullptr, "rna_Node_ItemArray_item_name_set<SketchDimensionItemsAccessor>");
+  RNA_def_property_ui_text(prop, "Name", "The name of the dimension in the sketch");
+  RNA_def_struct_name_property(srna, prop);
+  RNA_def_property_update(
+      prop, NC_NODE | NA_EDITED, "rna_Node_ItemArray_item_update<SketchDimensionItemsAccessor>");
+
+  prop = RNA_def_property(srna, "kind", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_sdna(prop, nullptr, "kind");
+  RNA_def_property_enum_items(prop, kind_items);
+  RNA_def_property_ui_text(prop, "Kind", "What the input holds");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_update(
+      prop, NC_NODE | NA_EDITED, "rna_Node_ItemArray_item_update<SketchDimensionItemsAccessor>");
+
+  prop = RNA_def_property(srna, "value", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "value");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Sketch Value", "The value the sketch had at the last sync, as the sketch shows it");
+
+  prop = RNA_def_property(srna, "identifier", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "identifier");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Identifier", "Number in the identifier of the input");
+}
+
+static void rna_def_geo_sketch_dimensions(BlenderRNA *brna)
+{
+  StructRNA *srna = RNA_def_struct(brna, "NodeGeometrySketchDimensions", nullptr);
+  RNA_def_struct_sdna(srna, "bNode");
+  RNA_def_struct_ui_text(
+      srna, "Sketch Dimensions", "Collection of the dimensions that a Sketch node sets");
+
+  FunctionRNA *func = RNA_def_function(srna, "new", "rna_NodeGeometrySketchDimensions_new");
+  RNA_def_function_ui_description(func, "Add a dimension, by its name in the sketch");
+  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+  PropertyRNA *parm = RNA_def_string(func, "name", nullptr, MAX_NAME, "Name", "");
+  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  parm = RNA_def_pointer(func, "item", "NodeGeometrySketchDimension", "Item", "New item");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, parm);
+
+  rna_def_node_item_array_common_functions(
+      srna, "NodeGeometrySketchDimension", "SketchDimensionItemsAccessor");
+}
+
+static void def_geo_sketch(BlenderRNA *brna, StructRNA *srna)
+{
+  PropertyRNA *prop;
+  FunctionRNA *func;
+  PropertyRNA *parm;
+
+  rna_def_geo_sketch_dimension(brna);
+  rna_def_geo_sketch_dimensions(brna);
+
+  RNA_def_struct_sdna_from(srna, "NodeGeometrySketch", "storage");
+
+  prop = RNA_def_property(srna, "dimension_items", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "items", "items_num");
+  RNA_def_property_struct_type(prop, "NodeGeometrySketchDimension");
+  RNA_def_property_ui_text(prop, "Dimensions", "Named dimensions of the sketch set by inputs");
+  RNA_def_property_srna(prop, "NodeGeometrySketchDimensions");
+
+  prop = RNA_def_property(srna, "active_index", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "active_index");
+  RNA_def_property_ui_text(prop, "Active Item Index", "Index of the active item");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
+  RNA_def_property_update(prop, NC_NODE, nullptr);
+
+  prop = RNA_def_property(srna, "active_item", PROP_POINTER, PROP_NONE);
+  RNA_def_property_struct_type(prop, "NodeGeometrySketchDimension");
+  RNA_def_property_pointer_funcs(prop,
+                                 "rna_Node_ItemArray_active_get<SketchDimensionItemsAccessor>",
+                                 "rna_Node_ItemArray_active_set<SketchDimensionItemsAccessor>",
+                                 nullptr,
+                                 nullptr);
+  RNA_def_property_flag(prop, PROP_EDITABLE | PROP_NO_DEG_UPDATE);
+  RNA_def_property_ui_text(prop, "Active Item", "Active item");
+  RNA_def_property_update(prop, NC_NODE, nullptr);
+
+  func = RNA_def_function(srna, "sketch_sync", "rna_NodeSketch_sync");
+  RNA_def_function_ui_description(
+      func,
+      "Match the dimensions with the named dimensions of the sketch object: add new ones, follow "
+      "renamed ones, drop the ones that are gone");
+  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN | FUNC_USE_REPORTS);
+  parm = RNA_def_boolean(func, "result", false, "", "Whether the node has a sketch to match");
+  RNA_def_function_return(func, parm);
+
+  func = RNA_def_function(srna, "sketch_write_back", "rna_NodeSketch_write_back");
+  RNA_def_function_ui_description(
+      func, "Write the values of the dimensions into the sketch object and solve it there");
+  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN | FUNC_USE_REPORTS);
+  RNA_def_pointer(func,
+                  "object",
+                  "Object",
+                  "Object",
+                  "Object whose geometry nodes modifier gives the values of the inputs linked to "
+                  "the group input");
+  parm = RNA_def_boolean(func, "result", false, "", "Whether the sketch was written");
+  RNA_def_function_return(func, parm);
+}
+
+static void def_geo_sheet(BlenderRNA * /*brna*/, StructRNA *srna)
+{
+  PropertyRNA *prop;
+  FunctionRNA *func;
+  PropertyRNA *parm;
+
+  RNA_def_struct_sdna_from(srna, "NodeGeometrySheet", "storage");
+
+  prop = RNA_def_property(srna, "sheet_step", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "step_id");
+  RNA_def_property_ui_text(
+      prop,
+      "Step",
+      "The construction history step the node stands for: what it makes is tagged so");
+  RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
+
+  prop = RNA_def_property(srna, "sheet_references_num", PROP_INT, PROP_NONE);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_int_funcs(prop, "rna_NodeSheet_references_num_get", nullptr, nullptr);
+  RNA_def_property_ui_text(
+      prop, "References", "How many elements of the body the node names by their tags");
+
+  prop = RNA_def_property(srna, "sheet_regions_num", PROP_INT, PROP_NONE);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_int_funcs(prop, "rna_NodeSheet_regions_num_get", nullptr, nullptr);
+  RNA_def_property_ui_text(prop, "Regions", "How many sketch regions the node names");
+
+  prop = RNA_def_property(srna, "sheet_element_ids", PROP_INT, PROP_NONE);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_array(prop, 1);
+  RNA_def_property_flag(prop, PROP_DYNAMIC);
+  RNA_def_property_dynamic_array_funcs(prop, "rna_NodeSheet_element_ids_length");
+  RNA_def_property_int_funcs(prop, "rna_NodeSheet_element_ids_get", nullptr, nullptr);
+  RNA_def_property_ui_text(prop,
+                           "Element IDs",
+                           "Ids of the faces or edges of the body coming in, used when the node "
+                           "names no elements by their tags");
+
+  func = RNA_def_function(srna, "sheet_elements_set", "rna_NodeSheet_elements_set");
+  RNA_def_function_ui_description(
+      func, "Name the faces or edges the node works on by their ids in the body coming in");
+  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+  parm = RNA_def_int_array(func, "ids", 1, nullptr, INT_MIN, INT_MAX, "", "Ids", INT_MIN, INT_MAX);
+  RNA_def_parameter_flags(parm, PROP_DYNAMIC, PARM_REQUIRED);
+
+  func = RNA_def_function(srna, "sheet_references_clear", "rna_NodeSheet_references_clear");
+  RNA_def_function_ui_description(func,
+                                  "Forget the elements the node names by their tags, so that it "
+                                  "uses its element ids");
+  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+
+  func = RNA_def_function(srna, "sheet_references_copy", "rna_NodeSheet_references_copy");
+  RNA_def_function_ui_description(func, "Copy stable selection tags for an inspection graph");
+  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+  parm = RNA_def_pointer(func, "source", "Node", "Source", "Sheet node whose tags to copy");
+  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+
+  prop = RNA_def_property(srna, "sheet_selection_body", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "selection_body");
+  RNA_def_property_range(prop, 0, INT_MAX);
+  RNA_def_property_ui_text(
+      prop, "Stored Selection Body", "Zero: all bodies; otherwise index plus one");
+  RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
+}
+
 void RNA_def_nodes_geometry(BlenderRNA *brna)
 {
   const auto define = [&](const char *base_name,
@@ -2056,6 +2376,105 @@ void RNA_def_nodes_geometry(BlenderRNA *brna)
   define("GeometryNode", "GeometryNodeVolumeToMesh");
   define("GeometryNode", "GeometryNodeWarning");
   define("GeometryNode", "GeometryNodeXPBDSolver");
+  define("GeometryNode", "GeometryNodeSheetBody");
+  define("GeometryNode", "GeometryNodeSheetBoolean", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetDeleteFace", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetDraft", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetExtend", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetFillet", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetImprint", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetMirror", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetOffset", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetPlanar", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetExtrudeCurve", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetRevolve", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetLoft", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetSweep", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetPatchFill", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetSurfaceBoolean", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetSurfaceFillet", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetMatch", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetBlend", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetFlange", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetHem", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetBirail", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetTrirail", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetPipe", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetSquare", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetXNurbs", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetConstrained", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetCornerPatch", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetCenterFill", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetOffsetSurface", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetFitMesh", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetPatch", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetFlow", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetPillow", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetFade", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetGem", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetTPMS", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetProngs", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetBezel", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetEngrave", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetPlanarCurves", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetPull", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetRing");
+  define("GeometryNode", "GeometryNodeSheetShell", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetSketchFeature", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetToMesh");
+  define("GeometryNode", "GeometryNodeSheetEdgeInfo");
+  define("GeometryNode", "GeometryNodeSheetFaceInfo");
+  define("GeometryNode", "GeometryNodeSheetMeasure");
+  define("GeometryNode", "GeometryNodeSheetStatistics");
+  define("GeometryNode", "GeometryNodeSheetVertexInfo");
+  define("GeometryNode", "GeometryNodeSheetSourceInfo");
+  define("GeometryNode", "GeometryNodeSheetEvaluateOnDomain");
+  define("GeometryNode", "GeometryNodeSheetCapture");
+  define("GeometryNode", "GeometryNodeSheetRemap");
+  define("GeometryNode", "GeometryNodeSheetInspect", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetGizmoFrame", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetAnalysis");
+  define("GeometryNode", "GeometryNodeSheetCurveAnalysis");
+  define("GeometryNode", "GeometryNodeSheetControlCage");
+  define("GeometryNode", "GeometryNodeSheetSetControlCage");
+  define("GeometryNode", "GeometryNodeSheetBodyInfo", nullptr);
+  define("GeometryNode", "GeometryNodeSheetBodyData");
+  define("GeometryNode", "GeometryNodeSheetMapItems");
+  define("GeometryNode", "GeometryNodeSheetEvaluateEdge");
+  define("GeometryNode", "GeometryNodeSheetEvaluateCurve");
+  define("GeometryNode", "GeometryNodeSheetExactCurveEdit");
+  define("GeometryNode", "GeometryNodeSheetClosestCurve");
+  define("GeometryNode", "GeometryNodeSheetRebuildCurve");
+  define("GeometryNode", "GeometryNodeSheetFitCurve");
+  define("GeometryNode", "GeometryNodeSheetOffsetCurve");
+  define("GeometryNode", "GeometryNodeSheetCurveLengthParameter");
+  define("GeometryNode", "GeometryNodeSheetIntersectFaces");
+  define("GeometryNode", "GeometryNodeSheetIntersectCurves");
+  define("GeometryNode", "GeometryNodeSheetIntersectCurveFace");
+  define("GeometryNode", "GeometryNodeSheetSplitFace");
+  define("GeometryNode", "GeometryNodeSheetProjectCurves");
+  define("GeometryNode", "GeometryNodeSheetSeamQuality");
+  define("GeometryNode", "GeometryNodeSheetPaths");
+  define("GeometryNode", "GeometryNodeSheetMatchBodies");
+  define("GeometryNode", "GeometryNodeSheetEvaluateFace");
+  define("GeometryNode", "GeometryNodeSheetClosestPoint");
+  define("GeometryNode", "GeometryNodeSheetContainsPoint");
+  define("GeometryNode", "GeometryNodeSheetBodiesToList");
+  define("GeometryNode", "GeometryNodeSheetListToBodies");
+  define("GeometryNode", "GeometryNodeSheetTransferAttributes");
+  define("GeometryNode", "GeometryNodeSheetStones", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSheetEdgesToCurves");
+  define("GeometryNode", "GeometryNodeSheetFacesToSheet");
+  define("GeometryNode", "GeometryNodeSheetVerticesToPoints");
+  define("GeometryNode", "GeometryNodeSheetWrap", def_geo_sheet);
+  define("GeometryNode", "GeometryNodeSketch", def_geo_sketch);
+  define("GeometryNode", "GeometryNodeSketchToCurves");
+  define("GeometryNode", "GeometryNodeDataTreeBranch");
+  define("GeometryNode", "GeometryNodeDataTreeGetBranch");
+  define("GeometryNode", "GeometryNodeDataTreeInfo");
+  define("GeometryNode", "GeometryNodeDataTreeMatch");
+  define("GeometryNode", "GeometryNodeDataTreeMerge");
+  define("GeometryNode", "GeometryNodeDataTreePaths");
   define("GeometryNode", "GeometryNodeGroup", def_group);
 
   /* clang-format on */

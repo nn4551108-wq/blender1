@@ -450,6 +450,12 @@ static void rna_uiItemPointerR(Layout *layout,
                                const bool results_are_suggestions,
                                const char *item_searchpropname)
 {
+  /* Handle null property name safely */
+  if (!propname) {
+    RNA_warning("rna_uiItemPointerR: property name is null");
+    return;
+  }
+
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname);
   if (!prop) {
     RNA_warning_bare("UILayout.prop_search(): property not found: %s.%s",
@@ -770,6 +776,12 @@ static void rna_uiTemplateID(Layout *layout,
                              const char *text_ctxt,
                              bool translate)
 {
+  /* Handle null property name safely */
+  if (!propname) {
+    RNA_warning("rna_uiTemplateID: property name is null");
+    return;
+  }
+
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname);
 
   if (!prop) {
@@ -800,6 +812,12 @@ static void rna_uiTemplateAnyID(Layout *layout,
                                 const char *text_ctxt,
                                 bool translate)
 {
+  /* Handle null property name safely */
+  if (!propname) {
+    RNA_warning("rna_uiTemplateAnyID: property name is null");
+    return;
+  }
+
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname);
 
   if (!prop) {
@@ -843,6 +861,12 @@ static void rna_uiTemplateSearch(Layout *layout,
                                  const char *text_ctxt,
                                  bool translate)
 {
+  /* Handle null property name safely */
+  if (!propname) {
+    RNA_warning("rna_uiTemplateSearch: property name is null");
+    return;
+  }
+
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname);
 
   if (!prop) {
@@ -1050,6 +1074,12 @@ static void rna_uiTemplatePathBuilder(Layout *layout,
                                       const char *text_ctxt,
                                       bool translate)
 {
+  /* Handle null property name safely */
+  if (!propname) {
+    RNA_warning("rna_uiTemplatePathBuilder: property name is null");
+    return;
+  }
+
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname);
 
   if (!prop) {
@@ -1214,6 +1244,12 @@ static const char *rna_ui_get_enum_name(bContext *C,
   const EnumPropertyItem *items = nullptr;
   bool free;
   const char *name = "";
+
+  /* Handle null property name safely */
+  if (!propname) {
+    RNA_warning("rna_ui_get_enum_name: property name is null");
+    return name;
+  }
 
   prop = RNA_struct_find_property(ptr, propname);
   if (!prop || (RNA_property_type(prop) != PROP_ENUM)) {

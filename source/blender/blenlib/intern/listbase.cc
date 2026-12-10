@@ -24,12 +24,12 @@
 
 #include "BLI_strict_flags.hh" /* IWYU pragma: keep. Keep last. */
 
+namespace blender {
+
 #define LISTBASE_FOREACH(type, var, list) \
   for (type var = (type)((list)->first_); var != nullptr; var = (type)(((Link *)(var))->next))
 #define LISTBASE_FOREACH_BACKWARD(type, var, list) \
   for (type var = (type)((list)->last_); var != nullptr; var = (type)(((Link *)(var))->prev))
-
-namespace blender {
 
 void BLI_movelisttolist(ListBase *dst, ListBase *src)
 {

@@ -49,6 +49,7 @@
 #include "BKE_viewer_path.hh"
 
 #include "ED_asset_shelf.hh"
+#include "ED_curve.hh"
 #include "ED_geometry.hh"
 #include "ED_info.hh"
 #include "ED_object.hh"
@@ -509,6 +510,9 @@ static void view3d_widgets()
 
   WM_gizmogrouptype_append_and_link(gzmap_type, VIEW3D_GGT_navigate);
   WM_gizmotype_append(VIEW3D_GT_navigate_rotate);
+
+  ED_curve_view_chips_register(gzmap_type);
+  ED_curve_sheet_handles_register(gzmap_type);
 }
 
 /* type callback, not region itself */

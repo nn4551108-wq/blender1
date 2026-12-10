@@ -123,6 +123,7 @@
 #include "BKE_scene.hh"
 #include "BKE_shader_fx.hh"
 #include "BKE_softbody.h"
+#include "BKE_solid.hh"
 #include "BKE_speaker.hh"
 #include "BKE_subdiv_ccg.hh"
 #include "BKE_vfont.hh"
@@ -1458,8 +1459,12 @@ bool BKE_object_support_modifier_type_check(const Object *ob, int modifier_type)
 {
   const ModifierTypeInfo *mti = BKE_modifier_get_info(ModifierType(modifier_type));
 
-  /* Surface and lattice objects don't output geometry sets. */
-  if (mti->modify_geometry_set != nullptr && ELEM(ob->type, OB_SURF, OB_LATTICE)) {
+  /* Surface and lattice objects don't output geometry sets. A surface evaluates its modifiers
+   * after tessellation into one (#curve_calc_modifiers_post), and its node trees carry its sheet
+   * body (memo/geometry_nodes_port_plan.md): it takes the geometry nodes modifier. */
+  if (mti->modify_geometry_set != nullptr && ELEM(ob->type, OB_SURF, OB_LATTICE) &&
+      !(ob->type == OB_SURF && modifier_type == eModifierType_Nodes))
+  {
     return false;
   }
 
@@ -2155,6 +2160,8 @@ static const char *get_obdata_defname(ObjectType type)
       return DATA_("LightProbe");
     case OB_GREASE_PENCIL:
       return DATA_("GreasePencil");
+    case OB_ANALYTIC:
+      return DATA_("Solid");
     default:
       CLOG_ERROR(&LOG, "Internal error, bad type: %d", type);
       return CTX_DATA_(BLT_I18NCONTEXT_ID_ID, "Empty");
@@ -2224,6 +2231,8 @@ void *BKE_object_obdata_add_from_type(Main *bmain, ObjectType type, const char *
       return BKE_volume_add(bmain, name);
     case OB_GREASE_PENCIL:
       return BKE_grease_pencil_add(bmain, name);
+    case OB_ANALYTIC:
+      return BKE_solid_add(bmain, name);
     case OB_EMPTY:
       return nullptr;
     default:
@@ -2262,6 +2271,8 @@ int BKE_object_obdata_to_type(const ID *id)
       return OB_VOLUME;
     case ID_GP:
       return OB_GREASE_PENCIL;
+    case ID_AS:
+      return OB_ANALYTIC;
     default:
       return -1;
   }
@@ -3750,6 +3761,9 @@ std::optional<Bounds<float3>> BKE_object_boundbox_get(const Object *ob)
     case OB_VOLUME:
       return BKE_volume_min_max(id_cast<const Volume *>(ob->data));
     case OB_GREASE_PENCIL:
+      return id_cast<const GreasePencil *>(ob->data)->bounds_min_max_eval();
+    case OB_ANALYTIC:
+      return BKE_object_evaluated_geometry_bounds(ob);
       return id_cast<const GreasePencil *>(ob->data)->bounds_min_max_eval();
     case OB_LIGHTPROBE:
       /* Set to enable additional functionality (e.g. the Scale Cage tool in object mode). */

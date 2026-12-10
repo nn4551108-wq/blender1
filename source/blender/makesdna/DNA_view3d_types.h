@@ -305,6 +305,28 @@ enum eView3DOverlay_Flag : int {
   V3D_OVERLAY_SHOW_LIGHT_COLORS = (1 << 17),
   V3D_OVERLAY_VIEWER_ATTRIBUTE_TEXT = (1 << 18),
   V3D_OVERLAY_PERFORMANCE = (1 << 19),
+  /** NURBS surface curvature combs, from existing second derivatives. */
+  V3D_OVERLAY_SURF_CURVATURE_COMB = (1 << 20),
+  /** Reflection zebra stripes on the tessellated NURBS surface. */
+  V3D_OVERLAY_SURF_ZEBRA = (1 << 21),
+  /** Curvature of a planar section through the NURBS surface. */
+  V3D_OVERLAY_SURF_SECTION_CURVATURE = (1 << 22),
+  /** Distance between NURBS surfaces, sampled on the tessellation. */
+  V3D_OVERLAY_SURF_DEVIATION = (1 << 23),
+  /** Isophote highlight lines on the tessellated NURBS surface. */
+  V3D_OVERLAY_SURF_HIGHLIGHT = (1 << 24),
+  /** 3D samples of curves that live on a NURBS surface. */
+  V3D_OVERLAY_SURF_CURVES = (1 << 25),
+  /** Shared edges and their radius ticks. */
+  V3D_OVERLAY_SURF_EDGES = (1 << 26),
+  /** Procedural sky and ground reflection on the tessellated NURBS surface. */
+  V3D_OVERLAY_SURF_ENVIRONMENT = (1 << 27),
+  /** Draft angle against the object +Z pull direction. */
+  V3D_OVERLAY_SURF_DRAFT = (1 << 28),
+  /** Gaussian curvature false color on the tessellated NURBS surface. */
+  V3D_OVERLAY_SURF_CURVATURE = (1 << 29),
+  /** A second comb of the rate of curvature along the curve (dk/ds), with the combs. */
+  V3D_OVERLAY_SURF_CURVATURE_RATE = (1 << 30),
 };
 ENUM_OPERATORS(eView3DOverlay_Flag)
 
@@ -673,6 +695,25 @@ struct View3DOverlay {
 
   /** Curves sculpt mode settings. */
   float sculpt_curves_cage_opacity = 0;
+
+  /** NURBS surface analysis. Zero uses the built-in default for that control. */
+  char sheet_edge_sources = 0;
+  char _pad_sheet[7] = {};
+  float surface_comb_scale = 0;
+  float surface_deviation_range = 0;
+  int surface_zebra_count = 0;
+  int surface_highlight_count = 0;
+  /**
+   * Tooth length per unit of curvature (and of its rate along the curve), in scene units: the
+   * comb is `gain * k`, with no object size in it. Zero keeps the size-relative
+   * #surface_comb_scale.
+   */
+  float surface_comb_gain = 0;
+  float surface_rate_gain = 0;
+  /** World direction of the analysis light (highlight lines, the sun of the reflection); zero
+   * follows the view. */
+  float surface_light_dir[3] = {0.0f, 0.0f, 0.0f};
+  int _pad_surface = 0;
 };
 
 struct View3D_Runtime {

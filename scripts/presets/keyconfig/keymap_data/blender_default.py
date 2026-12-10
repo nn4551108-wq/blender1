@@ -1824,7 +1824,16 @@ def km_view3d(params):
             {"type": 'NDOF_BUTTON_' + axis_type, "value": 'PRESS', "shift": True},
             {"properties": [("type", axis_type), ("align_active", True)]},
         ) for axis_type in ('FRONT', 'RIGHT', 'TOP')),
-        # Selection.
+        # Selection. Sheet vertices, edges or faces (the sheet's select mode, Alt+1/2/3) take the
+        # click when the active object is a sheet; a miss returns pass-through so object select still runs.
+        ("surface.sheet_select", {"type": params.select_mouse, "value": 'PRESS'},
+         {"properties": [("extend", False)]}),
+        ("surface.sheet_select", {"type": params.select_mouse, "value": 'PRESS', "shift": True},
+         {"properties": [("extend", True)]}),
+        ("surface.sheet_select", {"type": params.select_mouse, "value": 'PRESS', "alt": True},
+         {"properties": [("extend", False), ("loop", True)]}),
+        ("surface.sheet_select", {"type": params.select_mouse, "value": 'PRESS', "shift": True, "alt": True},
+         {"properties": [("extend", True), ("loop", True)]}),
         *_template_view3d_select(
             type=params.select_mouse,
             value=params.select_mouse_value_fallback,
@@ -4611,6 +4620,13 @@ def km_object_mode(params):
          {"properties": [("direction", 'CHILD'), ("extend", True)]}),
         ("object.parent_set", {"type": 'P', "value": 'PRESS', "ctrl": True}, None),
         ("object.parent_clear", {"type": 'P', "value": 'PRESS', "alt": True}, None),
+        # The Sheet operator poll keeps this object-mode shortcut out of every other workflow.
+        ("surface.sheet_mirror", {"type": 'X', "value": 'PRESS', "alt": True}, None),
+        # Sheet G/R/S precedes object transforms, but only polls when elements or a
+        # read-only body are selected. A highlighted owner with an empty selection falls through.
+        *(("surface.sheet_transform", {"type": key, "value": 'PRESS'},
+           {"properties": [("operation", operation)]})
+          for key, operation in (('G', 'MOVE'), ('R', 'ROTATE'), ('S', 'SCALE'))),
         # Transform Actions.
         *_template_items_transform_actions(params, use_mirror=True),
         ("object.transform_axis_target", {"type": 'T', "value": 'PRESS', "shift": True}, None),
@@ -4631,6 +4647,18 @@ def km_object_mode(params):
         op_menu("VIEW3D_MT_add", {"type": 'A', "value": 'PRESS', "shift": True}),
         op_menu("VIEW3D_MT_object_apply", {"type": 'A', "value": 'PRESS', "ctrl": True}),
         op_menu("VIEW3D_MT_make_links", {"type": 'L', "value": 'PRESS', "ctrl": True}),
+        # Sheet elements: these poll only on a sheet with vertices, edges or faces
+        # selected on it, otherwise the object keys below run.
+        *(("surface.sheet_select_mode", {"type": key, "value": 'PRESS', "alt": True},
+           {"properties": [("mode", mode)]})
+          for key, mode in (('ONE', 'VERTEX'), ('TWO', 'EDGE'), ('THREE', 'FACE'), ('FOUR', 'BODY'))),
+        ("surface.sheet_select_box", {"type": 'B', "value": 'PRESS'}, None),
+        # Measure every seam of the visible surfaces (free in Object Mode and the 3D View).
+        ("surface.seam_check", {"type": 'C', "value": 'PRESS', "shift": True, "alt": True}, None),
+        ("surface.sheet_duplicate_move", {"type": 'D', "value": 'PRESS', "shift": True}, None),
+        ("surface.sheet_duplicate_project", {"type": 'D', "value": 'PRESS', "alt": True}, None),
+        ("surface.unjoin_faces", {"type": 'J', "value": 'PRESS', "alt": True},
+         {"properties": [("selected_only", True)]}),
         ("object.duplicate_move", {"type": 'D', "value": 'PRESS', "shift": True}, None),
         ("object.duplicate_move_linked", {"type": 'D', "value": 'PRESS', "alt": True}, None),
         ("object.join", {"type": 'J', "value": 'PRESS', "ctrl": True}, None),
@@ -4693,6 +4721,7 @@ def km_object_non_modal(params):
 
     if params.legacy:
         items.extend([
+            ("curve.sketch_enter", {"type": 'TAB', "value": 'PRESS'}, None),
             ("object.mode_set", {"type": 'TAB', "value": 'PRESS'},
              {"properties": [("mode", 'EDIT'), ("toggle", True)]}),
             ("object.mode_set", {"type": 'TAB', "value": 'PRESS', "ctrl": True},
@@ -4712,6 +4741,7 @@ def km_object_non_modal(params):
 
         if params.use_pie_click_drag:
             items.extend([
+                ("curve.sketch_enter", {"type": 'TAB', "value": 'CLICK'}, None),
                 ("object.mode_set", {"type": 'TAB', "value": 'CLICK'},
                  {"properties": [("mode", 'EDIT'), ("toggle", True)]}),
                 op_menu_pie("VIEW3D_MT_object_mode_pie", {"type": 'TAB', "value": 'CLICK_DRAG'}),
@@ -4720,12 +4750,14 @@ def km_object_non_modal(params):
         elif params.use_v3d_tab_menu:
             # Swap Tab/Ctrl-Tab
             items.extend([
+                ("curve.sketch_enter", {"type": 'TAB', "value": 'PRESS', "ctrl": True}, None),
                 ("object.mode_set", {"type": 'TAB', "value": 'PRESS', "ctrl": True},
                  {"properties": [("mode", 'EDIT'), ("toggle", True)]}),
                 op_menu_pie("VIEW3D_MT_object_mode_pie", {"type": 'TAB', "value": 'PRESS'}),
             ])
         else:
             items.extend([
+                ("curve.sketch_enter", {"type": 'TAB', "value": 'PRESS'}, None),
                 ("object.mode_set", {"type": 'TAB', "value": 'PRESS'},
                  {"properties": [("mode", 'EDIT'), ("toggle", True)]}),
                 ("view3d.object_mode_pie_or_toggle", {"type": 'TAB', "value": 'PRESS', "ctrl": True}, None),
@@ -6069,6 +6101,12 @@ def km_edit_curve_legacy(params):
         ("curve.vertex_add", {"type": params.action_mouse, "value": 'CLICK', "ctrl": True}, None),
         *_template_items_select_actions(params, "curve.select_all"),
         ("curve.select_row", {"type": 'R', "value": 'PRESS', "shift": True, "ctrl": True}, None),
+        # Alt-click selects the control row or column under the mouse, same gesture as mesh loop select.
+        ("curve.select_loop",
+         {"type": params.select_mouse, "value": params.select_mouse_value, "alt": True}, None),
+        ("curve.select_loop",
+         {"type": params.select_mouse, "value": params.select_mouse_value, "shift": True, "alt": True},
+         {"properties": [("toggle", True)]}),
         ("curve.select_more", {"type": 'NUMPAD_PLUS', "value": 'PRESS', "ctrl": True, "repeat": True}, None),
         ("curve.select_less", {"type": 'NUMPAD_MINUS', "value": 'PRESS', "ctrl": True, "repeat": True}, None),
         ("curve.select_linked", {"type": 'L', "value": 'PRESS', "ctrl": True}, None),
@@ -6106,6 +6144,15 @@ def km_edit_curve_legacy(params):
             params, connected=True, toggle_data_path="tool_settings.use_proportional_edit"),
         *_template_items_context_menu("VIEW3D_MT_edit_curve_context_menu", params.context_menu_event),
     ])
+
+    # Alt is the navigation button when middle-mouse emulation is on.
+    if params.use_mouse_emulate_3_button and params.select_mouse == 'LEFTMOUSE':
+        items.extend([
+            ("curve.select_loop", {"type": params.select_mouse, "value": 'DOUBLE_CLICK'}, None),
+            ("curve.select_loop",
+             {"type": params.select_mouse, "value": 'DOUBLE_CLICK', "shift": True},
+             {"properties": [("toggle", True)]}),
+        ])
 
     return keymap
 
@@ -6890,6 +6937,153 @@ def km_sculpt_mesh_filter_modal_map(_params):
     return keymap
 
 
+def km_garment_sew_modal_map(_params):
+    """GARMENT_OT_sew and GARMENT_OT_seam_edit: the sewing tools on the pattern board."""
+    items = []
+    keymap = (
+        "Garment Sew Modal Map",
+        {"space_type": 'EMPTY', "region_type": 'WINDOW', "modal": True},
+        {"items": items},
+    )
+
+    items.extend([
+        ("CANCEL", {"type": 'ESC', "value": 'PRESS'}, None),
+        ("CONFIRM", {"type": 'RET', "value": 'PRESS'}, None),
+        ("CONFIRM", {"type": 'NUMPAD_ENTER', "value": 'PRESS'}, None),
+        ("FLIP", {"type": 'B', "value": 'PRESS', "ctrl": True}, None),
+        ("STEP_BACK", {"type": 'Z', "value": 'PRESS', "ctrl": True}, None),
+        ("DELETE", {"type": 'DEL', "value": 'PRESS'}, None),
+        ("DELETE", {"type": 'X', "value": 'PRESS'}, None),
+    ])
+
+    return keymap
+
+
+def km_garment_board_modal_map(_params):
+    """GARMENT_OT_board_draw: the garment draw mode's keys, apart from the sketch edit keys."""
+    items = []
+    keymap = (
+        "Garment Board Modal Map",
+        {"space_type": 'EMPTY', "region_type": 'WINDOW', "modal": True},
+        {"items": items},
+    )
+
+    items.extend([
+        ("CANCEL", {"type": 'ESC', "value": 'PRESS'}, None),
+        ("CONFIRM", {"type": 'RET', "value": 'PRESS'}, None),
+        ("CONFIRM", {"type": 'NUMPAD_ENTER', "value": 'PRESS'}, None),
+        ("STEP_BACK", {"type": 'BACK_SPACE', "value": 'PRESS'}, None),
+        ("STEP_BACK", {"type": 'DEL', "value": 'PRESS'}, None),
+        ("PEN", {"type": 'H', "value": 'PRESS'}, None),
+        ("RECTANGLE", {"type": 'S', "value": 'PRESS'}, None),
+        ("ELLIPSE", {"type": 'E', "value": 'PRESS'}, None),
+        ("SEW_SEGMENT", {"type": 'N', "value": 'PRESS'}, None),
+        ("SEW_FREE", {"type": 'M', "value": 'PRESS'}, None),
+        ("SEAM_EDIT", {"type": 'B', "value": 'PRESS'}, None),
+        ("PIECE_EDIT", {"type": 'TAB', "value": 'PRESS'}, None),
+        ("NOTCH", {"type": 'K', "value": 'PRESS'}, None),
+        ("ALLOWANCE", {"type": 'F', "value": 'PRESS'}, None),
+        ("DART", {"type": 'D', "value": 'PRESS'}, None),
+        ("GRAIN", {"type": 'W', "value": 'PRESS'}, None),
+    ])
+
+    return keymap
+
+
+def km_sketch_edit_modal_map(_params):
+    items = []
+    keymap = (
+        "Sketch Edit Modal Map",
+        {"space_type": 'EMPTY', "region_type": 'WINDOW', "modal": True},
+        {"items": items},
+    )
+
+    items.extend([
+        ("CANCEL", {"type": 'ESC', "value": 'PRESS'}, None),
+        ("CONTEXT", {"type": 'RIGHTMOUSE', "value": 'PRESS'}, None),
+        ("CONFIRM", {"type": 'RET', "value": 'PRESS'}, None),
+        ("CONFIRM", {"type": 'NUMPAD_ENTER', "value": 'PRESS'}, None),
+        ("NEXT_FIELD", {"type": 'TAB', "value": 'PRESS'}, None),
+        ("SNAP_TOGGLE", {"type": 'TAB', "value": 'PRESS', "shift": True}, None),
+        ("UNDO", {"type": 'Z', "value": 'PRESS', "ctrl": True}, None),
+        ("REDO", {"type": 'Z', "value": 'PRESS', "shift": True, "ctrl": True}, None),
+        ("DELETE", {"type": 'X', "value": 'PRESS'}, None),
+        ("PARALLEL", {"type": 'X', "value": 'PRESS', "shift": True}, None),
+        ("SELECT_ALL", {"type": 'A', "value": 'PRESS'}, None),
+        ("DESELECT_ALL", {"type": 'A', "value": 'PRESS', "alt": True}, None),
+        ("TOOL_ARC", {"type": 'A', "value": 'PRESS', "shift": True}, None),
+        ("MOVE", {"type": 'G', "value": 'PRESS'}, None),
+        # R and S turn and scale the selection; with nothing picked they pick the rectangle and select tools.
+        ("ROTATE", {"type": 'R', "value": 'PRESS'}, None),
+        ("SCALE", {"type": 'S', "value": 'PRESS'}, None),
+        ("SELECT_POINT", {"type": 'ONE', "value": 'PRESS', "alt": True}, None),
+        ("SELECT_POINT", {"type": 'ONE', "value": 'PRESS', "shift": True, "alt": True}, None),
+        ("SELECT_CURVE", {"type": 'TWO', "value": 'PRESS', "alt": True}, None),
+        ("SELECT_CURVE", {"type": 'TWO', "value": 'PRESS', "shift": True, "alt": True}, None),
+        ("SELECT_REGION", {"type": 'THREE', "value": 'PRESS', "alt": True}, None),
+        ("SELECT_REGION", {"type": 'THREE', "value": 'PRESS', "shift": True, "alt": True}, None),
+        ("SELECT_LINKED", {"type": 'L', "value": 'PRESS', "ctrl": True}, None),
+        ("EXTRUDE", {"type": 'E', "value": 'PRESS'}, None),
+        ("TOOL_EXTEND", {"type": 'E', "value": 'PRESS', "shift": True}, None),
+        ("TOOL_SELECT", {"type": 'S', "value": 'PRESS'}, None),
+        # Shift+S opens the snap panel, as it does elsewhere in Blender; the grid has its own key.
+        ("SNAP_PANEL", {"type": 'S', "value": 'PRESS', "shift": True}, None),
+        ("GRID_TOGGLE", {"type": 'G', "value": 'PRESS', "shift": True}, None),
+        ("TOOL_LINE", {"type": 'L', "value": 'PRESS'}, None),
+        ("TOOL_BRIDGE", {"type": 'L', "value": 'PRESS', "shift": True}, None),
+        ("TOOL_CIRCLE", {"type": 'C', "value": 'PRESS'}, None),
+        ("TOOL_TANGENT_CIRCLE", {"type": 'C', "value": 'PRESS', "shift": True}, None),
+        ("TOOL_RECT", {"type": 'R', "value": 'PRESS'}, None),
+        ("RATIO", {"type": 'R', "value": 'PRESS', "shift": True}, None),
+        ("TOOL_POINT", {"type": 'P', "value": 'PRESS'}, None),
+        ("TOOL_FILLET", {"type": 'B', "value": 'PRESS'}, None),
+        ("TOOL_CHAMFER", {"type": 'B', "value": 'PRESS', "shift": True}, None),
+        ("TOOL_OFFSET", {"type": 'O', "value": 'PRESS'}, None),
+        ("TOOL_FACE", {"type": 'F', "value": 'PRESS'}, None),
+        ("TOOL_ARC3", {"type": 'U', "value": 'PRESS'}, None),
+        ("TOOL_TANGENT_ARC", {"type": 'W', "value": 'PRESS'}, None),
+        ("TOOL_ELLIPSE", {"type": 'Q', "value": 'PRESS'}, None),
+        ("TOOL_POLYGON", {"type": 'Z', "value": 'PRESS'}, None),
+        ("TOOL_SPIRAL", {"type": 'Z', "value": 'PRESS', "shift": True}, None),
+        ("TOOL_SPLINE", {"type": 'C', "value": 'PRESS', "alt": True}, None),
+        ("TOOL_TRIM", {"type": 'Y', "value": 'PRESS'}, None),
+        ("TOOL_SPLIT", {"type": 'Y', "value": 'PRESS', "shift": True}, None),
+        ("HORIZONTAL", {"type": 'H', "value": 'PRESS'}, None),
+        ("VERTICAL", {"type": 'V', "value": 'PRESS'}, None),
+        ("PERPENDICULAR", {"type": 'N', "value": 'PRESS', "shift": True}, None),
+        ("EQUAL", {"type": 'EQUAL', "value": 'PRESS'}, None),
+        ("COINCIDENT", {"type": 'I', "value": 'PRESS'}, None),
+        ("MIDPOINT", {"type": 'M', "value": 'PRESS'}, None),
+        ("TANGENT", {"type": 'T', "value": 'PRESS', "shift": True}, None),
+        ("CONSTRUCTION", {"type": 'K', "value": 'PRESS'}, None),
+        ("PROJECT_EDGE", {"type": 'J', "value": 'PRESS'}, None),
+        ("FACE_EDGES", {"type": 'J', "value": 'PRESS', "shift": True}, None),
+        ("PLANE_FACE", {"type": 'SPACE', "value": 'PRESS'}, None),
+        ("PLANE_FACE_KEEP_VIEW", {"type": 'SPACE', "value": 'PRESS', "shift": True}, None),
+        ("PLANE_CYCLE", {"type": 'P', "value": 'PRESS', "ctrl": True}, None),
+        ("DIMENSION", {"type": 'D', "value": 'PRESS'}, None),
+        ("REFERENCE", {"type": 'D', "value": 'PRESS', "shift": True}, None),
+        ("COLLINEAR", {"type": 'L', "value": 'PRESS', "alt": True}, None),
+        ("CONCENTRIC", {"type": 'O', "value": 'PRESS', "shift": True}, None),
+        ("SYMMETRIC", {"type": 'M', "value": 'PRESS', "shift": True}, None),
+        ("FIX", {"type": 'F', "value": 'PRESS', "shift": True}, None),
+        ("MIRROR", {"type": 'M', "value": 'PRESS', "ctrl": True}, None),
+        ("ARRAY_LINEAR", {"type": 'P', "value": 'PRESS', "alt": True}, None),
+        ("ARRAY_POLAR", {"type": 'P', "value": 'PRESS', "shift": True}, None),
+        ("SMOOTH", {"type": 'T', "value": 'PRESS', "alt": True}, None),
+        ("CURVE_INSERT_POINT", {"type": 'I', "value": 'PRESS', "alt": True}, None),
+        ("CURVE_CONVERT", {"type": 'C', "value": 'PRESS', "shift": True, "alt": True}, None),
+        ("CURVE_DEGREE", {"type": 'C', "value": 'PRESS', "ctrl": True, "alt": True}, None),
+        ("CURVE_HANDLE", {"type": 'H', "value": 'PRESS', "alt": True}, None),
+        ("CURVE_COMB", {"type": 'K', "value": 'PRESS', "alt": True}, None),
+        ("BRIDGE_CURVE", {"type": 'B', "value": 'PRESS', "alt": True}, None),
+        ("CURVE_JOIN", {"type": 'J', "value": 'PRESS', "ctrl": True}, None),
+        ("DRAW_MODE", {"type": 'M', "value": 'PRESS', "alt": True}, None),
+    ])
+
+    return keymap
+
+
 def km_curve_pen_modal_map(_params):
     items = []
     keymap = (
@@ -7550,6 +7744,17 @@ def km_node_editor_tool_add_reroute(params):
 
 # ------------------------------------------------------------------------------
 # Tool System (3D View, Generic)
+
+def km_3d_view_tool_sketch(params, *, tool, name):
+    return (
+        name,
+        {"space_type": 'VIEW_3D', "region_type": 'WINDOW'},
+        {"items": [
+            ("curve.sketch_edit", {"type": params.tool_mouse, "value": 'PRESS'},
+             {"properties": [("tool", tool)]}),
+        ]},
+    )
+
 
 def km_3d_view_tool_cursor(params):
     return (
@@ -9229,6 +9434,9 @@ def generate_keymaps(params=None):
         km_paint_stroke_modal(params),
         km_sculpt_expand_modal(params),
         km_sculpt_mesh_filter_modal_map(params),
+        km_sketch_edit_modal_map(params),
+        km_garment_sew_modal_map(params),
+        km_garment_board_modal_map(params),
         km_curve_pen_modal_map(params),
         km_pen_tool_modal_map(params),
         km_node_link_modal_map(params),
@@ -9286,6 +9494,17 @@ def generate_keymaps(params=None):
         km_node_editor_tool_links_cut(params),
         km_node_editor_tool_links_mute(params),
         km_node_editor_tool_add_reroute(params),
+        km_3d_view_tool_sketch(params, tool='LINE', name="3D View Tool: Sketch Line"),
+        km_3d_view_tool_sketch(params, tool='CIRCLE', name="3D View Tool: Sketch Circle"),
+        km_3d_view_tool_sketch(params, tool='ARC', name="3D View Tool: Sketch Arc"),
+        km_3d_view_tool_sketch(params, tool='RECT', name="3D View Tool: Sketch Rectangle"),
+        km_3d_view_tool_sketch(params, tool='RECT_CENTER', name="3D View Tool: Sketch Center Rectangle"),
+        km_3d_view_tool_sketch(params, tool='RECT_3POINT', name="3D View Tool: Sketch 3-Point Rectangle"),
+        km_3d_view_tool_sketch(params, tool='CIRCLE_2POINT', name="3D View Tool: Sketch 2-Point Circle"),
+        km_3d_view_tool_sketch(params, tool='CIRCLE_3POINT', name="3D View Tool: Sketch 3-Point Circle"),
+        km_3d_view_tool_sketch(params, tool='SPLINE', name="3D View Tool: Sketch Spline"),
+        km_3d_view_tool_sketch(params, tool='SPLINE_CV', name="3D View Tool: Sketch Control Point Spline"),
+        km_3d_view_tool_sketch(params, tool='FREEHAND', name="3D View Tool: Sketch Freehand"),
         km_3d_view_tool_cursor(params),
         km_3d_view_tool_text_select(params),
         *(km_3d_view_tool_select(params, fallback=fallback) for fallback in (False, True)),

@@ -19,6 +19,7 @@ set(SRC
   transform_convert_action.cc
   transform_convert_armature.cc
   transform_convert_cursor.cc
+  transform_convert_sheet.cc
   transform_convert_curve.cc
   transform_convert_curves.cc
   transform_convert_graph.cc
@@ -30,6 +31,7 @@ set(SRC
   transform_convert_mesh_edge.cc
   transform_convert_mesh_skin.cc
   transform_convert_mesh_uv.cc
+  transform_convert_nurbs_uv.cc
   transform_convert_mesh_vert_cdata.cc
   transform_convert_nla.cc
   transform_convert_node.cc

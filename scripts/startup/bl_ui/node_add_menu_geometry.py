@@ -861,6 +861,12 @@ class NODE_MT_category_utilities_bundle_base(node_add_menu.NodeMenu):
         layout.separator()
         self.node_operator(layout, "NodeGetBundleItem")
         self.node_operator(layout, "NodeGetNestedBundlePaths")
+        self.node_operator(layout, "GeometryNodeDataTreeBranch")
+        self.node_operator(layout, "GeometryNodeDataTreeGetBranch")
+        self.node_operator(layout, "GeometryNodeDataTreeInfo")
+        self.node_operator(layout, "GeometryNodeDataTreePaths")
+        self.node_operator(layout, "GeometryNodeDataTreeMatch")
+        self.node_operator(layout, "GeometryNodeDataTreeMerge")
         self.node_operator(layout, "NodeStoreBundleItem")
         layout.separator()
         self.typed_bundle(layout, label=n_("Typed Bundle"))
@@ -973,6 +979,178 @@ class NODE_MT_gn_utilities_vector_base(node_add_menu.NodeMenu):
             defaults_callback=node_add_menu.set_vector_math_node_defaults)
         self.node_operator(layout, "ShaderNodeVectorRotate")
 
+        self.draw_assets_for_catalog(layout, self.menu_path)
+
+
+class NODE_MT_gn_sheet_base(node_add_menu.NodeMenu):
+    """Precise Sheet modeling, logical topology fields and inspection."""
+    bl_label = "Sheet"
+
+    def draw(self, _context):
+        layout = self.layout
+        self.draw_menu(layout, path="Sheet/Input and Sketch")
+        self.draw_menu(layout, path="Sheet/Query and Inspect")
+        self.draw_menu(layout, path="Sheet/Extract and Track")
+        self.draw_menu(layout, path="Sheet/Construct Surfaces")
+        self.draw_menu(layout, path="Sheet/Edit and Combine")
+        self.draw_menu(layout, path="Sheet/Pattern and Jewelry")
+        self.draw_menu(layout, path="Sheet/Convert")
+        self.draw_assets_for_catalog(layout, self.bl_label)
+
+
+class NODE_MT_gn_sheet_input_base(node_add_menu.NodeMenu):
+    bl_label = "Input and Sketch"
+    menu_path = "Sheet/Input and Sketch"
+
+    def draw(self, _context):
+        layout = self.layout
+        self.node_operator(layout, "GeometryNodeSheetBody")
+        self.node_operator(layout, "GeometryNodeSketch")
+        self.node_operator(layout, "GeometryNodeSheetSketchFeature")
+        self.node_operator(layout, "GeometryNodeSheetPlanar")
+        self.node_operator(layout, "GeometryNodeSheetPlanarCurves")
+        self.node_operator(layout, "GeometryNodeSketchToCurves")
+        self.draw_assets_for_catalog(layout, self.menu_path)
+
+
+class NODE_MT_gn_sheet_query_base(node_add_menu.NodeMenu):
+    bl_label = "Query and Inspect"
+    menu_path = "Sheet/Query and Inspect"
+
+    def draw(self, _context):
+        layout = self.layout
+        self.node_operator(layout, "GeometryNodeSheetEdgeInfo")
+        self.node_operator(layout, "GeometryNodeSheetFaceInfo")
+        self.node_operator(layout, "GeometryNodeSheetVertexInfo")
+        self.node_operator(layout, "GeometryNodeSheetSourceInfo")
+        self.node_operator(layout, "GeometryNodeSheetMeasure")
+        self.node_operator(layout, "GeometryNodeSheetStatistics")
+        self.node_operator(layout, "GeometryNodeSheetInspect")
+        self.node_operator(layout, "GeometryNodeSheetGizmoFrame")
+        self.node_operator(layout, "GeometryNodeSheetAnalysis")
+        self.node_operator(layout, "GeometryNodeSheetCurveAnalysis")
+        self.node_operator(layout, "GeometryNodeSheetControlCage")
+        self.node_operator(layout, "GeometryNodeSheetSetControlCage")
+        self.node_operator(layout, "GeometryNodeSheetBodyInfo")
+        self.node_operator(layout, "GeometryNodeSheetBodyData")
+        self.node_operator(layout, "GeometryNodeSheetEvaluateFace")
+        self.node_operator(layout, "GeometryNodeSheetEvaluateEdge")
+        self.node_operator(layout, "GeometryNodeSheetEvaluateCurve")
+        self.node_operator(layout, "GeometryNodeSheetExactCurveEdit")
+        self.node_operator(layout, "GeometryNodeSheetClosestCurve")
+        self.node_operator(layout, "GeometryNodeSheetRebuildCurve")
+        self.node_operator(layout, "GeometryNodeSheetFitCurve")
+        self.node_operator(layout, "GeometryNodeSheetOffsetCurve")
+        self.node_operator(layout, "GeometryNodeSheetCurveLengthParameter")
+        self.node_operator(layout, "GeometryNodeSheetIntersectFaces")
+        self.node_operator(layout, "GeometryNodeSheetIntersectCurves")
+        self.node_operator(layout, "GeometryNodeSheetIntersectCurveFace")
+        self.node_operator(layout, "GeometryNodeSheetSplitFace")
+        self.node_operator(layout, "GeometryNodeSheetProjectCurves")
+        self.node_operator(layout, "GeometryNodeSheetSeamQuality")
+        self.node_operator(layout, "GeometryNodeSheetPaths")
+        self.node_operator(layout, "GeometryNodeSheetMatchBodies")
+        self.node_operator(layout, "GeometryNodeSheetClosestPoint")
+        self.node_operator(layout, "GeometryNodeSheetContainsPoint")
+        self.draw_assets_for_catalog(layout, self.menu_path)
+
+
+class NODE_MT_gn_sheet_extract_base(node_add_menu.NodeMenu):
+    bl_label = "Extract and Track"
+    menu_path = "Sheet/Extract and Track"
+
+    def draw(self, _context):
+        layout = self.layout
+        self.node_operator(layout, "GeometryNodeSheetEvaluateOnDomain")
+        self.node_operator(layout, "GeometryNodeSheetCapture")
+        self.node_operator(layout, "GeometryNodeSheetRemap")
+        self.node_operator(layout, "GeometryNodeSheetEdgesToCurves")
+        self.node_operator(layout, "GeometryNodeSheetFacesToSheet")
+        self.node_operator(layout, "GeometryNodeSheetVerticesToPoints")
+        self.node_operator(layout, "GeometryNodeSheetBodiesToList")
+        self.node_operator(layout, "GeometryNodeSheetListToBodies")
+        self.node_operator(layout, "GeometryNodeSheetMapItems")
+        self.node_operator(layout, "GeometryNodeSheetTransferAttributes")
+        self.draw_assets_for_catalog(layout, self.menu_path)
+
+
+class NODE_MT_gn_sheet_construct_base(node_add_menu.NodeMenu):
+    bl_label = "Construct Surfaces"
+    menu_path = "Sheet/Construct Surfaces"
+
+    def draw(self, _context):
+        layout = self.layout
+        self.node_operator(layout, "GeometryNodeSheetExtrudeCurve")
+        self.node_operator(layout, "GeometryNodeSheetRevolve")
+        self.node_operator(layout, "GeometryNodeSheetLoft")
+        self.node_operator(layout, "GeometryNodeSheetSweep")
+        self.node_operator(layout, "GeometryNodeSheetBirail")
+        self.node_operator(layout, "GeometryNodeSheetTrirail")
+        self.node_operator(layout, "GeometryNodeSheetPipe")
+        self.node_operator(layout, "GeometryNodeSheetPatchFill")
+        self.node_operator(layout, "GeometryNodeSheetSquare")
+        self.node_operator(layout, "GeometryNodeSheetXNurbs")
+        self.node_operator(layout, "GeometryNodeSheetConstrained")
+        self.node_operator(layout, "GeometryNodeSheetCornerPatch")
+        self.node_operator(layout, "GeometryNodeSheetCenterFill")
+        self.node_operator(layout, "GeometryNodeSheetFitMesh")
+        self.draw_assets_for_catalog(layout, self.menu_path)
+
+
+class NODE_MT_gn_sheet_edit_base(node_add_menu.NodeMenu):
+    bl_label = "Edit and Combine"
+    menu_path = "Sheet/Edit and Combine"
+
+    def draw(self, _context):
+        layout = self.layout
+        self.node_operator(layout, "GeometryNodeSheetBoolean")
+        self.node_operator(layout, "GeometryNodeSheetSurfaceBoolean")
+        self.node_operator(layout, "GeometryNodeSheetSurfaceFillet")
+        self.node_operator(layout, "GeometryNodeSheetFillet")
+        self.node_operator(layout, "GeometryNodeSheetPull")
+        self.node_operator(layout, "GeometryNodeSheetOffset")
+        self.node_operator(layout, "GeometryNodeSheetDraft")
+        self.node_operator(layout, "GeometryNodeSheetShell")
+        self.node_operator(layout, "GeometryNodeSheetExtend")
+        self.node_operator(layout, "GeometryNodeSheetDeleteFace")
+        self.node_operator(layout, "GeometryNodeSheetMirror")
+        self.node_operator(layout, "GeometryNodeSheetPatch")
+        self.node_operator(layout, "GeometryNodeSheetMatch")
+        self.node_operator(layout, "GeometryNodeSheetBlend")
+        self.node_operator(layout, "GeometryNodeSheetFlange")
+        self.node_operator(layout, "GeometryNodeSheetHem")
+        self.node_operator(layout, "GeometryNodeSheetOffsetSurface")
+        self.node_operator(layout, "GeometryNodeSheetImprint")
+        self.draw_assets_for_catalog(layout, self.menu_path)
+
+
+class NODE_MT_gn_sheet_pattern_base(node_add_menu.NodeMenu):
+    bl_label = "Pattern and Jewelry"
+    menu_path = "Sheet/Pattern and Jewelry"
+
+    def draw(self, _context):
+        layout = self.layout
+        self.node_operator(layout, "GeometryNodeSheetFlow")
+        self.node_operator(layout, "GeometryNodeSheetWrap")
+        self.node_operator(layout, "GeometryNodeSheetPillow")
+        self.node_operator(layout, "GeometryNodeSheetFade")
+        self.node_operator(layout, "GeometryNodeSheetRing")
+        self.node_operator(layout, "GeometryNodeSheetStones")
+        self.node_operator(layout, "GeometryNodeSheetProngs")
+        self.node_operator(layout, "GeometryNodeSheetBezel")
+        self.node_operator(layout, "GeometryNodeSheetGem")
+        self.node_operator(layout, "GeometryNodeSheetEngrave")
+        self.node_operator(layout, "GeometryNodeSheetTPMS")
+        self.draw_assets_for_catalog(layout, self.menu_path)
+
+
+class NODE_MT_gn_sheet_convert_base(node_add_menu.NodeMenu):
+    bl_label = "Convert"
+    menu_path = "Sheet/Convert"
+
+    def draw(self, _context):
+        layout = self.layout
+        self.node_operator(layout, "GeometryNodeSheetToMesh")
         self.draw_assets_for_catalog(layout, self.menu_path)
 
 
@@ -1106,6 +1284,7 @@ class NODE_MT_gn_all_base(node_add_menu.NodeMenu):
         self.draw_menu(layout, "Instances")
         self.draw_menu(layout, "Mesh")
         self.draw_menu(layout, "Point")
+        self.draw_menu(layout, "Sheet")
         self.draw_menu(layout, "Volume")
         layout.separator()
         self.draw_menu(layout, "Simulation")
@@ -1157,6 +1336,14 @@ add_menus = {
     "NODE_MT_category_GEO_UV": NODE_MT_gn_mesh_primitives_base,
     "NODE_MT_category_GEO_POINT": NODE_MT_gn_point_base,
     "NODE_MT_category_simulation": NODE_MT_gn_simulation_base,
+    "NODE_MT_geometry_node_GEO_SHEET": NODE_MT_gn_sheet_base,
+    "NODE_MT_gn_sheet_input": NODE_MT_gn_sheet_input_base,
+    "NODE_MT_gn_sheet_query": NODE_MT_gn_sheet_query_base,
+    "NODE_MT_gn_sheet_extract": NODE_MT_gn_sheet_extract_base,
+    "NODE_MT_gn_sheet_construct": NODE_MT_gn_sheet_construct_base,
+    "NODE_MT_gn_sheet_edit": NODE_MT_gn_sheet_edit_base,
+    "NODE_MT_gn_sheet_pattern": NODE_MT_gn_sheet_pattern_base,
+    "NODE_MT_gn_sheet_convert": NODE_MT_gn_sheet_convert_base,
     "NODE_MT_category_GEO_VOLUME": NODE_MT_gn_volume_base,
     "NODE_MT_geometry_node_GEO_VOLUME_READ": NODE_MT_gn_volume_read_base,
     "NODE_MT_geometry_node_volume_sample": NODE_MT_gn_volume_sample_base,
@@ -1224,6 +1411,14 @@ swap_menus = {
     "NODE_MT_gn_mesh_primitives_swap": NODE_MT_gn_mesh_primitives_base,
     "NODE_MT_gn_point_swap": NODE_MT_gn_point_base,
     "NODE_MT_gn_simulation_swap": NODE_MT_gn_simulation_base,
+    "NODE_MT_gn_sheet_swap": NODE_MT_gn_sheet_base,
+    "NODE_MT_gn_sheet_input_swap": NODE_MT_gn_sheet_input_base,
+    "NODE_MT_gn_sheet_query_swap": NODE_MT_gn_sheet_query_base,
+    "NODE_MT_gn_sheet_extract_swap": NODE_MT_gn_sheet_extract_base,
+    "NODE_MT_gn_sheet_construct_swap": NODE_MT_gn_sheet_construct_base,
+    "NODE_MT_gn_sheet_edit_swap": NODE_MT_gn_sheet_edit_base,
+    "NODE_MT_gn_sheet_pattern_swap": NODE_MT_gn_sheet_pattern_base,
+    "NODE_MT_gn_sheet_convert_swap": NODE_MT_gn_sheet_convert_base,
     "NODE_MT_gn_volume_swap": NODE_MT_gn_volume_base,
     "NODE_MT_gn_volume_read_swap": NODE_MT_gn_volume_read_base,
     "NODE_MT_gn_volume_sample_swap": NODE_MT_gn_volume_sample_base,

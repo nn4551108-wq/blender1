@@ -170,6 +170,120 @@ class _defs_view3d_generic:
         )
 
 
+class _defs_sketch:
+    @ToolDef.from_fn
+    def line():
+        return dict(
+            idname="builtin.sketch_line",
+            label="Sketch Line",
+            icon="ops.curve.draw",
+            widget=None,
+            keymap="3D View Tool: Sketch Line",
+        )
+
+    @ToolDef.from_fn
+    def circle():
+        return dict(
+            idname="builtin.sketch_circle",
+            label="Sketch Circle",
+            icon="ops.curve.radius",
+            widget=None,
+            keymap="3D View Tool: Sketch Circle",
+        )
+
+    @ToolDef.from_fn
+    def circle_2point():
+        return dict(
+            idname="builtin.sketch_circle_2point",
+            label="Sketch 2-Point Circle",
+            icon="ops.curve.radius",
+            widget=None,
+            keymap="3D View Tool: Sketch 2-Point Circle",
+        )
+
+    @ToolDef.from_fn
+    def circle_3point():
+        return dict(
+            idname="builtin.sketch_circle_3point",
+            label="Sketch 3-Point Circle",
+            icon="ops.curve.radius",
+            widget=None,
+            keymap="3D View Tool: Sketch 3-Point Circle",
+        )
+
+    @ToolDef.from_fn
+    def arc():
+        return dict(
+            idname="builtin.sketch_arc",
+            label="Sketch Arc",
+            icon="ops.curve.pen",
+            widget=None,
+            keymap="3D View Tool: Sketch Arc",
+        )
+
+    @ToolDef.from_fn
+    def rectangle():
+        return dict(
+            idname="builtin.sketch_rectangle",
+            label="Sketch Rectangle",
+            icon="ops.curve.extrude_cursor",
+            widget=None,
+            keymap="3D View Tool: Sketch Rectangle",
+        )
+
+    @ToolDef.from_fn
+    def rectangle_center():
+        return dict(
+            idname="builtin.sketch_rectangle_center",
+            label="Sketch Center Rectangle",
+            icon="ops.curve.extrude_cursor",
+            widget=None,
+            keymap="3D View Tool: Sketch Center Rectangle",
+        )
+
+    @ToolDef.from_fn
+    def rectangle_3point():
+        return dict(
+            idname="builtin.sketch_rectangle_3point",
+            label="Sketch 3-Point Rectangle",
+            icon="ops.curve.extrude_cursor",
+            widget=None,
+            keymap="3D View Tool: Sketch 3-Point Rectangle",
+        )
+
+
+class _defs_sketch_spline:
+    @ToolDef.from_fn
+    def fit():
+        return dict(
+            idname="builtin.sketch_spline",
+            label="Sketch Fit Point Spline",
+            icon="ops.curve.draw",
+            widget=None,
+            keymap="3D View Tool: Sketch Spline",
+        )
+
+    @ToolDef.from_fn
+    def control():
+        return dict(
+            idname="builtin.sketch_spline_cv",
+            label="Sketch Control Point Spline",
+            icon="ops.curve.pen",
+            widget=None,
+            keymap="3D View Tool: Sketch Control Point Spline",
+        )
+
+    @ToolDef.from_fn
+    def freehand():
+        return dict(
+            idname="builtin.sketch_freehand",
+            label="Sketch Freehand Curve",
+            icon="ops.curve.draw",
+            widget=None,
+            keymap="3D View Tool: Sketch Freehand",
+        )
+
+
 class _defs_annotate:
 
     def draw_settings_common(context, layout, tool):
@@ -3614,6 +3728,19 @@ class IMAGE_PT_tools_active(ToolSelectPanelHelper, Panel):
 
     @classmethod
     def tools_from_context(cls, context, mode=None):
+        ob = getattr(context, "edit_object", None)
+        if (
+                ob is not None
+                and ob.type == 'SURFACE'
+                and getattr(context, "mode", "") == 'EDIT_SURFACE'
+                and context.space_data is not None
+                and context.space_data.mode != 'PAINT'
+        ):
+            # Select and move the NURBS knot net. Mesh UV tools stay out of this mode.
+            yield from cls._tools_select
+            yield None
+            yield from cls._tools_transform
+            return
         if mode is None:
             if context.space_data is None:
                 mode = 'VIEW'
@@ -3945,6 +4072,25 @@ class VIEW3D_PT_tools_active(ToolSelectPanelHelper, Panel):
         ],
         'OBJECT': [
             *_tools_default,
+            None,
+            # Long press on the circle or the rectangle picks another way of drawing it.
+            _defs_sketch.line,
+            (
+                _defs_sketch.rectangle,
+                _defs_sketch.rectangle_center,
+                _defs_sketch.rectangle_3point,
+            ),
+            (
+                _defs_sketch.circle,
+                _defs_sketch.circle_2point,
+                _defs_sketch.circle_3point,
+            ),
+            _defs_sketch.arc,
+            (
+                _defs_sketch_spline.fit,
+                _defs_sketch_spline.control,
+                _defs_sketch_spline.freehand,
+            ),
             None,
             _tools_view3d_add,
             None,

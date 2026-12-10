@@ -1,0 +1,10 @@
+MakeHuman hm08 body used by the garment avatar.
+
+The base mesh, macro and measurement targets, default skeleton, vertex weights and
+T pose were taken from the MPFB data shipped with MakeHuman. Those assets were
+released as CC0 in September 2020. The CC0 legal text is LICENSE.ASSETS.md.
+base.obj names the copyright holders at that release: Data Collection AB,
+Joel Palmius and Jonas Hauquier.
+
+This directory is the subset the garment fitter reads. It does not include
+MakeHuman low-poly proxies or community clothes.

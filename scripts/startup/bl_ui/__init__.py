@@ -118,6 +118,12 @@ def translation_update(_):
 
 def register():
     from bpy.utils import register_class
+    import importlib
+    from . import sketch_i18n
+    from . import surface_i18n
+    importlib.reload(sketch_i18n)
+    importlib.reload(surface_i18n)
+
     for cls in classes:
         register_class(cls)
     for mod in _modules_loaded:
@@ -128,11 +134,44 @@ def register():
     properties_paint_common.register()
 
     from bpy.props import (
+        BoolProperty,
         EnumProperty,
+        FloatProperty,
         StringProperty,
     )
     from bpy.types import (
+        Scene,
         WindowManager,
+    )
+
+    # Sketch grid, read by `editcurve_sketch_snap.inc`. On the scene, so the file keeps it.
+    Scene.sketch_grid_snap = BoolProperty(
+        name="Sketch Grid Snap",
+        description="Snap sketch points to the grid where nothing else is near (Shift+S in a sketch)",
+        default=False,
+    )
+    # The values are the `SKETCH_GRID_*` enum.
+    Scene.sketch_grid_mode = EnumProperty(
+        items=(
+            ('AUTO', "Auto (1-2-5 with zoom)",
+             "Steps of 1, 2 and 5 times a power of ten, at least 24 pixels wide", 0),
+            ('SCENE', "Viewport Grid (scene units)",
+             "The steps of the viewport grid: scene units, overlay grid scale and subdivisions", 1),
+            ('FIXED', "Fixed Spacing", "The spacing below, whatever the zoom", 2),
+        ),
+        name="Sketch Grid Spacing",
+        description="How the spacing of the sketch grid is picked",
+        translation_context=sketch_i18n.CTX,
+        default='SCENE',
+    )
+    Scene.sketch_grid_size = FloatProperty(
+        name="Sketch Grid Size",
+        description="Spacing of the sketch grid when it is fixed",
+        subtype='DISTANCE',
+        default=0.01,
+        min=1.0e-6,
+        soft_min=1.0e-4,
+        precision=4,
     )
 
     # space_userprefs.py
@@ -176,14 +215,25 @@ def register():
     )
 
     bpy.app.handlers.translation_update_post.append(translation_update)
+    sketch_i18n.register()
+    surface_i18n.register()
 
     # done...
 
 
 def unregister():
     from bpy.utils import unregister_class
+    from . import sketch_i18n
+    from . import surface_i18n
+    sketch_i18n.unregister()
+    surface_i18n.unregister()
 
     properties_paint_common.unregister()
+
+    from bpy.types import Scene
+    for name in ("sketch_grid_snap", "sketch_grid_mode", "sketch_grid_size"):
+        if hasattr(Scene, name):
+            delattr(Scene, name)
 
     for mod in reversed(_modules_loaded):
         for cls in reversed(mod.classes):

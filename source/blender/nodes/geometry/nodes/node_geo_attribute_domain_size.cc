@@ -61,10 +61,17 @@ static void node_declare(NodeDeclarationBuilder &b)
                              node.custom1 = int16_t(GeometryComponent::Type::GreasePencil);
                            })
                            .available(false);
+  auto &total_bodies = b.add_output<decl::Int>("Body Count"_ustr).available(false);
 
   const bNode *node = b.node_or_null();
   if (node != nullptr) {
     switch (GeometryComponent::Type(node->custom1)) {
+      case GeometryComponent::Type::Sheet:
+        total_bodies.available(true);
+        total_faces.available(true);
+        total_edges.available(true);
+        total_points.available(true);
+        break;
       case GeometryComponent::Type::Mesh:
         total_points.available(true);
         total_edges.available(true);
@@ -106,6 +113,16 @@ static void node_geo_exec(GeoNodeExecParams params)
   const GeometrySet geometry_set = params.extract_input<GeometrySet>("Geometry"_ustr);
 
   switch (component) {
+    case GeometryComponent::Type::Sheet: {
+      if (const auto *sheet = geometry_set.get_component<bke::SheetComponent>()) {
+        params.set_output("Body Count"_ustr, sheet->bodies_num());
+        params.set_output("Face Count"_ustr, sheet->domain_size(AttrDomain::SheetFace));
+        params.set_output("Edge Count"_ustr, sheet->domain_size(AttrDomain::SheetEdge));
+        params.set_output("Point Count"_ustr, sheet->domain_size(AttrDomain::SheetVertex));
+      }
+      params.set_default_remaining_outputs();
+      break;
+    }
     case GeometryComponent::Type::Mesh: {
       if (const Mesh *mesh = geometry_set.get_mesh()) {
         const AttributeAccessor attributes = mesh->attributes();
@@ -185,6 +202,7 @@ static void node_rna(StructRNA *srna)
                                                int(GeometryComponent::Type::Curve),
                                                int(GeometryComponent::Type::PointCloud),
                                                int(GeometryComponent::Type::Instance),
+                                               int(GeometryComponent::Type::Sheet),
                                                int(GeometryComponent::Type::GreasePencil));
                                  });
       });

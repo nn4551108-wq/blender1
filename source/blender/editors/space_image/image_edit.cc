@@ -505,6 +505,19 @@ bool ED_space_image_show_mask(const SpaceImage *sima)
   return (sima->mode == SI_MODE_MASK);
 }
 
+bool ED_space_image_show_nurbsuv(const SpaceImage *sima, Object *obedit)
+{
+  if (sima && (ED_space_image_show_render(sima) || ED_space_image_show_paint(sima))) {
+    return false;
+  }
+
+  if (obedit && obedit->type == OB_SURF) {
+    return true;
+  }
+
+  return false;
+}
+
 bool ED_space_image_show_uvedit(const SpaceImage *sima, Object *obedit)
 {
   if (sima) {

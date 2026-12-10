@@ -906,6 +906,8 @@ static StringRef template_id_browse_tip(const StructRNA *type)
         return N_("Browse Point Cloud Data to be linked");
       case ID_VO:
         return N_("Browse Volume Data to be linked");
+      case ID_AS:
+        return N_("Browse Analytic Solid Data to be linked");
       case ID_GP:
         return N_("Browse Grease Pencil Data to be linked");
       case ID_OV:
@@ -1948,11 +1950,16 @@ void template_greasepencil_color_preview(Layout *layout,
 void template_id_tabs(Layout *layout,
                       bContext *C,
                       PointerRNA *ptr,
-                      const StringRefNull propname,
+                      StringRefNull propname,
                       const char *newop,
                       const char *menu,
                       int filter)
 {
+  if (propname.is_empty()) {
+    RNA_warning("template_id_tabs: property name is null");
+    return;
+  }
+
   template_id(*layout,
               C,
               ptr,

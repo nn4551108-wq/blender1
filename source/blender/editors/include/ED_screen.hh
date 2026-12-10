@@ -723,7 +723,10 @@ bool ED_operator_editmball(bContext *C);
  * Wrapper for #ED_space_image_show_uvedit.
  */
 bool ED_operator_uvedit(bContext *C);
+bool ED_operator_nurbsuv(bContext *C);
+bool ED_operator_uvedit_or_nurbsuv(bContext *C);
 bool ED_operator_uvedit_space_image(bContext *C);
+bool ED_operator_uvedit_or_nurbsuv_space_image(bContext *C);
 bool ED_operator_uvmap(bContext *C);
 bool ED_operator_posemode_exclusive(bContext *C);
 /**

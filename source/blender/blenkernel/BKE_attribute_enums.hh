@@ -55,8 +55,13 @@ enum class AttrDomain : int8_t {
   Instance = 5,
   /* A layer in a grease pencil data-block. */
   Layer = 6,
+  /** One exact Brep in a Sheet component; independent of mesh domains. */
+  SheetBody = 7,
+  SheetFace = 8,
+  SheetEdge = 9,
+  SheetVertex = 10,
 };
-#define ATTR_DOMAIN_NUM 7
+#define ATTR_DOMAIN_NUM 11
 
 enum class AttrDomainSelection : int8_t {
   /* Used to choose automatically based on other data. */
@@ -68,6 +73,10 @@ enum class AttrDomainSelection : int8_t {
   Curve = int8_t(AttrDomain::Curve),
   Instance = int8_t(AttrDomain::Instance),
   Layer = int8_t(AttrDomain::Layer),
+  SheetBody = int8_t(AttrDomain::SheetBody),
+  SheetFace = int8_t(AttrDomain::SheetFace),
+  SheetEdge = int8_t(AttrDomain::SheetEdge),
+  SheetVertex = int8_t(AttrDomain::SheetVertex),
 };
 
 }  // namespace blender::bke

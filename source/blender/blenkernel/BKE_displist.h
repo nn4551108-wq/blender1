@@ -48,6 +48,12 @@ enum {
    * Needed to check if the winding has been flipped (CDT filling).
    */
   DL_REVERSED = (1 << 4),
+
+  /**
+   * #DispList.sheet_nu is the #Curve.nurb index this surface was tessellated from.
+   * The sheet selection overlay reads it so a highlight can use these same triangles.
+   */
+  DL_SHEET_NU = (1 << 5),
 };
 
 /* prototypes */
@@ -65,6 +71,11 @@ struct DispList {
   int *index;
   int charidx;
   int totindex; /* indexed array drawing surfaces */
+  float *uv_coords; /* Optional normalized (U, V) surface parameters (2 floats per vertex). */
+  /** #Curve.nurb index. Meaningful when #DL_SHEET_NU is set. */
+  int sheet_nu;
+  /** Stable topology face after constraining the tessellation to its loops. Zero is unmapped. */
+  int sheet_face;
 };
 
 DispList *BKE_displist_find(ListBaseT<DispList> *lb, int type);
@@ -106,5 +117,12 @@ float BKE_displist_calc_taper(struct Depsgraph *depsgraph,
                               int tot);
 
 void BKE_displist_minmax(const ListBaseT<DispList> *dispbase, float min[3], float max[3]);
+
+/**
+ * The display mesh of a sheet body (#bke::SheetComponent): its surfaces tessellated within their
+ * trims, as a surface object without modifiers shows them, in the space of the curve. Null when
+ * there is nothing to show.
+ */
+struct Mesh *BKE_sheet_mesh(const struct Curve *cu);
 
 }  // namespace blender

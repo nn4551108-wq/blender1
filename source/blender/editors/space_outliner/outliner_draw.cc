@@ -2650,6 +2650,8 @@ static BIFIconID tree_element_get_icon_from_id(const ID *id)
       return ICON_OUTLINER_DATA_POINTCLOUD;
     case ID_VO:
       return ICON_OUTLINER_DATA_VOLUME;
+    case ID_AS:
+      return ICON_OUTLINER_OB_MESH;
     case ID_LI:
       if (id->tag & ID_TAG_MISSING) {
         return ICON_LIBRARY_DATA_BROKEN;

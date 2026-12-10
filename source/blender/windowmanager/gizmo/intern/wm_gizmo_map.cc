@@ -214,6 +214,11 @@ wmGizmo *WM_gizmomap_get_modal(const wmGizmoMap *gzmap)
   return gzmap->gzmap_context.modal;
 }
 
+wmGizmo *WM_gizmomap_get_highlight(const wmGizmoMap *gzmap)
+{
+  return gzmap->gzmap_context.highlight;
+}
+
 bool WM_gizmomap_minmax(
     const wmGizmoMap *gzmap, bool /*use_hidden*/, bool use_select, float r_min[3], float r_max[3])
 {

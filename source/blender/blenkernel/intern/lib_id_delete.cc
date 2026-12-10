@@ -33,6 +33,7 @@
 #include "BKE_main.hh"
 #include "BKE_main_invariants.hh"
 #include "BKE_main_namemap.hh"
+#include "BKE_sheet_kernel.hh"
 #include "BKE_report.hh"
 
 #include "BLO_readfile.hh"
@@ -137,6 +138,12 @@ static int id_free(Main *bmain, void *idv, int flag, const bool use_flag_from_id
   BLI_assert((flag & LIB_ID_FREE_NO_MAIN) != 0 || (flag & LIB_ID_FREE_NO_USER_REFCOUNT) == 0);
 
   const short type = id->id_type();
+
+  /* Exact geometry caches retain weak ID references. Batch deletion records these before
+   * marking NO_MAIN; ordinary frees record them here. */
+  if ((id->tag & ID_TAG_NO_MAIN) == 0) {
+    bke::sheet::note_main_id_freed(id->session_uid);
+  }
 
   if (bmain && (flag & LIB_ID_FREE_NO_DEG_TAG) == 0) {
     BLI_assert(bmain->is_locked_for_linking == false);
@@ -373,6 +380,7 @@ static size_t id_delete(Main *bmain, Set<ID *> &ids_to_delete, const BKEIDDelete
    * is never affected). */
   for (ID *id : ids_to_delete) {
     id->tag |= ID_TAG_NO_MAIN;
+    bke::sheet::note_main_id_freed(id->session_uid);
     /* User-count needs to be reset artificially, since some usages may not be cleared in batch
      * deletion (typically, if one deleted ID uses another deleted ID, this may not be cleared by
      * remapping code, depending on order in which these are handled). */

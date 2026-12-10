@@ -154,6 +154,11 @@ void OBJECT_OT_convert(wmOperatorType *ot);
 /* `object_volume.cc` */
 
 void OBJECT_OT_volume_add(wmOperatorType *ot);
+void OBJECT_OT_solid_primitive_add(wmOperatorType *ot);
+void OBJECT_OT_solid_shell(wmOperatorType *ot);
+void OBJECT_OT_solid_draft(wmOperatorType *ot);
+void OBJECT_OT_solid_hole(wmOperatorType *ot);
+void OBJECT_OT_solid_pattern(wmOperatorType *ot);
 /**
  * Called by other space types too.
  */

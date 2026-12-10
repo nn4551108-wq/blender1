@@ -5,6 +5,7 @@
 set(INC
   PUBLIC .
   PUBLIC xpbd
+  PUBLIC sheet
   ../makesrna
   ../../../intern/eigen
   ../draw/intern
@@ -24,6 +25,8 @@ set(SRC
   intern/fit_curves.cc
   intern/foreach_geometry.cc
   intern/interpolate_curves.cc
+  intern/implicit_field.cc
+  intern/implicit_network.cc
   intern/join_geometries.cc
   intern/merge_curves.cc
   intern/merge_layers.cc
@@ -45,6 +48,14 @@ set(SRC
   intern/mesh_to_volume.cc
   intern/mesh_triangulate.cc
   intern/mix_geometries.cc
+  intern/packaging_collision.cc
+  intern/packaging_folding.cc
+  intern/packaging_pouch.cc
+  intern/packaging_closure.cc
+  intern/packaging_sweep.cc
+  intern/paper_model.cc
+  intern/paper_model_layout.cc
+  intern/paper_model_texture.cc
   intern/point_merge.cc
   intern/points_to_volume.cc
   intern/randomize.cc
@@ -64,6 +75,25 @@ set(SRC
   intern/volume_grid_resample.cc
 
   xpbd/intern/xpbd_constraint_coloring.cc
+  sheet/intern/sheet_imprint.cc
+  sheet/intern/sheet_construct.cc
+  sheet/intern/sheet_surface.cc
+  sheet/intern/sheet_surface_trim.cc
+  sheet/intern/sheet_surface_boolean.cc
+  sheet/intern/sheet_surface_fillet.cc
+  sheet/intern/sheet_transition.cc
+  sheet/intern/sheet_surface_network.cc
+  sheet/intern/sheet_kernel.cc
+  sheet/intern/sheet_surface_match.cc
+  sheet/intern/sheet_surface_flange.cc
+  sheet/intern/sheet_match.cc
+  sheet/intern/sheet_match_deriv.cc
+  sheet/intern/sheet_patch_fill.cc
+  sheet/intern/sheet_planar.cc
+  sheet/intern/sheet_sketch_feature.cc
+  sheet/intern/sheet_evaluate.cc
+  sheet/intern/sheet_curve_metrics.cc
+  sheet/intern/sheet_ssi.cc
 
   GEO_add_curves_on_mesh.hh
   GEO_curve_constraints.hh
@@ -75,6 +105,7 @@ set(SRC
   GEO_foreach_geometry.hh
   GEO_grid_samplers.hh
   GEO_interpolate_curves.hh
+  GEO_implicit_field.hh
   GEO_join_geometries.hh
   GEO_merge_curves.hh
   GEO_merge_layers.hh
@@ -89,6 +120,13 @@ set(SRC
   GEO_mesh_primitive_line.hh
   GEO_mesh_primitive_ico_sphere.hh
   GEO_mesh_primitive_uv_sphere.hh
+  GEO_packaging_collision.hh
+  GEO_packaging_folding.hh
+  GEO_packaging_pouch.hh
+  GEO_packaging_closure.hh
+  GEO_paper_model.hh
+  GEO_paper_model_layout.hh
+  GEO_paper_model_texture.hh
   GEO_mesh_selection.hh
   GEO_mesh_split_edges.hh
   GEO_mesh_to_curve.hh
@@ -113,6 +151,26 @@ set(SRC
   GEO_uv_parametrizer.hh
   GEO_volume_grid_resample.hh
 
+  sheet/GEO_sheet.hh
+  sheet/GEO_sheet_imprint.hh
+  sheet/GEO_sheet_construct.hh
+  sheet/GEO_sheet_surface.hh
+  sheet/GEO_sheet_surface_trim.hh
+  sheet/GEO_sheet_surface_boolean.hh
+  sheet/GEO_sheet_surface_fillet.hh
+  sheet/GEO_sheet_transition.hh
+  sheet/GEO_sheet_surface_network.hh
+  sheet/GEO_sheet_kernel.hh
+  sheet/GEO_sheet_surface_match.hh
+  sheet/GEO_sheet_surface_flange.hh
+  sheet/GEO_sheet_match.hh
+  sheet/GEO_sheet_nodes.hh
+  sheet/GEO_sheet_op.hh
+  sheet/GEO_sheet_patch_fill.hh
+  sheet/GEO_sheet_planar.hh
+  sheet/GEO_sheet_query.hh
+  sheet/GEO_sheet_sketch_feature.hh
+  sheet/GEO_sheet_ssi.hh
   xpbd/GEO_xpbd_constraint_align_rotations.hh
   xpbd/GEO_xpbd_constraint_collision_edge.hh
   xpbd/GEO_xpbd_constraint_collision_face.hh
@@ -146,6 +204,7 @@ set(LIB
   PRIVATE bf::bmesh
   PRIVATE bf::dna
   PRIVATE bf::functions
+  PRIVATE bf::imbuf
   PRIVATE bf::nodes
   PRIVATE bf::intern::guardedalloc
   PRIVATE bf::intern::profile

@@ -1698,10 +1698,10 @@ void CurvesGeometry::remove_curves(const IndexMask &curves_to_delete,
 
 static void reverse_custom_knots(MutableSpan<float> custom_knots)
 {
-  const float last = custom_knots.last();
+  const float sum = custom_knots.first() + custom_knots.last();
   custom_knots.reverse();
   for (float &knot_value : custom_knots) {
-    knot_value = last - knot_value;
+    knot_value = sum - knot_value;
   }
 }
 

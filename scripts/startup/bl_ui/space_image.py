@@ -2,10 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
+import bpy
 from bpy.types import (
     AssetShelf,
     Header,
     Menu,
+    Operator,
     Panel,
     UIList,
 )
@@ -58,6 +60,120 @@ class IMAGE_PT_active_tool(Panel, ToolActivePanelHelper):
     bl_space_type = 'IMAGE_EDITOR'
     bl_region_type = 'UI'
     bl_category = "Tool"
+
+
+def image_nurbs_editing(context):
+    """True while a NURBS surface is being edited and this area can show its control net."""
+    ob = context.edit_object
+    sima = context.space_data
+    if ob is None or ob.type != 'SURFACE' or context.mode != 'EDIT_SURFACE':
+        return False
+    if sima is None or sima.type != 'IMAGE_EDITOR':
+        return False
+    if sima.mode == 'PAINT' or sima.show_render:
+        return False
+    return True
+
+
+class IMAGE_OT_nurbs_uv_reveal(Operator):
+    bl_idname = "image.nurbs_uv_reveal"
+    bl_label = "NURBS UV Editor"
+    bl_description = (
+        "Open an Image Editor for this surface. "
+        "Knot lines and trim points are edited there: click to select, G to move"
+    )
+    bl_options = {'REGISTER'}
+
+    @classmethod
+    def poll(cls, context):
+        ob = context.edit_object
+        return ob is not None and ob.type == 'SURFACE' and context.mode == 'EDIT_SURFACE'
+
+    def execute(self, context):
+        window = context.window
+        screen = context.screen
+        image_area = next((area for area in screen.areas if area.type == 'IMAGE_EDITOR'), None)
+        if image_area is None:
+            workspace = bpy.data.workspaces.get("UV Editing")
+            if workspace is not None and window.workspace != workspace:
+                window.workspace = workspace
+                return {'FINISHED'}
+            area = context.area
+            region = next((region for region in area.regions if region.type == 'WINDOW'), None)
+            if area is None or region is None:
+                self.report({'WARNING'}, "Could not open an Image Editor")
+                return {'CANCELLED'}
+            before = {area.as_pointer() for area in screen.areas}
+            with context.temp_override(window=window, area=area, region=region):
+                result = bpy.ops.screen.area_split(direction='HORIZONTAL', factor=0.35)
+            if 'FINISHED' not in result:
+                self.report({'WARNING'}, "Could not open an Image Editor")
+                return {'CANCELLED'}
+            created = [area for area in screen.areas if area.as_pointer() not in before]
+            image_area = created[-1] if created else None
+            if image_area is None:
+                self.report({'WARNING'}, "Could not open an Image Editor")
+                return {'CANCELLED'}
+            image_area.type = 'IMAGE_EDITOR'
+        space = image_area.spaces.active
+        if space.mode == 'PAINT':
+            space.mode = 'VIEW'
+        image_area.tag_redraw()
+        return {'FINISHED'}
+
+
+class IMAGE_MT_nurbs_select(Menu):
+    bl_label = "Select"
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("uv.select_all", text="All").action = 'SELECT'
+        layout.operator("uv.select_all", text="None").action = 'DESELECT'
+        layout.operator("uv.select_all", text="Invert").action = 'INVERT'
+        layout.separator()
+        layout.operator("uv.select_box", text="Box Select")
+        layout.operator("uv.select_circle", text="Circle Select")
+        layout.separator()
+        layout.operator("uv.select_linked", text="Select Linked")
+
+
+class IMAGE_MT_nurbs(Menu):
+    bl_label = "NURBS"
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("uv.nurbsuv_add_square", text="Square Trim", icon='MESH_PLANE')
+        layout.operator("uv.nurbsuv_add_circle", text="Circle Trim", icon='MESH_CIRCLE')
+        layout.separator()
+        layout.operator("uv.nurbs_trim_duplicate", text="Duplicate Trim", icon='DUPLICATE')
+        layout.operator("uv.nurbsuv_delete_trim", text="Delete Trim", icon='TRASH')
+        layout.separator()
+        layout.label(text="Click a knot line or point")
+        layout.label(text="G moves the selection")
+
+
+class IMAGE_PT_nurbs(Panel):
+    bl_space_type = 'IMAGE_EDITOR'
+    bl_region_type = 'UI'
+    bl_category = "NURBS"
+    bl_label = "NURBS UV"
+
+    @classmethod
+    def poll(cls, context):
+        return image_nurbs_editing(context)
+
+    def draw(self, _context):
+        layout = self.layout
+        col = layout.column(align=True)
+        col.operator("uv.nurbsuv_add_square", text="Square Trim", icon='MESH_PLANE')
+        col.operator("uv.nurbsuv_add_circle", text="Circle Trim", icon='MESH_CIRCLE')
+        col.separator()
+        col.operator("uv.nurbs_trim_duplicate", text="Duplicate", icon='DUPLICATE')
+        col.operator("uv.nurbsuv_delete_trim", text="Delete", icon='TRASH')
+        layout.separator()
+        layout.label(text="Click a knot line or point")
+        layout.label(text="G moves the selection")
+        layout.label(text="B box-selects")
 
 
 class IMAGE_MT_view(Menu):
@@ -866,8 +982,15 @@ class IMAGE_HT_header(Header):
         show_render = sima.show_render
         show_uvedit = sima.show_uvedit
         show_maskedit = sima.show_maskedit
+        show_nurbsuv = image_nurbs_editing(context)
 
         layout.template_header()
+
+        if show_nurbsuv and not show_uvedit:
+            row = layout.row(align=True)
+            row.operator("uv.nurbsuv_add_square", text="Square", icon='MESH_PLANE')
+            row.operator("uv.nurbsuv_add_circle", text="Circle", icon='MESH_CIRCLE')
+            row.operator("uv.nurbsuv_delete_trim", text="", icon='TRASH')
 
         if sima.mode != 'UV':
             layout.prop(sima, "ui_mode", text="")
@@ -975,10 +1098,13 @@ class IMAGE_MT_editor_menus(Menu):
 
         show_uvedit = sima.show_uvedit
         show_maskedit = sima.show_maskedit
+        show_nurbsuv = image_nurbs_editing(context)
 
         layout.menu("IMAGE_MT_view")
 
-        if show_uvedit:
+        if show_nurbsuv and not show_uvedit:
+            layout.menu("IMAGE_MT_nurbs_select")
+        elif show_uvedit:
             layout.menu("IMAGE_MT_select")
         if show_maskedit:
             layout.menu("MASK_MT_select")
@@ -989,7 +1115,9 @@ class IMAGE_MT_editor_menus(Menu):
         else:
             layout.menu("IMAGE_MT_image", text="Image")
 
-        if show_uvedit:
+        if show_nurbsuv and not show_uvedit:
+            layout.menu("IMAGE_MT_nurbs")
+        elif show_uvedit:
             layout.menu("IMAGE_MT_uvs")
         if show_maskedit:
             layout.menu("MASK_MT_add")
@@ -1842,6 +1970,10 @@ class IMAGE_AST_brush_paint(ImageAssetShelf, AssetShelf):
 
 
 classes = (
+    IMAGE_OT_nurbs_uv_reveal,
+    IMAGE_MT_nurbs_select,
+    IMAGE_MT_nurbs,
+    IMAGE_PT_nurbs,
     IMAGE_MT_view,
     IMAGE_MT_view_zoom,
     IMAGE_MT_select,

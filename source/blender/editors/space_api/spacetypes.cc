@@ -30,6 +30,7 @@
 #include "ED_curves.hh"
 #include "ED_curves_sculpt.hh"
 #include "ED_fileselect.hh"
+#include "ED_garment.hh"
 #include "ED_geometry.hh"
 #include "ED_gizmo_library.hh"
 #include "ED_gpencil_legacy.hh"
@@ -111,6 +112,7 @@ void ED_spacetypes_init()
   ED_operatortypes_paint();
   ED_operatortypes_physics();
   ED_operatortypes_curve();
+  ED_operatortypes_garment();
   curves::operatortypes_curves();
   pointcloud::operatortypes_pointcloud();
   ED_operatortypes_armature();
@@ -154,6 +156,8 @@ void ED_spacetypes_init()
       type->operatortypes();
     }
   }
+
+  ED_garment_panels_register();
 }
 
 void ED_spacemacros_init()
@@ -202,6 +206,7 @@ void ED_spacetypes_keymap(wmKeyConfig *keyconf)
   ED_keymap_mesh(keyconf);
   ED_keymap_uvedit(keyconf);
   ED_keymap_curve(keyconf);
+  ED_keymap_garment(keyconf);
   curves::keymap_curves(keyconf);
   pointcloud::keymap_pointcloud(keyconf);
   ED_keymap_armature(keyconf);

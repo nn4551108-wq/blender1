@@ -45,6 +45,7 @@
 #include "WM_message.hh"
 
 #include "ED_armature.hh"
+#include "ED_curve.hh"
 #include "ED_curves.hh"
 #include "ED_gizmo_library.hh"
 #include "ED_gizmo_utils.hh"
@@ -2319,6 +2320,9 @@ static bool WIDGETGROUP_gizmo_poll_generic(View3D *v3d)
 
 static bool WIDGETGROUP_gizmo_poll_context(const bContext *C, wmGizmoGroupType * /*gzgt*/)
 {
+  if (ED_curve_sheet_tool_session_active(CTX_data_active_object(C))) {
+    return false;
+  }
   ScrArea *area = CTX_wm_area(C);
   View3D *v3d = area->spacedata.first_as<View3D>();
   if (!WIDGETGROUP_gizmo_poll_generic(v3d)) {
@@ -2344,6 +2348,9 @@ static bool WIDGETGROUP_gizmo_poll_context(const bContext *C, wmGizmoGroupType *
 
 static bool WIDGETGROUP_gizmo_poll_tool(const bContext *C, wmGizmoGroupType *gzgt)
 {
+  if (ED_curve_sheet_tool_session_active(CTX_data_active_object(C))) {
+    return false;
+  }
   if (!ED_gizmo_poll_or_unlink_delayed_from_tool(C, gzgt)) {
     return false;
   }

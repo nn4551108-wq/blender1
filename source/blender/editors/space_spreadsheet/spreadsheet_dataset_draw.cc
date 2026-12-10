@@ -521,6 +521,109 @@ class VolumeGridsViewItem : public DataSetViewItem {
   }
 };
 
+class SheetViewItem : public DataSetViewItem {
+ private:
+  bool has_sheet_;
+
+ public:
+  SheetViewItem(const bool has_sheet) : has_sheet_(has_sheet)
+  {
+    label_ = IFACE_("Sheet");
+  }
+
+  void build_row(ui::Layout &row) override
+  {
+    if (!has_sheet_) {
+      row.active_set(false);
+    }
+    row.label(label_, ICON_SURFACE_DATA);
+  }
+};
+
+/** The faces, coedges, vertices or tags of the sheet bodies (#SheetDataSource). */
+class SheetDomainViewItem : public DataSetViewItem {
+ private:
+  const bke::SheetComponent *sheet_;
+  bke::AttrDomain domain_;
+
+ public:
+  SheetDomainViewItem(const bke::SheetComponent *sheet, const bke::AttrDomain domain)
+      : sheet_(sheet), domain_(domain)
+  {
+    switch (domain) {
+      case bke::AttrDomain::SheetBody:
+        label_ = IFACE_("Bodies");
+        break;
+      case bke::AttrDomain::SheetFace:
+        label_ = IFACE_("Logical Faces");
+        break;
+      case bke::AttrDomain::SheetEdge:
+        label_ = IFACE_("Logical Edges");
+        break;
+      case bke::AttrDomain::SheetVertex:
+        label_ = IFACE_("Logical Vertices");
+        break;
+      case bke::AttrDomain::Point:
+        label_ = IFACE_("Vertices");
+        break;
+      case bke::AttrDomain::Edge:
+        label_ = IFACE_("Coedges");
+        break;
+      case bke::AttrDomain::Face:
+        label_ = IFACE_("Faces");
+        break;
+      default:
+        label_ = IFACE_("Tags");
+        break;
+    }
+  }
+
+  std::optional<GeometryDataIdentifier> get_geometry_data_id() const override
+  {
+    return GeometryDataIdentifier{bke::GeometryComponent::Type::Sheet, std::nullopt, domain_};
+  }
+
+  void build_row(ui::Layout &row) override
+  {
+    row.label(label_,
+              ELEM(domain_,
+                   bke::AttrDomain::SheetBody,
+                   bke::AttrDomain::SheetFace,
+                   bke::AttrDomain::SheetEdge,
+                   bke::AttrDomain::SheetVertex) ?
+                  ICON_SURFACE_DATA :
+              domain_ == bke::AttrDomain::Corner ? ICON_BOOKMARKS :
+                                                   mesh_domain_to_icon(domain_));
+    int count = 0;
+    for (const int i : IndexRange(sheet_->bodies_num())) {
+      const Curve &cu = *sheet_->get(i);
+      switch (domain_) {
+        case bke::AttrDomain::SheetBody:
+          count++;
+          break;
+        case bke::AttrDomain::SheetFace:
+        case bke::AttrDomain::SheetEdge:
+        case bke::AttrDomain::SheetVertex:
+          count += sheet_->domain_ids(domain_, i).size();
+          break;
+        case bke::AttrDomain::Point:
+          count += BLI_listbase_count(&cu.sheet_verts);
+          break;
+        case bke::AttrDomain::Edge:
+          count += BLI_listbase_count(&cu.sheet_edges);
+          break;
+        case bke::AttrDomain::Face:
+          count += BLI_listbase_count(&cu.sheet_faces);
+          break;
+        default:
+          count += BLI_listbase_count(&cu.sheet_tags);
+          break;
+      }
+    }
+    draw_count(*this, count);
+  }
+};
+
 class InstancesViewItem : public DataSetViewItem {
  private:
   const bke::Instances *instances_;
@@ -669,6 +772,8 @@ class GeometryDataSetTreeView : public ui::AbstractTreeView {
     const bke::Instances *instances = geometry.get_instances();
     this->build_tree_for_instances(instances, parent);
 
+    this->build_tree_for_sheet(geometry.get_component<bke::SheetComponent>(), parent);
+
     const nodes::Bundle *bundle = geometry.bundle();
     this->build_tree_for_bundle(bundle, parent);
   }
@@ -741,6 +846,24 @@ class GeometryDataSetTreeView : public ui::AbstractTreeView {
   void build_tree_for_instances(const bke::Instances *instances, ui::TreeViewItemContainer &parent)
   {
     parent.add_tree_item<InstancesViewItem>(instances);
+  }
+
+  void build_tree_for_sheet(const bke::SheetComponent *sheet, ui::TreeViewItemContainer &parent)
+  {
+    const bool has_sheet = sheet != nullptr && sheet->has_sheet();
+    auto &sheet_item = parent.add_tree_item<SheetViewItem>(has_sheet);
+    sheet_item.uncollapse_by_default();
+    if (!has_sheet) {
+      return;
+    }
+    sheet_item.add_tree_item<SheetDomainViewItem>(sheet, bke::AttrDomain::SheetBody);
+    sheet_item.add_tree_item<SheetDomainViewItem>(sheet, bke::AttrDomain::SheetFace);
+    sheet_item.add_tree_item<SheetDomainViewItem>(sheet, bke::AttrDomain::SheetEdge);
+    sheet_item.add_tree_item<SheetDomainViewItem>(sheet, bke::AttrDomain::SheetVertex);
+    sheet_item.add_tree_item<SheetDomainViewItem>(sheet, bke::AttrDomain::Face);
+    sheet_item.add_tree_item<SheetDomainViewItem>(sheet, bke::AttrDomain::Edge);
+    sheet_item.add_tree_item<SheetDomainViewItem>(sheet, bke::AttrDomain::Point);
+    sheet_item.add_tree_item<SheetDomainViewItem>(sheet, bke::AttrDomain::Corner);
   }
 
   void build_tree_for_bundle(const nodes::Bundle *bundle, ui::TreeViewItemContainer &parent)

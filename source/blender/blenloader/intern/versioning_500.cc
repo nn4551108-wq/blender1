@@ -3826,6 +3826,13 @@ void blo_do_versions_500(FileData *fd, Library * /*lib*/, Main *bmain)
     }
   }
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 500, 51)) {
+    for (Curve &curve : bmain->curves) {
+      for (Nurb &nurb : curve.nurb) {
+        nurb.UV_tri_count = nurb.UV_verts_count = 0;
+        nurb.UV_idxs = nullptr;
+        nurb.UV_verts = nullptr;
+      }
+    }
     FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
       if (ntree->type != NTREE_COMPOSIT) {
         continue;

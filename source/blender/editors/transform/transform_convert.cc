@@ -820,6 +820,7 @@ static void init_TransDataContainers(TransInfo *t, Object *obact, Span<Object *>
             &TransConvertType_MeshEdge,
             &TransConvertType_MeshSkin,
             &TransConvertType_MeshUV,
+            &TransConvertType_NurbsUV,
             &TransConvertType_MeshVertCData))
   {
     /* Does not support Multi object editing. */
@@ -903,6 +904,9 @@ static TransConvertTypeInfo *convert_type_get(const TransInfo *t, Object **r_obj
   Object *ob = BKE_view_layer_active_object_get(view_layer);
 
   /* If tests must match recalc_data for correct updates. */
+  if (t->options & CTX_SHEET_ELEMENTS) {
+    return &TransConvertType_Sheet;
+  }
   if (t->options & CTX_CURSOR) {
     if (t->spacetype == SPACE_IMAGE) {
       return &TransConvertType_CursorImage;
@@ -942,6 +946,9 @@ static TransConvertTypeInfo *convert_type_get(const TransInfo *t, Object **r_obj
     }
     else if (t->obedit_type == OB_MESH) {
       return &TransConvertType_MeshUV;
+    }
+    else if (t->obedit_type == OB_SURF) {
+      return &TransConvertType_NurbsUV;
     }
     return nullptr;
   }

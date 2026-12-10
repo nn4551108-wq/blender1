@@ -223,6 +223,30 @@ static void add_own_transform_dependencies(const bNodeTree &tree, EvalDependenci
 
   needs_own_transform |= has_enabled_nodes_of_type(tree, "GeometryNodeSelfObject"_ustr);
   needs_own_transform |= has_enabled_nodes_of_type(tree, "GeometryNodeDeformCurvesOnSurface"_ustr);
+  /* Sheet queries and local operation parameters use world Blender units. Changing only the
+   * modifier host's transform must reevaluate their geometry-to-world conversion as well. */
+  for (const UString type : {"GeometryNodeSheetBody"_ustr,
+                             "GeometryNodeSheetMeasure"_ustr,
+                             "GeometryNodeSheetStatistics"_ustr,
+                             "GeometryNodeSheetFillet"_ustr,
+                             "GeometryNodeSheetOffset"_ustr,
+                             "GeometryNodeSheetPull"_ustr,
+                             "GeometryNodeSheetDraft"_ustr,
+                             "GeometryNodeSheetShell"_ustr,
+                             "GeometryNodeSheetExtend"_ustr,
+                             "GeometryNodeSheetDeleteFace"_ustr,
+                             "GeometryNodeSheetPatch"_ustr,
+                             "GeometryNodeSheetFlow"_ustr,
+                             "GeometryNodeSheetPillow"_ustr,
+                             "GeometryNodeSheetFade"_ustr,
+                             "GeometryNodeSheetCapture"_ustr,
+                             "GeometryNodeSheetRemap"_ustr,
+                             "GeometryNodeSheetEdgesToCurves"_ustr,
+                             "GeometryNodeSheetFacesToSheet"_ustr,
+                             "GeometryNodeSheetVerticesToPoints"_ustr})
+  {
+    needs_own_transform |= has_enabled_nodes_of_type(tree, type);
+  }
 
   for (const bNode *node : tree.nodes_by_type("GeometryNodeCollectionInfo"_ustr)) {
     if (node->is_muted()) {

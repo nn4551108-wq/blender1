@@ -16,6 +16,7 @@
 
 #include "BKE_curve.hh"
 
+#include "ED_curve.hh"
 #include "ED_object.hh"
 
 #include "transform.hh"
@@ -443,6 +444,7 @@ static void recalcData_curve(TransInfo *t)
 
       /* Normal updating. */
       BKE_curve_dimension_update(cu);
+      blender::ED_curve_continuity_propagate(t->bmain, tc->obedit);
     }
   }
 }

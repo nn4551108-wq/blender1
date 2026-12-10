@@ -214,6 +214,7 @@ class GeometryFieldContext : public fn::FieldContext {
   const GreasePencil *grease_pencil() const;
   const greasepencil::Drawing *grease_pencil_layer_drawing() const;
   const Instances *instances() const;
+  const SheetComponent *sheet() const;
   const CurvesGeometry *curves_or_strokes() const;
   const Curves *curves_id() const;
 };

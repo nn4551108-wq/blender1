@@ -6,6 +6,8 @@
  * \ingroup bke
  */
 
+#include "MEM_guardedalloc.h"
+
 #include "BLI_listbase.hh"
 #include "BLI_task.hh"
 #include "BLI_vector.hh"
@@ -85,6 +87,33 @@ KnotsMode knots_mode_from_legacy(const short flag)
   }
   BLI_assert_unreachable();
   return NURBS_KNOT_MODE_NORMAL;
+}
+
+/**
+ * The legacy knots can differ from the ones the knot mode generates. `calcknots` gives the
+ * 8 point quadratic circle quarter-arc knots, while the Bezier mode here starts its segments one
+ * point later, which turns that circle into a square. Such knots are kept as custom knots.
+ */
+static bool legacy_knots_differ(const Nurb &nu, const KnotsMode mode)
+{
+  if (mode == NURBS_KNOT_MODE_CUSTOM || nu.knotsu == nullptr || nu.orderu < 2 ||
+      nu.pntsu < nu.orderu)
+  {
+    return false;
+  }
+  const bool cyclic = nu.flagu & CU_NURB_CYCLIC;
+  const int knots_num = curves::nurbs::knots_num(nu.pntsu, nu.orderu, cyclic);
+  if (MEM_allocN_len(nu.knotsu) < sizeof(float) * size_t(knots_num)) {
+    return false;
+  }
+  Vector<float, 32> knots(knots_num);
+  curves::nurbs::calculate_knots(nu.pntsu, mode, nu.orderu, cyclic, knots);
+  for (const int i : knots.index_range()) {
+    if (knots[i] != nu.knotsu[i]) {
+      return true;
+    }
+  }
+  return false;
 }
 
 Curves *curve_legacy_to_curves(const Curve &curve_legacy, const ListBaseT<Nurb> &nurbs_list)
@@ -191,7 +220,10 @@ Curves *curve_legacy_to_curves(const Curve &curve_legacy, const ListBaseT<Nurb> 
 
           resolutions[curve_i] = src_curve.resolu;
           nurbs_orders[curve_i] = src_curve.orderu;
-          nurbs_knots_modes[curve_i] = knots_mode_from_legacy(src_curve.flagu);
+          const KnotsMode knots_mode = knots_mode_from_legacy(src_curve.flagu);
+          nurbs_knots_modes[curve_i] = legacy_knots_differ(src_curve, knots_mode) ?
+                                           NURBS_KNOT_MODE_CUSTOM :
+                                           knots_mode;
 
           for (const int i : src_points.index_range()) {
             const BPoint &bp = src_points[i];

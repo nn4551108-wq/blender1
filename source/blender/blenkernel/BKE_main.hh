@@ -24,6 +24,7 @@
 #include <atomic>
 
 #include "DNA_listBase.h"
+#include "DNA_solid_types.h"
 
 #include "BLI_compiler_attrs.hh"
 #include "BLI_map.hh"
@@ -428,7 +429,9 @@ struct Main : NonCopyable, NonMovable {
    */
   ListBaseT<Curves> hair_curves = {};
   ListBaseT<PointCloud> pointclouds = {};
+  /** Exact analytic solids (plane, cylinder, sphere, torus and features). */
   ListBaseT<Volume> volumes = {};
+  ListBaseT<AnalyticSolid> analytic_solids = {};
   ListBaseT<DynamicOverride> dynamic_overrides = {};
 
   /**

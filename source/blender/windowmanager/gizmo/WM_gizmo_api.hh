@@ -372,6 +372,8 @@ void WM_gizmomap_message_subscribe(const bContext *C,
                                    wmMsgBus *mbus);
 bool WM_gizmomap_is_any_selected(const wmGizmoMap *gzmap);
 wmGizmo *WM_gizmomap_get_modal(const wmGizmoMap *gzmap);
+/** The gizmo under the cursor, from the last mouse move this map handled. */
+wmGizmo *WM_gizmomap_get_highlight(const wmGizmoMap *gzmap);
 
 /**
  * \note We could use a callback to define bounds, for now just use matrix location.

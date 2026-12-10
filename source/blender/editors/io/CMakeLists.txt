@@ -15,10 +15,13 @@ set(INC
   ../../io/usd
   ../../io/wavefront_obj
   ../../makesrna
+  ../../windowmanager
+  ../../../../intern/guardedalloc
   ${CMAKE_BINARY_DIR}/source/blender/makesrna
 )
 
 set(INC_SYS
+  ../../../../extern/opennurbs
 )
 
 set(SRC
@@ -36,6 +39,11 @@ set(SRC
   io_usd.cc
   io_utils.cc
 
+  io_rhino_ops.cc
+  io_rhino_sheet_export.inc
+  io_step_ops.cc
+  io_rhino_export.h
+  io_rhino_import.h
   io_alembic.hh
   io_cache.hh
   io_drop_import_file.hh
@@ -53,10 +61,12 @@ set(SRC
 
 set(LIB
   PRIVATE bf::blenkernel
+  extern_opennurbs
   PRIVATE bf::blenlib
   PRIVATE bf::blentranslation
   PRIVATE bf::bmesh
   PRIVATE bf::depsgraph
+  PRIVATE bf::geometry
   PRIVATE bf::dna
   PRIVATE bf::intern::guardedalloc
   PRIVATE bf::intern::clog
@@ -134,6 +144,28 @@ endif()
 
 if(WITH_HARU)
   add_definitions(-DWITH_HARU)
+endif()
+
+if(WITH_OPENCASCADE)
+  list(APPEND SRC
+    io_step_occt.cc
+    io_step_occt.h
+  )
+  list(APPEND INC_SYS
+    ${OPENCASCADE_INCLUDE_DIR}
+  )
+  list(APPEND LIB
+    ${OPENCASCADE_LIBRARIES}
+  )
+  add_definitions(-DWITH_OPENCASCADE)
+  if(WIN32)
+    add_definitions(-DWNT)
+  endif()
+  file(TO_CMAKE_PATH "${OPENCASCADE_RESOURCE_DIR}" _occt_resource_dir)
+  add_definitions("-DOCCT_RESOURCE_PATH=\"${_occt_resource_dir}\"")
+  if(MSVC)
+    set_source_files_properties(io_step_occt.cc PROPERTIES COMPILE_OPTIONS "/bigobj")
+  endif()
 endif()
 
 blender_add_lib(bf_editor_io "${SRC}" "${INC}" "${INC_SYS}" "${LIB}")

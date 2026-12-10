@@ -497,6 +497,7 @@ void Instance::begin_sync()
 
   background.begin_sync(resources, state);
   cursor.begin_sync(resources, state);
+  nurbs_uv.begin_sync(resources, state);
   image_prepass.begin_sync(resources, state);
   motion_paths.begin_sync(resources, state);
   origins.begin_sync(resources, state);
@@ -532,6 +533,8 @@ void Instance::begin_sync()
     layer.prepass.begin_sync(resources, state);
     layer.relations.begin_sync(resources, state);
     layer.speakers.begin_sync(resources, state);
+    layer.surface_analysis.begin_sync(resources, state);
+    layer.nurbs_edges.begin_sync(resources, state);
     layer.sculpts.begin_sync(resources, state);
     layer.wireframe.begin_sync(resources, state);
   };
@@ -699,6 +702,8 @@ void Instance::object_sync(ObjectRef &ob_ref, Manager &manager)
     layer.attribute_texts.object_sync(manager, ob_ref, resources, state);
     layer.bounds.object_sync(manager, ob_ref, resources, state);
     layer.facing.object_sync(manager, ob_ref, resources, state);
+    layer.surface_analysis.object_sync(manager, ob_ref, resources, state);
+    layer.nurbs_edges.object_sync(manager, ob_ref, resources, state);
     layer.fade.object_sync(manager, ob_ref, resources, state);
     layer.force_fields.object_sync(manager, ob_ref, resources, state);
     layer.fluids.object_sync(manager, ob_ref, resources, state);
@@ -736,6 +741,7 @@ void Instance::end_sync()
     layer.relations.end_sync(resources, state);
     layer.fluids.end_sync(resources, state);
     layer.speakers.end_sync(resources, state);
+    layer.surface_analysis.end_sync(resources, state);
   };
   end_sync_layer(regular);
   end_sync_layer(infront);
@@ -877,6 +883,7 @@ void Instance::draw_v2d(Manager &manager, View &view)
   background.draw_output(resources.overlay_output_color_only_fb, manager, view);
   grid.draw_line(resources.overlay_output_fb, manager, view);
   regular.mesh_uvs.draw(resources.overlay_output_fb, manager, view);
+  nurbs_uv.draw(resources.overlay_output_fb, manager, view);
 
   draw_text(resources.overlay_output_color_only_fb);
 
@@ -921,6 +928,8 @@ void Instance::draw_v3d(Manager &manager, View &view)
     /* NOTE: Temporarily moved after grid drawing (See #136764). */
     // layer.meshes.draw_line(framebuffer, manager, view);
     layer.curves.draw_line(framebuffer, manager, view);
+    layer.surface_analysis.draw_line(framebuffer, manager, view);
+    layer.nurbs_edges.draw_line(framebuffer, manager, view);
   };
 
   auto draw_line_only = [&](OverlayLayer &layer, Framebuffer &framebuffer) {
@@ -990,6 +999,7 @@ void Instance::draw_v3d(Manager &manager, View &view)
      * objects.
      * We need to figure a way to merge the outline with correct depth awareness (see #130751). */
     regular.facing.draw(resources.overlay_fb, manager, view);
+    regular.surface_analysis.draw(resources.overlay_fb, manager, view);
 
     /* Line only pass. */
     outline.draw_line_only_ex(resources.overlay_line_only_fb, resources, manager, view);
@@ -1006,6 +1016,7 @@ void Instance::draw_v3d(Manager &manager, View &view)
 
     /* Here because of custom order of regular.facing. */
     infront.facing.draw(resources.overlay_fb, manager, view);
+    infront.surface_analysis.draw(resources.overlay_in_front_fb, manager, view);
 
     draw(infront, resources.overlay_in_front_fb);
     draw_line(infront, resources.overlay_line_in_front_fb);

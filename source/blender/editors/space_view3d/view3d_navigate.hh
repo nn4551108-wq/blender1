@@ -211,7 +211,7 @@ struct ViewOpsData {
                        const ViewOpsType *nav_type,
                        const float dyn_ofs_override[3] = nullptr,
                        const bool use_cursor_init = false);
-  void end_navigation(bContext *C);
+  void end_navigation(bContext *C, bool region_is_valid = true);
 
   MEM_CXX_CLASS_ALLOC_FUNCS("ViewOpsData")
 };

@@ -82,6 +82,16 @@ const EnumPropertyItem rna_enum_geometry_component_type_items[] = {
      ICON_VOLUME_DATA,
      "Volume",
      "Volume component containing volume grids"},
+    {int(bke::GeometryComponent::Type::Sheet),
+     "SHEET",
+     ICON_SURFACE_DATA,
+     "Sheet",
+     "Sheet component containing trimmed NURBS bodies with their faces, edges and tags"},
+    {int(bke::GeometryComponent::Type::Sketch),
+     "SKETCH",
+     ICON_CURVE_PATH,
+     "Sketch",
+     "Sketch component containing a solved constraint sketch and the curves it writes"},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
@@ -5344,6 +5354,168 @@ static void rna_def_space_view3d_overlay(BlenderRNA *brna)
   RNA_def_property_boolean_sdna(prop, nullptr, "overlay.flag", V3D_OVERLAY_FACE_ORIENTATION);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(prop, "Face Orientation", "Show the Face Orientation Overlay");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "show_surface_curvature_comb", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "overlay.flag", V3D_OVERLAY_SURF_CURVATURE_COMB);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_ui_text(prop,
+                           "Curvature Comb",
+                           "Display curvature combs on NURBS surfaces");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "show_surface_zebra", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "overlay.flag", V3D_OVERLAY_SURF_ZEBRA);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_ui_text(
+      prop, "Zebra Stripes", "Display reflection zebra stripes on NURBS surfaces");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "show_surface_section_curvature", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(
+      prop, nullptr, "overlay.flag", V3D_OVERLAY_SURF_SECTION_CURVATURE);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_ui_text(prop,
+                           "Section Curvature",
+                           "Display curvature of a planar section through NURBS surfaces");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "show_surface_deviation", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "overlay.flag", V3D_OVERLAY_SURF_DEVIATION);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_ui_text(prop,
+                           "Surface Deviation",
+                           "Color NURBS surfaces by distance to another surface");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "show_surface_highlight", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "overlay.flag", V3D_OVERLAY_SURF_HIGHLIGHT);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_ui_text(
+      prop, "Highlight Lines", "Display isophote highlight lines on NURBS surfaces");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "show_surface_environment", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "overlay.flag", V3D_OVERLAY_SURF_ENVIRONMENT);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_ui_text(
+      prop, "Environment Reflection", "Shade NURBS surfaces with a procedural sky and ground reflection");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "show_surface_draft", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "overlay.flag", V3D_OVERLAY_SURF_DRAFT);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_ui_text(
+      prop, "Draft Angle", "Color NURBS surfaces by draft angle against the object +Z direction");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "show_surface_curvature", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "overlay.flag", V3D_OVERLAY_SURF_CURVATURE);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_ui_text(
+      prop,
+      "Curvature Shade",
+      "False color of Gaussian curvature on the tessellated NURBS surface");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "show_surface_curves", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "overlay.flag", V3D_OVERLAY_SURF_CURVES);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_ui_text(
+      prop, "Curves on Surface", "Display curves that live in a NURBS surface's UV domain");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "show_sheet_edge_sources", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "overlay.sheet_edge_sources", 0);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_ui_text(prop, "Sheet Edge Sources", "Color imprint edges with the theme seam color; other edges use the wire color");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "show_surface_edges", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "overlay.flag", V3D_OVERLAY_SURF_EDGES);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_ui_text(
+      prop, "Shared Edges", "Display shared edges and a tick whose length is the edge radius");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "surface_comb_scale", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "overlay.surface_comb_scale");
+  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_ui_text(
+      prop, "Comb Scale", "Length of curvature combs relative to the surface size");
+  RNA_def_property_range(prop, 0.05f, 100.0f);
+  RNA_def_property_ui_range(prop, 0.05f, 8.0f, 0.1f, 3);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "surface_zebra_count", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "overlay.surface_zebra_count");
+  RNA_def_property_ui_text(prop, "Zebra Count", "Number of zebra stripes. Zero uses 16");
+  RNA_def_property_range(prop, 0, 256);
+  RNA_def_property_ui_range(prop, 0, 64, 1, 3);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "surface_highlight_count", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "overlay.surface_highlight_count");
+  RNA_def_property_ui_text(prop, "Highlight Count", "Number of highlight lines. Zero uses 12");
+  RNA_def_property_range(prop, 0, 256);
+  RNA_def_property_ui_range(prop, 0, 64, 1, 3);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "surface_deviation_range", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "overlay.surface_deviation_range");
+  RNA_def_property_ui_text(prop,
+                           "Deviation Range",
+                           "Distance mapped to the full deviation color scale. Zero uses 5% of the "
+                           "bounding-box diagonal between surfaces, and the seam tolerance of the "
+                           "surface against a mesh");
+  RNA_def_property_range(prop, 0.0f, 1.0e6f);
+  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 0.01f, 4);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "show_surface_curvature_rate", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "overlay.flag", V3D_OVERLAY_SURF_CURVATURE_RATE);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_ui_text(prop,
+                           "Curvature Rate Comb",
+                           "A second comb of the rate of curvature along the curve (dk/ds) on the "
+                           "curvature combs and the sections: a G3 break shows there when the "
+                           "curvature comb looks smooth");
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "surface_comb_gain", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "overlay.surface_comb_gain");
+  RNA_def_property_ui_text(prop,
+                           "Comb Gain",
+                           "Tooth length per unit of curvature: the comb is gain times curvature, "
+                           "whatever the size of the surface. Zero uses Comb Scale");
+  RNA_def_property_range(prop, 0.0f, 1.0e7f);
+  RNA_def_property_ui_range(prop, 0.0f, 10000.0f, 10.0f, 2);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "surface_rate_gain", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "overlay.surface_rate_gain");
+  RNA_def_property_ui_text(prop,
+                           "Rate Gain",
+                           "Tooth length per unit of curvature rate (dk/ds). Zero follows the "
+                           "curvature comb's length");
+  RNA_def_property_range(prop, 0.0f, 1.0e9f);
+  RNA_def_property_ui_range(prop, 0.0f, 100000.0f, 100.0f, 2);
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+
+  prop = RNA_def_property(srna, "surface_light_direction", PROP_FLOAT, PROP_DIRECTION);
+  RNA_def_property_float_sdna(prop, nullptr, "overlay.surface_light_dir");
+  RNA_def_property_array(prop, 3);
+  RNA_def_property_ui_text(prop,
+                           "Analysis Light",
+                           "World direction the highlight lines and the reflection's sun take "
+                           "their light from. Zero follows the view");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 
   prop = RNA_def_property(srna, "show_fade_inactive", PROP_BOOLEAN, PROP_NONE);

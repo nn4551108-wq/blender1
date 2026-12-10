@@ -192,6 +192,7 @@ static void blf_glyph_to_curves(const FT_Outline &ftoutline,
     nu->resolu = 8;
     nu->flagu = CU_NURB_CYCLIC;
     nu->bezt = bezt;
+    nu->editknot = nullptr;
 
     /* individual curve loop, start-end */
     for (k = 0; k < n; k++) {

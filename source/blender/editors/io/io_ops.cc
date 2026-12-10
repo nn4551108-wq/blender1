@@ -33,6 +33,9 @@
 #include "io_ply_ops.hh"
 #include "io_spz_ops.hh"
 #include "io_stl_ops.hh"
+#include "io_rhino_import.h"
+#include "io_rhino_export.h"
+
 
 namespace blender {
 
@@ -72,6 +75,7 @@ void ED_operatortypes_io()
   ed::io::obj_file_handler_add();
 #endif
 
+
 #ifdef WITH_IO_PLY
   WM_operatortype_append(WM_OT_ply_export);
   WM_operatortype_append(WM_OT_ply_import);
@@ -94,6 +98,10 @@ void ED_operatortypes_io()
   ed::io::fbx_file_handler_add();
 #endif
 
+  WM_operatortype_append(WM_OT_rhino_import);
+  WM_operatortype_append(WM_OT_rhino_export);
+  WM_operatortype_append(WM_OT_step_import);
+  WM_operatortype_append(WM_OT_step_export);
 #ifdef WITH_OPENTIMELINEIO
   WM_operatortype_append(WM_OT_otio_export);
   WM_operatortype_append(WM_OT_otio_import);

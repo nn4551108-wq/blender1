@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
+import math
+
 import bpy
 from bpy.types import (
     Header,
@@ -903,6 +905,20 @@ class VIEW3D_HT_header(Header):
 
         layout.template_header_3D_mode()
 
+        # Sheet elements: the active selection domain is shared by the scene.
+        if obj is not None and obj.type == 'SURFACE' and obj.data is not None \
+                and hasattr(context.scene.tool_settings, "sheet_select_mode"):
+            sheet_select_mode = context.scene.tool_settings.sheet_select_mode
+            row = layout.row(align=True)
+            for mode, text, icon in (
+                    ('VERTEX', "Vertex", 'VERTEXSEL'),
+                    ('EDGE', "Edge", 'EDGESEL'),
+                    ('FACE', "Face", 'FACESEL'),
+                    ('BODY', "Solid", 'OBJECT_DATA')):
+                props = row.operator("surface.sheet_select_mode", text="", icon=icon,
+                                     depress=sheet_select_mode == mode)
+                props.mode = mode
+
         # Contains buttons like Mode, Pivot, Layer, Mesh Select Mode...
         if obj:
             # Particle edit
@@ -1144,6 +1160,13 @@ class VIEW3D_HT_header(Header):
         elif obj is not None and obj.type == 'GREASEPENCIL':
             sub.popover(panel="VIEW3D_PT_overlay_grease_pencil_options", text="", icon='OUTLINER_DATA_GREASEPENCIL')
 
+        if mode_string == 'EDIT_SURFACE' or VIEW3D_PT_overlay_surface_analysis.poll(context):
+            sub.popover(
+                panel="VIEW3D_PT_overlay_surface_analysis",
+                text="",
+                icon='OUTLINER_OB_SURFACE',
+            )
+
         # Separate from `elif` chain because it may coexist with weight-paint.
         if (
             has_pose_mode or
@@ -1244,6 +1267,8 @@ class VIEW3D_MT_editor_menus(Menu):
 
         if mode_string == 'OBJECT':
             layout.menu("VIEW3D_MT_add")
+            layout.menu("VIEW3D_MT_sketch")
+            layout.menu("VIEW3D_MT_packaging")
         elif mode_string == 'EDIT_MESH':
             layout.menu("VIEW3D_MT_mesh_add", text="Add", text_ctxt=i18n_contexts.operator_default)
         elif mode_string == 'EDIT_CURVE':
@@ -2135,6 +2160,7 @@ class VIEW3D_MT_select_edit_surface(Menu):
         layout.separator()
 
         layout.operator("curve.select_row", text="Control Point Row")
+        layout.operator("curve.select_loop", text="Control Point Loop")
 
 
 class VIEW3D_MT_select_edit_text(Menu):
@@ -2609,6 +2635,1014 @@ class VIEW3D_MT_mesh_add(Menu):
         layout.template_node_operator_asset_menu_items(catalog_path="Add")
 
 
+# English is the source. Simplified Chinese for this menu is bl_ui/sketch_i18n.py,
+# context "Sketch", so a short word does not reuse another Blender translation.
+_SKETCH_CTXT = "Sketch"
+
+
+def _sketch_tool(layout, text, tool, icon='NONE'):
+    layout.operator("curve.sketch_edit", text=text, text_ctxt=_SKETCH_CTXT, icon=icon).tool = tool
+
+
+def _sketch_label(layout, text, icon='NONE'):
+    layout.label(text=text, text_ctxt=_SKETCH_CTXT, icon=icon)
+
+
+def _sketch_cmd(layout, text, kind):
+    layout.operator("curve.sketch_constrain", text=text, text_ctxt=_SKETCH_CTXT).type = kind
+
+
+def _sketch_item(layout, operator, text, icon='NONE', **props):
+    op = layout.operator(operator, text=text, text_ctxt=_SKETCH_CTXT, icon=icon)
+    for key, value in props.items():
+        setattr(op, key, value)
+    return op
+
+
+_sketch_cons = _sketch_cmd
+
+
+class VIEW3D_MT_sketch(Menu):
+    # Sections follow the sketch toolbar of Fusion: create, modify, constrain, then where to sketch.
+    bl_label = "Sketch"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+
+        _sketch_label(layout, "Create")
+        _sketch_tool(layout, "Line  L", 'LINE')
+        layout.menu("VIEW3D_MT_sketch_rectangle")
+        layout.menu("VIEW3D_MT_sketch_circle")
+        layout.menu("VIEW3D_MT_sketch_arc")
+        layout.menu("VIEW3D_MT_sketch_curve")
+        layout.menu("VIEW3D_MT_sketch_ellipse")
+        layout.menu("VIEW3D_MT_sketch_polygon")
+        layout.menu("VIEW3D_MT_sketch_slot")
+        _sketch_tool(layout, "Spiral  Shift+Z", 'SPIRAL')
+        _sketch_tool(layout, "Point  P", 'POINT')
+        _sketch_tool(layout, "Bridge (join two endpoints)  Shift+L", 'BRIDGE')
+
+        layout.separator()
+        _sketch_label(layout, "Modify")
+        _sketch_tool(layout, "Select  S", 'SELECT')
+        layout.menu("VIEW3D_MT_sketch_select")
+        _sketch_tool(layout, "Trim  Y", 'TRIM')
+        _sketch_tool(layout, "Extend  Shift+E", 'EXTEND')
+        _sketch_tool(layout, "Split  Shift+Y", 'SPLIT')
+        _sketch_tool(layout, "Fillet  B", 'FILLET')
+        _sketch_tool(layout, "Chamfer  Shift+B", 'CHAMFER')
+        _sketch_cmd(layout, "Connect (two curves, extend or trim to the intersection)", 'CURVE_CONNECT')
+        _sketch_cmd(layout, "Fillet All Corners (one polyline)", 'CURVE_FILLET_CORNERS')
+        _sketch_tool(layout, "Offset (drag)  O", 'OFFSET')
+
+        layout.separator()
+        layout.menu("VIEW3D_MT_sketch_constraints")
+        layout.menu("VIEW3D_MT_sketch_pattern")
+        layout.menu("VIEW3D_MT_sketch_snap")
+
+        layout.separator()
+        layout.menu("VIEW3D_MT_sketch_display")
+        layout.menu("VIEW3D_MT_sketch_parameters")
+
+        layout.separator()
+        layout.menu("VIEW3D_MT_sketch_plane")
+        layout.menu("VIEW3D_MT_sketch_project")
+
+        layout.separator()
+        _sketch_label(layout, "Finish")
+        layout.menu("VIEW3D_MT_sketch_feature")
+        layout.menu("VIEW3D_MT_sketch_surface")
+        layout.menu("VIEW3D_MT_sketch_preset")
+
+
+class VIEW3D_MT_sketch_display(Menu):
+    bl_label = "Display"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_item(layout, "curve.sketch_toggle_constraints", "Constraint Icons", what='CONSTRAINTS')
+        _sketch_item(layout, "curve.sketch_toggle_constraints", "Dimensions", what='DIMENSIONS')
+        _sketch_cmd(layout, "Direction (each curve's direction and start)", 'CURVE_DIRECTION')
+        layout.separator()
+        _sketch_cmd(layout, "Hide Selected Curves (or the one under the cursor)", 'HIDE_CURVES')
+        _sketch_cmd(layout, "Show All", 'SHOW_ALL')
+        _sketch_cmd(layout, "Swap Shown and Hidden", 'HIDE_SWAP')
+        _sketch_cmd(layout, "Hide \u21c4 Show Control Points", 'HIDE_CVS')
+        layout.separator()
+        _sketch_label(
+            layout,
+            "Reference Dimension Style (measured from the geometry, does not drive the shape)",
+        )
+        style = context.window_manager.get("sketch_ref_style", 1)
+        for value, name in (
+                (0, "Brackets + Gray Text"),
+                (1, "Dashed + Hollow Arrows"),
+                (2, "Dashed, Fades Until Hovered"),
+        ):
+            icon = 'CHECKBOX_HLT' if style == value else 'CHECKBOX_DEHLT'
+            _sketch_item(
+                layout,
+                "curve.sketch_ref_style",
+                name,
+                icon=icon,
+                style=('PLAIN', 'DASHED', 'FADED')[value],
+            )
+        layout.separator()
+        on = context.window_manager.get("sketch_auto_ref", 1)
+        _sketch_item(
+            layout,
+            "curve.sketch_auto_ref",
+            "Measure on Finish (a reference dimension on each line, circle, and arc)",
+            icon='CHECKBOX_HLT' if on else 'CHECKBOX_DEHLT',
+        )
+        _sketch_label(
+            layout,
+            "A number typed while drawing is a driving dimension, and no reference dimension is added",
+        )
+        layout.separator()
+        _sketch_label(
+            layout,
+            "Hidden constraints and dimensions still apply; selected curves and dimensions stay visible",
+        )
+
+
+class VIEW3D_MT_sketch_rectangle(Menu):
+    bl_label = "Rectangle"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_tool(layout, "Corner Rectangle  R", 'RECT')
+        _sketch_tool(layout, "Center Rectangle", 'RECT_CENTER')
+        _sketch_tool(layout, "3-Point Rectangle (can rotate)", 'RECT_3POINT')
+        _sketch_tool(
+            layout,
+            "3-Point Center Rectangle (center, edge midpoint, height; can rotate)",
+            'RECT_CENTER_3POINT',
+        )
+        _sketch_tool(layout, "Parallelogram", 'PARALLELOGRAM')
+        _sketch_tool(layout, "Rounded Rectangle (two corners, then the radius)", 'RECT_ROUNDED')
+        layout.separator()
+        _sketch_label(layout, "Press R again in the rectangle tool to cycle")
+
+
+class VIEW3D_MT_sketch_ellipse(Menu):
+    bl_label = "Ellipse"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_tool(layout, "Ellipse (center, major axis, minor axis; can rotate)  Q", 'ELLIPSE')
+        _sketch_tool(layout, "Corner Ellipse (axis-aligned bounding box)", 'ELLIPSE_CORNER')
+        _sketch_tool(layout, "Partial Ellipse (center, both axes, start, end)", 'ELLIPSE_ARC')
+        layout.separator()
+        _sketch_label(layout, "While drawing, a number is the major axis; Tab switches to the minor axis")
+
+
+class VIEW3D_MT_sketch_parameters(Menu):
+    bl_label = "Parameters"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        ob = context.object
+        group = None
+        if ob is not None and ob.type == 'CURVE' and ob.data is not None:
+            system = ob.data.bl_system_properties_get()
+            group = system.get("sketch_solver") if system is not None else None
+        if group is None:
+            _sketch_label(layout, "The active curve has no sketch parameters", icon='INFO')
+            return
+
+        types = group.get("con_type", [])
+        values = group.get("con_value", [])
+        flags = group.get("con_flag", [])
+        names = group.get("con_names", [])
+        rows = 0
+        for index in range(len(types)):
+            start = index * 64
+            name = bytes(names[start:start + 64]).split(b"\0", 1)[0].decode("ascii", "ignore")
+            if not name:
+                continue
+            value = values[index] if index < len(values) else 0.0
+            if types[index] == 1:
+                value = math.degrees(value)
+            elif types[index] == 22 and index < len(flags) and flags[index] & (1 << 7):
+                value *= 2.0
+            # The name is user data stored on the sketch.
+            item = layout.operator(
+                "curve.sketch_parameter_edit",
+                text=f"{name} = {value:.5g}",
+                translate=False,
+            )
+            item.constraint = index
+            rows += 1
+        if rows == 0:
+            _sketch_label(layout, "No named dimensions", icon='INFO')
+
+
+class VIEW3D_MT_sketch_circle(Menu):
+    bl_label = "Circle"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_tool(layout, "Center Circle  C", 'CIRCLE')
+        _sketch_tool(layout, "2-Point Circle (diameter)", 'CIRCLE_2POINT')
+        _sketch_tool(layout, "2-Point Radius Circle (two points on the circle, then the radius)", 'CIRCLE_RADIUS')
+        _sketch_tool(layout, "3-Point Circle", 'CIRCLE_3POINT')
+        _sketch_tool(layout, "Tangent Circle (two curves + radius)  Shift+C", 'TANGENT_CIRCLE')
+        _sketch_tool(layout, "3-Tangent Circle (three curves)", 'CIRCLE_TAN3')
+        layout.separator()
+        _sketch_label(layout, "Press C again in the circle tool to cycle")
+
+
+class VIEW3D_MT_sketch_polygon(Menu):
+    bl_label = "Polygon"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_tool(layout, "Inscribed Polygon (click a vertex)  Z", 'POLYGON')
+        _sketch_tool(layout, "Circumscribed Polygon (click an edge midpoint)", 'POLYGON_OUT')
+        _sketch_tool(
+            layout,
+            "Edge Polygon (click both ends of an edge; the polygon is on the left)",
+            'POLYGON_EDGE',
+        )
+        _sketch_tool(layout, "Star (center, one tip, then the inner radius)", 'STAR')
+        layout.separator()
+        _sketch_label(
+            layout,
+            "While drawing, a number is the side count (tip count for a star); default 6 sides, 5 tips",
+        )
+
+
+class VIEW3D_MT_sketch_slot(Menu):
+    bl_label = "Slot"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_tool(layout, "Center to Center (two centers)", 'SLOT')
+        _sketch_tool(layout, "Overall (outer ends)", 'SLOT_OVERALL')
+        _sketch_tool(layout, "Overall, Centered (midpoint)", 'SLOT_CENTERED')
+        layout.separator()
+        _sketch_tool(layout, "3-Point Arc", 'SLOT_ARC3')
+        _sketch_tool(layout, "Center Arc (midpoint, radius, sweep)", 'SLOT_CENTER_ARC')
+        layout.separator()
+        _sketch_cmd(layout, "Slot from Line (a selected lone line)", 'SLOT_FROM_LINE')
+        layout.separator()
+        _sketch_label(
+            layout,
+            "While drawing, a number is the width; Tab switches to the height (radius for an arc slot); Enter confirms",
+        )
+
+
+class VIEW3D_MT_sketch_curve(Menu):
+    bl_label = "Curve"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_tool(layout, "Through Points  Alt+C", 'SPLINE')
+        _sketch_tool(layout, "Control Point Curve", 'SPLINE_CV')
+        _sketch_tool(layout, "Freehand (hold and drag)", 'FREEHAND')
+        _sketch_tool(layout, "Conic (start, end, shoulder)", 'CONIC')
+        _sketch_tool(layout, "Parabola (vertex, focus, one end)", 'PARABOLA')
+        _sketch_tool(layout, "Hyperbola (center, vertex, a point on it)", 'HYPERBOLA')
+        _sketch_tool(layout, "Catenary (both ends, the lowest point)", 'CATENARY')
+        _sketch_item(layout, "curve.sketch_text", "Text (type a line, starting at the cursor)\u2026")
+        layout.menu("VIEW3D_MT_sketch_draw_mode")
+        layout.separator()
+        _sketch_cmd(layout, "Insert Point  Alt+I", 'CURVE_INSERT_POINT')
+        _sketch_cmd(layout, "Through Points \u21c4 Control Points  Shift+Alt+C", 'CURVE_CONVERT')
+        _sketch_cmd(layout, "Cubic \u21c4 Quintic  Ctrl+Alt+C", 'CURVE_DEGREE')
+        _sketch_cmd(layout, "Raise Degree (up to 7, shape unchanged)", 'CURVE_DEGREE_UP')
+        _sketch_cmd(layout, "Lower Degree (down to 2, fitted)", 'CURVE_DEGREE_DOWN')
+        _sketch_cmd(layout, "Kink \u21c4 Smooth (selected control points or through points)", 'CURVE_KINK')
+        _sketch_cmd(layout, "Convert to Control-Point Curve (line, arc, ellipse, conic)", 'CURVE_TO_SPLINE')
+        _sketch_cmd(layout, "Control Point Weight (selected points, type a number)", 'CURVE_WEIGHT')
+        _sketch_cmd(layout, "Show Handles on Through Points  Alt+H", 'CURVE_HANDLE')
+        _sketch_cmd(layout, "Blend Curve (press again to cycle G0\u2013G3)  Alt+B", 'BRIDGE_CURVE')
+        _sketch_cmd(layout, "Curvature Comb  Alt+K", 'CURVE_COMB')
+        _sketch_cmd(layout, "Curvature Circle (under the cursor)", 'SHOW_CURVATURE_CIRCLE')
+        _sketch_cmd(layout, "Deviation of Two Curves (select two)", 'CURVE_DEVIATION')
+        _sketch_cmd(layout, "Self-Intersection Marks", 'SHOW_SELF_ISECT')
+        layout.separator()
+        _sketch_cmd(layout, "Join  Ctrl+J", 'CURVE_JOIN')
+        _sketch_cmd(layout, "Close", 'CURVE_CLOSE')
+        _sketch_cmd(layout, "Open (at the cursor)", 'CURVE_OPEN')
+        _sketch_cmd(layout, "Break (at the cursor)", 'CURVE_BREAK')
+        _sketch_cmd(layout, "Explode", 'CURVE_EXPLODE')
+        _sketch_cmd(layout, "Reverse", 'CURVE_REVERSE')
+        _sketch_cmd(layout, "Seam (at the cursor)", 'CURVE_SEAM')
+        _sketch_cmd(layout, "Match Direction (follow the first)", 'CURVE_MATCH_DIR')
+        layout.separator()
+        _sketch_label(layout, "Boolean (a new curve, not linked; the originals become construction)")
+        _sketch_cmd(layout, "Outline (regions selected with Alt+3)", 'CURVE_OUTLINE')
+        _sketch_cmd(layout, "Union", 'CURVE_UNION')
+        _sketch_cmd(layout, "Intersect", 'CURVE_INTERSECT')
+        _sketch_cmd(layout, "Difference (the first minus the rest)", 'CURVE_DIFFERENCE')
+        layout.separator()
+        layout.menu("VIEW3D_MT_sketch_curve_b")
+        layout.separator()
+        _sketch_label(
+            layout,
+            "Click each point; Enter, right click, or click the last point again to finish; "
+            "click the first point to close",
+        )
+        _sketch_label(layout, "Press Alt+C again in the curve tool to switch between the two")
+        _sketch_label(layout, "X on a point of a selected curve removes only that point; the curve stays")
+        _sketch_label(
+            layout,
+            "Where it meets another curve: select both, tangent is Shift+T, smooth G2 is Alt+T",
+        )
+
+
+class VIEW3D_MT_sketch_curve_b(Menu):
+    # Round 4, phases 36-42: one submenu per phase.
+    bl_label = "Curve Tools (offset, extend, rebuild)"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.menu("VIEW3D_MT_sketch_curve_b_offset")
+        layout.menu("VIEW3D_MT_sketch_curve_b_extend")
+        layout.menu("VIEW3D_MT_sketch_curve_b_blend")
+        layout.menu("VIEW3D_MT_sketch_curve_b_rebuild")
+        layout.menu("VIEW3D_MT_sketch_curve_b_helix")
+        layout.menu("VIEW3D_MT_sketch_curve_b_surface")
+        layout.menu("VIEW3D_MT_sketch_curve_b_array")
+
+
+class VIEW3D_MT_sketch_curve_b_offset(Menu):
+    bl_label = "Offset"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_cmd(layout, "Offset Corner (sharp / round / smooth / chamfer)", 'OFFSET_CORNER')
+        _sketch_cmd(layout, "Offset Both Sides", 'OFFSET_BOTH')
+        _sketch_cmd(layout, "Offset Through a Point", 'OFFSET_THROUGH')
+        _sketch_cmd(layout, "Offset Cap", 'OFFSET_CAP')
+        _sketch_cmd(layout, "Offset Tolerance (type a number first)", 'OFFSET_TOL')
+        _sketch_cmd(layout, "Loose \u21c4 Fit (a spline offset moves its own control points)", 'OFFSET_LOOSE')
+        layout.separator()
+        _sketch_cmd(layout, "Tween Curves (select two; type a number afterward to change the count)", 'CURVE_TWEEN')
+
+
+class VIEW3D_MT_sketch_curve_b_extend(Menu):
+    bl_label = "Extend"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_cmd(layout, "Extend: Natural", 'EXTEND_NATURAL')
+        _sketch_cmd(layout, "Extend: Line", 'EXTEND_LINE')
+        _sketch_cmd(layout, "Extend: Arc", 'EXTEND_ARC')
+        _sketch_cmd(layout, "Extend: Smooth", 'EXTEND_SMOOTH')
+        layout.separator()
+        _sketch_cmd(layout, "Extend by Length (type a number first)", 'EXTEND_LENGTH')
+        _sketch_cmd(layout, "Extend to Point", 'EXTEND_TO_POINT')
+        _sketch_cmd(layout, "Extend to Another Curve", 'EXTEND_TO_CURVE')
+        _sketch_cmd(layout, "Extend by Dragging", 'EXTEND_DRAG')
+
+
+class VIEW3D_MT_sketch_curve_b_blend(Menu):
+    bl_label = "Blend and Match"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_cmd(layout, "Blend Curve (press again to cycle continuity)  Alt+B", 'BRIDGE_CURVE')
+        _sketch_cmd(layout, "Blend Bulge (type a number first)", 'BRIDGE_BULGE')
+        _sketch_cmd(layout, "Symmetric Blend Handles", 'BRIDGE_SYM')
+        _sketch_cmd(layout, "Join After Blend", 'BRIDGE_JOIN')
+        layout.separator()
+        _sketch_cmd(layout, "Match End to Edge (press again for G0/G1/G2)", 'MATCH_EDGE')
+
+
+class VIEW3D_MT_sketch_curve_b_rebuild(Menu):
+    bl_label = "Rebuild, Fit, Fair, Simplify"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_cmd(layout, "Rebuild (same point count; type a number first to change it)", 'REBUILD')
+        _sketch_cmd(layout, "Fit to Tolerance", 'FIT_CRV')
+        _sketch_cmd(layout, "Symmetric Rebuild (then pick a line as the axis)", 'REBUILD_SYM')
+        _sketch_cmd(layout, "Fair", 'FAIR')
+        _sketch_cmd(layout, "Simplify to Lines or Arcs", 'SIMPLIFY')
+        layout.separator()
+        _sketch_label(
+            layout,
+            "Rebuild and fit keep corners (a turn over 20\u00b0); a corner is stacked control points",
+        )
+        _sketch_label(layout, "The tolerance is Offset Tolerance, under Offset")
+
+
+class VIEW3D_MT_sketch_curve_b_helix(Menu):
+    bl_label = "Helix"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_cmd(
+            layout,
+            "3D Helix (the cursor or the selected point is the center; type the turn count first)",
+            'HELIX',
+        )
+        _sketch_cmd(
+            layout,
+            "Helix Around a Curve (select the curve first; type the turn count first)",
+            'HELIX_AROUND',
+        )
+        layout.separator()
+        _sketch_label(layout, "Type the number, then select; a selected helix is rebuilt in place")
+        _sketch_cmd(layout, "Turns", 'HELIX_TURNS')
+        _sketch_cmd(layout, "Start Radius", 'HELIX_RADIUS')
+        _sketch_cmd(layout, "End Radius (no number: same as the start radius)", 'HELIX_END_RADIUS')
+        _sketch_cmd(layout, "Pitch (rise per turn)", 'HELIX_PITCH')
+        _sketch_cmd(layout, "Control Points per Turn (4\u201332)", 'HELIX_POINTS')
+        _sketch_cmd(layout, "Clockwise \u21c4 Counterclockwise", 'HELIX_DIRECTION')
+
+
+class VIEW3D_MT_sketch_curve_b_surface(Menu):
+    bl_label = "Curves on a Surface"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_cmd(layout, "Draw on Faces \u21c4 Draw on the Plane (freehand tool)", 'DRAW_ON_FACE')
+        _sketch_cmd(layout, "Constrain Point to a Face", 'POINT_ON_FACE')
+        layout.separator()
+        _sketch_label(layout, "Put the cursor on the model, then choose; the result is not associative")
+        _sketch_cmd(layout, "Contours (type the spacing first)", 'CONTOURS')
+        _sketch_cmd(layout, "Silhouette (looking along the sketch normal)", 'SILHOUETTE')
+        _sketch_cmd(layout, "Isocurve (type 0 to 1 first)", 'ISOCURVE')
+        _sketch_cmd(layout, "Isocurve Direction U \u21c4 V", 'ISOCURVE_DIR')
+
+
+class VIEW3D_MT_sketch_curve_b_array(Menu):
+    bl_label = "Array Along Curve"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_cmd(
+            layout,
+            "Array Along Curve (select the seed first, the path last; type the count first)",
+            'ARRAY_CURVE',
+        )
+        layout.separator()
+        _sketch_cmd(layout, "Spacing (type a number first; 0 fills the path)", 'ARRAY_CURVE_SPACING')
+        _sketch_cmd(layout, "End Margin (type a number first)", 'ARRAY_CURVE_MARGIN')
+        _sketch_cmd(layout, "Copies Follow the Tangent \u21c4 Stay Upright", 'ARRAY_CURVE_TURN')
+        layout.separator()
+        _sketch_label(
+            layout,
+            "With a copy of the array selected: type a number to change the count; "
+            "the three settings above rebuild it in place",
+        )
+
+
+class VIEW3D_MT_sketch_draw_mode(Menu):
+    # Symmetry, Extend and Revolve: what is drawn is repeated while it is drawn, and held so.
+    bl_label = "Draw Mode (symmetry / repeat / revolve)"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        wm = context.window_manager
+        mode = wm.get("sketch_draw_mode", 0)
+        repeat = wm.get("sketch_draw_repeat", 3)
+        revolve = wm.get("sketch_draw_revolve", 6)
+        entries = (
+            (0, 'DRAW_PLAIN', "Off", None),
+            (1, 'DRAW_MIRROR_X', "Mirror Left-Right (the Y axis, or the selected line)", None),
+            (2, 'DRAW_MIRROR_Y', "Mirror Up-Down (the X axis, or the selected line)", None),
+            (3, 'DRAW_FOUR', "Four-Way Symmetry", None),
+            (4, 'DRAW_HALF_TURN', "Half-Turn Symmetry (the origin, or the selected point or circle)", None),
+            (5, 'DRAW_REPEAT', "Repeat {:d} (along X or the selected line)", repeat),
+            (6, 'DRAW_REVOLVE', "Revolve {:d} (the origin, or the selected point or circle)", revolve),
+        )
+        for value, kind, text, count in entries:
+            icon = 'RADIOBUT_ON' if mode == value else 'RADIOBUT_OFF'
+            if count is None:
+                _sketch_item(layout, "curve.sketch_constrain", text, icon=icon, type=kind)
+            else:
+                shown = iface_(text, _SKETCH_CTXT).format(count)
+                layout.operator(
+                    "curve.sketch_constrain", text=shown, translate=False, icon=icon).type = kind
+        layout.separator()
+        _sketch_label(layout, "Alt+M in the curve, line, and freehand tools cycles the first five")
+        _sketch_label(
+            layout,
+            "After Repeat or Revolve, type a number to change the count; "
+            "a number also changes a selected finished curve",
+        )
+        _sketch_label(
+            layout,
+            "Dragging a point moves its matches; deleting or inserting a point (Alt+I) does the same to them",
+        )
+
+
+class VIEW3D_MT_sketch_arc(Menu):
+    bl_label = "Arc"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_tool(layout, "Center Arc  Shift+A", 'ARC')
+        _sketch_tool(
+            layout,
+            "Start-End-Radius Arc (bulges toward the cursor, less than a semicircle)",
+            'ARC_SER',
+        )
+        _sketch_tool(layout, "3-Point Arc  U", 'ARC3')
+        _sketch_tool(layout, "Tangent Arc (continue from an endpoint)  W", 'TANGENT_ARC')
+
+
+class VIEW3D_MT_sketch_constraints(Menu):
+    bl_label = "Constraints"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        _sketch_label(layout, "With the select tool, click to pick (Shift adds), then click here or press the key")
+        layout.separator()
+        _sketch_label(layout, "Geometry")
+        _sketch_cons(layout, "Horizontal  H", 'HORIZONTAL')
+        _sketch_cons(layout, "Vertical  V", 'VERTICAL')
+        _sketch_cons(layout, "Parallel  Shift+X", 'PARALLEL')
+        _sketch_cons(layout, "Perpendicular  Shift+N", 'PERPENDICULAR')
+        _sketch_cons(layout, "Collinear  Alt+L", 'COLLINEAR')
+        _sketch_cons(layout, "Equal  =", 'EQUAL')
+        _sketch_cons(layout, "Tangent  Shift+T", 'TANGENT')
+        _sketch_cons(layout, "Smooth (G2)  Alt+T", 'SMOOTH')
+        _sketch_cons(layout, "Concentric  Shift+O", 'CONCENTRIC')
+        _sketch_cons(layout, "Symmetric (select the mirror line last)  Shift+M", 'SYMMETRIC')
+        _sketch_cons(layout, "Coincident (put the cursor on the other edge)  I", 'COINCIDENT')
+        _sketch_cons(layout, "Midpoint (put the cursor on the line)  M", 'MIDPOINT')
+        _sketch_cons(layout, "Fix / Unfix  Shift+F", 'FIX')
+        layout.separator()
+        _sketch_label(layout, "Dimensions")
+        _sketch_cons(layout, "Dimension  D", 'DIMENSION')
+        _sketch_cons(layout, "Length Ratio  Shift+R", 'RATIO')
+        _sketch_cons(layout, "Reference / Driving  Shift+D", 'REFERENCE')
+        _sketch_label(
+            layout,
+            "D: line length, press again for the angle to the X axis; two lines are the angle between them, "
+            "parallel lines are the distance; a circle is the diameter",
+        )
+        _sketch_label(
+            layout,
+            "Two points: the cursor above or below is the horizontal distance, left or right is the vertical "
+            "distance; a point and a line is the distance from the point to the line",
+        )
+        _sketch_label(
+            layout,
+            "In the select tool, click a dimension to edit its value; brackets mark a reference dimension",
+        )
+        _sketch_label(
+            layout,
+            "Hover a constraint or dimension and click the \u00d7 at its corner to delete it; right click for more",
+        )
+        layout.separator()
+        _sketch_cons(layout, "Construction  K (not part of a face, still snappable)", 'CONSTRUCTION')
+        layout.separator()
+        _sketch_label(layout, "Diagnose")
+        _sketch_cons(layout, "Find Under-Constrained (select what can still move)", 'SELECT_FREE')
+        _sketch_cons(layout, "Next Conflicting or Redundant Constraint (X deletes it)", 'SELECT_CONFLICT')
+
+
+class VIEW3D_MT_sketch_constraint_mark(Menu):
+    # Right click on a constraint badge or a dimension while sketching.
+    bl_label = "This Constraint"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        _sketch_cons(layout, "Delete  X", 'DELETE')
+        _sketch_cons(layout, "Reference / Driving  Shift+D", 'REFERENCE')
+        layout.separator()
+        _sketch_item(layout, "curve.sketch_toggle_constraints", "Show / Hide Constraint Icons", what='CONSTRAINTS')
+        _sketch_item(layout, "curve.sketch_toggle_constraints", "Show / Hide Dimensions", what='DIMENSIONS')
+
+
+class VIEW3D_MT_sketch_pattern(Menu):
+    bl_label = "Mirror / Pattern"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        _sketch_cons(layout, "Pattern Settings\u2026 (matrix / polar / along curve)", 'ARRAY_SETTINGS')
+        layout.separator()
+        _sketch_cons(layout, "Mirror (select the mirror line last)  Ctrl+M", 'MIRROR')
+        _sketch_cons(layout, "Quick Linear Pattern (one direction)  Alt+P", 'ARRAY_LINEAR')
+        _sketch_cons(layout, "Quick Polar Pattern (around the origin by default)  Shift+P", 'ARRAY_POLAR')
+        _sketch_cons(layout, "Quick Rectangular Pattern (along X and Y by default)", 'ARRAY_RECT')
+        layout.separator()
+        _sketch_cons(
+            layout,
+            "Add to Pattern (select what to add, then one item already in the pattern)",
+            'PATTERN_ADD',
+        )
+        _sketch_cons(layout, "Dissolve Pattern (copies become ordinary geometry)", 'PATTERN_DISSOLVE')
+        _sketch_cons(layout, "Polar Pattern Angle (select a pattern item first)", 'PATTERN_ANGLE')
+        _sketch_cons(
+            layout,
+            "Rectangular Pattern Count in the Second Direction (select a pattern item first)",
+            'PATTERN_ROWS',
+        )
+        _sketch_cons(layout, "Linear Pattern Direction Angle (select a pattern item first)", 'PATTERN_DIRECTION')
+        _sketch_cons(
+            layout,
+            "Linear Pattern Total Length, divided by the spacing (select a pattern item first)",
+            'PATTERN_LENGTH',
+        )
+        _sketch_cons(
+            layout,
+            "Toggle Linear Pattern Both Directions (select a pattern item first)",
+            'PATTERN_BIDIRECTIONAL',
+        )
+        layout.separator()
+        _sketch_label(
+            layout,
+            "With a pattern item selected, type a number to change the count; the polar angle is the command above",
+        )
+        _sketch_label(layout, "A linear pattern's spacing dimension changes the spacing")
+        _sketch_label(layout, "Deleting the original deletes the copies; deleting one copy skips only that copy")
+
+
+# Bits of `sketch_select_mode`, see `editcurve_sketch_xform.inc`.
+_SKETCH_SELECT_MODES = (
+    ('POINT', 1 << 0, "Points  Alt+1"),
+    ('CURVE', 1 << 1, "Curves  Alt+2"),
+    ('REGION', 1 << 2, "Regions (closed areas)  Alt+3"),
+)
+
+
+class VIEW3D_MT_sketch_select(Menu):
+    bl_label = "Select and Transform"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        mode = context.window_manager.get("sketch_select_mode", 7) or 7
+        for kind, bit, text in _SKETCH_SELECT_MODES:
+            icon = 'CHECKBOX_HLT' if mode & bit else 'CHECKBOX_DEHLT'
+            _sketch_item(layout, "curve.sketch_select_mode", text, icon=icon, mode=kind)
+        _sketch_item(layout, "curve.sketch_select_mode", "Points, Curves, and Regions", mode='ALL')
+        _sketch_cmd(layout, "Select Tangent Chain (from the selection or the curve under the cursor)", 'SELECT_TANGENT')
+        _sketch_cmd(layout, "Select Overlapping Curves (X deletes them)", 'SELECT_OVERLAP')
+        gizmo_off = context.window_manager.get("sketch_gizmo_off", 0)
+        _sketch_item(
+            layout,
+            "curve.sketch_select_mode",
+            "Show the Transform Gizmo",
+            icon='CHECKBOX_DEHLT' if gizmo_off else 'CHECKBOX_HLT',
+            mode='GIZMO',
+        )
+        layout.separator()
+        _sketch_item(layout, "curve.sketch_transform", "Move  G", type='MOVE')
+        _sketch_item(layout, "curve.sketch_transform", "Rotate  R", type='ROTATE')
+        _sketch_item(layout, "curve.sketch_transform", "Scale  S", type='SCALE')
+        layout.separator()
+        _sketch_cmd(layout, "Bend (type the angle first, default 90\u00b0)", 'DEFORM_BEND')
+        _sketch_cmd(layout, "Taper (type the right-end scale first, default 0.5)", 'DEFORM_TAPER')
+        _sketch_cmd(layout, "Skew (type the angle first, default 30\u00b0)", 'DEFORM_SKEW')
+        _sketch_cmd(layout, "Flow Along Curve (select the path last)", 'DEFORM_FLOW')
+        layout.separator()
+        _sketch_cmd(layout, "Copy (the cursor is the base point)", 'CLIP_COPY')
+        _sketch_cmd(layout, "Cut (the cursor is the base point)", 'CLIP_CUT')
+        _sketch_cmd(layout, "Paste (the base point goes to the cursor)", 'CLIP_PASTE')
+        layout.separator()
+        _sketch_label(
+            layout,
+            "Box select left to right: only what is fully inside; right to left: anything it touches",
+        )
+        _sketch_label(layout, "Double-click a curve to select its connected chain; Shift-click adds")
+        _sketch_label(
+            layout,
+            "While transforming: X / Y locks an axis \u00b7 type a number \u00b7 Ctrl snaps \u00b7 "
+            "left click or Enter confirms \u00b7 right click or Esc cancels",
+        )
+        _sketch_label(
+            layout,
+            "Gizmo: arrows move on an axis, the center square moves freely, "
+            "the ring rotates, the corner squares scale",
+        )
+
+
+# Bits of `sketch_snap_off`, see `editcurve_sketch_snap.inc`.
+_SKETCH_SNAP_CATEGORIES = (
+    ('END', 1 << 0, "Endpoints (including the origin)"),
+    ('MID', 1 << 1, "Midpoints"),
+    ('CENTER', 1 << 2, "Centers, Quadrants, Ellipse Axis Ends"),
+    ('ISECT', 1 << 3, "Intersections"),
+    ('VISECT', 1 << 4, "Apparent Intersections"),
+    ('TAN', 1 << 5, "Tangencies"),
+    ('PERP', 1 << 6, "Perpendicular Feet"),
+    ('ON', 1 << 7, "On Curve (including the axes and ellipses)"),
+    ('GUIDE', 1 << 8, "Inferred Lines (horizontal/vertical, parallel/perpendicular, alignment tracking)"),
+    ('ANGLE', 1 << 9, "Angle Step ({:d}\u00b0, hold Shift for {:d}\u00b0)"),
+    ('EXT', 1 << 10, "Model (sheet / mesh)"),
+)
+
+
+class VIEW3D_MT_sketch_snap(Menu):
+    bl_label = "Snap"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, context):
+        layout = self.layout
+        off = context.window_manager.get("sketch_snap_off", 0)
+        angle_step = context.window_manager.get("sketch_angle_step", 45)
+        for kind, bit, text in _SKETCH_SNAP_CATEGORIES:
+            formatted = kind == 'ANGLE'
+            if formatted:
+                text = iface_(text, _SKETCH_CTXT).format(angle_step, max(angle_step // 3, 1))
+            icon = 'CHECKBOX_DEHLT' if off & bit else 'CHECKBOX_HLT'
+            if formatted:
+                layout.operator(
+                    "curve.sketch_snap_filter", text=text, translate=False, icon=icon).category = kind
+            else:
+                _sketch_item(layout, "curve.sketch_snap_filter", text, icon=icon, category=kind)
+        _sketch_item(layout, "curve.sketch_snap_filter", "All On", category='ALL')
+        layout.separator()
+        wm = context.window_manager
+
+        def _sketch_toggle(text, kind, key):
+            _sketch_item(
+                layout,
+                "curve.sketch_constrain",
+                text,
+                icon='CHECKBOX_HLT' if wm.get(key, 0) else 'CHECKBOX_DEHLT',
+                type=kind,
+            )
+
+        _sketch_toggle("Control Points and Knots (control-point curves)", 'SNAP_CV', "sketch_snap_cv")
+        _sketch_toggle("Between Two Points (the last two points touched)", 'SNAP_BETWEEN', "sketch_snap_between")
+        _sketch_cmd(layout, "Percent Along (type 0\u2013100 first, the next point)", 'SNAP_PERCENT')
+        _sketch_cmd(layout, "Distance Along (type the distance first, the next point)", 'SNAP_ALONG')
+        _sketch_cmd(
+            layout,
+            "From Base Point (at the cursor; the next point's @x,y is measured from here)",
+            'SNAP_FROM',
+        )
+        _sketch_cmd(layout, "Infinite Guide \u21c4 Finite (the selected line)", 'LINE_INFINITE')
+        _sketch_cmd(
+            layout,
+            "Temporary Construction Line (drag from the current snap; a number is the angle)",
+            'GUIDE_LINE',
+        )
+        _sketch_cmd(layout, "Clear Temporary Construction Lines", 'GUIDE_CLEAR')
+        layout.separator()
+        _sketch_label(layout, "Angle Increment")
+        for step in (45, 30, 15, 10, 5):
+            icon = 'CHECKBOX_HLT' if angle_step == step else 'CHECKBOX_DEHLT'
+            op = layout.operator(
+                "curve.sketch_constrain",
+                text=f"{step}\u00b0 / Shift {max(step // 3, 1)}\u00b0",
+                translate=False,
+                icon=icon,
+            )
+            op.type = f'ANGLE_STEP_{step}'
+        layout.separator()
+        scene = context.scene
+        if hasattr(scene, "sketch_grid_mode"):
+            layout.prop(scene, "sketch_grid_snap", text="Grid (Shift+G)", text_ctxt=_SKETCH_CTXT)
+            layout.props_enum(scene, "sketch_grid_mode")
+            if scene.sketch_grid_mode == 'FIXED':
+                layout.prop(scene, "sketch_grid_size", text="Spacing", text_ctxt=_SKETCH_CTXT)
+            elif scene.sketch_grid_mode == 'SCENE':
+                _sketch_label(
+                    layout,
+                    "Units are in the Scene properties; grid scale and subdivisions are in the viewport overlays",
+                )
+            layout.separator()
+        _sketch_label(
+            layout,
+            "Hold Ctrl to suspend    Shift+Tab toggles    Shift+S opens this panel    Shift+G is the grid",
+        )
+        _sketch_label(
+            layout,
+            "Construction geometry can be snapped to; a snap adds a constraint when the point is placed",
+        )
+
+
+class VIEW3D_MT_sketch_project(Menu):
+    bl_label = "Project / Reference"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_label(layout, "Project a Mesh or Sheet Edge  J (put the cursor on the edge)")
+        _sketch_cmd(layout, "Reference Selected Sheet Points / Edges / Faces", 'SHEET_REFS')
+        _sketch_cmd(layout, "Intersection with the Sketch Plane", 'SHEET_SECTION')
+        _sketch_cmd(layout, "Update Projections from the Model", 'REFRESH_LINKS')
+        _sketch_label(
+            layout,
+            "Projections and model snaps stay linked to the model, and update when the sketch is entered",
+        )
+        _sketch_item(layout, "curve.sketch_use_face_edges", "Reference Face Boundary  Shift+J")
+        _sketch_tool(layout, "On Face (sheet / mesh)  F", 'FACE')
+        _sketch_item(layout, "curve.sketch_plane_from_face", "Align the Sketch Plane to the Face under the Cursor")
+
+
+class VIEW3D_MT_sketch_plane(Menu):
+    bl_label = "Plane"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_item(layout, "curve.sketch_edit", "XY Plane (top)", plane='XY')
+        _sketch_item(layout, "curve.sketch_edit", "XZ Plane (front)", plane='XZ')
+        _sketch_item(layout, "curve.sketch_edit", "YZ Plane (right)", plane='YZ')
+        layout.separator()
+        _sketch_cmd(layout, "Offset Plane (type the distance, Enter confirms)", 'PLANE_OFFSET')
+        _sketch_cmd(layout, "Plane through a Line (click a line; type the angle, default 90\u00b0)", 'PLANE_EDGE')
+        _sketch_cmd(layout, "Midplane (click two parallel faces)", 'PLANE_MID')
+        _sketch_cmd(layout, "3-Point Plane (two points then Enter: parallel to the view)", 'PLANE_3PT')
+        _sketch_cmd(layout, "Plane through a Point", 'PLANE_THROUGH')
+        _sketch_cmd(layout, "Along a Curve", 'PLANE_ALONG')
+        layout.separator()
+        _sketch_cmd(layout, "Save as a Named Plane (Enter confirms; type an index to choose one)", 'PLANE_SAVE')
+        _sketch_cmd(layout, "Switch to a Named Plane (type the index, Enter confirms)", 'PLANE_RESTORE')
+        _sketch_cmd(layout, "Delete a Named Plane (type the index, Enter deletes)", 'PLANE_DELETE')
+        layout.separator()
+        _sketch_label(layout, "Face under the Cursor  Space (aligns the view)    Shift+Space (leaves the view)")
+        _sketch_label(
+            layout,
+            "If the sketch already has geometry, changing the plane takes it along; "
+            "new geometry is drawn on that plane",
+        )
+        _sketch_label(
+            layout,
+            "Ctrl+P cycles XY / XZ / YZ without turning the view (or click the plane chip below)",
+        )
+        _sketch_label(layout, "3D Point  Ctrl+3")
+
+
+class VIEW3D_MT_sketch_feature(Menu):
+    bl_label = "Feature"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_item(
+            layout,
+            "curve.sketch_extrude",
+            "Extrude Selected Regions or Open Curves  E (drag; Tab switches join/cut)",
+        )
+        _sketch_item(
+            layout,
+            "curve.sketch_extrude",
+            "Through-All Cut of the Selected Sheet Solid",
+            operation='DIFFERENCE',
+            extent='THROUGH_ALL',
+            symmetric=True,
+        )
+        _sketch_item(
+            layout,
+            "curve.sketch_extrude",
+            "Pillow Extrude (wall height + dome / bevel / fade)",
+            section='PILLOW',
+        )
+        _sketch_item(
+            layout,
+            "curve.sketch_planar",
+            "Planar Face (each selected region becomes a plane, an open sheet)",
+        )
+        _sketch_item(
+            layout,
+            "curve.sketch_relief_displace",
+            "Press into a Face and Fade the Dome (no boolean)",
+        )
+        _sketch_item(layout, "curve.sketch_region_pick", "Clear Region Selection", clear=True)
+
+
+class VIEW3D_MT_sketch_surface(Menu):
+    bl_label = "Surface"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'EXEC_REGION_WIN'
+        _sketch_label(
+            layout,
+            "Each end-to-end chain in the sketch is an exact curve "
+            "(lines, arcs, and splines are not tessellated)",
+        )
+        _sketch_item(layout, "curve.sketch_surface", "Loft (with the other selected sketches / curves)", type='LOFT')
+        _sketch_item(
+            layout,
+            "curve.sketch_surface",
+            "Sweep along a Rail (the curve selected first is the rail)",
+            type='SWEEP',
+        )
+        _sketch_item(layout, "curve.sketch_surface", "Two-Rail Sweep", type='BIRAIL')
+        _sketch_item(layout, "curve.sketch_surface", "Revolve", type='REVOLVE')
+        _sketch_item(layout, "curve.sketch_surface", "Extrude Curve", type='EXTRUDE')
+        _sketch_item(layout, "curve.sketch_surface", "Patch (open curves joined end to end)", type='PATCH')
+        layout.separator()
+        _sketch_item(layout, "curve.sketch_surface", "Update Surfaces from the Sketch", type='UPDATE')
+        # The scene setting the sketch session reads when it ends; absent means on.
+        system = context.scene.bl_system_properties_get()
+        auto = system is None or system.get("sketch_auto_update", 1) != 0
+        _sketch_item(
+            layout,
+            "curve.sketch_auto_update",
+            "Update Surfaces when the Sketch Ends",
+            icon='CHECKBOX_HLT' if auto else 'CHECKBOX_DEHLT',
+            enable=not auto,
+        )
+        _sketch_label(layout, "This ends the sketch first; the parameters are in the panel at the lower left")
+
+
+class VIEW3D_MT_sketch_preset(Menu):
+    bl_label = "Preset"
+    bl_translation_context = _SKETCH_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        _sketch_label(layout, "Start a new sketch, instead of drawing into the current one")
+        _sketch_item(layout, "curve.sketch_add", "Rectangle", preset='RECTANGLE')
+        _sketch_item(layout, "curve.sketch_add", "Circle", preset='CIRCLE')
+        _sketch_item(layout, "curve.sketch_add", "Slot", preset='SLOT')
+
+class VIEW3D_MT_curve_align(Menu):
+    bl_idname = "VIEW3D_MT_curve_align"
+    bl_label = "曲线构造"
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("curve.circle_two_point", text="Two Point Circle")
+        layout.operator("curve.circle_three_point", text="Three Point Circle")
+        layout.operator("curve.circle_tangent", text="Tangent Circle")
+        layout.operator("curve.arc_center", text="Center Arc")
+        layout.operator("curve.arc_three_point", text="Three Point Arc")
+        layout.operator("curve.arc_tangent", text="Tangent Arc")
+        layout.operator("curve.polygon_regular", text="Regular Polygon")
+        layout.operator("curve.ellipse", text="Ellipse")
+        layout.operator("curve.spiral", text="Spiral")
+        layout.separator()
+        layout.operator("curve.rectangle_corner", text="Corner Rectangle")
+        layout.operator("curve.rectangle_center", text="Center Rectangle")
+        layout.operator("curve.rectangle_three_point", text="Three Point Rectangle")
+        layout.separator()
+        layout.operator("curve.bridge_curve", text="Bridge Curve")
+        layout.operator("curve.bridge", text="Bridge")
+        layout.operator("curve.bridge_edge", text="Bridge Edge")
+        layout.operator("curve.bridge_vertex", text="Bridge Vertex")
+        layout.operator("curve.curve_trim", text="Trim Curve")
+        layout.operator("curve.cut_curve", text="Cut Curve")
+        layout.operator("curve.insert_cv", text="Insert CV At Point")
+        layout.operator("curve.fillet_curve", text="Fillet Curve")
+        layout.operator("curve.extend_curve", text="Extend Curve")
+        layout.operator("curve.offset_curve", text="Offset Curve")
+        layout.operator("curve.offset_region", text="Offset Region")
+        layout.operator("curve.slot", text="Slot")
+        layout.operator("curve.slide_cv", text="Slide CV")
+        layout.operator("curve.align_vertex", text="Align Vertex")
+        layout.operator("curve.deform_curve", text="Deform Curve")
+        layout.operator("curve.project_outline", text="Project Outline")
+        layout.operator("curve.project_curve", text="Project Curve on Curve")
+        layout.separator()
+        layout.operator("curve.copy_with_placement", text="Copy with Placement")
+        layout.operator("curve.paste_with_placement", text="Paste with Placement")
+        layout.operator("curve.place", text="Place")
+        layout.operator("curve.dimension", text="Dimension")
+        layout.operator("curve.measure_radius", text="Measure Radius")
+
+
 class VIEW3D_MT_curve_add(Menu):
     bl_idname = "VIEW3D_MT_curve_add"
     bl_label = "Curve"
@@ -2627,6 +3661,10 @@ class VIEW3D_MT_curve_add(Menu):
         layout.operator("curve.primitive_nurbs_curve_add", text="Nurbs Curve", icon='CURVE_NCURVE')
         layout.operator("curve.primitive_nurbs_circle_add", text="Nurbs Circle", icon='CURVE_NCIRCLE')
         layout.operator("curve.primitive_nurbs_path_add", text="Path", icon='CURVE_PATH')
+        layout.operator("curve.sketch_edit", text="绘制草图").tool = 'LINE'
+        layout.menu("VIEW3D_MT_sketch", text="Sketch Tools", text_ctxt=_SKETCH_CTXT)
+        layout.operator("curve.continuity_query", text="曲线连续性")
+        layout.menu("VIEW3D_MT_curve_align", text="曲线构造")
 
         layout.separator()
 
@@ -2661,6 +3699,11 @@ class VIEW3D_MT_surface_add(Menu):
         )
         layout.operator("surface.primitive_nurbs_surface_sphere_add", text="Nurbs Sphere", icon='SURFACE_NSPHERE')
         layout.operator("surface.primitive_nurbs_surface_torus_add", text="Nurbs Torus", icon='SURFACE_NTORUS')
+        layout.operator(
+            "surface.primitive_nurbs_surface_trim_add",
+            text="Add Trimmed Surface",
+            icon='SURFACE_NSURFACE',
+        )
 
 
 class VIEW3D_MT_edit_metaball_context_menu(Menu):
@@ -2873,6 +3916,11 @@ class VIEW3D_MT_add(Menu):
         layout.menu("VIEW3D_MT_curve_add", icon='OUTLINER_OB_CURVE')
         # layout.operator_menu_enum("object.surface_add", "type", text="Surface", icon='OUTLINER_OB_SURFACE')
         layout.menu("VIEW3D_MT_surface_add", icon='OUTLINER_OB_SURFACE')
+        layout.operator(
+            "surface.primitive_nurbs_surface_trim_add",
+            text="Add Trimmed Surface",
+            icon='SURFACE_NSURFACE',
+        )
         layout.menu("VIEW3D_MT_metaball_add", text="Metaball", icon='OUTLINER_OB_META')
         layout.operator("object.text_add", text="Text", icon='OUTLINER_OB_FONT')
         layout.operator("object.pointcloud_random_add", text="Point Cloud", icon='OUTLINER_OB_POINTCLOUD')
@@ -3034,6 +4082,8 @@ class VIEW3D_MT_object(Menu):
 
         layout.separator()
 
+        layout.menu("VIEW3D_MT_object_surface")
+
         layout.menu("VIEW3D_MT_object_convert")
 
         layout.separator()
@@ -3048,6 +4098,307 @@ class VIEW3D_MT_object(Menu):
         layout.operator("object.delete", text="Delete", icon='X').use_global = False
 
         layout.template_node_operator_asset_menu_items(catalog_path="Object")
+
+
+def _surface_rebuild_single_segment(layout):
+    props = layout.operator("surface.rebuild", text="Rebuild Single Segment 7x7")
+    props.single_segment = True
+    props.order_u = 7
+    props.order_v = 7
+
+
+# English is the source. Simplified Chinese for these menus is bl_ui/surface_i18n.py,
+# context "Surface", so a short word does not reuse another Blender translation.
+_SURFACE_CTXT = "Surface"
+
+
+def _surface_label(layout, text):
+    layout.label(text=text, text_ctxt=_SURFACE_CTXT)
+
+
+def _surface_menu(layout, menu, text):
+    layout.menu(menu, text=text, text_ctxt=_SURFACE_CTXT)
+
+
+class VIEW3D_MT_surface_from_curve(Menu):
+    bl_label = "From Curves"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("surface.loft", text="Loft")
+        layout.operator("surface.sweep_rail", text="Sweep Along Rail")
+        layout.operator("surface.birail", text="Birail")
+        layout.operator("surface.trirail", text="Trirail")
+        layout.operator("surface.revolve", text="Revolve")
+        layout.operator("surface.extrude_curve", text="Extrude Curve")
+        layout.operator("surface.pipe", text="Pipe")
+
+
+class VIEW3D_MT_surface_patch(Menu):
+    bl_label = "Patch"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("surface.square", text="Square")
+        layout.operator("surface.patch_fill", text="Patch Fill")
+        layout.operator("curve.sketch_planar", text="Planar Sheet (Sketch Regions)")
+        layout.operator("surface.xnurbs", text="XNurbs")
+        layout.operator("surface.constrained", text="Constrained Surface")
+        layout.operator("surface.corner_patch", text="Corner Patch")
+        layout.operator("surface.center_fill", text="Center Fill")
+        layout.operator("surface.fit_mesh", text="Fit Mesh")
+
+
+class VIEW3D_MT_surface_box(Menu):
+    bl_label = "Box"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("surface.box_corner", text="Corner Box")
+        layout.operator("surface.box_center", text="Center Box")
+        layout.operator("surface.box_three_point", text="Three Point Box")
+
+
+class VIEW3D_MT_surface_rebuild(Menu):
+    bl_label = "Rebuild"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("surface.rebuild", text="Rebuild")
+        _surface_rebuild_single_segment(layout)
+        layout.operator("surface.elevate_order", text="Elevate Order")
+        layout.operator("surface.insert_knot", text="Insert Knot")
+        layout.operator("surface.smooth_interior", text="Smooth Interior")
+
+
+class VIEW3D_MT_surface_boundary(Menu):
+    bl_label = "Boundary"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("surface.offset", text="Offset Surface")
+        layout.operator("surface.flange", text="Flange")
+        layout.operator("surface.hem", text="Hem")
+        layout.operator("surface.gap", text="Gap")
+        layout.operator("surface.sheet_extend", text="Extend Sheet")
+        layout.operator("surface.complete_edge", text="Complete Edge")
+        layout.operator("surface.sheet_edge_set", text="Set Sheet Edge")
+        layout.operator("surface.isoparam", text="Isoparam")
+
+
+class VIEW3D_MT_surface_trim(Menu):
+    bl_label = "Trim"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator("surface.intersection_curve", text="Intersection Curve")
+        layout.operator("surface.trim_by_curve", text="Trim by Curve")
+        layout.operator("surface.trim_by_surface", text="Trim Inside").trim_type = 'AND'
+        layout.operator("surface.trim_by_surface", text="Trim Outside").trim_type = 'SUB'
+        layout.operator("surface.split_by_intersection", text="Split by Intersection")
+        layout.operator("surface.split", text="Split Surface")
+        layout.operator("surface.untrim", text="Untrim")
+        if context.mode == 'EDIT_SURFACE':
+            layout.separator()
+            layout.operator("surface.trim_add_square", text="Add Square Trim")
+            layout.operator("surface.trim_add_circle", text="Add Circle Trim")
+        layout.separator()
+        layout.operator("surface.curve_on_surf_project", text="Project Curve on Surface")
+        layout.operator("surface.curve_on_surf_pull", text="Pull Curve to Surface")
+        layout.operator("surface.curve_on_surf_offset", text="Offset Curve on Surface")
+        layout.operator("surface.curve_on_surf_blend", text="Blend Curves on Surface")
+
+
+class VIEW3D_MT_surface_fillet(Menu):
+    bl_label = "Fillet"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("surface.fillet", text="Fillet")
+        layout.operator("surface.fillet_variable", text="Variable Radius Fillet")
+        layout.operator("surface.sheet_edge_fillet", text="Edge Fillet")
+        layout.operator("surface.remove_fillets", text="Remove Fillets")
+
+
+class VIEW3D_MT_surface_boolean(Menu):
+    bl_label = "Boolean"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("surface.boolean", text="Boolean")
+        layout.operator("surface.sheet_boolean", text="Sheet Boolean")
+        layout.operator("surface.sheet_boolean", text="Sheet Split").operation = 'SPLIT'
+        layout.operator(
+            "surface.sheet_slice", text="Slice (face / sheet / solid)", text_ctxt=_SURFACE_CTXT)
+        layout.operator(
+            "surface.sheet_trim", text="Trim (cut and keep a side)", text_ctxt=_SURFACE_CTXT)
+        layout.operator(
+            "surface.sheet_imprint_curve", text="Imprint Curve into Face", text_ctxt=_SURFACE_CTXT)
+
+
+class VIEW3D_MT_surface_continuity(Menu):
+    bl_label = "Continuity"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("surface.match", text="Match")
+        layout.operator("surface.blend", text="Blend")
+        layout.operator("surface.continuity_link", text="Continuity Link")
+        layout.operator("surface.match_blend_tweak", text="Match/Blend Handle")
+        layout.operator("surface.shared_edge_add", text="Add Shared Edge")
+
+
+class VIEW3D_MT_surface_sheet_select(Menu):
+    bl_label = "Select"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("surface.sheet_select", text="Select Edge").mode = 'EDGE'
+        props = layout.operator("surface.sheet_select", text="Select Edge Loop  Alt+Click")
+        props.mode = 'EDGE'
+        props.loop = True
+        layout.operator("surface.sheet_select", text="Select Face").mode = 'FACE'
+        layout.operator("surface.sheet_select", text="Select Vertex").mode = 'VERTEX'
+        layout.operator_menu_enum(
+            "surface.sheet_select_mode", "mode", text="Sheet Select Mode  Alt+1/2/3/4")
+        layout.operator("surface.sheet_select_box", text="Box Select Sheet Elements")
+        layout.operator("surface.find_boundary", text="Select Boundary Edges")
+        layout.separator()
+        layout.operator("surface.sheet_duplicate_move", text="Duplicate Sheet Elements  Shift+D")
+        layout.operator("surface.sheet_duplicate_project", text="Duplicate and Project  Alt+D")
+
+
+class VIEW3D_MT_surface_sheet_face(Menu):
+    bl_label = "Face"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("surface.sheet_pull_face", text="Pull Face")
+        layout.operator("surface.sheet_move_face", text="Move Sheet Face")
+        layout.operator("surface.sheet_offset_face", text="Offset Face")
+        layout.operator("surface.sheet_draft_face", text="Draft Face")
+        layout.operator("surface.draft_face", text="Draft Face")
+        layout.operator("surface.sheet_delete_face", text="Delete Face")
+        layout.operator("surface.delete_face", text="Delete Face")
+        layout.operator("surface.thicken_face", text="Thicken Face")
+        layout.operator("surface.sheet_split_face", text="Split Sheet By Face")
+        layout.operator("surface.unjoin_faces", text="Unjoin Faces  Alt+J")
+        layout.operator("surface.unwrap_face", text="Unwrap Face")
+        layout.operator("surface.sheet_radius_law", text="Variable Radius Section")
+
+
+class VIEW3D_MT_surface_sheet_solid(Menu):
+    bl_label = "Solid"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("surface.sheet_sew", text="Sew Sheet")
+        layout.operator("surface.sheet_shell", text="Shell")
+        layout.operator("surface.sheet_mirror", text="Mirror Solid")
+        layout.operator("surface.sheet_array", text="Array Bodies")
+        layout.operator("surface.sheet_split_plane", text="Split by Plane")
+        layout.operator("surface.sheet_thicken", text="Thicken")
+        layout.operator("surface.sheet_hollow", text="Hollow")
+        layout.operator("surface.sheet_measure", text="Measure Solid")
+        layout.separator()
+        layout.operator("surface.sheet_stones", text="Seat Stones")
+        layout.operator("surface.sheet_wrap", text="Wrap on Cylinder")
+        layout.operator("surface.sheet_flow", text="Flow Along Face")
+        layout.operator("surface.sheet_relief_layer", text="Relief Layer")
+        layout.operator("surface.sheet_relief_raise", text="Raise Face Relief")
+        layout.operator("surface.sheet_relief_mesh", text="Relief Mesh for Export")
+        layout.operator("surface.sheet_ring", text="Ring Band")
+        layout.operator("surface.sheet_ring_size", text="Ring Size")
+        layout.operator("surface.sheet_prongs", text="Prongs")
+        layout.operator("surface.sheet_bezel", text="Bezel")
+        layout.operator("surface.sheet_gem", text="Round Brilliant")
+        layout.operator("surface.sheet_engrave", text="Engrave")
+
+
+class VIEW3D_MT_surface_check(Menu):
+    bl_label = "Check"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator(
+            "surface.differential_geometry",
+            text="Differential Geometry Probe",
+            text_ctxt=_SURFACE_CTXT,
+        )
+        layout.operator("surface.continuity_check", text="Continuity Check")
+        layout.operator("surface.quality_check", text="Quality Check")
+        layout.operator("surface.seam_check", text="Seam Check")
+        layout.operator("surface.sheet_check", text="Check Sheet")
+        layout.operator_menu_enum("surface.role_set", "role", text="Surface Role")
+        # Poll requires an edited curve or surface, so object mode would only show it disabled.
+        if context.mode == 'EDIT_SURFACE':
+            layout.separator()
+            layout.operator("curve.nurbs_diagnose", text="NURBS Diagnose")
+
+
+class VIEW3D_MT_surface_rows(Menu):
+    bl_label = "Control Rows"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("surface.select_boundary_row", text="Select Boundary Row")
+        layout.operator("surface.row_slide", text="Slide Row")
+        layout.operator_menu_enum("surface.row_align", "mode", text="Align Row")
+        layout.operator("surface.symmetry_plane_rows", text="Symmetry Plane Rows")
+
+
+def draw_surface(layout, context):
+    _surface_label(layout, "Create")
+    _surface_menu(layout, "VIEW3D_MT_surface_from_curve", "From Curves")
+    _surface_menu(layout, "VIEW3D_MT_surface_patch", "Patch")
+    _surface_menu(layout, "VIEW3D_MT_surface_box", "Box")
+
+    layout.separator()
+    _surface_label(layout, "Modify")
+    _surface_menu(layout, "VIEW3D_MT_surface_rebuild", "Rebuild")
+    _surface_menu(layout, "VIEW3D_MT_surface_boundary", "Boundary")
+    _surface_menu(layout, "VIEW3D_MT_surface_trim", "Trim")
+    _surface_menu(layout, "VIEW3D_MT_surface_fillet", "Fillet")
+    _surface_menu(layout, "VIEW3D_MT_surface_boolean", "Boolean")
+
+    layout.separator()
+    _surface_menu(layout, "VIEW3D_MT_surface_continuity", "Continuity")
+
+    layout.separator()
+    _surface_label(layout, "Sheet")
+    _surface_menu(layout, "VIEW3D_MT_surface_sheet_select", "Select")
+    _surface_menu(layout, "VIEW3D_MT_surface_sheet_face", "Face")
+    _surface_menu(layout, "VIEW3D_MT_surface_sheet_solid", "Solid")
+
+    layout.separator()
+    _surface_menu(layout, "VIEW3D_MT_surface_check", "Check")
+
+    if context.mode == 'EDIT_SURFACE':
+        layout.separator()
+        _surface_menu(layout, "VIEW3D_MT_surface_rows", "Control Rows")
+
+
+class VIEW3D_MT_object_surface(Menu):
+    bl_context = "objectmode"
+    bl_label = "Surface"
+    bl_translation_context = _SURFACE_CTXT
+
+    def draw(self, context):
+        draw_surface(self.layout, context)
 
 
 class VIEW3D_MT_object_animation(Menu):
@@ -5410,11 +6761,16 @@ class VIEW3D_MT_edit_greasepencil_delete(Menu):
 
 
 # Edit Curve
-# draw_curve is used by VIEW3D_MT_edit_curve and VIEW3D_MT_edit_surface
+# draw_curve is used by VIEW3D_MT_edit_curve. Surface edit uses draw_surface.
 
 
-def draw_curve(self, _context):
+def draw_curve(self, context):
     layout = self.layout
+
+    ob = context.edit_object
+    if ob is not None and ob.type == 'SURFACE':
+        layout.operator("image.nurbs_uv_reveal", text="NURBS UV Editor", icon='UV')
+        layout.separator()
 
     layout.menu("VIEW3D_MT_transform")
     layout.menu("VIEW3D_MT_mirror")
@@ -5440,6 +6796,10 @@ def draw_curve(self, _context):
     layout.menu("VIEW3D_MT_edit_curve_showhide")
     layout.menu("VIEW3D_MT_edit_curve_clean")
     layout.menu("VIEW3D_MT_edit_curve_delete")
+
+    layout.separator()
+
+    layout.operator("curve.nurbs_diagnose", text="NURBS Diagnose")
 
 
 class VIEW3D_MT_edit_curve(Menu):
@@ -5589,8 +6949,10 @@ class VIEW3D_MT_edit_curve_showhide(ShowHideMenu, Menu):
 
 class VIEW3D_MT_edit_surface(Menu):
     bl_label = "Surface"
+    bl_translation_context = _SURFACE_CTXT
 
-    draw = draw_curve
+    def draw(self, context):
+        draw_surface(self.layout, context)
 
 
 class VIEW3D_MT_edit_font_chars(Menu):
@@ -7483,6 +8845,74 @@ class VIEW3D_PT_overlay_motion_tracking(Panel):
         row.prop(view, "tracks_display_size", text="Size")
 
 
+class VIEW3D_PT_overlay_surface_analysis(Panel):
+    # Own header popover next to Overlays, not a sub-panel of it.
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'HEADER'
+    bl_label = "Surface Analysis"
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        if obj is not None and obj.type == 'SURFACE':
+            return True
+        for ob in context.selected_objects:
+            if ob.type == 'SURFACE':
+                return True
+        return False
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        layout.operator("surface.differential_geometry", text="微分几何交互探针")
+        layout.separator()
+        overlay = context.space_data.overlay
+        display_all = overlay.show_overlays
+
+        col = layout.column()
+        col.active = display_all
+        col.prop(overlay, "show_surface_curvature_comb", text="Curvature Comb")
+        sub = col.column()
+        sub.active = overlay.show_surface_curvature_comb
+        sub.prop(overlay, "surface_comb_gain", text="Comb Gain")
+        row = sub.row()
+        row.active = overlay.surface_comb_gain == 0.0
+        row.prop(overlay, "surface_comb_scale", text="Comb Scale")
+        sub.prop(overlay, "show_surface_curvature_rate", text="Curvature Rate Comb")
+        row = sub.row()
+        row.active = overlay.show_surface_curvature_rate
+        row.prop(overlay, "surface_rate_gain", text="Rate Gain")
+        col.prop(overlay, "show_surface_zebra", text="Zebra Stripes")
+        sub = col.column()
+        sub.active = overlay.show_surface_zebra
+        sub.prop(overlay, "surface_zebra_count", text="Zebra Count")
+        col.prop(overlay, "show_surface_section_curvature", text="Section Curvature")
+        col.prop(overlay, "show_surface_deviation", text="Surface Deviation")
+        sub = col.column()
+        sub.active = overlay.show_surface_deviation
+        sub.prop(overlay, "surface_deviation_range", text="Deviation Range")
+        col.prop(overlay, "show_surface_environment", text="Environment Reflection")
+        col.prop(overlay, "show_surface_draft", text="Draft Angle")
+        col.prop(overlay, "show_surface_curvature", text="Curvature Shade")
+        col.prop(overlay, "show_surface_highlight", text="Highlight Lines")
+        sub = col.column()
+        sub.active = overlay.show_surface_highlight
+        sub.prop(overlay, "surface_highlight_count", text="Highlight Count")
+        sub = col.column()
+        sub.active = overlay.show_surface_highlight or overlay.show_surface_environment
+        light = tuple(overlay.surface_light_direction)
+        if any(light):
+            sub.prop(overlay, "surface_light_direction", text="")
+        row = sub.row(align=True)
+        row.operator("surface.analysis_light", text="Drag Light")
+        row.operator("surface.analysis_light", text="Follow View").reset = True
+        col.prop(overlay, "show_surface_curves", text="Curves on Surface")
+        col.prop(overlay, "show_surface_edges", text="Shared Edges")
+        col.prop(overlay, "show_sheet_edge_sources", text="Sheet Edge Sources")
+        if overlay.show_sheet_edge_sources:
+            col.label(text="Wire: ordinary / Seam: imprint")
+
+
 class VIEW3D_PT_overlay_edit_mesh(Panel):
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'HEADER'
@@ -8454,6 +9884,198 @@ class VIEW3D_PT_context_properties(Panel):
         if member:
             # Draw with no edit button
             rna_prop_ui.draw(self.layout, context, member, object, use_edit=False)
+
+
+class VIEW3D_PT_shared_edges(Panel):
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = "Item"
+    bl_label = "Shared Edges"
+
+    @classmethod
+    def poll(cls, context):
+        ob = context.object
+        return ob is not None and ob.type in {'SURFACE', 'CURVE'} and ob.data is not None
+
+    def draw(self, context):
+        layout = self.layout
+        edges = context.object.data.shared_edges
+        if len(edges) == 0:
+            layout.label(text="No Shared Edges")
+            return
+        for edge in edges:
+            row = layout.row(align=True)
+            row.prop(edge, "selected", text="")
+            row.prop(edge, "radius", text=edge.name or "Radius")
+
+
+class VIEW3D_PT_construction_history(Panel):
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = "Item"
+    bl_label = "Construction History"
+
+    @classmethod
+    def poll(cls, context):
+        ob = context.object
+        return ob is not None and ob.type in {'SURFACE', 'CURVE'} and ob.data is not None
+
+    @staticmethod
+    def _steps_for_object(context, ob):
+        found = []
+        seen = set()
+        for cu in context.blend_data.curves:
+            if not hasattr(cu, "hist_steps"):
+                continue
+            for step in cu.hist_steps:
+                key = step.as_pointer()
+                if key in seen:
+                    continue
+                owns = cu == ob.data
+                referenced = False
+                if not owns:
+                    for inp in step.inputs:
+                        if inp.object == ob:
+                            referenced = True
+                            break
+                if owns or referenced:
+                    seen.add(key)
+                    found.append(step)
+        found.sort(key=lambda step: step.step_id)
+        return found
+
+    @staticmethod
+    def _sheet_tree(ob):
+        from bl_operators.sheet_nodes import sheet_modifier
+        mod = sheet_modifier(ob)
+        return mod.node_group if mod else None
+
+    def _draw_nodes(self, layout, tree, context):
+        from bl_operators.sheet_nodes import walk_nodes, sheet_modifier, draw_controls
+        mod = sheet_modifier(context.object)
+        layout.label(text='Made by "%s"' % tree.name, icon='NODETREE')
+        for path, nested, node in walk_nodes(tree):
+            if not node.bl_idname.startswith('GeometryNodeSheet'):
+                continue
+            header, body = layout.panel('sheet_' + str(node.as_pointer()) + repr(path),
+                                        default_closed=True)
+            header.label(text='/'.join((*path, node.label or node.name)))
+            header.prop(node, "mute", text="", icon='HIDE_ON' if node.mute else 'HIDE_OFF')
+            if body:
+                draw_controls(body, context, context.object, mod, nested, node, list(path))
+        layout.operator("node.sheet_gizmos_add", icon='GIZMO')
+        layout.operator("node.sheet_preview_clear", icon='X')
+        layout.operator("surface.sheet_node_rollback", text="Clear Rollback").clear = True
+        report = context.object.get('sheet_conversion_report')
+        if report and report in bpy.data.texts:
+            layout.label(text='Conversion report: ' + report, icon='TEXT')
+            layout.operator('node.sheet_conversion_report', text='Open Conversion Report', icon='TEXT')
+
+    def draw(self, context):
+        layout = self.layout
+        tree = self._sheet_tree(context.object)
+        if tree is not None:
+            self._draw_nodes(layout, tree, context)
+            return
+        steps = self._steps_for_object(context, context.object)
+        if not steps:
+            layout.label(text="No Construction Steps")
+            return
+        for step in steps:
+            box = layout.box()
+            row = box.row(align=True)
+            row.label(text="%s %d" % (step.type, step.step_id))
+            if step.rollback:
+                row.label(text="Rollback")
+            suppress = row.operator(
+                "surface.history_suppress",
+                text="",
+                icon='HIDE_ON' if step.suppressed else 'HIDE_OFF',
+            )
+            suppress.step_id = step.step_id
+            suppress.suppress = not step.suppressed
+            rollback = row.operator("surface.history_rollback", text="", icon='LOOP_BACK')
+            rollback.step_id = step.step_id
+            col = box.column(align=True)
+            if step.type != 'SHEET_ARRAY':
+                col.prop(step, "dim_radius", text="Radius")
+                col.prop(step, "expr_radius", text="")
+                col.prop(step, "dim_depth", text="Depth")
+                col.prop(step, "expr_depth", text="")
+                col.prop(step, "dim_angle", text="Angle")
+                col.prop(step, "expr_angle", text="")
+                col.prop(step, "dim_count", text="Count")
+                col.prop(step, "expr_count", text="")
+            if step.type == 'SHEET_ARRAY':
+                col.separator()
+                col.prop(step, "sheet_array_mode", text="Layout")
+                count_label = ("Copies Per Side" if step.sheet_array_mode == 'LINEAR' and
+                               step.sheet_array_bidirectional else "Count")
+                col.prop(step, "sheet_array_count", text=count_label)
+                if step.sheet_array_mode == 'RECTANGULAR':
+                    col.prop(step, "sheet_array_count_b", text="Second Count")
+                    col.prop(step, "sheet_array_spacing", text="Spacing")
+                    col.prop(step, "sheet_array_direction", text="Direction")
+                    col.prop(step, "sheet_array_direction_path", text="Direction Curve")
+                    if step.sheet_array_direction_path:
+                        col.prop(step, "sheet_array_direction_path_spline_index", text="Direction Spline")
+                    col.prop(step, "sheet_array_direction_b", text="Second Direction")
+                    col.prop(step, "sheet_array_direction_b_path", text="Second Direction Curve")
+                    if step.sheet_array_direction_b_path:
+                        col.prop(step, "sheet_array_direction_b_path_spline_index", text="Second Spline")
+                elif step.sheet_array_mode == 'CIRCULAR':
+                    col.prop(step, "sheet_array_angle", text="Total Sweep")
+                    col.prop(step, "sheet_array_axis_point", text="Axis Point")
+                    col.prop(step, "sheet_array_axis", text="Axis")
+                    col.prop(step, "sheet_array_axis_path", text="Axis Curve")
+                    if step.sheet_array_axis_path:
+                        col.prop(step, "sheet_array_axis_path_spline_index", text="Axis Spline")
+                elif step.sheet_array_mode == 'CURVE':
+                    col.prop(step, "sheet_array_path", text="Path")
+                    if step.sheet_array_path:
+                        col.prop(step, "sheet_array_path_edge_id", text="Path Edge")
+                        if step.sheet_array_path_edge_id == 0:
+                            col.prop(step, "sheet_array_path_spline_index", text="Path Spline")
+                    col.prop(step, "sheet_array_spacing", text="Spacing")
+                    col.prop(step, "sheet_array_margin", text="End Margins")
+                    col.prop(step, "sheet_array_follow_tangent", text="Follow Tangent")
+                    col.prop(step, "sheet_array_up", text="Up")
+                else:
+                    col.prop(step, "sheet_array_spacing", index=0, text="Spacing")
+                    col.prop(step, "sheet_array_direction", text="Direction")
+                    col.prop(step, "sheet_array_direction_path", text="Direction Curve")
+                    if step.sheet_array_direction_path:
+                        col.prop(step, "sheet_array_direction_path_spline_index", text="Direction Spline")
+                    col.prop(step, "sheet_array_bidirectional", text="Bidirectional")
+                    col.prop(step, "sheet_array_total_length", text="Use Total Length")
+                col.label(text=f"{step.sheet_array_output_count} outputs · {step.sheet_array_suppressed_count} suppressed")
+                for instance in step.sheet_array_instances:
+                    row = col.row(align=True)
+                    row.label(text=f"#{instance.index}")
+                    if instance.object:
+                        row.prop(instance, "object", text="")
+                    toggle = row.operator(
+                        "surface.sheet_array_instance_suppress",
+                        text="",
+                        icon='HIDE_ON' if instance.suppressed else 'HIDE_OFF',
+                    )
+                    toggle.step_id = step.step_id
+                    toggle.instance_index = instance.index
+                    toggle.suppressed = not instance.suppressed
+                dissolve = col.operator("surface.sheet_array_dissolve", text="Dissolve Array")
+                dissolve.step_id = step.step_id
+                replay_array = col.operator("surface.history_replay", text="Rebuild Array")
+        layout.operator("surface.history_replay", text="Replay")
+        convert = layout.operator("surface.history_to_node_group", text="Convert to Node Group", icon='NODETREE')
+        convert.recursive_inputs = False
+        convert.freeze_cycle_inputs = False
+        recursive = layout.operator("surface.history_to_node_group", text="Convert Input Histories", icon='NODETREE')
+        recursive.recursive_inputs = True
+        recursive.freeze_cycle_inputs = False
+        frozen = layout.operator("surface.history_to_node_group", text="Convert with Frozen Cycle Inputs", icon='NODETREE')
+        frozen.recursive_inputs = True
+        frozen.freeze_cycle_inputs = True
+        layout.label(text="Frozen inputs do not follow later edits", icon='INFO')
 
 
 class VIEW3D_PT_active_spline(Panel):
@@ -9492,6 +11114,36 @@ classes = (
     VIEW3D_MT_select_edit_curves,
     VIEW3D_MT_select_sculpt_curves,
     VIEW3D_MT_mesh_add,
+    VIEW3D_MT_sketch,
+    VIEW3D_MT_sketch_parameters,
+    VIEW3D_MT_sketch_rectangle,
+    VIEW3D_MT_sketch_circle,
+    VIEW3D_MT_sketch_arc,
+    VIEW3D_MT_sketch_curve,
+    VIEW3D_MT_sketch_curve_b,
+    VIEW3D_MT_sketch_curve_b_offset,
+    VIEW3D_MT_sketch_curve_b_extend,
+    VIEW3D_MT_sketch_curve_b_blend,
+    VIEW3D_MT_sketch_curve_b_rebuild,
+    VIEW3D_MT_sketch_curve_b_helix,
+    VIEW3D_MT_sketch_curve_b_surface,
+    VIEW3D_MT_sketch_curve_b_array,
+    VIEW3D_MT_sketch_draw_mode,
+    VIEW3D_MT_sketch_ellipse,
+    VIEW3D_MT_sketch_polygon,
+    VIEW3D_MT_sketch_slot,
+    VIEW3D_MT_sketch_display,
+    VIEW3D_MT_sketch_constraints,
+    VIEW3D_MT_sketch_constraint_mark,
+    VIEW3D_MT_sketch_pattern,
+    VIEW3D_MT_sketch_select,
+    VIEW3D_MT_sketch_surface,
+    VIEW3D_MT_sketch_snap,
+    VIEW3D_MT_sketch_project,
+    VIEW3D_MT_sketch_plane,
+    VIEW3D_MT_sketch_feature,
+    VIEW3D_MT_sketch_preset,
+    VIEW3D_MT_curve_align,
     VIEW3D_MT_curve_add,
     VIEW3D_MT_surface_add,
     VIEW3D_MT_edit_metaball_context_menu,
@@ -9509,6 +11161,21 @@ classes = (
     VIEW3D_MT_add,
     VIEW3D_MT_image_add,
     VIEW3D_MT_object,
+    VIEW3D_MT_surface_from_curve,
+    VIEW3D_MT_surface_patch,
+    VIEW3D_MT_surface_box,
+    VIEW3D_MT_surface_rebuild,
+    VIEW3D_MT_surface_boundary,
+    VIEW3D_MT_surface_trim,
+    VIEW3D_MT_surface_fillet,
+    VIEW3D_MT_surface_boolean,
+    VIEW3D_MT_surface_continuity,
+    VIEW3D_MT_surface_sheet_select,
+    VIEW3D_MT_surface_sheet_face,
+    VIEW3D_MT_surface_sheet_solid,
+    VIEW3D_MT_surface_check,
+    VIEW3D_MT_surface_rows,
+    VIEW3D_MT_object_surface,
     VIEW3D_MT_object_animation,
     VIEW3D_MT_object_asset,
     VIEW3D_MT_object_rigid_body,
@@ -9668,6 +11335,7 @@ classes = (
     VIEW3D_PT_overlay_text,
     VIEW3D_PT_overlay_object,
     VIEW3D_PT_overlay_geometry,
+    VIEW3D_PT_overlay_surface_analysis,
     VIEW3D_PT_overlay_viewer_node,
     VIEW3D_PT_overlay_motion_tracking,
     VIEW3D_PT_overlay_edit_mesh,
@@ -9705,6 +11373,8 @@ classes = (
     VIEW3D_PT_curves_sculpt_parameter_falloff,
     VIEW3D_PT_curves_sculpt_grow_shrink_scaling,
     VIEW3D_PT_viewport_debug,
+    VIEW3D_PT_shared_edges,
+    VIEW3D_PT_construction_history,
     VIEW3D_PT_active_spline,
     VIEW3D_AST_brush_sculpt,
     VIEW3D_AST_brush_sculpt_curves,

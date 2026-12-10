@@ -17,6 +17,7 @@
 
 #include "BLI_bounds_types.hh"
 #include "BLI_set.hh"
+#include "BLI_map.hh"
 #include "BLI_utility_mixins.hh"
 #include "BLI_vector.hh"
 
@@ -98,6 +99,18 @@ struct SceneAudioRuntime {
 
 class SceneRuntime : NonCopyable, NonMovable {
  public:
+  /** Last explicit Sheet edge pick. UIDs prevent reuse after deleting an owner or its data. */
+  unsigned int sheet_selection_owner = 0;
+  unsigned int sheet_selection_data = 0;
+  /** One writable flag adapter per shared Curve, keyed by data UID. */
+  Map<unsigned int, unsigned int> sheet_selection_owners;
+  int sheet_active_edge = 0;
+  /** Arc-length fraction on the active coedge; non-pick selections use its midpoint. */
+  float sheet_active_edge_parameter = 0.5f;
+
+  /** Read-only evaluated occurrences are selected without writing original Curve flags. */
+  Map<unsigned int, Set<std::pair<uint64_t, int>>> sheet_readonly_occurrences;
+
   CompositorRuntime compositor;
   SequencerRuntime sequencer;
   SceneAudioRuntime audio;

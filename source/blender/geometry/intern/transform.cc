@@ -29,6 +29,7 @@
 #include "BKE_instances.hh"
 #include "BKE_mesh.hh"
 #include "BKE_pointcloud.hh"
+#include "BKE_sheet_kernel.hh"
 #include "BKE_volume.hh"
 
 namespace blender::geometry {
@@ -217,6 +218,24 @@ static void translate_gizmos_edit_hints(bke::GizmoEditHints &edit_hints, const f
   }
 }
 
+/** The bodies keep their exact geometry; their matrices take the transform. */
+static void transform_sheets(bke::GeometrySet &geometry,
+                             const float4x4 &transform,
+                             TransformGeometryErrors *r_errors)
+{
+  /* A sketch moves by its matrix too: what the sheet nodes extrude from it moves with it. */
+  if (geometry.has<bke::SketchComponent>()) {
+    geometry.get_component_for_write<bke::SketchComponent>().transform_by(transform);
+  }
+  if (!geometry.has<bke::SheetComponent>()) {
+    return;
+  }
+  geometry.get_component_for_write<bke::SheetComponent>().transform_all(transform);
+  if (r_errors != nullptr && !bke::sheet::transform_is_similarity(transform)) {
+    r_errors->sheet_uneven_scale = true;
+  }
+}
+
 static void translate_mesh_curves_pointcloud_instances(bke::GeometrySet &geometry,
                                                        const float3 translation)
 {
@@ -250,6 +269,7 @@ void translate_geometry(bke::GeometrySet &geometry, const float3 translation)
   if (math::is_zero(translation)) {
     return;
   }
+  transform_sheets(geometry, math::from_location<float4x4>(translation), nullptr);
   translate_mesh_curves_pointcloud_instances(geometry, translation);
   if (GreasePencil *grease_pencil = geometry.get_grease_pencil_for_write()) {
     translate_greasepencil_layers(*grease_pencil, translation);
@@ -272,6 +292,7 @@ std::optional<TransformGeometryErrors> transform_geometry(bke::GeometrySet &geom
     return std::nullopt;
   }
   TransformGeometryErrors errors;
+  transform_sheets(geometry, transform, &errors);
   if (Curves *curves = geometry.get_curves_for_write()) {
     curves->geometry.wrap().transform(transform);
   }
@@ -302,7 +323,7 @@ std::optional<TransformGeometryErrors> transform_geometry(bke::GeometrySet &geom
     transform_gizmo_edit_hints(*gizmo_edit_hints, transform);
   }
 
-  if (errors.volume_too_small) {
+  if (errors.volume_too_small || errors.sheet_uneven_scale) {
     return errors;
   }
   return std::nullopt;

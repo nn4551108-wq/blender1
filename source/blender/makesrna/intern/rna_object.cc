@@ -228,6 +228,7 @@ const EnumPropertyItem rna_enum_object_type_items[] = {
     {OB_POINTCLOUD, "POINTCLOUD", ICON_OUTLINER_OB_POINTCLOUD, "Point Cloud", ""},
     {OB_VOLUME, "VOLUME", ICON_OUTLINER_OB_VOLUME, "Volume", ""},
     {OB_GREASE_PENCIL, "GREASEPENCIL", ICON_OUTLINER_OB_GREASEPENCIL, "Grease Pencil", ""},
+    {OB_ANALYTIC, "SOLID", ICON_OUTLINER_OB_MESH, "Analytic Solid", ""},
     RNA_ENUM_ITEM_SEPR,
     {OB_ARMATURE, "ARMATURE", ICON_OUTLINER_OB_ARMATURE, "Armature", ""},
     {OB_LATTICE, "LATTICE", ICON_OUTLINER_OB_LATTICE, "Lattice", ""},
@@ -628,6 +629,8 @@ static StructRNA *rna_Object_data_typef(PointerRNA *ptr)
       return RNA_PointCloud;
     case OB_VOLUME:
       return RNA_Volume;
+    case OB_ANALYTIC:
+      return RNA_AnalyticSolid;
     default:
       return RNA_ID;
   }

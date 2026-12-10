@@ -406,12 +406,15 @@ void ViewOpsData::init_navigation(bContext *C,
   rv3d->runtime->tags |= bke::RV3D_TAG_NAVIGATING;
 }
 
-void ViewOpsData::end_navigation(bContext *C)
+void ViewOpsData::end_navigation(bContext *C, const bool region_is_valid)
 {
-  this->rv3d->runtime->tags &= ~bke::RV3D_TAG_NAVIGATING;
+  if (region_is_valid) {
+    this->rv3d->runtime->tags &= ~bke::RV3D_TAG_NAVIGATING;
+  }
 
   if (this->timer) {
     WM_event_timer_remove(CTX_wm_manager(C), this->timer->win, this->timer);
+    this->timer = nullptr;
   }
 
   if (this->init.dial) {
@@ -419,9 +422,10 @@ void ViewOpsData::end_navigation(bContext *C)
     this->init.dial = nullptr;
   }
 
-  /* Need to redraw because drawing code uses RV3D_TAG_NAVIGATING to draw faster while navigation
-   * operator runs. */
-  ED_region_tag_redraw(this->region);
+  /* Drawing uses RV3D_TAG_NAVIGATING to draw faster while navigation runs. */
+  if (region_is_valid) {
+    ED_region_tag_redraw(this->region);
+  }
 }
 
 /** \} */
@@ -1315,10 +1319,13 @@ bool ED_view3d_navigation_do(bContext *C,
   return false;
 }
 
-void ED_view3d_navigation_free(bContext *C, ViewOpsData *vod)
+void ED_view3d_navigation_free(bContext *C, ViewOpsData *vod, const bool region_is_valid)
 {
+  if (vod == nullptr) {
+    return;
+  }
   ViewOpsData_Utility *vod_intern = static_cast<ViewOpsData_Utility *>(vod);
-  vod_intern->end_navigation(C);
+  vod_intern->end_navigation(C, region_is_valid);
   delete vod_intern;
 }
 

@@ -2399,6 +2399,9 @@ wmOperatorStatus transformEnd(bContext *C, TransInfo *t)
     special_aftertrans_update(C, t);
 
     /* Free data, also handles overlap [in freeTransCustomData()]. */
+    if ((t->options & CTX_SHEET_ELEMENTS) && t->state == TRANS_CANCEL) {
+      exit_code = OPERATOR_CANCELLED;
+    }
     postTrans(C, t);
 
     /* Send events out for redraws. */

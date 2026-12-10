@@ -6,12 +6,14 @@
  * \ingroup eduv
  */
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 
 #include "MEM_guardedalloc.h"
 
+#include "DNA_curve_types.h"
 #include "DNA_node_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
@@ -37,6 +39,7 @@
 #include "BLT_translation.hh"
 
 #include "BKE_context.hh"
+#include "BKE_curve.hh"
 #include "BKE_customdata.hh"
 #include "BKE_editmesh.hh"
 #include "BKE_layer.hh"
@@ -48,6 +51,7 @@
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
 
+#include "ED_curve.hh"
 #include "ED_image.hh"
 #include "ED_mesh.hh"
 #include "ED_screen.hh"
@@ -3858,6 +3862,196 @@ static void uv_select_all_perform_multi(const Scene *scene, Span<Object *> objec
   uv_select_all_perform_multi_ex(scene, objects, action, nullptr);
 }
 
+/* NURBS UV selection functions.
+ * Knot selection lives on #NurbBreakpt.flag. The parallel `flagu`/`flagv` arrays
+ * on #NurbEditKnot are not allocated. */
+
+static void nurbsuv_span(Nurb *nu, float &umin, float &umax, float &vmin, float &vmax)
+{
+  if (nu->knotsu == nullptr || KNOTSU(nu) < 1) {
+    umin = 0.0f;
+    umax = 1.0f;
+    vmin = 0.0f;
+    vmax = 1.0f;
+    return;
+  }
+  BKE_nurbs_uvbounds(nu, &umin, &umax, &vmin, &vmax);
+  /* A curve has no V knots. Give it the same unit strip the UV editor draws. */
+  if (nu->pntsv <= 1) {
+    vmin = 0.0f;
+    vmax = 1.0f;
+  }
+}
+
+static void nurbsuv_select_break(short &flag, const bool select)
+{
+  flag = short(select ? (flag | SELECT) : (flag & ~SELECT));
+}
+
+static void nurbsuv_select_cv(uint8_t &flag, const bool select)
+{
+  flag = uint8_t(select ? (flag | SELECT) : (flag & ~SELECT));
+}
+
+static void nurbsuv_select_trim_points(NurbTrim *nt, const bool select)
+{
+  for (Nurb &trim_nu : nt->nurb_list) {
+    if (trim_nu.bp == nullptr) {
+      continue;
+    }
+    const int count = trim_nu.pntsu * std::max(trim_nu.pntsv, 1);
+    for (int i = 0; i < count; i++) {
+      nurbsuv_select_cv(trim_nu.bp[i].f1, select);
+    }
+  }
+}
+
+static bool nurbsuv_trim_has_selected_cv(NurbTrim *nt)
+{
+  for (Nurb &trim_nu : nt->nurb_list) {
+    if (trim_nu.bp == nullptr) {
+      continue;
+    }
+    const int count = trim_nu.pntsu * std::max(trim_nu.pntsv, 1);
+    for (int i = 0; i < count; i++) {
+      if (trim_nu.bp[i].f1 & SELECT) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+static int nurbsuv_count_trim_cvs(Nurb *nu, const bool selected_only)
+{
+  int count = 0;
+  for (NurbTrim &nt : nu->trims) {
+    for (Nurb &trim_nu : nt.nurb_list) {
+      if (trim_nu.bp == nullptr) {
+        continue;
+      }
+      const int n = trim_nu.pntsu * std::max(trim_nu.pntsv, 1);
+      for (int i = 0; i < n; i++) {
+        if (!selected_only || (trim_nu.bp[i].f1 & SELECT)) {
+          count++;
+        }
+      }
+    }
+  }
+  return count;
+}
+
+void nurbsuv_set_selected_all(bContext *C, bool selected)
+{
+  Object *editobj = CTX_data_edit_object(C);
+  BLI_assert(editobj->type == OB_SURF);
+  Curve *cu = (Curve *)editobj->data;
+  BLI_assert(cu->editnurb);
+
+  for (Nurb &nu : cu->editnurb->nurbs) {
+    NurbEditKnot *ek = BKE_nurbs_editKnot_get(&nu);
+    if (ek != nullptr) {
+      for (int i = 0; i < ek->num_breaksu; i++) {
+        nurbsuv_select_break(ek->breaksu[i].flag, selected);
+      }
+      for (int i = 0; i < ek->num_breaksv; i++) {
+        nurbsuv_select_break(ek->breaksv[i].flag, selected);
+      }
+    }
+    for (NurbTrim &nt : nu.trims) {
+      nurbsuv_select_break(nt.flag, selected);
+      nurbsuv_select_trim_points(&nt, selected);
+    }
+  }
+}
+
+static void nurbsuv_invert_selection(bContext *C)
+{
+  Object *editobj = CTX_data_edit_object(C);
+  BLI_assert(editobj->type == OB_SURF);
+  Curve *cu = (Curve *)editobj->data;
+  BLI_assert(cu->editnurb);
+
+  for (Nurb &nu : cu->editnurb->nurbs) {
+    NurbEditKnot *ek = BKE_nurbs_editKnot_get(&nu);
+    if (ek != nullptr) {
+      for (int i = 0; i < ek->num_breaksu; i++) {
+        nurbsuv_select_break(ek->breaksu[i].flag, (ek->breaksu[i].flag & SELECT) == 0);
+      }
+      for (int i = 0; i < ek->num_breaksv; i++) {
+        nurbsuv_select_break(ek->breaksv[i].flag, (ek->breaksv[i].flag & SELECT) == 0);
+      }
+    }
+    for (NurbTrim &nt : nu.trims) {
+      nurbsuv_select_break(nt.flag, (nt.flag & SELECT) == 0);
+      for (Nurb &trim_nu : nt.nurb_list) {
+        if (trim_nu.bp == nullptr) {
+          continue;
+        }
+        const int count = trim_nu.pntsu * std::max(trim_nu.pntsv, 1);
+        for (int i = 0; i < count; i++) {
+          nurbsuv_select_cv(trim_nu.bp[i].f1, (trim_nu.bp[i].f1 & SELECT) == 0);
+        }
+      }
+    }
+  }
+}
+
+static int nurbsuv_num_selected(bContext *C)
+{
+  Object *editobj = CTX_data_edit_object(C);
+  BLI_assert(editobj->type == OB_SURF);
+  Curve *cu = (Curve *)editobj->data;
+  BLI_assert(cu->editnurb);
+
+  int num_pts = 0;
+  for (Nurb &nu : cu->editnurb->nurbs) {
+    NurbEditKnot *ek = BKE_nurbs_editKnot_get(&nu);
+    if (ek != nullptr) {
+      for (int i = 0; i < ek->num_breaksu; i++) {
+        if (ek->breaksu[i].flag & SELECT) {
+          num_pts++;
+        }
+      }
+      for (int i = 0; i < ek->num_breaksv; i++) {
+        if (ek->breaksv[i].flag & SELECT) {
+          num_pts++;
+        }
+      }
+    }
+    num_pts += nurbsuv_count_trim_cvs(&nu, true);
+  }
+  return num_pts;
+}
+
+static void nurbsuv_toggle_selected(bContext *C)
+{
+  if (nurbsuv_num_selected(C)) {
+    nurbsuv_set_selected_all(C, false);
+  }
+  else {
+    nurbsuv_set_selected_all(C, true);
+  }
+}
+
+static void nurbsuv_selection_perform_action(bContext *C, int action)
+{
+  switch (action) {
+    case SEL_TOGGLE:
+      nurbsuv_toggle_selected(C);
+      break;
+    case SEL_SELECT:
+      nurbsuv_set_selected_all(C, true);
+      break;
+    case SEL_DESELECT:
+      nurbsuv_set_selected_all(C, false);
+      break;
+    case SEL_INVERT:
+      nurbsuv_invert_selection(C);
+      break;
+  }
+}
+
 static wmOperatorStatus uv_select_all_exec(bContext *C, wmOperator *op)
 {
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
@@ -3865,16 +4059,23 @@ static wmOperatorStatus uv_select_all_exec(bContext *C, wmOperator *op)
   Scene *scene = CTX_data_scene(C);
   const ToolSettings *ts = scene->toolsettings;
   ViewLayer *view_layer = CTX_data_view_layer(C);
+  Object *obedit = CTX_data_edit_object(C);
 
   int action = RNA_enum_get(op->ptr, "action");
 
-  Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data_with_uvs(
-      *bmain, scene, view_layer, nullptr);
+  if (obedit && obedit->type == OB_MESH) {
+    Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data_with_uvs(
+        *bmain, scene, view_layer, nullptr);
 
-  uv_select_all_perform_multi(scene, objects, action);
+    uv_select_all_perform_multi(scene, objects, action);
 
-  for (Object *obedit : objects) {
-    uv_select_tag_update_for_object(depsgraph, ts, obedit);
+    for (Object *obedit_iter : objects) {
+      uv_select_tag_update_for_object(depsgraph, ts, obedit_iter);
+    }
+  }
+  else if (obedit && obedit->type == OB_SURF) {
+    nurbsuv_selection_perform_action(C, action);
+    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_IMAGE, nullptr);
   }
 
   return OPERATOR_FINISHED;
@@ -3890,7 +4091,7 @@ void UV_OT_select_all(wmOperatorType *ot)
 
   /* API callbacks. */
   ot->exec = uv_select_all_exec;
-  ot->poll = ED_operator_uvedit;
+  ot->poll = ED_operator_uvedit_or_nurbsuv;
 
   WM_operator_properties_select_all(ot);
 }
@@ -4182,6 +4383,304 @@ static bool uv_mouse_select_multi(bContext *C,
 
   return changed || found;
 }
+static double dist2_pt_lineseg(const float co[2], double a1, double a2, double b1, double b2)
+{
+  double x1, x2;
+  double dx = b1 - a1;
+  double dy = b2 - a2;
+  double t = ((co[0] - a1) * dx + (co[1] - a2) * dy) / (dx * dx + dy * dy);
+
+  if (t < 0.0) {
+    t = 0.0;
+  }
+  else if (t > 1.0) {
+    t = 1.0;
+  }
+
+  x1 = a1 + t * dx;
+  x2 = a2 + t * dy;
+  return (co[0] - x1) * (co[0] - x1) + (co[1] - x2) * (co[1] - x2);
+}
+
+static void nurbsuv_apply_break(short &flag, const eSelectOp sel_op)
+{
+  if (sel_op == SEL_OP_SUB) {
+    nurbsuv_select_break(flag, false);
+  }
+  else if (sel_op == SEL_OP_XOR) {
+    nurbsuv_select_break(flag, (flag & SELECT) == 0);
+  }
+  else {
+    nurbsuv_select_break(flag, true);
+  }
+}
+
+static void nurbsuv_apply_cv(uint8_t &flag, const eSelectOp sel_op)
+{
+  if (sel_op == SEL_OP_SUB) {
+    nurbsuv_select_cv(flag, false);
+  }
+  else if (sel_op == SEL_OP_XOR) {
+    nurbsuv_select_cv(flag, (flag & SELECT) == 0);
+  }
+  else {
+    nurbsuv_select_cv(flag, true);
+  }
+}
+
+static bool nurbsuv_mouse_select(bContext *C, const float co[2], const eSelectOp sel_op)
+{
+  ARegion *region = CTX_wm_region(C);
+  View2D *v2d = &region->v2d;
+  Object *editobj = CTX_data_edit_object(C);
+  BLI_assert(editobj->type == OB_SURF);
+  Curve *cu = (Curve *)editobj->data;
+  BLI_assert(cu->editnurb);
+
+  Nurb *hit_u = nullptr;
+  Nurb *hit_v = nullptr;
+  Nurb *hit_cv_nu = nullptr;
+  NurbTrim *hit_trim = nullptr;
+  int u_bkp = -1;
+  int v_bkp = -1;
+  int cv_index = -1;
+  double best_u = INFINITY;
+  double best_v = INFINITY;
+  double best_trim = INFINITY;
+  double best_cv = INFINITY;
+
+  for (Nurb &nu : cu->editnurb->nurbs) {
+    if (nu.knotsu == nullptr) {
+      continue;
+    }
+    NurbEditKnot *ek = BKE_nurbs_editKnot_get(&nu);
+    float umin, umax, vmin, vmax;
+    nurbsuv_span(&nu, umin, umax, vmin, vmax);
+
+    for (int i = 0; i < ek->num_breaksu; i++) {
+      const float u_coord = ek->breaksu[i].loc;
+      const double dist = dist2_pt_lineseg(co, u_coord, vmin, u_coord, vmax);
+      if (dist < best_u) {
+        best_u = dist;
+        hit_u = &nu;
+        u_bkp = i;
+      }
+    }
+    for (int i = 0; i < ek->num_breaksv; i++) {
+      const float v_coord = ek->breaksv[i].loc;
+      const double dist = dist2_pt_lineseg(co, umin, v_coord, umax, v_coord);
+      if (dist < best_v) {
+        best_v = dist;
+        hit_v = &nu;
+        v_bkp = i;
+      }
+    }
+    for (NurbTrim &nt : nu.trims) {
+      float (*trim_uv)[2] = nullptr;
+      const int trim_count = BKE_nurbTrim_tess(&nt, &trim_uv);
+      for (int i = 0; i + 1 < trim_count; i++) {
+        const double dist = dist2_pt_lineseg(
+            co, trim_uv[i][0], trim_uv[i][1], trim_uv[i + 1][0], trim_uv[i + 1][1]);
+        if (dist < best_trim) {
+          best_trim = dist;
+          hit_trim = &nt;
+        }
+      }
+      if (trim_uv != nullptr) {
+        MEM_freeN(trim_uv);
+      }
+      for (Nurb &trim_nu : nt.nurb_list) {
+        if (trim_nu.bp == nullptr) {
+          continue;
+        }
+        const int count = trim_nu.pntsu * std::max(trim_nu.pntsv, 1);
+        for (int i = 0; i < count; i++) {
+          const double dist = len_squared_v2v2(co, trim_nu.bp[i].vec);
+          if (dist < best_cv) {
+            best_cv = dist;
+            hit_cv_nu = &trim_nu;
+            cv_index = i;
+          }
+        }
+      }
+    }
+  }
+
+  /* Ten pixels, in view space. Control points compare squared distance. */
+  const double max_miss = 10.0 / double(BLI_rcti_size_x(&v2d->mask)) * double(BLI_rctf_size_x(&v2d->cur));
+  const double max_miss_sq = max_miss * max_miss;
+
+  enum class Hit { None, Cv, Trim, U, V };
+  Hit hit = Hit::None;
+  if (best_cv < max_miss_sq) {
+    hit = Hit::Cv;
+  }
+  else if (best_trim <= best_u && best_trim <= best_v && best_trim < max_miss) {
+    hit = Hit::Trim;
+  }
+  else if (best_u <= best_v && best_u < max_miss) {
+    hit = Hit::U;
+  }
+  else if (best_v < max_miss) {
+    hit = Hit::V;
+  }
+
+  if (hit == Hit::None) {
+    if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
+      nurbsuv_set_selected_all(C, false);
+      WM_event_add_notifier(C, NC_SPACE | ND_SPACE_IMAGE, nullptr);
+      return true;
+    }
+    return false;
+  }
+
+  if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
+    nurbsuv_set_selected_all(C, false);
+  }
+
+  if (hit == Hit::Cv) {
+    nurbsuv_apply_cv(hit_cv_nu->bp[cv_index].f1, sel_op);
+  }
+  else if (hit == Hit::Trim) {
+    nurbsuv_apply_break(hit_trim->flag, sel_op);
+  }
+  else if (hit == Hit::U) {
+    nurbsuv_apply_break(hit_u->editknot->breaksu[u_bkp].flag, sel_op);
+  }
+  else {
+    nurbsuv_apply_break(hit_v->editknot->breaksv[v_bkp].flag, sel_op);
+  }
+
+  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_IMAGE, nullptr);
+  return true;
+}
+
+static bool nurbsuv_point_in_rect(const float uv[2], const rctf *rect)
+{
+  return BLI_rctf_isect_pt_v(rect, uv);
+}
+
+static bool nurbsuv_segment_in_rect(const float a[2], const float b[2], const rctf *rect)
+{
+  return BLI_rctf_isect_segment(rect, a, b);
+}
+
+static bool nurbsuv_box_select(Object *ob, const rctf *rect, const bool select)
+{
+  Curve *cu = (Curve *)(ob->data);
+  bool changed = false;
+  if (cu->editnurb == nullptr) {
+    return false;
+  }
+  for (Nurb &nu : cu->editnurb->nurbs) {
+    if (nu.knotsu == nullptr) {
+      continue;
+    }
+    NurbEditKnot *ek = BKE_nurbs_editKnot_get(&nu);
+    float umin, umax, vmin, vmax;
+    nurbsuv_span(&nu, umin, umax, vmin, vmax);
+    for (int i = 0; i < ek->num_breaksu; i++) {
+      const float a[2] = {ek->breaksu[i].loc, vmin};
+      const float b[2] = {ek->breaksu[i].loc, vmax};
+      if (nurbsuv_segment_in_rect(a, b, rect)) {
+        nurbsuv_select_break(ek->breaksu[i].flag, select);
+        changed = true;
+      }
+    }
+    for (int i = 0; i < ek->num_breaksv; i++) {
+      const float a[2] = {umin, ek->breaksv[i].loc};
+      const float b[2] = {umax, ek->breaksv[i].loc};
+      if (nurbsuv_segment_in_rect(a, b, rect)) {
+        nurbsuv_select_break(ek->breaksv[i].flag, select);
+        changed = true;
+      }
+    }
+    for (NurbTrim &nt : nu.trims) {
+      for (Nurb &trim_nu : nt.nurb_list) {
+        if (trim_nu.bp == nullptr) {
+          continue;
+        }
+        const int count = trim_nu.pntsu * std::max(trim_nu.pntsv, 1);
+        for (int i = 0; i < count; i++) {
+          if (nurbsuv_point_in_rect(trim_nu.bp[i].vec, rect)) {
+            nurbsuv_select_cv(trim_nu.bp[i].f1, select);
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+  return changed;
+}
+
+static bool nurbsuv_in_ellipse(const float uv[2], const float offset[2], const float ellipse[2])
+{
+  const float co[2] = {(uv[0] - offset[0]) * ellipse[0], (uv[1] - offset[1]) * ellipse[1]};
+  return len_squared_v2(co) < 1.0f;
+}
+
+static bool nurbsuv_segment_in_ellipse(const float a[2],
+                                       const float b[2],
+                                       const float offset[2],
+                                       const float ellipse[2])
+{
+  const float co_a[2] = {(a[0] - offset[0]) * ellipse[0], (a[1] - offset[1]) * ellipse[1]};
+  const float co_b[2] = {(b[0] - offset[0]) * ellipse[0], (b[1] - offset[1]) * ellipse[1]};
+  const float origin[2] = {0.0f, 0.0f};
+  return dist_squared_to_line_segment_v2(origin, co_a, co_b) < 1.0f;
+}
+
+static bool nurbsuv_circle_select(Object *ob,
+                                  const float offset[2],
+                                  const float ellipse[2],
+                                  const bool select)
+{
+  Curve *cu = (Curve *)(ob->data);
+  bool changed = false;
+  if (cu->editnurb == nullptr) {
+    return false;
+  }
+  for (Nurb &nu : cu->editnurb->nurbs) {
+    if (nu.knotsu == nullptr) {
+      continue;
+    }
+    NurbEditKnot *ek = BKE_nurbs_editKnot_get(&nu);
+    float umin, umax, vmin, vmax;
+    nurbsuv_span(&nu, umin, umax, vmin, vmax);
+    for (int i = 0; i < ek->num_breaksu; i++) {
+      const float a[2] = {ek->breaksu[i].loc, vmin};
+      const float b[2] = {ek->breaksu[i].loc, vmax};
+      if (nurbsuv_segment_in_ellipse(a, b, offset, ellipse)) {
+        nurbsuv_select_break(ek->breaksu[i].flag, select);
+        changed = true;
+      }
+    }
+    for (int i = 0; i < ek->num_breaksv; i++) {
+      const float a[2] = {umin, ek->breaksv[i].loc};
+      const float b[2] = {umax, ek->breaksv[i].loc};
+      if (nurbsuv_segment_in_ellipse(a, b, offset, ellipse)) {
+        nurbsuv_select_break(ek->breaksv[i].flag, select);
+        changed = true;
+      }
+    }
+    for (NurbTrim &nt : nu.trims) {
+      for (Nurb &trim_nu : nt.nurb_list) {
+        if (trim_nu.bp == nullptr) {
+          continue;
+        }
+        const int count = trim_nu.pntsu * std::max(trim_nu.pntsv, 1);
+        for (int i = 0; i < count; i++) {
+          if (nurbsuv_in_ellipse(trim_nu.bp[i].vec, offset, ellipse)) {
+            nurbsuv_select_cv(trim_nu.bp[i].f1, select);
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+  return changed;
+}
+
 static bool uv_mouse_select(bContext *C, const float co[2], const SelectPick_Params &params)
 {
   const Main *bmain = CTX_data_main(C);
@@ -4196,12 +4695,19 @@ static bool uv_mouse_select(bContext *C, const float co[2], const SelectPick_Par
 static wmOperatorStatus uv_select_exec(bContext *C, wmOperator *op)
 {
   float co[2];
+  Object *obedit = CTX_data_edit_object(C);
 
   RNA_float_get_array(op->ptr, "location", co);
 
   const SelectPick_Params params = ED_select_pick_params_from_operator(op->ptr);
 
-  const bool changed = uv_mouse_select(C, co, params);
+  bool changed = false;
+  if (obedit && obedit->type == OB_SURF) {
+    changed = nurbsuv_mouse_select(C, co, params.sel_op);
+  }
+  else {
+    changed = uv_mouse_select(C, co, params);
+  }
 
   if (changed) {
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
@@ -4233,7 +4739,7 @@ void UV_OT_select(wmOperatorType *ot)
   /* API callbacks. */
   ot->exec = uv_select_exec;
   ot->invoke = uv_select_invoke;
-  ot->poll = ED_operator_uvedit; /* requires space image */
+  ot->poll = ED_operator_uvedit_or_nurbsuv; /* mesh UVs or a NURBS surface */
   ot->get_name = ED_select_pick_get_name;
 
   /* properties */
@@ -4554,9 +5060,69 @@ static wmOperatorStatus uv_select_linked_internal(bContext *C,
   return OPERATOR_FINISHED;
 }
 
+static wmOperatorStatus nurbsuv_select_linked(bContext *C, wmOperator * /*op*/)
+{
+  Object *obedit = CTX_data_edit_object(C);
+  BLI_assert(obedit->type == OB_SURF);
+  Curve *cu = (Curve *)(obedit->data);
+  /* A selected knot selects the whole net. Selected trim points select the rest of that trim. */
+  for (Nurb &nu : cu->editnurb->nurbs) {
+    NurbEditKnot *ek = BKE_nurbs_editKnot_get(&nu);
+    bool sel_knots = false;
+    bool sel_trimpts = false;
+    if (ek != nullptr) {
+      for (int u = 0; u < ek->num_breaksu && !sel_knots; u++) {
+        sel_knots = (ek->breaksu[u].flag & SELECT) != 0;
+      }
+      for (int v = 0; v < ek->num_breaksv && !sel_knots; v++) {
+        sel_knots = (ek->breaksv[v].flag & SELECT) != 0;
+      }
+    }
+    for (NurbTrim &nt : nu.trims) {
+      if (nurbsuv_trim_has_selected_cv(&nt)) {
+        sel_trimpts = true;
+        nurbsuv_select_break(nt.flag, true);
+      }
+      else if (nt.flag & SELECT) {
+        sel_knots = true;
+      }
+    }
+    if (sel_knots) {
+      if (ek != nullptr) {
+        for (int u = 0; u < ek->num_breaksu; u++) {
+          nurbsuv_select_break(ek->breaksu[u].flag, true);
+        }
+        for (int v = 0; v < ek->num_breaksv; v++) {
+          nurbsuv_select_break(ek->breaksv[v].flag, true);
+        }
+      }
+      for (NurbTrim &nt : nu.trims) {
+        nurbsuv_select_break(nt.flag, true);
+        nurbsuv_select_trim_points(&nt, true);
+      }
+    }
+    else if (sel_trimpts) {
+      for (NurbTrim &nt : nu.trims) {
+        if (nt.flag & SELECT) {
+          nurbsuv_select_trim_points(&nt, true);
+        }
+      }
+    }
+  }
+  DEG_id_tag_update(&cu->id, ID_RECALC_SELECT);
+  WM_event_add_notifier(C, NC_GEOM | ND_SELECT, cu);
+  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_IMAGE, nullptr);
+  return OPERATOR_FINISHED;
+}
+
 static wmOperatorStatus uv_select_linked_exec(bContext *C, wmOperator *op)
 {
-  return uv_select_linked_internal(C, op, nullptr, false);
+  SpaceImage *sima = CTX_wm_space_image(C);
+  Object *obedit = CTX_data_edit_object(C);
+  if (ED_space_image_show_nurbsuv(sima, obedit))
+    return nurbsuv_select_linked(C, op);
+  else
+    return uv_select_linked_internal(C, op, nullptr, false);
 }
 
 void UV_OT_select_linked(wmOperatorType *ot)
@@ -4568,7 +5134,7 @@ void UV_OT_select_linked(wmOperatorType *ot)
 
   /* API callbacks. */
   ot->exec = uv_select_linked_exec;
-  ot->poll = ED_operator_uvedit; /* requires space image */
+  ot->poll = ED_operator_uvedit_or_nurbsuv; /* requires space image */
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
@@ -5186,6 +5752,21 @@ static wmOperatorStatus uv_box_select_exec(bContext *C, wmOperator *op)
   const bool select = (sel_op != SEL_OP_SUB);
   const bool use_pre_deselect = SEL_OP_USE_PRE_DESELECT(sel_op);
 
+  Object *nurbs_ob = CTX_data_edit_object(C);
+  if (nurbs_ob && nurbs_ob->type == OB_SURF) {
+    if (use_pre_deselect) {
+      nurbsuv_set_selected_all(C, false);
+    }
+    const bool changed = nurbsuv_box_select(nurbs_ob, &rectf, select);
+    if (changed || use_pre_deselect) {
+      DEG_id_tag_update(nurbs_ob->data, ID_RECALC_SELECT);
+      WM_event_add_notifier(C, NC_GEOM | ND_SELECT, nurbs_ob->data);
+      WM_event_add_notifier(C, NC_SPACE | ND_SPACE_IMAGE, nullptr);
+      return OPERATOR_FINISHED;
+    }
+    return OPERATOR_CANCELLED;
+  }
+
   bool changed_multi = false;
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data_with_uvs(
@@ -5383,7 +5964,7 @@ void UV_OT_select_box(wmOperatorType *ot)
   ot->invoke = uv_box_select_invoke;
   ot->exec = uv_box_select_exec;
   ot->modal = WM_gesture_box_modal;
-  ot->poll = ED_operator_uvedit_space_image; /* requires space image */
+  ot->poll = ED_operator_uvedit_or_nurbsuv_space_image; /* requires space image */
   ot->cancel = WM_gesture_box_cancel;
 
   /* flags */
@@ -5475,6 +6056,21 @@ static wmOperatorStatus uv_circle_select_exec(bContext *C, wmOperator *op)
                                               WM_gesture_is_modal_first(gesture));
   const bool select = (sel_op != SEL_OP_SUB);
   const bool use_pre_deselect = SEL_OP_USE_PRE_DESELECT(sel_op);
+
+  Object *nurbs_ob = CTX_data_edit_object(C);
+  if (nurbs_ob && nurbs_ob->type == OB_SURF) {
+    if (use_pre_deselect) {
+      nurbsuv_set_selected_all(C, false);
+    }
+    const bool changed = nurbsuv_circle_select(nurbs_ob, offset, ellipse, select);
+    if (changed || use_pre_deselect) {
+      DEG_id_tag_update(nurbs_ob->data, ID_RECALC_SELECT);
+      WM_event_add_notifier(C, NC_GEOM | ND_SELECT, nurbs_ob->data);
+      WM_event_add_notifier(C, NC_SPACE | ND_SPACE_IMAGE, nullptr);
+      return OPERATOR_FINISHED;
+    }
+    return OPERATOR_CANCELLED;
+  }
 
   /* Get or create state for modal reuse. */
   UVCircleSelectState *state = static_cast<UVCircleSelectState *>(gesture->user_data.data);
@@ -5648,7 +6244,7 @@ void UV_OT_select_circle(wmOperatorType *ot)
   ot->invoke = WM_gesture_circle_invoke;
   ot->modal = WM_gesture_circle_modal;
   ot->exec = uv_circle_select_exec;
-  ot->poll = ED_operator_uvedit_space_image; /* requires space image */
+  ot->poll = ED_operator_uvedit_or_nurbsuv_space_image; /* requires space image */
   ot->cancel = WM_gesture_circle_cancel;
   ot->get_name = ED_select_circle_get_name;
 

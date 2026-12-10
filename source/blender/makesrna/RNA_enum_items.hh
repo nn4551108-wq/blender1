@@ -144,6 +144,8 @@ DEF_ENUM(rna_enum_unpack_method_items)
 
 DEF_ENUM(rna_enum_object_type_items)
 DEF_ENUM(rna_enum_object_rotation_mode_items)
+DEF_ENUM(rna_enum_garment_body_part_items)
+DEF_ENUM(rna_enum_garment_corner_items)
 
 DEF_ENUM(rna_enum_object_type_curve_items)
 

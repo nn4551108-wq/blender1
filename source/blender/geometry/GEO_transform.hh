@@ -27,6 +27,11 @@ void transform_mesh(Mesh &mesh, float3 translation, math::Quaternion rotation, f
 struct TransformGeometryErrors {
   bool volume_too_small = false;
   bool bad_volume_transform = false;
+  /**
+   * Sheet bodies were scaled by different amounts along different axes. They take the matrix as
+   * it is, but the sheet operations need their bodies placed by rotations, moves and one scale.
+   */
+  bool sheet_uneven_scale = false;
 };
 
 std::optional<TransformGeometryErrors> transform_geometry(bke::GeometrySet &geometry,

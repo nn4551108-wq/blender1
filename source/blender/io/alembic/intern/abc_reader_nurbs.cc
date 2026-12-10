@@ -20,6 +20,7 @@
 #include "BLT_translation.hh"
 
 #include "BKE_curve.hh"
+#include "BKE_idprop.hh"
 #include "BKE_object.hh"
 
 #include "CLG_log.h"
@@ -196,6 +197,12 @@ void AbcNurbsReader::readObjectData(Main *bmain, const Alembic::Abc::ISampleSele
 
   m_object = BKE_object_add_only_object(bmain, OB_SURF, m_object_name.c_str());
   m_object->data = id_cast<ID *>(cu);
+  IDPropertyTemplate imported{};
+  imported.i = 1;
+  IDProperty *group = IDP_EnsureProperties(&cu->id);
+  if (IDP_GetPropertyFromGroup(group, "sheet_imported") == nullptr) {
+    IDP_AddToGroup(group, IDP_New(IDP_INT, &imported, "sheet_imported"));
+  }
 }
 
 void AbcNurbsReader::getNurbsPatches(const IObject &obj)

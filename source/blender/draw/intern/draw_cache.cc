@@ -18,6 +18,9 @@
 #include "DNA_scene_types.h"
 #include "DNA_volume_types.h"
 
+#include "BKE_geometry_set.hh"
+#include "BKE_object.hh"
+
 #include "BLI_ghash.hh"
 #include "BLI_listbase.hh"
 #include "BLI_string.hh"
@@ -143,6 +146,15 @@ Batch *DRW_cache_object_surface_get(Object *ob)
   switch (ob->type) {
     case OB_MESH:
       return DRW_cache_mesh_surface_get(ob);
+    case OB_SURF: {
+      /* NURBS surfaces are converted to mesh via displist system */
+      Mesh *mesh = BKE_object_get_evaluated_mesh_no_subsurf_unchecked(ob);
+      if (mesh) {
+        DRW_mesh_batch_cache_validate(*mesh);
+        return DRW_mesh_batch_cache_get_surface(*mesh);
+      }
+      return nullptr;
+    }
     default:
       return nullptr;
   }
@@ -164,6 +176,15 @@ Span<Batch *> DRW_cache_object_surface_material_get(Object *ob,
   switch (ob->type) {
     case OB_MESH:
       return DRW_cache_mesh_surface_shaded_get(ob, materials);
+    case OB_SURF: {
+      /* NURBS surfaces are converted to mesh via displist system */
+      Mesh *mesh = BKE_object_get_evaluated_mesh_no_subsurf_unchecked(ob);
+      if (mesh) {
+        DRW_mesh_batch_cache_validate(*mesh);
+        return DRW_mesh_batch_cache_get_surface_shaded(*ob, *mesh, materials);
+      }
+      return {};
+    }
     default:
       return {};
   }

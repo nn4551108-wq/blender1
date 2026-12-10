@@ -182,6 +182,7 @@ static void id_type_init()
   INIT_TYPE(ID_PT);
   INIT_TYPE(ID_VO);
   INIT_TYPE(ID_GP);
+  INIT_TYPE(ID_AS);
   INIT_TYPE(ID_OV);
 
   /* Special case. */
@@ -382,6 +383,7 @@ int BKE_idtype_idcode_to_index(const short idcode)
     CASE_IDINDEX(TXT);
     CASE_IDINDEX(VF);
     CASE_IDINDEX(VO);
+    CASE_IDINDEX(AS);
     CASE_IDINDEX(WM);
     CASE_IDINDEX(WO);
     CASE_IDINDEX(WS);
@@ -441,6 +443,7 @@ int BKE_idtype_idfilter_to_index(const uint64_t id_filter)
     CASE_IDINDEX(TXT);
     CASE_IDINDEX(VF);
     CASE_IDINDEX(VO);
+    CASE_IDINDEX(AS);
     CASE_IDINDEX(WM);
     CASE_IDINDEX(WO);
     CASE_IDINDEX(WS);

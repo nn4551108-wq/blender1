@@ -10,6 +10,7 @@
 #include "BKE_attribute_legacy_convert.hh"
 #include "BKE_bake_attribute_field.hh"
 #include "BKE_bake_items_serialize.hh"
+#include "BKE_curve_geometry_io.hh"
 #include "BKE_curves.hh"
 #include "BKE_customdata.hh"
 #include "BKE_geometry_fields.hh"
@@ -19,6 +20,7 @@
 #include "BKE_mesh.hh"
 #include "BKE_pointcloud.hh"
 #include "BKE_volume.hh"
+#include <charconv>
 
 #include "BLI_generic_array.hh"
 #include "BLI_listbase.hh"
@@ -1006,6 +1008,260 @@ static Mesh *try_load_mesh(const DictionaryValue &io_geometry,
   return mesh;
 }
 
+static bool read_sheet_identity(const DictionaryValue &dict, SheetComponent::Identity &id)
+{
+  auto read = [&](const char *name, uint64_t &value) {
+    const auto text = dict.lookup_str(name);
+    if (!text || text->is_empty() || text->size() > 20) {
+      return false;
+    }
+    const char *begin = text->data(), *end = begin + text->size();
+    const auto result = std::from_chars(begin, end, value);
+    return result.ec == std::errc() && result.ptr == end;
+  };
+  return read("owner", id.owner) && read("occurrence", id.occurrence) &&
+         read("parent", id.parent) && id.owner != 0 && id.occurrence != 0;
+}
+
+static bool read_sheet_path(const ArrayValue &array, Vector<int> &path)
+{
+  if (array.elements().size() > 64) {
+    return false;
+  }
+  for (const auto &element : array.elements()) {
+    const auto *value = element->as_int_value();
+    if (!value || value->value() < INT_MIN || value->value() > INT_MAX) {
+      return false;
+    }
+    path.append(int(value->value()));
+  }
+  return true;
+}
+
+static std::shared_ptr<ArrayValue> serialize_sheet_lineage(bke::SheetBodyVersionPtr version)
+{
+  auto result = std::make_shared<ArrayValue>();
+  Vector<bke::SheetBodyVersionPtr> chain;
+  for (auto v = version; v; v = v->parent) {
+    chain.append(v);
+  }
+  for (int i = int(chain.size()) - 1; i >= 0; i--) {
+    const auto &v = *chain[i];
+    auto item = result->append_dict();
+    item->append_str("id", v.token);
+    auto domains = item->append_array("domains");
+    for (const int domain : IndexRange(3)) {
+      auto row = domains->append_dict();
+      auto links = row->append_array("links");
+      for (const auto &[a, b] : v.links[domain]) {
+        auto pair = links->append_array();
+        pair->append_int(a);
+        pair->append_int(b);
+      }
+      auto ambiguous = row->append_array("ambiguous");
+      for (const int id : v.ambiguous[domain]) {
+        ambiguous->append_int(id);
+      }
+    }
+  }
+  return result;
+}
+
+static bke::SheetBodyVersionPtr read_sheet_lineage(const ArrayValue &array)
+{
+  if (array.elements().is_empty() || array.elements().size() > 4096) {
+    return {};
+  }
+  bke::SheetBodyVersionPtr previous;
+  Set<std::string> visited;
+  int64_t entries = 0;
+  for (const auto &element : array.elements()) {
+    const auto *dict = element->as_dictionary_value();
+    const auto id = dict ? dict->lookup_str("id") : std::nullopt;
+    const auto *domains = dict ? dict->lookup_array("domains") : nullptr;
+    if (!id || id->is_empty() || id->size() > 64 || !domains || domains->elements().size() != 3 ||
+        !visited.add(std::string(*id)))
+    {
+      return {};
+    }
+    auto version = std::make_shared<bke::SheetBodyVersion>();
+    version->token = std::string(*id);
+    version->parent = previous;
+    for (const int d : IndexRange(3)) {
+      const auto *row = domains->elements()[d]->as_dictionary_value();
+      const auto *links = row ? row->lookup_array("links") : nullptr;
+      const auto *ambiguous = row ? row->lookup_array("ambiguous") : nullptr;
+      if (!links || !ambiguous) {
+        return {};
+      }
+      entries += links->elements().size() + ambiguous->elements().size();
+      if (entries > 10000000) {
+        return {};
+      }
+      for (const auto &value : links->elements()) {
+        const auto *pair = value->as_array_value();
+        if (!pair || pair->elements().size() != 2) {
+          return {};
+        }
+        const auto *a = pair->elements()[0]->as_int_value();
+        const auto *b = pair->elements()[1]->as_int_value();
+        if (!a || !b || a->value() <= 0 || a->value() > INT_MAX || b->value() <= 0 ||
+            b->value() > INT_MAX)
+        {
+          return {};
+        }
+        version->links[d].append({int(a->value()), int(b->value())});
+      }
+      for (const auto &value : ambiguous->elements()) {
+        const auto *id = value->as_int_value();
+        if (!id || id->value() <= 0 || id->value() > INT_MAX) {
+          return {};
+        }
+        version->ambiguous[d].append(int(id->value()));
+      }
+    }
+    previous = version;
+  }
+  return previous;
+}
+
+static bool load_legacy_curve_components(const DictionaryValue &io_geometry,
+                                         const BlobReader &reader,
+                                         const BlobReadSharing &sharing,
+                                         GeometrySet &geometry)
+{
+  auto load = [&](const DictionaryValue &item, float4x4 &transform) -> Curve * {
+    const auto version = item.lookup_int("schema");
+    const auto *data = item.lookup_dict("data");
+    const auto *matrix = item.lookup_array("transform");
+    const auto slice = data ? BlobSlice::deserialize(*data) : std::nullopt;
+    if (version != 1 || !slice || slice->range.size() < 0 || slice->range.size() > (1LL << 28) ||
+        !matrix || matrix->elements().size() != 16)
+    {
+      return nullptr;
+    }
+    for (const int i : IndexRange(16)) {
+      const auto *value = matrix->elements()[i]->as_double_value();
+      if (!value || !std::isfinite(value->value())) {
+        return nullptr;
+      }
+      transform.base_ptr()[i] = float(value->value());
+      if (!std::isfinite(transform.base_ptr()[i])) {
+        return nullptr;
+      }
+    }
+    std::string json(slice->range.size(), '\0');
+    if (!reader.read(*slice, json.data())) {
+      return nullptr;
+    }
+    return curve_io::read_bake_data(json);
+  };
+  const int64_t data_schema = io_geometry.lookup_int("sheet_data_schema").value_or(0);
+  if (data_schema < 0 || data_schema > 2 ||
+      (io_geometry.lookup("sheet_data_schema") && !io_geometry.lookup_int("sheet_data_schema")))
+  {
+    return false;
+  }
+  if (const auto *items = io_geometry.lookup_array("sheets")) {
+    auto &sheets = geometry.get_component_for_write<SheetComponent>();
+    for (const auto &item : items->elements()) {
+      const auto *dict = item->as_dictionary_value();
+      float4x4 transform;
+      Curve *curve = dict ? load(*dict, transform) : nullptr;
+      if (!curve) {
+        return false;
+      }
+      bke::SheetBodyVersionPtr version;
+      if (data_schema >= 2) {
+        const auto *lineage = dict->lookup_array("lineage");
+        version = lineage ? read_sheet_lineage(*lineage) : nullptr;
+        if (!version) {
+          BKE_id_free(nullptr, curve);
+          return false;
+        }
+      }
+      sheets.add(curve, transform, GeometryOwnershipType::Owned, version);
+      if (data_schema >= 1) {
+        const auto *identity = dict->lookup_dict("identity");
+        SheetComponent::Identity value;
+        if (!identity || !read_sheet_identity(*identity, value)) {
+          return false;
+        }
+        sheets.set_identity(sheets.bodies_num() - 1, value);
+      }
+      if (data_schema >= 2) {
+        const auto *array = dict->lookup_array("path");
+        Vector<int> path;
+        if (!array || !read_sheet_path(*array, path)) {
+          return false;
+        }
+        sheets.set_path(sheets.bodies_num() - 1, path);
+      }
+      const int64_t input_index = dict->lookup_int("input_index").value_or(-1),
+                    tool_index = dict->lookup_int("tool_index").value_or(-1);
+      if (input_index < -1 || input_index > INT_MAX || tool_index < -1 || tool_index > INT_MAX) {
+        return false;
+      }
+      sheets.set_status(sheets.bodies_num() - 1,
+                        {dict->lookup_bool("success").value_or(false),
+                         dict->lookup_bool("skipped").value_or(false),
+                         int(input_index),
+                         int(tool_index),
+                         std::string(dict->lookup_str("error").value_or(""))});
+    }
+    if (const auto *values = io_geometry.lookup_array("sheet_attributes")) {
+      auto attributes = *sheets.attributes_for_write();
+      Set<std::string> names;
+      for (const auto &value : values->elements()) {
+        const auto *record = value->as_dictionary_value();
+        const auto name = record ? record->lookup_str("name") : std::nullopt;
+        const auto domain = record ? record->lookup_str("domain") : std::nullopt;
+        const auto storage = record ? record->lookup_str("storage_type") : std::nullopt;
+        if (!name || name->is_empty() || attributes.is_builtin(*name) ||
+            !names.add(std::string(*name)) || !domain ||
+            !ELEM(get_domain_from_io_name(*domain).value_or(AttrDomain::Point),
+                  AttrDomain::SheetBody,
+                  AttrDomain::SheetFace,
+                  AttrDomain::SheetEdge,
+                  AttrDomain::SheetVertex) ||
+            (storage && !get_storage_type_from_io_name(*storage)))
+        {
+          return false;
+        }
+      }
+      if (!load_attributes(*values, attributes, reader, sharing)) {
+        return false;
+      }
+    }
+    else if (data_schema >= 1) {
+      return false;
+    }
+    if (data_schema >= 2) {
+      const auto *paths = io_geometry.lookup_array("sheet_empty_paths");
+      if (!paths || paths->elements().size() > 1000000) {
+        return false;
+      }
+      for (const auto &value : paths->elements()) {
+        const auto *array = value->as_array_value();
+        Vector<int> path;
+        if (!array || !read_sheet_path(*array, path)) {
+          return false;
+        }
+        sheets.empty_paths.append_non_duplicates(path);
+      }
+    }
+  }
+  if (const auto *item = io_geometry.lookup_dict("sketch")) {
+    float4x4 transform;
+    Curve *curve = load(*item, transform);
+    if (!curve) {
+      return false;
+    }
+    geometry.get_component_for_write<SketchComponent>().replace(curve, transform, nullptr);
+  }
+  return true;
+}
+
 static std::optional<GeometrySet> load_geometry(const DictionaryValue &io_geometry,
                                                 const BlobReader &blob_reader,
                                                 const BlobReadSharing &blob_sharing);
@@ -1110,17 +1366,16 @@ static Volume *try_load_volume(const DictionaryValue &io_geometry, const BlobRea
   }
   openvdb::GridPtrVecPtr vdb_grids;
   if (std::optional<BlobSlice> vdb_slice = BlobSlice::deserialize(*io_vdb)) {
-    if (!blob_reader.read_as_stream(*vdb_slice,
-                                    [&](std::istream &stream) {
-                                      try {
-                                        openvdb::io::Stream vdb_stream{stream};
-                                        vdb_grids = vdb_stream.getGrids();
-                                        return true;
-                                      }
-                                      catch (...) {
-                                        return false;
-                                      }
-                                    }))
+    if (!blob_reader.read_as_stream(*vdb_slice, [&](std::istream &stream) {
+          try {
+            openvdb::io::Stream vdb_stream{stream};
+            vdb_grids = vdb_stream.getGrids();
+            return true;
+          }
+          catch (...) {
+            return false;
+          }
+        }))
     {
       return nullptr;
     }
@@ -1178,6 +1433,9 @@ static std::optional<GeometrySet> load_geometry(const DictionaryValue &io_geomet
                                                 const BlobReadSharing &blob_sharing)
 {
   GeometrySet geometry;
+  if (!load_legacy_curve_components(io_geometry, blob_reader, blob_sharing, geometry)) {
+    return std::nullopt;
+  }
   if (io_geometry.lookup("mesh")) {
     Mesh *mesh = try_load_mesh(io_geometry, blob_reader, blob_sharing);
     if (!mesh) {
@@ -1343,6 +1601,60 @@ static std::shared_ptr<DictionaryValue> serialize_geometry_set(const GeometrySet
                                                                BlobWriteSharing &blob_sharing)
 {
   auto io_geometry = std::make_shared<DictionaryValue>();
+  auto store_curve = [&](const Curve &curve, const float4x4 &transform, DictionaryValue &item) {
+    item.append_int("schema", 1);
+    const std::string data = curve_io::bake_data(curve);
+    item.append("data", blob_writer.write(data.data(), data.size()).serialize());
+    auto matrix = item.append_array("transform");
+    for (const int i : IndexRange(16)) {
+      matrix->append_double(transform.base_ptr()[i]);
+    }
+  };
+  if (const auto *sheets = geometry.get_component<SheetComponent>()) {
+    io_geometry->append_int("sheet_data_schema", 2);
+    auto empty_paths = io_geometry->append_array("sheet_empty_paths");
+    for (const auto &path : sheets->empty_paths) {
+      auto array = empty_paths->append_array();
+      for (const int value : path) {
+        array->append_int(value);
+      }
+    }
+    Set<std::string> system_attributes;
+    sheets->attributes()->foreach_attribute([&](const AttributeIter &attribute) {
+      if (attribute.is_builtin) {
+        system_attributes.add(attribute.name);
+      }
+    });
+    io_geometry->append(
+        "sheet_attributes",
+        serialize_attributes(*sheets->attributes(), blob_writer, blob_sharing, system_attributes));
+    auto items = io_geometry->append_array("sheets");
+    for (const int i : IndexRange(sheets->bodies_num())) {
+      auto item = items->append_dict();
+      store_curve(*sheets->get(i), sheets->transform(i), *item);
+      auto identity = item->append_dict("identity");
+      const auto &id = sheets->identity(i);
+      identity->append_str("owner", std::to_string(id.owner));
+      identity->append_str("occurrence", std::to_string(id.occurrence));
+      identity->append_str("parent", std::to_string(id.parent));
+      auto path = item->append_array("path");
+      for (const int value : sheets->path(i)) {
+        path->append_int(value);
+      }
+      item->append("lineage", serialize_sheet_lineage(sheets->version(i)));
+      const auto &status = sheets->status(i);
+      item->append_bool("success", status.success);
+      item->append_bool("skipped", status.skipped);
+      item->append_int("input_index", status.input_index);
+      item->append_int("tool_index", status.tool_index);
+      item->append_str("error", status.error);
+    }
+  }
+  if (const auto *sketch = geometry.get_component<SketchComponent>()) {
+    if (const Curve *curve = sketch->get()) {
+      store_curve(*curve, sketch->transform(), *io_geometry->append_dict("sketch"));
+    }
+  }
   if (geometry.has_mesh()) {
     const Mesh &mesh = *geometry.get_mesh();
     auto io_mesh = io_geometry->append_dict("mesh");
@@ -2054,17 +2366,16 @@ static std::optional<SocketValueVariant> deserialize_bake_item(const DictionaryV
       return {};
     }
     openvdb::GridPtrVecPtr vdb_grids;
-    if (!blob_reader.read_as_stream(*vdb_slice,
-                                    [&](std::istream &stream) {
-                                      try {
-                                        openvdb::io::Stream vdb_stream{stream};
-                                        vdb_grids = vdb_stream.getGrids();
-                                        return true;
-                                      }
-                                      catch (...) {
-                                        return false;
-                                      }
-                                    }))
+    if (!blob_reader.read_as_stream(*vdb_slice, [&](std::istream &stream) {
+          try {
+            openvdb::io::Stream vdb_stream{stream};
+            vdb_grids = vdb_stream.getGrids();
+            return true;
+          }
+          catch (...) {
+            return false;
+          }
+        }))
     {
       return {};
     }

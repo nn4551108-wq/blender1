@@ -14,6 +14,7 @@
 #include "BKE_attribute_legacy_convert.hh"
 #include "BKE_bake_attribute_field.hh"
 #include "BKE_bake_values.hh"
+#include "BKE_curve_geometry_io.hh"
 #include "BKE_curves.hh"
 #include "BKE_geometry_fields.hh"
 #include "BKE_grease_pencil.hh"
@@ -189,6 +190,7 @@ class RuntimeToBakeValue {
                  GeometryComponent::Type::GreasePencil,
                  GeometryComponent::Type::Curve,
                  GeometryComponent::Type::Instance,
+                 GeometryComponent::Type::Sheet,
              })
         {
           if (!prev_geo->has(type)) {
@@ -307,6 +309,11 @@ class RuntimeToBakeValue {
   void runtime_to_bake__GeometrySet(GeometrySet &geometry)
   {
     geometry.ensure_owns_all_data();
+    curve_io::prepare_bake(geometry, data_block_map_);
+    if (geometry.has<SheetComponent>()) {
+      this->runtime_to_bake__AttributeStorage(
+          geometry.get_component_for_write<SheetComponent>().body_attributes_for_write());
+    }
     if (geometry.has_bundle()) {
       nodes::BundlePtr &bundle_ptr = geometry.bundle_ptr();
       nodes::Bundle &bundle = bundle_ptr.ensure_mutable_inplace();
@@ -527,6 +534,11 @@ class BakeToRuntimeValue {
 
   void bake_to_runtime__GeometrySet(GeometrySet &geometry)
   {
+    curve_io::restore_bake(geometry, data_block_map_);
+    if (geometry.has<SheetComponent>()) {
+      this->bake_to_runtime__AttributeStorage(
+          geometry.get_component_for_write<SheetComponent>().body_attributes_for_write());
+    }
     if (geometry.has_bundle()) {
       nodes::BundlePtr &bundle_ptr = geometry.bundle_ptr();
       nodes::Bundle &bundle = bundle_ptr.ensure_mutable_inplace();

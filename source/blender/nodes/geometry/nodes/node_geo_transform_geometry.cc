@@ -71,6 +71,11 @@ static void report_errors(GeoNodeExecParams &params,
     params.error_message_add(NodeWarningType::Warning,
                              TIP_("Volume scale is lower than permitted by OpenVDB"));
   }
+  if (errors.sheet_uneven_scale) {
+    params.error_message_add(
+        NodeWarningType::Warning,
+        TIP_("Sheet bodies scaled unevenly: the sheet operations after this refuse them"));
+  }
 }
 
 static void node_geo_exec(GeoNodeExecParams params)

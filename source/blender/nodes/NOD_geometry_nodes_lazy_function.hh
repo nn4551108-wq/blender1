@@ -24,6 +24,7 @@
  * #lazy_function::Graph is build that can be used when evaluating the graph (e.g. for logging).
  */
 
+#include <atomic>
 #include <variant>
 
 #include "FN_lazy_function_graph.hh"
@@ -212,6 +213,8 @@ struct GeoNodesOperatorData {
 };
 
 struct GeoNodesCallData {
+  /** One cancellation flag per modifier evaluation, shared by nested and parallel Sheet calls. */
+  std::shared_ptr<std::atomic_bool> sheet_cancelled;
   /**
    * Top-level node tree of the current evaluation.
    */

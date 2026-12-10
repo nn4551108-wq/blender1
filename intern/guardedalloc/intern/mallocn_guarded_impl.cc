@@ -381,6 +381,100 @@ void *MEM_guarded_dupallocN(const void *vmemh)
   return newp;
 }
 
+void *MEM_guarded_reallocN_id(void *vmemh, size_t len, const char *str)
+{
+  PRF_scope(blender::ProfileCategory::Core);
+  void *newp = nullptr;
+
+  if (vmemh) {
+    MemHead *memh = static_cast<MemHead *>(vmemh);
+    memh--;
+
+    if ((memh->flag & MEMHEAD_FLAG_NONTRIVIAL_DESTRUCTOR) != 0) {
+      report_error_on_address(
+          vmemh,
+          "Attempt to use C-style MEM_realloc_uninitialized on a pointer created with "
+          "CPP-style MEM_new or new\n");
+    }
+
+    if (memh->alignment == 0) [[likely]] {
+      newp = MEM_guarded_mallocN(len, memh->name);
+    }
+    else {
+      newp = MEM_guarded_mallocN_aligned(
+          len, size_t(memh->alignment), memh->name, DestructorType::Trivial);
+    }
+
+    if (newp) {
+      if (len < memh->len) {
+        /* shrink */
+        memcpy(newp, vmemh, len);
+      }
+      else {
+        /* grow (or remain same size) */
+        memcpy(newp, vmemh, memh->len);
+      }
+    }
+
+    MEM_guarded_freeN(vmemh, DestructorType::Trivial);
+  }
+  else {
+    newp = MEM_guarded_mallocN(len, str);
+  }
+
+  return newp;
+}
+
+void *MEM_guarded_recallocN_id(void *vmemh, size_t len, const char *str)
+{
+  PRF_scope(blender::ProfileCategory::Core);
+  void *newp = nullptr;
+
+  if (vmemh) {
+    MemHead *memh = static_cast<MemHead *>(vmemh);
+    memh--;
+
+    if ((memh->flag & MEMHEAD_FLAG_NONTRIVIAL_DESTRUCTOR) != 0) {
+      report_error_on_address(
+          vmemh,
+          "Attempt to use C-style MEM_realloc_zeroed on a pointer created with "
+          "CPP-style MEM_new or new\n");
+    }
+
+    if (memh->alignment == 0) [[likely]] {
+      newp = MEM_guarded_mallocN(len, memh->name);
+    }
+    else {
+      newp = MEM_guarded_mallocN_aligned(
+          len, size_t(memh->alignment), memh->name, DestructorType::Trivial);
+    }
+
+    if (newp) {
+      if (len < memh->len) {
+        /* shrink */
+        memcpy(newp, vmemh, len);
+      }
+      else {
+        memcpy(newp, vmemh, memh->len);
+
+        if (len > memh->len) {
+          /* grow */
+          /* zero new bytes */
+          memset(((char *)newp) + memh->len, 0, len - memh->len);
+        }
+      }
+    }
+
+    MEM_guarded_freeN(vmemh, DestructorType::Trivial);
+  }
+  else {
+    newp = MEM_guarded_callocN(len, str);
+  }
+
+  return newp;
+}
+
+
 #ifdef DEBUG_BACKTRACE_EXECINFO
 static void make_memhead_backtrace(MemHead *memh)
 {
@@ -465,6 +559,7 @@ void *MEM_guarded_mallocN(size_t len, const char *str)
 
   if (memh) [[likely]] {
     make_memhead_header(memh, len, str, DestructorType::Trivial);
+    memory_scope_alloc(memh + 1, len);
 
     if (len) [[likely]] {
       if (malloc_debug_memset) [[unlikely]] {
@@ -570,6 +665,7 @@ void *MEM_guarded_mallocN_aligned(size_t len,
     memh = (MemHead *)((char *)memh + extra_padding);
 
     make_memhead_header(memh, len, str, destructor_type);
+    memory_scope_alloc(memh + 1, len);
     memh->alignment = short(alignment);
     if (len) [[likely]] {
       if (malloc_debug_memset) [[unlikely]] {
@@ -621,6 +717,7 @@ void *MEM_guarded_callocN(size_t len, const char *str)
 
   if (memh) {
     make_memhead_header(memh, len, str, DestructorType::Trivial);
+    memory_scope_alloc(memh + 1, len);
 #ifdef DEBUG_MEMCOUNTER
     if (_mallocn_count == DEBUG_MEMCOUNTER_ERROR_VAL) {
       memcount_raise(__func__);
@@ -1131,6 +1228,7 @@ static void remlink(volatile localListBase *listbase, void *vlink)
 
 static void rem_memblock(MemHead *memh)
 {
+  memory_scope_free(memh + 1);
   mem_lock_thread();
   remlink(membase, &memh->next);
   if (memh->prev) {

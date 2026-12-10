@@ -49,6 +49,9 @@ void ED_operatortypes_uvedit();
 void ED_operatormacros_uvedit();
 void ED_keymap_uvedit(wmKeyConfig *keyconf);
 
+/* NURBS UV functions */
+void nurbsuv_set_selected_all(bContext *C, bool selected);
+
 /**
  * Be careful when using this, it bypasses all synchronization options.
  */

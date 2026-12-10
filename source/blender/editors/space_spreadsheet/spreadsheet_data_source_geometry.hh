@@ -97,6 +97,29 @@ class VolumeDataSource : public DataSource {
   int tot_rows() const override;
 };
 
+/**
+ * The elements of the sheet bodies (GN4 of memo/geometry_nodes_port_plan.md): their faces
+ * (#bke::AttrDomain::Face), coedges (Edge), vertices (Point) or tags (Corner), one row each, the
+ * bodies one after another.
+ */
+class SheetDataSource : public DataSource {
+  const bke::GeometrySet geometry_set_;
+  bke::AttrDomain domain_;
+  /** For each row: the body and the element (a #CurveSheetFace and so on). */
+  Vector<std::pair<int, const void *>> rows_;
+
+ public:
+  SheetDataSource(bke::GeometrySet geometry_set, bke::AttrDomain domain);
+
+  void foreach_default_column_ids(
+      FunctionRef<void(const SpreadsheetColumnID &, bool is_extra)> fn) const override;
+
+  std::unique_ptr<ColumnValues> get_column_values(
+      const SpreadsheetColumnID &column_id) const override;
+
+  int tot_rows() const override;
+};
+
 #ifdef WITH_OPENVDB
 
 class VolumeGridDataSource : public DataSource {

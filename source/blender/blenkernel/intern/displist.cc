@@ -6,6 +6,9 @@
  * \ingroup bke
  */
 
+#include "nurbs_debug_log.hh"
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <numeric>
 
@@ -20,6 +23,7 @@
 #include "BLI_index_range.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
+#include "BLI_math_matrix.hh"
 #include "BLI_math_rotation_c.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_math_vector_c.hh"
@@ -32,6 +36,7 @@
 #include "BLI_vector.hh"
 
 #include "BKE_anim_path.h"
+#include "BKE_attribute.hh"
 #include "BKE_curve.hh"
 #include "BKE_curve_legacy_convert.hh"
 #include "BKE_displist.h"
@@ -42,6 +47,7 @@
 #include "BKE_modifier.hh"
 #include "BKE_object.hh"
 #include "BKE_object_types.hh"
+#include "BKE_sheet_kernel.hh"
 #include "BKE_vfont.hh"
 
 #include "DEG_depsgraph.hh"
@@ -60,6 +66,9 @@ static void displist_elem_free(DispList *dl)
     }
     if (dl->index) {
       MEM_delete(dl->index);
+    }
+    if (dl->uv_coords) {
+      MEM_delete(dl->uv_coords);
     }
     MEM_delete(dl);
   }
@@ -233,7 +242,14 @@ static void curve_to_displist(const Curve *cu,
       dl->charidx = nu.charidx;
       dl->type = is_cyclic ? DL_POLY : DL_SEGM;
 
-      BKE_nurb_makeCurve(&nu, dl->verts, nullptr, nullptr, nullptr, resolution, sizeof(float[3]));
+      BKE_nurb_makeCurve(&nu,
+                         dl->verts,
+                         nullptr,
+                         nullptr,
+                         nullptr,
+                         resolution,
+                         sizeof(float[3]),
+                         cu->tess_mode);
     }
     else if (nu.type == CU_POLY) {
       const int len = nu.pntsu;
@@ -1029,6 +1045,45 @@ static bool do_curve_implicit_mesh_conversion(const Curve *curve,
   return false;
 }
 
+/**
+ * The mesh of the bodies of `sheet`, in the geometry's space. Several bodies are tessellated as
+ * one curve holding all their surfaces, each moved by its body's matrix: a NURBS surface moves
+ * exactly with its control points, and its trims are in its own parameters.
+ */
+static Mesh *sheet_component_mesh(const bke::SheetComponent &sheet)
+{
+  /* Empty branches are persistent data, so SheetComponent::is_empty() can be false
+   * without any body to tessellate (for example a regularized Boolean result). */
+  if (sheet.bodies_num() == 0) {
+    return nullptr;
+  }
+  if (sheet.bodies_num() == 1) {
+    Mesh *mesh = BKE_sheet_mesh(sheet.get(0));
+    if (mesh != nullptr) {
+      bke::mesh_transform(*mesh, sheet.transform(0), false);
+    }
+    return mesh;
+  }
+  Curve *all = id_cast<Curve *>(BKE_id_copy_ex(
+      nullptr, &sheet.get(0)->id, nullptr, LIB_ID_COPY_LOCALIZE | LIB_ID_COPY_NO_ANIMDATA));
+  BKE_nurbList_free(&all->nurb);
+  for (const int i : IndexRange(sheet.bodies_num())) {
+    const float4x4 &transform = sheet.transform(i);
+    for (const Nurb &nu : listbase_typed<Nurb>(sheet.get(i)->nurb)) {
+      Nurb *moved = BKE_nurb_duplicate(&nu);
+      if (moved->bp != nullptr) {
+        for (BPoint &bp : MutableSpan(moved->bp, moved->pntsu * moved->pntsv)) {
+          copy_v3_v3(bp.vec, math::transform_point(transform, float3(bp.vec)));
+        }
+      }
+      BLI_addtail(&all->nurb, moved);
+    }
+  }
+  Mesh *mesh = BKE_sheet_mesh(all);
+  BKE_id_free(nullptr, all);
+  return mesh;
+}
+
 static bke::GeometrySet curve_calc_modifiers_post(Depsgraph *depsgraph,
                                                   const Scene *scene,
                                                   Object *ob,
@@ -1099,6 +1154,17 @@ static bke::GeometrySet curve_calc_modifiers_post(Depsgraph *depsgraph,
     }
   }
 
+  /* A node tree that ends in sheet bodies and no mesh: the bodies are what the object shows. */
+  if (ob->type == OB_SURF && !geometry_set.has_mesh()) {
+    if (const bke::SheetComponent *sheet = geometry_set.get_component<bke::SheetComponent>()) {
+      if (!sheet->is_empty()) {
+        if (Mesh *mesh = sheet_component_mesh(*sheet)) {
+          geometry_set.replace_mesh(mesh);
+        }
+      }
+    }
+  }
+
   if (geometry_set.has_mesh()) {
     Mesh *final_mesh = geometry_set.get_mesh_for_write();
     STRNCPY(final_mesh->id.name, cu->id.name);
@@ -1139,6 +1205,34 @@ static void displist_surf_indices(DispList *dl)
   }
 }
 
+/**
+ * Whether the trim loop `inner` lies inside `outer`, judged by its first control point.
+ * Sheet trims are polylines in UV through their control points.
+ */
+static bool sheet_trim_inside(const NurbTrim &inner, const NurbTrim &outer)
+{
+  const Nurb *in = static_cast<const Nurb *>(inner.nurb_list.first());
+  const Nurb *out = static_cast<const Nurb *>(outer.nurb_list.first());
+  if (in == nullptr || out == nullptr || in->bp == nullptr || out->bp == nullptr || in->pntsu < 1 ||
+      out->pntsu < 3)
+  {
+    return true;
+  }
+  const float px = in->bp[0].vec[0];
+  const float py = in->bp[0].vec[1];
+  bool inside = false;
+  for (int i = 0, j = out->pntsu - 1; i < out->pntsu; j = i++) {
+    const float *a = out->bp[i].vec;
+    const float *b = out->bp[j].vec;
+    if (((a[1] > py) != (b[1] > py)) && (px < (b[0] - a[0]) * (py - a[1]) / (b[1] - a[1]) + a[0])) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+#include "displist_sheet_tessellate.inc"
+
 static bke::GeometrySet evaluate_surface_object(Depsgraph *depsgraph,
                                                 const Scene *scene,
                                                 Object *ob,
@@ -1159,9 +1253,12 @@ static bke::GeometrySet evaluate_surface_object(Depsgraph *depsgraph,
 
   BKE_curve_calc_modifiers_pre(depsgraph, scene, ob, deformed_nurbs, deformed_nurbs, for_render);
 
-  for (const Nurb &nu : *deformed_nurbs) {
+  /* A surface whose trims have several exterior regions (a sheet face that a boolean
+   * split into separate pieces) is tessellated once per region: its trims are
+   * intersected one after another, so together they would leave nothing. */
+  auto tessellate = [&](const Nurb &nu, const int nu_index) {
     if (!(for_render || nu.hide == 0) || !BKE_nurb_check_valid_uv(&nu)) {
-      continue;
+      return;
     }
 
     const int resolu = (for_render && cu->resolu_ren) ? cu->resolu_ren : nu.resolu;
@@ -1188,35 +1285,224 @@ static bke::GeometrySet evaluate_surface_object(Depsgraph *depsgraph,
         dl->type = DL_SEGM;
       }
 
-      BKE_nurb_makeCurve(&nu, data, nullptr, nullptr, nullptr, resolu, sizeof(float[3]));
+      BKE_nurb_makeCurve(
+          &nu, data, nullptr, nullptr, nullptr, resolu, sizeof(float[3]), cu->tess_mode);
     }
     else {
-      const int len = (nu.pntsu * resolu) * (nu.pntsv * resolv);
-
       DispList *dl = MEM_new_zeroed<DispList>(__func__);
-      dl->verts = MEM_new_array_uninitialized<float>(3 * size_t(len), __func__);
       BLI_addtail(r_dispbase, dl);
 
       dl->col = nu.mat_nr;
       dl->charidx = nu.charidx;
       dl->rt = nu.flag;
 
-      float *data = dl->verts;
       dl->type = DL_SURF;
 
-      dl->parts = (nu.pntsu * resolu); /* in reverse, because makeNurbfaces works that way */
-      dl->nr = (nu.pntsv * resolv);
-      if (nu.flagv & CU_NURB_CYCLIC) {
-        dl->flag |= DL_CYCL_U; /* reverse too! */
+      /* Compute grid size matching evaluation sampling rules (respect cyclic/endpoint). */
+      const bool u_cyclic = (nu.flagu & CU_NURB_CYCLIC) != 0;
+      const bool v_cyclic = (nu.flagv & CU_NURB_CYCLIC) != 0;
+      int spans_u = u_cyclic ? nu.pntsu : std::max(nu.pntsu - nu.orderu + 1, 1);
+      int spans_v = v_cyclic ? nu.pntsv : std::max(nu.pntsv - nu.orderv + 1, 1);
+      /* An open direction samples both ends, as #BKE_nurb_make_displist does. */
+      const int grid_u = spans_u * resolu + (u_cyclic ? 0 : 1);
+      const int grid_v = spans_v * resolv + (v_cyclic ? 0 : 1);
+
+      dl->parts = grid_v; /* rows (V) */
+      dl->nr = grid_u;    /* columns (U) */
+      /* Map flags correctly. */
+      if (u_cyclic) {
+        dl->flag |= DL_CYCL_U;
       }
-      if (nu.flagu & CU_NURB_CYCLIC) {
+      if (v_cyclic) {
         dl->flag |= DL_CYCL_V;
       }
+      /* Sheet faces share this nurb index with #CurveSheetFace.nu_index. The mesh keeps it
+       * so selection can paint these triangles instead of a second grid. */
+      if (!BLI_listbase_is_empty(&cu->sheet_faces)) {
+        dl->flag |= DL_SHEET_NU;
+        dl->sheet_nu = nu_index;
+        /* A single face has no internal boundary to cross, including periodic charts. */
+        int face_count = 0;
+        for (const CurveSheetFace &face : cu->sheet_faces) {
+          if (face.nu_index == nu_index) {
+            dl->sheet_face = face.face_id;
+            face_count++;
+          }
+        }
+        if (face_count != 1) {
+          dl->sheet_face = 0;
+        }
+      }
 
-      BKE_nurb_makeFaces(&nu, data, 0, resolu, resolv);
+      /* Check if surface has trim curves */
+      bool has_trims = !BLI_listbase_is_empty(&nu.trims);
 
-      /* gl array drawing: using indices */
-      displist_surf_indices(dl);
+      if (has_trims) {
+        /* Use trim-aware mesh generation */
+        Nurb *nu_mutable = const_cast<Nurb *>(&nu);
+
+        /* Diagnostic only. Uncut cells are kept or dropped in
+         * BKE_nurb_compute_trimmed_UV_mesh from the region after the last boolean,
+         * not from trims.first. */
+        int dl_entry_trim_count = BLI_listbase_count(&nu_mutable->trims);
+        int dl_entry_first_type = 0;
+        if (dl_entry_trim_count > 0) {
+          NurbTrim *dl_entry_nt = (NurbTrim *)nu_mutable->trims.first();
+          dl_entry_first_type = dl_entry_nt->type;
+        }
+        NURBS_DLOG(
+                "[H2 SIMPLIFIED] DISPLIST: ob=%s nu=%p trims=%d first_type=%d\n",
+                ob->id.name, (void *)nu_mutable, dl_entry_trim_count, dl_entry_first_type);
+
+        /* Compute trimmed UV mesh (stores in nu->UV_verts, nu->UV_idxs) */
+        BKE_nurb_compute_trimmed_UV_mesh(nu_mutable);
+
+        if (nu_mutable->UV_verts && nu_mutable->UV_idxs && nu_mutable->UV_verts_count > 0) {
+          /* Convert UV mesh to 3D coordinates */
+          int num_verts = nu_mutable->UV_verts_count;
+          int num_tris = nu_mutable->UV_tri_count;
+
+          /* Allocate DispList arrays */
+          float (*coords)[3] = (float(*)[3])MEM_mallocN(sizeof(*coords) * num_verts, "trimmed_surf_verts");
+          float (*nors)[3] = (float(*)[3])MEM_mallocN(sizeof(*nors) * num_verts, "trimmed_surf_nors");
+
+          /* Get NURBS parameter domain */
+          float umin, umax, vmin, vmax;
+          BKE_nurbs_domain(nu_mutable, &umin, &umax, &vmin, &vmax);
+
+          /* Evaluate 3D position for each UV vertex */
+          for (int i = 0; i < num_verts; i++) {
+            /* UV coordinates are stored as [x, y] (GridMeshCoord has only 2 floats) */
+            float u = nu_mutable->UV_verts[i * 2 + 0];
+            float v = nu_mutable->UV_verts[i * 2 + 1];
+
+            /* Map from UV space [0,1] to parameter space [umin,umax] x [vmin,vmax].
+             * Cyclic evaluation has to see the periodic flags. UV 1 is the same point as
+             * UV 0; sampling it as umin makes the two seam columns bitwise identical. */
+            const bool u_cyclic = (nu_mutable->flagu & CU_NURB_CYCLIC) != 0;
+            const bool v_cyclic = (nu_mutable->flagv & CU_NURB_CYCLIC) != 0;
+            float param_u = umin + u * (umax - umin);
+            float param_v = vmin + v * (vmax - vmin);
+            if (u_cyclic && u >= 1.0f - 1.0e-6f) {
+              param_u = umin;
+            }
+            if (v_cyclic && v >= 1.0f - 1.0e-6f) {
+              param_v = vmin;
+            }
+
+            /* Evaluate NURBS surface at (u,v) */
+            BPoint out[3]; // { surf_pt, u_deriv, v_deriv }
+            BKE_nurbs_surf_eval(param_u, param_v,
+                                nu_mutable->pntsu, nu_mutable->orderu, nu_mutable->knotsu,
+                                nu_mutable->pntsv, nu_mutable->orderv, nu_mutable->knotsv,
+                                nu_mutable->bp, 1, out, nullptr, u_cyclic, v_cyclic);
+
+            copy_v3_v3(coords[i], out[0].vec);
+
+            /* Compute normal from cross product of derivatives. A pole sample gets
+             * zero, mesh conversion then uses the averaged normal there. */
+            float normal[3] = {0.0f, 0.0f, 0.0f};
+            const float len_u = len_v3(out[1].vec);
+            const float len_v = len_v3(out[2].vec);
+            if (std::isfinite(len_u) && std::isfinite(len_v) &&
+                std::min(len_u, len_v) > 1.0e-4f * std::max(len_u, len_v))
+            {
+              cross_v3_v3v3(normal, out[1].vec, out[2].vec);
+              normalize_v3(normal);
+            }
+            copy_v3_v3(nors[i], normal);
+          }
+
+          /* Set up DispList for indexed triangles */
+          dl->verts = (float *)coords;
+          dl->nors = (float *)nors;
+
+          /* Copy indices */
+          dl->index = (int *)MEM_mallocN(sizeof(int) * num_tris * 3, "trimmed_surf_indices");
+          memcpy(dl->index, nu_mutable->UV_idxs, sizeof(int) * num_tris * 3);
+          dl->totindex = num_tris * 3;
+
+          /* [ROOT FIX] Copy UV coordinates for mesh conversion */
+          dl->uv_coords = (float *)MEM_mallocN(sizeof(float) * num_verts * 2, "trimmed_surf_uvs");
+          memcpy(dl->uv_coords, nu_mutable->UV_verts, sizeof(float) * num_verts * 2);
+
+          dl->type = DL_INDEX3;
+          dl->nr = num_verts;     /* For DL_INDEX3, nr = number of vertices */
+          dl->parts = num_tris;   /* For DL_INDEX3, parts = number of triangles */
+
+          /* Clear UV mesh cache (transfer ownership to DispList) */
+          BKE_nurbs_cached_UV_mesh_clear(nu_mutable, true);
+        }
+        else {
+          /* Fallback: if trimmed UV mesh wasn't generated, create standard NURBS displist. */
+          BKE_nurb_make_displist(nu_mutable, dl);
+          if (dl->type == DL_SURF) {
+            displist_surf_indices(dl);
+          }
+        }
+      }
+      else {
+        /* Standard NURBS meshing without trim */
+        BKE_nurb_make_displist(const_cast<Nurb *>(&nu), dl);
+
+        /* gl array drawing: using indices */
+        if (dl->type == DL_SURF) {
+          displist_surf_indices(dl);
+        }
+      }
+    }
+  };
+  int nu_index = 0;
+  for (const Nurb &nu : *deformed_nurbs) {
+    const int index = nu_index++;
+    if ((for_render || nu.hide == 0) && nu.pntsv > 1 && BKE_nurb_check_valid_uv(&nu) &&
+        sheet_tessellate(*cu,
+                         nu,
+                         index,
+                         (for_render && cu->resolu_ren) ? cu->resolu_ren : nu.resolu,
+                         (for_render && cu->resolv_ren) ? cu->resolv_ren : nu.resolv,
+                         r_dispbase))
+    {
+      continue;
+    }
+    int exteriors = 0;
+    for (const NurbTrim &nt : nu.trims) {
+      exteriors += (nt.type == CU_TRIM_EXTERIOR) ? 1 : 0;
+    }
+    if (exteriors < 2) {
+      tessellate(nu, index);
+      continue;
+    }
+    for (int k = 0; k < exteriors; k++) {
+      Nurb *part = BKE_nurb_duplicate(&nu);
+      int seen = 0;
+      const NurbTrim *exterior = nullptr;
+      for (NurbTrim &nt : listbase_typed<NurbTrim>(part->trims).items_mutable()) {
+        if (nt.type == CU_TRIM_EXTERIOR && seen++ != k) {
+          BLI_remlink(&part->trims, &nt);
+          BKE_nurbTrim_free(&nt);
+        }
+        else if (nt.type == CU_TRIM_EXTERIOR) {
+          exterior = &nt;
+        }
+      }
+      /* A sheet hole outside this region belongs to another one. One that holds the region, as
+       * the hole around a face that sits in it, would take the whole region away. */
+      if (exterior != nullptr && (exterior->flag & CU_TRIM_FROM_SHEET) != 0) {
+        for (NurbTrim &nt : listbase_typed<NurbTrim>(part->trims).items_mutable()) {
+          if (nt.type == CU_TRIM_INTERIOR && (nt.flag & CU_TRIM_FROM_SHEET) != 0 &&
+              !sheet_trim_inside(nt, *exterior))
+          {
+            BLI_remlink(&part->trims, &nt);
+            BKE_nurbTrim_free(&nt);
+          }
+        }
+      }
+      for (NurbTrim &nt : part->trims) {
+        nt.parent_nurb = part;
+      }
+      tessellate(*part, index);
+      BKE_nurb_free(part);
     }
   }
 
@@ -1226,7 +1512,49 @@ static bke::GeometrySet evaluate_surface_object(Depsgraph *depsgraph,
   if (!geometry_set.has_mesh()) {
     geometry_set.replace_mesh(BKE_mesh_new_nomain(0, 0, 0, 0));
   }
+  /* Selection reads body membership from the evaluated mesh. It must not recompute
+   * cavity containment on every hover or redraw, nor invalidate the geometry cache. */
+  Mesh *mesh = geometry_set.get_mesh_for_write();
+  const VArraySpan<int> face_ids(
+      *mesh->attributes().lookup<int>(".sheet_face", bke::AttrDomain::Face));
+  if (!face_ids.is_empty() && !mesh->attributes().contains(".sheet_body")) {
+    Map<int, int> body_of;
+    for (const Vector<int> &body : bke::sheet::bodies(*cu)) {
+      const int key = *std::min_element(body.begin(), body.end());
+      for (const int face : body) {
+        body_of.add(face, key);
+      }
+    }
+    auto bodies = mesh->attributes_for_write().lookup_or_add_for_write_span<int>(
+        ".sheet_body", bke::AttrDomain::Face);
+    for (const int face : face_ids.index_range()) {
+      bodies.span[face] = body_of.lookup_default(face_ids[face], 0);
+    }
+    bodies.finish();
+  }
   return geometry_set;
+}
+
+Mesh *BKE_sheet_mesh(const Curve *cu)
+{
+  if (cu == nullptr || BLI_listbase_is_empty(&cu->nurb)) {
+    return nullptr;
+  }
+  /* A surface object of its own, outside of Main and without modifiers: the same tessellation
+   * as the object the body came from, with no depsgraph or scene to look at. It only reads the
+   * curve; the surfaces it tessellates are copies in its curve cache. */
+  Object *ob = BKE_object_add_only_object(nullptr, OB_SURF, "SheetMesh");
+  ob->data = &const_cast<Curve *>(cu)->id;
+  ob->runtime->curve_cache = MEM_new_zeroed<CurveCache>(__func__);
+  bke::GeometrySet geometry = evaluate_surface_object(
+      nullptr, nullptr, ob, false, &ob->runtime->curve_cache->disp);
+  Mesh *mesh = geometry.has_mesh() ?
+                   geometry.get_component_for_write<bke::MeshComponent>().release() :
+                   nullptr;
+  BKE_object_free_curve_cache(ob);
+  ob->data = nullptr;
+  BKE_id_free(nullptr, ob);
+  return mesh;
 }
 
 static void rotateBevelPiece(const Curve *cu,

@@ -9,6 +9,7 @@
  */
 
 #include <iosfwd>
+#include <memory>
 #include <optional>
 
 #include "BLI_bounds_types.hh"
@@ -20,11 +21,13 @@
 #include "BLI_vector_set.hh"
 
 #include "BKE_attribute.hh"
+#include "BKE_attribute_storage.hh"
 
 namespace blender {
 
 struct Curves;
 struct Curve;
+struct Object;
 struct Mesh;
 struct PointCloud;
 struct Volume;
@@ -48,7 +51,7 @@ using BundlePtr = ImplicitSharingPtr<Bundle>;
 
 namespace bke {
 
-#define GEO_COMPONENT_TYPE_ENUM_SIZE 7
+#define GEO_COMPONENT_TYPE_ENUM_SIZE 9
 
 enum class GeometryOwnershipType {
   /* The geometry is owned. This implies that it can be changed. */
@@ -82,6 +85,10 @@ class GeometryComponent : public ImplicitSharingMixin {
     Curve = 4,
     Edit = 5,
     GreasePencil = 6,
+    /** A trimmed NURBS body with its topology: #SheetComponent. */
+    Sheet = 7,
+    /** A solved constraint sketch: #SketchComponent. */
+    Sketch = 8,
   };
 
  private:
@@ -844,6 +851,203 @@ class GreasePencilComponent : public GeometryComponent {
 
   std::optional<AttributeAccessor> attributes() const final;
   std::optional<MutableAttributeAccessor> attributes_for_write() final;
+};
+
+/**
+ * Sheet bodies: the trimmed NURBS faces of a surface object with their shared edges, vertices
+ * and tags (#Curve.sheet_faces and the lists after it), each in a #Curve outside of Main. A body's
+ * coordinates are in a space of its own; its #transform takes them into the space of the geometry
+ * set, as the other components are in. Transforming the geometry changes the matrix, not the
+ * exact geometry: the operations that combine two bodies place them by their matrices.
+ * See memo/geometry_nodes_port_plan.md (GN1, GN4).
+ */
+/** Runtime provenance of a Sheet result. Links contain IDs, never pointers into a Curve.
+ * Domains are logical Edge, Face and Vertex, in that order. A null parent is a new owner. */
+struct SheetBodyVersion {
+  SheetBodyVersion();
+  /** Stable across disk Bake; never an address or a cache key. */
+  std::string token;
+  std::shared_ptr<const SheetBodyVersion> parent;
+  Vector<std::pair<int, int>> links[3];
+  Vector<int> ambiguous[3];
+};
+using SheetBodyVersionPtr = std::shared_ptr<const SheetBodyVersion>;
+
+inline bool sheet_versions_equal(const SheetBodyVersionPtr &a, const SheetBodyVersionPtr &b)
+{
+  return a && b && (a == b || a->token == b->token);
+}
+
+class SheetComponent : public GeometryComponent {
+ public:
+  /** Last operation on this item. Kept with unchanged geometry, never used as topology identity.
+   */
+  struct Status {
+    bool success = true;
+    bool skipped = false;
+    int input_index = -1;
+    int tool_index = -1;
+    std::string error;
+  };
+  struct Identity {
+    uint64_t owner = 0;
+    uint64_t occurrence = 0;
+    uint64_t parent = 0;
+  };
+  struct Body {
+    Curve *curve = nullptr;
+    float4x4 transform = float4x4::identity();
+    GeometryOwnershipType ownership = GeometryOwnershipType::Owned;
+    /** Runtime topology version, shared by unchanged copies, replaced by every writer. */
+    SheetBodyVersionPtr version;
+    Status status;
+    Identity identity;
+    Vector<int> path;
+  };
+
+ private:
+  Vector<Body> bodies_;
+  AttributeStorage body_attributes_;
+
+ public:
+  SheetComponent();
+  ~SheetComponent() override;
+  GeometryComponentPtr copy() const override;
+
+  void clear() override;
+  bool has_sheet() const;
+  /**
+   * Clear the component and replace it with `curve`, whose coordinates `transform` takes into the
+   * space of the geometry.
+   */
+  void replace(Curve *curve,
+               const float4x4 &transform,
+               GeometryOwnershipType ownership = GeometryOwnershipType::Owned,
+               SheetBodyVersionPtr version = {});
+  /** Add another body after the ones there are (a join, a realized instance). */
+  void add(Curve *curve,
+           const float4x4 &transform,
+           GeometryOwnershipType ownership = GeometryOwnershipType::Owned,
+           SheetBodyVersionPtr version = {});
+  /** Add a copy of `curve` outside of Main, which the component owns. */
+  void add_copy(const Curve &curve, const float4x4 &transform, SheetBodyVersionPtr version = {});
+  const SheetBodyVersionPtr &version(int index = 0) const;
+  const Status &status(int index = 0) const;
+  void set_status(int index, Status status);
+  const Identity &identity(int index = 0) const;
+  void set_identity(int index, Identity identity);
+  /** Detached scene output metadata; imported objects become new owners, retaining source IDs. */
+  std::string export_body_data(int index) const;
+  bool import_body_data(int index, StringRef data);
+  /** Return the first body's curve and take it out of the component; the caller owns it. */
+  Curve *release();
+
+  int bodies_num() const;
+  AttributeStorage &body_attributes_for_write()
+  {
+    return body_attributes_;
+  }
+  const AttributeStorage &body_attributes() const
+  {
+    return body_attributes_;
+  }
+  const Vector<int> &path(int index) const
+  {
+    return bodies_[index].path;
+  }
+  void set_path(int index, Span<int> path)
+  {
+    bodies_[index].path = path;
+  }
+  /** Empty branches remain data even when they have no body rows. */
+  Vector<Vector<int>> empty_paths;
+  Vector<int> domain_ids(AttrDomain domain, int body) const;
+  IndexRange domain_range(AttrDomain domain, int body) const;
+  int domain_size(AttrDomain domain) const;
+  enum class AttributeMerge { Default, First, Last, Sum, Average, Minimum, Maximum };
+  struct AttributeTransferResult {
+    int conflicts = 0;
+    int unmapped = 0;
+    int rejected = 0;
+  };
+  /** Transfer typed values by logical ID / direct lineage. Ambiguous merges use defaults,
+   * never an implicit average. Explicit aggregation composes lineage to the source version;
+   * First/Last use source domain order. Integer means round halfway away from zero.
+   * target rows correspond to source_body_indices (-1 means no source). */
+  AttributeTransferResult transfer_attributes(const SheetComponent &source,
+                                              Span<int> source_body_indices,
+                                              AttributeMerge merge = AttributeMerge::Default,
+                                              StringRef name = {});
+  void copy_body_attributes(const SheetComponent &source, int source_body, int target_body);
+  std::optional<AttributeAccessor> attributes() const override;
+  std::optional<MutableAttributeAccessor> attributes_for_write() override;
+  /** Copy bodies and body-domain attributes in the given order, without changing topology. */
+  GeometryComponentPtr gather_bodies(Span<int> indices) const;
+  /** The curve of the body `index`, null when there is none. */
+  const Curve *get(int index = 0) const;
+  /** The curve, writable: the component must be mutable; it owns the curve after this. */
+  Curve *get_for_write(int index = 0);
+  /** The matrix from the coordinates of body `index` to the space of the geometry. */
+  const float4x4 &transform(int index = 0) const;
+  /** Move every body by `matrix`, applied after their own matrices. */
+  void transform_all(const float4x4 &matrix);
+
+  /** No body has a face. */
+  bool is_empty() const final;
+  bool owns_direct_data() const override;
+  void ensure_owns_direct_data() override;
+
+  void count_memory(MemoryCounter &memory) const override;
+
+  static constexpr GeometryComponent::Type static_type = Type::Sheet;
+};
+
+/**
+ * A solved constraint sketch (GN9 of memo/geometry_nodes_port_plan.md), as a sketch object keeps
+ * it: a #Curve outside of Main whose system properties hold the sketch (#BKE_sketch_write_id) and
+ * whose NURBS are the curves it writes (#BKE_sketch_append_nurbs). The sheet nodes read it as they
+ * read a sketch object, so a body extruded from it has the same faces and tags. Its #transform
+ * takes the curve's coordinates into the space of the geometry. #source is the original sketch
+ * object it was solved from: the tags of an extrusion say which sketch it came from by that
+ * object, and it is only compared, never read.
+ */
+class SketchComponent : public GeometryComponent {
+ private:
+  Curve *curve_ = nullptr;
+  float4x4 transform_ = float4x4::identity();
+  const Object *source_ = nullptr;
+  GeometryOwnershipType ownership_ = GeometryOwnershipType::Owned;
+
+ public:
+  SketchComponent();
+  ~SketchComponent() override;
+  GeometryComponentPtr copy() const override;
+
+  void clear() override;
+  bool has_sketch() const;
+  /** Clear the component and replace it with `curve`, placed in the geometry by `transform`. */
+  void replace(Curve *curve,
+               const float4x4 &transform,
+               const Object *source,
+               GeometryOwnershipType ownership = GeometryOwnershipType::Owned);
+
+  /** The curve holding the sketch, null when there is none. */
+  const Curve *get() const;
+  /** The matrix from the curve's coordinates to the space of the geometry. */
+  const float4x4 &transform() const;
+  /** Move the sketch by `matrix`, applied after its own matrix. */
+  void transform_by(const float4x4 &matrix);
+  /** The original object the sketch was solved from, null when it came from none. */
+  const Object *source() const;
+
+  /** No sketch. */
+  bool is_empty() const final;
+  bool owns_direct_data() const override;
+  void ensure_owns_direct_data() override;
+
+  void count_memory(MemoryCounter &memory) const override;
+
+  static constexpr GeometryComponent::Type static_type = Type::Sketch;
 };
 
 bool attribute_is_builtin_on_component_type(const GeometryComponent::Type type, StringRef name);

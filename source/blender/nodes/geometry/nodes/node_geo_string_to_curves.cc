@@ -422,7 +422,7 @@ static Map<int, int> create_curve_instances(GeoNodeExecParams &params,
         cu, &cu.nurb, layout.char_codes[i], &charinfo, false, char_offset, 0, i, 1);
     Curves *curves_id = bke::curve_legacy_to_curves(cu);
     if (curves_id == nullptr) {
-      if (pivot_required) {
+      if (pivot_required && !layout.pivot_points.contains(layout.char_codes[i])) {
         layout.pivot_points.add_new(layout.char_codes[i], float3(0));
       }
       handles.add_new(layout.char_codes[i], instances.add_reference({}));
@@ -437,7 +437,7 @@ static Map<int, int> create_curve_instances(GeoNodeExecParams &params,
     float4x4 size_matrix = math::from_scale<float4x4>(float3(layout.final_font_size));
     curves.transform(size_matrix);
 
-    if (pivot_required) {
+    if (pivot_required && !layout.pivot_points.contains(layout.char_codes[i])) {
       float3 pivot_point = get_pivot_point(params, curves);
       layout.pivot_points.add_new(layout.char_codes[i], pivot_point);
     }

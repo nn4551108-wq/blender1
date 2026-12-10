@@ -48,6 +48,7 @@ components_supported_reordering()
         supported_types_and_domains.add(GeometryComponent::Type::Curve, AttrDomain::Curve);
         supported_types_and_domains.add(GeometryComponent::Type::PointCloud, AttrDomain::Point);
         supported_types_and_domains.add(GeometryComponent::Type::Instance, AttrDomain::Instance);
+        supported_types_and_domains.add(GeometryComponent::Type::Sheet, AttrDomain::SheetBody);
         return supported_types_and_domains;
       }();
   return supported_types_and_domains;
@@ -402,6 +403,9 @@ bke::GeometryComponentPtr reordered_component(const bke::GeometryComponent &src_
                                               const bke::AttributeFilter &attribute_filter)
 {
   BLI_assert(!src_component.is_empty());
+  if (src_component.type() == bke::GeometryComponent::Type::Sheet) {
+    return static_cast<const bke::SheetComponent &>(src_component).gather_bodies(old_by_new_map);
+  }
 
   if (const bke::MeshComponent *src_mesh_component = dynamic_cast<const bke::MeshComponent *>(
           &src_component))

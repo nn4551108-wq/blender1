@@ -6,12 +6,14 @@
  * \ingroup eduv
  */
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 
 #include "MEM_guardedalloc.h"
 
+#include "DNA_curve_types.h"
 #include "DNA_image_types.h"
 #include "DNA_material_types.h"
 #include "DNA_mesh_types.h"
@@ -24,6 +26,7 @@
 #include "BLI_bounds.hh"
 #include "BLI_enum_flags.hh"
 #include "BLI_kdtree_new.hh"
+#include "BLI_listbase.hh"
 #include "BLI_math_base.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_vector.hh"
@@ -32,6 +35,7 @@
 #include "BLT_translation.hh"
 
 #include "BKE_context.hh"
+#include "BKE_curve.hh"
 #include "BKE_customdata.hh"
 #include "BKE_editmesh.hh"
 #include "BKE_layer.hh"
@@ -2874,6 +2878,329 @@ void UV_OT_copy_mirrored_faces(wmOperatorType *ot)
 /** \} */
 
 /* -------------------------------------------------------------------- */
+/** \name NURBS Trim Duplicate Operator
+ * \{ */
+
+static wmOperatorStatus nurbs_trim_duplicate(bContext *C, wmOperator * /*op*/)
+{
+  Object *obedit = CTX_data_edit_object(C);
+  Curve *cu = (Curve *)obedit->data;
+  Nurb *nu, *trimnu;
+  NurbTrim *nt, *dup_nt, *first_dup_nt;
+  int i, num_bp;
+
+  BLI_assert(obedit->type == OB_SURF);
+  for (nu = (Nurb *)cu->editnurb->nurbs.first(); nu; nu = nu->next) {
+    first_dup_nt = nullptr;
+    for (nt = (NurbTrim *)nu->trims.first(); nt && nt != first_dup_nt; nt = nt->next) {
+      /* First, propagate vertex selections to trim curve selections */
+      for (trimnu = (Nurb *)nt->nurb_list.first(); trimnu; trimnu = trimnu->next) {
+        num_bp = trimnu->pntsu * trimnu->pntsv;
+        for (i = 0; i < num_bp; i++) {
+          if (trimnu->bp[i].f1 & SELECT) {
+            nt->flag |= SELECT;
+            break;
+          }
+        }
+        if (nt->flag & SELECT) break;
+      }
+      /* If this trim curve is selected, duplicate it */
+      if (nt->flag & SELECT) {
+        dup_nt = BKE_nurbTrim_duplicate(nt);
+        if (!first_dup_nt) first_dup_nt = dup_nt;
+        BLI_addtail(&nu->trims, dup_nt);
+        dup_nt->flag |= SELECT;
+      }
+      /* Clear the selection on the original, leaving dup to be dragged alone */
+      nt->flag &= ~SELECT;
+      for (trimnu = (Nurb *)nt->nurb_list.first(); trimnu; trimnu = trimnu->next) {
+        num_bp = trimnu->pntsu * trimnu->pntsv;
+        for (i = 0; i < num_bp; i++) trimnu->bp[i].f1 &= ~SELECT;
+      }
+    }
+  }
+  return OPERATOR_FINISHED;
+}
+
+static void UV_OT_nurbs_trim_duplicate(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "Duplicate Trims";
+  ot->description = "Duplicate selected NURBS trim curves";
+  ot->idname = "UV_OT_nurbs_trim_duplicate";
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  /* api callbacks */
+  ot->exec = nurbs_trim_duplicate;
+  ot->poll = ED_operator_nurbsuv; /* requires space image */
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name NURBS UV Operators
+ * \{ */
+
+static wmOperatorStatus nurbsuv_add_square(bContext *C, wmOperator * /*op*/)
+{
+  Object *obedit = CTX_data_edit_object(C);
+  SpaceImage *sima = CTX_wm_space_image(C);
+  ARegion *region = CTX_wm_region(C);
+  Curve *cu;
+  Nurb *nu, *new_trimnu;
+  NurbTrim *new_nt;
+  BPoint *bp;
+  float ls = BLI_rctf_size_x(&region->v2d.cur) / 10; /* length of a side */
+  float ll[4] = {0, 0, 0, 1}, lr[4] = {ls, 0, 0, 1}, ur[4] = {ls, ls, 0, 1}, ul[4] = {0, ls, 0, 1};
+
+  if (obedit->type != OB_SURF) {
+    return OPERATOR_CANCELLED;
+  }
+  if (!sima) {
+    return OPERATOR_CANCELLED;
+  }
+  cu = (Curve *)obedit->data;
+  nu = BKE_curve_nurb_active_get(cu);
+  if (nu == nullptr || nu->pntsv < 2) {
+    nu = nullptr;
+    for (Nurb &it : cu->editnurb->nurbs) {
+      if (it.pntsv > 1) {
+        nu = &it;
+        break;
+      }
+    }
+  }
+  if (nu == nullptr) {
+    return OPERATOR_CANCELLED;
+  }
+
+  new_trimnu = (Nurb *)MEM_callocN(sizeof(Nurb), "nurbsuv_add_square.Nurb");
+  new_trimnu->flag = static_cast<eNurbFlag>(CU_2D);
+  /* A closed loop: open, the last side would only be the implied closing line. */
+  new_trimnu->flagu = CU_NURB_CYCLIC;
+  new_trimnu->type = CU_NURBS;
+  new_trimnu->resolu = 1;
+  new_trimnu->resolv = 1;
+  new_trimnu->pntsu = 4;
+  new_trimnu->pntsv = 1;
+  new_trimnu->orderu = 2;
+  new_trimnu->orderv = 1;
+  bp = (BPoint *)MEM_callocN(sizeof(BPoint) * new_trimnu->pntsu, "nurbsuv_add_square.BPoint");
+  add_v2_v2v2(bp[0].vec, sima->cursor, ll);
+  add_v2_v2v2(bp[1].vec, sima->cursor, lr);
+  add_v2_v2v2(bp[2].vec, sima->cursor, ur);
+  add_v2_v2v2(bp[3].vec, sima->cursor, ul);
+  new_trimnu->bp = bp;
+  BKE_nurb_knot_calc_u(new_trimnu);
+
+  new_nt = (NurbTrim *)MEM_callocN(sizeof(NurbTrim), "nurbsuv_add_square.NurbTrim");
+  new_nt->type = CU_TRIM_SUB;
+  new_nt->parent_nurb = nu;
+  BLI_addtail(&new_nt->nurb_list, new_trimnu);
+
+  BLI_addtail(&nu->trims, new_nt);
+  BKE_nurbTrim_update_data(new_nt);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, cu);
+  DEG_id_tag_update(&obedit->id, ID_RECALC_GEOMETRY);
+
+  /* Clear all selections and select only the new trim */
+  nurbsuv_set_selected_all(C, false);
+  new_nt->flag |= SELECT;
+  return OPERATOR_FINISHED;
+}
+
+static wmOperatorStatus nurbsuv_add_circle(bContext *C, wmOperator * /*op*/)
+{
+  Object *obedit = CTX_data_edit_object(C);
+  SpaceImage *sima = CTX_wm_space_image(C);
+  ARegion *region = CTX_wm_region(C);
+  Curve *cu;
+  Nurb *nu, *new_trimnu;
+  NurbTrim *new_nt;
+  BPoint *bp;
+  float ls = BLI_rctf_size_x(&region->v2d.cur) / 10; /* length of a side */
+  /* Exact rational circle inscribed in the square of side `ls`: quadratic, cyclic,
+   * Bezier knots, corner points with weight sqrt(2)/2, as the surface circle trim. */
+  const float corner_w = float(M_SQRT1_2);
+  float pts[8][4] = {
+      {1.0, 0.5, 0.0, 1.0},
+      {1.0, 1.0, 0.0, corner_w}, /* UR */
+      {0.5, 1.0, 0.0, 1.0},
+      {0.0, 1.0, 0.0, corner_w}, /* UL */
+      {0.0, 0.5, 0.0, 1.0},
+      {0.0, 0.0, 0.0, corner_w}, /* LL */
+      {0.5, 0.0, 0.0, 1.0},
+      {1.0, 0.0, 0.0, corner_w}, /* LR */
+  };
+  int i;
+
+  if (obedit->type != OB_SURF) {
+    return OPERATOR_CANCELLED;
+  }
+  if (!sima) {
+    return OPERATOR_CANCELLED;
+  }
+  cu = (Curve *)obedit->data;
+  nu = BKE_curve_nurb_active_get(cu);
+  if (nu == nullptr || nu->pntsv < 2) {
+    nu = nullptr;
+    for (Nurb &it : cu->editnurb->nurbs) {
+      if (it.pntsv > 1) {
+        nu = &it;
+        break;
+      }
+    }
+  }
+  if (nu == nullptr) {
+    return OPERATOR_CANCELLED;
+  }
+
+  new_trimnu = (Nurb *)MEM_callocN(sizeof(Nurb), "nurbsuv_add_circle.Nurb");
+  new_trimnu->flag = static_cast<eNurbFlag>(CU_2D);
+  new_trimnu->flagu = eNurbKnotFlag(CU_NURB_CYCLIC | CU_NURB_BEZIER);
+  new_trimnu->type = CU_NURBS;
+  new_trimnu->resolu = 16;
+  new_trimnu->resolv = 1;
+  new_trimnu->pntsu = 8;
+  new_trimnu->pntsv = 1;
+  new_trimnu->orderu = 3;
+  new_trimnu->orderv = 1;
+  bp = (BPoint *)MEM_callocN(sizeof(BPoint) * new_trimnu->pntsu, "nurbsuv_add_circle.BPoint");
+  for (i = 0; i < 8; i++) {
+    add_v2_v2(bp[i].vec, sima->cursor);
+    madd_v3_v3fl(bp[i].vec, pts[i], ls);
+    bp[i].vec[3] = pts[i][3];
+  }
+  new_trimnu->bp = bp;
+  BKE_nurb_knot_calc_u(new_trimnu);
+
+  new_nt = (NurbTrim *)MEM_callocN(sizeof(NurbTrim), "nurbsuv_add_circle.NurbTrim");
+  new_nt->type = CU_TRIM_SUB;
+  new_nt->parent_nurb = nu;
+  BLI_addtail(&new_nt->nurb_list, new_trimnu);
+
+  BLI_addtail(&nu->trims, new_nt);
+  BKE_nurbTrim_update_data(new_nt);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, cu);
+  DEG_id_tag_update(&obedit->id, ID_RECALC_GEOMETRY);
+
+  /* Clear all selections and select only the new trim */
+  nurbsuv_set_selected_all(C, false);
+  new_nt->flag |= SELECT;
+  return OPERATOR_FINISHED;
+}
+
+static wmOperatorStatus nurbsuv_delete_trim(bContext *C, wmOperator * /*op*/)
+{
+  Object *obedit = CTX_data_edit_object(C);
+  SpaceImage *sima = CTX_wm_space_image(C);
+  Curve *cu;
+  Nurb *nu;
+  NurbTrim *nt;
+  bool finished = false;
+
+  if (obedit->type != OB_SURF) {
+    return OPERATOR_CANCELLED;
+  }
+  if (!sima) {
+    return OPERATOR_CANCELLED;
+  }
+  cu = (Curve *)obedit->data;
+  nu = BKE_curve_nurb_active_get(cu);
+  if (nu == nullptr || nu->pntsv < 2) {
+    nu = nullptr;
+    for (Nurb &it : cu->editnurb->nurbs) {
+      if (it.pntsv > 1) {
+        nu = &it;
+        break;
+      }
+    }
+  }
+  if (nu == nullptr) {
+    return OPERATOR_CANCELLED;
+  }
+
+  while (nu->trims.first() && !finished) {
+    for (nt = (NurbTrim *)nu->trims.first(); nt; nt = nt->next) {
+      bool selected = (nt->flag & SELECT) != 0;
+      if (!selected) {
+        for (Nurb *trim_nu = (Nurb *)nt->nurb_list.first(); trim_nu; trim_nu = trim_nu->next) {
+          if (trim_nu->bp == nullptr) {
+            continue;
+          }
+          const int count = trim_nu->pntsu * std::max(trim_nu->pntsv, 1);
+          for (int i = 0; i < count; i++) {
+            if (trim_nu->bp[i].f1 & SELECT) {
+              selected = true;
+              break;
+            }
+          }
+          if (selected) {
+            break;
+          }
+        }
+      }
+      if (selected) {
+        BLI_remlink(&nu->trims, nt);
+        BKE_nurbTrim_free(nt);
+        break;
+      }
+      if (!nt->next) {
+        finished = true;
+        break;
+      }
+    }
+  }
+
+  /* The trims are gone, so clear the cached UV mesh of the surface itself. */
+  BKE_nurbs_cached_UV_mesh_clear(nu, true);
+  DEG_id_tag_update(&obedit->id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, cu);
+  return OPERATOR_FINISHED;
+}
+
+static void UV_OT_nurbsuv_add_square(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "Add Square";
+  ot->description = "Add a square (degree 2, i.e. polyline) NURBS 'curve' to the trims of the active NURBS surface";
+  ot->idname = "UV_OT_nurbsuv_add_square";
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  /* api callbacks */
+  ot->exec = nurbsuv_add_square;
+  ot->poll = ED_operator_nurbsuv;
+}
+
+static void UV_OT_nurbsuv_add_circle(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "Add Circle";
+  ot->description = "Add a circular NURBS 'curve' to the trims of the active NURBS surface";
+  ot->idname = "UV_OT_nurbsuv_add_circle";
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  /* api callbacks */
+  ot->exec = nurbsuv_add_circle;
+  ot->poll = ED_operator_nurbsuv;
+}
+
+static void UV_OT_nurbsuv_delete_trim(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "Delete Trim";
+  ot->description = "Deletes all selected trim curves from the active NURBS surface";
+  ot->idname = "UV_OT_nurbsuv_delete_trim";
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  /* api callbacks */
+  ot->exec = nurbsuv_delete_trim;
+  ot->poll = ED_operator_nurbsuv;
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
 /** \name Operator Registration & Keymap
  * \{ */
 
@@ -2918,6 +3245,11 @@ void ED_operatortypes_uvedit()
   WM_operatortype_append(UV_OT_remove_doubles);
   WM_operatortype_append(UV_OT_pin);
 
+  /* NURBS UV operators */
+  WM_operatortype_append(UV_OT_nurbsuv_add_square);
+  WM_operatortype_append(UV_OT_nurbsuv_add_circle);
+  WM_operatortype_append(UV_OT_nurbsuv_delete_trim);
+
   WM_operatortype_append(UV_OT_average_islands_scale);
   WM_operatortype_append(UV_OT_cube_project);
   WM_operatortype_append(UV_OT_cylinder_project);
@@ -2936,6 +3268,9 @@ void ED_operatortypes_uvedit()
 
   WM_operatortype_append(UV_OT_cursor_set);
   WM_operatortype_append(UV_OT_copy_mirrored_faces);
+
+  /* NURBS trim duplicate operator (added in patch 0071) */
+  WM_operatortype_append(UV_OT_nurbs_trim_duplicate);
   WM_operatortype_append(UV_OT_move_on_axis);
 }
 
@@ -2953,6 +3288,16 @@ void ED_operatormacros_uvedit()
   otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
   RNA_boolean_set(otmacro->ptr, "mirror", false);
+
+  ot = WM_operatortype_append_macro("UV_OT_nurbs_trim_duplicate_move",
+                                    "Duplicate Trims",
+                                    "Duplicate selected trims and move them",
+                                    OPTYPE_UNDO | OPTYPE_REGISTER);
+  if (ot) {
+    WM_operatortype_macro_define(ot, "UV_OT_nurbs_trim_duplicate");
+    otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+    RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
+  }
 }
 
 void ED_keymap_uvedit(wmKeyConfig *keyconf)
@@ -2960,7 +3305,7 @@ void ED_keymap_uvedit(wmKeyConfig *keyconf)
   wmKeyMap *keymap;
 
   keymap = WM_keymap_ensure(keyconf, "UV Editor", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  keymap->poll = ED_operator_uvedit;
+  keymap->poll = ED_operator_uvedit_or_nurbsuv;
 }
 
 /** \} */

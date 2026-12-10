@@ -26,6 +26,7 @@
 #include "BKE_volume.hh"
 #include "BKE_volume_grid.hh"
 
+#include "DNA_curve_types.h"
 #include "DNA_pointcloud_types.h"
 #include "DNA_space_types.h"
 
@@ -696,6 +697,202 @@ std::unique_ptr<ColumnValues> VolumeDataSource::get_column_values(
   return {};
 }
 
+SheetDataSource::SheetDataSource(bke::GeometrySet geometry_set, const bke::AttrDomain domain)
+    : geometry_set_(std::move(geometry_set)), domain_(domain)
+{
+  const bke::SheetComponent *sheet = geometry_set_.get_component<bke::SheetComponent>();
+  if (sheet == nullptr) {
+    return;
+  }
+  for (const int body : IndexRange(sheet->bodies_num())) {
+    const Curve &cu = *sheet->get(body);
+    switch (domain_) {
+      case bke::AttrDomain::Face:
+        for (const CurveSheetFace &face : listbase_typed<CurveSheetFace>(cu.sheet_faces)) {
+          rows_.append({body, &face});
+        }
+        break;
+      case bke::AttrDomain::Edge:
+        for (const CurveSheetEdge &edge : listbase_typed<CurveSheetEdge>(cu.sheet_edges)) {
+          rows_.append({body, &edge});
+        }
+        break;
+      case bke::AttrDomain::Point:
+        for (const CurveSheetVertex &vert : listbase_typed<CurveSheetVertex>(cu.sheet_verts)) {
+          rows_.append({body, &vert});
+        }
+        break;
+      case bke::AttrDomain::Corner:
+        for (const CurveSheetTag &tag : listbase_typed<CurveSheetTag>(cu.sheet_tags)) {
+          rows_.append({body, &tag});
+        }
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+static Span<const char *> sheet_column_names(const bke::AttrDomain domain)
+{
+  static const char *faces[] = {"Body", "Face", "Surface", "Carrier", "Sense", "Role"};
+  static const char *edges[] = {
+      "Body", "Coedge", "Face", "Partner", "Vertex A", "Vertex B", "Continuity", "Fillet"};
+  static const char *verts[] = {"Body", "Vertex", "Position", "Tolerance"};
+  static const char *tags[] = {
+      "Body", "Element Kind", "Element", "Role", "Step", "Source Kind", "Source Key", "Parent"};
+  switch (domain) {
+    case bke::AttrDomain::Face:
+      return Span<const char *>(faces, ARRAY_SIZE(faces));
+    case bke::AttrDomain::Edge:
+      return Span<const char *>(edges, ARRAY_SIZE(edges));
+    case bke::AttrDomain::Point:
+      return Span<const char *>(verts, ARRAY_SIZE(verts));
+    case bke::AttrDomain::Corner:
+      return Span<const char *>(tags, ARRAY_SIZE(tags));
+    default:
+      return {};
+  }
+}
+
+void SheetDataSource::foreach_default_column_ids(
+    FunctionRef<void(const SpreadsheetColumnID &, bool is_extra)> fn) const
+{
+  for (const char *name : sheet_column_names(domain_)) {
+    SpreadsheetColumnID column_id{const_cast<char *>(name)};
+    fn(column_id, false);
+  }
+}
+
+/** An integer column of the element of each row, read by `get`. */
+template<typename T, typename Get>
+static std::unique_ptr<ColumnValues> sheet_int_column(
+    const StringRefNull name, const Span<std::pair<int, const void *>> rows, Get get)
+{
+  return std::make_unique<ColumnValues>(
+      IFACE_(name.c_str()), VArray<int>::from_std_func(rows.size(), [rows, get](const int64_t i) {
+        return int(get(*static_cast<const T *>(rows[i].second)));
+      }));
+}
+
+std::unique_ptr<ColumnValues> SheetDataSource::get_column_values(
+    const SpreadsheetColumnID &column_id) const
+{
+  const StringRefNull name = column_id.name;
+  const Span<std::pair<int, const void *>> rows = rows_;
+  if (name == "Body") {
+    return std::make_unique<ColumnValues>(
+        IFACE_("Body"), VArray<int>::from_std_func(rows.size(), [rows](const int64_t i) {
+          return rows[i].first;
+        }));
+  }
+  switch (domain_) {
+    case bke::AttrDomain::Face: {
+      using T = CurveSheetFace;
+      if (name == "Face") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.face_id; });
+      }
+      if (name == "Surface") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.nu_index; });
+      }
+      if (name == "Carrier") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.carrier_id; });
+      }
+      if (name == "Sense") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.sense; });
+      }
+      if (name == "Role") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.role; });
+      }
+      break;
+    }
+    case bke::AttrDomain::Edge: {
+      using T = CurveSheetEdge;
+      if (name == "Coedge") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.edge_id; });
+      }
+      if (name == "Face") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.face_id; });
+      }
+      if (name == "Partner") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.partner_edge_id; });
+      }
+      if (name == "Vertex A") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.vert_a_id; });
+      }
+      if (name == "Vertex B") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.vert_b_id; });
+      }
+      if (name == "Continuity") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.continuity; });
+      }
+      if (name == "Fillet") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.blend_kind; });
+      }
+      break;
+    }
+    case bke::AttrDomain::Point: {
+      using T = CurveSheetVertex;
+      if (name == "Vertex") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.vert_id; });
+      }
+      if (name == "Position") {
+        /* In the space of the geometry, as the other components show their positions. */
+        const bke::SheetComponent *sheet = geometry_set_.get_component<bke::SheetComponent>();
+        return std::make_unique<ColumnValues>(
+            IFACE_("Position"),
+            VArray<float3>::from_std_func(rows.size(), [rows, sheet](const int64_t i) {
+              const T &vert = *static_cast<const T *>(rows[i].second);
+              return math::transform_point(
+                  sheet->transform(rows[i].first),
+                  float3(float(vert.p[0]), float(vert.p[1]), float(vert.p[2])));
+            }));
+      }
+      if (name == "Tolerance") {
+        return std::make_unique<ColumnValues>(
+            IFACE_("Tolerance"),
+            VArray<float>::from_std_func(rows.size(), [rows](const int64_t i) {
+              return float(static_cast<const T *>(rows[i].second)->tol);
+            }));
+      }
+      break;
+    }
+    case bke::AttrDomain::Corner: {
+      using T = CurveSheetTag;
+      if (name == "Element Kind") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.elem_kind; });
+      }
+      if (name == "Element") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.elem_id; });
+      }
+      if (name == "Role") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.role; });
+      }
+      if (name == "Step") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.step_id; });
+      }
+      if (name == "Source Kind") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.source_kind; });
+      }
+      if (name == "Source Key") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.source_key; });
+      }
+      if (name == "Parent") {
+        return sheet_int_column<T>(name, rows, [](const T &e) { return e.parent_elem; });
+      }
+      break;
+    }
+    default:
+      break;
+  }
+  return {};
+}
+
+int SheetDataSource::tot_rows() const
+{
+  return int(rows_.size());
+}
+
 int VolumeDataSource::tot_rows() const
 {
   const Volume *volume = component_->get();
@@ -1289,6 +1486,15 @@ static std::unique_ptr<DataSource> data_source_from_geometry(
       }
       if (component_type == bke::GeometryComponent::Type::Volume) {
         return std::make_unique<VolumeDataSource>(std::move(geometry));
+      }
+      if (component_type == bke::GeometryComponent::Type::Sheet &&
+          !ELEM(domain,
+                bke::AttrDomain::SheetBody,
+                bke::AttrDomain::SheetFace,
+                bke::AttrDomain::SheetEdge,
+                bke::AttrDomain::SheetVertex))
+      {
+        return std::make_unique<SheetDataSource>(std::move(geometry), domain);
       }
       Object *object_orig = geometry_id.instance_ids_num == 0 ? DEG_get_original(object_eval) :
                                                                 nullptr;

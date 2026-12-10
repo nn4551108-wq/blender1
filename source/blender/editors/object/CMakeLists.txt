@@ -42,6 +42,7 @@ set(SRC
   object_remesh.cc
   object_select.cc
   object_shader_fx.cc
+  object_solid.cc
   object_shapekey.cc
   object_transform.cc
   object_utils.cc

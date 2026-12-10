@@ -4,7 +4,7 @@ msbuild ^
 	%BUILD_DIR%\Blender.%VS_SLN_EXT% ^
 	/target:build ^
 	/property:Configuration=%BUILD_TYPE% ^
-	/maxcpucount:2 ^
+	/maxcpucount:64 ^
 	/verbosity:minimal ^
 	/p:platform=%MSBUILD_PLATFORM% ^
 	/flp:Summary;Verbosity=minimal;LogFile=%BUILD_DIR%\Build.log 

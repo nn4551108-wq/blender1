@@ -269,7 +269,8 @@ bool ED_view3d_navigation_do(bContext *C,
                              ViewOpsData *vod,
                              const wmEvent *event,
                              const float depth_loc_override[3]);
-void ED_view3d_navigation_free(bContext *C, ViewOpsData *vod);
+/** `region_is_valid` is false when a modal caller's originating viewport has been removed. */
+void ED_view3d_navigation_free(bContext *C, ViewOpsData *vod, bool region_is_valid = true);
 
 /* Projection */
 #define IS_CLIPPED 12000

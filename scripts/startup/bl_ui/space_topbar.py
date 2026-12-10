@@ -437,6 +437,8 @@ class TOPBAR_MT_file_import(Menu):
                 text=FileHandler.label_with_extensions("IO_FH_stl"),
                 translate=False,
             )
+        self.layout.operator("wm.rhino_import", text="Rhino (.3dm)")
+        self.layout.operator("wm.step_import", text="STEP/IGES (.stp/.igs)")
 
         if bpy.app.build_options.io_fbx:
             self.layout.operator(
@@ -512,6 +514,8 @@ class TOPBAR_MT_file_export(Menu):
                 text=FileHandler.label_with_extensions("IO_FH_otio"),
                 translate=False,
             )
+        self.layout.operator("wm.rhino_export", text="Rhino (.3dm)")
+        self.layout.operator("wm.step_export", text="STEP/IGES (.stp/.igs)")
 
 
 class TOPBAR_MT_file_external_data(Menu):

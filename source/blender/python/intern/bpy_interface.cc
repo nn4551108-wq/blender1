@@ -323,7 +323,14 @@ static PyObject *CCL_initPython()
 PyObject *BPyInit_hydra();
 #endif
 
+PyObject *BPyInit_implicit();
+PyObject *BPyInit_packaging();
+PyObject *BPyInit_papermodel();
+
 static _inittab bpy_internal_modules[] = {
+    {"_bpy_implicit", BPyInit_implicit},
+    {"_bpy_packaging", BPyInit_packaging},
+    {"_bpy_papermodel", BPyInit_papermodel},
     {"mathutils", PyInit_mathutils},
 #if 0
     {"mathutils.geometry", PyInit_mathutils_geometry},

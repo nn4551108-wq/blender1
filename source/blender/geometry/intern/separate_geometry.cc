@@ -184,6 +184,20 @@ void separate_geometry(bke::GeometrySet &geometry_set,
                        bool &r_is_error)
 {
   bool some_valid_domain = false;
+  if (const auto *sheet = geometry_set.get_component<bke::SheetComponent>()) {
+    if (domain == AttrDomain::SheetBody) {
+      const bke::GeometryFieldContext context(*sheet, domain);
+      fn::FieldEvaluator evaluator(context, sheet->bodies_num());
+      evaluator.set_selection(selection);
+      evaluator.evaluate();
+      Vector<int> indices;
+      evaluator.get_evaluated_selection_as_mask().foreach_index([&](int i) { indices.append(i); });
+      auto subset = sheet->gather_bodies(indices);
+      geometry_set.remove<bke::SheetComponent>();
+      geometry_set.add(*subset);
+      some_valid_domain = true;
+    }
+  }
   if (const PointCloud *points = geometry_set.get_pointcloud()) {
     if (domain == AttrDomain::Point) {
       std::optional<PointCloud *> dst_points = separate_pointcloud_selection(

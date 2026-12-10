@@ -69,6 +69,7 @@ static const EnumPropertyItem space_items[] = {
 #  include "BKE_report.hh"
 #  include "BKE_vfont.hh"
 
+#  include "ED_curve.hh"
 #  include "ED_object.hh"
 #  include "ED_screen.hh"
 
@@ -135,6 +136,31 @@ static void rna_Object_select_set(
   DEG_id_tag_update(&scene->id, ID_RECALC_SELECT);
   WM_main_add_notifier(NC_SCENE | ND_OB_SELECT, scene);
   ED_outliner_select_sync_from_object_tag(C);
+}
+
+static float rna_Object_sheet_distance(Object *ob,
+                                       ReportList *reports,
+                                       Object *other,
+                                       float r_a[3],
+                                       float r_b[3])
+{
+  double distance = 0.0;
+  if (!ED_curve_sheet_distance(ob, other, &distance, r_a, r_b)) {
+    BKE_report(reports, RPT_ERROR, "Both objects need a sheet body with faces");
+    return 0.0f;
+  }
+  return float(distance);
+}
+
+static float rna_Object_sheet_interference(Object *ob, ReportList *reports, Object *other)
+{
+  double volume = 0.0;
+  const char *msg = nullptr;
+  if (!ED_curve_sheet_interference(ob, other, &volume, &msg)) {
+    BKE_report(reports, RPT_ERROR, msg != nullptr ? msg : "Interference could not be measured");
+    return 0.0f;
+  }
+  return float(volume);
 }
 
 static bool rna_Object_select_get(Object *ob, bContext *C, PointerRNA *view_layer_ptr)
@@ -830,6 +856,53 @@ void RNA_api_object(StructRNA *srna)
       {0, nullptr, 0, nullptr, nullptr},
   };
 #  endif
+
+  /* Measuring two sheet solids against each other (K0). */
+  func = RNA_def_function(srna, "sheet_distance", "rna_Object_sheet_distance");
+  RNA_def_function_ui_description(
+      func,
+      "Smallest distance between this sheet body and another, in world space. Zero when they "
+      "touch or overlap. Rigid motion and uniform scale only");
+  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  parm = RNA_def_pointer(func, "other", "Object", "", "The other sheet body");
+  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  parm = RNA_def_float_vector(func,
+                              "point_a",
+                              3,
+                              nullptr,
+                              -FLT_MAX,
+                              FLT_MAX,
+                              "",
+                              "Closest point on this body, in world space",
+                              -FLT_MAX,
+                              FLT_MAX);
+  RNA_def_parameter_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_function_output(func, parm);
+  parm = RNA_def_float_vector(func,
+                              "point_b",
+                              3,
+                              nullptr,
+                              -FLT_MAX,
+                              FLT_MAX,
+                              "",
+                              "Closest point on the other body, in world space",
+                              -FLT_MAX,
+                              FLT_MAX);
+  RNA_def_parameter_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_function_output(func, parm);
+  parm = RNA_def_float(func, "distance", 0.0f, 0.0f, FLT_MAX, "", "Distance", 0.0f, FLT_MAX);
+  RNA_def_function_return(func, parm);
+
+  func = RNA_def_function(srna, "sheet_interference", "rna_Object_sheet_interference");
+  RNA_def_function_ui_description(
+      func,
+      "Volume shared by this sheet solid and another, in world space. Measured on a copy: "
+      "neither object changes");
+  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+  parm = RNA_def_pointer(func, "other", "Object", "", "The other sheet solid");
+  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  parm = RNA_def_float(func, "volume", 0.0f, 0.0f, FLT_MAX, "", "Shared volume", 0.0f, FLT_MAX);
+  RNA_def_function_return(func, parm);
 
   /* Special wrapper to access the base selection value */
   func = RNA_def_function(srna, "select_get", "rna_Object_select_get");

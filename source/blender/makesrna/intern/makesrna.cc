@@ -2562,7 +2562,25 @@ static void rna_def_function_funcs(FILE *f, StructDefRNA *dsrna, FunctionDefRNA 
     }
 
     if (dparm->next) {
-      fprintf(f, "\t_data += %d;\n", rna_parameter_size_pad(rna_parameter_size(dparm->prop)));
+      /* `PointerRNA` and `CollectionVector` embed `blender::Vector`, which is 8 bytes larger
+       * without `NDEBUG` (`debug_size_`). Visual Studio multi-config builds share this generated
+       * file between Debug and Release, so the skip must be `sizeof` of the config that compiles
+       * it. Baking the integer from `makesrna` made Debug read the property name from
+       * `debug_size_` (1 when the pointer has a single ancestor) and crash in
+       * `RNA_struct_find_property` at `properties_object.py` `template_ID`. */
+      const bool size_depends_on_ndebug = !(flag & PROP_DYNAMIC) &&
+                                          (dparm->prop->totarraylength == 0);
+      if (size_depends_on_ndebug && (type == PROP_POINTER) && (flag_parameter & PARM_RNAPTR) &&
+          (flag & PROP_THICK_WRAP))
+      {
+        fprintf(f, "\t_data += rna_parameter_size_pad((int)sizeof(PointerRNA));\n");
+      }
+      else if (size_depends_on_ndebug && (type == PROP_COLLECTION)) {
+        fprintf(f, "\t_data += rna_parameter_size_pad((int)sizeof(CollectionVector));\n");
+      }
+      else {
+        fprintf(f, "\t_data += %d;\n", rna_parameter_size_pad(rna_parameter_size(dparm->prop)));
+      }
     }
   }
 
@@ -4131,6 +4149,7 @@ static RNAProcessItem PROCESS_ITEMS[] = {
     {"rna_blendfile_import.cc", nullptr, RNA_def_blendfile_import},
     {"rna_main.cc", "rna_main_api.cc", RNA_def_main},
     {"rna_fluid.cc", nullptr, RNA_def_fluid},
+    {"rna_garment.cc", nullptr, RNA_def_garment},
     {"rna_material.cc", "rna_material_api.cc", RNA_def_material},
     {"rna_mesh.cc", "rna_mesh_api.cc", RNA_def_mesh},
     {"rna_meta.cc", "rna_meta_api.cc", RNA_def_meta},
@@ -4168,6 +4187,7 @@ static RNAProcessItem PROCESS_ITEMS[] = {
     {"rna_text.cc", "rna_text_api.cc", RNA_def_text},
     {"rna_timeline.cc", nullptr, RNA_def_timeline_marker},
     {"rna_sound.cc", "rna_sound_api.cc", RNA_def_sound},
+    {"rna_solid.cc", nullptr, RNA_def_solid},
     {"rna_ui.cc", "rna_ui_api.cc", RNA_def_ui},
 #ifdef WITH_USD
     {"rna_usd.cc", nullptr, RNA_def_usd},

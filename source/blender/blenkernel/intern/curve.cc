@@ -6,14 +6,25 @@
  * \ingroup bke
  */
 
+#include "nurbs_debug_log.hh"
 #include <algorithm>
 #include <cmath> /* floor */
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <optional>
+#include <set>
 
 #include "MEM_guardedalloc.h"
 
+#ifdef _WIN32
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  include <windows.h>
+#endif
+
+#include "BLI_array.hh"
 #include "BLI_ghash.hh"
 #include "BLI_index_range.hh"
 #include "BLI_listbase.hh"
@@ -24,9 +35,18 @@
 #include "BLI_math_solvers.hh"
 #include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
+#include "BLI_vector.hh"
+#include "BLI_heap.hh"
+#include "BLI_memarena.hh"
+#include "BLI_polyfill_2d.hh"
+#include "BLI_polyfill_2d_beautify.hh"
 #include "BLI_string.hh"
 #include "BLI_string_utf8.hh"
 #include "BLI_utildefines.hh"
+
+#include "BKE_sketch.hh"
+
+#include <vector>
 #include "BLT_translation.hh"
 
 /* Allow using deprecated functionality for .blend file I/O. */
@@ -40,15 +60,33 @@
 #include "DNA_key_types.h"
 #include "DNA_object_types.h"
 #include "DNA_vfont_types.h"
+#include "DNA_mesh_types.h"
+#include "DNA_meshdata_types.h"
 
 #include "BKE_curve.hh"
+#include "BKE_nurbs_fit.hh"
 #include "BKE_curveprofile.h"
+#include "BKE_displist.h"
+#include "BKE_mesh.hh"
+#include "BKE_customdata.hh"
 #include "BKE_idtype.hh"
 #include "BKE_key.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_lib_query.hh"
 #include "BKE_object_types.hh"
 #include "BKE_vfont.hh"
+#include "BKE_attribute.hh"
+#include "BKE_global.hh"
+#include "BKE_main.hh"
+
+#include "MEM_guardedalloc.h"
+
+#include "BLI_threads.hh"
+
+#include "surf_gridmesh.h"
+#include "clipper2/clipper.h"
+#include <map>
+#include <vector>
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_query.hh"
@@ -70,11 +108,384 @@ enum class NURBSValidationStatus {
   MorePointsForBezierRequired
 };
 
+static_assert(sizeof(CurveOnSurf) % 8 == 0, "CurveOnSurf must be 8-byte aligned");
+static_assert(sizeof(CurveSheetVertex) % 8 == 0, "CurveSheetVertex must be 8-byte aligned");
+static_assert(sizeof(CurveSheetEdge) % 8 == 0, "CurveSheetEdge must be 8-byte aligned");
+static_assert(sizeof(CurveSheetCurve) % 8 == 0, "CurveSheetCurve must be 8-byte aligned");
+static_assert(sizeof(CurveSheetCarrier) % 8 == 0, "CurveSheetCarrier must be 8-byte aligned");
+static_assert(sizeof(CurveSheetFace) % 8 == 0, "CurveSheetFace must be 8-byte aligned");
+static_assert(sizeof(CurveSharedEdge) % 8 == 0, "CurveSharedEdge must be 8-byte aligned");
+static_assert(sizeof(CurveHistInput) % 8 == 0, "CurveHistInput must be 8-byte aligned");
+static_assert(sizeof(CurveHistStep) % 8 == 0, "CurveHistStep must be 8-byte aligned");
+static_assert(sizeof(CurveHistRegion) % 8 == 0, "CurveHistRegion must be 8-byte aligned");
+
+static void curve_on_surf_free_one(CurveOnSurf *cos)
+{
+  if (cos == nullptr) {
+    return;
+  }
+  if (cos->disp_co != nullptr) {
+    MEM_freeN(cos->disp_co);
+    cos->disp_co = nullptr;
+  }
+  cos->disp_count = 0;
+  BKE_nurbList_free(&cos->nurb_list);
+  MEM_freeN(cos);
+}
+
+static void curve_on_surf_list_free(ListBase *lb)
+{
+  if (lb == nullptr) {
+    return;
+  }
+    for (CurveOnSurf &cos_ref : listbase_typed<CurveOnSurf>((*(lb))).items_mutable()) {
+    CurveOnSurf * cos = &cos_ref;
+    BLI_remlink(lb, cos);
+    curve_on_surf_free_one(cos);
+  }
+  BLI_listbase_clear(lb);
+}
+
+static void curve_shared_edge_list_free(ListBase *lb)
+{
+  if (lb == nullptr) {
+    return;
+  }
+    for (CurveSharedEdge &edge_ref : listbase_typed<CurveSharedEdge>((*(lb))).items_mutable()) {
+    CurveSharedEdge * edge = &edge_ref;
+    BLI_remlink(lb, edge);
+    MEM_freeN(edge);
+  }
+  BLI_listbase_clear(lb);
+}
+
+static void curve_hist_step_free_one(CurveHistStep *step)
+{
+  if (step == nullptr) {
+    return;
+  }
+    for (CurveHistInput &in_ref : listbase_typed<CurveHistInput>(step->inputs).items_mutable()) {
+    CurveHistInput * in = &in_ref;
+    BLI_remlink(&step->inputs, in);
+    MEM_freeN(in);
+  }
+  BLI_freelistN(&step->refs);
+  BLI_freelistN(&step->regions);
+  BLI_freelistN(&step->sheet_array_instances);
+  MEM_freeN(step);
+}
+
+static void curve_hist_list_free(ListBase *lb)
+{
+  if (lb == nullptr) {
+    return;
+  }
+    for (CurveHistStep &step_ref : listbase_typed<CurveHistStep>((*(lb))).items_mutable()) {
+    CurveHistStep * step = &step_ref;
+    BLI_remlink(lb, step);
+    curve_hist_step_free_one(step);
+  }
+  BLI_listbase_clear(lb);
+}
+
+static void curve_on_surf_list_duplicate(ListBase *dst, const ListBase *src)
+{
+  BLI_listbase_clear(dst);
+  if (src == nullptr) {
+    return;
+  }
+    for (const CurveOnSurf &src_cos_ref : listbase_typed<const CurveOnSurf>((*(src)))) {
+    const CurveOnSurf * src_cos = &src_cos_ref;
+    CurveOnSurf *cos = MEM_callocN<CurveOnSurf>("CurveOnSurf");
+    *cos = *src_cos;
+    cos->next = nullptr;
+    cos->prev = nullptr;
+    cos->disp_co = nullptr;
+    cos->disp_count = 0;
+    BLI_listbase_clear(&cos->nurb_list);
+    BKE_nurbList_duplicate(&cos->nurb_list, &src_cos->nurb_list);
+    BLI_addtail(dst, cos);
+  }
+}
+
+static void curve_shared_edge_list_duplicate(ListBase *dst, const ListBase *src)
+{
+  BLI_listbase_clear(dst);
+  if (src == nullptr) {
+    return;
+  }
+    for (const CurveSharedEdge &src_edge_ref : listbase_typed<const CurveSharedEdge>((*(src)))) {
+    const CurveSharedEdge * src_edge = &src_edge_ref;
+    CurveSharedEdge *edge = MEM_callocN<CurveSharedEdge>("CurveSharedEdge");
+    *edge = *src_edge;
+    edge->next = nullptr;
+    edge->prev = nullptr;
+    BLI_addtail(dst, edge);
+  }
+}
+
+void BKE_curve_sheet_curve_free(CurveSheetCurve *curve)
+{
+  BKE_nurbList_free(&curve->geometry);
+  MEM_SAFE_FREE(curve->co);
+  MEM_SAFE_FREE(curve->uv_a);
+  MEM_SAFE_FREE(curve->uv_b);
+  MEM_freeN(curve);
+}
+
+void BKE_curve_sheet_swap(Curve *a, Curve *b)
+{
+  std::swap(a->nurb, b->nurb);
+  std::swap(a->curves_on_surf, b->curves_on_surf);
+  std::swap(a->shared_edges, b->shared_edges);
+  std::swap(a->sheet_faces, b->sheet_faces);
+  std::swap(a->sheet_loops, b->sheet_loops);
+  std::swap(a->sheet_edges, b->sheet_edges);
+  std::swap(a->sheet_verts, b->sheet_verts);
+  std::swap(a->sheet_curves, b->sheet_curves);
+  std::swap(a->sheet_carriers, b->sheet_carriers);
+  std::swap(a->sheet_tags, b->sheet_tags);
+  std::swap(a->sheet_tol, b->sheet_tol);
+  std::swap(a->sheet_kind, b->sheet_kind);
+  std::swap(a->sheet_next_id, b->sheet_next_id);
+  std::swap(a->sheet_flag, b->sheet_flag);
+  std::swap(a->actnu, b->actnu);
+  std::swap(a->actvert, b->actvert);
+}
+
+static void curve_sheet_curves_free(ListBase *curves)
+{
+  for (CurveSheetCurve &curve_ref : listbase_typed<CurveSheetCurve>(*curves).items_mutable()) {
+    CurveSheetCurve *curve = &curve_ref;
+    BLI_remlink(curves, curve);
+    BKE_curve_sheet_curve_free(curve);
+  }
+  BLI_listbase_clear(curves);
+}
+
+static void curve_sheet_list_free(ListBase *faces, ListBase *loops, ListBase *edges, ListBase *verts)
+{
+  if (verts != nullptr) {
+    for (CurveSheetVertex &vert_ref : listbase_typed<CurveSheetVertex>(*verts).items_mutable()) {
+      CurveSheetVertex *vert = &vert_ref;
+      BLI_remlink(verts, vert);
+      MEM_freeN(vert);
+    }
+    BLI_listbase_clear(verts);
+  }
+  if (edges != nullptr) {
+    for (CurveSheetEdge &edge_ref : listbase_typed<CurveSheetEdge>(*edges).items_mutable()) {
+      CurveSheetEdge *edge = &edge_ref;
+      BLI_remlink(edges, edge);
+      MEM_freeN(edge);
+    }
+    BLI_listbase_clear(edges);
+  }
+  if (loops != nullptr) {
+    for (CurveSheetLoop &loop_ref : listbase_typed<CurveSheetLoop>(*loops).items_mutable()) {
+      CurveSheetLoop *loop = &loop_ref;
+      BLI_remlink(loops, loop);
+      MEM_freeN(loop);
+    }
+    BLI_listbase_clear(loops);
+  }
+  if (faces != nullptr) {
+    for (CurveSheetFace &face_ref : listbase_typed<CurveSheetFace>(*faces).items_mutable()) {
+      CurveSheetFace *face = &face_ref;
+      BLI_remlink(faces, face);
+      MEM_freeN(face);
+    }
+    BLI_listbase_clear(faces);
+  }
+}
+
+void BKE_curve_sheet_clear(Curve *cu)
+{
+  curve_sheet_list_free(&cu->sheet_faces, &cu->sheet_loops, &cu->sheet_edges, &cu->sheet_verts);
+  curve_sheet_curves_free(&cu->sheet_curves);
+  BLI_freelistN(&cu->sheet_carriers);
+  BLI_freelistN(&cu->sheet_tags);
+  cu->sheet_flag = 0;
+}
+
+void BKE_curve_sheet_fill_types(Curve *cu)
+{
+  for (CurveSheetVertex &vert : cu->sheet_verts) {
+    if (vert.p[0] == 0.0 && vert.p[1] == 0.0 && vert.p[2] == 0.0) {
+      copy_v3db_v3fl(vert.p, vert.co);
+    }
+  }
+  if (cu->sheet_next_id <= 0) {
+    cu->sheet_next_id = 1;
+  }
+  auto carrier_by_id = [&](const int id) -> CurveSheetCarrier * {
+    for (CurveSheetCarrier &carrier : cu->sheet_carriers) {
+      if (id != 0 && carrier.carrier_id == id) {
+        return &carrier;
+      }
+    }
+    return nullptr;
+  };
+  for (CurveSheetFace &face : cu->sheet_faces) {
+    if (carrier_by_id(face.carrier_id) == nullptr) {
+      CurveSheetCarrier *found = nullptr;
+      for (CurveSheetCarrier &carrier : cu->sheet_carriers) {
+        if (carrier.nu_index == face.nu_index) {
+          found = &carrier;
+          break;
+        }
+      }
+      if (found == nullptr) {
+        found = MEM_callocN<CurveSheetCarrier>("CurveSheetCarrier");
+        found->carrier_id = cu->sheet_next_id++;
+        found->nu_index = face.nu_index;
+        found->kind = CU_SHEET_CARRIER_UNKNOWN;
+        BLI_addtail(&cu->sheet_carriers, found);
+      }
+      face.carrier_id = found->carrier_id;
+    }
+    if (face.sense == 0) {
+      const Nurb *nu = static_cast<const Nurb *>(BLI_findlink(&cu->nurb, face.nu_index));
+      face.sense = (nu != nullptr && (nu->flag & CU_NURB_FACE_REVERSED)) ? -1 : 1;
+    }
+  }
+}
+
+/** A depsgraph worker reads these lists while a file is opening. A saved next
+ * pointer that did not survive readfile must stop the walk instead of faulting. */
+static bool curve_block_readable(const void *ptr, const size_t bytes)
+{
+  if (ptr == nullptr || bytes == 0) {
+    return false;
+  }
+#ifdef _WIN32
+  MEMORY_BASIC_INFORMATION info{};
+  if (VirtualQuery(ptr, &info, sizeof(info)) == 0) {
+    return false;
+  }
+  if (info.State != MEM_COMMIT || (info.Protect & PAGE_GUARD) != 0) {
+    return false;
+  }
+  const DWORD prot = info.Protect & 0xff;
+  const bool readable = prot == PAGE_READONLY || prot == PAGE_READWRITE || prot == PAGE_WRITECOPY ||
+                         prot == PAGE_EXECUTE_READ || prot == PAGE_EXECUTE_READWRITE ||
+                         prot == PAGE_EXECUTE_WRITECOPY;
+  if (!readable) {
+    return false;
+  }
+  const uintptr_t begin = reinterpret_cast<uintptr_t>(ptr);
+  const uintptr_t region_end = reinterpret_cast<uintptr_t>(info.BaseAddress) + info.RegionSize;
+  return begin + bytes <= region_end;
+#else
+  UNUSED_VARS(bytes);
+  return true;
+#endif
+}
+
+template<typename T> static void curve_sheet_nodes_duplicate(ListBase &dst, const ListBase &src)
+{
+  BLI_listbase_clear(&dst);
+  const T *node = static_cast<const T *>(src.first_);
+  int guard = 0;
+  while (node != nullptr && guard++ < 1000000) {
+    if (!curve_block_readable(node, sizeof(T))) {
+      break;
+    }
+    const T *next = node->next;
+    T *copy = MEM_callocN<T>("CurveSheetCopy");
+    *copy = *node;
+    copy->next = nullptr;
+    copy->prev = nullptr;
+    BLI_addtail(&dst, copy);
+    if (next == node) {
+      break;
+    }
+    node = next;
+  }
+}
+
+static void curve_sheet_list_duplicate(Curve *dst, const Curve *src)
+{
+  if (src == nullptr) {
+    BLI_listbase_clear(&dst->sheet_faces);
+    BLI_listbase_clear(&dst->sheet_loops);
+    BLI_listbase_clear(&dst->sheet_edges);
+    BLI_listbase_clear(&dst->sheet_verts);
+    BLI_listbase_clear(&dst->sheet_curves);
+    BLI_listbase_clear(&dst->sheet_carriers);
+    BLI_listbase_clear(&dst->sheet_tags);
+    return;
+  }
+  curve_sheet_nodes_duplicate<CurveSheetFace>(dst->sheet_faces, src->sheet_faces);
+  curve_sheet_nodes_duplicate<CurveSheetLoop>(dst->sheet_loops, src->sheet_loops);
+  curve_sheet_nodes_duplicate<CurveSheetEdge>(dst->sheet_edges, src->sheet_edges);
+  curve_sheet_nodes_duplicate<CurveSheetVertex>(dst->sheet_verts, src->sheet_verts);
+  curve_sheet_nodes_duplicate<CurveSheetCurve>(dst->sheet_curves, src->sheet_curves);
+  curve_sheet_nodes_duplicate<CurveSheetCarrier>(dst->sheet_carriers, src->sheet_carriers);
+  curve_sheet_nodes_duplicate<CurveSheetTag>(dst->sheet_tags, src->sheet_tags);
+  for (CurveSheetCurve &curve : listbase_typed<CurveSheetCurve>(dst->sheet_curves)) {
+    const ListBaseT<Nurb> geometry = curve.geometry;
+    curve.geometry = {nullptr, nullptr};
+    BKE_nurbList_duplicate(&curve.geometry, &geometry);
+    const size_t n = size_t(std::max(curve.co_num, 0));
+    curve.co = (curve.co && n) ? static_cast<float *>(MEM_dupallocN(curve.co)) : nullptr;
+    curve.uv_a = (curve.uv_a && n) ? static_cast<float *>(MEM_dupallocN(curve.uv_a)) : nullptr;
+    curve.uv_b = (curve.uv_b && n) ? static_cast<float *>(MEM_dupallocN(curve.uv_b)) : nullptr;
+  }
+}
+
+static void curve_hist_list_duplicate(ListBase *dst, const ListBase *src)
+{
+  BLI_listbase_clear(dst);
+  if (src == nullptr) {
+    return;
+  }
+    for (const CurveHistStep &src_step_ref : listbase_typed<const CurveHistStep>((*(src)))) {
+    const CurveHistStep * src_step = &src_step_ref;
+    CurveHistStep *step = MEM_callocN<CurveHistStep>("CurveHistStep");
+    *step = *src_step;
+    step->next = nullptr;
+    step->prev = nullptr;
+    BLI_listbase_clear(&step->inputs);
+    BLI_listbase_clear(&step->refs);
+    /* Duplicating an Array seed starts a new group; its outputs belong only to the original. */
+    BLI_listbase_clear(&step->sheet_array_instances);
+    for (const CurveHistRef &src_ref : listbase_typed<const CurveHistRef>(src_step->refs)) {
+      CurveHistRef *ref = MEM_callocN<CurveHistRef>("CurveHistRef");
+      *ref = src_ref;
+      ref->next = nullptr;
+      ref->prev = nullptr;
+      BLI_addtail(&step->refs, ref);
+    }
+    BLI_listbase_clear(&step->regions);
+    for (const CurveHistRegion &src_region :
+         listbase_typed<const CurveHistRegion>(src_step->regions))
+    {
+      CurveHistRegion *region = MEM_callocN<CurveHistRegion>("CurveHistRegion");
+      *region = src_region;
+      region->next = nullptr;
+      region->prev = nullptr;
+      BLI_addtail(&step->regions, region);
+    }
+        for (const CurveHistInput &src_in_ref : listbase_typed<const CurveHistInput>(src_step->inputs)) {
+      const CurveHistInput * src_in = &src_in_ref;
+      CurveHistInput *in = MEM_callocN<CurveHistInput>("CurveHistInput");
+      *in = *src_in;
+      in->next = nullptr;
+      in->prev = nullptr;
+      BLI_addtail(&step->inputs, in);
+    }
+    BLI_addtail(dst, step);
+  }
+}
+
 static void curve_init_data(ID *id)
 {
   Curve *curve = id_cast<Curve *>(id);
 
-  INIT_DEFAULT_STRUCT_AFTER(curve, id);
+  const Curve struct_src{};
+  BLI_assert(MEMCMP_STRUCT_AFTER_IS_ZERO_OR_EQUAL(curve, &struct_src, id));
+  MEMCPY_STRUCT_AFTER(curve, &struct_src, id);
 }
 
 static void curve_copy_data(Main *bmain,
@@ -114,6 +525,16 @@ static void curve_copy_data(Main *bmain,
 
   curve_dst->editnurb = nullptr;
   curve_dst->editfont = nullptr;
+
+  /* fillet_owner, fillet_ob_a and fillet_ob_b are weak links copied with the
+   * Curve struct before this function runs. Trim owner_id is copied with each
+   * NurbTrim in BKE_nurbList_duplicate.
+   * The struct copy aliased these lists at the source. Duplicate them so each
+   * Curve owns its curve-on-surface, shared edges, and history steps. */
+  curve_on_surf_list_duplicate(&curve_dst->curves_on_surf, &curve_src->curves_on_surf);
+  curve_shared_edge_list_duplicate(&curve_dst->shared_edges, &curve_src->shared_edges);
+  curve_hist_list_duplicate(&curve_dst->hist_steps, &curve_src->hist_steps);
+  curve_sheet_list_duplicate(curve_dst, curve_src);
 }
 
 static void curve_free_data(ID *id)
@@ -136,6 +557,19 @@ static void curve_free_data(ID *id)
   MEM_SAFE_DELETE(curve->str);
   MEM_SAFE_DELETE(curve->strinfo);
   MEM_SAFE_DELETE(curve->tb);
+  curve_on_surf_list_free(&curve->curves_on_surf);
+  curve_shared_edge_list_free(&curve->shared_edges);
+  curve_hist_list_free(&curve->hist_steps);
+  curve_sheet_list_free(
+      &curve->sheet_faces, &curve->sheet_loops, &curve->sheet_edges, &curve->sheet_verts);
+  curve_sheet_curves_free(&curve->sheet_curves);
+  BLI_freelistN(&curve->sheet_carriers);
+  BLI_freelistN(&curve->sheet_tags);
+
+  /* Fillet parents are not owned. Drop the weak links before the ID is freed. */
+  curve->fillet_ob_a = nullptr;
+  curve->fillet_ob_b = nullptr;
+  curve->fillet_owner = 0;
 }
 
 static void curve_foreach_id(ID *id, LibraryForeachIDData *data)
@@ -145,6 +579,29 @@ static void curve_foreach_id(ID *id, LibraryForeachIDData *data)
   BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->bevobj, IDWALK_CB_NOP);
   BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->taperobj, IDWALK_CB_NOP);
   BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->textoncurve, IDWALK_CB_NOP);
+  /* Weak links so deleting a parent clears the pointer instead of pinning it. */
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->fillet_ob_a, IDWALK_CB_NOP);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->fillet_ob_b, IDWALK_CB_NOP);
+    for (CurveOnSurf &cos_ref : listbase_typed<CurveOnSurf>(curve->curves_on_surf)) {
+    CurveOnSurf * cos = &cos_ref;
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, cos->host, IDWALK_CB_NOP);
+  }
+    for (CurveSharedEdge &edge_ref : listbase_typed<CurveSharedEdge>(curve->shared_edges)) {
+    CurveSharedEdge * edge = &edge_ref;
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, edge->ob_a, IDWALK_CB_NOP);
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, edge->ob_b, IDWALK_CB_NOP);
+  }
+    for (CurveHistStep &step_ref : listbase_typed<CurveHistStep>(curve->hist_steps)) {
+    CurveHistStep * step = &step_ref;
+        for (CurveHistInput &in_ref : listbase_typed<CurveHistInput>(step->inputs)) {
+      CurveHistInput * in = &in_ref;
+      BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, in->ob, IDWALK_CB_NOP);
+    }
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, step->out_surf, IDWALK_CB_NOP);
+    for (CurveHistArrayInstance &instance : step->sheet_array_instances) {
+      BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, instance.object, IDWALK_CB_NOP);
+    }
+  }
   BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->key, IDWALK_CB_USER);
   for (int i = 0; i < curve->totcol; i++) {
     BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, curve->mat[i], IDWALK_CB_USER);
@@ -195,6 +652,123 @@ static void curve_blend_write(BlendWriter *writer, ID *id, const void *id_addres
         }
       }
     }
+    /* Trim loops are not part of the Nurb struct payload. Undo memfiles restore
+     * raw pointers, so the loops and their curves must be written explicitly. */
+        for (Nurb &nu_ref : listbase_typed<Nurb>(cu->nurb)) {
+      Nurb * nu = &nu_ref;
+            for (NurbTrim &nt_ref : listbase_typed<NurbTrim>(nu->trims)) {
+        NurbTrim * nt = &nt_ref;
+        /* owner_id is an int on NurbTrim. Zero is legacy or unowned. */
+        writer->write_struct(nt);
+                for (Nurb &trim_nu_ref : listbase_typed<Nurb>(nt->nurb_list)) {
+          Nurb * trim_nu = &trim_nu_ref;
+          writer->write_struct(trim_nu);
+          if (trim_nu->type == CU_BEZIER) {
+            writer->write_struct_array(trim_nu->pntsu, trim_nu->bezt);
+          }
+          else if (trim_nu->bp != nullptr) {
+            const int trim_points = trim_nu->pntsu * std::max(int(trim_nu->pntsv), 1);
+            writer->write_struct_array(trim_points, trim_nu->bp);
+            if (trim_nu->knotsu) {
+              writer->write_float_array(KNOTSU(trim_nu), trim_nu->knotsu);
+            }
+            if (trim_nu->knotsv) {
+              writer->write_float_array(KNOTSV(trim_nu), trim_nu->knotsv);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /* Curve-on-surface, shared edges, and history. Written for every curve type.
+   * Object pointers inside these blocks are relinked by curve_foreach_id. */
+    for (CurveOnSurf &cos_ref : listbase_typed<CurveOnSurf>(cu->curves_on_surf)) {
+    CurveOnSurf * cos = &cos_ref;
+    float *disp = cos->disp_co;
+    const int disp_count = cos->disp_count;
+    cos->disp_co = nullptr;
+    cos->disp_count = 0;
+    writer->write_struct(cos);
+    cos->disp_co = disp;
+    cos->disp_count = disp_count;
+        for (Nurb &uv_nu_ref : listbase_typed<Nurb>(cos->nurb_list)) {
+      Nurb * uv_nu = &uv_nu_ref;
+      writer->write_struct(uv_nu);
+      if (uv_nu->type == CU_BEZIER) {
+        writer->write_struct_array(uv_nu->pntsu, uv_nu->bezt);
+      }
+      else if (uv_nu->bp != nullptr) {
+        const int uv_points = uv_nu->pntsu * std::max(int(uv_nu->pntsv), 1);
+        writer->write_struct_array(uv_points, uv_nu->bp);
+        if (uv_nu->knotsu) {
+          writer->write_float_array(KNOTSU(uv_nu), uv_nu->knotsu);
+        }
+        if (uv_nu->knotsv) {
+          writer->write_float_array(KNOTSV(uv_nu), uv_nu->knotsv);
+        }
+      }
+    }
+  }
+    for (CurveSharedEdge &edge_ref : listbase_typed<CurveSharedEdge>(cu->shared_edges)) {
+    CurveSharedEdge * edge = &edge_ref;
+    writer->write_struct(edge);
+  }
+  for (CurveSheetFace &face_ref : listbase_typed<CurveSheetFace>(cu->sheet_faces)) {
+    writer->write_struct(&face_ref);
+  }
+  for (CurveSheetLoop &loop_ref : listbase_typed<CurveSheetLoop>(cu->sheet_loops)) {
+    writer->write_struct(&loop_ref);
+  }
+  for (CurveSheetEdge &edge_ref : listbase_typed<CurveSheetEdge>(cu->sheet_edges)) {
+    writer->write_struct(&edge_ref);
+  }
+  for (CurveSheetVertex &vert_ref : listbase_typed<CurveSheetVertex>(cu->sheet_verts)) {
+    writer->write_struct(&vert_ref);
+  }
+  for (CurveSheetCarrier &carrier_ref : listbase_typed<CurveSheetCarrier>(cu->sheet_carriers)) {
+    writer->write_struct(&carrier_ref);
+  }
+  for (CurveSheetTag &tag_ref : listbase_typed<CurveSheetTag>(cu->sheet_tags)) {
+    writer->write_struct(&tag_ref);
+  }
+  for (CurveSheetCurve &curve_ref : listbase_typed<CurveSheetCurve>(cu->sheet_curves)) {
+    writer->write_struct(&curve_ref);
+    for (const Nurb &nu : curve_ref.geometry) {
+      writer->write_struct(&nu);
+      writer->write_struct_array(nu.pntsu, nu.bp);
+      if (nu.knotsu != nullptr) {
+        writer->write_float_array(KNOTSU(&nu), nu.knotsu);
+      }
+    }
+    if (curve_ref.co_num > 0) {
+      if (curve_ref.co) {
+        writer->write_float_array(curve_ref.co_num * 3, curve_ref.co);
+      }
+      if (curve_ref.uv_a) {
+        writer->write_float_array(curve_ref.co_num * 2, curve_ref.uv_a);
+      }
+      if (curve_ref.uv_b) {
+        writer->write_float_array(curve_ref.co_num * 2, curve_ref.uv_b);
+      }
+    }
+  }
+    for (CurveHistStep &step_ref : listbase_typed<CurveHistStep>(cu->hist_steps)) {
+    CurveHistStep * step = &step_ref;
+    writer->write_struct(step);
+        for (CurveHistInput &in_ref : listbase_typed<CurveHistInput>(step->inputs)) {
+      CurveHistInput * in = &in_ref;
+      writer->write_struct(in);
+    }
+    for (CurveHistRef &ref_ref : listbase_typed<CurveHistRef>(step->refs)) {
+      writer->write_struct(&ref_ref);
+    }
+    for (CurveHistRegion &region : listbase_typed<CurveHistRegion>(step->regions)) {
+      writer->write_struct(&region);
+    }
+    for (CurveHistArrayInstance &instance : step->sheet_array_instances) {
+      writer->write_struct(&instance);
+    }
   }
 
   if (cu->bevel_profile != nullptr) {
@@ -228,6 +802,7 @@ static void curve_blend_read_data(BlendDataReader *reader, ID *id)
    * versioning detects fonts based on `cu->vfont` (which won't have run yet)
    * so do the same here. */
   const bool is_font = cu->ob_type ? (cu->ob_type == OB_FONT) : (cu->vfont != nullptr);
+  const bool is_sketch = BKE_sketch_id_has(&cu->id);
 
   if (is_font == false) {
     BLO_read_struct_list(reader, Nurb, &(cu->nurb));
@@ -285,11 +860,124 @@ static void curve_blend_read_data(BlendDataReader *reader, ID *id)
       nu.pntsu = 0;
       nu.pntsv = 0;
     }
-    if (is_font == false) {
+    /* Runtime only. The bytes restored from the file are not allocations. */
+    nu.UV_verts = nullptr;
+    nu.UV_idxs = nullptr;
+    nu.UV_verts_count = 0;
+    nu.UV_tri_count = 0;
+    nu.editknot = nullptr;
+    BLO_read_struct_list(reader, NurbTrim, &nu.trims);
+        for (NurbTrim &nt_ref : listbase_typed<NurbTrim>(nu.trims)) {
+      NurbTrim * nt = &nt_ref;
+      nt->parent_nurb = &nu;
+      BLO_read_struct_list(reader, Nurb, &nt->nurb_list);
+            for (Nurb &trim_nu_ref : listbase_typed<Nurb>(nt->nurb_list)) {
+        Nurb * trim_nu = &trim_nu_ref;
+        BLO_read_array(reader, &trim_nu->bezt, trim_nu->pntsu);
+        const int trim_points = trim_nu->pntsu * std::max(int(trim_nu->pntsv), 1);
+        BLO_read_array(reader, &trim_nu->bp, trim_points);
+        BLO_read_array(reader, &trim_nu->knotsu, KNOTSU(trim_nu));
+        BLO_read_array(reader, &trim_nu->knotsv, KNOTSV(trim_nu));
+        trim_nu->UV_verts = nullptr;
+        trim_nu->UV_idxs = nullptr;
+        trim_nu->UV_verts_count = 0;
+        trim_nu->UV_tri_count = 0;
+        trim_nu->editknot = nullptr;
+        trim_nu->trims.first_ = nullptr;
+        trim_nu->trims.last_ = nullptr;
+      }
+    }
+    /* A sketch numbers its chains in `charidx`: construction history finds its profiles by it. */
+    if (is_font == false && !is_sketch) {
       nu.charidx = 0;
     }
   }
   cu->texspace_flag &= ~CU_TEXSPACE_FLAG_AUTO_EVALUATED;
+
+  BLO_read_struct_list(reader, CurveOnSurf, &cu->curves_on_surf);
+    for (CurveOnSurf &cos_ref : listbase_typed<CurveOnSurf>(cu->curves_on_surf)) {
+    CurveOnSurf * cos = &cos_ref;
+    cos->disp_co = nullptr;
+    cos->disp_count = 0;
+    BLO_read_struct_list(reader, Nurb, &cos->nurb_list);
+        for (Nurb &uv_nu_ref : listbase_typed<Nurb>(cos->nurb_list)) {
+      Nurb * uv_nu = &uv_nu_ref;
+      BLO_read_array(reader, &uv_nu->bezt, uv_nu->pntsu);
+      const int uv_points = uv_nu->pntsu * std::max(int(uv_nu->pntsv), 1);
+      BLO_read_array(reader, &uv_nu->bp, uv_points);
+      BLO_read_array(reader, &uv_nu->knotsu, KNOTSU(uv_nu));
+      BLO_read_array(reader, &uv_nu->knotsv, KNOTSV(uv_nu));
+      uv_nu->UV_verts = nullptr;
+      uv_nu->UV_idxs = nullptr;
+      uv_nu->UV_verts_count = 0;
+      uv_nu->UV_tri_count = 0;
+      uv_nu->editknot = nullptr;
+      uv_nu->trims.first_ = nullptr;
+      uv_nu->trims.last_ = nullptr;
+    }
+  }
+  BLO_read_struct_list(reader, CurveSharedEdge, &cu->shared_edges);
+  BLO_read_struct_list(reader, CurveSheetFace, &cu->sheet_faces);
+  BLO_read_struct_list(reader, CurveSheetLoop, &cu->sheet_loops);
+  BLO_read_struct_list(reader, CurveSheetEdge, &cu->sheet_edges);
+  BLO_read_struct_list(reader, CurveSheetVertex, &cu->sheet_verts);
+  BLO_read_struct_list(reader, CurveSheetCurve, &cu->sheet_curves);
+  BLO_read_struct_list(reader, CurveSheetCarrier, &cu->sheet_carriers);
+  BLO_read_struct_list(reader, CurveSheetTag, &cu->sheet_tags);
+  for (CurveSheetCurve &curve_ref : listbase_typed<CurveSheetCurve>(cu->sheet_curves)) {
+    BLO_read_struct_list(reader, Nurb, &curve_ref.geometry);
+    for (Nurb &nu : curve_ref.geometry) {
+      BLO_read_array(reader, &nu.bp, nu.pntsu);
+      BLO_read_array(reader, &nu.knotsu, KNOTSU(&nu));
+      nu.bezt = nullptr;
+      nu.knotsv = nullptr;
+      nu.editknot = nullptr;
+      nu.UV_verts = nullptr;
+      nu.UV_idxs = nullptr;
+      nu.UV_verts_count = nu.UV_tri_count = 0;
+      nu.trims = {nullptr, nullptr};
+    }
+    const int n = std::max(curve_ref.co_num, 0);
+    if (!BLO_read_array(reader, &curve_ref.co, n * 3)) {
+      curve_ref.co = nullptr;
+    }
+    if (!BLO_read_array(reader, &curve_ref.uv_a, n * 2)) {
+      curve_ref.uv_a = nullptr;
+    }
+    if (!BLO_read_array(reader, &curve_ref.uv_b, n * 2)) {
+      curve_ref.uv_b = nullptr;
+    }
+    curve_ref._pad_ptr = nullptr;
+    if (curve_ref.co == nullptr) {
+      curve_ref.co_num = 0;
+    }
+  }
+  /* Files from before the types were stored: one UNKNOWN carrier per surface, the face
+   * orientation from the surface flag, vertex positions from the drawn ones. */
+  BKE_curve_sheet_fill_types(cu);
+  BLO_read_struct_list(reader, CurveHistStep, &cu->hist_steps);
+  for (CurveHistStep &step_ref : listbase_typed<CurveHistStep>(cu->hist_steps)) {
+    CurveHistStep *step = &step_ref;
+    BLO_read_struct_list(reader, CurveHistInput, &step->inputs);
+    BLO_read_struct_list(reader, CurveHistRef, &step->refs);
+    BLO_read_struct_list(reader, CurveHistRegion, &step->regions);
+    BLO_read_struct_list(reader, CurveHistArrayInstance, &step->sheet_array_instances);
+    if (step->type == CU_HIST_SHEET_ARRAY && step->sheet_array_index_version == 0) {
+      /* Older bidirectional arrays interleaved the two sides as 1, 2, 3, 4. Convert while
+       * loading, before users can change the mode or parameters in the history panel. */
+      if (step->sheet_array_mode == CU_SHEET_ARRAY_LINEAR &&
+          (step->sheet_array_flag & CU_SHEET_ARRAY_BIDIRECTIONAL) != 0)
+      {
+        for (CurveHistArrayInstance &instance : step->sheet_array_instances) {
+          if (instance.index > 0) {
+            instance.index = (instance.index & 1) ? (instance.index + 1) / 2 :
+                                                    -(instance.index / 2);
+          }
+        }
+      }
+      step->sheet_array_index_version = 1;
+    }
+  }
 
   BLO_read_struct(reader, CurveProfile, &cu->bevel_profile);
   if (cu->bevel_profile != nullptr) {
@@ -418,8 +1106,8 @@ void BKE_curve_init(Curve *cu, const ObjectType curve_type)
   }
   else if (cu->ob_type == OB_SURF) {
     cu->flag |= CU_3D;
-    cu->resolu = 4;
-    cu->resolv = 4;
+    cu->resolu = 8;
+    cu->resolv = 8;
   }
   cu->bevel_profile = nullptr;
   /* Initialize the offset to 1.0, to compensate for it being set to -1.0
@@ -614,6 +1302,22 @@ void BKE_nurb_free(Nurb *nu)
   }
   nu->knotsv = nullptr;
 
+  for (NurbTrim *nt = static_cast<NurbTrim *>(nu->trims.first()); nt;) {
+    NurbTrim *nt_to_free = nt;
+    nt = nt->next;
+    BKE_nurbTrim_free(nt_to_free);
+  }
+
+  if (nu->UV_verts) {
+    MEM_delete(nu->UV_verts);
+  }
+  if (nu->UV_idxs) {
+    MEM_delete(nu->UV_idxs);
+  }
+  if (nu->editknot) {
+    BKE_nurbs_editKnot_destroy(nu);
+  }
+
   MEM_delete(nu);
 }
 
@@ -627,6 +1331,243 @@ void BKE_nurbList_free(ListBaseT<Nurb> *lb)
     BKE_nurb_free(&nu);
   }
   lb->clear_no_delete();
+}
+
+void BKE_nurbTrim_free(NurbTrim *nt) {
+  BKE_nurbList_free(&nt->nurb_list);
+  MEM_freeN(nt);
+}
+
+NurbTrim *BKE_nurbTrim_duplicate(NurbTrim *nt) {
+  NurbTrim *ret = (NurbTrim*)MEM_callocN(sizeof(NurbTrim), "duplicateNurbTrim");
+  BKE_nurbList_duplicate(&ret->nurb_list, &nt->nurb_list);
+  ret->type = nt->type;
+  ret->flag = nt->flag;
+  ret->owner_id = nt->owner_id;
+  ret->surf_curve_id = nt->surf_curve_id;
+  return ret;
+}
+
+/**
+ * UV polygon of a trim loop. Each curve is sampled `resolu` times per knot span,
+ * starting on every knot, so the vertices of a polyline and the C0 corners of a
+ * fitted loop are exact samples. Cyclic curves wrap their first `order - 1`
+ * control points and end on their first sample, open curves end on their last
+ * parameter.
+ */
+int BKE_nurbTrim_tess(NurbTrim *nt, float (**uv_out)[2])
+{
+  blender::Vector<blender::float2> pts;
+  for (Nurb *nu = (Nurb *)nt->nurb_list.first(); nu; nu = nu->next) {
+    if (nu->bp == nullptr || nu->knotsu == nullptr || nu->pntsu < 2 || nu->orderu < 2) {
+      continue;
+    }
+    const bool cyclic = (nu->flagu & CU_NURB_CYCLIC) != 0;
+    const int order = nu->orderu;
+    const int wrap = cyclic ? order - 1 : 0;
+    blender::Array<BPoint> bp(nu->pntsu + wrap);
+    for (int i = 0; i < int(bp.size()); i++) {
+      bp[i] = nu->bp[i % nu->pntsu];
+    }
+    float umin, umax;
+    BKE_nurbs_domain(nu, &umin, &umax, nullptr, nullptr);
+    const int steps = std::max(int(nu->resolu), 1);
+    auto eval = [&](const float u) {
+      BPoint pt;
+      BKE_nurbs_curve_eval(u, nu->knotsu, int(bp.size()), order, bp.data(), 1, 0, &pt);
+      pts.append(blender::float2(pt.vec[0], pt.vec[1]));
+    };
+    const int first = int(pts.size());
+    const int nknots = int(bp.size()) + order;
+    for (int k = order - 1; k < nknots - order; k++) {
+      const float a = nu->knotsu[k];
+      const float b = nu->knotsu[k + 1];
+      if (!(b > a) || a < umin || b > umax) {
+        continue;
+      }
+      for (int s = 0; s < steps; s++) {
+        eval(a + (b - a) * float(s) / float(steps));
+      }
+    }
+    if (cyclic) {
+      if (int(pts.size()) > first) {
+        pts.append(pts[first]);
+      }
+    }
+    else {
+      eval(umax);
+    }
+  }
+  float(*uv)[2] = (float(*)[2])MEM_mallocN(sizeof(*uv) * std::max(int(pts.size()), 1),
+                                            "BKE_nurbTrim_tess");
+  for (const int i : pts.index_range()) {
+    uv[i][0] = pts[i].x;
+    uv[i][1] = pts[i].y;
+  }
+  *uv_out = uv;
+  return int(pts.size());
+}
+
+void BKE_nurbTrim_update_data(NurbTrim *nt) {
+  BKE_nurbs_cached_UV_mesh_clear((Nurb*)nt->parent_nurb, true);
+}
+
+void BKE_curve_on_surf_free(CurveOnSurf *cos)
+{
+  curve_on_surf_free_one(cos);
+}
+
+void BKE_curve_hist_step_free(CurveHistStep *step)
+{
+  curve_hist_step_free_one(step);
+}
+
+bool BKE_curve_on_surf_set_points(
+    CurveOnSurf *cos, const float *uv_xy, int count, bool cyclic, short resolu)
+{
+  if (cos == nullptr || uv_xy == nullptr || count < 2 || (cyclic && count < 3)) {
+    return false;
+  }
+  BKE_nurbList_free(&cos->nurb_list);
+  Nurb *nu = MEM_callocN<Nurb>("CurveOnSurfNurb");
+  nu->type = CU_NURBS;
+  nu->pntsu = count;
+  nu->pntsv = 1;
+  nu->orderu = 2;
+  nu->orderv = 1;
+  nu->flagu = cyclic ? CU_NURB_CYCLIC : CU_NURB_ENDPOINT;
+  nu->resolu = (resolu > 0) ? resolu : 8;
+  nu->resolv = 1;
+  nu->flag = CU_SMOOTH;
+  nu->bp = MEM_calloc_arrayN<BPoint>(size_t(count), "CurveOnSurfPoints");
+  for (int i = 0; i < count; i++) {
+    nu->bp[i].vec[0] = uv_xy[i * 2 + 0];
+    nu->bp[i].vec[1] = uv_xy[i * 2 + 1];
+    nu->bp[i].vec[2] = 0.0f;
+    nu->bp[i].vec[3] = 1.0f;
+    nu->bp[i].f1 = SELECT;
+    nu->bp[i].radius = 1.0f;
+    nu->bp[i].weight = 1.0f;
+  }
+  BKE_nurb_knot_calc_u(nu);
+  if (nu->knotsu == nullptr) {
+    BKE_nurb_free(nu);
+    return false;
+  }
+  BLI_addtail(&cos->nurb_list, nu);
+  return true;
+}
+
+static int curve_on_surf_sample_one(const Nurb *nu, float *dst, int dst_max)
+{
+  if (nu == nullptr || nu->bp == nullptr || nu->pntsu < 1 || dst == nullptr || dst_max < 1) {
+    return 0;
+  }
+  const bool cyclic = (nu->flagu & CU_NURB_CYCLIC) != 0;
+  if (nu->orderu <= 2 || nu->knotsu == nullptr) {
+    const int n = std::min(nu->pntsu, dst_max);
+    for (int i = 0; i < n; i++) {
+      dst[i * 2 + 0] = nu->bp[i].vec[0];
+      dst[i * 2 + 1] = nu->bp[i].vec[1];
+    }
+    return n;
+  }
+  float umin = 0.0f, umax = 1.0f, vmin = 0.0f, vmax = 0.0f;
+  BKE_nurbs_domain(const_cast<Nurb *>(nu), &umin, &umax, &vmin, &vmax);
+  /* A cyclic curve is evaluated as the open spline over its control points with
+   * the first `order - 1` repeated at the end, as #BKE_nurbTrim_tess does. */
+  const int wrap = cyclic ? nu->orderu - 1 : 0;
+  blender::Array<BPoint> bp(nu->pntsu + wrap);
+  for (int i = 0; i < int(bp.size()); i++) {
+    bp[i] = nu->bp[i % nu->pntsu];
+  }
+  const int samples = std::max(nu->pntsu * std::max(int(nu->resolu), 1), nu->pntsu);
+  const int count = std::min(cyclic ? samples : samples + 1, dst_max);
+  int n = 0;
+  for (int i = 0; i < count; i++) {
+    const float denom = float(std::max(cyclic ? samples : samples, 1));
+    const float t = float(i) / denom;
+    const float u = umin + t * (umax - umin);
+    BPoint out{};
+    BKE_nurbs_curve_eval(u, nu->knotsu, int(bp.size()), nu->orderu, bp.data(), 1, 0, &out);
+    dst[n * 2 + 0] = out.vec[0];
+    dst[n * 2 + 1] = out.vec[1];
+    n++;
+  }
+  return n;
+}
+
+int BKE_curve_on_surf_sample_uv(const CurveOnSurf *cos, float **r_xy)
+{
+  if (r_xy != nullptr) {
+    *r_xy = nullptr;
+  }
+  if (cos == nullptr || r_xy == nullptr) {
+    return 0;
+  }
+  int total = 0;
+    for (const Nurb &nu_ref : listbase_typed<const Nurb>(cos->nurb_list)) {
+    const Nurb * nu = &nu_ref;
+    if (nu->bp == nullptr || nu->pntsu < 1) {
+      continue;
+    }
+    if (nu->orderu <= 2 || nu->knotsu == nullptr) {
+      total += nu->pntsu;
+    }
+    else {
+      const bool cyclic = (nu->flagu & CU_NURB_CYCLIC) != 0;
+      const int samples = std::max(nu->pntsu * std::max(int(nu->resolu), 1), nu->pntsu);
+      total += cyclic ? samples : samples + 1;
+    }
+  }
+  if (total < 1) {
+    return 0;
+  }
+  float *xy = MEM_malloc_arrayN<float>(size_t(total) * 2, "CurveOnSurfSample");
+  int filled = 0;
+    for (const Nurb &nu_ref : listbase_typed<const Nurb>(cos->nurb_list)) {
+    const Nurb * nu = &nu_ref;
+    filled += curve_on_surf_sample_one(nu, xy + filled * 2, total - filled);
+  }
+  *r_xy = xy;
+  return filled;
+}
+
+void BKE_curve_on_surf_eval_display(const Nurb *host_nu, CurveOnSurf *cos)
+{
+  if (cos == nullptr) {
+    return;
+  }
+  if (cos->disp_co != nullptr) {
+    MEM_freeN(cos->disp_co);
+    cos->disp_co = nullptr;
+  }
+  cos->disp_count = 0;
+  if (host_nu == nullptr || host_nu->bp == nullptr || host_nu->knotsu == nullptr ||
+      host_nu->knotsv == nullptr)
+  {
+    return;
+  }
+  float *uv = nullptr;
+  const int n = BKE_curve_on_surf_sample_uv(cos, &uv);
+  if (n < 1 || uv == nullptr) {
+    return;
+  }
+  float *co = MEM_malloc_arrayN<float>(size_t(n) * 3, "CurveOnSurfDisp");
+  float umin = 0.0f, umax = 1.0f, vmin = 0.0f, vmax = 1.0f;
+  BKE_nurbs_domain(const_cast<Nurb *>(host_nu), &umin, &umax, &vmin, &vmax);
+  const float du = umax - umin;
+  const float dv = vmax - vmin;
+  for (int i = 0; i < n; i++) {
+    const float u = (fabsf(du) < 1.0e-8f) ? umin : umin + uv[i * 2 + 0] * du;
+    const float v = (fabsf(dv) < 1.0e-8f) ? vmin : vmin + uv[i * 2 + 1] * dv;
+    float p[3];
+    BKE_nurb_eval_surface(host_nu, u, v, p, nullptr, nullptr, nullptr, nullptr, nullptr);
+    copy_v3_v3(&co[i * 3], p);
+  }
+  MEM_freeN(uv);
+  cos->disp_co = co;
+  cos->disp_count = n;
 }
 
 Nurb *BKE_nurb_duplicate(const Nurb *nu)
@@ -666,8 +1607,160 @@ Nurb *BKE_nurb_duplicate(const Nurb *nu)
       }
     }
   }
+
+  newnu->trims.first_ = newnu->trims.last_ = nullptr;
+  for (NurbTrim *nt = (NurbTrim *)nu->trims.first(); nt; nt = nt->next) {
+    NurbTrim *dup_nt = BKE_nurbTrim_duplicate(nt);
+    dup_nt->parent_nurb = newnu;
+    BLI_addtail(&newnu->trims, dup_nt);
+  }
+  BKE_nurbs_cached_UV_mesh_clear(newnu,false);
+  newnu->editknot = nullptr;
+
   return newnu;
 }
+
+/* NURBS editing functions */
+void BKE_nurbs_editKnot_destroy(struct Nurb *nu) {
+  if (nu->editknot) {
+    if (nu->editknot->breaksu) MEM_freeN(nu->editknot->breaksu);
+    if (nu->editknot->breaksv) MEM_freeN(nu->editknot->breaksv);
+    /* Note: multiplicityu, multiplicityv, flagu, flagv are never allocated in current code,
+     * so don't try to free them to avoid accessing uninitialized pointers */
+    MEM_freeN(nu->editknot);
+    nu->editknot = nullptr;
+  }
+}
+
+struct NurbEditKnot* BKE_nurbs_editKnot_get(struct Nurb *nu) {
+  if (nu->editknot) return nu->editknot;
+  /* Create editknot on demand using safe allocation */
+  BKE_nurbs_editKnot_propagate_nurb2ek(nu);
+  return nu->editknot;
+}
+
+void BKE_nurbs_editKnot_propagate_ek2nurb(struct Nurb *nu) {
+  NurbEditKnot *ek = nu->editknot;
+  if (!ek) return;
+  int ek_knotu=0, ek_knotv=0;
+
+  for (int i=0; i<ek->num_breaksu; i++) ek_knotu += ek->breaksu[i].multiplicity;
+  BLI_assert(KNOTSU(nu)==ek_knotu);
+  for (int i=0,flatidx=0; i<ek->num_breaksu; i++) {
+    int mult = ek->breaksu[i].multiplicity;
+    float breakpt = ek->breaksu[i].loc;
+    for (int j=0; j<mult; j++)
+      nu->knotsu[flatidx++] = breakpt;
+  }
+
+  if (ek->num_breaksv) {
+    for (int i=0; i<ek->num_breaksv; i++) ek_knotv += ek->breaksv[i].multiplicity;
+    BLI_assert(KNOTSV(nu)==ek_knotv);
+    for (int i=0,flatidx=0; i<ek->num_breaksv; i++) {
+      int mult = ek->breaksv[i].multiplicity;
+      float breakpt = ek->breaksv[i].loc;
+      for (int j=0; j<mult; j++)
+        nu->knotsv[flatidx++] = breakpt;
+    }
+  }
+}
+
+/* Maintains flags for knots at a given location across knot update
+ * Also clears NurbTrim SELECT flag whenever it allocates a new editknot (which
+ * happens on editmode enter) */
+void BKE_nurbs_editKnot_propagate_nurb2ek(struct Nurb *nu) {
+  NurbEditKnot *ek = nu->editknot;
+  NurbEditKnot old_ek;
+  NurbTrim *nt;
+  bool update_ek;
+  if (ek) {
+    old_ek = *ek;
+    update_ek = true;
+  } else {
+    ek = nu->editknot = (NurbEditKnot*)MEM_callocN(sizeof(*ek),"NURBS_editknot_prop");
+    for (nt=(NurbTrim*)nu->trims.first(); nt; nt=nt->next) {
+      nt->flag &= ~SELECT;
+    }
+    update_ek = false;
+  }
+
+  int capu = ek->capu = KNOTSU(nu);
+  /* Free existing breaksu before allocating new one to prevent memory leak */
+  if (ek->breaksu) {
+    MEM_freeN(ek->breaksu);
+  }
+  ek->breaksu = (NurbBreakpt*)MEM_callocN(capu*sizeof(NurbBreakpt), "NURBS_editknot_u");
+  float last_knot=INFINITY;
+  int old_idx=0, breakidx=-1;
+
+  /* Check if knotsu is allocated before accessing it */
+  if (nu->knotsu && capu > 0) {
+    for (int i=0; i<KNOTSU(nu); i++) {
+      float knot = nu->knotsu[i];
+      if (knot!=last_knot) {
+        breakidx += 1;
+        last_knot = knot;
+      }
+      if (update_ek && old_ek.breaksu) { /* try to propagate SELECT etc from old ek to new ek */
+        while (old_ek.breaksu[old_idx].loc<knot && old_idx<old_ek.num_breaksu)
+          old_idx++;
+        if (old_ek.breaksu[old_idx].loc==knot)
+          ek->breaksu[breakidx].flag = old_ek.breaksu[old_idx].flag;
+      }
+      ek->breaksu[breakidx].loc = knot;
+      ek->breaksu[breakidx].multiplicity += 1;
+    }
+    ek->num_breaksu = breakidx+1;
+  } else {
+    /* No knots available, set to 0 breaks */
+    ek->num_breaksu = 0;
+  }
+
+  if (nu->pntsv==1) {
+    ek->num_breaksv = 0; /* This is a curve. There are no breakpoints in v direction. */
+    ek->breaksv = nullptr;
+    ek->multiplicityv = nullptr;
+  } else {
+    int capv = ek->capv = KNOTSV(nu);
+    /* Free existing breaksv before allocating new one to prevent memory leak */
+    if (ek->breaksv) {
+      MEM_freeN(ek->breaksv);
+    }
+    ek->breaksv = (NurbBreakpt*)MEM_callocN(capv*sizeof(NurbBreakpt), "NURBS_editknot_v");
+    last_knot=INFINITY;
+    old_idx=0; breakidx=-1;
+
+    /* Check if knotsv is allocated before accessing it */
+    if (nu->knotsv && capv > 0) {
+      for (int i=0; i<KNOTSV(nu); i++) {
+        float knot = nu->knotsv[i];
+        if (knot!=last_knot) {
+          breakidx += 1;
+          last_knot = knot;
+        }
+        if (update_ek && old_ek.breaksv) { /* try to propagate SELECT etc from old ek to new ek */
+          while (old_ek.breaksv[old_idx].loc<knot && old_idx<old_ek.num_breaksv)
+            old_idx++;
+          if (old_ek.breaksv[old_idx].loc==knot)
+            ek->breaksv[breakidx].flag = old_ek.breaksv[old_idx].flag;
+        }
+        ek->breaksv[breakidx].loc = knot;
+        ek->breaksv[breakidx].multiplicity += 1;
+      }
+      ek->num_breaksv = breakidx+1;
+    } else {
+      /* No knots available, set to 0 breaks */
+      ek->num_breaksv = 0;
+    }
+  }
+
+  if (update_ek) {
+    MEM_freeN(old_ek.breaksu);
+    if (old_ek.breaksv) MEM_freeN(old_ek.breaksv);
+  }
+}
+
+
 
 Nurb *BKE_nurb_copy(Nurb *src, int pntsu, int pntsv)
 {
@@ -691,6 +1784,15 @@ Nurb *BKE_nurb_copy(Nurb *src, int pntsu, int pntsv)
   else {
     newnu->bp = MEM_new_array_uninitialized<BPoint>(size_t(pntsu) * size_t(pntsv), "copyNurb3");
   }
+
+  newnu->trims.first_ = newnu->trims.last_ = nullptr;
+  for (NurbTrim *nt = (NurbTrim*)src->trims.first(); nt; nt=nt->next) {
+    NurbTrim *dup_nt = BKE_nurbTrim_duplicate(nt);
+    dup_nt->parent_nurb = newnu;
+    BLI_addtail(&newnu->trims, dup_nt);
+  }
+  BKE_nurbs_cached_UV_mesh_clear(newnu,false);
+  newnu->editknot = nullptr;
 
   return newnu;
 }
@@ -729,6 +1831,11 @@ void BKE_nurb_project_2d(Nurb *nu)
       bp++;
     }
   }
+}
+
+void BKE_nurb_ensure2D(Nurb *nu)
+{
+  BKE_nurb_project_2d(nu);
 }
 
 static void calc_nurb_minmax(const Nurb *nu, bool use_radius, float min[3], float max[3])
@@ -899,6 +2006,7 @@ void BKE_nurb_points_add(Nurb *nu, int number)
   }
 
   nu->pntsu += number;
+  BKE_nurbs_cached_UV_mesh_clear(nu, true);
 }
 
 void BKE_nurb_bezierPoints_add(Nurb *nu, int number)
@@ -917,6 +2025,7 @@ void BKE_nurb_bezierPoints_add(Nurb *nu, int number)
   }
 
   nu->pntsu += number;
+  BKE_nurbs_cached_UV_mesh_clear(nu, true);
 }
 
 int BKE_nurb_index_from_uv(Nurb *nu, int u, int v)
@@ -1146,6 +2255,19 @@ static void calcknots(float *knots, const int pnts, const short order, const sho
   const bool is_cyclic = flag & CU_NURB_CYCLIC;
   const bool is_bezier = flag & CU_NURB_BEZIER;
   const bool is_end_point = flag & CU_NURB_ENDPOINT;
+
+  /* Special-case: exact quadratic (order=3) NURBS circle with 8 control points.
+   * Use canonical quarter-arc segmentation knot vector from The NURBS Book.
+   * Works with cyclic evaluation and wraps control points (KNOTSU = 13).
+   */
+  if (is_cyclic && is_bezier && order == 3 && pnts == 8) {
+    static const float kv[13] = {0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 2.0f, 2.0f, 3.0f, 3.0f, 4.0f, 4.0f, 4.0f, 4.0f};
+    for (int i = 0; i < 13; i++) {
+      knots[i] = kv[i];
+    }
+    return;
+  }
+
   /* Inner knots are always repeated once except on Bezier case. */
   const int repeat_inner = is_bezier ? order - 1 : 1;
   /* How many times to repeat 0.0 at the beginning of knot. */
@@ -1158,6 +2280,7 @@ static void calcknots(float *knots, const int pnts, const short order, const sho
   const int knot_count = pnts + order + (is_cyclic ? order - 1 : 0);
 
   int r = head;
+
   float current = 0.0f;
 
   const int offset = is_end_point && is_cyclic ? 1 : 0;
@@ -1220,14 +2343,81 @@ void BKE_nurb_knot_alloc_u(Nurb *nu)
 
 void BKE_nurb_knot_calc_u(Nurb *nu)
 {
-  makeknots(nu, 1);
+	if (nu->type != CU_NURBS) {
+		return;
+	}
+
+	/* Free existing knots */
+	if (nu->knotsu) {
+		MEM_freeN(nu->knotsu);
+		nu->knotsu = nullptr;
+	}
+
+	/* Check if the NURBS configuration is valid */
+	if (!BKE_nurb_check_valid_u(nu)) {
+		return;
+	}
+
+	/* Calculate correct knot vector size using KNOTSU macro */
+	int knot_count = KNOTSU(nu);
+
+	/* Allocate knot vector with correct size */
+	nu->knotsu = MEM_calloc_arrayN<float>(size_t(knot_count), "NURB_knots_u");
+
+	/* Calculate knots using the standard algorithm */
+	calcknots(nu->knotsu, nu->pntsu, nu->orderu, nu->flagu);
+
+	/* Debug: print knots for canonical NURBS circle (quadratic, 8 pts, cyclic+bezier) */
+	if (nu->orderu == 3 && nu->pntsu == 8 && (nu->flagu & CU_NURB_CYCLIC) && (nu->flagu & CU_NURB_BEZIER)) {
+		int actual_knot_count = KNOTSU(nu);
+		/* Safety check: ensure we don't access beyond allocated memory */
+		int safe_knot_count = std::min(actual_knot_count, 13);
+		NURBS_DLOG( "[DEBUG] NURBS U knots (order=%d, pnts=%d, flags=%d, expected=%d, safe=%d): ",
+			int(nu->orderu), int(nu->pntsu), int(nu->flagu), actual_knot_count, safe_knot_count);
+		for (int i = 0; i < safe_knot_count; ++i) {
+			NURBS_DLOG( "%g ", double(nu->knotsu[i]));
+		}
+		NURBS_DLOG( "\n");
+	}
+
+	/* Clear custom flag since we're using calculated knots */
+	nu->flagu &= ~CU_NURB_CUSTOM;
 }
 
 void BKE_nurb_knot_calc_v(Nurb *nu)
 {
-  makeknots(nu, 2);
+	if (nu->type != CU_NURBS) {
+		return;
+	}
+
+	/* Free existing knots */
+	if (nu->knotsv) {
+		MEM_freeN(nu->knotsv);
+		nu->knotsv = nullptr;
+	}
+
+	/* Check if the NURBS configuration is valid */
+	if (!BKE_nurb_check_valid_v(nu)) {
+		return;
+	}
+
+	/* Calculate correct knot vector size using KNOTSV macro */
+	int knot_count = KNOTSV(nu);
+
+	/* Allocate knot vector with correct size */
+	nu->knotsv = MEM_calloc_arrayN<float>(size_t(knot_count), "NURB_knots_v");
+
+	/* Calculate knots using the standard algorithm */
+	calcknots(nu->knotsv, nu->pntsv, nu->orderv, nu->flagv);
+
+	/* Clear custom flag since we're using calculated knots */
+	nu->flagv &= ~CU_NURB_CUSTOM;
 }
 
+/* Fills <basis> with <pnts> weights corresponding to the curve evaluated
+ * at point t. <start> is the index of the first nz basis function at t, <end>
+ * is the index of the last nz basis function at t.
+ */
 static void basisNurb(
     float t, short order, int pnts, const float *knots, float *basis, int *start, int *end)
 {
@@ -1497,13 +2687,28 @@ void BKE_nurb_makeFaces(const Nurb *nu, float *coord_array, int rowstride, int r
   MEM_delete(jend);
 }
 
+float BKE_nurb_sample_u0(const Nurb *nu, float ustart, float ustep, int tess_mode)
+{
+  if (nu == nullptr || nu->orderu <= 2) {
+    return ustart;
+  }
+  if ((nu->flagu & CU_NURB_CYCLIC) == 0) {
+    return ustart;
+  }
+  if (tess_mode == CU_TESS_MIDPOINT) {
+    return ustart + 0.5f * ustep;
+  }
+  return ustart;
+}
+
 void BKE_nurb_makeCurve(const Nurb *nu,
                         float *coord_array,
                         float *tilt_array,
                         float *radius_array,
                         float *weight_array,
                         int resolu,
-                        int stride)
+                        int stride,
+                        int tess_mode)
 {
   const float eps = 1e-6f;
   BPoint *bp;
@@ -1556,7 +2761,9 @@ void BKE_nurb_makeCurve(const Nurb *nu,
     cycl = 0;
   }
 
-  u = ustart;
+  /* Degree-1 hits knots so polyline corners survive. Higher-order curves start on
+   * the first knot unless the user asked for a mid-span shift. */
+  u = BKE_nurb_sample_u0(nu, ustart, ustep, tess_mode);
   while (resolu--) {
     basisNurb(u, nu->orderu, nu->pntsu + cycl, nu->knotsu, basisu, &istart, &iend);
 
@@ -1575,8 +2782,8 @@ void BKE_nurb_makeCurve(const Nurb *nu,
       *fp = basisu[i] * bp->vec[3];
       sumdiv += *fp;
     }
-    if ((sumdiv != 0.0f) && (sumdiv < 1.0f - eps || sumdiv > 1.0f + eps)) {
-      /* is normalizing needed? */
+    if (sumdiv != 0.0f) {
+      /* Always normalize for NURBS (rational-safe). */
       fp = sum;
       for (i = istart; i <= iend; i++, fp++) {
         *fp /= sumdiv;
@@ -2606,11 +3813,87 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
   /* STEP 1: MAKE POLYS */
 
   BKE_curve_bevelList_free(&ob->runtime->curve_cache->bev);
+  std::set<int> sketch_chained;
+  if (BKE_sketch_id_has(&cu->id)) {
+    for (const Nurb &nu : *nurbs) {
+      if (nu.charidx <= 0 || sketch_chained.count(int(nu.charidx)) != 0) {
+        continue;
+      }
+      int run = 0;
+      for (const Nurb &other : *nurbs) {
+        if (other.charidx == nu.charidx) {
+          run++;
+        }
+      }
+      if (run < 2) {
+        continue;
+      }
+      std::vector<BevPoint> samples;
+      auto push_co = [&](const float co[3], float radius, float weight, float tilt) {
+        if (!samples.empty() && len_v3v3(samples.back().vec, co) <= 1.0e-5f) {
+          return;
+        }
+        BevPoint pt{};
+        copy_v3_v3(pt.vec, co);
+        pt.radius = radius;
+        pt.weight = weight;
+        pt.tilt = tilt;
+        samples.push_back(pt);
+      };
+      for (const Nurb &part : *nurbs) {
+        if (part.charidx != nu.charidx || part.bp == nullptr) {
+          continue;
+        }
+        if (part.orderu <= 2) {
+          for (int i = 0; i < part.pntsu; i++) {
+            push_co(part.bp[i].vec, part.bp[i].radius, part.bp[i].weight, part.bp[i].tilt);
+          }
+        }
+        else {
+          const int res = std::max(int(resolu > 0 ? resolu : part.resolu), 2);
+          const int len = res * std::max(SEGMENTSU(&part), 1);
+          BevPoint *tmp = MEM_calloc_arrayN<BevPoint>(size_t(len), __func__);
+          BKE_nurb_makeCurve(&part,
+                             tmp->vec,
+                             &tmp->tilt,
+                             &tmp->radius,
+                             &tmp->weight,
+                             res,
+                             int(sizeof(BevPoint)),
+                             cu->tess_mode);
+          for (int i = 0; i < len; i++) {
+            push_co(tmp[i].vec, tmp[i].radius, tmp[i].weight, tmp[i].tilt);
+          }
+          MEM_freeN(tmp);
+        }
+      }
+      bool closed = false;
+      if (samples.size() >= 2 && len_v3v3(samples.front().vec, samples.back().vec) <= 1.0e-4f) {
+        samples.pop_back();
+        closed = true;
+      }
+      if (samples.size() >= 2) {
+        BevList *bl = MEM_new<BevList>(__func__);
+        bl->bevpoints = MEM_new_array_zeroed<BevPoint>(samples.size(), __func__);
+        for (int i = 0; i < int(samples.size()); i++) {
+          bl->bevpoints[i] = samples[size_t(i)];
+        }
+        bl->nr = int(samples.size());
+        bl->poly = closed ? 0 : -1;
+        bl->charidx = nu.charidx;
+        BLI_addtail(bev, bl);
+        sketch_chained.insert(int(nu.charidx));
+      }
+    }
+  }
   if (cu->editnurb && ob->type != OB_FONT) {
     is_editmode = true;
   }
 
   for (const Nurb &nu : *nurbs) {
+    if (nu.charidx > 0 && sketch_chained.count(int(nu.charidx)) != 0) {
+      continue;
+    }
     if (nu.hide && is_editmode) {
       continue;
     }
@@ -2856,7 +4139,8 @@ void BKE_curve_bevelList_make(Object *ob, const ListBaseT<Nurb> *nurbs, const bo
                            do_radius ? &bevp->radius : nullptr,
                            do_weight ? &bevp->weight : nullptr,
                            resolu,
-                           sizeof(BevPoint));
+                           sizeof(BevPoint),
+                           cu->tess_mode);
 
         /* match seglen and segbevcount to the cleaned up bevel lists (see STEP 2) */
         if (seglen != nullptr) {
@@ -5520,6 +6804,7 @@ std::optional<int> Curve::material_index_max() const
 
 void BKE_curve_eval_geometry(Depsgraph *depsgraph, Curve *curve)
 {
+  /* Texture space only. Construction history is replayed on the main thread. */
   DEG_debug_print_eval(depsgraph, __func__, curve->id.name, curve);
   BKE_curve_texspace_calc(curve);
   if (DEG_is_active(depsgraph)) {
@@ -5548,6 +6833,2531 @@ void BKE_curve_batch_cache_free(Curve *cu)
   if (cu->batch_cache) {
     BKE_curve_batch_cache_free_cb(cu);
   }
+}
+
+float subj0[] = {0.512000,0.938000, 0.374000,0.950000, 0.248000,0.908000, 0.170000,0.866000, 0.092000,0.740000, 0.092000,0.602000, 0.092000,0.440000, 0.116000,0.260000, 0.254000,0.110000, 0.476000,0.074000, 0.746000,0.092000, 0.836000,0.206000, 0.848000,0.422000, 0.812000,0.644000, 0.716000,0.686000, 0.614000,0.734000, 0.488000,0.728000, 0.386000,0.710000, 0.260000,0.626000, 0.272000,0.476000, 0.350000,0.338000, 0.482000,0.278000, 0.632000,0.308000, 0.644000,0.404000, 0.638000,0.494000, 0.590000,0.572000, 0.494000,0.584000, 0.422000,0.518000, 0.458000,0.392000, 0.548000,0.398000, 0.506000,0.506000, 0.572000,0.506000, 0.596000,0.386000, 0.566000,0.338000, 0.470000,0.338000, 0.368000,0.434000, 0.374000,0.608000, 0.578000,0.656000, 0.680000,0.644000, 0.740000,0.554000, 0.782000,0.308000, 0.758000,0.224000, 0.548000,0.164000, 0.338000,0.224000, 0.212000,0.374000, 0.170000,0.626000, 0.236000,0.764000, 0.368000,0.824000, 0.524000,0.836000, 1.184000,0.848000}; int subj0_nv=50;
+
+static ThreadMutex debug_gridmesh_mutex = BLI_MUTEX_INITIALIZER;
+
+void debug_gridmesh(GridMesh *gm, const char *filename) {
+	BLI_mutex_lock(&debug_gridmesh_mutex);
+	FILE *f = fopen(filename, "w");
+	if (!f) {
+		BLI_mutex_unlock(&debug_gridmesh_mutex);
+		return;
+	}
+
+	fprintf(f, "# GridMesh Debug Output\n");
+	fprintf(f, "# Grid dimensions: %d x %d\n", gm->nx, gm->ny);
+	fprintf(f, "# Domain: [%f,%f] x [%f,%f]\n", gm->llx, gm->urx, gm->lly, gm->ury);
+
+	// Output grid coordinates
+	for (int i = 1; i < gm->coords_len; i++) {
+		GridMeshCoord &coord = gm->coords[i];
+		fprintf(f, "v %f %f 0.0\n", coord.x, coord.y);
+	}
+
+	fclose(f);
+	BLI_mutex_unlock(&debug_gridmesh_mutex);
+}
+// File-scope hint to carry trim type from trimming stage to render stage
+static int g_render_trim_type_hint = 0;
+
+
+GridMesh *BKE_nurb_compute_trimmed_GridMesh(Nurb* nu) {
+	/* H2 ENTRY */
+	int grid_entry_trim_count = BLI_listbase_count(&nu->trims);
+	int grid_entry_first_type = 0;
+	if (grid_entry_trim_count > 0) {
+		NurbTrim *entry_nt = (NurbTrim*)nu->trims.first();
+		grid_entry_first_type = entry_nt->type;
+	}
+	NURBS_DLOG( "[H2 ENTRY] GRIDMESH: nu=%p trims=%d first_type=%d\n", (void*)nu, grid_entry_trim_count, grid_entry_first_type);
+
+	// Figure out the domain
+	float ustart,uend,vstart,vend;
+	BKE_nurbs_domain(nu,&ustart,&uend,&vstart,&vend);
+	/* Use correct span count: cyclic uses pntsu/pntsv spans; non-cyclic uses (pntsu - order + 1). */
+	int spans_u = (nu->flagu & CU_NURB_CYCLIC) ? nu->pntsu : (nu->pntsu - nu->orderu + 1);
+	if (spans_u < 1) spans_u = 1;
+	int spans_v = (nu->flagv & CU_NURB_CYCLIC) ? nu->pntsv : (nu->pntsv - nu->orderv + 1);
+	if (spans_v < 1) spans_v = 1;
+	int resolu = (nu->resolu > 0) ? nu->resolu : 1;
+	int resolv = (nu->resolv > 0) ? nu->resolv : 1;
+	int totu = spans_u * resolu;
+	int totv = spans_v * resolv;
+
+	/* DEBUG: Print GridMesh setup */
+	NURBS_DLOG( "[GRIDMESH DEBUG] Creating GridMesh: totu=%d, totv=%d, domain=[%.3f,%.3f]x[%.3f,%.3f]\n",
+	        totu, totv, ustart, uend, vstart, vend);
+	NURBS_DLOG( "[GRIDMESH DEBUG] Trim count: %d\n", BLI_listbase_count(&nu->trims));
+
+	// Trim the uniform grid in 2D UV space
+	GridMesh *gm = new GridMesh();
+	gm->totu = totu;
+	gm->totv = totv;
+	gm->set_ll_ur(ustart,vstart,uend,vend);
+		/* Center bins for cyclic directions to avoid sampling exactly on the seam. */
+		{
+			double llx = ustart, lly = vstart, urx = uend, ury = vend;
+			const bool cyclic_u = (nu->flagu & CU_NURB_CYCLIC) != 0;
+			const bool cyclic_v = (nu->flagv & CU_NURB_CYCLIC) != 0;
+			const double dx = (uend - ustart) / std::max(totu, 1);
+			const double dy = (vend - vstart) / std::max(totv, 1);
+			if (cyclic_u && totu > 0) { llx += 0.5 * dx; urx -= 0.5 * dx; }
+			if (cyclic_v && totv > 0) { lly += 0.5 * dy; ury -= 0.5 * dy; }
+			gm->set_ll_ur(llx, lly, urx, ury);
+		}
+
+	gm->init_grid(totu,totv);
+
+	/* DEBUG: Print grid initialization */
+	NURBS_DLOG( "[GRIDMESH DEBUG] Grid initialized\n");
+
+
+		// Use a local render trim type captured from the last processed NurbTrim.
+		// This avoids relying on gm->last_trim_type which may be mutated elsewhere.
+		int render_trim_type = 0;
+
+	// Trim
+//	gm->begin_recording();
+	int trim_idx = 0;
+	for (NurbTrim *nt=(NurbTrim*)nu->trims.first(); nt; nt=nt->next) {
+		float (*trim_uv_pts)[2];
+		int num_trimpts = BKE_nurbTrim_tess(nt, &trim_uv_pts);
+
+			// H1 minimal diagnostics: confirm we are trimming with this gm/nu and trim type
+			NURBS_DLOG( "[H2 TRIM] UV_MESH: gm=%p nu=%p trim_idx=%d nt_type=%d\n",
+			        (void*)gm, (void*)nu, trim_idx, nt->type);
+
+		/* DEBUG: Print trim processing */
+		NURBS_DLOG( "[GRIDMESH DEBUG] Processing trim %d: type=%d, points=%d\n",
+		        trim_idx, nt->type, num_trimpts);
+		if (num_trimpts > 0 && trim_uv_pts) {
+			NURBS_DLOG( "[GRIDMESH DEBUG]   First point: (%.3f, %.3f)\n",
+			        trim_uv_pts[0][0], trim_uv_pts[0][1]);
+			NURBS_DLOG( "[GRIDMESH DEBUG]   Last point: (%.3f, %.3f)\n",
+			        trim_uv_pts[num_trimpts-1][0], trim_uv_pts[num_trimpts-1][1]);
+		}
+
+		int trim_poly = gm->poly_new((float*)trim_uv_pts, num_trimpts*2);
+		NURBS_DLOG( "[GRIDMESH DEBUG]   Created poly: %d\n", trim_poly);
+
+		// CRITICAL: Close the polygon into a cycle
+		gm->poly_set_cyclic(trim_poly, true);
+		NURBS_DLOG( "[GRIDMESH DEBUG]   Set poly cyclic\n");
+			// Record op type for render stage on the GridMesh and global hint
+			gm->render_trim_type = nt->type;
+			g_render_trim_type_hint = nt->type;
+			NURBS_DLOG( "[GRIDMESH DEBUG]   Recorded render_trim_type=%d (hint=%d)\n", gm->render_trim_type, g_render_trim_type_hint);
+
+
+
+		switch (nt->type) {
+			case CU_TRIM_EXTERIOR:
+				NURBS_DLOG( "[GRIDMESH DEBUG]   Applying bool_AND\n");
+				gm->bool_AND(trim_poly);
+				break;
+			case CU_TRIM_INTERIOR:
+				NURBS_DLOG( "[GRIDMESH DEBUG]   Applying bool_SUB\n");
+				gm->bool_SUB(trim_poly);
+				break;
+			case CU_TRIM_ISLAND:
+				NURBS_DLOG( "[GRIDMESH DEBUG]   Applying bool_ADD (treated as SUB for now)\n");
+				/* TODO: Implement ADD/UNION properly; fallback to SUB to remove interior island */
+				gm->bool_SUB(trim_poly);
+				break;
+
+
+			default:
+				fprintf(stderr,"WARNING: invalid trim type %i!\n",nt->type);
+				gm->bool_SUB(trim_poly);
+				break;
+		}
+
+			// Track the applied trim type for render stage decisions.
+			render_trim_type = nt->type;
+
+		MEM_freeN(trim_uv_pts);
+		trim_idx++;
+
+			// Capture the type of the last processed trim for rendering decisions
+			render_trim_type = nt->type;
+
+	}
+
+	NURBS_DLOG( "[GRIDMESH DEBUG] Processed %d trims\n", trim_idx);
+//	static ThreadMutex *mutex = NULL;
+//	if (!mutex) {
+//		mutex = (ThreadMutex*)MEM_callocN(sizeof(ThreadMutex), "ThreadMutex");
+//		BLI_mutex_init(mutex);
+//	}
+//	BLI_mutex_lock(mutex);
+//	gm->dump_recording();
+//	BLI_mutex_unlock(mutex);
+	return gm;
+}
+
+/* H2 control: optional forced render op for the current evaluation (0=off, else CU_TRIM_*) */
+int g_h2_forced_render_op = 0;
+
+/* Tessellated trim in the same 0-1 UV space the grid boolean uses. */
+struct TrimLoop2D {
+  int type;
+  int npts;
+  float (*pts)[2];
+};
+
+static void trim_loops_free(std::vector<TrimLoop2D> &loops)
+{
+  for (TrimLoop2D &loop : loops) {
+    if (loop.pts != nullptr) {
+      MEM_freeN(loop.pts);
+      loop.pts = nullptr;
+    }
+  }
+  loops.clear();
+}
+
+/* Kept region after every boolean: inside each exterior loop, outside each hole.
+ * This is the region the last boolean left, not the classification of trims.first. */
+static bool uv_point_in_final_trim_region(const float pt[2], const std::vector<TrimLoop2D> &loops)
+{
+  bool seen_exterior = false;
+  bool in_all_exteriors = true;
+  for (const TrimLoop2D &loop : loops) {
+    if (loop.pts == nullptr || loop.npts < 3) {
+      continue;
+    }
+    const bool inside = isect_point_poly_v2(pt, loop.pts, (unsigned int)loop.npts);
+    if (loop.type == CU_TRIM_EXTERIOR) {
+      seen_exterior = true;
+      if (!inside) {
+        in_all_exteriors = false;
+      }
+    }
+    else if (ELEM(loop.type, CU_TRIM_INTERIOR, CU_TRIM_ISLAND)) {
+      if (inside) {
+        return false;
+      }
+    }
+  }
+  if (seen_exterior && !in_all_exteriors) {
+    return false;
+  }
+  return true;
+}
+
+/* True when the ring is still the cell's four grid corners. A clip replaces that quad. */
+static bool poly_matches_cell_corners(GridMesh *gm, int poly, int cell_i, int cell_j)
+{
+  if (gm == nullptr || poly <= 0 || gm->v[poly].next == 0) {
+    return false;
+  }
+  if (gm->v[poly].is_pristine) {
+    return true;
+  }
+  const int ll = gm->gridpt_for_cell(cell_i, cell_j);
+  const int stride = gm->nx + 1;
+  const int corner_ids[4] = {ll, ll + 1, ll + stride, ll + stride + 1};
+  double cxy[4][2];
+  for (int c = 0; c < 4; c++) {
+    if (corner_ids[c] <= 0 || corner_ids[c] >= gm->coords_len) {
+      return false;
+    }
+    cxy[c][0] = gm->coords[corner_ids[c]].x;
+    cxy[c][1] = gm->coords[corner_ids[c]].y;
+  }
+  bool seen[4] = {false, false, false, false};
+  const double eps = 1.0e-5;
+  int count = 0;
+  int vert = poly;
+  do {
+    double xyz[3];
+    gm->vert_get_coord(vert, xyz);
+    int match = -1;
+    for (int c = 0; c < 4; c++) {
+      if (fabs(xyz[0] - cxy[c][0]) <= eps && fabs(xyz[1] - cxy[c][1]) <= eps) {
+        match = c;
+        break;
+      }
+    }
+    if (match < 0) {
+      return false;
+    }
+    seen[match] = true;
+    count++;
+    vert = gm->v[vert].next;
+  } while (vert && vert != poly && count < 8);
+  return seen[0] && seen[1] && seen[2] && seen[3];
+}
+
+/* One clipped cell, before polyfill.
+ * Keep grid corners that are inside the ring, and one intersection each time the
+ * trim enters or leaves a grid edge. Adjacent cells share that intersection by
+ * the edge and its parameter. Samples inside the cell are added only when the
+ * arc's distance to the chord between those anchors exceeds a fraction of the
+ * short edge. A straight edge or a shallow arc stays a chord. */
+struct CellRingSample {
+  double x, y;
+  int src_idx;
+};
+
+struct TrimKink {
+  double x, y;
+};
+
+struct SharedTrimVerts {
+  GridMesh *gm = nullptr;
+  double on_tol = 1.0e-5;
+  double match_tol = 1.0e-5;
+  double corner_merge = 1.0e-5;
+  double cross_span = 1.0e-4;
+  double sag_tol = 1.0e-4;
+  struct Hit {
+    double param;
+    int coord;
+  };
+  std::map<std::pair<int, int>, std::vector<Hit>> edge_hits;
+
+  int add_coord(double x, double y)
+  {
+    const int idx = gm->coords_len;
+    gm->coords_reserve(++gm->coords_len);
+    gm->coords[idx].x = float(x);
+    gm->coords[idx].y = float(y);
+    return idx;
+  }
+
+  int corner(int gu, int gv)
+  {
+    const int idx = gm->gridpt_for_cell(gu, gv);
+    if (idx > 0 && idx < gm->coords_len) {
+      return idx;
+    }
+    return add_coord(gm->llx + double(gu) * gm->dx, gm->lly + double(gv) * gm->dy);
+  }
+
+  int edge(int axis, int line, double param)
+  {
+    /* Keep u=0 and u=1 as two columns. Only pull a sample that fell just
+     * outside a grid segment back onto that segment before it is shared. */
+    if (axis != 0) {
+      axis = 1;
+    }
+    const int line_max = (axis == 0) ? gm->nx : gm->ny;
+    if (line < 0) {
+      line = 0;
+    }
+    else if (line > line_max) {
+      line = line_max;
+    }
+    const double origin = (axis == 0) ? gm->lly : gm->llx;
+    const double step = (axis == 0) ? gm->dy : gm->dx;
+    const int span = (axis == 0) ? gm->ny : gm->nx;
+    const double lo = origin;
+    const double hi = origin + double(std::max(span, 0)) * step;
+    if (!(param >= lo)) {
+      param = lo;
+    }
+    else if (param > hi) {
+      param = hi;
+    }
+    std::vector<Hit> &hits = edge_hits[std::make_pair(axis, line)];
+    int best = -1;
+    double best_d = 1.0e300;
+    for (const Hit &hit : hits) {
+      const double d = fabs(hit.param - param);
+      if (d <= match_tol && d < best_d) {
+        best = hit.coord;
+        best_d = d;
+      }
+    }
+    if (best >= 0) {
+      return best;
+    }
+    const double canon = std::round(param / match_tol) * match_tol;
+    double sx, sy;
+    if (axis == 0) {
+      sx = gm->llx + double(line) * gm->dx;
+      sy = canon;
+    }
+    else {
+      sx = canon;
+      sy = gm->lly + double(line) * gm->dy;
+    }
+    const int idx = add_coord(sx, sy);
+    hits.push_back(Hit{canon, idx});
+    return idx;
+  }
+
+  int sample(double x, double y, int src_idx)
+  {
+    if (src_idx > 0 && src_idx < gm->coords_len) {
+      return src_idx;
+    }
+    return add_coord(x, y);
+  }
+};
+
+static double dir_turn(double ax, double ay, double bx, double by)
+{
+  const double na = std::hypot(ax, ay);
+  const double nb = std::hypot(bx, by);
+  if (na < 1.0e-12 || nb < 1.0e-12) {
+    return 0.0;
+  }
+  double c = (ax * bx + ay * by) / (na * nb);
+  if (c > 1.0) {
+    c = 1.0;
+  }
+  else if (c < -1.0) {
+    c = -1.0;
+  }
+  return std::acos(c);
+}
+
+static bool near_grid_index(
+    double t, double origin, double step, int max_line, double tol, int *line)
+{
+  if (!(step > 0.0)) {
+    return false;
+  }
+  const double k = (t - origin) / step;
+  const double r = std::round(k);
+  if (r < -0.5 || r > double(max_line) + 0.5) {
+    return false;
+  }
+  if (fabs(k - r) * step > tol) {
+    return false;
+  }
+  *line = int(r);
+  return true;
+}
+
+static double point_seg_dist(double px, double py, double ax, double ay, double bx, double by)
+{
+  const double vx = bx - ax;
+  const double vy = by - ay;
+  const double l2 = vx * vx + vy * vy;
+  if (l2 < 1.0e-20) {
+    return std::hypot(px - ax, py - ay);
+  }
+  double t = ((px - ax) * vx + (py - ay) * vy) / l2;
+  if (t < 0.0) {
+    t = 0.0;
+  }
+  else if (t > 1.0) {
+    t = 1.0;
+  }
+  return std::hypot(px - (ax + t * vx), py - (ay + t * vy));
+}
+
+static void simplify_between(const CellRingSample *pts,
+                             int n,
+                             int i0,
+                             int i1,
+                             double ax,
+                             double ay,
+                             double bx,
+                             double by,
+                             double tol,
+                             std::vector<int> &extra,
+                             int depth)
+{
+  if (depth > 64 || n <= 0) {
+    return;
+  }
+  const int span = (i1 - i0 + n) % n;
+  if (span <= 1) {
+    return;
+  }
+  int best = -1;
+  double best_d = 0.0;
+  for (int s = 1; s < span; s++) {
+    const int i = (i0 + s) % n;
+    const double d = point_seg_dist(pts[i].x, pts[i].y, ax, ay, bx, by);
+    if (d > best_d) {
+      best_d = d;
+      best = i;
+    }
+  }
+  if (best < 0 || best_d <= tol) {
+    return;
+  }
+  simplify_between(pts, n, i0, best, ax, ay, pts[best].x, pts[best].y, tol, extra, depth + 1);
+  extra.push_back(best);
+  simplify_between(pts, n, best, i1, pts[best].x, pts[best].y, bx, by, tol, extra, depth + 1);
+}
+
+static void collect_trim_kinks(const std::vector<TrimLoop2D> &loops, std::vector<TrimKink> &kinks)
+{
+  constexpr double k_turn = 30.0 * 3.141592653589793 / 180.0;
+  for (const TrimLoop2D &loop : loops) {
+    if (loop.pts == nullptr || loop.npts < 3) {
+      continue;
+    }
+    std::vector<TrimKink> seq;
+    seq.reserve(size_t(loop.npts));
+    for (int i = 0; i < loop.npts; i++) {
+      const double x = loop.pts[i][0];
+      const double y = loop.pts[i][1];
+      if (!seq.empty() && std::hypot(x - seq.back().x, y - seq.back().y) <= 1.0e-8) {
+        continue;
+      }
+      seq.push_back(TrimKink{x, y});
+    }
+    if (seq.size() >= 2 && std::hypot(seq.front().x - seq.back().x, seq.front().y - seq.back().y) <= 1.0e-8) {
+      seq.pop_back();
+    }
+    const int n = int(seq.size());
+    if (n < 3) {
+      continue;
+    }
+    for (int i = 0; i < n; i++) {
+      const TrimKink &p = seq[(i + n - 1) % n];
+      const TrimKink &c = seq[i];
+      const TrimKink &q = seq[(i + 1) % n];
+      if (dir_turn(c.x - p.x, c.y - p.y, q.x - c.x, q.y - c.y) >= k_turn) {
+        kinks.push_back(c);
+      }
+    }
+  }
+}
+
+static bool condense_cell_ring(const CellRingSample *pts,
+                               int n,
+                               SharedTrimVerts *share,
+                               const std::vector<TrimKink> &kinks,
+                               float (*coords_out)[2],
+                               int *reindex_out,
+                               int max_out,
+                               int *n_out,
+                               int *arc_added)
+{
+  *n_out = 0;
+  if (pts == nullptr || share == nullptr || share->gm == nullptr || n < 3 || max_out < 3) {
+    return false;
+  }
+  GridMesh *gm = share->gm;
+  constexpr double k_kink_match = 1.0e-4;
+
+  struct RingClass {
+    int kind; /* 0 interior, 1 corner, 2 edge */
+    int axis, line, gu, gv;
+    double param;
+  };
+  std::vector<RingClass> ring_kind;
+  ring_kind.resize(size_t(n));
+  for (int i = 0; i < n; i++) {
+    RingClass &c = ring_kind[size_t(i)];
+    c.kind = 0;
+    c.axis = c.line = c.gu = c.gv = 0;
+    c.param = 0.0;
+    int uline = 0, vline = 0;
+    const bool on_u = near_grid_index(pts[i].x, gm->llx, gm->dx, gm->nx, share->on_tol, &uline);
+    const bool on_v = near_grid_index(pts[i].y, gm->lly, gm->dy, gm->ny, share->on_tol, &vline);
+    if (on_u && on_v) {
+      c.kind = 1;
+      c.gu = uline;
+      c.gv = vline;
+    }
+    else if (on_u) {
+      c.kind = 2;
+      c.axis = 0;
+      c.line = uline;
+      c.param = pts[i].y;
+    }
+    else if (on_v) {
+      c.kind = 2;
+      c.axis = 1;
+      c.line = vline;
+      c.param = pts[i].x;
+    }
+  }
+
+  auto near_kink = [&](double x, double y) -> bool {
+    for (const TrimKink &kink : kinks) {
+      if (std::hypot(x - kink.x, y - kink.y) <= k_kink_match) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  std::vector<char> anchor_flag(size_t(n), 0);
+  for (int i = 0; i < n; i++) {
+    if (ring_kind[size_t(i)].kind == 1) {
+      anchor_flag[size_t(i)] = 1;
+    }
+    else if (near_kink(pts[i].x, pts[i].y)) {
+      anchor_flag[size_t(i)] = 2;
+    }
+  }
+
+  int start = 0;
+  for (int i = 0; i < n; i++) {
+    const int p = (i + n - 1) % n;
+    const bool cont = ring_kind[size_t(i)].kind == 2 && ring_kind[size_t(p)].kind == 2 &&
+                      ring_kind[size_t(i)].axis == ring_kind[size_t(p)].axis &&
+                      ring_kind[size_t(i)].line == ring_kind[size_t(p)].line;
+    if (!cont) {
+      start = i;
+      break;
+    }
+  }
+  auto near_corner = [&](int id) -> bool {
+    for (int k = 0; k < n; k++) {
+      if (ring_kind[size_t(k)].kind != 1) {
+        continue;
+      }
+      if (std::hypot(pts[id].x - pts[k].x, pts[id].y - pts[k].y) <= share->corner_merge) {
+        return true;
+      }
+    }
+    return false;
+  };
+  int s = 0;
+  while (s < n) {
+    const int i = (start + s) % n;
+    if (ring_kind[size_t(i)].kind != 2) {
+      s++;
+      continue;
+    }
+    std::vector<int> run;
+    int t = s;
+    const int axis = ring_kind[size_t(i)].axis;
+    const int line = ring_kind[size_t(i)].line;
+    while (t < n) {
+      const int j = (start + t) % n;
+      if (ring_kind[size_t(j)].kind != 2 || ring_kind[size_t(j)].axis != axis || ring_kind[size_t(j)].line != line) {
+        break;
+      }
+      run.push_back(j);
+      t++;
+    }
+    double pmin = ring_kind[size_t(run[0])].param;
+    double pmax = pmin;
+    for (const int id : run) {
+      pmin = std::min(pmin, ring_kind[size_t(id)].param);
+      pmax = std::max(pmax, ring_kind[size_t(id)].param);
+    }
+    if (pmax - pmin <= share->cross_span) {
+      const double mid = 0.5 * (pmin + pmax);
+      int best = run[0];
+      double bd = fabs(ring_kind[size_t(best)].param - mid);
+      for (const int id : run) {
+        const double d = fabs(ring_kind[size_t(id)].param - mid);
+        if (d < bd) {
+          bd = d;
+          best = id;
+        }
+      }
+      const int before = (run.front() + n - 1) % n;
+      const int after = (run.back() + 1) % n;
+      const bool between_corners = ring_kind[size_t(before)].kind == 1 &&
+                                   ring_kind[size_t(after)].kind == 1;
+      if (!between_corners && !near_corner(best)) {
+        anchor_flag[size_t(best)] = 3;
+      }
+    }
+    else {
+      /* A straight run along the edge ends at the cell corner already kept.
+       * The first tessellation sample is not a second intersection. */
+      const int before = (run.front() + n - 1) % n;
+      const int after = (run.back() + 1) % n;
+      if (ring_kind[size_t(before)].kind != 1 && !near_corner(run.front())) {
+        anchor_flag[size_t(run.front())] = 3;
+      }
+      if (ring_kind[size_t(after)].kind != 1 && !near_corner(run.back())) {
+        anchor_flag[size_t(run.back())] = 3;
+      }
+    }
+    s = t;
+  }
+
+  struct Anchor {
+    int ring_i;
+    int coord;
+    double x, y;
+  };
+  std::vector<Anchor> anchors;
+  anchors.reserve(size_t(n));
+  auto push_anchor = [&](int ring_i, int coord) {
+    for (const Anchor &have : anchors) {
+      if (have.ring_i == ring_i || have.coord == coord) {
+        return;
+      }
+    }
+    Anchor a;
+    a.ring_i = ring_i;
+    a.coord = coord;
+    a.x = gm->coords[coord].x;
+    a.y = gm->coords[coord].y;
+    anchors.push_back(a);
+  };
+  for (int i = 0; i < n; i++) {
+    if (!anchor_flag[size_t(i)]) {
+      continue;
+    }
+    int coord;
+    if (ring_kind[size_t(i)].kind == 1) {
+      coord = share->corner(ring_kind[size_t(i)].gu, ring_kind[size_t(i)].gv);
+    }
+    else if (ring_kind[size_t(i)].kind == 2) {
+      coord = share->edge(ring_kind[size_t(i)].axis, ring_kind[size_t(i)].line, ring_kind[size_t(i)].param);
+    }
+    else {
+      coord = share->sample(pts[i].x, pts[i].y, pts[i].src_idx);
+    }
+    push_anchor(i, coord);
+  }
+
+  auto has_ring = [&](int ring_i) -> bool {
+    for (const Anchor &have : anchors) {
+      if (have.ring_i == ring_i) {
+        return true;
+      }
+    }
+    return false;
+  };
+  if (anchors.empty()) {
+    int best = 0;
+    for (int i = 1; i < n; i++) {
+      if (pts[i].x < pts[best].x - 1.0e-12 ||
+          (fabs(pts[i].x - pts[best].x) <= 1.0e-12 && pts[i].y < pts[best].y))
+      {
+        best = i;
+      }
+    }
+    push_anchor(best, share->sample(pts[best].x, pts[best].y, pts[best].src_idx));
+  }
+  while (anchors.size() < 3 && int(anchors.size()) < n) {
+    int best = -1;
+    double best_d = -1.0;
+    for (int i = 0; i < n; i++) {
+      if (has_ring(i)) {
+        continue;
+      }
+      double md = 1.0e300;
+      for (const Anchor &have : anchors) {
+        md = std::min(md, std::hypot(pts[i].x - have.x, pts[i].y - have.y));
+      }
+      if (md > best_d) {
+        best_d = md;
+        best = i;
+      }
+    }
+    if (best < 0 || best_d <= share->sag_tol) {
+      break;
+    }
+    push_anchor(best, share->sample(pts[best].x, pts[best].y, pts[best].src_idx));
+  }
+  std::sort(anchors.begin(), anchors.end(), [](const Anchor &a, const Anchor &b) {
+    return a.ring_i < b.ring_i;
+  });
+  if (anchors.size() < 2) {
+    return false;
+  }
+
+  std::vector<int> out_idx;
+  out_idx.reserve(size_t(std::min(n, max_out)));
+  auto push_out = [&](int idx) -> bool {
+    if (idx <= 0 || int(out_idx.size()) >= max_out) {
+      return false;
+    }
+    if (!out_idx.empty()) {
+      if (out_idx.back() == idx) {
+        return false;
+      }
+      const double dx = double(gm->coords[idx].x) - double(gm->coords[out_idx.back()].x);
+      const double dy = double(gm->coords[idx].y) - double(gm->coords[out_idx.back()].y);
+      /* 1e-6 UV: the same sample twice. Far tighter than a cell, so a corner
+       * stays distinct from an arc point. */
+      if (dx * dx + dy * dy < 1.0e-12) {
+        return false;
+      }
+    }
+    out_idx.push_back(idx);
+    return true;
+  };
+
+  const int na = int(anchors.size());
+  for (int a = 0; a < na; a++) {
+    const Anchor &A = anchors[size_t(a)];
+    const Anchor &B = anchors[size_t((a + 1) % na)];
+    push_out(A.coord);
+    std::vector<int> extra;
+    simplify_between(pts, n, A.ring_i, B.ring_i, A.x, A.y, B.x, B.y, share->sag_tol, extra, 0);
+    for (const int e : extra) {
+      const int coord = share->sample(pts[e].x, pts[e].y, pts[e].src_idx);
+      if (push_out(coord) && arc_added != nullptr) {
+        (*arc_added)++;
+      }
+    }
+  }
+  if (out_idx.size() >= 2) {
+    const int a = out_idx.front();
+    const int b = out_idx.back();
+    const double dx = double(gm->coords[a].x) - double(gm->coords[b].x);
+    const double dy = double(gm->coords[a].y) - double(gm->coords[b].y);
+    if (a == b || dx * dx + dy * dy < 1.0e-12) {
+      out_idx.pop_back();
+    }
+  }
+  if (int(out_idx.size()) < 3) {
+    return false;
+  }
+  const int nout = int(out_idx.size());
+  for (int i = 0; i < nout; i++) {
+    const int idx = out_idx[size_t(i)];
+    coords_out[i][0] = gm->coords[idx].x;
+    coords_out[i][1] = gm->coords[idx].y;
+    reindex_out[i] = idx;
+  }
+  *n_out = nout;
+  return true;
+}
+
+/**
+ * A contractible trim on a periodic surface can cross the parameter seam. The 2D
+ * trim grid has an ordinary [0, 1] domain, so clip the unwrapped loop into its
+ * periodic tiles before trimming. Non-contractible loops (such as
+ * a ring around a cylinder) keep their existing band representation.
+ */
+static Clipper2Lib::PathsD nurb_trim_periodic_tiles(const Nurb *nu,
+                                                    const float (*uv)[2],
+                                                    const int count,
+                                                    bool *r_clipped = nullptr)
+{
+  using namespace Clipper2Lib;
+  if (r_clipped != nullptr) {
+    *r_clipped = false;
+  }
+  PathD original;
+  original.reserve(size_t(count));
+  for (int i = 0; i < count; i++) {
+    original.emplace_back(uv[i][0], uv[i][1]);
+  }
+  if (nu == nullptr || count < 3 ||
+      ((nu->flagu & CU_NURB_CYCLIC) == 0 && (nu->flagv & CU_NURB_CYCLIC) == 0))
+  {
+    return PathsD{std::move(original)};
+  }
+
+  const bool cyclic[2] = {(nu->flagu & CU_NURB_CYCLIC) != 0, (nu->flagv & CU_NURB_CYCLIC) != 0};
+  PathD unwrapped;
+  unwrapped.reserve(size_t(count));
+  for (int i = 0; i < count; i++) {
+    PointD p(uv[i][0], uv[i][1]);
+    if (!unwrapped.empty()) {
+      if (cyclic[0]) {
+        p.x += std::round(unwrapped.back().x - p.x);
+      }
+      if (cyclic[1]) {
+        p.y += std::round(unwrapped.back().y - p.y);
+      }
+    }
+    unwrapped.push_back(p);
+  }
+
+  /* A loop with a non-zero winding bounds a band, not a UV polygon. */
+  for (int axis = 0; axis < 2; axis++) {
+    if (!cyclic[axis]) {
+      continue;
+    }
+    const double first = (axis == 0) ? unwrapped.front().x : unwrapped.front().y;
+    const double last = (axis == 0) ? unwrapped.back().x : unwrapped.back().y;
+    if (std::abs(std::round(last - first)) > 0.0) {
+      return PathsD{std::move(original)};
+    }
+  }
+
+  double min_u = unwrapped.front().x, max_u = min_u;
+  double min_v = unwrapped.front().y, max_v = min_v;
+  for (const PointD &p : unwrapped) {
+    min_u = std::min(min_u, p.x);
+    max_u = std::max(max_u, p.x);
+    min_v = std::min(min_v, p.y);
+    max_v = std::max(max_v, p.y);
+  }
+  const bool crosses_seam = (cyclic[0] && (min_u < -1.0e-8 || max_u > 1.0 + 1.0e-8)) ||
+                            (cyclic[1] && (min_v < -1.0e-8 || max_v > 1.0 + 1.0e-8));
+  if (!crosses_seam) {
+    return PathsD{std::move(original)};
+  }
+
+  const int tile_u_min = cyclic[0] ? int(std::floor(min_u)) : 0;
+  const int tile_u_max = cyclic[0] ? int(std::ceil(max_u - 1.0e-10)) - 1 : 0;
+  const int tile_v_min = cyclic[1] ? int(std::floor(min_v)) : 0;
+  const int tile_v_max = cyclic[1] ? int(std::ceil(max_v - 1.0e-10)) - 1 : 0;
+  if (tile_u_max - tile_u_min > 4 || tile_v_max - tile_v_min > 4) {
+    return PathsD{std::move(original)};
+  }
+
+  PathsD pieces;
+  for (int tile_v = tile_v_min; tile_v <= tile_v_max; tile_v++) {
+    for (int tile_u = tile_u_min; tile_u <= tile_u_max; tile_u++) {
+      const RectD tile(double(tile_u), double(tile_v), double(tile_u + 1), double(tile_v + 1));
+      PathsD clipped = RectClip(tile, unwrapped, 8);
+      for (PathD &piece : clipped) {
+        while (piece.size() > 3 && std::hypot(piece.front().x - piece.back().x,
+                                              piece.front().y - piece.back().y) < 1.0e-9)
+        {
+          piece.pop_back();
+        }
+        if (piece.size() < 3 || std::abs(Area(piece)) < 1.0e-12) {
+          continue;
+        }
+        PathD local;
+        local.reserve(piece.size());
+        for (const PointD &p : piece) {
+          double x = p.x - tile_u;
+          double y = p.y - tile_v;
+          if (x < 0.0 && x > -1.0e-8) {
+            x = 0.0;
+          }
+          else if (x > 1.0 && x < 1.0 + 1.0e-8) {
+            x = 1.0;
+          }
+          if (y < 0.0 && y > -1.0e-8) {
+            y = 0.0;
+          }
+          else if (y > 1.0 && y < 1.0 + 1.0e-8) {
+            y = 1.0;
+          }
+          local.emplace_back(x, y);
+        }
+        pieces.push_back(std::move(local));
+      }
+    }
+  }
+  if (r_clipped != nullptr) {
+    *r_clipped = !pieces.empty();
+  }
+  return pieces.empty() ? PathsD{std::move(original)} : pieces;
+}
+
+void BKE_nurb_clip_periodic_sheet_exteriors(Nurb *nu)
+{
+  if (nu == nullptr || ((nu->flagu | nu->flagv) & CU_NURB_CYCLIC) == 0) {
+    return;
+  }
+  for (NurbTrim &trim : listbase_typed<NurbTrim>(nu->trims).items_mutable()) {
+    if (trim.type != CU_TRIM_EXTERIOR || (trim.flag & CU_TRIM_FROM_SHEET) == 0) {
+      continue;
+    }
+    float (*uv)[2] = nullptr;
+    const int count = BKE_nurbTrim_tess(&trim, &uv);
+    bool clipped = false;
+    const Clipper2Lib::PathsD pieces = nurb_trim_periodic_tiles(nu, uv, count, &clipped);
+    MEM_SAFE_FREE(uv);
+    if (!clipped) {
+      continue;
+    }
+    /* Exterior trims represent a union of regions. Write each tile separately so
+     * surface evaluation tessellates it once, rather than intersecting the tiles.
+     * This only changes the display cache, never CurveSheet's curves or topology. */
+    for (const Clipper2Lib::PathD &piece : pieces) {
+      Vector<float3> points;
+      for (const Clipper2Lib::PointD &point : piece) {
+        points.append(float3(float(point.x), float(point.y), 0.0f));
+      }
+      Nurb *boundary = bke::nurbs_fit::polyline_curve(points, true);
+      BLI_assert(boundary != nullptr);
+      boundary->resolu = 1;
+      NurbTrim *tile = MEM_callocN<NurbTrim>("PeriodicSheetTrim");
+      tile->type = trim.type;
+      tile->flag = trim.flag;
+      tile->owner_id = trim.owner_id;
+      tile->surf_curve_id = trim.surf_curve_id;
+      tile->parent_nurb = nu;
+      BLI_addtail(&tile->nurb_list, boundary);
+      BLI_insertlinkbefore(&nu->trims, &trim, tile);
+    }
+    BLI_remlink(&nu->trims, &trim);
+    BKE_nurbTrim_free(&trim);
+  }
+}
+
+void BKE_nurb_compute_trimmed_UV_mesh(Nurb *nu)
+{
+  /* H1 ENTRY */
+  int entry_trim_count = BLI_listbase_count(&nu->trims);
+  int entry_first_type = 0;
+  if (entry_trim_count > 0) {
+    NurbTrim *entry_nt = (NurbTrim *)nu->trims.first();
+    entry_first_type = entry_nt->type;
+  }
+  NURBS_DLOG("[H1 ENTRY] UV_MESH: nu=%p trims=%d first_type=%d\n",
+             (void *)nu,
+             entry_trim_count,
+             entry_first_type);
+
+  /* Freeze op for this call to avoid cross-call drift. */
+  const int op_at_entry = entry_first_type;
+
+  /* Inline trim: build GridMesh and apply Nurb trims in the same stack so render uses the same gm
+   * and op */
+  int spans_u = (nu->flagu & CU_NURB_CYCLIC) ? nu->pntsu : (nu->pntsu - nu->orderu + 1);
+  int spans_v = (nu->flagv & CU_NURB_CYCLIC) ? nu->pntsv : (nu->pntsv - nu->orderv + 1);
+	if (spans_u < 1) spans_u = 1;
+	if (spans_v < 1) spans_v = 1;
+	int resolu = (nu->resolu > 0) ? nu->resolu : 1;
+	int resolv = (nu->resolv > 0) ? nu->resolv : 1;
+	/* A hallmark or seat smaller than one cell never splits that cell, so the
+	 * display falls back to the uncut grid and the cut is invisible. Raise the
+	 * grid for this tessellation until the smallest hole covers a few cells. */
+	{
+		float min_u = 1.0f;
+		float min_v = 1.0f;
+		bool hole = false;
+		for (NurbTrim *nt = (NurbTrim *)nu->trims.first(); nt; nt = nt->next) {
+			if (nt->type != CU_TRIM_INTERIOR) {
+				continue;
+			}
+			float umin = 1.0e30f, umax = -1.0e30f, vmin = 1.0e30f, vmax = -1.0e30f;
+			int count = 0;
+			for (Nurb *cnu = (Nurb *)nt->nurb_list.first(); cnu; cnu = cnu->next) {
+				if (cnu->bp != nullptr) {
+					for (int i = 0; i < cnu->pntsu; i++) {
+						umin = std::min(umin, cnu->bp[i].vec[0]);
+						umax = std::max(umax, cnu->bp[i].vec[0]);
+						vmin = std::min(vmin, cnu->bp[i].vec[1]);
+						vmax = std::max(vmax, cnu->bp[i].vec[1]);
+						count++;
+					}
+				}
+			}
+			if (count < 3 || !(umax > umin) || !(vmax > vmin)) {
+				continue;
+			}
+			hole = true;
+			min_u = std::min(min_u, umax - umin);
+			min_v = std::min(min_v, vmax - vmin);
+		}
+		auto cover = [](const float span, const int spans, const int resol) {
+			if (span >= 0.5f) {
+				return resol;
+			}
+			const int safe_spans = std::max(spans, 1);
+			const float cells = span * float(safe_spans) * float(std::max(resol, 1));
+			if (cells >= 4.0f) {
+				return resol;
+			}
+			const int need = int(std::ceil(4.0f / std::max(span * float(safe_spans), 1.0e-4f)));
+			const int cap = std::max(512 / safe_spans, 1);
+			return std::min(std::max(resol, need), cap);
+		};
+		if (hole) {
+			resolu = cover(min_u, spans_u, resolu);
+			resolv = cover(min_v, spans_v, resolv);
+		}
+	}
+	int totu = spans_u * resolu;
+	int totv = spans_v * resolv;
+	/* Plan A: ensure a minimum grid density for trimmed surfaces for visual verification. */
+	double ustart = 0.0, uend = 1.0, vstart = 0.0, vend = 1.0;
+
+	/* DEBUG: Print GridMesh setup */
+	NURBS_DLOG( "[GRIDMESH DEBUG] Creating GridMesh: totu=%d, totv=%d, domain=[%.3f,%.3f]x[%.3f,%.3f]\n",
+	        totu, totv, ustart, uend, vstart, vend);
+	NURBS_DLOG( "[GRIDMESH DEBUG] Trim count: %d\n", BLI_listbase_count(&nu->trims));
+
+	// Trim the uniform grid in 2D UV space
+	GridMesh *gm = new GridMesh();
+	NURBS_DLOG( "[GM LIFECYCLE] Created GridMesh %p for nu=%p\n", (void*)gm, (void*)nu);
+	gm->totu = totu;
+	gm->totv = totv;
+	/* Full [0,1] domain. Insetting a cyclic seam left a gap: trimmed meshes have no
+	 * index wrap, so the u=0 and u=1 columns must both exist and meet in 3D. */
+	gm->set_ll_ur(ustart,vstart,uend,vend);
+
+	gm->init_grid(totu,totv);
+
+	/* DEBUG: Print grid initialization */
+	NURBS_DLOG( "[GRIDMESH DEBUG] Grid initialized\n");
+
+	// Use a local render trim type captured from the last processed NurbTrim.
+	// This avoids relying on gm->last_trim_type which may be mutated elsewhere.
+	int render_trim_type = 0;
+	int uncut_kept = 0;
+	int uncut_dropped = 0;
+	int arc_samples = 0;
+	std::vector<TrimLoop2D> trim_loops;
+
+	// Trim
+	int trim_idx = 0;
+	for (NurbTrim *nt=(NurbTrim*)nu->trims.first(); nt; nt=nt->next) {
+		float (*trim_uv_pts)[2];
+		int num_trimpts = BKE_nurbTrim_tess(nt, &trim_uv_pts);
+
+		// H1 minimal diagnostics: confirm we are trimming with this gm/nu and trim type
+		NURBS_DLOG( "[H1 DIAG] TRIM phase: gm=%p nu=%p trim_idx=%d nt_type=%d\n",
+		        (void*)gm, (void*)nu, trim_idx, nt->type);
+
+		/* DEBUG: Print trim processing */
+		NURBS_DLOG( "[GRIDMESH DEBUG] Processing trim %d: type=%d, points=%d\n",
+		        trim_idx, nt->type, num_trimpts);
+		if (num_trimpts > 0 && trim_uv_pts) {
+			NURBS_DLOG( "[GRIDMESH DEBUG]   First point: (%.3f, %.3f)\n",
+			        trim_uv_pts[0][0], trim_uv_pts[0][1]);
+			NURBS_DLOG( "[GRIDMESH DEBUG]   Last point: (%.3f, %.3f)\n",
+			        trim_uv_pts[num_trimpts-1][0], trim_uv_pts[num_trimpts-1][1]);
+			/* Print first 10 and last 10 points for debugging */
+			int print_count = (num_trimpts < 20) ? num_trimpts : 10;
+			for (int dbg_i = 0; dbg_i < print_count; dbg_i++) {
+				NURBS_DLOG( "[GRIDMESH DEBUG]     Point[%d]: (%.6f, %.6f)\n",
+				        dbg_i, trim_uv_pts[dbg_i][0], trim_uv_pts[dbg_i][1]);
+			}
+			if (num_trimpts > 20) {
+				NURBS_DLOG( "[GRIDMESH DEBUG]     ... (%d points omitted) ...\n", num_trimpts - 20);
+				for (int dbg_i = num_trimpts - 10; dbg_i < num_trimpts; dbg_i++) {
+					NURBS_DLOG( "[GRIDMESH DEBUG]     Point[%d]: (%.6f, %.6f)\n",
+					        dbg_i, trim_uv_pts[dbg_i][0], trim_uv_pts[dbg_i][1]);
+				}
+			}
+		}
+
+		Clipper2Lib::PathsD trim_paths;
+		if (nt->type == CU_TRIM_INTERIOR) {
+			trim_paths = nurb_trim_periodic_tiles(nu, trim_uv_pts, num_trimpts);
+		}
+		else if (trim_uv_pts != nullptr && num_trimpts >= 3) {
+			Clipper2Lib::PathD path;
+			path.reserve(size_t(num_trimpts));
+			for (int i = 0; i < num_trimpts; i++) {
+				path.emplace_back(trim_uv_pts[i][0], trim_uv_pts[i][1]);
+			}
+			trim_paths.push_back(std::move(path));
+		}
+		NURBS_DLOG( "[GRIDMESH DEBUG]   Trim regions: %zu\n", trim_paths.size());
+
+		for (const Clipper2Lib::PathD &path : trim_paths) {
+			if (path.size() < 3) {
+				continue;
+			}
+			std::vector<float> trim_points;
+			trim_points.reserve(path.size() * 2);
+			for (const Clipper2Lib::PointD &p : path) {
+				trim_points.push_back(float(p.x));
+				trim_points.push_back(float(p.y));
+			}
+			const int trim_poly = gm->poly_new(trim_points.data(), int(trim_points.size()));
+			gm->poly_set_cyclic(trim_poly, true);
+			gm->render_trim_type = nt->type;
+			g_render_trim_type_hint = nt->type;
+
+			switch (nt->type) {
+				case CU_TRIM_EXTERIOR:
+					gm->bool_AND(trim_poly);
+					break;
+				case CU_TRIM_INTERIOR:
+					gm->bool_SUB(trim_poly);
+					break;
+				case CU_TRIM_ISLAND:
+					/* TODO: Implement ADD/UNION properly; fallback to SUB to remove interior island */
+					gm->bool_SUB(trim_poly);
+					break;
+				default:
+					fprintf(stderr, "WARNING: invalid trim type %i!\n", nt->type);
+					gm->bool_SUB(trim_poly);
+					break;
+			}
+
+			TrimLoop2D loop_copy;
+			loop_copy.type = nt->type;
+			loop_copy.npts = int(path.size());
+			loop_copy.pts = static_cast<float(*)[2]>(MEM_mallocN(
+			    sizeof(float[2]) * path.size(), "trim_region_pts"));
+			for (int i = 0; i < loop_copy.npts; i++) {
+				loop_copy.pts[i][0] = float(path[size_t(i)].x);
+				loop_copy.pts[i][1] = float(path[size_t(i)].y);
+			}
+			trim_loops.push_back(loop_copy);
+		}
+
+		// Track the applied trim type for render stage decisions.
+		render_trim_type = nt->type;
+
+		MEM_freeN(trim_uv_pts);
+		trim_idx++;
+
+		// Capture the type of the last processed trim for rendering decisions
+		render_trim_type = nt->type;
+	}
+
+	NURBS_DLOG( "[GRIDMESH DEBUG] Processed %d trims\n", trim_idx);
+
+	std::map<int,int> *used_idxs;
+	GridMeshCoord *coords = gm->coords;
+	int coords_len = (totu+1)*(totv+1)*2;
+	used_idxs = new std::map<int,int>();
+	int idxs_len = 4 * 3*sizeof(int)*totu*totv;
+	int *idxs = (int*)MEM_mallocN(sizeof(int)*idxs_len, "NURBS_tess_2.0");
+	int ii=0; // Index index
+#define TESS_MAX_POLY_VERTS 2048
+	float coords_tmp[TESS_MAX_POLY_VERTS][2];
+	int reindex_tmp[TESS_MAX_POLY_VERTS];
+	unsigned idx_tmp[TESS_MAX_POLY_VERTS][3];
+	std::vector<int> degenerate_polys;
+	/* A cut cell keeps the trim samples on its boundary, and an ear cut fans them from one
+	 * corner into slivers. The edge flips below make the triangles as round as they can be in
+	 * the surface, so the UV of a cell is measured in the lengths the surface gives it. */
+	float cell_scale[2] = {1.0f, 1.0f};
+	{
+		float umin = 0.0f, umax = 1.0f, vmin = 0.0f, vmax = 1.0f;
+		BKE_nurbs_domain(nu, &umin, &umax, &vmin, &vmax);
+		float p00[3], p10[3], p01[3], d[3];
+		double len_u = 0.0, len_v = 0.0;
+		for (int k = 0; k < 5; k++) {
+			const float t = (float(k) + 0.5f) / 5.0f;
+			BKE_nurb_eval_surface(nu, umin + (umax - umin) * t, vmin + (vmax - vmin) * 0.5f, p00, d, d, d, d, d);
+			BKE_nurb_eval_surface(nu, umin + (umax - umin) * (t + 0.01f), vmin + (vmax - vmin) * 0.5f, p10, d, d, d, d, d);
+			len_u += len_v3v3(p00, p10) / 0.01;
+			BKE_nurb_eval_surface(nu, umin + (umax - umin) * 0.5f, vmin + (vmax - vmin) * t, p00, d, d, d, d, d);
+			BKE_nurb_eval_surface(nu, umin + (umax - umin) * 0.5f, vmin + (vmax - vmin) * (t + 0.01f), p01, d, d, d, d, d);
+			len_v += len_v3v3(p00, p01) / 0.01;
+		}
+		if (len_u > 1.0e-12 && len_v > 1.0e-12) {
+			cell_scale[0] = float(len_u / std::max(len_u, len_v));
+			cell_scale[1] = float(len_v / std::max(len_u, len_v));
+		}
+	}
+	MemArena *cell_arena = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, __func__);
+	Heap *cell_heap = BLI_heap_new_ex(BLI_POLYFILL_ALLOC_NGON_RESERVE);
+	float cell_metric[TESS_MAX_POLY_VERTS][2];
+
+
+		/* Uncut cells follow the region after every boolean. trims.first is often AND;
+		 * a later SUB has already changed which quads belong in the mesh. render_trim_type
+		 * stays on the last trim so clipped cells use that operation's is_interior. */
+		NURBS_DLOG(
+		        "[H2 REGION] last_trim_type=%d loops=%d (uncut cells use the final region, not trims.first=%d)\n",
+		        render_trim_type,
+		        int(trim_loops.size()),
+		        entry_first_type);
+
+
+			// Prefer sticky SUB flag from GridMesh if present
+
+			// H1 minimal diagnostics: confirm render uses same gm/nu and final op
+			NURBS_DLOG( "[H2 RENDER] UV_MESH: gm=%p nu=%p render=%d sticky=%d gm_render=%d gm_last=%d hint=%d\n",
+			        (void*)gm, (void*)nu, render_trim_type, (int)gm->sticky_is_sub, gm->render_trim_type, gm->last_trim_type, g_render_trim_type_hint);
+
+
+
+
+
+
+	// Loop through every cell, triangulate its polys, push them onto idxs.
+	// The last cyclic cell is the sector that closes the seam; skipping it opens a gap.
+	const int cells_u = totu;
+	const int cells_v = totv;
+
+	int total_cells = 0;
+	int cells_with_polys = 0;
+	int total_polys = 0;
+	int skipped_polys = 0;
+
+
+		// Determine render-time operation mode once (single-trim case)
+		const bool op_is_sub = (render_trim_type == CU_TRIM_INTERIOR);
+
+	/* DEBUG: Track render stage call */
+	static int render_stage_call_id = 0;
+	render_stage_call_id++;
+	NURBS_DLOG( "[RENDER STAGE DEBUG] Call #%d: nu=%p, render_trim_type=%d\n",
+	        render_stage_call_id, (void*)nu, render_trim_type);
+
+	SharedTrimVerts trim_share;
+	trim_share.gm = gm;
+	{
+		const double cell_min = std::min(gm->dx, gm->dy);
+		trim_share.on_tol = std::max(1.0e-5, cell_min * 1.0e-4);
+		trim_share.match_tol = std::max(1.0e-5, cell_min * 2.0e-4);
+		/* On-edge samples this close to a grid corner are that corner. Interior arc
+		 * points are not on the edge, so they are not pulled onto it. */
+		trim_share.corner_merge = std::max(1.0e-4, std::min(2.0e-3, cell_min * 0.35));
+		trim_share.cross_span = std::max(1.0e-4, cell_min * 1.0e-3);
+		/* Trim points closer than this to the chord are dropped inside a cell. The
+		 * shared fit tolerance of the UV range, not a fraction of the cell: an eighth
+		 * of a cell turned a small round hole on a coarse grid into an octagon. */
+		trim_share.sag_tol = double(bke::nurbs_fit::tolerance_from_size(1.0f));
+	}
+	std::vector<TrimKink> trim_kinks;
+	collect_trim_kinks(trim_loops, trim_kinks);
+
+	for (int j=0; j<cells_v; j++) {
+		for (int i=0; i<cells_u; i++) {
+			total_cells++;
+			int cell = gm->poly_for_cell(i, j);
+			GridMeshVert *v = &gm->v[0];
+			bool has_poly = false;
+			// Check if this cell has any non-pristine polys
+			bool has_non_pristine = false;
+
+			/* DEBUG: Print for cells (3,3), (4,3), (3,4), (4,4) - ONCE per cell */
+			if ((i == 3 || i == 4) && (j == 3 || j == 4)) {
+				int first_poly = cell;
+				if (first_poly) {
+					NURBS_DLOG( "[CIRCLE CELL DEBUG] Render call #%d, Cell (%d,%d) first_poly=%d: is_interior=%d, is_pristine=%d\n",
+					        render_stage_call_id, i, j, first_poly, (int)v[first_poly].is_interior, (int)v[first_poly].is_pristine);
+				}
+			}
+			// [DIAGNOSTIC] Add cycle detection
+			std::set<int> visited_check;
+			int check_count = 0;
+			for (int p=cell; p; p=v[p].next_poly) {
+				check_count++;
+				if (visited_check.count(p)) {
+					fprintf(stderr, "[FATAL BKE_nurb_compute_trimmed_UV_mesh] Cycle in next_poly at p=%d (cell %d,%d, check loop)\n", p, i, j);
+					fprintf(stderr, "[FATAL] p=%d: next_poly=%d, first=%d, next=%d\n", p, v[p].next_poly, v[p].first, v[p].next);
+					break;
+				}
+				visited_check.insert(p);
+				if (check_count > 100) {
+					fprintf(stderr, "[FATAL BKE_nurb_compute_trimmed_UV_mesh] Poly count exceeds 100 in check loop (cell %d,%d)\n", i, j);
+					break;
+				}
+				if (v[p].next && !v[p].is_pristine) {
+					has_non_pristine = true;
+					break;
+				}
+			}
+
+			// [DIAGNOSTIC] Add cycle detection for main loop
+			std::set<int> visited_main;
+			int main_count = 0;
+			for (int poly=cell; poly; poly=v[poly].next_poly) {
+				/* condense_cell_ring may realloc gm->coords. Never keep the old pointer. */
+				coords = gm->coords;
+				main_count++;
+				if (visited_main.count(poly)) {
+					fprintf(stderr, "[FATAL BKE_nurb_compute_trimmed_UV_mesh] Cycle in next_poly at poly=%d (cell %d,%d, main loop)\n", poly, i, j);
+					fprintf(stderr, "[FATAL] poly=%d: next_poly=%d, first=%d, next=%d, is_pristine=%d\n",
+					        poly, v[poly].next_poly, v[poly].first, v[poly].next, (int)v[poly].is_pristine);
+					// Dump the cycle
+					fprintf(stderr, "[FATAL] Visited polys in cycle: ");
+					for (int vp : visited_main) NURBS_DLOG( "%d ", vp);
+					NURBS_DLOG( "\n");
+					break;
+				}
+				visited_main.insert(poly);
+				if (main_count > 100) {
+					fprintf(stderr, "[FATAL BKE_nurb_compute_trimmed_UV_mesh] Poly count exceeds 100 in main loop (cell %d,%d)\n", i, j);
+					break;
+				}
+				total_polys++;
+				if (!v[poly].next) {
+					skipped_polys++;
+					continue;
+				}
+				has_poly = true;
+				/* Uncut quads are the original cell, or a boolean that put the four grid
+				 * corners back. Keep one only when its center is still inside the region
+				 * after every trim. trims.first is often AND; a later SUB has already
+				 * removed the hole, and testing is_interior with that first type keeps
+				 * the hole-edge quads. */
+				const bool uncut_quad = poly_matches_cell_corners(gm, poly, i, j);
+				if (uncut_quad) {
+					if (v[poly].is_pristine && has_non_pristine) {
+						NURBS_DLOG( "[MESH_GEN] Skipping pristine poly=%d (has_non_pristine=true)\n", poly);
+						continue;
+					}
+					float region_pt[2];
+					region_pt[0] = float(gm->llx + (double(i) + 0.5) * gm->dx);
+					region_pt[1] = float(gm->lly + (double(j) + 0.5) * gm->dy);
+					if (!uv_point_in_final_trim_region(region_pt, trim_loops)) {
+						uncut_dropped++;
+						continue;
+					}
+					uncut_kept++;
+				}
+				if (uncut_quad) {
+					int ll_gp = gm->gridpt_for_cell(i, j);
+					// [DIAGNOSTIC] Log pristine poly coordinates
+					int lr_gp = ll_gp + 1, ur_gp = ll_gp + (totu+1) + 1, ul_gp = ll_gp + (totu+1);
+					NURBS_DLOG( "[MESH_GEN] Rendering pristine poly=%d (cell %d,%d): ll=(%.3f,%.3f), ur=(%.3f,%.3f)\n",
+					        poly, i, j, coords[ll_gp].x, coords[ll_gp].y, coords[ur_gp].x, coords[ur_gp].y);
+					if (ii+6>=idxs_len) {
+						//NURBS_DLOG("1Growing idxs %i to %i\n",idxs_len,idxs_len*2);
+						idxs_len *= 2;
+						idxs = (int*)MEM_reallocN_id(idxs, sizeof(int)*idxs_len, "NURBS_tess_2.1");
+					}
+					int ll=ll_gp, lr=ll_gp+1, ur=ll_gp+(totu+1)+1, ul=ll_gp+(totu+1);
+					// Both triangles use counter-clockwise winding order to ensure consistent normals
+					// Triangle 1: ll -> lr -> ur
+					// Triangle 2: ur -> ul -> ll
+					idxs[ii++]=ll; idxs[ii++]=lr; idxs[ii++]=ur;
+					idxs[ii++]=ur; idxs[ii++]=ul; idxs[ii++]=ll;
+					(*used_idxs)[ll]=0; (*used_idxs)[lr]=0;
+					(*used_idxs)[ul]=0; (*used_idxs)[ur]=0;
+				} else {
+					/* H2 CLEAN: Non-pristine poly handling based on render_trim_type only */
+
+					// SUB operation: keep only non-pristine polys whose verts are OUTSIDE (inverted semantics) or intersections,
+					// so that boundary is formed by accurate arc triangles while the interior (hole) remains empty.
+					if (op_is_sub) {
+						NURBS_DLOG( "[MESH_GEN] Candidate non-pristine poly=%d (SUB, cell %d,%d)\n", poly, i, j);
+						int total_np_verts = 0, ok_np_verts = 0;
+						{
+							int guard = 0;
+							int vcur = poly;
+							do {
+								/* For SUB, v[vcur].is_interior uses inverted semantics (true == outside). */
+								if (v[vcur].is_interior || v[vcur].is_intersection) { ok_np_verts++; }
+								total_np_verts++;
+								vcur = v[vcur].next;
+								guard++;
+							} while (vcur && vcur != poly && guard < 200);
+						}
+						/* Majority-based acceptance: avoid rejecting due to a few mis-labeled verts. */
+						if (!(ok_np_verts * 2 >= total_np_verts)) {
+							NURBS_DLOG( "[G2_FILTER] Skip non-pristine poly=%d (cell %d,%d): majority not outside in SUB (%d/%d)\n", poly, i, j, ok_np_verts, total_np_verts);
+							continue;
+						}
+						NURBS_DLOG( "[MESH_GEN] Rendering non-pristine poly=%d (SUB, cell %d,%d, ok=%d/%d)\n", poly, i, j, ok_np_verts, total_np_verts);
+					}
+					else {
+					/* Last boolean was not SUB. Keep a clipped poly that is inside the
+					 * AND region or straddles its boundary. Do not also apply this test
+					 * after SUB: that kept hole-edge fragments labeled by the first AND. */
+					NURBS_DLOG( "[MESH_GEN] Rendering non-pristine poly=%d (cell %d,%d, first=%d)\n", poly, i, j, v[poly].first);
+					int total_np_verts_and = 0, interior_verts_and = 0, exterior_verts_and = 0;
+					{
+						int guard = 0;
+						int vcur = poly;
+						do {
+							if (v[vcur].is_interior) {
+								interior_verts_and++;
+							} else {
+								exterior_verts_and++;
+							}
+							total_np_verts_and++;
+							vcur = v[vcur].next;
+							guard++;
+						} while (vcur && vcur != poly && guard < 200);
+					}
+					/* For AND: accept if it's a boundary poly (has both interior and exterior verts) OR fully interior. */
+					bool is_boundary_poly = (interior_verts_and > 0 && exterior_verts_and > 0);
+					bool is_interior_poly = (interior_verts_and == total_np_verts_and);
+					if (!is_boundary_poly && !is_interior_poly) {
+						NURBS_DLOG( "[G2_FILTER] Skip non-pristine poly=%d (cell %d,%d): not boundary and not interior in AND (int=%d, ext=%d, total=%d)\n", poly, i, j, interior_verts_and, exterior_verts_and, total_np_verts_and);
+						continue;
+					}
+					NURBS_DLOG( "[MESH_GEN] Rendering non-pristine poly=%d (AND, cell %d,%d, int=%d, ext=%d, total=%d, %s)\n", poly, i, j, interior_verts_and, exterior_verts_and, total_np_verts_and, is_boundary_poly ? "boundary" : "interior");
+					}
+
+					int num_verts=0; int vert=poly;
+					// [ROOT FIX] Add cycle detection in vertex traversal
+					std::set<int> visited_verts;
+					bool has_cycle = false;
+					do {
+						// Check for cycle
+						if (visited_verts.count(vert)) {
+							fprintf(stderr, "[ROOT FIX FATAL] Cycle in vertex chain at vert=%d (poly=%d, cell %d,%d)\n", vert, poly, i, j);
+							NURBS_DLOG( "[ROOT FIX] vert=%d: prev=%d, next=%d, first=%d, is_pristine=%d\n",
+							        vert, v[vert].prev, v[vert].next, v[vert].first, (int)v[vert].is_pristine);
+							NURBS_DLOG( "[ROOT FIX] Visited verts: ");
+							for (int vv : visited_verts) NURBS_DLOG( "%d ", vv);
+							NURBS_DLOG( "\n");
+							has_cycle = true;
+							break;
+						}
+						visited_verts.insert(vert);
+
+						int idx = v[vert].coord_idx;
+						GridMeshCoord& crd = coords[idx];
+						coords_tmp[num_verts][0] = crd.x;
+						coords_tmp[num_verts][1] = crd.y;
+						reindex_tmp[num_verts] = idx;
+						num_verts++;
+						vert=v[vert].next;
+						if (num_verts>=TESS_MAX_POLY_VERTS) {
+							printf("WARNING: maximum tessellation polygon verts (%i) exceeded. %i<-%i->%i\n",TESS_MAX_POLY_VERTS,v[vert].prev,vert,v[vert].next);
+							break;
+						}
+					} while (vert!=poly && vert!=0);
+
+					// Skip this polygon if it has a cycle
+					if (has_cycle) {
+						NURBS_DLOG( "[ROOT FIX] Skipping polygon %d due to cycle\n", poly);
+						continue;
+					}
+
+					// [DIAGNOSTIC] Log vertex count before post-processing
+					NURBS_DLOG( "[MESH_GEN] poly=%d has %d vertices before post-processing\n", poly, num_verts);
+						/* Post-process polygon: drop consecutive duplicate vertices by coord index
+						 * and remove closing duplicate to avoid degenerate triangles at seams. */
+						{
+							int write_i = 0;
+							int last_idx_pp = -1;
+							for (int read_i = 0; read_i < num_verts; read_i++) {
+								int idx_pp = reindex_tmp[read_i];
+								if (idx_pp == last_idx_pp) {
+									continue;
+								}
+								reindex_tmp[write_i] = idx_pp;
+								coords_tmp[write_i][0] = coords_tmp[read_i][0];
+								coords_tmp[write_i][1] = coords_tmp[read_i][1];
+								last_idx_pp = idx_pp;
+								write_i++;
+							}
+							if (write_i >= 2 && reindex_tmp[0] == reindex_tmp[write_i - 1]) {
+								write_i -= 1;
+							}
+							num_verts = write_i;
+							/* Corners, one intersection per grid-edge crossing, and arc
+							 * samples only where the chord height exceeds the cell tolerance. */
+							if (num_verts >= 3) {
+								std::vector<CellRingSample> ring;
+								ring.reserve(size_t(num_verts));
+								for (int k = 0; k < num_verts; k++) {
+									ring.push_back(CellRingSample{coords_tmp[k][0], coords_tmp[k][1], reindex_tmp[k]});
+								}
+								int condensed = 0;
+								int added = 0;
+								if (!condense_cell_ring(ring.data(),
+								                        int(ring.size()),
+								                        &trim_share,
+								                        trim_kinks,
+								                        coords_tmp,
+								                        reindex_tmp,
+								                        TESS_MAX_POLY_VERTS,
+								                        &condensed,
+								                        &added))
+								{
+									continue;
+								}
+								num_verts = condensed;
+								arc_samples += added;
+							}
+							coords = gm->coords;
+							if (num_verts < 3) {
+								continue; /* nothing to triangulate */
+							}
+						}
+
+					// [DIAGNOSTIC] Log vertex coordinates range
+					if (num_verts > 0) {
+						double min_x = coords_tmp[0][0], max_x = coords_tmp[0][0];
+						double min_y = coords_tmp[0][1], max_y = coords_tmp[0][1];
+						for (int vi = 1; vi < num_verts; vi++) {
+							if (coords_tmp[vi][0] < min_x) min_x = coords_tmp[vi][0];
+							if (coords_tmp[vi][0] > max_x) max_x = coords_tmp[vi][0];
+							if (coords_tmp[vi][1] < min_y) min_y = coords_tmp[vi][1];
+							if (coords_tmp[vi][1] > max_y) max_y = coords_tmp[vi][1];
+						}
+						NURBS_DLOG( "[MESH_GEN] poly=%d after post-processing: %d verts, x=[%.3f,%.3f], y=[%.3f,%.3f]\n",
+						        poly, num_verts, min_x, max_x, min_y, max_y);
+					}
+
+					BLI_polyfill_calc(coords_tmp,
+									  num_verts,
+									  0, // tell polyfill to do concave check
+									  idx_tmp);
+					if (num_verts > 3) {
+						for (int k = 0; k < num_verts; k++) {
+							cell_metric[k][0] = coords_tmp[k][0] * cell_scale[0];
+							cell_metric[k][1] = coords_tmp[k][1] * cell_scale[1];
+						}
+						BLI_polyfill_beautify(cell_metric, unsigned(num_verts), idx_tmp, cell_arena, cell_heap);
+						BLI_memarena_clear(cell_arena);
+					}
+					if (ii+(num_verts-2)*3>=idxs_len) {
+						int new_idxlen = idxs_len*2 + (num_verts-2)*3;
+						//NURBS_DLOG("2Growing idxs %i to %i\n",idxs_len,new_idxlen);
+						idxs = (int*)MEM_reallocN_id(idxs, sizeof(int)*new_idxlen, "NURBS_tess_2.2");
+						idxs_len = new_idxlen;
+					}
+					for (int z=0; z<num_verts-2; z++) {
+						int i1=reindex_tmp[idx_tmp[z][0]];
+						int i2=reindex_tmp[idx_tmp[z][1]];
+						int i3=reindex_tmp[idx_tmp[z][2]];
+						/* Match pristine quads: counter-clockwise in UV (positive cross).
+						 * Polyfill emits clockwise, but a reversed trim ring or a bad ear
+						 * comes out the other way. An unconditional swap flips those. */
+						const double winding =
+						    (coords[i2].x - coords[i1].x) * (coords[i3].y - coords[i1].y) -
+						    (coords[i3].x - coords[i1].x) * (coords[i2].y - coords[i1].y);
+						if (winding < 0.0) {
+							const int swap = i2;
+							i2 = i3;
+							i3 = swap;
+						}
+						idxs[ii++]=i1; idxs[ii++]=i2; idxs[ii++]=i3;
+						(*used_idxs)[i1]=0;
+						(*used_idxs)[i2]=0;
+						(*used_idxs)[i3]=0;
+					}
+				}
+				if (has_poly) {
+					cells_with_polys++;
+				}
+			}
+		}
+	}
+
+	NURBS_DLOG( "[MESH_GEN DEBUG] Total cells: %d, cells with polys: %d, total polys: %d, skipped polys: %d\n",
+	        total_cells, cells_with_polys, total_polys, skipped_polys);
+
+	/* Remap Coords */
+	int num_used_idxs = int(used_idxs->size());
+	coords = (GridMeshCoord*)MEM_mallocN(sizeof(GridMeshCoord)*num_used_idxs, "NURBS_tess_2.3");
+	coords_len = num_used_idxs;
+	int newidx=0;
+	std::map<int,int>::iterator it=used_idxs->begin(),end=used_idxs->end();
+	for (; it!=end; it++) {
+		int old_idx = it->first;
+		coords[newidx] = gm->coords[old_idx];
+		it->second = newidx++;
+	}
+	// ii, the index index, points to the end of idxs, the index array
+	for (int i=0; i<ii; i++) {
+		idxs[i] = (*used_idxs)[idxs[i]];
+	}
+	/* End remap coords */
+
+	/* Same grid edge and parameter already share one coordinate. A distance weld
+	 * here would also glue a cell corner to a nearby arc sample. */
+
+	// Validate mesh before storing
+	int valid_tri_count = 0;
+	int degenerate_count = 0;
+	int out_of_bounds_count = 0;
+
+	// Check for degenerate triangles (triangles with duplicate vertices or out-of-bounds indices)
+	for (int i = 0; i < ii; i += 3) {
+		int v0 = idxs[i];
+		int v1 = idxs[i+1];
+		int v2 = idxs[i+2];
+
+		// Check if indices are within bounds
+		if (v0 < 0 || v0 >= coords_len ||
+		    v1 < 0 || v1 >= coords_len ||
+		    v2 < 0 || v2 >= coords_len) {
+			out_of_bounds_count++;
+			continue;
+		}
+
+		// Check if all three vertices are different
+		if (v0 != v1 && v1 != v2 && v2 != v0) {
+			// Check if vertices are not at the same position (within tolerance)
+			GridMeshCoord &c0 = coords[v0];
+			GridMeshCoord &c1 = coords[v1];
+			GridMeshCoord &c2 = coords[v2];
+
+			float dx01 = c1.x - c0.x;
+			float dy01 = c1.y - c0.y;
+			float dx12 = c2.x - c1.x;
+			float dy12 = c2.y - c1.y;
+			float dx20 = c0.x - c2.x;
+			float dy20 = c0.y - c2.y;
+
+			float dist01_sq = dx01*dx01 + dy01*dy01;
+			float dist12_sq = dx12*dx12 + dy12*dy12;
+			float dist20_sq = dx20*dx20 + dy20*dy20;
+
+			const float min_dist_sq = 1e-10f; // Minimum distance squared
+			/* Collinear samples on one trim isocurve have no UV area. Evaluated
+			 * on a curved surface they become a fin, and the face normal is not
+			 * dU×dV. Measured on RhinoObject_0.006: two such triangles have UV
+			 * area 1e-9 and sit 96°/117° from their neighbors; the next real
+			 * trim triangle is 4e-5. */
+			const float uv_cross = dx01 * (c2.y - c0.y) - (c2.x - c0.x) * dy01;
+
+			if (dist01_sq > min_dist_sq && dist12_sq > min_dist_sq && dist20_sq > min_dist_sq &&
+			    fabsf(uv_cross) > 1.0e-7f) {
+				// Valid triangle - copy to output
+				if (valid_tri_count != i/3) {
+					idxs[valid_tri_count*3 + 0] = v0;
+					idxs[valid_tri_count*3 + 1] = v1;
+					idxs[valid_tri_count*3 + 2] = v2;
+				}
+				valid_tri_count++;
+			} else {
+				degenerate_count++;
+			}
+		} else {
+			degenerate_count++;
+		}
+	}
+
+	if (degenerate_count > 0 || out_of_bounds_count > 0) {
+		NURBS_DLOG( "[MESH VALIDATION] Removed %d degenerate + %d out-of-bounds triangles (kept %d valid)\n",
+				degenerate_count, out_of_bounds_count, valid_tri_count);
+	}
+
+	/* Drop vertices that survived only on a triangle the validator removed. */
+	if (valid_tri_count > 0 && coords_len > 0) {
+		std::vector<int> vert_used(size_t(coords_len), 0);
+		for (int t = 0; t < valid_tri_count; t++) {
+			vert_used[size_t(idxs[t * 3 + 0])] = 1;
+			vert_used[size_t(idxs[t * 3 + 1])] = 1;
+			vert_used[size_t(idxs[t * 3 + 2])] = 1;
+		}
+		int packed_n = 0;
+		std::vector<int> pack_map(size_t(coords_len), -1);
+		for (int vi = 0; vi < coords_len; vi++) {
+			if (vert_used[size_t(vi)]) {
+				pack_map[size_t(vi)] = packed_n++;
+			}
+		}
+		if (packed_n < coords_len) {
+			GridMeshCoord *packed = (GridMeshCoord *)MEM_mallocN(sizeof(GridMeshCoord) * size_t(packed_n),
+			                                                     "NURBS_tess_2.4");
+			for (int vi = 0; vi < coords_len; vi++) {
+				if (pack_map[size_t(vi)] >= 0) {
+					packed[pack_map[size_t(vi)]] = coords[vi];
+				}
+			}
+			MEM_freeN(coords);
+			coords = packed;
+			coords_len = packed_n;
+			for (int t = 0; t < valid_tri_count * 3; t++) {
+				idxs[t] = pack_map[size_t(idxs[t])];
+			}
+		}
+	}
+
+	int shared_edge = 0;
+	for (const auto &edge_hit : trim_share.edge_hits) {
+		shared_edge += int(edge_hit.second.size());
+	}
+
+	nu->UV_verts_count = coords_len;
+	nu->UV_tri_count = valid_tri_count;
+	if (nu->UV_verts) MEM_freeN(nu->UV_verts);
+	nu->UV_verts = (float*)coords;
+	if (nu->UV_idxs) MEM_freeN(nu->UV_idxs);
+	nu->UV_idxs = idxs;
+
+	NURBS_DLOG( "[MESH_GEN REGION] uncut_kept=%d uncut_dropped=%d arc_samples=%d shared_edge=%d\n",
+	        uncut_kept, uncut_dropped, arc_samples, shared_edge);
+	trim_loops_free(trim_loops);
+	BLI_memarena_free(cell_arena);
+	BLI_heap_free(cell_heap, nullptr);
+
+	NURBS_DLOG( "[GM LIFECYCLE] About to delete GridMesh %p for nu=%p\n", (void*)gm, (void*)nu);
+	delete gm;
+	NURBS_DLOG( "[GM LIFECYCLE] Deleted GridMesh %p\n", (void*)gm);
+}
+
+void BKE_nurbs_cached_UV_mesh_clear(Nurb* nu, bool free_mem) {
+	nu->UV_verts_count = nu->UV_tri_count = 0;
+	if (free_mem) {
+		if (nu->UV_verts) MEM_freeN(nu->UV_verts);
+		if (nu->UV_idxs) MEM_freeN(nu->UV_idxs);
+	}
+	/* Always set pointers to nullptr to prevent double-free */
+	nu->UV_verts = nullptr;
+	nu->UV_idxs = nullptr;
+}
+
+void BKE_nurb_make_displist(Nurb *nu, DispList *dl) {
+	/* Use standard NURBS surface evaluation to generate quad grid, not triangulated mesh */
+
+	/* Calculate grid dimensions to match displist.cc settings */
+	int resolu = (nu->resolu > 0) ? nu->resolu : 1;
+	int resolv = (nu->resolv > 0) ? nu->resolv : 1;
+
+	/* Grid size must match displist.cc rules (respect cyclic/endpoint). */
+	const bool flag_u_cyclic = (nu->flagu & CU_NURB_CYCLIC) != 0;
+	const bool flag_v_cyclic = (nu->flagv & CU_NURB_CYCLIC) != 0;
+	int spans_u = flag_u_cyclic ? nu->pntsu : std::max(nu->pntsu - nu->orderu + 1, 1);
+	int spans_v = flag_v_cyclic ? nu->pntsv : std::max(nu->pntsv - nu->orderv + 1, 1);
+	/* An open direction samples both ends of its domain, endpoint knots or not. */
+	int grid_u = spans_u * resolu + (flag_u_cyclic ? 0 : 1);
+	int grid_v = spans_v * resolv + (flag_v_cyclic ? 0 : 1);
+	int total_verts = grid_u * grid_v;
+
+		/* Debug consistency: dl->parts/dl->nr must match computed grid_v/grid_u; flags must map. */
+		BLI_assert(dl->type == DL_SURF);
+		const bool dl_cyc_u = (dl->flag & DL_CYCL_U) != 0;
+		const bool dl_cyc_v = (dl->flag & DL_CYCL_V) != 0;
+		BLI_assert(dl_cyc_u == flag_u_cyclic);
+		BLI_assert(dl_cyc_v == flag_v_cyclic);
+		BLI_assert(dl->parts == grid_v);
+		BLI_assert(dl->nr == grid_u);
+
+
+	/* Allocate vertex and normal arrays */
+	float (*coords)[3] = (float(*)[3])MEM_mallocN(sizeof(*coords) * total_verts, "NURBS_surf_verts");
+	float (*nors)[3] = (float(*)[3])MEM_mallocN(sizeof(*nors) * total_verts, "NURBS_surf_nors");
+	float (*uv_coords)[2] = (float(*)[2])MEM_mallocN(sizeof(*uv_coords) * total_verts, "NURBS_surf_uvs");
+
+	/* Get parameter domain using standard calculation */
+	float umin, umax, vmin, vmax;
+	BKE_nurbs_domain(nu, &umin, &umax, &vmin, &vmax);
+
+
+		/* Pre-compute robust pole epsilons from knot spans (The NURBS Book: avoid evaluating exactly at
+		 * end knots with multiplicity p+1; use interior limits). This particularly matters for sphere-like
+		 * surfaces with singularities at U endpoints. Choose epsilon ~ half of the last interior span / resol.
+		 */
+		auto min_positive_span = [](const float *knots, int knot_count) -> float {
+			float min_span = FLT_MAX;
+			for (int i = 1; i < knot_count; i++) {
+				float d = knots[i] - knots[i - 1];
+				if (d > 1e-12f && d < min_span) {
+					min_span = d;
+				}
+			}
+			return (min_span == FLT_MAX) ? 0.0f : min_span;
+		};
+		const int knot_count_u = KNOTSU(nu);
+		const int knot_count_v = KNOTSV(nu);
+		const float min_span_u = min_positive_span(nu->knotsu, knot_count_u);
+		const float min_span_v = min_positive_span(nu->knotsv, knot_count_v);
+		const float eps_u_from_knots = (min_span_u > 0.0f) ? (min_span_u / (float)std::max(resolu, 1) * 0.5f) : (0.001f * (umax - umin));
+		const float eps_v_from_knots = (min_span_v > 0.0f) ? (min_span_v / (float)std::max(resolv, 1) * 0.5f) : (0.001f * (vmax - vmin));
+
+	/* Generate grid vertices by evaluating NURBS surface */
+	BSplineCacheU cacheU;
+	cacheU.u = -1.0f; /* Initialize to invalid value, not infinity */
+
+	// Detect cyclic flags for parameter calculation
+	bool u_cyclic = (nu->flagu & CU_NURB_CYCLIC) != 0;
+	bool v_cyclic = (nu->flagv & CU_NURB_CYCLIC) != 0;
+	bool is_sphere_like = !u_cyclic && v_cyclic;  // U open (meridian), V cyclic (latitude)
+
+	for (int v_idx = 0; v_idx < grid_v; v_idx++) {
+		float v;
+
+		/* Calculate V parameter according to The NURBS Book standard */
+		if (grid_v == 1) {
+			v = (vmin + vmax) * 0.5f; // Use midpoint for single point
+		} else if (v_cyclic) {
+			/* Cyclic: The NURBS Book compliant periodic parameter sampling
+			 * For cyclic NURBS, we sample in [vmin, vmax) to avoid seam duplication
+			 * Use grid_v samples distributed evenly across the period */
+			const float period = vmax - vmin;
+			const float t_v = (float(v_idx) + 0.5f) / float(grid_v);
+			v = vmin + t_v * period;
+			/* Ensure parameter stays strictly within [vmin, vmax) for cyclic evaluation */
+			if (v >= vmax) {
+				v = vmin + fmod(v - vmin, period);
+			}
+			/* Additional safety: ensure we never hit the exact boundary */
+			if (v >= vmax) {
+				v = vmax - (period * 1e-8f);
+			}
+		} else if (nu->flagv & CU_NURB_ENDPOINT) {
+			/* Endpoint: include both boundaries [0,1] */
+			const float t_v = float(v_idx) / float(grid_v - 1);
+			v = vmin + (vmax - vmin) * t_v;
+
+			/* Handle singularities for sphere-like surfaces (poles) */
+			if (is_sphere_like && grid_v > 2) {
+				const float epsilon = eps_v_from_knots;
+				if (v_idx == 0) {
+					v = vmin + epsilon; // Slightly offset from south pole
+				} else if (v_idx == grid_v - 1) {
+					v = vmax - epsilon; // Slightly offset from north pole
+				}
+			}
+
+		} else {
+			/* Non-endpoint: [vmin, vmax] is still the whole surface. Centered bins
+			 * stopped half a cell short of each side, away from the boundary edges. */
+			const float t_v = float(v_idx) / float(grid_v - 1);
+			v = vmin + (vmax - vmin) * t_v;
+		}
+
+
+		for (int u_idx = 0; u_idx < grid_u; u_idx++) {
+
+			float u;
+
+			/* Calculate U parameter according to The NURBS Book standard */
+			if (grid_u == 1) {
+				u = (umin + umax) * 0.5f; // Use midpoint for single point
+			} else if (u_cyclic) {
+				/* Cyclic: The NURBS Book compliant periodic parameter sampling
+				 * For cyclic NURBS, we sample in [umin, umax) to avoid seam duplication
+				 * Use grid_u samples distributed evenly across the period */
+				const float period = umax - umin;
+				const float t_u = (float(u_idx) + 0.5f) / float(grid_u);
+				u = umin + t_u * period;
+				/* Ensure parameter stays strictly within [umin, umax) for cyclic evaluation */
+				if (u >= umax) {
+					u = umin + fmod(u - umin, period);
+				}
+				/* Additional safety: ensure we never hit the exact boundary */
+				if (u >= umax) {
+					u = umax - (period * 1e-8f);
+				}
+			} else if (nu->flagu & CU_NURB_ENDPOINT) {
+				/* Endpoint: include both boundaries [0,1] */
+				const float t_u = float(u_idx) / float(grid_u - 1);
+				u = umin + (umax - umin) * t_u;
+
+				/* CRITICAL FIX: For sphere-like surfaces (U endpoint, V cyclic),
+				 * poles are at U endpoints. Do NOT offset U parameters - we want
+				 * all V samples at u=umin to evaluate to the same point (south pole),
+				 * and all V samples at u=umax to evaluate to the same point (north pole).
+				 * This creates degenerate quads where 2 vertices coincide at the pole.
+				 *
+				 * The epsilon offset was PREVENTING pole closure! Remove it to match official Blender.
+				 * Official Blender samples exactly at umin and umax for endpoint surfaces.
+				 */
+			} else {
+				/* Non-endpoint: both ends too, as for the V direction. */
+				const float t_u = float(u_idx) / float(grid_u - 1);
+				u = umin + (umax - umin) * t_u;
+			}
+
+			int vert_idx = v_idx * grid_u + u_idx;
+			/* Preserve the actual sample parameters, including the half-cell periodic offset. */
+			uv_coords[vert_idx][0] = (u - umin) / (umax - umin);
+			uv_coords[vert_idx][1] = (v - vmin) / (vmax - vmin);
+
+				/* Layout to match displist: rows (V) contiguous, row length = grid_u. */
+
+			BPoint out[3]; // { surf_pt, u_deriv, v_deriv }
+
+			BKE_nurbs_surf_eval(u, v,
+								nu->pntsu, nu->orderu, nu->knotsu,
+								nu->pntsv, nu->orderv, nu->knotsv,
+								nu->bp, 1, out, &cacheU, u_cyclic, v_cyclic);
+
+			// Check for valid output
+			if (isfinite(out[0].vec[0]) && isfinite(out[0].vec[1]) && isfinite(out[0].vec[2])) {
+				copy_v3_v3(coords[vert_idx], out[0].vec);
+			}
+			else {
+				/* If eval failed, try tiny parameter adjustments before neighbor fallback. */
+				const float du = (umax - umin) * 1e-6f;
+				const float dv = (vmax - vmin) * 1e-6f;
+				float u_try = u;
+				float v_try = v;
+				if (u_cyclic) { u_try = u + du; }
+				else { u_try = std::min(std::max(u, umin + du), umax - du); }
+				BKE_nurbs_surf_eval(u_try, v,
+									nu->pntsu, nu->orderu, nu->knotsu,
+									nu->pntsv, nu->orderv, nu->knotsv,
+									nu->bp, 1, out, &cacheU);
+				if (isfinite(out[0].vec[0]) && isfinite(out[0].vec[1]) && isfinite(out[0].vec[2])) {
+					copy_v3_v3(coords[vert_idx], out[0].vec);
+					uv_coords[vert_idx][0] = (u_try - umin) / (umax - umin);
+				}
+				else {
+					if (v_cyclic) { v_try = v + dv; }
+					else { v_try = std::min(std::max(v, vmin + dv), vmax - dv); }
+					BKE_nurbs_surf_eval(u_try, v_try,
+										nu->pntsu, nu->orderu, nu->knotsu,
+										nu->pntsv, nu->orderv, nu->knotsv,
+										nu->bp, 1, out, &cacheU);
+					if (isfinite(out[0].vec[0]) && isfinite(out[0].vec[1]) && isfinite(out[0].vec[2])) {
+						copy_v3_v3(coords[vert_idx], out[0].vec);
+						uv_coords[vert_idx][0] = (u_try - umin) / (umax - umin);
+						uv_coords[vert_idx][1] = (v_try - vmin) / (vmax - vmin);
+					}
+					else {
+						/* If all eval attempts failed, prefer copying neighbor over keeping origin. */
+						if (u_idx > 0) {
+							const int nidx = v_idx * grid_u + (u_idx - 1);
+							copy_v3_v3(coords[vert_idx], coords[nidx]);
+							copy_v2_v2(uv_coords[vert_idx], uv_coords[nidx]);
+						}
+						else if (v_idx > 0) {
+							const int nidx = (v_idx - 1) * grid_u + u_idx;
+							copy_v3_v3(coords[vert_idx], coords[nidx]);
+							copy_v2_v2(uv_coords[vert_idx], uv_coords[nidx]);
+						}
+						else {
+							zero_v3(coords[vert_idx]);
+						}
+					}
+				}
+			}
+
+			// Calculate normal from derivatives
+			if (isfinite(out[1].vec[0]) && isfinite(out[1].vec[1]) && isfinite(out[1].vec[2]) &&
+				isfinite(out[2].vec[0]) && isfinite(out[2].vec[1]) && isfinite(out[2].vec[2])) {
+				/* At a pole one derivative is round-off, so dU x dV points anywhere.
+				 * Leave the zero vector so mesh conversion falls back to the averaged
+				 * normal for that corner. */
+				const float len_u = len_v3(out[1].vec);
+				const float len_v = len_v3(out[2].vec);
+				if (std::min(len_u, len_v) > 1.0e-4f * std::max(len_u, len_v)) {
+					cross_v3_v3v3(nors[vert_idx], out[1].vec, out[2].vec);
+					normalize_v3(nors[vert_idx]);
+				}
+				else {
+					zero_v3(nors[vert_idx]);
+				}
+			} else {
+				zero_v3(nors[vert_idx]);
+			}
+		}
+	}
+
+	/* Set up DispList as DL_SURF (quad grid) */
+	/* Note: dl->col, dl->charidx, dl->rt, dl->type, dl->parts, dl->nr, and dl->flag
+	 * are already set by the caller in displist.cc. We set the sample data and parameters. */
+	dl->verts = (float*)coords;
+	dl->nors = (float*)nors;
+	dl->uv_coords = (float*)uv_coords;
+	dl->index = nullptr; // Will be generated by displist_surf_indices
+
+	if (nu->flag & CU_SMOOTH) dl->rt |= CU_SMOOTH;
+}
+
+/* Helper for BKE_surf_to_mesh */
+struct NurbsMeshInfo {
+	/* Output from Pass 1 */
+	int num_vert, num_edge, num_loop, num_poly;
+	GridMesh *gm;
+	std::map<int,int> remap_vert;
+	std::map<std::pair<int,int>,int> remap_edge;
+
+	/* Input to Pass 2 */
+	float *verts;      /* vertex positions as float[3] array */
+	float *normals;    /* vertex normals as float[3] array */
+	MEdge *edges;
+	MLoop *loops;
+	MLoopUV *uvs;
+	MPoly *polys;
+};
+
+/* **************** NURBS evaluation *************** */
+
+/* Evaluate a NURBS surface at parameter values (u,v), in knot units.
+ * Returns the point on the surface and optionally the first and second derivatives.
+ * Degree is `order - 1`. Cyclic directions wrap their first `order - 1` control
+ * points, as #BKE_nurbs_surf_eval does. Rational derivatives follow The NURBS Book
+ * eq. 4.20.
+ */
+void BKE_nurb_eval_surface(const Nurb *nu, float u, float v,
+                          float point[3], float du[3], float dv[3],
+                          float duu[3], float duv[3], float dvv[3])
+{
+  float *outs[6] = {point, du, dv, duu, duv, dvv};
+  for (float *o : outs) {
+    if (o) {
+      zero_v3(o);
+    }
+  }
+  if (nu == nullptr || nu->bp == nullptr || nu->knotsu == nullptr || nu->knotsv == nullptr ||
+      nu->orderu < 2 || nu->orderv < 2 || nu->orderu > NURBS_MAX_ORDER ||
+      nu->orderv > NURBS_MAX_ORDER || nu->pntsu < nu->orderu || nu->pntsv < nu->orderv)
+  {
+    return;
+  }
+  const bool cyc_u = (nu->flagu & CU_NURB_CYCLIC) != 0;
+  const bool cyc_v = (nu->flagv & CU_NURB_CYCLIC) != 0;
+  const int pu = nu->orderu - 1;
+  const int pv = nu->orderv - 1;
+  const int npu = nu->pntsu + (cyc_u ? pu : 0);
+  const int npv = nu->pntsv + (cyc_v ? pv : 0);
+  const int nku = npu + nu->orderu;
+  const int nkv = npv + nu->orderv;
+  u = std::clamp(u, nu->knotsu[pu], nu->knotsu[nku - pu - 1]);
+  v = std::clamp(v, nu->knotsv[pv], nu->knotsv[nkv - pv - 1]);
+  const int su = BKE_bspline_nz_basis_range(u, nu->knotsu, npu, nu->orderu);
+  const int sv = BKE_bspline_nz_basis_range(v, nu->knotsv, npv, nu->orderv);
+  float Nu[NURBS_MAX_ORDER][NURBS_MAX_ORDER] = {};
+  float Nv[NURBS_MAX_ORDER][NURBS_MAX_ORDER] = {};
+  BKE_bspline_basis_eval(u, su, nu->knotsu, nku, nu->orderu, 2, Nu);
+  BKE_bspline_basis_eval(v, sv, nu->knotsv, nkv, nu->orderv, 2, Nv);
+
+  /* Homogeneous sums: A = sum(N w P), W = sum(N w), for value, u, v, uu, uv, vv. */
+  double A[6][3] = {};
+  double W[6] = {};
+  for (int l = 0; l <= pv; l++) {
+    const int row = (sv - pv + l) % nu->pntsv;
+    for (int k = 0; k <= pu; k++) {
+      const int col = (su - pu + k) % nu->pntsu;
+      const BPoint &bp = nu->bp[row * nu->pntsu + col];
+      const double w = bp.vec[3];
+      const double b[6] = {double(Nu[0][k]) * Nv[0][l],
+                           double(Nu[1][k]) * Nv[0][l],
+                           double(Nu[0][k]) * Nv[1][l],
+                           double(Nu[2][k]) * Nv[0][l],
+                           double(Nu[1][k]) * Nv[1][l],
+                           double(Nu[0][k]) * Nv[2][l]};
+      for (int d = 0; d < 6; d++) {
+        const double bw = b[d] * w;
+        W[d] += bw;
+        for (int c = 0; c < 3; c++) {
+          A[d][c] += bw * bp.vec[c];
+        }
+      }
+    }
+  }
+  if (W[0] == 0.0) {
+    return;
+  }
+  double S[6][3];
+  for (int c = 0; c < 3; c++) {
+    S[0][c] = A[0][c] / W[0];
+    S[1][c] = (A[1][c] - W[1] * S[0][c]) / W[0];
+    S[2][c] = (A[2][c] - W[2] * S[0][c]) / W[0];
+    S[3][c] = (A[3][c] - 2.0 * W[1] * S[1][c] - W[3] * S[0][c]) / W[0];
+    S[4][c] = (A[4][c] - W[1] * S[2][c] - W[2] * S[1][c] - W[4] * S[0][c]) / W[0];
+    S[5][c] = (A[5][c] - 2.0 * W[2] * S[2][c] - W[5] * S[0][c]) / W[0];
+  }
+  for (int d = 0; d < 6; d++) {
+    if (outs[d]) {
+      for (int c = 0; c < 3; c++) {
+        outs[d][c] = float(S[d][c]);
+      }
+    }
+  }
+}
+
+/* Find the knot span index for parameter u in the knot vector.
+ * Based on Algorithm A2.1 from "The NURBS Book" by Piegl & Tiller.
+ */
+int BKE_nurb_find_span(int n, int p, float u, const float *U)
+{
+    if (u >= U[n]) {
+        return n - 1;
+    }
+    if (u <= U[p]) {
+        return p;
+    }
+
+    int low = p;
+    int high = n;
+    int mid = (low + high) / 2;
+
+    while (u < U[mid] || u >= U[mid + 1]) {
+        if (u < U[mid]) {
+            high = mid;
+        } else {
+            low = mid;
+        }
+        mid = (low + high) / 2;
+    }
+
+    return mid;
+}
+
+/* Compute the non-vanishing basis functions and their derivatives.
+ * Based on Algorithm A2.3 from "The NURBS Book" by Piegl & Tiller.
+ */
+void BKE_nurb_basis_funcs_derivs(int i, float u, int p, int n, const float *U,
+                                float *N, float *dN, float *d2N)
+{
+    /* Callers pass the spline order. Index p is one past the array when order >= 10. */
+    if (p < 1 || p >= NURBS_MAX_ORDER || U == nullptr || N == nullptr) {
+      return;
+    }
+    float ndu[NURBS_MAX_ORDER][NURBS_MAX_ORDER];
+    float a[2][NURBS_MAX_ORDER];
+    float left[NURBS_MAX_ORDER], right[NURBS_MAX_ORDER];
+
+    ndu[0][0] = 1.0f;
+
+    for (int j = 1; j <= p; j++) {
+        left[j] = u - U[i + 1 - j];
+        right[j] = U[i + j] - u;
+        float saved = 0.0f;
+
+        for (int r = 0; r < j; r++) {
+            ndu[j][r] = right[r + 1] + left[j - r];
+            float temp = ndu[r][j - 1] / ndu[j][r];
+            ndu[r][j] = saved + right[r + 1] * temp;
+            saved = left[j - r] * temp;
+        }
+
+        ndu[j][j] = saved;
+    }
+
+    // Load the basis functions
+    for (int j = 0; j <= p; j++) {
+        N[j] = ndu[j][p];
+    }
+
+    // Compute the derivatives
+    for (int r = 0; r <= p; r++) {
+        int s1 = 0, s2 = 1;
+        a[0][0] = 1.0f;
+
+        // Compute the kth derivative
+        for (int k = 1; k <= n; k++) {
+            float d = 0.0f;
+            int rk = r - k;
+            int pk = p - k;
+
+            if (r >= k) {
+                a[s2][0] = a[s1][0] / ndu[pk + 1][rk];
+                d = a[s2][0] * ndu[rk][pk];
+            }
+
+            int j1 = (rk >= -1) ? 1 : -rk;
+            int j2 = (r - 1 <= pk) ? k - 1 : p - r;
+
+            for (int j = j1; j <= j2; j++) {
+                a[s2][j] = (a[s1][j] - a[s1][j - 1]) / ndu[pk + 1][rk + j];
+                d += a[s2][j] * ndu[rk + j][pk];
+            }
+
+            if (r <= pk) {
+                a[s2][k] = -a[s1][k - 1] / ndu[pk + 1][r];
+                d += a[s2][k] * ndu[r][pk];
+            }
+
+            if (k == 1) {
+                dN[r] = d;
+            } else if (k == 2) {
+                d2N[r] = d;
+            }
+
+            // Switch rows
+            int temp = s1;
+            s1 = s2;
+            s2 = temp;
+        }
+    }
+
+    // Multiply through by the correct factors
+    int r = p;
+    for (int k = 1; k <= n; k++) {
+        for (int j = 0; j <= p; j++) {
+            if (k == 1) {
+                dN[j] *= r;
+            } else if (k == 2) {
+                d2N[j] *= r * (r - 1);
+            }
+        }
+        r--;
+    }
+}
+
+void BKE_nurbs_uvbounds(struct Nurb *nu, float *umin, float *umax, float *vmin, float *vmax) {
+  *umin = nu->knotsu[0];
+  *umax = nu->knotsu[KNOTSU(nu)-1];
+  if (nu->pntsv==1) { /* Curve, does not have v breakpoints */
+    *vmin = *vmax = 0;
+  } else { /* Surface, has full set of v breakpoints */
+    *vmin = nu->knotsv[0];
+    *vmax = nu->knotsv[KNOTSV(nu)-1];
+  }
+}
+
+void BKE_nurbs_domain(struct Nurb *nu, float *umin, float *umax, float *vmin, float *vmax) {
+  int pu = nu->orderu - 1; /* p{u,v} is the degree of the curve in the {u,v} direction */
+  int pv = nu->orderv - 1;
+  *umin = nu->knotsu[pu];
+  *umax = nu->knotsu[KNOTSU(nu) - pu - 1];
+  if (nu->knotsv && nu->pntsv>1) {
+    if (vmin) *vmin = nu->knotsv[pv];
+    if (vmax) *vmax = nu->knotsv[KNOTSV(nu) - pv - 1];
+  } else {
+    if (vmin) *vmin = 0;
+    if (vmax) *vmax = 0;
+  }
+}
+
+void BKE_nurbs_printknots(struct Nurb *nu) {
+  int i, numknot;
+  float umin, umax, vmin, vmax;
+  printf("knotsu = {");
+  for (i = 0, numknot = KNOTSU(nu); i < numknot; i++) {
+    printf((i == numknot - 1) ? "%3f}\n" : "%3f, ", nu->knotsu[i]);
+  }
+  printf("knotsv = {");
+  for (i = 0, numknot = KNOTSV(nu); i < numknot; i++) {
+    printf((i == numknot - 1) ? "%3f}\n" : "%3f, ", nu->knotsv[i]);
+  }
+  BKE_nurbs_domain(nu, &umin, &umax, &vmin, &vmax);
+  printf("domain = [%3f,%3f]x[%3f,%3f]\n", umin, umax, vmin, vmax);
+  BKE_nurbs_uvbounds(nu, &umin, &umax, &vmin, &vmax);
+  printf("uvbounds = [%3f,%3f]x[%3f,%3f]\n", umin, umax, vmin, vmax);
+}
+
+/* Note: Advanced mesher functionality from patch 0056 temporarily disabled
+ * due to API compatibility issues. Basic NURBS functionality remains available. */
+
+
+
+/* Helper for BKE_surf_to_mesh */
+/* NOTE: Temporarily disabled - requires GridMeshIterator which is not yet ported */
+#if 0
+void nurbs_meshinfo_pass_1(Nurb *nu, NurbsMeshInfo &nmi) {
+	GridMesh *gm = BKE_nurb_compute_trimmed_GridMesh(nu);
+	nmi.gm = gm;
+	std::map<int,int> &remap_vert = nmi.remap_vert;
+	std::map<std::pair<int,int>,int> &remap_edge = nmi.remap_edge;
+	int vertid=0, edgeid=0, loopid=0, polyid=0;
+	for (GridMeshIterator gmi=gm->begin(); !gmi.done(); gmi.next()) {
+		int poly = gmi.poly;
+		int vert=poly; do {
+			int coordidx = gm->v[vert].coord_idx;
+			std::map<int,int>::iterator crd = remap_vert.find(coordidx);
+			if (crd==remap_vert.end()) {
+				remap_vert[coordidx] = vertid++;
+			}
+			int nextvert = gm->v[vert].next;
+			int c1=coordidx, c2=gm->v[nextvert].coord_idx;
+			std::pair<int,int> thisedge = (c1<c2)? std::make_pair(c1,c2) : std::make_pair(c2,c1);
+			std::map<std::pair<int,int>,int>::iterator edg = remap_edge.find(thisedge);
+			if (edg==remap_edge.end()) {
+				remap_edge[thisedge] = edgeid++;
+			}
+			loopid++;
+			vert = nextvert;
+		} while (vert!=poly);
+		polyid++;
+	}
+	nmi.num_vert = vertid;
+	nmi.num_edge = edgeid;
+	nmi.num_loop = loopid;
+	nmi.num_poly = polyid;
+}
+#endif
+
+/* Helper for BKE_surf_to_mesh */
+/* NOTE: Temporarily disabled - requires GridMeshIterator which is not yet ported */
+#if 0
+void nurbs_meshinfo_pass_2(Nurb *nu, NurbsMeshInfo &nmi) {
+	/* Cache some data we'll need for surface eval */
+	int pntsu=nu->pntsu, orderu=nu->orderu, pntsv=nu->pntsv, orderv=nu->orderv;
+	float *U=nu->knotsu, *V=nu->knotsv;
+	BPoint *bp=nu->bp;
+
+	/* Fill the newly allocated storage */
+	int loopnum=0, polynum=0;
+	for (GridMeshIterator gmi=nmi.gm->begin(); !gmi.done(); gmi.next()) {
+		int poly = gmi.poly;
+		NURBS_DLOG("%i: ",poly);
+		int vert=poly;
+		GridMeshVert *gmvert = &nmi.gm->v[vert];
+		int coordidx = gmvert->coord_idx;
+		int remapped_vert_idx = nmi.remap_vert[coordidx];
+		int num_edge_in_poly=0, first_loop_of_poly=loopnum;
+		/* Loop over each edge {vert,nextvert} in gmi.poly */
+		do {
+			num_edge_in_poly++;
+			int nextvert = gmvert->next;
+			GridMeshVert *gmnextvert = &nmi.gm->v[nextvert];
+			int nextcoordidx = gmnextvert->coord_idx;
+			int remapped_nextvert_idx = nmi.remap_vert[nextcoordidx];
+
+			/* Get pointers to the structures at this poly edge */
+			float *mesh_v_co = nmi.verts + remapped_vert_idx * 3;
+			GridMeshCoord *gmcoord = &nmi.gm->coords[coordidx];
+			int c1=coordidx, c2=nextcoordidx;
+			std::pair<int,int> thisedge = (c1<c2)? std::make_pair(c1,c2) : std::make_pair(c2,c1);
+			int remapped_edge_idx = nmi.remap_edge[thisedge];
+			MEdge *mesh_e = nmi.edges + remapped_edge_idx;
+			MLoopUV *mesh_luv = nmi.uvs + (loopnum);
+			MLoop *mesh_l = nmi.loops + (loopnum++);
+
+				/* Seam-safe param evaluation setup: avoid exact seam/endpoint coordinates causing
+				 * degenerate faces when U/V is cyclic or open without endpoint. */
+				float umin, umax, vmin, vmax;
+				BKE_nurbs_domain(nu, &umin, &umax, &vmin, &vmax);
+				const bool u_cyc = (nu->flagu & CU_NURB_CYCLIC) != 0;
+				const bool v_cyc = (nu->flagv & CU_NURB_CYCLIC) != 0;
+				const bool u_end = (nu->flagu & CU_NURB_ENDPOINT) != 0;
+				const bool v_end = (nu->flagv & CU_NURB_ENDPOINT) != 0;
+				const float du = (umax - umin) * 1e-6f;
+
+
+				const float dv = (vmax - vmin) * 1e-6f;
+				float ue = gmcoord->x;
+				float ve = gmcoord->y;
+				if (u_cyc) { ue += du; }
+				else if (!u_end) { ue = std::min(std::max(ue, umin + du), umax - du); }
+				if (v_cyc) { ve += dv; }
+				else if (!v_end) { ve = std::min(std::max(ve, vmin + dv), vmax - dv); }
+
+			/* Vertex position and normal */
+			BPoint surfpt[3]; // Coord, d/du, d/dv. The latter two are actually vectors.
+			BKE_nurbs_surf_eval(gmcoord->x, gmcoord->y,
+								pntsu,orderu,U, pntsv,orderv,V,
+								bp, 1, surfpt, nullptr);
+			copy_v3_v3(mesh_v_co, surfpt[0].vec);
+			float norm[3];
+			cross_v3_v3v3(norm, surfpt[1].vec, surfpt[2].vec);
+			normalize_v3(norm);
+			/* Store normal in separate array for later use */
+			if (nmi.normals) {
+				copy_v3_v3(nmi.normals + remapped_vert_idx * 3, norm);
+			}
+
+			/* MEdge, MLoop, MLoopUV */
+			mesh_e->v1 = remapped_vert_idx;
+			mesh_e->v2 = remapped_nextvert_idx;
+			NURBS_DLOG("(%i-%i.%i.%i-%i) ",coordidx,nextcoordidx,remapped_edge_idx,remapped_vert_idx,remapped_nextvert_idx);
+
+				/* Seam-safe re-evaluation to avoid degenerate faces on seams/endpoints. */
+				if (u_cyc || v_cyc || (!u_end) || (!v_end)) {
+					BKE_nurbs_surf_eval(ue, ve,
+										pntsu,orderu,U, pntsv,orderv,V,
+										bp, 1, surfpt, nullptr);
+					copy_v3_v3(mesh_v_co, surfpt[0].vec);
+					cross_v3_v3v3(norm, surfpt[1].vec, surfpt[2].vec);
+					normalize_v3(norm);
+					if (nmi.normals) { copy_v3_v3(nmi.normals + remapped_vert_idx * 3, norm); }
+
+				}
+
+			mesh_l->v = remapped_vert_idx;
+			mesh_l->e = remapped_edge_idx;
+			mesh_luv->uv[0] = gmcoord->x;
+			mesh_luv->uv[1] = gmcoord->y;
+
+			vert = nextvert;
+			gmvert = gmnextvert;
+			remapped_vert_idx = remapped_nextvert_idx;
+			coordidx = gmvert->coord_idx;
+		} while (vert!=poly);
+		NURBS_DLOG("\n");
+		MPoly *mesh_p = nmi.polys + (polynum++);
+		mesh_p->loopstart = first_loop_of_poly;
+		mesh_p->totloop = num_edge_in_poly;
+	}
+}
+#endif
+
+/* Transforms the surface object ob into a mesh representation. */
+void BKE_surf_to_mesh(Object *ob) {
+	BLI_assert(ob->type == OB_SURF);
+	Curve *cu = (Curve*)ob->data;
+	BLI_assert(cu->ob_type == OB_SURF);
+
+	/* Pass 0: Count # of surfaces in the Curve object */
+	int num_nurbs=0;
+	for (Nurb *nu = (Nurb*)cu->nurb.first(); nu; nu=nu->next) num_nurbs++;
+	std::vector<NurbsMeshInfo> NMIs(num_nurbs);
+
+	/* Pass 1, for each NURBS surface,
+	 *   a. invokes the GridMesh surface tessellator
+	 *   b. counts the number of verts, edges, loops, and polys outputted by #1
+	 *   c. computes de-duplicated and compacted indices for verts and edges
+	 *   d. stores the output in a NurbsMeshInfo object for subsequent passes
+	 *   e. keeps track of totals because all surfs in the new mesh share vert/edge/etc buffers
+	 */
+	int totvert=0, totedge=0, totloop=0, totpoly=0;
+	Nurb *nu = (Nurb*)cu->nurb.first();
+	for (int i=0; i<num_nurbs; i++) {
+		NurbsMeshInfo &nmi = NMIs[i];
+
+		/* NOTE: Temporarily disabled - requires GridMeshIterator */
+		#if 0
+		nurbs_meshinfo_pass_1(nu, nmi);
+		NURBS_DLOG("Meshinfo %i %i %i %i\n",nmi.num_vert,nmi.num_edge,nmi.num_loop,nmi.num_poly);
+		#endif
+
+		totvert += nmi.num_vert;
+		totloop += nmi.num_loop;
+		totedge += nmi.num_edge;
+		totpoly += nmi.num_poly;
+		nu=nu->next;
+	}
+
+	/* Allocate mesh storage now that we know total counts */
+	float *allvert = (float*)MEM_callocN(sizeof(float)*3*totvert, "NURBS2mesh_verts");
+	float *allnorm = (float*)MEM_callocN(sizeof(float)*3*totvert, "NURBS2mesh_normals");
+	MEdge *alledge = (MEdge*)MEM_callocN(sizeof(MEdge)*totedge, "NURBS2mesh_edges");
+	MLoop *allloop = (MLoop*)MEM_callocN(sizeof(MLoop)*totloop, "NURBS2mesh_loop");
+	MPoly *allpoly = (MPoly*)MEM_callocN(sizeof(MPoly)*totpoly, "NURBS2mesh_poly");
+	MLoopUV *alluv = (MLoopUV*)MEM_callocN(sizeof(MLoopUV)*totloop, "NURBS2mesh_uv");
+
+	/* Pass 2 fills the newly allocated buffers */
+	nu = (Nurb*)cu->nurb.first();
+	int filled_v=0, filled_e=0, filled_l=0, filled_p=0;
+	for (int i=0; i<num_nurbs; i++) {
+		NurbsMeshInfo &nmi = NMIs[i];
+		nmi.verts = allvert + filled_v * 3;
+		nmi.normals = allnorm + filled_v * 3;
+		nmi.edges = alledge+filled_e;
+		nmi.loops = allloop+filled_l;
+		nmi.polys = allpoly+filled_p;
+		nmi.uvs = alluv+filled_l;
+
+		/* NOTE: Temporarily disabled - requires GridMeshIterator */
+		#if 0
+		nurbs_meshinfo_pass_2(nu, nmi);
+		#endif
+
+		filled_v += nmi.num_vert;
+		filled_e += nmi.num_edge;
+		filled_l += nmi.num_loop;
+		filled_p += nmi.num_poly;
+		nu=nu->next;
+	}
+
+	/* Put all the mesh data together in a Mesh object */
+	Mesh *me = BKE_mesh_new_nomain(totvert, totedge, totpoly, totloop);
+
+	/* Set vertex positions */
+	blender::MutableSpan<blender::float3> positions = me->vert_positions_for_write();
+	for (int i = 0; i < totvert; i++) {
+		copy_v3_v3(positions[i], &allvert[i * 3]);
+	}
+
+	/* Set edges */
+	blender::MutableSpan<blender::int2> edges = me->edges_for_write();
+	for (int i = 0; i < totedge; i++) {
+		edges[i][0] = alledge[i].v1;
+		edges[i][1] = alledge[i].v2;
+	}
+
+	/* Set face data */
+	blender::MutableSpan<int> face_offsets = me->face_offsets_for_write();
+	blender::MutableSpan<int> corner_verts = me->corner_verts_for_write();
+	blender::MutableSpan<int> corner_edges = me->corner_edges_for_write();
+
+	int loop_offset = 0;
+	for (int i = 0; i < totpoly; i++) {
+		face_offsets[i] = loop_offset;
+		for (int j = 0; j < allpoly[i].totloop; j++) {
+			corner_verts[loop_offset + j] = allloop[allpoly[i].loopstart + j].v;
+			corner_edges[loop_offset + j] = allloop[allpoly[i].loopstart + j].e;
+		}
+		loop_offset += allpoly[i].totloop;
+	}
+
+	/* Add UV coordinates */
+	blender::bke::MutableAttributeAccessor attributes = me->attributes_for_write();
+	blender::bke::SpanAttributeWriter<blender::float2> uv_map =
+		attributes.lookup_or_add_for_write_only_span<blender::float2>(
+			"UVMap", blender::bke::AttrDomain::Corner);
+	for (int i = 0; i < totloop; i++) {
+		uv_map.span[i][0] = alluv[i].uv[0];
+		uv_map.span[i][1] = alluv[i].uv[1];
+	}
+	uv_map.finish();
+
+	/* Clean up temporary arrays */
+	MEM_freeN(allvert);
+	MEM_freeN(allnorm);
+	MEM_freeN(alledge);
+	MEM_freeN(allloop);
+	MEM_freeN(allpoly);
+	MEM_freeN(alluv);
+
+	/* Switch out the Curve datablock for a Mesh datablock */
+	BKE_mesh_texspace_calc(me);
+
+	/* Transfer materials */
+	if (cu->mat) {
+		me->mat = (Material**)MEM_dupallocN(cu->mat);
+		me->totcol = cu->totcol;
+	}
+
+	/* Replace object data */
+	if (ob->data) {
+		BKE_id_free(G.main, ob->data);
+	}
+	ob->data = id_cast<ID *>(me);
+	ob->type = OB_MESH;
+
+	/* Update other users */
+	for (Object *ob1 = (Object*)G.main->objects.first(); ob1; ob1 = (Object*)ob1->id.next) {
+		if (ob1->data == id_cast<ID *>(cu)) {
+			ob1->type = OB_MESH;
+			ob1->data = ob->data;
+			id_us_plus((ID *)ob->data);
+		}
+	}
 }
 
 }  // namespace blender

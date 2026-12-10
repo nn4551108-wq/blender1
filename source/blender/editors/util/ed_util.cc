@@ -35,6 +35,7 @@
 #include "DEG_depsgraph.hh"
 
 #include "ED_armature.hh"
+#include "ED_curve.hh"
 #include "ED_asset.hh"
 #include "ED_gpencil_legacy.hh"
 #include "ED_image.hh"
@@ -233,6 +234,9 @@ void ED_editors_exit(Main *bmain, bool do_undo_system)
   if (!bmain) {
     return;
   }
+
+  /* Replay snapshots point at objects in this Main. Free them with the file. */
+  ED_curve_caches_exit();
 
   /* Frees all edit-mode undo-steps. */
   if (do_undo_system && G_MAIN->wm.first_) {

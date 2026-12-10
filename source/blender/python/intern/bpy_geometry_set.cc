@@ -39,6 +39,7 @@
 #include "bpy_rna.hh"
 
 #include "../generic/py_capi_utils.hh"
+#include "../mathutils/mathutils.hh"
 
 namespace blender {
 
@@ -353,7 +354,190 @@ static PyObject *BPy_GeometrySet_get_grease_pencil(BPy_GeometrySet *self, void *
       reinterpret_cast<ID *>(self->geometry.get_grease_pencil_for_write()));
 }
 
+PyDoc_STRVAR(
+    /* Wrap. */
+    bpy_geometry_set_sheets_doc,
+    "The sheet bodies in the geometry set: for each, its curve (outside of Main, valid while the "
+    "geometry set is) and the matrix from the curve's coordinates into the geometry's space.\n"
+    "\n"
+    ":type: list[tuple[:class:`bpy.types.Curve`, :class:`mathutils.Matrix`]]\n");
+static PyObject *BPy_GeometrySet_get_sheets(BPy_GeometrySet *self, void * /*closure*/)
+{
+  const int num = self->geometry.has<bke::SheetComponent>() ?
+                      self->geometry.get_component<bke::SheetComponent>()->bodies_num() :
+                      0;
+  PyObject *py_sheets = PyList_New(num);
+  if (num == 0) {
+    return py_sheets;
+  }
+  bke::SheetComponent &sheets = self->geometry.get_component_for_write<bke::SheetComponent>();
+  for (const int i : IndexRange(num)) {
+    Curve *curve = sheets.get_for_write(i);
+    const float4x4 transform = sheets.transform(i);
+    PyObject *py_body = PyTuple_New(2);
+    PyTuple_SET_ITEM(py_body, 0, pyrna_id_CreatePyObject(reinterpret_cast<ID *>(curve)));
+    PyTuple_SET_ITEM(py_body, 1, Matrix_CreatePyObject(transform.base_ptr(), 4, 4, nullptr));
+    PyList_SET_ITEM(py_sheets, i, py_body);
+  }
+  return py_sheets;
+}
+
+PyDoc_STRVAR(bpy_geometry_set_sheet_status_doc,
+             "Copies of the last operation status for each sheet body, in list order.\n"
+             "Reading these records does not request writable geometry or change its version.\n"
+             "\n:type: list[dict]\n");
+static PyObject *BPy_GeometrySet_get_sheet_status(BPy_GeometrySet *self, void * /*closure*/)
+{
+  const auto *sheets = self->geometry.get_component<bke::SheetComponent>();
+  const int count = sheets ? sheets->bodies_num() : 0;
+  PyObject *records = PyList_New(count);
+  for (const int i : IndexRange(count)) {
+    const auto &status = sheets->status(i);
+    PyObject *record = Py_BuildValue("{s:O,s:O,s:i,s:i,s:s}",
+                                     "success",
+                                     status.success ? Py_True : Py_False,
+                                     "skipped",
+                                     status.skipped ? Py_True : Py_False,
+                                     "input_index",
+                                     status.input_index,
+                                     "tool_index",
+                                     status.tool_index,
+                                     "error",
+                                     status.error.c_str());
+    PyList_SET_ITEM(records, i, record);
+  }
+  return records;
+}
+
+PyDoc_STRVAR(
+    bpy_geometry_set_sheet_identities_doc,
+    "Read-only owner, occurrence and parent tokens per body. Runtime IDs are not object names.\n");
+static PyObject *BPy_GeometrySet_get_sheet_identities(BPy_GeometrySet *self, void * /*closure*/)
+{
+  const auto *sheets = self->geometry.get_component<bke::SheetComponent>();
+  const int count = sheets ? sheets->bodies_num() : 0;
+  PyObject *records = PyList_New(count);
+  for (const int i : IndexRange(count)) {
+    const auto &id = sheets->identity(i);
+    PyList_SET_ITEM(records,
+                    i,
+                    Py_BuildValue("{s:K,s:K,s:K}",
+                                  "owner",
+                                  static_cast<unsigned long long>(id.owner),
+                                  "occurrence",
+                                  static_cast<unsigned long long>(id.occurrence),
+                                  "parent",
+                                  static_cast<unsigned long long>(id.parent)));
+  }
+  return records;
+}
+
+PyDoc_STRVAR(
+    /* Wrap. */
+    bpy_geometry_set_sketch_doc,
+    "The solved sketch in the geometry set, or None: the curve holding it (outside of Main, valid "
+    "while the geometry set is; the sketch is in its system properties, the curves it writes are "
+    "its splines), the matrix from the curve's coordinates into the geometry's space, and the "
+    "object it was solved from.\n"
+    "\n"
+    ":type: tuple[:class:`bpy.types.Curve`, :class:`mathutils.Matrix`, :class:`bpy.types.Object` "
+    "| None] | None\n");
+static PyObject *BPy_GeometrySet_get_sketch(BPy_GeometrySet *self, void * /*closure*/)
+{
+  if (!self->geometry.has<bke::SketchComponent>()) {
+    Py_RETURN_NONE;
+  }
+  const bke::SketchComponent &sketch =
+      self->geometry.get_component_for_write<bke::SketchComponent>();
+  if (sketch.get() == nullptr) {
+    Py_RETURN_NONE;
+  }
+  PyObject *py_sketch = PyTuple_New(3);
+  PyTuple_SET_ITEM(py_sketch,
+                   0,
+                   pyrna_id_CreatePyObject(
+                       reinterpret_cast<ID *>(const_cast<Curve *>(sketch.get()))));
+  PyTuple_SET_ITEM(
+      py_sketch, 1, Matrix_CreatePyObject(sketch.transform().base_ptr(), 4, 4, nullptr));
+  if (sketch.source() != nullptr) {
+    PyTuple_SET_ITEM(py_sketch,
+                     2,
+                     pyrna_id_CreatePyObject(
+                         reinterpret_cast<ID *>(const_cast<Object *>(sketch.source()))));
+  }
+  else {
+    PyTuple_SET_ITEM(py_sketch, 2, Py_NewRef(Py_None));
+  }
+  return py_sketch;
+}
+
+static PyObject *BPy_GeometrySet_get_sheet_paths(BPy_GeometrySet *self, void * /*closure*/)
+{
+  const auto *sheet = self->geometry.get_component<bke::SheetComponent>();
+  PyObject *paths = PyList_New(sheet ? sheet->bodies_num() : 0);
+  if (sheet) {
+    for (const int i : IndexRange(sheet->bodies_num())) {
+      const auto &path = sheet->path(i);
+      PyObject *segments = PyTuple_New(path.size());
+      for (const int j : path.index_range()) {
+        PyTuple_SET_ITEM(segments, j, PyLong_FromLong(path[j]));
+      }
+      PyList_SET_ITEM(paths, i, segments);
+    }
+  }
+  return paths;
+}
+static PyObject *BPy_GeometrySet_get_sheet_empty_paths(BPy_GeometrySet *self, void * /*closure*/)
+{
+  const auto *sheet = self->geometry.get_component<bke::SheetComponent>();
+  PyObject *paths = PyList_New(sheet ? sheet->empty_paths.size() : 0);
+  if (sheet) {
+    for (const int i : sheet->empty_paths.index_range()) {
+      const auto &path = sheet->empty_paths[i];
+      PyObject *segments = PyTuple_New(path.size());
+      for (const int j : path.index_range()) {
+        PyTuple_SET_ITEM(segments, j, PyLong_FromLong(path[j]));
+      }
+      PyList_SET_ITEM(paths, i, segments);
+    }
+  }
+  return paths;
+}
+
+static PyObject *BPy_GeometrySet_get_sheet_metadata(BPy_GeometrySet *self, void * /*closure*/)
+{
+  const auto *sheet = self->geometry.get_component<bke::SheetComponent>();
+  PyObject *data = PyList_New(sheet ? sheet->bodies_num() : 0);
+  if (sheet) {
+    for (const int i : IndexRange(sheet->bodies_num())) {
+      const std::string text = sheet->export_body_data(i);
+      PyList_SET_ITEM(data, i, PyUnicode_FromStringAndSize(text.data(), text.size()));
+    }
+  }
+  return data;
+}
+
 static PyGetSetDef BPy_GeometrySet_getseters[] = {
+    {"sheet_metadata",
+     reinterpret_cast<getter>(BPy_GeometrySet_get_sheet_metadata),
+     nullptr,
+     "Versioned detached-output attribute metadata; empty string means unsupported data",
+     nullptr},
+    {"sheet_paths",
+     reinterpret_cast<getter>(BPy_GeometrySet_get_sheet_paths),
+     nullptr,
+     "Ordered branch paths for exact Sheet bodies",
+     nullptr},
+    {"sheet_empty_paths",
+     reinterpret_cast<getter>(BPy_GeometrySet_get_sheet_empty_paths),
+     nullptr,
+     "Explicit empty Sheet branch paths",
+     nullptr},
+    {"sheet_identities",
+     reinterpret_cast<getter>(BPy_GeometrySet_get_sheet_identities),
+     nullptr,
+     bpy_geometry_set_sheet_identities_doc,
+     nullptr},
     {
         "name",
         reinterpret_cast<getter>(BPy_GeometrySet_get_name),
@@ -401,6 +585,27 @@ static PyGetSetDef BPy_GeometrySet_getseters[] = {
         reinterpret_cast<getter>(BPy_GeometrySet_get_grease_pencil),
         nullptr,
         bpy_geometry_set_grease_pencil_doc,
+        nullptr,
+    },
+    {
+        "sheets",
+        reinterpret_cast<getter>(BPy_GeometrySet_get_sheets),
+        nullptr,
+        bpy_geometry_set_sheets_doc,
+        nullptr,
+    },
+    {
+        "sheet_status",
+        reinterpret_cast<getter>(BPy_GeometrySet_get_sheet_status),
+        nullptr,
+        bpy_geometry_set_sheet_status_doc,
+        nullptr,
+    },
+    {
+        "sketch",
+        reinterpret_cast<getter>(BPy_GeometrySet_get_sketch),
+        nullptr,
+        bpy_geometry_set_sketch_doc,
         nullptr,
     },
     {nullptr},

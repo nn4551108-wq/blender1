@@ -17,6 +17,7 @@
 #include "MEM_guardedalloc.h"
 
 #include "DNA_anim_types.h"
+#include "DNA_garment_types.h"
 #include "DNA_brush_types.h"
 #include "DNA_collection_types.h"
 #include "DNA_curveprofile_types.h"
@@ -68,6 +69,7 @@
 #include "BKE_editmesh.hh"
 #include "BKE_effect.h"
 #include "BKE_fcurve.hh"
+#include "BKE_garment.hh"
 #include "BKE_idprop.hh"
 #include "BKE_idtype.hh"
 #include "BKE_image.hh"
@@ -337,6 +339,10 @@ static void scene_copy_data(Main *bmain,
                                                           flag_subdata);
   }
 
+  if (scene_src->garment != nullptr) {
+    scene_dst->garment = BKE_garment_document_copy(scene_src->garment);
+  }
+
   /* copy color management settings */
   BKE_color_managed_display_settings_copy(&scene_dst->display_settings,
                                           &scene_src->display_settings);
@@ -408,6 +414,11 @@ static void scene_free_data(ID *id)
     scene->rigidbody_world->constraints = nullptr;
     scene->rigidbody_world->group = nullptr;
     BKE_rigidbody_free_world(scene);
+  }
+
+  if (scene->garment != nullptr) {
+    BKE_garment_document_free(scene->garment);
+    scene->garment = nullptr;
   }
 
   BKE_free_time_markers(scene->markers, do_id_user);
@@ -996,6 +1007,9 @@ static void scene_foreach_id(ID *id, LibraryForeachIDData *data)
             scene->rigidbody_world, scene_foreach_rigidbodyworldSceneLooper, data));
   }
 
+  if (scene->garment != nullptr) {
+    BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(data, BKE_garment_foreach_id(scene->garment, data));
+  }
   BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, scene->dynamic_override, IDWALK_CB_USER);
 
   if (flag & IDWALK_DO_DEPRECATED_POINTERS) {
@@ -1336,6 +1350,10 @@ static void scene_blend_write(BlendWriter *writer, ID *id, const void *id_addres
     BKE_ptcache_blend_write(writer, &(sce->rigidbody_world->shared->ptcaches));
   }
 
+  if (sce->garment != nullptr) {
+    BKE_garment_blend_write(writer, sce->garment);
+  }
+
   BKE_previewimg_blend_write(writer, sce->preview);
   BKE_curvemapping_curves_blend_write(writer, &sce->r.mblur_shutter_curve);
 
@@ -1590,6 +1608,11 @@ static void scene_blend_read_data(BlendDataReader *reader, ID *id)
     if (!rbw->effector_weights) {
       rbw->effector_weights = BKE_effector_add_weights(nullptr);
     }
+  }
+
+  BLO_read_struct(reader, GarmentDocument, &sce->garment);
+  if (sce->garment != nullptr) {
+    BKE_garment_blend_read_data(reader, sce->garment);
   }
 
   BLO_read_struct(reader, PreviewImage, &sce->preview);

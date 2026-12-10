@@ -637,6 +637,7 @@ void DepsgraphNodeBuilder::build_id(ID *id, const bool force_be_visible)
     case ID_PT:
     case ID_VO:
     case ID_GP:
+    case ID_AS:
       build_object_data_geometry_datablock(id);
       break;
     case ID_SPK:
@@ -1009,6 +1010,7 @@ void DepsgraphNodeBuilder::build_object_data(Object *object)
     case OB_CURVES:
     case OB_POINTCLOUD:
     case OB_VOLUME:
+    case OB_ANALYTIC:
       build_object_data_geometry(object);
       break;
     case OB_GREASE_PENCIL:
@@ -2034,6 +2036,11 @@ void DepsgraphNodeBuilder::build_object_data_geometry_datablock(ID *obdata)
                                      BKE_grease_pencil_eval_geometry(
                                          depsgraph, reinterpret_cast<GreasePencil *>(obdata_cow));
                                    });
+      op_node->set_as_entry();
+      break;
+    }
+    case ID_AS: {
+      op_node = add_operation_node(obdata, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
       op_node->set_as_entry();
       break;
     }

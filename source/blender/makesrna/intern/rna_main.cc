@@ -252,6 +252,7 @@ RNA_MAIN_LISTBASE_FUNCS_DEF(speakers)
 RNA_MAIN_LISTBASE_FUNCS_DEF(texts)
 RNA_MAIN_LISTBASE_FUNCS_DEF(textures)
 RNA_MAIN_LISTBASE_FUNCS_DEF(volumes)
+RNA_MAIN_LISTBASE_FUNCS_DEF(analytic_solids)
 RNA_MAIN_LISTBASE_FUNCS_DEF(wm)
 RNA_MAIN_LISTBASE_FUNCS_DEF(workspaces)
 RNA_MAIN_LISTBASE_FUNCS_DEF(worlds)
@@ -642,6 +643,12 @@ void RNA_def_main(BlenderRNA *brna)
        "Volumes",
        "Volume data-blocks",
        RNA_def_main_volumes},
+      {"analytic_solids",
+       "AnalyticSolid",
+       "rna_Main_analytic_solids_begin",
+       "Analytic Solids",
+       "Analytic solid data-blocks",
+       nullptr},
       {"dynamic_overrides",
        "DynamicOverride",
        "rna_Main_dynamic_overrides_begin",

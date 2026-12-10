@@ -37,6 +37,7 @@
 #include "BLO_blend_validate.hh"
 
 #include "ED_asset.hh"
+#include "ED_curve.hh"
 #include "ED_gpencil_legacy.hh"
 #include "ED_object.hh"
 #include "ED_outliner.hh"
@@ -717,6 +718,9 @@ static wmOperatorStatus ed_undo_exec(bContext *C, wmOperator *op)
 {
   /* "last operator" should disappear, later we can tie this with undo stack nicer */
   WM_operator_stack_clear(CTX_wm_manager(C));
+  if (ED_curve_sketch_session_undo(C, false)) {
+    return OPERATOR_FINISHED;
+  }
   wmOperatorStatus ret = ed_undo_step_direction(C, STEP_UNDO, op->reports);
   if (ret & OPERATOR_FINISHED) {
     ed_undo_refresh_for_op(C);
@@ -743,6 +747,9 @@ static wmOperatorStatus ed_undo_push_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus ed_redo_exec(bContext *C, wmOperator *op)
 {
+  if (ED_curve_sketch_session_undo(C, true)) {
+    return OPERATOR_FINISHED;
+  }
   wmOperatorStatus ret = ed_undo_step_direction(C, STEP_REDO, op->reports);
   if (ret & OPERATOR_FINISHED) {
     ed_undo_refresh_for_op(C);

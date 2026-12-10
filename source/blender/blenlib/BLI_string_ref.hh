@@ -498,8 +498,9 @@ constexpr StringRefNull::StringRefNull(const char *str, const int64_t size)
  * NULL.
  */
 constexpr StringRefNull::StringRefNull(const char *str)
-    : StringRefBase(str, int64_t(std::char_traits<char>::length(str)))
+    : StringRefBase(str ? str : "", str ? int64_t(std::char_traits<char>::length(str)) : 0)
 {
+  /* Null becomes an empty string so callers can pass nullptr. */
   BLI_assert(data_ != nullptr);
   BLI_assert(data_[size_] == '\0');
 }

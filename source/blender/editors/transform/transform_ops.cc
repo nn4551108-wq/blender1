@@ -530,13 +530,14 @@ static wmOperatorStatus transform_exec(bContext *C, wmOperator *op)
 
   transformApply(C, t);
 
-  transformEnd(C, t);
+  const wmOperatorStatus result = transformEnd(C, t);
+  const bool sheet_elements = (t->options & CTX_SHEET_ELEMENTS) != 0;
 
   transformops_exit(C, op);
 
   WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
 
-  return OPERATOR_FINISHED;
+  return sheet_elements ? result : OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus transform_invoke(bContext *C, wmOperator *op, const wmEvent *event)
@@ -781,6 +782,15 @@ void properties_register(wmOperatorType *ot, int flags)
 
   if (flags & P_CURSOR_EDIT) {
     prop = RNA_def_boolean(ot->srna, "cursor_transform", false, "Transform Cursor", "");
+    RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  }
+
+  if ((flags & P_OPTIONS) || STREQ(ot->idname, OP_ROTATION) || STREQ(ot->idname, OP_TRACKBALL)) {
+    prop = RNA_def_boolean(ot->srna,
+                           "use_sheet_elements",
+                           false,
+                           "Sheet Elements",
+                           "Transform complete selected Sheet components in their owner");
     RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
   }
 

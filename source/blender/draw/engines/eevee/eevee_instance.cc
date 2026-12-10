@@ -420,6 +420,7 @@ void Instance::object_sync(ObjectRef &ob_ref, Manager & /*manager*/)
                                        OB_CURVES,
                                        OB_GREASE_PENCIL,
                                        OB_MESH,
+                                       OB_SURF,
                                        OB_POINTCLOUD,
                                        OB_VOLUME,
                                        OB_LAMP,
@@ -448,6 +449,10 @@ void Instance::object_sync(ObjectRef &ob_ref, Manager & /*manager*/)
         if (!sync.sync_sculpt(ob_ref)) {
           sync.sync_mesh(ob_ref);
         }
+        break;
+      case OB_SURF:
+        /* NURBS surfaces are converted to mesh via displist system */
+        sync.sync_mesh(ob_ref);
         break;
       case OB_POINTCLOUD:
         sync.sync_pointcloud(ob_ref);

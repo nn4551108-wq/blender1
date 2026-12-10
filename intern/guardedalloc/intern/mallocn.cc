@@ -14,7 +14,10 @@
 /* To ensure strict conversions. */
 #include "../../source/blender/blenlib/BLI_strict_flags.hh"
 
+#include <algorithm>
 #include <cassert>
+#include <unordered_map>
+#include <vector>
 
 #include "mallocn_intern.hh"
 
@@ -32,12 +35,90 @@ const char *malloc_conf =
     "background_thread:true,dirty_decay_ms:4000,thp:always,metadata_thp:always";
 #endif
 
+namespace {
+struct MemoryScope {
+  struct Allocation {
+    size_t size;
+    bool freed = false;
+  };
+  MemoryScope *previous;
+  std::unordered_map<const void *, size_t> live;
+  std::vector<Allocation> allocations;
+  std::vector<std::pair<size_t, bool>> events;
+  MEMMemoryScopeStats stats{};
+  size_t bytes = 0;
+};
+thread_local MemoryScope *memory_scope = nullptr;
+}  // namespace
+
+void *MEM_memory_scope_begin()
+{
+  MemoryScope *scope = new MemoryScope{};
+  scope->previous = memory_scope;
+  scope->stats.complete = true;
+  memory_scope = scope;
+  return scope;
+}
+
+MEMMemoryScopeStats MEM_memory_scope_end(void *handle)
+{
+  MemoryScope *scope = static_cast<MemoryScope *>(handle);
+  assert(scope == memory_scope);
+  memory_scope = scope->previous;
+  scope->stats.retained_bytes = scope->bytes;
+  size_t temporary = 0;
+  for (const auto [index, allocated] : scope->events) {
+    const MemoryScope::Allocation &allocation = scope->allocations[index];
+    if (allocation.freed) {
+      temporary = allocated ? temporary + allocation.size : temporary - allocation.size;
+      scope->stats.temporary_peak_bytes = std::max(scope->stats.temporary_peak_bytes, temporary);
+    }
+  }
+  const MEMMemoryScopeStats stats = scope->stats;
+  delete scope;
+  return stats;
+}
+
+void memory_scope_alloc(const void *ptr, const size_t size)
+{
+  for (MemoryScope *scope = memory_scope; scope; scope = scope->previous) {
+    if (scope->allocations.size() >= 1000000) {
+      scope->stats.complete = false;
+      continue;
+    }
+    const size_t index = scope->allocations.size();
+    scope->allocations.push_back({size});
+    scope->events.emplace_back(index, true);
+    scope->live[ptr] = index;
+    scope->bytes += size;
+    scope->stats.allocated_bytes += size;
+    scope->stats.peak_bytes = std::max(scope->stats.peak_bytes, scope->bytes);
+  }
+}
+
+void memory_scope_free(const void *ptr)
+{
+  for (MemoryScope *scope = memory_scope; scope; scope = scope->previous) {
+    const auto found = scope->live.find(ptr);
+    if (found != scope->live.end()) {
+      const size_t index = found->second;
+      scope->allocations[index].freed = true;
+      scope->bytes -= scope->allocations[index].size;
+      scope->events.emplace_back(index, false);
+      scope->live.erase(found);
+    }
+  }
+}
+
 /* NOTE: Keep in sync with MEM_use_lockfree_allocator(). */
 
 size_t (*MEM_allocN_len)(const void *vmemh) = MEM_lockfree_allocN_len;
 void (*mem_guarded::internal::mem_freeN_ex)(void *vmemh,
                                             DestructorType destructor_type) = MEM_lockfree_freeN;
 void *(*mem_guarded::internal::mem_dupallocN)(const void *vmemh) = MEM_lockfree_dupallocN;
+void *(*MEM_realloc_uninitialized_id)(void *vmemh, size_t len, const char *str) =
+    MEM_lockfree_reallocN_id;
+void *(*MEM_realloc_zeroed_id)(void *vmemh, size_t len, const char *str) = MEM_lockfree_recallocN_id;
 void *(*mem_guarded::internal::mem_callocN)(size_t len, const char *str) = MEM_lockfree_callocN;
 void *(*mem_guarded::internal::mem_calloc_arrayN)(size_t len,
                                                   size_t size,
@@ -170,6 +251,8 @@ void MEM_use_lockfree_allocator()
   MEM_allocN_len = MEM_lockfree_allocN_len;
   mem_freeN_ex = MEM_lockfree_freeN;
   mem_dupallocN = MEM_lockfree_dupallocN;
+  MEM_realloc_uninitialized_id = MEM_lockfree_reallocN_id;
+  MEM_realloc_zeroed_id = MEM_lockfree_recallocN_id;
   mem_callocN = MEM_lockfree_callocN;
   mem_calloc_arrayN = MEM_lockfree_calloc_arrayN;
   mem_mallocN = MEM_lockfree_mallocN;
@@ -204,6 +287,8 @@ void MEM_use_guarded_allocator()
   MEM_allocN_len = MEM_guarded_allocN_len;
   mem_freeN_ex = MEM_guarded_freeN;
   mem_dupallocN = MEM_guarded_dupallocN;
+  MEM_realloc_uninitialized_id = MEM_guarded_reallocN_id;
+  MEM_realloc_zeroed_id = MEM_guarded_recallocN_id;
   mem_callocN = MEM_guarded_callocN;
   mem_calloc_arrayN = MEM_guarded_calloc_arrayN;
   mem_mallocN = MEM_guarded_mallocN;

@@ -34,6 +34,7 @@
 #include "SEQ_transform.hh"
 
 #include "ED_clip.hh"
+#include "ED_curve.hh"
 #include "ED_image.hh"
 #include "ED_object.hh"
 #include "ED_screen.hh"
@@ -83,6 +84,9 @@ static int t_around_get(TransInfo *t)
   if (t->flag & T_OVERRIDE_CENTER) {
     /* Avoid initialization of individual origins (#V3D_AROUND_LOCAL_ORIGINS). */
     return V3D_AROUND_CENTER_BOUNDS;
+  }
+  if (t->options & CTX_SHEET_ELEMENTS) {
+    return t->settings->transform_pivot_point;
   }
 
   ScrArea *area = t->area;
@@ -154,6 +158,11 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
   t->helpline = HLP_NONE;
 
   t->flag = eTFlag(0);
+  if (op && (prop = RNA_struct_find_property(op->ptr, "use_sheet_elements")) &&
+      RNA_property_boolean_get(op->ptr, prop))
+  {
+    t->options |= CTX_SHEET_ELEMENTS | CTX_NO_PET;
+  }
 
   if (obact && !(t->options & (CTX_CURSOR | CTX_TEXTURE_SPACE)) &&
       ELEM(object_mode, OB_MODE_EDIT, OB_MODE_PAINT_GREASE_PENCIL, OB_MODE_EDIT_GPENCIL_LEGACY))
@@ -659,6 +668,13 @@ void initTransInfo(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
     t->options |= CTX_NO_PET;
   }
 
+  if (op && (prop = RNA_struct_find_property(op->ptr, "use_sheet_elements")) &&
+      RNA_property_boolean_get(op->ptr, prop))
+  {
+    t->options |= CTX_SHEET_ELEMENTS | CTX_NO_PET;
+    t->flag &= ~(T_PROP_EDIT | T_PROP_CONNECTED | T_PROP_PROJECTED);
+  }
+
   if (op && (prop = RNA_struct_find_property(op->ptr, "use_automerge_and_split")) &&
       RNA_property_is_set(op->ptr, prop))
   {
@@ -1077,6 +1093,16 @@ void calculateCenterMedian(TransInfo *t, float r_center[3])
 
 void calculateCenterBound(TransInfo *t, float r_center[3])
 {
+  if (t->options & CTX_SHEET_ELEMENTS) {
+    auto *session = static_cast<SheetElementTransform *>(t->data_container->custom.type.data);
+    float3 lower(FLT_MAX), upper(-FLT_MAX);
+    for (const SheetTransformGroup &group : ED_curve_sheet_transform_groups(session)) {
+      math::min_max(group.bounds_min, lower, upper);
+      math::min_max(group.bounds_max, lower, upper);
+    }
+    copy_v3_v3(r_center, (lower + upper) * 0.5f);
+    return;
+  }
   float max[3], min[3];
   bool changed = false;
   INIT_MINMAX(min, max);
@@ -1112,6 +1138,17 @@ bool calculateCenterActive(TransInfo *t, bool select_only, float r_center[3])
   /* The cursor has no active object concept. Return false so the "active" center isn't used
    * in contexts where it doesn't make sense ("Active Snap Base" for e.g.), See: #151283. */
   if (t->options & CTX_CURSOR) {
+    return false;
+  }
+
+  if (t->options & CTX_SHEET_ELEMENTS) {
+    const Object *active = BKE_view_layer_active_object_get(t->view_layer);
+    for (int i = 0; i < tc->data_len; i++) {
+      if (tc->data[i].extra == active) {
+        copy_v3_v3(r_center, tc->data[i].center);
+        return true;
+      }
+    }
     return false;
   }
 

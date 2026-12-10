@@ -204,6 +204,12 @@ class Instance : public DrawEngine {
         this->mesh_sync(manager, ob_ref, handle, object_state);
         emitter_handle = handle;
       }
+      else if (ob->type == OB_SURF) {
+        /* NURBS surfaces are converted to mesh via displist system */
+        ResourceHandleRange handle = manager.unique_handle(ob_ref);
+        this->mesh_sync(manager, ob_ref, handle, object_state);
+        emitter_handle = handle;
+      }
       else if (ob->type == OB_POINTCLOUD) {
         this->pointcloud_sync(manager, ob_ref, object_state);
       }

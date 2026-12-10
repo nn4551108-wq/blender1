@@ -2575,6 +2575,8 @@ def km_object_mode(params):
         ("object.select_hierarchy", {"type": 'RIGHT_BRACKET', "value": 'PRESS', "shift": True, "repeat": True},
          {"properties": [("direction", 'CHILD'), ("extend", True)]}),
         ("object.parent_set", {"type": 'P', "value": 'PRESS'}, None),
+        # On Sheet bodies this takes Alt+X; other objects keep the 3D View X-Ray shortcut.
+        ("surface.sheet_mirror", {"type": 'X', "value": 'PRESS', "alt": True}, None),
 
         ("wm.context_toggle", {"type": 'B', "value": 'PRESS'},
          {"properties": [("data_path", "tool_settings.use_proportional_edit_objects")]}),
@@ -2677,6 +2679,10 @@ def km_curve(params):
          "shift": True}, {"properties": [("action", 'DESELECT')]}),
         ("curve.select_all", {"type": 'I', "value": 'PRESS', "ctrl": True}, {"properties": [("action", 'INVERT')]}),
         ("curve.select_row", {"type": 'R', "value": 'PRESS', "shift": True}, None),
+        ("curve.select_loop", {"type": 'LEFTMOUSE', "value": 'PRESS', "alt": True}, None),
+        ("curve.select_loop",
+         {"type": 'LEFTMOUSE', "value": 'PRESS', "shift": True, "alt": True},
+         {"properties": [("toggle", True)]}),
         ("curve.select_more", {"type": 'UP_ARROW', "value": 'PRESS', "repeat": True}, None),
         ("curve.select_less", {"type": 'DOWN_ARROW', "value": 'PRESS', "repeat": True}, None),
         ("curve.select_linked", {"type": 'L', "value": 'PRESS', "ctrl": True}, None),

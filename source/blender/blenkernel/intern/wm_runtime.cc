@@ -72,7 +72,10 @@ WindowRuntime::~WindowRuntime()
   MEM_delete(this->ime_data);
 #endif
   /** The event_queue should be freed when the window is freed. */
-  BLI_assert(this->event_queue.is_empty());
+  while (!this->event_queue.is_empty()) {
+    wmEvent *event = static_cast<wmEvent *>(BLI_pophead(&this->event_queue));
+    MEM_delete(event);
+  }
 }
 
 }  // namespace blender::bke

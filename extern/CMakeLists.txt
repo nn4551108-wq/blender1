@@ -48,6 +48,7 @@ endif()
 add_subdirectory(rangetree)
 add_subdirectory(wcwidth)
 add_subdirectory(xxhash)
+add_subdirectory(opennurbs)
 add_subdirectory(md4c)
 
 if(WITH_BULLET)

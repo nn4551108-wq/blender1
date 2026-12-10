@@ -50,6 +50,7 @@ set(DEFSRC
   rna_dynamicpaint.cc
   rna_fcurve.cc
   rna_fluid.cc
+  rna_garment.cc
   rna_grease_pencil.cc
   rna_image.cc
   rna_key.cc
@@ -90,6 +91,7 @@ set(DEFSRC
   rna_sequencer.cc
   rna_shader_fx.cc
   rna_sound.cc
+  rna_solid.cc
   rna_space.cc
   rna_speaker.cc
   rna_test.cc
@@ -256,6 +258,8 @@ set(INC
   ../../depsgraph
   ../../draw
   ../../functions
+  # BKE_garment.hh, for the garment document's functions.
+  ../../geometry/garment
   ../../gpu
   ../../ikplugin
   ../../imbuf

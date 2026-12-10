@@ -184,6 +184,7 @@ set(SRC
   NOD_value_elem.hh
   NOD_value_elem_eval.hh
   NOD_warning.hh
+  NOD_sheet_cache.hh
   intern/list_function_eval.hh
   intern/node_common.h
   intern/node_exec.hh

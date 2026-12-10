@@ -168,6 +168,20 @@ class GeometryInfoLog : public ValueLog {
   struct VolumeInfo {
     Vector<VolumeGridInfo> grids;
   };
+  struct SheetInfo {
+    int bodies_num = 0;
+    int faces_num = 0;
+    int edges_num = 0;
+    /** Every body is closed. */
+    bool solid = false;
+  };
+  struct SketchInfo {
+    int entities_num = 0;
+    /** The curves it writes. */
+    int curves_num = 0;
+    /** Dimensions with a name. */
+    int named_num = 0;
+  };
 
   std::optional<MeshInfo> mesh_info;
   std::optional<CurveInfo> curve_info;
@@ -176,6 +190,8 @@ class GeometryInfoLog : public ValueLog {
   std::optional<InstancesInfo> instances_info;
   std::optional<EditDataInfo> edit_data_info;
   std::optional<VolumeInfo> volume_info;
+  std::optional<SheetInfo> sheet_info;
+  std::optional<SketchInfo> sketch_info;
 
   GeometryInfoLog(const bke::GeometrySet &geometry_set);
 };
@@ -306,6 +322,9 @@ class NodeTreeLogger {
    * some circumstances it's not possible to know this exactly currently (e.g. for closures).
    */
   std::optional<uint32_t> tree_orig_session_uid;
+  /** Distinguish real group instances from zones and closure evaluation contexts. */
+  bool is_group_context = false;
+  bool is_same_tree_context = false;
   /** The time spend in the compute context that this logger corresponds to. */
   std::chrono::nanoseconds execution_time{};
 
@@ -401,6 +420,23 @@ class NodesEvalLog;
  * This contains lazily evaluated data. Call the corresponding `ensure_*` methods before accessing
  * data.
  */
+struct NodeWarningSource {
+  NodeWarning warning;
+  Vector<int> group_path;
+  uint32_t root_tree_session_uid = 0;
+  uint32_t tree_session_uid = 0;
+  int node_id = 0;
+  bool is_exact = false;
+
+  bool operator==(const NodeWarningSource &other) const
+  {
+    return warning == other.warning && group_path == other.group_path &&
+           root_tree_session_uid == other.root_tree_session_uid &&
+           tree_session_uid == other.tree_session_uid && node_id == other.node_id &&
+           is_exact == other.is_exact;
+  }
+};
+
 class NodeTreeLog {
  private:
   LinearAllocator<> allocator_;
@@ -422,6 +458,8 @@ class NodeTreeLog {
   Map<int32_t, destruct_ptr<NodeLog>> nodes;
   Map<int32_t, ViewerNodeLog *, 0> viewer_node_logs;
   VectorSet<NodeWarning> all_warnings;
+  /** Propagated warnings with their actual source and group instance path. */
+  Vector<NodeWarningSource> warning_sources;
   std::chrono::nanoseconds execution_time{0};
   Vector<const GeometryAttributeInfo *> existing_attributes;
   Map<StringRefNull, NamedAttributeUsage> used_named_attributes;

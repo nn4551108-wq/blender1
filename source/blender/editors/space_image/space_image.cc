@@ -6,8 +6,10 @@
  * \ingroup spimage
  */
 
+#include <algorithm>
 #include <limits>
 
+#include "DNA_curve_types.h"
 #include "DNA_gpencil_legacy_types.h"
 #include "DNA_image_types.h"
 #include "DNA_mask_types.h"
@@ -23,6 +25,7 @@
 
 #include "BKE_colortools.hh"
 #include "BKE_context.hh"
+#include "BKE_curve.hh"
 #include "BKE_image.hh"
 #include "BKE_layer.hh"
 #include "BKE_lib_query.hh"
@@ -684,6 +687,66 @@ static void image_widgets()
 /************************** main region ***************************/
 
 /* sets up the fields of the View2D from zoom and offset */
+/** First time a NURBS surface is edited, frame the image view on its knot domain.
+ * The image editor stores zoom in pixels of the fallback image, then normalizes to 0..1. */
+static void image_nurbs_frame_view(SpaceImage *sima, ARegion *region, Object *obedit)
+{
+  if (obedit == nullptr || obedit->type != OB_SURF || sima->mode == SI_MODE_PAINT) {
+    return;
+  }
+  Curve *cu = (Curve *)obedit->data;
+  EditNurb *edit = cu->editnurb;
+  if (edit == nullptr || (edit->flag & EDITNURB_HAS_DRAWN_UV) != 0) {
+    return;
+  }
+
+  float umin = std::numeric_limits<float>::max();
+  float umax = std::numeric_limits<float>::lowest();
+  float vmin = umin;
+  float vmax = umax;
+  bool any = false;
+  for (Nurb &nu : edit->nurbs) {
+    if (nu.knotsu == nullptr || KNOTSU(&nu) < 1) {
+      continue;
+    }
+    float u0, u1, v0, v1;
+    BKE_nurbs_uvbounds(&nu, &u0, &u1, &v0, &v1);
+    if (nu.pntsv <= 1) {
+      v0 = 0.0f;
+      v1 = 1.0f;
+    }
+    umin = std::min(umin, u0);
+    umax = std::max(umax, u1);
+    vmin = std::min(vmin, v0);
+    vmax = std::max(vmax, v1);
+    any = true;
+  }
+  if (!any) {
+    return;
+  }
+
+  const float pad_u = std::max((umax - umin) * 0.1f, 0.05f);
+  const float pad_v = std::max((vmax - vmin) * 0.1f, 0.05f);
+  umin -= pad_u;
+  umax += pad_u;
+  vmin -= pad_v;
+  vmax += pad_v;
+
+  int width = 1;
+  int height = 1;
+  ED_space_image_get_size(sima, &width, &height);
+  const float w = std::max(float(width), 1.0f);
+  const float h = std::max(float(height), 1.0f);
+  const int winx = std::max(BLI_rcti_size_x(&region->winrct), 1);
+  const int winy = std::max(BLI_rcti_size_y(&region->winrct), 1);
+  const float span_u = std::max(umax - umin, 1.0e-4f);
+  const float span_v = std::max(vmax - vmin, 1.0e-4f);
+  sima->zoom = std::min(float(winx) / (span_u * w), float(winy) / (span_v * h));
+  sima->xof = ((umin + umax) * 0.5f - 0.5f) * w - 0.5f;
+  sima->yof = ((vmin + vmax) * 0.5f - 0.5f) * h - 0.5f;
+  edit->flag = char(edit->flag | EDITNURB_HAS_DRAWN_UV);
+}
+
 static void image_main_region_set_view2d(SpaceImage *sima, ARegion *region)
 {
   Image *ima = ED_space_image(sima);
@@ -796,6 +859,7 @@ static void image_main_region_draw(const bContext *C, ARegion *region)
   image_user_refresh_scene(C, sima);
 
   /* we set view2d from own zoom and offset each time */
+  image_nurbs_frame_view(sima, region, obedit);
   image_main_region_set_view2d(sima, region);
 
   /* check for mask (delay draw) */

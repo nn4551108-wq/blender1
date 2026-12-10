@@ -394,6 +394,10 @@ extern TransConvertTypeInfo TransConvertType_MeshSkin;
 
 extern TransConvertTypeInfo TransConvertType_MeshUV;
 
+/* `transform_convert_nurbs_uv.cc` */
+
+extern TransConvertTypeInfo TransConvertType_NurbsUV;
+
 Array<TransDataVertSlideVert> transform_mesh_uv_vert_slide_data_create(
     const TransInfo *t, TransDataContainer *tc, Vector<float3> &r_loc_dst_buffer);
 
@@ -416,6 +420,7 @@ extern TransConvertTypeInfo TransConvertType_Node;
 /* `transform_convert_object.cc` */
 
 extern TransConvertTypeInfo TransConvertType_Object;
+extern TransConvertTypeInfo TransConvertType_Sheet;
 
 /* `transform_convert_object_texspace.cc` */
 

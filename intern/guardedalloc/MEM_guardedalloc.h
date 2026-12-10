@@ -76,6 +76,13 @@ extern "C" {
  */
 extern size_t (*MEM_allocN_len)(const void *vmemh) ATTR_WARN_UNUSED_RESULT;
 
+extern void *(*MEM_realloc_uninitialized_id)(void *vmemh,
+                                             size_t len,
+                                             const char *str) ATTR_MALLOC ATTR_WARN_UNUSED_RESULT
+    ATTR_ALLOC_SIZE(2);
+extern void *(*MEM_realloc_zeroed_id)(void *vmemh, size_t len, const char *str) ATTR_MALLOC
+    ATTR_WARN_UNUSED_RESULT ATTR_ALLOC_SIZE(2);
+
 /**
  * Release memory previously allocated by the C-style functions of this module.
  *
@@ -204,6 +211,21 @@ extern void (*MEM_reset_peak_memory)();
 
 /** Get the peak memory usage in bytes, including `mmap` allocations. */
 extern size_t (*MEM_get_peak_memory)() ATTR_WARN_UNUSED_RESULT;
+
+/** Optional per-thread allocation census. Nested scopes include their children. Tracks MEM
+ * payload allocated on this thread; excludes malloc/new/GPU and other threads. Temporary peak
+ * counts only allocations also freed before scope end. Retained bytes are not called scratch.
+ * Profiling storage uses the system allocator. End scopes in stack order on their creating thread.
+ */
+typedef struct MEMMemoryScopeStats {
+  size_t peak_bytes;
+  size_t temporary_peak_bytes;
+  size_t retained_bytes;
+  size_t allocated_bytes;
+  bool complete;
+} MEMMemoryScopeStats;
+void *MEM_memory_scope_begin();
+MEMMemoryScopeStats MEM_memory_scope_end(void *scope);
 
 /** Overhead for lockfree allocator (use to avoid slop-space). */
 #define MEM_SIZE_OVERHEAD sizeof(size_t)
@@ -645,6 +667,58 @@ template<typename T, typename... Args> T &MEM_construct_leak_detection_data(Args
   mem_guarded::internal::add_memleak_data(any_data);
   return *data;
 }
+
+/**
+ * Compatibility names for code written against the pre-5.4 allocator API.
+ * Upstream calls are MEM_new_* / MEM_delete directly.
+ */
+template<typename T> inline T *MEM_callocN(const char *allocation_name)
+{
+  /* Byte allocation: DNA structs with C++ methods are not trivial, and the
+   * old MEM_callocN callers expect zeroed memory without a constructor. */
+  return reinterpret_cast<T *>(MEM_new_array_zeroed<char>(sizeof(T), allocation_name));
+}
+
+template<typename T> inline T *MEM_calloc_arrayN(const size_t length, const char *allocation_name)
+{
+  return reinterpret_cast<T *>(MEM_new_array_zeroed<char>(sizeof(T) * length, allocation_name));
+}
+
+template<typename T> inline T *MEM_malloc_arrayN(const size_t length, const char *allocation_name)
+{
+  return reinterpret_cast<T *>(
+      MEM_new_array_uninitialized<char>(sizeof(T) * length, allocation_name));
+}
+
+template<typename T> inline void MEM_freeN(T *ptr)
+{
+  MEM_delete_void(static_cast<void *>(ptr));
+}
+
+inline void *MEM_mallocN(const size_t length, const char *allocation_name)
+{
+  return MEM_new_array_uninitialized<char>(length, allocation_name);
+}
+
+inline void *MEM_callocN(const size_t length, const char *allocation_name)
+{
+  return MEM_new_array_zeroed<char>(length, allocation_name);
+}
+
+inline void *MEM_dupallocN(const void *other)
+{
+  return mem_guarded::internal::mem_dupallocN(other);
+}
+
+#  define MEM_reallocN_id(vmemh, len, str) MEM_realloc_uninitialized_id(vmemh, len, str)
+
+#  define MEM_SAFE_FREE(v) \
+    do { \
+      if (v) { \
+        MEM_delete_void(static_cast<void *>(v)); \
+        (v) = nullptr; \
+      } \
+    } while (0)
 
 #endif /* __cplusplus */
 

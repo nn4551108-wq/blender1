@@ -9,6 +9,17 @@
 #define DNA_DEPRECATED_ALLOW
 
 #include "DNA_ID.h"
+#include "DNA_curve_types.h"
+#include "DNA_node_types.h"
+#include "DNA_layer_types.h"
+#include "DNA_object_types.h"
+#include "DNA_scene_types.h"
+
+#include "BLI_string.hh"
+
+#include "BKE_idprop.hh"
+#include "BKE_sheet_kernel.hh"
+
 #include "DNA_brush_types.h"
 #include "DNA_mesh_types.h"
 #include "DNA_modifier_types.h"
@@ -35,16 +46,6 @@
 namespace blender {
 
 // static CLG_LogRef LOG = {"blend.doversion"};
-
-void do_versions_after_linking_504(FileData * /*fd*/, Main * /*bmain*/)
-{
-  /**
-   * Always bump subversion in BKE_blender_version.h when adding versioning
-   * code here, and wrap it inside a MAIN_VERSION_FILE_ATLEAST check.
-   *
-   * \note Keep this message at the bottom of the function.
-   */
-}
 
 static void version_float_socket_value_precision(bNodeSocketValueFloat &value)
 {
@@ -87,6 +88,106 @@ static void version_float_socket_precision(Main &bmain)
     });
   }
   FOREACH_NODETREE_END;
+}
+
+static Vector<int> take_int_property(bNode &node, const char *name)
+{
+  Vector<int> values;
+  IDProperty *prop = node.prop ? IDP_GetPropertyFromGroup(node.prop, name) : nullptr;
+  if (prop == nullptr) {
+    return values;
+  }
+  if (prop->type == IDP_INT) {
+    values.append(IDP_int_get(prop));
+  }
+  else if (prop->type == IDP_ARRAY && prop->subtype == IDP_INT) {
+    values.extend(Span<int>(IDP_array_int_get(prop), prop->len));
+  }
+  IDP_FreeFromGroup(node.prop, prop);
+  return values;
+}
+
+static void version_sheet_node_storage(Main &bmain)
+{
+  static const char *idnames[] = {"GeometryNodeSheetBoolean",
+                                  "GeometryNodeSheetFillet",
+                                  "GeometryNodeSheetPull",
+                                  "GeometryNodeSheetSketchFeature"};
+  for (bNodeTree &tree : bmain.nodetrees) {
+    if (tree.type != NTREE_GEOMETRY) {
+      continue;
+    }
+    for (bNode &node : tree.nodes) {
+      if (node.storage != nullptr ||
+          !std::any_of(std::begin(idnames),
+                       std::end(idnames),
+                       [&](const char *idname) { return STREQ(node.idname, idname); }))
+      {
+        continue;
+      }
+      NodeGeometrySheet *storage = MEM_new<NodeGeometrySheet>(__func__);
+      for (const CurveHistRef &ref :
+           bke::sheet::refs_from_ints(take_int_property(node, "sheet_refs")))
+      {
+        CurveHistRef *copy = MEM_callocN<CurveHistRef>(__func__);
+        *copy = ref;
+        BLI_addtail(&storage->refs, copy);
+      }
+      for (const CurveHistRegion &region :
+           bke::sheet::regions_from_ints(take_int_property(node, "sheet_regions")))
+      {
+        CurveHistRegion *copy = MEM_callocN<CurveHistRegion>(__func__);
+        *copy = region;
+        BLI_addtail(&storage->regions, copy);
+      }
+      const Vector<int> ids = take_int_property(node, "sheet_ids");
+      if (!ids.is_empty()) {
+        storage->elem_ids = MEM_malloc_arrayN<int>(size_t(ids.size()), __func__);
+        std::copy(ids.begin(), ids.end(), storage->elem_ids);
+        storage->elem_ids_num = int(ids.size());
+      }
+      const Vector<int> step = take_int_property(node, "sheet_step");
+      storage->step_id = step.is_empty() ? 0 : step.first();
+      node.storage = storage;
+    }
+  }
+}
+
+static void version_sheet_select_mode(Main &bmain)
+{
+  for (Scene &scene : bmain.scenes) {
+    if (scene.toolsettings == nullptr) {
+      continue;
+    }
+    int mode = CU_SHEET_SEL_FACE;
+    for (ViewLayer &view_layer : scene.view_layers) {
+      const Base *base = view_layer.basact;
+      const Object *ob = (base != nullptr) ? base->object : nullptr;
+      if (ob == nullptr || ob->type != OB_SURF || ob->data == nullptr) {
+        continue;
+      }
+      mode = id_cast<const Curve *>(ob->data)->sheet_select_mode;
+      break;
+    }
+    scene.toolsettings->sheet_select_mode = char(
+        ELEM(mode, CU_SHEET_SEL_BODY, CU_SHEET_SEL_VERT, CU_SHEET_SEL_EDGE, CU_SHEET_SEL_FACE) ?
+            mode :
+            CU_SHEET_SEL_FACE);
+  }
+}
+
+void do_versions_after_linking_504(FileData * /*fd*/, Main *bmain)
+{
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 15)) {
+    version_sheet_select_mode(*bmain);
+  }
+
+  /**
+   * Always bump subversion in BKE_blender_version.h when adding versioning
+   * code here, and wrap it inside a MAIN_VERSION_FILE_ATLEAST check.
+   *
+   * \note Keep this message at the bottom of the function.
+   */
 }
 
 void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
@@ -256,6 +357,10 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
       brush.paint_flags &= ~(BRUSH_PAINT_UNUSED_3 | BRUSH_PAINT_UNUSED_4 | BRUSH_PAINT_UNUSED_5 |
                              BRUSH_PAINT_UNUSED_6);
     }
+  }
+
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 15)) {
+    version_sheet_node_storage(*bmain);
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 14)) {

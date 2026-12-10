@@ -39,14 +39,14 @@
 namespace blender {
 
 static const float nurbcircle[8][2] = {
-    {0.0, -1.0},
-    {-1.0, -1.0},
-    {-1.0, 0.0},
-    {-1.0, 1.0},
-    {0.0, 1.0},
-    {1.0, 1.0},
-    {1.0, 0.0},
-    {1.0, -1.0},
+    {0.0, -1.0},   /* 270° - bottom */
+    {-1.0, -1.0},  /* 225° - bottom-left diagonal */
+    {-1.0, 0.0},   /* 180° - left */
+    {-1.0, 1.0},   /* 135° - top-left diagonal */
+    {0.0, 1.0},    /* 90° - top */
+    {1.0, 1.0},    /* 45° - top-right diagonal */
+    {1.0, 0.0},    /* 0° - right */
+    {1.0, -1.0},   /* 315° - bottom-right diagonal */
 };
 
 /************ add primitive, used by object/ module ****************/
@@ -98,6 +98,8 @@ static const char *get_surf_defname(int type)
       return CTX_DATA_(BLT_I18NCONTEXT_ID_CURVE_LEGACY, "SurfSphere");
     case CU_PRIM_DONUT:
       return CTX_DATA_(BLT_I18NCONTEXT_ID_CURVE_LEGACY, "SurfTorus");
+    case CU_PRIM_TRIM:
+      return CTX_DATA_(BLT_I18NCONTEXT_ID_CURVE_LEGACY, "SurfTrim");
     default:
       return CTX_DATA_(BLT_I18NCONTEXT_ID_CURVE_LEGACY, "Surface");
   }
@@ -137,6 +139,7 @@ Nurb *ED_curve_add_nurbs_primitive(
     nu->type = cutype;
     nu->resolu = cu->resolu;
     nu->resolv = cu->resolv;
+    nu->editknot = nullptr;
   }
 
   switch (stype) {
@@ -297,9 +300,11 @@ Nurb *ED_curve_add_nurbs_primitive(
       else if (cutype == CU_NURBS) { /* nurb */
         nu->pntsu = 8;
         nu->pntsv = 1;
+        /* Quadratic (order=3, degree=2) with weights sqrt(2)/2 yields an exact circle. */
         nu->orderu = 3;
         nu->bp = MEM_new_array_zeroed<BPoint>(nu->pntsu, "addNurbprim6");
-        nu->flagu = CU_NURB_CYCLIC | CU_NURB_BEZIER | CU_NURB_ENDPOINT;
+        /* Use cyclic + bezier segmentation for canonical quadratic rational circle. */
+        nu->flagu = eNurbKnotFlag(CU_NURB_CYCLIC | CU_NURB_BEZIER);
         bp = nu->bp;
 
         for (a = 0; a < 8; a++) {
@@ -336,8 +341,8 @@ Nurb *ED_curve_add_nurbs_primitive(
         nu->orderv = 4;
         nu->flag = CU_SMOOTH;
         nu->bp = MEM_new_array_zeroed<BPoint>((4 * 4), "addNurbprim6");
-        nu->flagu = {};
-        nu->flagv = {};
+        nu->flagu = CU_NURB_ENDPOINT;
+        nu->flagv = CU_NURB_ENDPOINT;
         bp = nu->bp;
 
         for (a = 0; a < 4; a++) {
@@ -356,8 +361,11 @@ Nurb *ED_curve_add_nurbs_primitive(
           }
         }
 
+        /* Use standard knot calculation instead of manual allocation to avoid memory leaks */
         BKE_nurb_knot_calc_u(nu);
         BKE_nurb_knot_calc_v(nu);
+
+
       }
       break;
     case CU_PRIM_TUBE: /* Cylinder */
@@ -474,6 +482,46 @@ Nurb *ED_curve_add_nurbs_primitive(
         }
       }
       break;
+    case CU_PRIM_TRIM: /* trimmed surface */
+      if (cutype == CU_NURBS) {
+        /* Create a simple 4x4 patch as base surface for trimming */
+        nu->pntsu = 4;
+        nu->pntsv = 4;
+        nu->orderu = 4;
+        nu->orderv = 4;
+        nu->resolu = cu->resolu;
+        nu->resolv = cu->resolv;
+        nu->flag = CU_SMOOTH;  /* Don't set CU_TRIMMED yet - will be set when trim curves are added */
+        nu->flagu = CU_NURB_ENDPOINT;
+        nu->flagv = CU_NURB_ENDPOINT;
+
+        /* Allocate control points */
+        nu->bp = MEM_calloc_arrayN<BPoint>(nu->pntsu * nu->pntsv, "trim_surface");
+
+        /* Create a curved patch (same as CU_PRIM_PATCH) */
+        bp = nu->bp;
+        for (int a = 0; a < 4; a++) {
+          for (int b = 0; b < 4; b++) {
+            bp->f1 = SELECT;
+            float fac = float(a) - 1.5f;
+            bp->vec[0] += fac * grid;
+            fac = float(b) - 1.5f;
+            bp->vec[1] += fac * grid;
+            /* Add curvature to middle 4 control points */
+            if (ELEM(a, 1, 2) && ELEM(b, 1, 2)) {
+              bp->vec[2] += grid;
+            }
+            mul_m4_v3(mat, bp->vec);
+            bp->vec[3] = 1.0;
+            bp->radius = bp->weight = 1.0f;
+            bp++;
+          }
+        }
+
+        BKE_nurb_knot_calc_u(nu);
+        BKE_nurb_knot_calc_v(nu);
+      }
+      break;
 
     default: /* should never happen */
       BLI_assert_msg(0, "invalid nurbs type");
@@ -538,6 +586,10 @@ static wmOperatorStatus curvesurf_prim_add(bContext *C, wmOperator *op, int type
       const char *name = get_surf_defname(type);
       obedit = ed::object::add_type(C, OB_SURF, name, loc, rot, true, local_view_bits);
       newob = true;
+
+      /* Surfaces are always 3D - make sure the flag is set */
+      Curve *cu = (Curve *)obedit->data;
+      cu->flag |= CU_3D;
     }
     else {
       DEG_id_tag_update(&obedit->id, ID_RECALC_GEOMETRY);
@@ -552,6 +604,14 @@ static wmOperatorStatus curvesurf_prim_add(bContext *C, wmOperator *op, int type
   nu = ED_curve_add_nurbs_primitive(C, obedit, mat, type, newob);
   editnurb = object_editcurve_get(obedit);
   BLI_addtail(editnurb, nu);
+
+  /* IMPORTANT: Write editnurb back to cu->nurb to ensure cu->nurb is up-to-date.
+   * This is critical for trimmed surfaces, as depsgraph updates may trigger
+   * mesh conversion before the user exits edit mode, and we need cu->nurb
+   * to contain the newly created surface (with its control points). */
+  if (newob && enter_editmode) {
+    ED_curve_editnurb_load(bmain, obedit);
+  }
 
   /* userdef */
   if (newob && !enter_editmode) {
@@ -827,6 +887,29 @@ void SURFACE_OT_primitive_nurbs_surface_torus_add(wmOperatorType *ot)
 
   ed::object::add_unit_props_radius(ot);
   ed::object::add_generic_props(ot, true);
+}
+
+static wmOperatorStatus add_primitive_nurbs_surface_trim_exec(bContext *C, wmOperator *op)
+{
+  return surf_prim_add(C, op, CU_PRIM_TRIM | CU_NURBS);
+}
+
+void SURFACE_OT_primitive_nurbs_surface_trim_add(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "Add Trimmed Surface";
+  ot->description = "Construct a Trimmed Nurbs surface";
+  ot->idname = "SURFACE_OT_primitive_nurbs_surface_trim_add";
+
+  /* API callbacks. */
+  ot->exec = add_primitive_nurbs_surface_trim_exec;
+  ot->poll = ED_operator_scene_editable;
+
+  /* flags */
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  blender::ed::object::add_unit_props_radius(ot);
+  blender::ed::object::add_generic_props(ot, true);
 }
 
 }  // namespace blender

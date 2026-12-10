@@ -10,15 +10,21 @@
 
 #include "BKE_anonymous_attribute_make.hh"
 #include "BKE_compute_contexts.hh"
+#include "BKE_curve.hh"
+#include "BKE_curve_legacy_convert.hh"
 #include "BKE_curves.hh"
 #include "BKE_geometry_fields.hh"
 #include "BKE_grease_pencil.hh"
+#include "BKE_lib_id.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_node_socket_value.hh"
+#include "BKE_pointcloud.hh"
+#include "BLI_listbase.hh"
 
 #include "GEO_extract_elements.hh"
 #include "GEO_foreach_geometry.hh"
 #include "GEO_join_geometries.hh"
+#include "GEO_sheet_query.hh"
 
 #include "FN_lazy_function_graph_executor.hh"
 
@@ -549,6 +555,110 @@ class LazyFunctionForForeachGeometryElementZone : public LazyFunction {
       const bke::AttributeFilter &attribute_filter) const
   {
     switch (id.component_type) {
+      case GeometryComponent::Type::Sheet: {
+        const auto *sheet = main_geometry.get_component<bke::SheetComponent>();
+        Array<GeometrySet> elements(mask.size());
+        mask.foreach_index([&](int index, int pos) {
+          if (id.domain == AttrDomain::SheetBody) {
+            auto body = sheet->gather_bodies(Span<int>(&index, 1));
+            elements[pos].add(*body);
+            return;
+          }
+          for (const int body : IndexRange(sheet->bodies_num())) {
+            const auto range = sheet->domain_range(id.domain, body);
+            if (!range.contains(index)) {
+              continue;
+            }
+            const auto ids = sheet->domain_ids(id.domain, body);
+            const int local = index - range.start(), element_id = ids[local];
+            std::string error;
+            if (id.domain == AttrDomain::SheetFace) {
+              Curve *face = sheet_query::extract_faces(
+                  *sheet->get(body), Span<int>(&element_id, 1), error);
+              if (!face) {
+                break;
+              }
+              auto &output = elements[pos].get_component_for_write<bke::SheetComponent>();
+              auto version = std::make_shared<bke::SheetBodyVersion>();
+              version->parent = sheet->version(body);
+              output.add(face, sheet->transform(body), bke::GeometryOwnershipType::Owned, version);
+              for (const auto domain :
+                   {AttrDomain::SheetEdge, AttrDomain::SheetFace, AttrDomain::SheetVertex})
+              {
+                const int d = domain == AttrDomain::SheetEdge ? 0 :
+                              domain == AttrDomain::SheetFace ? 1 :
+                                                                2;
+                const auto source_ids = sheet->domain_ids(domain, body);
+                for (const int id : output.domain_ids(domain, 0)) {
+                  if (source_ids.contains(id)) {
+                    version->links[d].append({id, id});
+                  }
+                }
+              }
+              auto identity = sheet->identity(body);
+              identity.parent = identity.occurrence;
+              identity.occurrence = output.identity().occurrence;
+              output.set_identity(0, identity);
+              output.set_path(0, sheet->path(body));
+              output.transfer_attributes(*sheet, Span<int>(&body, 1));
+            }
+            else {
+              std::optional<MutableAttributeAccessor> attributes;
+              AttrDomain output_domain;
+              if (id.domain == AttrDomain::SheetEdge) {
+                Curve legacy{};
+                int kind;
+                bool sampled;
+                Nurb *curve = sheet_query::edge_curve(
+                    *sheet->get(body), element_id, kind, sampled);
+                if (!curve) {
+                  break;
+                }
+                BLI_addtail(&legacy.nurb, curve);
+                Curves *curves = bke::curve_legacy_to_curves(legacy, legacy.nurb);
+                BKE_nurbList_free(&legacy.nurb);
+                if (!curves) {
+                  break;
+                }
+                curves->geometry.wrap().transform(sheet->transform(body));
+                attributes = curves->geometry.wrap().attributes_for_write();
+                output_domain = AttrDomain::Curve;
+                elements[pos].replace_curves(curves);
+              }
+              else if (id.domain == AttrDomain::SheetVertex) {
+                auto *points = BKE_pointcloud_new_nomain(PointCloudType::Points, 1);
+                const auto topology = sheet_query::topology(
+                    *sheet->get(body), sheet->transform(body), false, false);
+                points->positions_for_write()[0] = float3(topology.vertices[local].position);
+                attributes = points->attributes_for_write();
+                output_domain = AttrDomain::Point;
+                elements[pos].replace_pointcloud(points);
+              }
+              else {
+                break;
+              }
+              const auto source = *sheet->attributes();
+              source.foreach_attribute([&](const bke::AttributeIter &attribute) {
+                if (attribute.domain != id.domain || attribute.is_builtin) {
+                  return;
+                }
+                auto writer = attributes->lookup_or_add_for_write_only_span(
+                    attribute.name, output_domain, attribute.data_type);
+                if (writer) {
+                  attribute.get().varray.get(index, writer.span[0]);
+                  writer.finish();
+                }
+              });
+              auto source_id = attributes->lookup_or_add_for_write_only_span<int>(
+                  "sheet_source_id", output_domain);
+              source_id.span[0] = element_id;
+              source_id.finish();
+            }
+            break;
+          }
+        });
+        return elements;
+      }
       case GeometryComponent::Type::Mesh: {
         const Mesh &main_mesh = *main_geometry.get_mesh();
         Array<Mesh *> meshes;
@@ -842,6 +952,8 @@ static std::optional<AttrDomain> get_foreach_attribute_propagation_target_domain
       return AttrDomain::Curve;
     case GeometryComponent::Type::Instance:
       return AttrDomain::Instance;
+    case GeometryComponent::Type::Sheet:
+      return AttrDomain::SheetBody;
     case GeometryComponent::Type::GreasePencil:
       return AttrDomain::Layer;
     default:

@@ -575,6 +575,13 @@ install(
   DESTINATION ${TARGETDIR_VER}/datafiles
 )
 
+# Garment hm08 body. A new directory under datafiles is not installed unless
+# it is listed here, the same way fonts and studiolights are.
+install(
+  DIRECTORY ${CMAKE_SOURCE_DIR}/release/datafiles/garment
+  DESTINATION ${TARGETDIR_VER}/datafiles
+)
+
 # localization
 if(WITH_INTERNATIONAL)
   set(_locale_dir "${CMAKE_SOURCE_DIR}/locale")

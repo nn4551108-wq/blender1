@@ -299,6 +299,10 @@ struct GatherTasks {
   Vector<RealizeCurveTask> curve_tasks;
   Vector<RealizeGreasePencilTask> grease_pencil_tasks;
   Vector<RealizeEditDataTask> edit_data_tasks;
+  /** Sheet bodies and the transform of their instance: each becomes a body of the output. */
+  Vector<std::pair<const bke::SheetComponent *, float4x4>> sheet_tasks;
+  /** The first sketch and the transform of its instance: a sketch is not merged with another. */
+  std::optional<std::pair<const bke::SketchComponent *, float4x4>> first_sketch;
 
   /* Volumes only have very simple support currently. Only the first found volume is put into the
    * output. */
@@ -899,6 +903,20 @@ static void gather_realize_tasks_recursive(GatherTasksInfo &gather_info,
             component);
         if (edit_component->gizmo_edit_hints_ || edit_component->curves_edit_hints_) {
           gather_info.r_tasks.edit_data_tasks.append({edit_component, base_transform});
+        }
+        break;
+      }
+      case bke::GeometryComponent::Type::Sheet: {
+        /* A body keeps its exact geometry; the instance's transform goes into its matrix
+         * (GN4 of memo/geometry_nodes_port_plan.md). */
+        gather_info.r_tasks.sheet_tasks.append(
+            {static_cast<const bke::SheetComponent *>(component), base_transform});
+        break;
+      }
+      case bke::GeometryComponent::Type::Sketch: {
+        if (!gather_info.r_tasks.first_sketch) {
+          gather_info.r_tasks.first_sketch = std::pair{
+              static_cast<const bke::SketchComponent *>(component), base_transform};
         }
         break;
       }
@@ -3105,6 +3123,32 @@ RealizeInstancesResult realize_instances(bke::GeometrySet geometry_set,
   });
   if (gather_info.r_tasks.first_volume) {
     result.geometry.add(*gather_info.r_tasks.first_volume);
+  }
+  if (!gather_info.r_tasks.sheet_tasks.is_empty()) {
+    bke::SheetComponent &sheets = result.geometry.get_component_for_write<bke::SheetComponent>();
+    Set<uint64_t> occurrences;
+    for (const auto &[sheet, sheet_transform] : gather_info.r_tasks.sheet_tasks) {
+      for (const int i : IndexRange(sheet->bodies_num())) {
+        sheets.add_copy(*sheet->get(i), sheet_transform * sheet->transform(i), sheet->version(i));
+        sheets.set_status(sheets.bodies_num() - 1, sheet->status(i));
+        auto identity = sheet->identity(i);
+        if (!occurrences.add(identity.occurrence)) {
+          identity.parent = identity.occurrence;
+          identity.occurrence = sheets.identity(sheets.bodies_num() - 1).occurrence;
+        }
+        sheets.set_identity(sheets.bodies_num() - 1, identity);
+        sheets.set_path(sheets.bodies_num() - 1, sheet->path(i));
+        sheets.copy_body_attributes(*sheet, i, sheets.bodies_num() - 1);
+      }
+      for (const auto &path : sheet->empty_paths) {
+        sheets.empty_paths.append_non_duplicates(path);
+      }
+    }
+  }
+  if (gather_info.r_tasks.first_sketch) {
+    const auto &[sketch, sketch_transform] = *gather_info.r_tasks.first_sketch;
+    result.geometry.add(*sketch);
+    result.geometry.get_component_for_write<bke::SketchComponent>().transform_by(sketch_transform);
   }
   for (const nodes::Bundle *bundle : gather_info.r_tasks.bundles) {
     result.geometry.bundle_for_write().merge(*bundle);

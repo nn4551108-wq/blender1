@@ -290,6 +290,8 @@ set(SRC
   engines/overlay/overlay_relation.hh
   engines/overlay/overlay_sculpt.hh
   engines/overlay/overlay_speaker.hh
+  engines/overlay/overlay_surface_analysis.hh
+  engines/overlay/overlay_nurbs_edges.hh
   engines/overlay/overlay_text.hh
   engines/overlay/overlay_wireframe.hh
   engines/overlay/overlay_xray_fade.hh
@@ -541,6 +543,16 @@ set(SHADER_SRC_EEVEE
 
 set(SHADER_SRC_OVERLAY
   engines/overlay/shaders/infos/overlay_common_infos.hh
+  engines/overlay/shaders/infos/overlay_surface_analysis_infos.hh
+  engines/overlay/shaders/overlay_surface_analysis_fill_frag.glsl
+  engines/overlay/shaders/overlay_surface_analysis_fill_vert.glsl
+  engines/overlay/shaders/overlay_surface_analysis_line_frag.glsl
+  engines/overlay/shaders/overlay_surface_analysis_line_vert.glsl
+  engines/overlay/shaders/overlay_nurbs_edge_frag.glsl
+  engines/overlay/shaders/overlay_nurbs_edge_vert.glsl
+  engines/overlay/shaders/overlay_surface_stripes_frag.glsl
+  engines/overlay/shaders/overlay_surface_stripes_vert.glsl
+  engines/overlay/shaders/overlay_surface_bezier_lib.glsl
 
   engines/overlay/shaders/overlay_antialiasing.bsl.hh
   engines/overlay/shaders/overlay_armature.bsl.hh

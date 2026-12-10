@@ -11,6 +11,8 @@
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
+#include <algorithm>
+
 #include "MEM_guardedalloc.h"
 
 #include "BLI_bitmap.hh"
@@ -81,6 +83,28 @@ bool select_bpoint(BPoint *bp, bool selstatus, eBezTriple_Flag flag, bool hidden
   }
 
   return false;
+}
+
+/* Helper to select all points in a UV row or column according to dir */
+static bool nurbs_select_bpoint(Nurb *nu, BPoint *bp, int dir, bool selstatus, uint8_t flag, bool hidden) {
+  int pntsu = (nu->pntsu <= 1) ? 1 : nu->pntsu;
+  int pntsv = (nu->pntsv <= 1) ? 1 : nu->pntsv;
+  int idx = bp - nu->bp;
+  BLI_assert(0 <= idx && idx < pntsu * pntsv);
+  int uidx = idx % pntsu;
+  int vidx = idx / pntsu;
+  /* dir is  0:-v  1:+v  2:-u  3:+u  */
+  if (dir == 2 || dir == 3) {
+    for (int u = 0; u < pntsu; u++) {
+      select_bpoint(&nu->bp[pntsu * vidx + u], selstatus, static_cast<eBezTriple_Flag>(flag), hidden);
+    }
+  }
+  if (dir == 0 || dir == 1) {
+    for (int v = 0; v < pntsv; v++) {
+      select_bpoint(&nu->bp[pntsu * v + uidx], selstatus, static_cast<eBezTriple_Flag>(flag), hidden);
+    }
+  }
+  return true;
 }
 
 static bool swap_selection_beztriple(BezTriple *bezt)
@@ -190,7 +214,7 @@ bool ED_curve_select_all(EditNurb *editnurb)
   return changed;
 }
 
-bool ED_curve_nurb_deselect_all(const Nurb *nu)
+bool ED_curve_nurb_deselect_all(Nurb *nu)
 {
   bool changed = false;
   int i;
@@ -211,6 +235,10 @@ bool ED_curve_nurb_deselect_all(const Nurb *nu)
         changed = true;
       }
     }
+  }
+  if (nu->flag2 & CU_SELECTED2) {
+    nu->flag2 &= ~CU_SELECTED2;
+    changed = true;
   }
   return changed;
 }
@@ -2098,6 +2126,309 @@ void CURVE_OT_shortest_path_pick(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 }
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Select Loop Operator
+ * \{ */
+
+/** Direction of an Alt-click: 0 -V, 1 +V, 2 -U, 3 +U. Picks the control row or column
+ * whose neighbor lies closest to the mouse. */
+static int nurbs_loop_direction(ViewContext *vc, Nurb *nu, BPoint *bp, const int mval[2])
+{
+  const int pntsu = std::max(nu->pntsu, 1);
+  const int pntsv = std::max(nu->pntsv, 1);
+  const int idx = int(bp - nu->bp);
+  const int uidx = idx % pntsu;
+  const int vidx = idx / pntsu;
+  const bool cyc_u = (nu->flagu & CU_NURB_CYCLIC) != 0;
+  const bool cyc_v = (nu->flagv & CU_NURB_CYCLIC) != 0;
+
+  float screen_co[2];
+  if (ED_view3d_project_float_object(
+          vc->region, bp->vec, screen_co, eV3DProjTest(V3D_PROJ_RET_CLIP_BB | V3D_PROJ_RET_CLIP_WIN)) !=
+      V3D_PROJ_RET_OK)
+  {
+    return (pntsu > 1) ? 3 : 1;
+  }
+  float mouse_dir[2];
+  const float mouse[2] = {float(mval[0]), float(mval[1])};
+  sub_v2_v2v2(mouse_dir, mouse, screen_co);
+  if (normalize_v2(mouse_dir) == 0.0f) {
+    return (pntsu > 1) ? 3 : 1;
+  }
+
+  int best_dir = (pntsu > 1) ? 3 : 1;
+  float best_cos = -2.0f;
+  const int steps[4][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
+  for (int dir = 0; dir < 4; dir++) {
+    int u = uidx + steps[dir][0];
+    int v = vidx + steps[dir][1];
+    if (cyc_u) {
+      u = (u + pntsu) % pntsu;
+    }
+    else if (u < 0 || u >= pntsu) {
+      continue;
+    }
+    if (cyc_v) {
+      v = (v + pntsv) % pntsv;
+    }
+    else if (v < 0 || v >= pntsv) {
+      continue;
+    }
+    float neighbor_co[2];
+    if (ED_view3d_project_float_object(vc->region,
+                                       nu->bp[v * pntsu + u].vec,
+                                       neighbor_co,
+                                       eV3DProjTest(V3D_PROJ_RET_CLIP_BB | V3D_PROJ_RET_CLIP_WIN)) !=
+        V3D_PROJ_RET_OK)
+    {
+      continue;
+    }
+    float compass[2];
+    sub_v2_v2v2(compass, neighbor_co, screen_co);
+    if (normalize_v2(compass) == 0.0f) {
+      continue;
+    }
+    const float cos = dot_v2v2(compass, mouse_dir);
+    if (cos > best_cos) {
+      best_cos = cos;
+      best_dir = dir;
+    }
+  }
+  return best_dir;
+}
+
+static bool nurbs_loop_is_selected(Nurb *nu, BPoint *bp, const int dir)
+{
+  const int pntsu = std::max(nu->pntsu, 1);
+  const int pntsv = std::max(nu->pntsv, 1);
+  const int idx = int(bp - nu->bp);
+  const int uidx = idx % pntsu;
+  const int vidx = idx / pntsu;
+  if (dir == 2 || dir == 3) {
+    for (int u = 0; u < pntsu; u++) {
+      const BPoint &other = nu->bp[pntsu * vidx + u];
+      if (other.hide == 0 && (other.f1 & SELECT) == 0) {
+        return false;
+      }
+    }
+  }
+  else {
+    for (int v = 0; v < pntsv; v++) {
+      const BPoint &other = nu->bp[pntsu * v + uidx];
+      if (other.hide == 0 && (other.f1 & SELECT) == 0) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+static void select_spline_points(Nurb *nu, const bool select)
+{
+  if (nu->bezt != nullptr) {
+    for (int i = 0; i < nu->pntsu; i++) {
+      select_beztriple(&nu->bezt[i], select, BEZT_FLAG_SELECT, VISIBLE);
+    }
+  }
+  else if (nu->bp != nullptr) {
+    const int count = nu->pntsu * std::max(nu->pntsv, 1);
+    for (int i = 0; i < count; i++) {
+      select_bpoint(&nu->bp[i], select, BEZT_FLAG_SELECT, VISIBLE);
+    }
+  }
+}
+
+static bool spline_points_selected(Nurb *nu)
+{
+  if (nu->bezt != nullptr) {
+    for (int i = 0; i < nu->pntsu; i++) {
+      if (nu->bezt[i].hide == 0 && (nu->bezt[i].f2 & SELECT) == 0) {
+        return false;
+      }
+    }
+    return nu->pntsu > 0;
+  }
+  if (nu->bp != nullptr) {
+    const int count = nu->pntsu * std::max(nu->pntsv, 1);
+    for (int i = 0; i < count; i++) {
+      if (nu->bp[i].hide == 0 && (nu->bp[i].f1 & SELECT) == 0) {
+        return false;
+      }
+    }
+    return count > 0;
+  }
+  return false;
+}
+
+static wmOperatorStatus select_loop_exec(bContext *C, wmOperator *op)
+{
+  Object *obedit = CTX_data_edit_object(C);
+  if (obedit == nullptr || !ELEM(obedit->type, OB_CURVES_LEGACY, OB_SURF)) {
+    return OPERATOR_CANCELLED;
+  }
+  Curve *cu = id_cast<Curve *>(obedit->data);
+  if (cu->editnurb == nullptr) {
+    return OPERATOR_CANCELLED;
+  }
+
+  const int nu_index = RNA_int_get(op->ptr, "nu_index");
+  const int point_index = RNA_int_get(op->ptr, "point_index");
+  const int dir = RNA_int_get(op->ptr, "direction");
+  const bool extend = RNA_boolean_get(op->ptr, "extend");
+  const bool deselect = RNA_boolean_get(op->ptr, "deselect");
+  const bool toggle = RNA_boolean_get(op->ptr, "toggle");
+
+  Nurb *nu = nullptr;
+  int nu_i = 0;
+  if (nu_index >= 0) {
+    for (Nurb &it : cu->editnurb->nurbs) {
+      if (nu_i == nu_index) {
+        nu = &it;
+        break;
+      }
+      nu_i++;
+    }
+  }
+
+  void *vert = nullptr;
+  BPoint *bp = nullptr;
+  if (nu != nullptr && point_index >= 0) {
+    if (nu->bezt != nullptr && point_index < nu->pntsu) {
+      vert = &nu->bezt[point_index];
+    }
+    else if (nu->bp != nullptr) {
+      const int count = nu->pntsu * std::max(nu->pntsv, 1);
+      if (point_index < count) {
+        bp = &nu->bp[point_index];
+        vert = bp;
+      }
+    }
+  }
+  if (vert == nullptr) {
+    if (!BKE_curve_nurb_vert_active_get(cu, &nu, &vert) || nu == nullptr) {
+      return OPERATOR_CANCELLED;
+    }
+    bp = (nu->bp != nullptr && nu->bezt == nullptr) ? static_cast<BPoint *>(vert) : nullptr;
+  }
+
+  const bool surface_row = nu->type == CU_NURBS && nu->pntsv > 1 && bp != nullptr;
+  bool select = !deselect;
+  if (toggle) {
+    const bool fully = surface_row ? nurbs_loop_is_selected(nu, bp, dir) : spline_points_selected(nu);
+    select = !fully;
+  }
+  if (select && !extend && !toggle && !deselect) {
+    ED_curve_deselect_all_multi(C);
+  }
+
+  if (surface_row) {
+    nurbs_select_bpoint(nu, bp, dir, select, SELECT, VISIBLE);
+  }
+  else {
+    select_spline_points(nu, select);
+  }
+  if (select) {
+    BKE_curve_nurb_vert_active_set(cu, nu, vert);
+    BKE_curve_nurb_active_set(cu, nu);
+  }
+
+  DEG_id_tag_update(&cu->id, ID_RECALC_SELECT | ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(C, NC_GEOM | ND_SELECT, cu);
+  return OPERATOR_FINISHED;
+}
+
+static wmOperatorStatus select_loop_invoke(bContext *C, wmOperator *op, const wmEvent *event)
+{
+  ARegion *region = CTX_wm_region(C);
+  if (region == nullptr || region->regiontype != RGN_TYPE_WINDOW || CTX_wm_view3d(C) == nullptr) {
+    return select_loop_exec(C, op);
+  }
+
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  view3d_operator_needs_gpu(C);
+  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
+  copy_v2_v2_int(vc.mval, event->mval);
+
+  Nurb *nu = nullptr;
+  BezTriple *bezt = nullptr;
+  BPoint *bp = nullptr;
+  Base *basact = nullptr;
+  if (!ED_curve_pick_vert(&vc, 1, &nu, &bezt, &bp, nullptr, &basact) || nu == nullptr) {
+    return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
+  }
+
+  ED_view3d_viewcontext_init_object(&vc, basact->object);
+  ED_view3d_init_mats_rv3d(vc.obedit, vc.rv3d);
+  BKE_view_layer_synced_ensure(*vc.bmain, vc.scene, vc.view_layer);
+  if (BKE_view_layer_active_base_get(vc.view_layer) != basact) {
+    ed::object::base_activate(C, basact);
+  }
+
+  int nu_index = 0;
+  Curve *cu = id_cast<Curve *>(basact->object->data);
+  for (Nurb &it : cu->editnurb->nurbs) {
+    if (&it == nu) {
+      break;
+    }
+    nu_index++;
+  }
+  int point_index = 0;
+  if (bp != nullptr) {
+    point_index = int(bp - nu->bp);
+  }
+  else if (bezt != nullptr) {
+    point_index = int(bezt - nu->bezt);
+  }
+  RNA_int_set(op->ptr, "nu_index", nu_index);
+  RNA_int_set(op->ptr, "point_index", point_index);
+  if (nu->type == CU_NURBS && nu->pntsv > 1 && bp != nullptr) {
+    RNA_int_set(op->ptr, "direction", nurbs_loop_direction(&vc, nu, bp, event->mval));
+  }
+  return select_loop_exec(C, op);
+}
+
+void CURVE_OT_select_loop(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "Select Loop";
+  ot->description = "Select a U or V row of NURBS control points, following the mouse";
+  ot->idname = "CURVE_OT_select_loop";
+
+  /* api callbacks */
+  ot->invoke = select_loop_invoke;
+  ot->exec = select_loop_exec;
+  ot->poll = ED_operator_editsurfcurve;
+
+  /* flags */
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
+
+  /* properties */
+  RNA_def_int(ot->srna,
+              "direction",
+              0,
+              0,
+              3,
+              "Direction",
+              "0 -V, 1 +V, 2 -U, 3 +U. Alt-click picks this from the mouse",
+              0,
+              3);
+  PropertyRNA *prop;
+  prop = RNA_def_boolean(ot->srna, "extend", false, "Extend", "Extend the selection");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE | PROP_HIDDEN);
+  prop = RNA_def_boolean(ot->srna, "deselect", false, "Deselect", "Remove from the selection");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE | PROP_HIDDEN);
+  prop = RNA_def_boolean(ot->srna, "toggle", false, "Toggle Select", "Toggle the selection");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE | PROP_HIDDEN);
+  prop = RNA_def_int(ot->srna, "nu_index", -1, -1, INT_MAX, "Spline", "", 0, INT_MAX);
+  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  prop = RNA_def_int(ot->srna, "point_index", -1, -1, INT_MAX, "Point", "", 0, INT_MAX);
+  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+}
+
+/** \} */
 
 /** \} */
 

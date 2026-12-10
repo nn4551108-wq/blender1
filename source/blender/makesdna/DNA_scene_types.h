@@ -55,6 +55,7 @@ struct bGPdata;
 struct bNodeTree;
 struct KeyingSet;
 struct TransformOrientation;
+struct GarmentDocument;
 
 namespace bke {
 struct PaintRuntime;
@@ -2344,7 +2345,9 @@ struct ToolSettings {
   eGPencil_Selectmode_types gpencil_selectmode_edit = GP_SELECTMODE_POINT;
   /** Stroke selection mode for Sculpt. */
   eGP_Sculpt_SelectMaskFlag gpencil_selectmode_sculpt = {};
-  char _pad0[6] = {};
+  /** #CU_SHEET_SEL_BODY, vertex, edge, or face. Shared by all sheet owners in this scene. */
+  char sheet_select_mode = 3;
+  char _pad0[5] = {};
 
   /** Grease Pencil Sculpt. */
   struct GP_Sculpt_Settings gp_sculpt;
@@ -3028,6 +3031,10 @@ struct Scene {
   struct SceneGpencil grease_pencil_settings;
   struct SceneHydra hydra;
 
+  /** Pattern document owned by this scene. Not a separate ID. */
+  struct GarmentDocument *garment = nullptr;
+  /** Pair with #garment so Scene stays 8-byte sized on 32-bit. */
+  void *_pad_garment = nullptr;
   /** Pointer to the Scene-level active dynamic override ID. */
   DynamicOverride *dynamic_override = nullptr;
   void *_pad4 = nullptr;

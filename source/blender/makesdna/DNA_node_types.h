@@ -3961,6 +3961,68 @@ struct NodeGeometryBake {
   char _pad[4] = {};
 };
 
+/**
+ * What a sheet node works on (GN5 of memo/geometry_nodes_port_plan.md): the elements of the body
+ * coming in and the history step it stands for, as a construction step keeps them.
+ */
+struct NodeGeometrySheet {
+  DNA_DEFINE_CXX_METHODS(NodeGeometrySheet)
+
+  /** #CurveHistRef: the elements by their tags, found again after upstream changes. */
+  ListBaseT<struct CurveHistRef> refs = {nullptr, nullptr};
+  /** #CurveHistRegion: the sketch regions of a sketch feature, by their curves. */
+  ListBaseT<struct CurveHistRegion> regions = {nullptr, nullptr};
+  /** Element ids of the body coming in, used when there are no #refs (a tree made by hand). */
+  int *elem_ids = nullptr;
+  int elem_ids_num = 0;
+  /** The history step id the node stands for: the tags of what it makes name it. */
+  int step_id = 0;
+  /** #NodeGeometrySheetFlag. */
+  int flag = 0;
+  /** Zero: all bodies. Otherwise the manually picked body index plus one. */
+  int selection_body = 0;
+  /** Surface construction parameters and spline selectors. Object inputs live on sockets. */
+  struct CurveHistStep *construction = nullptr;
+};
+
+enum NodeGeometrySheetFlag {
+  /** Muted by a rollback to a node before it (GN6), not by the user: a clear unmutes it. */
+  NODE_GEO_SHEET_ROLLED_BACK = 1 << 0,
+};
+
+/**
+ * A named dimension of a sketch that the Sketch node sets from an input (GN9 of
+ * memo/geometry_nodes_port_plan.md), found in the sketch by its name (#Sketch.names).
+ */
+struct NodeGeometrySketchDimension {
+  /** The dimension's name in the sketch. */
+  char *name = nullptr;
+  int identifier = 0;
+  /** #NodeGeometrySketchDimensionKind: what the input holds. */
+  int kind = 0;
+  /** The constraint it was matched with at the last sync, so a rename is followed. -1: none. */
+  int constraint = -1;
+  /** The value the sketch had at the last sync, as the sketch shows it: a new input starts at it. */
+  float value = 0.0f;
+};
+
+enum NodeGeometrySketchDimensionKind {
+  NODE_GEO_SKETCH_DIMENSION_LENGTH = 0,
+  NODE_GEO_SKETCH_DIMENSION_ANGLE = 1,
+  /** A ratio or a curvature. */
+  NODE_GEO_SKETCH_DIMENSION_VALUE = 2,
+};
+
+struct NodeGeometrySketch {
+  DNA_DEFINE_CXX_METHODS(NodeGeometrySketch)
+
+  NodeGeometrySketchDimension *items = nullptr;
+  int items_num = 0;
+  int next_identifier = 0;
+  int active_index = 0;
+  char _pad[4] = {};
+};
+
 struct NodeCombineBundleItem {
   char *name = nullptr;
   int identifier = 0;

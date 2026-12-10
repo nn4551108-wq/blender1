@@ -93,6 +93,7 @@
 #include "NOD_geometry_nodes_lazy_function.hh"
 #include "NOD_geometry_nodes_srna.hh"
 #include "NOD_node_declaration.hh"
+#include "NOD_sheet_cache.hh"
 #include "NOD_socket_usage_inference.hh"
 
 namespace blender {
@@ -1803,6 +1804,7 @@ static void modifyGeometry(ModifierData *md,
   }
 
   nodes::GeoNodesCallData call_data;
+  call_data.sheet_cancelled = std::make_shared<std::atomic_bool>(false);
 
   nodes::GeoNodesModifierData modifier_eval_data{};
   modifier_eval_data.depsgraph = ctx->depsgraph;
@@ -2175,6 +2177,7 @@ void nodes_modifier_bake_destruct(NodesModifierBake *bake, const bool do_id_user
 
 static void free_data(ModifierData *md)
 {
+  nodes::sheet_node::cache_release_modifier(reinterpret_cast<NodesModifierData *>(md));
   NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(md);
   for (NodesModifierBake &bake : MutableSpan(nmd->bakes, nmd->bakes_num)) {
     nodes_modifier_bake_destruct(&bake, false);

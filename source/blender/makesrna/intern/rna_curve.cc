@@ -7,6 +7,7 @@
  */
 
 #include <cstdlib>
+#include <string>
 
 #include "DNA_curve_types.h"
 #include "DNA_key_types.h"
@@ -135,6 +136,7 @@ static const EnumPropertyItem curve3d_fill_mode_items[] = {
     {CU_FRONT, "FRONT", 0, "Front", ""},
     {CU_FRONT | CU_BACK, "HALF", 0, "Half", ""},
     {0, nullptr, 0, nullptr, nullptr},
+
 };
 
 static const EnumPropertyItem fill_solver_items[] = {
@@ -174,6 +176,8 @@ static const EnumPropertyItem curve2d_fill_mode_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 #endif
+#include "BLI_listbase.hh"
+#include "MEM_guardedalloc.h"
 
 }  // namespace blender
 
@@ -293,6 +297,7 @@ static void rna_BezTriple_ctrlpoint_get(PointerRNA *ptr, float *values)
 }
 
 static void rna_BezTriple_ctrlpoint_set(PointerRNA *ptr, const float *values)
+
 {
   BezTriple *bezt = static_cast<BezTriple *>(ptr->data);
   copy_v3_v3(bezt->vec[1], values);
@@ -338,11 +343,312 @@ static void rna_Curve_texspace_size_get(PointerRNA *ptr, float *values)
   copy_v3_v3(values, cu->texspace_size);
 }
 
+static int rna_CurveHistStep_refs_get(PointerRNA *ptr)
+{
+  return BLI_listbase_count(&static_cast<CurveHistStep *>(ptr->data)->refs);
+}
+
+static int rna_CurveHistStep_regions_get(PointerRNA *ptr)
+{
+  return BLI_listbase_count(&static_cast<CurveHistStep *>(ptr->data)->regions);
+}
+
+static int rna_CurveHistStep_array_outputs_get(PointerRNA *ptr)
+{
+  const CurveHistStep *step = static_cast<const CurveHistStep *>(ptr->data);
+  int count = 0;
+  for (const CurveHistArrayInstance &instance : step->sheet_array_instances) {
+    count += instance.object != nullptr;
+  }
+  return count;
+}
+
+static int rna_CurveHistStep_array_suppressed_get(PointerRNA *ptr)
+{
+  const CurveHistStep *step = static_cast<const CurveHistStep *>(ptr->data);
+  int count = 0;
+  for (const CurveHistArrayInstance &instance : step->sheet_array_instances) {
+    count += (instance.flag & CU_SHEET_ARRAY_INSTANCE_SUPPRESSED) != 0;
+  }
+  return count;
+}
+
+static CurveHistInput *rna_CurveHistStep_array_path_input(CurveHistStep *step)
+{
+  for (CurveHistInput &input : step->inputs) {
+    if (input.role == CU_HIST_INPUT_ROLE_ARRAY_PATH) {
+      return &input;
+    }
+  }
+  return nullptr;
+}
+
+static PointerRNA rna_CurveHistStep_array_path_get(PointerRNA *ptr)
+{
+  CurveHistInput *input = rna_CurveHistStep_array_path_input(
+      static_cast<CurveHistStep *>(ptr->data));
+  return input != nullptr && input->ob != nullptr ?
+             RNA_id_pointer_create(reinterpret_cast<ID *>(input->ob)) :
+             PointerRNA{};
+}
+
+static bool rna_CurveHistStep_array_path_poll(PointerRNA * /*ptr*/, PointerRNA value)
+{
+  const Object *object = static_cast<const Object *>(value.data);
+  return object == nullptr || ELEM(object->type, OB_SURF, OB_CURVES_LEGACY);
+}
+
+static void rna_CurveHistStep_array_path_set(PointerRNA *ptr,
+                                             PointerRNA value,
+                                             ReportList *reports)
+{
+  CurveHistStep *step = static_cast<CurveHistStep *>(ptr->data);
+  Object *object = static_cast<Object *>(value.data);
+  if (object != nullptr && !ELEM(object->type, OB_SURF, OB_CURVES_LEGACY)) {
+    BKE_report(reports, RPT_ERROR, "Array paths must be curve or CurveSheet objects");
+    return;
+  }
+  CurveHistInput *input = rna_CurveHistStep_array_path_input(step);
+  if (object == nullptr) {
+    if (input != nullptr) {
+      BLI_remlink(&step->inputs, input);
+      MEM_freeN(input);
+    }
+    step->sheet_array_path_edge_id = 0;
+    BLI_freelistN(&step->refs);
+    return;
+  }
+  if (input == nullptr) {
+    input = MEM_callocN<CurveHistInput>("CurveHistInput");
+    input->role = CU_HIST_INPUT_ROLE_ARRAY_PATH;
+    BLI_addtail(&step->inputs, input);
+  }
+  input->ob = object;
+  input->nu_index = 0;
+  input->from_edit = 0;
+  memset(input->sketch_uids, 0, sizeof(input->sketch_uids));
+  step->sheet_array_path_edge_id = 0;
+  BLI_freelistN(&step->refs);
+}
+
+static int rna_CurveHistStep_array_path_spline_index_get(PointerRNA *ptr)
+{
+  CurveHistInput *input = rna_CurveHistStep_array_path_input(
+      static_cast<CurveHistStep *>(ptr->data));
+  return input != nullptr ? input->nu_index : -1;
+}
+
+static void rna_CurveHistStep_array_path_spline_index_set(PointerRNA *ptr, const int index)
+{
+  CurveHistStep *step = static_cast<CurveHistStep *>(ptr->data);
+  CurveHistInput *input = rna_CurveHistStep_array_path_input(step);
+  if (input != nullptr) {
+    input->nu_index = std::max(index, 0);
+    step->sheet_array_path_edge_id = 0;
+    BLI_freelistN(&step->refs);
+  }
+}
+
+static CurveHistInput *rna_CurveHistStep_array_source_input(CurveHistStep *step, const char role)
+{
+  for (CurveHistInput &input : step->inputs) {
+    if (input.role == role) {
+      return &input;
+    }
+  }
+  return nullptr;
+}
+
+static PointerRNA rna_CurveHistStep_array_source_get(PointerRNA *ptr, const char role)
+{
+  CurveHistInput *input = rna_CurveHistStep_array_source_input(
+      static_cast<CurveHistStep *>(ptr->data), role);
+  return input != nullptr && input->ob != nullptr ?
+             RNA_id_pointer_create(reinterpret_cast<ID *>(input->ob)) :
+             PointerRNA{};
+}
+
+static void rna_CurveHistStep_array_source_set(PointerRNA *ptr,
+                                              PointerRNA value,
+                                              ReportList *reports,
+                                              const char role)
+{
+  CurveHistStep *step = static_cast<CurveHistStep *>(ptr->data);
+  Object *object = static_cast<Object *>(value.data);
+  if (object != nullptr && !ELEM(object->type, OB_SURF, OB_CURVES_LEGACY)) {
+    BKE_report(reports, RPT_ERROR, "Array direction sources must be curve objects");
+    return;
+  }
+  CurveHistInput *input = rna_CurveHistStep_array_source_input(step, role);
+  if (object == nullptr) {
+    if (input != nullptr) {
+      BLI_remlink(&step->inputs, input);
+      MEM_freeN(input);
+    }
+    return;
+  }
+  if (input == nullptr) {
+    input = MEM_callocN<CurveHistInput>("CurveHistInput");
+    input->role = role;
+    BLI_addtail(&step->inputs, input);
+  }
+  input->ob = object;
+  input->nu_index = 0;
+  input->from_edit = 0;
+  memset(input->sketch_uids, 0, sizeof(input->sketch_uids));
+}
+
+#define RNA_ARRAY_SOURCE_ACCESSORS(name, role) \
+  static PointerRNA rna_CurveHistStep_array_##name##_get(PointerRNA *ptr) \
+  { \
+    return rna_CurveHistStep_array_source_get(ptr, role); \
+  } \
+  static void rna_CurveHistStep_array_##name##_set(PointerRNA *ptr, \
+                                                  PointerRNA value, \
+                                                  ReportList *reports) \
+  { \
+    rna_CurveHistStep_array_source_set(ptr, value, reports, role); \
+  }
+
+RNA_ARRAY_SOURCE_ACCESSORS(direction, CU_HIST_INPUT_ROLE_ARRAY_DIRECTION)
+RNA_ARRAY_SOURCE_ACCESSORS(direction_b, CU_HIST_INPUT_ROLE_ARRAY_DIRECTION_B)
+RNA_ARRAY_SOURCE_ACCESSORS(axis, CU_HIST_INPUT_ROLE_ARRAY_AXIS)
+#undef RNA_ARRAY_SOURCE_ACCESSORS
+
+static int rna_CurveHistStep_array_source_index_get(PointerRNA *ptr, const char role)
+{
+  CurveHistInput *input = rna_CurveHistStep_array_source_input(
+      static_cast<CurveHistStep *>(ptr->data), role);
+  return input != nullptr ? input->nu_index : 0;
+}
+
+static void rna_CurveHistStep_array_source_index_set(PointerRNA *ptr,
+                                                     const int index,
+                                                     const char role)
+{
+  if (CurveHistInput *input = rna_CurveHistStep_array_source_input(
+          static_cast<CurveHistStep *>(ptr->data), role))
+  {
+    input->nu_index = std::max(index, 0);
+  }
+}
+
+#define RNA_ARRAY_SOURCE_INDEX_ACCESSORS(name, role) \
+  static int rna_CurveHistStep_array_##name##_index_get(PointerRNA *ptr) \
+  { \
+    return rna_CurveHistStep_array_source_index_get(ptr, role); \
+  } \
+  static void rna_CurveHistStep_array_##name##_index_set(PointerRNA *ptr, const int index) \
+  { \
+    rna_CurveHistStep_array_source_index_set(ptr, index, role); \
+  }
+
+RNA_ARRAY_SOURCE_INDEX_ACCESSORS(direction, CU_HIST_INPUT_ROLE_ARRAY_DIRECTION)
+RNA_ARRAY_SOURCE_INDEX_ACCESSORS(direction_b, CU_HIST_INPUT_ROLE_ARRAY_DIRECTION_B)
+RNA_ARRAY_SOURCE_INDEX_ACCESSORS(axis, CU_HIST_INPUT_ROLE_ARRAY_AXIS)
+#undef RNA_ARRAY_SOURCE_INDEX_ACCESSORS
+
+static float rna_Curve_sheet_volume_get(PointerRNA *ptr)
+{
+  EdSheetMass mass;
+  ED_curve_sheet_mass(static_cast<Curve *>(ptr->data), &mass);
+  return float(mass.volume);
+}
+
+static float rna_Curve_sheet_area_get(PointerRNA *ptr)
+{
+  EdSheetMass mass;
+  ED_curve_sheet_mass(static_cast<Curve *>(ptr->data), &mass);
+  return float(mass.area);
+}
+
+static void rna_Curve_sheet_centroid_get(PointerRNA *ptr, float *values)
+{
+  EdSheetMass mass;
+  ED_curve_sheet_mass(static_cast<Curve *>(ptr->data), &mass);
+  for (int i = 0; i < 3; i++) {
+    values[i] = float(mass.centroid[i]);
+  }
+}
+
+static void rna_Curve_sheet_inertia_get(PointerRNA *ptr, float *values)
+{
+  EdSheetMass mass;
+  ED_curve_sheet_mass(static_cast<Curve *>(ptr->data), &mass);
+  for (int i = 0; i < 6; i++) {
+    values[i] = float(mass.inertia[i]);
+  }
+}
+
+static int rna_Curve_sheet_mass_failed_get(PointerRNA *ptr)
+{
+  EdSheetMass mass;
+  ED_curve_sheet_mass(static_cast<Curve *>(ptr->data), &mass);
+  return mass.failed_faces;
+}
+
+static int rna_Curve_sheet_mass_sampled_get(PointerRNA *ptr)
+{
+  EdSheetMass mass;
+  ED_curve_sheet_mass(static_cast<Curve *>(ptr->data), &mass);
+  return mass.sampled_faces;
+}
+
 static void rna_Curve_texspace_size_set(PointerRNA *ptr, const float *values)
 {
   Curve *cu = static_cast<Curve *>(ptr->data);
 
   copy_v3_v3(cu->texspace_size, values);
+}
+
+/* --- NURBS Trim RNA runtime helpers --- */
+static void rna_Nurb_trims_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
+{
+  Nurb *nu = static_cast<Nurb *>(ptr->data);
+  rna_iterator_listbase_begin(iter, ptr, &nu->trims, nullptr);
+}
+
+static int rna_Nurb_trims_length(PointerRNA *ptr)
+{
+  Nurb *nu = static_cast<Nurb *>(ptr->data);
+  return BLI_listbase_count(&nu->trims);
+}
+
+static NurbTrim *rna_Nurb_trim_new(ID *id, Nurb *nu, int type)
+{
+  NurbTrim *nt = MEM_callocN<NurbTrim>("rna.trim.new");
+  BLI_listbase_clear(&nt->nurb_list);
+  nt->type = short(type);
+  nt->flag = 0;
+  nt->parent_nurb = nu;
+  BLI_addtail(&nu->trims, nt);
+
+  /* Invalidate cached trimmed data and update. */
+  BKE_nurbs_cached_UV_mesh_clear(nu, true);
+  DEG_id_tag_update(id, ID_RECALC_GEOMETRY);
+  WM_main_add_notifier(NC_GEOM | ND_DATA, id);
+  return nt;
+}
+
+static void rna_Nurb_trim_remove(ID *id, Nurb *nu, ReportList *reports, PointerRNA *nt_ptr)
+{
+  NurbTrim *nt = static_cast<NurbTrim *>(nt_ptr->data);
+  if (!BLI_remlink_safe(&nu->trims, nt)) {
+    BKE_report(reports, RPT_ERROR, "Spline does not contain given Trim");
+    return;
+  }
+  /* Free embedded trim curves. */
+  for (Nurb &cnu_ref : listbase_typed<Nurb>(nt->nurb_list)) {
+    Nurb *cnu = &cnu_ref;
+    BKE_nurb_free(cnu);
+  }
+  BLI_listbase_clear(&nt->nurb_list);
+  MEM_freeN(nt);
+  nt_ptr->invalidate();
+
+  BKE_nurbs_cached_UV_mesh_clear(nu, true);
+  DEG_id_tag_update(id, ID_RECALC_GEOMETRY);
+  WM_main_add_notifier(NC_GEOM | ND_DATA, id);
 }
 
 static void rna_Curve_material_index_range(
@@ -915,6 +1221,113 @@ static bool rna_TextCurve_has_selection_get(PointerRNA *ptr)
   return false;
 }
 
+static void rna_CurveSharedEdge_radius_set(PointerRNA *ptr, float value)
+{
+  CurveSharedEdge *edge = static_cast<CurveSharedEdge *>(ptr->data);
+  edge->radius = value;
+  edge->flag = short(edge->flag | CU_SHARED_EDGE_HAS_RADIUS);
+}
+
+static bool rna_CurveSharedEdge_select_get(PointerRNA *ptr)
+{
+  return (static_cast<CurveSharedEdge *>(ptr->data)->flag & CU_SHARED_EDGE_SELECT) != 0;
+}
+
+static void rna_CurveSharedEdge_clear(Curve *cu)
+{
+  if (cu == nullptr) {
+    return;
+  }
+  for (CurveSharedEdge &other_ref : listbase_typed<CurveSharedEdge>(cu->shared_edges)) {
+    CurveSharedEdge *other = &other_ref;
+    other->flag = short(other->flag & ~CU_SHARED_EDGE_SELECT);
+  }
+}
+
+static void rna_CurveSharedEdge_mark(Object *ob, int edge_id)
+{
+  if (ob == nullptr || ob->data == nullptr || !ELEM(ob->type, OB_SURF, OB_CURVES_LEGACY)) {
+    return;
+  }
+  Curve *cu = reinterpret_cast<Curve *>(ob->data);
+  for (CurveSharedEdge &other_ref : listbase_typed<CurveSharedEdge>(cu->shared_edges)) {
+    CurveSharedEdge *other = &other_ref;
+    if (other->edge_id == edge_id) {
+      other->flag = short(other->flag | CU_SHARED_EDGE_SELECT);
+    }
+  }
+}
+
+static void rna_CurveSharedEdge_select_set(PointerRNA *ptr, bool value)
+{
+  CurveSharedEdge *edge = static_cast<CurveSharedEdge *>(ptr->data);
+  rna_CurveSharedEdge_clear(reinterpret_cast<Curve *>(ptr->owner_id));
+  if (edge->ob_a != nullptr && edge->ob_a->data != nullptr) {
+    rna_CurveSharedEdge_clear(reinterpret_cast<Curve *>(edge->ob_a->data));
+  }
+  if (edge->ob_b != nullptr && edge->ob_b->data != nullptr) {
+    rna_CurveSharedEdge_clear(reinterpret_cast<Curve *>(edge->ob_b->data));
+  }
+  if (value) {
+    rna_CurveSharedEdge_mark(edge->ob_a, edge->edge_id);
+    rna_CurveSharedEdge_mark(edge->ob_b, edge->edge_id);
+    edge->flag = short(edge->flag | CU_SHARED_EDGE_SELECT);
+  }
+}
+
+static void rna_CurveHistStep_radius_set(PointerRNA *ptr, float value)
+{
+  CurveHistStep *step = static_cast<CurveHistStep *>(ptr->data);
+  step->dim_radius = value;
+  step->param_radius = value;
+  step->flag |= CU_HIST_DIM_RADIUS;
+  step->dim_flag = step->flag;
+}
+
+static void rna_CurveHistStep_depth_set(PointerRNA *ptr, float value)
+{
+  CurveHistStep *step = static_cast<CurveHistStep *>(ptr->data);
+  step->dim_depth = value;
+  step->param_depth = value;
+  step->flag |= CU_HIST_DIM_DEPTH;
+  step->dim_flag = step->flag;
+}
+
+static void rna_CurveHistStep_angle_set(PointerRNA *ptr, float value)
+{
+  CurveHistStep *step = static_cast<CurveHistStep *>(ptr->data);
+  step->dim_angle = value;
+  step->param_angle = value;
+  step->flag |= CU_HIST_DIM_ANGLE;
+  step->dim_flag = step->flag;
+}
+
+static void rna_CurveHistStep_count_set(PointerRNA *ptr, int value)
+{
+  CurveHistStep *step = static_cast<CurveHistStep *>(ptr->data);
+  step->dim_count = value;
+  step->param_count = value;
+  step->flag |= CU_HIST_DIM_COUNT;
+  step->dim_flag = step->flag;
+}
+
+static int rna_CurveSheetCurve_points_length(const PointerRNA *ptr,
+                                             int length[RNA_MAX_ARRAY_DIMENSION])
+{
+  const CurveSheetCurve *curve = static_cast<const CurveSheetCurve *>(ptr->data);
+  length[0] = (curve->co != nullptr) ? curve->co_num : 0;
+  length[1] = 3;
+  return length[0] * length[1];
+}
+
+static void rna_CurveSheetCurve_points_get(PointerRNA *ptr, float *values)
+{
+  const CurveSheetCurve *curve = static_cast<const CurveSheetCurve *>(ptr->data);
+  if (curve->co != nullptr && curve->co_num > 0) {
+    memcpy(values, curve->co, sizeof(float) * 3 * size_t(curve->co_num));
+  }
+}
+
 }  // namespace blender
 
 #else
@@ -1018,6 +1431,7 @@ static void rna_def_beztriple(BlenderRNA *brna)
   prop = RNA_def_property(srna, "handle_right_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "h2");
   RNA_def_property_enum_items(prop, beztriple_handle_type_items);
+
   RNA_def_property_ui_text(prop, "Handle 2 Type", "Handle types");
   RNA_def_property_update(prop, 0, "rna_Curve_update_points");
 
@@ -1181,6 +1595,7 @@ static void rna_def_font(BlenderRNA * /*brna*/, StructRNA *srna)
        "TRUNCATE",
        0,
        "Truncate",
+
        "Truncate the text that would go outside the text boxes"},
       {0, nullptr, 0, nullptr, nullptr},
   };
@@ -1598,6 +2013,65 @@ static void rna_def_curve_splines(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_ui_text(prop, "Active Spline", "Active curve spline");
 }
 
+/* --- Trim (NurbTrim) RNA definition and Spline.trims API --- */
+#  ifndef RNA_RUNTIME
+static const EnumPropertyItem rna_enum_trim_type_items[] = {
+    {CU_TRIM_INTERIOR, "SUB", 0, "Subtract", "Subtract area from surface (hole)"},
+    {CU_TRIM_EXTERIOR, "AND", 0, "Intersect", "Keep area inside the curve (exterior)"},
+    {CU_TRIM_ISLAND, "ADD", 0, "Add", "Add isolated island area"},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
+static void rna_def_trim(BlenderRNA *brna)
+{
+  StructRNA *srna;
+  PropertyRNA *prop;
+
+  srna = RNA_def_struct(brna, "Trim", nullptr);
+  RNA_def_struct_sdna(srna, "NurbTrim");
+  RNA_def_struct_ui_text(srna, "Trim", "Trim boundary for NURBS surface in UV space");
+
+  prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_items(prop, rna_enum_trim_type_items);
+  RNA_def_property_ui_text(prop, "Type", "Trim type");
+  RNA_def_property_update(prop, 0, "rna_Curve_update_data");
+
+  prop = RNA_def_property(srna, "curves", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "nurb_list", nullptr);
+  RNA_def_property_struct_type(prop, "Spline");
+  RNA_def_property_ui_text(prop, "Curves", "Trim boundary curves (in UV)");
+}
+
+/* curve.splines[0].trims */
+static void rna_def_curve_spline_trims(BlenderRNA *brna, PropertyRNA *cprop)
+{
+  StructRNA *srna;
+  FunctionRNA *func;
+  PropertyRNA *parm;
+
+  RNA_def_property_srna(cprop, "SplineTrims");
+  srna = RNA_def_struct(brna, "SplineTrims", nullptr);
+  RNA_def_struct_sdna(srna, "Nurb");
+  RNA_def_struct_ui_text(srna, "Spline Trims", "Trim curves for this spline (surface only)");
+
+  func = RNA_def_function(srna, "new", "rna_Nurb_trim_new");
+  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(func, "Add a new trim entry");
+  RNA_def_enum(func, "type", rna_enum_trim_type_items, CU_TRIM_INTERIOR, "Type", "");
+  parm = RNA_def_pointer(func, "trim", "Trim", "", "Newly created trim");
+  RNA_def_function_return(func, parm);
+
+  func = RNA_def_function(srna, "remove", "rna_Nurb_trim_remove");
+  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(func, "Remove a trim entry");
+  parm = RNA_def_pointer(func, "trim", "Trim", "", "The trim to remove");
+  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+}
+#  endif
+
+static void rna_def_curve_history_lists(BlenderRNA *brna, StructRNA *srna);
+
 static void rna_def_curve(BlenderRNA *brna)
 {
   StructRNA *srna;
@@ -1773,6 +2247,34 @@ static void rna_def_curve(BlenderRNA *brna)
       "Resolution U",
       "Number of computed points in the U direction between every pair of control points");
   RNA_def_property_update(prop, 0, "rna_Curve_resolution_u_update_data");
+
+  static const EnumPropertyItem tess_mode_items[] = {
+      {CU_TESS_AUTO,
+       "AUTO",
+       0,
+       "Auto",
+       "Degree-1 hits knots. Higher-order curves use even steps from the first knot"},
+      {CU_TESS_KNOT, "KNOT", 0, "Knot", "Place a sample on every span knot"},
+      {CU_TESS_UNIFORM,
+       "UNIFORM",
+       0,
+       "Uniform",
+       "Even parameter steps starting at the first knot"},
+      {CU_TESS_MIDPOINT,
+       "MIDPOINT",
+       0,
+       "Midpoint",
+       "Shift higher-order cyclic samples by half a step. Degree-1 curves still hit knots"},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+  prop = RNA_def_property(srna, "tess_mode", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_sdna(prop, nullptr, "tess_mode");
+  RNA_def_property_enum_items(prop, tess_mode_items);
+  RNA_def_property_ui_text(
+      prop,
+      "Sampling",
+      "Where evaluated curve samples sit. Degree-1 profiles always include corners");
+  RNA_def_property_update(prop, 0, "rna_Curve_update_data");
 
   prop = RNA_def_property(srna, "resolution_v", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "resolv");
@@ -1983,6 +2485,7 @@ static void rna_def_curve(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Is Editmode", "True when used in editmode");
 
   rna_def_animdata_common(srna);
+  rna_def_curve_history_lists(brna, srna);
 
   RNA_api_curve(srna);
 }
@@ -2152,6 +2655,12 @@ static void rna_def_curve_nurb(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Smooth", "Smooth the normals of the surface or beveled curve");
   RNA_def_property_update(prop, 0, "rna_Curve_update_data");
 
+  prop = RNA_def_property(srna, "is_face_reversed", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_NURB_FACE_REVERSED);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Face Reversed", "The sheet face on this surface points against the surface normal");
+
   prop = RNA_def_property(srna, "hide", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "hide", 1);
   RNA_def_property_ui_text(prop, "Hide", "Hide this curve in Edit mode");
@@ -2171,13 +2680,1177 @@ static void rna_def_curve_nurb(BlenderRNA *brna)
                            "Location of this character in the text data (only for text curves)");
   RNA_def_property_update(prop, 0, "rna_Curve_update_data");
 
+  /* Trims collection for NURBS surfaces. */
+  prop = RNA_def_property(srna, "trims", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "trims", nullptr);
+  RNA_def_property_struct_type(prop, "Trim");
+  RNA_def_property_ui_text(prop, "Trims", "Trimming boundaries for this NURBS surface");
+  RNA_def_property_collection_funcs(prop,
+                                    "rna_Nurb_trims_begin",
+                                    "rna_iterator_listbase_next",
+                                    "rna_iterator_listbase_end",
+                                    "rna_iterator_listbase_get",
+                                    "rna_Nurb_trims_length",
+                                    nullptr,
+                                    nullptr,
+                                    nullptr);
+  rna_def_curve_spline_trims(brna, prop);
+
   RNA_def_struct_path_func(srna, "rna_Curve_spline_path");
 
   RNA_api_curve_nurb(srna);
 }
 
+static void rna_def_shared_edge(BlenderRNA *brna)
+{
+  StructRNA *srna;
+  PropertyRNA *prop;
+
+  srna = RNA_def_struct(brna, "CurveSharedEdge", nullptr);
+  RNA_def_struct_sdna(srna, "CurveSharedEdge");
+  RNA_def_struct_ui_text(srna, "Shared Edge", "Edge recorded between two NURBS surfaces");
+
+  prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
+  RNA_def_property_string_sdna(prop, nullptr, "name");
+  RNA_def_property_ui_text(prop, "Name", "");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+
+  prop = RNA_def_property(srna, "edge_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "edge_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Edge ID", "Stable identity of this shared edge");
+
+  prop = RNA_def_property(srna, "radius", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "radius");
+  RNA_def_property_range(prop, 0.0f, 1.0e4f);
+  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 0.01f, 4);
+  RNA_def_property_float_funcs(prop, nullptr, "rna_CurveSharedEdge_radius_set", nullptr);
+  RNA_def_property_ui_text(prop, "Radius", "Fillet radius stored on this edge");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+
+  prop = RNA_def_property(srna, "selected", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_funcs(
+      prop, "rna_CurveSharedEdge_select_get", "rna_CurveSharedEdge_select_set");
+  RNA_def_property_ui_text(prop, "Selected", "Fillet and boolean use the selected edge");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+}
+
+static void rna_def_hist_input(BlenderRNA *brna)
+{
+  StructRNA *srna;
+  PropertyRNA *prop;
+
+  srna = RNA_def_struct(brna, "CurveHistInput", nullptr);
+  RNA_def_struct_sdna(srna, "CurveHistInput");
+  RNA_def_struct_ui_text(srna, "History Input", "Object used by one construction step");
+
+  prop = RNA_def_property(srna, "object", PROP_POINTER, PROP_NONE);
+  RNA_def_property_pointer_sdna(prop, nullptr, "ob");
+  RNA_def_property_struct_type(prop, "Object");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Object", "Input object. Not editable from the history list");
+
+  prop = RNA_def_property(srna, "continuity", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "continuity");
+  RNA_def_property_range(prop, 0, 15);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop,
+      "Continuity",
+      "Patch fill: G0 to G2 at this input's edge. Sheet patch: the level in the low two bits, "
+      "then the edge's own non-G1 (4) and non-G2 (8) marks");
+
+  prop = RNA_def_property(srna, "nu_index", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "nu_index");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop,
+      "Curve Index",
+      "Which curve of the object, as recorded; for a sheet patch, an edge or face id");
+
+  prop = RNA_def_property(srna, "role", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "role");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Role", "Sheet patch: 0 an edge of the hole, 1 a face the patch made");
+}
+
+static const EnumPropertyItem rna_enum_surface_role_items[] = {
+    {CU_SURF_ROLE_UNSET, "UNSET", 0, "Unset", "Measured, never judged"},
+    {CU_SURF_ROLE_MAIN, "MAIN", 0, "Main Surface", "A body panel. Asks for G2 across its seams"},
+    {CU_SURF_ROLE_BLEND, "BLEND", 0, "Transition", "A transition between panels. G2"},
+    {CU_SURF_ROLE_HIGHLIGHT, "HIGHLIGHT", 0, "Highlight", "A highlight band. G3"},
+    {CU_SURF_ROLE_FILLET, "FILLET", 0, "Fillet", "A rolling fillet. G1"},
+    {CU_SURF_ROLE_FLANGE, "FLANGE", 0, "Flange", "A flange: the fold at its edge is meant. G0"},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
+static void rna_def_hist_step(BlenderRNA *brna)
+{
+  StructRNA *srna;
+  PropertyRNA *prop;
+
+  srna = RNA_def_struct(brna, "CurveHistArrayInstance", nullptr);
+  RNA_def_struct_sdna(srna, "CurveHistArrayInstance");
+  RNA_def_struct_ui_text(srna, "Array Instance", "One stable instance in a body array");
+  prop = RNA_def_property(srna, "index", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "index");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Index", "Stable layout index; zero is the seed");
+  prop = RNA_def_property(srna, "object", PROP_POINTER, PROP_NONE);
+  RNA_def_property_pointer_sdna(prop, nullptr, "object");
+  RNA_def_property_struct_type(prop, "Object");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Object", "Generated independent body object, if present");
+  prop = RNA_def_property(srna, "suppressed", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_SHEET_ARRAY_INSTANCE_SUPPRESSED);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Suppressed", "This instance is not generated during replay");
+
+  static const EnumPropertyItem type_items[] = {
+      {CU_HIST_LOFT, "LOFT", 0, "Loft", ""},
+      {CU_HIST_SWEEP, "SWEEP", 0, "Sweep", ""},
+      {CU_HIST_FILLET, "FILLET", 0, "Fillet", ""},
+      {CU_HIST_BOOLEAN, "BOOLEAN", 0, "Boolean", ""},
+      {CU_HIST_TRIM, "TRIM", 0, "Trim", ""},
+      {CU_HIST_EXTRUDE, "EXTRUDE", 0, "Extrude", ""},
+      {CU_HIST_REVOLVE, "REVOLVE", 0, "Revolve", ""},
+      {CU_HIST_PATCH, "PATCH", 0, "Patch", ""},
+      {CU_HIST_MATCH, "MATCH", 0, "Match", ""},
+      {CU_HIST_BLEND, "BLEND", 0, "Blend", ""},
+      {CU_HIST_SHEET_PATCH, "SHEET_PATCH", 0, "Sheet Patch", ""},
+      {CU_HIST_FLANGE, "FLANGE", 0, "Flange", ""},
+      {CU_HIST_HEM, "HEM", 0, "Hem", ""},
+      {CU_HIST_GAP, "GAP", 0, "Gap", ""},
+      {CU_HIST_SHEET_BOOLEAN, "SHEET_BOOLEAN", 0, "Sheet Boolean", ""},
+      {CU_HIST_SHEET_FILLET, "SHEET_FILLET", 0, "Sheet Fillet", ""},
+      {CU_HIST_SHEET_OFFSET_FACE, "SHEET_OFFSET_FACE", 0, "Sheet Offset Face", ""},
+      {CU_HIST_SHEET_PULL, "SHEET_PULL", 0, "Sheet Pull", ""},
+      {CU_HIST_SHEET_THICKEN, "SHEET_THICKEN", 0, "Sheet Thicken", ""},
+      {CU_HIST_SHEET_FEATURE, "SHEET_FEATURE", 0, "Sheet Feature", ""},
+      {CU_HIST_SHEET_DELETE_FACE, "SHEET_DELETE_FACE", 0, "Sheet Delete Face", ""},
+      {CU_HIST_SHEET_DRAFT, "SHEET_DRAFT", 0, "Sheet Draft", ""},
+      {CU_HIST_SHEET_MIRROR, "SHEET_MIRROR", 0, "Sheet Mirror", ""},
+      {CU_HIST_SHEET_EXTEND, "SHEET_EXTEND", 0, "Sheet Extend", ""},
+      {CU_HIST_SHEET_STONES, "SHEET_STONES", 0, "Sheet Stones", ""},
+      {CU_HIST_SHEET_WRAP, "SHEET_WRAP", 0, "Sheet Wrap", ""},
+      {CU_HIST_SHEET_RING, "SHEET_RING", 0, "Sheet Ring", ""},
+      {CU_HIST_SHEET_FLOW, "SHEET_FLOW", 0, "Sheet Flow", ""},
+      {CU_HIST_SHEET_PILLOW, "SHEET_PILLOW", 0, "Sheet Pillow", ""},
+      {CU_HIST_SHEET_FADE, "SHEET_FADE", 0, "Sheet Fade", ""},
+      {CU_HIST_TPMS_RECONSTRUCT, "TPMS_RECONSTRUCT", 0, "TPMS NURBS Reconstruction", ""},
+      {CU_HIST_SHEET_IMPRINT, "SHEET_IMPRINT", 0, "Sheet Imprint", ""},
+      {CU_HIST_SHEET_PLANAR, "SHEET_PLANAR", 0, "Planar Sheet", ""},
+      {CU_HIST_SHEET_TOPOLOGY, "SHEET_TOPOLOGY", 0, "Sheet Topology", ""},
+      {CU_HIST_BIRAIL, "BIRAIL", 0, "Birail", ""},
+      {CU_HIST_TRIRAIL, "TRIRAIL", 0, "Trirail", ""},
+      {CU_HIST_PIPE, "PIPE", 0, "Pipe", ""},
+      {CU_HIST_SQUARE, "SQUARE", 0, "Square", ""},
+      {CU_HIST_XNURBS, "XNURBS", 0, "XNurbs", ""},
+      {CU_HIST_CONSTRAINED, "CONSTRAINED", 0, "Constrained", ""},
+      {CU_HIST_CORNER_PATCH, "CORNER_PATCH", 0, "CornerPatch", ""},
+      {CU_HIST_CENTER_FILL, "CENTER_FILL", 0, "CenterFill", ""},
+      {CU_HIST_OFFSET_SURFACE, "OFFSET_SURFACE", 0, "OffsetSurface", ""},
+      {CU_HIST_FIT_MESH, "FIT_MESH", 0, "FitMesh", ""},
+      {CU_HIST_PLANAR_CURVES, "PLANAR_CURVES", 0, "Planar Curves", ""},
+      {CU_HIST_SHEET_TRANSFORM, "SHEET_TRANSFORM", 0, "Transform Sheet Components", ""},
+      {CU_HIST_SHEET_DEFORM, "SHEET_DEFORM", 0, "Deform Between Faces", ""},
+      {CU_HIST_SHEET_ARRAY, "SHEET_ARRAY", 0, "Sheet Array", ""},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+
+  srna = RNA_def_struct(brna, "CurveHistStep", nullptr);
+  RNA_def_struct_sdna(srna, "CurveHistStep");
+  RNA_def_struct_ui_text(srna, "Construction Step", "One recorded surface construction step");
+
+  static const EnumPropertyItem array_mode_items[] = {
+      {CU_SHEET_ARRAY_LINEAR, "LINEAR", 0, "Linear", ""},
+      {CU_SHEET_ARRAY_RECTANGULAR, "RECTANGULAR", 0, "Rectangular", ""},
+      {CU_SHEET_ARRAY_CIRCULAR, "CIRCULAR", 0, "Circular", ""},
+      {CU_SHEET_ARRAY_CURVE, "CURVE", 0, "Along Curve", ""},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+  prop = RNA_def_property(srna, "sheet_array_mode", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_sdna(prop, nullptr, "sheet_array_mode");
+  RNA_def_property_enum_items(prop, array_mode_items);
+  RNA_def_property_ui_text(prop, "Array Mode", "Layout used to place the array instances");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_count", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "sheet_array_count");
+  RNA_def_property_range(prop, 1, 512);
+  RNA_def_property_ui_text(prop, "Count", "Number of instances, including the seed");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_count_b", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "sheet_array_count_b");
+  RNA_def_property_range(prop, 1, 512);
+  RNA_def_property_ui_text(prop, "Second Count", "Second direction count for a rectangular array");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_spacing", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_array_spacing");
+  RNA_def_property_array(prop, 2);
+  RNA_def_property_range(prop, -1.0e6f, 1.0e6f);
+  RNA_def_property_ui_text(prop, "Spacing", "Spacing along the layout directions");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_angle", PROP_FLOAT, PROP_ANGLE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_array_angle");
+  RNA_def_property_range(prop, -1000.0f, 1000.0f);
+  RNA_def_property_ui_text(
+      prop,
+      "Total Angle",
+      "Angular sweep from the seed through the last copy; a full turn overlaps the seed");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_direction", PROP_FLOAT, PROP_DIRECTION);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_array_direction");
+  RNA_def_property_array(prop, 3);
+  RNA_def_property_ui_text(prop, "Direction", "First direction in seed-local space");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_direction_b", PROP_FLOAT, PROP_DIRECTION);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_array_direction_b");
+  RNA_def_property_array(prop, 3);
+  RNA_def_property_ui_text(prop, "Second Direction", "Second direction in seed-local space");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_axis_point", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_array_axis_point");
+  RNA_def_property_array(prop, 3);
+  RNA_def_property_ui_text(prop, "Axis Point", "Rotation center in seed-local space");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_axis", PROP_FLOAT, PROP_DIRECTION);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_array_axis");
+  RNA_def_property_array(prop, 3);
+  RNA_def_property_ui_text(prop, "Axis", "Rotation axis in seed-local space");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_up", PROP_FLOAT, PROP_DIRECTION);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_array_up");
+  RNA_def_property_array(prop, 3);
+  RNA_def_property_ui_text(prop, "Up", "Initial up direction for a curve path frame");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_margin", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_array_margin");
+  RNA_def_property_array(prop, 2);
+  RNA_def_property_range(prop, 0.0f, 1.0e6f);
+  RNA_def_property_ui_text(prop, "End Margins", "Distances left clear at the path ends");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_path", PROP_POINTER, PROP_NONE);
+  RNA_def_property_struct_type(prop, "Object");
+  RNA_def_property_flag(prop, PROP_EDITABLE);
+  RNA_def_property_pointer_funcs(prop,
+                                 "rna_CurveHistStep_array_path_get",
+                                 "rna_CurveHistStep_array_path_set",
+                                 nullptr,
+                                 "rna_CurveHistStep_array_path_poll");
+  RNA_def_property_ui_text(prop, "Path", "Curve or CurveSheet object used for path placement");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_path_spline_index", PROP_INT, PROP_NONE);
+  RNA_def_property_int_funcs(prop,
+                             "rna_CurveHistStep_array_path_spline_index_get",
+                             "rna_CurveHistStep_array_path_spline_index_set",
+                             nullptr);
+  RNA_def_property_range(prop, 0, 100000);
+  RNA_def_property_ui_text(prop, "Path Spline", "NURBS spline index used for path placement");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  const auto define_array_source = [&](const char *identifier,
+                                       const char *label,
+                                       const char *get,
+                                       const char *set,
+                                       const char *index_get,
+                                       const char *index_set) {
+    PropertyRNA *source_prop = RNA_def_property(srna, identifier, PROP_POINTER, PROP_NONE);
+    RNA_def_property_struct_type(source_prop, "Object");
+    RNA_def_property_flag(source_prop, PROP_EDITABLE);
+    RNA_def_property_pointer_funcs(source_prop, get, set, nullptr, nullptr);
+    RNA_def_property_ui_text(
+        source_prop, label, "NURBS curve defining the local direction or axis");
+    RNA_def_property_update(source_prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+
+    const std::string index_identifier = std::string(identifier) + "_spline_index";
+    PropertyRNA *index_prop = RNA_def_property(srna, index_identifier.c_str(), PROP_INT, PROP_NONE);
+    RNA_def_property_int_funcs(index_prop, index_get, index_set, nullptr);
+    RNA_def_property_range(index_prop, 0, 100000);
+    RNA_def_property_ui_text(
+        index_prop, "Source Spline", "NURBS spline supplying the local vector");
+    RNA_def_property_update(index_prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  };
+  define_array_source("sheet_array_direction_path",
+                      "Direction Curve",
+                      "rna_CurveHistStep_array_direction_get",
+                      "rna_CurveHistStep_array_direction_set",
+                      "rna_CurveHistStep_array_direction_index_get",
+                      "rna_CurveHistStep_array_direction_index_set");
+  define_array_source("sheet_array_direction_b_path",
+                      "Second Direction Curve",
+                      "rna_CurveHistStep_array_direction_b_get",
+                      "rna_CurveHistStep_array_direction_b_set",
+                      "rna_CurveHistStep_array_direction_b_index_get",
+                      "rna_CurveHistStep_array_direction_b_index_set");
+  define_array_source("sheet_array_axis_path",
+                      "Axis Curve",
+                      "rna_CurveHistStep_array_axis_get",
+                      "rna_CurveHistStep_array_axis_set",
+                      "rna_CurveHistStep_array_axis_index_get",
+                      "rna_CurveHistStep_array_axis_index_set");
+  prop = RNA_def_property(srna, "sheet_array_path_edge_id", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "sheet_array_path_edge_id");
+  RNA_def_property_range(prop, 0, INT_MAX);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Path Edge", "Stable CurveSheet edge id, or zero for a spline");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_bidirectional", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "sheet_array_flag", CU_SHEET_ARRAY_BIDIRECTIONAL);
+  RNA_def_property_ui_text(prop, "Bidirectional", "Distribute linear instances on both sides");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_total_length", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "sheet_array_flag", CU_SHEET_ARRAY_TOTAL_LENGTH);
+  RNA_def_property_ui_text(prop, "Use Total Length", "Treat spacing as total linear length");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_follow_tangent", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "sheet_array_flag", CU_SHEET_ARRAY_FOLLOW_TANGENT);
+  RNA_def_property_ui_text(prop, "Follow Tangent", "Rotate each body to the path frame");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "sheet_array_output_count", PROP_INT, PROP_NONE);
+  RNA_def_property_int_funcs(prop, "rna_CurveHistStep_array_outputs_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Outputs", "Generated independent body objects");
+  prop = RNA_def_property(srna, "sheet_array_suppressed_count", PROP_INT, PROP_NONE);
+  RNA_def_property_int_funcs(prop, "rna_CurveHistStep_array_suppressed_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Suppressed", "Number of suppressed instance indices");
+  prop = RNA_def_property(srna, "sheet_array_instances", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "sheet_array_instances", nullptr);
+  RNA_def_property_struct_type(prop, "CurveHistArrayInstance");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Instances", "Stable instance indices and their output objects");
+
+  prop = RNA_def_property(srna, "sheet_radius_end", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_radius_end");
+  RNA_def_property_ui_text(
+      prop, "End Radius", "Sheet fillet: the radius at the end of a radius law; zero is constant");
+  prop = RNA_def_property(srna, "sheet_setback", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_setback");
+  RNA_def_property_ui_text(
+      prop, "Setback", "Sheet fillet: how far fillets stop short of a corner");
+  prop = RNA_def_property(srna, "sheet_distance_b", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_distance_b");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop,
+      "Second Distance",
+      "Sheet chamfer: how far it cuts into the other face; zero cuts both faces at the radius");
+  prop = RNA_def_property(srna, "sheet_anchor", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_anchor");
+  RNA_def_property_array(prop, 2);
+  RNA_def_property_ui_text(prop,
+                           "Anchor",
+                           "Sheet flow: where the middle of the pattern goes, in normalized "
+                           "parameters of the face; negative is the middle of the face");
+  prop = RNA_def_property(srna, "sheet_scale", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_scale");
+  RNA_def_property_ui_text(prop, "Scale", "Sheet flow: the size of the pattern");
+  prop = RNA_def_property(srna, "param_angle", PROP_FLOAT, PROP_ANGLE);
+  RNA_def_property_float_sdna(prop, nullptr, "param_angle");
+  RNA_def_property_ui_text(prop, "Angle", "The angle the step ran with");
+  prop = RNA_def_property(srna, "sheet_height", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_height");
+  RNA_def_property_ui_text(
+      prop,
+      "Height Scale",
+      "Sheet flow: the heights of the pattern scaled on their own; zero is the scale");
+  prop = RNA_def_property(srna, "sheet_image", PROP_STRING, PROP_FILEPATH);
+  RNA_def_property_string_sdna(prop, nullptr, "sheet_image");
+  RNA_def_property_ui_text(
+      prop, "Image", "Sheet pillow and fade: the grayscale image the height comes from");
+  prop = RNA_def_property(srna, "sheet_transform", PROP_FLOAT, PROP_MATRIX);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_transform");
+  RNA_def_property_multi_array(prop, 2, rna_matrix_dimsize_4x4);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Transform", "Component transform in the owner's local space");
+  prop = RNA_def_property(srna, "sheet_rise", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_rise");
+  RNA_def_property_ui_text(
+      prop, "Rise", "Sheet pillow and fade: how high the face rises; negative goes into the body");
+  prop = RNA_def_property(srna, "sheet_width", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_width");
+  RNA_def_property_ui_text(prop,
+                           "Width",
+                           "Sheet pillow and fade: how far in from the outline the rise takes; "
+                           "zero is as far as the outline reaches");
+  prop = RNA_def_property(srna, "sheet_base", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_base");
+  RNA_def_property_ui_text(
+      prop, "Base", "Sheet pillow and fade from an image: the height where the image is black");
+  static const EnumPropertyItem relief_profile_items[] = {
+      {CU_RELIEF_ROUND, "ROUND", 0, "Round", "An arc of a circle, level where it ends"},
+      {CU_RELIEF_CHAMFER, "CHAMFER", 0, "Chamfer", "A straight slope"},
+      {CU_RELIEF_FADE, "FADE", 0, "Fade", "Level at both ends: meets the face around tangent"},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+  prop = RNA_def_property(srna, "sheet_profile", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_sdna(prop, nullptr, "sheet_profile");
+  RNA_def_property_enum_items(prop, relief_profile_items);
+  RNA_def_property_ui_text(prop, "Profile", "Sheet pillow and fade: the shape across the width");
+  prop = RNA_def_property(srna, "sheet_blur", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_blur");
+  RNA_def_property_ui_text(
+      prop, "Blur", "Sheet pillow and fade from an image: its blur in pixels; zero is none");
+  prop = RNA_def_property(srna, "param_depth", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "param_depth");
+  RNA_def_property_ui_text(
+      prop,
+      "Depth",
+      "The depth the step ran with; a sheet fillet from before A4 kept its end radius here");
+  prop = RNA_def_property(srna, "extrude_dir", PROP_FLOAT, PROP_DIRECTION);
+  RNA_def_property_float_sdna(prop, nullptr, "extrude_dir");
+  RNA_def_property_array(prop, 3);
+  RNA_def_property_ui_text(
+      prop,
+      "Direction",
+      "Unit extrude direction; a sheet fillet from before A4 kept the way its "
+      "radius law runs here");
+
+  prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_items(prop, type_items);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Type", "");
+
+  prop = RNA_def_property(srna, "output", PROP_POINTER, PROP_NONE);
+  RNA_def_property_pointer_sdna(prop, nullptr, "out_surf");
+  RNA_def_property_struct_type(prop, "Object");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Output", "The surface this step made");
+
+  prop = RNA_def_property(srna, "param_profile", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "param_profile");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop,
+      "Profile",
+      "Loft and sweep: end condition at the first profile. Blend: continuity at edge A");
+
+  prop = RNA_def_property(srna, "param_reverse", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "param_reverse");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Reverse", "Blend: continuity at edge B");
+
+  prop = RNA_def_property(srna, "keep_original", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "param_keep_original", 1);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop,
+                           "Keep Original",
+                           "The step left its inputs in place. An extrude keeps the profile; "
+                           "a sheet Boolean keeps the tool bodies");
+
+  prop = RNA_def_property(srna, "param_clamp_end", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "param_clamp_end");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop,
+      "Clamp End",
+      "Loft and sweep: end condition at the last profile plus one, 0 for the same as the first");
+
+  prop = RNA_def_property(srna, "step_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "step_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Step", "Replay order");
+
+  prop = RNA_def_property(srna, "suppressed", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_HIST_SUPPRESSED);
+  RNA_def_property_ui_text(prop, "Suppressed", "Skip this step during replay");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+
+  prop = RNA_def_property(srna, "failed", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_HIST_FAILED);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Failed", "The last replay could not run this step");
+
+  prop = RNA_def_property(srna, "rerun", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_HIST_RERUN);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Rerun", "A setting changed; the next replay runs this step again");
+
+  prop = RNA_def_property(srna, "offset_outward", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_HIST_OFFSET_OUTWARD);
+  RNA_def_property_ui_text(prop,
+                           "Outward Offset",
+                           "The distance of this face offset goes along the outward normal of the "
+                           "solid, so a positive one makes a bore smaller. Off on older steps, "
+                           "where a positive distance grows every radius");
+
+  prop = RNA_def_property(srna, "reference_count", PROP_INT, PROP_NONE);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_int_funcs(prop, "rna_CurveHistStep_refs_get", nullptr, nullptr);
+  RNA_def_property_ui_text(prop, "References", "Sheet elements the step works on, by their tags");
+
+  prop = RNA_def_property(srna, "region_count", PROP_INT, PROP_NONE);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_int_funcs(prop, "rna_CurveHistStep_regions_get", nullptr, nullptr);
+  RNA_def_property_ui_text(
+      prop, "Regions", "Sketch regions the step was built from, by the curves around them");
+
+  prop = RNA_def_property(srna, "rollback", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_HIST_ROLLBACK_STOP);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Rollback", "Replay includes this step and stops");
+
+  prop = RNA_def_property(srna, "out_role", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_sdna(prop, nullptr, "out_role");
+  RNA_def_property_enum_items(prop, rna_enum_surface_role_items);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Output Role", "Role of the surface this step makes; a replay gives it back");
+
+  prop = RNA_def_property(srna, "dim_radius", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "dim_radius");
+  RNA_def_property_range(prop, 0.0f, 1.0e6f);
+  RNA_def_property_float_funcs(prop, nullptr, "rna_CurveHistStep_radius_set", nullptr);
+  RNA_def_property_ui_text(prop, "Radius", "");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+
+  prop = RNA_def_property(srna, "dim_depth", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "dim_depth");
+  RNA_def_property_range(prop, -1.0e6f, 1.0e6f);
+  RNA_def_property_float_funcs(prop, nullptr, "rna_CurveHistStep_depth_set", nullptr);
+  RNA_def_property_ui_text(prop, "Depth", "Extrude length");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+
+  prop = RNA_def_property(srna, "dim_angle", PROP_FLOAT, PROP_ANGLE);
+  RNA_def_property_float_sdna(prop, nullptr, "dim_angle");
+  RNA_def_property_range(prop, -1000.0f, 1000.0f);
+  RNA_def_property_float_funcs(prop, nullptr, "rna_CurveHistStep_angle_set", nullptr);
+  RNA_def_property_ui_text(prop, "Angle", "Revolve angle");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+
+  prop = RNA_def_property(srna, "dim_count", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "dim_count");
+  RNA_def_property_range(prop, 0, 100000);
+  RNA_def_property_int_funcs(prop, nullptr, "rna_CurveHistStep_count_set", nullptr);
+  RNA_def_property_ui_text(prop, "Count", "Loft section count");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+
+  prop = RNA_def_property(srna, "expr_radius", PROP_STRING, PROP_NONE);
+  RNA_def_property_string_sdna(prop, nullptr, "expr_radius");
+  RNA_def_property_ui_text(
+      prop,
+      "Radius Expression",
+      "Empty uses the stored radius. Variables: frame, radius, depth, angle, count");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+
+  prop = RNA_def_property(srna, "expr_depth", PROP_STRING, PROP_NONE);
+  RNA_def_property_string_sdna(prop, nullptr, "expr_depth");
+  RNA_def_property_ui_text(prop, "Depth Expression", "Empty uses the stored depth");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+
+  prop = RNA_def_property(srna, "expr_angle", PROP_STRING, PROP_NONE);
+  RNA_def_property_string_sdna(prop, nullptr, "expr_angle");
+  RNA_def_property_ui_text(prop, "Angle Expression", "Empty uses the stored angle");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+
+  prop = RNA_def_property(srna, "expr_count", PROP_STRING, PROP_NONE);
+  RNA_def_property_string_sdna(prop, nullptr, "expr_count");
+  RNA_def_property_ui_text(prop, "Count Expression", "Empty uses the stored count");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+
+  prop = RNA_def_property(srna, "inputs", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "inputs", nullptr);
+  RNA_def_property_struct_type(prop, "CurveHistInput");
+  RNA_def_property_ui_text(prop, "Inputs", "Input objects. Pointers are not editable");
+}
+
+/** What a surface is for, see #CU_SURF_ROLE_UNSET. Shared by sheet faces and curves. */
+static void rna_def_sheet_face(BlenderRNA *brna)
+{
+  StructRNA *srna;
+  PropertyRNA *prop;
+  srna = RNA_def_struct(brna, "CurveSheetFace", nullptr);
+  RNA_def_struct_sdna(srna, "CurveSheetFace");
+  RNA_def_struct_ui_text(srna, "Sheet Face", "One face of a sheet body");
+  prop = RNA_def_property(srna, "face_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "face_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Face ID", "Stable identity of this face");
+  prop = RNA_def_property(srna, "spline_index", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "nu_index");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Spline Index", "Index of the surface spline");
+  prop = RNA_def_property(srna, "tolerance", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "tolerance");
+  RNA_def_property_ui_text(prop, "Tolerance", "Modeling tolerance stored on this face");
+  prop = RNA_def_property(srna, "carrier_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "carrier_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Carrier ID", "Surface this face lies on");
+  prop = RNA_def_property(srna, "sense", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "sense");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Sense", "+1 when the face points along the normal of its carrier, -1 against it");
+  prop = RNA_def_property(srna, "select", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_SHEET_FACE_SELECT);
+  RNA_def_property_ui_text(prop, "Select", "The face is selected in the sheet");
+  RNA_def_property_update(prop, 0, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "role", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_sdna(prop, nullptr, "role");
+  RNA_def_property_enum_items(prop, rna_enum_surface_role_items);
+  RNA_def_property_ui_text(
+      prop, "Role", "What the face is for, which sets the continuity asked of it and its seams");
+  RNA_def_property_update(prop, 0, "rna_Curve_update_data");
+}
+
+static void rna_def_sheet_tag(BlenderRNA *brna)
+{
+  static const EnumPropertyItem elem_items[] = {
+      {CU_SHEET_TAG_FACE, "FACE", 0, "Face", ""},
+      {CU_SHEET_TAG_EDGE, "EDGE", 0, "Edge", ""},
+      {CU_SHEET_TAG_VERT, "VERTEX", 0, "Vertex", ""},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+  static const EnumPropertyItem source_items[] = {
+      {CU_SHEET_SRC_UNKNOWN, "UNKNOWN", 0, "Unknown", "An old file, or not said by the operation"},
+      {CU_SHEET_SRC_SKETCH, "SKETCH", 0, "Sketch", "A sketch entity, by its uid"},
+      {CU_SHEET_SRC_PROFILE,
+       "PROFILE",
+       0,
+       "Profile",
+       "The position in the profile of an extrusion"},
+      {CU_SHEET_SRC_TOOL, "TOOL", 0, "Tool", "A tool body of a Boolean"},
+      {CU_SHEET_SRC_IMPORT, "IMPORT", 0, "Import", "An element of an imported file"},
+      {CU_SHEET_SRC_PRIMITIVE, "PRIMITIVE", 0, "Primitive", "A primitive body"},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+  static const EnumPropertyItem role_items[] = {
+      {CU_SHEET_ROLE_UNKNOWN, "UNKNOWN", 0, "Unknown", ""},
+      {CU_SHEET_ROLE_SIDE, "SIDE", 0, "Side", "A wall of an extrusion"},
+      {CU_SHEET_ROLE_CAP_START, "CAP_START", 0, "Start Cap", ""},
+      {CU_SHEET_ROLE_CAP_END, "CAP_END", 0, "End Cap", ""},
+      {CU_SHEET_ROLE_LATERAL_EDGE, "LATERAL_EDGE", 0, "Lateral Edge", "Between two walls"},
+      {CU_SHEET_ROLE_INTERSECTION_EDGE, "INTERSECTION_EDGE", 0, "Intersection Edge", ""},
+      {CU_SHEET_ROLE_FILLET, "FILLET", 0, "Fillet", ""},
+      {CU_SHEET_ROLE_CHAMFER, "CHAMFER", 0, "Chamfer", ""},
+      {CU_SHEET_ROLE_CORNER, "CORNER", 0, "Corner", ""},
+      {CU_SHEET_ROLE_OFFSET, "OFFSET", 0, "Offset", ""},
+      {CU_SHEET_ROLE_DRAFT, "DRAFT", 0, "Draft", ""},
+      {CU_SHEET_ROLE_PATCH, "PATCH", 0, "Patch", ""},
+      {CU_SHEET_ROLE_WALL, "WALL", 0, "Wall", ""},
+      {CU_SHEET_ROLE_IMPORTED, "IMPORTED", 0, "Imported", ""},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+  StructRNA *srna;
+  PropertyRNA *prop;
+  srna = RNA_def_struct(brna, "CurveSheetTag", nullptr);
+  RNA_def_struct_sdna(srna, "CurveSheetTag");
+  RNA_def_struct_ui_text(srna, "Sheet Tag", "Where a sheet face, edge or vertex came from");
+  prop = RNA_def_property(srna, "elem_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "elem_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Element ID", "Id of the face, edge or vertex this row names");
+  prop = RNA_def_property(srna, "elem_kind", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_sdna(prop, nullptr, "elem_kind");
+  RNA_def_property_enum_items(prop, elem_items);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Element Kind", "What the element is");
+  prop = RNA_def_property(srna, "role", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_sdna(prop, nullptr, "role");
+  RNA_def_property_enum_items(prop, role_items);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Role", "What the element is for");
+  prop = RNA_def_property(srna, "step_id", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "step_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Step", "Construction step that made the root of this source");
+  prop = RNA_def_property(srna, "source_kind", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_sdna(prop, nullptr, "source_kind");
+  RNA_def_property_enum_items(prop, source_items);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Source Kind", "What the source key refers to");
+  prop = RNA_def_property(srna, "source_key", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "source_key");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Source Key", "Sketch uid, wall number or input index");
+  prop = RNA_def_property(srna, "parent_elem", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "parent_elem");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Parent", "Element this one was split off from, or zero");
+  prop = RNA_def_property(srna, "sub_depth", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "sub_depth");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Depth", "How many splits down from the root");
+  prop = RNA_def_property(srna, "sub_path", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "sub_path");
+  RNA_def_property_array(prop, 4);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Path", "Position of each split among its siblings, from the root");
+}
+
+static void rna_def_sheet_carrier(BlenderRNA *brna)
+{
+  static const EnumPropertyItem kind_items[] = {
+      {CU_SHEET_CARRIER_UNKNOWN, "UNKNOWN", 0, "Unknown", "Not known yet"},
+      {CU_SHEET_CARRIER_PLANE, "PLANE", 0, "Plane", ""},
+      {CU_SHEET_CARRIER_CYLINDER, "CYLINDER", 0, "Cylinder", ""},
+      {CU_SHEET_CARRIER_CONE, "CONE", 0, "Cone", ""},
+      {CU_SHEET_CARRIER_SPHERE, "SPHERE", 0, "Sphere", ""},
+      {CU_SHEET_CARRIER_TORUS, "TORUS", 0, "Torus", ""},
+      {CU_SHEET_CARRIER_NURBS, "NURBS", 0, "NURBS", "A free-form surface"},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+  StructRNA *srna;
+  PropertyRNA *prop;
+  srna = RNA_def_struct(brna, "CurveSheetCarrier", nullptr);
+  RNA_def_struct_sdna(srna, "CurveSheetCarrier");
+  RNA_def_struct_ui_text(srna, "Sheet Carrier", "Surface that sheet faces lie on");
+  prop = RNA_def_property(srna, "carrier_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "carrier_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Carrier ID", "Stable identity of this carrier");
+  prop = RNA_def_property(srna, "spline_index", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "nu_index");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Spline Index", "Surface spline that evaluates this carrier");
+  prop = RNA_def_property(srna, "kind", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_sdna(prop, nullptr, "kind");
+  RNA_def_property_enum_items(prop, kind_items);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Kind", "Kind of surface");
+  prop = RNA_def_property(srna, "is_guessed", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_SHEET_CARRIER_GUESSED);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Guessed", "The kind was recognized from the surface of an old file");
+  prop = RNA_def_property(srna, "is_corner", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_SHEET_CARRIER_CORNER);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Corner", "A patch that closes the corner where a fillet stopped short");
+  prop = RNA_def_property(srna, "is_unbounded_u", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_SHEET_CARRIER_UNBOUNDED_U);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Unbounded U", "The surface runs on past its spline in U");
+  prop = RNA_def_property(srna, "is_unbounded_v", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_SHEET_CARRIER_UNBOUNDED_V);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Unbounded V", "The surface runs on past its spline in V");
+  prop = RNA_def_property(srna, "origin", PROP_FLOAT, PROP_XYZ);
+  RNA_def_property_float_sdna(prop, nullptr, "origin");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Origin", "Point on a plane or an axis, or the center");
+  prop = RNA_def_property(srna, "axis", PROP_FLOAT, PROP_XYZ);
+  RNA_def_property_float_sdna(prop, nullptr, "axis");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Axis", "Axis of a cylinder, cone or torus");
+  prop = RNA_def_property(srna, "normal", PROP_FLOAT, PROP_XYZ);
+  RNA_def_property_float_sdna(prop, nullptr, "normal");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Normal", "Normal of a plane");
+  prop = RNA_def_property(srna, "radius", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "radius");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Radius", "Radius, or the major radius of a torus");
+  prop = RNA_def_property(srna, "radius2", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "radius2");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Minor Radius", "Minor radius of a torus");
+  prop = RNA_def_property(srna, "angle", PROP_FLOAT, PROP_ANGLE);
+  RNA_def_property_float_sdna(prop, nullptr, "angle");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Angle", "Half angle of a cone");
+  prop = RNA_def_property(srna, "tolerance", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "tol");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Tolerance", "How far the spline may lie off the surface");
+}
+
+static void rna_def_sheet_loop(BlenderRNA *brna)
+{
+  StructRNA *srna;
+  PropertyRNA *prop;
+  srna = RNA_def_struct(brna, "CurveSheetLoop", nullptr);
+  RNA_def_struct_sdna(srna, "CurveSheetLoop");
+  RNA_def_struct_ui_text(srna, "Sheet Loop", "Outer boundary or hole of one sheet face");
+  prop = RNA_def_property(srna, "loop_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "loop_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Loop ID", "Stable identity of this loop");
+  prop = RNA_def_property(srna, "face_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "face_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Face ID", "Face that owns this loop");
+  prop = RNA_def_property(srna, "kind", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "kind");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Kind", "0 is the outer loop, 1 is a hole");
+}
+
+static void rna_def_sheet_edge(BlenderRNA *brna)
+{
+  StructRNA *srna;
+  PropertyRNA *prop;
+  srna = RNA_def_struct(brna, "CurveSheetEdge", nullptr);
+  RNA_def_struct_sdna(srna, "CurveSheetEdge");
+  RNA_def_struct_ui_text(srna, "Sheet Edge", "One edge of a sheet loop");
+  prop = RNA_def_property(srna, "continuity", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "continuity");
+  RNA_def_property_range(prop, 0, 2);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Continuity", "G0 to G2 across this edge");
+
+  prop = RNA_def_property(srna, "edge_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "edge_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Edge ID", "Stable identity of this edge");
+  prop = RNA_def_property(srna, "face_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "face_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Face ID", "Face that owns this edge");
+  prop = RNA_def_property(srna, "partner_edge_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "partner_edge_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Partner", "Shared partner. Zero means the edge is laminar");
+  prop = RNA_def_property(srna, "blend_set", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "blend_kind", 0);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Fillet Set", "A fillet is set on this edge and not made yet (Make Fillets makes it)");
+  prop = RNA_def_property(srna, "blend_radius", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "blend_radius");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Fillet Radius", "Radius of the fillet set on this edge");
+  prop = RNA_def_property(srna, "side", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "side");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Side", "Parameter side 0..3, or negative for a trim boundary");
+  prop = RNA_def_property(srna, "tolerance", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "tolerance");
+  RNA_def_property_ui_text(prop, "Tolerance", "Modeling tolerance of this edge");
+  prop = RNA_def_property(srna, "loop_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "loop_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Loop ID", "Loop this coedge belongs to");
+  prop = RNA_def_property(srna, "loop_order", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "loop_order");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Loop Order", "Position of this coedge in its loop walk");
+  prop = RNA_def_property(srna, "curve_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "curve_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Curve ID", "Shared 3D curve this coedge lies on");
+  prop = RNA_def_property(srna, "reversed", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "reversed", 1);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Reversed", "The coedge runs against its curve");
+  prop = RNA_def_property(srna, "vert_a_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "vert_a_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Start Vertex", "Vertex where this coedge starts");
+  prop = RNA_def_property(srna, "vert_b_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "vert_b_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "End Vertex", "Vertex where this coedge ends");
+  prop = RNA_def_property(srna, "select", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_SHEET_EDGE_SELECT);
+  RNA_def_property_ui_text(
+      prop,
+      "Select",
+      "The coedge is selected in the sheet. Tools take an edge when either coedge is");
+  RNA_def_property_update(prop, 0, "rna_Curve_update_data");
+}
+
+static void rna_def_sheet_vertex(BlenderRNA *brna)
+{
+  StructRNA *srna;
+  PropertyRNA *prop;
+  srna = RNA_def_struct(brna, "CurveSheetVertex", nullptr);
+  RNA_def_struct_sdna(srna, "CurveSheetVertex");
+  RNA_def_struct_ui_text(srna, "Sheet Vertex", "Corner shared by sheet edges");
+  prop = RNA_def_property(srna, "vert_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "vert_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Vertex ID", "Stable identity of this vertex");
+  prop = RNA_def_property(srna, "co", PROP_FLOAT, PROP_TRANSLATION);
+  RNA_def_property_float_sdna(prop, nullptr, "co");
+  RNA_def_property_array(prop, 3);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Location", "Position in the object's space");
+  prop = RNA_def_property(srna, "select", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_SHEET_VERT_SELECT);
+  RNA_def_property_ui_text(prop, "Select", "The vertex is selected in the sheet");
+  RNA_def_property_update(prop, 0, "rna_Curve_update_data");
+  prop = RNA_def_property(srna, "degraded", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_SHEET_VERT_DEGRADED);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop,
+      "Degraded",
+      "The fillets at this vertex are kept, but the corner between them was not closed");
+}
+
+static void rna_def_sheet_curve(BlenderRNA *brna)
+{
+  StructRNA *srna;
+  PropertyRNA *prop;
+  srna = RNA_def_struct(brna, "CurveSheetCurve", nullptr);
+  RNA_def_struct_sdna(srna, "CurveSheetCurve");
+  RNA_def_struct_ui_text(
+      srna, "Sheet Curve", "3D curve of one sheet edge, shared by the coedges on either side");
+  prop = RNA_def_property(srna, "curve_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "curve_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Curve ID", "Stable identity of this curve");
+  prop = RNA_def_property(srna, "coedge_a", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "coedge_a");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Coedge A", "First coedge on this curve, zero if none");
+  prop = RNA_def_property(srna, "coedge_b", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "coedge_b");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Coedge B", "Second coedge on this curve, zero if laminar");
+  prop = RNA_def_property(srna, "vert_a_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "vert_a_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Start Vertex", "Vertex at the first sample");
+  prop = RNA_def_property(srna, "vert_b_id", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "vert_b_id");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "End Vertex", "Vertex at the last sample");
+  prop = RNA_def_property(srna, "sample_count", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "co_num");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Samples", "Number of samples of the curve");
+  prop = RNA_def_property(srna, "tolerance", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "tolerance");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Tolerance", "Largest gap between the curve and either face at its samples");
+  prop = RNA_def_property(srna, "is_closed", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "flag", CU_SHEET_CURVE_CLOSED);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Closed", "The curve starts and ends at the same vertex");
+  prop = RNA_def_property(srna, "points", PROP_FLOAT, PROP_XYZ);
+  RNA_def_property_flag(prop, PROP_DYNAMIC);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_multi_array(prop, 2, nullptr);
+  RNA_def_property_dynamic_array_funcs(prop, "rna_CurveSheetCurve_points_length");
+  RNA_def_property_float_funcs(prop, "rna_CurveSheetCurve_points_get", nullptr, nullptr);
+  RNA_def_property_ui_text(prop, "Points", "Samples of the curve in object space");
+
+  static const EnumPropertyItem kind_items[] = {
+      {CU_SHEET_CURVE_KIND_UNKNOWN, "UNKNOWN", 0, "Unknown", "Not known yet"},
+      {CU_SHEET_CURVE_KIND_LINE, "LINE", 0, "Line", ""},
+      {CU_SHEET_CURVE_KIND_CIRCLE, "CIRCLE", 0, "Circle", ""},
+      {CU_SHEET_CURVE_KIND_NURBS, "NURBS", 0, "NURBS", "A free-form curve"},
+      {CU_SHEET_CURVE_KIND_INTERSECTION,
+       "INTERSECTION",
+       0,
+       "Intersection",
+       "Where two carriers meet"},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+  prop = RNA_def_property(srna, "kind", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_sdna(prop, nullptr, "curve_kind");
+  RNA_def_property_enum_items(prop, kind_items);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Kind", "Kind of the exact curve");
+  prop = RNA_def_property(srna, "is_guessed", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "curve_flag", CU_SHEET_CURVE_FLAG_GUESSED);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Guessed", "The kind was recognized from the samples of an old file");
+  prop = RNA_def_property(srna, "is_whole", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "curve_flag", CU_SHEET_CURVE_FLAG_CLOSED);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Whole", "The exact curve is a whole circle");
+  prop = RNA_def_property(srna, "origin", PROP_FLOAT, PROP_XYZ);
+  RNA_def_property_float_sdna(prop, nullptr, "curve_origin");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Origin", "Point of a line, or center of a circle");
+  prop = RNA_def_property(srna, "direction", PROP_FLOAT, PROP_XYZ);
+  RNA_def_property_float_sdna(prop, nullptr, "curve_dir");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Direction", "Direction of a line, or axis of a circle");
+  prop = RNA_def_property(srna, "radius", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "curve_radius");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Radius", "Radius of a circle");
+  prop = RNA_def_property(srna, "range_start", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "curve_t0");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Range Start", "Parameter of the first sample");
+  prop = RNA_def_property(srna, "range_end", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_sdna(prop, nullptr, "curve_t1");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Range End", "Parameter of the last sample");
+  prop = RNA_def_property(srna, "kind_tolerance", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "curve_tol");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Kind Tolerance", "How far the exact curve may lie off the carriers of its faces");
+  prop = RNA_def_property(srna, "support_a", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "support_a");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Support A", "First carrier of an intersection");
+  prop = RNA_def_property(srna, "support_b", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_int_sdna(prop, nullptr, "support_b");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Support B", "Second carrier of an intersection");
+}
+
+static void rna_def_curve_history_lists(BlenderRNA *brna, StructRNA *srna)
+{
+  PropertyRNA *prop;
+
+  prop = RNA_def_property(srna, "shared_edges", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "shared_edges", nullptr);
+  RNA_def_property_struct_type(prop, "CurveSharedEdge");
+  RNA_def_property_ui_text(prop, "Shared Edges", "Edges shared with another surface");
+
+  prop = RNA_def_property(srna, "hist_steps", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "hist_steps", nullptr);
+  RNA_def_property_struct_type(prop, "CurveHistStep");
+  RNA_def_property_ui_text(
+      prop, "Construction History", "Recorded construction steps on this curve");
+
+  prop = RNA_def_property(srna, "sheet_faces", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "sheet_faces", nullptr);
+  RNA_def_property_struct_type(prop, "CurveSheetFace");
+  RNA_def_property_ui_text(prop, "Sheet Faces", "Faces of this sheet body");
+
+  prop = RNA_def_property(srna, "sheet_loops", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "sheet_loops", nullptr);
+  RNA_def_property_struct_type(prop, "CurveSheetLoop");
+  RNA_def_property_ui_text(prop, "Sheet Loops", "Boundary loops of the sheet faces");
+
+  prop = RNA_def_property(srna, "sheet_edges", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "sheet_edges", nullptr);
+  RNA_def_property_struct_type(prop, "CurveSheetEdge");
+  RNA_def_property_ui_text(prop, "Sheet Edges", "Edges of the sheet loops");
+
+  prop = RNA_def_property(srna, "sheet_curves", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "sheet_curves", nullptr);
+  RNA_def_property_struct_type(prop, "CurveSheetCurve");
+  RNA_def_property_ui_text(prop, "Sheet Curves", "Shared 3D curves of the sheet edges");
+
+  prop = RNA_def_property(srna, "sheet_tags", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "sheet_tags", nullptr);
+  RNA_def_property_struct_type(prop, "CurveSheetTag");
+  RNA_def_property_ui_text(
+      prop, "Sheet Tags", "Where each face, edge and vertex of the sheet came from");
+
+  prop = RNA_def_property(srna, "sheet_carriers", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "sheet_carriers", nullptr);
+  RNA_def_property_struct_type(prop, "CurveSheetCarrier");
+  RNA_def_property_ui_text(prop, "Sheet Carriers", "Surfaces the sheet faces lie on");
+
+  prop = RNA_def_property(srna, "sheet_verts", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_sdna(prop, nullptr, "sheet_verts", nullptr);
+  RNA_def_property_struct_type(prop, "CurveSheetVertex");
+  RNA_def_property_ui_text(prop, "Sheet Vertices", "Corners shared by the sheet edges");
+
+  prop = RNA_def_property(srna, "sheet_open_loops", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "sheet_flag", CU_SHEET_OPEN_LOOP);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Open Loops", "A face loop does not close");
+
+  prop = RNA_def_property(srna, "sheet_misoriented", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "sheet_flag", CU_SHEET_MISORIENTED);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Misoriented", "Two faces meet along an edge with normals that disagree");
+
+  prop = RNA_def_property(srna, "sheet_inverted", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_sdna(prop, nullptr, "sheet_flag", CU_SHEET_INVERTED);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Inverted", "The sheet faces point into the material");
+
+  prop = RNA_def_property(srna, "sheet_tolerance", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "sheet_tol");
+  RNA_def_property_range(prop, 0.0f, 10.0f);
+  RNA_def_property_ui_text(
+      prop, "Sheet Tolerance", "Edges closer than this belong to the same boundary");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_Curve_update_data");
+
+  prop = RNA_def_property(srna, "seam_tolerance", PROP_FLOAT, PROP_DISTANCE);
+  RNA_def_property_float_sdna(prop, nullptr, "seam_tol");
+  RNA_def_property_range(prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 0.0001, 6);
+  RNA_def_property_ui_text(
+      prop,
+      "Seam Tolerance",
+      "How far the two sides of a seam may be apart and still meet. Zero is "
+      "0.001 mm in the scene's unit. Not the sheet tolerance, which is how far "
+      "sewing reaches");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
+
+  prop = RNA_def_property(srna, "seam_angle_tolerance", PROP_FLOAT, PROP_ANGLE);
+  RNA_def_property_float_sdna(prop, nullptr, "seam_tol_angle");
+  RNA_def_property_range(prop, 0.0f, DEG2RADF(90.0f));
+  RNA_def_property_ui_range(prop, 0.0f, DEG2RADF(5.0f), 1, 3);
+  RNA_def_property_ui_text(prop,
+                           "Seam Angle Tolerance",
+                           "How far the normals of the two sides of a seam may turn apart and "
+                           "still be tangent. Zero is 0.05 degrees");
+  RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, nullptr);
+
+  prop = RNA_def_property(srna, "sheet_kind", PROP_INT, PROP_NONE);
+  RNA_def_property_int_sdna(prop, nullptr, "sheet_kind");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Sheet Kind", "1 is a sheet, 2 is a solid");
+
+  prop = RNA_def_property(srna, "surface_role", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_sdna(prop, nullptr, "surf_role");
+  RNA_def_property_enum_items(prop, rna_enum_surface_role_items);
+  RNA_def_property_ui_text(prop,
+                           "Surface Role",
+                           "Role of the surfaces of this curve that are in no sheet face. A sheet "
+                           "built over them for the first time starts its faces with it");
+  RNA_def_property_update(prop, 0, "rna_Curve_update_data");
+
+  /* Mass properties from the faces, in the local space of the curve. */
+  prop = RNA_def_property(srna, "sheet_volume", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_float_funcs(prop, "rna_Curve_sheet_volume_get", nullptr, nullptr);
+  RNA_def_property_ui_text(prop, "Volume", "Volume of the sheet solid, from its faces");
+
+  prop = RNA_def_property(srna, "sheet_area", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_float_funcs(prop, "rna_Curve_sheet_area_get", nullptr, nullptr);
+  RNA_def_property_ui_text(prop, "Area", "Surface area of the sheet faces");
+
+  prop = RNA_def_property(srna, "sheet_centroid", PROP_FLOAT, PROP_TRANSLATION);
+  RNA_def_property_array(prop, 3);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_float_funcs(prop, "rna_Curve_sheet_centroid_get", nullptr, nullptr);
+  RNA_def_property_ui_text(prop, "Centroid", "Center of volume of the sheet solid");
+
+  prop = RNA_def_property(srna, "sheet_inertia", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_array(prop, 6);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_float_funcs(prop, "rna_Curve_sheet_inertia_get", nullptr, nullptr);
+  RNA_def_property_ui_text(
+      prop, "Inertia", "Inertia about the centroid for unit density: xx, yy, zz, xy, yz, zx");
+
+  prop = RNA_def_property(srna, "sheet_mass_failed_faces", PROP_INT, PROP_NONE);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_int_funcs(prop, "rna_Curve_sheet_mass_failed_get", nullptr, nullptr);
+  RNA_def_property_ui_text(prop, "Unmeasured Faces", "Faces the mass properties had to leave out");
+
+  prop = RNA_def_property(srna, "sheet_mass_sampled_faces", PROP_INT, PROP_NONE);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_int_funcs(prop, "rna_Curve_sheet_mass_sampled_get", nullptr, nullptr);
+  RNA_def_property_ui_text(
+      prop, "Sampled Faces", "Faces measured along stored samples of a boundary curve, not exact");
+}
+
 void RNA_def_curve(BlenderRNA *brna)
 {
+  rna_def_shared_edge(brna);
+  rna_def_sheet_face(brna);
+  rna_def_sheet_tag(brna);
+  rna_def_sheet_carrier(brna);
+  rna_def_sheet_loop(brna);
+  rna_def_sheet_edge(brna);
+  rna_def_sheet_vertex(brna);
+  rna_def_sheet_curve(brna);
+  rna_def_hist_input(brna);
+  rna_def_hist_step(brna);
   rna_def_curve(brna);
   rna_def_surface(brna);
   rna_def_text(brna);
@@ -2185,6 +3858,7 @@ void RNA_def_curve(BlenderRNA *brna)
   rna_def_charinfo(brna);
   rna_def_bpoint(brna);
   rna_def_beztriple(brna);
+  rna_def_trim(brna);
   rna_def_curve_nurb(brna);
 }
 

@@ -20,6 +20,8 @@
 
 #include "IMB_imbuf.hh"
 
+#include "DNA_curve_types.h"
+
 #include "BKE_anonymous_attribute_id.hh"
 #include "BKE_compute_context_cache.hh"
 #include "BKE_compute_contexts.hh"
@@ -33,6 +35,7 @@
 #include "BKE_node_socket_value.hh"
 #include "BKE_report.hh"
 #include "BKE_scene_runtime.hh"
+#include "BKE_sketch.hh"
 #include "BKE_type_conversions.hh"
 #include "BKE_view3d_runtime.hh"
 #include "BKE_volume.hh"
@@ -203,6 +206,37 @@ GeometryInfoLog::GeometryInfoLog(const bke::GeometrySet &geometry_set)
             if (unique_layer_names.add(layer_name)) {
               info.layer_names.append(layer_name);
             }
+          }
+        }
+        break;
+      }
+      case bke::GeometryComponent::Type::Sheet: {
+        const auto &sheet_component = *static_cast<const bke::SheetComponent *>(component);
+        if (sheet_component.has_sheet()) {
+          SheetInfo &info = this->sheet_info.emplace();
+          info.bodies_num = sheet_component.bodies_num();
+          info.solid = true;
+          for (const int i : IndexRange(info.bodies_num)) {
+            const Curve *cu = sheet_component.get(i);
+            info.faces_num += BLI_listbase_count(&cu->sheet_faces);
+            /* Two coedges to an edge of a closed body; an open edge has one. */
+            info.edges_num += BLI_listbase_count(&cu->sheet_edges);
+            info.solid &= cu->sheet_kind == CU_SHEET_KIND_SOLID;
+          }
+        }
+        break;
+      }
+      case bke::GeometryComponent::Type::Sketch: {
+        const auto &sketch_component = *static_cast<const bke::SketchComponent *>(component);
+        if (const Curve *cu = sketch_component.get()) {
+          SketchInfo &info = this->sketch_info.emplace();
+          info.curves_num = BLI_listbase_count(&cu->nurb);
+          if (::Sketch *sk = BKE_sketch_read_id(&cu->id, nullptr)) {
+            info.entities_num = sk->entities_num;
+            for (int i = 0; i < sk->constraints_num && sk->names != nullptr; i++) {
+              info.named_num += sk->names[size_t(i) * 64] != '\0';
+            }
+            BKE_sketch_free(sk);
           }
         }
         break;
@@ -453,6 +487,7 @@ void NodeTreeLog::ensure_node_warnings(const NodesModifierData &nmd)
     return;
   }
   Map<uint32_t, const bNodeTree *> map;
+  map.add(nmd.node_group->id.session_uid, nmd.node_group);
   BKE_library_foreach_ID_link(
       nullptr,
       &nmd.node_group->id,
@@ -507,6 +542,15 @@ void NodeTreeLog::ensure_node_warnings(
       this->lookup_or_add_node_log(warning.node_id).warnings.add(warning.warning);
       if (warning_is_propagated(propagation, warning.warning.type)) {
         this->all_warnings.add(warning.warning);
+        NodeWarningSource source;
+        source.warning = warning.warning;
+        source.tree_session_uid = tree_uid.value_or(0);
+        source.root_tree_session_uid = source.tree_session_uid;
+        source.node_id = warning.node_id;
+        source.is_exact = tree && tree->node_by_id(warning.node_id);
+        if (!this->warning_sources.contains(source)) {
+          this->warning_sources.append(std::move(source));
+        }
       }
     }
   }
@@ -531,6 +575,31 @@ void NodeTreeLog::ensure_node_warnings(
       if (warning_is_propagated(propagation, warning.type)) {
         this->all_warnings.add(warning);
         continue;
+      }
+    }
+    for (const NodeWarningSource &child_source : child_log.warning_sources) {
+      if (!warning_is_propagated(propagation, child_source.warning.type)) {
+        continue;
+      }
+      NodeWarningSource source = child_source;
+      source.root_tree_session_uid = tree_uid.value_or(0);
+      if (first_child_logger.is_group_context) {
+        const bNode *caller = tree && caller_node_id ? tree->node_by_id(*caller_node_id) : nullptr;
+        const bNodeTree *child_tree = caller && caller->is_group() ?
+                                          reinterpret_cast<const bNodeTree *>(caller->id) :
+                                          nullptr;
+        source.is_exact &= child_tree &&
+                           child_tree->id.session_uid == child_source.root_tree_session_uid;
+        if (caller_node_id) {
+          source.group_path.prepend(*caller_node_id);
+        }
+      }
+      else {
+        source.is_exact &= first_child_logger.is_same_tree_context && tree_uid &&
+                           *tree_uid == child_source.root_tree_session_uid;
+      }
+      if (!this->warning_sources.contains(source)) {
+        this->warning_sources.append(std::move(source));
       }
     }
   }
@@ -878,6 +947,7 @@ NodeTreeLogger &NodesEvalLog::get_local_tree_logger(const ComputeContext &comput
     parent_tree_session_uid = parent_logger.tree_orig_session_uid;
   }
   if (const auto *context = dynamic_cast<const bke::GroupNodeComputeContext *>(&compute_context)) {
+    tree_logger.is_group_context = true;
     tree_logger.parent_node_id.emplace(context->node_id());
     if (const bNode *caller_node = context->node()) {
       tree_logger.tree_orig_session_uid = get_original_session_uid(caller_node->id);
@@ -887,6 +957,7 @@ NodeTreeLogger &NodesEvalLog::get_local_tree_logger(const ComputeContext &comput
                &compute_context))
   {
     tree_logger.parent_node_id.emplace(context->output_node_id());
+    tree_logger.is_same_tree_context = true;
     tree_logger.tree_orig_session_uid = parent_tree_session_uid;
   }
   else if (const auto *context =
@@ -894,12 +965,14 @@ NodeTreeLogger &NodesEvalLog::get_local_tree_logger(const ComputeContext &comput
                    &compute_context))
   {
     tree_logger.parent_node_id.emplace(context->output_node_id());
+    tree_logger.is_same_tree_context = true;
     tree_logger.tree_orig_session_uid = parent_tree_session_uid;
   }
   else if (const auto *context = dynamic_cast<const bke::SimulationZoneComputeContext *>(
                &compute_context))
   {
     tree_logger.parent_node_id.emplace(context->output_node_id());
+    tree_logger.is_same_tree_context = true;
     tree_logger.tree_orig_session_uid = parent_tree_session_uid;
   }
   else if (const auto *context = dynamic_cast<const bke::EvaluateClosureComputeContext *>(

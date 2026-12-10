@@ -26,6 +26,7 @@
 
 #include "BKE_paint.hh"
 
+#include "ED_curve.hh"
 #include "ED_object.hh"
 #include "ED_sequencer.hh"
 
@@ -137,6 +138,14 @@ const EnumPropertyItem rna_enum_mesh_select_mode_items[] = {
     {SCE_SELECT_VERTEX, "VERT", ICON_VERTEXSEL, "Vertex", "Vertex selection mode"},
     {SCE_SELECT_EDGE, "EDGE", ICON_EDGESEL, "Edge", "Edge selection mode"},
     {SCE_SELECT_FACE, "FACE", ICON_FACESEL, "Face", "Face selection mode"},
+    {0, nullptr, 0, nullptr, nullptr},
+};
+
+static const EnumPropertyItem rna_enum_sheet_select_mode_items[] = {
+    {CU_SHEET_SEL_BODY, "BODY", ICON_OBJECT_DATA, "Body", "Select the sheet as a whole"},
+    {CU_SHEET_SEL_VERT, "VERTEX", ICON_VERTEXSEL, "Vertex", "Select sheet vertices"},
+    {CU_SHEET_SEL_EDGE, "EDGE", ICON_EDGESEL, "Edge", "Select sheet edges"},
+    {CU_SHEET_SEL_FACE, "FACE", ICON_FACESEL, "Face", "Select sheet faces"},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
@@ -2187,6 +2196,12 @@ static void rna_Physics_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *
   FOREACH_SCENE_OBJECT_END;
 
   DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
+}
+
+static void rna_ToolSettings_sheet_select_mode_set(PointerRNA *ptr, const int value)
+{
+  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  ED_curve_sheet_selection_mode_set(*scene, value);
 }
 
 static void rna_Scene_editmesh_select_mode_set(PointerRNA *ptr, const bool *value)
@@ -4612,6 +4627,15 @@ static void rna_def_tool_settings(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Mesh Selection Mode", "Which mesh elements selection works on");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
   RNA_def_property_update(prop, 0, "rna_Scene_editmesh_select_mode_update");
+
+  prop = RNA_def_property(srna, "sheet_select_mode", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_sdna(prop, nullptr, "sheet_select_mode");
+  RNA_def_property_enum_items(prop, rna_enum_sheet_select_mode_items);
+  RNA_def_property_enum_funcs(prop, nullptr, "rna_ToolSettings_sheet_select_mode_set", nullptr);
+  RNA_def_property_ui_text(
+      prop, "Sheet Selection Mode", "Which sheet elements selection works on");
+  RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
+  RNA_def_property_update(prop, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 
   prop = RNA_def_property(srna, "vertex_group_weight", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "vgroup_weight");
@@ -9737,6 +9761,12 @@ void RNA_def_scene(BlenderRNA *brna)
   RNA_def_property_struct_type(prop, "RigidBodyWorld");
   RNA_def_property_ui_text(prop, "Rigid Body World", "");
   RNA_def_property_update(prop, NC_SCENE, "rna_Physics_relations_update");
+
+  prop = RNA_def_property(srna, "garment", PROP_POINTER, PROP_NONE);
+  RNA_def_property_pointer_sdna(prop, nullptr, "garment");
+  RNA_def_property_struct_type(prop, "GarmentDocument");
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Garment", "Pattern document owned by this scene");
 
   /* Tool Settings */
   prop = RNA_def_property(srna, "tool_settings", PROP_POINTER, PROP_NONE);

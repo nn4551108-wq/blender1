@@ -90,11 +90,17 @@ enum {
  */
 
 void initNumInput(NumInput *n);
+/** Opt into units and expressions without changing the user's global input preference. */
+void initNumInput(NumInput *n, bool full_edit);
 /**
  * \param str: Must be NUM_STR_REP_LEN * (idx_max + 1) length.
  */
 void outputNumInput(NumInput *n, char *str, const UnitSettings &unit_settings);
 bool hasNumInput(const NumInput *n);
+/** False while an edited expression cannot be evaluated, even if a previous value was valid. */
+bool isNumInputValid(const NumInput *n);
+/** A value was typed for field \a idx. */
+bool hasNumInputIndex(const NumInput *n, int idx);
 /**
  * \warning \a vec must be set beforehand otherwise we risk uninitialized vars.
  */

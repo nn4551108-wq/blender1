@@ -47,6 +47,7 @@ set(SRC
   nodes/node_geo_collection_info.cc
   nodes/node_geo_combine_bundle.cc
   nodes/node_geo_combine_list.cc
+  nodes/node_geo_data_tree.cc
   nodes/node_geo_common.cc
   nodes/node_geo_construct_curves.cc
   nodes/node_geo_convex_hull.cc
@@ -265,6 +266,36 @@ set(SRC
   nodes/node_geo_self_object.cc
   nodes/node_geo_separate_bundle.cc
   nodes/node_geo_separate_components.cc
+  nodes/node_geo_sheet_advanced.cc
+  nodes/node_geo_sheet_analysis.cc
+  nodes/node_geo_sheet_body.cc
+  nodes/node_geo_sheet_boolean.cc
+  nodes/node_geo_sheet_control_cage.cc
+  nodes/node_geo_sheet_delete_face.cc
+  nodes/node_geo_sheet_draft.cc
+  nodes/node_geo_sheet_extend.cc
+  nodes/node_geo_sheet_extract.cc
+  nodes/node_geo_sheet_fillet.cc
+  nodes/node_geo_sheet_imprint.cc
+  nodes/node_geo_sheet_inspect.cc
+  nodes/node_geo_sheet_stones.cc
+  nodes/node_geo_sheet_mirror.cc
+  nodes/node_geo_sheet_offset.cc
+  nodes/node_geo_sheet_surface.cc
+  nodes/node_geo_sheet_planar.cc
+  nodes/node_geo_sheet_pull.cc
+  nodes/node_geo_sheet_query.cc
+  nodes/node_geo_sheet_curve.cc
+  nodes/node_geo_sheet_data.cc
+  nodes/node_geo_sheet_evaluate.cc
+  nodes/node_geo_sheet_intersect.cc
+  nodes/node_geo_sheet_quality.cc
+  nodes/node_geo_sheet_ring.cc
+  nodes/node_geo_sheet_shell.cc
+  nodes/node_geo_sheet_sketch_feature.cc
+  nodes/node_geo_sheet_to_mesh.cc
+  nodes/node_geo_sheet_wrap.cc
+  nodes/node_geo_sheet_workbench.cc
   nodes/node_geo_separate_geometry.cc
   nodes/node_geo_set_curve_handles.cc
   nodes/node_geo_set_curve_normal.cc
@@ -291,6 +322,8 @@ set(SRC
   nodes/node_geo_set_spline_cyclic.cc
   nodes/node_geo_set_spline_resolution.cc
   nodes/node_geo_simulation.cc
+  nodes/node_geo_sketch.cc
+  nodes/node_geo_sketch_to_curves.cc
   nodes/node_geo_sort_elements.cc
   nodes/node_geo_sort_list.cc
   nodes/node_geo_sound_info.cc
@@ -337,12 +370,19 @@ set(SRC
   include/NOD_geo_rasterize_points.hh
   include/NOD_geo_repeat.hh
   include/NOD_geo_simulation.hh
+  include/NOD_geo_sketch.hh
   include/NOD_geo_tag_filter.hh
   include/NOD_geo_viewer.hh
 
   node_geometry_tree.cc
+  node_geometry_sheet.cc
+  node_geometry_sheet_cache.cc
   node_geometry_util.cc
 
+  node_geometry_sheet.hh
+  node_geometry_sheet_fields.cc
+  node_geometry_sheet_provenance.cc
+  node_geometry_sheet_fields.hh
   node_geometry_util.hh
 )
 

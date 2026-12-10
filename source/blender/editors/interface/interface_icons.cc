@@ -2148,6 +2148,8 @@ int icon_from_idcode(const int idcode)
       return ICON_POINTCLOUD_DATA;
     case ID_VO:
       return ICON_VOLUME_DATA;
+    case ID_AS:
+      return ICON_MESH_DATA;
     case ID_WO:
       return ICON_WORLD_DATA;
     case ID_WS:
@@ -2242,6 +2244,8 @@ int icon_from_object_type(const Object *object)
       }
     case OB_GREASE_PENCIL:
       return ICON_OUTLINER_OB_GREASEPENCIL;
+    case OB_ANALYTIC:
+      return ICON_OUTLINER_OB_MESH;
     case OB_GPENCIL_LEGACY:
     case OB_TYPE_MAX:
       break;

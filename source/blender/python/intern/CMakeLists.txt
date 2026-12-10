@@ -39,6 +39,9 @@ set(SRC
   bpy_geometry_set.cc
   bpy_gizmo_wrap.cc
   bpy_inline_shader_nodes.cc
+  bpy_implicit.cc
+  bpy_packaging.cc
+  bpy_papermodel.cc
   bpy_interface.cc
   bpy_interface_atexit.cc
   bpy_interface_run.cc
@@ -133,6 +136,7 @@ set(LIB
   bf_editor_interface
   bf_editor_space_api
   PRIVATE bf::gpu
+  PRIVATE bf::geometry
   PRIVATE bf::imbuf
   PRIVATE bf::intern::clog
   PRIVATE bf::intern::guardedalloc

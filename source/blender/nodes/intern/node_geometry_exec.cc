@@ -143,6 +143,20 @@ void GeoNodeExecParams::check_input_geometry_set(UString identifier,
         message += RPT_("Grease Pencil");
         break;
       }
+      case GeometryComponent::Type::Sheet: {
+        if (geometry_set.get_component<bke::SheetComponent>()->is_empty()) {
+          continue;
+        }
+        message += RPT_("Sheet");
+        break;
+      }
+      case GeometryComponent::Type::Sketch: {
+        if (geometry_set.get_component<bke::SketchComponent>()->is_empty()) {
+          continue;
+        }
+        message += RPT_("Sketch");
+        break;
+      }
     }
     this->error_message_add(NodeWarningType::Info, std::move(message));
   }

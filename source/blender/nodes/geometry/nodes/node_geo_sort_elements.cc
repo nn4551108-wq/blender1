@@ -158,7 +158,8 @@ static void node_rna(StructRNA *srna)
        bke::AttrDomain::Edge,
        bke::AttrDomain::Face,
        bke::AttrDomain::Curve,
-       bke::AttrDomain::Instance},
+       bke::AttrDomain::Instance,
+       bke::AttrDomain::SheetBody},
       rna_enum_attribute_domain_items);
 
   RNA_def_node_enum(srna,

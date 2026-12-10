@@ -10,6 +10,8 @@
 #include <climits>
 #include <cstdlib>
 
+#include "MEM_guardedalloc.h"
+
 #include "DNA_armature_types.h"
 #include "DNA_grease_pencil_modifier_types.h"
 #include "DNA_lineart_types.h"
@@ -40,6 +42,7 @@
 #include "WM_types.hh"
 
 #include "NOD_eval_log.hh"
+#include "NOD_sheet_cache.hh"
 
 namespace blender {
 
@@ -1936,6 +1939,108 @@ static bool rna_Modifier_show_expanded_get(PointerRNA *ptr)
   return md->ui_expand_flag & UI_PANEL_DATA_EXPAND_ROOT;
 }
 
+static int rna_NodesModifier_sheet_cache_limit_get(PointerRNA *ptr)
+{
+  return nodes::sheet_node::cache_limit_mb(*static_cast<NodesModifierData *>(ptr->data));
+}
+
+static void rna_NodesModifier_sheet_cache_limit_set(PointerRNA *ptr, int limit)
+{
+  nodes::sheet_node::cache_set_limit_mb(*static_cast<NodesModifierData *>(ptr->data), limit);
+}
+
+static nodes::sheet_node::CacheStats rna_sheet_cache_stats(PointerRNA *ptr)
+{
+  const auto *modifier = static_cast<const NodesModifierData *>(ptr->data);
+  return nodes::sheet_node::cache_stats(ptr->owner_id->session_uid,
+                                        modifier->modifier.persistent_uid);
+}
+
+static int rna_NodesModifier_sheet_cache_entries_get(PointerRNA *ptr)
+{
+  return rna_sheet_cache_stats(ptr).entries;
+}
+static int rna_NodesModifier_sheet_cache_hits_get(PointerRNA *ptr)
+{
+  return int(std::min<uint64_t>(INT_MAX, rna_sheet_cache_stats(ptr).hits));
+}
+static int rna_NodesModifier_sheet_cache_misses_get(PointerRNA *ptr)
+{
+  return int(std::min<uint64_t>(INT_MAX, rna_sheet_cache_stats(ptr).misses));
+}
+static float rna_NodesModifier_sheet_cache_memory_get(PointerRNA *ptr)
+{
+  return float(rna_sheet_cache_stats(ptr).bytes) / float(1024 * 1024);
+}
+static float rna_NodesModifier_sheet_evaluation_seconds_get(PointerRNA *ptr)
+{
+  return float(rna_sheet_cache_stats(ptr).evaluation_seconds);
+}
+static float rna_NodesModifier_sheet_maximum_seconds_get(PointerRNA *ptr)
+{
+  return float(rna_sheet_cache_stats(ptr).maximum_seconds);
+}
+static float rna_NodesModifier_sheet_peak_memory_get(PointerRNA *ptr)
+{
+  return float(rna_sheet_cache_stats(ptr).peak_bytes) / float(1024 * 1024);
+}
+static void rna_NodesModifier_sheet_cache_clear(ID *owner, NodesModifierData *modifier)
+{
+  nodes::sheet_node::cache_clear_owner(owner->session_uid, modifier->modifier.persistent_uid);
+}
+
+static float rna_NodesModifier_sheet_scratch_peak_get(PointerRNA *ptr)
+{
+  return float(rna_sheet_cache_stats(ptr).scratch_peak_bytes) / float(1024 * 1024);
+}
+static float rna_NodesModifier_sheet_kernel_peak_get(PointerRNA *ptr)
+{
+  return float(rna_sheet_cache_stats(ptr).kernel_peak_bytes) / float(1024 * 1024);
+}
+static float rna_NodesModifier_sheet_kernel_retained_get(PointerRNA *ptr)
+{
+  return float(rna_sheet_cache_stats(ptr).kernel_retained_bytes) / float(1024 * 1024);
+}
+static float rna_NodesModifier_sheet_allocator_memory_get(PointerRNA * /*ptr*/)
+{
+  return float(MEM_get_memory_in_use()) / float(1024 * 1024);
+}
+static bool rna_NodesModifier_sheet_resources_complete_get(PointerRNA *ptr)
+{
+  return rna_sheet_cache_stats(ptr).resources_complete;
+}
+static int rna_NodesModifier_sheet_cancelled_bodies_get(PointerRNA *ptr)
+{
+  return int(std::min<uint64_t>(INT_MAX, rna_sheet_cache_stats(ptr).cancelled_bodies));
+}
+static int rna_NodesModifier_sheet_timeout_get(PointerRNA *ptr)
+{
+  return nodes::sheet_node::solve_timeout_ms(*static_cast<NodesModifierData *>(ptr->data));
+}
+static void rna_NodesModifier_sheet_timeout_set(PointerRNA *ptr, int timeout)
+{
+  nodes::sheet_node::set_solve_timeout_ms(*static_cast<NodesModifierData *>(ptr->data), timeout);
+}
+static bool rna_NodesModifier_sheet_resources_get(PointerRNA *ptr)
+{
+  return nodes::sheet_node::track_resources(*static_cast<NodesModifierData *>(ptr->data));
+}
+static void rna_NodesModifier_sheet_resources_set(PointerRNA *ptr, bool enabled)
+{
+  nodes::sheet_node::set_track_resources(*static_cast<NodesModifierData *>(ptr->data), enabled);
+}
+static int rna_NodesModifier_sheet_cancel(ID *owner, NodesModifierData *modifier)
+{
+  return nodes::sheet_node::request_solve_cancel(owner->session_uid,
+                                                 modifier->modifier.persistent_uid);
+}
+static int rna_NodesModifier_sheet_active_get(PointerRNA *ptr)
+{
+  return nodes::sheet_node::active_solves(
+      ptr->owner_id->session_uid,
+      static_cast<NodesModifierData *>(ptr->data)->modifier.persistent_uid);
+}
+
 static bool rna_NodesModifier_node_group_poll(PointerRNA * /*ptr*/, PointerRNA value)
 {
   bNodeTree *ntree = static_cast<bNodeTree *>(value.data);
@@ -2062,6 +2167,108 @@ static int rna_NodesModifierWarning_type_get(PointerRNA *ptr)
 {
   const auto *warning = static_cast<const nodes::NodeWarning *>(ptr->data);
   return int(warning->type);
+}
+
+static Span<nodes::eval_log::NodeWarningSource> get_node_warning_sources(const Object &object,
+                                                                         NodesModifierData &nmd)
+{
+  if (auto *log = get_nodes_modifier_log(object, nmd)) {
+    log->ensure_node_warnings(nmd);
+    return log->warning_sources;
+  }
+  return {};
+}
+
+static void rna_NodesModifier_warning_sources_begin(CollectionPropertyIterator *iter,
+                                                    PointerRNA *ptr)
+{
+  const Object &object = id_cast<Object &>(*ptr->owner_id);
+  iter->internal.count.item = 0;
+  iter->valid = !get_node_warning_sources(object, *ptr->data_as<NodesModifierData>()).is_empty();
+}
+
+static void rna_NodesModifier_warning_sources_next(CollectionPropertyIterator *iter)
+{
+  const Object &object = id_cast<Object &>(*iter->parent.owner_id);
+  iter->internal.count.item++;
+  iter->valid =
+      get_node_warning_sources(object, *iter->parent.data_as<NodesModifierData>()).size() >
+      iter->internal.count.item;
+}
+
+static PointerRNA rna_NodesModifier_warning_sources_get(CollectionPropertyIterator *iter)
+{
+  const Object &object = id_cast<Object &>(*iter->parent.owner_id);
+  const auto sources = get_node_warning_sources(object,
+                                                *iter->parent.data_as<NodesModifierData>());
+  return RNA_pointer_create_with_parent(
+      iter->parent, RNA_NodesModifierWarningSource, (void *)&sources[iter->internal.count.item]);
+}
+
+static int rna_NodesModifier_warning_sources_length(PointerRNA *ptr)
+{
+  return get_node_warning_sources(id_cast<Object &>(*ptr->owner_id),
+                                  *ptr->data_as<NodesModifierData>())
+      .size();
+}
+
+static void rna_NodesModifierWarningSource_message_get(PointerRNA *ptr, char *r_value)
+{
+  const auto &source = *ptr->data_as<nodes::eval_log::NodeWarningSource>();
+  strcpy(r_value, source.warning.message.c_str());
+}
+
+static int rna_NodesModifierWarningSource_message_length(PointerRNA *ptr)
+{
+  return ptr->data_as<nodes::eval_log::NodeWarningSource>()->warning.message.size();
+}
+
+static int rna_NodesModifierWarningSource_type_get(PointerRNA *ptr)
+{
+  return int(ptr->data_as<nodes::eval_log::NodeWarningSource>()->warning.type);
+}
+
+static std::string warning_source_path(const PointerRNA *ptr)
+{
+  const auto &source = *ptr->data_as<nodes::eval_log::NodeWarningSource>();
+  std::string path = "[";
+  for (const int i : source.group_path.index_range()) {
+    if (i) {
+      path += ',';
+    }
+    path += std::to_string(source.group_path[i]);
+  }
+  return path + ']';
+}
+
+static void rna_NodesModifierWarningSource_path_get(PointerRNA *ptr, char *r_value)
+{
+  strcpy(r_value, warning_source_path(ptr).c_str());
+}
+
+static int rna_NodesModifierWarningSource_path_length(PointerRNA *ptr)
+{
+  return warning_source_path(ptr).size();
+}
+
+static int rna_NodesModifierWarningSource_node_get(PointerRNA *ptr)
+{
+  return ptr->data_as<nodes::eval_log::NodeWarningSource>()->node_id;
+}
+
+static int rna_NodesModifierWarningSource_tree_get(PointerRNA *ptr)
+{
+  return ptr->data_as<nodes::eval_log::NodeWarningSource>()->tree_session_uid;
+}
+
+static int rna_NodesModifierWarningSource_root_get(PointerRNA *ptr)
+{
+  return ptr->data_as<nodes::eval_log::NodeWarningSource>()->root_tree_session_uid;
+}
+
+static bool rna_NodesModifierWarningSource_exact_get(PointerRNA *ptr)
+{
+  return ptr->data_as<nodes::eval_log::NodeWarningSource>()->is_exact;
 }
 
 static bool rna_NodesModifier_is_input_visible(PointerRNA nmd_ptr,
@@ -6757,16 +6964,16 @@ static void rna_def_modifier_ocean(BlenderRNA *brna)
   PropertyRNA *prop;
 
   static const EnumPropertyItem geometry_items[] = {
-      {MOD_OCEAN_GEOM_GENERATE,
-       "GENERATE",
-       0,
-       "Generate",
-       "Generate ocean surface geometry at the specified resolution"},
-      {MOD_OCEAN_GEOM_DISPLACE,
-       "DISPLACE",
-       0,
-       "Displace",
-       "Displace existing geometry according to simulation"},
+    {MOD_OCEAN_GEOM_GENERATE,
+     "GENERATE",
+     0,
+     "Generate",
+     "Generate ocean surface geometry at the specified resolution"},
+    {MOD_OCEAN_GEOM_DISPLACE,
+     "DISPLACE",
+     0,
+     "Displace",
+     "Displace existing geometry according to simulation"},
 #  if 0
     {MOD_OCEAN_GEOM_SIM_ONLY,
      "SIM_ONLY",
@@ -6774,7 +6981,7 @@ static void rna_def_modifier_ocean(BlenderRNA *brna)
      "Sim Only",
      "Leaves geometry unchanged, but still runs simulation (to be used from texture)"},
 #  endif
-      {0, nullptr, 0, nullptr, nullptr},
+    {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem spectrum_items[] = {
@@ -8360,6 +8567,41 @@ static void rna_def_modifier_nodes_warning(BlenderRNA *brna)
   RNA_def_property_enum_funcs(prop, "rna_NodesModifierWarning_type_get", nullptr, nullptr);
 }
 
+static void rna_def_modifier_nodes_warning_source(BlenderRNA *brna)
+{
+  StructRNA *srna = RNA_def_struct(brna, "NodesModifierWarningSource", nullptr);
+  RNA_def_struct_ui_text(srna, "Node Warning Source", "Evaluation message and its group instance");
+  PropertyRNA *prop = RNA_def_property(srna, "message", PROP_STRING, PROP_NONE);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_string_funcs(prop,
+                                "rna_NodesModifierWarningSource_message_get",
+                                "rna_NodesModifierWarningSource_message_length",
+                                nullptr);
+  prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_enum_items(prop, rna_enum_node_warning_type_items);
+  RNA_def_property_enum_funcs(prop, "rna_NodesModifierWarningSource_type_get", nullptr, nullptr);
+  prop = RNA_def_property(srna, "group_path", PROP_STRING, PROP_NONE);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop, "Group Path", "JSON array of entering group node identifiers");
+  RNA_def_property_string_funcs(prop,
+                                "rna_NodesModifierWarningSource_path_get",
+                                "rna_NodesModifierWarningSource_path_length",
+                                nullptr);
+  prop = RNA_def_property(srna, "node_id", PROP_INT, PROP_NONE);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_int_funcs(prop, "rna_NodesModifierWarningSource_node_get", nullptr, nullptr);
+  prop = RNA_def_property(srna, "tree_session_uid", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_int_funcs(prop, "rna_NodesModifierWarningSource_tree_get", nullptr, nullptr);
+  prop = RNA_def_property(srna, "root_tree_session_uid", PROP_INT, PROP_UNSIGNED);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_int_funcs(prop, "rna_NodesModifierWarningSource_root_get", nullptr, nullptr);
+  prop = RNA_def_property(srna, "is_exact", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_boolean_funcs(prop, "rna_NodesModifierWarningSource_exact_get", nullptr);
+}
+
 static void rna_def_modifier_nodes_properties(BlenderRNA *brna)
 {
   StructRNA *srna;
@@ -8389,6 +8631,7 @@ static void rna_def_modifier_nodes(BlenderRNA *brna)
   rna_def_modifier_nodes_bakes(brna);
 
   rna_def_modifier_nodes_warning(brna);
+  rna_def_modifier_nodes_warning_source(brna);
 
   rna_def_modifier_nodes_properties(brna);
 
@@ -8429,6 +8672,128 @@ static void rna_def_modifier_nodes(BlenderRNA *brna)
                                   nullptr,
                                   "rna_NodesModifierBake_override_apply");
 
+  prop = RNA_def_property(srna, "sheet_cache_limit_mb", PROP_INT, PROP_NONE);
+  RNA_def_property_int_funcs(prop,
+                             "rna_NodesModifier_sheet_cache_limit_get",
+                             "rna_NodesModifier_sheet_cache_limit_set",
+                             nullptr);
+  RNA_def_property_range(prop, 0, 16384);
+  RNA_def_property_int_default(prop, 256);
+  RNA_def_property_ui_text(
+      prop, "Sheet Cache Limit (MiB)", "Memory budget for this modifier; zero disables caching");
+  RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Modifier_update");
+
+  prop = RNA_def_property(srna, "sheet_cache_memory_mb", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_funcs(prop, "rna_NodesModifier_sheet_cache_memory_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop,
+      "Sheet Cache Memory (MiB)",
+      "Geometry payload and estimated entry overhead retained by this modifier");
+  prop = RNA_def_property(srna, "sheet_evaluation_seconds", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_funcs(
+      prop, "rna_NodesModifier_sheet_evaluation_seconds_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop,
+                           "Sheet Evaluation Time",
+                           "Accumulated unary body evaluation seconds since cache reset, "
+                           "including cache lookup and copying");
+  prop = RNA_def_property(srna, "sheet_maximum_seconds", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_funcs(
+      prop, "rna_NodesModifier_sheet_maximum_seconds_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Maximum Body Time", "Slowest unary body evaluation in seconds since cache reset");
+  prop = RNA_def_property(srna, "sheet_peak_memory_mb", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_funcs(prop, "rna_NodesModifier_sheet_peak_memory_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop,
+                           "Sheet Estimated Peak (MiB)",
+                           "Estimated input, output and retained cache payload; excludes "
+                           "temporary kernel allocations and other geometry components");
+  prop = RNA_def_property(srna, "sheet_cache_entries", PROP_INT, PROP_NONE);
+  RNA_def_property_int_funcs(prop, "rna_NodesModifier_sheet_cache_entries_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  prop = RNA_def_property(srna, "sheet_cache_hits", PROP_INT, PROP_NONE);
+  RNA_def_property_int_funcs(prop, "rna_NodesModifier_sheet_cache_hits_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  prop = RNA_def_property(srna, "sheet_cache_misses", PROP_INT, PROP_NONE);
+  RNA_def_property_int_funcs(prop, "rna_NodesModifier_sheet_cache_misses_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  func = RNA_def_function(srna, "sheet_cache_clear", "rna_NodesModifier_sheet_cache_clear");
+  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(
+      func, "Release this modifier's cached Sheet results without changing other modifiers");
+
+  prop = RNA_def_property(srna, "sheet_solve_timeout_ms", PROP_INT, PROP_NONE);
+  RNA_def_property_int_funcs(
+      prop, "rna_NodesModifier_sheet_timeout_get", "rna_NodesModifier_sheet_timeout_set", nullptr);
+  RNA_def_property_range(prop, 0, 3600000);
+  RNA_def_property_ui_text(prop,
+                           "Sheet Solve Timeout (ms)",
+                           "Cooperative deadline for each body; zero has no deadline. "
+                           "Cancellation preserves the input batch");
+  RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Modifier_update");
+  prop = RNA_def_property(srna, "sheet_track_resources", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_funcs(
+      prop, "rna_NodesModifier_sheet_resources_get", "rna_NodesModifier_sheet_resources_set");
+  RNA_def_property_ui_text(prop,
+                           "Measure Sheet Allocations",
+                           "Record MEM allocations on each solving thread; adds profiling "
+                           "overhead, excludes malloc/new/GPU and child tasks");
+  RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, "rna_Modifier_update");
+  prop = RNA_def_property(srna, "sheet_scratch_peak_mb", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_funcs(prop, "rna_NodesModifier_sheet_scratch_peak_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop,
+      "Sheet Temporary Peak (MiB)",
+      "Peak overlapping MEM payload allocated and freed within a body solve scope");
+  prop = RNA_def_property(srna, "sheet_kernel_peak_mb", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_funcs(prop, "rna_NodesModifier_sheet_kernel_peak_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop,
+      "Sheet Allocation Peak (MiB)",
+      "Peak overlapping MEM payload allocated in the scope, including retained output");
+  prop = RNA_def_property(srna, "sheet_kernel_retained_mb", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_funcs(
+      prop, "rna_NodesModifier_sheet_kernel_retained_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop,
+      "Sheet Retained Allocations (MiB)",
+      "Largest per-body MEM payload still alive at scope end; includes output and cache");
+  prop = RNA_def_property(srna, "sheet_resources_complete", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_funcs(prop, "rna_NodesModifier_sheet_resources_complete_get", nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop, "Sheet Census Complete", "False if an allocation scope exceeded one million records");
+  prop = RNA_def_property(srna, "sheet_cancelled_bodies", PROP_INT, PROP_NONE);
+  RNA_def_property_int_funcs(
+      prop, "rna_NodesModifier_sheet_cancelled_bodies_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  prop = RNA_def_property(srna, "sheet_active_solves", PROP_INT, PROP_NONE);
+  RNA_def_property_ui_text(
+      prop, "Active Sheet Evaluations", "Evaluations currently inside a Sheet solve scope");
+  RNA_def_property_int_funcs(prop, "rna_NodesModifier_sheet_active_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  prop = RNA_def_property(srna, "sheet_allocator_memory_mb", PROP_FLOAT, PROP_NONE);
+  RNA_def_property_float_funcs(
+      prop, "rna_NodesModifier_sheet_allocator_memory_get", nullptr, nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop,
+      "Live MEM Allocations (MiB)",
+      "All live MEM allocator payload in this Blender process; excludes system malloc, GPU and "
+      "allocator-reserved free pages; not OS working set or peak");
+  func = RNA_def_function(srna, "sheet_cancel_solve", "rna_NodesModifier_sheet_cancel");
+  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(
+      func, "Request cooperative cancellation of active Sheet solves for this modifier");
+  prop = RNA_def_int(func, "count", 0, 0, INT_MAX, "Active Evaluations", "", 0, INT_MAX);
+  RNA_def_function_return(func, prop);
+
   prop = RNA_def_property(srna, "show_group_selector", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_negative_sdna(
       prop, nullptr, "flag", NODES_MODIFIER_HIDE_DATABLOCK_SELECTOR);
@@ -8453,6 +8818,20 @@ static void rna_def_modifier_nodes(BlenderRNA *brna)
                                     nullptr,
                                     nullptr);
   RNA_def_property_struct_type(prop, "NodesModifierWarning");
+  RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
+  RNA_def_property_override_clear_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+
+  prop = RNA_def_property(srna, "node_warning_sources", PROP_COLLECTION, PROP_NONE);
+  RNA_def_property_collection_funcs(prop,
+                                    "rna_NodesModifier_warning_sources_begin",
+                                    "rna_NodesModifier_warning_sources_next",
+                                    nullptr,
+                                    "rna_NodesModifier_warning_sources_get",
+                                    "rna_NodesModifier_warning_sources_length",
+                                    nullptr,
+                                    nullptr,
+                                    nullptr);
+  RNA_def_property_struct_type(prop, "NodesModifierWarningSource");
   RNA_def_property_override_flag(prop, PROPOVERRIDE_NO_COMPARISON);
   RNA_def_property_override_clear_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 

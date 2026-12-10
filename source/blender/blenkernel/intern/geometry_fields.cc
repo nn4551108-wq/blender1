@@ -90,7 +90,8 @@ GeometryFieldContext::GeometryFieldContext(const void *geometry,
                   GeometryComponent::Type::Curve,
                   GeometryComponent::Type::PointCloud,
                   GeometryComponent::Type::GreasePencil,
-                  GeometryComponent::Type::Instance));
+                  GeometryComponent::Type::Instance,
+                  GeometryComponent::Type::Sheet));
 }
 
 GeometryFieldContext::GeometryFieldContext(const GeometryComponent &component,
@@ -130,8 +131,13 @@ GeometryFieldContext::GeometryFieldContext(const GeometryComponent &component,
       geometry_ = instances_component.get();
       break;
     }
+    case GeometryComponent::Type::Sheet: {
+      geometry_ = &component;
+      break;
+    }
     case GeometryComponent::Type::Volume:
     case GeometryComponent::Type::Edit:
+    case GeometryComponent::Type::Sketch:
       BLI_assert_unreachable();
       break;
   }
@@ -199,6 +205,9 @@ std::optional<AttributeAccessor> GeometryFieldContext::attributes() const
       return drawing->strokes().attributes();
     }
   }
+  if (const SheetComponent *sheet = this->sheet()) {
+    return sheet->attributes();
+  }
   if (const Instances *instances = this->instances()) {
     return instances->attributes();
   }
@@ -257,6 +266,12 @@ const Instances *GeometryFieldContext::instances() const
   return this->type() == GeometryComponent::Type::Instance ?
              static_cast<const Instances *>(geometry_) :
              nullptr;
+}
+
+const SheetComponent *GeometryFieldContext::sheet() const
+{
+  return type_ == GeometryComponent::Type::Sheet ? static_cast<const SheetComponent *>(geometry_) :
+                                                   nullptr;
 }
 
 static std::optional<GeometryFieldContext> try_get_geometry_field_context(
@@ -674,7 +689,8 @@ const GeometryComponent *SampleIndexFunction::find_source_component(const Geomet
       GeometryComponent::Type::PointCloud,
       GeometryComponent::Type::Curve,
       GeometryComponent::Type::Instance,
-      GeometryComponent::Type::GreasePencil};
+      GeometryComponent::Type::GreasePencil,
+      GeometryComponent::Type::Sheet};
   for (const GeometryComponent::Type src_type : supported_types) {
     if (component_is_available(geometry, src_type, domain)) {
       return geometry.get_component(src_type);
@@ -1262,6 +1278,17 @@ std::optional<AttrDomain> try_detect_field_domain(const GeometryComponent &compo
     output_domain = domain;
     return true;
   };
+  if (component_type == GeometryComponent::Type::Sheet) {
+    for (const fn::FieldInput &input : field_inputs->inputs) {
+      if (const auto *geometry_input = dynamic_cast<const GeometryFieldInput *>(&input)) {
+        const auto domain = geometry_input->preferred_domain(component);
+        if (domain && !handle_domain(domain)) {
+          return std::nullopt;
+        }
+      }
+    }
+    return output_domain;
+  }
   if (component_type == GeometryComponent::Type::Mesh) {
     const MeshComponent &mesh_component = static_cast<const MeshComponent &>(component);
     const Mesh *mesh = mesh_component.get();

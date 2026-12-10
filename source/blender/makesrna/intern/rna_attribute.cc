@@ -156,6 +156,12 @@ static EnumPropertyItem domain_item_instance{
 static EnumPropertyItem domain_item_layer{
     int(AttrDomain::Layer), "LAYER", ICON_OUTLINER_DATA_GP_LAYER, "Layer", "Grease Pencil layer"};
 
+static EnumPropertyItem domain_item_sheet_body{int(AttrDomain::SheetBody),
+                                               "SHEET_BODY",
+                                               ICON_SURFACE_DATA,
+                                               "Sheet Body",
+                                               "An exact Sheet body"};
+
 const EnumPropertyItem rna_enum_attribute_domain_items[] = {
     domain_item_point,
     domain_item_edge,
@@ -164,6 +170,22 @@ const EnumPropertyItem rna_enum_attribute_domain_items[] = {
     domain_item_curve,
     domain_item_instance,
     domain_item_layer,
+    domain_item_sheet_body,
+    {int(AttrDomain::SheetFace),
+     "SHEET_FACE",
+     ICON_FACESEL,
+     "Sheet Face",
+     "Logical retained Sheet faces"},
+    {int(AttrDomain::SheetEdge),
+     "SHEET_EDGE",
+     ICON_EDGESEL,
+     "Sheet Edge",
+     "Logical Sheet edges, once per shared pair"},
+    {int(AttrDomain::SheetVertex),
+     "SHEET_VERTEX",
+     ICON_VERTEXSEL,
+     "Sheet Vertex",
+     "Current logical Sheet vertices"},
     {},
 };
 
@@ -217,6 +239,7 @@ const EnumPropertyItem rna_enum_attribute_domain_without_corner_items[] = {
     domain_item_curve,
     domain_item_instance,
     domain_item_layer,
+    domain_item_sheet_body,
     {},
 };
 
@@ -229,6 +252,22 @@ const EnumPropertyItem rna_enum_attribute_domain_with_auto_items[] = {
     domain_item_curve,
     domain_item_instance,
     domain_item_layer,
+    domain_item_sheet_body,
+    {int(AttrDomain::SheetFace),
+     "SHEET_FACE",
+     ICON_FACESEL,
+     "Sheet Face",
+     "Logical retained Sheet faces"},
+    {int(AttrDomain::SheetEdge),
+     "SHEET_EDGE",
+     ICON_EDGESEL,
+     "Sheet Edge",
+     "Logical Sheet edges, once per shared pair"},
+    {int(AttrDomain::SheetVertex),
+     "SHEET_VERTEX",
+     ICON_VERTEXSEL,
+     "Sheet Vertex",
+     "Current logical Sheet vertices"},
     {},
 };
 

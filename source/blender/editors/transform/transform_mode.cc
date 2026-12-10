@@ -58,7 +58,7 @@ eTfmMode transform_mode_really_used(bContext *C, eTfmMode mode)
 bool transdata_check_local_center(const TransInfo *t, short around)
 {
   return ((around == V3D_AROUND_LOCAL_ORIGINS) &&
-          ((t->options & (CTX_OBJECT | CTX_POSE_BONE)) ||
+          ((t->options & (CTX_OBJECT | CTX_POSE_BONE | CTX_SHEET_ELEMENTS)) ||
            /* Implicit: `(t->flag & T_EDIT)`. */
            ELEM(t->obedit_type,
                 OB_MESH,

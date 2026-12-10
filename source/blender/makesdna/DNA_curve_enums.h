@@ -27,6 +27,7 @@ ENUM_OPERATORS(eCurveTexspaceFlag)
 /** #Curve.flag */
 enum eCurveFlag : int {
   CU_3D = 1 << 0,
+  CU_2D = 0,  /* 2D mode (opposite of CU_3D) */
   CU_FRONT = 1 << 1,
   CU_BACK = 1 << 2,
   CU_PATH = 1 << 3,
@@ -128,6 +129,14 @@ enum eCurveOverflow : char {
 /** #Nurb.flag */
 enum eNurbFlag : short {
   CU_SMOOTH = 1 << 0,
+  CU_TRIMMED = 1 << 4,
+  /** The sheet face on this surface points against its surface normal (dU x dV). */
+  CU_NURB_FACE_REVERSED = 1 << 5,
+};
+
+/** #Nurb.flag2 */
+enum {
+  CU_SELECTED2 = 1 << 0,
 };
 ENUM_OPERATORS(eNurbFlag)
 
@@ -152,6 +161,8 @@ enum eNurbType : short {
   CU_PRIM_DONUT = 0x600,
   /* 5 points,  5th order straight line (for anim path) */
   CU_PRIM_PATH = 0x700,
+  /* Trimmed NURBS surface */
+  CU_PRIM_TRIM = 0x800,
 };
 
 /* Nurb.flagu, Nurb.flagv */
@@ -160,6 +171,14 @@ enum eNurbKnotFlag : short {
   CU_NURB_ENDPOINT = 1 << 1,
   CU_NURB_BEZIER = 1 << 2,
   CU_NURB_CUSTOM = 1 << 3,
+  CU_NURB_CUSTOMKNOT = 1 << 4,
+};
+
+/* trim curve type */
+enum {
+  CU_TRIM_SUB = 1, /* boolean SUB */
+  CU_TRIM_AND = 2, /* boolean AND */
+  CU_TRIM_ADD = 3, /* boolean ADD */
 };
 ENUM_OPERATORS(eNurbKnotFlag)
 

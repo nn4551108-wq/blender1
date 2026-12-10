@@ -55,6 +55,10 @@ GeometryComponentPtr GeometryComponent::create(Type component_type)
       return GeometryComponentPtr(new GeometryComponentEditData());
     case Type::GreasePencil:
       return GeometryComponentPtr(new GreasePencilComponent());
+    case Type::Sheet:
+      return GeometryComponentPtr(new SheetComponent());
+    case Type::Sketch:
+      return GeometryComponentPtr(new SketchComponent());
   }
   BLI_assert_unreachable();
   return {};
@@ -700,7 +704,9 @@ bool attribute_is_builtin_on_component_type(const GeometryComponent::Type type,
              curves_component->attributes()->is_builtin(name);
     }
     case GeometryComponent::Type::Volume:
-    case GeometryComponent::Type::Edit: {
+    case GeometryComponent::Type::Edit:
+    case GeometryComponent::Type::Sheet:
+    case GeometryComponent::Type::Sketch: {
       return false;
     }
   }

@@ -191,6 +191,14 @@ static void join_volumes(const Span<const GeometryComponent *> /*src_components*
    * of the grids. The cell size of the resulting volume has to be determined somehow. */
 }
 
+static void join_sketches(const Span<const GeometryComponent *> src_components,
+                          GeometrySet &result)
+{
+  /* A sketch is one solved system of constraints: two are not merged into one. The first one
+   * goes on (GN9 of memo/geometry_nodes_port_plan.md). */
+  result.add(*src_components.first());
+}
+
 static void join_component_type(const bke::GeometryComponent::Type component_type,
                                 const Span<GeometrySet> src_geometry_sets,
                                 const bke::AttributeFilter &attribute_filter,
@@ -219,6 +227,9 @@ static void join_component_type(const bke::GeometryComponent::Type component_typ
       return;
     case bke::GeometryComponent::Type::Volume:
       join_volumes(components, result);
+      return;
+    case bke::GeometryComponent::Type::Sketch:
+      join_sketches(components, result);
       return;
     default:
       break;
@@ -264,7 +275,9 @@ GeometrySet join_geometries(
        GeometryComponent::Type::Volume,
        GeometryComponent::Type::Curve,
        GeometryComponent::Type::GreasePencil,
-       GeometryComponent::Type::Edit});
+       GeometryComponent::Type::Edit,
+       GeometryComponent::Type::Sheet,
+       GeometryComponent::Type::Sketch});
 
   const Span<GeometryComponent::Type> types_to_join = component_types_to_join.has_value() ?
                                                           *component_types_to_join :

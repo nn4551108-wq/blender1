@@ -20,6 +20,16 @@
 
 namespace blender {
 
+/** View an untyped list as #ListBaseT so it can be iterated with a range-for. */
+template<typename T> inline ListBaseT<T> &listbase_typed(ListBase &list)
+{
+  return reinterpret_cast<ListBaseT<T> &>(list);
+}
+template<typename T> inline const ListBaseT<T> &listbase_typed(const ListBase &list)
+{
+  return reinterpret_cast<const ListBaseT<T> &>(list);
+}
+
 /**
  * Returns the position of \a vlink within \a listbase, numbering from 0, or -1 if not found.
  */

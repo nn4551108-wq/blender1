@@ -82,14 +82,14 @@ bool ED_numinput_double_is_int(double value)
 
 /* ************************** NUMINPUT **************************** */
 
-void initNumInput(NumInput *n)
+void initNumInput(NumInput *n, const bool full_edit)
 {
   n->idx_max = 0;
   n->unit_sys = USER_UNIT_NONE;
   std::fill_n(n->unit_type, NUM_MAX_ELEMENTS, B_UNIT_NONE);
   n->unit_use_radians = false;
 
-  n->flag = 0;
+  n->flag = full_edit ? NUM_EDIT_FULL : 0;
   std::fill_n(n->val_flag, NUM_MAX_ELEMENTS, 0);
   zero_v3(n->val);
   std::fill_n(n->val_no_units, NUM_MAX_ELEMENTS, 0.0);
@@ -99,6 +99,11 @@ void initNumInput(NumInput *n)
   n->idx = 0;
   n->str[0] = '\0';
   n->str_cur = 0;
+}
+
+void initNumInput(NumInput *n)
+{
+  initNumInput(n, false);
 }
 
 void outputNumInput(NumInput *n, char *str, const UnitSettings &unit_settings)
@@ -201,6 +206,21 @@ bool hasNumInput(const NumInput *n)
   }
 
   return false;
+}
+
+bool hasNumInputIndex(const NumInput *n, const int idx)
+{
+  return idx >= 0 && idx <= n->idx_max && (n->val_flag[idx] & NUM_EDITED);
+}
+
+bool isNumInputValid(const NumInput *n)
+{
+  for (int i = 0; i <= n->idx_max; i++) {
+    if ((n->val_flag[i] & NUM_EDITED) && (n->val_flag[i] & NUM_INVALID)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 bool applyNumInput(NumInput *n, float *vec)
