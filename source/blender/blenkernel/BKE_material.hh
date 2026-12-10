@@ -234,6 +234,7 @@ void BKE_id_material_eval_assign(ID *id, int slot, Material *material);
  * material to be overwritten by object-linked materials.
  */
 void BKE_id_material_eval_ensure_default_slot(ID *id);
+bool BKE_id_material_eval_clear(ID *id);
 
 /** \} */
 

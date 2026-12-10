@@ -58,6 +58,9 @@ static void assign_material_to_id_geometry(ID *id,
      * slot so that the faces that aren't selected can still refer to the default material. */
     BKE_id_material_eval_ensure_default_slot(id);
   }
+  else {
+    BKE_id_material_eval_clear(id);
+  }
 
   int new_index = -1;
   const int orig_materials_num = *BKE_id_material_len_p(id);

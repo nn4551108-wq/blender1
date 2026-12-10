@@ -725,18 +725,7 @@ Material *BKE_id_material_pop(Main *bmain, ID *id, int index_i)
 
 void BKE_id_material_clear(Main *bmain, ID *id)
 {
-  Material ***matar = BKE_id_material_array_p(id);
-  if (matar) {
-    short *totcol = BKE_id_material_len_p(id);
-
-    while ((*totcol)--) {
-      id_us_min(id_cast<ID *>((*matar)[*totcol]));
-    }
-    *totcol = 0;
-    if (*matar) {
-      MEM_delete(*matar);
-      *matar = nullptr;
-    }
+  if (BKE_id_material_eval_clear(id)) {
 
     BKE_objects_materials_sync_length_all(bmain, id);
     material_data_index_clear_id(id);
@@ -966,6 +955,25 @@ void BKE_id_material_eval_ensure_default_slot(ID *id)
   if (*len_ptr == 0) {
     BKE_id_material_eval_assign(id, 1, nullptr);
   }
+}
+
+bool BKE_id_material_eval_clear(ID *id)
+{
+  Material ***matar = BKE_id_material_array_p(id);
+  if (matar) {
+    short *totcol = BKE_id_material_len_p(id);
+
+    while ((*totcol)--) {
+      id_us_min(id_cast<ID *>((*matar)[*totcol]));
+    }
+    *totcol = 0;
+    if (*matar) {
+      MEM_delete(*matar);
+      *matar = nullptr;
+    }
+    return true;
+  }
+  return false;
 }
 
 int BKE_object_material_index_get(Object *ob, const Material *ma)
