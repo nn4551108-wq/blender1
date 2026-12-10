@@ -270,9 +270,9 @@ struct Line {
                 grid.step_offset(ws_line.plane, ws_line.axis, ws_line.level);
     /* Apply additional SpaceImage constraints. */
     if (flag_test(grid.flags, GRID_SIMA)) {
-      /* Hardcode z to place the grid in front of/behind image overlays, and always behind mesh
-       * UVs. See `overlay_edit_uv_edges_vert.glsl` for the full z-order. */
-      ws_line.P.z = flag_test(grid.flags, GRID_OVER_IMAGE) ? 0.74f : 0.76f;
+      /* Set z to place the grid in front of/behind images/UDIMS (#156275), and always behind the
+       * UV mesh. See `overlay_edit_uv.bsl.hh` for the full z-order. */
+      ws_line.P.z = flag_test(grid.flags, GRID_OVER_IMAGE) ? 0.45f : 0.76f;
     }
     return ws_line;
   }
