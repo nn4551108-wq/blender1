@@ -1481,7 +1481,7 @@ static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
                                       const PaintTileData &tile,
                                       const PixelRun &run,
                                       const MutableSpan<PixelT> image_pixels,
-                                      PaintLocalData &tls)
+                                      Vector<float4> &paint_pixels)
 {
   PRF_scope(ProfileCategory::Editor);
   BLI_assert(run.opacities.size() == run.size);
@@ -1522,8 +1522,7 @@ static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
 
     const MutableSpan<PixelT> range_pixels = image_pixels.slice(run_range);
     foreach_non_zero_span(flows, [&](const int start, const int span_size) {
-      tls.paint_blend_pixels.resize(span_size);
-      const MutableSpan<float4> paint_pixels = tls.paint_blend_pixels;
+      paint_pixels.resize(span_size);
       for (const int i : IndexRange(span_size)) {
         const int index = start + i;
         /* Mix the dab into the stroke color. Its alpha approaches 1.0f. */
@@ -1540,7 +1539,7 @@ static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
                                             orig_pixels[index]);
       }
       scene_linear_to_buffer<PixelT>(
-          tile.processors, paint_pixels, range_pixels.slice(start, span_size));
+          tile.processors, paint_pixels.as_mutable_span(), range_pixels.slice(start, span_size));
     });
 
     run_offset += slice_size;
@@ -1561,7 +1560,7 @@ static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
                                       const ColorsT colors,
                                       const PaintTileData &tile,
                                       const PixelRun &run,
-                                      PaintLocalData &tls)
+                                      Vector<float4> &paint_pixels)
 {
   const int img_index = run.y * tile.image_buffer.x + run.x;
   if (std::holds_alternative<MutableSpan<float4>>(tile.buffer)) {
@@ -1571,7 +1570,7 @@ static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
         tile,
         run,
         std::get<MutableSpan<float4>>(tile.buffer).slice(img_index, run.size),
-        tls);
+        paint_pixels);
   }
   else {
     paint_blend_stroke_pixels<uchar4>(
@@ -1580,7 +1579,7 @@ static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
         tile,
         run,
         std::get<MutableSpan<uchar4>>(tile.buffer).slice(img_index, run.size),
-        tls);
+        paint_pixels);
   }
 }
 
@@ -1636,8 +1635,11 @@ static void do_paint_pixels_from_source_texture(const PaintStepContext &ctx,
                                           run.factors,
                                           tls.texture_colors);
                 if (ctx.limit_stroke_opacity) {
-                  paint_blend_stroke_pixels(
-                      blend_settings, TexturePaintColor{tls.texture_colors}, tile, run, tls);
+                  paint_blend_stroke_pixels(blend_settings,
+                                            TexturePaintColor{tls.texture_colors},
+                                            tile,
+                                            run,
+                                            tls.paint_blend_pixels);
                 }
                 else {
                   paint_blend_pixels(blend_settings,
@@ -1662,14 +1664,15 @@ static void do_paint_pixels(const PaintStepContext &ctx,
   PRF_scope(ProfileCategory::Editor);
 
   if (ctx.limit_stroke_opacity) {
-    foreach_run(ctx,
-                image_data,
-                node,
-                pixel_node,
-                [&](const PaintTileData &tile, const PixelRun &run, PaintLocalData &tls) {
-                  paint_blend_stroke_pixels(
-                      blend_settings, SinglePaintColor{brush_color}, tile, run, tls);
-                });
+    foreach_run(
+        ctx,
+        image_data,
+        node,
+        pixel_node,
+        [&](const PaintTileData &tile, const PixelRun &run, PaintLocalData &tls) {
+          paint_blend_stroke_pixels(
+              blend_settings, SinglePaintColor{brush_color}, tile, run, tls.paint_blend_pixels);
+        });
   }
   else {
     foreach_run(ctx,
