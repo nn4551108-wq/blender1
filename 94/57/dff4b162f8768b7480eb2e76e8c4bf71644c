@@ -12,3 +12,4 @@ Referenced by commit b79316105940b00d7a51faf663484544487dc4d4, Fix: Core: Dynami
 Referenced by commit 70aa7e1f8e6e0f07d4c726b0d8e85066a56b00bc, Fix: Core: Different DynOverride properties get same rna id, or too long ones
 Referenced by issue #167972, Using a driver for camera focal length stopped working
 Referenced by pull request #167995, Fix #167972: Drivers on object data not updating in viewport
+Referenced by commit 470183e43cd904422e966b42587479c27bb627f1, Fix #167972: Drivers on object data not updating in viewport
