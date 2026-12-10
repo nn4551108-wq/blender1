@@ -107,12 +107,20 @@ struct ImageData : NonCopyable {
 };
 
 /** Canvas image colors as seen from the view, used as the source of the clone brush. */
-struct CloneSourceTexture {
+class CloneSourceTexture {
+ private:
   /** Region space position of the first pixel. */
-  int2 offset = int2(0);
-  int2 size = int2(0);
+  int2 offset_ = int2(0);
+  int2 size_ = int2(0);
   /** Premultiplied scene linear colors, transparent where no visible surface was hit. */
-  Array<float4> colors;
+  Array<float4, 0> colors_ = {};
+
+ public:
+  CloneSourceTexture() = default;
+  CloneSourceTexture(const int2 &offset, const int2 &size, Array<float4, 0> colors)
+      : offset_(offset), size_(size), colors_(std::move(colors))
+  {
+  }
 
   /** Bilinear sample at a region space position, transparent outside of the texture. */
   float4 sample(const float2 &position) const;

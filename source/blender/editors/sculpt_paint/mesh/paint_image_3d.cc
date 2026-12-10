@@ -1929,14 +1929,14 @@ static void paint_constant_color(const Depsgraph &depsgraph,
 
 float4 CloneSourceTexture::sample(const float2 &position) const
 {
-  const float2 source_position = position - float2(this->offset);
+  const float2 source_position = position - float2(offset_);
   const int2 src = int2(math::floor(source_position));
   const float2 frac = source_position - float2(src);
   const auto texel = [&](const int x, const int y) -> float4 {
-    if (x < 0 || y < 0 || x >= this->size.x || y >= this->size.y) {
+    if (x < 0 || y < 0 || x >= size_.x || y >= size_.y) {
       return float4(0.0f);
     }
-    return this->colors[y * this->size.x + x];
+    return colors_[y * size_.x + x];
   };
   const float4 a = math::interpolate(texel(src.x, src.y), texel(src.x + 1, src.y), frac.x);
   const float4 b = math::interpolate(texel(src.x, src.y + 1), texel(src.x + 1, src.y + 1), frac.x);
@@ -2011,43 +2011,42 @@ static CloneSourceTexture sample_clone_source_texture(const Depsgraph &depsgraph
   const ViewContext &vc = *ob.runtime->sculpt_session->cache->vc;
   const ARegion &region = *vc.region;
 
-  CloneSourceTexture texture;
   const int2 min = math::max(region_bounds.min, int2(0));
   const int2 max = math::min(region_bounds.max, int2(region.winx, region.winy) - 1);
   if (min.x > max.x || min.y > max.y) {
-    return texture;
+    return CloneSourceTexture();
   }
-  texture.offset = min;
-  texture.size = max - min + 1;
-  texture.colors.reinitialize(int64_t(texture.size.x) * int64_t(texture.size.y));
+  const int2 offset = min;
+  const int2 size = max - min + 1;
 
   const Object &ob_eval = *DEG_get_evaluated(&depsgraph, &ob);
   const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(&ob_eval);
   if (mesh_eval == nullptr || mesh_eval->faces_num == 0) {
-    return texture;
+    return CloneSourceTexture();
   }
   const StringRef active_uv_name = mesh_eval->active_uv_map_name();
   const bke::AttributeAccessor attributes = mesh_eval->attributes();
   const VArraySpan uv_map = *attributes.lookup<float2>(active_uv_name, bke::AttrDomain::Corner);
   if (uv_map.is_empty()) {
-    return texture;
+    return CloneSourceTexture();
   }
   const Span<int3> corner_tris = mesh_eval->corner_tris();
   const bke::bvh::Tree &bvh = mesh_eval->bvh_tris();
   const float4x4 &world_to_object = ob_eval.world_to_object();
 
-  threading::parallel_for(IndexRange(texture.size.y), 1, [&](const IndexRange rows) {
+  Array<float4, 0> colors(int64_t(size.x) * int64_t(size.y));
+  threading::parallel_for(IndexRange(size.y), 1, [&](const IndexRange rows) {
     for (const int y : rows) {
-      threading::parallel_for(IndexRange(texture.size.x), 256, [&](const IndexRange columns) {
+      threading::parallel_for(IndexRange(size.x), 256, [&](const IndexRange columns) {
         for (const int x : columns) {
-          const float2 position(texture.offset + int2(x, y));
-          const int index = y * texture.size.x + x;
+          const float2 position(offset + int2(x, y));
+          const int index = y * size.x + x;
           float3 start;
           float3 end;
           if (!ED_view3d_win_to_segment_clipped(
                   vc.depsgraph, vc.region, vc.v3d, position, start, end, true))
           {
-            texture.colors[index] = float4(0.0f);
+            colors[index] = float4(0.0f);
             continue;
           }
           start = math::transform_point(world_to_object, start);
@@ -2056,19 +2055,19 @@ static CloneSourceTexture sample_clone_source_texture(const Depsgraph &depsgraph
           const std::optional<bke::bvh::RayHit> hit = bvh.ray_intersect(
               bke::bvh::Ray(start, end - start, 1.0f));
           if (!hit) {
-            texture.colors[index] = float4(0.0f);
+            colors[index] = float4(0.0f);
             continue;
           }
           const float2 uv = bke::mesh_surface_sample::sample_corner_attribute_with_bary_coords(
               hit->bary_coord, corner_tris[hit->index], uv_map);
           const float4 color = sample_canvas_image(image_data, uv);
-          texture.colors[index] = color;
+          colors[index] = color;
         }
       });
     }
   });
 
-  return texture;
+  return CloneSourceTexture(offset, size, std::move(colors));
 }
 
 static std::optional<float2> project_to_region(const ARegion &region,
