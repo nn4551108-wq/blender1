@@ -1197,6 +1197,17 @@ static bool but_update_from_old_block(Block *block,
       textbox->placeholder_wrap_cache = std::move(old_textbox->placeholder_wrap_cache);
     }
   }
+  else if (ELEM(but->type, ButtonType::HsvCube, ButtonType::HsvCircle) && oldbut->custom_data &&
+           but->custom_data)
+  {
+    const ColorPicker *old_cpicker = static_cast<const ColorPicker *>(oldbut->custom_data);
+    ColorPicker *cpicker = static_cast<ColorPicker *>(but->custom_data);
+    if (old_cpicker->is_init) {
+      copy_v3_v3(cpicker->hsv_perceptual, old_cpicker->hsv_perceptual);
+      copy_v3_v3(cpicker->hsv_perceptual_init, old_cpicker->hsv_perceptual_init);
+      cpicker->is_init = true;
+    }
+  }
 
   if (oldbut->active || oldbut->semi_modal_state) {
     /* Move button over from oldblock to new block. */

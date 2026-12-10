@@ -105,6 +105,15 @@ void template_color_picker(Layout *layout,
 
   but->custom_data = cpicker;
 
+  if (!cpicker->is_init) {
+    float rgba[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    RNA_property_float_get_array_at_most(ptr, prop, rgba, ARRAY_SIZE(rgba));
+    scene_linear_to_perceptual_space(but, rgba);
+    color_picker_rgb_to_hsv(rgba, cpicker->hsv_perceptual);
+    copy_v3_v3(cpicker->hsv_perceptual_init, cpicker->hsv_perceptual);
+    cpicker->is_init = true;
+  }
+
   cpicker->use_color_lock = lock;
   cpicker->use_color_cubic = cubic;
   cpicker->use_luminosity_lock = lock_luminosity;
