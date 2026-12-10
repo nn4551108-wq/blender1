@@ -661,7 +661,7 @@ static std::optional<float3> clone_source_raycast(const Depsgraph &depsgraph,
   if (!hit) {
     return std::nullopt;
   }
-  return math::transform_point(ob_eval.object_to_world(), hit->position(ray));
+  return hit->position(ray);
 }
 
 static void clone_source_location_set(
@@ -677,7 +677,8 @@ static void clone_source_location_set(
     const RegionView3D &rv3d = *CTX_wm_region_view3d(C);
     float3 location;
     ED_view3d_win_to_3d(&v3d, &region, -float3(rv3d.ofs), position, location);
-    ss.texture_paint.paint_clone_source_location = location;
+    ss.texture_paint.paint_clone_source_location = math::transform_point(ob.world_to_object(),
+                                                                         location);
   }
   ss.texture_paint.paint_clone_source_offset.reset();
   ED_region_tag_redraw(&region);

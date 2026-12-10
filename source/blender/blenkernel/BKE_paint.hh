@@ -369,7 +369,7 @@ struct PersistentMultiresData {
 };
 
 struct TexturePaintSession {
-  /** World space location of the clone source on the mesh surface. */
+  /** Object space location of the clone source, usually on the mesh surface. */
   std::optional<float3> paint_clone_source_location;
   /**
    * Region space offset from the mouse to the #paint_clone_source_location (projected in 2d region

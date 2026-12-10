@@ -1348,11 +1348,11 @@ static void paint_draw_cursor(bContext *C, const int2 &xy, const float2 &tilt, v
                                      mouse + *ss.texture_paint.paint_clone_source_offset);
     }
     else if (ss.texture_paint.paint_clone_source_location) {
+      const float3 location = math::transform_point(pcontext.vc.obact->object_to_world(),
+                                                    *ss.texture_paint.paint_clone_source_location);
       float2 source;
-      if (ED_view3d_project_float_global(pcontext.region,
-                                         *ss.texture_paint.paint_clone_source_location,
-                                         source,
-                                         V3D_PROJ_TEST_CLIP_NEAR) == V3D_PROJ_RET_OK)
+      if (ED_view3d_project_float_global(
+              pcontext.region, location, source, V3D_PROJ_TEST_CLIP_NEAR) == V3D_PROJ_RET_OK)
       {
         paint_cursor_draw_clone_source(pcontext, source);
       }
