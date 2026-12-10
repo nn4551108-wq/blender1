@@ -49,6 +49,32 @@
 
 namespace blender::ed::animfilter {
 
+bool get_actiongroup_color(const bActionGroup *agrp, uchar4 &r_color)
+{
+  if (!agrp) {
+    return false;
+  }
+
+  const int8_t color_index = agrp->customCol;
+  if (color_index == 0) {
+    return false;
+  }
+
+  const ThemeWireColor *wire_color;
+  if (color_index < 0) {
+    wire_color = &agrp->cs;
+  }
+  else {
+    const bTheme *btheme = ui::theme::theme_get();
+    wire_color = &btheme->tarm[(color_index - 1)];
+  }
+
+  r_color[0] = wire_color->solid[0];
+  r_color[1] = wire_color->solid[1];
+  r_color[2] = wire_color->solid[2];
+  return true;
+}
+
 uchar4 channel_color_from_rna_pointer(const PointerRNA &ptr)
 {
   uchar4 color(0, 0, 0, 0);
@@ -76,6 +102,12 @@ uchar4 channel_color_from_rna_pointer(const PointerRNA &ptr)
            ptr.type == RNA_GreasePencilLayerGroup || ptr.type == RNA_ShapeKey)
   {
     blender::ui::theme::get_color_4ubv(TH_GROUP, color);
+  }
+  if (ptr.type == RNA_ActionGroup) {
+    blender::ui::theme::get_color_4ubv(TH_GROUP, color);
+    if ((U.animation_flag & USER_ANIM_SHOW_CHANNEL_GROUP_COLORS)) {
+      get_actiongroup_color(reinterpret_cast<bActionGroup *>(ptr.data), color);
+    }
   }
   return color;
 }
@@ -308,9 +340,20 @@ void draw_dopesheet_key_area(SummaryChannel &root,
         if (!is_channel_visible(v2d, row_top, channel_step)) {
           return;
         }
-        uchar4 color = channel_color_from_rna_pointer(channel.source());
+        uchar4 color(0);
         if (channel.type() == AnimationChannelType::DATA) {
+          DataChannel &data_channel = static_cast<DataChannel &>(channel);
           blender::ui::theme::get_color_4ubv(TH_CHANNEL, color);
+          if ((U.animation_flag & USER_ANIM_SHOW_CHANNEL_GROUP_COLORS) &&
+              data_channel.data_type() == DataChannelType::FCURVE)
+          {
+            FCurve *fcurve = data_channel.get_source<FCurve>();
+            get_actiongroup_color(fcurve->grp, color);
+            color[3] = 32;
+          }
+        }
+        else {
+          color = channel_color_from_rna_pointer(channel.source());
         }
         immUniformColor4ubv(color);
         immRectf(pos,

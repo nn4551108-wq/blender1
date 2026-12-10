@@ -139,32 +139,6 @@ static uchar4 get_fcurve_color(FCurve &fcurve)
   return color;
 }
 
-static bool get_actiongroup_color(const bActionGroup *agrp, uchar4 &r_color)
-{
-  if (!agrp) {
-    return false;
-  }
-
-  const int8_t color_index = agrp->customCol;
-  if (color_index == 0) {
-    return false;
-  }
-
-  const ThemeWireColor *wire_color;
-  if (color_index < 0) {
-    wire_color = &agrp->cs;
-  }
-  else {
-    const bTheme *btheme = ui::theme::theme_get();
-    wire_color = &btheme->tarm[(color_index - 1)];
-  }
-
-  r_color[0] = wire_color->solid[0];
-  r_color[1] = wire_color->solid[1];
-  r_color[2] = wire_color->solid[2];
-  return true;
-}
-
 static BIFIconID icon_for_channel_setting(const ChannelSettingKey key,
                                           const ChannelSettingValue value)
 {
