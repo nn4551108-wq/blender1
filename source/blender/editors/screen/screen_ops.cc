@@ -3897,7 +3897,7 @@ static wmOperatorStatus frame_offset_exec(bContext *C, wmOperator *op)
   }
 
   int delta = RNA_int_get(op->ptr, "delta");
-  const bool stop_playback_after = RNA_boolean_get(op->ptr, "stop_playback");
+  const bool should_stop_playback = RNA_boolean_get(op->ptr, "stop_playback");
 
   /* In order to jump from e.g. 1.5 to 1 the delta needs to be incremented by 1 since the sub-frame
    * is always zeroed. Otherwise it would jump to 0. */
@@ -3916,7 +3916,7 @@ static wmOperatorStatus frame_offset_exec(bContext *C, wmOperator *op)
   }
   scene->r.subframe = 0.0f;
 
-  if (stop_playback_after) {
+  if (should_stop_playback) {
     stop_playback(C);
   }
 
