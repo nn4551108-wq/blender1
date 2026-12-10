@@ -780,11 +780,6 @@ static SeqResult input_preprocess(const RenderData *context,
                                           !do_scale_to_render_size,
                                           preview_scale_factor);
     }
-    else {
-      /* A non-invertible transform (e.g. zero scale) makes the strip invisible, keep the cleared
-       * transparent buffer. */
-      transformed_ibuf->color_mode = ImColorMode::RGBA;
-    }
     if (!result.is_opaque_before_transform) {
       transformed_ibuf->color_mode = ImColorMode::RGBA;
     }
