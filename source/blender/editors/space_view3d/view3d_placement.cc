@@ -236,10 +236,6 @@ static bool idp_snap_calc_incremental(
     return false;
   }
 
-  if (scene->toolsettings->snap_mode & SCE_SNAP_TO_GRID) {
-    co_relative = nullptr;
-  }
-
   if (co_relative != nullptr) {
     sub_v3_v3(co, co_relative);
   }
@@ -1252,8 +1248,9 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
         }
 
         if (ipd->use_snap && (ipd->snap_to & (SCE_SNAP_TO_GRID | SCE_SNAP_TO_INCREMENT))) {
+          const float *co_relative = (ipd->snap_to & SCE_SNAP_TO_GRID) ? nullptr : ipd->co_src;
           if (idp_snap_calc_incremental(
-                  ipd->scene, ipd->v3d, ipd->region, ipd->co_src, ipd->step[STEP_BASE].co_dst))
+                  ipd->scene, ipd->v3d, ipd->region, co_relative, ipd->step[STEP_BASE].co_dst))
           {
           }
         }
@@ -1276,8 +1273,9 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
         }
 
         if (ipd->use_snap && (ipd->snap_to & (SCE_SNAP_TO_GRID | SCE_SNAP_TO_INCREMENT))) {
+          const float *co_relative = (ipd->snap_to & SCE_SNAP_TO_GRID) ? nullptr : ipd->co_src;
           if (idp_snap_calc_incremental(
-                  ipd->scene, ipd->v3d, ipd->region, ipd->co_src, ipd->step[STEP_DEPTH].co_dst))
+                  ipd->scene, ipd->v3d, ipd->region, co_relative, ipd->step[STEP_DEPTH].co_dst))
           {
           }
         }
