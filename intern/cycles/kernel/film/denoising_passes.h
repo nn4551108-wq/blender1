@@ -109,7 +109,9 @@ ccl_device_forceinline void film_write_denoising_features_surface(KernelGlobals 
 
     /* All closures contribute to the normal feature, but only diffuse-like ones to the albedo. */
     /* If far-field hair, use fiber tangent as feature instead of normal. */
-    normal += (sc->type == CLOSURE_BSDF_HAIR_HUANG_ID ? safe_normalize(sd->dPdu) : sc->N) *
+    /* Use the geometry normal instead of the shader normal when world-space normals is enabled. */
+    const bool use_world_normals = kernel_data.film.denoising_pass_options_flag & DENOISING_PASS_USE_WORLD_NORMALS;
+    normal += (sc->type == CLOSURE_BSDF_HAIR_HUANG_ID ? safe_normalize(sd->dPdu) : (use_world_normals ? sd->Ng : sc->N)) *
               closure_weight;
 
     /* bsdf_get_specular_roughness_squared returns GGX alpha squared (alpha_x*alpha_y). Use sqrtf
