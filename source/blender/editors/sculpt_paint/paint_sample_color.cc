@@ -239,7 +239,6 @@ static std::optional<float3> sample_texture_paint_color(
     rgba_f = interp == SHD_INTERP_CLOSEST ? imbuf::interpolate_nearest_wrap_fl(ibuf, u, v) :
                                             imbuf::interpolate_bilinear_wrap_fl(ibuf, u, v);
     rgba_f = math::clamp(rgba_f, 0.0f, 1.0f);
-    straight_to_premul_v4(rgba_f);
   }
   else {
     uchar4 rgba = interp == SHD_INTERP_CLOSEST ? imbuf::interpolate_nearest_wrap_byte(ibuf, u, v) :
@@ -249,6 +248,7 @@ static std::optional<float3> sample_texture_paint_color(
     if (!ibuf->colorspace_is_data()) {
       IMB_colormanagement_colorspace_to_scene_linear_v3(rgba_f, ibuf->byte_buffer.colorspace);
     }
+    straight_to_premul_v4(rgba_f);
   }
   return rgba_f.xyz();
 }
