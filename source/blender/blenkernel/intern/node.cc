@@ -16,8 +16,8 @@
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <optional>
-#include <xxhash.h>
 
 /* Allow using deprecated functionality for .blend file I/O. */
 #define DNA_DEPRECATED_ALLOW
@@ -46,6 +46,7 @@
 #include "BLI_math_rotation_types.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_math_vector_c.hh"
+#include "BLI_multi_value_map.hh"
 #include "BLI_rand.hh"
 #include "BLI_set.hh"
 #include "BLI_stack.hh"
@@ -3347,28 +3348,6 @@ void socket_value_copy_content(const eNodeSocketDatatype type,
   }
 }
 
-static bool compare_raw_data(const void *a, const void *b)
-{
-  if (a == nullptr || b == nullptr) {
-    return a == b;
-  }
-  const size_t size_a = MEM_allocN_len(a);
-  const size_t size_b = MEM_allocN_len(b);
-  if (size_a != size_b) {
-    return false;
-  }
-  return std::memcmp(a, b, size_a) == 0;
-}
-
-static uint64_t hash_raw_data(const void *data)
-{
-  if (data == nullptr) {
-    return 0;
-  }
-  const size_t size = MEM_allocN_len(data);
-  return get_default_hash(size, XXH3_64bits(data, size));
-}
-
 template<typename T> static uint64_t hash_socket_components(const Span<T> values)
 {
   uint64_t hash = get_default_hash(values.size());
@@ -3419,14 +3398,32 @@ uint64_t socket_default_value_hash(const bNodeSocket &socket)
     case SOCK_MENU:
       value_hash = get_default_hash(socket.default_value_typed<bNodeSocketValueMenu>()->value);
       break;
-    default:
-      value_hash = hash_raw_data(socket.default_value);
+    case SOCK_OBJECT:
+    case SOCK_IMAGE:
+    case SOCK_COLLECTION:
+    case SOCK_TEXTURE:
+    case SOCK_MATERIAL:
+    case SOCK_FONT:
+    case SOCK_SCENE:
+    case SOCK_TEXT_ID:
+    case SOCK_MASK:
+    case SOCK_SOUND:
+      value_hash = get_default_hash(socket_value_get_id_ptr(socket.type, socket.default_value));
       break;
+    case SOCK_MATRIX:
+    case SOCK_CUSTOM:
+    case SOCK_SHADER:
+    case SOCK_GEOMETRY:
+    case SOCK_BUNDLE:
+    case SOCK_CLOSURE:
+      /* Unknown types never compare equal. */
+      break;
+      /* Not using default to get a compiler warning when new unhandled types are added. */
   }
   return get_default_hash(socket.type, true, value_hash);
 }
 
-bool socket_default_value_compare(const bNodeSocket &sock_a, const bNodeSocket &sock_b)
+bool socket_default_value_equal(const bNodeSocket &sock_a, const bNodeSocket &sock_b)
 {
   if (sock_a.type != sock_b.type) {
     return false;
@@ -3483,125 +3480,57 @@ bool socket_default_value_compare(const bNodeSocket &sock_a, const bNodeSocket &
     case SOCK_MENU:
       return static_cast<const bNodeSocketValueMenu *>(sockval_a)->value ==
              static_cast<const bNodeSocketValueMenu *>(sockval_b)->value;
-    /* ID-reference sockets (object, image, material, ...) hold pointers; a shallow comparison of
-     * the pointer is exactly what deduplication needs (same referenced ID). Any remaining types
-     * fall back to the conservative raw comparison. */
-    default:
-      /* Fallback: Shallow comparison of raw data pointer. */
-      return compare_raw_data(sockval_a, sockval_b);
+    case SOCK_OBJECT:
+    case SOCK_IMAGE:
+    case SOCK_COLLECTION:
+    case SOCK_TEXTURE:
+    case SOCK_MATERIAL:
+    case SOCK_FONT:
+    case SOCK_SCENE:
+    case SOCK_TEXT_ID:
+    case SOCK_MASK:
+    case SOCK_SOUND:
+      return socket_value_get_id_ptr(type, const_cast<void *>(sockval_a)) ==
+             socket_value_get_id_ptr(type, const_cast<void *>(sockval_b));
+    case SOCK_MATRIX:
+    case SOCK_CUSTOM:
+    case SOCK_SHADER:
+    case SOCK_GEOMETRY:
+    case SOCK_BUNDLE:
+    case SOCK_CLOSURE:
+      break;
+      /* Not using default to get a compiler warning when new unhandled types are added. */
   }
+  /* Unknown types can't be compared. */
+  return false;
 }
 
 uint64_t node_storage_hash(const bNode &node)
 {
-  return get_default_hash(node.type_legacy, hash_raw_data(node.storage));
+  return get_default_hash(node.type_legacy, node.storage != nullptr);
 }
 
-bool node_storage_compare(const bNode &node_a, const bNode &node_b)
+bool node_storage_equal(const bNode &node_a, const bNode &node_b)
 {
   if (node_a.type_legacy != node_b.type_legacy) {
     return false;
   }
-  const void *storage_a = node_a.storage;
-  const void *storage_b = node_b.storage;
-
-  switch (node_a.type_legacy) {
-    /* TODO(@chrismile): Only a shallow comparison is currently implemented. This is not sufficient
-     * to compare storage types containing pointers. For the current use case (node deduplication),
-     * it is functionally sufficient to do a conservative comparison and pass on a deduplication
-     * opportunity that would require a deep equality comparison. */
-    default:
-      /* Fallback: Shallow comparison of raw data pointer. */
-      return compare_raw_data(storage_a, storage_b);
+  if (node_a.storage == nullptr || node_b.storage == nullptr) {
+    return node_a.storage == node_b.storage;
   }
+  /* Nodes with storage must provide their own #bNodeType::deduplicate_equal. */
+  return false;
 }
 
-static uint64_t node_property_hash(const IDProperty *property)
-{
-  if (!property) {
-    return 0;
-  }
-  uint64_t value_hash = 0;
-  switch (property->type) {
-    case IDP_INT:
-      value_hash = get_default_hash(IDP_int_get(property));
-      break;
-    case IDP_FLOAT:
-      value_hash = get_default_hash(IDP_float_get(property));
-      break;
-    case IDP_DOUBLE:
-      value_hash = get_default_hash(IDP_double_get(property));
-      break;
-    case IDP_BOOLEAN:
-      value_hash = get_default_hash(IDP_bool_get(property));
-      break;
-    case IDP_STRING: {
-      const char *value = IDP_string_get(property);
-      value_hash = get_default_hash(
-          property->len, StringRef(value, std::find(value, value + property->len, '\0') - value));
-      break;
-    }
-    case IDP_ARRAY: {
-      size_t element_size = 0;
-      switch (property->subtype) {
-        case IDP_INT:
-          element_size = sizeof(int);
-          break;
-        case IDP_FLOAT:
-          element_size = sizeof(float);
-          break;
-        case IDP_DOUBLE:
-          element_size = sizeof(double);
-          break;
-        case IDP_BOOLEAN:
-          element_size = sizeof(int8_t);
-          break;
-        case IDP_GROUP:
-          element_size = sizeof(ListBase);
-          break;
-        default:
-          BLI_assert_unreachable();
-          break;
-      }
-      value_hash = get_default_hash(
-          property->len,
-          property->subtype,
-          XXH3_64bits(IDP_array_voidp_get(property), element_size * size_t(property->len)));
-      break;
-    }
-    case IDP_GROUP:
-      for (const IDProperty &child : property->data.group) {
-        value_hash += get_default_hash(StringRef(child.name), node_property_hash(&child));
-      }
-      value_hash = get_default_hash(property->len, value_hash);
-      break;
-    case IDP_IDPARRAY:
-      value_hash = get_default_hash(property->len);
-      for (const IDProperty &child : Span(IDP_property_array_get(property), property->len)) {
-        value_hash = get_default_hash(value_hash, node_property_hash(&child));
-      }
-      break;
-    case IDP_ID:
-      value_hash = get_default_hash(IDP_ID_get(property));
-      break;
-    default:
-      BLI_assert_unreachable();
-      break;
-  }
-  return get_default_hash(property->type, value_hash);
-}
-
-uint64_t node_hash_shallow(const bNode &node)
+uint64_t node_hash_common(const bNode &node)
 {
   return get_default_hash(
       get_default_hash(node.typeinfo, node.custom1, node.custom2, node.custom3, node.custom4),
       node.id,
-      node_storage_hash(node),
-      node_property_hash(node.prop),
-      node_property_hash(node.system_properties));
+      node_storage_hash(node));
 }
 
-bool node_compare_shallow(const bNode &node_a, const bNode &node_b)
+bool node_equal_common(const bNode &node_a, const bNode &node_b)
 {
   if (node_a.typeinfo != node_b.typeinfo) {
     return false;
@@ -3615,16 +3544,7 @@ bool node_compare_shallow(const bNode &node_a, const bNode &node_b)
   if (node_a.id != node_b.id) {
     return false;
   }
-  if (!node_storage_compare(node_a, node_b)) {
-    return false;
-  }
-  if (!IDP_EqualsProperties(node_a.prop, node_b.prop)) {
-    return false;
-  }
-  if (!IDP_EqualsProperties(node_a.system_properties, node_b.system_properties)) {
-    return false;
-  }
-  return true;
+  return node_storage_equal(node_a, node_b);
 }
 
 void socket_value_free(const eNodeSocketDatatype type, void *data, const bool do_id_user)
@@ -5516,16 +5436,14 @@ void nodes_remove(bNodeTree &ntree, const Span<bNode *> nodes, const bool do_id_
       node_remove_link(&ntree, link);
     }
   }
-  Map<bNodeSocket *, Vector<bNodeLink *>> multi_input_links;
+  MultiValueMap<bNodeSocket *, bNodeLink *> multi_input_links;
   for (bNodeLink &link : ntree.links) {
     if (affected_multi_inputs.contains(link.tosock)) {
-      multi_input_links.lookup_or_add_default(link.tosock).append(&link);
+      multi_input_links.add(link.tosock, &link);
     }
   }
   for (Vector<bNodeLink *> &links : multi_input_links.values()) {
-    std::sort(links.begin(), links.end(), [](const bNodeLink *a, const bNodeLink *b) {
-      return a->multi_input_sort_id < b->multi_input_sort_id;
-    });
+    std::ranges::sort(links, std::ranges::less{}, &bNodeLink::multi_input_sort_id);
     for (const int index : links.index_range()) {
       links[index]->multi_input_sort_id = index;
     }

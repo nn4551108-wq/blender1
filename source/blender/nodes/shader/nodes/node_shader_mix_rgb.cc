@@ -175,8 +175,8 @@ void register_node_type_sh_mix_rgb()
   ntype.gpu_fn = file_ns::gpu_shader_mix_rgb;
   ntype.build_multi_function = file_ns::sh_node_mix_rgb_build_multi_function;
   ntype.gather_link_search_ops = nullptr;
-  ntype.deduplicate_compare = bke::node_compare_shallow;
-  ntype.deduplicate_hash = bke::node_hash_shallow;
+  ntype.deduplicate_equal = bke::node_equal_common;
+  ntype.deduplicate_hash = bke::node_hash_common;
   bke::node_register_type(ntype);
 }
 

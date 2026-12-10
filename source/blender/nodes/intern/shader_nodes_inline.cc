@@ -2438,24 +2438,13 @@ class ShaderNodesInliner {
     }
   }
 
-  /* Resolves a node to the canonical node it has been merged into (if any). */
-  const bNode *deduplicate_resolve(Map<bNode *, bNode *> &replacement, const bNode *node)
-  {
-    bNode *current = const_cast<bNode *>(node);
-    bNode **next = replacement.lookup_ptr(current);
-    if (next) {
-      current = *next;
-    }
-    return current;
-  }
-
   /* Collects the canonical sources (resolved node + output socket index) feeding an input.
    *
-   * Sources are mapped through `resolve` because links are only rewired at the end of the pass.
-   * An upstream node may already be scheduled for merging but still be the `fromnode` of a link.
-   * Using its canonical representative lets inputs from merged-but-equivalent nodes compare
+   * Sources are mapped through `replacements` because links are only rewired at the end of the
+   * pass. An upstream node may already be scheduled for merging but still be the `fromnode` of a
+   * link. Using its canonical representative lets inputs from merged-but-equivalent nodes compare
    * equal. */
-  void collect_input_sources(Map<bNode *, bNode *> &replacement,
+  void collect_input_sources(const Map<bNode *, bNode *> &replacements,
                              const bNodeSocket &input,
                              Vector<std::pair<const bNode *, int>> &r_sources)
   {
@@ -2464,21 +2453,18 @@ class ShaderNodesInliner {
         continue;
       }
       r_sources.append(
-          {deduplicate_resolve(replacement, link->fromnode), link->fromsock->index()});
+          {replacements.lookup_default(link->fromnode, link->fromnode), link->fromsock->index()});
     }
   }
 
-  bool nodes_can_be_merged(Map<bNode *, bNode *> &replacement,
+  bool nodes_can_be_merged(const Map<bNode *, bNode *> &replacements,
                            const bNode &node_a,
                            const bNode &node_b)
   {
-    if (node_a.typeinfo != node_b.typeinfo ||
-        node_a.typeinfo->deduplicate_compare != node_b.typeinfo->deduplicate_compare ||
-        node_a.typeinfo->deduplicate_hash != node_b.typeinfo->deduplicate_hash)
-    {
+    if (node_a.typeinfo != node_b.typeinfo) {
       return false;
     }
-    if (!node_a.typeinfo->deduplicate_compare(node_a, node_b)) {
+    if (!node_a.typeinfo->deduplicate_equal(node_a, node_b)) {
       return false;
     }
 
@@ -2496,24 +2482,19 @@ class ShaderNodesInliner {
       const bNodeSocket &sb = *b_inputs[i];
       sources_a.clear();
       sources_b.clear();
-      if (sa.is_available() != sb.is_available()) {
+      if (sa.typeinfo != sb.typeinfo || sa.is_available() != sb.is_available()) {
         return false;
       }
       if (!sa.is_available()) {
         continue;
       }
-      collect_input_sources(replacement, sa, sources_a);
-      collect_input_sources(replacement, sb, sources_b);
+      collect_input_sources(replacements, sa, sources_a);
+      collect_input_sources(replacements, sb, sources_b);
       if (sources_a.size() != sources_b.size()) {
         return false;
       }
       if (sources_a.is_empty()) {
-        if (sa.typeinfo->default_value_compare != sb.typeinfo->default_value_compare ||
-            sa.typeinfo->default_value_hash != sb.typeinfo->default_value_hash)
-        {
-          return false;
-        }
-        if (!sa.typeinfo->default_value_compare(sa, sb)) {
+        if (!sa.typeinfo->default_value_equal || !sa.typeinfo->default_value_equal(sa, sb)) {
           return false;
         }
       }
@@ -2532,25 +2513,20 @@ class ShaderNodesInliner {
     for (const int i : a_outputs.index_range()) {
       const bNodeSocket &sa = *a_outputs[i];
       const bNodeSocket &sb = *b_outputs[i];
-      if (sa.is_available() != sb.is_available()) {
+      if (sa.typeinfo != sb.typeinfo || sa.is_available() != sb.is_available()) {
         return false;
       }
       if (!sa.is_available()) {
         continue;
       }
-      if (sa.typeinfo->default_value_compare != sb.typeinfo->default_value_compare ||
-          sa.typeinfo->default_value_hash != sb.typeinfo->default_value_hash)
-      {
-        return false;
-      }
-      if (!sa.typeinfo->default_value_compare(sa, sb)) {
+      if (!sa.typeinfo->default_value_equal || !sa.typeinfo->default_value_equal(sa, sb)) {
         return false;
       }
     }
     return true;
   }
 
-  uint64_t node_deduplication_hash(Map<bNode *, bNode *> &replacement, const bNode &node)
+  uint64_t node_deduplication_hash(const Map<bNode *, bNode *> &replacements, const bNode &node)
   {
     uint64_t hash = get_default_hash(node.typeinfo,
                                      node.typeinfo->deduplicate_hash(node),
@@ -2563,7 +2539,7 @@ class ShaderNodesInliner {
         continue;
       }
       sources.clear();
-      this->collect_input_sources(replacement, *input, sources);
+      this->collect_input_sources(replacements, *input, sources);
       hash = get_default_hash(hash, sources.size());
       if (sources.is_empty()) {
         hash = get_default_hash(hash,
@@ -2604,7 +2580,7 @@ class ShaderNodesInliner {
     }
 
     /* Maps a merged node to the equivalent node it was merged into. */
-    Map<bNode *, bNode *> replacement;
+    Map<bNode *, bNode *> replacements;
     /* Candidate nodes that other nodes may still be merged into, grouped by node hash. */
     Map<uint64_t, Vector<bNode *>> candidates_by_hash;
 
@@ -2612,7 +2588,7 @@ class ShaderNodesInliner {
       if (excluded_nodes.contains(node) || node->is_muted()) {
         continue;
       }
-      if (!node->typeinfo->deduplicate_compare || !node->typeinfo->deduplicate_hash) {
+      if (!node->typeinfo->deduplicate_equal || !node->typeinfo->deduplicate_hash) {
         continue;
       }
       bool has_uncomparable_socket = false;
@@ -2620,7 +2596,7 @@ class ShaderNodesInliner {
         if (this->socket_is_ignored(*socket)) {
           continue;
         }
-        if (!socket->typeinfo->default_value_compare || !socket->typeinfo->default_value_hash) {
+        if (!socket->typeinfo->default_value_equal || !socket->typeinfo->default_value_hash) {
           has_uncomparable_socket = true;
           break;
         }
@@ -2630,7 +2606,7 @@ class ShaderNodesInliner {
           if (this->socket_is_ignored(*socket)) {
             continue;
           }
-          if (!socket->typeinfo->default_value_compare || !socket->typeinfo->default_value_hash) {
+          if (!socket->typeinfo->default_value_equal || !socket->typeinfo->default_value_hash) {
             has_uncomparable_socket = true;
             break;
           }
@@ -2652,27 +2628,27 @@ class ShaderNodesInliner {
         continue;
       }
 
-      const uint64_t hash = this->node_deduplication_hash(replacement, *node);
+      const uint64_t hash = this->node_deduplication_hash(replacements, *node);
       Vector<bNode *> &candidates = candidates_by_hash.lookup_or_add_default(hash);
       bNode *merge_candidate = nullptr;
       for (bNode *other : candidates) {
-        if (nodes_can_be_merged(replacement, *node, *other)) {
+        if (nodes_can_be_merged(replacements, *node, *other)) {
           merge_candidate = other;
           break;
         }
       }
       if (merge_candidate) {
-        replacement.add_new(node, merge_candidate);
+        replacements.add_new(node, merge_candidate);
       }
       else {
         candidates.append(node);
       }
     }
 
-    if (replacement.is_empty()) {
+    if (replacements.is_empty()) {
       return;
     }
-    CLOG_INFO(&LOG, "Deduplicated %d nodes", int(replacement.size()));
+    CLOG_INFO(&LOG, "Deduplicated %d nodes", int(replacements.size()));
 
     /* Gather the redirections to perform while the topology cache is still valid. Each redirect
      * moves a link from a merged node's output to the equivalent output of its canonical node. */
@@ -2683,12 +2659,12 @@ class ShaderNodesInliner {
     };
     Vector<Redirect> redirects;
     for (bNodeLink &link : dst_tree_.links) {
-      if (link.fromnode == nullptr || !replacement.contains(link.fromnode)) {
+      bNode *const *canonical = replacements.lookup_ptr(link.fromnode);
+      if (!canonical) {
         continue;
       }
-      bNode *canonical = const_cast<bNode *>(deduplicate_resolve(replacement, link.fromnode));
-      bNodeSocket &canonical_socket = canonical->output_socket(link.fromsock->index());
-      redirects.append({canonical, &canonical_socket, &link});
+      bNodeSocket &canonical_socket = (*canonical)->output_socket(link.fromsock->index());
+      redirects.append({*canonical, &canonical_socket, &link});
     }
 
     for (const Redirect &redirect : redirects) {
@@ -2702,8 +2678,8 @@ class ShaderNodesInliner {
     /* Finally remove the merged nodes and their remaining (input) links. */
     const bool do_id_user = !(dst_tree_.id.tag & ID_TAG_NO_MAIN);
     Vector<bNode *> merged_nodes;
-    merged_nodes.reserve(replacement.size());
-    for (bNode *merged_node : replacement.keys()) {
+    merged_nodes.reserve(replacements.size());
+    for (bNode *merged_node : replacements.keys()) {
       merged_nodes.append(merged_node);
     }
     bke::nodes_remove(dst_tree_, merged_nodes, do_id_user);

@@ -121,8 +121,8 @@ void register_node_type_sh_tex_coord()
   static bke::bNodeType ntype;
 
   sh_node_type_base(&ntype, "ShaderNodeTexCoord"_ustr, SH_NODE_TEX_COORD);
-  ntype.deduplicate_compare = bke::node_compare_shallow;
-  ntype.deduplicate_hash = bke::node_hash_shallow;
+  ntype.deduplicate_equal = bke::node_equal_common;
+  ntype.deduplicate_hash = bke::node_hash_common;
   ntype.ui_name = "Texture Coordinate";
   ntype.ui_description =
       "Retrieve multiple types of texture coordinates.\nTypically used as inputs for texture "

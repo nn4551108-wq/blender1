@@ -207,7 +207,7 @@ struct bNodeSocketType {
    * Optional callbacks for comparing and hashing default values during shader node deduplication.
    * Equal values must have equal hashes. Both callbacks must be set to enable deduplication.
    */
-  bool (*default_value_compare)(const bNodeSocket &a, const bNodeSocket &b) = nullptr;
+  bool (*default_value_equal)(const bNodeSocket &a, const bNodeSocket &b) = nullptr;
   uint64_t (*default_value_hash)(const bNodeSocket &socket) = nullptr;
 
   /* Callback to free the socket type. */
@@ -337,7 +337,7 @@ struct bNodeType {
    * Optional callbacks for comparing and hashing node state during shader node deduplication.
    * Equal nodes must have equal hashes. Both callbacks must be set to enable deduplication.
    */
-  bool (*deduplicate_compare)(const bNode &a, const bNode &b) = nullptr;
+  bool (*deduplicate_equal)(const bNode &a, const bNode &b) = nullptr;
   uint64_t (*deduplicate_hash)(const bNode &node) = nullptr;
 
   /* Registerable API callback versions, called in addition to C callbacks */
@@ -1069,7 +1069,7 @@ void socket_value_copy_content(eNodeSocketDatatype type,
                                bool do_id_user);
 
 /** Compare equality of two socket values & compute hash. */
-bool socket_default_value_compare(const bNodeSocket &sock_a, const bNodeSocket &sock_b);
+bool socket_default_value_equal(const bNodeSocket &sock_a, const bNodeSocket &sock_b);
 uint64_t socket_default_value_hash(const bNodeSocket &socket);
 
 void socket_value_id_user_increment(eNodeSocketDatatype type, void *data);
@@ -1184,7 +1184,7 @@ void node_position_propagate(bNode &node);
  *
  * \return true if the storage contents are considered equal, false otherwise.
  */
-bool node_storage_compare(const bNode &node_a, const bNode &node_b);
+bool node_storage_equal(const bNode &node_a, const bNode &node_b);
 
 /**
  * Compute a hash of the node's storage contents.
@@ -1194,18 +1194,19 @@ bool node_storage_compare(const bNode &node_a, const bNode &node_b);
 uint64_t node_storage_hash(const bNode &node);
 
 /**
- * Shallow comparison of two nodes for equality. Inputs and outputs are not compared.
+ * Compare the node type, `custom1` to `custom4`, the referenced ID and the storage
+ * (see #node_storage_equal). Sockets and ID properties are not compared.
  *
  * \return true if the node contents are considered equal, false otherwise.
  */
-bool node_compare_shallow(const bNode &node_a, const bNode &node_b);
+bool node_equal_common(const bNode &node_a, const bNode &node_b);
 
 /**
- * Compute a hash of the node's shallow contents (excluding inputs and outputs).
+ * Hash of the data compared by #node_equal_common. Nodes that compare equal hash equal.
  *
- * \return A hash value representing the shallow contents.
+ * \return A hash value representing the common node contents.
  */
-uint64_t node_hash_shallow(const bNode &node);
+uint64_t node_hash_common(const bNode &node);
 
 /**
  * \note Recursive.
