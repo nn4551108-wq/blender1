@@ -174,8 +174,6 @@ void ShaderCreateInfo::finalize(const bool recursive)
 
     shared_variables_.extend(info.shared_variables_);
 
-    validate_vertex_attributes(&info);
-
     /* Insert with duplicate check. */
     defines_.extend_non_duplicates(info.defines_);
     typedef_sources_.extend_non_duplicates(info.typedef_sources_);
@@ -205,6 +203,8 @@ void ShaderCreateInfo::finalize(const bool recursive)
       extend_predicate(geometry_out_interfaces_, res, additional_info.conditions);
     }
 
+    validate_vertex_attributes(&info);
+
     /* API-specific parameters.
      * We will only copy API-specific parameters if they are otherwise unassigned. */
 #ifdef WITH_METAL_BACKEND
@@ -212,6 +212,7 @@ void ShaderCreateInfo::finalize(const bool recursive)
       mtl_max_threads_per_threadgroup_ = info.mtl_max_threads_per_threadgroup_;
     }
 #endif
+    with_fast_math_ &= info.with_fast_math_;
 
     if (info.early_fragment_test_) {
       early_fragment_test_ = true;
@@ -588,7 +589,8 @@ void ShaderCreateInfo::validate_merge(const ShaderCreateInfo &other_info)
 void ShaderCreateInfo::validate_vertex_attributes(const ShaderCreateInfo *other_info)
 {
   uint32_t attr_bits = 0;
-  for (auto &attr : vertex_inputs_) {
+  for (const int attr_index : vertex_inputs_.index_range()) {
+    const VertIn &attr = vertex_inputs_[attr_index];
     if (attr.type == Type::float3x3_t) {
       std::cout << name_ << ": \"" << attr.name << "\" : float3x3 unsupported as vertex attribute."
                 << std::endl;
@@ -608,6 +610,13 @@ void ShaderCreateInfo::validate_vertex_attributes(const ShaderCreateInfo *other_
       std::cout << name_ << ": Invalid index for attribute \"" << attr.name << "\"" << std::endl;
       BLI_assert(0);
     }
+
+    /* The same attribute reached through multiple additional infos is kept until conditions are
+     * evaluated when compiling. */
+    if (vertex_inputs_.as_span().take_front(attr_index).contains(attr)) {
+      continue;
+    }
+
     uint32_t attr_new = 0;
     if (attr.type == Type::float4x4_t) {
       for (int i = 0; i < 4; i++) {

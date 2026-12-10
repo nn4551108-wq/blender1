@@ -33,6 +33,8 @@
 
 #include "GPU_platform.hh"
 
+#include "IMB_imbuf.hh"
+
 #include "rna_internal.hh"
 
 #include "UI_interface_c.hh"
@@ -1025,10 +1027,7 @@ static void rna_userdef_ndof_deadzone_update(Main * /*bmain*/, Scene * /*scene*/
 }
 #  endif
 
-static void rna_userdef_keyconfig_reload_update(bContext *C,
-                                                Main * /*bmain*/,
-                                                Scene * /*scene*/,
-                                                PointerRNA * /*ptr*/)
+static void rna_userdef_keyconfig_reload_update(bContext *C, PointerRNA * /*ptr*/)
 {
   WM_keyconfig_reload(C);
   USERDEF_TAG_DIRTY;
@@ -1158,6 +1157,7 @@ static void rna_Userdef_memcache_update(Main * /*bmain*/, Scene * /*scene*/, Poi
   const int64_t new_limit = int64_t(U.memcachelimit) * 1024 * 1024;
   MEM_CacheLimiter_set_maximum(new_limit);
   memory_cache::set_approximate_size_limit(new_limit);
+  IMB_pixel_pool_set_limit(size_t(new_limit / 6));
   USERDEF_TAG_DIRTY;
 }
 
@@ -5094,11 +5094,11 @@ static void rna_def_userdef_walk_navigation(BlenderRNA *brna)
   RNA_def_property_ui_text(
       prop, "Teleport Duration", "Interval of time warp when teleporting in navigation mode");
 
-  prop = RNA_def_property(srna, "use_gravity", PROP_BOOLEAN, PROP_BOOLEAN);
+  prop = RNA_def_property(srna, "use_gravity", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", USER_WALK_GRAVITY);
   RNA_def_property_ui_text(prop, "Gravity", "Walk with gravity, or free navigate");
 
-  prop = RNA_def_property(srna, "use_mouse_reverse", PROP_BOOLEAN, PROP_BOOLEAN);
+  prop = RNA_def_property(srna, "use_mouse_reverse", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", USER_WALK_MOUSE_REVERSE);
   RNA_def_property_ui_text(prop, "Reverse Mouse", "Reverse the vertical movement of the mouse");
 }
@@ -8088,16 +8088,31 @@ static void rna_def_userdef_experimental(BlenderRNA *brna)
       prop, "Shader Node Previews", "Enables previews in the shader node editor");
   RNA_def_property_update(prop, 0, "rna_userdef_ui_update");
 
+  prop = RNA_def_property(srna, "use_new_animfilter", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_ui_text(
+      prop, "New Animfilter", "Switches between the new/legacy animfilter system");
+  RNA_def_property_update(prop, 0, "rna_userdef_ui_update");
+
   prop = RNA_def_property(srna, "use_remote_asset_libraries", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(
       prop, "Remote Asset Libraries", "Enable asset libraries served over HTTP/HTTPS");
+
+  prop = RNA_def_property(srna, "use_dynamic_overrides", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_ui_text(prop, "Dynamic Overrides", "Enable Dynamic Overrides feature");
 
   prop = RNA_def_property(srna, "use_extensions_debug", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_ui_text(
       prop,
       "Extensions Debug",
       "Extra debugging information & developer support utilities for extensions");
+  RNA_def_property_update(prop, 0, "rna_userdef_update");
+
+  prop = RNA_def_property(srna, "use_new_datablock_id_selector", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_ui_text(prop,
+                           "Use New Data-Block ID Selector",
+                           "Uses the new data-block ID selector that has a drop-down menu with "
+                           "extended options, but removes quick access buttons");
   RNA_def_property_update(prop, 0, "rna_userdef_update");
 
   prop = RNA_def_property(srna, "use_recompute_usercount_on_save_debug", PROP_BOOLEAN, PROP_NONE);

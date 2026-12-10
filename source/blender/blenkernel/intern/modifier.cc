@@ -933,22 +933,21 @@ void BKE_modifier_path_init(MutableCStr path, const char *name)
 
 /**
  * Call when #ModifierTypeInfo.depends_on_normals callback requests normals.
- * Necessary for BMesh normals when there is no separate #EditMeshData positions array,
+ * Necessary for BMesh normals when there is no separate #MeshWrapperCacheData positions array,
  * since they cannot be calculated lazily.
  */
 static void ensure_non_lazy_normals(Mesh *mesh)
 {
   switch (mesh->runtime->wrapper_type) {
     case ME_WRAPPER_TYPE_BMESH: {
-      bke::EditMeshData &edit_data = *mesh->runtime->edit_data;
+      bke::MeshWrapperCacheData &edit_data = *mesh->runtime->bmesh_wrapper_data;
       if (!edit_data.vert_positions.is_empty()) {
-        /* Note that 'ensure' is acceptable here since these values aren't modified in-place.
-         * If that changes we'll need to recalculate. */
-        BKE_editmesh_cache_ensure_vert_normals(*BKE_editmesh_bmesh_get_for_write(mesh), edit_data);
+        BKE_editmesh_cache_ensure_vert_normals(const_cast<BMesh &>(*BKE_editmesh_bmesh_get(mesh)),
+                                               edit_data);
       }
       else {
-        BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh);
-        BM_mesh_normals_update(bm);
+        /* Normals are derived data, so updating them doesn't change the #BMesh's state. */
+        BM_mesh_normals_update(const_cast<BMesh *>(BKE_editmesh_bmesh_get(mesh)));
       }
       break;
     }
@@ -1048,8 +1047,8 @@ Mesh *BKE_modifier_get_evaluated_mesh_from_evaluated_object(Object *ob_eval)
   Mesh *mesh = nullptr;
 
   if ((ob_eval->type == OB_MESH) && (ob_eval->mode & OB_MODE_EDIT)) {
-    /* In EditMode, evaluated mesh is stored in BMEditMesh, not the object... */
-    const BMEditMesh *em = BKE_editmesh_from_object(DEG_get_original(ob_eval));
+    /* In EditMode, evaluated mesh is stored in EditMesh, not the object... */
+    const EditMesh *em = BKE_editmesh_from_object(DEG_get_original(ob_eval));
     /* 'em' might not exist yet in some cases, just after loading a .blend file, see #57878. */
     if (em != nullptr) {
       mesh = const_cast<Mesh *>(BKE_object_get_editmesh_eval_final(ob_eval));
@@ -1357,7 +1356,7 @@ static ModifierData *modifier_replace_with_fluid(BlendDataReader *reader,
 static size_t modifier_struct_size(const ModifierType type)
 {
   switch (type) {
-    /* Deprecated modifier types without typeinfo, still needed for versioning. */
+    /* Deprecated modifier types without type-info, still needed for versioning. */
     case eModifierType_Fluidsim:
       return sizeof(FluidsimModifierData);
     case eModifierType_Smoke:
@@ -1511,7 +1510,7 @@ void BKE_modifier_blend_read_data(BlendDataReader *reader, ListBaseT<ModifierDat
           fmd->flow->mesh = nullptr;
           fmd->flow->verts_old = nullptr;
           fmd->flow->numverts = 0;
-          BLO_read_struct(reader, ParticleSystem, &fmd->flow->psys);
+          BLO_read_struct_multi_users(reader, ParticleSystem, &fmd->flow->psys);
 
           fmd->flow->flags &= ~FLUID_FLOW_NEEDS_UPDATE;
         }
@@ -1559,7 +1558,7 @@ void BKE_modifier_blend_read_data(BlendDataReader *reader, ListBaseT<ModifierDat
       }
       if (BLO_read_struct_nonnull(reader, DynamicPaintBrushSettings, &pmd->brush)) {
         pmd->brush->pmd = pmd;
-        BLO_read_struct(reader, ParticleSystem, &pmd->brush->psys);
+        BLO_read_struct_multi_users(reader, ParticleSystem, &pmd->brush->psys);
         BLO_read_struct(reader, ColorBand, &pmd->brush->paint_ramp);
         BLO_read_struct(reader, ColorBand, &pmd->brush->vel_ramp);
       }

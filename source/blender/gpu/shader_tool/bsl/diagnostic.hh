@@ -15,7 +15,7 @@
 
 namespace bsl {
 
-using Token = blender::gpu::shader::parser::Token;
+using blender::gpu::shader::parser::Token;
 
 using namespace blender::gpu::shader::parser;
 using namespace std;
@@ -106,6 +106,7 @@ enum class Diag {
   ArrayNeedsSizeOrInitializer,
   ArraySizeMustBeGreaterThanZero,
   ArraySizeNotConstantExpression,
+  ArraySizeNotConstantForDefaultInitialization,
   ArrayTypeOperand,
 
   AttributeOnlyEntryPointsCanUseIn,
@@ -154,6 +155,7 @@ enum class Diag {
 
   ExpectedArrayMemberInitializer,
   ExpectedColon,
+  ExpectedDesignatedInitializer,
   ExpectedEntryPointResourceAttribute,
   ExpectedImageFormat,
   ExpectedNParametersForAttribute,
@@ -172,6 +174,7 @@ enum class Diag {
   ExpectedComputeShaderEntryPoint,
   ExpectedFragmentShaderEntryPoint,
   ExpectedVertexShaderEntryPoint,
+  ExpectedTypedExpression,
 
   ExprCannotContainFunctionCalls,
   ExprNotIntegralConstant,
@@ -181,13 +184,22 @@ enum class Diag {
 
   FunctionCallNotAllowedInReferenceDefinition,
   FunctionOutOfClassDefinition,
+  FunctionSwizzleReservedName,
 
   ImplicitPadding12BytesArrayElement,
   ImplicitPaddingArrayElementStd140,
   ImplicitPaddingAtEndOfStruct,
   ImplicitPaddingBeforeMember,
 
+  InitializerListAnonymous,
+  InitializerListArray,
+  InitializerListBaseClass,
+  InitializerListBitfield,
+  InitializerListNoSelfReference,
   InitializerListRequiresExplicitType,
+  InitializerListUnion,
+
+  InliningNoDefinition,
 
   InvalidBinaryOperands,
   InvalidExprTypeChecker,
@@ -198,6 +210,7 @@ enum class Diag {
   InvalidSubscript,
   InvalidUnaryArgumentType,
   InvalidPointerCast,
+  InvalidVirtualFunctionCall,
 
   MissingParameterForCall,
 
@@ -216,6 +229,8 @@ enum class Diag {
 
   NoteDeclarationUnionRequested,
   NoteInDeclarationOfVariable,
+  NoteInDesignatedInitializerList,
+  NoteInInitializerList,
   NoteInInliningOf,
   NoteInStorageBufferDeclaration,
   NoteInUniformBufferDeclaration,
@@ -235,6 +250,7 @@ enum class Diag {
   InliningRecursive,
 
   Redefinition,
+  RedefinitionFunction,
   RedefinitionOfEntryPointFunction,
   RedefinitionTemplate,
 
@@ -262,6 +278,8 @@ enum class Diag {
   StructuredBindingNotEnoughNames,
   StructuredBindingTooManyNames,
 
+  StructInitializerExcessElement,
+
   SubscriptNotInt,
 
   TemplateInvalidArg,
@@ -282,6 +300,7 @@ enum class Diag {
   TypeNotConvertibleToBool,
 
   UnionArrayUnsupported,
+  UnionMatrixUnsupported,
 
   UnknownAttribute,
   UnknownClassInstantiation,
@@ -303,6 +322,13 @@ enum class Diag {
   UnrolledLoopTooManyIterations,
 
   UnsupportedSymbolInExpr,
+  UnsupportedDecltypeInExpr,
+  UnsupportedDefaultedBody,
+  UnsupportedDefaultMemberInitializerNotExpression,
+  UnsupportedDeletedBody,
+  UnsupportedDoubleLiteral,
+  UnsupportedPureVirtualFunctionBody,
+  UnsupportedDefaultMemberInitializerInUnion,
 
   UsingNamespaceNotSupported,
 };
@@ -322,6 +348,8 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "Array size must be greater than zero";
     case Diag::ArraySizeNotConstantExpression:
       return "Array size is not a constant expression";
+    case Diag::ArraySizeNotConstantForDefaultInitialization:
+      return "Array of type '{}' with default member initializers needs a constant size";
     case Diag::ArrayTypeOperand:
       return "Invalid operand of array type";
     case Diag::AttributeNotAllowedInComp:
@@ -392,6 +420,8 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "Expected colon ':'";
     case Diag::ExpectedComputeShaderEntryPoint:
       return "Expected compute shader entry point function";
+    case Diag::ExpectedDesignatedInitializer:
+      return "Expected designated initializer for compilation constant";
     case Diag::ExpectedEntryPointResourceAttribute:
       return "Expected entry point resource attribute but got '{}'";
     case Diag::ExpectedFragmentShaderEntryPoint:
@@ -422,6 +452,8 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "Excess elements in scalar initializer";
     case Diag::ExpectedVertexShaderEntryPoint:
       return "Expected vertex shader entry point function";
+    case Diag::ExpectedTypedExpression:
+      return "Expected typed expression";
     case Diag::ExprCannotContainFunctionCalls:
       return "{} cannot contain function calls";
     case Diag::ExprNotIntegralConstant:
@@ -434,6 +466,8 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "Function calls are not allowed in reference definition";
     case Diag::FunctionOutOfClassDefinition:
       return "Out-of-line definition of '{}' does not match any declaration in '{}'";
+    case Diag::FunctionSwizzleReservedName:
+      return "Method identifier '{}' is reserved for swizzle";
     case Diag::ImplicitPadding12BytesArrayElement:
       return "Implicit padding of 4 bytes per array element, do not use 12 bytes types in arrays";
     case Diag::ImplicitPaddingArrayElementStd140:
@@ -445,6 +479,23 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "Implicit {} bytes padding before '{}', add manual padding";
     case Diag::InitializerListRequiresExplicitType:
       return "Initializer list requires explicit type";
+    case Diag::InitializerListAnonymous:
+      return "Initializer list is not supported on '{}' because it contains an anonymous member, "
+             "use designated initializer list instead";
+    case Diag::InitializerListArray:
+      return "Initializer list is not supported on '{}' because it contains the array member "
+             "'{}'";
+    case Diag::InitializerListBitfield:
+      return "Initializer list is not supported on '{}' because it contains bitfield '{}'";
+    case Diag::InitializerListUnion:
+      return "Initializer list is not supported on union '{}'";
+    case Diag::InitializerListBaseClass:
+      return "Initializer list is not supported on '{}' because it inherits non-empty base class "
+             "'{}'";
+    case Diag::InitializerListNoSelfReference:
+      return "Initializer list cannot call methods or access members";
+    case Diag::InliningNoDefinition:
+      return "Cannot inline function '{}' without a definition";
     case Diag::InliningRecursive:
       return "Cannot inline recursive call";
     case Diag::InvalidBinaryOperands:
@@ -465,6 +516,9 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "Invalid argument type '{0}' to unary expression ({0}'{1}')";
     case Diag::InvalidPointerCast:
       return "Cannot cast '{}' into '{}'";
+    case Diag::InvalidVirtualFunctionCall:
+      return "Call to virtual function '{}' is not allowed, manually call the final "
+             "override instead";
     case Diag::MissingParameterForCall:
       return "Missing parameter for call to '{}'";
     case Diag::ConditionAttributeDeclaredHere:
@@ -491,6 +545,10 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "In declaration of union '{}' requested here";
     case Diag::NoteInDeclarationOfVariable:
       return "In declaration of '{}' of type '{}'";
+    case Diag::NoteInDesignatedInitializerList:
+      return "In designated initializer list requested here";
+    case Diag::NoteInInitializerList:
+      return "In initializer list requested here";
     case Diag::NoteInInliningOf:
       return "In inlining of function '{}' requested here";
     case Diag::NoteInStorageBufferDeclaration:
@@ -538,6 +596,8 @@ static inline std::string_view diagnostic_message_get(Diag diag)
              "resource declaration";
     case Diag::Redefinition:
       return "Redefinition of '{}'";
+    case Diag::RedefinitionFunction:
+      return "Redefinition of function '{}'";
     case Diag::RedefinitionOfEntryPointFunction:
       return "Redefinition of entry point function '{}'";
     case Diag::RedefinitionTemplate:
@@ -583,6 +643,8 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "Not enough names in structure binding";
     case Diag::StructuredBindingTooManyNames:
       return "Too many names in structure binding";
+    case Diag::StructInitializerExcessElement:
+      return "Excess elements in struct initializer";
     case Diag::SubscriptNotInt:
       return "Array subscript is not an integer";
     case Diag::TemplateInvalidArg:
@@ -615,6 +677,8 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "Value of type '{}' is not contextually convertible to 'bool'";
     case Diag::UnionArrayUnsupported:
       return "Unsupported array at union base scope; wrap it inside a named struct";
+    case Diag::UnionMatrixUnsupported:
+      return "Unsupported matrix in union";
     case Diag::UnknownAttribute:
       return "Unknown attribute '{}'";
     case Diag::UnknownClassInstantiation:
@@ -650,8 +714,23 @@ static inline std::string_view diagnostic_message_get(Diag diag)
       return "Non-constant expression in unrolled loop control";
     case Diag::UnrolledLoopTooManyIterations:
       return "Loop unrolling generates too many iterations (over 64)";
+    case Diag::UnsupportedDecltypeInExpr:
+      return "'decltype' is not supported inside expression, use 'using' to create an alias "
+             "instead";
     case Diag::UnsupportedSymbolInExpr:
       return "Unsupported symbol '{}' inside {}";
+    case Diag::UnsupportedDefaultedBody:
+      return "Defaulted body are not supported";
+    case Diag::UnsupportedDefaultMemberInitializerNotExpression:
+      return "Default member initializer must be an expression, not an initializer list";
+    case Diag::UnsupportedDeletedBody:
+      return "Deleted functions are not supported";
+    case Diag::UnsupportedDoubleLiteral:
+      return "Double literals are not supported, add 'f' suffix";
+    case Diag::UnsupportedPureVirtualFunctionBody:
+      return "Pure virtual function with body are not supported";
+    case Diag::UnsupportedDefaultMemberInitializerInUnion:
+      return "Default member initializers are not supported in unions";
     case Diag::UsingNamespaceNotSupported:
       return "Using namespace statements are not supported";
   }
@@ -672,6 +751,7 @@ struct AstNodeException {
                    const string &param3 = "")
       : node(node), diag(diag), param1(param1), param2(param2), param3(param3)
   {
+    assert(node.is_valid());
   }
 };
 

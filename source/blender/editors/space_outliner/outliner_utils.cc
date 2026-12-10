@@ -212,7 +212,7 @@ TreeElement *outliner_find_id(SpaceOutliner *space_outliner,
 {
   for (TreeElement &te : *lb) {
     TreeStoreElem *tselem = TREESTORE(&te);
-    if ((tselem->type == TSE_SOME_ID) || outliner_is_collection_tree_element(&te)) {
+    if (tselem->type == TSE_SOME_ID) {
       if (tselem->id == id && !(te.flag & exclude_flags)) {
         return &te;
       }
@@ -463,7 +463,8 @@ void outliner_scroll_view(SpaceOutliner *space_outliner, ARegion *region, int de
 {
   int tree_width, tree_height;
   outliner_tree_dimensions(space_outliner, &tree_width, &tree_height);
-  int y_min = std::min(int(region->v2d.cur.ymin), -tree_height);
+  const int size_y = tree_height + V2D_SCROLL_HEIGHT + OL_Y_OFFSET;
+  const int y_min = std::min(int(region->v2d.cur.ymin), -size_y);
 
   region->v2d.cur.ymax += delta_y;
   region->v2d.cur.ymin += delta_y;

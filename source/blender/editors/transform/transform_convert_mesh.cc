@@ -376,7 +376,7 @@ static void mesh_customdatacorrect_init_container_merge_group(TransDataContainer
 static TransCustomDataLayer *mesh_customdatacorrect_create_impl(TransDataContainer *tc,
                                                                 const bool use_merge_group)
 {
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(tc->obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
 
   if (bm->shapenr > 1) {
     /* Don't do this at all for non-basis shape keys, too easy to
@@ -735,14 +735,14 @@ static void mesh_customdatacorrect_restore(TransInfo *t)
 /** \name Island Creation
  * \{ */
 
-void transform_convert_mesh_islands_calc(BMEditMesh *em,
+void transform_convert_mesh_islands_calc(EditMesh *em,
                                          BMesh *bm,
                                          const bool calc_single_islands,
                                          const bool calc_island_center,
                                          const bool calc_island_axismtx,
                                          TransIslandData *r_island_data)
 {
-  TransIslandData data = {nullptr};
+  TransIslandData data;
 
   char htype;
   char itype;
@@ -750,7 +750,7 @@ void transform_convert_mesh_islands_calc(BMEditMesh *em,
 
   /* Group variables. */
   int *groups_array = nullptr;
-  int (*group_index)[2] = nullptr;
+  Vector<int2> group_index;
 
   bool has_only_single_islands = bm->totedgesel == 0 && bm->totfacesel == 0;
   if (has_only_single_islands && !calc_single_islands) {
@@ -766,16 +766,17 @@ void transform_convert_mesh_islands_calc(BMEditMesh *em,
   if (!has_only_single_islands) {
     if (em->selectmode & (SCE_SELECT_VERTEX | SCE_SELECT_EDGE)) {
       groups_array = MEM_new_array_uninitialized<int>(bm->totedgesel, __func__);
-      data.island_tot = BM_mesh_calc_edge_groups(
-          bm, groups_array, &group_index, nullptr, nullptr, BM_ELEM_SELECT);
+      group_index = BM_mesh_calc_edge_groups(bm, groups_array, nullptr, nullptr, BM_ELEM_SELECT);
+      data.island_tot = int(group_index.size());
 
       htype = BM_EDGE;
       itype = BM_VERTS_OF_EDGE;
     }
     else { /* `bm->selectmode & SCE_SELECT_FACE`. */
       groups_array = MEM_new_array_uninitialized<int>(bm->totfacesel, __func__);
-      data.island_tot = BM_mesh_calc_face_groups(
-          bm, groups_array, &group_index, nullptr, nullptr, nullptr, BM_ELEM_SELECT, BM_VERT);
+      group_index = BM_mesh_calc_face_groups(
+          bm, groups_array, nullptr, nullptr, nullptr, BM_ELEM_SELECT, BM_VERT);
+      data.island_tot = int(group_index.size());
 
       htype = BM_FACE;
       itype = BM_VERTS_OF_FACE;
@@ -783,11 +784,11 @@ void transform_convert_mesh_islands_calc(BMEditMesh *em,
 
     BLI_assert(data.island_tot);
     if (calc_island_center) {
-      data.center = MEM_new_array_uninitialized<float[3]>(data.island_tot, __func__);
+      data.center.resize(data.island_tot);
     }
 
     if (calc_island_axismtx) {
-      data.axismtx = MEM_new_array_uninitialized<float[3][3]>(data.island_tot, __func__);
+      data.axismtx.resize(data.island_tot);
     }
 
     BM_mesh_elem_table_ensure(bm, htype);
@@ -820,13 +821,13 @@ void transform_convert_mesh_islands_calc(BMEditMesh *em,
       for (j = 0; j < fg_len; j++) {
         ese.ele = static_cast<BMElem *>(ele_array[groups_array[fg_sta + j]]);
 
-        if (data.center) {
+        if (!data.center.is_empty()) {
           float tmp_co[3];
           BM_editselection_center(&ese, tmp_co);
           add_v3_v3(co, tmp_co);
         }
 
-        if (data.axismtx) {
+        if (!data.axismtx.is_empty()) {
           float tmp_no[3], tmp_tangent[3];
           BM_editselection_normal(&ese, tmp_no);
           BM_editselection_plane(&ese, tmp_tangent);
@@ -846,20 +847,19 @@ void transform_convert_mesh_islands_calc(BMEditMesh *em,
         }
       }
 
-      if (data.center) {
+      if (!data.center.is_empty()) {
         mul_v3_v3fl(data.center[i], co, 1.0f / float(fg_len));
       }
 
-      if (data.axismtx) {
+      if (!data.axismtx.is_empty()) {
         normalize_v3(no);
         normalize_v3(tangent);
 
-        createSpaceNormalTangent_or_fallback(data.axismtx[i], no, tangent);
+        createSpaceNormalTangent_or_fallback(data.axismtx[i].ptr(), no, tangent);
       }
     }
 
     MEM_delete(groups_array);
-    MEM_delete(group_index);
   }
 
   /* For proportional editing we need islands of 1 so connected vertices can use it with
@@ -877,27 +877,25 @@ void transform_convert_mesh_islands_calc(BMEditMesh *em,
 
     if (group_tot_single != 0) {
       if (calc_island_center) {
-        data.center = static_cast<float (*)[3]>(MEM_realloc_uninitialized(
-            data.center, sizeof(*data.center) * (data.island_tot + group_tot_single)));
+        data.center.resize(data.island_tot + group_tot_single);
       }
       if (calc_island_axismtx) {
-        data.axismtx = static_cast<float (*)[3][3]>(MEM_realloc_uninitialized(
-            data.axismtx, sizeof(*data.axismtx) * (data.island_tot + group_tot_single)));
+        data.axismtx.resize(data.island_tot + group_tot_single);
       }
 
       BM_ITER_MESH_INDEX (v, &viter, bm, BM_VERTS_OF_MESH, i) {
         if (BM_elem_flag_test(v, BM_ELEM_SELECT) && (data.island_vert_map[i] == -1)) {
           data.island_vert_map[i] = data.island_tot;
-          if (data.center) {
-            copy_v3_v3(data.center[data.island_tot], v->co);
+          if (!data.center.is_empty()) {
+            data.center[data.island_tot] = v->co;
           }
-          if (data.axismtx) {
+          if (!data.axismtx.is_empty()) {
             if (is_zero_v3(v->no) == false) {
-              axis_dominant_v3_to_m3(data.axismtx[data.island_tot], v->no);
-              invert_m3(data.axismtx[data.island_tot]);
+              axis_dominant_v3_to_m3(data.axismtx[data.island_tot].ptr(), v->no);
+              invert_m3(data.axismtx[data.island_tot].ptr());
             }
             else {
-              unit_m3(data.axismtx[data.island_tot]);
+              data.axismtx[data.island_tot] = float3x3::identity();
             }
           }
 
@@ -907,17 +905,13 @@ void transform_convert_mesh_islands_calc(BMEditMesh *em,
     }
   }
 
-  *r_island_data = data;
+  *r_island_data = std::move(data);
 }
 
 void transform_convert_mesh_islanddata_free(TransIslandData *island_data)
 {
-  if (island_data->center) {
-    MEM_delete(island_data->center);
-  }
-  if (island_data->axismtx) {
-    MEM_delete(island_data->axismtx);
-  }
+  island_data->center.clear_and_shrink();
+  island_data->axismtx.clear_and_shrink();
   if (island_data->island_vert_map) {
     MEM_delete(island_data->island_vert_map);
   }
@@ -1195,7 +1189,7 @@ static bool is_in_quadrant_v3(const float co[3], const int quadrant[3], const fl
   return true;
 }
 
-void transform_convert_mesh_mirrordata_calc(BMEditMesh *em,
+void transform_convert_mesh_mirrordata_calc(EditMesh *em,
                                             BMesh *bm,
                                             const bool use_select,
                                             const bool use_topology,
@@ -1349,7 +1343,7 @@ void transform_convert_mesh_crazyspace_detect(TransInfo *t,
       Scene *scene_eval = DEG_get_evaluated(t->depsgraph, t->scene);
       Object *obedit_eval = DEG_get_evaluated(t->depsgraph, tc->obedit);
       /* We always want the edit-mesh (evaluation may clear it). */
-      BMEditMesh *em = BKE_editmesh_from_object(tc->obedit);
+      EditMesh *em = BKE_editmesh_from_object(tc->obedit);
       /* Check if we can use deform matrices for modifier from the
        * start up to stack, they are more accurate than quats. */
       totleft = BKE_crazyspace_get_first_deform_matrices_editbmesh(
@@ -1368,7 +1362,7 @@ void transform_convert_mesh_crazyspace_detect(TransInfo *t,
     {
       const Array<float3> mappedcos = BKE_crazyspace_get_mapped_editverts(t->depsgraph,
                                                                           tc->obedit);
-      BMesh *bm = BKE_editmesh_bmesh_get_for_write(tc->obedit);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
       quats = MEM_new_array_uninitialized<float[4]>(bm->totvert, "crazy quats");
       BKE_crazyspace_set_quats_editmesh(bm, defcos, mappedcos, quats, !prop_mode);
     }
@@ -1430,7 +1424,7 @@ static void mesh_transdata_center_copy(const TransIslandData *island_data,
                                        const float iloc[3],
                                        float r_center[3])
 {
-  if (island_data->center && island_index != -1) {
+  if (!island_data->center.is_empty() && island_index != -1) {
     copy_v3_v3(r_center, island_data->center[island_index]);
   }
   else {
@@ -1441,7 +1435,7 @@ static void mesh_transdata_center_copy(const TransIslandData *island_data,
 /* Way to overwrite what data is edited with transform. */
 static void VertsToTransData(TransInfo *t,
                              TransData *td,
-                             BMEditMesh *em,
+                             EditMesh *em,
                              BMVert *eve,
                              const TransIslandData *island_data,
                              const int island_index)
@@ -1467,8 +1461,8 @@ static void VertsToTransData(TransInfo *t,
 
   mesh_transdata_center_copy(island_data, island_index, td->iloc, td->center);
 
-  if ((island_index != -1) && island_data->axismtx) {
-    copy_m3_m3(td->axismtx, island_data->axismtx[island_index]);
+  if ((island_index != -1) && !island_data->axismtx.is_empty()) {
+    copy_m3_m3(td->axismtx, island_data->axismtx[island_index].ptr());
   }
   else if (t->around == V3D_AROUND_LOCAL_ORIGINS) {
     createSpaceNormal(td->axismtx, no);
@@ -1487,16 +1481,16 @@ static void VertsToTransData(TransInfo *t,
 static void createTransEditVerts(bContext * /*C*/, TransInfo *t)
 {
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    BMEditMesh *em = BKE_editmesh_from_object(tc->obedit);
+    EditMesh *em = BKE_editmesh_from_object(tc->obedit);
     Mesh *mesh = id_cast<Mesh *>(tc->obedit->data);
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
     BMVert *eve;
     BMIter iter;
     float mtx[3][3], smtx[3][3];
     int a;
     const int prop_mode = (t->flag & T_PROP_EDIT) ? (t->flag & T_PROP_EDIT_ALL) : 0;
 
-    TransIslandData island_data = {nullptr};
+    TransIslandData island_data;
     TransMirrorData mirror_data = {nullptr};
     TransMeshDataCrazySpace crazyspace_data = {};
 
@@ -1698,7 +1692,7 @@ static void createTransEditVerts(bContext * /*C*/, TransInfo *t)
 
     /* WORKAROUND: The transform operators rely on looptris being up-to-date.
      * However, this is not always the case, especially when called from scripts.
-     * If this happens, to prevent update issues, make sure the size of #BMEditMesh::looptris
+     * If this happens, to prevent update issues, make sure the size of #EditMesh::looptris
      * arrays aligns with the number looptris to update. */
     const bool looptri_is_dirty = em->looptris.size() !=
                                   poly_to_tri_count(bm->totface, bm->totloop);
@@ -1760,7 +1754,7 @@ static BMPartialUpdate *mesh_partial_ensure(TransInfo *t,
     pupdate->cache = nullptr;
   }
 
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(tc->obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
 
   BM_mesh_elem_index_ensure(bm, BM_VERT);
 
@@ -1962,8 +1956,8 @@ static void mesh_partial_update(TransInfo *t,
                                 TransDataContainer *tc,
                                 const PartialTypeState *partial_state)
 {
-  BMEditMesh *em = BKE_editmesh_from_object(tc->obedit);
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(tc->obedit);
+  EditMesh *em = BKE_editmesh_from_object(tc->obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
 
   TransCustomDataMesh *tcmd = mesh_customdata_ensure(tc);
 
@@ -2128,8 +2122,8 @@ static void special_aftertrans_update__mesh(bContext * /*C*/, TransInfo *t)
 
   if (use_automerge) {
     FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-      BMEditMesh *em = BKE_editmesh_from_object(tc->obedit);
-      BMesh *bm = BKE_editmesh_bmesh_get_for_write(tc->obedit);
+      EditMesh *em = BKE_editmesh_from_object(tc->obedit);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
       char hflag;
       bool has_face_sel = (bm->totfacesel != 0);
 
@@ -2331,7 +2325,7 @@ static float3 isect_face_dst(const BMLoop *l)
 Array<TransDataEdgeSlideVert> transform_mesh_edge_slide_data_create(const TransDataContainer *tc,
                                                                     int *r_group_len)
 {
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(tc->obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(tc->obedit);
   int td_selected_len = 0;
 
   /* Ensure valid selection. */

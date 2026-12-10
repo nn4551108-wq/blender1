@@ -71,8 +71,14 @@ struct ExpressionTypeParser
       case ast::NodeType::FuncCall: {
         ast::FuncCall call = t;
 
+        string_view id_str = call.identifier().str();
+        if (id_str == "decltype") {
+          error(call, Diag::UnsupportedDecltypeInExpr);
+          return {*table.err_cls, ConstexprError(0), false};
+        }
+
         /* Legacy BSL. */
-        if (call.identifier().str() == "resource_table_get") {
+        if (id_str == "resource_table_get") {
           auto [param] = call.parameters().splat_1();
           if (ast::LocalVar var = param.child_first(); var.is_valid()) {
             return scope.lookup_class(table, var.identifier()).unwrap(err);
@@ -80,9 +86,7 @@ struct ExpressionTypeParser
           error(call.parameters(), Diag::ExpectedOneTypename);
           return {*table.err_cls, ConstexprError(0), false};
         }
-        if (call.identifier().str() == "interface_get" ||
-            call.identifier().str() == "sampler_get" || call.identifier().str() == "buffer_get")
-        {
+        if (id_str == "interface_get" || id_str == "sampler_get" || id_str == "buffer_get") {
           auto [param1, param2] = call.parameters().splat_2();
           if (ast::LocalVar var = param1.child_first(), mem = param2.child_first();
               var.is_valid() && mem.is_valid())
@@ -351,7 +355,7 @@ struct ExpressionTypeParser
         ast::LocalVar var = t;
         const SymbolVariable &sym = scope.lookup_variable(table, var.identifier());
         if (sym.is_error) {
-          error(t, Diag::UnknownMember, std::string(var.identifier().str()));
+          error(t, Diag::UnknownVariable, std::string(var.identifier().str()));
           return *table.err_cls;
         }
         return sym;
@@ -414,12 +418,16 @@ struct ExpressionTypeParser
     switch (right.type()) {
       case ast::NodeType::FuncCall: {
         ast::FuncCall call = right;
+        string_view id_str = call.identifier().str();
+        if (id_str == "decltype") {
+          error(call, Diag::UnsupportedDecltypeInExpr);
+          return *table.err_cls;
+        }
         /* The exception is for legacy BSL. */
-        if (is_reference && call.identifier().str() != "resource_table_get" &&
-            call.identifier().str() != "interface_get" &&
-            call.identifier().str() != "sampler_get" && call.identifier().str() != "buffer_get")
+        if (is_reference && id_str != "resource_table_get" && id_str != "interface_get" &&
+            id_str != "sampler_get" && id_str != "buffer_get")
         {
-          error(t, Diag::FunctionCallNotAllowedInReferenceDefinition);
+          error(right, Diag::FunctionCallNotAllowedInReferenceDefinition);
         }
         auto sym = l.lookup_function(table, call.identifier(), call.parameters(), scope);
         return *sym.unwrap(err).return_type;
@@ -428,7 +436,7 @@ struct ExpressionTypeParser
         ast::LocalVar var = right;
         const SymbolVariable &sym = l.lookup_variable(table, var.identifier());
         if (sym.is_error) {
-          error(t, Diag::UnknownMember, std::string(var.identifier().str()));
+          error(right, Diag::UnknownMember, std::string(var.identifier().str()));
           return *table.err_cls;
         }
         return sym;
@@ -691,7 +699,7 @@ struct ExpressionTypeParser
           return {type, [&]() {
                     if (contains_zero(rhs.value)) {
                       error(t, Diag::ConstexprDivisionByZero);
-                      return lhs.value * rhs.value;
+                      return decltype(lhs.value / rhs.value)(0);
                     }
                     if (contains_division_overflow(lhs.value, rhs.value)) {
                       error(t, Diag::ConstexprIntegerOverflow);
@@ -795,10 +803,13 @@ struct ExpressionTypeParser
     }
 
     if (left.flags & ExprFlag::IsConstexpr) {
-      return {*tval.type, left.value.comp_as<int>(0) ? tval.value : fval.value};
+      ExpressionResult val = left.value.comp_as<int>(0) ? tval : fval;
+      val.is_temporary = true;
+      return val;
     }
-    /* Operand types match. We can return either. */
-    return {*tval.type, ExprFlag(tval.flags & fval.flags)};
+    /* Operand types match. We can return either but the value depends is only known at runtime, so
+     * it can't be constexpr. It is only constant if the condition and both branches are. */
+    return {*tval.type, ExprFlag(left.flags & tval.flags & fval.flags & ExprFlag::IsConstant)};
   }
 
   ExpressionResult error(ErrorType err, lexit::TokenType type)
