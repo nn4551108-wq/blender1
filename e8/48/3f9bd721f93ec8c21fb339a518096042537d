@@ -1,1 +1,2 @@
 Referenced by issue #78758, Alembic export: crash when file is in use by another application
+Referenced by pull request #167956, Fix: thread-safety error reporting in Alembic import/export
