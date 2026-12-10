@@ -193,7 +193,7 @@ ccl_debug_printf("BACKGROUND PT CANDIDATE pixel=%u bounce=%d L=(%f, %f, %f)\n"
 
       guiding_record_background(kg, state, L, mis_weight);
 
-      if (path_use_restir_gi(kg, state)) {
+      if (path_use_restir_gi_forward_hit(kg, state)) {
         ccl_global float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer);
         film_add_reservoir_pt(kg, path_flag, contribution, buffer);
 

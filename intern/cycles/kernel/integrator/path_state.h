@@ -484,4 +484,13 @@ ccl_device_inline bool path_use_restir_gi(KernelGlobals kg, ConstIntegratorState
          INTEGRATOR_STATE(state, path, restir_gi_gather);
 }
 
+/* GI takes the lamp and background hits of a path with a gather sample.
+ * With DI off the hit goes to the legacy writer. */
+ccl_device_forceinline bool path_use_restir_gi_forward_hit(KernelGlobals kg,
+                                                           ConstIntegratorState state)
+{
+  return path_use_restir_gi(kg, state) &&
+         (INTEGRATOR_STATE(state, path, bounce) > 1 || restir_di_enabled(kg));
+}
+
 CCL_NAMESPACE_END

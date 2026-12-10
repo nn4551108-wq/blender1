@@ -109,13 +109,13 @@ ccl_device_inline ShaderEvalResult integrate_light_forward(
         ls.pdf = nee_pdf;
 
         /* Add to DI Reservoir. */
-        /* TODO(weizhen): this has artifacts when `num_hits > 1` due to transparent lights. */
+        // TODO(Weizhen): TODO(Tri): this has artifacts when `num_hits > 1` due to transparent lights.
         film_add_reservoir_di(kg, state, eval, ls, ref, &rng_state, render_buffer);
       }
     }
     /* GI: film_add_reservoir_pt() handles the path->ray->emissive-geometry here.
      * path->ray->miss->World/background is contained inside integrate_background(). */
-    else if (use_gi) {
+    else if (!use_di && path_use_restir_gi_forward_hit(kg, state)) {
 // ccl_debug_printf("integrate_light_forward: ABOUT TO PT INSERT, bounce=%d\n",
 //        INTEGRATOR_STATE(state, path, bounce));
 
