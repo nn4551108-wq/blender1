@@ -764,17 +764,14 @@ static SeqResult input_preprocess(const RenderData *context,
         (result.image->float_data() ? ImBufFlags::FloatData : ImBufFlags::ByteData) |
             ImBufFlags::PoolPixels);
 
-    bool is_invertible;
-    const float3x3 inverse_matrix = math::invert(matrix, is_invertible);
-    if (is_invertible) {
-      sequencer_preprocess_transform_crop(result.image,
-                                          transformed_ibuf,
-                                          context,
-                                          strip,
-                                          inverse_matrix,
-                                          !do_scale_to_render_size,
-                                          preview_scale_factor);
-    }
+    const float3x3 inverse_matrix = math::invert(matrix);
+    sequencer_preprocess_transform_crop(result.image,
+                                        transformed_ibuf,
+                                        context,
+                                        strip,
+                                        inverse_matrix,
+                                        !do_scale_to_render_size,
+                                        preview_scale_factor);
     if (!result.is_opaque_before_transform) {
       transformed_ibuf->color_mode = ImColorMode::RGBA;
     }
