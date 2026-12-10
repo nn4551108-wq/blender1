@@ -2020,7 +2020,6 @@ static CloneSourceTexture sample_clone_source_texture(const Depsgraph &depsgraph
   texture.offset = min;
   texture.size = max - min + 1;
   texture.colors.reinitialize(int64_t(texture.size.x) * int64_t(texture.size.y));
-  texture.colors.fill(float4(0.0f));
 
   const Object &ob_eval = *DEG_get_evaluated(&depsgraph, &ob);
   const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(&ob_eval);
