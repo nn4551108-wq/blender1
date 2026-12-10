@@ -1835,12 +1835,12 @@ void WeightPaintStroke::update_step(wmOperator * /*op*/, const StrokeStep &strok
   }
 
   ss.cache->first_time = false;
-  copy_v3_v3(cache.last_location, cache.location);
+  copy_v3_v3(cache.original_pass.last_location, cache.original_pass.location);
 
   /* Calculate pivot for rotation around selection if needed.
    * also needed for "Frame Selected" on last stroke. */
   float loc_world[3];
-  mul_v3_m4v3(loc_world, ob->object_to_world().ptr(), ss.cache->location);
+  mul_v3_m4v3(loc_world, ob->object_to_world().ptr(), ss.cache->original_pass.location);
   bke::paint::stroke_track_location(*this->paint, loc_world);
 
   BKE_mesh_batch_cache_dirty_tag(&mesh, BKE_MESH_BATCH_DIRTY_ALL);

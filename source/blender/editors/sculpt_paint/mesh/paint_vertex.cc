@@ -281,7 +281,7 @@ void update_cache_variants(Depsgraph &depsgraph,
 
   /* TODO: When anchored strokes get supported, this needs to match the implementation in
    * #stroke_cache_update */
-  cache->location = stroke_step.location;
+  cache->original_pass.location = stroke_step.location;
   cache->mouse = stroke_step.mouse;
   cache->mouse_event = stroke_step.mouse_event;
 
@@ -302,7 +302,7 @@ void update_cache_variants(Depsgraph &depsgraph,
   /* Truly temporary data that isn't stored in properties */
   if (stroke_is_first_brush_step_of_symmetry_pass(*cache)) {
     cache->initial_radius = paint_calc_object_space_radius(
-        *cache->vc, cache->location, BKE_brush_radius_get(&vp.paint, &brush));
+        *cache->vc, cache->original_pass.location, BKE_brush_radius_get(&vp.paint, &brush));
     BKE_brush_unprojected_size_set(&vp.paint, &brush, cache->initial_radius * 2.0f);
   }
 
@@ -1603,7 +1603,7 @@ static void vpaint_do_draw(const Depsgraph &depsgraph,
                * This is the method also used in #sculpt_apply_texture(). */
               float3 position = vert_positions[vert];
               if (cache.symmetry.radial_pass) {
-                position = math::transform_point(cache.symmetry.rotation_inv, position);
+                position = math::transform_point(cache.symmetry.symm_rot_mat_inv, position);
               }
               const float3 symm_point = ed::sculpt_paint::symmetry_flip(
                   position, cache.symmetry.mirror_pass);
@@ -1754,7 +1754,7 @@ void VertexPaintStroke::update_step(wmOperator * /*op*/, const StrokeStep &strok
       *this->depsgraph, *this->scene, vertex_paint_->paint, ob, vpaint_do_paint, &vpd);
 
   ss.cache->first_time = false;
-  copy_v3_v3(cache.last_location, cache.location);
+  copy_v3_v3(cache.original_pass.last_location, cache.original_pass.location);
 
   BKE_mesh_batch_cache_dirty_tag(id_cast<Mesh *>(ob.data), BKE_MESH_BATCH_DIRTY_ALL);
 
@@ -1766,7 +1766,7 @@ void VertexPaintStroke::update_step(wmOperator * /*op*/, const StrokeStep &strok
   /* Calculate pivot for rotation around selection if needed.
    * also needed for "Frame Selected" on last stroke. */
   float loc_world[3];
-  mul_v3_m4v3(loc_world, ob.object_to_world().ptr(), ss.cache->location);
+  mul_v3_m4v3(loc_world, ob.object_to_world().ptr(), ss.cache->original_pass.location);
   bke::paint::stroke_track_location(*this->paint, loc_world);
 
   ED_region_tag_redraw(vc.region);

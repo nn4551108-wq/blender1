@@ -302,14 +302,15 @@ void mesh_cursor_active_draw(PaintCursorOverlayContext &pcontext)
                brush.cloth_simulation_area_type == BRUSH_CLOTH_SIMULATION_AREA_LOCAL)
       {
         /* Display the simulation limits if sculpting outside them. */
-        if (math::distance(ss.cache->location, ss.cache->initial_location) >
+        if (math::distance(ss.cache->original_pass.location,
+                           ss.cache->original_pass.initial_location) >
             ss.cache->radius * (1.0f + brush.cloth_sim_limit))
         {
           const float3 red = {1.0f, 0.2f, 0.2f};
           cloth::simulation_limits_draw(pcontext.pos,
                                         brush,
-                                        ss.cache->initial_location,
-                                        ss.cache->initial_normal,
+                                        ss.cache->original_pass.initial_location,
+                                        ss.cache->original_pass.initial_normal,
                                         ss.cache->radius,
                                         2.0f,
                                         red,

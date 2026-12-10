@@ -30,6 +30,7 @@
 #include "DNA_brush_enums.h"
 #include "DNA_brush_types.h"
 
+#include "../paint_intern.hh"
 #include "ED_view3d.hh"
 
 namespace blender {
@@ -188,34 +189,6 @@ struct StrokeToggleSettings {
 };
 
 /**
- * Data specific to the current symmetry pass of a brush stroke.
- */
-struct BrushSymmetryData {
-  float3 location = float3(0);
-  float3 last_location = float3(0);
-
-  float3 tip_motion_normal = float3(0);
-  float3 grab_delta = float3(0);
-
-  std::optional<math::Quaternion> rake_rotation;
-
-  /* The symmetry pass we are currently on between 0 and 7. */
-  ePaintSymmetryFlags mirror_pass = ePaintSymmetryFlags(0);
-  int radial_pass = 0;
-
-  float3 view_normal = float3(0);
-  float3 sculpt_normal = float3(0);
-
-  float4x4 rotation = float4x4::identity();
-  float4x4 rotation_inv = float4x4::identity();
-
-  float3 initial_location = float3(0);
-  float3 initial_normal = float3(0);
-
-  float3 gravity_direction = float3(0);
-};
-
-/**
  * This structure contains all the temporary data
  * needed for individual brush strokes.
  */
@@ -242,12 +215,11 @@ struct StrokeCache {
 
   StrokeToggleSettings toggle_settings = {};
 
-  /* Variants */
-  BrushSymmetryData symmetry;
+  /* Original and transformed stroke pass data. */
+  StrokeSymmetryPassData original_pass = {};
+  StrokeSymmetryPassData symmetry = {};
   float radius = 0.0f;
   float radius_squared = 0.0f;
-  float3 location = float3(0);
-  float3 last_location = float3(0);
   float stroke_distance = 0.0f;
 
   /**
@@ -310,30 +282,14 @@ struct StrokeCache {
   const Brush *brush = nullptr;
   const Paint *paint = nullptr;
 
-  float3 tip_motion_normal = float3(0);
-  float3 grab_delta = float3(0);
   float3 old_grab_location = float3(0);
   float3 orig_grab_location = float3(0);
 
   /* Screen-space rotation defined by mouse motion. */
-  std::optional<math::Quaternion> rake_rotation;
   SculptRakeData rake_data;
 
   /* The face set being painted. */
   int paint_face_set = face_set_none_id;
-
-  /* Primary direction of influence for a brush stroke. */
-  float3 view_normal = float3(0);
-
-  /**
-   * The primary direction of influence for a brush stroke.
-   *
-   * May be unused for some brushes (e.g. Smooth)
-   * May be only calculated at the beginning of a stroke (e.g. Grab)
-   *
-   * Calculated by either #calc_sculpt_normal or #calc_brush_plane.
-   */
-  float3 sculpt_normal = float3(0);
 
   /**
    * Used for area texture mode, local_mat gets calculated by
@@ -341,10 +297,6 @@ struct StrokeCache {
    * Transforms from model-space coords to local area coords.
    */
   float4x4 brush_local_mat = float4x4::zero();
-
-  /* Used to shift the plane around when doing tiled strokes. */
-  float3 plane_offset = float3(0);
-  int tile_pass = 0;
 
   float3 last_center = float3(0);
   /**
@@ -412,8 +364,6 @@ struct StrokeCache {
 
   /* Cloth brush */
   std::unique_ptr<cloth::SimulationData> cloth_sim;
-  float3 initial_location = float3(0);
-  float3 initial_normal = float3(0);
 
   /* Boundary brush */
   std::array<std::unique_ptr<boundary::SculptBoundary>, PAINT_SYMM_AREAS> boundaries;
@@ -432,7 +382,6 @@ struct StrokeCache {
   float plane_trim_squared = 0.0f;
 
   bool supports_gravity = false;
-  float3 gravity_direction = float3(0);
 
   std::unique_ptr<auto_mask::Cache> automasking;
 

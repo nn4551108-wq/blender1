@@ -9,6 +9,8 @@
 #pragma once
 
 #include "BLI_index_mask_fwd.hh"
+#include "BLI_math_matrix_types.hh"
+#include "BLI_math_quaternion_types.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_rand.hh"
 #include "BLI_span.hh"
@@ -67,6 +69,48 @@ namespace ed::sculpt_paint {
 class PaintModeData;
 struct PaintStroke;
 struct PaintSample;
+
+/**
+ * Data for an original or symmetry-transformed brush stroke pass.
+ */
+struct StrokeSymmetryPassData {
+  /* The symmetry pass we are currently on between 0 and 7. */
+  ePaintSymmetryFlags mirror_pass = ePaintSymmetryFlags(0);
+  int radial_pass = 0;
+
+  float4x4 symm_rot_mat = float4x4::identity();
+  float4x4 symm_rot_mat_inv = float4x4::identity();
+
+  /* Used to shift the plane around when doing tiled strokes. */
+  float3 plane_offset = float3(0);
+  int tile_pass = 0;
+
+  float3 location = float3(0);
+  float3 last_location = float3(0);
+
+  float3 tip_motion_normal = float3(0);
+  float3 grab_delta = float3(0);
+
+  std::optional<math::Quaternion> rake_rotation;
+
+  /* View direction used for brush calculations. */
+  float3 view_normal = float3(0);
+
+  /**
+   * Normal of the sculpt brush plane.
+   *
+   * May be unused for some brushes (e.g. Smooth).
+   * May be calculated only at the beginning of a stroke (e.g. Grab).
+   *
+   * Calculated by either #calc_sculpt_normal or #calc_brush_plane.
+   */
+  float3 sculpt_normal = float3(0);
+
+  float3 initial_location = float3(0);
+  float3 initial_normal = float3(0);
+
+  float3 gravity_direction = float3(0);
+};
 struct StrokeCache;
 }  // namespace ed::sculpt_paint
 

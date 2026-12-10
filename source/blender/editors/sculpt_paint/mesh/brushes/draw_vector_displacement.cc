@@ -53,7 +53,7 @@ static float3x3 calc_vertex_displacement_matrix(const StrokeCache &cache, const 
 
   const float3x3 brush_local_mat_inv = float3x3(math::invert(cache.brush_local_mat));
 
-  const float3x3 rotation = cache.symmetry.radial_pass ? float3x3(cache.symmetry.rotation) :
+  const float3x3 rotation = cache.symmetry.radial_pass ? float3x3(cache.symmetry.symm_rot_mat) :
                                                          float3x3::identity();
 
   const float3 mirror_sign((cache.symmetry.mirror_pass & PAINT_SYMM_X) ? -1.0f : 1.0f,

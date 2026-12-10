@@ -1972,7 +1972,7 @@ void plane_falloff_preview_draw(const uint gpuattr,
   float4x4 local_mat = ss.cache->stroke_local_mat;
 
   if (brush.cloth_deform_type == BRUSH_CLOTH_DEFORM_GRAB) {
-    add_v3_v3v3(local_mat[3], ss.cache->location, ss.cache->grab_delta);
+    add_v3_v3v3(local_mat[3], ss.cache->symmetry.location, ss.cache->symmetry.grab_delta);
   }
 
   GPU_matrix_mul(local_mat.ptr());

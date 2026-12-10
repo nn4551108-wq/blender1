@@ -597,7 +597,7 @@ static void stroke_cache_update(ViewContext & /*vc*/,
   if (stroke_is_first_brush_step_of_symmetry_pass(cache) ||
       brush.stroke_method != BRUSH_STROKE_ANCHORED)
   {
-    cache.location = stroke_step.location;
+    cache.original_pass.location = stroke_step.location;
   }
 
   cache.mouse = stroke_step.mouse;
@@ -610,7 +610,8 @@ static void stroke_cache_update(ViewContext & /*vc*/,
   cache.tilt = stroke_step.tilt;
 
   if (stroke_is_first_brush_step_of_symmetry_pass(*ss.cache)) {
-    cache.initial_radius = object_space_radius_get(*cache.vc, paint, brush, cache.location);
+    cache.initial_radius = object_space_radius_get(
+        *cache.vc, paint, brush, cache.original_pass.location);
 
     if (!BKE_brush_use_locked_size(&paint, &brush)) {
       BKE_brush_unprojected_size_set(&paint, &brush, cache.initial_radius * 2.0f);
@@ -625,7 +626,7 @@ static void stroke_cache_update(ViewContext & /*vc*/,
   }
   else if (brush.stroke_method == BRUSH_STROKE_ANCHORED) {
     cache.radius = paint_calc_object_space_radius(
-        *cache.vc, cache.location, paint_runtime.pixel_radius);
+        *cache.vc, cache.original_pass.location, paint_runtime.pixel_radius);
   }
   else {
     cache.radius = cache.initial_radius;
@@ -715,7 +716,8 @@ static void do_brush_action(const Depsgraph &depsgraph,
   }
 
   /* Update average stroke position. */
-  const float3 world_location = math::project_point(ob.object_to_world(), ss.cache->location);
+  const float3 world_location = math::project_point(ob.object_to_world(),
+                                                    ss.cache->original_pass.location);
 
   bke::paint::stroke_track_location(image_paint_settings.paint, world_location);
 }
@@ -743,7 +745,7 @@ void ExperimentalTexturePaintStroke::update_step(wmOperator * /*op*/, const Stro
   do_symmetrical_brush_actions_with_tiling_and_feathering(
       *this->depsgraph, *this->scene, *this->paint, object, do_brush_action, &mode_data);
   cache.first_time = false;
-  copy_v3_v3(ss.cache->last_location, ss.cache->location);
+  copy_v3_v3(ss.cache->original_pass.last_location, ss.cache->original_pass.location);
 
   if (this->vc.rv3d) {
     /* Mark for faster 3D viewport redraws. */

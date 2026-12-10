@@ -247,7 +247,7 @@ static float calc_overlap(const StrokeCache &cache,
                           const char axis,
                           const float angle)
 {
-  float3 mirror = symmetry_flip(cache.location, symm);
+  float3 mirror = symmetry_flip(cache.original_pass.location, symm);
 
   if (axis != 0) {
     float mat[3][3];
@@ -255,7 +255,7 @@ static float calc_overlap(const StrokeCache &cache,
     mul_m3_v3(mat, mirror);
   }
 
-  const float distsq = len_squared_v3v3(mirror, cache.location);
+  const float distsq = len_squared_v3v3(mirror, cache.original_pass.location);
 
   if (distsq <= 4.0f * (cache.radius_squared)) {
     return (2.0f * (cache.radius) - sqrtf(distsq)) / (2.0f * (cache.radius));
@@ -347,7 +347,7 @@ static void do_tiled(const Depsgraph &depsgraph,
   }
 
   /* First do the "un-tiled" position to initialize the stroke for this location. */
-  cache->tile_pass = 0;
+  cache->symmetry.tile_pass = 0;
   action_fn(depsgraph, scene, brush, object, paint_mode_data);
 
   /* Now do it for all the tiles. */
@@ -360,10 +360,10 @@ static void do_tiled(const Depsgraph &depsgraph,
           continue;
         }
 
-        ++cache->tile_pass;
+        ++cache->symmetry.tile_pass;
 
         for (int dim = 0; dim < 3; dim++) {
-          cache->plane_offset[dim] = cur[dim] * step[dim];
+          cache->symmetry.plane_offset[dim] = cur[dim] * step[dim];
           cache->symmetry.location[dim] = cur[dim] * step[dim] + orgLoc[dim];
           cache->symmetry.initial_location[dim] = cur[dim] * step[dim] +
                                               original_initial_location[dim];
@@ -465,13 +465,15 @@ void stroke_cache_common_init(
 
   const float3 z_axis(0.0f, 0.0f, 1.0f);
   object.runtime->world_to_object = math::invert(object.object_to_world());
-  cache->view_normal = math::normalize(math::transform_direction(
+  cache->original_pass.view_normal = math::normalize(math::transform_direction(
       object.world_to_object() * float4x4(cache->vc->rv3d->viewinv), z_axis));
 
-  cache->symmetry.initial_location = ss.cursor_location;
-  cache->initial_location = ss.cursor_location;
-  cache->symmetry.initial_normal = ss.cursor_sampled_normal.value_or(ss.cursor_normal);
-  cache->initial_normal = ss.cursor_sampled_normal.value_or(ss.cursor_normal);
+  cache->original_pass.initial_location = ss.cursor_location;
+  cache->original_pass.initial_normal = ss.cursor_sampled_normal.value_or(ss.cursor_normal);
+
+  cache->symmetry.view_normal = cache->original_pass.view_normal;
+  cache->symmetry.initial_location = cache->original_pass.initial_location;
+  cache->symmetry.initial_normal = cache->original_pass.initial_normal;
 }
 
 /** \} */

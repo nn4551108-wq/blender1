@@ -108,7 +108,7 @@ BLI_NOINLINE static void calc_pinch_influence(const Brush &brush,
     float3 delta_pinch = positions[i] - cache.symmetry.location;
 
     if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
-      project_plane_v3_v3v3(delta_pinch, delta_pinch, cache.view_normal);
+      project_plane_v3_v3v3(delta_pinch, delta_pinch, cache.symmetry.view_normal);
     }
 
     /* Important to calculate based on the grabbed location
