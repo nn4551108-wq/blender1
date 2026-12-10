@@ -18,9 +18,10 @@
 
 namespace blender::bke::tests {
 
-class NodeTest : public BlenderGTestBase {};
+class NodeRemovalTest : public BlenderGTestBase {};
+class NodeDeduplicationTest : public BlenderGTestBase {};
 
-TEST_F(NodeTest, BatchNodeRemovalLinksAndIndexing)
+TEST_F(NodeRemovalTest, LinksAndIndexing)
 {
   bNodeTree *tree = node_tree_add_tree(nullptr, "Batch Removal", "ShaderNodeTree");
   bNode *source = node_add_node(nullptr, *tree, "ShaderNodeValue"_ustr);
@@ -57,7 +58,7 @@ TEST_F(NodeTest, BatchNodeRemovalLinksAndIndexing)
   MEM_delete(tree);
 }
 
-TEST_F(NodeTest, BatchNodeRemovalMultiInputOrder)
+TEST_F(NodeRemovalTest, MultiInputOrder)
 {
   bNodeTree *tree = node_tree_add_tree(nullptr, "Batch Removal", "GeometryNodeTree");
   bNode *join = node_add_node(nullptr, *tree, "GeometryNodeJoinGeometry"_ustr);
@@ -80,7 +81,7 @@ TEST_F(NodeTest, BatchNodeRemovalMultiInputOrder)
   MEM_delete(tree);
 }
 
-TEST_F(NodeTest, BatchNodeRemovalIDUsers)
+TEST_F(NodeRemovalTest, IDUsers)
 {
   for (const bool do_id_user : {false, true}) {
     bNodeTree *tree = node_tree_add_tree(nullptr, "Batch Removal", "GeometryNodeTree");
@@ -100,7 +101,7 @@ TEST_F(NodeTest, BatchNodeRemovalIDUsers)
   }
 }
 
-TEST_F(NodeTest, ShaderDeduplicationUsesCanonicalSources)
+TEST_F(NodeDeduplicationTest, UsesCanonicalSources)
 {
   bNodeTree *source = node_tree_add_tree(nullptr, "Source", "ShaderNodeTree");
   bNodeTree *destination = node_tree_add_tree(nullptr, "Destination", "ShaderNodeTree");
@@ -132,7 +133,7 @@ TEST_F(NodeTest, ShaderDeduplicationUsesCanonicalSources)
   MEM_delete(destination);
 }
 
-TEST_F(NodeTest, ShaderNodeTypesOptedIn)
+TEST_F(NodeDeduplicationTest, ShaderNodeTypesOptedIn)
 {
   for (const UString idname : {"ShaderNodeVectorMath"_ustr,      "ShaderNodeMixRGB"_ustr,
                                "ShaderNodeClamp"_ustr,           "ShaderNodeCombineXYZ"_ustr,
@@ -155,7 +156,7 @@ TEST_F(NodeTest, ShaderNodeTypesOptedIn)
   }
 }
 
-TEST_F(NodeTest, BackgroundAndHoldoutNodesDeduplicate)
+TEST_F(NodeDeduplicationTest, BackgroundAndHoldoutNodes)
 {
   auto test_node_type = [](const UString node_type) {
     bNodeTree *source = node_tree_add_tree(nullptr, "Source", "ShaderNodeTree");
@@ -191,7 +192,7 @@ TEST_F(NodeTest, BackgroundAndHoldoutNodesDeduplicate)
   test_node_type("ShaderNodeHoldout"_ustr);
 }
 
-TEST_F(NodeTest, ShaderToRGBNodesDeduplicate)
+TEST_F(NodeDeduplicationTest, ShaderToRGBNodes)
 {
   bNodeTree *source = node_tree_add_tree(nullptr, "Source", "ShaderNodeTree");
   bNodeTree *destination = node_tree_add_tree(nullptr, "Destination", "ShaderNodeTree");
