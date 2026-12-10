@@ -476,6 +476,7 @@ ccl_debug_printf("shader_data_setup_from_restir_history() prior to surface_shade
   return true;
 }
 
+// TODO(Tri): Mark restir_unpack_neighbor() as ccl_device_noinline to avoid stackoverflow?
 ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg,
                                               const ccl_private SpatialResampling *resampling,
                                               ccl_private SpatialReservoir *current,
@@ -508,11 +509,12 @@ ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg,
 }
 
 /* GI overload: also returns the donor's visible point. */
-ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg, // !!!: GI
+ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg,
                                               const ccl_private SpatialResampling *resampling,
                                               const ccl_private ShaderData *current_sd,
                                               ccl_private GlobalReservoir *neighbor,
                                               ccl_private float3 *neighbor_x1,
+                                              ccl_private uint32_t *neighbor_pixel,
                                               const int id,
                                               const float3 rand,
                                               ccl_global float *ccl_restrict render_buffer,
@@ -533,6 +535,7 @@ ccl_device_inline bool restir_unpack_neighbor(KernelGlobals kg, // !!!: GI
   if (integrator_restir_unpack_shader(kg, &neighbor_sd, pixel_index.z, render_buffer)) {
     /* The donor's visible point, needed for the Jacobian of reusing its gather_sample. */
     *neighbor_x1 = neighbor_sd.P;
+    *neighbor_pixel = pixel_index.z;
 
     integrator_restir_unpack_reservoir(kg, neighbor, pixel_index.z, render_buffer, read_prev);
 
@@ -1434,8 +1437,10 @@ ccl_device_inline bool restir_gi_segment_blocked(KernelGlobals kg,
   ray.self.light_object = OBJECT_NONE;
   ray.self.light_prim = PRIM_NONE;
 
+#ifdef __RAY_DIFFERENTIALS__
   ray.dP = differential_zero_compact();
   ray.dD = differential_zero_compact();
+#endif
 
   return light_ray_blocked_for_candidate(kg, &ray);
 }
@@ -1471,7 +1476,89 @@ ccl_device_inline float restir_gi_target(KernelGlobals kg,
   return target;
 }
 
-// TODO(Tri): Mark this & restir_unpack_neighbor() as ccl_device_noinline to avoid stackoverflow?
+/* Sum of the sample counts of every pixel that could've produced the selected gather sample.
+ * Its own BSDF toward the gather point is positive & with restir_unbiased, the gather
+ * point is visible from it. The canonical pixel always counts.
+ * Dividing the merged weight by this sum instead of the *plain-count* keeps pixels that could not 
+ * have produced the sample, from diluting it. */
+ccl_device_noinline int streaming_pt_support_count(KernelGlobals kg,
+                                                   IntegratorState state,
+                                                   const ccl_private SpatialResampling *resampling,
+                                                   const ccl_private GlobalReservoir *selected,
+                                                   const int canonical_M,
+                                                   ccl_private ShaderData *receiver_sd,
+                                                   const ccl_private RNGState *rng_state,
+                                                   const int samples,
+                                                   ccl_global float *ccl_restrict render_buffer)
+{
+  const bool read_prev = INTEGRATOR_STATE(state, path, spatial_iteration) % 2;
+
+  int support = min(canonical_M, RESTIR_GI_SPATIAL_M_CAP);
+
+  for (int i = 1; i < samples; i++) {
+    const float4 rand = path_branched_rng_4D(
+        kg,
+        rng_state,
+        INTEGRATOR_STATE(state, path, spatial_iteration) * samples + i,
+        kernel_data.integrator.restir_spatial_iterations * samples,
+        PRNG_SPATIAL_RESAMPLING);
+
+    GlobalReservoir neighbor;
+    global_reservoir_init(kg, &neighbor);
+
+    float3 neighbor_x1 = zero_float3();
+    uint32_t neighbor_pixel = 0;
+
+    if (!restir_unpack_neighbor(kg,
+                                resampling,
+                                receiver_sd,
+                                &neighbor,
+                                &neighbor_x1,
+                                &neighbor_pixel,
+                                i,
+                                float4_to_float3(rand),
+                                render_buffer,
+                                read_prev))
+    {
+      continue;
+    }
+
+    /* A neighbor that found light but cannot be mapped was not a candidate, so it is not 
+     * part of the support either (Same rule as the merge). */
+    global_reservoir_finalize(&neighbor);
+    if (!global_reservoir_is_empty(&neighbor) &&
+        !(restir_gi_jacobian(kg,
+                             receiver_sd->P,
+                             neighbor_x1,
+                             neighbor.x2_P,
+                             restir_unpack_normal(neighbor.x2_N)) > 0.0f))
+    {
+      continue;
+    }
+
+    /* Could this neighbor's own surface have produced the selected sample? */
+    SpatialReservoir support_receiver;
+    spatial_reservoir_init(kg, &support_receiver);
+    if (!integrator_restir_unpack_shader(kg, &support_receiver, neighbor_pixel, render_buffer)) {
+      continue;
+    }
+    shader_data_setup_from_restir(kg, state, &support_receiver, render_buffer);
+
+    const float target = restir_gi_target(kg,
+                                          state,
+                                          &support_receiver.sd,
+                                          selected,
+                                          selected->x2_P,
+                                          selected->radiance,
+                                          kernel_data.integrator.restir_unbiased);
+    if (target > 0.0f) {
+      support += min(neighbor.M, RESTIR_GI_SPATIAL_M_CAP);
+    }
+  }
+
+  return support;
+}
+
 // !!!: still compares only object/type, so exit and non-exit pixels can mix
 /* GI/PT spatial neighbor-combine step.
  * A reused sample keeps the radiance it had towards its original pixel; it is not re-evaluated
@@ -1546,9 +1633,11 @@ if (canonical.pdf > 0.0f) {
     global_reservoir_init(kg, &neighbor);
 
     float3 neighbor_x1 = zero_float3();
+    uint32_t neighbor_pixel = 0;
+
     const bool is_unpacked = restir_unpack_neighbor(kg, resampling, &receiver.sd, &neighbor,
-                                                    &neighbor_x1, i, rand_neighbor,
-                                                    render_buffer, read_prev);
+                                                    &neighbor_x1, &neighbor_pixel, i,
+                                                    rand_neighbor, render_buffer, read_prev);
     if (!is_unpacked)
     {
       ccl_debug_printf("streaming_pt_samples() is_unpacked=%d\n", is_unpacked);
@@ -1592,6 +1681,22 @@ ccl_debug_printf(
 
     global_reservoir_add_reservoir(reservoir, neighbor, rand_pick, target, jacobian); // RIS
 
+  }
+
+  /* Normalize by pixels that could've produced the selected sample, 
+   * instead of by every merged pixel. */
+  if (!global_reservoir_is_empty(reservoir)) {
+    const int support = streaming_pt_support_count(kg,
+                                                   state,
+                                                   resampling,
+                                                   reservoir,
+                                                   canonical.M,
+                                                   &receiver.sd,
+                                                   rng_state,
+                                                   samples,
+                                                   render_buffer);
+    /* Finalize divides by M, so rescale the stored weight by `M / support`. */
+    reservoir->total_weight *= (float)max(reservoir->M, 1) / (float)max(support, 1);
   }
 
   /* Cap the contribution weight W of the output. A reused sample whose Jacobian explodes (the
