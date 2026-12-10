@@ -15,13 +15,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 {
   b.add_output<decl::Sound>("Sound"_ustr).custom_draw([](CustomSocketDrawParams &params) {
     params.layout.alignment_set(ui::LayoutAlign::Expand);
-    ui::template_id(&params.layout,
-                    &params.C,
-                    &params.node_ptr,
-                    "sound",
-                    nullptr,
-                    "SOUND_OT_open",
-                    nullptr);
+    ui::template_id(
+        &params.layout, &params.C, &params.node_ptr, "sound", nullptr, "SOUND_OT_open", nullptr);
   });
 }
 
