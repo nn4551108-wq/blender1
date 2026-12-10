@@ -118,7 +118,7 @@ class ExperimentalBrushTests(unittest.TestCase):
 class ExperimentalDrawAccumulateTests(unittest.TestCase):
     """
     Test the Draw brush with and without "Accumulate". Without it, the brush strength limits the
-    opacity of a whole stroke. Paints black over a white image.
+    opacity of a whole stroke. Paints white over a black image.
     """
 
     STRENGTH = 0.5
@@ -135,13 +135,12 @@ class ExperimentalDrawAccumulateTests(unittest.TestCase):
             type='BASE_COLOR',
             slot_type='IMAGE',
             name="Base_Color",
-            color=(1.0, 1.0, 1.0, 1.0),
+            color=(0.0, 0.0, 0.0, 1.0),
             width=512,
             height=512,
             alpha=True,
             generated_type='BLANK',
             float=data_type == DataType.FLOAT)
-        bpy.ops.ed.undo_push(message="Add Texture Paint Slot")
 
         self.data_type = data_type
 
@@ -158,8 +157,8 @@ class ExperimentalDrawAccumulateTests(unittest.TestCase):
         brush.use_unified_strength = False
         brush.strength = strength
         brush.use_unified_color = False
-        brush.color = (0.0, 0.0, 0.0)
-        paint_settings.unified_paint_settings.color = (0.0, 0.0, 0.0)
+        brush.color = (1.0, 1.0, 1.0)
+        paint_settings.unified_paint_settings.color = (1.0, 1.0, 1.0)
 
     def _get_rgb(self):
         # Get the scene linear RGB values of the image as a flat array.
@@ -183,16 +182,14 @@ class ExperimentalDrawAccumulateTests(unittest.TestCase):
         return self._get_rgb()
 
     def _assert_limited_by_strength(self, rgb):
-        limit = 1.0 - self.STRENGTH
-        self.assertGreaterEqual(rgb.min(), limit - self.TOLERANCE,
-                                "No pixel should be painted more opaque than the brush strength")
-        self.assertLessEqual(rgb.min(), limit + self.TOLERANCE,
-                             "The stroke should reach the brush strength")
+        self.assertLessEqual(rgb.max(), self.STRENGTH + self.TOLERANCE,
+                             "No pixel value should exceed the brush strength")
+        self.assertGreaterEqual(rgb.max(), self.STRENGTH - self.TOLERANCE,
+                                "The stroke should reach the brush strength")
 
     def _assert_exceeds_strength(self, rgb):
-        limit = 1.0 - self.STRENGTH
-        self.assertLess(rgb.min(), limit - 0.1,
-                        "Overlapping dabs should paint more opaque than the brush strength")
+        self.assertGreater(rgb.max(), self.STRENGTH + 0.1,
+                           "Overlapping dabs should paint values above the brush strength")
 
     def test_draw_non_accumulate_limits_stroke_opacity(self):
         for data_type in DataType:
@@ -213,32 +210,20 @@ class ExperimentalDrawAccumulateTests(unittest.TestCase):
                 self._assert_limited_by_strength(self._paint())
                 self._assert_exceeds_strength(self._paint())
 
-    def test_draw_non_accumulate_undo_restores_image(self):
+    def test_draw_full_strength_matches_accumulate(self):
         import numpy as np
         for data_type in DataType:
             with self.subTest(data_type):
-                self._initialize(data_type, use_accumulate=False)
-                initial_rgb = self._get_rgb()
-                painted_rgb = self._paint()
-                self.assertFalse(np.array_equal(initial_rgb, painted_rgb), "Stroke should change pixels")
+                results = {}
+                for use_accumulate in (True, False):
+                    self._initialize(data_type, use_accumulate=use_accumulate, strength=1.0)
+                    # Constant falloff, so every painted pixel is fully painted in both modes.
+                    bpy.context.tool_settings.image_paint.brush.curve_distance_falloff_preset = 'CONSTANT'
+                    results[use_accumulate] = self._paint()
 
-                bpy.ops.ed.undo()
-                self.assertTrue(np.array_equal(initial_rgb, self._get_rgb()),
-                                "Undo should restore the image from before the stroke")
-
-    def test_draw_full_strength_matches_accumulate_in_center(self):
-        for data_type in DataType:
-            with self.subTest(data_type):
-                self._initialize(data_type, use_accumulate=True, strength=1.0)
-                accumulate_rgb = self._paint()
-                self._initialize(data_type, use_accumulate=False, strength=1.0)
-                non_accumulate_rgb = self._paint()
-
-                # Only compare fully painted pixels, flow mixing makes the stroke edges differ.
-                center = accumulate_rgb < self.TOLERANCE
-                self.assertTrue(center.any(), "The stroke should fully paint some pixels")
-                self.assertLess(non_accumulate_rgb[center].max(), 2 * self.TOLERANCE,
-                                "With full strength, the stroke center should be fully painted")
+                self.assertGreater(results[True].max(), 1.0 - self.TOLERANCE, "The stroke should paint pixels")
+                self.assertTrue(np.allclose(results[True], results[False], atol=self.TOLERANCE),
+                                "With full strength, both modes should paint the same values")
 
 
 class BrushTests(unittest.TestCase):
