@@ -549,13 +549,6 @@ static wmOperatorStatus view3d_set_roll_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
-static bool view3d_set_roll_poll(bContext *C)
-{
-  View3D *v3d_dummy;
-  ARegion *region_dummy;
-  return view3d_roll_region_get(C, &v3d_dummy, &region_dummy);
-}
-
 void VIEW3D_OT_view_roll_set(wmOperatorType *ot)
 {
   /* identifiers */
@@ -565,7 +558,7 @@ void VIEW3D_OT_view_roll_set(wmOperatorType *ot)
 
   /* API callbacks. */
   ot->exec = view3d_set_roll_exec;
-  ot->poll = view3d_set_roll_poll;
+  ot->poll = view3d_roll_poll;
 
   /* properties */
   ot->prop = RNA_def_float(ot->srna, "angle", 0, -FLT_MAX, FLT_MAX, "Roll", "", -FLT_MAX, FLT_MAX);
