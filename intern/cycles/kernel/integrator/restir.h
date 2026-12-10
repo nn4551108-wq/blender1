@@ -1476,6 +1476,41 @@ ccl_device_inline float restir_gi_target(KernelGlobals kg,
   return target;
 }
 
+// !!!: Experimental: the BSDF test keeps glossy lobes from losing energy under spatial reuse.
+/* Whether the pixel could have produced the selected gather sample. */
+ccl_device_inline bool restir_gi_pixel_supports_sample(
+    KernelGlobals kg,
+    IntegratorState state,
+    const uint32_t pixel,
+    const ccl_private GlobalReservoir *selected,
+    ccl_global float *ccl_restrict render_buffer)
+{
+#if RESTIR_GI_SUPPORT_USES_BSDF
+  SpatialReservoir pixel_surface;
+  spatial_reservoir_init(kg, &pixel_surface);
+  if (!integrator_restir_unpack_shader(kg, &pixel_surface, pixel, render_buffer)) {
+    return false;
+  }
+  shader_data_setup_from_restir(kg, state, &pixel_surface, render_buffer);
+
+  return restir_gi_target(kg, state, &pixel_surface.sd, selected, selected->x2_P,
+                          selected->radiance, kernel_data.integrator.restir_unbiased) > 0.0f;
+#else
+  ShaderData pixel_sd;
+  if (!integrator_restir_unpack_shader(kg, &pixel_sd, pixel, render_buffer)) {
+    return false;
+  }
+
+  /* Facing: the gather point must lie above this pixel's surface. */
+  if (!(dot(pixel_sd.N, selected->x2_P - pixel_sd.P) > 0.0f)) {
+    return false;
+  }
+
+  return !(kernel_data.integrator.restir_unbiased &&
+           restir_gi_segment_blocked(kg, &pixel_sd, selected->x2_P));
+#endif
+}
+
 /* Sum of the sample counts of every pixel that could've produced the selected gather sample.
  * Its own BSDF toward the gather point is positive & with restir_unbiased, the gather
  * point is visible from it. The canonical pixel always counts.
@@ -1537,21 +1572,7 @@ ccl_device_noinline int streaming_pt_support_count(KernelGlobals kg,
     }
 
     /* Could this neighbor's own surface have produced the selected sample? */
-    SpatialReservoir support_receiver;
-    spatial_reservoir_init(kg, &support_receiver);
-    if (!integrator_restir_unpack_shader(kg, &support_receiver, neighbor_pixel, render_buffer)) {
-      continue;
-    }
-    shader_data_setup_from_restir(kg, state, &support_receiver, render_buffer);
-
-    const float target = restir_gi_target(kg,
-                                          state,
-                                          &support_receiver.sd,
-                                          selected,
-                                          selected->x2_P,
-                                          selected->radiance,
-                                          kernel_data.integrator.restir_unbiased);
-    if (target > 0.0f) {
+    if (restir_gi_pixel_supports_sample(kg, state, neighbor_pixel, selected, render_buffer)) {
       support += min(neighbor.M, RESTIR_GI_SPATIAL_M_CAP);
     }
   }
@@ -1598,8 +1619,7 @@ ccl_device_noinline void streaming_pt_samples(KernelGlobals kg,
   /* The canonical sample is merged first and always wins the first slot. Its own target is
    * evaluated like any other candidate's. */
   const float canonical_target = restir_gi_target(
-      kg, state, &receiver.sd, reservoir, canonical.x2_P, canonical.radiance,
-      false); // TODO(Tri): Nexstep I'd trace visibility for the canonical sample as well; its result feeds the support count.
+      kg, state, &receiver.sd, reservoir, canonical.x2_P, canonical.radiance, false);
 
 if (canonical.pdf > 0.0f) {
   ccl_debug_printf(

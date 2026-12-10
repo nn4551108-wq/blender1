@@ -14,6 +14,10 @@ CCL_NAMESPACE_BEGIN
 /* Cap on the sample count a merged reservoir may bring, so old samples cannot dominate. */
 #define RESTIR_GI_SPATIAL_M_CAP 100
 
+/* A pixel counts as support for the selected gather sample only if its own BSDF can produce
+ * that direction. */
+#define RESTIR_GI_SUPPORT_USES_BSDF 1 // !!!(Tri): An addition beyond Falcor, for glossy lobes
+
 // MARK: - ReSTIR GI (PT) reservor pass layout.
 
 #define RESTIR_PT_X2_P 0
