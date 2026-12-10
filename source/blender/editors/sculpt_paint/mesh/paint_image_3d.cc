@@ -2041,11 +2041,13 @@ static CloneSourceTexture sample_clone_source_texture(const Depsgraph &depsgraph
       threading::parallel_for(IndexRange(texture.size.x), 256, [&](const IndexRange columns) {
         for (const int x : columns) {
           const float2 position(texture.offset + int2(x, y));
+          const int index = y * texture.size.x + x;
           float3 start;
           float3 end;
           if (!ED_view3d_win_to_segment_clipped(
                   vc.depsgraph, vc.region, vc.v3d, position, start, end, true))
           {
+            texture.colors[index] = float4(0.0f);
             continue;
           }
           start = math::transform_point(world_to_object, start);
@@ -2054,12 +2056,12 @@ static CloneSourceTexture sample_clone_source_texture(const Depsgraph &depsgraph
           const std::optional<bke::bvh::RayHit> hit = bvh.ray_intersect(
               bke::bvh::Ray(start, end - start, 1.0f));
           if (!hit) {
+            texture.colors[index] = float4(0.0f);
             continue;
           }
           const float2 uv = bke::mesh_surface_sample::sample_corner_attribute_with_bary_coords(
               hit->bary_coord, corner_tris[hit->index], uv_map);
           const float4 color = sample_canvas_image(image_data, uv);
-          const int index = y * texture.size.x + x;
           texture.colors[index] = color;
         }
       });
