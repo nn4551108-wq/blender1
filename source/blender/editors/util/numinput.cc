@@ -11,12 +11,12 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
-#include "BLI_string.h"
-#include "BLI_string_cursor_utf8.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string.hh"
+#include "BLI_string_cursor_utf8.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
@@ -139,18 +139,12 @@ void outputNumInput(NumInput *n, char *str, const UnitSettings &unit_settings)
           STRNCPY_UTF8(val, RPT_("Invalid"));
         }
         else {
-          BKE_unit_value_as_string_adaptive(val,
-                                            sizeof(val),
-                                            double(n->val[i] * fac),
-                                            prec,
-                                            n->unit_sys,
-                                            n->unit_type[i],
-                                            true,
-                                            false);
+          BKE_unit_value_as_string_adaptive(
+              val, double(n->val[i] * fac), prec, n->unit_sys, n->unit_type[i], true, false, true);
         }
 
-        /* +1 because of trailing '\0' */
-        BLI_strncpy_utf8(before_cursor, n->str, n->str_cur + 1);
+        memcpy(before_cursor, n->str, n->str_cur);
+        before_cursor[n->str_cur] = '\0';
         BLI_snprintf_utf8(&str[j * ln],
                           ln,
                           "[%s%s|%s%s] = %s",
@@ -168,8 +162,14 @@ void outputNumInput(NumInput *n, char *str, const UnitSettings &unit_settings)
         }
         else {
           char tstr[NUM_STR_REP_LEN];
-          BKE_unit_value_as_string_adaptive(
-              tstr, ln, double(n->val[i]), prec, n->unit_sys, n->unit_type[i], true, false);
+          BKE_unit_value_as_string_adaptive(MutableCStr(tstr, ln),
+                                            double(n->val[i]),
+                                            prec,
+                                            n->unit_sys,
+                                            n->unit_type[i],
+                                            true,
+                                            false,
+                                            true);
           BLI_snprintf_utf8(&str[j * ln], ln, "%s%s%s", cur, tstr, cur);
         }
       }
@@ -252,14 +252,14 @@ bool applyNumInput(NumInput *n, float *vec)
 static void value_to_editstr(NumInput *n, int idx)
 {
   const int prec = 6; /* editing, higher precision needed. */
-  n->str_cur = BKE_unit_value_as_string_adaptive(n->str,
-                                                 NUM_STR_REP_LEN,
+  n->str_cur = BKE_unit_value_as_string_adaptive(MutableCStr(n->str, NUM_STR_REP_LEN),
                                                  double(n->val[idx]),
                                                  prec,
                                                  n->unit_sys,
                                                  n->unit_type[idx],
                                                  true,
-                                                 false);
+                                                 false,
+                                                 true);
 }
 
 static bool editstr_insert_at_cursor(NumInput *n, const char *buf, const int buf_len)
@@ -297,8 +297,7 @@ bool user_string_to_number(bContext *C,
   if (BKE_unit_string_contains_unit(str, type)) {
     char str_unit_convert[256];
     STRNCPY_UTF8(str_unit_convert, str);
-    BKE_unit_replace_string(
-        str_unit_convert, sizeof(str_unit_convert), str, unit_scale, unit.system, type);
+    BKE_unit_replace_string(str_unit_convert, str, unit_scale, unit.system, type);
 
     bool success = BPY_run_string_as_number(C, nullptr, str_unit_convert, &err_info, r_value);
     if (r_value_no_units) {
@@ -664,7 +663,7 @@ bool handleNumInput(bContext *C, NumInput *n, const wmEvent *event)
     }
 #endif
 
-    if (UNLIKELY(!isfinite(n->val[idx]))) {
+    if (!isfinite(n->val[idx])) [[unlikely]] {
       n->val[idx] = val_prev;
       n->val_flag[idx] |= NUM_INVALID;
     }

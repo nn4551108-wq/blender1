@@ -6,9 +6,9 @@
  * \ingroup spview3d
  */
 
-#include "BLI_math_matrix.h"
-#include "BLI_math_vector.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_action.hh"
 #include "BKE_context.hh"
@@ -52,7 +52,7 @@ namespace blender {
 struct BoneSplineHandle {
   wmGizmo *gizmo;
 
-  /* These cannot be packed into a bke::PChanBone, as this struct is allocated with
+  /* These cannot be packed into a #bke::PChanBone, as this struct is allocated with
    * MEM_new_zeroed() and therefore must be trivial. */
   bPoseChannel *pchan;
   Bone *pchan_bone;

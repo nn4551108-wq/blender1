@@ -103,8 +103,9 @@ static void node_geo_exec(GeoNodeExecParams params)
       index = std::clamp(index, 0, domain_size - 1);
     }
     const eNodeSocketDatatype socket_type = params.node().output_socket(0).typeinfo->type;
+    const CPPType &output_cpp_type = *bke::socket_type_to_geo_nodes_base_cpp_type(socket_type);
     SocketValueVariant output_value;
-    void *buffer = output_value.allocate_single(socket_type);
+    void *buffer = output_value.allocate_single(output_cpp_type);
     if (index >= 0 && index < domain_size) {
       const IndexMask mask = IndexRange(index, 1);
       const bke::GeometryFieldContext geometry_context(*component, domain);
@@ -130,8 +131,8 @@ static void node_geo_exec(GeoNodeExecParams params)
         [](int value, int min, int max) { return std::clamp(value, min, max); },
         mf::build::exec_presets::SomeSpanOrSingle<0>());
     const int domain_size = component->attribute_domain_size(domain);
-    bke::SocketValueVariant min_value = bke::SocketValueVariant::From(0);
-    bke::SocketValueVariant max_value = bke::SocketValueVariant::From(domain_size - 1);
+    bke::SocketValueVariant min_value = bke::SocketValueVariant::from(0);
+    bke::SocketValueVariant max_value = bke::SocketValueVariant::from(domain_size - 1);
     if (!execute_multi_function_on_value_variant(
             clamp_fn,
             {&index_value_variant_copy, &min_value, &max_value},
@@ -173,8 +174,10 @@ static void node_register()
   ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.initfunc = node_init;
   ntype.declare = node_declare;
-  bke::node_type_storage(
-      ntype, "NodeGeometrySampleIndex", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometrySampleIndex",
+                         node_free_standard_storage<NodeGeometrySampleIndex>,
+                         node_copy_standard_storage<NodeGeometrySampleIndex>);
   ntype.geometry_node_execute = node_geo_exec;
   ntype.draw_buttons = node_layout;
   ntype.gather_link_search_ops = node_gather_link_searches;

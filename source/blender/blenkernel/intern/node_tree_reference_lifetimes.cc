@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup bke
+ */
+
 #include <iostream>
 
 #include <fmt/format.h>
@@ -56,7 +60,8 @@ std::ostream &operator<<(std::ostream &stream, const ReferenceSetInfo &info)
 
 static bool socket_may_have_reference(const bNodeSocket &socket)
 {
-  return socket.may_be_field() || ELEM(socket.type, SOCK_BUNDLE, SOCK_CLOSURE);
+  return socket.may_be_field() ||
+         ELEM(socket.type, SOCK_BUNDLE, SOCK_CLOSURE, SOCK_GEOMETRY, SOCK_DYNAMIC);
 }
 
 static bool or_into_each_other_masked(MutableBoundedBitSpan a,
@@ -84,12 +89,12 @@ static bool or_into_each_other(MutableBoundedBitSpan a, MutableBoundedBitSpan b)
 bool can_contain_reference(const eNodeSocketDatatype socket_type)
 {
   return nodes::socket_type_supports_fields(socket_type) ||
-         ELEM(socket_type, SOCK_BUNDLE, SOCK_CLOSURE);
+         ELEM(socket_type, SOCK_GEOMETRY, SOCK_BUNDLE, SOCK_CLOSURE, SOCK_DYNAMIC);
 }
 
 bool can_contain_referenced_data(const eNodeSocketDatatype socket_type)
 {
-  return ELEM(socket_type, SOCK_GEOMETRY, SOCK_BUNDLE, SOCK_CLOSURE);
+  return ELEM(socket_type, SOCK_GEOMETRY, SOCK_BUNDLE, SOCK_CLOSURE, SOCK_DYNAMIC);
 }
 
 static const bNodeTreeZone *get_zone_of_node_if_full(const bNodeTreeZones *zones,
@@ -244,8 +249,7 @@ static Vector<ReferenceSetInfo> find_reference_sets(
   /* Handle references coming from field inputs. */
   for (const int input_i : interface_inputs.index_range()) {
     const bNodeTreeInterfaceSocket &interface_input = *interface_inputs[input_i];
-    const bNodeSocketType *stype = interface_input.socket_typeinfo();
-    const eNodeSocketDatatype socket_type = stype ? stype->type : SOCK_CUSTOM;
+    const eNodeSocketDatatype socket_type = interface_input.socket_typeinfo().type;
     if (can_contain_reference(socket_type)) {
       reference_sets.append({ReferenceSetType::GroupInputReferenceSet, input_i});
     }
@@ -253,8 +257,7 @@ static Vector<ReferenceSetInfo> find_reference_sets(
   /* Handle references required by output geometries. */
   for (const int output_i : interface_outputs.index_range()) {
     const bNodeTreeInterfaceSocket &interface_output = *interface_outputs[output_i];
-    const bNodeSocketType *stype = interface_output.socket_typeinfo();
-    const eNodeSocketDatatype socket_type = stype ? stype->type : SOCK_CUSTOM;
+    const eNodeSocketDatatype socket_type = interface_output.socket_typeinfo().type;
     if (can_contain_referenced_data(socket_type)) {
       r_group_output_reference_sets.append(
           reference_sets.append_and_get_index({ReferenceSetType::GroupOutputData, output_i}));
@@ -263,8 +266,7 @@ static Vector<ReferenceSetInfo> find_reference_sets(
   /* All references referenced by the sources found so far can exist on all geometry inputs. */
   for (const int input_i : interface_inputs.index_range()) {
     const bNodeTreeInterfaceSocket &interface_input = *interface_inputs[input_i];
-    const bNodeSocketType *stype = interface_input.socket_typeinfo();
-    const eNodeSocketDatatype socket_type = stype ? stype->type : SOCK_CUSTOM;
+    const eNodeSocketDatatype socket_type = interface_input.socket_typeinfo().type;
     if (can_contain_referenced_data(socket_type)) {
       for (const bNode *node : tree.group_input_nodes()) {
         const bNodeSocket &socket = node->output_socket(input_i);
@@ -283,7 +285,7 @@ static Vector<ReferenceSetInfo> find_reference_sets(
       for (const rl::AvailableRelation &relation : relations->available_relations) {
         const bNodeSocket &data_socket = node->output_socket(relation.data_output);
         const bNodeSocket &reference_socket = node->output_socket(relation.reference_output);
-        if (!reference_socket.is_available() || !reference_socket.is_available()) {
+        if (!reference_socket.is_available() || !data_socket.is_available()) {
           continue;
         }
         if (!reference_socket.is_directly_linked() || !data_socket.is_directly_linked()) {
@@ -291,27 +293,6 @@ static Vector<ReferenceSetInfo> find_reference_sets(
         }
         reference_sets.append({ReferenceSetType::LocalReferenceSet, &reference_socket});
         reference_sets.last().potential_data_origins.append(&data_socket);
-      }
-    }
-  }
-  /* Each output of the Evaluate Closure node may reference data in any other output. We can't know
-   * exactly what references what here. */
-  for (const bNode *node : tree.nodes_by_type("NodeEvaluateClosure"_ustr)) {
-    const auto &storage = *static_cast<NodeEvaluateClosure *>(node->storage);
-    Vector<const bNodeSocket *> reference_outputs;
-    for (const int i : IndexRange(storage.output_items.items_num)) {
-      const NodeEvaluateClosureOutputItem &item = storage.output_items.items[i];
-      if (can_contain_referenced_data(item.socket_type)) {
-        reference_outputs.append(&node->output_socket(i));
-      }
-    }
-    if (!reference_outputs.is_empty()) {
-      for (const int i : IndexRange(storage.output_items.items_num)) {
-        const NodeEvaluateClosureOutputItem &item = storage.output_items.items[i];
-        if (can_contain_reference(item.socket_type)) {
-          reference_sets.append({ReferenceSetType::LocalReferenceSet, &node->output_socket(i)});
-          reference_sets.last().potential_data_origins.extend(reference_outputs);
-        }
       }
     }
   }
@@ -439,9 +420,9 @@ static bool pass_left_to_right(const bNodeTree &tree,
       }
     }
     if (node->is_muted()) {
-      for (const bNodeLink &link : node->internal_links()) {
-        const bNodeSocket &input_socket = *link.fromsock;
-        const bNodeSocket &output_socket = *link.tosock;
+      for (const bNodeInternalLink &link : node->internal_links()) {
+        const bNodeSocket &input_socket = *link.in;
+        const bNodeSocket &output_socket = *link.out;
         if (!input_socket.is_available() || !output_socket.is_available()) {
           continue;
         }
@@ -741,9 +722,9 @@ static bool pass_right_to_left(const bNodeTree &tree,
       }
     }
     if (node->is_muted()) {
-      for (const bNodeLink &link : node->internal_links()) {
-        const bNodeSocket &input_socket = *link.fromsock;
-        const bNodeSocket &output_socket = *link.tosock;
+      for (const bNodeInternalLink &link : node->internal_links()) {
+        const bNodeSocket &input_socket = *link.in;
+        const bNodeSocket &output_socket = *link.out;
         if (!input_socket.is_available() || !output_socket.is_available()) {
           continue;
         }
@@ -839,28 +820,6 @@ static bool pass_right_to_left(const bNodeTree &tree,
         }
         break;
       }
-      case NODE_EVALUATE_CLOSURE: {
-        /* Data referenced by the closure is required on all the other inputs. */
-        const bNodeSocket &closure_socket = node->input_socket(0);
-        BitVector<> required_data_on_inputs =
-            potential_reference_by_socket[closure_socket.index_in_tree()];
-        /* Data required on outputs is also required on inputs. */
-        for (const bNodeSocket *socket : node->output_sockets()) {
-          required_data_on_inputs |= r_required_data_by_socket[socket->index_in_tree()];
-        }
-        /* References available on inputs are also required on the data inputs because they may be
-         * used by the closure. */
-        for (const bNodeSocket *socket : node->input_sockets()) {
-          if (can_contain_reference(socket->type)) {
-            required_data_on_inputs |= potential_reference_by_socket[socket->index_in_tree()];
-          }
-        }
-        for (const bNodeSocket *socket : node->input_sockets()) {
-          const int dst_index = socket->index_in_tree();
-          r_required_data_by_socket[dst_index] |= required_data_on_inputs;
-        }
-        break;
-      }
       case NODE_CLOSURE_OUTPUT: {
         const bNodeTreeZone *zone = get_zone_of_node_if_full(zones, *node);
         if (!zone) {
@@ -915,7 +874,7 @@ static rl::RelationsInNode get_tree_relations(
 
   for (const int input_i : tree.interface_inputs().index_range()) {
     const bNodeTreeInterfaceSocket &interface_input = *tree.interface_inputs()[input_i];
-    const eNodeSocketDatatype socket_type = interface_input.socket_typeinfo()->type;
+    const eNodeSocketDatatype socket_type = interface_input.socket_typeinfo().type;
     if (can_contain_referenced_data(socket_type)) {
       BitVector<> required_data(required_data_by_socket.group_size(), false);
       for (const bNode *input_node : tree.group_input_nodes()) {

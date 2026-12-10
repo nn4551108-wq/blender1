@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include "BLI_math_quaternion.hh"
-#include "BLI_math_vector.h"
+#include "BLI_math_vector_c.hh"
 #include "BLI_ordered_edge.hh"
 
 #include "BKE_mesh.hh"
@@ -55,9 +55,9 @@ class AngleFieldInput final : public bke::MeshFieldInput {
  public:
   AngleFieldInput() : bke::MeshFieldInput(CPPType::get<float>(), "Unsigned Angle Field") {}
 
-  GVArray get_varray_for_context(const Mesh &mesh,
-                                 const AttrDomain domain,
-                                 const IndexMask & /*mask*/) const final
+  fn::FieldInputValues get_values_for_context(const Mesh &mesh,
+                                              const AttrDomain domain,
+                                              const IndexMask & /*mask*/) const final
   {
     const Span<float3> positions = mesh.vert_positions();
     const OffsetIndices faces = mesh.faces();
@@ -121,9 +121,9 @@ class SignedAngleFieldInput final : public bke::MeshFieldInput {
  public:
   SignedAngleFieldInput() : bke::MeshFieldInput(CPPType::get<float>(), "Signed Angle Field") {}
 
-  GVArray get_varray_for_context(const Mesh &mesh,
-                                 const AttrDomain domain,
-                                 const IndexMask & /*mask*/) const final
+  fn::FieldInputValues get_values_for_context(const Mesh &mesh,
+                                              const AttrDomain domain,
+                                              const IndexMask & /*mask*/) const final
   {
     const Span<float3> positions = mesh.vert_positions();
     const Span<int2> edges = mesh.edges();

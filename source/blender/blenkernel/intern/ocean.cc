@@ -20,11 +20,11 @@
 #include "DNA_modifier_types.h"
 #include "DNA_scene_types.h"
 
-#include "BLI_math_vector.h"
+#include "BLI_math_vector_c.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_rand.h"
-#include "BLI_task.h"
-#include "BLI_utildefines.h"
+#include "BLI_rand_c.hh"
+#include "BLI_task_c.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_image.hh"
 #include "BKE_image_format.hh"
@@ -37,7 +37,7 @@
 
 #include "RE_texture.h"
 
-#include "BLI_hash.h"
+#include "BLI_hash_c.hh"
 
 namespace blender {
 
@@ -137,7 +137,7 @@ static void init_complex(fftw_complex cmpl, float real, float image)
   cmpl[1] = image;
 }
 
-static void add_comlex_c(fftw_complex res, const fftw_complex cmpl1, const fftw_complex cmpl2)
+static void add_complex_c(fftw_complex res, const fftw_complex cmpl1, const fftw_complex cmpl2)
 {
   res[0] = cmpl1[0] + cmpl2[0];
   res[1] = cmpl1[1] + cmpl2[1];
@@ -227,9 +227,9 @@ void BKE_ocean_eval_uv(Ocean *oc, OceanResult *ocr, float u, float v)
   j1 = j1 % oc->_N;
 
 #  define BILERP(m) \
-    interpf(interpf(m[i1 * oc->_N + j1], m[i0 * oc->_N + j1], frac_x), \
-            interpf(m[i1 * oc->_N + j0], m[i0 * oc->_N + j0], frac_x), \
-            frac_z)
+    math::interpolate(math::interpolate(m[i0 * oc->_N + j0], m[i1 * oc->_N + j0], frac_x), \
+                      math::interpolate(m[i0 * oc->_N + j1], m[i1 * oc->_N + j1], frac_x), \
+                      frac_z)
 
   {
     if (oc->_do_disp_y) {
@@ -435,7 +435,7 @@ static void ocean_compute_htilda(void *__restrict userdata,
     mul_complex_c(exp_param1, o->_h0[i * o->_N + j], exp_param1);
     mul_complex_c(exp_param2, conj_param, exp_param2);
 
-    add_comlex_c(o->_htilda[i * (1 + o->_N / 2) + j], exp_param1, exp_param2);
+    add_complex_c(o->_htilda[i * (1 + o->_N / 2) + j], exp_param1, exp_param2);
     mul_complex_f(o->_fft_in[i * (1 + o->_N / 2) + j], o->_htilda[i * (1 + o->_N / 2) + j], scale);
   }
 }
@@ -1146,7 +1146,7 @@ static void cache_filepath(
       break;
   }
 
-  BLI_path_join(cachepath, sizeof(cachepath), dirname, filename);
+  BLI_path_join(cachepath, dirname, filename);
 
   const Vector<bke::path_templates::Error> errors = BKE_image_path_from_imtype(
       filepath, cachepath, relbase, nullptr, frame, R_IMF_IMTYPE_OPENEXR, true, true, "");

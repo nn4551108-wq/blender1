@@ -2,12 +2,17 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup editorui
+ */
+
 #pragma once
 
 #include <functional>
 #include <optional>
 
 #include "BLI_enum_flags.hh"
+#include "BLI_function_ref.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_string_ref.hh"
 #include "BLI_utility_mixins.hh"
@@ -21,6 +26,7 @@ struct bContext;
 struct bContextStore;
 struct EnumPropertyItem;
 struct IDProperty;
+struct ImBuf;
 struct uiList;
 struct uiStyle;
 struct MenuType;
@@ -86,7 +92,7 @@ struct Item {
   friend struct ItemInternal;
 };
 
-enum eUI_Item_Flag : uint16_t;
+enum eUI_Item_Flag : uint32_t;
 
 enum class LayoutSeparatorType : int8_t {
   Auto,
@@ -113,6 +119,9 @@ enum class EnumTabExpand {
 };
 
 struct Layout : public Item, NonCopyable, NonMovable {
+
+  static constexpr float PROPERTY_SPLIT_FACTOR = 0.4f;
+
  protected:
   LayoutRoot *root_ = nullptr;
   bContextStore *context_ = nullptr;
@@ -239,14 +248,14 @@ struct Layout : public Item, NonCopyable, NonMovable {
   /**
    * Sets when to split property's label into a separate button when adding new property buttons.
    */
-  void use_property_split_set(bool value);
+  void use_property_split_set(bool is_sep);
 
   [[nodiscard]] bool use_property_decorate() const;
   /**
    * Sets when to add an extra button to insert keyframes next to new property buttons added in the
    * layout.
    */
-  void use_property_decorate_set(bool is_sep);
+  void use_property_decorate_set(bool is_decorate);
 
   [[nodiscard]] int width() const;
 
@@ -310,6 +319,8 @@ struct Layout : public Item, NonCopyable, NonMovable {
 
   /** Add a new list box sub-layout. */
   Layout &list_box(uiList *ui_list, PointerRNA *actptr, PropertyRNA *actprop);
+  /** For lists storing their active item in the region, see #uiActiveItemState. */
+  Layout &list_box(uiList *ui_list, int *active_index);
 
   /**
    * Add a pie menu layout, buttons are arranged around a center.
@@ -403,6 +414,31 @@ struct Layout : public Item, NonCopyable, NonMovable {
 
   /** Adds a label item that will display text and/or icon in the layout. */
   void label(StringRef name, int icon);
+  /**
+   * Adds a multi-line label that will display wrapped text and/or icon in the layout.
+   * \param max_lines: Number of maximum lines to display in the layout, 0 means all.
+   */
+  void label_multiline(StringRefNull label,
+                       int icon,
+                       FontStyleAlign align = UI_STYLE_TEXT_LEFT,
+                       int max_lines = 0);
+
+  /**
+   * Renders the given text rendered as markdown. Only a subset of markdown is supported:
+   * Bold, italic, code, links, lists, headers, quotes, horizontal rules.
+   */
+  void label_markdown(StringRef text);
+
+  /**
+   * Adds an image filling the layout width, with the height following the image aspect ratio.
+   *
+   * To avoid recreating the image on every redraw, the image of the previous redraw is reused if
+   * it has the same #key. Otherwise #create_fn is called, and the button takes ownership of the
+   * returned image buffer.
+   *
+   * \return False if no image could be created.
+   */
+  bool image(StringRef key, FunctionRef<ImBuf *()> create_fn);
 
   /**
    * Adds link item, displays a url that can be clicked in the layout.
@@ -435,9 +471,14 @@ struct Layout : public Item, NonCopyable, NonMovable {
    * \param name: Label to show in the menu button.
    * \param func: Function that generates the menu layout.
    * \param argN: Pointer to data used as last argument in \a func, it will be
-   * freed with the menu button.
+   * freed with the menu button, using \a argN_free_fn (see #but_func_argN_free).
    */
-  void menu_fn_argN_free(StringRefNull name, int icon, MenuCreateFunc func, void *argN);
+  void menu_fn_argN_free(StringRefNull name,
+                         int icon,
+                         MenuCreateFunc func,
+                         void *argN,
+                         void (*argN_free_fn)(void *argN),
+                         void *(*argN_copy_fn)(const void *argN));
   /**
    * Adds a operator item, places a button in the layout to call the operator.
    * \param ot: Operator to add.
@@ -463,8 +504,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
    * Adds a operator item, places a button in the layout to call the operator.
    * \param opname: Operator id name.
    * \param name: Text to show in the layout.
-   * \returns Operator pointer to write properties, might be #PointerRNA_NULL if operator does not
-   * exists.
+   * \returns Operator pointer to write properties, might be null if operator does not exists.
    */
   PointerRNA op(StringRefNull opname, std::optional<StringRef> name, int icon);
 
@@ -473,8 +513,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
    * \param opname: Operator id name.
    * \param name: Text to show in the layout.
    * \param context: Operator call context for #WM_operator_name_call.
-   * \returns Operator pointer to write properties, might be #PointerRNA_NULL if operator does not
-   * exists.
+   * \returns Operator pointer to write properties, might be null if operator does not exists.
    */
   PointerRNA op(StringRefNull opname,
                 std::optional<StringRef> name,
@@ -519,7 +558,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
   /**
    * Adds a #op_enum menu.
    * \returns Operator pointer to write extra properties to set when menu buttons are
-   * displayed, might be #PointerRNA_NULL if operator does not exist.
+   * displayed, might be null if operator does not exist.
    */
   PointerRNA op_menu_enum(const bContext *C,
                           wmOperatorType *ot,
@@ -529,7 +568,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
   /**
    * Adds a #op_enum menu.
    * \returns Operator pointer to write extra properties to set when menu buttons are
-   * displayed, might be #PointerRNA_NULL if operator does not exist.
+   * displayed, might be null if operator does not exist.
    */
   PointerRNA op_menu_enum(const bContext *C,
                           StringRefNull opname,
@@ -543,8 +582,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
    * \param name: Text to show in the layout.
    * \param context: Operator call context for #WM_operator_name_call.
    * \param menu_id: menu to show on held down.
-   * \returns Operator pointer to write properties, might be #PointerRNA_NULL if operator does not
-   * exists.
+   * \returns Operator pointer to write properties, might be null if operator does not exists.
    */
   PointerRNA op_menu_hold(wmOperatorType *ot,
                           std::optional<StringRef> name,
@@ -659,12 +697,14 @@ struct Layout : public Item, NonCopyable, NonMovable {
 
   /**
    * Adds a string property item as textbox, this will let multi-line text editing, textbox state
-   * will be persistent at runtime.
+   * will stored in the current context region.
    */
   void textbox(const bContext *C,
                PointerRNA *ptr,
                StringRefNull propname,
-               std::optional<StringRefNull> placeholder = std::nullopt);
+               std::optional<StringRefNull> name_opt = std::nullopt,
+               std::optional<StringRefNull> placeholder = std::nullopt,
+               const int initial_visible_lines = 3);
   /**
    * Adds a string property item as textbox, this will let multi-line text editing.
    * \param textbox_state: custom allocation for persistent textbox state.
@@ -672,6 +712,7 @@ struct Layout : public Item, NonCopyable, NonMovable {
   void textbox_with_state(PointerRNA *ptr,
                           StringRefNull propname,
                           TextboxState *textbox_state,
+                          std::optional<StringRefNull> name_opt = std::nullopt,
                           std::optional<StringRefNull> placeholder = std::nullopt);
 
   /**
@@ -738,6 +779,11 @@ struct Layout : public Item, NonCopyable, NonMovable {
   virtual void estimate_impl();
   void resolve();
   virtual void resolve_impl();
+  /**
+   * Resolve layouts containing items whose heights depends on their resolved width.
+   * Currently only for layouts containing multi-line labels.
+   */
+  virtual void resolve_dynamic_height();
 };
 
 inline bool Layout::active() const
@@ -895,7 +941,7 @@ bool block_layout_needs_resolving(const Block *block);
  */
 void block_layout_free(Block *block);
 
-enum eUI_Item_Flag : uint16_t {
+enum eUI_Item_Flag : uint32_t {
   /** Align text input to the right. */
   ITEM_R_TEXT_RIGHT = 1 << 0,
   ITEM_R_EXPAND = 1 << 1,
@@ -931,6 +977,14 @@ enum eUI_Item_Flag : uint16_t {
    * text input while leaving the remaining UI interactive).
    */
   ITEM_R_TEXT_BUT_FORCE_SEMI_MODAL_ACTIVE = 1 << 15,
+  /** Text buttons with no emboss styled like labels. */
+  ITEM_R_TEXT_BUT_LABEL_STYLE = 1 << 16,
+
+  /**
+   * Do not automatically add the button to call an operator to open the file-browser, for
+   * filepath/dirpath sub-types of string properties.
+   */
+  ITEM_R_PATH_NO_OPEN_BUTTON = 1 << 17,
 };
 ENUM_OPERATORS(eUI_Item_Flag)
 #define UI_ITEM_NONE ui::eUI_Item_Flag(0)

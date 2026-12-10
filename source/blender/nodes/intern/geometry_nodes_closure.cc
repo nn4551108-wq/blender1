@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup nodes
+ */
+
 #include "BKE_node_runtime.hh"
 
 #include "NOD_geometry_nodes_bundle_signature.hh"
@@ -110,6 +114,27 @@ ClosureSignature ClosureSignature::from_evaluate_closure_node(const bNode &node,
           get_structure_type_for_bundle_signature(
               socket, item.structure_type, allow_auto_structure_type);
       signature.outputs.add({item.name, stype, structure_type});
+    }
+  }
+  return signature;
+}
+
+ClosureSignature ClosureSignature::from_closure_to_list_node(const bNode &node)
+{
+  BLI_assert(node.is_type("GeometryNodeClosureToList"_ustr));
+  const auto &storage = *static_cast<const GeometryNodeClosureToList *>(node.storage);
+  ClosureSignature signature;
+  signature.inputs.add({.key = "Index",
+                        .type = bke::node_socket_type_find("NodeSocketInt"_ustr),
+                        .structure_type = NodeSocketInterfaceStructureType::Single});
+  for (const int i : IndexRange(storage.items_num)) {
+    const GeometryNodeClosureToListItem &item = storage.items[i];
+    const auto type = eNodeSocketDatatype(item.socket_type);
+    if (const bke::bNodeSocketType *stype = bke::node_socket_type_find_static(type)) {
+      signature.outputs.add(
+          {.key = item.name,
+           .type = stype,
+           .structure_type = NodeSocketInterfaceStructureType(item.structure_type)});
     }
   }
   return signature;

@@ -8,8 +8,8 @@
 
 #include <cstdlib>
 
-#include "BLI_math_vector.h"
-#include "BLI_string_utf8.h"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string_utf8.hh"
 
 #include "BKE_unit.hh"
 
@@ -92,7 +92,7 @@ static void applyMaskShrinkFatten(TransInfo *t)
         }
 
         /* Apply proportional editing. */
-        *td->val = interpf(*td->val, td->ival, td->factor);
+        *td->val = math::interpolate(td->ival, *td->val, td->factor);
         if (*td->val <= 0.0f) {
           *td->val = 0.001f;
         }
@@ -136,6 +136,7 @@ TransModeInfo TransMode_maskshrinkfatten = {
     /*snap_distance_fn*/ nullptr,
     /*snap_apply_fn*/ nullptr,
     /*draw_fn*/ nullptr,
+    /*status_fn*/ nullptr,
 };
 
 }  // namespace blender::ed::transform

@@ -15,17 +15,18 @@
 #include "DNA_scene_types.h"
 #include "DNA_space_types.h"
 
-#include "BLI_bitmap.h"
-#include "BLI_listbase.h"
-#include "BLI_math_color.h"
-#include "BLI_math_color_blend.h"
-#include "BLI_stack.h"
-#include "BLI_task.h"
+#include "BLI_bitmap.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_color_blend.hh"
+#include "BLI_math_color_c.hh"
+#include "BLI_stack_c.hh"
+#include "BLI_task_c.hh"
 
 #include "BKE_brush.hh"
 #include "BKE_colorband.hh"
 #include "BKE_context.hh"
 #include "BKE_image.hh"
+#include "BKE_image_gpu.hh"
 #include "BKE_paint.hh"
 #include "BKE_paint_types.hh"
 #include "BKE_report.hh"
@@ -157,7 +158,7 @@ static BrushPainter *brush_painter_2d_new(Scene *scene,
   painter->scene = scene;
   painter->paint = paint;
   if (BKE_brush_color_jitter_get_settings(paint, brush)) {
-    painter->initial_hsv_jitter = seed_hsv_jitter();
+    painter->initial_hsv_jitter = BKE_paint_seed_hsv_jitter();
   }
   painter->firsttouch = true;
   painter->cache_invert = invert;
@@ -227,9 +228,12 @@ static void brush_imbuf_tex_co(const rctf *mapping, int x, int y, float texco[3]
 }
 
 /* create a mask with the mask texture */
-static ushort *brush_painter_mask_ibuf_new(BrushPainter *painter, const int size)
+static ushort *brush_painter_mask_ibuf_new(BrushPainter *painter,
+                                           const int size,
+                                           const float pressure)
 {
   Brush *brush = painter->brush;
+  const MTex *mtex = BKE_brush_mask_texture_get(brush, PaintMode::Texture2D);
   rctf mask_mapping = painter->mask_mapping;
   ImagePool *pool = painter->pool;
 
@@ -244,7 +248,7 @@ static ushort *brush_painter_mask_ibuf_new(BrushPainter *painter, const int size
     for (x = 0; x < size; x++, m++) {
       float res;
       brush_imbuf_tex_co(&mask_mapping, x, y, texco);
-      res = BKE_brush_sample_masktex(painter->paint, brush, texco, thread, pool);
+      res = BKE_brush_sample_masktex(painter->paint, brush, mtex, texco, pressure, thread, pool);
       *m = ushort(65535.0f * res);
     }
   }
@@ -262,9 +266,11 @@ static void brush_painter_mask_imbuf_update(BrushPainter *painter,
                                             int h,
                                             int xt,
                                             int yt,
-                                            const int diameter)
+                                            const int diameter,
+                                            const float pressure)
 {
   Brush *brush = painter->brush;
+  const MTex *mtex = BKE_brush_mask_texture_get(brush, PaintMode::Texture2D);
   BrushPainterCache *cache = &tile->cache;
   rctf tex_mapping = painter->mask_mapping;
   ImagePool *pool = painter->pool;
@@ -289,8 +295,8 @@ static void brush_painter_mask_imbuf_update(BrushPainter *painter,
 
       if (!use_texture_old) {
         brush_imbuf_tex_co(&tex_mapping, x, y, texco);
-        res = ushort(65535.0f *
-                     BKE_brush_sample_masktex(painter->paint, brush, texco, thread, pool));
+        res = ushort(65535.0f * BKE_brush_sample_masktex(
+                                    painter->paint, brush, mtex, texco, pressure, thread, pool));
       }
 
       /* read from old texture buffer */
@@ -314,7 +320,8 @@ static void brush_painter_mask_imbuf_update(BrushPainter *painter,
 static void brush_painter_mask_imbuf_partial_update(BrushPainter *painter,
                                                     ImagePaintTile *tile,
                                                     const float pos[2],
-                                                    const int diameter)
+                                                    const int diameter,
+                                                    const float pressure)
 {
   BrushPainterCache *cache = &tile->cache;
   ushort *tex_mask_old;
@@ -360,7 +367,7 @@ static void brush_painter_mask_imbuf_partial_update(BrushPainter *painter,
   /* blend existing texture in new position */
   if ((x1 < x2) && (y1 < y2)) {
     brush_painter_mask_imbuf_update(
-        painter, tile, tex_mask_old, x1, y1, x2, y2, srcx, srcy, diameter);
+        painter, tile, tex_mask_old, x1, y1, x2, y2, srcx, srcy, diameter, pressure);
   }
 
   if (tex_mask_old) {
@@ -369,17 +376,20 @@ static void brush_painter_mask_imbuf_partial_update(BrushPainter *painter,
 
   /* sample texture in new areas */
   if ((0 < x1) && (0 < diameter)) {
-    brush_painter_mask_imbuf_update(painter, tile, nullptr, 0, 0, x1, diameter, 0, 0, diameter);
+    brush_painter_mask_imbuf_update(
+        painter, tile, nullptr, 0, 0, x1, diameter, 0, 0, diameter, pressure);
   }
   if ((x2 < diameter) && (0 < diameter)) {
     brush_painter_mask_imbuf_update(
-        painter, tile, nullptr, x2, 0, diameter, diameter, 0, 0, diameter);
+        painter, tile, nullptr, x2, 0, diameter, diameter, 0, 0, diameter, pressure);
   }
   if ((x1 < x2) && (0 < y1)) {
-    brush_painter_mask_imbuf_update(painter, tile, nullptr, x1, 0, x2, y1, 0, 0, diameter);
+    brush_painter_mask_imbuf_update(
+        painter, tile, nullptr, x1, 0, x2, y1, 0, 0, diameter, pressure);
   }
   if ((x1 < x2) && (y2 < diameter)) {
-    brush_painter_mask_imbuf_update(painter, tile, nullptr, x1, y2, x2, diameter, 0, 0, diameter);
+    brush_painter_mask_imbuf_update(
+        painter, tile, nullptr, x1, y2, x2, diameter, 0, 0, diameter, pressure);
   }
 
   /* through with sampling, now update sizes */
@@ -438,7 +448,7 @@ static ImBuf *brush_painter_imbuf_new(
       if (is_texbrush) {
         brush_imbuf_tex_co(&tex_mapping, x, y, texco);
         const MTex *mtex = &brush->mtex;
-        BKE_brush_sample_tex_3d(painter->paint, brush, mtex, texco, rgba, thread, pool);
+        BKE_brush_sample_tex_3d(painter->paint, brush, mtex, texco, thread, pool, rgba);
         if (cache->is_srgb) {
           IMB_colormanagement_scene_linear_to_srgb_v3(rgba, rgba);
         }
@@ -524,8 +534,8 @@ static void brush_painter_imbuf_update(BrushPainter *painter,
   float *ibuf_float_data = ibuf->float_data_for_write();
   uchar *texibuf_byte_data = texibuf->byte_data_for_write();
   float *texibuf_float_data = texibuf->float_data_for_write();
-  const uchar *oldtexibuf_byte_data = oldtexibuf->byte_data();
-  const float *oldtexibuf_float_data = oldtexibuf->float_data();
+  const uchar *oldtexibuf_byte_data = (oldtexibuf) ? oldtexibuf->byte_data() : nullptr;
+  const float *oldtexibuf_float_data = (oldtexibuf) ? oldtexibuf->float_data() : nullptr;
   for (y = origy; y < h; y++) {
     for (x = origx; x < w; x++) {
       /* sample texture and multiply with brush color */
@@ -535,7 +545,7 @@ static void brush_painter_imbuf_update(BrushPainter *painter,
       if (!use_texture_old) {
         if (is_texbrush) {
           brush_imbuf_tex_co(&tex_mapping, x, y, texco);
-          BKE_brush_sample_tex_3d(painter->paint, brush, mtex, texco, rgba, thread, pool);
+          BKE_brush_sample_tex_3d(painter->paint, brush, mtex, texco, thread, pool, rgba);
           if (cache->is_srgb) {
             IMB_colormanagement_scene_linear_to_srgb_v3(rgba, rgba);
           }
@@ -749,8 +759,12 @@ static void brush_painter_2d_refresh_cache(ImagePaintState *s,
                              BRUSH_GRADIENT_SPACING_CLAMP) ||
                         (cache->last_pressure != pressure))) ||
                       BKE_brush_color_jitter_get_settings(painter->paint, brush);
-  float tex_rotation = -brush->mtex.rot;
-  float mask_rotation = -brush->mask_mtex.rot;
+  float tex_rotation = (brush->mtex.brush_map_mode == MTEX_MAP_MODE_STENCIL) ?
+                           -brush->mtex.stencil_angle :
+                           -brush->tip_settings.angle;
+  float mask_rotation = (brush->mask_mtex.brush_map_mode == MTEX_MAP_MODE_STENCIL) ?
+                            -brush->mask_mtex.stencil_angle :
+                            -brush->tip_settings.angle;
 
   painter->pool = BKE_image_pool_new();
 
@@ -775,7 +789,7 @@ static void brush_painter_2d_refresh_cache(ImagePaintState *s,
     bool do_partial_update_mask = false;
     /* invalidate case for all mapping modes */
     if (brush->mask_mtex.brush_map_mode == MTEX_MAP_MODE_VIEW) {
-      mask_rotation += paint_runtime->brush_rotation_sec;
+      mask_rotation += paint_runtime->brush_rotation;
     }
     else if (brush->mask_mtex.brush_map_mode == MTEX_MAP_MODE_RANDOM) {
       renew_maxmask = true;
@@ -799,10 +813,10 @@ static void brush_painter_2d_refresh_cache(ImagePaintState *s,
           s, tile, diameter, pos, mouse, brush->mask_mtex.brush_map_mode, &painter->mask_mapping);
 
       if (do_partial_update_mask) {
-        brush_painter_mask_imbuf_partial_update(painter, tile, pos, diameter);
+        brush_painter_mask_imbuf_partial_update(painter, tile, pos, diameter, pressure);
       }
       else {
-        cache->tex_mask = brush_painter_mask_ibuf_new(painter, diameter);
+        cache->tex_mask = brush_painter_mask_ibuf_new(painter, diameter, pressure);
       }
       cache->last_mask_rotation = mask_rotation;
     }
@@ -1191,7 +1205,13 @@ static ImBuf *paint_2d_lift_clone(ImBuf *ibuf, ImBuf *ibufb, const int *pos)
   clonebuf->color_mode = ibufb->color_mode;
 
   IMB_rectclip(clonebuf, ibuf, &destx, &desty, &srcx, &srcy, &w, &h);
+
+  uint8_t *clonebuf_byte_data = clonebuf->byte_data_for_write();
+  float *clonebuf_float_data = clonebuf->float_data_for_write();
+
   IMB_rectblend(clonebuf,
+                clonebuf_byte_data,
+                clonebuf_float_data,
                 clonebuf,
                 ibufb,
                 nullptr,
@@ -1209,6 +1229,8 @@ static ImBuf *paint_2d_lift_clone(ImBuf *ibuf, ImBuf *ibufb, const int *pos)
                 IMB_BLEND_COPY_ALPHA,
                 false);
   IMB_rectblend(clonebuf,
+                clonebuf_byte_data,
+                clonebuf_float_data,
                 clonebuf,
                 ibuf,
                 nullptr,
@@ -1238,6 +1260,8 @@ static void paint_2d_convert_brushco(ImBuf *ibufb, const float pos[2], int ipos[
 static void paint_2d_do_making_brush(ImagePaintState *s,
                                      ImagePaintTile *tile,
                                      ImagePaintRegion *region,
+                                     uint8_t *canvas_byte_data,
+                                     float *canvas_float_data,
                                      ImBuf *frombuf,
                                      float mask_max,
                                      short blend,
@@ -1260,6 +1284,9 @@ static void paint_2d_do_making_brush(ImagePaintState *s,
 
       const ImBuf *data = ED_image_paint_tile_find(
           undo_tiles, s->image, tile->canvas, &tile->iuser, tx, ty, &mask, false);
+      if (data == nullptr) {
+        continue;
+      }
       if (tile->canvas->float_data()) {
         tmpbuf.float_buffer = data->float_buffer;
       }
@@ -1268,6 +1295,8 @@ static void paint_2d_do_making_brush(ImagePaintState *s,
       }
 
       IMB_rectblend(tile->canvas,
+                    canvas_byte_data,
+                    canvas_float_data,
                     &tmpbuf,
                     frombuf,
                     mask,
@@ -1292,6 +1321,8 @@ struct Paint2DForeachData {
   ImagePaintState *s;
   ImagePaintTile *tile;
   ImagePaintRegion *region;
+  uint8_t *canvas_byte_data;
+  float *canvas_float_data;
   ImBuf *frombuf;
   float mask_max;
   short blend;
@@ -1307,6 +1338,8 @@ static void paint_2d_op_foreach_do(void *__restrict data_v,
   paint_2d_do_making_brush(data->s,
                            data->tile,
                            data->region,
+                           data->canvas_byte_data,
+                           data->canvas_float_data,
                            data->frombuf,
                            data->mask_max,
                            data->blend,
@@ -1378,8 +1411,7 @@ static int paint_2d_op(void *state,
                              region[a].destx,
                              region[a].desty,
                              region[a].width,
-                             region[a].height,
-                             true);
+                             region[a].height);
 
     if (s->do_masking) {
       /* masking, find original pixels tiles from undo buffer to composite over */
@@ -1395,15 +1427,31 @@ static int paint_2d_op(void *state,
                             &tilew,
                             &tileh);
 
+      /* Acquire mutable data pointers outside of parallel loop. */
+      uint8_t *canvas_byte_data = canvas->byte_data_for_write();
+      float *canvas_float_data = canvas->float_data_for_write();
+
       if (tiley == tileh) {
-        paint_2d_do_making_brush(
-            s, tile, &region[a], frombuf, mask_max, blend, tilex, tiley, tilew, tileh);
+        paint_2d_do_making_brush(s,
+                                 tile,
+                                 &region[a],
+                                 canvas_byte_data,
+                                 canvas_float_data,
+                                 frombuf,
+                                 mask_max,
+                                 blend,
+                                 tilex,
+                                 tiley,
+                                 tilew,
+                                 tileh);
       }
       else {
         Paint2DForeachData data;
         data.s = s;
         data.tile = tile;
         data.region = &region[a];
+        data.canvas_byte_data = canvas_byte_data;
+        data.canvas_float_data = canvas_float_data;
         data.frombuf = frombuf;
         data.mask_max = mask_max;
         data.blend = blend;
@@ -1673,9 +1721,7 @@ void *paint_2d_new_stroke(bContext *C, wmOperator *op, const BrushStrokeMode mod
   /* Initialize offsets here, they're needed for the uv space clip test before lazy-loading the
    * tile properly. */
   int tile_idx = 0;
-  for (ImageTile *tile = static_cast<ImageTile *>(s->image->tiles.first); tile;
-       tile = tile->next, tile_idx++)
-  {
+  for (ImageTile *tile = s->image->tiles.first(); tile; tile = tile->next, tile_idx++) {
     s->tiles[tile_idx].iuser.tile = tile->tile_number;
     s->tiles[tile_idx].uv_origin[0] = ((tile->tile_number - 1001) % 10);
     s->tiles[tile_idx].uv_origin[1] = ((tile->tile_number - 1001) / 10);
@@ -1709,7 +1755,7 @@ void paint_2d_redraw(const bContext *C, void *ps, bool final)
     if (s->tiles[i].need_redraw) {
       ImBuf *ibuf = BKE_image_acquire_ibuf(s->image, &s->tiles[i].iuser, nullptr);
 
-      imapaint_image_update(s->sima, s->image, ibuf, &s->tiles[i].iuser, false);
+      imapaint_image_update(ibuf);
 
       BKE_image_release_ibuf(s->image, ibuf, nullptr);
 
@@ -1729,10 +1775,6 @@ void paint_2d_redraw(const bContext *C, void *ps, bool final)
   }
 
   if (final) {
-    if (s->image && !(s->sima && s->sima->lock)) {
-      BKE_image_free_gputextures(s->image);
-    }
-
     /* compositor listener deals with updating */
     WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, s->image);
     DEG_id_tag_update(&s->image->id, 0);
@@ -1750,7 +1792,7 @@ void paint_2d_redraw(const bContext *C, void *ps, bool final)
   }
 }
 
-void paint_2d_stroke_done(void *ps)
+void paint_2d_stroke_done(void *ps, wmCursorOverlay *cursor)
 {
   ImagePaintState *s = static_cast<ImagePaintState *>(ps);
 
@@ -1763,6 +1805,7 @@ void paint_2d_stroke_done(void *ps)
   paint_brush_exit_tex(s->brush);
 
   MEM_delete(s);
+  WM_cursor_overlay_end(cursor);
 }
 
 static void paint_2d_fill_add_pixel_byte(const int x_px,
@@ -1900,7 +1943,7 @@ void paint_2d_bucket_fill(const bContext *C,
 
   if (!mouse_final || !br) {
     /* first case, no image UV, fill the whole image */
-    ED_imapaint_dirty_region(ima, ibuf, iuser, 0, 0, ibuf->x, ibuf->y, false);
+    ED_imapaint_dirty_region(ima, ibuf, iuser, 0, 0, ibuf->x, ibuf->y);
 
     if (do_float) {
       float *float_data = ibuf->float_data_for_write();
@@ -1944,7 +1987,7 @@ void paint_2d_bucket_fill(const bContext *C,
     }
 
     /* change image invalidation method later */
-    ED_imapaint_dirty_region(ima, ibuf, iuser, 0, 0, ibuf->x, ibuf->y, false);
+    ED_imapaint_dirty_region(ima, ibuf, iuser, 0, 0, ibuf->x, ibuf->y);
 
     stack = BLI_stack_new(sizeof(size_t), __func__);
     touched = BLI_BITMAP_NEW(size_t(ibuf->x) * ibuf->y, "bucket_fill_bitmap");
@@ -2030,7 +2073,7 @@ void paint_2d_bucket_fill(const bContext *C,
     BLI_stack_free(stack);
   }
 
-  imapaint_image_update(sima, ima, ibuf, iuser, false);
+  imapaint_image_update(ibuf);
   ED_imapaint_clear_partial_redraw();
 
   BKE_image_release_ibuf(ima, ibuf, nullptr);
@@ -2092,7 +2135,7 @@ void paint_2d_gradient_fill(
   do_float = (ibuf->float_data() != nullptr);
 
   /* this will be substituted by something else when selection is available */
-  ED_imapaint_dirty_region(ima, ibuf, iuser, 0, 0, ibuf->x, ibuf->y, false);
+  ED_imapaint_dirty_region(ima, ibuf, iuser, 0, 0, ibuf->x, ibuf->y);
 
   if (do_float) {
     float *float_data = ibuf->float_data_for_write();
@@ -2154,7 +2197,7 @@ void paint_2d_gradient_fill(
     }
   }
 
-  imapaint_image_update(sima, ima, ibuf, iuser, false);
+  imapaint_image_update(ibuf);
   ED_imapaint_clear_partial_redraw();
 
   BKE_image_release_ibuf(ima, ibuf, nullptr);

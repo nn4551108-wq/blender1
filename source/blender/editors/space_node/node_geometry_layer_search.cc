@@ -2,11 +2,15 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup spnode
+ */
+
 #include "BLI_map.hh"
 #include "BLI_set.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 #include "BLI_string_ref.hh"
-#include "BLI_string_utf8.h"
+#include "BLI_string_utf8.hh"
 
 #include "DNA_node_types.h"
 #include "DNA_space_types.h"
@@ -44,10 +48,6 @@ struct LayerSearchData {
   char socket_identifier[MAX_NAME];
 };
 
-/* This class must not have a destructor, since it is used by buttons and freed with
- * #MEM_delete_void. */
-BLI_STATIC_ASSERT(std::is_trivially_destructible_v<LayerSearchData>, "");
-
 static Vector<const std::string *> get_layer_names_from_context(const bContext &C,
                                                                 LayerSearchData &data)
 {
@@ -72,7 +72,7 @@ static Vector<const std::string *> get_layer_names_from_context(const bContext &
   if (!tree_zones) {
     return {};
   }
-  const ContextualNodeTreeLogs tree_logs = NodesEvalLog::get_contextual_tree_logs(*snode);
+  const ContextualNodeTreeLogs tree_logs = NodesEvalLog::get_contextual_tree_logs(C);
 
   Set<StringRef> names;
 
@@ -96,7 +96,7 @@ static Vector<const std::string *> get_layer_names_from_context(const bContext &
     return {};
   }
   tree_log->ensure_socket_values();
-  NodeLog *node_log = tree_log->nodes.lookup_ptr(node->identifier);
+  NodeLog *node_log = tree_log->find_node_log(node->identifier);
   if (node_log == nullptr) {
     return {};
   }
@@ -207,14 +207,8 @@ void node_geometry_add_layer_search_button(const bContext & /*C*/,
 
   button_func_search_set_results_are_suggestions(but, true);
   button_func_search_set_sep_string(but, UI_MENU_ARROW_SEP);
-  button_func_search_set(but,
-                         nullptr,
-                         layer_search_update_fn,
-                         static_cast<void *>(data),
-                         true,
-                         nullptr,
-                         layer_search_exec_fn,
-                         nullptr);
+  button_func_search_set(
+      but, nullptr, layer_search_update_fn, data, layer_search_exec_fn, nullptr);
 }
 
 }  // namespace ed::space_node

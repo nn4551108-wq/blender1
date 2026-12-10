@@ -13,10 +13,12 @@
 #include "BLI_math_matrix.hh"
 #include "BLI_math_quaternion_types.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 
 #include "BKE_instances.hh"
 #include "BKE_lib_id.hh"
+
+#include "DEG_depsgraph_query.hh"
 
 #include "ED_outliner.hh"
 
@@ -26,7 +28,10 @@
 #include "spreadsheet_data_source_geometry.hh"
 #include "spreadsheet_layout.hh"
 
+#include "DNA_collection_types.h"
 #include "DNA_meshdata_types.h"
+#include "DNA_sound_types.h"
+#include "DNA_vfont_types.h"
 
 #include "UI_interface.hh"
 #include "UI_resources.hh"
@@ -111,8 +116,7 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
         [](bContext * /*C*/, void *arg, StringRef /*tip*/) {
           return *static_cast<std::string *>(arg);
         },
-        MEM_new<std::string>(__func__, std::move(description)),
-        [](void *arg) { MEM_delete(static_cast<std::string *>(arg)); });
+        MEM_new<std::string>(__func__, std::move(description)));
     /* Center-align column headers. */
     button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
     button_drawflag_disable(but, ui::BUT_TEXT_RIGHT);
@@ -219,8 +223,7 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
           [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
             return fmt::format("{:f}", *(static_cast<float *>(argN)));
           },
-          MEM_new<float>(__func__, value),
-          MEM_delete_void);
+          MEM_new<float>(__func__, value));
       /* Right-align Floats. */
       button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
       button_drawflag_enable(but, ui::BUT_TEXT_RIGHT);
@@ -325,8 +328,7 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
             const MStringProperty &prop = *static_cast<MStringProperty *>(argN);
             return std::string(StringRef(prop.s, prop.s_len));
           },
-          prop,
-          MEM_delete_void);
+          prop);
       return;
     }
     if (type.is<nodes::BundleItemValue>()) {
@@ -342,38 +344,45 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
       return;
     }
     if (type.is<Object *>()) {
-      Object *object = *value_ptr.get<Object *>();
-      if (object) {
-        const int icon = ED_outliner_icon_from_id(object->id);
-        uiDefIconTextBut(params.block,
-                         ui::ButtonType::Label,
-                         icon,
-                         BKE_id_name(object->id),
-                         params.xmin,
-                         params.ymin,
-                         params.width,
-                         params.height,
-                         nullptr,
-                         std::nullopt);
+      this->draw_data_block(params, *value_ptr.get<Object *>());
+      return;
+    }
+    if (type.is<Collection *>()) {
+      const Collection *collection = *value_ptr.get<Collection *>();
+      /* Using original collection because changing the color tag does not cause the eval copy to
+       * be updated. */
+      const Collection *orig_collection = DEG_get_original(collection);
+      if (orig_collection) {
+        int icon = ED_outliner_icon_from_id(orig_collection->id);
+        if (orig_collection->color_tag != COLLECTION_COLOR_NONE) {
+          icon = int(ICON_COLLECTION_COLOR_01) + int(orig_collection->color_tag);
+        }
+        this->draw_data_block(params, collection, icon);
+        return;
       }
-      else {
-        uiDefIconTextBut(params.block,
-                         ui::ButtonType::Label,
-                         ICON_OBJECT_DATA,
-                         "",
-                         params.xmin,
-                         params.ymin,
-                         params.width,
-                         params.height,
-                         nullptr,
-                         std::nullopt);
-      }
+      this->draw_data_block(params, collection);
+      return;
+    }
+    if (type.is<Material *>()) {
+      this->draw_data_block(params, *value_ptr.get<Material *>());
+      return;
+    }
+    if (type.is<VFont *>()) {
+      this->draw_data_block(params, *value_ptr.get<VFont *>());
+      return;
+    }
+    if (type.is<bSound *>()) {
+      this->draw_data_block(params, *value_ptr.get<bSound *>());
+      return;
+    }
+    if (type.is<Image *>()) {
+      this->draw_data_block(params, *value_ptr.get<Image *>());
       return;
     }
     if (type.is<bke::SocketValueVariant>()) {
       const bke::SocketValueVariant &value_variant = *value_ptr.get<bke::SocketValueVariant>();
       if (value_variant.is_single()) {
-        const GPointer single_value_ptr = value_variant.get_single_ptr();
+        const GPointer single_value_ptr = value_variant.get();
         this->draw_content_cell_value(single_value_ptr, params, column);
         return;
       }
@@ -408,8 +417,7 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
           [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
             return fmt::format("{:f}", *(static_cast<float *>(argN)));
           },
-          MEM_new<float>(__func__, value),
-          MEM_delete_void);
+          MEM_new<float>(__func__, value));
       /* Right-align Floats. */
       button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
       button_drawflag_enable(but, ui::BUT_TEXT_RIGHT);
@@ -454,8 +462,7 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
               BLI_str_format_int64_grouped(dst, *static_cast<int64_t *>(argN));
               return fmt::format("{} {}", dst, TIP_("bytes"));
             },
-            MEM_new<int64_t>(__func__, value),
-            MEM_delete_void);
+            MEM_new<int64_t>(__func__, value));
         break;
       }
       default: {
@@ -464,8 +471,7 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
             [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
               return fmt::format("{}", *static_cast<int64_t *>(argN));
             },
-            MEM_new<int64_t>(__func__, value),
-            MEM_delete_void);
+            MEM_new<int64_t>(__func__, value));
         break;
       }
     }
@@ -498,8 +504,7 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
           [](bContext * /*C*/, void *argN, const StringRef /*tip*/) {
             return fmt::format("{}", *(static_cast<int *>(argN)));
           },
-          MEM_new<int>(__func__, value),
-          MEM_delete_void);
+          MEM_new<int>(__func__, value));
       /* Right-align Floats. */
       button_drawflag_disable(but, ui::BUT_TEXT_LEFT);
       button_drawflag_enable(but, ui::BUT_TEXT_RIGHT);
@@ -560,8 +565,38 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
           tooltip_text_field_add(
               tip, format_matrix_to_grid(matrix), {}, ui::TIP_STYLE_MONO, ui::TIP_LC_VALUE);
         },
-        MEM_new<float4x4>(__func__, value),
-        MEM_delete_void);
+        MEM_new<float4x4>(__func__, value));
+  }
+
+  template<typename T>
+  void draw_data_block(const CellDrawParams &params,
+                       const T *id,
+                       const std::optional<int> icon_override = std::nullopt) const
+  {
+    if (!id) {
+      uiDefIconTextBut(params.block,
+                       ui::ButtonType::Label,
+                       icon_override.value_or(ui::icon_from_idcode(int(T::id_type))),
+                       "",
+                       params.xmin,
+                       params.ymin,
+                       params.width,
+                       params.height,
+                       nullptr,
+                       std::nullopt);
+      return;
+    }
+    const int icon = icon_override.value_or(ED_outliner_icon_from_id(id_cast<const ID &>(*id)));
+    uiDefIconTextBut(params.block,
+                     ui::ButtonType::Label,
+                     icon,
+                     BKE_id_name(id_cast<const ID &>(*id)),
+                     params.xmin,
+                     params.ymin,
+                     params.width,
+                     params.height,
+                     nullptr,
+                     std::nullopt);
   }
 
   ui::Button *draw_undrawable(const CellDrawParams &params) const
@@ -589,20 +624,20 @@ class SpreadsheetLayoutDrawer : public SpreadsheetDrawer {
 
 template<typename T>
 static float estimate_max_column_width(const float min_width,
-                                       const int fontid,
+                                       const BLFStyle &style,
                                        const std::optional<int64_t> max_sample_size,
                                        const VArray<T> &data,
                                        FunctionRef<std::string(const T &)> to_string)
 {
   if (const std::optional<T> value = data.get_if_single()) {
     const std::string str = to_string(*value);
-    return std::max(min_width, BLF_width(fontid, str.c_str(), str.size()));
+    return std::max(min_width, BLF_width(style, str));
   }
   const int sample_size = max_sample_size.value_or(data.size());
   float width = min_width;
   for (const int i : data.index_range().take_front(sample_size)) {
     const std::string str = to_string(data[i]);
-    const float value_width = BLF_width(fontid, str.c_str(), str.size());
+    const float value_width = BLF_width(style, str);
     width = std::max(width, value_width);
   }
   return width;
@@ -610,8 +645,8 @@ static float estimate_max_column_width(const float min_width,
 
 float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max_sample_size) const
 {
-  const int fontid = BLF_default();
-  BLF_size(fontid, UI_DEFAULT_TEXT_POINTS * UI_SCALE_FAC);
+  BLFStyle style = BLF_default_style();
+  style.size = UI_DEFAULT_TEXT_POINTS * UI_SCALE_FAC;
 
   auto get_min_width = [&](const float min_width) {
     return max_sample_size.has_value() ? min_width : 0.0f;
@@ -628,34 +663,48 @@ float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max
     case SPREADSHEET_VALUE_TYPE_INT8: {
       return estimate_max_column_width<int8_t>(
           get_min_width(3 * SPREADSHEET_WIDTH_UNIT),
-          fontid,
+          style,
           max_sample_size,
           data_.typed<int8_t>(),
           [](const int value) { return fmt::format("{}", value); });
     }
     case SPREADSHEET_VALUE_TYPE_INT32: {
-      return estimate_max_column_width<int>(
-          get_min_width(3 * SPREADSHEET_WIDTH_UNIT),
-          fontid,
-          max_sample_size,
-          data_.typed<int>(),
-          [](const int value) { return fmt::format("{}", value); });
+      return estimate_max_column_width<int>(get_min_width(3 * SPREADSHEET_WIDTH_UNIT),
+                                            style,
+                                            max_sample_size,
+                                            data_.typed<int>(),
+                                            [](const int value) {
+                                              char dst[BLI_STR_FORMAT_INT32_GROUPED_SIZE];
+                                              BLI_str_format_int_grouped(dst, value);
+                                              return std::string(dst);
+                                            });
     }
     case SPREADSHEET_VALUE_TYPE_INT64: {
-      return estimate_max_column_width<int64_t>(get_min_width(3 * SPREADSHEET_WIDTH_UNIT),
-                                                fontid,
-                                                max_sample_size,
-                                                data_.typed<int64_t>(),
-                                                [](const int64_t value) {
-                                                  char dst[BLI_STR_FORMAT_INT64_GROUPED_SIZE];
-                                                  BLI_str_format_int64_grouped(dst, value);
-                                                  return std::string(dst);
-                                                });
+      const ColumnValueDisplayHint display_hint = this->display_hint();
+      return estimate_max_column_width<int64_t>(
+          get_min_width(3 * SPREADSHEET_WIDTH_UNIT),
+          style,
+          max_sample_size,
+          data_.typed<int64_t>(),
+          [display_hint](const int64_t value) {
+            switch (display_hint) {
+              case ColumnValueDisplayHint::Bytes: {
+                char dst[BLI_STR_FORMAT_INT64_BYTE_UNIT_SIZE];
+                BLI_str_format_byte_unit(dst, value, true);
+                return std::string(dst);
+              }
+              default: {
+                char dst[BLI_STR_FORMAT_INT64_GROUPED_SIZE];
+                BLI_str_format_int64_grouped(dst, value);
+                return std::string(dst);
+              }
+            }
+          });
     }
     case SPREADSHEET_VALUE_TYPE_FLOAT: {
       return estimate_max_column_width<float>(
           get_min_width(3 * SPREADSHEET_WIDTH_UNIT),
-          fontid,
+          style,
           max_sample_size,
           data_.typed<float>(),
           [](const float value) { return fmt::format("{:.3f}", value); });
@@ -664,14 +713,14 @@ float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max
       if (data_.type().is<short2>()) {
         return estimate_max_column_width<short2>(
             get_min_width(6 * SPREADSHEET_WIDTH_UNIT),
-            fontid,
+            style,
             max_sample_size,
             data_.typed<short2>(),
             [](const short2 value) { return fmt::format("{}  {}", value.x, value.y); });
       }
       return estimate_max_column_width<int2>(
           get_min_width(6 * SPREADSHEET_WIDTH_UNIT),
-          fontid,
+          style,
           max_sample_size,
           data_.typed<int2>(),
           [](const int2 value) { return fmt::format("{}  {}", value.x, value.y); });
@@ -679,7 +728,7 @@ float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max
     case SPREADSHEET_VALUE_TYPE_INT32_3D: {
       return estimate_max_column_width<int3>(
           get_min_width(9 * SPREADSHEET_WIDTH_UNIT),
-          fontid,
+          style,
           max_sample_size,
           data_.typed<int3>(),
           [](const int3 value) { return fmt::format("{}  {}  {}", value.x, value.y, value.z); });
@@ -687,7 +736,7 @@ float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max
     case SPREADSHEET_VALUE_TYPE_FLOAT2: {
       return estimate_max_column_width<float2>(
           get_min_width(6 * SPREADSHEET_WIDTH_UNIT),
-          fontid,
+          style,
           max_sample_size,
           data_.typed<float2>(),
           [](const float2 value) { return fmt::format("{:.3f}  {:.3f}", value.x, value.y); });
@@ -695,7 +744,7 @@ float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max
     case SPREADSHEET_VALUE_TYPE_FLOAT3: {
       return estimate_max_column_width<float3>(
           get_min_width(9 * SPREADSHEET_WIDTH_UNIT),
-          fontid,
+          style,
           max_sample_size,
           data_.typed<float3>(),
           [](const float3 value) {
@@ -705,7 +754,7 @@ float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max
     case SPREADSHEET_VALUE_TYPE_FLOAT4: {
       return estimate_max_column_width<float4>(
           get_min_width(12 * SPREADSHEET_WIDTH_UNIT),
-          fontid,
+          style,
           max_sample_size,
           data_.typed<float4>(),
           [](const float4 value) {
@@ -716,7 +765,7 @@ float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max
     case SPREADSHEET_VALUE_TYPE_COLOR: {
       return estimate_max_column_width<ColorGeometry4f>(
           get_min_width(12 * SPREADSHEET_WIDTH_UNIT),
-          fontid,
+          style,
           max_sample_size,
           data_.typed<ColorGeometry4f>(),
           [](const ColorGeometry4f value) {
@@ -727,17 +776,19 @@ float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max
     case SPREADSHEET_VALUE_TYPE_BYTE_COLOR: {
       return estimate_max_column_width<ColorGeometry4b>(
           get_min_width(12 * SPREADSHEET_WIDTH_UNIT),
-          fontid,
+          style,
           max_sample_size,
           data_.typed<ColorGeometry4b>(),
           [](const ColorGeometry4b value) {
-            return fmt::format("{}  {}  {}  {}", value.r, value.g, value.b, value.a);
+            const ColorGeometry4f color = color::decode(value);
+            return fmt::format(
+                "{:.3f}  {:.3f}  {:.3f}  {:.3f}", color.r, color.g, color.b, color.a);
           });
     }
     case SPREADSHEET_VALUE_TYPE_QUATERNION: {
       return estimate_max_column_width<math::Quaternion>(
           get_min_width(12 * SPREADSHEET_WIDTH_UNIT),
-          fontid,
+          style,
           max_sample_size,
           data_.typed<math::Quaternion>(),
           [](const math::Quaternion value) {
@@ -749,7 +800,7 @@ float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max
       return UI_ICON_SIZE + 0.5f * UI_UNIT_X +
              estimate_max_column_width<bke::InstanceReference>(
                  get_min_width(8 * SPREADSHEET_WIDTH_UNIT),
-                 fontid,
+                 style,
                  max_sample_size,
                  data_.typed<bke::InstanceReference>(),
                  [](const bke::InstanceReference &value) {
@@ -761,7 +812,7 @@ float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max
     case SPREADSHEET_VALUE_TYPE_STRING: {
       if (data_.type().is<std::string>()) {
         return estimate_max_column_width<std::string>(get_min_width(SPREADSHEET_WIDTH_UNIT),
-                                                      fontid,
+                                                      style,
                                                       max_sample_size,
                                                       data_.typed<std::string>(),
                                                       [](const StringRef value) { return value; });
@@ -769,7 +820,7 @@ float ColumnValues::fit_column_values_width_px(const std::optional<int64_t> &max
       if (data_.type().is<MStringProperty>()) {
         return estimate_max_column_width<MStringProperty>(
             get_min_width(SPREADSHEET_WIDTH_UNIT),
-            fontid,
+            style,
             max_sample_size,
             data_.typed<MStringProperty>(),
             [](const MStringProperty &value) { return StringRef(value.s, value.s_len); });
@@ -793,9 +844,9 @@ float ColumnValues::fit_column_width_px(const std::optional<int64_t> &max_sample
 
   const float data_width_px = this->fit_column_values_width_px(max_sample_size);
 
-  const int fontid = BLF_default();
-  BLF_size(fontid, UI_DEFAULT_TEXT_POINTS * UI_SCALE_FAC);
-  const float name_width_px = BLF_width(fontid, name_.data(), name_.size());
+  BLFStyle style = BLF_default_style();
+  style.size = UI_DEFAULT_TEXT_POINTS * UI_SCALE_FAC;
+  const float name_width_px = BLF_width(style, name_);
 
   const float width_px = std::max(min_width_px,
                                   padding_px + std::max(data_width_px, name_width_px));

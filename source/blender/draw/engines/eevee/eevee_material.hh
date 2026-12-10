@@ -9,6 +9,7 @@
 #pragma once
 
 #include "DNA_material_types.h"
+#include "DNA_pointcloud_types.h"
 
 #include "DRW_render.hh"
 
@@ -213,6 +214,13 @@ static inline int to_gbuffer_bin_count(const eClosureBits closure_bits)
   return count_bits_i(closure_data_slots);
 };
 
+static inline eMaterialGeometry to_pointcloud_material_geometry(const Object *ob)
+{
+  BLI_assert(ob->type == OB_POINTCLOUD);
+  PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(*ob);
+  return pointcloud.type == PointCloudType::GSplat ? MAT_GEOM_GSPLAT : MAT_GEOM_POINTCLOUD;
+}
+
 static inline eMaterialGeometry to_material_geometry(const Object *ob)
 {
   switch (ob->type) {
@@ -221,7 +229,8 @@ static inline eMaterialGeometry to_material_geometry(const Object *ob)
     case OB_VOLUME:
       return MAT_GEOM_VOLUME;
     case OB_POINTCLOUD:
-      return MAT_GEOM_POINTCLOUD;
+      /* Special case: GSplats have their own shader under the same object type for now. */
+      return to_pointcloud_material_geometry(ob);
     default:
       return MAT_GEOM_MESH;
   }
@@ -321,7 +330,6 @@ struct Material {
   bool has_transparent_shadows;
   bool has_surface;
   bool has_volume;
-  bool use_scene_time;
   MaterialPass shadow;
   MaterialPass shading;
   MaterialPass prepass;
@@ -348,8 +356,16 @@ class MaterialModule {
  public:
   blender::Material *diffuse_mat;
   blender::Material *metallic_mat;
+
+  /* Default, always ready materials. */
   blender::Material *default_surface;
   blender::Material *default_volume;
+  blender::Material *default_gsplat;
+
+  /* Fallback materials if material slot is empty. */
+  blender::Material *fallback_surface;
+  blender::Material *fallback_volume;
+  blender::Material *fallback_gsplat;
 
   blender::Material *material_override = nullptr;
 
@@ -374,14 +390,11 @@ class MaterialModule {
   uint64_t gpu_pass_last_update_ = 0;
   uint64_t gpu_pass_next_update_ = 0;
 
-  Vector<GPUMaterialTexture *> texture_loading_queue_;
-
  public:
   MaterialModule(Instance &inst);
   ~MaterialModule();
 
   void begin_sync();
-  void end_sync();
 
   /**
    * Returned Material references are valid until the next call to this function or material_get().
@@ -419,9 +432,6 @@ class MaterialModule {
                                  eMaterialPipeline pipeline_type,
                                  eMaterialGeometry geometry_type,
                                  eMaterialProbe probe_capture = MAT_PROBE_NONE);
-
-  /* Push unloaded texture used by this material to the texture loading queue. */
-  void queue_texture_loading(GPUMaterial *material);
 
   ShaderGroups default_materials_load(bool block_until_ready = false);
 };

@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup bke
+ */
+
 #pragma once
 
 #include "FN_field.hh"
@@ -26,9 +30,9 @@ class VoxelFieldContext : public fn::FieldContext {
  public:
   VoxelFieldContext(const openvdb::math::Transform &transform, Span<openvdb::Coord> voxels);
 
-  GVArray get_varray_for_input(const fn::FieldInput &field_input,
-                               const IndexMask &mask,
-                               ResourceScope &scope) const override;
+  fn::FieldInputValues get_values_for_input(const fn::FieldInput &field_input,
+                                            const IndexMask &mask,
+                                            ResourceScope &scope) const override;
 
   Span<openvdb::Coord> voxels() const
   {
@@ -49,9 +53,9 @@ class TilesFieldContext : public fn::FieldContext {
   TilesFieldContext(const openvdb::math::Transform &transform,
                     const Span<openvdb::CoordBBox> tiles);
 
-  GVArray get_varray_for_input(const fn::FieldInput &field_input,
-                               const IndexMask &mask,
-                               ResourceScope &scope) const override;
+  fn::FieldInputValues get_values_for_input(const fn::FieldInput &field_input,
+                                            const IndexMask &mask,
+                                            ResourceScope &scope) const override;
 
   Span<openvdb::CoordBBox> tiles() const
   {
@@ -66,9 +70,7 @@ class VoxelCoordinateFieldInput : public fn::FieldInput {
  public:
   VoxelCoordinateFieldInput(math::Axis axis);
 
-  GVArray get_varray_for_context(const fn::FieldContext &context,
-                                 const IndexMask &mask,
-                                 ResourceScope &scope) const override;
+  fn::FieldInputValues get_values_for_context(const GetValuesParams &params) const override;
 };
 
 class VoxelExtentFieldInput : public fn::FieldInput {
@@ -78,18 +80,14 @@ class VoxelExtentFieldInput : public fn::FieldInput {
  public:
   VoxelExtentFieldInput(math::Axis axis);
 
-  GVArray get_varray_for_context(const fn::FieldContext &context,
-                                 const IndexMask &mask,
-                                 ResourceScope &scope) const override;
+  fn::FieldInputValues get_values_for_context(const GetValuesParams &params) const override;
 };
 
 class IsTileFieldInput : public fn::FieldInput {
  public:
   IsTileFieldInput();
 
-  GVArray get_varray_for_context(const fn::FieldContext &context,
-                                 const IndexMask &mask,
-                                 ResourceScope &scope) const override;
+  fn::FieldInputValues get_values_for_context(const GetValuesParams &params) const override;
 };
 
 }  // namespace blender::bke

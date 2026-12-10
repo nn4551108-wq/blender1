@@ -13,7 +13,7 @@
 
 /* path/file handling stuff */
 #ifdef WIN32
-#  include "BLI_winstuff.h"
+#  include "BLI_winstuff.hh"
 #  include <direct.h>
 #  include <io.h>
 #else
@@ -31,13 +31,13 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_fileops.h"
-#include "BLI_fnmatch.h"
-#include "BLI_math_base.h"
+#include "BLI_fileops.hh"
+#include "BLI_fnmatch.hh"
+#include "BLI_math_base_c.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_date_string.hh"
 #include "BLT_lang.hh"
@@ -65,8 +65,10 @@
 #include "UI_interface_icons.hh"
 #include "UI_view2d.hh"
 
+#include "AS_asset_library.hh"
 #include "AS_essentials_library.hh"
 
+#include "file_banner.hh"
 #include "file_intern.hh"
 #include "filelist.hh"
 
@@ -81,7 +83,7 @@ static void fileselect_initialize_params_common(SpaceFile *sfile, FileSelectPara
 
   if (!params->dir[0]) {
     if (blendfile_path[0] != '\0') {
-      BLI_path_split_dir_part(blendfile_path, params->dir, sizeof(params->dir));
+      BLI_path_split_dir_part(blendfile_path, params->dir);
     }
     else {
       const char *doc_path = BKE_appdir_folder_default();
@@ -158,11 +160,7 @@ static FileSelectParams *fileselect_ensure_updated_file_params(SpaceFile *sfile)
   if (!sfile->params) {
     sfile->params = MEM_new<FileSelectParams>("fileselparams");
     /* set path to most recently opened .blend */
-    BLI_path_split_dir_file(blendfile_path,
-                            sfile->params->dir,
-                            sizeof(sfile->params->dir),
-                            sfile->params->file,
-                            sizeof(sfile->params->file));
+    BLI_path_split_dir_file(blendfile_path, sfile->params->dir, sfile->params->file);
     sfile->params->filter_glob[0] = '\0';
     sfile->params->thumbnail_size = U_default.file_space_data.thumbnail_size;
     sfile->params->details_flags = U_default.file_space_data.details_flags;
@@ -200,8 +198,7 @@ static FileSelectParams *fileselect_ensure_updated_file_params(SpaceFile *sfile)
         params->file[0] = '\0';
       }
       else {
-        BLI_path_split_dir_file(
-            filepath, params->dir, sizeof(params->dir), params->file, sizeof(params->file));
+        BLI_path_split_dir_file(filepath, params->dir, params->file);
       }
     }
     else {
@@ -217,7 +214,7 @@ static FileSelectParams *fileselect_ensure_updated_file_params(SpaceFile *sfile)
 
     if (params->dir[0]) {
       BLI_path_abs(params->dir, blendfile_path);
-      BLI_path_normalize_dir(params->dir, sizeof(params->dir));
+      BLI_path_normalize_dir(params->dir);
     }
 
     params->flag = eFileSel_Params_Flag{};
@@ -286,7 +283,7 @@ static FileSelectParams *fileselect_ensure_updated_file_params(SpaceFile *sfile)
     }
     if ((prop = RNA_struct_find_property(op->ptr, "filter_glob"))) {
       /* Protection against Python scripts not setting proper size limit. */
-      char *glob = RNA_property_string_get_alloc(op->ptr, prop, nullptr, 0, nullptr);
+      char *glob = RNA_property_string_get_alloc(op->ptr, prop, std::nullopt, nullptr);
       BLI_SCOPED_DEFER([&]() { MEM_delete(glob); });
       STRNCPY_UTF8(params->filter_glob, glob);
       /* Fix stupid things that truncating might have generated,
@@ -330,7 +327,7 @@ static FileSelectParams *fileselect_ensure_updated_file_params(SpaceFile *sfile)
     }
 
     if ((prop = RNA_struct_find_property(op->ptr, "display_type"))) {
-      params->display = eFileDisplayType(RNA_property_enum_get(op->ptr, prop));
+      params->display = RNA_property_enum_get<eFileDisplayType>(op->ptr, prop);
     }
 
     if (params->display == FILE_DEFAULTDISPLAY) {
@@ -338,7 +335,7 @@ static FileSelectParams *fileselect_ensure_updated_file_params(SpaceFile *sfile)
     }
 
     if ((prop = RNA_struct_find_property(op->ptr, "sort_method"))) {
-      params->sort = eFileSortType(RNA_property_enum_get(op->ptr, prop));
+      params->sort = RNA_property_enum_get<eFileSortType>(op->ptr, prop);
     }
 
     if (params->sort == FILE_SORT_DEFAULT) {
@@ -460,8 +457,7 @@ static void fileselect_refresh_asset_params(FileAssetSelectParams *asset_params)
       break;
     case ASSET_LIBRARY_CUSTOM:
       BLI_assert(user_library);
-      STRNCPY(base_params->dir, user_library->dirpath);
-      BLI_path_slash_native(base_params->dir);
+      STRNCPY(base_params->dir, user_library->resolved_dirpath);
       base_params->type = (user_library->flag & ASSET_LIBRARY_USE_REMOTE_URL) ?
                               FILE_ASSET_LIBRARY_REMOTE :
                               FILE_ASSET_LIBRARY;
@@ -540,13 +536,20 @@ int ED_fileselect_asset_import_method_get(const SpaceFile *sfile, const FileDirE
   }
 
   const FileAssetSelectParams *params = ED_fileselect_get_asset_params(sfile);
+  eFileAssetImportMethod import_method = eFileAssetImportMethod(params->import_method);
 
-  if (params->import_method == FILE_ASSET_IMPORT_FOLLOW_PREFS) {
-    std::optional import_method = file->asset->get_import_method();
-    return import_method ? *import_method : -1;
+  if (import_method == FILE_ASSET_IMPORT_LINK && file->asset->owner_asset_library().remote_url()) {
+    /* Remote library assets cannot be linked. Use #remote_url() here since All and
+     * Essentials libraries are already handled above. */
+    import_method = FILE_ASSET_IMPORT_FOLLOW_PREFS;
   }
 
-  switch (eFileAssetImportMethod(params->import_method)) {
+  if (import_method == FILE_ASSET_IMPORT_FOLLOW_PREFS) {
+    std::optional asset_import_method = file->asset->get_import_method();
+    return asset_import_method ? *asset_import_method : -1;
+  }
+
+  switch (import_method) {
     case FILE_ASSET_IMPORT_LINK:
       return ASSET_IMPORT_LINK;
     case FILE_ASSET_IMPORT_APPEND:
@@ -981,8 +984,7 @@ FileAttributeColumnType file_attribute_column_type_find_isect(const View2D *v2d,
 float file_string_width(const char *str)
 {
   const uiStyle *style = ui::style_get();
-  ui::fontstyle_set(&style->widget);
-  return BLF_width(style->widget.uifont_id, str, BLF_DRAW_STR_DUMMY_MAX);
+  return BLF_width(ui::fontstyle_blf(&style->widget), str);
 }
 
 float file_font_pointsize()
@@ -1078,6 +1080,7 @@ void ED_fileselect_init_layout(SpaceFile *sfile, ARegion *region)
   /* Slightly increased than font height for padding. */
   layout->text_line_height = file_font_pointsize();
   layout->text_lines_count = 1;
+  layout->offset_top = 0;
 
   if (params->display == FILE_IMGDISPLAY) {
     /* More compact spacing for asset browser. */
@@ -1167,6 +1170,10 @@ void ED_fileselect_init_layout(SpaceFile *sfile, ARegion *region)
     layout->flag = FILE_LAYOUT_HOR;
   }
   layout->dirty = false;
+
+  if (sfile->runtime->banners_state.any_visible) {
+    layout->offset_top += UI_UNIT_Y + 2 * sfile->layout->tile_border_y;
+  }
 }
 
 FileLayout *ED_fileselect_get_layout(SpaceFile *sfile, ARegion *region)
@@ -1180,10 +1187,10 @@ FileLayout *ED_fileselect_get_layout(SpaceFile *sfile, ARegion *region)
 void ED_file_change_dir_ex(bContext *C, ScrArea *area)
 {
   /* May happen when manipulating non-active spaces. */
-  if (UNLIKELY(area->spacetype != SPACE_FILE)) {
+  if (area->spacetype != SPACE_FILE) [[unlikely]] {
     return;
   }
-  SpaceFile *sfile = static_cast<SpaceFile *>(area->spacedata.first);
+  SpaceFile *sfile = area->spacedata.first_as<SpaceFile>();
   FileSelectParams *params = ED_fileselect_get_active_params(sfile);
   if (params) {
     wmWindowManager *wm = CTX_wm_manager(C);
@@ -1262,13 +1269,13 @@ int autocomplete_directory(bContext *C, char *str, void * /*arg_v*/)
     DIR *dir;
     dirent *de;
 
-    BLI_path_split_dir_part(str, dirname, sizeof(dirname));
+    BLI_path_split_dir_part(str, dirname);
 
     BLI_assert(!BLI_path_is_rel(dirname));
     dir = opendir(dirname);
 
     if (dir) {
-      ui::AutoComplete *autocpl = ui::autocomplete_begin(str, FILE_MAX);
+      ui::AutoComplete *autocpl = ui::autocomplete_begin(str, FILE_MAX, false);
 
       while ((de = readdir(dir)) != nullptr) {
         if (FILENAME_IS_CURRPAR(de->d_name)) {
@@ -1278,7 +1285,7 @@ int autocomplete_directory(bContext *C, char *str, void * /*arg_v*/)
           char dirpath[FILE_MAX];
           BLI_stat_t status;
 
-          BLI_path_join(dirpath, sizeof(dirpath), dirname, de->d_name);
+          BLI_path_join(dirpath, dirname, de->d_name);
 
           if (BLI_stat(dirpath, &status) == 0) {
             if (S_ISDIR(status.st_mode)) { /* is subdir */
@@ -1291,7 +1298,7 @@ int autocomplete_directory(bContext *C, char *str, void * /*arg_v*/)
 
       match = autocomplete_end(autocpl, str);
       if (match == AUTOCOMPLETE_FULL_MATCH) {
-        BLI_path_slash_ensure(str, FILE_MAX);
+        BLI_path_slash_ensure(MutableCStr(str, FILE_MAX));
       }
     }
   }
@@ -1306,7 +1313,7 @@ int autocomplete_file(bContext *C, char *str, void * /*arg_v*/)
 
   /* search if str matches the beginning of name */
   if (str[0] && sfile->files) {
-    ui::AutoComplete *autocpl = ui::autocomplete_begin(str, FILE_MAX);
+    ui::AutoComplete *autocpl = ui::autocomplete_begin(str, FILE_MAX, false);
     int nentries = filelist_files_ensure(sfile->files);
 
     for (int i = 0; i < nentries; i++) {
@@ -1328,8 +1335,9 @@ void ED_fileselect_clear(wmWindowManager *wm, SpaceFile *sfile)
     filelist_clear(sfile->files);
   }
 
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
-  params->highlight_file = -1;
+  if (FileSelectParams *params = ED_fileselect_get_active_params(sfile)) {
+    params->highlight_file = -1;
+  }
   WM_main_add_notifier(NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
 }
 
@@ -1344,8 +1352,9 @@ void ED_fileselect_clear_main_assets(wmWindowManager *wm, SpaceFile *sfile)
     filelist_clear_from_reset_tag(sfile->files);
   }
 
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
-  params->highlight_file = -1;
+  if (FileSelectParams *params = ED_fileselect_get_active_params(sfile)) {
+    params->highlight_file = -1;
+  }
   WM_main_add_notifier(NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
 }
 
@@ -1468,7 +1477,7 @@ ScrArea *ED_fileselect_handler_area_find(const wmWindow *win, const wmOperator *
 
   ED_screen_areas_iter (win, screen, area) {
     if (area->spacetype == SPACE_FILE) {
-      SpaceFile *sfile = static_cast<SpaceFile *>(area->spacedata.first);
+      SpaceFile *sfile = area->spacedata.first_as<SpaceFile>();
 
       if (sfile->op == file_operator) {
         return area;
@@ -1488,7 +1497,7 @@ ScrArea *ED_fileselect_handler_area_find_any_with_op(const wmWindow *win)
       continue;
     }
 
-    const SpaceFile *sfile = static_cast<SpaceFile *>(area->spacedata.first);
+    const SpaceFile *sfile = area->spacedata.first_as<SpaceFile>();
     if (sfile->op) {
       return area;
     }
@@ -1511,7 +1520,7 @@ void ED_fileselect_ensure_default_filepath(bContext *C, wmOperator *op, const ch
       STRNCPY(filepath, blendfile_path);
     }
 
-    BLI_path_extension_replace(filepath, sizeof(filepath), extension);
+    BLI_path_extension_replace(filepath, extension);
     RNA_string_set(op->ptr, "filepath", filepath);
   }
 }

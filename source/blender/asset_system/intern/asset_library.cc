@@ -18,9 +18,9 @@
 #include "BKE_main.hh"
 #include "BKE_preferences.h"
 
-#include "BLI_listbase.h"  // IWYU pragma: keep
+#include "BLI_listbase.hh"  // IWYU pragma: keep
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 
 #include "DNA_asset_types.h"
 #include "DNA_space_types.h"
@@ -68,6 +68,11 @@ AssetLibrary *AS_asset_library_load_from_directory(const char *name, const char 
   return lib;
 }
 
+std::string AS_asset_library_resolve_path(StringRef path)
+{
+  return utils::resolve_directory_path(path);
+}
+
 bool AS_asset_library_has_any_unsaved_catalogs()
 {
   AssetLibraryService *service = AssetLibraryService::get();
@@ -85,11 +90,11 @@ std::string AS_asset_library_find_suitable_root_path_from_path(const StringRefNu
   if (bUserAssetLibrary *preferences_lib = BKE_preferences_asset_library_containing_path(
           &U, input_path.c_str()))
   {
-    return preferences_lib->dirpath;
+    return preferences_lib->resolved_dirpath;
   }
 
   char buffer[FILE_MAXDIR];
-  BLI_path_split_dir_part(input_path.c_str(), buffer, FILE_MAXDIR);
+  BLI_path_split_dir_part(input_path.c_str(), buffer);
   return buffer;
 }
 
@@ -222,7 +227,7 @@ AssetLibrary::AssetLibrary(eAssetLibraryType library_type,
     : library_type_(library_type),
       is_read_only_(is_read_only),
       name_(name),
-      root_path_(std::make_shared<std::string>(utils::normalize_directory_path(root_path))),
+      root_path_(std::make_shared<std::string>(utils::resolve_directory_path(root_path))),
       catalog_service_(std::make_unique<AssetCatalogService>(
           *root_path_,
           is_read_only ? std::optional{AssetCatalogService::read_only_tag{}} : std::nullopt))
@@ -243,6 +248,16 @@ void AssetLibrary::foreach_loaded(FunctionRef<void(AssetLibrary &)> fn,
   service->foreach_loaded_asset_library(fn, include_all_library);
 }
 
+void AssetLibrary::force_remote_listing_download() const
+{
+  /* Default implementation is a no-op. */
+}
+
+const bUserAssetLibrary *AssetLibrary::user_asset_library() const
+{
+  return nullptr;
+}
+
 bool AssetLibrary::use_relative_paths() const
 {
   return true;
@@ -254,9 +269,21 @@ std::optional<StringRefNull> AssetLibrary::remote_url() const
   return {};
 };
 
+std::optional<StringRefNull> AssetLibrary::auth_token() const
+{
+  return std::nullopt;
+}
+
 AssetCatalogService &AssetLibrary::catalog_service() const
 {
+  std::lock_guard lock{catalog_service_mutex_};
   return *catalog_service_;
+}
+
+std::shared_ptr<AssetCatalogService> AssetLibrary::catalog_service_ptr() const
+{
+  std::lock_guard lock{catalog_service_mutex_};
+  return catalog_service_;
 }
 
 void AssetLibrary::refresh_catalogs()
@@ -474,7 +501,8 @@ Vector<AssetLibraryReference> all_valid_asset_library_refs()
   }
 
   const bool include_remote_libraries = USER_EXPERIMENTAL_TEST(&U, use_remote_asset_libraries);
-  if (include_remote_libraries) {
+  const bool include_online_essentials = (U.asset_flag & USER_ASSETS_USE_ONLINE_ESSENTIALS) != 0;
+  if (include_remote_libraries && include_online_essentials) {
     AssetLibraryReference library_ref{};
     library_ref.custom_library_index = -1;
     library_ref.type = ASSET_LIBRARY_ONLINE_ESSENTIALS;

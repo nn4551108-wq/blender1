@@ -287,7 +287,13 @@ class SampleCurveFunction : public mf::MultiFunction {
       return_default();
       return;
     }
-    curves.ensure_can_interpolate_to_evaluated();
+    const Span<float> evaluated_lengths = curves.evaluated_lengths();
+    const Span<int> bezier_offsets = curves.bezier_evaluated_offsets();
+    const Span<bke::curves::nurbs::BasisCache> nurbs_basis_caches = curves.nurbs_basis_caches();
+    const VArray<int8_t> curve_types = curves.curve_types();
+    const VArray<int> resolution = curves.resolution();
+    const VArray<int8_t> nurbs_orders = curves.nurbs_orders();
+    const std::optional<Span<float>> nurbs_weights = curves.nurbs_weights();
     Span<float3> evaluated_positions = curves.evaluated_positions();
     Span<float3> evaluated_tangents;
     Span<float3> evaluated_normals;
@@ -342,14 +348,15 @@ class SampleCurveFunction : public mf::MultiFunction {
         }
         if (!sampled_values.is_empty()) {
           BUFFER_FOR_CPP_TYPE_VALUE(source_data_->type(), value);
-          source_data_->get(points_by_curve[curve_i].first(), value);
+          source_data_->get_to_uninitialized(points_by_curve[curve_i].first(), value);
           source_data_->type().fill_construct_indices(value, sampled_values.data(), mask);
+          source_data_->type().destruct(value);
         }
         return;
       }
 
-      const Span<float> accumulated_lengths = curves.evaluated_lengths_for_curve(curve_i,
-                                                                                 cyclic[curve_i]);
+      const Span<float> accumulated_lengths = bke::curves::evaluated_lengths_for_curve(
+          evaluated_lengths, evaluated_points_by_curve, curve_i, cyclic[curve_i]);
       if (accumulated_lengths.is_empty()) {
         /* Sanity check in case of invalid evaluation (for example NURBS with invalid order). */
         fill_invalid(mask);
@@ -388,7 +395,17 @@ class SampleCurveFunction : public mf::MultiFunction {
         src_original_values.reinitialize(points.size());
         source_data_->materialize_compressed_to_uninitialized(points, src_original_values.data());
         src_evaluated_values.reinitialize(evaluated_points.size());
-        curves.interpolate_to_evaluated(curve_i, src_original_values, src_evaluated_values);
+        bke::curves::interpolate_to_evaluated(points_by_curve,
+                                              curve_types,
+                                              cyclic,
+                                              resolution,
+                                              bezier_offsets,
+                                              nurbs_basis_caches,
+                                              nurbs_orders,
+                                              nurbs_weights,
+                                              curve_i,
+                                              src_original_values,
+                                              src_evaluated_values);
         bke::attribute_math::to_static_type(source_data_->type(), [&]<typename T>() {
           if constexpr (!std::is_same_v<T, std::string>) {
             const Span<T> src_evaluated_values_typed = src_evaluated_values.as_span().typed<T>();
@@ -409,38 +426,18 @@ class SampleCurveFunction : public mf::MultiFunction {
       }
     }
     else {
-      Vector<int> valid_indices;
-      Vector<int> invalid_indices;
-      VectorSet<int> used_curves;
-      devirtualize_varray(curve_indices, [&](const auto curve_indices) {
-        mask.foreach_index([&](const int i) {
-          const int curve_i = curve_indices[i];
-          if (curves.curves_range().contains(curve_i)) {
-            used_curves.add(curve_i);
-            valid_indices.append(i);
-          }
-          else {
-            invalid_indices.append(i);
-          }
-        });
-      });
-
+      const VArraySpan<int> curve_indices_span(curve_indices);
       IndexMaskMemory memory;
-      const IndexMask valid_indices_mask = valid_indices.size() == mask.size() ?
-                                               mask :
-                                               IndexMask::from_indices(valid_indices.as_span(),
-                                                                       memory);
-      Array<IndexMask> mask_by_curve(used_curves.size());
-      IndexMask::from_groups<int>(
-          valid_indices_mask,
-          memory,
-          [&](const int i) { return used_curves.index_of(curve_indices[i]); },
-          mask_by_curve);
-
-      for (const int i : mask_by_curve.index_range()) {
-        sample_curve(used_curves[i], mask_by_curve[i]);
+      const IndexMask valid_mask = IndexMask::from_predicate(mask, memory, [&](const int i) {
+        return curves.curves_range().contains(curve_indices_span[i]);
+      });
+      const IndexMask invalid_mask = IndexMask::from_difference(mask, valid_mask, memory);
+      const Vector<IndexMask, 4> mask_by_curve = IndexMask::from_group_ids(
+          valid_mask, curve_indices, memory);
+      for (const IndexMask &curve_mask : mask_by_curve) {
+        sample_curve(curve_indices_span[curve_mask.first()], curve_mask);
       }
-      fill_invalid(IndexMask::from_indices<int>(invalid_indices, memory));
+      fill_invalid(invalid_mask);
     }
   }
 
@@ -470,12 +467,15 @@ class SampleCurveFunction : public mf::MultiFunction {
 
 static Array<float> curve_accumulated_lengths(const bke::CurvesGeometry &curves)
 {
+  const OffsetIndices evaluated_points_by_curve = curves.evaluated_points_by_curve();
+  const Span<float> evaluated_lengths = curves.evaluated_lengths();
 
   Array<float> curve_lengths(curves.curves_num());
   const VArray<bool> cyclic = curves.cyclic();
   float length = 0.0f;
   for (const int i : curves.curves_range()) {
-    length += curves.evaluated_length_total_for_curve(i, cyclic[i]);
+    length += bke::curves::evaluated_length_total_for_curve(
+        evaluated_lengths, evaluated_points_by_curve, i, cyclic[i]);
     curve_lengths[i] = length;
   }
   return curve_lengths;
@@ -496,8 +496,6 @@ static void node_geo_exec(GeoNodeExecParams params)
     return;
   }
 
-  curves.ensure_evaluated_lengths();
-
   const NodeGeometryCurveSample &storage = node_storage(params.node());
   const GeometryNodeCurveSampleMode mode = GeometryNodeCurveSampleMode(storage.mode);
 
@@ -515,7 +513,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   bke::SocketValueVariant value;
   std::shared_ptr<FieldOperation> sample_op;
   if (curves.curves_num() == 1) {
-    auto curve_index = bke::SocketValueVariant::From(fn::Field<int>(0));
+    auto curve_index = bke::SocketValueVariant::from(fn::Field<int>(0));
     if (!execute_multi_function_on_value_variant(
             std::make_unique<SampleCurveFunction>(
                 std::move(geometry_set), mode, std::move(src_values_field)),
@@ -594,8 +592,10 @@ static void node_register()
   ntype.geometry_node_execute = node_geo_exec;
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeGeometryCurveSample", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryCurveSample",
+                         node_free_standard_storage<NodeGeometryCurveSample>,
+                         node_copy_standard_storage<NodeGeometryCurveSample>);
   ntype.draw_buttons = node_layout;
   ntype.gather_link_search_ops = node_gather_link_searches;
   bke::node_register_type(ntype);

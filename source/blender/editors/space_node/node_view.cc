@@ -8,8 +8,8 @@
 
 #include "DNA_node_types.h"
 
-#include "BLI_rect.h"
-#include "BLI_utildefines.h"
+#include "BLI_rect.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_context.hh"
 #include "BKE_image.hh"
@@ -87,16 +87,11 @@ bool space_node_view_flag(
   BLI_rctf_init_minmax(&cur_new);
 
   int tot = 0;
-  bool has_frame = false;
   if (snode.edittree) {
     for (const bNode *node : snode.edittree->all_nodes()) {
       if ((node->flag & node_flag) == node_flag) {
         BLI_rctf_union(&cur_new, &node->runtime->draw_bounds);
         tot++;
-
-        if (node->is_frame()) {
-          has_frame = true;
-        }
       }
     }
   }
@@ -109,27 +104,19 @@ bool space_node_view_flag(
   const float height = BLI_rctf_size_y(&cur_new);
   const float new_aspect = width / height;
 
-  /* for single non-frame nodes, don't zoom in, just pan view,
-   * but do allow zooming out, this allows for big nodes to be zoomed out */
-  if ((tot == 1) && (has_frame == false) && ((oldwidth * oldheight) > (width * height))) {
-    /* center, don't zoom */
-    BLI_rctf_resize(&cur_new, oldwidth, oldheight);
+  if (old_aspect < new_aspect) {
+    const float height_new = width / old_aspect;
+    cur_new.ymin = cur_new.ymin - height_new / 4.0f;
+    cur_new.ymax = cur_new.ymax + height_new / 4.0f;
   }
   else {
-    if (old_aspect < new_aspect) {
-      const float height_new = width / old_aspect;
-      cur_new.ymin = cur_new.ymin - height_new / 4.0f;
-      cur_new.ymax = cur_new.ymax + height_new / 4.0f;
-    }
-    else {
-      const float width_new = height * old_aspect;
-      cur_new.xmin = cur_new.xmin - width_new / 4.0f;
-      cur_new.xmax = cur_new.xmax + width_new / 4.0f;
-    }
-
-    /* add some padding */
-    BLI_rctf_scale(&cur_new, 1.1f);
+    const float width_new = height * old_aspect;
+    cur_new.xmin = cur_new.xmin - width_new / 4.0f;
+    cur_new.xmax = cur_new.xmax + width_new / 4.0f;
   }
+
+  /* add some padding */
+  BLI_rctf_scale(&cur_new, 1.1f);
 
   ui::view2d_smooth_view(&C, &region, &cur_new, smooth_viewtx);
 
@@ -555,6 +542,11 @@ bool ED_space_node_get_position(
   fpos[1] = (bufy > 0.0f ? (float(mval[1]) - 0.5f * region->winy - snode->yof) / bufy + 0.5f :
                            0.0f);
 
+  if (flag_is_set(ibuf->flags, ImBufFlags::HasDisplayWindow)) {
+    const float2 normalized_offset = float2(ibuf->display_offset) / float2(ibuf->x, ibuf->y);
+    sub_v2_v2(fpos, normalized_offset);
+  }
+
   BKE_image_release_ibuf(ima, ibuf, lock);
   return true;
 }
@@ -586,6 +578,12 @@ bool ED_space_node_color_sample(
   bufy = ibuf->y * snode->zoom;
   fx = (bufx > 0.0f ? (float(mval[0]) - 0.5f * region->winx - snode->xof) / bufx + 0.5f : 0.0f);
   fy = (bufy > 0.0f ? (float(mval[1]) - 0.5f * region->winy - snode->yof) / bufy + 0.5f : 0.0f);
+
+  if (flag_is_set(ibuf->flags, ImBufFlags::HasDisplayWindow)) {
+    const float2 normalized_offset = float2(ibuf->display_offset) / float2(ibuf->x, ibuf->y);
+    fx -= normalized_offset.x;
+    fy -= normalized_offset.y;
+  }
 
   if (fx >= 0.0f && fy >= 0.0f && fx < 1.0f && fy < 1.0f) {
     const float *fp;
@@ -644,6 +642,12 @@ static void sample_apply(bContext *C, wmOperator *op, const wmEvent *event)
                       0.0f);
   fy = (bufy > 0.0f ? (float(event->mval[1]) - 0.5f * region->winy - snode->yof) / bufy + 0.5f :
                       0.0f);
+
+  if (flag_is_set(ibuf->flags, ImBufFlags::HasDisplayWindow)) {
+    const float2 normalized_offset = float2(ibuf->display_offset) / float2(ibuf->x, ibuf->y);
+    fx -= normalized_offset.x;
+    fy -= normalized_offset.y;
+  }
 
   if (fx >= 0.0f && fy >= 0.0f && fx < 1.0f && fy < 1.0f) {
     const float *fp;

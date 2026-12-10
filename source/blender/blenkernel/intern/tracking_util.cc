@@ -15,13 +15,13 @@
 
 #include "DNA_movieclip_types.h"
 
-#include "BLI_ghash.h"
-#include "BLI_listbase.h"
-#include "BLI_math_color.h"
-#include "BLI_math_vector.h"
-#include "BLI_string.h"
+#include "BLI_ghash.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_color_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string.hh"
 #include "BLI_string_utils.hh"
-#include "BLI_threads.h"
+#include "BLI_threads.hh"
 
 #include "BLT_translation.hh"
 
@@ -146,7 +146,7 @@ void tracks_map_merge(TracksMap *map, MovieTracking *tracking)
   }
 
   /* move all tracks, which aren't operating */
-  track = static_cast<MovieTrackingTrack *>(old_tracks->first);
+  track = old_tracks->first();
   while (track) {
     MovieTrackingTrack *next = track->next;
     BLI_addtail(&new_tracks, track);
@@ -154,7 +154,7 @@ void tracks_map_merge(TracksMap *map, MovieTracking *tracking)
   }
 
   /* now move all tracks which are currently operating and keep their names unique */
-  track = static_cast<MovieTrackingTrack *>(tracks.first);
+  track = tracks.first();
   while (track) {
     MovieTrackingTrack *next = track->next;
 
@@ -486,7 +486,7 @@ static void distortion_model_parameters_from_options(
   BLI_assert_msg(0, "Unknown distortion model");
 }
 
-void tracking_cameraIntrinscisOptionsFromTracking(
+void tracking_cameraIntrinsicsOptionsFromTracking(
     MovieTracking *tracking,
     const int calibration_width,
     const int calibration_height,
@@ -510,7 +510,7 @@ void tracking_cameraIntrinscisOptionsFromTracking(
   camera_intrinsics_options->image_height = int(calibration_height * aspy);
 }
 
-void tracking_trackingCameraFromIntrinscisOptions(
+void tracking_trackingCameraFromIntrinsicsOptions(
     MovieTracking *tracking, const libmv_CameraIntrinsicsOptions *camera_intrinsics_options)
 {
   MovieTrackingCamera *camera = &tracking->camera;
@@ -699,14 +699,16 @@ static ImBuf *accessor_get_ibuf(TrackingImageAccessor *accessor,
     final_ibuf = IMB_allocImBuf(width, height, ImBufFlags::FloatData);
 
     if (orig_ibuf->float_data() != nullptr) {
-      IMB_copy_rect(final_ibuf->float_data_for_write(),
-                    int2(final_ibuf->x, final_ibuf->y),
-                    orig_ibuf->float_data(),
-                    int2(orig_ibuf->x, orig_ibuf->y),
-                    orig_ibuf->channels,
-                    int2(clamped_origin_x, clamped_origin_y),
-                    int2(dst_offset_x, dst_offset_y),
-                    int2(clamped_width, clamped_height));
+      if (clamped_width > 0 && clamped_height > 0) {
+        IMB_copy_rect(final_ibuf->float_data_for_write(),
+                      int2(final_ibuf->x, final_ibuf->y),
+                      orig_ibuf->float_data(),
+                      int2(orig_ibuf->x, orig_ibuf->y),
+                      orig_ibuf->channels,
+                      int2(clamped_origin_x, clamped_origin_y),
+                      int2(dst_offset_x, dst_offset_y),
+                      int2(clamped_width, clamped_height));
+      }
     }
     else {
       /* TODO(sergey): We don't do any color space or alpha conversion

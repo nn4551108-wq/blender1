@@ -13,7 +13,7 @@
 #include <cstring>
 #include <type_traits>
 
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 #include "BKE_global.hh"
 #include "BKE_idtype.hh"
@@ -67,6 +67,8 @@ Depsgraph::Depsgraph(Main *bmain, Scene *scene, ViewLayer *view_layer, eEvaluati
   memset(id_type_updated_backup, 0, sizeof(id_type_updated_backup));
   memset(id_type_exist, 0, sizeof(id_type_exist));
   memset(physics_relations_collision, 0, sizeof(physics_relations_collision));
+
+  dynamic_override_ctx_ = std::make_shared<bke::dynoverride::DepsgraphCtx>(scene, view_layer);
 
   add_time_source();
 }
@@ -298,6 +300,8 @@ void DEG_graph_replace_owners(Depsgraph *depsgraph,
   deg_graph->bmain = bmain;
   deg_graph->scene = scene;
   deg_graph->view_layer = view_layer;
+  deg_graph->dynamic_override_ctx_ = std::make_shared<bke::dynoverride::DepsgraphCtx>(scene,
+                                                                                      view_layer);
 
   if (do_update_register) {
     deg::register_graph(deg_graph);

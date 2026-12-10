@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup nodes
+ */
+
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 
@@ -38,8 +42,7 @@ bool BundleKey::is_valid_key(const StringRef key)
     return false;
   }
   if (key != key.trim()) {
-    /* Keys must not have leading or trailing white-space. This simplifies potentially using
-    these
+    /* Keys must not have leading or trailing white-space. This simplifies potentially using these
      * keys in expressions later on (or even just have a comma separated list of keys). */
     return false;
   }
@@ -64,6 +67,9 @@ std::optional<Vector<BundleKey>> Bundle::split_path(const StringRef path)
       const StringRef key_str = remaining;
       if (const std::optional<BundleKey> key = BundleKey::from_str(key_str)) {
         path_elems.append(*key);
+      }
+      else {
+        return std::nullopt;
       }
       break;
     }
@@ -123,15 +129,13 @@ static BundleItemValue create_nested_bundle_item()
   static const bke::bNodeSocketType *bundle_socket_type = bke::node_socket_type_find_static(
       SOCK_BUNDLE);
   return {
-      BundleItemSocketValue{bundle_socket_type, bke::SocketValueVariant::From(Bundle::create())}};
+      BundleItemSocketValue{bundle_socket_type, bke::SocketValueVariant::from(Bundle::create())}};
 }
 
-void Bundle::add_path_override(const StringRef path, const BundleItemValue &value)
+void Bundle::add_path_override(const Span<BundleKey> path, const BundleItemValue &value)
 {
-  BLI_assert(is_valid_path(path));
-  const Vector<BundleKey> path_elems = *split_path(path);
   Bundle *current = this;
-  for (const BundleKey path_elem : path_elems.as_span().drop_back(1)) {
+  for (const BundleKey path_elem : path.drop_back(1)) {
     BundleItemValue &item = current->items_.lookup_or_add_cb_as(
         path_elem, [&]() { return create_nested_bundle_item(); });
     BundlePtr *child_bundle_ptr = item.as_pointer<BundlePtr>();
@@ -142,7 +146,14 @@ void Bundle::add_path_override(const StringRef path, const BundleItemValue &valu
     }
     current = &child_bundle_ptr->ensure_mutable_inplace();
   }
-  current->items_.add_overwrite_as(path_elems.last(), value);
+  current->items_.add_overwrite_as(path.last(), value);
+}
+
+void Bundle::add_path_override(const StringRef path, const BundleItemValue &value)
+{
+  BLI_assert(is_valid_path(path));
+  const Vector<BundleKey> path_elems = *split_path(path);
+  this->add_path_override(path_elems, value);
 }
 
 bool Bundle::add_path(StringRef path, const BundleItemValue &value)
@@ -345,7 +356,7 @@ void Bundle::clear()
 
 std::optional<StringRef> Bundle::type() const
 {
-  const std::string *type = this->lookup_ptr<std::string>(Bundle::type_item_name);
+  const std::string *type = this->lookup_ptr<std::string>(Bundle::type_item_name());
   return type ? std::optional<StringRef>(*type) : std::nullopt;
 }
 
@@ -518,15 +529,11 @@ std::optional<bke::SocketValueVariant> BundleItemValue::as_socket_value(
   if (!socket_value) {
     return std::nullopt;
   }
-  if (socket_value->type->type == dst_socket_type.type) {
-    return socket_value->value;
+  bke::SocketValueVariant copy = socket_value->value;
+  if (!copy.try_convert(*dst_socket_type.base_cpp_type)) {
+    return std::nullopt;
   }
-  if (std::optional<bke::SocketValueVariant> converted_value = implicitly_convert_socket_value(
-          *socket_value->type, socket_value->value, dst_socket_type))
-  {
-    return converted_value;
-  }
-  return std::nullopt;
+  return copy;
 }
 
 }  // namespace blender::nodes

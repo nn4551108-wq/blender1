@@ -98,7 +98,7 @@ struct IntegratorStateCPU {
  * Keep track of which kernels are queued to be executed next in the path
  * for GPU rendering. */
 struct IntegratorQueueCounter {
-  int num_queued[DEVICE_KERNEL_INTEGRATOR_NUM];
+  int num_queued[DEVICE_GPU_KERNEL_INTEGRATOR_NUM];
   int cache_miss;
 };
 
@@ -197,7 +197,7 @@ struct IntegratorStateGPU {
   ccl_global IntegratorQueueCounter *queue_counter;
 
   /* Count number of kernels queued for specific shaders. */
-  ccl_global int *sort_key_counter[DEVICE_KERNEL_INTEGRATOR_NUM];
+  ccl_global int *sort_key_counter[DEVICE_GPU_KERNEL_INTEGRATOR_NUM];
 
   /* Index of shadow path which will be used by a next shadow path. */
   ccl_global int *next_shadow_path_index;
@@ -266,14 +266,16 @@ using ConstIntegratorBakeState = IntegratorBakeState;
 /* If we've opted in to packed layouts, we use the generated accessor functions (member##_fn) to
  * resolve different layouts (packed vs separate). */
 #    define INTEGRATOR_STATE(state, nested_struct, member) \
-      kernel_integrator_state.nested_struct.member##_fn()[state].member
+      kernel_integrator_state.nested_struct.member##_fn()[ccl_array_index(state)].member
 #    define INTEGRATOR_STATE_ARRAY(state, nested_struct, array_index, member) \
-      kernel_integrator_state.nested_struct[array_index].member##_fn()[state].member
+      kernel_integrator_state.nested_struct[array_index] \
+          .member##_fn()[ccl_array_index(state)] \
+          .member
 #  else
 #    define INTEGRATOR_STATE(state, nested_struct, member) \
-      kernel_integrator_state.nested_struct.member[state]
+      kernel_integrator_state.nested_struct.member[ccl_array_index(state)]
 #    define INTEGRATOR_STATE_ARRAY(state, nested_struct, array_index, member) \
-      kernel_integrator_state.nested_struct[array_index].member[state]
+      kernel_integrator_state.nested_struct[array_index].member[ccl_array_index(state)]
 #  endif
 
 #  define INTEGRATOR_STATE_WRITE(state, nested_struct, member) \

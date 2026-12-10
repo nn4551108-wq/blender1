@@ -12,11 +12,12 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_math_geom.h"
-#include "BLI_math_vector.h"
-#include "BLI_noise.h"
-#include "BLI_rand.h"
-#include "BLI_stack.h"
+#include "BLI_math_base.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_noise_c.hh"
+#include "BLI_rand_c.hh"
+#include "BLI_stack_c.hh"
 #include "BLI_vector.hh"
 
 #include "BKE_customdata.hh"
@@ -226,7 +227,7 @@ static void interp_slerp_co_no_v3(
     dist_b = normalize_v3(ofs_b);
 
     if (interp_v3_v3v3_slerp(ofs_slerp, ofs_a, ofs_b, fac)) {
-      madd_v3_v3v3fl(r_co, center, ofs_slerp, interpf(dist_b, dist_a, fac));
+      madd_v3_v3v3fl(r_co, center, ofs_slerp, math::interpolate(dist_a, dist_b, fac));
     }
     else {
       interp_v3_v3v3(r_co, co_a, co_b, fac);
@@ -248,7 +249,7 @@ static void alter_co(BMVert *v,
 
   copy_v3_v3(co, v->co);
 
-  if (UNLIKELY(params->use_sphere)) { /* subdivide sphere */
+  if (params->use_sphere) [[unlikely]] { /* subdivide sphere */
     normalize_v3_length(co, params->smooth);
   }
   else if (params->use_smooth) {

@@ -11,7 +11,7 @@
 #include "BKE_constraint.h"
 #include "DEG_depsgraph_query.hh"
 #include "DNA_constraint_types.h"
-#include "DNA_gpencil_modifier_types.h"
+#include "DNA_grease_pencil_modifier_types.h"
 #include "DNA_modifier_types.h"
 #include "DNA_rigidbody_types.h"
 
@@ -213,7 +213,7 @@ class Relations : Overlay {
       sub_pass.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_WRITE_DEPTH |
                              DRW_STATE_DEPTH_LESS_EQUAL,
                          state.clipping_plane_count);
-      sub_pass.shader_set(res.shaders->extra_loose_points.get());
+      sub_pass.shader_set(res.shaders->extra_points.get());
       points_buf_.end_sync(sub_pass);
     }
   }

@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "BKE_image_gpu.hh"
+
 #include "DRW_render.hh"
 #include "overlay_base.hh"
 #include "overlay_image.hh"
@@ -52,6 +54,7 @@ class Empties : Overlay {
 
   View::OffsetData offset_data_;
   float4x4 depth_bias_winmat_;
+  float4x4 winmat_;
 
  public:
   Empties(const SelectionType selection_type) : call_buffers_{selection_type} {};
@@ -69,8 +72,8 @@ class Empties : Overlay {
     auto init_pass = [&](PassMain &pass, DRWState draw_state) {
       pass.init();
       pass.state_set(draw_state, state.clipping_plane_count);
-      pass.shader_set(res.shaders->image_plane_depth_bias.get());
-      pass.push_constant("depth_bias_winmat", &depth_bias_winmat_);
+      pass.shader_set(res.shaders->image_plane.get());
+      pass.push_constant("winmat", &depth_bias_winmat_);
       pass.bind_ubo(OVERLAY_GLOBALS_SLOT, &res.globals_buf);
       pass.bind_ubo(DRW_CLIPPING_UBO_SLOT, &res.clip_planes_buf);
       res.select_bind(pass);
@@ -123,6 +126,14 @@ class Empties : Overlay {
     const select::ID select_id = res.select_id(ob_ref);
     if (ob_ref.object->empty_drawtype == OB_EMPTY_IMAGE) {
       image_sync(ob_ref, select_id, manager, res, state, call_buffers_.image_buf);
+      return;
+    }
+    /* Only draw the empty overlay if it's not a collection instance and the evaluated geometry set
+     * is empty. Since we draw overlays for e.g. generated geometry, it is redundant to draw the
+     * empty overlay here. */
+    const bool empty_has_geometry = ob_ref.object->runtime->geometry_set_eval &&
+                                    !ob_ref.object->runtime->geometry_set_eval->is_empty();
+    if (empty_has_geometry && ob_ref.object->instance_collection == nullptr) {
       return;
     }
     object_sync(select_id,
@@ -211,6 +222,7 @@ class Empties : Overlay {
     manager.generate_commands(images_front_ps_, view);
 
     depth_bias_winmat_ = offset_data_.winmat_polygon_offset(view.winmat(), -1.0f);
+    winmat_ = view.winmat();
   }
 
   void draw_line(Framebuffer &framebuffer, Manager &manager, View &view) final
@@ -275,8 +287,13 @@ class Empties : Overlay {
     const bool use_alpha_blend = (ob_ref.object->empty_image_flag &
                                   OB_EMPTY_IMAGE_USE_ALPHA_BLEND) != 0;
     const bool use_alpha_premult = ima && (ima->alpha_mode == IMA_ALPHA_PREMUL);
+    const bool hide_surface_pick = ob_ref.object->visibility_flag & OB_HIDE_SURFACE_PICK;
 
     if (!show_frame) {
+      return;
+    }
+
+    if (hide_surface_pick && (state.is_depth_only_drawing || res.is_selection())) {
       return;
     }
 
@@ -286,9 +303,14 @@ class Empties : Overlay {
       int2 size = int2(0);
       if (ima != nullptr) {
         ImageUser iuser = *ob->iuser;
+        /* Match the depsgraph, which keeps the stored frame without Auto Refresh. */
+        if (iuser.flag & (IMA_ANIM_ALWAYS | IMA_NEED_FRAME_RECALC)) {
+          BKE_image_user_frame_calc(ima, &iuser, state.cfra);
+        }
         Images::stereo_setup(state.scene, state.v3d, ima, &iuser);
-        tex = BKE_image_get_gpu_texture(ima, &iuser);
+        tex = BKE_image_acquire_gpu_texture(ima, &iuser);
         if (tex) {
+          DRW_manager_get()->hold_texture(tex);
           size = int2(GPU_texture_original_width(tex), GPU_texture_original_height(tex));
         }
       }
@@ -322,7 +344,7 @@ class Empties : Overlay {
       pass.push_constant("img_alpha_blend", use_alpha_blend);
       pass.push_constant("is_camera_background", false);
       pass.push_constant("depth_set", depth_mode != OB_EMPTY_IMAGE_DEPTH_DEFAULT);
-      pass.push_constant("ucolor", float4(ob->color));
+      pass.push_constant("color", float4(ob->color));
       ResourceHandleRange res_handle = manager.resource_handle(mat);
       pass.draw(res.shapes.quad_solid.get(), res_handle, select_id.get());
     }
@@ -362,13 +384,8 @@ class Empties : Overlay {
     const float3 tmp = state.camera_position - mat.location();
     const float z = -math::dot(state.camera_forward, tmp);
     PassMain::Sub &sub = parent.sub("Sub", z);
-    if (depth_bias) {
-      sub.shader_set(res.shaders->image_plane_depth_bias.get());
-      sub.push_constant("depth_bias_winmat", &depth_bias_winmat_);
-    }
-    else {
-      sub.shader_set(res.shaders->image_plane.get());
-    }
+    sub.shader_set(res.shaders->image_plane.get());
+    sub.push_constant("winmat", depth_bias ? &depth_bias_winmat_ : &winmat_);
     sub.bind_ubo(OVERLAY_GLOBALS_SLOT, &res.globals_buf);
     sub.bind_ubo(DRW_CLIPPING_UBO_SLOT, &res.clip_planes_buf);
     return sub;

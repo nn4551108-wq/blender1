@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include "BLI_math_base.hh"
-#include "BLI_math_color.h"
+#include "BLI_math_color_c.hh"
 #include "BLI_math_vector_types.hh"
 
 #include "FN_multi_function_builder.hh"
@@ -97,13 +97,13 @@ static const EnumPropertyItem limit_method_items[] = {
     {CMP_NODE_CHANNEL_MATTE_LIMIT_ALGORITHM_SINGLE,
      "SINGLE",
      0,
-     "Single",
-     "Limit by single channel"},
+     N_("Single"),
+     N_("Limit by single channel")},
     {CMP_NODE_CHANNEL_MATTE_LIMIT_ALGORITHM_MAX,
      "MAX",
      0,
-     "Max",
-     "Limit by maximum of other channels"},
+     N_("Max"),
+     N_("Limit by maximum of other channels")},
     {0, nullptr, 0, nullptr, nullptr},
 };
 
@@ -448,8 +448,10 @@ static void node_register()
   ntype.declare = node_declare;
   ntype.flag |= NODE_PREVIEW;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeChroma", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeChroma",
+                         node_free_standard_storage<NodeChroma>,
+                         node_copy_standard_storage<NodeChroma>);
   ntype.gpu_fn = node_gpu_material;
   ntype.build_multi_function = node_build_multi_function;
 

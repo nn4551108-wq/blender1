@@ -8,11 +8,11 @@
 
 #include <cstring>
 
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
-#include "BLI_ghash.h"
-#include "BLI_listbase.h"
-#include "BLI_rand.h"
+#include "BLI_ghash.hh"
+#include "BLI_listbase.hh"
+#include "BLI_rand_c.hh"
 
 #include "BLT_translation.hh"
 
@@ -340,7 +340,15 @@ static void falloff_panel_draw(const bContext * /*C*/, Panel *panel)
   sub.use_property_split_set(false);
   row.prop(ptr, "invert_falloff", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
   if (RNA_enum_get(ptr, "falloff_type") == MOD_WVG_MAPPING_CURVE) {
-    template_curve_mapping(&layout, ptr, "map_curve", 0, false, false, false, false, false);
+    template_curve_mapping(&layout,
+                           ptr,
+                           "map_curve",
+                           ui::CurveMappingLabels::None,
+                           false,
+                           false,
+                           false,
+                           false,
+                           false);
   }
 }
 

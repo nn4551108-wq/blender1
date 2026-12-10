@@ -8,7 +8,7 @@
  * \ingroup DNA
  */
 
-#include "BLI_math_constants.h"
+#include "BLI_math_constants.hh"
 
 #include "DNA_ID.h"
 #include "DNA_listBase.h"
@@ -22,7 +22,7 @@ namespace blender {
 #  define MAX_MTEX 18
 #endif
 
-/* texco (also in DNA_material_types.h) */
+/* `texco` (also in DNA_material_types.h) */
 #define TEXCO_STROKE 16 /* actually its UV */
 
 struct AnimData;

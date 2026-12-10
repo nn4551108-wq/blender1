@@ -20,7 +20,7 @@ ccl_device ccl_private ShaderClosure *closure_alloc(ccl_private ShaderData *sd,
     return nullptr;
   }
 
-  ccl_private ShaderClosure *sc = &sd->closure[sd->num_closure];
+  ccl_private ShaderClosure *sc = &sd->closure[ccl_array_index(sd->num_closure)];
 
   sc->type = type;
   sc->weight = weight;
@@ -49,12 +49,11 @@ ccl_device ccl_private void *closure_alloc_extra(ccl_private ShaderData *sd, con
   }
 
   sd->num_closure_left -= num_extra;
-  return (ccl_private void *)(sd->closure + sd->num_closure + sd->num_closure_left);
+  return (ccl_private void *)(sd->closure +
+                              ccl_array_index(sd->num_closure + sd->num_closure_left));
 }
 
-ccl_device_inline ccl_private ShaderClosure *bsdf_alloc(ccl_private ShaderData *sd,
-                                                        const int size,
-                                                        Spectrum weight)
+ccl_device_inline float closure_sample_weight(const int runtime_flag, ccl_private Spectrum &weight)
 {
   kernel_assert(isfinite_safe(weight));
 
@@ -68,19 +67,50 @@ ccl_device_inline ccl_private ShaderClosure *bsdf_alloc(ccl_private ShaderData *
    * the cutoff. */
   /* Use comparison this way to help dealing with non-finite weight: if the average is not finite
    * we will not allocate new closure. */
-  const bool volume_valid = (sd->flag & SD_IS_VOLUME_SHADER_EVAL) && (sample_weight > 0.0f);
-  if (volume_valid || sample_weight >= CLOSURE_WEIGHT_CUTOFF) {
-    ccl_private ShaderClosure *sc = closure_alloc(sd, size, CLOSURE_NONE_ID, weight);
-    if (!sc) {
-      return nullptr;
-    }
-
-    sc->sample_weight = sample_weight;
-
-    return sc;
+  if ((sample_weight >= CLOSURE_WEIGHT_CUTOFF) || (runtime_flag & SR_IS_VOLUME_SHADER_EVAL)) {
+    return sample_weight;
   }
 
-  return nullptr;
+  return 0.0f;
+}
+
+ccl_device_inline ccl_private ShaderClosure *bsdf_alloc(ccl_private ShaderData *sd,
+                                                        const int size,
+                                                        Spectrum weight)
+{
+  const float sample_weight = closure_sample_weight(sd->runtime_flag, weight);
+  if (!(sample_weight > 0.0f)) {
+    return nullptr;
+  }
+
+  ccl_private ShaderClosure *sc = closure_alloc(sd, size, CLOSURE_NONE_ID, weight);
+  if (!sc) {
+    return nullptr;
+  }
+
+  sc->sample_weight = sample_weight;
+
+  return sc;
+}
+
+/* Allocate BSDF closures that are possibly used for emission. */
+template<class Bsdf>
+ccl_device_inline ccl_private Bsdf *bsdf_alloc_maybe_emission(ccl_private ShaderData *sd,
+                                                              ccl_private Bsdf *bsdf,
+                                                              Spectrum weight)
+{
+  if (!(closure_sample_weight(sd->runtime_flag, weight) > 0.0f)) {
+    return nullptr;
+  }
+
+  if ((sd->num_closure_left == 0) && (sd->shader_flag & SD_HAS_EMISSION)) {
+    /* When evaluating emission we don't allocate closures, but we still need a valid closure to
+     * compute the weight. */
+    bsdf->weight = weight;
+    return bsdf;
+  }
+
+  return (ccl_private Bsdf *)bsdf_alloc(sd, sizeof(Bsdf), weight);
 }
 
 CCL_NAMESPACE_END

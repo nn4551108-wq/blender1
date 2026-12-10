@@ -12,8 +12,9 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_math_vector.h"
-#include "BLI_stack.h"
+#include "BLI_math_base.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_stack_c.hh"
 #include "BLI_vector.hh"
 
 #include "bmesh.hh"
@@ -131,7 +132,7 @@ static float bmo_vert_calc_edge_angle_blended(const BMVert *v)
 
     /* Blend the two ways of computing the angle. */
     float normal_angle = M_PI - angle_on_axis_v3v3v3_v3(v_a->co, v->co, v_b->co, v->no);
-    angle = interpf(angle, normal_angle, raw_factor);
+    angle = math::interpolate(normal_angle, angle, raw_factor);
   }
 
   return angle;
@@ -298,12 +299,12 @@ void bmo_dissolve_faces_exec(BMesh *bm, BMOperator *op)
 
     BMFace *f_new = BM_faces_join(bm, faces.data(), faces_len, true, &f_double);
 
-    if (LIKELY(f_new)) {
+    if (f_new) [[likely]] {
 
       /* All the joined faces are gone and the fresh f_new represents their union. */
       totface_target -= faces_len - 1;
 
-      if (UNLIKELY(f_double)) {
+      if (f_double) [[unlikely]] {
         /* `BM_faces_join()` succeeded, but there is a double. Keep the pre-existing face
          * and retain its custom-data. Remove the newly made merge result. */
         BM_face_kill(bm, f_new);
@@ -390,7 +391,7 @@ static BMVert *bmo_find_end_of_chain(BMesh *bm, BMEdge *e, BMVert *v, const shor
     /* While this should never happen in the context this function is called.
      * Avoid an eternal loop even in the case of degenerate geometry. */
     BLI_assert(v != v_init);
-    if (UNLIKELY(v == v_init)) {
+    if (v == v_init) [[unlikely]] {
       return nullptr;
     }
   }

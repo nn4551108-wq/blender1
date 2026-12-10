@@ -8,11 +8,11 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_bitmap.h"
+#include "BLI_bitmap.hh"
 #include "BLI_enum_flags.hh"
-#include "BLI_listbase.h"
-#include "BLI_math_geom.h"
-#include "BLI_math_vector.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_vector_c.hh"
 
 #include "DNA_brush_types.h"
 #include "DNA_mesh_types.h"
@@ -142,8 +142,8 @@ void PAINT_OT_weight_from_bones(wmOperatorType *ot)
   ot->name = "Weight from Bones";
   ot->idname = "PAINT_OT_weight_from_bones";
   ot->description =
-      ("Set the weights of the groups matching the attached armature's selected bones, "
-       "using the distance between the vertices and the bones");
+      ("Set the weights of the groups matching the attached armature's bones that have \"Deform\" "
+       "option enabled, using the distance between the vertices and the bones");
 
   /* API callbacks. */
   ot->exec = weight_from_bones_exec;
@@ -210,6 +210,9 @@ static wmOperatorStatus weight_sample_invoke(bContext *C, wmOperator *op, const 
     if (v_idx_best != -1) { /* should always be valid */
       ToolSettings *ts = vc.scene->toolsettings;
       Brush *brush = BKE_paint_brush(&ts->wpaint->paint);
+      if (brush == nullptr) {
+        return OPERATOR_CANCELLED;
+      }
       const int vgroup_active = mesh->vertex_group_active_index - 1;
       float vgroup_weight = BKE_defvert_find_weight(&dvert[v_idx_best], vgroup_active);
       const int defbase_tot = mesh->vertex_group_names.count();
@@ -306,7 +309,7 @@ static bool weight_paint_sample_mark_groups(const MDeformVert *dvert, MutableSpa
   int i = dvert->totweight;
   MDeformWeight *dw;
   for (dw = dvert->dw; i > 0; dw++, i--) {
-    if (UNLIKELY(dw->def_nr >= groups.size())) {
+    if (dw->def_nr >= groups.size()) [[unlikely]] {
       continue;
     }
     groups[dw->def_nr] = true;
@@ -499,6 +502,9 @@ static wmOperatorStatus weight_paint_set_exec(bContext *C, wmOperator *op)
   Object *obact = CTX_data_active_object(C);
   ToolSettings *ts = CTX_data_tool_settings(C);
   Brush *brush = BKE_paint_brush(&ts->wpaint->paint);
+  if (brush == nullptr) {
+    return OPERATOR_CANCELLED;
+  }
   float vgroup_weight = BKE_brush_weight_get(&ts->wpaint->paint, brush);
 
   if (ED_wpaint_ensure_data(C, op->reports, WPAINT_ENSURE_MIRROR, nullptr) == false) {
@@ -532,6 +538,11 @@ void PAINT_OT_weight_set(wmOperatorType *ot)
 /* -------------------------------------------------------------------- */
 /** \name Interactive Weight Gradient Operator
  * \{ */
+
+enum {
+  WPAINT_GRADIENT_TYPE_LINEAR,
+  WPAINT_GRADIENT_TYPE_RADIAL,
+};
 
 /* *** VGroups Gradient *** */
 struct WPGradient_vertStore {
@@ -770,7 +781,6 @@ static wmOperatorStatus paint_weight_gradient_exec(bContext *C, wmOperator *op)
       gesture->user_data.data = MEM_new_uninitialized(
           sizeof(WPGradient_vertStoreBase) + (sizeof(WPGradient_vertStore) * mesh->verts_num),
           __func__);
-      gesture->user_data.use_free = false;
       data.is_init = true;
 
       wpaint_prev_create(&(static_cast<WPGradient_vertStoreBase *>(gesture->user_data.data))->wpp,

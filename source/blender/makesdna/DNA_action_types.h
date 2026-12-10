@@ -39,6 +39,14 @@ class VertBuf;
 class Batch;
 }  // namespace gpu
 
+namespace bke {
+struct bPoseRuntime;
+}  // namespace bke
+
+namespace bke::motionpath {
+struct Runtime;
+}
+
 /* Forward declarations so the actual declarations can happen top-down. */
 struct ActionLayer;
 struct ActionSlot;
@@ -70,6 +78,8 @@ enum eMotionPathVert_Flag : int {
   /* vert is selected */
   MOTIONPATH_VERT_SEL = (1 << 0),
   MOTIONPATH_VERT_KEY = (1 << 1),
+  /* Set if the vert has been evaluated at least once. */
+  MOTIONPATH_VERT_EVALUATED = (1 << 2),
 };
 ENUM_OPERATORS(eMotionPathVert_Flag);
 
@@ -204,7 +214,12 @@ enum ePchan_Flag : short {
   /* IK/Pose solving */
   POSE_CHAIN = (1 << 9),
   POSE_DONE = (1 << 10),
-  /* POSE_KEY = (1 << 11) */     /* UNUSED */
+  /**
+   * Tracks the selection state of the bone's channel in the channel box of animation editors.
+   * This is separate from the normal selection state, so selection syncing can be optional, and a
+   * channel of an unselectable bone can still be selected.
+   */
+  POSE_CHANNEL_SELECTED = (1 << 11),
   /* POSE_STRIDE = (1 << 12), */ /* UNUSED */
   /* standard IK solving */
   POSE_IKTREE = (1 << 13),
@@ -276,8 +291,8 @@ enum ePchan_BBoneFlag : char {
 enum eRotationModes : short {
   /* quaternion rotations (default, and for older Blender versions) */
   ROT_MODE_QUAT = 0,
-  /* euler rotations - keep in sync with enum in BLI_math_rotation.h */
-  /** Blender 'default' (classic) - must be as 1 to sync with BLI_math_rotation.h defines */
+  /* euler rotations - keep in sync with enum in BLI_math_rotation_c.hh */
+  /** Blender 'default' (classic) - must be as 1 to sync with BLI_math_rotation_c.hh defines */
   ROT_MODE_EUL = 1,
   ROT_MODE_XYZ = 1,
   ROT_MODE_XZY = 2,
@@ -431,6 +446,9 @@ enum eDopeSheet_FilterFlag : int {
   ADS_FILTER_NOTEX = (1 << 20),
   ADS_FILTER_NOSPK = (1 << 21),
   ADS_FILTER_NOLINESTYLE = (1 << 22),
+  /* Contrary to the surrounding flags this does not turn an ID off. If this flag is set, object
+     modifiers are not visited for pointers to other IDs. It's those ID pointers that are ignored.
+   */
   ADS_FILTER_NOMODIFIERS = (1 << 23),
   ADS_FILTER_NOGPENCIL = (1 << 24),
   /* NOTE: all new datablock filters will have to go in filterflag2 (see below) */
@@ -483,6 +501,7 @@ enum eDopeSheet_Flag : int {
   ADS_FLAG_NO_DB_SORT = (1 << 3),
   /** Invert the search filter */
   ADS_FLAG_INVERT_FILTER = (1 << 4),
+  ADS_FLAG_MINIMAL_GROUPING = (1 << 5),
 };
 ENUM_OPERATORS(eDopeSheet_Flag);
 
@@ -524,13 +543,6 @@ enum eSAction_Flag : short {
 };
 ENUM_OPERATORS(eSAction_Flag);
 
-/** #SpaceAction_Runtime.flag */
-enum eSAction_Runtime_Flag : char {
-  /** Temporary flag to force channel selections to be synced with main */
-  SACTION_RUNTIME_FLAG_NEED_CHAN_SYNC = (1 << 0),
-};
-ENUM_OPERATORS(eSAction_Runtime_Flag);
-
 /** #SpaceAction.mode */
 enum eAnimEdit_Context : char {
   /** Action on the active object. */
@@ -564,7 +576,7 @@ enum DNA_DEPRECATED eAnimEdit_AutoSnap : int {
 };
 
 /* SAction->cache_display */
-enum eTimeline_Cache_Flag : char {
+enum eTimeline_Cache_Flag : uint16_t {
   TIME_CACHE_DISPLAY = (1 << 0),
   TIME_CACHE_SOFTBODY = (1 << 1),
   TIME_CACHE_PARTICLES = (1 << 2),
@@ -572,7 +584,8 @@ enum eTimeline_Cache_Flag : char {
   TIME_CACHE_SMOKE = (1 << 4),
   TIME_CACHE_DYNAMICPAINT = (1 << 5),
   TIME_CACHE_RIGIDBODY = (1 << 6),
-  TIME_CACHE_SIMULATION_NODES = static_cast<char>(1 << 7),
+  TIME_CACHE_SIMULATION_NODES = (1 << 7),
+  TIME_CACHE_COMPOSITOR = (1 << 8),
 };
 ENUM_OPERATORS(eTimeline_Cache_Flag)
 
@@ -584,7 +597,7 @@ ENUM_OPERATORS(eTimeline_Cache_Flag)
 
 /** Data point for motion path (`mpv`). */
 struct bMotionPathVert {
-  /** Coordinates of point in 3D-space. */
+  /** Coordinates of point in world space or NDC space. */
   float co[3] = {};
   /** Quick settings. */
   eMotionPathVert_Flag flag = {};
@@ -619,7 +632,7 @@ struct bMotionPath {
   gpu::VertBuf *points_vbo = nullptr;
   gpu::Batch *batch_line = nullptr;
   gpu::Batch *batch_points = nullptr;
-  void *_pad = nullptr;
+  bke::motionpath::Runtime *runtime = nullptr;
 };
 
 /* Visualization General --------------------------- */
@@ -636,14 +649,14 @@ struct bAnimVizSettings {
   short path_step = 0;
   eMotionPath_Ranges path_range = {};
 
-  eMotionPaths_ViewFlag path_viewflag = {};
+  eMotionPaths_ViewFlag path_viewflag = MOTIONPATH_VIEW_KFRAS | MOTIONPATH_VIEW_KFNOS;
   eMotionPath_BakeFlag path_bakeflag = {};
   char _pad[4] = {};
 
   /** Start and end frames of path-calculation range. Both are inclusive. */
-  int path_sf = 0, path_ef = 0;
+  int path_sf = 1, path_ef = 250;
   /** Number of frames before/after current frame to show. Both are inclusive. */
-  int path_bc = 0, path_ac = 0;
+  int path_bc = 10, path_ac = 10;
 };
 
 /* runtime */
@@ -912,13 +925,6 @@ struct bPoseChannel {
 struct bPose {
   /** List of pose channels, PoseBones in RNA. */
   ListBaseT<bPoseChannel> chanbase = {nullptr, nullptr};
-  /** Use a hash-table for quicker string lookups. */
-  struct GHash *chanhash = nullptr;
-
-  /* Flat array of pose channels. It references pointers from
-   * chanbase. Used for quick pose channel lookup from an index.
-   */
-  bPoseChannel **chan_array = nullptr;
 
   ePose_Flags flag = {};
   char _pad[2] = {};
@@ -937,13 +943,14 @@ struct bPose {
   int active_group = 0;
   /** Ik solver to use. */
   ePose_IKSolverType iksolver = {};
-  /** Temporary IK data, depends on the IK solver. Not saved in file. */
-  void *ikdata = nullptr;
   /** IK solver parameter for ItaSC. */
   bItasc *ikparam = nullptr;
 
   /** Settings for visualization of bone animation. */
   bAnimVizSettings avs;
+
+  /** Non-serialized runtime data, always valid for code handling a #bPose. */
+  bke::bPoseRuntime *runtime = nullptr;
 };
 
 /* IK Solvers ------------------------------------ */
@@ -1131,12 +1138,25 @@ struct bAction {
 /* ************************************************ */
 /* Action/Dope-sheet Editor */
 
+enum class AnimationChannelType : int8_t {
+  UNKNOWN = 0,
+  DATA,
+  SUMMARY,
+};
+
+enum AnimationChannelFlags : int8_t {
+  /* If set, the datapoints of a channel have to be recomputed. */
+  ANIM_CHANNEL_DIRTY_DATA = 1 << 0,
+  /* If set, the settings of a channel have to be recomputed. This is a separate flag because it is
+     considerably cheaper to do. */
+  ANIM_CHANNEL_DIRTY_SETTINGS = 1 << 1,
+};
+ENUM_OPERATORS(AnimationChannelFlags);
+
 /** Storage for Dope-sheet/Grease-Pencil Editor data. */
 struct bDopeSheet {
   /** Currently ID_SCE (for Dope-sheet), and ID_SC (for Grease Pencil). */
   ID *source = nullptr;
-  /** Cache for channels (only initialized when pinned). */ /* XXX not used! */
-  ListBase chanbase = {nullptr, nullptr};
 
   /** Object group for option to only include objects that belong to this Collection. */
   struct Collection *filter_grp = nullptr;
@@ -1153,14 +1173,34 @@ struct bDopeSheet {
   int renameIndex = 0;
 };
 
-struct SpaceAction_Runtime {
-  eSAction_Runtime_Flag flag = {};
-  char _pad0[7] = {};
-};
-
 struct SpaceActionOverlays {
   SpaceActionOverlays_Flag flag = {};
   char _pad0[4] = {};
+};
+
+/** DNA version of a ChannelIdentifier. */
+struct SpaceChannelDNAIdentifier {
+  ID *channel_owner_id = nullptr;
+  ID *channel_parent_id = nullptr;
+  const char *source_rna_path = nullptr;
+};
+
+/**
+ * UI state for an animation channel stored in DNA.
+ *
+ * This data is generated from runtime data, and only used for blendfile IO.
+ *
+ * \see #ChannelUIStateMap in ED_space_action.hh
+ */
+struct SpaceChannelDNAState {
+  struct SpaceChannelDNAState *next = nullptr, *prev = nullptr;
+
+  SpaceChannelDNAIdentifier identifier;
+
+  /* The remainder of the struct stores the actual UI state. */
+  uint8_t is_collapsed = false;
+  uint8_t _pad0[3] = {};
+  int32_t last_used = 0;
 };
 
 /* Action Editor Space. This is defined here instead of in DNA_space_types.h */
@@ -1194,12 +1234,18 @@ struct SpaceAction {
   char mode_prev = 0;
   /* Snapping now lives on the Scene. */
   DNA_DEPRECATED char autosnap = 0;
+  char _pad1 = {};
   eTimeline_Cache_Flag cache_display = {};
-  char _pad1[6] = {};
+  char _pad2[4] = {};
 
   SpaceActionOverlays overlays;
 
-  SpaceAction_Runtime runtime;
+  /* These fields are obtained from #ed::animfilter::AnimfilterSpaceRuntime and only used for
+   * storage in blend files. Any other use should go through the runtime data. */
+  ListBaseT<struct SpaceChannelDNAState> channel_ui_states = {nullptr, nullptr};
+  SpaceChannelDNAIdentifier active_channel_identifier = {};
+
+  struct SpaceAction_Runtime *runtime = nullptr;
 };
 
 /* ************************************************ */

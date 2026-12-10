@@ -23,13 +23,13 @@
 #include "DNA_scene_types.h"
 
 #include "BLI_array.hh"
-#include "BLI_listbase.h"
-#include "BLI_math_geom.h"
-#include "BLI_math_matrix.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix.hh"
-#include "BLI_math_rotation.h"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
 #include "BLI_task.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 #include "BLI_vector.hh"
 
 #include "BKE_armature.hh"
@@ -48,6 +48,7 @@
 #include "BKE_mesh.hh"
 #include "BKE_multires.hh"
 #include "BKE_object.hh"
+#include "BKE_pointcloud.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
 #include "BKE_tracking.hh"
@@ -869,6 +870,7 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
         multiresModifier_scale_disp(depsgraph, scene, ob);
       }
 
+      bke::mesh_custom_normals_to_free(*mesh);
       /* adjust data */
       bke::mesh_transform(*mesh, float4x4(mat), true);
       /* The determinant of mat will be negative for objects with an odd number of negative scale
@@ -877,6 +879,7 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
       if (corrective_flip_normals && math::determinant(float4x4(mat)) < 0.0f) {
         bke::mesh_flip_faces(*mesh, IndexMask(mesh->faces_num));
       }
+      bke::mesh_custom_normals_to_tangent_space(*mesh);
     }
     else if (ob->type == OB_ARMATURE) {
       bArmature *arm = id_cast<bArmature *>(ob->data);
@@ -982,7 +985,8 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
        */
 
       if (apply_scale) {
-        float max_scale = max_fff(fabsf(ob->scale[0]), fabsf(ob->scale[1]), fabsf(ob->scale[2]));
+        float max_scale = std::max(
+            {fabsf(ob->scale[0]), fabsf(ob->scale[1]), fabsf(ob->scale[2])});
         ob->empty_drawsize *= max_scale;
       }
     }
@@ -1284,15 +1288,6 @@ static float3 arithmetic_mean(const Span<float3> values)
   return std::accumulate(values.begin(), values.end(), float3(0)) / values.size();
 }
 
-static void translate_positions(MutableSpan<float3> positions, const float3 &translation)
-{
-  threading::parallel_for(positions.index_range(), 2048, [&](const IndexRange range) {
-    for (float3 &position : positions.slice(range)) {
-      position += translation;
-    }
-  });
-}
-
 static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
@@ -1334,7 +1329,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
   if (obedit) {
     if (obedit->type == OB_MESH) {
       Mesh *mesh = id_cast<Mesh *>(obedit->data);
-      BMEditMesh *em = mesh->runtime->edit_mesh.get();
+      BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
       BMVert *eve;
       BMIter iter;
 
@@ -1347,26 +1342,26 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
         if (around == V3D_AROUND_CENTER_BOUNDS) {
           float min[3], max[3];
           INIT_MINMAX(min, max);
-          BM_ITER_MESH (eve, &iter, em->bm, BM_VERTS_OF_MESH) {
+          BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
             minmax_v3v3_v3(min, max, eve->co);
           }
           mid_v3_v3v3(cent, min, max);
         }
         else { /* #V3D_AROUND_CENTER_MEDIAN. */
-          if (em->bm->totvert) {
-            const float total_div = 1.0f / float(em->bm->totvert);
-            BM_ITER_MESH (eve, &iter, em->bm, BM_VERTS_OF_MESH) {
+          if (bm->totvert) {
+            const float total_div = 1.0f / float(bm->totvert);
+            BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
               madd_v3_v3fl(cent, eve->co, total_div);
             }
           }
         }
       }
 
-      BM_ITER_MESH (eve, &iter, em->bm, BM_VERTS_OF_MESH) {
+      BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
         sub_v3_v3(eve->co, cent);
       }
 
-      EDBM_mesh_normals_update(em);
+      EDBM_mesh_normals_update(bm);
       tot_change++;
       DEG_id_tag_update(&obedit->id, ID_RECALC_GEOMETRY);
     }
@@ -1675,8 +1670,11 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
       }
       else if (around == V3D_AROUND_CENTER_BOUNDS) {
         const int current_frame = scene->r.cfra;
-        const Bounds<float3> bounds = *grease_pencil.bounds_min_max(current_frame);
-        cent = math::midpoint(bounds.min, bounds.max);
+        if (const std::optional<Bounds<float3>> bounds = grease_pencil.bounds_min_max(
+                current_frame))
+        {
+          cent = math::midpoint(bounds->min, bounds->max);
+        }
       }
       else if (around == V3D_AROUND_CENTER_MEDIAN) {
         const int current_frame = scene->r.cfra;
@@ -1734,7 +1732,6 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
     }
     else if (ob->type == OB_POINTCLOUD) {
       PointCloud &pointcloud = *id_cast<PointCloud *>(ob->data);
-      MutableSpan<float3> positions = pointcloud.positions_for_write();
       if (ELEM(centermode, ORIGIN_TO_CENTER_OF_MASS_SURFACE, ORIGIN_TO_CENTER_OF_MASS_VOLUME) ||
           !ELEM(around, V3D_AROUND_CENTER_BOUNDS, V3D_AROUND_CENTER_MEDIAN))
       {
@@ -1753,12 +1750,11 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
         }
       }
       else if (around == V3D_AROUND_CENTER_MEDIAN) {
-        cent = arithmetic_mean(positions);
+        cent = arithmetic_mean(pointcloud.positions());
       }
 
       tot_change++;
-      translate_positions(positions, -cent);
-      pointcloud.tag_positions_changed();
+      bke::pointcloud_translate(pointcloud, -cent);
       pointcloud.id.tag |= ID_TAG_DOIT;
       do_inverse_offset = true;
     }

@@ -8,10 +8,10 @@
 
 #include "BLI_array.hh"
 #include "BLI_hash.hh"
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_rand.hh"
 #include "BLI_set.hh"
-#include "BLI_string_utf8.h"
+#include "BLI_string_utf8.hh"
 #include "BLI_string_utils.hh"
 #include "BLI_task.hh"
 
@@ -353,8 +353,11 @@ ImBuf *modifier_render_mask_input(const ModifierApplyContext &context,
 
   if (smd.mask_input_type == STRIP_MASK_INPUT_STRIP) {
     if (smd.mask_strip) {
-      mask = seq_render_strip(
-          &context.render_data, &context.render_state, smd.mask_strip, context.timeline_frame);
+      mask = seq_render_strip(&context.render_data,
+                              &context.render_state,
+                              smd.mask_strip,
+                              context.timeline_frame)
+                 .image;
     }
   }
   else if (smd.mask_input_type == STRIP_MASK_INPUT_ID) {
@@ -400,6 +403,7 @@ static void modifier_types_init(StripModifierTypeInfo *types[])
   INIT_TYPE(SoundEqualizer);
   INIT_TYPE(Pitch);
   INIT_TYPE(Echo);
+  INIT_TYPE(Compressor);
   INIT_TYPE(Tonemap);
   INIT_TYPE(WhiteBalance);
 #undef INIT_TYPE
@@ -478,11 +482,8 @@ bool modifier_remove(Strip *strip, StripModifierData *smd)
 
 void modifier_clear(Strip *strip)
 {
-  StripModifierData *smd, *smd_next;
-
-  for (smd = static_cast<StripModifierData *>(strip->modifiers.first); smd; smd = smd_next) {
-    smd_next = smd->next;
-    modifier_free(smd);
+  for (StripModifierData &smd : strip->modifiers.items_mutable()) {
+    modifier_free(&smd);
   }
 
   strip->modifiers.clear_no_delete();
@@ -542,7 +543,7 @@ static bool skip_modifier(Scene *scene, const StripModifierData *smd, int timeli
 
 void modifier_apply_stack(ModifierApplyContext &context)
 {
-  if (context.strip.modifiers.first == nullptr) {
+  if (context.strip.modifiers.first() == nullptr) {
     return;
   }
 
@@ -652,8 +653,9 @@ void modifier_set_active(Strip *strip, StripModifierData *smd)
 void modifier_type_panel_id(eStripModifierType type, char *r_idname)
 {
   const StripModifierTypeInfo *mti = modifier_type_info_get(type);
-  BLI_string_join(
-      r_idname, sizeof(PanelType::idname), STRIP_MODIFIER_TYPE_PANEL_PREFIX, mti->idname);
+  BLI_string_join(MutableCStr(r_idname, sizeof(PanelType::idname)),
+                  STRIP_MODIFIER_TYPE_PANEL_PREFIX,
+                  mti->idname);
 }
 
 void foreach_strip_modifier_id(Strip *strip, const FunctionRef<void(ID *)> fn)
@@ -705,14 +707,18 @@ void modifier_blend_write(BlendWriter *writer, ListBaseT<StripModifierData> *mod
 
 void modifier_blend_read_data(BlendDataReader *reader, ListBaseT<StripModifierData> *lb)
 {
-  BLO_read_struct_list(reader, StripModifierData, lb);
+  BLO_read_struct_list_with_type_size<StripModifierData>(
+      reader, lb, [](const StripModifierData &smd) {
+        const StripModifierTypeInfo *smti = modifier_type_info_get(smd.type);
+        return smti ? size_t(smti->struct_size) : sizeof(StripModifierData);
+      });
 
   for (StripModifierData &smd : *lb) {
     BLO_read_struct(reader, IDProperty, &smd.system_properties);
     IDP_BlendDataRead(reader, &smd.system_properties);
 
     if (smd.mask_strip) {
-      BLO_read_struct(reader, Strip, &smd.mask_strip);
+      BLO_read_struct_multi_users(reader, Strip, &smd.mask_strip);
     }
 
     const StripModifierTypeInfo *smti = modifier_type_info_get(smd.type);

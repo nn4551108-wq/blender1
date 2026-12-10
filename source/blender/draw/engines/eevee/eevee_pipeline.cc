@@ -242,21 +242,27 @@ void ShadowPipeline::render(View &view)
 
 void Prepass::init(DRWState extra_state,
                    bool supports_motion_vectors,
+                   bool supports_raycast_visibility,
                    FunctionRef<void(PassMain &pass)> pass_setup_cb)
 {
   common_state_ = DRW_STATE_WRITE_DEPTH | DRW_STATE_CLIP_CONTROL_UNIT_RANGE |
                   inst_.film.depth.test_state | extra_state;
   supports_motion_vectors_ = supports_motion_vectors;
+  supports_raycast_visibility_ = supports_raycast_visibility;
 
-  pass_.init();
-  /* Common resources. */
-  pass_.bind_texture(RBUFS_UTILITY_TEX_SLOT, inst_.pipelines.utility_tx);
-  pass_.bind_resources(inst_.uniform_data);
-  pass_.bind_resources(inst_.velocity);
-  pass_.bind_resources(inst_.sampling);
-  if (pass_setup_cb) {
-    pass_setup_cb(pass_);
-  }
+  auto pass_setup = [&](PassMain &pass) {
+    pass.init();
+    /* Common resources. */
+    pass.bind_texture(RBUFS_UTILITY_TEX_SLOT, inst_.pipelines.utility_tx);
+    pass.bind_resources(inst_.uniform_data);
+    pass.bind_resources(inst_.velocity);
+    pass.bind_resources(inst_.sampling);
+    if (pass_setup_cb) {
+      pass_setup_cb(pass);
+    }
+  };
+  pass_setup(pass_);
+  pass_setup(pass_hide_from_raycast_);
 
   static constexpr const char
       *subpass_names[2 /*hide from raycast*/][2 /*double sided*/][2 /*moving*/][2 /*write id*/] = {
@@ -276,16 +282,21 @@ void Prepass::init(DRWState extra_state,
           PassMain::Sub *&sub = subs_[hide_from_raycast][double_sided][moving][write_id];
           PassMain::Sub *&setup_sub =
               setup_subs_[hide_from_raycast][double_sided][moving][write_id];
-          if ((hide_from_raycast && write_id) || (!supports_motion_vectors && moving)) {
+          if ((hide_from_raycast && write_id) || (!supports_motion_vectors && moving) ||
+              (!supports_raycast_visibility && !hide_from_raycast))
+          {
             /* Never needed.
              * Object IDs are only used for checking raycast self-hits.
              * If the pipeline doesn't support motion vectors, Prepass::add should always be called
-             * with has_motion == false. */
+             * with has_motion == false.
+             * If the pipeline doesn't support raycast visibility, Prepass::add should always be
+             * called with hide_from_raycast == true. */
             sub = nullptr;
             setup_sub = nullptr;
             continue;
           }
-          sub = &pass_.sub(subpass_names[hide_from_raycast][double_sided][moving][write_id]);
+          PassMain &pass = hide_from_raycast ? pass_hide_from_raycast_ : pass_;
+          sub = &pass.sub(subpass_names[hide_from_raycast][double_sided][moving][write_id]);
           setup_sub = &sub->sub("Setup");
         }
       }
@@ -336,51 +347,62 @@ void Prepass::end_sync()
             continue;
           }
           const bool write_raycast = has_raycast && !hide_from_raycast;
-          const bool read_raycast = has_raycast && hide_from_raycast;
           const bool write_motion = supports_motion_vectors_ && moving;
           DRWState state = common_state_;
           SET_FLAG_FROM_TEST(state, !double_sided, DRW_STATE_CULL_BACK);
           SET_FLAG_FROM_TEST(state, write_raycast || write_motion, DRW_STATE_WRITE_COLOR);
           sub->state_set(state);
+          /* Hide-from-raycast sub-passes are drawn on a frame-buffer without the prepass
+           * normal/object-ID attachments, so those are ignored in the transition (see #render). */
           sub->subpass_transition(
               GPU_ATTACHMENT_WRITE,
-              {write_raycast ?
-                   GPU_ATTACHMENT_WRITE :
-                   (read_raycast ? GPU_ATTACHMENT_READ : GPU_ATTACHMENT_IGNORE), /* normal */
-               (write_raycast && write_id) ?
-                   GPU_ATTACHMENT_WRITE :
-                   (read_raycast ? GPU_ATTACHMENT_READ : GPU_ATTACHMENT_IGNORE),
+              {write_raycast ? GPU_ATTACHMENT_WRITE : GPU_ATTACHMENT_IGNORE, /* normal */
+               (write_raycast && write_id) ? GPU_ATTACHMENT_WRITE : GPU_ATTACHMENT_IGNORE,
                write_motion ? GPU_ATTACHMENT_WRITE : GPU_ATTACHMENT_IGNORE});
         }
       }
     }
   }
-
-  /* First Subpass. */
-  setup_subs_[false][false][false][false]->bind_ubo(PIPELINE_BUF_SLOT, &pipeline_buf_copy_);
-  /* First HideFromRaycast Subpass. */
-  setup_subs_[true][false][false][false]->bind_ubo(PIPELINE_BUF_SLOT,
-                                                   &pipeline_buf_copy_hide_from_raycast_);
-
-  if (has_raycast) {
-    setup_subs_[true][false][false][false]->texture_copy(&fb_depth_tx_,
-                                                         &inst_.render_buffers.raycast_depth_tx);
-  }
 }
 
-void Prepass::render(View &view, gpu::Texture *fb_depth_tx, bool can_raycast)
+void Prepass::render(View &view,
+                     Framebuffer &prepass_hide_from_raycast_fb,
+                     gpu::Texture *fb_depth_tx,
+                     bool can_raycast)
 {
-  *pipeline_buf_copy_.data() = *inst_.uniform_data.pipeline.data();
-  pipeline_buf_copy_.can_raycast = false;
-  pipeline_buf_copy_.push_update();
-
-  *pipeline_buf_copy_hide_from_raycast_.data() = *inst_.uniform_data.pipeline.data();
-  pipeline_buf_copy_hide_from_raycast_.can_raycast = can_raycast;
-  pipeline_buf_copy_hide_from_raycast_.push_update();
-
-  fb_depth_tx_ = fb_depth_tx;
-
+  /* Raycast-visible objects must not ray-cast against the prepass (that would self-hit the
+   * buffers they write), so disable ray-casting for the main pass. */
+  bool32_t can_raycast_orig = inst_.uniform_data.pipeline.can_raycast;
+  if (assign_if_different(inst_.uniform_data.pipeline.can_raycast, bool32_t(false))) {
+    inst_.uniform_data.pipeline.push_update();
+  }
   inst_.manager->submit(pass_, view);
+
+  if (inst_.pipelines.has_raycast && fb_depth_tx) {
+    /** WARNING: There are some known issues with copies involving texture views on AMD.
+     * We may need to do a framebuffer copy instead. */
+    GPU_texture_copy(inst_.render_buffers.raycast_depth_tx, fb_depth_tx);
+  }
+
+  if (!pass_hide_from_raycast_.is_empty()) {
+    /* The prepass normal/object-ID attachments must be stored to memory before the hide
+     * sub-passes sample them, so draw them on a frame-buffer without those attachments. */
+    if (assign_if_different(inst_.uniform_data.pipeline.can_raycast, bool32_t(can_raycast))) {
+      inst_.uniform_data.pipeline.push_update();
+    }
+    gpu::FrameBuffer *write_fb = GPU_framebuffer_active_get();
+    GPU_framebuffer_bind(prepass_hide_from_raycast_fb);
+    inst_.manager->submit(pass_hide_from_raycast_, view);
+    if (write_fb != nullptr) {
+      GPU_framebuffer_bind(write_fb);
+    }
+  }
+
+  /* The #pipeline uniform is shared with the subsequent passes, so restore the original value
+   * so they keep ray-casting (the main pass above disabled it to avoid self-hits). */
+  if (assign_if_different(inst_.uniform_data.pipeline.can_raycast, can_raycast_orig)) {
+    inst_.uniform_data.pipeline.push_update();
+  }
 }
 
 /** \} */
@@ -399,7 +421,7 @@ void ForwardPipeline::sync()
   has_colored_transparency_ = false;
   has_holdout_ = false;
 
-  prepass_.init();
+  prepass_.init({}, true, false);
 
   {
     opaque_ps_.init();
@@ -540,8 +562,10 @@ void ForwardPipeline::transparent_add(const Object *ob,
    * since this function is not called from PipelineModule::material_add. */
   inst_.pipelines.has_raycast |= GPU_material_flag_get(gpumat, GPU_MATFLAG_RAYCAST);
 
-  const bool bind_previous_layer = GPU_material_flag_get(gpumat, GPU_MATFLAG_SHADER_TO_RGBA) &&
-                                   GPU_material_flag_get(gpumat, GPU_MATFLAG_TRANSPARENT);
+  /* Must match the `use_forward_lighting && use_transparency` condition on previous_layer_hiz /
+   * previous_layer_radiance. */
+  const bool bind_previous_layer = GPU_material_flag_get(gpumat, GPU_MATFLAG_TRANSPARENT) ||
+                                   to_material_geometry(ob) == MAT_GEOM_GSPLAT;
 
   /* Transparent needs to use one sub pass per object to support reordering.
    * NOTE: Pre-pass needs to be created first in order to be sorted first. */
@@ -620,6 +644,7 @@ bool ForwardPipeline::use_colored_transparency() const
 void ForwardPipeline::render(View &view,
                              gpu::Texture *depth_tx,
                              Framebuffer &prepass_fb,
+                             Framebuffer &prepass_hide_from_raycast_fb,
                              Framebuffer &transparent_fb,
                              Framebuffer &combined_fb,
                              int2 extent)
@@ -635,7 +660,7 @@ void ForwardPipeline::render(View &view,
   GPU_debug_group_begin("Forward.Opaque");
 
   prepass_fb.bind();
-  prepass_.render(view, nullptr, true);
+  prepass_.render(view, prepass_hide_from_raycast_fb, nullptr, true);
 
   inst_.hiz_buffer.set_dirty();
   inst_.hiz_buffer.update();
@@ -772,9 +797,10 @@ void DeferredLayer::begin_sync()
   bool alpha_hash_subpixel_scale = !inst_.is_viewport() || !inst_.velocity.camera_has_motion();
   inst_.pipelines.data.alpha_hash_scale = alpha_hash_subpixel_scale ? 0.1f : 1.0f;
 
-  prepass_.init(DRW_STATE_WRITE_STENCIL | DRW_STATE_STENCIL_ALWAYS, true, [](PassMain &pass) {
-    pass.state_stencil(0xFFu, 0u, 0xFFu);
-  });
+  prepass_.init(DRW_STATE_WRITE_STENCIL | DRW_STATE_STENCIL_ALWAYS,
+                true,
+                true,
+                [](PassMain &pass) { pass.state_stencil(0xFFu, 0u, 0xFFu); });
 
   {
     gpu::Shader *sh = inst_.shaders.static_shader_get(DEFERRED_AOV_CLEAR);
@@ -797,10 +823,15 @@ bool DeferredLayer::do_merge_direct_indirect_eval(const Instance &inst)
   return !inst.raytracing.use_raytracing();
 }
 
+bool DeferredLayer::do_modify_radiance(const Instance &inst)
+{
+  return inst.sampling.use_clamp_direct() || inst.sampling.use_clamp_indirect() ||
+         inst.sampling.use_direct_scale() || inst.sampling.use_indirect_scale();
+}
+
 bool DeferredLayer::do_split_direct_indirect_radiance(const Instance &inst)
 {
-  return do_merge_direct_indirect_eval(inst) &&
-         (inst.sampling.use_clamp_direct() || inst.sampling.use_clamp_indirect());
+  return do_merge_direct_indirect_eval(inst) && do_modify_radiance(inst);
 }
 
 void DeferredLayer::end_sync(bool is_first_pass,
@@ -816,15 +847,11 @@ void DeferredLayer::end_sync(bool is_first_pass,
   const bool has_reflect_closure = (closure_bits_ & (CLOSURE_REFLECTION | CLOSURE_DIFFUSE));
   const bool has_transparent_shader_to_rgba = (closure_bits_ & CLOSURE_TRANSPARENCY) &&
                                               (closure_bits_ & CLOSURE_SHADER_TO_RGBA);
-  const bool use_direct_scale = inst_.sampling.use_direct_scale();
-  const bool use_indirect_scale = inst_.sampling.use_indirect_scale();
   use_raytracing_ = (has_transmit_closure || has_reflect_closure) &&
                     inst_.raytracing.use_raytracing();
-  use_clamp_direct_ = inst_.sampling.use_clamp_direct();
-  use_clamp_indirect_ = inst_.sampling.use_clamp_indirect();
-  /* Is the radiance split for the combined pass. */
-  use_split_radiance_ = use_raytracing_ || use_clamp_direct_ || use_clamp_indirect_ ||
-                        use_indirect_scale || use_direct_scale;
+  /* Is the radiance split for the combined pass. Must match what the light evaluation writes:
+   * either ray-tracing writes the indirect radiance, or the light-probe evaluation does. */
+  use_split_radiance_ = use_raytracing_ || do_split_direct_indirect_radiance(inst_);
 
   /* The first pass will never have any surfaces behind it. Nothing is refracted except the
    * environment. So in this case, disable tracing and fallback to probe. */
@@ -847,7 +874,8 @@ void DeferredLayer::end_sync(bool is_first_pass,
 
     /* Add the stencil classification step at the end of the GBuffer pass. */
     {
-      gpu::Shader *sh = inst_.shaders.static_shader_get(DEFERRED_TILE_CLASSIFY);
+      gpu::Shader *sh = inst_.shaders.static_shader_get(
+          GPU_stencil_export_support() ? DEFERRED_TILE_CLASSIFY : DEFERRED_TILE_CLASSIFY_FALLBACK);
       PassMain::Sub &sub = gbuffer_ps_.sub("StencilClassify");
       sub.subpass_transition(GPU_ATTACHMENT_WRITE, /* Needed for depth test. */
                              {GPU_ATTACHMENT_IGNORE,
@@ -856,7 +884,7 @@ void DeferredLayer::end_sync(bool is_first_pass,
                               GPU_ATTACHMENT_IGNORE,
                               GPU_ATTACHMENT_IGNORE});
       sub.shader_set(sh);
-      if (GPU_stencil_clasify_buffer_workaround()) {
+      if (GPU_stencil_classify_buffer_workaround()) {
         /* Binding any buffer to satisfy the binding. The buffer is not actually used. */
         sub.bind_ssbo("dummy_workaround_buf", &inst_.film.aovs_info);
       }
@@ -900,6 +928,7 @@ void DeferredLayer::end_sync(bool is_first_pass,
         sub.bind_resources(inst_.hiz_buffer.front);
         sub.bind_resources(inst_.uniform_data);
         sub.bind_resources(inst_.sampling);
+        sub.bind_texture("utility_tx", &inst_.pipelines.utility_tx);
         sub.bind_texture("gbuf_header_tx", &inst_.gbuffer.header_tx);
         sub.bind_image("gbuf_normal_img", &inst_.gbuffer.normal_tx);
         sub.state_set(DRW_STATE_WRITE_STENCIL | DRW_STATE_STENCIL_EQUAL);
@@ -918,7 +947,7 @@ void DeferredLayer::end_sync(bool is_first_pass,
         /* Use depth test to reject background pixels which have not been stencil cleared. */
         /* WORKAROUND: Avoid rasterizer discard by enabling stencil write, but the shaders actually
          * use no fragment output. */
-        sub.state_set(DRW_STATE_WRITE_STENCIL | DRW_STATE_STENCIL_EQUAL | DRW_STATE_DEPTH_GREATER);
+        sub.state_set(DRW_STATE_WRITE_STENCIL | DRW_STATE_STENCIL_EQUAL | DRW_STATE_DEPTH_LESS);
         sub.bind_texture(RBUFS_UTILITY_TEX_SLOT, inst_.pipelines.utility_tx);
         sub.bind_image(RBUFS_COLOR_SLOT, &inst_.render_buffers.rp_color_tx);
         sub.bind_image(RBUFS_VALUE_SLOT, &inst_.render_buffers.rp_value_tx);
@@ -940,9 +969,7 @@ void DeferredLayer::end_sync(bool is_first_pass,
               eShaderType(DEFERRED_LIGHT_SINGLE + i));
           set_specialization_constants(sub, sh, false);
           sub.shader_set(sh);
-          sub.bind_image("direct_radiance_1_img", &direct_radiance_txs_[0]);
-          sub.bind_image("direct_radiance_2_img", &direct_radiance_txs_[1]);
-          sub.bind_image("direct_radiance_3_img", &direct_radiance_txs_[2]);
+          sub.bind_image("direct_radiance_imgs", &direct_radiance_txs_);
           sub.bind_image("indirect_radiance_1_img", &indirect_result_.closures[0]);
           sub.bind_image("indirect_radiance_2_img", &indirect_result_.closures[1]);
           sub.bind_image("indirect_radiance_3_img", &indirect_result_.closures[2]);
@@ -959,12 +986,14 @@ void DeferredLayer::end_sync(bool is_first_pass,
                                  uint8_t(StencilBits::TRANSMISSION);
           sub.state_stencil(0x0u, i + 1, compare_mask);
           sub.draw_procedural(GPU_PRIM_TRIS, 1, 3);
+          sub.barrier(GPU_BARRIER_SHADER_IMAGE_ACCESS);
           if (use_transmission) {
             /* Separate pass for transmission BSDF as their evaluation is quite costly. */
             set_specialization_constants(sub, sh, true);
             sub.shader_set(sh);
             sub.state_stencil(0x0u, (i + 1) | uint8_t(StencilBits::TRANSMISSION), compare_mask);
             sub.draw_procedural(GPU_PRIM_TRIS, 1, 3);
+            sub.barrier(GPU_BARRIER_SHADER_IMAGE_ACCESS);
           }
         }
       }
@@ -986,17 +1015,31 @@ void DeferredLayer::end_sync(bool is_first_pass,
                                    (rbuf_data.specular_color_id != -1));
       pass.specialize_constant(sh, "use_split_radiance", use_split_radiance_);
       pass.specialize_constant(
-          sh, "use_radiance_feedback", use_feedback_output_ && use_clamp_direct_);
+          sh, "use_radiance_feedback", use_feedback_output_ && do_modify_radiance(inst_));
       pass.specialize_constant(sh, "render_pass_normal_enabled", rbuf_data.normal_id != -1);
       pass.specialize_constant(sh, "render_pass_position_enabled", rbuf_data.position_id != -1);
+      pass.specialize_constant(
+          sh, "render_passes_denoising_depth_enabled", rbuf_data.denoising_depth_id != -1);
+      pass.specialize_constant(
+          sh, "render_passes_denoising_normal_enabled", rbuf_data.denoising_normal_id != -1);
+      pass.specialize_constant(
+          sh, "render_passes_denoising_roughness_enabled", rbuf_data.denoising_roughness_id != -1);
+      pass.specialize_constant(sh,
+                               "render_passes_denoising_diffuse_albedo_enabled",
+                               rbuf_data.denoising_diffuse_albedo_id != -1);
+      pass.specialize_constant(sh,
+                               "render_passes_denoising_specular_albedo_enabled",
+                               rbuf_data.denoising_specular_albedo_id != -1);
+      pass.specialize_constant(sh,
+                               "use_albedo_roughness_weighting",
+                               (inst_.view_layer->eevee.denoising_pass_flags &
+                                EEVEE_DENOISING_PASS_USE_ALBEDO_ROUGHNESS_WEIGHTING) != 0);
       pass.shader_set(sh);
       /* Use stencil test to reject pixels not written by this layer. */
       pass.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_BLEND_ADD_FULL | DRW_STATE_STENCIL_NEQUAL);
       /* Render where stencil is not 0. */
       pass.state_stencil(0x0u, 0x0u, uint8_t(StencilBits::HEADER_BITS));
-      pass.bind_texture("direct_radiance_1_tx", &direct_radiance_txs_[0]);
-      pass.bind_texture("direct_radiance_2_tx", &direct_radiance_txs_[1]);
-      pass.bind_texture("direct_radiance_3_tx", &direct_radiance_txs_[2]);
+      pass.bind_texture("direct_radiance_txs", &direct_radiance_txs_);
       pass.bind_texture("indirect_radiance_1_tx", &indirect_result_.closures[0]);
       pass.bind_texture("indirect_radiance_2_tx", &indirect_result_.closures[1]);
       pass.bind_texture("indirect_radiance_3_tx", &indirect_result_.closures[2]);
@@ -1048,6 +1091,7 @@ PassMain::Sub *DeferredLayer::material_add(blender::Material *blender_mat, GPUMa
 
 gpu::Texture *DeferredLayer::render(View &render_view,
                                     Framebuffer &prepass_fb,
+                                    Framebuffer &prepass_hide_from_raycast_fb,
                                     Framebuffer &combined_fb,
                                     Framebuffer &gbuffer_fb,
                                     int2 extent,
@@ -1075,7 +1119,7 @@ gpu::Texture *DeferredLayer::render(View &render_view,
   /* Clear stencil buffer so that prepass can tag it. Then draw a full-screen triangle that will
    * clear AOVs for all the pixels touched by this layer. */
   GPU_framebuffer_clear_stencil(prepass_fb, 0xFFu);
-  prepass_.render(render_view, rb.depth_tx, true);
+  prepass_.render(render_view, prepass_hide_from_raycast_fb, rb.depth_tx, true);
   if (!clear_aovs_ps_.is_empty()) {
     inst_.manager->submit(clear_aovs_ps_);
   }
@@ -1091,11 +1135,10 @@ gpu::Texture *DeferredLayer::render(View &render_view,
   inst_.gbuffer.bind(gbuffer_fb);
   inst_.manager->submit(gbuffer_ps_, render_view);
 
-  for (int i = 0; i < ARRAY_SIZE(direct_radiance_txs_); i++) {
-    direct_radiance_txs_[i].acquire_2d((closure_count_ > i) ? extent : int2(1),
-                                       gpu::TextureFormat::DEFERRED_RADIANCE_FORMAT,
-                                       usage_rw);
-  }
+  /* Only three layers of closures are ever written,. */
+  direct_radiance_txs_.acquire_2d_array(
+      extent, min_ii(closure_count_, 3), gpu::TextureFormat::DEFERRED_RADIANCE_FORMAT, usage_rw);
+  direct_radiance_txs_.ensure_layer_views();
 
   if (use_raytracing_) {
     indirect_result_ = inst_.raytracing.render(
@@ -1112,11 +1155,13 @@ gpu::Texture *DeferredLayer::render(View &render_view,
   inst_.manager->submit(eval_light_ps_, render_view);
 
   inst_.subsurface.render(
-      direct_radiance_txs_[0], indirect_result_.closures[0], closure_bits_, render_view);
+      direct_radiance_txs_, indirect_result_.closures[0], closure_bits_, render_view);
 
   radiance_feedback_tx_ = rt_buffer.feedback_ensure(!use_feedback_output_, extent);
 
-  if (use_feedback_output_ && use_clamp_direct_) {
+  const bool modify_radiance = do_modify_radiance(inst_);
+
+  if (use_feedback_output_ && modify_radiance) {
     /* We need to do a copy before the combine pass (otherwise we have a dependency issue) to save
      * the emission and the previous layer's radiance. */
     GPU_texture_copy(radiance_feedback_tx_, rb.combined_tx);
@@ -1125,16 +1170,13 @@ gpu::Texture *DeferredLayer::render(View &render_view,
   GPU_framebuffer_bind(combined_fb);
   inst_.manager->submit(combine_ps_, render_view);
 
-  if (use_feedback_output_ && !use_clamp_direct_) {
+  if (use_feedback_output_ && !modify_radiance) {
     /* We skip writing the radiance during the combine pass. Do a simple fast copy. */
     GPU_texture_copy(radiance_feedback_tx_, rb.combined_tx);
   }
 
   indirect_result_.release();
-
-  for (int i = 0; i < ARRAY_SIZE(direct_radiance_txs_); i++) {
-    direct_radiance_txs_[i].release();
-  }
+  direct_radiance_txs_.release();
 
   inst_.pipelines.deferred.debug_draw(render_view, combined_fb);
 
@@ -1234,6 +1276,7 @@ PassMain::Sub *DeferredPipeline::material_add(blender::Material *blender_mat, GP
 void DeferredPipeline::render(View & /*main_view*/,
                               View &render_view,
                               Framebuffer &prepass_fb,
+                              Framebuffer &prepass_hide_from_raycast_fb,
                               Framebuffer &combined_fb,
                               Framebuffer &gbuffer_fb,
                               int2 extent,
@@ -1245,6 +1288,7 @@ void DeferredPipeline::render(View & /*main_view*/,
   GPU_debug_group_begin("Deferred.Opaque");
   feedback_tx = opaque_layer_.render(render_view,
                                      prepass_fb,
+                                     prepass_hide_from_raycast_fb,
                                      combined_fb,
                                      gbuffer_fb,
                                      extent,
@@ -1255,6 +1299,7 @@ void DeferredPipeline::render(View & /*main_view*/,
   GPU_debug_group_begin("Deferred.Refract");
   feedback_tx = refraction_layer_.render(render_view,
                                          prepass_fb,
+                                         prepass_hide_from_raycast_fb,
                                          combined_fb,
                                          gbuffer_fb,
                                          extent,
@@ -1502,7 +1547,7 @@ void DeferredProbePipeline::end_sync()
     PassSimple &pass = eval_light_ps_;
     pass.init();
     /* Use depth test to reject background pixels. */
-    pass.state_set(DRW_STATE_DEPTH_GREATER | DRW_STATE_WRITE_COLOR | DRW_STATE_BLEND_ADD_FULL);
+    pass.state_set(DRW_STATE_DEPTH_LESS | DRW_STATE_WRITE_COLOR | DRW_STATE_BLEND_ADD_FULL);
     pass.shader_set(inst_.shaders.static_shader_get(DEFERRED_CAPTURE_EVAL));
     pass.bind_image(RBUFS_COLOR_SLOT, &inst_.render_buffers.rp_color_tx);
     pass.bind_image(RBUFS_VALUE_SLOT, &inst_.render_buffers.rp_value_tx);
@@ -1545,6 +1590,7 @@ PassMain::Sub *DeferredProbePipeline::material_add(blender::Material *blender_ma
 
 void DeferredProbePipeline::render(View &view,
                                    Framebuffer &prepass_fb,
+                                   Framebuffer &prepass_hide_from_raycast_fb,
                                    Framebuffer &combined_fb,
                                    Framebuffer &gbuffer_fb,
                                    int2 extent)
@@ -1556,7 +1602,8 @@ void DeferredProbePipeline::render(View &view,
   prepass_fb.bind();
   prepass_fb.clear_depth(inst_.film.depth.clear_value);
   prepass_fb.clear_color(float4(0.0f));
-  opaque_layer_.prepass_.render(view, inst_.render_buffers.depth_tx, true);
+  opaque_layer_.prepass_.render(
+      view, prepass_hide_from_raycast_fb, inst_.render_buffers.depth_tx, true);
 
   inst_.hiz_buffer.set_source(&inst_.render_buffers.depth_tx);
   inst_.hiz_buffer.update();
@@ -1587,7 +1634,7 @@ void DeferredProbePipeline::render(View &view,
 
 void PlanarProbePipeline::begin_sync()
 {
-  prepass_.init(DRW_STATE_NO_DRAW, false, [&](PassMain &pass) {
+  prepass_.init(DRW_STATE_NO_DRAW, false, true, [&](PassMain &pass) {
     pass.bind_ubo(CLIP_PLANE_BUF, inst_.planar_probes.world_clip_buf_);
   });
 
@@ -1603,7 +1650,7 @@ void PlanarProbePipeline::end_sync()
   if (!gbuffer_ps_.is_empty()) {
     PassSimple &pass = eval_light_ps_;
     pass.init();
-    pass.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_BLEND_ADD_FULL | DRW_STATE_DEPTH_GREATER);
+    pass.state_set(DRW_STATE_WRITE_COLOR | DRW_STATE_BLEND_ADD_FULL | DRW_STATE_DEPTH_LESS);
     pass.shader_set(inst_.shaders.static_shader_get(DEFERRED_PLANAR_EVAL));
     pass.bind_texture(RBUFS_UTILITY_TEX_SLOT, inst_.pipelines.utility_tx);
     pass.bind_resources(inst_.uniform_data);
@@ -1646,6 +1693,7 @@ PassMain::Sub *PlanarProbePipeline::material_add(blender::Material *blender_mat,
 void PlanarProbePipeline::render(View &view,
                                  gpu::Texture *depth_layer_tx,
                                  Framebuffer &prepass_fb,
+                                 Framebuffer &prepass_hide_from_raycast_fb,
                                  Framebuffer &gbuffer_fb,
                                  Framebuffer &combined_fb,
                                  int2 extent)
@@ -1659,7 +1707,7 @@ void PlanarProbePipeline::render(View &view,
 
   GPU_framebuffer_bind(prepass_fb);
   GPU_framebuffer_clear_depth(prepass_fb, inst_.film.depth.clear_value);
-  prepass_.render(view, depth_layer_tx, true);
+  prepass_.render(view, prepass_hide_from_raycast_fb, depth_layer_tx, true);
 
   /* TODO(fclem): This is the only place where we use the layer source to HiZ.
    * This is because the texture layer view is still a layer texture. */
@@ -1707,9 +1755,15 @@ void CapturePipeline::sync()
   surface_ps_.bind_resources(inst_.uniform_data);
 }
 
-PassMain::Sub *CapturePipeline::surface_material_add(blender::Material *blender_mat,
+PassMain::Sub *CapturePipeline::surface_material_add(Object *ob,
+                                                     blender::Material *blender_mat,
                                                      GPUMaterial *gpumat)
 {
+  if (pointcloud_is_gsplat(ob)) {
+    /* GSplat objects are not currently supported by volume probe captures, so we do not sync. */
+    return nullptr;
+  }
+
   PassMain::Sub &sub_pass = surface_ps_.sub(GPU_material_get_name(gpumat));
   GPUPass *gpupass = GPU_material_get_pass(gpumat);
   sub_pass.shader_set(GPU_pass_shader_get(gpupass));

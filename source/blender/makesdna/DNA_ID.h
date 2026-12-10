@@ -13,8 +13,8 @@
 #include "DNA_defs.h"
 #include "DNA_listBase.h"
 
-#include "BLI_assert.h"
-#include "BLI_compiler_typecheck.h"
+#include "BLI_assert.hh"
+#include "BLI_compiler_typecheck.hh"
 
 #include <cstring>
 #include <type_traits>
@@ -40,6 +40,7 @@ struct ID;
 struct Library;
 struct PackedFile;
 struct UniqueName_Map;
+struct Main;
 
 struct IDPropertyUIData {
   /** Tool-tip / property description pointer. Owned by the #IDProperty. */
@@ -181,21 +182,35 @@ struct IDProperty {
 /* IDOverrideLibraryPropertyOperation->operation. */
 enum eID_OverrideLib_Op : short {
   /* Basic operations. */
-  LIBOVERRIDE_OP_NOOP = 0, /* Special value, forbids any overriding. */
+  /** Special value, forbids any overriding. */
+  LIBOVERRIDE_OP_NOOP = 0,
 
-  LIBOVERRIDE_OP_REPLACE = 1, /* Fully replace local value by reference one. */
+  /** Fully replace local value by reference one. */
+  LIBOVERRIDE_OP_REPLACE = 1,
 
   /* Numeric-only operations. */
-  LIBOVERRIDE_OP_ADD = 101, /* Add local value to reference one. */
-  /* Subtract local value from reference one (needed due to unsigned values etc.). */
+  /** Add local value to reference one. */
+  LIBOVERRIDE_OP_ADD = 101,
+  /** Subtract local value from reference one (needed due to unsigned values etc.). */
   LIBOVERRIDE_OP_SUBTRACT = 102,
-  /* Multiply reference value by local one (more useful than diff for scales and the like). */
+  /** Multiply reference value by local one (more useful than diff for scales and the like). */
   LIBOVERRIDE_OP_MULTIPLY = 103,
 
   /* Collection-only operations. */
-  LIBOVERRIDE_OP_INSERT_AFTER = 201,  /* Insert after given reference's subitem. */
-  LIBOVERRIDE_OP_INSERT_BEFORE = 202, /* Insert before given reference's subitem. */
+  /** Insert after given reference's subitem. */
+  LIBOVERRIDE_OP_INSERT_AFTER = 201,
+  /** Insert before given reference's subitem. */
+  LIBOVERRIDE_OP_INSERT_BEFORE = 202,
   /* We can add more if needed (move, delete, ...). */
+
+  /**
+   * Custom operation, generic liboverride code does not handle these, and expect all custom
+   * handling callbacks to be defined on properties when they have this type of operations.
+   */
+  /* Note: Currently there is no dedicated 'extra data' for these custom operations.
+   * If needs arise, the padding in `IDOverrideLibraryPropertyOperation` could be used for some
+   * custom data... */
+  LIBOVERRIDE_OP_CUSTOM = 255,
 };
 
 /* IDOverrideLibraryPropertyOperation->flag. */
@@ -259,6 +274,25 @@ struct IDOverrideLibraryPropertyOperation {
    * same name. */
   struct ID *subitem_reference_id = nullptr;
   struct ID *subitem_local_id = nullptr;
+
+  /**
+   * A UI-only label to represent that operation.
+   *
+   * Typically used for collection items, when the `subitem_reference_name`/`subitem_local_name`
+   * are not available or not usable from a UI PoV.
+   * See e.g. its usage by `rna_NodesModifierBake_override_diff` for geonodes packed bakes items.
+   */
+  char *label = nullptr;
+  /**
+   * A UI-only longer tooltip to represent that operation.
+   *
+   * Same as `label` above, but for usage in tooltips and other longer text representations.
+   */
+  char *tooltip = nullptr;
+
+#ifdef __cplusplus
+  bool operator==(const IDOverrideLibraryPropertyOperation &b) const;
+#endif
 };
 
 /* IDOverrideLibrary->flag */
@@ -373,6 +407,12 @@ struct IDHash {
 #endif
 };
 
+/** Return the #ID_Type encoded in the first two bytes of #ID::name. */
+inline ID_Type GS(const char *name)
+{
+  return ID_Type(*reinterpret_cast<const short *>(name));
+}
+
 struct ID {
   /* There's a nasty circular dependency here.... 'void *' to the rescue! I
    * really wonder why this is needed. */
@@ -480,9 +520,11 @@ struct ID {
   void *py_instance = nullptr;
 
   /**
-   * Weak reference to an ID in a given library file, used to allow re-using already appended data
-   * in some cases, instead of appending it again.
-   *
+   * Weak reference to an ID in a given library file, used for two purposes:
+   * - Allow re-using already appended data in some cases, instead of appending
+   *   it again.
+   * - Store the original name and library for linked editable assets, that
+   *   might get renamed locally.
    * May be NULL.
    */
   struct LibraryWeakReference *library_weak_reference = nullptr;
@@ -498,6 +540,25 @@ struct ID {
    * and #BKE_libblock_free_runtime_data).
    */
   bke::id::ID_Runtime *runtime = nullptr;
+
+#ifdef __cplusplus
+  ID_Type id_type() const
+  {
+    return GS(this->name);
+  }
+
+  /**
+   * Get the #Main data-base containing this ID. An ID can be in at most one #Main at the same
+   * time. This is null for e.g. evaluated data. For embedded data-blocks (e.g. material node
+   * trees), returns the same #Main as for the owner ID.
+   */
+  const Main *owner_bmain() const;
+  /**
+   * Same as above but returns a non-const pointer. Using a different method name helps with
+   * finding places where a mutable bmain is accessed through an ID.
+   */
+  Main *owner_bmain_for_write();
+#endif
 };
 
 /**
@@ -660,15 +721,16 @@ struct PreviewImage {
 #define ID_IS_EDITABLE(_id) \
   ((id_cast<const ID *>(_id)->lib == NULL) || \
    ((id_cast<const ID *>(_id)->lib->runtime->tag & LIBRARY_ASSET_EDITABLE) && \
-    ID_TYPE_SUPPORTS_ASSET_EDITABLE(GS(id_cast<const ID *>(_id)->name))))
+    ID_TYPE_SUPPORTS_ASSET_EDITABLE(id_cast<const ID *>(_id)->id_type())))
 
 /* Note that these are fairly high-level checks, should be used at user interaction level, not in
  * BKE_library_override typically (especially due to the check on ID_TAG_EXTERN). */
 #define ID_IS_OVERRIDABLE_LIBRARY_HIERARCHY(_id) \
   (ID_IS_LINKED(_id) && !ID_MISSING(_id) && \
+   (id_cast<const ID *>(_id)->flag & ID_FLAG_EMBEDDED_DATA) == 0 && \
    (BKE_idtype_get_info_from_id(id_cast<const ID *>(_id))->flags & IDTYPE_FLAGS_NO_LIBLINKING) == \
        0 && \
-   !ELEM(GS((id_cast<const ID *>(_id))->name), ID_SCE))
+   !ELEM((id_cast<const ID *>(_id))->id_type(), ID_SCE))
 #define ID_IS_OVERRIDABLE_LIBRARY(_id) \
   (ID_IS_OVERRIDABLE_LIBRARY_HIERARCHY((_id)) && \
    (id_cast<const ID *>(_id)->tag & ID_TAG_EXTERN) != 0)
@@ -678,11 +740,13 @@ struct PreviewImage {
  * currently. */
 /* TODO: add `_EDITABLE` versions of those macros (that would check if ID is linked or not)? */
 #define ID_IS_OVERRIDE_LIBRARY_REAL(_id) \
-  (id_cast<const ID *>(_id)->override_library != NULL && \
-   id_cast<const ID *>(_id)->override_library->reference != NULL)
+  ((id_cast<const ID *>(_id)->flag & ID_FLAG_LIB_OVERRIDE_REAL) != 0 && \
+   id_cast<const ID *>(_id)->override_library != nullptr && \
+   id_cast<const ID *>(_id)->override_library->reference != nullptr)
 
 #define ID_IS_OVERRIDE_LIBRARY_VIRTUAL(_id) \
-  ((id_cast<const ID *>(_id)->flag & ID_FLAG_EMBEDDED_DATA_LIB_OVERRIDE) != 0)
+  ((id_cast<const ID *>(_id)->flag & ID_FLAG_EMBEDDED_DATA_LIB_OVERRIDE) != 0 && \
+   id_cast<const ID *>(_id)->override_library == nullptr)
 
 #define ID_IS_OVERRIDE_LIBRARY(_id) \
   (ID_IS_OVERRIDE_LIBRARY_REAL(_id) || ID_IS_OVERRIDE_LIBRARY_VIRTUAL(_id))
@@ -705,11 +769,6 @@ struct PreviewImage {
  * type. ID_IP was removed in Blender 5.0. */
 #define ID_TYPE_IS_DEPRECATED(id_type) false
 
-#ifdef GS
-#  undef GS
-#endif
-#define GS(a) (CHECK_TYPE_ANY(a, char *, const char *), (ID_Type)(*((const short *)(a))))
-
 #define ID_NEW_SET(_id, _idn) \
   (((id_cast<ID *>)(_id))->newid = (id_cast<ID *>)(_idn), \
    ((id_cast<ID *>)(_id))->newid->tag |= ID_TAG_NEW, \
@@ -722,6 +781,12 @@ struct PreviewImage {
 
 /** id->flag (persistent). */
 enum eID_Flag : short {
+  /**
+   * The ID is a real library override.
+   *
+   * \note Mutually exclusive with #ID_FLAG_EMBEDDED_DATA_LIB_OVERRIDE.
+   */
+  ID_FLAG_LIB_OVERRIDE_REAL = 1 << 8,
   /** Don't delete the data-block even if unused. */
   ID_FLAG_FAKEUSER = 1 << 9,
   /**
@@ -738,6 +803,8 @@ enum eID_Flag : short {
   /**
    * The data-block is a sub-data of another one, which is an override.
    * Note that this also applies to shape-keys, even though they are not 100% embedded data.
+   *
+   * \note Mutually exclusive with #ID_FLAG_LIB_OVERRIDE_REAL.
    */
   ID_FLAG_EMBEDDED_DATA_LIB_OVERRIDE = 1 << 12,
   /**
@@ -954,16 +1021,6 @@ enum eID_Tag : int {
    * of physics *shared* pointers.
    */
   ID_TAG_COPIED_ON_EVAL = 1 << 23,
-  /**
-   * ID is not the original evaluated ID created by the depsgraph, but has been re-allocated during
-   * the evaluation process of another ID.
-   *
-   * RESET_NEVER
-   *
-   * Typical example is object data, when evaluating the object's modifier stack the final obdata
-   * can be different than the evaluated initial obdata ID.
-   */
-  ID_TAG_COPIED_ON_EVAL_FINAL_RESULT = 1 << 24,
 
   /**
    * ID management status tags related to non-standard BMain IDs.
@@ -1083,8 +1140,8 @@ enum IDRecalcFlag {
    */
   ID_RECALC_SYNC_TO_EVAL = (1 << 13),
 
-  /* Sequences in the sequencer did change.
-   * Use this tag with a scene ID which owns the sequences. */
+  /* Strips in the sequencer changed.
+   * Use this tag with a scene ID which owns the strips. */
   ID_RECALC_SEQUENCER_STRIPS = (1 << 14),
 
   /* Runs on frame-change (used for seeking audio too). */
@@ -1123,12 +1180,16 @@ enum IDRecalcFlag {
   /* Hierarchy of collection and object within collection changed. */
   ID_RECALC_HIERARCHY = (1 << 26),
 
+  /* The scene has changed in a way that affects the compositor. */
+  ID_RECALC_COMPOSITOR = (1 << 27),
+
+  /* Dynamic Override data changed and is to be re-evaluated. */
+  ID_RECALC_DYNAMIC_OVERRIDE = (1 << 28),
+
   /* Provisioned flags.
    *
    * Not for actual use. The idea of them is to have all bits of the `IDRecalcFlag` defined to a
    * known value, silencing sanitizer warnings when checking bits of the ID_RECALC_ALL. */
-  ID_RECALC_PROVISION_27 = (1 << 27),
-  ID_RECALC_PROVISION_28 = (1 << 28),
   ID_RECALC_PROVISION_29 = (1 << 29),
   ID_RECALC_PROVISION_30 = (1 << 30),
   ID_RECALC_PROVISION_31 = (1u << 31),
@@ -1201,6 +1262,7 @@ enum IDRecalcFlag {
 #define FILTER_ID_LI (1ULL << 39)
 #define FILTER_ID_GP (1ULL << 40)
 #define FILTER_ID_IP (1ULL << 41)
+#define FILTER_ID_OV (1ULL << 42)
 
 #define FILTER_ID_ALL \
   (FILTER_ID_AC | FILTER_ID_AR | FILTER_ID_BR | FILTER_ID_CA | FILTER_ID_CU_LEGACY | \
@@ -1210,7 +1272,7 @@ enum IDRecalcFlag {
    FILTER_ID_SPK | FILTER_ID_SO | FILTER_ID_TE | FILTER_ID_TXT | FILTER_ID_VF | FILTER_ID_WO | \
    FILTER_ID_CF | FILTER_ID_WS | FILTER_ID_LP | FILTER_ID_CV | FILTER_ID_PT | FILTER_ID_VO | \
    FILTER_ID_SIM | FILTER_ID_KE | FILTER_ID_SCR | FILTER_ID_WM | FILTER_ID_LI | FILTER_ID_GP | \
-   FILTER_ID_IP)
+   FILTER_ID_IP | FILTER_ID_OV)
 
 /**
  * This enum defines the index assigned to each type of IDs in the array returned by
@@ -1300,6 +1362,9 @@ enum eID_Index {
   INDEX_ID_SPK,
   INDEX_ID_LP,
   INDEX_ID_GP,
+
+  /* Dynamic Overrides. */
+  INDEX_ID_OV,
 
   /* Collection and object types. */
   INDEX_ID_OB,

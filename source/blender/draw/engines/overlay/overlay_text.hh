@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "BLI_math_color.h"
+#include "BLI_math_color_c.hh"
 #include "BLI_math_matrix.hh"
 
 #include "BKE_vfont.hh"
@@ -34,9 +34,9 @@ class Text : Overlay {
   LinePrimitiveBuf box_line_buf_;
 
   /** A solid quad. */
-  gpu::Batch *quad = nullptr;
+  Batch *quad = nullptr;
   /** A wire quad. */
-  gpu::Batch *quad_wire = nullptr;
+  Batch *quad_wire = nullptr;
 
  public:
   Text(SelectionType selection_type) : box_line_buf_(selection_type, "box_line_buf_") {}
@@ -68,7 +68,7 @@ class Text : Overlay {
         sub.shader_set(res.shaders->uniform_color.get());
         ui::theme::get_color_4fv(TH_WIDGET_TEXT_SELECTION, color);
         srgb_to_linearrgb_v4(color, color);
-        sub.push_constant("ucolor", color);
+        sub.push_constant("color", color);
         selection_ps_ = &sub;
       }
 
@@ -81,7 +81,7 @@ class Text : Overlay {
         sub.shader_set(res.shaders->uniform_color.get());
         ui::theme::get_color_4fv(TH_WIDGET_TEXT_HIGHLIGHT, color);
         srgb_to_linearrgb_v4(color, color);
-        sub.push_constant("ucolor", color);
+        sub.push_constant("color", color);
         selection_highlight_ps_ = &sub;
       }
 
@@ -93,7 +93,7 @@ class Text : Overlay {
         sub.state_set(default_state, state.clipping_plane_count);
         ui::theme::get_color_4fv(TH_WIDGET_TEXT_CURSOR, color);
         srgb_to_linearrgb_v4(color, color);
-        sub.push_constant("ucolor", color);
+        sub.push_constant("color", color);
         cursor_ps_ = &sub;
       }
     }

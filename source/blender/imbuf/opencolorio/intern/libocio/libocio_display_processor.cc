@@ -62,7 +62,7 @@ static TransferFunction system_extended_srgb_transfer_function(const LibOCIOView
    * - When using a HDR swapchain and the display + view is HDR, ensure we pass on
    *   values linearly by doing gamma 2.2 encode here + gamma 2.2 decode in the
    *   Vulkan HDR swapchain blitting.
-   * - When using HDR swapain and the display + view is SDR, use sRGB encode to
+   * - When using HDR swapchain and the display + view is SDR, use sRGB encode to
    *   emulate what happens on a typical SDR monitor.
    * - When using an SDR swapchain, the buffer is always sRGB.
    */
@@ -244,6 +244,20 @@ static void display_as_extended_srgb(const LibOCIOConfig &config,
                "Color space %s is not a display color space, disabling automatic display color "
                "management",
                display_colorspace->name().c_str());
+
+    if (!display->is_hdr()) {
+      /* This avoids it being blindingly bright on HDR monitor when selecting SDR,
+       * and also avoids the display doing any kind of misleading HDR tone mapping.
+       * For HDR we do not clamp as that is sometimes used for custom view/display
+       * transforms defined in the compositor. */
+      auto clamp = OCIO_NAMESPACE::RangeTransform::Create();
+      clamp->setStyle(OCIO_NAMESPACE::RANGE_CLAMP);
+      clamp->setMinInValue(0.0);
+      clamp->setMinOutValue(0.0);
+      clamp->setMaxInValue(1.0);
+      clamp->setMaxOutValue(1.0);
+      group->appendTransform(clamp);
+    }
     return;
   }
 

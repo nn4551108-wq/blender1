@@ -15,6 +15,7 @@
 #include "BLI_math_basis_types.hh"
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_vector_types.hh"
+#include "BLI_structure_of_array.hh"
 
 namespace blender::math {
 
@@ -171,9 +172,14 @@ template<typename T> struct QuaternionBase {
 
   friend bool operator==(const QuaternionBase &a, const QuaternionBase &b) = default;
 
-  uint64_t hash() const
+  constexpr uint64_t hash() const
   {
     return VecBase<T, 4>(*this).hash();
+  }
+
+  void hash_unique(UniqueHashBytes &hash) const
+  {
+    return VecBase<T, 4>(*this).hash_unique(hash);
   }
 
   friend std::ostream &operator<<(std::ostream &stream, const QuaternionBase &rot)
@@ -328,4 +334,17 @@ using DualQuaternion = DualQuaternionBase<float>;
 
 /** \} */
 
+/* For compatibility with BLI_structure_of_array.hh tooling. */
+template<size_t I, typename T>
+constexpr const T &fetch_soa_component(const QuaternionBase<T> &quat)
+{
+  return quat[I];
+}
+
 }  // namespace blender::math
+
+namespace blender {
+
+template<typename T> constexpr size_t soa_component_num<math::QuaternionBase<T>> = 4;
+
+}  // namespace blender

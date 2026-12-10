@@ -14,19 +14,21 @@
 #include <limits>
 #include <optional>
 
-#include "BLI_alloca.h"
-#include "BLI_assert.h"
+#include <fmt/format.h>
+
+#include "BLI_alloca.hh"
+#include "BLI_assert.hh"
 #include "BLI_bounds.hh"
-#include "BLI_ghash.h"
-#include "BLI_listbase.h"
-#include "BLI_math_geom.h"
-#include "BLI_math_matrix.h"
+#include "BLI_ghash.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix.hh"
-#include "BLI_math_rotation.h"
-#include "BLI_math_vector.h"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_span.hh"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 #include "BLT_translation.hh"
 
 #include "DNA_action_types.h"
@@ -41,7 +43,7 @@
 #include "BKE_action.hh"
 #include "BKE_anim_data.hh"
 #include "BKE_anim_visualization.h"
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
 #include "BKE_armature.hh"
 #include "BKE_constraint.h"
 #include "BKE_curve.hh"
@@ -52,6 +54,7 @@
 #include "BKE_main.hh"
 #include "BKE_object.hh"
 #include "BKE_pose.hh"
+#include "BKE_report.hh"
 #include "BKE_scene.hh"
 
 #include "ANIM_armature.hh"
@@ -65,8 +68,13 @@
 #include "BIK_api.h"
 
 #include "BLO_read_write.hh"
+#include "BLO_readfile.hh"
+
+#include "CLG_log.h"
 
 namespace blender {
+
+static CLG_LogRef LOG = {"bke.armature"};
 
 /* -------------------------------------------------------------------- */
 /** \name Prototypes
@@ -162,10 +170,8 @@ static void armature_copy_data(Main * /*bmain*/,
   BLI_duplicatelist(&armature_dst->bonebase, &armature_src->bonebase);
 
   /* Duplicate the children's lists. */
-  bone_dst = static_cast<Bone *>(armature_dst->bonebase.first);
-  for (bone_src = static_cast<Bone *>(armature_src->bonebase.first); bone_src;
-       bone_src = bone_src->next)
-  {
+  bone_dst = armature_dst->bonebase.first();
+  for (bone_src = armature_src->bonebase.first(); bone_src; bone_src = bone_src->next) {
     bone_dst->parent = nullptr;
     copy_bonechildren(bone_dst, bone_src, armature_src->act_bone, &bone_dst_act, flag_subdata);
     bone_dst = bone_dst->next;
@@ -191,9 +197,7 @@ static void armature_copy_data(Main * /*bmain*/,
   BKE_armature_bone_hash_make(armature_dst);
 
   /* Fix custom handle references. */
-  for (bone_dst = static_cast<Bone *>(armature_dst->bonebase.first); bone_dst;
-       bone_dst = bone_dst->next)
-  {
+  for (bone_dst = armature_dst->bonebase.first(); bone_dst; bone_dst = bone_dst->next) {
     copy_bonechildren_custom_handles(bone_dst, armature_dst);
   }
 
@@ -379,8 +383,8 @@ static void armature_blend_write(BlendWriter *writer, ID *id, const void *id_add
       arm->collection_array[i]->next = arm->collection_array[i + 1];
       arm->collection_array[i + 1]->prev = arm->collection_array[i];
     }
-    arm->collections_legacy.first = arm->collection_array[0];
-    arm->collections_legacy.last = arm->collection_array[arm->collection_array_num - 1];
+    arm->collections_legacy.first_ = arm->collection_array[0];
+    arm->collections_legacy.last_ = arm->collection_array[arm->collection_array_num - 1];
     arm->collection_array = nullptr;
   }
 
@@ -407,24 +411,27 @@ static void armature_blend_write(BlendWriter *writer, ID *id, const void *id_add
   arm->runtime = runtime_backup;
 }
 
-static void direct_link_bones(BlendDataReader *reader, Bone *bone)
+static void direct_link_bones(BlendDataReader *reader, Bone *bone, bool *all_bones_are_named)
 {
-  BLO_read_struct(reader, Bone, &bone->parent);
+  if (bone->name[0] == '\0') {
+    *all_bones_are_named = false;
+  }
+  BLO_read_struct_multi_users(reader, Bone, &bone->parent);
 
   BLO_read_struct(reader, IDProperty, &bone->prop);
   IDP_BlendDataRead(reader, &bone->prop);
   BLO_read_struct(reader, IDProperty, &bone->system_properties);
   IDP_BlendDataRead(reader, &bone->system_properties);
 
-  BLO_read_struct(reader, Bone, &bone->bbone_next);
-  BLO_read_struct(reader, Bone, &bone->bbone_prev);
+  BLO_read_struct_multi_users(reader, Bone, &bone->bbone_next);
+  BLO_read_struct_multi_users(reader, Bone, &bone->bbone_prev);
 
   bone->flag &= ~(BONE_DRAW_ACTIVE | BONE_DRAW_LOCKED_WEIGHT);
 
   BLO_read_struct_list(reader, Bone, &bone->childbase);
 
   for (Bone &child : bone->childbase) {
-    direct_link_bones(reader, &child);
+    direct_link_bones(reader, &child, all_bones_are_named);
   }
 
   bone->runtime = Bone_Runtime{};
@@ -439,8 +446,68 @@ static void direct_link_bone_collection(BlendDataReader *reader, BoneCollection 
 
   BLO_read_struct_list(reader, BoneCollectionMember, &bcoll->bones);
   for (BoneCollectionMember &member : bcoll->bones) {
-    BLO_read_struct(reader, Bone, &member.bone);
+    BLO_read_struct_multi_users(reader, Bone, &member.bone);
   }
+}
+
+/**
+ * Check the bone collection hierarchy is a tree within the array bounds, where every collection
+ * is either a root or the child of exactly one parent. Otherwise traversing it could access the
+ * array out of bounds or recurse infinitely.
+ */
+static bool bone_collections_hierarchy_is_valid(const bArmature &arm)
+{
+  const int collections_num = arm.collection_array_num;
+  const int roots_num = arm.collection_root_count;
+  if (roots_num < 0 || roots_num > collections_num) {
+    return false;
+  }
+
+  /* Track which collections already have a parent, to detect multiple parents and cycles. */
+  Array<bool> has_parent(collections_num, false);
+  for (const BoneCollection *bcoll : arm.collections_span()) {
+    if (bcoll->child_count < 0) {
+      return false;
+    }
+    if (bcoll->child_count == 0) {
+      /* A zero child_index means no children, and the code in #bonecoll_insert_as_child() expects
+       * this to be zero in order to trigger the correct behavior. */
+      if (bcoll->child_index != 0) {
+        return false;
+      }
+      continue;
+    }
+    /* The child index cannot point at a root collection, and the final child (child_index +
+     * child_count - 1) should be within the array bounds. Use subtraction to be safe from integer
+     * overflows. */
+    if (bcoll->child_index < roots_num ||
+        bcoll->child_index > collections_num - bcoll->child_count)
+    {
+      return false;
+    }
+    for (const int child : IndexRange(bcoll->child_index, bcoll->child_count)) {
+      if (has_parent[child]) {
+        return false;
+      }
+      has_parent[child] = true;
+    }
+  }
+
+  /* With a single parent per collection, cycles are not reachable from the roots. Check all
+   * collections are reachable, so there are no cycles at all. */
+  Vector<int> stack;
+  for (const int root : IndexRange(roots_num)) {
+    stack.append(root);
+  }
+  int visited_num = 0;
+  while (!stack.is_empty()) {
+    const BoneCollection *bcoll = arm.collection_array[stack.pop_last()];
+    visited_num++;
+    for (const int child : IndexRange(bcoll->child_index, bcoll->child_count)) {
+      stack.append(child);
+    }
+  }
+  return visited_num == collections_num;
 }
 
 static void read_bone_collections(BlendDataReader *reader, bArmature *arm)
@@ -452,27 +519,32 @@ static void read_bone_collections(BlendDataReader *reader, bArmature *arm)
       size_t(arm->collection_array_num), __func__);
   {
 
-    int min_child_index = 0;
+    bool has_children = false;
     for (const auto [i, bcoll] : arm->collections_legacy.enumerate()) {
       arm->collection_array[i] = &bcoll;
-
-      if (bcoll.child_index > 0) {
-        min_child_index = min_ii(min_child_index, bcoll.child_index);
-      }
+      has_children |= bcoll.child_count != 0;
     }
 
-    if (arm->collection_root_count == 0 && arm->collection_array_num > 0) {
-      /* There cannot be zero roots when there are any bone collections. This means the root count
-       * likely got lost for some reason, and should be reconstructed to avoid data corruption when
-       * modifying the array. */
-      if (min_child_index == 0) {
-        /* None of the bone collections had any children, so all are roots. */
-        arm->collection_root_count = arm->collection_array_num;
-      }
-      else {
-        arm->collection_root_count = min_child_index;
-      }
+    if (arm->collection_root_count == 0 && arm->collection_array_num > 0 && !has_children) {
+      /* Files from before the hierarchy have no root count, all collections are roots. */
+      arm->collection_root_count = arm->collection_array_num;
     }
+  }
+
+  if (!bone_collections_hierarchy_is_valid(*arm)) [[unlikely]] {
+    /* Sanitize the data by making the hierarchy flat, to keep it safe to access. */
+    arm->collection_root_count = arm->collection_array_num;
+    for (BoneCollection *bcoll : arm->collections_span()) {
+      bcoll->child_index = 0;
+      bcoll->child_count = 0;
+    }
+
+    /* This does not call BLO_read_data_invalidate(), as that inhibits loading the file (even for
+     * appending data from it), making it impossible to recover anything from this corruption. */
+    BLO_reportf_wrap(BLO_read_data_reports(reader),
+                     RPT_ERROR,
+                     "Error loading .blend file, invalid bone collection hierarchy in armature %s",
+                     arm->id.name + 2);
   }
 
   /* We don't need the listbase or prev/next pointers because the
@@ -496,6 +568,42 @@ static void read_bone_collections(BlendDataReader *reader, bArmature *arm)
   }
 }
 
+/**
+ * While not likely, it can happen that bones load with no name. This would crash Blender and
+ * thus needs to be avoided. Sets "unnamed.<some_number>" to any empty name. See #162046.
+ */
+static void fix_empty_bone_names(bArmature &armature)
+{
+  constexpr const char *name_prefix = "unnamed.";
+  constexpr const char *format_string = "unnamed.{:0>3}";
+
+  Set<StringRefNull> potential_duplicates;
+  Vector<Bone *> no_name_bones;
+  BKE_armature_foreach_bone(armature, [&](const int /* bone_index */, const Bone &bone) {
+    if (bone.name[0] == '\0') {
+      no_name_bones.append(const_cast<Bone *>(&bone));
+    }
+    else {
+      if (StringRefNull(bone.name).startswith(name_prefix)) {
+        potential_duplicates.add(bone.name);
+      }
+    }
+  });
+  /* Custom unique bone name logic because the actual logic is editor code and relies on the
+   * hashmap already built. */
+  int unique_index = 0;
+  std::string bone_name;
+  for (Bone *bone : no_name_bones) {
+    bone_name = fmt::format(format_string, unique_index);
+    while (potential_duplicates.contains(bone_name)) {
+      unique_index++;
+      bone_name = fmt::format(format_string, unique_index);
+    }
+    STRNCPY_UTF8(bone->name, bone_name.c_str());
+    unique_index++;
+  }
+}
+
 static void armature_blend_read_data(BlendDataReader *reader, ID *id)
 {
   bArmature *arm = id_cast<bArmature *>(id);
@@ -504,14 +612,18 @@ static void armature_blend_read_data(BlendDataReader *reader, ID *id)
   arm->edbo = nullptr;
   /* Must always be cleared (armatures don't have their own edit-data). */
   arm->needs_flush_to_id = 0;
-
+  bool all_bones_are_named = true;
   for (Bone &bone : arm->bonebase) {
-    direct_link_bones(reader, &bone);
+    direct_link_bones(reader, &bone, &all_bones_are_named);
+  }
+  if (!all_bones_are_named) {
+    CLOG_WARN(&LOG, "Found bones with empty names. Fixing automatically.\n");
+    fix_empty_bone_names(*arm);
   }
 
   read_bone_collections(reader, arm);
 
-  BLO_read_struct(reader, Bone, &arm->act_bone);
+  BLO_read_struct_multi_users(reader, Bone, &arm->act_bone);
   arm->act_edbone = nullptr;
 
   BKE_armature_bone_hash_make(arm);
@@ -549,12 +661,15 @@ IDTypeInfo IDType_ID_AR = {
     .init_data = armature_init_data,
     .copy_data = armature_copy_data,
     .free_data = armature_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = armature_foreach_id,
     .foreach_cache = nullptr,
     .foreach_path = nullptr,
     .foreach_working_space_color = nullptr,
+    .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = armature_blend_write,
     .blend_read_data = armature_blend_read_data,
@@ -655,8 +770,7 @@ static void copy_bonechildren(Bone *bone_dst,
   BLI_duplicatelist(&bone_dst->childbase, &bone_src->childbase);
 
   /* For each child in the list, update its children */
-  for (bone_src_child = static_cast<Bone *>(bone_src->childbase.first),
-      bone_dst_child = static_cast<Bone *>(bone_dst->childbase.first);
+  for (bone_src_child = bone_src->childbase.first(), bone_dst_child = bone_dst->childbase.first();
        bone_src_child;
        bone_src_child = bone_src_child->next, bone_dst_child = bone_dst_child->next)
   {
@@ -676,7 +790,7 @@ static void copy_bonechildren_custom_handles(Bone *bone_dst, bArmature *arm_dst)
     bone_dst->bbone_next = BKE_armature_find_bone_name(arm_dst, bone_dst->bbone_next->name);
   }
 
-  for (bone_dst_child = static_cast<Bone *>(bone_dst->childbase.first); bone_dst_child;
+  for (bone_dst_child = bone_dst->childbase.first(); bone_dst_child;
        bone_dst_child = bone_dst_child->next)
   {
     copy_bonechildren_custom_handles(bone_dst_child, arm_dst);
@@ -708,8 +822,8 @@ static void copy_bone_transform(Bone *bone_dst, const Bone *bone_src)
 
 void BKE_armature_copy_bone_transforms(bArmature *armature_dst, const bArmature *armature_src)
 {
-  Bone *bone_dst = static_cast<Bone *>(armature_dst->bonebase.first);
-  const Bone *bone_src = static_cast<const Bone *>(armature_src->bonebase.first);
+  Bone *bone_dst = armature_dst->bonebase.first();
+  const Bone *bone_src = armature_src->bonebase.first();
   while (bone_dst != nullptr) {
     BLI_assert(bone_src != nullptr);
     copy_bone_transform(bone_dst, bone_src);
@@ -869,7 +983,7 @@ static void armature_bone_from_name_insert_recursive(GHash *bone_hash, ListBaseT
 /**
  * Create a (name -> bone) map.
  *
- * \note typically #bPose.chanhash us used via #BKE_pose_channel_find_name
+ * \note typically #bPose.runtime->chanhash us used via #BKE_pose_channel_find_name
  * this is for the cases we can't use pose channels.
  */
 static GHash *armature_bone_from_name_map(bArmature *arm)
@@ -1034,8 +1148,8 @@ bool bone_autoside_name(
     }
 
     /* Subtract 1 from #MAXBONENAME for the null byte. Add 1 to the extension for the '.' */
-    const int basename_maxncpy = (MAXBONENAME - 1) - (1 + strlen(extension));
-    BLI_str_utf8_truncate_at_size(basename, basename_maxncpy);
+    BLI_str_utf8_truncate_at_size(
+        MutableCStr(basename, (MAXBONENAME - 1) - (1 + strlen(extension))));
     BLI_snprintf_utf8(name, MAXBONENAME, "%s.%s", basename, extension);
 
     return true;
@@ -1569,7 +1683,7 @@ static void ease_handle_axis(const float deriv1[3], const float deriv2[3], float
   copy_v3_v3(r_axis, deriv1);
 
   const float len2 = len_squared_v3(deriv2);
-  if (UNLIKELY(len2 == 0.0f)) {
+  if (len2 == 0.0f) [[unlikely]] {
     return;
   }
   const float len1 = len_squared_v3(deriv1);
@@ -1616,7 +1730,7 @@ int BKE_pchan_bbone_spline_compute(BBoneSplineParameters *param,
 
   for (int i = 0; i < param->segments; i++) {
     const float fac = float(i) / (param->segments - 1);
-    segment_scales[i] = expf(interpf(log_scale_out_len, log_scale_in_len, fac));
+    segment_scales[i] = expf(math::interpolate(log_scale_in_len, log_scale_out_len, fac));
   }
 
   /* Compute segment vertex offsets along the curve length. */
@@ -1652,9 +1766,9 @@ int BKE_pchan_bbone_spline_compute(BBoneSplineParameters *param,
       evaluate_cubic_bezier(bezt_controls, bezt_points[a], cur, axis);
 
       float fac = float(a) / param->segments;
-      float roll = interpf(roll2, roll1, fac);
-      float scalex = interpf(param->scale_out[0], param->scale_in[0], fac);
-      float scalez = interpf(param->scale_out[2], param->scale_in[2], fac);
+      float roll = math::interpolate(roll1, roll2, fac);
+      float scalex = math::interpolate(param->scale_in[0], param->scale_out[0], fac);
+      float scalez = math::interpolate(param->scale_in[2], param->scale_out[2], fac);
 
       make_bbone_spline_matrix(
           param, scalemats, cur, axis, roll, scalex, scalez, result_array[a].mat);
@@ -1681,9 +1795,9 @@ int BKE_pchan_bbone_spline_compute(BBoneSplineParameters *param,
       sub_v3_v3v3(axis, cur, prev);
 
       float fac = (a + 0.5f) / param->segments;
-      float roll = interpf(roll2, roll1, fac);
-      float scalex = interpf(param->scale_out[0], param->scale_in[0], fac);
-      float scalez = interpf(param->scale_out[2], param->scale_in[2], fac);
+      float roll = math::interpolate(roll1, roll2, fac);
+      float scalex = math::interpolate(param->scale_in[0], param->scale_out[0], fac);
+      float scalez = math::interpolate(param->scale_in[2], param->scale_out[2], fac);
 
       make_bbone_spline_matrix(
           param, scalemats, prev, axis, roll, scalex, scalez, result_array[a].mat);
@@ -2038,7 +2152,7 @@ static void find_bbone_segment_index_curved(const bke::PChanBoneConst pchanbone,
     /* Blend towards the point on the ideal slope. */
     const float target_pos = boundary_pos + point_dist;
 
-    head_tail = interpf(target_pos, head_tail, slope_coeff * dist_coeff_smooth);
+    head_tail = math::interpolate(head_tail, target_pos, slope_coeff * dist_coeff_smooth);
   }
 
   /* Calculate the indices of the 2 affecting b_bone segments. */
@@ -2560,6 +2674,29 @@ void BKE_pchan_protected_location_set(bPoseChannel *pchan, const float location[
   }
 }
 
+void BKE_pchan_protected_rotation_set(bPoseChannel *pchan, const float mat[3][3])
+{
+  switch (pchan->rotmode) {
+    case ROT_MODE_QUAT: {
+      float quat[4];
+      mat3_to_quat(quat, mat);
+      BKE_pchan_protected_rotation_quaternion_set(pchan, quat);
+      break;
+    }
+    case ROT_MODE_AXISANGLE:
+      float angle, axis[3];
+      mat3_to_axis_angle(axis, &angle, mat);
+      BKE_pchan_protected_rotation_axisangle_set(pchan, axis, angle);
+      break;
+
+    default:
+      float euler[3];
+      mat3_to_compatible_eulO(euler, pchan->eul, pchan->rotmode, mat);
+      BKE_pchan_protected_rotation_euler_set(pchan, euler);
+      break;
+  }
+}
+
 void BKE_pchan_protected_scale_set(bPoseChannel *pchan, const float scale[3])
 {
   if ((pchan->protectflag & OB_LOCK_SCALEX) == 0) {
@@ -2575,16 +2712,16 @@ void BKE_pchan_protected_scale_set(bPoseChannel *pchan, const float scale[3])
 
 void BKE_pchan_protected_rotation_quaternion_set(bPoseChannel *pchan, const float quat[4])
 {
-  if ((pchan->protectflag & OB_LOCK_ROTX) == 0) {
+  if ((pchan->protectflag & OB_LOCK_ROTW) == 0) {
     pchan->quat[0] = quat[0];
   }
-  if ((pchan->protectflag & OB_LOCK_ROTY) == 0) {
+  if ((pchan->protectflag & OB_LOCK_ROTX) == 0) {
     pchan->quat[1] = quat[1];
   }
-  if ((pchan->protectflag & OB_LOCK_ROTZ) == 0) {
+  if ((pchan->protectflag & OB_LOCK_ROTY) == 0) {
     pchan->quat[2] = quat[2];
   }
-  if ((pchan->protectflag & OB_LOCK_ROTW) == 0) {
+  if ((pchan->protectflag & OB_LOCK_ROTZ) == 0) {
     pchan->quat[3] = quat[3];
   }
 }
@@ -2847,7 +2984,7 @@ void BKE_armature_where_is_bone(Bone *bone, const Bone *bone_parent, const bool 
   /* and the kiddies */
   if (use_recursion) {
     bone_parent = bone;
-    for (bone = static_cast<Bone *>(bone->childbase.first); bone; bone = bone->next) {
+    for (bone = bone->childbase.first(); bone; bone = bone->next) {
       BKE_armature_where_is_bone(bone, bone_parent, use_recursion);
     }
   }
@@ -2928,7 +3065,11 @@ void BKE_pose_channels_clear_with_null_bone(Object *armature_ob, const bool do_i
   for (bPoseChannel &pchan : pose->chanbase.items_mutable()) {
     Bone *bone = pchan.bone_get(*armature_ob);
     if (bone == nullptr) {
-      BKE_animdata_drivers_remove_for_rna_struct(armature_ob->id, *RNA_PoseBone, &pchan);
+      /* If `do_id_user` is false, we are working with copy on write data in which case we should
+       * not be deleting any drivers of missing bones. See #158665.  */
+      if (do_id_user) {
+        BKE_animdata_drivers_remove_for_rna_struct(armature_ob->id, *RNA_PoseBone, &pchan);
+      }
       BKE_pose_channel_free_ex(&pchan, do_id_user);
       BKE_pose_channels_hash_free(pose);
       BLI_freelinkN(&pose->chanbase, &pchan);
@@ -2944,9 +3085,10 @@ void BKE_pose_rebuild(Main *bmain, Object *ob, bArmature *arm, const bool do_id_
   if (ob->pose == nullptr) {
     /* create new pose */
     ob->pose = MEM_new<bPose>("new pose");
+    ob->pose->runtime = MEM_new<bke::bPoseRuntime>(__func__);
 
     /* set default settings for animviz */
-    animviz_settings_init(&ob->pose->avs);
+    bke::animviz::settings_init(&ob->pose->avs);
   }
   pose = ob->pose;
 
@@ -3121,7 +3263,7 @@ void BKE_pose_where_is_bone(Depsgraph *depsgraph,
 
   if (do_extra) {
     /* Do constraints */
-    if (pchan->constraints.first) {
+    if (pchan->constraints.first()) {
       bConstraintOb *cob;
       float vec[3];
 

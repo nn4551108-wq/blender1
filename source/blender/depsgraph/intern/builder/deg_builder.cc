@@ -16,7 +16,7 @@
 #include "DNA_modifier_types.h"
 #include "DNA_object_types.h"
 
-#include "BLI_string.h"
+#include "BLI_string.hh"
 
 #include "BKE_action.hh"
 #include "BKE_collection.hh"
@@ -59,8 +59,12 @@ bool deg_check_base_in_depsgraph(const Depsgraph *graph, Base *base)
 /** \name Base Class for Builders
  * \{ */
 
-DepsgraphBuilder::DepsgraphBuilder(Main *bmain, Depsgraph *graph, DepsgraphBuilderCache *cache)
-    : bmain_(bmain), graph_(graph), cache_(cache)
+DepsgraphBuilder::DepsgraphBuilder(
+    Main *bmain,
+    Depsgraph *graph,
+    DepsgraphBuilderCache *cache,
+    std::shared_ptr<bke::dynoverride::DepsgraphCtx> dynamic_override_ctx)
+    : bmain_(bmain), graph_(graph), cache_(cache), dynamic_override_ctx_(dynamic_override_ctx)
 {
 }
 
@@ -199,7 +203,11 @@ void deg_graph_build_finalize(Main *bmain, Depsgraph *graph)
     }
     const bool is_expanded = deg_eval_copy_is_expanded(id_node->id_cow);
     if (!is_expanded) {
-      flag |= ID_RECALC_SYNC_TO_EVAL;
+      /* FIXME Most likely do not want to enforce DYNAMIC_OVERRIDE here?
+       *
+       * Not sure how animation ensures its initial evaluation... Without this tag here,
+       * dynoverrides are not applied on initial blendfile opening e.g., or in render graphs... */
+      flag |= ID_RECALC_SYNC_TO_EVAL | ID_RECALC_DYNAMIC_OVERRIDE;
       /* This means ID is being added to the dependency graph first
        * time, which is similar to "ob-visible-change" */
       if (id_type == ID_OB) {
@@ -207,6 +215,9 @@ void deg_graph_build_finalize(Main *bmain, Depsgraph *graph)
       }
       if (id_type == ID_NT) {
         flag |= ID_RECALC_NTREE_OUTPUT;
+      }
+      if (id_type == ID_SCE) {
+        flag |= ID_RECALC_COMPOSITOR;
       }
     }
     else {

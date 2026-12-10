@@ -12,11 +12,12 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_listbase.h"
-#include "BLI_math_vector.h"
-#include "BLI_rect.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_color_c.hh"
+#include "BLI_math_vector_c.hh"
+#include "BLI_rect.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
@@ -26,6 +27,8 @@
 #include "BKE_screen.hh"
 
 #include "BLF_api.hh"
+
+#include "DNA_camera_types.h"
 
 #include "IMB_imbuf_types.hh"
 #include "IMB_metadata.hh"
@@ -232,7 +235,7 @@ static void draw_main_line(const rctf *main_line_rect,
   }
 }
 
-static void draw_backdrop(const int fontid,
+static void draw_backdrop(const BLFStyle &font_style,
                           const rctf *main_line_rect,
                           const uint8_t color_bg[4],
                           const short region_y_size,
@@ -241,18 +244,14 @@ static void draw_backdrop(const int fontid,
 {
   float percent_string_pixel_size[2];
   const char *percentage_string_placeholder = "000%%";
-  BLF_width_and_height(fontid,
+  BLF_width_and_height(font_style,
                        percentage_string_placeholder,
-                       sizeof(percentage_string_placeholder),
                        &percent_string_pixel_size[0],
                        &percent_string_pixel_size[1]);
 
   float property_name_pixel_size[2];
-  BLF_width_and_height(fontid,
-                       property_label.c_str(),
-                       property_label.size(),
-                       &property_name_pixel_size[0],
-                       &property_name_pixel_size[1]);
+  BLF_width_and_height(
+      font_style, property_label, &property_name_pixel_size[0], &property_name_pixel_size[1]);
   const float pad[2] = {(region_y_size - base_tick_height) / 2 + 12.0f * UI_SCALE_FAC,
                         3.0f * UI_SCALE_FAC};
   rctf backdrop_rect{};
@@ -283,10 +282,10 @@ static void slider_draw(const bContext * /*C*/, ARegion *region, void *arg)
   uint8_t color_bg[4];
 
   /* Get theme colors. */
-  ui::theme::get_color_4ubv(TH_HEADER_TEXT_HI, color_handle);
-  ui::theme::get_color_4ubv(TH_HEADER_TEXT, color_text);
-  ui::theme::get_color_4ubv(TH_HEADER_TEXT, color_line);
-  ui::theme::get_color_4ubv(TH_HEADER_TEXT, color_overshoot);
+  ui::theme::get_color_4ubv(TH_TEXT_HI, color_handle);
+  ui::theme::get_color_4ubv(TH_TEXT, color_text);
+  ui::theme::get_color_4ubv(TH_TEXT, color_line);
+  ui::theme::get_color_4ubv(TH_TEXT, color_overshoot);
   ui::theme::get_color_4ubv(TH_HEADER, color_bg);
 
   color_overshoot[0] = color_overshoot[0] * 0.8;
@@ -297,9 +296,9 @@ static void slider_draw(const bContext * /*C*/, ARegion *region, void *arg)
   /* Get the default font. */
   const uiStyle *style = ui::style_get();
   const uiFontStyle *fstyle = &style->widget;
-  const int fontid = fstyle->uifont_id;
-  BLF_color3ubv(fontid, color_text);
-  BLF_rotation(fontid, 0.0f);
+  const BLFStyle font_style = ui::fontstyle_blf(fstyle);
+  BLFDrawParams params;
+  rgb_uchar_to_float(params.color, color_text);
 
   const float line_width = 1.5 * UI_SCALE_FAC;
   const float base_tick_height = 12.0 * UI_SCALE_FAC;
@@ -326,7 +325,7 @@ static void slider_draw(const bContext * /*C*/, ARegion *region, void *arg)
     handle_pos_x = main_line_rect.xmin + SLIDE_PIXEL_DISTANCE * range_factor;
   }
 
-  draw_backdrop(fontid,
+  draw_backdrop(font_style,
                 &main_line_rect,
                 color_bg,
                 slider->region_header->winy,
@@ -377,30 +376,25 @@ static void slider_draw(const bContext * /*C*/, ARegion *region, void *arg)
 
   /* Draw factor string. */
   float factor_string_pixel_size[2];
-  BLF_width_and_height(fontid,
-                       factor_string,
-                       sizeof(factor_string),
-                       &factor_string_pixel_size[0],
-                       &factor_string_pixel_size[1]);
+  BLF_width_and_height(
+      font_style, factor_string, &factor_string_pixel_size[0], &factor_string_pixel_size[1]);
 
   const float text_padding = 12.0 * UI_SCALE_FAC;
   const float factor_string_pos_x = main_line_rect.xmax + text_padding;
-  BLF_position(
-      fontid, factor_string_pos_x, (region->winy / 2) - factor_string_pixel_size[1] / 2, 0.0f);
-  BLF_draw(fontid, factor_string, sizeof(factor_string));
+  params.position = float3(
+      factor_string_pos_x, (region->winy / 2) - factor_string_pixel_size[1] / 2, 0.0f);
+  BLF_draw(font_style, params, factor_string);
 
   if (!slider->property_label.empty()) {
     float property_name_pixel_size[2];
-    BLF_width_and_height(fontid,
-                         slider->property_label.c_str(),
-                         slider->property_label.length(),
+    BLF_width_and_height(font_style,
+                         slider->property_label,
                          &property_name_pixel_size[0],
                          &property_name_pixel_size[1]);
-    BLF_position(fontid,
-                 main_line_rect.xmin - text_padding - property_name_pixel_size[0],
-                 (region->winy / 2) - property_name_pixel_size[1] / 2,
-                 0.0f);
-    BLF_draw(fontid, slider->property_label.c_str(), slider->property_label.length());
+    params.position = float3(main_line_rect.xmin - text_padding - property_name_pixel_size[0],
+                             (region->winy / 2) - property_name_pixel_size[1] / 2,
+                             0.0f);
+    BLF_draw(font_style, params, slider->property_label);
   }
 }
 
@@ -520,9 +514,7 @@ bool ED_slider_modal(tSlider *slider, const wmEvent *event)
   return event_handled;
 }
 
-void ED_slider_status_string_get(const tSlider *slider,
-                                 char *status_string,
-                                 const size_t size_of_status_string)
+void ED_slider_status_string_get(const tSlider *slider, MutableCStr status_string)
 {
   /* 50 characters is enough to fit the individual setting strings. Extend if message is longer. */
   char overshoot_str[50];
@@ -560,12 +552,7 @@ void ED_slider_status_string_get(const tSlider *slider,
     increments_str[0] = '\0';
   }
 
-  BLI_snprintf_utf8(status_string,
-                    size_of_status_string,
-                    "%s | %s%s",
-                    overshoot_str,
-                    precision_str,
-                    increments_str);
+  SNPRINTF_UTF8(status_string, "%s | %s%s", overshoot_str, precision_str, increments_str);
 }
 
 void ED_slider_status_get(const tSlider *slider, WorkspaceStatus &status)
@@ -574,7 +561,7 @@ void ED_slider_status_get(const tSlider *slider, WorkspaceStatus &status)
     status.item_bool(IFACE_("Overshoot"), slider->overshoot, ICON_EVENT_E);
   }
   else {
-    status.item(IFACE_("Overshoot Disabled"), ICON_INFO);
+    status.item(IFACE_("Overshoot Disabled"), ICON_STATUS_INFO);
   }
 
   status.item_bool(IFACE_("Precision"), slider->precision, ICON_EVENT_SHIFT);
@@ -717,8 +704,9 @@ static const char *meta_data_list[] = {
 
 BLI_INLINE bool metadata_is_valid(const ImBuf *ibuf, char *r_str, short index, int offset)
 {
-  return (IMB_metadata_get_field(
-              ibuf->metadata, meta_data_list[index], r_str + offset, MAX_METADATA_STR - offset) &&
+  return (IMB_metadata_get_field(ibuf->metadata(),
+                                 meta_data_list[index],
+                                 MutableCStr(r_str + offset, MAX_METADATA_STR - offset)) &&
           r_str[0]);
 }
 
@@ -730,7 +718,7 @@ BLI_INLINE bool metadata_is_custom_drawable(const char *field)
   if (STREQ(field, "BlenderMultiChannel")) {
     return false;
   }
-  /* Is almost always has value "scanlineimage", also useless to be seen
+  /* It almost always has the value `"scanlineimage"`, also useless to be seen
    * all the time. */
   if (STREQ(field, "type")) {
     return false;
@@ -739,7 +727,8 @@ BLI_INLINE bool metadata_is_custom_drawable(const char *field)
 }
 
 struct MetadataCustomDrawContext {
-  int fontid;
+  const BLFStyle *font_style;
+  BLFDrawParams params;
   int xmin, ymin;
   int vertical_offset;
   int current_y;
@@ -753,21 +742,26 @@ static void metadata_custom_draw_fields(const char *field, const char *value, vo
   MetadataCustomDrawContext *ctx = static_cast<MetadataCustomDrawContext *>(ctx_v);
   char temp_str[MAX_METADATA_STR];
   SNPRINTF_UTF8(temp_str, "%s: %s", field, value);
-  BLF_position(ctx->fontid, ctx->xmin, ctx->ymin + ctx->current_y, 0.0f);
-  BLF_draw(ctx->fontid, temp_str, sizeof(temp_str));
+  ctx->params.position = float3(ctx->xmin, ctx->ymin + ctx->current_y, 0.0f);
+  BLF_draw(*ctx->font_style, ctx->params, temp_str);
   ctx->current_y += ctx->vertical_offset;
 }
 
-static void metadata_draw_imbuf(const ImBuf *ibuf, const rctf *rect, int fontid, const bool is_top)
+static void metadata_draw_imbuf(const ImBuf *ibuf,
+                                const rctf *rect,
+                                const BLFStyle &font_style,
+                                BLFDrawParams params,
+                                const bool is_top)
 {
   char temp_str[MAX_METADATA_STR];
   int ofs_y = 0;
-  const float height = BLF_height_max(fontid);
+  const BLFMetrics metrics = BLF_metrics(font_style);
+  const float height = metrics.line_height;
   const float margin = height / 8;
   const float vertical_offset = (height + margin);
 
   /* values taking margins into account */
-  const float descender = BLF_descender(fontid);
+  const float descender = metrics.descender;
   const float xmin = (rect->xmin + margin);
   const float xmax = (rect->xmax - margin);
   const float ymin = (rect->ymin + margin) - descender;
@@ -780,16 +774,16 @@ static void metadata_draw_imbuf(const ImBuf *ibuf, const rctf *rect, int fontid,
         bool do_newline = false;
         int len = SNPRINTF_UTF8_RLEN(temp_str, "%s: ", meta_data_list[0]);
         if (metadata_is_valid(ibuf, temp_str, 0, len)) {
-          BLF_position(fontid, xmin, ymax - vertical_offset, 0.0f);
-          BLF_draw(fontid, temp_str, sizeof(temp_str));
+          params.position = float3(xmin, ymax - vertical_offset, 0.0f);
+          BLF_draw(font_style, params, temp_str);
           do_newline = true;
         }
 
         len = SNPRINTF_UTF8_RLEN(temp_str, "%s: ", meta_data_list[1]);
         if (metadata_is_valid(ibuf, temp_str, 1, len)) {
-          int line_width = BLF_width(fontid, temp_str, sizeof(temp_str));
-          BLF_position(fontid, xmax - line_width, ymax - vertical_offset, 0.0f);
-          BLF_draw(fontid, temp_str, sizeof(temp_str));
+          int line_width = BLF_width(font_style, temp_str);
+          params.position = float3(xmax - line_width, ymax - vertical_offset, 0.0f);
+          BLF_draw(font_style, params, temp_str);
           do_newline = true;
         }
 
@@ -800,8 +794,8 @@ static void metadata_draw_imbuf(const ImBuf *ibuf, const rctf *rect, int fontid,
       else if (ELEM(i, 1, 2)) {
         int len = SNPRINTF_UTF8_RLEN(temp_str, "%s: ", meta_data_list[i + 1]);
         if (metadata_is_valid(ibuf, temp_str, i + 1, len)) {
-          BLF_position(fontid, xmin, ymax - vertical_offset - ofs_y, 0.0f);
-          BLF_draw(fontid, temp_str, sizeof(temp_str));
+          params.position = float3(xmin, ymax - vertical_offset - ofs_y, 0.0f);
+          BLF_draw(font_style, params, temp_str);
           ofs_y += vertical_offset;
         }
       } /* Note (wrapped) */
@@ -809,21 +803,20 @@ static void metadata_draw_imbuf(const ImBuf *ibuf, const rctf *rect, int fontid,
         int len = SNPRINTF_UTF8_RLEN(temp_str, "%s: ", meta_data_list[i + 1]);
         if (metadata_is_valid(ibuf, temp_str, i + 1, len)) {
           ResultBLF info;
-          BLF_enable(fontid, BLF_WORD_WRAP);
-          BLF_wordwrap(fontid, ibuf->x - (margin * 2));
-          BLF_position(fontid, xmin, ymax - vertical_offset - ofs_y, 0.0f);
-          BLF_draw(fontid, temp_str, sizeof(temp_str), &info);
-          BLF_wordwrap(fontid, 0);
-          BLF_disable(fontid, BLF_WORD_WRAP);
+          BLFStyle wrap_style = font_style;
+          wrap_style.flags |= BLF_WORD_WRAP;
+          wrap_style.wrap_width = int(ibuf->x - (margin * 2));
+          params.position = float3(xmin, ymax - vertical_offset - ofs_y, 0.0f);
+          BLF_draw(wrap_style, params, temp_str, &info);
           ofs_y += vertical_offset * info.lines;
         }
       }
       else {
         int len = SNPRINTF_UTF8_RLEN(temp_str, "%s: ", meta_data_list[i + 1]);
         if (metadata_is_valid(ibuf, temp_str, i + 1, len)) {
-          int line_width = BLF_width(fontid, temp_str, sizeof(temp_str));
-          BLF_position(fontid, xmax - line_width, ymax - vertical_offset - ofs_y, 0.0f);
-          BLF_draw(fontid, temp_str, sizeof(temp_str));
+          int line_width = BLF_width(font_style, temp_str);
+          params.position = float3(xmax - line_width, ymax - vertical_offset - ofs_y, 0.0f);
+          BLF_draw(font_style, params, temp_str);
           ofs_y += vertical_offset;
         }
       }
@@ -831,7 +824,8 @@ static void metadata_draw_imbuf(const ImBuf *ibuf, const rctf *rect, int fontid,
   }
   else {
     MetadataCustomDrawContext ctx;
-    ctx.fontid = fontid;
+    ctx.font_style = &font_style;
+    ctx.params = params;
     ctx.xmin = xmin;
     ctx.ymin = ymin;
     ctx.current_y = ofs_y;
@@ -842,10 +836,10 @@ static void metadata_draw_imbuf(const ImBuf *ibuf, const rctf *rect, int fontid,
     for (int i = 5; i < 10; i++) {
       int len = SNPRINTF_UTF8_RLEN(temp_str, "%s: ", meta_data_list[i]);
       if (metadata_is_valid(ibuf, temp_str, i, len)) {
-        BLF_position(fontid, xmin + ofs_x, ymin + ofs_y, 0.0f);
-        BLF_draw(fontid, temp_str, sizeof(temp_str));
+        params.position = float3(xmin + ofs_x, ymin + ofs_y, 0.0f);
+        BLF_draw(font_style, params, temp_str);
 
-        ofs_x += BLF_width(fontid, temp_str, sizeof(temp_str)) + UI_UNIT_X;
+        ofs_x += BLF_width(font_style, temp_str) + UI_UNIT_X;
       }
     }
   }
@@ -864,9 +858,11 @@ static void metadata_custom_count_fields(const char *field, const char * /*value
   ctx->count++;
 }
 
-static float metadata_box_height_get(const ImBuf *ibuf, int fontid, const bool is_top)
+static float metadata_box_height_get(const ImBuf *ibuf,
+                                     const BLFStyle &font_style,
+                                     const bool is_top)
 {
-  const float height = BLF_height_max(fontid);
+  const float height = BLF_metrics(font_style).line_height;
   const float margin = (height / 8);
   char str[MAX_METADATA_STR] = "";
   short count = 0;
@@ -883,11 +879,10 @@ static float metadata_box_height_get(const ImBuf *ibuf, int fontid, const bool i
             rcti rect;
           } wrap;
 
-          BLF_enable(fontid, BLF_WORD_WRAP);
-          BLF_wordwrap(fontid, ibuf->x - (margin * 2));
-          BLF_boundbox(fontid, str, sizeof(str), &wrap.rect, &wrap.info);
-          BLF_wordwrap(fontid, 0);
-          BLF_disable(fontid, BLF_WORD_WRAP);
+          BLFStyle wrap_style = font_style;
+          wrap_style.flags |= BLF_WORD_WRAP;
+          wrap_style.wrap_width = int(ibuf->x - (margin * 2));
+          BLF_boundbox(wrap_style, str, &wrap.rect, &wrap.info);
 
           count += wrap.info.lines;
         }
@@ -925,46 +920,39 @@ static void text_info_row(const char *text,
                           const int size_x,
                           const int size_y)
 {
-  const int font_id = BLF_default();
-  float text_color[4];
+  const BLFStyle font_style = BLF_default_style();
+  BLFDrawParams params;
 
-  ui::theme::get_color_4fv(TH_TEXT_HI, text_color);
-  BLF_color4fv(font_id, text_color);
+  ui::theme::get_color_4fv(TH_TEXT_HI, params.color);
 
   /* Ensure text is visible against bright background. */
-  const float shadow_color[4] = {0.0f, 0.0f, 0.0f, 0.8f};
-  BLF_enable(font_id, BLF_SHADOW);
-  BLF_shadow_offset(font_id, 0, 0);
-  BLF_shadow(font_id, FontShadowType::Outline, shadow_color);
+  params.shadow = FontShadowType::Outline;
+  params.shadow_offset = int2(0, 0);
+  params.shadow_color = float4(0.0f, 0.0f, 0.0f, 0.8f);
 
-  BLF_position(font_id, col1, row, 0.0f);
-  BLF_draw(font_id, text, text_len);
-  BLF_position(font_id, col2, row, 0.0f);
+  params.position = float3(col1, row, 0.0f);
+  BLF_draw(font_style, params, StringRef(text, text_len));
+  params.position = float3(col2, row, 0.0f);
   char draw_text[MAX_NAME];
   SNPRINTF_UTF8(draw_text, "%d x %d", size_x, size_y);
-  BLF_draw(font_id, draw_text, sizeof(draw_text));
-
-  BLF_disable(font_id, BLF_SHADOW);
+  BLF_draw(font_style, params, draw_text);
 }
 
-void ED_region_image_overlay_info_text_draw(const int render_size_x,
-                                            const int render_size_y,
-
-                                            const int viewer_size_x,
-                                            const int viewer_size_y,
-
-                                            const int draw_offset_x,
-                                            const int draw_offset_y)
+void ED_region_overlay_info_text_draw(const int render_size_x,
+                                      const int render_size_y,
+                                      const int viewer_size_x,
+                                      const int viewer_size_y,
+                                      const int draw_offset_x,
+                                      const int draw_offset_y)
 {
-  BLF_set_default();
-  const int font_id = BLF_default();
+  const BLFStyle font_style = BLF_default_style();
   int overlay_lineheight = (ui::style_get()->widget.points * UI_SCALE_FAC * 1.6f);
 
   const StringRef render_size_name = IFACE_("Render Size");
   const StringRef viewer_size_name = IFACE_("Image Size");
 
-  const int render_size_width = BLF_width(font_id, render_size_name.data(), MAX_NAME);
-  const int viewer_size_width = BLF_width(font_id, viewer_size_name.data(), MAX_NAME);
+  const int render_size_width = BLF_width(font_style, render_size_name);
+  const int viewer_size_width = BLF_width(font_style, viewer_size_name);
   int longest_label = max_ii(render_size_width, viewer_size_width);
 
   int col1 = draw_offset_x;
@@ -1040,7 +1028,7 @@ void ED_region_image_metadata_draw(
 {
   const uiStyle *style = ui::style_get_dpi();
 
-  if (!ibuf->metadata) {
+  if (!ibuf->metadata()) {
     return;
   }
 
@@ -1051,12 +1039,16 @@ void ED_region_image_metadata_draw(
   GPU_matrix_translate_2f(x, y);
   GPU_matrix_scale_2f(zoomx, zoomy);
 
-  BLF_size(blf_mono_font, style->widget.points * UI_SCALE_FAC);
+  BLFStyle font_style = BLF_default_mono_style();
+  font_style.size = style->widget.points * UI_SCALE_FAC;
+
+  BLFDrawParams params;
+  ui::theme::get_color_4fv(TH_METADATA_TEXT, params.color);
 
   /* *** upper box*** */
 
   /* get needed box height */
-  float box_y = metadata_box_height_get(ibuf, blf_mono_font, true);
+  float box_y = metadata_box_height_get(ibuf, font_style, true);
 
   if (box_y) {
     /* set up rect */
@@ -1070,18 +1062,14 @@ void ED_region_image_metadata_draw(
     immRectf(pos, rect.xmin, rect.ymin, rect.xmax, rect.ymax);
     immUnbindProgram();
 
-    BLF_clipping(blf_mono_font, rect.xmin, rect.ymin, rect.xmax, rect.ymax);
-    BLF_enable(blf_mono_font, BLF_CLIPPING);
+    params.clip_rect = rcti{int(rect.xmin), int(rect.xmax), int(rect.ymin), int(rect.ymax)};
 
-    ui::theme::font_theme_color_set(blf_mono_font, TH_METADATA_TEXT);
-    metadata_draw_imbuf(ibuf, &rect, blf_mono_font, true);
-
-    BLF_disable(blf_mono_font, BLF_CLIPPING);
+    metadata_draw_imbuf(ibuf, &rect, font_style, params, true);
   }
 
   /* *** lower box*** */
 
-  box_y = metadata_box_height_get(ibuf, blf_mono_font, false);
+  box_y = metadata_box_height_get(ibuf, font_style, false);
 
   if (box_y) {
     /* set up box rect */
@@ -1095,17 +1083,161 @@ void ED_region_image_metadata_draw(
     immRectf(pos, rect.xmin, rect.ymin, rect.xmax, rect.ymax);
     immUnbindProgram();
 
-    BLF_clipping(blf_mono_font, rect.xmin, rect.ymin, rect.xmax, rect.ymax);
-    BLF_enable(blf_mono_font, BLF_CLIPPING);
+    params.clip_rect = rcti{int(rect.xmin), int(rect.xmax), int(rect.ymin), int(rect.ymax)};
 
-    ui::theme::font_theme_color_set(blf_mono_font, TH_METADATA_TEXT);
-    metadata_draw_imbuf(ibuf, &rect, blf_mono_font, false);
-
-    BLF_disable(blf_mono_font, BLF_CLIPPING);
+    metadata_draw_imbuf(ibuf, &rect, font_style, params, false);
   }
 
   GPU_matrix_pop();
 }
+
+/* -------------------------------------------------------------------- */
+/** \name Composition Guides
+ * \{ */
+
+#define M_GOLDEN_RATIO_CONJUGATE 0.618033988749895f
+
+static void drawviewborder_grid3(uint shdr_pos, rctf rect, float fac)
+{
+  float x3, y3, x4, y4;
+
+  x3 = rect.xmin + fac * (rect.xmax - rect.xmin);
+  y3 = rect.ymin + fac * (rect.ymax - rect.ymin);
+  x4 = rect.xmin + (1.0f - fac) * (rect.xmax - rect.xmin);
+  y4 = rect.ymin + (1.0f - fac) * (rect.ymax - rect.ymin);
+
+  immBegin(GPU_PRIM_LINES, 8);
+
+  immVertex2f(shdr_pos, rect.xmin, y3);
+  immVertex2f(shdr_pos, rect.xmax, y3);
+
+  immVertex2f(shdr_pos, rect.xmin, y4);
+  immVertex2f(shdr_pos, rect.xmax, y4);
+
+  immVertex2f(shdr_pos, x3, rect.ymin);
+  immVertex2f(shdr_pos, x3, rect.ymax);
+
+  immVertex2f(shdr_pos, x4, rect.ymin);
+  immVertex2f(shdr_pos, x4, rect.ymax);
+
+  immEnd();
+}
+
+/** harmonious triangle */
+static void drawviewborder_triangle(uint shdr_pos, rctf rect, const bool golden, const char dir)
+{
+  float ofs;
+  float w = rect.xmax - rect.xmin;
+  float h = rect.ymax - rect.ymin;
+
+  immBegin(GPU_PRIM_LINES, 6);
+
+  if (w > h) {
+    if (golden) {
+      ofs = w * (1.0f - M_GOLDEN_RATIO_CONJUGATE);
+    }
+    else {
+      ofs = h * (h / w);
+    }
+    if (dir == 'B') {
+      std::swap(rect.ymin, rect.ymax);
+    }
+
+    immVertex2f(shdr_pos, rect.xmin, rect.ymin);
+    immVertex2f(shdr_pos, rect.xmax, rect.ymax);
+
+    immVertex2f(shdr_pos, rect.xmax, rect.ymin);
+    immVertex2f(shdr_pos, rect.xmin + (w - ofs), rect.ymax);
+
+    immVertex2f(shdr_pos, rect.xmin, rect.ymax);
+    immVertex2f(shdr_pos, rect.xmin + ofs, rect.ymin);
+  }
+  else {
+    if (golden) {
+      ofs = h * (1.0f - M_GOLDEN_RATIO_CONJUGATE);
+    }
+    else {
+      ofs = w * (w / h);
+    }
+    if (dir == 'B') {
+      std::swap(rect.xmin, rect.xmax);
+    }
+
+    immVertex2f(shdr_pos, rect.xmin, rect.ymin);
+    immVertex2f(shdr_pos, rect.xmax, rect.ymax);
+
+    immVertex2f(shdr_pos, rect.xmax, rect.ymin);
+    immVertex2f(shdr_pos, rect.xmin, rect.ymin + ofs);
+
+    immVertex2f(shdr_pos, rect.xmin, rect.ymax);
+    immVertex2f(shdr_pos, rect.xmax, rect.ymin + (h - ofs));
+  }
+
+  immEnd();
+}
+
+void ED_draw_composition_guides(uint shdr_pos,
+                                eCompositionGuideFlags flag,
+                                const rctf *rect,
+                                const float color[4])
+{
+  immUniformColor4fv(color);
+
+  if (flag & COMPOSITION_GUIDES_CENTER) {
+    float xmid, ymid;
+
+    xmid = rect->xmin + 0.5f * (rect->xmax - rect->xmin);
+    ymid = rect->ymin + 0.5f * (rect->ymax - rect->ymin);
+
+    immBegin(GPU_PRIM_LINES, 4);
+
+    immVertex2f(shdr_pos, rect->xmin, ymid);
+    immVertex2f(shdr_pos, rect->xmax, ymid);
+
+    immVertex2f(shdr_pos, xmid, rect->ymin);
+    immVertex2f(shdr_pos, xmid, rect->ymax);
+
+    immEnd();
+  }
+
+  if (flag & COMPOSITION_GUIDES_CENTER_DIAG) {
+    immBegin(GPU_PRIM_LINES, 4);
+
+    immVertex2f(shdr_pos, rect->xmin, rect->ymin);
+    immVertex2f(shdr_pos, rect->xmax, rect->ymax);
+
+    immVertex2f(shdr_pos, rect->xmin, rect->ymax);
+    immVertex2f(shdr_pos, rect->xmax, rect->ymin);
+
+    immEnd();
+  }
+
+  if (flag & COMPOSITION_GUIDES_THIRDS) {
+    drawviewborder_grid3(shdr_pos, *rect, 1.0f / 3.0f);
+  }
+
+  if (flag & COMPOSITION_GUIDES_GOLDEN) {
+    drawviewborder_grid3(shdr_pos, *rect, 1.0f - M_GOLDEN_RATIO_CONJUGATE);
+  }
+
+  if (flag & COMPOSITION_GUIDES_GOLDEN_TRI_A) {
+    drawviewborder_triangle(shdr_pos, *rect, false, 'A');
+  }
+
+  if (flag & COMPOSITION_GUIDES_GOLDEN_TRI_B) {
+    drawviewborder_triangle(shdr_pos, *rect, false, 'B');
+  }
+
+  if (flag & COMPOSITION_GUIDES_HARMONY_TRI_A) {
+    drawviewborder_triangle(shdr_pos, *rect, true, 'A');
+  }
+
+  if (flag & COMPOSITION_GUIDES_HARMONY_TRI_B) {
+    drawviewborder_triangle(shdr_pos, *rect, true, 'B');
+  }
+}
+
+/** \} */
 
 #undef MAX_METADATA_STR
 

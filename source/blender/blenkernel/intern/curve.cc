@@ -14,19 +14,19 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_ghash.h"
+#include "BLI_ghash.hh"
 #include "BLI_index_range.hh"
-#include "BLI_listbase.h"
-#include "BLI_math_base_safe.h"
-#include "BLI_math_geom.h"
-#include "BLI_math_matrix.h"
-#include "BLI_math_rotation.h"
-#include "BLI_math_solvers.h"
-#include "BLI_math_vector.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_base_safe.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_matrix_c.hh"
+#include "BLI_math_rotation_c.hh"
+#include "BLI_math_solvers.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 #include "BLT_translation.hh"
 
 /* Allow using deprecated functionality for .blend file I/O. */
@@ -105,6 +105,11 @@ static void curve_copy_data(Main *bmain,
                        &curve_dst->id,
                        reinterpret_cast<ID **>(&curve_dst->key),
                        flag);
+    /* It has one user, but its owner reference (added in #id_copy_libmanagement_cb)
+     * is the real owner, remove the reference here, see: #159691. */
+    if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0) {
+      id_us_min(&curve_dst->key->id);
+    }
   }
 
   curve_dst->editnurb = nullptr;
@@ -228,13 +233,13 @@ static void curve_blend_read_data(BlendDataReader *reader, ID *id)
     BLO_read_struct_list(reader, Nurb, &(cu->nurb));
   }
   else {
-    cu->nurb.first = cu->nurb.last = nullptr;
+    cu->nurb.first_ = cu->nurb.last_ = nullptr;
 
-    if (UNLIKELY(cu->str == nullptr)) {
+    if (cu->str == nullptr) [[unlikely]] {
       cu->len_char32 = 0;
       cu->str = MEM_new_array_zeroed<char>(cu->len_char32 + 1, "str new");
     }
-    if (UNLIKELY(cu->strinfo == nullptr)) {
+    if (cu->strinfo == nullptr) [[unlikely]] {
       cu->strinfo = MEM_new_array<CharInfo>(cu->len_char32 + 1, "strinfo new");
     }
 
@@ -307,12 +312,15 @@ IDTypeInfo IDType_ID_CU_LEGACY = {
     .init_data = curve_init_data,
     .copy_data = curve_copy_data,
     .free_data = curve_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = curve_foreach_id,
     .foreach_cache = nullptr,
     .foreach_path = nullptr,
     .foreach_working_space_color = nullptr,
+    .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = curve_blend_write,
     .blend_read_data = curve_blend_read_data,
@@ -345,7 +353,6 @@ void BKE_curve_editfont_free(Curve *cu)
 
 static void curve_editNurb_keyIndex_cv_free_cb(CVKeyIndex *index)
 {
-  MEM_delete_void(index->orig_cv);
   MEM_delete(index);
 }
 
@@ -879,8 +886,11 @@ float BKE_nurb_calc_length(const Nurb *nu, int resolution)
 
 void BKE_nurb_points_add(Nurb *nu, int number)
 {
-  nu->bp = static_cast<BPoint *>(
-      MEM_realloc_zeroed(nu->bp, (nu->pntsu + number) * sizeof(BPoint)));
+  BPoint *points = MEM_new_array_uninitialized<BPoint>(nu->pntsu + number, __func__);
+  std::copy_n(nu->bp, nu->pntsu, points);
+  std::fill_n(points + nu->pntsu, number, BPoint{});
+  MEM_delete(nu->bp);
+  nu->bp = points;
 
   BPoint *bp;
   int i;
@@ -896,8 +906,11 @@ void BKE_nurb_bezierPoints_add(Nurb *nu, int number)
   BezTriple *bezt;
   int i;
 
-  nu->bezt = static_cast<BezTriple *>(
-      MEM_realloc_zeroed(nu->bezt, (nu->pntsu + number) * sizeof(BezTriple)));
+  BezTriple *points = MEM_new_array_uninitialized<BezTriple>(nu->pntsu + number, __func__);
+  std::copy_n(nu->bezt, nu->pntsu, points);
+  std::fill_n(points + nu->pntsu, number, BezTriple{});
+  MEM_delete(nu->bezt);
+  nu->bezt = points;
 
   for (i = 0, bezt = &nu->bezt[nu->pntsu]; i < number; i++, bezt++) {
     bezt->radius = 1.0f;
@@ -2078,7 +2091,7 @@ static void bevel_list_calc_bisect(BevList *bl)
   if (is_cyclic == false) {
     bevp0 = &bl->bevpoints[0];
     bevp1 = &bl->bevpoints[1];
-    if (UNLIKELY(is_zero_v3(bevp0->dir))) {
+    if (is_zero_v3(bevp0->dir)) [[unlikely]] {
       sub_v3_v3v3(bevp0->dir, bevp1->vec, bevp0->vec);
       if (normalize_v3(bevp0->dir) == 0.0f) {
         copy_v3_v3(bevp0->dir, bevp1->dir);
@@ -2087,7 +2100,7 @@ static void bevel_list_calc_bisect(BevList *bl)
 
     bevp0 = &bl->bevpoints[bl->nr - 2];
     bevp1 = &bl->bevpoints[bl->nr - 1];
-    if (UNLIKELY(is_zero_v3(bevp1->dir))) {
+    if (is_zero_v3(bevp1->dir)) [[unlikely]] {
       sub_v3_v3v3(bevp1->dir, bevp1->vec, bevp0->vec);
       if (normalize_v3(bevp1->dir) == 0.0f) {
         copy_v3_v3(bevp1->dir, bevp0->dir);
@@ -3105,6 +3118,11 @@ static void calchandleNurb_intern(BezTriple *bezt,
   bezt->auto_handle_type = HD_AUTOTYPE_NORMAL;
 
   if (bezt->h1 == 0 && bezt->h2 == 0) {
+    return;
+  }
+
+  if (prev == nullptr && next == nullptr) {
+    /* Single point, no need to calculate handles. */
     return;
   }
 
@@ -4748,8 +4766,7 @@ bool BKE_nurb_valid_message(const int pnts,
                             const short type,
                             const bool is_surf,
                             const int dir,
-                            char *message_dst,
-                            const size_t maxncpy)
+                            MutableCStr message_dst)
 {
   int points_needed;
   NURBSValidationStatus status = nurb_check_valid(
@@ -4765,21 +4782,19 @@ bool BKE_nurb_valid_message(const int pnts,
         message_dst[0] = 0;
         return false;
       }
-      BLI_strncpy(message_dst, RPT_("At least two points required"), maxncpy);
+      STRNCPY(message_dst, RPT_("At least two points required"));
       break;
     case NURBSValidationStatus::MorePointsThanOrderRequired:
-      BLI_strncpy(message_dst, RPT_("Must have more control points than Order"), maxncpy);
+      STRNCPY(message_dst, RPT_("Must have more control points than Order"));
       break;
     case NURBSValidationStatus::MoreRowsForBezierRequired:
-      BLI_snprintf(message_dst,
-                   maxncpy,
-                   RPT_("%d more %s row(s) needed for Bézier"),
-                   points_needed,
-                   dir == 0 ? "U" : "V");
+      SNPRINTF(message_dst,
+               RPT_("%d more %s row(s) needed for Bézier"),
+               points_needed,
+               dir == 0 ? "U" : "V");
       break;
     case NURBSValidationStatus::MorePointsForBezierRequired:
-      BLI_snprintf(
-          message_dst, maxncpy, RPT_("%d more point(s) needed for Bézier"), points_needed);
+      SNPRINTF(message_dst, RPT_("%d more point(s) needed for Bézier"), points_needed);
       break;
   }
 

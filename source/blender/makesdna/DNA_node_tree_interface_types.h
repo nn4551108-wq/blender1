@@ -13,7 +13,7 @@
 #include "BLI_function_ref.hh"
 #include "BLI_span.hh"
 #include "BLI_string_ref.hh"
-#include "BLI_sys_types.h"
+#include "BLI_sys_types.hh"
 
 namespace blender {
 
@@ -122,14 +122,15 @@ enum NodeDefaultInputType : short {
   NODE_DEFAULT_INPUT_HANDLE_RIGHT_FIELD = 7,
   NODE_DEFAULT_INPUT_SCENE_FRAME = 8,
   NODE_DEFAULT_INPUT_UNIFORM_IMAGE_COORDINATES = 9,
+  NODE_DEFAULT_INPUT_SELF_OBJECT = 10,
 };
 
 struct bNodeTreeInterfaceSocket {
   bNodeTreeInterfaceItem item;
 
   /* UI name of the socket. */
-  char *name = nullptr;
-  char *description = nullptr;
+  char *name_ = nullptr;
+  char *description_ = nullptr;
   /* Type idname of the socket to generate, e.g. "NodeSocketFloat". */
   char *socket_type = nullptr;
   NodeTreeInterfaceSocketFlag flag = {};
@@ -147,10 +148,17 @@ struct bNodeTreeInterfaceSocket {
   struct IDProperty *properties = nullptr;
 
   NodeSocketInterfaceStructureType structure_type = NodeSocketInterfaceStructureType::Auto;
-  char _pad[7] = {};
+
+  /* Needed to ensure forward compatibility of PROP_PIXEL socket subtype. */
+  char is_pixel_socket_forward_compat = false;
+
+  char _pad[6] = {};
 
 #ifdef __cplusplus
-  bke::bNodeSocketType *socket_typeinfo() const;
+  StringRefNull name() const;
+  StringRefNull description() const;
+
+  const bke::bNodeSocketType &socket_typeinfo() const;
   ColorGeometry4f socket_color() const;
 
   /**
@@ -180,8 +188,8 @@ struct bNodeTreeInterfacePanel {
   bNodeTreeInterfaceItem item;
 
   /* UI name of the panel. */
-  char *name = nullptr;
-  char *description = nullptr;
+  char *name_ = nullptr;
+  char *description_ = nullptr;
   NodeTreeInterfacePanelFlag flag = {};
   char _pad[4] = {};
 
@@ -192,6 +200,9 @@ struct bNodeTreeInterfacePanel {
   int identifier = 0;
 
 #ifdef __cplusplus
+  StringRefNull name() const;
+  StringRefNull description() const;
+
   IndexRange items_range() const;
   Span<const bNodeTreeInterfaceItem *> items() const;
   MutableSpan<bNodeTreeInterfaceItem *> items();

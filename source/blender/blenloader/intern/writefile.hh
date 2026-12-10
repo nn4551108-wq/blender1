@@ -14,6 +14,7 @@
 #include "DNA_sdna_pointers.hh"
 #include "DNA_sdna_types.h"
 
+#include "BLI_array.hh"
 #include "BLI_map.hh"
 #include "BLI_set.hh"
 
@@ -22,6 +23,7 @@
 namespace blender {
 
 class WriteWrap;
+struct IDNameLib_Map;
 
 struct WriteDataStableAddressIDs {
   /**
@@ -78,6 +80,16 @@ struct WriteDataStableAddressIDs {
 
 struct WriteData {
   const SDNA *sdna;
+  /** A boolean for each struct to write. Indexed by #sdna_struct_id_get. */
+  Array<bool> sdna_structs_to_write;
+
+  /* This bmain should only be used for getting pointers, for example to translate session_uid to
+   * an ID* for writing a pointer value to a blend file. Do not actually use ID pointers obtained
+   * this way for accessing actual data. */
+  Main *bmain;
+  /** Lazily created by #BlendWriter::idmap, shared by all writers of this #WriteData. */
+  IDNameLib_Map *idmap = nullptr;
+
   std::ostream *debug_dst = nullptr;
 
   struct {
@@ -140,6 +152,9 @@ struct WriteData {
    * Will be nullptr for UNDO.
    */
   WriteWrap *ww;
+
+  /** Filepath being written to, may be the empty string. */
+  std::string filepath;
 
   /**
    * Timestamp info defined when creating the new WriteData. Used for performance logging.

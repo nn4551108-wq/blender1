@@ -31,13 +31,13 @@
 #include "DNA_scene_types.h"
 #include "DNA_space_types.h"
 
-#include "BLI_fileops.h"
-#include "BLI_listbase.h"
-#include "BLI_math_vector.h"
+#include "BLI_fileops.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
-#include "BLI_threads.h"
-#include "BLI_utildefines.h"
+#include "BLI_string.hh"
+#include "BLI_threads.hh"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
@@ -56,7 +56,6 @@
 #include "IMB_colormanagement.hh"
 #include "IMB_imbuf.hh"
 #include "IMB_imbuf_types.hh"
-#include "IMB_openexr.hh"
 
 #include "MOV_read.hh"
 
@@ -160,15 +159,14 @@ static void movie_clip_foreach_cache(ID *id,
 static void movie_clip_foreach_path(ID *id, BPathForeachPathData *bpath_data)
 {
   MovieClip *movie_clip = id_cast<MovieClip *>(id);
-  BKE_bpath_foreach_path_fixed_process(
-      bpath_data, movie_clip->filepath, sizeof(movie_clip->filepath));
+  BKE_bpath_foreach_path_fixed_process(bpath_data, movie_clip->filepath);
 }
 
 static void write_movieTracks(BlendWriter *writer, ListBaseT<MovieTrackingTrack> *tracks)
 {
   MovieTrackingTrack *track;
 
-  track = static_cast<MovieTrackingTrack *>(tracks->first);
+  track = tracks->first();
   while (track) {
     writer->write_struct(track);
 
@@ -210,7 +208,9 @@ static void movieclip_blend_write(BlendWriter *writer, ID *id, const void *id_ad
 
   MovieTracking *tracking = &clip->tracking;
 
-  writer->write_id_struct(id_address, clip);
+  writer->write_id_struct(id_address, clip, [](BlendStructWriter<MovieClip> &struct_writer) {
+    struct_writer.shallow_data.runtime = {};
+  });
   BKE_id_blend_write(writer, &clip->id);
 
   for (MovieTrackingObject &object : tracking->objects) {
@@ -246,7 +246,7 @@ static void direct_link_moviePlaneTracks(BlendDataReader *reader,
     BLO_read_pointer_array_and_validate_size(
         reader, &plane_track.point_tracks, &plane_track.point_tracksnr);
     for (int i = 0; i < plane_track.point_tracksnr; i++) {
-      BLO_read_struct(reader, MovieTrackingTrack, &plane_track.point_tracks[i]);
+      BLO_read_struct_multi_users(reader, MovieTrackingTrack, &plane_track.point_tracks[i]);
     }
 
     BLO_read_array_and_validate_size(reader, &plane_track.markers, &plane_track.markersnr);
@@ -262,15 +262,17 @@ static void movieclip_blend_read_data(BlendDataReader *reader, ID *id)
   direct_link_moviePlaneTracks(reader, &tracking->plane_tracks_legacy);
   direct_link_movieReconstruction(reader, &tracking->reconstruction_legacy);
 
-  BLO_read_struct(reader, MovieTrackingTrack, &clip->tracking.act_track_legacy);
-  BLO_read_struct(reader, MovieTrackingPlaneTrack, &clip->tracking.act_plane_track_legacy);
+  BLO_read_struct_multi_users(reader, MovieTrackingTrack, &clip->tracking.act_track_legacy);
+  BLO_read_struct_multi_users(
+      reader, MovieTrackingPlaneTrack, &clip->tracking.act_plane_track_legacy);
 
   clip->anim = nullptr;
   clip->tracking_context = nullptr;
   clip->tracking.stats = nullptr;
 
   /* Needed for proper versioning, will be nullptr for all newer files anyway. */
-  BLO_read_struct(reader, MovieTrackingTrack, &clip->tracking.stabilization.rot_track_legacy);
+  BLO_read_struct_multi_users(
+      reader, MovieTrackingTrack, &clip->tracking.stabilization.rot_track_legacy);
 
   clip->tracking.dopesheet.ok = 0;
   clip->tracking.dopesheet.channels.clear_no_delete();
@@ -283,8 +285,8 @@ static void movieclip_blend_read_data(BlendDataReader *reader, ID *id)
     direct_link_moviePlaneTracks(reader, &object.plane_tracks);
     direct_link_movieReconstruction(reader, &object.reconstruction);
 
-    BLO_read_struct(reader, MovieTrackingTrack, &object.active_track);
-    BLO_read_struct(reader, MovieTrackingPlaneTrack, &object.active_plane_track);
+    BLO_read_struct_multi_users(reader, MovieTrackingTrack, &object.active_track);
+    BLO_read_struct_multi_users(reader, MovieTrackingPlaneTrack, &object.active_plane_track);
   }
 
   movie_clip_runtime_reset(clip);
@@ -305,12 +307,15 @@ IDTypeInfo IDType_ID_MC = {
     .init_data = movie_clip_init_data,
     .copy_data = movie_clip_copy_data,
     .free_data = movie_clip_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = movie_clip_foreach_id,
     .foreach_cache = movie_clip_foreach_cache,
     .foreach_path = movie_clip_foreach_path,
     .foreach_working_space_color = nullptr,
+    .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = movieclip_blend_write,
     .blend_read_data = movieclip_blend_read_data,
@@ -389,15 +394,14 @@ static void get_sequence_filepath(const MovieClip *clip,
   int offset;
 
   BLI_strncpy(filepath, clip->filepath, sizeof(clip->filepath));
-  BLI_path_sequence_decode(filepath, head, sizeof(head), tail, sizeof(tail), &numlen);
+  BLI_path_sequence_decode(filepath, head, tail, &numlen);
 
   /* Movie-clips always points to first image from sequence, auto-guess offset for now.
    * Could be something smarter in the future. */
   offset = sequence_guess_offset(clip->filepath, strlen(head), numlen);
 
   if (numlen) {
-    BLI_path_sequence_encode(filepath,
-                             FILE_MAX,
+    BLI_path_sequence_encode(MutableCStr(filepath, FILE_MAX),
                              head,
                              tail,
                              numlen,
@@ -421,7 +425,7 @@ static void get_proxy_filepath(const MovieClip *clip,
   char dir[FILE_MAX], clipdir[FILE_MAX], clipfile[FILE_MAX];
   int proxynr = framenr - clip->start_frame + 1 + clip->frame_offset;
 
-  BLI_path_split_dir_file(clip->filepath, clipdir, FILE_MAX, clipfile, FILE_MAX);
+  BLI_path_split_dir_file(clip->filepath, clipdir, clipfile);
 
   if (clip->flag & MCLIP_USE_PROXY_CUSTOM_DIR) {
     STRNCPY(dir, clip->proxy.dir);
@@ -450,79 +454,8 @@ static void get_proxy_filepath(const MovieClip *clip,
   }
 
   BLI_path_abs(filepath, BKE_main_blendfile_path_from_global());
-  BLI_path_frame(filepath, FILE_MAX, 1, 0);
-  BLI_strncat(filepath, ".jpg", FILE_MAX);
-}
-
-namespace {
-
-struct MultilayerConvertContext {
-  float *combined_pass;
-  int num_combined_channels;
-};
-
-}  // namespace
-
-static void *movieclip_convert_multilayer_add_view(void * /*ctx_v*/, const char * /*view_name*/)
-{
-  return nullptr;
-}
-
-static void *movieclip_convert_multilayer_add_layer(void *ctx_v, const char * /*layer_name*/)
-{
-  /* Return dummy non-nullptr value, we don't use layer handle but need to return
-   * something, so render API invokes the add_pass() callbacks. */
-  return ctx_v;
-}
-
-static void movieclip_convert_multilayer_add_pass(void * /*layer*/,
-                                                  void *ctx_v,
-                                                  const char *pass_name,
-                                                  float *rect,
-                                                  int num_channels,
-                                                  const char *chan_id,
-                                                  const char * /*view_name*/)
-{
-  /* NOTE: This function must free pass pixels data if it is not used, this
-   * is how IMB_exr_multilayer_convert() is working. */
-  MultilayerConvertContext *ctx = static_cast<MultilayerConvertContext *>(ctx_v);
-  /* If we've found a first combined pass, skip all the rest ones. */
-  if (ctx->combined_pass != nullptr) {
-    MEM_delete(rect);
-    return;
-  }
-  if (STREQ(pass_name, RE_PASSNAME_COMBINED) || STR_ELEM(chan_id, "RGBA", "RGB")) {
-    ctx->combined_pass = rect;
-    ctx->num_combined_channels = num_channels;
-  }
-  else {
-    MEM_delete(rect);
-  }
-}
-
-void BKE_movieclip_convert_multilayer_ibuf(ImBuf *ibuf)
-{
-  if (ibuf == nullptr) {
-    return;
-  }
-  if (ibuf->ftype != IMB_FTYPE_OPENEXR || ibuf->exrhandle == nullptr) {
-    return;
-  }
-  MultilayerConvertContext ctx;
-  ctx.combined_pass = nullptr;
-  ctx.num_combined_channels = 0;
-  IMB_exr_multilayer_convert(ibuf->exrhandle,
-                             &ctx,
-                             movieclip_convert_multilayer_add_view,
-                             movieclip_convert_multilayer_add_layer,
-                             movieclip_convert_multilayer_add_pass);
-  if (ctx.combined_pass != nullptr) {
-    BLI_assert(ibuf->float_data() == nullptr);
-    ibuf->assign_float_data(ctx.combined_pass);
-    ibuf->channels = ctx.num_combined_channels;
-  }
-  IMB_exr_close(ibuf->exrhandle);
-  ibuf->exrhandle = nullptr;
+  BLI_path_frame(MutableCStr(filepath, FILE_MAX), 1, 0);
+  BLI_strncat(MutableCStr(filepath, FILE_MAX), ".jpg");
 }
 
 static ImBuf *movieclip_load_sequence_file(MovieClip *clip,
@@ -533,7 +466,7 @@ static ImBuf *movieclip_load_sequence_file(MovieClip *clip,
   ImBuf *ibuf;
   char filepath[FILE_MAX];
   bool use_proxy = false;
-  char *colorspace;
+  ColorManagedColorspaceSettings *colorspace_settings;
 
   use_proxy = (flag & MCLIP_USE_PROXY) && user->render_size != MCLIP_PROXY_RENDER_SIZE_FULL;
   if (use_proxy) {
@@ -546,23 +479,21 @@ static ImBuf *movieclip_load_sequence_file(MovieClip *clip,
      * But image sequences are built in the display space.
      */
     if (clip->source == MCLIP_SRC_MOVIE) {
-      colorspace = clip->colorspace_settings.name;
+      colorspace_settings = &clip->colorspace_settings;
     }
     else {
-      colorspace = nullptr;
+      colorspace_settings = nullptr;
     }
   }
   else {
     get_sequence_filepath(clip, framenr, filepath);
-    colorspace = clip->colorspace_settings.name;
+    colorspace_settings = &clip->colorspace_settings;
   }
 
-  ImBufFlags loadflag = ImBufFlags::ByteData | ImBufFlags::MultiLayer | ImBufFlags::AlphaDetect |
-                        ImBufFlags::Metadata;
+  ImBufFlags loadflag = ImBufFlags::ByteData | ImBufFlags::AlphaDetect | ImBufFlags::Metadata;
 
   /* read ibuf */
-  ibuf = IMB_load_image_from_filepath(filepath, loadflag, colorspace);
-  BKE_movieclip_convert_multilayer_ibuf(ibuf);
+  ibuf = IMB_load_image_from_filepath(filepath, loadflag, colorspace_settings);
 
   return ibuf;
 }
@@ -576,8 +507,7 @@ static void movieclip_open_anim_file(MovieClip *clip)
     BLI_path_abs(filepath_abs, ID_BLEND_PATH_FROM_GLOBAL(&clip->id));
 
     /* FIXME: make several stream accessible in image editor, too */
-    clip->anim = openanim(
-        filepath_abs, ImBufFlags::Zero, 0, false, clip->colorspace_settings.name);
+    clip->anim = openanim(filepath_abs, ImBufFlags::Zero, 0, false, &clip->colorspace_settings);
 
     if (clip->anim) {
       if (clip->flag & MCLIP_USE_PROXY_CUSTOM_DIR) {
@@ -622,7 +552,7 @@ static void movieclip_calc_length(MovieClip *clip)
     ushort numlen;
     char filepath[FILE_MAX], head[FILE_MAX], tail[FILE_MAX];
 
-    BLI_path_sequence_decode(clip->filepath, head, sizeof(head), tail, sizeof(tail), &numlen);
+    BLI_path_sequence_decode(clip->filepath, head, tail, &numlen);
 
     if (numlen == 0) {
       /* there's no number group in file name, assume it's single framed sequence */
@@ -711,7 +641,7 @@ static int user_frame_to_cache_frame(MovieClip *clip, int framenr)
       ushort numlen;
       char head[FILE_MAX], tail[FILE_MAX];
 
-      BLI_path_sequence_decode(clip->filepath, head, sizeof(head), tail, sizeof(tail), &numlen);
+      BLI_path_sequence_decode(clip->filepath, head, tail, &numlen);
 
       /* see comment in get_sequence_filepath */
       clip->cache->sequence_offset = sequence_guess_offset(clip->filepath, strlen(head), numlen);
@@ -856,7 +786,7 @@ static bool put_imbuf_cache(
     clip->cache->sequence_offset = -1;
     if (clip->source == MCLIP_SRC_SEQUENCE) {
       ushort numlen;
-      BLI_path_sequence_decode(clip->filepath, nullptr, 0, nullptr, 0, &numlen);
+      BLI_path_sequence_decode(clip->filepath, std::nullopt, std::nullopt, &numlen);
       clip->cache->is_still_sequence = (numlen == 0);
     }
   }
@@ -925,8 +855,7 @@ static void detect_clip_source(Main *bmain, MovieClip *clip)
   STRNCPY(filepath, clip->filepath);
   BLI_path_abs(filepath, ID_BLEND_PATH(bmain, &clip->id));
 
-  ibuf = IMB_load_image_from_filepath(
-      filepath, ImBufFlags::ByteData | ImBufFlags::MultiLayer | ImBufFlags::Test);
+  ibuf = IMB_load_image_from_filepath(filepath, ImBufFlags::ByteData | ImBufFlags::Test);
   if (ibuf) {
     clip->source = MCLIP_SRC_SEQUENCE;
     IMB_freeImBuf(ibuf);
@@ -981,9 +910,7 @@ MovieClip *BKE_movieclip_file_add_exists_ex(Main *bmain, const char *filepath, b
   BLI_path_abs(filepath_abs, BKE_main_blendfile_path(bmain));
 
   /* first search an identical filepath */
-  for (clip = static_cast<MovieClip *>(bmain->movieclips.first); clip;
-       clip = static_cast<MovieClip *>(clip->id.next))
-  {
+  for (clip = bmain->movieclips.first(); clip; clip = static_cast<MovieClip *>(clip->id.next)) {
     STRNCPY(filepath_test, clip->filepath);
     BLI_path_abs(filepath_test, ID_BLEND_PATH(bmain, &clip->id));
 
@@ -1631,14 +1558,12 @@ static void free_buffers(MovieClip *clip)
   }
 
   MovieClip_RuntimeGPUTexture *tex;
-  for (tex = static_cast<MovieClip_RuntimeGPUTexture *>(clip->runtime.gputextures.first); tex;
+  for (tex = clip->runtime.gputextures.first(); tex;
        tex = static_cast<MovieClip_RuntimeGPUTexture *>(tex->next))
   {
-    for (int i = 0; i < TEXTARGET_COUNT; i++) {
-      if (tex->gputexture[i] != nullptr) {
-        GPU_texture_free(tex->gputexture[i]);
-        tex->gputexture[i] = nullptr;
-      }
+    if (tex->gputexture != nullptr) {
+      GPU_texture_free(tex->gputexture);
+      tex->gputexture = nullptr;
     }
   }
   clip->runtime.gputextures.free_no_destruct();
@@ -1986,13 +1911,11 @@ void BKE_movieclip_eval_update(Depsgraph *depsgraph, Main *bmain, MovieClip *cli
 /** \name GPU textures
  * \{ */
 
-static gpu::Texture **movieclip_get_gputexture_ptr(MovieClip *clip,
-                                                   MovieClipUser *cuser,
-                                                   eGPUTextureTarget textarget)
+static gpu::Texture **movieclip_get_gputexture_ptr(MovieClip *clip, MovieClipUser *cuser)
 {
   /* Check if we have an existing entry for that clip user. */
   MovieClip_RuntimeGPUTexture *tex;
-  for (tex = static_cast<MovieClip_RuntimeGPUTexture *>(clip->runtime.gputextures.first); tex;
+  for (tex = clip->runtime.gputextures.first(); tex;
        tex = static_cast<MovieClip_RuntimeGPUTexture *>(tex->next))
   {
     if (memcmp(&tex->user, cuser, sizeof(MovieClipUser)) == 0) {
@@ -2003,16 +1926,11 @@ static gpu::Texture **movieclip_get_gputexture_ptr(MovieClip *clip,
   /* If not, allocate a new one. */
   if (tex == nullptr) {
     tex = MEM_new<MovieClip_RuntimeGPUTexture>(__func__);
-
-    for (int i = 0; i < TEXTARGET_COUNT; i++) {
-      tex->gputexture[i] = nullptr;
-    }
-
     memcpy(&tex->user, cuser, sizeof(MovieClipUser));
     BLI_addtail(&clip->runtime.gputextures, tex);
   }
 
-  return &tex->gputexture[textarget];
+  return &tex->gputexture;
 }
 
 gpu::Texture *BKE_movieclip_get_gpu_texture(MovieClip *clip, MovieClipUser *cuser)
@@ -2021,7 +1939,7 @@ gpu::Texture *BKE_movieclip_get_gpu_texture(MovieClip *clip, MovieClipUser *cuse
     return nullptr;
   }
 
-  gpu::Texture **tex = movieclip_get_gputexture_ptr(clip, cuser, TEXTARGET_2D);
+  gpu::Texture **tex = movieclip_get_gputexture_ptr(clip, cuser);
   if (*tex) {
     return *tex;
   }
@@ -2035,9 +1953,12 @@ gpu::Texture *BKE_movieclip_get_gpu_texture(MovieClip *clip, MovieClipUser *cuse
   }
 
   /* This only means RGBA16F instead of RGBA32F. */
-  const bool high_bitdepth = false;
-  const bool store_premultiplied = ibuf->float_data() ? false : true;
-  *tex = IMB_create_gpu_texture(clip->id.name + 2, ibuf, high_bitdepth, store_premultiplied, true);
+  GPUTextureCreateFlags flags = GPUTextureCreateFlags::EnableMipmaps |
+                                GPUTextureCreateFlags::LimitSize;
+  if (!ibuf->float_data()) {
+    flags |= GPUTextureCreateFlags::Premultiplied;
+  }
+  *tex = IMB_create_gpu_texture(clip->id.name + 2, ibuf, flags);
 
   /* Do not generate mips for movieclips... too slow. */
   GPU_texture_mipmap_mode(*tex, false, true);
@@ -2057,12 +1978,9 @@ void BKE_movieclip_free_gputexture(MovieClip *clip)
   while (clip->runtime.gputextures.count() > MOVIECLIP_NUM_GPUTEXTURES) {
     MovieClip_RuntimeGPUTexture *tex = static_cast<MovieClip_RuntimeGPUTexture *>(
         BLI_pophead(&clip->runtime.gputextures));
-    for (int i = 0; i < TEXTARGET_COUNT; i++) {
-      /* Free GLSL image binding. */
-      if (tex->gputexture[i]) {
-        GPU_texture_free(tex->gputexture[i]);
-        tex->gputexture[i] = nullptr;
-      }
+    /* Free GLSL image binding. */
+    if (tex->gputexture) {
+      GPU_texture_free(tex->gputexture);
     }
     MEM_delete(tex);
   }

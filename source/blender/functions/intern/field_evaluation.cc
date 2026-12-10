@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup fn
+ */
+
 #include "BLI_array_utils.hh"
 #include "BLI_map.hh"
 #include "BLI_multi_value_map.hh"
@@ -44,6 +48,7 @@ struct FieldTreeInfo {
  */
 static FieldTreeInfo preprocess_field_tree(Span<GFieldRef> entry_fields)
 {
+  PRF_scope(ProfileCategory::Default);
   FieldTreeInfo field_tree_info;
 
   Stack<GFieldRef> fields_to_check;
@@ -98,7 +103,7 @@ static Vector<GVArray> get_field_context_inputs(ResourceScope &scope,
   Vector<GVArray> field_context_inputs;
   for (const GFieldRef &input_field : field_inputs) {
     const FieldInput &field_input = *std::get<GFieldRef::Input>(input_field.variant()).node;
-    GVArray varray = context.get_varray_for_input(field_input, mask, scope);
+    GVArray varray = std::get<GVArray>(context.get_values_for_input(field_input, mask, scope));
     if (!varray) {
       const CPPType &type = field_input.cpp_type();
       varray = GVArray::from_single_default(type, mask.min_array_size());
@@ -152,6 +157,7 @@ static void build_multi_function_procedure_for_fields(mf::Procedure &procedure,
                                                       const FieldTreeInfo &field_tree_info,
                                                       Span<GFieldRef> output_fields)
 {
+  PRF_scope(ProfileCategory::Default);
   mf::ProcedureBuilder builder{procedure};
   /* Every input, intermediate and output field corresponds to a variable in the procedure. */
   Map<UniqueHash, mf::Variable *> variable_by_field;
@@ -297,6 +303,7 @@ Vector<GVArray> evaluate_fields(ResourceScope &scope,
                                 const FieldContext &context,
                                 Span<GVMutableArray> dst_varrays)
 {
+  PRF_scope(ProfileCategory::Default);
   Vector<GVArray> varrays(fields_to_evaluate.size());
   Array<bool> is_output_written_to_dst(fields_to_evaluate.size(), false);
   const int array_size = mask.min_array_size();
@@ -535,7 +542,7 @@ static IndexMask index_mask_from_selection(const IndexMask full_mask,
                                            const VArray<bool> &selection,
                                            ResourceScope &scope)
 {
-  return IndexMask::from_bools(full_mask, selection, scope.construct<IndexMaskMemory>());
+  return IndexMask::from_bools(full_mask, selection, scope.allocator());
 }
 
 int FieldEvaluator::add_with_destination(GField field, GVMutableArray dst)

@@ -14,8 +14,8 @@
 #include "DNA_lightprobe_types.h"
 #include "DNA_object_types.h"
 
-#include "BLI_math_base.h"
-#include "BLI_utildefines.h"
+#include "BLI_math_base_c.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_idtype.hh"
 #include "BKE_lib_id.hh"
@@ -65,12 +65,15 @@ IDTypeInfo IDType_ID_LP = {
     .init_data = lightprobe_init_data,
     .copy_data = nullptr,
     .free_data = nullptr,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = lightprobe_foreach_id,
     .foreach_cache = nullptr,
     .foreach_path = nullptr,
     .foreach_working_space_color = nullptr,
+    .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = lightprobe_blend_write,
     .blend_read_data = nullptr,
@@ -97,7 +100,7 @@ void BKE_lightprobe_type_set(LightProbe *probe, const eLightProbeType lightprobe
       probe->clipsta = 0.001f;
       break;
     case LIGHTPROBE_TYPE_SPHERE:
-      probe->attenuation_type = LIGHTPROBE_SHAPE_ELIPSOID;
+      probe->attenuation_type = LIGHTPROBE_SHAPE_ELLIPSOID;
       break;
     default:
       BLI_assert_msg(0, "LightProbe type not configured.");

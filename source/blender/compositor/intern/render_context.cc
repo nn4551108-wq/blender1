@@ -5,14 +5,14 @@
 #include <memory>
 #include <string>
 
-#include "BLI_assert.h"
-#include "BLI_listbase.h"
+#include "BLI_assert.hh"
+#include "BLI_listbase.hh"
 #include "BLI_map.hh"
-#include "BLI_math_vector.h"
+#include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
-#include "BLI_utildefines.h"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
+#include "BLI_utildefines.hh"
 
 #include "MEM_guardedalloc.h"
 
@@ -52,8 +52,8 @@ FileOutput::FileOutput(const std::string &path,
   /* NOTE: set dummy values which will won't be used unless overwritten.
    * When `save_as_render` is set, this is overwritten by the scenes PPM setting.
    * We *could* support setting the DPI in the file output node too. */
-  render_result_->ppm[0] = 0.0;
-  render_result_->ppm[1] = 0.0;
+  render_result_->meta.ppm[0] = 0.0;
+  render_result_->meta.ppm[1] = 0.0;
 
   /* File outputs are always single layer, as images are actually stored in passes on that single
    * layer. Create a single unnamed layer to add the passes to. A single unnamed layer is treated
@@ -98,18 +98,12 @@ void FileOutput::add_view(const char *view_name, const Result &data)
   }
   render_view->ibuf = IMB_allocImBuf(UNPACK2(data.domain().data_size), ImBufFlags::Zero);
   render_view->ibuf->color_mode = color_mode;
-  if (data.sharing_info()) {
-    render_view->ibuf->channels = data.channels_count();
-    render_view->ibuf->float_buffer = ImBufFloatBuffer{
-        .data = static_cast<const float *>(data.cpu_data().data()),
-        .sharing_info = data.sharing_info(),
-        .colorspace = nullptr};
-  }
-  else if (data.cpu_data().data() != render_view->ibuf->float_data()) {
-    IMB_alloc_float_pixels(render_view->ibuf, data.channels_count(), false);
-    std::memcpy(
-        render_view->ibuf->float_data_for_write(), data.cpu_data().data(), data.size_in_bytes());
-  }
+  render_view->ibuf->channels = data.channels_count();
+  render_view->ibuf->float_buffer = ImBufFloatBuffer{
+      .data = static_cast<const float *>(data.cpu_data().data()),
+      .sharing_info = data.sharing_info(),
+      .colorspace = nullptr,
+  };
 }
 
 void FileOutput::add_pass(const char *pass_name,
@@ -120,7 +114,7 @@ void FileOutput::add_pass(const char *pass_name,
   /* Passes can only be added for EXR images. */
   BLI_assert(ELEM(format_.imtype, R_IMF_IMTYPE_OPENEXR, R_IMF_IMTYPE_MULTILAYER));
 
-  RenderLayer *render_layer = static_cast<RenderLayer *>(render_result_->layers.first);
+  RenderLayer *render_layer = render_result_->layers.first();
   RenderPass *render_pass = MEM_new<RenderPass>("Render Pass For File Output.");
   BLI_addtail(&render_layer->passes, render_pass);
   STRNCPY(render_pass->name, pass_name);
@@ -140,19 +134,13 @@ void FileOutput::add_pass(const char *pass_name,
   }
   render_pass->ibuf = IMB_allocImBuf(UNPACK2(data.domain().data_size), ImBufFlags::Zero);
   render_pass->ibuf->color_mode = color_mode;
-  if (data.sharing_info()) {
-    render_pass->ibuf->channels = data.channels_count();
-    render_pass->ibuf->float_buffer = ImBufFloatBuffer{
-        .data = static_cast<const float *>(data.cpu_data().data()),
-        .sharing_info = data.sharing_info(),
-        .colorspace = nullptr};
-  }
-  else if (data.cpu_data().data() != render_pass->ibuf->float_data()) {
-    IMB_alloc_float_pixels(render_pass->ibuf, data.channels_count(), false);
-    std::memcpy(
-        render_pass->ibuf->float_data_for_write(), data.cpu_data().data(), data.size_in_bytes());
-  }
-  copy_v2_v2_db(render_pass->ibuf->ppm, render_result_->ppm);
+  render_pass->ibuf->channels = data.channels_count();
+  render_pass->ibuf->float_buffer = ImBufFloatBuffer{
+      .data = static_cast<const float *>(data.cpu_data().data()),
+      .sharing_info = data.sharing_info(),
+      .colorspace = nullptr,
+  };
+  render_pass->ibuf->meta = render_result_->meta;
 }
 
 void FileOutput::add_meta_data(std::string key, std::string value)
@@ -174,7 +162,7 @@ void FileOutput::save(Scene *scene)
   /* NOTE: without this the file will be written without any density information.
    * So always write this. */
   if (save_as_render_ || true) {
-    BKE_scene_ppm_get(&scene->r, render_result_->ppm);
+    BKE_scene_image_metadata_get(&scene->r, &render_result_->meta);
   }
 
   BKE_image_render_write(

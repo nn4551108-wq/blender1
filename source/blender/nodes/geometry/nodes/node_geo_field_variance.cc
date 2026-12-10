@@ -5,6 +5,7 @@
 #include "BKE_attribute_math.hh"
 
 #include "BLI_array.hh"
+#include "BLI_array_utils.hh"
 #include "BLI_generic_virtual_array.hh"
 #include "BLI_virtual_array.hh"
 
@@ -139,8 +140,8 @@ class FieldVarianceInput final : public bke::GeometryFieldInput {
   {
   }
 
-  GVArray get_varray_for_context(const bke::GeometryFieldContext &context,
-                                 const IndexMask & /*mask*/) const final
+  fn::FieldInputValues get_values_for_context(const bke::GeometryFieldContext &context,
+                                              const IndexMask & /*mask*/) const final
   {
     const AttributeAccessor attributes = *context.attributes();
     const int64_t domain_size = attributes.domain_size(source_domain_);
@@ -163,8 +164,8 @@ class FieldVarianceInput final : public bke::GeometryFieldInput {
 
       if (operation_ == Operation::StdDev) {
         if (group_indices.is_single()) {
-          const T mean = std::reduce(values.begin(), values.end(), T()) / domain_size;
-          const T sum_of_squared_diffs = std::reduce(
+          const T mean = array_utils::compute_sum<T>(values) / domain_size;
+          const T sum_of_squared_diffs = std::accumulate(
               values.begin(), values.end(), T(), [mean](T accumulator, const T &value) {
                 T difference = mean - value;
                 return accumulator + difference * difference;
@@ -202,8 +203,8 @@ class FieldVarianceInput final : public bke::GeometryFieldInput {
       }
       else {
         if (group_indices.is_single()) {
-          const T mean = std::reduce(values.begin(), values.end(), T()) / domain_size;
-          const T sum_of_squared_diffs = std::reduce(
+          const T mean = array_utils::compute_sum<T>(values) / domain_size;
+          const T sum_of_squared_diffs = std::accumulate(
               values.begin(), values.end(), T(), [mean](T accumulator, const T &value) {
                 T difference = mean - value;
                 return accumulator + difference * difference;

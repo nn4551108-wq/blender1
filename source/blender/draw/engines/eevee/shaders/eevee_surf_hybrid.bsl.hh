@@ -11,83 +11,55 @@
 
 #pragma once
 
-#include "infos/eevee_geom_infos.hh"
-#include "infos/eevee_nodetree_infos.hh"
+#include "eevee_cryptomatte.bsl.hh"
 
-FRAGMENT_SHADER_CREATE_INFO(eevee_nodetree)
-FRAGMENT_SHADER_CREATE_INFO(eevee_geom_iface_info)
-FRAGMENT_SHADER_CREATE_INFO(eevee_render_pass_out)
-FRAGMENT_SHADER_CREATE_INFO(eevee_cryptomatte_out)
-
-#include "draw_curves_lib.glsl" /* IWYU pragma: export. For nodetree functions. */
-#include "draw_view_lib.glsl"   /* IWYU pragma: export. For nodetree functions. */
-#include "eevee_forward_lib.glsl"
-#include "eevee_gbuffer_write_lib.glsl"
-#include "eevee_nodetree_frag_lib.glsl"
-#include "eevee_sampling_lib.glsl"
+#include "eevee_forward_lib.bsl.hh"
+#include "eevee_gbuffer_write.bsl.hh"
+#include "eevee_nodetree_frag_lib.bsl.hh"
+#include "eevee_sampling_lib.bsl.hh"
 #include "eevee_surf_common.bsl.hh"
 
-/* Global thickness because it is needed for closure_to_rgba. */
-Thickness g_thickness;
-
-float4 closure_to_rgba_hybrid(Closure /*cl*/)
+float4 closure_to_rgba_hybrid(KernelGlobals &kg, ShadingData &sd, Closure /*cl*/)
 {
-  const float2 frag_co = gl_FragCoord.xy;
+  if (!kg.pipe.is_occupancy_pipe) [[static_branch]] {
+    draw::ID id{sd.resource_id_raw};
+    const uint resource_id = id.resource_id<1>();
+    const float2 frag_co = sd.frag_co.xy;
 
-  float3 radiance, transmittance;
-  eevee::forward_lighting_eval(g_thickness, frag_co, radiance, transmittance);
+    float3 radiance, transmittance;
+    eevee::forward_lighting_eval(
+        kg, sd, kg.view.get(0), resource_id, sd.thickness, frag_co, radiance, transmittance);
 
-  /* Reset for the next closure tree. */
-  float noise = utility_tx_fetch(utility_tx, frag_co, UTIL_BLUE_NOISE_LAYER).r;
-  float closure_rand = fract(noise + sampling_rng_1D_get(SAMPLING_CLOSURE));
-  closure_weights_reset(closure_rand);
+    /* Reset for the next closure tree. */
+    float noise = kg.util_tx.fetch(frag_co, UTIL_BLUE_NOISE_LAYER).r;
+    float closure_rand = fract(noise + kg.sampling.rng_1D_get(SAMPLING_CLOSURE));
+    closure_weights_reset(kg, sd, closure_rand);
 
-#if defined(MAT_TRANSPARENT) && defined(MAT_SHADER_TO_RGBA)
-  { /* Limit resource guard to this scope. */
-    [[resource_table]] eevee::LightprobeRenderData &lightprobes = resource_table_get(
-        eevee::LightprobeRenderData);
-    [[resource_table]] eevee::LightprobeSphereRenderData &lp_spheres = lightprobes.spheres;
+    if (kg.pipe.use_forward_lighting && kg.pipe.use_transparency) [[static_branch]] {
+      float3 V = -kg.view.get(0).world_incident_vector(sd.P);
+      eevee::LightProbeSample samp = kg.lightprobes.load(frag_co, sd.P, sd.N, V);
+      float3 radiance_behind = kg.lightprobes.spheres.spherical_sample_normalized_with_parallax(
+          samp, sd.P, V, 0.0f);
 
-    float3 V = -drw_world_incident_vector(g_data.P);
-    eevee::LightProbeSample samp = lightprobes.load(frag_co.xy, g_data.P, g_data.Ng, V);
-    float3 radiance_behind = lp_spheres.spherical_sample_normalized_with_parallax(
-        samp, g_data.P, V, 0.0);
-
-#  ifndef MAT_FIRST_LAYER
-    { /* Limit resource guard to this scope. */
-      int2 texel = int2(frag_co.xy);
-
-      const auto &prev_hiz_tx = sampler_get(eevee_hiz_prev_data, hiz_prev_tx);
-      const auto &prev_radiance_tx = sampler_get(eevee_previous_layer_radiance,
-                                                 previous_layer_radiance_tx);
-      if (texelFetchExtend(prev_hiz_tx, texel, 0).x != 1.0f) {
-        radiance_behind = texelFetch(prev_radiance_tx, texel, 0).xyz;
+      int2 texel = int2(frag_co);
+      if (texelFetchExtend(kg.previous_layer_hiz.hiz_prev_tx, texel, 0).x != 1.0f) {
+        radiance_behind =
+            texelFetch(kg.previous_layer_radiance.previous_layer_radiance_tx, texel, 0).xyz;
       }
+
+      radiance += radiance_behind * saturate(transmittance);
     }
-#  endif
 
-    radiance += radiance_behind * saturate(transmittance);
+    return float4(radiance, saturate(1.0f - average(transmittance)));
   }
-#endif
-
-  return float4(radiance, saturate(1.0f - average(transmittance)));
+  return float4(0);
 }
 
 namespace eevee {
 
 struct SurfaceHybrid {
-  [[legacy_info]] ShaderCreateInfo eevee_render_pass_out;
-  [[legacy_info]] ShaderCreateInfo eevee_cryptomatte_out;
-
-  [[legacy_info]] ShaderCreateInfo eevee_global_ubo;
-  [[legacy_info]] ShaderCreateInfo eevee_utility_texture;
-  [[legacy_info]] ShaderCreateInfo eevee_sampling_data;
-  [[legacy_info]] ShaderCreateInfo eevee_hiz_data;
-  [[legacy_info]] ShaderCreateInfo draw_view_culling;
-  [[legacy_info]] ShaderCreateInfo eevee_geom_iface_info;
-
-  /* Everything is stored inside a two layered target, one for each format. This is to fit the
-   * limitation of the number of images we can bind on a single shader. */
+  /* Everything is stored inside a two layered target, one for each format. This is to fit
+   * resource_table limitation of the number of images we can bind on a single shader. */
   [[image(GBUF_CLOSURE_SLOT, write, UNORM_10_10_10_2)]] image2DArray gbuf_closure_img;
   [[image(GBUF_NORMAL_SLOT, write, UNORM_16_16)]] image2DArray gbuf_normal_img;
   /* Storage for additional infos that are shared across closures. */
@@ -127,73 +99,166 @@ struct HybridFragOut {
 
 /* NOTE: This removes the possibility of using gl_FragDepth. */
 [[fragment]] [[early_fragment_tests]]
-void surf_hybrid([[resource_table]] PipelineConstants &pipe,
+void surf_hybrid([[resource_table]] KernelGlobals &kg,
+                 [[resource_table]] PipelineConstants &pipe,
                  [[resource_table]] SurfaceHybrid &srt,
+                 [[resource_table]] gbuffer::PackParameters &gbuf_params,
                  [[resource_table]] LightEvalIterator & /*lights*/,
                  [[resource_table]] LightprobeRenderData & /*lightprobes*/,
                  [[resource_table]] LightprobePlaneRenderData & /*lightprobe_planes*/,
+                 [[resource_table]] CryptomatteOutput &cryptomatte,
+                 [[resource_table]] RenderPassOutput &render_passes,
+                 [[resource_table]] const draw::View &views,
+                 [[resource_table]] const draw::Infos & /*infos*/,
+                 [[resource_table]] const Uniform &uni,
+                 [[resource_table]] const Sampling &sampling,
+                 [[resource_table]] const UtilityTexture &util_tx,
+                 [[in]] const VertOutCommon &interp,
+                 [[in]] [[condition(is_curves)]] const VertOutCurves &curves_interp,
+                 [[in]] [[condition(is_pointcloud)]] const VertOutPointcloud &ptcloud_interp,
                  [[frag_coord]] const float4 frag_co,
                  [[out]] HybridFragOut &frag_out,
+                 [[bary_coord]] [[condition(use_barycentric)]] const float3 bary_co,
                  [[front_facing]] const bool front_face)
 {
-  init_globals(front_face);
+  draw::ID id{interp.resource_id_raw};
+  const uint resource_id = id.resource_id<1>();
 
-  float noise = utility_tx_fetch(utility_tx, frag_co.xy, UTIL_BLUE_NOISE_LAYER).r;
-  float closure_rand = fract(noise + sampling_rng_1D_get(SAMPLING_CLOSURE));
+  const ViewMatrices view = views.get(0);
 
-  g_thickness = Thickness::from(nodetree_thickness(), thickness_mode);
+  float3 barycentric_co = float3(0.0f);
+  if (pipe.use_barycentric) [[static_branch]] {
+    barycentric_co = bary_co;
+  }
 
-  fragment_displacement();
+  ShadingData sd = init_globals(pipe, uni, interp, view, front_face, frag_co);
+  if (pipe.is_mesh) [[static_branch]] {
+    init_globals_mesh(interp, sd, barycentric_co);
+  }
+  else if (pipe.is_curves) [[static_branch]] {
+    init_globals_curves(interp, curves_interp, sd, view);
+  }
+  else if (pipe.is_pointcloud) [[static_branch]] {
+    init_globals_pointcloud(ptcloud_interp, sd);
+  }
 
-  nodetree_surface(closure_rand);
+  float noise = util_tx.fetch(frag_co.xy, UTIL_BLUE_NOISE_LAYER).r;
+  float closure_rand = fract(noise + sampling.rng_1D_get(SAMPLING_CLOSURE));
 
-  g_holdout = saturate(g_holdout);
+  sd.thickness = Thickness::from(nodetree_thickness(kg, sd),
+                                 ThicknessMode(kg.nt.node_tree.thickness_mode));
+
+  fragment_displacement(kg, sd);
+
+  nodetree_surface(kg, sd, closure_rand);
+
+  sd.holdout = saturate(sd.holdout);
 
   /** Transparency weight is already applied through dithering, remove it from other closures. */
-  float alpha = 1.0f - average(g_transmittance);
+  float alpha = 1.0f - average(sd.transmittance);
   float alpha_rcp = safe_rcp(alpha);
 
+  ObjectInfos object_infos = kg.object_infos_get(sd);
+
   /* Object holdout. */
-  eObjectInfoFlag ob_flag = drw_object_infos().flag;
+  eObjectInfoFlag ob_flag = object_infos.flag;
   if (flag_test(ob_flag, OBJECT_HOLDOUT)) {
     /* alpha is set from rejected pixels / dithering. */
-    g_holdout = 1.0f;
+    sd.holdout = 1.0f;
 
     /* Set alpha to 0.0 so that lighting is not computed. */
     alpha_rcp = 0.0f;
   }
 
-  g_emission *= alpha_rcp;
+  sd.emission *= alpha_rcp;
 
   int2 out_texel = int2(frag_co.xy);
 
-  ObjectInfos object_infos = drw_object_infos();
   bool use_light_linking = receiver_light_set_get(object_infos) != 0;
-  bool use_terminator_offset = object_infos.shadow_terminator_normal_offset > 0.0;
+  bool use_terminator_offset = object_infos.shadow_terminator_normal_offset > 0.0f;
 
   /* ----- Render Passes output ----- */
 
   /* Some render pass can be written during the gbuffer pass. Light passes are written later. */
-  if (imageSize(rp_cryptomatte_img).x > 1) {
-    const auto &nt = buffer_get(eevee_nodetree, node_tree);
-    float4 cryptomatte_output = float4(
-        cryptomatte_object_buf[drw_resource_id()], nt.crypto_hash, 0.0f);
-    imageStoreFast(rp_cryptomatte_img, out_texel, cryptomatte_output);
+  cryptomatte.store(out_texel, kg.nt.node_tree.crypto_hash, resource_id);
+  render_passes.store_color(
+      out_texel, uni.uniform_buf.render_pass.emission_id, float4(sd.emission, 1.0f));
+
+  if (pipe.use_lighting_nodes) [[static_branch]] {
+    float light_sample_rcp = safe_rcp(float(sd.light_accum.light_accumulation_count));
+    sd.light_accum.diffuse_color *= light_sample_rcp;
+    sd.light_accum.diffuse_light *= alpha_rcp;
+    sd.light_accum.glossy_color *= light_sample_rcp;
+    sd.light_accum.glossy_light *= alpha_rcp;
+    sd.light_accum.transmission_color *= light_sample_rcp;
+    sd.light_accum.transmission_light *= alpha_rcp;
+
+    if (uni.uniform_buf.render_pass.diffuse_light_id >= 0 &&
+        uni.uniform_buf.render_pass.diffuse_color_id >= 0)
+    {
+      render_passes.store_color(out_texel,
+                                uni.uniform_buf.render_pass.diffuse_light_id,
+                                float4(sd.light_accum.diffuse_light, 1.0f));
+      render_passes.store_color(out_texel,
+                                uni.uniform_buf.render_pass.diffuse_color_id,
+                                float4(sd.light_accum.diffuse_color, 1.0f));
+    }
+    else {
+      sd.emission += sd.light_accum.diffuse_light;
+    }
+
+    if (uni.uniform_buf.render_pass.specular_light_id >= 0 &&
+        uni.uniform_buf.render_pass.specular_color_id >= 0)
+    {
+      render_passes.store_color(
+          out_texel,
+          uni.uniform_buf.render_pass.specular_light_id,
+          float4(sd.light_accum.glossy_light + sd.light_accum.transmission_light, 1.0f));
+      /* TODO(fclem): Adding color passes together is wrong. Split the passes. */
+      render_passes.store_color(
+          out_texel,
+          uni.uniform_buf.render_pass.specular_color_id,
+          float4(sd.light_accum.glossy_color + sd.light_accum.transmission_color, 1.0f));
+    }
+    else {
+      sd.emission += sd.light_accum.glossy_light;
+      sd.emission += sd.light_accum.transmission_light;
+    }
+
+#if 0 /* TODO Transmission pass */
+    if (uni.uniform_buf.render_pass.transmission_light_id >= 0 &&
+        uni.uniform_buf.render_pass.transmission_color_id >= 0)
+    {
+      render_passes.store_color(out_texel,
+                                uni.uniform_buf.render_pass.transmission_light_id,
+                                float4(sd.light_accum.transmission_light, 1.0f));
+      render_passes.store_color(out_texel,
+                                uni.uniform_buf.render_pass.transmission_color_id,
+                                float4(sd.light_accum.transmission_color, 1.0f));
+    }
+    else {
+      sd.emission += sd.light_accum.transmission_light;
+    }
+#endif
   }
-  output_renderpass_color(uniform_buf.render_pass.emission_id, float4(g_emission, 1.0f));
 
   /* ----- GBuffer output ----- */
 
   gbuffer::InputClosures gbuf_data;
+  /* Make sure we do not read uninitialized data (see #159161). */
+  if (pipe.closure_bin_count == 0) [[static_branch]] {
+    gbuf_data.closure[0] = ClosureUndetermined{};
+  }
   for (int i = 0; i < 3; i++) [[unroll]] {
     if (pipe.closure_bin_count > i) [[static_branch]] {
-      gbuf_data.closure[i] = g_closure_get_resolved(i, alpha_rcp);
+      gbuf_data.closure[i] = sd.closure_get_resolved(kg.pipe, i, alpha_rcp);
     }
   }
   const bool use_object_id = pipe.use_sss || use_light_linking || use_terminator_offset;
 
-  float3 gbuffer_dither = sampling_rng_3D_get(SAMPLING_GBUFFER_U);
-  gbuffer::Packed gbuf = gbuffer::pack(gbuf_data, g_data.Ng, g_data.N, g_thickness, use_object_id);
+  float3 gbuffer_dither = sampling.rng_3D_get(SAMPLING_GBUFFER_U);
+  gbuffer::Packed gbuf = gbuffer::pack(
+      gbuf_params, gbuf_data, sd.Ng, sd.N, sd.thickness, use_object_id);
 
   /* Output header and first closure using frame-buffer attachment. */
   frag_out.gbuf_header = gbuf.header;
@@ -204,63 +269,59 @@ void surf_hybrid([[resource_table]] PipelineConstants &pipe,
   frag_out.gbuf_normal = gbuf.normal[0];
 
   /* Output remaining closures using image store. */
-#if GBUFFER_LAYER_MAX >= 2 && !defined(GBUFFER_SIMPLE_CLOSURE_LAYOUT)
-  if (flag_test(gbuf.used_layers, CLOSURE_DATA_2)) {
-    srt.write_closure_data(out_texel,
-                           2,
-                           gbuffer::closure_data_layer_dither_flush_to_zero(
-                               gbuf.closure[2], frag_co.xy, 2u, gbuffer_dither));
+  if (gbuf_params.gbuffer_layer_max >= 2) [[static_branch]] {
+    if (!gbuf_params.gbuffer_simple_layout) [[static_branch]] {
+      if (flag_test(gbuf.used_layers, CLOSURE_DATA_2)) {
+        srt.write_closure_data(out_texel,
+                               2,
+                               gbuffer::closure_data_layer_dither_flush_to_zero(
+                                   gbuf.closure[2], frag_co.xy, 2u, gbuffer_dither));
+      }
+      if (flag_test(gbuf.used_layers, CLOSURE_DATA_3)) {
+        srt.write_closure_data(out_texel,
+                               3,
+                               gbuffer::closure_data_layer_dither_flush_to_zero(
+                                   gbuf.closure[3], frag_co.xy, 3u, gbuffer_dither));
+      }
+    }
+    if (flag_test(gbuf.used_layers, NORMAL_DATA_1)) {
+      srt.write_normal_data(out_texel, 1, gbuf.normal[1]);
+    }
   }
-  if (flag_test(gbuf.used_layers, CLOSURE_DATA_3)) {
-    srt.write_closure_data(out_texel,
-                           3,
-                           gbuffer::closure_data_layer_dither_flush_to_zero(
-                               gbuf.closure[3], frag_co.xy, 3u, gbuffer_dither));
+  if (gbuf_params.gbuffer_layer_max >= 3) [[static_branch]] {
+    if (flag_test(gbuf.used_layers, CLOSURE_DATA_4)) {
+      srt.write_closure_data(out_texel,
+                             4,
+                             gbuffer::closure_data_layer_dither_flush_to_zero(
+                                 gbuf.closure[4], frag_co.xy, 4u, gbuffer_dither));
+    }
+    if (flag_test(gbuf.used_layers, CLOSURE_DATA_5)) {
+      srt.write_closure_data(out_texel,
+                             5,
+                             gbuffer::closure_data_layer_dither_flush_to_zero(
+                                 gbuf.closure[5], frag_co.xy, 5u, gbuffer_dither));
+    }
+    if (flag_test(gbuf.used_layers, NORMAL_DATA_2)) {
+      srt.write_normal_data(out_texel, 2, gbuf.normal[2]);
+    }
   }
-#endif
-#if GBUFFER_LAYER_MAX >= 3
-  if (flag_test(gbuf.used_layers, CLOSURE_DATA_4)) {
-    srt.write_closure_data(out_texel,
-                           4,
-                           gbuffer::closure_data_layer_dither_flush_to_zero(
-                               gbuf.closure[4], frag_co.xy, 4u, gbuffer_dither));
-  }
-  if (flag_test(gbuf.used_layers, CLOSURE_DATA_5)) {
-    srt.write_closure_data(out_texel,
-                           5,
-                           gbuffer::closure_data_layer_dither_flush_to_zero(
-                               gbuf.closure[5], frag_co.xy, 5u, gbuffer_dither));
-  }
-#endif
 
-#if GBUFFER_LAYER_MAX >= 2
-  if (flag_test(gbuf.used_layers, NORMAL_DATA_1)) {
-    srt.write_normal_data(out_texel, 1, gbuf.normal[1]);
+  if (pipe.use_additional_data) [[static_branch]] {
+    if (flag_test(gbuf.used_layers, ADDITIONAL_DATA)) {
+      srt.write_normal_data(
+          out_texel, uni.pipeline_buf.gbuffer_additional_data_layer_id, gbuf.additional_info);
+    }
   }
-#endif
-#if GBUFFER_LAYER_MAX >= 3
-  if (flag_test(gbuf.used_layers, NORMAL_DATA_2)) {
-    srt.write_normal_data(out_texel, 2, gbuf.normal[2]);
-  }
-#endif
-
-#if defined(GBUFFER_HAS_REFRACTION) || defined(GBUFFER_HAS_SUBSURFACE) || \
-    defined(GBUFFER_HAS_TRANSLUCENT)
-  if (flag_test(gbuf.used_layers, ADDITIONAL_DATA)) {
-    srt.write_normal_data(
-        out_texel, pipeline_buf.gbuffer_additional_data_layer_id, gbuf.additional_info);
-  }
-#endif
 
   if (flag_test(gbuf.used_layers, OBJECT_ID)) {
-    srt.write_header_data(out_texel, 1, drw_resource_id());
+    srt.write_header_data(out_texel, 1, resource_id);
   }
 
   /* ----- Radiance output ----- */
 
   /* Only output emission during the gbuffer pass. */
-  frag_out.radiance = float4(g_emission, 0.0f);
-  frag_out.radiance.rgb *= 1.0f - g_holdout;
-  frag_out.radiance.a = g_holdout;
+  frag_out.radiance = float4(sd.emission, 0.0f);
+  frag_out.radiance.rgb *= 1.0f - sd.holdout;
+  frag_out.radiance.a = sd.holdout;
 }
 }  // namespace eevee

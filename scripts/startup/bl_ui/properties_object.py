@@ -72,9 +72,10 @@ class OBJECT_PT_transform(ObjectButtonsPanel, Panel):
             row.prop(ob, "rotation_euler", text="Rotation")
             row.use_property_decorate = False
             row.prop(ob, "lock_rotation", text="", emboss=False, icon='DECORATE_UNLOCKED')
+
         row = layout.row(align=True)
         row.prop(ob, "rotation_mode", text="Mode")
-        row.label(text="", icon='BLANK1')
+        row.menu("ANIM_MT_rotation_mode_convert", text="", icon='DOWNARROW_HLT')
 
         col = layout.column()
         row = col.row(align=True)
@@ -177,9 +178,10 @@ class COLLECTION_MT_context_menu(Menu):
     def draw(self, _context):
         layout = self.layout
 
-        layout.operator("object.collection_unlink", icon='X')
         layout.operator("object.collection_objects_select")
         layout.operator("object.instance_offset_from_cursor")
+        layout.separator()
+        layout.operator("object.collection_unlink", icon='X')
 
 
 class OBJECT_PT_collections(ObjectButtonsPanel, Panel):
@@ -226,9 +228,19 @@ class OBJECT_PT_display(ObjectButtonsPanel, Panel):
 
         obj = context.object
         obj_type = obj.type
-        is_geometry = (obj_type in {'MESH', 'CURVE', 'SURFACE', 'META', 'FONT', 'VOLUME', 'CURVES', 'POINTCLOUD'})
-        has_bounds = (is_geometry or obj_type in {'LATTICE', 'ARMATURE'})
-        is_wire = (obj_type in {'CAMERA', 'EMPTY'})
+        # Empties can have evaluated geometry
+        is_geometry = (
+            obj_type in {
+                'EMPTY',
+                'MESH',
+                'CURVE',
+                'SURFACE',
+                'META',
+                'FONT',
+                'VOLUME',
+                'CURVES',
+                'POINTCLOUD'})
+        has_bounds = (is_geometry or obj_type in {'LATTICE', 'ARMATURE', 'LIGHT_PROBE'})
         is_empty_image = (obj_type == 'EMPTY' and obj.empty_display_type == 'IMAGE')
         is_dupli = (obj.instance_type != 'NONE')
         is_gpencil = (obj_type == 'GREASEPENCIL')
@@ -250,9 +262,9 @@ class OBJECT_PT_display(ObjectButtonsPanel, Panel):
         # if obj_type == 'MESH' or is_empty_image:
         #    col.prop(obj, "show_transparent", text="Transparency")
         sub = layout.column()
-        if is_wire:
-            # wire objects only use the max. display type for duplis
-            sub.active = is_dupli
+        # wire objects only use the max. display type for duplis
+        # and empties with geometry nodes modifier
+        sub.active = obj_type != 'CAMERA'
         sub.prop(obj, "display_type", text="Display As")
 
         if is_geometry or is_dupli or is_empty_image or is_gpencil:
@@ -458,7 +470,7 @@ class OBJECT_PT_visibility(ObjectButtonsPanel, Panel):
 
         layout.separator()
         col = layout.column(heading="Mask")
-        col.prop(ob, "is_holdout")
+        col.prop(ob, "is_holdout", toggle=False)
 
 
 def has_geometry_visibility(ob):

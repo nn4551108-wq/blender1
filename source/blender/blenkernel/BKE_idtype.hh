@@ -15,19 +15,22 @@
 #include "BLI_color_types.hh"
 #include "BLI_function_ref.hh"
 #include "BLI_implicit_sharing_ptr.hh"
-#include "BLI_sys_types.h"
+#include "BLI_string_ref.hh"
+#include "BLI_sys_types.hh"
 
 #include "DNA_ID.h"
 
 namespace blender {
 
 struct AssetTypeInfo;
+struct AssetWeakReference;
 struct BPathForeachPathData;
 struct BlendDataReader;
 struct BlendLibReader;
 struct BlendWriter;
 struct LibraryForeachIDData;
 struct Main;
+struct ReportList;
 
 /** IDTypeInfo.flags. */
 enum {
@@ -95,6 +98,9 @@ using IDTypeCopyDataFunction = void (*)(
 
 using IDTypeFreeDataFunction = void (*)(ID *id);
 
+/** \param reports: May be null. */
+using IDTypeSanitizeDataFunction = void (*)(ID *id, ReportList *reports);
+
 /** \param flags: See BKE_lib_id.hh's LIB_ID_MAKELOCAL_... flags. */
 using IDTypeMakeLocalFunction = void (*)(Main *bmain, ID *id, int flags);
 
@@ -124,6 +130,9 @@ struct IDTypeForeachColorFunctionCallback {
 };
 using IDTypeForeachColorFunction = void (*)(ID *id, const IDTypeForeachColorFunctionCallback &cb);
 
+using IDTypeForeachAssetWeakReferenceFunction =
+    void (*)(ID *id, FunctionRef<void(AssetWeakReference &weak_ref)> fn);
+
 /**
  * Callback returning the address of the pointer to the owner ID,
  * for embedded (and Shape-key) ones.
@@ -133,6 +142,19 @@ using IDTypeForeachColorFunction = void (*)(ID *id, const IDTypeForeachColorFunc
  * copying an ID and all of its embedded data.
  */
 using IDTypeEmbeddedOwnerPointerGetFunction = ID **(*)(ID * id, bool debug_relationship_assert);
+
+/**
+ * Callback for an embedded ID owned by an ID. \a embedded_id_p points to the embedded ID, which
+ * may be null. \a id_type is the type of embedded ID, and \a rna_identifier the property of the
+ * owner to access it in RNA.
+ *
+ * \a embedded_id_p itself is null when the slot must be skipped for this ID. The callback is still
+ * called so that all IDs of the same type have the same slots, in the same order.
+ */
+using IDTypeForeachEmbeddedIDFunctionCallback =
+    FunctionRef<void(ID **embedded_id_p, ID_Type id_type, StringRefNull rna_identifier)>;
+using IDTypeForeachEmbeddedIDFunction = void (*)(ID *id,
+                                                 IDTypeForeachEmbeddedIDFunctionCallback fn);
 
 using IDTypeBlendWriteFunction = void (*)(BlendWriter *writer, ID *id, const void *id_address);
 using IDTypeBlendReadDataFunction = void (*)(BlendDataReader *reader, ID *id);
@@ -220,6 +242,22 @@ struct IDTypeInfo {
   IDTypeFreeDataFunction free_data = InvalidPointer<IDTypeFreeDataFunction>();
 
   /**
+   * Optional support for repairing an invalid data-block's data.
+   * Any changes should report a warning.
+   *
+   * This may be slow, only run it on request, see #G_DEBUG_IO.
+   *
+   * \note Part of the intent of this feature is for developers to be able to
+   * easily detect of a bug is caused by invalid data-blocks, examples include:
+   * a mesh with duplicate edges, invalid UTF8 encoding in text.
+   *
+   * - It shouldn't be used as a way to side-step fixing underlying bugs.
+   * - As this runs late in the reading process, it shouldn't be used to handle
+   *   low-level blend-file corruption where file-reading is typically aborted.
+   */
+  IDTypeSanitizeDataFunction sanitize_data = InvalidPointer<IDTypeSanitizeDataFunction>();
+
+  /**
    * Make a linked data-block local. May be NULL if default behavior from
    * `BKE_lib_id_make_local_generic()` is enough.
    */
@@ -249,10 +287,22 @@ struct IDTypeInfo {
       InvalidPointer<IDTypeForeachColorFunction>();
 
   /**
+   * Iterator to edit all asset weak references of given ID.
+   */
+  IDTypeForeachAssetWeakReferenceFunction foreach_asset_weak_reference =
+      InvalidPointer<IDTypeForeachAssetWeakReferenceFunction>();
+
+  /**
    * For embedded IDs, return the address of the pointer to their owner ID.
    */
   IDTypeEmbeddedOwnerPointerGetFunction owner_pointer_get =
       InvalidPointer<IDTypeEmbeddedOwnerPointerGetFunction>();
+
+  /**
+   * Iterator over the embedded IDs owned by this ID, see #ID_FLAG_EMBEDDED_DATA.
+   */
+  IDTypeForeachEmbeddedIDFunction foreach_embedded_id =
+      InvalidPointer<IDTypeForeachEmbeddedIDFunction>();
 
   /* ********** Callbacks for reading and writing .blend files. ********** */
 
@@ -338,6 +388,7 @@ extern IDTypeInfo IDType_ID_CV;
 extern IDTypeInfo IDType_ID_PT;
 extern IDTypeInfo IDType_ID_VO;
 extern IDTypeInfo IDType_ID_GP;
+extern IDTypeInfo IDType_ID_OV;
 
 /** Empty shell mostly, but needed for read code. */
 extern IDTypeInfo IDType_ID_LINK_PLACEHOLDER;
@@ -482,5 +533,17 @@ short BKE_idtype_idcode_iter_step(int *idtype_index);
 void BKE_idtype_id_foreach_cache(ID *id,
                                  IDTypeForeachCacheFunctionCallback function_callback,
                                  void *user_data);
+
+/**
+ * Wrappers around #IDTypeInfo foreach_embedded_id. The first variant includes null pointers, the
+ * second only existing embedded IDs.
+ */
+void BKE_idtype_id_foreach_embedded_id_p(ID *id, IDTypeForeachEmbeddedIDFunctionCallback fn);
+void BKE_idtype_id_foreach_embedded_id(ID *id, FunctionRef<void(ID &embedded_id)> fn);
+/**
+ * Call \a fn with the pointers to matching embedded IDs of two IDs of the same type.
+ */
+void BKE_idtype_id_foreach_embedded_id_pair(
+    ID *id_a, ID *id_b, FunctionRef<void(ID **embedded_a_p, ID **embedded_b_p)> fn);
 
 }  // namespace blender

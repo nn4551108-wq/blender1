@@ -6,12 +6,12 @@
  * \ingroup animrig
  */
 
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_map.hh"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 #include "BLI_string_utils.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 #include "BLT_translation.hh"
 
@@ -19,10 +19,14 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BKE_animsys.h"
+#include "BKE_animsys.hh"
+#include "BKE_dynamic_override.hh"
+#include "BKE_global.hh"
 #include "BKE_idprop.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_lib_override.hh"
+
+#include "RNA_path.hh"
 
 #include "ANIM_armature_iter.hh"
 #include "ANIM_bone_collections.hh"
@@ -30,6 +34,7 @@
 
 #include "intern/bone_collections_internal.hh"
 
+#include <algorithm>
 #include <cstring>
 
 namespace blender {
@@ -87,7 +92,8 @@ void ANIM_bonecoll_free(BoneCollection *bcoll, const bool do_id_user_count)
  * Construct the mapping from the bones to this collection.
  *
  * This assumes that the bones do not have such a pointer yet, i.e. calling this
- * twice for the same bone collection will cause duplicate pointers. */
+ * twice for the same bone collection will cause duplicate pointers.
+ */
 static void add_reverse_pointers(BoneCollection *bcoll)
 {
   for (BoneCollectionMember &member : bcoll->bones) {
@@ -138,11 +144,7 @@ static void bonecoll_ensure_name_unique(bArmature *armature, BoneCollection *bco
     return false;
   };
 
-  BLI_uniquename_cb(bonecoll_name_is_duplicate,
-                    DATA_(bonecoll_default_name),
-                    '.',
-                    bcoll->name,
-                    sizeof(bcoll->name));
+  BLI_uniquename_cb(bonecoll_name_is_duplicate, DATA_(bonecoll_default_name), '.', bcoll->name);
 }
 
 /**
@@ -156,10 +158,11 @@ static void bonecoll_insert_at_index(bArmature *armature, BoneCollection *bcoll,
 {
   BLI_assert(index <= armature->collection_array_num);
 
-  armature->collection_array = reinterpret_cast<BoneCollection **>(
-      MEM_realloc_uninitialized_id(armature->collection_array,
-                                   sizeof(BoneCollection *) * (armature->collection_array_num + 1),
-                                   __func__));
+  BoneCollection **collection_array = MEM_new_array_uninitialized<BoneCollection *>(
+      armature->collection_array_num + 1, __func__);
+  std::copy_n(armature->collection_array, armature->collection_array_num, collection_array);
+  MEM_delete(armature->collection_array);
+  armature->collection_array = collection_array;
 
   /* To keep the memory consistent, insert the new element at the end of the
    * now-grown array, then rotate it into place. */
@@ -585,7 +588,10 @@ bool ANIM_armature_bonecoll_move(bArmature *armature, BoneCollection *bcoll, con
   return true;
 }
 
-void ANIM_armature_bonecoll_name_set(bArmature *armature, BoneCollection *bcoll, const char *name)
+void ANIM_armature_bonecoll_name_set(Main &bmain,
+                                     bArmature *armature,
+                                     BoneCollection *bcoll,
+                                     const char *name)
 {
   char old_name[sizeof(bcoll->name)];
 
@@ -602,10 +608,34 @@ void ANIM_armature_bonecoll_name_set(bArmature *armature, BoneCollection *bcoll,
 
   bonecoll_ensure_name_unique(armature, bcoll);
 
+  if (armature->runtime->active_collection == bcoll) {
+    STRNCPY(armature->active_collection_name, bcoll->name);
+  }
+
+  /* Fix all the animation data and dynoverrides which may link to this. */
+  const DriverMap driver_map = BKE_animdata_build_driver_target_map(bmain);
+  const std::string old_infix = RNA_path_name_to_infix(old_name);
+  const std::string new_infix = RNA_path_name_to_infix(bcoll->name);
+
   /* Bone collections can be reached via .collections (4.0+) and .collections_all (4.1+).
    * Animation data from 4.0 should have been versioned to only use `.collections_all`. */
-  BKE_animdata_fix_paths_rename_all(&armature->id, "collections", old_name, bcoll->name);
-  BKE_animdata_fix_paths_rename_all(&armature->id, "collections_all", old_name, bcoll->name);
+  for (const StringRef prefix : {"collections", "collections_all"}) {
+    BKE_animdata_fix_paths(armature->id,
+                           prefix,
+                           old_infix,
+                           new_infix,
+                           /*verify_paths=*/true,
+                           driver_map);
+    bke::dynoverride::fix_rna_paths_rename(bmain,
+                                           armature->id,
+                                           prefix,
+                                           old_infix,
+                                           new_infix,
+                                           0,
+                                           0,
+                                           /*verify_paths=*/true,
+                                           /*infix_is_name=*/false);
+  }
 }
 
 void ANIM_armature_bonecoll_remove_from_index(bArmature *armature, int index)
@@ -1095,8 +1125,7 @@ void ANIM_armature_bonecoll_show_from_bone(bArmature *armature, const Bone *bone
    *
    * Since bones without collection are considered visible,
    * bone->runtime.collections.first is certainly a valid pointer. */
-  BoneCollectionReference *ref = static_cast<BoneCollectionReference *>(
-      bone->runtime.collections.first);
+  BoneCollectionReference *ref = bone->runtime.collections.first();
   ref->bcoll->flags |= BONE_COLLECTION_VISIBLE;
 }
 
@@ -1110,8 +1139,7 @@ void ANIM_armature_bonecoll_show_from_ebone(bArmature *armature, const EditBone 
    *
    * Since bones without collection are considered visible,
    * ebone->bone_collections.first is certainly a valid pointer. */
-  BoneCollectionReference *ref = static_cast<BoneCollectionReference *>(
-      ebone->bone_collections.first);
+  BoneCollectionReference *ref = ebone->bone_collections.first();
   ref->bcoll->flags |= BONE_COLLECTION_VISIBLE;
 }
 

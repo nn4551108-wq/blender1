@@ -21,11 +21,12 @@
 
 #include "BLT_translation.hh"
 
-#include "BLI_listbase.h"
-#include "BLI_math_base.h"
-#include "BLI_noise.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_base.hh"
+#include "BLI_math_base_c.hh"
 #include "BLI_noise.hh"
-#include "BLI_utildefines.h"
+#include "BLI_noise_c.hh"
+#include "BLI_utildefines.hh"
 
 #include "BKE_fcurve.hh"
 
@@ -123,6 +124,17 @@ static void fcm_generator_new_data(void *mdata)
   cp[1] = 1; /* gradient */
 }
 
+static void fcm_generator_coefficients_resize(FMod_Generator *data, const int arraysize_new)
+{
+  float *coefficients = MEM_new_array_uninitialized<float>(arraysize_new, __func__);
+  const int copy_num = std::min(int(data->arraysize), arraysize_new);
+  std::copy_n(data->coefficients, copy_num, coefficients);
+  std::fill_n(coefficients + copy_num, arraysize_new - copy_num, 0.0f);
+  MEM_delete(data->coefficients);
+  data->coefficients = coefficients;
+  data->arraysize = arraysize_new;
+}
+
 static void fcm_generator_verify(FModifier *fcm)
 {
   FMod_Generator *data = static_cast<FMod_Generator *>(fcm->data);
@@ -134,9 +146,7 @@ static void fcm_generator_verify(FModifier *fcm)
       const int arraysize_new = data->poly_order + 1;
       /* arraysize needs to be order+1, so resize if not */
       if (data->arraysize != arraysize_new) {
-        data->coefficients = static_cast<float *>(
-            MEM_realloc_zeroed(data->coefficients, sizeof(float) * arraysize_new));
-        data->arraysize = arraysize_new;
+        fcm_generator_coefficients_resize(data, arraysize_new);
       }
       break;
     }
@@ -145,9 +155,7 @@ static void fcm_generator_verify(FModifier *fcm)
       const int arraysize_new = data->poly_order * 2;
       /* arraysize needs to be (2 * order), so resize if not */
       if (data->arraysize != arraysize_new) {
-        data->coefficients = static_cast<float *>(
-            MEM_realloc_zeroed(data->coefficients, sizeof(float) * arraysize_new));
-        data->arraysize = arraysize_new;
+        fcm_generator_coefficients_resize(data, arraysize_new);
       }
       break;
     }
@@ -983,7 +991,7 @@ static float fcm_stepped_time(const FCurve * /*fcu*/,
 
 static FModifierTypeInfo FMI_STEPPED = {
     /*type*/ FMODIFIER_TYPE_STEPPED,
-    /*size*/ sizeof(FMod_Limits),
+    /*size*/ sizeof(FMod_Stepped),
     /*acttype*/ FMI_TYPE_GENERATE_CURVE,
     /*requires_flag*/ FMI_REQUIRES_RUNTIME_CHECK, /* XXX... err... */
     /*name*/ CTX_N_(BLT_I18NCONTEXT_ID_ACTION, "Stepped"),
@@ -1084,7 +1092,7 @@ static void fcm_smooth_evaluate(
   prev_value = fcm_smooth_frame(fcu, fcm, prev_frame, prev_value);
   next_value = fcm_smooth_frame(fcu, fcm, next_frame, prev_value);
 
-  *cvalue = interpf(next_value, prev_value, evaltime - prev_frame);
+  *cvalue = math::interpolate(prev_value, next_value, evaltime - prev_frame);
 }
 
 static FModifierTypeInfo FMI_SMOOTH = {
@@ -1223,6 +1231,17 @@ FModifier *add_fmodifier(ListBaseT<FModifier> *modifiers, int type, FCurve *owne
   return fcm;
 }
 
+static void *fmodifier_data_copy(const FModifierTypeInfo *fmi, const void *data)
+{
+  if (!fmi || !data) {
+    BLI_assert(data == nullptr);
+    return nullptr;
+  }
+  void *dst = MEM_new_uninitialized(fmi->size, fmi->struct_name);
+  memcpy(dst, data, fmi->size);
+  return dst;
+}
+
 FModifier *copy_fmodifier(const FModifier *src)
 {
   const FModifierTypeInfo *fmi = fmodifier_get_typeinfo(src);
@@ -1239,7 +1258,7 @@ FModifier *copy_fmodifier(const FModifier *src)
   dst->curve = nullptr;
 
   /* make a new copy of the F-Modifier's data */
-  dst->data = MEM_dupalloc_void(src->data);
+  dst->data = fmodifier_data_copy(fmi, src->data);
 
   /* only do specific constraints if required */
   if (fmi && fmi->copy_data) {
@@ -1261,14 +1280,13 @@ void copy_fmodifiers(ListBaseT<FModifier> *dst, const ListBaseT<FModifier> *src)
   dst->clear_no_delete();
   BLI_duplicatelist(dst, src);
 
-  for (fcm = static_cast<FModifier *>(dst->first), srcfcm = static_cast<FModifier *>(src->first);
-       fcm && srcfcm;
+  for (fcm = dst->first(), srcfcm = src->first(); fcm && srcfcm;
        srcfcm = srcfcm->next, fcm = fcm->next)
   {
     const FModifierTypeInfo *fmi = fmodifier_get_typeinfo(fcm);
 
     /* make a new copy of the F-Modifier's data */
-    fcm->data = MEM_dupalloc_void(fcm->data);
+    fcm->data = fmodifier_data_copy(fmi, srcfcm->data);
     fcm->curve = nullptr;
 
     /* only do specific constraints if required */
@@ -1329,7 +1347,7 @@ void free_fmodifiers(ListBaseT<FModifier> *modifiers)
   }
 
   /* free each modifier in order - modifier is unlinked from list and freed */
-  for (fcm = static_cast<FModifier *>(modifiers->first); fcm; fcm = fmn) {
+  for (fcm = modifiers->first(); fcm; fcm = fmn) {
     fmn = fcm->next;
     remove_fmodifier(modifiers, fcm);
   }
@@ -1338,7 +1356,7 @@ void free_fmodifiers(ListBaseT<FModifier> *modifiers)
 FModifier *find_active_fmodifier(ListBaseT<FModifier> *modifiers)
 {
   /* sanity checks */
-  if (ELEM(nullptr, modifiers, modifiers->first)) {
+  if (ELEM(nullptr, modifiers, modifiers->first())) {
     return nullptr;
   }
 
@@ -1356,7 +1374,7 @@ FModifier *find_active_fmodifier(ListBaseT<FModifier> *modifiers)
 void set_active_fmodifier(ListBaseT<FModifier> *modifiers, FModifier *fcm)
 {
   /* sanity checks */
-  if (ELEM(nullptr, modifiers, modifiers->first)) {
+  if (ELEM(nullptr, modifiers, modifiers->first())) {
     return;
   }
 
@@ -1375,11 +1393,11 @@ bool list_has_suitable_fmodifier(const ListBaseT<FModifier> *modifiers, int mtyp
 {
   /* if there are no specific filtering criteria, just skip */
   if ((mtype == 0) && (acttype == 0)) {
-    return (modifiers && modifiers->first);
+    return (modifiers && modifiers->first());
   }
 
   /* sanity checks */
-  if (ELEM(nullptr, modifiers, modifiers->first)) {
+  if (ELEM(nullptr, modifiers, modifiers->first())) {
     return false;
   }
 
@@ -1411,7 +1429,7 @@ bool list_has_suitable_fmodifier(const ListBaseT<FModifier> *modifiers, int mtyp
 uint evaluate_fmodifiers_storage_size_per_modifier(const ListBaseT<FModifier> *modifiers)
 {
   /* Sanity checks. */
-  if (ELEM(nullptr, modifiers, modifiers->first)) {
+  if (ELEM(nullptr, modifiers, modifiers->first())) {
     return 0;
   }
 
@@ -1487,7 +1505,7 @@ float evaluate_time_fmodifiers(FModifiersStackStorage *storage,
                                float evaltime)
 {
   /* sanity checks */
-  if (ELEM(nullptr, modifiers, modifiers->last)) {
+  if (ELEM(nullptr, modifiers, modifiers->last())) {
     return evaltime;
   }
 
@@ -1506,9 +1524,7 @@ float evaluate_time_fmodifiers(FModifiersStackStorage *storage,
    * (such as multiple 'stepped' modifiers in sequence, causing different stepping rates)
    */
   uint fcm_index = storage->modifier_count - 1;
-  for (FModifier *fcm = static_cast<FModifier *>(modifiers->last); fcm;
-       fcm = fcm->prev, fcm_index--)
-  {
+  for (FModifier *fcm = modifiers->last(); fcm; fcm = fcm->prev, fcm_index--) {
     const FModifierTypeInfo *fmi = fmodifier_get_typeinfo(fcm);
 
     if (fmi == nullptr) {
@@ -1530,7 +1546,7 @@ float evaluate_time_fmodifiers(FModifiersStackStorage *storage,
           float nval = fmi->evaluate_modifier_time(fcu, fcm, cvalue, evaltime, storage_ptr);
 
           float influence = eval_fmodifier_influence(fcm, evaltime);
-          evaltime = interpf(nval, evaltime, influence);
+          evaltime = math::interpolate(evaltime, nval, influence);
         }
       }
     }
@@ -1549,7 +1565,7 @@ void evaluate_value_fmodifiers(FModifiersStackStorage *storage,
   FModifier *fcm;
 
   /* sanity checks */
-  if (ELEM(nullptr, modifiers, modifiers->first)) {
+  if (ELEM(nullptr, modifiers, modifiers->first())) {
     return;
   }
 
@@ -1559,7 +1575,7 @@ void evaluate_value_fmodifiers(FModifiersStackStorage *storage,
 
   /* evaluate modifiers */
   uint fcm_index = 0;
-  for (fcm = static_cast<FModifier *>(modifiers->first); fcm; fcm = fcm->next, fcm_index++) {
+  for (fcm = modifiers->first(); fcm; fcm = fcm->next, fcm_index++) {
     const FModifierTypeInfo *fmi = fmodifier_get_typeinfo(fcm);
 
     if (fmi == nullptr) {
@@ -1580,7 +1596,7 @@ void evaluate_value_fmodifiers(FModifiersStackStorage *storage,
           fmi->evaluate_modifier(fcu, fcm, &nval, evaltime, storage_ptr);
 
           float influence = eval_fmodifier_influence(fcm, evaltime);
-          *cvalue = interpf(nval, *cvalue, influence);
+          *cvalue = math::interpolate(*cvalue, nval, influence);
         }
       }
     }
@@ -1595,7 +1611,7 @@ void fcurve_bake_modifiers(FCurve *fcu, int start, int end)
 
   /* sanity checks */
   /* TODO: make these tests report errors using reports not CLOG's */
-  if (ELEM(nullptr, fcu, fcu->modifiers.first)) {
+  if (ELEM(nullptr, fcu, fcu->modifiers.first())) {
     CLOG_ERROR(&LOG, "No F-Curve with F-Curve Modifiers to Bake");
     return;
   }

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #ifndef __APPLE__
-#  include "BLI_system.h"
+#  include "BLI_system.hh"
 #endif
 
 #include "MEM_guardedalloc.h"
@@ -122,10 +122,10 @@ static bool is_oidn_supported()
 static void node_draw_buttons(ui::Layout &layout, bContext * /*C*/, PointerRNA * /*ptr*/)
 {
 #ifndef WITH_OPENIMAGEDENOISE
-  layout.label(RPT_("Disabled. Built without OpenImageDenoise"), ICON_ERROR);
+  layout.label(RPT_("Disabled. Built without OpenImageDenoise"), ICON_STATUS_ERROR);
 #else
   if (!is_oidn_supported()) {
-    layout.label(RPT_("Disabled. Platform not supported"), ICON_ERROR);
+    layout.label(RPT_("Disabled. Platform not supported"), ICON_STATUS_ERROR);
   }
 #endif
 }
@@ -311,7 +311,7 @@ class DenoiseOperation : public NodeOperation {
     const CMPNodeDenoiseQuality node_quality = this->get_quality_mode();
 
     if (node_quality == CMP_NODE_DENOISE_QUALITY_SCENE) {
-      const eCompositorDenoiseQaulity scene_quality = context().get_denoise_quality();
+      const eCompositorDenoiseQuality scene_quality = context().get_denoise_quality();
       switch (scene_quality) {
 #    if OIDN_VERSION >= 20300
         case SCE_COMPOSITOR_DENOISE_FAST:
@@ -386,8 +386,10 @@ static void node_register()
   ntype.declare = node_declare;
   ntype.draw_buttons = node_draw_buttons;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeDenoise", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeDenoise",
+                         node_free_standard_storage<NodeDenoise>,
+                         node_copy_standard_storage<NodeDenoise>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

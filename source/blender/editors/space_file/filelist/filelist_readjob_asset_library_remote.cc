@@ -9,14 +9,17 @@
 #include <thread>
 
 #include "AS_asset_library.hh"
+#include "AS_asset_representation.hh"
 #include "AS_remote_library.hh"
 
-#include "BLI_listbase.h"
+#include "BLI_assert.hh"
+#include "BLI_listbase.hh"
+#include "BLI_map.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_set.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 #include "BLI_string_utils.hh"
 
+#include "BKE_blender_version.h"
 #include "BKE_global.hh"
 #include "BKE_idtype.hh"
 #include "BKE_preferences.h"
@@ -31,13 +34,18 @@ namespace blender {
 using RemoteLibraryLoadingStatus = asset_system::RemoteLibraryLoadingStatus;
 
 /* TODO handle \a progress. */
+/**
+ * \param already_downloaded_assets: Mapping from asset library-relative identifier to its
+ * AssetRepresentation. This function can update the AssetRepresentation based on the remote asset
+ * listing.
+ */
 static void filelist_readjob_remote_asset_library_index_read(
     FileListReadJob *job_params,
     RemoteLibraryRequest &request,
-    bool *stop,
+    const bool *stop,
     bool *do_update,
     float * /*progress*/,
-    const Set<StringRef> already_downloaded_asset_identifiers)
+    Map<StringRef, asset_system::AssetRepresentation *> &already_downloaded_assets)
 {
   using namespace ed::asset;
 
@@ -46,7 +54,7 @@ static void filelist_readjob_remote_asset_library_index_read(
   char dirpath[FILE_MAX];
   StringRef(request.dirpath).copy_utf8_truncated(dirpath);
 
-  BLI_path_normalize_dir(dirpath, sizeof(dirpath));
+  BLI_path_normalize_dir(dirpath);
   if (!BLI_is_dir(dirpath)) {
     return;
   }
@@ -61,23 +69,49 @@ static void filelist_readjob_remote_asset_library_index_read(
 
     const char *group_name = BKE_idtype_idcode_to_name(entry.idcode);
 
-    /* Skip assets that are already listed with the downloaded assets. */
-    const StringRefNull asset_file = entry.online_info.asset_file();
+    const bool blender_is_too_old = entry.online_info.min_version &&
+                                    (BLENDER_VERSION < *entry.online_info.min_version);
+    const bool blender_is_too_new = entry.online_info.until_version &&
+                                    (BLENDER_VERSION >= *entry.online_info.until_version);
+
+    /* For assets already on disk, stamp the listing's file status onto the existing
+     * AssetRepresentation so the UI can reflect whether it is up to date. */
+    std::string asset_file = entry.online_info.asset_file();
+    /* Relative identifiers use native slashes, but #asset_system::OnlineAssetInfo::asset_file()
+     * has forward slashes instead, so they need to be converted to native. */
+    BLI_path_slash_native(asset_file.data());
     {
-      BLI_assert(asset_file.endswith(".blend"));
+      BLI_assert(asset_file.ends_with(".blend"));
 
       /* Matches #asset_system::AssetRepresentation.library_relative_identifier(). */
       char asset_identifier[FILE_MAX_LIBEXTRA];
       BLI_string_join(asset_identifier,
-                      sizeof(asset_identifier),
                       asset_file.c_str(),
                       SEP_STR,
                       group_name,
                       SEP_STR,
                       entry.datablock_info.name);
-      if (already_downloaded_asset_identifiers.contains(asset_identifier)) {
+      if (asset_system::AssetRepresentation **existing = already_downloaded_assets.lookup_ptr(
+              asset_identifier))
+      {
+        /* This asset shouldn't be visible in this Blender version. */
+        if (blender_is_too_old || blender_is_too_new) {
+          (*existing)->set_hidden();
+          return true;
+        }
+        if (entry.remote_file_status == asset_system::RemoteAssetFileStatus::NO_MATCH) {
+          /* Store the full online info so the asset can be re-downloaded. */
+          (*existing)->online_info_set(std::move(entry.online_info));
+        }
+        (*existing)->remote_file_status_set(entry.remote_file_status);
+        *do_update = true;
         return true;
       }
+    }
+
+    /* Don't register this asset, its version range doesn't include the current Blender version. */
+    if (blender_is_too_old || blender_is_too_new) {
+      return true;
     }
 
     ListBaseT<FileListInternEntry> entries = {nullptr};
@@ -152,12 +186,14 @@ void remote_asset_library_load(FileListReadJob *job_params,
 {
   FileList *filelist = job_params->tmp_filelist; /* Use the thread-safe filelist queue. */
 
-  Set<StringRef> already_downloaded_asset_identifiers;
+  /* Mapping from asset library-relative identifier to its AssetRepresentation. */
+  Map<StringRef, asset_system::AssetRepresentation *> already_downloaded_assets;
+
   /* Get assets that were downloaded already. */
   {
     job_params->on_asset_added =
-        [&already_downloaded_asset_identifiers](const asset_system::AssetRepresentation &asset) {
-          already_downloaded_asset_identifiers.add(asset.library_relative_identifier());
+        [&already_downloaded_assets](asset_system::AssetRepresentation &asset) {
+          already_downloaded_assets.add(asset.library_relative_identifier(), &asset);
         };
 
     float progress_on_disk = 0.0;
@@ -199,7 +235,7 @@ void remote_asset_library_load(FileListReadJob *job_params,
   }
 
   filelist_readjob_remote_asset_library_index_read(
-      job_params, request, stop, do_update, progress, already_downloaded_asset_identifiers);
+      job_params, request, stop, do_update, progress, already_downloaded_assets);
 }
 
 static void filelist_remote_asset_library_update_loading_flags(RemoteLibraryRequest &request,
@@ -236,7 +272,8 @@ void remote_asset_library_request(FileListReadJob *job_params,
   }
 
   /* Check if the library's cache directory exists, otherwise, request download. */
-  if (!BLI_is_dir(library.cache_dirpath.c_str())) {
+  const std::string top_meta_file_path = remote_library_top_meta_file_path(library);
+  if (!BLI_is_file(top_meta_file_path.c_str())) {
     blender::asset_system::remote_library_request_download(library);
   }
 

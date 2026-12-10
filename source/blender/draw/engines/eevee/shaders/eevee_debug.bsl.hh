@@ -8,26 +8,23 @@
  */
 #pragma once
 
-#include "infos/eevee_common_infos.hh"
-
-FRAGMENT_SHADER_CREATE_INFO(draw_view)
-FRAGMENT_SHADER_CREATE_INFO(eevee_hiz_data)
-
-#include "draw_view_lib.glsl"
+#include "draw_view.bsl.hh"
 #include "eevee_debug_shared.hh"
 #include "eevee_defines.hh"
-#include "eevee_gbuffer_read_lib.glsl"
+#include "eevee_gbuffer_read.bsl.hh"
+#include "eevee_hiz.bsl.hh"
 #include "eevee_light_iter.bsl.hh"
-#include "eevee_light_lib.glsl"
+#include "eevee_light_lib.bsl.hh"
 #include "eevee_lightprobe_volume.bsl.hh"
 #include "eevee_reverse_z_lib.bsl.hh"
-#include "eevee_sampling_lib.glsl"
 #include "eevee_shadow.bsl.hh"
 #include "eevee_shadow_shared.hh"
 #include "eevee_shadow_tilemap_lib.bsl.hh"
-#include "gpu_shader_debug_gradients_lib.glsl"
-#include "gpu_shader_fullscreen_lib.glsl"
-#include "gpu_shader_math_vector_compare_lib.glsl"
+#include "gpu_shader_debug_gradients.bsl.hh"
+#include "gpu_shader_fullscreen.bsl.hh"
+#include "gpu_shader_math_matrix_construct.bsl.hh"
+#include "gpu_shader_math_vector_compare.bsl.hh"
+#include "gpu_shader_sampling.bsl.hh"
 
 namespace eevee {
 
@@ -48,13 +45,13 @@ struct SearchDebugLightCtx {
   int debug_tilemap_index;
   uint light_index;
 
-  void eval_directional([[resource_table]] LightRenderData & /*res*/, uint l_idx, LightData light)
+  void eval_directional(LightRenderData & /*res*/, uint l_idx, LightData light)
   {
     if (light.tilemap_index == debug_tilemap_index) {
       light_index = l_idx;
     }
   }
-  void eval_local([[resource_table]] LightRenderData & /*res*/, uint l_idx, LightData light)
+  void eval_local(LightRenderData & /*res*/, uint l_idx, LightData light)
   {
     if (light.tilemap_index == debug_tilemap_index) {
       light_index = l_idx;
@@ -67,11 +64,8 @@ template void light::foreach<SearchDebugLightCtx, LightRenderData>(const LightRe
                                                                    LightRenderData &);
 
 struct ShadowDebug {
-  [[legacy_info]] ShaderCreateInfo draw_view;
-  [[legacy_info]] ShaderCreateInfo eevee_hiz_data;
-
-  [[resource_table]] srt_t<LightRenderData> light_data;
-  [[resource_table]] srt_t<ShadowRenderData> shadow_data;
+  [[resource_table]] LightRenderData light_data;
+  [[resource_table]] ShadowRenderData shadow_data;
 
   [[storage(5, read)]] ShadowTileMapData (&tilemaps_buf)[];
   [[storage(6, read)]] uint (&tiles_buf)[];
@@ -85,7 +79,7 @@ struct ShadowDebug {
 
   float3 debug_random_color(int2 v) const
   {
-    float r = interleaved_gradient_noise(float2(v), 0.0f, 0.0f);
+    float r = random::interleaved_gradient(float2(v), 0.0f, 0.0f);
     return hue_gradient(r);
   }
 
@@ -151,23 +145,20 @@ struct ShadowDebug {
 
   ShadowSamplingTile debug_tile_get(float3 P, LightData light) const
   {
-    [[resource_table]] const ShadowRenderData &srd = shadow_data;
     ShadowCoordinates coord = debug_coord_get(P, light);
-    return shadow_tile_data_get(srd.shadow_tilemaps_tx, coord);
+    return shadow_tile_data_get(shadow_data.shadow_tilemaps_tx, coord);
   }
 
   LightData debug_light_get()
   {
-    [[resource_table]] LightRenderData &lrd = light_data;
-
     SearchDebugLightCtx ctx = {
         .debug_tilemap_index = this->debug_tilemap_index,
         .light_index = 0,
     };
 
-    light::foreach(lrd, ctx, lrd);
+    light::foreach(light_data, ctx, light_data);
 
-    return lrd.light_buf[ctx.light_index];
+    return light_data.light_buf[ctx.light_index];
   }
 };
 
@@ -183,14 +174,9 @@ struct ShadowDebugOutput {
   float depth;
 };
 
-ShadowDebugOutput debug_tilemaps([[resource_table]] const ShadowDebug &srt,
-                                 float3 /*P*/,
-                                 LightData light,
-                                 int2 texel,
-                                 bool do_debug_sample_tile)
+ShadowDebugOutput debug_tilemaps(
+    const ShadowDebug &srt, float3 /*P*/, LightData light, int2 texel, bool do_debug_sample_tile)
 {
-  [[resource_table]] const ShadowRenderData &srd = srt.shadow_data;
-
   /** Control the scaling of the tile-map splat. */
   constexpr int debug_tile_size_px = 4;
 
@@ -202,7 +188,7 @@ ShadowDebugOutput debug_tilemaps([[resource_table]] const ShadowDebug &srt,
       /* Debug values in the tilemap_tx. */
       uint2 tilemap_texel = shadow_tile_coord_in_atlas(uint2(px), tilemap_index);
       ShadowSamplingTile tile = shadow_sampling_tile_unpack(
-          texelFetch(srd.shadow_tilemaps_tx, int2(tilemap_texel), 0).x);
+          texelFetch(srt.shadow_data.shadow_tilemaps_tx, int2(tilemap_texel), 0).x);
       /* Leave 1 px border between tile-maps. */
       if (!any(equal(texel % (SHADOW_TILEMAP_RES * debug_tile_size_px), int2(0)))) {
         return {.valid = true,
@@ -229,9 +215,7 @@ ShadowDebugOutput debug_tilemaps([[resource_table]] const ShadowDebug &srt,
   return {false, float4(0.0f), float4(1.0f), 1.0f};
 }
 
-ShadowDebugOutput debug_tile_state([[resource_table]] const ShadowDebug &srt,
-                                   float3 P,
-                                   LightData light)
+ShadowDebugOutput debug_tile_state(const ShadowDebug &srt, float3 P, LightData light)
 {
   ShadowSamplingTile tile_samp = srt.debug_tile_get(P, light);
   ShadowCoordinates coord = srt.debug_coord_get(P, light);
@@ -245,41 +229,39 @@ ShadowDebugOutput debug_tile_state([[resource_table]] const ShadowDebug &srt,
           .depth = default_depth};
 }
 
-ShadowDebugOutput debug_atlas_values([[resource_table]] const ShadowDebug &srt,
-                                     float3 P,
-                                     LightData light)
+ShadowDebugOutput debug_atlas_values(const ShadowDebug &srt, float3 P, LightData light)
 {
-  [[resource_table]] const ShadowRenderData &srd = srt.shadow_data;
+  const ShadowRenderData &srd = srt.shadow_data;
 
   ShadowCoordinates coord = srt.debug_coord_get(P, light);
   float depth = srd.read_depth(coord);
-  return {
-      .valid = true,
-      .color_add = float4((depth == -1) ? float3(1.0f, 0.0f, 0.0f) : float3(1.0f / depth), 0.0f) *
-                   0.5f,
-      .color_mul = float4(0.5f),
-      .depth = default_depth};
+  return {.valid = true,
+          .color_add = float4((depth == -1.0f) ? float3(1.0f, 0.0f, 0.0f) : float3(1.0f / depth),
+                              0.0f) *
+                       0.5f,
+          .color_mul = float4(0.5f),
+          .depth = default_depth};
 }
 
 struct AtomicCostCtx {
   float3 P;
   float cost;
 
-  float atomic_cost([[resource_table]] const ShadowDebug &srt, LightData light)
+  float atomic_cost(const ShadowDebug &srt, LightData light)
   {
-    [[resource_table]] const ShadowRenderData &srd = srt.shadow_data;
+    const ShadowRenderData &srd = srt.shadow_data;
 
     ShadowCoordinates coord = srt.debug_coord_get(P, light);
     uint u_cost = floatBitsToUint(srd.read_depth(coord));
     return float(u_cost - floatBitsToUint(FLT_MAX));
   }
 
-  void eval_directional([[resource_table]] ShadowDebug &srt, uint /*l_idx*/, LightData light)
+  void eval_directional(ShadowDebug &srt, uint /*l_idx*/, LightData light)
   {
     cost += atomic_cost(srt, light);
   }
 
-  void eval_local([[resource_table]] ShadowDebug &srt, uint /*l_idx*/, LightData light)
+  void eval_local(ShadowDebug &srt, uint /*l_idx*/, LightData light)
   {
     cost += atomic_cost(srt, light);
   }
@@ -289,9 +271,7 @@ template void light::foreach<AtomicCostCtx, ShadowDebug>(const LightRenderData &
                                                          AtomicCostCtx &,
                                                          ShadowDebug &);
 
-ShadowDebugOutput debug_atomic_cost([[resource_table]] ShadowDebug &srt,
-                                    float3 P,
-                                    LightData /*light*/)
+ShadowDebugOutput debug_atomic_cost(ShadowDebug &srt, float3 P, LightData /*light*/)
 {
   AtomicCostCtx ctx = {.P = P, .cost = 0.0f};
 
@@ -304,9 +284,7 @@ ShadowDebugOutput debug_atomic_cost([[resource_table]] ShadowDebug &srt,
           .depth = default_depth};
 }
 
-ShadowDebugOutput debug_random_tile_color([[resource_table]] const ShadowDebug &srt,
-                                          float3 P,
-                                          LightData light)
+ShadowDebugOutput debug_random_tile_color(const ShadowDebug &srt, float3 P, LightData light)
 {
   ShadowSamplingTile tile = srt.debug_tile_get(P, light);
   return {.valid = true,
@@ -315,9 +293,7 @@ ShadowDebugOutput debug_random_tile_color([[resource_table]] const ShadowDebug &
           .depth = default_depth};
 }
 
-ShadowDebugOutput debug_random_tilemap_color([[resource_table]] const ShadowDebug &srt,
-                                             float3 P,
-                                             LightData light)
+ShadowDebugOutput debug_random_tilemap_color(const ShadowDebug &srt, float3 P, LightData light)
 {
   ShadowCoordinates coord = srt.debug_coord_get(P, light);
   return {.valid = true,
@@ -328,8 +304,10 @@ ShadowDebugOutput debug_random_tilemap_color([[resource_table]] const ShadowDebu
 
 [[fragment]]
 void debug_shadow_frag([[resource_table]] ShadowDebug &srt,
+                       [[resource_table]] const draw::View &views,
                        [[frag_coord]] const float4 frag_co,
                        [[frag_depth(greater)]] float &frag_depth,
+                       [[resource_table]] const HiZ &hiz,
                        [[in]] const DebugVertOut v_out,
                        [[out]] DualBlendFragOut &frag_out)
 {
@@ -337,8 +315,10 @@ void debug_shadow_frag([[resource_table]] ShadowDebug &srt,
   frag_out.color_add = float4(0.0f);
   frag_out.color_mul = float4(1.0f);
 
-  float depth = texelFetch(hiz_tx, int2(frag_co.xy), 0).r;
-  float3 P = drw_point_screen_to_world(float3(v_out.screen_uv, depth));
+  const ViewMatrices view = views.get(0);
+
+  float depth = texelFetch(hiz.hiz_tx, int2(frag_co.xy), 0).r;
+  float3 P = view.point_screen_to_world(float3(v_out.screen_uv, depth));
 
   const LightData light = srt.debug_light_get();
 
@@ -381,7 +361,9 @@ void debug_shadow_frag([[resource_table]] ShadowDebug &srt,
 
 }  // namespace eevee
 
-PipelineGraphic eevee_shadow_debug(eevee::debug_fullscreen_vert, eevee::debug_shadow_frag);
+PipelineGraphic eevee_shadow_debug(eevee::debug_fullscreen_vert,
+                                   eevee::debug_shadow_frag,
+                                   eevee::ShadowRenderConstants{.shadow_random = false});
 
 namespace eevee::debug::irradiance_grid {
 
@@ -394,8 +376,6 @@ struct FragOut {
 };
 
 struct Resources {
-  [[legacy_info]] ShaderCreateInfo draw_view;
-
   [[push_constant]] const float4x4 grid_mat;
   [[push_constant]] const int debug_mode;
   [[push_constant]] const float debug_value;
@@ -404,6 +384,7 @@ struct Resources {
 };
 
 [[vertex, clip_control]] void vert_main([[resource_table]] const Resources &srt,
+                                        [[resource_table]] const draw::View &views,
                                         [[vertex_id]] const int vert_id,
                                         [[position]] float4 &out_position,
                                         [[point_size]] float &out_point_size,
@@ -456,7 +437,9 @@ struct Resources {
     }
   }
 
-  out_position = drw_point_world_to_homogenous(P);
+  const ViewMatrices view = views.get(0);
+
+  out_position = view.point_world_to_homogenous(P);
   out_position.z -= 2.5e-5f;
   out_point_size = 3.0f;
 }
@@ -484,8 +467,6 @@ struct FragOut {
 };
 
 struct Resources {
-  [[legacy_info]] ShaderCreateInfo draw_view;
-
   [[storage(0, read)]] const Surfel (&surfels_buf)[];
 
   [[push_constant]] const float debug_surfel_radius;
@@ -494,8 +475,9 @@ struct Resources {
 
 [[vertex, clip_control]]
 void vert_main([[resource_table]] const Resources &srt,
+               [[resource_table]] const draw::View &views,
                [[vertex_id]] const int vert_id,
-               [[instance_id]] const int inst_id,
+               [[instance_index]] const int inst_id,
                [[position]] float4 &out_position,
                [[out]] VertOut &v_out)
 {
@@ -504,10 +486,10 @@ void vert_main([[resource_table]] const Resources &srt,
 
 #if 0 /* Debug surfel lists. TODO allow in release build with a dedicated shader. */
   if (vert_id == 0 && surfel.next > -1) {
-    Surfel surfel_next = surfels_buf[surfel.next];
+    Surfel surfel_next = srt.surfels_buf[surfel.next];
     float4 line_color = (surfel.prev == -1)      ? float4(1.0f, 1.0f, 0.0f, 1.0f) :
-                      (surfel_next.next == -1) ? float4(0.0f, 1.0f, 1.0f, 1.0f) :
-                                                 float4(0.0f, 1.0f, 0.0f, 1.0f);
+                        (surfel_next.next == -1) ? float4(0.0f, 1.0f, 1.0f, 1.0f) :
+                                                   float4(0.0f, 1.0f, 0.0f, 1.0f);
     /* WORKAROUND: Avoid compilation error because this gets parsed before dead code removal. */
     drw_ debug_line(surfel_next.position, surfel.position, line_color);
   }
@@ -539,27 +521,30 @@ void vert_main([[resource_table]] const Resources &srt,
 
   v_out.P = (model_matrix * float4(lP, 1)).xyz;
 
-  out_position = reverse_z::transform(drw_point_world_to_homogenous(v_out.P));
+  const ViewMatrices view = views.get(0);
+
+  out_position = reverse_z::transform(view.point_world_to_homogenous(v_out.P));
   out_position.z += 2.5e-5f;
 }
 
 float3 debug_random_color(int v)
 {
-  float r = interleaved_gradient_noise(float2(v, 0), 0.0f, 0.0f);
+  float r = random::interleaved_gradient(float2(v, 0), 0.0f, 0.0f);
   return hue_gradient(r);
 }
 
 [[fragment]]
 void frag_main([[resource_table]] const Resources &srt,
+               [[front_facing]] const bool front_face,
                [[in]] const VertOut &v_out,
                [[out]] FragOut &frag_out)
 {
   Surfel surfel = srt.surfels_buf[v_out.surfel_index];
 
   float4 radiance_vis = float4(0.0f);
-  radiance_vis += gl_FrontFacing ? surfel.radiance_direct.front : surfel.radiance_direct.back;
-  radiance_vis += gl_FrontFacing ? surfel.radiance_indirect[1].front :
-                                   surfel.radiance_indirect[1].back;
+  radiance_vis += front_face ? surfel.radiance_direct.front : surfel.radiance_direct.back;
+  radiance_vis += front_face ? surfel.radiance_indirect[1].front :
+                               surfel.radiance_indirect[1].back;
 
   switch (eDebugMode(srt.debug_mode)) {
     default:
@@ -592,29 +577,30 @@ PipelineGraphic eevee_debug_surfels(eevee::debug::surfels::vert_main,
 namespace eevee::debug::gbuffer {
 
 struct Resources {
-  [[legacy_info]] ShaderCreateInfo draw_view;
-  [[legacy_info]] ShaderCreateInfo eevee_gbuffer_data;
-
   [[push_constant]] const int debug_mode;
 };
 
 [[fragment]]
 void frag_main([[resource_table]] Resources &srt,
+               [[resource_table]] const draw::View &views,
+               [[resource_table]] const ::gbuffer::Reader &reader,
                [[frag_coord]] const float4 frag_co,
                [[out]] DualBlendFragOut &frag_out)
 {
   int2 texel = int2(frag_co.xy);
 
-  const ::gbuffer::Layers gbuf = ::gbuffer::read_layers(texel);
+  const ::gbuffer::Layers gbuf = reader.read_layers(texel);
 
   if (gbuf.has_no_closure()) {
     gpu_discard_fragment();
     return;
   }
 
-  float shade = saturate(drw_normal_world_to_view(gbuf.surface_N()).z);
+  const ViewMatrices view = views.get(0);
 
-  ::gbuffer::Header header = ::gbuffer::read_header(texel);
+  float shade = saturate(view.normal_world_to_view(gbuf.surface_N()).z);
+
+  ::gbuffer::Header header = reader.read_header(texel);
   uint4 closure_types = (uint4(header.raw()) >> uint4(0u, 4u, 8u, 12u)) & 15u;
   float storage_cost = reduce_add(float4(not(equal(closure_types, uint4(0u)))));
 
@@ -622,6 +608,8 @@ void frag_main([[resource_table]] Resources &srt,
   for (uchar i = 0; i < GBUFFER_LAYER_MAX; i++) {
     switch (gbuf.layer[i].type) {
       case CLOSURE_BSDF_DIFFUSE_ID:
+      case CLOSURE_BSDF_OREN_NAYAR_ID:
+      case CLOSURE_BSDF_SHEEN_ID:
       case CLOSURE_BSDF_TRANSLUCENT_ID:
       case CLOSURE_BSDF_MICROFACET_GGX_REFLECTION_ID:
       case CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID:
@@ -656,28 +644,24 @@ PipelineGraphic eevee_debug_gbuffer(eevee::debug_fullscreen_vert,
 
 namespace eevee::debug::hiz {
 
-struct Resources {
-  [[legacy_info]] ShaderCreateInfo eevee_hiz_data;
-};
-
 /**
  * Debug hiz down sampling pass.
  * Output red if above any max pixels, blue otherwise.
  */
 [[fragment]]
-void frag_main([[resource_table]] Resources &srt,
+void frag_main([[resource_table]] const HiZ &hiz,
                [[frag_coord]] const float4 frag_co,
                [[out]] DualBlendFragOut &frag_out)
 {
   int2 texel = int2(frag_co.xy);
 
-  float depth0 = texelFetch(hiz_tx, texel, 0).r;
+  float depth0 = texelFetch(hiz.hiz_tx, texel, 0).r;
 
   float4 color = float4(0.1f, 0.1f, 1.0f, 1.0f);
   for (int i = 1; i < HIZ_MIP_COUNT; i++) {
     int2 lvl_texel = texel / int2(uint2(1) << uint(i));
-    lvl_texel = min(lvl_texel, textureSize(hiz_tx, i) - 1);
-    if (texelFetch(hiz_tx, lvl_texel, i).r < depth0) {
+    lvl_texel = min(lvl_texel, textureSize(hiz.hiz_tx, i) - 1);
+    if (texelFetch(hiz.hiz_tx, lvl_texel, i).r < depth0) {
       color = float4(1.0f, 0.1f, 0.1f, 1.0f);
       break;
     }

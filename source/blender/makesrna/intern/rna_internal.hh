@@ -10,9 +10,10 @@
 
 #include <cstdint>
 
-#include "BLI_compiler_attrs.h"
+#include "BLI_compiler_attrs.hh"
+#include "BLI_span.hh"
 #include "BLI_string_ref.hh"
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
 #include "DNA_listBase.h"
 
@@ -159,6 +160,7 @@ void RNA_def_animviz(BlenderRNA *brna);
 void RNA_def_armature(BlenderRNA *brna);
 void RNA_def_attribute(BlenderRNA *brna);
 void RNA_def_asset(BlenderRNA *brna);
+void RNA_def_blender_project(BlenderRNA *brna);
 void RNA_def_boid(BlenderRNA *brna);
 void RNA_def_brush(BlenderRNA *brna);
 void RNA_def_cachefile(BlenderRNA *brna);
@@ -170,6 +172,7 @@ void RNA_def_constraint(BlenderRNA *brna);
 void RNA_def_context(BlenderRNA *brna);
 void RNA_def_curve(BlenderRNA *brna);
 void RNA_def_depsgraph(BlenderRNA *brna);
+void RNA_def_dynamic_override(BlenderRNA *brna);
 void RNA_def_dynamic_paint(BlenderRNA *brna);
 void RNA_def_fcurve(BlenderRNA *brna);
 void RNA_def_annotations(BlenderRNA *brna);
@@ -189,6 +192,11 @@ void RNA_def_meta(BlenderRNA *brna);
 void RNA_def_modifier(BlenderRNA *brna);
 void RNA_def_nla(BlenderRNA *brna);
 void RNA_def_nodetree(BlenderRNA *brna);
+void RNA_def_nodes_compositor(BlenderRNA *brna);
+void RNA_def_nodes_function(BlenderRNA *brna);
+void RNA_def_nodes_geometry(BlenderRNA *brna);
+void RNA_def_nodes_shader(BlenderRNA *brna);
+void RNA_def_nodes_texture(BlenderRNA *brna);
 void RNA_def_node_socket_subtypes(BlenderRNA *brna);
 void RNA_def_node_tree_interface(BlenderRNA *brna);
 void RNA_def_object(BlenderRNA *brna);
@@ -218,6 +226,7 @@ void RNA_def_texture(BlenderRNA *brna);
 void RNA_def_timeline_marker(BlenderRNA *brna);
 void RNA_def_sound(BlenderRNA *brna);
 void RNA_def_ui(BlenderRNA *brna);
+void RNA_def_undo(BlenderRNA *brna);
 void RNA_def_usd(BlenderRNA *brna);
 void RNA_def_userdef(BlenderRNA *brna);
 void RNA_def_vfont(BlenderRNA *brna);
@@ -297,6 +306,7 @@ void rna_def_texpaint_slots(BlenderRNA *brna, StructRNA *srna);
 void rna_def_view_layer_common(BlenderRNA *brna, StructRNA *srna, bool scene);
 
 int rna_AssetMetaData_editable(const PointerRNA *ptr, const char **r_info);
+int rna_ID_owner_editable_if_in_bmain(const PointerRNA *ptr, const char **r_info);
 /**
  * Create a enum property for the available asset libraries that should be displayed in the UI.
  * Does not include the online essentials library, which should be displayed as part of the normal
@@ -340,18 +350,9 @@ StructRNA *rna_PropertyGroup_refine(PointerRNA *ptr);
 void rna_object_vgroup_name_index_get(PointerRNA *ptr, char *value, int index);
 int rna_object_vgroup_name_index_length(PointerRNA *ptr, int index);
 void rna_object_vgroup_name_index_set(PointerRNA *ptr, const char *value, short *index);
-void rna_object_vgroup_name_set(PointerRNA *ptr,
-                                const char *value,
-                                char *result,
-                                int result_maxncpy);
-void rna_object_uvlayer_name_set(PointerRNA *ptr,
-                                 const char *value,
-                                 char *result,
-                                 int result_maxncpy);
-void rna_object_vcollayer_name_set(PointerRNA *ptr,
-                                   const char *value,
-                                   char *result,
-                                   int result_maxncpy);
+void rna_object_vgroup_name_set(PointerRNA *ptr, const char *value, MutableCStr result);
+void rna_object_uvlayer_name_set(PointerRNA *ptr, const char *value, MutableCStr result);
+void rna_object_vcollayer_name_set(PointerRNA *ptr, const char *value, MutableCStr result);
 PointerRNA rna_object_shapekey_index_get(ID *id, int value);
 int rna_object_shapekey_index_set(ID *id, PointerRNA value, int current);
 
@@ -400,12 +401,10 @@ int rna_ViewLayer_active_lightgroup_index_get(PointerRNA *ptr);
 void rna_ViewLayer_active_lightgroup_index_set(PointerRNA *ptr, int value);
 /**
  * Set `r_rna_path` with the base view-layer path.
- * `rna_path_buffer_size` should be at least `sizeof(ViewLayer.name) * 3`.
+ * `r_rna_path.size()` should be at least `sizeof(ViewLayer.name) * 3`.
  * \return actual length of the generated RNA path.
  */
-size_t rna_ViewLayer_path_buffer_get(const ViewLayer *view_layer,
-                                     char *r_rna_path,
-                                     const size_t rna_path_buffer_size);
+size_t rna_ViewLayer_path_buffer_get(const ViewLayer *view_layer, MutableCStr r_rna_path);
 
 /* named internal so as not to conflict with obj.update() rna func */
 void rna_Object_internal_update_data(Main *bmain, Scene *scene, PointerRNA *ptr);
@@ -570,6 +569,7 @@ void RNA_def_main_lightprobes(BlenderRNA *brna, PropertyRNA *cprop);
 void RNA_def_main_hair_curves(BlenderRNA *brna, PropertyRNA *cprop);
 void RNA_def_main_pointclouds(BlenderRNA *brna, PropertyRNA *cprop);
 void RNA_def_main_volumes(BlenderRNA *brna, PropertyRNA *cprop);
+void RNA_def_main_dynamic_overrides(BlenderRNA *brna, PropertyRNA *cprop);
 
 /* ID Properties */
 
@@ -586,6 +586,12 @@ IDProperty *rna_idproperty_check(PropertyRNA **prop, PointerRNA *ptr) ATTR_WARN_
 PropertyRNA *rna_ensure_property(PropertyRNA *prop) ATTR_WARN_UNUSED_RESULT;
 
 /* Override default callbacks. */
+/**
+ * Private runtime types can have independent definitions for the same type. Their properties
+ * still have to be matched by identifier and checked for compatibility before diffing.
+ */
+bool rna_struct_override_type_matches(const StructRNA *type_a, const StructRNA *type_b);
+
 /* Default override callbacks for all types. */
 /* TODO: Maybe at some point we'll want to write that in direct RNA-generated code instead
  *       (like we do for default get/set/etc.)?
@@ -640,6 +646,26 @@ void *rna_iterator_array_dereference_get(CollectionPropertyIterator *iter);
 void rna_iterator_array_end(CollectionPropertyIterator *iter);
 PointerRNA rna_array_lookup_int(
     PointerRNA *ptr, StructRNA *type, void *data, size_t itemsize, int64_t length, int64_t index);
+
+/* Construct a dynamic list of enum property items using a function
+ *   EnumPropertyItem CreateItemFn(const T &list_item, int index) */
+template<typename T, typename CreateItemFn>
+const EnumPropertyItem *rna_enum_property_items_from_listbase(const ListBaseT<T> &listbase,
+                                                              CreateItemFn create_item_fn)
+{
+  EnumPropertyItem *item = nullptr;
+  int i = 0, totitem = 0;
+
+  const T *list_item = listbase.first();
+  while (list_item) {
+    const EnumPropertyItem tmp = create_item_fn(*list_item, i);
+    RNA_enum_item_add(&item, &totitem, &tmp);
+    list_item = list_item->next;
+    ++i;
+  }
+  RNA_enum_item_end(&item, &totitem);
+  return item;
+}
 
 /* Duplicated code since we can't link in `blenlib`. */
 

@@ -14,9 +14,9 @@
 #include "DNA_ID.h"
 #include "DNA_key_types.h"
 
-#include "BLI_utildefines.h"
+#include "BLI_utildefines.hh"
 
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_set.hh"
 #include "BLI_vector.hh"
 
@@ -31,7 +31,9 @@
 #include "BKE_lib_remap.hh"
 #include "BKE_library.hh"
 #include "BKE_main.hh"
+#include "BKE_main_invariants.hh"
 #include "BKE_main_namemap.hh"
+#include "BKE_report.hh"
 
 #include "BLO_readfile.hh"
 
@@ -50,13 +52,11 @@ using namespace bke::id;
 void BKE_libblock_free_data(ID *id, const bool do_id_user)
 {
   if (id->properties) {
-    IDP_FreePropertyContent_ex(id->properties, do_id_user);
-    MEM_delete(id->properties);
+    IDP_FreeProperty_ex(id->properties, do_id_user);
     id->properties = nullptr;
   }
   if (id->system_properties) {
-    IDP_FreePropertyContent_ex(id->system_properties, do_id_user);
-    MEM_delete(id->system_properties);
+    IDP_FreeProperty_ex(id->system_properties, do_id_user);
     id->system_properties = nullptr;
   }
 
@@ -136,7 +136,7 @@ static int id_free(Main *bmain, void *idv, int flag, const bool use_flag_from_id
   BLI_assert((flag & LIB_ID_FREE_NO_MAIN) != 0 || (flag & LIB_ID_FREE_NOT_ALLOCATED) == 0);
   BLI_assert((flag & LIB_ID_FREE_NO_MAIN) != 0 || (flag & LIB_ID_FREE_NO_USER_REFCOUNT) == 0);
 
-  const short type = GS(id->name);
+  const short type = id->id_type();
 
   if (bmain && (flag & LIB_ID_FREE_NO_DEG_TAG) == 0) {
     BLI_assert(bmain->is_locked_for_linking == false);
@@ -178,6 +178,7 @@ static int id_free(Main *bmain, void *idv, int flag, const bool use_flag_from_id
   if ((flag & LIB_ID_FREE_NO_MAIN) == 0) {
     ListBaseT<ID> *lb = which_libbase(bmain, type);
     BLI_remlink(lb, id);
+    BKE_libblock_owner_bmain_set(*id, nullptr);
     if ((flag & LIB_ID_FREE_NO_NAMEMAP_REMOVE) == 0) {
       BKE_main_namemap_remove_id(*bmain, *id);
     }
@@ -205,7 +206,7 @@ void BKE_id_free_ex(Main *bmain, void *idv, const int flag_orig, const bool use_
     BKE_layer_collection_resync_forbid(*bmain);
   }
 
-  const ID_Type id_type = GS(static_cast<ID *>(idv)->name);
+  const ID_Type id_type = static_cast<ID *>(idv)->id_type();
 
   int flag_final = id_free(bmain, idv, flag_orig, use_flag_from_idtag);
 
@@ -241,12 +242,12 @@ void BKE_id_free_us(Main *bmain, void *idv) /* test users */
    *     Otherwise, there is no real way to get rid of an object anymore -
    *     better handling of this is TODO.
    */
-  if ((GS(id->name) == ID_OB) && (id->us == 1) && !ID_IS_LINKED(id)) {
+  if ((id->id_type() == ID_OB) && (id->us == 1) && !ID_IS_LINKED(id)) {
     id_us_clear_real(id);
   }
 
   if (id->us == 0) {
-    const bool is_lib = GS(id->name) == ID_LI;
+    const bool is_lib = id->id_type() == ID_LI;
 
     BKE_libblock_unlink(bmain, id, false);
 
@@ -286,6 +287,7 @@ static size_t id_delete(Main *bmain, Set<ID *> &ids_to_delete, const BKEIDDelete
      * code has some specific handling of 'no main' IDs that would be a problem in that
      * case). */
     BLI_remlink(lb, id_iter);
+    BKE_libblock_owner_bmain_set(*id_iter, nullptr);
     BKE_main_namemap_remove_id(*bmain, *id_iter);
     ids_to_delete.add(id_iter);
     id_remapper.add(id_iter, nullptr);
@@ -376,7 +378,7 @@ static size_t id_delete(Main *bmain, Set<ID *> &ids_to_delete, const BKEIDDelete
      * remapping code, depending on order in which these are handled). */
     id->us = ID_FAKE_USERS(id);
 
-    if (!has_deleted_library && GS(id->name) == ID_LI) {
+    if (!has_deleted_library && id->id_type() == ID_LI) {
       has_deleted_library = true;
     }
 
@@ -386,14 +388,28 @@ static size_t id_delete(Main *bmain, Set<ID *> &ids_to_delete, const BKEIDDelete
   BKE_main_unlock(bmain);
   BKE_layer_collection_resync_allow(*bmain);
   BKE_main_collection_sync_remap(bmain);
+  if (!options.prevent_invariants_update) {
+    BKE_main_ensure_invariants(*bmain);
+  }
 
   if (has_deleted_library) {
     BKE_library_main_rebuild_hierarchy(bmain);
   }
 
-  /* Deleting a liboverride or linked ID may have had some impact on validity of liboverrides
-   * hierarchy roots, these need to be re-validated/re-generated. */
-  if (has_deleted_linked_or_liboverride_id && !options.prevent_liboverride_hierarchy_root_ensure) {
+  /* Deleting a liboverride or linked ID may remove linked references from real liboverrides, these
+   * should then be made 'normal' IDs.
+   *
+   * It may also have had some impact on validity of liboverrides hierarchy roots, these need to be
+   * re-validated/re-generated.
+   */
+  if (has_deleted_linked_or_liboverride_id && !options.prevent_liboverride_revalidation) {
+    /* Local reports list to effectively silence reports from
+     * `BKE_lib_override_library_main_validate`, as issues _are_ expected here (removal of
+     * liboverride linked references by ID deletion code). */
+    ReportList reports;
+    BKE_reports_init(&reports, RPT_PRINT_HANDLED_BY_OWNER);
+    BKE_lib_override_library_main_validate(bmain, false, &reports);
+    BKE_reports_free(&reports);
     BKE_lib_override_library_main_hierarchy_root_ensure(bmain);
   }
 

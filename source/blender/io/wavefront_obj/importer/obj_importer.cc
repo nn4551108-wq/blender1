@@ -9,12 +9,12 @@
 #include <string>
 
 #include "BLI_bounds.hh"
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_map.hh"
-#include "BLI_math_vector.h"
+#include "BLI_math_vector_c.hh"
 #include "BLI_set.hh"
 #include "BLI_sort.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 #include "BLI_string_ref.hh"
 
 #include "BKE_context.hh"
@@ -65,7 +65,7 @@ static Collection *find_or_create_collection(Main *bmain,
       std::string subname = geom_name.substr(subname_start, sep_pos - subname_start);
       bool found = false;
       for (CollectionChild &child : target->children) {
-        if (GS(child.collection->id.name) == ID_GR &&
+        if (child.collection->id.id_type() == ID_GR &&
             STREQ(child.collection->id.name + 2, subname.c_str()))
         {
           target = child.collection;

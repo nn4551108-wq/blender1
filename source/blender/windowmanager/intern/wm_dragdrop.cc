@@ -22,12 +22,12 @@
 
 #include "BLT_translation.hh"
 
-#include "BLI_fileops.h"
-#include "BLI_listbase.h"
-#include "BLI_math_color.h"
+#include "BLI_fileops.hh"
+#include "BLI_listbase.hh"
+#include "BLI_math_color_c.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
-#include "BLI_string_utf8.h"
+#include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 
 #include "BIF_glutil.hh"
 
@@ -147,7 +147,7 @@ wmDropBox *WM_dropbox_add(ListBaseT<wmDropBox> *lb,
   drop->cancel = cancel;
   drop->tooltip = tooltip;
   drop->ot = ot;
-  STRNCPY(drop->opname, idname);
+  STRNCPY_UTF8(drop->opname, idname);
 
   WM_operator_properties_alloc(&(drop->ptr), &(drop->properties), idname);
   WM_operator_properties_sanitize(drop->ptr, true);
@@ -569,12 +569,12 @@ static bool has_single_asset_drag(const wmWindowManager &wm)
 
 static bool drag_global_poll(const bContext *C,
                              const wmDrag *drag,
-                             std::string *r_status_info,
+                             std::string * /*r_status_info*/,
                              std::string *r_disabled_info)
 {
   if (wmDragAsset *asset_data = WM_drag_get_asset_data(drag, 0)) {
-    if (asset_data->asset->is_online()) {
-      *r_status_info = RPT_("Downloading asset...");
+    if (asset_data->asset->is_online_only()) {
+      *r_disabled_info = RPT_("Asset needs downloading first");
       return false;
     }
   }
@@ -730,14 +730,8 @@ void wm_drags_handle_events(bContext *C, const wmEvent *event)
 
   bool any_active = false;
   for (wmDrag &drag : wm->runtime->drags) {
-    switch (event->type) {
-      case MOUSEMOVE:
-      case EVT_DROP:
-        wm_drop_update_active(C, &drag, event);
-        break;
-      default:
-        break;
-    }
+    /* This is to update tooltip during drag and timer events.  */
+    wm_drop_update_active(C, &drag, event);
 
     if (wmDropBox *dropbox = drag.drop_state.active_dropbox) {
       any_active = true;
@@ -771,10 +765,6 @@ void WM_drag_add_local_ID(wmDrag *drag, ID *id, ID *from_parent)
       }
       return;
     }
-    if (GS(drag_id.id->name) != GS(id->name)) {
-      BLI_assert_msg(0, "All dragged IDs must have the same type");
-      return;
-    }
   }
 
   /* Add to list. */
@@ -790,7 +780,7 @@ ID *WM_drag_get_local_ID(const wmDrag *drag, short idcode)
     return nullptr;
   }
 
-  wmDragID *drag_id = static_cast<wmDragID *>(drag->ids.first);
+  wmDragID *drag_id = drag->ids.first();
   if (!drag_id) {
     return nullptr;
   }
@@ -806,7 +796,7 @@ ID *WM_drag_get_local_ID_from_event(const wmEvent *event, short idcode)
   }
 
   ListBaseT<wmDrag> *lb = static_cast<ListBaseT<wmDrag> *>(event->customdata);
-  return WM_drag_get_local_ID(static_cast<const wmDrag *>(lb->first), idcode);
+  return WM_drag_get_local_ID(lb->first(), idcode);
 }
 
 bool WM_drag_is_ID_type(const wmDrag *drag, int idcode)
@@ -1151,9 +1141,16 @@ static void wm_drop_redalert_draw(const StringRef redalert_str, int x, int y)
   const bTheme *btheme = ui::theme::theme_get();
   const uiWidgetColors *wcol = &btheme->tui.wcol_tooltip;
 
-  float col_fg[4], col_bg[4];
-  ui::theme::get_color_4fv(TH_REDALERT, col_fg);
+  float col_fg[4], col_bg[4], col_alert[4];
   rgba_uchar_to_float(col_bg, wcol->inner);
+  rgba_uchar_to_float(col_fg, wcol->text);
+  ui::theme::get_color_4fv(TH_REDALERT, col_alert);
+
+  /* Alert color's alpha is used to blend between the text and alert tint.
+   * This ensures the text be always readable, lighter or darker depending on the theme. */
+  col_fg[0] = (1.0f - col_alert[3]) * col_fg[0] + (col_alert[3] * col_alert[0]);
+  col_fg[1] = (1.0f - col_alert[3]) * col_fg[1] + (col_alert[3] * col_alert[1]);
+  col_fg[2] = (1.0f - col_alert[3]) * col_fg[2] + (col_alert[3] * col_alert[2]);
 
   ui::fontstyle_draw_simple_backdrop(fstyle, x, y, redalert_str, col_fg, col_bg);
 }

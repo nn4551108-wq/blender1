@@ -2,8 +2,12 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup edgreasepencil
+ */
+
 #include "BLI_color_types.hh"
-#include "BLI_math_geom.h"
+#include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_math_vector.hh"
 
@@ -584,8 +588,6 @@ void draw_grease_pencil_strokes(const RegionView3D &rv3d,
   const Span<float3> positions = curves.evaluated_positions();
   const bke::AttributeAccessor attributes = curves.attributes();
   const VArray<bool> cyclic = curves.cyclic();
-
-  curves.ensure_can_interpolate_to_evaluated();
 
   const VArray<float> radii =
       attribute_interpolate(VArraySpan(drawing.radii()), curves).typed<float>();

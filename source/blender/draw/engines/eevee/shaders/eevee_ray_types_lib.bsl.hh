@@ -4,11 +4,10 @@
 
 #pragma once
 
-#include "draw_math_geom_lib.glsl"
-#include "draw_view_lib.glsl"
-#include "gpu_shader_math_matrix_transform_lib.glsl"
-#include "gpu_shader_math_safe_lib.glsl"
-#include "gpu_shader_ray_lib.glsl"
+#include "draw_math_geom.bsl.hh"
+#include "draw_shader_shared.hh"
+#include "gpu_shader_math_safe.bsl.hh"
+#include "gpu_shader_ray.bsl.hh"
 
 #if 0
 /* Screen-space ray ([0..1] "uv" range) where direction is normalize to be as small as one
@@ -36,10 +35,12 @@ struct ScreenSpaceRay {
 
   static ScreenSpaceRay from_start_end(float4 hs_start, float4 hs_end, float2 pixel_size)
   {
-    /* Constant bias (due to depth buffer precision). Helps with self intersection. */
-    /* Magic numbers for 24bits of precision.
-     * From http://terathon.com/gdc07_lengyel.pdf (slide 26) */
-    constexpr float bias = -2.4e-7f * 2.0f;
+    /* Constant bias (due to depth buffer precision). Helps with self intersection.
+     * Magic numbers for 24bits of precision from
+     * http://terathon.com/gdc07_lengyel.pdf (slide 26)
+     * Increased factor from 2 to 7 to work around
+     * https://projects.blender.org/blender/blender/issues/159634. */
+    constexpr float bias = -2.4e-7f * 7.0f;
     hs_start.z += bias;
     hs_end.z += bias;
 
@@ -71,10 +72,10 @@ struct ScreenSpaceRay {
     return ray;
   }
 
-  static ScreenSpaceRay create(Ray ray, float2 pixel_size)
+  static ScreenSpaceRay create(ViewMatrices view, Ray ray, float2 pixel_size)
   {
-    float4 start = drw_point_view_to_homogenous(ray.origin);
-    float4 end = drw_point_view_to_homogenous(ray.origin + ray.direction * ray.max_time);
+    float4 start = view.point_view_to_homogenous(ray.origin);
+    float4 end = view.point_view_to_homogenous(ray.origin + ray.direction * ray.max_time);
 
     return ScreenSpaceRay::from_start_end(start, end, pixel_size);
   }
@@ -126,7 +127,7 @@ struct ScreenThicknessEstimator {
     float delta_z = sample_ss_z - prev_ss_z;
     float slope = delta_z / delta_t;
     /* Treat this sample as a segment between the previous sample and this one.
-     * This avoids loosing the surface when ray is parallel to the view plane. */
+     * This avoids losing the surface when ray is parallel to the view plane. */
     float thickness = abs(delta_z);
     /* Treat abrupt change of slope as different objects.
      * Increasing this number reduces the porosity of surfaces almost parallel to the view but

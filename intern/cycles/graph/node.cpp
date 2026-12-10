@@ -153,7 +153,7 @@ void Node::set(const SocketType &input, array<float2> &value)
   set_if_different(input, value);
 }
 
-void Node::set(const SocketType &input, array<float3> &value)
+void Node::set(const SocketType &input, array<packed_float3> &value)
 {
   assert(is_socket_array_float3(input));
   set_if_different(input, value);
@@ -271,10 +271,10 @@ const array<float2> &Node::get_float2_array(const SocketType &input) const
   return get_socket_value<array<float2>>(this, input);
 }
 
-const array<float3> &Node::get_float3_array(const SocketType &input) const
+const array<packed_float3> &Node::get_float3_array(const SocketType &input) const
 {
   assert(is_socket_array_float3(input));
-  return get_socket_value<array<float3>>(this, input);
+  return get_socket_value<array<packed_float3>>(this, input);
 }
 
 const array<ustring> &Node::get_string_array(const SocketType &input) const
@@ -340,16 +340,16 @@ void Node::copy_value(const SocketType &socket, const Node &other, const SocketT
         copy_array<int>(this, socket, &other, other_socket);
         break;
       case SocketType::COLOR_ARRAY:
-        copy_array<float3>(this, socket, &other, other_socket);
+        copy_array<packed_float3>(this, socket, &other, other_socket);
         break;
       case SocketType::VECTOR_ARRAY:
-        copy_array<float3>(this, socket, &other, other_socket);
+        copy_array<packed_float3>(this, socket, &other, other_socket);
         break;
       case SocketType::POINT_ARRAY:
-        copy_array<float3>(this, socket, &other, other_socket);
+        copy_array<packed_float3>(this, socket, &other, other_socket);
         break;
       case SocketType::NORMAL_ARRAY:
-        copy_array<float3>(this, socket, &other, other_socket);
+        copy_array<packed_float3>(this, socket, &other, other_socket);
         break;
       case SocketType::POINT2_ARRAY:
         copy_array<float2>(this, socket, &other, other_socket);
@@ -393,37 +393,37 @@ void Node::copy_value(const SocketType &socket, const Node &other, const SocketT
 
 void Node::set_value(const SocketType &socket, const Node &other, const SocketType &other_socket)
 {
-  assert(socket.type == other_socket.type);
-  (void)other_socket;
-
   if (socket.is_array()) {
+    assert((socket.type == other_socket.type) ||
+           (is_socket_array_float3(socket) && is_socket_array_float3(other_socket)));
+
     switch (socket.type) {
       case SocketType::BOOLEAN_ARRAY:
-        set(socket, get_socket_value<array<bool>>(&other, socket));
+        set(socket, get_socket_value<array<bool>>(&other, other_socket));
         break;
       case SocketType::FLOAT_ARRAY:
-        set(socket, get_socket_value<array<float>>(&other, socket));
+        set(socket, get_socket_value<array<float>>(&other, other_socket));
         break;
       case SocketType::INT_ARRAY:
-        set(socket, get_socket_value<array<int>>(&other, socket));
+        set(socket, get_socket_value<array<int>>(&other, other_socket));
         break;
       case SocketType::COLOR_ARRAY:
       case SocketType::VECTOR_ARRAY:
       case SocketType::POINT_ARRAY:
       case SocketType::NORMAL_ARRAY:
-        set(socket, get_socket_value<array<float3>>(&other, socket));
+        set(socket, get_socket_value<array<packed_float3>>(&other, other_socket));
         break;
       case SocketType::POINT2_ARRAY:
-        set(socket, get_socket_value<array<float2>>(&other, socket));
+        set(socket, get_socket_value<array<float2>>(&other, other_socket));
         break;
       case SocketType::STRING_ARRAY:
-        set(socket, get_socket_value<array<ustring>>(&other, socket));
+        set(socket, get_socket_value<array<ustring>>(&other, other_socket));
         break;
       case SocketType::TRANSFORM_ARRAY:
-        set(socket, get_socket_value<array<Transform>>(&other, socket));
+        set(socket, get_socket_value<array<Transform>>(&other, other_socket));
         break;
       case SocketType::NODE_ARRAY:
-        set(socket, get_socket_value<array<Node *>>(&other, socket));
+        set(socket, get_socket_value<array<Node *>>(&other, other_socket));
         break;
       default:
         assert(0);
@@ -433,40 +433,40 @@ void Node::set_value(const SocketType &socket, const Node &other, const SocketTy
   else {
     switch (socket.type) {
       case SocketType::BOOLEAN:
-        set(socket, get_socket_value<bool>(&other, socket));
+        set(socket, other.get_bool(other_socket));
         break;
       case SocketType::FLOAT:
-        set(socket, get_socket_value<float>(&other, socket));
+        set(socket, other.get_float(other_socket));
         break;
       case SocketType::INT:
-        set(socket, get_socket_value<int>(&other, socket));
+        set(socket, other.get_int(other_socket));
         break;
       case SocketType::UINT:
-        set(socket, get_socket_value<uint>(&other, socket));
+        set(socket, other.get_uint(other_socket));
         break;
       case SocketType::UINT64:
-        set(socket, get_socket_value<uint64_t>(&other, socket));
+        set(socket, other.get_uint64(other_socket));
         break;
       case SocketType::COLOR:
       case SocketType::VECTOR:
       case SocketType::POINT:
       case SocketType::NORMAL:
-        set(socket, get_socket_value<float3>(&other, socket));
+        set(socket, other.get_float3(other_socket));
         break;
       case SocketType::POINT2:
-        set(socket, get_socket_value<float2>(&other, socket));
+        set(socket, other.get_float2(other_socket));
         break;
       case SocketType::STRING:
-        set(socket, get_socket_value<ustring>(&other, socket));
+        set(socket, other.get_string(other_socket));
         break;
       case SocketType::ENUM:
-        set(socket, get_socket_value<int>(&other, socket));
+        set(socket, other.get_int(other_socket));
         break;
       case SocketType::TRANSFORM:
-        set(socket, get_socket_value<Transform>(&other, socket));
+        set(socket, other.get_transform(other_socket));
         break;
       case SocketType::NODE:
-        set(socket, get_socket_value<Node *>(&other, socket));
+        set(socket, other.get_node(other_socket));
         break;
       default:
         assert(0);
@@ -532,13 +532,13 @@ bool Node::equals_value(const Node &other, const SocketType &socket) const
     case SocketType::INT_ARRAY:
       return is_array_equal<int>(this, &other, socket);
     case SocketType::COLOR_ARRAY:
-      return is_array_equal<float3>(this, &other, socket);
+      return is_array_equal<packed_float3>(this, &other, socket);
     case SocketType::VECTOR_ARRAY:
-      return is_array_equal<float3>(this, &other, socket);
+      return is_array_equal<packed_float3>(this, &other, socket);
     case SocketType::POINT_ARRAY:
-      return is_array_equal<float3>(this, &other, socket);
+      return is_array_equal<packed_float3>(this, &other, socket);
     case SocketType::NORMAL_ARRAY:
-      return is_array_equal<float3>(this, &other, socket);
+      return is_array_equal<packed_float3>(this, &other, socket);
     case SocketType::POINT2_ARRAY:
       return is_array_equal<float2>(this, &other, socket);
     case SocketType::STRING_ARRAY:
@@ -596,10 +596,10 @@ template<typename T> void array_hash(const Node *node, const SocketType &socket,
 
 void float3_array_hash(const Node *node, const SocketType &socket, MD5Hash &md5)
 {
-  /* Don't compare 4th element used for padding. */
-  const array<float3> &a = *(const array<float3> *)(((char *)node) + socket.struct_offset);
+  const array<packed_float3> &a = *(const array<packed_float3> *)(((char *)node) +
+                                                                  socket.struct_offset);
   for (size_t i = 0; i < a.size(); i++) {
-    md5.append((uint8_t *)&a[i], sizeof(float) * 3);
+    md5.append((uint8_t *)&a[i], sizeof(packed_float3));
   }
 }
 

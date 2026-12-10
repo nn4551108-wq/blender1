@@ -2,9 +2,9 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 #include "BLI_path_utils.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 #include "BLI_string_ref.hh"
 #include "BLI_vector.hh"
 
@@ -40,7 +40,7 @@ TEST_F(UdimTest, image_ensure_tile_token)
     char result[FILE_MAX];
 
     STRNCPY(result, original);
-    BKE_image_ensure_tile_token_filename_only(result, sizeof(result));
+    BKE_image_ensure_tile_token_filename_only(result);
     EXPECT_STREQ(result, expected);
   };
 

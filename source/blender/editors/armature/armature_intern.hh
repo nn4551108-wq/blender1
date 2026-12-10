@@ -49,6 +49,7 @@ void ARMATURE_OT_parent_set(wmOperatorType *ot);
 void ARMATURE_OT_parent_clear(wmOperatorType *ot);
 
 void ARMATURE_OT_select_all(wmOperatorType *ot);
+void ARMATURE_OT_select_deform(wmOperatorType *ot);
 void ARMATURE_OT_select_mirror(wmOperatorType *ot);
 void ARMATURE_OT_select_more(wmOperatorType *ot);
 void ARMATURE_OT_select_less(wmOperatorType *ot);
@@ -113,7 +114,10 @@ void POSE_OT_select_parent(wmOperatorType *ot);
 void POSE_OT_select_hierarchy(wmOperatorType *ot);
 void POSE_OT_select_linked(wmOperatorType *ot);
 void POSE_OT_select_linked_pick(wmOperatorType *ot);
+void POSE_OT_select_scaled(wmOperatorType *ot);
+void POSE_OT_select_deform(wmOperatorType *ot);
 void POSE_OT_select_constraint_target(wmOperatorType *ot);
+void POSE_OT_select_constrained_by_selection(wmOperatorType *ot);
 void POSE_OT_select_grouped(wmOperatorType *ot);
 void POSE_OT_select_mirror(wmOperatorType *ot);
 
@@ -197,14 +201,14 @@ struct SlideSubject {
  * Build up a list of SlideSubject. The items put into the list depend on the mode of
  * the context.
  */
-void slide_subjects_get(bContext *C, ListBaseT<SlideSubject> *slide_subjects);
+void slide_subjects_get(bContext *C, ListBaseT<SlideSubject> *r_transformable_list);
 /** Free all slide subjects. */
 void slide_subjects_free(ListBaseT<SlideSubject> *slide_subjects);
 
 /**
  * Helper for apply() / reset() - refresh the data.
  */
-void slide_subjects_refresh(bContext *C, ID *id);
+void slide_subjects_refresh(bContext *C, const SlideSubject &slide_subject);
 /**
  * Reset changes made to current slide subjects back to their stored values.
  */
@@ -212,8 +216,7 @@ void slide_subjects_reset(ListBaseT<SlideSubject> *slide_subjects);
 /** Perform auto-key-framing after changes were made + confirmed. */
 void slide_subjects_autokey(bContext *C,
                             Scene *scene,
-                            const ListBaseT<SlideSubject> *slide_subjects,
-                            float cframe);
+                            const ListBaseT<SlideSubject> *slide_subjects);
 
 /** \} */
 

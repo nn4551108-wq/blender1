@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup spnode
+ */
+
 #include <fmt/format.h>
 #include <sstream>
 
@@ -17,7 +21,7 @@
 #include "BLI_math_euler.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 
 #include "BLT_translation.hh"
 
@@ -195,7 +199,7 @@ class SocketTooltipBuilder {
     SpaceNode *snode = CTX_wm_space_node(&C_);
     eval_log::ContextualNodeTreeLogs tree_logs;
     if (snode) {
-      tree_logs = eval_log::NodesEvalLog::get_contextual_tree_logs(*snode);
+      tree_logs = eval_log::NodesEvalLog::get_contextual_tree_logs(C_);
     }
     eval_log::NodeTreeLog *tree_log = tree_logs.get_main_tree_log(socket_);
     if (tree_log && this->build_tooltip_value_from_tree_log(*tree_log)) {
@@ -367,6 +371,21 @@ class SocketTooltipBuilder {
     this->add_text_field_mono(fmt::format("{}: {}", TIP_("Type"), type));
   }
 
+  void build_tooltip_value_object(const Object *object)
+  {
+    std::string value_str;
+    if (object) {
+      value_str = BKE_id_name(id_cast<const ID &>(*object));
+      if (this->is_implicit_default_input(NODE_DEFAULT_INPUT_SELF_OBJECT)) {
+        value_str += TIP_(" (Self Object)");
+      }
+    }
+    else {
+      value_str = TIP_("None");
+    }
+    this->build_tooltip_value_and_type_oneline(value_str, TIP_("Object"));
+  }
+
   template<typename T> [[nodiscard]] bool build_tooltip_value_data_block(const GPointer &value)
   {
     const CPPType &type = *value.type();
@@ -390,6 +409,11 @@ class SocketTooltipBuilder {
 
   void build_tooltip_value_enum(const nodes::MenuValue menu_item)
   {
+    /* The value may come from a menu socket linked to a socket of another type. */
+    if (socket_.type != SOCK_MENU) {
+      this->build_tooltip_value_unknown();
+      return;
+    }
     const auto *storage = socket_.default_value_typed<bNodeSocketValueMenu>();
     if (!storage->enum_items || storage->has_conflict()) {
       this->build_tooltip_value_and_type_oneline(TIP_("Unknown"), TIP_("Menu"));
@@ -440,10 +464,22 @@ class SocketTooltipBuilder {
            socket_.runtime->declaration->default_input_type == type;
   }
 
+  void build_tooltip_value_float2(const float2 &value)
+  {
+    const std::string value_str = fmt::format("{} {}", value.x, value.y);
+    this->build_tooltip_value_and_type_oneline(value_str, TIP_("2D Float Vector"));
+  }
+
   void build_tooltip_value_float3(const float3 &value)
   {
     const std::string value_str = fmt::format("{} {} {}", value.x, value.y, value.z);
     this->build_tooltip_value_and_type_oneline(value_str, TIP_("3D Float Vector"));
+  }
+
+  void build_tooltip_value_float4(const float4 &value)
+  {
+    const std::string value_str = fmt::format("{} {} {} {}", value.x, value.y, value.z, value.w);
+    this->build_tooltip_value_and_type_oneline(value_str, TIP_("4D Float Vector"));
   }
 
   void build_tooltip_value_color(const ColorGeometry4f &value)
@@ -500,10 +536,10 @@ class SocketTooltipBuilder {
   }
 
   void build_tooltip_value_generic(const GPointer &value)
-
   {
     const CPPType &value_type = *value.type();
-    if (this->build_tooltip_value_data_block<Object>(value)) {
+    if (value_type.is<Object *>()) {
+      this->build_tooltip_value_object(*value.get<Object *>());
       return;
     }
     if (this->build_tooltip_value_data_block<Material>(value)) {
@@ -519,55 +555,45 @@ class SocketTooltipBuilder {
       return;
     }
 
-    if (socket_.type == SOCK_MENU) {
-      if (!value_type.is<nodes::MenuValue>()) {
-        this->build_tooltip_value_unknown();
-        return;
-      }
-      const nodes::MenuValue menu_item = *value.get<nodes::MenuValue>();
-      this->build_tooltip_value_enum(menu_item);
+    if (value_type.is<nodes::MenuValue>()) {
+      this->build_tooltip_value_enum(*value.get<nodes::MenuValue>());
       return;
     }
 
-    const CPPType &socket_base_cpp_type = *socket_.typeinfo->base_cpp_type;
-    const bke::DataTypeConversions &conversions = bke::get_implicit_type_conversions();
-    if (value_type != socket_base_cpp_type) {
-      if (!conversions.is_convertible(value_type, socket_base_cpp_type)) {
-        this->build_tooltip_value_unknown();
-        return;
-      }
-    }
-    BUFFER_FOR_CPP_TYPE_VALUE(socket_base_cpp_type, socket_value);
-    conversions.convert_to_uninitialized(
-        value_type, socket_base_cpp_type, value.get(), socket_value);
-    BLI_SCOPED_DEFER([&]() { socket_base_cpp_type.destruct(socket_value); });
-
-    if (socket_base_cpp_type.is<int>()) {
-      this->build_tooltip_value_int(*static_cast<int *>(socket_value));
+    if (value_type.is<int>()) {
+      this->build_tooltip_value_int(*value.get<int>());
       return;
     }
-    if (socket_base_cpp_type.is<float>()) {
-      this->build_tooltip_value_float(*static_cast<float *>(socket_value));
+    if (value_type.is<float>()) {
+      this->build_tooltip_value_float(*value.get<float>());
       return;
     }
-    if (socket_base_cpp_type.is<float3>()) {
-      this->build_tooltip_value_float3(*static_cast<float3 *>(socket_value));
+    if (value_type.is<float2>()) {
+      this->build_tooltip_value_float2(*value.get<float2>());
       return;
     }
-    if (socket_base_cpp_type.is<ColorGeometry4f>()) {
-      this->build_tooltip_value_color(*static_cast<ColorGeometry4f *>(socket_value));
+    if (value_type.is<float3>()) {
+      this->build_tooltip_value_float3(*value.get<float3>());
       return;
     }
-    if (socket_base_cpp_type.is<math::Quaternion>()) {
-      this->build_tooltip_value_quaternion(*static_cast<math::Quaternion *>(socket_value));
+    if (value_type.is<float4>()) {
+      this->build_tooltip_value_float4(*value.get<float4>());
       return;
     }
-    if (socket_base_cpp_type.is<bool>()) {
-      this->build_tooltip_value_bool(*static_cast<bool *>(socket_value));
+    if (value_type.is<ColorGeometry4f>()) {
+      this->build_tooltip_value_color(*value.get<ColorGeometry4f>());
       return;
     }
-    if (socket_base_cpp_type.is<float4x4>()) {
-      this->build_tooltip_value_float4x4(*static_cast<float4x4 *>(socket_value));
+    if (value_type.is<math::Quaternion>()) {
+      this->build_tooltip_value_quaternion(*value.get<math::Quaternion>());
+      return;
+    }
+    if (value_type.is<bool>()) {
+      this->build_tooltip_value_bool(*value.get<bool>());
+      return;
+    }
+    if (value_type.is<float4x4>()) {
+      this->build_tooltip_value_float4x4(*value.get<float4x4>());
       return;
     }
     this->build_tooltip_value_unknown();
@@ -590,8 +616,14 @@ class SocketTooltipBuilder {
     if (base_type.is<float>()) {
       return TIP_("Float Field");
     }
+    if (base_type.is<float2>()) {
+      return TIP_("2D Float Vector Field");
+    }
     if (base_type.is<float3>()) {
       return TIP_("3D Float Vector Field");
+    }
+    if (base_type.is<float4>()) {
+      return TIP_("4D Float Vector Field");
     }
     if (base_type.is<bool>()) {
       return TIP_("Boolean Field");
@@ -608,13 +640,14 @@ class SocketTooltipBuilder {
     if (base_type.is<float4x4>()) {
       return TIP_("Matrix Field");
     }
-    BLI_assert_unreachable();
+    if (base_type.is<nodes::MenuValue>()) {
+      return TIP_("Menu Field");
+    }
     return TIP_("Field");
   }
 
   void build_tooltip_value_field_log(const eval_log::FieldInfoLog &value_log)
   {
-    const CPPType &socket_base_cpp_type = *socket_.typeinfo->base_cpp_type;
     const Span<std::string> input_tooltips = value_log.input_tooltips;
 
     if (input_tooltips.is_empty()) {
@@ -631,7 +664,7 @@ class SocketTooltipBuilder {
     }
 
     this->add_space();
-    std::string type_str = this->get_field_type_name(socket_base_cpp_type);
+    std::string type_str = this->get_field_type_name(value_log.type);
     this->add_text_field_mono(fmt::format("{}: {}", TIP_("Type"), type_str));
   }
 
@@ -815,6 +848,12 @@ class SocketTooltipBuilder {
 
     this->add_space();
 
+    if (image_log.pixel_size != float2(1.0f)) {
+      this->add_text_field_mono(fmt::format(
+          "{}: {}x{}", TIP_("Pixel Size"), image_log.pixel_size.x, image_log.pixel_size.y));
+      this->add_space();
+    }
+
     float2 location;
     math::AngleRadian rotation;
     float2 scale;
@@ -847,10 +886,16 @@ class SocketTooltipBuilder {
     this->add_text_field_mono(TIP_("Sampling:"));
     this->add_text_field_mono(
         fmt::format("\u2022 {}: {}", TIP_("Interpolation"), TIP_(image_log.interpolation)));
-    this->add_text_field_mono(
-        fmt::format("\u2022 {}: {}", TIP_("Extension X"), TIP_(image_log.extension_x)));
-    this->add_text_field_mono(
-        fmt::format("\u2022 {}: {}", TIP_("Extension Y"), TIP_(image_log.extension_y)));
+    if (image_log.extension_x == image_log.extension_y) {
+      this->add_text_field_mono(
+          fmt::format("\u2022 {}: {}", TIP_("Extension"), TIP_(image_log.extension_x)));
+    }
+    else {
+      this->add_text_field_mono(
+          fmt::format("\u2022 {}: {}", TIP_("Extension X"), TIP_(image_log.extension_x)));
+      this->add_text_field_mono(
+          fmt::format("\u2022 {}: {}", TIP_("Extension Y"), TIP_(image_log.extension_y)));
+    }
 
     this->add_space();
 
@@ -915,6 +960,9 @@ class SocketTooltipBuilder {
       case NODE_DEFAULT_INPUT_UNIFORM_IMAGE_COORDINATES:
         this->build_tooltip_value_and_type_oneline(TIP_("Uniform Image Coordinates"),
                                                    TIP_("2D Float Vector"));
+        break;
+      case NODE_DEFAULT_INPUT_SELF_OBJECT:
+        this->build_tooltip_value_and_type_oneline(TIP_("Self Object"), TIP_("Object"));
         break;
     }
   }

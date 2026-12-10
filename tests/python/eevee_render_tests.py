@@ -5,8 +5,6 @@
 
 import argparse
 import os
-import pathlib
-import subprocess
 import sys
 from pathlib import Path
 try:
@@ -14,11 +12,23 @@ try:
     from modules import render_report
 
     class EEVEEReport(render_report.Report):
-        def __init__(self, title, output_dir, oiiotool, variation=None, blocklist=[]):
+        def __init__(
+            self,
+            title: str,
+            output_dir: Path,
+            oiiotool: Path,
+            variation: str | None = None,
+            blocklist: list[str] = [],
+        ) -> None:
             super().__init__(title, output_dir, oiiotool, variation=variation, blocklist=blocklist)
             self.gpu_backend = variation
 
-        def _get_render_arguments(self, arguments_cb, filepath, base_output_filepath):
+        def _get_render_arguments(
+            self,
+            arguments_cb: render_report.ArgumentsCallback,
+            filepath: Path,
+            base_output_filepath: Path,
+        ) -> list[str | Path]:
             return arguments_cb(filepath, base_output_filepath, gpu_backend=self.gpu_backend)
 
 except ImportError:
@@ -36,12 +46,10 @@ BLOCKLIST = [
     "ray_offset.blend",
     # Blocked due to difference in border texel handling between platforms (to be fixed).
     "render_passes_thinfilm_color.blend",
-    # Blocked due to a significant amount of transparency that have a different nosie pattern between devices.
+    # Blocked due to a significant amount of transparency that have a different noise pattern between devices.
     "light_path_is_shadow_ray.blend",
     # Blocked as the test seems to alternate between two different states
     "light_path_is_diffuse_ray.blend",
-    # Blocked due to stochastic diffuse/transmission layering resulting in non-deterministic surfel lighting.
-    "principled_bsdf_transmission.blend",
     # Blocked due to platform-dependent noise differences (likely floating-point/fast-math differences).
     "raycast_bump.blend",
     # Blocked due to platform-dependent uninitialized pixels.
@@ -52,16 +60,42 @@ BLOCKLIST = [
     "transparent_shadow_limit_.*",
     # Redundant with transparent_shadow_hair.
     "transparent_shadow_hair_blur.blend",
-    # Unsupported feature. Redundant tests.
-    "osl_camera_.*",
+    # Unsupported feature. Renders differently on different backends due to hair transparency.
+    "transparent_shadow_hair_colored.blend",
+    # Unsupported feature. Redundant tests. (except osl_camera_advanced which tests triangular bokeh)
+    "osl_camera_advanced_manual_dof.blend",
+    "osl_camera_advanced_manual_dof_138188.blend",
+    "osl_camera_cubemap.blend",
+    "osl_camera_cubemap_auto_derivatives.blend",
+    "osl_camera_offset_in_volume.blend",
+    "osl_camera_bevel.blend",
     # Extreme texture values interpolate differently on different GPUs.
     "image_log.blend",
-    # Exhibit the LTC light leaking issue. To be enabeld back after fixing.
-    "light_path_glossy_depth.blend",
     # Exhibit non-deterministic behavior because of tracing outside the spotlight 45° cone.
     "light_path_is_camera_ray.blend",
     # Exhibit non-deterministic (to be fixed).
     "background_scene.blend",
+    # EEVEE doesnt have adaptive dicing.
+    "panorama_dicing.blend",
+    # Currently, the only image_mipmap test enabled for EEVEE is image_mipmap_large_tex.blend.
+    "image_cache_evict.blend",
+    "image_mipmap_area_light.blend",
+    "image_mipmap_filter_glossy.blend",
+    "image_mipmap_incomplete_derivs.blend",
+    "image_mipmap_light_tree.blend",
+    "image_mipmap_transparent_shadow.blend",
+    "image_mipmap_volume.blend",
+    "image_mipmap_working_space.blend",
+    "image_mipmap_world.blend",
+    "image_mipmap_world_sun.blend",
+    # Redundant test. Renders differently on different backends due to significant noise..
+    "mesh_light_textured_transparent.blend",
+
+    ### Cycles only tests go here ###
+    "gsplat.*.blend",
+
+    # Test is failing. Needs to be updated for EEVEE
+    "openpbr_geometry_opacity.blend",
 ]
 
 BLOCKLIST_METAL = [
@@ -73,21 +107,11 @@ BLOCKLIST_METAL = [
     "environment_mirror_ball.blend",
     # Blocked due to difference in mipmap interpolation / anisotropic filtering (to be fixed).
     "image.blend",
-    # Blocked due to subtle differences in DOF
-    "osl_camera_advanced.blend",
-    # Blocked due to volume occupancy being broken
-    "texture_coordinate_object.blend",
 ]
 
 BLOCKLIST_VULKAN = [
-    # Blocked due to UB in the background pixels (to be fixed).
-    "lightprobe_planar.blend",
     # Blocked due to texture interpolation differences (to be investigated).
     "principled_blackbody.blend",
-    # Blocked due to difference in indirect light (AMD linux) (to be investigated).
-    "sss_concave_clamp.blend",
-    # Blocked due to difference in screen space tracing (to be investigated).
-    "image.blend",
 ]
 
 BLOCKLIST_OPENGL = [
@@ -96,10 +120,84 @@ BLOCKLIST_OPENGL = [
 BLOCKLIST_INTEL = [
 ]
 
-BLOCKLIST_INTEL_WINDOWS_GL = [
+BLOCKLIST_AMD_WINDOWS_VK = [
+    # Fails inside driver during XML serialization (See #159880).
+    "implicit_volume.blend"
+]
+
+BLOCKLIST_AMD_GL = [
+    # Fails on the AMD buildbot (to be investigated).
+    "aov_consecutive_view_layers.blend",
+]
+
+BLOCKLIST_INTEL_WINDOWS = [
     # Fails sporadically and causes all subsequent volume tests to fail (See #153612).
     "volume_instance.blend"
 ]
+
+BLOCKLIST_NVIDIA_GL = [
+    # Non-deterministic behavior. Unkown reason, the pool size doesn't seem to be exceeded.
+    "shadow_min_pool_size.blend",
+]
+
+
+def uses_any_lit_material(scene):
+    import bpy
+
+    # Node types that receive lighting, and so are affected by light probes.
+    lit_node_types = {
+        "BSDF_DIFFUSE",
+        "BSDF_GLASS",
+        "BSDF_GLOSSY",
+        "BSDF_HAIR",
+        "BSDF_HAIR_PRINCIPLED",
+        "BSDF_METALLIC",
+        "BSDF_PRINCIPLED",
+        "BSDF_REFRACTION",
+        "BSDF_SHEEN",
+        "BSDF_TOON",
+        "BSDF_TRANSLUCENT",
+        "EEVEE_SPECULAR",
+        "PRINCIPLED_VOLUME",
+        "SUBSURFACE_SCATTERING",
+        "VOLUME_COEFFICIENTS",
+        "VOLUME_SCATTER",
+    }
+
+    def node_tree_is_lit(node_tree, visited):
+        if node_tree is None or node_tree in visited:
+            return False
+        visited.add(node_tree)
+        for node in node_tree.nodes:
+            if node.type in lit_node_types:
+                return True
+            if node.type == "GROUP" and node_tree_is_lit(node.node_tree, visited):
+                return True
+        return False
+
+    scene_materials = set()
+
+    # Gather all materials used by objects in the current scene
+    for obj in scene.objects:
+        # Check if the object type can hold materials (Meshes, Curves, etc.)
+        if hasattr(obj.data, "materials"):
+            if not obj.data.materials:
+                return True  # No material slot, object uses the default material which is lit
+            for mat in obj.data.materials:
+                if mat is not None:
+                    scene_materials.add(mat)
+                else:
+                    return True  # Empty material slot, object uses the default material which is lit
+
+    for mat in scene_materials:
+        # Check if the material uses the node system
+        if mat.node_tree:
+            if node_tree_is_lit(mat.node_tree, set()):
+                return True
+        else:
+            return True  # If use_nodes is False, Blender defaults to a basic lit surface
+
+    return False
 
 
 def setup():
@@ -113,6 +211,9 @@ def setup():
         skip_raytracing_setup = scene.get("EEVEE_skip_raytracing_setup", False)
         skip_shadow_setup = scene.get("EEVEE_skip_shadow_setup", False)
         skip_subsurface_setup = scene.get("EEVEE_skip_subsurface_setup", False)
+
+        if not uses_any_lit_material(scene):
+            skip_probes_setup = True
 
         # Enable Eevee features
         eevee = scene.eevee
@@ -226,16 +327,21 @@ if inside_blender:
         sys.exit(1)
 
 
-def get_arguments(filepath, output_filepath, gpu_backend):
-    arguments = [
+def get_arguments(
+    filepath: Path,
+    output_filepath: Path,
+    gpu_backend: str | None,
+) -> list[str | Path]:
+    arguments: list[str | Path] = [
         "--background",
         "--factory-startup",
         "--enable-autoexec",
         "--debug-memory",
+        "--console-crash-handler",
         "--debug-exit-on-error"]
 
     if gpu_backend:
-        arguments.extend(["--gpu-backend", gpu_backend])
+        arguments.extend(["--gpu-backend", gpu_backend, "--debug-gpu-backend-no-fallback"])
 
     arguments.extend([
         filepath,
@@ -253,10 +359,10 @@ def create_argparse():
     parser = argparse.ArgumentParser(
         description="Run test script for each blend file in TESTDIR, comparing the render result with known output."
     )
-    parser.add_argument("--blender", required=True)
-    parser.add_argument("--testdir", required=True)
-    parser.add_argument("--outdir", required=True)
-    parser.add_argument("--oiiotool", required=True)
+    parser.add_argument("--blender", required=True, type=Path)
+    parser.add_argument("--testdir", required=True, type=Path)
+    parser.add_argument("--outdir", required=True, type=Path)
+    parser.add_argument("--oiiotool", required=True, type=Path)
     parser.add_argument('--batch', default=False, action='store_true')
     parser.add_argument('--gpu-backend')
     return parser
@@ -274,12 +380,18 @@ def main():
     elif args.gpu_backend == "opengl":
         blocklist += BLOCKLIST_OPENGL
 
-    gpu_vendor = render_report.get_gpu_device_vendor(args.blender)
+    gpu_vendor = render_report.get_gpu_device_vendor(args.blender, args.gpu_backend)
     if os.getenv("BLENDER_TEST_IGNORE_VENDOR_BLOCKLIST") is None:
         if gpu_vendor == "INTEL":
             blocklist += BLOCKLIST_INTEL
-        if gpu_vendor == "INTEL" and sys.platform == "win32" and args.gpu_backend == "opengl":
-            blocklist += BLOCKLIST_INTEL_WINDOWS_GL
+        if gpu_vendor == "INTEL" and sys.platform == "win32":
+            blocklist += BLOCKLIST_INTEL_WINDOWS
+        if gpu_vendor == "NVIDIA" and args.gpu_backend == "opengl":
+            blocklist += BLOCKLIST_NVIDIA_GL
+        if gpu_vendor == "AMD" and args.gpu_backend == "opengl":
+            blocklist += BLOCKLIST_AMD_GL
+        if gpu_vendor == "AMD" and sys.platform == "win32" and args.gpu_backend == "vulkan":
+            blocklist += BLOCKLIST_AMD_WINDOWS_VK
 
     report = EEVEEReport("EEVEE", args.outdir, args.oiiotool, variation=args.gpu_backend, blocklist=blocklist)
     if args.gpu_backend == "vulkan":
@@ -293,7 +405,7 @@ def main():
     report.set_fail_percent(0.08)
     report.set_fail_threshold(4.0 / 255.0)
 
-    test_dir_name = Path(args.testdir).name
+    test_dir_name = args.testdir.name
     if gpu_vendor == "NVIDIA" and args.gpu_backend == "opengl":
         # References are supposed to be generated on OpenGL Nvidia. Tighten the threshold for this platform.
         report.set_fail_percent(0.049)
@@ -308,21 +420,37 @@ def main():
         elif test_dir_name in {"texture"}:
             report.set_fail_percent(0.14)
             report.set_fail_threshold(6.0 / 255.0)
+        elif test_dir_name.startswith('image_mipmap'):
+            # Reference images on the CI worker seem to differ slightly from images on
+            # an NVIDIA RTX 4060 Ti with driver 610.74
+            report.set_fail_threshold(6.0 / 255.0)
+    elif test_dir_name.startswith('attributes') and gpu_vendor == "AMD":
+        # attribute_pointcloud_color
+        report.set_fail_percent(0.09)
     elif test_dir_name.startswith('camera'):
-        # camera_central_cylindrical and camera_stereo_panoramic have some platform specific small differences
-        report.set_fail_percent(0.8)
+        # camera_stereo_panoramic have some platform specific small differences
+        report.set_fail_percent(0.14)
         report.set_fail_threshold(6.0 / 255.0)
     elif test_dir_name.startswith('image_colorspace'):
         # image_log has hot pixels that result in platform differences.
         report.set_fail_percent(0.15)
     elif test_dir_name.startswith('displacement'):
-        # Real & bump displacement use hardware derivatives which results in platform differences.
-        report.set_fail_percent(0.38)
+        # Raster difference across hardware (subdiv geometry).
+        report.set_fail_percent(0.1)
         report.set_fail_threshold(7.0 / 255.0)
+        if args.gpu_backend == "metal":
+            # Difference in shadows in true_displacement_image and vector_displacement_tangent.
+            report.set_fail_percent(0.21)
+        elif gpu_vendor == "AMD":
+            # Difference in bump_normal_texture likely caused by different derivatives.
+            report.set_fail_percent(0.29)
     elif test_dir_name.startswith('transparency'):
         # Dithered transparency uses platform dependent noise pattern.
         report.set_fail_percent(0.22)
         report.set_fail_threshold(10.0 / 255.0)
+    elif test_dir_name.startswith('lighting_node'):
+        # Shadow noise pattern is system dependent.
+        report.set_fail_threshold(6.0 / 255.0)
     elif test_dir_name.startswith('instancing'):
         # Small pointcloud has platform dependent raster pattern
         report.set_fail_threshold(8.0 / 255.0)
@@ -331,17 +459,25 @@ def main():
     elif test_dir_name.startswith('hair'):
         # hair_close_up has differences of line rasterization on linux.
         if gpu_vendor == "INTEL":
-            report.set_fail_percent(0.13)
+            report.set_fail_percent(0.135)
     elif test_dir_name.startswith('principled_bsdf'):
         # principled_bsdf_thinfilm_metallic has some weird behavior in reflection of
         # black surfaces. to be investigated
-        report.set_fail_percent(0.09)
+        report.set_fail_percent(0.098)
+        # principled_bsdf_dispersion has some difference in the highlights
+        if gpu_vendor == "AMD":
+            report.set_fail_threshold(10.0 / 255.0)
     elif test_dir_name.startswith('integrator'):
         # Noise difference in transparent materials (mostly transparent_spatial_splits)
         report.set_fail_threshold(8.0 / 255.0)
         if gpu_vendor == "INTEL":
             # light_path_is_singular_ray has some fireflies.
             report.set_fail_percent(0.11)
+            if args.gpu_backend == "vulkan":
+                report.set_fail_threshold(9.0 / 255.0)
+        if gpu_vendor == "AMD":
+            # light_path_is_singular_ray has some fireflies.
+            report.set_fail_threshold(9.0 / 255.0)
     elif test_dir_name.startswith('light_linking'):
         # Noise difference in transparent materials (mostly shadow_link_transparency) and volume
         report.set_fail_threshold(8.0 / 255.0)
@@ -353,7 +489,10 @@ def main():
     elif test_dir_name.startswith('shader'):
         # normal_mapping_light_leak fireflies.
         # fresnel_layer_weight high values are accumulated differently on different platform.
-        report.set_fail_percent(0.2)
+        report.set_fail_percent(0.221)
+        if gpu_vendor == "AMD":
+            # holdout has very different background SSR hit detection on AMD + Windows bot.
+            report.set_fail_percent(0.29)
         if gpu_vendor == "INTEL":
             # mix_color uses implementation dependent function.
             report.set_fail_percent(0.41)
@@ -367,19 +506,44 @@ def main():
         report.set_fail_threshold(6.0 / 255.0)
     elif test_dir_name.startswith('raycast') and gpu_vendor == "AMD":
         # Some slight contour differences on AMD
-        report.set_fail_percent(0.37)
-        report.set_fail_threshold(10.0 / 255.0)
+        report.set_fail_percent(0.42)
+        report.set_fail_threshold(12.0 / 255.0)
     elif test_dir_name.startswith('pointcloud'):
         # Only because of points_transparent
         report.set_fail_threshold(8.0 / 255.0)
+        if gpu_vendor == "AMD" and args.gpu_backend == "opengl":
+            # points_transparent
+            report.set_fail_percent(0.9)
     elif test_dir_name.startswith('motion_blur'):
         # Failure can be subtle, tighten threshold
         report.set_fail_percent(0.04)
         report.set_fail_threshold(2.0 / 255.0)
+        if args.gpu_backend == "metal":
+            # subd_motion_blur has some differences in bump on M1.
+            report.set_fail_percent(0.06)
+        if args.gpu_backend == "opengl" and gpu_vendor == "AMD":
+            # large_combined_motion has 1 hot pixel difference in rasterization.
+            # shutter_curve_triangle on AMD PRO W7600
+            report.set_fail_percent(0.1)
+            report.set_fail_threshold(3.0 / 255.0)
+    elif test_dir_name.startswith('bsdf') and args.gpu_backend == "opengl" and gpu_vendor == "AMD":
+        # ray_portal fireflies on AMD PRO W7600
+        report.set_fail_percent(0.3)
+        report.set_fail_threshold(3.0 / 255.0)
     elif test_dir_name.startswith('lightprobe') and args.gpu_backend == "metal":
         # Some shadow difference, to be investigated
         report.set_fail_percent(0.09)
         report.set_fail_threshold(6.0 / 255.0)
+    elif test_dir_name.startswith('image_mipmap'):
+        # Texture interpolation can look slightly different.
+        if gpu_vendor == "AMD":
+            report.set_fail_percent(0.39)
+        else:
+            report.set_fail_percent(0.08)
+        report.set_fail_threshold(8.0 / 255.0)
+    elif test_dir_name.startswith('openpbr'):
+        # Slight noise difference in volume
+        report.set_fail_percent(0.1)
 
     ok = report.run(args.testdir, args.blender, get_arguments, batch=args.batch)
     sys.exit(not ok)

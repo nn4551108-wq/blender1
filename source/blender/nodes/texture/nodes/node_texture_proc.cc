@@ -8,8 +8,8 @@
 
 #include "BKE_material.hh"
 #include "BKE_texture.h"
-#include "BLI_listbase.h"
-#include "BLI_math_vector.h"
+#include "BLI_listbase.hh"
+#include "BLI_math_vector_c.hh"
 #include "DNA_material_types.h"
 #include "node_texture_util.hh"
 #include "node_util.hh"
@@ -257,7 +257,8 @@ static void init(bNodeTree * /*ntree*/, bNode *node)
     bke::node_type_socket_templates(&ntype, name##_inputs, outputs); \
     ntype.default_width = bke::NodeWidth::_160; \
     ntype.initfunc = init; \
-    bke::node_type_storage(ntype, "Tex", node_free_standard_storage, node_copy_standard_storage); \
+    bke::node_type_storage( \
+        ntype, "Tex", node_free_standard_storage<Tex>, node_copy_standard_storage<Tex>); \
     ntype.exec_fn = name##_exec; \
     ntype.flag |= NODE_PREVIEW; \
 \

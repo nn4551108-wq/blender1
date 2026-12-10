@@ -12,9 +12,9 @@
 
 #include "BLI_enumerable_thread_specific.hh"
 #include "BLI_index_mask.hh"
-#include "BLI_math_bits.h"
-#include "BLI_math_geom.h"
-#include "BLI_math_vector.h"
+#include "BLI_math_bits.hh"
+#include "BLI_math_geom_c.hh"
+#include "BLI_math_vector_c.hh"
 #include "BLI_ordered_edge.hh"
 #include "BLI_set.hh"
 #include "BLI_task.hh"
@@ -797,6 +797,17 @@ static void subdiv_ccg_average_corners(SubdivCCG &subdiv_ccg,
       exec_mode::grain_size(1024));
 }
 
+static void subdiv_ccg_average_inner_faces(SubdivCCG &subdiv_ccg,
+                                           const CCGKey &key,
+                                           const IndexMask &face_mask)
+{
+  face_mask.foreach_index(
+      [&](const int face_index) {
+        subdiv_ccg_average_inner_face_grids(subdiv_ccg, key, subdiv_ccg.faces[face_index]);
+      },
+      exec_mode::grain_size(512));
+}
+
 #endif
 
 void BKE_subdiv_ccg_average_grids(SubdivCCG &subdiv_ccg)
@@ -805,7 +816,7 @@ void BKE_subdiv_ccg_average_grids(SubdivCCG &subdiv_ccg)
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
   /* Average inner boundaries of grids (within one face), across faces
    * from different face-corners. */
-  BKE_subdiv_ccg_average_stitch_faces(subdiv_ccg, subdiv_ccg.faces.index_range());
+  subdiv_ccg_average_inner_faces(subdiv_ccg, key, subdiv_ccg.faces.index_range());
   subdiv_ccg_average_boundaries(subdiv_ccg, key, subdiv_ccg.adjacent_edges.index_range());
   subdiv_ccg_average_corners(subdiv_ccg, key, subdiv_ccg.adjacent_verts.index_range());
 #else
@@ -838,6 +849,13 @@ void subdiv_ccg_average_faces_boundaries_and_corners(SubdivCCG &subdiv_ccg,
                                                      const CCGKey &key,
                                                      const IndexMask &face_mask)
 {
+  if (face_mask.size() == subdiv_ccg.faces.size()) {
+    /* Avoid mask building for complete masks. */
+    subdiv_ccg_average_boundaries(subdiv_ccg, key, subdiv_ccg.adjacent_edges.index_range());
+    subdiv_ccg_average_corners(subdiv_ccg, key, subdiv_ccg.adjacent_verts.index_range());
+    return;
+  }
+
   Set<int> adjacent_vert_set;
   Set<int> adjacent_edge_set;
   subdiv_ccg_affected_face_adjacency(subdiv_ccg, face_mask, adjacent_vert_set, adjacent_edge_set);
@@ -862,15 +880,8 @@ void BKE_subdiv_ccg_average_stitch_faces(SubdivCCG &subdiv_ccg, const IndexMask 
 {
 #ifdef WITH_OPENSUBDIV
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
-  face_mask.foreach_index(
-      [&](const int face_index) {
-        subdiv_ccg_average_inner_face_grids(subdiv_ccg, key, subdiv_ccg.faces[face_index]);
-      },
-      exec_mode::grain_size(512));
-  /* TODO(sergey): Only average elements which are adjacent to modified
-   * faces. */
-  subdiv_ccg_average_boundaries(subdiv_ccg, key, subdiv_ccg.adjacent_edges.index_range());
-  subdiv_ccg_average_corners(subdiv_ccg, key, subdiv_ccg.adjacent_verts.index_range());
+  subdiv_ccg_average_inner_faces(subdiv_ccg, key, face_mask);
+  subdiv_ccg_average_faces_boundaries_and_corners(subdiv_ccg, key, face_mask);
 #else
   UNUSED_VARS(subdiv_ccg, face_mask);
 #endif
@@ -1023,7 +1034,7 @@ static SubdivCCGCoord coord_step_inside_from_boundary(const SubdivCCG &subdiv_cc
 BLI_INLINE
 int next_grid_index_from_coord(const SubdivCCG &subdiv_ccg, const SubdivCCGCoord &coord)
 {
-  const IndexRange face = subdiv_ccg.faces[subdiv_ccg.grid_to_face_map[coord.grid_index]];
+  const IndexRange face = subdiv_ccg.faces[subdiv_ccg.grid_to_face_map.rank(coord.grid_index)];
   const int face_grid_index = coord.grid_index;
   int next_face_grid_index = face_grid_index + 1 - face.start();
   if (next_face_grid_index == face.size()) {
@@ -1033,7 +1044,7 @@ int next_grid_index_from_coord(const SubdivCCG &subdiv_ccg, const SubdivCCGCoord
 }
 BLI_INLINE int prev_grid_index_from_coord(const SubdivCCG &subdiv_ccg, const SubdivCCGCoord &coord)
 {
-  const IndexRange face = subdiv_ccg.faces[subdiv_ccg.grid_to_face_map[coord.grid_index]];
+  const IndexRange face = subdiv_ccg.faces[subdiv_ccg.grid_to_face_map.rank(coord.grid_index)];
   const int face_grid_index = coord.grid_index;
   int prev_face_grid_index = face_grid_index - 1 - face.start();
   if (prev_face_grid_index < 0) {
@@ -1049,7 +1060,7 @@ static void neighbor_coords_corner_center_get(const SubdivCCG &subdiv_ccg,
                                               const bool include_duplicates,
                                               SubdivCCGNeighbors &r_neighbors)
 {
-  const IndexRange face = subdiv_ccg.faces[subdiv_ccg.grid_to_face_map[coord.grid_index]];
+  const IndexRange face = subdiv_ccg.faces[subdiv_ccg.grid_to_face_map.rank(coord.grid_index)];
   const int num_adjacent_grids = face.size();
 
   subdiv_ccg_neighbors_init(
@@ -1077,7 +1088,7 @@ static int adjacent_vertex_index_from_coord(const SubdivCCG &subdiv_ccg,
   Subdiv *subdiv = subdiv_ccg.subdiv;
   const opensubdiv::TopologyRefinerImpl *topology_refiner = subdiv->topology_refiner;
 
-  const int face_index = subdiv_ccg.grid_to_face_map[coord.grid_index];
+  const int face_index = subdiv_ccg.grid_to_face_map.rank(coord.grid_index);
   const IndexRange face = subdiv_ccg.faces[face_index];
   const int face_grid_index = coord.grid_index - face.start();
 
@@ -1149,7 +1160,7 @@ static int adjacent_edge_index_from_coord(const SubdivCCG &subdiv_ccg, const Sub
   Subdiv *subdiv = subdiv_ccg.subdiv;
   const opensubdiv::TopologyRefinerImpl *topology_refiner = subdiv->topology_refiner;
 
-  const int face_index = subdiv_ccg.grid_to_face_map[coord.grid_index];
+  const int face_index = subdiv_ccg.grid_to_face_map.rank(coord.grid_index);
   const IndexRange face = subdiv_ccg.faces[face_index];
   const int face_grid_index = coord.grid_index - face.start();
 

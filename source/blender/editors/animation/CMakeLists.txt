@@ -19,9 +19,20 @@ set(SRC
   anim_asset_ops.cc
   anim_channels_defines.cc
   anim_channels_edit.cc
+  anim_convert.cc
   anim_deps.cc
   anim_draw.cc
   anim_filter.cc
+  anim_filter_channel.cc
+  anim_filter_collect.cc
+  anim_filter_debug.cc
+  anim_filter_draw.cc
+  anim_filter_fake_context.cc
+  anim_filter_grouping.cc
+  anim_filter_iter.cc
+  anim_filter_read_write.cc
+  anim_filter_space_runtime.cc
+  anim_filter_tree_view.cc
   anim_ipo_utils.cc
   anim_markers.cc
   anim_motion_paths.cc
@@ -36,7 +47,9 @@ set(SRC
   keyingsets.cc
   time_scrub_ui.cc
   transformable.cc
+  world_space_copy.cc
 
+  anim_filter_collect_intern.hh
   anim_intern.hh
   keyframes_general_intern.hh
 )
@@ -45,9 +58,11 @@ set(LIB
   PRIVATE bf::blenkernel
   PRIVATE bf::animrig
   PRIVATE bf::blenlib
+  PRIVATE bf::blenloader
   PRIVATE bf::blentranslation
   PRIVATE bf::depsgraph
   PRIVATE bf::dna
+  PRIVATE bf::extern::xxhash
   PRIVATE bf::gpu
   PRIVATE bf::intern::clog
   PRIVATE bf::intern::guardedalloc

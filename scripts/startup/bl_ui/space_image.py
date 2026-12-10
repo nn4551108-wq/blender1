@@ -22,7 +22,7 @@ from bl_ui.properties_paint_common import (
     ColorPalettePanel,
     StrokePanel,
     SmoothStrokePanel,
-    FalloffPanel,
+    ShapePanel,
     DisplayPanel,
     BrushAssetShelf,
 )
@@ -216,7 +216,7 @@ class IMAGE_MT_image(Menu):
 
             if not show_render:
                 layout.operator("image.replace", text="Replace...")
-                layout.operator("image.reload", text="Reload")
+                layout.operator("image.reload", text="Reload", icon='FILE_REFRESH')
 
             layout.operator("image.external_edit", text="Edit Externally")
 
@@ -232,8 +232,8 @@ class IMAGE_MT_image(Menu):
             del _ghost_backend
 
         if has_image_clipboard:
-            layout.operator("image.clipboard_copy", text="Copy")
-            layout.operator("image.clipboard_paste", text="Paste")
+            layout.operator("image.clipboard_copy", text="Copy", icon='COPYDOWN')
+            layout.operator("image.clipboard_paste", text="Paste", icon='PASTEDOWN')
             layout.separator()
 
         if ima:
@@ -250,7 +250,7 @@ class IMAGE_MT_image(Menu):
             layout.separator()
 
             layout.menu("IMAGE_MT_image_invert")
-            layout.operator("image.resize", text="Resize")
+            layout.operator("image.resize", text="Resize...")
             layout.menu("IMAGE_MT_image_transform")
 
             if ima.packed_file:
@@ -453,7 +453,7 @@ class IMAGE_MT_uvs(Menu):
 
         layout.separator()
 
-        layout.operator("uv.rip_move")
+        layout.operator("uv.rip_move", text="Rip UVs and Move")
 
         layout.separator()
 
@@ -496,8 +496,8 @@ class IMAGE_MT_uvs(Menu):
 
         layout.separator()
 
-        layout.operator("uv.copy")
-        layout.operator("uv.paste")
+        layout.operator("uv.copy", icon='COPYDOWN')
+        layout.operator("uv.paste", icon='PASTEDOWN')
 
         layout.separator()
 
@@ -740,7 +740,7 @@ class IMAGE_HT_tool_header(Header):
                 layout.popover("IMAGE_PT_tools_brush_texture")
                 layout.popover("IMAGE_PT_tools_mask_texture")
                 layout.popover("IMAGE_PT_paint_stroke")
-                layout.popover("IMAGE_PT_paint_curve")
+                layout.popover("IMAGE_PT_tools_brush_shape")
                 layout.popover("IMAGE_PT_tools_brush_display")
 
     def draw_mode_settings(self, context):
@@ -1247,6 +1247,10 @@ class IMAGE_PT_paint_select(Panel, ImagePaintPanel, BrushSelectPanel):
     bl_context = ".paint_common_2d"
     bl_category = "Tool"
 
+    @classmethod
+    def poll(cls, context):
+        return cls.active_tool_uses_brushes(context) and cls.get_brush_mode(context) is not None
+
 
 class IMAGE_PT_paint_settings(Panel, ImagePaintPanel):
     bl_context = ".paint_common_2d"
@@ -1255,8 +1259,8 @@ class IMAGE_PT_paint_settings(Panel, ImagePaintPanel):
 
     @classmethod
     def poll(cls, context):
-        settings = cls.paint_settings(context)
-        return settings and settings.brush is not None
+        settings = cls.paint_settings_from_active_tool(context)
+        return cls.active_tool_uses_brushes(context) and settings and settings.brush is not None
 
     def draw(self, context):
         layout = self.layout
@@ -1264,7 +1268,7 @@ class IMAGE_PT_paint_settings(Panel, ImagePaintPanel):
         layout.use_property_split = True
         layout.use_property_decorate = False
 
-        settings = self.paint_settings(context)
+        settings = self.paint_settings_from_active_tool(context)
         brush = settings.brush
 
         if brush:
@@ -1280,7 +1284,7 @@ class IMAGE_PT_paint_settings_advanced(Panel, ImagePaintPanel):
 
     @classmethod
     def poll(cls, context):
-        settings = cls.paint_settings(context)
+        settings = cls.paint_settings_from_active_tool(context)
         return settings and settings.brush is not None
 
     def draw(self, context):
@@ -1289,7 +1293,7 @@ class IMAGE_PT_paint_settings_advanced(Panel, ImagePaintPanel):
         layout.use_property_split = True
         layout.use_property_decorate = False  # No animation.
 
-        settings = self.paint_settings(context)
+        settings = self.paint_settings_from_active_tool(context)
         brush = settings.brush
         if brush:
             brush_settings_advanced(layout.column(), context, settings, brush, self.is_popover)
@@ -1387,8 +1391,8 @@ class IMAGE_PT_paint_stroke_smooth_stroke(Panel, BrushButtonsPanel, SmoothStroke
     bl_options = {'DEFAULT_CLOSED'}
 
 
-class IMAGE_PT_paint_curve(BrushButtonsPanel, Panel, FalloffPanel):
-    bl_label = "Falloff"
+class IMAGE_PT_tools_brush_shape(BrushButtonsPanel, Panel, ShapePanel):
+    bl_label = "Shape"
     bl_context = ".paint_common_2d"
     bl_parent_id = "IMAGE_PT_paint_settings"
     bl_category = "Tool"
@@ -1631,12 +1635,6 @@ class IMAGE_PT_overlay_guides(Panel):
     bl_region_type = 'HEADER'
     bl_label = "Guides"
     bl_parent_id = "IMAGE_PT_overlay"
-
-    @classmethod
-    def poll(cls, context):
-        sima = context.space_data
-
-        return sima.show_uvedit
 
     def draw(self, context):
         layout = self.layout
@@ -1894,7 +1892,7 @@ classes = (
     IMAGE_PT_tools_mask_texture,
     IMAGE_PT_paint_stroke,
     IMAGE_PT_paint_stroke_smooth_stroke,
-    IMAGE_PT_paint_curve,
+    IMAGE_PT_tools_brush_shape,
     IMAGE_PT_tools_brush_display,
     IMAGE_PT_tools_imagepaint_symmetry,
     IMAGE_PT_uv_sculpt_options,

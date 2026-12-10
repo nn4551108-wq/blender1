@@ -12,7 +12,7 @@
 
 #include "DNA_windowmanager_types.h"
 
-#include "BLI_listbase.h"
+#include "BLI_listbase.hh"
 
 #include "BKE_context.hh"
 #include "BKE_screen.hh"
@@ -34,6 +34,7 @@
 #include "ED_gizmo_library.hh"
 #include "ED_gpencil_legacy.hh"
 #include "ED_grease_pencil.hh"
+#include "ED_id_management.hh"
 #include "ED_lattice.hh"
 #include "ED_markers.hh"
 #include "ED_mask.hh"
@@ -83,6 +84,7 @@ void ED_spacetypes_init()
   ED_spacetype_console();
   ED_spacetype_userpref();
   ED_spacetype_clip();
+  ED_spacetype_project();
   ED_spacetype_statusbar();
   ED_spacetype_topbar();
   spreadsheet::register_spacetype();
@@ -91,6 +93,8 @@ void ED_spacetypes_init()
   ED_operatortypes_userpref();
   ED_operatortypes_workspace();
   ED_operatortypes_scene();
+  ED_operatortypes_scene_compositor();
+  ED_menutypes_scene_compositor();
   ED_operatortypes_screen();
   ED_operatortypes_anim();
   ED_operatortypes_animchannels();
@@ -120,6 +124,9 @@ void ED_spacetypes_init()
 
   ui::ED_operatortypes_view2d();
   ui::operatortypes_ui();
+  ui::menutypes_ui();
+
+  ui::operatortypes_dynamic_override();
 
   ED_screen_user_menu_register();
 
@@ -218,15 +225,6 @@ void ED_spacetypes_keymap(wmKeyConfig *keyconf)
 }
 
 /* ********************** Custom Draw Call API ***************** */
-
-struct RegionDrawCB {
-  RegionDrawCB *next, *prev;
-
-  void (*draw)(const bContext *, ARegion *, void *);
-  void *customdata;
-
-  int type;
-};
 
 void *ED_region_draw_cb_activate(ARegionType *art,
                                  void (*draw)(const bContext *, ARegion *, void *),

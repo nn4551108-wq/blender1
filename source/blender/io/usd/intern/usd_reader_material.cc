@@ -5,7 +5,6 @@
 #include "usd_reader_material.hh"
 #include "usd_asset_utils.hh"
 #include "usd_colorspace_utils.hh"
-#include "usd_hash_types.hh"
 #include "usd_reader_utils.hh"
 
 #include "BKE_image.hh"
@@ -19,17 +18,16 @@
 #include "BKE_node_tree_update.hh"
 #include "BKE_report.hh"
 
-#include "BLI_fileops.h"
-#include "BLI_listbase.h"
+#include "BLI_fileops.hh"
+#include "BLI_listbase_iterator.hh"
 #include "BLI_map.hh"
-#include "BLI_math_vector.h"
+#include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
-#include "BLI_path_utils.hh"
-#include "BLI_string.h"
+#include "BLI_string.hh"
 #include "BLI_string_ref.hh"
-#include "BLI_string_utf8.h"
 #include "BLI_vector.hh"
 
+#include "DNA_listBase.h"
 #include "DNA_material_types.h"
 #include "DNA_node_types.h"
 
@@ -41,6 +39,7 @@
 #include <pxr/usd/ar/packageUtils.h>
 #include <pxr/usd/usdShade/material.h>
 #include <pxr/usd/usdShade/shader.h>
+#include <pxr/usd/usdShade/udimUtils.h>
 
 #include "CLG_log.h"
 
@@ -1339,7 +1338,11 @@ void USDMaterialReader::load_tex_image(const pxr::UsdShadeShader &usd_shader,
     if (!file_path.empty() && is_udim_path(file_path)) {
       /* Texture paths are frequently relative to the USD, so get the absolute path. */
       if (pxr::SdfLayerHandle layer_handle = get_layer_handle(file_input.GetAttr())) {
-        file_path = layer_handle->ComputeAbsolutePath(file_path);
+        /* Look for the tiles through the resolver first: a path without a leading `./` is only
+         * anchored to the layer if the file exists, which is never the case with the token. */
+        const std::string udim_path = pxr::UsdShadeUdimUtils::ResolveUdimPath(file_path,
+                                                                              layer_handle);
+        file_path = udim_path.empty() ? layer_handle->ComputeAbsolutePath(file_path) : udim_path;
       }
     }
   }
@@ -1377,13 +1380,18 @@ void USDMaterialReader::load_tex_image(const pxr::UsdShadeShader &usd_shader,
   /* If this is a UDIM texture, this will store the
    * UDIM tile indices. */
   Vector<int> udim_tiles;
+  bool check_open = true;
 
   if (is_udim_path(file_path)) {
     udim_tiles = get_udim_tiles(file_path);
+    /* We can skip the additional check for file existence if we've successfully found tiles. */
+    if (!udim_tiles.is_empty()) {
+      check_open = false;
+    }
   }
 
   const char *im_file = file_path.c_str();
-  Image *image = BKE_image_load_exists(&bmain_, im_file);
+  Image *image = BKE_image_load_exists(&bmain_, im_file, check_open);
   if (!image) {
     CLOG_WARN(&LOG, "Couldn't open image file '%s' for Texture Image node", im_file);
     return;

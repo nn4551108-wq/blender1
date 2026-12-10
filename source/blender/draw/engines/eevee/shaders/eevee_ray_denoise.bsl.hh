@@ -12,28 +12,21 @@
 
 #pragma once
 
-#include "infos/eevee_common_infos.hh"
-#include "infos/eevee_sampling_infos.hh"
-
-SHADER_LIBRARY_CREATE_INFO(eevee_gbuffer_data)
-SHADER_LIBRARY_CREATE_INFO(eevee_global_ubo)
-SHADER_LIBRARY_CREATE_INFO(eevee_sampling_data)
-SHADER_LIBRARY_CREATE_INFO(draw_view)
-SHADER_LIBRARY_CREATE_INFO(eevee_utility_texture)
-
-#include "draw_math_geom_lib.glsl"
-#include "draw_view_lib.glsl"
-#include "eevee_closure_lib.glsl"
+#include "draw_math_geom.bsl.hh"
+#include "draw_view.bsl.hh"
+#include "eevee_closure.bsl.hh"
 #include "eevee_colorspace_lib.bsl.hh"
 #include "eevee_defines.hh"
-#include "eevee_filter_lib.glsl"
-#include "eevee_gbuffer_read_lib.glsl"
+#include "eevee_filter.bsl.hh"
+#include "eevee_gbuffer_read.bsl.hh"
+#include "eevee_ray_data_lib.bsl.hh"
 #include "eevee_reverse_z_lib.bsl.hh"
-#include "eevee_sampling_lib.glsl"
+#include "eevee_sampling_lib.bsl.hh"
+#include "eevee_uniform.bsl.hh"
 #include "gpu_shader_codegen_lib.glsl"
-#include "gpu_shader_math_matrix_transform_lib.glsl"
-#include "gpu_shader_math_vector_lib.glsl"
-#include "gpu_shader_utildefines_lib.glsl"
+#include "gpu_shader_math_matrix_transform.bsl.hh"
+#include "gpu_shader_math_vector.bsl.hh"
+#include "gpu_shader_utildefines.bsl.hh"
 
 namespace eevee::raytracing::denoise {
 
@@ -58,19 +51,13 @@ struct TileBuffer {
 };
 
 struct DenoiseSpatial {
-  [[legacy_info]] ShaderCreateInfo eevee_gbuffer_data;
-  [[legacy_info]] ShaderCreateInfo eevee_global_ubo;
-  [[legacy_info]] ShaderCreateInfo eevee_sampling_data;
-  [[legacy_info]] ShaderCreateInfo draw_view;
-  [[legacy_info]] ShaderCreateInfo eevee_utility_texture;
-
   [[specialization_constant(2)]] int raytrace_resolution_scale;
   [[specialization_constant(false)]] bool skip_denoise;
   [[specialization_constant(0)]] int closure_index;
 
   [[sampler(3)]] sampler2DDepth depth_tx;
 
-  [[image(0, read, SFLOAT_16_16_16_16)]] image2D ray_data_img;
+  [[image(0, read, RAYTRACE_RAYDATA_FORMAT)]] uimage2D ray_data_img;
   [[image(1, read, RAYTRACE_RAYTIME_FORMAT)]] image2D ray_time_img;
   [[image(2, read, RAYTRACE_RADIANCE_FORMAT)]] image2D ray_radiance_img;
 
@@ -81,7 +68,7 @@ struct DenoiseSpatial {
 
   [[image(6, read, RAYTRACE_TILEMASK_FORMAT)]] uimage2DArray tile_mask_img;
 
-  [[resource_table]] srt_t<TileBuffer> tiles;
+  [[resource_table]] TileBuffer tiles;
 
   /* Tag pixel radiance as invalid. */
   void invalid_pixel_write(int2 texel)
@@ -92,20 +79,25 @@ struct DenoiseSpatial {
   }
 
   /* Used for bilateral sampling. */
-  float sample_weight_get(float3 center_N, float3 center_P, int2 sample_texel) const
+  float sample_weight_get([[resource_table]] const gbuffer::Reader &reader,
+                          [[resource_table]] const Uniform &uni,
+                          ViewMatrices view,
+                          float3 center_N,
+                          float3 center_P,
+                          int2 sample_texel) const
   {
-    int2 sample_texel_fullres = sample_texel * raytrace_buf.trace_pixel_scale +
-                                raytrace_buf.trace_pixel_offset;
+    int2 sample_texel_fullres = sample_texel * uni.raytrace_buf.trace_pixel_scale +
+                                uni.raytrace_buf.trace_pixel_offset;
 
-    float sample_depth = texelFetch(depth_tx, sample_texel_fullres, 0).r;
+    float sample_depth = reverse_z::read(texelFetch(depth_tx, sample_texel_fullres, 0).r);
 
-    float2 sample_uv = float2(sample_texel_fullres) * raytrace_buf.full_resolution_inv;
-    float3 sample_N = gbuffer::read_bin(sample_texel_fullres, closure_index).N;
-    float3 sample_P = drw_point_screen_to_world(float3(sample_uv, sample_depth));
+    float2 sample_uv = float2(sample_texel_fullres) * uni.raytrace_buf.full_resolution_inv;
+    float3 sample_N = reader.read_bin(sample_texel_fullres, closure_index).N;
+    float3 sample_P = view.point_screen_to_world(float3(sample_uv, sample_depth));
 
     /* TODO(fclem): Scene parameter. 10000.0f is dependent on scene scale. */
-    float depth_weight = filter_planar_weight(center_N, center_P, sample_P, 10000.0f);
-    float normal_weight = filter_angle_weight(center_N, sample_N);
+    float depth_weight = filters::planar_weight(center_N, center_P, sample_P, 10000.0f);
+    float normal_weight = filters::angle_weight(center_N, sample_N);
     /* Some pixels might have no correct weight (depth & normal weights being very small).
      * To avoid them have invalid energy (because of float precision),
      * we weight all valid samples by a very small amount. */
@@ -114,22 +106,6 @@ struct DenoiseSpatial {
     return max(epsilon_weight, depth_weight * normal_weight);
   }
 };
-
-void transmission_thickness_amend_closure(ClosureUndetermined &cl, float3 &V, Thickness thickness)
-{
-  switch (cl.type) {
-    case CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID:
-      bxdf_ggx_context_amend_transmission(cl, V, thickness);
-      break;
-    case CLOSURE_NONE_ID:
-    case CLOSURE_BSDF_DIFFUSE_ID:
-    case CLOSURE_BSDF_TRANSLUCENT_ID:
-    case CLOSURE_BSDF_MICROFACET_GGX_REFLECTION_ID:
-    case CLOSURE_BSSRDF_BURLEY_ID:
-    case CLOSURE_BSDF_THIN_GLASS_TRANSMISSION_ID:
-      break;
-  }
-}
 
 /**
  * Spatial ray reuse. Denoise raytrace result using ratio estimator.
@@ -144,17 +120,24 @@ void transmission_thickness_amend_closure(ClosureUndetermined &cl, float3 &V, Th
   /* Metal: Provide compiler with hint to tune per-thread resource allocation. */
   metal_max_total_threads_per_threadgroup(316)]]
 void spatial_main([[resource_table]] DenoiseSpatial &srt,
+                  [[resource_table]] const gbuffer::Reader &reader,
+                  [[resource_table]] const Uniform &uni,
+                  [[resource_table]] const draw::View &views,
+                  [[resource_table]] const Sampling &sampling,
+                  [[resource_table]] const UtilityTexture &util_tx,
                   [[work_group_id]] const uint3 work_group,
                   [[local_invocation_id]] const uint3 local_id)
 {
   [[resource_table]] TileBuffer &tiles = srt.tiles;
   uint2 tile_coord = tiles.tile_coord(work_group.x);
 
-  constexpr uint tile_size = RAYTRACE_GROUP_SIZE;
+  const ViewMatrices view = views.get(0);
+
+  constexpr uint tile_size = uint(RAYTRACE_GROUP_SIZE);
   int2 texel_fullres = int2(local_id.xy + tile_coord * tile_size);
 
   /* Tracing resolution texel. */
-  int2 texel_shifted = max(int2(0), texel_fullres - raytrace_buf.trace_pixel_offset);
+  int2 texel_shifted = max(int2(0), texel_fullres - uni.raytrace_buf.trace_pixel_offset);
   int2 texel_nearest = texel_shifted / srt.raytrace_resolution_scale;
   float2 bilinear_co = fract(float2(texel_shifted) / float2(srt.raytrace_resolution_scale));
 
@@ -167,23 +150,24 @@ void spatial_main([[resource_table]] DenoiseSpatial &srt,
     }
 
     /* Simple bilateral upsampling without any denoising. */
-    float center_depth = texelFetch(srt.depth_tx, texel_fullres, 0).r;
-    float2 center_uv = float2(texel_fullres) * raytrace_buf.full_resolution_inv;
-    float3 center_N = gbuffer::read_bin(texel_fullres, srt.closure_index).N;
-    float3 center_P = drw_point_screen_to_world(float3(center_uv, center_depth));
+    float center_depth = reverse_z::read(texelFetch(srt.depth_tx, texel_fullres, 0).r);
+    float2 center_uv = float2(texel_fullres) * uni.raytrace_buf.full_resolution_inv;
+    float3 center_N = reader.read_bin(texel_fullres, srt.closure_index).N;
+    float3 center_P = view.point_screen_to_world(float3(center_uv, center_depth));
 
     float4 bilinear_weights = bilinear_weights_from_subpixel_coord(bilinear_co);
 
     float4 bilateral_weights = float4(
-        srt.sample_weight_get(center_N, center_P, texel_nearest + int2(0, 1)),
-        srt.sample_weight_get(center_N, center_P, texel_nearest + int2(1, 1)),
-        srt.sample_weight_get(center_N, center_P, texel_nearest + int2(1, 0)),
-        srt.sample_weight_get(center_N, center_P, texel_nearest + int2(0, 0)));
+        srt.sample_weight_get(reader, uni, view, center_N, center_P, texel_nearest + int2(0, 1)),
+        srt.sample_weight_get(reader, uni, view, center_N, center_P, texel_nearest + int2(1, 1)),
+        srt.sample_weight_get(reader, uni, view, center_N, center_P, texel_nearest + int2(1, 0)),
+        srt.sample_weight_get(reader, uni, view, center_N, center_P, texel_nearest + int2(0, 0)));
 
-    float4 ray_pdf_inv = float4(imageLoad(srt.ray_data_img, texel_nearest + int2(0, 1)).w,
-                                imageLoad(srt.ray_data_img, texel_nearest + int2(1, 1)).w,
-                                imageLoad(srt.ray_data_img, texel_nearest + int2(1, 0)).w,
-                                imageLoad(srt.ray_data_img, texel_nearest + int2(0, 0)).w);
+    float4 ray_pdf_inv = float4(
+        ray_data_pdf_inv(imageLoad(srt.ray_data_img, texel_nearest + int2(0, 1))),
+        ray_data_pdf_inv(imageLoad(srt.ray_data_img, texel_nearest + int2(1, 1))),
+        ray_data_pdf_inv(imageLoad(srt.ray_data_img, texel_nearest + int2(1, 0))),
+        ray_data_pdf_inv(imageLoad(srt.ray_data_img, texel_nearest + int2(0, 0))));
     float4 ray_validity = float4(not(equal(ray_pdf_inv, float4(0.0f))));
 
     float4 ray_radiance0 = imageLoad(srt.ray_radiance_img, texel_nearest + int2(0, 1));
@@ -225,24 +209,24 @@ void spatial_main([[resource_table]] DenoiseSpatial &srt,
       if (tile_is_unused) {
         int2 texel_fullres_neighbor = texel_fullres + int2(x, y) * int(tile_size);
 
-        if (in_texture_range(texel_fullres, gbuf_header_tx)) {
+        if (in_texture_range(texel_fullres, reader.gbuf_header_tx)) {
           srt.invalid_pixel_write(texel_fullres_neighbor);
         }
       }
     }
   }
 
-  gbuffer::Header gbuf_header = gbuffer::read_header(texel_fullres);
+  gbuffer::Header gbuf_header = reader.read_header(texel_fullres);
 
-  ClosureUndetermined closure = gbuffer::read_bin(texel_fullres, srt.closure_index);
+  BsdfClosure closure = reader.read_bin(texel_fullres, srt.closure_index);
 
   if (closure.type == CLOSURE_NONE_ID) {
     srt.invalid_pixel_write(texel_fullres);
     return;
   }
 
-  float2 noise = utility_tx_fetch(utility_tx, float2(texel_fullres), UTIL_BLUE_NOISE_LAYER).ba;
-  noise = fract(noise + sampling_rng_1D_get(SAMPLING_CLOSURE));
+  float2 noise = util_tx.fetch(float2(texel_fullres), UTIL_BLUE_NOISE_LAYER).ba;
+  noise = fract(noise + sampling.rng_1D_get(SAMPLING_CLOSURE));
 
   int2 center_sample_texel = texel_nearest;
   if (srt.raytrace_resolution_scale != 1) {
@@ -254,22 +238,20 @@ void spatial_main([[resource_table]] DenoiseSpatial &srt,
    * kernel. If the center sample is always valid (yielding a nearest interpolation upsampling for
    * mirror reflection), we can then use the above jittering to recover the bilinear filtering at
    * lower tracing resolution. */
-  float2 uv = (float2(center_sample_texel) + 0.5f) * raytrace_buf.full_resolution_inv *
+  float2 uv = (float2(center_sample_texel) + 0.5f) * uni.raytrace_buf.full_resolution_inv *
               float(srt.raytrace_resolution_scale);
 
   float depth = reverse_z::read(texelFetch(srt.depth_tx, texel_fullres, 0).r);
-  float3 vs_P = drw_point_screen_to_view(float3(uv, depth));
+  float3 vs_P = view.point_screen_to_view(float3(uv, depth));
   float scene_z = vs_P.z;
-  float3 P = drw_point_view_to_world(vs_P);
-  float3 V = drw_world_incident_vector(P);
+  float3 P = view.point_view_to_world(vs_P);
+  float3 V = view.world_incident_vector(P);
 
-  Thickness thickness = gbuffer::read_thickness(gbuf_header, texel_fullres);
-  if (thickness.value() != 0.0f) {
-    transmission_thickness_amend_closure(closure, V, thickness);
-  }
+  Thickness thickness = reader.read_thickness(gbuf_header, texel_fullres);
+  closure.context_amend(V, thickness);
 
   /* Compute filter size and needed sample count */
-  float apparent_roughness = closure_apparent_roughness_get(closure);
+  float apparent_roughness = closure.perceived_roughness();
   /* Max filter size at 0.25 roughness. */
   float filter_size_factor = saturate(apparent_roughness * 8.0f);
   uint sample_count = 1u + uint(floor(15.0f * filter_size_factor + 0.5f));
@@ -291,15 +273,16 @@ void spatial_main([[resource_table]] DenoiseSpatial &srt,
 
   /* In order to avoid costly texture fetches, we assume the neighbors to be on the same plane as
    * the shading point. We compute the fake surface derivatives form the normal. */
-  float3 vs_N = drw_normal_world_to_view(closure.N);
-  float2 pixel_uv_size = raytrace_buf.full_resolution_inv * float(srt.raytrace_resolution_scale);
-  float3 vs_Pdx = drw_point_screen_to_view(float3(uv + float2(pixel_uv_size.x, 0.0), depth));
-  float3 vs_Pdy = drw_point_screen_to_view(float3(uv + float2(0.0, pixel_uv_size.y), depth));
+  float3 vs_N = view.normal_world_to_view(closure.N);
+  float2 pixel_uv_size = uni.raytrace_buf.full_resolution_inv *
+                         float(srt.raytrace_resolution_scale);
+  float3 vs_Pdx = view.point_screen_to_view(float3(uv + float2(pixel_uv_size.x, 0.0f), depth));
+  float3 vs_Pdy = view.point_screen_to_view(float3(uv + float2(0.0f, pixel_uv_size.y), depth));
   float2x3 dPdxy;
-  dPdxy[0] = line_plane_intersect(vs_Pdx, drw_view_incident_vector(vs_Pdx), vs_P, vs_N) - vs_P;
-  dPdxy[1] = line_plane_intersect(vs_Pdy, drw_view_incident_vector(vs_Pdy), vs_P, vs_N) - vs_P;
-  dPdxy[0] = drw_normal_view_to_world(dPdxy[0]);
-  dPdxy[1] = drw_normal_view_to_world(dPdxy[1]);
+  dPdxy[0] = line_plane_intersect(vs_Pdx, view.view_incident_vector(vs_Pdx), vs_P, vs_N) - vs_P;
+  dPdxy[1] = line_plane_intersect(vs_Pdy, view.view_incident_vector(vs_Pdy), vs_P, vs_N) - vs_P;
+  dPdxy[0] = view.normal_view_to_world(dPdxy[0]);
+  dPdxy[1] = view.normal_view_to_world(dPdxy[1]);
   /* Unfortunately the above heuristic introduces high variance at higher roughness.
    * Contacts are not so important at higher roughness so we can roll off the heuristic. */
   float bias = max(0.2f, saturate((0.75f - apparent_roughness) / (0.75f - 0.3f)));
@@ -320,7 +303,7 @@ void spatial_main([[resource_table]] DenoiseSpatial &srt,
   filter_rotation[1] *= clamp(filter_radius * aspect, min_filter_radius, max_filter_radius);
 
   for (uint i = 0u; i < sample_count; i++) {
-    float2 Xi = hammersley_2d(i, sample_count);
+    float2 Xi = random::hammersley_2d(i, sample_count);
     /* Only randomize rotation (Y component of the noise). We want to always sample the center
      * pixel. Scaling the noise instead of rotating preserve cache locality. */
     Xi.y *= 1.0f - (noise.x / float(sample_count));
@@ -330,12 +313,12 @@ void spatial_main([[resource_table]] DenoiseSpatial &srt,
 
     int2 sample_texel = center_sample_texel + offset;
 
-    float4 ray_data = imageLoad(srt.ray_data_img, sample_texel);
+    uint4 ray_data = imageLoad(srt.ray_data_img, sample_texel);
     float ray_time = imageLoad(srt.ray_time_img, sample_texel).r;
     float4 ray_radiance = imageLoad(srt.ray_radiance_img, sample_texel);
 
-    float3 ray_direction = ray_data.xyz;
-    float ray_pdf_inv = abs(ray_data.w);
+    float3 ray_direction = ray_data_direction(ray_data);
+    float ray_pdf_inv = abs(ray_data_pdf_inv(ray_data));
     /* Skip invalid pixels. */
     if (ray_pdf_inv == 0.0f) {
       continue;
@@ -344,14 +327,14 @@ void spatial_main([[resource_table]] DenoiseSpatial &srt,
     closest_hit_time = min(closest_hit_time, ray_time);
 
     /* Correct ray hit position.
-     * Instead of just reusing the ray direction (leading to screen space blur, loosing contact
+     * Instead of just reusing the ray direction (leading to screen space blur, losing contact
      * sharpness), get the neighbor pixel position and reconstruct the actual hit position. */
     ray_direction = safe_normalize(dPdxy * float2(offset) + ray_direction * ray_time);
 
     /* Slide 54. */
     /* The reference is wrong.
      * The ratio estimator is `pdf_local / pdf_ray` instead of `bsdf_local / pdf_ray`. */
-    float pdf = closure_evaluate_pdf(closure, ray_direction, V, thickness);
+    float pdf = closure.eval(util_tx, V, ray_direction, thickness).pdf;
     /* Avoid the weight exploding and summing to infinity. */
     float weight = min(1e30f, pdf * ray_pdf_inv);
 
@@ -373,7 +356,7 @@ void spatial_main([[resource_table]] DenoiseSpatial &srt,
   float3 rgb_variance = abs(rgb_moment - square(rgb_mean)) * safe_rcp(rgb_mean);
   float hit_variance = reduce_max(rgb_variance);
 
-  float hit_depth = drw_depth_view_to_screen(scene_z - closest_hit_time);
+  float hit_depth = view.depth_view_to_screen(scene_z - closest_hit_time);
 
   radiance_accum = colorspace::scene_linear_from_log(radiance_accum);
   imageStoreFast(srt.out_radiance_img, texel_fullres, float4(radiance_accum, 0.0f));
@@ -391,9 +374,6 @@ struct LocalStatistics {
 };
 
 struct DenoiseTemporal {
-  [[legacy_info]] ShaderCreateInfo eevee_global_ubo;
-  [[legacy_info]] ShaderCreateInfo draw_view;
-
   [[specialization_constant(0)]] int closure_index;
 
   [[sampler(0)]] sampler2D radiance_history_tx;
@@ -413,7 +393,7 @@ struct DenoiseTemporal {
 
   [[image(6, read, RAYTRACE_TILEMASK_FORMAT)]] uimage2DArray tile_mask_img;
 
-  [[resource_table]] srt_t<TileBuffer> tiles;
+  [[resource_table]] TileBuffer tiles;
 
   LocalStatistics local_statistics_get(int2 texel, float3 center_radiance)
   {
@@ -484,9 +464,11 @@ struct DenoiseTemporal {
     return float4(history_radiance * bilinear_weight, bilinear_weight);
   }
 
-  float4 radiance_history_sample(float3 P, LocalStatistics local)
+  float4 radiance_history_sample([[resource_table]] const Uniform &uni,
+                                 float3 P,
+                                 LocalStatistics local)
   {
-    float2 uv = project_point(raytrace_buf.denoise_history_persmat, P).xy * 0.5f + 0.5f;
+    float2 uv = project_point(uni.raytrace_buf.denoise_history_persmat, P).xy * 0.5f + 0.5f;
 
     float2 tex_size = float2(textureSize(radiance_history_tx, 0).xy);
     float2 texel_co = uv * tex_size - 0.5f;
@@ -521,9 +503,9 @@ struct DenoiseTemporal {
     return history_radiance_YCoCg * weight;
   }
 
-  float2 variance_history_sample(float3 P)
+  float2 variance_history_sample([[resource_table]] const Uniform &uni, float3 P)
   {
-    float2 uv = project_point(raytrace_buf.denoise_history_persmat, P).xy * 0.5f + 0.5f;
+    float2 uv = project_point(uni.raytrace_buf.denoise_history_persmat, P).xy * 0.5f + 0.5f;
 
     if (!in_range_exclusive(uv, float2(0.0f), float2(1.0f))) {
       /* Out of history view. Return sample without weight. */
@@ -562,15 +544,19 @@ struct DenoiseTemporal {
   /* Metal: Provide compiler with hint to tune per-thread resource allocation. */
   metal_max_total_threads_per_threadgroup(512)]]
 void temporal_main([[resource_table]] DenoiseTemporal &srt,
+                   [[resource_table]] const draw::View &views,
+                   [[resource_table]] const Uniform &uni,
                    [[work_group_id]] const uint3 work_group,
                    [[local_invocation_id]] const uint3 local_id)
 {
   [[resource_table]] TileBuffer &tiles = srt.tiles;
   uint2 tile_coord = tiles.tile_coord(work_group.x);
 
-  constexpr uint tile_size = RAYTRACE_GROUP_SIZE;
+  const ViewMatrices view = views.get(0);
+
+  constexpr uint tile_size = uint(RAYTRACE_GROUP_SIZE);
   int2 texel_fullres = int2(local_id.xy + tile_coord * tile_size);
-  float2 uv = (float2(texel_fullres) + 0.5f) * raytrace_buf.full_resolution_inv;
+  float2 uv = (float2(texel_fullres) + 0.5f) * uni.raytrace_buf.full_resolution_inv;
 
   /* Clear neighbor tiles that will not be processed. */
   /* TODO(fclem): Optimize this. We don't need to clear the whole ring. */
@@ -619,12 +605,12 @@ void temporal_main([[resource_table]] DenoiseTemporal &srt,
   /* Surface reprojection. */
   /* TODO(fclem): Use per pixel velocity. Is this worth it? */
   float scene_depth = reverse_z::read(texelFetch(srt.depth_tx, texel_fullres, 0).r);
-  float3 P = drw_point_screen_to_world(float3(uv, scene_depth));
-  float4 history_radiance = srt.radiance_history_sample(P, local);
+  float3 P = view.point_screen_to_world(float3(uv, scene_depth));
+  float4 history_radiance = srt.radiance_history_sample(uni, P, local);
   /* Reflection reprojection. */
   float hit_depth = imageLoadFast(srt.hit_depth_img, texel_fullres).r;
-  float3 P_hit = drw_point_screen_to_world(float3(uv, hit_depth));
-  history_radiance += srt.radiance_history_sample(P_hit, local);
+  float3 P_hit = view.point_screen_to_world(float3(uv, hit_depth));
+  history_radiance += srt.radiance_history_sample(uni, P_hit, local);
   /* Finalize accumulation. */
   history_radiance *= safe_rcp(history_radiance.w);
   /* Clamp resulting history radiance (slide 47). */
@@ -643,7 +629,7 @@ void temporal_main([[resource_table]] DenoiseTemporal &srt,
   /* Variance. */
 
   /* Reflection reprojection. */
-  float2 history_variance = srt.variance_history_sample(P_hit);
+  float2 history_variance = srt.variance_history_sample(uni, P_hit);
   /* Blend history with new variance. */
   float mix_variance_fac = (history_variance.y == 0.0f) ? 0.0f : 0.85f;
   /* Avoid variance exploding. */
@@ -656,11 +642,6 @@ void temporal_main([[resource_table]] DenoiseTemporal &srt,
 }
 
 struct DenoiseBilateral {
-  [[legacy_info]] ShaderCreateInfo eevee_gbuffer_data;
-  [[legacy_info]] ShaderCreateInfo eevee_global_ubo;
-  [[legacy_info]] ShaderCreateInfo eevee_sampling_data;
-  [[legacy_info]] ShaderCreateInfo draw_view;
-
   [[sampler(1)]] sampler2DDepth depth_tx;
 
   [[image(6, read, RAYTRACE_TILEMASK_FORMAT)]] uimage2DArray tile_mask_img;
@@ -672,7 +653,7 @@ struct DenoiseBilateral {
 
   [[specialization_constant(0)]] int closure_index;
 
-  [[resource_table]] srt_t<TileBuffer> tiles;
+  [[resource_table]] TileBuffer tiles;
 };
 
 /**
@@ -685,27 +666,33 @@ struct DenoiseBilateral {
  */
 [[compute, local_size(RAYTRACE_GROUP_SIZE, RAYTRACE_GROUP_SIZE)]]
 void bilateral_main([[resource_table]] DenoiseBilateral &srt,
+                    [[resource_table]] const Uniform &uni,
+                    [[resource_table]] const Sampling &sampling,
+                    [[resource_table]] const draw::View &views,
+                    [[resource_table]] const gbuffer::Reader &reader,
                     [[work_group_id]] const uint3 work_group,
                     [[local_invocation_id]] const uint3 local_id)
 {
   [[resource_table]] TileBuffer &tiles = srt.tiles;
   uint2 tile_coord = tiles.tile_coord(work_group.x);
 
-  constexpr uint tile_size = RAYTRACE_GROUP_SIZE;
+  const ViewMatrices view = views.get(0);
+
+  constexpr uint tile_size = uint(RAYTRACE_GROUP_SIZE);
   int2 texel_fullres = int2(local_id.xy + tile_coord * tile_size);
-  float2 center_uv = (float2(texel_fullres) + 0.5f) * raytrace_buf.full_resolution_inv;
+  float2 center_uv = (float2(texel_fullres) + 0.5f) * uni.raytrace_buf.full_resolution_inv;
 
   float center_depth = reverse_z::read(texelFetch(srt.depth_tx, texel_fullres, 0).r);
-  float3 center_P = drw_point_screen_to_world(float3(center_uv, center_depth));
+  float3 center_P = view.point_screen_to_world(float3(center_uv, center_depth));
 
-  ClosureUndetermined center_closure = gbuffer::read_bin(texel_fullres, srt.closure_index);
+  BsdfClosure center_closure = reader.read_bin(texel_fullres, srt.closure_index);
 
   if (center_closure.type == CLOSURE_NONE_ID) {
     /* Output nothing. This shouldn't even be loaded. */
     return;
   }
 
-  float roughness = closure_apparent_roughness_get(center_closure);
+  float roughness = center_closure.perceived_roughness();
   float variance = imageLoadFast(srt.in_variance_img, texel_fullres).r;
   float3 in_radiance = imageLoadFast(srt.in_radiance_img, texel_fullres).rgb;
 
@@ -714,9 +701,9 @@ void bilateral_main([[resource_table]] DenoiseBilateral &srt,
   bool is_low_variance = (variance < 0.1f);
 
   /* Width of the box filter in pixels. */
-  float filter_size_factor = saturate(roughness * 8.0f) * saturate(variance * 2.0);
+  float filter_size_factor = saturate(roughness * 8.0f) * saturate(variance * 2.0f);
   float filter_size = mix(0.0f, 9.0f, filter_size_factor);
-  uint sample_count = uint(mix(1.0f, 15.0f, saturate(variance * 2.0)));
+  uint sample_count = uint(mix(1.0f, 15.0f, saturate(variance * 2.0f)));
 
   if (is_smooth || is_background || is_low_variance) {
     /* Early out cases. */
@@ -724,9 +711,9 @@ void bilateral_main([[resource_table]] DenoiseBilateral &srt,
     return;
   }
 
-  float2 noise = interleaved_gradient_noise(
+  float2 noise = random::interleaved_gradient_2d(
       float2(texel_fullres) + 0.5f, float2(3, 5), float2(0.0f));
-  noise += sampling_rng_2D_get(SAMPLING_RAYTRACE_W);
+  noise += sampling.rng_2D_get(SAMPLING_RAYTRACE_W);
 
   /* In order to remove more fireflies, "tone-map" the color samples during the accumulation. */
   float3 accum_radiance = colorspace::log_from_scene_linear(in_radiance);
@@ -735,7 +722,7 @@ void bilateral_main([[resource_table]] DenoiseBilateral &srt,
    * So we do a random sampling around the center point. */
   for (uint i = 0u; i < sample_count; i++) {
     /* Essentially a box radius overtime. */
-    float2 offset_f = (fract(hammersley_2d(i, sample_count) + noise) - 0.5f) * filter_size;
+    float2 offset_f = (fract(random::hammersley_2d(i, sample_count) + noise) - 0.5f) * filter_size;
     int2 offset = int2(floor(offset_f + 0.5f));
 
     int2 sample_texel = texel_fullres + offset;
@@ -746,8 +733,8 @@ void bilateral_main([[resource_table]] DenoiseBilateral &srt,
     }
 
     float sample_depth = reverse_z::read(texelFetch(srt.depth_tx, sample_texel, 0).r);
-    float2 sample_uv = (float2(sample_texel) + 0.5f) * raytrace_buf.full_resolution_inv;
-    float3 sample_P = drw_point_screen_to_world(float3(sample_uv, sample_depth));
+    float2 sample_uv = (float2(sample_texel) + 0.5f) * uni.raytrace_buf.full_resolution_inv;
+    float3 sample_P = view.point_screen_to_world(float3(sample_uv, sample_depth));
 
     /* Background case. */
     if (sample_depth == 0.0f) {
@@ -761,18 +748,18 @@ void bilateral_main([[resource_table]] DenoiseBilateral &srt,
       continue;
     }
 
-    ClosureUndetermined sample_closure = gbuffer::read_bin(sample_texel, srt.closure_index);
+    BsdfClosure sample_closure = reader.read_bin(sample_texel, srt.closure_index);
 
     if (sample_closure.type == CLOSURE_NONE_ID) {
       continue;
     }
 
-    float gauss = filter_gaussian_factor(filter_size, 1.5f);
+    float gauss = filters::gaussian_factor(filter_size, 1.5f);
 
     /* TODO(fclem): Scene parameter. 10000.0f is dependent on scene scale. */
-    float depth_weight = filter_planar_weight(center_closure.N, center_P, sample_P, 10000.0f);
-    float spatial_weight = filter_gaussian_weight(gauss, length_squared(float2(offset)));
-    float normal_weight = filter_angle_weight(center_closure.N, sample_closure.N);
+    float depth_weight = filters::planar_weight(center_closure.N, center_P, sample_P, 10000.0f);
+    float spatial_weight = filters::gaussian_weight(gauss, length_squared(float2(offset)));
+    float normal_weight = filters::angle_weight(center_closure.N, sample_closure.N);
     float weight = depth_weight * spatial_weight * normal_weight;
 
     accum_radiance += colorspace::log_from_scene_linear(radiance) * weight;

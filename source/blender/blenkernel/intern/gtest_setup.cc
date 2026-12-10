@@ -2,12 +2,17 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup bke
+ */
+
 #include "BKE_appdir.hh"
 #include "BKE_brush.hh"
 #include "BKE_callbacks.hh"
 #include "BKE_cpp_types.hh"
 #include "BKE_gtest_setup.hh"
 #include "BKE_icons.hh"
+#include "BKE_idprop.hh"
 #include "BKE_idtype.hh"
 #include "BKE_material.hh"
 #include "BKE_modifier.hh"
@@ -18,8 +23,8 @@
 #include "BKE_volume.hh"
 
 #include "BLI_fftw.hh"
-#include "BLI_task.h"
-#include "BLI_threads.h"
+#include "BLI_task_c.hh"
+#include "BLI_threads.hh"
 
 #include "CLG_log.h"
 
@@ -47,10 +52,10 @@ void gtest_setup()
 {
   CLG_init();
   BLI_threadapi_init();
-  DNA_sdna_current_init();
   BKE_cpp_types_init();
   fn::multi_function::register_common_functions();
   BKE_idtype_init();
+  IDP_struct_type_init();
   BKE_modifier_init();
   seq::modifiers_init();
   BKE_shaderfx_init();
@@ -82,7 +87,6 @@ void gtest_teardown()
   BKE_materials_exit();
   bke::node_system_exit();
   RNA_exit();
-  DNA_sdna_current_free();
   BLI_threadapi_exit();
   RE_texture_rng_exit();
   RE_engines_exit();
@@ -93,6 +97,7 @@ void gtest_teardown()
   BKE_appdir_exit();
   IMB_cache_destruct();
   IMB_exit();
+  IDP_struct_type_exit();
   CLG_exit();
 }
 

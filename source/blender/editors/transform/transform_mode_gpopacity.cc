@@ -8,8 +8,8 @@
 
 #include <cstdlib>
 
-#include "BLI_math_vector.h"
-#include "BLI_string_utf8.h"
+#include "BLI_math_vector_c.hh"
+#include "BLI_string_utf8.hh"
 
 #include "BKE_unit.hh"
 
@@ -70,7 +70,7 @@ static void applyGPOpacity(TransInfo *t)
       if (td->val) {
         *td->val = td->ival * ratio;
         /* Apply proportional editing. */
-        *td->val = interpf(*td->val, td->ival, td->factor);
+        *td->val = math::interpolate(td->ival, *td->val, td->factor);
         CLAMP(*td->val, 0.0f, 1.0f);
       }
     }
@@ -114,6 +114,7 @@ TransModeInfo TransMode_gpopacity = {
     /*snap_distance_fn*/ nullptr,
     /*snap_apply_fn*/ nullptr,
     /*draw_fn*/ nullptr,
+    /*status_fn*/ nullptr,
 };
 
 }  // namespace blender::ed::transform
