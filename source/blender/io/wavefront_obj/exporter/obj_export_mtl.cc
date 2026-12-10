@@ -158,11 +158,8 @@ static std::string get_image_filepath(const bNode *tex_node)
   STRNCPY(filepath, tex_image->filepath);
 
   if (tex_image->source == IMA_SRC_SEQUENCE) {
-    char head[FILE_MAX], tail[FILE_MAX];
-    ushort numlen;
     int framenr = static_cast<NodeTexImage *>(tex_node->storage)->iuser.framenr;
-    BLI_path_sequence_decode(filepath, head, tail, &numlen);
-    BLI_path_sequence_encode(filepath, head, tail, numlen, framenr);
+    BKE_image_sequence_frame_filepath(tex_image, framenr, filepath);
   }
 
   return filepath;

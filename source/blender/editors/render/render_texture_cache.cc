@@ -30,7 +30,6 @@
 #  include "BLI_utildefines.hh"
 #  include "BLI_vector.hh"
 
-#  include "BKE_bpath.hh"
 #  include "BKE_context.hh"
 #  include "BKE_global.hh"
 #  include "BKE_image.hh"
@@ -132,9 +131,10 @@ static Vector<std::pair<const Image *, std::string>> gather_cache_filepaths(
     /* Handle each image sequence frame. */
     if (image->source == IMA_SRC_SEQUENCE) {
       if (include_sequences) {
-        BKE_bpath_sequence_filepaths_foreach(filepath, [&](StringRef frame_filepath) {
-          filepaths.append({image, frame_filepath});
-        });
+        BKE_image_sequence_foreach_existing_filepath(
+            image, filepath, [&](StringRef frame_filepath) {
+              filepaths.append({image, frame_filepath});
+            });
       }
       continue;
     }

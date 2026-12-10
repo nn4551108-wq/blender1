@@ -317,20 +317,7 @@ static void image_foreach_path(ID *id, BPathForeachPathData *bpath_data)
 
   if (ima->source == IMA_SRC_SEQUENCE && (flag & BKE_BPATH_FOREACH_PATH_EXPAND_SEQUENCES)) {
     /* Expand all image sequence frames. */
-    if (ima->custom_sequence_filenames_num > 0) {
-      for (const ImageSequenceFile &file :
-           Span(ima->custom_sequence_filenames, ima->custom_sequence_filenames_num))
-      {
-        char frame_path[FILE_MAX];
-        STRNCPY(frame_path, abs_filepath);
-        BLI_path_filename_ensure(frame_path, file.filename);
-        if (BLI_is_file(frame_path)) {
-          image_foreach_expanded_path(bpath_data, frame_path, flag);
-        }
-      }
-      return;
-    }
-    BKE_bpath_sequence_filepaths_foreach(abs_filepath, [&](StringRef frame_filepath) {
+    BKE_image_sequence_foreach_existing_filepath(ima, abs_filepath, [&](StringRef frame_filepath) {
       char frame_path[FILE_MAX];
       frame_filepath.copy_utf8_truncated(frame_path);
       image_foreach_expanded_path(bpath_data, frame_path, flag);
@@ -5513,21 +5500,10 @@ void BKE_image_user_file_path_ex(const Main *bmain,
   }
 
   if (ELEM(ima->source, IMA_SRC_SEQUENCE, IMA_SRC_TILED)) {
-    char head[FILE_MAX], tail[FILE_MAX];
-    ushort numlen;
-
     int index;
     if (ima->source == IMA_SRC_SEQUENCE) {
       index = iuser ? iuser->framenr : ima->lastframe;
-      if (ima->custom_sequence_filenames_num > 0) {
-        index = std::clamp(index, 1, ima->custom_sequence_filenames_num);
-        BLI_path_filename_ensure(MutableCStr(filepath, FILE_MAX),
-                                 ima->custom_sequence_filenames[index - 1].filename);
-      }
-      else {
-        BLI_path_sequence_decode(filepath, head, tail, &numlen);
-        BLI_path_sequence_encode(MutableCStr(filepath, FILE_MAX), head, tail, numlen, index);
-      }
+      BKE_image_sequence_frame_filepath(ima, index, filepath);
     }
     else if (resolve_udim) {
       index = image_get_tile_number_from_iuser(ima, iuser);
@@ -5685,6 +5661,41 @@ int BKE_image_sequence_guess_offset(Image *image)
     return 1;
   }
   return BLI_path_sequence_decode(image->filepath, std::nullopt, std::nullopt, nullptr);
+}
+
+void BKE_image_sequence_frame_filepath(const Image *ima, int frame, char *filepath)
+{
+  if (ima->custom_sequence_filenames_num > 0) {
+    frame = std::clamp(frame, 1, ima->custom_sequence_filenames_num);
+    BLI_path_filename_ensure(MutableCStr(filepath, FILE_MAX),
+                             ima->custom_sequence_filenames[frame - 1].filename);
+    return;
+  }
+  char head[FILE_MAX], tail[FILE_MAX];
+  ushort numlen;
+  BLI_path_sequence_decode(filepath, head, tail, &numlen);
+  BLI_path_sequence_encode(MutableCStr(filepath, FILE_MAX), head, tail, numlen, frame);
+}
+
+void BKE_image_sequence_foreach_existing_filepath(
+    const Image *ima,
+    const char *abs_filepath,
+    FunctionRef<void(StringRef frame_filepath)> callback)
+{
+  if (ima->custom_sequence_filenames_num == 0) {
+    BKE_bpath_sequence_filepaths_foreach(abs_filepath, callback);
+    return;
+  }
+  for (const ImageSequenceFile &file :
+       Span(ima->custom_sequence_filenames, ima->custom_sequence_filenames_num))
+  {
+    char frame_filepath[FILE_MAX];
+    STRNCPY(frame_filepath, abs_filepath);
+    BLI_path_filename_ensure(frame_filepath, file.filename);
+    if (BLI_is_file(frame_filepath)) {
+      callback(frame_filepath);
+    }
+  }
 }
 
 bool BKE_image_has_anim(Image *ima)

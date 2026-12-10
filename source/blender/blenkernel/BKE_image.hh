@@ -602,6 +602,20 @@ bool BKE_image_is_dirty_writable(Image *image, bool *r_is_writable);
  * Guess offset for the first frame in the sequence.
  */
 int BKE_image_sequence_guess_offset(Image *image);
+/**
+ * Replace the file name in `filepath` with the one of sequence frame number `frame`.
+ * With #Image::custom_sequence_filenames the frame is clamped to the list.
+ * \note Images with #Image::custom_sequence_filenames don't support multi-view yet,
+ * the file paths for every #ImageView would get the same frame file name.
+ */
+void BKE_image_sequence_frame_filepath(const Image *ima, int frame, char *filepath);
+/**
+ * Call `callback` for each file of the image sequence that exists on disk.
+ */
+void BKE_image_sequence_foreach_existing_filepath(
+    const Image *ima,
+    const char *abs_filepath,
+    blender::FunctionRef<void(blender::StringRef frame_filepath)> callback);
 bool BKE_image_has_anim(Image *image);
 bool BKE_image_has_packedfile(const Image *image);
 bool BKE_image_has_filepath(const Image *ima);
