@@ -244,7 +244,7 @@ struct Line {
   Plane plane;
 
   /**
-   * Create a floor grid on the XY plane, with major axies lines through origin.
+   * Create a floor grid on the XY plane, with major axes through origin.
    * The grid centers on origin, and spans [-1, 1] on X/Y.
    * Major axes intersect origin, and span [-1, 1] on X/Y/Z.
    */

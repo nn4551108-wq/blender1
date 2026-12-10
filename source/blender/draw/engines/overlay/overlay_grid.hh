@@ -374,7 +374,7 @@ class Grid : Overlay {
         flags_ |= GRID_CAMERA;
       }
 
-      float clip_dist = ((Camera *)(camera_object->data))->clip_end;
+      float clip_dist = ((Camera *)camera_object->data)->clip_end;
       grid_clip_dist_ = float3(clip_dist);
     }
     else {
