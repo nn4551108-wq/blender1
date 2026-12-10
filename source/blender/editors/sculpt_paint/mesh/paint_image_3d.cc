@@ -1929,17 +1929,17 @@ static void paint_constant_color(const Depsgraph &depsgraph,
 
 float4 CloneSourceTexture::sample(const float2 &position) const
 {
-  const float2 co = position - float2(this->offset);
-  const int2 co0 = int2(math::floor(co));
-  const float2 frac = co - float2(co0);
+  const float2 source_position = position - float2(this->offset);
+  const int2 src = int2(math::floor(source_position));
+  const float2 frac = source_position - float2(src);
   const auto texel = [&](const int x, const int y) -> float4 {
     if (x < 0 || y < 0 || x >= this->size.x || y >= this->size.y) {
       return float4(0.0f);
     }
     return this->colors[y * this->size.x + x];
   };
-  const float4 a = math::interpolate(texel(co0.x, co0.y), texel(co0.x + 1, co0.y), frac.x);
-  const float4 b = math::interpolate(texel(co0.x, co0.y + 1), texel(co0.x + 1, co0.y + 1), frac.x);
+  const float4 a = math::interpolate(texel(src.x, src.y), texel(src.x + 1, src.y), frac.x);
+  const float4 b = math::interpolate(texel(src.x, src.y + 1), texel(src.x + 1, src.y + 1), frac.x);
   return math::interpolate(a, b, frac.y);
 }
 
