@@ -465,6 +465,11 @@ bool TexturePaintStroke::test_start(wmOperator *op, const float2 mouse)
 struct TexturePaintData : public PaintModeData {
   std::unique_ptr<ImageData> image_data;
   std::unique_ptr<ImageData> mask_data;
+  /**
+   * Limit the opacity painted over the whole stroke, for brushes that don't accumulate. Set once
+   * at the start of the stroke, see #brush_use_accumulate.
+   */
+  bool limit_stroke_opacity = false;
 };
 
 struct ExperimentalTexturePaintStroke final : public PaintStroke {
@@ -585,7 +590,7 @@ bool ExperimentalTexturePaintStroke::test_start(wmOperator *op, float2 mouse)
                "corresponding mask tile will ignore the stencil mask.");
   }
 
-  texture_paint_data->image_data->limit_stroke_opacity = !brush_use_accumulate(*this->brush);
+  texture_paint_data->limit_stroke_opacity = !brush_use_accumulate(*this->brush);
 
   mode_data_ = std::move(texture_paint_data);
 
@@ -713,6 +718,7 @@ static void do_brush_action(const Depsgraph &depsgraph,
                               brush,
                               ob,
                               *mode_data->image_data,
+                              mode_data->limit_stroke_opacity,
                               mask_data,
                               node_mask);
       break;

@@ -108,11 +108,6 @@ struct ImageData : NonCopyable {
 
   /** Per undo tile, to quickly check if it was already pushed. */
   Map<bke::image::TileNumber, Array<uint32_t>> undo_tile_pushed = {};
-  /**
-   * Limit the opacity painted over the whole stroke, for brushes that don't accumulate. Set once
-   * at the start of the stroke, see #brush_use_accumulate.
-   */
-  bool limit_stroke_opacity = false;
   /** Per undo tile, set when it is pushed. Used when #limit_stroke_opacity is true. */
   Map<bke::image::TileNumber, StrokeTiles> stroke_tiles = {};
   Mutex stroke_tiles_mutex;
@@ -143,6 +138,7 @@ void do_3d_image_paint_brush(const Depsgraph &depsgraph,
                              const Brush &brush,
                              Object &ob,
                              ImageData &image_data,
+                             const bool limit_stroke_opacity,
                              ImageData *mask_data,
                              const IndexMask &node_mask);
 

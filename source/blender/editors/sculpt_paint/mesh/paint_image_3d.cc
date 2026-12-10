@@ -771,6 +771,7 @@ static void stroke_tile_ensure(ImageData &image_data,
  * before painting. Uses a mask to quickly skip already pushed tiles.
  */
 static void push_undo_tiles(ImageData &image_data,
+                            const bool limit_stroke_opacity,
                             const image::TileNumber tile_number,
                             ImBuf &image_buffer,
                             MutableSpan<uint32_t> tile_pushed,
@@ -798,7 +799,7 @@ static void push_undo_tiles(ImageData &image_data,
     PaintTileMap *undo_tiles = ED_image_paint_tile_map_get();
     const ImBuf *orig_buffer = ED_image_paint_tile_push(
         undo_tiles, image_data.image, &image_buffer, &tile_user, tile_x, tile_y, nullptr, nullptr);
-    if (image_data.limit_stroke_opacity) {
+    if (limit_stroke_opacity) {
       const int2 tile_start = int2(tile_x, tile_y) << SCRATCH_TILE_BITS;
       const int2 size = math::min(int2(SCRATCH_TILE_SIZE),
                                   int2(image_buffer.x, image_buffer.y) - tile_start);
@@ -1368,6 +1369,7 @@ static void foreach_run(const PaintStepContext &ctx,
 
         /* Push undo tiles before we edit the pixels. */
         push_undo_tiles(image_data,
+                        limit_stroke_opacity,
                         tile_data.tile_number,
                         *image_buffer,
                         undo_tile_pushed,
@@ -2100,6 +2102,7 @@ static Vector<image::TileNumber> collect_dirty_tiles(MutableSpan<PixelNode> node
 }
 static void fix_non_manifold_seam_bleeding(bke::pbvh::Tree &pbvh,
                                            ImageData &image_data,
+                                           const bool limit_stroke_opacity,
                                            Span<TileNumber> tile_numbers_to_fix)
 {
   PRF_scope(ProfileCategory::Editor);
@@ -2118,6 +2121,7 @@ static void fix_non_manifold_seam_bleeding(bke::pbvh::Tree &pbvh,
                                    seam_tile_modified,
                                    [&](const int x_start, const int x_end, const int y) {
                                      push_undo_tiles(image_data,
+                                                     limit_stroke_opacity,
                                                      tile_number,
                                                      *image_buffer,
                                                      undo_tile_pushed,
@@ -2135,12 +2139,15 @@ static void fix_non_manifold_seam_bleeding(bke::pbvh::Tree &pbvh,
 
 static void finish_paint_step(Object &ob,
                               ImageData &image_data,
+                              const bool limit_stroke_opacity,
                               MutableSpan<bke::pbvh::MeshNode> nodes,
                               MutableSpan<PixelNode> pixel_nodes,
                               const IndexMask &node_mask)
 {
-  fix_non_manifold_seam_bleeding(
-      *bke::object::pbvh_get(ob), image_data, collect_dirty_tiles(pixel_nodes, node_mask));
+  fix_non_manifold_seam_bleeding(*bke::object::pbvh_get(ob),
+                                 image_data,
+                                 limit_stroke_opacity,
+                                 collect_dirty_tiles(pixel_nodes, node_mask));
 
   node_mask.foreach_index([&](const int i) {
     bke::pbvh::pixels::mark_image_dirty(nodes[i], pixel_nodes[i], image_data.image_buffers);
@@ -2180,7 +2187,7 @@ static void paint_source_texture_color(const Depsgraph &depsgraph,
       },
       exec_mode::grain_size(1));
 
-  finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
+  finish_paint_step(ob, image_data, limit_stroke_opacity, nodes, pixel_nodes, node_mask);
 }
 
 static void paint_constant_color(const Depsgraph &depsgraph,
@@ -2214,7 +2221,7 @@ static void paint_constant_color(const Depsgraph &depsgraph,
       },
       exec_mode::grain_size(1));
 
-  finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
+  finish_paint_step(ob, image_data, limit_stroke_opacity, nodes, pixel_nodes, node_mask);
 }
 
 static float4 brush_paint_color_get(const Paint &paint,
@@ -2242,6 +2249,7 @@ void do_3d_image_paint_brush(const Depsgraph &depsgraph,
                              const Brush &brush,
                              Object &ob,
                              ImageData &image_data,
+                             const bool limit_stroke_opacity,
                              ImageData *mask_data,
                              const IndexMask &node_mask)
 {
@@ -2257,7 +2265,7 @@ void do_3d_image_paint_brush(const Depsgraph &depsgraph,
                                mask_data,
                                brush_color,
                                *color_mtex,
-                               image_data.limit_stroke_opacity,
+                               limit_stroke_opacity,
                                node_mask);
   }
   else {
@@ -2268,7 +2276,7 @@ void do_3d_image_paint_brush(const Depsgraph &depsgraph,
                          image_data,
                          mask_data,
                          brush_color,
-                         image_data.limit_stroke_opacity,
+                         limit_stroke_opacity,
                          node_mask);
   }
 }
@@ -2359,7 +2367,7 @@ void do_3d_image_smear_brush(const Depsgraph &depsgraph,
     }
   });
 
-  finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
+  finish_paint_step(ob, image_data, false, nodes, pixel_nodes, node_mask);
 }
 }  // namespace ed::sculpt_paint::image
 }  // namespace blender
