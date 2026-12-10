@@ -1,2 +1,3 @@
 Referenced by pull request #167936, Fix: Animfilter potential use after free
 Referenced by pull request #167975, Fix: Driver freed from wrong ID with embedded IDs
+Referenced by pull request #167978, Fix: Animfilter - Bugs in newly converted operators
