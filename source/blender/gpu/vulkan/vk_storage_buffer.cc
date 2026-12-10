@@ -110,6 +110,10 @@ void VKStorageBuffer::unbind()
 void VKStorageBuffer::clear(uint32_t clear_value)
 {
   ensure_allocated();
+  /* Allocating huge buffers can fail, in that case we skip clearing data. */
+  if (!buffer_.is_allocated()) {
+    return;
+  }
   VKContext &context = *VKContext::get();
   buffer_.clear(context, clear_value);
 }
@@ -120,6 +124,11 @@ void VKStorageBuffer::copy_sub(VertBuf *src, uint dst_offset, uint src_offset, u
 
   VKVertexBuffer &src_vertex_buffer = *unwrap(src);
   src_vertex_buffer.upload();
+
+  /* Allocating huge buffers can fail, in that case we skip copying data. */
+  if (!buffer_.is_allocated() || src_vertex_buffer.vk_handle() == VK_NULL_HANDLE) {
+    return;
+  }
 
   VKContext &context = *VKContext::get();
   render_graph::VKRenderGraph &render_graph = context.render_graph();
@@ -134,9 +143,6 @@ void VKStorageBuffer::copy_sub(VertBuf *src, uint dst_offset, uint src_offset, u
 
 void VKStorageBuffer::async_flush_to_host()
 {
-  if (async_read_buffer_ != nullptr) {
-    return;
-  }
   ensure_allocated();
 
   /* Allocating huge buffers can fail, in that case we skip copying data. */
@@ -146,16 +152,18 @@ void VKStorageBuffer::async_flush_to_host()
 
   VKContext &context = *VKContext::get();
 
-  async_read_buffer_ = MEM_new<VKStagingBuffer>(
-      __func__, buffer_, VKStagingBuffer::Direction::DeviceToHost);
-  if (!async_read_buffer_->host_buffer_get().is_mapped()) {
-    CLOG_ERROR(
-        &LOG,
-        "Unable to read data from storage buffer via a staging buffer as the staging buffer "
-        "could not be allocated.");
-    MEM_delete(async_read_buffer_);
-    async_read_buffer_ = nullptr;
-    return;
+  if (async_read_buffer_ == nullptr) {
+    async_read_buffer_ = MEM_new<VKStagingBuffer>(
+        __func__, buffer_, VKStagingBuffer::Direction::DeviceToHost);
+    if (!async_read_buffer_->host_buffer_get().is_mapped()) {
+      CLOG_ERROR(
+          &LOG,
+          "Unable to read data from storage buffer via a staging buffer as the staging buffer "
+          "could not be allocated.");
+      MEM_delete(async_read_buffer_);
+      async_read_buffer_ = nullptr;
+      return;
+    }
   }
 
   async_read_buffer_->copy_from_device(context);
@@ -164,7 +172,9 @@ void VKStorageBuffer::async_flush_to_host()
 
 void VKStorageBuffer::read(void *data)
 {
-  if (async_read_buffer_ == nullptr) {
+  if (async_read_buffer_ == nullptr ||
+      !async_read_buffer_->host_buffer_get().is_async_readback_pending())
+  {
     async_flush_to_host();
   }
 
@@ -175,8 +185,6 @@ void VKStorageBuffer::read(void *data)
 
   VKContext &context = *VKContext::get();
   async_read_buffer_->host_buffer_get().read_async(context, data);
-  MEM_delete(async_read_buffer_);
-  async_read_buffer_ = nullptr;
 }
 
 }  // namespace gpu

@@ -247,7 +247,7 @@ void edges_sharp_from_angle_set(OffsetIndices<int> faces,
                                 Span<int> corner_verts,
                                 Span<int> corner_edges,
                                 Span<float3> face_normals,
-                                Span<int> corner_to_face,
+                                const RankedBitSpan &corner_to_face,
                                 Span<bool> sharp_faces,
                                 const float split_angle,
                                 MutableSpan<bool> sharp_edges);
@@ -454,6 +454,15 @@ void mesh_select_face_flush(Mesh &mesh);
  * positions into #BMVert::co.
  */
 Span<float3> edit_mesh_positions(const Mesh &mesh);
+
+/**
+ * The active face, or none. #Mesh equivalent of #BM_mesh_active_face_get.
+ *
+ * \param is_sloppy: Without a valid #Mesh::act_face, fall back to the most recent visible face in
+ * the selection history, then to any selected face.
+ * \param is_selected: Only return a selected face.
+ */
+std::optional<int> mesh_active_face_get(const Mesh &mesh, bool is_sloppy, bool is_selected);
 
 /** Set the default name when adding a color attribute if there is no default yet. */
 void mesh_ensure_default_color_attribute_on_add(Mesh &mesh,
