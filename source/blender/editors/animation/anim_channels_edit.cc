@@ -3317,7 +3317,40 @@ static wmOperatorStatus animchannels_setflag_exec(bContext *C, wmOperator *op)
     if (!key) {
       return OPERATOR_CANCELLED;
     }
-    set_setting_anim_channels(*arena, mode, *key);
+    const ScrArea *area = CTX_wm_area(C);
+    const ARegion *region = CTX_wm_region(C);
+    const bool is_graph_main_region = area && region && area->spacetype == SPACE_GRAPH &&
+                                      region->regiontype != RGN_TYPE_CHANNELS;
+    if (is_graph_main_region) {
+      /* The operator also runs in the graph editor main region for which the channel expansion
+       * states don't matter, but we have to check editor visibility. */
+      if (mode == ACHANNEL_SETFLAG_TOGGLE) {
+        mode = ACHANNEL_SETFLAG_CLEAR;
+        for (DataChannel *data_channel : arena->data_channels) {
+          if (!data_channel->is_selected()) {
+            continue;
+          }
+          if (!data_channel->is_setting_on(ChannelSettingKey::VISIBLE_ANIM_EDITOR)) {
+            continue;
+          }
+          if (data_channel->channel_settings().get_state(*key).value == ChannelSettingValue::OFF) {
+            mode = ACHANNEL_SETFLAG_ADD;
+          }
+        }
+      }
+      for (DataChannel *data_channel : arena->data_channels) {
+        if (!data_channel->is_selected()) {
+          continue;
+        }
+        if (!data_channel->is_setting_on(ChannelSettingKey::VISIBLE_ANIM_EDITOR)) {
+          continue;
+        }
+        data_channel->set_setting(*key, mode == ACHANNEL_SETFLAG_ADD);
+      }
+    }
+    else {
+      set_setting_anim_channels(*arena, mode, *key);
+    }
   }
   else {
     bAnimContext ac;
