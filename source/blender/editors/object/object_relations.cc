@@ -1665,6 +1665,12 @@ static wmOperatorStatus make_links_data_exec(bContext *C, wmOperator *op)
             break;
           }
           case MAKE_LINKS_DUPLICOLLECTION:
+            if (ob_src->instance_collection &&
+                BKE_collection_has_object_recursive_instanced(ob_src->instance_collection, ob_dst))
+            {
+              is_cycle = true;
+              break;
+            }
             ob_dst->instance_collection = ob_src->instance_collection;
             if (ob_dst->instance_collection) {
               id_us_plus(&ob_dst->instance_collection->id);
@@ -1734,10 +1740,10 @@ static wmOperatorStatus make_links_data_exec(bContext *C, wmOperator *op)
     if (ob_collections) {
       BLI_linklist_free(ob_collections, nullptr);
     }
+  }
 
-    if (is_cycle) {
-      BKE_report(op->reports, RPT_WARNING, "Skipped some collections because of cycle detected");
-    }
+  if (is_cycle) {
+    BKE_report(op->reports, RPT_WARNING, "Skipped some collections because of cycle detected");
   }
 
   if (is_lib) {
