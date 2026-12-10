@@ -392,90 +392,6 @@ void ACTION_OT_previewrange_set(wmOperatorType *ot)
  * \{ */
 
 /**
- * Find the vertical extents of the first selected channel, prioritizing data channels in the
- * hierarchy in what's considered "first".
- *
- * TODO: this is a really weird behavior for this function to have! Probably should be changed to
- * find the vertical extents of channels with *selected keys*, rather than caring about whether the
- * channel itself is selected. But for now while porting the old animfilter system code to the new
- * animfilter system, we're faithfully reproducing the old weird behavior.
- *
- * \param r_min: Bottom y-extent of found channel.
- * \param r_max: Top y-extent of found channel.
- * \return Whether a selected channel was found, and thus whether a vertical extent was found.
- */
-static bool get_selected_channel_vertical_extent(ARegion &region,
-                                                 ed::animfilter::ChannelArena &arena,
-                                                 float *r_ymin,
-                                                 float *r_ymax)
-{
-  using namespace ed::animfilter;
-
-  SummaryChannel *root = arena.root();
-  if (root == nullptr) {
-    return false;
-  };
-
-  auto channel_type_priority = [](AnimationChannel &channel) -> int {
-    /* We're roughly trying to reproduce the ACHANNEL_ROLE_EXPANDER vs
-     * ACHANNEL_ROLE_CHANNEL distinction here that was used for this in
-     * the old animsys system. However, that distinction is super messy
-     * and not possible to fully reproduce in the new system, so this
-     * is more of a "best effort" kind of thing. */
-    switch (channel.type()) {
-      case AnimationChannelType::UNKNOWN:
-        return 0;
-      case AnimationChannelType::DATA:
-        return 2;
-      case AnimationChannelType::SUMMARY: {
-        SummaryChannel &summary_channel = static_cast<SummaryChannel &>(channel);
-        if (std::optional<ChannelTagType> tag_type = summary_channel.tag_type()) {
-          switch (*tag_type) {
-            case ChannelTagType::ACTION_STRIP:
-            case ChannelTagType::ACTION_LAYER:
-            case ChannelTagType::ACTION_SLOT:
-            case ChannelTagType::ACTION:
-            case ChannelTagType::ANIMATED_ID:
-            case ChannelTagType::GREASEPENCIL_GROUP:
-            case ChannelTagType::ACTION_CHANNELBAG:
-              return 1;
-            case ChannelTagType::FCURVE_GROUP:
-            case ChannelTagType::SHAPE_KEY:
-            case ChannelTagType::BONE:
-              return 2;
-          }
-        }
-        return 1;
-      }
-    }
-    BLI_assert_unreachable();
-  };
-
-  bool found_range = false;
-  int found_channel_type_priority = -1;
-
-  const float channel_step = ANIM_UI_get_channel_step();
-  const float ymax = ANIM_UI_get_first_channel_top(&region.v2d);
-  foreach_expanded(*root, true, [&](AnimationChannel &channel, int row_index) {
-    if (!channel.is_selected()) {
-      return;
-    }
-
-    found_range = true;
-    const float ytop = ymax - (channel_step * row_index);
-    const int type_priority = channel_type_priority(channel);
-    if (type_priority > found_channel_type_priority) {
-      found_channel_type_priority = type_priority;
-
-      *r_ymin = ytop - ANIM_UI_get_channel_height();
-      *r_ymax = ytop;
-    }
-  });
-
-  return found_range;
-}
-
-/**
  * Legacy animfilter system. Find the vertical extents of the first selected channel, prioritizing
  * "real" channels in the hierarchy in what's considered "first".
  *
@@ -547,12 +463,14 @@ static wmOperatorStatus actkeys_viewall(bContext *C, const bool only_sel)
 
     ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
 
-    /* set the horizontal range, with an extra offset so that the extreme keys will be in view */
     found_x = get_keyframe_extents(*arena, &xmin, &xmax, only_sel);
-
-    if (only_sel) {
-      found_sel_y = get_selected_channel_vertical_extent(*region, *arena, &sel_ymin, &sel_ymax);
+    if (!found_x) {
+      return OPERATOR_CANCELLED;
     }
+
+    /* We intentionally don't reproduce the legacy system's vertical framing,
+     * because it was based on selected channels rather than selected keys, which
+     * was not only not useful but usually a *hindrance*. */
   }
   else {
     bAnimContext ac;
