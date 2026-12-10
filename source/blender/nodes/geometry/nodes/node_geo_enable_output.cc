@@ -96,7 +96,6 @@ class EnableOutputOperation : public NodeOperation {
     Result &output = this->get_result("Value");
     if (keep) {
       const Result &input = this->get_input("Value");
-      /* The value keeps its type, like in Geometry Nodes. */
       output.set_type(input.type());
       output.share_data(input);
     }

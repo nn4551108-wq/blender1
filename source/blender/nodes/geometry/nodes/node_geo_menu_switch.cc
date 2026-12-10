@@ -521,7 +521,6 @@ class MenuSwitchOperation : public NodeOperation {
         continue;
       }
       const Result &input = this->get_input(identifier);
-      /* The value keeps its type, like in Geometry Nodes. */
       value_output.set_type(input.type());
       value_output.share_data(input);
       found_item = true;

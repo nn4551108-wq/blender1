@@ -234,7 +234,6 @@ class SwitchOperation : public NodeOperation {
   {
     const Result &input = this->get_input(this->get_condition() ? "True" : "False");
     Result &output = this->get_result("Output");
-    /* The value keeps its type, like in Geometry Nodes. */
     output.set_type(input.type());
     output.share_data(input);
   }

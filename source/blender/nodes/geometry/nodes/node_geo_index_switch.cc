@@ -400,7 +400,6 @@ class IndexSwitchOperation : public NodeOperation {
     const std::string identifier = IndexSwitchItemsAccessor::socket_identifier_for_item(
         storage.items[index]);
     const Result &input = this->get_input(identifier);
-    /* The value keeps its type, like in Geometry Nodes. */
     output.set_type(input.type());
     output.share_data(input);
   }
