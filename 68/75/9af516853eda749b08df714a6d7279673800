@@ -9,3 +9,4 @@ Referenced by issue #141772, Fix: Grease Pencil: Problem removing last layer wit
 Referenced by issue #141721, Nodes: 'Set Curve Resolution' broken with particular node setup
 Referenced by issue #141460, Fix #141430: Crash with viewer node on invalid domain
 Referenced by issue #141430, Geometry Nodes: Crashes viewing curve tangent on invalid domain
+Referenced by pull request #167869, Fix #167460: Grease Pencil: Join Objects overruns layer attribute buffer
