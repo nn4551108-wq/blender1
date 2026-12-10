@@ -734,7 +734,7 @@ static void orig_pixels_to_scene_linear(const ImBuf &orig_buffer,
       }
     }
   }
-  if (!processors.is_noop) {
+  if (!processors.is_noop && !processors.is_srgb_byte) {
     processors.buffer_to_linear_processor.apply(
         reinterpret_cast<float *>(r_pixels.data()), SCRATCH_TILE_SIZE, size.y, 4, false);
   }
