@@ -10,3 +10,4 @@ Referenced by commit 9a9c965af777f01c24c8514c95b22a507ea9ad38, Fix: Core: Dynami
 Referenced by pull request #167944, Fix: Core: Different DynOverride properties get same rna id, or too long ones
 Referenced by commit b79316105940b00d7a51faf663484544487dc4d4, Fix: Core: Dynamic override rule names escaped on every rename
 Referenced by commit 70aa7e1f8e6e0f07d4c726b0d8e85066a56b00bc, Fix: Core: Different DynOverride properties get same rna id, or too long ones
+Referenced by issue #167972, Using a driver for camera focal length stopped working
