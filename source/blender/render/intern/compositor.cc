@@ -11,6 +11,7 @@
 
 #include "BLI_implicit_sharing_ptr.hh"
 #include "BLI_listbase.hh"
+#include "BLI_math_base.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_memory_utils.hh"
@@ -88,6 +89,14 @@ class Context : public compositor::Context {
   /* True if GPU compute is supported and can be used, if false, we fallback to CPU. */
   bool gpu_supported_ = true;
 
+  /* The number of times the compositor runs. Only 1 when AA compositing is disabled. */
+  int sample_count_ = 1;
+  /* The AA compositor sample being evaluated. */
+  int current_sample_ = 0;
+  /* Temporary render context for non-final samples, so they are still evaluated as final renders
+   * but their File Outputs are discarded. */
+  mutable compositor::RenderContext temp_render_context_;
+
  public:
   Context(compositor::StaticCacheManager &cache_manager,
           bke::ComputeContextCache &compute_context_cache,
@@ -97,6 +106,17 @@ class Context : public compositor::Context {
         viewer_compute_context_(bke::compositor::compute_viewer_compute_context(
             input_data_.scene, compute_context_cache))
   {
+    /* The AA compositor does one full node tree evaluation for each subsample.
+     * Scenes/ViewLayers can have different subsample counts, so the largest one is used.
+     * Sample count is always a power of 2, so multiple samples counts can be combined. */
+    if (RenderResult *render_result = RE_AcquireResultRead(&input_data_.render)) {
+      for (const RenderLayer &render_layer : render_result->layers) {
+        for (const RenderPass &render_pass : render_layer.passes) {
+          sample_count_ = math::max(sample_count_, int(render_pass.subsamples.size()));
+        }
+      }
+    }
+    RE_ReleaseResult(&input_data_.render);
   }
 
   virtual ~Context()
@@ -417,6 +437,11 @@ class Context : public compositor::Context {
 
   void write_viewer(compositor::Result &viewer_result) override
   {
+    // TODO: Accumulate the viewer outputs of all AA compositor samples.
+    if (!this->is_final_sample()) {
+      return;
+    }
+
     using namespace compositor;
 
     /* Realize the transforms if needed. */
@@ -540,30 +565,50 @@ class Context : public compositor::Context {
       return this->get_invalid_pass();
     }
 
-    if (!render_pass || !render_pass->ibuf || !render_pass->ibuf->float_data()) {
+    ImBuf *ibuf = render_pass->ibuf;
+    if (this->sample_count_ > 1 && !render_pass->subsamples.is_empty()) {
+      /* Different Scenes/ViewLayers can have different AA sample counts,
+       * so some subsamples may have to be reused. */
+      ibuf = render_pass->subsamples[int64_t(this->current_sample_) *
+                                     render_pass->subsamples.size() / this->sample_count_];
+    }
+    const bool is_subsample = ibuf != render_pass->ibuf;
+
+    if (!ibuf || !ibuf->float_data()) {
       return this->get_invalid_pass();
     }
 
     compositor::Result pass_data = this->create_result(this->get_pass_data_type(render_pass));
     if (this->use_gpu()) {
-      gpu::Texture *pass_texture = IMB_acquire_gpu_texture(
-          __func__,
-          render_pass->ibuf,
-          GPUTextureCreateFlags::HighBitDepth | GPUTextureCreateFlags::Premultiplied);
-      render->result_has_gpu_texture_caches = true;
+      const GPUTextureCreateFlags flags = GPUTextureCreateFlags::HighBitDepth |
+                                          GPUTextureCreateFlags::Premultiplied;
+      gpu::Texture *pass_texture;
+      if (is_subsample) {
+        /* Subsample inputs only need to be gpu allocated while its sample is being computed. */
+        pass_texture = IMB_create_gpu_texture(__func__, ibuf, flags);
+      }
+      else {
+        pass_texture = IMB_acquire_gpu_texture(__func__, ibuf, flags);
+        render->result_has_gpu_texture_caches = true;
+      }
       pass_data.set_precision(compositor::Result::precision(GPU_texture_format(pass_texture)));
       const auto *texture_reference = new ImplicitSharedValue<compositor::GPUTextureReference>(
           pass_texture);
       pass_data.share_data(pass_texture, ImplicitSharingPtr<>(texture_reference));
-      cached_gpu_passes_.append(pass_texture);
+      if (is_subsample) {
+        /* Leave the texture reference as the only owner, so it's freed once no longer needed. */
+        GPU_texture_free(pass_texture);
+      }
+      else {
+        cached_gpu_passes_.append(pass_texture);
+      }
     }
     else {
       /* Don't assume render will keep pass data stored, add our own reference. */
-      IMB_refImBuf(render_pass->ibuf);
-      pass_data.share_data(render_pass->ibuf->float_buffer.data,
-                           int2(render_pass->ibuf->x, render_pass->ibuf->y),
-                           render_pass->ibuf->float_buffer.sharing_info);
-      cached_cpu_passes_.append(render_pass->ibuf);
+      IMB_refImBuf(ibuf);
+      pass_data.share_data(
+          ibuf->float_buffer.data, int2(ibuf->x, ibuf->y), ibuf->float_buffer.sharing_info);
+      cached_cpu_passes_.append(ibuf);
     }
 
     compositor::Result pass = this->create_result(this->get_pass_type(render_pass));
@@ -655,12 +700,26 @@ class Context : public compositor::Context {
 
   compositor::RenderContext *render_context() const override
   {
+    /* Non-final AA compositor samples are still evaluated as final renders, but their File Outputs
+     * are discarded. */
+    if (input_data_.render_context && !this->is_final_sample()) {
+      return &temp_render_context_;
+    }
     return input_data_.render_context;
   }
 
   nodes::eval_log::NodesEvalLog *nodes_evaluation_log() const override
   {
+    /* Avoid duplicated logs in the AA Compositor. */
+    if (!this->is_final_sample()) {
+      return nullptr;
+    }
     return this->get_scene().runtime->compositor.nodes_evaluation_log.get();
+  }
+
+  bool is_final_sample() const
+  {
+    return (current_sample_ + 1) == sample_count_;
   }
 
   bool supports_canceling() const override
@@ -754,12 +813,6 @@ class Context : public compositor::Context {
         std::make_unique<nodes::eval_log::NodesEvalLog>();
     viewer_was_written_ = false;
 
-    compositor::SceneCompositorEffectsOperation operation =
-        compositor::SceneCompositorEffectsOperation(*this);
-    compositor::Result combined_pass = this->get_pass(&this->get_scene(), 0, RE_PASSNAME_COMBINED);
-    operation.map_input_to_result(&combined_pass);
-    operation.evaluate();
-
     const bool needs_viewer_output = flag_is_set(this->needed_side_effect_output_types(),
                                                  compositor::SideEffectOutputTypes::ViewerNode);
     BLI_SCOPED_DEFER([&]() {
@@ -777,24 +830,47 @@ class Context : public compositor::Context {
       }
     });
 
-    if (!operation.has_output()) {
-      operation.free_results();
-      return;
+    for (const int sample : IndexRange(sample_count_)) {
+      if (this->is_canceled()) {
+        break;
+      }
+      current_sample_ = sample;
+
+      // TODO: Accumulate the File Output nodes of all AA compositor samples.
+      if (input_data_.render_context) {
+        temp_render_context_ = compositor::RenderContext();
+        temp_render_context_.is_animation_render = input_data_.render_context->is_animation_render;
+      }
+
+      compositor::SceneCompositorEffectsOperation operation =
+          compositor::SceneCompositorEffectsOperation(*this);
+      compositor::Result combined_pass = this->get_pass(
+          &this->get_scene(), 0, RE_PASSNAME_COMBINED);
+      operation.map_input_to_result(&combined_pass);
+      operation.evaluate();
+
+      if (!operation.has_output()) {
+        operation.free_results();
+        continue;
+      }
+
+      compositor::Result &output_result = operation.get_result();
+
+      // TODO: Accumulate the outputs of all AA compositor samples.
+      if (this->is_final_sample()) {
+        /* If the operation does not have a viewer output but one is needed, write the output as
+         * a viewer. */
+        if (!this->viewer_compute_context() && needs_viewer_output) {
+          this->write_viewer(output_result);
+        }
+
+        if (this->render_context()) {
+          this->write_output(output_result);
+        }
+      }
+
+      output_result.release();
     }
-
-    compositor::Result &output_result = operation.get_result();
-
-    /* If the operation does not have a viewer output but one is needed, write the output as a
-     * viewer. */
-    if (!this->viewer_compute_context() && needs_viewer_output) {
-      this->write_viewer(output_result);
-    }
-
-    if (this->render_context()) {
-      this->write_output(output_result);
-    }
-
-    output_result.release();
   }
 };
 
