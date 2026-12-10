@@ -1491,31 +1491,36 @@ static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
   const bool is_mix = settings.blend_mode == IMB_BLEND_MIX;
   const IMB_BlendMode blend_mode = settings.blend_mode;
   const bool lock_alpha = settings.lock_alpha;
-  const int img_y = run.y;
-  const int tiles_x = (tile.image_buffer.x + SCRATCH_TILE_SIZE - 1) >> SCRATCH_TILE_BITS;
-  const int pixel_row_start = (img_y % SCRATCH_TILE_SIZE) * SCRATCH_TILE_SIZE;
 
-  /* Split the run at stroke tile boundaries. */
+  const int img_x_start = run.x;
+  const int img_x_end = run.x + run.size - 1;
+  const int img_y = run.y;
+
+  const int tile_img_x_start = run.x % SCRATCH_TILE_SIZE;
+  const int tile_img_y = run.y % SCRATCH_TILE_SIZE;
+
+  int tile_x_offset = tile_img_x_start;
+  int remaining_pixels = run.size;
   int run_offset = 0;
-  while (run_offset < run.size) {
-    const int img_x = run.x + run_offset;
-    const int next_tile_x = ((img_x >> SCRATCH_TILE_BITS) + 1) << SCRATCH_TILE_BITS;
-    const int size = std::min(run.x + run.size, next_tile_x) - img_x;
-    const IndexRange range(run_offset, size);
-    run_offset += size;
+
+  int slice_size = math::min(remaining_pixels, SCRATCH_TILE_SIZE - tile_x_offset);
+  for (const int scratch_tile_i :
+       scratch_tiles_range(tile.image_buffer.x, img_x_start, img_x_end, img_y))
+  {
+    const int tile_start = tile_x_offset + tile_img_y * SCRATCH_TILE_SIZE;
+
+    const IndexRange run_range(run_offset, slice_size);
 
     /* The stroke tile must have been created by #push_undo_tiles before. */
-    const int tile_index = (img_y >> SCRATCH_TILE_BITS) * tiles_x + (img_x >> SCRATCH_TILE_BITS);
-    BLI_assert(stroke_tiles.allocated[tile_index]);
-    const int pixel_index = pixel_row_start + (img_x % SCRATCH_TILE_SIZE);
+    BLI_assert(stroke_tiles.allocated[scratch_tile_i]);
     const Span<float4> orig_pixels =
-        Span<float4>(stroke_tiles.orig_pixels[tile_index]).slice(pixel_index, size);
+        Span<float4>(stroke_tiles.orig_pixels[scratch_tile_i]).slice(tile_start, slice_size);
     const MutableSpan<float4> stroke_colors =
-        MutableSpan<float4>(stroke_tiles.colors[tile_index]).slice(pixel_index, size);
-    const Span<float> flows = run.factors.slice(range);
-    const Span<float> opacities = run.opacities.slice(range);
+        MutableSpan<float4>(stroke_tiles.colors[scratch_tile_i]).slice(tile_start, slice_size);
+    const Span<float> flows = run.factors.slice(run_range);
+    const Span<float> opacities = run.opacities.slice(run_range);
 
-    const MutableSpan<PixelT> range_pixels = image_pixels.slice(range);
+    const MutableSpan<PixelT> range_pixels = image_pixels.slice(run_range);
     foreach_non_zero_span(flows, [&](const int start, const int span_size) {
       tls.paint_blend_pixels.resize(span_size);
       const MutableSpan<float4> paint_pixels = tls.paint_blend_pixels;
@@ -1523,7 +1528,7 @@ static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
         const int index = start + i;
         /* Mix the dab into the stroke color. Its alpha approaches 1.0f. */
         float4 &stroke_color = stroke_colors[index];
-        const float4 dab_color = colors[range.start() + index] * flows[index];
+        const float4 dab_color = colors[run_range.start() + index] * flows[index];
         blend_color_mix_float(stroke_color, stroke_color, dab_color);
         /* The brush strength limits the opacity of the whole stroke. */
         paint_pixels[i] = paint_blend_pixel(stroke_color,
@@ -1537,6 +1542,11 @@ static void paint_blend_stroke_pixels(const PaintBlendSettings &settings,
       scene_linear_to_buffer<PixelT>(
           tile.processors, paint_pixels, range_pixels.slice(start, span_size));
     });
+
+    run_offset += slice_size;
+    remaining_pixels -= slice_size;
+    slice_size = math::min(remaining_pixels, SCRATCH_TILE_SIZE);
+    tile_x_offset = 0;
   }
 }
 
