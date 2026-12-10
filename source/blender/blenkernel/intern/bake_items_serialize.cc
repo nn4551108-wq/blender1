@@ -1077,7 +1077,7 @@ static Mesh *try_load_mesh(const DictionaryValue &io_geometry,
   {
     return cancel();
   }
-  if (!mesh_topology_is_valid(*mesh)) {
+  if (!mesh_is_valid(*mesh, false)) {
     return cancel();
   }
 
