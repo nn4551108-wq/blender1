@@ -155,11 +155,11 @@ struct Grid {
   {
     switch (axis) {
       case Axis::X:
-        return flag_test(flags, AXIS_X);
+        return flag_test(flags, SHOW_AXIS_X);
       case Axis::Y:
-        return flag_test(flags, AXIS_Y);
+        return flag_test(flags, SHOW_AXIS_Y);
       case Axis::Z:
-        return flag_test(flags, AXIS_Z);
+        return flag_test(flags, SHOW_AXIS_Z);
       default:
         return false;
     }
@@ -344,10 +344,10 @@ bool line_outside_bounds(BBox bbox, Line &ws_line)
   return clip_min != clip_max;
 }
 
-/** Discard orthogonal lines if they are disabled. */
-bool line_orthogonal_unused(Line ws_line, [[resource_table]] const Grid &grid)
+/** Discard axis lines if they are disabled. */
+bool line_axis_unused(Line ws_line, [[resource_table]] const Grid &grid)
 {
-  return ws_line.is_orthogonal() && !grid.is_major_axis_enabled(ws_line.axis);
+  return grid.is_major_axis_draw && !grid.is_major_axis_enabled(ws_line.axis);
 }
 
 /** Discard lines if their level exceeds the maximum. */
@@ -431,7 +431,7 @@ struct FragOut {
   if (/* Lines entirely outside the bounding box are discarded. */
       cull::line_outside_bounds(bbox, ws_line) ||
       /* Unused orthogonal lines disabled lines are discarded. */
-      cull::line_orthogonal_unused(ws_line, grid) ||
+      cull::line_axis_unused(ws_line, grid) ||
       /* Lines occluded by higher-level lines or major lines are discarded. */
       cull::line_occluded(ls_line, ws_line, grid) ||
       /* Lines exceeding level step size information are discarded. */
@@ -487,10 +487,12 @@ struct FragOut {
   /* Test if a transformed vertex output overlaps with an active axis line. This means all
    * lines, axis or not, take that color. Avoids precision shenanigans at extreme scales. */
   constexpr float axis_epsilon = 2e-7f;
-  const bool3 axis_mask = bool3(
-      flag_test(grid.flags, AXIS_X) && is_equal<float2>(v_in.wP.yz, float2(0.0f), axis_epsilon),
-      flag_test(grid.flags, AXIS_Y) && is_equal<float2>(v_in.wP.xz, float2(0.0f), axis_epsilon),
-      flag_test(grid.flags, AXIS_Z) && is_equal<float2>(v_in.wP.xy, float2(0.0f), axis_epsilon));
+  const bool3 axis_mask = bool3(flag_test(grid.flags, SHOW_AXIS_X) &&
+                                    is_equal<float2>(v_in.wP.yz, float2(0.0f), axis_epsilon),
+                                flag_test(grid.flags, SHOW_AXIS_Y) &&
+                                    is_equal<float2>(v_in.wP.xz, float2(0.0f), axis_epsilon),
+                                flag_test(grid.flags, SHOW_AXIS_Z) &&
+                                    is_equal<float2>(v_in.wP.xy, float2(0.0f), axis_epsilon));
 
   /* Axis line color is fixed by theme.
    * Grid line color is a mix of [grid, grid_emphasis], dependent on the level. */
@@ -503,7 +505,7 @@ struct FragOut {
   else if (axis_mask.z) {
     f_out.color = uni.uniform_buf.colors.grid_axis_z;
   }
-  else {
+  else if (!grid.is_major_axis_draw) {
     f_out.color = mix(
         uni.uniform_buf.colors.grid, uni.uniform_buf.colors.grid_emphasis, v_in.emphasis);
   }

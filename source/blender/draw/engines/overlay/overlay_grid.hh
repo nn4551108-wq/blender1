@@ -97,7 +97,7 @@ class Grid : Overlay {
           sub.push_constant("is_major_axis_draw", false);
           sub.draw_procedural(GPUPrimType::GPU_PRIM_LINES, -1, num_verts_grid, 0);
         }
-        if (bool(flags_ & SHOW_AXES)) {
+        if (bool(flags_ & (SHOW_AXIS_X | SHOW_AXIS_Y | SHOW_AXIS_Z))) {
           sub.push_constant("is_major_axis_draw", true);
           sub.draw_procedural(GPUPrimType::GPU_PRIM_LINES, -1, num_verts_axis, 0);
         }
@@ -244,9 +244,9 @@ class Grid : Overlay {
     if (rv3d->is_persp || rv3d->view == RV3D_VIEW_USER) {
       /* Perspective/orthographic; set selected axes and floor bit. */
       int plane_flag = PLANE_XY;
-      flags_ |= (show_axis_x ? (AXIS_X | SHOW_AXES | plane_flag) : 0) |
-                (show_axis_y ? (AXIS_Y | SHOW_AXES | plane_flag) : 0) |
-                (show_axis_z ? (AXIS_Z | SHOW_AXES | plane_flag) : 0) |
+      flags_ |= (show_axis_x ? (SHOW_AXIS_X | plane_flag) : 0) |
+                (show_axis_y ? (SHOW_AXIS_Y | plane_flag) : 0) |
+                (show_axis_z ? (SHOW_AXIS_Z | plane_flag) : 0) |
                 (show_persp ? (SHOW_GRID | plane_flag) : 0);
     }
     else {
@@ -254,20 +254,20 @@ class Grid : Overlay {
        * (top, right, left, etc.) that is selected. */
       if (ELEM(rv3d->view, RV3D_VIEW_RIGHT, RV3D_VIEW_LEFT)) {
         int plane_flag = PLANE_YZ | GRID_ALIGNED;
-        flags_ |= (show_axis_y ? (AXIS_Y | SHOW_AXES | plane_flag) : 0) |
-                  (show_axis_z ? (AXIS_Z | SHOW_AXES | plane_flag) : 0) |
+        flags_ |= (show_axis_y ? (SHOW_AXIS_Y | plane_flag) : 0) |
+                  (show_axis_z ? (SHOW_AXIS_Z | plane_flag) : 0) |
                   (show_ortho ? (SHOW_GRID | plane_flag) : 0);
       }
       else if (ELEM(rv3d->view, RV3D_VIEW_TOP, RV3D_VIEW_BOTTOM)) {
         int plane_flag = PLANE_XY | GRID_ALIGNED;
-        flags_ |= (show_axis_x ? (AXIS_X | SHOW_AXES | plane_flag) : 0) |
-                  (show_axis_y ? (AXIS_Y | SHOW_AXES | plane_flag) : 0) |
+        flags_ |= (show_axis_x ? (SHOW_AXIS_X | plane_flag) : 0) |
+                  (show_axis_y ? (SHOW_AXIS_Y | plane_flag) : 0) |
                   (show_ortho ? (SHOW_GRID | plane_flag) : 0);
       }
       else if (ELEM(rv3d->view, RV3D_VIEW_FRONT, RV3D_VIEW_BACK)) {
         int plane_flag = PLANE_XZ | GRID_ALIGNED;
-        flags_ |= (show_axis_x ? (AXIS_X | SHOW_AXES | plane_flag) : 0) |
-                  (show_axis_z ? (AXIS_Z | SHOW_AXES | plane_flag) : 0) |
+        flags_ |= (show_axis_x ? (SHOW_AXIS_X | plane_flag) : 0) |
+                  (show_axis_z ? (SHOW_AXIS_Z | plane_flag) : 0) |
                   (show_ortho ? (SHOW_GRID | plane_flag) : 0);
       }
 
