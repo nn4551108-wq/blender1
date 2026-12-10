@@ -268,7 +268,7 @@ void VKVertexBuffer::allocate()
   buffer_.create(size_alloc_get(),
                  vk_buffer_usage,
                  VMA_MEMORY_USAGE_AUTO,
-                 VmaAllocationCreateFlags(0),
+                 VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
                  0.8f,
                  false,
                  "VertexBuffer");
