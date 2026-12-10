@@ -2,3 +2,4 @@ Referenced by issue #165206, Unable to add Shortcuts or Quick favorites to all U
 Referenced by pull request #167891, Fix: Set enum values to preview icon buttons
 Referenced by commit 9e53c29c9fe9ecaea5c35d987f29a383efa0b10d, Fix: Set enum values to preview icon buttons
 Referenced by pull request #167901, Fix: Shortcut assigned to a flag enum item fails with TypeError
+Referenced by commit d86349be8f8eb1f7429d2f57982df517eae59346, Fix: Shortcut assigned to a flag enum item fails with TypeError
