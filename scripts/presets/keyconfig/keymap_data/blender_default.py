@@ -3347,22 +3347,6 @@ def km_sequencer_preview(params):
     )
 
     items.extend([
-        # Text editing.
-        *_seq_preview_text_edit_cursor_move(),
-        ("sequencer.text_delete", {"type": 'DEL', "value": 'PRESS', "repeat": True},
-         {"properties": [("type", 'NEXT_OR_SELECTION')]}),
-        ("sequencer.text_delete", {"type": 'BACK_SPACE', "value": 'PRESS', "repeat": True},
-         {"properties": [("type", 'PREVIOUS_OR_SELECTION')]}),
-        ("sequencer.text_line_break", {"type": 'RET', "value": 'PRESS', "repeat": True}, None),
-        ("sequencer.text_line_break", {"type": 'NUMPAD_ENTER', "value": 'PRESS', "repeat": True}, None),
-        ("sequencer.text_select_all", {"type": 'A', "value": 'PRESS', "ctrl": True}, None),
-        ("sequencer.text_deselect_all", {"type": 'ESC', "value": 'PRESS'}, None),
-        ("sequencer.text_edit_mode_toggle", {"type": 'TAB', "value": 'PRESS'}, None),
-        ("sequencer.text_edit_copy", {"type": 'C', "value": 'PRESS', "ctrl": True}, None),
-        ("sequencer.text_edit_paste", {"type": 'V', "value": 'PRESS', "ctrl": True}, None),
-        ("sequencer.text_edit_cut", {"type": 'X', "value": 'PRESS', "ctrl": True}, None),
-        ("sequencer.text_insert", {"type": 'TEXTINPUT', "value": 'ANY', "any": True, "repeat": True}, None),
-
         # Selection.
         *_template_sequencer_preview_select(
             type=params.select_mouse,
@@ -3461,6 +3445,34 @@ def km_sequencer_preview(params):
         items.extend([
             ("sequencer.cursor_set", params.cursor_set_event, None),
         ])
+
+    return keymap
+
+
+def km_sequencer_text_edit(_params):
+    items = []
+    keymap = (
+        "Text Edit",
+        {"space_type": 'SEQUENCE_EDITOR', "region_type": 'WINDOW'},
+        {"items": items},
+    )
+
+    items.extend([
+        *_seq_preview_text_edit_cursor_move(),
+        ("sequencer.text_delete", {"type": 'DEL', "value": 'PRESS', "repeat": True},
+         {"properties": [("type", 'NEXT_OR_SELECTION')]}),
+        ("sequencer.text_delete", {"type": 'BACK_SPACE', "value": 'PRESS', "repeat": True},
+         {"properties": [("type", 'PREVIOUS_OR_SELECTION')]}),
+        ("sequencer.text_line_break", {"type": 'RET', "value": 'PRESS', "repeat": True}, None),
+        ("sequencer.text_line_break", {"type": 'NUMPAD_ENTER', "value": 'PRESS', "repeat": True}, None),
+        ("sequencer.text_select_all", {"type": 'A', "value": 'PRESS', "ctrl": True}, None),
+        ("sequencer.text_deselect_all", {"type": 'ESC', "value": 'PRESS'}, None),
+        ("sequencer.text_edit_mode_toggle", {"type": 'TAB', "value": 'PRESS'}, None),
+        ("sequencer.text_edit_copy", {"type": 'C', "value": 'PRESS', "ctrl": True}, None),
+        ("sequencer.text_edit_paste", {"type": 'V', "value": 'PRESS', "ctrl": True}, None),
+        ("sequencer.text_edit_cut", {"type": 'X', "value": 'PRESS', "ctrl": True}, None),
+        ("sequencer.text_insert", {"type": 'TEXTINPUT', "value": 'ANY', "any": True, "repeat": True}, None),
+    ])
 
     return keymap
 
@@ -9154,6 +9166,7 @@ def generate_keymaps(params=None):
         km_sequencer_generic(params),
         km_sequencer(params),
         km_sequencer_preview(params),
+        km_sequencer_text_edit(params),
         km_sequencer_channels(params),
         km_console(params),
         km_clip(params),

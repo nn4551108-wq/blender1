@@ -40,6 +40,7 @@
 #include "SEQ_offscreen.hh"
 #include "SEQ_preview_cache.hh"
 #include "SEQ_retiming.hh"
+#include "SEQ_select.hh"
 #include "SEQ_sequencer.hh"
 #include "SEQ_thumbnail_cache.hh"
 #include "SEQ_time.hh"
@@ -843,6 +844,29 @@ static bool sequencer_preview_region_poll(const RegionPollParams *params)
   return ELEM(sseq->view, SEQ_VIEW_PREVIEW, SEQ_VIEW_SEQUENCE_PREVIEW);
 }
 
+static bool sequencer_preview_keymap_poll(const wmWindow *win,
+                                          const ScrArea *area,
+                                          const ARegion *region,
+                                          const wmEvent *event)
+{
+  if (!WM_event_handler_region_v2d_mask_poll(win, area, region, event)) {
+    return false;
+  }
+
+  /* Disable Preview keymap while editing text to avoid passing through events to
+   * other operators. */
+  const WorkSpace *workspace = WM_window_get_active_workspace(win);
+  const Scene *scene = (workspace) ? workspace->sequencer_scene : nullptr;
+  const Strip *strip = (scene) ? seq::select_active_get(scene) : nullptr;
+  if (strip != nullptr && (strip->type == STRIP_TYPE_TEXT) &&
+      ((strip->flag & SEQ_FLAG_TEXT_EDITING_ACTIVE) != 0))
+  {
+    return false;
+  }
+
+  return true;
+}
+
 static void sequencer_preview_region_init(wmWindowManager *wm, ARegion *region)
 {
   wmKeyMap *keymap;
@@ -854,9 +878,14 @@ static void sequencer_preview_region_init(wmWindowManager *wm, ARegion *region)
   WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
 #endif
 
+  /* Register text editing first to take precedence over other keymaps. */
+  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Text Edit", SPACE_SEQ, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+
   /* Own keymap. */
   keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Preview", SPACE_SEQ, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+  WM_event_add_keymap_handler_poll(
+      &region->runtime->handlers, keymap, sequencer_preview_keymap_poll);
 
   keymap = WM_keymap_ensure(
       wm->runtime->defaultconf, "Video Sequence Editor", SPACE_SEQ, RGN_TYPE_WINDOW);

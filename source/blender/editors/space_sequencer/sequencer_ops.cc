@@ -158,6 +158,7 @@ void sequencer_keymap(wmKeyConfig *keyconf)
 
   /* Preview Region ----------------------------------------------------------- */
   WM_keymap_ensure(keyconf, "Preview", SPACE_SEQ, RGN_TYPE_WINDOW);
+  WM_keymap_ensure(keyconf, "Text Edit", SPACE_SEQ, RGN_TYPE_WINDOW);
 
   /* Channels Region ----------------------------------------------------------- */
   WM_keymap_ensure(keyconf, "Sequencer Channels", SPACE_SEQ, RGN_TYPE_WINDOW);
