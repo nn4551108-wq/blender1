@@ -30,7 +30,6 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.use_custom_socket_order();
   b.allow_any_socket_order();
 
-  b.add_default_layout();
   b.add_input<decl::Bool>("Enable"_ustr)
       .default_value(false)
       .structure_type(StructureType::Single);
