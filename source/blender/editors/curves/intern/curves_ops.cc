@@ -285,6 +285,7 @@ static void try_convert_single_object(Object &curves_ob,
 
   if (tri_faces.is_empty()) {
     *r_could_not_convert_some_curves = true;
+    return;
   }
 
   const OffsetIndices<int> points_by_curve = curves.points_by_curve();
