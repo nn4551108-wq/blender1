@@ -392,7 +392,7 @@ static void colorband_buttons_layout(Layout &layout,
       }
 
       if (STREQ(prop_identifier, "color")) {
-        button_func_set(bt, [cb](bContext &C) { rna_update_cb(C, cb); });
+        button_func_set(&but, [cb](bContext &C) { rna_update_cb(C, cb); });
       }
     }
   }
