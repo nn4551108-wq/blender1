@@ -400,6 +400,10 @@ static bool is_any_data_selected(ed::animfilter::DataChannel &channel)
       }
       break;
     }
+    case DataChannelType::SENTINEL: {
+      /* Sentinel channels have no data. */
+      break;
+    }
   }
 
   return false;
@@ -454,6 +458,9 @@ static wmOperatorStatus actkeys_deselectall_exec(bContext *C, wmOperator *op)
     ChannelArena channels = ed::action::get_data_channels(*C);
     const int action = RNA_enum_get(op->ptr, "action");
     change_selection_on_all(channels, action);
+    /* This notifier is needed for Grease Pencil multiframe editing support to update on key
+     * selection. */
+    WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
   }
   else {
     bAnimContext ac;
@@ -480,6 +487,10 @@ static wmOperatorStatus actkeys_deselectall_exec(bContext *C, wmOperator *op)
       default:
         BLI_assert(0);
         break;
+    }
+
+    if (ANIM_animdata_can_have_greasepencil(eAnimCont_Types(ac.datatype))) {
+      WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
     }
   }
 
