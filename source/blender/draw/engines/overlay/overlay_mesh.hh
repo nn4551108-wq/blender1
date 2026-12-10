@@ -64,7 +64,8 @@ class Meshes : Overlay {
 
   /* Depth pre-pass to cull edit cage in case the object is not opaque. */
   PassSimple edit_mesh_prepass_ps_ = {"Prepass"};
-  PassSimple edit_mesh_prepass_bfcull_ps_ = {"PrepassBFCull"};
+  PassSimple::Sub *edit_mesh_prepass_twosided_ = nullptr;
+  PassSimple::Sub *edit_mesh_prepass_bfcull_ = nullptr;
 
   bool xray_enabled_ = false;
   bool xray_flag_enabled_ = false;
@@ -143,22 +144,22 @@ class Meshes : Overlay {
     {
       auto &pass = edit_mesh_prepass_ps_;
       pass.init();
-      pass.state_set(DRW_STATE_WRITE_DEPTH | DRW_STATE_DEPTH_LESS_EQUAL | face_culling,
-                     state.clipping_plane_count);
       pass.shader_set(res.shaders->mesh_edit_depth.get());
       pass.push_constant("retopology_offset", retopology_offset);
       pass.bind_ubo(OVERLAY_GLOBALS_SLOT, &res.globals_buf);
       pass.bind_ubo(DRW_CLIPPING_UBO_SLOT, &res.clip_planes_buf);
     }
     {
-      auto &pass = edit_mesh_prepass_bfcull_ps_;
-      pass.init();
-      pass.state_set(DRW_STATE_WRITE_DEPTH | DRW_STATE_DEPTH_LESS_EQUAL | DRW_STATE_CULL_BACK,
-                     state.clipping_plane_count);
-      pass.shader_set(res.shaders->mesh_edit_depth.get());
-      pass.push_constant("retopology_offset", retopology_offset);
-      pass.bind_ubo(OVERLAY_GLOBALS_SLOT, &res.globals_buf);
-      pass.bind_ubo(DRW_CLIPPING_UBO_SLOT, &res.clip_planes_buf);
+      auto &sub = edit_mesh_prepass_ps_.sub("PrepassTwoSided");
+      edit_mesh_prepass_twosided_ = &sub;
+      sub.state_set(DRW_STATE_WRITE_DEPTH | DRW_STATE_DEPTH_LESS_EQUAL | face_culling,
+                    state.clipping_plane_count);
+    }
+    {
+      auto &sub = edit_mesh_prepass_ps_.sub("PrepassBFCull");
+      edit_mesh_prepass_bfcull_ = &sub;
+      sub.state_set(DRW_STATE_WRITE_DEPTH | DRW_STATE_DEPTH_LESS_EQUAL | DRW_STATE_CULL_BACK,
+                    state.clipping_plane_count);
     }
     {
       /* Normals */
@@ -324,23 +325,25 @@ class Meshes : Overlay {
 
     if (show_retopology_) {
       Batch *geom = DRW_mesh_batch_cache_get_edit_triangles(mesh);
-      edit_mesh_prepass_ps_.draw(geom, res_handle);
+      edit_mesh_prepass_twosided_->draw(geom, res_handle);
     }
     if (draw_as_solid && !state.is_render_depth_available) {
       if (state.use_backface_culling != RE_USE_BACKFACE_CULLING_MATERIAL) {
         Batch *geom = DRW_cache_mesh_surface_get(ob);
-        edit_mesh_prepass_ps_.draw(geom, res_handle);
+        edit_mesh_prepass_twosided_->draw(geom, res_handle);
       }
       else {
-        Span<Batch *> geom_faces_per_mat =
-            DRW_mesh_batch_cache_get_triangles_per_material_with_select_id(mesh);
+        const int materials_len = BKE_object_material_used_with_fallback_eval(*ob);
+        Array<GPUMaterial *> materials(materials_len, nullptr);
+        Span<Batch *> geom_faces_per_mat = DRW_mesh_batch_cache_get_surface_shaded(
+            *ob, mesh, materials);
         for (int mat : geom_faces_per_mat.index_range()) {
-          PassSimple *pass = &edit_mesh_prepass_ps_;
+          PassSimple::Sub *sub = edit_mesh_prepass_twosided_;
           const Material *ma = BKE_object_material_get_eval(ob, mat + 1);
           if (ma && (ma->blend_flag & MA_BL_CULL_BACKFACE)) {
-            pass = &edit_mesh_prepass_bfcull_ps_;
+            sub = edit_mesh_prepass_bfcull_;
           }
-          pass->draw(geom_faces_per_mat[mat], res_handle);
+          sub->draw(geom_faces_per_mat[mat], res_handle);
         }
       }
     }
