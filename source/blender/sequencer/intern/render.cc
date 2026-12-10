@@ -721,13 +721,8 @@ static SeqResult input_preprocess(const RenderData *context,
     /* A non-invertible transform (e.g. zero scale) makes the strip invisible, so there is nothing
      * for the modifiers to affect. */
     if (is_invertible) {
-      ModifierApplyContext mod_context(*context,
-                                       *state,
-                                       *strip,
-                                       matrix,
-                                       centered_transform_inverse,
-                                       timeline_frame,
-                                       result);
+      ModifierApplyContext mod_context(
+          *context, *state, *strip, matrix, centered_transform_inverse, timeline_frame, result);
       modifier_apply_stack(mod_context);
     }
   }
