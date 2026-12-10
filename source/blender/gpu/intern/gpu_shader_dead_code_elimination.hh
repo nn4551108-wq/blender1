@@ -6,6 +6,8 @@
  * \ingroup gpu
  */
 
+#include <algorithm>
+
 #include "BLI_bit_vector.hh"
 #include "BLI_map.hh"
 #include "BLI_set.hh"
@@ -20,7 +22,14 @@ namespace blender::gpu {
  * \{ */
 
 /* Token stream that parses (some) symbols definitions, build a graph of usage and then prune
- * unused definitions for a given set of entry point functions. */
+ * unused function and structure definitions for a given set of entry point functions.
+ *
+ * The parser is not a full C parser. It relies on the following guarantees from the input:
+ * - Structure declarations are not nested and are declared outside of functions.
+ * - A type is only used as a function constructor call, a variable declaration, a function
+ *   argument or a function return type.
+ * - As in C, structures are declared before being used, which allows to tag usages on the fly
+ *   while parsing (usages of an unknown structure name are not registered). */
 struct PruningStream {
   using Token = lexit::Token;
   using TokenType = lexit::TokenType;
@@ -62,13 +71,27 @@ struct PruningStream {
     Token type, name, end;
   };
 
+  /* Structure declaration from the "struct" keyword up to the trailing semicolon included. */
+  struct StructDeclaration {
+    Token type, name, end;
+  };
+
   struct FunctionGraph {
     Vector<FunctionDeclaration> declarations;
     /* Function call (from, to). */
     Vector<std::pair<TokenAtom, TokenAtom>> edges;
-  } graph;
+  } function_graph;
+
+  struct StructGraph {
+    Vector<StructDeclaration> declarations;
+    /* Structure type usage (from, to). The "from" atom is the user of the type, which is either
+     * a function atom, a structure atom, or 0 for a usage at global scope. */
+    Vector<std::pair<TokenAtom, TokenAtom>> edges;
+  } struct_graph;
 
   TokenAtom current_fn = 0;
+  /* Atom of the structure currently being parsed, 0 when not inside a structure body. */
+  TokenAtom current_struct = 0;
 
   /* State of the parser. Some section have DCE turned off because of unsupported syntax. */
   bool enabled_ = true;
@@ -78,23 +101,30 @@ struct PruningStream {
   const TokenAtom return_atom;
   const TokenAtom thread_atom;
   const TokenAtom device_atom;
+  const TokenAtom struct_atom;
 
   /* Bit vector allowing to filter atoms that designate builtin functions or constructors that we
    * should avoid creating graph for. */
   bits::BitVector<> builtin_atoms;
+  /* Bit vector of atoms that designate a declared structure. Allows to detect a type usage with a
+   * single bit test per word token. */
+  bits::BitVector<> struct_atoms;
 
  public:
   PruningStream(Token invalid_tok,
                 TokenAtom return_atom,
                 TokenAtom thread_atom,
                 TokenAtom device_atom,
+                TokenAtom struct_atom,
                 Span<TokenAtom> builtin_atoms)
       : token_history(invalid_tok),
         return_atom(return_atom),
         thread_atom(thread_atom),
         device_atom(device_atom),
+        struct_atom(struct_atom),
         /* Reserve enough for all atoms, even generated ones during macro expansions. */
-        builtin_atoms(0x10000)
+        builtin_atoms(0x10000),
+        struct_atoms(0x10000)
   {
     for (auto atom : builtin_atoms) {
       /* Atom values can only be separated by at least 2 values. */
@@ -169,33 +199,39 @@ struct PruningStream {
 
     for (int i : range) {
       switch (types[i]) {
-        case TokenType::ParOpen:
-          /* Fill the needed history JIT. */
-          {
-            Token curr = tok.next(i);
-            Token prev_1 = curr.prev();
-            while (prev_1.type() == lexit::NewLine) {
-              prev_1 = prev_1.prev();
-            }
-            Token prev_2 = prev_1.prev();
-            while (prev_2.type() == lexit::NewLine) {
-              prev_2 = prev_2.prev();
-            }
-            token_history.push(set_start_char(prev_2, start_char));
-            token_history.push(set_start_char(prev_1, start_char));
+        case TokenType::Word:
+          if (current_fn != 0 || current_struct != 0) {
+            /* The token history is not kept up to date inside this loop. The structure usage is
+             * registered without checking the previous tokens, which can only lead to keeping
+             * more structures than needed, but never to removing a used one. */
+            process_word_usage(tok.next(i), false);
           }
+          break;
+        case TokenType::ParOpen:
+          fill_token_history(tok.next(i), start_char);
           process_function();
           break;
         case TokenType::BracketOpen:
-          stack_depth += (current_fn != 0);
+          fill_token_history(tok.next(i), start_char);
+          process_bracket_open();
+          break;
+        case TokenType::Comma:
+          if (current_fn == 0 && current_struct == 0) {
+            fill_token_history(tok.next(i), start_char);
+            process_global_type_usage();
+          }
           break;
         case TokenType::BracketClose:
-          stack_depth -= (current_fn != 0);
+          stack_depth -= (current_fn != 0 || current_struct != 0);
           ATTR_FALLTHROUGH;
         case TokenType::SemiColon:
           /* Finding a semicolon in global scope after a function signature means that this is
            * a forward declaration. Step out of function in this case. */
-          register_function_end(set_start_char(tok.next(i), start_char));
+          if (current_fn == 0 && current_struct == 0) {
+            fill_token_history(tok.next(i), start_char);
+            process_global_type_usage();
+          }
+          register_declaration_end(set_start_char(tok.next(i), start_char));
           break;
         default:
           break;
@@ -265,7 +301,16 @@ struct PruningStream {
 
   void optimize(const Span<TokenAtom> entry_points)
   {
-    prune_unused_functions(entry_points);
+    const Set<TokenAtom> used = compute_used_symbols(entry_points);
+
+    prune_unused_functions(used);
+    prune_unused_structs(used);
+
+    /* Each prune function appends its removals in ascending order, but both kinds of removals are
+     * interleaved inside the stream. The result generation expects the removals to be sorted. */
+    std::ranges::sort(removals,
+                      [](const std::pair<int32_t, int32_t> &a,
+                         const std::pair<int32_t, int32_t> &b) { return a.first < b.first; });
   }
 
  private:
@@ -276,24 +321,55 @@ struct PruningStream {
     return tok;
   }
 
+  /**
+   * Fill the token history with the 2 last relevant tokens before #curr. Used inside the fast
+   * loop of #parse_token_range where the history is not kept up to date.
+   */
+  void fill_token_history(const Token curr, const char *start_char)
+  {
+    Token prev_1 = curr.prev();
+    while (prev_1.type() == lexit::NewLine) {
+      prev_1 = prev_1.prev();
+    }
+    Token prev_2 = prev_1.prev();
+    while (prev_2.type() == lexit::NewLine) {
+      prev_2 = prev_2.prev();
+    }
+    token_history.push(set_start_char(prev_2, start_char));
+    token_history.push(set_start_char(prev_1, start_char));
+  }
+
   BLI_INLINE_METHOD void parse_token_impl(const Token tok)
   {
     switch (tok.type()) {
       case TokenType::NewLine:
         return;
+      case TokenType::Word:
+        if (current_fn != 0 || current_struct != 0) {
+          process_word_usage(tok, true);
+        }
+        break;
       case TokenType::ParOpen:
         process_function();
         break;
       case TokenType::BracketOpen:
-        stack_depth += (current_fn != 0);
+        process_bracket_open();
+        break;
+      case TokenType::Comma:
+        if (current_fn == 0 && current_struct == 0) {
+          process_global_type_usage();
+        }
         break;
       case TokenType::BracketClose:
-        stack_depth -= (current_fn != 0);
+        stack_depth -= (current_fn != 0 || current_struct != 0);
         ATTR_FALLTHROUGH;
       case TokenType::SemiColon:
         /* Finding a semicolon in global scope after a function signature means that this is
          * a forward declaration. Step out of function in this case. */
-        register_function_end(tok);
+        if (current_fn == 0 && current_struct == 0) {
+          process_global_type_usage();
+        }
+        register_declaration_end(tok);
         break;
       default:
         break;
@@ -320,17 +396,97 @@ struct PruningStream {
 
     if (type_tok.type() == TokenType::Word && type_tok.atom() != return_atom) {
       register_function_declaration(type_tok, name_tok);
+      /* A structure used as a return type is a usage made by the declared function. */
+      if (is_struct_atom(type_tok.atom())) {
+        struct_graph.edges.append_as(name_tok.atom(), type_tok.atom());
+      }
     }
     else if (current_fn != 0) {
       register_function_call(name_tok);
     }
   }
 
-  BLI_INLINE_METHOD void register_function_end(Token tok)
+  /**
+   * A bracket open either starts the body of a function signature (already handled by
+   * #process_function) or the body of a structure declaration, which looks like "struct Name {".
+   */
+  void process_bracket_open()
   {
-    if (stack_depth == 0 && current_fn != 0) {
-      graph.declarations.last().end = tok;
+    if (current_fn == 0 && current_struct == 0) {
+      Token name_tok = token_history[0];
+      if (name_tok.type() == TokenType::Word && name_tok.atom() != struct_atom &&
+          token_history[1].atom() == struct_atom)
+      {
+        register_struct_declaration(token_history[1], name_tok);
+      }
+    }
+    stack_depth += (current_fn != 0 || current_struct != 0);
+  }
+
+  /**
+   * Register the usage of a structure type made inside a function or inside a structure body.
+   * Inside those scopes any word can designate a type, so the detection is a simple bit test
+   * against the declared structure names. Missing a possible usage would remove a used structure,
+   * which is why an over-approximation is preferred when the token history is not up to date.
+   *
+   * \param history_valid: Whether the token history holds the tokens preceding #tok.
+   */
+  void process_word_usage(const Token tok, const bool history_valid)
+  {
+    if (!is_struct_atom(tok.atom())) {
+      return;
+    }
+    if (history_valid) {
+      /* Skip member access like "foo.field" where the field name would shadow a type name. */
+      if (token_history[0].type() == TokenType::Dot) {
+        return;
+      }
+    }
+    const TokenAtom user = (current_fn != 0) ? current_fn : current_struct;
+    struct_graph.edges.append_as(user, tok.atom());
+  }
+
+  /**
+   * Detects a global variable declaration of the form "Type name" terminated by a comma or a
+   * semicolon. As global variables are always kept, such usage marks the type as used directly
+   * (edge from the global scope). */
+  void process_global_type_usage()
+  {
+    Token name_tok = token_history[0];
+    if (name_tok.type() != TokenType::Word) {
+      return;
+    }
+    Token type_tok = token_history[1];
+    if (type_tok.type() != TokenType::Word || !is_struct_atom(type_tok.atom())) {
+      return;
+    }
+    /* Atom 0 designates the global scope. */
+    struct_graph.edges.append_as(0, type_tok.atom());
+  }
+
+  bool is_struct_atom(const TokenAtom atom) const
+  {
+    return atom < struct_atoms.size() && struct_atoms[atom];
+  }
+
+  BLI_INLINE_METHOD void register_declaration_end(Token tok)
+  {
+    if (stack_depth != 0) {
+      return;
+    }
+    if (current_fn != 0) {
+      function_graph.declarations.last().end = tok;
       current_fn = 0;
+      return;
+    }
+    if (current_struct != 0) {
+      /* The structure body is closed by the last bracket, but its declaration ends with the
+       * trailing semicolon, which is removed together with the body. */
+      if (tok.type() != TokenType::SemiColon) {
+        return;
+      }
+      struct_graph.declarations.last().end = tok;
+      current_struct = 0;
     }
   }
 
@@ -339,59 +495,93 @@ struct PruningStream {
    * Does not differentiate overloads. */
   void register_function_declaration(Token type_tok, Token name_tok)
   {
-    BLI_assert_msg(graph.declarations.is_empty() ||
-                       graph.declarations.last().name.flag != graph.declarations.last().end.flag,
-                   "Missing call to register_function_end");
+    BLI_assert_msg(function_graph.declarations.is_empty() ||
+                       function_graph.declarations.last().name.flag !=
+                           function_graph.declarations.last().end.flag,
+                   "Missing call to register_declaration_end");
 
-    graph.declarations.append(FunctionDeclaration{type_tok, name_tok, name_tok});
+    function_graph.declarations.append(FunctionDeclaration{type_tok, name_tok, name_tok});
     current_fn = name_tok.atom();
+  }
+
+  /* Register a structure declaration starting at the "struct" keyword up to its trailing
+   * semicolon. Only the named declarations are registered as the anonymous ones cannot be
+   * referenced by name. */
+  void register_struct_declaration(Token struct_kw_tok, Token name_tok)
+  {
+    BLI_assert_msg(struct_graph.declarations.is_empty() ||
+                       struct_graph.declarations.last().name.flag !=
+                           struct_graph.declarations.last().end.flag,
+                   "Missing call to register_declaration_end");
+
+    struct_graph.declarations.append(StructDeclaration{struct_kw_tok, name_tok, name_tok});
+    current_struct = name_tok.atom();
+    if (current_struct < struct_atoms.size()) {
+      struct_atoms[current_struct].set(true);
+    }
   }
 
   /* Register a function call made inside the body of a function by creating an edge inside the
    * graph. */
   void register_function_call(Token name_tok)
   {
-    graph.edges.append_as(current_fn, name_tok.atom());
+    function_graph.edges.append_as(current_fn, name_tok.atom());
   }
 
-  Map<TokenAtom, Vector<TokenAtom>> build_adjacency()
+  Map<TokenAtom, Vector<TokenAtom>> build_adjacency(Span<std::pair<TokenAtom, TokenAtom>> edges,
+                                                    const size_t declarations_count)
   {
     Map<TokenAtom, Vector<TokenAtom>> adj;
-    adj.reserve(graph.declarations.size());
-    for (const auto &[from, to] : graph.edges) {
+    adj.reserve(declarations_count);
+    for (const auto &[from, to] : edges) {
       adj.lookup_or_add_default(from).append(to);
     }
     return adj;
   }
 
-  Set<TokenAtom> compute_used_functions(Span<TokenAtom> &roots)
+  /**
+   * Traverse the function call graph and the structure usage graph from the entry points (plus the
+   * global scope) in order to find every symbol that is still reachable. */
+  Set<TokenAtom> compute_used_symbols(const Span<TokenAtom> &roots)
   {
     Set<TokenAtom> used;
-    used.reserve(graph.declarations.size());
+    used.reserve(function_graph.declarations.size() + struct_graph.declarations.size());
 
-    auto adj = build_adjacency();
+    Map<TokenAtom, Vector<TokenAtom>> fn_adj = build_adjacency(function_graph.edges,
+                                                               function_graph.declarations.size());
+    Map<TokenAtom, Vector<TokenAtom>> type_adj = build_adjacency(struct_graph.edges,
+                                                                 struct_graph.declarations.size());
 
     std::vector<TokenAtom> stack;
     stack.reserve(64);
 
+    const auto add_to_stack = [&](TokenAtom atom) {
+      if (used.add(atom)) {
+        stack.push_back(atom);
+      }
+    };
+
     for (TokenAtom root : roots) {
-      if (used.add(root)) {
-        stack.push_back(root);
+      add_to_stack(root);
+    }
+    /* Atom 0 is the origin of the usages made at global scope, which are always kept. */
+    add_to_stack(0);
+
+    while (!stack.empty()) {
+      TokenAtom f = stack.back();
+      stack.pop_back();
+
+      const auto *calls = fn_adj.lookup_ptr(f);
+      if (calls != nullptr) {
+        for (TokenAtom callee : *calls) {
+          add_to_stack(callee);
+        }
       }
 
-      while (!stack.empty()) {
-        TokenAtom f = stack.back();
-        stack.pop_back();
-
-        const auto *calls = adj.lookup_ptr(f);
-        if (calls == nullptr) {
-          continue;
-        }
-
-        for (TokenAtom callee : *calls) {
-          if (used.add(callee)) {
-            stack.push_back(callee);
-          }
+      const auto *types = type_adj.lookup_ptr(f);
+      if (types != nullptr) {
+        for (TokenAtom type : *types) {
+          add_to_stack(type);
         }
       }
     }
@@ -399,11 +589,9 @@ struct PruningStream {
     return used;
   }
 
-  void prune_unused_functions(Span<TokenAtom> entry_points)
+  void prune_unused_functions(const Set<TokenAtom> &used)
   {
-    Set<TokenAtom> used = compute_used_functions(entry_points);
-
-    for (auto [type_tok, name_tok, end_tok] : graph.declarations) {
+    for (auto [type_tok, name_tok, end_tok] : function_graph.declarations) {
       if (used.contains(name_tok.atom())) {
         continue;
       }
@@ -415,6 +603,25 @@ struct PruningStream {
       }
 
       remove_range(type_tok.flag, end_tok.flag + 1);
+    }
+  }
+
+  void prune_unused_structs(const Set<TokenAtom> &used)
+  {
+    for (const StructDeclaration &decl : struct_graph.declarations) {
+      if (used.contains(decl.name.atom())) {
+        continue;
+      }
+
+      if (decl.name.flag == decl.end.flag) {
+        /* The closing "};" of the declaration was never seen, which happens when parsing got
+         * disabled before the end of the declaration (e.g. the MSL wrapper class whose members
+         * are emitted in a disabled section). Without the full range the removal is unsafe, so
+         * keep the declaration. Contrary to functions, this is not a parser bug. */
+        continue;
+      }
+
+      remove_range(decl.type.flag, decl.end.flag + 1);
     }
   }
 

@@ -1421,9 +1421,18 @@ std::pair<std::string, std::string> generate_entry_point(const ShaderCreateInfo 
   std::stringstream prefix;
   /* Note: The shader log class expect a `#line 1 "filename"` For correct filename. */
   prefix << "#line 1 \"" __FILE__ "\"\n";
+  /* The dead code elimination parser is turned off around the wrapper class opening. Otherwise,
+   * the class would be considered as a structure declaration which is never closed (the matching
+   * "};" is emitted after the user code inside a disabled section) and would make the parser
+   * consider all the user code as the content of a structure body. The class prefix is also in a
+   * disabled section since it declares the sampler argument buffer structure which is only used
+   * inside disabled sections. */
+  prefix << "#pragma blender dead_code_elimination off\n";
   prefix << LINE;
   prefix << generated.wrapper_class_prefix.str() << "\n\n";
   prefix << "struct " << stage_class_name << " {\n";
+  /* The user code is parsed as if it was at global scope, allowing dead code elimination. */
+  prefix << "#pragma blender dead_code_elimination on\n";
 
   /* User generated code goes here. */
 

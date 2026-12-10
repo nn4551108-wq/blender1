@@ -931,6 +931,117 @@ Q
     std::string result = blender::gpu::Shader::run_preprocessor(input, true);
     EXPECT_EQ(expect, result);
   }
+  {
+    /* Unused structure declarations are removed (including the trailing semicolon). */
+    std::string input = R"(
+struct Unused { int x; };
+void main() {}
+)";
+    std::string expect = R"(
+
+void main() {}
+)";
+    std::string result = blender::gpu::Shader::run_preprocessor(input, false);
+    EXPECT_EQ(expect, result);
+  }
+  {
+    /* A structure used as a field of a structure used by an entry point is kept. */
+    std::string input = R"(
+struct Used { int x; };
+struct Holder { Used u; };
+void main() { Holder h; }
+)";
+    std::string result = blender::gpu::Shader::run_preprocessor(input, false);
+    EXPECT_EQ(input, result);
+  }
+  {
+    /* A structure used by a global variable is kept as global variables are never removed. */
+    std::string input = R"(
+struct Data { int x; };
+Data g_data;
+void main() {}
+)";
+    std::string result = blender::gpu::Shader::run_preprocessor(input, false);
+    EXPECT_EQ(input, result);
+  }
+  {
+    /* A structure only used by a dead function is removed along with that function. */
+    std::string input = R"(
+struct A { int x; };
+struct B { int x; };
+struct C { int x; };
+void a() { A d; }
+void b(B b) {}
+C c() {}
+void main() {}
+)";
+    std::string expect = R"(
+
+
+
+
+
+
+void main() {}
+)";
+    std::string result = blender::gpu::Shader::run_preprocessor(input, false);
+    EXPECT_EQ(expect, result);
+  }
+  {
+    std::string input = R"(
+struct A { int x; };
+struct B { int x; };
+struct C { int x; };
+void a() { A d; }
+void b(B b) {}
+C c() {}
+void main() { a(), b(); c(); }
+)";
+    std::string expect = R"(
+struct A { int x; };
+struct B { int x; };
+struct C { int x; };
+void a() { A d; }
+void b(B b) {}
+C c() {}
+void main() { a(), b(); c(); }
+)";
+    std::string result = blender::gpu::Shader::run_preprocessor(input, false);
+    EXPECT_EQ(expect, result);
+  }
+  {
+    /* MSL wrapper class setup. */
+    std::string input = R"(
+#pragma blender dead_code_elimination off
+struct A {
+#pragma blender dead_code_elimination on
+
+void a() {}
+void b() {}
+
+void main() { a(); }
+
+#pragma blender dead_code_elimination off
+};
+#pragma blender dead_code_elimination on
+)";
+    std::string expect = R"(
+#pragma blender dead_code_elimination off
+struct A {
+#pragma blender dead_code_elimination on
+
+void a() {}
+
+
+void main() { a(); }
+
+#pragma blender dead_code_elimination off
+};
+#pragma blender dead_code_elimination on
+)";
+    std::string result = blender::gpu::Shader::run_preprocessor(input, false);
+    EXPECT_EQ(expect, result);
+  }
 }
 GPU_TEST(shader_preprocessor)
 

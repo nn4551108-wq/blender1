@@ -856,6 +856,7 @@ struct Preprocessor {
                     lex_.hash("return"),
                     lex_.hash("thread"),
                     lex_.hash("device"),
+                    lex_.hash("struct"),
                     /* In order to avoid too many false positive edges in the DCE graph, pass a
                      * list of common symbols that are builtin and shouldn't be considered as a
                      * function. */
