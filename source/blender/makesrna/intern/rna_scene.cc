@@ -1978,6 +1978,12 @@ static void rna_Scene_world_update(Main *bmain, Scene *scene, PointerRNA *ptr)
   DEG_relations_tag_update(bmain);
 }
 
+static void rna_Scene_dynamic_override_update(Main *bmain, Scene *scene, PointerRNA *ptr)
+{
+  rna_Scene_render_update(bmain, scene, ptr);
+  DEG_relations_tag_update(bmain);
+}
+
 static void rna_Scene_mesh_quality_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
@@ -3156,6 +3162,16 @@ static std::optional<std::string> rna_FFmpegSettings_path(const PointerRNA * /*p
 }
 
 #  ifdef WITH_FFMPEG
+static bool rna_FFmpegSettings_hardware_encoder_available_get(PointerRNA *ptr)
+{
+  const ID *id = ptr->owner_id;
+  if (id == nullptr || GS(id->name) != ID_SCE) {
+    return false;
+  }
+  const Scene *scene = id_cast<const Scene *>(id);
+  return MOV_hardware_encoder_available(scene->r);
+}
+
 /* FFMpeg Codec setting update hook. */
 static void rna_FFmpegSettings_codec_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
@@ -3668,14 +3684,17 @@ static void rna_def_tool_settings(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Weight Paint", "");
 
   prop = RNA_def_property(srna, "image_paint", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "imapaint");
   RNA_def_property_ui_text(prop, "Image Paint", "");
 
   prop = RNA_def_property(srna, "paint_mode", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "paint_mode");
   RNA_def_property_ui_text(prop, "Paint Mode", "");
 
   prop = RNA_def_property(srna, "uv_sculpt", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "uvsculpt");
   RNA_def_property_ui_text(prop, "UV Sculpt", "");
 
@@ -3696,6 +3715,7 @@ static void rna_def_tool_settings(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Grease Pencil Weight Paint", "");
 
   prop = RNA_def_property(srna, "particle_edit", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "particle");
   RNA_def_property_ui_text(prop, "Particle Edit", "");
 
@@ -4257,14 +4277,14 @@ static void rna_def_tool_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "gpencil_sculpt", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "gp_sculpt");
-  RNA_def_property_flag(prop, PROP_DEG_SYNC_ONLY);
+  RNA_def_property_flag(prop, PROP_DEG_SYNC_ONLY | PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "GPencilSculptSettings");
   RNA_def_property_ui_text(
       prop, "Grease Pencil Sculpt", "Settings for stroke sculpting tools and brushes");
 
   prop = RNA_def_property(srna, "gpencil_interpolate", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "gp_interpolate");
-  RNA_def_property_flag(prop, PROP_DEG_SYNC_ONLY);
+  RNA_def_property_flag(prop, PROP_DEG_SYNC_ONLY | PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "GPencilInterpolateSettings");
   RNA_def_property_ui_text(
       prop, "Grease Pencil Interpolate", "Settings for Grease Pencil interpolation tools");
@@ -4726,7 +4746,6 @@ static void rna_def_sequencer_tool_settings(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "snap_distance", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "snap_distance");
-  RNA_def_property_int_default(prop, 15);
   RNA_def_property_ui_range(prop, 0, 50, 1, 1);
   RNA_def_property_ui_text(prop, "Snapping Distance", "Maximum distance for snapping in pixels");
 
@@ -6647,17 +6666,17 @@ static void rna_def_image_format_stereo3d_format(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Interlace Type", "");
   RNA_def_property_update(prop, NC_IMAGE | ND_DISPLAY, "rna_Stereo3dFormat_update");
 
-  prop = RNA_def_property(srna, "use_interlace_swap", PROP_BOOLEAN, PROP_BOOLEAN);
+  prop = RNA_def_property(srna, "use_interlace_swap", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", S3D_INTERLACE_SWAP);
   RNA_def_property_ui_text(prop, "Swap Left/Right", "Swap left and right stereo channels");
   RNA_def_property_update(prop, NC_IMAGE | ND_DISPLAY, "rna_Stereo3dFormat_update");
 
-  prop = RNA_def_property(srna, "use_sidebyside_crosseyed", PROP_BOOLEAN, PROP_BOOLEAN);
+  prop = RNA_def_property(srna, "use_sidebyside_crosseyed", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", S3D_SIDEBYSIDE_CROSSEYED);
   RNA_def_property_ui_text(prop, "Cross-Eyed", "Right eye should see left image and vice versa");
   RNA_def_property_update(prop, NC_IMAGE | ND_DISPLAY, "rna_Stereo3dFormat_update");
 
-  prop = RNA_def_property(srna, "use_squeezed_frame", PROP_BOOLEAN, PROP_BOOLEAN);
+  prop = RNA_def_property(srna, "use_squeezed_frame", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", S3D_SQUEEZED_FRAME);
   RNA_def_property_ui_text(prop, "Squeezed Frame", "Combine both views in a squeezed image");
   RNA_def_property_update(prop, NC_IMAGE | ND_DISPLAY, "rna_Stereo3dFormat_update");
@@ -6867,16 +6886,19 @@ static void rna_def_scene_image_format_data(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
 
   prop = RNA_def_property(srna, "view_settings", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "ColorManagedViewSettings");
   RNA_def_property_ui_text(
       prop, "View Settings", "Color management settings applied on image before saving");
 
   prop = RNA_def_property(srna, "display_settings", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "ColorManagedDisplaySettings");
   RNA_def_property_ui_text(
       prop, "Display Settings", "Settings of device saved image would be displayed on");
 
   prop = RNA_def_property(srna, "linear_colorspace_settings", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "ColorManagedInputColorspaceSettings");
   RNA_def_property_ui_text(prop, "Color Space Settings", "Output color space settings");
 
@@ -6949,6 +6971,22 @@ static void rna_def_scene_ffmpeg_settings(BlenderRNA *brna)
        "Recommended if you have lots of time and want the best compression efficiency"},
       {FFM_PRESET_GOOD, "GOOD", 0, "Good", "The default and recommended for most applications"},
       {FFM_PRESET_REALTIME, "REALTIME", 0, "Realtime", "Recommended for fast encoding"},
+      {0, nullptr, 0, nullptr, nullptr},
+  };
+
+  static const EnumPropertyItem ffmpeg_encoder_items[] = {
+      {FFM_ENCODER_SOFTWARE,
+       "SOFTWARE",
+       0,
+       "Software",
+       "Encode video on the CPU. This is usually slowest, but can be better quality or smaller "
+       "file size"},
+      {FFM_ENCODER_HARDWARE,
+       "HARDWARE",
+       0,
+       "Hardware",
+       "Encode video using hardware acceleration when available. This is usually faster, but can "
+       "result in lower quality or larger file size"},
       {0, nullptr, 0, nullptr, nullptr},
   };
 
@@ -7122,6 +7160,23 @@ static void rna_def_scene_ffmpeg_settings(BlenderRNA *brna)
       "A smaller Constant Rate Factor (CRF) results in better video quality but larger file size. "
       "The range of allowed CRF values is dependent on the codec.");
   RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
+
+  prop = RNA_def_property(srna, "encoder", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_sdna(prop, nullptr, "encoder");
+  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  RNA_def_property_enum_items(prop, ffmpeg_encoder_items);
+  RNA_def_property_enum_default(prop, FFM_ENCODER_SOFTWARE);
+  RNA_def_property_ui_text(prop, "Encoder", "Video encoding device");
+  RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
+
+  prop = RNA_def_property(srna, "hardware_encoder_available", PROP_BOOLEAN, PROP_NONE);
+  RNA_def_property_boolean_funcs(
+      prop, "rna_FFmpegSettings_hardware_encoder_available_get", nullptr);
+  RNA_def_property_clear_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(prop,
+                           "Hardware Encoder Available",
+                           "Whether hardware video encoding is likely to be available for the "
+                           "current codec, bit depth, quality and resolution settings");
 
   prop = RNA_def_property(srna, "ffmpeg_preset", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "ffmpeg_preset");
@@ -7438,7 +7493,7 @@ static void rna_def_scene_render_data(BlenderRNA *brna)
   prop = RNA_def_property(srna, "ffmpeg", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "FFmpegSettings");
   RNA_def_property_pointer_sdna(prop, nullptr, "ffcodecdata");
-  RNA_def_property_flag(prop, PROP_NEVER_UNLINK);
+  RNA_def_property_flag(prop, PROP_NEVER_UNLINK | PROP_NEVER_NULL);
   RNA_def_property_ui_text(prop, "FFmpeg Settings", "FFmpeg related settings for the scene");
 
   prop = RNA_def_property(srna, "fps", PROP_INT, PROP_NONE);
@@ -7546,6 +7601,7 @@ static void rna_def_scene_render_data(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
 
   prop = RNA_def_property(srna, "motion_blur_shutter_curve", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "mblur_shutter_curve");
   RNA_def_property_struct_type(prop, "CurveMapping");
   RNA_def_property_ui_text(
@@ -8424,6 +8480,7 @@ static void rna_def_scene_display(BlenderRNA *brna)
 
   /* OpenGL render engine settings. */
   prop = RNA_def_property(srna, "shading", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_ui_text(prop, "Shading Settings", "Shading settings for OpenGL render engine");
 }
 
@@ -9027,6 +9084,7 @@ static void rna_def_scene_eevee(BlenderRNA *brna)
   RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 
   prop = RNA_def_property(srna, "ray_tracing_options", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "RaytraceEEVEE");
   RNA_def_property_ui_text(
       prop, "Reflection Trace Options", "EEVEE settings for tracing reflections");
@@ -9380,6 +9438,15 @@ void RNA_def_scene(BlenderRNA *brna)
                                     nullptr,
                                     nullptr);
   rna_def_scene_objects(brna, prop);
+
+  prop = RNA_def_property(srna, "dynamic_override", PROP_POINTER, PROP_NONE);
+  RNA_def_property_struct_type(prop, "DynamicOverride");
+  RNA_def_property_flag(prop, PROP_EDITABLE);
+  RNA_def_property_ui_text(
+      prop,
+      "Dynamic Override",
+      "Active dynamic override, used for evaluating the scene and all of its data");
+  RNA_def_property_update(prop, NC_SCENE | NA_EDITED, "rna_Scene_dynamic_override_update");
 
   /* Frame-time callbacks tag ID_RECALC_FRAME_CHANGE themselves. Do not also tag a generic user
    * edit, which would invalidate derived caches on a pure time change. */
@@ -9832,18 +9899,21 @@ void RNA_def_scene(BlenderRNA *brna)
 
   /* color management */
   prop = RNA_def_property(srna, "view_settings", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "view_settings");
   RNA_def_property_struct_type(prop, "ColorManagedViewSettings");
   RNA_def_property_ui_text(
       prop, "View Settings", "Color management settings applied on image before saving");
 
   prop = RNA_def_property(srna, "display_settings", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "display_settings");
   RNA_def_property_struct_type(prop, "ColorManagedDisplaySettings");
   RNA_def_property_ui_text(
       prop, "Display Settings", "Settings of device saved image would be displayed on");
 
   prop = RNA_def_property(srna, "sequencer_colorspace_settings", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "sequencer_colorspace_settings");
   RNA_def_property_struct_type(prop, "ColorManagedSequencerColorspaceSettings");
   RNA_def_property_ui_text(
@@ -9869,22 +9939,26 @@ void RNA_def_scene(BlenderRNA *brna)
 
   /* Scene Display */
   prop = RNA_def_property(srna, "display", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "display");
   RNA_def_property_struct_type(prop, "SceneDisplay");
   RNA_def_property_ui_text(prop, "Scene Display", "Scene display settings for 3D viewport");
 
   /* EEVEE */
   prop = RNA_def_property(srna, "eevee", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "SceneEEVEE");
   RNA_def_property_ui_text(prop, "EEVEE", "EEVEE settings for the scene");
 
   /* Grease Pencil */
   prop = RNA_def_property(srna, "grease_pencil_settings", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "SceneGpencil");
   RNA_def_property_ui_text(prop, "Grease Pencil", "Grease Pencil settings for the scene");
 
   /* Hydra */
   prop = RNA_def_property(srna, "hydra", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "SceneHydra");
   RNA_def_property_ui_text(prop, "Hydra", "Hydra settings for the scene");
 

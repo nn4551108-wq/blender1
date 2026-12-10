@@ -658,12 +658,12 @@ static void rna_Object_ray_cast(Object *ob,
   float direction_unit[3];
   normalize_v3_v3(direction_unit, direction);
 
-  if (isect_ray_aabb_v3_simple(
+  /* A mesh without faces has nothing to hit. */
+  if (mesh_eval->faces_num > 0 &&
+      isect_ray_aabb_v3_simple(
           origin, direction_unit, bounds->min, bounds->max, &distmin, nullptr) &&
       distmin <= distance)
   {
-    /* Bounds will be nullopt if the mesh has no faces. */
-    BLI_assert(mesh_eval->faces_num > 0);
     const bke::bvh::Tree &bvh_tree = mesh_eval->bvh_tris();
     const bke::bvh::Ray ray(origin, direction_unit, distance);
     if (const std::optional<bke::bvh::RayHit> hit = bvh_tree.ray_intersect(ray)) {
@@ -1016,8 +1016,8 @@ void RNA_api_object(StructRNA *srna)
   RNA_def_function_ui_description(
       func,
       "Compute orientation mapping between vertices of an original object and object with shape "
-      "keys and deforming modifiers applied."
-      "The evaluation is to be freed with the crazyspace_eval_free function");
+      "keys and deforming modifiers applied. "
+      "The evaluation is to be freed with the crazyspace_eval_clear function");
   RNA_def_function_flag(func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(
       func, "depsgraph", "Depsgraph", "Dependency Graph", "Evaluated dependency graph");
@@ -1031,7 +1031,7 @@ void RNA_api_object(StructRNA *srna)
   RNA_def_function_ui_description(
       func, "Convert displacement vector from non-deformed object space to deformed object space");
   RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_property(func, "vertex_index", PROP_INT, PROP_NONE);
+  parm = RNA_def_property(func, "vertex_index", PROP_INT, PROP_NONE);
   RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_property(func, "displacement", PROP_FLOAT, PROP_XYZ);
   RNA_def_property_array(parm, 3);
@@ -1045,7 +1045,7 @@ void RNA_api_object(StructRNA *srna)
   RNA_def_function_ui_description(
       func, "Convert displacement vector from deformed object space to non-deformed object space");
   RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_property(func, "vertex_index", PROP_INT, PROP_NONE);
+  parm = RNA_def_property(func, "vertex_index", PROP_INT, PROP_NONE);
   RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_property(func, "displacement", PROP_FLOAT, PROP_XYZ);
   RNA_def_property_array(parm, 3);
@@ -1053,7 +1053,7 @@ void RNA_api_object(StructRNA *srna)
   RNA_def_property_array(parm, 3);
   RNA_def_function_output(func, parm);
 
-  RNA_def_function(srna, "crazyspace_eval_clear", "rna_Object_crazyspace_eval_clear");
+  func = RNA_def_function(srna, "crazyspace_eval_clear", "rna_Object_crazyspace_eval_clear");
   RNA_def_function_ui_description(func, "Free evaluated state of crazyspace");
 
   /* mesh */
