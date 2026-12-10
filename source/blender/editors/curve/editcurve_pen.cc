@@ -630,9 +630,9 @@ static void insert_bezt_to_nurb(Nurb *nu, const CutData *data, Curve *cu)
   }
 
   /* Interpolate radius, tilt, weight */
-  new_bezt->tilt = interpf(next_bezt->tilt, (new_bezt - 1)->tilt, data->parameter);
-  new_bezt->radius = interpf(next_bezt->radius, (new_bezt - 1)->radius, data->parameter);
-  new_bezt->weight = interpf(next_bezt->weight, (new_bezt - 1)->weight, data->parameter);
+  new_bezt->tilt = math::interpolate((new_bezt - 1)->tilt, next_bezt->tilt, data->parameter);
+  new_bezt->radius = math::interpolate((new_bezt - 1)->radius, next_bezt->radius, data->parameter);
+  new_bezt->weight = math::interpolate((new_bezt - 1)->weight, next_bezt->weight, data->parameter);
 
   new_bezt->h1 = new_bezt->h2 = HD_ALIGN;
 
@@ -685,9 +685,9 @@ static void insert_bp_to_nurb(Nurb *nu, const CutData *data, Curve *cu)
   }
 
   /* Interpolate radius, tilt, weight */
-  new_bp->tilt = interpf(next_bp->tilt, (new_bp - 1)->tilt, data->parameter);
-  new_bp->radius = interpf(next_bp->radius, (new_bp - 1)->radius, data->parameter);
-  new_bp->weight = interpf(next_bp->weight, (new_bp - 1)->weight, data->parameter);
+  new_bp->tilt = math::interpolate((new_bp - 1)->tilt, next_bp->tilt, data->parameter);
+  new_bp->radius = math::interpolate((new_bp - 1)->radius, next_bp->radius, data->parameter);
+  new_bp->weight = math::interpolate((new_bp - 1)->weight, next_bp->weight, data->parameter);
 
   MEM_delete(nu->bp);
   nu->bp = new_bp_array;
@@ -1587,8 +1587,8 @@ static wmOperatorStatus curve_pen_modal(bContext *C, wmOperator *op, const wmEve
   const bool toggle_vector = RNA_boolean_get(op->ptr, "toggle_vector");
   const bool cycle_handle_type = RNA_boolean_get(op->ptr, "cycle_handle_type");
   const int close_spline_method = RNA_enum_get(op->ptr, "close_spline_method");
-  const eBezTriple_Handle extrude_handle = eBezTriple_Handle(
-      RNA_enum_get(op->ptr, "extrude_handle"));
+  const eBezTriple_Handle extrude_handle = RNA_enum_get<eBezTriple_Handle>(op->ptr,
+                                                                           "extrude_handle");
 
   CurvePenData *cpd;
   if (op->customdata == nullptr) {
@@ -1768,8 +1768,8 @@ static wmOperatorStatus curve_pen_invoke(bContext *C, wmOperator *op, const wmEv
   const bool move_point = RNA_boolean_get(op->ptr, "move_point");
   const bool close_spline = RNA_boolean_get(op->ptr, "close_spline");
   const int close_spline_method = RNA_enum_get(op->ptr, "close_spline_method");
-  const eBezTriple_Handle extrude_handle = eBezTriple_Handle(
-      RNA_enum_get(op->ptr, "extrude_handle"));
+  const eBezTriple_Handle extrude_handle = RNA_enum_get<eBezTriple_Handle>(op->ptr,
+                                                                           "extrude_handle");
 
   if (ELEM(event->type, LEFTMOUSE) && ELEM(event->val, KM_PRESS, KM_DBL_CLICK)) {
     /* Get the details of points selected at the start of the operation.

@@ -13,6 +13,7 @@
 #include <optional>
 #include <stdarg.h>
 #include <string>
+#include <type_traits>
 
 #include "DNA_listBase.h"
 
@@ -27,6 +28,9 @@
 
 namespace blender {
 
+struct DynamicOverride;
+struct DynamicOverrideRuleIDData;
+struct DynamicOverrideRuleProperty;
 struct ID;
 struct IDOverrideLibrary;
 struct IDOverrideLibraryProperty;
@@ -192,6 +196,12 @@ bool RNA_struct_idprops_contains_datablock(const StructRNA *type);
 bool RNA_struct_idprops_struct_allowed(const StructRNA *type);
 
 /**
+ * Checks whether the type is a built-in dna-struct stored as IDProperty (e.g. CurveMapping,
+ * ColorRamp, etc.).
+ */
+bool RNA_struct_is_idprops_struct(const StructRNA *type);
+
+/**
  * Checks whether the type contains any dna-struct IDProperties (e.g. CurveMapping, ColorRamp,
  * etc.).
  */
@@ -273,7 +283,7 @@ PropertyRNA *RNA_struct_type_find_property_no_base(StructRNA *srna, UString iden
 PropertyRNA *RNA_struct_type_find_property(StructRNA *srna, const char *identifier);
 
 FunctionRNA *RNA_struct_find_function(StructRNA *srna, const char *identifier);
-Span<std::unique_ptr<FunctionRNA>> RNA_struct_type_functions(StructRNA *srna);
+Span<FunctionRNA *> RNA_struct_type_functions(StructRNA *srna);
 
 [[nodiscard]] char *RNA_struct_name_get_alloc_ex(PointerRNA *ptr,
                                                  std::optional<MutableCStr> fixedbuf,
@@ -502,6 +512,12 @@ bool RNA_property_overridable_get(const PointerRNA *ptr, PropertyRNA *prop);
 bool RNA_property_overridable_library_set(PointerRNA *ptr, PropertyRNA *prop, bool is_overridable);
 bool RNA_property_overridden(PointerRNA *ptr, PropertyRNA *prop);
 bool RNA_property_comparable(PointerRNA *ptr, PropertyRNA *prop);
+
+/**
+ * Whether the given RNA property can be dynamically overridden or not.
+ */
+bool RNA_property_dynamic_overridable_get(const PointerRNA *ptr, PropertyRNA *prop);
+
 /**
  * This function is to check if its possible to create a valid path from the ID
  * its slow so don't call in a loop.
@@ -626,6 +642,21 @@ int RNA_property_string_default_length(PointerRNA *ptr, PropertyRNA *prop);
 int RNA_property_enum_get(PointerRNA *ptr, PropertyRNA *prop);
 void RNA_property_enum_set(PointerRNA *ptr, PropertyRNA *prop, int value);
 int RNA_property_enum_get_default(PointerRNA *ptr, PropertyRNA *prop);
+
+template<typename T>
+  requires std::is_enum_v<T>
+T RNA_property_enum_get(PointerRNA *ptr, PropertyRNA *prop)
+{
+  return static_cast<T>(RNA_property_enum_get(ptr, prop));
+}
+
+template<typename T>
+  requires std::is_enum_v<T>
+void RNA_property_enum_set(PointerRNA *ptr, PropertyRNA *prop, const T value)
+{
+  RNA_property_enum_set(ptr, prop, int(value));
+}
+
 /**
  * Get the value of the item that is \a step items away from \a from_value.
  *
@@ -726,7 +757,7 @@ RawPropertyType RNA_property_raw_type(PropertyRNA *prop);
  * properties match the current RNA definition.
  *
  * \param do_cleanup If `true` (default), remove unused/unknown IDProperties. Pass `false` when
- * e.g. updating runtime RNA of a missing (linked) ID, or other cases wher data is temporarily
+ * e.g. updating runtime RNA of a missing (linked) ID, or other cases where data is temporarily
  * missing, and cleaning up IDProps may lead to loss of valid data.
  */
 void RNA_sync_system_properties(Main &bmain,
@@ -835,6 +866,20 @@ int RNA_enum_get(PointerRNA *ptr, const char *name);
 void RNA_enum_set(PointerRNA *ptr, const char *name, int value);
 void RNA_enum_set_identifier(bContext *C, PointerRNA *ptr, const char *name, const char *id);
 bool RNA_enum_is_equal(bContext *C, PointerRNA *ptr, const char *name, const char *enumname);
+
+template<typename T>
+  requires std::is_enum_v<T>
+T RNA_enum_get(PointerRNA *ptr, const char *name)
+{
+  return static_cast<T>(RNA_enum_get(ptr, name));
+}
+
+template<typename T>
+  requires std::is_enum_v<T>
+void RNA_enum_set(PointerRNA *ptr, const char *name, const T value)
+{
+  RNA_enum_set(ptr, name, int(value));
+}
 
 /* Lower level functions that don't use a PointerRNA. */
 bool RNA_enum_value_from_id(const EnumPropertyItem *item, const char *identifier, int *r_value);
@@ -1128,8 +1173,23 @@ enum class eRNAOverrideStatus {
   LibOverrideMandatory = 1 << 2,
   /** The library override status of this property is locked. */
   LibOverrideLocked = 1 << 3,
+
+  /** The property is dynamic overridable. */
+  DynOverridable = 1 << 8,
+  /** The property is dynamic overridden. */
+  DynOverridden = 1 << 9,
 };
 ENUM_OPERATORS(eRNAOverrideStatus)
+
+struct RNAOverrideStatus {
+  eRNAOverrideStatus status = {};
+
+  std::string rna_path = "";
+
+  DynamicOverride *dynoverride = nullptr;
+  DynamicOverrideRuleIDData *dynoverride_rule = nullptr;
+  DynamicOverrideRuleProperty *dynoverride_rule_property = nullptr;
+};
 
 /**
  * Check whether reference and local overridden data match (are the same),
@@ -1179,6 +1239,10 @@ enum eRNAOverrideApplyFlag {
  * Apply given \a override operations on \a id_ptr_dst, using \a id_ptr_src
  * (and \a id_ptr_storage for differential ops) as source.
  *
+ * \warning This function may recast `id_ptr_dst` (i.e. update its RNA type), e.g. if the
+ * underlying ID has some property overridden, that modifies its RNA subtype. This can happen e.g.
+ * with Light, when the light type is overridden to a different value.
+ *
  * \note Although in theory `id_ptr_dst` etc. could be any type of RNA structure, currently they
  * are always ID ones. In any case, they are the roots of the `rna_path` of all override properties
  * in the given `liboverride` data.
@@ -1222,10 +1286,8 @@ IDOverrideLibraryPropertyOperation *RNA_property_override_property_operation_get
     bool *r_strict,
     bool *r_created);
 
-eRNAOverrideStatus RNA_property_override_library_status(Main *bmain,
-                                                        PointerRNA *ptr,
-                                                        PropertyRNA *prop,
-                                                        int index);
+RNAOverrideStatus RNA_property_override_status(
+    Main *bmain, Scene *scene, PointerRNA *ptr, PropertyRNA *prop, int index);
 
 void RNA_struct_state_owner_set(const char *name);
 const char *RNA_struct_state_owner_get();

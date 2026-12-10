@@ -26,7 +26,6 @@
 #include "BLT_translation.hh"
 
 #include "BLI_array.hh"
-#include "BLI_array_utils_c.hh"
 #include "BLI_bit_vector.hh"
 #include "BLI_bounds.hh"
 #include "BLI_listbase.hh"
@@ -228,14 +227,8 @@ static void *transform_panel_interaction_begin_fn(bContext *C,
                                                   const ui::BlockInteraction_Params *params,
                                                   void *arg1)
 {
-  const int retval_median = B_TRANSFORM_PANEL_MEDIAN;
-  const int retval_elem_dims = B_TRANSFORM_PANEL_ELEM_DIMS;
-  const bool is_median = BLI_array_findindex(params->unique_retval_ids,
-                                             params->unique_retval_ids_len,
-                                             &retval_median) != -1;
-  const bool is_elem_dims = BLI_array_findindex(params->unique_retval_ids,
-                                                params->unique_retval_ids_len,
-                                                &retval_elem_dims) != -1;
+  const bool is_median = params->unique_retval_ids.contains(B_TRANSFORM_PANEL_MEDIAN);
+  const bool is_elem_dims = params->unique_retval_ids.contains(B_TRANSFORM_PANEL_ELEM_DIMS);
   if (!(is_median || is_elem_dims)) {
     return nullptr;
   }
@@ -2909,10 +2902,9 @@ static void handle_curves_knot_mode(bContext *C, void * /*arg1*/, void * /*arg2*
       [](const CurvesDataPanelState &modified_state,
          const IndexMask &selection,
          bke::CurvesGeometry &curves) {
-        const OffsetIndices<int> src_custom_knots_by_curve = curves.nurbs_custom_knots_by_curve();
-        /* Ensure `src_custom_knots_by_curve` will not get deleted. */
-        const SharedCache<Vector<int>> custom_knot_offsets_cache =
-            curves.runtime->custom_knot_offsets_cache;
+        /* Copy the offsets, because modifying the curves invalidates them. */
+        const Array<int> src_custom_knot_offsets(curves.nurbs_custom_knots_by_curve().data());
+        const OffsetIndices<int> src_custom_knots_by_curve(src_custom_knot_offsets);
         const Span<float> src_custom_knots = curves.nurbs_custom_knots();
         const ImplicitSharingInfo *knots_sharing_info = curves.runtime->custom_knots_sharing_info;
         if (knots_sharing_info != nullptr) {
@@ -2953,10 +2945,9 @@ static void handle_curves_order(bContext *C, void * /*arg1*/, void * /*arg2*/)
         const MutableSpan<int8_t> nurbs_knot_modes = curves.nurbs_knots_modes_for_write();
         const MutableSpan<int8_t> orders = curves.nurbs_orders_for_write();
 
-        const OffsetIndices<int> src_custom_knots_by_curve = curves.nurbs_custom_knots_by_curve();
-        /* Ensure `src_custom_knots_by_curve` will not get deleted. */
-        const SharedCache<Vector<int>> custom_knot_offsets_cache =
-            curves.runtime->custom_knot_offsets_cache;
+        /* Copy the offsets, because modifying the curves invalidates them. */
+        const Array<int> src_custom_knot_offsets(curves.nurbs_custom_knots_by_curve().data());
+        const OffsetIndices<int> src_custom_knots_by_curve(src_custom_knot_offsets);
         const Span<float> src_custom_knots = curves.nurbs_custom_knots();
         const ImplicitSharingInfo *knots_sharing_info = curves.runtime->custom_knots_sharing_info;
         if (knots_sharing_info != nullptr) {

@@ -1651,6 +1651,23 @@ static void rna_Object_constraints_remove(Object *object,
   WM_main_add_notifier(NC_OBJECT | ND_CONSTRAINT | NA_REMOVED, object);
 }
 
+static void rna_Object_constraints_remove_constraints(Object *object,
+                                                      Main *bmain,
+                                                      ReportList *reports,
+                                                      const int *indices_ptr,
+                                                      const int indices_num)
+{
+  ListBaseT<bConstraint> *constraints = &object->constraints;
+
+  if (!indices_ptr || indices_num == 0) {
+    ed::object::constraint_remove_all(bmain, object, constraints);
+    return;
+  }
+
+  Span<int> indices(indices_ptr, indices_num);
+  ed::object::constraint_remove(bmain, object, constraints, reports, indices);
+}
+
 static void rna_Object_constraints_clear(Object *object, Main *bmain)
 {
   BKE_constraints_free(&object->constraints);
@@ -2042,7 +2059,7 @@ static void rna_VertexGroup_vertex_add(ID *id,
 }
 
 static void rna_VertexGroup_vertex_remove(
-    ID *id, bDeformGroup *dg, ReportList *reports, const int *index, int index_num)
+    ID *id, bDeformGroup *dg, ReportList *reports, const int *indices, int index_num)
 {
   Object *ob = reinterpret_cast<Object *>(id);
 
@@ -2052,8 +2069,26 @@ static void rna_VertexGroup_vertex_remove(
     return;
   }
 
-  while (index_num--) {
-    ed::object::vgroup_vert_remove(ob, dg, *index++);
+  /* Sanity check first (all indices need to be in bounds). */
+  MDeformVert *dvert = nullptr;
+  int tot;
+  BKE_object_defgroup_array_get(ob->data, &dvert, &tot);
+  for (int i = 0; i < index_num; i++) {
+    const int index = indices[i];
+    if ((index < 0) || (index >= tot)) {
+      BKE_reportf(
+          reports,
+          RPT_ERROR,
+          "VertexGroup.remove(): list contains invalid index %i (expected between 0 and %i)",
+          index,
+          tot);
+      return;
+    }
+  }
+
+  /* All indices good, now remove. */
+  for (int i = 0; i < index_num; i++) {
+    ed::object::vgroup_vert_remove(ob, dg, indices[i]);
   }
 
   DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
@@ -2528,6 +2563,23 @@ static void rna_def_object_constraints(BlenderRNA *brna, PropertyRNA *cprop)
   parm = RNA_def_pointer(func, "constraint", "Constraint", "", "Removed constraint");
   RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
   RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+
+  func = RNA_def_function(srna, "remove_constraints", "rna_Object_constraints_remove_constraints");
+  RNA_def_function_ui_description(func,
+                                  "Remove multiple constraints from this object specified by "
+                                  "indices. If no indices are provided, remove all constraints.");
+  RNA_def_function_flag(func, FUNC_USE_MAIN | FUNC_USE_REPORTS);
+  parm = RNA_def_int_array(func,
+                           "indices",
+                           1,
+                           nullptr,
+                           INT_MIN,
+                           INT_MAX,
+                           "Indices",
+                           "The indices of the constraints to remove",
+                           0,
+                           INT_MAX);
+  RNA_def_parameter_flags(parm, PROP_DYNAMIC, ParameterFlag(0));
 
   func = RNA_def_function(srna, "clear", "rna_Object_constraints_clear");
   RNA_def_function_flag(func, FUNC_USE_MAIN);
@@ -3786,6 +3838,7 @@ static void rna_def_object(BlenderRNA *brna)
 
   /* Line Art */
   prop = RNA_def_property(srna, "lineart", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "ObjectLineArt");
   RNA_def_property_ui_text(prop, "Line Art", "Line Art settings for the object");
 
