@@ -5,3 +5,4 @@ Referenced by issue #161574, GPU: Metal support for Hardware Ray Queries
 Referenced by issue #161316, Cannot start Blender with Vulkan and ASAN anymore
 Referenced by issue #161136, Fix: Compiler Warnings
 Referenced by issue #161049, Vulkan assertion failure when closing/hiding the splash screen
+Referenced by commit 432087bf9c9761f8351677f5566fc44286e9c8ae, Fix: Vulkan: Invalid TLAS read for unbound slots
