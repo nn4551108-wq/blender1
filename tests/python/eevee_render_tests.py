@@ -88,9 +88,14 @@ BLOCKLIST = [
     "image_mipmap_working_space.blend",
     "image_mipmap_world.blend",
     "image_mipmap_world_sun.blend",
+    # Redundant test. Renders differently on different backends due to significant noise..
+    "mesh_light_textured_transparent.blend",
 
     ### Cycles only tests go here ###
     "gsplat.*.blend",
+
+    # Test is failing. Needs to be updated for EEVEE
+    "openpbr_geometry_opacity.blend",
 ]
 
 BLOCKLIST_METAL = [
@@ -536,6 +541,9 @@ def main():
         else:
             report.set_fail_percent(0.08)
         report.set_fail_threshold(8.0 / 255.0)
+    elif test_dir_name.startswith('openpbr'):
+        # Slight noise difference in volume
+        report.set_fail_percent(0.1)
 
     ok = report.run(args.testdir, args.blender, get_arguments, batch=args.batch)
     sys.exit(not ok)

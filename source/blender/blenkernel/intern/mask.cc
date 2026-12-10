@@ -6,6 +6,7 @@
  * \ingroup bke
  */
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <optional>
@@ -34,9 +35,9 @@
 
 #include "BKE_animsys.hh"
 #include "BKE_curve.hh"
-#include "BKE_idtype.hh"
-
+#include "BKE_dynamic_override.hh"
 #include "BKE_global.hh"
+#include "BKE_idtype.hh"
 #include "BKE_image.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_lib_query.hh"
@@ -185,7 +186,7 @@ static void mask_blend_read_data(BlendDataReader *reader, ID *id)
       }
     }
 
-    BLO_read_struct(reader, MaskSpline, &masklay.act_spline);
+    BLO_read_struct_multi_users(reader, MaskSpline, &masklay.act_spline);
     masklay.act_point = act_point_search;
   }
 
@@ -207,6 +208,7 @@ IDTypeInfo IDType_ID_MSK = {
     .init_data = nullptr,
     .copy_data = mask_copy_data,
     .free_data = mask_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = mask_foreach_id,
     .foreach_cache = nullptr,
@@ -214,6 +216,7 @@ IDTypeInfo IDType_ID_MSK = {
     .foreach_working_space_color = nullptr,
     .foreach_asset_weak_reference = nullptr,
     .owner_pointer_get = nullptr,
+    .foreach_embedded_id = nullptr,
 
     .blend_write = mask_blend_write,
     .blend_read_data = mask_blend_read_data,
@@ -375,13 +378,24 @@ void BKE_mask_layer_rename(
 
   BKE_mask_layer_unique_name(mask, masklay);
 
-  /* now fix animation paths */
+  /* Now fix animation & dynoverride paths. */
+  const std::string old_infix = RNA_path_name_to_infix(oldname);
+  const std::string new_infix = RNA_path_name_to_infix(masklay->name);
   BKE_animdata_fix_paths(mask->id,
                          "layers",
-                         RNA_path_name_to_infix(oldname),
-                         RNA_path_name_to_infix(masklay->name),
+                         old_infix,
+                         new_infix,
                          /*verify_paths=*/true,
                          bmain);
+  bke::dynoverride::fix_rna_paths_rename(bmain,
+                                         mask->id,
+                                         "layers",
+                                         old_infix,
+                                         new_infix,
+                                         0,
+                                         0,
+                                         /*verify_paths=*/true,
+                                         /*infix_is_name=*/false);
 }
 
 MaskLayer *BKE_mask_layer_copy(const MaskLayer *masklay)
@@ -923,13 +937,10 @@ MaskSplinePointUW *BKE_mask_point_sort_uw(MaskSplinePoint *point, MaskSplinePoin
 
 void BKE_mask_point_add_uw(MaskSplinePoint *point, float u, float w)
 {
-  if (!point->uw) {
-    point->uw = MEM_new_array<MaskSplinePointUW>(point->tot_uw + 1, "mask point uw");
-  }
-  else {
-    point->uw = static_cast<MaskSplinePointUW *>(
-        MEM_realloc_uninitialized(point->uw, (point->tot_uw + 1) * sizeof(*point->uw)));
-  }
+  MaskSplinePointUW *new_uw = MEM_new_array<MaskSplinePointUW>(point->tot_uw + 1, __func__);
+  std::copy_n(point->uw, point->tot_uw, new_uw);
+  MEM_delete(point->uw);
+  point->uw = new_uw;
 
   point->uw[point->tot_uw].u = u;
   point->uw[point->tot_uw].w = w;

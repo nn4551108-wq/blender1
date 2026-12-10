@@ -12,6 +12,7 @@
 
 #include "BKE_compute_contexts.hh"
 #include "BKE_node_runtime.hh"
+#include "BKE_scene.hh"
 
 #include "PRF_profile.hh"
 
@@ -59,7 +60,7 @@ static void set_single_input_from_rna_value(PointerRNA *input_props_ptr,
   using namespace nodes;
 
   /* Only consider inputs explicitly set to Value type. */
-  if (CompositorNodesInputType(RNA_enum_get(input_props_ptr, "type")) !=
+  if (RNA_enum_get<CompositorNodesInputType>(input_props_ptr, "type") !=
       CompositorNodesInputType::Value)
   {
     return;
@@ -190,6 +191,12 @@ void set_input_result_from_rna(PointerRNA &inputs_ptr,
       &input_props_ptr, socket_type, result, get_socket_dimension(&socket, socket_type));
 }
 
+StringRef CompositorContext::get_view_name() const
+{
+  return BKE_scene_multiview_render_view_name_get(&this->render_data_.scene->r,
+                                                  this->render_data_.view_id);
+}
+
 compositor::ResultPrecision CompositorContext::get_precision() const
 {
   switch (this->render_data_.scene->r.compositor_precision) {
@@ -213,7 +220,7 @@ void CompositorContext::create_result_from_input(compositor::Result &result, ImB
     /* CPU path: ensure input is linear float. */
     ensure_ibuf_is_linear_space(&input, true);
     BLI_assert(input.float_data());
-    result.share_data(input.float_data(), size);
+    result.share_data(input.float_buffer.data, size, input.float_buffer.sharing_info);
     return;
   }
 
@@ -347,18 +354,13 @@ void CompositorContext::write_output(const compositor::Result &result, ImBuf &im
     IMB_alloc_float_pixels(&image, 4, false);
     GPU_texture_read(result.gpu_texture(), GPU_DATA_FLOAT, 0, image.float_data_for_write());
   }
-  else if (result.sharing_info()) {
+  else {
     image.channels = 4;
     image.float_buffer = ImBufFloatBuffer{
         .data = static_cast<const float *>(result.cpu_data().data()),
         .sharing_info = result.sharing_info(),
-        .colorspace = nullptr};
-  }
-  else if (result.cpu_data().data() != image.float_data()) {
-    IMB_alloc_float_pixels(&image, 4, false);
-    std::memcpy(image.float_data_for_write(),
-                result.cpu_data().data(),
-                IMB_get_pixel_count(&image) * sizeof(float) * 4);
+        .colorspace = nullptr,
+    };
   }
   const char *to_colorspace = IMB_colormanagement_role_colorspace_name_get(
       COLOR_ROLE_SCENE_LINEAR);
