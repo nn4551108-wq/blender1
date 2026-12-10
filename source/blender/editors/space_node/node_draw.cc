@@ -2959,6 +2959,9 @@ static void node_draw_stored_type_updates(const SpaceNode &snode,
   if (!draw_node_details(snode) || !ID_IS_EDITABLE(&ntree.id)) {
     return;
   }
+  if (node.flag & NODE_KEEP_STORED_DYNAMIC_TYPES) {
+    return;
+  }
   const float size = NODE_DY;
   const float arrow_length = 0.3f * size;
   const float arrow_half_height = 0.25f * size;

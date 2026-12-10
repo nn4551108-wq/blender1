@@ -714,35 +714,6 @@ const bke::bNodeSocketType &get_evaluation_typeinfo(const bNodeSocket &socket)
   return *socket.typeinfo;
 }
 
-bool store_first_inferred_dynamic_types(bNodeTree &ntree)
-{
-  bool changed = false;
-  const auto store_type = [&](bNode &node, bNodeSocket &socket) {
-    /* Sockets in the same group may have been changed already. */
-    if (socket.type != SOCK_DYNAMIC || !stores_dynamic_type(socket)) {
-      return;
-    }
-    const eNodeSocketDatatype type = socket.runtime->inferred_dynamic_type;
-    if (ELEM(type, SOCK_DYNAMIC, SOCK_CUSTOM) ||
-        !bke::node_tree_type_supports_socket_type_static(ntree.type, type))
-    {
-      return;
-    }
-    set_stored_dynamic_type(ntree, node, socket, type);
-    changed = true;
-  };
-  /* Changing socket types invalidates the topology cache. */
-  for (bNode *node : ntree.all_nodes()) {
-    for (bNodeSocket &socket : node->inputs) {
-      store_type(*node, socket);
-    }
-    for (bNodeSocket &socket : node->outputs) {
-      store_type(*node, socket);
-    }
-  }
-  return changed;
-}
-
 static void ensure_consistent_stored_dynamic_types(bNodeTree &ntree, bNode &node)
 {
   const auto update_socket = [&](bNodeSocket &socket) {

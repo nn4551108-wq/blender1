@@ -52,16 +52,6 @@ Vector<const bNodeSocket *> get_stored_dynamic_type_group(const bNode &node,
                                                           const bNodeSocket &socket);
 
 /**
- * Store the inferred type of dynamic sockets that store their type
- * (#decl::Dynamic::store_inferred_type) but don't have one yet, so that unlinked inputs get an
- * editable default value. Types are only stored the first time they are known. Afterwards they
- * are only changed explicitly, see #bke::bNodeSocketRuntime::inferred_dynamic_type.
- *
- * \return True if any socket type changed.
- */
-bool store_first_inferred_dynamic_types(bNodeTree &ntree);
-
-/**
  * The socket type that values passed through the socket are evaluated with. Dynamic sockets that
  * store their inferred type only do that for the UI and for the default value of unlinked inputs,
  * so their values keep the type they have at run-time.
