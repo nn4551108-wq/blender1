@@ -664,7 +664,7 @@ static std::optional<float3> clone_source_raycast(const Depsgraph &depsgraph,
   return hit->position(ray);
 }
 
-static void clone_source_location_set(
+static void clone_source_location_update(
     bContext *C, SculptSession &ss, ARegion &region, const View3D &v3d, const float2 &position)
 {
   const Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(C);
@@ -694,7 +694,7 @@ static wmOperatorStatus paint_clone_source_set_exec(bContext *C, wmOperator *op)
   const float2 position(RNA_float_get(op->ptr, "mouse_x"), RNA_float_get(op->ptr, "mouse_y"));
   Object *ob = CTX_data_active_object(C);
   SculptSession *ss = ob->runtime->sculpt_session;
-  clone_source_location_set(C, *ss, *region, *v3d, position);
+  clone_source_location_update(C, *ss, *region, *v3d, position);
   return OPERATOR_FINISHED;
 }
 
