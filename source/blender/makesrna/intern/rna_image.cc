@@ -1487,7 +1487,8 @@ static void rna_def_image(BlenderRNA *brna)
       .label("Pixels")
       .description("Image buffer pixels in floating-point values")
       .dynamic("rna_Image_pixels_get_length")
-      .funcs("rna_Image_pixels_get", "rna_Image_pixels_set");
+      .funcs("rna_Image_pixels_get", "rna_Image_pixels_set")
+      .deprecated("Deprecated, use Image.imbuf_get() and Image.imbuf_set()", 504, 600);
 
   srna.add_int("channels", PROP_UNSIGNED)
       .funcs("rna_Image_channels_get")
