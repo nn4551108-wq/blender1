@@ -2305,9 +2305,9 @@ void do_3d_image_smear_brush(const Depsgraph &depsgraph,
   finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
 }
 
-CloneSourceTexture sample_clone_source(const Depsgraph &depsgraph,
-                                       Object &ob,
-                                       ImageData &image_data)
+std::optional<CloneSourceTexture> sample_clone_source(const Depsgraph &depsgraph,
+                                                      Object &ob,
+                                                      ImageData &image_data)
 {
   PRF_scope(ProfileCategory::Editor);
 
@@ -2325,14 +2325,13 @@ CloneSourceTexture sample_clone_source(const Depsgraph &depsgraph,
     fetch_image_buffers(image_data, nullptr, nodes[i], pixel_nodes[i]);
   }
 
-  /* When the target bounds are unknown, sample the whole region. The sampling is clamped to the
-   * region. */
-  const ARegion &region = *cache.vc->region;
   const std::optional<Bounds<float2>> target_bounds = calc_clone_target_bounds(cache, ob);
-  const Bounds<int2> source_bounds =
-      target_bounds ? Bounds<int2>(int2(math::floor(target_bounds->min + source_offset)) - 1,
-                                   int2(math::ceil(target_bounds->max + source_offset)) + 1) :
-                      Bounds<int2>(int2(0), int2(region.winx, region.winy) - 1);
+  if (!target_bounds) {
+    return std::nullopt;
+  }
+  const Bounds<int2> source_bounds = Bounds<int2>(
+      int2(math::floor(target_bounds->min + source_offset)) - 1,
+      int2(math::ceil(target_bounds->max + source_offset)) + 1);
   return sample_clone_source_texture(depsgraph, ob, image_data, source_bounds);
 }
 
