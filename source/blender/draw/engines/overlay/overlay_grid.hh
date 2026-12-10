@@ -93,13 +93,13 @@ class Grid : Overlay {
          * clipping with the mesh edit overlay while it's drawn after (See #154540). */
         sub.state_set(draw_state | (grid_iter == 0 ? DRW_STATE_WRITE_DEPTH : DRWState(0)));
         sub.push_constant("grid_iter", grid_iter);
-        if (bool(flags_ & SHOW_AXES)) {
-          sub.push_constant("is_major_axis_draw", true);
-          sub.draw_procedural(GPUPrimType::GPU_PRIM_LINES, -1, num_verts_axis, 0);
-        }
         if (bool(flags_ & SHOW_GRID)) {
           sub.push_constant("is_major_axis_draw", false);
           sub.draw_procedural(GPUPrimType::GPU_PRIM_LINES, -1, num_verts_grid, 0);
+        }
+        if (bool(flags_ & SHOW_AXES)) {
+          sub.push_constant("is_major_axis_draw", true);
+          sub.draw_procedural(GPUPrimType::GPU_PRIM_LINES, -1, num_verts_axis, 0);
         }
       }
     }
