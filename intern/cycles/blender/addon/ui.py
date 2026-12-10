@@ -567,10 +567,6 @@ class CYCLES_RENDER_PT_sampling_lights_restir(CyclesButtonsPanel, Panel):
         row.prop(cscene, "restir_volume_talbot", text="Talbot", toggle=True)
         col.prop(cscene, "restir_volume_visibility", toggle=True)
 
-        col = layout.column(heading="Temporal", align=True)
-        col.prop(cscene, "restir_temporal_normal_threshold", text="Normal Threshold")
-        col.prop(cscene, "restir_temporal_depth_threshold", text="Depth Threshold")
-
 
 class CYCLES_RENDER_PT_sampling_lights_restir_initial(CyclesButtonsPanel, Panel):
     bl_label = "Initial Resampling"
@@ -646,6 +642,26 @@ class CYCLES_RENDER_PT_sampling_lights_restir_temporal(CyclesButtonsPanel, Panel
 
         col = layout.column(align=True)
         col.prop(cscene, "restir_temporal_frame_count", text="Frames Limit")
+
+
+class CYCLES_RENDER_PT_sampling_lights_restir_tuning(CyclesButtonsPanel, Panel):
+    bl_label = "Tuning"
+    bl_parent_id = "CYCLES_RENDER_PT_sampling_lights_restir"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        cscene = context.scene.cycles
+
+        col = layout.column(heading="Spatial", align=True)
+        col.prop(cscene, "restir_gi_spatial_weight_clamp", text="Weight Clamp")
+        col.prop(cscene, "restir_gi_jacobian_clamp", text="Jacobian Clamp")
+
+        col = layout.column(heading="Temporal", align=True)
+        col.prop(cscene, "restir_temporal_normal_threshold", text="Normal Threshold")
+        col.prop(cscene, "restir_temporal_depth_threshold", text="Depth Threshold")
 
 
 class CYCLES_RENDER_PT_subdivision(CyclesButtonsPanel, Panel):
@@ -2717,6 +2733,7 @@ classes = (
     CYCLES_RENDER_PT_sampling_lights_restir_initial,
     CYCLES_RENDER_PT_sampling_lights_restir_spatial,
     CYCLES_RENDER_PT_sampling_lights_restir_temporal,
+    CYCLES_RENDER_PT_sampling_lights_restir_tuning,
     CYCLES_RENDER_PT_sampling_advanced,
     CYCLES_RENDER_PT_sampling_advanced_sample_subset,
     CYCLES_RENDER_PT_light_paths,

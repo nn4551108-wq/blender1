@@ -277,6 +277,9 @@ KERNEL_STRUCT_MEMBER(integrator, int,   restir_temporal_frame_count)
 KERNEL_STRUCT_MEMBER(integrator, float, restir_temporal_normal_threshold)
 KERNEL_STRUCT_MEMBER(integrator, float, restir_temporal_depth_threshold)
 
+KERNEL_STRUCT_MEMBER(integrator, float, restir_gi_spatial_weight_clamp)
+KERNEL_STRUCT_MEMBER(integrator, float, restir_gi_jacobian_clamp)
+
 KERNEL_STRUCT_MEMBER(integrator, float2, pixel_jitter)
 KERNEL_STRUCT_END(KernelIntegrator)
 

@@ -127,6 +127,9 @@ class Integrator : public Node {
   NODE_SOCKET_API(float, restir_temporal_normal_threshold)
   NODE_SOCKET_API(float, restir_temporal_depth_threshold)
 
+  NODE_SOCKET_API(float, restir_gi_spatial_weight_clamp)
+  NODE_SOCKET_API(float, restir_gi_jacobian_clamp)
+
   NODE_SOCKET_API(bool, use_adaptive_sampling)
   NODE_SOCKET_API(int, adaptive_min_samples)
   NODE_SOCKET_API(float, adaptive_threshold)

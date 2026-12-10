@@ -14,9 +14,6 @@ CCL_NAMESPACE_BEGIN
 /* Cap on the sample count a merged reservoir may bring, so old samples cannot dominate. */
 #define RESTIR_GI_SPATIAL_M_CAP 100
 
-/* Cap on the contribution weight W of a spatially merged reservoir. */
-#define RESTIR_GI_SPATIAL_WEIGHT_CLAMP 10.0f
-
 // MARK: - ReSTIR GI (PT) reservor pass layout.
 
 #define RESTIR_PT_X2_P 0

@@ -57,6 +57,9 @@ struct RestirOptions {
 
   float restir_temporal_normal_threshold = -1.0f;
   float restir_temporal_depth_threshold = -1.0f;
+
+  float restir_gi_spatial_weight_clamp = -1.0f;
+  float restir_gi_jacobian_clamp = -1.0f;
 };
 
 struct Options {
@@ -211,6 +214,15 @@ static void scene_apply_options()
   if (restir.restir_temporal_depth_threshold >= 0.0f) {
     integrator->set_restir_temporal_depth_threshold(
         restir.restir_temporal_depth_threshold);
+  }
+
+  if (restir.restir_gi_spatial_weight_clamp >= 0.0f) {
+    integrator->set_restir_gi_spatial_weight_clamp(
+        restir.restir_gi_spatial_weight_clamp);
+  }
+  if (restir.restir_gi_jacobian_clamp >= 0.0f) {
+    integrator->set_restir_gi_jacobian_clamp(
+        restir.restir_gi_jacobian_clamp);
   }
 }
 
@@ -575,6 +587,14 @@ static void options_parse(const int argc, const char **argv)
   ap.arg("--restir-temporal-depth-threshold %f:VALUE").help("Temporal relative depth threshold").action([&](auto argv) {
     parse_float(argv, &options.restir.restir_temporal_depth_threshold);
   });
+
+  ap.arg("--restir-gi-spatial-weight-clamp %f:VALUE").help("Spatial Weight Clamp Threshold").action([&](auto argv) {
+    parse_float(argv, &options.restir.restir_gi_spatial_weight_clamp);
+  });
+  ap.arg("--restir-gi-jacobian-clamp %f:VALUE").help("Jacobian Clamp Threshold").action([&](auto argv) {
+    parse_float(argv, &options.restir.restir_gi_jacobian_clamp);
+  });
+
   // TODO(Tri): Add options for adaptive-sampling, light-tree, caustics, & output color management...
 
   /* Output. */
@@ -635,7 +655,9 @@ static void options_parse(const int argc, const char **argv)
       restir.restir_spatial_iterations < -1 ||
       restir.restir_temporal_frame_count < -1 ||
       restir.restir_temporal_normal_threshold < -1.0f ||
-      restir.restir_temporal_depth_threshold < -1.0f) {
+      restir.restir_temporal_depth_threshold < -1.0f ||
+      restir.restir_gi_spatial_weight_clamp < -1.0f ||
+      restir.restir_gi_jacobian_clamp < -1.0f) {
     fprintf(stderr, "ReSTIR numeric options must be non-negative\n");
     exit(EXIT_FAILURE);
   }

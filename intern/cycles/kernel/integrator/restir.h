@@ -1380,7 +1380,8 @@ ccl_debug_printf("FINAL px=%u thr=(%f,%f,%f) rad=(%f,%f,%f)\n", pixel_index,
 
 /* Jacobian of reusing a gather sample at another visible point. The ratio of the solid angle
  * measures (cos / distance²), taken at the gather point. Zero if the mapping is degenerate. */
-ccl_device_inline float restir_gi_jacobian(const float3 receiver_x1,
+ccl_device_inline float restir_gi_jacobian(KernelGlobals kg,
+                                           const float3 receiver_x1,
                                            const float3 donor_x1,
                                            const float3 x2,
                                            const float3 x2_N)
@@ -1400,7 +1401,10 @@ ccl_device_inline float restir_gi_jacobian(const float3 receiver_x1,
     return 0.0f;
   }
 
-  return (cos_receiver * distance_donor_sq) / (cos_donor * distance_receiver_sq);
+  const float jacobian = (cos_receiver * distance_donor_sq) / (cos_donor * distance_receiver_sq);
+  /* Optional cap, 0 disables. */
+  const float max_jacobian = kernel_data.integrator.restir_gi_jacobian_clamp;
+  return (max_jacobian > 0.0f) ? min(jacobian, max_jacobian) : jacobian;
 }
 
 /* Target function of a gather sample at the receiver: luminance of the radiance leaving x2 times
@@ -1447,7 +1451,8 @@ ccl_device_noinline void streaming_pt_samples(KernelGlobals kg,
 
   const uint32_t render_pixel_index = INTEGRATOR_STATE(state, path, render_pixel_index);
 
-  /* The receiver's surface with its closures, for evaluating the target at each candidate. */
+  /* The receiver's surface with its closures, for evaluating the target at each candidate.
+   * The receiver holds a full ShaderData, which is why we're running as noinline. */
   SpatialReservoir receiver;
   spatial_reservoir_init(kg, &receiver);
   if (!integrator_restir_unpack_shader(kg, &receiver, render_pixel_index, render_buffer)) {
@@ -1525,7 +1530,7 @@ ccl_debug_printf(
     /* A neighbor without light still counts in M, so it is merged in any case. */
     global_reservoir_finalize(&neighbor);
     const float jacobian = restir_gi_jacobian(
-        receiver.sd.P, neighbor_x1, neighbor.x2_P, restir_unpack_normal(neighbor.x2_N));
+        kg, receiver.sd.P, neighbor_x1, neighbor.x2_P, restir_unpack_normal(neighbor.x2_N));
     /* A neighbor that found light but whose sample canNOT be mapped to this pixel is not a usable
      * candidate. Skip it so its count does not dilute M. A neighbor without light still counts. */
     if (!global_reservoir_is_empty(&neighbor) && !(jacobian > 0.0f)) {
@@ -1547,12 +1552,13 @@ ccl_debug_printf(
 
   }
 
-  /* Cap the contribution weight W the output reservoir will produce. A reused sample whose
-   * Jacobian explodes (the donor sees the gather point edge-on) would otherwise become a
-   * firefly. The cap trades a small energy loss on legitimately large W for stability. */
-  const float max_total_weight = RESTIR_GI_SPATIAL_WEIGHT_CLAMP * reservoir->target *
-                                 (float)max(reservoir->M, 1);
-  reservoir->total_weight = min(reservoir->total_weight, max_total_weight);
+  /* Cap the contribution weight W of the output. A reused sample whose Jacobian explodes (the
+   * donor sees the gather point edge-on) would otherwise become a firefly. 0 disables. */
+  const float weight_clamp = kernel_data.integrator.restir_gi_spatial_weight_clamp;
+  if (weight_clamp > 0.0f) {
+    reservoir->total_weight = min(
+        reservoir->total_weight, weight_clamp * reservoir->target * (float)max(reservoir->M, 1));
+  }
 
 // No visibility check yet; incoming...
 

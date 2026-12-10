@@ -117,6 +117,9 @@ NODE_DEFINE(Integrator)
   SOCKET_FLOAT(restir_temporal_normal_threshold, "Normal cosine threshold for Spatiotemporal", 0.5f);
   SOCKET_FLOAT(restir_temporal_depth_threshold, "Relative depth threshold for Spatiotemporal", 0.1f);
 
+  SOCKET_FLOAT(restir_gi_spatial_weight_clamp, "Spatial Weight Clamp Threshold", 10.0f);
+  SOCKET_FLOAT(restir_gi_jacobian_clamp, "Jacobian Clamp Threshold", 0.0f);
+
   SOCKET_BOOLEAN(use_guiding, "Guiding", false);
   SOCKET_BOOLEAN(deterministic_guiding, "Deterministic Guiding", true);
   SOCKET_BOOLEAN(use_surface_guiding, "Surface Guiding", true);

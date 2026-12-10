@@ -460,6 +460,9 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
   float restir_temporal_normal_threshold = get_float(cscene, "restir_temporal_normal_threshold");
   float restir_temporal_depth_threshold  = get_float(cscene, "restir_temporal_depth_threshold");
 
+  float restir_gi_spatial_weight_clamp = get_float(cscene, "restir_gi_spatial_weight_clamp");
+  float restir_gi_jacobian_clamp       = get_float(cscene, "restir_gi_jacobian_clamp");
+
   int light_samples = get_int(cscene, "restir_light_samples");
   int bsdf_samples  = 1;
 
@@ -512,6 +515,9 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
 
   integrator->set_restir_temporal_normal_threshold(restir_temporal_normal_threshold);
   integrator->set_restir_temporal_depth_threshold(restir_temporal_depth_threshold);
+
+  integrator->set_restir_gi_spatial_weight_clamp(restir_gi_spatial_weight_clamp);
+  integrator->set_restir_gi_jacobian_clamp(restir_gi_jacobian_clamp);
 
   SamplingPattern sampling_pattern = (SamplingPattern)get_enum(
       cscene, "sampling_pattern", SAMPLING_NUM_PATTERNS, SAMPLING_PATTERN_TABULATED_SOBOL);

@@ -651,6 +651,22 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         default=8,
     )
 
+    restir_gi_spatial_weight_clamp: FloatProperty(
+        name="Spatial Weight Clamp Threshold",
+        default=10.0,
+        min=0.0,
+        soft_max=1000.0,
+        description="Cap on the contribution weight of a spatially reused sample. 0 disables.", 
+    )
+
+    restir_gi_jacobian_clamp: FloatProperty(
+        name="Jacobian Clamp Threshold",
+        default=0.0,
+        min=0.0,
+        soft_max=1000.0,
+        description="Cap on the Jacobian of a reused sample. 0 disables.", 
+    )
+
     restir_temporal_normal_threshold: FloatProperty(
         name="Normal Cosine SpatioTemporal Threshold",
         default=0.5,
