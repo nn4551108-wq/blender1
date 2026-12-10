@@ -513,8 +513,8 @@ namespace node_dynamic_type_inferencing {
  * stored types are ignored.
  *
  * Also update the stored types: they are stored the first time they are known, so that unlinked
- * inputs get an editable default value. Afterwards they are only changed explicitly, unless the
- * links they were inferred from are removed, which makes the sockets dynamic again.
+ * inputs get an editable default value, and they are also updated if all the links to a socket are
+ * the same type.
  */
 void update_inferred_types(bNodeTree &tree);
 
