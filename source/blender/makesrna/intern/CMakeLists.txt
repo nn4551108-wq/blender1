@@ -46,6 +46,7 @@ set(DEFSRC
   rna_curveprofile.cc
   rna_curves.cc
   rna_depsgraph.cc
+  rna_dynamic_override.cc
   rna_dynamicpaint.cc
   rna_fcurve.cc
   rna_fluid.cc
@@ -415,8 +416,8 @@ blender_target_include_dirs(makesrna ${INC})
 blender_target_include_dirs_sys(makesrna ${INC_SYS})
 
 target_link_libraries(makesrna PRIVATE bf_dna)
-target_link_libraries(makesrna PRIVATE bf::intern::atomic)
 target_link_libraries(makesrna PRIVATE bf::intern::guardedalloc)
+target_link_libraries(makesrna PRIVATE bf::intern::profile)
 target_link_libraries(makesrna PRIVATE bf_dna_blenlib)
 target_link_libraries(makesrna PRIVATE bf_dna_defaults)
 target_link_libraries(makesrna PRIVATE bf::dependencies::optional::openvdb)

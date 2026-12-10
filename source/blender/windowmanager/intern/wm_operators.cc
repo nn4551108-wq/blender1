@@ -646,6 +646,59 @@ static const char *wm_context_member_from_ptr(const bContext *C,
 
         break;
       }
+      case ID_BR: {
+        const enum eContextObjectMode mode = CTX_data_mode_enum(C);
+        const SpaceLink *space_data = CTX_wm_space_data(C);
+
+        if (space_data != nullptr && space_data->spacetype == SPACE_IMAGE) {
+          member_id = "tool_settings.image_paint.brush";
+          is_id = true;
+          break;
+        }
+
+        switch (mode) {
+          case CTX_MODE_PAINT_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_SCULPT_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_sculpt_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_WEIGHT_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_weight_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_VERTEX_GREASE_PENCIL:
+            member_id = "tool_settings.gpencil_vertex_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_SCULPT:
+            member_id = "tool_settings.sculpt.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_PAINT_WEIGHT:
+            member_id = "tool_settings.weight_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_PAINT_VERTEX:
+            member_id = "tool_settings.vertex_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_PAINT_TEXTURE:
+            member_id = "tool_settings.image_paint.brush";
+            is_id = true;
+            break;
+          case CTX_MODE_SCULPT_CURVES:
+            member_id = "tool_settings.curves_sculpt.brush";
+            is_id = true;
+            break;
+          default:
+            break;
+        }
+
+        break;
+      }
       default:
         break;
     }
@@ -1549,11 +1602,9 @@ static ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, void *use
 
   block_flag_enable(block, ui::BLOCK_KEEP_OPEN | ui::BLOCK_NUMSELECT | ui::BLOCK_POPUP);
 
-  ui::fontstyle_set(&style->widget);
+  const BLFStyle font_style = ui::fontstyle_blf(&style->widget);
   /* Width based on the text lengths. */
-  int text_width = std::max(
-      120 * UI_SCALE_FAC,
-      BLF_width(style->widget.uifont_id, data->title.c_str(), BLF_DRAW_STR_DUMMY_MAX));
+  int text_width = std::max(120 * UI_SCALE_FAC, BLF_width(font_style, data->title));
 
   /* Widen the dialog to fit message lines, wrapping lines that are longer than the maximum. */
   const std::string message = StringRef(data->message).trim();
@@ -1561,17 +1612,15 @@ static ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, void *use
   std::istringstream message_stream(message);
   std::string line;
   while (std::getline(message_stream, line)) {
-    const int line_width = BLF_width(
-        style->widget.uifont_id, line.c_str(), BLF_DRAW_STR_DUMMY_MAX);
+    const int line_width = BLF_width(font_style, line);
     text_width = std::max(text_width, std::min(line_width, message_width_max));
   }
 
   int dialog_width = std::max(text_width + int(style->columnspace * 2.5), data->width);
 
   /* Adjust width if the button text is long. */
-  const int longest_button_text = std::max(
-      BLF_width(style->widget.uifont_id, data->confirm_text.c_str(), BLF_DRAW_STR_DUMMY_MAX),
-      BLF_width(style->widget.uifont_id, IFACE_("Cancel"), BLF_DRAW_STR_DUMMY_MAX));
+  const int longest_button_text = std::max(BLF_width(font_style, data->confirm_text),
+                                           BLF_width(font_style, IFACE_("Cancel")));
   dialog_width = std::max(dialog_width, 3 * longest_button_text);
 
   ui::Layout &layout = [&]() -> ui::Layout & {
@@ -1959,12 +2008,13 @@ std::optional<wmOperatorStatus> WM_operator_IME_insert_maybe(bContext *C,
     /* Keep the composition preview current, including #WM_IME_COMPOSITE_END which must
      * erase it (canceling inserts no text so nothing else redraws). */
     ED_region_tag_redraw(CTX_wm_region(C));
-  }
-  if (event->type == WM_IME_COMPOSITE_EVENT) {
-    const wmIMEData *ime_data = win->runtime->ime_data;
-    if (ime_data && !ime_data->result.empty()) {
-      RNA_string_set(op->ptr, prop_id, ime_data->result.c_str());
-      return op->type->exec(C, op);
+
+    if (event->type == WM_IME_COMPOSITE_EVENT) {
+      const wmIMEData *ime_data = win->runtime->ime_data;
+      if (ime_data && !ime_data->result.empty()) {
+        RNA_string_set(op->ptr, prop_id, ime_data->result.c_str());
+        return op->type->exec(C, op);
+      }
     }
   }
   if (win->runtime->ime_data_is_composing) {
@@ -2560,17 +2610,17 @@ static void WM_OT_console_toggle(wmOperatorType *ot)
  *
  * \{ */
 
-wmPaintCursor *WM_paint_cursor_activate(short space_type,
-                                        short region_type,
-                                        wmPaintCursorPoll poll,
-                                        wmPaintCursorDraw draw,
-                                        void *customdata)
+wmCursorOverlay *WM_cursor_overlay_activate(short space_type,
+                                            short region_type,
+                                            wmCursorOverlayPoll poll,
+                                            wmCursorOverlayDraw draw,
+                                            void *customdata)
 {
   wmWindowManager *wm = G_MAIN->wm.first();
 
-  wmPaintCursor *pc = MEM_new_zeroed<wmPaintCursor>("paint cursor");
+  wmCursorOverlay *pc = MEM_new_zeroed<wmCursorOverlay>(__func__);
 
-  BLI_addtail(&wm->runtime->paintcursors, pc);
+  BLI_addtail(&wm->runtime->cursor_overlays, pc);
 
   pc->customdata = customdata;
   pc->poll = poll;
@@ -2582,12 +2632,12 @@ wmPaintCursor *WM_paint_cursor_activate(short space_type,
   return pc;
 }
 
-bool WM_paint_cursor_end(wmPaintCursor *handle)
+bool WM_cursor_overlay_end(wmCursorOverlay *handle)
 {
   wmWindowManager *wm = G_MAIN->wm.first();
-  for (wmPaintCursor &pc : wm->runtime->paintcursors) {
+  for (wmCursorOverlay &pc : wm->runtime->cursor_overlays) {
     if (&pc == handle) {
-      BLI_remlink(&wm->runtime->paintcursors, &pc);
+      BLI_remlink(&wm->runtime->cursor_overlays, &pc);
       MEM_delete(&pc);
       return true;
     }
@@ -2595,16 +2645,16 @@ bool WM_paint_cursor_end(wmPaintCursor *handle)
   return false;
 }
 
-void WM_paint_cursor_remove_by_type(wmWindowManager *wm,
-                                    wmPaintCursorDraw draw_fn,
-                                    void (*free)(void *))
+void WM_cursor_overlay_remove_by_type(wmWindowManager *wm,
+                                      wmCursorOverlayDraw draw_fn,
+                                      void (*free)(void *))
 {
-  for (wmPaintCursor &pc : wm->runtime->paintcursors.items_mutable()) {
+  for (wmCursorOverlay &pc : wm->runtime->cursor_overlays.items_mutable()) {
     if (pc.draw == draw_fn) {
       if (free) {
         free(pc.customdata);
       }
-      BLI_remlink(&wm->runtime->paintcursors, &pc);
+      BLI_remlink(&wm->runtime->cursor_overlays, &pc);
       MEM_delete(&pc);
     }
   }
@@ -2648,7 +2698,7 @@ struct RadialControl {
   bool snap = false;
   Dial *dial = nullptr;
   gpu::Texture *texture = nullptr;
-  ListBaseT<wmPaintCursor> orig_paintcursors = {};
+  ListBaseT<wmCursorOverlay> orig_cursor_overlays = {};
   bool use_secondary_tex = false;
   void *cursor = nullptr;
   NumInput num_input = {};
@@ -2875,7 +2925,6 @@ static void radial_control_paint_cursor(bContext *C,
   RadialControl *rc = static_cast<RadialControl *>(customdata);
   const uiStyle *style = ui::style_get();
   const uiFontStyle *fstyle = &style->widget;
-  const int fontid = fstyle->uifont_id;
   short fstyle_points = fstyle->points;
   char str[WM_RADIAL_MAX_STR];
   short strdrawlen = 0;
@@ -3051,14 +3100,16 @@ static void radial_control_paint_cursor(bContext *C,
 
   immUnbindProgram();
 
-  BLF_size(fontid, 1.75f * fstyle_points * UI_SCALE_FAC);
+  BLFStyle font_style = ui::fontstyle_blf(fstyle);
+  font_style.size = 1.75f * fstyle_points * UI_SCALE_FAC;
   ui::theme::get_color_4fv(TH_TEXT_HI, text_color);
-  BLF_color4fv(fontid, text_color);
+  BLFDrawParams params;
+  params.color = float4(text_color);
 
   /* Draw value. */
-  BLF_width_and_height(fontid, str, strdrawlen, &strwidth, &strheight);
-  BLF_position(fontid, -0.5f * strwidth, -0.5f * strheight, 0.0f);
-  BLF_draw(fontid, str, strdrawlen);
+  BLF_width_and_height(font_style, StringRef(str, strdrawlen), &strwidth, &strheight);
+  params.position = float3(-0.5f * strwidth, -0.5f * strheight, 0.0f);
+  BLF_draw(font_style, params, StringRef(str, strdrawlen));
 
   GPU_blend(GPU_BLEND_NONE);
   GPU_line_smooth(false);
@@ -3343,11 +3394,11 @@ static wmOperatorStatus radial_control_invoke(bContext *C, wmOperator *op, const
 
   /* Temporarily disable other paint cursors. */
   wmWindowManager *wm = CTX_wm_manager(C);
-  rc->orig_paintcursors = wm->runtime->paintcursors;
-  wm->runtime->paintcursors.clear_no_delete();
+  rc->orig_cursor_overlays = wm->runtime->cursor_overlays;
+  wm->runtime->cursor_overlays.clear_no_delete();
 
   /* Add radial control paint cursor. */
-  rc->cursor = WM_paint_cursor_activate(
+  rc->cursor = WM_cursor_overlay_activate(
       SPACE_TYPE_ANY, RGN_TYPE_ANY, op->type->poll, radial_control_paint_cursor, rc);
 
   WM_event_add_modal_handler(C, op);
@@ -3384,10 +3435,10 @@ static void radial_control_cancel(bContext *C, wmOperator *op)
   ED_area_status_text(area, nullptr);
   ED_workspace_status_text(C, nullptr);
 
-  WM_paint_cursor_end(static_cast<wmPaintCursor *>(rc->cursor));
+  WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(rc->cursor));
 
   /* Restore original paint cursors. */
-  wm->runtime->paintcursors = rc->orig_paintcursors;
+  wm->runtime->cursor_overlays = rc->orig_cursor_overlays;
 
   /* Not sure if this is a good notifier to use;
    * intended purpose is to update the UI so that the
@@ -4192,7 +4243,7 @@ static wmOperatorStatus previews_clear_exec(bContext *C, wmOperator *op)
   };
 
   const int id_filters = preview_filter_to_idfilter(
-      PreviewFilterID(RNA_enum_get(op->ptr, "id_type")));
+      RNA_enum_get<PreviewFilterID>(op->ptr, "id_type"));
 
   for (int i = 0; lb[i]; i++) {
     ID *id = lb[i]->first();
