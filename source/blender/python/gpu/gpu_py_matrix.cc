@@ -390,8 +390,8 @@ PyDoc_STRVAR(
     "\n"
     "   Scale the current stack matrix.\n"
     "\n"
-    "   :param scale: Scale the current stack matrix with 2 or 3 floats.\n"
-    "   :type scale: Sequence[float]\n");
+    "   :param scale: Iterable of 2 or 3 floats used to scale the current stack matrix.\n"
+    "   :type scale: Iterable[float]\n");
 static PyObject *pygpu_matrix_scale(PyObject * /*self*/, PyObject *value)
 {
   BPYGPU_IS_INIT_OR_ERROR_OBJ;
@@ -441,8 +441,8 @@ PyDoc_STRVAR(
     "\n"
     "   Translate the current stack matrix.\n"
     "\n"
-    "   :param offset: Translate the current stack matrix with 2 or 3 floats.\n"
-    "   :type offset: Sequence[float]\n");
+    "   :param offset: Iterable of 2 or 3 floats used to translate the current stack matrix.\n"
+    "   :type offset: Iterable[float]\n");
 static PyObject *pygpu_matrix_translate(PyObject * /*self*/, PyObject *value)
 {
   float offset[3];

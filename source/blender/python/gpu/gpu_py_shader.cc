@@ -398,8 +398,9 @@ PyDoc_STRVAR(
     "\n"
     "   :param name: Name of the uniform variable whose value is to be changed.\n"
     "   :type name: str\n"
-    "   :param value: Value that will be used to update the specified uniform variable.\n"
-    "   :type value: float | Sequence[float]\n");
+    "   :param value: Scalar, numeric iterable of length 2, 3, 4, 9 or 16,\n"
+    "      or a 3x3 or 4x4 matrix.\n"
+    "   :type value: float | Iterable[float] | :class:`mathutils.Matrix`\n");
 static PyObject *pygpu_shader_uniform_float(BPyGPUShader *self, PyObject *args)
 {
   const char *error_prefix = "GPUShader.uniform_float";
@@ -476,8 +477,8 @@ PyDoc_STRVAR(
     "\n"
     "   :param name: Name of the uniform variable whose value is to be changed.\n"
     "   :type name: str\n"
-    "   :param seq: Value that will be used to update the specified uniform variable.\n"
-    "   :type seq: int | Sequence[int]\n");
+    "   :param seq: Integer scalar or iterable of 1 to 4 integers to upload.\n"
+    "   :type seq: int | Iterable[int]\n");
 static PyObject *pygpu_shader_uniform_int(BPyGPUShader *self, PyObject *args)
 {
   const char *error_prefix = "GPUShader.uniform_int";

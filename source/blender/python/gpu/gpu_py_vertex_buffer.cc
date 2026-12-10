@@ -270,9 +270,11 @@ PyDoc_STRVAR(
     "\n"
     "   :param id: Either the name or the id of the attribute.\n"
     "   :type id: int | str\n"
-    "   :param data: Buffer or sequence of data that should be stored in the buffer\n"
+    "   :param data: Buffer or iterable of vertex values to store for the attribute.\n"
+    "      Each value must be a scalar for a single-component attribute, or an iterable\n"
+    "      matching the attribute's component count.\n"
     "   :type data: collections.abc.Buffer | "
-    "Sequence[float] | Sequence[int] | Sequence[Sequence[float]] | Sequence[Sequence[int]]\n");
+    "Iterable[float] | Iterable[int] | Iterable[Iterable[float]] | Iterable[Iterable[int]]\n");
 static PyObject *pygpu_vertbuf_attr_fill(BPyGPUVertBuf *self, PyObject *args, PyObject *kwds)
 {
   PyObject *data;
