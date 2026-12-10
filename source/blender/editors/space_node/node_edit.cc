@@ -2249,7 +2249,7 @@ void NODE_OT_update_dynamic_socket_type(wmOperatorType *ot)
   ot->name = "Update Socket Type";
   ot->description =
       "Change the socket type to the type inferred from links. Ctrl-click keeps the node's "
-      "current types";
+      "current types until the inferred types change";
   ot->idname = "NODE_OT_update_dynamic_socket_type";
 
   ot->invoke = update_dynamic_socket_type_invoke;
@@ -2264,7 +2264,12 @@ void NODE_OT_update_dynamic_socket_type(wmOperatorType *ot)
   RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
   prop = RNA_def_boolean(ot->srna, "is_output", false, "Is Output", "");
   RNA_def_property_flag(prop, PropertyFlag(PROP_HIDDEN | PROP_SKIP_SAVE));
-  prop = RNA_def_boolean(ot->srna, "keep", false, "Keep Current Types", "");
+  prop = RNA_def_boolean(ot->srna,
+                         "keep",
+                         false,
+                         "Keep Current Types",
+                         "Stop suggesting type updates for the node until the inferred types "
+                         "change");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 }
 

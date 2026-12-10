@@ -300,6 +300,19 @@ class DynamicTypeInferencer {
   }
 };
 
+/** The type to suggest for a socket that stores its type, or #SOCK_DYNAMIC. */
+static eNodeSocketDatatype suggested_stored_type(const bNodeTree &tree,
+                                                 const eNodeSocketDatatype type)
+{
+  if (!is_known_socket_type(type)) {
+    return SOCK_DYNAMIC;
+  }
+  if (!node_tree_type_supports_socket_type_static(tree.type, type)) {
+    return SOCK_DYNAMIC;
+  }
+  return type;
+}
+
 struct StoredTypeChange {
   bNode *node;
   bNodeSocket *socket;
@@ -368,6 +381,36 @@ static void apply_stored_type_changes(bNodeTree &tree, const Span<StoredTypeChan
   tree.ensure_topology_cache();
 }
 
+/**
+ * Suggest updating the stored types of nodes with #NODE_KEEP_STORED_DYNAMIC_TYPES again when the
+ * types inferred for them change. The previously suggested types are still stored in
+ * #bNodeSocketRuntime::inferred_dynamic_type.
+ */
+static void clear_kept_types_on_change(bNodeTree &tree,
+                                       const Span<eNodeSocketDatatype> reinferred_types)
+{
+  for (bNode *node : tree.all_nodes()) {
+    if (!(node->flag & NODE_KEEP_STORED_DYNAMIC_TYPES)) {
+      continue;
+    }
+    for (const Span<bNodeSocket *> sockets : {node->input_sockets(), node->output_sockets()}) {
+      for (const bNodeSocket *socket : sockets) {
+        if (socket->type == SOCK_DYNAMIC || !stores_type(*socket)) {
+          continue;
+        }
+        const eNodeSocketDatatype old_type = socket->runtime->inferred_dynamic_type;
+        /* The type is unknown after loading a file. */
+        if (old_type == SOCK_DYNAMIC) {
+          continue;
+        }
+        if (suggested_stored_type(tree, reinferred_types[socket->index_in_tree()]) != old_type) {
+          node->flag &= ~NODE_KEEP_STORED_DYNAMIC_TYPES;
+        }
+      }
+    }
+  }
+}
+
 void update_inferred_types(bNodeTree &tree)
 {
   tree.ensure_topology_cache();
@@ -378,6 +421,7 @@ void update_inferred_types(bNodeTree &tree)
   if (has_stored_types) {
     reinferred_types = DynamicTypeInferencer(tree, true).infer();
     apply_stored_type_changes(tree, find_disconnected_stored_types(tree, reinferred_types));
+    clear_kept_types_on_change(tree, reinferred_types);
   }
 
   const Array<eNodeSocketDatatype> types = DynamicTypeInferencer(tree, false).infer();
@@ -390,10 +434,9 @@ void update_inferred_types(bNodeTree &tree)
     if (socket->type == SOCK_DYNAMIC) {
       socket->runtime->inferred_dynamic_type = types[index];
     }
-    else if (stores_type(*socket) && is_known_socket_type(reinferred_types[index]) &&
-             node_tree_type_supports_socket_type_static(tree.type, reinferred_types[index]))
-    {
-      socket->runtime->inferred_dynamic_type = reinferred_types[index];
+    else if (stores_type(*socket)) {
+      socket->runtime->inferred_dynamic_type = suggested_stored_type(tree,
+                                                                     reinferred_types[index]);
     }
     else {
       socket->runtime->inferred_dynamic_type = SOCK_DYNAMIC;
