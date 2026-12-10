@@ -138,6 +138,53 @@ std::string ShaderCreateInfo::iface_guard_defines() const
   return defines;
 }
 
+std::string ShaderCreateInfo::resource_retention_pragmas() const
+{
+  /* The SSBO/UBO structures are only referenced by the generated resource declarations which are
+   * macro definitions or wrapper class members located inside sections ignored by the dead code
+   * elimination. Their declarations would be considered unused and removed without the pragma
+   * tagging them as used. */
+  std::string pragmas;
+  Set<StringRefNull> retained;
+
+  const auto retain_type = [&](StringRefNull type_name) {
+    if (type_name.is_empty() || !retained.add(type_name)) {
+      return;
+    }
+    /* Ensure the first pragma starts on its own line even if the preceding sources have no
+     * trailing new line. */
+    if (pragmas.empty()) {
+      pragmas += "\n";
+    }
+    pragmas += "#pragma blender dead_code_elimination retain " + type_name + "\n";
+  };
+
+  const auto retain_resource = [&](const Resource &res) {
+    switch (res.bind_type) {
+      case Resource::UNIFORM_BUFFER:
+        retain_type(res.uniformbuf.type_name);
+        break;
+      case Resource::STORAGE_BUFFER:
+        retain_type(res.storagebuf.type_name);
+        break;
+      default:
+        break;
+    }
+  };
+
+  for (const Resource &res : pass_resources_) {
+    retain_resource(res);
+  }
+  for (const Resource &res : batch_resources_) {
+    retain_resource(res);
+  }
+  for (const Resource &res : geometry_resources_) {
+    retain_resource(res);
+  }
+
+  return pragmas;
+}
+
 void ShaderCreateInfo::finalize(const bool recursive)
 {
   if (finalized_) {

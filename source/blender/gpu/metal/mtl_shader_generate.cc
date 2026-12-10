@@ -1502,6 +1502,11 @@ std::pair<std::string, std::string> generate_entry_point(const ShaderCreateInfo 
   }
   out << "}\n";
 
+  /* The SSBO/UBO structures are only referenced by the wrapper class members inside a disabled
+   * section. Tag them as used so that the dead code elimination keeps their declaration. The
+   * stream is appended at the end of the file where all the types are declared. */
+  out << info.resource_retention_pragmas();
+
   return {prefix.str(), out.str()};
 }
 

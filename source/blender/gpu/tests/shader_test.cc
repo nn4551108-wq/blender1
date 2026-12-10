@@ -1042,6 +1042,57 @@ void main() { a(); }
     std::string result = blender::gpu::Shader::run_preprocessor(input, false);
     EXPECT_EQ(expect, result);
   }
+  {
+    /* The "retain" pragma keeps a structure that is otherwise unreferenced. This mimics the
+     * SSBO/UBO structures which are only referenced by generated declarations inside disabled
+     * sections. */
+    std::string input = R"(
+struct Kept { int x; };
+struct Dead { int x; };
+void main() {}
+#pragma blender dead_code_elimination retain Kept
+)";
+    std::string expect = R"(
+struct Kept { int x; };
+
+void main() {}
+#pragma blender dead_code_elimination retain Kept
+)";
+    std::string result = blender::gpu::Shader::run_preprocessor(input, false);
+    EXPECT_EQ(expect, result);
+  }
+  {
+    /* A retained structure keeps the structures used by its fields. */
+    std::string input = R"(
+struct Inner { int x; };
+struct Outer { Inner i; };
+struct Dead { int x; };
+void main() {}
+#pragma blender dead_code_elimination retain Outer
+)";
+    std::string expect = R"(
+struct Inner { int x; };
+struct Outer { Inner i; };
+
+void main() {}
+#pragma blender dead_code_elimination retain Outer
+)";
+    std::string result = blender::gpu::Shader::run_preprocessor(input, false);
+    EXPECT_EQ(expect, result);
+  }
+  {
+    /* The only usage of the structure is inside a disabled section (as the SSBO/UBO generated
+     * declarations), the retain pragma is what makes the structure being kept. */
+    std::string input = R"(
+struct Info { int x; };
+void main() {}
+#pragma blender dead_code_elimination off
+layout(binding = 0) buffer _infos { Info infos; };
+#pragma blender dead_code_elimination retain Info
+)";
+    std::string result = blender::gpu::Shader::run_preprocessor(input, false);
+    EXPECT_EQ(input, result);
+  }
 }
 GPU_TEST(shader_preprocessor)
 

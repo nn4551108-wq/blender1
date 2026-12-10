@@ -1703,6 +1703,13 @@ struct ShaderCreateInfo {
   std::string resource_guard_defines(Span<CompilationConstant> constants) const;
   std::string iface_guard_defines() const;
 
+  /**
+   * Pragmas tagging SSBO/UBO structure types as used for the dead code elimination, ensuring
+   * their declarations are kept. Should be emitted at the end of the shader sources where all
+   * the types are declared.
+   */
+  std::string resource_retention_pragmas() const;
+
   /** Append #copy with #additional_conditions added to its own. */
   template<typename T>
   void extend_predicate(Vector<T, 0> &vector,

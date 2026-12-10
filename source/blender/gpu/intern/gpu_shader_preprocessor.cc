@@ -1038,6 +1038,7 @@ struct Preprocessor {
   TokenAtom dce_atom = lex_.hash("dead_code_elimination");
   TokenAtom off_atom = lex_.hash("off");
   TokenAtom on_atom = lex_.hash("on");
+  TokenAtom retain_atom = lex_.hash("retain");
 
   BLI_NOINLINE void process_pragma(Directive dir)
   {
@@ -1052,8 +1053,19 @@ struct Preprocessor {
         else if (tok.atom() == on_atom) {
           out_stream_.set_enabled_parsing(true);
         }
+        else if (tok.atom() == retain_atom) {
+          tok = tok.next();
+          if (tok.type() != TokenType::Word) {
+            BLI_assert_msg(false,
+                           "Invalid dead_code_elimination pragma. Expecting 'retain TypeName'.");
+          }
+          else {
+            out_stream_.retain_type(tok.atom());
+          }
+        }
         else {
-          BLI_assert_msg(false, "Invalid dead_code_elimination pragma. Expecting on or off.");
+          BLI_assert_msg(false,
+                         "Invalid dead_code_elimination pragma. Expecting on, off, or retain.");
         }
       }
     }

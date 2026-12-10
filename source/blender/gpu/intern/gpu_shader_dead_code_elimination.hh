@@ -93,6 +93,9 @@ struct PruningStream {
   /* Atom of the structure currently being parsed, 0 when not inside a structure body. */
   TokenAtom current_struct = 0;
 
+  /* Atoms of the symbols that are marked as used through the retain pragma. */
+  Vector<TokenAtom> retained_types;
+
   /* State of the parser. Some section have DCE turned off because of unsupported syntax. */
   bool enabled_ = true;
 
@@ -135,6 +138,17 @@ struct PruningStream {
   void set_enabled_parsing(bool value)
   {
     enabled_ = value;
+  }
+
+  /**
+   * Mark a symbol as used no matter what. Used by the "dead_code_elimination retain type" pragma
+   * to keep structures that are only referenced by generated code located inside disabled sections
+   * (e.g. the SSBO/UBO declarations). The traversal of the structure graph from the retained atom
+   * keeps the nested types as well.
+   */
+  void retain_type(TokenAtom atom)
+  {
+    retained_types.append(atom);
   }
 
   /**
@@ -563,6 +577,9 @@ struct PruningStream {
 
     for (TokenAtom root : roots) {
       add_to_stack(root);
+    }
+    for (TokenAtom retained : retained_types) {
+      add_to_stack(retained);
     }
     /* Atom 0 is the origin of the usages made at global scope, which are always kept. */
     add_to_stack(0);

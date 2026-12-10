@@ -939,6 +939,13 @@ Shader *ShaderCompiler::compile(const shader::ShaderCreateInfo &orig_info, bool 
   std::string defines = shader->defines_declare(info);
   std::string resources = shader->resources_declare(info);
 
+  /* The SSBO/UBO structures are only referenced by the resource declarations above which are not
+   * parsed by the dead code elimination. Append pragmas at the end of each shader sources to tag
+   * their type as used and avoid their removal. When preprocessing is skipped, no dead code is
+   * eliminated, so the pragmas are not needed and should not reach the shader compiler. */
+  std::string retention = shader->skip_preprocessor ? std::string{} :
+                                                      info.resource_retention_pragmas();
+
   defines += info.resource_guard_defines(info.compilation_constants_);
   defines += info.iface_guard_defines();
 
@@ -982,6 +989,7 @@ Shader *ShaderCompiler::compile(const shader::ShaderCreateInfo &orig_info, bool 
       sources.append(info.vertex_entry_fn_);
       sources.append("(); }\n");
     }
+    sources.append(retention);
 
     shader->vertex_shader_from_glsl(info, sources);
   }
@@ -1006,6 +1014,7 @@ Shader *ShaderCompiler::compile(const shader::ShaderCreateInfo &orig_info, bool 
       sources.append(info.fragment_entry_fn_);
       sources.append("(); }\n");
     }
+    sources.append(retention);
 
     shader->fragment_shader_from_glsl(info, sources);
   }
@@ -1030,6 +1039,7 @@ Shader *ShaderCompiler::compile(const shader::ShaderCreateInfo &orig_info, bool 
       sources.append(info.geometry_entry_fn_);
       sources.append("(); }\n");
     }
+    sources.append(retention);
 
     shader->geometry_shader_from_glsl(info, sources);
   }
@@ -1051,6 +1061,7 @@ Shader *ShaderCompiler::compile(const shader::ShaderCreateInfo &orig_info, bool 
       sources.append(info.compute_entry_fn_);
       sources.append("(); }\n");
     }
+    sources.append(retention);
 
     shader->compute_shader_from_glsl(info, sources);
   }
