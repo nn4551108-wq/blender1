@@ -6,6 +6,7 @@
  * \ingroup bke
  */
 
+#include <algorithm>
 #include <climits>
 #include <cmath>
 #include <cstddef>
@@ -137,7 +138,7 @@ static void tracking_dopesheet_free(MovieTrackingDopesheet *dopesheet)
   MovieTrackingDopesheetChannel *channel;
 
   /* Free channel's segments. */
-  channel = static_cast<MovieTrackingDopesheetChannel *>(dopesheet->channels.first);
+  channel = dopesheet->channels.first();
   while (channel) {
     if (channel->segments) {
       MEM_delete(channel->segments);
@@ -444,8 +445,7 @@ void BKE_tracking_get_projection_matrix(MovieTracking *tracking,
 
 void BKE_tracking_clipboard_free()
 {
-  MovieTrackingTrack *track = static_cast<MovieTrackingTrack *>(tracking_clipboard.tracks.first),
-                     *next_track;
+  MovieTrackingTrack *track = tracking_clipboard.tracks.first(), *next_track;
 
   while (track) {
     next_track = track->next;
@@ -729,9 +729,11 @@ static void path_clear_remained(MovieTrackingTrack *track, const int ref_frame)
 {
   for (int a = 1; a < track->markersnr; a++) {
     if (track->markers[a].framenr > ref_frame) {
+      MovieTrackingMarker *new_markers = MEM_new_array<MovieTrackingMarker>(a, __func__);
+      std::copy_n(track->markers, a, new_markers);
+      MEM_delete(track->markers);
+      track->markers = new_markers;
       track->markersnr = a;
-      track->markers = static_cast<MovieTrackingMarker *>(MEM_realloc_uninitialized(
-          track->markers, sizeof(MovieTrackingMarker) * track->markersnr));
 
       break;
     }
@@ -746,13 +748,13 @@ static void path_clear_up_to(MovieTrackingTrack *track, const int ref_frame)
 {
   for (int a = track->markersnr - 1; a >= 0; a--) {
     if (track->markers[a].framenr <= ref_frame) {
-      memmove(track->markers,
-              track->markers + a,
-              (track->markersnr - a) * sizeof(MovieTrackingMarker));
-
-      track->markersnr = track->markersnr - a;
-      track->markers = static_cast<MovieTrackingMarker *>(MEM_realloc_uninitialized(
-          track->markers, sizeof(MovieTrackingMarker) * track->markersnr));
+      const int new_markers_num = track->markersnr - a;
+      MovieTrackingMarker *new_markers = MEM_new_array<MovieTrackingMarker>(new_markers_num,
+                                                                            __func__);
+      std::copy_n(track->markers + a, new_markers_num, new_markers);
+      MEM_delete(track->markers);
+      track->markers = new_markers;
+      track->markersnr = new_markers_num;
 
       break;
     }
@@ -1060,15 +1062,15 @@ static bGPDlayer *track_mask_gpencil_layer_get(const MovieTrackingTrack *track)
     return nullptr;
   }
 
-  layer = static_cast<bGPDlayer *>(track->gpd->layers.first);
+  layer = track->gpd->layers.first();
 
   while (layer) {
     if (layer->flag & GP_LAYER_ACTIVE) {
-      bGPDframe *frame = static_cast<bGPDframe *>(layer->frames.first);
+      bGPDframe *frame = layer->frames.first();
       bool ok = false;
 
       while (frame) {
-        if (frame->strokes.first) {
+        if (frame->strokes.first()) {
           ok = true;
           break;
         }
@@ -1111,7 +1113,7 @@ static void track_mask_gpencil_layer_rasterize(const int frame_width,
                                                const int mask_width,
                                                const int mask_height)
 {
-  const bGPDframe *frame = static_cast<const bGPDframe *>(layer->frames.first);
+  const bGPDframe *frame = layer->frames.first();
   TrackMaskSetPixelData data;
 
   data.mask = mask;
@@ -1119,7 +1121,7 @@ static void track_mask_gpencil_layer_rasterize(const int frame_width,
   data.mask_height = mask_height;
 
   while (frame) {
-    const bGPDstroke *stroke = static_cast<const bGPDstroke *>(frame->strokes.first);
+    const bGPDstroke *stroke = frame->strokes.first();
 
     while (stroke) {
       const bGPDspoint *stroke_points = stroke->points;
@@ -1202,7 +1204,7 @@ void BKE_tracking_track_select(ListBaseT<MovieTrackingTrack> *tracksbase,
     BKE_tracking_track_flag_set(track, area, TRACK_SELECT);
   }
   else {
-    MovieTrackingTrack *cur = static_cast<MovieTrackingTrack *>(tracksbase->first);
+    MovieTrackingTrack *cur = tracksbase->first();
 
     while (cur) {
       if ((cur->flag & TRACK_HIDDEN) == 0) {
@@ -1263,23 +1265,15 @@ MovieTrackingMarker *BKE_tracking_marker_insert(MovieTrackingTrack *track,
     }
   }
 
+  /* Copy existing markers around the new one. */
+  MovieTrackingMarker *new_markers = MEM_new_array<MovieTrackingMarker>(track->markersnr + 1,
+                                                                        __func__);
+  std::copy_n(track->markers, a + 1, new_markers);
+  new_markers[a + 1] = *marker;
+  std::copy(track->markers + a + 1, track->markers + track->markersnr, new_markers + a + 2);
+  MEM_delete(track->markers);
+  track->markers = new_markers;
   track->markersnr++;
-
-  if (track->markers) {
-    track->markers = static_cast<MovieTrackingMarker *>(
-        MEM_realloc_uninitialized(track->markers, sizeof(MovieTrackingMarker) * track->markersnr));
-  }
-  else {
-    track->markers = MEM_new<MovieTrackingMarker>("MovieTracking markers");
-  }
-
-  /* shift array to "free" space for new marker */
-  memmove(track->markers + a + 2,
-          track->markers + a + 1,
-          (track->markersnr - a - 2) * sizeof(MovieTrackingMarker));
-
-  /* put new marker */
-  track->markers[a + 1] = *marker;
 
   return &track->markers[a + 1];
 }
@@ -1291,12 +1285,13 @@ void BKE_tracking_marker_delete(MovieTrackingTrack *track, int framenr)
   while (a < track->markersnr) {
     if (track->markers[a].framenr == framenr) {
       if (track->markersnr > 1) {
-        memmove(track->markers + a,
-                track->markers + a + 1,
-                (track->markersnr - a - 1) * sizeof(MovieTrackingMarker));
+        MovieTrackingMarker *new_markers = MEM_new_array<MovieTrackingMarker>(track->markersnr - 1,
+                                                                              __func__);
+        std::copy_n(track->markers, a, new_markers);
+        std::copy(track->markers + a + 1, track->markers + track->markersnr, new_markers + a);
+        MEM_delete(track->markers);
+        track->markers = new_markers;
         track->markersnr--;
-        track->markers = static_cast<MovieTrackingMarker *>(MEM_realloc_uninitialized(
-            track->markers, sizeof(MovieTrackingMarker) * track->markersnr));
       }
       else {
         MEM_delete(track->markers);
@@ -1748,17 +1743,17 @@ MovieTrackingPlaneMarker *BKE_tracking_plane_marker_insert(MovieTrackingPlaneTra
     }
   }
 
+  /* Copy existing markers around the new one. */
+  MovieTrackingPlaneMarker *new_markers = MEM_new_array<MovieTrackingPlaneMarker>(
+      plane_track->markersnr + 1, __func__);
+  std::copy_n(plane_track->markers, a + 1, new_markers);
+  new_markers[a + 1] = *plane_marker;
+  std::copy(plane_track->markers + a + 1,
+            plane_track->markers + plane_track->markersnr,
+            new_markers + a + 2);
+  MEM_delete(plane_track->markers);
+  plane_track->markers = new_markers;
   plane_track->markersnr++;
-  plane_track->markers = static_cast<MovieTrackingPlaneMarker *>(MEM_realloc_uninitialized(
-      plane_track->markers, sizeof(MovieTrackingPlaneMarker) * plane_track->markersnr));
-
-  /* Shift array to "free" space for new marker. */
-  memmove(plane_track->markers + a + 2,
-          plane_track->markers + a + 1,
-          (plane_track->markersnr - a - 2) * sizeof(MovieTrackingPlaneMarker));
-
-  /* Put new marker to an array. */
-  plane_track->markers[a + 1] = *plane_marker;
 
   return &plane_track->markers[a + 1];
 }
@@ -1770,12 +1765,15 @@ void BKE_tracking_plane_marker_delete(MovieTrackingPlaneTrack *plane_track, int 
   while (a < plane_track->markersnr) {
     if (plane_track->markers[a].framenr == framenr) {
       if (plane_track->markersnr > 1) {
-        memmove(plane_track->markers + a,
-                plane_track->markers + a + 1,
-                (plane_track->markersnr - a - 1) * sizeof(MovieTrackingPlaneMarker));
+        MovieTrackingPlaneMarker *new_markers = MEM_new_array<MovieTrackingPlaneMarker>(
+            plane_track->markersnr - 1, __func__);
+        std::copy_n(plane_track->markers, a, new_markers);
+        std::copy(plane_track->markers + a + 1,
+                  plane_track->markers + plane_track->markersnr,
+                  new_markers + a);
+        MEM_delete(plane_track->markers);
+        plane_track->markers = new_markers;
         plane_track->markersnr--;
-        plane_track->markers = static_cast<MovieTrackingPlaneMarker *>(MEM_realloc_uninitialized(
-            plane_track->markers, sizeof(MovieTrackingMarker) * plane_track->markersnr));
       }
       else {
         MEM_delete(plane_track->markers);
@@ -2273,7 +2271,7 @@ MovieDistortion *BKE_tracking_distortion_new(MovieTracking *tracking,
   MovieDistortion *distortion;
   libmv_CameraIntrinsicsOptions camera_intrinsics_options;
 
-  tracking_cameraIntrinscisOptionsFromTracking(
+  tracking_cameraIntrinsicsOptionsFromTracking(
       tracking, calibration_width, calibration_height, &camera_intrinsics_options);
 
   distortion = MEM_new_zeroed<MovieDistortion>("BKE_tracking_distortion_create");
@@ -2297,7 +2295,7 @@ void BKE_tracking_distortion_update(MovieDistortion *distortion,
 {
   libmv_CameraIntrinsicsOptions camera_intrinsics_options;
 
-  tracking_cameraIntrinscisOptionsFromTracking(
+  tracking_cameraIntrinsicsOptionsFromTracking(
       tracking, calibration_width, calibration_height, &camera_intrinsics_options);
 
   const MovieTrackingCamera *camera = &tracking->camera;
@@ -2426,7 +2424,7 @@ void BKE_tracking_distort_v2(
   const float aspy = 1.0f / tracking->camera.pixel_aspect;
 
   libmv_CameraIntrinsicsOptions camera_intrinsics_options;
-  tracking_cameraIntrinscisOptionsFromTracking(
+  tracking_cameraIntrinsicsOptionsFromTracking(
       tracking, image_width, image_height, &camera_intrinsics_options);
   libmv_CameraIntrinsics *intrinsics = libmv_cameraIntrinsicsNew(&camera_intrinsics_options);
 
@@ -2453,7 +2451,7 @@ void BKE_tracking_undistort_v2(
   const float aspy = 1.0f / tracking->camera.pixel_aspect;
 
   libmv_CameraIntrinsicsOptions camera_intrinsics_options;
-  tracking_cameraIntrinscisOptionsFromTracking(
+  tracking_cameraIntrinsicsOptionsFromTracking(
       tracking, image_width, image_height, &camera_intrinsics_options);
   libmv_CameraIntrinsics *intrinsics = libmv_cameraIntrinsicsNew(&camera_intrinsics_options);
 
@@ -3407,80 +3405,71 @@ MovieTrackingObject *BKE_tracking_find_object_for_plane_track(
 
 void BKE_tracking_get_rna_path_for_track(const MovieTracking *tracking,
                                          const MovieTrackingTrack *track,
-                                         char *rna_path,
-                                         size_t rna_path_maxncpy)
+                                         MutableCStr rna_path)
 {
   MovieTrackingObject *tracking_object = BKE_tracking_find_object_for_track(tracking, track);
   char track_name_esc[MAX_NAME * 2];
-  BLI_str_escape(track_name_esc, track->name, sizeof(track_name_esc));
+  BLI_str_escape(track_name_esc, track->name);
   if (tracking_object == nullptr) {
-    BLI_snprintf_utf8(rna_path, rna_path_maxncpy, "tracking.tracks[\"%s\"]", track_name_esc);
+    SNPRINTF_UTF8(rna_path, "tracking.tracks[\"%s\"]", track_name_esc);
   }
   else {
     char object_name_esc[MAX_NAME * 2];
-    BLI_str_escape(object_name_esc, tracking_object->name, sizeof(object_name_esc));
-    BLI_snprintf_utf8(rna_path,
-                      rna_path_maxncpy,
-                      "tracking.objects[\"%s\"].tracks[\"%s\"]",
-                      object_name_esc,
-                      track_name_esc);
+    BLI_str_escape(object_name_esc, tracking_object->name);
+    SNPRINTF_UTF8(
+        rna_path, "tracking.objects[\"%s\"].tracks[\"%s\"]", object_name_esc, track_name_esc);
   }
 }
 
 void BKE_tracking_get_rna_path_prefix_for_track(const MovieTracking *tracking,
                                                 const MovieTrackingTrack *track,
-                                                char *rna_path,
-                                                size_t rna_path_maxncpy)
+                                                MutableCStr rna_path)
 {
   MovieTrackingObject *tracking_object = BKE_tracking_find_object_for_track(tracking, track);
   if (tracking_object == nullptr) {
-    BLI_strncpy_utf8(rna_path, "tracking.tracks", rna_path_maxncpy);
+    STRNCPY_UTF8(rna_path, "tracking.tracks");
   }
   else {
     char object_name_esc[MAX_NAME * 2];
-    BLI_str_escape(object_name_esc, tracking_object->name, sizeof(object_name_esc));
-    BLI_snprintf_utf8(rna_path, rna_path_maxncpy, "tracking.objects[\"%s\"]", object_name_esc);
+    BLI_str_escape(object_name_esc, tracking_object->name);
+    SNPRINTF_UTF8(rna_path, "tracking.objects[\"%s\"]", object_name_esc);
   }
 }
 
 void BKE_tracking_get_rna_path_for_plane_track(const MovieTracking *tracking,
                                                const MovieTrackingPlaneTrack *plane_track,
-                                               char *rna_path,
-                                               size_t rna_path_maxncpy)
+                                               MutableCStr rna_path)
 {
   MovieTrackingObject *tracking_object = BKE_tracking_find_object_for_plane_track(tracking,
                                                                                   plane_track);
   char track_name_esc[MAX_NAME * 2];
-  BLI_str_escape(track_name_esc, plane_track->name, sizeof(track_name_esc));
+  BLI_str_escape(track_name_esc, plane_track->name);
   if (tracking_object == nullptr) {
-    BLI_snprintf_utf8(rna_path, rna_path_maxncpy, "tracking.plane_tracks[\"%s\"]", track_name_esc);
+    SNPRINTF_UTF8(rna_path, "tracking.plane_tracks[\"%s\"]", track_name_esc);
   }
   else {
     char object_name_esc[MAX_NAME * 2];
-    BLI_str_escape(object_name_esc, tracking_object->name, sizeof(object_name_esc));
-    BLI_snprintf_utf8(rna_path,
-                      rna_path_maxncpy,
-                      "tracking.objects[\"%s\"].plane_tracks[\"%s\"]",
-                      object_name_esc,
-                      track_name_esc);
+    BLI_str_escape(object_name_esc, tracking_object->name);
+    SNPRINTF_UTF8(rna_path,
+                  "tracking.objects[\"%s\"].plane_tracks[\"%s\"]",
+                  object_name_esc,
+                  track_name_esc);
   }
 }
 
 void BKE_tracking_get_rna_path_prefix_for_plane_track(const MovieTracking *tracking,
                                                       const MovieTrackingPlaneTrack *plane_track,
-                                                      char *rna_path,
-                                                      size_t rna_path_maxncpy)
+                                                      MutableCStr rna_path)
 {
   MovieTrackingObject *tracking_object = BKE_tracking_find_object_for_plane_track(tracking,
                                                                                   plane_track);
   if (tracking_object == nullptr) {
-    BLI_strncpy_utf8(rna_path, "tracking.plane_tracks", rna_path_maxncpy);
+    STRNCPY_UTF8(rna_path, "tracking.plane_tracks");
   }
   else {
     char object_name_esc[MAX_NAME * 2];
-    BLI_str_escape(object_name_esc, tracking_object->name, sizeof(object_name_esc));
-    BLI_snprintf_utf8(
-        rna_path, rna_path_maxncpy, "tracking.objects[\"%s\"].plane_tracks", object_name_esc);
+    BLI_str_escape(object_name_esc, tracking_object->name);
+    SNPRINTF_UTF8(rna_path, "tracking.objects[\"%s\"].plane_tracks", object_name_esc);
   }
 }
 

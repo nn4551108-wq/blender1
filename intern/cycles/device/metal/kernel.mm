@@ -463,7 +463,7 @@ static MTLFunctionConstantValues *GetConstantValues(const KernelData *data = nul
 #  include "kernel/data_template.h"
 
   [constant_values setConstantValue:&data->kernel_features
-                               type:MTLDataTypeInt
+                               type:MTLDataTypeULong
                             atIndex:KernelData_kernel_features];
 
   return constant_values;
@@ -771,7 +771,7 @@ void MetalKernelPipeline::compile()
 
     if (creating_new_archive && pipeline) {
       /* Add pipeline into the new archive. */
-      NSError *error;
+      NSError *error = nil;
       if (![archive addComputePipelineFunctionsWithDescriptor:computePipelineStateDescriptor
                                                         error:&error])
       {

@@ -15,6 +15,7 @@
 #include "GPU_vertex_format.hh"
 #include "gpu_context_private.hh"
 #include "gpu_shader_private.hh"
+#include "gpu_validation.hh"
 #include "gpu_vertex_format_private.hh"
 
 #include "mtl_context.hh"
@@ -104,7 +105,7 @@ void MTLImmediate::end()
     /* Reset vertex descriptor to default state. */
     desc.reset_vertex_descriptor();
     desc.vertex_descriptor.total_attributes = interface.attr_len_;
-    desc.vertex_descriptor.max_attribute_value = interface.attr_len_ - 1;
+    desc.vertex_descriptor.max_attribute_value = 0;
     desc.vertex_descriptor.num_vert_buffers = 1;
 
     for (int i = 0; i < desc.vertex_descriptor.total_attributes; i++) {
@@ -157,6 +158,9 @@ void MTLImmediate::end()
       /* Using attribute offset in vertex format, as this will be correct */
       pso_attr.offset = attr->offset;
       pso_attr.buffer_index = imm_buffer_slot;
+
+      desc.vertex_descriptor.max_attribute_value = i;
+
       BLI_assert(pso_attr.format != MTLVertexFormatInvalid);
     }
 
@@ -182,6 +186,16 @@ void MTLImmediate::end()
       context_->get_scratch_buffer_manager().bind_as_ssbo(GPU_SSBO_POLYLINE_POS_BUF_SLOT);
       context_->get_scratch_buffer_manager().bind_as_ssbo(GPU_SSBO_POLYLINE_COL_BUF_SLOT);
       context_->get_scratch_buffer_manager().bind_as_ssbo(GPU_SSBO_INDEX_BUF_SLOT);
+    }
+
+    if (G.debug & G_DEBUG_GPU) {
+      gpu_validate_resources(shader,
+                             context_->bound_ssbo_mask_get(),
+                             context_->bound_texture_mask_get(),
+                             context_->bound_image_mask_get(),
+                             context_->bound_ubo_mask_get(),
+                             context_->bound_tlas_mask_get(),
+                             "Immediate");
     }
 
     /* Bind Vertex Buffer. */

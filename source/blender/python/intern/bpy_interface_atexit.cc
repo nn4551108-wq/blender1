@@ -20,6 +20,8 @@
 #include "WM_api.hh"
 
 #ifdef _WIN32
+#  include <cstdio>
+
 #  include "BLI_winstuff.hh"
 #else
 #  include <cstdlib>
@@ -61,6 +63,11 @@ static PyObject *bpy_atexit(PyObject * /*self*/, PyObject * /*args*/, PyObject *
   std::optional<int> exit_code = PyC_ExceptionSystemExitCode();
   BLI_assert(exit_code.has_value());
   if (exit_code.has_value()) {
+    /* Flush Python & C streams as terminating skips the flushing otherwise
+     * performed by `Py_FinalizeEx` & the CRT at exit, see: #161830. */
+    PyC_StdFilesFlush();
+    fflush(stdout);
+    fflush(stderr);
 #  ifdef _WIN32
     TerminateProcess(GetCurrentProcess(), exit_code.value_or(0));
 #  else
@@ -107,7 +114,7 @@ static void atexit_func_call(const char *func_name, PyObject *atexit_func_arg)
   PyObject *ret;
 
   PyTuple_SET_ITEM(args, 0, atexit_func_arg);
-  Py_INCREF(atexit_func_arg); /* only incref so we don't dec'ref along with 'args' */
+  Py_INCREF(atexit_func_arg); /* only incref so we don't decref along with 'args' */
 
   ret = PyObject_CallObject(atexit_func, args);
 

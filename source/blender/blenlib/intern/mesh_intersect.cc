@@ -1710,6 +1710,7 @@ static void do_cdt(CDT_data &cd)
     }
   }
   cdt_in.epsilon = 0; /* TODO: needs attention for non-exact T. */
+  cdt_in.needed_ids = CDT_ORIG_VERTS | CDT_ORIG_EDGES | CDT_ORIG_FACES;
   cd.cdt_out = delaunay_2d_calc(cdt_in, CDT_INSIDE);
   constexpr int make_edge_map_threshold = 15;
   if (cd.cdt_out.edge.size() >= make_edge_map_threshold) {
@@ -2024,6 +2025,7 @@ static Array<Face *> exact_triangulate_poly(Face *f, IMeshArena *arena)
   cdt_in.vert = in_verts;
   cdt_in.face_offsets = face_offsets.as_span();
   cdt_in.face_vert_indices = face_vert_indices;
+  cdt_in.needed_ids = CDT_ORIG_VERTS | CDT_ORIG_EDGES | CDT_ORIG_FACES;
 
   CDT_result<mpq_class> cdt_out = delaunay_2d_calc(cdt_in, CDT_INSIDE);
   int n_tris = cdt_out.face.size();
@@ -2305,13 +2307,16 @@ class TriOverlaps {
     /* The rest of the code is simpler and easier to parallelize if, in the two-trees case,
      * we repeat the overlaps with indexA and indexB reversed. It is important that
      * in the repeated part, sorting will then bring things with indexB together. */
-    if (two_trees_no_self) {
-      overlap_ = static_cast<BVHTreeOverlap *>(
-          MEM_realloc_uninitialized(overlap_, 2 * overlap_num_ * sizeof(overlap_[0])));
+    if (two_trees_no_self && overlap_num_ > 0) {
+      BVHTreeOverlap *overlap_doubled = MEM_new_array_uninitialized<BVHTreeOverlap>(
+          2 * overlap_num_, __func__);
+      std::copy_n(overlap_, overlap_num_, overlap_doubled);
       for (uint i = 0; i < overlap_num_; ++i) {
-        overlap_[overlap_num_ + i].indexA = overlap_[i].indexB;
-        overlap_[overlap_num_ + i].indexB = overlap_[i].indexA;
+        overlap_doubled[overlap_num_ + i].indexA = overlap_[i].indexB;
+        overlap_doubled[overlap_num_ + i].indexB = overlap_[i].indexA;
       }
+      MEM_delete(overlap_);
+      overlap_ = overlap_doubled;
       overlap_num_ += overlap_num_;
     }
     /* Sort the overlaps to bring all the intersects with a given indexA together. */

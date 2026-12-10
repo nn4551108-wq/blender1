@@ -2,7 +2,9 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
-/**
+/** \file
+ * \ingroup fn
+ *
  * This file implements the evaluation of a lazy-function graph. It's main objectives are:
  * - Only compute values that are actually used.
  * - Stay single threaded when nodes are executed quickly.
@@ -47,6 +49,7 @@
 
 #include "BLI_enumerable_thread_specific.hh"
 #include "BLI_function_ref.hh"
+#include "BLI_lazy_threading.hh"
 #include "BLI_mutex.hh"
 #include "BLI_stack.hh"
 #include "BLI_task.hh"

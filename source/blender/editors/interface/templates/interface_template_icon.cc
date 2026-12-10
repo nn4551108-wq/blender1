@@ -79,6 +79,7 @@ static Block *icon_view_menu_cb(bContext *C, ARegion *region, void *arg_litem)
                                std::nullopt);
     }
     def_but_icon(but, icon, UI_HAS_ICON | BUT_ICON_PREVIEW);
+    button_enum_prop_value_set(but, value);
   }
 
   block_bounds_set_normal(block, 0.3f * U.widget_unit);
@@ -151,9 +152,7 @@ void template_icon_view(Layout *layout,
                          0,
                          UI_UNIT_X * icon_scale,
                          UI_UNIT_Y * icon_scale,
-                         "",
-                         but_func_argN_free<IconViewMenuArgs>,
-                         but_func_argN_copy<IconViewMenuArgs>);
+                         "");
   }
   else {
     but = uiDefIconBut(block,

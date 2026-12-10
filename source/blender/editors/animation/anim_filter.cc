@@ -25,8 +25,12 @@
  * -- Joshua Leung, Dec 2008 (Last revision July 2009)
  */
 
+#include <algorithm>
 #include <cstring>
+#include <optional>
 
+#include "BLI_unique_hash.hh"
+#include "DNA_action_types.h"
 #include "DNA_anim_types.h"
 #include "DNA_armature_types.h"
 #include "DNA_cachefile_types.h"
@@ -59,6 +63,9 @@
 #include "DNA_volume_types.h"
 #include "DNA_world_types.h"
 
+#include "RNA_access.hh"
+#include "RNA_prototypes.hh"
+
 #include "MEM_guardedalloc.h"
 
 #include "BLI_alloca.hh"
@@ -85,6 +92,7 @@
 #include "BKE_node_runtime.hh"
 
 #include "ED_anim_api.hh"
+#include "ED_anim_filter.hh"
 
 #include "SEQ_iterator.hh"
 #include "SEQ_modifier.hh"
@@ -95,6 +103,8 @@
 #include "ANIM_armature.hh"
 
 #include "anim_intern.hh"
+
+#include <xxhash.h>
 
 namespace blender {
 
@@ -117,7 +127,7 @@ bAction *ANIM_active_action_from_area(const Main &bmain,
     return nullptr;
   }
 
-  const SpaceAction *saction = static_cast<const SpaceAction *>(area->spacedata.first);
+  const SpaceAction *saction = area->spacedata.first_as<SpaceAction>();
   switch (eAnimEdit_Context(saction->mode)) {
     case SACTCONT_ACTION: {
       bAction *active_action = ob->adt ? ob->adt->action : nullptr;
@@ -149,6 +159,25 @@ bAction *ANIM_active_action_from_area(const Main &bmain,
 
   BLI_assert_unreachable();
   return nullptr;
+}
+
+ListBaseT<TimeMarker> *ANIM_marker_list_from_context(const bContext &C)
+{
+  ListBaseT<TimeMarker> *markers = nullptr;
+  Scene *scene = CTX_data_scene(&C);
+  if (scene) {
+    markers = &scene->markers;
+  }
+  ScrArea *area = CTX_wm_area(&C);
+  if (area->spacetype == SPACE_ACTION) {
+    bAction *action = ANIM_active_action_from_area(
+        *CTX_data_main(&C), scene, CTX_data_view_layer(&C), area, nullptr);
+    const SpaceAction *space_action = area->spacedata.first_as<SpaceAction>();
+    if (action && space_action->flag & SACTION_POSEMARKERS_SHOW) {
+      markers = &action->markers;
+    }
+  }
+  return markers;
 }
 
 /* ----------- Private Stuff - Action Editor ------------- */
@@ -184,6 +213,7 @@ static bool actedit_get_context(bAnimContext *ac, SpaceAction *saction)
   /* Set the default filters. These can be overridden later. */
   ac->filters.flag = eDopeSheet_FilterFlag(ac->ads->filterflag);
   ac->filters.flag2 = eDopeSheet_FilterFlag2(ac->ads->filterflag2);
+  ac->filters.flag &= ~ADS_FILTER_ONLYDRIVERS;
 
   ac->active_action = ANIM_active_action_from_area(
       *ac->bmain, ac->scene, ac->view_layer, ac->area, &ac->active_action_user);
@@ -194,7 +224,7 @@ static bool actedit_get_context(bAnimContext *ac, SpaceAction *saction)
       ac->datatype = ANIMCONT_ACTION;
       ac->data = ac->active_action;
 
-      if (saction->flag & SACTION_POSEMARKERS_SHOW) {
+      if (ac->active_action && (saction->flag & SACTION_POSEMARKERS_SHOW)) {
         ac->markers = &ac->active_action->markers;
       }
 
@@ -204,7 +234,7 @@ static bool actedit_get_context(bAnimContext *ac, SpaceAction *saction)
       ac->datatype = ANIMCONT_SHAPEKEY;
       ac->data = actedit_get_shapekeys(ac);
 
-      if (saction->flag & SACTION_POSEMARKERS_SHOW) {
+      if (ac->active_action && (saction->flag & SACTION_POSEMARKERS_SHOW)) {
         ac->markers = &ac->active_action->markers;
       }
 
@@ -218,11 +248,11 @@ static bool actedit_get_context(bAnimContext *ac, SpaceAction *saction)
       ac->data = &saction->ads;
       return true;
 
-    case SACTCONT_CACHEFILE: /* Cache File */ /* XXX review how this mode is handled... */
+    case SACTCONT_CACHEFILE: /* Cache File */
       /* update scene-pointer (no need to check for pinning yet, as not implemented) */
       saction->ads.source = reinterpret_cast<ID *>(ac->scene);
 
-      ac->datatype = ANIMCONT_CHANNEL;
+      ac->datatype = ANIMCONT_CACHEFILE;
       ac->data = &saction->ads;
       return true;
 
@@ -502,10 +532,10 @@ bool ANIM_animdata_can_have_greasepencil(const eAnimCont_Types type)
 #define ANIMDATA_HAS_ACTION(id) ((id)->adt && (id)->adt->action)
 
 /* quick macro to test if AnimData is usable for drivers */
-#define ANIMDATA_HAS_DRIVERS(id) ((id)->adt && (id)->adt->drivers.first)
+#define ANIMDATA_HAS_DRIVERS(id) ((id)->adt && (id)->adt->drivers.first_)
 
 /* quick macro to test if AnimData is usable for NLA */
-#define ANIMDATA_HAS_NLA(id) ((id)->adt && (id)->adt->nla_tracks.first)
+#define ANIMDATA_HAS_NLA(id) ((id)->adt && (id)->adt->nla_tracks.first_)
 
 /**
  * Quick macro to test for all three above usability tests, performing the appropriate provided
@@ -549,7 +579,8 @@ bool ANIM_animdata_can_have_greasepencil(const eAnimCont_Types type)
   { \
     if ((id)->adt) { \
       if (!(filter_mode & ANIMFILTER_CURVE_VISIBLE) || \
-          !((id)->adt->flag & ADT_CURVES_NOT_VISIBLE)) { \
+          !((id)->adt->flag & ADT_CURVES_NOT_VISIBLE)) \
+      { \
         if (filter_mode & ANIMFILTER_ANIMDATA) { \
           adtOk \
         } \
@@ -1026,9 +1057,7 @@ static bool skip_fcurve_selected_data(bAnimContext *ac,
     char bone_name[sizeof(pchan->name)];
 
     /* Only consider if F-Curve involves `pose.bones`. */
-    if (fcu->rna_path &&
-        BLI_str_quoted_substr(fcu->rna_path, "pose.bones[", bone_name, sizeof(bone_name)))
-    {
+    if (BLI_str_quoted_substr(fcu->rna_path().c_str(), "pose.bones[", bone_name)) {
       /* Get bone-name, and check if this bone is selected. */
       pchan = BKE_pose_channel_find_name(ob->pose, bone_name);
 
@@ -1060,9 +1089,7 @@ static bool skip_fcurve_selected_data(bAnimContext *ac,
     char strip_name[sizeof(strip->name)];
 
     /* Only consider if F-Curve involves `sequence_editor.strips`. */
-    if (fcu->rna_path &&
-        BLI_str_quoted_substr(fcu->rna_path, "strips_all[", strip_name, sizeof(strip_name)))
-    {
+    if (BLI_str_quoted_substr(fcu->rna_path().c_str(), "strips_all[", strip_name)) {
       /* Get strip name, and check if this strip is selected. */
       Editing *ed = seq::editing_get(scene);
       if (ed) {
@@ -1103,16 +1130,14 @@ static bool skip_fcurve_selected_data(bAnimContext *ac,
     char node_name[sizeof(node->name)];
 
     /* Check for selected nodes. */
-    if (fcu->rna_path &&
-        BLI_str_quoted_substr(fcu->rna_path, "nodes[", node_name, sizeof(node_name)))
-    {
+    if (BLI_str_quoted_substr(fcu->rna_path().c_str(), "nodes[", node_name)) {
       /* Get strip name, and check if this strip is selected. */
       node = bke::node_find_node_by_name(*ntree, node_name);
 
       /* Can only add this F-Curve if it is selected. */
       if (node) {
         if (ac->filters.flag & ADS_FILTER_ONLYSEL) {
-          if ((node->flag & NODE_SELECT) == 0) {
+          if (!node->is_selected()) {
             return true;
           }
         }
@@ -1202,15 +1227,13 @@ static bool ale_name_matches_dopesheet_filter(const bDopeSheet &ads, bAnimListEl
 /**
  * Check if F-Curve has errors and/or is disabled
  *
+ * \param path_root_ptr: Pointer to resolve the F-Curve path on. Can be a nullptr in which case the
+ * path resolve check will be skipped.
+ *
  * \return true if F-Curve has errors/is disabled
  */
-static bool fcurve_has_errors(bAnimContext *ac, const FCurve *fcu)
+static bool fcurve_has_errors(bAnimContext *ac, const PointerRNA *path_root_ptr, const FCurve *fcu)
 {
-  /* F-Curve disabled (path evaluation error). */
-  if (fcu->flag & FCURVE_DISABLED) {
-    return true;
-  }
-
   /* driver? */
   if (fcu->driver) {
     const ChannelDriver *driver = fcu->driver;
@@ -1241,12 +1264,21 @@ static bool fcurve_has_errors(bAnimContext *ac, const FCurve *fcu)
     }
   }
 
+  if (path_root_ptr) {
+    PointerRNA ptr;
+    PropertyRNA *prop;
+    if (!RNA_path_resolve_property(path_root_ptr, fcu->rna_path_parsed(), &ptr, &prop)) {
+      return true;
+    }
+  }
+
   /* no errors found */
   return false;
 }
 
 /* find the next F-Curve that is usable for inclusion */
 static FCurve *animfilter_fcurve_next(bAnimContext *ac,
+                                      ID *animated_id,
                                       FCurve *first,
                                       eAnim_ChannelType channel_type,
                                       const eAnimFilter_Flags filter_mode,
@@ -1302,8 +1334,14 @@ static FCurve *animfilter_fcurve_next(bAnimContext *ac,
 
             /* error-based filtering... */
             if ((ac->ads) && (ac->filters.flag & ADS_FILTER_ONLY_ERRORS)) {
+              /* NLA control curve paths are relative to the strip. */
+              const PointerRNA path_owner = (channel_type == ANIMTYPE_NLACURVE) ?
+                                                RNA_pointer_create_discrete(
+                                                    animated_id, RNA_NlaStrip, owner) :
+                                                RNA_id_pointer_create(animated_id);
+
               /* skip if no errors... */
-              if (!fcurve_has_errors(ac, fcu)) {
+              if (!fcurve_has_errors(ac, &path_owner, fcu)) {
                 continue;
               }
             }
@@ -1344,8 +1382,8 @@ static size_t animfilter_fcurves(bAnimContext *ac,
    *    so that we can keep going through the rest of the F-Curve list without an eternal loop.
    *    Back to step 2 :)
    */
-  for (fcu = first;
-       (fcu = animfilter_fcurve_next(ac, fcu, fcurve_type, filter_mode, owner, owner_id));
+  for (fcu = first; (fcu = animfilter_fcurve_next(
+                         ac, owner_id, fcu, fcurve_type, filter_mode, owner, owner_id));
        fcu = fcu->next)
   {
     if (fcurve_type == ANIMTYPE_NLACURVE) [[unlikely]] {
@@ -1415,6 +1453,8 @@ static size_t animfilter_fcurves_span(bAnimContext *ac,
   size_t num_items = 0;
   BLI_assert(animated_id);
 
+  const PointerRNA animated_id_ptr = RNA_id_pointer_create(animated_id);
+
   const bool active_matters = filter_mode & ANIMFILTER_ACTIVE;
   const bool selection_matters = fcurve_span_selection_matters(filter_mode);
   const bool must_be_selected = fcurve_span_must_be_selected(filter_mode);
@@ -1441,7 +1481,7 @@ static size_t animfilter_fcurves_span(bAnimContext *ac,
     if (visibility_matters && !(fcu->flag & FCURVE_VISIBLE)) {
       continue;
     }
-    if (show_only_errors && !fcurve_has_errors(ac, fcu)) {
+    if (show_only_errors && !fcurve_has_errors(ac, &animated_id_ptr, fcu)) {
       continue;
     }
     if (skip_fcurve_selected_data(ac, fcu, animated_id, filter_mode)) {
@@ -1787,11 +1827,11 @@ static size_t animfilter_nla(bAnimContext *ac,
     }
 
     /* first track to include will be the last one if we're filtering by channels */
-    first = static_cast<NlaTrack *>(adt->nla_tracks.last);
+    first = adt->nla_tracks.last();
   }
   else {
     /* first track to include will the first one (as per normal) */
-    first = static_cast<NlaTrack *>(adt->nla_tracks.first);
+    first = adt->nla_tracks.first();
   }
 
   /* loop over NLA Tracks -
@@ -1871,7 +1911,7 @@ static size_t animfilter_nla_controls(bAnimContext *ac,
          * is the same as owner of animation data. */
         tmp_items += animfilter_fcurves(ac,
                                         &tmp_data,
-                                        static_cast<FCurve *>(strip.fcurves.first),
+                                        strip.fcurves.first(),
                                         ANIMTYPE_NLACURVE,
                                         filter_mode,
                                         &strip,
@@ -1932,14 +1972,8 @@ static size_t animfilter_block_data(bAnimContext *ac,
           items += animfilter_nla(ac, anim_data, adt, filter_mode, id);
         },
         { /* Drivers */
-          items += animfilter_fcurves(ac,
-                                      anim_data,
-                                      static_cast<FCurve *>(adt->drivers.first),
-                                      ANIMTYPE_FCURVE,
-                                      filter_mode,
-                                      nullptr,
-                                      id,
-                                      id);
+          items += animfilter_fcurves(
+              ac, anim_data, adt->drivers.first(), ANIMTYPE_FCURVE, filter_mode, nullptr, id, id);
         },
         { /* NLA Control Keyframes */
           items += animfilter_nla_controls(ac, anim_data, adt, filter_mode, id);
@@ -1986,7 +2020,7 @@ static size_t animdata_filter_shapekey(bAnimContext *ac,
       /* loop through the channels adding ShapeKeys as appropriate */
       for (KeyBlock &kb : key->block) {
         /* skip the first one, since that's the non-animatable basis */
-        if (&kb == key->block.first) {
+        if (&kb == key->block.first_) {
           continue;
         }
 
@@ -2019,8 +2053,8 @@ static size_t animdata_filter_shapekey(bAnimContext *ac,
 
       Vector<FCurve *> key_fcurves;
       for (FCurve *fcurve : fcurves_for_action_slot(action, key->adt->slot_handle)) {
-        if (STREQ(fcurve->rna_path, "eval_time") ||
-            BLI_str_endswith(fcurve->rna_path, ".interpolation"))
+        if (fcurve->rna_path() == "eval_time" ||
+            BLI_str_endswith(fcurve->rna_path().c_str(), ".interpolation"))
         {
           key_fcurves.append(fcurve);
         }
@@ -2536,7 +2570,7 @@ static size_t animdata_filter_ds_nodetree(bAnimContext *ac,
   for (bNode *node : ntree->all_nodes()) {
     if (node->is_group()) {
       if (node->id) {
-        if ((ac->filters.flag & ADS_FILTER_ONLYSEL) && (node->flag & NODE_SELECT) == 0) {
+        if ((ac->filters.flag & ADS_FILTER_ONLYSEL) && !node->is_selected()) {
           continue;
         }
         /* Recurse into the node group */
@@ -2828,6 +2862,14 @@ static void animfilter_modifier_idpoin_cb(void *afm_ptr,
         afm->items += animdata_filter_ds_nodetree(
             afm->ac, &afm->tmp_data, owner_id, node_tree, afm->filter_mode);
       }
+      break;
+    }
+    case ID_CF: {
+      CacheFile *cache_file = id_cast<CacheFile *>(id);
+      BLI_assert(afm->ac->ads == afm->ads);
+      afm->items += animdata_filter_ds_cachefile(
+          afm->ac, &afm->tmp_data, cache_file, afm->filter_mode);
+      break;
     }
 
     /* TODO: images? */
@@ -3270,7 +3312,7 @@ static size_t animdata_filter_dopesheet_ob(bAnimContext *ac,
     }
 
     /* modifiers */
-    if ((ob->modifiers.first) && !(ads_filterflag & ADS_FILTER_NOMODIFIERS)) {
+    if ((ob->modifiers.first_) && !(ads_filterflag & ADS_FILTER_NOMODIFIERS)) {
       tmp_items += animdata_filter_ds_modifiers(ac, &tmp_data, ob, filter_mode);
     }
 
@@ -3285,7 +3327,7 @@ static size_t animdata_filter_dopesheet_ob(bAnimContext *ac,
     }
 
     /* particles */
-    if ((ob->particlesystem.first) && !(ads_filterflag & ADS_FILTER_NOPART)) {
+    if ((ob->particlesystem.first_) && !(ads_filterflag & ADS_FILTER_NOPART)) {
       tmp_items += animdata_filter_ds_particles(ac, &tmp_data, ob, filter_mode);
     }
 
@@ -3440,7 +3482,6 @@ static size_t animdata_filter_dopesheet_scene(bAnimContext *ac,
 
   /* filter data contained under object first */
   BEGIN_ANIMFILTER_SUBCHANNELS (EXPANDED_SCEC(sce)) {
-    bNodeTree *ntree = sce->compositing_node_group;
     World *wo = sce->world;
     Editing *ed = sce->ed;
 
@@ -3455,9 +3496,18 @@ static size_t animdata_filter_dopesheet_scene(bAnimContext *ac,
     }
 
     /* nodetree */
-    if ((ntree) && !(ac->filters.flag & ADS_FILTER_NONTREE)) {
-      tmp_items += animdata_filter_ds_nodetree(
-          ac, &tmp_data, reinterpret_cast<ID *>(sce), ntree, filter_mode);
+    if (!(ac->filters.flag & ADS_FILTER_NONTREE)) {
+      VectorSet<bNodeTree *> node_trees;
+      for (SceneCompositorEffect &effect : sce->compositor_effects) {
+        if (!effect.node_group || ID_MISSING(effect.node_group)) {
+          continue;
+        }
+        node_trees.add(effect.node_group);
+      }
+      for (bNodeTree *node_tree : node_trees) {
+        tmp_items += animdata_filter_ds_nodetree(
+            ac, &tmp_data, reinterpret_cast<ID *>(sce), node_tree, filter_mode);
+      }
     }
 
     /* VSE strip node trees. */
@@ -3717,7 +3767,7 @@ static size_t animdata_filter_dopesheet(bAnimContext *ac,
     return 0;
   }
 
-  /* augment the filter-flags with settings based on the dopesheet filterflags
+  /* augment the filter-flags with settings based on the dopesheet `filterflag`
    * so that some temp settings can get added automagically...
    */
   if (ac->filters.flag & ADS_FILTER_SELEDIT) {
@@ -3760,7 +3810,7 @@ static size_t animdata_filter_dopesheet(bAnimContext *ac,
   BKE_view_layer_synced_ensure(*ac->bmain, scene, view_layer);
   ListBaseT<Base> *object_bases = BKE_view_layer_object_bases_get(view_layer);
   if ((filter_mode & ANIMFILTER_LIST_CHANNELS) && !(ads->flag & ADS_FLAG_NO_DB_SORT) &&
-      (object_bases->first != object_bases->last))
+      (object_bases->first_ != object_bases->last()))
   {
     /* Filter list of bases (i.e. objects), sort them, then add their contents normally... */
     /* TODO: Cache the old sorted order - if the set of bases hasn't changed, don't re-sort... */
@@ -3865,6 +3915,9 @@ static size_t animdata_filter_animchan(bAnimContext *ac,
   /* data to filter depends on channel type */
   /* NOTE: only common channel-types have been handled for now. More can be added as necessary */
   switch (channel->type) {
+    case ANIMTYPE_NONE:
+      return 0;
+
     case ANIMTYPE_SUMMARY:
       items += animdata_filter_dopesheet(ac, anim_data, filter_mode);
       break;
@@ -4026,6 +4079,14 @@ size_t ANIM_animdata_filter(bAnimContext *ac,
       }
       break;
     }
+    case ANIMCONT_CACHEFILE: {
+      if (animdata_filter_dopesheet_summary(ac, anim_data, filter_mode, &items)) {
+        for (CacheFile &cache_file : ac->bmain->cachefiles) {
+          items += animdata_filter_ds_cachefile(ac, anim_data, &cache_file, filter_mode);
+        }
+      }
+      break;
+    }
 
     /* DopeSheet Based Modes */
     case ANIMCONT_DOPESHEET: /* 'DopeSheet Editor' */
@@ -4098,5 +4159,258 @@ size_t ANIM_animdata_filter(bAnimContext *ac,
 }
 
 /* ************************************************************ */
+
+namespace ed::animfilter {
+
+ChannelArena::~ChannelArena()
+{
+  /* Call all the destructors of the channels. */
+  for (DataChannel *channel : this->data_channels) {
+    channel->~DataChannel();
+  }
+  for (SummaryChannel *channel : this->summary_channels) {
+    channel->~SummaryChannel();
+  }
+}
+
+ChannelArena::ChannelArena(ChannelArena &&other)
+    : active_channel_ident_(std::move(other.active_channel_ident_)),
+      data_channels(std::move(other.data_channels)),
+      summary_channels(std::move(other.summary_channels)),
+      filters(std::move(other.filters)),
+      grouping_params(std::move(other.grouping_params)),
+      datachannel_hash(std::move(other.datachannel_hash))
+{
+  /* active_channel_ is intentionally kept at its default value here. */
+  allocator_.transfer_ownership_from(other.allocator_);
+}
+
+ChannelArena &ChannelArena::operator=(ChannelArena &&other)
+{
+  /* Destroy existing channels before taking ownership of new ones. */
+  for (DataChannel *channel : this->data_channels) {
+    channel->~DataChannel();
+  }
+  for (SummaryChannel *channel : this->summary_channels) {
+    channel->~SummaryChannel();
+  }
+
+  /* active_channel_ is a derived value, and points to the active channel. Since channels are moved
+   * here, I (Sybren) don't think we should retain this pointer. Or maybe we should? */
+  this->active_channel_.reset();
+
+  this->data_channels = std::move(other.data_channels);
+  this->summary_channels = std::move(other.summary_channels);
+  this->filters = std::move(other.filters);
+  this->grouping_params = std::move(other.grouping_params);
+  this->datachannel_hash = std::move(other.datachannel_hash);
+  this->active_channel_ident_ = std::move(other.active_channel_ident_);
+  allocator_.transfer_ownership_from(other.allocator_);
+  return *this;
+}
+
+void ChannelArena::mark_channel_data_dirty()
+{
+  for (DataChannel *chan : this->data_channels) {
+    chan->flags() |= ANIM_CHANNEL_DIRTY_DATA | ANIM_CHANNEL_DIRTY_SETTINGS;
+  }
+  for (SummaryChannel *chan : this->summary_channels) {
+    chan->flags() |= ANIM_CHANNEL_DIRTY_DATA | ANIM_CHANNEL_DIRTY_SETTINGS;
+  }
+}
+
+void ChannelArena::compute_datachannel_hash()
+{
+  /* Grouping re-orders the data channels, which changes the resulting hash, so this should be
+   * called before grouping happens, and only then. */
+  BLI_assert_msg(this->datachannel_hash == UniqueHash{},
+                 "compute_data_channel_hash() should only be called once");
+
+  /* Mix with a non-zero value, to be able to distinguish between "not computed" (invalid state
+   * for comparisons) and "no data channels" (valid state). This particular value is 'Laksa' (one
+   * of Sybren's cats) encoded as UTF-8 and reinterpreted as big-endian integer.
+   *
+   * This is just a defensive measure, as the currently used hash (128-bit XX-hash) doesn't
+   * actually hash an empty vector to zero. */
+  UniqueHashBytes hash_bytes;
+  hash_bytes.add(0x4c616b7361);
+
+  for (const DataChannel *channel : this->data_channels) {
+    channel->datachannel_hash(hash_bytes);
+  }
+
+  const XXH128_hash_t xxhash = XXH3_128bits(hash_bytes.data.data(), hash_bytes.data.size());
+  const UniqueHash hash{xxhash.low64, xxhash.high64};
+  this->datachannel_hash = hash;
+}
+
+bool ChannelArena::is_same_as(const ChannelArena &other) const
+{
+  /* If the hash is zero, that means it was never computed, which indicates a bug. */
+  BLI_assert(this->datachannel_hash != UniqueHash{});
+  BLI_assert(other.datachannel_hash != UniqueHash{});
+
+  return this->datachannel_hash == other.datachannel_hash &&
+         this->data_channels.size() == other.data_channels.size() &&
+         this->grouping_params == other.grouping_params && this->filters == other.filters;
+}
+
+std::optional<ChannelIdentifier> ChannelArena::active_channel_identifier() const
+{
+  return this->active_channel_ident_;
+}
+void ChannelArena::active_channel_identifier_set(
+    const std::optional<ChannelIdentifier> channel_identifier)
+{
+  this->active_channel_ident_ = channel_identifier;
+  this->active_channel_.reset();
+}
+
+AnimationChannel *ChannelArena::channel_for_identifier(const ChannelIdentifier &identifier)
+{
+  /* There are likely to be less summary channels than data channels, so search those first. */
+  for (AnimationChannel *chan : this->summary_channels) {
+    if (chan->identifier() == identifier) {
+      return chan;
+    }
+  }
+
+  for (DataChannel *chan : this->data_channels) {
+    if (chan->data_type() == DataChannelType::SENTINEL) {
+      /* Sentinel channels should never be returned, because they're not "real" channels. */
+      continue;
+    }
+
+    if (chan->identifier() == identifier) {
+      return chan;
+    }
+  }
+
+  return nullptr;
+}
+
+AnimationChannel *ChannelArena::active_channel()
+{
+  /* If the active channel was already found, use the cached pointer. This is necessary for things
+   * like context.active_action, because that needs the active channel and can be requested
+   * multiple times per repaint. Doing a linear scan through all channels for each of those would
+   * be inefficient. */
+  if (this->active_channel_.has_value()) {
+    return *this->active_channel_;
+  }
+
+  if (this->active_channel_ident_) {
+    /* This lookup can fail -> sets active_channel_ = nullptr, giving it a value. */
+    this->active_channel_ = this->channel_for_identifier(*this->active_channel_ident_);
+  }
+  else {
+    /* Without an identifier, there will never be an active channel. */
+    this->active_channel_ = nullptr;
+  }
+  return this->active_channel_.value_or(nullptr);
+}
+
+static const AnimationChannel *get_channel_by_index_recursive(const AnimationChannel &channel,
+                                                              int &current_index,
+                                                              const int search_index)
+{
+  if (current_index == search_index) {
+    return &channel;
+  }
+  current_index++;
+  if (channel.type() != AnimationChannelType::SUMMARY) {
+    return nullptr;
+  }
+
+  const SummaryChannel &summary = static_cast<const SummaryChannel &>(channel);
+  if (summary.is_collapsed()) {
+    return nullptr;
+  }
+  const AnimationChannel *result = nullptr;
+  for (const AnimationChannel *child : summary.children()) {
+    result = get_channel_by_index_recursive(*child, current_index, search_index);
+    if (result) {
+      break;
+    }
+  }
+  return result;
+}
+
+AnimationChannel *get_channel_by_index(const SummaryChannel *root,
+                                       const bool visit_root,
+                                       const int search_index)
+{
+  if (search_index < 0 || !root) {
+    return nullptr;
+  }
+  int current_index = 0;
+  const AnimationChannel *channel = nullptr;
+  if (visit_root) {
+    channel = get_channel_by_index_recursive(*root, current_index, search_index);
+  }
+  else {
+    for (AnimationChannel *child : root->children()) {
+      channel = get_channel_by_index_recursive(*child, current_index, search_index);
+      if (channel) {
+        break;
+      }
+    }
+  }
+  /* Just because this function wasn't allowed to change `root`, doesn't mean the caller isn't
+   * allowed to change the channel itself. */
+  return const_cast<AnimationChannel *>(channel);
+}
+
+void sync_dopesheet(const bDopeSheet &from, bDopeSheet &to)
+{
+  /* This does a straight copy of the flags. If it should turn out that some editors should not
+   * have certain flags set, it's better so fix it so the editor ignores the flag instead of not
+   * syncing it here. */
+  to.filterflag = from.filterflag;
+  to.filterflag2 = from.filterflag2;
+  to.flag = from.flag;
+  to.filter_grp = from.filter_grp;
+  STRNCPY(to.searchstr, from.searchstr);
+}
+
+void sync_runtime(const AnimfilterSpaceRuntime &from, AnimfilterSpaceRuntime &to)
+{
+  to.active_channel_ident = from.active_channel_ident;
+
+  /* Update the cached ChannelArena on the 'to' runtime. */
+  if (to.channel_arena) {
+    /* ChannelArena gets the active channel identifier on creation, so if it already exists, it
+     * needs to be told about the new one. */
+    to.channel_arena->active_channel_identifier_set(from.active_channel_ident);
+  }
+}
+
+static ARegion *find_region_type(const ListBaseT<ARegion> &regionbase, const eRegion_Type type)
+{
+  /* Not using BKE_area_find_region_type because that assumes the space is active in the area. */
+  for (ARegion &region : regionbase) {
+    if (region.regiontype == type) {
+      return &region;
+    }
+  }
+  return nullptr;
+}
+
+void sync_region_sizes(const ListBaseT<ARegion> &from, ListBaseT<ARegion> &to)
+{
+  const ARegion *from_channel_region = find_region_type(from, RGN_TYPE_CHANNELS);
+  ARegion *to_channel_region = find_region_type(to, RGN_TYPE_CHANNELS);
+  if (from_channel_region && to_channel_region) {
+    to_channel_region->winx = from_channel_region->winx;
+    to_channel_region->winy = from_channel_region->winy;
+    to_channel_region->sizex = from_channel_region->sizex;
+    to_channel_region->sizey = from_channel_region->sizey;
+  }
+
+  /* The same logic as above doesn't work for copying the N-panel size, would be great though to
+   * make switching between Graph Editor and Dope Sheet less flickery. */
+}
+
+}  // namespace ed::animfilter
 
 }  // namespace blender

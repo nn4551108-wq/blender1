@@ -45,6 +45,8 @@
 
 #include "NOD_shader.h"
 
+#include "GPU_material.hh"
+
 #include "node_common.h"
 #include "node_exec.hh"
 #include "node_shader_util.hh"
@@ -159,8 +161,8 @@ static bool shader_validate_link(eNodeSocketDatatype from, eNodeSocketDatatype t
   if (from == SOCK_SHADER) {
     return to == SOCK_SHADER;
   }
-  if (ELEM(to, SOCK_BUNDLE, SOCK_CLOSURE, SOCK_MENU) ||
-      ELEM(from, SOCK_BUNDLE, SOCK_CLOSURE, SOCK_MENU))
+  if (ELEM(to, SOCK_BUNDLE, SOCK_CLOSURE, SOCK_MENU, SOCK_STRING) ||
+      ELEM(from, SOCK_BUNDLE, SOCK_CLOSURE, SOCK_MENU, SOCK_STRING))
   {
     return from == to;
   }
@@ -168,7 +170,7 @@ static bool shader_validate_link(eNodeSocketDatatype from, eNodeSocketDatatype t
 }
 
 static bool shader_node_tree_socket_type_valid(bke::bNodeTreeType * /*ntreetype*/,
-                                               bke::bNodeSocketType *socket_type)
+                                               const bke::bNodeSocketType *socket_type)
 {
   return bke::node_is_static_socket_type(*socket_type) && ELEM(socket_type->type,
                                                                SOCK_FLOAT,
@@ -179,7 +181,8 @@ static bool shader_node_tree_socket_type_valid(bke::bNodeTreeType * /*ntreetype*
                                                                SOCK_SHADER,
                                                                SOCK_BUNDLE,
                                                                SOCK_CLOSURE,
-                                                               SOCK_MENU);
+                                                               SOCK_MENU,
+                                                               SOCK_STRING);
 }
 
 bke::bNodeTreeType *ntreeType_Shader;
@@ -680,6 +683,7 @@ static void ntree_shader_weight_tree_invert(bNodeTree *ntree, bNode *output_node
             case SH_NODE_BSDF_GLOSSY:
             case SH_NODE_BSDF_HAIR_PRINCIPLED:
             case SH_NODE_BSDF_HAIR:
+            case SH_NODE_BSDF_OPEN_PBR:
             case SH_NODE_BSDF_PRINCIPLED:
             case SH_NODE_BSDF_RAY_PORTAL:
             case SH_NODE_BSDF_REFRACTION:
@@ -690,6 +694,7 @@ static void ntree_shader_weight_tree_invert(bNodeTree *ntree, bNode *output_node
             case SH_NODE_EEVEE_SPECULAR:
             case SH_NODE_EMISSION:
             case SH_NODE_HOLDOUT:
+            case SH_NODE_LIGHT_ACCUMULATION:
             case SH_NODE_SUBSURFACE_SCATTERING:
             case SH_NODE_VOLUME_ABSORPTION:
             case SH_NODE_VOLUME_PRINCIPLED:
@@ -742,6 +747,7 @@ static bool closure_node_filter(const bNode *node)
     case SH_NODE_BSDF_GLOSSY:
     case SH_NODE_BSDF_HAIR_PRINCIPLED:
     case SH_NODE_BSDF_HAIR:
+    case SH_NODE_BSDF_OPEN_PBR:
     case SH_NODE_BSDF_PRINCIPLED:
     case SH_NODE_BSDF_RAY_PORTAL:
     case SH_NODE_BSDF_REFRACTION:
@@ -973,6 +979,172 @@ static void ntree_shader_pruned_unused(bNodeTree *ntree, bNode *output_node)
   }
 }
 
+static bool is_material_lighting_node(bNode &node)
+{
+  return ELEM(node.type_legacy,
+              SH_NODE_LIGHT_ACCUMULATION,
+              SH_NODE_LIGHT_INFO,
+              SH_NODE_LIGHT_EVALUATION,
+              SH_NODE_SHADOW_RAYCAST) ||
+         (node.type_legacy == SH_NODE_ATTRIBUTE &&
+          static_cast<NodeShaderAttribute *>(node.storage)->type == SHD_ATTRIBUTE_LIGHT) ||
+         (node.type_legacy == SH_NODE_VECT_TRANSFORM &&
+          ELEM(SHD_VECT_TRANSFORM_SPACE_LIGHT,
+               static_cast<NodeShaderVectTransform *>(node.storage)->convert_from,
+               static_cast<NodeShaderVectTransform *>(node.storage)->convert_to));
+}
+
+static bool ntree_shader_setup_custom_lighting_zone(bNodeTree *ntree)
+{
+  /* Safeguard to not emit a LIGHT_ITER_INTERNAL_INPUT without a LIGHT_ITER_INTERNAL_OUTPUT raising
+   * an assert in the shader dead code optimization. */
+  bool has_light_accumulation = false;
+  for (bNode &node : ntree->nodes) {
+    if (is_material_lighting_node(node)) {
+      has_light_accumulation = true;
+      break;
+    }
+  }
+
+  if (!has_light_accumulation) {
+    return false;
+  }
+
+  bNode *zone_input = bke::node_add_static_node(
+      nullptr, *ntree, SH_NODE_LIGHT_ITER_INTERNAL_INPUT);
+  bNode *zone_output = bke::node_add_static_node(
+      nullptr, *ntree, SH_NODE_LIGHT_ITER_INTERNAL_OUTPUT);
+  zone_input->custom3 = *reinterpret_cast<float *>(&zone_output->identifier);
+
+  bNodeSocket *zone_in_socket_in = nullptr;
+  bNodeSocket *zone_in_socket_out = nullptr;
+  bNodeSocket *zone_out_socket_in = nullptr;
+  bNodeSocket *zone_out_socket_out = nullptr;
+
+  auto add_zone_io = [&](eNodeSocketDatatype socket_type) {
+    zone_in_socket_in = bke::node_add_static_socket(
+        *ntree, *zone_input, SOCK_IN, socket_type, PROP_NONE, "LightZoneIO", "LightZoneIO");
+    zone_in_socket_out = bke::node_add_static_socket(
+        *ntree, *zone_input, SOCK_OUT, socket_type, PROP_NONE, "LightZoneIO", "LightZoneIO");
+    zone_out_socket_in = bke::node_add_static_socket(
+        *ntree, *zone_output, SOCK_IN, socket_type, PROP_NONE, "LightZoneIO", "LightZoneIO");
+    zone_out_socket_out = bke::node_add_static_socket(
+        *ntree, *zone_output, SOCK_OUT, socket_type, PROP_NONE, "LightZoneIO", "LightZoneIO");
+  };
+
+  auto is_light_accumulation_aov = [&](bNode &node) {
+    if (node.type_legacy != SH_NODE_OUTPUT_AOV) {
+      return false;
+    }
+    bool has_lighting_inputs = false;
+    auto detect_lighting_node = [](bNode *node, bNode * /*to_node*/, void *userdata) -> bool {
+      if (is_material_lighting_node(*node)) {
+        *reinterpret_cast<bool *>(userdata) = true;
+        return false;
+      }
+      return true;
+    };
+    bke::node_chain_iterator_backwards(
+        ntree, &node, detect_lighting_node, &has_lighting_inputs, 0);
+    return has_lighting_inputs;
+  };
+
+  Map<bNodeSocket *, bNodeSocket *> accumulation_out_to_zone_out;
+
+  for (bNode &node : ntree->nodes) {
+    if (is_light_accumulation_aov(node)) {
+      /* Intercept the AOV input, and accumulate it inside the Light Zone through a Zone IO
+       * variable and a Mix (Add) node. */
+      bNodeLink *aov_link = ntree_shader_node_find_input(&node, "Color")->link;
+      bool color_aov = aov_link;
+      if (!color_aov) {
+        aov_link = ntree_shader_node_find_input(&node, "Value")->link;
+      }
+
+      add_zone_io(color_aov ? SOCK_RGBA : SOCK_FLOAT);
+      /* The Mix node ignores the blend type in Float mode, so use a Math node to add values. */
+      bNode *add_node = bke::node_add_static_node(
+          nullptr, *ntree, color_aov ? SH_NODE_MIX : SH_NODE_MATH);
+      if (color_aov) {
+        NodeShaderMix &add_settings = *reinterpret_cast<NodeShaderMix *>(add_node->storage);
+        add_settings.data_type = SOCK_RGBA;
+        add_settings.blend_type = MA_RAMP_ADD;
+        ntree_shader_node_find_input(add_node, "Factor_Float")
+            ->default_value_typed<blender::bNodeSocketValueFloat>()
+            ->value = 1.0f;
+      }
+      else {
+        add_node->custom1 = NODE_MATH_ADD;
+      }
+
+      bke::node_add_link(*ntree,
+                         *zone_input,
+                         *zone_in_socket_out,
+                         *add_node,
+                         *ntree_shader_node_find_input(add_node, color_aov ? "A_Color" : "Value"));
+      bke::node_add_link(
+          *ntree,
+          *add_node,
+          *ntree_shader_node_find_output(add_node, color_aov ? "Result_Color" : "Value"),
+          *zone_output,
+          *zone_out_socket_in);
+      bke::node_add_link(
+          *ntree,
+          *aov_link->fromnode,
+          *aov_link->fromsock,
+          *add_node,
+          *ntree_shader_node_find_input(add_node, color_aov ? "B_Color" : "Value_001"));
+      aov_link->fromnode = zone_output;
+      aov_link->fromsock = zone_out_socket_out;
+
+      continue;
+    }
+
+    if (!is_material_lighting_node(node)) {
+      continue;
+    }
+
+    /* Connect LightIndex socket */
+    bke::node_add_link(*ntree,
+                       *zone_input,
+                       *ntree_shader_node_output_get(zone_input, 0),
+                       node,
+                       *ntree_shader_node_find_input(&node, "LightIndex"));
+
+    if (node.type_legacy != SH_NODE_LIGHT_ACCUMULATION) {
+      continue;
+    }
+
+    /* Connect accumulation result to the zone output node.
+     * Create one zone IO for each Light Accumulation node. */
+    add_zone_io(SOCK_SHADER);
+
+    bNodeSocket &accumulation_out = *ntree_shader_node_output_get(&node, 0);
+    bke::node_add_link(*ntree, node, accumulation_out, *zone_output, *zone_out_socket_in);
+    accumulation_out_to_zone_out.add(&accumulation_out, zone_out_socket_out);
+  }
+
+  Vector<bNodeLink *> links_to_remove;
+  for (bNodeLink &link : ntree->links) {
+    if (link.fromnode->type_legacy == SH_NODE_LIGHT_ACCUMULATION &&
+        link.tonode->type_legacy != SH_NODE_LIGHT_ITER_INTERNAL_OUTPUT)
+    {
+      bke::node_add_link(*ntree,
+                         *zone_output,
+                         *accumulation_out_to_zone_out.lookup(link.fromsock),
+                         *link.tonode,
+                         *link.tosock);
+      links_to_remove.append(&link);
+    }
+  }
+
+  for (bNodeLink *link : links_to_remove) {
+    bke::node_remove_link(ntree, *link);
+  }
+
+  return true;
+}
+
 void ntreeGPUMaterialNodes(bNodeTree *localtree, GPUMaterial *mat)
 {
   bNodeTreeExec *exec;
@@ -988,6 +1160,10 @@ void ntreeGPUMaterialNodes(bNodeTree *localtree, GPUMaterial *mat)
     if (output != nullptr) {
       ntree_shader_shader_to_rgba_branches(localtree);
       ntree_shader_weight_tree_invert(localtree, output);
+    }
+    /* AOVs may need a lighting zone even when there's no Material Output node. */
+    if (ntree_shader_setup_custom_lighting_zone(localtree)) {
+      GPU_material_flag_set(mat, GPU_MATFLAG_LIGHTING);
     }
   }
 

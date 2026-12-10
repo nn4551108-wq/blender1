@@ -47,6 +47,24 @@ TEST(shader_tool, Parser)
   }
   {
     string input = R"(
+template<typename F>;
+template<test<>>;
+template<>;
+template test<1, 2>;
+a << b;
+a >> b;
+a >= b;
+a == b;
+a <= b;
+a <<= b;
+a >>= b;
+)";
+    string expect = R"(
+t<BA>;t<A<>>;t<>;tA<1,1>;AwA;AWA;AGA;AEA;ALA;A5A;A6A;)";
+    EXPECT_EQ(Lexer(input, err_handler).token_types_str(), expect);
+  }
+  {
+    string input = R"(
 struct T {
     int t = 1;
 };
@@ -185,10 +203,37 @@ int b = 0;
 int a = 0;
 #endif
 )";
-    string error;
-    string output = process_test_string(input, error);
+    auto [output, _, error] = process_test_string(input);
     EXPECT_EQ(output, expect);
     EXPECT_EQ(error, "");
+  }
+}
+
+TEST(shader_tool, Comments)
+{
+  /* A multi-line comment opener inside a single-line comment must be ignored (see #166395). */
+  {
+    string input = R"(
+float a = 1.0; //* comment
+float b = 2.0; // textures/*.png
+float c = 3.0; /* block // comment */
+)";
+    string expect = R"(
+float a = 1.0;
+float b = 2.0;
+float c = 3.0;
+)";
+    auto [output, _, error] = process_test_string(input, Language::GLSL);
+    EXPECT_EQ(output, expect);
+    EXPECT_EQ(error, "");
+  }
+  /* A malformed comment must be reported as an error instead of throwing. */
+  {
+    string input = R"(
+float a = 1.0; /* never closed
+)";
+    auto [output, _, error] = process_test_string(input, Language::GLSL);
+    EXPECT_EQ(error, "Malformed multi-line comment.");
   }
 }
 

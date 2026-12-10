@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup fn
+ */
+
 #include "BLI_array_utils.hh"
 #include "BLI_map.hh"
 #include "BLI_multi_value_map.hh"
@@ -99,7 +103,7 @@ static Vector<GVArray> get_field_context_inputs(ResourceScope &scope,
   Vector<GVArray> field_context_inputs;
   for (const GFieldRef &input_field : field_inputs) {
     const FieldInput &field_input = *std::get<GFieldRef::Input>(input_field.variant()).node;
-    GVArray varray = context.get_varray_for_input(field_input, mask, scope);
+    GVArray varray = std::get<GVArray>(context.get_values_for_input(field_input, mask, scope));
     if (!varray) {
       const CPPType &type = field_input.cpp_type();
       varray = GVArray::from_single_default(type, mask.min_array_size());

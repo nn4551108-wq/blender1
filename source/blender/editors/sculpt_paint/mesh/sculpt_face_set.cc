@@ -174,7 +174,7 @@ bke::SpanAttributeWriter<int> ensure_face_sets_mesh(Mesh &mesh)
     attributes.add<int>(".sculpt_face_set", bke::AttrDomain::Face, bke::AttributeInitValue(1));
     mesh.face_sets_color_default = 1;
   }
-  return attributes.lookup_or_add_for_write_span<int>(".sculpt_face_set", bke::AttrDomain::Face);
+  return attributes.ensure_for_write_span<int>(".sculpt_face_set", bke::AttrDomain::Face);
 }
 
 int ensure_face_sets_bmesh(Object &object)
@@ -379,9 +379,9 @@ static void clear_face_sets(const Depsgraph &depsgraph, Object &object, const In
     node_mask.foreach_index(
         [&](const int i) {
           const Span<int> faces = nodes[i].faces();
-          if (std::any_of(faces.begin(), faces.end(), [&](const int face) {
-                return face_sets[face] != default_face_set;
-              }))
+          if (std::any_of(faces.begin(),
+                          faces.end(),
+                          [&](const int face) { return face_sets[face] != default_face_set; }))
           {
             undo::push_node(depsgraph, object, &nodes[i], undo::Type::FaceSet);
             node_changed[i] = true;
@@ -397,9 +397,9 @@ static void clear_face_sets(const Depsgraph &depsgraph, Object &object, const In
           Vector<int> &face_indices = all_face_indices.local();
           const Span<int> faces = bke::pbvh::node_face_indices_calc_grids(
               *ss.subdiv_ccg, nodes[i], face_indices);
-          if (std::any_of(faces.begin(), faces.end(), [&](const int face) {
-                return face_sets[face] != default_face_set;
-              }))
+          if (std::any_of(faces.begin(),
+                          faces.end(),
+                          [&](const int face) { return face_sets[face] != default_face_set; }))
           {
             undo::push_node(depsgraph, object, &nodes[i], undo::Type::FaceSet);
             node_changed[i] = true;
@@ -418,7 +418,7 @@ static wmOperatorStatus create_op_exec(bContext *C, wmOperator *op)
   Object &object = *CTX_data_active_object(C);
   Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
 
-  const CreateMode mode = CreateMode(RNA_enum_get(op->ptr, "mode"));
+  const CreateMode mode = RNA_enum_get<CreateMode>(op->ptr, "mode");
 
   const View3D *v3d = CTX_wm_view3d(C);
   const Base *base = CTX_data_active_base(C);
@@ -437,7 +437,7 @@ static wmOperatorStatus create_op_exec(bContext *C, wmOperator *op)
   Mesh &mesh = *id_cast<Mesh *>(object.data);
   const bke::AttributeAccessor attributes = mesh.attributes();
 
-  BKE_sculpt_update_object_for_edit(&depsgraph, &object, false);
+  BKE_sculptsession_update_for_edit(&depsgraph, &object, false);
 
   undo::push_begin(scene, object, op);
 
@@ -717,7 +717,7 @@ static wmOperatorStatus init_op_exec(bContext *C, wmOperator *op)
   Object &ob = *CTX_data_active_object(C);
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
 
-  const InitMode mode = InitMode(RNA_enum_get(op->ptr, "mode"));
+  const InitMode mode = RNA_enum_get<InitMode>(op->ptr, "mode");
 
   const View3D *v3d = CTX_wm_view3d(C);
   const Base *base = CTX_data_active_base(C);
@@ -727,7 +727,7 @@ static wmOperatorStatus init_op_exec(bContext *C, wmOperator *op)
 
   ed::sculpt_paint::face_set_overlay_check(*C, *op);
 
-  BKE_sculpt_update_object_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   /* Dyntopo not supported. */
@@ -920,7 +920,7 @@ static void face_hide_update(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   Mesh &mesh = *id_cast<Mesh *>(object.data);
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
-  bke::SpanAttributeWriter<bool> hide_poly = attributes.lookup_or_add_for_write_span<bool>(
+  bke::SpanAttributeWriter<bool> hide_poly = attributes.ensure_for_write_span<bool>(
       ".hide_poly", bke::AttrDomain::Face);
 
   struct TLS {
@@ -1009,7 +1009,7 @@ static wmOperatorStatus change_visibility_exec(bContext *C, wmOperator *op)
   Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
 
   Mesh *mesh = BKE_object_get_original_mesh(&object);
-  BKE_sculpt_update_object_for_edit(&depsgraph, &object, false);
+  BKE_sculptsession_update_for_edit(&depsgraph, &object, false);
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
 
@@ -1018,7 +1018,7 @@ static wmOperatorStatus change_visibility_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  const VisibilityMode mode = VisibilityMode(RNA_enum_get(op->ptr, "mode"));
+  const VisibilityMode mode = RNA_enum_get<VisibilityMode>(op->ptr, "mode");
   const int active_face_set = RNA_int_get(op->ptr, "active_face_set");
 
   undo::push_begin(scene, object, op);
@@ -1093,9 +1093,7 @@ static wmOperatorStatus change_visibility_exec(bContext *C, wmOperator *op)
       float location[3];
       copy_v3_v3(location, ss.active_vert_position(depsgraph, object));
       mul_m4_v3(object.object_to_world().ptr(), location);
-      copy_v3_v3(paint_runtime->average_stroke_accum, location);
-      paint_runtime->average_stroke_counter = 1;
-      paint_runtime->last_stroke_valid = true;
+      bke::paint::stroke_set_location(*paint, location);
     }
   }
 
@@ -1534,14 +1532,14 @@ static bool edit_op_init(bContext *C, wmOperator *op)
 {
   Object *ob = CTX_data_active_object(C);
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  const EditMode mode = EditMode(RNA_enum_get(op->ptr, "mode"));
+  const EditMode mode = RNA_enum_get<EditMode>(op->ptr, "mode");
   const bool modify_hidden = RNA_boolean_get(op->ptr, "modify_hidden");
 
   if (!edit_is_operation_valid(*ob, mode, modify_hidden)) {
     return false;
   }
 
-  BKE_sculpt_update_object_for_edit(depsgraph, ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, false);
 
   return true;
 }
@@ -1557,7 +1555,7 @@ static wmOperatorStatus edit_op_exec(bContext *C, wmOperator *op)
   Object &ob = *CTX_data_active_object(C);
 
   const int active_face_set = RNA_int_get(op->ptr, "active_face_set");
-  const EditMode mode = EditMode(RNA_enum_get(op->ptr, "mode"));
+  const EditMode mode = RNA_enum_get<EditMode>(op->ptr, "mode");
   const bool modify_hidden = RNA_boolean_get(op->ptr, "modify_hidden");
 
   if (ELEM(mode, EditMode::Grow, EditMode::Shrink)) {
@@ -1594,7 +1592,7 @@ static wmOperatorStatus edit_op_invoke(bContext *C, wmOperator *op, const wmEven
     return OPERATOR_CANCELLED;
   }
 
-  BKE_sculpt_update_object_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
 
   /* Update the current active face set and Vertex as the operator can be used directly from the
    * tool without brush cursor. */
@@ -1684,10 +1682,12 @@ void fill_factor_from_hide_and_mask(const BMesh &bm,
   for (BMFace *f : faces) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       r_factors[i] = 0.0f;
+      i++;
       continue;
     }
     if (mask_offset == -1) {
       r_factors[i] = 1.0f;
+      i++;
       continue;
     }
 
@@ -1794,7 +1794,7 @@ static void gesture_begin(bContext &C, wmOperator &op, gesture::GestureData &ges
 {
   const Scene &scene = *CTX_data_scene(&C);
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
-  BKE_sculpt_update_object_for_edit(depsgraph, gesture_data.vc.obact, false);
+  BKE_sculptsession_update_for_edit(depsgraph, gesture_data.vc.obact, false);
   undo::push_begin(scene, *gesture_data.vc.obact, &op);
 }
 

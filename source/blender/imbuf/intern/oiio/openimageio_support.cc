@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup openimageio
+ */
+
 #include "openimageio_support.hh"
 #include <OpenImageIO/image_span.h>
 #include <OpenImageIO/imagebuf.h>
@@ -122,7 +126,7 @@ static ImBuf *load_pixels(
       color_mode = ImColorMode::RGB;
     }
   }
-  ImBuf *ibuf = IMB_allocImBuf(width, height, ibuf_flags);
+  ImBuf *ibuf = IMB_allocImBuf(width, height, ibuf_flags | (flags & ImBufFlags::PoolPixels));
   if (!ibuf) {
     return nullptr;
   }
@@ -240,8 +244,8 @@ static ImBuf *get_oiio_ibuf(ImageInput *in, const ReadContext &ctx, ImFileColorS
       else if (unit == "cm") {
         scale = 100.0;
       }
-      ibuf->ppm[0] = scale * x_res;
-      ibuf->ppm[1] = scale * y_res;
+      ibuf->meta.ppm[0] = scale * x_res;
+      ibuf->meta.ppm[1] = scale * y_res;
     }
 
     /* Transfer metadata to the ibuf if necessary. */
@@ -517,18 +521,18 @@ ImageSpec imb_create_write_spec(const WriteContext &ctx, int file_channels, Type
     }
   }
 
-  if (ctx.ibuf->ppm[0] > 0.0 && ctx.ibuf->ppm[1] > 0.0) {
+  if (ctx.ibuf->meta.ppm[0] > 0.0 && ctx.ibuf->meta.ppm[1] > 0.0) {
     if (STREQ(ctx.file_format, "bmp")) {
       /* BMP only supports meters as integers. */
       file_spec.attribute("ResolutionUnit", "m");
-      file_spec.attribute("XResolution", int(round(ctx.ibuf->ppm[0])));
-      file_spec.attribute("YResolution", int(round(ctx.ibuf->ppm[1])));
+      file_spec.attribute("XResolution", int(round(ctx.ibuf->meta.ppm[0])));
+      file_spec.attribute("YResolution", int(round(ctx.ibuf->meta.ppm[1])));
     }
     else {
       /* More OIIO formats support inch than meter. */
       file_spec.attribute("ResolutionUnit", "in");
-      file_spec.attribute("XResolution", float(ctx.ibuf->ppm[0] * 0.0254));
-      file_spec.attribute("YResolution", float(ctx.ibuf->ppm[1] * 0.0254));
+      file_spec.attribute("XResolution", float(ctx.ibuf->meta.ppm[0] * 0.0254));
+      file_spec.attribute("YResolution", float(ctx.ibuf->meta.ppm[1] * 0.0254));
     }
   }
 
@@ -537,11 +541,15 @@ ImageSpec imb_create_write_spec(const WriteContext &ctx, int file_channels, Type
                                      ctx.ibuf->float_buffer.colorspace :
                                      ctx.ibuf->byte_buffer.colorspace;
   if (colorspace) {
-    Vector<char> icc_profile = IMB_colormanagement_space_to_icc_profile(colorspace);
-    if (!icc_profile.is_empty()) {
-      file_spec.attribute("ICCProfile",
-                          OIIO::TypeDesc(OIIO::TypeDesc::UINT8, icc_profile.size()),
-                          icc_profile.data());
+    /* Our ICC profiles are only valid for RGB channels, using them for grayscale
+     * is considered invalid by some software. */
+    if (file_channels >= 3) {
+      Vector<char> icc_profile = IMB_colormanagement_space_to_icc_profile(colorspace);
+      if (!icc_profile.is_empty()) {
+        file_spec.attribute("ICCProfile",
+                            OIIO::TypeDesc(OIIO::TypeDesc::UINT8, icc_profile.size()),
+                            icc_profile.data());
+      }
     }
 
     /* PNG only supports RGB matrix. For AVIF and HEIF we want to use a YUV matrix

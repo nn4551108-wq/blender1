@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup nodes
+ */
+
 #include <fmt/format.h>
 #include <sstream>
 
@@ -73,9 +77,6 @@ struct SocketSearchData {
 
   SearchInfo info(const bContext &C) const;
 };
-/* This class must not have a destructor, since it is used by buttons and freed with
- * #MEM_delete_void. */
-BLI_STATIC_ASSERT(std::is_trivially_destructible_v<SocketSearchData>, "");
 
 struct DrawGroupInputsContext {
   const bContext &C;
@@ -242,11 +243,11 @@ static void add_layer_name_search_button(DrawGroupInputsContext &ctx,
 
   layout.use_property_decorate_set(false);
 
-  ui::Layout &split = layout.split(0.4f, false);
+  ui::Layout &split = layout.split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
   ui::Layout &name_row = split.row(false);
   name_row.alignment_set(ui::LayoutAlign::Right);
 
-  name_row.label(socket.name ? IFACE_(socket.name) : "", ICON_NONE);
+  name_row.label(IFACE_(socket.name()), ICON_NONE);
   ui::Layout &prop_row = split.row(true);
 
   ui::Block *block = prop_row.block();
@@ -261,7 +262,7 @@ static void add_layer_name_search_button(DrawGroupInputsContext &ctx,
                                       socket_props_ptr,
                                       "layer_name",
                                       0,
-                                      StringRef(socket.description));
+                                      socket.description());
   button_placeholder_set(but, IFACE_("Layer"));
   layout.label("", ICON_BLANK1);
 
@@ -271,21 +272,11 @@ static void add_layer_name_search_button(DrawGroupInputsContext &ctx,
     return;
   }
 
-  /* Using a custom free function make the search not work currently. So make sure this data can be
-   * freed with MEM_delete. */
-  SocketSearchData *data = static_cast<SocketSearchData *>(
-      MEM_new_uninitialized(sizeof(SocketSearchData), __func__));
-  *data = ctx.socket_search_data_fn(socket);
+  SocketSearchData *data = MEM_new<SocketSearchData>(__func__, ctx.socket_search_data_fn(socket));
   button_func_search_set_results_are_suggestions(but, true);
   button_func_search_set_sep_string(but, UI_MENU_ARROW_SEP);
-  button_func_search_set(but,
-                         nullptr,
-                         layer_name_search_update_fn,
-                         data,
-                         true,
-                         nullptr,
-                         layer_name_search_exec_fn,
-                         nullptr);
+  button_func_search_set(
+      but, nullptr, layer_name_search_update_fn, data, layer_name_search_exec_fn, nullptr);
 }
 
 static void attribute_search_update_fn(
@@ -374,7 +365,7 @@ static void add_attribute_search_button(DrawGroupInputsContext &ctx,
                                       socket_props_ptr,
                                       "attribute_name",
                                       0,
-                                      StringRef(socket.description));
+                                      socket.description());
 
   const Object *object = ed::object::context_object(&ctx.C);
   BLI_assert(object != nullptr);
@@ -382,21 +373,11 @@ static void add_attribute_search_button(DrawGroupInputsContext &ctx,
     return;
   }
 
-  /* Using a custom free function make the search not work currently. So make sure this data can be
-   * freed with MEM_delete. */
-  SocketSearchData *data = static_cast<SocketSearchData *>(
-      MEM_new_uninitialized(sizeof(SocketSearchData), __func__));
-  *data = ctx.socket_search_data_fn(socket);
+  SocketSearchData *data = MEM_new<SocketSearchData>(__func__, ctx.socket_search_data_fn(socket));
   button_func_search_set_results_are_suggestions(but, true);
   button_func_search_set_sep_string(but, UI_MENU_ARROW_SEP);
-  button_func_search_set(but,
-                         nullptr,
-                         attribute_search_update_fn,
-                         data,
-                         true,
-                         nullptr,
-                         attribute_search_exec_fn,
-                         nullptr);
+  button_func_search_set(
+      but, nullptr, attribute_search_update_fn, data, attribute_search_exec_fn, nullptr);
 
   std::string attribute_name = RNA_string_get(socket_props_ptr, "attribute_name");
   const bool access_allowed = bke::allow_procedural_attribute_access(attribute_name);
@@ -412,8 +393,7 @@ static void add_attribute_search_or_value_buttons(
     PointerRNA *socket_props_ptr,
     const std::optional<StringRefNull> use_name = std::nullopt)
 {
-  const bke::bNodeSocketType *typeinfo = socket.socket_typeinfo();
-  const eNodeSocketDatatype type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
+  const eNodeSocketDatatype type = socket.socket_typeinfo().type;
 
   const bool show_attribute_input = RNA_enum_get(socket_props_ptr, "type") ==
                                     int(nodes::GeometryNodesInputType::Attribute);
@@ -421,14 +401,13 @@ static void add_attribute_search_or_value_buttons(
   /* We're handling this manually in this case. */
   layout.use_property_decorate_set(false);
 
-  ui::Layout &split = layout.split(0.4f, false);
+  ui::Layout &split = layout.split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
   ui::Layout &name_row = split.row(false);
   name_row.alignment_set(ui::LayoutAlign::Right);
 
   ui::Layout *prop_row = nullptr;
-  const StringRefNull socket_name = use_name.has_value() ?
-                                        (*use_name) :
-                                        (socket.name ? IFACE_(socket.name) : "");
+  const StringRefNull socket_name = use_name.has_value() ? (*use_name) :
+                                                           IFACE_(socket.name().c_str());
 
   if (type == SOCK_BOOLEAN && !show_attribute_input) {
     name_row.label("", ICON_NONE);
@@ -481,14 +460,13 @@ static void draw_property_for_socket(DrawGroupInputsContext &ctx,
   /* Use #ui::Layout::prop_search to draw pointer properties because #ui::Layout::prop would not
    * have enough information about what type of ID to select for editing the values. This is
    * because pointer IDProperties contain no information about their type. */
-  const bke::bNodeSocketType *typeinfo = socket.socket_typeinfo();
-  const eNodeSocketDatatype type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
+  const eNodeSocketDatatype type = socket.socket_typeinfo().type;
 
   if (ELEM(type, SOCK_GEOMETRY, SOCK_MATRIX, SOCK_BUNDLE, SOCK_CLOSURE)) {
     return;
   }
 
-  std::string name = socket.name ? IFACE_(socket.name) : "";
+  std::string name = IFACE_(socket.name());
 
   /* If the property has a prefix that's the same string as the name of the panel it's in, remove
    * the prefix so it appears less verbose. */
@@ -513,10 +491,6 @@ static void draw_property_for_socket(DrawGroupInputsContext &ctx,
     }
     case SOCK_MATERIAL: {
       row.prop_search(socket_props_ptr, "value", ctx.bmain_ptr, "materials", name, ICON_MATERIAL);
-      break;
-    }
-    case SOCK_TEXTURE: {
-      row.prop_search(socket_props_ptr, "value", ctx.bmain_ptr, "textures", name, ICON_TEXTURE);
       break;
     }
     case SOCK_FONT: {
@@ -589,7 +563,7 @@ static void draw_property_for_socket(DrawGroupInputsContext &ctx,
     case SOCK_MENU: {
       if (socket.flag & NODE_INTERFACE_SOCKET_MENU_EXPANDED) {
         /* Use a single space when the name is empty to work around a bug with expanded enums. Also
-         * see #ui_item_enum_expand_exec. */
+         * see #item_enum_expand_exec. */
         row.prop(socket_props_ptr,
                  "value",
                  ui::ITEM_R_EXPAND,
@@ -712,8 +686,7 @@ static void draw_warnings(const bContext *C,
         [](bContext * /*C*/, void *argN, StringRef /*tip*/) -> std::string {
           return *static_cast<std::string *>(argN);
         },
-        MEM_new<std::string>(__func__, message),
-        [](void *arg) { MEM_delete(static_cast<std::string *>(arg)); });
+        MEM_new<std::string>(__func__, message));
   }
 }
 
@@ -728,8 +701,7 @@ static bool has_output_attribute(const DrawGroupInputsContext &ctx, const bNodeT
     if (!ctx.output_usages[i].is_visible) {
       continue;
     }
-    const bke::bNodeSocketType *typeinfo = socket.socket_typeinfo();
-    const eNodeSocketDatatype type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
+    const eNodeSocketDatatype type = socket.socket_typeinfo().type;
     if (nodes::socket_type_has_attribute_toggle(type)) {
       return true;
     }
@@ -741,10 +713,10 @@ static void draw_property_for_output_socket(DrawGroupInputsContext &ctx,
                                             ui::Layout &layout,
                                             const bNodeTreeInterfaceSocket &socket)
 {
-  ui::Layout &split = layout.split(0.4f, false);
+  ui::Layout &split = layout.split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
   ui::Layout &name_row = split.row(false);
   name_row.alignment_set(ui::LayoutAlign::Right);
-  name_row.label(socket.name ? socket.name : "", ICON_NONE);
+  name_row.label(socket.name(), ICON_NONE);
 
   PropertyRNA *prop = RNA_struct_find_property(ctx.properties_ptr, "outputs");
   if (!prop) {
@@ -762,8 +734,7 @@ static void draw_output_attributes_panel(DrawGroupInputsContext &ctx, ui::Layout
   const Span<const bNodeTreeInterfaceSocket *> interface_outputs = ctx.tree->interface_outputs();
   for (const int i : interface_outputs.index_range()) {
     const bNodeTreeInterfaceSocket &socket = *interface_outputs[i];
-    const bke::bNodeSocketType *typeinfo = socket.socket_typeinfo();
-    const eNodeSocketDatatype type = typeinfo ? typeinfo->type : SOCK_CUSTOM;
+    const eNodeSocketDatatype type = socket.socket_typeinfo().type;
     if (!ctx.output_usages[i].is_visible) {
       continue;
     }
@@ -820,7 +791,7 @@ static void draw_named_attributes_panel(ui::Layout &layout, Object &object, Node
     const eval_log::NamedAttributeUsage usage = attribute.usage;
 
     /* #uiLayoutRowWithHeading doesn't seem to work in this case. */
-    ui::Layout &split = layout.split(0.4f, false);
+    ui::Layout &split = layout.split(ui::Layout::PROPERTY_SPLIT_FACTOR, false);
 
     std::stringstream ss;
     Vector<std::string> usages;
@@ -988,7 +959,11 @@ void draw_geometry_nodes_operator_redo_ui(const bContext &C,
   ctx.input_usages.reinitialize(tree.interface_inputs().size());
   ctx.output_usages.reinitialize(tree.interface_outputs().size());
   nodes::socket_usage_inference::infer_group_interface_inputs_usage(
-      tree, *ctx.properties_ptr, ctx.input_usages, ctx.output_usages);
+      ValueInferenceContext::GeometryNodesOperator,
+      tree,
+      *ctx.properties_ptr,
+      ctx.input_usages,
+      ctx.output_usages);
   draw_interface_panel_content(
       C,
       layout,

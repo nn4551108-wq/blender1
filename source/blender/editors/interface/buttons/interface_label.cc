@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup buttons
+ */
+
 #include "BLF_api.hh"
 
 #include "BLI_rect.hh"
@@ -14,7 +18,7 @@ namespace blender::ui {
 bool button_label_is_multiline(const Button *button)
 {
   return button->type == ButtonType::Label &&
-         static_cast<const ButtonLabel *>(button)->is_multiline;
+         static_cast<const ButtonLabel *>(button)->label_type == ButtonLabelType::Multiline;
 }
 
 void label_multiline_wrap_lines(ButtonLabel *button, int icon_pad)
@@ -60,9 +64,8 @@ void label_multiline_wrap_lines(ButtonLabel *button, int icon_pad)
   button->block->text_wrap_cache.append(button->wrap_cache);
   uiFontStyle fstyle = style_get()->widget;
   fontscale(&fstyle.points, aspect);
-  fontstyle_set(&fstyle);
   cache.wrapped_lines = BLF_string_wrap(
-      fstyle.uifont_id, cache.text, width, BLFWrapMode::HardLimit);
+      fontstyle_blf(&fstyle), cache.text, width, BLFWrapMode::HardLimit);
 }
 
 }  // namespace blender::ui

@@ -51,11 +51,11 @@ VFontData *BKE_vfontdata_from_freetypefont(PackedFile *pf)
 
   /* Get the font name. */
   char *name = BLF_display_name_from_id(fontid);
-  STRNCPY(vfd->name, name);
+  const size_t name_len = STRNCPY_RLEN(vfd->name, name);
   /* BLF_display_name result must be freed. */
   MEM_delete(name);
 
-  BLI_str_utf8_invalid_strip(vfd->name, ARRAY_SIZE(vfd->name));
+  BLI_str_utf8_invalid_strip(vfd->name, name_len);
 
   if (!BLF_get_vfont_metrics(
           fontid, &vfd->metrics.ascend_ratio, &vfd->metrics.em_ratio, &vfd->metrics.scale))
@@ -66,7 +66,7 @@ VFontData *BKE_vfontdata_from_freetypefont(PackedFile *pf)
   vfd->characters = MEM_new<Map<uint, VChar *>>(__func__);
   vfd->characters->reserve(255);
 
-  BLF_unload_id(fontid);
+  BLF_unload(fontid);
 
   return vfd;
 }
@@ -121,9 +121,6 @@ VChar *BKE_vfontdata_char_from_freetypefont(VFont *vfont, uint character)
 
   VChar *che = MEM_new_zeroed<VChar>("objfnt_char");
 
-  /* need to set a size for embolden, etc. */
-  BLF_size(font_id, 16);
-
   if (!BLF_character_to_curves(font_id,
                                character,
                                &che->nurbsbase,
@@ -139,7 +136,7 @@ VChar *BKE_vfontdata_char_from_freetypefont(VFont *vfont, uint character)
   }
 
   vfont->data->characters->add(character, che);
-  BLF_unload_id(font_id);
+  BLF_unload(font_id);
   return che;
 }
 

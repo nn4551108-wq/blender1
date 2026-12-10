@@ -41,6 +41,7 @@ ccl_device bool light_sample_shader_eval_nee_constant(KernelGlobals kg,
 
 /* Evaluate shader on light. Not supported for background and triangle lights, that happens
  * in shade_surface and shader_background. */
+template<uint64_t node_feature_mask = KERNEL_FEATURE_NODE_MASK_SURFACE_LIGHT>
 ccl_device_noinline_cpu ShaderEvalResult
 light_sample_shader_eval_forward(KernelGlobals kg,
                                  IntegratorState state,
@@ -48,7 +49,6 @@ light_sample_shader_eval_forward(KernelGlobals kg,
                                  const float3 ray_P,
                                  const float3 ray_D,
                                  const float t,
-                                 const float time,
                                  ccl_private Spectrum &r_eval)
 {
   const ccl_global KernelLight *klight = &kernel_data_fetch(lights, light_id);
@@ -64,6 +64,7 @@ light_sample_shader_eval_forward(KernelGlobals kg,
     ShaderDataTinyStorage emission_sd_storage;
     ccl_private ShaderData *emission_sd = AS_SHADER_DATA(&emission_sd_storage);
 
+    const float time = INTEGRATOR_STATE(state, ray, time);
     const float3 P = (t == FLT_MAX) ? -ray_D : ray_P + ray_D * t;
     float3 Ng = zero_float3();
     float2 uv = zero_float2();
@@ -89,9 +90,9 @@ light_sample_shader_eval_forward(KernelGlobals kg,
 
     /* No proper path flag, we're evaluating this for all closures. that's
      * weak but we'd have to do multiple evaluations otherwise. */
-    surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_LIGHT>(
+    surface_shader_eval<node_feature_mask>(
         kg, state, emission_sd, nullptr, PATH_RAY_VISIBILITY_NONE, PATH_RAY_EMISSION);
-    if (emission_sd->flag & SD_CACHE_MISS) {
+    if (emission_sd->runtime_flag & SR_CACHE_MISS) {
       return SHADER_EVAL_CACHE_MISS;
     }
 
@@ -284,9 +285,8 @@ ccl_device_inline void shadow_ray_setup(const ccl_private ShaderData *ccl_restri
   }
 
   if ((ls->shader & SHADER_CAST_SHADOW) == 0) {
-    /* Signal to not cast shadow ray.
-     * Relies on the intersection_ray_valid() rejecting the ray early on. */
-    ray->tmin = FLT_MAX;
+    /* Result in invalid shadow ray. */
+    ray->tmin = ray->tmax;
   }
 
   ray->dP = differential_make_compact(sd->dP);
@@ -328,16 +328,12 @@ ccl_device_inline float light_sample_mis_weight_forward(KernelGlobals kg,
                                                         const float forward_pdf,
                                                         const float nee_pdf)
 {
-#ifdef WITH_CYCLES_DEBUG
   if (kernel_data.integrator.direct_light_sampling_type == DIRECT_LIGHT_SAMPLING_FORWARD) {
     return 1.0f;
   }
   if (kernel_data.integrator.direct_light_sampling_type == DIRECT_LIGHT_SAMPLING_NEE) {
     return 0.0f;
   }
-#else
-  (void)kg;
-#endif
   return power_heuristic(forward_pdf, nee_pdf);
 }
 
@@ -345,7 +341,6 @@ ccl_device_inline float light_sample_mis_weight_nee(KernelGlobals kg,
                                                     const float nee_pdf,
                                                     const float forward_pdf)
 {
-#ifdef WITH_CYCLES_DEBUG
   if (kernel_data.integrator.direct_light_sampling_type == DIRECT_LIGHT_SAMPLING_FORWARD) {
     /* Return 0.0f to only account for the contribution in forward path tracing, unless when the
      * light can not be forward sampled, in which case return 1.0f so it converges to the same
@@ -355,9 +350,6 @@ ccl_device_inline float light_sample_mis_weight_nee(KernelGlobals kg,
   if (kernel_data.integrator.direct_light_sampling_type == DIRECT_LIGHT_SAMPLING_NEE) {
     return 1.0f;
   }
-#else
-  (void)kg;
-#endif
   return power_heuristic(nee_pdf, forward_pdf);
 }
 
@@ -379,11 +371,11 @@ ccl_device_inline bool light_sample_from_volume_segment(KernelGlobals kg,
                                                         const uint32_t path_flag,
                                                         ccl_private LightSample *ls)
 {
-  const int shader_flags = SD_BSDF_HAS_TRANSMISSION;
+  const int runtime_flags = SR_BSDF_HAS_TRANSMISSION;
 
 #ifdef __LIGHT_TREE__
   if (kernel_data.integrator.use_light_tree) {
-    if (!light_tree_sample<true>(kg, rand.z, P, D, t, object_receiver, shader_flags, ls)) {
+    if (!light_tree_sample<true>(kg, rand.z, P, D, t, object_receiver, runtime_flags, ls)) {
       return false;
     }
   }
@@ -397,7 +389,7 @@ ccl_device_inline bool light_sample_from_volume_segment(KernelGlobals kg,
 
   /* Sample position on the selected light. */
   return light_sample<true>(
-      kg, rand, time, P, D, object_receiver, shader_flags, bounce, path_flag, ls);
+      kg, rand, time, P, D, object_receiver, runtime_flags, bounce, path_flag, ls);
 }
 
 ccl_device bool light_sample_from_position(KernelGlobals kg,
@@ -406,7 +398,7 @@ ccl_device bool light_sample_from_position(KernelGlobals kg,
                                            const float3 P,
                                            const float3 N,
                                            const int object_receiver,
-                                           const int shader_flags,
+                                           const int runtime_flags,
                                            const int bounce,
                                            const uint32_t path_flag,
                                            ccl_private LightSample *ls)
@@ -414,7 +406,7 @@ ccl_device bool light_sample_from_position(KernelGlobals kg,
   /* Randomly select a light. */
 #ifdef __LIGHT_TREE__
   if (kernel_data.integrator.use_light_tree) {
-    if (!light_tree_sample<false>(kg, rand.z, P, N, 0.0f, object_receiver, shader_flags, ls)) {
+    if (!light_tree_sample<false>(kg, rand.z, P, N, 0.0f, object_receiver, runtime_flags, ls)) {
       return false;
     }
   }
@@ -428,7 +420,7 @@ ccl_device bool light_sample_from_position(KernelGlobals kg,
 
   /* Sample position on the selected light. */
   return light_sample<false>(
-      kg, rand, time, P, N, object_receiver, shader_flags, bounce, path_flag, ls);
+      kg, rand, time, P, N, object_receiver, runtime_flags, bounce, path_flag, ls);
 }
 
 /* Update light sample with new shading point position for MNEE. The position on the light is fixed
@@ -474,7 +466,8 @@ ccl_device_inline float light_sample_mis_weight_forward_surface(
     const ccl_private ShaderData *sd)
 {
   bool has_mis = !(path_flag & PATH_RAY_MIS_SKIP) &&
-                 (sd->flag & ((sd->flag & SD_BACKFACING) ? SD_MIS_BACK : SD_MIS_FRONT));
+                 (sd->shader_flag &
+                  ((sd->runtime_flag & SR_BACKFACING) ? SD_MIS_BACK : SD_MIS_FRONT));
 
 #ifdef __HAIR__
   has_mis &= (sd->type & PRIMITIVE_TRIANGLE);

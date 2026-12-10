@@ -199,7 +199,8 @@ static void node_rna(StructRNA *srna)
                        "Keep Last Segment",
                        "Do not collapse curves to single points if they are shorter than the "
                        "given length. The collapsing behavior exists for compatibility reasons.",
-                       NOD_storage_boolean_accessors(keep_last_segment, 1));
+                       NOD_storage_boolean_accessors(keep_last_segment, 1),
+                       true);
 }
 
 static void node_register()
@@ -213,8 +214,10 @@ static void node_register()
   ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.declare = node_declare;
   ntype.draw_buttons_ex = node_layout_ex;
-  bke::node_type_storage(
-      ntype, "NodeGeometryCurveResample", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryCurveResample",
+                         node_free_standard_storage<NodeGeometryCurveResample>,
+                         node_copy_standard_storage<NodeGeometryCurveResample>);
   ntype.initfunc = node_init;
   ntype.geometry_node_execute = node_geo_exec;
   bke::node_register_type(ntype);

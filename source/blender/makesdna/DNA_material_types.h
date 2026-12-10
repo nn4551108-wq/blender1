@@ -39,7 +39,7 @@ enum eMaterialGPencilStyle_Flag : short {
   /* mix fill texture */
   GP_MATERIAL_FILL_TEX_MIX = (1 << 5),
   /* Flip fill colors */
-  GP_MATERIAL_FLIP_FILL = (1 << 6),
+  GP_MATERIAL_FLIP_FILL = (1 << 6), /* Deprecated. Only used for compatibility. */
   /* Stroke Texture is a pattern */
   GP_MATERIAL_STROKE_PATTERN = (1 << 7),
   GP_MATERIAL_STROKE_SHOW = (1 << 8), /* Deprecated. Only used for compatibility. */
@@ -287,6 +287,9 @@ struct MaterialGPencilStyle {
   struct Image *sima = nullptr;
   /** Texture image for filling. */
   struct Image *ima = nullptr;
+  /** Must be non-null when textures are used. */
+  ImageUser *stroke_iuser = nullptr;
+  ImageUser *fill_iuser = nullptr;
   /** Color for paint and strokes (alpha included). */
   float stroke_rgba[4] = {};
   /** Color that should be used for drawing "fills" for strokes (alpha included). */
@@ -352,7 +355,12 @@ struct MaterialGPencilStyle {
   float random_value_factor = 0;
 
   float random_noise_scale = 0;
-  char _pad3[4] = {};
+
+  /** Seed used to vary the random pattern. */
+  int random_noise_seed = 0;
+
+  /** Color gradient. */
+  struct ColorBand *gradient = nullptr;
 };
 
 struct MaterialLineArt {

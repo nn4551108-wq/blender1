@@ -2,6 +2,10 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup edobj
+ */
+
 #include "BKE_context.hh"
 #include "BKE_curves.hh"
 #include "BKE_geometry_set.hh"
@@ -28,6 +32,7 @@
 #include "DNA_pointcloud_types.h"
 
 #include "ED_object.hh"
+#include "ED_outliner.hh"
 #include "ED_screen.hh"
 
 #include "WM_api.hh"
@@ -519,6 +524,7 @@ static wmOperatorStatus visual_geometry_to_objects_exec(bContext *C, wmOperator 
 
   DEG_relations_tag_update(&bmain);
   WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, &scene);
+  ED_outliner_select_sync_from_object_tag(C);
   WM_main_add_notifier(NC_SCENE | ND_LAYER, nullptr);
   WM_main_add_notifier(NC_SCENE | ND_LAYER_CONTENT, nullptr);
   WM_main_add_notifier(NC_OBJECT | ND_DRAW, nullptr);

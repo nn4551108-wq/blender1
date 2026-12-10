@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
@@ -29,12 +30,13 @@
 #include "RNA_access.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
+#include "RNA_prototypes.hh"
 
 #include "BKE_animsys.hh"
+#include "BKE_annotations.h"
 #include "BKE_context.hh"
 #include "BKE_fcurve.hh"
 #include "BKE_global.hh"
-#include "BKE_gpencil_legacy.h"
 #include "BKE_grease_pencil.hh"
 #include "BKE_nla.hh"
 #include "BKE_report.hh"
@@ -47,6 +49,8 @@
 #include "ANIM_fcurve.hh"
 #include "ANIM_keyframing.hh"
 #include "ED_anim_api.hh"
+#include "ED_anim_filter.hh"
+#include "ED_anim_filter_iter.hh"
 #include "ED_gpencil_legacy.hh"
 #include "ED_grease_pencil.hh"
 #include "ED_keyframes_edit.hh"
@@ -71,6 +75,7 @@ namespace blender {
  * 2) that the set of markers being shown are the scene markers, not the list we're merging
  * 3) that the mode will have an active action available
  * 4) that there are some selected markers
+ * 5) that the markers are not locked
  */
 static bool act_markers_make_local_poll(bContext *C)
 {
@@ -95,7 +100,13 @@ static bool act_markers_make_local_poll(bContext *C)
   }
 
   /* 4) */
-  return ED_markers_get_first_selected(ED_context_get_markers(C)) != nullptr;
+  if (ED_markers_get_first_selected(ED_context_get_markers(C)) == nullptr) {
+    return false;
+  }
+
+  /* 5) */
+  ToolSettings *ts = CTX_data_tool_settings(C);
+  return !ts->lock_markers;
 }
 
 static wmOperatorStatus act_markers_make_local_exec(bContext *C, wmOperator * /*op*/)
@@ -113,7 +124,7 @@ static wmOperatorStatus act_markers_make_local_exec(bContext *C, wmOperator * /*
   }
 
   /* migrate markers */
-  for (marker = static_cast<TimeMarker *>(markers->first); marker; marker = markern) {
+  for (marker = markers->first(); marker; marker = markern) {
     markern = marker->next;
 
     /* move if marker is selected */
@@ -138,9 +149,9 @@ static wmOperatorStatus act_markers_make_local_exec(bContext *C, wmOperator * /*
 void ACTION_OT_markers_make_local(wmOperatorType *ot)
 {
   /* identifiers */
-  ot->name = "Make Markers Local";
+  ot->name = "Convert to Pose Markers";
   ot->idname = "ACTION_OT_markers_make_local";
-  ot->description = "Move selected scene markers to the active Action as local 'pose' markers";
+  ot->description = "Move selected scene markers to the active action as pose markers";
 
   /* callbacks */
   ot->exec = act_markers_make_local_exec;
@@ -156,7 +167,54 @@ void ACTION_OT_markers_make_local(wmOperatorType *ot)
 /** \name Calculate Range
  * \{ */
 
-/* Get the min/max keyframes. */
+/**
+ * Compute min/max frames of the animation data in `arena`, in scene time.
+ *
+ * \parama only_selected_keys: only include selected keys in the computation.
+ *
+ * \returns Whether a min/max was found. False only when there is no relevant
+ * animation data to compute a min/max from (or if nothing is selected when
+ * `only_selected_keys` is true).
+ */
+static bool get_keyframe_extents(ed::animfilter::ChannelArena &arena,
+                                 float *r_min,
+                                 float *r_max,
+                                 bool only_selected_keys)
+{
+  using namespace ed::animfilter;
+
+  SummaryChannel *root = arena.root();
+  if (root == nullptr) {
+    return false;
+  };
+
+  bool found_range = false;
+
+  *r_min = std::numeric_limits<float>::infinity();
+  *r_max = -std::numeric_limits<float>::infinity();
+  for (const KeyPoint &key_point : root->datapoints()) {
+    if (only_selected_keys && !key_point.is_selected) {
+      continue;
+    }
+
+    *r_min = min_ff(*r_min, key_point.frame);
+    *r_max = max_ff(*r_max, key_point.frame);
+    found_range = true;
+  }
+
+  return found_range;
+}
+
+/**
+ * Legacy animfilter system. Compute min/max keyframes of the animation data in `ac`,
+ * in scene time.
+ *
+ * \parama onlySel: only include selected keys in the computation.
+ *
+ * \returns Whether a min/max was found. False only when there is no relevant
+ * animation data to compute a min/max from (or if nothing is selected when
+ * `onlySel` is true).
+ */
 static bool get_keyframe_extents(bAnimContext *ac, float *min, float *max, const short onlySel)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
@@ -175,7 +233,7 @@ static bool get_keyframe_extents(bAnimContext *ac, float *min, float *max, const
   *max = -999999999.0f;
 
   /* check if any channels to set range with */
-  if (anim_data.first) {
+  if (anim_data.first_) {
     /* go through channels, finding max extents */
     for (bAnimListElem &ale : anim_data) {
       if (ale.datatype == ALE_GPFRAME) {
@@ -262,23 +320,41 @@ static bool get_keyframe_extents(bAnimContext *ac, float *min, float *max, const
 
 static wmOperatorStatus actkeys_previewrange_exec(bContext *C, wmOperator * /*op*/)
 {
-  bAnimContext ac;
   Scene *scene;
   float min, max;
 
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
-    return OPERATOR_CANCELLED;
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+
+    scene = CTX_data_scene(C);
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
+
+    if (scene == nullptr || !arena.has_value()) {
+      return OPERATOR_CANCELLED;
+    }
+
+    if (!get_keyframe_extents(*arena, &min, &max, true)) {
+      return OPERATOR_CANCELLED;
+    }
   }
-  if (ac.scene == nullptr) {
-    return OPERATOR_CANCELLED;
+  else {
+    bAnimContext ac;
+
+    /* get editor data */
+    if (ANIM_animdata_get_context(C, &ac) == 0) {
+      return OPERATOR_CANCELLED;
+    }
+    if (ac.scene == nullptr) {
+      return OPERATOR_CANCELLED;
+    }
+
+    /* set the range directly */
+    if (!get_keyframe_extents(&ac, &min, &max, true)) {
+      return OPERATOR_CANCELLED;
+    }
+    scene = ac.scene;
   }
 
-  /* set the range directly */
-  if (!get_keyframe_extents(&ac, &min, &max, true)) {
-    return OPERATOR_CANCELLED;
-  }
-  scene = ac.scene;
   scene->r.flag |= SCER_PRV_RANGE;
   scene->r.psfra = floorf(min);
   scene->r.pefra = ceilf(max);
@@ -289,7 +365,7 @@ static wmOperatorStatus actkeys_previewrange_exec(bContext *C, wmOperator * /*op
 
   /* set notifier that things have changed */
   /* XXX err... there's nothing for frame ranges yet, but this should do fine too */
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, ac.scene);
+  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -338,9 +414,7 @@ static bool actkeys_channels_get_selected_extents(bAnimContext *ac, float *r_min
   /* loop through all channels, finding the first one that's selected */
   float ymax = ANIM_UI_get_first_channel_top(&ac->region->v2d);
   const float channel_step = ANIM_UI_get_channel_step();
-  for (ale = static_cast<bAnimListElem *>(anim_data.first); ale;
-       ale = ale->next, ymax -= channel_step)
-  {
+  for (ale = anim_data.first(); ale; ale = ale->next, ymax -= channel_step) {
     const bAnimChannelType *acf = ANIM_channel_get_typeinfo(ale);
 
     /* must be selected... */
@@ -599,8 +673,7 @@ static eKeyPasteError paste_action_keys(bAnimContext *ac,
 
 static ed::greasepencil::KeyframeClipboard &get_grease_pencil_keyframe_clipboard()
 {
-  static ed::greasepencil::KeyframeClipboard clipboard;
-  return clipboard;
+  return ed::greasepencil::keyframe_clipboard();
 }
 
 static wmOperatorStatus actkeys_copy_exec(bContext *C, wmOperator *op)
@@ -663,8 +736,8 @@ static wmOperatorStatus actkeys_paste_exec(bContext *C, wmOperator *op)
 {
   bAnimContext ac;
 
-  const eKeyPasteOffset offset_mode = eKeyPasteOffset(RNA_enum_get(op->ptr, "offset"));
-  const eKeyMergeMode merge_mode = eKeyMergeMode(RNA_enum_get(op->ptr, "merge"));
+  const eKeyPasteOffset offset_mode = RNA_enum_get<eKeyPasteOffset>(op->ptr, "offset");
+  const eKeyMergeMode merge_mode = RNA_enum_get<eKeyMergeMode>(op->ptr, "merge");
   const bool flipped = RNA_boolean_get(op->ptr, "flipped");
 
   bool gpframes_inbuf = false;
@@ -804,10 +877,10 @@ static void insert_gpencil_key(bAnimContext *ac,
   Scene *scene = ac->scene;
   bGPdata *gpd = id_cast<bGPdata *>(ale->id);
   bGPDlayer *gpl = static_cast<bGPDlayer *>(ale->data);
-  BKE_gpencil_layer_frame_get(gpl, scene->r.cfra, add_frame_mode);
+  BKE_annotations_layer_frame_get(gpl, scene->r.cfra, add_frame_mode);
   /* Check if the gpd changes to tag only once. */
   if (gpd != *gpd_old) {
-    BKE_gpencil_tag(gpd);
+    BKE_annotations_tag(gpd);
     *gpd_old = gpd;
   }
 }
@@ -882,7 +955,7 @@ static void insert_fcurve_key(bAnimContext *ac,
     CombinedKeyingResult result = insert_keyframes(ac->bmain,
                                                    &id_rna_pointer,
                                                    channel_group,
-                                                   {{fcu->rna_path, {}, fcu->array_index}},
+                                                   {{fcu->rna_path(), {}, fcu->array_index}},
                                                    std::nullopt,
                                                    anim_eval_context,
                                                    eBezTriple_KeyframeType(ts->keyframe_type),
@@ -907,6 +980,33 @@ static void insert_fcurve_key(bAnimContext *ac,
   }
 
   ale->update |= ANIM_UPDATE_DEFAULT;
+}
+
+static void insert_nla_curve_key(bAnimListElem &ale,
+                                 const AnimationEvalContext &anim_eval_context,
+                                 const eInsertKeyFlags flag)
+{
+  using namespace blender::animrig;
+  NlaStrip *strip = static_cast<NlaStrip *>(ale.owner);
+  FCurve *fcu = static_cast<FCurve *>(ale.data);
+  PointerRNA ptr = RNA_pointer_create_discrete(ale.id, RNA_NlaStrip, strip);
+  PropertyRNA *prop = RNA_struct_find_property(&ptr, fcu->rna_path().c_str());
+  if (!prop) {
+    return;
+  }
+
+  const KeyframeSettings key_settings = get_keyframe_settings((flag & INSERTKEY_NO_USERPREF) == 0);
+  const Vector<float> rna_values = get_property_values(&ptr, prop, /* visual_keyframing= */ false);
+  if (fcu->array_index >= rna_values.size()) {
+    return;
+  }
+
+  const SingleKeyingResult result = insert_vert_fcurve(
+      fcu, {anim_eval_context.eval_time, rna_values[fcu->array_index]}, key_settings, flag);
+
+  if (result == SingleKeyingResult::SUCCESS) {
+    ale.update |= ANIM_UPDATE_DEFAULT;
+  }
 }
 
 /* this function is responsible for inserting new keyframes */
@@ -961,6 +1061,10 @@ static void insert_action_keys(bAnimContext *ac, short mode)
 
       case ANIMTYPE_FCURVE:
         insert_fcurve_key(ac, &ale, anim_eval_context, flag);
+        break;
+
+      case ANIMTYPE_NLACURVE:
+        insert_nla_curve_key(ale, anim_eval_context, flag);
         break;
 
       default:
@@ -1057,7 +1161,7 @@ static bool duplicate_action_keys(bAnimContext *ac)
           static_cast<GreasePencilLayer *>(ale.data)->wrap());
     }
     else if (ale.type == ANIMTYPE_MASKLAYER) {
-      changed |= ED_masklayer_frames_duplicate(static_cast<MaskLayer *>(ale.data));
+      changed |= ED_masklayer_frames_duplicate(ac->bmain, static_cast<MaskLayer *>(ale.data));
     }
     else {
       BLI_assert(0);
@@ -1115,56 +1219,143 @@ void ACTION_OT_duplicate(wmOperatorType *ot)
 /** \name Keyframes: Delete Operator
  * \{ */
 
-static bool delete_action_keys(bAnimContext *ac)
+static bool delete_selected_keys(ed::animfilter::DataChannel &data_channel)
 {
-  ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  eAnimFilter_Flags filter;
-  bool changed_final = false;
-
-  /* filter data */
-  filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
-            ANIMFILTER_NODUPLIS);
-  ANIM_animdata_filter(ac, &anim_data, filter, ac->data, eAnimCont_Types(ac->datatype));
-
-  /* loop through filtered data and delete selected keys */
-  for (bAnimListElem &ale : anim_data) {
-    bool changed = false;
-
-    if (ale.type == ANIMTYPE_GPLAYER) {
-      changed = ED_gpencil_layer_frames_delete(static_cast<bGPDlayer *>(ale.data));
+  using namespace ed::animfilter;
+  bool changed = false;
+  switch (data_channel.data_type()) {
+    case DataChannelType::DRIVER:
+    case DataChannelType::FCURVE: {
+      FCurve *fcurve = data_channel.get_source<FCurve>();
+      changed = BKE_fcurve_delete_keys_selected(*fcurve);
+      if (changed) {
+        BKE_fcurve_handles_recalc(*fcurve);
+      }
+      break;
     }
-    else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER) {
-      GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ale.id);
-      changed = ed::greasepencil::remove_all_selected_frames(
-          *grease_pencil, static_cast<GreasePencilLayer *>(ale.data)->wrap());
-
+    case DataChannelType::GREASE_PENCIL: {
+      using namespace blender::bke::greasepencil;
+      const ChannelTag *id_tag = data_channel.tags().first_by_type(ChannelTagType::ANIMATED_ID);
+      if (!id_tag) {
+        BLI_assert_unreachable();
+        break;
+      }
+      Layer &layer = data_channel.get_source<GreasePencilLayer>()->wrap();
+      GreasePencil *grease_pencil = id_cast<GreasePencil *>(id_tag->source_data().owner_id);
+      changed = ed::greasepencil::remove_all_selected_frames(*grease_pencil, layer);
       if (changed) {
         DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
       }
+      break;
     }
-    else if (ale.type == ANIMTYPE_MASKLAYER) {
-      changed = ED_masklayer_frames_delete(static_cast<MaskLayer *>(ale.data));
-    }
-    else {
-      FCurve *fcu = static_cast<FCurve *>(ale.key_data);
-      if (fcu) {
-        changed = BKE_fcurve_delete_keys_selected(*fcu);
-      }
+    case DataChannelType::SENTINEL:
+      break;
+  }
+  return changed;
+}
 
-      if (changed && BKE_fcurve_is_empty(fcu)) {
-        ED_anim_ale_fcurve_delete(*ac, ale);
-        ale.key_data = nullptr;
-      }
+static bool delete_action_keys(bContext &C)
+{
+  bool changed_final = false;
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(C);
+    if (!arena.has_value()) {
+      return false;
     }
-
-    if (changed) {
-      ale.update |= ANIM_UPDATE_DEFAULT;
+    /* We want to visit all data channels here even if collapsed. Any channel selection will bubble
+     * up to the summary so it will be visible to the user. */
+    const ChannelVisitRule visit_rule = ChannelVisitRule::DATACHANNEL |
+                                        ChannelVisitRule::DATA_EDITABLE;
+    Vector<DataChannel *> modified_channels;
+    foreach_channel(*arena->root(), visit_rule, [&](AnimationChannel &channel) {
+      BLI_assert(channel.type() == AnimationChannelType::DATA);
+      DataChannel &data_channel = static_cast<DataChannel &>(channel);
+      if (!delete_selected_keys(data_channel)) {
+        return;
+      }
+      modified_channels.append(&data_channel);
       changed_final = true;
+      tag_id_for_update(channel);
+    });
+
+    /* Cleanup stage for empty FCurves. */
+    Set<void *> deleted_data;
+    for (DataChannel *data_channel : modified_channels) {
+      switch (data_channel->data_type()) {
+        case DataChannelType::DRIVER:
+        case DataChannelType::FCURVE: {
+          FCurve *fcurve = data_channel->get_source<FCurve>();
+          if (deleted_data.contains(fcurve)) {
+            break;
+          }
+          if (BKE_fcurve_is_empty(fcurve)) {
+            ed::animfilter::delete_datachannel_source(*data_channel, deleted_data);
+          }
+          break;
+        }
+
+        case DataChannelType::GREASE_PENCIL:
+        case DataChannelType::SENTINEL:
+          break;
+      }
     }
   }
+  else {
+    bAnimContext ac;
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+    /* get editor data */
+    if (ANIM_animdata_get_context(&C, &ac) == 0) {
+      return false;
+    }
+    ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
+    eAnimFilter_Flags filter;
+
+    /* filter data */
+    filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE | ANIMFILTER_FOREDIT |
+              ANIMFILTER_NODUPLIS);
+    ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+
+    /* loop through filtered data and delete selected keys */
+    for (bAnimListElem &ale : anim_data) {
+      bool changed = false;
+
+      if (ale.type == ANIMTYPE_GPLAYER) {
+        changed = ED_gpencil_layer_frames_delete(static_cast<bGPDlayer *>(ale.data));
+      }
+      else if (ale.type == ANIMTYPE_GREASE_PENCIL_LAYER) {
+        GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ale.id);
+        changed = ed::greasepencil::remove_all_selected_frames(
+            *grease_pencil, static_cast<GreasePencilLayer *>(ale.data)->wrap());
+
+        if (changed) {
+          DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
+        }
+      }
+      else if (ale.type == ANIMTYPE_MASKLAYER) {
+        changed = ED_masklayer_frames_delete(ac.bmain, static_cast<MaskLayer *>(ale.data));
+      }
+      else {
+        FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+        if (fcu) {
+          changed = BKE_fcurve_delete_keys_selected(*fcu);
+        }
+
+        if (changed && BKE_fcurve_is_empty(fcu)) {
+          ED_anim_ale_fcurve_delete(ac, ale);
+          ale.key_data = nullptr;
+        }
+      }
+
+      if (changed) {
+        ale.update |= ANIM_UPDATE_DEFAULT;
+        changed_final = true;
+      }
+    }
+
+    ANIM_animdata_update(&ac, &anim_data);
+    ANIM_animdata_freelist(&anim_data);
+  }
 
   return changed_final;
 }
@@ -1173,15 +1364,9 @@ static bool delete_action_keys(bAnimContext *ac)
 
 static wmOperatorStatus actkeys_delete_exec(bContext *C, wmOperator * /*op*/)
 {
-  bAnimContext ac;
-
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
-    return OPERATOR_CANCELLED;
-  }
 
   /* delete keyframes */
-  if (!delete_action_keys(&ac)) {
+  if (!delete_action_keys(*C)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1461,7 +1646,7 @@ static void setexpo_action_keys(bAnimContext *ac, short mode)
         /* remove all the modifiers fitting this description */
         FModifier *fcm, *fcn = nullptr;
 
-        for (fcm = static_cast<FModifier *>(fcu->modifiers.first); fcm; fcm = fcn) {
+        for (fcm = fcu->modifiers.first(); fcm; fcm = fcn) {
           fcn = fcm->next;
 
           if (fcm->type == FMODIFIER_TYPE_CYCLES) {
@@ -1762,6 +1947,7 @@ static void setkeytype_action_keys(bAnimContext *ac, eBezTriple_KeyframeType mod
         break;
 
       case ANIMTYPE_FCURVE:
+      case ANIMTYPE_NLACURVE:
         ANIM_fcurve_keyframes_loop(
             nullptr, static_cast<FCurve *>(ale.key_data), nullptr, set_cb, nullptr);
         ale.update |= ANIM_UPDATE_DEPS | ANIM_UPDATE_HANDLES;
@@ -1842,7 +2028,7 @@ static wmOperatorStatus actkeys_framejump_exec(bContext *C, wmOperator * /*op*/)
   bAnimContext ac;
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
-  KeyframeEditData ked = {{nullptr}};
+  KeyframeEditData ked{};
 
   /* get editor data */
   if (ANIM_animdata_get_context(C, &ac) == 0) {
@@ -1967,7 +2153,7 @@ static void snap_action_keys(bAnimContext *ac, short mode)
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
 
-  KeyframeEditData ked = {{nullptr}};
+  KeyframeEditData ked{};
   KeyframeEditFunc edit_cb;
 
   /* filter data */
@@ -1985,8 +2171,8 @@ static void snap_action_keys(bAnimContext *ac, short mode)
 
   ked.scene = ac->scene;
   if (mode == ACTKEYS_SNAP_NEAREST_MARKER) {
-    ked.time_marker_list.first = (ac->markers) ? ac->markers->first : nullptr;
-    ked.time_marker_list.last = (ac->markers) ? ac->markers->last : nullptr;
+    ked.time_marker_list.first_ = (ac->markers) ? ac->markers->first_ : nullptr;
+    ked.time_marker_list.last_ = (ac->markers) ? ac->markers->last() : nullptr;
   }
 
   /* snap keyframes */
@@ -2100,7 +2286,7 @@ static void mirror_action_keys(bAnimContext *ac, short mode)
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter;
 
-  KeyframeEditData ked = {{nullptr}};
+  KeyframeEditData ked{};
   KeyframeEditFunc edit_cb;
 
   /* get beztriple editing callbacks */

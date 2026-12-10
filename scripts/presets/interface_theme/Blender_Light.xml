@@ -7,6 +7,9 @@
         icon_alpha="1"
         icon_saturation="0.5"
         widget_emboss="#00000026"
+        text_shadow_color="#00000080"
+        text_shadow_type="NONE"
+        text_shadow_offset="0 -1"
         link="#6fa9e6ff"
         editor_border="#999999"
         editor_outline="#b3b3b3ff"
@@ -353,7 +356,7 @@
             outline_sel="#2d2d2dff"
             inner="#1a1a1a00"
             inner_sel="#668cccff"
-            item="#ffffffcc"
+            item="#ffffff33"
             text="#1a1a1a"
             text_sel="#ffffff"
             show_shaded="FALSE"
@@ -365,9 +368,9 @@
         </wcol_list_item>
         <wcol_state>
           <ThemeWidgetStateColors
-            error="#991616ff"
+            error="#e6000099"
             warning="#ac8737ff"
-            info="#28487dff"
+            info="#1a8cff66"
             success="#188625ff"
             inner_anim="#73be4c"
             inner_anim_sel="#5aa633"
@@ -556,8 +559,6 @@
             text="#000000"
             text_hi="#ffffff"
             header="#99999900"
-            header_text="#000000"
-            header_text_hi="#ffffff"
             >
             <gradients>
               <ThemeGradientColors
@@ -585,8 +586,6 @@
             text="#272727"
             text_hi="#ffffff"
             header="#adadadff"
-            header_text="#000000"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -602,8 +601,6 @@
             text="#000000"
             text_hi="#ffffff"
             header="#adadadff"
-            header_text="#000000"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -633,8 +630,6 @@
             text="#272727"
             text_hi="#ffffff"
             header="#adadadff"
-            header_text="#000000"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -658,8 +653,6 @@
             text="#272727"
             text_hi="#ffffff"
             header="#adadadff"
-            header_text="#000000"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -696,8 +689,6 @@
             text="#000000"
             text_hi="#ffffff"
             header="#b3b3b3ff"
-            header_text="#000000"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -734,8 +725,6 @@
             text="#747474"
             text_hi="#ffffff"
             header="#b3b3b3ff"
-            header_text="#000000"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -751,8 +740,6 @@
             text="#000000"
             text_hi="#ffffff"
             header="#b3b3b3ff"
-            header_text="#000000"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -779,8 +766,6 @@
             text="#e6e6e6"
             text_hi="#ffffff"
             header="#b3b3b3ff"
-            header_text="#000000"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -803,7 +788,6 @@
         frame_node="#0f0f0fcc"
         matte_node="#7a5656"
         distor_node="#5d7a7a"
-        noodle_curving="4"
         grid_levels="3"
         dash_alpha="0.5"
         input_node="#a2536a"
@@ -826,8 +810,6 @@
             text="#e6e6e6"
             text_hi="#ffffff"
             header="#b3b3b3ff"
-            header_text="#eeeeee"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -849,8 +831,6 @@
             text="#000000"
             text_hi="#ffffff"
             header="#b3b3b3ff"
-            header_text="#000000"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -876,8 +856,6 @@
             text="#000000"
             text_hi="#ffffff"
             header="#b3b3b3ff"
-            header_text="#1a1a1a"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -893,8 +871,6 @@
             text="#000000"
             text_hi="#ffffff"
             header="#b3b3b3ff"
-            header_text="#000000"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -915,8 +891,6 @@
             text="#e6e6e6"
             text_hi="#ffffff"
             header="#b3b3b3ff"
-            header_text="#000000"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -944,8 +918,6 @@
             text="#000000"
             text_hi="#ffffff"
             header="#b3b3b3ff"
-            header_text="#000000"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -959,8 +931,6 @@
             text="#ffffff"
             text_hi="#ffffff"
             header="#999999ff"
-            header_text="#eeeeee"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -974,8 +944,6 @@
             text="#ffffff"
             text_hi="#ffffff"
             header="#999999ff"
-            header_text="#1a1a1a"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -991,8 +959,6 @@
             text="#000000"
             text_hi="#ffffff"
             header="#adadadff"
-            header_text="#000000"
-            header_text_hi="#ffffff"
             >
           </ThemeSpaceGeneric>
         </space>
@@ -1213,42 +1179,4 @@
       </ThemeStripColor>
     </strip_color>
   </Theme>
-  <ThemeStyle>
-    <panel_title>
-      <ThemeFontStyle
-        points="12"
-        character_weight="400"
-        shadow="3"
-        shadow_offset_x="0"
-        shadow_offset_y="-1"
-        shadow_alpha="1"
-        shadow_value="0.8"
-        >
-      </ThemeFontStyle>
-    </panel_title>
-    <widget>
-      <ThemeFontStyle
-        points="11"
-        character_weight="400"
-        shadow="1"
-        shadow_offset_x="0"
-        shadow_offset_y="-1"
-        shadow_alpha="0"
-        shadow_value="0.8"
-        >
-      </ThemeFontStyle>
-    </widget>
-    <tooltip>
-      <ThemeFontStyle
-        points="11"
-        character_weight="400"
-        shadow="1"
-        shadow_offset_x="0"
-        shadow_offset_y="-1"
-        shadow_alpha="0.5"
-        shadow_value="0"
-        >
-      </ThemeFontStyle>
-    </tooltip>
-  </ThemeStyle>
 </bpy>

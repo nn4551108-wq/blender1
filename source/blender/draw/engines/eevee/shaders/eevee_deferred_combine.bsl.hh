@@ -10,8 +10,8 @@
 #include "eevee_gbuffer_read.bsl.hh"
 #include "eevee_hiz.bsl.hh"
 #include "eevee_renderpass.bsl.hh"
-#include "gpu_shader_fullscreen_lib.glsl"
-#include "gpu_shader_shared_exponent_lib.glsl"
+#include "gpu_shader_fullscreen.bsl.hh"
+#include "gpu_shader_shared_exponent.bsl.hh"
 
 namespace eevee::deferred {
 
@@ -32,31 +32,16 @@ struct Combine {
   [[specialization_constant(true)]] bool use_split_radiance;
 
   /* Inputs. */
-  [[sampler(2)]] usampler2D direct_radiance_1_tx;
-  [[sampler(4)]] usampler2D direct_radiance_2_tx;
-  [[sampler(5)]] usampler2D direct_radiance_3_tx;
-  [[sampler(6)]] sampler2D indirect_radiance_1_tx;
-  [[sampler(7)]] sampler2D indirect_radiance_2_tx;
-  [[sampler(8)]] sampler2D indirect_radiance_3_tx;
+  [[sampler(2)]] usampler2DArray direct_radiance_txs;
+  [[sampler(4)]] sampler2D indirect_radiance_1_tx;
+  [[sampler(5)]] sampler2D indirect_radiance_2_tx;
+  [[sampler(6)]] sampler2D indirect_radiance_3_tx;
 
   [[image(5, read_write, SFLOAT_16_16_16_16)]] image2D radiance_feedback_img;
 
   float3 load_radiance_direct(int2 texel, uchar i) const
   {
-    uint data = 0u;
-    switch (i) {
-      case 0:
-        data = texelFetch(direct_radiance_1_tx, texel, 0).r;
-        break;
-      case 1:
-        data = texelFetch(direct_radiance_2_tx, texel, 0).r;
-        break;
-      case 2:
-        data = texelFetch(direct_radiance_3_tx, texel, 0).r;
-        break;
-      default:
-        break;
-    }
+    uint data = texelFetch(direct_radiance_txs, int3(texel, i), 0).r;
     return rgb9e5_decode(data);
   }
 
@@ -115,24 +100,28 @@ void combine_frag([[resource_table]] Combine &srt,
   const uint3 bin_indices = gbuf.header.bin_index_per_layer();
 
   float sum_weight = 0.0f;
-  float3 diffuse_color = float3(0.0f);
-  float3 diffuse_direct = float3(0.0f);
+  float3 diffuse_color =
+      render_passes.load_color(texel, uni.uniform_buf.render_pass.diffuse_color_id).rgb;
+  float3 diffuse_direct =
+      render_passes.load_color(texel, uni.uniform_buf.render_pass.diffuse_light_id).rgb;
   float3 diffuse_indirect = float3(0.0f);
-  float3 specular_color = float3(0.0f);
-  float3 specular_direct = float3(0.0f);
+  float3 specular_color =
+      render_passes.load_color(texel, uni.uniform_buf.render_pass.specular_color_id).rgb;
+  float3 specular_direct =
+      render_passes.load_color(texel, uni.uniform_buf.render_pass.specular_light_id).rgb;
   float3 specular_indirect = float3(0.0f);
-  float3 out_direct = float3(0.0f);
+  float3 out_direct = diffuse_direct + specular_direct;
   float3 out_indirect = float3(0.0f);
   float3 average_normal = float3(0.0f);
   /* Denoising render pass data. */
   float average_roughness = 0.0f;
-  float3 diffuse_albedo = float3(0.0f);
-  float3 specular_albedo = float3(0.0f);
+  float3 diffuse_albedo = diffuse_color;
+  float3 specular_albedo = specular_color;
 
   /* Unroll needed for gbuf.layer access. */
   for (int i = 0; i < 3 /* GBUFFER_LAYER_MAX */; i++) [[unroll]] {
     if (i < closure_count) {
-      ClosureUndetermined cl = gbuf.layer[i];
+      BsdfClosure cl = gbuf.layer[i];
       if (cl.type != CLOSURE_NONE_ID) {
 
         uchar layer_index = bin_indices[i];
@@ -154,14 +143,14 @@ void combine_frag([[resource_table]] Combine &srt,
         {
           /* These two values are equivalent between Cycles and EEVEE:
            * - Cycles: sqrtf(bsdf_get_specular_roughness_squared(sc))
-           * - EEVEE: square(closure_apparent_roughness_get(cl)) */
-          float closure_roughness = closure_apparent_roughness_get(cl);
+           * - EEVEE: square(cl.perceived_roughness()) */
+          float closure_roughness = cl.perceived_roughness();
           average_roughness += closure_roughness * closure_weight;
           if (srt.use_albedo_roughness_weighting) {
             float roughness_sq = square(closure_roughness);
             float diffuse_weight = smoothstep(0.0f, 0.15f, roughness_sq);
             diffuse_albedo += diffuse_weight * cl.color;
-            specular_albedo += (1.0 - diffuse_weight) * cl.color;
+            specular_albedo += (1.0f - diffuse_weight) * cl.color;
           }
         }
 
@@ -169,6 +158,8 @@ void combine_frag([[resource_table]] Combine &srt,
           case CLOSURE_BSDF_TRANSLUCENT_ID:
           case CLOSURE_BSSRDF_BURLEY_ID:
           case CLOSURE_BSDF_DIFFUSE_ID:
+          case CLOSURE_BSDF_OREN_NAYAR_ID:
+          case CLOSURE_BSDF_SHEEN_ID:
             diffuse_color += cl.color;
             diffuse_direct += closure_direct_light * cl.color;
             diffuse_indirect += closure_indirect_light * cl.color;

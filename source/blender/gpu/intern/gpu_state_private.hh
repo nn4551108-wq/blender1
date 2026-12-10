@@ -37,7 +37,7 @@ union GPUState {
     /** GPUProvokingVertex */
     uint32_t provoking_vert : 1;
     /** Enable bits. */
-    uint32_t logic_op_xor : 1;
+
     uint32_t invert_facing : 1;
     /** Clip range of 0..1 on OpenGL. */
     uint32_t clip_control : 1;
@@ -139,7 +139,7 @@ class StateManager {
   GPUStateMutable mutable_state;
 
   /* Formats of all image units. */
-  std::array<TextureWriteFormat, GPU_MAX_IMAGE> image_formats;
+  std::array<TextureWriteFormat, GPU_IMAGE_SLOT_MAX> image_formats;
 
   StateManager();
   virtual ~StateManager() = default;

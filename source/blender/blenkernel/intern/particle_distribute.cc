@@ -7,15 +7,15 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 
 #include "MEM_guardedalloc.h"
 
 #include "BLI_jitter_2d.hh"
-#include "BLI_kdtree.hh"
+#include "BLI_kdtree_new.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_rand_c.hh"
-#include "BLI_sort.hh"
 #include "BLI_task_c.hh"
 #include "BLI_utildefines.hh"
 
@@ -501,13 +501,13 @@ static void distribute_from_verts_exec(ParticleTask *thread, ParticleData *pa, i
 
 #if ONLY_WORKING_WITH_PA_VERTS
   if (ctx->tree) {
-    KDTreeNearest<float3> ptn[3];
+    std::array<KDTree<float3>::Nearest, 3> ptn;
     int w, maxw;
 
     psys_particle_on_dm(
         ctx->mesh, from, pa->num, pa->num_dmcache, pa->fuv, pa->foffset, co1, 0, 0, 0, orco1, 0);
     BKE_mesh_orco_verts_transform(ob->data, &orco1, 1, true);
-    maxw = kdtree_find_nearest_n<float3>(ctx->tree, orco1, ptn, 3);
+    maxw = ctx->tree->find_nearest_n(orco1, std::numeric_limits<float>::max(), ptn);
 
     for (w = 0; w < maxw; w++) {
       pa->verts[w] = ptn->num;
@@ -723,7 +723,7 @@ static void distribute_children_exec(ParticleTask *thread, ChildParticle *cpa, i
   cpa->num = ctx->index[p];
 
   if (ctx->tree) {
-    KDTreeNearest<float3> ptn[10];
+    std::array<KDTree<float3>::Nearest, 3> ptn;
     int w, maxw;  //, do_seams;
     float maxd /* , mind, dd */, totw = 0.0f;
     int parent[10];
@@ -741,15 +741,14 @@ static void distribute_children_exec(ParticleTask *thread, ChildParticle *cpa, i
                         nullptr,
                         orco1);
     BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &orco1, 1, true);
-    maxw = kdtree_find_nearest_n<float3>(ctx->tree, orco1, ptn, 3);
+    maxw = ctx->tree->find_nearest_n(orco1, std::numeric_limits<float>::max(), ptn);
 
-    maxd = ptn[maxw - 1].dist;
-    // mind=ptn[0].dist; /* UNUSED */
+    maxd = std::sqrt(ptn[maxw - 1].distance_sq);
 
     /* the weights here could be done better */
     for (w = 0; w < maxw; w++) {
       parent[w] = ptn[w].index;
-      pweight[w] = float(pow(2.0, double(-6.0f * ptn[w].dist / maxd)));
+      pweight[w] = float(pow(2.0, double(-6.0f * std::sqrt(ptn[w].distance_sq) / maxd)));
     }
     for (; w < 10; w++) {
       parent[w] = -1;
@@ -832,31 +831,6 @@ static void exec_distribute_child(TaskPool *__restrict /*pool*/, void *taskdata)
   }
 }
 
-static int distribute_compare_orig_index(const void *p1, const void *p2, void *user_data)
-{
-  const int *orig_index = static_cast<const int *>(user_data);
-  int index1 = orig_index[*static_cast<const int *>(p1)];
-  int index2 = orig_index[*static_cast<const int *>(p2)];
-
-  if (index1 < index2) {
-    return -1;
-  }
-  if (index1 == index2) {
-    /* This pointer comparison appears to make #qsort stable for GLIBC,
-     * and apparently on SOLARIS too, makes the renders reproducible. */
-    if (p1 < p2) {
-      return -1;
-    }
-    if (p1 == p2) {
-      return 0;
-    }
-
-    return 1;
-  }
-
-  return 1;
-}
-
 static void distribute_invalid(ParticleSimulationData *sim, int from)
 {
   Scene *scene = sim->scene;
@@ -900,6 +874,7 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
   ParticleData *pa = nullptr, *tpars = nullptr;
   ParticleSettings *part;
   ParticleSeam *seams = nullptr;
+  float3 *tree_positions = nullptr;
   KDTree<float3> *tree = nullptr;
   Mesh *mesh = nullptr;
   float *jit = nullptr;
@@ -984,7 +959,7 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
 
     children = 1;
 
-    tree = kdtree_new<float3>(totpart);
+    tree_positions = MEM_new_array_uninitialized<float3>(totpart, __func__);
 
     for (p = 0, pa = psys->particles; p < totpart; p++, pa++) {
       psys_particle_on_dm(mesh,
@@ -999,10 +974,10 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
                           nullptr,
                           orco);
       BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &orco, 1, true);
-      kdtree_insert<float3>(tree, p, orco);
+      tree_positions[p] = orco;
     }
 
-    kdtree_balance<float3>(tree);
+    tree = MEM_new<KDTree<float3>>(__func__, Span(tree_positions, totpart));
 
     totpart = psys_get_tot_child(scene, psys, use_render_params);
     cfrom = from = PART_FROM_FACE;
@@ -1031,7 +1006,7 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
           CustomData_get_layer(&mesh->vert_data, CD_ORCO));
       int totvert = mesh->verts_num;
 
-      tree = kdtree_new<float3>(totvert);
+      tree_positions = MEM_new_array_uninitialized<float3>(totvert, __func__);
 
       for (p = 0; p < totvert; p++) {
         if (orcodata) {
@@ -1041,10 +1016,10 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
         else {
           copy_v3_v3(co, positions[p]);
         }
-        kdtree_insert<float3>(tree, p, co);
+        tree_positions[p] = co;
       }
 
-      kdtree_balance<float3>(tree);
+      tree = MEM_new<KDTree<float3>>(__func__, Span(tree_positions, totvert));
     }
   }
 
@@ -1062,7 +1037,8 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
       BKE_id_free(nullptr, mesh);
     }
 
-    kdtree_free<float3>(tree);
+    MEM_delete(tree);
+    MEM_delete(tree_positions);
     BLI_rng_free(rng);
 
     return 0;
@@ -1174,7 +1150,8 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
     if (mesh != final_mesh) {
       BKE_id_free(nullptr, mesh);
     }
-    kdtree_free<float3>(tree);
+    MEM_delete(tree);
+    MEM_delete(tree_positions);
     BLI_rng_free(rng);
     MEM_delete(element_weight);
     MEM_delete(particle_element);
@@ -1272,11 +1249,10 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
     }
 
     if (orig_index) {
-      BLI_qsort_r(particle_element,
-                  totpart,
-                  sizeof(int),
-                  distribute_compare_orig_index,
-                  (void *)orig_index);
+      /* Stable sort for reproducible results when particle share the same original index. */
+      std::stable_sort(particle_element,
+                       particle_element + totpart,
+                       [&](const int a, const int b) { return orig_index[a] < orig_index[b]; });
     }
   }
 
@@ -1309,6 +1285,7 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
 
   /* Setup things for threaded distribution */
   ctx->tree = tree;
+  ctx->tree_positions = tree_positions;
   ctx->seams = seams;
   ctx->totseam = totseam;
   ctx->sim.psys = psys;

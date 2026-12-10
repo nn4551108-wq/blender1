@@ -33,12 +33,16 @@ using offset_indices::GroupedSpan;
 using offset_indices::OffsetIndices;
 template<typename T> class MutableSpan;
 template<typename T> class Span;
+class RankedBitSpan;
 namespace bke {
 struct BVHTreeFromMesh;
 struct MeshRuntime;
 class AttributeAccessor;
 class MutableAttributeAccessor;
 enum class MeshNormalDomain : int8_t;
+namespace bvh {
+class Tree;
+}
 }  // namespace bke
 
 struct AnimData;
@@ -127,17 +131,13 @@ enum eMesh_RemeshMode : char {
   REMESH_QUAD = 1,
 };
 
-/** #SubsurfModifierData.subdivType */
-enum MeshSubdivType : int {
-  ME_CC_SUBSURF = 0,
-  ME_SIMPLE_SUBSURF = 1,
-};
-
 /** #Mesh.symmetry */
 enum eMeshSymmetryType : char {
   ME_SYMMETRY_X = 1 << 0,
   ME_SYMMETRY_Y = 1 << 1,
   ME_SYMMETRY_Z = 1 << 2,
+  ME_SYMMETRY_XYZ = ME_SYMMETRY_X | ME_SYMMETRY_Y | ME_SYMMETRY_Z,
+  ME_SYMMETRY_RADIAL = 1 << 3,
 };
 ENUM_OPERATORS(eMeshSymmetryType)
 
@@ -202,14 +202,8 @@ struct Mesh {
    * generic type attributes from vertex, edge, face, and corner custom data.
    *
    * Set to -1 when none is active.
-   *
-   * This default should actually be -1, and setting this to 0 can lead to internal attributes
-   * being active. However changing would need quite some research into where this index is used
-   * and on top of that other object types also use this same index, also set to 0.
-   * As we plan to store the active attribute as a string in the future we leave it at 0
-   * for now.
    */
-  int attributes_active_index = 0;
+  int attributes_active_index = -1;
 
   /**
    * This array represents the selection order when the user manually picks elements in edit-mode,
@@ -232,7 +226,7 @@ struct Mesh {
    *
    * \note This is mainly stored for use in edit-mode.
    */
-  int act_face = 0;
+  int act_face = -1;
 
   /**
    * An optional mesh owned elsewhere (by #Main) that can be used to override
@@ -449,13 +443,17 @@ struct Mesh {
   /** Get the largest material index used by the mesh or `nullopt` if it has no faces. */
   std::optional<int> material_index_max() const;
 
+  /** Set the cached largest material index to a known-correct value to avoid its calculation. */
+  void material_index_max_set_eager(std::optional<int> max);
+
   /** Get all the material indices actually used by the mesh. */
   const VectorSet<int> &material_indices_used() const;
 
   /**
-   * Cached map containing the index of the face using each face corner.
+   * Cached map containing the index of the face using each face corner, given by
+   * #RankedBitSpan::rank of the corner.
    */
-  Span<int> corner_to_face_map() const;
+  RankedBitSpan corner_to_face_map() const;
   /**
    * Offsets per vertex used to slice arrays containing data for connected faces or face corners.
    */
@@ -468,6 +466,10 @@ struct Mesh {
    * Cached map from each vertex to the faces using it.
    */
   GroupedSpan<int> vert_to_face_map() const;
+  /**
+   * Cached map from each edge to the face corners using it.
+   */
+  GroupedSpan<int> edge_to_corner_map() const;
 
   /**
    * Cached information about loose edges, calculated lazily when necessary.
@@ -543,15 +545,22 @@ struct Mesh {
    */
   Span<float3> corner_normals() const;
 
-  bke::BVHTreeFromMesh bvh_verts() const;
-  bke::BVHTreeFromMesh bvh_edges() const;
-  bke::BVHTreeFromMesh bvh_legacy_faces() const;
+  const blender::bke::bvh::Tree &bvh_verts() const;
+  const blender::bke::bvh::Tree &bvh_edges() const;
+  const blender::bke::bvh::Tree &bvh_tris() const;
+  /**
+   * NOTE: Legacy, to be replaced. Prefer #Mesh::bvh_edges(), which currently only supports
+   * closest point queries.
+   */
+  bke::BVHTreeFromMesh bvh_edges_legacy() const;
+  /** NOTE: Legacy, to be replaced. Prefer #Mesh::bvh_tris(). */
   bke::BVHTreeFromMesh bvh_corner_tris() const;
   bke::BVHTreeFromMesh bvh_corner_tris_no_hidden() const;
   bke::BVHTreeFromMesh bvh_loose_verts() const;
   bke::BVHTreeFromMesh bvh_loose_edges() const;
   bke::BVHTreeFromMesh bvh_loose_no_hidden_verts() const;
   bke::BVHTreeFromMesh bvh_loose_no_hidden_edges() const;
+  bke::BVHTreeFromMesh bvh_legacy_faces() const;
 
   void count_memory(MemoryCounter &memory) const;
 

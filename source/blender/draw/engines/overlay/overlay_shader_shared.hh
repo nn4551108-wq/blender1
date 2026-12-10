@@ -2,9 +2,13 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+/** \file
+ * \ingroup overlay
+ */
+
 #pragma once
 
-#include "GPU_shader_shared_utils.hh"
+#include "GPU_shader_shared_utils.hh" /* IWYU pragma: export */
 
 #ifndef GPU_SHADER
 #  include "DNA_action_types.h"
@@ -29,24 +33,24 @@ enum [[host_shared]] OVERLAY_UVLineStyle : uint32_t {
 };
 
 enum [[host_shared]] OVERLAY_GridBits : uint32_t {
+  /* Show grid floor. */
   SHOW_GRID = (1u << 0u),
-  SHOW_AXES = (1u << 1u),
 
   /* Axis * is shown if `SHOW_AXES` is set. */
-  AXIS_X = (1u << 2u),
-  AXIS_Y = (1u << 3u),
-  AXIS_Z = (1u << 4u),
+  AXIS_X = (1u << 1u),
+  AXIS_Y = (1u << 2u),
+  AXIS_Z = (1u << 3u),
 
   /* Grid is placed on * plane if `SHOW_GRID` is set. */
-  PLANE_XY = (1u << 5u),
-  PLANE_XZ = (1u << 6u),
-  PLANE_YZ = (1u << 7u),
+  PLANE_XY = (1u << 4u),
+  PLANE_XZ = (1u << 5u),
+  PLANE_YZ = (1u << 6u),
 
-  GRID_ALIGNED = (1u << 8u),         /* Grid is in an axis-aligned view (PLANE_XY, ...). */
-  GRID_SIMA = (1u << 9u),            /* Grid is in SpaceImage view. */
-  GRID_CAMERA = (1u << 10u),         /* Grid is shown in selected camera. */
-  GRID_OVER_IMAGE = (1u << 11u),     /* Grid is shown in front of SpaceImage, not behind. */
-  GRID_BEHIND_GEOMETRY = (1u << 12u) /* Grid is shown behind geometry, on the far plane. */
+  GRID_ALIGNED = (1u << 7u),         /* Grid is in an axis-aligned view (PLANE_XY, ...). */
+  GRID_SIMA = (1u << 8u),            /* Grid is in SpaceImage view. */
+  GRID_CAMERA = (1u << 9u),          /* Grid is shown in selected camera. */
+  GRID_OVER_IMAGE = (1u << 10u),     /* Grid is shown in front of SpaceImage, not behind. */
+  GRID_BEHIND_GEOMETRY = (1u << 11u) /* Grid is shown behind geometry, on the far plane. */
 };
 #ifndef GPU_SHADER
 ENUM_OPERATORS(OVERLAY_GridBits)
@@ -91,27 +95,32 @@ enum [[host_shared]] StickBoneFlag : uint32_t {
 ENUM_OPERATORS(StickBoneFlag)
 #endif
 
-/* TODO(fclem): Convert into enum. */
+enum EditFaceUvFlag : uint32_t {
+  /* data[0] (1st byte flags) */
+  FACE_ACTIVE = (1u << 0),
+  FACE_SELECTED = (1u << 1),
+  FACE_FREESTYLE = (1u << 2),
+  VERT_UV_SELECT = (1u << 3),
+  VERT_UV_PINNED = (1u << 4),
+  EDGE_UV_SELECT = (1u << 5),
+  FACE_UV_ACTIVE = (1u << 6),
+  FACE_UV_SELECT = (1u << 7),
+};
+
+enum EditVertEdgeFlag : uint32_t {
+  /* data[1] (2nd byte flags) */
+  VERT_ACTIVE = (1u << 0),
+  VERT_SELECTED = (1u << 1),
+  VERT_SELECTED_BEZT_HANDLE = (1u << 2),
+  EDGE_ACTIVE = (1u << 3),
+  EDGE_SELECTED = (1u << 4),
+  EDGE_SEAM = (1u << 5),
+  EDGE_SHARP = (1u << 6),
+  EDGE_FREESTYLE = (1u << 7),
+};
+
 /* See: 'draw_cache_impl.hh' for matching includes. */
 #define VERT_GPENCIL_BEZT_HANDLE (1u << 30)
-/* data[0] (1st byte flags) */
-#define FACE_ACTIVE (1u << 0)
-#define FACE_SELECTED (1u << 1)
-#define FACE_FREESTYLE (1u << 2)
-#define VERT_UV_SELECT (1u << 3)
-#define VERT_UV_PINNED (1u << 4)
-#define EDGE_UV_SELECT (1u << 5)
-#define FACE_UV_ACTIVE (1u << 6)
-#define FACE_UV_SELECT (1u << 7)
-/* data[1] (2nd byte flags) */
-#define VERT_ACTIVE (1u << 0)
-#define VERT_SELECTED (1u << 1)
-#define VERT_SELECTED_BEZT_HANDLE (1u << 2)
-#define EDGE_ACTIVE (1u << 3)
-#define EDGE_SELECTED (1u << 4)
-#define EDGE_SEAM (1u << 5)
-#define EDGE_SHARP (1u << 6)
-#define EDGE_FREESTYLE (1u << 7)
 
 static inline uint outline_id_pack(uint outline_id, uint object_id)
 {
@@ -122,29 +131,14 @@ static inline uint outline_id_pack(uint outline_id, uint object_id)
 }
 
 /** Keep in sync with `SI_GRID_STEPS_LEN` in `DNA_space_types.h`. */
-#define OVERLAY_GRID_STEPS_LEN 8
+static constexpr uint OVERLAY_GRID_STEPS_LEN = 8u;
 /** Hardcoded grid steps drawn at a time. */
-#define OVERLAY_GRID_STEPS_DRAW 3
+static constexpr uint OVERLAY_GRID_STEPS_DRAW = 3u;
 /** Hardcoded max iterations of grid draw for alpha fade. */
-#define OVERLAY_GRID_ITER_LEN 4
+static constexpr uint OVERLAY_GRID_ITER_LEN = 4u;
 
 /* Due to the encoding clamping the passed in floats, the wire width needs to be scaled down. */
 #define WIRE_WIDTH_COMPRESSION 16.0f
-
-struct [[host_shared]] OVERLAY_GridData {
-  /* Per level step size, based on selected units/subdivision. */
-  float4 steps[OVERLAY_GRID_STEPS_LEN]; /* float3 array padded to float4 (std140). */
-  /* XY/YZ/XZ camera offset of grid. */
-  float2 offset;
-  /* Clipping rectangle for UV/Image editor. */
-  float2 clip_rect;
-  /* Fractional grid-level, dependent on current camera position/distance/zoom. */
-  float level;
-  /* Per-level line count. */
-  uint num_lines;
-  uint _pad0;
-  uint _pad1;
-};
 
 #ifdef GPU_SHADER
 /* Keep the same values as in `draw_cache_impl_curves.cc` */
@@ -481,3 +475,6 @@ struct [[host_shared]] BoneStickData {
 #define LINE_SMOOTH_END (0.5f + DISC_RADIUS)
 /* Returns 0 before LINE_SMOOTH_START and 1 after LINE_SMOOTH_END. */
 #define LINE_STEP(dist) smoothstep(LINE_SMOOTH_START, LINE_SMOOTH_END, dist)
+
+/* Overlay outline and depth prepasses discard fragments beyond a fixed threshold for gsplats. */
+[[maybe_unused]] static constexpr float OVERLAY_GSPLAT_OUTLINE_THRESHOLD = 0.1f;

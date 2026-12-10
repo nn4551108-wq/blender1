@@ -532,7 +532,7 @@ static DispList *displist_fill_cdt_process_group(const CDTFillGroup &group,
   input.face_offsets = face_offsets;
   input.face_vert_indices = face_vert_indices_data;
   input.epsilon = 1e-8;
-  input.need_ids = true;
+  input.needed_ids = CDT_ORIG_VERTS | CDT_ORIG_EDGES;
 
   meshintersect::CDT_result<double> result = meshintersect::delaunay_2d_calc(input,
                                                                              cdt_output_type);
@@ -782,7 +782,7 @@ static void curve_to_filledpoly(const Curve *cu, ListBaseT<DispList> *dispbase)
     return;
   }
 
-  if (dispbase->first && (static_cast<DispList *>(dispbase->first))->type == DL_SURF) {
+  if (dispbase->first() && (dispbase->first())->type == DL_SURF) {
     bevels_to_filledpoly(cu, dispbase);
   }
   else {
@@ -810,12 +810,11 @@ static float displist_calc_taper(Depsgraph *depsgraph,
     return 1.0;
   }
 
-  DispList *dl = taperobj->runtime->curve_cache ?
-                     static_cast<DispList *>(taperobj->runtime->curve_cache->disp.first) :
-                     nullptr;
+  DispList *dl = taperobj->runtime->curve_cache ? taperobj->runtime->curve_cache->disp.first() :
+                                                  nullptr;
   if (dl == nullptr) {
     BKE_displist_make_curveTypes(depsgraph, scene, taperobj, false);
-    dl = static_cast<DispList *>(taperobj->runtime->curve_cache->disp.first);
+    dl = taperobj->runtime->curve_cache->disp.first();
   }
   if (dl) {
     float minx, dx, *fp;
@@ -1447,6 +1446,11 @@ static void calc_bevfac_mapping(const Curve *cu,
     *r_steps = bl->nr - *r_start;
     *r_lastblend = 1.0f;
   }
+  else if (*r_lastblend == 0.0f && *r_steps > 2) {
+    /* Remove a step if exactly on a segment boundary (would create double vertices). */
+    *r_steps -= 1;
+    *r_lastblend = 1.0f;
+  }
 }
 
 static bke::GeometrySet evaluate_curve_type_object(Depsgraph *depsgraph,
@@ -1487,8 +1491,8 @@ static bke::GeometrySet evaluate_curve_type_object(Depsgraph *depsgraph,
   else {
     const float widfac = cu->offset - 1.0f;
 
-    const BevList *bl = static_cast<BevList *>(ob->runtime->curve_cache->bev.first);
-    const Nurb *nu = static_cast<Nurb *>(deformed_nurbs->first);
+    const BevList *bl = ob->runtime->curve_cache->bev.first();
+    const Nurb *nu = deformed_nurbs->first();
     for (; bl && nu; bl = bl->next, nu = nu->next) {
       float *data;
 
@@ -1658,7 +1662,7 @@ static bke::GeometrySet evaluate_curve_type_object(Depsgraph *depsgraph,
           displist_surf_indices(dl);
         }
 
-        if (bottom_capbase.first) {
+        if (bottom_capbase.first()) {
           BKE_displist_fill(&bottom_capbase,
                             r_dispbase,
                             bottom_no,
@@ -1667,7 +1671,7 @@ static bke::GeometrySet evaluate_curve_type_object(Depsgraph *depsgraph,
                             CurveFillRuleType(cu->fill_rule));
           BKE_displist_free(&bottom_capbase);
         }
-        if (top_capbase.first) {
+        if (top_capbase.first()) {
           BKE_displist_fill(&top_capbase,
                             r_dispbase,
                             top_no,

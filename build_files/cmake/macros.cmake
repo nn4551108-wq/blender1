@@ -96,7 +96,10 @@ function(file_suffix
   get_filename_component(_file_name_PATH ${file_name} PATH)
   get_filename_component(_file_name_NAME_WE ${file_name} NAME_WE)
   get_filename_component(_file_name_EXT ${file_name} EXT)
-  set(${file_name_new} "${_file_name_PATH}/${_file_name_NAME_WE}${file_suffix}${_file_name_EXT}" PARENT_SCOPE)
+  set(${file_name_new}
+    "${_file_name_PATH}/${_file_name_NAME_WE}${file_suffix}${_file_name_EXT}"
+    PARENT_SCOPE
+  )
 endfunction()
 
 # useful for adding debug suffix to library lists:
@@ -608,7 +611,11 @@ endfunction()
 function(setup_platform_linker_libs
   target
   )
-  # TBB malloc must be early in the list, to be before PTHREAD (see #57998).
+  # jemalloc must be early in the list, to be before pthread (see #57998).
+  if(WITH_MEM_JEMALLOC)
+    target_link_libraries(${target} PRIVATE ${JEMALLOC_LIBRARIES})
+  endif()
+
   if(WITH_TBB_MALLOC_PROXY)
     target_link_libraries(${target}
       PRIVATE ${TBB_MALLOC_LIBRARIES}
@@ -656,6 +663,9 @@ function(get_compiler_simd_flags
       if(UNIX AND NOT APPLE)
         # Target ARMv8.2-A with dot product and half float.
         set(${_simd_flags} "-march=armv8.2-a+dotprod+fp16+lse" PARENT_SCOPE)
+      elseif(WIN32)
+        # Same baseline as Linux, checked at startup by `blender_cpu_check`.
+        set(${_simd_flags} "/clang:-march=armv8.2-a+dotprod+fp16+lse" PARENT_SCOPE)
       else()
         set(${_simd_flags} PARENT_SCOPE)
       endif()
@@ -689,43 +699,43 @@ endfunction()
 # needs to be removed for some external libs which we don't maintain.
 
 
-# NOTE: must be a macro, modifies `CMAKE_C_FLAGS` and per-config
-# variants in the caller's scope.
-macro(remove_c_flag
-  _flag)
-
-  foreach(f ${ARGV})
-    string(REGEX REPLACE ${f} "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
-    string(REGEX REPLACE ${f} "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
-    string(REGEX REPLACE ${f} "" CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE}")
-    string(REGEX REPLACE ${f} "" CMAKE_C_FLAGS_MINSIZEREL "${CMAKE_C_FLAGS_MINSIZEREL}")
-    string(REGEX REPLACE ${f} "" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
-  endforeach()
-  unset(f)
-endmacro()
-
-# NOTE: must be a macro, modifies `CMAKE_CXX_FLAGS` and per-config
-# variants in the caller's scope.
-macro(remove_cxx_flag
-  _flag)
-
-  foreach(f ${ARGV})
-    string(REGEX REPLACE ${f} "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
-    string(REGEX REPLACE ${f} "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
-    string(REGEX REPLACE ${f} "" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
-    string(REGEX REPLACE ${f} "" CMAKE_CXX_FLAGS_MINSIZEREL "${CMAKE_CXX_FLAGS_MINSIZEREL}")
-    string(REGEX REPLACE ${f} "" CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
-  endforeach()
-  unset(f)
-endmacro()
-
-# NOTE: must be a macro, calls `remove_c_flag`/`remove_cxx_flag`
-# which modify `CMAKE_*_FLAGS` in the caller's scope.
+# NOTE: must be a macro, modifies `CMAKE_*_FLAGS` in the caller's scope.
 macro(remove_c_and_cxx_flag
   _flag)
 
-  remove_c_flag(${ARGV})
-  remove_cxx_flag(${ARGV})
+  foreach(f ${ARGV})
+    string(REPLACE "${f}" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
+    string(REPLACE "${f}" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+    string(REPLACE "${f}" "" CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE}")
+    string(REPLACE "${f}" "" CMAKE_C_FLAGS_MINSIZEREL "${CMAKE_C_FLAGS_MINSIZEREL}")
+    string(REPLACE "${f}" "" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
+    string(REPLACE "${f}" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+    string(REPLACE "${f}" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+    string(REPLACE "${f}" "" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
+    string(REPLACE "${f}" "" CMAKE_CXX_FLAGS_MINSIZEREL "${CMAKE_CXX_FLAGS_MINSIZEREL}")
+    string(REPLACE "${f}" "" CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
+  endforeach()
+  unset(f)
+endmacro()
+
+# Like `remove_c_and_cxx_flag`, but flags are regular expressions, e.g. `-Werror=[^ ]+`.
+# NOTE: must be a macro, modifies `CMAKE_*_FLAGS` in the caller's scope.
+macro(remove_c_and_cxx_flag_regex
+  _flag)
+
+  foreach(f ${ARGV})
+    string(REGEX REPLACE "${f}" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
+    string(REGEX REPLACE "${f}" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+    string(REGEX REPLACE "${f}" "" CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE}")
+    string(REGEX REPLACE "${f}" "" CMAKE_C_FLAGS_MINSIZEREL "${CMAKE_C_FLAGS_MINSIZEREL}")
+    string(REGEX REPLACE "${f}" "" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
+    string(REGEX REPLACE "${f}" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+    string(REGEX REPLACE "${f}" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+    string(REGEX REPLACE "${f}" "" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
+    string(REGEX REPLACE "${f}" "" CMAKE_CXX_FLAGS_MINSIZEREL "${CMAKE_CXX_FLAGS_MINSIZEREL}")
+    string(REGEX REPLACE "${f}" "" CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
+  endforeach()
+  unset(f)
 endmacro()
 
 # NOTE: must be a macro, modifies `CMAKE_C_FLAGS` in the caller's scope.
@@ -781,6 +791,9 @@ endmacro()
 macro(remove_strict_flags)
 
   if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    remove_c_and_cxx_flag_regex(
+      "-Werror=[^ ]+"
+    )
     remove_c_and_cxx_flag(
       "-Wstrict-prototypes"
       "-Wsuggest-attribute=format"
@@ -797,7 +810,6 @@ macro(remove_strict_flags)
       "-Wdouble-promotion"
       "-Wold-style-definition"
       "-Wextra"
-      "-Werror=[^ ]+"
       "-Werror"
     )
 
@@ -808,10 +820,12 @@ macro(remove_strict_flags)
   endif()
 
   if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+    remove_c_and_cxx_flag_regex(
+      "-Werror=[^ ]+"
+    )
     remove_c_and_cxx_flag(
       "-Wunused-parameter"
       "-Wunused-variable"
-      "-Werror=[^ ]+"
       "-Werror"
     )
 
@@ -1166,7 +1180,9 @@ function(glsl_to_c
   add_custom_command(
     OUTPUT  ${_file_tmp} ${_file_meta} ${_file_info} ${_file_dep}
     DEPFILE ${_file_dep}
-    COMMAND "$<TARGET_FILE:shader_tool>" ${_file_from} ${_file_tmp} ${_file_meta} ${_file_info} ${_file_dep} ${_inc_list}
+    COMMAND
+      "$<TARGET_FILE:shader_tool>"
+      ${_file_from} ${_file_tmp} ${_file_meta} ${_file_info} ${_file_dep} ${_inc_list}
     DEPENDS ${_file_from} shader_tool)
 
   add_custom_command(
@@ -1353,7 +1369,12 @@ function(find_python_module_file
   endif()
 
   path_strip_trailing_slash(_python_root "${PYTHON_LIBPATH}")
-  set(_python_base "${_python_root}/python${PYTHON_VERSION}")
+  if(WIN32)
+    # MS-Windows has no `python${PYTHON_VERSION}` directory, `site-packages` is directly in `lib`.
+    set(_python_base "${_python_root}")
+  else()
+    set(_python_base "${_python_root}/python${PYTHON_VERSION}")
+  endif()
   # This always moves up one level (even if there is a trailing slash).
   get_filename_component(_python_root "${_python_root}" DIRECTORY)
   path_ensure_trailing_slash(_python_root "${_python_root}")
@@ -1632,9 +1653,13 @@ function(compile_sources_as_cpp
 
   if(WIN32)
     foreach(glsl_file ${sources})
+      get_filename_component(_glsl_file_dir "${glsl_file}" DIRECTORY)
+      get_filename_component(_glsl_file_name "${glsl_file}" NAME)
+      cmake_path(APPEND _glsl_file_dir "${library}_${_glsl_file_name}.cc" OUTPUT_VARIABLE _glsl_file_cc)
+
       cmake_path(SET _file_from NORMALIZE "${CMAKE_CURRENT_SOURCE_DIR}/${glsl_file}")
-      cmake_path(SET _file_to   NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${glsl_file}.cc")
-      file(WRITE "${_file_to}" "#include \"${_file_from}\"\n")
+      cmake_path(SET _file_to   NORMALIZE "${CMAKE_CURRENT_BINARY_DIR}/${_glsl_file_cc}")
+      file(GENERATE OUTPUT "${_file_to}" CONTENT "#include \"${_file_from}\"\n")
       list(APPEND sources ${_file_to})
       # Mark the original file as header only, so no attempt will be made at compiling it
       # regardless of extention.

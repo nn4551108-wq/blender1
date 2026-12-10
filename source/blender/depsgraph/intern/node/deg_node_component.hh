@@ -152,6 +152,9 @@ struct ComponentNode : public Node {
    *
    * NOTE: Is only reliable after `deg_graph_flush_visibility()`. */
   bool affects_visible_id;
+
+  /* Accumulated flag from operations. Is initialized and used during updates flush. */
+  bool is_user_modified;
 };
 
 /* ---------------------------------------- */
@@ -216,6 +219,7 @@ DEG_COMPONENT_NODE_DECLARE_NO_COW_TAG_ON_UPDATE(Visibility);
 DEG_COMPONENT_NODE_DECLARE_GENERIC(Simulation);
 DEG_COMPONENT_NODE_DECLARE_GENERIC(NTreeOutput);
 DEG_COMPONENT_NODE_DECLARE_GENERIC(NTreeGeometryPreprocess);
+DEG_COMPONENT_NODE_DECLARE_GENERIC(DynamicOverride);
 
 /* Bone Component */
 struct BoneComponentNode : public ComponentNode {

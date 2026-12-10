@@ -12,7 +12,7 @@
 #include "ANIM_bone_collections.hh"
 
 /* Define macros in `DNA_genfile.h`. */
-#define DNA_GENFILE_VERSIONING_MACROS
+#define DNA_GENFILE_VERSIONING_MACROS_LEGACY
 
 #include "DNA_camera_types.h"
 #include "DNA_genfile.h"
@@ -25,7 +25,7 @@
 #include "DNA_sequence_types.h"
 #include "DNA_world_types.h"
 
-#undef DNA_GENFILE_VERSIONING_MACROS
+#undef DNA_GENFILE_VERSIONING_MACROS_LEGACY
 
 #include "RNA_path.hh"
 
@@ -48,6 +48,7 @@
 #include "BKE_node.hh"
 #include "BKE_node_legacy_types.hh"
 #include "BKE_node_runtime.hh"
+#include "BKE_node_tree_interface.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
 #include "BKE_texture.h"
@@ -244,7 +245,7 @@ static void version_principled_bsdf_update_animdata(Main *bmain, bNodeTree *ntre
     }
 
     char node_name_escaped[MAX_NAME * 2];
-    BLI_str_escape(node_name_escaped, node.name, sizeof(node_name_escaped));
+    BLI_str_escape(node_name_escaped, node.name);
     std::string prefix = "nodes[\"" + std::string(node_name_escaped) + "\"].inputs";
 
     /* Remove animdata for inputs 18 (Transmission Roughness) and 3 (Subsurface Color). */
@@ -285,7 +286,7 @@ static void version_principled_bsdf_update_animdata(Main *bmain, bNodeTree *ntre
                              prefix,
                              RNA_path_number_to_infix(entry.first),
                              RNA_path_number_to_infix(entry.second),
-                             /* verify_paths=*/false,
+                             /*verify_paths=*/false,
                              driver_map);
     }
   }
@@ -541,6 +542,9 @@ static void version_mesh_crease_generic(Main &bmain)
               reinterpret_cast<NodesModifierData *>(&md)->settings_legacy.properties)
       {
         for (IDProperty &prop : settings->data.group) {
+          if (prop.type != IDP_STRING) {
+            continue;
+          }
           if (StringRef(prop.name).endswith("_attribute_name")) {
             if (STREQ(IDP_string_get(&prop), "crease")) {
               IDP_AssignString(&prop, "crease_edge");
@@ -691,9 +695,9 @@ static bNodeTreeInterfaceItem *legacy_socket_move_to_interface(bNodeSocket &lega
   new_socket->item.item_type = NodeTreeInterfaceItemType::Socket;
 
   /* Move reusable data. */
-  new_socket->name = BLI_strdup(legacy_socket.name);
+  new_socket->name_ = BLI_strdup(legacy_socket.name);
   new_socket->identifier = BLI_strdup(legacy_socket.identifier);
-  new_socket->description = BLI_strdup(legacy_socket.description);
+  new_socket->description_ = BLI_strdup(legacy_socket.description);
   /* If the socket idname includes a subtype (e.g. "NodeSocketFloatFactor") this will convert it to
    * the base type name ("NodeSocketFloat"). */
   new_socket->socket_type = BLI_strdup(
@@ -896,17 +900,21 @@ static void version_copy_socket(bNodeTreeInterfaceSocket &dst,
                                 char *identifier)
 {
   /* Node socket copy function based on bNodeTreeInterface::item_copy to avoid using blenkernel. */
-  dst.name = BLI_strdup_null(src.name);
-  dst.description = BLI_strdup_null(src.description);
+  dst.name_ = BLI_strdup_null(src.name_);
+  dst.description_ = BLI_strdup_null(src.description_);
   dst.socket_type = BLI_strdup(src.socket_type);
   dst.default_attribute_name = BLI_strdup_null(src.default_attribute_name);
   dst.identifier = identifier;
   if (src.properties) {
     dst.properties = IDP_CopyProperty_ex(src.properties, 0);
   }
+  dst.socket_data = nullptr;
   if (src.socket_data != nullptr) {
-    dst.socket_data = MEM_dupalloc_void(src.socket_data);
-    /* No user count increment needed, gets reset after versioning. */
+    bke::node_interface::socket_types::socket_data_to_static_type(
+        src.socket_type, [&]<typename T>() {
+          /* No user count increment needed, gets reset after versioning. */
+          dst.socket_data = MEM_new<T>(__func__, *static_cast<const T *>(src.socket_data));
+        });
   }
 }
 
@@ -1319,8 +1327,8 @@ void blo_do_versions_400(FileData *fd, Library * /*lib*/, Main *bmain)
     for (bScreen &screen : bmain->screens) {
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
-          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                           &sl.regionbase;
+          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                            &sl.regionbase;
 
           /* Layout based regions used to also disallow resizing, now these are separate flags.
            * Make sure they are set together for old regions. */
@@ -1364,8 +1372,8 @@ void blo_do_versions_400(FileData *fd, Library * /*lib*/, Main *bmain)
               continue;
             }
 
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                             &sl.regionbase;
+            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                              &sl.regionbase;
 
             if (ARegion *new_shelf_region = do_versions_add_region_if_not_found(
                     regionbase,
@@ -1508,7 +1516,8 @@ void blo_do_versions_400(FileData *fd, Library * /*lib*/, Main *bmain)
     FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
       for (bNodeSocket &legacy_socket : ntree->inputs_legacy.items_mutable()) {
         MEM_SAFE_DELETE(legacy_socket.default_attribute_name);
-        MEM_SAFE_DELETE_VOID(legacy_socket.default_value);
+        bke::socket_value_free(
+            eNodeSocketDatatype(legacy_socket.type), legacy_socket.default_value, false);
         if (legacy_socket.prop) {
           IDP_FreeProperty(legacy_socket.prop);
         }
@@ -1517,7 +1526,8 @@ void blo_do_versions_400(FileData *fd, Library * /*lib*/, Main *bmain)
       }
       for (bNodeSocket &legacy_socket : ntree->outputs_legacy.items_mutable()) {
         MEM_SAFE_DELETE(legacy_socket.default_attribute_name);
-        MEM_SAFE_DELETE_VOID(legacy_socket.default_value);
+        bke::socket_value_free(
+            eNodeSocketDatatype(legacy_socket.type), legacy_socket.default_value, false);
         if (legacy_socket.prop) {
           IDP_FreeProperty(legacy_socket.prop);
         }
@@ -1567,7 +1577,7 @@ void blo_do_versions_400(FileData *fd, Library * /*lib*/, Main *bmain)
       for (bScreen &screen : bmain->screens) {
         for (ScrArea &area : screen.areabase) {
           for (SpaceLink &sl : area.spacedata) {
-            const ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ?
+            const ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ?
                                                        &area.regionbase :
                                                        &sl.regionbase;
             for (ARegion &region : *regionbase) {
@@ -1657,8 +1667,9 @@ void blo_do_versions_400(FileData *fd, Library * /*lib*/, Main *bmain)
     for (bScreen &screen : bmain->screens) {
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
-          const ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first) ? &area.regionbase :
-                                                                                 &sl.regionbase;
+          const ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ?
+                                                     &area.regionbase :
+                                                     &sl.regionbase;
           for (ARegion &region : *regionbase) {
             if (region.regiontype != RGN_TYPE_ASSET_SHELF) {
               continue;
@@ -1683,8 +1694,8 @@ void blo_do_versions_400(FileData *fd, Library * /*lib*/, Main *bmain)
     FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
       for (bNode &node : ntree->nodes) {
         if (node.is_reroute()) {
-          static_cast<bNodeSocket *>(node.inputs.first)->flag &= ~SOCK_HIDDEN;
-          static_cast<bNodeSocket *>(node.outputs.first)->flag &= ~SOCK_HIDDEN;
+          node.inputs.first()->flag &= ~SOCK_HIDDEN;
+          node.outputs.first()->flag &= ~SOCK_HIDDEN;
         }
       }
     }

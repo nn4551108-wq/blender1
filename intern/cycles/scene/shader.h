@@ -25,6 +25,8 @@
 #include "util/types.h"
 #include "util/unique_ptr.h"
 
+#include <atomic>
+
 CCL_NAMESPACE_BEGIN
 
 class Device;
@@ -123,6 +125,7 @@ class Shader : public Node {
   bool has_light_path_node;
   bool has_aov_output_node;
   bool has_time_dependency;
+  bool has_dispersion;
 
   float3 emission_estimate;
   EmissionSampling emission_sampling;
@@ -214,7 +217,7 @@ class ShaderManager {
   static void add_default(Scene *scene);
 
   /* Selective nodes compilation. */
-  uint get_kernel_features(Scene *scene);
+  uint64_t get_kernel_features(Scene *scene);
 
   float linear_rgb_to_gray(const float3 c);
   float3 rec709_to_scene_linear(const float3 c);
@@ -235,7 +238,8 @@ class ShaderManager {
  protected:
   ShaderManager();
 
-  uint32_t update_flags;
+  /* Parallel sync can set this from multiple threads. */
+  std::atomic<uint32_t> update_flags;
 
   using AttributeIDMap = unordered_map<ustring, uint64_t>;
   AttributeIDMap unique_attribute_id;
@@ -270,7 +274,7 @@ class ShaderManager {
 
   void compute_thin_film_table(const Transform &xyz_to_rgb);
 
-  uint get_graph_kernel_features(ShaderGraph *graph);
+  uint64_t get_graph_kernel_features(ShaderGraph *graph);
 
   virtual void device_update_specific(Device *device,
                                       DeviceScene *dscene,

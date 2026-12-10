@@ -510,6 +510,14 @@ void RNA_def_property_ui_text(PropertyRNA *prop, const char *name, const char *d
 void RNA_def_property_ui_name_func(PropertyRNA *prop, const char *name_func);
 void RNA_def_property_ui_description_func(PropertyRNA *prop, const char *description_func);
 
+/**
+ * Mark a property as deprecated.
+ *
+ * See #DeprecatedRNA for details.
+ *
+ * \note The version values represent major, minor versions (sub-version isn't supported).
+ * Compatible with #Main::versionfile (e.g. `502` for `v5.2`).
+ */
 void RNA_def_property_deprecated(PropertyRNA *prop,
                                  const char *note,
                                  short version,
@@ -565,7 +573,8 @@ void RNA_def_property_int_funcs(PropertyRNA *prop,
 void RNA_def_property_float_funcs(PropertyRNA *prop,
                                   const char *get,
                                   const char *set,
-                                  const char *range);
+                                  const char *range,
+                                  const char *precision = nullptr);
 void RNA_def_property_enum_funcs(PropertyRNA *prop,
                                  const char *get,
                                  const char *set,
@@ -727,6 +736,7 @@ bool RNA_validate_identifier(const char *identifier,
                              bool is_property,
                              const char **r_error = nullptr);
 void RNA_identifier_sanitize(char *identifier, bool is_property);
+void RNA_identifier_sanitize(std::string &identifier, bool is_property);
 
 /* Common arguments for length. */
 

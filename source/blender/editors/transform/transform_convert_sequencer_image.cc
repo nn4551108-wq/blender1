@@ -145,7 +145,7 @@ static void createTransSeqImageData(bContext *C, TransInfo *t)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
   Editing *ed = seq::editing_get(scene);
-  const SpaceSeq *sseq = static_cast<const SpaceSeq *>(t->area->spacedata.first);
+  const SpaceSeq *sseq = t->area->spacedata.first_as<SpaceSeq>();
   const ARegion *region = t->region;
 
   if (ed == nullptr) {
@@ -193,8 +193,7 @@ static bool autokeyframe_sequencer_image(bContext *C,
   PropertyRNA *prop;
   PointerRNA ptr = RNA_pointer_create_discrete(&scene->id, RNA_StripTransform, transform);
 
-  const bool around_cursor = scene->toolsettings->sequencer_tool_settings->pivot_point ==
-                             V3D_AROUND_CURSOR;
+  const bool around_cursor = seq::tool_settings_pivot_point_get(scene) == V3D_AROUND_CURSOR;
   const bool do_loc = tmode == TFM_TRANSLATION || around_cursor;
   const bool do_rot = tmode == TFM_ROTATION;
   const bool do_scale = tmode == TFM_RESIZE;
@@ -341,7 +340,7 @@ static float2 calculate_new_origin_position(TransInfo *t, TransDataSeq *tdseq, T
   Scene *scene = CTX_data_sequencer_scene(t->context);
   Strip *strip = tdseq->strip;
 
-  const float2 box_size = seq::image_transform_box_size_get(scene, strip);
+  const float2 box_size = float2(seq::image_transform_box_size_get(scene, strip));
 
   const float2 viewport_pixel_aspect = {scene->r.xasp / scene->r.yasp, 1.0f};
   const float2 mirror = seq::image_transform_mirror_factor_get(strip);

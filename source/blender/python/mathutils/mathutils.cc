@@ -268,6 +268,8 @@ int mathutils_array_parse_alloc_v(float **array,
   const int array_dim_flag = array_dim;
   int i, num;
 
+  *array = nullptr;
+
   /* non list/tuple cases */
   if (!(value_fast = PySequence_Fast(value, error_prefix))) {
     /* PySequence_Fast sets the error */
@@ -342,6 +344,8 @@ int mathutils_array_parse_alloc_vi(int **array,
 {
   PyObject *value_fast;
   int i, size;
+
+  *array = nullptr;
 
   if (!(value_fast = PySequence_Fast(value, error_prefix))) {
     /* PySequence_Fast sets the error */
@@ -896,7 +900,7 @@ PyMODINIT_FUNC PyInit_mathutils()
   PyModule_AddObject(mod, "bvhtree", (submodule = PyInit_mathutils_bvhtree()));
   PyC_Module_AddToSysModules(sys_modules, submodule);
 
-  /* KDTree<float3> submodule */
+  /* KDTree submodule */
   PyModule_AddObject(mod, "kdtree", (submodule = PyInit_mathutils_kdtree()));
   PyC_Module_AddToSysModules(sys_modules, submodule);
 #endif

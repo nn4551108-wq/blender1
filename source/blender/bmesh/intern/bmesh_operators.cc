@@ -585,11 +585,11 @@ void BMO_mesh_selected_remap(BMesh *bm,
                              BMOpSlot *slot_face_map,
                              const bool check_select)
 {
-  if (bm->selected.first) {
+  if (bm->selected.first()) {
     BMEditSelection *ese, *ese_next;
     BMOpSlot *slot_elem_map;
 
-    for (ese = static_cast<BMEditSelection *>(bm->selected.first); ese; ese = ese_next) {
+    for (ese = bm->selected.first(); ese; ese = ese_next) {
       ese_next = ese->next;
 
       switch (ese->htype) {
@@ -652,48 +652,6 @@ void BMO_slot_map_insert(BMOperator *op, BMOpSlot *slot, const void *element, co
 
   BLI_ghash_insert(slot->data.ghash, const_cast<void *>(element), const_cast<void *>(data));
 }
-
-#if 0
-void *bmo_slot_buffer_grow(BMesh *bm, BMOperator *op, int slot_code, int totadd)
-{
-  BMOpSlot *slot = &op->slots[slot_code];
-  void *tmp;
-  int64_t allocsize;
-
-  BLI_assert(slot->slottype == BMO_OP_SLOT_ELEMENT_BUF);
-
-  /* check if its actually a buffer */
-  if (slot->slottype != BMO_OP_SLOT_ELEMENT_BUF) {
-    return nullptr;
-  }
-
-  if (slot->flag & BMOS_DYNAMIC_ARRAY) {
-    if (slot->len >= slot->size) {
-      slot->size = (slot->size + 1 + totadd) * 2;
-
-      allocsize = BMO_OPSLOT_TYPEINFO[bmo_opdefines[op->type]->slot_types[slot_code].type] *
-                  slot->size;
-      slot->data.buf = MEM_realloc_zeroed_id(slot->data.buf, allocsize, "opslot dynamic array");
-    }
-
-    slot->len += totadd;
-  }
-  else {
-    slot->flag |= BMOS_DYNAMIC_ARRAY;
-    slot->len += totadd;
-    slot->size = slot->len + 2;
-
-    allocsize = BMO_OPSLOT_TYPEINFO[bmo_opdefines[op->type]->slot_types[slot_code].type] *
-                slot->len;
-
-    tmp = slot->data.buf;
-    slot->data.buf = MEM_new_zeroed(allocsize, "opslot dynamic array");
-    memcpy(slot->data.buf, tmp, allocsize);
-  }
-
-  return slot->data.buf;
-}
-#endif
 
 void BMO_slot_map_to_flag(BMesh *bm,
                           BMOpSlot slot_args[BMO_OP_MAX_SLOTS],
@@ -1191,7 +1149,7 @@ void BMO_slot_buffer_flag_disable(BMesh *bm,
  * BMESH_TODO:
  * Investigate not freeing flag layers until
  * all operators have been executed. This would
- * save a lot of realloc potentially.
+ * save a lot of `realloc` potentially.
  */
 static void bmo_flag_layer_alloc(BMesh *bm)
 {
@@ -1498,9 +1456,7 @@ void BMO_error_raise(BMesh *bm, BMOperator *owner, eBMOpErrorLevel level, const 
 
 bool BMO_error_occurred_at_level(BMesh *bm, eBMOpErrorLevel level)
 {
-  for (const BMOpError *err = static_cast<const BMOpError *>(bm->errorstack.first); err;
-       err = err->next)
-  {
+  for (const BMOpError *err = bm->errorstack.first(); err; err = err->next) {
     if (err->level == level) {
       return true;
     }
@@ -1510,7 +1466,7 @@ bool BMO_error_occurred_at_level(BMesh *bm, eBMOpErrorLevel level)
 
 bool BMO_error_get(BMesh *bm, const char **r_msg, BMOperator **r_op, eBMOpErrorLevel *r_level)
 {
-  BMOpError *err = static_cast<BMOpError *>(bm->errorstack.first);
+  BMOpError *err = bm->errorstack.first();
   if (err == nullptr) {
     return false;
   }
@@ -1553,9 +1509,9 @@ bool BMO_error_pop(BMesh *bm, const char **r_msg, BMOperator **r_op, eBMOpErrorL
   bool result = BMO_error_get(bm, r_msg, r_op, r_level);
 
   if (result) {
-    BMOpError *err = static_cast<BMOpError *>(bm->errorstack.first);
+    BMOpError *err = bm->errorstack.first();
 
-    BLI_remlink(&bm->errorstack, bm->errorstack.first);
+    BLI_remlink(&bm->errorstack, bm->errorstack.first_);
     MEM_delete(err);
   }
 

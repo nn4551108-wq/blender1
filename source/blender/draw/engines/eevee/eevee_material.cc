@@ -13,6 +13,7 @@
 #include "BKE_material.hh"
 #include "BKE_node.hh"
 #include "BKE_node_legacy_types.hh"
+#include "BKE_node_tree_update.hh"
 #include "BKE_scene.hh"
 
 #include "eevee_instance.hh"
@@ -47,6 +48,7 @@ MaterialModule::MaterialModule(Instance &inst) : inst_(inst)
                        *bke::node_find_socket(*output, SOCK_IN, "Surface"_ustr));
 
     bke::node_set_active(*ntree, *output);
+    BKE_ntree_update_without_main(*ntree);
   }
   {
     metallic_mat = BKE_id_new_nomain<blender::Material>("EEVEE default metal");
@@ -68,12 +70,23 @@ MaterialModule::MaterialModule(Instance &inst) : inst_(inst)
                        *bke::node_find_socket(*output, SOCK_IN, "Surface"_ustr));
 
     bke::node_set_active(*ntree, *output);
+    BKE_ntree_update_without_main(*ntree);
   }
   {
     default_surface = reinterpret_cast<blender::Material *>(BKE_id_copy_ex(
         nullptr, &BKE_material_default_surface()->id, nullptr, LIB_ID_COPY_LOCALIZE));
     default_volume = reinterpret_cast<blender::Material *>(BKE_id_copy_ex(
         nullptr, &BKE_material_default_volume()->id, nullptr, LIB_ID_COPY_LOCALIZE));
+    default_gsplat = reinterpret_cast<blender::Material *>(BKE_id_copy_ex(
+        nullptr, &BKE_material_default_gsplat()->id, nullptr, LIB_ID_COPY_LOCALIZE));
+
+    /* Make copy for thread safety. */
+    fallback_surface = reinterpret_cast<blender::Material *>(BKE_id_copy_ex(
+        nullptr, &BKE_material_default_surface()->id, nullptr, LIB_ID_COPY_LOCALIZE));
+    fallback_volume = reinterpret_cast<blender::Material *>(BKE_id_copy_ex(
+        nullptr, &BKE_material_default_volume()->id, nullptr, LIB_ID_COPY_LOCALIZE));
+    fallback_gsplat = reinterpret_cast<blender::Material *>(BKE_id_copy_ex(
+        nullptr, &BKE_material_default_gsplat()->id, nullptr, LIB_ID_COPY_LOCALIZE));
   }
   {
     error_mat_ = BKE_id_new_nomain<blender::Material>("EEVEE default error");
@@ -94,6 +107,7 @@ MaterialModule::MaterialModule(Instance &inst) : inst_(inst)
                        *bke::node_find_socket(*output, SOCK_IN, "Surface"_ustr));
 
     bke::node_set_active(*ntree, *output);
+    BKE_ntree_update_without_main(*ntree);
   }
 }
 
@@ -103,6 +117,10 @@ MaterialModule::~MaterialModule()
   BKE_id_free(nullptr, diffuse_mat);
   BKE_id_free(nullptr, default_surface);
   BKE_id_free(nullptr, default_volume);
+  BKE_id_free(nullptr, default_gsplat);
+  BKE_id_free(nullptr, fallback_surface);
+  BKE_id_free(nullptr, fallback_volume);
+  BKE_id_free(nullptr, fallback_gsplat);
   BKE_id_free(nullptr, error_mat_);
 }
 
@@ -183,7 +201,8 @@ MaterialPass MaterialModule::material_pass_get(Object *ob,
 
   inst_.manager->register_layer_attributes(matpass.gpumat);
 
-  const bool is_transparent = GPU_material_flag_get(matpass.gpumat, GPU_MATFLAG_TRANSPARENT);
+  const bool is_transparent = GPU_material_flag_get(matpass.gpumat, GPU_MATFLAG_TRANSPARENT) ||
+                              geometry_type == MAT_GEOM_GSPLAT;
 
   bool pass_updated = GPU_material_compilation_timestamp(matpass.gpumat) > gpu_pass_last_update_;
 
@@ -329,12 +348,13 @@ Material &MaterialModule::material_sync(const ObjectHandle &ob_handle,
       mat.shadow = material_pass_get(ob, blender_mat, MAT_PIPE_SHADOW, geometry_type);
     }
 
-    mat.is_alpha_blend_transparent = use_forward_pipeline &&
-                                     GPU_material_flag_get(mat.shading.gpumat,
-                                                           GPU_MATFLAG_TRANSPARENT);
-    mat.has_transparent_shadows = blender_mat->blend_flag & MA_BL_TRANSPARENT_SHADOW &&
-                                  GPU_material_flag_get(mat.shading.gpumat,
-                                                        GPU_MATFLAG_TRANSPARENT);
+    const bool is_transparent = GPU_material_flag_get(mat.shading.gpumat,
+                                                      GPU_MATFLAG_TRANSPARENT) ||
+                                geometry_type == MAT_GEOM_GSPLAT;
+
+    mat.is_alpha_blend_transparent = is_transparent && use_forward_pipeline;
+    mat.has_transparent_shadows = is_transparent &&
+                                  (blender_mat->blend_flag & MA_BL_TRANSPARENT_SHADOW);
 
     return mat;
   });
@@ -347,9 +367,15 @@ blender::Material *MaterialModule::material_from_slot(Object *ob, int slot)
   blender::Material *ma = BKE_object_material_get_eval(ob, slot + 1);
   if (ma == nullptr) {
     if (ob->type == OB_VOLUME) {
-      return BKE_material_default_volume();
+      return fallback_volume;
     }
-    return BKE_material_default_surface();
+    if (ob->type == OB_POINTCLOUD) {
+      PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(*ob);
+      if (pointcloud.type == PointCloudType::GSplat) {
+        return fallback_gsplat;
+      }
+    }
+    return fallback_surface;
   }
   return ma;
 }

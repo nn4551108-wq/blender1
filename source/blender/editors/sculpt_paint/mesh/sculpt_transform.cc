@@ -74,7 +74,7 @@ void init_transform(bContext *C, Object &ob, const float mval_fl[2], const char 
     return;
   }
 
-  BKE_sculpt_update_object_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
   undo::push_begin_ex(scene, ob, undo_name);
 
   vert_random_access_ensure(ob);
@@ -96,10 +96,7 @@ static void finish_pivot_change(bContext *C, Object &ob)
 
   /* Update the viewport navigation rotation origin. */
   Paint *paint = BKE_paint_get_active_from_context(C);
-  bke::PaintRuntime *paint_runtime = paint->runtime;
-  paint_runtime->average_stroke_accum = ss.pivot_pos;
-  paint_runtime->average_stroke_counter = 1;
-  paint_runtime->last_stroke_valid = true;
+  bke::paint::stroke_set_location(*paint, ss.pivot_pos);
 
   ED_region_tag_redraw(region);
   WM_event_add_notifier(C, NC_GEOM | ND_SELECT, ob.data);
@@ -578,7 +575,7 @@ void update_modal_transform(bContext *C, Object &ob)
 
   if ((ts.transform_flag & SCE_XFORM_SCULPT_PIVOT) == 0) {
     vert_random_access_ensure(ob);
-    BKE_sculpt_update_object_for_edit(depsgraph, &ob, false);
+    BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
 
     switch (sd.transform_mode) {
       case SCULPT_TRANSFORM_MODE_ALL_VERTICES: {
@@ -688,7 +685,7 @@ static bool set_pivot_depends_on_cursor(bContext & /*C*/, wmOperatorType & /*ot*
   if (!ptr) {
     return true;
   }
-  const PivotPositionMode mode = PivotPositionMode(RNA_enum_get(ptr, "mode"));
+  const PivotPositionMode mode = RNA_enum_get<PivotPositionMode>(ptr, "mode");
   return ELEM(mode, PivotPositionMode::CursorSurface, PivotPositionMode::ActiveVert);
 }
 
@@ -965,7 +962,7 @@ static wmOperatorStatus set_pivot_position_exec(bContext *C, wmOperator *op)
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   const ePaintSymmetryFlags symm = mesh_symmetry_xyz_get(ob);
 
-  const PivotPositionMode mode = PivotPositionMode(RNA_enum_get(op->ptr, "mode"));
+  const PivotPositionMode mode = RNA_enum_get<PivotPositionMode>(op->ptr, "mode");
 
   const View3D *v3d = CTX_wm_view3d(C);
   const Base *base = CTX_data_active_base(C);
@@ -973,7 +970,7 @@ static wmOperatorStatus set_pivot_position_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  BKE_sculpt_update_object_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
 
   switch (mode) {
     case PivotPositionMode::Origin:
@@ -994,9 +991,8 @@ static wmOperatorStatus set_pivot_position_exec(bContext *C, wmOperator *op)
     }
     case PivotPositionMode::CursorSurface: {
       const float2 mval(RNA_float_get(op->ptr, "mouse_x"), RNA_float_get(op->ptr, "mouse_y"));
-      float3 stroke_location;
-      if (stroke_get_location_bvh(C, stroke_location, mval, false)) {
-        ss.pivot_pos = stroke_location;
+      if (std::optional<float3> stroke_location = stroke_get_location_bvh(C, mval, false)) {
+        ss.pivot_pos = *stroke_location;
       }
       break;
     }
@@ -1021,7 +1017,7 @@ static bool set_pivot_position_poll_property(const bContext * /*C*/,
                                              const PropertyRNA *prop)
 {
   if (STRPREFIX(RNA_property_identifier(prop), "mouse_")) {
-    const PivotPositionMode mode = PivotPositionMode(RNA_enum_get(op->ptr, "mode"));
+    const PivotPositionMode mode = RNA_enum_get<PivotPositionMode>(op->ptr, "mode");
     return ELEM(mode, PivotPositionMode::CursorSurface, PivotPositionMode::ActiveVert);
   }
   return true;

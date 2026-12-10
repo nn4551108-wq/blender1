@@ -377,6 +377,10 @@ static void playanim_window_csd_params_update(GhostData &ghost_data)
 
       /*cursor_drag_threshold*/ 6 /* NOTE: `U.drag_threshold_mouse` isn't initialized. */,
       /*cursor_double_click_ms*/ 350 /* NOTE: `U.dbl_click_time` isn't initialized. */,
+      /*resize_margin_size*/ WM_WINDOW_CSD_RESIZE_MARGIN_SIZE,
+      /* Square corners to avoid window transparency and because they won't be expected here
+       * anyway. */
+      /*corner_radius*/ 0,
   };
   ghost_data.system->setWindowCSD(csd_params);
 }
@@ -528,7 +532,7 @@ static bool frame_cache_limit_exceeded()
 static void frame_cache_limit_apply(ImBuf *ibuf_keep)
 {
   /* Really basic memory conservation scheme. Keep frames in a FIFO queue. */
-  LinkData *node = static_cast<LinkData *>(g_frame_cache.pics.last);
+  LinkData *node = g_frame_cache.pics.last();
   while (node && frame_cache_limit_exceeded()) {
     PlayAnimPict *pic = static_cast<PlayAnimPict *>(node->data);
     BLI_assert(pic->frame_cache_node == node);
@@ -698,7 +702,7 @@ static void draw_display_buffer(const PlayDisplayContext &display_ctx,
 
 /**
  * \param show_status: When true, show status text for the frame.
- * \param font_id: ID of the font to display.
+ * \param font_style: Font to display, no text is drawn when its font ID is -1.
  * \param frame_step: Frame step (may be used in text display).
  * \param draw_zoom: Default to 1.0 (no zoom).
  * \param draw_flip: X/Y flipping (ignored when null).
@@ -710,7 +714,7 @@ static void playanim_toscreen_ex(GhostData &ghost_data,
                                  const ImBuf *ibuf,
                                  /* Run-time drawing arguments (not used on-load). */
                                  const bool show_status,
-                                 const int font_id,
+                                 const BLFStyle &font_style,
                                  const int frame_step,
                                  const float draw_zoom,
                                  const bool draw_flip[2],
@@ -763,40 +767,41 @@ static void playanim_toscreen_ex(GhostData &ghost_data,
 
   pupdate_time();
 
-  if (show_status && (font_id != -1) && (picture != nullptr)) {
+  if (show_status && (font_style.fontid != -1) && (picture != nullptr)) {
     const int font_margin = int(10 * display_ctx.ui_scale);
     float fsizex_inv, fsizey_inv;
     char label[32 + FILE_MAX];
     if (ibuf) {
-      SNPRINTF(label, "%s | %.2f frames/s", picture->filepath, frame_step / g_playanim.swap_time);
+      SNPRINTF_UTF8(
+          label, "%s | %.2f frames/s", picture->filepath, frame_step / g_playanim.swap_time);
     }
     else {
-      SNPRINTF(label,
-               "%s | %s",
-               picture->filepath,
-               picture->error_message ? picture->error_message : "<unknown error>");
+      SNPRINTF_UTF8(label,
+                    "%s | %s",
+                    picture->filepath,
+                    picture->error_message ? picture->error_message : "<unknown error>");
     }
 
     const int2 window_size = playanim_window_size_get(ghost_data.window);
     fsizex_inv = 1.0f / window_size[0];
     fsizey_inv = 1.0f / window_size[1];
 
-    BLF_color4f(font_id, 1.0, 1.0, 1.0, 1.0);
+    BLFDrawParams params;
+    params.color = float4(1.0, 1.0, 1.0, 1.0);
 
     /* FIXME(@ideasman42): Font positioning doesn't work because the aspect causes the position
      * to be rounded to zero, investigate making BLF support this,
      * for now use GPU matrix API to adjust the text position. */
 #if 0
-    BLF_enable(font_id, BLF_ASPECT);
-    BLF_aspect(font_id, fsizex_inv, fsizey_inv, 1.0f);
-    BLF_position(font_id, font_margin * fsizex_inv, font_margin * fsizey_inv, 0.0f);
-    BLF_draw(font_id, label, sizeof(label));
+    params.aspect = float3(fsizex_inv, fsizey_inv, 1.0f);
+    params.position = float3(font_margin * fsizex_inv, font_margin * fsizey_inv, 0.0f);
+    BLF_draw(font_style, params, label);
 #else
     GPU_matrix_push();
     GPU_matrix_scale_2f(fsizex_inv, fsizey_inv);
     GPU_matrix_translate_2f(font_margin, font_margin);
-    BLF_position(font_id, 0, 0, 0.0f);
-    BLF_draw(font_id, label, sizeof(label));
+    params.position = float3(0, 0, 0.0f);
+    BLF_draw(font_style, params, label);
     GPU_matrix_pop();
 #endif
   }
@@ -846,7 +851,7 @@ static void playanim_toscreen_ex(GhostData &ghost_data,
                                      is_active,
                                      dpi,
                                      playanim_window_title,
-                                     font_id,
+                                     font_style.fontid,
                                      font_size,
                                      nullptr,
                                      text_color,
@@ -876,7 +881,7 @@ static void playanim_toscreen_on_load(GhostData &ghost_data,
                                       const ImBuf *ibuf)
 {
   const bool show_status = false;
-  const int font_id = -1; /* Don't draw text. */
+  const BLFStyle font_style; /* Don't draw text. */
   const int frame_step = -1;
   const float zoom = 1.0f;
   const float frame_indicator_factor = -1.0f;
@@ -887,7 +892,7 @@ static void playanim_toscreen_on_load(GhostData &ghost_data,
                        picture,
                        ibuf,
                        show_status,
-                       font_id,
+                       font_style,
                        frame_step,
                        zoom,
                        draw_flip,
@@ -898,8 +903,7 @@ static void playanim_toscreen(PlayState &ps, const PlayAnimPict *picture, const 
 {
   float frame_indicator_factor = -1.0f;
   if (ps.show_frame_indicator) {
-    const int frame_range = static_cast<const PlayAnimPict *>(ps.picsbase.last)->frame -
-                            static_cast<const PlayAnimPict *>(ps.picsbase.first)->frame;
+    const int frame_range = ps.picsbase.last()->frame - ps.picsbase.first()->frame;
     if (frame_range > 0) {
       frame_indicator_factor = float(double(picture->frame) / double(frame_range));
     }
@@ -916,13 +920,17 @@ static void playanim_toscreen(PlayState &ps, const PlayAnimPict *picture, const 
     show_status = true;
   }
 
+  BLFStyle font_style;
+  font_style.fontid = ps.font_id;
+  font_style.size = ps.font_size;
+
   BLI_assert(ps.loading == false);
   playanim_toscreen_ex(ps.ghost_data,
                        ps.display_ctx,
                        picture,
                        ibuf,
                        show_status,
-                       ps.font_id,
+                       font_style,
                        ps.frame_step,
                        ps.zoom,
                        ps.draw_flip,
@@ -956,7 +964,7 @@ static void build_pict_list_from_anim(ListBaseT<PlayAnimPict> &picsbase,
     BLI_addtail(&picsbase, picture);
   }
 
-  const PlayAnimPict *picture = static_cast<const PlayAnimPict *>(picsbase.last);
+  const PlayAnimPict *picture = picsbase.last();
   if (!(picture && picture->anim == anim)) {
     MOV_close(anim);
     CLOG_WARN(&LOG, "no frames added for: '%s'", filepath_first);
@@ -990,12 +998,8 @@ static void build_pict_list_from_image_sequence(ListBaseT<PlayAnimPict> &picsbas
 
   char filepath[FILE_MAX];
   STRNCPY(filepath, filepath_first);
-  fp_framenr = BLI_path_sequence_decode(filepath,
-                                        fp_decoded.head,
-                                        sizeof(fp_decoded.head),
-                                        fp_decoded.tail,
-                                        sizeof(fp_decoded.tail),
-                                        &fp_decoded.digits);
+  fp_framenr = BLI_path_sequence_decode(
+      filepath, fp_decoded.head, fp_decoded.tail, &fp_decoded.digits);
 
   pupdate_time();
   g_playanim.total_time = 1.0;
@@ -1063,12 +1067,8 @@ static void build_pict_list_from_image_sequence(ListBaseT<PlayAnimPict> &picsbas
 
     /* Create a new file-path each time. */
     fp_framenr += frame_step;
-    BLI_path_sequence_encode(filepath,
-                             sizeof(filepath),
-                             fp_decoded.head,
-                             fp_decoded.tail,
-                             fp_decoded.digits,
-                             fp_framenr);
+    BLI_path_sequence_encode(
+        filepath, fp_decoded.head, fp_decoded.tail, fp_decoded.digits, fp_framenr);
 
     while (ghost_data.system->processEvents(false)) {
       ghost_data.system->dispatchEvents();
@@ -1093,14 +1093,14 @@ static void build_pict_list(ListBaseT<PlayAnimPict> &picsbase,
    * it's important the frame number increases each time. Otherwise playing `*.png`
    * in a directory will expand into many arguments, each calling this function adding
    * a frame that's set to zero. */
-  const PlayAnimPict *picture_last = static_cast<PlayAnimPict *>(picsbase.last);
+  const PlayAnimPict *picture_last = picsbase.last();
   const int frame_offset = picture_last ? (picture_last->frame + 1) : 0;
 
   bool do_image_load = false;
   if (MOV_is_movie_file(filepath_first)) {
     build_pict_list_from_anim(picsbase, ghost_data, display_ctx, filepath_first, frame_offset);
 
-    if (picsbase.last == picture_last) {
+    if (picsbase.last_ == picture_last) {
       /* FFMPEG detected JPEG2000 as a video which would load with zero duration.
        * Resolve this by using images as a fallback when a video file has no frames to display. */
       do_image_load = true;
@@ -1152,7 +1152,7 @@ static void playanim_change_frame(PlayState &ps)
   }
 
   const int2 window_size = playanim_window_size_get(ps.ghost_data.window);
-  const int i_last = static_cast<PlayAnimPict *>(ps.picsbase.last)->frame;
+  const int i_last = ps.picsbase.last()->frame;
   /* Without this the frame-indicator location isn't closest to the cursor. */
   const int correct_rounding = (window_size[0] / (i_last + 1)) / 2;
   const int i = clamp_i(
@@ -1379,7 +1379,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
             playanim_audio_stop(ps);
 
             if (ps.ghost_data.qual & WS_QUAL_SHIFT) {
-              ps.picture = static_cast<PlayAnimPict *>(ps.picsbase.first);
+              ps.picture = ps.picsbase.first();
               ps.next_frame = 0;
             }
             else {
@@ -1408,7 +1408,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
             playanim_audio_stop(ps);
 
             if (ps.ghost_data.qual & WS_QUAL_SHIFT) {
-              ps.picture = static_cast<PlayAnimPict *>(ps.picsbase.last);
+              ps.picture = ps.picsbase.last();
               ps.next_frame = 0;
             }
             else {
@@ -1788,7 +1788,6 @@ static bool playanim_window_font_scale_from_dpi(PlayState &ps)
   const int font_size = int((font_size_base * scale) + 0.5f);
   bool changed = false;
   if (ps.font_size != font_size) {
-    BLF_size(ps.font_id, font_size);
     ps.font_size = font_size;
     changed = true;
   }
@@ -2028,7 +2027,7 @@ static std::optional<int> wm_main_playanim_intern(int argc, const char **argv, P
 
   /* Initialize the font. */
   BLF_init();
-  ps.font_id = BLF_load_mono_default(false);
+  ps.font_id = BLF_load_mono_default();
 
   ps.font_size = -1; /* Force update. */
   playanim_window_font_scale_from_dpi(ps);
@@ -2079,7 +2078,7 @@ static std::optional<int> wm_main_playanim_intern(int argc, const char **argv, P
 #ifdef WITH_AUDASPACE
   g_audaspace.source = AUD_Sound(new aud::File(filepath));
   if (!BLI_listbase_is_empty(&ps.picsbase)) {
-    const MovieReader *anim_movie = static_cast<PlayAnimPict *>(ps.picsbase.first)->anim;
+    const MovieReader *anim_movie = ps.picsbase.first()->anim;
     if (anim_movie) {
       g_playanim.fps_movie = MOV_get_fps(anim_movie);
       /* Enforce same fps for movie as sound. */
@@ -2114,10 +2113,10 @@ static std::optional<int> wm_main_playanim_intern(int argc, const char **argv, P
     }
 
     if (ps.direction == 1) {
-      ps.picture = static_cast<PlayAnimPict *>(ps.picsbase.first);
+      ps.picture = ps.picsbase.first();
     }
     else {
-      ps.picture = static_cast<PlayAnimPict *>(ps.picsbase.last);
+      ps.picture = ps.picsbase.last();
     }
 
     if (ps.picture == nullptr) {

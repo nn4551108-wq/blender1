@@ -166,6 +166,17 @@ struct BrushCurvesSculptSettings {
   struct CurveMapping *curve_parameter_falloff = nullptr;
 };
 
+/** Settings that control the brush tip orientation. */
+struct BrushTipSettings {
+  /** Flags controlling brush tip rotation behavior. */
+  eBrushTipFlags flags = BRUSH_TIP_RAKE;
+  char _pad[3] = {};
+  /** Maximum random rotation applied to the brush tip, in radians. */
+  float random_angle = 2.0f * float(M_PI);
+  /** Rotation applied to the brush tip, in radians. */
+  float angle = 0.0f;
+};
+
 /** Max number of propagation steps for automasking settings. */
 #define AUTOMASKING_BOUNDARY_EDGES_MAX_PROPAGATION_STEPS 20
 /**
@@ -197,7 +208,7 @@ struct Brush {
   /** Blend mode. */
   short blend = 0;
   /** #eObjectMode: to see if the brush is compatible, use for display only. */
-  short ob_mode = OB_MODE_ALL_PAINT;
+  short ob_mode = OB_MODE_ALL_PAINT_MESH;
   /** Brush weight. */
   float weight = 1.0f; /* weight of brush 0 - 1.0 */
   /** Brush diameter. */
@@ -244,6 +255,15 @@ struct Brush {
   struct CurveMapping *curve_size = nullptr;
   struct CurveMapping *curve_strength = nullptr;
   struct CurveMapping *curve_jitter = nullptr;
+  struct CurveMapping *curve_hardness = nullptr;
+  struct CurveMapping *curve_auto_smooth = nullptr;
+  struct CurveMapping *curve_spacing = nullptr;
+  struct CurveMapping *curve_plane_offset = nullptr;
+  struct CurveMapping *curve_area_radius = nullptr;
+  struct CurveMapping *curve_flow = nullptr;
+  struct CurveMapping *curve_wet_mix = nullptr;
+  struct CurveMapping *curve_wet_persistence = nullptr;
+  struct CurveMapping *curve_density = nullptr;
 
   /** Opacity. */
   float alpha = 1.0f; /* brush strength/intensity probably variable should be renamed? */
@@ -295,7 +315,7 @@ struct Brush {
 
   /** Projection shape (sphere, circle). */
   eBrushFalloffShape falloff_shape = PAINT_FALLOFF_SHAPE_SPHERE;
-  float falloff_angle = 0;
+  float falloff_angle_legacy = 0;
 
   /** Active sculpt brush type. */
   eBrushSculptType sculpt_brush_type = SCULPT_BRUSH_TYPE_DRAW;
@@ -449,6 +469,9 @@ struct Brush {
 
   DNA_DEPRECATED struct CurveMapping *automasking_cavity_curve = nullptr;
   struct MeshAutomaskingSettings *mesh_automasking_settings = nullptr;
+  struct BrushTipSettings tip_settings;
+  eBrushUnifiedPaintFlags unified_paint_flags = BRUSH_USE_UNIFIED_PAINT_SIZE |
+                                                BRUSH_USE_UNIFIED_PAINT_COLOR;
 };
 
 struct PaletteColor {

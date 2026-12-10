@@ -272,11 +272,12 @@ class FILEBROWSER_MT_bookmarks_context_menu(Menu):
 
     def draw(self, _context):
         layout = self.layout
-        layout.operator("file.bookmark_cleanup", icon='X', text="Cleanup")
 
-        layout.separator()
         layout.operator("file.bookmark_move", icon='TRIA_UP_BAR', text="Move to Top").direction = 'TOP'
         layout.operator("file.bookmark_move", icon='TRIA_DOWN_BAR', text="Move to Bottom").direction = 'BOTTOM'
+
+        layout.separator()
+        layout.operator("file.bookmark_cleanup", icon='X', text="Delete Invalid Bookmarks")
 
 
 class FILEBROWSER_PT_bookmarks_favorites(FileBrowserPanel, Panel):
@@ -750,8 +751,22 @@ class ASSETBROWSER_MT_asset(Menu):
 
         layout.separator()
 
+        col = layout.column()
+        col.operator_context = 'INVOKE_REGION_WIN'
+        col.operator("asset.external_asset_rename", text="Rename Asset...")
+
+        layout.separator()
+
         layout.operator("asset.open_containing_blend_file", icon='FILE_BLEND')
         layout.operator("asset.browse_containing_blend_file")
+
+
+class ASSETBROWSER_MT_asset_rename(Menu):
+    bl_label = "Rename Asset"
+
+    def draw(self, _context) -> None:
+        layout = self.layout
+        layout.operator("asset.external_asset_rename", text="Rename Asset...")
 
 
 class ASSETBROWSER_PT_import_settings(asset_utils.AssetBrowserPanel, Panel):
@@ -781,13 +796,22 @@ class ASSETBROWSER_PT_metadata(asset_utils.AssetBrowserPanel, Panel):
     bl_options = {'HIDE_HEADER'}
 
     @staticmethod
-    def metadata_prop(layout, asset_metadata, propname):
+    def metadata_prop(layout, asset_metadata, propname, initial_visible_lines: int = 1):
         """
         Only display properties that are either set or can be modified (i.e. the
         asset is in the current file). Empty, non-editable fields are not really useful.
         """
         if getattr(asset_metadata, propname) or not asset_metadata.is_property_readonly(propname):
-            layout.prop(asset_metadata, propname)
+            ui_name = asset_metadata.rna_type.properties[propname].name
+            if asset_metadata.is_property_readonly(propname):
+                split = layout.split(factor=layout.property_split_factor)
+                sub = split.row()
+                sub.alignment = 'RIGHT'
+                sub.label(text=ui_name)
+                split.label_multiline(text=getattr(asset_metadata, propname))
+            else:
+                layout.textbox(asset_metadata, propname, placeholder=ui_name,
+                               initial_visible_lines=initial_visible_lines)
 
     def draw(self, context):
         layout = self.layout
@@ -815,7 +839,13 @@ class ASSETBROWSER_PT_metadata(asset_utils.AssetBrowserPanel, Panel):
                 col.prop(asset.local_id.asset_data, "catalog_id", text="UUID")
                 col.prop(asset.local_id.asset_data, "catalog_simple_name", text="Simple Name")
         else:
-            layout.prop(asset, "name")
+            if asset.is_online:
+                # Online assets cannot be renamed, so just show the read-only name field.
+                layout.prop(asset, "name")
+            else:
+                row = layout.row(align=True)
+                row.prop(asset, "name")
+                row.menu("ASSETBROWSER_MT_asset_rename", text="", icon='DOWNARROW_HLT')
 
             if show_asset_debug_info:
                 col = layout.column(align=True)
@@ -830,7 +860,7 @@ class ASSETBROWSER_PT_metadata(asset_utils.AssetBrowserPanel, Panel):
             row.operator("asset.open_containing_blend_file", text="", icon='FILE_BLEND')
 
         metadata = asset.metadata
-        self.metadata_prop(layout, metadata, "description")
+        self.metadata_prop(layout, metadata, "description", initial_visible_lines=3)
         self.metadata_prop(layout, metadata, "license")
         self.metadata_prop(layout, metadata, "copyright")
         self.metadata_prop(layout, metadata, "author")
@@ -897,9 +927,9 @@ class ASSETBROWSER_MT_metadata_preview_menu(Menu):
     def draw(self, _context):
         layout = self.layout
         layout.operator("ed.lib_id_generate_preview_from_object", text="Render Active Object")
-        layout.separator()
-        layout.operator("ed.lib_id_remove_preview")
         layout.operator("asset.screenshot_preview")
+        layout.separator()
+        layout.operator("ed.lib_id_remove_preview", icon='X')
 
 
 class ASSETBROWSER_PT_metadata_tags(asset_utils.AssetMetaDataPanel, Panel):
@@ -945,11 +975,6 @@ class ASSETBROWSER_MT_context_menu(AssetBrowserMenu, Menu):
             layout.operator("asset.assets_download", icon='DOWNLOAD')
             layout.separator()
 
-        layout.operator("asset.library_refresh", icon='FILE_REFRESH')
-        layout.operator("asset.library_reload_listing", text="Refresh Remote Listing")
-
-        layout.separator()
-
         sub = layout.column()
         sub.operator_context = 'EXEC_DEFAULT'
         sub.operator("asset.clear", text="Clear Asset").set_fake_user = False
@@ -959,6 +984,24 @@ class ASSETBROWSER_MT_context_menu(AssetBrowserMenu, Menu):
 
         layout.operator("asset.open_containing_blend_file", icon='FILE_BLEND')
         layout.operator("asset.browse_containing_blend_file")
+
+        layout.separator()
+
+        layout.operator("asset.library_refresh", icon='FILE_REFRESH')
+        layout.operator("asset.library_reload_listing", text="Refresh Remote Listing")
+
+        layout.separator()
+
+        active_asset = context.asset
+        user_library = active_asset.owner_asset_library.user_library if active_asset else None
+        extension_id = user_library.extension_id if user_library else ""
+        row = layout.row()
+        row.enabled = bool(extension_id)
+        row.operator(
+            "extensions.userpref_show_package",
+            text="View Extension...",
+            icon='EXTENSION',
+        ).extension_id = extension_id
 
         layout.separator()
 
@@ -993,6 +1036,7 @@ classes = (
     ASSETBROWSER_MT_library,
     ASSETBROWSER_MT_catalog,
     ASSETBROWSER_MT_asset,
+    ASSETBROWSER_MT_asset_rename,
     ASSETBROWSER_PT_import_settings,
     ASSETBROWSER_MT_metadata_preview_menu,
     ASSETBROWSER_PT_metadata,

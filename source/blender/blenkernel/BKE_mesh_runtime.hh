@@ -14,7 +14,7 @@
 
 namespace blender {
 
-struct BMEditMesh;
+struct EditMesh;
 struct CustomData_MeshMasks;
 struct Depsgraph;
 struct KeyBlock;
@@ -26,7 +26,7 @@ struct Scene;
 /** Return the number of derived triangles (corner_tris). */
 int BKE_mesh_runtime_corner_tris_len(const Mesh *mesh);
 
-void BKE_mesh_runtime_ensure_edit_data(Mesh *mesh);
+void BKE_mesh_runtime_bmesh_wrapper_data_ensure(Mesh *mesh);
 
 /**
  * Clear and free any derived caches associated with the mesh geometry data. Examples include BVH
@@ -53,7 +53,6 @@ void mesh_get_mapped_verts_coords(const Mesh *mesh_eval, MutableSpan<float3> r_c
 const Mesh *editbmesh_get_eval_cage(Depsgraph *depsgraph,
                                     const Scene *scene,
                                     Object *obedit,
-                                    BMEditMesh *em,
                                     const CustomData_MeshMasks *dataMask);
 const Mesh *editbmesh_get_eval_cage_from_orig(Depsgraph *depsgraph,
                                               const Scene *scene,

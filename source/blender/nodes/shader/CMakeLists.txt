@@ -31,6 +31,7 @@ set(SRC
   nodes/node_shader_bsdf_hair.cc
   nodes/node_shader_bsdf_hair_principled.cc
   nodes/node_shader_bsdf_metallic.cc
+  nodes/node_shader_bsdf_open_pbr.cc
   nodes/node_shader_bsdf_principled.cc
   nodes/node_shader_bsdf_ray_portal.cc
   nodes/node_shader_bsdf_refraction.cc
@@ -56,7 +57,11 @@ set(SRC
   nodes/node_shader_ies_light.cc
   nodes/node_shader_invert.cc
   nodes/node_shader_layer_weight.cc
+  nodes/node_shader_light_accumulation.cc
+  nodes/node_shader_light_evaluation.cc
   nodes/node_shader_light_falloff.cc
+  nodes/node_shader_light_info.cc
+  nodes/node_shader_light_iter_internal.cc
   nodes/node_shader_light_path.cc
   nodes/node_shader_map_range.cc
   nodes/node_shader_mapping.cc
@@ -82,6 +87,7 @@ set(SRC
   nodes/node_shader_sepcomb_color.cc
   nodes/node_shader_sepcomb_xyz.cc
   nodes/node_shader_shader_to_rgb.cc
+  nodes/node_shader_shadow_raycast.cc
   nodes/node_shader_squeeze.cc
   nodes/node_shader_subsurface_scattering.cc
   nodes/node_shader_tangent.cc
@@ -141,10 +147,11 @@ set(LIB
   bf_nodes
   PRIVATE bf::render
   PRIVATE bf::windowmanager
+  PRIVATE bf::dependencies::optional::usd
+  PRIVATE bf::dependencies::optional::materialx
 )
 
 if(WITH_MATERIALX)
-  add_definitions(-DWITH_MATERIALX)
   list(APPEND SRC
     materialx/group_nodes.cc
     materialx/material.cc
@@ -158,17 +165,6 @@ if(WITH_MATERIALX)
     materialx/node_item.h
     materialx/node_parser.h
   )
-  list(APPEND LIB
-    MaterialXCore
-    MaterialXFormat
-  )
-
-  if(WITH_USD)
-    add_definitions(-DWITH_USD)
-    list(APPEND LIB
-      PRIVATE bf::dependencies::optional::usd
-    )
-  endif()
 endif()
 
 if(WITH_FREESTYLE)

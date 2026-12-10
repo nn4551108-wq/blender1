@@ -27,6 +27,8 @@ class VKIndexBuffer : public IndexBuf {
 
   void update_sub(uint start, uint len, const void *data) override;
 
+  void copy_sub(IndexBuf &source_buf, Span<IndexBufCopyRange> ranges) override;
+
   VkBuffer vk_handle() const
   {
     return buffer_get().vk_handle();
