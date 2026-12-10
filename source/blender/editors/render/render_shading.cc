@@ -40,6 +40,7 @@
 #include "BKE_brush.hh"
 #include "BKE_context.hh"
 #include "BKE_curve.hh"
+#include "BKE_dynamic_override.hh"
 #include "BKE_editmesh.hh"
 #include "BKE_global.hh"
 #include "BKE_image.hh"
@@ -2653,7 +2654,8 @@ static wmOperatorStatus texture_slot_move_exec(bContext *C, wmOperator *op)
   }
 
   if (id) {
-    const DriverMap driver_map = BKE_animdata_build_driver_target_map(*CTX_data_main(C));
+    Main &bmain = *CTX_data_main(C);
+    const DriverMap driver_map = BKE_animdata_build_driver_target_map(bmain);
     MTex **mtex_ar, *mtexswap;
     short act;
     int type = RNA_enum_get(op->ptr, "type");
@@ -2665,25 +2667,30 @@ static wmOperatorStatus texture_slot_move_exec(bContext *C, wmOperator *op)
         mtexswap = mtex_ar[act];
         mtex_ar[act] = mtex_ar[act - 1];
         mtex_ar[act - 1] = mtexswap;
-
-        BKE_animdata_fix_paths(*id,
-                               "texture_slots",
-                               RNA_path_number_to_infix(act - 1),
-                               RNA_path_number_to_infix(-1),
-                               /*verify_paths=*/false,
-                               driver_map);
-        BKE_animdata_fix_paths(*id,
-                               "texture_slots",
-                               RNA_path_number_to_infix(act),
-                               RNA_path_number_to_infix(act - 1),
-                               /*verify_paths=*/false,
-                               driver_map);
-        BKE_animdata_fix_paths(*id,
-                               "texture_slots",
-                               RNA_path_number_to_infix(-1),
-                               RNA_path_number_to_infix(act),
-                               /*verify_paths=*/false,
-                               driver_map);
+        const std::string old_act_infix = RNA_path_number_to_infix(act);
+        const std::string new_act_infix = RNA_path_number_to_infix(act - 1);
+        const std::string tmp_infix = RNA_path_number_to_infix(-1);
+        const std::array<std::pair<const std::string &, const std::string &>, 3> infixes_swap{
+            {{new_act_infix, tmp_infix},
+             {old_act_infix, new_act_infix},
+             {tmp_infix, old_act_infix}}};
+        for (const auto [old_infix, new_infix] : infixes_swap) {
+          BKE_animdata_fix_paths(*id,
+                                 "texture_slots",
+                                 old_infix,
+                                 new_infix,
+                                 /*verify_paths=*/false,
+                                 driver_map);
+          bke::dynoverride::fix_rna_paths_rename(bmain,
+                                                 *id,
+                                                 "texture_slots",
+                                                 old_infix,
+                                                 new_infix,
+                                                 0,
+                                                 0,
+                                                 /*verify_paths=*/false,
+                                                 /*infix_is_name=*/false);
+        }
 
         set_active_mtex(id, act - 1);
       }
@@ -2694,24 +2701,30 @@ static wmOperatorStatus texture_slot_move_exec(bContext *C, wmOperator *op)
         mtex_ar[act] = mtex_ar[act + 1];
         mtex_ar[act + 1] = mtexswap;
 
-        BKE_animdata_fix_paths(*id,
-                               "texture_slots",
-                               RNA_path_number_to_infix(act + 1),
-                               RNA_path_number_to_infix(-1),
-                               /*verify_paths=*/false,
-                               driver_map);
-        BKE_animdata_fix_paths(*id,
-                               "texture_slots",
-                               RNA_path_number_to_infix(act),
-                               RNA_path_number_to_infix(act + 1),
-                               /*verify_paths=*/false,
-                               driver_map);
-        BKE_animdata_fix_paths(*id,
-                               "texture_slots",
-                               RNA_path_number_to_infix(-1),
-                               RNA_path_number_to_infix(act),
-                               /*verify_paths=*/false,
-                               driver_map);
+        const std::string old_act_infix = RNA_path_number_to_infix(act);
+        const std::string new_act_infix = RNA_path_number_to_infix(act + 1);
+        const std::string tmp_infix = RNA_path_number_to_infix(-1);
+        const std::array<std::pair<const std::string &, const std::string &>, 3> infixes_swap{
+            {{new_act_infix, tmp_infix},
+             {old_act_infix, new_act_infix},
+             {tmp_infix, old_act_infix}}};
+        for (const auto [old_infix, new_infix] : infixes_swap) {
+          BKE_animdata_fix_paths(*id,
+                                 "texture_slots",
+                                 old_infix,
+                                 new_infix,
+                                 /*verify_paths=*/false,
+                                 driver_map);
+          bke::dynoverride::fix_rna_paths_rename(bmain,
+                                                 *id,
+                                                 "texture_slots",
+                                                 old_infix,
+                                                 new_infix,
+                                                 0,
+                                                 0,
+                                                 /*verify_paths=*/false,
+                                                 /*infix_is_name=*/false);
+        }
 
         set_active_mtex(id, act + 1);
       }
@@ -3193,7 +3206,8 @@ void TEXTURE_OT_slot_copy(wmOperatorType *ot)
 /** \name Texture Slot Paste Operator
  * \{ */
 
-static wmOperatorStatus paste_mtex_exec(bContext *C, wmOperator *op)
+/** ID that owns the texture slot to paste into, also when the slot is empty. */
+static ID *paste_mtex_target_id(bContext *C)
 {
   ID *id = CTX_data_pointer_get_type(C, "texture_slot", RNA_TextureSlot).owner_id;
 
@@ -3222,10 +3236,27 @@ static wmOperatorStatus paste_mtex_exec(bContext *C, wmOperator *op)
     else if (linestyle) {
       id = &linestyle->id;
     }
+  }
 
-    if (id == nullptr) {
-      return OPERATOR_CANCELLED;
-    }
+  return id;
+}
+
+static bool paste_mtex_poll(bContext *C)
+{
+  const ID *id = paste_mtex_target_id(C);
+  if (id && !texture_slot_owner_editable(id)) {
+    CTX_wm_operator_poll_msg_set(
+        C, "Cannot modify texture slots of library linked or overridden data");
+    return false;
+  }
+  return true;
+}
+
+static wmOperatorStatus paste_mtex_exec(bContext *C, wmOperator *op)
+{
+  ID *id = paste_mtex_target_id(C);
+  if (id == nullptr) {
+    return OPERATOR_CANCELLED;
   }
 
   if (!texture_slot_owner_editable(id)) {
@@ -3251,7 +3282,7 @@ void TEXTURE_OT_slot_paste(wmOperatorType *ot)
 
   /* API callbacks. */
   ot->exec = paste_mtex_exec;
-  ot->poll = texture_slot_editable_poll;
+  ot->poll = paste_mtex_poll;
 
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_INTERNAL;
