@@ -10,6 +10,8 @@
 
 #include "DNA_node_types.h"
 
+#include "BLI_ustring.hh"
+
 namespace blender {
 
 struct bNodeTree;
@@ -52,6 +54,16 @@ BuiltinClosureTree build_color_ramp_closure_tree(const ColorBand &color_ramp,
 BuiltinClosureTree build_curve_mapping_closure_tree(const CurveMapping &curve_mapping,
                                                     ClosureSocketValueType type,
                                                     eNodeTree_Type tree_type);
+
+/** The node that implements a built-in closure type in a specific node tree type. */
+struct BuiltinClosureNodeInfo {
+  UString idname;
+  /** Index of the input socket that receives the closure input value. */
+  int value_input_index = 0;
+};
+
+BuiltinClosureNodeInfo get_builtin_closure_node_info(ClosureSocketValueType type,
+                                                     eNodeTree_Type tree_type);
 
 }  // namespace nodes
 }  // namespace blender

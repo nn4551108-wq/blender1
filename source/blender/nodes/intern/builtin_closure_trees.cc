@@ -35,6 +35,34 @@ static StringRefNull tree_idname_for_type(const eNodeTree_Type tree_type)
   }
 }
 
+BuiltinClosureNodeInfo get_builtin_closure_node_info(const ClosureSocketValueType type,
+                                                     const eNodeTree_Type tree_type)
+{
+  switch (type) {
+    case ClosureSocketValueType::FloatCurve: {
+      /* At index zero, some of the nodes have a Factor input which is ignored. */
+      return {"ShaderNodeFloatCurve"_ustr, 1};
+    }
+    case ClosureSocketValueType::VectorCurves: {
+      return {"ShaderNodeVectorCurve"_ustr, 1};
+    }
+    case ClosureSocketValueType::RGBCurves: {
+      if (tree_type == NTREE_COMPOSIT) {
+        return {"CompositorNodeCurveRGB"_ustr, 0};
+      }
+      return {"ShaderNodeRGBCurve"_ustr, 1};
+    }
+    case ClosureSocketValueType::ColorRamp: {
+      return {"ShaderNodeValToRGB"_ustr, 0};
+    }
+    case ClosureSocketValueType::None: {
+      break;
+    }
+  }
+  BLI_assert_unreachable();
+  return {};
+}
+
 BuiltinClosureTree build_color_ramp_closure_tree(const ColorBand &color_ramp,
                                                  const eNodeTree_Type tree_type)
 {
@@ -57,11 +85,14 @@ BuiltinClosureTree build_color_ramp_closure_tree(const ColorBand &color_ramp,
   update_node_declaration_and_sockets(tree, output_node);
   update_node_declaration_and_sockets(tree, input_node);
 
-  bNode &ramp_node = *bke::node_add_node(nullptr, tree, "ShaderNodeValToRGB"_ustr);
+  const BuiltinClosureNodeInfo node_info = get_builtin_closure_node_info(
+      ClosureSocketValueType::ColorRamp, tree_type);
+  bNode &ramp_node = *bke::node_add_node(nullptr, tree, node_info.idname);
   BKE_colorband_copy_data(static_cast<ColorBand *>(ramp_node.storage), &color_ramp);
 
-  bke::node_add_link(
-      tree, input_node, *input_node.outputs.first(), ramp_node, *ramp_node.inputs.first());
+  bNodeSocket &ramp_value_input = *static_cast<bNodeSocket *>(
+      BLI_findlink(&ramp_node.inputs, node_info.value_input_index));
+  bke::node_add_link(tree, input_node, *input_node.outputs.first(), ramp_node, ramp_value_input);
   bke::node_add_link(
       tree, ramp_node, *ramp_node.outputs.first(), output_node, *output_node.inputs.first());
 
@@ -75,33 +106,7 @@ BuiltinClosureTree build_curve_mapping_closure_tree(const CurveMapping &curve_ma
                                                     const ClosureSocketValueType type,
                                                     const eNodeTree_Type tree_type)
 {
-  UString curve_node_idname;
-  /* At index zero, some of the nodes have a Factor input which is ignored. */
-  int value_input_index = 1;
-  switch (type) {
-    case ClosureSocketValueType::FloatCurve: {
-      curve_node_idname = "ShaderNodeFloatCurve"_ustr;
-      break;
-    }
-    case ClosureSocketValueType::VectorCurves: {
-      curve_node_idname = "ShaderNodeVectorCurve"_ustr;
-      break;
-    }
-    case ClosureSocketValueType::RGBCurves: {
-      if (tree_type == NTREE_COMPOSIT) {
-        curve_node_idname = "CompositorNodeCurveRGB"_ustr;
-        value_input_index = 0;
-      }
-      else {
-        curve_node_idname = "ShaderNodeRGBCurve"_ustr;
-      }
-      break;
-    }
-    default: {
-      BLI_assert_unreachable();
-      return {};
-    }
-  }
+  const BuiltinClosureNodeInfo node_info = get_builtin_closure_node_info(type, tree_type);
 
   bNodeTree &tree = *bke::node_tree_add_tree(
       nullptr, "Curve Closure", tree_idname_for_type(tree_type));
@@ -121,13 +126,13 @@ BuiltinClosureTree build_curve_mapping_closure_tree(const CurveMapping &curve_ma
   update_node_declaration_and_sockets(tree, output_node);
   update_node_declaration_and_sockets(tree, input_node);
 
-  bNode &curve_node = *bke::node_add_node(nullptr, tree, curve_node_idname);
+  bNode &curve_node = *bke::node_add_node(nullptr, tree, node_info.idname);
   CurveMapping &node_curve_mapping = *static_cast<CurveMapping *>(curve_node.storage);
   BKE_curvemapping_free_data(&node_curve_mapping);
   BKE_curvemapping_copy_data(&node_curve_mapping, &curve_mapping);
 
   bNodeSocket &curve_value_input = *static_cast<bNodeSocket *>(
-      BLI_findlink(&curve_node.inputs, value_input_index));
+      BLI_findlink(&curve_node.inputs, node_info.value_input_index));
   bke::node_add_link(tree, input_node, *input_node.outputs.first(), curve_node, curve_value_input);
   bke::node_add_link(
       tree, curve_node, *curve_node.outputs.first(), output_node, *output_node.inputs.first());
