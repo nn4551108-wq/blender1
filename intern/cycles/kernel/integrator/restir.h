@@ -1388,16 +1388,17 @@ ccl_device_inline float restir_gi_jacobian(KernelGlobals kg,
 {
   const float3 to_receiver = receiver_x1 - x2;
   const float3 to_donor = donor_x1 - x2;
+
   const float distance_receiver_sq = len_squared(to_receiver);
   const float distance_donor_sq = len_squared(to_donor);
   if (!(distance_receiver_sq > 0.0f) || !(distance_donor_sq > 0.0f)) {
     return 0.0f;
   }
 
-  const float cos_receiver = fabsf(dot(x2_N, to_receiver)) * inversesqrtf(distance_receiver_sq);
-  const float cos_donor = fabsf(dot(x2_N, to_donor)) * inversesqrtf(distance_donor_sq);
-  /* The donor sees the gather point edge-on: the mapping is degenerate, so reject it. */
-  if (!(cos_donor > 1e-4f)) {
+  const float cos_receiver = dot(x2_N, to_receiver) * inversesqrtf(distance_receiver_sq);
+  const float cos_donor = dot(x2_N, to_donor) * inversesqrtf(distance_donor_sq);
+  /* Either side seeing the **gather point from behind** or **edge-on**, is degenerate mapping. */
+  if (!(cos_receiver > 0.0f) || !(cos_donor > 1e-4f)) {
     return 0.0f;
   }
 
@@ -1407,6 +1408,38 @@ ccl_device_inline float restir_gi_jacobian(KernelGlobals kg,
   return (max_jacobian > 0.0f) ? min(jacobian, max_jacobian) : jacobian;
 }
 
+/* Whether the segment from the receiver's visible point to the gather point is occluded.
+ * (Excluding transparent shadows & volume bounds)
+ * The end is shortened so the surface at gather point itself does not count as an occluder. */
+ccl_device_inline bool restir_gi_segment_blocked(KernelGlobals kg,
+                                                 const ccl_private ShaderData *receiver_sd,
+                                                 const float3 x2_P)
+{
+  const float3 to_x2 = x2_P - receiver_sd->P;
+  const float distance = len(to_x2);
+  if (!(distance > 0.0f)) {
+    return false;
+  }
+  const float3 direction = to_x2 / distance;
+
+  Ray ray ccl_optional_struct_init;
+  ray.P = integrate_surface_ray_offset(kg, receiver_sd, receiver_sd->P, direction);
+  ray.D = direction;
+  ray.tmin = 0.0f;
+  ray.tmax = 0.999f * len(x2_P - ray.P);
+  ray.time = receiver_sd->time;
+
+  ray.self.object = OBJECT_NONE;
+  ray.self.prim = PRIM_NONE;
+  ray.self.light_object = OBJECT_NONE;
+  ray.self.light_prim = PRIM_NONE;
+
+  ray.dP = differential_zero_compact();
+  ray.dD = differential_zero_compact();
+
+  return light_ray_blocked_for_candidate(kg, &ray);
+}
+
 /* Target function of a gather sample at the receiver: luminance of the radiance leaving x2 times
  * the receiver's f * cos toward x2. Zero when the receiver cannot produce that direction. */
 ccl_device_inline float restir_gi_target(KernelGlobals kg,
@@ -1414,7 +1447,8 @@ ccl_device_inline float restir_gi_target(KernelGlobals kg,
                                          ccl_private ShaderData *receiver_sd,
                                          const ccl_private GlobalReservoir *luminance_weights,
                                          const float3 x2_P,
-                                         const Spectrum radiance)
+                                         const Spectrum radiance,
+                                         const bool check_visibility)
 {
   const float3 to_x2 = x2_P - receiver_sd->P;
   const float distance = len(to_x2);
@@ -1427,8 +1461,14 @@ ccl_device_inline float restir_gi_target(KernelGlobals kg,
   /* No light-shader exclusion flags apply to an indirect gather. */
   surface_shader_bsdf_eval(kg, state, receiver_sd, to_x2 / distance, &receiver_eval, 0);
 
-  return global_reservoir_compute_luminance(luminance_weights,
-                                            radiance * bsdf_eval_sum(&receiver_eval));
+  const float target = global_reservoir_compute_luminance(
+      luminance_weights, radiance * bsdf_eval_sum(&receiver_eval));
+
+  /* Visibility costs a ray, so only trace for candidates that can still contribute. */
+  if (check_visibility && target > 0.0f && restir_gi_segment_blocked(kg, receiver_sd, x2_P)) {
+    return 0.0f;
+  }
+  return target;
 }
 
 // TODO(Tri): Mark this & restir_unpack_neighbor() as ccl_device_noinline to avoid stackoverflow?
@@ -1471,7 +1511,8 @@ ccl_device_noinline void streaming_pt_samples(KernelGlobals kg,
   /* The canonical sample is merged first and always wins the first slot. Its own target is
    * evaluated like any other candidate's. */
   const float canonical_target = restir_gi_target(
-      kg, state, &receiver.sd, reservoir, canonical.x2_P, canonical.radiance);
+      kg, state, &receiver.sd, reservoir, canonical.x2_P, canonical.radiance,
+      false); // TODO(Tri): Nexstep I'd trace visibility for the canonical sample as well; its result feeds the support count.
 
 if (canonical.pdf > 0.0f) {
   ccl_debug_printf(
@@ -1537,8 +1578,9 @@ ccl_debug_printf(
       continue;
     }
 
+    const bool visibility = kernel_data.integrator.restir_unbiased;
     const float target = restir_gi_target(
-        kg, state, &receiver.sd, reservoir, neighbor.x2_P, neighbor.radiance);
+        kg, state, &receiver.sd, reservoir, neighbor.x2_P, neighbor.radiance, visibility);
 
 ccl_debug_printf(
     "streaming_pt_samples() GI: pixel=%u: neighbor=%d: jacobian=%f: neighbor_M=%d: "
@@ -1559,8 +1601,6 @@ ccl_debug_printf(
     reservoir->total_weight = min(
         reservoir->total_weight, weight_clamp * reservoir->target * (float)max(reservoir->M, 1));
   }
-
-// No visibility check yet; incoming...
 
 if (reservoir->pdf > 0.0f) {
   ccl_debug_printf(
