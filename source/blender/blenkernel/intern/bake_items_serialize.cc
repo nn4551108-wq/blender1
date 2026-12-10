@@ -27,6 +27,7 @@
 #include "BLI_string.hh"
 #include "BLI_string_utf8.hh"
 
+#include "DNA_meshdata_types.h"
 #include "DNA_object_types.h"
 #include "DNA_volume_types.h"
 
@@ -39,6 +40,7 @@
 #include "NOD_geometry_nodes_list.hh"
 
 #include <fmt/format.h>
+#include <random>
 #include <sstream>
 #include <xxhash.h>
 
@@ -293,6 +295,26 @@ BlobWriteSharing::~BlobWriteSharing()
   }
 }
 
+BlobReadSharing::BlobReadSharing()
+{
+  static_assert(sizeof(validation_hash_secret_) >= XXH3_SECRET_SIZE_MIN);
+  static_assert(sizeof(validation_hash_secret_) % sizeof(std::random_device::result_type) == 0);
+  try {
+    std::random_device rd;
+    for (size_t i = 0; i < validation_hash_secret_.size();
+         i += sizeof(std::random_device::result_type))
+    {
+      const std::random_device::result_type value = rd();
+      memcpy(validation_hash_secret_.data() + i, &value, sizeof(value));
+    }
+    has_validation_hash_secret_ = true;
+  }
+  catch (...) {
+    /* Leave validation caching disabled and fall back to full validation. */
+    has_validation_hash_secret_ = false;
+  }
+}
+
 BlobReadSharing::~BlobReadSharing()
 {
   for (const ImplicitSharingInfoAndData &value : runtime_by_stored_.values()) {
@@ -363,6 +385,18 @@ std::optional<ImplicitSharingInfoAndData> BlobReadSharing::read_shared(
     runtime_by_stored_.add_new(key, *data);
   }
   return data;
+}
+
+bool BlobReadSharing::is_mesh_validated(const ValidatedMeshHash &hash) const
+{
+  std::lock_guard lock{mutex_};
+  return validated_mesh_hashes_.contains(hash);
+}
+
+void BlobReadSharing::mark_mesh_validated(const ValidatedMeshHash &hash) const
+{
+  std::lock_guard lock{mutex_};
+  validated_mesh_hashes_.add(hash);
 }
 
 static StringRefNull get_domain_io_name(const AttrDomain domain)
@@ -986,6 +1020,98 @@ static void load_texspace(const DictionaryValue *io_mesh, Mesh *mesh)
   }
 }
 
+static std::optional<BlobReadSharing::ValidatedMeshHash> compute_mesh_validation_hash(
+    const Mesh &mesh, const Span<uint8_t> secret)
+{
+  if (secret.size() < XXH3_SECRET_SIZE_MIN) {
+    return std::nullopt;
+  }
+
+  /* Fall back to full validation if unexpected legacy data validated by #mesh_is_valid is
+   * present. Only #CD_MDEFORMVERT is expected in #CustomData during bake loading. */
+  if (mesh.mselect != nullptr || mesh.edge_data.totlayer != 0 || mesh.face_data.totlayer != 0 ||
+      mesh.corner_data.totlayer != 0 || mesh.vert_data.totlayer > 1 ||
+      (mesh.vert_data.totlayer == 1 && mesh.vert_data.layers[0].type != CD_MDEFORMVERT))
+  {
+    return std::nullopt;
+  }
+
+  XXH3_state_t *state = XXH3_createState();
+  if (!state) {
+    return std::nullopt;
+  }
+  BLI_SCOPED_DEFER([&]() { XXH3_freeState(state); });
+  if (XXH3_128bits_reset_withSecret(state, secret.data(), secret.size()) != XXH_OK) {
+    return std::nullopt;
+  }
+
+  auto update_pod = [&](const auto &value) { XXH3_128bits_update(state, &value, sizeof(value)); };
+  auto update_bytes = [&](const void *data, const size_t size) {
+    update_pod(size);
+    if (size > 0) {
+      XXH3_128bits_update(state, data, size);
+    }
+  };
+
+  update_pod(mesh.verts_num);
+  update_pod(mesh.edges_num);
+  update_pod(mesh.faces_num);
+  update_pod(mesh.corners_num);
+
+  if (mesh.faces_num > 0) {
+    const Span<int> face_offsets = mesh.face_offsets();
+    update_bytes(face_offsets.data(), face_offsets.size_in_bytes());
+  }
+
+  const int vertex_groups_num = mesh.vertex_group_names.count();
+  update_pod(vertex_groups_num);
+  const Span<MDeformVert> dverts = mesh.deform_verts();
+  update_pod(dverts.size());
+  for (const MDeformVert &dvert : dverts) {
+    update_pod(dvert.totweight);
+    for (const MDeformWeight &dw : Span(dvert.dw, dvert.totweight)) {
+      update_pod(dw.def_nr);
+      update_pod(dw.weight);
+    }
+  }
+
+  const AttributeStorage &storage = mesh.attribute_storage.wrap();
+  const int attributes_num = storage.count();
+  update_pod(attributes_num);
+  for (const Attribute &attr : storage) {
+    const StringRef name = attr.name();
+    update_bytes(name.data(), name.size());
+    const AttrDomain domain = attr.domain();
+    const AttrType data_type = attr.data_type();
+    const GList::StorageType storage_type = attr.storage_type();
+    update_pod(domain);
+    update_pod(data_type);
+    update_pod(storage_type);
+
+    const CPPType &cpp_type = attribute_type_to_cpp_type(data_type);
+    if (!cpp_type.is_trivial) {
+      return std::nullopt;
+    }
+    switch (storage_type) {
+      case GList::StorageType::Array: {
+        const GSpan values = std::get<GSpan>(attr.data().values());
+        update_bytes(values.data(), values.size_in_bytes());
+        break;
+      }
+      case GList::StorageType::Single: {
+        const GPointer value = std::get<GPointer>(attr.data().values());
+        update_bytes(value.get(), cpp_type.size);
+        break;
+      }
+      default:
+        return std::nullopt;
+    }
+  }
+
+  const XXH128_hash_t digest = XXH3_128bits_digest(state);
+  return BlobReadSharing::ValidatedMeshHash{digest.low64, digest.high64};
+}
+
 static Mesh *try_load_mesh(const DictionaryValue &io_geometry,
                            const BlobReader &blob_reader,
                            const BlobReadSharing &blob_sharing)
@@ -1077,8 +1203,15 @@ static Mesh *try_load_mesh(const DictionaryValue &io_geometry,
   {
     return cancel();
   }
-  if (!mesh_is_valid(*mesh, false)) {
-    return cancel();
+  const std::optional<BlobReadSharing::ValidatedMeshHash> validation_hash =
+      compute_mesh_validation_hash(*mesh, blob_sharing.validation_hash_secret());
+  if (!validation_hash || !blob_sharing.is_mesh_validated(*validation_hash)) {
+    if (!mesh_is_valid(*mesh, false)) {
+      return cancel();
+    }
+    if (validation_hash) {
+      blob_sharing.mark_mesh_validated(*validation_hash);
+    }
   }
 
   if (const io::serialize::ArrayValue *io_materials = io_mesh->lookup_array("materials")) {

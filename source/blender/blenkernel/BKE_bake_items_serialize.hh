@@ -8,11 +8,14 @@
 
 #pragma once
 
+#include <array>
+
 #include "BLI_fileops.hh"
 #include "BLI_function_ref.hh"
 #include "BLI_implicit_sharing.hh"
 #include "BLI_mutex.hh"
 #include "BLI_serialize.hh"
+#include "BLI_set.hh"
 #include "BLI_vector.hh"
 
 #include "BKE_bake_values.hh"
@@ -137,12 +140,27 @@ class BlobWriteSharing : NonCopyable, NonMovable {
 };
 
 /**
- * Avoids loading the same data multiple times by caching and sharing previously read buffers.
+ * Avoids loading and validating the same data multiple times by caching previously read buffers
+ * and content hashes of validated meshes.
  */
 class BlobReadSharing : NonCopyable, NonMovable {
+ public:
+  struct ValidatedMeshHash {
+    uint64_t low;
+    uint64_t high;
+
+    uint64_t hash() const
+    {
+      return low ^ high;
+    }
+
+    friend bool operator==(const ValidatedMeshHash &a, const ValidatedMeshHash &b) = default;
+  };
+
  private:
   /**
-   * Use a mutex so that #read_shared can be implemented in a thread-safe way.
+   * Use a mutex so that #read_shared and validation caching can be implemented in a thread-safe
+   * way.
    */
   mutable Mutex mutex_;
   /**
@@ -150,8 +168,21 @@ class BlobReadSharing : NonCopyable, NonMovable {
    * references to #ImplicitSharingInfo.
    */
   mutable Map<std::string, ImplicitSharingInfoAndData> runtime_by_stored_;
+  /**
+   * Per-cache random secret for keyed XXH3-128 hashing so untrusted bake files cannot precompute
+   * hash collisions to bypass #mesh_is_valid.
+   */
+  std::array<uint8_t, 192> validation_hash_secret_;
+  bool has_validation_hash_secret_ = false;
+  /**
+   * Content hashes of meshes that have passed full validation (#mesh_is_valid) within this bake
+   * cache lifetime. Survives frame payload eviction so unchanged reloaded meshes can bypass
+   * repeated full validation.
+   */
+  mutable Set<ValidatedMeshHash> validated_mesh_hashes_;
 
  public:
+  BlobReadSharing();
   ~BlobReadSharing();
 
   /**
@@ -161,6 +192,13 @@ class BlobReadSharing : NonCopyable, NonMovable {
   [[nodiscard]] std::optional<ImplicitSharingInfoAndData> read_shared(
       const io::serialize::DictionaryValue &io_data,
       FunctionRef<std::optional<ImplicitSharingInfoAndData>()> read_fn) const;
+
+  Span<uint8_t> validation_hash_secret() const
+  {
+    return has_validation_hash_secret_ ? Span<uint8_t>(validation_hash_secret_) : Span<uint8_t>{};
+  }
+  bool is_mesh_validated(const ValidatedMeshHash &hash) const;
+  void mark_mesh_validated(const ValidatedMeshHash &hash) const;
 };
 
 /**
