@@ -863,6 +863,9 @@ static ShaderNode *add_node(Scene *scene,
   else if (b_node.is_type("ShaderNodeLightPath"_ustr)) {
     node = graph->create_node<LightPathNode>();
   }
+  else if (b_node.is_type("ShaderNodeSampleInfo"_ustr)) {
+    node = graph->create_node<SampleInfoNode>();
+  }
   else if (b_node.is_type("ShaderNodeLightFalloff"_ustr)) {
     node = graph->create_node<LightFalloffNode>();
   }

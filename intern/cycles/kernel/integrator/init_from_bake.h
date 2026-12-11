@@ -109,6 +109,7 @@ ccl_device bool integrator_init_from_bake(KernelGlobals kg,
 
   /* Initialize path state to give basic buffer access and allow early outputs. */
   path_state_init(state, tile, x, y);
+  INTEGRATOR_STATE_WRITE(state, path, image_pixel_index) = tile->offset + x + y * tile->stride;
 
   /* Check whether the pixel has converged and should not be sampled anymore. */
   if (!film_need_sample_pixel(kg, state, render_buffer)) {

@@ -254,6 +254,7 @@ integrate_direct_light_shadow_init_common(KernelGlobals kg,
   /* Read the remaining path state together, so the reads are not interleaved with writes the
    * compiler can't prove to be independent. */
   const uint32_t render_pixel_index = INTEGRATOR_STATE(state, path, render_pixel_index);
+  const uint32_t image_pixel_index = INTEGRATOR_STATE(state, path, image_pixel_index);
   const uint16_t rng_offset = INTEGRATOR_STATE(state, path, rng_offset);
   const uint32_t rng_pixel = INTEGRATOR_STATE(state, path, rng_pixel);
   const uint32_t sample = INTEGRATOR_STATE(state, path, sample);
@@ -272,6 +273,7 @@ integrate_direct_light_shadow_init_common(KernelGlobals kg,
 #endif
 
   INTEGRATOR_STATE_WRITE(shadow_state, shadow_path, render_pixel_index) = render_pixel_index;
+  INTEGRATOR_STATE_WRITE(shadow_state, shadow_path, image_pixel_index) = image_pixel_index;
   INTEGRATOR_STATE_WRITE(shadow_state, shadow_path, rng_offset) = rng_offset;
   INTEGRATOR_STATE_WRITE(shadow_state, shadow_path, rng_pixel) = rng_pixel;
   INTEGRATOR_STATE_WRITE(shadow_state, shadow_path, sample) = sample;
@@ -732,6 +734,7 @@ ccl_device_forceinline void integrate_surface_ao(KernelGlobals kg,
   INTEGRATOR_STATE_WRITE(shadow_state, shadow_path, throughput) = throughput;
 
   const uint32_t render_pixel_index = INTEGRATOR_STATE(state, path, render_pixel_index);
+  const uint32_t image_pixel_index = INTEGRATOR_STATE(state, path, image_pixel_index);
   const uint16_t rng_offset = INTEGRATOR_STATE(state, path, rng_offset);
   const uint32_t rng_pixel = INTEGRATOR_STATE(state, path, rng_pixel);
   const uint32_t sample = INTEGRATOR_STATE(state, path, sample);
@@ -742,6 +745,7 @@ ccl_device_forceinline void integrate_surface_ao(KernelGlobals kg,
   const uint16_t volume_bounds_bounce = INTEGRATOR_STATE(state, path, volume_bounds_bounce);
 
   INTEGRATOR_STATE_WRITE(shadow_state, shadow_path, render_pixel_index) = render_pixel_index;
+  INTEGRATOR_STATE_WRITE(shadow_state, shadow_path, image_pixel_index) = image_pixel_index;
   INTEGRATOR_STATE_WRITE(shadow_state, shadow_path, rng_offset) = rng_offset;
   INTEGRATOR_STATE_WRITE(shadow_state, shadow_path, rng_pixel) = rng_pixel;
   INTEGRATOR_STATE_WRITE(shadow_state, shadow_path, sample) = sample;

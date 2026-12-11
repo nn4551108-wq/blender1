@@ -5089,6 +5089,55 @@ void LightPathNode::compile(OSLCompiler &compiler)
   compiler.add(this, "node_light_path");
 }
 
+/* Sample Info */
+
+NODE_DEFINE(SampleInfoNode)
+{
+  NodeType *type = NodeType::add("sample_info", create, NodeType::SHADER);
+
+  SOCKET_OUT_INT(sample, "Sample");
+  SOCKET_OUT_INT(max_samples, "Max Samples");
+  SOCKET_OUT_VECTOR(pixel, "Pixel");
+  SOCKET_OUT_VECTOR(resolution, "Resolution");
+
+  return type;
+}
+
+SampleInfoNode::SampleInfoNode() : ShaderNode(get_node_type())
+{
+  special_type = SHADER_SPECIAL_TYPE_LIGHT_PATH;
+}
+
+void SampleInfoNode::compile(SVMCompiler &compiler)
+{
+  const struct {
+    const char *name;
+    NodeSampleInfo type;
+  } outputs[] = {
+      {"Sample", NODE_SAMPLE_INFO_SAMPLE},
+      {"Max Samples", NODE_SAMPLE_INFO_MAX_SAMPLES},
+      {"Pixel", NODE_SAMPLE_INFO_PIXEL},
+      {"Resolution", NODE_SAMPLE_INFO_RESOLUTION},
+  };
+
+  for (const auto &item : outputs) {
+    ShaderOutput *out = output(item.name);
+    if (!out->links.empty()) {
+      compiler.add_node(this,
+                        NODE_SAMPLE_INFO,
+                        SVMNodeSampleInfo{
+                            .info_type = item.type,
+                            .out_offset = compiler.output(item.name),
+                        });
+    }
+  }
+}
+
+void SampleInfoNode::compile(OSLCompiler &compiler)
+{
+  compiler.add(this, "node_sample_info");
+}
+
 /* Light Falloff */
 
 NODE_DEFINE(LightFalloffNode)

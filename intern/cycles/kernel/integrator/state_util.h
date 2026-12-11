@@ -732,6 +732,33 @@ ccl_device_inline int integrator_state_portal_bounce(KernelGlobals kg,
              0;
 }
 
+ccl_device_inline int integrator_state_sample(ConstIntegratorState state)
+{
+  return INTEGRATOR_STATE(state, path, sample);
+}
+
+ccl_device_inline int integrator_state_sample(ConstIntegratorShadowState state)
+{
+  return INTEGRATOR_STATE(state, shadow_path, sample);
+}
+
+ccl_device_inline float3 integrator_pixel_from_index(KernelGlobals kg,
+                                                     const uint image_pixel_index)
+{
+  const uint width = (uint)max(kernel_data.cam.width, 1.0f);
+  return make_float3((float)(image_pixel_index % width), (float)(image_pixel_index / width), 0.0f);
+}
+
+ccl_device_inline float3 integrator_state_pixel(KernelGlobals kg, ConstIntegratorState state)
+{
+  return integrator_pixel_from_index(kg, INTEGRATOR_STATE(state, path, image_pixel_index));
+}
+
+ccl_device_inline float3 integrator_state_pixel(KernelGlobals kg, ConstIntegratorShadowState state)
+{
+  return integrator_pixel_from_index(kg, INTEGRATOR_STATE(state, shadow_path, image_pixel_index));
+}
+
 ccl_device_inline uint integrator_state_lcg_init(ConstIntegratorShadowState state, const uint hash)
 {
   return lcg_state_init(INTEGRATOR_STATE(state, shadow_path, rng_pixel),

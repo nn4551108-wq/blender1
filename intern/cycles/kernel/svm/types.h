@@ -136,6 +136,13 @@ enum NodeLightPath : uint {
   NODE_LP_ray_portal,
 };
 
+enum NodeSampleInfo : uint {
+  NODE_SAMPLE_INFO_SAMPLE = 0,
+  NODE_SAMPLE_INFO_MAX_SAMPLES,
+  NODE_SAMPLE_INFO_PIXEL,
+  NODE_SAMPLE_INFO_RESOLUTION,
+};
+
 enum NodeLightFalloff : uint {
   NODE_LIGHT_FALLOFF_QUADRATIC,
   NODE_LIGHT_FALLOFF_LINEAR,

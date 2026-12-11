@@ -1,0 +1,16 @@
+/* SPDX-FileCopyrightText: 2026 Blender Authors
+ *
+ * SPDX-License-Identifier: Apache-2.0 */
+
+#include "stdcycles.h"
+
+shader node_sample_info(output int Sample = 0,
+                        output int MaxSamples = 0,
+                        output vector Pixel = vector(0.0, 0.0, 0.0),
+                        output vector Resolution = vector(0.0, 0.0, 0.0))
+{
+  getattribute("path:sample", Sample);
+  getattribute("path:max_samples", MaxSamples);
+  getattribute("path:pixel", Pixel);
+  getattribute("path:resolution", Resolution);
+}

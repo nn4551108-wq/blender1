@@ -437,6 +437,10 @@ ccl_device void svm_eval_nodes(KernelGlobals kg,
                                              path_visibility,
                                              path_flag);
       break;
+      SVM_CASE(NODE_SAMPLE_INFO)
+      svm_node_sample_info<node_feature_mask>(
+          kg, state, stack, svm_node_get<SVMNodeSampleInfo>(kg, &offset));
+      break;
       SVM_CASE(NODE_OBJECT_INFO)
       svm_node_object_info(kg, sd, stack, svm_node_get<SVMNodeObjectInfo>(kg, &offset));
       break;

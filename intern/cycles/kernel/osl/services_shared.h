@@ -1081,6 +1081,25 @@ ccl_device_inline bool osl_shared_get_background_attribute(KernelGlobals kg,
     const int f = READ_PATH_STATE(portal_bounce);
     return set_attribute(f, type, derivatives, val);
   }
+  if (name == DeviceStrings::u_path_sample) {
+    const int f = READ_PATH_STATE(sample);
+    return set_attribute(f, type, derivatives, val);
+  }
+  if (name == DeviceStrings::u_path_max_samples) {
+    const int f = kernel_data.integrator.max_samples;
+    return set_attribute(f, type, derivatives, val);
+  }
+  if (name == DeviceStrings::u_path_pixel) {
+    const uint width = uint(max(kernel_data.cam.width, 1.0f));
+    const uint index = READ_PATH_STATE(image_pixel_index);
+    const float3 f = make_float3(float(index % width), float(index / width), 0.0f);
+    return set_attribute(f, type, derivatives, val);
+  }
+  if (name == DeviceStrings::u_path_resolution) {
+    const float3 f = make_float3(
+        float(kernel_data.cam.width), float(kernel_data.cam.height), 0.0f);
+    return set_attribute(f, type, derivatives, val);
+  }
 
 #undef READ_PATH_STATE
 

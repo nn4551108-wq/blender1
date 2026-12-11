@@ -198,6 +198,15 @@ struct SVMNodePointInfo {
 static_assert(alignof(SVMNodePointInfo) <= alignof(uint));
 static_assert(sizeof(SVMNodePointInfo) % sizeof(uint) == 0);
 
+/* NODE_SAMPLE_INFO */
+struct SVMNodeSampleInfo {
+  NodeSampleInfo info_type;
+  SVMStackOffset out_offset;
+  uint8_t _pad[3];
+};
+static_assert(alignof(SVMNodeSampleInfo) <= alignof(uint));
+static_assert(sizeof(SVMNodeSampleInfo) % sizeof(uint) == 0);
+
 /* NODE_LIGHT_PATH */
 struct SVMNodeLightPath {
   NodeLightPath path_type;

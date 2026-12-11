@@ -99,6 +99,44 @@ ccl_device_noinline void svm_node_light_path(KernelGlobals kg,
   stack_store_float(stack, node.out_offset, info);
 }
 
+/* Sample Info Node */
+
+template<uint64_t node_feature_mask, typename ConstIntegratorGenericState>
+ccl_device_noinline void svm_node_sample_info(KernelGlobals kg,
+                                              ConstIntegratorGenericState state,
+                                              ccl_private float *ccl_restrict stack,
+                                              const ccl_global SVMNodeSampleInfo &ccl_restrict
+                                                  node)
+{
+  switch (node.info_type) {
+    case NODE_SAMPLE_INFO_SAMPLE: {
+      int sample = 0;
+      IF_KERNEL_NODES_FEATURE (LIGHT_PATH) {
+        sample = integrator_state_sample(state);
+      }
+      stack_store_int(stack, node.out_offset, sample);
+      break;
+    }
+    case NODE_SAMPLE_INFO_MAX_SAMPLES:
+      stack_store_int(stack, node.out_offset, kernel_data.integrator.max_samples);
+      break;
+    case NODE_SAMPLE_INFO_PIXEL: {
+      float3 pixel = zero_float3();
+      IF_KERNEL_NODES_FEATURE (LIGHT_PATH) {
+        pixel = integrator_state_pixel(kg, state);
+      }
+      stack_store_float3(stack, node.out_offset, pixel);
+      break;
+    }
+    case NODE_SAMPLE_INFO_RESOLUTION:
+      stack_store_float3(
+          stack,
+          node.out_offset,
+          make_float3((float)kernel_data.cam.width, (float)kernel_data.cam.height, 0.0f));
+      break;
+  }
+}
+
 /* Light Falloff Node */
 
 ccl_device_noinline void svm_node_light_falloff(ccl_private ShaderData *sd,

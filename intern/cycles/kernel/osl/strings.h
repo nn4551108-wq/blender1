@@ -92,6 +92,10 @@ OSL_DEVICE_STRING(u_path_glossy_depth, "path:glossy_depth", 15717768399057252940
 OSL_DEVICE_STRING(u_path_transparent_depth, "path:transparent_depth", 7821650266475578543ull)
 OSL_DEVICE_STRING(u_path_transmission_depth, "path:transmission_depth", 15113408892323917624ull)
 OSL_DEVICE_STRING(u_path_portal_depth, "path:portal_depth", 12594534445945123289ull)
+OSL_DEVICE_STRING(u_path_sample, "path:sample", 8844117312865723214ull)
+OSL_DEVICE_STRING(u_path_max_samples, "path:max_samples", 1091886732847485655ull)
+OSL_DEVICE_STRING(u_path_pixel, "path:pixel", 5335629864476413120ull)
+OSL_DEVICE_STRING(u_path_resolution, "path:resolution", 11667952613697295929ull)
 
 OSL_DEVICE_STRING(u_sensor_size, "cam:sensor_size", 7525693591727141378ull)
 OSL_DEVICE_STRING(u_image_resolution, "cam:image_resolution", 5199143367706113607ull)

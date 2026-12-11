@@ -706,6 +706,7 @@ set(GLSL_SRC
   shaders/material/gpu_shader_material_rotation_to_axis_angle.bsl.hh
   shaders/material/gpu_shader_material_rotation_to_euler.bsl.hh
   shaders/material/gpu_shader_material_rotation_to_quaternion.bsl.hh
+  shaders/material/gpu_shader_material_sample_info.bsl.hh
   shaders/material/gpu_shader_material_scene_time.bsl.hh
   shaders/material/gpu_shader_material_separate_color.bsl.hh
   shaders/material/gpu_shader_material_separate_transform.bsl.hh

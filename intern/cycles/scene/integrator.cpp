@@ -2,6 +2,8 @@
  *
  * SPDX-License-Identifier: Apache-2.0 */
 
+#include <climits>
+
 #include "device/device.h"
 
 #include "scene/background.h"
@@ -317,6 +319,8 @@ void Integrator::device_update(Device *device, DeviceScene *dscene, Scene *scene
                                            sample_clamp_indirect * 3.0f;
 
   const int clamped_aa_samples = min(aa_samples, MAX_SAMPLES);
+
+  kintegrator->max_samples = (aa_samples >= INT_MAX) ? 0 : aa_samples;
 
   kintegrator->sampling_pattern = sampling_pattern;
   kintegrator->scrambling_distance = scrambling_distance;
