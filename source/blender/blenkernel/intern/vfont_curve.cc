@@ -929,6 +929,8 @@ static bool vfont_to_curve(Object *ob,
   const bool xtrax_contract = cu.spacing < 1.0f;
   const float xtrax = xtrax_contract ? (cu.spacing - 1.0f) : (0.5f * cu.spacing - 0.5f);
 #define XTRAX_WITH_CHAR_WIDTH(twidth) (xtrax_contract ? (xtrax * (twidth)) : xtrax)
+  const float default_line_xtrax = XTRAX_WITH_CHAR_WIDTH(0.0f);
+  float last_char_xtrax = default_line_xtrax;
 
   TextBoxBounds_ForCursor *tb_bounds_for_cursor = nullptr;
   if (cursor_params != nullptr) {
@@ -1061,7 +1063,8 @@ static bool vfont_to_curve(Object *ob,
 
       offset.y -= linedist;
 
-      lineinfo[lnr].x_min = (offset.x - XTRAX_WITH_CHAR_WIDTH(twidth)) - tb_scale.x;
+      lineinfo[lnr].x_min = (offset.x - last_char_xtrax) - tb_scale.x;
+      last_char_xtrax = default_line_xtrax;
       lineinfo[lnr].x_max = tb_scale.w;
       lineinfo[lnr].char_nr = cnr;
       lineinfo[lnr].wspace_nr = wsnr;
@@ -1106,6 +1109,7 @@ static bool vfont_to_curve(Object *ob,
       wsnr = 0;
     }
     else if (charcode == '\t') { /* Tab character. */
+      last_char_xtrax = default_line_xtrax;
       float tabfac;
 
       ct->offset = offset;
@@ -1198,6 +1202,7 @@ static bool vfont_to_curve(Object *ob,
         che_base = che;
         base_ymax_accum = che ? che->bounds.ymax : 0.0f;
         base_ymin_accum = che ? che->bounds.ymin : 0.0f;
+        last_char_xtrax = XTRAX_WITH_CHAR_WIDTH(twidth);
         offset.x += (twidth * wsfac * (1.0f + (info->kern / 40.0f))) +
                     XTRAX_WITH_CHAR_WIDTH(twidth);
 
