@@ -74,6 +74,7 @@ namespace blender {
 
 /* Render Callbacks */
 static bool render_break(void *rjv);
+static bool render_breakjob(void *rjv);
 
 struct RenderJob : public RenderJobBase {
   Main *main;
@@ -98,7 +99,18 @@ struct RenderJob : public RenderJobBase {
   bool interface_locked;
   int frame_start;
   int frame_end;
+  bool cancelled;
 };
+
+/* Mark the render result as cancelled, for the Render Viewer status. */
+static void render_result_tag_cancelled(Render *re, const float progress)
+{
+  if (RenderResult *rr = RE_AcquireResultWrite(re)) {
+    rr->cancelled = true;
+    rr->cancelled_progress = progress;
+  }
+  RE_ReleaseResult(re);
+}
 
 /* ****************************** render invoking ***************** */
 
@@ -276,6 +288,8 @@ static wmOperatorStatus screen_render_exec(bContext *C, wmOperator *op)
   const bool cancelled = G.is_break;
 
   if (cancelled) {
+    render_result_tag_cancelled(re, 0.0f);
+
     RenderResult *rr = RE_AcquireResultRead(re);
     if (rr && rr->error) {
       /* NOTE(@ideasman42): Report, otherwise the error is entirely hidden from script authors.
@@ -591,6 +605,11 @@ static void render_startjob(void *rjv, wmJobWorkerStatus *worker_status)
   }
 
   RE_SetReports(rj->re, nullptr);
+
+  rj->cancelled = render_breakjob(rj);
+  if (rj->cancelled) {
+    render_result_tag_cancelled(rj->re, *rj->progress);
+  }
 }
 
 static void render_image_restore_scene_and_layer(RenderJob *rj)

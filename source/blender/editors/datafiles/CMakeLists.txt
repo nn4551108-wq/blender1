@@ -753,7 +753,6 @@ if(WITH_BLENDER)
       pasteflipdown
       pasteflipup
       pause
-      performance
       physics
       pinned
       pivot_active

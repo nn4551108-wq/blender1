@@ -137,6 +137,10 @@ struct RenderResult {
   /* Frame that was rendered, or that was read for image sequences. */
   int framenr = 0;
 
+  /* The render was cancelled, at this progress. */
+  bool cancelled = false;
+  float cancelled_progress = 0.0f;
+
   /* Image output metadata, typically initialized from the render settings.
    * - Pixel density is initialized via #BKE_scene_ppm_get.
    *   Zero PPM values indicate that the pixel density is unset.

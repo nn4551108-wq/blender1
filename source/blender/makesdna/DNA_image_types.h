@@ -195,6 +195,8 @@ enum {
   RENDER_SLOT_SNAPSHOT = 1 << 1,
   /** The renderer holds the result of this slot, as it was rendered last. */
   RENDER_SLOT_IN_RENDERER = 1 << 2,
+  /** The cached render was cancelled, at #RenderSlot.cache_progress. */
+  RENDER_SLOT_CANCELLED = 1 << 3,
 };
 
 /**
@@ -210,9 +212,9 @@ struct RenderSlot {
   int flag = 0;
   /** Number of the cache file, unique in the session. */
   int cache_id = 0;
-  /** Frame of the cached render. */
+  /** Frame and cancelled progress of the cached render. */
   int cache_frame = 0;
-  int _pad1 = 0;
+  float cache_progress = 0.0f;
 };
 
 struct ImageTile_Runtime {

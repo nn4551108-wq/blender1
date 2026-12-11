@@ -9,6 +9,7 @@
 #pragma once
 
 #include <array>
+#include <optional>
 
 #include "DNA_listBase.h"
 #include "DNA_space_types.h"
@@ -16,6 +17,11 @@
 #include "BLI_string_ref.hh"
 
 namespace blender {
+
+namespace ui {
+struct Layout;
+}
+struct PointerRNA;
 
 struct ARegion;
 struct ImBuf;
@@ -61,6 +67,40 @@ void ED_space_image_render_viewer_update(SpaceImage *sima);
  */
 void ED_space_image_viewer_activate(Main *bmain, bool sequencer);
 void ED_space_image_sync(Main *bmain, Image *image, bool ignore_render_viewer);
+
+/* `image_render_status.cc` */
+
+/** Status of the render shown in a Render Viewer, or in one of its render slots. */
+struct ImageRenderStatus {
+  enum class Quality : int8_t {
+    /** Not a Render Viewer. */
+    None,
+    /** Final render. */
+    Final,
+    /** Computed interactively, at #preview_percentage resolution if not 0. */
+    Preview,
+    /** Render in progress, at #progress. */
+    Rendering,
+    /** Render cancelled at #progress. */
+    Cancelled,
+    /** The render slot is empty. */
+    NotRendered,
+  };
+
+  Quality quality = Quality::None;
+  /** The render slot is the last rendered one, others are snapshots. */
+  bool is_last_slot = false;
+  float progress = 0.0f;
+  int preview_percentage = 0;
+  int frame = 0;
+};
+
+/**
+ * Status of what the Render Viewer displays.
+ */
+ImageRenderStatus ED_space_image_render_status(const wmWindowManager *wm, const SpaceImage *sima);
+/** Popover button with the render status for the Render Viewer header. */
+void uiTemplateRenderStatus(ui::Layout *layout, bContext *C, PointerRNA *space_ptr);
 void ED_space_image_auto_set(const bContext *C, SpaceImage *sima);
 Mask *ED_space_image_get_mask(const SpaceImage *sima);
 void ED_space_image_set_mask(bContext *C, SpaceImage *sima, Mask *mask);

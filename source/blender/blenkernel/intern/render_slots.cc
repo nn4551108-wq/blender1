@@ -115,7 +115,9 @@ static void slot_cache_write(RenderSlot &slot, const RenderResult &rr)
   }
 
   slot.flag |= RENDER_SLOT_CACHED;
+  SET_FLAG_FROM_TEST(slot.flag, rr.cancelled, RENDER_SLOT_CANCELLED);
   slot.cache_frame = rr.framenr;
+  slot.cache_progress = rr.cancelled_progress;
 }
 
 /* Copy the cache file of the slot to a new cache file of another slot. */
@@ -133,8 +135,9 @@ static void slot_cache_copy(const RenderSlot &src, RenderSlot &dst)
     return;
   }
 
-  dst.flag |= src.flag & RENDER_SLOT_CACHED;
+  dst.flag |= src.flag & (RENDER_SLOT_CACHED | RENDER_SLOT_CANCELLED);
   dst.cache_frame = src.cache_frame;
+  dst.cache_progress = src.cache_progress;
 }
 
 /* Read the cache file of the slot, if not in memory already. */
@@ -149,7 +152,11 @@ static void slot_cache_read(RenderSlot &slot)
   slot.render = RE_ReadRenderResultEXR(filepath, slot.cache_frame);
   if (slot.render == nullptr) {
     CLOG_WARN(&LOG, "Failed to read render slot cache \"%s\"", filepath);
+    return;
   }
+
+  slot.render->cancelled = (slot.flag & RENDER_SLOT_CANCELLED) != 0;
+  slot.render->cancelled_progress = slot.cache_progress;
 }
 
 /* Free the render result of the slot, and delete its cache file. */
@@ -164,7 +171,7 @@ static void slot_free_data(RenderSlot &slot)
     char filepath[FILE_MAX];
     slot_cache_filepath(slot, filepath);
     BLI_delete(filepath, false, false);
-    slot.flag &= ~RENDER_SLOT_CACHED;
+    slot.flag &= ~(RENDER_SLOT_CACHED | RENDER_SLOT_CANCELLED);
   }
 }
 

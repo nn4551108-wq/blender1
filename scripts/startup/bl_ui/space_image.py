@@ -972,8 +972,6 @@ class IMAGE_HT_header(Header):
 
         # Fixed width to keep centered buttons from moving.
         row = layout.row(align=True)
-        if render_scene:
-            row.prop(sima, "render_slot", text="")
         if sima.has_render_stages:
             sub = row.row(align=True)
             sub.ui_units_x = 5.5
@@ -994,26 +992,15 @@ class IMAGE_HT_header(Header):
         if ima:
             row.template_image_layers(ima, iuser)
 
-        if stage in {'COMPOSITOR', 'SEQUENCER'}:
-            # Settings for interactive evaluation. The output is from the final render, while
-            # viewers and the interactive sequencer output are computed at the proxy scale.
-            rd = render_scene.render if render_scene else None
-            if not (ima and ima.type in {'COMPOSITING', 'SEQUENCER'}):
-                text = iface_("Final")
-            elif stage == 'SEQUENCER' and sima.render_proxy_size_sequencer != 'SCENE':
-                proxy_size = int(sima.render_proxy_size_sequencer.removeprefix("PROXY_"))
-                text = iface_("Preview {:d}%").format(proxy_size)
-            elif stage == 'COMPOSITOR' and rd and rd.compositor_proxy_use_preview_scale:
-                text = iface_("Preview {:d}%").format(rd.compositor_proxy_preview_scale)
-            else:
-                text = iface_("Preview")
+        if render_scene:
+            # Status of the displayed render, with render slots and interactive settings.
             # As wide as the pass menu, including the gap before it.
             sub = row.row()
             sub.ui_units_x = 6.5
             sub.alignment = 'RIGHT'
             sub = sub.row()
             sub.ui_units_x = 6
-            sub.popover(panel="IMAGE_PT_render_quality", text=text, icon='PERFORMANCE')
+            sub.template_render_status(sima)
 
         if ima and ima.is_stereo_3d:
             layout.prop(sima, "show_stereo_3d", text="")
@@ -1230,40 +1217,6 @@ class IMAGE_UL_render_slots(UIList):
         # Last Render is always first, and can't be removed.
         if index != 0:
             layout.operator("image.remove_render_slot", text="", icon='X', emboss=False).index = index
-
-
-class IMAGE_PT_render_slots(Panel):
-    bl_space_type = 'IMAGE_EDITOR'
-    bl_region_type = 'UI'
-    bl_category = "Image"
-    bl_label = "Render Slots"
-
-    @classmethod
-    def poll(cls, context):
-        sima = context.space_data
-        return (sima and sima.render_scene and sima.render_scene.render_image)
-
-    def draw(self, context):
-        layout = self.layout
-
-        scene = context.space_data.render_scene
-        ima = scene.render_image
-
-        layout.template_list(
-            "IMAGE_UL_render_slots", "render_slots", ima,
-            "render_slots", ima.render_slots, "active_index", rows=3,
-        )
-
-        col = layout.column()
-        col.use_property_split = True
-        col.use_property_decorate = False
-
-        col.prop(scene, "render_keep_previous", text="Keep Previous")
-
-        # Aligned with the property value above.
-        split = col.split(factor=0.4)
-        split.label()
-        split.operator("image.snapshot_render_slot")
 
 
 class IMAGE_UL_udim_tiles(UIList):
@@ -1682,19 +1635,23 @@ class IMAGE_PT_gizmo_display(Panel):
             colsub.prop(view, "show_gizmo_active_node")
 
 
-class IMAGE_PT_render_quality(Panel):
+class IMAGE_PT_render_status(Panel):
     bl_space_type = 'IMAGE_EDITOR'
     bl_region_type = 'HEADER'
-    bl_label = "Quality"
+    bl_label = "Render Status"
     bl_ui_units_x = 13
 
     def draw(self, context):
         layout = self.layout
-        layout.use_property_split = True
-        layout.use_property_decorate = False
 
         sima = context.space_data
         scene = sima.render_scene or context.scene
+
+        self.draw_slots(layout, scene)
+
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        layout.separator()
 
         if sima.render_stage == 'SEQUENCER':
             self.draw_sequencer(context, layout, sima, scene)
@@ -1704,6 +1661,30 @@ class IMAGE_PT_render_quality(Panel):
             col = layout.column()
             col.active = sima.uses_interactive_compositor
             self.draw_compositor(col, scene.render)
+
+    @staticmethod
+    def draw_slots(layout, scene):
+        ima = scene.render_image
+        if not ima:
+            return
+
+        # Show all slots without scrolling.
+        slots = ima.render_slots
+        layout.template_list(
+            "IMAGE_UL_render_slots", "render_slots", ima,
+            "render_slots", slots, "active_index", rows=len(slots), maxrows=len(slots),
+        )
+
+        col = layout.column()
+        col.use_property_split = True
+        col.use_property_decorate = False
+
+        col.prop(scene, "render_keep_previous", text="Keep Previous")
+
+        # Aligned with the property value above.
+        split = col.split(factor=0.4)
+        split.label()
+        split.operator("image.snapshot_render_slot")
 
     @staticmethod
     def draw_compositor(layout, rd):
@@ -1995,7 +1976,6 @@ classes = (
     IMAGE_PT_proportional_edit,
     IMAGE_PT_image_properties,
     IMAGE_UL_render_slots,
-    IMAGE_PT_render_slots,
     IMAGE_UL_udim_tiles,
     IMAGE_PT_udim_tiles,
     IMAGE_PT_view_display,
@@ -2022,7 +2002,7 @@ classes = (
     IMAGE_PT_uv_cursor,
     IMAGE_PT_annotation,
     IMAGE_PT_gizmo_display,
-    IMAGE_PT_render_quality,
+    IMAGE_PT_render_status,
     IMAGE_PT_overlay,
     IMAGE_PT_overlay_guides,
     IMAGE_PT_overlay_uv_stretch,
