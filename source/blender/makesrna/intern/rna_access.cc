@@ -92,7 +92,7 @@ void RNA_init()
 
   brna.structs_map.reserve(2048);
 
-  for (std::unique_ptr<StructRNA> &srna : RNA_blender_rna_get().structs) {
+  for (StructRNA *srna : RNA_blender_rna_get().structs) {
     if (!srna->cont.prop_lookup_set) {
       srna->cont.prop_lookup_set =
           MEM_new<CustomIDVectorSet<PropertyRNA *, PropertyRNAIdentifierGetter>>(__func__);
@@ -104,24 +104,24 @@ void RNA_init()
       }
     }
     BLI_assert(srna->flag & STRUCT_PUBLIC_NAMESPACE);
-    brna.structs_map.add(srna->identifier, srna.get());
+    brna.structs_map.add(srna->identifier, srna);
   }
 }
 
 void RNA_bpy_exit()
 {
 #ifdef WITH_PYTHON
-  for (std::unique_ptr<StructRNA> &srna : RNA_blender_rna_get().structs) {
+  for (StructRNA *srna : RNA_blender_rna_get().structs) {
     /* NOTE(@ideasman42): each call locks the Python's GIL. Only locking/unlocking once
      * is possible but gives barely measurable speedup (< ~1millisecond) so leave as-is. */
-    BPY_free_srna_pytype(srna.get());
+    BPY_free_srna_pytype(srna);
   }
 #endif
 }
 
 void RNA_exit()
 {
-  for (std::unique_ptr<StructRNA> &srna : RNA_blender_rna_get().structs) {
+  for (StructRNA *srna : RNA_blender_rna_get().structs) {
     MEM_SAFE_DELETE(srna->cont.prop_lookup_set);
   }
 
@@ -1153,12 +1153,12 @@ FunctionRNA *RNA_struct_find_function(StructRNA *srna, const char *identifier_c_
     return nullptr;
   }
   for (; srna; srna = srna->base) {
-    std::unique_ptr<FunctionRNA> *func = std::find_if(
-        srna->functions.begin(), srna->functions.end(), [&](const auto &func) {
+    FunctionRNA *const *func = std::find_if(
+        srna->functions.begin(), srna->functions.end(), [&](const FunctionRNA *func) {
           return func->identifier == *identifier;
         });
     if (func != srna->functions.end()) {
-      return func->get();
+      return *func;
     }
   }
   return nullptr;
@@ -1185,7 +1185,7 @@ FunctionRNA *RNA_struct_find_function(StructRNA *srna, const char *identifier_c_
 #endif
 }
 
-Span<std::unique_ptr<FunctionRNA>> RNA_struct_type_functions(StructRNA *srna)
+Span<FunctionRNA *> RNA_struct_type_functions(StructRNA *srna)
 {
   return srna->functions;
 }
@@ -2635,10 +2635,10 @@ static void rna_property_update(
       if (prop->flag & PROP_CONTEXT_UPDATE) {
         if (C) {
           if ((prop->flag & PROP_CONTEXT_PROPERTY_UPDATE) == PROP_CONTEXT_PROPERTY_UPDATE) {
-            (reinterpret_cast<ContextPropUpdateFunc>(prop->update))(C, ptr, prop);
+            prop->update_context_property(C, ptr, prop);
           }
           else {
-            reinterpret_cast<ContextUpdateFunc>(reinterpret_cast<void *>(prop->update))(C, ptr);
+            prop->update_context(C, ptr);
           }
         }
       }
@@ -5017,8 +5017,11 @@ static void rna_property_collection_get_idp(CollectionPropertyIterator *iter)
 {
   CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(iter->prop);
 
-  rna_pointer_create_with_ancestors(
-      iter->parent, cprop->item_type, rna_iterator_array_get(iter), iter->ptr);
+  BLI_assert(iter->idprop_type);
+  void *data = (iter->idprop_type.value() == IDP_ARRAY) ?
+                   rna_iterator_array_dereference_get(iter) :
+                   rna_iterator_array_get(iter);
+  rna_pointer_create_with_ancestors(iter->parent, cprop->item_type, data, iter->ptr);
 }
 
 void RNA_property_collection_begin(PointerRNA *ptr,
@@ -5036,23 +5039,39 @@ void RNA_property_collection_begin(PointerRNA *ptr,
     iter->prop = prop;
 
     if (idprop) {
-      rna_iterator_array_begin(iter,
-                               ptr,
-                               IDP_property_array_get(idprop),
-                               sizeof(IDProperty),
-                               idprop->len,
-                               false,
-                               nullptr);
+      BLI_assert(ELEM(idprop->type, IDP_IDPARRAY, IDP_ARRAY));
+      iter->idprop_type = idprop->type;
+      if (idprop->type == IDP_ARRAY) {
+        /* NOTE: AFAICT, this is effectively dead code currently? There does not seem to be any way
+         * to create such an IDProp array of groups for a RNA collection property anyway. --mont29
+         */
+        BLI_assert(idprop->subtype == IDP_GROUP);
+        rna_iterator_array_begin(iter,
+                                 ptr,
+                                 IDP_array_voidp_get(idprop),
+                                 sizeof(IDProperty *),
+                                 idprop->len,
+                                 false,
+                                 nullptr);
+      }
+      else {
+        rna_iterator_array_begin(iter,
+                                 ptr,
+                                 IDP_property_array_get(idprop),
+                                 sizeof(IDProperty),
+                                 idprop->len,
+                                 false,
+                                 nullptr);
+      }
     }
     else {
       rna_iterator_array_begin(iter, ptr, nullptr, sizeof(IDProperty), 0, false, nullptr);
+      iter->idprop_type = IDP_IDPARRAY; /* Dummy place-holder value. */
     }
 
     if (iter->valid) {
       rna_property_collection_get_idp(iter);
     }
-
-    iter->idprop = 1;
   }
   else {
     BLI_assert(rna_property_can_access_pointer_data(*ptr, *prop));
@@ -5066,7 +5085,7 @@ void RNA_property_collection_next(CollectionPropertyIterator *iter)
   CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(
       rna_ensure_property(iter->prop));
 
-  if (iter->idprop) {
+  if (iter->idprop_type) {
     rna_iterator_array_next(iter);
 
     if (iter->valid) {
@@ -5084,7 +5103,7 @@ void RNA_property_collection_skip(CollectionPropertyIterator *iter, int num)
       rna_ensure_property(iter->prop));
   int i;
 
-  if (num > 1 && (iter->idprop || (cprop->flag_internal & PROP_INTERN_RAW_ARRAY))) {
+  if (num > 1 && (iter->idprop_type || (cprop->flag_internal & PROP_INTERN_RAW_ARRAY))) {
     /* fast skip for array */
     ArrayIterator *internal = &iter->internal.array;
 
@@ -5109,7 +5128,7 @@ void RNA_property_collection_end(CollectionPropertyIterator *iter)
   CollectionPropertyRNA *cprop = reinterpret_cast<CollectionPropertyRNA *>(
       rna_ensure_property(iter->prop));
 
-  if (iter->idprop) {
+  if (iter->idprop_type) {
     rna_iterator_array_end(iter);
   }
   else {
@@ -5207,6 +5226,13 @@ void RNA_property_collection_add(PointerRNA *ptr, PropertyRNA *prop, PointerRNA 
   }
 
   if ((idprop = rna_idproperty_check(&prop, ptr))) {
+    if (idprop->type != IDP_IDPARRAY) {
+      /* Arrays of groups are read-only. */
+      if (r_ptr) {
+        *r_ptr = {};
+      }
+      return;
+    }
     IDProperty *item;
 
     item = bke::idprop::create_group("", IDP_FLAG_STATIC_TYPE).release();
@@ -5264,6 +5290,10 @@ bool RNA_property_collection_remove(PointerRNA *ptr, PropertyRNA *prop, int key)
   }
 
   if ((idprop = rna_idproperty_check(&prop, ptr))) {
+    if (idprop->type != IDP_IDPARRAY) {
+      /* Arrays of groups are read-only. */
+      return false;
+    }
     IDProperty tmp, *array;
     int len;
 
@@ -5309,6 +5339,10 @@ eRNAStatus RNA_property_collection_move(PointerRNA *ptr,
 
   IDProperty *idprop;
   if ((idprop = rna_idproperty_check(&prop, ptr))) {
+    if (idprop->type != IDP_IDPARRAY) {
+      /* Arrays of groups are read-only. */
+      return eRNAStatus::Immutable;
+    }
     int len = idprop->len;
     IDProperty *array = IDP_property_array_get(idprop);
 
@@ -5358,6 +5392,10 @@ void RNA_property_collection_clear(PointerRNA *ptr, PropertyRNA *prop)
   }
 
   if ((idprop = rna_idproperty_check(&prop, ptr))) {
+    if (idprop->type != IDP_IDPARRAY) {
+      /* Arrays of groups are read-only. */
+      return;
+    }
     if (is_liboverride) {
       /* We can only move items that we actually inserted in the local override. */
       int len = idprop->len;
