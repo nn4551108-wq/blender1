@@ -43,7 +43,7 @@
 #include "MEM_guardedalloc.h"
 
 #include "BLI_array_utils.hh"
-#include "BLI_bitmap.hh"
+#include "BLI_bit_vector.hh"
 #include "BLI_enum_flags.hh"
 #include "BLI_heap_simple.hh"
 #include "BLI_math_geom_c.hh"
@@ -311,13 +311,11 @@ static bool build_hull(SkinOutput *so, Frame **frames, int totframe)
     for (i = 0; i < totframe; i++) {
       Frame *frame = frames[i];
 
-      if (!frame->detached) {
-        for (j = 0; j < 4; j++) {
-          if (frame->verts[j] == v) {
-            frame->inside_hull[j] = true;
-            frame->detached = true;
-            break;
-          }
+      for (j = 0; j < 4; j++) {
+        if (frame->verts[j] == v) {
+          frame->inside_hull[j] = true;
+          frame->detached = true;
+          break;
         }
       }
     }
@@ -728,11 +726,10 @@ struct EdgeStackElem {
 };
 
 static void build_emats_stack(BLI_Stack *stack,
-                              BLI_bitmap *visited_e,
+                              MutableBitSpan visited_e,
                               EMat *emat,
                               GroupedSpan<int> emap,
                               const Span<int2> edges,
-                              const VArray<bool> &is_root,
                               const Span<float3> vert_positions)
 {
   EdgeStackElem stack_elem;
@@ -744,16 +741,16 @@ static void build_emats_stack(BLI_Stack *stack,
   e = stack_elem.e;
 
   /* Skip if edge already visited */
-  if (BLI_BITMAP_TEST(visited_e, e)) {
+  if (visited_e[e]) {
     return;
   }
 
   /* Mark edge as visited */
-  BLI_BITMAP_ENABLE(visited_e, e);
+  visited_e[e].set();
 
   /* Process edge */
 
-  parent_is_branch = ((emap[parent_v].size() > 2) || is_root[parent_v]);
+  parent_is_branch = (emap[parent_v].size() > 2);
 
   v = bke::mesh::edge_other_vert(edges[e], parent_v);
   emat[e].origin = parent_v;
@@ -783,6 +780,33 @@ static void build_emats_stack(BLI_Stack *stack,
   }
 }
 
+/**
+ * If the root vertex is interior in an open chain, find one of the endpoints of the chain.
+ */
+static int find_chain_start_vert(const int v_start, GroupedSpan<int> emap, const Span<int2> edges)
+{
+  if (emap[v_start].size() != 2) {
+    return v_start;
+  }
+
+  int v_curr = v_start;
+  int e_curr = emap[v_start][0];
+
+  while (true) {
+    int v_next = bke::mesh::edge_other_vert(edges[e_curr], v_curr);
+    if (v_next == v_start) {
+      return v_start;
+    }
+    if (emap[v_next].size() != 2) {
+      return v_next;
+    }
+
+    int e_next = (emap[v_next][0] == e_curr) ? emap[v_next][1] : emap[v_next][0];
+    e_curr = e_next;
+    v_curr = v_next;
+  }
+}
+
 static EMat *build_edge_mats(const VArray<bool> &is_root,
                              const Span<float3> vert_positions,
                              const int verts_num,
@@ -793,12 +817,11 @@ static EMat *build_edge_mats(const VArray<bool> &is_root,
   BLI_Stack *stack;
   EMat *emat;
   EdgeStackElem stack_elem;
-  BLI_bitmap *visited_e;
   int i, v;
 
   stack = BLI_stack_new(sizeof(stack_elem), "build_edge_mats.stack");
 
-  visited_e = BLI_BITMAP_NEW(edges.size(), "build_edge_mats.visited_e");
+  BitVector<> visited_e(edges.size());
   emat = MEM_new_array_zeroed<EMat>(edges.size(), __func__);
 
   /* Edge matrices are built from the root nodes, add all roots with
@@ -806,15 +829,19 @@ static EMat *build_edge_mats(const VArray<bool> &is_root,
   for (v = 0; v < verts_num; v++) {
     if (is_root[v]) {
       if (emap[v].size() >= 1) {
-        const int2 &edge = edges[emap[v][0]];
-        calc_edge_mat(stack_elem.mat,
-                      vert_positions[v],
-                      vert_positions[bke::mesh::edge_other_vert(edge, v)]);
-        stack_elem.parent_v = v;
+        /* Traversing from the root vertex means, for open chains there will be two traversals
+         * outwards from the root which can cause degenerate geometry. In that case, traverse
+         * from one of the endpoints of the chain. See #66963 */
+        const int v_start = find_chain_start_vert(v, emap, edges);
+        stack_elem.parent_v = v_start;
 
         /* Add adjacent edges to stack */
-        for (i = 0; i < emap[v].size(); i++) {
-          stack_elem.e = emap[v][i];
+        for (i = 0; i < emap[v_start].size(); i++) {
+          const int2 &edge = edges[emap[v_start][i]];
+          calc_edge_mat(stack_elem.mat,
+                        vert_positions[v_start],
+                        vert_positions[bke::mesh::edge_other_vert(edge, v_start)]);
+          stack_elem.e = emap[v_start][i];
           BLI_stack_push(stack, &stack_elem);
         }
 
@@ -829,10 +856,9 @@ static EMat *build_edge_mats(const VArray<bool> &is_root,
   }
 
   while (!BLI_stack_is_empty(stack)) {
-    build_emats_stack(stack, visited_e, emat, emap, edges, is_root, vert_positions);
+    build_emats_stack(stack, visited_e, emat, emap, edges, vert_positions);
   }
 
-  MEM_delete(visited_e);
   BLI_stack_free(stack);
 
   return emat;
@@ -1016,7 +1042,7 @@ static Mesh *subdivide_base(const Mesh *orig)
         float weight;
 
         vg = &vgroups[k];
-        weight = interpf(vg->w2, vg->w1, t);
+        weight = math::interpolate(vg->w1, vg->w2, t);
 
         if (weight > 0) {
           BKE_defvert_add_index_notest(&outdvert[v], vg->def_nr, weight);

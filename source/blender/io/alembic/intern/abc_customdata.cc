@@ -57,10 +57,6 @@ using Alembic::AbcGeom::OV2fGeomParam;
 using Alembic::AbcGeom::OV3fGeomParam;
 namespace io::alembic {
 
-/* ORCO, Generated Coordinates, and Reference Points ("Pref") are all terms for the same thing.
- * Other applications (Maya, Houdini) write these to a property called "Pref". */
-static const std::string propNameOriginalCoordinates("Pref");
-
 static void get_uvs(const CDStreamConfig &config,
                     std::vector<Imath::V2f> &uvs,
                     std::vector<uint32_t> &uvidx,
@@ -588,12 +584,11 @@ void read_active_and_default_color_attributes(Mesh &mesh,
   StringRefNull final_default_color_attribute;
 
   mesh.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
-    if (iter.domain != bke::AttrDomain::Corner && iter.domain != bke::AttrDomain::Point) {
+    if (!ELEM(iter.domain, bke::AttrDomain::Corner, bke::AttrDomain::Point)) {
       return;
     }
 
-    if (iter.data_type != bke::AttrType::ColorByte && iter.data_type != bke::AttrType::ColorFloat)
-    {
+    if (!ELEM(iter.data_type, bke::AttrType::ColorByte, bke::AttrType::ColorFloat)) {
       return;
     }
 

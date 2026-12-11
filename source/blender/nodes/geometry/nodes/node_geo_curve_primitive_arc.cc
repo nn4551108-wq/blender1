@@ -355,7 +355,6 @@ static void node_rna(StructRNA *srna)
        ICON_NONE,
        "Radius",
        "Define radius with a float"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   RNA_def_node_enum(srna,
@@ -378,8 +377,8 @@ static void node_register()
   ntype.initfunc = node_init;
   bke::node_type_storage(ntype,
                          "NodeGeometryCurvePrimitiveArc",
-                         node_free_standard_storage,
-                         node_copy_standard_storage);
+                         node_free_standard_storage<NodeGeometryCurvePrimitiveArc>,
+                         node_copy_standard_storage<NodeGeometryCurvePrimitiveArc>);
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
   ntype.draw_buttons = node_layout;

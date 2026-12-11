@@ -229,7 +229,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 
 static void node_rna(StructRNA *srna)
 {
-  static EnumPropertyItem mode_items[] = {
+  static const EnumPropertyItem mode_items[] = {
       {GEO_NODE_MESH_TO_POINTS_VERTICES,
        "VERTICES",
        0,
@@ -250,7 +250,6 @@ static void node_rna(StructRNA *srna)
        0,
        "Corners",
        "Create a point in the point cloud for each selected face corner"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   RNA_def_node_enum(srna,
@@ -277,8 +276,10 @@ static void node_register()
   ntype.geometry_node_execute = node_geo_exec;
   ntype.initfunc = node_init;
   ntype.draw_buttons = node_layout;
-  bke::node_type_storage(
-      ntype, "NodeGeometryMeshToPoints", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryMeshToPoints",
+                         node_free_standard_storage<NodeGeometryMeshToPoints>,
+                         node_copy_standard_storage<NodeGeometryMeshToPoints>);
   bke::node_register_type(ntype);
 
   node_rna(ntype.rna_ext.srna);

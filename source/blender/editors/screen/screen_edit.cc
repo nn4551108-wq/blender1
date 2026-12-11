@@ -40,6 +40,7 @@
 
 #include "ED_clip.hh"
 #include "ED_node.hh"
+#include "ED_scene.hh"
 #include "ED_screen.hh"
 #include "ED_screen_types.hh"
 #include "ED_sequencer.hh"
@@ -1177,7 +1178,7 @@ void ED_screen_set_active_region(bContext *C, wmWindow *win, const int xy[2])
 
 #ifdef WITH_INPUT_IME
   if (region_prev != screen->active_region) {
-    WM_window_IME_region_refresh(win, area, screen->active_region);
+    WM_window_IME_region_refresh(win, area, screen->active_region, false);
   }
 #endif
 }
@@ -1261,6 +1262,7 @@ static void screen_global_area_refresh(wmWindow *win,
 
   if (area) {
     screen_area_set_geometry_rect(area, rect);
+    screen->do_refresh = true;
   }
   else {
     area = screen_area_create_with_geometry(&win->global_areas, rect, space_type);
@@ -1983,10 +1985,10 @@ void ED_screen_animation_timer(
     sad->view_layer = view_layer;
 
     sad->do_scene_syncing = ed::vse::is_scene_time_sync_needed(*C);
+    sad->use_seq_scenestrip_range = ed::vse::is_scene_frame_range_from_strip_needed(*C);
 
     sad->sfra = scene->r.cfra;
-    /* Make sure that were are inside the scene or preview frame range. */
-    BKE_scene_frame_clamp_for_playback(scene, enable > 0);
+    ED_scene_frame_clamp_for_playback(*C, scene, enable > 0);
     if (scene->r.cfra != sad->sfra) {
       sad->flag |= ANIMPLAY_FLAG_JUMPED;
     }

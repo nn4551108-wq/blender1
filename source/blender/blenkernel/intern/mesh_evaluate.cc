@@ -678,7 +678,7 @@ void mesh_select_edge_flush(Mesh &mesh)
 {
   MutableAttributeAccessor attributes = mesh.attributes_for_write();
   const VArray<bool> select_edge = *attributes.lookup_or_default<bool>(
-      ".select_edge", AttrDomain::Point, false);
+      ".select_edge", AttrDomain::Edge, false);
   if (select_edge.is_single() && !select_edge.get_internal_single()) {
     attributes.remove(".select_vert");
     attributes.remove(".select_poly");
@@ -708,6 +708,45 @@ void mesh_select_edge_flush(Mesh &mesh)
   }
   select_vert.finish();
   select_poly.finish();
+}
+
+std::optional<int> mesh_active_face_get(const Mesh &mesh,
+                                        const bool is_sloppy,
+                                        const bool is_selected)
+{
+  const AttributeAccessor attributes = mesh.attributes();
+  const VArray<bool> select_poly = *attributes.lookup_or_default<bool>(
+      ".select_poly", AttrDomain::Face, false);
+  const int act_face = mesh.act_face;
+  if (act_face >= 0 && act_face < mesh.faces_num && (!is_selected || select_poly[act_face])) {
+    return act_face;
+  }
+  if (!is_sloppy) {
+    return std::nullopt;
+  }
+
+  /* Find the latest non-hidden face from the selection history. */
+  const VArray<bool> hide_poly = *attributes.lookup_or_default<bool>(
+      ".hide_poly", AttrDomain::Face, false);
+  const Span<MSelect> selection_history(mesh.mselect, mesh.totselect);
+  for (int i = selection_history.size() - 1; i >= 0; i--) {
+    const MSelect &elem = selection_history[i];
+    if (elem.type != ME_FSEL || elem.index < 0 || elem.index >= mesh.faces_num) {
+      continue;
+    }
+    if (hide_poly[elem.index] || (is_selected && !select_poly[elem.index])) {
+      continue;
+    }
+    return elem.index;
+  }
+
+  /* Last attempt: try to find any selected face. */
+  for (const int face : IndexRange(mesh.faces_num)) {
+    if (select_poly[face]) {
+      return face;
+    }
+  }
+  return std::nullopt;
 }
 
 }  // namespace bke
