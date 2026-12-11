@@ -96,7 +96,7 @@ static IDProperty *shortcut_property_from_rna_for_enum(bContext *C,
 
   const char *identifier = nullptr;
   RNA_property_enum_identifier(
-      C, &but_parent->rnapoin, but_parent->rnaprop, but->enum_value, &identifier);
+      C, &but_parent->rnapoin, but_parent->rnaprop, but->retval, &identifier);
 
   if (identifier == nullptr) {
     /* Return early when valid identifier is not found for the button representing enum value. */
@@ -133,7 +133,8 @@ static const char *shortcut_get_operator_property(bContext *C, Button *but, IDPr
     if (rnaprop_type == PROP_ENUM) {
       /* `is_enum_menu` is true for expanded enum properties. It's to add shortcut to individual
        * enum item, see: !163600 */
-      const bool is_enum_menu = but->type == ButtonType::Menu;
+      const bool is_enum_menu = but->type == ButtonType::Menu ||
+                                (RNA_property_flag(but->rnaprop) & PROP_ENUM_FLAG);
       *r_prop = is_enum_menu ? shortcut_property_from_rna(C, but) :
                                shortcut_property_from_rna_for_enum(C, but, but);
       if (*r_prop == nullptr) {
@@ -221,7 +222,7 @@ static wmKeyMapItem *shortcut_find(bContext *C,
   return kmi;
 }
 
-static void but_shortcut_name_func(bContext *C, void *arg1)
+static void but_shortcut_name_func(bContext *C, void *arg1, int /*event*/)
 {
   Button *but = static_cast<Button *>(arg1);
 
@@ -383,7 +384,7 @@ static void remove_shortcut_func(bContext *C, Button *but)
   U.runtime.is_dirty = true;
 
   shortcut_free_operator_property(prop);
-  but_shortcut_name_func(C, but);
+  but_shortcut_name_func(C, but, 0);
 }
 
 static bool but_is_user_menu_compatible(bContext *C, Button *but)
