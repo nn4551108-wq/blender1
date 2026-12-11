@@ -68,7 +68,8 @@ void draw_builtin_closure_value_panel(const bContext &C,
                                       const StringRefNull expanded_prop,
                                       ClosureSocketValueType type,
                                       StringRef label,
-                                      bool always_expanded);
+                                      bool always_expanded,
+                                      bool optional_label);
 
 }  // namespace nodes
 }  // namespace blender

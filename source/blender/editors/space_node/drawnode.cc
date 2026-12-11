@@ -1546,7 +1546,9 @@ static void std_node_socket_draw(
       ui::Layout &col = layout->column(false);
       const auto *closure_decl = dynamic_cast<const nodes::decl::Closure *>(socket_decl);
       if (closure_decl && closure_decl->always_expanded) {
-        col.label(label, ICON_NONE);
+        if (!optional_label) {
+          col.label(label, ICON_NONE);
+        }
         nodes::draw_builtin_closure_value(col, *ptr, closure_type, false, "show_expanded");
         break;
       }

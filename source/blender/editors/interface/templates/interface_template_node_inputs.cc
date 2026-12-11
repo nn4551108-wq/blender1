@@ -65,8 +65,15 @@ static void draw_closure_node_input(bContext *C,
   const auto *closure_decl = dynamic_cast<const blender::nodes::decl::Closure *>(
       socket.runtime->declaration);
   const bool always_expanded = closure_decl && closure_decl->always_expanded;
-  blender::nodes::draw_builtin_closure_value_panel(
-      *C, layout.column(false), socket_ptr, "show_expanded", closure_type, text, always_expanded);
+  const bool optional_label = closure_decl && closure_decl->optional_label;
+  blender::nodes::draw_builtin_closure_value_panel(*C,
+                                                   layout.column(false),
+                                                   socket_ptr,
+                                                   "show_expanded",
+                                                   closure_type,
+                                                   text,
+                                                   always_expanded,
+                                                   optional_label);
 }
 
 static void draw_node_input(bContext *C, Layout &layout, PointerRNA *node_ptr, bNodeSocket &socket)

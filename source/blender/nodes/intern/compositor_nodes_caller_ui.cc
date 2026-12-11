@@ -166,7 +166,8 @@ static void draw_property_for_socket(DrawGroupInputsContext &ctx,
                                        "show_expanded",
                                        ClosureSocketValueType(socket_value.type),
                                        name,
-                                       socket.flag & NODE_INTERFACE_SOCKET_ALWAYS_EXPANDED);
+                                       socket.flag & NODE_INTERFACE_SOCKET_ALWAYS_EXPANDED,
+                                       socket.flag & NODE_INTERFACE_SOCKET_OPTIONAL_LABEL);
       break;
     }
     default: {

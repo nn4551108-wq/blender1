@@ -261,13 +261,16 @@ void draw_builtin_closure_value_panel(const bContext &C,
                                       const StringRefNull expanded_prop,
                                       const ClosureSocketValueType type,
                                       const StringRef label,
-                                      const bool always_expanded)
+                                      const bool always_expanded,
+                                      const bool optional_label)
 {
   if (type == ClosureSocketValueType::None) {
     return;
   }
   if (always_expanded) {
-    layout.label(label, ICON_NONE);
+    if (!optional_label) {
+      layout.label(label, ICON_NONE);
+    }
     draw_builtin_closure_value(layout, ptr, type, false, expanded_prop);
     return;
   }
