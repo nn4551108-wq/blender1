@@ -6,11 +6,8 @@
  * \ingroup shdnodes
  */
 
-#include <fstream>
 #include <map>
-#include <sstream>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 #include "DNA_node_types.h"
@@ -28,6 +25,7 @@
 #include "BKE_node_tree_update.hh"
 
 #include "BKE_main.hh"
+#include "BLI_fileops.hh"
 #include "BLI_string.hh"
 
 #include "CLG_log.h"
@@ -73,16 +71,6 @@ struct OSLParamMeta {
   /* options of a `popup` widget */
   std::vector<std::string> enum_options;
 };
-
-/* Trim spaces and tabs from both ends. */
-std::string trim_spaces(const std::string &value)
-{
-  const size_t first = value.find_first_not_of(" \t");
-  if (first == std::string::npos) {
-    return "";
-  }
-  return value.substr(first, value.find_last_not_of(" \t") - first + 1);
-}
 
 }  // namespace
 
@@ -158,7 +146,17 @@ bool get_osl_metadata(const OSL::OSLQuery::Parameter &param,
   return false;
 }
 
-/* Split an OSL popup options string by `|` and whitespace around each option.
+/* Trim spaces and tabs from both ends. */
+std::string trim_spaces(const std::string &value)
+{
+  const size_t first = value.find_first_not_of(" \t");
+  if (first == std::string::npos) {
+    return "";
+  }
+  return value.substr(first, value.find_last_not_of(" \t") - first + 1);
+}
+
+/* Split an OSL popup options string by `|` and trim whitespace around each option.
  * e.g. "optionA|optionB|optionC" -> {"optionA", "optionB", "optionC"} */
 std::vector<std::string> split_options(const std::string &value)
 {
@@ -170,7 +168,11 @@ std::vector<std::string> split_options(const std::string &value)
   while (start <= value.size()) {
     const size_t bar = value.find('|', start);
     const size_t end = (bar == std::string::npos) ? value.size() : bar;
-    result.push_back(trim_spaces(value.substr(start, end - start)));
+
+    std::string option = trim_spaces(value.substr(start, end - start));
+    if (!option.empty()) {
+      result.push_back(std::move(option));
+    }
     if (bar == std::string::npos) {
       break;
     }
@@ -293,7 +295,7 @@ void extract_params_from_query(OSL::OSLQuery &query, std::vector<OSLParamMeta> &
 
 bool read_text_file(const std::string &path, std::string &r_content)
 {
-  std::ifstream file(path, std::ios::binary);
+  blender::fstream file(path, std::ios::in | std::ios::binary);
   if (!file.is_open()) {
     return false;
   }
@@ -624,19 +626,25 @@ bool node_shader_script_rebuild_sockets(Main &bmain,
       r_error = "No OSL shader file available";
       return false;
     }
+    /* Allow the oso extension to be omitted. */
+    std::string oso_path(external_oso_path);
+    if (!oso_path.ends_with(".oso")) {
+      oso_path += ".oso";
+    }
     std::string bytecode;
-    if (!node_shader_script_cc::read_text_file(external_oso_path, bytecode)) {
-      r_error = "Could not read OSL shader file";
+    if (!node_shader_script_cc::read_text_file(oso_path, bytecode)) {
+      r_error = "Could not read OSL shader file " + oso_path;
       return false;
     }
     OSL::OSLQuery query;
     if (!query.open_bytecode(bytecode)) {
-      r_error = std::string("OSL query failed to open ") + external_oso_path;
+      r_error = "OSL query failed to open " + oso_path;
       return false;
     }
     /* Only replace the stored bytecode once the new file is known to be good. */
     MEM_delete(nss->bytecode);
     nss->bytecode = BLI_strdupn(bytecode.c_str(), bytecode.size());
+    nss->bytecode_hash[0] = '\0';
   }
   else {
     if (!nss->bytecode || nss->bytecode[0] == '\0') {

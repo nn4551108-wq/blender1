@@ -154,6 +154,9 @@ def update_external_script(report, filepath, library):
         # module in search path
         oso_path = filepath
         ok = True
+    elif script_ext == "":
+        # .oso file with the extension omitted, it is appended when loading
+        ok, oso_path = True, script_path
     else:
         # unknown
         report({'ERROR'}, "External shader script must have .osl or .oso extension, or be a module name")

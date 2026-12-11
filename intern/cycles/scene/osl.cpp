@@ -527,8 +527,14 @@ const char *OSLManager::shader_load_filepath(string filepath)
       filepath = path_join(path_user_get("shaders"), filepath + ".oso");
     }
     else {
-      /* unknown file */
-      return nullptr;
+      /* .OSO File with the extension omitted. */
+      const string oso_filepath = filepath + ".oso";
+      if (!path_exists(oso_filepath)) {
+        /* unknown file */
+        return nullptr;
+      }
+      filepath = oso_filepath;
+      modified_time = path_modified_time(filepath);
     }
 
     /* test if we have loaded this .OSO already */
