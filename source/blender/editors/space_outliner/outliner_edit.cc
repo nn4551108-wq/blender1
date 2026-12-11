@@ -16,6 +16,7 @@
 #include "DNA_ID.h"
 #include "DNA_anim_types.h"
 #include "DNA_collection_types.h"
+#include "DNA_node_types.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
 
@@ -43,6 +44,8 @@
 #include "BKE_lib_remap.hh"
 #include "BKE_library.hh"
 #include "BKE_main.hh"
+#include "BKE_node.hh"
+#include "BKE_node_runtime.hh"
 #include "BKE_object.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
@@ -821,6 +824,23 @@ static wmOperatorStatus outliner_id_remap_exec(bContext *C, wmOperator *op)
                   old_id->name,
                   new_id->name);
       return OPERATOR_CANCELLED;
+    }
+  }
+
+  if (GS(old_id->name) == ID_Type::ID_NT) {
+    const bNodeTree &new_tree = *id_cast<bNodeTree *>(new_id);
+    for (bNodeTree &ntree : bmain->nodetrees) {
+      ntree.ensure_topology_cache();
+      for (const bNode *group_node : ntree.group_nodes()) {
+        if (group_node->id == old_id && bke::node_tree_contains_tree(new_tree, ntree)) {
+          BKE_reportf(op->reports,
+                      RPT_ERROR_INVALID_INPUT,
+                      "Id '%s' can't be remapped to '%s', a node group can't contain itself",
+                      old_id->name,
+                      new_id->name);
+          return OPERATOR_CANCELLED;
+        }
+      }
     }
   }
 
