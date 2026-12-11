@@ -538,8 +538,8 @@ static void find_nearest_edge__doClosest(void *user_data,
     const int v1_index = BM_elem_index_get(eed->v1);
     const int v2_index = BM_elem_index_get(eed->v2);
     if ((v1_index >= 0) && (v2_index >= 0) &&
-        (static_cast<size_t>(v1_index) < data->clip_eval_vert_co.size()) &&
-        (static_cast<size_t>(v2_index) < data->clip_eval_vert_co.size()))
+        (size_t(v1_index) < data->clip_eval_vert_co.size()) &&
+        (size_t(v2_index) < data->clip_eval_vert_co.size()))
     {
       interp_v3_v3v3(
           vec, data->clip_eval_vert_co[v1_index], data->clip_eval_vert_co[v2_index], fac);
@@ -1426,7 +1426,7 @@ static wmOperatorStatus edbm_select_similar_region_exec(bContext *C, wmOperator 
     MEM_delete(fg);
 
     if (tot) {
-      while (LinkData *link = static_cast<LinkData *>(BLI_pophead(&faces_regions))) {
+      while (LinkData *link = BLI_pophead(&faces_regions)) {
         BMFace **faces = static_cast<BMFace **>(link->data);
         while (BMFace *f = *(faces++)) {
           BM_face_select_set(bm, f, true);
@@ -3829,7 +3829,7 @@ bool EDBM_select_interior_faces(BMesh *bm)
     fgroup_table[i_min] = nullptr;
     changed = true;
 
-    while (BMFaceLink *f_link = static_cast<BMFaceLink *>(BLI_pophead(&fgroup_listbase[i_min]))) {
+    while (BMFaceLink *f_link = BLI_pophead(&fgroup_listbase[i_min])) {
       BMFace *f = f_link->face;
       BM_face_select_set(bm, f, true);
       BM_elem_index_set(f, -1); /* set_dirty */
