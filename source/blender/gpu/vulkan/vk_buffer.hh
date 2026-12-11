@@ -38,6 +38,11 @@ class VKBuffer : public NonCopyable {
 
  public:
   VKBuffer() = default;
+  /** Move construction. Leaves #other empty. */
+  VKBuffer(VKBuffer &&other) noexcept;
+  /** Move assignment. Releases the buffer currently held by #this via free() (deferred
+   * destruction) and adopts #other's. Leaves #other empty. */
+  VKBuffer &operator=(VKBuffer &&other) noexcept;
   virtual ~VKBuffer();
 
   /** Has this buffer been allocated? */

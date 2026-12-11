@@ -49,6 +49,31 @@ static void test_storage_buffer_create_update_read()
 
 GPU_TEST(storage_buffer_create_update_read);
 
+static void test_storage_buffer_update_twice()
+{
+  StorageBuf *ssbo = GPU_storagebuf_create_ex(SIZE_IN_BYTES, nullptr, GPU_USAGE_STATIC, __func__);
+  EXPECT_NE(ssbo, nullptr);
+
+  /* The second update replaces the underlying buffer when the memory is host visible. */
+  const Vector<int32_t> data_first = test_data();
+  Vector<int32_t> data_second;
+  for (int i : IndexRange(SIZE)) {
+    data_second.append(-1 - i);
+  }
+  GPU_storagebuf_update(ssbo, data_first.data());
+  GPU_storagebuf_update(ssbo, data_second.data());
+
+  Vector<int32_t> read_data;
+  read_data.resize(SIZE, 0);
+  GPU_storagebuf_read(ssbo, read_data.data());
+  for (int i : IndexRange(SIZE)) {
+    EXPECT_EQ(data_second[i], read_data[i]);
+  }
+
+  GPU_storagebuf_free(ssbo);
+}
+GPU_TEST(storage_buffer_update_twice);
+
 static void test_storage_buffer_clear_zero()
 {
   StorageBuf *ssbo = GPU_storagebuf_create_ex(SIZE_IN_BYTES, nullptr, GPU_USAGE_STATIC, __func__);

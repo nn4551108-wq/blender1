@@ -26,6 +26,40 @@ VKBuffer::~VKBuffer()
   }
 }
 
+VKBuffer::VKBuffer(VKBuffer &&other) noexcept
+{
+  *this = std::move(other);
+}
+
+VKBuffer &VKBuffer::operator=(VKBuffer &&other) noexcept
+{
+  if (this == &other) {
+    return *this;
+  }
+  /* Release the current buffer through the deferred destruction path. */
+  if (is_allocated()) {
+    free();
+  }
+  size_in_bytes_ = other.size_in_bytes_;
+  alloc_size_in_bytes_ = other.alloc_size_in_bytes_;
+  resource_ = other.resource_;
+  allocation_ = other.allocation_;
+  async_timeline_ = other.async_timeline_;
+  allocation_failed_ = other.allocation_failed_;
+  mapped_memory_ = other.mapped_memory_;
+  vk_device_address = other.vk_device_address;
+
+  other.size_in_bytes_ = 0;
+  other.alloc_size_in_bytes_ = 0;
+  other.resource_ = {};
+  other.allocation_ = VK_NULL_HANDLE;
+  other.async_timeline_ = 0;
+  other.allocation_failed_ = false;
+  other.mapped_memory_ = nullptr;
+  other.vk_device_address = 0;
+  return *this;
+}
+
 bool VKBuffer::create(size_t size_in_bytes,
                       VkBufferUsageFlags buffer_usage,
                       VmaMemoryUsage vma_memory_usage,

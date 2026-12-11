@@ -194,6 +194,16 @@ class BindSpaceStorageBuffers {
     }
   }
 
+  bool is_bound(void *resource) const
+  {
+    for (const Elem &elem : bound_resources) {
+      if (elem.resource == resource) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   void unbind_all()
   {
     bound_resources.clear();
@@ -424,6 +434,10 @@ class VKStateManager : public StateManager {
                            VkDeviceSize offset);
   void storage_buffer_unbind(void *resource);
   void storage_buffer_unbind_all();
+
+  /** Tag #storage_buffer as having its underlying GPU handle replaced. Marks the state dirty
+   * only while the buffer is bound, as unbound buffers are not referenced by descriptor sets. */
+  void ssbo_tag_dirty(VKStorageBuffer &storage_buffer);
 
   void toplevelas_bind(VKTopLevelAS &tlas, int slot);
   void toplevelas_unbind(void *resource);

@@ -147,6 +147,14 @@ void VKStateManager::storage_buffer_unbind_all()
   is_dirty = true;
 }
 
+void VKStateManager::ssbo_tag_dirty(VKStorageBuffer &storage_buffer)
+{
+  /* Descriptor sets reference the buffer handle only while it is bound. */
+  if (storage_buffers_.is_bound(&storage_buffer)) {
+    is_dirty = true;
+  }
+}
+
 void VKStateManager::toplevelas_bind(VKTopLevelAS &tlas, int slot)
 {
   acceleration_structures_.bind(&tlas, slot);

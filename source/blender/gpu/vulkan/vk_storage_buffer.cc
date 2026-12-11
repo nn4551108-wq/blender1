@@ -56,13 +56,29 @@ void VKStorageBuffer::update(const void *data)
     return;
   }
 
-  /* Unused buffers can be updated immediately. */
-  if (buffer_.is_mapped() && !data_uploaded_) {
-    buffer_.update_immediately(data);
-    buffer_.flush();
-    buffer_.tag_host_written();
-    data_uploaded_ = true;
-    return;
+  /* Direct upload is possible while the buffer is mapped (host visible). */
+  if (buffer_.is_mapped()) {
+    /* Initial upload */
+    if (!data_uploaded_) {
+      buffer_.update_immediately(data);
+      buffer_.flush();
+      buffer_.tag_host_written();
+      data_uploaded_ = true;
+      return;
+    }
+
+    /* Replace buffer with a new one. This reduces synchronization and a copy compared to using
+     * astaging buffer. */
+    VKBuffer replacement;
+    create_buffer(replacement);
+    if (replacement.is_allocated() && replacement.is_mapped()) {
+      replacement.update_immediately(data);
+      replacement.flush();
+      replacement.tag_host_written();
+      buffer_ = std::move(replacement);
+      context.state_manager_get().ssbo_tag_dirty(*this);
+      return;
+    }
   }
 
   VKStagingBuffer staging_buffer(
@@ -92,6 +108,12 @@ void VKStorageBuffer::ensure_allocated()
 
 void VKStorageBuffer::allocate()
 {
+  create_buffer(buffer_);
+  data_uploaded_ = false;
+}
+
+void VKStorageBuffer::create_buffer(VKBuffer &buffer)
+{
   VkBufferUsageFlags buffer_usage_flags = VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
                                           VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                                           VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
@@ -100,15 +122,14 @@ void VKStorageBuffer::allocate()
     buffer_usage_flags |= VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
   }
 
-  buffer_.create(size_in_bytes_,
-                 buffer_usage_flags,
-                 VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE,
-                 VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
-                     VMA_ALLOCATION_CREATE_HOST_ACCESS_ALLOW_TRANSFER_INSTEAD_BIT,
-                 0.8f,
-                 false,
-                 name_);
-  data_uploaded_ = false;
+  buffer.create(size_in_bytes_,
+                buffer_usage_flags,
+                VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE,
+                VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                    VMA_ALLOCATION_CREATE_HOST_ACCESS_ALLOW_TRANSFER_INSTEAD_BIT,
+                0.8f,
+                false,
+                name_);
 }
 
 void VKStorageBuffer::bind(int slot)

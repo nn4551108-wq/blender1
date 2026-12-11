@@ -28,10 +28,7 @@ class VKStorageBuffer : public StorageBuf {
   VkDeviceSize offset_ = 0;
 
   /**
-   * Is there data uploaded to the GPU buffer.
-   *
-   * Is used to determine if the buffer could be uploaded directly from the CPU without a staging
-   * buffer.
+   * Has data been uploaded to this buffer at least once.
    */
   bool data_uploaded_ = false;
 
@@ -74,6 +71,7 @@ class VKStorageBuffer : public StorageBuf {
 
  private:
   void allocate();
+  void create_buffer(VKBuffer &buffer);
 };
 
 BLI_INLINE VKStorageBuffer *unwrap(StorageBuf *storage_buffer)
