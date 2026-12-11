@@ -756,7 +756,8 @@ static UvSculptData *uv_sculpt_stroke_init(bContext *C, wmOperator *op, const wm
   }
   BLI_assert(counter + 1 == unique_uvs);
 
-  /* Now, on to generate our uv connectivity data */
+  /* Now, on to generate our uv connectivity data.
+   * The boolean value is true for interior edges and false for boundary edges. */
   Map<OrderedEdge, bool> edge_map;
   BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
     BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
