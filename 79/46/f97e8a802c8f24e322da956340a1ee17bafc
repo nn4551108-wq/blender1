@@ -2,3 +2,4 @@ Referenced by issue #167972, Using a driver for camera focal length stopped work
 Referenced by issue #167982, High GPU Usage When Rotating the 3D Viewport or Window (Even in Solid View)
 Referenced by issue #167994, EEVEE: Opening barbershop scene crashes in VolumeModule::init
 Referenced by issue #168000, Crash when baking with String to Curves node
+Referenced by issue #168031, Text character spacing ignores alignment when 0, including the cursor
