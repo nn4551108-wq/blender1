@@ -1506,7 +1506,7 @@ TEST_F(ArmatureBoneCollectionsTestList, bone_collection_solo)
 {
   EXPECT_FALSE(arm.flag & ARM_BCOLL_SOLO_ACTIVE) << "By default no solo'ing should be active";
 
-  /* Enable solo on another bone collection. */
+  /* Enable solo on a bone collection. */
   EXPECT_FALSE(child2->flags & BONE_COLLECTION_SOLO);
   ANIM_armature_bonecoll_solo_set(&arm, child2, true);
   EXPECT_TRUE(child2->flags & BONE_COLLECTION_SOLO);
