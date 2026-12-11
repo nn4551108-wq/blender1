@@ -106,6 +106,7 @@ set(SRC_GLSL_COMP
   compositor_relative_to_pixel_float.glsl
   compositor_relative_to_pixel_float_per_dimension.glsl
   compositor_relative_to_pixel_vector.glsl
+  compositor_sample_accumulation.glsl
   compositor_sample_pixel.glsl
   compositor_scale_variable.glsl
   compositor_smaa_blending_weight_calculation.glsl

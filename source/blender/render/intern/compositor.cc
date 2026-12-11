@@ -7,12 +7,14 @@
  */
 
 #include <cstring>
+#include <optional>
 #include <string>
 
 #include "BLI_implicit_sharing_ptr.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_base.hh"
 #include "BLI_math_matrix.hh"
+#include "BLI_math_vector.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_memory_utils.hh"
 #include "BLI_threads.hh"
@@ -50,6 +52,7 @@
 #include "COM_render_context.hh"
 #include "COM_result.hh"
 #include "COM_scene_compositor_effects_operation.hh"
+#include "COM_utilities.hh"
 #include "COM_utilities_gpu.hh"
 
 #include "NOD_dependencies.hh"
@@ -61,6 +64,7 @@
 #include "WM_api.hh"
 
 #include "GPU_context.hh"
+#include "GPU_shader.hh"
 #include "GPU_state.hh"
 #include "GPU_texture_pool.hh"
 
@@ -96,6 +100,15 @@ class Context : public compositor::Context {
   /* Temporary render context for non-final samples, so they are still evaluated as final renders
    * but their File Outputs are discarded. */
   mutable compositor::RenderContext temp_render_context_;
+
+  /* Accumulated outputs across AA compositor samples, see accumulate_sample. */
+  struct AccumulatedSamples {
+    std::optional<compositor::Result> result;
+    /* Total samples accumulated so far. */
+    int sample_count = 0;
+  };
+  AccumulatedSamples accumulated_output_;
+  AccumulatedSamples accumulated_viewer_;
 
  public:
   Context(compositor::StaticCacheManager &cache_manager,
@@ -267,7 +280,9 @@ class Context : public compositor::Context {
     SimpleOperation *realization_operation = RealizeOnDomainOperation::construct_if_needed(
         *this, result, input_descriptor, compositing_domain);
     if (!realization_operation) {
-      this->write_output_image(result);
+      if (const Result *output = this->accumulate_sample(accumulated_output_, result)) {
+        this->write_output_image(*output);
+      }
       return;
     }
 
@@ -276,9 +291,74 @@ class Context : public compositor::Context {
     realization_operation->map_input_to_result(&realize_input);
     realization_operation->evaluate();
     Result &realized_result = realization_operation->get_result();
-    this->write_output_image(realized_result);
+    if (const Result *output = this->accumulate_sample(accumulated_output_, realized_result)) {
+      this->write_output_image(*output);
+    }
     realized_result.release();
     delete realization_operation;
+  }
+
+  /* Accumulate the given sample as a running average.
+   * Returns the accumulated result during the final sample, nullptr otherwise. */
+  const compositor::Result *accumulate_sample(AccumulatedSamples &accumulated,
+                                              const compositor::Result &sample)
+  {
+    using namespace compositor;
+
+    if (sample_count_ == 1) {
+      return &sample;
+    }
+
+    BLI_assert(sample.type() == ResultType::Color);
+    if (!accumulated.result) {
+      accumulated.result.emplace(this->create_result(ResultType::Color));
+      if (sample.is_single_value()) {
+        accumulated.result->allocate_single_value();
+      }
+      else {
+        accumulated.result->allocate_texture(sample.domain());
+      }
+      accumulated.result->meta_data_for_write().is_non_color_data =
+          sample.meta_data().is_non_color_data;
+    }
+    Result &accumulated_result = *accumulated.result;
+
+    accumulated.sample_count++;
+    const float weight = 1.0f / float(accumulated.sample_count);
+
+    if (accumulated_result.is_single_value()) {
+      accumulated_result.set_single_value(
+          Color(math::interpolate(float4(accumulated_result.get_single_value<Color>()),
+                                  float4(sample.get_single_value<Color>()),
+                                  weight)));
+    }
+    else if (this->use_gpu()) {
+      gpu::Shader *shader = this->get_shader("compositor_sample_accumulation");
+      GPU_shader_bind(shader);
+      GPU_shader_uniform_1f(shader, "weight", weight);
+      gpu::Texture *single_value_texture = sample.bind_as_texture_or_single_value(shader,
+                                                                                  "input_tx");
+      accumulated_result.bind_as_image(shader, "accumulated_img", true);
+      compute_dispatch_threads_at_least(shader, accumulated_result.domain().data_size);
+      GPU_shader_unbind();
+      sample.unbind_as_texture_or_single_value(single_value_texture);
+      accumulated_result.unbind_as_image();
+    }
+    else {
+      parallel_for(accumulated_result.domain().data_size, [&](const int2 texel) {
+        const float4 sample_color = float4(sample.load_pixel<Color, true>(texel));
+        /* Don't mix the first sample, even if the weight is 1.0f,
+         * since accumulated_result may contain infs or nans. */
+        const float4 accumulated_color =
+            weight == 1.0f ? sample_color :
+                             math::interpolate(float4(accumulated_result.load_pixel<Color>(texel)),
+                                               sample_color,
+                                               weight);
+        accumulated_result.store_pixel(texel, Color(accumulated_color));
+      });
+    }
+
+    return this->is_final_sample() ? &accumulated_result : nullptr;
   }
 
   bool should_cache_viewer_result()
@@ -437,11 +517,6 @@ class Context : public compositor::Context {
 
   void write_viewer(compositor::Result &viewer_result) override
   {
-    // TODO: Accumulate the viewer outputs of all AA compositor samples.
-    if (!this->is_final_sample()) {
-      return;
-    }
-
     using namespace compositor;
 
     /* Realize the transforms if needed. */
@@ -451,7 +526,9 @@ class Context : public compositor::Context {
         *this, viewer_result, input_descriptor, viewer_result.domain());
 
     if (!realization_operation) {
-      this->write_viewer_image(viewer_result);
+      if (const Result *viewer = this->accumulate_sample(accumulated_viewer_, viewer_result)) {
+        this->write_viewer_image(*viewer);
+      }
       return;
     }
 
@@ -461,7 +538,11 @@ class Context : public compositor::Context {
     realization_operation->evaluate();
 
     Result &realized_viewer_result = realization_operation->get_result();
-    this->write_viewer_image(realized_viewer_result);
+    if (const Result *viewer = this->accumulate_sample(accumulated_viewer_,
+                                                       realized_viewer_result))
+    {
+      this->write_viewer_image(*viewer);
+    }
     realized_viewer_result.release();
     delete realization_operation;
   }
@@ -815,20 +896,6 @@ class Context : public compositor::Context {
 
     const bool needs_viewer_output = flag_is_set(this->needed_side_effect_output_types(),
                                                  compositor::SideEffectOutputTypes::ViewerNode);
-    BLI_SCOPED_DEFER([&]() {
-      /* If a viewer node exists, execution was not canceled, we need a viewer output, and no
-       * viewer was written, we free the stale viewer image data. This can happen for instance if
-       * the active viewer node is inside a repeat zone whose iterations is zero and thus didn't
-       * run. */
-      if (this->viewer_compute_context() && needs_viewer_output && !viewer_was_written_ &&
-          !this->is_canceled())
-      {
-        Image *image = BKE_image_ensure_viewer(G.main, IMA_TYPE_COMPOSITE, "Viewer Node");
-        BLI_thread_lock(LOCK_DRAW_IMAGE);
-        BKE_image_free_buffers_ex(image, true);
-        BLI_thread_unlock(LOCK_DRAW_IMAGE);
-      }
-    });
 
     for (const int sample : IndexRange(sample_count_)) {
       if (this->is_canceled()) {
@@ -856,20 +923,37 @@ class Context : public compositor::Context {
 
       compositor::Result &output_result = operation.get_result();
 
-      // TODO: Accumulate the outputs of all AA compositor samples.
-      if (this->is_final_sample()) {
-        /* If the operation does not have a viewer output but one is needed, write the output as
-         * a viewer. */
-        if (!this->viewer_compute_context() && needs_viewer_output) {
-          this->write_viewer(output_result);
-        }
+      /* If the operation does not have a viewer output but one is needed, write the output as a
+       * viewer. */
+      if (!this->viewer_compute_context() && needs_viewer_output) {
+        this->write_viewer(output_result);
+      }
 
-        if (this->render_context()) {
-          this->write_output(output_result);
-        }
+      if (this->render_context()) {
+        this->write_output(output_result);
       }
 
       output_result.release();
+    }
+
+    if (accumulated_output_.result) {
+      accumulated_output_.result->release();
+    }
+    if (accumulated_viewer_.result) {
+      accumulated_viewer_.result->release();
+    }
+
+    /* If a viewer node exists, execution was not canceled, we need a viewer output, and no
+     * viewer was written, we free the stale viewer image data. This can happen for instance if
+     * the active viewer node is inside a repeat zone whose iterations is zero and thus didn't
+     * run. */
+    if (this->viewer_compute_context() && needs_viewer_output && !viewer_was_written_ &&
+        !this->is_canceled())
+    {
+      Image *image = BKE_image_ensure_viewer(G.main, IMA_TYPE_COMPOSITE, "Viewer Node");
+      BLI_thread_lock(LOCK_DRAW_IMAGE);
+      BKE_image_free_buffers_ex(image, true);
+      BLI_thread_unlock(LOCK_DRAW_IMAGE);
     }
   }
 };
