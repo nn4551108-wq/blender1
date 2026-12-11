@@ -49,6 +49,7 @@
 #include "sculpt_undo.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_prototypes.hh"
 
@@ -197,10 +198,9 @@ enum class SampleDetailModeType {
   Voxel = 1,
 };
 
-static EnumPropertyItem prop_sculpt_sample_detail_mode_types[] = {
+static const EnumPropertyItem prop_sculpt_sample_detail_mode_types[] = {
     {int(SampleDetailModeType::Dyntopo), "DYNTOPO", 0, "Dyntopo", "Sample dyntopo detail"},
     {int(SampleDetailModeType::Voxel), "VOXEL", 0, "Voxel", "Sample mesh voxel size"},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static bool sample_detail_voxel(bContext *C, ViewContext *vc, const int mval[2])
@@ -362,7 +362,7 @@ static wmOperatorStatus sculpt_sample_detail_size_exec(bContext *C, wmOperator *
 {
   int ss_co[2];
   RNA_int_get_array(op->ptr, "location", ss_co);
-  const SampleDetailModeType mode = SampleDetailModeType(RNA_enum_get(op->ptr, "mode"));
+  const SampleDetailModeType mode = RNA_enum_get<SampleDetailModeType>(op->ptr, "mode");
   return sample_detail(C, ss_co, mode);
 }
 
@@ -383,7 +383,7 @@ static wmOperatorStatus sculpt_sample_detail_size_modal(bContext *C,
   switch (event->type) {
     case LEFTMOUSE:
       if (event->val == KM_PRESS) {
-        SampleDetailModeType mode = SampleDetailModeType(RNA_enum_get(op->ptr, "mode"));
+        SampleDetailModeType mode = RNA_enum_get<SampleDetailModeType>(op->ptr, "mode");
         sample_detail(C, event->xy, mode);
 
         RNA_int_set_array(op->ptr, "location", event->xy);
@@ -424,25 +424,20 @@ void SCULPT_OT_sample_detail_size(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  PropertyRNA *prop;
-  prop = RNA_def_int_array(ot->srna,
-                           "location",
-                           2,
-                           nullptr,
-                           0,
-                           SHRT_MAX,
-                           "Location",
-                           "Screen coordinates of sampling",
-                           0,
-                           SHRT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-  prop = RNA_def_enum(ot->srna,
-                      "mode",
-                      prop_sculpt_sample_detail_mode_types,
-                      int(SampleDetailModeType::Dyntopo),
-                      "Detail Mode",
-                      "Target sculpting workflow that is going to use the sampled size");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int_array("location", 2)
+      .label("Location")
+      .description("Screen coordinates of sampling")
+      .range(0, SHRT_MAX)
+      .hidden()
+      .skip_save();
+  srna.add_enum("mode")
+      .label("Detail Mode")
+      .description("Target sculpting workflow that is going to use the sampled size")
+      .items(prop_sculpt_sample_detail_mode_types)
+      .default_value(int(SampleDetailModeType::Dyntopo))
+      .hidden()
+      .skip_save();
 }
 
 /** \} */

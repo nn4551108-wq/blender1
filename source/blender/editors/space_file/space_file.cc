@@ -394,7 +394,7 @@ static void file_listener(const wmSpaceTypeListenerParams *listener_params)
   /* context changes */
   switch (wmn->category) {
     case NC_UI:
-      if (wmn->data == ND_UI_LANG && sfile) {
+      if (wmn->data == ND_UI_LANG && sfile && sfile->files) {
         filelist_tag_force_reset(sfile->files);
       }
       break;
@@ -923,9 +923,9 @@ static void file_space_subtype_set(ScrArea *area, int value)
   sfile->browse_mode = eFileBrowse_Mode(value);
 }
 
-static void file_space_subtype_item_extend(bContext * /*C*/, EnumPropertyItem **item, int *totitem)
+static void file_space_subtype_item_extend(bContext * /*C*/, Vector<EnumPropertyItem> &item)
 {
-  RNA_enum_items_add(item, totitem, rna_enum_space_file_browse_mode_items);
+  item.extend(rna_enum_space_file_browse_mode_items);
 }
 
 static StringRefNull file_space_name_get(const ScrArea *area)
@@ -1016,8 +1016,9 @@ static void file_space_blend_read_after_liblink(BlendLibReader * /*reader*/,
   sfile->tags |= FILE_TAG_REBUILD_MAIN_FILES;
 }
 
-static void file_space_blend_write(BlendWriter *writer, SpaceLink *sl)
+static void file_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
 {
+  BlendWriter *writer = screen_writer.writer;
   SpaceFile *sfile = reinterpret_cast<SpaceFile *>(sl);
 
   writer->write_struct_cast<SpaceFile>(sl, [](BlendStructWriter<SpaceFile> &struct_writer) {

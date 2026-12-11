@@ -78,6 +78,7 @@ set(SRC
   nodes/node_geo_curve_trim.cc
   nodes/node_geo_curves_to_grease_pencil.cc
   nodes/node_geo_deform_curves_on_surface.cc
+  nodes/node_geo_delaunay_triangulation.cc
   nodes/node_geo_delete_geometry.cc
   nodes/node_geo_distribute_points_in_grid.cc
   nodes/node_geo_distribute_points_in_volume.cc
@@ -104,6 +105,7 @@ set(SRC
   nodes/node_geo_geometry_materials.cc
   nodes/node_geo_geometry_to_instance.cc
   nodes/node_geo_get_attribute_names.cc
+  nodes/node_geo_get_bone_names.cc
   nodes/node_geo_get_bundle_item.cc
   nodes/node_geo_get_geometry_bundle.cc
   nodes/node_geo_get_geometry_component.cc
@@ -117,6 +119,7 @@ set(SRC
   nodes/node_geo_grease_pencil_draw_time.cc
   nodes/node_geo_grease_pencil_fill_id.cc
   nodes/node_geo_grease_pencil_opacity.cc
+  nodes/node_geo_grease_pencil_material_info.cc
   nodes/node_geo_grease_pencil_stroke_softness.cc
   nodes/node_geo_grease_pencil_stroke_visibility.cc
   nodes/node_geo_grease_pencil_to_curves.cc
@@ -182,6 +185,7 @@ set(SRC
   nodes/node_geo_input_radius.cc
   nodes/node_geo_input_scene_time.cc
   nodes/node_geo_input_shortest_edge_paths.cc
+  nodes/node_geo_input_sound.cc
   nodes/node_geo_input_spline_cyclic.cc
   nodes/node_geo_input_spline_length.cc
   nodes/node_geo_input_spline_resolution.cc
@@ -290,6 +294,7 @@ set(SRC
   nodes/node_geo_simulation.cc
   nodes/node_geo_sort_elements.cc
   nodes/node_geo_sort_list.cc
+  nodes/node_geo_sound_info.cc
   nodes/node_geo_split_to_instances.cc
   nodes/node_geo_store_bundle_item.cc
   nodes/node_geo_store_named_attribute.cc
@@ -360,7 +365,6 @@ set(LIB
   bf_compositor
   bf_io_common
   bf_io_csv
-  PRIVATE bf::intern::atomic
   PRIVATE bf::extern::xxhash
   PRIVATE bf::render
   PRIVATE bf::windowmanager

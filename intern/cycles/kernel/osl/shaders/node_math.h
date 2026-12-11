@@ -195,3 +195,18 @@ float average(point a)
 {
   return (a[0] + a[1] + a[2]) * (1.0 / 3.0);
 }
+
+float saturate(float f)
+{
+  return clamp(f, 0.0, 1.0);
+}
+
+color saturate(color c)
+{
+  return clamp(c, color(0.0), color(1.0));
+}
+
+float reduce_min(vector v)
+{
+  return min(min(v[0], v[1]), v[2]);
+}
