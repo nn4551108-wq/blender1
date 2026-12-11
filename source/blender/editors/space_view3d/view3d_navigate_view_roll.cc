@@ -323,7 +323,7 @@ static wmOperatorStatus viewroll_invoke(bContext *C, wmOperator *op, const wmEve
   return OPERATOR_FINISHED;
 }
 
-static bool viewroll_poll(bContext *C)
+bool view3d_roll_poll(bContext *C)
 {
   View3D *v3d_dummy;
   ARegion *region_dummy;
@@ -343,7 +343,7 @@ void VIEW3D_OT_view_roll(wmOperatorType *ot)
   ot->invoke = viewroll_invoke;
   ot->exec = viewroll_exec;
   ot->modal = viewroll_modal;
-  ot->poll = viewroll_poll;
+  ot->poll = view3d_roll_poll;
   ot->cancel = view3d_navigate_cancel_fn;
 
   /* flags */
