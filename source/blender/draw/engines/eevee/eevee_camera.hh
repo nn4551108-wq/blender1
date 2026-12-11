@@ -98,7 +98,7 @@ inline bool operator!=(const CameraData &a, const CameraData &b)
 /** \name Camera
  * \{ */
 
-/** Overscan factor of panoramic camera subviews without film overscan or DoF blur. */
+/** Smallest overscan factor of panoramic camera subviews. */
 static constexpr float panoramic_view_overscan_min = 1.05f;
 
 /**

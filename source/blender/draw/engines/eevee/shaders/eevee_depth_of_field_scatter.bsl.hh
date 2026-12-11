@@ -62,10 +62,10 @@ void vert_main([[resource_table]] Resources &srt,
 
   ScatterRect rect = srt.scatter_list_buf[inst_id];
 
-  /* Scatter at half resolution. */
+  /* Account for half-res scatter. */
   float2x2 bokeh_to_pixel = dof_bokeh_to_pixel_matrix(srt.dof_buf, rect.offset * 2.0f);
   float2x2 pixel_to_bokeh = inverse(bokeh_to_pixel);
-  /* Conserve energy when sprites cover more pixels. */
+  /* Apply energy conservation to stretched bokeh. */
   float energy_scale = 1.0f / abs(determinant(bokeh_to_pixel));
 
   v_out.color_and_coc1 = rect.color_and_coc[0];
@@ -82,7 +82,7 @@ void vert_main([[resource_table]] Resources &srt,
 
   float2 extent = float2(textureSize(srt.occlusion_tx, 0).xy);
   if (is_panoramic(srt.dof_buf.camera_type)) {
-    /* Project the sprite corners from the bokeh plane to get the bokeh shape. */
+    /* Place the sprite on the bokeh plane and let the rasterizer project it. */
     float3 P = dof_panoramic_bokeh_plane(srt.dof_buf, rect.offset * 2.0f) * float3(uv, 1.0f);
     float w = -P.z;
     float2 ndc_scale = 1.0f / (srt.dof_buf.panoramic_tan_scale * extent);

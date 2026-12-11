@@ -127,8 +127,7 @@ float dof_coc_from_depth(const draw::View &views,
 /* -------------------------------------------------------------------- */
 /** \name Panoramic subviews
  *
- * Same as Cycles, aperture is perpendicular to each ray. CoC is in pixels at the subview center
- * and gets stretched toward the subview border.
+ * The aperture is perpendicular to each ray, so the bokeh stretches toward the subview border.
  * \{ */
 
 float2 dof_panoramic_tan_from_pixel(DepthOfFieldData dof_data, float2 fullres_co)
@@ -136,7 +135,7 @@ float2 dof_panoramic_tan_from_pixel(DepthOfFieldData dof_data, float2 fullres_co
   return fullres_co * dof_data.panoramic_tan_scale + dof_data.panoramic_tan_bias;
 }
 
-/** Bokeh shape axes on the plane perpendicular to the unit direction \a dir. */
+/** Bokeh axes on the plane perpendicular to the unit direction \a dir. */
 void dof_panoramic_bokeh_axes(DepthOfFieldData dof_data,
                               float3 dir,
                               float3 &axis_x,
@@ -171,7 +170,7 @@ float2 dof_panoramic_halfres_pixel_from_view(DepthOfFieldData dof_data, float3 P
   return (tan_co - dof_data.panoramic_tan_bias) / (2.0f * dof_data.panoramic_tan_scale);
 }
 
-/** Stretch of the bokeh shape at \a fullres_co. Identity for non-panoramic cameras. */
+/** Stretch of the bokeh shape at \a fullres_co. */
 float2x2 dof_bokeh_to_pixel_matrix(DepthOfFieldData dof_data, float2 fullres_co)
 {
   if (!is_panoramic(dof_data.camera_type)) {

@@ -90,7 +90,7 @@ void DepthOfField::init()
   data_.bokeh_blades = float(camera->dof.aperture_blades);
 
   if (inst_.camera.is_panoramic()) {
-    /* Largest CoC, either at near clip distance or at infinity. */
+    /* Max CoC is either at the near clip distance or at infinity. */
     float focus_distance = math::max(BKE_camera_object_dof_distance(camera_object_eval), 1e-5f);
     panoramic_coc_max_tan_ = dof_aperture_get(inst_.camera, *camera) *
                              math::max(1.0f / camera->clip_start - 1.0f / focus_distance,
@@ -508,22 +508,19 @@ void DepthOfField::update_sample_table()
   data_.filter_center_weight = film_filter_weight(radius, math::length_squared(subpixel_offset));
 }
 
-/* Pixels added for bilinear filtering and smooth bokeh edges. */
+/* One half-res pixel for bilinear filtering and smooth bokeh edges. So 2 full-res pixels. */
 static constexpr float panoramic_filter_margin = 2.0f;
-/* Error introduced by gather center jittering. */
+/* Error introduced by gather center jittering (see `bluring_radius_error`). */
 static constexpr float gather_error_multiplier = 1.0f + 1.0f / (DOF_GATHER_RING_COUNT + 0.5f);
 
-/** Return the sine of the angle between the Y axis and the subview corner direction. */
+/** Sine of angle between the Y axis and the subview corner direction. */
 static float panoramic_corner_sin_get(float owned_extent)
 {
   const float e2 = math::square(owned_extent);
   return math::sqrt((1.0f + e2) / (1.0f + 2.0f * e2));
 }
 
-/**
- * Return the subview extent containing the gather samples of the pixels inside \a owned_extent.
- * \a coc is the largest CoC radius at unit distance from camera.
- */
+/** Return the subview extent containing the gather samples of the owned pixels. */
 static float panoramic_gather_extent_get(float owned_extent, float coc)
 {
   const float sample_angle = math::atan(coc * gather_error_multiplier);
@@ -543,7 +540,7 @@ static float panoramic_gather_coc_max_get(float owned_extent, float extent)
   return math::tan(math::asin(sin_angle)) / gather_error_multiplier;
 }
 
-/** Max CoC that fits inside subview overscan. Each subview is blurred independently. */
+/** Return the max CoC in pixels that fits inside the subview overscan. */
 static float panoramic_coc_max_get(const float4x4 &winmat, float overscan, int extent)
 {
   const float subview_extent = 1.0f / winmat[0][0];
@@ -561,28 +558,33 @@ float DepthOfField::panoramic_max_size_tan_get() const
   const float pixel_per_radian = inst_.camera.panoramic_pixel_per_radian(
                                      film.display_extent_get()) /
                                  float(film.scaling_factor_get());
-  return fx_max_coc_ * math::safe_rcp(pixel_per_radian);
+  const float angle = fx_max_coc_ * math::safe_rcp(pixel_per_radian);
+  return (angle < float(M_PI_2)) ? math::tan(angle) : FLT_MAX;
 }
 
 float DepthOfField::panoramic_overscan_get(float face_extent) const
 {
+  /* sync() disables the post fx at this max size. */
   if (panoramic_coc_max_tan_ <= 0.0f || fx_max_coc_ <= 0.5f) {
     return 0.0f;
   }
-  const float pixel_per_tan = 0.5f * face_extent / panoramic_view_overscan_min;
   /* Narrow fisheye only render the front subview which is denser. */
   const float owned_extent = inst_.camera.panoramic_front_face_extent();
+  const float pixel_per_tan = 0.5f * face_extent / (panoramic_view_overscan_min * owned_extent);
   const float coc_max = math::min(panoramic_coc_max_tan_, panoramic_max_size_tan_get());
   /* Inverse of panoramic_coc_max_get(). */
   const float subview_extent = panoramic_gather_extent_get(owned_extent, coc_max) +
-                               panoramic_filter_margin * owned_extent / pixel_per_tan;
+                               panoramic_filter_margin / pixel_per_tan;
   float overscan = subview_extent / owned_extent - panoramic_view_overscan_min;
   if (inst_.is_viewport()) {
-    /* Avoid reallocating render buffers for small changes when tweaking settings. */
+    /* Avoid reallocating render buffers for small changes when tweaking settings.
+     * Step size is arbitrary. */
     constexpr float overscan_step = 1.0f / 32.0f;
     overscan = math::ceil(overscan / overscan_step) * overscan_step;
   }
-  const float overscan_limit = float(GPU_max_texture_size() - 1) / (2.0f * pixel_per_tan) -
+  /* Subtract one pixel to avoid rounding error in Film::init(). */
+  const float overscan_limit = float(GPU_max_texture_size() - 1) /
+                                   (2.0f * pixel_per_tan * owned_extent) -
                                panoramic_view_overscan_min;
   return math::clamp(overscan, 0.0f, math::max(0.0f, overscan_limit));
 }
@@ -648,10 +650,10 @@ void DepthOfField::render(View &view,
       data_.panoramic_tan_bias = (float2(winmat[2][0], winmat[2][1]) - 1.0f) / tan_scale;
       data_.panoramic_bokeh_axis = math::normalize(
           math::transform_direction(view.viewmat(), cam_data.shading_viewinv.x_axis()));
-      /* Cycles mirror ball camera space has inverted handedness (see `blender_camera_matrix`). */
+      /* Mirror ball camera space has inverted handedness (see `blender_camera_matrix`). */
       data_.panoramic_bokeh_is_flipped = cam_data.type == CAMERA_PANO_MIRROR;
 
-      /* Largest CoC in pixels at the subview corners (without overscan) plus the filter margin. */
+      /* Largest CoC in pixels, at the subview corners. */
       const float owned_extent = 1.0f / (winmat[0][0] * cam_data.panoramic_view_overscan) +
                                  panoramic_filter_margin / pixel_per_tan;
       const float corner = float(M_SQRT2) * owned_extent;

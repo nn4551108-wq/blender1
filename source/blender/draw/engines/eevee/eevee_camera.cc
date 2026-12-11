@@ -180,10 +180,7 @@ static float2 fisheye_sensor_get(const Scene &scene, const blender::Camera &cam)
   return float2(sensor_size * fit_xratio / fit_yratio, sensor_size);
 }
 
-/**
- * UV per radian at center of camera frame. Derivative of the projections in eevee_camera_lib.
- * Assume the frame center is on the horizon for equirectangular and central cylindrical.
- */
+/** UV per radian at center of camera frame. Assume the center is on the horizon. */
 static float2 panoramic_uv_per_radian_get(eCameraType type,
                                           const Scene &scene,
                                           const blender::Camera &cam)
@@ -206,7 +203,7 @@ static float2 panoramic_uv_per_radian_get(eCameraType type,
                  (cam.central_cylindrical_range_v_max - cam.central_cylindrical_range_v_min) /
                      cam.central_cylindrical_radius)));
     case CAMERA_PANO_MIRROR:
-      /* Reflection double the angle. */
+      /* UV distance to center is `0.5 * sin(angle / 2)` (see mirror_ball_from_direction()). */
       return float2(0.25f);
     default:
       return float2(0.0f);
@@ -425,7 +422,7 @@ void Camera::sync()
     data.equirect_scale_inv = float2(0.0f);
   }
 
-  /* 5% overscan for DoF (see eevee_view.cc) plus user config or DoF blur (see Film::init). */
+  /* Add film overscan or DoF blur, whichever is larger (see Film::init). */
   data.panoramic_view_overscan = this->is_panoramic() ? panoramic_view_overscan_min +
                                                             inst_.film.panoramic_overscan_get() :
                                                         1.0f;

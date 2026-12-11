@@ -232,7 +232,7 @@ void Instance::init(const int2 &output_res,
 
   sampling.init(scene);
   camera.init();
-  /* Needs to be before film, to size the panoramic subviews. */
+  /* Needs to be before film to size the panoramic subviews. */
   depth_of_field.init();
   film.init(output_res, output_rect);
   render_buffers.init();

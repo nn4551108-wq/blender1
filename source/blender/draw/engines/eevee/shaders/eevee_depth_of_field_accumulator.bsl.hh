@@ -468,7 +468,7 @@ struct Accumulator {
     /* TODO(@fclem): another seed? For now Cranley-Patterson rotation with golden ratio. */
     noise.x = fract(noise.x * 6.1803398875f);
 
-    /* Gather at half resolution. */
+    /* Account for half-res gather. */
     float2x2 bokeh_to_pixel = dof_bokeh_to_pixel_matrix(dof_buf, (frag_coord + 0.5f) * 2.0f);
 
     float lod, isect_mul;

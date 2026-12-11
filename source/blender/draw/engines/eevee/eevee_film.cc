@@ -401,7 +401,7 @@ void Film::init(const int2 &extent, const rcti *output_rect)
        * TODO: Remove once per projection face clipping is implemented. */
       int64_t render_pixel_count = data_.render_extent.x * int64_t(data_.render_extent.y);
       float face_extent = sqrtf(float(render_pixel_count));
-      /* Widen the face FOV more to fit the DoF blur. */
+      /* The DoF blur can need a wider face FOV than the film overscan. */
       panoramic_overscan_ = math::max(inst_.camera.overscan(),
                                       inst_.depth_of_field.panoramic_overscan_get(face_extent));
       float overscan_scale = (panoramic_view_overscan_min + panoramic_overscan_) /
