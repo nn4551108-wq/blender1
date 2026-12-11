@@ -30,8 +30,8 @@
 #include "nodes/vk_fill_buffer_node.hh"
 #include "nodes/vk_reset_query_pool_node.hh"
 #include "nodes/vk_synchronization_node.hh"
-#include "nodes/vk_synchronize_readback_node.hh"
 #include "nodes/vk_synchronize_host_write_node.hh"
+#include "nodes/vk_synchronize_readback_node.hh"
 #include "nodes/vk_update_buffer_node.hh"
 #include "nodes/vk_update_mipmaps_node.hh"
 

@@ -23,8 +23,7 @@ class VKSynchronizeHostWriteNode : public VKNodeInfo<VKNodeType::SYNCHRONIZE_HOS
                                                      VKSynchronizeHostWriteCreateInfo,
                                                      VKSynchronizeHostWriteData,
                                                      VK_PIPELINE_STAGE_HOST_BIT,
-                                                     VKResourceType::BUFFER>
-{
+                                                     VKResourceType::BUFFER> {
  public:
   template<typename Node, typename Storage>
   static void set_node_data(Node &node, Storage & /*storage*/, const CreateInfo & /*create_info*/)
