@@ -559,6 +559,8 @@ struct ButtonViewItem : public Button {
    */
   int draw_width = 0;
   int draw_height = 0;
+  /** Offset of the row contents from the left edge, for rows widened by #Layout::box. */
+  int content_offset_x = 0;
 };
 
 /** Derived struct for #ButtonType::HsvCube. */

@@ -414,7 +414,7 @@ class AbstractTreeViewItem : public AbstractViewItem, public TreeViewItemContain
    */
   bool set_state_active() final;
 
-  void add_treerow_button(Block &block);
+  void add_treerow_button(Block &block, bool is_alternate);
   int indent_width() const;
   void add_indent(Layout &row) const;
   void add_collapse_chevron(Block &block);

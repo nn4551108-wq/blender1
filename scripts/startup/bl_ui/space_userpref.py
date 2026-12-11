@@ -1308,6 +1308,7 @@ class USERPREF_PT_theme_interface_styles(ThemePanel, CenterAlignMixIn, Panel):
         col.prop(ui, "widget_emboss")
         col.prop(ui, "widget_text_cursor")
         col.prop(ui, "link")
+        col.prop(ui, "row_alternate")
 
         col = flow.column()
         col.prop(ui, "text_shadow_type", text="Text Shadow")

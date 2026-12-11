@@ -991,7 +991,7 @@ static void but_update_old_active_from_new(Button *oldbut, Button *but)
 
   /* flags from the buttons we want to refresh, may want to add more here... */
   const int64_t flag_copy = BUT_REDALERT | BUT_DISABLED | UI_HAS_ICON | UI_SELECT_DRAW;
-  const int drawflag_copy = BUT_HAS_QUICK_TOOLTIP | BUT_NO_TOOLTIP;
+  const int drawflag_copy = BUT_HAS_QUICK_TOOLTIP | BUT_NO_TOOLTIP | BUT_LIST_ROW_ALTERNATE;
 
   /* still stuff needs to be copied */
   oldbut->rect = but->rect;
@@ -1091,6 +1091,7 @@ static void but_update_old_active_from_new(Button *oldbut, Button *but)
       ButtonViewItem *view_item_newbut = static_cast<ButtonViewItem *>(but);
       view_item_swap_button_pointers(*view_item_newbut->view_item, *view_item_oldbut->view_item);
       std::swap(view_item_newbut->view_item, view_item_oldbut->view_item);
+      view_item_oldbut->content_offset_x = view_item_newbut->content_offset_x;
       break;
     }
     case ButtonType::Text: {

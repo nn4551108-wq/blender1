@@ -45,6 +45,7 @@
         icon_folder="#e3c16eff"
         icon_autokey="#ab3c48ff"
         icon_border_intensity="0.7"
+        row_alternate="#ffffff0f"
         >
         <wcol_regular>
           <ThemeWidgetColors

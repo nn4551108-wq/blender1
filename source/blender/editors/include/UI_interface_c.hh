@@ -529,6 +529,12 @@ enum {
 
   /** Draw icon inverted to indicate a special state. */
   BUT_ICON_INVERT = 1 << 27,
+
+  /** Row of a list or tree view, drawn square to span the full view width. */
+  BUT_LIST_ROW = 1 << 28,
+  /** Odd row of a list or tree view (including empty filler rows), drawn with the themed
+   * alternating row background. */
+  BUT_LIST_ROW_ALTERNATE = 1 << 29,
 };
 
 enum class ButPointerType : uint8_t {

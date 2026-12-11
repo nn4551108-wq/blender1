@@ -285,6 +285,8 @@ struct LayoutItemBx : public LayoutColumn {
   void estimate_impl() override;
   void resolve_impl() override;
   void resolve_dynamic_height() override;
+
+  void widen_rows(Layout &layout);
 };
 
 struct LayoutItemPanelHeader : public Layout {
@@ -4440,6 +4442,41 @@ void LayoutItemBx::estimate_impl()
   h_ += 2 * boxspace;
 }
 
+/**
+ * Widen list and tree view rows, so their alternating colors span the full
+ * box width. Buttons in sub layouts should stay in place, so this happens
+ * after resolving the sub layouts.
+ */
+void LayoutItemBx::widen_rows(Layout &layout)
+{
+  const Button *box = this->roundbox;
+
+  for (Item *item : layout.items()) {
+    /* Rows of nested boxes are widened to that box instead. */
+    if (item->type() == ItemType::LayoutBox) {
+      continue;
+    }
+    if (item->type() != ItemType::Button) {
+      this->widen_rows(*static_cast<Layout *>(item));
+      continue;
+    }
+
+    Button *but = static_cast<ButtonItem *>(item)->but;
+    if (!(but->drawflag & (BUT_LIST_ROW | BUT_LIST_ROW_ALTERNATE))) {
+      continue;
+    }
+
+    /* Also under the scroll-bar of the view, which is drawn on top. */
+    const float offset_x = but->rect.xmin - box->rect.xmin;
+    but->rect.xmin = box->rect.xmin;
+    but->rect.xmax = box->rect.xmax;
+
+    if (but->type == ButtonType::ViewItem) {
+      static_cast<ButtonViewItem *>(but)->content_offset_x = int(offset_x);
+    }
+  }
+}
+
 void LayoutItemBx::resolve_impl()
 {
   const uiStyle *style = this->root()->style;
@@ -5834,6 +5871,11 @@ void Layout::resolve()
       continue;
     }
     static_cast<Layout *>(subitem)->resolve();
+  }
+
+  if (this->type() == ItemType::LayoutBox) {
+    LayoutItemBx *box = static_cast<LayoutItemBx *>(this);
+    box->widen_rows(*box);
   }
 }
 

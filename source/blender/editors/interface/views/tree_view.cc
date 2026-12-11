@@ -453,7 +453,10 @@ void AbstractTreeView::draw_hierarchy_lines(const ARegion &region, const Block &
 
   rcti first_item_but_pixel_rect;
   button_to_pixelrect(&first_item_but_pixel_rect, &region, &block, first_item_but);
-  int2 top_left{first_item_but_pixel_rect.xmin, first_item_but_pixel_rect.ymax};
+  /* Relative to the row contents, which may not start at the left edge of a widened row. */
+  const int2 top_left{first_item_but_pixel_rect.xmin +
+                          int(first_item_but->content_offset_x / aspect),
+                      first_item_but_pixel_rect.ymax};
 
   for (const auto &line : lines) {
     immBegin(GPU_PRIM_LINES, 2);
@@ -651,7 +654,7 @@ AbstractTreeViewItem::AbstractTreeViewItem()
   activate_for_context_menu_ = true;
 }
 
-void AbstractTreeViewItem::add_treerow_button(Block &block)
+void AbstractTreeViewItem::add_treerow_button(Block &block, const bool is_alternate)
 {
   /* For some reason a width > (UI_UNIT_X * 2) make the layout system use all available width. */
   view_item_but_ = reinterpret_cast<ButtonViewItem *>(
@@ -668,6 +671,10 @@ void AbstractTreeViewItem::add_treerow_button(Block &block)
                ""));
 
   view_item_but_->view_item = this;
+  view_item_but_->drawflag |= BUT_LIST_ROW;
+  if (is_alternate) {
+    view_item_but_->drawflag |= BUT_LIST_ROW_ALTERNATE;
+  }
 }
 
 int AbstractTreeViewItem::indent_width() const
@@ -1006,7 +1013,7 @@ class TreeViewLayoutBuilder {
 
  public:
   void build_from_tree(AbstractTreeView &tree_view);
-  void build_row(AbstractTreeViewItem &item) const;
+  void build_row(AbstractTreeViewItem &item, int index) const;
 
   Block &block() const;
   Layout &current_layout() const;
@@ -1068,7 +1075,7 @@ void TreeViewLayoutBuilder::build_from_tree(AbstractTreeView &tree_view)
       [&, this](AbstractTreeViewItem &item) {
         if ((index >= first_visible_index) && (index <= max_visible_index)) {
           if (item.is_filtered_visible()) {
-            this->build_row(item);
+            this->build_row(item, index);
           }
         }
         index++;
@@ -1216,7 +1223,7 @@ void TreeViewLayoutBuilder::build_from_tree(AbstractTreeView &tree_view)
   block_layout_set_current(block, &parent_layout);
 }
 
-void TreeViewLayoutBuilder::build_row(AbstractTreeViewItem &item) const
+void TreeViewLayoutBuilder::build_row(AbstractTreeViewItem &item, const int index) const
 {
   Block &block_ = block();
 
@@ -1241,7 +1248,7 @@ void TreeViewLayoutBuilder::build_row(AbstractTreeViewItem &item) const
    * see: !160795 */
   row->emboss_set(item.is_interactive_ ? EmbossType::Emboss : EmbossType::None);
   /* Every item gets one! Other buttons can be overlapped on top. */
-  item.add_treerow_button(block_);
+  item.add_treerow_button(block_, (index % 2) == 1);
 
   /* After adding tree-row button (would disable hover highlighting). */
   block_emboss_set(&block_, EmbossType::NoneOrStatus);

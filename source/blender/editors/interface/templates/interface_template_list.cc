@@ -806,6 +806,11 @@ static void template_uilist_layout_draw(const bContext *C,
             button_func_tooltip_set(but, uilist_item_tooltip_func, dyntip_data);
           }
 
+          but->drawflag |= BUT_LIST_ROW;
+          if (i % 2 == 1) {
+            but->drawflag |= BUT_LIST_ROW_ALTERNATE;
+          }
+
           Layout &item_row = overlap->row(true);
 
           uiLayoutListItemAddPadding(&item_row);
@@ -840,9 +845,15 @@ static void template_uilist_layout_draw(const bContext *C,
         }
       }
 
-      /* add dummy buttons to fill space */
+      /* Add empty rows to fill space, continuing the alternating row background. */
+      block_layout_set_current(block, col);
       for (; i < visual_info.start_idx + visual_info.visual_items; i++) {
-        col->label("", ICON_NONE);
+        /* Same width as list rows, so the layout is the same with and without items. */
+        but = uiDefBut(
+            block, ButtonType::Label, "", 0, 0, UI_UNIT_X * 10, UI_UNIT_Y, nullptr, 0.0, 0.0, "");
+        if (i % 2 == 1) {
+          but->drawflag |= BUT_LIST_ROW_ALTERNATE;
+        }
       }
 
       /* Add scroll-bar. */

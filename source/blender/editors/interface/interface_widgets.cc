@@ -5107,7 +5107,14 @@ static void widget_list_itembut(Button *but,
   WidgetBase wtb;
   widget_init(&wtb);
 
-  const float rad = widget_radius_from_zoom(zoom, wcol);
+  /* Rows of lists and tree views span the full width of the box they are
+   * contained in and do not need an outline or rounded edges. */
+  const bool is_row = but->drawflag & BUT_LIST_ROW;
+  const float rad = is_row ? 0.0f : widget_radius_from_zoom(zoom, wcol);
+  if (is_row) {
+    wtb.draw_outline = false;
+    wtb.draw_emboss = false;
+  }
   round_box_edges(&wtb, CNR_ALL, &draw_rect, rad);
 
   if (state->but_flag & UI_HOVER) {
@@ -5245,6 +5252,25 @@ static void widget_radiobut(uiWidgetColors *wcol,
   round_box_edges(&wtb, roundboxalign, rect, rad);
 
   widgetbase_draw(&wtb, wcol);
+}
+
+/* Alternating background of odd rows in lists and tree views. */
+static void widget_row_alternate(const ThemeUI &tui, const rcti *rect)
+{
+  if (tui.row_alternate[3] == 0) {
+    return;
+  }
+
+  uiWidgetColors wcol = tui.wcol_list_item;
+  copy_v4_v4_uchar(wcol.inner, tui.row_alternate);
+  wcol.shaded = 0;
+
+  WidgetBase wtb;
+  widget_init(&wtb);
+  wtb.draw_outline = false;
+  wtb.draw_emboss = false;
+  round_box_edges(&wtb, 0, rect, 0.0f);
+  widgetbase_draw(&wtb, &wcol);
 }
 
 static void widget_box(Button *but,
@@ -6067,6 +6093,10 @@ void draw_button(const bContext *C, ARegion *region, uiStyle *style, Button *but
 
   if (state.but_drawflag & BUT_INDETERMINATE) {
     state.but_flag &= ~UI_SELECT;
+  }
+
+  if (but->drawflag & BUT_LIST_ROW_ALTERNATE) {
+    widget_row_alternate(*tui, rect);
   }
 
   const float zoom = 1.0f / but->block->aspect;
