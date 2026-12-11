@@ -2396,10 +2396,7 @@ static std::string wm_call_panel_get_description(bContext * /*C*/,
   char idname[BKE_ST_MAXNAME];
   RNA_string_get(ptr, "name", idname);
   PanelType *pt = WM_paneltype_find(idname, true);
-  if (!pt) {
-    return "";
-  }
-  if (!pt->description) {
+  if (!pt || !pt->description) {
     return "";
   }
   return CTX_TIP_(pt->translation_context, pt->description);
