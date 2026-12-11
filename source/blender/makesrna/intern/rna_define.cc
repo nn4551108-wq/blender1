@@ -3737,7 +3737,8 @@ void RNA_def_property_pointer_struct_default_runtime(PropertyRNA *prop,
                                                      std::function<void *()> create_default_fn)
 {
   PointerPropertyRNA *pprop = reinterpret_cast<PointerPropertyRNA *>(prop);
-  pprop->struct_default_fn = std::move(create_default_fn);
+  pprop->struct_default_fn = std::make_unique<std::function<void *()>>(
+      std::move(create_default_fn));
 }
 
 #ifndef RNA_RUNTIME

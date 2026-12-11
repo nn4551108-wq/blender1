@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -661,7 +662,7 @@ struct PointerPropertyRNA : public PropertyRNA {
   /** Default ID data-block UID, only for properties registered at runtime. */
   uint32_t id_default_session_uid = 0;
   /** Creates a default value if this is e.g. a CurveMapping. */
-  std::function<void *()> struct_default_fn;
+  std::unique_ptr<std::function<void *()>> struct_default_fn;
 
   StructRNA *pointer_type = nullptr;
 };

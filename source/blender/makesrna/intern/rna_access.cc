@@ -462,7 +462,7 @@ static void *rna_property_pointer_struct_create_default(const PropertyRNA &prop,
 {
   const auto &pprop = reinterpret_cast<const PointerPropertyRNA &>(prop);
   if (pprop.struct_default_fn) {
-    return pprop.struct_default_fn();
+    return (*pprop.struct_default_fn)();
   }
   return info.create_default();
 }
