@@ -57,7 +57,6 @@ static const EnumPropertyItem mode_items[] = {
      0,
      N_("Offset"),
      N_("Inset or outset by the specified distance")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 enum class StraightSkeletonDirection : int8_t {
@@ -82,7 +81,6 @@ static const EnumPropertyItem direction_items[] = {
      0,
      N_("Both"),
      N_("Propagate wavefronts both inward and outward")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
