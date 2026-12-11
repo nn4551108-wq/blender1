@@ -174,6 +174,11 @@ class DropTargetInterface {
    */
   virtual std::string drop_tooltip(const DragInfo &drag) const = 0;
   /**
+   * Draw feedback while dragging over the element, showing where the data will be dropped. Only
+   * called if #can_drop() returns true. Drawing is in region pixel space.
+   */
+  virtual void draw_drop_location(const ARegion &region, DropLocation drop_location) const;
+  /**
    * Execute the logic to apply a drop of the data dragged with \a drag onto/into the UI element
    * this drop target is for.
    */
@@ -197,6 +202,11 @@ std::string drop_target_tooltip(const ARegion &region,
                                 const DropTargetInterface &drop_target,
                                 const wmDrag &drag,
                                 const wmEvent &event);
+/** Call #DropTargetInterface::draw_drop_location() for the location under the cursor. */
+void drop_target_draw(const ARegion &region,
+                      const DropTargetInterface &drop_target,
+                      const wmDrag &drag,
+                      const wmEvent &event);
 
 /**
  * Try to find a view item with a drop target under the mouse cursor, or if not found, a view

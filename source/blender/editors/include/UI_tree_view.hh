@@ -285,6 +285,7 @@ class AbstractTreeView : public AbstractView, public TreeViewItemContainer {
 class AbstractTreeViewItem : public AbstractViewItem, public TreeViewItemContainer {
   friend class AbstractTreeView;
   friend class TreeViewLayoutBuilder;
+  friend class TreeViewItemDropTarget;
   /* Higher-level API. */
   friend class TreeViewItemAPIWrapper;
 
@@ -490,6 +491,7 @@ class TreeViewItemDropTarget : public DropTargetInterface {
 
   std::optional<DropLocation> choose_drop_location(const ARegion &region,
                                                    const wmEvent &event) const override;
+  void draw_drop_location(const ARegion &region, DropLocation drop_location) const override;
 
   /** Request the view the item is registered for as type #ViewType. Throws a `std::bad_cast`
    * exception if the view is not of the requested type. */

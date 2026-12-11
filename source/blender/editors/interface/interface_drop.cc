@@ -24,6 +24,11 @@ std::optional<DropLocation> DropTargetInterface::choose_drop_location(
   return DropLocation::Into;
 }
 
+void DropTargetInterface::draw_drop_location(const ARegion & /*region*/,
+                                             const DropLocation /*drop_location*/) const
+{
+}
+
 bool drop_target_apply_drop(bContext &C,
                             const ARegion &region,
                             const wmEvent &event,
@@ -97,6 +102,25 @@ std::string drop_target_tooltip(const ARegion &region,
 
   const DragInfo drag_info{drag, event, *drop_location};
   return drop_target.drop_tooltip(drag_info);
+}
+
+void drop_target_draw(const ARegion &region,
+                      const DropTargetInterface &drop_target,
+                      const wmDrag &drag,
+                      const wmEvent &event)
+{
+  const char *disabled_hint_dummy = nullptr;
+  if (!drop_target.can_drop(drag, &disabled_hint_dummy)) {
+    return;
+  }
+
+  const std::optional<DropLocation> drop_location = drop_target.choose_drop_location(region,
+                                                                                     event);
+  if (!drop_location) {
+    return;
+  }
+
+  drop_target.draw_drop_location(region, *drop_location);
 }
 
 }  // namespace blender::ui

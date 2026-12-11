@@ -27,6 +27,7 @@
 #include "WM_api.hh"
 
 #include "UI_interface.hh"
+#include "UI_resources.hh"
 
 namespace blender::ui {
 
@@ -67,6 +68,30 @@ static std::string view_drop_tooltip(bContext *C,
   }
 
   return drop_target_tooltip(*region, *drop_target, *drag, *win->runtime->eventstate);
+}
+
+static void view_drop_draw_in_view(bContext *C, wmWindow *win, wmDrag *drag, const int xy[2])
+{
+  const ScrArea *area = CTX_wm_area(C);
+  const ARegion *region = CTX_wm_region(C);
+  if (!area || !region) {
+    return;
+  }
+
+  std::unique_ptr<DropTargetInterface> drop_target = region_views_find_drop_target_at(region, xy);
+  if (drop_target == nullptr) {
+    return;
+  }
+
+  /* Draw in the region the drop box was polled for, with its theme. */
+  wmViewport(&region->winrct);
+  theme::bThemeState theme_state;
+  theme::theme_store(&theme_state);
+  theme::theme_set(area->spacetype, region->regiontype);
+
+  drop_target_draw(*region, *drop_target, *drag, *win->runtime->eventstate);
+
+  theme::theme_restore(&theme_state);
 }
 
 /** \} */
@@ -169,6 +194,7 @@ void dropboxes_ui()
   wmDropBox *dropbox = WM_dropbox_add(
       lb, "UI_OT_view_drop", view_drop_poll, nullptr, nullptr, view_drop_tooltip);
   dropbox->on_event_while_hover = region_view_scroll_at_borders;
+  dropbox->draw_in_view = view_drop_draw_in_view;
 
   WM_dropbox_add(lb,
                  "UI_OT_drop_name",

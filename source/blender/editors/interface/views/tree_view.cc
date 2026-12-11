@@ -615,33 +615,76 @@ std::optional<DropLocation> TreeViewItemDropTarget::choose_drop_location(
 
   BLI_assert(ELEM(behavior_, DropBehavior::Reorder, DropBehavior::ReorderAndInsert));
 
-  const int segment_count =
-      (behavior_ == DropBehavior::Reorder) ?
-          /* Divide into upper (insert before) and lower (insert after) half. */
-          2 :
-          /* Upper (insert before), middle (insert into) and lower (insert after) third. */
-          3;
-  const float segment_height = item_height / segment_count;
+  /* Hit zone same as the outliner, a quarter row height before and after, with the middle
+   * to drop into the item. Without insert, use a half row height before and after. */
+  const float edge_height = (behavior_ == DropBehavior::Reorder) ? item_height / 2.0f :
+                                                                   item_height / 4.0f;
 
   if (event.xy[1] < win_rect->ymin) {
     return DropLocation::After;
   }
-  if (event.xy[1] - win_rect->ymin > (item_height - segment_height)) {
+  if (event.xy[1] >= win_rect->ymax - edge_height) {
     return DropLocation::Before;
   }
-  if (event.xy[1] - win_rect->ymin <= segment_height) {
-    if (behavior_ == DropBehavior::ReorderAndInsert && view_item_.is_collapsible() &&
-        !view_item_.is_collapsed())
-    {
-      /* Special case: Dropping at the lower 3rd of an uncollapsed item should insert into it, not
-       * after. */
-      return DropLocation::Into;
-    }
-    return DropLocation::After;
+  if (event.xy[1] >= win_rect->ymin + edge_height) {
+    BLI_assert(behavior_ == DropBehavior::ReorderAndInsert);
+    return DropLocation::Into;
+  }
+  if (behavior_ == DropBehavior::ReorderAndInsert && view_item_.is_collapsible() &&
+      !view_item_.is_collapsed())
+  {
+    /* Dropping below an expanded item, right above its first child, inserts into it. */
+    return DropLocation::Into;
+  }
+  return DropLocation::After;
+}
+
+void TreeViewItemDropTarget::draw_drop_location(const ARegion &region,
+                                                const DropLocation drop_location) const
+{
+  const AbstractTreeViewItem *row_item = &view_item_;
+  if (drop_location == DropLocation::After && !view_item_.is_collapsed()) {
+    /* Drop after an expanded item, so draw below last one inside item. */
+    view_item_.foreach_item_recursive([&](const AbstractTreeViewItem &item) { row_item = &item; },
+                                      AbstractTreeView::IterOptions::SkipCollapsed |
+                                          AbstractTreeView::IterOptions::SkipFiltered);
   }
 
-  BLI_assert(behavior_ == DropBehavior::ReorderAndInsert);
-  return DropLocation::Into;
+  /* No button when scrolled out of view. */
+  const ButtonViewItem *row_but = row_item->view_item_button();
+  if (!row_but) {
+    return;
+  }
+
+  /* Lines start at the indentation level the data will be inserted at. */
+  rctf block_rect = row_but->rect;
+  if (drop_location != DropLocation::Into) {
+    block_rect.xmin += view_item_.indent_width() + uiLayoutListItemPaddingWidth();
+  }
+
+  rctf rect;
+  block_to_window_rctf(&region, row_but->block, &rect, &block_rect);
+  BLI_rctf_translate(&rect, -region.winrct.xmin, -region.winrct.ymin);
+
+  float color[4];
+  theme::get_color_blend_4f(TH_TEXT, TH_BACK, 0.4f, color);
+
+  switch (drop_location) {
+    case DropLocation::Before:
+      rect.ymin = rect.ymax - U.pixelsize;
+      rect.ymax += U.pixelsize;
+      draw_roundbox_4fv(&rect, true, 0.0f, color);
+      break;
+    case DropLocation::After:
+      rect.ymax = rect.ymin + U.pixelsize;
+      rect.ymin -= U.pixelsize;
+      draw_roundbox_4fv(&rect, true, 0.0f, color);
+      break;
+    case DropLocation::Into:
+      BLI_rctf_pad(&rect, -U.pixelsize, -U.pixelsize);
+      draw_roundbox_4fv_ex(&rect, nullptr, nullptr, 1.0f, color, U.pixelsize, 0.0f);
+      break;
+  }
 }
 
 /* ---------------------------------------------------------------------- */
