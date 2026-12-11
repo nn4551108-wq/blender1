@@ -15,6 +15,7 @@
 #include "BKE_compute_context_cache.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_node.hh"
+#include "BKE_node_tree_update.hh"
 #include "BKE_node_tree_zones.hh"
 #include "BKE_type_conversions.hh"
 
@@ -201,6 +202,20 @@ struct BundleSocketValue {
 struct PreservedZone {
   bNode *input_node = nullptr;
   bNode *output_node = nullptr;
+};
+
+/** Source feeding a linked input socket, used for node deduplication. */
+struct CanonicalSource {
+  /** Upstream node, resolved to its merge representative if it is scheduled for merging. */
+  const bNode *node = nullptr;
+  int output_socket_index = 0;
+
+  uint64_t hash() const
+  {
+    return get_default_hash(this->node, this->output_socket_index);
+  }
+
+  bool operator==(const CanonicalSource &other) const = default;
 };
 
 /**
@@ -2457,15 +2472,13 @@ class ShaderNodesInliner {
     }
   }
 
-  /* Collects the canonical sources (resolved node + output socket index) feeding an input.
-   *
-   * Sources are mapped through `replacements` because links are only rewired at the end of the
-   * pass. An upstream node may already be scheduled for merging but still be the `fromnode` of a
-   * link. Using its canonical representative lets inputs from merged-but-equivalent nodes compare
-   * equal. */
+  /* Collects the canonical sources feeding an input. Sources are mapped through `replacements`
+   * because links are only rewired at the end of the pass. An upstream node may already be
+   * scheduled for merging but still be the `fromnode` of a link. Using its canonical
+   * representative lets inputs from merged-but-equivalent nodes compare equal. */
   void collect_input_sources(const Map<bNode *, bNode *> &replacements,
                              const bNodeSocket &input,
-                             Vector<std::pair<const bNode *, int>> &r_sources)
+                             Vector<CanonicalSource> &r_sources)
   {
     for (const bNodeLink *link : input.directly_linked_links()) {
       if (!link->is_used() || link->fromnode == nullptr) {
@@ -2494,21 +2507,22 @@ class ShaderNodesInliner {
     if (a_inputs.size() != b_inputs.size()) {
       return false;
     }
-    Vector<std::pair<const bNode *, int>> sources_a;
-    Vector<std::pair<const bNode *, int>> sources_b;
+    Vector<CanonicalSource> sources_a;
+    Vector<CanonicalSource> sources_b;
     for (const int i : a_inputs.index_range()) {
       const bNodeSocket &sa = *a_inputs[i];
       const bNodeSocket &sb = *b_inputs[i];
       sources_a.clear();
       sources_b.clear();
-      if (sa.typeinfo != sb.typeinfo || sa.is_available() != sb.is_available()) {
+      const bool is_ignored = this->socket_is_ignored(sa);
+      if (sa.typeinfo != sb.typeinfo || is_ignored != this->socket_is_ignored(sb)) {
         return false;
       }
-      if (!sa.is_available()) {
+      if (is_ignored) {
         continue;
       }
-      collect_input_sources(replacements, sa, sources_a);
-      collect_input_sources(replacements, sb, sources_b);
+      this->collect_input_sources(replacements, sa, sources_a);
+      this->collect_input_sources(replacements, sb, sources_b);
       if (sources_a.size() != sources_b.size()) {
         return false;
       }
@@ -2532,10 +2546,11 @@ class ShaderNodesInliner {
     for (const int i : a_outputs.index_range()) {
       const bNodeSocket &sa = *a_outputs[i];
       const bNodeSocket &sb = *b_outputs[i];
-      if (sa.typeinfo != sb.typeinfo || sa.is_available() != sb.is_available()) {
+      const bool is_ignored = this->socket_is_ignored(sa);
+      if (sa.typeinfo != sb.typeinfo || is_ignored != this->socket_is_ignored(sb)) {
         return false;
       }
-      if (!sa.is_available()) {
+      if (is_ignored) {
         continue;
       }
       if (!sa.typeinfo->default_value_equal || !sa.typeinfo->default_value_equal(sa, sb)) {
@@ -2551,10 +2566,11 @@ class ShaderNodesInliner {
                                      node.typeinfo->deduplicate_hash(node),
                                      node.input_sockets().size(),
                                      node.output_sockets().size());
-    Vector<std::pair<const bNode *, int>> sources;
+    Vector<CanonicalSource> sources;
     for (const bNodeSocket *input : node.input_sockets()) {
-      hash = get_default_hash(hash, input->is_available());
-      if (!input->is_available()) {
+      const bool is_ignored = this->socket_is_ignored(*input);
+      hash = get_default_hash(hash, is_ignored);
+      if (is_ignored) {
         continue;
       }
       sources.clear();
@@ -2566,14 +2582,15 @@ class ShaderNodesInliner {
                                 input->typeinfo->default_value_hash(*input));
       }
       else {
-        for (const auto &source : sources) {
+        for (const CanonicalSource &source : sources) {
           hash = get_default_hash(hash, source);
         }
       }
     }
     for (const bNodeSocket *output : node.output_sockets()) {
-      hash = get_default_hash(hash, output->is_available());
-      if (output->is_available()) {
+      const bool is_ignored = this->socket_is_ignored(*output);
+      hash = get_default_hash(hash, is_ignored);
+      if (!is_ignored) {
         hash = get_default_hash(hash,
                                 output->typeinfo->default_value_hash,
                                 output->typeinfo->default_value_hash(*output));
@@ -2669,30 +2686,16 @@ class ShaderNodesInliner {
     }
     CLOG_INFO(&LOG, "Deduplicated %d nodes", int(replacements.size()));
 
-    /* Gather the redirections to perform while the topology cache is still valid. Each redirect
-     * moves a link from a merged node's output to the equivalent output of its canonical node. */
-    struct Redirect {
-      bNode *from_node;
-      bNodeSocket *from_socket;
-      bNodeLink *link;
-    };
-    Vector<Redirect> redirects;
+    /* Move links from merged nodes to the equivalent output of their canonical node. */
     for (bNodeLink &link : dst_tree_.links) {
       bNode *const *canonical = replacements.lookup_ptr(link.fromnode);
       if (!canonical) {
         continue;
       }
-      bNodeSocket &canonical_socket = (*canonical)->output_socket(link.fromsock->index());
-      redirects.append({*canonical, &canonical_socket, &link});
+      link.fromsock = &(*canonical)->output_socket(link.fromsock->index());
+      link.fromnode = *canonical;
     }
-
-    for (const Redirect &redirect : redirects) {
-      bNode &to_node = *redirect.link->tonode;
-      bNodeSocket &to_socket = *redirect.link->tosock;
-      bke::node_remove_link(&dst_tree_, *redirect.link);
-      bke::node_add_link(
-          dst_tree_, *redirect.from_node, *redirect.from_socket, to_node, to_socket);
-    }
+    BKE_ntree_update_tag_link_changed(&dst_tree_);
 
     /* Finally remove the merged nodes and their remaining (input) links. */
     const bool do_id_user = !(dst_tree_.id.tag & ID_TAG_NO_MAIN);

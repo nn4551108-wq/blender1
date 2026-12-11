@@ -3350,7 +3350,7 @@ uint64_t socket_default_value_hash(const bNodeSocket &socket)
   if (!socket.default_value) {
     return get_default_hash(socket.type, false);
   }
-  uint64_t value_hash;
+  uint64_t value_hash = 0;
   switch (socket.type) {
     case SOCK_FLOAT:
       value_hash = get_default_hash(socket.default_value_typed<bNodeSocketValueFloat>()->value);
@@ -3404,6 +3404,7 @@ uint64_t socket_default_value_hash(const bNodeSocket &socket)
     case SOCK_GEOMETRY:
     case SOCK_BUNDLE:
     case SOCK_CLOSURE:
+    case SOCK_DYNAMIC:
       /* Unknown types never compare equal. */
       break;
       /* Not using default to get a compiler warning when new unhandled types are added. */
@@ -3486,6 +3487,7 @@ bool socket_default_value_equal(const bNodeSocket &sock_a, const bNodeSocket &so
     case SOCK_GEOMETRY:
     case SOCK_BUNDLE:
     case SOCK_CLOSURE:
+    case SOCK_DYNAMIC:
       break;
       /* Not using default to get a compiler warning when new unhandled types are added. */
   }
@@ -3503,11 +3505,8 @@ bool node_storage_equal(const bNode &node_a, const bNode &node_b)
   if (node_a.type_legacy != node_b.type_legacy) {
     return false;
   }
-  if (node_a.storage == nullptr || node_b.storage == nullptr) {
-    return node_a.storage == node_b.storage;
-  }
   /* Nodes with storage must provide their own #bNodeType::deduplicate_equal. */
-  return false;
+  return node_a.storage == nullptr && node_b.storage == nullptr;
 }
 
 uint64_t node_hash_common(const bNode &node)

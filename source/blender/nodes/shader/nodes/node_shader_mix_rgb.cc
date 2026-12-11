@@ -177,6 +177,7 @@ void register_node_type_sh_mix_rgb()
   ntype.gather_link_search_ops = nullptr;
   ntype.deduplicate_equal = bke::node_equal_common;
   ntype.deduplicate_hash = bke::node_hash_common;
+
   bke::node_register_type(ntype);
 }
 

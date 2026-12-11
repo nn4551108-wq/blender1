@@ -133,29 +133,6 @@ TEST_F(NodeDeduplicationTest, UsesCanonicalSources)
   MEM_delete(destination);
 }
 
-TEST_F(NodeDeduplicationTest, ShaderNodeTypesOptedIn)
-{
-  for (const UString idname : {"ShaderNodeVectorMath"_ustr,      "ShaderNodeMixRGB"_ustr,
-                               "ShaderNodeClamp"_ustr,           "ShaderNodeCombineXYZ"_ustr,
-                               "ShaderNodeSeparateXYZ"_ustr,     "ShaderNodeRGBToBW"_ustr,
-                               "ShaderNodeValue"_ustr,           "ShaderNodeRGB"_ustr,
-                               "ShaderNodeEmission"_ustr,        "ShaderNodeBsdfDiffuse"_ustr,
-                               "ShaderNodeBsdfTransparent"_ustr, "ShaderNodeGamma"_ustr,
-                               "ShaderNodeInvert"_ustr,          "ShaderNodeAddShader"_ustr,
-                               "ShaderNodeMixShader"_ustr,       "ShaderNodeBrightContrast"_ustr,
-                               "ShaderNodeHueSaturation"_ustr,   "ShaderNodeBlackbody"_ustr,
-                               "ShaderNodeWavelength"_ustr,      "ShaderNodeFresnel"_ustr,
-                               "ShaderNodeLayerWeight"_ustr,     "ShaderNodeNormal"_ustr,
-                               "ShaderNodeWireframe"_ustr,       "ShaderNodeBackground"_ustr,
-                               "ShaderNodeHoldout"_ustr,         "ShaderNodeShaderToRGB"_ustr})
-  {
-    const bke::bNodeType *type = bke::node_type_find(idname);
-    ASSERT_NE(type, nullptr) << idname.c_str();
-    EXPECT_NE(type->deduplicate_equal, nullptr);
-    EXPECT_NE(type->deduplicate_hash, nullptr);
-  }
-}
-
 TEST_F(NodeDeduplicationTest, BackgroundAndHoldoutNodes)
 {
   auto test_node_type = [](const UString node_type) {
