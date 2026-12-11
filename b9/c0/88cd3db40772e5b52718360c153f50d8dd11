@@ -1,3 +1,4 @@
 Referenced by commit de687ebf4c31f07e3c73d1a88e735dfb0ee0c571, Revert "Fix #158625: X-Ray amount has no effect on active object edit-mode wires"
 Referenced by pull request #168044, Fix: Occluded edit-mode wires invisible with X-Ray in Material Preview
 Referenced by commit 74033ea04f377ca798df8ef435a7acded4d8c1d6, Fix: Occluded edit-mode wires invisible with X-Ray in Material Preview
+Referenced by issue #168067, Edit Mode: Xray slider is making the edit overlay fade away
