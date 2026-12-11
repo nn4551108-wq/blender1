@@ -181,6 +181,7 @@ _km_hierarchy = [
         ('Preview', 'SEQUENCE_EDITOR', 'WINDOW', [
             _km_expand_from_toolsystem('SEQUENCE_EDITOR', 'PREVIEW'),
         ]),
+        ('Text Edit', 'SEQUENCE_EDITOR', 'WINDOW', []),
         ('Sequencer Channels', 'SEQUENCE_EDITOR', 'WINDOW', []),
         ('Slip Modal', 'EMPTY', 'WINDOW', []),
     ]),
