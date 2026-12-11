@@ -252,7 +252,8 @@ static IndexMask simplify_fixed(const bke::CurvesGeometry &curves,
                                 IndexMaskMemory &memory)
 {
   const OffsetIndices points_by_curve = curves.points_by_curve();
-  const Array<int> point_to_curve_map = curves.point_to_curve_map();
+  LinearAllocator<> allocator;
+  const RankedBitSpan point_to_curve_map = curves.point_to_curve_map(allocator);
 
   const IndexMask selected_points = IndexMask::from_ranges(
       points_by_curve, stroke_selection, memory);
@@ -260,7 +261,7 @@ static IndexMask simplify_fixed(const bke::CurvesGeometry &curves,
   /* Find points to keep among selected points. */
   const IndexMask selected_to_keep = IndexMask::from_predicate(
       selected_points, memory, [&](const int64_t i) {
-        const int curve_i = point_to_curve_map[i];
+        const int curve_i = point_to_curve_map.rank(i);
         const IndexRange points = points_by_curve[curve_i];
         if (points.size() <= 2) {
           return true;
@@ -343,12 +344,13 @@ static wmOperatorStatus grease_pencil_stroke_simplify_exec(bContext *C, wmOperat
       }
       case SimplifyMode::MERGE: {
         const OffsetIndices<int> points_by_curve = curves.points_by_curve();
-        const Array<int> point_to_curve_map = curves.point_to_curve_map();
+        LinearAllocator<> allocator;
+        const RankedBitSpan point_to_curve_map = curves.point_to_curve_map(allocator);
         const float merge_distance = RNA_float_get(op->ptr, "distance");
         const IndexMask selected_points = IndexMask::from_ranges(points_by_curve, strokes, memory);
         const IndexMask filtered_points = IndexMask::from_predicate(
             selected_points, memory, [&](const int64_t i) {
-              const int curve_i = point_to_curve_map[i];
+              const int curve_i = point_to_curve_map.rank(i);
               const IndexRange points = points_by_curve[curve_i];
               if (points.drop_front(1).drop_back(1).contains(i)) {
                 return true;
@@ -943,7 +945,8 @@ static bke::CurvesGeometry subdivide_last_segment(const bke::CurvesGeometry &cur
 {
   const VArray<bool> cyclic = curves.cyclic();
   const Span<float3> positions = curves.positions();
-  curves.ensure_evaluated_lengths();
+  const OffsetIndices evaluated_points_by_curve = curves.evaluated_points_by_curve();
+  const Span<float> evaluated_lengths = curves.evaluated_lengths();
 
   Array<int> use_cuts(curves.points_num(), 0);
   const OffsetIndices points_by_curve = curves.points_by_curve();
@@ -956,8 +959,10 @@ static bke::CurvesGeometry subdivide_last_segment(const bke::CurvesGeometry &cur
                                                     positions[points.last()]);
 
           /* Because the curve is already cyclical the last segment has to be subtracted. */
-          const float curve_length = curves.evaluated_length_total_for_curve(curve_i, true) -
-                                     end_distance;
+          const float curve_length =
+              bke::curves::evaluated_length_total_for_curve(
+                  evaluated_lengths, evaluated_points_by_curve, curve_i, true) -
+              end_distance;
 
           /* Calculate cuts to match the average density. */
           const float point_density = float(points.size()) / curve_length;
@@ -2369,6 +2374,9 @@ static bool grease_pencil_separate_layer(bContext &C,
                            {},
                            src_to_dst_layer_indices.as_span(),
                            grease_pencil_dst.attributes_for_write());
+
+    /* Set the separated layer as active. */
+    grease_pencil_dst.set_active_layer(&layer_dst);
 
     BKE_object_material_remove_unused(&bmain, object_dst);
 

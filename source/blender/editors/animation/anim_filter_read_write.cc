@@ -114,8 +114,7 @@ static void write_channel_states(BlendWriter &writer,
 {
   BLI_assert_msg(channel_ui_states.is_empty(),
                  "Previous writes should have cleaned up after themselves");
-  IDNameLib_Map *id_map = writer.idmap();
-  BLI_assert_msg(id_map, "Write without bmain, writing UI state will not be possible");
+  BLI_assert_msg(writer.idmap(), "Write without bmain, writing UI state will not be possible");
   /* Construct the SpaceAction::channel_ui_states listbase. */
   int64_t array_index = 0;
   for (const auto key_value : channel_states.items()) {
@@ -143,7 +142,7 @@ static void write_channel_states(BlendWriter &writer,
   }
 }
 
-void write_space_runtime_data(struct BlendWriter &writer,
+void write_space_runtime_data(BlendWriter &writer,
                               ResourceScope &scope,
                               const AnimfilterSpaceRuntime &animfilter_runtime,
                               ListBaseT<SpaceChannelDNAState> &channel_ui_states,
