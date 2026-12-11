@@ -372,6 +372,10 @@ static wmOperatorStatus viewrotate_invoke(bContext *C, wmOperator *op, const wmE
 {
   const RegionView3D *rv3d = CTX_wm_region_view3d(C);
   if (bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ROTATION) {
+    if (event->type == MOUSEROTATE) {
+      /* No pan equivalent. */
+      return OPERATOR_PASS_THROUGH;
+    }
     /* The view rotation is locked, pan instead of doing nothing. */
     if (wmOperatorType *ot_move = WM_operatortype_find(ViewOpsType_move.idname, false)) {
       WM_operator_type_set(op, ot_move);
