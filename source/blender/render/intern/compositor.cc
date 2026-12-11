@@ -97,9 +97,6 @@ class Context : public compositor::Context {
   int sample_count_ = 1;
   /* The AA compositor sample being evaluated. */
   int current_sample_ = 0;
-  /* Temporary render context for non-final samples, so they are still evaluated as final renders
-   * but their File Outputs are discarded. */
-  mutable compositor::RenderContext temp_render_context_;
 
   /* Accumulated outputs across AA compositor samples, see accumulate_sample. */
   struct AccumulatedSamples {
@@ -781,11 +778,6 @@ class Context : public compositor::Context {
 
   compositor::RenderContext *render_context() const override
   {
-    /* Non-final AA compositor samples are still evaluated as final renders, but their File Outputs
-     * are discarded. */
-    if (input_data_.render_context && !this->is_final_sample()) {
-      return &temp_render_context_;
-    }
     return input_data_.render_context;
   }
 
@@ -902,11 +894,8 @@ class Context : public compositor::Context {
         break;
       }
       current_sample_ = sample;
-
-      // TODO: Accumulate the File Output nodes of all AA compositor samples.
       if (input_data_.render_context) {
-        temp_render_context_ = compositor::RenderContext();
-        temp_render_context_.is_animation_render = input_data_.render_context->is_animation_render;
+        input_data_.render_context->aa_sample = sample;
       }
 
       compositor::SceneCompositorEffectsOperation operation =

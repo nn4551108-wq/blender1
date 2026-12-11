@@ -8,10 +8,13 @@
 #include "BLI_assert.hh"
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
+#include "BLI_math_base.hh"
 #include "BLI_math_vector_c.hh"
 #include "BLI_math_vector_types.hh"
+#include "BLI_span.hh"
 #include "BLI_string.hh"
 #include "BLI_string_utf8.hh"
+#include "BLI_task.hh"
 #include "BLI_utildefines.hh"
 
 #include "MEM_guardedalloc.h"
@@ -73,10 +76,29 @@ FileOutput::~FileOutput()
   RE_FreeRenderResult(render_result_);
 }
 
+static void accumulate_sample(ImBuf &ibuf, const Result &data, const int sample)
+{
+  const MutableSpan<float> accumulated(ibuf.float_data_for_write(),
+                                       int64_t(ibuf.x) * ibuf.y * ibuf.channels);
+  const Span<float> sample_values(static_cast<const float *>(data.cpu_data().data()),
+                                  data.size_in_bytes() / sizeof(float));
+  const float weight = 1.0f / float(sample + 1);
+  threading::parallel_for(accumulated.index_range(), 4096, [&](const IndexRange range) {
+    for (const int64_t i : range) {
+      accumulated[i] = math::interpolate(accumulated[i], sample_values[i], weight);
+    }
+  });
+}
+
 void FileOutput::add_view(const char *view_name)
 {
   /* Empty views can only be added for EXR images. */
   BLI_assert(ELEM(format_.imtype, R_IMF_IMTYPE_OPENEXR, R_IMF_IMTYPE_MULTILAYER));
+
+  /* Empty views have no data to accumulate. */
+  if (aa_sample_ > 0) {
+    return;
+  }
 
   RenderView *render_view = MEM_new<RenderView>("Render View For File Output.");
   BLI_addtail(&render_result_->views, render_view);
@@ -85,6 +107,14 @@ void FileOutput::add_view(const char *view_name)
 
 void FileOutput::add_view(const char *view_name, const Result &data)
 {
+  if (aa_sample_ > 0) {
+    // TODO: Is File Output inside a Repeat Zone meant to be supported?
+    RenderView *render_view = static_cast<RenderView *>(
+        BLI_findstring(&render_result_->views, view_name, offsetof(RenderView, name)));
+    accumulate_sample(*render_view->ibuf, data, aa_sample_);
+    return;
+  }
+
   RenderView *render_view = MEM_new<RenderView>("Render View For File Output.");
   BLI_addtail(&render_result_->views, render_view);
   STRNCPY_UTF8(render_view->name, view_name);
@@ -115,6 +145,18 @@ void FileOutput::add_pass(const char *pass_name,
   BLI_assert(ELEM(format_.imtype, R_IMF_IMTYPE_OPENEXR, R_IMF_IMTYPE_MULTILAYER));
 
   RenderLayer *render_layer = render_result_->layers.first();
+  if (aa_sample_ > 0) {
+    // TODO: Is File Output inside a Repeat Zone meant to be supported?
+    for (RenderPass &render_pass : render_layer->passes) {
+      if (STREQ(render_pass.name, pass_name) && STREQ(render_pass.view, view_name)) {
+        accumulate_sample(*render_pass.ibuf, data, aa_sample_);
+        return;
+      }
+    }
+    BLI_assert_unreachable();
+    return;
+  }
+
   RenderPass *render_pass = MEM_new<RenderPass>("Render Pass For File Output.");
   BLI_addtail(&render_layer->passes, render_pass);
   STRNCPY(render_pass->name, pass_name);
@@ -180,8 +222,10 @@ FileOutput &RenderContext::get_file_output(std::string path,
                                            int2 size,
                                            bool save_as_render)
 {
-  return *file_outputs_.lookup_or_add_cb(
+  FileOutput &file_output = *file_outputs_.lookup_or_add_cb(
       path, [&]() { return std::make_unique<FileOutput>(path, format, size, save_as_render); });
+  file_output.set_aa_sample(aa_sample);
+  return file_output;
 }
 
 void RenderContext::save_file_outputs(Scene *scene)

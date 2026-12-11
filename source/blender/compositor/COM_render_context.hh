@@ -49,6 +49,7 @@ class FileOutput {
   RenderResult *render_result_;
   bool save_as_render_;
   Map<std::string, std::string> meta_data_;
+  int aa_sample_ = 0;
 
  public:
   /* Allocate and initialize the internal render result of the file output using the give
@@ -61,19 +62,26 @@ class FileOutput {
   /* Free the internal render result. */
   ~FileOutput();
 
+  /* Set the AA sample currently being evaluated. Called by RenderContext. */
+  void set_aa_sample(int sample)
+  {
+    aa_sample_ = sample;
+  }
+
   /* Add an empty view with the given name. An empty view is just structure and does not hold any
    * data aside from the view name. This should be called for each view referenced by passes. This
    * should only be called for EXR images. */
   void add_view(const char *view_name);
 
-  /* Add a view of the given name that stores the given result data. */
+  /* Add a view of the given name that stores the given result data.
+   * AA compositing performs sample accumulation for already added views. */
   void add_view(const char *view_name, const Result &data);
 
   /* Add a pass of the given name in the given view that stores the given result data composed of
    * each of the channels given by the channels string. The channels string should contain a
    * character for each channel in the pixel buffer representing the channel ID. This should only
    * be called for EXR images. The given view name should be the name of an added view using the
-   * add_view method. */
+   * add_view method. AA compositing performs sample accumulation for already added passes. */
   void add_pass(const char *pass_name,
                 const char *view_name,
                 const char *channels,
@@ -99,6 +107,9 @@ class RenderContext {
  public:
   /* True if the render context represents an animation render. */
   bool is_animation_render = false;
+  /* The AA compositor sample being evaluated. File outputs are written once, with the average of
+   * the data added in all samples. */
+  int aa_sample = 0;
 
  private:
   /* A mapping between file outputs and their image file paths. Those are constructed in the
