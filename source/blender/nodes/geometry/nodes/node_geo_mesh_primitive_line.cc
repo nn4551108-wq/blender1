@@ -176,7 +176,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 
 static void node_rna(StructRNA *srna)
 {
-  static EnumPropertyItem mode_items[] = {
+  static const EnumPropertyItem mode_items[] = {
       {GEO_NODE_MESH_LINE_MODE_OFFSET,
        "OFFSET",
        0,
@@ -187,10 +187,9 @@ static void node_rna(StructRNA *srna)
        0,
        "End Points",
        "Specify the line's start and end points"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  static EnumPropertyItem count_mode_items[] = {
+  static const EnumPropertyItem count_mode_items[] = {
       {GEO_NODE_MESH_LINE_COUNT_TOTAL,
        "TOTAL",
        0,
@@ -201,7 +200,6 @@ static void node_rna(StructRNA *srna)
        0,
        "Resolution",
        "Specify the distance between vertices"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   RNA_def_node_enum(srna,
@@ -232,8 +230,10 @@ static void node_register()
   ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeGeometryMeshLine", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryMeshLine",
+                         node_free_standard_storage<NodeGeometryMeshLine>,
+                         node_copy_standard_storage<NodeGeometryMeshLine>);
   ntype.geometry_node_execute = node_geo_exec;
   ntype.draw_buttons = node_layout;
   ntype.updatefunc = node_update;

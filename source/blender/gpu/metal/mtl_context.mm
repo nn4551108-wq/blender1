@@ -29,6 +29,7 @@
 #include "GPU_texture.hh"
 #include "GPU_uniform_buffer.hh"
 #include "GPU_vertex_buffer.hh"
+#include "gpu_validation.hh"
 #include "intern/gpu_matrix_private.hh"
 
 #include "BLI_time.hh"
@@ -240,8 +241,7 @@ MTLContext::MTLContext(GHOST_IWindow *ghost_window, GHOST_IContext *ghost_contex
 
   /* Prepare platform and capabilities. (NOTE: With METAL, this needs to be done after CTX
    * initialization). */
-  MTLBackend::platform_init(this);
-  MTLBackend::capabilities_init(this);
+  MTLBackend::get()->platform_and_capabilities_ensure(this);
 
   /* Ensure global memory manager is initialized. */
   MTLContext::global_memory_manager_acquire_ref();
@@ -304,18 +304,15 @@ MTLContext::~MTLContext()
   /* Detach resource references. */
   GPU_texture_unbind_all();
 
-  /* Unbind UBOs. */
+  /* Reset UBO and SSBO bindings. The bound buffers must not be accessed: they may have been freed
+   * while bound, by a thread on which this context was not active. */
   for (auto &ubo_bind : this->pipeline_state.ubo_bindings) {
-    if (ubo_bind.bound && ubo_bind.ubo != nullptr) {
-      GPU_uniformbuf_unbind(ubo_bind.ubo);
-    }
+    ubo_bind.bound = false;
+    ubo_bind.ubo = nullptr;
   }
-
-  /* Unbind SSBOs. */
   for (auto &ssbo_bind : this->pipeline_state.ssbo_bindings) {
-    if (ssbo_bind.bound && ssbo_bind.ssbo != nullptr) {
-      ssbo_bind.ssbo->unbind();
-    }
+    ssbo_bind.bound = false;
+    ssbo_bind.ssbo = nullptr;
   }
 
   /* Release Dummy resources. */
@@ -961,7 +958,7 @@ static void ensure_buffer_bindings(MTLContext &ctx,
   }
 
   /* Bind acceleration structures for any shader stage that declares one. */
-  uint32_t bind_accel = shader_interface.enabled_accel_mask() &
+  uint32_t bind_accel = shader_interface.enabled_tlas_mask_ &
                         (stage_buf_mask >> MTL_ACCELERATION_STRUCTURE_SLOT);
   for (const uint slot : bits::iter_1_indices(bind_accel)) {
     MTLAccelerationStructureBinding &bind =
@@ -1523,6 +1520,15 @@ const MTLComputePipelineStateInstance *MTLContext::ensure_compute_pipeline_state
 
 void MTLContext::compute_dispatch(int groups_x_len, int groups_y_len, int groups_z_len)
 {
+  if (G.debug & G_DEBUG_GPU) {
+    gpu_validate_resources(shader,
+                           bound_ssbo_mask_get(),
+                           bound_texture_mask_get(),
+                           bound_image_mask_get(),
+                           bound_ubo_mask_get(),
+                           bound_tlas_mask_get(),
+                           "Compute");
+  }
   /* Ensure all resources required by upcoming compute submission are correctly bound to avoid
    * out of bounds reads/writes. */
   const MTLComputePipelineStateInstance *pipe_state_inst = this->ensure_compute_pipeline_state();
@@ -1595,6 +1601,15 @@ void MTLContext::compute_dispatch(int groups_x_len, int groups_y_len, int groups
 
 void MTLContext::compute_dispatch_indirect(StorageBuf *indirect_buf)
 {
+  if (G.debug & G_DEBUG_GPU) {
+    gpu_validate_resources(shader,
+                           bound_ssbo_mask_get(),
+                           bound_texture_mask_get(),
+                           bound_image_mask_get(),
+                           bound_ubo_mask_get(),
+                           bound_tlas_mask_get(),
+                           "Compute");
+  }
 #if MTL_DEBUG_SINGLE_DISPATCH_PER_ENCODER == 1
   GPU_flush();
 #endif
@@ -1987,7 +2002,7 @@ id<MTLComputePipelineState> MTLContextComputeUtils::get_buffer_clear_pso()
     if (error || buffer_clear_pso_ == nil) {
       CLOG_ERROR(&LOG,
                  "Failed to prepare compute_buffer_clear MTLComputePipelineState %s",
-                 [[error localizedDescription] UTF8String]);
+                 error ? [[error localizedDescription] UTF8String] : "unknown");
       BLI_assert(false);
       return nil;
     }

@@ -77,7 +77,7 @@ class Paints : Overlay {
                           DRW_STATE_BLEND_ALPHA,
                       state.clipping_plane_count);
         sub.shader_set(res.shaders->paint_region_face.get());
-        sub.push_constant("ucolor", float4(1.0, 1.0, 1.0, 0.2));
+        sub.push_constant("color", float4(1.0, 1.0, 1.0, 0.2));
         paint_region_face_ps_ = &sub;
       }
       {
@@ -114,15 +114,11 @@ class Paints : Overlay {
       auto weight_subpass = [&](const char *name, DRWState drw_state) {
         auto &sub = pass.sub(name);
         sub.state_set(drw_state, state.clipping_plane_count);
-        sub.shader_set(shadeless ? res.shaders->paint_weight.get() :
-                                   res.shaders->paint_weight_fake_shading.get());
-        sub.bind_texture("colorramp", &res.weight_ramp_tx);
+        sub.shader_set(res.shaders->paint_weight.get());
+        sub.bind_texture("color_ramp", &res.weight_ramp_tx);
         sub.push_constant("draw_contours", draw_contours);
+        sub.push_constant("shadeless", shadeless);
         sub.push_constant("opacity", state.overlay.weight_paint_mode_opacity);
-        if (!shadeless) {
-          /* Arbitrary light to give a hint of the geometry behind the weights. */
-          sub.push_constant("light_dir", math::normalize(float3(0.0f, 0.5f, 0.86602f)));
-        }
         return &sub;
       };
       weight_opaque_ps_ = weight_subpass(
@@ -151,7 +147,7 @@ class Paints : Overlay {
         pass.bind_ubo(OVERLAY_GLOBALS_SLOT, &res.globals_buf);
         pass.bind_ubo(DRW_CLIPPING_UBO_SLOT, &res.clip_planes_buf);
         pass.bind_texture("mask_image", mask_texture);
-        pass.push_constant("maskPremult", mask_premult);
+        pass.push_constant("mask_image_premultiplied", mask_premult);
         pass.push_constant("mask_invert_stencil", mask_inverted);
         pass.push_constant("mask_color", float3(paint_settings.stencil_col));
         pass.push_constant("opacity", state.overlay.texture_paint_mode_opacity);

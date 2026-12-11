@@ -29,11 +29,13 @@
 
 #include "BLI_math_vector_c.hh"
 #include "BLI_string.hh"
+#include "BLI_string_utf8.hh"
 
 #include "WM_api.hh"
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "DEG_depsgraph.hh"
@@ -228,7 +230,7 @@ bool mode_set_ex(bContext *C, eObjectMode mode, bool use_undo, ReportList *repor
     if (ob->data && !ID_IS_EDITABLE(ob->data)) {
       const ID &obdata_id = *ob->data;
       char obdata_idtype_name_lower[MAX_ID_NAME];
-      const size_t obdata_idtype_name_lower_len = STRNCPY_RLEN(
+      const size_t obdata_idtype_name_lower_len = STRNCPY_UTF8_RLEN(
           obdata_idtype_name_lower, BKE_idtype_idcode_to_name(GS(obdata_id.name)));
       BLI_str_tolower_ascii(obdata_idtype_name_lower, obdata_idtype_name_lower_len);
 
@@ -625,11 +627,11 @@ void OBJECT_OT_transfer_mode(wmOperatorType *ot)
 
   ot->cursor_pending = WM_CURSOR_EYEDROPPER;
 
-  RNA_def_boolean(ot->srna,
-                  "use_flash_on_transfer",
-                  true,
-                  "Flash On Transfer",
-                  "Flash the target object when transferring the mode");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_flash_on_transfer")
+      .label("Flash On Transfer")
+      .description("Flash the target object when transferring the mode")
+      .default_value(true);
 }
 
 /** \} */

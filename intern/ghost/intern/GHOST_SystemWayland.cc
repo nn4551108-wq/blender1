@@ -148,6 +148,10 @@ static bool xkb_compose_state_feed_and_get_utf8(
     xkb_state *state,
     const xkb_keycode_t key,
     char r_utf8_buf[sizeof(GHOST_TEventKeyData::utf8_buf)]);
+static void xkb_state_key_get_utf8_unterminated(
+    xkb_state *state,
+    const xkb_keycode_t key,
+    char r_utf8_buf[sizeof(GHOST_TEventKeyData::utf8_buf)]);
 
 #ifdef USE_EVENT_BACKGROUND_THREAD
 static void gwl_display_event_thread_destroy(GWL_Display *display);
@@ -1424,7 +1428,7 @@ static void gwl_seat_key_repeat_timer_fn(GHOST_ITimerTask *task, uint64_t time_m
     /* `utf8_buf` has been filled by a compose action. */
   }
   else {
-    xkb_state_key_get_utf8(seat->xkb.state, payload->key_code, utf8_buf, sizeof(utf8_buf));
+    xkb_state_key_get_utf8_unterminated(seat->xkb.state, payload->key_code, utf8_buf);
   }
 
   system->pushEvent_maybe_pending(std::make_unique<GHOST_EventKey>(
@@ -6856,6 +6860,19 @@ static bool xkb_compose_state_feed_and_get_utf8(
 }
 
 /**
+ * Like #xkb_state_key_get_utf8, without the null terminator when all bytes are used.
+ */
+static void xkb_state_key_get_utf8_unterminated(
+    xkb_state *state,
+    const xkb_keycode_t key,
+    char r_utf8_buf[sizeof(GHOST_TEventKeyData::utf8_buf)])
+{
+  char utf8_buf_terminated[sizeof(GHOST_TEventKeyData::utf8_buf) + 1] = {'\0'};
+  xkb_state_key_get_utf8(state, key, utf8_buf_terminated, sizeof(utf8_buf_terminated));
+  memcpy(r_utf8_buf, utf8_buf_terminated, sizeof(GHOST_TEventKeyData::utf8_buf));
+}
+
+/**
  * \note Caller must lock `timer_mutex`.
  */
 static void keyboard_handle_key_repeat_cancel(GWL_Seat *seat)
@@ -7000,7 +7017,7 @@ static void keyboard_handle_key(void *data,
       /* `utf8_buf` has been filled by a compose action. */
     }
     else {
-      xkb_state_key_get_utf8(seat->xkb.state, key_code, utf8_buf, sizeof(utf8_buf));
+      xkb_state_key_get_utf8_unterminated(seat->xkb.state, key_code, utf8_buf);
     }
   }
 
@@ -7421,10 +7438,13 @@ static void text_input_handle_done(void *data,
   else if (seat->ime.has_preedit_string_callback) {
     const bool is_end = seat->ime.composite_is_null;
     if (is_end) {
-      /* `preedit_string` (end). */
-      seat->ime.has_preedit = false;
-      system->pushEvent_maybe_pending(std::make_unique<GHOST_EventIME>(
-          event_ms, GHOST_kEventImeCompositionEnd, win, &seat->ime.event_ime_data));
+      /* `preedit_string` (end), skip when not composing, IME's (IBUS for e.g.) clear
+       * the pre-edit on enable/disable, an unmatched end causes a redraw feedback loop. */
+      if (seat->ime.has_preedit) {
+        seat->ime.has_preedit = false;
+        system->pushEvent_maybe_pending(std::make_unique<GHOST_EventIME>(
+            event_ms, GHOST_kEventImeCompositionEnd, win, &seat->ime.event_ime_data));
+      }
     }
     else {
       const bool is_start = seat->ime.has_preedit == false;

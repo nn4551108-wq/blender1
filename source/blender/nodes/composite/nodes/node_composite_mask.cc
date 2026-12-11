@@ -25,7 +25,6 @@ static const EnumPropertyItem size_source_items[] = {
      0,
      N_("Fixed/Scene"),
      N_("Pixel size scaled by scene percentage")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -133,7 +132,7 @@ class MaskOperation : public NodeOperation {
       return domain;
     }
 
-    return this->context().get_compositing_domain();
+    return this->context().get_compositing_domain().realize_transformation();
   }
 
   int2 get_size()

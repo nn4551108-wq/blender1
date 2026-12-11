@@ -146,7 +146,7 @@ static LineartEdgeSegment *lineart_give_segment(LineartData *ld)
 
   /* See if there is any already allocated memory we can reuse. */
   if (ld->wasted_cuts.first_) {
-    LineartEdgeSegment *es = static_cast<LineartEdgeSegment *>(BLI_pophead(&ld->wasted_cuts));
+    LineartEdgeSegment *es = BLI_pophead(&ld->wasted_cuts);
     BLI_spin_unlock(&ld->lock_cuts);
     memset(es, 0, sizeof(LineartEdgeSegment));
     return es;
@@ -363,9 +363,12 @@ BLI_INLINE bool lineart_occlusion_is_adjacent_intersection(LineartEdge *e, Linea
 
 static void lineart_bounding_area_triangle_reallocate(LineartBoundingArea *ba)
 {
+  LineartTriangle **new_array = MEM_new_array_zeroed<LineartTriangle *>(ba->max_triangle_count * 2,
+                                                                        __func__);
+  std::copy_n(ba->linked_triangles, ba->max_triangle_count, new_array);
   ba->max_triangle_count *= 2;
-  ba->linked_triangles = static_cast<LineartTriangle **>(MEM_realloc_zeroed(
-      ba->linked_triangles, sizeof(LineartTriangle *) * ba->max_triangle_count));
+  MEM_delete(ba->linked_triangles);
+  ba->linked_triangles = new_array;
 }
 
 static void lineart_bounding_area_line_add(LineartBoundingArea *ba, LineartEdge *e)
@@ -1351,9 +1354,7 @@ void lineart_main_cull_triangles(LineartData *ld, bool clip_far)
 
 void lineart_main_free_adjacent_data(LineartData *ld)
 {
-  while (
-      LinkData *link = static_cast<LinkData *>(BLI_pophead(&ld->geom.triangle_adjacent_pointers)))
-  {
+  while (LinkData *link = BLI_pophead(&ld->geom.triangle_adjacent_pointers)) {
     MEM_delete(static_cast<LineartTriangleAdjacent *>(link->data));
   }
   for (LineartElementLinkNode &eln : ld->geom.triangle_buffer_pointers) {

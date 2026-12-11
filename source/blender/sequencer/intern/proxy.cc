@@ -69,8 +69,9 @@ struct ProxyBuildContext {
 static MovieReader *movie_reader_open(Strip &strip, const char *filepath, const bool open_file)
 {
   /* Sequencer performs colorspace conversion, so keep the decoded input unchanged. */
-  const ImBufFlags flags = (strip.flag & SEQ_DEINTERLACE) ? ImBufFlags::Deinterlace :
-                                                            ImBufFlags::Zero;
+  const ImBufFlags flags = ImBufFlags::PoolPixels |
+                           ((strip.flag & SEQ_DEINTERLACE) ? ImBufFlags::Deinterlace :
+                                                             ImBufFlags::Zero);
   if (open_file) {
     return openanim(filepath, flags, strip.streamindex, true, &strip.data->colorspace_settings);
   }
@@ -311,7 +312,7 @@ ImBuf *seq_proxy_fetch(const RenderData *context, Strip *strip, int timeline_fra
       /* Sequencer takes care of colorspace conversion of the result. The input is the best to be
        * kept unchanged for the performance reasons. */
       proxy->anim = openanim(
-          filepath, ImBufFlags::Zero, 0, true, &strip->data->colorspace_settings);
+          filepath, ImBufFlags::PoolPixels, 0, true, &strip->data->colorspace_settings);
     }
     if (proxy->anim == nullptr) {
       return nullptr;
@@ -333,7 +334,8 @@ ImBuf *seq_proxy_fetch(const RenderData *context, Strip *strip, int timeline_fra
         context->scene->sequencer_colorspace_settings;
     return IMB_load_image_from_filepath(filepath,
                                         ImBufFlags::ByteData | ImBufFlags::Metadata |
-                                            ImBufFlags::NoColorspaceConvert,
+                                            ImBufFlags::NoColorspaceConvert |
+                                            ImBufFlags::PoolPixels,
                                         &colorspace_settings);
   }
 
@@ -598,7 +600,7 @@ static ImBuf *render_image_strip_frame(const ProxyBuildContext &context,
 {
   ImBuf *ibuf = nullptr;
 
-  ImBufFlags flag = ImBufFlags::ByteData | ImBufFlags::Metadata;
+  ImBufFlags flag = ImBufFlags::ByteData | ImBufFlags::Metadata | ImBufFlags::PoolPixels;
   if (strip.alpha_mode == SEQ_ALPHA_PREMUL) {
     flag |= ImBufFlags::AlphaPremul;
   }
@@ -649,7 +651,7 @@ static void image_proxy_builder_process(ProxyBuildContext &context,
   const char *base_path = ID_BLEND_PATH_FROM_GLOBAL(&context.scene->id);
   const int tot_views = BKE_scene_multiview_num_views_get(&context.scene->r);
 
-  for (int elem_index = 0; elem_index < strip.content_length(); elem_index++) {
+  for (int elem_index = 0; elem_index < strip.source_duration(); elem_index++) {
     const StripElem &s_elem = strip.data->stripdata[elem_index];
 
     char filepath[FILE_MAX];
@@ -711,7 +713,7 @@ static void image_proxy_builder_process(ProxyBuildContext &context,
       }
 
       if (set_progress_fn) {
-        float progress = float(elem_index) / float(strip.content_length());
+        float progress = float(elem_index) / float(strip.source_duration());
         set_progress_fn(progress);
       }
 

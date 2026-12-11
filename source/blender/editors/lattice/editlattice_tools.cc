@@ -14,6 +14,7 @@
 #include "DNA_scene_types.h"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "BKE_context.hh"
@@ -203,7 +204,7 @@ static wmOperatorStatus lattice_flip_exec(bContext *C, wmOperator *op)
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   bool changed = false;
-  const eLattice_FlipAxes axis = eLattice_FlipAxes(RNA_enum_get(op->ptr, "axis"));
+  const eLattice_FlipAxes axis = RNA_enum_get<eLattice_FlipAxes>(op->ptr, "axis");
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *bmain, scene, view_layer, CTX_wm_view3d(C));
@@ -338,7 +339,6 @@ void LATTICE_OT_flip(wmOperatorType *ot)
       {LATTICE_FLIP_U, "U", 0, "U (X) Axis", ""},
       {LATTICE_FLIP_V, "V", 0, "V (Y) Axis", ""},
       {LATTICE_FLIP_W, "W", 0, "W (Z) Axis", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -355,12 +355,12 @@ void LATTICE_OT_flip(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna,
-                          "axis",
-                          flip_items,
-                          LATTICE_FLIP_U,
-                          "Flip Axis",
-                          "Coordinates along this axis get flipped");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("axis")
+                 .label("Flip Axis")
+                 .description("Coordinates along this axis get flipped")
+                 .items(flip_items)
+                 .default_value(LATTICE_FLIP_U);
 }
 
 /** \} */

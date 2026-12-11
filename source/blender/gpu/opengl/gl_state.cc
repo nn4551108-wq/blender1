@@ -28,6 +28,7 @@ namespace blender::gpu {
 GLStateManager::GLStateManager()
 {
   /* Set other states that never change. */
+  glEnable(GL_PROGRAM_POINT_SIZE);
   glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
   glEnable(GL_MULTISAMPLE);
 
@@ -132,17 +133,6 @@ void GLStateManager::set_mutable_state(const GPUStateMutable &state)
 {
   GPUStateMutable changed = state ^ current_mutable_;
 
-  /* TODO: remove, should be uniform. */
-  if (float_as_uint(changed.point_size) != 0) {
-    if (state.point_size > 0.0f) {
-      glEnable(GL_PROGRAM_POINT_SIZE);
-    }
-    else {
-      glDisable(GL_PROGRAM_POINT_SIZE);
-      glPointSize(fabsf(state.point_size));
-    }
-  }
-
   if (float_as_uint(changed.line_width) != 0) {
     /* TODO: remove, should use wide line shader. */
     glLineWidth(clamp_f(state.line_width, line_width_range_[0], line_width_range_[1]));
@@ -170,13 +160,6 @@ void GLStateManager::set_write_mask(const GPUWriteMask value)
               (value & GPU_WRITE_GREEN) != 0,
               (value & GPU_WRITE_BLUE) != 0,
               (value & GPU_WRITE_ALPHA) != 0);
-
-  if (value == GPU_WRITE_NONE) {
-    glEnable(GL_RASTERIZER_DISCARD);
-  }
-  else {
-    glDisable(GL_RASTERIZER_DISCARD);
-  }
 }
 
 void GLStateManager::set_depth_test(const GPUDepthTest value)

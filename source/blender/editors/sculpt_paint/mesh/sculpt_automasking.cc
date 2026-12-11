@@ -947,7 +947,7 @@ void calc_grids_factors(const Depsgraph &depsgraph,
     for (const int i : grids.index_range()) {
       const int grid_face_set = face_sets.is_empty() ?
                                     face_set_none_id :
-                                    face_sets[subdiv_ccg.grid_to_face_map[grids[i]]];
+                                    face_sets[subdiv_ccg.grid_to_face_map.rank(grids[i])];
       const int node_start = i * key.grid_area;
       for (const int offset : IndexRange(key.grid_area)) {
         const int node_vert = node_start + offset;
@@ -982,7 +982,7 @@ void calc_grids_factors(const Depsgraph &depsgraph,
     for (const int i : grids.index_range()) {
       const int grid_face_set = face_sets.is_empty() ?
                                     face_set_none_id :
-                                    face_sets[subdiv_ccg.grid_to_face_map[grids[i]]];
+                                    face_sets[subdiv_ccg.grid_to_face_map.rank(grids[i])];
       const int node_start = i * key.grid_area;
       const int grids_start = grids[i] * key.grid_area;
       for (const int offset : IndexRange(key.grid_area)) {
@@ -1703,7 +1703,10 @@ void Cache::calc_cavity_factor(const Depsgraph &depsgraph,
       const Span<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
       node_mask.foreach_index(
           [&](const int i) {
-            const Span<int> verts = nodes[i].verts();
+            /* Normally we'd use `verts()` here but for texture painting, we need vertices shared
+             * with other nodes to correctly interpolate between them. This shouldn't add much
+             * overhead so just use `all_verts()` to include the shared ones. */
+            const Span<int> verts = nodes[i].all_verts();
             for (const int vert : verts) {
               calc_cavity_factor_mesh(depsgraph, *this, object, vert);
             }
