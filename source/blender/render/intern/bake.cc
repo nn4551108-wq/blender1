@@ -780,10 +780,6 @@ void RE_bake_pixels_populate(Mesh *mesh,
     uv_map = *attributes.lookup<float2>(uv_layer, bke::AttrDomain::Corner);
   }
 
-  if (uv_map.is_empty()) {
-    return;
-  }
-
   BakeDataZSpan bd;
   bd.pixel_array = pixel_array;
   bd.zspan = MEM_new_array_zeroed<ZSpan>(targets->images.size(), "bake zspan");
@@ -793,6 +789,10 @@ void RE_bake_pixels_populate(Mesh *mesh,
     pixel_array[i].primitive_id = -1;
     pixel_array[i].object_id = 0;
     pixel_array[i].is_margin = false;
+  }
+
+  if (uv_map.is_empty()) {
+    return;
   }
 
   for (int i = 0; i < targets->images.size(); i++) {
