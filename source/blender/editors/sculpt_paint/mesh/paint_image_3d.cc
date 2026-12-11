@@ -2414,14 +2414,12 @@ static void do_paint_pixels_from_blurred_texture(const PaintStepContext &ctx,
                     tls.texture_colors[i] = source.sample(*target);
                   }
                 }
-                paint_blend_pixels(blend_settings,
-                                   TexturePaintColor{tls.texture_colors},
-                                   run.factors,
-                                   tile.buffer,
-                                   run.y * tile.image_buffer.x + run.x,
-                                   run.y,
-                                   tile.processors,
-                                   tls.paint_blend_pixels);
+                paint_blend_stroke_pixels(blend_settings,
+                                          TexturePaintColor{tls.texture_colors},
+                                          tile,
+                                          run,
+                                          ctx.limit_stroke_opacity,
+                                          tls.paint_blend_pixels);
               });
 }
 
@@ -2758,7 +2756,7 @@ void do_3d_image_blur_brush(const Depsgraph &depsgraph,
       },
       exec_mode::grain_size(1));
 
-  finish_paint_step(ob, image_data, false, nodes, pixel_nodes, node_mask);
+  finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
 }
 }  // namespace ed::sculpt_paint::image
 }  // namespace blender
