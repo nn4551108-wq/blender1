@@ -716,7 +716,7 @@ static void view3d_grid_steps_ex(const Scene *scene,
   BLI_assert(STEPS_LEN >= len);
 
   if (usys) {
-    if (rv3d->view == RV3D_VIEW_USER) {
+    if (rv3d->view == RV3D_VIEW_USER || v3d->gridflag & V3D_HIDE_GRID_UNIT_SYSTEM_SUBDIVISIONS) {
       /* Skip steps */
       len = BKE_unit_base_get(usys) + 1;
     }

@@ -378,6 +378,7 @@ enum eView3D_GridFlag : char {
   V3D_SHOW_Y = 1 << 2,
   V3D_SHOW_Z = 1 << 3,
   V3D_SHOW_ORTHO_GRID = 1 << 4,
+  V3D_HIDE_GRID_UNIT_SYSTEM_SUBDIVISIONS = 1 << 5,
 };
 ENUM_OPERATORS(eView3D_GridFlag)
 

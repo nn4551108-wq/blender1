@@ -7269,15 +7269,19 @@ class VIEW3D_PT_overlay_guides(Panel):
 
         if overlay.show_floor or overlay.show_ortho_grid:
             sub = col.row(align=True)
-            sub.active = (
+            grid_used = (
                 (overlay.show_floor and not view.region_3d.is_orthographic_side_view) or
                 (overlay.show_ortho_grid and grid_active)
             )
+            sub.active = grid_used
             sub.prop(overlay, "grid_scale", text="Scale")
             sub = sub.row(align=True)
             sub.active = scene.unit_settings.system == 'NONE'
             sub.prop(overlay, "grid_subdivisions", text="Subdivisions")
 
+            sub = col.row()
+            sub.active = scene.unit_settings.system != 'NONE' and grid_used
+            sub.prop(overlay, "show_grid_unit_system_subdivisions")
         sub = split.column()
         row = sub.row()
         row.label(text="Axes")

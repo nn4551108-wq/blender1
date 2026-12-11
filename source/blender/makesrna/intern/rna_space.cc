@@ -5195,6 +5195,13 @@ static void rna_def_space_view3d_overlay(BlenderRNA *brna)
       .description("Show the Z axis line")
       .update(NC_SPACE | ND_SPACE_VIEW3D);
 
+  srna.add_bool("show_grid_unit_system_subdivisions")
+      .sdna_negative("gridflag", V3D_HIDE_GRID_UNIT_SYSTEM_SUBDIVISIONS)
+      .label("Unit System Subdivisions")
+      .description(
+          "Show grid subdivisions smaller than the unit system's base unit (meters, feet)")
+      .update(NC_SPACE | ND_SPACE_VIEW3D);
+
   srna.add_float("grid_scale")
       .sdna("grid")
       .label("Grid Scale")
