@@ -368,21 +368,31 @@ static wmOperatorStatus viewrotate_invoke_impl(bContext *C,
   return OPERATOR_RUNNING_MODAL;
 }
 
+const ViewOpsType *view3d_rotate_nav_type_get(const RegionView3D *rv3d, const wmEvent *event)
+{
+  if ((bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ROTATION) == 0) {
+    return &ViewOpsType_rotate;
+  }
+  if (event->type == MOUSEROTATE) {
+    /* No pan equivalent. */
+    return nullptr;
+  }
+  /* The view rotation is locked, pan instead of doing nothing. */
+  return &ViewOpsType_move;
+}
+
 static wmOperatorStatus viewrotate_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const RegionView3D *rv3d = CTX_wm_region_view3d(C);
-  if (bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ROTATION) {
-    if (event->type == MOUSEROTATE) {
-      /* No pan equivalent. */
-      return OPERATOR_PASS_THROUGH;
-    }
-    /* The view rotation is locked, pan instead of doing nothing. */
-    if (wmOperatorType *ot_move = WM_operatortype_find(ViewOpsType_move.idname, false)) {
-      WM_operator_type_set(op, ot_move);
-    }
-    return view3d_navigate_invoke_impl(C, op, event, &ViewOpsType_move);
+  const ViewOpsType *nav_type = view3d_rotate_nav_type_get(CTX_wm_region_view3d(C), event);
+  if (nav_type == nullptr) {
+    return OPERATOR_PASS_THROUGH;
   }
-  return view3d_navigate_invoke_impl(C, op, event, &ViewOpsType_rotate);
+  if (nav_type != &ViewOpsType_rotate) {
+    if (wmOperatorType *ot_new = WM_operatortype_find(nav_type->idname, false)) {
+      WM_operator_type_set(op, ot_new);
+    }
+  }
+  return view3d_navigate_invoke_impl(C, op, event, nav_type);
 }
 
 void VIEW3D_OT_rotate(wmOperatorType *ot)

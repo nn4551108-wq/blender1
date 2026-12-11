@@ -366,6 +366,10 @@ extern const ViewOpsType ViewOpsType_roll;
 
 void viewrotate_modal_keymap(wmKeyConfig *keyconf);
 void VIEW3D_OT_rotate(wmOperatorType *ot);
+/**
+ * Navigation type to use for rotate. Pan when rotation is locked.
+ */
+const ViewOpsType *view3d_rotate_nav_type_get(const RegionView3D *rv3d, const wmEvent *event);
 
 extern const ViewOpsType ViewOpsType_rotate;
 

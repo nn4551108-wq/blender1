@@ -1284,6 +1284,12 @@ bool ED_view3d_navigation_do(bContext *C,
       }
 
       const ViewOpsType *nav_type = view3d_navigation_type_from_idname(kmi.idname);
+      if (nav_type == &ViewOpsType_rotate) {
+        nav_type = view3d_rotate_nav_type_get(vod->rv3d, event);
+        if (nav_type == nullptr) {
+          break;
+        }
+      }
       if (nav_type->poll_fn && !nav_type->poll_fn(C)) {
         break;
       }
