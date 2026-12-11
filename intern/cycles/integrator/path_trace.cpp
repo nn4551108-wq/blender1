@@ -970,7 +970,7 @@ void PathTrace::cancel()
   /* With interactive denoisers like DLSS always render 1 complete sample,
    * otherwise interactivity becomes bad. Otherwise cancel immediately so
    * the main thread isn't blocked. */
-  if (!render_scheduler_.is_denoiser_interactive() || get_num_samples_in_buffer() > 1) {
+  if (!render_scheduler_.is_denoiser_interactive() || get_num_samples_in_buffer() >= 1) {
     render_cancel_.is_requested = true;
   }
 
