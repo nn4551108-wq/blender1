@@ -156,6 +156,16 @@ ccl_device_inline void set_data_float(const dual1 data, bool derivatives, ccl_pr
   }
 }
 
+ccl_device_inline void set_data_float2(const dual2 data, bool derivatives, ccl_private void *val)
+{
+  ccl_private float *fval = static_cast<ccl_private float *>(val);
+  copy_v2_v2(fval, data.val);
+  if (derivatives) {
+    copy_v2_v2(fval + 2, data.dx);
+    copy_v2_v2(fval + 4, data.dy);
+  }
+}
+
 ccl_device_inline void set_data_float3(const dual3 data, bool derivatives, ccl_private void *val)
 {
   ccl_private float *fval = static_cast<ccl_private float *>(val);
@@ -373,6 +383,10 @@ ccl_device_template_spec bool set_attribute(const dual1 v,
     set_data_float3(make_float3(v), derivatives, val);
     return true;
   }
+  if (is_type_float2(type)) {
+    set_data_float2(make_float2(v, v), derivatives, val);
+    return true;
+  }
   if (type == TypeFloat) {
     set_data_float(v, derivatives, val);
     return true;
@@ -392,6 +406,10 @@ ccl_device_template_spec bool set_attribute(const dual2 v,
   }
   if (is_type_float3(type)) {
     set_data_float3(make_float3(v), derivatives, val);
+    return true;
+  }
+  if (is_type_float2(type)) {
+    set_data_float2(v, derivatives, val);
     return true;
   }
   if (type == TypeFloat) {
@@ -415,6 +433,10 @@ ccl_device_template_spec bool set_attribute(const dual3 v,
     set_data_float3(v, derivatives, val);
     return true;
   }
+  if (is_type_float2(type)) {
+    set_data_float2(make_float2(v), derivatives, val);
+    return true;
+  }
   if (type == TypeFloat) {
     set_data_float(average(v), derivatives, val);
     return true;
@@ -436,6 +458,10 @@ ccl_device_template_spec bool set_attribute(const dual4 v,
     set_data_float3(make_float3(v), derivatives, val);
     return true;
   }
+  if (is_type_float2(type)) {
+    set_data_float2(make_float2(make_float3(v)), derivatives, val);
+    return true;
+  }
   if (type == TypeFloat) {
     set_data_float(average(make_float3(v)), derivatives, val);
     return true;
@@ -454,6 +480,10 @@ ccl_device_template_spec bool set_attribute(const dual<Quaternion> v,
   }
   if (is_type_float3(type)) {
     set_data_float3(make_float3(v), derivatives, val);
+    return true;
+  }
+  if (is_type_float2(type)) {
+    set_data_float2(make_float2(make_float3(v)), derivatives, val);
     return true;
   }
   if (type == TypeFloat) {
@@ -741,6 +771,11 @@ ccl_device bool osl_shared_get_texture_info(KernelGlobals kg,
     float2 local_uv = uv;
     image_texture_id = kernel_image_udim_map(kg, image_texture_or_udim_id, local_uv);
   }
+  else if (image_texture_id < 0) {
+    /* UDIM without UV, use the first tile. */
+    image_texture_id =
+        kernel_data_fetch(image_texture_udims, -image_texture_or_udim_id).image_texture_id;
+  }
   if (image_texture_id == KERNEL_IMAGE_NONE) {
     return false;
   }
@@ -875,6 +910,10 @@ ccl_device bool osl_shared_texture3d(KernelGlobals kg,
 
   switch (type) {
     case OSLTextureHandleType::IMAGE: {
+      if (image_texture_id < 0) {
+        /* UDIM not supported for 3D lookups. */
+        break;
+      }
       const float4 rgba = kernel_image_interp_3d(
           kg, sg->sd, image_texture_id, P, INTERPOLATION_NONE, false);
 
