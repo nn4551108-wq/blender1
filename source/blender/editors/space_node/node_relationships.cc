@@ -2111,7 +2111,7 @@ void NODE_OT_links_detach(wmOperatorType *ot)
 /** \name Set Parent Operator
  * \{ */
 
-static wmOperatorStatus node_parent_set_exec(bContext *C, wmOperator * /*op*/)
+static wmOperatorStatus node_parent_set_exec(bContext *C, wmOperator *op)
 {
   SpaceNode &snode = *CTX_wm_space_node(C);
   bNodeTree &ntree = *snode.edittree;
@@ -2120,14 +2120,23 @@ static wmOperatorStatus node_parent_set_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
+  bool is_cycle = false;
   for (bNode *node : ntree.all_nodes()) {
     if (node == frame) {
       continue;
     }
     if (node->is_selected()) {
+      if (bke::node_is_parent_and_child(*node, *frame)) {
+        is_cycle = true;
+        continue;
+      }
       bke::node_detach_node(ntree, *node);
       bke::node_attach_node(ntree, *node, *frame);
     }
+  }
+
+  if (is_cycle) {
+    BKE_report(op->reports, RPT_WARNING, "Skipped some nodes because of cycle detected");
   }
 
   tree_draw_order_update(ntree);

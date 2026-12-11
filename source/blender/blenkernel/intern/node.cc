@@ -4887,7 +4887,7 @@ void node_internal_relink(bNodeTree &ntree, bNode &node)
 void node_attach_node(bNodeTree &ntree, bNode &node, bNode &parent)
 {
   BLI_assert(parent.is_frame());
-  BLI_assert(!node_is_parent_and_child(parent, node));
+  BLI_assert(!node_is_parent_and_child(node, parent));
   node.parent = &parent;
   BKE_ntree_update_tag_parent_change(&ntree, &node);
 }
