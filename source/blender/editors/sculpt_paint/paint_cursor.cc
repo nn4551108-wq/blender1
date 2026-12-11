@@ -1245,8 +1245,7 @@ static void paint_cursor_draw_clone_source(PaintCursorOverlayContext &pcontext,
   const float2 center = source_position + float2(winrct.xmin, winrct.ymin);
   const float radius = pcontext.final_radius;
   const float cross_size = 5.0f * UI_SCALE_FAC;
-  /* TODO: Should this use a theme setting? */
-  const float4 color(0.6f, 0.6f, 0.6f, 0.9f);
+  const float4 color(pcontext.brush->sub_col);
 
   paint_cursor_setup_2D_drawing(pcontext);
 

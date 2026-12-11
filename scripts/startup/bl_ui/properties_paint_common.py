@@ -856,6 +856,8 @@ class DisplayPanel(BrushPanel):
         col.prop(brush, "cursor_color_add", text="Cursor Color")
         if mode == 'SCULPT' and brush.sculpt_capabilities.has_secondary_color:
             col.prop(brush, "cursor_color_subtract", text="Inverse Color")
+        if mode == 'PAINT_TEXTURE' and brush.image_brush_type == 'CLONE':
+            col.prop(brush, "cursor_color_subtract", text="Source Color")
 
         col.separator()
 
