@@ -836,21 +836,39 @@ void ANIM_armature_bonecoll_is_visible_set(bArmature *armature,
   }
 }
 
+static void solo_descendants_update(bArmature *armature,
+                                    BoneCollection *parent_bcoll,
+                                    const bool is_solo)
+{
+  for (BoneCollection *bcoll : armature->collection_children(parent_bcoll)) {
+    if (is_solo) {
+      bcoll->flags |= BONE_COLLECTION_SOLO;
+    }
+    else {
+      bcoll->flags &= ~BONE_COLLECTION_SOLO;
+    }
+    solo_descendants_update(armature, bcoll, is_solo);
+  }
+}
+
 void ANIM_armature_bonecoll_solo_set(bArmature *armature,
                                      BoneCollection *bcoll,
                                      const bool is_solo)
 {
   if (is_solo) {
-    /* Enabling solo is simple. */
     bcoll->flags |= BONE_COLLECTION_SOLO;
     armature->flag |= ARM_BCOLL_SOLO_ACTIVE;
-    return;
+  }
+  else {
+    bcoll->flags &= ~BONE_COLLECTION_SOLO;
   }
 
-  /* Disabling is harder, as the armature flag can only be disabled when there
-   * are no more bone collections with the SOLO flag set. */
-  bcoll->flags &= ~BONE_COLLECTION_SOLO;
-  ANIM_armature_refresh_solo_active(armature);
+  solo_descendants_update(armature, bcoll, is_solo);
+
+  if (!is_solo) {
+    /* When disabling, update the armature flag by going over all bone collections. */
+    ANIM_armature_refresh_solo_active(armature);
+  }
 }
 
 void ANIM_armature_refresh_solo_active(bArmature *armature)
