@@ -56,7 +56,7 @@ ufbxw_fmtlib_abi void ufbxw_fmtlib_setup(struct ufbxw_ascii_formatter *formatter
 	#define UFBXWI_FMT(fmt) fmt
 #endif
 
-static size_t ufbxw_fmtlib_format_int(void *user, char *dst, size_t dst_size, const int32_t *src, size_t src_count)
+static size_t ufbxw_fmtlib_format_int(void */*user*/, char *dst, size_t /*dst_size*/, const int32_t *src, size_t src_count)
 {
 	char *d = dst;
 
@@ -74,7 +74,7 @@ static size_t ufbxw_fmtlib_format_int(void *user, char *dst, size_t dst_size, co
 	return (size_t)(d - dst);
 }
 
-static size_t ufbxw_fmtlib_format_long(void *user, char *dst, size_t dst_size, const int64_t *src, size_t src_count)
+static size_t ufbxw_fmtlib_format_long(void */*user*/, char *dst, size_t /*dst_size*/, const int64_t *src, size_t src_count)
 {
 	char *d = dst;
 
@@ -92,7 +92,7 @@ static size_t ufbxw_fmtlib_format_long(void *user, char *dst, size_t dst_size, c
 	return (size_t)(d - dst);
 }
 
-static size_t ufbxw_fmtlib_format_float(void *user, char *dst, size_t dst_size, const float *src, size_t src_count, ufbxw_ascii_float_format format)
+static size_t ufbxw_fmtlib_format_float(void */*user*/, char *dst, size_t /*dst_size*/, const float *src, size_t src_count, ufbxw_ascii_float_format format)
 {
 	char *d = dst;
 
@@ -123,7 +123,7 @@ static size_t ufbxw_fmtlib_format_float(void *user, char *dst, size_t dst_size, 
 	return (size_t)(d - dst);
 }
 
-static size_t ufbxw_fmtlib_format_double(void *user, char *dst, size_t dst_size, const double *src, size_t src_count, ufbxw_ascii_float_format format)
+static size_t ufbxw_fmtlib_format_double(void */*user*/, char *dst, size_t /*dst_size*/, const double *src, size_t src_count, ufbxw_ascii_float_format format)
 {
 	char *d = dst;
 
