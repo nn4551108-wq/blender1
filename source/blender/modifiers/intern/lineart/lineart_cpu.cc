@@ -7,6 +7,8 @@
  */
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 #include "MOD_lineart.hh"
 
@@ -377,14 +379,39 @@ BLI_INLINE bool lineart_occlusion_is_adjacent_intersection(LineartEdge *e, Linea
           (((e->target_reference >> 32) & LRT_LIGHT_CONTOUR_TARGET) == tri->target_reference));
 }
 
+/* Single precision (conservative, rounded outwards) triangle bounds. */
+struct TriangleBounds {
+  float min[3];
+  float max[3];
+};
+
+/* Allocate linked_triangles and optionally linked_triangle_bounds arrays.
+ * Both are in a single allocation, starting at linked_triangles. */
+static void lineart_bounding_area_triangle_arrays_alloc(LineartBoundingArea *ba,
+                                                        const uint32_t capacity,
+                                                        const bool with_bounds)
+{
+  const size_t item_size = sizeof(LineartTriangle *) + (with_bounds ? sizeof(TriangleBounds) : 0);
+  ba->linked_triangles = static_cast<LineartTriangle **>(
+      MEM_new_zeroed(item_size * capacity, "ba_linked_triangles"));
+  ba->linked_triangle_bounds = with_bounds ? reinterpret_cast<TriangleBounds *>(
+                                                 ba->linked_triangles + capacity) :
+                                             nullptr;
+  ba->max_triangle_count = capacity;
+}
+
 static void lineart_bounding_area_triangle_reallocate(LineartBoundingArea *ba)
 {
-  LineartTriangle **new_array = MEM_new_array_zeroed<LineartTriangle *>(ba->max_triangle_count * 2,
-                                                                        __func__);
-  std::copy_n(ba->linked_triangles, ba->max_triangle_count, new_array);
-  ba->max_triangle_count *= 2;
-  MEM_delete(ba->linked_triangles);
-  ba->linked_triangles = new_array;
+  LineartTriangle **old_triangles = ba->linked_triangles;
+  const TriangleBounds *old_bounds = ba->linked_triangle_bounds;
+  const uint32_t old_capacity = ba->max_triangle_count;
+
+  lineart_bounding_area_triangle_arrays_alloc(ba, old_capacity * 2, old_bounds != nullptr);
+  std::copy_n(old_triangles, old_capacity, ba->linked_triangles);
+  if (old_bounds) {
+    std::copy_n(old_bounds, old_capacity, ba->linked_triangle_bounds);
+  }
+  MEM_delete(old_triangles);
 }
 
 static void lineart_bounding_area_line_add(LineartBoundingArea *ba, LineartEdge *e)
@@ -3475,6 +3502,30 @@ static void lineart_destroy_isec_thread(LineartIsecData *d)
   MEM_delete(d->threads);
 }
 
+/* Round towards negative/positive infinity, so that float bounds always contain the double ones.
+ */
+static float float_round_down(const double v)
+{
+  const float f = float(v);
+  return double(f) > v ? std::nextafter(f, -std::numeric_limits<float>::infinity()) : f;
+}
+static float float_round_up(const double v)
+{
+  const float f = float(v);
+  return double(f) < v ? std::nextafter(f, std::numeric_limits<float>::infinity()) : f;
+}
+
+static TriangleBounds triangle_bounds_get(const LineartTriangle *tri)
+{
+  const double *g0 = tri->v[0]->gloc, *g1 = tri->v[1]->gloc, *g2 = tri->v[2]->gloc;
+  TriangleBounds bounds;
+  for (int i = 0; i < 3; i++) {
+    bounds.min[i] = float_round_down(std::min({g0[i], g1[i], g2[i]}));
+    bounds.max[i] = float_round_up(std::max({g0[i], g1[i], g2[i]}));
+  }
+  return bounds;
+}
+
 static void lineart_triangle_intersect_in_bounding_area(LineartTriangle *tri,
                                                         LineartBoundingArea *ba,
                                                         LineartIsecThread *th,
@@ -3488,19 +3539,24 @@ static void lineart_triangle_intersect_in_bounding_area(LineartTriangle *tri,
 
   double *G0 = tri->v[0]->gloc, *G1 = tri->v[1]->gloc, *G2 = tri->v[2]->gloc;
 
+  /* Bounds of `tri` are at `up_to` index. */
+  const TriangleBounds tri_bounds = ba->linked_triangle_bounds[up_to];
+
   /* If this _is_ the smallest subdivision bounding area, then do the intersections there. */
   for (int i = 0; i < up_to; i++) {
-    /* Testing_triangle->testing[0] is used to store pairing triangle reference.
-     * See definition of LineartTriangleThread for more info. */
-    LineartTriangle *testing_triangle = ba->linked_triangles[i];
-    LineartTriangleThread *tt = reinterpret_cast<LineartTriangleThread *>(testing_triangle);
-
-    if (testing_triangle == tri ||
-        tt->testing_e[th->thread_id] == reinterpret_cast<LineartEdge *>(tri))
+    /* First do bounds rejection without touching triangle memory. */
+    const TriangleBounds &bounds = ba->linked_triangle_bounds[i];
+    if (bounds.min[0] > tri_bounds.max[0] || bounds.max[0] < tri_bounds.min[0] ||
+        bounds.min[1] > tri_bounds.max[1] || bounds.max[1] < tri_bounds.min[1] ||
+        bounds.min[2] > tri_bounds.max[2] || bounds.max[2] < tri_bounds.min[2])
     {
       continue;
     }
-    tt->testing_e[th->thread_id] = reinterpret_cast<LineartEdge *>(tri);
+
+    LineartTriangle *testing_triangle = ba->linked_triangles[i];
+    if (testing_triangle == tri) {
+      continue;
+    }
 
     if (!((testing_triangle->flags | tri->flags) & LRT_TRIANGLE_FORCE_INTERSECTION)) {
       if (((testing_triangle->flags | tri->flags) & LRT_TRIANGLE_NO_INTERSECTION) ||
@@ -3524,6 +3580,15 @@ static void lineart_triangle_intersect_in_bounding_area(LineartTriangle *tri,
     {
       continue;
     }
+
+    /* Skip the pair if this thread already tested it in another tile.
+     * testing_triangle->testing[thread_id] is used to store pairing triangle reference, see
+     * definition of LineartTriangleThread for more info. */
+    LineartTriangleThread *tt = reinterpret_cast<LineartTriangleThread *>(testing_triangle);
+    if (tt->testing_e[th->thread_id] == reinterpret_cast<LineartEdge *>(tri)) {
+      continue;
+    }
+    tt->testing_e[th->thread_id] = reinterpret_cast<LineartEdge *>(tri);
 
     /* If we do need to compute intersection, then finally do it. */
 
@@ -3851,10 +3916,9 @@ void lineart_main_bounding_area_make_initial(LineartData *ld)
       ba->cy = (ba->u + ba->b) / 2;
 
       /* Init linked_triangles array. */
-      ba->max_triangle_count = LRT_TILE_SPLITTING_TRIANGLE_LIMIT;
+      lineart_bounding_area_triangle_arrays_alloc(
+          ba, LRT_TILE_SPLITTING_TRIANGLE_LIMIT, ld->conf.use_intersections);
       ba->max_line_count = LRT_TILE_EDGE_COUNT_INITIAL;
-      ba->linked_triangles = MEM_new_array_zeroed<LineartTriangle *>(ba->max_triangle_count,
-                                                                     "ba_linked_triangles");
       ba->linked_lines = MEM_new_array_zeroed<LineartEdge *>(ba->max_line_count,
                                                              "ba_linked_lines");
 
@@ -4104,10 +4168,9 @@ static void lineart_bounding_area_split(LineartData *ld,
 
   /* Init linked_triangles array and locks. */
   for (int i = 0; i < 4; i++) {
-    ba[i].max_triangle_count = LRT_TILE_SPLITTING_TRIANGLE_LIMIT;
+    lineart_bounding_area_triangle_arrays_alloc(
+        &ba[i], LRT_TILE_SPLITTING_TRIANGLE_LIMIT, ld->conf.use_intersections);
     ba[i].max_line_count = LRT_TILE_EDGE_COUNT_INITIAL;
-    ba[i].linked_triangles = MEM_new_array_zeroed<LineartTriangle *>(ba[i].max_triangle_count,
-                                                                     "ba_linked_triangles");
     ba[i].linked_lines = MEM_new_array_zeroed<LineartEdge *>(ba[i].max_line_count,
                                                              "ba_linked_lines");
     BLI_spin_init(&ba[i].lock);
@@ -4292,6 +4355,9 @@ static void lineart_bounding_area_link_triangle(LineartData *ld,
     const uint32_t old_tri_count = old_ba->triangle_count;
 
     old_ba->linked_triangles[old_tri_count] = tri;
+    if (old_ba->linked_triangle_bounds) {
+      old_ba->linked_triangle_bounds[old_tri_count] = triangle_bounds_get(tri);
+    }
 
     if (triangle_vert_inside) {
       old_ba->insider_triangle_count++;
@@ -4342,6 +4408,7 @@ static void lineart_free_bounding_area_memory(LineartBoundingArea *ba, bool recu
     MEM_delete(ba->linked_lines);
   }
   if (ba->linked_triangles) {
+    /* Also frees linked_triangle_bounds. */
     MEM_delete(ba->linked_triangles);
   }
   if (recursive && ba->child) {

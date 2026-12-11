@@ -542,6 +542,8 @@ struct LineartObjectLoadTaskInfo {
   const Map<uint32_t, LineartElementLinkNode *> *shadow_eln_by_obindex;
 };
 
+struct TriangleBounds;
+
 /**
  * Bounding area diagram:
  * \code{.txt}
@@ -588,6 +590,11 @@ struct LineartBoundingArea {
 
   /* Use array for speeding up multiple accesses. */
   LineartTriangle **linked_triangles;
+  /* Global space bounds of each triangle in #linked_triangles (same indices),
+   * for quick rejection in intersection tests without touching triangle or vertices. Only
+   * present when intersections are calculated. Shares one allocation with #linked_triangles.
+   */
+  TriangleBounds *linked_triangle_bounds;
   LineartEdge **linked_lines;
 
   /** Reserved for image space reduction && multi-thread chaining. */
