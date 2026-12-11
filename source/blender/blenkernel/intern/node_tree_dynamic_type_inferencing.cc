@@ -249,8 +249,13 @@ class DynamicTypeInferencer {
       return;
     }
     const int index = socket.index_in_tree();
-    types_[index] = type.type;
     linked_types_[index] = type;
+    /* Sockets with conflicting linked types stay dynamic. When re-inferring stored types, the
+     * first type is used so that updating to it can be suggested. */
+    if (type.count == LinkedTypeCount::Multiple && !reinfer_stored_types_) {
+      return;
+    }
+    types_[index] = type.type;
   }
 
   void infer_node(const bNode &node)
@@ -296,8 +301,10 @@ class DynamicTypeInferencer {
   void infer_right_to_left()
   {
     const auto is_unknown = [&](const bNodeSocket &socket) {
-      return !is_known_socket_type(types_[socket.index_in_tree()]) && this->is_inferred(socket) &&
-             !socket.owner_node().is_undefined();
+      const int index = socket.index_in_tree();
+      return !is_known_socket_type(types_[index]) &&
+             linked_types_[index].count != LinkedTypeCount::Multiple &&
+             this->is_inferred(socket) && !socket.owner_node().is_undefined();
     };
     Vector<const bNodeSocket *> unknown_sockets;
     for (const bNodeSocket *socket : tree_.all_sockets()) {
@@ -407,8 +414,8 @@ static Vector<StoredTypeChange> find_disconnected_stored_types(bNodeTree &tree,
 }
 
 /**
- * Sockets with changed stored types with only a single linked type, not including links of their
- * stored type.
+ * Sockets whose stored type was the only linked type, but isn't anymore. They take the type of the
+ * remaining links if there is only one, or become dynamic again if the linked types conflict.
  */
 static Vector<StoredTypeChange> find_switched_stored_types(bNodeTree &tree,
                                                            const InferredTypes &reinferred)
@@ -422,7 +429,12 @@ static Vector<StoredTypeChange> find_switched_stored_types(bNodeTree &tree,
     if (socket->runtime->inferred_dynamic_type != socket->type) {
       continue;
     }
-    if (reinferred.linked_types[socket->index_in_tree()].count != LinkedTypeCount::One) {
+    const LinkedTypeCount count = reinferred.linked_types[socket->index_in_tree()].count;
+    if (count == LinkedTypeCount::Multiple) {
+      changes.append({&socket->owner_node(), socket, SOCK_DYNAMIC});
+      continue;
+    }
+    if (count != LinkedTypeCount::One) {
       continue;
     }
     const eNodeSocketDatatype type = suggested_stored_type(tree, *socket, reinferred);
