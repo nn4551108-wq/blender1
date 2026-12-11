@@ -135,7 +135,14 @@ bool VKBuffer::create(size_t size_in_bytes,
                                 (VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
                                  VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT));
   if (is_mappable) {
-    return map();
+    /* When HOST_ACCESS_ALLOW_TRANSFER_INSTEAD was requested, VMA may have selected a memory
+     * type that is not HOST_VISIBLE. */
+    VkMemoryPropertyFlags memory_properties = 0;
+    vmaGetAllocationMemoryProperties(allocator, allocation_, &memory_properties);
+    if (memory_properties & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) {
+      return map();
+    }
+    return true;
   }
 
   return true;
