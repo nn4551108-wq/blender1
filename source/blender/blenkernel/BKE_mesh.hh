@@ -464,20 +464,21 @@ Span<float3> edit_mesh_positions(const Mesh &mesh);
  */
 std::optional<int> mesh_active_face_get(const Mesh &mesh, bool is_sloppy, bool is_selected);
 
-/** Set the default name when adding a color attribute if there is no default yet. */
-void mesh_ensure_default_color_attribute_on_add(Mesh &mesh,
-                                                StringRef name,
-                                                AttrDomain domain,
-                                                bke::AttrType data_type);
-void mesh_ensure_default_uv_attribute_on_add(Mesh &mesh,
-                                             StringRef name,
-                                             AttrDomain domain,
-                                             bke::AttrType data_type);
+/** Set the defaul/active name when adding a color or uv map attribute, if there is no default yet.
+ */
+void mesh_ensure_default_and_active_attributes_on_add(Mesh &mesh,
+                                                      StringRef name,
+                                                      AttrDomain domain,
+                                                      bke::AttrType data_type);
 
 /** Make sure that if there are any uv maps, the active one is set. */
 void mesh_ensure_active_uv_map(Mesh &mesh);
 /** Make sure that if there are any uv maps, the default one is set. */
 void mesh_ensure_default_uv_map(Mesh &mesh);
+/** Make sure that if there are any color attributes, the active one is set. */
+void mesh_ensure_active_color_attribute(Mesh &mesh);
+/** Make sure that if there are any color attributes, the default one is set. */
+void mesh_ensure_default_color_attribute(Mesh &mesh);
 
 void mesh_data_update(Depsgraph &depsgraph,
                       const Scene &scene,

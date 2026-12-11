@@ -193,8 +193,7 @@ static void node_geo_exec(GeoNodeExecParams params)
           if (bke::try_capture_field_on_geometry(component, name, domain, selection, field)) {
             if (component.type() == GeometryComponent::Type::Mesh) {
               Mesh &mesh = *geometry_set.get_mesh_for_write();
-              bke::mesh_ensure_default_color_attribute_on_add(mesh, name, domain, data_type);
-              bke::mesh_ensure_default_uv_attribute_on_add(mesh, name, domain, data_type);
+              bke::mesh_ensure_default_and_active_attributes_on_add(mesh, name, domain, data_type);
             }
             if (component.type() == GeometryComponent::Type::GreasePencil) {
               grease_pencil_add_missing_update_tags(name, geometry_set);

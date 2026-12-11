@@ -614,38 +614,37 @@ bool BKE_mesh_has_custom_loop_normals(Mesh *mesh)
 
 namespace bke {
 
-void mesh_ensure_default_color_attribute_on_add(Mesh &mesh,
-                                                const StringRef name,
-                                                AttrDomain domain,
-                                                bke::AttrType data_type)
+void mesh_ensure_default_and_active_attributes_on_add(Mesh &mesh,
+                                                      const StringRef name,
+                                                      AttrDomain domain,
+                                                      bke::AttrType data_type)
 {
   if (bke::attribute_name_is_anonymous(name)) {
     return;
   }
-  if (!mesh::is_color_attribute({domain, data_type})) {
-    return;
-  }
-  if (mesh.default_color_attribute) {
-    return;
-  }
-  mesh.default_color_attribute = BLI_strdupn(name.data(), name.size());
-}
 
-void mesh_ensure_default_uv_attribute_on_add(Mesh &mesh,
-                                             const StringRef name,
-                                             AttrDomain domain,
-                                             bke::AttrType data_type)
-{
-  if (bke::attribute_name_is_anonymous(name)) {
-    return;
+  BLI_assert(name.size() > 0);
+
+  if (mesh.default_color_attribute == nullptr) {
+    if (mesh::is_color_attribute({domain, data_type})) {
+      mesh.default_color_attribute = BLI_strdupn(name.data(), name.size());
+    }
   }
-  if (!mesh::is_uv_map({domain, data_type})) {
-    return;
+  if (mesh.active_color_attribute == nullptr) {
+    if (mesh::is_color_attribute({domain, data_type})) {
+      mesh.active_color_attribute = BLI_strdupn(name.data(), name.size());
+    }
   }
-  if (!mesh.default_uv_map_name().is_empty()) {
-    return;
+  if (mesh.default_uv_map_name().is_empty()) {
+    if (mesh::is_uv_map({domain, data_type})) {
+      mesh.uv_maps_default_set(name);
+    }
   }
-  mesh.uv_maps_default_set(name);
+  if (mesh.active_uv_map_name().is_empty()) {
+    if (mesh::is_uv_map({domain, data_type})) {
+      mesh.uv_maps_active_set(name);
+    }
+  }
 }
 
 void mesh_ensure_required_data_layers(Mesh &mesh)
@@ -665,6 +664,20 @@ static StringRefNull get_first_uv_map_name(const Mesh &mesh)
   StringRefNull found;
   mesh.attributes().foreach_attribute([&](const AttributeIter &iter) {
     if (iter.domain == AttrDomain::Corner && iter.data_type == AttrType::Float2) {
+      found = iter.name;
+      iter.stop();
+    }
+  });
+  return found;
+}
+
+static StringRefNull get_first_color_attribute_name(const Mesh &mesh)
+{
+  StringRefNull found;
+  mesh.attributes().foreach_attribute([&](const AttributeIter &iter) {
+    if (ELEM(iter.domain, bke::AttrDomain::Corner, bke::AttrDomain::Point) &&
+        ELEM(iter.data_type, bke::AttrType::ColorByte, bke::AttrType::ColorFloat))
+    {
       found = iter.name;
       iter.stop();
     }
@@ -698,6 +711,36 @@ void mesh_ensure_default_uv_map(Mesh &mesh)
   const StringRefNull found = get_first_uv_map_name(mesh);
   if (!found.is_empty()) {
     mesh.uv_maps_default_set(found);
+  }
+}
+
+void mesh_ensure_active_color_attribute(Mesh &mesh)
+{
+  if (mesh.active_color_attribute != nullptr) {
+    return;
+  }
+  if (mesh.default_color_attribute != nullptr) {
+    mesh.active_color_attribute = BLI_strdup(mesh.default_color_attribute);
+    return;
+  }
+  const StringRefNull found = get_first_color_attribute_name(mesh);
+  if (!found.is_empty()) {
+    mesh.active_color_attribute = BLI_strdupn(found.data(), found.size());
+  }
+}
+
+void mesh_ensure_default_color_attribute(Mesh &mesh)
+{
+  if (mesh.default_color_attribute != nullptr) {
+    return;
+  }
+  if (mesh.active_color_attribute != nullptr) {
+    mesh.default_color_attribute = BLI_strdup(mesh.active_color_attribute);
+    return;
+  }
+  const StringRefNull found = get_first_color_attribute_name(mesh);
+  if (!found.is_empty()) {
+    mesh.default_color_attribute = BLI_strdupn(found.data(), found.size());
   }
 }
 
