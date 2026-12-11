@@ -757,7 +757,7 @@ static UvSculptData *uv_sculpt_stroke_init(bContext *C, wmOperator *op, const wm
   BLI_assert(counter + 1 == unique_uvs);
 
   /* Now, on to generate our uv connectivity data */
-  Map<OrderedEdge, int> edge_map;
+  Map<OrderedEdge, bool> edge_map;
   BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
     BM_ITER_ELEM (l, &liter, efa, BM_LOOPS_OF_FACE) {
       int itmp1 = uv_element_offset_from_face_get(
@@ -770,8 +770,10 @@ static UvSculptData *uv_sculpt_stroke_init(bContext *C, wmOperator *op, const wm
         continue;
       }
 
-      int &count = edge_map.lookup_or_add_default(OrderedEdge(uniqueUv[itmp1], uniqueUv[itmp2]));
-      count++;
+      edge_map.add_or_modify(
+          OrderedEdge(uniqueUv[itmp1], uniqueUv[itmp2]),
+          [](bool *is_interior) { *is_interior = false; },
+          [](bool *is_interior) { *is_interior = true; });
     }
   }
 
@@ -788,7 +790,7 @@ static UvSculptData *uv_sculpt_stroke_init(bContext *C, wmOperator *op, const wm
   {
     int i = 0;
     for (const auto item : edge_map.items()) {
-      data->uvedges[i++] = {uint(item.key.v_low), uint(item.key.v_high), item.value > 1};
+      data->uvedges[i++] = {uint(item.key.v_low), uint(item.key.v_high), item.value};
     }
     data->totalUvEdges = edge_map.size();
   }
