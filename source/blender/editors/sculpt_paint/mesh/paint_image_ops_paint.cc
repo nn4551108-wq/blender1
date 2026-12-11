@@ -778,6 +778,7 @@ static void do_brush_action(const Depsgraph &depsgraph,
                                 brush,
                                 ob,
                                 *mode_data->image_data,
+                                mode_data->limit_stroke_opacity,
                                 mask_data,
                                 *mode_data->clone_source,
                                 node_mask);

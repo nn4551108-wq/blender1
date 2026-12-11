@@ -2630,6 +2630,7 @@ void do_3d_image_clone_brush(const Depsgraph &depsgraph,
                              const Brush &brush,
                              Object &ob,
                              ImageData &image_data,
+                             const bool limit_stroke_opacity,
                              ImageData *mask_data,
                              const CloneSourceTexture &source,
                              const IndexMask &node_mask)
@@ -2651,7 +2652,8 @@ void do_3d_image_clone_brush(const Depsgraph &depsgraph,
   const float4x4 source_projection_mat = calc_clone_source_projection(cache);
 
   const PaintBlendSettings blend_settings(brush);
-  const PaintStepContext ctx(depsgraph, paint_settings, brush, ob, mask_data);
+  const PaintStepContext ctx(
+      depsgraph, paint_settings, brush, ob, mask_data, limit_stroke_opacity);
 
   node_mask.foreach_index(
       [&](const int i) {

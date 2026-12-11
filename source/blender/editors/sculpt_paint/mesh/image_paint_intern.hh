@@ -188,6 +188,7 @@ void do_3d_image_clone_brush(const Depsgraph &depsgraph,
                              const Brush &brush,
                              Object &ob,
                              ImageData &image_data,
+                             bool limit_stroke_opacity,
                              ImageData *mask_data,
                              const CloneSourceTexture &source,
                              const IndexMask &node_mask);
