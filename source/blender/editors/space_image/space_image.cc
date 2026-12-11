@@ -94,7 +94,7 @@ static void image_user_refresh_scene(const bContext *C, SpaceImage *sima)
   Scene *scene = CTX_data_scene(C);
   Scene *sequencer_scene = CTX_data_sequencer_scene(C);
   const bool use_sequencer_scene = (sima->flag & SI_RENDER_VIEWER) &&
-                                   sima->render_stage == SI_RENDER_STAGE_SEQUENCE &&
+                                   sima->render_stage == SI_RENDER_STAGE_SEQUENCER &&
                                    sequencer_scene &&
                                    !(scene && RE_seq_render_active(scene, &scene->r));
   sima->iuser_scene = use_sequencer_scene ? sequencer_scene : scene;

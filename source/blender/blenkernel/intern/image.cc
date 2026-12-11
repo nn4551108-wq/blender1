@@ -2880,16 +2880,16 @@ MovieReader *openanim(const char *filepath,
 
 eSpaceImage_RenderStage BKE_image_space_render_stage(const SpaceImage *sima)
 {
-  if (sima->render_stage == SI_RENDER_STAGE_SEQUENCE || sima->iuser_scene == nullptr) {
+  if (sima->render_stage == SI_RENDER_STAGE_SEQUENCER || sima->iuser_scene == nullptr) {
     return sima->render_stage;
   }
 
   /* Rendering a scene that uses the sequencer renders only its strips, not view layers. */
   Scene &scene = *sima->iuser_scene;
   if (RE_seq_render_active(&scene, &scene.r)) {
-    return SI_RENDER_STAGE_SEQUENCE;
+    return SI_RENDER_STAGE_SEQUENCER;
   }
-  if (sima->render_stage != SI_RENDER_STAGE_COMPOSITE) {
+  if (sima->render_stage != SI_RENDER_STAGE_COMPOSITOR) {
     return sima->render_stage;
   }
 
@@ -2897,13 +2897,13 @@ eSpaceImage_RenderStage BKE_image_space_render_stage(const SpaceImage *sima)
                                                          bke::compositor::ExecutionMode::Render) ||
                              bke::compositor::is_enabled(scene,
                                                          bke::compositor::ExecutionMode::Preview);
-  return has_composite ? SI_RENDER_STAGE_COMPOSITE : SI_RENDER_STAGE_LAYERS;
+  return has_composite ? SI_RENDER_STAGE_COMPOSITOR : SI_RENDER_STAGE_LAYERS;
 }
 
 bool BKE_image_space_shows_viewer(const SpaceImage *sima)
 {
   if (!(sima->flag & SI_RENDER_VIEWER) || sima->iuser_scene == nullptr ||
-      BKE_image_space_render_stage(sima) != SI_RENDER_STAGE_COMPOSITE)
+      BKE_image_space_render_stage(sima) != SI_RENDER_STAGE_COMPOSITOR)
   {
     return false;
   }

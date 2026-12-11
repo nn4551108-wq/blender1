@@ -65,7 +65,7 @@ void ED_space_image_set(Main *bmain, SpaceImage *sima, Image *ima, bool automati
     }
     ED_space_image_render_viewer_set(sima, true);
     if (ima->type == IMA_TYPE_COMPOSITE) {
-      sima->render_stage = SI_RENDER_STAGE_COMPOSITE;
+      sima->render_stage = SI_RENDER_STAGE_COMPOSITOR;
       sima->render_display_compositor = SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER;
     }
     else if (BKE_image_space_shows_viewer(sima)) {
@@ -126,7 +126,7 @@ void ED_space_image_render_viewer_set(SpaceImage *sima, const bool render_viewer
     }
 
     /* Run the compositor when the viewer becomes visible, it's not computed while hidden. */
-    if (sima->render_stage == SI_RENDER_STAGE_COMPOSITE &&
+    if (sima->render_stage == SI_RENDER_STAGE_COMPOSITOR &&
         sima->render_display_compositor == SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER &&
         sima->iuser_scene)
     {
@@ -151,7 +151,7 @@ void ED_space_image_render_viewer_update(SpaceImage *sima)
 
   const eSpaceImage_RenderStage stage = BKE_image_space_render_stage(sima);
   flag |= (stage == SI_RENDER_STAGE_LAYERS) ? IMA_SHOW_RENDER_LAYERS : IMA_SHOW_RENDER_OUTPUT;
-  SET_FLAG_FROM_TEST(flag, stage == SI_RENDER_STAGE_SEQUENCE, IMA_SHOW_SEQUENCER_SCENE);
+  SET_FLAG_FROM_TEST(flag, stage == SI_RENDER_STAGE_SEQUENCER, IMA_SHOW_SEQUENCER_SCENE);
 }
 
 void ED_space_image_viewer_activate(Main *bmain)
@@ -175,7 +175,7 @@ void ED_space_image_viewer_activate(Main *bmain)
       if ((sima->flag & SI_RENDER_VIEWER) == 0) {
         continue;
       }
-      if (sima->render_stage == SI_RENDER_STAGE_COMPOSITE &&
+      if (sima->render_stage == SI_RENDER_STAGE_COMPOSITOR &&
           sima->render_display_compositor == SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER)
       {
         found_sima_with_viewer = true;
@@ -189,7 +189,7 @@ void ED_space_image_viewer_activate(Main *bmain)
       continue;
     }
 
-    sima_without_viewer->render_stage = SI_RENDER_STAGE_COMPOSITE;
+    sima_without_viewer->render_stage = SI_RENDER_STAGE_COMPOSITOR;
     sima_without_viewer->render_display_compositor = SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER;
     ED_space_image_render_viewer_update(sima_without_viewer);
     if (sima_without_viewer->iuser_scene == nullptr) {

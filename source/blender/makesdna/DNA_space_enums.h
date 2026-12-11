@@ -805,11 +805,11 @@ enum eSpaceImage_SubType {
 /** #SpaceImage.render_stage */
 enum eSpaceImage_RenderStage : char {
   /** Output of the compositor. */
-  SI_RENDER_STAGE_COMPOSITE = 0,
+  SI_RENDER_STAGE_COMPOSITOR = 0,
   /** Render layers and passes, before compositing. */
   SI_RENDER_STAGE_LAYERS = 1,
   /** Output of the sequencer. */
-  SI_RENDER_STAGE_SEQUENCE = 2,
+  SI_RENDER_STAGE_SEQUENCER = 2,
 };
 
 /** #SpaceImage.render_display_compositor */

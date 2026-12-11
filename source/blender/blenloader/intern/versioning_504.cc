@@ -60,7 +60,7 @@ static void version_image_editor_render_viewer(Main &bmain)
           }
           sima.mode = SI_MODE_VIEW;
           sima.flag |= SI_RENDER_VIEWER;
-          sima.render_stage = SI_RENDER_STAGE_COMPOSITE;
+          sima.render_stage = SI_RENDER_STAGE_COMPOSITOR;
           sima.render_display_compositor = (sima.image->type == IMA_TYPE_COMPOSITE) ?
                                                SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER :
                                                SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT;

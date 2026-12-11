@@ -979,7 +979,7 @@ class IMAGE_HT_header(Header):
             sub.ui_units_x = 5.5
             sub.prop(sima, "render_stage", text="")
 
-        if stage == 'COMPOSITE':
+        if stage == 'COMPOSITOR':
             sub = row.row(align=True)
             sub.ui_units_x = 6.5
             sub.prop(sima, "render_display_compositor", text="")

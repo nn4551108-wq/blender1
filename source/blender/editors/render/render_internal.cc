@@ -606,10 +606,10 @@ static void render_image_restore_scene_and_layer(RenderJob *rj)
 
             /* Automatically show scene we just rendered. */
             if (rj->use_sequencer_scene) {
-              sima->render_stage = SI_RENDER_STAGE_SEQUENCE;
+              sima->render_stage = SI_RENDER_STAGE_SEQUENCER;
             }
-            else if (sima->render_stage == SI_RENDER_STAGE_SEQUENCE) {
-              sima->render_stage = SI_RENDER_STAGE_COMPOSITE;
+            else if (sima->render_stage == SI_RENDER_STAGE_SEQUENCER) {
+              sima->render_stage = SI_RENDER_STAGE_COMPOSITOR;
             }
             ED_space_image_render_viewer_update(sima);
 

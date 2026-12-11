@@ -662,7 +662,7 @@ bool is_compositor_viewer_visible(const ScrArea &area)
   if (space_link->spacetype == SPACE_IMAGE) {
     const SpaceImage *space_image = reinterpret_cast<const SpaceImage *>(space_link);
     return (space_image->flag & SI_RENDER_VIEWER) &&
-           BKE_image_space_render_stage(space_image) == SI_RENDER_STAGE_COMPOSITE &&
+           BKE_image_space_render_stage(space_image) == SI_RENDER_STAGE_COMPOSITOR &&
            space_image->render_display_compositor != SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT;
   }
 

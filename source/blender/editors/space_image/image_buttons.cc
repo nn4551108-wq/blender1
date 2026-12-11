@@ -131,10 +131,10 @@ static const char *ui_imageuser_layer_fake_name(RenderResult *rr, const ImageUse
     return nullptr;
   }
   if (ibuf->float_data()) {
-    return IFACE_("Composite");
+    return IFACE_("Compositor");
   }
   if (ibuf->byte_data()) {
-    return IFACE_("Sequence");
+    return IFACE_("Sequencer");
   }
   return nullptr;
 }

@@ -335,13 +335,13 @@ const EnumPropertyItem rna_enum_space_image_render_stage_items[] = {
      ICON_RENDERLAYERS,
      "Layers",
      "Display render layers and passes, as rendered before compositing"},
-    {SI_RENDER_STAGE_COMPOSITE,
-     "COMPOSITE",
+    {SI_RENDER_STAGE_COMPOSITOR,
+     "COMPOSITOR",
      ICON_NODE_COMPOSITING,
-     "Composite",
+     "Compositor",
      "Display the compositor output or a viewer node"},
-    {SI_RENDER_STAGE_SEQUENCE,
-     "SEQUENCE",
+    {SI_RENDER_STAGE_SEQUENCER,
+     "SEQUENCER",
      ICON_SEQUENCE,
      "Sequencer",
      "Display the sequencer output"},
@@ -2060,7 +2060,7 @@ static PointerRNA rna_SpaceImageEditor_uvedit_get(PointerRNA *ptr)
 static void rna_SpaceImageEditor_viewer_tag_update(SpaceImage *sima)
 {
   /* Run the compositor when the viewer becomes visible, to create and fill the viewer image. */
-  if ((sima->flag & SI_RENDER_VIEWER) && sima->render_stage == SI_RENDER_STAGE_COMPOSITE &&
+  if ((sima->flag & SI_RENDER_VIEWER) && sima->render_stage == SI_RENDER_STAGE_COMPOSITOR &&
       sima->render_display_compositor == SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER &&
       sima->iuser_scene)
   {
@@ -2147,7 +2147,7 @@ static bool rna_SpaceImageEditor_has_render_stages_get(PointerRNA *ptr)
 {
   /* The stage menu is shown unless render layers are the only stage. */
   const SpaceImage *sima = ptr->data_as<SpaceImage>();
-  if (sima->render_stage == SI_RENDER_STAGE_SEQUENCE) {
+  if (sima->render_stage == SI_RENDER_STAGE_SEQUENCER) {
     return true;
   }
 
@@ -2179,7 +2179,7 @@ static const EnumPropertyItem *rna_SpaceImageEditor_render_stage_itemf(bContext 
 
   if (rna_SpaceImageEditor_uses_sequencer(CTX_data_scene(C))) {
     RNA_enum_items_add_value(
-        &items, &totitem, rna_enum_space_image_render_stage_items, SI_RENDER_STAGE_SEQUENCE);
+        &items, &totitem, rna_enum_space_image_render_stage_items, SI_RENDER_STAGE_SEQUENCER);
     RNA_enum_item_end(&items, &totitem);
     *r_free = true;
     return items;
@@ -2190,18 +2190,18 @@ static const EnumPropertyItem *rna_SpaceImageEditor_render_stage_itemf(bContext 
 
   /* Only offer the composite when the scene has compositing. */
   if (rna_SpaceImageEditor_has_composite(CTX_data_scene(C)) ||
-      BKE_image_space_render_stage(sima) == SI_RENDER_STAGE_COMPOSITE)
+      BKE_image_space_render_stage(sima) == SI_RENDER_STAGE_COMPOSITOR)
   {
     RNA_enum_items_add_value(
-        &items, &totitem, rna_enum_space_image_render_stage_items, SI_RENDER_STAGE_COMPOSITE);
+        &items, &totitem, rna_enum_space_image_render_stage_items, SI_RENDER_STAGE_COMPOSITOR);
   }
 
   /* Only offer the sequencer output when there is a sequencer scene with strips. */
   if (rna_SpaceImageEditor_has_sequencer(CTX_data_sequencer_scene(C)) ||
-      sima->render_stage == SI_RENDER_STAGE_SEQUENCE)
+      sima->render_stage == SI_RENDER_STAGE_SEQUENCER)
   {
     RNA_enum_items_add_value(
-        &items, &totitem, rna_enum_space_image_render_stage_items, SI_RENDER_STAGE_SEQUENCE);
+        &items, &totitem, rna_enum_space_image_render_stage_items, SI_RENDER_STAGE_SEQUENCER);
   }
 
   RNA_enum_item_end(&items, &totitem);
@@ -2314,10 +2314,10 @@ static void rna_SpaceImageEditor_show_sequencer_scene_set(PointerRNA *ptr, bool 
   /* In the Render Viewer, the sequencer scene is shown in the sequence stage. */
   if (sima->flag & SI_RENDER_VIEWER) {
     if (value) {
-      sima->render_stage = SI_RENDER_STAGE_SEQUENCE;
+      sima->render_stage = SI_RENDER_STAGE_SEQUENCER;
     }
-    else if (sima->render_stage == SI_RENDER_STAGE_SEQUENCE) {
-      sima->render_stage = SI_RENDER_STAGE_COMPOSITE;
+    else if (sima->render_stage == SI_RENDER_STAGE_SEQUENCER) {
+      sima->render_stage = SI_RENDER_STAGE_COMPOSITOR;
     }
     ED_space_image_render_viewer_update(sima);
     return;
