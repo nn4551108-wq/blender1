@@ -2790,7 +2790,7 @@ void do_3d_image_blur_brush(const Depsgraph &depsgraph,
   blur_source_texture(source, brush.blur_kernel_radius, brush.blur_mode);
 
   const PaintBlendSettings blend_settings(brush);
-  const PaintStepContext ctx(depsgraph, paint_settings, brush, ob, mask_data);
+  const PaintStepContext ctx(depsgraph, paint_settings, brush, ob, mask_data, false);
 
   node_mask.foreach_index(
       [&](const int i) {
@@ -2799,7 +2799,7 @@ void do_3d_image_blur_brush(const Depsgraph &depsgraph,
       },
       exec_mode::grain_size(1));
 
-  finish_paint_step(ob, image_data, nodes, pixel_nodes, node_mask);
+  finish_paint_step(ob, image_data, false, nodes, pixel_nodes, node_mask);
 }
 }  // namespace ed::sculpt_paint::image
 }  // namespace blender
