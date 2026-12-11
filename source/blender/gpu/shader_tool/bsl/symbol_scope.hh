@@ -47,6 +47,26 @@ struct SymbolMap : unordered_map<string, pair<SourceLocation, SymbolT *>> {
     return pair<SymbolT *, bool>(it->second.second, success);
   }
 
+  pair<SymbolT *, bool> insert_override(SymbolT *sym)
+  {
+    auto [it, success] = this->insert_or_assign(sym->identifier,
+                                                pair<SourceLocation, SymbolT *>(sym->loc, sym));
+    return pair<SymbolT *, bool>(it->second.second, success);
+  }
+
+  pair<SymbolT *, bool> insert_override(const string &id, SymbolT *sym)
+  {
+    auto [it, success] = this->insert_or_assign(id,
+                                                pair<SourceLocation, SymbolT *>(sym->loc, sym));
+    return pair<SymbolT *, bool>(it->second.second, success);
+  }
+
+  pair<SymbolT *, bool> insert_override(const string &id, SymbolT *sym, SourceLocation loc)
+  {
+    auto [it, success] = this->insert_or_assign(id, pair<SourceLocation, SymbolT *>(loc, sym));
+    return pair<SymbolT *, bool>(it->second.second, success);
+  }
+
   SymbolT *operator[](const string &k)
   {
 
@@ -92,39 +112,39 @@ struct SymbolScope : Symbol {
   /* Root constructor. */
   SymbolScope(ast::LocalScope decl) : Symbol("", "", decl.back(), nullptr) {}
 
-  SymbolScope(SymbolScope *parent, Token tok, const string &id, Type type)
-      : Symbol(id, id, tok, parent), type(type)
+  SymbolScope(SymbolScope &parent, Token tok, const string &id, Type type)
+      : Symbol(id, id, tok, &parent), type(type)
   {
   }
 
-  SymbolScope(SymbolScope *parent, ast::LocalScope decl)
-      : SymbolScope(parent, decl.front(), parent->unique_id(), LOCAL)
+  SymbolScope(SymbolScope &parent, ast::LocalScope decl)
+      : SymbolScope(parent, decl.front(), parent.unique_id(), LOCAL)
   {
   }
 
-  SymbolScope(SymbolScope *parent, ast::Id id, Type type)
+  SymbolScope(SymbolScope &parent, ast::Id id, Type type)
       : SymbolScope(parent, id.front(), string(id.str()), type)
   {
   }
 
-  SymbolVariable *lookup_variable(const SymbolTable &table, ast::IdQualified id) const;
+  SymbolVariable &lookup_variable(const SymbolTable &table, ast::IdQualified id) const;
 
-  Result<SymbolFunction *> lookup_function(const SymbolTable &table,
+  Result<SymbolFunction &> lookup_function(const SymbolTable &table,
                                            ast::IdQualified id,
                                            optional<SourceLocation> loc = nullopt) const;
 
   template<typename ArgOrParamList>
-  Result<SymbolFunction *> lookup_function(const SymbolTable &table,
+  Result<SymbolFunction &> lookup_function(const SymbolTable &table,
                                            ast::IdQualified id,
                                            ArgOrParamList params,
                                            const SymbolScope &arguments_scope,
                                            optional<SourceLocation> loc = nullopt) const;
 
-  Result<SymbolClass *> lookup_class(const SymbolTable &table,
+  Result<SymbolClass &> lookup_class(const SymbolTable &table,
                                      ast::IdQualified id,
                                      optional<SourceLocation> loc = nullopt) const;
 
-  Result<SymbolClass *> lookup_class(const SymbolTable &table,
+  Result<SymbolClass &> lookup_class(const SymbolTable &table,
                                      ast::Id id,
                                      ast::Id last,
                                      optional<SourceLocation> loc = nullopt) const;
@@ -135,19 +155,17 @@ struct SymbolScope : Symbol {
   SymbolClass *lookup_class(string id) const;
 
   /* Doesn't match last template in identifier. */
-  SymbolFunction *lookup_function_base(const SymbolTable &table, ast::IdQualified id) const;
-  SymbolClass *lookup_class_base(const SymbolTable &table, ast::IdQualified id) const;
+  SymbolFunction &lookup_function_base(const SymbolTable &table, ast::IdQualified id) const;
+  SymbolClass &lookup_class_base(const SymbolTable &table, ast::IdQualified id) const;
 
   std::pair<ast::FuncForwardDecl, SymbolFunction *> lookup_function_forward_decl(
       ast::FuncDecl decl) const;
 
   void print() const;
 
-  const SymbolScope *root_scope() const;
-  SymbolScope *root_scope();
-
   /* Can be null if this is not a class. */
   SymbolClass *as_class();
+  const SymbolClass *as_class() const;
   /* Can be null if this is not a function. */
   SymbolFunction *as_function();
   const SymbolFunction *as_function() const;
@@ -163,8 +181,13 @@ struct SymbolScope : Symbol {
   bool variable_emplace(string id, SymbolVariable *var);
   /* Returns true if redefined symbol. */
   bool variable_emplace(SymbolVariable *var);
+  /* Returns true if redefined symbol. Replace existing symbol. */
+  bool variable_override(string id, SymbolVariable *var);
+  /* Returns true if redefined symbol. Replace existing symbol. */
+  bool variable_override(SymbolVariable *var);
 
   vector<SymbolVariable *> non_static_variables_in_declaration_order() const;
+  vector<SymbolFunction *> functions_in_declaration_order() const;
 
   /* Return the N'th anonymous child scope or nullptr if not existing. */
   SymbolScope *child_scope(int n);

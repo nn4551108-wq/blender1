@@ -1003,7 +1003,7 @@ static void PE_update_mirror_cache(Object *ob, ParticleSystem *psys)
     mul_v3_m4v3(positions[p], mat, key->co);
   }
 
-  const KDTreeNew<float3> tree(positions);
+  const KDTree<float3> tree(positions);
 
   /* lookup particles and set in mirror cache */
   if (!edit->mirror_cache) {
@@ -1016,7 +1016,7 @@ static void PE_update_mirror_cache(Object *ob, ParticleSystem *psys)
     co[0] = -co[0];
 
     float distance_sq;
-    index = tree.find_nearest(co, &distance_sq);
+    index = tree.find_nearest(co, std::numeric_limits<float>::max(), &distance_sq);
 
     /* this needs a custom threshold still, duplicated for editmode mirror */
     if (index != -1 && index != p && (distance_sq <= math::square(0.0002f))) {
@@ -1478,7 +1478,7 @@ void recalc_emitter_field(Depsgraph * /*depsgraph*/, Object * /*ob*/, ParticleSy
     normalize_v3(nor);
   }
 
-  edit->emitter_field = MEM_new<KDTreeNew<float3>>(__func__, Span(edit->emitter_cos, totface));
+  edit->emitter_field = MEM_new<KDTree<float3>>(__func__, Span(edit->emitter_cos, totface));
 }
 
 static void PE_update_selection(Depsgraph *depsgraph, Scene *scene, Object *ob, int useflag)
@@ -2342,7 +2342,6 @@ static void pe_select_cache_init_with_generic_userdata(bContext *C, wmGenericUse
   PEData *data = MEM_new_zeroed<PEData>(__func__);
   wm_userdata->data = data;
   wm_userdata->free_fn = pe_select_cache_free_generic_userdata;
-  wm_userdata->use_free = true;
   PE_set_view3d_data(C, data);
 }
 
@@ -3214,7 +3213,7 @@ static wmOperatorStatus remove_doubles_exec(bContext *C, wmOperator *op)
   PTCacheEdit *edit = PE_get_current(depsgraph, scene, ob);
   ParticleSystem *psys = edit->psys;
   ParticleSystemModifierData *psmd_eval;
-  std::array<KDTreeNew<float3>::Nearest, 10> nearest;
+  std::array<KDTree<float3>::Nearest, 10> nearest;
   POINT_P;
   float mat[4][4], threshold = RNA_float_get(op->ptr, "threshold");
   int n, totn, removed, totremoved;
@@ -3239,11 +3238,11 @@ static wmOperatorStatus remove_doubles_exec(bContext *C, wmOperator *op)
       selected.append(p);
     }
 
-    const KDTreeNew<float3> tree(positions, selected.as_span());
+    const KDTree<float3> tree(positions, selected.as_span());
 
     /* tag particles to be removed */
     LOOP_SELECTED_POINTS {
-      totn = tree.find_nearest_n(positions[p], nearest);
+      totn = tree.find_nearest_n(positions[p], std::numeric_limits<float>::max(), nearest);
 
       for (n = 0; n < totn; n++) {
         /* this needs a custom threshold still */
@@ -3322,7 +3321,7 @@ static wmOperatorStatus weight_set_exec(bContext *C, wmOperator *op)
 
     LOOP_SELECTED_KEYS {
       hkey = pa->hair + k;
-      hkey->weight = interpf(weight, hkey->weight, factor);
+      hkey->weight = math::interpolate(hkey->weight, weight, factor);
     }
   }
 
@@ -3401,11 +3400,11 @@ static void toggle_particle_cursor(Scene *scene, bool enable)
   ParticleEditSettings *pset = PE_settings(scene);
 
   if (pset->paintcursor && !enable) {
-    WM_paint_cursor_end(static_cast<wmPaintCursor *>(pset->paintcursor));
+    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(pset->paintcursor));
     pset->paintcursor = nullptr;
   }
   else if (enable) {
-    pset->paintcursor = WM_paint_cursor_activate(
+    pset->paintcursor = WM_cursor_overlay_activate(
         SPACE_VIEW3D, RGN_TYPE_WINDOW, PE_poll_view3d, brush_drawcursor, nullptr);
   }
 }
@@ -4478,7 +4477,7 @@ static int brush_add(const bContext *C, PEData *data, short number)
     int newtotpart = totpart + n;
     float hairmat[4][4];
     Array<float3> tree_positions;
-    std::optional<KDTreeNew<float3>> tree;
+    std::optional<KDTree<float3>> tree;
     ParticleData *pa, *new_pars = MEM_new_array<ParticleData>(newtotpart, "ParticleData new");
     PTCacheEditPoint *point, *new_points = MEM_new_array_zeroed<PTCacheEditPoint>(
                                  newtotpart, "PTCacheEditPoint array new");
@@ -4559,7 +4558,7 @@ static int brush_add(const bContext *C, PEData *data, short number)
         ParticleData *ppa;
         HairKey *thkey;
         ParticleKey key3[3];
-        std::array<KDTreeNew<float3>::Nearest, 3> ptn;
+        std::array<KDTree<float3>::Nearest, 3> ptn;
         int w, maxw;
         float maxd, totw = 0.0, weight[3];
 
@@ -4574,7 +4573,7 @@ static int brush_add(const bContext *C, PEData *data, short number)
                             nullptr,
                             nullptr,
                             nullptr);
-        maxw = tree->find_nearest_n(co1, ptn);
+        maxw = tree->find_nearest_n(co1, std::numeric_limits<float>::max(), ptn);
 
         maxd = std::sqrt(ptn[maxw - 1].distance_sq);
 

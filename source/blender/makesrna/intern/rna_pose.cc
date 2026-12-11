@@ -283,13 +283,16 @@ static void rna_PoseChannel_name_set(PointerRNA *ptr, const char *value)
   bPoseChannel *pchan = static_cast<bPoseChannel *>(ptr->data);
   char oldname[sizeof(pchan->name)], newname[sizeof(pchan->name)];
 
+  Main *bmain = ob->id.owner_bmain_for_write();
+  if (!bmain) {
+    return;
+  }
+
   /* need to be on the stack */
   STRNCPY_UTF8(newname, value);
   STRNCPY(oldname, pchan->name); /* Allow non UTF8 encoding for the old name. */
 
-  BLI_assert(BKE_id_is_in_global_main(&ob->id));
-  BLI_assert(BKE_id_is_in_global_main(ob->data));
-  ED_armature_bone_rename(G_MAIN, id_cast<bArmature *>(ob->data), oldname, newname);
+  ED_armature_bone_rename(bmain, id_cast<bArmature *>(ob->data), oldname, newname);
 }
 
 /* See rna_Bone_update_renamed() */
@@ -437,6 +440,25 @@ static void rna_PoseChannel_constraints_remove(
   }
 }
 
+static void rna_PoseChannel_constraints_remove_constraints(ID *id,
+                                                           bPoseChannel *pchan,
+                                                           Main *bmain,
+                                                           ReportList *reports,
+                                                           const int *indices_ptr,
+                                                           const int indices_num)
+{
+  Object *ob = id_cast<Object *>(id);
+  ListBaseT<bConstraint> *constraints = &pchan->constraints;
+
+  if (!indices_ptr || indices_num == 0) {
+    ed::object::constraint_remove_all(bmain, ob, constraints);
+    return;
+  }
+
+  Span<int> indices(indices_ptr, indices_num);
+  ed::object::constraint_remove(bmain, ob, constraints, reports, indices);
+}
+
 static void rna_PoseChannel_constraints_move(
     ID *id, bPoseChannel *pchan, Main *bmain, ReportList *reports, int from, int to)
 {
@@ -515,7 +537,9 @@ bool rna_PoseChannel_constraints_override_apply(Main *bmain,
   BKE_constraint_unique_name(con_dst, &pchan_dst->constraints);
 
   //  printf("%s: We inserted a constraint...\n", __func__);
-  RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+  if (bmain) {
+    RNA_property_update_main(bmain, nullptr, ptr_dst, prop_dst);
+  }
   return true;
 }
 
@@ -825,6 +849,24 @@ static void rna_def_pose_channel_constraints(BlenderRNA *brna, PropertyRNA *cpro
   parm = RNA_def_pointer(func, "constraint", "Constraint", "", "Removed constraint");
   RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
   RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+
+  func = RNA_def_function(
+      srna, "remove_constraints", "rna_PoseChannel_constraints_remove_constraints");
+  RNA_def_function_ui_description(func,
+                                  "Remove multiple constraints from this object specified by "
+                                  "indices. If no indices are provided, remove all constraints.");
+  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN | FUNC_USE_REPORTS);
+  parm = RNA_def_int_array(func,
+                           "indices",
+                           1,
+                           nullptr,
+                           INT_MIN,
+                           INT_MAX,
+                           "Indices",
+                           "The indices of the constraints to remove",
+                           0,
+                           INT_MAX);
+  RNA_def_parameter_flags(parm, PROP_DYNAMIC, ParameterFlag(0));
 
   func = RNA_def_function(srna, "move", "rna_PoseChannel_constraints_move");
   RNA_def_function_ui_description(func, "Move a constraint to a different position");
@@ -1314,6 +1356,7 @@ static void rna_def_pose_channel(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_OBJECT | ND_POSE, "rna_Pose_update");
 
   prop = RNA_def_property(srna, "color", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "BoneColor");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
@@ -1447,6 +1490,7 @@ static void rna_def_pose_itasc(BlenderRNA *brna)
   prop = RNA_def_property(srna, "reiteration_method", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "flag");
   RNA_def_property_enum_items(prop, prop_itasc_reiteration_items);
+  RNA_def_property_enum_default(prop, ITASC_INITIAL_REITERATION);
   RNA_def_property_ui_text(prop,
                            "Reiteration",
                            "Defines if the solver is allowed to reiterate (converge until "

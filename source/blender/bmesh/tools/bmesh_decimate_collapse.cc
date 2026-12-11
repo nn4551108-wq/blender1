@@ -420,7 +420,7 @@ static int *bm_edge_symmetry_map(BMesh *bm, uint symmetry_axis, float limit)
     edge_symmetry_map[i] = -1;
   }
 
-  const KDTreeNew<float3> tree(edge_centers);
+  const KDTree<float3> tree(edge_centers);
 
   sym_data.etable = etable;
   sym_data.limit_sq = limit_sq;
@@ -1199,7 +1199,7 @@ static bool bm_decim_edge_collapse(BMesh *bm,
     int i;
 
     if (vweights) {
-      float v_other_weight = interpf(
+      float v_other_weight = math::interpolate(
           vweights[v_other_index], vweights[v_clear_index], customdata_fac);
       CLAMP(v_other_weight, 0.0f, 1.0f);
       vweights[v_other_index] = v_other_weight;

@@ -90,7 +90,7 @@ bool ED_select_similar_compare_float(const float delta,
   }
 }
 
-bool ED_select_similar_compare_float_tree(const KDTreeNew<float> &tree,
+bool ED_select_similar_compare_float_tree(const KDTree<float> &tree,
                                           const float length,
                                           const float thresh,
                                           const eSimilarCmp compare)
@@ -202,7 +202,7 @@ std::string ED_select_pick_get_name(wmOperatorType * /*ot*/, PointerRNA *ptr)
 std::string ED_select_circle_get_name(wmOperatorType * /*ot*/, PointerRNA *ptr)
 {
   /* Matches options in #WM_operator_properties_select_operation_simple */
-  const eSelectOp sel_op = eSelectOp(RNA_enum_get(ptr, "mode"));
+  const eSelectOp sel_op = RNA_enum_get<eSelectOp>(ptr, "mode");
   switch (sel_op) {
     case SEL_OP_ADD:
       return CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Circle Select (Extend)");

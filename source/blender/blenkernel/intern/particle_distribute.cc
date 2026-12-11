@@ -16,7 +16,6 @@
 #include "BLI_kdtree_new.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_rand_c.hh"
-#include "BLI_sort.hh"
 #include "BLI_task_c.hh"
 #include "BLI_utildefines.hh"
 
@@ -502,13 +501,13 @@ static void distribute_from_verts_exec(ParticleTask *thread, ParticleData *pa, i
 
 #if ONLY_WORKING_WITH_PA_VERTS
   if (ctx->tree) {
-    std::array<KDTreeNew<float3>::Nearest, 3> ptn;
+    std::array<KDTree<float3>::Nearest, 3> ptn;
     int w, maxw;
 
     psys_particle_on_dm(
         ctx->mesh, from, pa->num, pa->num_dmcache, pa->fuv, pa->foffset, co1, 0, 0, 0, orco1, 0);
     BKE_mesh_orco_verts_transform(ob->data, &orco1, 1, true);
-    maxw = ctx->tree->find_nearest_n(orco1, ptn);
+    maxw = ctx->tree->find_nearest_n(orco1, std::numeric_limits<float>::max(), ptn);
 
     for (w = 0; w < maxw; w++) {
       pa->verts[w] = ptn->num;
@@ -724,7 +723,7 @@ static void distribute_children_exec(ParticleTask *thread, ChildParticle *cpa, i
   cpa->num = ctx->index[p];
 
   if (ctx->tree) {
-    std::array<KDTreeNew<float3>::Nearest, 3> ptn;
+    std::array<KDTree<float3>::Nearest, 3> ptn;
     int w, maxw;  //, do_seams;
     float maxd /* , mind, dd */, totw = 0.0f;
     int parent[10];
@@ -742,7 +741,7 @@ static void distribute_children_exec(ParticleTask *thread, ChildParticle *cpa, i
                         nullptr,
                         orco1);
     BKE_mesh_orco_verts_transform(id_cast<Mesh *>(ob->data), &orco1, 1, true);
-    maxw = ctx->tree->find_nearest_n(orco1, ptn);
+    maxw = ctx->tree->find_nearest_n(orco1, std::numeric_limits<float>::max(), ptn);
 
     maxd = std::sqrt(ptn[maxw - 1].distance_sq);
 
@@ -832,31 +831,6 @@ static void exec_distribute_child(TaskPool *__restrict /*pool*/, void *taskdata)
   }
 }
 
-static int distribute_compare_orig_index(const void *p1, const void *p2, void *user_data)
-{
-  const int *orig_index = static_cast<const int *>(user_data);
-  int index1 = orig_index[*static_cast<const int *>(p1)];
-  int index2 = orig_index[*static_cast<const int *>(p2)];
-
-  if (index1 < index2) {
-    return -1;
-  }
-  if (index1 == index2) {
-    /* This pointer comparison appears to make #qsort stable for GLIBC,
-     * and apparently on SOLARIS too, makes the renders reproducible. */
-    if (p1 < p2) {
-      return -1;
-    }
-    if (p1 == p2) {
-      return 0;
-    }
-
-    return 1;
-  }
-
-  return 1;
-}
-
 static void distribute_invalid(ParticleSimulationData *sim, int from)
 {
   Scene *scene = sim->scene;
@@ -901,7 +875,7 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
   ParticleSettings *part;
   ParticleSeam *seams = nullptr;
   float3 *tree_positions = nullptr;
-  KDTreeNew<float3> *tree = nullptr;
+  KDTree<float3> *tree = nullptr;
   Mesh *mesh = nullptr;
   float *jit = nullptr;
   int i, p = 0;
@@ -1003,7 +977,7 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
       tree_positions[p] = orco;
     }
 
-    tree = MEM_new<KDTreeNew<float3>>(__func__, Span(tree_positions, totpart));
+    tree = MEM_new<KDTree<float3>>(__func__, Span(tree_positions, totpart));
 
     totpart = psys_get_tot_child(scene, psys, use_render_params);
     cfrom = from = PART_FROM_FACE;
@@ -1045,7 +1019,7 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
         tree_positions[p] = co;
       }
 
-      tree = MEM_new<KDTreeNew<float3>>(__func__, Span(tree_positions, totvert));
+      tree = MEM_new<KDTree<float3>>(__func__, Span(tree_positions, totvert));
     }
   }
 
@@ -1275,11 +1249,10 @@ static int psys_thread_context_init_distribute(ParticleThreadContext *ctx,
     }
 
     if (orig_index) {
-      BLI_qsort_r(particle_element,
-                  totpart,
-                  sizeof(int),
-                  distribute_compare_orig_index,
-                  (void *)orig_index);
+      /* Stable sort for reproducible results when particle share the same original index. */
+      std::stable_sort(particle_element,
+                       particle_element + totpart,
+                       [&](const int a, const int b) { return orig_index[a] < orig_index[b]; });
     }
   }
 

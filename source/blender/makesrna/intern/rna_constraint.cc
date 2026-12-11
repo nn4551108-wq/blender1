@@ -286,6 +286,7 @@ static const EnumPropertyItem euler_order_items[] = {
 #  include "BKE_animsys.hh"
 #  include "BKE_constraint.h"
 #  include "BKE_context.hh"
+#  include "BKE_dynamic_override.hh"
 #  include "BKE_global.hh"
 #  include "BKE_lib_id.hh"
 
@@ -441,13 +442,26 @@ static void rna_Constraint_name_set(PointerRNA *ptr, const char *value)
     }
   }
 
-  /* fix all the animation data which may link to this */
-  BKE_animdata_fix_paths(*ptr->owner_id,
-                         "constraints",
-                         RNA_path_name_to_infix(oldname),
-                         RNA_path_name_to_infix(con->name),
-                         /*verify_paths=*/true,
-                         *G_MAIN);
+  /* fix all the animation data and dynoverrides which may link to this */
+  if (Main *bmain = ptr->owner_id->owner_bmain_for_write()) {
+    const std::string old_infix = RNA_path_name_to_infix(oldname);
+    const std::string new_infix = RNA_path_name_to_infix(con->name);
+    BKE_animdata_fix_paths(*ptr->owner_id,
+                           "constraints",
+                           old_infix,
+                           new_infix,
+                           /*verify_paths=*/true,
+                           *bmain);
+    bke::dynoverride::fix_rna_paths_rename(*bmain,
+                                           *ptr->owner_id,
+                                           "constraints",
+                                           old_infix,
+                                           new_infix,
+                                           0,
+                                           0,
+                                           /*verify_paths=*/true,
+                                           /*infix_is_name=*/false);
+  }
 }
 
 static std::optional<std::string> rna_Constraint_do_compute_path(Object *ob, bConstraint *con)
@@ -465,12 +479,12 @@ static std::optional<std::string> rna_Constraint_do_compute_path(Object *ob, bCo
   if (pchan) {
     char name_esc_pchan[sizeof(pchan->name) * 2];
     char name_esc_const[sizeof(con->name) * 2];
-    BLI_str_escape(name_esc_pchan, pchan->name, sizeof(name_esc_pchan));
-    BLI_str_escape(name_esc_const, con->name, sizeof(name_esc_const));
+    BLI_str_escape(name_esc_pchan, pchan->name);
+    BLI_str_escape(name_esc_const, con->name);
     return fmt::format("pose.bones[\"{}\"].constraints[\"{}\"]", name_esc_pchan, name_esc_const);
   }
   char name_esc_const[sizeof(con->name) * 2];
-  BLI_str_escape(name_esc_const, con->name, sizeof(name_esc_const));
+  BLI_str_escape(name_esc_const, con->name);
   return fmt::format("constraints[\"{}\"]", name_esc_const);
 }
 

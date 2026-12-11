@@ -18,6 +18,7 @@
 
 #include "MEM_guardedalloc.h"
 
+#include "DNA_dynamic_override_types.h"
 #include "DNA_listBase.h"
 #include "DNA_object_types.h"
 #include "DNA_scene_types.h"
@@ -35,6 +36,7 @@
 
 #include "BKE_animsys.hh"
 #include "BKE_context.hh"
+#include "BKE_dynamic_override.hh"
 #include "BKE_idprop.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
@@ -429,13 +431,13 @@ static void block_bounds_calc_text(Block *block, float offset)
   std::unique_ptr<Button> *col_bt;
   int i = 0, j, x1addval = offset;
 
-  fontstyle_set(&style->widget);
+  const BLFStyle blf_style = fontstyle_blf(&style->widget);
   std::unique_ptr<Button> *end = block->buttons_ptrs.end();
 
   std::unique_ptr<Button> *init_col_bt = block->buttons_ptrs.begin();
   for (std::unique_ptr<Button> *bt = init_col_bt; bt < end; bt++) {
     if (!ELEM((*bt)->type, ButtonType::Sepr, ButtonType::SeprLine, ButtonType::SeprSpacer)) {
-      j = BLF_width(style->widget.uifont_id, (*bt)->drawstr.c_str(), (*bt)->drawstr.size());
+      j = BLF_width(blf_style, (*bt)->drawstr);
 
       i = std::max(j, i);
     }
@@ -574,15 +576,27 @@ static void block_bounds_calc_centered_pie(Block *block)
 }
 
 static void block_bounds_calc_popup(
-    wmWindow *window, Block *block, BlockBoundsCalc bounds_calc, const int xy[2], int r_xy[2])
+    wmWindow *window, Block *block, BlockBoundsCalc bounds_calc, const int xy_init[2], int r_xy[2])
 {
   const int oldbounds = block->bounds;
 
+  /* The cursor location which may be adjusted if needed. */
+  int xy[2] = {xy_init[0], xy_init[1]};
+
   /* Place the default button under the cursor. */
   if (bounds_calc == BLOCK_BOUNDS_POPUP_MOUSE) {
-    if (const Button *but = block_active_default_button_find(block)) {
-      block->bounds_offset[0] = -(but->rect.xmin + 0.8f * BLI_rctf_size_x(&but->rect));
-      block->bounds_offset[1] = -BLI_rctf_cent_y(&but->rect);
+    /* Manipulate `xy` to simulate the cursor being positioned where the active-default button is.
+     * Use this instead of `block->bounds_offset` so refreshing keeps the popup's location,
+     * see: #167690. */
+    if (!block->handle->refresh) {
+      if (const Button *but = block_active_default_button_find(block)) {
+        const int but_offset[2] = {
+            int(-(but->rect.xmin + 0.8f * BLI_rctf_size_x(&but->rect))),
+            int(-BLI_rctf_cent_y(&but->rect)),
+        };
+        xy[0] += but_offset[0] - block->bounds_offset[0];
+        xy[1] += but_offset[1] - block->bounds_offset[1];
+      }
     }
   }
 
@@ -1011,6 +1025,10 @@ static void but_update_old_active_from_new(Button *oldbut, Button *but)
 
   oldbut->flag = (oldbut->flag & ~flag_copy) | (but->flag & flag_copy);
   oldbut->drawflag = (oldbut->drawflag & ~drawflag_copy) | (but->drawflag & drawflag_copy);
+
+  /* Override status is computed on the new button in #block_end_ex. */
+  oldbut->override_status = but->override_status;
+  oldbut->dynoverride_target = but->dynoverride_target;
 
   but_extra_icons_update_from_old_but(but, oldbut);
   std::swap(but->extra_op_icons, oldbut->extra_op_icons);
@@ -1815,16 +1833,20 @@ static void menu_block_set_keymaps(const bContext *C, Block *block)
 /** \name Button Library Override Flag
  * \{ */
 
-void button_override_flag(Main *bmain, Button *but)
+void button_override_flag(Button &but)
 {
-  const eRNAOverrideStatus override_status = RNA_property_override_library_status(
-      bmain, &but->rnapoin, but->rnaprop, but->rnaindex);
-
-  if (flag_is_set(override_status, eRNAOverrideStatus::LibOverridden)) {
-    but->flag |= BUT_OVERRIDDEN;
+  if (flag_is_set(but.override_status.status, eRNAOverrideStatus::DynOverridden)) {
+    but.flag |= BUT_DYNAMIC_OVERRIDDEN;
   }
   else {
-    but->flag &= ~BUT_OVERRIDDEN;
+    but.flag &= ~BUT_DYNAMIC_OVERRIDDEN;
+  }
+
+  if (flag_is_set(but.override_status.status, eRNAOverrideStatus::LibOverridden)) {
+    but.flag |= BUT_OVERRIDDEN;
+  }
+  else {
+    but.flag &= ~BUT_OVERRIDDEN;
   }
 }
 
@@ -2154,8 +2176,80 @@ bool button_context_poll_operator(bContext *C, wmOperatorType *ot, const Button 
   return button_context_poll_operator_ex(C, but, &params);
 }
 
+static void button_swap_rna_data_for_dynoverride(Button &but,
+                                                 const RNAOverrideStatus &override_status)
+{
+  PointerRNA *rnapoin = &but.rnapoin;
+  PropertyRNA *rnaprop = but.rnaprop;
+  int rnaindex = but.rnaindex;
+
+  /* Decorator button RNA data also needs to match the 'main' Button RNA data. */
+  if (button_is_decorator(&but)) {
+    ButtonDecorator &decorator_but = static_cast<ButtonDecorator &>(but);
+    rnapoin = &decorator_but.decorated_rnapoin;
+    rnaprop = decorator_but.decorated_rnaprop;
+    rnaindex = decorator_but.decorated_rnaindex;
+  }
+
+  if (!rnapoin->data || !rnaprop) {
+    return;
+  }
+
+  DynamicOverride *dynoverride = override_status.dynoverride;
+  DynamicOverrideRuleIDData *dynoverride_rule = override_status.dynoverride_rule;
+  DynamicOverrideRuleProperty *dynoverride_rule_property =
+      override_status.dynoverride_rule_property;
+
+  if (!dynoverride || !dynoverride_rule || !dynoverride_rule_property) {
+    return;
+  }
+
+  PointerRNA dynoverride_rule_ptr = RNA_pointer_create_id_subdata(
+      dynoverride->id, RNA_DynamicOverrideRuleIDData, dynoverride_rule);
+  PointerRNA dynoverride_rule_data_ptr = RNA_pointer_create_with_parent(
+      dynoverride_rule_ptr,
+      bke::dynoverride::rule_get_runtime_override_values_rna_struct(*dynoverride_rule),
+      dynoverride_rule);
+  PropertyRNA *dynoverride_prop = RNA_struct_find_property(
+      &dynoverride_rule_data_ptr,
+      bke::dynoverride::rule_property_rna_identifier(*dynoverride_rule_property).c_str());
+  if (!dynoverride_prop) {
+    return;
+  }
+  but.dynoverride_target.rnapoin = *rnapoin;
+  but.dynoverride_target.rnaprop = rnaprop;
+  but.dynoverride_target.rnaindex = rnaindex;
+
+  if (button_is_decorator(&but)) {
+    /* Decorator buttons keep their 'main' rnapoin/rnaprop unset. */
+    ButtonDecorator &decorator_but = static_cast<ButtonDecorator &>(but);
+    decorator_but.decorated_rnapoin = dynoverride_rule_data_ptr;
+    decorator_but.decorated_rnaprop = dynoverride_prop;
+    decorator_but.decorated_rnaindex = rnaindex;
+  }
+  else {
+    but.rnapoin = dynoverride_rule_data_ptr;
+    but.rnaprop = dynoverride_prop;
+    but.rnaindex = rnaindex;
+  }
+
+  /* Only re-enable disabled buttons if their original data (the dynoverride target) was not
+   * editable. Otherwise, we'd also cancel disabling from other sources (like disabled layouts
+   * e.g.). */
+  if (!RNA_property_editable(&but.dynoverride_target.rnapoin, but.dynoverride_target.rnaprop)) {
+    button_flag_disable(&but, BUT_DISABLED);
+    const char *info;
+    if (!RNA_property_editable_info(&but.rnapoin, dynoverride_prop, &info)) {
+      button_disable(&but, info);
+    }
+  }
+
+  button_update(&but);
+}
+
 void block_post_layout_callbacks_exec(const bContext *C, ARegion *region, Block *block)
 {
+  BLI_assert(region);
   BLI_assert(block->active);
   for (const std::function<void(const bContext &C, ui::Block &block)> &callback :
        region->runtime->post_block_layout_fns)
@@ -2183,6 +2277,25 @@ void block_end_ex(const bContext *C,
   /* Extend button data. This needs to be done before the block updating. */
   for (Button &but : block->buttons()) {
     but_predefined_extra_operator_icons_add(&but);
+
+    if (button_is_decorator(&but)) {
+      /* Decorator buttons keep their 'main' rnapoin/rnaprop unset. */
+      ButtonDecorator &decorator_but = static_cast<ButtonDecorator &>(but);
+      but.override_status = RNA_property_override_status(bmain,
+                                                         scene,
+                                                         &decorator_but.decorated_rnapoin,
+                                                         decorator_but.decorated_rnaprop,
+                                                         decorator_but.decorated_rnaindex);
+    }
+    else {
+      but.override_status = RNA_property_override_status(
+          bmain, scene, &but.rnapoin, but.rnaprop, but.rnaindex);
+    }
+    /* For dynamically overridden RNA data, the 'active' button RNA data is replaced by the
+     * matching one from the dynamic override. */
+    if (flag_is_set(but.override_status.status, eRNAOverrideStatus::DynOverridden)) {
+      button_swap_rna_data_for_dynoverride(but, but.override_status);
+    }
   }
 
   block_update_from_old(C, block);
@@ -2211,7 +2324,7 @@ void block_end_ex(const bContext *C,
     const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
         depsgraph, (scene) ? BKE_scene_frame_get(scene) : 0.0f);
     button_anim_flag(&but, &anim_eval_context);
-    button_override_flag(bmain, &but);
+    button_override_flag(but);
     if (button_is_decorator(&but)) {
       button_anim_decorate_update_from_flag(static_cast<ButtonDecorator *>(&but));
     }
@@ -2282,7 +2395,11 @@ void block_end_ex(const bContext *C,
 
   block->endblock = true;
   if (!postpone_callbacks) {
-    block_post_layout_callbacks_exec(C, region, block);
+    /* Post layout callbacks are stored in region data, skip blocks created without a region (like
+     * the `F3` search menu).  */
+    if (region) {
+      block_post_layout_callbacks_exec(C, region, block);
+    }
   }
   else {
     block->post_block_layout_fns_pending = true;
@@ -2835,11 +2952,9 @@ bool button_is_unit(const Button *but)
     return false;
   }
 
-  if (unit->system == USER_UNIT_NONE) {
-    /* These types have units irrespective of scene units. */
-    if (!ELEM(unit_type, PROP_UNIT_ROTATION, PROP_UNIT_TIME_ABSOLUTE)) {
-      return false;
-    }
+  /* The natural system (#USER_UNIT_NONE) only has units that don't depend on the scene. */
+  if (!BKE_unit_system_has_type(unit->system, RNA_SUBTYPE_UNIT_VALUE(unit_type))) {
+    return false;
   }
 
   return true;
@@ -3086,7 +3201,7 @@ static double get_but_scale_unit(Button *but, double value)
   return BKE_unit_value_scale(*unit, RNA_SUBTYPE_UNIT_VALUE(unit_type), value);
 }
 
-void button_convert_to_unit_alt_name(Button *but, char *str, size_t str_maxncpy)
+void button_convert_to_unit_alt_name(Button *but, MutableCStr str)
 {
   if (!button_is_unit(but)) {
     return;
@@ -3096,10 +3211,9 @@ void button_convert_to_unit_alt_name(Button *but, char *str, size_t str_maxncpy)
   const int unit_type = button_unit_type_get(but);
   char *orig_str;
 
-  orig_str = BLI_strdup(str);
+  orig_str = BLI_strdup(str.data());
 
-  BKE_unit_name_to_alt(
-      str, str_maxncpy, orig_str, unit->system, RNA_SUBTYPE_UNIT_VALUE(unit_type));
+  BKE_unit_name_to_alt(str, orig_str, unit->system, RNA_SUBTYPE_UNIT_VALUE(unit_type));
 
   MEM_delete(orig_str);
 }
@@ -3107,13 +3221,8 @@ void button_convert_to_unit_alt_name(Button *but, char *str, size_t str_maxncpy)
 /**
  * \param float_precision: Override the button precision.
  */
-static void get_but_string_unit(Button *but,
-                                char *str,
-                                int str_maxncpy,
-                                double value,
-                                bool pad,
-                                int float_precision,
-                                bool do_suffix)
+static void get_but_string_unit(
+    Button *but, MutableCStr str, double value, bool pad, int float_precision, bool do_suffix)
 {
   const UnitSettings *unit = but->block->unit;
   const int unit_type = RNA_SUBTYPE_UNIT_VALUE(button_unit_type_get(but));
@@ -3136,14 +3245,8 @@ static void get_but_string_unit(Button *but,
     precision = float_precision;
   }
 
-  BKE_unit_value_as_string(str,
-                           str_maxncpy,
-                           get_but_scale_unit(but, value),
-                           precision,
-                           unit_type,
-                           *unit,
-                           pad,
-                           do_suffix);
+  BKE_unit_value_as_string(
+      str, get_but_scale_unit(but, value), precision, unit_type, *unit, pad, do_suffix);
 }
 
 static float get_but_step_unit(Button *but, float step_default)
@@ -3212,8 +3315,7 @@ static bool button_edit_string_include_unit_suffix(const Button *button)
 }
 
 void button_string_get_ex(Button *but,
-                          char *str,
-                          const size_t str_maxncpy,
+                          MutableCStr str,
                           const int float_precision,
                           const bool use_exp_float,
                           bool *r_use_exp_float)
@@ -3234,11 +3336,11 @@ void button_string_get_ex(Button *but,
        * Button.rnapoin/prop store an active value (e.g. active workspace). */
       PointerRNA ptr = RNA_pointer_create_discrete(
           but->rnapoin.owner_id, ptr_type, but->custom_data);
-      buf = RNA_struct_name_get_alloc(&ptr, str, str_maxncpy, &buf_len);
+      buf = RNA_struct_name_get_alloc(&ptr, str, &buf_len);
     }
     else if (type == PROP_STRING) {
       /* RNA string */
-      buf = RNA_property_string_get_alloc(&but->rnapoin, but->rnaprop, str, str_maxncpy, &buf_len);
+      buf = RNA_property_string_get_alloc(&but->rnapoin, but->rnaprop, str, &buf_len);
     }
     else if (type == PROP_ENUM) {
       /* RNA enum */
@@ -3249,14 +3351,14 @@ void button_string_get_ex(Button *but,
                                  value,
                                  &buf))
       {
-        BLI_strncpy(str, buf, str_maxncpy);
-        buf = str;
+        STRNCPY_UTF8(str, buf);
+        buf = str.data();
       }
     }
     else if (type == PROP_POINTER) {
       /* RNA pointer */
       PointerRNA ptr = RNA_property_pointer_get(&but->rnapoin, but->rnaprop);
-      buf = RNA_struct_name_get_alloc(&ptr, str, str_maxncpy, &buf_len);
+      buf = RNA_struct_name_get_alloc(&ptr, str, &buf_len);
     }
     else {
       BLI_assert(0);
@@ -3265,14 +3367,14 @@ void button_string_get_ex(Button *but,
     if (buf == nullptr) {
       str[0] = '\0';
     }
-    else if (buf != str) {
-      BLI_assert(str_maxncpy <= buf_len + 1);
+    else if (buf != str.data()) {
+      BLI_assert(str.size() <= buf_len + 1);
       /* string was too long, we have to truncate */
       if (but_is_utf8(but)) {
-        BLI_strncpy_utf8(str, buf, str_maxncpy);
+        STRNCPY_UTF8(str, buf);
       }
       else {
-        BLI_strncpy(str, buf, str_maxncpy);
+        STRNCPY(str, buf);
       }
       MEM_delete(buf);
     }
@@ -3280,19 +3382,19 @@ void button_string_get_ex(Button *but,
   else if (but->rnaprop && but->type == ButtonType::TextBox) {
     BLI_assert(RNA_property_type(but->rnaprop) == PROP_STRING);
     std::string buf = RNA_property_string_get(&but->rnapoin, but->rnaprop);
-    BLI_strncpy_utf8(str, buf.data(), str_maxncpy);
+    STRNCPY_UTF8(str, buf.data());
   }
   else if (ELEM(but->type, ButtonType::Text, ButtonType::SearchMenu)) {
     /* string */
     if (but_is_utf8(but)) {
-      BLI_strncpy_utf8(str, but->poin, str_maxncpy);
+      STRNCPY_UTF8(str, but->poin);
     }
     else {
-      BLI_strncpy(str, but->poin, str_maxncpy);
+      STRNCPY(str, but->poin);
     }
     return;
   }
-  else if (button_anim_expression_get(but, str, str_maxncpy)) {
+  else if (button_anim_expression_get(but, str)) {
     /* driver expression */
   }
   else {
@@ -3316,21 +3418,21 @@ void button_string_get_ex(Button *but,
 
       if (button_is_unit(but)) {
         const bool include_unit_suffix = button_edit_string_include_unit_suffix(but);
-        get_but_string_unit(but, str, str_maxncpy, value, false, prec, include_unit_suffix);
+        get_but_string_unit(but, str, value, false, prec, include_unit_suffix);
       }
       else if (subtype == PROP_FACTOR) {
         if (U.factor_display_type == USER_FACTOR_AS_FACTOR) {
-          BLI_snprintf_utf8(str, str_maxncpy, "%.*f", prec, value);
+          SNPRINTF_UTF8(str, "%.*f", prec, value);
         }
         else {
-          BLI_snprintf_utf8(str, str_maxncpy, "%.*f", std::max(0, prec - 2), value * 100);
+          SNPRINTF_UTF8(str, "%.*f", std::max(0, prec - 2), value * 100);
         }
       }
       else {
         const int int_digits_num = integer_digits_f(value);
         if (use_exp_float) {
           if (int_digits_num < -6 || int_digits_num > 12) {
-            BLI_snprintf_utf8(str, str_maxncpy, "%.*g", prec, value);
+            SNPRINTF_UTF8(str, "%.*g", prec, value);
             if (r_use_exp_float) {
               *r_use_exp_float = true;
             }
@@ -3338,24 +3440,24 @@ void button_string_get_ex(Button *but,
           else {
             prec -= int_digits_num;
             CLAMP(prec, 0, UI_PRECISION_FLOAT_MAX);
-            BLI_snprintf_utf8(str, str_maxncpy, "%.*f", prec, value);
+            SNPRINTF_UTF8(str, "%.*f", prec, value);
           }
         }
         else {
           prec -= int_digits_num;
           CLAMP(prec, 0, UI_PRECISION_FLOAT_MAX);
-          BLI_snprintf_utf8(str, str_maxncpy, "%.*f", prec, value);
+          SNPRINTF_UTF8(str, "%.*f", prec, value);
         }
       }
     }
     else {
-      BLI_snprintf_utf8(str, str_maxncpy, "%d", int(value));
+      SNPRINTF_UTF8(str, "%d", int(value));
     }
   }
 }
-void button_string_get(Button *but, char *str, const size_t str_maxncpy)
+void button_string_get(Button *but, MutableCStr str)
 {
-  button_string_get_ex(but, str, str_maxncpy, -1, false, nullptr);
+  button_string_get_ex(but, str, -1, false, nullptr);
 }
 
 char *button_string_get_dynamic(Button *but, int *r_str_size)
@@ -3368,7 +3470,7 @@ char *button_string_get_dynamic(Button *but, int *r_str_size)
 
     if (type == PROP_STRING) {
       /* RNA string */
-      str = RNA_property_string_get_alloc(&but->rnapoin, but->rnaprop, nullptr, 0, r_str_size);
+      str = RNA_property_string_get_alloc(&but->rnapoin, but->rnaprop, std::nullopt, r_str_size);
       (*r_str_size) += 1;
     }
     else if (type == PROP_ENUM) {
@@ -3390,7 +3492,7 @@ char *button_string_get_dynamic(Button *but, int *r_str_size)
     else if (type == PROP_POINTER) {
       /* RNA pointer */
       PointerRNA ptr = RNA_property_pointer_get(&but->rnapoin, but->rnaprop);
-      str = RNA_struct_name_get_alloc(&ptr, nullptr, 0, r_str_size);
+      str = RNA_struct_name_get_alloc(&ptr, std::nullopt, r_str_size);
       (*r_str_size) += 1;
     }
     else {
@@ -3399,7 +3501,7 @@ char *button_string_get_dynamic(Button *but, int *r_str_size)
   }
   else if (but->rnaprop && but->type == ButtonType::TextBox) {
     BLI_assert(RNA_property_type(but->rnaprop) == PROP_STRING);
-    str = RNA_property_string_get_alloc(&but->rnapoin, but->rnaprop, nullptr, 0, r_str_size);
+    str = RNA_property_string_get_alloc(&but->rnapoin, but->rnaprop, std::nullopt, r_str_size);
     *r_str_size += 1;
   }
   else {
@@ -3558,7 +3660,13 @@ bool button_string_set(bContext *C, Button *but, const char *str)
          * we are storing pointers... But keeping str search first for now,
          * to try to break as little as possible existing code. All this is band-aids anyway.
          * Fact remains, using `editstr` as main 'reference' over whole search button thingy
-         * is utterly weak and should be redesigned IMHO, but that's not a simple task. */
+         * is utterly weak and should be redesigned IMHO, but that's not a simple task.
+         *
+         * NOTE: This has unexpected side-effects though. E.g. for an ID selector, _local_ IDs will
+         * take the first branch, as their label in the search menu matches their names. _Linked_
+         * IDs however will go through the second branch, which leads to not-really-valid
+         * PointerRNA passed as value (since the data is an ID, but there is no owner id defined).
+         */
         if (search_but && search_but->rnasearchprop &&
             RNA_property_collection_lookup_string(
                 &search_but->rnasearchpoin, search_but->rnasearchprop, str, &rptr))
@@ -4196,7 +4304,7 @@ static void but_build_drawstr_float(Button *but, double value)
   }
   else if (button_is_unit(but)) {
     char new_str[UI_MAX_DRAW_STR];
-    get_but_string_unit(but, new_str, sizeof(new_str), value, true, -1, true);
+    get_but_string_unit(but, new_str, value, true, -1, true);
     but->drawstr = but->str + new_str;
   }
   else {
@@ -4337,7 +4445,7 @@ static void but_update_ex(Button *but, const bool validate)
     case ButtonType::SearchMenu:
       if (!but->editstr) {
         char str[UI_MAX_DRAW_STR];
-        button_string_get(but, str, UI_MAX_DRAW_STR);
+        button_string_get(but, str);
         but->drawstr = fmt::format("{}{}", but->str, str);
       }
       break;
@@ -4738,7 +4846,7 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
   const int max_rows = std::max(int(vertical_space / row_height) - 1, 1);
 
   float text_width = 0.0f;
-  BLF_size(BLF_default(), style_get()->widget.points * UI_SCALE_FAC);
+  const BLFStyle blf_style = fontstyle_blf(&style_get()->widget);
   int col_rows = 0;
   float col_width = 0.0f;
 
@@ -4759,7 +4867,7 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
       has_item_with_icon = true;
     }
     if (item->name && item->name[0]) {
-      float item_width = BLF_width(BLF_default(), item->name, BLF_DRAW_STR_DUMMY_MAX);
+      float item_width = BLF_width(blf_style, item->name);
       col_width = std::max(col_width, item_width + (100.0f * UI_SCALE_FAC));
     }
     rows = std::max(rows, col_rows);
@@ -5352,32 +5460,35 @@ void button_retval_set(Button *but, int retval)
  * \{ */
 
 struct AutoComplete {
-  size_t maxncpy;
   int matches;
-  char *truncate;
+  MutableCStr truncate;
   const char *startname;
+  bool is_utf8;
 };
 
-AutoComplete *autocomplete_begin(const char *startname, size_t maxncpy)
+AutoComplete *autocomplete_begin(const char *startname, size_t maxncpy, bool is_utf8)
 {
   AutoComplete *autocpl;
 
-  autocpl = MEM_new_zeroed<AutoComplete>(__func__);
-  autocpl->maxncpy = maxncpy;
+  autocpl = MEM_new<AutoComplete>(__func__);
   autocpl->matches = 0;
-  autocpl->truncate = MEM_new_array_zeroed<char>(maxncpy, __func__);
+  autocpl->truncate = MutableCStr(MEM_new_array_zeroed<char>(maxncpy, __func__), maxncpy);
   autocpl->startname = startname;
+  autocpl->is_utf8 = is_utf8;
 
   return autocpl;
 }
 
 void autocomplete_update_name(AutoComplete *autocpl, const StringRef name)
 {
-  char *truncate = autocpl->truncate;
+  char *truncate = autocpl->truncate.data();
   const char *startname = autocpl->startname;
+  const int len_max = int(autocpl->truncate.size()) - 1;
   int match_index = 0;
-  for (int a = 0; a < std::min<size_t>(name.size(), autocpl->maxncpy) - 1; a++) {
-    if (startname[a] == 0 || startname[a] != name[a]) {
+  for (int a = 0; a < len_max; a++) {
+    /* Past the end of `name`, compare with its null terminator. */
+    const char c = (a < name.size()) ? name[a] : '\0';
+    if (startname[a] == 0 || startname[a] != c) {
       match_index = a;
       break;
     }
@@ -5388,12 +5499,12 @@ void autocomplete_update_name(AutoComplete *autocpl, const StringRef name)
     autocpl->matches++;
     /* first match */
     if (truncate[0] == 0) {
-      name.copy_utf8_truncated(truncate, autocpl->maxncpy);
+      name.copy_utf8_truncated(autocpl->truncate);
     }
     else {
       /* remove from truncate what is not in bone->name */
-      for (int a = 0; a < std::min<size_t>(name.size(), autocpl->maxncpy) - 1; a++) {
-        if (name[a] == 0) {
+      for (int a = 0; a < len_max; a++) {
+        if (a == name.size()) {
           truncate[a] = 0;
           break;
         }
@@ -5407,6 +5518,14 @@ void autocomplete_update_name(AutoComplete *autocpl, const StringRef name)
 
 int autocomplete_end(AutoComplete *autocpl, char *autoname)
 {
+  if (autocpl->is_utf8) {
+    /* Byte-wise matching can stop part way through a multi-byte character. */
+    char *truncate = autocpl->truncate.data();
+    size_t len_bytes;
+    BLI_strnlen_utf8_ex(truncate, strlen(truncate), &len_bytes);
+    truncate[len_bytes] = '\0';
+  }
+
   int match = AUTOCOMPLETE_NO_MATCH;
   if (autocpl->truncate[0]) {
     if (autocpl->matches == 1) {
@@ -5415,15 +5534,15 @@ int autocomplete_end(AutoComplete *autocpl, char *autoname)
     else {
       match = AUTOCOMPLETE_PARTIAL_MATCH;
     }
-    BLI_strncpy(autoname, autocpl->truncate, autocpl->maxncpy);
+    BLI_strncpy(autoname, autocpl->truncate.data(), autocpl->truncate.size());
   }
   else {
     if (autoname != autocpl->startname) { /* don't copy a string over itself */
-      BLI_strncpy(autoname, autocpl->startname, autocpl->maxncpy);
+      BLI_strncpy(autoname, autocpl->startname, autocpl->truncate.size());
     }
   }
 
-  MEM_delete(autocpl->truncate);
+  MEM_delete(autocpl->truncate.data());
   MEM_delete(autocpl);
   return match;
 }
@@ -6281,9 +6400,8 @@ Button *uiDefIconBlockBut(Block *block,
  * \{ */
 
 Button *uiDefSearchBut(Block *block,
-                       void *arg,
+                       MutableCStr arg,
                        int icon,
-                       int maxncpy,
                        int x,
                        int y,
                        short width,
@@ -6291,7 +6409,7 @@ Button *uiDefSearchBut(Block *block,
                        const std::optional<StringRef> tip)
 {
   Button *but = def_but(
-      block, ButtonType::SearchMenu, "", x, y, width, height, arg, 0.0, maxncpy, tip);
+      block, ButtonType::SearchMenu, "", x, y, width, height, arg.data(), 0.0, arg.size(), tip);
 
   def_but_icon(but, icon, UI_HAS_ICON);
 
@@ -6477,16 +6595,15 @@ static void operator_enum_search_exec_fn(bContext * /*C*/, void *but, void *arg2
 Button *uiDefSearchButO_ptr(Block *block,
                             wmOperatorType *ot,
                             IDProperty *properties,
-                            void *arg,
+                            MutableCStr arg,
                             int icon,
-                            int maxncpy,
                             int x,
                             int y,
                             short width,
                             short height,
                             const std::optional<StringRef> tip)
 {
-  Button *but = uiDefSearchBut(block, arg, icon, maxncpy, x, y, width, height, tip);
+  Button *but = uiDefSearchBut(block, arg, icon, x, y, width, height, tip);
   button_func_search_set(but,
                          searchbox_create_generic,
                          operator_enum_search_update_fn,
@@ -6889,27 +7006,37 @@ void init()
 
 void init_userdef()
 {
-  /* Initialize UI variables from values set in the preferences. */
+  /* Initialize UI variables from values set in the preferences. Fonts may
+   * have been reloaded, so cached layouts using them are invalidated. */
   style_init();
+  label_markdown_layout_invalidate();
 }
 
 void reinit_font()
 {
   style_init();
+  label_markdown_layout_invalidate();
 }
 
 void update_text_styles()
 {
-  if (BLF_has_variable_weight(0)) {
+  const int fontid = BLF_default_style().fontid;
+  if (BLF_has_variable_weight(fontid)) {
     return;
   }
 
   uiStyle *style = U.uistyles.first();
-  const int weight = BLF_default_weight(0);
+  const int weight = BLF_default_weight(fontid);
+  const bool widget_weight_changed = (style->widget.character_weight != weight);
   style->paneltitle.character_weight = weight;
   style->grouplabel.character_weight = weight;
   style->widget.character_weight = weight;
   style->tooltip.character_weight = weight;
+
+  /* The default style takes its weight from the widget style. */
+  if (widget_weight_changed) {
+    reinit_font();
+  }
 }
 
 void exit()
@@ -6964,6 +7091,11 @@ std::string button_get_link(const Button *button, bContext *C)
 #else
   return "";
 #endif
+}
+
+void menutypes_ui()
+{
+  template_id_menu();
 }
 
 /** \} */

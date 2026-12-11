@@ -227,9 +227,9 @@ void BKE_ocean_eval_uv(Ocean *oc, OceanResult *ocr, float u, float v)
   j1 = j1 % oc->_N;
 
 #  define BILERP(m) \
-    interpf(interpf(m[i1 * oc->_N + j1], m[i0 * oc->_N + j1], frac_x), \
-            interpf(m[i1 * oc->_N + j0], m[i0 * oc->_N + j0], frac_x), \
-            frac_z)
+    math::interpolate(math::interpolate(m[i0 * oc->_N + j0], m[i1 * oc->_N + j0], frac_x), \
+                      math::interpolate(m[i0 * oc->_N + j1], m[i1 * oc->_N + j1], frac_x), \
+                      frac_z)
 
   {
     if (oc->_do_disp_y) {
@@ -1146,7 +1146,7 @@ static void cache_filepath(
       break;
   }
 
-  BLI_path_join(cachepath, sizeof(cachepath), dirname, filename);
+  BLI_path_join(cachepath, dirname, filename);
 
   const Vector<bke::path_templates::Error> errors = BKE_image_path_from_imtype(
       filepath, cachepath, relbase, nullptr, frame, R_IMF_IMTYPE_OPENEXR, true, true, "");

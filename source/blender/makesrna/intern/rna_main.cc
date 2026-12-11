@@ -222,6 +222,7 @@ RNA_MAIN_LISTBASE_FUNCS_DEF(cachefiles)
 RNA_MAIN_LISTBASE_FUNCS_DEF(cameras)
 RNA_MAIN_LISTBASE_FUNCS_DEF(collections)
 RNA_MAIN_LISTBASE_FUNCS_DEF(curves)
+RNA_MAIN_LISTBASE_FUNCS_DEF(dynamic_overrides)
 RNA_MAIN_LISTBASE_FUNCS_DEF(fonts)
 RNA_MAIN_LISTBASE_FUNCS_DEF(gpencils)
 RNA_MAIN_LISTBASE_FUNCS_DEF(grease_pencils)
@@ -403,6 +404,7 @@ static void rna_def_main_colorspace(BlenderRNA *brna)
   RNA_def_property_enum_funcs(prop, "rna_MainColorspace_ocio_config_source_get", nullptr, nullptr);
   RNA_def_property_ui_text(
       prop, "OpenColorIO Configuration Source", "Where the OpenColorIO configuration came from");
+  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_PREFERENCES);
 }
 
 void RNA_def_main(BlenderRNA *brna)
@@ -640,6 +642,12 @@ void RNA_def_main(BlenderRNA *brna)
        "Volumes",
        "Volume data-blocks",
        RNA_def_main_volumes},
+      {"dynamic_overrides",
+       "DynamicOverride",
+       "rna_Main_dynamic_overrides_begin",
+       "Dynamic Overrides",
+       "Dynamic Overrides data-blocks",
+       RNA_def_main_dynamic_overrides},
       {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
   };
 

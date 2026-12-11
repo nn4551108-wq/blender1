@@ -18,6 +18,11 @@ struct bAnimVizSettings;
 struct bMotionPath;
 struct bPoseChannel;
 
+namespace gpu {
+class Batch;
+class VertBuf;
+}  // namespace gpu
+
 namespace bke {
 
 /* ---------------------------------------------------- */
@@ -36,6 +41,16 @@ void settings_init(struct bAnimVizSettings *avs);
 /* Motion Path */
 
 namespace motionpath {
+
+struct Runtime {
+  /* Stores a world space point. This is used during transforming to give the
+   * user a notion of their transform delta. It is important to keep this on the motionpath because
+   * for pose bones it is also shown when a parent bone is transformed.  */
+  float preview_location[3];
+  bool show_preview = false;
+  gpu::Batch *batch_preview = nullptr;
+  gpu::VertBuf *vbo_preview = nullptr;
+};
 
 /**
  * Make a copy of motion-path data, so that viewing with copy on write works.

@@ -24,6 +24,7 @@
 #include "BKE_object.hh"
 #include "BKE_scene.hh"
 #include "BKE_screen.hh"
+#include "BKE_view3d_runtime.hh"
 
 #include "GPU_immediate.hh"
 #include "GPU_matrix.hh"
@@ -75,7 +76,7 @@ struct SnapCursorDataIntern {
   int snap_on;
 #endif
 
-  wmPaintCursor *handle;
+  wmCursorOverlay *handle;
 
   bool is_initiated;
 };
@@ -563,18 +564,22 @@ static bool v3d_cursor_is_snap_invert(SnapCursorDataIntern *data_intern, uint8_t
 /** \name Update
  * \{ */
 
-static eSnapMode v3d_cursor_snap_elements(ToolSettings *tool_settings)
+static eSnapMode v3d_cursor_snap_elements(ToolSettings *tool_settings,
+                                          const V3DSnapCursorState *state)
 {
-  if (tool_settings->snap_mode_tools == SCE_SNAP_TO_NONE) {
+  eSnapMode snap_mode = tool_settings->snap_mode_tools;
+  if (snap_mode == SCE_SNAP_TO_NONE) {
     /* Use the snap modes defined in the scene instead. */
-    eSnapMode snap_mode = eSnapMode(tool_settings->snap_mode);
+    snap_mode = tool_settings->snap_mode;
     if ((snap_mode & SCE_SNAP_TO_INCREMENT) && (tool_settings->snap_flag & SCE_SNAP_ABS_GRID)) {
       /* Convert snap to increment to snap to grid. */
       snap_mode |= SCE_SNAP_TO_GRID;
     }
-    return snap_mode;
   }
-  return eSnapMode(tool_settings->snap_mode_tools);
+  if (state->flag & V3D_SNAPCURSOR_IGNORE_GRID) {
+    snap_mode &= ~SCE_SNAP_TO_GRID;
+  }
+  return snap_mode;
 }
 
 static void v3d_cursor_snap_context_ensure(Scene *scene)
@@ -614,7 +619,7 @@ static void v3d_cursor_snap_update(V3DSnapCursorState *state,
   V3DSnapCursorData *snap_data = &data_intern->snap_data;
   ToolSettings *tool_settings = scene->toolsettings;
 
-  eSnapMode snap_elements = v3d_cursor_snap_elements(tool_settings);
+  eSnapMode snap_elements = v3d_cursor_snap_elements(tool_settings, state);
   const bool calc_plane_omat = v3d_cursor_snap_calc_plane();
 
   snap_data->is_enabled = true;
@@ -853,7 +858,7 @@ static bool v3d_cursor_snap_poll_fn(bContext *C)
   }
 
   RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  if (rv3d->rflag & RV3D_NAVIGATING) {
+  if (rv3d->runtime->tags & bke::RV3D_TAG_NAVIGATING) {
     /* Don't draw the cursor while navigating. It can be distracting. */
     return false;
   };
@@ -991,7 +996,7 @@ static void v3d_cursor_snap_activate()
       data_intern->is_initiated = true;
     }
 
-    wmPaintCursor *pc = WM_paint_cursor_activate(
+    wmCursorOverlay *pc = WM_cursor_overlay_activate(
         SPACE_VIEW3D, RGN_TYPE_WINDOW, v3d_cursor_snap_poll_fn, v3d_cursor_snap_draw_fn, nullptr);
     data_intern->handle = pc;
   }
@@ -1002,7 +1007,7 @@ static void v3d_cursor_snap_free()
   SnapCursorDataIntern *data_intern = &g_data_intern;
   if (data_intern->handle) {
     if (G_MAIN->wm.first_) {
-      WM_paint_cursor_end(data_intern->handle);
+      WM_cursor_overlay_end(data_intern->handle);
     }
     data_intern->handle = nullptr;
   }

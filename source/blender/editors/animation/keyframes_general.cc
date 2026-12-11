@@ -336,7 +336,8 @@ void blend_to_neighbor_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const
   const float lerp_factor = fabs(factor);
   /* Blend each key individually. */
   for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
-    const float key_y_value = interpf(target_bezt->vec[1][1], fcu->bezt[i].vec[1][1], lerp_factor);
+    const float key_y_value = math::interpolate(
+        fcu->bezt[i].vec[1][1], target_bezt->vec[1][1], lerp_factor);
     BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
   }
 }
@@ -398,7 +399,7 @@ void blend_to_default_fcurve(PointerRNA *id_ptr, FCurve *fcu, const float factor
     if (!(fcu->bezt[i].f2 & SELECT)) {
       continue;
     }
-    const float key_y_value = interpf(default_value, fcu->bezt[i].vec[1][1], factor);
+    const float key_y_value = math::interpolate(fcu->bezt[i].vec[1][1], default_value, factor);
     BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
   }
 }
@@ -417,7 +418,7 @@ void scale_average_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const flo
   const float y_average = y / segment->length;
 
   for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
-    const float key_y_value = interpf(y_average, fcu->bezt[i].vec[1][1], 1 - factor);
+    const float key_y_value = math::interpolate(fcu->bezt[i].vec[1][1], y_average, 1 - factor);
     BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
   }
 }
@@ -504,19 +505,19 @@ static float butterworth_calculate_blend_value(float *samples,
   if (sample_index - start_index <= blend_in_out) {
     const int blend_index = sample_index - start_index;
     const float blend_in_out_factor = clamp_f(float(blend_index) / blend_in_out, 0.0f, 1.0f);
-    const float blend_value = interpf(blend_in_y_filtered +
-                                          slope_in_filtered * (blend_in_out - blend_index),
-                                      blend_in_y_samples + slope_in_samples * blend_index,
-                                      blend_in_out_factor);
+    const float blend_value = math::interpolate(
+        blend_in_y_samples + slope_in_samples * blend_index,
+        blend_in_y_filtered + slope_in_filtered * (blend_in_out - blend_index),
+        blend_in_out_factor);
     return blend_value;
   }
   if (end_index - sample_index <= blend_in_out) {
     const int blend_index = end_index - sample_index;
     const float blend_in_out_factor = clamp_f(float(blend_index) / blend_in_out, 0.0f, 1.0f);
-    const float blend_value = interpf(blend_out_y_filtered +
-                                          slope_out_filtered * (blend_in_out - blend_index),
-                                      blend_out_y_samples + slope_out_samples * blend_index,
-                                      blend_in_out_factor);
+    const float blend_value = math::interpolate(
+        blend_out_y_samples + slope_out_samples * blend_index,
+        blend_out_y_filtered + slope_out_filtered * (blend_in_out - blend_index),
+        blend_in_out_factor);
     return blend_value;
   }
   return 0;
@@ -599,9 +600,9 @@ void butterworth_smooth_fcurve_segment(FCurve *fcu,
                                                                 filter_index,
                                                                 blend_in_out_clamped);
 
-    const float blended_value = interpf(
-        filtered_values[filter_index], blend_value, blend_in_out_factor);
-    const float key_y_value = interpf(blended_value, samples[filter_index], factor);
+    const float blended_value = math::interpolate(
+        blend_value, filtered_values[filter_index], blend_in_out_factor);
+    const float key_y_value = math::interpolate(samples[filter_index], blended_value, factor);
 
     BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
   }
@@ -674,11 +675,11 @@ void smooth_fcurve_segment(FCurve *fcu,
     const int secondary_index = clamp_i(
         sample_index + signum_i(sample_index_f - sample_index), 0, sample_count - 1);
 
-    const float filter_result = interpf(filtered_samples[secondary_index],
-                                        filtered_samples[sample_index],
-                                        std::abs(sample_index_f - sample_index));
-    const float key_y_value = interpf(
-        filter_result, original_values[i - segment->start_index], factor);
+    const float filter_result = math::interpolate(filtered_samples[sample_index],
+                                                  filtered_samples[secondary_index],
+                                                  std::abs(sample_index_f - sample_index));
+    const float key_y_value = math::interpolate(
+        original_values[i - segment->start_index], filter_result, factor);
     BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
   }
   MEM_delete(filtered_samples);
@@ -992,7 +993,8 @@ void scale_from_fcurve_segment_neighbor(FCurve *fcu,
   }
 
   for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
-    const float key_y_value = interpf(fcu->bezt[i].vec[1][1], reference_key->vec[1][1], factor);
+    const float key_y_value = math::interpolate(
+        reference_key->vec[1][1], fcu->bezt[i].vec[1][1], factor);
     BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
   }
 }
@@ -1007,7 +1009,8 @@ void breakdown_fcurve_segment(FCurve *fcu, FCurveSegment *segment, const float f
 
   const float lerp_factor = (factor + 1) / 2;
   for (int i = segment->start_index; i < segment->start_index + segment->length; i++) {
-    const float key_y_value = interpf(right_bezt->vec[1][1], left_bezt->vec[1][1], lerp_factor);
+    const float key_y_value = math::interpolate(
+        left_bezt->vec[1][1], right_bezt->vec[1][1], lerp_factor);
     BKE_fcurve_keyframe_move_value_with_handles(&fcu->bezt[i], key_y_value);
   }
 }
@@ -1386,7 +1389,7 @@ static bool is_animating_bone(const bAnimListElem *ale)
   }
 
   char bone_name[sizeof(bPoseChannel::name)];
-  if (!BLI_str_quoted_substr(rna_path.c_str(), "pose.bones[", bone_name, sizeof(bone_name))) {
+  if (!BLI_str_quoted_substr(rna_path.c_str(), "pose.bones[", bone_name)) {
     return false;
   }
 
@@ -1587,7 +1590,7 @@ std::optional<std::string> flip_names(const StringRefNull rna_path)
   /* Take a copy so it's 0-terminated. */
   const std::string bone_name = rna_path.substr(ofs_start, ofs_end - ofs_start);
 
-  BLI_string_flip_side_name(bname_new, bone_name.c_str(), false, sizeof(bname_new));
+  BLI_string_flip_side_name(bname_new, bone_name.c_str(), false);
 
   return rna_path.substr(0, ofs_start) + bname_new + rna_path.substr(ofs_end);
 }
@@ -1698,6 +1701,11 @@ static const FCurve *pastebuf_find_matching_copybuf_item(const pastebuf_match_fu
 
   BLI_assert(ale_to_paste_into.datatype == ALE_FCURVE);
   const FCurve &fcurve_to_match = *static_cast<FCurve *>(ale_to_paste_into.data);
+
+  if (fcurve_to_match.bezt == nullptr) {
+    /* Pasting into sampled FCurves not supported. */
+    return nullptr;
+  }
 
   BLI_assert_msg(!(from_single && to_single),
                  "The from-single-to-single case is expected to be implemented as a special case "
@@ -2179,6 +2187,11 @@ eKeyPasteError paste_animedit_keys(bAnimContext *ac,
     /* 1:1 match, no tricky checking, just paste. */
     bAnimListElem *ale = anim_data->first();
     FCurve *fcu = static_cast<FCurve *>(ale->data); /* destination F-Curve */
+    if (fcu->bezt == nullptr) {
+      /* Pasting into sampled FCurves not supported. */
+      return KEYFRAME_PASTE_NOWHERE_TO_PASTE;
+    }
+
     const FCurve &fcurve_in_copy_buffer =
         *keyframe_copy_buffer->keyframe_data.channelbag(0)->fcurve(0);
 

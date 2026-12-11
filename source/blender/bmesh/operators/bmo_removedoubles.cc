@@ -695,7 +695,7 @@ void bmo_collapse_uvs_exec(BMesh *bm, BMOperator *op)
  * \note Points are visited in index order, so that the result doesn't depend on the tree layout.
  */
 template<typename TargetFn>
-static int calc_duplicates_with_target(const KDTreeNew<float3> &tree,
+static int calc_duplicates_with_target(const KDTree<float3> &tree,
                                        const Span<float3> positions,
                                        const float range,
                                        const bool has_self_index,
@@ -793,7 +793,7 @@ static int *bmesh_find_doubles_by_distance_impl(BMesh *bm,
     }
   }
 
-  const KDTreeNew<float3> tree(positions);
+  const KDTree<float3> tree(positions);
 
   /* Given a cluster of duplicates, pick the index to keep. */
   auto deduplicate_target_calc_fn = [&](const Span<int> cluster) -> int {
@@ -954,6 +954,11 @@ static void bmesh_find_doubles_common(BMesh *bm,
   bool has_keep_vert = false;
 
   const float dist = BMO_slot_float_get(op->slots_in, "dist");
+
+  /* Distances are squared, so a negative distance would otherwise still merge. */
+  if (dist < 0.0f) {
+    return;
+  }
 
   /* Test whether keep_verts arg exists and is non-empty. */
   if (BMO_slot_exists(op->slots_in, "keep_verts")) {
