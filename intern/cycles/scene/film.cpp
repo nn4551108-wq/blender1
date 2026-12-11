@@ -133,6 +133,9 @@ NODE_DEFINE(Film)
   SOCKET_BOOLEAN(denoising_pass_use_roughness_reflections,
                  "Denoising Pass Roughness Reflections",
                  false);
+  SOCKET_BOOLEAN(denoising_pass_use_specular_reflections,
+                 "Denoising Pass Specular Albedo Reflections",
+                 false);
   SOCKET_BOOLEAN(denoising_pass_use_normalized_depth,
                  "Denoising Pass Normalized Depth",
                  false);
@@ -498,6 +501,9 @@ void Film::device_update(Device *device, DeviceScene *dscene, Scene *scene)
   }
   if (denoising_pass_use_roughness_reflections) {
     kfilm->denoising_pass_options_flag |= DENOISING_PASS_USE_ROUGHNESS_REFLECTIONS;
+  }
+  if (denoising_pass_use_specular_reflections) {
+    kfilm->denoising_pass_options_flag |= DENOISING_PASS_USE_SPECULAR_REFLECTIONS;
   }
   if (denoising_pass_use_normalized_depth) {
     kfilm->denoising_pass_options_flag |= DENOISING_PASS_USE_NORMALIZED_DEPTH;

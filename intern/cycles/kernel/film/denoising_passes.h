@@ -212,6 +212,15 @@ ccl_device_forceinline void film_write_denoising_features_surface(KernelGlobals 
                               denoising_roughness);
       }
     }
+    
+    if (kernel_data.film.pass_denoising_specular_albedo != PASS_UNUSED) {
+      if (kernel_data.film.denoising_pass_options_flag & DENOISING_PASS_USE_SPECULAR_REFLECTIONS) {
+        const Spectrum denoising_specular_albedo = ensure_finite(specular_albedo * feature_weight *
+                                                                 denoising_feature_throughput);
+        film_write_pass_spectrum(buffer + kernel_data.film.pass_denoising_specular_albedo,
+                                 denoising_specular_albedo);
+      }
+    }
   }
 
   if (is_first_bounce) {
@@ -225,10 +234,12 @@ ccl_device_forceinline void film_write_denoising_features_surface(KernelGlobals 
     }
 
     if (kernel_data.film.pass_denoising_specular_albedo != PASS_UNUSED) {
-      const Spectrum denoising_specular_albedo = ensure_finite(specular_albedo *
-                                                               denoising_feature_throughput);
-      film_write_pass_spectrum(buffer + kernel_data.film.pass_denoising_specular_albedo,
-                               denoising_specular_albedo);
+      if (!(kernel_data.film.denoising_pass_options_flag & DENOISING_PASS_USE_SPECULAR_REFLECTIONS)) {
+        const Spectrum denoising_specular_albedo = ensure_finite(specular_albedo *
+                                                                 denoising_feature_throughput);
+        film_write_pass_spectrum(buffer + kernel_data.film.pass_denoising_specular_albedo,
+                                 denoising_specular_albedo);
+      }
     }
 
     if (kernel_data.film.pass_denoising_backward_motion != PASS_UNUSED &&
@@ -303,8 +314,11 @@ ccl_device_forceinline void film_write_denoising_features_surface_volume(
   const bool follow_reflections = (kernel_data.film.denoising_pass_options_flag &
                                    DENOISING_PASS_FOLLOW_REFLECTIONS) != 0;
   const bool is_first_bounce = INTEGRATOR_STATE(state, path, bounce) == 0;
+  
+  const bool use_normalized_depth = (kernel_data.film.denoising_pass_options_flag &
+                                     DENOISING_PASS_USE_NORMALIZED_DEPTH) != 0;
 
-  if (is_first_bounce || follow_reflections) {
+  if ((is_first_bounce || follow_reflections) && !use_normalized_depth) {
     if (kernel_data.film.pass_denoising_depth != PASS_UNUSED) {
       const Spectrum denoising_feature_throughput = INTEGRATOR_STATE(
           state, path, denoising_feature_throughput);

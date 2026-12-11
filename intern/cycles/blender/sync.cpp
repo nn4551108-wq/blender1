@@ -673,6 +673,7 @@ void BlenderSync::sync_film(blender::ViewLayer &b_view_layer,
       get_boolean(crl, "denoising_pass_use_albedo_roughness_weighting") && !is_metalfx);
   film->set_denoising_pass_use_world_normals(is_metalfx);
   film->set_denoising_pass_use_roughness_reflections(!is_metalfx);
+  film->set_denoising_pass_use_specular_reflections(!is_metalfx);
   film->set_denoising_pass_use_normalized_depth(is_metalfx);
 }
 
@@ -1298,6 +1299,7 @@ DenoiseParams BlenderSync::get_denoise_params(blender::Scene &b_scene,
                          DENOISER_PASS_ROUGHNESS | DENOISER_PASS_DEPTH |
                          DENOISER_PASS_BACKWARD_MOTION |
                          DENOISER_PASS_SPECULAR_MOTION |
+                         DENOISER_PASS_SPECULAR_ALBEDO |
                          DENOISER_PASS_SPECULAR_HIT_DISTANCE;
       
       return denoising;
