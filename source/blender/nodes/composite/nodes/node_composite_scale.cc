@@ -28,7 +28,6 @@ static const EnumPropertyItem type_items[] = {
     {CMP_NODE_SCALE_ABSOLUTE, "ABSOLUTE", 0, N_("Absolute"), ""},
     {CMP_NODE_SCALE_RENDER_PERCENT, "SCENE_SIZE", 0, N_("Scene Size"), ""},
     {CMP_NODE_SCALE_RENDER_SIZE, "RENDER_SIZE", 0, N_("Render Size"), ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 /* Matches bgpic_camera_frame_items[]. */
@@ -36,7 +35,6 @@ static const EnumPropertyItem frame_type_items[] = {
     {CMP_NODE_SCALE_RENDER_SIZE_STRETCH, "STRETCH", 0, N_("Stretch"), ""},
     {CMP_NODE_SCALE_RENDER_SIZE_FIT, "FIT", 0, N_("Fit"), ""},
     {CMP_NODE_SCALE_RENDER_SIZE_CROP, "CROP", 0, N_("Crop"), ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -305,9 +303,10 @@ class ScaleOperation : public NodeOperation {
     const Result &input = this->get_input("Image");
     const float2 pixel_size = input.domain().pixel_size;
     const float2 input_size = float2(input.domain().display_size);
+    const float2 input_scale = math::to_scale(float2x2(input.domain().transformation));
     const float2 absolute_size = float2(this->get_input("X").get_single_value_default<float>(),
                                         this->get_input("Y").get_single_value_default<float>());
-    return (absolute_size * pixel_size) / input_size;
+    return (absolute_size * pixel_size) / (input_size * input_scale);
   }
 
   /* Scale by the render resolution percentage. */
@@ -334,8 +333,10 @@ class ScaleOperation : public NodeOperation {
    * potentially stretched, hence the name. */
   float2 get_scale_render_size_stretch()
   {
-    const float2 input_size = float2(get_input("Image").domain().display_size);
-    const float2 render_size = float2(context().get_compositing_domain().display_size);
+    const Result &input = this->get_input("Image");
+    const float2 input_size = float2(input.domain().realize_transformation().display_size);
+    const float2 render_size = float2(
+        this->context().get_compositing_domain().realize_transformation().display_size);
     return render_size / input_size;
   }
 
@@ -345,9 +346,7 @@ class ScaleOperation : public NodeOperation {
    * inside that region, hence the name. */
   float2 get_scale_render_size_fit()
   {
-    const float2 input_size = float2(get_input("Image").domain().display_size);
-    const float2 render_size = float2(context().get_compositing_domain().display_size);
-    const float2 scale = render_size / input_size;
+    const float2 scale = this->get_scale_render_size_stretch();
     return float2(math::min(scale.x, scale.y));
   }
 
@@ -357,9 +356,7 @@ class ScaleOperation : public NodeOperation {
    * region, hence the name. */
   float2 get_scale_render_size_crop()
   {
-    const float2 input_size = float2(get_input("Image").domain().display_size);
-    const float2 render_size = float2(context().get_compositing_domain().display_size);
-    const float2 scale = render_size / input_size;
+    const float2 scale = this->get_scale_render_size_stretch();
     return float2(math::max(scale.x, scale.y));
   }
 
@@ -406,8 +403,10 @@ static void node_register()
   ntype.nclass = NODE_CLASS_DISTORT;
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeScaleData", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeScaleData",
+                         node_free_standard_storage<NodeScaleData>,
+                         node_copy_standard_storage<NodeScaleData>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

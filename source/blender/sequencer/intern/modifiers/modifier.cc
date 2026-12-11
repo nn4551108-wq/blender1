@@ -403,6 +403,7 @@ static void modifier_types_init(StripModifierTypeInfo *types[])
   INIT_TYPE(SoundEqualizer);
   INIT_TYPE(Pitch);
   INIT_TYPE(Echo);
+  INIT_TYPE(Compressor);
   INIT_TYPE(Tonemap);
   INIT_TYPE(WhiteBalance);
 #undef INIT_TYPE
@@ -481,11 +482,8 @@ bool modifier_remove(Strip *strip, StripModifierData *smd)
 
 void modifier_clear(Strip *strip)
 {
-  StripModifierData *smd, *smd_next;
-
-  for (smd = strip->modifiers.first(); smd; smd = smd_next) {
-    smd_next = smd->next;
-    modifier_free(smd);
+  for (StripModifierData &smd : strip->modifiers.items_mutable()) {
+    modifier_free(&smd);
   }
 
   strip->modifiers.clear_no_delete();
@@ -720,7 +718,7 @@ void modifier_blend_read_data(BlendDataReader *reader, ListBaseT<StripModifierDa
     IDP_BlendDataRead(reader, &smd.system_properties);
 
     if (smd.mask_strip) {
-      BLO_read_struct(reader, Strip, &smd.mask_strip);
+      BLO_read_struct_multi_users(reader, Strip, &smd.mask_strip);
     }
 
     const StripModifierTypeInfo *smti = modifier_type_info_get(smd.type);

@@ -44,8 +44,7 @@ static const EnumPropertyItem prefilter_items[] = {
      0,
      N_("Accurate"),
      N_("Prefilter noisy guiding passes before denoising image. Improves quality when guiding "
-        "passes are noisy using extra processing time.")},
-    {0, nullptr, 0, nullptr, nullptr}};
+        "passes are noisy using extra processing time.")}};
 
 static const EnumPropertyItem quality_items[] = {
     {CMP_NODE_DENOISE_QUALITY_SCENE,
@@ -59,8 +58,7 @@ static const EnumPropertyItem quality_items[] = {
      0,
      N_("Balanced"),
      N_("Balanced between performance and quality")},
-    {CMP_NODE_DENOISE_QUALITY_FAST, "FAST", 0, "Fast", "High performance"},
-    {0, nullptr, 0, nullptr, nullptr}};
+    {CMP_NODE_DENOISE_QUALITY_FAST, "FAST", 0, "Fast", "High performance"}};
 
 static void node_declare(NodeDeclarationBuilder &b)
 {
@@ -386,8 +384,10 @@ static void node_register()
   ntype.declare = node_declare;
   ntype.draw_buttons = node_draw_buttons;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeDenoise", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeDenoise",
+                         node_free_standard_storage<NodeDenoise>,
+                         node_copy_standard_storage<NodeDenoise>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

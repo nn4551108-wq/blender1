@@ -215,9 +215,9 @@ enum eObClearParentTypes {
 
 #ifdef __RNA_TYPES_H__
 /** Operator Property: `OBJECT_OT_parent_clear`. */
-extern const EnumPropertyItem prop_clear_parent_types[];
+extern const Span<EnumPropertyItem> prop_clear_parent_types;
 /** Operator Property: `OBJECT_OT_parent_set`. */
-extern const EnumPropertyItem prop_make_parent_types[];
+extern const Span<EnumPropertyItem> prop_make_parent_types;
 #endif
 
 /**
@@ -427,6 +427,21 @@ void constraint_link(Main *bmain,
                      ListBaseT<bConstraint> *src);
 void constraint_copy_for_object(Main *bmain, Object *ob_dst, bConstraint *con);
 void constraint_copy_for_pose(Main *bmain, Object *ob_dst, bPoseChannel *pchan, bConstraint *con);
+
+/**
+ * Remove all constraints on the object.
+ * This works both for object constraints and bone constraints.
+ */
+void constraint_remove_all(Main *bmain, Object *ob, ListBaseT<bConstraint> *constraints);
+/**
+ * Remove specified constraints.
+ * This works both for object constraints and bone constraints.
+ */
+void constraint_remove(Main *bmain,
+                       Object *ob,
+                       ListBaseT<bConstraint> *constraints,
+                       ReportList *reports,
+                       Span<int> indices);
 
 /* `object_modes.cc` */
 

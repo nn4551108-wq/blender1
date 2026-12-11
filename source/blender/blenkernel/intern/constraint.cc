@@ -553,7 +553,7 @@ static void contarget_get_mesh_mat(Object *ob, const char *substring, float mat[
   float vec[3] = {0.0f, 0.0f, 0.0f};
   float normal[3] = {0.0f, 0.0f, 0.0f};
   float weightsum = 0.0f;
-  if (const BMesh *bm = BKE_editmesh_bmesh_get(ob)) {
+  if (const BMesh *bm = BKE_editmesh_bmesh_get(DEG_get_original(ob))) {
     if (CustomData_has_layer(&bm->vdata, CD_MDEFORMVERT)) {
       BMVert *v;
       BMIter iter;
@@ -3600,7 +3600,7 @@ static void stretchto_evaluate(bConstraint *con,
         float scale_fac = (range > 0.0f) ? 1.0f / range : 0.0f;
         float soft = 1.0f + range * atanf((bulge - 1.0f) * scale_fac) / float(M_PI_2);
 
-        bulge = interpf(soft, hard, data->bulge_smooth);
+        bulge = math::interpolate(hard, soft, data->bulge_smooth);
       }
     }
     if (bulge < 1.0f) {
@@ -3612,7 +3612,7 @@ static void stretchto_evaluate(bConstraint *con,
         float scale_fac = (range > 0.0f) ? 1.0f / range : 0.0f;
         float soft = 1.0f - range * atanf((1.0f - bulge) * scale_fac) / float(M_PI_2);
 
-        bulge = interpf(soft, hard, data->bulge_smooth);
+        bulge = math::interpolate(hard, soft, data->bulge_smooth);
       }
     }
 
@@ -6315,7 +6315,14 @@ static void constraint_copy_data_ex(bConstraint *dst,
   const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(src);
 
   /* make a new copy of the constraint's data */
-  dst->data = MEM_dupalloc_void(dst->data);
+  if (cti && src->data) {
+    dst->data = MEM_new_uninitialized(cti->size, cti->struct_name);
+    memcpy(dst->data, src->data, cti->size);
+  }
+  else {
+    BLI_assert(src->data == nullptr);
+    dst->data = nullptr;
+  }
 
   /* only do specific constraints if required */
   if (cti) {

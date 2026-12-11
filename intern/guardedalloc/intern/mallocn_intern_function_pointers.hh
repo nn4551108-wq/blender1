@@ -30,15 +30,6 @@ extern void *(*mem_callocN)(size_t len, const char *str) /* ATTR_MALLOC */ ATTR_
     ATTR_ALLOC_SIZE(1) ATTR_NONNULL(2);
 
 /**
- * Internal implementation of #MEM_new_array_zeroed, exposed because public #MEM_new_array_zeroed
- * cannot be a function pointer, to allow its overload by C++ template version.
- */
-extern void *(*mem_calloc_arrayN)(size_t len,
-                                  size_t size,
-                                  const char *str) /* ATTR_MALLOC */ ATTR_WARN_UNUSED_RESULT
-    ATTR_ALLOC_SIZE(1, 2) ATTR_NONNULL(3);
-
-/**
  * Internal implementation of #MEM_new_uninitialized, exposed because public #MEM_new_uninitialized
  * cannot be a function pointer, to allow its overload by C++ template version.
  */
@@ -63,10 +54,7 @@ extern void *(*mem_mallocN_aligned_ex)(size_t len,
                                        const char *str,
                                        DestructorType destructor_type);
 
-/**
- * Internal implementation of #MEM_dupalloc_void, exposed because public #MEM_dupalloc_void cannot
- * be a function pointer, to allow its overload by C++ template version.
- */
+/** Internal implementation of #MEM_dupalloc, exposed because it is a template. */
 extern void *(*mem_dupallocN)(const void *vmemh) /* ATTR_MALLOC */ ATTR_WARN_UNUSED_RESULT;
 
 /**

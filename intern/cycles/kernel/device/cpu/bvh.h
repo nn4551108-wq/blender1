@@ -47,7 +47,7 @@ using numhit_t = uint32_t;
 
 #ifdef __KERNEL_ONEAPI__
 #  define CYCLES_EMBREE_USED_FEATURES \
-    (kernel_handler.get_specialization_constant<oneapi_embree_features>())
+    (kg->kernel_handler.get_specialization_constant<oneapi_embree_features>())
 #else
 #  define CYCLES_EMBREE_USED_FEATURES \
     (RTCFeatureFlags)(RTC_FEATURE_FLAG_TRIANGLE | RTC_FEATURE_FLAG_INSTANCE | \
@@ -57,6 +57,11 @@ using numhit_t = uint32_t;
                       RTC_FEATURE_FLAG_ROUND_LINEAR_CURVE | \
                       RTC_FEATURE_FLAG_USER_GEOMETRY_CALLBACK_IN_ARGUMENTS)
 #endif
+
+#define CYCLES_EMBREE_TRIANGLE_FEATURES \
+  RTCFeatureFlags(CYCLES_EMBREE_USED_FEATURES &( \
+      RTC_FEATURE_FLAG_TRIANGLE | RTC_FEATURE_FLAG_INSTANCE | \
+      RTC_FEATURE_FLAG_FILTER_FUNCTION_IN_ARGUMENTS | RTC_FEATURE_FLAG_MOTION_BLUR))
 
 #define EMBREE_IS_HAIR(x) (x & 1)
 
@@ -69,12 +74,7 @@ struct CCLFirstHitContext : public RTCRayQueryContext {
 };
 
 struct CCLShadowContext : public RTCRayQueryContext {
-#if defined(__KERNEL_ONEAPI__)
-  ONEAPIKernelContext *oneapi_kernel_context;
-#else
   KernelGlobals kg;
-#endif
-
   BVHShadowAllPayload *payload;
 };
 
@@ -207,11 +207,7 @@ ccl_device_forceinline void kernel_embree_filter_intersection_func_impl(
 
   RTCHit *hit = (RTCHit *)args->hit;
   CCLFirstHitContext *ctx = (CCLFirstHitContext *)(args->context);
-#ifdef __KERNEL_ONEAPI__
-  KernelGlobalsGPU *kg = nullptr;
-#else
-  const ThreadKernelGlobalsCPU *kg = ctx->kg;
-#endif
+  KernelGlobals kg = ctx->kg;
   const Ray *cray = ctx->ray;
 
   if (kernel_embree_is_self_intersection(kg, hit, cray)) {
@@ -243,11 +239,7 @@ ccl_device_forceinline void kernel_embree_custom_intersection_func_impl(
   CCLFirstHitContext *ctx = (CCLFirstHitContext *)(args->context);
   RTCRayHit *ray_hit = (RTCRayHit *)args->rayhit;
 
-#  ifdef __KERNEL_ONEAPI__
-  KernelGlobalsGPU *kg = nullptr;
-#  else
-  const ThreadKernelGlobalsCPU *kg = ctx->kg;
-#  endif
+  KernelGlobals kg = ctx->kg;
 
   if (!args->valid[0]) {
     return;
@@ -327,11 +319,7 @@ ccl_device_forceinline void kernel_embree_custom_occluded_func_impl(
   RTCRay *ray = (RTCRay *)args->ray;
   BVHShadowAllPayload &payload = *ctx->payload;
 
-#  ifdef __KERNEL_ONEAPI__
-  KernelGlobalsGPU *kg = nullptr;
-#  else
-  const ThreadKernelGlobalsCPU *kg = ctx->kg;
-#  endif
+  KernelGlobals kg = ctx->kg;
 
   const float3 ray_P = make_float3(ray->org_x, ray->org_y, ray->org_z);
   const float3 ray_D = make_float3(ray->dir_x, ray->dir_y, ray->dir_z);
@@ -415,11 +403,7 @@ ccl_device_forceinline void kernel_embree_filter_occluded_shadow_all_func_impl(
   CCLShadowContext *ctx = (CCLShadowContext *)(args->context);
   BVHShadowAllPayload &payload = *ctx->payload;
 
-#ifdef __KERNEL_ONEAPI__
-  KernelGlobalsGPU *kg = nullptr;
-#else
-  const ThreadKernelGlobalsCPU *kg = ctx->kg;
-#endif
+  KernelGlobals kg = ctx->kg;
 
   Intersection isect;
   kernel_embree_convert_hit(kg, ray, hit, &isect);
@@ -442,11 +426,7 @@ ccl_device_forceinline void kernel_embree_filter_occluded_local_func_impl(
   const RTCRay *ray = (RTCRay *)args->ray;
   RTCHit *hit = (RTCHit *)args->hit;
   CCLLocalContext *ctx = (CCLLocalContext *)(args->context);
-#ifdef __KERNEL_ONEAPI__
-  KernelGlobalsGPU *kg = nullptr;
-#else
-  const ThreadKernelGlobalsCPU *kg = ctx->kg;
-#endif
+  KernelGlobals kg = ctx->kg;
   const Ray *cray = ctx->ray;
 
   /* Check if it's hitting the correct object. */
@@ -535,11 +515,7 @@ ccl_device_forceinline void kernel_embree_filter_occluded_volume_all_func_impl(
   const RTCRay *ray = (RTCRay *)args->ray;
   RTCHit *hit = (RTCHit *)args->hit;
   CCLVolumeContext *ctx = (CCLVolumeContext *)(args->context);
-#ifdef __KERNEL_ONEAPI__
-  KernelGlobalsGPU *kg = nullptr;
-#else
-  const ThreadKernelGlobalsCPU *kg = ctx->kg;
-#endif
+  KernelGlobals kg = ctx->kg;
   const Ray *cray = ctx->ray;
 
 #ifdef __VOLUME_RECORD_ALL__
@@ -573,7 +549,7 @@ kernel_embree_filter_intersection_func_static(const RTCFilterFunctionNArguments 
 {
   RTCHit *hit = (RTCHit *)args->hit;
   CCLFirstHitContext *ctx = (CCLFirstHitContext *)(args->context);
-  ONEAPIKernelContext *context = static_cast<ONEAPIKernelContext *>(ctx->kg);
+  ONEAPIKernelContext *context = static_cast<ONEAPIKernelContext *>(ctx->kg->params);
   context->kernel_embree_filter_intersection_func_impl(args);
 }
 
@@ -582,7 +558,7 @@ kernel_embree_filter_occluded_shadow_all_func_static(const RTCFilterFunctionNArg
 {
   RTCHit *hit = (RTCHit *)args->hit;
   CCLShadowContext *ctx = (CCLShadowContext *)(args->context);
-  ONEAPIKernelContext *context = ctx->oneapi_kernel_context;
+  ONEAPIKernelContext *context = static_cast<ONEAPIKernelContext *>(ctx->kg->params);
   context->kernel_embree_filter_occluded_shadow_all_func_impl(args);
 }
 
@@ -591,7 +567,7 @@ kernel_embree_filter_occluded_local_func_static(const RTCFilterFunctionNArgument
 {
   RTCHit *hit = (RTCHit *)args->hit;
   CCLLocalContext *ctx = (CCLLocalContext *)(args->context);
-  ONEAPIKernelContext *context = static_cast<ONEAPIKernelContext *>(ctx->kg);
+  ONEAPIKernelContext *context = static_cast<ONEAPIKernelContext *>(ctx->kg->params);
   context->kernel_embree_filter_occluded_local_func_impl(args);
 }
 
@@ -600,7 +576,7 @@ kernel_embree_filter_occluded_volume_all_func_static(const RTCFilterFunctionNArg
 {
   RTCHit *hit = (RTCHit *)args->hit;
   CCLVolumeContext *ctx = (CCLVolumeContext *)(args->context);
-  ONEAPIKernelContext *context = static_cast<ONEAPIKernelContext *>(ctx->kg);
+  ONEAPIKernelContext *context = static_cast<ONEAPIKernelContext *>(ctx->kg->params);
   context->kernel_embree_filter_occluded_volume_all_func_impl(args);
 }
 
@@ -608,7 +584,7 @@ RTC_SYCL_INDIRECTLY_CALLABLE static void ccl_always_inline
 kernel_embree_custom_intersection_func_static(const RTCIntersectFunctionNArguments *args)
 {
   CCLFirstHitContext *ctx = (CCLFirstHitContext *)(args->context);
-  ONEAPIKernelContext *context = static_cast<ONEAPIKernelContext *>(ctx->kg);
+  ONEAPIKernelContext *context = static_cast<ONEAPIKernelContext *>(ctx->kg->params);
   context->kernel_embree_custom_intersection_func_impl(args);
 }
 
@@ -616,7 +592,7 @@ RTC_SYCL_INDIRECTLY_CALLABLE static void ccl_always_inline
 kernel_embree_custom_occluded_func_static(const RTCOccludedFunctionNArguments *args)
 {
   CCLShadowContext *ctx = (CCLShadowContext *)(args->context);
-  ONEAPIKernelContext *context = ctx->oneapi_kernel_context;
+  ONEAPIKernelContext *context = static_cast<ONEAPIKernelContext *>(ctx->kg->params);
   context->kernel_embree_custom_occluded_func_impl(args);
 }
 
@@ -624,7 +600,7 @@ RTC_SYCL_INDIRECTLY_CALLABLE static void ccl_always_inline
 kernel_embree_custom_occluded_local_func_static(const RTCOccludedFunctionNArguments *args)
 {
   CCLLocalContext *ctx = (CCLLocalContext *)(args->context);
-  ONEAPIKernelContext *context = static_cast<ONEAPIKernelContext *>(ctx->kg);
+  ONEAPIKernelContext *context = static_cast<ONEAPIKernelContext *>(ctx->kg->params);
   context->kernel_embree_custom_occluded_local_func_impl(args);
 }
 
@@ -632,7 +608,7 @@ RTC_SYCL_INDIRECTLY_CALLABLE static void ccl_always_inline
 kernel_embree_custom_occluded_volume_func_static(const RTCOccludedFunctionNArguments *args)
 {
   CCLVolumeContext *ctx = (CCLVolumeContext *)(args->context);
-  ONEAPIKernelContext *context = static_cast<ONEAPIKernelContext *>(ctx->kg);
+  ONEAPIKernelContext *context = static_cast<ONEAPIKernelContext *>(ctx->kg->params);
   context->kernel_embree_custom_occluded_volume_func_impl(args);
 }
 
@@ -672,15 +648,7 @@ ccl_device_intersect bool kernel_embree_intersect(KernelGlobals kg,
   isect->t = ray->tmax;
   CCLFirstHitContext ctx;
   rtcInitRayQueryContext(&ctx);
-#ifdef __KERNEL_ONEAPI__
-  /* NOTE(sirgienko): Cycles GPU back-ends passes nullptr to KernelGlobals and
-   * uses global device allocation (CUDA, Optix, HIP) or passes all needed data
-   * as a class context (Metal, oneAPI). So we need to pass this context here
-   * in order to have an access to it later in Embree filter functions on GPU. */
-  ctx.kg = (KernelGlobals)this;
-#else
   ctx.kg = kg;
-#endif
 
   RTCRayHit ray_hit;
   ctx.ray = ray;
@@ -715,15 +683,7 @@ ccl_device_intersect bool kernel_embree_intersect_local(KernelGlobals kg,
                          SD_OBJECT_TRANSFORM_APPLIED);
   CCLLocalContext ctx;
   rtcInitRayQueryContext(&ctx);
-#  ifdef __KERNEL_ONEAPI__
-  /* NOTE(sirgienko): Cycles GPU back-ends passes nullptr to KernelGlobals and
-   * uses global device allocation (CUDA, Optix, HIP) or passes all needed data
-   * as a class context (Metal, oneAPI). So we need to pass this context here
-   * in order to have an access to it later in Embree filter functions on GPU. */
-  ctx.kg = (KernelGlobals)this;
-#  else
   ctx.kg = kg;
-#  endif
   ctx.is_sss = has_bvh;
   ctx.lcg_state = lcg_state;
   ctx.max_hits = max_hits;
@@ -740,10 +700,10 @@ ccl_device_intersect bool kernel_embree_intersect_local(KernelGlobals kg,
   rtcInitOccludedArguments(&args);
   args.occluded = reinterpret_cast<RTCOccludedFunctionN>(kernel_embree_custom_occluded_local_func);
   args.filter = reinterpret_cast<RTCFilterFunctionN>(kernel_embree_filter_occluded_local_func);
-  args.feature_mask = CYCLES_EMBREE_USED_FEATURES;
+  args.feature_mask = CYCLES_EMBREE_TRIANGLE_FEATURES;
   args.context = &ctx;
 
-  /* If this object has its own BVH, use it. */
+  RTCTraversable traversable = kernel_data.device_bvh;
   if (has_bvh) {
     float3 P = ray->P;
     float3 dir = ray->D;
@@ -762,15 +722,12 @@ ccl_device_intersect bool kernel_embree_intersect_local(KernelGlobals kg,
     rtc_ray.dir_z = dir.z;
     rtc_ray.tnear = ray->tmin;
     rtc_ray.tfar = ray->tmax;
-    RTCTraversable scene = (RTCTraversable)rtcGetGeometryUserDataFromTraversable(
-        kernel_data.device_bvh, local_object * 2);
-    kernel_assert(scene);
-    if (scene) {
-      rtcTraversableOccluded1(scene, &rtc_ray, &args);
-    }
+    traversable = static_cast<RTCTraversable>(
+        rtcGetGeometryUserDataFromTraversable(kernel_data.device_bvh, local_object * 2));
+    kernel_assert(traversable);
   }
-  else {
-    rtcTraversableOccluded1(kernel_data.device_bvh, &rtc_ray, &args);
+  if (traversable) {
+    rtcTraversableOccluded1(traversable, &rtc_ray, &args);
   }
 
   /* rtcOccluded1 sets tfar to -inf if a hit was found. */
@@ -785,11 +742,7 @@ ccl_device_intersect void kernel_embree_intersect_shadow_all(KernelGlobals kg,
 {
   CCLShadowContext ctx;
   rtcInitRayQueryContext(&ctx);
-#  if defined(__KERNEL_ONEAPI__)
-  ctx.oneapi_kernel_context = this;
-#  else
   ctx.kg = kg;
-#  endif
   ctx.payload = &payload;
 
   RTCRay rtc_ray;
@@ -819,15 +772,7 @@ ccl_device_intersect uint kernel_embree_intersect_volume(KernelGlobals kg,
 {
   CCLVolumeContext ctx;
   rtcInitRayQueryContext(&ctx);
-#  ifdef __KERNEL_ONEAPI__
-  /* NOTE(sirgienko) Cycles GPU back-ends passes nullptr to KernelGlobals and
-   * uses global device allocation (CUDA, Optix, HIP) or passes all needed data
-   * as a class context (Metal, oneAPI). So we need to pass this context here
-   * in order to have an access to it later in Embree filter functions on GPU. */
-  ctx.kg = (KernelGlobals)this;
-#  else
   ctx.kg = kg;
-#  endif
   ctx.vol_isect = isect;
 #  ifdef __VOLUME_RECORD_ALL__
   ctx.max_hits = numhit_t(max_hits);
@@ -842,7 +787,7 @@ ccl_device_intersect uint kernel_embree_intersect_volume(KernelGlobals kg,
       kernel_embree_custom_occluded_volume_func);
   args.filter = reinterpret_cast<RTCFilterFunctionN>(
       kernel_embree_filter_occluded_volume_all_func);
-  args.feature_mask = CYCLES_EMBREE_USED_FEATURES;
+  args.feature_mask = CYCLES_EMBREE_TRIANGLE_FEATURES;
   args.context = &ctx;
   rtcTraversableOccluded1(kernel_data.device_bvh, &rtc_ray, &args);
   return ctx.num_hits;

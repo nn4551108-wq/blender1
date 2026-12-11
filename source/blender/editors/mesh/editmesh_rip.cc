@@ -27,6 +27,7 @@
 #include "BLT_translation.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_types.hh"
@@ -521,7 +522,7 @@ static int edbm_rip_invoke__vert(Object *obedit,
                                  const float3 &ray_dir)
 {
   Array<UnorderedLoopPair> fill_uloop_pairs;
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   BMIter iter, liter;
   BMLoop *l;
   BMEdge *e_best;
@@ -882,7 +883,7 @@ static int edbm_rip_invoke__edge(Object *obedit,
                                  const float3 &ray_dir)
 {
   Array<UnorderedLoopPair> fill_uloop_pairs;
-  BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
   BMIter iter, eiter;
   BMLoop *l;
   BMEdge *e_best;
@@ -1026,7 +1027,7 @@ static wmOperatorStatus edbm_rip_exec(bContext *C, wmOperator *op)
   bool error_rip_failed = true;
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_get_for_write(obedit);
+    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
     BMIter iter;
     BMEdge *e;
     const bool singlesel = (bm->totvertsel == 1 && bm->totedgesel == 0 && bm->totfacesel == 0);
@@ -1143,8 +1144,6 @@ static wmOperatorStatus edbm_rip_invoke(bContext *C, wmOperator *op, const wmEve
 
 void MESH_OT_rip(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Rip";
   ot->idname = "MESH_OT_rip";
@@ -1158,32 +1157,29 @@ void MESH_OT_rip(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
 
-  prop = RNA_def_boolean(ot->srna, "use_fill", false, "Fill", "Fill the ripped region");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MESH);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_fill")
+      .label("Fill")
+      .description("Fill the ripped region")
+      .translation_context(BLT_I18NCONTEXT_ID_MESH);
 
-  prop = RNA_def_float_vector(ot->srna,
-                              "ray_start",
-                              3,
-                              nullptr,
-                              -FLT_MAX,
-                              FLT_MAX,
-                              "Ray Origin",
-                              "Ray start position in 3D space at invoke time",
-                              -10000.0f,
-                              10000.0f);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_float_array("ray_start", 3, PROP_XYZ)
+      .label("Ray Origin")
+      .description("Ray start position in 3D space at invoke time")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-10000.0f, 10000.0f)
+      .step(1)
+      .hidden()
+      .skip_save();
 
-  prop = RNA_def_float_vector(ot->srna,
-                              "ray_dir",
-                              3,
-                              nullptr,
-                              -FLT_MAX,
-                              FLT_MAX,
-                              "Ray Direction",
-                              "Ray direction in 3D space at invoke time",
-                              -1.0f,
-                              1.0f);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_float_array("ray_dir", 3, PROP_XYZ)
+      .label("Ray Direction")
+      .description("Ray direction in 3D space at invoke time")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1.0f, 1.0f)
+      .step(1)
+      .hidden()
+      .skip_save();
 }
 
 /** \} */

@@ -41,6 +41,7 @@ ccl_device bool light_sample_shader_eval_nee_constant(KernelGlobals kg,
 
 /* Evaluate shader on light. Not supported for background and triangle lights, that happens
  * in shade_surface and shader_background. */
+template<uint64_t node_feature_mask = KERNEL_FEATURE_NODE_MASK_SURFACE_LIGHT>
 ccl_device_noinline_cpu ShaderEvalResult
 light_sample_shader_eval_forward(KernelGlobals kg,
                                  IntegratorState state,
@@ -48,7 +49,6 @@ light_sample_shader_eval_forward(KernelGlobals kg,
                                  const float3 ray_P,
                                  const float3 ray_D,
                                  const float t,
-                                 const float time,
                                  ccl_private Spectrum &r_eval)
 {
   const ccl_global KernelLight *klight = &kernel_data_fetch(lights, light_id);
@@ -64,6 +64,7 @@ light_sample_shader_eval_forward(KernelGlobals kg,
     ShaderDataTinyStorage emission_sd_storage;
     ccl_private ShaderData *emission_sd = AS_SHADER_DATA(&emission_sd_storage);
 
+    const float time = INTEGRATOR_STATE(state, ray, time);
     const float3 P = (t == FLT_MAX) ? -ray_D : ray_P + ray_D * t;
     float3 Ng = zero_float3();
     float2 uv = zero_float2();
@@ -89,7 +90,7 @@ light_sample_shader_eval_forward(KernelGlobals kg,
 
     /* No proper path flag, we're evaluating this for all closures. that's
      * weak but we'd have to do multiple evaluations otherwise. */
-    surface_shader_eval<KERNEL_FEATURE_NODE_MASK_SURFACE_LIGHT>(
+    surface_shader_eval<node_feature_mask>(
         kg, state, emission_sd, nullptr, PATH_RAY_VISIBILITY_NONE, PATH_RAY_EMISSION);
     if (emission_sd->runtime_flag & SR_CACHE_MISS) {
       return SHADER_EVAL_CACHE_MISS;
@@ -284,9 +285,8 @@ ccl_device_inline void shadow_ray_setup(const ccl_private ShaderData *ccl_restri
   }
 
   if ((ls->shader & SHADER_CAST_SHADOW) == 0) {
-    /* Signal to not cast shadow ray.
-     * Relies on the intersection_ray_valid() rejecting the ray early on. */
-    ray->tmin = FLT_MAX;
+    /* Result in invalid shadow ray. */
+    ray->tmin = ray->tmax;
   }
 
   ray->dP = differential_make_compact(sd->dP);
