@@ -1,3 +1,4 @@
 Referenced by issue #153025, Fix #150166: Broken image when rendering image in VSE
 Referenced by issue #149784, 5.0: Candidates for corrective releases
 Referenced by issue #141871, Blender LTS: Maintenance Task 4.5
+Referenced by pull request #168023, Fix: VSE: Final image cache key ignores image size when comparing
