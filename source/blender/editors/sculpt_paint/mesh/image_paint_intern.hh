@@ -147,6 +147,7 @@ void do_3d_image_mask_brush(const Depsgraph &depsgraph,
                             const Brush &brush,
                             Object &ob,
                             ImageData &mask_image,
+                            bool limit_stroke_opacity,
                             const IndexMask &node_mask);
 
 void do_3d_image_smear_brush(const Depsgraph &depsgraph,

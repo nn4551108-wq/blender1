@@ -2286,12 +2286,13 @@ void do_3d_image_mask_brush(const Depsgraph &depsgraph,
                             const Brush &brush,
                             Object &ob,
                             ImageData &mask_image,
+                            const bool limit_stroke_opacity,
                             const IndexMask &node_mask)
 {
   const bool is_inverted = ob.runtime->sculpt_session->cache->toggle_settings.invert;
   const float4 brush_color(is_inverted ? float3(1.0f - brush.weight) : float3(brush.weight), 1.0f);
   paint_constant_color(
-      depsgraph, paint_settings, brush, ob, mask_image, nullptr, brush_color, false, node_mask);
+      depsgraph, paint_settings, brush, ob, mask_image, nullptr, brush_color, limit_stroke_opacity, node_mask);
 }
 
 void do_3d_image_smear_brush(const Depsgraph &depsgraph,
