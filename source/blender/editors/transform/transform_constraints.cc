@@ -763,9 +763,16 @@ static void drawLine(
   GPU_viewport_size_get_f(viewport);
   GPU_blend(GPU_BLEND_ALPHA);
 
+  bool is_persp = true;
+  if (t->spacetype == SPACE_VIEW3D && t->region && t->region->regiondata) {
+    const RegionView3D *rv3d = static_cast<const RegionView3D *>(t->region->regiondata);
+    is_persp = rv3d->is_persp;
+  }
+
   immBindBuiltinProgram(GPU_SHADER_3D_POLYLINE_UNIFORM_COLOR);
   immUniform2fv("viewportSize", &viewport[2]);
-  immUniform1f("lineWidth", U.pixelsize * 2.0f);
+  immUniform1f("lineWidth", U.pixelsize);
+  immUniform1i("lineSmooth", is_persp ? 1 : 0);
 
   immUniformColor3ubv(col2);
 
