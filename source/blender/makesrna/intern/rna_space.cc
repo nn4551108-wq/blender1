@@ -559,6 +559,8 @@ static const EnumPropertyItem rna_enum_view3dshading_render_pass_type_items[] = 
     {EEVEE_RENDER_PASS_DIFFUSE_COLOR, "DIFFUSE_COLOR", 0, "Diffuse Color", ""},
     {EEVEE_RENDER_PASS_SPECULAR_LIGHT, "SPECULAR_LIGHT", 0, "Specular Light", ""},
     {EEVEE_RENDER_PASS_SPECULAR_COLOR, "SPECULAR_COLOR", 0, "Specular Color", ""},
+    {EEVEE_RENDER_PASS_TRANSMISSION_LIGHT, "TRANSMISSION_LIGHT", 0, "Transmission Light", ""},
+    {EEVEE_RENDER_PASS_TRANSMISSION_COLOR, "TRANSMISSION_COLOR", 0, "Transmission Color", ""},
     {EEVEE_RENDER_PASS_VOLUME_LIGHT, "VOLUME_LIGHT", 0, "Volume Light", ""},
 
     RNA_ENUM_ITEM_HEADING(CTX_N_(BLT_I18NCONTEXT_RENDER_LAYER, "Data"), nullptr),
@@ -2989,7 +2991,7 @@ static bool rna_SpaceNodeEditor_node_tree_poll(PointerRNA *ptr, const PointerRNA
   return true;
 }
 
-static void rna_SpaceNodeEditor_node_tree_update(const bContext *C, PointerRNA * /*ptr*/)
+static void rna_SpaceNodeEditor_node_tree_update(bContext *C, PointerRNA * /*ptr*/)
 {
   ed::space_node::tree_update(C);
 }
@@ -6545,6 +6547,7 @@ static void rna_def_space_image(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_SPACE | ND_SPACE_IMAGE, nullptr);
 
   prop = RNA_def_property(srna, "scopes", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "scopes");
   RNA_def_property_struct_type(prop, "Scopes");
   RNA_def_property_ui_text(prop, "Scopes", "Scopes to visualize image statistics");
@@ -6559,6 +6562,7 @@ static void rna_def_space_image(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_SPACE | ND_SPACE_IMAGE, nullptr);
 
   prop = RNA_def_property(srna, "sample_histogram", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "sample_line_hist");
   RNA_def_property_struct_type(prop, "Histogram");
   RNA_def_property_ui_text(prop, "Line Sample", "Sampled colors along line");
@@ -7495,6 +7499,7 @@ static void rna_def_space_dopesheet(BlenderRNA *brna)
 
   /* dopesheet */
   prop = RNA_def_property(srna, "dopesheet", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "DopeSheet");
   RNA_def_property_pointer_sdna(prop, nullptr, "ads");
   RNA_def_property_ui_text(prop, "Dope Sheet", "Settings for filtering animation data");
@@ -9109,6 +9114,7 @@ static void rna_def_space_clip(BlenderRNA *brna)
 
   /* scopes */
   prop = RNA_def_property(srna, "scopes", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "scopes");
   RNA_def_property_struct_type(prop, "MovieClipScopes");
   RNA_def_property_ui_text(prop, "Scopes", "Scopes to visualize movie clip statistics");
@@ -9375,6 +9381,7 @@ static void rna_def_spreadsheet_table_id_geometry(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Geometry Item Type", "Item Type");
 
   prop = RNA_def_property(srna, "viewer_path", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_ui_text(prop, "Viewer Path", "Path to the data that is displayed");
 
   prop = RNA_def_property(srna, "layer_index", PROP_INT, PROP_NONE);
@@ -9714,6 +9721,7 @@ static void rna_def_space_spreadsheet(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_SPACE | ND_SPACE_SPREADSHEET, nullptr);
 
   prop = RNA_def_property(srna, "viewer_path", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "geometry_id.viewer_path");
   RNA_def_property_ui_text(
       prop, "Viewer Path", "Path to the data that is displayed in the spreadsheet");

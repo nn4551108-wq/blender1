@@ -21,7 +21,6 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_ghash.hh"
 #include "BLI_listbase.hh"
 #include "BLI_resource_scope.hh"
 #include "BLI_string_utf8.hh"
@@ -177,7 +176,7 @@ static void window_manager_blend_read_data(BlendDataReader *reader, ID *id)
   BLO_read_struct_list(reader, wmWindow, &wm->windows);
 
   for (wmWindow &win : wm->windows) {
-    BLO_read_struct(reader, wmWindow, &win.parent);
+    BLO_read_struct_multi_users(reader, wmWindow, &win.parent);
 
     WorkSpaceInstanceHook *hook = win.workspace_hook;
     BLO_read_struct(reader, WorkSpaceInstanceHook, &win.workspace_hook);
