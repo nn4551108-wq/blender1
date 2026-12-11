@@ -527,7 +527,6 @@ class ShaderModule {
   StaticShader depth_grease_pencil = shader_selectable("overlay_depth_grease_pencil");
   StaticShader depth_mesh = shader_selectable("overlay_depth_mesh");
   StaticShader depth_mesh_conservative = shader_selectable("overlay_depth_mesh_conservative");
-  StaticShader depth_mesh_conservative_bfcull = shader_selectable("overlay_depth_mesh_conservative_bfcull");
   StaticShader depth_pointcloud = shader_selectable("overlay_depth_pointcloud");
   StaticShader depth_gsplat = shader_selectable("overlay_depth_gsplat");
   StaticShader extra_shape = shader_selectable("overlay_extra");

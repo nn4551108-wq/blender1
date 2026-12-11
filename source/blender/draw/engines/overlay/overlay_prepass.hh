@@ -105,17 +105,15 @@ class Prepass : Overlay {
     res.select_bind(ps_);
     {
       auto &sub = ps_.sub("Mesh");
-      sub.shader_set(res.is_selection() ?
-                         (use_cull ? res.shaders->depth_mesh_conservative_bfcull.get() :
-                                     res.shaders->depth_mesh_conservative.get()) :
-                         res.shaders->depth_mesh.get());
+      sub.shader_set(res.is_selection() ? res.shaders->depth_mesh_conservative.get() :
+                                          res.shaders->depth_mesh.get());
       mesh_ps_ = &sub;
     }
     {
       auto &sub = ps_.sub("MeshBFCull");
       sub.state_set(DRW_STATE_WRITE_DEPTH | DRW_STATE_DEPTH_LESS_EQUAL | DRW_STATE_CULL_BACK,
                     state.clipping_plane_count);
-      sub.shader_set(res.is_selection() ? res.shaders->depth_mesh_conservative_bfcull.get() :
+      sub.shader_set(res.is_selection() ? res.shaders->depth_mesh_conservative.get() :
                                           res.shaders->depth_mesh.get());
       mesh_bfcull_ps_ = &sub;
     }
