@@ -18,6 +18,9 @@ CCL_NAMESPACE_BEGIN
  * that direction. */
 #define RESTIR_GI_SUPPORT_USES_BSDF 1 // !!!(Tri): An addition beyond Falcor, for glossy lobes
 
+/* Frames a reused gather sample may live. Older history is dropped. */
+#define RESTIR_GI_TEMPORAL_MAX_AGE 100
+
 
 // /* 1: Cycles' packed_normal (16 bits per axis), stored in the pass slot by bit-cast, like rgbe.f.
 //  * 0: the 12-bit variant, an exact integer in the slot. */
@@ -198,6 +201,9 @@ ccl_device_inline void global_reservoir_add_reservoir(ccl_private GlobalReservoi
   /* Every merged reservoir counts its candidates, including those that found no light. */
   const int other_M = min(other.M, RESTIR_GI_SPATIAL_M_CAP);
   reservoir->M += other_M;
+  /* Age must follow the surviving sample, so a fresh canonical resets it & a reused 
+   * history sample keeps counting. */
+  reservoir->age = other.age;
 
   if (global_reservoir_is_empty(&other)) {
 ccl_debug_printf("global_reservoir_add_reservoir() early returned! other res is empty!\n\n");
@@ -219,8 +225,8 @@ ccl_debug_printf("global_reservoir_add_reservoir() early returned! other res is 
 
 ccl_device_inline bool restir_unpack_reservoir_pt(KernelGlobals kg,
                                                   ccl_private GlobalReservoir *reservoir,
-                                                  ccl_global float *buffer)
-{
+                                                  ccl_global const float *buffer)
+{ 
   PROFILING_INIT(kg, PROFILING_RESTIR_RESERVOIR_PASSES);
 
   reservoir->x2_P = make_float3(kernel_read_pass_float(buffer + RESTIR_PT_X2_P),

@@ -144,7 +144,8 @@ enum PathTraceDimension {
   PRNG_RIS = 12,
   PRNG_PICK = 13,
   PRNG_SPATIAL_RESAMPLING = 14,
-  PRNG_TEMPORAL_RESAMPLING = 15,
+  PRNG_TEMPORAL_DI = 15,
+  PRNG_TEMPORAL_GI = 17,
 
   /* Volume density baking. */
   PRNG_BAKE_VOLUME_DENSITY_EVAL = 0,

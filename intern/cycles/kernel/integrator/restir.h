@@ -577,6 +577,138 @@ ccl_device_inline Reservoir restir_unpack_canonical_reservoir(KernelGlobals kg,
   return canonical;
 }
 
+// MARK: - GI Helpers
+
+/* Jacobian of reusing a gather sample at another visible point. The ratio of the solid angle
+ * measures (cos / distance²), taken at the gather point. Zero if the mapping is degenerate. */
+ccl_device_inline float restir_gi_jacobian(KernelGlobals kg,
+                                           const float3 receiver_x1,
+                                           const float3 donor_x1,
+                                           const float3 x2,
+                                           const float3 x2_N)
+{
+  const float3 to_receiver = receiver_x1 - x2;
+  const float3 to_donor = donor_x1 - x2;
+
+  const float distance_receiver_sq = len_squared(to_receiver);
+  const float distance_donor_sq = len_squared(to_donor);
+  if (!(distance_receiver_sq > 0.0f) || !(distance_donor_sq > 0.0f)) {
+    return 0.0f;
+  }
+
+  const float cos_receiver = dot(x2_N, to_receiver) * inversesqrtf(distance_receiver_sq);
+  const float cos_donor = dot(x2_N, to_donor) * inversesqrtf(distance_donor_sq);
+  /* Either side seeing the **gather point from behind** or **edge-on**, is degenerate mapping. */
+  if (!(cos_receiver > 0.0f) || !(cos_donor > 1e-4f)) {
+    return 0.0f;
+  }
+
+  const float jacobian = (cos_receiver * distance_donor_sq) / (cos_donor * distance_receiver_sq);
+  /* Optional cap, 0 disables. */
+  const float max_jacobian = kernel_data.integrator.restir_gi_jacobian_clamp;
+  return (max_jacobian > 0.0f) ? min(jacobian, max_jacobian) : jacobian;
+}
+
+/* Whether the segment from the receiver's visible point to the gather point is occluded.
+ * (Excluding transparent shadows & volume bounds)
+ * The end is shortened so the surface at gather point itself does not count as an occluder. */
+ccl_device_inline bool restir_gi_segment_blocked(KernelGlobals kg,
+                                                 const ccl_private ShaderData *receiver_sd,
+                                                 const float3 x2_P)
+{
+  const float3 to_x2 = x2_P - receiver_sd->P;
+  const float distance = len(to_x2);
+  if (!(distance > 0.0f)) {
+    return false;
+  }
+  const float3 direction = to_x2 / distance;
+
+  Ray ray ccl_optional_struct_init;
+  ray.P = integrate_surface_ray_offset(kg, receiver_sd, receiver_sd->P, direction);
+  ray.D = direction;
+  ray.tmin = 0.0f;
+  ray.tmax = 0.999f * len(x2_P - ray.P);
+  ray.time = receiver_sd->time;
+
+  ray.self.object = OBJECT_NONE;
+  ray.self.prim = PRIM_NONE;
+  ray.self.light_object = OBJECT_NONE;
+  ray.self.light_prim = PRIM_NONE;
+
+#ifdef __RAY_DIFFERENTIALS__
+  ray.dP = differential_zero_compact();
+  ray.dD = differential_zero_compact();
+#endif
+
+  return light_ray_blocked_for_candidate(kg, &ray);
+}
+
+/* Target function of a gather sample at the receiver: luminance of the radiance leaving x2 times
+ * the receiver's f * cos toward x2. Zero when the receiver cannot produce that direction. */
+ccl_device_inline float restir_gi_target(KernelGlobals kg,
+                                         IntegratorState state,
+                                         ccl_private ShaderData *receiver_sd,
+                                         const ccl_private GlobalReservoir *luminance_weights,
+                                         const float3 x2_P,
+                                         const Spectrum radiance,
+                                         const bool check_visibility)
+{
+  const float3 to_x2 = x2_P - receiver_sd->P;
+  const float distance = len(to_x2);
+  if (!(distance > 0.0f)) {
+    return 0.0f;
+  }
+
+  BsdfEval receiver_eval;
+  bsdf_eval_init(&receiver_eval, zero_spectrum());
+  /* No light-shader exclusion flags apply to an indirect gather. */
+  surface_shader_bsdf_eval(kg, state, receiver_sd, to_x2 / distance, &receiver_eval, 0);
+
+  const float target = global_reservoir_compute_luminance(
+      luminance_weights, radiance * bsdf_eval_sum(&receiver_eval));
+
+  /* Visibility costs a ray, so only trace for candidates that can still contribute. */
+  if (check_visibility && target > 0.0f && restir_gi_segment_blocked(kg, receiver_sd, x2_P)) {
+    return 0.0f;
+  }
+  return target;
+}
+
+// !!!: Experimental: the BSDF test keeps glossy lobes from losing energy under spatial reuse.
+/* Whether the pixel could have produced the selected gather sample. */
+ccl_device_inline bool restir_gi_pixel_supports_sample(
+    KernelGlobals kg,
+    IntegratorState state,
+    const uint32_t pixel,
+    const ccl_private GlobalReservoir *selected,
+    ccl_global float *ccl_restrict render_buffer)
+{
+#if RESTIR_GI_SUPPORT_USES_BSDF
+  SpatialReservoir pixel_surface;
+  spatial_reservoir_init(kg, &pixel_surface);
+  if (!integrator_restir_unpack_shader(kg, &pixel_surface, pixel, render_buffer)) {
+    return false;
+  }
+  shader_data_setup_from_restir(kg, state, &pixel_surface, render_buffer);
+
+  return restir_gi_target(kg, state, &pixel_surface.sd, selected, selected->x2_P,
+                          selected->radiance, kernel_data.integrator.restir_unbiased) > 0.0f;
+#else
+  ShaderData pixel_sd;
+  if (!integrator_restir_unpack_shader(kg, &pixel_sd, pixel, render_buffer)) {
+    return false;
+  }
+
+  /* Facing: the gather point must lie above this pixel's surface. */
+  if (!(dot(pixel_sd.N, selected->x2_P - pixel_sd.P) > 0.0f)) {
+    return false;
+  }
+
+  return !(kernel_data.integrator.restir_unbiased &&
+           restir_gi_segment_blocked(kg, &pixel_sd, selected->x2_P));
+#endif
+}
+
 // MARK: - DI Spatial
 
 /* Evaluates the selected sample at every valid neighbour. */
@@ -1053,8 +1185,8 @@ ccl_debug_printf(
               // history.total_weight *= 1000.0f; // DEBUG ONLY
 
               const float rand = balance ?
-                  path_branched_rng_1D(kg, rng_state, 0, 2, PRNG_TEMPORAL_RESAMPLING) :
-                  path_state_rng_1D(kg, rng_state, PRNG_TEMPORAL_RESAMPLING);
+                  path_branched_rng_1D(kg, rng_state, 0, 2, PRNG_TEMPORAL_DI) :
+                  path_state_rng_1D(kg, rng_state, PRNG_TEMPORAL_DI);
               history_selected = spatial_reservoir_add_reservoir(current, history, rand);
               current->reservoir.M += history.M;
               added_neighbors++;
@@ -1086,8 +1218,8 @@ ccl_debug_printf(
                                                                   canonical_mis_weight;
 
     const float rand = balance ?
-        path_branched_rng_1D(kg, rng_state, 1, 2, PRNG_TEMPORAL_RESAMPLING) :
-        path_state_rng_1D(kg, rng_state, PRNG_TEMPORAL_RESAMPLING);
+        path_branched_rng_1D(kg, rng_state, 1, 2, PRNG_TEMPORAL_DI) :
+        path_state_rng_1D(kg, rng_state, PRNG_TEMPORAL_DI);
 
     if (reservoir_add_reservoir(&current->reservoir, canonical, rand)) {
       history_selected = false;
@@ -1117,6 +1249,154 @@ ccl_debug_printf("POST-FOLD current->reservoir: W=%f L=%f M=%d\n",
     (double)current->reservoir.total_weight, (double)current->reservoir.luminance, current->reservoir.M);
 
   return added_neighbors > 0;
+}
+
+/* Temporal reuse of the GI reservoir. Merges the previous frame's final reservoir at the
+ * reprojected pixel into this sample's own reservoir, before the spatial stage. The history
+ * sample is assumed visible from this pixel. */
+ccl_device_noinline void integrator_restir_temporal_gi(
+    KernelGlobals kg,
+    IntegratorState state,
+    ccl_global const KernelWorkTile *ccl_restrict tile,
+    ccl_global float *ccl_restrict render_buffer,
+    const int x,
+    const int y)
+{
+  if (!restir_gi_enabled(kg) || !kernel_data.integrator.use_temporal ||
+      kg->restir_prev_pt_reservoir == nullptr || kg->restir_prev_reprojection_surface == nullptr ||
+      kg->restir_prev_surface_data == nullptr)
+  {
+    return;
+  }
+
+  const uint32_t render_pixel_index = INTEGRATOR_STATE(state, path, render_pixel_index);
+
+  /* Where was this pixel's surface in the previous frame? */
+  ccl_global const float *reprojection_buffer =
+      pixel_render_buffer(kg, render_pixel_index, render_buffer) +
+      kernel_data.film.pass_restir_reprojection_surface;
+  const ReprojectionSurface current_surface = reprojection_surface_unpack(reprojection_buffer);
+  if (!current_surface.is_valid) {
+    return;
+  }
+
+  TemporalReprojection reprojection(tile);
+  const uint3 previous_pixel = reprojection.get_previous_pixel(x, y, current_surface.motion);
+  if (previous_pixel.z == (uint)-1) {
+    return;
+  }
+
+  const ReprojectionSurface previous_surface = reprojection_surface_unpack(
+      kg->restir_prev_reprojection_surface +
+      previous_pixel.z * RESTIR_REPROJECTION_SURFACE_STRIDE);
+  if (!TemporalReprojection::is_valid_reprojection(
+          &current_surface,
+          &previous_surface,
+          kernel_data.integrator.restir_temporal_normal_threshold,
+          kernel_data.integrator.restir_temporal_depth_threshold))
+  {
+    return;
+  }
+
+  /* History: the previous frame's final reservoir, unfinalized. */
+  GlobalReservoir history;
+  global_reservoir_init(kg, &history);
+  if (!restir_unpack_reservoir_pt(
+          kg, &history, kg->restir_prev_pt_reservoir + previous_pixel.z * RESTIR_PT_STRIDE))
+  {
+    return;
+  }
+
+  history.age += 1;
+  if (history.age > RESTIR_GI_TEMPORAL_MAX_AGE) {
+    return;
+  }
+
+  /* The history's visible point is needed for the Jacobian. */
+  ShaderData history_sd;
+  uint32_t history_path_flag;
+  if (!shader_data_setup_from_restir_history(
+          kg,
+          state,
+          &history_sd,
+          kg->restir_prev_surface_data + previous_pixel.z * RESTIR_PREV_SURFACE_DATA_STRIDE,
+          render_buffer,
+          &history_path_flag))
+  {
+    return;
+  }
+
+  SpatialReservoir receiver;
+  spatial_reservoir_init(kg, &receiver);
+  if (!integrator_restir_unpack_shader(kg, &receiver, render_pixel_index, render_buffer)) {
+    return;
+  }
+  shader_data_setup_from_restir(kg, state, &receiver, render_buffer);
+
+  /* Canonical: this sample's own candidates. It may hold no light but still counts its M. */
+  GlobalReservoir canonical;
+  global_reservoir_init(kg, &canonical);
+  const bool canonical_ok = integrator_restir_unpack_reservoir(
+      kg, &canonical, render_pixel_index, render_buffer, false);
+
+  /* Contribution weight W of the history, from the target it was selected with. Its M is capped
+   * after that, so the cap only changes how much the history counts. */
+  if (!global_reservoir_finalize(&history)) {
+    return;
+  }
+  history.M = min(history.M,
+                  (int)((float)max(canonical.M, 1) *
+                        kernel_data.integrator.restir_temporal_frame_count));
+
+  /* Target of the history sample at this receiver. A zero Jacobian also covers either side
+   * seeing the gather point from behind. */
+  const float jacobian = restir_gi_jacobian(
+      kg, receiver.sd.P, history_sd.P, history.x2_P, restir_unpack_normal(history.x2_N));
+  const float history_target = (jacobian > 0.0f) ?
+                                   restir_gi_target(kg,
+                                                    state,
+                                                    &receiver.sd,
+                                                    &history,
+                                                    history.x2_P,
+                                                    history.radiance,
+                                                    false) :
+                                   0.0f;
+  if (!(history_target > 0.0f)) {
+    return;
+  }
+
+  float canonical_target = 0.0f;
+  if (canonical_ok && global_reservoir_finalize(&canonical)) {
+    canonical_target = restir_gi_target(
+        kg, state, &receiver.sd, &canonical, canonical.x2_P, canonical.radiance, false);
+  }
+
+  GlobalReservoir merged;
+  global_reservoir_init(kg, &merged);
+
+  /* The canonical goes first, so it needs no random number. */
+  global_reservoir_add_reservoir(&merged, canonical, 0.0f, canonical_target, 1.0f);
+
+  RNGState rng_state;
+  path_state_rng_load(state, &rng_state);
+  const float rand = path_state_rng_1D(kg, &rng_state, PRNG_TEMPORAL_GI);
+  global_reservoir_add_reservoir(&merged, history, rand, history_target, jacobian);
+
+if (merged.total_weight > 0) {
+ccl_debug_printf(
+    "integrator_restir_temporal_gi(): pixel=%u: history_M=%d: history_age=%d: jacobian=%f: "
+    "history_target=%f: canonical_target=%f: merged_M=%d: merged_weight=%f\n",
+    render_pixel_index,
+    history.M,
+    history.age,
+    (double)jacobian,
+    (double)history_target,
+    (double)canonical_target,
+    merged.M,
+    (double)merged.total_weight);
+}
+
+  film_write_pass_reservoir_pt(kg, state, &merged, render_buffer, /*write_prev=*/false);
 }
 
 ccl_device_noinline void integrator_restir_temporal_volume(
@@ -1253,6 +1533,7 @@ ccl_device bool integrator_restir_temporal(KernelGlobals kg,
                                            const int scheduled_sample)
 {
   integrator_restir_temporal_volume(kg, state, tile, render_buffer);
+  integrator_restir_temporal_gi(kg, state, tile, render_buffer, x, y);
   return integrator_restir_temporal_surface(
       kg, state, tile, render_buffer, x, y, scheduled_sample);
 }
@@ -1381,135 +1662,7 @@ ccl_debug_printf("FINAL px=%u thr=(%f,%f,%f) rad=(%f,%f,%f)\n", pixel_index,
   restir_final_next(state, has_volume);
 }
 
-/* Jacobian of reusing a gather sample at another visible point. The ratio of the solid angle
- * measures (cos / distance²), taken at the gather point. Zero if the mapping is degenerate. */
-ccl_device_inline float restir_gi_jacobian(KernelGlobals kg,
-                                           const float3 receiver_x1,
-                                           const float3 donor_x1,
-                                           const float3 x2,
-                                           const float3 x2_N)
-{
-  const float3 to_receiver = receiver_x1 - x2;
-  const float3 to_donor = donor_x1 - x2;
-
-  const float distance_receiver_sq = len_squared(to_receiver);
-  const float distance_donor_sq = len_squared(to_donor);
-  if (!(distance_receiver_sq > 0.0f) || !(distance_donor_sq > 0.0f)) {
-    return 0.0f;
-  }
-
-  const float cos_receiver = dot(x2_N, to_receiver) * inversesqrtf(distance_receiver_sq);
-  const float cos_donor = dot(x2_N, to_donor) * inversesqrtf(distance_donor_sq);
-  /* Either side seeing the **gather point from behind** or **edge-on**, is degenerate mapping. */
-  if (!(cos_receiver > 0.0f) || !(cos_donor > 1e-4f)) {
-    return 0.0f;
-  }
-
-  const float jacobian = (cos_receiver * distance_donor_sq) / (cos_donor * distance_receiver_sq);
-  /* Optional cap, 0 disables. */
-  const float max_jacobian = kernel_data.integrator.restir_gi_jacobian_clamp;
-  return (max_jacobian > 0.0f) ? min(jacobian, max_jacobian) : jacobian;
-}
-
-/* Whether the segment from the receiver's visible point to the gather point is occluded.
- * (Excluding transparent shadows & volume bounds)
- * The end is shortened so the surface at gather point itself does not count as an occluder. */
-ccl_device_inline bool restir_gi_segment_blocked(KernelGlobals kg,
-                                                 const ccl_private ShaderData *receiver_sd,
-                                                 const float3 x2_P)
-{
-  const float3 to_x2 = x2_P - receiver_sd->P;
-  const float distance = len(to_x2);
-  if (!(distance > 0.0f)) {
-    return false;
-  }
-  const float3 direction = to_x2 / distance;
-
-  Ray ray ccl_optional_struct_init;
-  ray.P = integrate_surface_ray_offset(kg, receiver_sd, receiver_sd->P, direction);
-  ray.D = direction;
-  ray.tmin = 0.0f;
-  ray.tmax = 0.999f * len(x2_P - ray.P);
-  ray.time = receiver_sd->time;
-
-  ray.self.object = OBJECT_NONE;
-  ray.self.prim = PRIM_NONE;
-  ray.self.light_object = OBJECT_NONE;
-  ray.self.light_prim = PRIM_NONE;
-
-#ifdef __RAY_DIFFERENTIALS__
-  ray.dP = differential_zero_compact();
-  ray.dD = differential_zero_compact();
-#endif
-
-  return light_ray_blocked_for_candidate(kg, &ray);
-}
-
-/* Target function of a gather sample at the receiver: luminance of the radiance leaving x2 times
- * the receiver's f * cos toward x2. Zero when the receiver cannot produce that direction. */
-ccl_device_inline float restir_gi_target(KernelGlobals kg,
-                                         IntegratorState state,
-                                         ccl_private ShaderData *receiver_sd,
-                                         const ccl_private GlobalReservoir *luminance_weights,
-                                         const float3 x2_P,
-                                         const Spectrum radiance,
-                                         const bool check_visibility)
-{
-  const float3 to_x2 = x2_P - receiver_sd->P;
-  const float distance = len(to_x2);
-  if (!(distance > 0.0f)) {
-    return 0.0f;
-  }
-
-  BsdfEval receiver_eval;
-  bsdf_eval_init(&receiver_eval, zero_spectrum());
-  /* No light-shader exclusion flags apply to an indirect gather. */
-  surface_shader_bsdf_eval(kg, state, receiver_sd, to_x2 / distance, &receiver_eval, 0);
-
-  const float target = global_reservoir_compute_luminance(
-      luminance_weights, radiance * bsdf_eval_sum(&receiver_eval));
-
-  /* Visibility costs a ray, so only trace for candidates that can still contribute. */
-  if (check_visibility && target > 0.0f && restir_gi_segment_blocked(kg, receiver_sd, x2_P)) {
-    return 0.0f;
-  }
-  return target;
-}
-
-// !!!: Experimental: the BSDF test keeps glossy lobes from losing energy under spatial reuse.
-/* Whether the pixel could have produced the selected gather sample. */
-ccl_device_inline bool restir_gi_pixel_supports_sample(
-    KernelGlobals kg,
-    IntegratorState state,
-    const uint32_t pixel,
-    const ccl_private GlobalReservoir *selected,
-    ccl_global float *ccl_restrict render_buffer)
-{
-#if RESTIR_GI_SUPPORT_USES_BSDF
-  SpatialReservoir pixel_surface;
-  spatial_reservoir_init(kg, &pixel_surface);
-  if (!integrator_restir_unpack_shader(kg, &pixel_surface, pixel, render_buffer)) {
-    return false;
-  }
-  shader_data_setup_from_restir(kg, state, &pixel_surface, render_buffer);
-
-  return restir_gi_target(kg, state, &pixel_surface.sd, selected, selected->x2_P,
-                          selected->radiance, kernel_data.integrator.restir_unbiased) > 0.0f;
-#else
-  ShaderData pixel_sd;
-  if (!integrator_restir_unpack_shader(kg, &pixel_sd, pixel, render_buffer)) {
-    return false;
-  }
-
-  /* Facing: the gather point must lie above this pixel's surface. */
-  if (!(dot(pixel_sd.N, selected->x2_P - pixel_sd.P) > 0.0f)) {
-    return false;
-  }
-
-  return !(kernel_data.integrator.restir_unbiased &&
-           restir_gi_segment_blocked(kg, &pixel_sd, selected->x2_P));
-#endif
-}
+// MARK: -
 
 /* Sum of the sample counts of every pixel that could've produced the selected gather sample.
  * Its own BSDF toward the gather point is positive & with restir_unbiased, the gather

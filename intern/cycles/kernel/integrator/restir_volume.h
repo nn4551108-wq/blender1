@@ -572,8 +572,8 @@ const bool debug = (px % 61) == 0; // DEBUG ONLY
       history.luminance, history_at_current, (float)history.M, (float)canonical.M);
 
   /* Use two branch indices, so the history & canonical selections don’t share one random number. */
-  const float rng_0 = path_branched_rng_1D(kg, rng_state, 0, 2, PRNG_TEMPORAL_RESAMPLING);
-  const float rng_1 = path_branched_rng_1D(kg, rng_state, 1, 2, PRNG_TEMPORAL_RESAMPLING);
+  const float rng_0 = path_branched_rng_1D(kg, rng_state, 0, 2, PRNG_TEMPORAL_DI);
+  const float rng_1 = path_branched_rng_1D(kg, rng_state, 1, 2, PRNG_TEMPORAL_DI);
   /* TODO(Tri): The surface temporal reuses one value for both. */
 
   if (reservoir_add_reservoir(&out, history, rng_0))
