@@ -844,6 +844,7 @@ static bool sequencer_preview_region_poll(const RegionPollParams *params)
   return ELEM(sseq->view, SEQ_VIEW_PREVIEW, SEQ_VIEW_SEQUENCE_PREVIEW);
 }
 
+/* Disable Preview keymap while editing text to avoid passing through events to other operators. */
 static bool sequencer_preview_keymap_poll(const wmWindow *win,
                                           const ScrArea *area,
                                           const ARegion *region,
@@ -853,8 +854,6 @@ static bool sequencer_preview_keymap_poll(const wmWindow *win,
     return false;
   }
 
-  /* Disable Preview keymap while editing text to avoid passing through events to
-   * other operators. */
   const WorkSpace *workspace = WM_window_get_active_workspace(win);
   const Scene *scene = (workspace) ? workspace->sequencer_scene : nullptr;
   const Strip *strip = (scene) ? seq::select_active_get(scene) : nullptr;
