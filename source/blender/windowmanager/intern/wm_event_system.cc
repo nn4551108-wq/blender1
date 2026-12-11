@@ -740,9 +740,7 @@ void wm_event_do_notifiers(bContext *C)
   BLI_assert(wm->runtime->notifier_current == nullptr);
 
   /* The notifiers are sent without context, to keep it clean. */
-  while (const wmNotifier *note = static_cast<const wmNotifier *>(
-             BLI_pophead(&wm->runtime->notifier_queue)))
-  {
+  while (const wmNotifier *note = BLI_pophead(&wm->runtime->notifier_queue)) {
     if (wm_notifier_is_clear(note)) {
       MEM_delete(note);
       continue;
