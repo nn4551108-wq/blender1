@@ -1247,7 +1247,23 @@ bool node_storage_equal(const bNode &node_a, const bNode &node_b);
 uint64_t node_storage_hash(const bNode &node);
 
 /**
- * Compare the node type, `custom1` to `custom4`, the referenced ID and the storage
+ * Compare the node type, `custom1` to `custom4` and the referenced ID, but not the storage.
+ * Nodes with storage can use this in their #bNodeType::deduplicate_equal callback and compare
+ * their storage separately. Sockets and ID properties are not compared.
+ *
+ * \return true if the compared node contents are considered equal, false otherwise.
+ */
+bool node_equal_no_storage(const bNode &node_a, const bNode &node_b);
+
+/**
+ * Hash of the data compared by #node_equal_no_storage. Nodes that compare equal hash equal.
+ *
+ * \return A hash value representing the node contents except the storage.
+ */
+uint64_t node_hash_no_storage(const bNode &node);
+
+/**
+ * Compare the data compared by #node_equal_no_storage and the storage
  * (see #node_storage_equal). Sockets and ID properties are not compared.
  *
  * \return true if the node contents are considered equal, false otherwise.

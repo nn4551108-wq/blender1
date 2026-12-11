@@ -6,7 +6,9 @@
 #include "BKE_node.hh"
 #include "BKE_node_runtime.hh"
 
+#include "BLI_function_ref.hh"
 #include "BLI_listbase.hh"
+#include "BLI_string.hh"
 
 #include "DNA_object_types.h"
 
@@ -201,6 +203,133 @@ TEST_F(NodeDeduplicationTest, ShaderToRGBNodes)
   node_tree_free_tree(*destination);
   MEM_delete(source);
   MEM_delete(destination);
+}
+
+template<typename StorageT> static StorageT &storage_of(bNode &node)
+{
+  return *static_cast<StorageT *>(node.storage);
+}
+
+/**
+ * Adds two nodes of the given type, each linked to its own AOV output, and returns the number of
+ * nodes of that type that remain after inlining.
+ */
+static int64_t count_nodes_after_deduplication(
+    const UString node_type, const FunctionRef<void(bNode &node_a, bNode &node_b)> configure)
+{
+  bNodeTree *source = node_tree_add_tree(nullptr, "Source", "ShaderNodeTree");
+  bNodeTree *destination = node_tree_add_tree(nullptr, "Destination", "ShaderNodeTree");
+  bNode *node_a = node_add_node(nullptr, *source, node_type);
+  bNode *node_b = node_add_node(nullptr, *source, node_type);
+  configure(*node_a, *node_b);
+  for (bNode *node : {node_a, node_b}) {
+    bNode *output = node_add_node(nullptr, *source, "ShaderNodeOutputAOV"_ustr);
+    node_add_link(*source, *node, *node->outputs.first(), *output, *output->inputs.first());
+  }
+  for (bNodeLink &link : source->links) {
+    link.flag |= NODE_LINK_VALID;
+  }
+  nodes::InlineShaderNodeTreeParams params;
+  EXPECT_TRUE(nodes::inline_shader_node_tree(*source, *destination, params));
+  EXPECT_TRUE(params.r_error_messages.is_empty());
+  destination->ensure_topology_cache();
+  const int64_t count = destination->nodes_by_type(node_type).size();
+  node_tree_free_tree(*source);
+  node_tree_free_tree(*destination);
+  MEM_delete(source);
+  MEM_delete(destination);
+  return count;
+}
+
+TEST_F(NodeDeduplicationTest, AttributeNodes)
+{
+  const UString type = "ShaderNodeAttribute"_ustr;
+  EXPECT_EQ(
+      count_nodes_after_deduplication(type,
+                                      [](bNode &a, bNode &b) {
+                                        STRNCPY(storage_of<NodeShaderAttribute>(a).name, "attr");
+                                        STRNCPY(storage_of<NodeShaderAttribute>(b).name, "attr");
+                                      }),
+      1);
+  EXPECT_EQ(
+      count_nodes_after_deduplication(type,
+                                      [](bNode &a, bNode &b) {
+                                        STRNCPY(storage_of<NodeShaderAttribute>(a).name, "attr");
+                                        STRNCPY(storage_of<NodeShaderAttribute>(b).name, "other");
+                                      }),
+      2);
+  EXPECT_EQ(count_nodes_after_deduplication(
+                type,
+                [](bNode & /*a*/, bNode &b) {
+                  storage_of<NodeShaderAttribute>(b).type = SHD_ATTRIBUTE_OBJECT;
+                }),
+            2);
+}
+
+TEST_F(NodeDeduplicationTest, UVMapNodes)
+{
+  const UString type = "ShaderNodeUVMap"_ustr;
+  EXPECT_EQ(count_nodes_after_deduplication(type,
+                                            [](bNode &a, bNode &b) {
+                                              STRNCPY(storage_of<NodeShaderUVMap>(a).uv_map, "UV");
+                                              STRNCPY(storage_of<NodeShaderUVMap>(b).uv_map, "UV");
+                                            }),
+            1);
+  EXPECT_EQ(count_nodes_after_deduplication(type,
+                                            [](bNode &a, bNode &b) {
+                                              STRNCPY(storage_of<NodeShaderUVMap>(a).uv_map, "UV");
+                                              STRNCPY(storage_of<NodeShaderUVMap>(b).uv_map,
+                                                      "Other");
+                                            }),
+            2);
+  /* The "From Instancer" option is stored in `custom1`. */
+  EXPECT_EQ(count_nodes_after_deduplication(type, [](bNode & /*a*/, bNode &b) { b.custom1 = 1; }),
+            2);
+}
+
+TEST_F(NodeDeduplicationTest, ColorAttributeNodes)
+{
+  const UString type = "ShaderNodeVertexColor"_ustr;
+  EXPECT_EQ(count_nodes_after_deduplication(
+                type,
+                [](bNode &a, bNode &b) {
+                  STRNCPY(storage_of<NodeShaderVertexColor>(a).layer_name, "Col");
+                  STRNCPY(storage_of<NodeShaderVertexColor>(b).layer_name, "Col");
+                }),
+            1);
+  EXPECT_EQ(count_nodes_after_deduplication(
+                type,
+                [](bNode &a, bNode &b) {
+                  STRNCPY(storage_of<NodeShaderVertexColor>(a).layer_name, "Col");
+                  STRNCPY(storage_of<NodeShaderVertexColor>(b).layer_name, "Other");
+                }),
+            2);
+}
+
+TEST_F(NodeDeduplicationTest, TangentNodes)
+{
+  const UString type = "ShaderNodeTangent"_ustr;
+  EXPECT_EQ(count_nodes_after_deduplication(type, [](bNode & /*a*/, bNode & /*b*/) {}), 1);
+  EXPECT_EQ(
+      count_nodes_after_deduplication(type,
+                                      [](bNode & /*a*/, bNode &b) {
+                                        storage_of<NodeShaderTangent>(b).axis = SHD_TANGENT_AXIS_X;
+                                      }),
+      2);
+  EXPECT_EQ(count_nodes_after_deduplication(
+                type,
+                [](bNode & /*a*/, bNode &b) {
+                  storage_of<NodeShaderTangent>(b).direction_type = SHD_TANGENT_UVMAP;
+                }),
+            2);
+  EXPECT_EQ(count_nodes_after_deduplication(
+                type,
+                [](bNode &a, bNode &b) {
+                  storage_of<NodeShaderTangent>(a).direction_type = SHD_TANGENT_UVMAP;
+                  storage_of<NodeShaderTangent>(b).direction_type = SHD_TANGENT_UVMAP;
+                  STRNCPY(storage_of<NodeShaderTangent>(b).uv_map, "Other");
+                }),
+            2);
 }
 
 TEST(NodeDeduplicationHash, FloatSocketIgnoresMetadataAndSignedZero)

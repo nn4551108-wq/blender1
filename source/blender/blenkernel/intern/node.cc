@@ -3509,15 +3509,14 @@ bool node_storage_equal(const bNode &node_a, const bNode &node_b)
   return node_a.storage == nullptr && node_b.storage == nullptr;
 }
 
-uint64_t node_hash_common(const bNode &node)
+uint64_t node_hash_no_storage(const bNode &node)
 {
   return get_default_hash(
       get_default_hash(node.typeinfo, node.custom1, node.custom2, node.custom3, node.custom4),
-      node.id,
-      node_storage_hash(node));
+      node.id);
 }
 
-bool node_equal_common(const bNode &node_a, const bNode &node_b)
+bool node_equal_no_storage(const bNode &node_a, const bNode &node_b)
 {
   if (node_a.typeinfo != node_b.typeinfo) {
     return false;
@@ -3528,10 +3527,17 @@ bool node_equal_common(const bNode &node_a, const bNode &node_b)
     return false;
   }
   /* Referenced data blocks must be identical. */
-  if (node_a.id != node_b.id) {
-    return false;
-  }
-  return node_storage_equal(node_a, node_b);
+  return node_a.id == node_b.id;
+}
+
+uint64_t node_hash_common(const bNode &node)
+{
+  return get_default_hash(node_hash_no_storage(node), node_storage_hash(node));
+}
+
+bool node_equal_common(const bNode &node_a, const bNode &node_b)
+{
+  return node_equal_no_storage(node_a, node_b) && node_storage_equal(node_a, node_b);
 }
 
 void socket_value_free(const eNodeSocketDatatype type, void *data, const bool do_id_user)
