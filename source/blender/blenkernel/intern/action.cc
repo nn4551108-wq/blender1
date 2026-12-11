@@ -725,8 +725,8 @@ static void action_blend_read_data(BlendDataReader *reader, ID *id)
     BKE_fcurve_blend_read_data_listbase(reader, &action.curves);
 
     for (bActionGroup &agrp : action.groups) {
-      BLO_read_struct(reader, FCurve, &agrp.channels.first_);
-      BLO_read_struct(reader, FCurve, &agrp.channels.last_);
+      BLO_read_struct_multi_users(reader, FCurve, &agrp.channels.first_);
+      BLO_read_struct_multi_users(reader, FCurve, &agrp.channels.last_);
     }
   }
 
@@ -780,6 +780,7 @@ IDTypeInfo IDType_ID_AC = {
     .init_data = bke::action_init_data,
     .copy_data = bke::action_copy_data,
     .free_data = bke::action_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = bke::action_foreach_id,
     .foreach_cache = nullptr,
@@ -1176,28 +1177,10 @@ void BKE_pose_copy_data(bPose **dst, const bPose *src, const bool copy_constrain
   BKE_pose_copy_data_ex(dst, src, 0, copy_constraints);
 }
 
-void BKE_pose_itasc_init(bItasc *itasc)
-{
-  if (itasc) {
-    itasc->iksolver = IKSOLVER_ITASC;
-    itasc->minstep = 0.01f;
-    itasc->maxstep = 0.06f;
-    itasc->numiter = 100;
-    itasc->numstep = 4;
-    itasc->precision = 0.005f;
-    itasc->flag = ITASC_AUTO_STEP | ITASC_INITIAL_REITERATION;
-    itasc->feedback = 20.0f;
-    itasc->maxvel = 50.0f;
-    itasc->solver = ITASC_SOLVER_SDLS;
-    itasc->dampmax = 0.5;
-    itasc->dampeps = 0.15;
-  }
-}
 void BKE_pose_ikparam_init(bPose *pose)
 {
   if (pose->iksolver == IKSOLVER_ITASC) {
     pose->ikparam = MEM_new<bItasc>("itasc");
-    BKE_pose_itasc_init(pose->ikparam);
   }
 }
 
@@ -1973,12 +1956,12 @@ void BKE_pose_blend_read_data(BlendDataReader *reader, ID *id_owner, bPose *pose
     BKE_pose_channel_runtime_reset(&pchan.runtime);
     BKE_pose_channel_session_uid_generate(&pchan);
 
-    BLO_read_struct(reader, bPoseChannel, &pchan.parent);
-    BLO_read_struct(reader, bPoseChannel, &pchan.child);
-    BLO_read_struct(reader, bPoseChannel, &pchan.custom_tx);
+    BLO_read_struct_multi_users(reader, bPoseChannel, &pchan.parent);
+    BLO_read_struct_multi_users(reader, bPoseChannel, &pchan.child);
+    BLO_read_struct_multi_users(reader, bPoseChannel, &pchan.custom_tx);
 
-    BLO_read_struct(reader, bPoseChannel, &pchan.bbone_prev);
-    BLO_read_struct(reader, bPoseChannel, &pchan.bbone_next);
+    BLO_read_struct_multi_users(reader, bPoseChannel, &pchan.bbone_prev);
+    BLO_read_struct_multi_users(reader, bPoseChannel, &pchan.bbone_next);
 
     BKE_constraint_blend_read_data(reader, id_owner, &pchan.constraints);
 
