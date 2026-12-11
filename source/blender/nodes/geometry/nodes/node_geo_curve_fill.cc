@@ -158,10 +158,8 @@ static Array<meshintersect::CDT_result<double>> do_group_aware_cdt(
     return {do_cdt(curves, output_type)};
   }
 
-  VectorSet<int> group_indexing;
   IndexMaskMemory mask_memory;
-  const Vector<IndexMask> group_masks = IndexMask::from_group_ids(
-      curve_group_ids, mask_memory, group_indexing);
+  const Vector<IndexMask> group_masks = IndexMask::from_group_ids(curve_group_ids, mask_memory);
   const int groups_num = group_masks.size();
 
   Array<meshintersect::CDT_result<double>> cdt_results(groups_num);
@@ -382,8 +380,10 @@ static void node_register()
   ntype.enum_name_legacy = "FILL_CURVE";
   ntype.nclass = NODE_CLASS_GEOMETRY;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeGeometryCurveFill", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryCurveFill",
+                         node_free_standard_storage<NodeGeometryCurveFill>,
+                         node_copy_standard_storage<NodeGeometryCurveFill>);
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
   bke::node_register_type(ntype);

@@ -315,14 +315,13 @@ static ThumbnailCache::SourceKey get_key_from_strip(const Scene *scene,
     case STRIP_TYPE_IMAGE: {
       const StripElem *s_elem = render_give_stripelem(scene, strip, timeline_frame);
       if (s_elem != nullptr) {
-        BLI_path_join(filepath, sizeof(filepath), strip->data->dirpath, s_elem->filename);
+        BLI_path_join(filepath, strip->data->dirpath, s_elem->filename);
         BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&scene->id));
         return ThumbnailCache::SourceKey(filepath);
       }
     } break;
     case STRIP_TYPE_MOVIE:
-      BLI_path_join(
-          filepath, sizeof(filepath), strip->data->dirpath, strip->data->stripdata->filename);
+      BLI_path_join(filepath, strip->data->dirpath, strip->data->stripdata->filename);
       BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&scene->id));
       return ThumbnailCache::SourceKey(filepath);
     case STRIP_TYPE_MOVIECLIP:
@@ -560,7 +559,7 @@ void ThumbGenerationJob::run_fn(void *customdata, wmJobWorkerStatus *worker_stat
             cur_anim_path = request.source_key.path;
             cur_stream = request.stream_index;
             cur_anim = MOV_open_file(
-                cur_anim_path.c_str(), ImBufFlags::Zero, cur_stream, true, nullptr);
+                cur_anim_path.c_str(), ImBufFlags::PoolPixels, cur_stream, true, nullptr);
             cur_proxy_size = IMB_PROXY_NONE;
             if (cur_anim != nullptr) {
               /* Find the lowest proxy resolution available.
@@ -577,9 +576,6 @@ void ThumbGenerationJob::run_fn(void *customdata, wmJobWorkerStatus *worker_stat
               /* Broken proxy file, switch to non-proxy. */
               cur_proxy_size = IMB_PROXY_NONE;
               thumb = MOV_decode_frame(cur_anim, request.frame_index, cur_proxy_size);
-            }
-            if (thumb != nullptr) {
-              seq_imbuf_assign_spaces(job->scene_, thumb);
             }
           }
         }
@@ -599,9 +595,6 @@ void ThumbGenerationJob::run_fn(void *customdata, wmJobWorkerStatus *worker_stat
             }
             thumb = BKE_movieclip_get_ibuf_flag(
                 clip, &clip_user, MovieClipFlag(clip->flag), MovieClipCacheFlag::SkipCache);
-            if (thumb != nullptr) {
-              seq_imbuf_assign_spaces(job->scene_, thumb);
-            }
           }
         }
         else if (request.strip_type == STRIP_TYPE_MASK) {
@@ -609,9 +602,6 @@ void ThumbGenerationJob::run_fn(void *customdata, wmJobWorkerStatus *worker_stat
           Mask *mask = reinterpret_cast<Mask *>(
               get_id_copy(job->cache_, request, cur_id_copy, cur_source_generation));
           thumb = render_mask_thumb(mask, request.frame_index);
-          if (thumb != nullptr) {
-            seq_imbuf_assign_spaces(job->scene_, thumb);
-          }
         }
         else {
           BLI_assert_unreachable();
@@ -704,8 +694,8 @@ static ImBuf *query_thumbnail(ThumbnailCache &cache,
   }
 
   /*
-  Generates a new thumb if we can't find an exact match OR if we have one but its stale
-  */
+   * Generates a new thumb if we can't find an exact match OR if we have one but its stale
+   */
   const bool needs_new_thumb = (best_score > 0) ||
                                (best_index >= 0 && val->frames[best_index].stale);
   if (needs_new_thumb && strip->type == STRIP_TYPE_SCENE) {
@@ -847,7 +837,6 @@ bool thumbnail_cache_update_scene_thumbs(const bContext *C, Scene *scene)
     ImBuf *thumb = render_scene_strip_thumbnail(
         bmain, scene, strip, float(frame_index), THUMB_SIZE);
     if (thumb != nullptr) {
-      seq_imbuf_assign_spaces(scene, thumb);
       scale_to_thumbnail_size(thumb);
 
       /* Add to thumbnail cache. */
@@ -894,7 +883,7 @@ void thumbnail_cache_invalidate_strip(Scene *scene, const Strip *strip)
           char filepath[FILE_MAX];
           const char *basepath = ID_BLEND_PATH_FROM_GLOBAL(&scene->id);
           for (int i = 0; i < paths_count; i++, elem++) {
-            BLI_path_join(filepath, sizeof(filepath), strip->data->dirpath, elem->filename);
+            BLI_path_join(filepath, strip->data->dirpath, elem->filename);
             BLI_path_abs(filepath, basepath);
             invalidated |= cache->invalidate_entry(ThumbnailCache::SourceKey(filepath));
           }

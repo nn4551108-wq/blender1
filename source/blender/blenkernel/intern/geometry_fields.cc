@@ -7,6 +7,8 @@
  */
 
 #include "BLI_array_utils.hh"
+#include "BLI_generic_array.hh"
+#include "BLI_implicit_sharing_ptr.hh"
 
 #include "BKE_attribute.hh"
 #include "BKE_curves.hh"
@@ -45,9 +47,8 @@ CurvesFieldContext::CurvesFieldContext(const Curves &curves_id, const AttrDomain
   curves_id_ = &curves_id;
 }
 
-GVArray GreasePencilLayerFieldContext::get_varray_for_input(const fn::FieldInput &field_input,
-                                                            const IndexMask &mask,
-                                                            ResourceScope &scope) const
+fn::FieldInputValues GreasePencilLayerFieldContext::get_values_for_input(
+    const fn::FieldInput &field_input, const IndexMask &mask, ResourceScope &scope) const
 {
   if (const CurvesFieldInput *curves_field_input = dynamic_cast<const CurvesFieldInput *>(
           &field_input))
@@ -57,12 +58,12 @@ GVArray GreasePencilLayerFieldContext::get_varray_for_input(const fn::FieldInput
     {
       if (drawing->strokes().attributes().domain_supported(this->domain())) {
         const CurvesFieldContext context{drawing->strokes(), this->domain()};
-        return curves_field_input->get_varray_for_context(context, mask, scope);
+        return curves_field_input->get_values_for_context({context, mask, scope});
       }
     }
     return {};
   }
-  return field_input.get_varray_for_context(*this, mask, scope);
+  return field_input.get_values_for_context({*this, mask, scope});
 }
 
 GeometryFieldContext::GeometryFieldContext(const GeometryFieldContext &other,
@@ -301,14 +302,13 @@ static std::optional<GeometryFieldContext> try_get_geometry_field_context(
   return std::nullopt;
 }
 
-GVArray GeometryFieldInput::get_varray_for_context(const fn::FieldContext &context,
-                                                   const IndexMask &mask,
-                                                   ResourceScope & /*scope*/) const
+fn::FieldInputValues GeometryFieldInput::get_values_for_context(
+    const GetValuesParams &params) const
 {
   if (const std::optional<GeometryFieldContext> geometry_context = try_get_geometry_field_context(
-          context))
+          params.context))
   {
-    return this->get_varray_for_context(*geometry_context, mask);
+    return this->get_values_for_context(*geometry_context, params.mask);
   }
   return {};
 }
@@ -325,19 +325,15 @@ NativeFieldDomain GeometryFieldInput::native_domain_info(
   return NativeFieldDomain::None();
 }
 
-GVArray MeshFieldInput::get_varray_for_context(const fn::FieldContext &context,
-                                               const IndexMask &mask,
-                                               ResourceScope & /*scope*/) const
+fn::FieldInputValues MeshFieldInput::get_values_for_context(const GetValuesParams &params) const
 {
-  if (const GeometryFieldContext *geometry_context = dynamic_cast<const GeometryFieldContext *>(
-          &context))
-  {
+  if (const auto *geometry_context = dynamic_cast<const GeometryFieldContext *>(&params.context)) {
     if (const Mesh *mesh = geometry_context->mesh()) {
-      return this->get_varray_for_context(*mesh, geometry_context->domain(), mask);
+      return this->get_values_for_context(*mesh, geometry_context->domain(), params.mask);
     }
   }
-  if (const MeshFieldContext *mesh_context = dynamic_cast<const MeshFieldContext *>(&context)) {
-    return this->get_varray_for_context(mesh_context->mesh(), mesh_context->domain(), mask);
+  if (const auto *mesh_context = dynamic_cast<const MeshFieldContext *>(&params.context)) {
+    return this->get_values_for_context(mesh_context->mesh(), mesh_context->domain(), params.mask);
   }
   return {};
 }
@@ -352,21 +348,16 @@ NativeFieldDomain MeshFieldInput::native_domain_info(const Mesh & /*mesh*/) cons
   return NativeFieldDomain::None();
 }
 
-GVArray CurvesFieldInput::get_varray_for_context(const fn::FieldContext &context,
-                                                 const IndexMask &mask,
-                                                 ResourceScope & /*scope*/) const
+fn::FieldInputValues CurvesFieldInput::get_values_for_context(const GetValuesParams &params) const
 {
-  if (const GeometryFieldContext *geometry_context = dynamic_cast<const GeometryFieldContext *>(
-          &context))
-  {
+  if (const auto *geometry_context = dynamic_cast<const GeometryFieldContext *>(&params.context)) {
     if (const CurvesGeometry *curves = geometry_context->curves_or_strokes()) {
-      return this->get_varray_for_context(*curves, geometry_context->domain(), mask);
+      return this->get_values_for_context(*curves, geometry_context->domain(), params.mask);
     }
   }
-  if (const CurvesFieldContext *curves_context = dynamic_cast<const CurvesFieldContext *>(
-          &context))
-  {
-    return this->get_varray_for_context(curves_context->curves(), curves_context->domain(), mask);
+  if (const auto *curves_context = dynamic_cast<const CurvesFieldContext *>(&params.context)) {
+    return this->get_values_for_context(
+        curves_context->curves(), curves_context->domain(), params.mask);
   }
   return {};
 }
@@ -377,46 +368,37 @@ std::optional<AttrDomain> CurvesFieldInput::preferred_domain(
   return std::nullopt;
 }
 
-GVArray PointCloudFieldInput::get_varray_for_context(const fn::FieldContext &context,
-                                                     const IndexMask &mask,
-                                                     ResourceScope & /*scope*/) const
+fn::FieldInputValues PointCloudFieldInput::get_values_for_context(
+    const GetValuesParams &params) const
 {
-  if (const GeometryFieldContext *geometry_context = dynamic_cast<const GeometryFieldContext *>(
-          &context))
-  {
+  if (const auto *geometry_context = dynamic_cast<const GeometryFieldContext *>(&params.context)) {
     if (const PointCloud *pointcloud = geometry_context->pointcloud()) {
-      return this->get_varray_for_context(*pointcloud, mask);
+      return this->get_values_for_context(*pointcloud, params.mask);
     }
   }
-  if (const PointCloudFieldContext *point_context = dynamic_cast<const PointCloudFieldContext *>(
-          &context))
-  {
-    return this->get_varray_for_context(point_context->pointcloud(), mask);
+  if (const auto *point_context = dynamic_cast<const PointCloudFieldContext *>(&params.context)) {
+    return this->get_values_for_context(point_context->pointcloud(), params.mask);
   }
   return {};
 }
 
-GVArray InstancesFieldInput::get_varray_for_context(const fn::FieldContext &context,
-                                                    const IndexMask &mask,
-                                                    ResourceScope & /*scope*/) const
+fn::FieldInputValues InstancesFieldInput::get_values_for_context(
+    const GetValuesParams &params) const
 {
-  if (const GeometryFieldContext *geometry_context = dynamic_cast<const GeometryFieldContext *>(
-          &context))
-  {
+  if (const auto *geometry_context = dynamic_cast<const GeometryFieldContext *>(&params.context)) {
     if (const Instances *instances = geometry_context->instances()) {
-      return this->get_varray_for_context(*instances, mask);
+      return this->get_values_for_context(*instances, params.mask);
     }
   }
-  if (const InstancesFieldContext *instances_context = dynamic_cast<const InstancesFieldContext *>(
-          &context))
+  if (const auto *instances_context = dynamic_cast<const InstancesFieldContext *>(&params.context))
   {
-    return this->get_varray_for_context(instances_context->instances(), mask);
+    return this->get_values_for_context(instances_context->instances(), params.mask);
   }
   return {};
 }
 
-GVArray AttributeFieldInput::get_varray_for_context(const GeometryFieldContext &context,
-                                                    const IndexMask & /*mask*/) const
+fn::FieldInputValues AttributeFieldInput::get_values_for_context(
+    const GeometryFieldContext &context, const IndexMask & /*mask*/) const
 {
   const bke::AttrType data_type = cpp_type_to_attribute_type(*type_);
   const AttrDomain domain = context.domain();
@@ -453,8 +435,8 @@ GVArray AttributeFieldInput::get_varray_for_context(const GeometryFieldContext &
   return {};
 }
 
-GVArray AttributeExistsFieldInput::get_varray_for_context(const bke::GeometryFieldContext &context,
-                                                          const IndexMask & /*mask*/) const
+fn::FieldInputValues AttributeExistsFieldInput::get_values_for_context(
+    const bke::GeometryFieldContext &context, const IndexMask & /*mask*/) const
 {
   const AttrDomain domain = context.domain();
   if (context.type() == GeometryComponent::Type::GreasePencil) {
@@ -542,8 +524,8 @@ static StringRef get_random_id_attribute_name(const AttrDomain domain)
   }
 }
 
-GVArray IDAttributeFieldInput::get_varray_for_context(const GeometryFieldContext &context,
-                                                      const IndexMask &mask) const
+fn::FieldInputValues IDAttributeFieldInput::get_values_for_context(
+    const GeometryFieldContext &context, const IndexMask &mask) const
 {
 
   const StringRef name = get_random_id_attribute_name(context.domain());
@@ -576,7 +558,7 @@ const fn::Field<int> &IDAttributeFieldInput::get_field()
   return field_ref;
 }
 
-GVArray NamedLayerSelectionFieldInput::get_varray_for_context(
+fn::FieldInputValues NamedLayerSelectionFieldInput::get_values_for_context(
     const bke::GeometryFieldContext &context, const IndexMask &mask) const
 {
   using namespace bke::greasepencil;
@@ -632,8 +614,8 @@ EvaluateAtIndexInput::EvaluateAtIndexInput(fn::Field<int> index_field,
 {
 }
 
-GVArray EvaluateAtIndexInput::get_varray_for_context(const bke::GeometryFieldContext &context,
-                                                     const IndexMask &mask) const
+fn::FieldInputValues EvaluateAtIndexInput::get_values_for_context(
+    const bke::GeometryFieldContext &context, const IndexMask &mask) const
 {
   const std::optional<AttributeAccessor> attributes = context.attributes();
   if (!attributes) {
@@ -655,7 +637,7 @@ GVArray EvaluateAtIndexInput::get_varray_for_context(const bke::GeometryFieldCon
   IndexMaskMemory memory;
   const IndexMask valid_mask = array_utils::indices_in_range(
       mask, indices, values.index_range(), memory);
-  bke::attribute_math::gather(values, indices, valid_mask, dst_array);
+  array_utils::gather(values, indices, valid_mask, dst_array);
   dst_array.type().value_initialize_indices(dst_array.data(), valid_mask.complement(mask, memory));
   return GVArray::from_garray(std::move(dst_array));
 }
@@ -747,7 +729,7 @@ void SampleIndexFunction::call(const IndexMask &mask,
   IndexMaskMemory memory;
   const IndexMask valid_mask = array_utils::indices_in_range(
       mask, indices, src_data_->index_range(), memory);
-  bke::attribute_math::gather(*src_data_, indices, valid_mask, dst);
+  array_utils::gather(*src_data_, indices, valid_mask, dst);
   dst.type().value_initialize_indices(dst.data(), valid_mask.complement(mask, memory));
 }
 
@@ -768,8 +750,8 @@ EvaluateOnDomainInput::EvaluateOnDomainInput(fn::GField field, AttrDomain domain
 {
 }
 
-GVArray EvaluateOnDomainInput::get_varray_for_context(const bke::GeometryFieldContext &context,
-                                                      const IndexMask & /*mask*/) const
+fn::FieldInputValues EvaluateOnDomainInput::get_values_for_context(
+    const bke::GeometryFieldContext &context, const IndexMask & /*mask*/) const
 {
   const AttrDomain dst_domain = context.domain();
   const int dst_domain_size = context.attributes()->domain_size(dst_domain);
@@ -831,8 +813,13 @@ std::optional<AttrDomain> EvaluateOnDomainInput::preferred_domain(
 }
 
 NativeFieldDomain EvaluateOnDomainInput::native_domain_info(
-    const GeometryComponent & /*component*/) const
+    const GeometryComponent &component) const
 {
+  /* The domain may not exist on this geometry, like the instance domain on a mesh. */
+  const std::optional<AttributeAccessor> attributes = component.attributes();
+  if (!attributes || !attributes->domain_supported(src_domain_)) {
+    return NativeFieldDomain::None();
+  }
   return bke::NativeFieldDomain::Domain{src_domain_};
 }
 
@@ -844,8 +831,8 @@ NativeFieldDomain EvaluateOnDomainInput::native_domain_info(
 
 namespace bke {
 
-GVArray NormalFieldInput::get_varray_for_context(const GeometryFieldContext &context,
-                                                 const IndexMask &mask) const
+fn::FieldInputValues NormalFieldInput::get_values_for_context(const GeometryFieldContext &context,
+                                                              const IndexMask &mask) const
 {
   if (const Mesh *mesh = context.mesh()) {
     return mesh_normals_varray(
@@ -875,6 +862,10 @@ NativeFieldDomain NormalFieldInput::native_domain_info(const GeometryComponent &
 {
   switch (component.type()) {
     case GeometryComponent::Type::Mesh: {
+      /* These evaluate to face normals on the face corner domain. */
+      if (legacy_corner_normals_ || true_normals_) {
+        return bke::NativeFieldDomain::Domain{AttrDomain::Face};
+      }
       if (const Mesh *mesh = static_cast<const MeshComponent &>(component).get()) {
         switch (mesh->normals_domain()) {
           case MeshNormalDomain::Face:
@@ -1031,7 +1022,7 @@ bool try_capture_fields_on_geometry(MutableAttributeAccessor attributes,
       void *value;
     };
     struct Array {
-      void *data;
+      ImplicitSharingPtr<ImplicitSharedValue<GArray<>>> data;
     };
     std::variant<Single, Array> new_data;
   };
@@ -1075,15 +1066,15 @@ bool try_capture_fields_on_geometry(MutableAttributeAccessor attributes,
     if (field.depends_on_input() || !selection_is_full) {
       /* Could avoid allocating a new buffer if:
        * - The field does not depend on that attribute (we can't easily check for that yet). */
-      void *buffer = MEM_new_uninitialized_aligned(
-          type.size * domain_size, type.alignment, __func__);
+      auto *data = new ImplicitSharedValue<GArray<>>(type, domain_size, NoInitialization());
+      void *buffer = data->data.data();
       if (!selection_is_full) {
         initialize_new_data(attributes, domain, domain_size, name, type, data_type, buffer);
       }
 
       GMutableSpan dst(type, buffer, domain_size);
       evaluator.add_with_destination(field, dst);
-      results_to_add.append({input_index, AddResult::Array{buffer}});
+      results_to_add.append({input_index, AddResult::Array{ImplicitSharingPtr(data)}});
     }
     else {
       void *value = scope.allocate_owned(field.cpp_type());
@@ -1120,11 +1111,10 @@ bool try_capture_fields_on_geometry(MutableAttributeAccessor attributes,
     const CPPType &type = fields[result.input_index].cpp_type();
     const bke::AttrType data_type = bke::cpp_type_to_attribute_type(type);
     if (auto *array = std::get_if<AddResult::Array>(&result.new_data)) {
-      if (!attributes.add(name, domain, data_type, AttributeInitMoveArray(array->data))) {
+      const ImplicitSharedValue<GArray<>> &data = *array->data;
+      if (!attributes.add(name, domain, data_type, AttributeInitShared(data.data.data(), data))) {
         /* If the name corresponds to a builtin attribute, removing the attribute might fail if
          * it's required, adding the attribute might fail if the domain or type is incorrect. */
-        type.destruct_n(array->data, domain_size);
-        MEM_delete_void(array->data);
         success = false;
       }
     }
@@ -1215,6 +1205,7 @@ std::optional<AttrDomain> try_detect_native_field_domain(const GeometryComponent
       if (const auto *value = std::get_if<NativeFieldDomain::Domain>(&domain_info.variant)) {
         domains.add(value->domain);
       }
+      continue;
     }
     if (component.type() == GeometryComponent::Type::Mesh) {
       if (const Mesh *mesh = static_cast<const MeshComponent &>(component).get()) {
@@ -1226,9 +1217,11 @@ std::optional<AttrDomain> try_detect_native_field_domain(const GeometryComponent
           if (const auto *value = std::get_if<NativeFieldDomain::Domain>(&domain_info.variant)) {
             domains.add(value->domain);
           }
+          continue;
         }
       }
     }
+    /* Unknown input type that may depend on the domain order, like the index. */
     return std::nullopt;
   }
   if (domains.size() != 1) {

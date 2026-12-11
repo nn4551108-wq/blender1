@@ -16,6 +16,7 @@
 
 #include "BLI_compiler_attrs.hh"
 #include "BLI_enum_flags.hh"
+#include "BLI_span.hh"
 #include "BLI_string_ref.hh"
 #include "BLI_string_utf8_symbols.hh"
 #include "BLI_sys_types.hh" /* size_t */
@@ -35,6 +36,8 @@ namespace blender {
 /* Struct Declarations */
 
 struct ARegion;
+struct BLFStyle;
+enum class BLFWrapMode : int;
 struct Depsgraph;
 struct EnumPropertyItem;
 struct FileSelectParams;
@@ -395,18 +398,23 @@ enum ButtonFlag : int64_t {
   /** RNA property of the button is overridden from linked reference data. */
   BUT_OVERRIDDEN = int64_t(1) << 31,
 
+  /** Property has some dynamic overrides applied to it. */
+  BUT_DYNAMIC_OVERRIDDEN = int64_t(1) << 32,
+
   /**
    * This is used when `BUT_ACTIVATE_ON_INIT` is used, which is used to activate e.g. a search
    * box as soon as a popup opens. Usually, the text in the search box is selected by default.
    * However, sometimes this behavior is not desired, so it can be disabled with this flag.
    */
-  BUT_ACTIVATE_ON_INIT_NO_SELECT = int64_t(1) << 32,
+  BUT_ACTIVATE_ON_INIT_NO_SELECT = int64_t(1) << 33,
   /**
    * Force the button as active in a semi-modal state. For example, text buttons can continuously
    * capture text input, while leaving the remaining UI interactive. Only supported well for text
    * buttons currently.
    */
-  BUT_FORCE_SEMI_MODAL_ACTIVE = int64_t(1) << 33,
+  BUT_FORCE_SEMI_MODAL_ACTIVE = int64_t(1) << 34,
+  /** On a full Tab auto-complete match, apply the value & keep editing (cursor at the end). */
+  BUT_TEXTEDIT_AUTOCOMPLETE_KEEP_ACTIVE = int64_t(1) << 35,
 };
 
 /** #Button.dragflag */
@@ -744,27 +752,23 @@ void draw_widget_scroll(uiWidgetColors *wcol, const rcti *rect, const rcti *slid
  * field being clipped supports template variables!
  */
 float text_clip_middle_ex(const uiFontStyle *fstyle,
-                          char *str,
+                          MutableCStr str,
                           float okwidth,
                           float minwidth,
-                          size_t str_maxncpy,
                           char rpart_sep,
                           bool clip_right_if_tight = true,
                           bool shorten_template_variables = false);
 
 Vector<StringRef> text_clip_multiline_middle(const uiFontStyle *fstyle,
                                              const char *str,
-                                             char *clipped_str_buf,
-                                             const size_t clipped_str_buf_maxncpy,
+                                             MutableCStr clipped_str_buf,
                                              const float max_line_width,
                                              const int max_lines);
 
 /**
  * Callbacks.
  *
- * #block_func_handle_set/ButmFunc are for handling events through a callback.
- * HandleFunc gets the retval passed on, and ButmFunc gets a2. The latter is
- * mostly for compatibility with older code.
+ * - #block_func_handle_set sets general block button callback.
  *
  * - #button_func_complete_set is for tab completion.
  *
@@ -773,7 +777,8 @@ Vector<StringRef> text_clip_multiline_middle(const uiFontStyle *fstyle,
  * - #block_func_set and button_func_set are callbacks run when a button is used,
  *   in case events, operators or RNA are not sufficient to handle the button.
  *
- * - #button_funcN_set will free the argument with MEM_delete_void. */
+ * - #button_funcN_set takes ownership of the argument, freeing and copying it based on its type
+ *   unless explicit callbacks are given. */
 
 struct SearchItems;
 
@@ -788,6 +793,25 @@ using ButtonCompleteFunc = int (*)(bContext *C, char *str, void *arg);
  */
 using ButtonArgNFree = void (*)(void *argN);
 using ButtonArgNCopy = void *(*)(const void *argN);
+
+/**
+ * Template generating a freeing callback matching the #ButtonArgNFree signature.
+ */
+template<typename T> void but_func_argN_free(void *argN)
+{
+  MEM_delete(static_cast<T *>(argN));
+}
+
+/**
+ * Template generating a copying callback matching the #ButtonArgNCopy signature. Raw arrays are
+ * not supported; use a container like #Array or #std::string instead.
+ */
+template<typename T> void *but_func_argN_copy(const void *argN)
+{
+  static_assert(!std::is_pointer_v<T> && !std::is_arithmetic_v<T>,
+                "Likely a raw array or C-string, use a container like Array or std::string");
+  return MEM_new<T>(__func__, *static_cast<const T *>(argN));
+}
 
 /**
  * Function to compare the identity of two buttons over redraws, to check if they represent the
@@ -814,7 +838,8 @@ using ButtonSearchTooltipFn =
     ARegion *(*)(bContext * C, ARegion *region, const rcti *item_rect, void *arg, void *active);
 using ButtonSearchListenFn = void (*)(const wmRegionListenerParams *params, void *arg);
 
-using BlockHandleFunc = void (*)(bContext *C, void *arg, int event);
+using BlockHandleFunc = void (*)(bContext *C, void *arg);
+using PopupBlockHandleFunc = void (*)(bContext *C, void *arg, int event);
 
 /* -------------------------------------------------------------------- */
 /** \name Custom Interaction
@@ -831,13 +856,12 @@ struct BlockInteraction_Params {
    * When true, this interaction is not modal
    * (user clicking on a number button arrows or pasting a value for example).
    */
-  bool is_click;
+  bool is_click = false;
   /**
-   * Array of unique event ID's (values from #Button.retval).
+   * Array of unique interaction ID's (values from #Button.enum_value).
    * There may be more than one for multi-button editing (see #BUT_DRAG_MULTI).
    */
-  int *unique_retval_ids;
-  uint unique_retval_ids_len;
+  Span<int> unique_interaction_ids;
 };
 
 /** Returns 'user_data', freed by #uiBlockInteractionEndFn. */
@@ -875,6 +899,10 @@ bool but_is_utf8(const Button *but);
 bool block_is_empty_ex(const Block *block, bool skip_title);
 bool block_is_empty(const Block *block);
 bool block_can_add_separator(const Block *block);
+/**
+ * Return the first default button (activated by "Return") or null.
+ */
+const Button *block_active_default_button_find(const Block *block);
 /**
  * Return true when the block has a default button.
  * Use this for popups to detect when pressing "Return" will run an action.
@@ -998,11 +1026,11 @@ Layout *pie_menu_layout(PieMenu *pie);
  *
  * Functions used to create popup blocks. These are like popup menus
  * but allow using all button types and creating their own layout. */
-using BlockCreateFunc = Block *(*)(bContext * C, ARegion *region, void *arg1);
-using BlockCancelFunc = void (*)(bContext *C, void *arg1);
+using PopupBlockCreateFunc = Block *(*)(bContext * C, ARegion *region, void *arg1);
+using PopupBlockCancelFunc = void (*)(bContext *C, void *arg1);
 
 void popup_block_invoke(bContext *C,
-                        BlockCreateFunc func,
+                        PopupBlockCreateFunc func,
                         void *arg,
                         FreeArgFunc arg_free,
                         StructRNA *srna_owner = nullptr);
@@ -1014,15 +1042,15 @@ void popup_block_invoke(bContext *C,
  * type gets unregistered.
  */
 void popup_block_invoke_ex(bContext *C,
-                           BlockCreateFunc func,
+                           PopupBlockCreateFunc func,
                            void *arg,
                            FreeArgFunc arg_free,
                            bool can_refresh,
                            StructRNA *srna_owner = nullptr);
 void popup_block_ex(bContext *C,
-                    BlockCreateFunc func,
-                    BlockHandleFunc popup_func,
-                    BlockCancelFunc cancel_func,
+                    PopupBlockCreateFunc func,
+                    PopupBlockHandleFunc popup_func,
+                    PopupBlockCancelFunc cancel_func,
                     void *arg,
                     wmOperator *op);
 
@@ -1062,6 +1090,8 @@ void uiPupBlockOperator(bContext *C,
 void popup_block_close(bContext *C, wmWindow *win, Block *block);
 
 bool popup_block_name_exists(const bScreen *screen, StringRef name);
+
+bool popup_region_from_operator(const bScreen *screen, const ARegion *region);
 
 /* Blocks
  *
@@ -1259,11 +1289,6 @@ const ColorManagedDisplay *button_cm_display_get(Button &but);
  * Set at hint that describes the expected value when empty.
  */
 void button_placeholder_set(Button *but, StringRef placeholder_text);
-
-/**
- * Unselect any text selection in the button's text field.
- */
-void button_clear_selection(Button *but);
 
 /**
  * Special button case, only draw it when used actively, for outliner etc.
@@ -1617,7 +1642,8 @@ Button *uiDefIconTextButO_ptr(Block *block,
                               std::optional<StringRef> tip);
 
 void button_enum_prop_value_set(Button *but, int retval);
-void button_retval_set(Button *but, int retval);
+/* Sets a custom interaction identifier. See #BlockInteraction_Params. */
+void button_interaction_id_set(Button *but, int id);
 
 void button_operator_set(Button *but,
                          wmOperatorType *optype,
@@ -1733,7 +1759,7 @@ Button *uiDefIconMenuBut(Block *block,
                          std::optional<StringRef> tip);
 
 Button *uiDefBlockBut(Block *block,
-                      BlockCreateFunc func,
+                      PopupBlockCreateFunc func,
                       void *arg,
                       StringRef str,
                       int x,
@@ -1742,7 +1768,7 @@ Button *uiDefBlockBut(Block *block,
                       short height,
                       std::optional<StringRef> tip);
 Button *uiDefBlockButN(Block *block,
-                       BlockCreateFunc func,
+                       PopupBlockCreateFunc func,
                        void *argN,
                        StringRef str,
                        int x,
@@ -1750,14 +1776,38 @@ Button *uiDefBlockButN(Block *block,
                        short width,
                        short height,
                        std::optional<StringRef> tip,
-                       ButtonArgNFree func_argN_free_fn = MEM_delete_void,
-                       ButtonArgNCopy func_argN_copy_fn = MEM_dupalloc_void);
+                       ButtonArgNFree func_argN_free_fn,
+                       ButtonArgNCopy func_argN_copy_fn);
+/** Variant that frees and copies \a argN based on its type, see #but_func_argN_free. */
+template<typename T>
+Button *uiDefBlockButN(Block *block,
+                       PopupBlockCreateFunc func,
+                       T *argN,
+                       StringRef str,
+                       int x,
+                       int y,
+                       short width,
+                       short height,
+                       std::optional<StringRef> tip)
+{
+  return uiDefBlockButN(block,
+                        func,
+                        argN,
+                        str,
+                        x,
+                        y,
+                        width,
+                        height,
+                        tip,
+                        but_func_argN_free<T>,
+                        but_func_argN_copy<T>);
+}
 
 /**
  * Block button containing icon.
  */
 Button *uiDefIconBlockBut(Block *block,
-                          BlockCreateFunc func,
+                          PopupBlockCreateFunc func,
                           void *arg,
                           int icon,
                           int x,
@@ -1767,12 +1817,11 @@ Button *uiDefIconBlockBut(Block *block,
                           std::optional<StringRef> tip);
 
 /**
- * \param arg: A pointer to string/name, use #button_func_search_set() below to make this work.
+ * \param arg: The string/name buffer, use #button_func_search_set() below to make this work.
  */
 Button *uiDefSearchBut(Block *block,
-                       void *arg,
+                       MutableCStr arg,
                        int icon,
-                       int maxncpy,
                        int x,
                        int y,
                        short width,
@@ -1785,9 +1834,8 @@ Button *uiDefSearchBut(Block *block,
 Button *uiDefSearchButO_ptr(Block *block,
                             wmOperatorType *ot,
                             IDProperty *properties,
-                            void *arg,
+                            MutableCStr arg,
                             int icon,
-                            int maxncpy,
                             int x,
                             int y,
                             short width,
@@ -1900,9 +1948,10 @@ bool search_item_add(SearchItems *items,
  * \param search_create_fn: Function to create the menu.
  * \param search_update_fn: Function to refresh search content after the search text has changed.
  * \param arg: user value.
- * \param free_arg: Set to true if the argument is newly allocated memory for every redraw and
- * should be freed when the button is destroyed.
- * \param search_arg_free_fn: When non-null, use this function to free \a arg.
+ * \param search_arg_free_fn: When non-null, use this function to free \a arg when the button is
+ * destroyed.
+ * \param search_arg_copy_fn: Must be set when \a arg is newly allocated memory for every redraw,
+ * so a copy of it can be passed to \a search_exec_fn.
  * \param search_exec_fn: Function that executes the action, gets \a arg as the first argument.
  * The second argument as the active item-pointer
  * \param active: When non-null, this item-pointer item will be visible and selected,
@@ -1912,10 +1961,27 @@ void button_func_search_set(Button *but,
                             ButtonSearchCreateFn search_create_fn,
                             ButtonSearchUpdateFn search_update_fn,
                             void *arg,
-                            bool free_arg,
                             FreeArgFunc search_arg_free_fn,
+                            ButtonArgNCopy search_arg_copy_fn,
                             ButtonHandleFunc search_exec_fn,
                             void *active);
+template<typename T>
+void button_func_search_set(Button *but,
+                            ButtonSearchCreateFn search_create_fn,
+                            ButtonSearchUpdateFn search_update_fn,
+                            T *arg,
+                            ButtonHandleFunc search_exec_fn,
+                            void *active)
+{
+  button_func_search_set(but,
+                         search_create_fn,
+                         search_update_fn,
+                         arg,
+                         but_func_argN_free<T>,
+                         but_func_argN_copy<T>,
+                         search_exec_fn,
+                         active);
+}
 void button_func_search_set_context_menu(Button *but, ButtonSearchContextMenuFn context_menu_fn);
 void button_func_search_set_tooltip(Button *but, ButtonSearchTooltipFn tooltip_fn);
 void button_func_search_set_listen(Button *but, ButtonSearchListenFn listen_fn);
@@ -1979,15 +2045,23 @@ void button_search_preview_grid_size_set(Button *but, int rows, int cols);
 void button_view_item_draw_size_set(Button *but,
                                     const std::optional<int> draw_width = std::nullopt,
                                     const std::optional<int> draw_height = std::nullopt);
-
+/**
+ * #block_func_handle_set sets general block button callback.
+ */
 void block_func_handle_set(Block *block, BlockHandleFunc func, void *arg);
 void block_func_set(Block *block, ButtonHandleFunc func, void *arg1, void *arg2);
 void block_funcN_set(Block *block,
                      ButtonHandleNFunc funcN,
                      void *argN,
                      void *arg2,
-                     ButtonArgNFree func_argN_free_fn = MEM_delete_void,
-                     ButtonArgNCopy func_argN_copy_fn = MEM_dupalloc_void);
+                     ButtonArgNFree func_argN_free_fn,
+                     ButtonArgNCopy func_argN_copy_fn);
+/** Variant that frees and copies \a argN based on its type, see #but_func_argN_free. */
+template<typename T>
+void block_funcN_set(Block *block, ButtonHandleNFunc funcN, T *argN, void *arg2)
+{
+  block_funcN_set(block, funcN, argN, arg2, but_func_argN_free<T>, but_func_argN_copy<T>);
+}
 
 void text_button_func_rename_set(
     Button *but, std::function<void(bContext &C, StringRefNull oldname)> rename_func);
@@ -1998,8 +2072,14 @@ void button_funcN_set(Button *but,
                       ButtonHandleNFunc funcN,
                       void *argN,
                       void *arg2,
-                      ButtonArgNFree func_argN_free_fn = MEM_delete_void,
-                      ButtonArgNCopy func_argN_copy_fn = MEM_dupalloc_void);
+                      ButtonArgNFree func_argN_free_fn,
+                      ButtonArgNCopy func_argN_copy_fn);
+/** Variant that frees and copies \a argN based on its type, see #but_func_argN_free. */
+template<typename T>
+void button_funcN_set(Button *but, ButtonHandleNFunc funcN, T *argN, void *arg2)
+{
+  button_funcN_set(but, funcN, argN, arg2, but_func_argN_free<T>, but_func_argN_copy<T>);
+}
 
 void button_func_complete_set(Button *but, ButtonCompleteFunc func, void *arg);
 
@@ -2016,6 +2096,10 @@ void button_func_menu_step_set(Button *but, MenuStepFunc func);
 void button_menu_disable_hover_open(Button *but);
 
 void button_func_tooltip_set(Button *but, ButtonToolTipFunc func, void *arg, FreeArgFunc free_arg);
+template<typename T> void button_func_tooltip_set(Button *but, ButtonToolTipFunc func, T *arg)
+{
+  button_func_tooltip_set(but, func, arg, but_func_argN_free<T>);
+}
 /**
  * Enable a tooltip that appears faster than the usual tooltip. If the button has both a quick and
  * a normal tooltip, the quick one is shown first, and expanded to the full one after the usual
@@ -2066,6 +2150,11 @@ void button_func_tooltip_custom_set(Button *but,
                                     ButtonToolTipCustomFunc func,
                                     void *arg,
                                     FreeArgFunc free_arg);
+template<typename T>
+void button_func_tooltip_custom_set(Button *but, ButtonToolTipCustomFunc func, T *arg)
+{
+  button_func_tooltip_custom_set(but, func, arg, but_func_argN_free<T>);
+}
 
 template<typename Func> void button_func_tooltip_custom_set_cpp(Button &but, Func &&func)
 {
@@ -2076,8 +2165,7 @@ template<typename Func> void button_func_tooltip_custom_set_cpp(Button &but, Fun
         const Func &func = *static_cast<Func *>(argN);
         func(C, data);
       },
-      allocated,
-      [](void *arg) { MEM_delete<Func>(static_cast<Func *>(arg)); });
+      allocated);
 }
 
 /**
@@ -2124,7 +2212,7 @@ void button_tooltip_timer_remove(bContext *C, Button *but);
 
 /**
  * Attempt to activate an button referencing an RNA property in the \a region.
- * \param block_name: targets a block in the \a region, if \a block_name is not set it will test
+ * \param block: targets a block in the \a region, when not passed it will test
  * any block in the \a region.
  * \returns `true` if the button gets activated.
  */
@@ -2146,7 +2234,7 @@ bool textbutton_activate_but(const bContext *C, Button *actbut);
  */
 void button_focus_on_enter_event(wmWindow *win, Button *but);
 
-void button_func_hold_set(Button *but, ButtonHandleHoldFunc func, void *argN);
+void button_func_hold_set(Button *but, ButtonHandleHoldFunc func, std::string arg);
 
 PointerRNA *button_extra_operator_icon_add(Button *but,
                                            StringRefNull opname,
@@ -2175,7 +2263,7 @@ struct AutoComplete;
 #define AUTOCOMPLETE_FULL_MATCH 1
 #define AUTOCOMPLETE_PARTIAL_MATCH 2
 
-AutoComplete *autocomplete_begin(const char *startname, size_t maxncpy);
+AutoComplete *autocomplete_begin(const char *startname, size_t maxncpy, bool is_utf8);
 void autocomplete_update_name(AutoComplete *autocpl, StringRef name);
 int autocomplete_end(AutoComplete *autocpl, char *autoname);
 
@@ -2560,6 +2648,30 @@ void template_search_preview(Layout *layout,
                              int rows,
                              int cols,
                              std::optional<StringRef> text = std::nullopt);
+
+/**
+ * Create a filepath with filebrowser button, similar to the default layout generated for this type
+ * of string property by `Layout::prop()`, but with more control.
+ *
+ * \param pathselect_op: If not null, the name of the operator to call (instead of the generic
+ * `BUTTONS_OT_file_browse` or `BUTTONS_OT_directory_browse` ones).
+ * \param filter_glob: If not empty, a 'glob filter' string listing all allowed extensions to list
+ * in the filebrowser, separated by semi-columns (e.g. `*.usd;*.usda;*.usdc;*.usdz`). Only used if
+ * the property sub-type is `PROP_FILEPATH`.
+ * \param name: Label text, the property name is used if unset.
+ * \param placeholder: the placeholder text to show in the text widget, when empty.
+ * \param split_name: Edit the parent directory and file/directory name in separate text fields.
+ */
+void template_filepath(Layout *layout,
+                       const bContext *C,
+                       PointerRNA *ptr,
+                       const StringRefNull propname,
+                       const char *pathselect_op,
+                       const char *filter_glob,
+                       const std::optional<StringRef> name,
+                       const std::optional<StringRef> placeholder,
+                       bool split_name = false);
+
 /**
  * This is creating/editing RNA-Paths
  *
@@ -2621,10 +2733,23 @@ void template_icon_view(Layout *layout,
 void template_histogram(Layout *layout, PointerRNA *ptr, StringRefNull propname);
 void template_waveform(Layout *layout, PointerRNA *ptr, StringRefNull propname);
 void template_vectorscope(Layout *layout, PointerRNA *ptr, StringRefNull propname);
+
+/**
+ * Determines how the curve mapping is drawn:
+ * - Whether or not a RGB/XYZ selection is drawn.
+ * - What the exact labels of the curve selector are.
+ * - How many curve mappings are editable from this UI.
+ */
+enum class CurveMappingLabels : int8_t {
+  None,
+  XYZ,
+  CRGB,
+  HSV,
+};
 void template_curve_mapping(Layout *layout,
                             PointerRNA *ptr,
                             StringRefNull propname,
-                            int type,
+                            CurveMappingLabels labels,
                             bool levels,
                             bool brush,
                             bool neg_slope,
@@ -2813,7 +2938,17 @@ void template_colormanaged_view_settings(Layout *layout,
                                          PointerRNA *ptr,
                                          StringRefNull propname);
 
-int template_recent_files(Layout *layout, int rows);
+enum class RecentFilesFilter : int8_t {
+  All,
+  Project, /**< Files in the active project. */
+  Other,   /**< Files not in the active project. */
+};
+int template_recent_files(Layout *layout,
+                          int rows,
+                          RecentFilesFilter filter = RecentFilesFilter::All,
+                          float project_ratio = 0.5f);
+int template_recent_projects(Layout *layout, int rows);
+void template_project_splash(Layout *layout, bContext *C);
 void template_file_select_path(Layout *layout, bContext *C, FileSelectParams *params);
 
 void template_asset_shelf_popover(
@@ -2823,7 +2958,10 @@ void template_light_linking_collection(
     Layout *layout, bContext *C, Layout *context_layout, PointerRNA *ptr, StringRefNull propname);
 
 void template_bone_collection_tree(Layout *layout, bContext *C);
+void template_dynamic_override_tree(Layout *layout, bContext *C, Layout *context_layout);
 void template_grease_pencil_layer_tree(Layout *layout, bContext *C);
+
+void template_project_asset_libraries_tree(Layout *layout, bContext *C);
 
 void template_tree_interface(Layout *layout, const bContext *C, PointerRNA *ptr);
 /**
@@ -2859,6 +2997,7 @@ struct DragColorHandle {
 };
 
 void operatortypes_ui();
+void menutypes_ui();
 /**
  * \brief User Interface Keymap
  */
@@ -2900,6 +3039,16 @@ Button *context_active_but_prop_get(const bContext *C,
                                     PointerRNA *r_ptr,
                                     PropertyRNA **r_prop,
                                     int *r_index);
+/**
+ * Similar to #context_active_but_get, but returns the original target data for dynamically
+ * overridden data.
+ *
+ * \return active button, NULL if none found or if it doesn't contain valid RNA data.
+ */
+Button *context_active_but_dynoverride_target_prop_get(const bContext *C,
+                                                       PointerRNA *r_ptr,
+                                                       PropertyRNA **r_prop,
+                                                       int *r_index);
 
 /**
  * As above, but for a specified region.
@@ -2910,6 +3059,15 @@ Button *region_active_but_prop_get(const ARegion *region,
                                    PointerRNA *r_ptr,
                                    PropertyRNA **r_prop,
                                    int *r_index);
+/**
+ * As above, but for a specified region.
+ *
+ * \return active button, NULL if none found or if it doesn't contain valid RNA data.
+ */
+Button *region_active_but_dynoverride_target_prop_get(const ARegion *region,
+                                                      PointerRNA *r_ptr,
+                                                      PropertyRNA **r_prop,
+                                                      int *r_index);
 
 void context_active_but_prop_handle(bContext *C, bool handle_undo);
 void context_active_but_clear(bContext *C, wmWindow *win, ARegion *region);
@@ -2946,10 +3104,26 @@ struct FontStyleDrawParams {
   FontStyleAlign align;
   uint word_wrap : 1;
   bool word_clip = true;
+  /** Draw the theme text shadow, disabled for hint text for example. */
+  bool use_shadow = true;
+  /**
+   * Draw an outline using the theme text shadow color, ignoring the theme shadow type and offset.
+   * Used to override outlines for example on text drawn over icons.
+   */
+  bool use_outline = false;
+  /** Use the monospaced interface font. */
+  bool use_mono = false;
+  /** Wrap width in pixels with #word_wrap, -1 for no limit. */
+  int wrap_width = -1;
+  BLFWrapMode wrap_mode = BLFWrapMode(0);
 };
 
+/**
+ * Text style for measuring and drawing with the BLF API, with interface scale applied.
+ */
+BLFStyle fontstyle_blf(const uiFontStyle *fs);
+
 /* Styled text draw */
-void fontstyle_set(const uiFontStyle *fs);
 void fontstyle_draw_ex(const uiFontStyle *fs,
                        const rcti *rect,
                        const char *str,
@@ -3096,6 +3270,9 @@ ARegion *tooltip_create_from_button_or_extra_icon(bContext *C,
                                                   ButtonExtraOpIcon *extra_icon,
                                                   bool is_quick_tip);
 ARegion *tooltip_create_from_gizmo(bContext *C, wmGizmo *gz);
+ARegion *tooltip_create_from_func(bContext *C,
+                                  FunctionRef<void(TooltipData &data)> create_fn,
+                                  const float init_position[2]);
 
 void tooltip_free(bContext *C, bScreen *screen, ARegion *region);
 
@@ -3112,7 +3289,7 @@ ARegion *tooltip_create_from_search_item_generic(bContext *C,
                                                  ID *id);
 
 /* How long before a tool-tip shows. */
-#define UI_TOOLTIP_DELAY 1.0
+#define UI_TOOLTIP_DELAY 0.5
 #define UI_TOOLTIP_DELAY_QUICK 0.2
 
 /* Float precision helpers */
@@ -3132,6 +3309,9 @@ ARegion *tooltip_create_from_search_item_generic(bContext *C,
 
 /* For float buttons the 'step', is scaled */
 #define UI_PRECISION_FLOAT_SCALE 0.01f
+
+#define UI_PRECISION_FLOAT_STEP_MIN 0.000001f
+#define UI_PRECISION_FLOAT_STEP_MAX 10.0f
 
 /* Typical UI text */
 #define UI_FSTYLE_WIDGET (const uiFontStyle *)&(ui::style_get()->widget)
@@ -3160,8 +3340,6 @@ namespace theme {
 void init_default();
 
 }  // namespace theme
-
-void style_init_default();
 
 void interface_tag_script_reload();
 
@@ -3208,6 +3386,11 @@ Button *region_views_find_active_item_but(const ARegion *region);
 void region_views_clear_search_highlight(const ARegion *region);
 
 bool region_panels_fits_only_categories(const ARegion *region);
+/**
+ * Ensures the region is wide enough to draw panels' content.
+ * \return true if the region width changed.
+ */
+bool panel_region_visible_width_ensure(ARegion *region);
 
 void register_scene_compositor_effects_panel(ARegionType *region_type);
 
@@ -3221,8 +3404,8 @@ enum class ActivationButtonState : int8_t {
 /**
  * Attempt to activate an button referencing an RNA property. If any other button in the screen is
  * active, it will be deactivated.
- * \param state: Activation state for the button. Some states are specific to certain button types;
- * when an incompatible state is provided, the button will be activated with the
+ * \param target_state: Activation state for the button. Some states are specific to certain button
+ * types; when an incompatible state is provided, the button will be activated with the
  * #ActivationButtonState::Highlight state.
  * \param index: Index of the button that references the RNA property.
  * \return The center point of the button in window coordinates when successfully activated.

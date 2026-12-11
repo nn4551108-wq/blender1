@@ -154,11 +154,15 @@ void SingleValueNodeInputOperation::execute()
       result.set_single_value(nodes::Bundle::create());
       break;
     }
+    case SOCK_CLOSURE: {
+      result.set_single_value(ClosurePtr());
+      break;
+    }
     case SOCK_CUSTOM:
+    case SOCK_DYNAMIC:
       /* An undefined socket, its value does not matter. */
       break;
     default:
-      BLI_assert_unreachable();
       break;
   }
 }

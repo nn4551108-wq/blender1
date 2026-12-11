@@ -9,10 +9,12 @@
 #pragma once
 
 #include <array>
+#include <limits>
 #include <optional>
 #include <variant>
 
 #include "BLI_bit_span.hh"
+#include "BLI_bytes_type.hh"
 #include "BLI_execution_mode.hh"
 #include "BLI_function_ref.hh"
 #include "BLI_index_mask_fwd.hh"
@@ -23,7 +25,6 @@
 #include "BLI_task.hh"
 #include "BLI_unique_sorted_indices.hh"
 #include "BLI_vector.hh"
-#include "BLI_vector_set.hh"
 #include "BLI_virtual_array_fwd.hh"
 
 namespace blender {
@@ -255,6 +256,14 @@ class IndexMask : private IndexMaskData {
                                const IndexMask &mask,
                                LinearAllocator<> &memory);
   /**
+   * Construct a mask from grouped unique indices. The index groups must be sorted. The #group_mask
+   * is a mask of the groups rather than the indices.
+   */
+  template<typename T>
+  static IndexMask from_grouped_indices(GroupedSpan<T> indices,
+                                        const IndexMask &group_mask,
+                                        LinearAllocator<> &memory);
+  /**
    * Constructs a mask by repeating the indices in the given mask with a stride.
    * For example, with an input mask containing `{3, 5}` and a stride of 10 the resulting mask
    * would contain `{3, 5, 13, 15, 23, 25, ...}`.
@@ -324,14 +333,15 @@ class IndexMask : private IndexMaskData {
                           Fn &&get_group_index,
                           MutableSpan<IndexMask> r_masks);
 
-  /** Creates an index mask for every unique group id. */
+  /**
+   * Creates an index mask for every unique group ID in the universe, in the order that the IDs
+   * first appear. The ID of each group is the ID of the first index in its mask.
+   */
   static Vector<IndexMask, 4> from_group_ids(const VArray<int> &group_ids,
-                                             LinearAllocator<> &memory,
-                                             VectorSet<int> &r_index_by_group_id);
+                                             LinearAllocator<> &memory);
   static Vector<IndexMask, 4> from_group_ids(const IndexMask &universe,
                                              const VArray<int> &group_ids,
-                                             LinearAllocator<> &memory,
-                                             VectorSet<int> &r_index_by_group_id);
+                                             LinearAllocator<> &memory);
 
   int64_t size() const;
   bool is_empty() const;
@@ -616,12 +626,54 @@ inline void copy_assign(const Span<T> src, const IndexMask &mask, const MutableS
 template<typename T>
 inline void gather_assign(const Span<T> src, const IndexMask &mask, const MutableSpan<T> dst);
 
+/** For every index i in the mask, set dst[i] = src[indices[i]]. */
+template<typename T, typename IndexT>
+inline void gather_assign(const Span<T> src,
+                          const Span<IndexT> indices,
+                          const IndexMask &dst_mask,
+                          const MutableSpan<T> dst);
+
+/** The inverse of #gather_assign: for every index i, dst[mask[i]] = src[i]. */
+template<typename T>
+inline void scatter_assign(const Span<T> src, const IndexMask &mask, const MutableSpan<T> dst);
+
 /**
  * Fill masked indices of \a r_mask with the index of that item in the mask such that
  * `r_map[mask[i]] == i` for the whole mask. The size of `r_map` needs to be at least
  * `mask.min_array_size()`.
  */
 template<typename T> void build_reverse_map(const IndexMask &mask, MutableSpan<T> r_map);
+
+template<typename Fn>
+concept SegmentGroupFn = std::invocable<Fn, IndexMaskSegment, int>;
+template<typename Fn>
+concept SegmentPosGroupFn = std::invocable<Fn, IndexMaskSegment, int64_t, int>;
+template<typename Fn>
+concept ForeachSegmentWithGroupFn = SegmentGroupFn<Fn> || SegmentPosGroupFn<Fn>;
+
+/**
+ * Like #IndexMask::foreach_segment, but segments are split at the boundaries of groups, so
+ * indices passed to a single call are in the same group. Work is split over the mask of elements,
+ * not groups, so the function may process a single group multiple times. Use
+ * #foreach_group_with_indices to process each group only once instead.
+ */
+template<ForeachSegmentWithGroupFn Fn, exec_mode::Tag Mode = exec_mode::Serial>
+void foreach_segment_with_group(const IndexMask &mask,
+                                OffsetIndices<int> groups,
+                                Fn &&fn,
+                                Mode mode = exec_mode::serial);
+
+/**
+ * Calls the function once for every group containing a mask index along with all the mask indices
+ * in that group. This is similar to #foreach_segment_with_group, but at the cost of a bit more
+ * overhead and less optimal work splitting, every group is only processed once.
+ *
+ * The grain size refers to the number of elements in the groups, not the number of groups.
+ */
+void foreach_group_with_indices(const IndexMask &mask,
+                                OffsetIndices<int> groups,
+                                FunctionRef<void(int group, const IndexMask &indices)> fn,
+                                exec_mode::Mode mode = exec_mode::serial);
 
 /**
  * Joins segments together based on heuristics. Generally, one wants as few segments as possible,
@@ -632,6 +684,17 @@ template<typename T> void build_reverse_map(const IndexMask &mask, MutableSpan<T
  */
 int64_t consolidate_index_mask_segments(MutableSpan<IndexMaskSegment> segments,
                                         LinearAllocator<> &memory);
+
+/**
+ * Build index mask segments from sorted ranges in the same way as #IndexMask::from_bits. Long
+ * ranges reference the static indices array, shorter ones are joined into new segments.
+ *
+ * \param offset: Is added to all indices in the ranges.
+ */
+void index_ranges_to_mask_segments(const IndexRangesBuilder<int16_t> &builder,
+                                   int64_t offset,
+                                   LinearAllocator<> &allocator,
+                                   Vector<IndexMaskSegment, 16> &r_segments);
 
 /**
  * Adds index mask segments to the vector for the given range. Ranges shorter than
@@ -1084,7 +1147,8 @@ inline IndexMask IndexMask::from_predicate(const IndexMask &universe,
         const int16_t *in_end = indices.base_span().end();
         const int64_t offset = indices.offset();
         for (const int16_t *in_current = indices.base_span().data(); in_current < in_end;
-             in_current++) {
+             in_current++)
+        {
           const int16_t local_index = *in_current;
           const int64_t global_index = int64_t(local_index) + offset;
           const bool condition = predicate(global_index);
@@ -1187,6 +1251,33 @@ inline void gather_assign_segment(const T *__restrict src,
   }
 }
 
+template<typename T, typename IndexT, typename SegmentT>
+#if (defined(__GNUC__) && !defined(__clang__))
+[[gnu::optimize("-funroll-loops")]] [[gnu::optimize("O3")]]
+#endif
+inline void gather_assign_masked_segment(const T *__restrict src,
+                                         const IndexT *__restrict indices,
+                                         const SegmentT segment,
+                                         T *__restrict dst)
+{
+  for (const int64_t i : segment) {
+    dst[i] = src[indices[i]];
+  }
+}
+
+template<typename T, typename SegmentT>
+#if (defined(__GNUC__) && !defined(__clang__))
+[[gnu::optimize("-funroll-loops")]] [[gnu::optimize("O3")]]
+#endif
+inline void scatter_assign_segment(const T *__restrict src,
+                                   const SegmentT segment,
+                                   T *__restrict dst)
+{
+  for (int16_t i = 0; i < segment.size(); i++) {
+    dst[segment[i]] = src[i];
+  }
+}
+
 template<typename T, typename SegmentT>
 #if (defined(__GNUC__) && !defined(__clang__))
 [[gnu::optimize("-funroll-loops")]] [[gnu::optimize("O3")]]
@@ -1228,7 +1319,9 @@ inline void fill_segment(T *__restrict data, const T &value, const SegmentT segm
 }
 
 template<typename T>
-BLI_NOINLINE void copy_assign(const T *__restrict src, const IndexMask &mask, T *__restrict dst)
+BLI_NOINLINE_NOCLONE void copy_assign(const T *__restrict src,
+                                      const IndexMask &mask,
+                                      T *__restrict dst)
 {
   mask.foreach_segment_optimized(
       [src, dst](const auto segment) { copy_assign_segment(src, segment, dst); },
@@ -1236,9 +1329,9 @@ BLI_NOINLINE void copy_assign(const T *__restrict src, const IndexMask &mask, T 
 }
 
 template<typename T>
-BLI_NOINLINE void gather_assign(const T *__restrict src,
-                                const IndexMask &indices,
-                                T *__restrict dst)
+BLI_NOINLINE_NOCLONE void gather_assign(const T *__restrict src,
+                                        const IndexMask &indices,
+                                        T *__restrict dst)
 {
   indices.foreach_segment_optimized(
       [src, dst](const auto segment, const int64_t segment_pos) {
@@ -1247,8 +1340,33 @@ BLI_NOINLINE void gather_assign(const T *__restrict src,
       exec_mode::serial);
 }
 
+template<typename T, typename IndexT>
+BLI_NOINLINE_NOCLONE void gather_assign(const T *__restrict src,
+                                        const IndexT *__restrict indices,
+                                        const IndexMask &dst_mask,
+                                        T *__restrict dst)
+{
+  dst_mask.foreach_segment_optimized(
+      [src, indices, dst](const auto segment) {
+        gather_assign_masked_segment(src, indices, segment, dst);
+      },
+      exec_mode::serial);
+}
+
 template<typename T>
-BLI_NOINLINE void fill(T *__restrict data, const T &value, const IndexMask &mask)
+BLI_NOINLINE_NOCLONE void scatter_assign(const T *__restrict src,
+                                         const IndexMask &mask,
+                                         T *__restrict dst)
+{
+  mask.foreach_segment_optimized(
+      [src, dst](const auto segment, const int64_t segment_pos) {
+        scatter_assign_segment(src + segment_pos, segment, dst);
+      },
+      exec_mode::serial);
+}
+
+template<typename T>
+BLI_NOINLINE_NOCLONE void fill(T *__restrict data, const T &value, const IndexMask &mask)
 {
   mask.foreach_segment_optimized(
       [data, value](const auto segment) { fill_segment(data, value, segment); },
@@ -1261,7 +1379,8 @@ template<typename T>
 inline void masked_fill(MutableSpan<T> data, const T &value, const IndexMask &mask)
 {
   BLI_assert(data.size() >= mask.min_array_size());
-  detail::fill(data.data(), value, mask);
+  using U = bytes_type::to_copy_type<T>;
+  detail::fill(data.template cast<U>().data(), *reinterpret_cast<const U *>(&value), mask);
 }
 
 /** Copy every indexed value from src to the same index in dst. */
@@ -1270,7 +1389,8 @@ inline void copy_assign(const Span<T> src, const IndexMask &mask, const MutableS
 {
   BLI_assert(src.size() >= mask.min_array_size());
   BLI_assert(dst.size() >= mask.min_array_size());
-  detail::copy_assign(src.data(), mask, dst.data());
+  using U = bytes_type::to_copy_type<T>;
+  detail::copy_assign(src.template cast<U>().data(), mask, dst.template cast<U>().data());
 }
 
 /** Fill the dst span such that for every index i, dst[i] = src[mask[i]]. */
@@ -1279,7 +1399,114 @@ inline void gather_assign(const Span<T> src, const IndexMask &mask, const Mutabl
 {
   BLI_assert(src.size() >= mask.min_array_size());
   BLI_assert(dst.size() == mask.size());
-  detail::gather_assign(src.data(), mask, dst.data());
+  using U = bytes_type::to_copy_type<T>;
+  detail::gather_assign(src.template cast<U>().data(), mask, dst.template cast<U>().data());
+}
+
+/** For every index i in the mask, set dst[i] = src[indices[i]]. */
+template<typename T, typename IndexT>
+inline void gather_assign(const Span<T> src,
+                          const Span<IndexT> indices,
+                          const IndexMask &dst_mask,
+                          const MutableSpan<T> dst)
+{
+  BLI_assert(indices.size() >= dst_mask.min_array_size());
+  BLI_assert(dst.size() >= dst_mask.min_array_size());
+  using U = bytes_type::to_copy_type<T>;
+  detail::gather_assign(
+      src.template cast<U>().data(), indices.data(), dst_mask, dst.template cast<U>().data());
+}
+
+/** The inverse of #gather_assign: for every index i, dst[mask[i]] = src[i]. */
+template<typename T>
+inline void scatter_assign(const Span<T> src, const IndexMask &mask, const MutableSpan<T> dst)
+{
+  BLI_assert(src.size() == mask.size());
+  BLI_assert(dst.size() >= mask.min_array_size());
+  using U = bytes_type::to_copy_type<T>;
+  detail::scatter_assign(src.template cast<U>().data(), mask, dst.template cast<U>().data());
+}
+
+namespace detail {
+
+/** Find the group containing \a index, which must be after the end of \a group. */
+inline int find_later_group(const Span<int> offsets, const int group, const int64_t index)
+{
+  /* The index is often in one of the next few groups, so look forward with exponentially growing
+   * steps to find a range that contains it before binary search, which takes 2 * log2(distance)
+   * instead of log2(groups_num) steps for a binary search over all groups. For example, with
+   * 170'000 groups and the index 10 groups later, it takes about 8 steps instead of 18, and the
+   * accessed offsets are closer together in memory. */
+  int64_t low = group + 1;
+  int64_t step = 1;
+  while (low + step < offsets.size() && offsets[low + step] <= index) {
+    low += step;
+    step *= 2;
+  }
+  if (step == 1) {
+    return int(low);
+  }
+  const int64_t high = std::min(low + step, offsets.size());
+  return int(low + binary_search::last_if(offsets.slice(low, high - low),
+                                          [&](const int offset) { return offset <= index; }));
+}
+
+}  // namespace detail
+
+template<ForeachSegmentWithGroupFn Fn, exec_mode::Tag Mode>
+inline void foreach_segment_with_group(const IndexMask &mask,
+                                       const OffsetIndices<int> groups,
+                                       Fn &&fn,
+                                       const Mode mode)
+{
+  if (mask.is_empty()) {
+    return;
+  }
+  BLI_assert(mask.first() >= groups.data().first() && mask.last() < groups.data().last());
+  const Span<int> offsets = groups.data();
+  auto process_segment = [&](const IndexMaskSegment segment, const int64_t segment_pos) {
+    const int64_t size = segment.size();
+    /* Without gaps, a group section in the segment ends at the group's end. */
+    const bool is_range = unique_sorted_indices::non_empty_is_range(segment.base_span());
+    int group = int(groups.find_group(segment[0]));
+    int64_t start = 0;
+    while (true) {
+      const int64_t group_end = offsets[group + 1];
+      int64_t end = size;
+      if (segment.last() >= group_end) {
+        if (is_range) {
+          end = group_end - segment[0];
+        }
+        else {
+          /* Linear search through the segment is better than binary search for all but large
+           * contiguous mask groups, checking large groups to use binary search gives worse
+           * downsides for more sparse masks. */
+          end = start + 1;
+          while (segment[end] < group_end) {
+            end++;
+          }
+        }
+      }
+      const IndexMaskSegment part = segment.slice(start, end - start);
+      if constexpr (SegmentPosGroupFn<Fn>) {
+        fn(part, segment_pos + start, group);
+      }
+      else {
+        fn(part, group);
+      }
+      if (end == size) {
+        return;
+      }
+      start = end;
+      group = detail::find_later_group(offsets, group, segment[start]);
+    }
+  };
+  if constexpr (mode.is_parallel) {
+    mask.foreach_segment(process_segment, exec_mode::grain_size(mode.grain_size(4096)));
+  }
+  else {
+    mask.foreach_segment(process_segment);
+  }
 }
 
 /**

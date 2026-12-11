@@ -77,7 +77,7 @@ inline int dimension_for_degree(const int degree)
 }
 
 /* Get spherical harmonics for given point.
- * Essentially a slize of all elements of the sh_attrs at the given index.
+ * Essentially a slice of all elements of the sh_attrs at the given index.
  *
  * The sh_attrs are used read-only. The reason it is a MutableSpan is for the ease of integration
  * with the IO code that acquires attributes for write. */
@@ -108,7 +108,7 @@ inline void set_spherical_harmonics(const Span<MutableSpan<float3>> sh_attrs,
  * and its opacity.
  *
  * This class encapsulates implementation of these functions. Formulas are from supplemental code
- * of the paper "Gaussian Point Splatting" (2026) by Joris Rijsdijk et. al.
+ * of the paper "Gaussian Point Splatting" (2026) by Joris Rijsdijk et al.
  * See gaussian_loader.cu, recordToCPUGaussian(). */
 struct OriginalActivationFunctions {
   static float decode_opacity(const float opacity)

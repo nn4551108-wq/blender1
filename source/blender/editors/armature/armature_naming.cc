@@ -33,6 +33,7 @@
 #include "BKE_constraint.h"
 #include "BKE_context.hh"
 #include "BKE_deform.hh"
+#include "BKE_dynamic_override.hh"
 #include "BKE_grease_pencil.hh"
 #include "BKE_layer.hh"
 #include "BKE_main.hh"
@@ -88,8 +89,7 @@ void ED_armature_ebone_unique_name(ListBaseT<EditBone> *ebones, char *name, Edit
       },
       DATA_(animrig::bone_default_name),
       '.',
-      name,
-      sizeof(bone->name));
+      MutableCStr(name, sizeof(bone->name)));
 }
 
 /** \} */
@@ -106,8 +106,7 @@ static void ed_armature_bone_unique_name(bArmature *arm, char *name)
       },
       DATA_(animrig::bone_default_name),
       '.',
-      name,
-      sizeof(Bone::name));
+      MutableCStr(name, sizeof(Bone::name)));
 }
 
 /** \} */
@@ -245,6 +244,15 @@ void ED_armature_bone_rename(Main *bmain,
 
           BKE_animdata_fix_paths(
               ob->id, "pose.bones", old_name_esc, new_name_esc, /*verify_paths=*/true, driver_map);
+          bke::dynoverride::fix_rna_paths_rename(*bmain,
+                                                 ob->id,
+                                                 "pose.bones",
+                                                 old_name_esc,
+                                                 new_name_esc,
+                                                 0,
+                                                 0,
+                                                 /*verify_paths=*/true,
+                                                 /*infix_is_name=*/false);
         }
 
         BLI_assert(BKE_pose_channels_is_valid(ob->pose));
@@ -368,6 +376,15 @@ void ED_armature_bone_rename(Main *bmain,
    * caught by the rename function. */
   BKE_animdata_fix_paths(
       arm->id, "bones", old_name_esc, new_name_esc, /*verify_paths=*/true, driver_map);
+  bke::dynoverride::fix_rna_paths_rename(*bmain,
+                                         arm->id,
+                                         "bones",
+                                         old_name_esc,
+                                         new_name_esc,
+                                         0,
+                                         0,
+                                         /*verify_paths=*/true,
+                                         /*infix_is_name=*/false);
 
   /* correct view locking */
   {
@@ -421,7 +438,7 @@ void ED_armature_bones_flip_names(Main *bmain,
 
     /* WARNING: if do_strip_numbers is set, expect completely mismatched names in cases like
      * Bone.R, Bone.R.001, Bone.R.002, etc. */
-    BLI_string_flip_side_name(name_flip, name, do_strip_numbers, sizeof(name_flip));
+    BLI_string_flip_side_name(name_flip, name, do_strip_numbers);
 
     ED_armature_bone_rename(bmain, arm, name, name_flip);
 

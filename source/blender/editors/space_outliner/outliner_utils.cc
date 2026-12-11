@@ -379,6 +379,9 @@ float outliner_right_columns_width(const SpaceOutliner *space_outliner)
       }
       ATTR_FALLTHROUGH;
     case SO_SCENES:
+      if (space_outliner->flag & SO_USERS_COLUMN) {
+        num_columns++;
+      }
       if (space_outliner->show_restrict_flags & SO_RESTRICT_SELECT) {
         num_columns++;
       }
@@ -460,7 +463,8 @@ void outliner_scroll_view(SpaceOutliner *space_outliner, ARegion *region, int de
 {
   int tree_width, tree_height;
   outliner_tree_dimensions(space_outliner, &tree_width, &tree_height);
-  int y_min = std::min(int(region->v2d.cur.ymin), -tree_height);
+  const int size_y = tree_height + V2D_SCROLL_HEIGHT + OL_Y_OFFSET;
+  const int y_min = std::min(int(region->v2d.cur.ymin), -size_y);
 
   region->v2d.cur.ymax += delta_y;
   region->v2d.cur.ymin += delta_y;

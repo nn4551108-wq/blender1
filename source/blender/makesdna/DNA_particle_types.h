@@ -16,11 +16,11 @@
 
 namespace blender {
 
-template<typename CoordT> struct KDTree;
-template<typename T, int Size> struct VecBase;
-using KDTree3d = KDTree<VecBase<float, 3>>;
-
 struct AnimData;
+
+namespace bke {
+struct ParticleKDTree;
+}
 
 namespace draw {
 struct ParticleBatchCache;
@@ -403,7 +403,7 @@ struct HairKey {
   float time;
   /** Softbody weight. */
   float weight;
-  /** Saved particled edit mode flags. */
+  /** Saved particle edit mode flags. */
   short editflag;
   char _pad[2];
   float world_co[3];
@@ -766,7 +766,7 @@ struct ParticleSystem {
   int tot_fluidsprings = 0, alloc_fluidsprings = 0;
 
   /** Used for interactions with self and other systems. */
-  KDTree3d *tree = nullptr;
+  bke::ParticleKDTree *tree = nullptr;
   /** Used for interactions with self and other systems. */
   struct BVHTree *bvhtree = nullptr;
 

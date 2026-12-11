@@ -45,7 +45,10 @@ struct VKExtensions {
   bool wide_lines = false;
 
   /**
-   * Does the device support VK_KHR_dynamic_rendering_local_read enabled.
+   * Does the device support VK_KHR_dynamic_rendering_local_read.
+   *
+   * When available, sub-pass inputs are read as input attachments (#subpassLoad) within a single
+   * rendering scope instead of being emulated by sampling the attachment outside of it.
    */
   bool dynamic_rendering_local_read = false;
 
@@ -136,31 +139,22 @@ struct VKWorkarounds {
    */
   bool not_aligned_pixel_formats = false;
 
-  /** Log enabled workarounds. */
-  void log() const;
-};
-
-/**
- * Shared resources between contexts that run in the same thread.
- */
-class VKThreadData : public NonCopyable, NonMovable {
- public:
-  /** Thread ID this instance belongs to. */
-  pthread_t thread_id;
-  VKDescriptorPools descriptor_pools;
-  VKDescriptorSetTracker descriptor_set;
+  /**
+   * Some Qualcomm drivers keep command-buffer-local state written by `vkCmdSetViewport` across
+   * command buffer resets.
+   *
+   * When set, viewports and scissors are baked into the pipeline as static state and
+   * `vkCmdSetViewport`/`vkCmdSetScissor` are never used.
+   */
+  bool static_viewport_scissor = false;
 
   /**
-   * The current rendering depth.
-   *
-   * GPU_rendering_begin can be called multiple times forming a hierarchy. The same resource pool
-   * should be used for the whole hierarchy. rendering_depth is increased for every
-   * GPU_rendering_begin and decreased when GPU_rendering_end is called. Resources pools are cycled
-   * when the rendering_depth set to 0.
+   * Legacy AMD drivers do not perform sRGB conversions when clearing attachments.
    */
-  int32_t rendering_depth = 0;
+  bool missing_srgb_clear_conversion = false;
 
-  VKThreadData(VKDevice &device, pthread_t thread_id);
+  /** Log enabled workarounds. */
+  void log() const;
 };
 
 class VKDevice : public NonCopyable {
@@ -230,7 +224,6 @@ class VKDevice : public NonCopyable {
           VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR};
   /** Features support. */
   VkPhysicalDeviceFeatures vk_physical_device_features_ = {};
-  VkPhysicalDeviceVulkan11Features vk_physical_device_vulkan_11_features_ = {};
   VkPhysicalDeviceAccelerationStructureFeaturesKHR
       vk_physical_device_acceleration_structure_features_ = {
           VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR,
@@ -248,7 +241,6 @@ class VKDevice : public NonCopyable {
   std::string glsl_geom_patch_;
   std::string glsl_frag_patch_;
   std::string glsl_comp_patch_;
-  Vector<VKThreadData *> thread_data_;
 
   Shader *vk_backbuffer_blit_sh_ = nullptr;
 
@@ -257,6 +249,7 @@ class VKDevice : public NonCopyable {
   VKDiscardPool orphaned_data;
   /** Discard pool for resources that could still be used during rendering. */
   VKDiscardPool orphaned_data_render;
+  VKDescriptorPools descriptor_pools;
   VKPipelinePool pipelines;
   VKVertexInputDescriptionPool vertex_input_descriptions;
 
@@ -436,11 +429,6 @@ class VKDevice : public NonCopyable {
   /* -------------------------------------------------------------------- */
   /** \name Resource management
    * \{ */
-
-  /**
-   * Get or create current thread data.
-   */
-  VKThreadData &current_thread_data();
 
   void context_register(VKContext &context);
   void context_unregister(VKContext &context);

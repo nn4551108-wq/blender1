@@ -57,11 +57,9 @@ void write_mask_mesh(const Depsgraph &depsgraph,
 
   undo::push_nodes(depsgraph, object, node_mask, undo::Type::Mask);
 
-  bke::SpanAttributeWriter mask = attributes.lookup_or_add_for_write_span<float>(
-      ".sculpt_mask", bke::AttrDomain::Point);
-  if (!mask) {
-    return;
-  }
+  bke::SpanAttributeWriter mask = attributes.ensure_for_write_span<float>(".sculpt_mask",
+                                                                          bke::AttrDomain::Point);
+
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
   node_mask.foreach_index(
@@ -134,7 +132,7 @@ static wmOperatorStatus sculpt_mask_init_exec(bContext *C, wmOperator *op)
 
   undo::push_begin(scene, ob, op);
 
-  const InitMode mode = InitMode(RNA_enum_get(op->ptr, "mode"));
+  const InitMode mode = RNA_enum_get<InitMode>(op->ptr, "mode");
   const int seed = BLI_time_now_seconds();
 
   switch (pbvh.type()) {
@@ -203,7 +201,7 @@ static wmOperatorStatus sculpt_mask_init_exec(bContext *C, wmOperator *op)
           const bke::AttributeAccessor attributes = mesh.attributes();
           const VArraySpan face_sets = *attributes.lookup_or_default<int>(
               ".sculpt_face_set", bke::AttrDomain::Face, 1);
-          const Span<int> grid_to_face = subdiv_ccg.grid_to_face_map;
+          const RankedBitSpan grid_to_face = subdiv_ccg.grid_to_face_map;
           init_mask_grids(
               bmain,
               scene,
@@ -213,7 +211,7 @@ static wmOperatorStatus sculpt_mask_init_exec(bContext *C, wmOperator *op)
               [&](const BitGroupVector<> &grid_hidden,
                   const int grid_index,
                   MutableSpan<float> grid_masks) {
-                const int face_set = face_sets[grid_to_face[grid_index]];
+                const int face_set = face_sets[grid_to_face.rank(grid_index)];
                 const float value = BLI_hash_int_01(face_set + seed);
                 BKE_subdiv_ccg_foreach_visible_grid_vert(
                     key, grid_hidden, grid_index, [&](const int i) { grid_masks[i] = value; });

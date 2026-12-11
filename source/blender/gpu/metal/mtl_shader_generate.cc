@@ -600,6 +600,9 @@ StringRefNull to_access(const bool is_sampler, const shader::Qualifier qualifier
       return "access::write";
     case shader::Qualifier::read_write:
       return "access::read_write";
+    case shader::Qualifier::read_write_coherent:
+      /* NOTE: `memory_coherence::memory_coherence_device` is not supported on Metal < 3.2. */
+      return "access::read_write";
     default:
       BLI_assert(false);
       return "";
@@ -739,7 +742,7 @@ static void generate_acceleration_structure(GeneratedStreams &generated,
 static void generate_resource(GeneratedStreams &generated,
                               const ShaderCreateInfo::Resource &res,
                               const ShaderStage stage,
-                              const ShaderCreateInfo &info,
+                              const ShaderCreateInfo & /*info*/,
                               const bool use_sampler_argument_buffer)
 {
   switch (res.bind_type) {
@@ -765,7 +768,7 @@ static void generate_resource(GeneratedStreams &generated,
     case ShaderCreateInfo::Resource::BindType::UNIFORM_BUFFER:
       generate_buffer(generated,
                       false,
-                      info.buffer_typename(res.uniformbuf.type_name, true),
+                      res.uniformbuf.type_name,
                       res.uniformbuf.name,
                       MTL_UBO_SLOT_OFFSET + res.slot,
                       stage);
@@ -773,7 +776,7 @@ static void generate_resource(GeneratedStreams &generated,
     case ShaderCreateInfo::Resource::BindType::STORAGE_BUFFER:
       generate_buffer(generated,
                       bool(res.storagebuf.qualifiers & shader::Qualifier::write),
-                      info.buffer_typename(res.storagebuf.type_name),
+                      res.storagebuf.type_name,
                       res.storagebuf.name,
                       MTL_SSBO_SLOT_OFFSET + res.slot,
                       stage);
@@ -1536,10 +1539,12 @@ uint32_t available_buffer_slots(const ShaderCreateInfo &info)
   return free_slots;
 }
 
-void patch_create_info_atomic_workaround(std::unique_ptr<PatchedShaderCreateInfo> &patched_info,
-                                         const shader::ShaderCreateInfo &original_info)
+uint16_t patch_create_info_atomic_workaround(
+    std::unique_ptr<PatchedShaderCreateInfo> &patched_info,
+    const shader::ShaderCreateInfo &original_info)
 {
   uint32_t free_slots = 0;
+  uint16_t workaround_ssbo_mask = 0;
   auto ensure_atomic_workaround = [&](ImageType type, StringRefNull name) {
     if (!ELEM(type,
               ImageType::AtomicUint2D,
@@ -1560,6 +1565,11 @@ void patch_create_info_atomic_workaround(std::unique_ptr<PatchedShaderCreateInfo
     patched_info->names.append(std::make_unique<std::string>(name + "_buf_[]"));
     patched_info->info.storage_buf(
         slot, Qualifier::read_write, to_component_type(type), *patched_info->names.last());
+    if (slot < MTL_MAX_SSBO) {
+      /* The buffer is bound while encoding (see bind_atomic_workaround_buffer); bind
+       * validation must not expect a regular bind for it. */
+      workaround_ssbo_mask |= uint16_t(1u << slot);
+    }
     patched_info->names.append(std::make_unique<std::string>(name + "_metadata_"));
     patched_info->info.push_constant(Type::uint4_t, *patched_info->names.last());
   };
@@ -1588,6 +1598,7 @@ void patch_create_info_atomic_workaround(std::unique_ptr<PatchedShaderCreateInfo
   for (const ShaderCreateInfo::Resource &res : original_info.geometry_resources_) {
     ensure_atomic_workaround_resource(res);
   }
+  return workaround_ssbo_mask;
 }
 
 }  // namespace gpu

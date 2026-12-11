@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "draw_defines.hh"
 #include "draw_model.bsl.hh"
 #include "gpu_shader_math_constants.bsl.hh"
 #include "gpu_shader_math_matrix_conversion.bsl.hh"
@@ -87,7 +88,7 @@ struct PointCloud {
   }
 
   /* Return data about the pointcloud point. */
-  pointcloud::Point point_get(uint vert_id)
+  pointcloud::Point point_get(uint vert_id) const
   {
     pointcloud::Point pt;
     pt.point_id = point_id_get(vert_id);
@@ -98,25 +99,25 @@ struct PointCloud {
     pt.shape_pos = float3(NAN_FLT);
     switch (vert_id % DRW_POINTCLOUD_STRIP_TILE_SIZE) {
       case 0:
-        pt.shape_pos = float3(-1.0, 0.0, 0.0);
+        pt.shape_pos = float3(-1.0f, 0.0f, 0.0f);
         break;
       case 1:
-        pt.shape_pos = float3(0.0, -1.0, 0.0);
+        pt.shape_pos = float3(0.0f, -1.0f, 0.0f);
         break;
       case 2:
-        pt.shape_pos = float3(0.0, 0.0, 1.0);
+        pt.shape_pos = float3(0.0f, 0.0f, 1.0f);
         break;
       case 3:
-        pt.shape_pos = float3(1.0, 0.0, 0.0);
+        pt.shape_pos = float3(1.0f, 0.0f, 0.0f);
         break;
       case 4:
-        pt.shape_pos = float3(0.0, 0.0, 1.0);
+        pt.shape_pos = float3(0.0f, 0.0f, 1.0f);
         break;
       case 5:
-        pt.shape_pos = float3(0.0, 1.0, 0.0);
+        pt.shape_pos = float3(0.0f, 1.0f, 0.0f);
         break;
       case 6:
-        pt.shape_pos = float3(-1.0, 0.0, 0.0);
+        pt.shape_pos = float3(-1.0f, 0.0f, 0.0f);
         break;
       default:
         break;

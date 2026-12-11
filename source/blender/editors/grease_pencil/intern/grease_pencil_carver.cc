@@ -41,6 +41,7 @@ static bool execute_carver_on_drawing(const Object &ob_eval,
                                       Object &obact,
                                       const ARegion &region,
                                       const float4x4 &projection,
+                                      const int layer_index,
                                       const float4x4 &layer_to_world,
                                       const DrawingPlacement &placement,
                                       const Span<float2> mcoords,
@@ -75,7 +76,7 @@ static bool execute_carver_on_drawing(const Object &ob_eval,
 
   placement.project(mcoords, input_curves.positions_for_write().take_back(mcoords.size()));
 
-  bke::SpanAttributeWriter<int> fill_ids = attributes.lookup_or_add_for_write_span<int>(
+  bke::SpanAttributeWriter<int> fill_ids = attributes.ensure_for_write_span<int>(
       "fill_id", bke::AttrDomain::Curve);
   fill_ids.span.last() = bke::greasepencil::get_next_available_fill_id(fill_ids.span.varray());
 
@@ -160,18 +161,33 @@ static bool execute_carver_on_drawing(const Object &ob_eval,
   const GroupedSpan<int> shapes = shapes_data.shapes();
   const IndexRange clipping_shapes = IndexRange::from_single(shapes.size() - 1);
 
-  bke::CurvesGeometry carved_strokes = boolean::curve_boolean_with_planes(op_params,
-                                                                          input_curves,
-                                                                          project_fn,
-                                                                          shapes,
-                                                                          curve_planes,
-                                                                          clipping_shapes,
-                                                                          layer_to_world,
-                                                                          region);
+  IndexMaskMemory memory;
+  const IndexMask editable_strokes = ed::greasepencil::retrieve_editable_strokes(
+      obact, drawing, layer_index, memory);
+  const IndexMask editable_shapes = bke::greasepencil::curves_mask_to_shapes(
+      editable_strokes, shapes, memory);
+
+  boolean::CurveBooleanResult result = boolean::curve_boolean(
+      op_params, input_curves, project_fn, shapes, editable_shapes, clipping_shapes);
+
+  project_clipping_points_to_curve_planes(
+      result, curve_planes, layer_to_world, region, project_fn);
+
+  const Span<float4x2> src_matrices = drawing.texture_matrices();
+  const IndexMask changed_curve_mask = IndexMask::from_bools_inverse(result.unchanged_curves,
+                                                                     memory);
+  Array<float4x2> dst_matrices(changed_curve_mask.size());
+
+  changed_curve_mask.foreach_index([&](const int dst_curve_i, const int pos) {
+    const int src_curve_i = result.dst_to_src_curves[dst_curve_i];
+    dst_matrices[pos] = src_matrices[src_curve_i];
+  });
 
   /* Set the new geometry. */
-  drawing.strokes_for_write() = std::move(carved_strokes);
+  drawing.strokes_for_write() = std::move(result.curves);
   drawing.tag_topology_changed();
+
+  drawing.set_texture_matrices(dst_matrices, changed_curve_mask);
 
   return true;
 }
@@ -252,6 +268,7 @@ static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator
                                     *obact,
                                     *region,
                                     projection,
+                                    info.layer_index,
                                     layer_to_world,
                                     placement,
                                     lasso_pos.as_span(),
@@ -292,6 +309,7 @@ static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator
                                     *obact,
                                     *region,
                                     projection,
+                                    info.layer_index,
                                     layer_to_world,
                                     placement,
                                     lasso_pos,

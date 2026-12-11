@@ -19,8 +19,10 @@
 #include "DNA_modifier_types.h"
 
 #include "BLI_listbase.hh"
+#include "BLI_set.hh"
 #include "BLI_span.hh"
 #include "BLI_utildefines.hh"
+#include "BLI_vector.hh"
 
 #include "DNA_action_types.h"
 #include "DNA_anim_types.h"
@@ -32,6 +34,7 @@
 #include "DNA_constraint_types.h"
 #include "DNA_curve_types.h"
 #include "DNA_curves_types.h"
+#include "DNA_dynamic_override_types.h"
 #include "DNA_gpencil_legacy_types.h"
 #include "DNA_key_types.h"
 #include "DNA_light_types.h"
@@ -241,10 +244,14 @@ bool object_have_geometry_component(const Object *object)
 
 /* **** General purpose functions **** */
 
-DepsgraphRelationBuilder::DepsgraphRelationBuilder(Main *bmain,
-                                                   Depsgraph *graph,
-                                                   DepsgraphBuilderCache *cache)
-    : DepsgraphBuilder(bmain, graph, cache), scene_(nullptr), rna_node_query_(graph, this)
+DepsgraphRelationBuilder::DepsgraphRelationBuilder(
+    Main *bmain,
+    Depsgraph *graph,
+    DepsgraphBuilderCache *cache,
+    std::shared_ptr<bke::dynoverride::DepsgraphCtx> dynamic_override_ctx)
+    : DepsgraphBuilder(bmain, graph, cache, dynamic_override_ctx),
+      scene_(nullptr),
+      rna_node_query_(graph, this)
 {
 }
 
@@ -603,6 +610,9 @@ void DepsgraphRelationBuilder::build_id(ID *id)
       break;
     case ID_VF:
       build_vfont((VFont *)id);
+      break;
+    case ID_OV:
+      build_dynamic_override(id_cast<DynamicOverride *>(id));
       break;
 
     case ID_LI:
@@ -1100,6 +1110,22 @@ void DepsgraphRelationBuilder::build_object_data_speaker(Object *object)
   ComponentKey speaker_key(&speaker->id, NodeType::AUDIO);
   ComponentKey object_key(&object->id, NodeType::AUDIO);
   add_relation(speaker_key, object_key, "Speaker Update");
+
+  /* Speaker handles, including those from nested Scenes, belong to the graph's root Scene.
+   * Explicit caches include their evaluated properties and transforms. Only user edits invalidate
+   * that cache; Automatic preparation continues to evaluate Speakers at the current frame. */
+  OperationKey scene_cache_key(
+      &graph_->scene->id, NodeType::CACHE, OperationCode::AUDIO_CACHE_INVALIDATE);
+  const int flags = RELATION_FLAG_FLUSH_USER_EDIT_ONLY | RELATION_CHECK_BEFORE_ADD;
+  add_relation(ComponentKey(&object->id, NodeType::TRANSFORM),
+               scene_cache_key,
+               "Speaker Transform -> Audio Cache",
+               flags);
+  /* Speaker data animation targets Parameters, not the Audio placeholder. */
+  add_relation(ComponentKey(&speaker->id, NodeType::PARAMETERS),
+               scene_cache_key,
+               "Speaker Parameters -> Audio Cache",
+               flags);
 }
 
 void DepsgraphRelationBuilder::build_object_parent(Object *object)
@@ -1611,12 +1637,18 @@ void DepsgraphRelationBuilder::build_constraints(ID *id,
 
 void DepsgraphRelationBuilder::build_animdata(ID *id)
 {
+  /* A Scene's animation can be reached through multiple Scene strips or view layers. */
+  if (id->id_type() == ID_SCE && built_map_.check_is_built_and_tag(id, BuilderMap::TAG_ANIMATION))
+  {
+    return;
+  }
+
   /* Images. */
   build_animation_images(id);
   /* Animation curves, NLA, and Animation datablock. */
   build_animdata_curves(id);
   /* Drivers. */
-  build_animdata_drivers(id);
+  build_drivers_and_dynamic_overrides(id);
 
   if (check_id_has_anim_component(id)) {
     ComponentKey animation_key(id, NodeType::ANIMATION);
@@ -1772,8 +1804,47 @@ void DepsgraphRelationBuilder::build_animdata_nlastrip_targets(ID *id,
   }
 }
 
-void DepsgraphRelationBuilder::build_animdata_drivers(ID *id)
+void DepsgraphRelationBuilder::build_drivers_and_dynamic_overrides(ID *id)
 {
+  VectorSet<StringRefNull> overridden_rna_paths;
+  const Span<bke::dynoverride::RuleWithOwner> override_rules =
+      dynamic_override_ctx_->get_override_rules_for_id(*id);
+  for (const bke::dynoverride::RuleWithOwner &rule_with_owner : override_rules) {
+    if (flag_is_set(rule_with_owner.rule->flag, DynamicOverrideRuleFlag::IsMuted)) {
+      continue;
+    }
+    switch (rule_with_owner.rule->type) {
+      case DynamicOverrideRuleType::Unknown: {
+        BLI_assert_unreachable();
+        break;
+      }
+      case DynamicOverrideRuleType::IDData: {
+        const auto &iddata_rule = reinterpret_cast<const DynamicOverrideRuleIDData &>(
+            *rule_with_owner.rule);
+        for (const DynamicOverrideRuleProperty &property : iddata_rule.properties) {
+          if (flag_is_set(property.flag, DynamicOverrideRulePropertyFlag::IsMuted)) {
+            continue;
+          }
+          if (flag_is_set(bke::dynoverride::rule_property_tag_get(property),
+                          bke::dynoverride::DynamicOverrideRulePropertyTag::IsRNAPathInvalid))
+          {
+            continue;
+          }
+          if (!property.rna_path) {
+            continue;
+          }
+          const StringRefNull rna_path = property.rna_path;
+          if (!overridden_rna_paths.add(rna_path)) {
+            /* Ignore duplicated rna paths. */
+            continue;
+          }
+          build_dynamic_property_override_rule(*id, *rule_with_owner.owner, property);
+        }
+        break;
+      }
+    }
+  }
+
   AnimData *adt = BKE_animdata_from_id(id);
   if (adt == nullptr || adt->drivers.is_empty()) {
     return;
@@ -1782,6 +1853,16 @@ void DepsgraphRelationBuilder::build_animdata_drivers(ID *id)
   OperationKey driver_unshare_key(id, NodeType::PARAMETERS, OperationCode::DRIVER_UNSHARE);
 
   for (FCurve &fcu : adt->drivers) {
+    bool is_overridden = false;
+    for (const StringRef overridden_path : overridden_rna_paths) {
+      if (fcu.rna_path() == overridden_path) {
+        is_overridden = true;
+        break;
+      }
+    }
+    if (is_overridden) {
+      continue;
+    }
     OperationKey driver_key(
         id, NodeType::PARAMETERS, OperationCode::DRIVER, fcu.rna_path().c_str(), fcu.array_index);
 
@@ -1796,6 +1877,28 @@ void DepsgraphRelationBuilder::build_animdata_drivers(ID *id)
     if (data_path_maybe_shared(*id, fcu.rna_path())) {
       add_relation(driver_unshare_key, driver_key, "Un-share shared data before drivers");
     }
+  }
+
+  /* Un-sharing writes to the driven properties, which can also be written by the animation. */
+  OperationKey animation_exit_key(id, NodeType::ANIMATION, OperationCode::ANIMATION_EXIT);
+  if (has_node(animation_exit_key) && has_node(driver_unshare_key)) {
+    add_relation(animation_exit_key, driver_unshare_key, "AnimData Before Un-share");
+  }
+}
+
+void DepsgraphRelationBuilder::build_dynamic_property_override_rule(
+    ID &id, DynamicOverride &dynamic_override, const DynamicOverrideRuleProperty &property)
+{
+  OperationKey driver_key(&id, NodeType::PARAMETERS, OperationCode::DRIVER, property.rna_path);
+  build_driven_data(&id, property.rna_path, driver_key);
+  build_dynamic_override(&dynamic_override);
+
+  ComponentKey dynamic_override_key(&dynamic_override.id, NodeType::PARAMETERS);
+  add_relation(dynamic_override_key, driver_key, "Dynamic Override");
+
+  if (data_path_maybe_shared(id, property.rna_path)) {
+    OperationKey unshare_key(&id, NodeType::PARAMETERS, OperationCode::DRIVER_UNSHARE);
+    add_relation(unshare_key, driver_key, "Un-share shared data before dynamic overrides");
   }
 }
 
@@ -1864,6 +1967,10 @@ void DepsgraphRelationBuilder::build_action(bAction *dna_action)
   build_idproperties(dna_action->id.properties);
   build_idproperties(dna_action->id.system_properties);
 
+  for (TimeMarker &marker : dna_action->markers) {
+    build_idproperties(marker.prop);
+  }
+
   animrig::Action &action = dna_action->wrap();
   if (!action.is_empty()) {
     TimeSourceKey time_src_key;
@@ -1879,7 +1986,7 @@ void DepsgraphRelationBuilder::build_driver(ID *id, FCurve *fcu)
       id, NodeType::PARAMETERS, OperationCode::DRIVER, fcu->rna_path().c_str(), fcu->array_index);
   /* Driver -> data components (for interleaved evaluation
    * bones/constraints/modifiers). */
-  build_driver_data(id, fcu);
+  build_driven_data(id, fcu->rna_path(), driver_key);
   /* Loop over variables to get the target relationships. */
   build_driver_variables(id, fcu);
   /* It's quite tricky to detect if the driver actually depends on time or
@@ -1891,10 +1998,11 @@ void DepsgraphRelationBuilder::build_driver(ID *id, FCurve *fcu)
   }
 }
 
-void DepsgraphRelationBuilder::build_driver_data(ID *id, FCurve *fcu)
+void DepsgraphRelationBuilder::build_driven_data(ID *id,
+                                                 const StringRefNull rna_path,
+                                                 const OperationKey &driver_key)
 {
   /* Validate the RNA path pointer just in case. */
-  const StringRefNull rna_path = fcu->rna_path();
   if (rna_path.is_empty()) {
     return;
   }
@@ -1907,8 +2015,6 @@ void DepsgraphRelationBuilder::build_driver_data(ID *id, FCurve *fcu)
      * graph, in order to save computational power. */
     return;
   }
-  OperationKey driver_key(
-      id, NodeType::PARAMETERS, OperationCode::DRIVER, rna_path.c_str(), fcu->array_index);
   /* If the target of the driver is a Bone property, find the Armature data,
    * and then link the driver to all pose bone evaluation components that use
    * it. This is necessary to provide more granular dependencies specifically for
@@ -3483,6 +3589,7 @@ void DepsgraphRelationBuilder::build_sound(bSound *sound)
 
 struct Seq_build_prop_cb_data {
   DepsgraphRelationBuilder *builder;
+  Scene *scene;
   ComponentKey sequencer_key;
   bool has_audio_strips;
 };
@@ -3506,7 +3613,10 @@ static bool strip_build_prop_cb(Strip *strip, void *user_data)
   }
   if (strip->type == STRIP_TYPE_SCENE && strip->scene != nullptr) {
     BLI_assert(strip->scene_view_layer_name != nullptr);
-    if (strip->flag & SEQ_SCENE_STRIPS) {
+    const bool use_child_sequencer = (strip->flag & SEQ_SCENE_STRIPS) &&
+                                     strip->scene->ed != nullptr;
+    if (use_child_sequencer) {
+      cd->builder->build_animdata(&strip->scene->id);
       cd->builder->build_scene_sequencer(strip->scene);
       ComponentKey sequence_scene_audio_key(&strip->scene->id, NodeType::AUDIO);
       cd->builder->add_relation(
@@ -3514,8 +3624,19 @@ static bool strip_build_prop_cb(Strip *strip, void *user_data)
       ComponentKey sequence_scene_key(&strip->scene->id, NodeType::SEQUENCER);
       cd->builder->add_relation(
           sequence_scene_key, cd->sequencer_key, "Sequence Scene -> Sequencer");
+      OperationKey scene_cache_key(
+          &cd->scene->id, NodeType::CACHE, OperationCode::AUDIO_CACHE_INVALIDATE);
+      OperationKey strip_scene_cache_key(
+          &strip->scene->id, NodeType::CACHE, OperationCode::AUDIO_CACHE_INVALIDATE);
+      cd->builder->add_relation(strip_scene_cache_key,
+                                scene_cache_key,
+                                "Sequence Scene Audio Cache",
+                                RELATION_FLAG_FLUSH_USER_EDIT_ONLY | RELATION_CHECK_BEFORE_ADD);
     }
     ViewLayer *strip_view_layer = BKE_view_layer_find(strip->scene, strip->scene_view_layer_name);
+    if (strip_view_layer == nullptr) {
+      strip_view_layer = BKE_view_layer_default_render(strip->scene);
+    }
     cd->builder->build_scene_speakers(strip->scene, strip_view_layer);
   }
   if (strip->type == STRIP_TYPE_COMPOSITOR && strip->effectdata) {
@@ -3562,12 +3683,17 @@ void DepsgraphRelationBuilder::build_scene_sequencer(Scene *scene)
   /* Make sure dependencies from sequences data goes to the sequencer evaluation. */
   ComponentKey sequencer_key(&scene->id, NodeType::SEQUENCER);
 
-  Seq_build_prop_cb_data cb_data = {this, sequencer_key, false};
+  Seq_build_prop_cb_data cb_data = {this, scene, sequencer_key, false};
 
   seq::foreach_strip(&scene->ed->seqbase, strip_build_prop_cb, &cb_data);
   if (cb_data.has_audio_strips) {
     add_relation(sequencer_key, scene_audio_key, "Sequencer -> Audio");
   }
+  OperationKey scene_cache_key(&scene->id, NodeType::CACHE, OperationCode::AUDIO_CACHE_INVALIDATE);
+  add_relation(sequencer_key,
+               scene_cache_key,
+               "Sequencer -> Audio Cache",
+               RELATION_FLAG_FLUSH_USER_EDIT_ONLY);
 }
 
 void DepsgraphRelationBuilder::build_scene_audio(Scene *scene)
@@ -3577,11 +3703,11 @@ void DepsgraphRelationBuilder::build_scene_audio(Scene *scene)
   OperationKey scene_sound_eval_key(&scene->id, NodeType::AUDIO, OperationCode::SOUND_EVAL);
   add_relation(scene_audio_entry_key, scene_audio_volume_key, "Audio Entry -> Volume");
   add_relation(scene_audio_volume_key, scene_sound_eval_key, "Audio Volume -> Sound");
-
-  if (scene->audio.flag & AUDIO_VOLUME_ANIMATED) {
-    ComponentKey scene_anim_key(&scene->id, NodeType::ANIMATION);
-    add_relation(scene_anim_key, scene_audio_volume_key, "Animation -> Audio Volume");
-  }
+  OperationKey scene_cache_key(&scene->id, NodeType::CACHE, OperationCode::AUDIO_CACHE_INVALIDATE);
+  add_relation(scene_audio_volume_key,
+               scene_cache_key,
+               "Audio Volume -> Audio Cache",
+               RELATION_FLAG_FLUSH_USER_EDIT_ONLY | RELATION_CHECK_BEFORE_ADD);
 }
 
 void DepsgraphRelationBuilder::build_scene_speakers(Scene *scene, ViewLayer *view_layer)
@@ -3596,6 +3722,70 @@ void DepsgraphRelationBuilder::build_scene_speakers(Scene *scene, ViewLayer *vie
   }
 }
 
+void DepsgraphRelationBuilder::build_scene_audio_cache_invalidation_relations()
+{
+  Vector<OperationNode *> cache_operations;
+  for (OperationNode *operation : graph_->operations) {
+    if (operation->opcode == OperationCode::AUDIO_CACHE_INVALIDATE) {
+      cache_operations.append(operation);
+    }
+  }
+
+  for (OperationNode *cache_operation : cache_operations) {
+    Set<OperationNode *> visited_operations;
+    Set<OperationNode *> invalidation_sources;
+    Vector<OperationNode *> operations_to_visit = {cache_operation};
+    visited_operations.add_new(cache_operation);
+
+    while (!operations_to_visit.is_empty()) {
+      OperationNode *operation = operations_to_visit.pop_last();
+      for (Relation *relation : operation->inlinks) {
+        if (relation->from->type != NodeType::OPERATION) {
+          continue;
+        }
+        OperationNode *dependency = static_cast<OperationNode *>(relation->from);
+        if (dependency->opcode == OperationCode::AUDIO_CACHE_INVALIDATE) {
+          /* Nested #Scene cache invalidation propagates through the explicit cache relation. */
+          continue;
+        }
+        if (dependency->opcode == OperationCode::DRIVER) {
+          /* Driver dependencies are evaluated live and are not part of the automatic cache. */
+          continue;
+        }
+        if (dependency->opcode == OperationCode::COPY_ON_EVAL &&
+            dependency->owner->owner->id_orig->id_type() == ID_SCE)
+        {
+          /* A #Scene contains many settings unrelated to audio. Relevant #Scene changes reach the
+           * cache through its Audio or Sequencer components. */
+          continue;
+        }
+        if ((relation->flag & RELATION_FLAG_NO_FLUSH) &&
+            dependency->opcode == OperationCode::COPY_ON_EVAL)
+        {
+          invalidation_sources.add(dependency);
+        }
+        if (visited_operations.add(dependency)) {
+          operations_to_visit.append(dependency);
+        }
+      }
+    }
+    /* Copy-on-eval relations intentionally do not normally propagate updates to dependent
+     * evaluation. The audio cache is derived state, however, and must be invalidated by a user
+     * edit to any input in its dependency closure. Add direct invalidation-only relations from
+     * upstream copy-on-eval operations discovered in the completed graph, without duplicating
+     * audio dependency knowledge or causing the dependent evaluation operations to run. Scene
+     * copy-on-eval is deliberately a traversal boundary because a #Scene contains unrelated data;
+     * relevant #Scene changes reach the cache through its Audio or Sequencer components instead.
+     */
+    for (OperationNode *invalidation_source : invalidation_sources) {
+      graph_->add_new_relation(invalidation_source,
+                               cache_operation,
+                               "Audio Cache Invalidation",
+                               RELATION_FLAG_FLUSH_USER_EDIT_ONLY);
+    }
+  }
+}
+
 void DepsgraphRelationBuilder::build_vfont(VFont *vfont)
 {
   if (built_map_.check_is_built_and_tag(vfont)) {
@@ -3607,6 +3797,24 @@ void DepsgraphRelationBuilder::build_vfont(VFont *vfont)
   build_parameters(&vfont->id);
   build_idproperties(vfont->id.properties);
   build_idproperties(vfont->id.system_properties);
+}
+
+void DepsgraphRelationBuilder::build_dynamic_override(DynamicOverride *dynamic_override)
+{
+  if (built_map_.check_is_built_and_tag(&dynamic_override->id)) {
+    return;
+  }
+
+  const BuilderStack::ScopedEntry stack_entry = stack_.trace(dynamic_override->id);
+
+  /* Same as #build_generic_id, but dynamic overrides are not allowed to be overridden by other
+   * dynamic overrides. */
+  build_idproperties(dynamic_override->id.properties);
+  build_idproperties(dynamic_override->id.system_properties);
+  build_animdata(&dynamic_override->id);
+  build_parameters(&dynamic_override->id);
+
+  /* TODO: dependencies (imported DynamicOverride IDs), see #132565. */
 }
 
 void DepsgraphRelationBuilder::build_copy_on_write_relations()

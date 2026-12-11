@@ -270,13 +270,20 @@ static std::optional<float3> sample_mesh_attribute_color(ViewContext &vc,
   }
 
   const GVArraySpan colors = *color_attribute;
-  return color::color_vert_get(faces,
-                               corner_verts,
-                               vert_to_face_map,
-                               colors,
-                               color_attribute.domain,
-                               std::get<int>(active_element->vert))
-      .xyz();
+  const int vert = std::get<int>(active_element->vert);
+  const int face = active_element->active_face_idx;
+
+  if ((color_attribute.domain == bke::AttrDomain::Corner) && (face != -1)) {
+    const int corner = bke::mesh::face_find_corner_from_vert(faces[face], corner_verts, vert);
+    float4 sampled_color = color::color_corner_get(colors, corner);
+    return sampled_color.xyz();
+  }
+  else if (color_attribute.domain == bke::AttrDomain::Point) {
+    return color::color_vert_get(
+               faces, corner_verts, vert_to_face_map, colors, color_attribute.domain, vert)
+        .xyz();
+  }
+  return std::nullopt;
 }
 
 static void apply_sampled_color(Main &bMain,
@@ -418,7 +425,7 @@ static wmOperatorStatus sample_color_exec(bContext *C, wmOperator *op)
   paint->flags &= ~PAINT_SHOW_BRUSH;
 
   /* force redraw without cursor */
-  WM_paint_cursor_tag_redraw(win, region);
+  WM_cursor_overlay_tag_redraw(win, region);
   WM_redraw_windows(C);
 
   int2 location;
@@ -475,7 +482,7 @@ static wmOperatorStatus sample_color_invoke(bContext *C, wmOperator *op, const w
   WM_event_add_modal_handler(C, op);
 
   /* force redraw without cursor */
-  WM_paint_cursor_tag_redraw(win, region);
+  WM_cursor_overlay_tag_redraw(win, region);
   WM_redraw_windows(C);
 
   RNA_int_set_array(op->ptr, "location", event->mval);

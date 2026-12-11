@@ -278,6 +278,9 @@ endif()
 
 if(WITH_CYCLES_DEVICE_ONEAPI)
   add_definitions(-DWITH_ONEAPI)
+  if(WITH_CYCLES_ONEAPI_SOFTWARE_TEXTURING)
+    add_definitions(-DWITH_CYCLES_ONEAPI_SOFTWARE_TEXTURING)
+  endif()
 endif()
 
 if(WITH_EMBREE)
@@ -357,12 +360,6 @@ if(WITH_PUGIXML OR OPENIMAGEIO_PUGIXML_FOUND)
   if((NOT OPENIMAGEIO_PUGIXML_FOUND) OR WIN32)
     add_definitions(-DWITH_SYSTEM_PUGIXML)
   endif()
-endif()
-
-if(CYCLES_STANDALONE_REPOSITORY)
-  include_directories(../third_party/atomic)
-else()
-  include_directories(../atomic)
 endif()
 
 # Warnings

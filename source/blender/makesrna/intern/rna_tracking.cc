@@ -34,6 +34,7 @@
 
 #  include "BKE_anim_data.hh"
 #  include "BKE_animsys.hh"
+#  include "BKE_dynamic_override.hh"
 #  include "BKE_global.hh"
 #  include "BKE_movieclip.hh"
 #  include "BKE_node_tree_update.hh"
@@ -87,7 +88,7 @@ static std::optional<std::string> rna_trackingTrack_path(const PointerRNA *ptr)
   MovieTrackingTrack *track = static_cast<MovieTrackingTrack *>(ptr->data);
   /* Escaped object name, escaped track name, rest of the path. */
   char rna_path[MAX_NAME * 4 + 64];
-  BKE_tracking_get_rna_path_for_track(&clip->tracking, track, rna_path, sizeof(rna_path));
+  BKE_tracking_get_rna_path_for_track(&clip->tracking, track, rna_path);
   return rna_path;
 }
 
@@ -274,16 +275,28 @@ static void rna_trackingTrack_name_set(PointerRNA *ptr, const char *value)
   /* Update the name, */
   STRNCPY_UTF8(track->name, value);
   BKE_tracking_track_unique_name(&tracking_object->tracks, track);
-  /* Fix animation paths. */
+  /* Fix animation and dynoverride paths. */
   char rna_path_prefix[MAX_NAME * 2 + 64];
-  BKE_tracking_get_rna_path_prefix_for_track(
-      &clip->tracking, track, rna_path_prefix, sizeof(rna_path_prefix));
-  BKE_animdata_fix_paths(clip->id,
-                         rna_path_prefix,
-                         RNA_path_name_to_infix(old_name),
-                         RNA_path_name_to_infix(track->name),
-                         /* verify_paths= */ true,
-                         *G_MAIN);
+  BKE_tracking_get_rna_path_prefix_for_track(&clip->tracking, track, rna_path_prefix);
+  if (Main *bmain = clip->id.owner_bmain_for_write()) {
+    const std::string old_infix = RNA_path_name_to_infix(old_name);
+    const std::string new_infix = RNA_path_name_to_infix(track->name);
+    BKE_animdata_fix_paths(clip->id,
+                           rna_path_prefix,
+                           old_infix,
+                           new_infix,
+                           /* verify_paths= */ true,
+                           *bmain);
+    bke::dynoverride::fix_rna_paths_rename(*bmain,
+                                           clip->id,
+                                           rna_path_prefix,
+                                           old_infix,
+                                           new_infix,
+                                           0,
+                                           0,
+                                           /*verify_paths=*/true,
+                                           /*infix_is_name=*/false);
+  }
 }
 
 static bool rna_trackingTrack_select_get(PointerRNA *ptr)
@@ -346,8 +359,7 @@ static std::optional<std::string> rna_trackingPlaneTrack_path(const PointerRNA *
   MovieTrackingPlaneTrack *plane_track = static_cast<MovieTrackingPlaneTrack *>(ptr->data);
   /* Escaped object name, escaped track name, rest of the path. */
   char rna_path[MAX_NAME * 4 + 64];
-  BKE_tracking_get_rna_path_for_plane_track(
-      &clip->tracking, plane_track, rna_path, sizeof(rna_path));
+  BKE_tracking_get_rna_path_for_plane_track(&clip->tracking, plane_track, rna_path);
   return rna_path;
 }
 
@@ -363,16 +375,28 @@ static void rna_trackingPlaneTrack_name_set(PointerRNA *ptr, const char *value)
   /* Update the name, */
   STRNCPY(plane_track->name, value);
   BKE_tracking_plane_track_unique_name(&tracking_object->plane_tracks, plane_track);
-  /* Fix animation paths. */
-  char rna_path[MAX_NAME * 2 + 64];
-  BKE_tracking_get_rna_path_prefix_for_plane_track(
-      &clip->tracking, plane_track, rna_path, sizeof(rna_path));
-  BKE_animdata_fix_paths(clip->id,
-                         rna_path,
-                         RNA_path_name_to_infix(old_name),
-                         RNA_path_name_to_infix(plane_track->name),
-                         /* verify_paths= */ true,
-                         *G_MAIN);
+  /* Fix animation and dynoverrides paths. */
+  if (Main *bmain = clip->id.owner_bmain_for_write()) {
+    char rna_path[MAX_NAME * 2 + 64];
+    BKE_tracking_get_rna_path_prefix_for_plane_track(&clip->tracking, plane_track, rna_path);
+    const std::string old_infix = RNA_path_name_to_infix(old_name);
+    const std::string new_infix = RNA_path_name_to_infix(plane_track->name);
+    BKE_animdata_fix_paths(clip->id,
+                           rna_path,
+                           old_infix,
+                           new_infix,
+                           /* verify_paths= */ true,
+                           *bmain);
+    bke::dynoverride::fix_rna_paths_rename(*bmain,
+                                           clip->id,
+                                           rna_path,
+                                           old_infix,
+                                           new_infix,
+                                           0,
+                                           0,
+                                           /*verify_paths=*/true,
+                                           /*infix_is_name=*/false);
+  }
 }
 
 static std::optional<std::string> rna_trackingCamera_path(const PointerRNA * /*ptr*/)
@@ -955,6 +979,7 @@ static void rna_def_trackingSettings(BlenderRNA *brna)
                            "Speed",
                            "Limit speed of tracking to make visual feedback easier "
                            "(this does not affect the tracking quality)");
+  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MOVIECLIP);
 
   /* use keyframe selection */
   prop = RNA_def_property(srna, "use_keyframe_selection", PROP_BOOLEAN, PROP_NONE);
@@ -1548,6 +1573,7 @@ static void rna_def_trackingTrack(BlenderRNA *brna)
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_ui_text(prop, "Name", "Unique name of track");
   RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_trackingTrack_name_set");
+  RNA_def_property_editable_func(prop, "rna_ID_owner_editable_if_in_bmain");
   RNA_def_property_string_maxlength(prop, MAX_ID_NAME - 2);
   RNA_def_property_update(prop, NC_MOVIECLIP | NA_EDITED, nullptr);
   RNA_def_struct_name_property(srna, prop);
@@ -1896,6 +1922,7 @@ static void rna_def_trackingPlaneTrack(BlenderRNA *brna)
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_ui_text(prop, "Name", "Unique name of track");
   RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_trackingPlaneTrack_name_set");
+  RNA_def_property_editable_func(prop, "rna_ID_owner_editable_if_in_bmain");
   RNA_def_property_string_maxlength(prop, MAX_ID_NAME - 2);
   RNA_def_property_update(prop, NC_MOVIECLIP | NA_EDITED, nullptr);
   RNA_def_struct_name_property(srna, prop);
@@ -2455,6 +2482,7 @@ static void rna_def_trackingObject(BlenderRNA *brna)
 
   /* reconstruction */
   prop = RNA_def_property(srna, "reconstruction", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "MovieTrackingReconstruction");
   RNA_def_property_pointer_funcs(
       prop, "rna_trackingObject_reconstruction_get", nullptr, nullptr, nullptr);
@@ -2612,10 +2640,12 @@ static void rna_def_tracking(BlenderRNA *brna)
 
   /* settings */
   prop = RNA_def_property(srna, "settings", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "MovieTrackingSettings");
 
   /* camera properties */
   prop = RNA_def_property(srna, "camera", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "MovieTrackingCamera");
 
   /* tracks */
@@ -2656,6 +2686,7 @@ static void rna_def_tracking(BlenderRNA *brna)
 
   /* stabilization */
   prop = RNA_def_property(srna, "stabilization", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "MovieTrackingStabilization");
 
   /* reconstruction */
@@ -2693,6 +2724,7 @@ static void rna_def_tracking(BlenderRNA *brna)
 
   /* dopesheet */
   prop = RNA_def_property(srna, "dopesheet", PROP_POINTER, PROP_NONE);
+  RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_struct_type(prop, "MovieTrackingDopesheet");
 }
 

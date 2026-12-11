@@ -255,7 +255,7 @@ class RENDER_PT_stamp_note(RenderOutputButtonsPanel, Panel):
         rd = context.scene.render
 
         layout.active = rd.use_stamp_note
-        layout.textbox(rd, "stamp_note_text")
+        layout.textbox(rd, "stamp_note_text", text="")
 
 
 class RENDER_PT_stamp_burn(RenderOutputButtonsPanel, Panel):
@@ -539,6 +539,11 @@ class RENDER_PT_encoding_video(RenderOutputButtonsPanel, Panel):
 
         if needs_codec and ffmpeg.codec == 'NONE':
             return
+
+        if needs_codec and ffmpeg.codec in {'H264', 'H265', 'AV1'}:
+            row = layout.row()
+            row.active = ffmpeg.encoder != 'HARDWARE' or ffmpeg.hardware_encoder_available
+            row.prop(ffmpeg, "encoder")
 
         image_settings = context.scene.render.image_settings
 

@@ -375,7 +375,7 @@ void BKE_lib_override_library_make_local(Main *bmain, ID *id);
  * Ensure that all subdata that can be either local or from liboverride reference, are now flagged
  * as local.
  *
- * Mainly affects NLA' tracks, modifiers, and contraints.
+ * Mainly affects NLA' tracks, modifiers, and constraints.
  *
  * This is typically used after making a library override local, and removing the override.
  */
@@ -496,12 +496,23 @@ void BKE_lib_override_library_property_operation_ui_info_set(
 
 /**
  * Check against potential \a bmain.
+ *
+ * \param local_reference_is_possible to be used together with
+ * `BLO_LIBLINK_ALLOW_LOCAL_ID_REFERENCES` when validating linked data.
  */
-void BKE_lib_override_library_validate(Main *bmain, ID *id, ReportList *reports);
+void BKE_lib_override_library_validate(Main *bmain,
+                                       ID *id,
+                                       bool local_reference_is_possible,
+                                       ReportList *reports);
 /**
  * Check against potential \a bmain.
+ *
+ * \param local_reference_is_possible to be used together with
+ * `BLO_LIBLINK_ALLOW_LOCAL_ID_REFERENCES` when validating linked data.
  */
-void BKE_lib_override_library_main_validate(Main *bmain, ReportList *reports);
+void BKE_lib_override_library_main_validate(Main *bmain,
+                                            bool local_reference_is_possible,
+                                            ReportList *reports);
 
 /**
  * Check that status of local data-block is still valid against current reference one.

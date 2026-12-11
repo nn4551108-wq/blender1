@@ -188,7 +188,7 @@ LocalInverseEvalTargets find_local_inverse_eval_targets(const bNodeTree &tree,
 
   for (const int group_input_index : tree.interface_inputs().index_range()) {
     const eNodeSocketDatatype type = eNodeSocketDatatype(
-        tree.interface_inputs()[group_input_index]->socket_typeinfo()->type);
+        tree.interface_inputs()[group_input_index]->socket_typeinfo().type);
     std::optional<ElemVariant> elem = get_elem_variant_for_socket_type(type);
     if (!elem) {
       continue;
@@ -317,7 +317,7 @@ void foreach_element_on_inverse_eval_path(
    * this case, parts of the evaluation path has to be discarded again. This is done using a second
    * pass. Now we start the evaluation at the discovered upstream targets and propagate the changed
    * socket elements downstream. We only care about the sockets that have already been used by
-   * upstream evaluation, therefor the downstream evaluation is filtered. */
+   * upstream evaluation, therefore the downstream evaluation is filtered. */
 
   /* Gather all upstream evaluation targets to start downstream evaluation there. */
   Vector<SocketInContext> initial_downstream_evaluation_sockets;
@@ -561,7 +561,7 @@ static bool set_modifier_value(bContext &C,
       BLI_str_escape(nmd.modifier.name),
       interface_socket.identifier);
 
-  switch (interface_socket.socket_typeinfo()->type) {
+  switch (interface_socket.socket_typeinfo().type) {
     case SOCK_FLOAT: {
       const float value = value_variant.copy_as<float>();
       return set_rna_property(C, object.id, main_prop_rna_path, value);

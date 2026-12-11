@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <variant>
@@ -27,9 +28,11 @@
 
 #include "NOD_geometry_nodes_bundle.hh"
 
+#include "COM_closure.hh"
 #include "COM_context.hh"
 #include "COM_derived_resources.hh"
 #include "COM_domain.hh"
+#include "COM_meta_data.hh"
 #include "COM_result.hh"
 #include "COM_utilities.hh"
 
@@ -72,6 +75,7 @@ bool Result::is_single_value_only_type(ResultType type)
     case ResultType::Text:
     case ResultType::Mask:
     case ResultType::Bundle:
+    case ResultType::Closure:
       return true;
   }
 
@@ -125,6 +129,7 @@ gpu::TextureFormat Result::gpu_texture_format(ResultType type, ResultPrecision p
         case ResultType::Text:
         case ResultType::Mask:
         case ResultType::Bundle:
+        case ResultType::Closure:
           /* Single only types do not support GPU code path. */
           BLI_assert(Result::is_single_value_only_type(type));
           BLI_assert_unreachable();
@@ -174,6 +179,7 @@ gpu::TextureFormat Result::gpu_texture_format(ResultType type, ResultPrecision p
         case ResultType::Text:
         case ResultType::Mask:
         case ResultType::Bundle:
+        case ResultType::Closure:
           /* Single only types do not support GPU storage. */
           BLI_assert(Result::is_single_value_only_type(type));
           BLI_assert_unreachable();
@@ -212,6 +218,7 @@ eGPUDataFormat Result::gpu_data_format(ResultType type)
     case ResultType::Text:
     case ResultType::Mask:
     case ResultType::Bundle:
+    case ResultType::Closure:
       /* Single only types do not support GPU storage. */
       BLI_assert(Result::is_single_value_only_type(type));
       BLI_assert_unreachable();
@@ -408,6 +415,8 @@ const CPPType &Result::cpp_type(const ResultType type)
       return CPPType::get<Mask *>();
     case ResultType::Bundle:
       return CPPType::get<nodes::BundlePtr>();
+    case ResultType::Closure:
+      return CPPType::get<ClosurePtr>();
   }
 
   BLI_assert_unreachable();
@@ -459,6 +468,8 @@ const char *Result::type_name(const ResultType type)
       return "mask";
     case ResultType::Bundle:
       return "bundle";
+    case ResultType::Closure:
+      return "closure";
   }
 
   BLI_assert_unreachable();
@@ -648,6 +659,9 @@ void Result::allocate_single_value()
     case ResultType::Bundle:
       single_value_ = nodes::Bundle::create();
       break;
+    case ResultType::Closure:
+      single_value_ = ClosurePtr();
+      break;
   }
 }
 
@@ -725,6 +739,7 @@ Result Result::upload_to_gpu(const bool from_pool) const
     case ResultType::Text:
     case ResultType::Mask:
     case ResultType::Bundle:
+    case ResultType::Closure:
       /* Single only types do not support GPU. */
       break;
   }
@@ -818,6 +833,7 @@ Result Result::download_to_cpu() const
     case ResultType::Text:
     case ResultType::Mask:
     case ResultType::Bundle:
+    case ResultType::Closure:
       /* Single only types do not support GPU. */
       break;
   }
@@ -923,6 +939,7 @@ gpu::Texture *Result::bind_as_texture_or_single_value(gpu::Shader *shader,
     case ResultType::Text:
     case ResultType::Mask:
     case ResultType::Bundle:
+    case ResultType::Closure:
       /* Single only types do not support GPU storage. */
       BLI_assert(Result::is_single_value_only_type(this->type()));
       BLI_assert_unreachable();
@@ -987,9 +1004,6 @@ void Result::share_data(const Result &source)
   const int reference_count = reference_count_;
   *this = source;
   reference_count_ = reference_count;
-
-  /* Derived resources can't be shared, so reset them. */
-  derived_resources_ = nullptr;
 }
 
 /* Returns true if the given GPU texture is compatible with the type of the given result. */
@@ -1021,6 +1035,7 @@ void Result::share_data(const Result &source)
 
 void Result::share_data(gpu::Texture *texture, ImplicitSharingPtr<> sharing_info)
 {
+  BLI_assert(texture && sharing_info.get());
   BLI_assert(is_compatible_texture(texture, *this));
   BLI_assert(!this->is_allocated());
 
@@ -1032,6 +1047,7 @@ void Result::share_data(gpu::Texture *texture, ImplicitSharingPtr<> sharing_info
 
 void Result::share_data(const void *data, const int2 size, ImplicitSharingPtr<> sharing_info)
 {
+  BLI_assert(data && sharing_info.get());
   BLI_assert(!this->is_allocated());
 
   const int64_t array_size = int64_t(size.x) * int64_t(size.y);
@@ -1089,8 +1105,8 @@ void Result::free()
     return;
   }
 
-  delete derived_resources_;
-  derived_resources_ = nullptr;
+  derived_resources_.reset();
+  meta_data_ = nullptr;
 
   sharing_info_ = {};
   switch (storage_type_) {
@@ -1114,9 +1130,26 @@ bool Result::should_compute() const
 DerivedResources &Result::derived_resources()
 {
   if (!derived_resources_) {
-    derived_resources_ = new DerivedResources();
+    derived_resources_ = std::make_shared<DerivedResources>();
   }
   return *derived_resources_;
+}
+
+MetaData &Result::meta_data_for_write()
+{
+  if (!meta_data_) {
+    meta_data_ = MetaData::create();
+  }
+  return meta_data_.ensure_mutable_inplace();
+}
+
+const MetaData &Result::meta_data() const
+{
+  if (!meta_data_) {
+    static const MetaDataPtr empty_meta_data = MetaData::create();
+    return *empty_meta_data;
+  }
+  return *meta_data_;
 }
 
 ResultType Result::type() const
@@ -1195,6 +1228,7 @@ int64_t Result::channels_count() const
     case ResultType::Text:
     case ResultType::Mask:
     case ResultType::Bundle:
+    case ResultType::Closure:
       /* Single only types do not have channels. */
       BLI_assert(Result::is_single_value_only_type(type_));
       BLI_assert_unreachable();

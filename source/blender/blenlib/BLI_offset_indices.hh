@@ -12,6 +12,7 @@
 #include <optional>
 
 #include "BLI_array.hh"
+#include "BLI_binary_search.hh"
 #include "BLI_index_mask_fwd.hh"
 #include "BLI_index_range.hh"
 #include "BLI_span.hh"
@@ -106,6 +107,14 @@ template<typename T> class OffsetIndices {
     return OffsetIndices(offsets_.slice(range.start(), range.size() + 1));
   }
 
+  /** Find the group containing the element at an index with a binary search. */
+  int64_t find_group(const int64_t index) const
+  {
+    BLI_assert(index >= offsets_.first() && index < offsets_.last());
+    /* The last offset that isn't larger than the index starts a non-empty group. */
+    return binary_search::last_if(offsets_, [&](const T offset) { return offset <= index; });
+  }
+
   Span<T> data() const
   {
     return offsets_;
@@ -181,6 +190,16 @@ OffsetIndices<int> gather_selected_offsets(OffsetIndices<int> src_offsets,
                                            MutableSpan<int> dst_offsets);
 inline OffsetIndices<int> gather_selected_offsets(OffsetIndices<int> src_offsets,
                                                   const IndexMask &selection,
+                                                  MutableSpan<int> dst_offsets)
+{
+  return gather_selected_offsets(src_offsets, selection, 0, dst_offsets);
+}
+OffsetIndices<int> gather_selected_offsets(OffsetIndices<int> src_offsets,
+                                           Span<int> selection,
+                                           int start_offset,
+                                           MutableSpan<int> dst_offsets);
+inline OffsetIndices<int> gather_selected_offsets(OffsetIndices<int> src_offsets,
+                                                  const Span<int> selection,
                                                   MutableSpan<int> dst_offsets)
 {
   return gather_selected_offsets(src_offsets, selection, 0, dst_offsets);

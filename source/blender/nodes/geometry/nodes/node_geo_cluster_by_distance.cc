@@ -64,8 +64,8 @@ class ClusterByDistanceFieldInput final : public bke::GeometryFieldInput {
   {
   }
 
-  GVArray get_varray_for_context(const bke::GeometryFieldContext &context,
-                                 const IndexMask &mask) const final
+  fn::FieldInputValues get_values_for_context(const bke::GeometryFieldContext &context,
+                                              const IndexMask &mask) const final
   {
     if (!context.attributes()) {
       return {};
@@ -95,36 +95,22 @@ class ClusterByDistanceFieldInput final : public bke::GeometryFieldInput {
     const IndexMask mask_to_fallback = IndexMask::from_difference(mask, mask_to_cluster, memory);
     array_utils::fill_index_range<int>(mask_to_fallback, cluster_ids);
 
-    std::optional<VArraySpan<int>> group_id_span;
-    const auto group_indices = [&]() -> VectorSet<int> {
-      if (group_ids.is_single()) {
-        return {group_ids.get_internal_single()};
-      }
-      VectorSet<int> group_indices;
-      group_id_span.emplace(group_ids);
-      mask_to_cluster.foreach_index_optimized<int>(
-          [&](const int i) { group_indices.add((*group_id_span)[i]); });
-      return group_indices;
-    }();
-
-    const int groups_num = group_indices.size();
+    Array<int> point_groups;
+    int groups_num = 1;
+    if (!group_ids.is_single()) {
+      point_groups.reinitialize(mask_to_cluster.size());
+      groups_num = array_utils::group_ids_to_indices(
+          VArraySpan<int>(group_ids), mask_to_cluster, point_groups);
+    }
     if (groups_num == 1) {
       index_mask::masked_fill<int>(cluster_ids, NO_CLUSTER_VALUE, mask_to_cluster);
-      const KDTreeNew<float3> tree(positions, mask_to_cluster);
+      const KDTree<float3> tree(positions, mask_to_cluster);
       /* Visiting the points in index order keeps the result from depending on the tree's
        * layout, which changes as points move. See #calc_duplicates. */
       kdtree::calc_duplicates(tree, distance_, mask_to_cluster, cluster_ids);
       set_no_cluster_value(cluster_ids, mask_to_cluster);
       return VArray<int>::from_container(std::move(cluster_ids));
     }
-
-    const Vector<int> mask_indices = mask_to_cluster.to_indices<int>();
-    Array<int> point_groups(mask_indices.size());
-    threading::parallel_for(mask_indices.index_range(), 8192, [&](const IndexRange range) {
-      for (const int64_t pos : range) {
-        point_groups[pos] = group_indices.index_of((*group_id_span)[mask_indices[pos]]);
-      }
-    });
 
     Array<int> group_offset_data;
     Array<int> indices_by_group_data;
@@ -143,7 +129,7 @@ class ClusterByDistanceFieldInput final : public bke::GeometryFieldInput {
             cluster_ids.as_mutable_span().fill_indices(group, NO_CLUSTER_VALUE);
             LinearAllocator<> tree_memory;
             tree_memory.provide_buffer(tree_buffer);
-            const KDTreeNew<float3> tree(positions, group, tree_memory);
+            const KDTree<float3> tree(positions, group, tree_memory);
             /* The group's indices are sorted, so this visits the points in index order. */
             kdtree::calc_duplicates(tree, distance_, group, cluster_ids);
             for (const int i : group) {

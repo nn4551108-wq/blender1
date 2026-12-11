@@ -9,6 +9,7 @@
 
 #include "GPU_shader.hh"
 
+#include "COM_meta_data.hh"
 #include "COM_node_operation.hh"
 #include "COM_ocio_color_space_conversion_shader.hh"
 #include "COM_utilities.hh"
@@ -163,11 +164,11 @@ class ConvertColorSpaceOperation : public NodeOperation {
   {
     Result &output_image = this->get_result("Image");
     if (IMB_colormanagement_space_name_is_data(node_storage(this->node()).to_color_space)) {
-      output_image.meta_data.is_non_color_data = true;
+      output_image.meta_data_for_write().is_non_color_data = true;
     }
   }
 
-  bool is_identity()
+  bool is_identity() const
   {
     const char *source = node_storage(node()).from_color_space;
     const char *target = node_storage(node()).to_color_space;
@@ -182,6 +183,12 @@ class ConvertColorSpaceOperation : public NodeOperation {
     }
 
     return false;
+  }
+
+  bool uses_asynchronous_execution() const override
+  {
+    const Result &input_image = this->get_input("Image");
+    return !this->is_identity() && !input_image.is_single_value();
   }
 };
 
@@ -203,8 +210,10 @@ static void node_register()
   ntype.draw_buttons = node_draw_buttons;
   ntype.default_width = bke::NodeWidth::_160;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeConvertColorSpace", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeConvertColorSpace",
+                         node_free_standard_storage<NodeConvertColorSpace>,
+                         node_copy_standard_storage<NodeConvertColorSpace>);
   ntype.get_compositor_operation = get_compositor_operation;
   ntype.default_width = bke::NodeWidth::_160;
 

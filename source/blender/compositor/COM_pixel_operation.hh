@@ -99,6 +99,10 @@ class PixelOperation : public Operation {
    * with the identifier of that output. This is needed to help the compiler establish links
    * between operations. */
   Map<const bNodeSocket *, std::string> output_sockets_to_output_identifiers_map_;
+  /* An inverse map of output_sockets_to_output_identifiers_map_. */
+  Map<std::string, const bNodeSocket *> output_identifiers_to_output_sockets_map_;
+  /* A map that associates each node in the pixel operation with its operation domain. */
+  Map<const bNode *, Domain> node_domains_;
   /* A vector set that stores all output sockets that are used as previews for nodes inside the
    * pixel operation. */
   VectorSet<const bNodeSocket *> preview_outputs_;
@@ -114,6 +118,8 @@ class PixelOperation : public Operation {
                  const ComputeContext &compute_context,
                  const bool is_single_value);
 
+  Domain compute_domain() override;
+
   /* Log the values of all inputs and outputs of nodes inside the pixel operation as well as node
    * previews for all nodes in the pixel operations if the node requires a preview.
    *
@@ -121,6 +127,10 @@ class PixelOperation : public Operation {
    * previews even if they are internally linked, and those outputs are stored and tracked in the
    * preview_outputs_ vector set, see the populate_results_for_node method for more information. */
   void log_data() override;
+
+  /* Computes the operation domain of the given node given that the domains of its dependencies
+   * were already computed. The node_domains_ is updated with the result after computation. */
+  void compute_node_domain(const bNode &node);
 
   /* Get the identifier of the operation output corresponding to the given output socket. This is
    * called by the compiler to identify the operation output that provides the result for an input
@@ -142,16 +152,8 @@ class PixelOperation : public Operation {
    * inputs_to_reference_counts_map_ member for more information. */
   int get_internal_input_reference_count(const StringRef &identifier);
 
-  /* Compute and set the initial reference counts of all the results of the operation. The
-   * reference counts of the results are the number of operations that use those results, which is
-   * computed as the number of inputs linked to the output corresponding to each of the results of
-   * the operation, but only the linked inputs whose node is part of the schedule but not part of
-   * the pixel operation, since inputs that are part of the pixel operations are internal links.
-   *
-   * Additionally, results that are used as node previews gets an extra reference count because
-   * they are referenced and released by the compute_preview method.
-   *
-   * The node execution schedule is given as an input. */
+  /* Compute and set the initial reference counts of all the results of the operation. The node
+   * execution schedule is given as an input. */
   void compute_results_reference_counts(const Schedule &schedule);
 };
 
