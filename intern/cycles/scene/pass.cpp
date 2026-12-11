@@ -110,6 +110,7 @@ const NodeEnum *Pass::get_type_enum()
     pass_type_enum.insert("restir_pt_previous_reservoir", PASS_RESTIR_PT_PREVIOUS_RESERVOIR);
     pass_type_enum.insert("restir_pt_reservoir", PASS_RESTIR_PT_RESERVOIR);
     pass_type_enum.insert("restir_previous_reservoir", PASS_RESTIR_PREVIOUS_RESERVOIR);
+    pass_type_enum.insert("restir_pt_history_reservoir", PASS_RESTIR_PT_HISTORY_RESERVOIR);
     pass_type_enum.insert("restir_reservoir", PASS_RESTIR_RESERVOIR);
     pass_type_enum.insert("surface_data", PASS_SURFACE_DATA);
 
@@ -438,6 +439,7 @@ PassInfo Pass::get_info(const PassType type,
       // !!!: 8-18 are unused for now!
       pass_info.num_components = 36;
       break;
+
     case PASS_RESTIR_PT_PREVIOUS_RESERVOIR:
     /*
      * 0–2    x2 position
@@ -455,6 +457,10 @@ PassInfo Pass::get_info(const PassType type,
     case PASS_RESTIR_PT_RESERVOIR:
       pass_info.num_components = 15;
       break;
+    case PASS_RESTIR_PT_HISTORY_RESERVOIR:
+      pass_info.num_components = 15;
+      break;
+
 	  case PASS_SURFACE_DATA:
       pass_info.num_components = 8;
       break;

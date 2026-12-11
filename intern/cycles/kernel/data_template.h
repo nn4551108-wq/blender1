@@ -125,10 +125,12 @@ KERNEL_STRUCT_MEMBER(film, int, pass_restir_sss_exit)
 KERNEL_STRUCT_MEMBER(film, int, pass_restir_reprojection_surface)
 KERNEL_STRUCT_MEMBER(film, int, pass_restir_previous_reprojection_surface)
 
-// ???: Can we Use pass_normal/position/uv?
 KERNEL_STRUCT_MEMBER(film, int, pass_restir_pt_previous_reservoir)
 KERNEL_STRUCT_MEMBER(film, int, pass_restir_pt_reservoir)
+KERNEL_STRUCT_MEMBER(film, int, pass_restir_pt_history_reservoir)
+
 KERNEL_STRUCT_MEMBER(film, int, pass_surface_data)
+
 /* ReSTIR Volume. */
 KERNEL_STRUCT_MEMBER(film, int, pass_restir_volume_record)
 KERNEL_STRUCT_MEMBER(film, int, pass_restir_volume_reservoir)

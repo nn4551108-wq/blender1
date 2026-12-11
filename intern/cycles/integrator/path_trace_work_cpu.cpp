@@ -558,6 +558,29 @@ printf("CPU::save_restir_temporal_history(): surf=%p vol_rec=%p vol_res=%p\n",
 //       (double)restir_prev_surface_data_[i * RESTIR_PREV_SURFACE_DATA_STRIDE + 7]);
 // }
 
+  } // End of the per-pixel surface loop
+
+ /* Temporal GI save block. */
+  if (restir_prev_pt_reservoir_ != nullptr &&
+      device_scene_->data.film.pass_restir_pt_history_reservoir != PASS_UNUSED)
+  {
+    const int history_offset = device_scene_->data.film.pass_restir_pt_history_reservoir;
+    size_t valid = 0;
+
+    for (size_t i = 0; i < num_pixels; i++) {
+      memcpy(&restir_prev_pt_reservoir_[i * RESTIR_PT_STRIDE],
+             render_buffer + i * pass_stride + history_offset,
+             RESTIR_PT_STRIDE * sizeof(float));
+
+      valid += (restir_prev_pt_reservoir_[i * RESTIR_PT_STRIDE + RESTIR_PT_PDF] > 0.0f);
+    }
+    ccl_debug_printf("save_restir_temporal_history(): gi_history_valid=%zu: num_pixels=%zu\n",
+                     valid, num_pixels);
+  }
+// !!!: DEBUG ONLY
+  else {
+    ccl_debug_printf("save_restir_temporal_history(): failed! restir_prev_pt_reservoir_ == nullptr ? %d\n",
+                     restir_prev_pt_reservoir_ == nullptr);
   }
 
   if (restir_prev_volume_record_ != nullptr && restir_prev_volume_reservoir_ != nullptr) {
@@ -587,12 +610,14 @@ printf("CPU::save_restir_temporal_history(): surf=%p vol_rec=%p vol_res=%p\n",
 
 void PathTraceWorkCPU::set_restir_temporal_history_storage(float *reprojection_surface,
                                                            float *temporal_reservoir,
+                                                           float *temporal_pt_reservoir,
                                                            float *surface_data,
                                                            float *volume_record,
                                                            float *volume_reservoir)
 {
   restir_prev_reprojection_surface_ = reprojection_surface;
   restir_prev_temporal_reservoir_   = temporal_reservoir;
+  restir_prev_pt_reservoir_         = temporal_pt_reservoir;
   restir_prev_surface_data_         = surface_data;
   restir_prev_volume_record_        = volume_record;
   restir_prev_volume_reservoir_     = volume_reservoir;
@@ -820,6 +845,7 @@ void PathTraceWorkCPU::restir_init_kernel_globals()
   for (ThreadKernelGlobalsCPU &kg : *kernel_thread_globals_) {
     kg.restir_prev_reprojection_surface = restir_prev_reprojection_surface_;
     kg.restir_prev_temporal_reservoir = restir_prev_temporal_reservoir_;
+    kg.restir_prev_pt_reservoir = restir_prev_pt_reservoir_;
     kg.restir_prev_surface_data = restir_prev_surface_data_;
     kg.restir_prev_volume_record = restir_prev_volume_record_;
     kg.restir_prev_volume_reservoir = restir_prev_volume_reservoir_;

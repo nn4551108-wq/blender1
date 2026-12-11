@@ -139,6 +139,7 @@ class PathTraceWork {
    * storage (owned above Session's lifetime). */
   virtual void set_restir_temporal_history_storage(float * /*reprojection_surface*/,
                                                    float * /*temporal_reservoir*/,
+                                                   float * /*temporal_pt_reservoir*/,
                                                    float * /*surface_data*/,
                                                    float * /*volume_record*/,
                                                    float * /*volume_reservoir*/) {}

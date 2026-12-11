@@ -801,11 +801,12 @@ void Session::save_restir_temporal_history()
 }
 
 void Session::bind_restir_temporal_history(
-    float *reprojection_surface, float *temporal_reservoir, float *surface_data,
-    float *volume_record, float *volume_reservoir)
+    float *reprojection_surface, float *temporal_reservoir, float *temporal_pt_reservoir,
+    float *surface_data, float *volume_record, float *volume_reservoir)
 {
   path_trace_->bind_restir_temporal_history(
-      reprojection_surface, temporal_reservoir, surface_data, volume_record, volume_reservoir);
+      reprojection_surface, temporal_reservoir, temporal_pt_reservoir,
+      surface_data, volume_record, volume_reservoir);
 }
 
 void Session::device_free()

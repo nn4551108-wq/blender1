@@ -1253,11 +1253,13 @@ void PathTrace::save_restir_temporal_history()
 }
 
 void PathTrace::bind_restir_temporal_history(
-    float *reprojection_surface, float *temporal_reservoir, float *surface_data, float *volume_record, float *volume_reservoir)
+    float *reprojection_surface, float *temporal_reservoir, float *temporal_pt_reservoir,
+    float *surface_data, float *volume_record, float *volume_reservoir)
 {
   for (auto &&path_trace_work : path_trace_works_) {
     path_trace_work->set_restir_temporal_history_storage(
-        reprojection_surface, temporal_reservoir, surface_data, volume_record, volume_reservoir);
+        reprojection_surface, temporal_reservoir, temporal_pt_reservoir,
+        surface_data, volume_record, volume_reservoir);
   }
 }
 

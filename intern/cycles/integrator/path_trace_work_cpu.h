@@ -96,6 +96,7 @@ class PathTraceWorkCPU : public PathTraceWork {
 
   void set_restir_temporal_history_storage(float *reprojection_surface,
                                            float *temporal_reservoir,
+                                           float *temporal_pt_reservoir,
                                            float *surface_data,
                                            float *volume_record,
                                            float *volume_reservoir) override;
@@ -137,6 +138,7 @@ class PathTraceWorkCPU : public PathTraceWork {
    * reuse is disabled or not yet bound. */
   float *restir_prev_reprojection_surface_  = nullptr;
   float *restir_prev_temporal_reservoir_    = nullptr;
+  float *restir_prev_pt_reservoir_          = nullptr;
   float *restir_prev_surface_data_          = nullptr;
   float *restir_prev_volume_record_         = nullptr;
   float *restir_prev_volume_reservoir_      = nullptr;

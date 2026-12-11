@@ -1751,9 +1751,24 @@ ccl_device void integrator_evaluate_restir_pt(KernelGlobals kg,
   GlobalReservoir reservoir;
   global_reservoir_init(kg, &reservoir);
 
-  if (integrator_restir_unpack_reservoir(
-          kg, &reservoir, render_pixel_index, render_buffer, read_prev))
-  {
+  const bool reservoir_ok = integrator_restir_unpack_reservoir(
+      kg, &reservoir, render_pixel_index, render_buffer, read_prev);
+
+  /* Next frame's temporal reuse starts from this sample's final reservoir. It is persisted
+   * unfinalized (total_weight == sum of weights), so the temporal merge finalizes it like
+   * any other candidate. */
+  if (kernel_data.film.pass_restir_pt_history_reservoir != PASS_UNUSED) {
+    ccl_global float *history = film_pass_reservoir_pt_history(kg, state, render_buffer);
+
+    if (reservoir_ok) {
+      film_write_pass_reservoir_pt_at(&reservoir, history);
+    }
+    else {
+      film_clear_pass_reservoir_pt(history);
+    }
+  }
+
+  if (reservoir_ok) {
     const int sample = INTEGRATOR_STATE(state, path, sample);
     ccl_global float *buffer = film_pass_pixel_render_buffer(kg, state, render_buffer);
     /* Direct light shadow. */
@@ -1781,7 +1796,7 @@ ccl_device void integrator_evaluate_restir_pt(KernelGlobals kg,
     SpatialReservoir receiver;
     spatial_reservoir_init(kg, &receiver);
 
-    if (integrator_restir_unpack_shader(kg, &receiver, render_pixel_index, render_buffer)) {
+    if (integrator_restir_unpack_shader(kg, &receiver, render_pixel_index, render_buffer)) { // !!!
       shader_data_setup_from_restir(kg, state, &receiver, render_buffer);
 
       /* Same restores as the DI final evaluation: volume attenuation of the primary hit and

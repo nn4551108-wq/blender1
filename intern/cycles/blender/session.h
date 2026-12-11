@@ -170,6 +170,8 @@ class BlenderSession {
   /* SURFACE_DATA snapshot (object/prim/u/v/time) for re-shading a history pixel's
    * point, needed for the symmetric canonical-vs-history MIS reweighting. */
   vector<float> restir_prev_surface_data_;
+  /* Final GI reservoir of the previous frame (RESTIR_PT_STRIDE floats per pixel), unfinalized. */
+  vector<float> restir_prev_pt_reservoir_;
 
   /* Volume scatter record of the previous frame (RESTIR_VOLUME_RECORD_STRIDE floats per pixel).
    * Needed to rebuild the history pixel's camera ray, segment and phase parameters. */

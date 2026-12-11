@@ -612,31 +612,21 @@ ccl_debug_printf("film_add_reservoir_pt(): x2_N_slot=%f: pdf=%f: path_flag=%u\n"
   film_overwrite_pass_float(ptr + RESTIR_PT_FLAG, (float)path_flag);
 }
 
-/* Persists a finalized reservoir, as the ping-pong and spatial passes do. The radiance is final
- * here, so pdf is written as 0 and the unpack never rescales it by a prefix. Radiance is now
- * stored as full floats instead of RGBE. */
-ccl_device_inline void film_write_pass_reservoir_pt(KernelGlobals kg,
-                                                    ConstIntegratorState state,
-                                                    ccl_private GlobalReservoir *reservoir,
-                                                    ccl_global float *ccl_restrict render_buffer,
-                                                    const bool write_prev = false)
+/* Writes the reservoir in the 15-float pass layout at `ptr`. Shared by the ping-pong passes and
+ * the temporal history. */
+ccl_device_inline void film_write_pass_reservoir_pt_at(
+    const ccl_private GlobalReservoir *reservoir, ccl_global float *ccl_restrict ptr)
 {
-  kernel_assert(kernel_data.integrator.use_restir);
-
-  ccl_global float *ptr = film_pass_pixel_render_buffer(kg, state, render_buffer) +
-                          (write_prev ? kernel_data.film.pass_restir_pt_previous_reservoir :
-                                        kernel_data.film.pass_restir_pt_reservoir);
-
-  const float3 lo = spectrum_to_rgb(reservoir->radiance);
+  const float3 gather_radiance = spectrum_to_rgb(reservoir->radiance); // AKA lo
 
   film_overwrite_pass_float(ptr + RESTIR_PT_X2_P, reservoir->x2_P.x);
   film_overwrite_pass_float(ptr + RESTIR_PT_X2_P + 1, reservoir->x2_P.y);
   film_overwrite_pass_float(ptr + RESTIR_PT_X2_P + 2, reservoir->x2_P.z);
   film_overwrite_pass_float(ptr + RESTIR_PT_X2_N, (float)reservoir->x2_N);
 
-  film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE, lo.x);
-  film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 1, lo.y);
-  film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 2, lo.z);
+  film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE,     gather_radiance.x);
+  film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 1, gather_radiance.y);
+  film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 2, gather_radiance.z);
 
   film_overwrite_pass_float(ptr + RESTIR_PT_WEIGHT, reservoir->total_weight);
   film_overwrite_pass_float(
@@ -649,6 +639,31 @@ ccl_device_inline void film_write_pass_reservoir_pt(KernelGlobals kg,
   film_overwrite_pass_float(ptr + RESTIR_PT_PDF, reservoir->pdf);
 
   film_overwrite_pass_float(ptr + RESTIR_PT_TARGET, reservoir->target);
+}
+
+ccl_device_inline ccl_global float *film_pass_reservoir_pt_history(
+    KernelGlobals kg, ConstIntegratorState state, ccl_global float *ccl_restrict render_buffer)
+{
+  return film_pass_pixel_render_buffer(kg, state, render_buffer) +
+         kernel_data.film.pass_restir_pt_history_reservoir;
+}
+
+// TODO(Tri): Bring back RGBE radiance write or not?
+/* Persists a reservoir in the ping-pong or spatial pass UNFINALIZED:
+ * (total_weight is the sum of weights), with the target and the primary-scatter pdf. */
+ccl_device_inline void film_write_pass_reservoir_pt(KernelGlobals kg,
+                                                    ConstIntegratorState state,
+                                                    ccl_private GlobalReservoir *reservoir,
+                                                    ccl_global float *ccl_restrict render_buffer,
+                                                    const bool write_prev = false)
+{
+  kernel_assert(kernel_data.integrator.use_restir);
+
+  ccl_global float *ptr = film_pass_pixel_render_buffer(kg, state, render_buffer) +
+                          (write_prev ? kernel_data.film.pass_restir_pt_previous_reservoir :
+                                        kernel_data.film.pass_restir_pt_reservoir);
+
+  film_write_pass_reservoir_pt_at(reservoir, ptr);
 }
 
 /* Write the indirect light passes of a final GI sample. Mirrors the pass split at the end of

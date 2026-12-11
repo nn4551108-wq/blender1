@@ -18,22 +18,6 @@ CCL_NAMESPACE_BEGIN
  * that direction. */
 #define RESTIR_GI_SUPPORT_USES_BSDF 1 // !!!(Tri): An addition beyond Falcor, for glossy lobes
 
-// MARK: - ReSTIR GI (PT) reservor pass layout.
-
-#define RESTIR_PT_X2_P 0
-#define RESTIR_PT_X2_N 3
-#define RESTIR_PT_GATHER_RADIANCE 4
-#define RESTIR_PT_WEIGHT 7
-#define RESTIR_PT_MC 8
-#define RESTIR_PT_FLAG 9
-#define RESTIR_PT_PDF 10
-#define RESTIR_PT_PREFIX 11
-#define RESTIR_PT_TARGET 14
-#define RESTIR_PT_STRIDE 15
-
-#define RESTIR_PT_AGE_SHIFT 12
-#define RESTIR_PT_M_MASK ((1u << RESTIR_PT_AGE_SHIFT) - 1u)
-
 
 // /* 1: Cycles' packed_normal (16 bits per axis), stored in the pass slot by bit-cast, like rgbe.f.
 //  * 0: the 12-bit variant, an exact integer in the slot. */

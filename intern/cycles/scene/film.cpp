@@ -147,6 +147,7 @@ static bool is_restir_bookkeeping_pass(const PassType type)
     case PASS_RESTIR_SSS_EXIT:
     case PASS_RESTIR_PT_PREVIOUS_RESERVOIR:
     case PASS_RESTIR_PT_RESERVOIR:
+    case PASS_RESTIR_PT_HISTORY_RESERVOIR:
     case PASS_RESTIR_TEMPORAL_HISTORY_RESERVOIR:
     case PASS_RESTIR_REPROJECTION_SURFACE:
     case PASS_RESTIR_PREVIOUS_REPROJECTION_SURFACE:
@@ -244,6 +245,8 @@ void Film::device_update(Device *device, DeviceScene *dscene, Scene *scene)
   kfilm->pass_restir_sss_exit = PASS_UNUSED;
   kfilm->pass_restir_pt_previous_reservoir = PASS_UNUSED;
   kfilm->pass_restir_pt_reservoir = PASS_UNUSED;
+  kfilm->pass_restir_pt_history_reservoir = PASS_UNUSED;
+
   kfilm->pass_surface_data = PASS_UNUSED;
 
   kfilm->pass_restir_volume_record = PASS_UNUSED;
@@ -491,6 +494,9 @@ void Film::device_update(Device *device, DeviceScene *dscene, Scene *scene)
       case PASS_RESTIR_PT_RESERVOIR:
         kfilm->pass_restir_pt_reservoir = kfilm->pass_stride;
         break;
+      case PASS_RESTIR_PT_HISTORY_RESERVOIR:
+        kfilm->pass_restir_pt_history_reservoir = kfilm->pass_stride;
+        break;
       case PASS_RESTIR_TEMPORAL_HISTORY_RESERVOIR:
         kfilm->pass_restir_temporal_history_reservoir = kfilm->pass_stride;
         break;
@@ -708,10 +714,17 @@ void Film::update_passes(Scene *scene)
     add_auto_pass(scene, PASS_SHADOW_CATCHER_SAMPLE_COUNT);
   }
 
-  /* Add reservoir pass if spatial resampling is used. */
+  const bool use_gi = integrator->get_restir_gi();
+
+  /* Add reservoir pass if spatiotemporal resampling is used. */
   if (use_restir_flags & 0b11) {
-    add_auto_pass(scene, PASS_RESTIR_PT_PREVIOUS_RESERVOIR);
-    add_auto_pass(scene, PASS_RESTIR_PT_RESERVOIR);
+    /* GI only, so DI-only scenes don't pay 15 floats per pixel. */
+    if (use_gi) {
+      add_auto_pass(scene, PASS_RESTIR_PT_PREVIOUS_RESERVOIR);
+      add_auto_pass(scene, PASS_RESTIR_PT_RESERVOIR);
+      add_auto_pass(scene, PASS_RESTIR_PT_HISTORY_RESERVOIR);
+    }
+
     add_auto_pass(scene, PASS_RESTIR_TEMPORAL_HISTORY_RESERVOIR);
     add_auto_pass(scene, PASS_RESTIR_PREVIOUS_RESERVOIR);
     add_auto_pass(scene, PASS_RESTIR_RESERVOIR);

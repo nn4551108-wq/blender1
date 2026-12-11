@@ -1147,16 +1147,19 @@ void BlenderSession::ensure_display_driver_if_needed()
 
 void BlenderSession::update_restir_temporal_storage()
 {
+  const bool use_gi = scene->integrator->get_restir_gi();
+
   if (!scene->integrator->get_use_temporal()) {
     /* Surface. */
     restir_prev_reprojection_surface_.clear();
     restir_prev_temporal_reservoir_.clear();
+    restir_prev_pt_reservoir_.clear();
     restir_prev_surface_data_.clear();
     /* Volume. */
     restir_prev_volume_record_.clear();
     restir_prev_volume_reservoir_.clear();
 
-    session->bind_restir_temporal_history(nullptr, nullptr, nullptr, nullptr, nullptr);
+    session->bind_restir_temporal_history(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
     return;
   }
 
@@ -1170,6 +1173,8 @@ void BlenderSession::update_restir_temporal_storage()
               restir_prev_reprojection_surface_.end(), 0.0f);
     std::fill(restir_prev_temporal_reservoir_.begin(), restir_prev_temporal_reservoir_.end(), 0.0f);
     std::fill(restir_prev_surface_data_.begin(), restir_prev_surface_data_.end(), 0.0f);
+    std::fill(restir_prev_pt_reservoir_.begin(), restir_prev_pt_reservoir_.end(), 0.0f);
+
     /* Volume. */
     std::fill(restir_prev_volume_record_.begin(), restir_prev_volume_record_.end(), 0.0f);
     std::fill(restir_prev_volume_reservoir_.begin(), restir_prev_volume_reservoir_.end(), 0.0f);
@@ -1187,6 +1192,15 @@ void BlenderSession::update_restir_temporal_storage()
   }
   if (restir_prev_temporal_reservoir_.size() != num_pixels * RESTIR_RESERVOIR_STRIDE) {
     restir_prev_temporal_reservoir_.assign(num_pixels * RESTIR_RESERVOIR_STRIDE, 0.0f);
+  }
+  if (use_gi) {
+    if (restir_prev_pt_reservoir_.size() != num_pixels * RESTIR_PT_STRIDE) {
+      restir_prev_pt_reservoir_.assign(num_pixels * RESTIR_PT_STRIDE, 0.0f);
+    }
+  }
+  else {
+    /* Turning GI off mid-session must free the buffer and drop stale history. */
+    restir_prev_pt_reservoir_.clear();
   }
   if (restir_prev_surface_data_.size() != num_pixels * RESTIR_PREV_SURFACE_DATA_STRIDE) {
     restir_prev_surface_data_.assign(num_pixels * RESTIR_PREV_SURFACE_DATA_STRIDE, 0.0f);
@@ -1216,6 +1230,9 @@ void BlenderSession::update_restir_temporal_storage()
 
   session->bind_restir_temporal_history(restir_prev_reprojection_surface_.data(),
                                         restir_prev_temporal_reservoir_.data(),
+                                        restir_prev_pt_reservoir_.empty() ?
+                                            nullptr :
+                                            restir_prev_pt_reservoir_.data(),
                                         restir_prev_surface_data_.data(),
                                         restir_prev_volume_record_.empty() ?
                                             nullptr :
