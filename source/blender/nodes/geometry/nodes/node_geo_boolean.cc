@@ -226,6 +226,15 @@ static void node_geo_exec(GeoNodeExecParams params)
       params.error_message_add(NodeWarningType::Error, TIP_("An input was not manifold"));
     }
   }
+  else if (error.type == geometry::boolean::BooleanErrorType::NegativeVolume) {
+    for (const int index : error.negative_volume_mesh_indices) {
+      params.error_message_add(
+          NodeWarningType::Error,
+          fmt::format(
+              fmt::runtime(TIP_("Input {} had negative volume (flipped normals)")),
+              index));
+    }
+  }
   else if (error.type == geometry::boolean::BooleanErrorType::ResultTooBig) {
     params.error_message_add(NodeWarningType::Error,
                              TIP_("Boolean result is too big for solver to handle"));

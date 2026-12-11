@@ -1816,6 +1816,16 @@ Mesh *mesh_boolean_manifold(Span<const Mesh *> meshes,
     std::vector<Manifold> manifolds(meshes_num);
     get_manifolds(manifolds, meshes, transforms, mesh_offsets);
 
+    for (const int i : meshes.index_range()) {
+      if (manifolds[i].Volume() < 0.0) {
+        r_error->negative_volume_mesh_indices.append(i);
+      }
+    }
+    if (!r_error->negative_volume_mesh_indices.is_empty()) {
+      r_error->type = BooleanErrorType::NegativeVolume;
+      return nullptr;
+    }
+
     MeshGL meshgl_result;
     Operation op = op_params.boolean_mode;
     if (std::any_of(manifolds.begin(),

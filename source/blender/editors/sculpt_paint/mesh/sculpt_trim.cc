@@ -622,6 +622,12 @@ static void apply_trim(gesture::GestureData &gesture_data)
     BKE_report(trim_operation->reports, RPT_ERROR, "Solver requires a manifold mesh");
     return;
   }
+  if (error.type == blender::geometry::boolean::BooleanErrorType::NegativeVolume) {
+    BKE_report(trim_operation->reports,
+               RPT_ERROR,
+               "Input had negative volume (flipped normals)");
+    return;
+  }
   if (error.type == blender::geometry::boolean::BooleanErrorType::ResultTooBig) {
     BKE_report(
         trim_operation->reports, RPT_ERROR, "Boolean result is too big for solver to handle");

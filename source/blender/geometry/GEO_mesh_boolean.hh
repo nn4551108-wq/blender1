@@ -44,11 +44,13 @@ enum class BooleanErrorType {
   ResultTooBig = 2,
   SolverNotAvailable = 3,
   UnknownError = 4,
+  NegativeVolume = 5,
 };
 
 struct BooleanError {
   BooleanErrorType type = BooleanErrorType::NoError;
   Vector<int> non_manifold_mesh_indices;
+  Vector<int> negative_volume_mesh_indices;
 };
 
 /**

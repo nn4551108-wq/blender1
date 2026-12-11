@@ -505,6 +505,20 @@ static Mesh *non_float_boolean_mesh(BooleanModifierData *bmd,
             ctx->object, (ModifierData *)bmd, "Cannot execute, non-manifold inputs");
       }
     }
+    else if (error.type == geometry::boolean::BooleanErrorType::NegativeVolume) {
+      std::string names;
+      for (const int index : error.negative_volume_mesh_indices) {
+        if (!names.empty()) {
+          names += ", ";
+        }
+        names += fmt::format("'{}'", object_names[index]);
+      }
+      BKE_modifier_set_error(
+          ctx->object,
+          (ModifierData *)bmd,
+          "Cannot execute, object(s) %s have negative volume (flipped normals)",
+          names.c_str());
+    }
     else if (error.type == geometry::boolean::BooleanErrorType::UnknownError) {
       BKE_modifier_set_error(ctx->object, (ModifierData *)(bmd), "Cannot execute, unknown error");
     }
