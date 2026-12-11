@@ -501,25 +501,6 @@ enum eLineartTriangleFlags {
   (LRT_SHADOW_MASK_ILLUMINATED | LRT_SHADOW_MASK_SHADED | LRT_SHADOW_MASK_INHIBITED | \
    LRT_SHADOW_MASK_ILLUMINATED_SHAPE)
 
-/**
- * Controls how many edges a worker thread is processing at one request.
- * There's no significant performance impact on choosing different values.
- * Don't make it too small so that the worker thread won't request too many times.
- */
-#define LRT_THREAD_EDGE_COUNT 1000
-
-struct LineartRenderTaskInfo {
-  struct LineartData *ld;
-
-  int thread_id;
-
-  /**
-   * #pending_edges here only stores a reference to a portion in
-   * LineartData::pending_edges, assigned by the occlusion scheduler.
-   */
-  struct LineartPendingEdges pending_edges;
-};
-
 #define LRT_OBINDEX_SHIFT 20
 #define LRT_OBINDEX_LOWER 0x0FFFFF    /* Lower 20 bits. */
 #define LRT_OBINDEX_HIGHER 0xFFF00000 /* Higher 12 bits. */

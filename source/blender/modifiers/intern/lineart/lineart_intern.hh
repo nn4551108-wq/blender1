@@ -246,7 +246,8 @@ void lineart_edge_cut(struct LineartData *ld,
                       double end,
                       uchar material_mask_bits,
                       uchar mat_occlusion,
-                      uint32_t shadow_bits);
+                      uint32_t shadow_bits,
+                      ListBaseT<LineartEdgeSegment> *free_segments = nullptr);
 void lineart_add_edge_to_array(struct LineartPendingEdges *pe, struct LineartEdge *e);
 void lineart_finalize_object_edge_array_reserve(struct LineartPendingEdges *pe, int count);
 void lineart_destroy_render_data_keep_init(struct LineartData *ld);

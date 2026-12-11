@@ -127,21 +127,36 @@ static void lineart_free_bounding_area_memory(LineartBoundingArea *ba, bool recu
 
 static void lineart_free_bounding_area_memories(LineartData *ld);
 
-static void lineart_discard_segment(LineartData *ld, LineartEdgeSegment *es)
+/* free_segments is an optional per-thread list to be used without locking. */
+static void lineart_discard_segment(LineartData *ld,
+                                    LineartEdgeSegment *es,
+                                    ListBaseT<LineartEdgeSegment> *free_segments)
 {
-  BLI_spin_lock(&ld->lock_cuts);
-
   memset(es, 0, sizeof(LineartEdgeSegment));
 
   /* Storing the node for potentially reuse the memory for new segment data.
    * Line Art data is not freed after all calculations are done. */
+  if (free_segments) {
+    BLI_addtail(free_segments, es);
+    return;
+  }
+  BLI_spin_lock(&ld->lock_cuts);
   BLI_addtail(&ld->wasted_cuts, es);
-
   BLI_spin_unlock(&ld->lock_cuts);
 }
 
-static LineartEdgeSegment *lineart_give_segment(LineartData *ld)
+static LineartEdgeSegment *lineart_give_segment(LineartData *ld,
+                                                ListBaseT<LineartEdgeSegment> *free_segments)
 {
+  if (free_segments) {
+    if (LineartEdgeSegment *es = BLI_pophead(free_segments)) {
+      memset(es, 0, sizeof(LineartEdgeSegment));
+      return es;
+    }
+    return static_cast<LineartEdgeSegment *>(
+        lineart_mem_acquire_thread(ld->edge_data_pool, sizeof(LineartEdgeSegment)));
+  }
+
   BLI_spin_lock(&ld->lock_cuts);
 
   /* See if there is any already allocated memory we can reuse. */
@@ -164,7 +179,8 @@ void lineart_edge_cut(LineartData *ld,
                       double end,
                       uchar material_mask_bits,
                       uchar mat_occlusion,
-                      uint32_t shadow_bits)
+                      uint32_t shadow_bits,
+                      ListBaseT<LineartEdgeSegment> *free_segments)
 {
   LineartEdgeSegment *i_seg, *prev_seg;
   LineartEdgeSegment *cut_start_before = nullptr, *cut_end_before = nullptr;
@@ -207,7 +223,7 @@ void lineart_edge_cut(LineartData *ld,
     i_seg = seg.next;
     if (i_seg->ratio > start + 1e-09 && start > seg.ratio) {
       cut_start_before = i_seg;
-      new_seg1 = lineart_give_segment(ld);
+      new_seg1 = lineart_give_segment(ld, free_segments);
       break;
     }
   }
@@ -233,14 +249,14 @@ void lineart_edge_cut(LineartData *ld,
     /* When an actual cut is needed in the line. */
     if (seg->ratio > end) {
       cut_end_before = seg;
-      new_seg2 = lineart_give_segment(ld);
+      new_seg2 = lineart_give_segment(ld, free_segments);
       break;
     }
   }
 
   /* When we still can't find any existing cut in the line, we allocate new ones. */
   if (new_seg1 == nullptr) {
-    new_seg1 = lineart_give_segment(ld);
+    new_seg1 = lineart_give_segment(ld, free_segments);
   }
   if (new_seg2 == nullptr) {
     if (untouched) {
@@ -248,7 +264,7 @@ void lineart_edge_cut(LineartData *ld,
       cut_end_before = new_seg2;
     }
     else {
-      new_seg2 = lineart_give_segment(ld);
+      new_seg2 = lineart_give_segment(ld, free_segments);
     }
   }
 
@@ -341,7 +357,7 @@ void lineart_edge_cut(LineartData *ld,
       BLI_remlink(&e->segments, &seg);
       /* This puts the node back to the render buffer, if more cut happens, these unused nodes get
        * picked first. */
-      lineart_discard_segment(ld, &seg);
+      lineart_discard_segment(ld, &seg, free_segments);
       continue;
     }
 
@@ -391,7 +407,10 @@ static void lineart_bounding_area_line_add(LineartBoundingArea *ba, LineartEdge 
   ba->line_count++;
 }
 
-static void lineart_occlusion_single_line(LineartData *ld, LineartEdge *e, int thread_id)
+static void lineart_occlusion_single_line(LineartData *ld,
+                                          LineartEdge *e,
+                                          int thread_id,
+                                          ListBaseT<LineartEdgeSegment> *free_segments)
 {
   LineartTriangleThread *tri;
   double l, r;
@@ -424,7 +443,8 @@ static void lineart_occlusion_single_line(LineartData *ld, LineartEdge *e, int t
               &l,
               &r))
       {
-        lineart_edge_cut(ld, e, l, r, tri->base.material_mask_bits, tri->base.mat_occlusion, 0);
+        lineart_edge_cut(
+            ld, e, l, r, tri->base.material_mask_bits, tri->base.mat_occlusion, 0, free_segments);
         if (e->min_occ > ld->conf.max_occlusion_level) {
           /* No need to calculate any longer on this line because no level more than set value is
            * going to show up in the rendered result. */
@@ -437,6 +457,24 @@ static void lineart_occlusion_single_line(LineartData *ld, LineartEdge *e, int t
   LRT_EDGE_BA_MARCHING_END
 }
 
+/* Controls how many edges a worker thread is processing at one request.
+ * There's no significant performance impact on choosing different values.
+ * Don't make it too small so that the worker thread won't request too many times. */
+static constexpr int occlusion_thread_edge_count = 1000;
+
+struct LineartRenderTaskInfo {
+  LineartData *ld;
+
+  int thread_id;
+
+  /* #pending_edges here only stores a reference to a portion in
+   * LineartData::pending_edges, assigned by the occlusion scheduler. */
+  LineartPendingEdges pending_edges;
+
+  /* Discarded edge segments of this thread, for reuse without locking. */
+  ListBaseT<LineartEdgeSegment> free_segments;
+};
+
 static int lineart_occlusion_make_task_info(LineartData *ld, LineartRenderTaskInfo *rti)
 {
   int res = 0;
@@ -445,7 +483,7 @@ static int lineart_occlusion_make_task_info(LineartData *ld, LineartRenderTaskIn
   BLI_spin_lock(&ld->lock_task);
 
   starting_index = ld->scheduled_count;
-  ld->scheduled_count += LRT_THREAD_EDGE_COUNT;
+  ld->scheduled_count += occlusion_thread_edge_count;
 
   BLI_spin_unlock(&ld->lock_task);
 
@@ -455,7 +493,7 @@ static int lineart_occlusion_make_task_info(LineartData *ld, LineartRenderTaskIn
   else {
     rti->pending_edges.array = &ld->pending_edges.array[starting_index];
     int remaining = ld->pending_edges.next - starting_index;
-    rti->pending_edges.max = std::min(remaining, LRT_THREAD_EDGE_COUNT);
+    rti->pending_edges.max = std::min(remaining, occlusion_thread_edge_count);
     res = 1;
   }
 
@@ -470,7 +508,7 @@ static void lineart_occlusion_worker(TaskPool *__restrict /*pool*/, LineartRende
   while (lineart_occlusion_make_task_info(ld, rti)) {
     for (int i = 0; i < rti->pending_edges.max; i++) {
       eip = rti->pending_edges.array[i];
-      lineart_occlusion_single_line(ld, eip, rti->thread_id);
+      lineart_occlusion_single_line(ld, eip, rti->thread_id, &rti->free_segments);
     }
   }
 }
