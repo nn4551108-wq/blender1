@@ -884,9 +884,21 @@ static FT_GlyphSlot blf_glyph_load(FontBLF *font,
     load_flags |= FT_LOAD_COLOR;
   }
 
-  if (FT_Load_Glyph(font->face, glyph_index, load_flags) == FT_Err_Ok) {
+  FT_Error err = FT_Load_Glyph(font->face, glyph_index, load_flags);
+  /* BLF currently expects glyph outlines. Some color fonts (e.g. COLRv1)
+   * can return a glyph in a different format when FT_LOAD_COLOR is used.
+   * Fall back to loading the monochrome outline in that case. */
+  if (err == FT_Err_Ok && font->face->glyph->format != FT_GLYPH_FORMAT_OUTLINE &&
+      (load_flags & FT_LOAD_COLOR))
+  {
+    load_flags &= ~FT_LOAD_COLOR;
+    err = FT_Load_Glyph(font->face, glyph_index, load_flags);
+  }
+
+  if (err == FT_Err_Ok) {
     return font->face->glyph;
   }
+
   return nullptr;
 }
 
