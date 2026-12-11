@@ -1,2 +1,3 @@
 Referenced by commit 4cbdf188b5b, Fix: Missing relations update when editing mask frames
 Referenced by issue #163152, Fix: Missing relations update when editing mask frames
+Referenced by issue #168009, Animation of mask parented to a track is not working in Movie Clip Editor and in Compositor
