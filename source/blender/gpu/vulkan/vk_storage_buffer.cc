@@ -5,6 +5,7 @@
 /** \file
  * \ingroup gpu
  */
+#include "render_graph/nodes/vk_synchronize_host_write_node.hh"
 #include "vk_shader.hh"
 #include "vk_shader_interface.hh"
 #include "vk_staging_buffer.hh"
@@ -59,6 +60,11 @@ void VKStorageBuffer::update(const void *data)
     CLOG_INFO(&LOG, "Storage buffer directly uploaded");
     buffer_.update_immediately(data);
     buffer_.flush();
+    /* Host writes are invisible to the render graph; record them so that barriers for
+     * subsequent device accesses synchronize with the write. */
+    render_graph::VKSynchronizeHostWriteNode::CreateInfo synchronize_host_write = {};
+    synchronize_host_write.buffer = buffer_.resource();
+    context.render_graph().add_node(synchronize_host_write);
     data_uploaded_ = true;
     return;
   }
