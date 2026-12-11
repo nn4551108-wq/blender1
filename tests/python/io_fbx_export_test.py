@@ -213,6 +213,10 @@ class FBXExportTest(unittest.TestCase):
         # The importer turns other units into a scale on root objects, so most tests use meters to
         # compare local values directly; units are tested explicitly.
         kwargs.setdefault('convert_scene_units', 'METERS')
+        # Most tests were written for (and check values in) Y-up files, the Python exporter's
+        # default axes; the default axes are tested explicitly.
+        kwargs.setdefault('forward_axis', 'NEGATIVE_Z')
+        kwargs.setdefault('up_axis', 'Y')
         self.assertEqual(
             bpy.ops.wm.fbx_export(filepath=str(filepath), ascii_format=ascii, **kwargs),
             {'FINISHED'},
@@ -1236,9 +1240,13 @@ class FBXExportTest(unittest.TestCase):
         self.assertEqual(header_axes(text), {"UpAxis": 1, "UpAxisSign": 1, "FrontAxis": 2,
                                              "FrontAxisSign": 1, "CoordAxis": 0, "CoordAxisSign": 1})
         self.assert_close(model_rotation(text, "Root"), (-90, 30, 0))
+        # Blender's axes are the default: no conversion, so roots keep their own rotation.
+        props = bpy.ops.wm.fbx_export.get_rna_type().properties
+        self.assertEqual((props['forward_axis'].default, props['up_axis'].default), ('Y', 'Z'))
         text = self.export(ascii=True, forward_axis='Y', up_axis='Z')
         self.assertEqual(header_axes(text), {"UpAxis": 2, "UpAxisSign": 1, "FrontAxis": 1,
                                              "FrontAxisSign": -1, "CoordAxis": 0, "CoordAxisSign": 1})
+        self.assert_close(model_rotation(text, "Root"), (0, 0, 30))
         # Baked: rotation around Blender's up axis becomes rotation around the FBX up axis.
         text = self.export(ascii=True, bake_axis_conversion=True)
         self.assert_close(model_rotation(text, "Root"), (0, 30, 0))

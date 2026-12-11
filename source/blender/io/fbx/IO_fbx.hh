@@ -111,8 +111,8 @@ struct FBXExportParams {
   bool export_custom_properties = true;
   eFBXObjectTypes object_types = eFBXObjectTypes::All;
 
-  eIOAxis forward_axis = IO_AXIS_NEGATIVE_Z;
-  eIOAxis up_axis = IO_AXIS_Y;
+  eIOAxis forward_axis = IO_AXIS_Y;
+  eIOAxis up_axis = IO_AXIS_Z;
   float global_scale = 1.0f;
   eFBXSceneUnits scene_units = eFBXSceneUnits::Centimeters;
   bool bake_axis_conversion = false;

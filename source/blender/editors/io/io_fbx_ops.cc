@@ -455,7 +455,13 @@ static void wm_fbx_export_draw(bContext *C, wmOperator *op)
     col->prop(ptr, "global_scale", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     col->prop(ptr, "forward_axis", UI_ITEM_NONE, IFACE_("Forward Axis"), ICON_NONE);
     col->prop(ptr, "up_axis", UI_ITEM_NONE, IFACE_("Up Axis"), ICON_NONE);
-    col->prop(ptr, "bake_axis_conversion", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+
+    /* Baking has no effect with no-op axes and identity scale. */
+    ui::Layout &row = col->row(false);
+    const bool blender_axes = RNA_enum_get(ptr, "forward_axis") == IO_AXIS_Y &&
+                              RNA_enum_get(ptr, "up_axis") == IO_AXIS_Z;
+    row.active_set(!blender_axes || RNA_float_get(ptr, "global_scale") != 1.0f);
+    row.prop(ptr, "bake_axis_conversion", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
   if (ui::Layout *panel = layout->panel(C, "FBX_export_geometry", false, IFACE_("Geometry"))) {
     ui::Layout *col = &panel->column(false);
@@ -566,9 +572,9 @@ void WM_OT_fbx_export(wmOperatorType *ot)
                "Determines visibility of objects, modifier settings, and other areas where there "
                "are different settings for viewport and rendering");
   PropertyRNA *axis_prop = RNA_def_enum(
-      ot->srna, "forward_axis", io_transform_axis, IO_AXIS_NEGATIVE_Z, "Forward Axis", "");
+      ot->srna, "forward_axis", io_transform_axis, IO_AXIS_Y, "Forward Axis", "");
   RNA_def_property_update_runtime(axis_prop, io_ui_forward_axis_update);
-  axis_prop = RNA_def_enum(ot->srna, "up_axis", io_transform_axis, IO_AXIS_Y, "Up Axis", "");
+  axis_prop = RNA_def_enum(ot->srna, "up_axis", io_transform_axis, IO_AXIS_Z, "Up Axis", "");
   RNA_def_property_update_runtime(axis_prop, io_ui_up_axis_update);
   RNA_def_float(
       ot->srna,
