@@ -203,7 +203,7 @@ static void render_layer_allocate_pass(RenderResult *rr, RenderPass *rp)
     float *buffer_data = MEM_new_array_zeroed<float>(rectsize, rp->name);
 
     ImBuf *ibuf = IMB_allocImBuf(rr->rectx, rr->recty, ImBufFlags::Zero);
-    ibuf->color_mode = IMB_color_mode_from_channels(rp->channels);
+    ibuf->color_mode = IMB_color_mode_from_channels(rp->channels, rp->chan_id);
     ibuf->channels = rp->channels;
     ibuf->meta = rr->meta;
     ibuf->assign_float_data(buffer_data);
@@ -1115,9 +1115,11 @@ ImBuf *RE_render_result_rect_to_ibuf(RenderResult *rr,
     }
   }
 
-  /* Color -> gray-scale. */
+  /* Color -> gray-scale, in scene linear space before the view transform is applied.
+   * Otherwise writers compute luminance from display values. */
   /* editing directly would alter the render view */
-  if (imf->color_mode == ImColorMode::BW && imf->imtype != R_IMF_IMTYPE_MULTILAYER &&
+  if (ELEM(imf->color_mode, ImColorMode::BW, ImColorMode::BW_A) &&
+      imf->imtype != R_IMF_IMTYPE_MULTILAYER &&
       !(ibuf->float_data() && !ibuf->byte_data() && ibuf->channels == 1))
   {
     ImBuf *ibuf_bw = IMB_dupImBuf(ibuf);
