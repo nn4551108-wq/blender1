@@ -907,7 +907,6 @@ wmKeyMap *transform_modal_keymap(wmKeyConfig *keyconf)
       {TFM_MODAL_STRIP_OVERLAP_OVERWRITE, "STRIP_OVERLAP_OVERWRITE", 0, "Overwrite", ""},
       {TFM_MODAL_STRIP_RIPPLE_INSERT, "STRIP_RIPPLE_INSERT", 0, "Ripple Insert", ""},
       {TFM_MODAL_STRIP_SYMMETRIC, "STRIP_SYMMETRIC_TOGGLE", 0, "Symmetric Transitions", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_ensure(keyconf, "Transform Modal Map", modal_items);
@@ -1756,9 +1755,8 @@ static void drawAutoKeyWarning(TransInfo *t, ARegion *region)
     scene = t->scene;
   }
 
-  const int font_id = BLF_set_default();
-  BLF_width_and_height(
-      font_id, printable, BLF_DRAW_STR_DUMMY_MAX, &printable_size[0], &printable_size[1]);
+  const BLFStyle font_style = BLF_default_style();
+  BLF_width_and_height(font_style, printable, &printable_size[0], &printable_size[1]);
 
   /* Check to see if the Navigation Gizmo is enabled. */
   if ((t->spacetype != SPACE_VIEW3D) || (v3d == nullptr) ||
@@ -1796,11 +1794,15 @@ static void drawAutoKeyWarning(TransInfo *t, ARegion *region)
   }
   else {
     ui::theme::get_color_4fv(TH_TEXT_HI, text_color);
-    ui::theme::get_color_4fv(TH_BACK, text_color);
+    ui::theme::get_color_4fv(TH_BACK, shadow_color);
   }
-  BLF_color4fv(BLF_default(), text_color);
-  BLF_shadow(BLF_default(), FontShadowType::Outline, shadow_color);
-  BLF_draw_default(xco, yco, 0.0f, printable, BLF_DRAW_STR_DUMMY_MAX);
+  /* Outline for readability, like other viewport overlay text. */
+  BLFDrawParams params;
+  params.position = float3(xco, yco, 0.0f);
+  params.color = float4(text_color);
+  params.shadow = FontShadowType::Outline;
+  params.shadow_color = float4(shadow_color);
+  BLF_draw(font_style, params, printable);
 
   /* Auto-key recording icon. */
   GPU_blend(GPU_BLEND_ALPHA);
