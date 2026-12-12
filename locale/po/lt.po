@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.4.0 Alpha (b'6c6f527b5ffb')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'b7e0de734d8e')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 08:41+0000\n"
+"POT-Creation-Date: 2026-12-07 10:03+0000\n"
 "PO-Revision-Date: 2025-07-23 15:18+0000\n"
 "Last-Translator: Aras Pranckevičius <aras@nesnausk.org>\n"
 "Language-Team: Lithuanian <https://translate.blender.org/projects/blender-ui/ui/lt/>\n"
@@ -3065,12 +3065,12 @@ msgid "Dots"
 msgstr "Taškai"
 
 
-msgid "Import"
-msgstr "Importuoti"
-
-
 msgid "Show/Hide"
 msgstr "Rodyti/Slėpti"
+
+
+msgid "Import"
+msgstr "Importuoti"
 
 
 msgid "Layout"

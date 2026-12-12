@@ -49,7 +49,6 @@ static const EnumPropertyItem rna_node_geometry_string_to_curves_overflow_items[
      N_("Truncate"),
      N_("Only output curves that fit within the width and height. Output the remainder to the "
         "\"Remainder\" output.")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem rna_node_geometry_string_to_curves_align_x_items[] = {
@@ -78,7 +77,6 @@ static const EnumPropertyItem rna_node_geometry_string_to_curves_align_x_items[]
      ICON_ALIGN_FLUSH,
      N_("Flush"),
      N_("Align text to the left and the right, with equal character spacing")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem rna_node_geometry_string_to_curves_align_y_items[] = {
@@ -107,7 +105,6 @@ static const EnumPropertyItem rna_node_geometry_string_to_curves_align_y_items[]
      ICON_ALIGN_BOTTOM,
      N_("Bottom"),
      N_("Align text to the bottom")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static const EnumPropertyItem rna_node_geometry_string_to_curves_pivot_mode[] = {
@@ -146,7 +143,6 @@ static const EnumPropertyItem rna_node_geometry_string_to_curves_pivot_mode[] = 
      0,
      N_("Bottom Right"),
      N_("Set the pivot point for each character at its bottom right")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -559,8 +555,10 @@ static void node_register()
   ntype.geometry_node_execute = node_geo_exec;
   ntype.initfunc = node_init;
   ntype.default_width = bke::NodeWidth::_200;
-  bke::node_type_storage(
-      ntype, "NodeGeometryStringToCurves", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryStringToCurves",
+                         node_free_standard_storage<NodeGeometryStringToCurves>,
+                         node_copy_standard_storage<NodeGeometryStringToCurves>);
   bke::node_register_type(ntype);
 }
 NOD_REGISTER_NODE(node_register)

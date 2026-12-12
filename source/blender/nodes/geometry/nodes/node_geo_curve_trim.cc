@@ -242,7 +242,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 
 static void node_rna(StructRNA *srna)
 {
-  static EnumPropertyItem mode_items[] = {
+  static const EnumPropertyItem mode_items[] = {
       {GEO_NODE_CURVE_SAMPLE_FACTOR,
        "FACTOR",
        0,
@@ -253,7 +253,6 @@ static void node_rna(StructRNA *srna)
        0,
        "Length",
        "Find the endpoint positions using a length from the start of each spline"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   RNA_def_node_enum(srna,
@@ -275,8 +274,10 @@ static void node_register()
   ntype.geometry_node_execute = node_geo_exec;
   ntype.draw_buttons = node_layout;
   ntype.declare = node_declare;
-  bke::node_type_storage(
-      ntype, "NodeGeometryCurveTrim", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryCurveTrim",
+                         node_free_standard_storage<NodeGeometryCurveTrim>,
+                         node_copy_standard_storage<NodeGeometryCurveTrim>);
   ntype.initfunc = node_init;
   ntype.gather_link_search_ops = node_gather_link_searches;
   bke::node_register_type(ntype);

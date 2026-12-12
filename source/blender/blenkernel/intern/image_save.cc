@@ -129,7 +129,17 @@ bool BKE_image_save_options_init(ImageSaveOptions *opts,
     /* sanitize all settings */
 
     /* unlikely but just in case */
-    if (!ELEM(opts->im_format.color_mode, ImColorMode::BW, ImColorMode::RGB, ImColorMode::RGBA)) {
+    if (!ELEM(opts->im_format.color_mode,
+              ImColorMode::BW,
+              ImColorMode::BW_A,
+              ImColorMode::RGB,
+              ImColorMode::RGBA))
+    {
+      opts->im_format.color_mode = ImColorMode::RGBA;
+    }
+    if ((opts->im_format.color_mode == ImColorMode::BW_A) &&
+        !(BKE_imtype_valid_channels(opts->im_format.imtype) & IMA_CHAN_FLAG_BW_A))
+    {
       opts->im_format.color_mode = ImColorMode::RGBA;
     }
 
@@ -358,12 +368,15 @@ static bool image_save_single(ReportList *reports,
   const ImageFormatData *imf = &opts->im_format;
 
   if (ima->type == IMA_TYPE_R_RESULT) {
-    /* enforce user setting for RGB or RGBA, but skip BW */
+    /* enforce user setting for RGB, RGBA or BW_A, but skip BW */
     if (opts->im_format.color_mode == ImColorMode::RGBA) {
       ibuf->color_mode = ImColorMode::RGBA;
     }
     else if (opts->im_format.color_mode == ImColorMode::RGB) {
       ibuf->color_mode = ImColorMode::RGB;
+    }
+    else if (opts->im_format.color_mode == ImColorMode::BW_A) {
+      ibuf->color_mode = ImColorMode::BW_A;
     }
   }
   else {
@@ -425,24 +438,26 @@ static bool image_save_single(ReportList *reports,
   }
 
   /* Don't write permanently into the render-result. */
-  double rr_ppm_prev[2] = {0, 0};
+  ImBufMetadata rr_meta_prev{};
 
   if (save_as_render && rr) {
     /* These could be used in the case of a null `rr`, currently they're not though.
      * Note that setting zero when there is no `rr` is intentional,
      * this signifies no valid PPM is set. */
-    double ppm[2] = {0, 0};
+    rr_meta_prev = rr->meta;
+    ImBufMetadata meta{};
+
     if (opts->scene) {
-      BKE_scene_ppm_get(&opts->scene->r, ppm);
+      BKE_scene_image_metadata_get(&opts->scene->r, &meta);
     }
-    copy_v2_v2_db(rr_ppm_prev, rr->ppm);
-    copy_v2_v2_db(rr->ppm, ppm);
+
+    rr->meta = meta;
   }
 
   /* From now on, calls to #BKE_image_release_renderresult must restore the PPM beforehand. */
-  auto render_result_restore_ppm = [rr, save_as_render, rr_ppm_prev]() {
+  auto render_result_restore_ppm = [rr, save_as_render, rr_meta_prev]() {
     if (save_as_render && rr) {
-      copy_v2_v2_db(rr->ppm, rr_ppm_prev);
+      rr->meta = rr_meta_prev;
     }
   };
 
@@ -1066,7 +1081,7 @@ bool BKE_image_render_write_exr(ReportList *reports,
   const int compress = (imf ? imf->exr_codec : 0);
   const int quality = (imf ? imf->quality : 90);
   bool success = IMB_exr_write_end(
-      exrhandle, filepath, rr->rectx, rr->recty, rr->ppm, compress, quality, rr->stamp_data);
+      exrhandle, filepath, rr->rectx, rr->recty, &rr->meta, compress, quality, rr->stamp_data);
   if (!success) {
     /* TODO: get the error from openexr's exception. */
     BKE_reportf(
