@@ -924,7 +924,7 @@ struct RenderData {
   /**
    * Flags for render settings. Use bit-masking to access the settings.
    */
-  int scemode = R_DOCOMP | R_DOSEQ | R_EXTENSION | R_USE_TEXTURE_CACHE;
+  int scemode = R_DOCOMP | R_DOSEQ | R_EXTENSION | R_USE_TEXTURE_CACHE | R_EXR_CACHE_ANIMATION;
 
   /**
    * Flags for render settings. Use bit-masking to access the settings.
@@ -1002,7 +1002,7 @@ struct RenderData {
    * Path to render output.
    * \note Excluded from `BKE_bpath_foreach_path_` / `scene_foreach_path` code.
    */
-  char pic[/*FILE_MAX*/ 1024] = "//";
+  char pic[/*FILE_MAX*/ 1024] = "//render/{blend_name}/";
   /** Path to the EXR cache of animation renders, next to the render output if empty. */
   char exr_cache_path[/*FILE_MAX*/ 1024] = "";
 

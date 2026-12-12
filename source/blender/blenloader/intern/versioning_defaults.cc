@@ -461,6 +461,11 @@ static void blo_update_defaults_scene(Main *bmain, Scene *scene)
   STRNCPY_UTF8(scene->r.engine, RE_engine_id_BLENDER_EEVEE);
 
   scene->r.cfra = 1.0f;
+
+  /* Output and EXR cache per blend file, so animation renders can be composited again. */
+  STRNCPY(scene->r.pic, "//render/{blend_name}/");
+  scene->r.scemode |= R_EXR_CACHE_ANIMATION;
+
   scene->r.im_format.exr_flag |= R_IMF_EXR_FLAG_MULTIPART;
   scene->r.bake.im_format.exr_flag |= R_IMF_EXR_FLAG_MULTIPART;
 

@@ -239,7 +239,7 @@ static wmOperatorStatus screen_render_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  if (!RE_disable_save_output_allowed(is_animation, *scene, op->reports)) {
+  if (!RE_output_allowed(*mainp, *scene, is_animation, is_write_still, op->reports)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -890,7 +890,7 @@ static wmOperatorStatus screen_render_invoke(bContext *C, wmOperator *op, const 
     return OPERATOR_CANCELLED;
   }
 
-  if (!RE_disable_save_output_allowed(is_animation, *scene, op->reports)) {
+  if (!RE_output_allowed(*bmain, *scene, is_animation, is_write_still, op->reports)) {
     return OPERATOR_CANCELLED;
   }
 

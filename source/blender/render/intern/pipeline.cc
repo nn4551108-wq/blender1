@@ -31,6 +31,7 @@
 #include "BLI_listbase.hh"
 #include "BLI_map.hh"
 #include "BLI_mutex.hh"
+#include "BLI_path_utils.hh"
 #include "BLI_rect.hh"
 #include "BLI_string_utf8.hh"
 #include "BLI_threads.hh"
@@ -1792,7 +1793,7 @@ static bool is_compositing_possible_on_gpu(Scene *scene, ReportList *reports)
   return true;
 }
 
-bool RE_disable_save_output_allowed(const bool is_animation, Scene &scene, ReportList *reports)
+static bool disable_save_output_allowed(const bool is_animation, Scene &scene, ReportList *reports)
 {
   const bool save_output = (scene.r.mode & R_SAVE_OUTPUT) != 0;
   const bool do_compositing = (scene.r.scemode & R_DOCOMP) != 0;
@@ -1819,6 +1820,53 @@ bool RE_disable_save_output_allowed(const bool is_animation, Scene &scene, Repor
   }
 
   return true;
+}
+
+/* The path is relative to the blend file, or uses template variables of its file path. */
+static bool path_depends_on_blend_file(const char *path)
+{
+  return BLI_path_is_rel(path) || strstr(path, "{blend_") != nullptr;
+}
+
+static bool output_path_allowed(const Main &bmain,
+                                const Scene &scene,
+                                const bool is_animation,
+                                const bool is_write_still,
+                                ReportList *reports)
+{
+  if (!(is_animation || is_write_still) || BKE_main_blendfile_path(&bmain)[0] != '\0') {
+    return true;
+  }
+
+  /* Avoid writing to an unexpected location, like the current working directory. */
+  const RenderData &rd = scene.r;
+  if ((rd.mode & R_SAVE_OUTPUT || is_write_still) && path_depends_on_blend_file(rd.pic)) {
+    BKE_report(
+        reports, RPT_ERROR, "Save the blend file before rendering, the output path depends on it");
+    return false;
+  }
+
+  const char *cache_path = rd.exr_cache_path[0] ? rd.exr_cache_path : rd.pic;
+  if (is_animation && (rd.scemode & R_EXR_CACHE_ANIMATION) &&
+      path_depends_on_blend_file(cache_path))
+  {
+    BKE_report(reports,
+               RPT_ERROR,
+               "Save the blend file before rendering, the EXR cache path depends on it");
+    return false;
+  }
+
+  return true;
+}
+
+bool RE_output_allowed(const Main &bmain,
+                       Scene &scene,
+                       const bool is_animation,
+                       const bool is_write_still,
+                       ReportList *reports)
+{
+  return disable_save_output_allowed(is_animation, scene, reports) &&
+         output_path_allowed(bmain, scene, is_animation, is_write_still, reports);
 }
 
 bool RE_is_rendering_allowed(const Main &bmain,

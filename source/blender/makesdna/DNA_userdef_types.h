@@ -986,7 +986,7 @@ struct UserDef {
   /**  length. */
   char tempdir[/*FILE_MAXDIR*/ 768] = "";
   char fontdir[/*FILE_MAXDIR*/ 768] = "//";
-  char renderdir[/*FILE_MAX*/ 1024] = "//";
+  char renderdir[/*FILE_MAX*/ 1024] = "//render/{blend_name}/";
   /* EXR cache path */
   char render_cachedir[/*FILE_MAXDIR*/ 768] = "";
   char textudir[/*FILE_MAXDIR*/ 768] = "//";

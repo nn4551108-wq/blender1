@@ -2531,7 +2531,7 @@ static int arg_handle_render_frame(int argc, const char **argv, void *data)
 
       BKE_reports_init(&reports, RPT_STORE);
 
-      if (!RE_disable_save_output_allowed(true, *scene, &reports)) {
+      if (!RE_output_allowed(*bmain, *scene, true, false, &reports)) {
         BKE_reports_free(&reports);
         MEM_delete(frame_range_arr);
         return 1;
@@ -2585,7 +2585,7 @@ static int arg_handle_render_animation(int /*argc*/, const char ** /*argv*/, voi
     ReportList reports;
     BKE_reports_init(&reports, RPT_STORE);
 
-    if (!RE_disable_save_output_allowed(true, *scene, &reports)) {
+    if (!RE_output_allowed(*bmain, *scene, true, false, &reports)) {
       BKE_reports_free(&reports);
       return 0;
     }

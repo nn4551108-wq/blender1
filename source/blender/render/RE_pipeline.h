@@ -493,9 +493,15 @@ void RE_GetWindowMatrixWithOverscan(bool is_ortho,
 struct Scene *RE_GetScene(struct Render *re);
 void RE_SetScene(struct Render *re, struct Scene *sce);
 
-/* When rendering an animation, saving files is required, either through scene saving or through
- * a compositor File Output node. */
-bool RE_disable_save_output_allowed(const bool is_animation, Scene &scene, ReportList *reports);
+/**
+ * Test if the render can write its output, reporting why not otherwise:
+ * - When rendering an animation, saving files is required, either through scene saving or
+ *   through a compositor File Output node.
+ * - Output paths relative to the blend file, like `//render/{blend_name}`, require it to be
+ *   saved when writing files.
+ */
+bool RE_output_allowed(
+    const Main &bmain, Scene &scene, bool is_animation, bool is_write_still, ReportList *reports);
 
 bool RE_is_rendering_allowed(const Main &bmain,
                              struct Scene *scene,
