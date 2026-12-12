@@ -284,7 +284,7 @@ enum eLineArtTileRecursiveLimit {
   LRT_TILE_RECURSIVE_ORTHO = 10,
 };
 
-#define LRT_TILE_SPLITTING_TRIANGLE_LIMIT 100
+#define LRT_TILE_SPLITTING_TRIANGLE_LIMIT 192
 #define LRT_TILE_EDGE_COUNT_INITIAL 32
 
 enum eLineartShadowCameraType {

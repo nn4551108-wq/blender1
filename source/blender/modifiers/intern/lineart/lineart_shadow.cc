@@ -1386,7 +1386,6 @@ static void lineart_shadow_finalize_shadow_edges_task(void *__restrict userdata,
                                                       const TaskParallelTLS *__restrict /*tls*/)
 {
   LineartShadowFinalizeData *data = static_cast<LineartShadowFinalizeData *>(userdata);
-  LineartData *ld = data->ld;
   LineartEdge *e = data->e;
 
   if (e[i].flags & MOD_LINEART_EDGE_FLAG_LIGHT_CONTOUR) {
