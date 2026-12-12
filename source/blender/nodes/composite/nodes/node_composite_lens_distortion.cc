@@ -40,7 +40,6 @@ static const EnumPropertyItem type_items[] = {
      0,
      N_("Horizontal"),
      N_("Horizontally distorts the image to create a channel/color shifting effect")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -545,8 +544,10 @@ static void node_register()
   ntype.nclass = NODE_CLASS_DISTORT;
   ntype.declare = node_declare;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeLensDist", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeLensDist",
+                         node_free_standard_storage<NodeLensDist>,
+                         node_copy_standard_storage<NodeLensDist>);
   ntype.get_compositor_operation = get_compositor_operation;
 
   bke::node_register_type(ntype);

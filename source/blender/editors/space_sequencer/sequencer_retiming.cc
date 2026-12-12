@@ -30,6 +30,7 @@
 
 #include "WM_api.hh"
 
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "UI_view2d.hh"
@@ -77,13 +78,13 @@ static wmOperatorStatus sequencer_retiming_data_show_exec(bContext *C, wmOperato
   VectorSet<Strip *> selected = seq::query_selected_strips(seq::active_seqbase_get(ed));
   selected.remove_if([](Strip *strip) { return !seq::retiming_is_allowed(strip); });
 
-  Set<Strip *> selected_keys;
+  bool keys_selected = false;
   Map<SeqRetimingKey *, Strip *> retiming_sel = seq::retiming_selection_get(ed);
   for (Strip *retiming_strip : retiming_sel.values()) {
     if (seq::retiming_show_keys(retiming_strip)) {
       selected.add(retiming_strip);
     }
-    selected_keys.add(retiming_strip);
+    keys_selected |= selected.contains(retiming_strip);
   }
 
   if (selected.is_empty()) {
@@ -103,8 +104,8 @@ static wmOperatorStatus sequencer_retiming_data_show_exec(bContext *C, wmOperato
     }
     else {
       strip->flag |= SEQ_SHOW_RETIMING;
-      /* If retiming keys are selected, deselect the strip, since both can't happen. */
-      if (selected_keys.contains(strip)) {
+      /* If any retiming keys are selected, deselect all strips, since both can't happen. */
+      if (keys_selected) {
         strip->flag &= ~SEQ_SELECT;
       }
     }
@@ -250,15 +251,11 @@ void SEQUENCER_OT_retiming_key_add(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_int(ot->srna,
-              "timeline_frame",
-              0,
-              0,
-              INT_MAX,
-              "Timeline Frame",
-              "Frame where key will be added",
-              0,
-              INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("timeline_frame")
+      .label("Timeline Frame")
+      .description("Frame where key will be added")
+      .range(0, INT_MAX);
 }
 
 /** \} */
@@ -375,15 +372,11 @@ void SEQUENCER_OT_retiming_freeze_frame_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_int(ot->srna,
-              "duration",
-              0,
-              0,
-              INT_MAX,
-              "Duration",
-              "Duration of freeze frame segment",
-              0,
-              INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("duration")
+      .label("Duration")
+      .description("Duration of freeze frame segment")
+      .range(0, INT_MAX);
 }
 
 /** \} */
@@ -481,15 +474,11 @@ void SEQUENCER_OT_retiming_transition_add(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_int(ot->srna,
-              "duration",
-              0,
-              0,
-              INT_MAX,
-              "Duration",
-              "Duration of speed transition segment",
-              0,
-              INT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("duration")
+      .label("Duration")
+      .description("Duration of speed transition segment")
+      .range(0, INT_MAX);
 }
 
 /** \} */
@@ -698,15 +687,14 @@ void SEQUENCER_OT_retiming_segment_speed_set(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_float(ot->srna,
-                "speed",
-                100.0f,
-                0.001f,
-                FLT_MAX,
-                "Speed",
-                "New speed of retimed segment",
-                0.1f,
-                FLT_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("speed")
+      .label("Speed")
+      .description("New speed of retimed segment")
+      .default_value(100.0f)
+      .range(0.001f, FLT_MAX)
+      .soft_range(0.1f, FLT_MAX)
+      .step(1);
 }
 
 /** \} */
@@ -756,7 +744,7 @@ SeqRetimingKey *retiming_mouseover_key_get(const Scene *scene,
                                            Strip **r_strip)
 {
   for (Strip *strip : sequencer_visible_strips_get(scene, v2d)) {
-    if (!seq::retiming_show_keys(strip)) {
+    if (!seq::retiming_show_keys(strip) || strip_is_too_small_for_retiming(scene, v2d, strip)) {
       continue;
     }
 
@@ -808,7 +796,9 @@ bool is_mouse_over_retiming_keys_box(const Scene *scene,
                                      const SpaceSeq *sseq,
                                      int mouse_co_region[2])
 {
-  if (!seq::retiming_show_keys(strip) || !retiming_overlay_enabled(sseq)) {
+  if (!seq::retiming_show_keys(strip) || !retiming_overlay_enabled(sseq) ||
+      strip_is_too_small_for_retiming(scene, v2d, strip))
+  {
     return false;
   }
 
@@ -961,7 +951,7 @@ wmOperatorStatus sequencer_retiming_box_select_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  const eSelectOp sel_op = eSelectOp(RNA_enum_get(op->ptr, "mode"));
+  const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   bool changed = false;
 
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
@@ -978,7 +968,7 @@ wmOperatorStatus sequencer_retiming_box_select_exec(bContext *C, wmOperator *op)
     if (strip->channel < rectf.ymin || strip->channel > rectf.ymax) {
       continue;
     }
-    if (!seq::retiming_show_keys(strip)) {
+    if (!seq::retiming_show_keys(strip) || strip_is_too_small_for_retiming(scene, v2d, strip)) {
       continue;
     }
     realize_fake_keys_in_rect(scene, strip, rectf);
@@ -1058,6 +1048,19 @@ wmOperatorStatus sequencer_retiming_select_all_exec(bContext *C, wmOperator *op)
 
   if (action == SEL_DESELECT) {
     seq::retiming_selection_clear(seq::editing_get(scene));
+  }
+
+  ARegion *region = CTX_wm_region(C);
+  if (region && (region->regiontype == RGN_TYPE_WINDOW)) {
+    strips.remove_if([&](Strip *strip) {
+      if (!strip_is_too_small_for_retiming(scene, &region->v2d, strip)) {
+        return false;
+      }
+      for (SeqRetimingKey &key : seq::retiming_keys_get(strip)) {
+        key.flag &= ~SEQ_KEY_SELECTED;
+      }
+      return true;
+    });
   }
 
   for (Strip *strip : strips) {

@@ -121,29 +121,23 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
   const int weight = is_integer ? 0 : -1;
 
   /* Add socket A operations. */
-  for (const EnumPropertyItem *item = rna_enum_node_integer_math_items;
-       item->identifier != nullptr;
-       item++)
-  {
-    if (item->name != nullptr && item->identifier[0] != '\0') {
-      params.add_item(CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, item->name),
-                      SocketSearchOp{"Value"_ustr, NodeIntegerMathOperation(item->value)},
+  for (const EnumPropertyItem &item : rna_enum_node_integer_math_items) {
+    if (item.name != nullptr && item.identifier[0] != '\0') {
+      params.add_item(CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, item.name),
+                      SocketSearchOp{"Value"_ustr, NodeIntegerMathOperation(item.value)},
                       weight);
     }
   }
 }
 
-static void node_label(const bNodeTree * /*ntree*/,
-                       const bNode *node,
-                       char *label,
-                       int label_maxncpy)
+static void node_label(const bNodeTree * /*ntree*/, const bNode *node, MutableCStr label)
 {
   const char *name;
   bool enum_label = RNA_enum_name(rna_enum_node_integer_math_items, node->custom1, &name);
   if (!enum_label) {
     name = CTX_N_(BLT_I18NCONTEXT_ID_NODETREE, "Unknown");
   }
-  BLI_strncpy(label, CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, name), label_maxncpy);
+  STRNCPY(label, CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, name));
 }
 
 static const mf::MultiFunction *get_multi_function(const bNode &bnode)
@@ -328,17 +322,15 @@ static void node_eval_inverse(inverse_eval::InverseEvalParams &params)
 
 static void node_rna(StructRNA *srna)
 {
-  PropertyRNA *prop;
-
-  prop = RNA_def_node_enum(srna,
-                           "operation",
-                           "Operation",
-                           "",
-                           rna_enum_node_integer_math_items,
-                           NOD_inline_enum_accessors(custom1),
-                           NODE_INTEGER_MATH_ADD);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_NODETREE);
-  RNA_def_property_update_runtime(prop, rna_Node_socket_update);
+  RNA_def_node_enum(srna,
+                    "operation",
+                    "Operation",
+                    "",
+                    rna_enum_node_integer_math_items,
+                    NOD_inline_enum_accessors(custom1),
+                    NODE_INTEGER_MATH_ADD)
+      .translation_context(BLT_I18NCONTEXT_ID_NODETREE)
+      .update(rna_Node_socket_update);
 }
 
 static void node_register()

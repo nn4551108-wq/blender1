@@ -7,9 +7,11 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 
 #include "MEM_guardedalloc.h"
 
@@ -20,7 +22,8 @@
 #include "DNA_space_types.h"
 #include "DNA_view3d_types.h"
 
-#include "BLI_kdtree.hh"
+#include "BLI_array.hh"
+#include "BLI_kdtree_new.hh"
 #include "BLI_lasso_2d.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_geom_c.hh"
@@ -71,6 +74,7 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "DEG_depsgraph_query.hh"
@@ -158,15 +162,12 @@ void PE_free_ptcache_edit(PTCacheEdit *edit)
     MEM_delete(edit->mirror_cache);
   }
 
-  if (edit->emitter_cosnos) {
-    MEM_delete(edit->emitter_cosnos);
-    edit->emitter_cosnos = nullptr;
-  }
-
-  if (edit->emitter_field) {
-    kdtree_free<float3>(edit->emitter_field);
-    edit->emitter_field = nullptr;
-  }
+  MEM_delete(edit->emitter_field);
+  edit->emitter_field = nullptr;
+  MEM_delete(edit->emitter_cos);
+  edit->emitter_cos = nullptr;
+  MEM_delete(edit->emitter_nos);
+  edit->emitter_nos = nullptr;
 
   psys_free_path_cache(edit->psys, edit);
 
@@ -982,11 +983,9 @@ static void PE_update_mirror_cache(Object *ob, ParticleSystem *psys)
 {
   PTCacheEdit *edit;
   ParticleSystemModifierData *psmd_eval;
-  KDTree<float3> *tree;
-  KDTreeNearest<float3> nearest;
   HairKey *key;
   PARTICLE_P;
-  float mat[4][4], co[3];
+  float mat[4][4];
   int index, totpart;
 
   edit = psys->edit;
@@ -997,19 +996,15 @@ static void PE_update_mirror_cache(Object *ob, ParticleSystem *psys)
     return;
   }
 
-  tree = kdtree_new<float3>(totpart);
-
-  /* Insert particles into KD-tree. */
+  Array<float3> positions(totpart);
   LOOP_PARTICLES
   {
     key = pa->hair;
     psys_mat_hair_to_orco(ob, psmd_eval->mesh_final, psys->part->from, pa, mat);
-    copy_v3_v3(co, key->co);
-    mul_m4_v3(mat, co);
-    kdtree_insert<float3>(tree, p, co);
+    mul_v3_m4v3(positions[p], mat, key->co);
   }
 
-  kdtree_balance<float3>(tree);
+  const KDTree<float3> tree(positions);
 
   /* lookup particles and set in mirror cache */
   if (!edit->mirror_cache) {
@@ -1018,16 +1013,14 @@ static void PE_update_mirror_cache(Object *ob, ParticleSystem *psys)
 
   LOOP_PARTICLES
   {
-    key = pa->hair;
-    psys_mat_hair_to_orco(ob, psmd_eval->mesh_final, psys->part->from, pa, mat);
-    copy_v3_v3(co, key->co);
-    mul_m4_v3(mat, co);
+    float3 co = positions[p];
     co[0] = -co[0];
 
-    index = kdtree_find_nearest<float3>(tree, co, &nearest);
+    float distance_sq;
+    index = tree.find_nearest(co, std::numeric_limits<float>::max(), &distance_sq);
 
     /* this needs a custom threshold still, duplicated for editmode mirror */
-    if (index != -1 && index != p && (nearest.dist <= 0.0002f)) {
+    if (index != -1 && index != p && (distance_sq <= math::square(0.0002f))) {
       edit->mirror_cache[p] = index;
     }
     else {
@@ -1045,8 +1038,6 @@ static void PE_update_mirror_cache(Object *ob, ParticleSystem *psys)
       }
     }
   }
-
-  kdtree_free<float3>(tree);
 }
 
 static void PE_mirror_particle(
@@ -1215,7 +1206,8 @@ static void deflect_emitter_iter(void *__restrict iter_data_v,
   int k;
   float hairimat[4][4], hairmat[4][4];
   int index;
-  float *vec, *nor, dvec[3], dot, dist_1st = 0.0f;
+  const float *vec, *nor;
+  float dvec[3], dot, dist_1st = 0.0f;
   const float dist = iter_data->dist;
   const float emitterdist = iter_data->emitterdist;
   psys_mat_hair_to_object(
@@ -1231,10 +1223,10 @@ static void deflect_emitter_iter(void *__restrict iter_data_v,
       dist_1st *= dist * emitterdist;
     }
     else {
-      index = kdtree_find_nearest<float3>(edit->emitter_field, key->co, nullptr);
+      index = edit->emitter_field->find_nearest(key->co);
 
-      vec = edit->emitter_cosnos + index * 6;
-      nor = vec + 3;
+      vec = edit->emitter_cos[index];
+      nor = edit->emitter_nos[index];
 
       sub_v3_v3v3(dvec, key->co, vec);
 
@@ -1440,35 +1432,30 @@ void recalc_emitter_field(Depsgraph * /*depsgraph*/, Object * /*ob*/, ParticleSy
 {
   PTCacheEdit *edit = psys->edit;
   Mesh *mesh = edit->psmd_eval->mesh_final;
-  float *vec, *nor;
   int i, totface;
 
   if (!mesh) {
     return;
   }
 
-  if (edit->emitter_cosnos) {
-    MEM_delete(edit->emitter_cosnos);
-  }
-
-  kdtree_free<float3>(edit->emitter_field);
+  MEM_delete(edit->emitter_field);
+  MEM_delete(edit->emitter_cos);
+  MEM_delete(edit->emitter_nos);
 
   totface = mesh->totface_legacy;
   // int totvert = dm->getNumVerts(dm); /* UNUSED */
 
-  edit->emitter_cosnos = MEM_new_array_zeroed<float>(6 * totface, "emitter cosnos");
-
-  edit->emitter_field = kdtree_new<float3>(totface);
-
-  vec = edit->emitter_cosnos;
-  nor = vec + 3;
+  edit->emitter_cos = MEM_new_array_uninitialized<float3>(totface, "emitter cos");
+  edit->emitter_nos = MEM_new_array_uninitialized<float3>(totface, "emitter nos");
 
   const Span<float3> positions = mesh->vert_positions();
   const Span<float3> vert_normals = mesh->vert_normals();
   const MFace *mfaces = static_cast<const MFace *>(
       CustomData_get_layer(&mesh->fdata_legacy, CD_MFACE));
-  for (i = 0; i < totface; i++, vec += 6, nor += 6) {
+  for (i = 0; i < totface; i++) {
     const MFace *mface = &mfaces[i];
+    float *vec = edit->emitter_cos[i];
+    float *nor = edit->emitter_nos[i];
 
     copy_v3_v3(vec, positions[mface->v1]);
     copy_v3_v3(nor, vert_normals[mface->v1]);
@@ -1490,11 +1477,9 @@ void recalc_emitter_field(Depsgraph * /*depsgraph*/, Object * /*ob*/, ParticleSy
     }
 
     normalize_v3(nor);
-
-    kdtree_insert<float3>(edit->emitter_field, i, vec);
   }
 
-  kdtree_balance<float3>(edit->emitter_field);
+  edit->emitter_field = MEM_new<KDTree<float3>>(__func__, Span(edit->emitter_cos, totface));
 }
 
 static void PE_update_selection(Depsgraph *depsgraph, Scene *scene, Object *ob, int useflag)
@@ -2099,7 +2084,6 @@ enum { RAN_HAIR, RAN_POINTS };
 static const EnumPropertyItem select_random_type_items[] = {
     {RAN_HAIR, "HAIR", 0, "Hair", ""},
     {RAN_POINTS, "POINTS", 0, "Points", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus select_random_exec(bContext *C, wmOperator *op)
@@ -2171,12 +2155,12 @@ void PARTICLE_OT_select_random(wmOperatorType *ot)
 
   /* properties */
   WM_operator_properties_select_random(ot);
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          select_random_type_items,
-                          RAN_HAIR,
-                          "Type",
-                          "Select either hair or points");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .description("Select either hair or points")
+                 .items(select_random_type_items)
+                 .default_value(RAN_HAIR);
 }
 
 /** \} */
@@ -2263,9 +2247,14 @@ void PARTICLE_OT_select_linked_pick(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(
-      ot->srna, "deselect", false, "Deselect", "Deselect linked keys rather than selecting them");
-  RNA_def_int_vector(ot->srna, "location", 2, nullptr, 0, INT_MAX, "Location", "", 0, 16384);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("deselect")
+      .label("Deselect")
+      .description("Deselect linked keys rather than selecting them");
+  srna.add_int_array("location", 2, PROP_XYZ)
+      .label("Location")
+      .range(0, INT_MAX)
+      .soft_range(0, 16384);
 }
 
 /** \} */
@@ -2358,7 +2347,6 @@ static void pe_select_cache_init_with_generic_userdata(bContext *C, wmGenericUse
   PEData *data = MEM_new_zeroed<PEData>(__func__);
   wm_userdata->data = data;
   wm_userdata->free_fn = pe_select_cache_free_generic_userdata;
-  wm_userdata->use_free = true;
   PE_set_view3d_data(C, data);
 }
 
@@ -2554,8 +2542,10 @@ void PARTICLE_OT_hide(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_boolean(
-      ot->srna, "unselected", false, "Unselected", "Hide unselected rather than selected");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("unselected")
+      .label("Unselected")
+      .description("Hide unselected rather than selected");
 }
 
 /** \} */
@@ -2606,7 +2596,8 @@ void PARTICLE_OT_reveal(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  RNA_def_boolean(ot->srna, "select", true, "Select", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("select").label("Select").default_value(true);
 }
 
 /** \} */
@@ -2851,7 +2842,12 @@ void PARTICLE_OT_rekey(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_int(ot->srna, "keys_number", 2, 2, INT_MAX, "Number of Keys", "", 2, 100);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("keys_number")
+      .label("Number of Keys")
+      .default_value(2)
+      .range(2, INT_MAX)
+      .soft_range(2, 100);
 }
 
 static void rekey_particle_to_time(
@@ -3230,10 +3226,9 @@ static wmOperatorStatus remove_doubles_exec(bContext *C, wmOperator *op)
   PTCacheEdit *edit = PE_get_current(depsgraph, scene, ob);
   ParticleSystem *psys = edit->psys;
   ParticleSystemModifierData *psmd_eval;
-  KDTree<float3> *tree;
-  KDTreeNearest<float3> nearest[10];
+  std::array<KDTree<float3>::Nearest, 10> nearest;
   POINT_P;
-  float mat[4][4], co[3], threshold = RNA_float_get(op->ptr, "threshold");
+  float mat[4][4], threshold = RNA_float_get(op->ptr, "threshold");
   int n, totn, removed, totremoved;
 
   if (psys->flag & PSYS_GLOBAL_HAIR) {
@@ -3247,31 +3242,24 @@ static wmOperatorStatus remove_doubles_exec(bContext *C, wmOperator *op)
   do {
     removed = 0;
 
-    tree = kdtree_new<float3>(psys->totpart);
-
-    /* Insert particles into KD-tree. */
+    Array<float3> positions(edit->totpoint);
+    Vector<int> selected;
     LOOP_SELECTED_POINTS {
       psys_mat_hair_to_object(
           ob, psmd_eval->mesh_final, psys->part->from, psys->particles + p, mat);
-      copy_v3_v3(co, point->keys->co);
-      mul_m4_v3(mat, co);
-      kdtree_insert<float3>(tree, p, co);
+      mul_v3_m4v3(positions[p], mat, point->keys->co);
+      selected.append(p);
     }
 
-    kdtree_balance<float3>(tree);
+    const KDTree<float3> tree(positions, selected.as_span());
 
     /* tag particles to be removed */
     LOOP_SELECTED_POINTS {
-      psys_mat_hair_to_object(
-          ob, psmd_eval->mesh_final, psys->part->from, psys->particles + p, mat);
-      copy_v3_v3(co, point->keys->co);
-      mul_m4_v3(mat, co);
-
-      totn = kdtree_find_nearest_n<float3>(tree, co, nearest, 10);
+      totn = tree.find_nearest_n(positions[p], std::numeric_limits<float>::max(), nearest);
 
       for (n = 0; n < totn; n++) {
         /* this needs a custom threshold still */
-        if (nearest[n].index > p && nearest[n].dist < threshold) {
+        if (nearest[n].index > p && nearest[n].distance_sq < math::square(threshold)) {
           if (!(point->flag & PEP_TAG)) {
             point->flag |= PEP_TAG;
             removed++;
@@ -3279,8 +3267,6 @@ static wmOperatorStatus remove_doubles_exec(bContext *C, wmOperator *op)
         }
       }
     }
-
-    kdtree_free<float3>(tree);
 
     /* remove tagged particles - don't do mirror here! */
     remove_tagged_particles(ob, psys, 0);
@@ -3314,15 +3300,14 @@ void PARTICLE_OT_remove_doubles(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_float(ot->srna,
-                "threshold",
-                0.0002f,
-                0.0f,
-                FLT_MAX,
-                "Merge Distance",
-                "Threshold distance within which particles are removed",
-                0.00001f,
-                0.1f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("threshold")
+      .label("Merge Distance")
+      .description("Threshold distance within which particles are removed")
+      .default_value(0.0002f)
+      .range(0.0f, FLT_MAX)
+      .soft_range(0.00001f, 0.1f)
+      .step(1);
 }
 
 static wmOperatorStatus weight_set_exec(bContext *C, wmOperator *op)
@@ -3348,7 +3333,7 @@ static wmOperatorStatus weight_set_exec(bContext *C, wmOperator *op)
 
     LOOP_SELECTED_KEYS {
       hkey = pa->hair + k;
-      hkey->weight = interpf(weight, hkey->weight, factor);
+      hkey->weight = math::interpolate(hkey->weight, weight, factor);
     }
   }
 
@@ -3372,15 +3357,13 @@ void PARTICLE_OT_weight_set(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_float(ot->srna,
-                "factor",
-                1,
-                0,
-                1,
-                "Factor",
-                "Interpolation factor between current brush weight, and keys' weights",
-                0,
-                1);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor")
+      .label("Factor")
+      .description("Interpolation factor between current brush weight, and keys' weights")
+      .default_value(1)
+      .range(0, 1)
+      .step(1);
 }
 
 /** \} */
@@ -3427,11 +3410,11 @@ static void toggle_particle_cursor(Scene *scene, bool enable)
   ParticleEditSettings *pset = PE_settings(scene);
 
   if (pset->paintcursor && !enable) {
-    WM_paint_cursor_end(static_cast<wmPaintCursor *>(pset->paintcursor));
+    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(pset->paintcursor));
     pset->paintcursor = nullptr;
   }
   else if (enable) {
-    pset->paintcursor = WM_paint_cursor_activate(
+    pset->paintcursor = WM_cursor_overlay_activate(
         SPACE_VIEW3D, RGN_TYPE_WINDOW, PE_poll_view3d, brush_drawcursor, nullptr);
   }
 }
@@ -3447,7 +3430,6 @@ enum { DEL_PARTICLE, DEL_KEY };
 static const EnumPropertyItem delete_type_items[] = {
     {DEL_PARTICLE, "PARTICLE", 0, "Particle", ""},
     {DEL_KEY, "KEY", 0, "Key", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void set_delete_particle(PEData *data, int pa_index)
@@ -3505,12 +3487,12 @@ void PARTICLE_OT_delete(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_enum(ot->srna,
-                          "type",
-                          delete_type_items,
-                          DEL_PARTICLE,
-                          "Type",
-                          "Delete a full particle or only keys");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .description("Delete a full particle or only keys")
+                 .items(delete_type_items)
+                 .default_value(DEL_PARTICLE);
 }
 
 /** \} */
@@ -3941,13 +3923,13 @@ static void brush_puff(PEData *data, int point_index, float mouse_distance)
        * `ob->world_to_object` is set before calling. */
       mul_v3_m4v3(kco, data->ob->world_to_object().ptr(), co);
 
-      point_index = kdtree_find_nearest<float3>(edit->emitter_field, kco, nullptr);
+      point_index = edit->emitter_field->find_nearest(kco);
       if (point_index == -1) {
         return;
       }
 
       copy_v3_v3(co_root, co);
-      copy_v3_v3(no_root, &edit->emitter_cosnos[point_index * 6 + 3]);
+      copy_v3_v3(no_root, edit->emitter_nos[point_index]);
       mul_mat3_m4_v3(data->ob->object_to_world().ptr(), no_root); /* normal into global-space */
       normalize_v3(no_root);
 
@@ -4031,9 +4013,9 @@ static void brush_puff(PEData *data, int point_index, float mouse_distance)
              * `ob->world_to_object` is set before calling. */
             mul_v3_m4v3(kco, data->ob->world_to_object().ptr(), oco);
 
-            point_index = kdtree_find_nearest<float3>(edit->emitter_field, kco, nullptr);
+            point_index = edit->emitter_field->find_nearest(kco);
             if (point_index != -1) {
-              copy_v3_v3(onor, &edit->emitter_cosnos[point_index * 6 + 3]);
+              copy_v3_v3(onor, edit->emitter_nos[point_index]);
               mul_mat3_m4_v3(data->ob->object_to_world().ptr(),
                              onor);       /* Normal into world-space. */
               mul_mat3_m4_v3(imat, onor); /* World-space into particle-space. */
@@ -4502,8 +4484,9 @@ static int brush_add(const bContext *C, PEData *data, short number)
   /* TODO(sergey): Consider multi-threading this part as well. */
   if (n) {
     int newtotpart = totpart + n;
-    float hairmat[4][4], cur_co[3];
-    KDTree<float3> *tree = nullptr;
+    float hairmat[4][4];
+    Array<float3> tree_positions;
+    std::optional<KDTree<float3>> tree;
     ParticleData *pa, *new_pars = MEM_new_array<ParticleData>(newtotpart, "ParticleData new");
     PTCacheEditPoint *point, *new_points = MEM_new_array_zeroed<PTCacheEditPoint>(
                                  newtotpart, "PTCacheEditPoint array new");
@@ -4529,7 +4512,7 @@ static int brush_add(const bContext *C, PEData *data, short number)
 
     /* create tree for interpolation */
     if (pset->flag & PE_INTERPOLATE_ADDED && psys->totpart) {
-      tree = kdtree_new<float3>(psys->totpart);
+      tree_positions.reinitialize(totpart);
 
       for (i = 0, pa = psys->particles; i < totpart; i++, pa++) {
         psys_particle_on_dm(psmd_eval->mesh_final,
@@ -4538,15 +4521,14 @@ static int brush_add(const bContext *C, PEData *data, short number)
                             pa->num_dmcache,
                             pa->fuv,
                             pa->foffset,
-                            cur_co,
+                            tree_positions[i],
                             nullptr,
                             nullptr,
                             nullptr,
                             nullptr);
-        kdtree_insert<float3>(tree, i, cur_co);
       }
 
-      kdtree_balance<float3>(tree);
+      tree.emplace(tree_positions);
     }
 
     edit->totpoint = psys->totpart = newtotpart;
@@ -4585,7 +4567,7 @@ static int brush_add(const bContext *C, PEData *data, short number)
         ParticleData *ppa;
         HairKey *thkey;
         ParticleKey key3[3];
-        KDTreeNearest<float3> ptn[3];
+        std::array<KDTree<float3>::Nearest, 3> ptn;
         int w, maxw;
         float maxd, totw = 0.0, weight[3];
 
@@ -4600,12 +4582,12 @@ static int brush_add(const bContext *C, PEData *data, short number)
                             nullptr,
                             nullptr,
                             nullptr);
-        maxw = kdtree_find_nearest_n<float3>(tree, co1, ptn, 3);
+        maxw = tree->find_nearest_n(co1, std::numeric_limits<float>::max(), ptn);
 
-        maxd = ptn[maxw - 1].dist;
+        maxd = std::sqrt(ptn[maxw - 1].distance_sq);
 
         for (w = 0; w < maxw; w++) {
-          weight[w] = float(pow(2.0, double(-6.0f * ptn[w].dist / maxd)));
+          weight[w] = float(pow(2.0, double(-6.0f * std::sqrt(ptn[w].distance_sq) / maxd)));
           totw += weight[w];
         }
         for (; w < 3; w++) {
@@ -4671,10 +4653,6 @@ static int brush_add(const bContext *C, PEData *data, short number)
         invert_m4_m4(imat, hairmat);
         mul_m4_v3(imat, hkey->co);
       }
-    }
-
-    if (tree) {
-      kdtree_free<float3>(tree);
     }
   }
 
@@ -5080,12 +5058,17 @@ void PARTICLE_OT_brush_edit(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* properties */
-  PropertyRNA *prop;
-  prop = RNA_def_collection_runtime(ot->srna, "stroke", RNA_OperatorStrokeElement, "Stroke", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(
-      ot->srna, "pen_flip", false, "Pen Flip", "Whether a tablet's eraser mode is being used");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_collection("stroke")
+      .struct_type(RNA_OperatorStrokeElement)
+      .label("Stroke")
+      .hidden()
+      .skip_save();
+  srna.add_bool("pen_flip")
+      .label("Pen Flip")
+      .description("Whether a tablet's eraser mode is being used")
+      .hidden()
+      .skip_save();
 }
 
 /** \} */

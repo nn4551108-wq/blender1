@@ -30,9 +30,11 @@
 
 #include "BLI_any_derived.hh"
 #include "BLI_array.hh"
+#include "BLI_bytes_type.hh"
 #include "BLI_devirtualize_parameters.hh"
 #include "BLI_index_mask.hh"
 #include "BLI_span.hh"
+#include "BLI_task.hh"
 
 namespace blender {
 
@@ -232,7 +234,9 @@ template<typename T> class VArrayImpl_For_Span : public VMutableArrayImpl<T> {
   void materialize(const IndexMask &mask, T *dst, const bool dst_is_uninitialized) const override
   {
     if constexpr (std::is_trivially_copyable_v<T>) {
-      index_mask::detail::copy_assign(data_, mask, dst);
+      using U = bytes_type::BytesType<T>;
+      index_mask::detail::copy_assign(
+          reinterpret_cast<const U *>(data_), mask, reinterpret_cast<U *>(dst));
     }
     else {
       if (dst_is_uninitialized) {
@@ -249,7 +253,9 @@ template<typename T> class VArrayImpl_For_Span : public VMutableArrayImpl<T> {
                               const bool dst_is_uninitialized) const override
   {
     if constexpr (std::is_trivially_copyable_v<T>) {
-      index_mask::detail::gather_assign(data_, mask, dst);
+      using U = bytes_type::BytesType<T>;
+      index_mask::detail::gather_assign(
+          reinterpret_cast<const U *>(data_), mask, reinterpret_cast<U *>(dst));
     }
     else {
       if (dst_is_uninitialized) {
@@ -335,7 +341,9 @@ template<typename T> class VArrayImpl_For_Single final : public VArrayImpl<T> {
   void materialize(const IndexMask &mask, T *dst, const bool dst_is_uninitialized) const override
   {
     if constexpr (std::is_trivially_copyable_v<T>) {
-      index_mask::detail::fill(dst, value_, mask);
+      using U = bytes_type::BytesType<T>;
+      index_mask::detail::fill(
+          reinterpret_cast<U *>(dst), *reinterpret_cast<const U *>(&value_), mask);
     }
     else {
       if (dst_is_uninitialized) {
@@ -509,6 +517,9 @@ inline constexpr bool
  *   allowed and could result in hard to find bugs.
  */
 template<typename T> class VArrayCommon {
+ public:
+  using value_type = T;
+
  protected:
   AnyDerived<const VArrayImpl<T>> impl_;
 
@@ -899,7 +910,15 @@ template<typename T> class VMutableArray : public VArrayCommon<T> {
   {
     BLI_assert(index >= 0);
     BLI_assert(index < this->size());
+/* Quiet false-positive warning in GCC. */
+#if defined(__GNUC__) && !defined(__clang__)
+#  pragma GCC diagnostic push
+#  pragma GCC diagnostic ignored "-Warray-bounds"
+#endif
     this->get_impl()->set(index, std::move(value));
+#if defined(__GNUC__) && !defined(__clang__)
+#  pragma GCC diagnostic pop
+#endif
   }
 
   /**
@@ -968,7 +987,9 @@ template<typename T> class VArraySpan final : public Span<T> {
     else {
       owned_data_.~Array();
       new (&owned_data_) Array<T>(varray_.size(), NoInitialization{});
-      varray_.materialize_to_uninitialized(owned_data_);
+      threading::parallel_for(owned_data_.index_range(), 4096, [&](const IndexRange range) {
+        varray_.materialize_to_uninitialized(range, owned_data_);
+      });
       this->data_ = owned_data_.data();
     }
   }
@@ -1152,20 +1173,32 @@ template<typename T> class VArrayRef {
 
 /** To be used with #call_with_devirtualized_parameters. */
 template<typename T, bool UseSingle, bool UseSpan> struct VArrayDevirtualizer {
-  const VArray<T> &varray;
+ private:
+  CommonVArrayInfo info_;
+  int64_t size_;
+
+ public:
+  template<typename VArrayT>
+  VArrayDevirtualizer(const VArrayT &varray) : info_(varray.common_info()), size_(varray.size())
+  {
+    assert_value_type<T>(varray);
+  }
+
+  VArrayDevirtualizer(CommonVArrayInfo info, const int64_t size)
+      : info_(std::move(info)), size_(size)
+  {
+  }
 
   template<typename Fn> bool devirtualize(const Fn &fn) const
   {
-    const CommonVArrayInfo info = this->varray.common_info();
-    const int64_t size = this->varray.size();
     if constexpr (UseSingle) {
-      if (info.type == CommonVArrayInfo::Type::Single) {
-        return fn(SingleAsSpan<T>(*static_cast<const T *>(info.data), size));
+      if (info_.type == CommonVArrayInfo::Type::Single) {
+        return fn(SingleAsSpan<T>(*static_cast<const T *>(info_.data), size_));
       }
     }
     if constexpr (UseSpan) {
-      if (info.type == CommonVArrayInfo::Type::Span) {
-        return fn(Span<T>(static_cast<const T *>(info.data), size));
+      if (info_.type == CommonVArrayInfo::Type::Span) {
+        return fn(Span<T>(static_cast<const T *>(info_.data), size_));
       }
     }
     return false;

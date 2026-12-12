@@ -32,6 +32,7 @@
 #include "BKE_unit.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_path.hh"
 #include "RNA_prototypes.hh"
@@ -284,14 +285,8 @@ static void depthdropper_depth_sample_pt(bContext *C,
 
           *r_depth = len_v3v3(view_co, co_align);
 
-          BKE_unit_value_as_string(ddr->name,
-                                   sizeof(ddr->name),
-                                   double(*r_depth),
-                                   -4,
-                                   B_UNIT_LENGTH,
-                                   scene->unit,
-                                   false,
-                                   true);
+          BKE_unit_value_as_string(
+              ddr->name, double(*r_depth), -4, B_UNIT_LENGTH, scene->unit, false, true);
         }
         else {
           STRNCPY_UTF8(ddr->name, RPT_("Nothing under cursor"));
@@ -497,14 +492,12 @@ void UI_OT_eyedropper_depth(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_BLOCKING | OPTYPE_INTERNAL;
 
   /* Paths relative to the context. */
-  PropertyRNA *prop;
-  prop = RNA_def_string(ot->srna,
-                        "prop_data_path",
-                        nullptr,
-                        0,
-                        "Data Path",
-                        "Path of property to be set with the depth");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("prop_data_path")
+      .label("Data Path")
+      .description("Path of property to be set with the depth")
+      .hidden()
+      .skip_save();
 }
 
 }  // namespace blender::ui

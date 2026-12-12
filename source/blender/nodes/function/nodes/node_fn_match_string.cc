@@ -32,7 +32,6 @@ const EnumPropertyItem rna_enum_node_match_string_items[] = {
      0,
      N_("Contains"),
      N_("True when the first input contains the second as a substring")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -74,13 +73,10 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
 {
   if (params.in_out() == SOCK_IN) {
     if (params.node_tree().typeinfo->validate_link(params.other_socket().type, SOCK_STRING)) {
-      for (const EnumPropertyItem *item = rna_enum_node_match_string_items;
-           item->identifier != nullptr;
-           item++)
-      {
-        if (item->name != nullptr && item->identifier[0] != '\0') {
-          MatchStringOperation operation = MatchStringOperation(item->value);
-          params.add_item(IFACE_(item->name), [operation](LinkSearchOpParams &params) {
+      for (const EnumPropertyItem &item : rna_enum_node_match_string_items) {
+        if (item.name != nullptr && item.identifier[0] != '\0') {
+          MatchStringOperation operation = MatchStringOperation(item.value);
+          params.add_item(IFACE_(item.name), [operation](LinkSearchOpParams &params) {
             bNode &node = params.add_node("FunctionNodeMatchString"_ustr);
             params.update_and_connect_available_socket(node, "String"_ustr);
             bke::node_find_socket(node, SOCK_IN, "Operation"_ustr)
@@ -100,17 +96,14 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
   }
 }
 
-static void node_label(const bNodeTree * /*tree*/,
-                       const bNode *node,
-                       char *label,
-                       int label_maxncpy)
+static void node_label(const bNodeTree * /*tree*/, const bNode *node, MutableCStr label)
 {
   const char *name;
   bool enum_label = RNA_enum_name(rna_enum_node_match_string_items, node->custom1, &name);
   if (!enum_label) {
     name = N_("Unknown");
   }
-  BLI_strncpy_utf8(label, IFACE_(name), label_maxncpy);
+  STRNCPY_UTF8(label, IFACE_(name));
 }
 
 static void node_register()

@@ -67,6 +67,7 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "IMB_colormanagement.hh"
@@ -157,7 +158,7 @@ void imapaint_image_update(ImBuf *ibuf)
    * make sure that partial updating is working but uses more GPU memory as the gpu texture will
    * have 4 channels. When so the whole texture needs to be re-uploaded to the GPU using the new
    * texture format. */
-  if (ibuf->color_mode == ImColorMode::BW) {
+  if (ELEM(ibuf->color_mode, ImColorMode::BW, ImColorMode::BW_A)) {
     ibuf->color_mode = ImColorMode::RGBA;
     IMB_partial_update_mark_full(ibuf);
     return;
@@ -454,7 +455,7 @@ static void toggle_paint_cursor(Scene &scene, bool enable)
   Paint &p = settings->imapaint.paint;
 
   if (p.runtime->paint_cursor && !enable) {
-    WM_paint_cursor_end(static_cast<wmPaintCursor *>(p.runtime->paint_cursor));
+    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(p.runtime->paint_cursor));
     p.runtime->paint_cursor = nullptr;
     bke::paint::cursor_reinitialize_textures(p);
   }
@@ -601,16 +602,13 @@ void PAINT_OT_grab_clone(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* properties */
-  RNA_def_float_vector(ot->srna,
-                       "delta",
-                       2,
-                       nullptr,
-                       -FLT_MAX,
-                       FLT_MAX,
-                       "Delta",
-                       "Delta offset of clone image in 0.0 to 1.0 coordinates",
-                       -1.0f,
-                       1.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float_array("delta", 2, PROP_XYZ)
+      .label("Delta")
+      .description("Delta offset of clone image in 0.0 to 1.0 coordinates")
+      .range(-FLT_MAX, FLT_MAX)
+      .soft_range(-1.0f, 1.0f)
+      .step(1);
 }
 
 /** \} */

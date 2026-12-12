@@ -43,6 +43,8 @@ enum class VKNodeType {
   FILL_BUFFER,
   RESET_QUERY_POOL,
   SYNCHRONIZATION,
+  SYNCHRONIZE_READBACK,
+  SYNCHRONIZE_HOST_WRITE,
   UPDATE_BUFFER,
   UPDATE_MIPMAPS,
 };
@@ -118,6 +120,12 @@ BLI_INLINE std::ostream &operator<<(std::ostream &os, const VKNodeType node_type
       break;
     case VKNodeType::SYNCHRONIZATION:
       os << "SYNCHRONIZATION";
+      break;
+    case VKNodeType::SYNCHRONIZE_READBACK:
+      os << "SYNCHRONIZE_READBACK";
+      break;
+    case VKNodeType::SYNCHRONIZE_HOST_WRITE:
+      os << "SYNCHRONIZE_HOST_WRITE";
       break;
     case VKNodeType::UPDATE_BUFFER:
       os << "UPDATE_BUFFER";

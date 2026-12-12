@@ -58,6 +58,7 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -135,6 +136,8 @@ struct OperatorTypeData : public wmOperatorType::TypeData {
   StringRefNull custom_idname;
   std::string description;
   GeometryNodeAssetTraitFlag flag;
+  /** Path of the asset's catalog, empty for local node groups and unassigned assets. */
+  std::string catalog_path;
 
   std::unique_ptr<IDProperty, bke::idprop::IDPropertyDeleter> asset_meta_data_properties;
   Vector<StructRNA *> generated_structs;
@@ -145,9 +148,15 @@ struct OperatorTypeData : public wmOperatorType::TypeData {
   };
   std::variant<AssetWeakReference, LocalRef> group_ref;
 
+  /* Only for assets: Set to true if the asset isn't available offline or it was downloaded before
+   * but is inconsistent now (e.g. outdated or missing new dependencies). For non-asset IDs this is
+   * always false. */
+  bool asset_needs_downloading;
+
   UniqueHash hash;
 
   static std::optional<OperatorTypeData> from_asset(const AssetRepresentation &asset,
+                                                    const asset_system::AssetLibrary &all_library,
                                                     RegistrationData::Errors &errors);
   static std::optional<OperatorTypeData> from_group(const bNodeTree &group,
                                                     RegistrationData::Errors &errors);
@@ -165,6 +174,7 @@ void OperatorTypeData::ensure_hash()
   XXH3_128bits_update(hash_state, this->name.data(), this->name.size());
   XXH3_128bits_update(hash_state, this->description.data(), this->description.size());
   XXH3_128bits_update(hash_state, &this->flag, sizeof(this->flag));
+  XXH3_128bits_update(hash_state, this->catalog_path.data(), this->catalog_path.size());
   std::visit(
       [&](const auto &value) {
         using T = std::decay_t<decltype(value)>;
@@ -227,7 +237,9 @@ static std::optional<StringRefNull> custom_idname_for_asset(const AssetRepresent
 }
 
 std::optional<OperatorTypeData> OperatorTypeData::from_asset(
-    const asset_system::AssetRepresentation &asset, RegistrationData::Errors &errors)
+    const asset_system::AssetRepresentation &asset,
+    const asset_system::AssetLibrary &all_library,
+    RegistrationData::Errors &errors)
 {
   const std::optional<StringRefNull> custom_idname = custom_idname_for_asset(asset);
   if (!custom_idname) {
@@ -253,6 +265,12 @@ std::optional<OperatorTypeData> OperatorTypeData::from_asset(
   }
   type_data.flag = GeometryNodeAssetTraitFlag(IDP_int_get(traits_flag));
   type_data.group_ref = asset.make_weak_reference();
+  type_data.asset_needs_downloading = asset.needs_download();
+  if (const asset_system::AssetCatalog *catalog = all_library.catalog_service().find_catalog(
+          metadata.catalog_id))
+  {
+    type_data.catalog_path = catalog->path.str();
+  }
 
   const IDProperty *properties = BKE_asset_metadata_idprop_find(&metadata, "properties");
   if (!properties || properties->type != IDP_GROUP) {
@@ -309,6 +327,7 @@ std::optional<OperatorTypeData> OperatorTypeData::from_group(const bNodeTree &gr
   type_data.description = group.description ? group.description : "";
   type_data.flag = GeometryNodeAssetTraitFlag(group.geometry_node_asset_traits->flag);
   type_data.group_ref = OperatorTypeData::LocalRef{group.id.session_uid};
+  type_data.asset_needs_downloading = false;
 
   type_data.asset_meta_data_properties =
       std::unique_ptr<IDProperty, bke::idprop::IDPropertyDeleter>(
@@ -341,6 +360,16 @@ static const bNodeTree *get_asset_or_local_node_group(const bContext &C,
           const asset_system::AssetRepresentation *asset = ed::asset::find_asset_from_weak_ref(
               C, value, reports);
           if (!asset) {
+            return nullptr;
+          }
+          if (asset->is_online_only()) {
+            if (reports) {
+              BKE_reportf(reports,
+                          RPT_ERROR,
+                          "Node tool '%s' needs downloading before it can be used (check context "
+                          "menu)",
+                          asset->get_name().c_str());
+            }
             return nullptr;
           }
           return id_cast<const bNodeTree *>(asset::asset_local_id_ensure_imported(bmain, *asset));
@@ -385,6 +414,11 @@ static GeoOperatorLog &get_static_eval_log()
 const GeoOperatorLog &node_group_operator_static_eval_log()
 {
   return get_static_eval_log();
+}
+
+void node_group_operator_static_eval_log_free()
+{
+  get_static_eval_log().log.reset();
 }
 
 /** Find all the visible node editors to log values for. */
@@ -523,7 +557,8 @@ static void remove_shape_key_attributes(Mesh &mesh, const Key &key)
  * we need to create evaluated copies of geometry before passing it to geometry nodes. Implicit
  * sharing lets us avoid copying attribute data though.
  */
-static bke::GeometrySet get_original_geometry_eval_copy(Depsgraph &depsgraph,
+static bke::GeometrySet get_original_geometry_eval_copy(ViewContext &vc,
+                                                        Depsgraph &depsgraph,
                                                         Object &object,
                                                         nodes::GeoNodesOperatorData &operator_data,
                                                         Vector<MeshState> &orig_mesh_states)
@@ -541,20 +576,25 @@ static bke::GeometrySet get_original_geometry_eval_copy(Depsgraph &depsgraph,
       Mesh *mesh = id_cast<Mesh *>(object.data);
 
       if (mesh->runtime->edit_mesh) {
-        BMesh *bm = BKE_editmesh_bmesh_get_for_write(mesh);
+        BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
         operator_data.active_point_index = BM_mesh_active_vert_index_get(bm);
         operator_data.active_edge_index = BM_mesh_active_edge_index_get(bm);
         operator_data.active_face_index = BM_mesh_active_face_index_get(bm, false, true);
         EDBM_mesh_load_ex(DEG_get_bmain(&depsgraph), &object, true);
         EDBM_mesh_free_data(mesh->runtime->edit_mesh.get());
-        /* Clear the edit-mesh entirely rather than just freeing its #BMesh. Leaving a #BMEditMesh
-         * with a null `bm` behind is a non-standard state that other code (e.g. the active
-         * attribute lookup when the tool result is stored back) doesn't expect. The edit-mesh is
-         * rebuilt from the tool result in #EDBM_mesh_make_from_mesh. */
+        /* Clear the edit-mesh entirely rather than just freeing its #BMesh. Leaving a
+         * #EditMesh with a null `bm` behind is a non-standard state that other code (e.g. the
+         * active attribute lookup when the tool result is stored back) doesn't expect. The
+         * edit-mesh is rebuilt from the tool result in #EDBM_mesh_make_from_mesh. */
         mesh->runtime->edit_mesh.reset();
       }
 
       if (bke::pbvh::Tree *pbvh = bke::object::pbvh_get(object)) {
+        const auto [active_vert, active_face] = sculpt_paint::get_active_element_indices(
+            vc, float2(operator_data.mouse_position));
+        operator_data.active_point_index = active_vert;
+        operator_data.active_face_index = active_face;
+
         /* Currently many sculpt mode operations do not tag normals dirty (see use of
          * #Mesh::tag_positions_changed_no_normals()), so access within geometry nodes cannot
          * know that normals are out of date and recalculate them. Update them here instead. */
@@ -669,7 +709,7 @@ static void store_result_geometry(const bContext &C,
         if (object.mode == OB_MODE_EDIT) {
           EDBM_mesh_make_from_mesh(&object, new_mesh, scene.toolsettings->selectmode, true);
           BKE_editmesh_looptris_and_normals_calc(mesh.runtime->edit_mesh.get(),
-                                                 BKE_editmesh_bmesh_get_for_write(&mesh));
+                                                 BKE_editmesh_bmesh_ensure(&mesh));
           BKE_id_free(nullptr, new_mesh);
           DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
         }
@@ -777,6 +817,8 @@ static std::optional<ID_Type> socket_type_to_id_type(const eNodeSocketDatatype s
     case SOCK_MATRIX:
     case SOCK_BUNDLE:
     case SOCK_CLOSURE:
+    case SOCK_DYNAMIC:
+    case SOCK_TEXTURE:
       return std::nullopt;
     case SOCK_OBJECT:
       return ID_OB;
@@ -784,8 +826,6 @@ static std::optional<ID_Type> socket_type_to_id_type(const eNodeSocketDatatype s
       return ID_IM;
     case SOCK_COLLECTION:
       return ID_GR;
-    case SOCK_TEXTURE:
-      return ID_TE;
     case SOCK_MATERIAL:
       return ID_MA;
     case SOCK_FONT:
@@ -815,7 +855,7 @@ static Map<std::string, ID *> gather_input_ids(const Main &bmain,
 
   Map<std::string, ID *> ids;
   for (const bNodeTreeInterfaceSocket *input : node_group.interface_inputs()) {
-    const std::optional<ID_Type> id_type = socket_type_to_id_type(input->socket_typeinfo()->type);
+    const std::optional<ID_Type> id_type = socket_type_to_id_type(input->socket_typeinfo().type);
     if (!id_type) {
       continue;
     }
@@ -955,6 +995,7 @@ static wmOperatorStatus run_node_group_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = gather_supported_objects(*C, *bmain, mode);
 
   Depsgraph *depsgraph_active = CTX_data_ensure_evaluated_depsgraph(C);
+  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph_active);
   Set<ID *> extra_ids;
   gather_node_group_ids(*node_tree_orig, extra_ids);
   const Map<std::string, ID *> input_ids = gather_input_ids(*bmain, *node_tree_orig, *op->ptr);
@@ -1034,7 +1075,7 @@ static wmOperatorStatus run_node_group_exec(bContext *C, wmOperator *op)
     }
 
     bke::GeometrySet geometry_orig = get_original_geometry_eval_copy(
-        *depsgraph_active, *object, operator_eval_data, orig_mesh_states);
+        vc, *depsgraph_active, *object, operator_eval_data, orig_mesh_states);
 
     bke::GeometrySet new_geometry = nodes::execute_geometry_nodes_on_geometry(
         *node_tree, *op->ptr, compute_context, call_data, std::move(geometry_orig));
@@ -1115,6 +1156,9 @@ static bool run_node_group_poll(bContext *C, wmOperatorType *ot)
     return false;
   }
   const GeometryNodeAssetTraitFlag flag = asset_flag_for_context(*active_object);
+  if (flag == GeometryNodeAssetTraitFlag(0)) {
+    return false;
+  }
   if ((type_data.flag & flag) != flag) {
     return false;
   }
@@ -1125,7 +1169,7 @@ static Array<EnumPropertyItem, 0> get_input_enum_items(const IDProperty &input_i
 {
   const IDProperty *items_idprop = IDP_GetPropertyFromGroup(&input_idprop, "items");
   if (!items_idprop || items_idprop->type != IDP_GROUP) {
-    return {rna_enum_dummy_NULL_items[0]};
+    return {};
   }
 
   Vector<EnumPropertyItem> items;
@@ -1142,36 +1186,31 @@ static Array<EnumPropertyItem, 0> get_input_enum_items(const IDProperty &input_i
     });
   }
 
-  if (items.is_empty()) {
-    return {rna_enum_dummy_NULL_items[0]};
-  }
-
-  items.append({0, nullptr, 0, nullptr, nullptr});
-
   return Array<EnumPropertyItem, 0>(items.as_span());
 }
 
-static void make_common_type_prop(StructRNA &srna,
-                                  const EnumPropertyItem *items,
+static void make_common_type_prop(rna::StructBuilder srna,
+                                  const Span<EnumPropertyItem> items,
                                   const nodes::GeometryNodesInputType default_type)
 {
-  PropertyRNA *prop = RNA_def_enum(&srna, "type", items, int(default_type), "Input Type", "");
-  RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
+  srna.add_enum("type")
+      .label("Input Type")
+      .items(items)
+      .default_value(int(default_type))
+      .animatable(false);
 }
 
-static void make_common_attribute_name_prop(StructRNA &srna,
+static void make_common_attribute_name_prop(rna::StructBuilder srna,
                                             const StringRefNull name,
                                             const StringRefNull description,
                                             const IDProperty &input_idprop)
 {
   const std::optional<StringRefNull> default_name = IDP_group_lookup_string(
       input_idprop, "default_attribute_name");
-  RNA_def_string(&srna,
-                 "attribute_name",
-                 default_name.has_value() ? default_name->c_str() : nullptr,
-                 0,
-                 name.c_str(),
-                 description.c_str());
+  srna.add_string("attribute_name")
+      .label(name.c_str())
+      .description(description.c_str())
+      .default_value(default_name.has_value() ? default_name->c_str() : nullptr);
 }
 
 static void make_common_value_and_attribute_props(StructRNA &srna,
@@ -1199,31 +1238,28 @@ static StructRNA *get_input_socket_struct_rna(IDProperty &input_idprop,
   if (!type) {
     return nullptr;
   }
-  StructRNA *srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       &RNA_blender_rna_get(), identifier.c_str(), RNA_PropertyGroup);
   BLI_assert(!RNA_struct_in_public_namespace(srna));
   type_data.generated_structs.append(srna);
-  // RNA_def_struct_path_func_runtime(srna, rna_NodesModifierPropertyInput_path);
+  // srna.path_func(rna_NodesModifierPropertyInput_path);
   const StringRefNull name = IDP_group_lookup_string(input_idprop, "name").value_or(identifier);
   const StringRefNull description =
       IDP_group_lookup_string(input_idprop, "description").value_or("");
-  RNA_def_struct_ui_text(srna, name.c_str(), description.c_str());
+  srna.label(name.c_str()).description(description.c_str());
 
   switch (eNodeSocketDatatype(*type)) {
     case SOCK_FLOAT: {
-      PropertyRNA *prop = RNA_def_float(
-          srna,
-          "value",
-          IDP_group_lookup_float(input_idprop, "default_value").value_or(0.0f),
-          -FLT_MAX,
-          FLT_MAX,
-          name.c_str(),
-          description.c_str(),
-          IDP_group_lookup_float(input_idprop, "min").value_or(-FLT_MAX),
-          IDP_group_lookup_float(input_idprop, "max").value_or(FLT_MAX));
-      RNA_def_property_subtype(
-          prop,
-          PropertySubType(IDP_group_lookup_int(input_idprop, "subtype").value_or(PROP_NONE)));
+      srna.add_float("value")
+          .label(name.c_str())
+          .description(description.c_str())
+          .default_value(IDP_group_lookup_float(input_idprop, "default_value").value_or(0.0f))
+          .range(-FLT_MAX, FLT_MAX)
+          .soft_range(IDP_group_lookup_float(input_idprop, "min").value_or(-FLT_MAX),
+                      IDP_group_lookup_float(input_idprop, "max").value_or(FLT_MAX))
+          .step(1)
+          .subtype(
+              PropertySubType(IDP_group_lookup_int(input_idprop, "subtype").value_or(PROP_NONE)));
       make_common_value_and_attribute_props(*srna, name, description, input_idprop);
       break;
     }
@@ -1231,82 +1267,72 @@ static StructRNA *get_input_socket_struct_rna(IDProperty &input_idprop,
       const int dimensions = IDP_group_lookup_int(input_idprop, "dimensions").value_or(3);
       std::optional<Span<float>> defaults = IDP_group_lookup_float_array(
           input_idprop, "default_value", dimensions);
-      PropertyRNA *prop = RNA_def_float_array(
-          srna,
-          "value",
-          dimensions,
-          defaults ? defaults->data() : nullptr,
-          -FLT_MAX,
-          FLT_MAX,
-          name.c_str(),
-          description.c_str(),
-          IDP_group_lookup_float(input_idprop, "min").value_or(-FLT_MAX),
-          IDP_group_lookup_float(input_idprop, "max").value_or(FLT_MAX));
-      RNA_def_property_subtype(
-          prop,
-          PropertySubType(IDP_group_lookup_int(input_idprop, "subtype").value_or(PROP_NONE)));
+      rna::FloatArrayPropertyBuilder prop =
+          srna.add_float_array("value", dimensions)
+              .label(name.c_str())
+              .description(description.c_str())
+              .range(-FLT_MAX, FLT_MAX)
+              .soft_range(IDP_group_lookup_float(input_idprop, "min").value_or(-FLT_MAX),
+                          IDP_group_lookup_float(input_idprop, "max").value_or(FLT_MAX))
+              .step(1)
+              .subtype(PropertySubType(
+                  IDP_group_lookup_int(input_idprop, "subtype").value_or(PROP_NONE)));
+      if (defaults) {
+        prop.default_value(*defaults);
+      }
       make_common_value_and_attribute_props(*srna, name, description, input_idprop);
       break;
     }
     case SOCK_RGBA: {
       std::optional<Span<float>> defaults = IDP_group_lookup_float_array(
           input_idprop, "default_value", 4);
-      PropertyRNA *prop = RNA_def_float_color(srna,
-                                              "value",
-                                              4,
-                                              defaults ? defaults->data() : nullptr,
-                                              -FLT_MAX,
-                                              FLT_MAX,
-                                              name.c_str(),
-                                              description.c_str(),
-                                              0.0f,
-                                              1.0f);
-      RNA_def_property_subtype(prop, PROP_COLOR);
+      rna::FloatArrayPropertyBuilder prop = srna.add_float_array("value", 4, PROP_COLOR)
+                                                .label(name.c_str())
+                                                .description(description.c_str())
+                                                .range(-FLT_MAX, FLT_MAX)
+                                                .soft_range(0.0f, 1.0f)
+                                                .step(1)
+                                                .subtype(PROP_COLOR);
+      if (defaults) {
+        prop.default_value(*defaults);
+      }
       make_common_value_and_attribute_props(*srna, name, description, input_idprop);
       break;
     }
     case SOCK_BOOLEAN: {
-      RNA_def_boolean(srna,
-                      "value",
-                      IDP_group_lookup_bool(input_idprop, "default_value").value_or(false),
-                      name.c_str(),
-                      description.c_str());
+      srna.add_bool("value")
+          .label(name.c_str())
+          .description(description.c_str())
+          .default_value(IDP_group_lookup_bool(input_idprop, "default_value").value_or(false));
       make_common_type_prop(*srna,
                             nodes::geometry_nodes_input_type_items_value_or_attribute_or_layer,
                             nodes::GeometryNodesInputType::Value);
       make_common_attribute_name_prop(*srna, name, description, input_idprop);
+      srna.add_string("layer_name").label(name.c_str()).description(description.c_str());
       break;
     }
     case SOCK_INT: {
-      PropertyRNA *prop = RNA_def_int(
-          srna,
-          "value",
-          IDP_group_lookup_int(input_idprop, "default_value").value_or(0),
-          INT_MIN,
-          INT_MAX,
-          name.c_str(),
-          description.c_str(),
-          IDP_group_lookup_int(input_idprop, "min").value_or(INT_MIN),
-          IDP_group_lookup_int(input_idprop, "max").value_or(INT_MIN));
-      RNA_def_property_subtype(
-          prop,
-          PropertySubType(IDP_group_lookup_int(input_idprop, "subtype").value_or(PROP_NONE)));
+      srna.add_int("value")
+          .label(name.c_str())
+          .description(description.c_str())
+          .default_value(IDP_group_lookup_int(input_idprop, "default_value").value_or(0))
+          .range(INT_MIN, INT_MAX)
+          .soft_range(IDP_group_lookup_int(input_idprop, "min").value_or(INT_MIN),
+                      IDP_group_lookup_int(input_idprop, "max").value_or(INT_MIN))
+          .subtype(
+              PropertySubType(IDP_group_lookup_int(input_idprop, "subtype").value_or(PROP_NONE)));
       make_common_value_and_attribute_props(*srna, name, description, input_idprop);
       break;
     }
     case SOCK_STRING: {
       const StringRefNull default_value =
           IDP_group_lookup_string(input_idprop, "default_value").value_or("");
-      PropertyRNA *prop = RNA_def_string(srna,
-                                         "value",
-                                         default_value.is_empty() ? nullptr :
-                                                                    default_value.c_str(),
-                                         0,
-                                         name.c_str(),
-                                         description.c_str());
-      RNA_def_property_subtype(
-          prop,
-          PropertySubType(IDP_group_lookup_int(input_idprop, "subtype").value_or(PROP_NONE)));
+      srna.add_string("value")
+          .label(name.c_str())
+          .description(description.c_str())
+          .default_value(default_value.is_empty() ? nullptr : default_value.c_str())
+          .subtype(
+              PropertySubType(IDP_group_lookup_int(input_idprop, "subtype").value_or(PROP_NONE)));
       make_common_value_props(*srna);
       break;
     }
@@ -1316,23 +1342,20 @@ static StructRNA *get_input_socket_struct_rna(IDProperty &input_idprop,
     case SOCK_FONT:
     case SOCK_SOUND:
     case SOCK_OBJECT: {
-      RNA_def_string(srna, "value", nullptr, 0, name.c_str(), description.c_str());
+      srna.add_string("value").label(name.c_str()).description(description.c_str());
       make_common_value_props(*srna);
       break;
     }
     case SOCK_ROTATION: {
       std::optional<Span<float>> defaults = IDP_group_lookup_float_array(
           input_idprop, "default_value", 3);
-      RNA_def_float_rotation(srna,
-                             "value",
-                             3,
-                             defaults ? defaults->data() : nullptr,
-                             -FLT_MAX,
-                             FLT_MAX,
-                             name.c_str(),
-                             description.c_str(),
-                             -FLT_MAX,
-                             FLT_MAX);
+      rna::FloatArrayPropertyBuilder prop = srna.add_float_array("value", 3, PROP_EULER)
+                                                .label(name.c_str())
+                                                .description(description.c_str())
+                                                .range(-FLT_MAX, FLT_MAX);
+      if (defaults) {
+        prop.default_value(*defaults);
+      }
       make_common_value_and_attribute_props(*srna, name, description, input_idprop);
       break;
     }
@@ -1346,12 +1369,11 @@ static StructRNA *get_input_socket_struct_rna(IDProperty &input_idprop,
         /* Default value must be used by one of the enum items. */
         default_value = 0;
       }
-      RNA_def_enum(srna,
-                   "value",
-                   type_data.enum_item_storage.last().data(),
-                   IDP_group_lookup_int(input_idprop, "default_value").value_or(0),
-                   name.c_str(),
-                   description.c_str());
+      srna.add_enum("value")
+          .label(name.c_str())
+          .description(description.c_str())
+          .items(type_data.enum_item_storage.last())
+          .default_value(IDP_group_lookup_int(input_idprop, "default_value").value_or(0));
       make_common_value_props(*srna);
       break;
     }
@@ -1364,7 +1386,7 @@ static StructRNA *get_input_socket_struct_rna(IDProperty &input_idprop,
 
 static StructRNA *create_inputs_srna(const IDProperty &properties, OperatorTypeData &type_data)
 {
-  StructRNA *srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       &RNA_blender_rna_get(), "GeometryNodesInterfaceInputs", RNA_PropertyGroup);
   BLI_assert(!RNA_struct_in_public_namespace(srna));
   type_data.generated_structs.append(srna);
@@ -1380,11 +1402,10 @@ static StructRNA *create_inputs_srna(const IDProperty &properties, OperatorTypeD
       continue;
     }
     BLI_assert(!RNA_struct_in_public_namespace(srna));
-    RNA_def_pointer_runtime(srna,
-                            input_idprop.name,
-                            input_srna,
-                            RNA_struct_ui_name(input_srna),
-                            RNA_struct_ui_description(input_srna));
+    srna.add_pointer(input_idprop.name)
+        .struct_type(input_srna)
+        .label(RNA_struct_ui_name(input_srna))
+        .description(RNA_struct_ui_description(input_srna));
   }
   return srna;
 }
@@ -1396,7 +1417,7 @@ static StructRNA *create_panels_srna(const IDProperty &properties,
   if (!panels_props || panels_props->type != IDP_GROUP) {
     return nullptr;
   }
-  StructRNA *srna = RNA_def_struct_ptr(
+  rna::StructBuilder srna = rna::add_struct(
       &RNA_blender_rna_get(), "GeometryNodesInterfacePanels", RNA_PropertyGroup);
   BLI_assert(!RNA_struct_in_public_namespace(srna));
   r_generated.append(srna);
@@ -1404,7 +1425,7 @@ static StructRNA *create_panels_srna(const IDProperty &properties,
     if (panel_prop.type != IDP_BOOLEAN) {
       continue;
     }
-    RNA_def_boolean(srna, panel_prop.name, IDP_bool_get(&panel_prop), "Is Open", "");
+    srna.add_bool(panel_prop.name).label("Is Open").default_value(IDP_bool_get(&panel_prop));
   }
   return srna;
 }
@@ -1415,7 +1436,6 @@ static void register_node_tool(wmOperatorType *ot,
   OperatorTypeData &type_data = *type_data_ptr;
   ot->custom_data = std::move(type_data_ptr);
 
-  PropertyRNA *prop;
   ot->name = type_data.name.c_str();
   ot->idname = type_data.idname.c_str();
   ot->description = type_data.description.empty() ? nullptr : type_data.description.c_str();
@@ -1432,75 +1452,48 @@ static void register_node_tool(wmOperatorType *ot,
   }
 
   StructRNA *inputs_srna = create_inputs_srna(*type_data.asset_meta_data_properties, type_data);
-  RNA_def_pointer_runtime(ot->srna, "inputs", inputs_srna, "Inputs", "Settings for input sockets");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_pointer("inputs")
+      .struct_type(inputs_srna)
+      .label("Inputs")
+      .description("Settings for input sockets");
   if (StructRNA *panels_srna = create_panels_srna(*type_data.asset_meta_data_properties,
                                                   type_data.generated_structs))
   {
-    RNA_def_pointer_runtime(ot->srna, "panels", panels_srna, "Panels", "Settings for panels");
+    srna.add_pointer("panels")
+        .struct_type(panels_srna)
+        .label("Panels")
+        .description("Settings for panels");
   }
 
   /* See comment for #store_input_node_values_rna_props. */
-  prop = RNA_def_int_array(ot->srna,
-                           "mouse_position",
-                           2,
-                           nullptr,
-                           INT_MIN,
-                           INT_MAX,
-                           "Mouse Position",
-                           "Mouse coordinates in region space",
-                           INT_MIN,
-                           INT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_int_array(
-      ot->srna, "region_size", 2, nullptr, 0, INT_MAX, "Region Size", "", 0, INT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_float_array(ot->srna,
-                             "cursor_position",
-                             3,
-                             nullptr,
-                             -FLT_MAX,
-                             FLT_MAX,
-                             "3D Cursor Position",
-                             "",
-                             -FLT_MAX,
-                             FLT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_float_array(ot->srna,
-                             "cursor_rotation",
-                             4,
-                             nullptr,
-                             -FLT_MAX,
-                             FLT_MAX,
-                             "3D Cursor Rotation",
-                             "",
-                             -FLT_MAX,
-                             FLT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_float_array(ot->srna,
-                             "viewport_projection_matrix",
-                             16,
-                             nullptr,
-                             -FLT_MAX,
-                             FLT_MAX,
-                             "Viewport Projection Transform",
-                             "",
-                             -FLT_MAX,
-                             FLT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_float_array(ot->srna,
-                             "viewport_view_matrix",
-                             16,
-                             nullptr,
-                             -FLT_MAX,
-                             FLT_MAX,
-                             "Viewport View Transform",
-                             "",
-                             -FLT_MAX,
-                             FLT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_boolean(
-      ot->srna, "viewport_is_perspective", false, "Viewport Is Perspective", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  srna.add_int_array("mouse_position", 2)
+      .label("Mouse Position")
+      .description("Mouse coordinates in region space")
+      .range(INT_MIN, INT_MAX)
+      .hidden();
+  srna.add_int_array("region_size", 2).label("Region Size").range(0, INT_MAX).hidden();
+  srna.add_float_array("cursor_position", 3)
+      .label("3D Cursor Position")
+      .range(-FLT_MAX, FLT_MAX)
+      .step(1)
+      .hidden();
+  srna.add_float_array("cursor_rotation", 4)
+      .label("3D Cursor Rotation")
+      .range(-FLT_MAX, FLT_MAX)
+      .step(1)
+      .hidden();
+  srna.add_float_array("viewport_projection_matrix", 16)
+      .label("Viewport Projection Transform")
+      .range(-FLT_MAX, FLT_MAX)
+      .step(1)
+      .hidden();
+  srna.add_float_array("viewport_view_matrix", 16)
+      .label("Viewport View Transform")
+      .range(-FLT_MAX, FLT_MAX)
+      .step(1)
+      .hidden();
+  srna.add_bool("viewport_is_perspective").label("Viewport Is Perspective").hidden();
 }
 
 void ui_template_node_operator_registration_errors(ui::Layout &layout,
@@ -1613,7 +1606,10 @@ static OperatorsToRegister get_node_tools_type_data(const bContext &C,
 
   const AssetLibraryReference library_ref = asset_system::all_library_reference();
   ed::asset::list::storage_fetch(&library_ref, &C);
-  if (ed::asset::list::library_get_once_available(library_ref)) {
+  asset_system::all_library_reload_catalogs_if_dirty();
+  if (const asset_system::AssetLibrary *all_library = ed::asset::list::library_get_once_available(
+          library_ref))
+  {
     ed::asset::list::iterate(library_ref, [&](AssetRepresentation &asset) {
       if (asset.get_id_type() != ID_NT) {
         return true;
@@ -1637,7 +1633,8 @@ static OperatorsToRegister get_node_tools_type_data(const bContext &C,
       if ((IDP_int_get(traits_flag) & GEO_NODE_ASSET_TOOL) == 0) {
         return true;
       }
-      std::optional<OperatorTypeData> type_data = OperatorTypeData::from_asset(asset, errors);
+      std::optional<OperatorTypeData> type_data = OperatorTypeData::from_asset(
+          asset, *all_library, errors);
       if (!type_data) {
         return true;
       }
@@ -1789,29 +1786,20 @@ void register_node_group_operators(const bContext &C)
   registration_data.local_types.clear();
   registration_data.unassigned_types.clear();
   registration_data.menu_path_tree_roots.clear();
-  const asset_system::AssetLibrary *all_library = asset::list::library_get_once_available(
-      asset_system::all_library_reference());
   for (wmOperatorType *ot : WM_operatortypes_registered_get()) {
     if ((ot->flag & OPTYPE_NODE_TOOL) == 0) {
       continue;
     }
     const auto &type_data = static_cast<OperatorTypeData &>(*ot->custom_data);
-    const auto *asset_ref = std::get_if<AssetWeakReference>(&type_data.group_ref);
-    if (!asset_ref) {
+    if (std::holds_alternative<OperatorTypeData::LocalRef>(type_data.group_ref)) {
       registration_data.local_types.append(ot);
       continue;
     }
-    const asset_system::AssetRepresentation *asset = ed::asset::find_asset_from_weak_ref(
-        C, *asset_ref, nullptr);
-    BLI_assert(asset != nullptr);
-    const bUUID catalog_id = asset->get_metadata().catalog_id;
-    const asset_system::AssetCatalog *catalog = all_library->catalog_service().find_catalog(
-        catalog_id);
-    if (!catalog) {
+    if (type_data.catalog_path.empty()) {
       registration_data.unassigned_types.append(ot);
       continue;
     }
-    tree_add_type(registration_data.menu_path_tree_roots, catalog->path.str(), ot);
+    tree_add_type(registration_data.menu_path_tree_roots, type_data.catalog_path, ot);
   }
 }
 
@@ -2013,6 +2001,35 @@ static bool menu_operators_poll(const bContext &C, const RegistrationData::TypeT
   return false;
 }
 
+/**
+ * Adds a button for \a ot, which must be one registered with #register_node_group_operators() and
+ * have the #OperatorTypeData set as the custom data pointer.
+ */
+static void add_node_group_operator_button(const bContext *C,
+                                           ui::Layout &layout,
+                                           wmOperatorType *ot)
+{
+  const auto &type_data = *static_cast<const OperatorTypeData *>(ot->custom_data.get());
+
+  const auto *asset_ref = std::get_if<AssetWeakReference>(&type_data.group_ref);
+  if (asset_ref && type_data.asset_needs_downloading) {
+    /* Don't pass reports to this function, as this is called on every draw.
+     * If it has something to report, it'll get very noisy. */
+    const asset_system::AssetRepresentation *asset = ed::asset::find_asset_from_weak_ref(
+        *C, *asset_ref, nullptr);
+
+    if (asset) {
+      /* This sets up the layout for online assets if necessary, so users are forced to download
+       * the asset via the context menu first. */
+      asset::draw_asset_menu_item(asset, layout, [&](ui::Layout &sub, BIFIconID asset_icon) {
+        sub.op(ot, std::nullopt, asset_icon, wm::OpCallContext::InvokeRegionWin, UI_ITEM_NONE);
+      });
+      return;
+    }
+  }
+  layout.op(ot, std::nullopt, ICON_NONE, wm::OpCallContext::InvokeRegionWin, UI_ITEM_NONE);
+}
+
 static void catalog_assets_draw(const bContext *C, Menu *menu)
 {
   const Object *active_object = CTX_data_active_object(C);
@@ -2040,7 +2057,7 @@ static void catalog_assets_draw(const bContext *C, Menu *menu)
       layout.separator();
       add_separator = false;
     }
-    layout.op(ot, std::nullopt, ICON_NONE, wm::OpCallContext::InvokeRegionWin, UI_ITEM_NONE);
+    add_node_group_operator_button(C, layout, ot);
   }
 
   const Set<StringRef> builtin_menus = get_builtin_menus(active_object->type, active_object->mode);
@@ -2082,7 +2099,7 @@ static void catalog_assets_draw_unassigned(const bContext *C, Menu *menu)
     if (!WM_operator_poll(const_cast<bContext *>(C), ot)) {
       continue;
     }
-    layout.op(ot, std::nullopt, ICON_NONE, wm::OpCallContext::InvokeRegionWin, UI_ITEM_NONE);
+    add_node_group_operator_button(C, layout, ot);
     add_separator = true;
   }
 
@@ -2099,7 +2116,7 @@ static void catalog_assets_draw_unassigned(const bContext *C, Menu *menu)
       layout.label(IFACE_("Non-Assets"), ICON_NONE);
       first = false;
     }
-    layout.op(ot, std::nullopt, ICON_NONE, wm::OpCallContext::InvokeRegionWin, UI_ITEM_NONE);
+    add_node_group_operator_button(C, layout, ot);
   }
 }
 

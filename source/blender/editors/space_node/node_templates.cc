@@ -355,8 +355,7 @@ static Vector<NodeLinkItem> ui_node_link_items(NodeLinkArg *arg,
         /* NOTE: int stemp->type is not fully reliable, not used for node group
          * interface sockets. use the typeinfo->type instead.
          */
-        const bke::bNodeSocketType *typeinfo = iosock->socket_typeinfo();
-        item.socket_type = typeinfo->type;
+        item.socket_type = iosock->socket_typeinfo().type;
         item.socket_name = iosock->name().c_str();
         item.node_name = ngroup.id.name + 2;
         item.ngroup = &ngroup;
@@ -700,7 +699,8 @@ void uiTemplateNodeLink(
   button_node_link_set(but, input, socket_col);
   button_drawflag_enable(but, ui::BUT_ICON_LEFT);
 
-  ui::button_poin_menu_argN_set(but, but, arg, MEM_delete_void, MEM_dupalloc_void);
+  ui::button_poin_menu_argN_set(
+      but, but, arg, ui::but_func_argN_free<NodeLinkArg>, ui::but_func_argN_copy<NodeLinkArg>);
 
   if (input->link && input->link->fromnode) {
     if (input->link->fromnode->flag & NODE_ACTIVE_TEXTURE) {

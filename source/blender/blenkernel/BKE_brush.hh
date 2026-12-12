@@ -104,8 +104,9 @@ void BKE_brush_randomize_texture_coords(Paint *paint, bool mask);
 void BKE_brush_curve_preset(Brush *b, eCurveMappingPreset preset);
 
 namespace bke::brush {
+void curves_ensure(Brush &brush);
 void common_pressure_curves_init(Brush &brush);
-}
+}  // namespace bke::brush
 
 /**
  * Combine the brush strength based on the distances and brush settings with the existing factors.
@@ -141,11 +142,16 @@ float BKE_brush_sample_tex_3d(const Paint *paint,
                               const Brush *br,
                               const MTex *mtex,
                               const float3 &point,
-                              float4 &rgba,
                               int thread,
-                              ImagePool *pool);
-float BKE_brush_sample_masktex(
-    const Paint *paint, Brush *br, const float2 &point, int thread, ImagePool *pool);
+                              ImagePool *pool,
+                              float4 &r_rgba);
+float BKE_brush_sample_masktex(const Paint *paint,
+                               Brush *br,
+                               const MTex *mtex,
+                               const float2 &point,
+                               float pressure,
+                               int thread,
+                               ImagePool *pool);
 
 /**
  * Get the mask texture for this given object mode.
@@ -237,7 +243,8 @@ bool BKE_brush_has_cube_tip(const Brush *brush, PaintMode paint_mode);
 
 namespace bke::brush {
 float normal_weight_get(const Brush &brush, bool invert);
-}
+float tip_rotation_get(const Paint &paint, const Brush &brush);
+}  // namespace bke::brush
 
 /* debugging only */
 void BKE_brush_debug_print_state(Brush *br);
@@ -265,6 +272,7 @@ bool supports_plane_height(const Brush &brush);
 bool supports_plane_depth(const Brush &brush);
 bool supports_jitter(const Brush &brush);
 bool supports_normal_weight(const Brush &brush);
+bool supports_rake(const Brush &brush);
 bool supports_rake_factor(const Brush &brush);
 bool supports_persistence(const Brush &brush);
 bool supports_pinch_factor(const Brush &brush);

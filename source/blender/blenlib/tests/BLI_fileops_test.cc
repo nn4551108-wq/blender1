@@ -6,6 +6,7 @@
 
 #include "testing/testing.h"
 
+#include "BLI_build_config.hh"
 #include "BLI_fileops.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_string.hh"
@@ -29,7 +30,7 @@ class FileOpsTest : public testing::Test {
   void SetUp() override
   {
     char temp_dir_c[FILE_MAX];
-    BLI_temp_directory_path_get(temp_dir_c, sizeof(temp_dir_c));
+    BLI_temp_directory_path_get(temp_dir_c);
 
     temp_dir = std::string(temp_dir_c) + SEP_STR + "blender_fileops_test_" +
                std::to_string(getpid());
@@ -175,6 +176,58 @@ TEST_F(FileOpsTest, dir_create_recursive)
       << "Creating a directory that already exists as file should return an error status";
 }
 
+/* macOS file-systems don't reliably support names that aren't valid UTF8
+ * (APFS rejects them). */
+#if OS_WINDOWS || (OS_POSIX && !OS_MAC)
+TEST_F(FileOpsTest, invalid_unicode_paths)
+{
+  const char *names[] = {
+      /* Lone halves of a character using two `wchar_t`, invalid UTF16 on WIN32. */
+      "high_\xed\xa0\x80",
+      "high_\xed\xa0\x80_next",
+      "low_\xed\xb0\x80",
+      /* Halves in reverse order, which must not be combined. */
+      "low_high_\xed\xb0\x80\xed\xa0\x80",
+      /* Valid character using two `wchar_t` on WIN32. */
+      "valid_\xf0\xa0\xae\xb7",
+#  ifndef WIN32
+      /* Can't be represented in UTF16. */
+      "byte_\xff",
+#  endif
+  };
+
+  for (const char *name : names) {
+    char dir[FILE_MAX];
+    char file[FILE_MAX];
+    BLI_path_join(dir, temp_dir.c_str(), name);
+    BLI_path_join(file, dir, name);
+
+    ASSERT_TRUE(BLI_dir_create_recursive(dir));
+    ASSERT_TRUE(BLI_file_touch(file));
+
+    BLI_stat_t st;
+    EXPECT_EQ(BLI_stat(file, &st), 0);
+    EXPECT_TRUE(BLI_is_dir(dir));
+
+    /* Read the name back, as all BLI functions share the same conversion,
+     * a changed name would otherwise go unnoticed. */
+    direntry *filelist;
+    const uint filelist_num = BLI_filelist_dir_contents(dir, &filelist);
+    bool found = false;
+    for (uint i = 0; i < filelist_num; i++) {
+      if (STREQ(filelist[i].relname, name)) {
+        found = true;
+      }
+    }
+    BLI_filelist_free(filelist, filelist_num);
+    EXPECT_TRUE(found);
+
+    EXPECT_EQ(BLI_delete(dir, true, true), 0);
+    EXPECT_FALSE(BLI_exists(dir));
+  }
+}
+#endif
+
 /*
  * fstream tests.
  */
@@ -237,12 +290,12 @@ class ChangeWorkingDirectoryTest : public testing::Test {
   static std::string make_pseudo_unique_temp_filename()
   {
     char temp_dir[FILE_MAX];
-    BLI_temp_directory_path_get(temp_dir, sizeof(temp_dir));
+    BLI_temp_directory_path_get(temp_dir);
 
     const std::string directory_name = "blender_test_" + std::to_string(getpid());
 
     char filepath[FILE_MAX];
-    BLI_path_join(filepath, sizeof(filepath), temp_dir, directory_name.c_str());
+    BLI_path_join(filepath, temp_dir, directory_name.c_str());
 
     return filepath;
   }
@@ -251,7 +304,7 @@ class ChangeWorkingDirectoryTest : public testing::Test {
 TEST_F(ChangeWorkingDirectoryTest, change_working_directory)
 {
   char original_cwd_buff[FILE_MAX];
-  char *original_cwd = BLI_current_working_dir(original_cwd_buff, sizeof(original_cwd_buff));
+  char *original_cwd = BLI_current_working_dir(original_cwd_buff);
 
   ASSERT_FALSE(original_cwd == nullptr) << "Unable to get the current working directory.";
   /* While some implementation of `getcwd` (or similar) may return allocated memory in some cases,
@@ -277,7 +330,7 @@ TEST_F(ChangeWorkingDirectoryTest, change_working_directory)
       << "temporary directory should succeed changing directory.";
 
   char new_cwd_buff[FILE_MAX];
-  char *new_cwd = BLI_current_working_dir(new_cwd_buff, sizeof(new_cwd_buff));
+  char *new_cwd = BLI_current_working_dir(new_cwd_buff);
   ASSERT_FALSE(new_cwd == nullptr) << "Unable to get the current working directory.";
   ASSERT_TRUE(new_cwd == new_cwd_buff)
       << "Returned CWD path unexpectedly different than given char buffer.";
@@ -297,7 +350,7 @@ TEST_F(ChangeWorkingDirectoryTest, change_working_directory)
       << "changing directory back to the original working directory should succeed.";
 
   char final_cwd_buff[FILE_MAX];
-  char *final_cwd = BLI_current_working_dir(final_cwd_buff, sizeof(final_cwd_buff));
+  char *final_cwd = BLI_current_working_dir(final_cwd_buff);
   ASSERT_FALSE(final_cwd == nullptr) << "Unable to get the current working directory.";
   ASSERT_TRUE(final_cwd == final_cwd_buff)
       << "Returned CWD path unexpectedly different than given char buffer.";

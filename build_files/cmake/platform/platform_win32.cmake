@@ -422,6 +422,10 @@ if(WITH_MESHOPTIMIZER)
   find_package(meshoptimizer REQUIRED CONFIG)
 endif()
 
+if(WITH_KTX)
+  find_package(Ktx REQUIRED CONFIG)
+endif()
+
 windows_find_package(ZLIB) # We want to find before finding things that depend on it like PNG.
 windows_find_package(PNG)
 if(NOT PNG_FOUND)
@@ -450,6 +454,13 @@ endif()
 
 set(PTHREADS_INCLUDE_DIRS ${LIBDIR}/pthreads/include)
 set(PTHREADS_LIBRARIES ${LIBDIR}/pthreads/lib/pthreadVC3.lib)
+
+set(THORVG_INCLUDE_DIRS ${LIBDIR}/thorvg/include/thorvg-1)
+set(THORVG_LIBRARIES
+  optimized ${LIBDIR}/thorvg/lib/libthorvg-1.lib
+  debug ${LIBDIR}/thorvg/lib/libthorvg-1_d.lib
+)
+windows_find_package(ThorVG REQUIRED)
 
 set(FREETYPE ${LIBDIR}/freetype)
 set(FREETYPE_INCLUDE_DIRS

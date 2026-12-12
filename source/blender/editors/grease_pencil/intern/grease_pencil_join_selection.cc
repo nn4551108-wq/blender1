@@ -6,7 +6,10 @@
  * \ingroup edgreasepencil
  */
 
+#include "BLI_bytes_type_common.hh"
+
 #include "BKE_attribute.hh"
+#include "BKE_attribute_math.hh"
 #include "BKE_context.hh"
 #include "BKE_grease_pencil.hh"
 #include "BKE_report.hh"
@@ -21,6 +24,7 @@
 
 #include "WM_api.hh"
 
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include <algorithm>
@@ -91,28 +95,15 @@ Vector<PointsRange> retrieve_selection_ranges(Object &object,
      * i.e, if both the end of an stroke and the beginning of the next are selected, all the
      * indices end up in the same range. Let's refine the splitting
      */
-    const Array<int> points_map = info.drawing.strokes().point_to_curve_map();
-    for (const IndexRange initial_range : initial_ranges) {
-      if (points_map[initial_range.first()] == points_map[initial_range.last()]) {
-        selected_ranges.append({&info.drawing, initial_range});
-        continue;
+    const OffsetIndices<int> points_by_curve = info.drawing.strokes().points_by_curve();
+    for (IndexRange range : initial_ranges) {
+      while (!range.is_empty()) {
+        const IndexRange curve_points = points_by_curve[points_by_curve.find_group(range.first())];
+        const IndexRange range_in_curve = IndexRange::from_begin_end(
+            range.first(), std::min(range.one_after_last(), curve_points.one_after_last()));
+        selected_ranges.append({&info.drawing, range_in_curve});
+        range = range.drop_front(range_in_curve.size());
       }
-
-      IndexRange range = {initial_range.start(), 1};
-      int previous_curve = points_map[range.start()];
-      for (const int64_t index : initial_range.drop_front(1)) {
-        const int current_curve = points_map[index];
-        if (previous_curve != current_curve) {
-          selected_ranges.append({&info.drawing, range});
-          range = {index, 1};
-          previous_curve = current_curve;
-        }
-        else {
-          range = {range.start(), range.size() + 1};
-        }
-      }
-
-      selected_ranges.append({&info.drawing, range});
     }
   }
 
@@ -150,13 +141,13 @@ void reverse_points_of(bke::CurvesGeometry &dst_curves, const IndexRange points_
     if (iter.data_type == bke::AttrType::String) {
       return;
     }
-    if (iter.storage_type == bke::AttrStorageType::Single) {
+    if (iter.storage_type == bke::GList::StorageType::Single) {
       return;
     }
 
     bke::GSpanAttributeWriter attribute = attributes.lookup_for_write_span(iter.name);
-    bke::attribute_math::to_static_type(attribute.span.type(), [&]<typename T>() {
-      reverse_point_data<T>(points_to_reverse, attribute.span.typed<T>());
+    bke::attribute_math::to_static_bytes_type(attribute.span.type(), [&]<typename T>() {
+      reverse_point_data<T>(points_to_reverse, bytes_type::typed<T>(attribute.span));
     });
     attribute.finish();
   });
@@ -381,8 +372,8 @@ void copy_curve_attributes(Span<PointsRange> ranges_selected,
   }();
 
   const bke::CurvesGeometry &src_curves = src_range.from_drawing->strokes();
-  const Array<int> points_map = src_curves.point_to_curve_map();
-  const int first_selected_curve = points_map[src_range.range.first()];
+  const int first_selected_curve = int(
+      src_curves.points_by_curve().find_group(src_range.range.first()));
 
   const int final_curve_index = dst_curves.curves_num() - 1;
   const Array<int> dst_curves_raw_offsets = {final_curve_index, dst_curves.curves_num()};
@@ -408,17 +399,18 @@ void clear_selection_attribute(Span<PointsRange> ranges_selected,
   for (const PointsRange &range : ranges_selected) {
     bke::CurvesGeometry &curves = range.from_drawing->strokes_for_write();
     bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
-    if (bke::SpanAttributeWriter<bool> selection = attributes.lookup_or_add_for_write_span<bool>(
-            ".selection", selection_domain))
-    {
-      selection.span.fill(false);
-      selection.finish();
-    }
+
+    bke::SpanAttributeWriter<bool> selection = attributes.ensure_for_write_span<bool>(
+        ".selection", selection_domain);
+    selection.span.fill(false);
+    selection.finish();
+
     if (bke::GSpanAttributeWriter selection = attributes.lookup_for_write_span(".selection_left"))
     {
       ed::curves::fill_selection_false(selection.span);
       selection.finish();
     }
+
     if (bke::GSpanAttributeWriter selection = attributes.lookup_for_write_span(".selection_right"))
     {
       ed::curves::fill_selection_false(selection.span);
@@ -510,8 +502,8 @@ wmOperatorStatus grease_pencil_join_selection_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  const ActiveLayerBehavior active_layer_behavior = static_cast<ActiveLayerBehavior>(
-      RNA_enum_get(op->ptr, "type"));
+  const ActiveLayerBehavior active_layer_behavior = RNA_enum_get<ActiveLayerBehavior>(op->ptr,
+                                                                                      "type");
   const Layer &active_layer = *grease_pencil.get_active_layer();
 
   Drawing *dst_drawing = grease_pencil.get_editable_drawing_at(active_layer, scene->r.cfra);
@@ -598,7 +590,6 @@ void GREASE_PENCIL_OT_join_selection(wmOperatorType *ot)
        0,
        "Split",
        "Split the selected point to a new stroke"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers. */
@@ -613,13 +604,13 @@ void GREASE_PENCIL_OT_join_selection(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(
-      ot->srna,
-      "type",
-      active_layer_behavior,
-      int(ActiveLayerBehavior::JoinStrokes),
-      "Type",
-      "Defines how the operator will behave on the selection in the active layer");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type")
+                 .label("Type")
+                 .description(
+                     "Defines how the operator will behave on the selection in the active layer")
+                 .items(active_layer_behavior)
+                 .default_value(int(ActiveLayerBehavior::JoinStrokes));
 }
 
 }  // namespace

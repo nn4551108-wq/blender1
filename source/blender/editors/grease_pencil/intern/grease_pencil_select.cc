@@ -12,6 +12,7 @@
 #include "BKE_curves_utils.hh"
 #include "BKE_grease_pencil.hh"
 #include "BKE_grease_pencil_fills.hh"
+#include "BKE_layer.hh"
 #include "BKE_object.hh"
 
 #include "BLI_enumerable_thread_specific.hh"
@@ -33,6 +34,7 @@
 #include "ED_view3d.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -124,16 +126,34 @@ bool apply_mask_as_selection(bke::CurvesGeometry &curves,
     return false;
   }
 
-  bke::GSpanAttributeWriter writer = ed::curves::ensure_selection_attribute(
-      curves, selection_domain, bke::AttrType::Bool, attribute_name);
+  if (selection_domain == bke::AttrDomain::Curve) {
+    const Span<StringRef> selection_attribute_names =
+        ed::curves::get_curves_selection_attribute_names(curves);
+    for (const StringRef selection_attribute_name : selection_attribute_names) {
+      bke::GSpanAttributeWriter writer = ed::curves::ensure_selection_attribute(
+          curves, selection_domain, bke::AttrType::Bool, selection_attribute_name);
 
-  selection_mask.foreach_index(
-      [&](const int64_t element_i) {
-        ed::curves::apply_selection_operation_at_index(writer.span, element_i, sel_op);
-      },
-      exec_mode::grain_size(4096));
+      selection_mask.foreach_index(
+          [&](const int64_t element_i) {
+            ed::curves::apply_selection_operation_at_index(writer.span, element_i, sel_op);
+          },
+          exec_mode::grain_size(4096));
 
-  writer.finish();
+      writer.finish();
+    }
+  }
+  else {
+    bke::GSpanAttributeWriter writer = ed::curves::ensure_selection_attribute(
+        curves, selection_domain, bke::AttrType::Bool, attribute_name);
+
+    selection_mask.foreach_index(
+        [&](const int64_t element_i) {
+          ed::curves::apply_selection_operation_at_index(writer.span, element_i, sel_op);
+        },
+        exec_mode::grain_size(4096));
+
+    writer.finish();
+  }
 
   return true;
 }
@@ -262,6 +282,20 @@ bool selection_update(const ViewContext *vc,
         continue;
       }
 
+      /* Modes that un-set all elements not in the mask. */
+      if (ELEM(sel_op, SEL_OP_SET, SEL_OP_AND)) {
+        for (const StringRef attribute_name : selection_attribute_names) {
+          if (bke::SpanAttributeWriter<bool> selection =
+                  curves.attributes_for_write().lookup_or_add_for_write_span<bool>(
+                      attribute_name, selection_domain))
+          {
+            ed::curves::fill_selection_false(selection.span);
+            changed = true;
+            selection.finish();
+          }
+        }
+      }
+
       for (const StringRef attribute_name : selection_attribute_names) {
         IndexMask changed_element_mask = select_operation(info, elements, attribute_name, memory);
 
@@ -269,20 +303,6 @@ bool selection_update(const ViewContext *vc,
         if (selection_domain == bke::AttrDomain::Curve) {
           changed_element_mask = bke::greasepencil::selected_mask_to_fills(
               changed_element_mask, curves, selection_domain, memory);
-        }
-
-        /* Modes that un-set all elements not in the mask. */
-        if (ELEM(sel_op, SEL_OP_SET, SEL_OP_AND)) {
-          if (bke::SpanAttributeWriter<bool> selection =
-                  curves.attributes_for_write().lookup_or_add_for_write_span<bool>(
-                      attribute_name, selection_domain))
-          {
-            const IndexMask not_in_mask = changed_element_mask.complement(
-                selection.span.index_range(), memory);
-            ed::curves::fill_selection_false(selection.span, not_in_mask);
-            changed = true;
-            selection.finish();
-          }
         }
 
         if (use_segment_selection) {
@@ -304,7 +324,7 @@ bool selection_update(const ViewContext *vc,
     /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a
      * generic attribute for now. */
     DEG_id_tag_update(object->data, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(vc->C, NC_GEOM | ND_DATA, object->data);
+    WM_main_add_notifier(NC_GEOM | ND_DATA, object->data);
   }
 
   return changed;
@@ -469,9 +489,87 @@ static void GREASE_PENCIL_OT_select_linked(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "deselect", false, "Deselect linked", "Deselect linked strokes");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("deselect")
+      .label("Deselect linked")
+      .description("Deselect linked strokes")
+      .skip_save();
+}
+
+static bool select_linked_pick(bContext &C, const int2 &mval, const SelectPick_Params &params)
+{
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  const ViewContext vc = ED_view3d_viewcontext_init(&C, depsgraph);
+  Object *object = CTX_data_active_object(&C);
+
+  ClosestGreasePencilDrawing closest = find_closest_editable_greasepencil_drawing_screen_space(
+      vc, object, mval, std::nullopt, bke::AttrDomain::Curve);
+
+  if (closest.drawing == nullptr) {
+    return false;
+  }
+
+  bke::CurvesGeometry &closest_curves = closest.drawing->strokes_for_write();
+  const bke::AttrDomain selection_domain = ED_grease_pencil_selection_domain_get(
+      vc.scene->toolsettings, object);
+
+  if (selection_domain == bke::AttrDomain::Point) {
+    const OffsetIndices points_by_curve = closest_curves.points_by_curve();
+    blender::ed::curves::foreach_selection_attribute_writer(
+        closest_curves, bke::AttrDomain::Point, [&](bke::GSpanAttributeWriter &selection) {
+          for (const int point : points_by_curve[closest.stroke_index]) {
+            blender::ed::curves::apply_selection_operation_at_index(
+                selection.span, point, params.sel_op);
+          }
+        });
+  }
+  else if (selection_domain == bke::AttrDomain::Curve) {
+    bke::GSpanAttributeWriter selection = blender::ed::curves::ensure_selection_attribute(
+        closest_curves, bke::AttrDomain::Curve, bke::AttrType::Bool);
+    blender::ed::curves::apply_selection_operation_at_index(
+        selection.span, closest.stroke_index, params.sel_op);
+    selection.finish();
+  }
+
+  /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a
+   * generic attribute for now. */
+  DEG_id_tag_update(object->data, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(&C, NC_GEOM | ND_DATA, object->data);
+
+  return true;
+}
+
+static wmOperatorStatus select_linked_pick_invoke(bContext *C,
+                                                  wmOperator *op,
+                                                  const wmEvent *event)
+{
+  SelectPick_Params params{};
+  params.sel_op = RNA_boolean_get(op->ptr, "deselect") ? SEL_OP_SUB : SEL_OP_ADD;
+  params.deselect_all = false;
+  params.select_passthrough = false;
+
+  if (!select_linked_pick(*C, event->mval, params)) {
+    return OPERATOR_CANCELLED;
+  }
+
+  return OPERATOR_FINISHED;
+}
+
+static void GREASE_PENCIL_OT_select_linked_pick(wmOperatorType *ot)
+{
+  ot->name = "Select Linked Pick";
+  ot->idname = "GREASE_PENCIL_OT_select_linked_pick";
+  ot->description = "Select all points in the stroke under the cursor";
+
+  ot->invoke = select_linked_pick_invoke;
+  ot->poll = editable_grease_pencil_poll;
+
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("deselect")
+      .label("Deselect")
+      .description("Deselect stroke points rather than selecting them");
 }
 
 static wmOperatorStatus select_random_exec(bContext *C, wmOperator *op)
@@ -563,11 +661,10 @@ static void GREASE_PENCIL_OT_select_alternate(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "deselect_ends",
-                  false,
-                  "Deselect Ends",
-                  "(De)select the first and last point of each stroke");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("deselect_ends")
+      .label("Deselect Ends")
+      .description("(De)select the first and last point of each stroke");
 }
 
 enum class SelectSimilarMode {
@@ -584,7 +681,6 @@ static const EnumPropertyItem select_similar_mode_items[] = {
     {int(SelectSimilarMode::VERTEX_COLOR), "VERTEX_COLOR", 0, "Vertex Color", ""},
     {int(SelectSimilarMode::RADIUS), "RADIUS", 0, "Radius", ""},
     {int(SelectSimilarMode::OPACITY), "OPACITY", 0, "Opacity", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 template<typename T>
@@ -729,7 +825,7 @@ static void select_similar_by_layer(Scene *scene,
 
 static wmOperatorStatus select_similar_exec(bContext *C, wmOperator *op)
 {
-  const SelectSimilarMode mode = SelectSimilarMode(RNA_enum_get(op->ptr, "mode"));
+  const SelectSimilarMode mode = RNA_enum_get<SelectSimilarMode>(op->ptr, "mode");
   const float threshold = RNA_float_get(op->ptr, "threshold");
   Scene *scene = CTX_data_scene(C);
   View3D *v3d = CTX_wm_view3d(C);
@@ -809,10 +905,18 @@ static void GREASE_PENCIL_OT_select_similar(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(
-      ot->srna, "mode", select_similar_mode_items, int(SelectSimilarMode::LAYER), "Mode", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Mode")
+                 .items(select_similar_mode_items)
+                 .default_value(int(SelectSimilarMode::LAYER));
 
-  RNA_def_float(ot->srna, "threshold", 0.1f, 0.0f, FLT_MAX, "Threshold", "", 0.0f, 10.0f);
+  srna.add_float("threshold")
+      .label("Threshold")
+      .default_value(0.1f)
+      .range(0.0f, FLT_MAX)
+      .soft_range(0.0f, 10.0f)
+      .step(1);
 }
 
 static wmOperatorStatus select_ends_exec(bContext *C, wmOperator *op)
@@ -855,24 +959,16 @@ static void GREASE_PENCIL_OT_select_ends(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_int(ot->srna,
-              "amount_start",
-              0,
-              0,
-              INT32_MAX,
-              "Amount Start",
-              "Number of points to select from the start",
-              0,
-              INT32_MAX);
-  RNA_def_int(ot->srna,
-              "amount_end",
-              1,
-              0,
-              INT32_MAX,
-              "Amount End",
-              "Number of points to select from the end",
-              0,
-              INT32_MAX);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("amount_start")
+      .label("Amount Start")
+      .description("Number of points to select from the start")
+      .range(0, INT32_MAX);
+  srna.add_int("amount_end")
+      .label("Amount End")
+      .description("Number of points to select from the end")
+      .default_value(1)
+      .range(0, INT32_MAX);
 }
 
 static wmOperatorStatus select_fill_exec(bContext *C, wmOperator * /*op*/)
@@ -1043,22 +1139,26 @@ bool ensure_selection_domain(ToolSettings *ts, Object *object)
       changed |= true;
     }
 
-    /* Convert selection domain. */
-    const GVArray src = *attributes.lookup(".selection", domain);
-    if (src) {
-      auto *dst = new ImplicitSharedValue<GArray<>>(src.type(), src.size(), NoInitialization());
-      src.materialize_to_uninitialized(dst->data.data());
+    for (const StringRef selection_attribute_name :
+         ed::curves::get_curves_selection_attribute_names(curves))
+    {
+      /* Convert selection domain. */
+      const GVArray src = *attributes.lookup(selection_attribute_name, domain);
+      if (src) {
+        auto *dst = new ImplicitSharedValue<GArray<>>(src.type(), src.size(), NoInitialization());
+        src.materialize_to_uninitialized(dst->data.data());
 
-      attributes.remove(".selection");
-      attributes.add(".selection",
-                     domain,
-                     bke::cpp_type_to_attribute_type(dst->data.type()),
-                     bke::AttributeInitShared(dst->data.data(), *dst));
-      dst->remove_user_and_delete_if_last();
+        attributes.remove(selection_attribute_name);
+        attributes.add(selection_attribute_name,
+                       domain,
+                       bke::cpp_type_to_attribute_type(dst->data.type()),
+                       bke::AttributeInitShared(dst->data.data(), *dst));
+        dst->remove_user_and_delete_if_last();
 
-      changed = true;
+        changed = true;
 
-      /* TODO: expand point selection to segments when in 'segment' mode. */
+        /* TODO: expand point selection to segments when in 'segment' mode. */
+      }
     }
   }
 
@@ -1105,8 +1205,6 @@ static wmOperatorStatus select_set_mode_exec(bContext *C, wmOperator *op)
 
 static void GREASE_PENCIL_OT_set_selection_mode(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Select Mode";
   ot->idname = __func__;
   ot->description = "Change the selection mode for Grease Pencil strokes";
@@ -1116,9 +1214,12 @@ static void GREASE_PENCIL_OT_set_selection_mode(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = prop = RNA_def_enum(
-      ot->srna, "mode", rna_enum_grease_pencil_selectmode_items, 0, "Mode", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("mode")
+                 .label("Mode")
+                 .items(rna_enum_grease_pencil_selectmode_items)
+                 .hidden()
+                 .skip_save();
 }
 
 static wmOperatorStatus grease_pencil_material_select_exec(bContext *C, wmOperator *op)
@@ -1193,12 +1294,12 @@ static void GREASE_PENCIL_OT_material_select(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  ot->prop = RNA_def_boolean(ot->srna, "deselect", false, "Deselect", "Unselect strokes");
-  RNA_def_property_flag(ot->prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-}
-
-namespace {
-enum class StrokeType : int8_t { Stroke, Fill };
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_bool("deselect")
+                 .label("Deselect")
+                 .description("Unselect strokes")
+                 .hidden()
+                 .skip_save();
 }
 
 static wmOperatorStatus grease_pencil_select_by_stroke_type_exec(bContext *C, wmOperator *op)
@@ -1210,7 +1311,8 @@ static wmOperatorStatus grease_pencil_select_by_stroke_type_exec(bContext *C, wm
 
   const bke::AttrDomain selection_domain = ED_grease_pencil_selection_domain_get(ts, object);
 
-  const StrokeType stroke_type = StrokeType(RNA_enum_get(op->ptr, "type"));
+  const bke::greasepencil::StrokeType stroke_type = RNA_enum_get<bke::greasepencil::StrokeType>(
+      op->ptr, "type");
   const bool select = !RNA_boolean_get(op->ptr, "deselect");
   const int action = select ? SEL_SELECT : SEL_DESELECT;
 
@@ -1225,7 +1327,7 @@ static wmOperatorStatus grease_pencil_select_by_stroke_type_exec(bContext *C, wm
     }
 
     const bke::CurvesGeometry &curves = info.drawing.strokes();
-    if (stroke_type == StrokeType::Stroke) {
+    if (stroke_type == bke::greasepencil::StrokeType::Stroke) {
       if (const VArray<bool> hide_stroke = *curves.attributes().lookup<bool>(
               "hide_stroke", bke::AttrDomain::Curve))
       {
@@ -1240,7 +1342,7 @@ static wmOperatorStatus grease_pencil_select_by_stroke_type_exec(bContext *C, wm
       }
       changed.store(true, std::memory_order_relaxed);
     }
-    else if (stroke_type == StrokeType::Fill) {
+    else if (stroke_type == bke::greasepencil::StrokeType::Fill) {
       if (const VArray<int> fill_id = *curves.attributes().lookup<int>("fill_id",
                                                                        bke::AttrDomain::Curve))
       {
@@ -1266,15 +1368,12 @@ static wmOperatorStatus grease_pencil_select_by_stroke_type_exec(bContext *C, wm
 }
 
 static const EnumPropertyItem select_by_stroke_type_items[] = {
-    {int(StrokeType::Stroke), "STROKE", 0, "Stroke", ""},
-    {int(StrokeType::Fill), "FILL", 0, "Fill", ""},
-    {0, nullptr, 0, nullptr, nullptr},
+    {int(bke::greasepencil::StrokeType::Stroke), "STROKE", 0, "Stroke", ""},
+    {int(bke::greasepencil::StrokeType::Fill), "FILL", 0, "Fill", ""},
 };
 
 static void GREASE_PENCIL_OT_select_by_stroke_type(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Select By Stroke Type";
   ot->idname = "GREASE_PENCIL_OT_select_by_stroke_type";
   ot->description = "Select/Deselect all strokes or fills";
@@ -1284,11 +1383,10 @@ static void GREASE_PENCIL_OT_select_by_stroke_type(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna, "type", select_by_stroke_type_items, 0, "Type", "");
-  RNA_def_property_flag(ot->prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(select_by_stroke_type_items).skip_save();
 
-  prop = RNA_def_boolean(ot->srna, "deselect", false, "Deselect", "Unselect strokes");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("deselect").label("Deselect").description("Unselect strokes").skip_save();
 }
 
 }  // namespace ed::greasepencil
@@ -1397,6 +1495,7 @@ void ED_operatortypes_grease_pencil_select()
   WM_operatortype_append(GREASE_PENCIL_OT_select_more);
   WM_operatortype_append(GREASE_PENCIL_OT_select_less);
   WM_operatortype_append(GREASE_PENCIL_OT_select_linked);
+  WM_operatortype_append(GREASE_PENCIL_OT_select_linked_pick);
   WM_operatortype_append(GREASE_PENCIL_OT_select_random);
   WM_operatortype_append(GREASE_PENCIL_OT_select_alternate);
   WM_operatortype_append(GREASE_PENCIL_OT_select_similar);
