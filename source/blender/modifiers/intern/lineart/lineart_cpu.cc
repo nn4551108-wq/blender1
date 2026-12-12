@@ -155,8 +155,17 @@ static LineartEdgeSegment *lineart_give_segment(LineartData *ld,
       memset(es, 0, sizeof(LineartEdgeSegment));
       return es;
     }
-    return static_cast<LineartEdgeSegment *>(
-        lineart_mem_acquire_thread(ld->edge_data_pool, sizeof(LineartEdgeSegment)));
+
+    /* Get a batch of segments from the shared pool, to reduce contention on the
+     * memory pool lock if getting segments one by one. Put the rest of the batch into
+     * per-thread free list. */
+    constexpr int batch_size = 64;
+    LineartEdgeSegment *batch = static_cast<LineartEdgeSegment *>(
+        lineart_mem_acquire_thread(ld->edge_data_pool, sizeof(LineartEdgeSegment) * batch_size));
+    for (int i = 1; i < batch_size; i++) {
+      BLI_addtail(free_segments, &batch[i]);
+    }
+    return &batch[0];
   }
 
   BLI_spin_lock(&ld->lock_cuts);
