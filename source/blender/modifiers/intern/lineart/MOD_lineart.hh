@@ -301,7 +301,6 @@ struct LineartPendingEdges {
 struct LineartData {
   int w, h;
   int thread_count;
-  int sizeof_triangle;
 
   /* Per-thread markers of which edge (or triangle in the intersection stage) a triangle
    * was last tested against, so the same pair is not tested again when a triangle

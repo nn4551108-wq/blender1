@@ -749,7 +749,7 @@ static LineartElementLinkNode *lineart_memory_get_triangle_space(LineartData *ld
   /* We don't need to allocate a whole bunch of triangles because the amount of clipped triangles
    * are relatively small. */
   LineartTriangle *render_triangles = static_cast<LineartTriangle *>(
-      lineart_mem_acquire(&ld->render_data_pool, 64 * ld->sizeof_triangle));
+      lineart_mem_acquire(&ld->render_data_pool, 64 * sizeof(LineartTriangle)));
 
   LineartElementLinkNode *eln = static_cast<LineartElementLinkNode *>(
       lineart_list_append_pointer_pool_sized(&ld->geom.triangle_buffer_pointers,
@@ -870,10 +870,8 @@ static void lineart_triangle_cull_single(LineartData *ld,
       tri->intersecting_verts);
 
   LineartVert *vt = &(static_cast<LineartVert *>(v_eln->pointer))[v_count];
-  LineartTriangle *tri1 = static_cast<LineartTriangle *>(static_cast<void *>(
-      (static_cast<uchar *>(t_eln->pointer)) + size_t(ld->sizeof_triangle) * t_count));
-  LineartTriangle *tri2 = static_cast<LineartTriangle *>(static_cast<void *>(
-      (static_cast<uchar *>(t_eln->pointer)) + size_t(ld->sizeof_triangle) * (t_count + 1)));
+  LineartTriangle *tri1 = &(static_cast<LineartTriangle *>(t_eln->pointer))[t_count];
+  LineartTriangle *tri2 = &(static_cast<LineartTriangle *>(t_eln->pointer))[t_count + 1];
 
   new_e = &(static_cast<LineartEdge *>(e_eln->pointer))[e_count];
   /* Init `edge` to the last `edge` entry. */
@@ -1390,8 +1388,7 @@ void lineart_main_cull_triangles(LineartData *ld, bool clip_far)
     ob = static_cast<Object *>(eln.object_ref);
     for (i = 0; i < eln.element_count; i++) {
       /* Select the triangle in the array. */
-      tri = static_cast<LineartTriangle *>(static_cast<void *>(
-          (static_cast<uchar *>(eln.pointer)) + size_t(ld->sizeof_triangle) * i));
+      tri = &(static_cast<LineartTriangle *>(eln.pointer))[i];
 
       if (tri->flags & LRT_CULL_DISCARD) {
         continue;
@@ -1430,14 +1427,11 @@ void lineart_main_free_adjacent_data(LineartData *ld)
     MEM_delete(static_cast<LineartTriangleAdjacent *>(link->data));
   }
   for (LineartElementLinkNode &eln : ld->geom.triangle_buffer_pointers) {
-    LineartTriangle *tri = static_cast<LineartTriangle *>(eln.pointer);
-    int i;
-    for (i = 0; i < eln.element_count; i++) {
+    LineartTriangle *tri_array = static_cast<LineartTriangle *>(eln.pointer);
+    for (int i = 0; i < eln.element_count; i++) {
       /* See definition of tri->intersecting_verts and the usage in
        * lineart_geometry_object_load() for detailed. */
-      tri->intersecting_verts = nullptr;
-      tri = reinterpret_cast<LineartTriangle *>((reinterpret_cast<uchar *>(tri)) +
-                                                ld->sizeof_triangle);
+      tri_array[i].intersecting_verts = nullptr;
     }
   }
 }
@@ -1542,18 +1536,6 @@ static int lineart_edge_type_duplication_count(int eflag)
     }
   }
   return count;
-}
-
-/**
- * Access helper for triangle arrays, which use #LineartData::sizeof_triangle as stride.
- */
-static LineartTriangle *lineart_triangle_from_index(LineartData *ld,
-                                                    LineartTriangle *rt_array,
-                                                    int index)
-{
-  int8_t *b = reinterpret_cast<int8_t *>(rt_array);
-  b += (size_t(index) * ld->sizeof_triangle);
-  return reinterpret_cast<LineartTriangle *>(b);
 }
 
 struct EdgeFeatData {
@@ -1674,8 +1656,8 @@ static void lineart_identify_corner_tri_feature_edges(void *__restrict userdata,
   int f1 = i / 3, f2 = edge_nabr[i].e / 3;
 
   /* The mesh should already be triangulated now, so we can assume each face is a triangle. */
-  tri1 = lineart_triangle_from_index(ld, e_feat_data->tri_array, f1);
-  tri2 = lineart_triangle_from_index(ld, e_feat_data->tri_array, f2);
+  tri1 = &e_feat_data->tri_array[f1];
+  tri2 = &e_feat_data->tri_array[f2];
 
   vert = &e_feat_data->v_array[edge_nabr[i].v1];
 
@@ -1887,7 +1869,6 @@ struct TriData {
   Span<bool> face_marks;
   LineartVert *vert_arr;
   LineartTriangle *tri_arr;
-  int lineart_triangle_size;
   LineartTriangleAdjacent *tri_adj;
   bool invert_face_marks;
 };
@@ -1905,10 +1886,7 @@ static void lineart_load_tri_task(void *__restrict userdata,
   const Span<int> material_indices = tri_task_data->material_indices;
 
   LineartVert *vert_arr = tri_task_data->vert_arr;
-  LineartTriangle *tri = tri_task_data->tri_arr;
-
-  tri = reinterpret_cast<LineartTriangle *>((reinterpret_cast<size_t>(tri)) +
-                                            size_t(tri_task_data->lineart_triangle_size) * i);
+  LineartTriangle *tri = &tri_task_data->tri_arr[i];
 
   int v1 = corner_verts[corner_tri[0]];
   int v2 = corner_verts[corner_tri[1]];
@@ -2073,7 +2051,7 @@ static void lineart_geometry_object_load(
   LineartVert *la_v_arr = static_cast<LineartVert *>(lineart_mem_acquire_thread(
       &la_data->render_data_pool, sizeof(LineartVert) * mesh->verts_num));
   LineartTriangle *la_tri_arr = static_cast<LineartTriangle *>(lineart_mem_acquire_thread(
-      &la_data->render_data_pool, corner_tris.size() * la_data->sizeof_triangle));
+      &la_data->render_data_pool, corner_tris.size() * sizeof(LineartTriangle)));
 
   Object *orig_ob = ob_info->original_ob;
 
@@ -2161,7 +2139,6 @@ static void lineart_geometry_object_load(
   tri_data.material_indices = material_indices;
   tri_data.vert_arr = la_v_arr;
   tri_data.tri_arr = la_tri_arr;
-  tri_data.lineart_triangle_size = la_data->sizeof_triangle;
   tri_data.tri_adj = tri_adj;
   if (la_data->conf.filter_face_mark) {
     tri_data.face_marks = face_marks;
@@ -2285,13 +2262,13 @@ static void lineart_geometry_object_load(
       la_edge->v1 = &la_v_arr[edge_nabr->v1];
       la_edge->v2 = &la_v_arr[edge_nabr->v2];
       int findex = i / 3;
-      la_edge->t1 = lineart_triangle_from_index(la_data, la_tri_arr, findex);
+      la_edge->t1 = &la_tri_arr[findex];
       if (!edge_added) {
         lineart_triangle_adjacent_assign(la_edge->t1, &tri_adj[findex], la_edge);
       }
       if (edge_nabr->e != -1) {
         findex = edge_nabr->e / 3;
-        la_edge->t2 = lineart_triangle_from_index(la_data, la_tri_arr, findex);
+        la_edge->t2 = &la_tri_arr[findex];
         if (!edge_added) {
           lineart_triangle_adjacent_assign(la_edge->t2, &tri_adj[findex], la_edge);
         }
@@ -4718,14 +4695,12 @@ static void lineart_add_triangles_worker(TaskPool *__restrict /*pool*/, LineartI
     {
       int index_start = eln == th->pending_from ? th->index_from : 0;
       int index_end = eln == th->pending_to ? th->index_to : eln->element_count;
-      LineartTriangle *tri = static_cast<LineartTriangle *>(static_cast<void *>(
-          (static_cast<uchar *>(eln->pointer)) + size_t(ld->sizeof_triangle) * index_start));
+      LineartTriangle *tri_array = static_cast<LineartTriangle *>(eln->pointer);
       for (int ei = index_start; ei < index_end; ei++) {
+        LineartTriangle *tri = &tri_array[ei];
         int x1, x2, y1, y2;
         int r, co;
         if ((tri->flags & LRT_CULL_USED) || (tri->flags & LRT_CULL_DISCARD)) {
-          tri = static_cast<LineartTriangle *>(
-              static_cast<void *>((reinterpret_cast<uchar *>(tri)) + ld->sizeof_triangle));
           continue;
         }
         if (lineart_get_triangle_bounding_areas(ld, tri, &y1, &y2, &x1, &x2)) {
@@ -4743,8 +4718,6 @@ static void lineart_add_triangles_worker(TaskPool *__restrict /*pool*/, LineartI
             }
           }
         } /* Else throw away. */
-        tri = static_cast<LineartTriangle *>(
-            static_cast<void *>((reinterpret_cast<uchar *>(tri)) + ld->sizeof_triangle));
       }
     }
   }
@@ -4865,7 +4838,7 @@ static void lineart_triangle_testing_init(LineartData *ld)
   for (LineartElementLinkNode &eln : ld->geom.triangle_buffer_pointers) {
     LineartTriangle *tri_array = static_cast<LineartTriangle *>(eln.pointer);
     for (int i = 0; i < eln.element_count; i++) {
-      lineart_triangle_from_index(ld, tri_array, i)->index = count++;
+      tri_array[i].index = count++;
     }
   }
   ld->triangle_count = count;
@@ -5213,8 +5186,6 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
                                        lineart_camera,
                                        use_render_camera_override ? lineart_camera : scene->camera,
                                        lc);
-
-  ld->sizeof_triangle = sizeof(LineartTriangle);
 
   LineartData *shadow_rb = nullptr;
   LineartElementLinkNode *shadow_veln, *shadow_eeln;
