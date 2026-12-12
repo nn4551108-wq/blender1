@@ -272,7 +272,6 @@ class VKRenderGraph : public NonCopyable {
   ADD_NODE(VKClearColorImageNode)
   ADD_NODE(VKClearDepthStencilImageNode)
   ADD_NODE(VKFillBufferNode)
-  ADD_NODE(VKCopyBufferNode)
   ADD_NODE(VKCopyBufferToImageNode)
   ADD_NODE(VKCopyImageNode)
   ADD_NODE(VKCopyImageToBufferNode)
@@ -284,6 +283,7 @@ class VKRenderGraph : public NonCopyable {
   ADD_NODE(VKUpdateMipmapsNode)
   ADD_NODE(VKSynchronizationNode)
   ADD_NODE(VKSynchronizeReadbackNode)
+  ADD_NODE(VKSynchronizeHostWriteNode)
 #undef ADD_NODE
 
   /**
@@ -296,7 +296,7 @@ class VKRenderGraph : public NonCopyable {
   {
     VKRenderGraphNode &node = nodes_[node_handle];
     BLI_assert(node.type == VKNodeType::COPY_BUFFER);
-    return node.copy_buffer;
+    return storage_.copy_buffer[node.storage_index];
   }
 
   /**
