@@ -30,27 +30,27 @@ namespace blender {
 
 /* Shadow loading etc. ================== */
 
-LineartElementLinkNode *lineart_find_matching_eln(ListBaseT<LineartElementLinkNode> *shadow_elns,
-                                                  uint32_t obindex)
+Map<uint32_t, LineartElementLinkNode *> lineart_eln_map_by_obindex(
+    ListBaseT<LineartElementLinkNode> *elns)
 {
-  for (LineartElementLinkNode &eln : *shadow_elns) {
-    if (eln.obindex == obindex) {
-      return &eln;
-    }
+  Map<uint32_t, LineartElementLinkNode *> map;
+  for (LineartElementLinkNode &eln : *elns) {
+    /* Keep the first one in case of duplicate indices. */
+    map.add(eln.obindex, &eln);
   }
-  return nullptr;
+  return map;
 }
 
-LineartEdge *lineart_find_matching_edge(LineartElementLinkNode *shadow_eln,
-                                        uint64_t edge_identifier)
+Map<uint64_t, LineartEdge *> lineart_edge_map_by_identifier(const LineartElementLinkNode *eln)
 {
-  LineartEdge *elist = static_cast<LineartEdge *>(shadow_eln->pointer);
-  for (int i = 0; i < shadow_eln->element_count; i++) {
-    if (elist[i].edge_identifier == edge_identifier) {
-      return &elist[i];
-    }
+  Map<uint64_t, LineartEdge *> map;
+  map.reserve(eln->element_count);
+  LineartEdge *edges = static_cast<LineartEdge *>(eln->pointer);
+  for (int i = 0; i < eln->element_count; i++) {
+    /* Keep the first edge in case of duplicate identifiers. */
+    map.add(edges[i].edge_identifier, &edges[i]);
   }
-  return nullptr;
+  return map;
 }
 
 static bool lineart_contour_viewed_from_dark_side(LineartData *ld, LineartEdge *e)
@@ -144,11 +144,14 @@ void lineart_register_intersection_shadow_cuts(LineartData *ld,
     return;
   }
 
+  const Map<uint64_t, LineartEdge *> shadow_edges = lineart_edge_map_by_identifier(
+      eln_isect_shadow);
+
   /* Keeping it single threaded for now because a simple parallel_for could end up getting the same
    * #shadow_e in different threads. */
   for (int i = 0; i < eln_isect_original->element_count; i++) {
     LineartEdge *e = &(static_cast<LineartEdge *>(eln_isect_original->pointer))[i];
-    LineartEdge *shadow_e = lineart_find_matching_edge(eln_isect_shadow, e->edge_identifier);
+    LineartEdge *shadow_e = shadow_edges.lookup_default(e->edge_identifier, nullptr);
     if (shadow_e) {
       lineart_register_shadow_cuts(ld, e, shadow_e);
     }
@@ -1349,6 +1352,7 @@ struct LineartShadowFinalizeData {
   LineartData *ld;
   LineartVert *v;
   LineartEdge *e;
+  const Map<uint32_t, LineartElementLinkNode *> *vertex_eln_by_obindex;
 };
 
 static void lineart_shadow_transform_task(void *__restrict userdata,
@@ -1372,8 +1376,8 @@ static void lineart_shadow_finalize_shadow_edges_task(void *__restrict userdata,
   LineartEdge *e = data->e;
 
   if (e[i].flags & MOD_LINEART_EDGE_FLAG_LIGHT_CONTOUR) {
-    LineartElementLinkNode *eln = lineart_find_matching_eln(
-        &ld->geom.vertex_buffer_pointers, e[i].edge_identifier & LRT_OBINDEX_HIGHER);
+    LineartElementLinkNode *eln = data->vertex_eln_by_obindex->lookup_default(
+        uint32_t(e[i].edge_identifier & LRT_OBINDEX_HIGHER), nullptr);
     int v1i = (((e[i].edge_identifier) >> 32) & LRT_OBINDEX_LOWER);
     int v2i = (e[i].edge_identifier & LRT_OBINDEX_LOWER);
     /* Object index is 12 bits, so with more objects the identifier can refer to a
@@ -1406,6 +1410,9 @@ void lineart_main_transform_and_add_shadow(LineartData *ld,
   data.ld = ld;
   data.v = static_cast<LineartVert *>(veln->pointer);
   data.e = static_cast<LineartEdge *>(eeln->pointer);
+  const Map<uint32_t, LineartElementLinkNode *> vertex_eln_by_obindex = lineart_eln_map_by_obindex(
+      &ld->geom.vertex_buffer_pointers);
+  data.vertex_eln_by_obindex = &vertex_eln_by_obindex;
 
   BLI_task_parallel_range(
       0, veln->element_count, &data, lineart_shadow_transform_task, &transform_settings);

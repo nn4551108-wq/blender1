@@ -10,6 +10,7 @@
 
 #include "BLI_enum_flags.hh"
 #include "BLI_linklist.hh"
+#include "BLI_map.hh"
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_vector_c.hh"
 #include "BLI_set.hh"
@@ -556,7 +557,8 @@ struct LineartObjectLoadTaskInfo {
   LineartObjectInfo *pending;
   /* Used to spread the load across several threads. This can not overflow. */
   uint64_t total_faces;
-  ListBaseT<LineartElementLinkNode> *shadow_elns;
+  /** Shadow stage edge buffers by object index, null when there is no shadow stage. */
+  const Map<uint32_t, LineartElementLinkNode *> *shadow_eln_by_obindex;
 };
 
 /**

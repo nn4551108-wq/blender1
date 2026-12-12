@@ -1980,9 +1980,10 @@ static LineartEdgeNeighbor *lineart_build_edge_neighbor(Mesh *mesh, int total_ed
   return edge_nabr;
 }
 
-static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
-                                         LineartData *la_data,
-                                         ListBaseT<LineartElementLinkNode> *shadow_elns)
+static void lineart_geometry_object_load(
+    LineartObjectInfo *ob_info,
+    LineartData *la_data,
+    const Map<uint32_t, LineartElementLinkNode *> *shadow_eln_by_obindex)
 {
   Mesh *mesh = ob_info->original_me;
   if (!mesh->edges_num) {
@@ -2175,8 +2176,12 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
   elem_link_node->obindex = ob_info->obindex;
 
   LineartElementLinkNode *shadow_eln = nullptr;
-  if (shadow_elns) {
-    shadow_eln = lineart_find_matching_eln(shadow_elns, ob_info->obindex);
+  Map<uint64_t, LineartEdge *> shadow_edges;
+  if (shadow_eln_by_obindex) {
+    shadow_eln = shadow_eln_by_obindex->lookup_default(ob_info->obindex, nullptr);
+    if (shadow_eln) {
+      shadow_edges = lineart_edge_map_by_identifier(shadow_eln);
+    }
   }
 
   /* Start of the edge/seg arr */
@@ -2229,7 +2234,7 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
         /* TODO(Yiming): It's gonna be faster to do this operation after second stage occlusion if
          * we only need visible segments to have shadow info, however that way we lose information
          * on "shadow behind transparency window" type of region. */
-        LineartEdge *shadow_e = lineart_find_matching_edge(shadow_eln, la_edge->edge_identifier);
+        LineartEdge *shadow_e = shadow_edges.lookup_default(la_edge->edge_identifier, nullptr);
         if (shadow_e) {
           lineart_register_shadow_cuts(la_data, la_edge, shadow_e);
         }
@@ -2277,7 +2282,7 @@ static void lineart_geometry_object_load(LineartObjectInfo *ob_info,
       {
         lineart_add_edge_to_array_thread(ob_info, la_edge);
         if (shadow_eln) {
-          LineartEdge *shadow_e = lineart_find_matching_edge(shadow_eln, la_edge->edge_identifier);
+          LineartEdge *shadow_e = shadow_edges.lookup_default(la_edge->edge_identifier, nullptr);
           if (shadow_e) {
             lineart_register_shadow_cuts(la_data, la_edge, shadow_e);
           }
@@ -2300,7 +2305,7 @@ static void lineart_object_load_worker(TaskPool *__restrict /*pool*/,
                                        LineartObjectLoadTaskInfo *olti)
 {
   for (LineartObjectInfo *obi = olti->pending; obi; obi = obi->next) {
-    lineart_geometry_object_load(obi, olti->ld, olti->shadow_elns);
+    lineart_geometry_object_load(obi, olti->ld, olti->shadow_eln_by_obindex);
   }
 }
 
@@ -2657,9 +2662,14 @@ void lineart_main_load_geometries(Depsgraph *depsgraph,
   if (G.debug_value == 4000) {
     printf("thread count: %d\n", thread_count);
   }
+  Map<uint32_t, LineartElementLinkNode *> shadow_eln_by_obindex;
+  if (shadow_elns) {
+    shadow_eln_by_obindex = lineart_eln_map_by_obindex(shadow_elns);
+  }
+
   for (int i = 0; i < thread_count; i++) {
     olti[i].ld = ld;
-    olti[i].shadow_elns = shadow_elns;
+    olti[i].shadow_eln_by_obindex = shadow_elns ? &shadow_eln_by_obindex : nullptr;
     olti[i].thread_id = i;
     BLI_task_pool_push(tp,
                        reinterpret_cast<TaskRunFunction>(lineart_object_load_worker),
@@ -4671,6 +4681,9 @@ static void lineart_create_edges_from_isec_data(LineartIsecData *d)
   eln->flags |= LRT_ELEMENT_INTERSECTION_DATA;
   BLI_addhead(&ld->geom.line_buffer_pointers, eln);
 
+  const Map<uint32_t, LineartElementLinkNode *> eln_by_obindex = lineart_eln_map_by_obindex(
+      &ld->geom.line_buffer_pointers);
+
   for (int i = 0; i < d->thread_count; i++) {
     LineartIsecThread *th = &d->threads[i];
     if (!th->current) {
@@ -4713,11 +4726,9 @@ static void lineart_create_edges_from_isec_data(LineartIsecData *d)
 
       uint32_t obi1 = (e->t1->target_reference & LRT_OBINDEX_HIGHER);
       uint32_t obi2 = (e->t2->target_reference & LRT_OBINDEX_HIGHER);
-      LineartElementLinkNode *eln1 = lineart_find_matching_eln(&ld->geom.line_buffer_pointers,
-                                                               obi1);
+      LineartElementLinkNode *eln1 = eln_by_obindex.lookup_default(obi1, nullptr);
       LineartElementLinkNode *eln2 = obi1 == obi2 ? eln1 :
-                                                    lineart_find_matching_eln(
-                                                        &ld->geom.line_buffer_pointers, obi2);
+                                                    eln_by_obindex.lookup_default(obi2, nullptr);
       Object *ob1 = eln1 ? static_cast<Object *>(eln1->object_ref) : nullptr;
       Object *ob2 = eln2 ? static_cast<Object *>(eln2->object_ref) : nullptr;
       if (e->t1->intersection_priority >= e->t2->intersection_priority) {

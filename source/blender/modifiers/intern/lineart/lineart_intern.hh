@@ -9,6 +9,7 @@
 #pragma once
 
 #include "BLI_linklist.hh"
+#include "BLI_map.hh"
 #include "BLI_set.hh"
 #include "BLI_threads.hh"
 
@@ -191,12 +192,17 @@ void lineart_main_transform_and_add_shadow(struct LineartData *ld,
                                            struct LineartElementLinkNode *veln,
                                            struct LineartElementLinkNode *eeln);
 
-LineartElementLinkNode *lineart_find_matching_eln(ListBaseT<LineartElementLinkNode> *shadow_elns,
-                                                  uint32_t obindex);
-LineartElementLinkNode *lineart_find_matching_eln_obj(ListBaseT<LineartElementLinkNode> *elns,
-                                                      struct Object *ob);
-LineartEdge *lineart_find_matching_edge(struct LineartElementLinkNode *shadow_eln,
-                                        uint64_t edge_identifier);
+/**
+ * Map from `obindex` to the first matching element node in the list, for repeated lookups.
+ */
+Map<uint32_t, LineartElementLinkNode *> lineart_eln_map_by_obindex(
+    ListBaseT<LineartElementLinkNode> *elns);
+/**
+ * Map from #LineartEdge::edge_identifier to the first edge with that identifier in the element
+ * node, for matching edges between the shadow and the regular view stage.
+ */
+Map<uint64_t, LineartEdge *> lineart_edge_map_by_identifier(
+    const struct LineartElementLinkNode *eln);
 /**
  * Cuts the original edge based on the occlusion results under light-camera, if segment
  * is occluded in light-camera, then that segment on the original edge must be shaded.
