@@ -77,25 +77,15 @@ struct LineartTriangle {
 
   uint8_t intersection_priority;
 
+  /* Index among all triangles of the data, see #LineartData::triangle_testing. */
+  uint32_t index;
+
   /**
    * Only use single link list, because we don't need to go back in order.
    * This variable is also reused to store the pointer to adjacent lines of this triangle before
    * intersection stage.
    */
   LinkNode *intersecting_verts;
-};
-
-struct LineartTriangleThread {
-  LineartTriangle base;
-  /**
-   * This variable is used to store per-thread triangle-line testing pair,
-   * also re-used to store triangle-triangle pair for intersection testing stage.
-   * Do not directly use #LineartTriangleThread.
-   * The size of #LineartTriangle is dynamically allocated to contain set thread number of
-   * "testing_e" field. Worker threads will test lines against the "base" triangle.
-   * At least one thread is present, thus we always have at least `testing_e[0]`.
-   */
-  LineartEdge *testing_e[1];
 };
 
 enum eLineArtElementNodeFlag {
@@ -312,6 +302,17 @@ struct LineartData {
   int w, h;
   int thread_count;
   int sizeof_triangle;
+
+  /* Per-thread markers of which edge (or triangle in the intersection stage) a triangle
+   * was last tested against, so the same pair is not tested again when a triangle
+   * is used in several bounding areas. One block of #triangle_count entries for each
+   * thread, indexed by #LineartTriangle::index; each thread only uses its own block. */
+  const void **triangle_testing;
+  int triangle_count;
+  const void **triangle_testing_for_thread(const int thread_id)
+  {
+    return triangle_testing + size_t(thread_id) * triangle_count;
+  }
 
   LineartStaticMemPool render_data_pool;
   /* A pointer to LineartCache::chain_data_pool, which acts as a cache for edge chains. */

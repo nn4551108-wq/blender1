@@ -448,39 +448,37 @@ static void lineart_occlusion_single_line(LineartData *ld,
                                           int thread_id,
                                           ListBaseT<LineartEdgeSegment> *free_segments)
 {
-  LineartTriangleThread *tri;
+  const void **testing = ld->triangle_testing_for_thread(thread_id);
   double l, r;
   LRT_EDGE_BA_MARCHING_BEGIN(e->v1->fbcoord, e->v2->fbcoord)
   {
     for (int i = 0; i < nba->triangle_count; i++) {
-      tri = reinterpret_cast<LineartTriangleThread *>(nba->linked_triangles[i]);
+      LineartTriangle *tri = nba->linked_triangles[i];
       /* If we are already testing the line in this thread, then don't do it. */
-      if (tri->testing_e[thread_id] == e || (tri->base.flags & LRT_TRIANGLE_INTERSECTION_ONLY) ||
+      if (testing[tri->index] == e || (tri->flags & LRT_TRIANGLE_INTERSECTION_ONLY) ||
           /* Ignore this triangle if an intersection line directly comes from it, */
-          lineart_occlusion_is_adjacent_intersection(e,
-                                                     reinterpret_cast<LineartTriangle *>(tri)) ||
+          lineart_occlusion_is_adjacent_intersection(e, tri) ||
           /* Or if this triangle isn't effectively occluding anything nor it's providing a
            * material flag. */
-          ((!tri->base.mat_occlusion) && (!tri->base.material_mask_bits)))
+          ((!tri->mat_occlusion) && (!tri->material_mask_bits)))
       {
         continue;
       }
-      tri->testing_e[thread_id] = e;
-      if (lineart_triangle_edge_image_space_occlusion(
-              reinterpret_cast<const LineartTriangle *>(tri),
-              e,
-              ld->conf.camera_pos,
-              ld->conf.cam_is_persp,
-              ld->conf.allow_overlapping_edges,
-              ld->conf.view_projection,
-              ld->conf.view_vector,
-              ld->conf.shift_x,
-              ld->conf.shift_y,
-              &l,
-              &r))
+      testing[tri->index] = e;
+      if (lineart_triangle_edge_image_space_occlusion(tri,
+                                                      e,
+                                                      ld->conf.camera_pos,
+                                                      ld->conf.cam_is_persp,
+                                                      ld->conf.allow_overlapping_edges,
+                                                      ld->conf.view_projection,
+                                                      ld->conf.view_vector,
+                                                      ld->conf.shift_x,
+                                                      ld->conf.shift_y,
+                                                      &l,
+                                                      &r))
       {
         lineart_edge_cut(
-            ld, e, l, r, tri->base.material_mask_bits, tri->base.mat_occlusion, 0, free_segments);
+            ld, e, l, r, tri->material_mask_bits, tri->mat_occlusion, 0, free_segments);
         if (e->min_occ > ld->conf.max_occlusion_level) {
           /* No need to calculate any longer on this line because no level more than set value is
            * going to show up in the rendered result. */
@@ -1547,8 +1545,7 @@ static int lineart_edge_type_duplication_count(int eflag)
 }
 
 /**
- * Because we have a variable size for #LineartTriangle, we need an access helper.
- * See #LineartTriangleThread for more info.
+ * Access helper for triangle arrays, which use #LineartData::sizeof_triangle as stride.
  */
 static LineartTriangle *lineart_triangle_from_index(LineartData *ld,
                                                     LineartTriangle *rt_array,
@@ -3546,6 +3543,7 @@ static void lineart_triangle_intersect_in_bounding_area(LineartTriangle *tri,
     return;
   }
 
+  const void **testing = th->ld->triangle_testing_for_thread(th->thread_id);
   double *G0 = tri->v[0]->gloc, *G1 = tri->v[1]->gloc, *G2 = tri->v[2]->gloc;
 
   /* Bounds of `tri` are at `up_to` index. */
@@ -3590,14 +3588,11 @@ static void lineart_triangle_intersect_in_bounding_area(LineartTriangle *tri,
       continue;
     }
 
-    /* Skip the pair if this thread already tested it in another tile.
-     * testing_triangle->testing[thread_id] is used to store pairing triangle reference, see
-     * definition of LineartTriangleThread for more info. */
-    LineartTriangleThread *tt = reinterpret_cast<LineartTriangleThread *>(testing_triangle);
-    if (tt->testing_e[th->thread_id] == reinterpret_cast<LineartEdge *>(tri)) {
+    /* Skip the pair if this thread already tested it in another tile. */
+    if (testing[testing_triangle->index] == tri) {
       continue;
     }
-    tt->testing_e[th->thread_id] = reinterpret_cast<LineartEdge *>(tri);
+    testing[testing_triangle->index] = tri;
 
     /* If we do need to compute intersection, then finally do it. */
 
@@ -3669,6 +3664,9 @@ void lineart_destroy_render_data_keep_init(LineartData *ld)
     lineart_end_bounding_area_recursive(&ld->qtree.initials[i]);
   }
   lineart_free_bounding_area_memories(ld);
+
+  MEM_SAFE_DELETE(ld->triangle_testing);
+  ld->triangle_count = 0;
 
   lineart_mem_destroy(&ld->render_data_pool);
 }
@@ -3868,11 +3866,6 @@ static LineartData *lineart_create_render_buffer_v3(Scene *scene,
   ld->thread_count = BKE_render_num_threads(&scene->r);
 
   return ld;
-}
-
-static int lineart_triangle_size_get(LineartData *ld)
-{
-  return sizeof(LineartTriangle) + (sizeof(LineartEdge *) * (ld->thread_count));
 }
 
 void lineart_main_bounding_area_make_initial(LineartData *ld)
@@ -4863,12 +4856,31 @@ static void lineart_create_edges_from_isec_data(LineartIsecData *d)
   }
 }
 
+/* Give every triangle its #LineartTriangle::index and allocate
+ * #LineartData::triangle_testing. Called once all triangles exist, before any
+ * stage uses the testing markers. */
+static void lineart_triangle_testing_init(LineartData *ld)
+{
+  uint32_t count = 0;
+  for (LineartElementLinkNode &eln : ld->geom.triangle_buffer_pointers) {
+    LineartTriangle *tri_array = static_cast<LineartTriangle *>(eln.pointer);
+    for (int i = 0; i < eln.element_count; i++) {
+      lineart_triangle_from_index(ld, tri_array, i)->index = count++;
+    }
+  }
+  ld->triangle_count = count;
+  ld->triangle_testing = MEM_new_array_zeroed<const void *>(size_t(count) * ld->thread_count,
+                                                            "LineartData triangle_testing");
+}
+
 void lineart_main_add_triangles(LineartData *ld)
 {
   double t_start;
   if (G.debug_value == 4000) {
     t_start = BLI_time_now_seconds();
   }
+
+  lineart_triangle_testing_init(ld);
 
   /* Initialize per-thread data for thread task scheduling information and storing intersection
    * results. */
@@ -5202,9 +5214,7 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
                                        use_render_camera_override ? lineart_camera : scene->camera,
                                        lc);
 
-  /* Triangle thread testing data size varies depending on the thread count.
-   * See definition of LineartTriangleThread for details. */
-  ld->sizeof_triangle = lineart_triangle_size_get(ld);
+  ld->sizeof_triangle = sizeof(LineartTriangle);
 
   LineartData *shadow_rb = nullptr;
   LineartElementLinkNode *shadow_veln, *shadow_eeln;

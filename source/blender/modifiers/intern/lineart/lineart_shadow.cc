@@ -910,11 +910,11 @@ static void lineart_shadow_cast(LineartData *ld, bool transform_edge_cuts, bool 
 
   lineart_shadow_create_shadow_edge_array(ld, transform_edge_cuts, do_light_contour);
 
-  /* Keep it single threaded for now because the loop will write "done" pointers to triangles. */
+  /* Single threaded for now. */
+  const void **testing = ld->triangle_testing_for_thread(0);
   for (int edge_i = 0; edge_i < ld->shadow_edges_count; edge_i++) {
     LineartShadowEdge *sedge = &ld->shadow_edges[edge_i];
 
-    LineartTriangleThread *tri;
     double at_1, at_2;
     double fb_co_1[4], fb_co_2[4];
     double global_1[3], global_2[3];
@@ -923,27 +923,16 @@ static void lineart_shadow_cast(LineartData *ld, bool transform_edge_cuts, bool 
     LRT_EDGE_BA_MARCHING_BEGIN(sedge->fbc1, sedge->fbc2)
     {
       for (int i = 0; i < nba->triangle_count; i++) {
-        tri = reinterpret_cast<LineartTriangleThread *>(nba->linked_triangles[i]);
-        if (tri->testing_e[0] == reinterpret_cast<LineartEdge *>(sedge) ||
-            tri->base.mat_occlusion == 0 ||
-            lineart_edge_from_triangle(reinterpret_cast<LineartTriangle *>(tri),
-                                       sedge->e_ref,
-                                       ld->conf.allow_overlapping_edges))
+        LineartTriangle *tri = nba->linked_triangles[i];
+        if (testing[tri->index] == sedge || tri->mat_occlusion == 0 ||
+            lineart_edge_from_triangle(tri, sedge->e_ref, ld->conf.allow_overlapping_edges))
         {
           continue;
         }
-        tri->testing_e[0] = reinterpret_cast<LineartEdge *>(sedge);
+        testing[tri->index] = sedge;
 
-        if (lineart_shadow_cast_onto_triangle(ld,
-                                              reinterpret_cast<LineartTriangle *>(tri),
-                                              sedge,
-                                              &at_1,
-                                              &at_2,
-                                              fb_co_1,
-                                              fb_co_2,
-                                              global_1,
-                                              global_2,
-                                              &facing_light))
+        if (lineart_shadow_cast_onto_triangle(
+                ld, tri, sedge, &at_1, &at_2, fb_co_1, fb_co_2, global_1, global_2, &facing_light))
         {
           lineart_shadow_edge_cut(ld,
                                   sedge,
@@ -954,7 +943,7 @@ static void lineart_shadow_cast(LineartData *ld, bool transform_edge_cuts, bool 
                                   fb_co_1,
                                   fb_co_2,
                                   facing_light,
-                                  tri->base.target_reference);
+                                  tri->target_reference);
         }
       }
       LRT_EDGE_BA_MARCHING_NEXT(sedge->fbc1, sedge->fbc2);
