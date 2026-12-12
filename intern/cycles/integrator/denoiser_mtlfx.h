@@ -138,9 +138,6 @@ private:
     float upscale_factor;
   };
   
-  // This is here for testing. Eventually I'd like to load this from a real Metal
-  // file or somehow integrate with the Cycles kernel abstraction
-  
   inline static const char *texture_process_kernels = R"(
     #include <metal_stdlib>
     using namespace metal;
