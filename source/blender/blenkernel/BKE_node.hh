@@ -82,6 +82,9 @@ namespace compositor {
 class Context;
 class NodeOperation;
 }  // namespace compositor
+namespace rna {
+class StructBuilder;
+}  // namespace rna
 
 namespace ui {
 struct Layout;
@@ -155,7 +158,7 @@ using NodeBlendWriteFunction = void (*)(const bNodeTree &tree,
 using NodeBlendDataReadFunction = void (*)(bNodeTree &tree, bNode &node, BlendDataReader &reader);
 
 using SocketMakeNodesInputSrnaFunction = void (*)(const bNodeTree &tree,
-                                                  StructRNA &srna,
+                                                  rna::StructBuilder srna,
                                                   const bNodeTreeInterfaceSocket &io_socket,
                                                   nodes::GeneratedTreeSrnaData &r_generated);
 struct UpdatePropsOnInterfaceChangeParams {
@@ -1177,6 +1180,12 @@ inline bool socket_data_to_static_type(const eNodeSocketDatatype type, Fn &&fn)
  * \note ID user reference-counting and changing the `nodes_by_id` vector are up to the caller.
  */
 void node_free_node(bNodeTree *tree, bNode &node);
+
+/**
+ * Free the #NodeImageLayer storage of the output sockets of Image and Render Layers compositor
+ * nodes. That storage is only used by older files and for forward compatibility when writing.
+ */
+void node_free_legacy_socket_storage(bNode &node);
 
 /**
  * Iterate over all ID usages of the given node.

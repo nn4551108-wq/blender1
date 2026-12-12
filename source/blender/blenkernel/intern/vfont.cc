@@ -16,7 +16,6 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_ghash.hh"
 #include "BLI_listbase.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_string.hh"
@@ -179,6 +178,7 @@ IDTypeInfo IDType_ID_VF = {
     .init_data = vfont_init_data,
     .copy_data = vfont_copy_data,
     .free_data = vfont_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = nullptr,
     .foreach_cache = nullptr,

@@ -829,10 +829,9 @@ template<typename T> void IndexMask::to_indices(MutableSpan<T> r_indices) const
       exec_mode::grain_size(4096));
 }
 
-void IndexMask::set_bits(MutableBitSpan r_bits, const int64_t offset) const
+static void set_bits_serial(const IndexMask &mask, MutableBitSpan r_bits, const int64_t offset)
 {
-  BLI_assert(r_bits.size() >= this->min_array_size() + offset);
-  this->foreach_segment_optimized([&](const auto segment) {
+  mask.foreach_segment_optimized([&](const auto segment) {
     if constexpr (std::is_same_v<std::decay_t<decltype(segment)>, IndexRange>) {
       const IndexRange range = segment;
       const IndexRange shifted_range = range.shift(offset);
@@ -859,11 +858,48 @@ void IndexMask::set_bits(MutableBitSpan r_bits, const int64_t offset) const
   });
 }
 
+static void set_bits_aligned(const IndexMask &mask,
+                             MutableBitSpan r_bits,
+                             const int64_t offset,
+                             const bool reset_first)
+{
+  BLI_assert(r_bits.size() >= mask.min_array_size() + offset);
+  constexpr int64_t grain_size = 16384;
+  if (r_bits.size() < grain_size) {
+    if (reset_first) {
+      r_bits.reset_all();
+    }
+    set_bits_serial(mask, r_bits, offset);
+    return;
+  }
+  const int64_t total_offset = r_bits.bit_range().start() + offset;
+  threading::parallel_for_aligned(
+      r_bits.bit_range(), grain_size, bits::BitsPerInt, [&](const IndexRange bit_range) {
+        MutableBitSpan dst_bits(r_bits.data(), bit_range);
+        if (reset_first) {
+          dst_bits.reset_all();
+        }
+        const int64_t src_start = std::max<int64_t>(0, bit_range.start() - total_offset);
+        const int64_t src_end = bit_range.one_after_last() - total_offset;
+        if (src_end <= src_start) {
+          return;
+        }
+        const IndexMask sub_mask = mask.slice_content(
+            IndexRange::from_begin_end(src_start, src_end));
+        set_bits_serial(sub_mask, dst_bits, total_offset - bit_range.start());
+      });
+}
+
+void IndexMask::set_bits(MutableBitSpan r_bits, const int64_t offset) const
+{
+  if (!this->is_empty()) {
+    set_bits_aligned(*this, r_bits, offset, false);
+  }
+}
+
 void IndexMask::to_bits(MutableBitSpan r_bits, const int64_t offset) const
 {
-  BLI_assert(r_bits.size() >= this->min_array_size() + offset);
-  r_bits.reset_all();
-  this->set_bits(r_bits, offset);
+  set_bits_aligned(*this, r_bits, offset, true);
 }
 
 void IndexMask::to_bools(MutableSpan<bool> r_bools) const
@@ -1338,6 +1374,63 @@ template IndexMask IndexMask::from_grouped_indices(GroupedSpan<int32_t>,
 template IndexMask IndexMask::from_grouped_indices(GroupedSpan<int64_t>,
                                                    const IndexMask &,
                                                    LinearAllocator<> &);
+
+void foreach_group_with_indices(const IndexMask &mask,
+                                const OffsetIndices<int> groups,
+                                const FunctionRef<void(int group, const IndexMask &indices)> fn,
+                                const exec_mode::Mode mode)
+{
+  if (mask.is_empty()) {
+    return;
+  }
+  BLI_assert(mask.first() >= groups.data().first() && mask.last() < groups.data().last());
+  auto process_groups = [&](const IndexRange group_range) {
+    const IndexMask mask_in_groups = mask.slice_content(groups[group_range]);
+    if (mask_in_groups.is_empty()) {
+      return;
+    }
+    /* A group can span multiple segments, so the function is only called for a group once a part
+     * in another group starts. Most groups are contained in a single part, which can be passed
+     * to the function without the cost of slicing the mask using #IndexMaskFromSegment. */
+    IndexMaskFromSegment mask_from_segment;
+    int current_group = -1;
+    IndexMaskSegment current_part(0, {});
+    int64_t current_start_pos = 0;
+    auto flush = [&](const int64_t end_pos) {
+      if (current_start_pos + current_part.size() == end_pos) {
+        fn(current_group, mask_from_segment.update(current_part));
+      }
+      else {
+        fn(current_group, mask_in_groups.slice(current_start_pos, end_pos - current_start_pos));
+      }
+    };
+    foreach_segment_with_group(
+        mask_in_groups,
+        groups,
+        [&](const IndexMaskSegment part, const int64_t part_pos, const int group) {
+          if (group == current_group) {
+            return;
+          }
+          if (current_group != -1) {
+            flush(part_pos);
+          }
+          current_group = group;
+          current_part = part;
+          current_start_pos = part_pos;
+        });
+    flush(mask_in_groups.size());
+  };
+  if (mode.is_parallel) {
+    threading::parallel_for(groups.index_range(),
+                            mode.grain_size(4096),
+                            process_groups,
+                            threading::accumulated_task_sizes(
+                                [&](const IndexRange range) { return groups[range].size(); }));
+  }
+  else {
+    process_groups(groups.index_range());
+  }
+}
 
 IndexMask random_mask(const IndexMask &mask,
                       const int64_t universe_size,
