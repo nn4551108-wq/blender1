@@ -1308,6 +1308,31 @@ void BKE_curvemapping_evaluate_premulRGBF_ex(const CurveMapping *cumap,
   }
 }
 
+void BKE_curvemapping_evaluateRGBF_ex(const CurveMapping *cumap,
+                                      float vecout[3],
+                                      const float vecin[3],
+                                      const float black[3],
+                                      const float bwmul[3])
+{
+  const float r = (vecin[0] - black[0]) * bwmul[0];
+  const float g = (vecin[1] - black[1]) * bwmul[1];
+  const float b = (vecin[2] - black[2]) * bwmul[2];
+  const float balanced_color[3] = {r, g, b};
+
+  switch (cumap->tone) {
+    default:
+    case CURVE_TONE_STANDARD: {
+      BKE_curvemapping_evaluateRGBF(cumap, vecout, balanced_color);
+      break;
+    }
+    case CURVE_TONE_FILMLIKE: {
+      const float3 output = evaluate_film_like(cumap, balanced_color);
+      copy_v3_v3(vecout, output);
+      break;
+    }
+  }
+}
+
 void BKE_curvemapping_evaluate_premulRGBF(const CurveMapping *cumap,
                                           float vecout[3],
                                           const float vecin[3])
@@ -1639,10 +1664,13 @@ void BKE_histogram_update_sample_line(Histogram *hist,
 {
   int i, x, y;
 
-  int x1 = roundf(hist->co[0][0] * ibuf->x);
-  int x2 = roundf(hist->co[1][0] * ibuf->x);
-  int y1 = roundf(hist->co[0][1] * ibuf->y);
-  int y2 = roundf(hist->co[1][1] * ibuf->y);
+  const int2 display_offset = flag_is_set(ibuf->flags, ImBufFlags::HasDisplayWindow) ?
+                                  int2(ibuf->display_offset) :
+                                  int2(0.0f);
+  int x1 = roundf(hist->co[0][0] * ibuf->x) - display_offset.x;
+  int x2 = roundf(hist->co[1][0] * ibuf->x) - display_offset.x;
+  int y1 = roundf(hist->co[0][1] * ibuf->y) - display_offset.y;
+  int y2 = roundf(hist->co[1][1] * ibuf->y) - display_offset.y;
 
   std::optional<ColormanageProcessor> cm_processor;
 

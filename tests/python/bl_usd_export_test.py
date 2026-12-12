@@ -842,45 +842,56 @@ class USDExportTest(AbstractUSDTest):
 
         stage = Usd.Stage.Open(str(export_path))
 
+        # All exported meshes should have just their original 8 faces
+        expected_face_count = 8
+
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/uv_smooth_none_boundary_smooth_all/mesh1"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'all')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeOnly')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/uv_smooth_corners_boundary_smooth_all/mesh2"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'cornersOnly')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeOnly')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/uv_smooth_corners_junctions_boundary_smooth_all/mesh3"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'cornersPlus1')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeOnly')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/uv_smooth_corners_junctions_concave_boundary_smooth_all/mesh4"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'cornersPlus2')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeOnly')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/uv_smooth_boundaries_boundary_smooth_all/mesh5"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'boundaries')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeOnly')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/uv_smooth_all_boundary_smooth_all/mesh6"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'none')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeOnly')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/uv_smooth_boundaries_boundary_smooth_keep/mesh7"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'boundaries')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeAndCorner')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/simple/simple"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'bilinear')
         self.assertEqual(mesh.GetFaceVaryingLinearInterpolationAttr().Get(), 'boundaries')
         self.assertEqual(mesh.GetInterpolateBoundaryAttr().Get(), 'edgeOnly')
+        self.assertEqual(len(mesh.GetFaceVertexCountsAttr().Get()), expected_face_count)
 
         mesh = UsdGeom.Mesh(stage.GetPrimAtPath("/root/crease_verts/crease_verts"))
         self.assertEqual(mesh.GetSubdivisionSchemeAttr().Get(), 'catmullClark')
@@ -1127,6 +1138,14 @@ class USDExportTest(AbstractUSDTest):
         self.assertEqual(loc_samples, [])
         self.assertEqual(rot_samples, [1.0, 2.0, 3.0])
         self.assertEqual(scale_samples, [])
+
+        # Validate skinning method
+        prim_side_a = stage.GetPrimAtPath("/root/Armature2/side_a/side_a")
+        prim_side_b = stage.GetPrimAtPath("/root/Armature2/side_b/side_b")
+        prim_skel_side_a = UsdSkel.BindingAPI(prim_side_a)
+        prim_skel_side_b = UsdSkel.BindingAPI(prim_side_b)
+        self.assertEqual(prim_skel_side_a.GetSkinningMethodAttr().Get(), "classicLinear")
+        self.assertEqual(prim_skel_side_b.GetSkinningMethodAttr().Get(), "dualQuaternion")
 
         # Validate the shape key animation
         prim = stage.GetPrimAtPath("/root/cube_anim_keys")
