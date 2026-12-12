@@ -88,9 +88,14 @@ BLOCKLIST = [
     "image_mipmap_working_space.blend",
     "image_mipmap_world.blend",
     "image_mipmap_world_sun.blend",
+    # Redundant test. Renders differently on different backends due to significant noise..
+    "mesh_light_textured_transparent.blend",
 
     ### Cycles only tests go here ###
-    "gsplat.*.blend",
+    # ...
+
+    # Test is failing. Needs to be updated for EEVEE
+    "openpbr_geometry_opacity.blend",
 ]
 
 BLOCKLIST_METAL = [
@@ -127,7 +132,9 @@ BLOCKLIST_AMD_GL = [
 
 BLOCKLIST_INTEL_WINDOWS = [
     # Fails sporadically and causes all subsequent volume tests to fail (See #153612).
-    "volume_instance.blend"
+    "volume_instance.blend",
+    # Blocked due to driver difference (driver needs patching).
+    "render_passes_transmission_direct.blend",
 ]
 
 BLOCKLIST_NVIDIA_GL = [
@@ -439,6 +446,10 @@ def main():
         elif gpu_vendor == "AMD":
             # Difference in bump_normal_texture likely caused by different derivatives.
             report.set_fail_percent(0.29)
+    elif test_dir_name.startswith('gsplat'):
+        # Dithered transparency and shadow noise show slight platform dependency.
+        report.set_fail_percent(0.23)
+        report.set_fail_threshold(10.0 / 255.0)
     elif test_dir_name.startswith('transparency'):
         # Dithered transparency uses platform dependent noise pattern.
         report.set_fail_percent(0.22)

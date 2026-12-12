@@ -22,6 +22,7 @@
 #include "ED_space_api.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -412,8 +413,12 @@ void NODE_OT_backimage_zoom(wmOperatorType *ot)
   ot->flag = OPTYPE_BLOCKING;
 
   /* internal */
-  RNA_def_float(ot->srna, "factor", 1.2f, 0.0f, 10.0f, "Factor", "", 0.0f, 10.0f);
-  RNA_def_boolean(ot->srna, "use_mouse_pos", true, "Use Mouse Position", "Zoom to mouse position");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("factor").label("Factor").default_value(1.2f).range(0.0f, 10.0f).step(1);
+  srna.add_bool("use_mouse_pos")
+      .label("Use Mouse Position")
+      .description("Zoom to mouse position")
+      .default_value(true);
 }
 
 /** \} */
@@ -579,6 +584,12 @@ bool ED_space_node_color_sample(
   fx = (bufx > 0.0f ? (float(mval[0]) - 0.5f * region->winx - snode->xof) / bufx + 0.5f : 0.0f);
   fy = (bufy > 0.0f ? (float(mval[1]) - 0.5f * region->winy - snode->yof) / bufy + 0.5f : 0.0f);
 
+  if (flag_is_set(ibuf->flags, ImBufFlags::HasDisplayWindow)) {
+    const float2 normalized_offset = float2(ibuf->display_offset) / float2(ibuf->x, ibuf->y);
+    fx -= normalized_offset.x;
+    fy -= normalized_offset.y;
+  }
+
   if (fx >= 0.0f && fy >= 0.0f && fx < 1.0f && fy < 1.0f) {
     const float *fp;
     const uchar *cp;
@@ -636,6 +647,12 @@ static void sample_apply(bContext *C, wmOperator *op, const wmEvent *event)
                       0.0f);
   fy = (bufy > 0.0f ? (float(event->mval[1]) - 0.5f * region->winy - snode->yof) / bufy + 0.5f :
                       0.0f);
+
+  if (flag_is_set(ibuf->flags, ImBufFlags::HasDisplayWindow)) {
+    const float2 normalized_offset = float2(ibuf->display_offset) / float2(ibuf->x, ibuf->y);
+    fx -= normalized_offset.x;
+    fy -= normalized_offset.y;
+  }
 
   if (fx >= 0.0f && fy >= 0.0f && fx < 1.0f && fy < 1.0f) {
     const float *fp;

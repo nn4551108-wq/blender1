@@ -12,6 +12,8 @@
 
 #include "BKE_editmesh.hh"
 #include "BKE_mesh_types.hh"
+#include "BKE_object.hh"
+#include "BKE_scene.hh"
 #include "BKE_view3d_runtime.hh"
 
 #include "BLI_math_matrix_c.hh"
@@ -137,9 +139,10 @@ struct Instance : public DrawEngine {
       state |= DRW_STATE_CLIP_PLANES;
     }
 
-    if (draw_ctx->v3d->shading.flag & V3D_SHADING_BACKFACE_CULLING &&
-        draw_ctx->v3d->shading.type == OB_SOLID)
-    {
+    eRenderEngineUseBackfaceCulling use_backface_culling = draw::overlay::get_use_backface_culling(
+        draw_ctx->v3d, draw_ctx->rv3d, draw_ctx->scene);
+
+    if (use_backface_culling == RE_USE_BACKFACE_CULLING_ALL) {
       state |= DRW_STATE_CULL_BACK;
     }
 
@@ -251,10 +254,19 @@ struct Instance : public DrawEngine {
     ElemIndexRanges ranges{};
     ranges.total = IndexRange::from_begin_size(initial_index, 0);
 
-    BM_mesh_elem_table_ensure(const_cast<BMesh *>(bm), BM_VERT | BM_EDGE | BM_FACE);
+    /* Select IDs number the elements of the mesh being edited, so the counts have to come from
+     * before modifiers rather than from the evaluated mesh. */
+    const Mesh &mesh_orig = *BKE_object_get_pre_modified_mesh(ob);
+    const int verts_num = bm ? bm->totvert : mesh_orig.verts_num;
+    const int edges_num = bm ? bm->totedge : mesh_orig.edges_num;
+    const int faces_num = bm ? bm->totface : mesh_orig.faces_num;
+
+    if (bm) {
+      BM_mesh_elem_table_ensure(const_cast<BMesh *>(bm), BM_VERT | BM_EDGE | BM_FACE);
+    }
 
     if (select_mode & SCE_SELECT_FACE) {
-      ranges.face = alloc_range(ranges.total, bm->totface);
+      ranges.face = alloc_range(ranges.total, faces_num);
 
       Batch *geom_faces = DRW_mesh_batch_cache_get_triangles_with_select_id(mesh);
       PassSimple::Sub *face_sub = select_face_flat;
@@ -279,7 +291,7 @@ struct Instance : public DrawEngine {
 
     /* Unlike faces, only draw edges if edge select mode. */
     if (select_mode & SCE_SELECT_EDGE) {
-      ranges.edge = alloc_range(ranges.total, bm->totedge);
+      ranges.edge = alloc_range(ranges.total, edges_num);
 
       Batch *geom_edges = DRW_mesh_batch_cache_get_edges_with_select_id(mesh);
       select_edge->push_constant("offset", int(ranges.edge.start()));
@@ -288,7 +300,7 @@ struct Instance : public DrawEngine {
 
     /* Unlike faces, only verts if vert select mode. */
     if (select_mode & SCE_SELECT_VERTEX) {
-      ranges.vert = alloc_range(ranges.total, bm->totvert);
+      ranges.vert = alloc_range(ranges.total, verts_num);
 
       Batch *geom_verts = DRW_mesh_batch_cache_get_verts_with_select_id(mesh);
       select_vert->push_constant("offset", int(ranges.vert.start()));
