@@ -5584,10 +5584,9 @@ static void grease_pencil_stroke_boolean_ui(bContext *C, wmOperator *op)
 
   if (ELEM(boolean_mode, boolean::Operation::Difference, boolean::Operation::Intersect)) {
     layout.prop(&ptr, "flip", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "keep_caps", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "separate_islands", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
-
-  layout.prop(&ptr, "keep_caps", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(&ptr, "separate_islands", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
 static void GREASE_PENCIL_OT_stroke_boolean(wmOperatorType *ot)
@@ -5622,16 +5621,25 @@ static void GREASE_PENCIL_OT_stroke_boolean(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_enum(ot->srna,
-               "boolean_mode",
-               prop_boolean_modes,
-               int(boolean::Operation::Union),
-               "Boolean Mode",
-               "Mode of the boolean operation");
-  RNA_def_boolean(ot->srna, "flip", false, "Flip", "Reverse which strokes are acting");
-  RNA_def_boolean(ot->srna, "keep_caps", false, "Keep Caps", "The keep same caps");
-  RNA_def_boolean(
-      ot->srna, "separate_islands", true, "Separate Islands", "Separate unconnected fills");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("boolean_mode")
+                 .label("Boolean Mode")
+                 .description("Mode of the boolean operation")
+                 .items(prop_boolean_modes)
+                 .default_value(int(boolean::Operation::Union))
+                 .skip_save();
+  srna.add_bool("flip")
+      .label("Flip")
+      .description("Reverse which strokes are acting")
+      .default_value(false);
+  srna.add_bool("keep_caps")
+      .label("Keep Caps")
+      .description("The keep same start and end caps")
+      .default_value(false);
+  srna.add_bool("separate_islands")
+      .label("Separate Islands")
+      .description("Separate unconnected fills")
+      .default_value(true);
 }
 
 /** \} */
