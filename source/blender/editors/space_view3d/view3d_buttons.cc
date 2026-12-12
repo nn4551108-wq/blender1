@@ -139,6 +139,7 @@ struct CurvesDataPanelState {
   float u_scale;
   float aspect_ratio;
   int8_t stroke_type;
+  int layer_index;
 };
 
 /**
@@ -852,6 +853,7 @@ struct CurvesSelectionStatus {
   StatusValue<float> u_scale;
   StatusValue<float> aspect_ratio;
   StatusValue<int> stroke_type;
+  StatusValue<int> layer_index;
 
   static CurvesSelectionStatus sum(const CurvesSelectionStatus &a, const CurvesSelectionStatus &b)
   {
@@ -874,6 +876,7 @@ struct CurvesSelectionStatus {
         StatusValue<float>::sum(a.u_scale, b.u_scale),
         StatusValue<float>::sum(a.aspect_ratio, b.aspect_ratio),
         StatusValue<int>::sum(a.stroke_type, b.stroke_type),
+        StatusValue<int>::sum(a.layer_index, b.layer_index),
     };
   }
 };
@@ -962,7 +965,7 @@ static StatusValue<T> init_status_from_attribute(const blender::VArray<T> &attri
 }
 
 static CurvesSelectionStatus init_grease_pencil_selection_status(
-    const blender::bke::CurvesGeometry &curves)
+    const blender::bke::CurvesGeometry &curves, const int layer_index)
 {
   using namespace blender;
   using namespace ed::curves;
@@ -1015,6 +1018,9 @@ static CurvesSelectionStatus init_grease_pencil_selection_status(
                              }),
       selection,
       int(bke::greasepencil::StrokeType::Stroke));
+
+  status.layer_index = init_status_from_attribute(
+      VArray<int>::from_single(layer_index, curves.curves_num()), selection, layer_index);
 
   return status;
 }
@@ -3260,7 +3266,8 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
           for (const int drawing : range) {
             const bke::CurvesGeometry &curves = drawings[drawing].drawing.strokes();
             value = CurvesSelectionStatus::sum(value, init_curves_selection_status(curves));
-            value = CurvesSelectionStatus::sum(value, init_grease_pencil_selection_status(curves));
+            value = CurvesSelectionStatus::sum(
+                value, init_grease_pencil_selection_status(curves, drawings[drawing].layer_index));
           }
           return value;
         },
@@ -3306,6 +3313,7 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
   current.aspect_ratio = math::safe_divide(status.aspect_ratio.value_sum,
                                            float(status.curve_count));
   current.stroke_type = math::safe_divide(status.stroke_type.value_sum, status.curve_count);
+  current.layer_index = math::safe_divide(status.layer_index.value_sum, status.curve_count);
 
   modified = current;
 
@@ -3416,6 +3424,8 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
   }
 
   if (ob->type == OB_GREASE_PENCIL) {
+    const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob->data);
+
     add_labeled_field(IFACE_("Fill Opacity"),
                       is_equal(status.fill_opacity.value_max * status.curve_count,
                                status.fill_opacity.value_sum),
@@ -3540,6 +3550,37 @@ static void view3d_panel_curve_data(const bContext *C, Panel *panel)
                         button_func_set(but, handle_curves_aspect_ratio, nullptr, nullptr);
                         return but;
                       });
+
+    add_labeled_field(
+        IFACE_("Layer"),
+        status.layer_index.value_max * status.curve_count == status.layer_index.value_sum,
+        [&]() {
+          ui::Button *but;
+
+          const Span<const bke::greasepencil::Layer *> layers = grease_pencil.layers();
+
+          StringRef name;
+
+          if (modified.layer_index < layers.size()) {
+            if (const bke::greasepencil::Layer *layer = layers[modified.layer_index]) {
+              name = layer->base.name;
+            }
+          }
+
+          wmOperatorType *ot = WM_operatortype_find("GREASE_PENCIL_OT_move_to_layer", true);
+          but = uiDefButO_ptr(block,
+                              ui::ButtonType::But,
+                              ot,
+                              wm::OpCallContext::InvokeRegionWin,
+                              CTX_IFACE_(BLT_I18NCONTEXT_ID_GPENCIL, name),
+                              0,
+                              0,
+                              butw,
+                              buth,
+                              TIP_("Layer of select curves"));
+
+          return but;
+        });
   }
 }
 
