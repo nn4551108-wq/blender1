@@ -31,11 +31,11 @@ enum class GeometryNodesInputType {
   BuiltinClosure = 4,
 };
 
-extern const EnumPropertyItem geometry_nodes_input_type_items_fallback[];
-extern const EnumPropertyItem geometry_nodes_input_type_items_value[];
-extern const EnumPropertyItem geometry_nodes_input_type_items_value_or_attribute[];
-extern const EnumPropertyItem geometry_nodes_input_type_items_value_or_attribute_or_layer[];
-extern const EnumPropertyItem geometry_nodes_input_type_items_fallback_or_builtin_closure[];
+extern const Span<EnumPropertyItem> geometry_nodes_input_type_items_fallback;
+extern const Span<EnumPropertyItem> geometry_nodes_input_type_items_value;
+extern const Span<EnumPropertyItem> geometry_nodes_input_type_items_value_or_attribute;
+extern const Span<EnumPropertyItem> geometry_nodes_input_type_items_value_or_attribute_or_layer;
+extern const Span<EnumPropertyItem> geometry_nodes_input_type_items_fallback_or_builtin_closure;
 
 void geometry_nodes_property_update(Main *bmain, Scene *scene, PointerRNA *ptr);
 
