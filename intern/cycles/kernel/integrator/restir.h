@@ -1251,6 +1251,8 @@ ccl_debug_printf("POST-FOLD current->reservoir: W=%f L=%f M=%d\n",
   return added_neighbors > 0;
 }
 
+// !!!: The history's gather point x2 is a world-space position reused without re-tracing, so on
+// fast-moving geometry it smears the object (a faint motion-blur look in the Indirect passes).
 /* Temporal reuse of the GI reservoir. Merges the previous frame's final reservoir at the
  * reprojected pixel into this sample's own reservoir, before the spatial stage. The history
  * sample is assumed visible from this pixel. */
@@ -1379,13 +1381,15 @@ ccl_device_noinline void integrator_restir_temporal_gi(
 
   RNGState rng_state;
   path_state_rng_load(state, &rng_state);
-  const float rand = path_state_rng_1D(kg, &rng_state, PRNG_TEMPORAL_GI);
+  // const float rand = path_state_rng_1D(kg, &rng_state, PRNG_TEMPORAL_GI); // ???: Use value 15 for PRNG_TEMPORAL_GI instead of branched below?
+  const float rand = path_branched_rng_1D(kg, &rng_state, 2, 3, PRNG_TEMPORAL_DI); /* Identical for both DI & GI. */
+
   global_reservoir_add_reservoir(&merged, history, rand, history_target, jacobian);
 
 if (merged.total_weight > 0) {
 ccl_debug_printf(
     "integrator_restir_temporal_gi(): pixel=%u: history_M=%d: history_age=%d: jacobian=%f: "
-    "history_target=%f: canonical_target=%f: merged_M=%d: merged_weight=%f\n",
+    "history_target=%f: canonical_target=%f: merged_M=%d: merged_weight=%f: merged_age=%d\n",
     render_pixel_index,
     history.M,
     history.age,
@@ -1393,7 +1397,8 @@ ccl_debug_printf(
     (double)history_target,
     (double)canonical_target,
     merged.M,
-    (double)merged.total_weight);
+    (double)merged.total_weight,
+    merged.age);
 }
 
   film_write_pass_reservoir_pt(kg, state, &merged, render_buffer, /*write_prev=*/false);

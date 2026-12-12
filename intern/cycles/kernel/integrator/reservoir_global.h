@@ -201,9 +201,6 @@ ccl_device_inline void global_reservoir_add_reservoir(ccl_private GlobalReservoi
   /* Every merged reservoir counts its candidates, including those that found no light. */
   const int other_M = min(other.M, RESTIR_GI_SPATIAL_M_CAP);
   reservoir->M += other_M;
-  /* Age must follow the surviving sample, so a fresh canonical resets it & a reused 
-   * history sample keeps counting. */
-  reservoir->age = other.age;
 
   if (global_reservoir_is_empty(&other)) {
 ccl_debug_printf("global_reservoir_add_reservoir() early returned! other res is empty!\n\n");
@@ -220,13 +217,16 @@ ccl_debug_printf("global_reservoir_add_reservoir() early returned! other res is 
     reservoir->x2_N = other.x2_N;
     /* Kept for the checks that need a positive scatter pdf. */
     reservoir->pdf = other.pdf;
+    /* Age follows the surviving sample, so a fresh canonical resets it and
+     * a reused history sample keeps counting. */
+    reservoir->age = other.age;
   }
 }
 
 ccl_device_inline bool restir_unpack_reservoir_pt(KernelGlobals kg,
                                                   ccl_private GlobalReservoir *reservoir,
                                                   ccl_global const float *buffer)
-{ 
+{
   PROFILING_INIT(kg, PROFILING_RESTIR_RESERVOIR_PASSES);
 
   reservoir->x2_P = make_float3(kernel_read_pass_float(buffer + RESTIR_PT_X2_P),
