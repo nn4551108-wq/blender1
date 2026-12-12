@@ -586,15 +586,7 @@ set(SHADER_SRC_OVERLAY
 )
 
 set(SHADER_SRC_IMAGE
-  engines/image/shaders/infos/engine_image_infos.hh
-
-  engines/image/shaders/image_engine_color_frag.glsl
-  engines/image/shaders/image_engine_color_vert.glsl
-  engines/image/shaders/image_engine_depth_frag.glsl
-  engines/image/shaders/image_engine_depth_vert.glsl
-  engines/image/shaders/image_engine_image_frag.glsl
-  engines/image/shaders/image_engine_image_tiled_frag.glsl
-  engines/image/shaders/image_engine_lib.glsl
+  engines/image/shaders/image_engine.bsl.hh
 
   engines/image/image_shader_shared.hh
 )
@@ -698,7 +690,6 @@ set(GLSL_INC
   engines/select/shaders/infos
   engines/image
   engines/image/shaders
-  engines/image/shaders/infos
 
   intern
   intern/shaders
