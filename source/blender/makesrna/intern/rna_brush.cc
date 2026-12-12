@@ -401,8 +401,7 @@ static const EnumPropertyItem rna_enum_gpencil_auto_boolean_mode_items[] = {
      "FLATTEN_WITH_UNION",
      0,
      "Flatten with union",
-     "Remove all fills under the newly drawn fill and join with any of the same color"},
-    {0, nullptr, 0, nullptr, nullptr}};
+     "Remove all fills under the newly drawn fill and join with any of the same color"}};
 
 static const EnumPropertyItem rna_enum_gpencil_brush_modes_items[] = {
     {GP_BRUSH_MODE_ACTIVE, "ACTIVE", 0, "Active", "Use current mode"},
@@ -2136,6 +2135,14 @@ static void rna_def_gpencil_options(BlenderRNA *brna)
       .default_value(false)
       .label("Outline")
       .description("Convert stroke to outline")
+      .animatable(false)
+      .update("rna_BrushGpencilSettings_update");
+
+  srna.add_bool("use_settings_auto_boolean")
+      .sdna("flag", GP_BRUSH_AUTO_BOOLEAN)
+      .default_value(false)
+      .label("Auto-Boolean")
+      .description("Apply a boolean operation on the newly drawn fills")
       .animatable(false)
       .update("rna_BrushGpencilSettings_update");
 
