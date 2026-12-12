@@ -29,6 +29,7 @@ from bl_ui.properties_paint_common import (
 from bl_ui.properties_grease_pencil_common import (
     AnnotationDataPanel,
 )
+from bl_ui.space_time import playback_controls
 from bl_ui.space_toolsystem_common import (
     ToolActivePanelHelper,
 )
@@ -80,6 +81,8 @@ class IMAGE_MT_view(Menu):
         layout.prop(sima, "show_region_tool_header")
         layout.prop(sima, "show_region_asset_shelf")
         layout.prop(sima, "show_region_hud")
+        if sima.render_scene and len(context.screen.areas) == 1:
+            layout.prop(sima, "show_region_footer", text="Playback Controls")
 
         layout.separator()
 
@@ -798,6 +801,14 @@ class _draw_tool_settings_context_mode:
             return
 
         brush_basic_texpaint_settings(layout, context, brush, compact=True)
+
+
+class IMAGE_HT_playback_controls(Header):
+    bl_space_type = 'IMAGE_EDITOR'
+    bl_region_type = 'FOOTER'
+
+    def draw(self, context):
+        playback_controls(self.layout, context, animation_editing=False)
 
 
 class IMAGE_HT_header(Header):
@@ -1913,6 +1924,7 @@ classes = (
     IMAGE_MT_view_pie,
     IMAGE_HT_tool_header,
     IMAGE_HT_header,
+    IMAGE_HT_playback_controls,
     IMAGE_MT_editor_menus,
     IMAGE_PT_active_tool,
     IMAGE_PT_mask,

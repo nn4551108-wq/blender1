@@ -72,6 +72,10 @@ eImageRenderStage BKE_image_space_render_stage(const SpaceImage *sima);
  */
 bool BKE_image_space_shows_render_snapshot(const SpaceImage *sima);
 /**
+ * Test if a Render Viewer shows the Animation Output slot, which changes with the current frame.
+ */
+bool BKE_image_space_shows_animation_output(const SpaceImage *sima);
+/**
  * Test if a Render Viewer shows a compositor viewer, rather than an output.
  */
 bool BKE_image_space_shows_viewer(const SpaceImage *sima);

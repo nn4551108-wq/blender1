@@ -37,7 +37,7 @@ class TIME_PT_playhead_snapping(Panel):
             col.prop(tool_settings, "snap_playhead_second_step")
 
 
-def playback_controls(layout, context):
+def playback_controls(layout, context, *, animation_editing=True):
     st = context.space_data
     is_sequencer = st.type == 'SEQUENCE_EDITOR'
 
@@ -48,10 +48,13 @@ def playback_controls(layout, context):
     if not scene:
         return
 
-    layout.popover(
-        panel="TIME_PT_playback",
-        text="Playback",
-    )
+    if not animation_editing:
+        tool_settings = None
+    else:
+        layout.popover(
+            panel="TIME_PT_playback",
+            text="Playback",
+        )
 
     layout.separator_spacer()
 
@@ -69,7 +72,8 @@ def playback_controls(layout, context):
     row = layout.row(align=True)
     row.operator("screen.frame_jump", text="", icon='REW').end = False
     row.operator("screen.time_jump", text="", icon='FRAME_PREV').backward = True
-    row.operator("screen.keyframe_jump", text="", icon='PREV_KEYFRAME').next = False
+    if animation_editing:
+        row.operator("screen.keyframe_jump", text="", icon='PREV_KEYFRAME').next = False
 
     if not screen.is_animation_playing:
         # if using JACK and A/V sync:
@@ -87,7 +91,8 @@ def playback_controls(layout, context):
         row.operator("screen.animation_pause", text="", icon='PAUSE')
         row.scale_x = 1
 
-    row.operator("screen.keyframe_jump", text="", icon='NEXT_KEYFRAME').next = True
+    if animation_editing:
+        row.operator("screen.keyframe_jump", text="", icon='NEXT_KEYFRAME').next = True
     row.operator("screen.time_jump", text="", icon='FRAME_NEXT').backward = False
     row.operator("screen.frame_jump", text="", icon='FF').end = True
 
@@ -109,6 +114,9 @@ def playback_controls(layout, context):
         else:
             row.scale_x = 0.95
             row.prop(scene, "frame_current", text="")
+
+        if not animation_editing:
+            return
 
         row = layout.row(align=True)
         row.prop(scene, "use_preview_range", text="", toggle=True)

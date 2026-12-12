@@ -86,6 +86,15 @@ bool BKE_image_space_shows_render_snapshot(const SpaceImage *sima)
   return !BKE_render_slot_active_in_renderer(scene) && !BKE_render_slot_is_animation(scene, slot);
 }
 
+bool BKE_image_space_shows_animation_output(const SpaceImage *sima)
+{
+  const Scene *scene = sima->iuser_scene;
+  if (!(sima->flag & SI_RENDER_VIEWER) || scene == nullptr) {
+    return false;
+  }
+  return BKE_render_slot_is_animation(scene, BKE_render_slot_active_index(scene));
+}
+
 bool BKE_image_space_shows_viewer(const SpaceImage *sima)
 {
   if (!(sima->flag & SI_RENDER_VIEWER) || sima->iuser_scene == nullptr ||

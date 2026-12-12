@@ -174,6 +174,13 @@ static SpaceLink *image_create(const ScrArea * /*area*/, const Scene * /*scene*/
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_BOTTOM : RGN_ALIGN_TOP;
   region->flag = RGN_FLAG_HIDDEN | RGN_FLAG_HIDDEN_BY_USER;
 
+  /* footer */
+  region = BKE_area_region_new();
+
+  BLI_addtail(&simage->regionbase, region);
+  region->regiontype = RGN_TYPE_FOOTER;
+  region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_TOP : RGN_ALIGN_BOTTOM;
+
   /* buttons/list view */
   region = BKE_area_region_new();
 
@@ -1208,6 +1215,39 @@ static void image_tools_header_region_draw(const bContext *C, ARegion *region)
           ui::ButtonSectionsAlign::Bottom);
 }
 
+/************************* footer region **************************/
+
+static void image_footer_region_listener(const wmRegionListenerParams *params)
+{
+  ARegion *region = params->region;
+  const wmNotifier *wmn = params->notifier;
+
+  switch (wmn->category) {
+    case NC_SCREEN:
+      if (wmn->data == ND_ANIMPLAY) {
+        ED_region_tag_redraw(region);
+      }
+      break;
+    case NC_SCENE:
+      if (wmn->data == ND_FRAME) {
+        ED_region_tag_redraw(region);
+      }
+      break;
+  }
+}
+
+/**
+ * Playback controls for the animation slot of the Render Viewer. Only when it's the only editor
+ * in the window, like a render window or the animation player. A workspace may have a timeline.
+ */
+static bool image_footer_region_poll(const RegionPollParams *params)
+{
+  if (!params->screen->areabase.is_single()) {
+    return false;
+  }
+  return BKE_image_space_shows_animation_output(params->area->spacedata.first_as<SpaceImage>());
+}
+
 /************************* header region **************************/
 
 /* add handlers, stuff you only do once or on area/region changes */
@@ -1492,6 +1532,17 @@ void ED_spacetype_image()
   art->init = image_header_region_init;
   art->draw = image_tools_header_region_draw;
   art->message_subscribe = ED_area_do_mgs_subscribe_for_tool_header;
+  BLI_addhead(&st->regiontypes, art);
+
+  /* regions: footer */
+  art = MEM_new_zeroed<ARegionType>("spacetype image footer region");
+  art->regionid = RGN_TYPE_FOOTER;
+  art->prefsizey = HEADERY;
+  art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_VIEW2D | ED_KEYMAP_FRAMES | ED_KEYMAP_FOOTER;
+  art->listener = image_footer_region_listener;
+  art->poll = image_footer_region_poll;
+  art->init = image_header_region_init;
+  art->draw = image_header_region_draw;
   BLI_addhead(&st->regiontypes, art);
 
   /* regions: header */

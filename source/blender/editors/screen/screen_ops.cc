@@ -44,6 +44,7 @@
 #include "BKE_fcurve.hh"
 #include "BKE_global.hh"
 #include "BKE_icons.hh"
+#include "BKE_image_render.hh"
 #include "BKE_layer.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_library.hh"
@@ -6354,10 +6355,26 @@ static void SCREEN_OT_region_context_menu(wmOperatorType *ot)
  * Animation Step.
  * \{ */
 
+/**
+ * Render Viewers showing the Animation Output slot change with the frame, like image sequences.
+ * Redraw all their regions also when playback started from them, like from the playback controls
+ * of a render window.
+ */
+static bool render_viewer_match_with_redraws(const ScrArea *area,
+                                             const eScreen_Redraws_Flag redraws,
+                                             const bool is_playback_area)
+{
+  if (!BKE_image_space_shows_animation_output(area->spacedata.first_as<SpaceImage>())) {
+    return false;
+  }
+  return (redraws & TIME_ALL_IMAGE_WIN) || is_playback_area;
+}
+
 static bool match_region_with_redraws(const ScrArea *area,
                                       eRegion_Type regiontype,
                                       eScreen_Redraws_Flag redraws,
-                                      bool from_anim_edit)
+                                      bool from_anim_edit,
+                                      const bool is_playback_area)
 {
   const eSpace_Type spacetype = eSpace_Type(area->spacetype);
   if (regiontype == RGN_TYPE_WINDOW) {
@@ -6400,6 +6417,9 @@ static bool match_region_with_redraws(const ScrArea *area,
         if ((redraws & TIME_ALL_IMAGE_WIN) || from_anim_edit) {
           return true;
         }
+        if (render_viewer_match_with_redraws(area, redraws, is_playback_area)) {
+          return true;
+        }
         break;
       case SPACE_CLIP:
         if ((redraws & TIME_CLIPS) || from_anim_edit) {
@@ -6435,11 +6455,19 @@ static bool match_region_with_redraws(const ScrArea *area,
       SpaceAction *saction = area->spacedata.first_as<SpaceAction>();
       return saction->mode == SACTCONT_TIMELINE;
     }
+    /* Render Viewers show where the frame comes from in the header. */
+    if (spacetype == SPACE_IMAGE) {
+      return render_viewer_match_with_redraws(area, redraws, is_playback_area);
+    }
   }
   else if (regiontype == RGN_TYPE_FOOTER) {
     /* The footer region in animation editors shows the current frame. */
     if (ELEM(spacetype, SPACE_ACTION, SPACE_GRAPH, SPACE_SEQ, SPACE_NLA)) {
       return true;
+    }
+    /* Render Viewers show playback controls in the footer. */
+    if (spacetype == SPACE_IMAGE) {
+      return render_viewer_match_with_redraws(area, redraws, is_playback_area);
     }
   }
   else if (regiontype == RGN_TYPE_PREVIEW) {
@@ -6788,6 +6816,9 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
     bScreen *win_screen = WM_window_get_active_screen(&window);
 
     for (ScrArea &area : win_screen->areabase) {
+      const bool is_playback_area = sad->region &&
+                                    BLI_findindex(&area.regionbase, sad->region) != -1;
+
       for (ARegion &region : area.regionbase) {
         bool redraw = false;
         if (&region == sad->region) {
@@ -6796,7 +6827,8 @@ static wmOperatorStatus screen_animation_step_invoke(bContext *C,
         else if (match_region_with_redraws(&area,
                                            eRegion_Type(region.regiontype),
                                            eScreen_Redraws_Flag(sad->redraws),
-                                           sad->from_anim_edit))
+                                           sad->from_anim_edit,
+                                           is_playback_area))
         {
           redraw = true;
         }
