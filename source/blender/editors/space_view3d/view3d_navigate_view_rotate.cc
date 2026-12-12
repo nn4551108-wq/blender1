@@ -377,6 +377,10 @@ const ViewOpsType *view3d_rotate_nav_type_get(const RegionView3D *rv3d, const wm
     /* No pan equivalent. */
     return nullptr;
   }
+  if (rv3d->persp != RV3D_CAMOB) {
+    /* Outside the camera view, do nothing when the rotation is locked. */
+    return nullptr;
+  }
   /* The view rotation is locked, pan instead of doing nothing. */
   return &ViewOpsType_move;
 }

@@ -953,6 +953,31 @@ void viewops_data_free(bContext *C, ViewOpsData *vod)
 /** \name Generic View Operator Utilities
  * \{ */
 
+void view3d_smooth_view_from_camera(
+    bContext *C, View3D *v3d, ARegion *region, const float quat[4], const int smooth_viewtx)
+{
+  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+
+  float ofs[3], dist;
+
+  copy_v3_v3(ofs, rv3d->ofs);
+  dist = rv3d->dist;
+
+  /* So we animate _from_ the camera location. */
+  Object *camera_eval = DEG_get_evaluated(CTX_data_ensure_evaluated_depsgraph(C), v3d->camera);
+  ED_view3d_from_object(camera_eval, rv3d->ofs, nullptr, &rv3d->dist, 0.0f, nullptr);
+
+  V3D_SmoothParams sview = {nullptr};
+  sview.camera_old = camera_eval;
+  sview.ofs = ofs;
+  sview.quat = quat;
+  sview.dist = &dist;
+  /* No undo because this switches to/from camera. */
+  sview.undo_str = nullptr;
+
+  ED_view3d_smooth_view(C, v3d, region, smooth_viewtx, &sview);
+}
+
 void axis_set_view(bContext *C,
                    View3D *v3d,
                    ARegion *region,
@@ -1019,24 +1044,7 @@ void axis_set_view(bContext *C,
   }
   else if (orig_persp == RV3D_CAMOB && v3d->camera) {
     /* from camera */
-    float ofs[3], dist;
-
-    copy_v3_v3(ofs, rv3d->ofs);
-    dist = rv3d->dist;
-
-    /* so we animate _from_ the camera location */
-    Object *camera_eval = DEG_get_evaluated(CTX_data_ensure_evaluated_depsgraph(C), v3d->camera);
-    ED_view3d_from_object(camera_eval, rv3d->ofs, nullptr, &rv3d->dist, 0.0f, nullptr);
-
-    V3D_SmoothParams sview = {nullptr};
-    sview.camera_old = camera_eval;
-    sview.ofs = ofs;
-    sview.quat = quat;
-    sview.dist = &dist;
-    /* No undo because this switches to/from camera. */
-    sview.undo_str = nullptr;
-
-    ED_view3d_smooth_view(C, v3d, region, smooth_viewtx, &sview);
+    view3d_smooth_view_from_camera(C, v3d, region, quat, smooth_viewtx);
   }
   else {
     /* rotate around selection */

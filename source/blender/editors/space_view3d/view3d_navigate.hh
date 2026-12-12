@@ -306,6 +306,9 @@ void axis_set_view(bContext *C,
                    const float *align_to_quat,
                    const int smooth_viewtx);
 
+void view3d_smooth_view_from_camera(
+    bContext *C, View3D *v3d, ARegion *region, const float quat[4], const int smooth_viewtx);
+
 /* view3d_navigate_dolly.cc */
 
 void viewdolly_modal_keymap(wmKeyConfig *keyconf);

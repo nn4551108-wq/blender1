@@ -12,6 +12,8 @@
 
 #include "DEG_depsgraph.hh"
 
+#include "ED_screen.hh"
+
 #include "WM_api.hh"
 
 #include "view3d_intern.hh"
@@ -24,6 +26,20 @@ namespace blender {
 /** \name View Camera Operator
  * \{ */
 
+static bool view_camera_poll(bContext *C)
+{
+  if (ED_operator_rv3d_user_region_poll(C)) {
+    return true;
+  }
+  /* Toggling the camera view is supported while the view rotation is locked. */
+  const RegionView3D *rv3d = CTX_wm_region_view3d(C);
+  if (rv3d == nullptr) {
+    return false;
+  }
+  return (bke::region_view3d_lock_flags_get(rv3d) &
+          (RV3D_LOCK_ANY_TRANSFORM & ~RV3D_LOCK_ROTATION)) == 0;
+}
+
 static wmOperatorStatus view_camera_exec(bContext *C, wmOperator *op)
 {
   View3D *v3d;
@@ -32,12 +48,18 @@ static wmOperatorStatus view_camera_exec(bContext *C, wmOperator *op)
   const int smooth_viewtx = WM_operator_smooth_viewtx_get(op);
 
   /* no nullptr check is needed, poll checks */
-  ED_view3d_context_user_region(C, &v3d, &region);
+  if (!ED_view3d_context_user_region(C, &v3d, &region)) {
+    /* A rotation-locked region has no user region, use it directly. */
+    v3d = CTX_wm_view3d(C);
+    region = CTX_wm_region(C);
+  }
   rv3d = static_cast<RegionView3D *>(region->regiondata);
 
   ED_view3d_smooth_view_force_finish(C, v3d, region);
 
-  if ((bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ANY_TRANSFORM) == 0) {
+  if ((bke::region_view3d_lock_flags_get(rv3d) &
+       (RV3D_LOCK_ANY_TRANSFORM & ~RV3D_LOCK_ROTATION)) == 0)
+  {
     const Main *bmain = CTX_data_main(C);
     ViewLayer *view_layer = CTX_data_view_layer(C);
     Scene *scene = CTX_data_scene(C);
@@ -100,17 +122,26 @@ static wmOperatorStatus view_camera_exec(bContext *C, wmOperator *op)
       ED_view3d_smooth_view(C, v3d, region, smooth_viewtx, &sview);
     }
     else {
-      /* return to settings of last view */
-      /* does view3d_smooth_view too */
-      axis_set_view(C,
-                    v3d,
-                    region,
-                    rv3d->lviewquat,
-                    rv3d->lview,
-                    rv3d->lview_axis_roll,
-                    rv3d->lpersp,
-                    nullptr,
-                    smooth_viewtx);
+      if ((bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ROTATION) && v3d->camera) {
+        rv3d->view = rv3d->lview;
+        rv3d->view_axis_roll = rv3d->lview_axis_roll;
+        rv3d->persp = rv3d->lpersp;
+        ED_region_tag_redraw(region);
+        view3d_smooth_view_from_camera(C, v3d, region, rv3d->lviewquat, smooth_viewtx);
+      }
+      else {
+        /* return to settings of last view */
+        /* does view3d_smooth_view too */
+        axis_set_view(C,
+                      v3d,
+                      region,
+                      rv3d->lviewquat,
+                      rv3d->lview,
+                      rv3d->lview_axis_roll,
+                      rv3d->lpersp,
+                      nullptr,
+                      smooth_viewtx);
+      }
     }
   }
 
@@ -126,7 +157,7 @@ void VIEW3D_OT_view_camera(wmOperatorType *ot)
 
   /* API callbacks. */
   ot->exec = view_camera_exec;
-  ot->poll = ED_operator_rv3d_user_region_poll;
+  ot->poll = view_camera_poll;
 
   /* flags */
   ot->flag = 0;
