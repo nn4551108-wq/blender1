@@ -2459,6 +2459,10 @@ class VIEW3D_PT_tools_grease_pencil_brush_materials(View3DPanel, Panel):
         if settings.color_mode != 'MATERIAL':
             return False
 
+        gp_settings = brush.gpencil_settings
+        if gp_settings.use_material_pin:
+            return False
+
         return True
 
     def draw(self, context):
@@ -2495,12 +2499,21 @@ class VIEW3D_PT_tools_grease_pencil_brush_material_surface(View3DPanel, Panel):
     def poll(cls, context):
         tool_settings = context.tool_settings
         settings = tool_settings.gpencil_paint
+        gpencil_paint = tool_settings.gpencil_paint
+        brush = gpencil_paint.brush
+
+        if brush is None:
+            return False
 
         if settings.color_mode != 'MATERIAL':
             return False
 
         ma = get_grease_pencil_bursh_material(context)
         if ma is None:
+            return False
+
+        gp_settings = brush.gpencil_settings
+        if gp_settings.use_material_pin:
             return False
 
         return True
