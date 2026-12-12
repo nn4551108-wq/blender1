@@ -396,7 +396,7 @@ class DATA_PT_uv_texture(MeshButtonsPanel, Panel):
         col.operator("mesh.uv_texture_add", icon='ADD', text="")
         col.operator("mesh.uv_texture_remove", icon='REMOVE', text="")
 
-        if me.uv_layers:
+        if len(me.uv_layers) > 1:
             col.separator()
 
             index = me.uv_layers.active_index
