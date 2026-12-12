@@ -113,7 +113,7 @@ struct LineartElementLinkNode {
   eLineArtElementNodeFlag flags;
 
   /* For edge element link nodes, used for shadow edge matching. */
-  int obindex;
+  uint32_t obindex;
   int global_index_offset;
 
   /** Per object value, always set, if not enabled by #ObjectLineArt, then it's set to global. */
@@ -539,10 +539,9 @@ struct LineartObjectInfo {
   int usage;
   uint8_t override_intersection_mask;
   uint8_t intersection_priority;
-  int global_i_offset;
 
   /* Shifted LRT_OBINDEX_SHIFT bits to be combined with object triangle index. */
-  int obindex;
+  uint32_t obindex;
 
   bool free_use_mesh;
 

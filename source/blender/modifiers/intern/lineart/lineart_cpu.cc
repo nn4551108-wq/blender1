@@ -2473,7 +2473,7 @@ static void lineart_object_load_single_instance(LineartData *ld,
                                                 bool is_render,
                                                 LineartObjectLoadTaskInfo *olti,
                                                 int thread_count,
-                                                int obindex)
+                                                uint32_t obindex)
 {
   LineartObjectInfo *obi = static_cast<LineartObjectInfo *>(
       lineart_mem_acquire(&ld->render_data_pool, sizeof(LineartObjectInfo)));
@@ -2599,7 +2599,7 @@ void lineart_main_load_geometries(Depsgraph *depsgraph,
 
   int thread_count = ld->thread_count;
   int bound_box_discard_count = 0;
-  int obindex = 0;
+  uint32_t obindex = 0;
 
   /* This memory is in render buffer memory pool. So we don't need to free those after loading. */
   LineartObjectLoadTaskInfo *olti = static_cast<LineartObjectLoadTaskInfo *>(lineart_mem_acquire(
@@ -2700,7 +2700,6 @@ void lineart_main_load_geometries(Depsgraph *depsgraph,
        * #lineart_main_load_geometries() for detailed. It's okay that global_vindex might
        * eventually overflow, in such large scene it's virtually impossible for two vertex of the
        * same numeric index to come close together. */
-      obi->global_i_offset = global_i;
       global_i += v_count;
       lineart_finalize_object_edge_array(&ld->pending_edges, obi);
     }
@@ -4712,8 +4711,8 @@ static void lineart_create_edges_from_isec_data(LineartIsecData *d)
       e->intersection_mask = (is->tri1->intersection_mask | is->tri2->intersection_mask);
       BLI_addtail(&e->segments, es);
 
-      int obi1 = (e->t1->target_reference & LRT_OBINDEX_HIGHER);
-      int obi2 = (e->t2->target_reference & LRT_OBINDEX_HIGHER);
+      uint32_t obi1 = (e->t1->target_reference & LRT_OBINDEX_HIGHER);
+      uint32_t obi2 = (e->t2->target_reference & LRT_OBINDEX_HIGHER);
       LineartElementLinkNode *eln1 = lineart_find_matching_eln(&ld->geom.line_buffer_pointers,
                                                                obi1);
       LineartElementLinkNode *eln2 = obi1 == obi2 ? eln1 :

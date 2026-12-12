@@ -31,7 +31,7 @@ namespace blender {
 /* Shadow loading etc. ================== */
 
 LineartElementLinkNode *lineart_find_matching_eln(ListBaseT<LineartElementLinkNode> *shadow_elns,
-                                                  int obindex)
+                                                  uint32_t obindex)
 {
   for (LineartElementLinkNode &eln : *shadow_elns) {
     if (eln.obindex == obindex) {
@@ -1374,9 +1374,11 @@ static void lineart_shadow_finalize_shadow_edges_task(void *__restrict userdata,
   if (e[i].flags & MOD_LINEART_EDGE_FLAG_LIGHT_CONTOUR) {
     LineartElementLinkNode *eln = lineart_find_matching_eln(
         &ld->geom.vertex_buffer_pointers, e[i].edge_identifier & LRT_OBINDEX_HIGHER);
-    if (eln) {
-      int v1i = (((e[i].edge_identifier) >> 32) & LRT_OBINDEX_LOWER);
-      int v2i = (e[i].edge_identifier & LRT_OBINDEX_LOWER);
+    int v1i = (((e[i].edge_identifier) >> 32) & LRT_OBINDEX_LOWER);
+    int v2i = (e[i].edge_identifier & LRT_OBINDEX_LOWER);
+    /* Object index is 12 bits, so with more objects the identifier can refer to a
+     * different object. Check that the indices are in range. */
+    if (eln && v1i < eln->element_count && v2i < eln->element_count) {
       LineartVert *v = static_cast<LineartVert *>(eln->pointer);
       /* If the global position is close enough, use the original vertex to prevent flickering
        * caused by very slim boundary condition in point_triangle_relation(). */
