@@ -322,14 +322,16 @@ std::optional<float3> PaintStroke::update_anchored_stroke(const Brush &brush,
   return result;
 }
 
-bool PaintStroke::update_rake_rotation(const Brush &brush, const float2 mouse_init)
+bool PaintStroke::update_rake_rotation(const Brush &brush,
+                                       const PaintMode mode,
+                                       const float2 mouse_init)
 {
   /* curve strokes do their own rake calculation */
   if (brush.stroke_method == BRUSH_STROKE_CURVE) {
     return true;
   }
 
-  if (!BKE_paint_calculate_rake_rotation(*paint, brush, mouse_init, true, !rake_started_)) {
+  if (!BKE_paint_calculate_rake_rotation(*paint, mode, brush, mouse_init, true, !rake_started_)) {
     /* Not enough motion to define an angle. If we haven't started the rake yet, we can't continue.
      */
     return rake_started_;
@@ -404,7 +406,7 @@ bool PaintStroke::update(bContext *C,
     }
   }
   else {
-    is_dry_run = !this->update_rake_rotation(brush, mouse_init);
+    is_dry_run = !this->update_rake_rotation(brush, mode, mouse_init);
   }
 
   this->apply_brush_randomization(brush);
@@ -1319,7 +1321,7 @@ bool PaintStroke::curve_end(bContext *C, wmOperator *op)
     for (int j = 0; j < PAINT_CURVE_NUM_SEGMENTS; j++) {
       if (do_rake) {
         const float rotation = atan2f(tangents[2 * j + 1], tangents[2 * j]) + float(0.5f * M_PI);
-        BKE_paint_update_brush_rake_rotation(*paint, br, rotation);
+        BKE_paint_update_brush_rake_rotation(*paint, this->paint_mode, br, rotation);
       }
 
       if (!stroke_started_) {
@@ -1383,8 +1385,10 @@ static void paint_stroke_line_constrain(float2 last_mouse_position,
 
 void PaintStroke::update_line_stroke(const wmEvent *event,
                                      const Brush &brush,
+                                     const PaintMode mode,
                                      const bool first_modal)
 {
+
   bke::PaintRuntime &paint_runtime = *this->paint->runtime;
 
   this->constrain_line = (event->modifier & KM_ALT) != 0;
@@ -1397,7 +1401,7 @@ void PaintStroke::update_line_stroke(const wmEvent *event,
     if (brush.tip_settings.flags & BRUSH_TIP_RAKE) {
       copy_v2_v2(paint_runtime.last_rake, this->last_mouse_position);
     }
-    BKE_paint_calculate_rake_rotation(*paint, brush, mouse, true, true);
+    BKE_paint_calculate_rake_rotation(*paint, mode, brush, mouse, true, true);
   }
 }
 
@@ -1606,7 +1610,7 @@ wmOperatorStatus PaintStroke::modal(bContext *C, wmOperator *op, const wmEvent *
     return OPERATOR_FINISHED;
   }
   else if (is_line_stroke) {
-    this->update_line_stroke(event, *br, first_modal);
+    this->update_line_stroke(event, *br, mode, first_modal);
   }
   else if (first_modal || (!is_airbrush && is_motion_event) || is_airbrush_timer_event) {
     if (this->update_regular_stroke(C, op, *br, sample_average, pressure, mode)) {
