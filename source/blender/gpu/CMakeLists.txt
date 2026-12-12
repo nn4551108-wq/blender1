@@ -22,7 +22,6 @@ set(INC
   ../draw/engines/gpencil/shaders/infos
   ../draw/engines/overlay/shaders/infos
   ../draw/engines/select
-  ../draw/engines/select/shaders/infos
   ../draw/engines/workbench
   ../draw/engines/workbench/shaders/infos
   ../draw/intern

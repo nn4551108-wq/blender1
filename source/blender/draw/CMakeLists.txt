@@ -545,7 +545,6 @@ set(SHADER_SRC_OVERLAY
   engines/overlay/shaders/overlay_antialiasing.bsl.hh
   engines/overlay/shaders/overlay_armature.bsl.hh
   engines/overlay/shaders/overlay_background.bsl.hh
-  engines/overlay/shaders/overlay_common_lib.glsl
   engines/overlay/shaders/overlay_common.bsl.hh
   engines/overlay/shaders/overlay_depth_only.bsl.hh
   engines/overlay/shaders/overlay_edit_curve.bsl.hh
@@ -609,13 +608,8 @@ set(SHADER_SRC_GPENCIL
 )
 
 set(SHADER_SRC_SELECT_ID
-  engines/select/shaders/infos/select_id_infos.hh
-
-  engines/select/shaders/select_id_vert.glsl
-  engines/select/shaders/select_id_frag.glsl
-  engines/select/shaders/select_lib.glsl
+  engines/select/shaders/select_id.bsl.hh
   engines/select/shaders/select_lib.bsl.hh
-  engines/select/shaders/select_debug_frag.glsl
 
   engines/select/select_defines.hh
   engines/select/select_shader_shared.hh
@@ -687,7 +681,6 @@ set(GLSL_INC
   engines/overlay/shaders/infos
   engines/select
   engines/select/shaders
-  engines/select/shaders/infos
   engines/image
   engines/image/shaders
 
