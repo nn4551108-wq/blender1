@@ -565,7 +565,7 @@ static void find_intersections_between_curves(
                                 positions[point_j2],
                                 &alpha_a,
                                 &alpha_b);
-      if (val == ISECT_LINE_LINE_CROSS || val == ISECT_LINE_LINE_EXACT) {
+      if (ELEM(val, ISECT_LINE_LINE_CROSS, ISECT_LINE_LINE_EXACT)) {
         r_inters_per_curves[curve_i].append(std::pair<int, bool>(r_intersections.size(), false));
         r_inters_per_curves[curve_j].append(std::pair<int, bool>(r_intersections.size(), true));
         r_intersections.append(
