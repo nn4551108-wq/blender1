@@ -49,6 +49,7 @@ private:
   int last_width = 0;
   int last_height = 0;
   float last_upscale_factor = 0.0f;
+  bool last_use_hit_distance = true;
   
   bool should_reset_history = false;
   
@@ -118,6 +119,7 @@ private:
     int width;
     int height;
     int num_samples;
+    bool use_hit_distance;
   };
 
   struct PostProcessParams {
@@ -173,6 +175,7 @@ private:
       int width;
       int height;
       int num_samples;
+      bool use_hit_distance;
     };
 
     struct PostProcessParams {
@@ -261,6 +264,16 @@ private:
         
         color.x = motion[0] * pixelScale;
         color.y = motion[1] * pixelScale;
+  
+        // When not using hit distance, combine specular motion
+        if (!params.use_hit_distance && params.pass_specular_motion != PASS_UNUSED) {
+          const device float *specular_motion = buffer + params.pass_specular_motion;
+
+          if (specular_motion[0] != 0.0f || specular_motion[1] != 0.0f) {
+            color.x = specular_motion[0] * pixelScale;
+            color.y = specular_motion[1] * pixelScale;
+          }
+        }
         
         motion_tex.write(float4(color.x, color.y, 0.0f, 1.0f), tid);
       }

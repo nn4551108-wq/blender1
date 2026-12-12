@@ -391,6 +391,17 @@ enum_denoising_upscale_quality = (
      "Offers the highest performance boost",
      4),
 )
+enum_denoising_reflection_mode = (
+    ('HIT_DISTANCE',
+     "Hit Distance",
+     "Use hit distance for reflections. May have better quality with small specular objects",
+     0),
+    ('SPECULAR_MOTION',
+     "Specular Motion",
+     "Use specular motion for reflections. May have better quality with large mirror-like objects",
+     1),
+)
+
 
 enum_direct_light_sampling_type = (
     ('MULTIPLE_IMPORTANCE_SAMPLING',
@@ -538,6 +549,12 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         description="Overall upscale factor and denoising quality when using upscaling denoisers",
         items=enum_denoising_upscale_quality,
         default='BALANCED',
+    )
+    preview_denoising_reflection_mode: EnumProperty(
+        name="Viewport Denoising Reflection Mode",
+        description="Reflection method to use with MetalFX denoising",
+        items=enum_denoising_reflection_mode,
+        default='HIT_DISTANCE',
     )
 
     samples: IntProperty(

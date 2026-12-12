@@ -298,6 +298,7 @@ class CYCLES_RENDER_PT_sampling_viewport_denoise(CyclesButtonsPanel, Panel):
         if effective_preview_denoiser == 'MTLFX':
             if has_mtlfx_gpu_devices(context):
                 col.prop(cscene, "preview_denoising_upscale_quality", text="Upscale Mode")
+                col.prop(cscene, "preview_denoising_reflection_mode", text="Reflection Mode")
             else:
                 col.label(text="Requires M3 or higher with macOS 26 Tahoe or higher.")
             return

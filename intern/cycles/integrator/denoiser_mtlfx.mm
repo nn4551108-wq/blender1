@@ -85,7 +85,8 @@ bool MetalFXDenoiser::denoise_create_if_needed(DenoiseContext &context)
 {
   const bool recreate_denoiser = last_width != context.denoised_buffer_params.width ||
                                  last_height != context.denoised_buffer_params.height ||
-                                 last_upscale_factor != context.denoise_params.upscale_factor;
+                                 last_upscale_factor != context.denoise_params.upscale_factor ||
+                                 last_use_hit_distance != context.denoise_params.use_hit_distance;
   
   if (mtlfx_denoiser != nullptr && !recreate_denoiser) {
     return true;
@@ -103,7 +104,7 @@ bool MetalFXDenoiser::denoise_create_if_needed(DenoiseContext &context)
     desc.reactiveMaskTextureEnabled = false;
     desc.transparencyOverlayTextureEnabled = false;
     desc.denoiseStrengthMaskTextureEnabled = false;
-    desc.specularHitDistanceTextureEnabled = true;
+    desc.specularHitDistanceTextureEnabled = context.denoise_params.use_hit_distance;
     desc.inputWidth = buffer_params.width;
     desc.inputHeight = buffer_params.height;
     desc.outputWidth = context.denoised_buffer_params.width;
@@ -193,6 +194,7 @@ bool MetalFXDenoiser::denoise_create_if_needed(DenoiseContext &context)
     last_width = context.denoised_buffer_params.width;
     last_height = context.denoised_buffer_params.height;
     last_upscale_factor = context.denoise_params.upscale_factor;
+    last_use_hit_distance = context.denoise_params.use_hit_distance;
     
     return true;
   }
@@ -256,6 +258,10 @@ bool MetalFXDenoiser::denoise_filter_guiding_preprocess(DenoiseContext &context)
   
   BufferParams buffer_params = context.buffer_params;
   
+  const int specular_albedo_pass = context.denoise_params.use_hit_distance ?
+    context.buffer_params.get_pass_offset(PASS_GLOSSY_COLOR) :
+    context.buffer_params.get_pass_offset(PASS_DENOISING_SPECULAR_ALBEDO);
+  
   GuidingParams params = {
     buffer_params.offset,
     buffer_params.stride,
@@ -263,7 +269,7 @@ bool MetalFXDenoiser::denoise_filter_guiding_preprocess(DenoiseContext &context)
     context.pass_sample_count,
     context.buffer_params.get_pass_offset(PASS_DENOISING_DEPTH),
     context.pass_denoising_albedo,
-    context.buffer_params.get_pass_offset(PASS_GLOSSY_COLOR),
+    specular_albedo_pass,
     context.buffer_params.get_pass_offset(PASS_DENOISING_SPECULAR_MOTION),
     context.buffer_params.get_pass_offset(PASS_DENOISING_SPECULAR_HIT_DISTANCE),
     context.pass_denoising_normal,
@@ -274,7 +280,10 @@ bool MetalFXDenoiser::denoise_filter_guiding_preprocess(DenoiseContext &context)
     buffer_params.width,
     buffer_params.height,
     context.num_samples,
+    context.denoise_params.use_hit_distance,
   };
+  
+  printf("albedo: %d\n", params.pass_specular_albedo);
   
   id<MTLBuffer> render_buffer = (id<MTLBuffer>) denoiser_device_->get_native_buffer(context.render_buffers->buffer.device_pointer);
   
@@ -361,7 +370,11 @@ bool MetalFXDenoiser::denoise_run(const DenoiseContext &context, const DenoisePa
   denoiser.roughnessTexture           = (id<MTLTexture>) roughness_texture;
   denoiser.diffuseAlbedoTexture       = (id<MTLTexture>) diffuse_albedo_texture;
   denoiser.specularAlbedoTexture      = (id<MTLTexture>) specular_albedo_texture;
-  denoiser.specularHitDistanceTexture = (id<MTLTexture>) specular_hit_distance_texture;
+  
+  if (context.denoise_params.use_hit_distance) {
+    denoiser.specularHitDistanceTexture = (id<MTLTexture>) specular_hit_distance_texture;
+  }
+  
   denoiser.outputTexture              = (id<MTLTexture>) output_texture;
   denoiser.depthReversed              = false;
   denoiser.jitterOffsetX              = context.pixel_jitter.x;

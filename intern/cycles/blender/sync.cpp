@@ -551,6 +551,7 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
     integrator->set_denoiser_prefilter(denoise_params.prefilter);
     integrator->set_denoiser_quality(denoise_params.quality);
     integrator->set_denoiser_upscale_factor(denoise_params.upscale_factor);
+    integrator->set_denoiser_hit_distance(denoise_params.use_hit_distance);
   }
 
   float scrambling_distance = get_float(cscene, "scrambling_distance");
@@ -666,14 +667,15 @@ void BlenderSync::sync_film(blender::ViewLayer &b_view_layer,
 
   /* Denoising passes. */
   const bool is_metalfx = scene->integrator->get_denoiser_type() == DENOISER_MTLFX;
+  const bool use_hit_distance = scene->integrator->get_denoiser_hit_distance() == true;
   
   film->set_denoising_pass_follow_reflections(
       get_boolean(crl, "denoising_pass_follow_reflections"));
   film->set_denoising_pass_use_albedo_roughness_weighting(
       get_boolean(crl, "denoising_pass_use_albedo_roughness_weighting") && !is_metalfx);
   film->set_denoising_pass_use_world_normals(is_metalfx);
-  film->set_denoising_pass_use_roughness_reflections(!is_metalfx);
-  film->set_denoising_pass_use_specular_reflections(!is_metalfx);
+  film->set_denoising_pass_use_roughness_reflections(is_metalfx && !use_hit_distance);
+  film->set_denoising_pass_use_specular_reflections(is_metalfx && !use_hit_distance);
   film->set_denoising_pass_use_normalized_depth(is_metalfx);
 }
 
@@ -1171,6 +1173,13 @@ DenoiseParams BlenderSync::get_denoise_params(blender::Scene &b_scene,
 
     DENOISER_UPSCALE_NUM,
   };
+  
+  enum DenoiserReflectionMode {
+    DENOISER_REFLECTION_HIT_DISTANCE = 0,
+    DENOISER_REFLECTION_SPECULAR_MOTION = 1,
+    
+    DENOISER_REFLECTION_NUM,
+  };
 
   DenoiseParams denoising;
   blender::PointerRNA scene_rna_ptr = RNA_id_pointer_create(&b_scene.id);
@@ -1290,6 +1299,20 @@ DenoiseParams BlenderSync::get_denoise_params(blender::Scene &b_scene,
           break;
         case DENOISER_UPSCALE_ULTRA_PERFORMANCE:
           denoising.upscale_factor = 3.0f;
+          break;
+      }
+      
+      switch ((DenoiserReflectionMode)get_enum(cscene,
+                                               "preview_denoising_reflection_mode",
+                                               DENOISER_REFLECTION_NUM,
+                                               DENOISER_REFLECTION_HIT_DISTANCE))
+      {
+        default:
+        case DENOISER_REFLECTION_HIT_DISTANCE:
+          denoising.use_hit_distance = true;
+          break;
+        case DENOISER_REFLECTION_SPECULAR_MOTION:
+          denoising.use_hit_distance = false;
           break;
       }
       
