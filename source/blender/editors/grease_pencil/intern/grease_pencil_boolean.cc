@@ -12,6 +12,7 @@
 #include "BLI_array.hh"
 #include "BLI_array_utils.hh"
 #include "BLI_bounds.hh"
+#include "BLI_kdtree_new.hh"
 #include "BLI_lasso_2d.hh"
 #include "BLI_math_base.hh"
 #include "BLI_math_geom.hh"
@@ -240,6 +241,20 @@ constexpr float epsilon_factor = 0.05f;
  * A value of 0.5 can cause failure, so instead use a random number between 0.0 and 1.0 */
 constexpr float mid_point_factor = 0.35421f;
 
+constexpr float epsilon_point_distance = 0.001f;
+constexpr float epsilon_cross = 0.0001f;
+constexpr float epsilon_edge_factor = 0.0001f;
+
+static bool is_close(const float a, const float b, const float eps)
+{
+  return math::abs(a - b) < eps;
+}
+
+static bool is_close(const float2 &v1, const float2 &v2, const float eps)
+{
+  return math::distance(v1, v2) < eps;
+};
+
 /* Calculate the winding states for left and right of the segment. */
 static std::pair<WindingState, WindingState> LR_states_from_segment(
     const Segment &segment,
@@ -282,7 +297,7 @@ static std::pair<WindingState, WindingState> LR_states_from_segment(
     point2 = all_positions[end_index];
 
     /* If the points are on top of each other, go to the next point. */
-    while (math::distance(point1, point2) < 0.001f) {
+    while (is_close(point1, point2, epsilon_point_distance)) {
       end_index = segment.wrap_index(end_index + 1);
       point2 = all_positions[end_index];
 
@@ -543,20 +558,10 @@ enum class IntersectionType : int8_t {
   V_Overlap,
 };
 
-constexpr float epsilon_cross = 0.0001f;
-constexpr float epsilon_edge_factor = 0.0001f;
-
-static bool is_close(const float a, const float b, const float eps)
-{
-  return math::abs(a - b) < eps;
-}
-
-/* TODO. */
-static float A(const float2 P, const float2 Q, const float2 R)
-{
-  return (Q.x - P.x) * (R.y - P.y) - (Q.y - P.y) * (R.x - P.x);
-}
-
+/**
+ * Get the intersection type of 2 half-open edges. Any intersection that is exactly on the second
+ * point (P2 or Q2) will be ignored. This is done to prevent double points from being created.
+ */
 static IntersectionType intersect(const float2 &P1,
                                   const float2 &P2,
                                   const float2 &Q1,
@@ -564,10 +569,10 @@ static IntersectionType intersect(const float2 &P1,
                                   float *r_alpha_P,
                                   float *r_alpha_Q)
 {
-  const float A_P1_Q1_Q2 = A(P1, Q1, Q2);
-  const float A_P2_Q1_Q2 = A(P2, Q1, Q2);
-  const float A_Q1_P1_P2 = A(Q1, P1, P2);
-  const float A_Q2_P1_P2 = A(Q2, P1, P2);
+  const float A_P1_Q1_Q2 = cross_tri_v2(P1, Q1, Q2);
+  const float A_P2_Q1_Q2 = cross_tri_v2(P2, Q1, Q2);
+  const float A_Q1_P1_P2 = cross_tri_v2(Q1, P1, P2);
+  const float A_Q2_P1_P2 = cross_tri_v2(Q2, P1, P2);
 
   if (is_close(A_P1_Q1_Q2, 0.0f, epsilon_cross) && is_close(A_P2_Q1_Q2, 0.0f, epsilon_cross) &&
       is_close(A_Q1_P1_P2, 0.0f, epsilon_cross) && is_close(A_Q2_P1_P2, 0.0f, epsilon_cross))
@@ -885,6 +890,11 @@ static void create_connections_from_intersection_points(
   }
 }
 
+static Side other_side(const Side side)
+{
+  return side == Side::Start ? Side::End : Side::Start;
+}
+
 static BooleanData execute_single_boolean(const CurveBooleanOpParameters op_params,
                                           const Span<float2> points,
                                           const GroupedSpan<int> shapes,
@@ -920,12 +930,6 @@ static BooleanData execute_single_boolean(const CurveBooleanOpParameters op_para
     }
   });
 
-  Vector<MultiSegment> mut_segments;
-
-  auto is_points_close = [&](const float2 v1, const float2 v2) {
-    return math::distance(v1, v2) < 0.0001f;
-  };
-
   auto start_or_end_point = [&](const int seg_i, const Side side) {
     const Segment &seg = all_segments[seg_i];
 
@@ -940,18 +944,32 @@ static BooleanData execute_single_boolean(const CurveBooleanOpParameters op_para
     return points[seg.src_points.last()];
   };
 
-  auto other_side = [](const Side side) { return side == Side::Start ? Side::End : Side::Start; };
+  auto segment_to_end_index = [](const int i, const Side side) { return 2 * i + int(side); };
+  auto end_to_segment_index = [](const int i) {
+    if (i % 2 == int(Side::Start)) {
+      return std::pair<int, Side>(int((i - int(Side::Start)) / 2), Side::Start);
+    }
+    return std::pair<int, Side>(int((i - int(Side::End)) / 2), Side::End);
+  };
+
+  Array<float2> all_end_points(all_segments.size() * 2);
+  for (const int i : all_segments.index_range()) {
+    all_end_points[segment_to_end_index(i, Side::Start)] = start_or_end_point(i, Side::Start);
+    all_end_points[segment_to_end_index(i, Side::End)] = start_or_end_point(i, Side::End);
+  }
 
   auto is_one_dir_segments_the_same =
       [&](const int seg1_i, const int seg2_i, const Side seg2_side) {
-        if (!is_points_close(start_or_end_point(seg1_i, Side::Start),
-                             start_or_end_point(seg2_i, seg2_side)))
+        if (!is_close(all_end_points[segment_to_end_index(seg1_i, Side::Start)],
+                      all_end_points[segment_to_end_index(seg2_i, seg2_side)],
+                      epsilon_point_distance))
         {
           return false;
         }
 
-        if (!is_points_close(start_or_end_point(seg1_i, Side::End),
-                             start_or_end_point(seg2_i, other_side(seg2_side))))
+        if (!is_close(all_end_points[segment_to_end_index(seg1_i, Side::End)],
+                      all_end_points[segment_to_end_index(seg2_i, other_side(seg2_side))],
+                      epsilon_point_distance))
         {
           return false;
         }
@@ -980,7 +998,7 @@ static BooleanData execute_single_boolean(const CurveBooleanOpParameters op_para
           p1 = seg1.wrap_index(p1);
           p2 = seg2.wrap_index(p2);
 
-          if (!is_points_close(points[p1], points[p2])) {
+          if (!is_close(points[p1], points[p2], epsilon_point_distance)) {
             return false;
           }
         }
@@ -998,18 +1016,60 @@ static BooleanData execute_single_boolean(const CurveBooleanOpParameters op_para
     return false;
   };
 
-  /* TODO. */
+  const KDTree<float2> end_point_tree(all_end_points);
+  Array<int> segment_i_to_multi_index(all_segments.size(), -1);
+
+  Vector<MultiSegment> mut_segments;
   auto add_seg = [&](const int i) {
-    for (const int j : mut_segments.index_range()) {
-      MultiSegment &mut_j = mut_segments[j];
-      if (is_segment_the_same(i, mut_j.segments.first())) {
-        mut_j.segments.append(i);
+    const int start_point_i = segment_to_end_index(i, Side::Start);
+    const int end_point_i = segment_to_end_index(i, Side::End);
+
+    const float2 &segment_start_point = all_end_points[end_point_i];
+    const float2 &segment_end_point = all_end_points[start_point_i];
+
+    Vector<int> found_end_indices;
+
+    end_point_tree.foreach_in_radius(segment_start_point,
+                                     epsilon_point_distance,
+                                     [&](const int other, const float /*distance_sq*/) {
+                                       /* Skip self joining. */
+                                       if (other == start_point_i || other == end_point_i) {
+                                         return;
+                                       }
+
+                                       found_end_indices.append(other);
+                                     });
+    end_point_tree.foreach_in_radius(segment_end_point,
+                                     epsilon_point_distance,
+                                     [&](const int other, const float /*distance_sq*/) {
+                                       /* Skip self joining. */
+                                       if (other == start_point_i || other == end_point_i) {
+                                         return;
+                                       }
+
+                                       found_end_indices.append(other);
+                                     });
+
+    for (const int found_index : found_end_indices) {
+      auto [seg_j, side_j] = end_to_segment_index(found_index);
+
+      const int multi_j_index = segment_i_to_multi_index[seg_j];
+
+      if (multi_j_index == -1) {
+        continue;
+      }
+
+      MultiSegment &multi_j = mut_segments[multi_j_index];
+      if (is_segment_the_same(i, multi_j.segments.first())) {
+        multi_j.segments.append(i);
+        segment_i_to_multi_index[i] = multi_j_index;
         return;
       }
     }
 
     MultiSegment mu_seg;
     mu_seg.segments.append(i);
+    segment_i_to_multi_index[i] = mut_segments.size();
     mut_segments.append(mu_seg);
   };
 
