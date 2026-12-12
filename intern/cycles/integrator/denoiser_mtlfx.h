@@ -288,7 +288,8 @@ private:
         normalColor.y = normal[1] * pixelScale;
         normalColor.z = normal[2] * pixelScale;
         
-        float3 normal_out = any(normalColor != 0.0f) ? normalize(normalColor) : float3(0.0f);
+        float len = dot(normalColor, normalColor);
+        float3 normal_out = len > 1e-8f ? normalize(normalColor) : float3(0.0f);
   
         normal_tex.write(float4(normal_out.x, normal_out.y, normal_out.z, 1.0f), tid);
       }
