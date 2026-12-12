@@ -1295,9 +1295,8 @@ bool lineart_main_try_generate_shadow_v3(
     return false;
   }
 
-  /* The exact same process as in MOD_lineart_compute_feature_lines() until occlusion finishes.
-   */
-
+  /* Shadow passes only need triangles in the tiles. Lines are linked for chaining in the
+   * camera view. */
   lineart_main_bounding_area_make_initial(ld);
   lineart_main_cull_triangles(ld, false);
   lineart_main_cull_triangles(ld, true);
@@ -1306,7 +1305,6 @@ bool lineart_main_try_generate_shadow_v3(
   lineart_main_discard_out_of_frame_edges(ld);
   lineart_main_add_triangles(ld);
   lineart_main_bounding_areas_connect_post(ld);
-  lineart_main_link_lines(ld);
   lineart_main_occlusion_begin(ld);
 
   /* Do shadow cast stuff then get generated vert/edge data. */
@@ -1500,9 +1498,6 @@ void lineart_main_make_enclosed_shapes(LineartData *ld, LineartData *shadow_ld)
   }
 
   shadow_ld->scheduled_count = 0;
-
-  lineart_main_clear_linked_edges(shadow_ld);
-  lineart_main_link_lines(shadow_ld);
   lineart_main_occlusion_begin(shadow_ld);
 
   lineart_shadow_register_enclosed_shapes(ld, shadow_ld);

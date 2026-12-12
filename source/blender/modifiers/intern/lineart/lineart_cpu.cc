@@ -4448,32 +4448,7 @@ static void lineart_bounding_area_link_edge(LineartData *ld,
   }
 }
 
-static void lineart_clear_linked_edges_recursive(LineartData *ld, LineartBoundingArea *root_ba)
-{
-  if (root_ba->child) {
-    for (int i = 0; i < 4; i++) {
-      lineart_clear_linked_edges_recursive(ld, &root_ba->child[i]);
-    }
-  }
-  if (root_ba->linked_lines) {
-    MEM_delete(root_ba->linked_lines);
-  }
-  root_ba->line_count = 0;
-  root_ba->max_line_count = 128;
-  root_ba->linked_lines = MEM_new_array_zeroed<LineartEdge *>(root_ba->max_line_count,
-                                                              "cleared lineart edges");
-}
-void lineart_main_clear_linked_edges(LineartData *ld)
-{
-  LineartBoundingArea *ba = ld->qtree.initials;
-  for (int i = 0; i < ld->qtree.count_y; i++) {
-    for (int j = 0; j < ld->qtree.count_x; j++) {
-      lineart_clear_linked_edges_recursive(ld, &ba[i * ld->qtree.count_x + j]);
-    }
-  }
-}
-
-void lineart_main_link_lines(LineartData *ld)
+static void lineart_main_link_lines(LineartData *ld)
 {
   LRT_ITER_ALL_LINES_BEGIN
   {

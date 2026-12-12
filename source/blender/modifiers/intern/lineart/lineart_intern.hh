@@ -140,11 +140,6 @@ void lineart_main_load_geometries(struct Depsgraph *depsgraph,
 void lineart_main_get_view_vector(struct LineartData *ld);
 void lineart_main_bounding_area_make_initial(struct LineartData *ld);
 void lineart_main_bounding_areas_connect_post(struct LineartData *ld);
-void lineart_main_clear_linked_edges(struct LineartData *ld);
-/**
- * Link lines to their respective bounding areas.
- */
-void lineart_main_link_lines(struct LineartData *ld);
 /**
  * Sequentially add triangles into render buffer, intersection lines between those triangles will
  * also be computed at the same time.
