@@ -344,7 +344,6 @@ set(SHADER_SRC_DRAW
   intern/shaders/draw_curves_interpolation.bsl.hh
   intern/shaders/draw_curves_length_intercept.bsl.hh
   intern/shaders/draw_curves.bsl.hh
-  intern/shaders/draw_curves_lib.glsl
   intern/shaders/draw_curves_topology.bsl.hh
   intern/shaders/draw_shape.bsl.hh
   intern/shaders/draw_command_generate.bsl.hh
@@ -360,11 +359,9 @@ set(SHADER_SRC_DRAW
   intern/shaders/draw_model_lib.glsl
   intern/shaders/draw_model.bsl.hh
   intern/shaders/draw_object_infos_lib.glsl
-  intern/shaders/draw_pointcloud_lib.glsl
   intern/shaders/draw_pointcloud.bsl.hh
   intern/shaders/draw_resource_finalize.bsl.hh
   intern/shaders/draw_transparency_lib.bsl.hh
-  intern/shaders/draw_view_clipping_lib.glsl
   intern/shaders/draw_view_finalize.bsl.hh
   intern/shaders/draw_view_lib.glsl
   intern/shaders/draw_view.bsl.hh
