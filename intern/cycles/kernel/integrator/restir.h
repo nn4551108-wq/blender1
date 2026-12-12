@@ -709,6 +709,59 @@ ccl_device_inline bool restir_gi_pixel_supports_sample(
 #endif
 }
 
+/* Pairwise MIS of one reused gather sample against the canonical sample. `other_mis` is the
+ * reused sample's share. `receiver_sd` is the current visible point
+ * and `other_sd` the visible point the reused sample came from. */
+ccl_device_inline void restir_gi_pairwise_mis(KernelGlobals kg,
+                                              IntegratorState state,
+                                              ccl_private ShaderData *receiver_sd,
+                                              ccl_private ShaderData *other_sd,
+                                              const ccl_private GlobalReservoir &canonical,
+                                              const ccl_private GlobalReservoir &other,
+                                              const float canonical_target,
+                                              const float other_target,
+                                              const float jacobian,
+                                              ccl_private float *other_mis,
+                                              ccl_private float *canonical_mis)
+{
+  const float other_count = (float)other.M;
+  const float canonical_count = (float)max(canonical.M, 1);
+
+  const uint32_t render_pixel_index = INTEGRATOR_STATE(state, path, render_pixel_index);
+
+  /* The reused sample's target at its own visible point, in this pixel's measure
+   * (divided by Jacobian) against its target here. */
+  const float other_at_other = restir_gi_target(
+      kg, state, other_sd, &other, other.x2_P, other.radiance, false);
+  *other_mis = reservoir_pairwise_mis_weight(
+      other_at_other / jacobian, other_target, other_count, canonical_count);
+
+  /* The canonical sample as the other pixel would see it. */
+  float canonical_at_other = 0.0f;
+  const float canonical_jacobian = restir_gi_jacobian(
+      kg, other_sd->P, receiver_sd->P, canonical.x2_P, restir_unpack_normal(canonical.x2_N));
+  if (canonical_jacobian > 0.0f) {
+    canonical_at_other = canonical_jacobian * restir_gi_target(kg, state, other_sd, &canonical,
+                                                               canonical.x2_P, canonical.radiance,
+                                                               false);
+  }
+  *canonical_mis = 1.0f - reservoir_pairwise_mis_weight(
+                              canonical_at_other, canonical_target, other_count, canonical_count);
+
+    ccl_debug_printf(
+        "restir_gi_pairwise_mis(): pixel=%u: other_count=%f: canonical_count=%f: \n"
+        "other_stored_target=%f: other_at_other=%f: other_target=%f: \n"
+        "canonical_at_other=%f: canonical_target=%f \n\n",
+        render_pixel_index,
+        (double)other_count,
+        (double)canonical_count,
+        (double)other.target,
+        (double)other_at_other,
+        (double)other_target,
+        (double)canonical_at_other,
+        (double)canonical_target);
+}
+
 // MARK: - DI Spatial
 
 /* Evaluates the selected sample at every valid neighbour. */
@@ -1252,7 +1305,7 @@ ccl_debug_printf("POST-FOLD current->reservoir: W=%f L=%f M=%d\n",
 }
 
 // !!!: The history's gather point x2 is a world-space position reused without re-tracing, so on
-// fast-moving geometry it smears the object (a faint motion-blur look in the Indirect passes).
+// fast-moving geometry, it smears the object (a faint motion-blur look in the Indirect passes).
 /* Temporal reuse of the GI reservoir. Merges the previous frame's final reservoir at the
  * reprojected pixel into this sample's own reservoir, before the spatial stage. The history
  * sample is assumed visible from this pixel. */
@@ -1277,6 +1330,7 @@ ccl_device_noinline void integrator_restir_temporal_gi(
   ccl_global const float *reprojection_buffer =
       pixel_render_buffer(kg, render_pixel_index, render_buffer) +
       kernel_data.film.pass_restir_reprojection_surface;
+
   const ReprojectionSurface current_surface = reprojection_surface_unpack(reprojection_buffer);
   if (!current_surface.is_valid) {
     return;
@@ -1379,32 +1433,55 @@ ccl_device_noinline void integrator_restir_temporal_gi(
         kg, state, &receiver.sd, &canonical, canonical.x2_P, canonical.radiance, false);
   }
 
+  float history_mis = -1.0f;
+  float canonical_mis = -1.0f;
+
+  /* Pairwise branch. */
+  if (kernel_data.integrator.restir_pairwise) {
+    restir_gi_pairwise_mis(kg, state, &receiver.sd, &history_sd, canonical, history,
+                           canonical_target, history_target, jacobian, &history_mis,
+                           &canonical_mis);
+  }
+
   GlobalReservoir merged;
   global_reservoir_init(kg, &merged);
 
-  /* The canonical goes first, so it needs no random number. */
-  global_reservoir_add_reservoir(&merged, canonical, 0.0f, canonical_target, 1.0f);
+  // !!!: The merged count must start at zero. foreach merged reservoir add 1
+  merged.M = 0;
+
+  /* The canonical goes first, so it needs no random number.
+   * canonical_mis as weight is only safe because the history_target > 0 early return
+   * already guarantees a valid history. */
+  global_reservoir_add_reservoir(
+      &merged, canonical, 0.0f, canonical_target, 1.0f, canonical_mis);
 
   RNGState rng_state;
   path_state_rng_load(state, &rng_state);
   // const float rand = path_state_rng_1D(kg, &rng_state, PRNG_TEMPORAL_GI); // ???: Use value 15 for PRNG_TEMPORAL_GI instead of branched below?
   const float rand = path_branched_rng_1D(kg, &rng_state, 2, 3, PRNG_TEMPORAL_DI); /* Identical for both DI & GI. */
 
-  global_reservoir_add_reservoir(&merged, history, rand, history_target, jacobian);
+  global_reservoir_add_reservoir(&merged, history, rand, history_target, jacobian, history_mis);
+
+  /* Normalization. */
+  if (kernel_data.integrator.restir_pairwise) {
+    /* The MIS weights already normalize the sum, so cancel finalize's division by M. */
+    merged.total_weight *= (float)max(merged.M, 1);
+  }
 
 if (merged.total_weight > 0) {
 ccl_debug_printf(
-    "integrator_restir_temporal_gi(): pixel=%u: history_M=%d: history_age=%d: jacobian=%f: "
-    "history_target=%f: canonical_target=%f: merged_M=%d: merged_weight=%f: merged_age=%d\n",
+    "integrator_restir_temporal_gi(): pixel=%u: history_M=%d: history_age=%d: jacobian=%f: \n"
+    "history_target=%f: canonical_target=%f: merged_weight=%f: merged_M=%d: merged_age=%d\n"
+    "history_mis=%f: canonical_mis=%f \n\n",
     render_pixel_index,
     history.M,
     history.age,
     (double)jacobian,
     (double)history_target,
     (double)canonical_target,
-    merged.M,
     (double)merged.total_weight,
-    merged.age);
+    merged.M, merged.age,
+    (double)history_mis, (double)canonical_mis);
 }
 
   film_write_pass_reservoir_pt(kg, state, &merged, render_buffer, /*write_prev=*/false);

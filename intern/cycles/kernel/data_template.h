@@ -273,7 +273,6 @@ KERNEL_STRUCT_MEMBER(integrator, int, use_spatial_resampling)
 KERNEL_STRUCT_MEMBER(integrator, int, restir_spatial_radius)
 KERNEL_STRUCT_MEMBER(integrator, int, restir_spatial_neighbors)
 KERNEL_STRUCT_MEMBER(integrator, int, restir_spatial_iterations)
-KERNEL_STRUCT_MEMBER(integrator, int, restir_pairwise_mis)
 
 KERNEL_STRUCT_MEMBER(integrator, int,   restir_temporal_frame_count)
 KERNEL_STRUCT_MEMBER(integrator, float, restir_temporal_normal_threshold)

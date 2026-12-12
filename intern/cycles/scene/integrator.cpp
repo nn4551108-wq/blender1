@@ -453,8 +453,6 @@ void Integrator::device_update(Device *device, DeviceScene *dscene, Scene *scene
   kintegrator->restir_gi_spatial_weight_clamp = restir_gi_spatial_weight_clamp;
   kintegrator->restir_gi_jacobian_clamp = restir_gi_jacobian_clamp;
 
-  kintegrator->restir_pairwise_mis = (use_restir >> 2) & 1; // !!!(Tri)
-
   dscene->sample_pattern_lut.clear_modified();
   clear_modified();
 }

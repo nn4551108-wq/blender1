@@ -696,7 +696,7 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         name="Temporal Jacobian",
         default=True,
         description="Correct reused gather samples (indirect light), for the shift in view \n"
-                    "(which keeps its brightness accurate near corners and on curved surfaces.)"
+                    "(which keeps its brightness accurate near corners and on curved surfaces) \n"
                     "and reject those seen from behind. Off reuses them as they are",
     )
 

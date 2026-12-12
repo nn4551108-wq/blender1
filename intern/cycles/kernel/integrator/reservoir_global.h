@@ -193,7 +193,8 @@ ccl_device_inline void global_reservoir_add_reservoir(ccl_private GlobalReservoi
                                                       const ccl_private GlobalReservoir &other,
                                                       const float rand,
                                                       const float target,
-                                                      const float jacobian = 1.0f)
+                                                      const float jacobian = 1.0f,
+                                                      const float mis_weight = -1.0f)
 {
   /* Every merged reservoir counts its candidates, including those that found no light. */
   const int other_M = min(other.M, RESTIR_GI_SPATIAL_M_CAP);
@@ -204,9 +205,9 @@ ccl_debug_printf("global_reservoir_add_reservoir() early returned! other res is 
     return;
   }
 
-  /* Resampling weight: target at the receiver * contribution weight of the donor * its count
-   * * Jacobian of the changed visible point. */
-  const float weight = target * other.total_weight * (float)other_M * jacobian;
+  /* Sample-count weighting, or an explicit MIS weight (pairwise) when it is given. */
+  const float count_weight = (mis_weight >= 0.0f) ? mis_weight : (float)other_M;
+  const float weight = target * other.total_weight * count_weight * jacobian;
 
   if (global_reservoir_add_sample(reservoir, other.radiance, rand, weight, target)) {
     reservoir->path_flag = other.path_flag;
