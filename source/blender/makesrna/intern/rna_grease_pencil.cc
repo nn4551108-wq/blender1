@@ -1496,11 +1496,11 @@ static void rna_def_grease_pencil_data(BlenderRNA *brna)
       .description("Grease Pencil data-block")
       .icon(ICON_OUTLINER_DATA_GREASEPENCIL);
 
-  prop = RNA_def_property(srna, "shape_keys", PROP_POINTER, PROP_NONE);
-  RNA_def_property_pointer_sdna(prop, nullptr, "key");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
-  RNA_def_property_clear_flag(prop, PROP_PTR_NO_OWNERSHIP);
-  RNA_def_property_ui_text(prop, "Shape Keys", "");
+  srna.add_pointer("shape_keys")
+      .sdna("key")
+      .overridable_library()
+      .no_ownership(false)
+      .label("Shape Keys");
 
   /* attributes */
   rna_def_attributes_common(srna, AttributeOwnerType::GreasePencil);

@@ -620,17 +620,58 @@ void curve_populate_trans_data_structs(const TransInfo &t,
   const OffsetIndices<int> points_by_curve = curves.points_by_curve();
   Array<float3> mean_center_point_per_curve(curves.curves_num(), float3(0));
   if (use_individual_origin) {
-  affected_curves.foreach_index(
-        [&](const int64_t curve_i) {
+    // affected_curves.foreach_index(
+    //     [&](const int64_t curve_i) {
+    //       const IndexRange points = points_by_curve[curve_i];
+    //       IndexMaskMemory memory;
+    //       const IndexMask selection = points_to_transform_per_attr[0];
+    //       MutableSpan<float3> positions = positions_per_selection_attr[0];
+    //       const IndexMask selection_sliced = selection.slice_content(points);
+    //       if (selection_sliced.is_empty()) {
+    //         /* For proportional editing around individual origins, unselected points will not
+    //         use
+    //          * the TransData center (instead the closest point found is used, see logic in
+    //          * #set_prop_dist / #prop_dist_loc_get). */
+    //         return;
+    //       }
+
+    //       const std::optional<index_mask::RawMaskIterator> first_it =
+    //       selection.find_larger_equal(
+    //           points.start());
+    //       const int64_t first_index = selection.iterator_to_index(*first_it);
+
+    //       float3 center(0.0f);
+    //       selection_sliced.foreach_index_optimized<int64_t>(
+    //           [&](const int64_t /*point_i*/, const int64_t pos) {
+    //             center += positions[pos + first_index];
+    //           });
+    //       center /= selection_sliced.size();
+    //       mean_center_point_per_curve[curve_i] = center;
+    //     },
+    //     exec_mode::grain_size(512));
+
+    /* ------------- */
+
+    IndexMaskMemory memory;
+    const IndexMask selection = IndexMask::from_intersection(
+        IndexMask::from_ranges(points_by_curve, affected_curves, memory),
+        points_to_transform_per_attr[0],
+        memory);
+    MutableSpan<float3> positions = positions_per_selection_attr[0];
+
+    // const IndexMask selected_points = IndexMask::from_bools(
+    //     IndexMask::from_ranges(points_by_curve, affected_curves, memory), point_selection,
+    //     memory);
+    /* For proportional editing around individual origins, unselected points will not use the
+     * TransData center (instead the closest point found is used, see logic in #set_prop_dist /
+     * #prop_dist_loc_get), so curves without selected points are skipped. */
+    index_mask::foreach_group_with_indices(
+        selection,
+        points_by_curve,
+        [&](const int curve_i, const IndexMask &selection_sliced) {
           const IndexRange points = points_by_curve[curve_i];
-          IndexMaskMemory memory;
-          const IndexMask selection = points_to_transform_per_attr[0];
-          MutableSpan<float3> positions = positions_per_selection_attr[0];
-          const IndexMask selection_sliced = selection.slice_content(points);
+
           if (selection_sliced.is_empty()) {
-            /* For proportional editing around individual origins, unselected points will not use
-             * the TransData center (instead the closest point found is used, see logic in
-             * #set_prop_dist / #prop_dist_loc_get). */
             return;
           }
 
@@ -638,34 +679,41 @@ void curve_populate_trans_data_structs(const TransInfo &t,
               points.start());
           const int64_t first_index = selection.iterator_to_index(*first_it);
 
-          float3 center(0.0f);
+          double3 center(0.0f);
           selection_sliced.foreach_index_optimized<int64_t>(
               [&](const int64_t /*point_i*/, const int64_t pos) {
-                center += positions[pos + first_index];
+                center += double3(positions[pos + first_index]);
               });
+
+          // selection_sliced.foreach_index_optimized<int64_t>(
+          //     [&](const int64_t point_i) { center += double3(point_positions[point_i]); });
           center /= selection_sliced.size();
-          mean_center_point_per_curve[curve_i] = center;
-        },
-        exec_mode::grain_size(512));
-
-
-    IndexMaskMemory memory;
-    const IndexMask selected_points = IndexMask::from_bools(
-        IndexMask::from_ranges(points_by_curve, affected_curves, memory), point_selection, memory);
-    /* For proportional editing around individual origins, unselected points will not use the
-     * TransData center (instead the closest point found is used, see logic in #set_prop_dist /
-     * #prop_dist_loc_get), so curves without selected points are skipped. */
-    index_mask::foreach_group_with_indices(
-        selected_points,
-        points_by_curve,
-        [&](const int curve_i, const IndexMask &selection) {
-          double3 center(0.0f);
-          selection.foreach_index_optimized<int64_t>(
-              [&](const int64_t point_i) { center += double3(point_positions[point_i]); });
-          center /= selection.size();
           mean_center_point_per_curve[curve_i] = float3(center);
         },
         exec_mode::parallel);
+
+    /* ------------- */
+
+    //
+
+    // IndexMaskMemory memory;
+    // const IndexMask selected_points = IndexMask::from_bools(
+    //     IndexMask::from_ranges(points_by_curve, affected_curves, memory), point_selection,
+    //     memory);
+    // /* For proportional editing around individual origins, unselected points will not use the
+    //  * TransData center (instead the closest point found is used, see logic in #set_prop_dist /
+    //  * #prop_dist_loc_get), so curves without selected points are skipped. */
+    // index_mask::foreach_group_with_indices(
+    //     selected_points,
+    //     points_by_curve,
+    //     [&](const int curve_i, const IndexMask &selection) {
+    //       double3 center(0.0f);
+    //       selection.foreach_index_optimized<int64_t>(
+    //           [&](const int64_t point_i) { center += double3(point_positions[point_i]); });
+    //       center /= selection.size();
+    //       mean_center_point_per_curve[curve_i] = float3(center);
+    //     },
+    //     exec_mode::parallel);
   }
 
   for (const int selection_i : position_offsets_in_td.index_range()) {

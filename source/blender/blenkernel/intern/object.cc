@@ -4788,7 +4788,7 @@ static KeyBlock *insert_grease_pencil_shape_key(Main *bmain,
     kb = BKE_keyblock_add_ctime(key, name, false);
     if (!newkey) {
       KeyBlock *basekb = key->block.first();
-      kb->data = MEM_dupalloc_void(basekb->data);
+      kb->data = BKE_keyblock_data_copy(*basekb);
       kb->totelem = basekb->totelem;
     }
   }

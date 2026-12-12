@@ -5513,14 +5513,13 @@ static bool grease_pencil_shape_poll(bContext *C)
   return true;
 }
 
-static const EnumPropertyItem *shape_itemf(bContext *C,
-                                           PointerRNA * /*ptr*/,
-                                           PropertyRNA * /*prop*/,
-                                           bool *r_free)
+static Span<EnumPropertyItem> shape_itemf(bContext *C,
+                                          PointerRNA * /*ptr*/,
+                                          PropertyRNA * /*prop*/,
+                                          Vector<EnumPropertyItem> &r_items)
 {
   Object *ob = (C) ? CTX_data_active_object(C) : nullptr;
-  EnumPropertyItem *item = nullptr, item_tmp = {0};
-  int totitem = 0;
+  EnumPropertyItem item_tmp = {0};
 
   if (ob == nullptr) {
     return rna_enum_dummy_DEFAULT_items;
@@ -5534,17 +5533,14 @@ static const EnumPropertyItem *shape_itemf(bContext *C,
   }
 
   for (const auto [keyblock_index, keyblock] : key->block.enumerate()) {
-    item_tmp.value = totitem;
+    item_tmp.value = keyblock_index;
     item_tmp.identifier = keyblock.name;
     item_tmp.name = keyblock.name;
-    /* RNA_enum_item_add sets totitem itself! */
-    RNA_enum_item_add(&item, &totitem, &item_tmp);
+
+    r_items.append(item_tmp);
   }
 
-  RNA_enum_item_end(&item, &totitem);
-  *r_free = true;
-
-  return item;
+  return r_items;
 }
 
 static wmOperatorStatus grease_pencil_blend_from_shape_exec(bContext *C, wmOperator *op)
@@ -5803,8 +5799,6 @@ static wmOperatorStatus grease_pencil_blend_from_shape_exec(bContext *C, wmOpera
 
 static void GREASE_PENCIL_OT_blend_from_shape(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   ot->name = "Blend from Shape";
   ot->idname = "GREASE_PENCIL_OT_blend_from_shape";
   ot->description = "Blend in shape from a shape key";
@@ -5814,16 +5808,20 @@ static void GREASE_PENCIL_OT_blend_from_shape(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  prop = RNA_def_enum(ot->srna,
-                      "shape",
-                      rna_enum_dummy_DEFAULT_items,
-                      0,
-                      "Shape",
-                      "Shape key to use for blending");
-  RNA_def_enum_funcs(prop, shape_itemf);
-  RNA_def_property_flag(prop, PROP_ENUM_NO_TRANSLATE | PROP_NEVER_UNLINK);
-  RNA_def_float(ot->srna, "blend", 1.0f, -1e3f, 1e3f, "Blend", "Blending factor", -2.0f, 2.0f);
-  RNA_def_boolean(ot->srna, "add", false, "Add", "Add rather than blend between shapes");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("shape")
+                 .label("Shape")
+                 .description("Shape key to use for blending")
+                 .items(rna_enum_dummy_DEFAULT_items)
+                 .items_func(shape_itemf);
+
+  srna.add_float("blend")
+      .label("Blend")
+      .description("Blending factor")
+      .default_value(1.0f)
+      .soft_range(-2.0f, 2.0f)
+      .step(1);
+  srna.add_bool("add").label("Add").description("Add rather than blend between shapes");
 }
 
 /** \} */
