@@ -7,6 +7,7 @@
  */
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <limits>
 
@@ -3486,16 +3487,27 @@ static void lineart_destroy_isec_thread(LineartIsecData *d)
 }
 
 /* Round towards negative/positive infinity, so that float bounds always contain the double ones.
- */
+ *
+ * This is similar to std::nextafter, except done manually by +/-1 on the integer representation.
+ * From profiling it is quite a bit faster than std::nextafter, primarily due to library call
+ * overhead. */
 static float float_round_down(const double v)
 {
   const float f = float(v);
-  return double(f) > v ? std::nextafter(f, -std::numeric_limits<float>::infinity()) : f;
+  if (!(double(f) > v)) {
+    return f;
+  }
+  const int32_t bits = std::bit_cast<int32_t>(f);
+  return std::bit_cast<float>(bits < 0 ? bits + 1 : bits - 1);
 }
 static float float_round_up(const double v)
 {
   const float f = float(v);
-  return double(f) < v ? std::nextafter(f, std::numeric_limits<float>::infinity()) : f;
+  if (!(double(f) < v)) {
+    return f;
+  }
+  const int32_t bits = std::bit_cast<int32_t>(f);
+  return std::bit_cast<float>(bits < 0 ? bits - 1 : bits + 1);
 }
 
 static TriangleBounds triangle_bounds_get(const LineartTriangle *tri)
