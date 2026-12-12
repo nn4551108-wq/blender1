@@ -551,7 +551,7 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         default='BALANCED',
     )
     preview_denoising_reflection_mode: EnumProperty(
-        name="Viewport Denoising Reflection Mode",
+        name="Viewport Denoising Reflection Method",
         description="Reflection method to use with MetalFX denoising",
         items=enum_denoising_reflection_mode,
         default='HIT_DISTANCE',

@@ -191,7 +191,7 @@ NODE_DEFINE(Integrator)
   SOCKET_BOOLEAN(denoise_use_gpu, "Denoise on GPU", true);
   SOCKET_ENUM(denoiser_quality, "Denoiser Quality", denoiser_quality_enum, DENOISER_QUALITY_HIGH);
   SOCKET_FLOAT(denoiser_upscale_factor, "Denoiser Upscale Factor", 1.0f);
-  SOCKET_BOOLEAN(denoiser_hit_distance, "Denoiser Reflection Mode", true);
+  SOCKET_BOOLEAN(denoiser_hit_distance, "Denoiser Reflection Method", true);
 
   return type;
 }
