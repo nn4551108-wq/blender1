@@ -5613,7 +5613,6 @@ static void GREASE_PENCIL_OT_stroke_boolean(wmOperatorType *ot)
        ICON_SELECT_SUBTRACT,
        "Difference",
        "Remove one stroke from another"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   ot->name = "Stroke Boolean";
