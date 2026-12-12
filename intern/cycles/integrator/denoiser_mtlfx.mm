@@ -283,8 +283,6 @@ bool MetalFXDenoiser::denoise_filter_guiding_preprocess(DenoiseContext &context)
     context.denoise_params.use_hit_distance,
   };
   
-  printf("albedo: %d\n", params.pass_specular_albedo);
-  
   id<MTLBuffer> render_buffer = (id<MTLBuffer>) denoiser_device_->get_native_buffer(context.render_buffers->buffer.device_pointer);
   
   [encoder setBuffer: render_buffer offset: 0 atIndex: 0];
