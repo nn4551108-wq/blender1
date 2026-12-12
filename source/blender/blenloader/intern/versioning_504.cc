@@ -16,6 +16,7 @@
 #include "DNA_scene_types.h"
 #include "DNA_screen_types.h"
 #include "DNA_space_types.h"
+#include "DNA_userdef_types.h"
 #include "DNA_workspace_types.h"
 
 #include "BLI_listbase.hh"
@@ -350,6 +351,27 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
       }
       if (brush.mask_mtex.brush_map_mode == MTEX_MAP_MODE_STENCIL) {
         brush.mask_mtex.stencil_angle = brush.mask_mtex.rot_legacy;
+      }
+    }
+  }
+
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 17)) {
+    /* Playback controls for the animation slot of the Render Viewer. */
+    for (bScreen &screen : bmain->screens) {
+      for (ScrArea &area : screen.areabase) {
+        for (SpaceLink &sl : area.spacedata) {
+          if (sl.spacetype != SPACE_IMAGE) {
+            continue;
+          }
+          ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                            &sl.regionbase;
+          ARegion *new_footer = do_versions_add_region_if_not_found(
+              regionbase, RGN_TYPE_FOOTER, "footer for image editor", RGN_TYPE_TOOL_HEADER);
+          if (new_footer) {
+            new_footer->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_TOP :
+                                                                      RGN_ALIGN_BOTTOM;
+          }
+        }
       }
     }
   }

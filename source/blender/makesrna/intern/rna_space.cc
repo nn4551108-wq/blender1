@@ -6802,10 +6802,10 @@ static void rna_def_space_image(BlenderRNA *brna)
       .label("Space Image Editor")
       .description("Image and UV editor space data");
 
-  rna_def_space_generic_show_region_toggles(srna,
-                                            ((1 << RGN_TYPE_TOOL_HEADER) | (1 << RGN_TYPE_TOOLS) |
-                                             (1 << RGN_TYPE_UI) | (1 << RGN_TYPE_HUD) |
-                                             (1 << RGN_TYPE_ASSET_SHELF)));
+  rna_def_space_generic_show_region_toggles(
+      srna,
+      ((1 << RGN_TYPE_TOOL_HEADER) | (1 << RGN_TYPE_TOOLS) | (1 << RGN_TYPE_UI) |
+       (1 << RGN_TYPE_HUD) | (1 << RGN_TYPE_ASSET_SHELF) | (1 << RGN_TYPE_FOOTER)));
 
   /* image */
   srna.add_pointer("image")
