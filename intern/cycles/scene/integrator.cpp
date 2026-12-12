@@ -117,6 +117,9 @@ NODE_DEFINE(Integrator)
   SOCKET_FLOAT(restir_temporal_normal_threshold, "Normal cosine threshold for Spatiotemporal", 0.5f);
   SOCKET_FLOAT(restir_temporal_depth_threshold, "Relative depth threshold for Spatiotemporal", 0.1f);
 
+  SOCKET_INT(restir_gi_temporal_max_age, "Temporal Max Age", 100);
+  SOCKET_BOOLEAN(restir_gi_temporal_jacobian, "Temporal Jacobian", true);
+
   SOCKET_FLOAT(restir_gi_spatial_weight_clamp, "Spatial Weight Clamp Threshold", 10.0f);
   SOCKET_FLOAT(restir_gi_jacobian_clamp, "Jacobian Clamp Threshold", 0.0f);
 
@@ -443,6 +446,13 @@ void Integrator::device_update(Device *device, DeviceScene *dscene, Scene *scene
   kintegrator->restir_temporal_frame_count = restir_temporal_frame_count;
   kintegrator->restir_temporal_normal_threshold= restir_temporal_normal_threshold;
   kintegrator->restir_temporal_depth_threshold= restir_temporal_depth_threshold;
+
+  kintegrator->restir_gi_temporal_max_age = restir_gi_temporal_max_age;
+  kintegrator->restir_gi_temporal_jacobian = restir_gi_temporal_jacobian;
+
+  kintegrator->restir_gi_spatial_weight_clamp = restir_gi_spatial_weight_clamp;
+  kintegrator->restir_gi_jacobian_clamp = restir_gi_jacobian_clamp;
+
   kintegrator->restir_pairwise_mis = (use_restir >> 2) & 1; // !!!(Tri)
 
   dscene->sample_pattern_lut.clear_modified();

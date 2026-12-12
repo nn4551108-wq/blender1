@@ -683,6 +683,23 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         description="Relative Depth Threshold for reusing temporal or spatial neighbor samples.", 
     )
 
+    restir_gi_temporal_max_age: IntProperty(
+        name="Temporal Max Age",
+        default=100,
+        min=1,
+        max=4095,
+        description="Frames a reused gather sample may live before it is dropped",
+    )
+
+# TODO(Tri): Seems unecessary to keep...
+    restir_gi_temporal_jacobian: BoolProperty(
+        name="Temporal Jacobian",
+        default=True,
+        description="Correct reused gather samples (indirect light), for the shift in view \n"
+                    "(which keeps its brightness accurate near corners and on curved surfaces.)"
+                    "and reject those seen from behind. Off reuses them as they are",
+    )
+
     scrambling_distance: FloatProperty(
         name="Scrambling Distance",
         default=1.0,

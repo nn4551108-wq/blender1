@@ -1310,7 +1310,7 @@ ccl_device_noinline void integrator_restir_temporal_gi(
   }
 
   history.age += 1;
-  if (history.age > RESTIR_GI_TEMPORAL_MAX_AGE) {
+  if (history.age > kernel_data.integrator.restir_gi_temporal_max_age) {
     return;
   }
 
@@ -1350,10 +1350,16 @@ ccl_device_noinline void integrator_restir_temporal_gi(
                   (int)((float)max(canonical.M, 1) *
                         kernel_data.integrator.restir_temporal_frame_count));
 
-  /* Target of the history sample at this receiver. A zero Jacobian also covers either side
-   * seeing the gather point from behind. */
-  const float jacobian = restir_gi_jacobian(
-      kg, receiver.sd.P, history_sd.P, history.x2_P, restir_unpack_normal(history.x2_N));
+  /* gi_temporal_jacobian off reuses the sample as it is, without the Jacobian and
+   * the facing test. */
+  const float jacobian = kernel_data.integrator.restir_gi_temporal_jacobian ?
+                             restir_gi_jacobian(kg,
+                                                receiver.sd.P,
+                                                history_sd.P,
+                                                history.x2_P,
+                                                restir_unpack_normal(history.x2_N)) :
+                             1.0f;
+
   const float history_target = (jacobian > 0.0f) ?
                                    restir_gi_target(kg,
                                                     state,

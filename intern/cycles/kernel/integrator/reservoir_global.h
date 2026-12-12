@@ -18,9 +18,6 @@ CCL_NAMESPACE_BEGIN
  * that direction. */
 #define RESTIR_GI_SUPPORT_USES_BSDF 1 // !!!(Tri): An addition beyond Falcor, for glossy lobes
 
-/* Frames a reused gather sample may live. Older history is dropped. */
-#define RESTIR_GI_TEMPORAL_MAX_AGE 100
-
 
 // /* 1: Cycles' packed_normal (16 bits per axis), stored in the pass slot by bit-cast, like rgbe.f.
 //  * 0: the 12-bit variant, an exact integer in the slot. */
