@@ -347,9 +347,19 @@ def dump_rna_messages(msgs, reports, settings, verbose=False):
     blacklist_rna_class = class_blacklist()
 
     def walk_class(cls):
+        i18n_contexts = bpy.app.translations.contexts
         bl_rna = cls.bl_rna
         msgsrc = "bpy.types." + bl_rna.identifier
         msgctxt = bl_rna.translation_context or default_context
+
+        # Override context for some classes.
+        ctxt_overrides = (
+            # File handler buttons are are translated using the Operator context.
+            (bpy.types.FileHandler, i18n_contexts.operator_default),
+        )
+        for base_class, ctxt in ctxt_overrides:
+            if isinstance(cls.bl_rna.base, base_class):
+                msgctxt = ctxt
 
         if bl_rna.name and (bl_rna.name != bl_rna.identifier or
                             (msgctxt != default_context and not hasattr(cls, "bl_label"))):
