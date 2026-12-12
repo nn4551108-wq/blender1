@@ -445,7 +445,6 @@ struct LineartData {
   ListBaseT<LineartEdgeChain> chains;
 
   ListBaseT<LineartEdgeSegment> wasted_cuts;
-  ListBaseT<LineartShadowSegment> wasted_shadow_cuts;
   SpinLock lock_cuts;
   SpinLock lock_task;
 };

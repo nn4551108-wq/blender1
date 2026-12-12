@@ -18,6 +18,7 @@
 #include "BLI_listbase.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
+#include "BLI_task.hh"
 #include "BLI_task_c.hh"
 #include "BLI_time.hh"
 
@@ -25,6 +26,8 @@
 #include "DNA_modifier_types.h"
 
 #include "MEM_guardedalloc.h"
+
+#include <atomic>
 
 namespace blender {
 
@@ -160,22 +163,25 @@ void lineart_register_intersection_shadow_cuts(LineartData *ld,
 
 /* Shadow computation part ================== */
 
-static LineartShadowSegment *lineart_give_shadow_segment(LineartData *ld)
+static LineartShadowSegment *lineart_give_shadow_segment(
+    LineartData *ld, ListBaseT<LineartShadowSegment> *free_segments)
 {
-  BLI_spin_lock(&ld->lock_cuts);
-
-  /* See if there is any already allocated memory we can reuse. */
-  if (ld->wasted_shadow_cuts.first()) {
-    LineartShadowSegment *es = BLI_pophead(&ld->wasted_shadow_cuts);
-    BLI_spin_unlock(&ld->lock_cuts);
-    memset(es, 0, sizeof(LineartShadowSegment));
-    return es;
+  /* See if we have some per-thread free segments. */
+  if (LineartShadowSegment *seg = BLI_pophead(free_segments)) {
+    memset(seg, 0, sizeof(LineartShadowSegment));
+    return seg;
   }
-  BLI_spin_unlock(&ld->lock_cuts);
 
-  /* Otherwise allocate some new memory. */
-  return static_cast<LineartShadowSegment *>(
-      lineart_mem_acquire_thread(&ld->render_data_pool, sizeof(LineartShadowSegment)));
+  /* Get a batch of segments from the shared pool, to reduce contention on the
+   * memory pool lock if getting segments one by one. Put the rest of the batch into
+   * per-thread free list. */
+  constexpr int batch_size = 64;
+  LineartShadowSegment *batch = static_cast<LineartShadowSegment *>(lineart_mem_acquire_thread(
+      &ld->render_data_pool, sizeof(LineartShadowSegment) * batch_size));
+  for (int i = 1; i < batch_size; i++) {
+    BLI_addtail(free_segments, &batch[i]);
+  }
+  return &batch[0];
 }
 
 static void lineart_shadow_segment_slice_get(double *fb_co_1,
@@ -512,7 +518,8 @@ static void lineart_shadow_edge_cut(LineartData *ld,
                                     double *start_fb_co,
                                     double *end_fb_co,
                                     bool facing_light,
-                                    uint32_t target_reference)
+                                    uint32_t target_reference,
+                                    ListBaseT<LineartShadowSegment> *free_segments)
 {
   LineartShadowSegment *seg, *i_seg;
   LineartShadowSegment *cut_start_after = static_cast<LineartShadowSegment *>(
@@ -558,7 +565,7 @@ static void lineart_shadow_edge_cut(LineartData *ld,
     i_seg = seg.next;
     if (i_seg->ratio > start + 1e-09 && start > seg.ratio) {
       cut_start_after = &seg;
-      new_seg_1 = lineart_give_shadow_segment(ld);
+      new_seg_1 = lineart_give_shadow_segment(ld, free_segments);
       break;
     }
   }
@@ -584,14 +591,14 @@ static void lineart_shadow_edge_cut(LineartData *ld,
     /* When an actual cut is needed in the line. */
     if (seg->ratio > end) {
       cut_end_before = seg;
-      new_seg_2 = lineart_give_shadow_segment(ld);
+      new_seg_2 = lineart_give_shadow_segment(ld, free_segments);
       break;
     }
   }
 
   /* When we still can't find any existing cut in the line, we allocate new ones. */
   if (new_seg_1 == nullptr) {
-    new_seg_1 = lineart_give_shadow_segment(ld);
+    new_seg_1 = lineart_give_shadow_segment(ld, free_segments);
   }
   if (new_seg_2 == nullptr) {
     if (untouched) {
@@ -599,7 +606,7 @@ static void lineart_shadow_edge_cut(LineartData *ld,
       cut_end_before = new_seg_2;
     }
     else {
-      new_seg_2 = lineart_give_shadow_segment(ld);
+      new_seg_2 = lineart_give_shadow_segment(ld, free_segments);
     }
   }
 
@@ -700,7 +707,7 @@ static void lineart_shadow_edge_cut(LineartData *ld,
                                                  &is_side_2r,
                                                  &use_new_ref)))
     {
-      LineartShadowSegment *ss_middle = lineart_give_shadow_segment(ld);
+      LineartShadowSegment *ss_middle = lineart_give_shadow_segment(ld, free_segments);
       ss_middle->ratio = math::interpolate(seg_1->ratio, seg_2->ratio, r_new_at);
       ss_middle->flag = LRT_SHADOW_CASTED |
                         (use_new_ref ? (facing_light ? LRT_SHADOW_FACING_LIGHT : 0) : seg_1->flag);
@@ -905,51 +912,69 @@ static bool lineart_shadow_cast_onto_triangle(LineartData *ld,
 /* The one step all to cast all visible edges in light camera back to other geometries behind them,
  * the result of this step can then be generated as actual LineartEdge's for occlusion test in view
  * camera. */
+static void lineart_shadow_cast_edge(LineartData *ld,
+                                     LineartShadowEdge *sedge,
+                                     const void **testing,
+                                     ListBaseT<LineartShadowSegment> *free_segments)
+{
+  double at_1, at_2;
+  double fb_co_1[4], fb_co_2[4];
+  double global_1[3], global_2[3];
+  bool facing_light;
+
+  LRT_EDGE_BA_MARCHING_BEGIN(sedge->fbc1, sedge->fbc2)
+  {
+    for (int i = 0; i < nba->triangle_count; i++) {
+      LineartTriangle *tri = nba->linked_triangles[i];
+      if (testing[tri->index] == sedge || tri->mat_occlusion == 0 ||
+          lineart_edge_from_triangle(tri, sedge->e_ref, ld->conf.allow_overlapping_edges))
+      {
+        continue;
+      }
+      testing[tri->index] = sedge;
+
+      if (lineart_shadow_cast_onto_triangle(
+              ld, tri, sedge, &at_1, &at_2, fb_co_1, fb_co_2, global_1, global_2, &facing_light))
+      {
+        lineart_shadow_edge_cut(ld,
+                                sedge,
+                                at_1,
+                                at_2,
+                                global_1,
+                                global_2,
+                                fb_co_1,
+                                fb_co_2,
+                                facing_light,
+                                tri->target_reference,
+                                free_segments);
+      }
+    }
+    LRT_EDGE_BA_MARCHING_NEXT(sedge->fbc1, sedge->fbc2);
+  }
+  LRT_EDGE_BA_MARCHING_END;
+}
+
 static void lineart_shadow_cast(LineartData *ld, bool transform_edge_cuts, bool do_light_contour)
 {
-
   lineart_shadow_create_shadow_edge_array(ld, transform_edge_cuts, do_light_contour);
 
-  /* Single threaded for now. */
-  const void **testing = ld->triangle_testing_for_thread(0);
-  for (int edge_i = 0; edge_i < ld->shadow_edges_count; edge_i++) {
-    LineartShadowEdge *sedge = &ld->shadow_edges[edge_i];
-
-    double at_1, at_2;
-    double fb_co_1[4], fb_co_2[4];
-    double global_1[3], global_2[3];
-    bool facing_light;
-
-    LRT_EDGE_BA_MARCHING_BEGIN(sedge->fbc1, sedge->fbc2)
-    {
-      for (int i = 0; i < nba->triangle_count; i++) {
-        LineartTriangle *tri = nba->linked_triangles[i];
-        if (testing[tri->index] == sedge || tri->mat_occlusion == 0 ||
-            lineart_edge_from_triangle(tri, sedge->e_ref, ld->conf.allow_overlapping_edges))
-        {
-          continue;
-        }
-        testing[tri->index] = sedge;
-
-        if (lineart_shadow_cast_onto_triangle(
-                ld, tri, sedge, &at_1, &at_2, fb_co_1, fb_co_2, global_1, global_2, &facing_light))
-        {
-          lineart_shadow_edge_cut(ld,
-                                  sedge,
-                                  at_1,
-                                  at_2,
-                                  global_1,
-                                  global_2,
-                                  fb_co_1,
-                                  fb_co_2,
-                                  facing_light,
-                                  tri->target_reference);
-        }
+  /* One worker per thread. Each worker takes chunks of edges until all are done. */
+  constexpr int edge_chunk_size = 128;
+  std::atomic<int> next_edge = 0;
+  threading::parallel_for_each(IndexRange(ld->thread_count), [&](const int worker) {
+    const void **testing = ld->triangle_testing_for_thread(worker);
+    ListBaseT<LineartShadowSegment> free_segments = {};
+    while (true) {
+      const int start_edge = next_edge.fetch_add(edge_chunk_size);
+      if (start_edge >= ld->shadow_edges_count) {
+        break;
       }
-      LRT_EDGE_BA_MARCHING_NEXT(sedge->fbc1, sedge->fbc2);
+      const int end_edge = std::min(start_edge + edge_chunk_size, ld->shadow_edges_count);
+      for (int edge_i = start_edge; edge_i < end_edge; edge_i++) {
+        lineart_shadow_cast_edge(ld, &ld->shadow_edges[edge_i], testing, &free_segments);
+      }
     }
-    LRT_EDGE_BA_MARCHING_END;
-  }
+  });
 }
 
 /* For each [segment] on a shadow shadow_edge, 1 LineartEdge will be generated with a cast shadow
