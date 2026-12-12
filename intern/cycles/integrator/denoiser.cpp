@@ -243,6 +243,10 @@ bool Denoiser::is_device_supported(DenoiserType type, const DeviceInfo &denoise_
     case DENOISER_DLSS:
       return DLSSDenoiser::is_device_supported(denoise_device_info);
 #endif
+#ifdef WITH_METALFX
+    case DENOISER_MTLFX:
+      return MetalFXDenoiser::is_device_supported(denoise_device_info);
+#endif
     default:
       return false;
   }
