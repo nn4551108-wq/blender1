@@ -1667,8 +1667,8 @@ class NodeTreeMainUpdater {
       }
       const bNode &from_node = *link.fromnode;
       const bNode &to_node = *link.tonode;
-      if (from_node.runtime->toposort_left_to_right_index >
-          to_node.runtime->toposort_left_to_right_index)
+      if (&from_node == &to_node || from_node.runtime->toposort_left_to_right_index >
+                                        to_node.runtime->toposort_left_to_right_index)
       {
         link.flag &= ~NODE_LINK_VALID;
         ntree.runtime->link_errors.add(

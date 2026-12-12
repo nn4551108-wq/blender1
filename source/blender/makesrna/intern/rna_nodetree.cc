@@ -1168,6 +1168,11 @@ static bNodeLink *rna_NodeTree_link_new(bNodeTree *ntree,
     return nullptr;
   }
 
+  if (fromnode == tonode) {
+    BKE_report(reports, RPT_ERROR, "Cannot link a node to itself");
+    return nullptr;
+  }
+
   if (fromsock->in_out == SOCK_IN) {
     std::swap(fromsock, tosock);
     std::swap(fromnode, tonode);
