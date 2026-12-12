@@ -234,11 +234,15 @@ class ShapeKeyItem : public ui::AbstractTreeViewItem {
   void build_row(ui::Layout &row) override
   {
     Object *ob = shape_key_.object;
-    if (!is_shapekey_editable(ob) ||
-        (ob->mode == OB_MODE_EDIT &&
-         !(ob->type == OB_MESH && (ob->shapeflag & OB_SHAPE_EDIT_MODE))))
-    {
+    if (!is_shapekey_editable(ob)) {
       row.active_set(false);
+    }
+    else if (ob->mode == OB_MODE_EDIT) {
+      if (!(ob->type == OB_MESH && (ob->shapeflag & OB_SHAPE_EDIT_MODE)) &&
+          ob->type != OB_GREASE_PENCIL)
+      {
+        row.active_set(false);
+      }
     }
     uiItemL_ex(&row, this->label_, ICON_SHAPEKEY_DATA, false, false);
     ui::Layout &sub = row.row(true);
