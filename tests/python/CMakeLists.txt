@@ -1582,6 +1582,13 @@ if(TEST_SRC_DIR_EXISTS AND TEST_OPENIMAGEIO_TOOL_EXISTS)
   )
 endif()
 
+if(WITH_AUDASPACE)
+  add_blender_test(
+    sound_sample_accuracy
+    --python ${CMAKE_CURRENT_LIST_DIR}/sound_sample_accuracy.py
+  )
+endif()
+
 # ------------------------------------------------------------------------------
 # SEQUENCER RENDER TESTS
 # ------------------------------------------------------------------------------
