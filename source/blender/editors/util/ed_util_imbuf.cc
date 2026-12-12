@@ -196,7 +196,7 @@ static void image_sample_apply(bContext *C, wmOperator *op, const wmEvent *event
     info->zp = nullptr;
     info->zfp = nullptr;
 
-    info->use_default_view = (image->flag & IMA_VIEW_AS_RENDER) ? false : true;
+    info->use_default_view = !BKE_image_view_as_render(image, &sima->iuser);
 
     rcti sample_rect;
     sample_rect.xmin = max_ii(0, x - offset[0] - info->sample_size / 2);

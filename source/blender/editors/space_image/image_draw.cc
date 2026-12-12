@@ -9,6 +9,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <string>
+
+#include <fmt/format.h>
 
 #include "DNA_mask_types.h"
 #include "DNA_scene_types.h"
@@ -16,6 +19,7 @@
 #include "DNA_space_types.h"
 #include "DNA_view2d_types.h"
 
+#include "BLI_path_utils.hh"
 #include "BLI_rect.hh"
 #include "BLI_string_utf8.hh"
 #include "BLI_threads.hh"
@@ -27,6 +31,7 @@
 
 #include "BKE_context.hh"
 #include "BKE_image.hh"
+#include "BKE_image_render_files.hh"
 #include "BKE_paint.hh"
 
 #include "BIF_glutil.hh"
@@ -37,6 +42,8 @@
 #include "GPU_state.hh"
 
 #include "BLF_api.hh"
+
+#include "BLT_translation.hh"
 
 #include "ED_gpencil_legacy.hh"
 #include "ED_image.hh"
@@ -56,8 +63,47 @@
 
 namespace blender {
 
-static void draw_render_info(
-    const bContext *C, Scene *scene, Image *ima, ARegion *region, float zoomx, float zoomy)
+/**
+ * Draw which file the animation slot shows the frame from, for example
+ * `Frame:1 | Output: shot_0001.png`. Returns false when no file is shown.
+ *
+ * \param passes_only: Show the source of render passes, for compositor viewers.
+ */
+static bool draw_render_source_info(Scene *scene,
+                                    const ImageUser *iuser,
+                                    const bool passes_only,
+                                    ARegion *region)
+{
+  const int frame = scene->r.cfra;
+  std::string filepath;
+  const ImageRenderSource source = BKE_image_render_source(
+      scene, frame, passes_only ? nullptr : iuser, &filepath);
+
+  const float fill_color[4] = {0.0f, 0.0f, 0.0f, 0.25f};
+  std::string text;
+  const int file_frame = BKE_image_render_file_frame(scene, frame);
+  switch (source) {
+    case ImageRenderSource::Output:
+      text = fmt::format(fmt::runtime(IFACE_("Frame:{} | Output: {}")),
+                         file_frame,
+                         BLI_path_basename(filepath.c_str()));
+      break;
+    case ImageRenderSource::Slot:
+    case ImageRenderSource::None:
+      return false;
+  }
+
+  ED_region_info_draw(region, text.c_str(), fill_color, true);
+  return true;
+}
+
+static void draw_render_info(const bContext *C,
+                             Scene *scene,
+                             Image *ima,
+                             const ImageUser *iuser,
+                             ARegion *region,
+                             float zoomx,
+                             float zoomy)
 {
   Render *re = RE_GetSceneRender(scene);
   Scene *stats_scene = ED_render_job_get_scene(C);
@@ -65,14 +111,15 @@ static void draw_render_info(
     stats_scene = scene;
   }
 
-  RenderResult *rr = BKE_image_acquire_renderresult(ima);
-
-  if (rr && rr->text) {
-    float fill_color[4] = {0.0f, 0.0f, 0.0f, 0.25f};
-    ED_region_info_draw(region, rr->text, fill_color, true);
+  /* Render stats only apply to the render result in the slot. */
+  if (!draw_render_source_info(scene, iuser, false, region)) {
+    RenderResult *rr = BKE_image_acquire_renderresult(ima);
+    if (rr && rr->text) {
+      float fill_color[4] = {0.0f, 0.0f, 0.0f, 0.25f};
+      ED_region_info_draw(region, rr->text, fill_color, true);
+    }
+    BKE_image_release_renderresult(ima, rr);
   }
-
-  BKE_image_release_renderresult(ima, rr);
 
   if (re) {
     int total_tiles;
@@ -447,7 +494,13 @@ void draw_image_main_helpers(const bContext *C, ARegion *region)
   if (ima && show_render) {
     float zoomx, zoomy;
     ED_space_image_get_zoom(sima, region, &zoomx, &zoomy);
-    draw_render_info(C, BKE_image_owner_scene(ima), ima, region, zoomx, zoomy);
+    draw_render_info(C, BKE_image_owner_scene(ima), ima, &sima->iuser, region, zoomx, zoomy);
+  }
+  else if (show_viewer && ima->type == IMA_TYPE_COMPOSITE) {
+    /* Compositor viewers of a scene show where the render passes come from. */
+    if (Scene *scene = BKE_image_owner_scene(ima)) {
+      draw_render_source_info(scene, &sima->iuser, true, region);
+    }
   }
 
   if (sima->mode == SI_MODE_UV) {

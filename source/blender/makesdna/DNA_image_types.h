@@ -197,6 +197,8 @@ enum {
   RENDER_SLOT_IN_RENDERER = 1 << 2,
   /** The cached render was cancelled, at #RenderSlot.cache_progress. */
   RENDER_SLOT_CANCELLED = 1 << 3,
+  /** Slot for animation renders, showing the files of the current frame. */
+  RENDER_SLOT_ANIMATION = 1 << 4,
 };
 
 /**

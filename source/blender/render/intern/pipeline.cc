@@ -50,6 +50,7 @@
 #include "BKE_global.hh"
 #include "BKE_image.hh"
 #include "BKE_image_format.hh"
+#include "BKE_image_render_files.hh"
 #include "BKE_image_save.hh"
 #include "BKE_layer.hh"
 #include "BKE_main.hh"
@@ -104,8 +105,6 @@
 namespace blender {
 
 static CLG_LogRef LOG = {"render"};
-
-namespace path_templates = bke::path_templates;
 
 /* render flow
  *
@@ -2073,30 +2072,11 @@ void RE_RenderFrame(Render *re,
       }
       else {
         char filepath_override[FILE_MAX];
-        const char *relbase = BKE_main_blendfile_path(bmain);
-        path_templates::VariableMap template_variables;
-        BKE_blender_project_read_callback(bmain, [&](const bke::BlenderProject *project) {
-          BKE_add_template_variables_general(template_variables, &scene->id, project);
-        });
-        BKE_add_template_variables_for_render_path(template_variables, *scene);
-
-        const Vector<path_templates::Error> errors = BKE_image_path_from_imformat(
-            filepath_override,
-            rd.pic,
-            relbase,
-            &template_variables,
-            scene->r.cfra,
-            &rd.im_format,
-            (rd.scemode & R_EXTENSION) != 0,
-            false,
-            nullptr);
-
-        if (errors.is_empty()) {
+        if (BKE_image_render_output_filepath(
+                bmain, scene, scene->r.cfra, &rd.im_format, false, re->reports, filepath_override))
+        {
           is_written = do_write_image_or_movie(
               re, bmain, scene, 0, filepath_override, write_still);
-        }
-        else {
-          BKE_report_path_template_errors(re->reports, RPT_ERROR, rd.pic, errors);
         }
       }
     }
@@ -2327,28 +2307,10 @@ static bool do_write_image_or_movie(Render *re,
       if (filepath_override) {
         STRNCPY(filepath, filepath_override);
       }
-      else {
-        const char *relbase = BKE_main_blendfile_path(bmain);
-        path_templates::VariableMap template_variables;
-        BKE_blender_project_read_callback(bmain, [&](const bke::BlenderProject *project) {
-          BKE_add_template_variables_general(template_variables, &scene->id, project);
-        });
-        BKE_add_template_variables_for_render_path(template_variables, *scene);
-
-        const Vector<path_templates::Error> errors = BKE_image_path_from_imformat(
-            filepath,
-            scene->r.pic,
-            relbase,
-            &template_variables,
-            scene->r.cfra,
-            &scene->r.im_format,
-            (scene->r.scemode & R_EXTENSION) != 0,
-            true,
-            nullptr);
-        if (!errors.is_empty()) {
-          BKE_report_path_template_errors(re->reports, RPT_ERROR, scene->r.pic, errors);
-          ok = false;
-        }
+      else if (!BKE_image_render_output_filepath(
+                   bmain, scene, scene->r.cfra, &scene->r.im_format, true, re->reports, filepath))
+      {
+        ok = false;
       }
 
       /* write images as individual images or stereo */
@@ -2578,27 +2540,11 @@ void RE_RenderAnim(Render *re,
 
     /* Touch/NoOverwrite options are only valid for image's */
     if (is_movie == false && do_write_file) {
-      path_templates::VariableMap template_variables;
-      BKE_blender_project_read_callback(bmain, [&](const bke::BlenderProject *project) {
-        BKE_add_template_variables_general(template_variables, &scene->id, project);
-      });
-      BKE_add_template_variables_for_render_path(template_variables, *scene);
-
-      const Vector<path_templates::Error> errors = BKE_image_path_from_imformat(
-          filepath,
-          rd.pic,
-          BKE_main_blendfile_path(bmain),
-          &template_variables,
-          scene->r.cfra,
-          &image_format,
-          (rd.scemode & R_EXTENSION) != 0,
-          true,
-          nullptr);
-
       /* The filepath cannot be parsed, so we can't save the renders anywhere.
        * So we just cancel. */
-      if (!errors.is_empty()) {
-        BKE_report_path_template_errors(re->reports, RPT_ERROR, rd.pic, errors);
+      if (!BKE_image_render_output_filepath(
+              bmain, scene, scene->r.cfra, &image_format, true, re->reports, filepath))
+      {
         /* We have to set the `is_break` flag here so that final cleanup code
          * recognizes that the render has failed. */
         G.is_break = true;

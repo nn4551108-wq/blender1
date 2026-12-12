@@ -16,6 +16,8 @@
 
 #include "BLI_string_ref.hh"
 
+#include "BKE_image_render_files.hh"
+
 namespace blender {
 
 namespace ui {
@@ -77,17 +79,21 @@ struct ImageRenderStatus {
     None,
     /** Final render. */
     Final,
+    /** Final render read from a file. */
+    Cache,
     /** Computed interactively, at #preview_percentage resolution if not 0. */
     Preview,
     /** Render in progress, at #progress. */
     Rendering,
     /** Render cancelled at #progress. */
     Cancelled,
-    /** The render slot is empty. */
+    /** The render slot is empty, or the animation slot has no file for the frame. */
     NotRendered,
   };
 
   Quality quality = Quality::None;
+  /** Read from a file, rather than computed in this session. */
+  ImageRenderSource source = ImageRenderSource::Slot;
   /** The render slot is the last rendered one, others are snapshots. */
   bool is_last_slot = false;
   float progress = 0.0f;

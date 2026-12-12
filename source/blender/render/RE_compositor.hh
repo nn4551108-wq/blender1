@@ -23,6 +23,7 @@ struct Image;
 struct Render;
 struct Main;
 struct RenderData;
+struct RenderResult;
 struct Scene;
 
 /* ------------------------------------------------------------------------------------------------
@@ -53,6 +54,9 @@ class CompositorInputData {
   /* Image to write the output of interactive compositing to, created on the main thread. Only set
    * when the output is needed. */
   Image *output_image = nullptr;
+  /* Render result to read passes of this scene from instead of the scene render, for the
+   * interactive compositor reading the frame that the animation render slot has in memory. */
+  RenderResult *render_result = nullptr;
 };
 
 }  // namespace render

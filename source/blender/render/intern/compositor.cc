@@ -144,10 +144,32 @@ class Context : public compositor::Context {
     return input_data_.render_data;
   }
 
+  /* Whether passes of the scene are read from #CompositorInputData.render_result. */
+  bool use_input_render_result(const Scene &scene) const
+  {
+    return input_data_.render_result &&
+           DEG_get_original(&scene) == DEG_get_original(&input_data_.scene);
+  }
+
+  /* Render result to read passes of the scene from, release with #release_render_result. */
+  RenderResult *acquire_render_result(const Scene &scene) const
+  {
+    if (this->use_input_render_result(scene)) {
+      return input_data_.render_result;
+    }
+    return RE_AcquireResultRead(RE_GetSceneRender(&scene));
+  }
+
+  void release_render_result(const Scene &scene) const
+  {
+    if (!this->use_input_render_result(scene)) {
+      RE_ReleaseResult(RE_GetSceneRender(&scene));
+    }
+  }
+
   int2 get_render_size() const
   {
-    Render *render = RE_GetSceneRender(&input_data_.scene);
-    RenderResult *render_result = RE_AcquireResultRead(render);
+    RenderResult *render_result = this->acquire_render_result(input_data_.scene);
 
     /* If a render result already exist, use its size, since the compositor operates on the render
      * settings at which the render happened. Otherwise, use the size from the render data. */
@@ -159,7 +181,7 @@ class Context : public compositor::Context {
       BKE_render_resolution(&input_data_.render_data, true, &size.x, &size.y);
     }
 
-    RE_ReleaseResult(render);
+    this->release_render_result(input_data_.scene);
 
     return size;
   }
@@ -553,13 +575,13 @@ class Context : public compositor::Context {
     }
 
     Render *render = RE_GetSceneRender(scene);
-    if (!render) {
+    if (!render && !this->use_input_render_result(*scene)) {
       return this->get_invalid_pass();
     }
 
-    BLI_SCOPED_DEFER([&]() { RE_ReleaseResult(render); });
+    BLI_SCOPED_DEFER([&]() { this->release_render_result(*scene); });
 
-    RenderResult *render_result = RE_AcquireResultRead(render);
+    RenderResult *render_result = this->acquire_render_result(*scene);
     if (!render_result) {
       return this->get_invalid_pass();
     }
@@ -585,7 +607,9 @@ class Context : public compositor::Context {
           __func__,
           render_pass->ibuf,
           GPUTextureCreateFlags::HighBitDepth | GPUTextureCreateFlags::Premultiplied);
-      render->result_has_gpu_texture_caches = true;
+      if (!this->use_input_render_result(*scene)) {
+        render->result_has_gpu_texture_caches = true;
+      }
       pass_data.set_precision(compositor::Result::precision(GPU_texture_format(pass_texture)));
       const auto *texture_reference = new ImplicitSharedValue<compositor::GPUTextureReference>(
           pass_texture);

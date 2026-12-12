@@ -39,6 +39,7 @@
 #include "BKE_main.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
+#include "BKE_scene_runtime.hh"
 
 #include "RE_pipeline.h"
 
@@ -67,7 +68,9 @@ bool BKE_image_save_options_init(ImageSaveOptions *opts,
 
   opts->bmain = bmain;
   opts->scene = scene;
-  opts->save_as_render = ima->source == IMA_SRC_VIEWER || save_as_render;
+  const bool shows_display_referred_output = BKE_image_shows_display_referred_output(ima, iuser);
+  opts->save_as_render = (ima->source == IMA_SRC_VIEWER || save_as_render) &&
+                         !shows_display_referred_output;
 
   BKE_image_format_init(&opts->im_format);
 
@@ -76,6 +79,12 @@ bool BKE_image_save_options_init(ImageSaveOptions *opts,
 
   if (ibuf) {
     const char *ima_colorspace = ima->colorspace_settings.name;
+    if (shows_display_referred_output) {
+      /* Render output files are read through another image, with the colorspace of the files. */
+      if (const Image *output_ima = BKE_image_owner_scene(ima)->runtime->render_output_image) {
+        ima_colorspace = output_ima->colorspace_settings.name;
+      }
+    }
 
     if (opts->save_as_render) {
       /* Render/compositor output or user chose to save with render settings. */

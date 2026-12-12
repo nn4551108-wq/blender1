@@ -39,6 +39,7 @@
 #include "BKE_global.hh"
 #include "BKE_image.hh"
 #include "BKE_image_format.hh"
+#include "BKE_image_render_files.hh"
 #include "BKE_image_save.hh"
 #include "BKE_lib_query.hh"
 #include "BKE_main.hh"
@@ -837,7 +838,7 @@ static bool screen_opengl_render_init(bContext *C, wmOperator *op)
   /* Create render result image, and back up the previous render as snapshot. */
   Image *ima = BKE_image_scene_render_ensure(scene);
   BKE_image_signal(oglrender->bmain, ima, nullptr, IMA_SIGNAL_FREE);
-  BKE_render_slots_begin_render(oglrender->scene);
+  BKE_render_slots_begin_render(oglrender->scene, is_animation);
 
   /* create render result */
   RE_InitState(
@@ -908,6 +909,9 @@ static void screen_opengl_render_end(OGLRender *oglrender)
     }
     oglrender->movie_writers.clear_and_shrink();
   }
+
+  /* Output files were written, look them up again. */
+  BKE_image_render_files_free(oglrender->scene);
 
   if (oglrender->ofs || oglrender->viewport) {
     DRW_gpu_context_enable();

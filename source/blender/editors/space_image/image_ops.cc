@@ -3105,7 +3105,7 @@ static wmOperatorStatus image_clipboard_copy_exec(bContext *C, wmOperator *op)
   bool changed = false;
   if (ibuf) {
     /* Clipboard uses byte buffer, so match saving an 8 bit PNG for color management. */
-    const bool save_as_render = ima->flag & IMA_VIEW_AS_RENDER;
+    const bool save_as_render = BKE_image_view_as_render(ima, iuser);
 
     ImageFormatData image_format;
     BKE_image_format_init_for_write(&image_format, scene, nullptr);
@@ -3979,7 +3979,7 @@ void IMAGE_OT_cycle_render_slot(wmOperatorType *ot)
   /* identifiers */
   ot->name = "Cycle Render Slot";
   ot->idname = "IMAGE_OT_cycle_render_slot";
-  ot->description = "Cycle through render slots with a render result";
+  ot->description = "Cycle through still render slots with a render result";
 
   /* API callbacks. */
   ot->exec = image_cycle_render_slot_exec;

@@ -34,6 +34,7 @@
 #include "BKE_image.hh"
 #include "BKE_image_format.hh"
 #include "BKE_image_gpu.hh"
+#include "BKE_image_render_files.hh"
 #include "BKE_layer.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_main.hh"
@@ -254,7 +255,7 @@ static wmOperatorStatus screen_render_exec(bContext *C, wmOperator *op)
 
   ima = BKE_image_scene_render_ensure(scene);
   BKE_image_signal(mainp, ima, nullptr, IMA_SIGNAL_FREE);
-  BKE_render_slots_begin_render(scene);
+  BKE_render_slots_begin_render(scene, is_animation);
 
   RE_SetReports(re, op->reports);
 
@@ -704,6 +705,7 @@ static void render_endjob(void *rjv)
   /* Composited frames may have used the render slot that changed. */
   rj->scene->runtime->compositor.cache.clear_frames();
   rj->scene->runtime->compositor.output_image_computed = false;
+  BKE_image_render_files_free(rj->scene);
   bke::compositor::tag_side_effect_update(*rj->scene);
 
   /* Finally unlock the user interface (if it was locked). */
@@ -1005,7 +1007,7 @@ static wmOperatorStatus screen_render_invoke(bContext *C, wmOperator *op, const 
   /* get a render result image, and make sure it is empty */
   ima = BKE_image_scene_render_ensure(scene);
   BKE_image_signal(rj->main, ima, nullptr, IMA_SIGNAL_FREE);
-  BKE_render_slots_begin_render(rj->scene);
+  BKE_render_slots_begin_render(rj->scene, is_animation);
 
   /* setup new render */
   re = RE_NewSceneRender(scene);
@@ -1029,6 +1031,9 @@ static wmOperatorStatus screen_render_invoke(bContext *C, wmOperator *op, const 
 
   /* Pause viewport render engines for the duration of the final render. */
   ED_render_view3d_auto_pause(bmain, true);
+
+  /* Close output files that are read for display, as they get written. */
+  BKE_image_render_files_free(scene);
 
   WM_jobs_start(CTX_wm_manager(C), wm_job);
 

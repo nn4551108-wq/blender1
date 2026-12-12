@@ -85,6 +85,7 @@
 #include "BKE_image.hh"
 #include "BKE_image_format.hh"
 #include "BKE_image_gpu.hh"
+#include "BKE_image_render_files.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_library.hh"
 #include "BKE_main.hh"
@@ -2871,7 +2872,21 @@ bool BKE_image_space_shows_previous_render(const SpaceImage *sima)
   if (!(sima->flag & SI_RENDER_VIEWER) || scene == nullptr) {
     return false;
   }
-  return !BKE_render_slot_in_renderer(scene, BKE_render_slot_active_index(scene));
+  const int slot = BKE_render_slot_active_index(scene);
+  return !BKE_render_slot_in_renderer(scene, slot) && !BKE_render_slot_is_animation(scene, slot);
+}
+
+/* Test if the displayed render slot has render passes to composite interactively: the last render
+ * slot, or the animation slot with the current frame in memory. */
+static bool space_has_render_passes(const SpaceImage *sima)
+{
+  Scene *scene = sima->iuser_scene;
+  if (!(sima->flag & SI_RENDER_VIEWER) || scene == nullptr ||
+      BKE_image_space_shows_previous_render(sima))
+  {
+    return false;
+  }
+  return BKE_image_render_source(scene, scene->r.cfra) != ImageRenderSource::None;
 }
 
 bool BKE_image_space_shows_viewer(const SpaceImage *sima)
@@ -2882,8 +2897,7 @@ bool BKE_image_space_shows_viewer(const SpaceImage *sima)
     return false;
   }
 
-  /* Viewers are composited from the last render slot. */
-  if (BKE_image_space_shows_previous_render(sima)) {
+  if (!space_has_render_passes(sima)) {
     return false;
   }
 
@@ -2913,7 +2927,12 @@ static bool compositor_preview_possible(const SpaceImage *sima)
     return false;
   }
 
-  return bke::compositor::is_enabled(*sima->iuser_scene, bke::compositor::ExecutionMode::Preview);
+  Scene *scene = sima->iuser_scene;
+  if (!bke::compositor::is_enabled(*scene, bke::compositor::ExecutionMode::Preview)) {
+    return false;
+  }
+
+  return BKE_image_render_source(scene, scene->r.cfra, &sima->iuser) != ImageRenderSource::None;
 }
 
 bool BKE_image_space_needs_compositor_preview(const SpaceImage *sima)
@@ -3009,6 +3028,22 @@ Image *BKE_image_space_image_get(const SpaceImage *sima)
   return sima->image;
 }
 
+bool BKE_image_shows_display_referred_output(const Image *image, const ImageUser *iuser)
+{
+  if (image->type != IMA_TYPE_R_RESULT) {
+    return false;
+  }
+  Scene *scene = BKE_image_owner_scene(image);
+  return scene && BKE_image_render_output_is_display_referred(scene) &&
+         BKE_image_render_source(scene, scene->r.cfra, iuser) == ImageRenderSource::Output;
+}
+
+bool BKE_image_view_as_render(const Image *image, const ImageUser *iuser)
+{
+  return (image->flag & IMA_VIEW_AS_RENDER) &&
+         !BKE_image_shows_display_referred_output(image, iuser);
+}
+
 static Image *image_scene_runtime_create(Scene *scene, const char *name, const eImageType type)
 {
   Image *ima = static_cast<Image *>(
@@ -3059,6 +3094,26 @@ Image *BKE_image_scene_compositor_output_ensure(Scene *scene)
 Image *BKE_image_scene_compositor_output_find(const Scene *scene)
 {
   return scene->runtime->compositor_output_image;
+}
+
+Image *BKE_image_scene_render_output_ensure(Scene *scene,
+                                            const char *filepath,
+                                            const bool is_movie)
+{
+  const eImageSource source = is_movie ? IMA_SRC_MOVIE : IMA_SRC_SEQUENCE;
+  Image *&ima = scene->runtime->render_output_image;
+  if (ima && (ima->source != source || !STREQ(ima->filepath, filepath))) {
+    BKE_image_free_runtime(ima);
+    ima = nullptr;
+  }
+
+  if (ima == nullptr) {
+    ima = image_scene_runtime_create(scene, DATA_("Render Output"), IMA_TYPE_IMAGE);
+    ima->source = source;
+    ima->flag &= ~IMA_VIEW_AS_RENDER;
+    STRNCPY(ima->filepath, filepath);
+  }
+  return ima;
 }
 
 Image *BKE_image_scene_sequencer_ensure(Scene *scene, const int channel)
@@ -3161,6 +3216,9 @@ void BKE_image_foreach(Main &bmain, const FunctionRef<void(Image &ima)> fn)
       fn(*ima);
     }
     for (Image *ima : scene.runtime->sequencer.output_images.values()) {
+      fn(*ima);
+    }
+    if (Image *ima = scene.runtime->render_output_image) {
       fn(*ima);
     }
   }
@@ -4857,7 +4915,10 @@ static ImBuf *image_get_ibuf_multilayer(Image *ima, ImageUser *iuser)
 /* showing RGBA result itself (from compo/sequence) or
  * like exr, using layers etc */
 /* always returns a single ibuf, also during render progress */
-static ImBuf *image_get_render_result(Image *ima, ImageUser *iuser, void **r_lock)
+static ImBuf *image_get_render_result(Image *ima,
+                                      ImageUser *iuser,
+                                      void **r_lock,
+                                      bool &r_is_output_frame)
 {
   RenderView *rv;
   ImBuf *pass_ibuf = nullptr;
@@ -4873,6 +4934,7 @@ static ImBuf *image_get_render_result(Image *ima, ImageUser *iuser, void **r_loc
     return nullptr;
   }
 
+  const int frame = scene->r.cfra;
   const int slot_index = BKE_render_slot_active_index(scene);
   const bool from_render = BKE_render_slot_in_renderer(scene, slot_index);
 
@@ -4884,6 +4946,19 @@ static ImBuf *image_get_render_result(Image *ima, ImageUser *iuser, void **r_loc
 
   if (BKE_image_is_stereo(ima) && (iuser->flag & IMA_SHOW_STEREO)) {
     actview = iuser->multiview_eye;
+  }
+
+  /* Show the output file instead of the render slot, see #BKE_image_render_source. Output files
+   * are read as image sequence or movie. Nothing is shown for frames the animation slot has no
+   * file for. */
+  switch (BKE_image_render_source(scene, frame, iuser)) {
+    case ImageRenderSource::Output:
+      r_is_output_frame = true;
+      return BKE_image_render_output_acquire(scene, frame, actview);
+    case ImageRenderSource::None:
+      return nullptr;
+    case ImageRenderSource::Slot:
+      break;
   }
 
   RenderResult rres{};
@@ -5143,6 +5218,9 @@ static ImBuf *image_acquire_ibuf(Image *ima,
   }
 
   if (ibuf == nullptr) {
+    /* A render output file frame, memory limited in the image it was read from. */
+    bool is_output_frame = false;
+
     /* We are sure we have to load the ibuf, using source and type. */
     if (ima->source == IMA_SRC_MOVIE) {
       /* Source is from single file, use flip-book to store ibuf. */
@@ -5210,7 +5288,7 @@ static ImBuf *image_acquire_ibuf(Image *ima,
       if (ima->type == IMA_TYPE_R_RESULT) {
         /* always verify entirely, and potentially
          * returns pointer to release later */
-        ibuf = image_get_render_result(ima, iuser, r_lock);
+        ibuf = image_get_render_result(ima, iuser, r_lock, is_output_frame);
       }
       else if (ima->type == IMA_TYPE_COMPOSITE) {
         /* requires lock/unlock, otherwise don't return image */
@@ -5234,7 +5312,8 @@ static ImBuf *image_acquire_ibuf(Image *ima,
     }
 
     /* We only want movies and sequences to be memory limited. */
-    if (ibuf != nullptr && !ELEM(ima->source, IMA_SRC_MOVIE, IMA_SRC_SEQUENCE)) {
+    if (ibuf != nullptr && !ELEM(ima->source, IMA_SRC_MOVIE, IMA_SRC_SEQUENCE) && !is_output_frame)
+    {
       ibuf->userflags |= IB_PERSISTENT;
     }
   }

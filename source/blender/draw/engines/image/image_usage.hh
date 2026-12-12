@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <climits>
 #include <cstring>
 
 #include "DNA_color_types.h"
@@ -15,6 +16,7 @@
 #include "DNA_scene_types.h"
 
 #include "BKE_image.hh"
+#include "BKE_image_render_files.hh"
 #include "BKE_render_slots.hh"
 
 namespace blender::image_engine {
@@ -32,6 +34,9 @@ struct ImageUsage {
   short view = 0;
   /** Render slot of the image that is displayed. */
   short render_slot = 0;
+  /** Frame of the file displayed instead of the render slot, see #ImageRenderSource. */
+  int render_file_frame = INT_MIN;
+  ImageRenderSource render_source = ImageRenderSource::Slot;
 
   ColorManagedColorspaceSettings colorspace_settings;
   /** IMA_ALPHA_* */
@@ -48,8 +53,14 @@ struct ImageUsage {
     pass = image_user ? image_user->pass : 0;
     layer = image_user ? image_user->layer : 0;
     view = image_user ? image_user->multi_index : 0;
-    const Scene *scene = BKE_image_owner_scene(image);
+    Scene *scene = BKE_image_owner_scene(image);
     render_slot = scene ? BKE_render_slot_active_index(scene) : 0;
+    if (scene && image->type == IMA_TYPE_R_RESULT) {
+      render_source = BKE_image_render_source(scene, scene->r.cfra, image_user);
+      if (render_source != ImageRenderSource::Slot) {
+        render_file_frame = scene->r.cfra;
+      }
+    }
     colorspace_settings = image->colorspace_settings;
     alpha_mode = image->alpha_mode;
     last_image = static_cast<const void *>(image);

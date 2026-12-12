@@ -576,12 +576,12 @@ bool ED_image_slot_cycle(Scene *scene, const int direction)
 {
   BLI_assert(ELEM(direction, -1, 1));
 
-  /* Cycle through render slots with a result. */
+  /* Cycle through still render slots with a result, skipping the animation slot. */
   const int cur = BKE_render_slot_active_index(scene);
   const int num_slots = BKE_render_slots_num(scene);
   for (int i = 1; i < num_slots; i++) {
     const int slot = (cur + direction * i + num_slots) % num_slots;
-    if (BKE_render_slot_has_result(scene, slot)) {
+    if (!BKE_render_slot_is_animation(scene, slot) && BKE_render_slot_has_result(scene, slot)) {
       BKE_render_slot_set_active(scene, slot);
       return true;
     }

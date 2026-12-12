@@ -17,6 +17,7 @@
 
 #include "BKE_context.hh"
 #include "BKE_geometry_set.hh"
+#include "BKE_image_render_files.hh"
 #include "BKE_movieclip.hh"
 #include "BKE_object_types.hh"
 #include "BKE_view3d_runtime.hh"
@@ -2242,20 +2243,24 @@ static Span<EnumPropertyItem> rna_SpaceImageEditor_render_slot_itemf(
     return rna_enum_dummy_NULL_items;
   }
 
-  /* Separator between still renders and snapshots. */
-  bool prev_is_snapshot = false;
+  /* Separators between still renders, snapshots and the animation slot. */
+  int prev_group = -1;
   for (const auto [index, slot] : scene->runtime->render_slots.list.enumerate()) {
-    const bool is_snapshot = slot.flag & RENDER_SLOT_SNAPSHOT;
-    if (is_snapshot && !prev_is_snapshot && index > 0) {
+    const int group = (slot.flag & RENDER_SLOT_ANIMATION) ? 2 :
+                      (slot.flag & RENDER_SLOT_SNAPSHOT)  ? 1 :
+                                                            0;
+    if (prev_group != -1 && group != prev_group) {
       r_items.append(RNA_ENUM_ITEM_SEPR);
     }
-    prev_is_snapshot = is_snapshot;
+    prev_group = group;
 
     EnumPropertyItem item = {};
     item.value = int(index);
     item.identifier = slot.name;
     item.name = slot.name;
-    item.icon = is_snapshot ? ICON_RENDER_SNAPSHOT : ICON_RENDER_STILL;
+    item.icon = (group == 2) ? ICON_RENDER_ANIMATION :
+                (group == 1) ? ICON_RENDER_SNAPSHOT :
+                               ICON_RENDER_STILL;
     r_items.append(item);
   }
 
@@ -6953,7 +6958,8 @@ static void rna_def_space_image(BlenderRNA *brna)
       .label("Shows Previous Render")
       .description(
           "A previous render or snapshot is shown, as it was rendered. "
-          "Viewers and interactive sequencer output are only shown for the last render slot");
+          "Viewers and interactive sequencer output are only shown for the last render slot and "
+          "the animation slot");
 
   srna.add_bool("uses_interactive_compositor")
       .funcs("rna_SpaceImageEditor_uses_interactive_compositor_get", nullptr)

@@ -18,6 +18,7 @@
 
 #include "BKE_context.hh"
 #include "BKE_image.hh"
+#include "BKE_image_render_files.hh"
 #include "BKE_render_slots.hh"
 
 #include "RE_pipeline.h"
@@ -68,6 +69,15 @@ static void slot_status_get(Scene *scene, const int slot, ImageRenderStatus &sta
   }
 }
 
+/* Test if there are render passes for viewers to be composited from. */
+static bool viewer_has_passes(Scene *scene)
+{
+  if (BKE_image_render_source(scene, scene->r.cfra) == ImageRenderSource::None) {
+    return false;
+  }
+  return BKE_render_slot_has_result(scene, BKE_render_slot_active_index(scene));
+}
+
 ImageRenderStatus ED_space_image_render_status(const wmWindowManager *wm, const SpaceImage *sima)
 {
   ImageRenderStatus status;
@@ -104,7 +114,7 @@ ImageRenderStatus ED_space_image_render_status(const wmWindowManager *wm, const 
   /* Viewers and output composited interactively from render passes, at the preview scale. */
   if (BKE_image_space_shows_viewer(sima) || BKE_image_space_shows_compositor_preview(sima)) {
     /* Without render passes, scene effects and Render Layers nodes have no input. */
-    if (!BKE_render_slot_has_result(scene, slot_index)) {
+    if (!viewer_has_passes(scene)) {
       status.quality = ImageRenderStatus::Quality::NotRendered;
       return status;
     }
@@ -116,6 +126,20 @@ ImageRenderStatus ED_space_image_render_status(const wmWindowManager *wm, const 
     return status;
   }
 
+  /* Frames of an animation render, read from files. */
+  status.source = BKE_image_render_source(scene, scene->r.cfra, &sima->iuser);
+  switch (status.source) {
+    case ImageRenderSource::Output:
+      status.quality = ImageRenderStatus::Quality::Cache;
+      status.frame = BKE_image_render_file_frame(scene, scene->r.cfra);
+      return status;
+    case ImageRenderSource::None:
+      status.quality = ImageRenderStatus::Quality::NotRendered;
+      return status;
+    case ImageRenderSource::Slot:
+      break;
+  }
+
   slot_status_get(scene, slot_index, status);
   return status;
 }
@@ -124,7 +148,7 @@ ImageRenderStatus ED_space_image_render_status(const wmWindowManager *wm, const 
 /** \name Template
  * \{ */
 
-/* Description of the displayed render, for example "Interactive compositor preview". */
+/* Description of the displayed render, for example "Final render from output files". */
 static std::string render_status_description(const ImageRenderStatus &status,
                                              const SpaceImage &sima)
 {
@@ -133,6 +157,8 @@ static std::string render_status_description(const ImageRenderStatus &status,
       return "";
     case ImageRenderStatus::Quality::Final:
       return TIP_("Final render");
+    case ImageRenderStatus::Quality::Cache:
+      return TIP_("Final render from output files");
     case ImageRenderStatus::Quality::Preview:
       return (BKE_image_space_render_stage(&sima) == SI_RENDER_STAGE_SEQUENCER) ?
                  TIP_("Interactive sequencer preview") :
@@ -172,6 +198,7 @@ void uiTemplateRenderStatus(ui::Layout *layout, bContext *C, PointerRNA *space_p
   const ImageRenderStatus status = ED_space_image_render_status(wm, sima);
   const int slot_index = BKE_render_slot_active_index(scene);
   const RenderSlot *render_slot = BKE_render_slot_get(scene, slot_index);
+  const bool is_animation_slot = BKE_render_slot_is_animation(scene, slot_index);
   const bool is_snapshot = render_slot && (render_slot->flag & RENDER_SLOT_SNAPSHOT);
   std::string label;
   if (status.quality == ImageRenderStatus::Quality::Preview) {
@@ -183,7 +210,9 @@ void uiTemplateRenderStatus(ui::Layout *layout, bContext *C, PointerRNA *space_p
     label = BKE_render_slot_short_name(scene, slot_index);
   }
 
-  const int icon = is_snapshot ? ICON_RENDER_SNAPSHOT : ICON_RENDER_STILL;
+  const int icon = is_snapshot       ? ICON_RENDER_SNAPSHOT :
+                   is_animation_slot ? ICON_RENDER_ANIMATION :
+                                       ICON_RENDER_STILL;
   ui::Button *but = layout->popover(C, "IMAGE_PT_render_status", label, icon);
   if (but) {
     button_func_tooltip_set(but, render_status_tooltip_func, nullptr, nullptr);

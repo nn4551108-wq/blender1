@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 
 #include "BKE_compositor.hh"
 #include "BKE_sound_types.hh"
@@ -71,7 +72,8 @@ class SequencerRuntime {
 /* Render slots shown in the Render Viewer, see #BKE_render_slots.hh. */
 class RenderSlots {
  public:
-  /* Last render, previous renders from new to old, then snapshots from old to new. */
+  /* Last render, previous renders from new to old, snapshots from old to new, then the animation
+   * slot. */
   ListBaseT<RenderSlot> list;
   /* Displayed slot. */
   int active = 0;
@@ -121,6 +123,17 @@ struct SceneAudioRuntime {
   std::weak_ptr<SoundAnimationUse> animation_use;
 };
 
+/* Output file of an animation render for one frame and view, see #BKE_image_render_source. */
+struct RenderOutputFile {
+  /* File of the frame, empty if it doesn't exist. */
+  std::string filepath;
+  /* Movie or image sequence to read the frame from, the same for all frames. */
+  std::string image_filepath;
+  bool is_movie = false;
+  /* Frame number in the movie or image sequence. */
+  int image_frame = 0;
+};
+
 class SceneRuntime : NonCopyable, NonMovable {
  public:
   CompositorRuntime compositor;
@@ -134,6 +147,12 @@ class SceneRuntime : NonCopyable, NonMovable {
   Image *viewer_image = nullptr;
   /* Output of interactive compositing, shown once the compositor is edited after rendering. */
   Image *compositor_output_image = nullptr;
+
+  /* Image sequence or movie of the render output, see #BKE_image_render_output_acquire. */
+  Image *render_output_image = nullptr;
+  /* Output files of animation renders looked up per frame and view, kept until the scene changes
+   * to avoid building paths and accessing the file system on every redraw. */
+  Map<std::pair<int, int>, RenderOutputFile> render_output_files;
 
   ~SceneRuntime();
 };

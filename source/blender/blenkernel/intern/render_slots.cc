@@ -70,7 +70,7 @@ static RenderSlot *slot_find_flag(Scene *scene, const int flag)
 static RenderSlot *slot_last_render(Scene *scene)
 {
   RenderSlot *slot = slots_list(scene).first();
-  return (slot && !(slot->flag & RENDER_SLOT_SNAPSHOT)) ? slot : nullptr;
+  return (slot && !(slot->flag & (RENDER_SLOT_ANIMATION | RENDER_SLOT_SNAPSHOT))) ? slot : nullptr;
 }
 
 /* -------------------------------------------------------------------- */
@@ -224,7 +224,7 @@ static void slot_make_snapshot(Scene *scene, RenderSlot *slot, const char *name)
   }
 
   BLI_remlink(&slots_list(scene), slot);
-  BLI_addtail(&slots_list(scene), slot);
+  BLI_insertlinkbefore(&slots_list(scene), slot_find_flag(scene, RENDER_SLOT_ANIMATION), slot);
 
   scene->runtime->render_slots.active = slot_index(scene, active_slot);
 }
@@ -254,7 +254,7 @@ static void slots_update_names(Scene *scene)
 {
   int index = 0;
   for (RenderSlot &slot : slots_list(scene)) {
-    if (slot.flag & RENDER_SLOT_SNAPSHOT) {
+    if (slot.flag & (RENDER_SLOT_ANIMATION | RENDER_SLOT_SNAPSHOT)) {
       continue;
     }
 
@@ -278,6 +278,14 @@ void BKE_render_slots_ensure(Scene *scene)
     }
   }
 
+  /* The animation slot is last, after the still slots. */
+  if (slot_find_flag(scene, RENDER_SLOT_ANIMATION) == nullptr) {
+    RenderSlot *slot = MEM_new<RenderSlot>("Animation Render Slot");
+    STRNCPY_UTF8(slot->name, DATA_("Animation Output"));
+    slot->flag |= RENDER_SLOT_ANIMATION;
+    BLI_addtail(&slots_list(scene), slot);
+  }
+
   slots_update_names(scene);
 }
 
@@ -299,6 +307,7 @@ int BKE_render_slot_active_index(const Scene *scene)
 void BKE_render_slot_set_active(Scene *scene, const int slot)
 {
   scene->runtime->render_slots.active = slot;
+  scene->render_slot_show_animation = BKE_render_slot_is_animation(scene, slot);
 
   /* Only the displayed cached slot is in memory. */
   for (const auto [index, render_slot] : slots_list(scene).enumerate()) {
@@ -318,6 +327,13 @@ void BKE_render_slot_set_active(Scene *scene, const int slot)
   scene->runtime->compositor.cache.clear_frames();
 }
 
+void BKE_render_slot_set_active_animation(Scene *scene)
+{
+  BKE_render_slots_ensure(scene);
+  BKE_render_slot_set_active(scene,
+                             slot_index(scene, slot_find_flag(scene, RENDER_SLOT_ANIMATION)));
+}
+
 static bool slot_has_flag(const Scene *scene, const int slot, const int flag)
 {
   const RenderSlot *render_slot = static_cast<const RenderSlot *>(
@@ -331,6 +347,9 @@ std::string BKE_render_slot_short_name(Scene *scene, const int slot)
   if (render_slot == nullptr) {
     return "";
   }
+  if (render_slot->flag & RENDER_SLOT_ANIMATION) {
+    return DATA_("Output");
+  }
 
   /* Number of the previous render, counting the last render as 0. */
   int number = 0;
@@ -338,13 +357,19 @@ std::string BKE_render_slot_short_name(Scene *scene, const int slot)
     if (&other == render_slot) {
       break;
     }
-    if (!(other.flag & RENDER_SLOT_SNAPSHOT)) {
+    if (!(other.flag & (RENDER_SLOT_ANIMATION | RENDER_SLOT_SNAPSHOT))) {
       number++;
     }
   }
 
-  const bool is_previous = number > 0 && !(render_slot->flag & RENDER_SLOT_SNAPSHOT);
+  const bool is_previous = number > 0 &&
+                           !(render_slot->flag & (RENDER_SLOT_ANIMATION | RENDER_SLOT_SNAPSHOT));
   return is_previous ? slot_previous_name(scene, number, true) : render_slot->name;
+}
+
+bool BKE_render_slot_is_animation(const Scene *scene, const int slot)
+{
+  return slot_has_flag(scene, slot, RENDER_SLOT_ANIMATION);
 }
 
 bool BKE_render_slot_in_renderer(const Scene *scene, const int slot)
@@ -358,25 +383,43 @@ bool BKE_render_slot_has_result(Scene *scene, const int slot)
   if (render_slot == nullptr) {
     return false;
   }
-  if (render_slot->render || (render_slot->flag & RENDER_SLOT_CACHED)) {
+  if (render_slot->render || (render_slot->flag & (RENDER_SLOT_ANIMATION | RENDER_SLOT_CACHED))) {
     return true;
   }
   const bke::RenderSlotResult result(*scene, slot);
   return result.get() != nullptr;
 }
 
-/* Remove a slot. Its render result is removed from the renderer if it is in there. */
+std::optional<int> BKE_render_slot_frame(Scene *scene, const int slot)
+{
+  const RenderSlot *render_slot = BKE_render_slot_get(scene, slot);
+  if (render_slot && (render_slot->flag & RENDER_SLOT_CACHED)) {
+    return render_slot->cache_frame;
+  }
+  const bke::RenderSlotResult result(*scene, slot);
+  return result.get() ? std::optional<int>(result.get()->framenr) : std::nullopt;
+}
+
+/* Remove a slot other than the animation slot. Its render result is removed from the renderer if
+ * it is in there. */
 static void slot_remove(Scene *scene, RenderSlot *slot)
 {
+  RenderSlot *animation_slot = slot_find_flag(scene, RENDER_SLOT_ANIMATION);
   RenderSlot *active_slot = BKE_render_slot_get(scene, BKE_render_slot_active_index(scene));
 
+  /* The renderer then holds the frame the animation slot has in memory, if any. */
   if (slot->flag & RENDER_SLOT_IN_RENDERER) {
-    RE_ClearResult(RE_GetSceneRender(scene));
+    Render *re = RE_GetSceneRender(scene);
+    RE_ClearResult(re);
+    if (animation_slot) {
+      RE_SwapResult(re, &animation_slot->render);
+      animation_slot->flag |= RENDER_SLOT_IN_RENDERER;
+    }
   }
 
-  /* Display the next older slot, or else the newer one. */
+  /* Display the next older still slot, or else the newer one. */
   if (slot == active_slot) {
-    active_slot = slot->next ? slot->next : slot->prev;
+    active_slot = (slot->next && slot->next != animation_slot) ? slot->next : slot->prev;
   }
 
   BLI_remlink(&slots_list(scene), slot);
@@ -396,7 +439,7 @@ static void slots_prune(Scene *scene)
   int num_previous = -1;
   for (RenderSlot *slot = slots_list(scene).first(), *next; slot; slot = next) {
     next = slot->next;
-    if (slot->flag & RENDER_SLOT_SNAPSHOT) {
+    if (slot->flag & (RENDER_SLOT_ANIMATION | RENDER_SLOT_SNAPSHOT)) {
       continue;
     }
     if (num_previous++ < scene->render_keep_previous) {
@@ -426,28 +469,45 @@ static RenderSlot *slot_for_still_render(Scene *scene)
   return slot_still_add(scene);
 }
 
-void BKE_render_slots_begin_render(Scene *scene)
+void BKE_render_slots_begin_render(Scene *scene, const bool is_animation)
 {
   BKE_render_slots_ensure(scene);
 
   Render *re = RE_GetSceneRender(scene);
+  RenderSlot *animation_slot = slot_find_flag(scene, RENDER_SLOT_ANIMATION);
   RenderSlot *last_slot = slot_find_flag(scene, RENDER_SLOT_IN_RENDERER);
 
-  /* Move the last render out of the renderer into a cache file. The new render replaces it in the
-   * renderer.
+  /* A frame of a previous animation render is replaced. */
+  if (animation_slot->render && (is_animation || last_slot == animation_slot)) {
+    RE_FreeRenderResult(animation_slot->render);
+    animation_slot->render = nullptr;
+  }
+
+  /* Move the last render out of the renderer: the animation slot keeps its frame in memory, a
+   * still render is written to a cache file. The new render replaces it in the renderer.
    *
    * TODO: The file is written on the main thread, delaying the start of the render. */
-  if (last_slot) {
-    const bool keep = (last_slot->flag & RENDER_SLOT_SNAPSHOT) || scene->render_keep_previous > 0;
+  if (last_slot == animation_slot) {
+    if (!is_animation) {
+      RE_SwapResult(re, &animation_slot->render);
+    }
+  }
+  else if (last_slot) {
+    /* An animation render keeps the newest still render. */
+    const bool keep = is_animation || (last_slot->flag & RENDER_SLOT_SNAPSHOT) ||
+                      scene->render_keep_previous > 0;
     const RenderResult *rr = RE_AcquireResultRead(re);
     if (rr && keep) {
       slot_cache_write(*last_slot, *rr);
     }
     RE_ReleaseResult(re);
+  }
+  if (last_slot) {
     last_slot->flag &= ~RENDER_SLOT_IN_RENDERER;
   }
 
-  RenderSlot *target_slot = slot_for_still_render(scene);
+  /* Render into the animation slot or a still slot. */
+  RenderSlot *target_slot = is_animation ? animation_slot : slot_for_still_render(scene);
   target_slot->flag |= RENDER_SLOT_IN_RENDERER;
   BKE_render_slot_set_active(scene, slot_index(scene, target_slot));
 
@@ -468,7 +528,9 @@ void BKE_render_slots_keep_previous_update(Scene *scene)
 bool BKE_render_slot_can_snapshot(Scene *scene, const int slot)
 {
   const RenderSlot *render_slot = BKE_render_slot_get(scene, slot);
-  if (render_slot == nullptr || (render_slot->flag & RENDER_SLOT_SNAPSHOT)) {
+  if (render_slot == nullptr ||
+      (render_slot->flag & (RENDER_SLOT_ANIMATION | RENDER_SLOT_SNAPSHOT)))
+  {
     return false;
   }
 
@@ -583,7 +645,9 @@ RenderSlot *BKE_render_slot_new_snapshot(Scene *scene, const char *name)
 bool BKE_render_slot_remove(Scene *scene, const int slot)
 {
   RenderSlot *render_slot = BKE_render_slot_get(scene, slot);
-  if (render_slot == nullptr || render_slot == slot_last_render(scene)) {
+  if (render_slot == nullptr || (render_slot->flag & RENDER_SLOT_ANIMATION) ||
+      render_slot == slot_last_render(scene))
+  {
     return false;
   }
 

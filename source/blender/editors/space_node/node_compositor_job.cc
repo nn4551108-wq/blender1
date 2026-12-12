@@ -8,6 +8,8 @@
 
 #include "BLI_listbase.hh"
 
+#include "DNA_image_types.h"
+
 #include "GPU_capabilities.hh"
 
 #include "IMB_imbuf.hh"
@@ -17,7 +19,9 @@
 #include "BKE_context.hh"
 #include "BKE_global.hh"
 #include "BKE_image.hh"
+#include "BKE_image_render_files.hh"
 #include "BKE_main.hh"
+#include "BKE_render_slots.hh"
 #include "BKE_scene.hh"
 #include "BKE_scene_runtime.hh"
 
@@ -30,6 +34,7 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "RE_compositor.hh"
+#include "RE_pipeline.h"
 
 #include "NOD_eval_log.hh"
 
@@ -50,6 +55,8 @@ struct CompositorJob {
   compositor::SideEffectOutputTypes needed_side_effect_outputs;
   Image *viewer_image = nullptr;
   Image *output_image = nullptr;
+  /* Render result to composite instead of the one in the renderer, user counted. */
+  RenderResult *render_result = nullptr;
   /* Identifies if the compositor is executing due to the user making a modification or if it is
    * executing due to playback or rendering. */
   bool triggered_by_user = false;
@@ -126,7 +133,8 @@ static void compositor_job_start(void *compositor_job_data, wmJobWorkerStatus *w
                                          compositor_job->needed_side_effect_outputs,
                                          compositor_job->triggered_by_user,
                                          compositor_job->viewer_image,
-                                         compositor_job->output_image);
+                                         compositor_job->output_image,
+                                         compositor_job->render_result);
   if (!(evaluated_scene->r.scemode & R_MULTIVIEW)) {
     RE_compositor_execute(input_data);
   }
@@ -176,7 +184,9 @@ static void compositor_job_cancel(void *compositor_job_data)
 
 static void compositor_job_free(void *compositor_job_data)
 {
-  MEM_delete(static_cast<CompositorJob *>(compositor_job_data));
+  CompositorJob *compositor_job = static_cast<CompositorJob *>(compositor_job_data);
+  RE_FreeRenderResult(compositor_job->render_result);
+  MEM_delete(compositor_job);
 }
 
 static bool is_compositing_possible(const Scene *scene)
@@ -297,8 +307,14 @@ void ED_node_compositor_job(Main *bmain,
     return;
   }
 
-  /* Composite the render result of the last slot. */
+  /* Composite the render result of the last slot, or the frame of the animation slot. */
   BKE_image_scene_render_ensure(scene);
+  const int slot = BKE_render_slot_active_index(scene);
+
+  /* Nothing to composite at a frame the animation slot does not have in memory. */
+  if (BKE_image_render_source(scene, scene->r.cfra) == ImageRenderSource::None) {
+    return;
+  }
 
   /* Create the viewer image on the main thread, the compositor job fills it. */
   Image *viewer_image = nullptr;
@@ -308,6 +324,15 @@ void ED_node_compositor_job(Main *bmain,
   Image *output_image = nullptr;
   if (flag_is_set(needed_side_effect_outputs, compositor::SideEffectOutputTypes::Output)) {
     output_image = BKE_image_scene_compositor_output_ensure(scene);
+  }
+
+  /* The animation slot may have the frame in memory, rather than the renderer. */
+  RenderResult *render_result = nullptr;
+  if (BKE_render_slot_is_animation(scene, slot) && !BKE_render_slot_in_renderer(scene, slot)) {
+    render_result = BKE_render_slot_get(scene, slot)->render;
+    if (render_result) {
+      RE_ReferenceRenderResult(render_result);
+    }
   }
 
   wmWindow *window = window_manager->runtime->winactive ? window_manager->runtime->winactive :
@@ -327,6 +352,7 @@ void ED_node_compositor_job(Main *bmain,
   compositor_job->needed_side_effect_outputs = needed_side_effect_outputs;
   compositor_job->viewer_image = viewer_image;
   compositor_job->output_image = output_image;
+  compositor_job->render_result = render_result;
   compositor_job->triggered_by_user = triggered_by_user;
 
   WM_jobs_customdata_set(job, compositor_job, compositor_job_free);

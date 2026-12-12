@@ -985,6 +985,12 @@ static void rna_def_render_slot(BlenderRNA *brna)
       .label("Snapshot")
       .description("Render kept regardless of the number of previous renders to keep");
 
+  srna.add_bool("is_animation")
+      .sdna("flag", RENDER_SLOT_ANIMATION)
+      .editable(false)
+      .label("Animation")
+      .description("Slot showing the files of animation renders at the current frame");
+
   rna::FunctionBuilder func = srna.add_function("clear", "rna_RenderSlot_clear");
   func.use_self_id().description("Clear the render slot");
   func.add_pointer("iuser").struct_type("ImageUser").label("ImageUser").required();

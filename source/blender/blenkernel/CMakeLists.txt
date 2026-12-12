@@ -155,6 +155,7 @@ set(SRC
   intern/image_format.cc
   intern/image_gen.cc
   intern/image_gpu.cc
+  intern/image_render_files.cc
   intern/image_save.cc
   intern/instances.cc
   intern/instances_attributes.cc
@@ -439,6 +440,7 @@ set(SRC
   BKE_image.hh
   BKE_image_format.hh
   BKE_image_gpu.hh
+  BKE_image_render_files.hh
   BKE_image_save.hh
   BKE_image_wrappers.hh
   BKE_instances.hh

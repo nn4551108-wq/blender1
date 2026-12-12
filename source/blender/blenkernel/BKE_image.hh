@@ -350,6 +350,11 @@ Image *BKE_image_scene_viewer_find(const Scene *scene);
 Image *BKE_image_scene_compositor_output_ensure(Scene *scene);
 Image *BKE_image_scene_compositor_output_find(const Scene *scene);
 /**
+ * Get the image to read render output files from, a movie or an image sequence, creating it if
+ * needed. See #BKE_image_render_output_acquire.
+ */
+Image *BKE_image_scene_render_output_ensure(Scene *scene, const char *filepath, bool is_movie);
+/**
  * Get the image of the sequencer output for strips up to a display channel, 0 for all, creating
  * it if needed. Its buffers are set by the Render Viewer with #BKE_image_sequencer_ibuf_set.
  */
@@ -369,13 +374,22 @@ int BKE_image_view_index_get(Image *ima, const ImageUser *iuser);
  */
 Image *BKE_image_space_image_get(const SpaceImage *sima);
 /**
+ * Test if the render result \a image shows a render output file that has the view transform
+ * applied already, so it must not be applied again for display and saving.
+ */
+bool BKE_image_shows_display_referred_output(const Image *image, const ImageUser *iuser);
+/**
+ * Test if \a image is displayed with the scene view transform, see #IMA_VIEW_AS_RENDER.
+ */
+bool BKE_image_view_as_render(const Image *image, const ImageUser *iuser);
+/**
  * Stage shown in a Render Viewer.
  */
 eSpaceImage_RenderStage BKE_image_space_render_stage(const SpaceImage *sima);
 /**
  * Test if a Render Viewer shows a previous render or snapshot: a still render slot other than the
  * last rendered one. It shows its render result as is, while the compositor and sequencer evaluate
- * the last render slot.
+ * the last render slot. The animation slot is composited from the files of the current frame.
  */
 bool BKE_image_space_shows_previous_render(const SpaceImage *sima);
 /**
@@ -402,8 +416,8 @@ bool BKE_image_space_shows_compositor_preview(const SpaceImage *sima);
  */
 bool BKE_image_space_shows_sequencer_preview(const SpaceImage *sima);
 /**
- * Stop showing a sequencer render as final once another frame or edited strips were shown, so
- * returning to the rendered frame keeps showing the interactive output.
+ * Call on scene updates: stop showing a sequencer render as final once the frame changed or
+ * strips were edited, so returning to the rendered frame keeps showing the interactive output.
  */
 void BKE_image_scene_render_sequencer_outdate(Scene *scene);
 /**

@@ -125,7 +125,6 @@ static void image_sequencer_output_update(const bContext *C, SpaceImage *sima)
   }
 
   Scene *scene = sima->iuser_scene;
-  BKE_image_scene_render_sequencer_outdate(scene);
 
   /* The output and channels show what final renders do, without viewers. */
   const int display = sima->render_display_sequencer;
@@ -1131,7 +1130,7 @@ static void image_buttons_region_draw(const bContext *C, ARegion *region)
         BKE_histogram_update_sample_line(
             &sima->sample_line_hist, ibuf, &scene->view_settings, &scene->display_settings);
       }
-      if (ED_space_image(sima)->flag & IMA_VIEW_AS_RENDER) {
+      if (BKE_image_view_as_render(ED_space_image(sima), &sima->iuser)) {
         ED_space_image_scopes_update(C, sima, ibuf, true);
       }
       else {

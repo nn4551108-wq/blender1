@@ -32,6 +32,8 @@
 #include "BKE_brush.hh"
 #include "BKE_context.hh"
 #include "BKE_icons.hh"
+#include "BKE_image.hh"
+#include "BKE_image_render_files.hh"
 #include "BKE_main.hh"
 #include "BKE_main_invariants.hh"
 #include "BKE_material.hh"
@@ -220,6 +222,13 @@ void ED_render_scene_update(const DEGEditorUpdateContext *update_ctx, const bool
     }
   }
 
+  /* Output paths may have changed with the scene settings. Files are looked up per frame, so
+   * frame changes don't need this, for example during playback. */
+  const Scene *scene_eval = DEG_get_evaluated(update_ctx->depsgraph, update_ctx->scene);
+  if (scene_eval->id.recalc & (ID_RECALC_SYNC_TO_EVAL | ID_RECALC_PARAMETERS)) {
+    BKE_image_render_files_tag_update(update_ctx->scene);
+  }
+  BKE_image_scene_render_sequencer_outdate(update_ctx->scene);
   update_compositor(update_ctx);
 
   recursive_check = false;

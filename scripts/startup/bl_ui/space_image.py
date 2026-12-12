@@ -1212,10 +1212,11 @@ class IMAGE_UL_render_slots(UIList):
         if slot.is_snapshot:
             layout.prop(slot, "name", text="", emboss=False, icon='RENDER_SNAPSHOT')
         else:
-            layout.label(text=slot.name, icon='RENDER_STILL')
+            icon = 'RENDER_ANIMATION' if slot.is_animation else 'RENDER_STILL'
+            layout.label(text=slot.name, icon=icon)
 
-        # Last Render is always first, and can't be removed.
-        if index != 0:
+        # Last Render is always first, and can't be removed like the animation slot.
+        if index != 0 and not slot.is_animation:
             layout.operator("image.remove_render_slot", text="", icon='X', emboss=False).index = index
 
 

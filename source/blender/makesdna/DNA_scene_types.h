@@ -3015,7 +3015,9 @@ struct Scene {
   struct Collection *master_collection = nullptr;
   /** Number of previous still renders to keep in render slots, besides snapshots. */
   short render_keep_previous = 0;
-  char _pad_render_slot[6] = {};
+  /** The Render Viewer shows the animation render slot, saved as other slots are runtime data. */
+  char render_slot_show_animation = 0;
+  char _pad_render_slot[5] = {};
 
   /** Settings to be override by work-spaces. */
   IDProperty *layer_properties = nullptr;

@@ -157,6 +157,9 @@ SceneRuntime::~SceneRuntime()
   if (compositor_output_image) {
     BKE_image_free_runtime(compositor_output_image);
   }
+  if (render_output_image) {
+    BKE_image_free_runtime(render_output_image);
+  }
 }
 
 CurveMapping *BKE_sculpt_default_cavity_curve()
@@ -329,6 +332,10 @@ static void scene_copy_data(Main *bmain,
                        reinterpret_cast<ID **>(&scene_dst->master_collection),
                        flag_embedded_id_data);
   }
+
+  /* Empty render slots, not needed for evaluated scenes. Render results and cache files are
+   * not shared. */
+  scene_dst->render_slot_show_animation = 0;
 
   /* View Layers */
   if (bmain) {
@@ -1432,6 +1439,9 @@ static void scene_blend_read_data(BlendDataReader *reader, ID *id)
   /* Render slots are runtime data. On undo, they are kept from before the undo, see
    * #scene_undo_preserve. */
   BKE_render_slots_ensure(sce);
+  if (sce->render_slot_show_animation) {
+    BKE_render_slot_set_active_animation(sce);
+  }
 
   BLO_read_struct_list(reader, Base, &(sce->base));
 
@@ -1693,6 +1703,7 @@ static void scene_undo_preserve(BlendLibReader *reader, ID *id_new, ID *id_old)
    * the same. */
   std::swap(scene_old->runtime->render_slots.list, scene_new->runtime->render_slots.list);
   std::swap(scene_old->runtime->render_slots.active, scene_new->runtime->render_slots.active);
+  std::swap(scene_old->render_slot_show_animation, scene_new->render_slot_show_animation);
   std::swap(scene_old->runtime->render_image, scene_new->runtime->render_image);
   std::swap(scene_old->runtime->viewer_image, scene_new->runtime->viewer_image);
   std::swap(scene_old->runtime->compositor_output_image,
