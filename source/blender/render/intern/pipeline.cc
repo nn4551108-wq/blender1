@@ -383,7 +383,7 @@ void RE_AcquireResultImageViews(Render *re, RenderResult *rr)
       rr->rectx = re->result->rectx;
       rr->recty = re->result->recty;
 
-      copy_v2_v2_db(rr->ppm, re->result->ppm);
+      rr->meta = re->result->meta;
 
       /* creates a temporary duplication of views */
       render_result_views_shallowcopy(rr, re->result);
@@ -435,7 +435,7 @@ void RE_AcquireResultImage(Render *re, RenderResult *rr, const int view_id)
       rr->rectx = re->result->rectx;
       rr->recty = re->result->recty;
 
-      copy_v2_v2_db(rr->ppm, re->result->ppm);
+      rr->meta = re->result->meta;
 
       /* `scene.rd.actview` view. */
       rv = RE_RenderViewGetById(re->result, view_id);
@@ -881,7 +881,7 @@ void RE_InitState(Render *re,
     re->result = MEM_new<RenderResult>("new render result");
     re->result->rectx = re->rectx;
     re->result->recty = re->recty;
-    BKE_scene_ppm_get(&re->r, re->result->ppm);
+    BKE_scene_image_metadata_get(&re->r, &re->result->meta);
     render_result_view_new(re->result, "");
   }
 
@@ -1106,6 +1106,12 @@ static void do_render_compositor_scene(Render *re, Scene *sce, int cfra)
   RE_display_free(resc);
 }
 
+static bool group_input_node_needs_scene_render(const bNode &group_input_node)
+{
+  /* Only the first input socket comes from the scene render. */
+  return group_input_node.output_socket(0).is_directly_linked();
+}
+
 /* Get the set of all scenes that needs to be rendered by the given compositor node group in the
  * given pipeline scene. If the node group is that of the first enabled compositor effect,
  * is_first_enabled_effect will be true. */
@@ -1121,7 +1127,7 @@ static VectorSet<Scene *> get_scenes_that_needs_render_by_node_group(
   /* Group Input nodes. */
   if (is_first_enabled_effect) {
     for (const bNode *node : node_group.group_input_nodes()) {
-      if (!node->is_muted()) {
+      if (!node->is_muted() && group_input_node_needs_scene_render(*node)) {
         needed_scenes_to_render.add(&pipeline_scene);
       }
     }
