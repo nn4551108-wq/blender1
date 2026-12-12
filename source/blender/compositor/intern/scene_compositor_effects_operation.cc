@@ -171,6 +171,9 @@ void SceneCompositorEffectsOperation::execute()
   const bool needs_viewer_output = flag_is_set(this->context().needed_side_effect_output_types(),
                                                SideEffectOutputTypes::ViewerNode);
   const bool has_viewer_output = needs_viewer_output && this->context().viewer_compute_context();
+  const bool needs_output = this->context().render_context() ||
+                            flag_is_set(this->context().needed_side_effect_output_types(),
+                                        SideEffectOutputTypes::Output);
 
   std::unique_ptr<NodeGroupOperation> last_operation;
   const bke::compositor::ExecutionMode execution_mode = get_execution_mode(this->context());
@@ -192,14 +195,14 @@ void SceneCompositorEffectsOperation::execute()
         this->context(), node_group, effect_compute_context);
 
     /* We need the output of the effect if:
-     * - We are doing a final render.
+     * - We are doing a final render, or the interactive compositor output is needed.
      * - We need a viewer output but do not have a viewer, in which case, the output of the last
      *   effect will be double as the viewer output.
      * - We need a viewer output and have a viewer, in which case, the output is needed until the
      *   active effect, since it is the one that have the viewer. Note that we break if this is
      *   false, so effects after the active one are not evaluated. */
     const bool is_active_effect = flag_is_set(effect.flags, SceneCompositorEffectFlags::IsActive);
-    const bool is_effect_output_needed = this->context().render_context() ||
+    const bool is_effect_output_needed = needs_output ||
                                          (needs_viewer_output && !has_viewer_output) ||
                                          (needs_viewer_output && has_viewer_output &&
                                           !is_active_effect);

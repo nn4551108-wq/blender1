@@ -235,6 +235,18 @@ class Context : public compositor::Context {
     RE_ReleaseResult(render);
   }
 
+  /* Final renders write the output into the render result, interactive compositing into the
+   * output image. */
+  void write_output_realized(const compositor::Result &result)
+  {
+    if (this->render_context()) {
+      this->write_output_image(result);
+    }
+    else {
+      this->write_viewer_image(result, input_data_.output_image);
+    }
+  }
+
   void write_output(compositor::Result &result)
   {
     using namespace compositor;
@@ -246,7 +258,7 @@ class Context : public compositor::Context {
     SimpleOperation *realization_operation = RealizeOnDomainOperation::construct_if_needed(
         *this, result, input_descriptor, compositing_domain);
     if (!realization_operation) {
-      this->write_output_image(result);
+      this->write_output_realized(result);
       return;
     }
 
@@ -255,7 +267,7 @@ class Context : public compositor::Context {
     realization_operation->map_input_to_result(&realize_input);
     realization_operation->evaluate();
     Result &realized_result = realization_operation->get_result();
-    this->write_output_image(realized_result);
+    this->write_output_realized(realized_result);
     realized_result.release();
     delete realization_operation;
   }
@@ -285,12 +297,13 @@ class Context : public compositor::Context {
     return false;
   }
 
-  void write_viewer_image(const compositor::Result &viewer_result)
+  /* Write the result into the viewer image, or the image with the interactive output. */
+  void write_viewer_image(const compositor::Result &viewer_result, Image *image)
   {
-    Image *image = input_data_.viewer_image;
     if (image == nullptr) {
       return;
     }
+    const bool is_viewer = image == input_data_.viewer_image;
 
     ImageUser image_user = {};
     const int view_identifier = BKE_scene_multiview_view_id_get(&input_data_.render_data,
@@ -389,7 +402,7 @@ class Context : public compositor::Context {
           IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_SCENE_LINEAR));
     }
 
-    if (this->should_cache_viewer_result()) {
+    if (is_viewer && this->should_cache_viewer_result()) {
       /* Duplicate the viewer image buffer to store in the cache, making sure to manually
        * duplicate the GPU texture since it is not done in IMB_dupImBuf. */
       ImBuf *cached_buffer = IMB_dupImBuf(image_buffer);
@@ -414,7 +427,9 @@ class Context : public compositor::Context {
     IMB_partial_update_mark_full(image_buffer);
     BKE_image_release_ibuf(image, image_buffer, lock);
     BLI_thread_unlock(LOCK_DRAW_IMAGE);
-    viewer_was_written_ = true;
+    if (is_viewer) {
+      viewer_was_written_ = true;
+    }
   }
 
   void write_viewer(compositor::Result &viewer_result) override
@@ -428,7 +443,7 @@ class Context : public compositor::Context {
         *this, viewer_result, input_descriptor, viewer_result.domain());
 
     if (!realization_operation) {
-      this->write_viewer_image(viewer_result);
+      this->write_viewer_image(viewer_result, input_data_.viewer_image);
       return;
     }
 
@@ -438,7 +453,7 @@ class Context : public compositor::Context {
     realization_operation->evaluate();
 
     Result &realized_viewer_result = realization_operation->get_result();
-    this->write_viewer_image(realized_viewer_result);
+    this->write_viewer_image(realized_viewer_result, input_data_.viewer_image);
     realized_viewer_result.release();
     delete realization_operation;
   }
@@ -750,7 +765,8 @@ class Context : public compositor::Context {
 
   void evaluate()
   {
-    if (this->write_frame_cache()) {
+    /* The frame cache only has the viewer, not the output. */
+    if (!input_data_.output_image && this->write_frame_cache()) {
       return;
     }
 
@@ -795,7 +811,7 @@ class Context : public compositor::Context {
       this->write_viewer(output_result);
     }
 
-    if (this->render_context()) {
+    if (this->render_context() || input_data_.output_image) {
       this->write_output(output_result);
     }
 

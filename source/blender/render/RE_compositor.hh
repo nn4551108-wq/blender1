@@ -50,6 +50,9 @@ class CompositorInputData {
   /* Image to write the viewer node output to, created on the main thread. Only set when the
    * viewer node output is needed. */
   Image *viewer_image = nullptr;
+  /* Image to write the output of interactive compositing to, created on the main thread. Only set
+   * when the output is needed. */
+  Image *output_image = nullptr;
 };
 
 }  // namespace render

@@ -2881,11 +2881,47 @@ bool BKE_image_space_shows_viewer(const SpaceImage *sima)
   return false;
 }
 
+/* Test if the Render Viewer composites its output interactively once the compositor is edited. */
+static bool compositor_preview_possible(const SpaceImage *sima)
+{
+  if (!(sima->flag & SI_RENDER_VIEWER) || sima->iuser_scene == nullptr ||
+      BKE_image_space_render_stage(sima) != SI_RENDER_STAGE_COMPOSITOR ||
+      sima->render_display_compositor != SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT)
+  {
+    return false;
+  }
+
+  /* Show the render in progress. */
+  if (G.is_rendering) {
+    return false;
+  }
+
+  return bke::compositor::is_enabled(*sima->iuser_scene, bke::compositor::ExecutionMode::Preview);
+}
+
+bool BKE_image_space_needs_compositor_preview(const SpaceImage *sima)
+{
+  /* Show the final composite until the compositor is edited. */
+  return compositor_preview_possible(sima) &&
+         sima->iuser_scene->runtime->compositor.edited_since_render;
+}
+
+bool BKE_image_space_shows_compositor_preview(const SpaceImage *sima)
+{
+  /* Keep showing the render result until first computed, the output image may be empty or from
+   * before the render. */
+  return BKE_image_space_needs_compositor_preview(sima) &&
+         sima->iuser_scene->runtime->compositor.output_image_computed;
+}
+
 Image *BKE_image_space_image_get(const SpaceImage *sima)
 {
   if (sima->flag & SI_RENDER_VIEWER) {
     if (sima->iuser_scene == nullptr) {
       return nullptr;
+    }
+    if (BKE_image_space_shows_compositor_preview(sima)) {
+      return BKE_image_scene_compositor_output_find(sima->iuser_scene);
     }
     return BKE_image_space_shows_viewer(sima) ? BKE_image_scene_viewer_find(sima->iuser_scene) :
                                                 BKE_image_scene_render_find(sima->iuser_scene);
@@ -2931,6 +2967,20 @@ Image *BKE_image_scene_viewer_ensure(Scene *scene)
 Image *BKE_image_scene_viewer_find(const Scene *scene)
 {
   return scene->runtime->viewer_image;
+}
+
+Image *BKE_image_scene_compositor_output_ensure(Scene *scene)
+{
+  if (scene->runtime->compositor_output_image == nullptr) {
+    scene->runtime->compositor_output_image = image_scene_runtime_create(
+        scene, DATA_("Compositor Output"), IMA_TYPE_COMPOSITE);
+  }
+  return scene->runtime->compositor_output_image;
+}
+
+Image *BKE_image_scene_compositor_output_find(const Scene *scene)
+{
+  return scene->runtime->compositor_output_image;
 }
 
 Image *BKE_image_scene_image_find_by_name(Main *bmain, const StringRef name)
@@ -2985,6 +3035,9 @@ void BKE_image_foreach(Main &bmain, const FunctionRef<void(Image &ima)> fn)
       fn(*ima);
     }
     if (Image *ima = BKE_image_scene_viewer_find(&scene)) {
+      fn(*ima);
+    }
+    if (Image *ima = BKE_image_scene_compositor_output_find(&scene)) {
       fn(*ima);
     }
   }
@@ -4141,6 +4194,11 @@ void BKE_image_backup_render(Scene *scene, bool free_current_slot)
   }
 
   scene->last_render_slot = scene->render_slot;
+
+  /* A new render has the final composite. */
+  if (free_current_slot) {
+    scene->runtime->compositor.edited_since_render = false;
+  }
 }
 
 /** \} */

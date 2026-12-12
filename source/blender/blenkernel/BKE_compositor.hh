@@ -201,6 +201,10 @@ bool is_viewport_compositor_used(const bContext &context);
 /* Checks if the given area has a compositor viewer visible. */
 bool is_compositor_viewer_visible(const ScrArea &area);
 
+/* Run the interactive compositor because one of its outputs became visible. Unlike edits, this
+ * does not count as a user modification of the scene. */
+void tag_side_effect_update(Scene &scene);
+
 /* Checks if the given area has compositor node previews visible. */
 bool are_compositor_node_previews_visible(const ScrArea &area);
 

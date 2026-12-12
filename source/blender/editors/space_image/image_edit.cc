@@ -17,6 +17,7 @@
 
 #include "BKE_attribute.hh"
 #include "BKE_colortools.hh"
+#include "BKE_compositor.hh"
 #include "BKE_context.hh"
 #include "BKE_editmesh.hh"
 #include "BKE_global.hh"
@@ -27,8 +28,6 @@
 #include "BKE_mesh.hh"
 #include "BKE_paint.hh"
 #include "BKE_scene.hh"
-
-#include "DEG_depsgraph.hh"
 
 #include "IMB_imbuf_types.hh"
 
@@ -66,7 +65,10 @@ void ED_space_image_set(Main *bmain, SpaceImage *sima, Image *ima, bool automati
     ED_space_image_render_viewer_set(sima, true);
     if (ima->type == IMA_TYPE_COMPOSITE) {
       sima->render_stage = SI_RENDER_STAGE_COMPOSITOR;
-      sima->render_display_compositor = SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER;
+      const bool is_output = sima->iuser_scene &&
+                             ima == BKE_image_scene_compositor_output_find(sima->iuser_scene);
+      sima->render_display_compositor = is_output ? SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT :
+                                                    SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER;
     }
     else if (BKE_image_space_shows_viewer(sima)) {
       sima->render_display_compositor = SI_RENDER_DISPLAY_COMPOSITOR_OUTPUT;
@@ -125,12 +127,10 @@ void ED_space_image_render_viewer_set(SpaceImage *sima, const bool render_viewer
       sima->mode = SI_MODE_VIEW;
     }
 
-    /* Run the compositor when the viewer becomes visible, it's not computed while hidden. */
-    if (sima->render_stage == SI_RENDER_STAGE_COMPOSITOR &&
-        sima->render_display_compositor == SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER &&
-        sima->iuser_scene)
-    {
-      DEG_id_tag_update(&sima->iuser_scene->id, ID_RECALC_COMPOSITOR);
+    /* Run the compositor when the viewer or output becomes visible, it's not computed while
+     * hidden. */
+    if (sima->render_stage == SI_RENDER_STAGE_COMPOSITOR && sima->iuser_scene) {
+      bke::compositor::tag_side_effect_update(*sima->iuser_scene);
     }
   }
   else {

@@ -53,6 +53,7 @@
 #include "BKE_node_legacy_types.hh"
 #include "BKE_node_runtime.hh"
 #include "BKE_node_tree_zones.hh"
+#include "BKE_scene.hh"
 
 #include "DEG_depsgraph.hh"
 #include "DEG_depsgraph_build.hh"
@@ -667,6 +668,15 @@ bool is_compositor_viewer_visible(const ScrArea &area)
   }
 
   return false;
+}
+
+void tag_side_effect_update(Scene &scene)
+{
+  for (const ViewLayer &view_layer : scene.view_layers) {
+    if (Depsgraph *depsgraph = BKE_scene_get_depsgraph(&scene, &view_layer)) {
+      DEG_id_tag_update_for_side_effect_request(depsgraph, &scene.id, ID_RECALC_COMPOSITOR);
+    }
+  }
 }
 
 bool are_compositor_node_previews_visible(const ScrArea &area)

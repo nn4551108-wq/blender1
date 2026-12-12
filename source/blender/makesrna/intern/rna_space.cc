@@ -2044,12 +2044,11 @@ static PointerRNA rna_SpaceImageEditor_uvedit_get(PointerRNA *ptr)
 
 static void rna_SpaceImageEditor_viewer_tag_update(SpaceImage *sima)
 {
-  /* Run the compositor when the viewer becomes visible, to create and fill the viewer image. */
+  /* Run the compositor when the viewer or output becomes visible, to create and fill the image. */
   if ((sima->flag & SI_RENDER_VIEWER) && sima->render_stage == SI_RENDER_STAGE_COMPOSITOR &&
-      sima->render_display_compositor == SI_RENDER_DISPLAY_COMPOSITOR_ACTIVE_VIEWER &&
       sima->iuser_scene)
   {
-    DEG_id_tag_update(&sima->iuser_scene->id, ID_RECALC_COMPOSITOR);
+    bke::compositor::tag_side_effect_update(*sima->iuser_scene);
   }
 }
 
@@ -3369,7 +3368,7 @@ static void rna_SpaceNodeEditor_show_backdrop_update(Main * /*bmain*/,
                                                      Scene *scene,
                                                      PointerRNA * /*space_node_ptr*/)
 {
-  DEG_id_tag_update(&scene->id, ID_RECALC_COMPOSITOR);
+  bke::compositor::tag_side_effect_update(*scene);
   WM_main_add_notifier(NC_NODE | NA_EDITED, nullptr);
   WM_main_add_notifier(NC_SCENE | ND_NODES, nullptr);
 }

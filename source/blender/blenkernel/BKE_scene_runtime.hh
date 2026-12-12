@@ -43,6 +43,12 @@ class CompositorRuntime {
    * compositor to track changes to resources its uses as well as reduce the overhead of creating
    * the dependency graph every time it executes. */
   Depsgraph *preview_depsgraph = nullptr;
+  /* The compositor was edited since the last render. The Render Viewer then shows the output of
+   * interactive compositing rather than the final composite of the render. */
+  bool edited_since_render = false;
+  /* The interactive output image was computed since the last render. Until then the Render Viewer
+   * shows the render result, rather than an empty or outdated output image. */
+  bool output_image_computed = false;
 
   ~CompositorRuntime();
 };
@@ -106,6 +112,8 @@ class SceneRuntime : NonCopyable, NonMovable {
   /* Images shown in Render Viewer editor, runtime only and not in Main. */
   Image *render_image = nullptr;
   Image *viewer_image = nullptr;
+  /* Output of interactive compositing, shown once the compositor is edited after rendering. */
+  Image *compositor_output_image = nullptr;
 
   ~SceneRuntime();
 };

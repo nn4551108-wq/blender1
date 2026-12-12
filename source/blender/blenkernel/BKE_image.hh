@@ -345,6 +345,11 @@ Image *BKE_image_scene_render_find(const Scene *scene);
 Image *BKE_image_scene_viewer_ensure(Scene *scene);
 Image *BKE_image_scene_viewer_find(const Scene *scene);
 /**
+ * Get the image with the output of interactive compositing, creating it if needed.
+ */
+Image *BKE_image_scene_compositor_output_ensure(Scene *scene);
+Image *BKE_image_scene_compositor_output_find(const Scene *scene);
+/**
  * Image shown in an image editor.
  */
 Image *BKE_image_space_image_get(const SpaceImage *sima);
@@ -356,6 +361,16 @@ eSpaceImage_RenderStage BKE_image_space_render_stage(const SpaceImage *sima);
  * Test if a Render Viewer shows a compositor viewer, rather than an output.
  */
 bool BKE_image_space_shows_viewer(const SpaceImage *sima);
+/**
+ * Test if a Render Viewer needs the output of interactive compositing. This is the case when the
+ * compositor was edited after the render.
+ */
+bool BKE_image_space_needs_compositor_preview(const SpaceImage *sima);
+/**
+ * Test if a Render Viewer shows the output of interactive compositing, rather than the render
+ * result. Same as #BKE_image_space_needs_compositor_preview, once the output was computed.
+ */
+bool BKE_image_space_shows_compositor_preview(const SpaceImage *sima);
 /**
  * Find the "Render Result" or "Viewer Node" image for the scene of the active window, for
  * Python API backwards compatibility only.

@@ -49,6 +49,7 @@ struct CompositorJob {
   Render *render;
   compositor::SideEffectOutputTypes needed_side_effect_outputs;
   Image *viewer_image = nullptr;
+  Image *output_image = nullptr;
   /* Identifies if the compositor is executing due to the user making a modification or if it is
    * executing due to playback or rendering. */
   bool triggered_by_user = false;
@@ -124,7 +125,8 @@ static void compositor_job_start(void *compositor_job_data, wmJobWorkerStatus *w
                                          nullptr,
                                          compositor_job->needed_side_effect_outputs,
                                          compositor_job->triggered_by_user,
-                                         compositor_job->viewer_image);
+                                         compositor_job->viewer_image,
+                                         compositor_job->output_image);
   if (!(evaluated_scene->r.scemode & R_MULTIVIEW)) {
     RE_compositor_execute(input_data);
   }
@@ -149,6 +151,11 @@ static void compositor_job_complete(void *compositor_job_data)
   Scene *evaluated_scene = DEG_get_evaluated_scene(scene->runtime->compositor.preview_depsgraph);
   scene->runtime->compositor.nodes_evaluation_log = std::move(
       evaluated_scene->runtime->compositor.nodes_evaluation_log);
+
+  /* Display the output image now that it is computed. */
+  if (compositor_job->output_image) {
+    scene->runtime->compositor.output_image_computed = true;
+  }
 
   WM_main_add_notifier(NC_SCENE | ND_COMPO_RESULT, nullptr);
 
@@ -190,10 +197,21 @@ static bool is_compositing_possible(const Scene *scene)
   return true;
 }
 
+/* Test if the area shows the output of interactive compositing of the scene. */
+static bool is_compositor_output_visible(const ScrArea &area, const Scene &scene)
+{
+  const SpaceLink *space_link = area.spacedata.first();
+  if (!space_link || space_link->spacetype != SPACE_IMAGE) {
+    return false;
+  }
+  const SpaceImage *sima = reinterpret_cast<const SpaceImage *>(space_link);
+  return sima->iuser_scene == &scene && BKE_image_space_needs_compositor_preview(sima);
+}
+
 /* Returns the compositor outputs that need to be computed because their result is visible to the
  * user or required by the render pipeline. */
 static compositor::SideEffectOutputTypes get_needed_side_effect_outputs(
-    const wmWindowManager *window_manager)
+    const wmWindowManager *window_manager, const Scene &scene)
 {
   if (G.background) {
     return compositor::SideEffectOutputTypes::None;
@@ -211,12 +229,8 @@ static compositor::SideEffectOutputTypes get_needed_side_effect_outputs(
       if (bke::compositor::are_compositor_node_previews_visible(area)) {
         needed_side_effect_outputs |= compositor::SideEffectOutputTypes::NodePreviews;
       }
-
-      /* All possible outputs are already needed, return early. */
-      if (needed_side_effect_outputs == (compositor::SideEffectOutputTypes::ViewerNode |
-                                         compositor::SideEffectOutputTypes::NodePreviews))
-      {
-        return needed_side_effect_outputs;
+      if (is_compositor_output_visible(area, scene)) {
+        needed_side_effect_outputs |= compositor::SideEffectOutputTypes::Output;
       }
     }
   }
@@ -278,7 +292,7 @@ void ED_node_compositor_job(Main *bmain,
   }
 
   const compositor::SideEffectOutputTypes needed_side_effect_outputs =
-      get_needed_side_effect_outputs(window_manager);
+      get_needed_side_effect_outputs(window_manager, *scene);
   if (needed_side_effect_outputs == compositor::SideEffectOutputTypes::None) {
     return;
   }
@@ -290,6 +304,10 @@ void ED_node_compositor_job(Main *bmain,
   Image *viewer_image = nullptr;
   if (flag_is_set(needed_side_effect_outputs, compositor::SideEffectOutputTypes::ViewerNode)) {
     viewer_image = BKE_image_scene_viewer_ensure(scene);
+  }
+  Image *output_image = nullptr;
+  if (flag_is_set(needed_side_effect_outputs, compositor::SideEffectOutputTypes::Output)) {
+    output_image = BKE_image_scene_compositor_output_ensure(scene);
   }
 
   wmWindow *window = window_manager->runtime->winactive ? window_manager->runtime->winactive :
@@ -308,6 +326,7 @@ void ED_node_compositor_job(Main *bmain,
   compositor_job->view_layer = view_layer;
   compositor_job->needed_side_effect_outputs = needed_side_effect_outputs;
   compositor_job->viewer_image = viewer_image;
+  compositor_job->output_image = output_image;
   compositor_job->triggered_by_user = triggered_by_user;
 
   WM_jobs_customdata_set(job, compositor_job, compositor_job_free);

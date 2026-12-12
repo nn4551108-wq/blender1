@@ -39,6 +39,9 @@ enum class SideEffectOutputTypes : uint8_t {
   ViewerNode = 1 << 0,
   FileOutputNode = 1 << 1,
   NodePreviews = 1 << 2,
+  /* The output of the compositor, always computed for final renders but optional for interactive
+   * compositing. */
+  Output = 1 << 3,
 };
 ENUM_OPERATORS(SideEffectOutputTypes)
 
