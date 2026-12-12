@@ -227,7 +227,7 @@ class WindingState {
 /* The distance the left and right points will be placed from the segment.
  * A to much smaller will cause floating point problems, but anything much larger can cause
  * inaccuracies. */
-constexpr float epsilon_distance = 0.01f;
+constexpr float epsilon_distance = 0.0005f;
 /* When the segment is vary small the #epsilon_distance can be to large, instead use a factor of
  * the segment's length. */
 constexpr float epsilon_factor = 0.05f;
@@ -565,7 +565,7 @@ static void find_intersections_between_curves(
                                 positions[point_j2],
                                 &alpha_a,
                                 &alpha_b);
-      if (val == ISECT_LINE_LINE_CROSS || val == ISECT_LINE_LINE_EXACT) {
+      if (ELEM(val, ISECT_LINE_LINE_CROSS, ISECT_LINE_LINE_EXACT)) {
         r_inters_per_curves[curve_i].append(std::pair<int, bool>(r_intersections.size(), false));
         r_inters_per_curves[curve_j].append(std::pair<int, bool>(r_intersections.size(), true));
         r_intersections.append(

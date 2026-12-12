@@ -13,6 +13,7 @@
 #include "MEM_guardedalloc.h"
 
 #include "DNA_armature_types.h"
+#include "DNA_dynamic_override_types.h"
 #include "DNA_key_types.h"
 #include "DNA_material_types.h"
 #include "DNA_modifier_types.h" /* for handling geometry nodes properties */
@@ -35,6 +36,7 @@
 #include "BKE_anim_data.hh"
 #include "BKE_armature.hh"
 #include "BKE_context.hh"
+#include "BKE_dynamic_override.hh"
 #include "BKE_fcurve.hh"
 #include "BKE_idtype.hh"
 #include "BKE_layer.hh"
@@ -42,6 +44,7 @@
 #include "BKE_lib_override.hh"
 #include "BKE_lib_remap.hh"
 #include "BKE_library.hh"
+#include "BKE_main_invariants.hh"
 #include "BKE_material.hh"
 #include "BKE_node.hh"
 #include "BKE_report.hh"
@@ -53,6 +56,7 @@
 #include "DEG_depsgraph_build.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_path.hh"
 #include "RNA_prototypes.hh"
@@ -190,8 +194,6 @@ static wmOperatorStatus copy_data_path_button_exec(bContext *C, wmOperator *op)
 
 static void UI_OT_copy_data_path_button(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Copy Data Path";
   ot->idname = "UI_OT_copy_data_path_button";
@@ -205,8 +207,8 @@ static void UI_OT_copy_data_path_button(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER;
 
   /* properties */
-  prop = RNA_def_boolean(ot->srna, "full_path", false, "full_path", "Copy full data path");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("full_path").label("full_path").description("Copy full data path").skip_save();
 }
 
 /** \} */
@@ -427,8 +429,11 @@ static void UI_OT_reset_default_button(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER;
 
   /* properties */
-  RNA_def_boolean(
-      ot->srna, "all", true, "All", "Reset to default values all elements of the array");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all")
+      .label("All")
+      .description("Reset to default values all elements of the array")
+      .default_value(true);
 }
 
 /** \} */
@@ -545,10 +550,10 @@ static bool override_add_button_poll(bContext *C)
 
   context_active_but_prop_get(C, &ptr, &prop, &index);
 
-  const eRNAOverrideStatus override_status = RNA_property_override_library_status(
-      CTX_data_main(C), &ptr, prop, index);
+  const RNAOverrideStatus override_status = RNA_property_override_status(
+      CTX_data_main(C), CTX_data_scene(C), &ptr, prop, index);
 
-  return (ptr && prop && flag_is_set(override_status, eRNAOverrideStatus::LibOverridable));
+  return (ptr && prop && flag_is_set(override_status.status, eRNAOverrideStatus::LibOverridable));
 }
 
 static wmOperatorStatus override_add_button_exec(bContext *C, wmOperator *op)
@@ -604,7 +609,11 @@ static void UI_OT_override_add_button(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "all", true, "All", "Add overrides for all elements of the array");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all")
+      .label("All")
+      .description("Add overrides for all elements of the array")
+      .default_value(true);
 }
 
 static bool override_remove_button_poll(bContext *C)
@@ -615,11 +624,11 @@ static bool override_remove_button_poll(bContext *C)
 
   context_active_but_prop_get(C, &ptr, &prop, &index);
 
-  const eRNAOverrideStatus override_status = RNA_property_override_library_status(
-      CTX_data_main(C), &ptr, prop, index);
+  const RNAOverrideStatus override_status = RNA_property_override_status(
+      CTX_data_main(C), CTX_data_scene(C), &ptr, prop, index);
 
   return (ptr && ptr.has_owner_id() && prop &&
-          flag_is_set(override_status, eRNAOverrideStatus::LibOverridden));
+          flag_is_set(override_status.status, eRNAOverrideStatus::LibOverridden));
 }
 
 static wmOperatorStatus override_remove_button_exec(bContext *C, wmOperator *op)
@@ -636,11 +645,15 @@ static wmOperatorStatus override_remove_button_exec(bContext *C, wmOperator *op)
   ID *id = ptr.owner_id;
   IDOverrideLibraryProperty *oprop = RNA_property_override_property_find(bmain, &ptr, prop, &id);
   BLI_assert(oprop != nullptr);
-  BLI_assert(id != nullptr && id->override_library != nullptr);
+  BLI_assert(id != nullptr && ID_IS_OVERRIDE_LIBRARY_REAL(id));
 
   /* The source (i.e. linked data) is required to restore values of deleted overrides. */
   PropertyRNA *src_prop;
-  PointerRNA id_refptr = RNA_id_pointer_create(id->override_library->reference);
+  /* Use the RNA subtype of the local ID (e.g. an overridden light type), so that subtype specific
+   * properties resolve. Similar logic as in #RNA_struct_override_matches and
+   * #RNA_struct_override_apply, see comments there for details. */
+  ID *reference_id = id->override_library->reference;
+  PointerRNA id_refptr{reference_id, RNA_id_pointer_create(id).type, reference_id};
   if (!RNA_path_resolve_property(&id_refptr, oprop->rna_path, &src, &src_prop)) {
     BLI_assert_msg(0, "Failed to create matching source (linked data) RNA pointer");
   }
@@ -696,8 +709,11 @@ static void UI_OT_override_remove_button(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(
-      ot->srna, "all", true, "All", "Reset to default values all elements of the array");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all")
+      .label("All")
+      .description("Reset to default values all elements of the array")
+      .default_value(true);
 }
 
 static void override_idtemplate_ids_get(
@@ -979,6 +995,189 @@ static void override_idtemplate_menu()
   mt->poll = override_idtemplate_menu_poll;
   mt->draw = override_idtemplate_menu_draw;
   WM_menutype_add(mt);
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
+/** \name Add Override Operator
+ * \{ */
+
+static bool dynamic_override_add_button_poll(bContext *C)
+{
+  Scene *scene = CTX_data_scene(C);
+  if (!scene || !scene->dynamic_override) {
+    return false;
+  }
+
+  PointerRNA ptr;
+  PropertyRNA *prop;
+  int index;
+
+  context_active_but_prop_get(C, &ptr, &prop, &index);
+
+  const RNAOverrideStatus override_status = RNA_property_override_status(
+      CTX_data_main(C), CTX_data_scene(C), &ptr, prop, index);
+
+  return (ptr.data && prop &&
+          flag_is_set(override_status.status, eRNAOverrideStatus::DynOverridable) &&
+          !flag_is_set(override_status.status, eRNAOverrideStatus::DynOverridden));
+}
+
+static wmOperatorStatus dynamic_override_add_button_exec(bContext *C, wmOperator *op)
+{
+  Main *bmain = CTX_data_main(C);
+  Scene *scene = CTX_data_scene(C);
+  if (!scene || !scene->dynamic_override) {
+    return OPERATOR_CANCELLED;
+  }
+
+  PointerRNA ptr;
+  PropertyRNA *prop;
+  int index;
+  const bool all = RNA_boolean_get(op->ptr, "all");
+
+  context_active_but_prop_get(C, &ptr, &prop, &index);
+
+  ID *owner_id = ptr.owner_id;
+  BLI_assert(owner_id != nullptr);
+
+  if (all) {
+    index = -1;
+  }
+
+  std::optional<std::string> rna_path_str;
+  owner_id = RNA_property_override_property_real_id_owner(bmain, &ptr, prop, &rna_path_str);
+  if (!rna_path_str) {
+    return OPERATOR_CANCELLED;
+  }
+
+  DynamicOverrideRuleIDData &dynamic_override_rule = bke::dynoverride::rule_iddata_ensure_for_id(
+      *bmain, *scene->dynamic_override, *owner_id);
+
+  RNAPath rna_path = {*rna_path_str};
+  DynamicOverrideRuleProperty *dynamic_override_rule_property =
+      bke::dynoverride::rule_rna_property_add(
+          *bmain, *scene->dynamic_override, dynamic_override_rule.base, rna_path);
+
+  if (dynamic_override_rule_property == nullptr) {
+    /* Sometimes e.g. RNA cannot generate a path to the given property. */
+    BKE_reportf(op->reports, RPT_WARNING, "Failed to create the override rule property");
+    return OPERATOR_CANCELLED;
+  }
+
+  DEG_relations_tag_update(bmain);
+
+  /* Outliner e.g. has to be aware of this change. */
+  WM_main_add_notifier(NC_WM | ND_DYN_OVERRIDE_CHANGED, nullptr);
+
+  return operator_button_property_finish(C, &ptr, prop);
+}
+
+static void UI_OT_dynamic_override_add_button(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "Add Dynamic Override";
+  ot->idname = "UI_OT_dynamic_override_add_button";
+  ot->description = "Create a dynamic override rule property";
+
+  /* callbacks */
+  ot->poll = dynamic_override_add_button_poll;
+  ot->exec = dynamic_override_add_button_exec;
+
+  /* flags */
+  ot->flag = OPTYPE_UNDO;
+
+  /* properties */
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all")
+      .label("All")
+      .description("Add overrides for all elements of the array")
+      .default_value(true);
+}
+
+static bool dynamic_override_edit_button_poll(bContext *C)
+{
+  Scene *scene = CTX_data_scene(C);
+  if (!scene || !scene->dynamic_override) {
+    return false;
+  }
+
+  PointerRNA ptr;
+  PropertyRNA *prop;
+  int unused_index;
+
+  Button *but = context_active_but_dynoverride_target_prop_get(C, &ptr, &prop, &unused_index);
+
+  return (ptr.data && prop &&
+          flag_is_set(but->override_status.status, eRNAOverrideStatus::DynOverridden));
+}
+
+static wmOperatorStatus dynamic_override_remove_button_exec(bContext *C, wmOperator *op)
+{
+  Main *bmain = CTX_data_main(C);
+  Scene *scene = CTX_data_scene(C);
+  if (!scene || !scene->dynamic_override) {
+    return OPERATOR_CANCELLED;
+  }
+
+  PointerRNA ptr;
+  PropertyRNA *prop;
+  int unused_index;
+
+  context_active_but_dynoverride_target_prop_get(C, &ptr, &prop, &unused_index);
+
+  ID *owner_id = ptr.owner_id;
+  BLI_assert(owner_id != nullptr);
+
+  std::optional<std::string> rna_path_str;
+  owner_id = RNA_property_override_property_real_id_owner(bmain, &ptr, prop, &rna_path_str);
+  if (!rna_path_str) {
+    return OPERATOR_CANCELLED;
+  }
+
+  DynamicOverrideRuleIDData &dynamic_override_rule = bke::dynoverride::rule_iddata_ensure_for_id(
+      *bmain, *scene->dynamic_override, *owner_id);
+
+  RNAPath rna_path = {*rna_path_str};
+  bke::dynoverride::rule_rna_property_lookup(dynamic_override_rule.base, rna_path);
+  DynamicOverrideRuleProperty *dynamic_override_rule_property =
+      bke::dynoverride::rule_rna_property_lookup(dynamic_override_rule.base, rna_path);
+
+  if (dynamic_override_rule_property == nullptr) {
+    /* Sometimes e.g. RNA cannot generate a path to the given property. */
+    BKE_reportf(op->reports, RPT_WARNING, "Failed to find the existing override rule property");
+    return OPERATOR_CANCELLED;
+  }
+
+  bke::dynoverride::rule_property_remove(*bmain,
+                                         *scene->dynamic_override,
+                                         dynamic_override_rule.base,
+                                         dynamic_override_rule_property);
+
+  if (dynamic_override_rule.properties.is_empty()) {
+    bke::dynoverride::rule_remove(*bmain, *scene->dynamic_override, dynamic_override_rule.base);
+  }
+
+  WM_main_add_notifier(NC_ID | NA_EDITED, nullptr);
+  WM_main_add_notifier(NC_WM | ND_DYN_OVERRIDE_CHANGED, nullptr);
+
+  return operator_button_property_finish(C, &ptr, prop);
+}
+
+static void UI_OT_dynamic_override_remove_button(wmOperatorType *ot)
+{
+  /* identifiers */
+  ot->name = "Remove Dynamic Override";
+  ot->idname = "UI_OT_dynamic_override_remove_button";
+  ot->description = "Remove a dynamic override rule property";
+
+  /* callbacks */
+  ot->poll = dynamic_override_edit_button_poll;
+  ot->exec = dynamic_override_remove_button_exec;
+
+  /* flags */
+  ot->flag = OPTYPE_UNDO;
 }
 
 /** \} */
@@ -1657,7 +1856,11 @@ static void UI_OT_copy_to_selected_button(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "all", true, "All", "Copy to selected all elements of the array");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all")
+      .label("All")
+      .description("Copy to selected all elements of the array")
+      .default_value(true);
 }
 
 /** \} */
@@ -1927,8 +2130,9 @@ static void UI_OT_copy_driver_to_selected_button(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* Properties. */
-  RNA_def_boolean(
-      ot->srna, "all", false, "All", "Copy to selected the drivers of all elements of the array");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("all").label("All").description(
+      "Copy to selected the drivers of all elements of the array");
 }
 
 /** \} */
@@ -2381,7 +2585,8 @@ static void UI_OT_button_execute(wmOperatorType *ot)
   ot->invoke = button_press_invoke;
   ot->flag = OPTYPE_INTERNAL;
 
-  RNA_def_boolean(ot->srna, "skip_depressed", false, "Skip Depressed", "");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("skip_depressed").label("Skip Depressed");
 }
 
 /** \} */
@@ -2512,12 +2717,19 @@ static void UI_OT_drop_color(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL;
 
-  RNA_def_float_color(
-      ot->srna, "color", 4, nullptr, 0.0, FLT_MAX, "Color", "Source color", 0.0, 1.0);
-  RNA_def_boolean(
-      ot->srna, "gamma", false, "Gamma Corrected", "The source color is gamma corrected");
-  RNA_def_boolean(
-      ot->srna, "has_alpha", false, "Has Alpha", "The source color contains an Alpha component");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float_array("color", 4, PROP_COLOR)
+      .label("Color")
+      .description("Source color")
+      .range(0.0, FLT_MAX)
+      .soft_range(0.0, 1.0)
+      .step(1);
+  srna.add_bool("gamma")
+      .label("Gamma Corrected")
+      .description("The source color is gamma corrected");
+  srna.add_bool("has_alpha")
+      .label("Has Alpha")
+      .description("The source color contains an Alpha component");
 }
 
 /** \} */
@@ -2564,8 +2776,9 @@ static void UI_OT_drop_name(wmOperatorType *ot)
   ot->invoke = drop_name_invoke;
   ot->flag = OPTYPE_UNDO | OPTYPE_INTERNAL;
 
-  RNA_def_string(
-      ot->srna, "string", nullptr, 0, "String", "The string value to drop into the button");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("string").label("String").description(
+      "The string value to drop into the button");
 }
 
 /** \} */
@@ -2613,7 +2826,7 @@ static wmOperatorStatus uilist_start_filter_invoke(bContext *C,
   if (uilist_unhide_filter_options(list)) {
     ED_region_tag_redraw(region);
   }
-  ED_region_activate_rna_prop(C, region, list, "filter_name");
+  ED_region_activate_rna_prop(C, CTX_wm_area(C), region, list, "filter_name");
 
   return OPERATOR_FINISHED;
 }
@@ -2880,6 +3093,33 @@ static void UI_OT_view_item_rename(wmOperatorType *ot)
  *
  * \{ */
 
+/** Prefer the next selected item after \a clicked_item, otherwise the previous one. */
+static AbstractViewItem *find_selected_neighbor_view_item(const AbstractView &view,
+                                                          const AbstractViewItem &clicked_item)
+{
+  AbstractViewItem *prev_selected = nullptr;
+  AbstractViewItem *next_selected = nullptr;
+  bool found_clicked_item = false;
+
+  view.foreach_view_item([&](AbstractViewItem &item) {
+    if (!item.is_selected() || !item.is_filtered_visible()) {
+      return;
+    }
+    if (&item == &clicked_item) {
+      found_clicked_item = true;
+      return;
+    }
+    if (!found_clicked_item) {
+      prev_selected = &item;
+    }
+    else if (next_selected == nullptr) {
+      next_selected = &item;
+    }
+  });
+
+  return next_selected ? next_selected : prev_selected;
+}
+
 static wmOperatorStatus view_item_click_select(bContext &C,
                                                AbstractViewItem *clicked_item,
                                                const AbstractView &view,
@@ -2895,6 +3135,15 @@ static wmOperatorStatus view_item_click_select(bContext &C,
 
   if (clicked_item && already_selected && wait_to_deselect_others) {
     return OPERATOR_RUNNING_MODAL;
+  }
+
+  /* Ctrl-Click on the active item to deselect it and activate another selected item. */
+  if (extend && already_selected && clicked_item->is_active()) {
+    if (AbstractViewItem *next_item = find_selected_neighbor_view_item(view, *clicked_item)) {
+      clicked_item->set_selected(C, false);
+      next_item->activate(C);
+      return OPERATOR_FINISHED;
+    }
   }
 
   if (!extend) {
@@ -3002,14 +3251,12 @@ static void UI_OT_view_item_select(wmOperatorType *ot)
   ot->flag = OPTYPE_INTERNAL;
 
   WM_operator_properties_generic_select(ot);
-  PropertyRNA *prop = RNA_def_boolean(ot->srna, "extend", false, "extend", "Extend Selection");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna,
-                         "range_select",
-                         false,
-                         "Range Select",
-                         "Select all between clicked and active items");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("extend").label("extend").description("Extend Selection").skip_save();
+  srna.add_bool("range_select")
+      .label("Range Select")
+      .description("Select all between clicked and active items")
+      .skip_save();
 }
 /** \} */
 
@@ -3069,7 +3316,7 @@ static wmOperatorStatus ui_view_item_navigate_invoke(bContext *C,
                                                      const wmEvent * /*event*/)
 {
   ARegion &region = *CTX_wm_region(C);
-  const Direction direction = Direction(RNA_enum_get(op->ptr, "direction"));
+  const Direction direction = RNA_enum_get<Direction>(op->ptr, "direction");
   AbstractView *view = get_view_focused(C);
 
   AbstractViewItem *from = view->find_active_or_visible_item();
@@ -3126,15 +3373,13 @@ static void UI_OT_view_item_navigate(wmOperatorType *ot)
        0,
        "Right",
        "Uncollapse or walk towards right of the active item"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  RNA_def_enum(ot->srna,
-               "direction",
-               direction_enum_items,
-               0,
-               "Navigation Direction",
-               "Direction in which to navigate and select next element.");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Navigation Direction")
+      .description("Direction in which to navigate and select next element.")
+      .items(direction_enum_items);
 }
 /** \} */
 
@@ -3184,8 +3429,8 @@ static wmOperatorStatus ui_view_item_scroll_page_invoke(bContext *C,
 {
   ARegion &region = *CTX_wm_region(C);
   AbstractView *view = get_view_focused(C);
-  const PageScrollDirection direction = PageScrollDirection(
-      RNA_enum_get(op->ptr, "scroll_direction"));
+  const PageScrollDirection direction = RNA_enum_get<PageScrollDirection>(op->ptr,
+                                                                          "scroll_direction");
 
   view->page_scroll(C, direction);
 
@@ -3207,15 +3452,13 @@ static void UI_OT_view_item_page_scroll(wmOperatorType *ot)
       {int(PageScrollDirection::Down), "DOWN", 0, "Down", "Scroll one page down"},
       {int(PageScrollDirection::Top), "TOP", 0, "Top", "Scroll to the top"},
       {int(PageScrollDirection::Bottom), "BOTTOM", 0, "Bottom", "Scroll to the bottom"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  RNA_def_enum(ot->srna,
-               "scroll_direction",
-               direction_enum_items,
-               0,
-               "Scroll Direction",
-               "Scroll to next/previous page in the list.");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("scroll_direction")
+      .label("Scroll Direction")
+      .description("Scroll to next/previous page in the list.")
+      .items(direction_enum_items);
 }
 /** \} */
 
@@ -3303,7 +3546,7 @@ static wmOperatorStatus region_start_filter_exec(bContext *C, wmOperator * /*op*
   if (ui::panel_region_visible_width_ensure(region)) {
     WM_event_add_notifier(C, NC_SCREEN | NA_EDITED, nullptr);
   }
-  ED_region_activate_rna_prop(C, region, region, "search_filter");
+  ED_region_activate_rna_prop(C, CTX_wm_area(C), region, region, "search_filter");
   return OPERATOR_FINISHED;
 }
 
@@ -3394,6 +3637,9 @@ void operatortypes_ui()
   WM_operatortype_append(UI_OT_override_idtemplate_reset);
   WM_operatortype_append(UI_OT_override_idtemplate_clear);
   override_idtemplate_menu();
+
+  WM_operatortype_append(UI_OT_dynamic_override_add_button);
+  WM_operatortype_append(UI_OT_dynamic_override_remove_button);
 
   /* external */
   WM_operatortype_append(UI_OT_eyedropper_color);

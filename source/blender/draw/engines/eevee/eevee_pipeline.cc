@@ -363,12 +363,6 @@ void Prepass::end_sync()
       }
     }
   }
-
-  /* First HideFromRaycast Subpass. */
-  if (has_raycast && supports_raycast_visibility_) {
-    setup_subs_[true][false][false][false]->texture_copy(&fb_depth_tx_,
-                                                         &inst_.render_buffers.raycast_depth_tx);
-  }
 }
 
 void Prepass::render(View &view,
@@ -376,8 +370,6 @@ void Prepass::render(View &view,
                      gpu::Texture *fb_depth_tx,
                      bool can_raycast)
 {
-  fb_depth_tx_ = fb_depth_tx;
-
   /* Raycast-visible objects must not ray-cast against the prepass (that would self-hit the
    * buffers they write), so disable ray-casting for the main pass. */
   bool32_t can_raycast_orig = inst_.uniform_data.pipeline.can_raycast;
@@ -385,6 +377,12 @@ void Prepass::render(View &view,
     inst_.uniform_data.pipeline.push_update();
   }
   inst_.manager->submit(pass_, view);
+
+  if (inst_.pipelines.has_raycast && fb_depth_tx) {
+    /** WARNING: There are some known issues with copies involving texture views on AMD.
+     * We may need to do a framebuffer copy instead. */
+    GPU_texture_copy(inst_.render_buffers.raycast_depth_tx, fb_depth_tx);
+  }
 
   if (!pass_hide_from_raycast_.is_empty()) {
     /* The prepass normal/object-ID attachments must be stored to memory before the hide
@@ -566,7 +564,8 @@ void ForwardPipeline::transparent_add(const Object *ob,
 
   /* Must match the `use_forward_lighting && use_transparency` condition on previous_layer_hiz /
    * previous_layer_radiance. */
-  const bool bind_previous_layer = GPU_material_flag_get(gpumat, GPU_MATFLAG_TRANSPARENT);
+  const bool bind_previous_layer = GPU_material_flag_get(gpumat, GPU_MATFLAG_TRANSPARENT) ||
+                                   to_material_geometry(ob) == MAT_GEOM_GSPLAT;
 
   /* Transparent needs to use one sub pass per object to support reordering.
    * NOTE: Pre-pass needs to be created first in order to be sorted first. */
@@ -1014,6 +1013,10 @@ void DeferredLayer::end_sync(bool is_first_pass,
                                "render_pass_specular_light_enabled",
                                (rbuf_data.specular_light_id != -1) ||
                                    (rbuf_data.specular_color_id != -1));
+      pass.specialize_constant(sh,
+                               "render_pass_transmission_light_enabled",
+                               (rbuf_data.transmission_light_id != -1) ||
+                                   (rbuf_data.transmission_color_id != -1));
       pass.specialize_constant(sh, "use_split_radiance", use_split_radiance_);
       pass.specialize_constant(
           sh, "use_radiance_feedback", use_feedback_output_ && do_modify_radiance(inst_));

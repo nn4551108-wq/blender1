@@ -415,7 +415,7 @@ bool IMB_initImBuf(ImBuf *ibuf, uint x, uint y, ImBufFlags flags)
   /* float option, is set to other values when buffers get assigned. */
   ibuf->channels = 4;
   /* IMB_DPI_DEFAULT -> pixels-per-meter. */
-  ibuf->ppm[0] = ibuf->ppm[1] = IMB_DPI_DEFAULT / 0.0254;
+  ibuf->meta.ppm[0] = ibuf->meta.ppm[1] = IMB_DPI_DEFAULT / 0.0254;
   ibuf->full_update_changeset_id = IMB_partial_update_changeset_id_next();
 
   const bool init_pixels = !flag_is_set(flags, ImBufFlags::UninitializedPixels);
@@ -464,8 +464,7 @@ ImBuf *IMB_dupImBuf(const ImBuf *ibuf1)
   /* GPU textures can not be easily copied, as it is not guaranteed that this function is called
    * from within an active GPU context. */
   ibuf2->gpu.texture = nullptr;
-  ibuf2->ppm[0] = ibuf1->ppm[0];
-  ibuf2->ppm[1] = ibuf1->ppm[1];
+  ibuf2->meta = ibuf1->meta;
   ibuf2->dither = ibuf1->dither;
   ibuf2->userflags = ibuf1->userflags;
   ibuf2->userflags = ibuf1->userflags;
@@ -504,13 +503,18 @@ size_t IMB_get_size_in_memory(const ImBuf *ibuf)
   return size;
 }
 
-ImColorMode IMB_color_mode_from_channels(const int channels)
+ImColorMode IMB_color_mode_from_channels(const int channels, const StringRef chan_id)
 {
   switch (channels) {
     case 1:
       return ImColorMode::BW;
     case 2:
-      return ImColorMode::BW_A;
+      if (IMB_chan_id_is_color(chan_id)) {
+        return ImColorMode::BW_A;
+      }
+      /* Data such as an `XY` vector. RGB is used since #ImColorMode::BW has too few channels
+       * and the other color modes include alpha. */
+      return ImColorMode::RGB;
     case 3:
       return ImColorMode::RGB;
     case 4:

@@ -8,8 +8,6 @@
 
 #pragma once
 
-#include "BKE_curve.hh"
-
 #include "BLI_utility_mixins.hh"
 
 #include "DNA_curve_types.h"
@@ -26,7 +24,7 @@ class CurvesGeometry;
 namespace io::obj {
 
 /**
- * Make a Blender NURBS Curve block from a Geometry of GEOM_CURVE type.
+ * Make a Blender #Curves data-block from a Geometry of GEOM_CURVE type.
  */
 class CurveFromGeometry : NonMovable, NonCopyable {
  private:
@@ -45,10 +43,14 @@ class CurveFromGeometry : NonMovable, NonCopyable {
 
  private:
   /**
-   * Create a NURBS spline for the Curve converted from Geometry.
+   * Check if the file data describes a NURBS spline that can be created.
    */
-  void create_nurbs(Curve *curve, const OBJImportParams &import_params);
-  void create_nurbs(bke::CurvesGeometry &curve, const OBJImportParams &import_params);
+  bool is_valid() const;
+
+  /**
+   * Create a NURBS curve from the Geometry.
+   */
+  void create_nurbs(bke::CurvesGeometry &curves, const OBJImportParams &import_params);
 
   eNurbKnotFlag detect_knot_mode(const OBJImportParams &import_params,
                                  int8_t degree,

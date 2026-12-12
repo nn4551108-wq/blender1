@@ -25,6 +25,7 @@
 #include "ED_grease_pencil.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "UI_interface.hh"
@@ -126,6 +127,8 @@ static wmOperatorStatus grease_pencil_layer_add_exec(bContext *C, wmOperator *op
 
   std::string new_layer_name = RNA_string_get(op->ptr, "new_layer_name");
   Layer &new_layer = grease_pencil.add_layer(new_layer_name);
+  /* Show the actual unique name in the redo panel. */
+  RNA_string_set(op->ptr, "new_layer_name", new_layer.name().c_str());
   WM_msg_publish_rna_prop(
       CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencil, layers);
 
@@ -179,9 +182,13 @@ static void GREASE_PENCIL_OT_layer_add(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  PropertyRNA *prop = RNA_def_string(
-      ot->srna, "new_layer_name", "Layer", INT16_MAX, "Name", "Name of the new layer");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  PropertyRNA *prop = srna.add_string("new_layer_name")
+                          .label("Name")
+                          .description("Name of the new layer")
+                          .maxlength(INT16_MAX)
+                          .default_value("Layer")
+                          .skip_save();
   ot->prop = prop;
 }
 
@@ -226,7 +233,6 @@ enum class LayerMoveDirection : int8_t { Up = -1, Down = 1 };
 static const EnumPropertyItem enum_layer_move_direction[] = {
     {int(LayerMoveDirection::Up), "UP", 0, "Up", ""},
     {int(LayerMoveDirection::Down), "DOWN", 0, "Down", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static bool grease_pencil_layer_move_poll(bContext *C)
@@ -257,7 +263,7 @@ static wmOperatorStatus grease_pencil_layer_move_exec(bContext *C, wmOperator *o
   using namespace blender::bke::greasepencil;
   GreasePencil &grease_pencil = *ed::greasepencil::from_context(*C);
 
-  const LayerMoveDirection direction = LayerMoveDirection(RNA_enum_get(op->ptr, "direction"));
+  const LayerMoveDirection direction = RNA_enum_get<LayerMoveDirection>(op->ptr, "direction");
 
   TreeNode &active_node = *grease_pencil.get_active_node();
 
@@ -291,7 +297,8 @@ static void GREASE_PENCIL_OT_layer_move(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna, "direction", enum_layer_move_direction, 0, "Direction", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("direction").label("Direction").items(enum_layer_move_direction);
 }
 
 static wmOperatorStatus grease_pencil_layer_active_exec(bContext *C, wmOperator *op)
@@ -340,9 +347,8 @@ static void GREASE_PENCIL_OT_layer_active(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  PropertyRNA *prop = RNA_def_int(
-      ot->srna, "layer", 0, 0, INT_MAX, "Grease Pencil Layer", "", 0, INT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_int("layer").label("Grease Pencil Layer").range(0, INT_MAX).hidden().skip_save();
 }
 
 static wmOperatorStatus grease_pencil_layer_group_add_exec(bContext *C, wmOperator *op)
@@ -396,9 +402,12 @@ static void GREASE_PENCIL_OT_layer_group_add(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  PropertyRNA *prop = RNA_def_string(
-      ot->srna, "new_layer_group_name", nullptr, INT16_MAX, "Name", "Name of the new layer group");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  PropertyRNA *prop = srna.add_string("new_layer_group_name")
+                          .label("Name")
+                          .description("Name of the new layer group")
+                          .maxlength(INT16_MAX)
+                          .skip_save();
   ot->prop = prop;
 }
 
@@ -438,11 +447,10 @@ static void GREASE_PENCIL_OT_layer_group_remove(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "keep_children",
-                  false,
-                  "Keep children nodes",
-                  "Keep the children nodes of the group and only delete the group itself");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("keep_children")
+      .label("Keep children nodes")
+      .description("Keep the children nodes of the group and only delete the group itself");
 }
 
 static wmOperatorStatus grease_pencil_layer_hide_exec(bContext *C, wmOperator *op)
@@ -506,9 +514,11 @@ static void GREASE_PENCIL_OT_layer_hide(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "unselected", false, "Unselected", "Hide unselected rather than selected layers");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  PropertyRNA *prop = srna.add_bool("unselected")
+                          .label("Unselected")
+                          .description("Hide unselected rather than selected layers")
+                          .skip_save();
   ot->prop = prop;
 }
 
@@ -602,8 +612,10 @@ static void GREASE_PENCIL_OT_layer_isolate(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(
-      ot->srna, "affect_visibility", false, "Affect Visibility", "Also affect the visibility");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("affect_visibility")
+      .label("Affect Visibility")
+      .description("Also affect the visibility");
 }
 
 static wmOperatorStatus grease_pencil_layer_lock_all_exec(bContext *C, wmOperator *op)
@@ -643,7 +655,11 @@ static void GREASE_PENCIL_OT_layer_lock_all(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "lock", true, "Lock Value", "Lock/Unlock all layers");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("lock")
+      .label("Lock Value")
+      .description("Lock/Unlock all layers")
+      .default_value(true);
 }
 
 static wmOperatorStatus grease_pencil_layer_duplicate_exec(bContext *C, wmOperator *op)
@@ -694,7 +710,8 @@ static void GREASE_PENCIL_OT_layer_duplicate(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  RNA_def_boolean(ot->srna, "empty_keyframes", false, "Empty Keyframes", "Add Empty Keyframes");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("empty_keyframes").label("Empty Keyframes").description("Add Empty Keyframes");
 }
 
 enum class MergeMode : int8_t {
@@ -709,7 +726,7 @@ static wmOperatorStatus grease_pencil_merge_layer_exec(bContext *C, wmOperator *
   Main *bmain = CTX_data_main(C);
   Object *object = CTX_data_active_object(C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
-  const MergeMode mode = MergeMode(RNA_enum_get(op->ptr, "mode"));
+  const MergeMode mode = RNA_enum_get<MergeMode>(op->ptr, "mode");
 
   Vector<Vector<int>> src_layer_indices_by_dst_layer;
   std::string merged_layer_name;
@@ -858,7 +875,6 @@ static void GREASE_PENCIL_OT_layer_merge(wmOperatorType *ot)
        "Group",
        "Combine layers in the active group into a single layer"},
       {int(MergeMode::All), "ALL", 0, "All", "Combine all layers into a single layer"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   ot->name = "Merge";
@@ -870,7 +886,9 @@ static void GREASE_PENCIL_OT_layer_merge(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna, "mode", merge_modes, int(MergeMode::Down), "Mode", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop =
+      srna.add_enum("mode").label("Mode").items(merge_modes).default_value(int(MergeMode::Down));
 }
 
 static wmOperatorStatus grease_pencil_layer_mask_add_exec(bContext *C, wmOperator *op)
@@ -929,7 +947,8 @@ static void GREASE_PENCIL_OT_layer_mask_add(wmOperatorType *ot)
   ot->poll = active_grease_pencil_layer_poll;
 
   /* properties */
-  RNA_def_string(ot->srna, "name", nullptr, 0, "Layer", "Name of the layer");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_string("name").label("Layer").description("Name of the layer");
 }
 
 static bool grease_pencil_layer_mask_poll(bContext *C)
@@ -1045,7 +1064,8 @@ static void GREASE_PENCIL_OT_layer_mask_reorder(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna, "direction", enum_layer_move_direction, 0, "Direction", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("direction").label("Direction").items(enum_layer_move_direction);
 }
 
 const EnumPropertyItem enum_layergroup_color_items[] = {
@@ -1058,7 +1078,6 @@ const EnumPropertyItem enum_layergroup_color_items[] = {
     {LAYERGROUP_COLOR_06, "COLOR6", ICON_LAYERGROUP_COLOR_06, "Color tag 6", ""},
     {LAYERGROUP_COLOR_07, "COLOR7", ICON_LAYERGROUP_COLOR_07, "Color tag 7", ""},
     {LAYERGROUP_COLOR_08, "COLOR8", ICON_LAYERGROUP_COLOR_08, "Color tag 8", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static wmOperatorStatus grease_pencil_layer_group_color_tag_exec(bContext *C, wmOperator *op)
@@ -1066,7 +1085,7 @@ static wmOperatorStatus grease_pencil_layer_group_color_tag_exec(bContext *C, wm
   using namespace blender::bke::greasepencil;
   GreasePencil &grease_pencil = *ed::greasepencil::from_context(*C);
 
-  const GroupColorTag color_tag = GroupColorTag(RNA_enum_get(op->ptr, "color_tag"));
+  const GroupColorTag color_tag = RNA_enum_get<GroupColorTag>(op->ptr, "color_tag");
   LayerGroup *active_group = grease_pencil.get_active_group();
   active_group->color_tag = color_tag;
 
@@ -1088,7 +1107,8 @@ static void GREASE_PENCIL_OT_layer_group_color_tag(wmOperatorType *ot)
 
   ot->flag = OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna, "color_tag", enum_layergroup_color_items, 0, "Color Tag", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("color_tag").label("Color Tag").items(enum_layergroup_color_items);
 }
 
 enum class DuplicateCopyMode {
@@ -1147,7 +1167,7 @@ static wmOperatorStatus grease_pencil_layer_duplicate_object_exec(bContext *C, w
   const int current_frame = scene->r.cfra;
   const GreasePencil &src_grease_pencil = *id_cast<GreasePencil *>(src_object->data);
   const bool only_active = RNA_boolean_get(op->ptr, "only_active");
-  const DuplicateCopyMode copy_frame_mode = DuplicateCopyMode(RNA_enum_get(op->ptr, "mode"));
+  const DuplicateCopyMode copy_frame_mode = RNA_enum_get<DuplicateCopyMode>(op->ptr, "mode");
 
   CTX_DATA_BEGIN (C, Object *, ob, selected_objects) {
     if (ob == src_object || ob->type != OB_GREASE_PENCIL) {
@@ -1189,19 +1209,18 @@ static void GREASE_PENCIL_OT_layer_duplicate_object(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "only_active",
-                  true,
-                  "Only Active",
-                  "Copy only active Layer, uncheck to append all layers");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("only_active")
+      .label("Only Active")
+      .description("Copy only active Layer, uncheck to append all layers")
+      .default_value(true);
 
   static const EnumPropertyItem copy_mode[] = {
       {int(DuplicateCopyMode::All), "ALL", 0, "All Frames", ""},
       {int(DuplicateCopyMode::Active), "ACTIVE", 0, "Active Frame", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  ot->prop = RNA_def_enum(ot->srna, "mode", copy_mode, 0, "Mode", "");
+  ot->prop = srna.add_enum("mode").label("Mode").items(copy_mode);
 }
 
 }  // namespace ed::greasepencil
