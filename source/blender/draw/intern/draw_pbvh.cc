@@ -581,25 +581,6 @@ static gpu::VertBufPtr create_vbo_scratch_buffer(const GPUVertFormat &format, co
 }
 
 /**
- * Copy a node's slice from an uploaded scratch buffer into the final vertex buffer.
- *
- * \param dst The final vertex buffer (GPU_USAGE_DEVICE_ONLY) to copy into.
- * \param dst_range The destination vertex range of this node inside #dst.
- * \param src_vertex Vertex offset of this node inside the scratch buffer.
- * \param scratch The uploaded scratch buffer to read from.
- */
-static void update_vbo_subrange(gpu::VertBuf &dst,
-                                const IndexRange dst_range,
-                                const int64_t src_vertex,
-                                gpu::VertBuf &scratch)
-{
-  if (dst_range.is_empty()) {
-    return;
-  }
-  dst.copy_sub(scratch, uint(src_vertex), uint(dst_range.start()), uint(dst_range.size()));
-}
-
-/**
  * \brief Upload staged vertex data and commit it to the final vertex buffer.
  *
  * \note Will promote the staging buffer to the final vertex buffer for initial
@@ -618,12 +599,23 @@ static void finalize_vbo_update(DrawCacheImpl::AttributeData &attr_vbo,
     return;
   }
   attr_vbo.ensure_buffer_capacity(vert_len);
+  /* Copy all dirty nodes with a single command. The destination ranges are disjoint slices of the
+   * shared vertex buffer and the source ranges are disjoint slices of the scratch buffer, so the
+   * ranges cannot overlap and can share one copy command (and its barriers). */
+  Vector<gpu::VertBufCopyRange> ranges;
+  ranges.reserve(node_mask.size());
   node_mask.foreach_index([&](const int node_index, const int scratch_index) {
-    update_vbo_subrange(*attr_vbo.vbo,
-                        vbo.index_range(node_index),
-                        scratch_offsets.offsets[scratch_index],
-                        *scratch_vbo);
+    const IndexRange dst_range = vbo.index_range(node_index);
+    if (dst_range.is_empty()) {
+      return;
+    }
+    ranges.append(gpu::VertBufCopyRange{uint(scratch_offsets.offsets[scratch_index]),
+                                        uint(dst_range.start()),
+                                        uint(dst_range.size())});
   });
+  if (!ranges.is_empty()) {
+    attr_vbo.vbo->copy_sub(*scratch_vbo, ranges);
+  }
 }
 
 BLI_NOINLINE static void free_batches(const MutableSpan<Batch *> batches)
@@ -1440,7 +1432,7 @@ BLI_NOINLINE static void update_normals_grids(const Object &object,
   const Span<float3> positions = subdiv_ccg.positions;
   const Span<float3> normals = subdiv_ccg.normals;
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
-  const Span<int> grid_to_face_map = subdiv_ccg.grid_to_face_map;
+  const RankedBitSpan grid_to_face_map = subdiv_ccg.grid_to_face_map;
   const bke::AttributeAccessor attributes = orig_mesh_data.attributes;
   const VArraySpan sharp_faces = *attributes.lookup<bool>("sharp_face", bke::AttrDomain::Face);
   if (node_mask.is_empty()) {
@@ -1457,7 +1449,7 @@ BLI_NOINLINE static void update_normals_grids(const Object &object,
           for (const int grid : nodes[node_index].grids()) {
             const Span<float3> grid_positions = positions.slice(bke::ccg::grid_range(key, grid));
             const Span<float3> grid_normals = normals.slice(bke::ccg::grid_range(key, grid));
-            if (!sharp_faces.is_empty() && sharp_faces[grid_to_face_map[grid]]) {
+            if (!sharp_faces.is_empty() && sharp_faces[grid_to_face_map.rank(grid)]) {
               for (int y = 0; y < grid_size_1; y++) {
                 for (int x = 0; x < grid_size_1; x++) {
                   float3 no;
@@ -1582,7 +1574,7 @@ BLI_NOINLINE static void update_face_sets_grids(const Object &object,
   const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
   const int color_default = orig_mesh_data.face_set_default;
   const int color_seed = orig_mesh_data.face_set_seed;
-  const Span<int> grid_to_face_map = subdiv_ccg.grid_to_face_map;
+  const RankedBitSpan grid_to_face_map = subdiv_ccg.grid_to_face_map;
   const bke::AttributeAccessor attributes = orig_mesh_data.attributes;
   if (node_mask.is_empty()) {
     return;
@@ -1603,7 +1595,7 @@ BLI_NOINLINE static void update_face_sets_grids(const Object &object,
           uchar4 *data_start = data;
           for (const int j : grids.index_range()) {
             uchar4 color{UCHAR_MAX};
-            const int fset = face_sets[grid_to_face_map[grids[j]]];
+            const int fset = face_sets[grid_to_face_map.rank(grids[j])];
             if (fset != color_default) {
               BKE_paint_face_set_overlay_color_get(fset, color_seed, color);
             }
@@ -1681,7 +1673,7 @@ static void calc_node_uvs_for_flat_layout(const SubdivCCG &subdiv_ccg,
   threading::parallel_for(grids.index_range(), 1024, [&](const IndexRange range) {
     for (const int i : range) {
       const int grid = grids[i];
-      const int face_index = subdiv_ccg.grid_to_face_map[grid];
+      const int face_index = subdiv_ccg.grid_to_face_map.rank(grid);
       const IndexRange face = subdiv_ccg.faces[face_index];
       const int corner = grid - face.start();
       if (face.size() == 4) {
@@ -1794,7 +1786,7 @@ static void calc_node_uvs_for_standard_layout(const SubdivCCG &subdiv_ccg,
   threading::parallel_for(grids.index_range(), 1024, [&](const IndexRange range) {
     for (const int i : range) {
       const int grid = grids[i];
-      const int face_index = subdiv_ccg.grid_to_face_map[grid];
+      const int face_index = subdiv_ccg.grid_to_face_map.rank(grid);
       const IndexRange face = subdiv_ccg.faces[face_index];
       const int corner = grid - face.start();
       if (face.size() == 4) {
@@ -1922,7 +1914,7 @@ static void interpolate_vert_data_for_flat_layout(
   threading::parallel_for(grids.index_range(), 1024, [&](const IndexRange range) {
     for (const int i : range) {
       const int grid = grids[i];
-      const int face_index = subdiv_ccg.grid_to_face_map[grid];
+      const int face_index = subdiv_ccg.grid_to_face_map.rank(grid);
       const IndexRange face = subdiv_ccg.faces[face_index];
       const int corner = grid - face.start();
       if (face.size() == 4) {
@@ -2015,7 +2007,7 @@ static void interpolate_vert_data_for_standard_layout(
   threading::parallel_for(grids.index_range(), 1024, [&](const IndexRange range) {
     for (const int i : range) {
       const int grid = grids[i];
-      const int face_index = subdiv_ccg.grid_to_face_map[grid];
+      const int face_index = subdiv_ccg.grid_to_face_map.rank(grid);
       const IndexRange face = subdiv_ccg.faces[face_index];
       const int corner = grid - face.start();
       if (face.size() == 4) {
@@ -2113,7 +2105,7 @@ static void interpolate_corner_data_for_flat_layout(
   threading::parallel_for(grids.index_range(), 1024, [&](const IndexRange range) {
     for (const int i : range) {
       const int grid = grids[i];
-      const int face_index = subdiv_ccg.grid_to_face_map[grid];
+      const int face_index = subdiv_ccg.grid_to_face_map.rank(grid);
       const IndexRange face = subdiv_ccg.faces[face_index];
       const int corner = grid - face.start();
       if (face.size() == 4) {
@@ -2203,7 +2195,7 @@ static void interpolate_corner_data_for_standard_layout(
   threading::parallel_for(grids.index_range(), 1024, [&](const IndexRange range) {
     for (const int i : range) {
       const int grid = grids[i];
-      const int face_index = subdiv_ccg.grid_to_face_map[grid];
+      const int face_index = subdiv_ccg.grid_to_face_map.rank(grid);
       const IndexRange face = subdiv_ccg.faces[face_index];
       const int corner = grid - face.start();
       if (face.size() == 4) {
@@ -2291,7 +2283,7 @@ static void fill_face_data_grids(const SubdivCCG &subdiv_ccg,
                                                key.grid_area;
   VBOType *dst = vbo.data();
   for (const int i : grids.index_range()) {
-    const int face_index = subdiv_ccg.grid_to_face_map[grids[i]];
+    const int face_index = subdiv_ccg.grid_to_face_map.rank(grids[i]);
     std::fill_n(dst, verts_per_grid, Converter::convert(src[face_index]));
     dst += verts_per_grid;
   }
@@ -3007,14 +2999,14 @@ static Array<int> calc_material_indices(const Object &object, const OrigMeshData
       }
       Array<int> node_materials(nodes.size());
       const SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
-      const Span<int> grid_faces = subdiv_ccg.grid_to_face_map;
+      const RankedBitSpan grid_faces = subdiv_ccg.grid_to_face_map;
       threading::parallel_for(nodes.index_range(), 64, [&](const IndexRange range) {
         for (const int i : range) {
           const Span<int> grids = nodes[i].grids();
           if (grids.is_empty()) {
             continue;
           }
-          node_materials[i] = material_indices[grid_faces[grids.first()]];
+          node_materials[i] = material_indices[grid_faces.rank(grids.first())];
         }
       });
       return node_materials;
@@ -3044,7 +3036,7 @@ static BitVector<> calc_use_flat_layout(const Object &object, const OrigMeshData
       }
 
       const SubdivCCG &subdiv_ccg = *object.runtime->sculpt_session->subdiv_ccg;
-      const Span<int> grid_to_face_map = subdiv_ccg.grid_to_face_map;
+      const RankedBitSpan grid_to_face_map = subdiv_ccg.grid_to_face_map;
 
       /* Use boolean array instead of #BitVector for parallelized writing. */
       Array<bool> use_flat_layout(nodes.size());
@@ -3055,7 +3047,7 @@ static BitVector<> calc_use_flat_layout(const Object &object, const OrigMeshData
             continue;
           }
           use_flat_layout[i] = std::any_of(grids.begin(), grids.end(), [&](const int grid) {
-            return sharp_faces[grid_to_face_map[grid]];
+            return sharp_faces[grid_to_face_map.rank(grid)];
           });
         }
       });
