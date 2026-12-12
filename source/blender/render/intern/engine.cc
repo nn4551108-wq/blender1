@@ -386,6 +386,10 @@ static void re_merge_result_thread_safe(Render *re, RenderResult *result)
   BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
   if (!re->result->passes_allocated) {
     render_result_passes_allocated_ensure(re->result);
+
+    /* The frame has pixels now, stop displaying the previous one. */
+    render_result_free(re->display_result);
+    re->display_result = nullptr;
   }
   render_result_merge(re->result, result);
   BLI_rw_mutex_unlock(&re->resultmutex);
@@ -1018,7 +1022,13 @@ bool RE_engine_render(Render *re, bool do_all)
 
   BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
   if (create_new_result) {
-    if (re->result) {
+    /* Keep the previous animation frame for display until the new one has pixels. */
+    render_result_free(re->display_result);
+    re->display_result = nullptr;
+    if (re->result && (re->flag & R_ANIMATION) && re->result->passes_allocated) {
+      re->display_result = re->result;
+    }
+    else {
       render_result_free(re->result);
     }
 

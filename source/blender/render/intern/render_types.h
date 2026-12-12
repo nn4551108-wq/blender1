@@ -64,6 +64,9 @@ struct BaseRender {
 
   /* Result of rendering */
   RenderResult *result = nullptr;
+  /* Result of the previous animation frame, displayed until #result has pixels. This avoids
+   * flickering of an empty image at the start of every frame. */
+  RenderResult *display_result = nullptr;
 
   /* Read/write mutex, all internal code that writes to the `result` must use a
    * write lock, all external code must use a read lock. Internal code is assumed

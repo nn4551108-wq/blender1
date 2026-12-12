@@ -56,6 +56,7 @@ Render::~Render()
   BKE_curvemapping_free_data(&r.mblur_shutter_curve);
 
   render_result_free(pushedresult);
+  render_result_free(display_result);
 }
 
 bool Render::prepare_viewlayer(ViewLayer *view_layer, Depsgraph *depsgraph)

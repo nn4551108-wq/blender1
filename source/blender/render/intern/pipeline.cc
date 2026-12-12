@@ -429,17 +429,23 @@ void RE_AcquireResultImage(Render *re, RenderResult *rr, const int view_id)
   if (re) {
     BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_READ);
 
-    if (re->result) {
+    /* Show the previous animation frame until the current one has pixels. */
+    RenderResult *result = re->result;
+    if (result && !result->passes_allocated && re->display_result) {
+      result = re->display_result;
+    }
+
+    if (result) {
       RenderLayer *rl;
       RenderView *rv;
 
-      rr->rectx = re->result->rectx;
-      rr->recty = re->result->recty;
+      rr->rectx = result->rectx;
+      rr->recty = result->recty;
 
-      rr->meta = re->result->meta;
+      rr->meta = result->meta;
 
       /* `scene.rd.actview` view. */
-      rv = RE_RenderViewGetById(re->result, view_id);
+      rv = RE_RenderViewGetById(result, view_id);
       rr->have_combined = (rv->ibuf != nullptr);
 
       /* The render result uses shallow initialization, and the caller is not expected to
@@ -449,7 +455,7 @@ void RE_AcquireResultImage(Render *re, RenderResult *rr, const int view_id)
       rr->ibuf = rv->ibuf;
 
       /* active layer */
-      rl = render_get_single_layer(re, re->result);
+      rl = render_get_single_layer(re, result);
 
       if (rl) {
         if (rv->ibuf == nullptr) {
@@ -457,9 +463,9 @@ void RE_AcquireResultImage(Render *re, RenderResult *rr, const int view_id)
         }
       }
 
-      rr->layers = re->result->layers;
-      rr->views = re->result->views;
-      rr->stamp_data = re->result->stamp_data;
+      rr->layers = result->layers;
+      rr->views = result->views;
+      rr->stamp_data = result->stamp_data;
     }
   }
 }
@@ -584,9 +590,11 @@ void RE_FreeAllRenderResults()
   for (Render *re : RenderGlobal.render_list) {
     render_result_free(re->result);
     render_result_free(re->pushedresult);
+    render_result_free(re->display_result);
 
     re->result = nullptr;
     re->pushedresult = nullptr;
+    re->display_result = nullptr;
     re->result_has_gpu_texture_caches = false;
   }
 }
@@ -2731,6 +2739,12 @@ void RE_RenderAnim(Render *re,
                           &scene->id,
                           G.is_break ? BKE_CB_EVT_RENDER_CANCEL : BKE_CB_EVT_RENDER_COMPLETE);
   BKE_sound_reset_scene_specs(re->pipeline_scene_eval);
+
+  /* Display the last frame as rendered, also when cancelled before it had pixels. */
+  BLI_rw_mutex_lock(&re->resultmutex, THREAD_LOCK_WRITE);
+  render_result_free(re->display_result);
+  re->display_result = nullptr;
+  BLI_rw_mutex_unlock(&re->resultmutex);
 
   render_pipeline_free(re);
 
