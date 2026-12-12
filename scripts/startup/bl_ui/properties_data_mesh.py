@@ -396,6 +396,18 @@ class DATA_PT_uv_texture(MeshButtonsPanel, Panel):
         col.operator("mesh.uv_texture_add", icon='ADD', text="")
         col.operator("mesh.uv_texture_remove", icon='REMOVE', text="")
 
+        if me.uv_layers:
+            col.separator()
+
+            index = me.uv_layers.active_index
+            sub = col.column(align=True)
+            sub.enabled = index > 0
+            sub.operator("mesh.uv_texture_move", icon='TRIA_UP', text="").direction = 'UP'
+
+            sub = col.column(align=True)
+            sub.enabled = index < len(me.uv_layers) - 1
+            sub.operator("mesh.uv_texture_move", icon='TRIA_DOWN', text="").direction = 'DOWN'
+
         draw_attribute_warnings(context, layout, me.uv_layers)
 
 

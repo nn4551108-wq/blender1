@@ -132,6 +132,21 @@ const Attribute &AttributeStorage::at_index(int index) const
   return *this->runtime->attributes[index];
 }
 
+void AttributeStorage::swap(const int index_a, const int index_b)
+{
+  BLI_assert(IndexRange(this->count()).contains(index_a));
+  BLI_assert(IndexRange(this->count()).contains(index_b));
+  if (index_a == index_b) {
+    return;
+  }
+  Vector<std::unique_ptr<Attribute>> attributes = this->runtime->attributes.extract_vector();
+  std::swap(attributes[index_a], attributes[index_b]);
+  this->runtime->attributes.reserve(attributes.size());
+  for (std::unique_ptr<Attribute> &attribute : attributes) {
+    this->runtime->attributes.add_new(std::move(attribute));
+  }
+}
+
 int AttributeStorage::index_of(StringRef name) const
 {
   return this->runtime->attributes.index_of_try_as(name);

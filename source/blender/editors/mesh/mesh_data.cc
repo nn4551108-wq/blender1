@@ -28,6 +28,8 @@
 
 #include "DEG_depsgraph.hh"
 
+#include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_prototypes.hh"
 
 #include "WM_api.hh"
@@ -418,6 +420,76 @@ void MESH_OT_uv_texture_add(wmOperatorType *ot)
   ot->exec = mesh_uv_texture_add_exec;
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+}
+
+static bool uv_texture_move_poll(bContext *C)
+{
+  if (!uv_maps_poll(C)) {
+    return false;
+  }
+  const Object *ob = ed::object::context_object(C);
+  const Mesh *mesh = id_cast<const Mesh *>(ob->data);
+  const PointerRNA context_mesh = CTX_data_pointer_get(C, "mesh");
+  if (context_mesh.data && context_mesh.data != mesh) {
+    return false;
+  }
+  if (ob->mode != OB_MODE_OBJECT || BKE_editmesh_bmesh_get(mesh)) {
+    CTX_wm_operator_poll_msg_set(C, "UV maps can only be reordered in Object Mode");
+    return false;
+  }
+  return mesh->uv_map_names().size() > 1;
+}
+
+static wmOperatorStatus mesh_uv_texture_move_exec(bContext *C, wmOperator *op)
+{
+  Object *ob = ed::object::context_object(C);
+  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  const VectorSet<StringRefNull> names = mesh->uv_map_names();
+  const int source = names.index_of_try_as(mesh->active_uv_map_name());
+  const int target = source + RNA_enum_get(op->ptr, "direction");
+  if (source == -1 || !names.index_range().contains(target)) {
+    return OPERATOR_CANCELLED;
+  }
+
+  bke::AttributeStorage &storage = mesh->attribute_storage.wrap();
+  const int source_index = storage.index_of(names[source]);
+  const int target_index = storage.index_of(names[target]);
+  storage.swap(source_index, target_index);
+
+  /* UV roles and pin attributes refer to names, so they follow the moved maps automatically.
+   * The generic active attribute is stored by index instead. */
+  if (mesh->attributes_active_index == source_index) {
+    mesh->attributes_active_index = target_index;
+  }
+  else if (mesh->attributes_active_index == target_index) {
+    mesh->attributes_active_index = source_index;
+  }
+
+  DEG_id_tag_update(&mesh->id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, mesh);
+  return OPERATOR_FINISHED;
+}
+
+void MESH_OT_uv_texture_move(wmOperatorType *ot)
+{
+  static const EnumPropertyItem direction_items[] = {
+      {-1, "UP", 0, "Up", "Move to the previous UV map slot"},
+      {1, "DOWN", 0, "Down", "Move to the next UV map slot"},
+  };
+
+  ot->name = "Move UV Map";
+  ot->description = "Move the active UV map up or down in stored order in Object Mode";
+  ot->idname = "MESH_OT_uv_texture_move";
+  ot->poll = uv_texture_move_poll;
+  ot->exec = mesh_uv_texture_move_exec;
+  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+
+  rna::StructBuilder srna = ot->srna;
+  srna.add_enum("direction")
+      .label("Direction")
+      .description("Direction to move the active UV map")
+      .items(direction_items)
+      .default_value(-1);
 }
 
 static wmOperatorStatus mesh_uv_texture_remove_exec(bContext *C, wmOperator *op)

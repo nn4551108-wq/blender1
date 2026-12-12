@@ -124,6 +124,9 @@ class AttributeStorage : public blender::AttributeStorage {
   Attribute &at_index(int index);
   const Attribute &at_index(int index) const;
 
+  /** Exchange two attributes in iteration order without invalidating attribute pointers. */
+  void swap(int index_a, int index_b);
+
   /** Return the index of the attribute with the given name, or -1 if not found. */
   int index_of(StringRef name) const;
 

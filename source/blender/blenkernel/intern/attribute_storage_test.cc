@@ -70,6 +70,40 @@ TEST_F(AttributeStorageTest, Iterator)
   }
 }
 
+TEST_F(AttributeStorageTest, Swap)
+{
+  AttributeStorage storage;
+  for (const StringRef name : {"a", "b", "c"}) {
+    storage.add(std::string(name),
+                AttrDomain::Corner,
+                GList(CPPType::get<float>(),
+                      GList::SingleData::ForDefaultValue(CPPType::get<float>()),
+                      4));
+  }
+  const Attribute *a = storage.lookup("a");
+  const Attribute *b = storage.lookup("b");
+  const Attribute *c = storage.lookup("c");
+  const GList *a_data = &a->data();
+
+  storage.swap(0, 2);
+  EXPECT_EQ(storage.count(), 3);
+  EXPECT_EQ(&storage.at_index(0), c);
+  EXPECT_EQ(&storage.at_index(1), b);
+  EXPECT_EQ(&storage.at_index(2), a);
+  EXPECT_EQ(storage.lookup("a"), a);
+  EXPECT_EQ(storage.lookup("b"), b);
+  EXPECT_EQ(storage.lookup("c"), c);
+  EXPECT_EQ(storage.index_of("a"), 2);
+  EXPECT_EQ(storage.index_of("c"), 0);
+  EXPECT_EQ(&storage.lookup("a")->data(), a_data);
+
+  storage.swap(1, 1);
+  EXPECT_EQ(&storage.at_index(1), b);
+  storage.swap(2, 0);
+  EXPECT_EQ(&storage.at_index(0), a);
+  EXPECT_EQ(&storage.at_index(2), c);
+}
+
 TEST_F(AttributeStorageTest, GetForWrite)
 {
   AttributeStorage storage;

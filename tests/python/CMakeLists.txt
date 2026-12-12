@@ -629,6 +629,11 @@ if(TEST_SRC_DIR_EXISTS)
 endif()
 
 add_blender_test(
+  mesh_uv_maps
+  --python ${CMAKE_CURRENT_LIST_DIR}/bl_mesh_uv_maps.py
+)
+
+add_blender_test(
   geometry_attributes
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_geometry_attributes.py
 )
