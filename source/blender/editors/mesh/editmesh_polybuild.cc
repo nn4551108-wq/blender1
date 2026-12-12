@@ -37,6 +37,7 @@
 #include "mesh_intern.hh" /* own include */
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "WM_api.hh"
@@ -317,13 +318,15 @@ static wmOperatorStatus edbm_polybuild_face_at_cursor_invoke(bContext *C,
   }
   else if (ele_act->head.htype == BM_EDGE) {
     BMEdge *e_act = reinterpret_cast<BMEdge *>(ele_act);
+    /* Null for wire edges. The pre-selection gizmo only finds boundary edges,
+     * however the active edge is used when the gizmo isn't available, see #167492. */
     BMFace *f_reference = e_act->l ? e_act->l->f : nullptr;
 
     mid_v3_v3v3(center, e_act->v1->co, e_act->v2->co);
     mul_m4_v3(vc.obedit->object_to_world().ptr(), center);
     ED_view3d_win_to_3d_int(vc.v3d, vc.region, center, event->mval, center);
     mul_m4_v3(vc.obedit->world_to_object().ptr(), center);
-    if (f_reference->len == 3 && RNA_boolean_get(op->ptr, "create_quads")) {
+    if (f_reference && f_reference->len == 3 && RNA_boolean_get(op->ptr, "create_quads")) {
       const float fac = line_point_factor_v3(center, e_act->v1->co, e_act->v2->co);
       BMVert *v_new = BM_edge_split(bm, e_act, e_act->v1, nullptr, std::clamp(fac, 0.0f, 1.0f));
       copy_v3_v3(v_new->co, center);
@@ -446,11 +449,11 @@ void MESH_OT_polybuild_face_at_cursor(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna,
-                  "create_quads",
-                  true,
-                  "Create Quads",
-                  "Automatically split edges in triangles to maintain quad topology");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("create_quads")
+      .label("Create Quads")
+      .description("Automatically split edges in triangles to maintain quad topology")
+      .default_value(true);
   /* to give to transform */
   ed::transform::properties_register(ot, P_PROPORTIONAL | P_MIRROR_DUMMY);
 }

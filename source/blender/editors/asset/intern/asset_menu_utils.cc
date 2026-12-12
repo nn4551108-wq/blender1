@@ -18,6 +18,7 @@
 #include "BLT_translation.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 #include "RNA_prototypes.hh"
@@ -30,22 +31,22 @@
 
 namespace blender::ed::asset {
 
-void operator_asset_reference_props_register(StructRNA &srna)
+void operator_asset_reference_props_register(rna::StructBuilder srna)
 {
-  PropertyRNA *prop;
-  prop = RNA_def_enum(&srna,
-                      "asset_library_type",
-                      rna_enum_asset_library_type_items,
-                      ASSET_LIBRARY_LOCAL,
-                      "Asset Library Type",
-                      "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-  prop = RNA_def_string(
-      &srna, "asset_library_identifier", nullptr, 0, "Asset Library Identifier", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-  prop = RNA_def_string(
-      &srna, "relative_asset_identifier", nullptr, 0, "Relative Asset Identifier", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_enum("asset_library_type")
+      .label("Asset Library Type")
+      .items(rna_enum_asset_library_type_items)
+      .default_value(ASSET_LIBRARY_LOCAL)
+      .hidden()
+      .skip_save();
+  srna.add_string("asset_library_identifier")
+      .label("Asset Library Identifier")
+      .hidden()
+      .skip_save();
+  srna.add_string("relative_asset_identifier")
+      .label("Relative Asset Identifier")
+      .hidden()
+      .skip_save();
 }
 
 void operator_asset_reference_props_set(const asset_system::AssetRepresentation &asset,
@@ -131,8 +132,7 @@ const asset_system::AssetRepresentation *find_asset_from_weak_ref(
   return matching_asset;
 }
 
-const asset_system::AssetRepresentation *operator_asset_reference_props_get_asset_from_all_library(
-    const bContext &C, PointerRNA &ptr, ReportList *reports)
+AssetWeakReference operator_asset_reference_props_get_weak_ref(PointerRNA &ptr)
 {
   AssetWeakReference weak_ref{};
   weak_ref.asset_library_type = RNA_enum_get<eAssetLibraryType>(&ptr, "asset_library_type");
@@ -140,6 +140,13 @@ const asset_system::AssetRepresentation *operator_asset_reference_props_get_asse
       &ptr, "asset_library_identifier", std::nullopt, nullptr);
   weak_ref.relative_asset_identifier = RNA_string_get_alloc(
       &ptr, "relative_asset_identifier", std::nullopt, nullptr);
+  return weak_ref;
+}
+
+const asset_system::AssetRepresentation *operator_asset_reference_props_get_asset_from_all_library(
+    const bContext &C, PointerRNA &ptr, ReportList *reports)
+{
+  const AssetWeakReference weak_ref = operator_asset_reference_props_get_weak_ref(ptr);
   return find_asset_from_weak_ref(C, weak_ref, reports);
 }
 

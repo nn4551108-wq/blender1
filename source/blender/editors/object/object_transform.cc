@@ -49,6 +49,7 @@
 #include "BKE_mesh.hh"
 #include "BKE_multires.hh"
 #include "BKE_object.hh"
+#include "BKE_pointcloud.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
 #include "BKE_tracking.hh"
@@ -59,6 +60,7 @@
 #include "DEG_depsgraph_query.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "UI_interface_icons.hh"
@@ -404,12 +406,11 @@ void OBJECT_OT_location_clear(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_boolean(
-      ot->srna,
-      "clear_delta",
-      false,
-      "Clear Delta",
-      "Clear delta location in addition to clearing the normal location transform");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_bool("clear_delta")
+                 .label("Clear Delta")
+                 .description(
+                     "Clear delta location in addition to clearing the normal location transform");
 }
 
 /** \} */
@@ -438,12 +439,11 @@ void OBJECT_OT_rotation_clear(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_boolean(
-      ot->srna,
-      "clear_delta",
-      false,
-      "Clear Delta",
-      "Clear delta rotation in addition to clearing the normal rotation transform");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_bool("clear_delta")
+                 .label("Clear Delta")
+                 .description(
+                     "Clear delta rotation in addition to clearing the normal rotation transform");
 }
 
 /** \} */
@@ -472,12 +472,11 @@ void OBJECT_OT_scale_clear(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  ot->prop = RNA_def_boolean(
-      ot->srna,
-      "clear_delta",
-      false,
-      "Clear Delta",
-      "Clear delta scale in addition to clearing the normal scale transform");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_bool("clear_delta")
+                 .label("Clear Delta")
+                 .description(
+                     "Clear delta scale in addition to clearing the normal scale transform");
 }
 
 /** \} */
@@ -951,7 +950,7 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
               const float4x4 matrix = object_to_layer * float4x4(mat) * layer_to_object;
               curves.transform(matrix);
               curves.calculate_bezier_auto_handles();
-
+              drawing.tag_positions_changed();
               bke::greasepencil::apply_grease_pencil_transform_to_shape_keys(
                   key, curves, curves.points_range(), matrix.view<3, 3>(), scalef);
             });
@@ -1210,26 +1209,23 @@ void OBJECT_OT_transform_apply(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  RNA_def_boolean(ot->srna, "location", true, "Location", "");
-  RNA_def_boolean(ot->srna, "rotation", true, "Rotation", "");
-  RNA_def_boolean(ot->srna, "scale", true, "Scale", "");
-  RNA_def_boolean(ot->srna,
-                  "properties",
-                  true,
-                  "Apply Properties",
-                  "Modify properties such as curve vertex radius, font size and bone envelope");
-  RNA_def_boolean(ot->srna,
-                  "corrective_flip_normals",
-                  true,
-                  "Corrective Flip Normals",
-                  "Invert normals for negative scaled objects.");
-  PropertyRNA *prop = RNA_def_boolean(ot->srna,
-                                      "isolate_users",
-                                      false,
-                                      "Isolate Multi User Data",
-                                      "Create new object-data users if needed");
-  RNA_def_property_flag(prop, PROP_HIDDEN);
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("location").label("Location").default_value(true);
+  srna.add_bool("rotation").label("Rotation").default_value(true);
+  srna.add_bool("scale").label("Scale").default_value(true);
+  srna.add_bool("properties")
+      .label("Apply Properties")
+      .description("Modify properties such as curve vertex radius, font size and bone envelope")
+      .default_value(true);
+  srna.add_bool("corrective_flip_normals")
+      .label("Corrective Flip Normals")
+      .description("Invert normals for negative scaled objects.")
+      .default_value(true);
+  srna.add_bool("isolate_users")
+      .label("Isolate Multi User Data")
+      .description("Create new object-data users if needed")
+      .hidden()
+      .skip_save();
 }
 
 /** \} */
@@ -1737,7 +1733,6 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
     }
     else if (ob->type == OB_POINTCLOUD) {
       PointCloud &pointcloud = *id_cast<PointCloud *>(ob->data);
-      MutableSpan<float3> positions = pointcloud.positions_for_write();
       if (ELEM(centermode, ORIGIN_TO_CENTER_OF_MASS_SURFACE, ORIGIN_TO_CENTER_OF_MASS_VOLUME) ||
           !ELEM(around, V3D_AROUND_CENTER_BOUNDS, V3D_AROUND_CENTER_MEDIAN))
       {
@@ -1756,12 +1751,11 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
         }
       }
       else if (around == V3D_AROUND_CENTER_MEDIAN) {
-        cent = arithmetic_mean(positions);
+        cent = arithmetic_mean(pointcloud.positions());
       }
 
       tot_change++;
-      math::translate_points(positions, -cent);
-      pointcloud.tag_positions_changed();
+      bke::pointcloud_translate(pointcloud, -cent);
       pointcloud.id.tag |= ID_TAG_DOIT;
       do_inverse_offset = true;
     }
@@ -1904,13 +1898,11 @@ void OBJECT_OT_origin_set(wmOperatorType *ot)
        "Origin to Center of Mass (Volume)",
        "Calculate the center of mass from the volume (must be manifold geometry with consistent "
        "normals)"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem prop_set_bounds_types[] = {
       {V3D_AROUND_CENTER_MEDIAN, "MEDIAN", 0, "Median Center", ""},
       {V3D_AROUND_CENTER_BOUNDS, "BOUNDS", 0, "Bounds Center", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   /* identifiers */
@@ -1929,8 +1921,12 @@ void OBJECT_OT_origin_set(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->prop = RNA_def_enum(ot->srna, "type", prop_set_center_types, 0, "Type", "");
-  RNA_def_enum(ot->srna, "center", prop_set_bounds_types, V3D_AROUND_CENTER_MEDIAN, "Center", "");
+  rna::StructBuilder srna = ot->srna;
+  ot->prop = srna.add_enum("type").label("Type").items(prop_set_center_types);
+  srna.add_enum("center")
+      .label("Center")
+      .items(prop_set_bounds_types)
+      .default_value(V3D_AROUND_CENTER_MEDIAN);
 }
 
 /** \} */
@@ -2124,7 +2120,6 @@ void object_transform_axis_target_modal_keymap(wmKeyConfig *keyconf)
       {AXIS_TARGET_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
       {AXIS_TARGET_MODAL_TRANSLATE_ENABLE, "TRANSLATE_ENABLE", 0, "Translate On", ""},
       {AXIS_TARGET_MODAL_TRANSLATE_DISABLE, "TRANSLATE_DISABLE", 0, "Translate Off", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_ensure(
