@@ -255,6 +255,8 @@ static void modify_curves(ModifierData &md,
     }
   }
 
+  curves.calculate_bezier_auto_handles();
+  curves.calculate_bezier_aligned_handles();
   drawing.tag_positions_changed();
 }
 
