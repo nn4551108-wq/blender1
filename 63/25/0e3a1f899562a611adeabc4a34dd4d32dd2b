@@ -1,3 +1,4 @@
 Referenced by commit 3ecb76132d5, Fix: Sculpt: Dyntopo draw buffers keep growing as nodes split
 Referenced by commit d7c12e92e5f, Fix: Sculpt: Garbage geometry drawn for nodes that became visible
 Referenced by commit 5623a2e5565, Fix: Sculpt: Crash after hiding part of a mesh
+Referenced by issue #168101, Blender Sculpting Crush
