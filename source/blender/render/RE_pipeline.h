@@ -134,7 +134,7 @@ struct RenderResult {
   /* Render layer to display. */
   RenderLayer *renlay = nullptr;
 
-  /* for render results in Image, verify validity for sequences */
+  /* Frame that was rendered, or that was read for image sequences. */
   int framenr = 0;
 
   /* Image output metadata, typically initialized from the render settings.
@@ -418,6 +418,12 @@ bool RE_ReadRenderResult(struct Scene *scene, struct Scene *scenode);
 
 struct RenderResult *RE_MultilayerConvert(
     ExrReadHandle *exrhandle, const char *colorspace, bool predivide, int rectx, int recty);
+
+/**
+ * Read a render result written as multilayer EXR, with the compositing result in the views.
+ * Returns null if the file can't be read.
+ */
+struct RenderResult *RE_ReadRenderResultEXR(const char *filepath, int frame);
 
 /*
  * Display, event callbacks and GPU contexts

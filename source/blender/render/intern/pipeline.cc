@@ -891,6 +891,7 @@ void RE_InitState(Render *re,
     re->result = MEM_new<RenderResult>("new render result");
     re->result->rectx = re->rectx;
     re->result->recty = re->recty;
+    re->result->framenr = re->r.cfra;
     BKE_scene_image_metadata_get(&re->r, &re->result->meta);
     render_result_view_new(re->result, "");
   }

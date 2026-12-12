@@ -6,6 +6,7 @@
  * \ingroup RNA
  */
 
+#include <algorithm>
 #include <cstdlib>
 
 #include "DNA_image_types.h"
@@ -65,6 +66,8 @@ static const EnumPropertyItem image_source_items[] = {
 #  include "BKE_main.hh"
 #  include "BKE_main_invariants.hh"
 #  include "BKE_node_tree_update.hh"
+#  include "BKE_render_slots.hh"
+#  include "BKE_scene_runtime.hh"
 #  include "BKE_screen.hh"
 
 #  include "GPU_texture.hh"
@@ -750,7 +753,7 @@ static PointerRNA rna_Image_packed_file_get(PointerRNA *ptr)
 static ListBaseT<RenderSlot> *rna_Image_render_slots_list(PointerRNA *ptr)
 {
   Scene *scene = BKE_image_owner_scene(id_cast<Image *>(ptr->owner_id));
-  return scene ? &scene->render_slots : nullptr;
+  return scene ? &scene->runtime->render_slots.list : nullptr;
 }
 
 static void rna_Image_render_slots_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
@@ -767,9 +770,15 @@ static void rna_RenderSlot_clear(ID *id, RenderSlot *slot, ImageUser * /*iuser*/
     return;
   }
 
-  BKE_image_clear_renderslot(scene, BLI_findindex(&scene->render_slots, slot));
+  BKE_render_slot_clear(scene, BLI_findindex(&scene->runtime->render_slots.list, slot));
 
   WM_main_add_notifier(NC_IMAGE | ND_DISPLAY, image);
+}
+
+/* Only snapshots are named by the user. */
+static int rna_RenderSlot_name_editable(const PointerRNA *ptr, const char ** /*r_info*/)
+{
+  return (ptr->data_as<RenderSlot>()->flag & RENDER_SLOT_SNAPSHOT) ? PROP_EDITABLE : 0;
 }
 
 static RenderSlot *rna_RenderSlots_new(Image *image, ReportList *reports, const char *name)
@@ -779,7 +788,9 @@ static RenderSlot *rna_RenderSlots_new(Image *image, ReportList *reports, const 
     BKE_report(reports, RPT_ERROR, "Image does not have render slots");
     return nullptr;
   }
-  return BKE_image_add_renderslot(scene, name);
+  RenderSlot *slot = BKE_render_slot_new_snapshot(scene, name);
+  WM_main_add_notifier(NC_IMAGE | ND_DISPLAY, image);
+  return slot;
 }
 
 static PointerRNA rna_render_slots_active_get(PointerRNA *ptr)
@@ -788,7 +799,7 @@ static PointerRNA rna_render_slots_active_get(PointerRNA *ptr)
   if (scene == nullptr) {
     return {};
   }
-  RenderSlot *render_slot = BKE_image_get_renderslot(scene, scene->render_slot);
+  RenderSlot *render_slot = BKE_render_slot_get(scene, BKE_render_slot_active_index(scene));
 
   return RNA_pointer_create_with_parent(*ptr, RNA_RenderSlot, render_slot);
 }
@@ -803,16 +814,16 @@ static void rna_render_slots_active_set(PointerRNA *ptr,
   }
 
   RenderSlot *slot = static_cast<RenderSlot *>(value.data);
-  int index = BLI_findindex(&scene->render_slots, slot);
+  const int index = BLI_findindex(&scene->runtime->render_slots.list, slot);
   if (index != -1) {
-    scene->render_slot = index;
+    BKE_render_slot_set_active(scene, index);
   }
 }
 
 static int rna_render_slots_active_index_get(PointerRNA *ptr)
 {
   const Scene *scene = BKE_image_owner_scene(id_cast<Image *>(ptr->owner_id));
-  return scene ? scene->render_slot : 0;
+  return scene ? BKE_render_slot_active_index(scene) : 0;
 }
 
 static void rna_render_slots_active_index_set(PointerRNA *ptr, int value)
@@ -822,9 +833,8 @@ static void rna_render_slots_active_index_set(PointerRNA *ptr, int value)
     return;
   }
 
-  int num_slots = scene->render_slots.count();
-  scene->render_slot = value;
-  CLAMP(scene->render_slot, 0, num_slots - 1);
+  const int num_slots = BKE_render_slots_num(scene);
+  BKE_render_slot_set_active(scene, std::clamp(value, 0, std::max(num_slots - 1, 0)));
 }
 
 static void rna_render_slots_active_index_range(
@@ -832,7 +842,7 @@ static void rna_render_slots_active_index_range(
 {
   const Scene *scene = BKE_image_owner_scene(id_cast<Image *>(ptr->owner_id));
   *min = 0;
-  *max = scene ? max_ii(0, scene->render_slots.count() - 1) : 0;
+  *max = scene ? max_ii(0, BKE_render_slots_num(scene) - 1) : 0;
 }
 
 static ImageTile *rna_UDIMTile_new(Image *image, int tile_number, const char *label)
@@ -964,9 +974,16 @@ static void rna_def_render_slot(BlenderRNA *brna)
 
   srna.add_string("name")
       .sdna("name")
+      .editable_func("rna_RenderSlot_name_editable")
       .label("Name")
-      .description("Render slot name")
+      .description("Render slot name, editable for snapshots")
       .update(NC_IMAGE | ND_DISPLAY);
+
+  srna.add_bool("is_snapshot")
+      .sdna("flag", RENDER_SLOT_SNAPSHOT)
+      .editable(false)
+      .label("Snapshot")
+      .description("Render kept regardless of the number of previous renders to keep");
 
   rna::FunctionBuilder func = srna.add_function("clear", "rna_RenderSlot_clear");
   func.use_self_id().description("Clear the render slot");
@@ -996,12 +1013,13 @@ static void rna_def_render_slots(BlenderRNA *brna, rna::CollectionPropertyBuilde
       .update(NC_IMAGE | ND_DISPLAY);
 
   rna::FunctionBuilder func = srna.add_function("new", "rna_RenderSlots_new");
-  func.use_reports().description("Add a render slot to the image");
+  func.use_reports().description(
+      "Add an empty snapshot render slot. Rendering while it is active renders into it");
   func.add_string("name").label("Name").description("New name for the render slot");
   func.add_pointer("result")
       .struct_type("RenderSlot")
       .label("")
-      .description("Newly created render layer")
+      .description("Newly created render slot")
       .never_null()
       .function_return();
 }

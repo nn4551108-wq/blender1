@@ -270,6 +270,7 @@ RenderResult *render_result_new(Render *re,
   rr = MEM_new<RenderResult>("new render result");
   rr->rectx = rectx;
   rr->recty = recty;
+  rr->framenr = re->r.cfra;
 
   BKE_scene_image_metadata_get(&re->r, &rr->meta);
 
@@ -1005,6 +1006,44 @@ bool render_result_exr_file_cache_read(Render *re)
   IMB_exr_close(exrhandle);
 
   return true;
+}
+
+RenderResult *RE_ReadRenderResultEXR(const char *filepath, const int frame)
+{
+  ExrReadHandle *exrhandle = IMB_exr_open(filepath);
+  if (exrhandle == nullptr) {
+    return nullptr;
+  }
+
+  const int2 size = IMB_exr_get_size(exrhandle);
+  const char *colorspace = IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_SCENE_LINEAR);
+  RenderResult *rr = render_result_new_from_exr(exrhandle, colorspace, false, size.x, size.y);
+  IMB_exr_close(exrhandle);
+
+  rr->framenr = frame;
+
+  /* The compositing result is written as a layer, move it back to the views. */
+  RenderLayer *composite = static_cast<RenderLayer *>(
+      BLI_findstring(&rr->layers, "Composite", offsetof(RenderLayer, name)));
+  if (composite == nullptr) {
+    return rr;
+  }
+
+  for (RenderPass &rpass : composite->passes) {
+    RenderView *rv = static_cast<RenderView *>(BLI_findlink(&rr->views, rpass.view_id));
+    if (rv && rv->ibuf == nullptr && STREQ(rpass.name, RE_PASSNAME_COMBINED)) {
+      rv->ibuf = rpass.ibuf;
+      rpass.ibuf = nullptr;
+      rr->have_combined = true;
+    }
+    IMB_freeImBuf(rpass.ibuf);
+  }
+
+  BLI_freelistN(&composite->passes);
+  BLI_remlink(&rr->layers, composite);
+  MEM_delete(composite);
+
+  return rr;
 }
 
 /** \} */

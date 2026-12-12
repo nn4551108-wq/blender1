@@ -373,6 +373,12 @@ Image *BKE_image_space_image_get(const SpaceImage *sima);
  */
 eSpaceImage_RenderStage BKE_image_space_render_stage(const SpaceImage *sima);
 /**
+ * Test if a Render Viewer shows a previous render or snapshot: a still render slot other than the
+ * last rendered one. It shows its render result as is, while the compositor and sequencer evaluate
+ * the last render slot.
+ */
+bool BKE_image_space_shows_previous_render(const SpaceImage *sima);
+/**
  * Test if a Render Viewer shows a compositor viewer, rather than an output.
  */
 bool BKE_image_space_shows_viewer(const SpaceImage *sima);
@@ -381,6 +387,11 @@ bool BKE_image_space_shows_viewer(const SpaceImage *sima);
  * compositor was edited after the render.
  */
 bool BKE_image_space_needs_compositor_preview(const SpaceImage *sima);
+/**
+ * Test if a Render Viewer shows interactive compositing, or does once the compositor is edited.
+ * Its settings like the preview scale then have an immediate effect.
+ */
+bool BKE_image_space_uses_interactive_compositor(const SpaceImage *sima);
 /**
  * Test if a Render Viewer shows the output of interactive compositing, rather than the render
  * result. Same as #BKE_image_space_needs_compositor_preview, once the output was computed.
@@ -485,11 +496,6 @@ void BKE_image_release_renderresult(Image *ima, RenderResult *render_result);
  * For multi-layer images as well as for single-layer.
  */
 bool BKE_image_is_openexr(Image *ima);
-
-/**
- * For multiple slot render, call this before render.
- */
-void BKE_image_backup_render(Scene *scene, bool free_current_slot);
 
 /**
  * Goes over all textures that use images.
@@ -712,13 +718,5 @@ ImBuf *BKE_image_get_ibuf_with_name(Image *image, const char *filepath);
  *               function are to be re-considered.
  */
 ImBuf *BKE_image_get_first_ibuf(Image *image);
-
-/* Render slots of the scene, see #Scene.render_slots. */
-/** Add the default render slots if the scene has none. */
-void BKE_image_ensure_renderslots(Scene *scene);
-RenderSlot *BKE_image_add_renderslot(Scene *scene, const char *name);
-bool BKE_image_remove_renderslot(Scene *scene, int slot);
-RenderSlot *BKE_image_get_renderslot(Scene *scene, int index);
-bool BKE_image_clear_renderslot(Scene *scene, int slot);
 
 }  // namespace blender

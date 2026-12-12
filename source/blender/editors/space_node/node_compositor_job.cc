@@ -297,8 +297,8 @@ void ED_node_compositor_job(Main *bmain,
     return;
   }
 
+  /* Composite the render result of the last slot. */
   BKE_image_scene_render_ensure(scene);
-  BKE_image_backup_render(scene, false);
 
   /* Create the viewer image on the main thread, the compositor job fills it. */
   Image *viewer_image = nullptr;

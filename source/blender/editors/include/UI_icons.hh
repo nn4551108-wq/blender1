@@ -923,6 +923,7 @@ DEF_ICON(USER)
 DEF_ICON(EXPERIMENTAL)
 DEF_ICON(MEMORY)
 DEF_ICON(PERFORMANCE)
+DEF_ICON(RENDER_SNAPSHOT)
 
 /* The items above are initiated sequentially while the ones that
  * follow are initiated individually. Therefore this item marks

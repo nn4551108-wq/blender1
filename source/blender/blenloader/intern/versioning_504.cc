@@ -25,7 +25,6 @@
 
 #include "BKE_brush.hh"
 #include "BKE_idtype.hh"
-#include "BKE_image.hh"
 #include "BKE_lib_id.hh"
 #include "BKE_lib_remap.hh"
 #include "BKE_main.hh"
@@ -85,26 +84,6 @@ static void version_remove_viewer_images(Main &bmain)
     }
   }
 
-  /* Render slots moved from the render result image shared by all scenes, to each scene. */
-  for (ID *id : images) {
-    const Image &ima = *id_cast<Image *>(id);
-    if (ima.type != IMA_TYPE_R_RESULT) {
-      continue;
-    }
-    for (Scene &scene : bmain.scenes) {
-      if (!BLI_listbase_is_empty(&scene.render_slots)) {
-        continue;
-      }
-      for (const RenderSlot &slot : ima.renderslots) {
-        RenderSlot *new_slot = MEM_new<RenderSlot>(__func__);
-        STRNCPY(new_slot->name, slot.name);
-        BLI_addtail(&scene.render_slots, new_slot);
-      }
-      scene.render_slot = ima.render_slot;
-      scene.last_render_slot = ima.render_slot;
-    }
-  }
-
   /* Deleting IDs is not allowed while library data is split into separate Mains, since users in
    * other Mains would not be remapped. That is not an issue here, since only local data can use
    * these local images. */
@@ -126,11 +105,6 @@ void do_versions_after_linking_504(FileData * /*fd*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 15)) {
     version_image_editor_render_viewer(*bmain);
     version_remove_viewer_images(*bmain);
-
-    /* Default render slots for scenes that did not get them from the render result image. */
-    for (Scene &scene : bmain->scenes) {
-      BKE_image_ensure_renderslots(&scene);
-    }
   }
 
   /**

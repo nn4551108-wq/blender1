@@ -21,10 +21,13 @@
 #include "BLI_utility_mixins.hh"
 #include "BLI_vector.hh"
 
+#include "DNA_listBase.h"
+
 namespace blender {
 
 struct Depsgraph;
 struct Image;
+struct RenderSlot;
 
 namespace nodes::eval_log {
 class NodesEvalLog;
@@ -63,6 +66,17 @@ class SequencerRuntime {
   Map<int, Image *> output_images;
 
   ~SequencerRuntime();
+};
+
+/* Render slots shown in the Render Viewer, see #BKE_render_slots.hh. */
+class RenderSlots {
+ public:
+  /* Last render, previous renders from new to old, then snapshots from old to new. */
+  ListBaseT<RenderSlot> list;
+  /* Displayed slot. */
+  int active = 0;
+
+  ~RenderSlots();
 };
 
 /* Audio runtime data. */
@@ -112,6 +126,8 @@ class SceneRuntime : NonCopyable, NonMovable {
   CompositorRuntime compositor;
   SequencerRuntime sequencer;
   SceneAudioRuntime audio;
+
+  RenderSlots render_slots;
 
   /* Images shown in Render Viewer editor, runtime only and not in Main. */
   Image *render_image = nullptr;

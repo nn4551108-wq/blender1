@@ -15,6 +15,7 @@
 #include "DNA_scene_types.h"
 
 #include "BKE_image.hh"
+#include "BKE_render_slots.hh"
 
 namespace blender::image_engine {
 
@@ -48,7 +49,7 @@ struct ImageUsage {
     layer = image_user ? image_user->layer : 0;
     view = image_user ? image_user->multi_index : 0;
     const Scene *scene = BKE_image_owner_scene(image);
-    render_slot = scene ? scene->render_slot : 0;
+    render_slot = scene ? BKE_render_slot_active_index(scene) : 0;
     colorspace_settings = image->colorspace_settings;
     alpha_mode = image->alpha_mode;
     last_image = static_cast<const void *>(image);

@@ -39,6 +39,7 @@
 #include "BKE_main.hh"
 #include "BKE_node_tree_update.hh"
 #include "BKE_object.hh"
+#include "BKE_render_slots.hh"
 #include "BKE_report.hh"
 #include "BKE_scene.hh"
 #include "BKE_scene_runtime.hh"
@@ -241,7 +242,7 @@ static wmOperatorStatus screen_render_exec(bContext *C, wmOperator *op)
 
   ima = BKE_image_scene_render_ensure(scene);
   BKE_image_signal(mainp, ima, nullptr, IMA_SIGNAL_FREE);
-  BKE_image_backup_render(scene, true);
+  BKE_render_slots_begin_render(scene);
 
   RE_SetReports(re, op->reports);
 
@@ -527,7 +528,7 @@ static void image_rect_update(void *rjv, RenderResult *rr)
   }
 
   /* only update if we are displaying the slot being rendered */
-  if (rj->scene->render_slot != rj->scene->last_render_slot) {
+  if (!BKE_render_slot_in_renderer(rj->scene, BKE_render_slot_active_index(rj->scene))) {
     rj->image_outdated = true;
     return;
   }
@@ -985,7 +986,7 @@ static wmOperatorStatus screen_render_invoke(bContext *C, wmOperator *op, const 
   /* get a render result image, and make sure it is empty */
   ima = BKE_image_scene_render_ensure(scene);
   BKE_image_signal(rj->main, ima, nullptr, IMA_SIGNAL_FREE);
-  BKE_image_backup_render(rj->scene, true);
+  BKE_render_slots_begin_render(rj->scene);
 
   /* setup new render */
   re = RE_NewSceneRender(scene);

@@ -187,10 +187,32 @@ struct ImagePackedFile {
   char filepath[/*FILE_MAX*/ 1024] = "";
 };
 
+/** #RenderSlot.flag */
+enum {
+  /** Still render other than the last, cached in a file, see #RenderSlot.cache_id. */
+  RENDER_SLOT_CACHED = 1 << 0,
+  /** Snapshot taken by the user, kept regardless of the number of previous renders to keep. */
+  RENDER_SLOT_SNAPSHOT = 1 << 1,
+  /** The renderer holds the result of this slot, as it was rendered last. */
+  RENDER_SLOT_IN_RENDERER = 1 << 2,
+};
+
+/**
+ * Render slots of a scene, runtime data in #bke::RenderSlots. Only read from old files as part of
+ * #Image.renderslots, which is deprecated.
+ */
 struct RenderSlot {
   struct RenderSlot *next = nullptr, *prev = nullptr;
   char name[/*MAX_NAME*/ 64] = "";
+  /** Render result. Cached slots have it only while displayed, read from their file. */
   struct RenderResult *render = nullptr;
+  void *_pad0 = nullptr;
+  int flag = 0;
+  /** Number of the cache file, unique in the session. */
+  int cache_id = 0;
+  /** Frame of the cached render. */
+  int cache_frame = 0;
+  int _pad1 = 0;
 };
 
 struct ImageTile_Runtime {
@@ -233,7 +255,7 @@ struct Image {
   ListBaseT<ImageAnim> anims = {nullptr, nullptr};
   struct RenderResult *rr = nullptr;
 
-  /** Moved to #Scene.render_slots, read for versioning only. */
+  /** Moved to scene runtime data, see #BKE_render_slots.hh. */
   DNA_DEPRECATED ListBaseT<RenderSlot> renderslots = {nullptr, nullptr};
   DNA_DEPRECATED short render_slot = 0;
   DNA_DEPRECATED short last_render_slot = 0;

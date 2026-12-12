@@ -84,6 +84,7 @@
 #include "BKE_paint_types.hh"
 #include "BKE_pointcache.h"
 #include "BKE_preview_image.hh"
+#include "BKE_render_slots.hh"
 #include "BKE_rigidbody.h"
 #include "BKE_scene.hh"
 #include "BKE_scene_runtime.hh"
@@ -202,8 +203,6 @@ static void scene_init_data(ID *id)
 
   STRNCPY(scene->r.bake.filepath, U.renderdir);
 
-  BKE_image_ensure_renderslots(scene);
-
   mblur_shutter_curve = &scene->r.mblur_shutter_curve;
   BKE_curvemapping_set_defaults(mblur_shutter_curve, 1, 0.0f, 0.0f, 1.0f, 1.0f, HD_AUTO);
   BKE_curvemapping_init(mblur_shutter_curve);
@@ -301,6 +300,7 @@ static void scene_init_data(ID *id)
   BKE_view_layer_add(nullptr, scene, DATA_("ViewLayer"), nullptr, VIEWLAYER_ADD_NEW);
 
   scene->runtime = MEM_new<SceneRuntime>(__func__);
+  BKE_render_slots_ensure(scene);
 }
 
 static void scene_copy_data(Main *bmain,
@@ -328,15 +328,6 @@ static void scene_copy_data(Main *bmain,
                        &scene_dst->id,
                        reinterpret_cast<ID **>(&scene_dst->master_collection),
                        flag_embedded_id_data);
-  }
-
-  /* Render slots without their render results, not needed for evaluated scenes. */
-  scene_dst->render_slots = {};
-  if ((flag & LIB_ID_COPY_SET_COPIED_ON_WRITE) == 0) {
-    BLI_duplicatelist(&scene_dst->render_slots, &scene_src->render_slots);
-    for (RenderSlot &slot : scene_dst->render_slots) {
-      slot.render = nullptr;
-    }
   }
 
   /* View Layers */
@@ -415,6 +406,9 @@ static void scene_copy_data(Main *bmain,
   bke::compositor::copy_effects(*scene_dst, *scene_src, flag_subdata);
 
   scene_dst->runtime = MEM_new<SceneRuntime>(__func__);
+  if ((flag & LIB_ID_COPY_SET_COPIED_ON_WRITE) == 0) {
+    BKE_render_slots_ensure(scene_dst);
+  }
 }
 
 static void scene_free_data(ID *id)
@@ -474,13 +468,6 @@ static void scene_free_data(ID *id)
     MEM_delete(scene->master_collection);
     scene->master_collection = nullptr;
   }
-
-  for (RenderSlot &slot : scene->render_slots) {
-    if (slot.render) {
-      RE_FreeRenderResult(slot.render);
-    }
-  }
-  scene->render_slots.free_no_destruct();
 
   if (scene->display.shading.prop) {
     IDP_FreeProperty(scene->display.shading.prop);
@@ -1386,8 +1373,6 @@ static void scene_blend_write(BlendWriter *writer, ID *id, const void *id_addres
     BKE_collection_blend_write_nolib(writer, temp_collection);
   }
 
-  writer->write_struct_list(&sce->render_slots);
-
   BKE_screen_view3d_shading_blend_write(writer, &sce->display.shading);
 
   bke::compositor::write_effects(*sce, *writer);
@@ -1444,13 +1429,9 @@ static void scene_blend_read_data(BlendDataReader *reader, ID *id)
 
   sce->runtime = MEM_new<SceneRuntime>(__func__);
 
-  /* Render results are not saved. On undo, the render slots are kept from before the undo, see
+  /* Render slots are runtime data. On undo, they are kept from before the undo, see
    * #scene_undo_preserve. */
-  BLO_read_struct_list(reader, RenderSlot, &sce->render_slots);
-  for (RenderSlot &slot : sce->render_slots) {
-    slot.render = nullptr;
-  }
-  sce->last_render_slot = sce->render_slot;
+  BKE_render_slots_ensure(sce);
 
   BLO_read_struct_list(reader, Base, &(sce->base));
 
@@ -1708,11 +1689,10 @@ static void scene_undo_preserve(BlendLibReader *reader, ID *id_new, ID *id_old)
   }
 
   /* Render results and the images showing them are runtime data that undo does not restore. Keep
-   * the render slots along with them, so #Scene.last_render_slot stays the slot whose result the
-   * scene's render holds. */
-  std::swap(scene_old->render_slots, scene_new->render_slots);
-  std::swap(scene_old->render_slot, scene_new->render_slot);
-  std::swap(scene_old->last_render_slot, scene_new->last_render_slot);
+   * the render slots along with them, so the slot whose result the scene's render holds stays
+   * the same. */
+  std::swap(scene_old->runtime->render_slots.list, scene_new->runtime->render_slots.list);
+  std::swap(scene_old->runtime->render_slots.active, scene_new->runtime->render_slots.active);
   std::swap(scene_old->runtime->render_image, scene_new->runtime->render_image);
   std::swap(scene_old->runtime->viewer_image, scene_new->runtime->viewer_image);
   std::swap(scene_old->runtime->compositor_output_image,
