@@ -65,3 +65,4 @@ Referenced by issue #167348, Copy Particle Systems does not preserve a hair tip 
 Referenced by issue #167349, LTS: Crash during Blender shutdown after an uncaught exception in a script using BlendData.temp_data()
 Referenced by issue #167716, Vulkan Backend on macOS Interface Rendering Artifacts
 Referenced by issue #157973, materials flicker black in certain frames when rendered as video, but becomes normal when rendering that singular frame alone.
+Referenced by issue #168106, Object texture coordinates use original reference always, even if the object in question is inside the collection as well.
