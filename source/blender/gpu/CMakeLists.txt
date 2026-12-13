@@ -737,7 +737,6 @@ set(GLSL_SRC
   shaders/material/gpu_shader_material_tex_noise.bsl.hh
   shaders/material/gpu_shader_material_tex_sky.bsl.hh
   shaders/material/gpu_shader_material_tex_voronoi.bsl.hh
-  shaders/material/gpu_shader_material_tex_voronoi_field.bsl.hh
   shaders/material/gpu_shader_material_tex_wave.bsl.hh
   shaders/material/gpu_shader_material_tex_white_noise.bsl.hh
   shaders/material/gpu_shader_material_texture_coordinates.bsl.hh

@@ -14,7 +14,6 @@
 #include "BLI_noise.hh"
 
 #include "NOD_multi_function.hh"
-#include "NOD_multi_function_gpu.hh"
 
 #include "RNA_access.hh"
 
@@ -198,65 +197,6 @@ static const char *gpu_shader_get_name(const int feature, const int dimensions)
   return nullptr;
 }
 
-static const char *gpu_field_shader_get_name(const int feature, const int dimensions)
-{
-  BLI_assert(feature >= 0 && feature < 5);
-  BLI_assert(dimensions > 0 && dimensions < 5);
-
-  switch (feature) {
-    case SHD_VORONOI_F1:
-      return std::array{
-          "node_tex_voronoi_field_f1_1d",
-          "node_tex_voronoi_field_f1_2d",
-          "node_tex_voronoi_field_f1_3d",
-          "node_tex_voronoi_field_f1_4d",
-      }[dimensions - 1];
-    case SHD_VORONOI_F2:
-      return std::array{
-          "node_tex_voronoi_field_f2_1d",
-          "node_tex_voronoi_field_f2_2d",
-          "node_tex_voronoi_field_f2_3d",
-          "node_tex_voronoi_field_f2_4d",
-      }[dimensions - 1];
-    case SHD_VORONOI_SMOOTH_F1:
-      return std::array{
-          "node_tex_voronoi_field_smooth_f1_1d",
-          "node_tex_voronoi_field_smooth_f1_2d",
-          "node_tex_voronoi_field_smooth_f1_3d",
-          "node_tex_voronoi_field_smooth_f1_4d",
-      }[dimensions - 1];
-    case SHD_VORONOI_DISTANCE_TO_EDGE:
-      return std::array{
-          "node_tex_voronoi_field_distance_to_edge_1d",
-          "node_tex_voronoi_field_distance_to_edge_2d",
-          "node_tex_voronoi_field_distance_to_edge_3d",
-          "node_tex_voronoi_field_distance_to_edge_4d",
-      }[dimensions - 1];
-    case SHD_VORONOI_N_SPHERE_RADIUS:
-      return std::array{
-          "node_tex_voronoi_field_n_sphere_radius_1d",
-          "node_tex_voronoi_field_n_sphere_radius_2d",
-          "node_tex_voronoi_field_n_sphere_radius_3d",
-          "node_tex_voronoi_field_n_sphere_radius_4d",
-      }[dimensions - 1];
-  }
-  return nullptr;
-}
-
-/* CPU Voronoi MultiFunctions do not upper-bound `Detail`, whereas GPU shaders cap octave loops at
- * 15 to avoid unbounded loops and device timeouts. Only allow GPU evaluation when `Detail` is an
- * unlinked socket with a value <= 15 (or NaN, which executes 0 iterations on both CPU and GPU). */
-static bool detail_input_is_bounded_for_gpu(const bNode &node)
-{
-  const bNodeSocket *detail_socket = node.input_by_identifier("Detail"_ustr);
-  if (!detail_socket || detail_socket->is_logically_linked()) {
-    return false;
-  }
-  const float detail =
-      static_cast<const bNodeSocketValueFloat *>(detail_socket->default_value)->value;
-  return std::isnan(detail) || detail <= 15.0f;
-}
-
 static int node_shader_gpu_tex_voronoi(GPUMaterial *mat,
                                        bNode *node,
                                        bNodeExecData * /*execdata*/,
@@ -276,22 +216,16 @@ static int node_shader_gpu_tex_voronoi(GPUMaterial *mat,
 
 static mf::MultiFunction::ExecutionHints voronoi_execution_hints{50, false};
 
-class VoronoiMetricFunction : public gpu_field::MultiFunctionWithGPU {
+class VoronoiMetricFunction : public mf::MultiFunction {
  private:
   int dimensions_;
   int feature_;
   int metric_;
   bool normalize_;
-  bool gpu_supported_;
 
  public:
-  VoronoiMetricFunction(
-      int dimensions, int feature, int metric, bool normalize, bool gpu_supported)
-      : dimensions_(dimensions),
-        feature_(feature),
-        metric_(metric),
-        normalize_(normalize),
-        gpu_supported_(gpu_supported)
+  VoronoiMetricFunction(int dimensions, int feature, int metric, bool normalize)
+      : dimensions_(dimensions), feature_(feature), metric_(metric), normalize_(normalize)
   {
     BLI_assert(dimensions >= 1 && dimensions <= 4);
     BLI_assert(feature >= 0 && feature <= 4);
@@ -596,56 +530,16 @@ class VoronoiMetricFunction : public gpu_field::MultiFunctionWithGPU {
   {
     return voronoi_execution_hints;
   }
-
-  bool has_gpu_implementation() const override
-  {
-    return gpu_supported_;
-  }
-
-  bool link_gpu(gpu_field::MultiFunctionGPULinkParams &params) const override
-  {
-    using Call = gpu_field::ShaderFunctionCall;
-    int param = 0;
-    const auto input = [&](const bool available, const GPUType type) {
-      return available ? Call::parameter(param++, type) : Call::unused(type);
-    };
-    int out_param = 0;
-    const auto output = [&](const bool available, const GPUType type) -> Call::Output {
-      return {type, available ? out_param++ : -1};
-    };
-
-    Call call{gpu_field_shader_get_name(feature_, dimensions_)};
-    call.inputs.append(input(ELEM(dimensions_, 2, 3, 4), GPU_VEC3));
-    call.inputs.append(input(ELEM(dimensions_, 1, 4), GPU_FLOAT));
-    call.inputs.append(input(true, GPU_FLOAT));
-    call.inputs.append(input(true, GPU_FLOAT));
-    call.inputs.append(input(true, GPU_FLOAT));
-    call.inputs.append(input(true, GPU_FLOAT));
-    call.inputs.append(input(feature_ == SHD_VORONOI_SMOOTH_F1, GPU_FLOAT));
-    call.inputs.append(input(dimensions_ != 1 && metric_ == SHD_VORONOI_MINKOWSKI, GPU_FLOAT));
-    call.inputs.append(input(true, GPU_FLOAT));
-    call.inputs.append(Call::constant(float(metric_)));
-    call.inputs.append(Call::constant(normalize_ ? 1.0f : 0.0f));
-
-    call.outputs.append(output(true, GPU_FLOAT));
-    call.outputs.append(output(true, GPU_VEC4));
-    call.outputs.append(output(dimensions_ != 1, GPU_VEC3));
-    call.outputs.append(output(ELEM(dimensions_, 1, 4), GPU_FLOAT));
-    call.outputs.append(output(false, GPU_FLOAT));
-
-    return gpu_field::link_shader_function(call, params);
-  }
 };
 
-class VoronoiDistToEdgeFunction : public gpu_field::MultiFunctionWithGPU {
+class VoronoiDistToEdgeFunction : public mf::MultiFunction {
  private:
   int dimensions_;
   bool normalize_;
-  bool gpu_supported_;
 
  public:
-  VoronoiDistToEdgeFunction(int dimensions, bool normalize, bool gpu_supported)
-      : dimensions_(dimensions), normalize_(normalize), gpu_supported_(gpu_supported)
+  VoronoiDistToEdgeFunction(int dimensions, bool normalize)
+      : dimensions_(dimensions), normalize_(normalize)
   {
     BLI_assert(dimensions >= 1 && dimensions <= 4);
     static std::array<mf::Signature, 4> signatures{
@@ -792,46 +686,9 @@ class VoronoiDistToEdgeFunction : public gpu_field::MultiFunctionWithGPU {
   {
     return voronoi_execution_hints;
   }
-
-  bool has_gpu_implementation() const override
-  {
-    return gpu_supported_;
-  }
-
-  bool link_gpu(gpu_field::MultiFunctionGPULinkParams &params) const override
-  {
-    using Call = gpu_field::ShaderFunctionCall;
-    int param = 0;
-    const auto input = [&](const bool available, const GPUType type) {
-      return available ? Call::parameter(param++, type) : Call::unused(type);
-    };
-
-    Call call{gpu_field_shader_get_name(SHD_VORONOI_DISTANCE_TO_EDGE, dimensions_)};
-    call.inputs.append(input(ELEM(dimensions_, 2, 3, 4), GPU_VEC3));
-    call.inputs.append(input(ELEM(dimensions_, 1, 4), GPU_FLOAT));
-    call.inputs.append(input(true, GPU_FLOAT));
-    call.inputs.append(input(true, GPU_FLOAT));
-    call.inputs.append(input(true, GPU_FLOAT));
-    call.inputs.append(input(true, GPU_FLOAT));
-    call.inputs.append(Call::unused(GPU_FLOAT));
-    call.inputs.append(Call::unused(GPU_FLOAT));
-    call.inputs.append(input(true, GPU_FLOAT));
-    call.inputs.append(Call::constant(float(SHD_VORONOI_EUCLIDEAN)));
-    call.inputs.append(Call::constant(normalize_ ? 1.0f : 0.0f));
-
-    call.outputs = {
-        {GPU_FLOAT, 0},
-        {GPU_VEC4, -1},
-        {GPU_VEC3, -1},
-        {GPU_FLOAT, -1},
-        {GPU_FLOAT, -1},
-    };
-
-    return gpu_field::link_shader_function(call, params);
-  }
 };
 
-class VoronoiNSphereFunction : public gpu_field::MultiFunctionWithGPU {
+class VoronoiNSphereFunction : public mf::MultiFunction {
  private:
   int dimensions_;
 
@@ -948,38 +805,6 @@ class VoronoiNSphereFunction : public gpu_field::MultiFunctionWithGPU {
   {
     return voronoi_execution_hints;
   }
-
-  bool link_gpu(gpu_field::MultiFunctionGPULinkParams &params) const override
-  {
-    using Call = gpu_field::ShaderFunctionCall;
-    int param = 0;
-    const auto input = [&](const bool available, const GPUType type) {
-      return available ? Call::parameter(param++, type) : Call::unused(type);
-    };
-
-    Call call{gpu_field_shader_get_name(SHD_VORONOI_N_SPHERE_RADIUS, dimensions_)};
-    call.inputs.append(input(ELEM(dimensions_, 2, 3, 4), GPU_VEC3));
-    call.inputs.append(input(ELEM(dimensions_, 1, 4), GPU_FLOAT));
-    call.inputs.append(input(true, GPU_FLOAT));
-    call.inputs.append(Call::unused(GPU_FLOAT));
-    call.inputs.append(Call::unused(GPU_FLOAT));
-    call.inputs.append(Call::unused(GPU_FLOAT));
-    call.inputs.append(Call::unused(GPU_FLOAT));
-    call.inputs.append(Call::unused(GPU_FLOAT));
-    call.inputs.append(input(true, GPU_FLOAT));
-    call.inputs.append(Call::constant(float(SHD_VORONOI_EUCLIDEAN)));
-    call.inputs.append(Call::constant(0.0f));
-
-    call.outputs = {
-        {GPU_FLOAT, -1},
-        {GPU_VEC4, -1},
-        {GPU_VEC3, -1},
-        {GPU_FLOAT, -1},
-        {GPU_FLOAT, 0},
-    };
-
-    return gpu_field::link_shader_function(call, params);
-  }
 };
 
 static void sh_node_voronoi_build_multi_function(NodeMultiFunctionBuilder &builder)
@@ -987,9 +812,8 @@ static void sh_node_voronoi_build_multi_function(NodeMultiFunctionBuilder &build
   const NodeTexVoronoi &storage = node_storage(builder.node());
   switch (storage.feature) {
     case SHD_VORONOI_DISTANCE_TO_EDGE: {
-      const bool gpu_supported = detail_input_is_bounded_for_gpu(builder.node());
-      builder.construct_and_set_matching_fn<VoronoiDistToEdgeFunction>(
-          storage.dimensions, storage.normalize, gpu_supported);
+      builder.construct_and_set_matching_fn<VoronoiDistToEdgeFunction>(storage.dimensions,
+                                                                       storage.normalize);
       break;
     }
     case SHD_VORONOI_N_SPHERE_RADIUS: {
@@ -997,9 +821,8 @@ static void sh_node_voronoi_build_multi_function(NodeMultiFunctionBuilder &build
       break;
     }
     default: {
-      const bool gpu_supported = detail_input_is_bounded_for_gpu(builder.node());
       builder.construct_and_set_matching_fn<VoronoiMetricFunction>(
-          storage.dimensions, storage.feature, storage.distance, storage.normalize, gpu_supported);
+          storage.dimensions, storage.feature, storage.distance, storage.normalize);
       break;
     }
   }
