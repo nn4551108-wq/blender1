@@ -299,14 +299,27 @@ struct LineartData {
   int w, h;
   int thread_count;
 
-  /* Track the last edge tested against each triangle to avoid repeated tests across tiles.
-   * Each thread uses its own block of #triangle_count entries indexed by #LineartTriangle::index.
-   */
-  const void **triangle_testing;
+  /* Each worker tracks the last edge tested against each triangle across tiles. The extra
+   * entry at the end of each block holds the edge counter across occlusion and shadow passes. */
+  uint32_t *triangle_testing;
   int triangle_count;
-  const void **triangle_testing_for_thread(const int thread_id)
+  size_t triangle_testing_stride() const
   {
-    return triangle_testing + size_t(thread_id) * triangle_count;
+    return size_t(triangle_count) + 1;
+  }
+  uint32_t *triangle_testing_for_thread(const int thread_id)
+  {
+    return triangle_testing + thread_id * triangle_testing_stride();
+  }
+  uint32_t next_edge_marker(uint32_t *testing) const
+  {
+    uint32_t &counter = testing[triangle_count];
+    if (++counter == 0) {
+      /* Zero means untested. Clear stale markers before reusing them after wraparound. */
+      std::fill_n(testing, triangle_count, 0u);
+      counter = 1;
+    }
+    return counter;
   }
 
   LineartStaticMemPool render_data_pool;

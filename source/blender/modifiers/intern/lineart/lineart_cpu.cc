@@ -381,17 +381,17 @@ static void lineart_bounding_area_line_add(LineartBoundingArea *ba, LineartEdge 
 
 static void lineart_occlusion_single_line(LineartData *ld,
                                           LineartEdge *e,
-                                          int thread_id,
+                                          uint32_t *testing,
                                           ListBaseT<LineartEdgeSegment> *free_segments)
 {
-  const void **testing = ld->triangle_testing_for_thread(thread_id);
+  const uint32_t marker = ld->next_edge_marker(testing);
   double l, r;
   LRT_EDGE_BA_MARCHING_BEGIN(e->v1->fbcoord, e->v2->fbcoord)
   {
     for (int i = 0; i < nba->triangle_count; i++) {
       LineartTriangle *tri = nba->linked_triangles[i];
       /* If we are already testing the line in this thread, then don't do it. */
-      if (testing[tri->index] == e || (tri->flags & LRT_TRIANGLE_INTERSECTION_ONLY) ||
+      if (testing[tri->index] == marker || (tri->flags & LRT_TRIANGLE_INTERSECTION_ONLY) ||
           /* Ignore this triangle if an intersection line directly comes from it, */
           lineart_occlusion_is_adjacent_intersection(e, tri) ||
           /* Or if this triangle isn't effectively occluding anything nor it's providing a
@@ -400,7 +400,7 @@ static void lineart_occlusion_single_line(LineartData *ld,
       {
         continue;
       }
-      testing[tri->index] = e;
+      testing[tri->index] = marker;
       if (lineart_triangle_edge_image_space_occlusion(tri,
                                                       e,
                                                       ld->conf.camera_pos,
@@ -473,12 +473,11 @@ static int lineart_occlusion_make_task_info(LineartData *ld, LineartRenderTaskIn
 static void lineart_occlusion_worker(TaskPool *__restrict /*pool*/, LineartRenderTaskInfo *rti)
 {
   LineartData *ld = rti->ld;
-  LineartEdge *eip;
+  uint32_t *testing = ld->triangle_testing_for_thread(rti->thread_id);
 
   while (lineart_occlusion_make_task_info(ld, rti)) {
     for (int i = 0; i < rti->pending_edges.max; i++) {
-      eip = rti->pending_edges.array[i];
-      lineart_occlusion_single_line(ld, eip, rti->thread_id, &rti->free_segments);
+      lineart_occlusion_single_line(ld, rti->pending_edges.array[i], testing, &rti->free_segments);
     }
   }
 }
@@ -4492,8 +4491,8 @@ void lineart_main_add_triangles(LineartData *ld)
   }
 
   /* Allocate the occlusion markers after freeing temporary intersection buffers. */
-  ld->triangle_testing = MEM_new_array_zeroed<const void *>(
-      size_t(ld->triangle_count) * ld->thread_count, "LineartData triangle_testing");
+  ld->triangle_testing = MEM_new_array_zeroed<uint32_t>(
+      ld->triangle_testing_stride() * ld->thread_count, "LineartData triangle_testing");
 
   if (G.debug_value == 4000) {
     double t_elapsed = BLI_time_now_seconds() - t_start;

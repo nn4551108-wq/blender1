@@ -914,9 +914,10 @@ static bool lineart_shadow_cast_onto_triangle(LineartData *ld,
  * camera. */
 static void lineart_shadow_cast_edge(LineartData *ld,
                                      LineartShadowEdge *sedge,
-                                     const void **testing,
+                                     uint32_t *testing,
                                      ListBaseT<LineartShadowSegment> *free_segments)
 {
+  const uint32_t marker = ld->next_edge_marker(testing);
   double at_1, at_2;
   double fb_co_1[4], fb_co_2[4];
   double global_1[3], global_2[3];
@@ -926,12 +927,12 @@ static void lineart_shadow_cast_edge(LineartData *ld,
   {
     for (int i = 0; i < nba->triangle_count; i++) {
       LineartTriangle *tri = nba->linked_triangles[i];
-      if (testing[tri->index] == sedge || tri->mat_occlusion == 0 ||
+      if (testing[tri->index] == marker || tri->mat_occlusion == 0 ||
           lineart_edge_from_triangle(tri, sedge->e_ref, ld->conf.allow_overlapping_edges))
       {
         continue;
       }
-      testing[tri->index] = sedge;
+      testing[tri->index] = marker;
 
       if (lineart_shadow_cast_onto_triangle(
               ld, tri, sedge, &at_1, &at_2, fb_co_1, fb_co_2, global_1, global_2, &facing_light))
@@ -962,7 +963,7 @@ static void lineart_shadow_cast(LineartData *ld, bool transform_edge_cuts, bool 
   constexpr int edge_chunk_size = 128;
   std::atomic<int> next_edge = 0;
   threading::parallel_for_each(IndexRange(ld->thread_count), [&](const int worker) {
-    const void **testing = ld->triangle_testing_for_thread(worker);
+    uint32_t *testing = ld->triangle_testing_for_thread(worker);
     ListBaseT<LineartShadowSegment> free_segments = {};
     while (true) {
       const int start_edge = next_edge.fetch_add(edge_chunk_size);
