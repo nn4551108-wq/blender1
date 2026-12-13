@@ -553,11 +553,14 @@ static void draw_seq_waveform_overlay(const TimelineDrawContext &ctx,
       }
     }
 
-    float volume = strip->volume;
-    if (strip_ctx.curve != nullptr) {
-      float evaltime = draw_start_frame + (i * frames_per_pixel);
-      volume = evaluate_fcurve(strip_ctx.curve, evaltime);
-      CLAMP_MIN(volume, 0.0f);
+    float volume = 1.0f;
+    if ((ctx.sseq->timeline_overlay.flag & SEQ_TIMELINE_SHOW_FCURVES) != 0) {
+      volume = strip->volume;
+      if (strip_ctx.curve != nullptr) {
+        float evaltime = draw_start_frame + (i * frames_per_pixel);
+        volume = evaluate_fcurve(strip_ctx.curve, evaltime);
+        CLAMP_MIN(volume, 0.0f);
+      }
     }
 
     value_min *= volume;
