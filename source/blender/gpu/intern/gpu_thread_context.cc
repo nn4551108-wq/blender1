@@ -53,7 +53,14 @@ static std::atomic<int> active_scopes = 0;
 static Mutex shared_context_mutex;
 
 struct AssignedContext {
+  /**
+   * Non-owning handles to the secondary context assigned to this thread.
+   * May hold dangling pointers after #gpu_thread_contexts_free (when #generation no longer matches
+   * #contexts_generation), so it must only be accessed while `generation == contexts_generation`
+   * (or by an active #ThreadContextScope before #GPU_exit).
+   */
   GPUSecondaryContextData data;
+  /** Value of #contexts_generation when #data was assigned. */
   int generation = 0;
 
   /** Give the context back when the thread exits. This doesn't use the GPU. */
@@ -69,6 +76,10 @@ struct AssignedContext {
   }
 };
 
+/**
+ * Per-thread context assignment. May outlive #thread_contexts across #GPU_exit, in which case
+ * `assigned_context.data` points to freed contexts until reassigned or thread exit.
+ */
 static thread_local AssignedContext assigned_context;
 
 void GPU_thread_contexts_ensure(const int count)

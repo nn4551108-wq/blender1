@@ -521,6 +521,13 @@ if(TEST_SRC_DIR_EXISTS)
   )
 
   add_blender_test(
+    dynamic_overrides
+    --python ${CMAKE_CURRENT_LIST_DIR}/bl_dynamic_overrides.py --
+    --output-dir ${TEST_OUT_DIR}/blendfile_io/
+    --test-dir "${TEST_SRC_DIR}/libraries_and_linking"
+  )
+
+  add_blender_test(
     blendfile_header
     --python ${CMAKE_CURRENT_LIST_DIR}/bl_blendfile_header.py --
     --testdir "${TEST_SRC_DIR}/io_tests/blend_parsing"
@@ -770,7 +777,7 @@ add_blender_test(
   bl_animation_armature
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_animation_armature.py
   --
-  --testdir "${TEST_SRC_DIR}/animation"
+  --testdir "${TEST_SRC_DIR}"
 )
 
 add_blender_test(
@@ -992,6 +999,7 @@ if((WITH_CYCLES OR WITH_GPU_RENDER_TESTS) AND TEST_SRC_DIR_EXISTS)
     workbench
     camera
     colorspace
+    gsplat
     hair
     image_colorspace
     image_data_types
@@ -1829,6 +1837,9 @@ if(WITH_UI_TESTS)
     test_brush_stroke.smooth_stroke
     test_tools.sculpt_mode_toolbar
     test_mesh_edit_draw.view3d_mesh_edit_draw_modifiers
+    test_edit_mesh_bisect.view3d_mesh_edit_bisect_finish
+    test_edit_mesh_bisect.view3d_mesh_edit_bisect_escape
+    test_edit_mesh_bisect.view3d_mesh_edit_bisect_reload_while_active
     test_edit_mesh_select.view3d_mesh_edit_box_select_vertex_mode
     test_edit_mesh_select.view3d_mesh_edit_box_select_occlusion
     test_edit_mesh_select.view3d_mesh_edit_box_select_extend
@@ -1841,6 +1852,7 @@ if(WITH_UI_TESTS)
     test_transform.view3d_mesh_edit_snap_to_self_shape_key
     test_transform.view3d_mesh_edit_snap_skips_hidden
     test_transform.view3d_mesh_edit_snap_skips_selection
+    test_transform.view3d_curves_edit_transform_per_curve
     test_undo.compositor_make_group
     test_undo.text_editor_edit_mode_mix
     test_undo.text_editor_simple

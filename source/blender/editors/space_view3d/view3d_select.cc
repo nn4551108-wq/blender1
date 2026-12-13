@@ -23,7 +23,7 @@
 
 #include "MEM_guardedalloc.h"
 
-#include "BLI_bitmap.hh"
+#include "BLI_bit_vector.hh"
 #include "BLI_function_ref.hh"
 #include "BLI_lasso_2d.hh"
 #include "BLI_listbase.hh"
@@ -61,6 +61,7 @@
 #include "WM_types.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 #include "RNA_enum_types.hh"
 
@@ -197,7 +198,7 @@ static bool object_deselect_all_except(const Main &bmain,
  * \{ */
 
 struct EditSelectBuf_Cache {
-  BLI_bitmap *select_bitmap;
+  BitVector<> select_bitmap;
 };
 
 static void editselect_buf_cache_init(const ViewContext *vc, short select_mode)
@@ -218,14 +219,8 @@ static void editselect_buf_cache_init(const ViewContext *vc, short select_mode)
   }
 }
 
-static void editselect_buf_cache_free(EditSelectBuf_Cache *esel)
-{
-  MEM_SAFE_DELETE(esel->select_bitmap);
-}
-
 static void editselect_buf_cache_free_voidp(void *esel_voidp)
 {
-  editselect_buf_cache_free(static_cast<EditSelectBuf_Cache *>(esel_voidp));
   MEM_delete(static_cast<EditSelectBuf_Cache *>(esel_voidp));
 }
 
@@ -233,10 +228,9 @@ static void editselect_buf_cache_init_with_generic_userdata(wmGenericUserData *w
                                                             const ViewContext *vc,
                                                             short select_mode)
 {
-  EditSelectBuf_Cache *esel = MEM_new_zeroed<EditSelectBuf_Cache>(__func__);
+  EditSelectBuf_Cache *esel = MEM_new<EditSelectBuf_Cache>(__func__);
   wm_userdata->data = esel;
   wm_userdata->free_fn = editselect_buf_cache_free_voidp;
-  wm_userdata->use_free = true;
   editselect_buf_cache_init(vc, select_mode);
 }
 
@@ -257,7 +251,7 @@ static bool edbm_backbuf_check_and_select_verts(EditSelectBuf_Cache *esel,
   BMIter iter;
   bool changed = false;
 
-  const BLI_bitmap *select_bitmap = esel->select_bitmap;
+  const BitSpan select_bitmap = esel->select_bitmap;
   uint index = DRW_select_buffer_context_offset_for_object_elem(depsgraph, ob, SCE_SELECT_VERTEX);
   if (index == 0) {
     return false;
@@ -267,7 +261,7 @@ static bool edbm_backbuf_check_and_select_verts(EditSelectBuf_Cache *esel,
   BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
     if (!BM_elem_flag_test(eve, BM_ELEM_HIDDEN)) {
       const bool is_select = BM_elem_flag_test(eve, BM_ELEM_SELECT);
-      const bool is_inside = BLI_BITMAP_TEST_BOOL(select_bitmap, index);
+      const bool is_inside = select_bitmap[index];
       const int sel_op_result = ED_select_op_action_deselected(sel_op, is_select, is_inside);
       if (sel_op_result != -1) {
         BM_vert_select_set(bm, eve, sel_op_result);
@@ -294,7 +288,7 @@ static bool edbm_backbuf_check_and_select_edges(EditSelectBuf_Cache *esel,
   BMIter iter;
   bool changed = false;
 
-  const BLI_bitmap *select_bitmap = esel->select_bitmap;
+  const BitSpan select_bitmap = esel->select_bitmap;
   uint index = DRW_select_buffer_context_offset_for_object_elem(depsgraph, ob, SCE_SELECT_EDGE);
   if (index == 0) {
     return false;
@@ -304,7 +298,7 @@ static bool edbm_backbuf_check_and_select_edges(EditSelectBuf_Cache *esel,
   BM_ITER_MESH (eed, &iter, bm, BM_EDGES_OF_MESH) {
     if (!BM_elem_flag_test(eed, BM_ELEM_HIDDEN)) {
       const bool is_select = BM_elem_flag_test(eed, BM_ELEM_SELECT);
-      const bool is_inside = BLI_BITMAP_TEST_BOOL(select_bitmap, index);
+      const bool is_inside = select_bitmap[index];
       const int sel_op_result = ED_select_op_action_deselected(sel_op, is_select, is_inside);
       if (sel_op_result != -1) {
         BM_edge_select_set(bm, eed, sel_op_result);
@@ -331,7 +325,7 @@ static bool edbm_backbuf_check_and_select_faces(EditSelectBuf_Cache *esel,
   BMIter iter;
   bool changed = false;
 
-  const BLI_bitmap *select_bitmap = esel->select_bitmap;
+  const BitSpan select_bitmap = esel->select_bitmap;
   uint index = DRW_select_buffer_context_offset_for_object_elem(depsgraph, ob, SCE_SELECT_FACE);
   if (index == 0) {
     return false;
@@ -341,7 +335,7 @@ static bool edbm_backbuf_check_and_select_faces(EditSelectBuf_Cache *esel,
   BM_ITER_MESH (efa, &iter, bm, BM_FACES_OF_MESH) {
     if (!BM_elem_flag_test(efa, BM_ELEM_HIDDEN)) {
       const bool is_select = BM_elem_flag_test(efa, BM_ELEM_SELECT);
-      const bool is_inside = BLI_BITMAP_TEST_BOOL(select_bitmap, index);
+      const bool is_inside = select_bitmap[index];
       const int sel_op_result = ED_select_op_action_deselected(sel_op, is_select, is_inside);
       if (sel_op_result != -1) {
         BM_face_select_set(bm, efa, sel_op_result);
@@ -364,7 +358,7 @@ static bool edbm_backbuf_check_and_select_verts_obmode(Mesh *mesh,
 {
   bool changed = false;
 
-  const BLI_bitmap *select_bitmap = esel->select_bitmap;
+  const BitSpan select_bitmap = esel->select_bitmap;
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
   bke::SpanAttributeWriter<bool> select_vert = attributes.ensure_for_write_span<bool>(
@@ -375,7 +369,7 @@ static bool edbm_backbuf_check_and_select_verts_obmode(Mesh *mesh,
   for (int index = 0; index < mesh->verts_num; index++) {
     if (!hide_vert[index]) {
       const bool is_select = select_vert.span[index];
-      const bool is_inside = BLI_BITMAP_TEST_BOOL(select_bitmap, index);
+      const bool is_inside = select_bitmap[index];
       const int sel_op_result = ED_select_op_action_deselected(sel_op, is_select, is_inside);
       if (sel_op_result != -1) {
         select_vert.span[index] = sel_op_result == 1;
@@ -394,7 +388,7 @@ static bool edbm_backbuf_check_and_select_faces_obmode(Mesh *mesh,
 {
   bool changed = false;
 
-  const BLI_bitmap *select_bitmap = esel->select_bitmap;
+  const BitSpan select_bitmap = esel->select_bitmap;
 
   bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
   bke::SpanAttributeWriter<bool> select_poly = attributes.ensure_for_write_span<bool>(
@@ -405,7 +399,7 @@ static bool edbm_backbuf_check_and_select_faces_obmode(Mesh *mesh,
   for (int index = 0; index < mesh->faces_num; index++) {
     if (!hide_poly[index]) {
       const bool is_select = select_poly.span[index];
-      const bool is_inside = BLI_BITMAP_TEST_BOOL(select_bitmap, index);
+      const bool is_inside = select_bitmap[index];
       const int sel_op_result = ED_select_op_action_deselected(sel_op, is_select, is_inside);
       if (sel_op_result != -1) {
         select_poly.span[index] = sel_op_result == 1;
@@ -753,7 +747,7 @@ static void do_lasso_select_mesh__doSelectEdge_pass0(void *user_data,
   bool is_visible = true;
   if (data_for_edge->backbuf_offset) {
     uint bitmap_inedx = data_for_edge->backbuf_offset + index - 1;
-    is_visible = BLI_BITMAP_TEST_BOOL(data_for_edge->esel->select_bitmap, bitmap_inedx);
+    is_visible = data_for_edge->esel->select_bitmap[bitmap_inedx];
   }
 
   const bool is_select = BM_elem_flag_test(eed, BM_ELEM_SELECT);
@@ -784,7 +778,7 @@ static void do_lasso_select_mesh__doSelectEdge_pass1(void *user_data,
   bool is_visible = true;
   if (data_for_edge->backbuf_offset) {
     uint bitmap_inedx = data_for_edge->backbuf_offset + index - 1;
-    is_visible = BLI_BITMAP_TEST_BOOL(data_for_edge->esel->select_bitmap, bitmap_inedx);
+    is_visible = data_for_edge->esel->select_bitmap[bitmap_inedx];
   }
 
   const bool is_select = BM_elem_flag_test(eed, BM_ELEM_SELECT);
@@ -863,7 +857,7 @@ static bool do_lasso_select_mesh_bmesh(const ViewContext *vc,
       editselect_buf_cache_init_with_generic_userdata(wm_userdata, vc, ts->selectmode);
       esel = static_cast<EditSelectBuf_Cache *>(wm_userdata->data);
       esel->select_bitmap = DRW_select_buffer_bitmap_from_poly(
-          vc->depsgraph, vc->region, vc->v3d, mcoords, &rect, nullptr);
+          vc->depsgraph, vc->region, vc->v3d, mcoords, &rect);
     }
   }
 
@@ -1326,12 +1320,12 @@ static bool do_lasso_select_paintvert(const ViewContext *vc,
       editselect_buf_cache_init_with_generic_userdata(wm_userdata, vc, SCE_SELECT_VERTEX);
       esel = static_cast<EditSelectBuf_Cache *>(wm_userdata->data);
       esel->select_bitmap = DRW_select_buffer_bitmap_from_poly(
-          vc->depsgraph, vc->region, vc->v3d, mcoords, &rect, nullptr);
+          vc->depsgraph, vc->region, vc->v3d, mcoords, &rect);
     }
   }
 
   if (use_zbuf) {
-    if (esel->select_bitmap != nullptr) {
+    if (!esel->select_bitmap.is_empty()) {
       changed |= edbm_backbuf_check_and_select_verts_obmode(mesh, esel, sel_op);
     }
   }
@@ -1390,10 +1384,10 @@ static bool do_lasso_select_paintface(const ViewContext *vc,
     editselect_buf_cache_init_with_generic_userdata(wm_userdata, vc, SCE_SELECT_FACE);
     esel = static_cast<EditSelectBuf_Cache *>(wm_userdata->data);
     esel->select_bitmap = DRW_select_buffer_bitmap_from_poly(
-        vc->depsgraph, vc->region, vc->v3d, mcoords, &rect, nullptr);
+        vc->depsgraph, vc->region, vc->v3d, mcoords, &rect);
   }
 
-  if (esel->select_bitmap) {
+  if (!esel->select_bitmap.is_empty()) {
     changed |= edbm_backbuf_check_and_select_faces_obmode(mesh, esel, sel_op);
   }
 
@@ -1411,7 +1405,7 @@ static bool view3d_lasso_select(bContext *C,
   Object *ob = CTX_data_active_object(C);
   bool changed_multi = false;
 
-  wmGenericUserData wm_userdata_buf = {nullptr, nullptr, false};
+  wmGenericUserData wm_userdata_buf;
   wmGenericUserData *wm_userdata = &wm_userdata_buf;
 
   if (vc->obedit == nullptr) { /* Object Mode */
@@ -1596,13 +1590,12 @@ struct SelMenuItemF {
 static SelMenuItemF object_mouse_select_menu_data[SEL_MENU_SIZE];
 
 /* special (crappy) operator only for menu select */
-static const EnumPropertyItem *object_select_menu_enum_itemf(bContext *C,
-                                                             PointerRNA * /*ptr*/,
-                                                             PropertyRNA * /*prop*/,
-                                                             bool *r_free)
+static Span<EnumPropertyItem> object_select_menu_enum_itemf(bContext *C,
+                                                            PointerRNA * /*ptr*/,
+                                                            PropertyRNA * /*prop*/,
+                                                            Vector<EnumPropertyItem> &r_items)
 {
-  EnumPropertyItem *item = nullptr, item_tmp = {0};
-  int totitem = 0;
+  EnumPropertyItem item_tmp = {0};
   int i = 0;
 
   /* Don't need context but avoid API doc-generation using this. */
@@ -1615,13 +1608,10 @@ static const EnumPropertyItem *object_select_menu_enum_itemf(bContext *C,
     item_tmp.identifier = object_mouse_select_menu_data[i].idname;
     item_tmp.value = i;
     item_tmp.icon = object_mouse_select_menu_data[i].icon;
-    RNA_enum_item_add(&item, &totitem, &item_tmp);
+    r_items.append(item_tmp);
   }
 
-  RNA_enum_item_end(&item, &totitem);
-  *r_free = true;
-
-  return item;
+  return r_items;
 }
 
 static wmOperatorStatus object_select_menu_exec(bContext *C, wmOperator *op)
@@ -1732,17 +1722,18 @@ void VIEW3D_OT_select_menu(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* #Object.id.name to select (dynamic enum). */
-  prop = RNA_def_enum(ot->srna, "name", rna_enum_dummy_NULL_items, 0, "Object Name", "");
-  RNA_def_enum_funcs(prop, object_select_menu_enum_itemf);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_ENUM_NO_TRANSLATE);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("name")
+             .label("Object Name")
+             .items(rna_enum_dummy_NULL_items)
+             .items_func(object_select_menu_enum_itemf)
+             .hidden()
+             .enum_no_translate();
   ot->prop = prop;
 
-  prop = RNA_def_boolean(ot->srna, "extend", false, "Extend", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna, "deselect", false, "Deselect", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna, "toggle", false, "Toggle", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("extend").label("Extend").skip_save();
+  srna.add_bool("deselect").label("Deselect").skip_save();
+  srna.add_bool("toggle").label("Toggle").skip_save();
 }
 
 /**
@@ -1946,17 +1937,18 @@ void VIEW3D_OT_bone_select_menu(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* #Object.id.name to select (dynamic enum). */
-  prop = RNA_def_enum(ot->srna, "name", rna_enum_dummy_NULL_items, 0, "Bone Name", "");
-  RNA_def_enum_funcs(prop, object_select_menu_enum_itemf);
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_ENUM_NO_TRANSLATE);
+  rna::StructBuilder srna = ot->srna;
+  prop = srna.add_enum("name")
+             .label("Bone Name")
+             .items(rna_enum_dummy_NULL_items)
+             .items_func(object_select_menu_enum_itemf)
+             .hidden()
+             .enum_no_translate();
   ot->prop = prop;
 
-  prop = RNA_def_boolean(ot->srna, "extend", false, "Extend", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna, "deselect", false, "Deselect", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna, "toggle", false, "Toggle", "");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  srna.add_bool("extend").label("Extend").skip_save();
+  srna.add_bool("deselect").label("Deselect").skip_save();
+  srna.add_bool("toggle").label("Toggle").skip_save();
 }
 
 /**
@@ -3669,8 +3661,6 @@ static wmOperatorStatus view3d_select_invoke(bContext *C, wmOperator *op, const 
 
 void VIEW3D_OT_select(wmOperatorType *ot)
 {
-  PropertyRNA *prop;
-
   /* identifiers */
   ot->name = "Select";
   ot->description = "Select and activate item(s)";
@@ -3688,34 +3678,26 @@ void VIEW3D_OT_select(wmOperatorType *ot)
   /* properties */
   WM_operator_properties_mouse_select(ot);
 
-  prop = RNA_def_boolean(
-      ot->srna,
-      "center",
-      false,
-      "Center",
-      "Use the object center when selecting, in edit mode used to extend object selection");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(ot->srna,
-                         "enumerate",
-                         false,
-                         "Enumerate",
-                         "List objects under the mouse (object mode only)");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  prop = RNA_def_boolean(
-      ot->srna, "object", false, "Object", "Use object selection (edit mode only)");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("center")
+      .label("Center")
+      .description(
+          "Use the object center when selecting, in edit mode used to extend object selection")
+      .skip_save();
+  srna.add_bool("enumerate")
+      .label("Enumerate")
+      .description("List objects under the mouse (object mode only)")
+      .skip_save();
+  srna.add_bool("object")
+      .label("Object")
+      .description("Use object selection (edit mode only)")
+      .skip_save();
 
-  prop = RNA_def_int_vector(ot->srna,
-                            "location",
-                            2,
-                            nullptr,
-                            INT_MIN,
-                            INT_MAX,
-                            "Location",
-                            "Mouse location",
-                            INT_MIN,
-                            INT_MAX);
-  RNA_def_property_flag(prop, PROP_HIDDEN);
+  srna.add_int_array("location", 2, PROP_XYZ)
+      .label("Location")
+      .description("Mouse location")
+      .range(INT_MIN, INT_MAX)
+      .hidden();
 }
 
 /** \} */
@@ -3815,9 +3797,9 @@ static bool do_paintvert_box_select(const ViewContext *vc,
       editselect_buf_cache_init_with_generic_userdata(wm_userdata, vc, SCE_SELECT_VERTEX);
       esel = static_cast<EditSelectBuf_Cache *>(wm_userdata->data);
       esel->select_bitmap = DRW_select_buffer_bitmap_from_rect(
-          vc->depsgraph, vc->region, vc->v3d, rect, nullptr);
+          vc->depsgraph, vc->region, vc->v3d, rect);
     }
-    if (esel->select_bitmap != nullptr) {
+    if (!esel->select_bitmap.is_empty()) {
       changed |= edbm_backbuf_check_and_select_verts_obmode(mesh, esel, sel_op);
     }
   }
@@ -3876,9 +3858,9 @@ static bool do_paintface_box_select(const ViewContext *vc,
       editselect_buf_cache_init_with_generic_userdata(wm_userdata, vc, SCE_SELECT_FACE);
       esel = static_cast<EditSelectBuf_Cache *>(wm_userdata->data);
       esel->select_bitmap = DRW_select_buffer_bitmap_from_rect(
-          vc->depsgraph, vc->region, vc->v3d, rect, nullptr);
+          vc->depsgraph, vc->region, vc->v3d, rect);
     }
-    if (esel->select_bitmap != nullptr) {
+    if (!esel->select_bitmap.is_empty()) {
       changed |= edbm_backbuf_check_and_select_faces_obmode(mesh, esel, sel_op);
     }
   }
@@ -4026,7 +4008,7 @@ static void do_mesh_box_select__doSelectEdge_pass0(void *user_data,
   bool is_visible = true;
   if (data_for_edge->backbuf_offset) {
     uint bitmap_inedx = data_for_edge->backbuf_offset + index - 1;
-    is_visible = BLI_BITMAP_TEST_BOOL(data_for_edge->esel->select_bitmap, bitmap_inedx);
+    is_visible = data_for_edge->esel->select_bitmap[bitmap_inedx];
   }
 
   const bool is_select = BM_elem_flag_test(eed, BM_ELEM_SELECT);
@@ -4058,7 +4040,7 @@ static void do_mesh_box_select__doSelectEdge_pass1(void *user_data,
   bool is_visible = true;
   if (data_for_edge->backbuf_offset) {
     uint bitmap_inedx = data_for_edge->backbuf_offset + index - 1;
-    is_visible = BLI_BITMAP_TEST_BOOL(data_for_edge->esel->select_bitmap, bitmap_inedx);
+    is_visible = data_for_edge->esel->select_bitmap[bitmap_inedx];
   }
 
   const bool is_select = BM_elem_flag_test(eed, BM_ELEM_SELECT);
@@ -4127,7 +4109,7 @@ static bool do_mesh_box_select_bmesh(const ViewContext *vc,
       editselect_buf_cache_init_with_generic_userdata(wm_userdata, vc, ts->selectmode);
       esel = static_cast<EditSelectBuf_Cache *>(wm_userdata->data);
       esel->select_bitmap = DRW_select_buffer_bitmap_from_rect(
-          vc->depsgraph, vc->region, vc->v3d, rect, nullptr);
+          vc->depsgraph, vc->region, vc->v3d, rect);
     }
   }
 
@@ -4585,7 +4567,7 @@ static wmOperatorStatus view3d_box_select_exec(bContext *C, wmOperator *op)
   rcti rect;
   bool changed_multi = false;
 
-  wmGenericUserData wm_userdata_buf = {nullptr, nullptr, false};
+  wmGenericUserData wm_userdata_buf;
   wmGenericUserData *wm_userdata = &wm_userdata_buf;
 
   view3d_operator_needs_gpu(C);
@@ -4880,15 +4862,15 @@ static bool mesh_circle_select_bmesh(const ViewContext *vc,
   EditSelectBuf_Cache *esel = static_cast<EditSelectBuf_Cache *>(wm_userdata->data);
 
   if (use_zbuf) {
-    if (esel->select_bitmap == nullptr) {
+    if (esel->select_bitmap.is_empty()) {
       esel->select_bitmap = DRW_select_buffer_bitmap_from_circle(
-          vc->depsgraph, vc->region, vc->v3d, mval, int(rad + 1.0f), nullptr);
+          vc->depsgraph, vc->region, vc->v3d, mval, int(rad + 1.0f));
     }
   }
 
   if (ts->selectmode & SCE_SELECT_VERTEX) {
     if (use_zbuf) {
-      if (esel->select_bitmap != nullptr) {
+      if (!esel->select_bitmap.is_empty()) {
         changed |= edbm_backbuf_check_and_select_verts(
             esel, vc->depsgraph, vc->obedit, bm, data.uv_selctx, select ? SEL_OP_ADD : SEL_OP_SUB);
       }
@@ -4900,7 +4882,7 @@ static bool mesh_circle_select_bmesh(const ViewContext *vc,
 
   if (ts->selectmode & SCE_SELECT_EDGE) {
     if (use_zbuf) {
-      if (esel->select_bitmap != nullptr) {
+      if (!esel->select_bitmap.is_empty()) {
         changed |= edbm_backbuf_check_and_select_edges(
             esel, vc->depsgraph, vc->obedit, bm, data.uv_selctx, select ? SEL_OP_ADD : SEL_OP_SUB);
       }
@@ -4916,7 +4898,7 @@ static bool mesh_circle_select_bmesh(const ViewContext *vc,
 
   if (ts->selectmode & SCE_SELECT_FACE) {
     if (use_zbuf) {
-      if (esel->select_bitmap != nullptr) {
+      if (!esel->select_bitmap.is_empty()) {
         changed |= edbm_backbuf_check_and_select_faces(
             esel, vc->depsgraph, vc->obedit, bm, data.uv_selctx, select ? SEL_OP_ADD : SEL_OP_SUB);
       }
@@ -4973,11 +4955,10 @@ static bool paint_facesel_circle_select(const ViewContext *vc,
   {
     EditSelectBuf_Cache *esel = static_cast<EditSelectBuf_Cache *>(wm_userdata->data);
     esel->select_bitmap = DRW_select_buffer_bitmap_from_circle(
-        vc->depsgraph, vc->region, vc->v3d, mval, int(rad + 1.0f), nullptr);
-    if (esel->select_bitmap != nullptr) {
+        vc->depsgraph, vc->region, vc->v3d, mval, int(rad + 1.0f));
+    if (!esel->select_bitmap.is_empty()) {
       changed |= edbm_backbuf_check_and_select_faces_obmode(mesh, esel, sel_op);
-      MEM_delete(esel->select_bitmap);
-      esel->select_bitmap = nullptr;
+      esel->select_bitmap.clear();
     }
   }
 
@@ -5033,11 +5014,10 @@ static bool paint_vertsel_circle_select(const ViewContext *vc,
   if (use_zbuf) {
     EditSelectBuf_Cache *esel = static_cast<EditSelectBuf_Cache *>(wm_userdata->data);
     esel->select_bitmap = DRW_select_buffer_bitmap_from_circle(
-        vc->depsgraph, vc->region, vc->v3d, mval, int(rad + 1.0f), nullptr);
-    if (esel->select_bitmap != nullptr) {
+        vc->depsgraph, vc->region, vc->v3d, mval, int(rad + 1.0f));
+    if (!esel->select_bitmap.is_empty()) {
       changed |= edbm_backbuf_check_and_select_verts_obmode(mesh, esel, sel_op);
-      MEM_delete(esel->select_bitmap);
-      esel->select_bitmap = nullptr;
+      esel->select_bitmap.clear();
     }
   }
   else {
@@ -5615,7 +5595,7 @@ static wmOperatorStatus view3d_circle_select_exec(bContext *C, wmOperator *op)
 
   /* Allow each selection type to allocate their own data that's used between executions. */
   wmGesture *gesture = static_cast<wmGesture *>(op->customdata); /* nullptr when non-modal. */
-  wmGenericUserData wm_userdata_buf = {nullptr, nullptr, false};
+  wmGenericUserData wm_userdata_buf;
   wmGenericUserData *wm_userdata = gesture ? &gesture->user_data : &wm_userdata_buf;
 
   const eSelectOp sel_op = ED_select_op_modal(RNA_enum_get<eSelectOp>(op->ptr, "mode"),
@@ -5708,9 +5688,8 @@ static wmOperatorStatus view3d_circle_select_exec(bContext *C, wmOperator *op)
   }
   else {
     EditSelectBuf_Cache *esel = static_cast<EditSelectBuf_Cache *>(wm_userdata->data);
-    if (esel && esel->select_bitmap) {
-      MEM_delete(esel->select_bitmap);
-      esel->select_bitmap = nullptr;
+    if (esel) {
+      esel->select_bitmap.clear();
     }
   }
 

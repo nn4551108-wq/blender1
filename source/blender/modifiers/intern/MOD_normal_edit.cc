@@ -12,7 +12,7 @@
 
 #include "BLI_utildefines.hh"
 
-#include "BLI_bitmap.hh"
+#include "BLI_bit_vector.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_vector.hh"
 #include "BLI_math_vector_c.hh"
@@ -226,7 +226,7 @@ static void normalEditModifier_do_radial(NormalEditModifierData *enmd,
   Array<float3> nos(corner_verts.size());
   float3 size;
 
-  BLI_bitmap *done_verts = BLI_BITMAP_NEW(size_t(vert_positions.size()), __func__);
+  BitVector<> done_verts(vert_positions.size());
 
   generate_vert_coordinates(mesh, ob, ob_target, enmd->offset, vert_positions.size(), cos, &size);
 
@@ -271,7 +271,7 @@ static void normalEditModifier_do_radial(NormalEditModifierData *enmd,
       const int vidx = corner_verts[i];
       float *co = cos[vidx];
 
-      if (!BLI_BITMAP_TEST(done_verts, vidx)) {
+      if (!done_verts[vidx]) {
         const float x2 = co[0] * co[0];
         const float y2 = co[1] * co[1];
         const float z2 = co[2] * co[2];
@@ -284,7 +284,7 @@ static void normalEditModifier_do_radial(NormalEditModifierData *enmd,
         co[2] /= c2;
         normalize_v3(co);
 
-        BLI_BITMAP_ENABLE(done_verts, vidx);
+        done_verts[vidx].set();
       }
       nos[i] = co;
     }
@@ -321,7 +321,6 @@ static void normalEditModifier_do_radial(NormalEditModifierData *enmd,
                                        clnors);
 
   MEM_delete(cos);
-  MEM_delete(done_verts);
 }
 
 static void normalEditModifier_do_directional(NormalEditModifierData *enmd,
@@ -373,23 +372,22 @@ static void normalEditModifier_do_directional(NormalEditModifierData *enmd,
     float (*cos)[3] = MEM_new_array_uninitialized<float[3]>(size_t(positions.size()), __func__);
     generate_vert_coordinates(mesh, ob, ob_target, nullptr, positions.size(), cos, nullptr);
 
-    BLI_bitmap *done_verts = BLI_BITMAP_NEW(size_t(positions.size()), __func__);
+    BitVector<> done_verts(positions.size());
 
     /* We reuse cos to now store the 'to target' normal of the verts! */
     for (const int64_t i : corner_verts.index_range()) {
       const int vidx = corner_verts[i];
       float *co = cos[vidx];
 
-      if (!BLI_BITMAP_TEST(done_verts, vidx)) {
+      if (!done_verts[vidx]) {
         sub_v3_v3v3(co, target_co, co);
         normalize_v3(co);
 
-        BLI_BITMAP_ENABLE(done_verts, vidx);
+        done_verts[vidx].set();
       }
       nos[i] = co;
     }
 
-    MEM_delete(done_verts);
     MEM_delete(cos);
   }
 
@@ -483,7 +481,7 @@ static Mesh *normalEditModifier_do(NormalEditModifierData *enmd,
   bke::MutableAttributeAccessor attributes = result->attributes_for_write();
   bke::SpanAttributeWriter<bool> sharp_edges = attributes.ensure_for_write_span<bool>(
       "sharp_edge", bke::AttrDomain::Edge);
-
+  bke::mesh_custom_normals_to_tangent_space(*result);
   bke::SpanAttributeWriter custom_nors_dst = attributes.ensure_for_write_span<short2>(
       "custom_normal", bke::AttrDomain::Corner);
 

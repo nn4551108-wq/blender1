@@ -197,9 +197,9 @@ static void render_layer_allocate_pass(RenderResult *rr, RenderPass *rp)
   float *buffer_data = MEM_new_array_zeroed<float>(rectsize, rp->name);
 
   rp->ibuf = IMB_allocImBuf(rr->rectx, rr->recty, ImBufFlags::Zero);
-  rp->ibuf->color_mode = IMB_color_mode_from_channels(rp->channels);
+  rp->ibuf->color_mode = IMB_color_mode_from_channels(rp->channels, rp->chan_id);
   rp->ibuf->channels = rp->channels;
-  copy_v2_v2_db(rp->ibuf->ppm, rr->ppm);
+  rp->ibuf->meta = rr->meta;
   rp->ibuf->assign_float_data(buffer_data);
   assign_render_pass_ibuf_colorspace(*rp);
 
@@ -271,7 +271,7 @@ RenderResult *render_result_new(Render *re,
   rr->rectx = rectx;
   rr->recty = recty;
 
-  BKE_scene_ppm_get(&re->r, rr->ppm);
+  BKE_scene_image_metadata_get(&re->r, &rr->meta);
 
   /* tilerect is relative coordinates within render disprect. do not subtract crop yet */
   rr->tilerect.xmin = partrct->xmin - re->disprect.xmin;
@@ -595,7 +595,7 @@ RenderResult *render_result_new_from_exr(
 
   rr->rectx = rectx;
   rr->recty = recty;
-  IMB_exr_get_ppm(exrhandle, rr->ppm);
+  IMB_exr_get_image_metadata(exrhandle, &rr->meta);
 
   Vector<ExrPassInfo> entries = IMB_exr_get_passes(exrhandle);
 
@@ -1035,7 +1035,7 @@ ImBuf *RE_render_result_rect_to_ibuf(RenderResult *rr,
   /* float factor for random dither, imbuf takes care of it */
   ibuf->dither = dither;
 
-  copy_v2_v2_db(ibuf->ppm, rr->ppm);
+  ibuf->meta = rr->meta;
 
   /* prepare to gamma correct to sRGB color space
    * note that sequence editor can generate 8bpc render buffers
@@ -1056,9 +1056,11 @@ ImBuf *RE_render_result_rect_to_ibuf(RenderResult *rr,
     }
   }
 
-  /* Color -> gray-scale. */
+  /* Color -> gray-scale, in scene linear space before the view transform is applied.
+   * Otherwise writers compute luminance from display values. */
   /* editing directly would alter the render view */
-  if (imf->color_mode == ImColorMode::BW && imf->imtype != R_IMF_IMTYPE_MULTILAYER &&
+  if (ELEM(imf->color_mode, ImColorMode::BW, ImColorMode::BW_A) &&
+      imf->imtype != R_IMF_IMTYPE_MULTILAYER &&
       !(ibuf->float_data() && !ibuf->byte_data() && ibuf->channels == 1))
   {
     ImBuf *ibuf_bw = IMB_dupImBuf(ibuf);
@@ -1259,7 +1261,7 @@ RenderResult *RE_DuplicateRenderResult(RenderResult *rr)
 
   new_rr->stamp_data = BKE_stamp_data_copy(new_rr->stamp_data);
 
-  copy_v2_v2_db(new_rr->ppm, rr->ppm);
+  new_rr->meta = rr->meta;
 
   return new_rr;
 }
@@ -1268,7 +1270,8 @@ ImBuf *RE_RenderPassEnsureImBuf(RenderPass *render_pass)
 {
   if (!render_pass->ibuf) {
     render_pass->ibuf = IMB_allocImBuf(render_pass->rectx, render_pass->recty, ImBufFlags::Zero);
-    render_pass->ibuf->color_mode = IMB_color_mode_from_channels(render_pass->channels);
+    render_pass->ibuf->color_mode = IMB_color_mode_from_channels(render_pass->channels,
+                                                                 render_pass->chan_id);
     render_pass->ibuf->channels = render_pass->channels;
     assign_render_pass_ibuf_colorspace(*render_pass);
   }
