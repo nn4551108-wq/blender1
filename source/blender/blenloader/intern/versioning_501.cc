@@ -649,8 +649,7 @@ void do_versions_after_linking_501(FileData *fd, Main *bmain)
     /* Set the stroke mode for all brushes. */
     for (Brush &brush : bmain->brushes) {
       if (BrushGpencilSettings *settings = brush.gpencil_settings) {
-        if (Material *material = settings->material) {
-          BLI_assert(material->gp_style != nullptr);
+        if (Material *material = settings->material; material && material->gp_style) {
           SET_FLAG_FROM_TEST(settings->flag2,
                              (material->gp_style->flag & GP_MATERIAL_STROKE_SHOW) != 0,
                              GP_BRUSH_USE_STROKE);
