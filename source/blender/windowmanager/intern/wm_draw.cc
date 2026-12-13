@@ -1849,6 +1849,10 @@ void wm_draw_region_test(bContext *C, ScrArea *area, ARegion *region)
   bool use_viewport = WM_region_use_viewport(area, region);
   wmWindow *win = CTX_wm_window(C);
   Scene *scene = WM_window_get_active_scene(win);
+
+  /* Layout first, drawing frees UI blocks not created since the last draw. */
+  ED_region_do_layout(C, region);
+
   wm_draw_region_buffer_create(scene, region, false, use_viewport);
   wm_draw_region_bind(region, 0);
   ED_region_do_draw(C, region);
