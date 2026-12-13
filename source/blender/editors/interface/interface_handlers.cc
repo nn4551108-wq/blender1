@@ -1113,8 +1113,10 @@ static void apply_but_undo(Button *but, bool use_undo_grouped = false)
 
   /* Delayed, after all other functions run, popups are closed, etc. */
   AfterFunc *after = afterfunc_new();
-  str->copy_utf8_truncated(
+  /* Account for buttons which aren't UTF8 (editing paths for example). */
+  str->copy_bytes_truncated(
       MutableCStr(after->undostr, min_zz(str_len_clip + 1, sizeof(after->undostr))));
+  BLI_str_utf8_invalid_strip(after->undostr, strlen(after->undostr));
   after->use_undo_grouped = use_undo_grouped;
   after->undo_hints = undo_hints_or_none.value_or(UndoEncodeHints::None);
 }
@@ -1365,9 +1367,9 @@ static void apply_but_TEX(bContext *C, Button *but, HandleButtonData *data)
                                                             nullptr;
   /* only if there are afterfuncs, otherwise 'rename_orig' isn't freed */
   if (text_button && afterfunc_check(but->block, but)) {
-    /* give butfunc a copy of the original text too.
+    /* give `butfunc` a copy of the original text too.
      * feature used for bone renaming, channels, etc.
-     * afterfunc frees rename_orig */
+     * `afterfunc` frees `rename_orig` */
     if (data->text_edit.original_string && (but->flag & BUT_TEXTEDIT_UPDATE)) {
       /* In this case, we need to keep `original_string` available,
        * to restore real org string in case we cancel after having typed something already. */
@@ -3357,13 +3359,13 @@ static void textedit_set_cursor_pos(Button *but, const ARegion *region, const fl
 
   fontscale(&fstyle.points, aspect);
 
-  fontstyle_set(&fstyle);
+  const BLFStyle style = fontstyle_blf(&fstyle);
 
   button_text_password_hide(password_str, but, false);
 
   /* Compute shift due to right-alignment after password filter. */
   if (right_aligned) {
-    int width = BLF_width(fstyle.uifont_id, str + but->ofs, strlen(str + but->ofs));
+    int width = BLF_width(style, str + but->ofs);
     const float align_x_ofs = endx - startx - width;
     startx += max_ff(0.0f, align_x_ofs);
   }
@@ -3377,7 +3379,7 @@ static void textedit_set_cursor_pos(Button *but, const ARegion *region, const fl
     while (i > 0) {
       if (BLI_str_cursor_step_prev_utf8(str, but->ofs, &i)) {
         /* 0.25 == scale factor for less sensitivity */
-        if (BLF_width(fstyle.uifont_id, str + i, (str_last - str) - i) > (startx - xy.x) * 0.25f) {
+        if (BLF_width(style, StringRef(str + i, (str_last - str) - i)) > (startx - xy.x) * 0.25f) {
           break;
         }
       }
@@ -3391,8 +3393,7 @@ static void textedit_set_cursor_pos(Button *but, const ARegion *region, const fl
   /* mouse inside the widget, mouse coords mapped in widget space */
   else {
     but->pos = but->ofs +
-               BLF_str_offset_from_cursor_position(
-                   fstyle.uifont_id, str + but->ofs, strlen(str + but->ofs), int(xy.x - startx));
+               BLF_str_offset_from_cursor_position(style, str + but->ofs, int(xy.x - startx));
   }
 
   button_text_password_hide(password_str, but, true);
@@ -3660,7 +3661,7 @@ static void textedit_ime_begin(wmWindow *win, Button *but)
   int x, y;
 
   /* If we were in an IME elsewhere, end it so we can start fresh. */
-  WM_window_IME_end(win);
+  WM_window_IME_end_if_needed(win);
 
   /* enable IME and position to cursor, it's a trick */
   x = win->runtime->eventstate->xy[0];
@@ -3676,7 +3677,7 @@ static void textedit_ime_end(wmWindow *win, Button *but)
   if (ELEM(but->type, ButtonType::Num, ButtonType::NumSlider)) {
     return;
   }
-  WM_window_IME_end(win);
+  WM_window_IME_end_if_needed(win);
 }
 
 void button_ime_reposition(Button *but, int x, int y)
@@ -3696,7 +3697,7 @@ void button_ime_reposition(Button *but, int x, int y)
   else {
     /* The session ended or a region took it while editing, e.g. because a popup opened.
      * Begin again for IME to recover, ending first as #textedit_ime_begin does. */
-    WM_window_IME_end(win);
+    WM_window_IME_end_if_needed(win);
     WM_window_IME_begin(win, x, y, 0, 0, bke::wmIMEOwnerType::Button);
   }
 }
@@ -4662,7 +4663,7 @@ static void numedit_begin_set_values(Button *but, HandleButtonData *data)
 static void numedit_begin(Button *but, HandleButtonData *data)
 {
 #ifdef WITH_INPUT_IME
-  WM_window_IME_end(data->window);
+  WM_window_IME_end_if_needed(data->window);
 #endif
 
   if (but->type == ButtonType::Curve) {
@@ -8127,7 +8128,7 @@ static bool numedit_but_COLORBAND(
   CLAMP(data->dragcbd->pos, 0.0f, 1.0f);
 
   BKE_colorband_update_sort(data->coba);
-  data->dragcbd = data->coba->data + data->coba->cur; /* because qsort */
+  data->dragcbd = data->coba->data + data->coba->cur; /* because `qsort` */
 
 #ifdef USE_CONT_MOUSE_CORRECT
   if (button_is_cursor_warp(but)) {
@@ -10151,6 +10152,27 @@ Button *region_active_but_prop_get(const ARegion *region,
   return activebut;
 }
 
+Button *region_active_but_dynoverride_target_prop_get(const ARegion *region,
+                                                      PointerRNA *r_ptr,
+                                                      PropertyRNA **r_prop,
+                                                      int *r_index)
+{
+  Button *activebut = region_active_but_get(region);
+
+  if (activebut && activebut->rnapoin.data) {
+    *r_ptr = activebut->dynoverride_target.rnapoin;
+    *r_prop = activebut->dynoverride_target.rnaprop;
+    *r_index = activebut->dynoverride_target.rnaindex;
+  }
+  else {
+    *r_ptr = {};
+    *r_prop = nullptr;
+    *r_index = 0;
+  }
+
+  return activebut;
+}
+
 Button *context_active_but_prop_get(const bContext *C,
                                     PointerRNA *r_ptr,
                                     PropertyRNA **r_prop,
@@ -10158,6 +10180,16 @@ Button *context_active_but_prop_get(const bContext *C,
 {
   ARegion *region_popup = CTX_wm_region_popup(C);
   return region_active_but_prop_get(
+      region_popup ? region_popup : CTX_wm_region(C), r_ptr, r_prop, r_index);
+}
+
+Button *context_active_but_dynoverride_target_prop_get(const bContext *C,
+                                                       PointerRNA *r_ptr,
+                                                       PropertyRNA **r_prop,
+                                                       int *r_index)
+{
+  ARegion *region_popup = CTX_wm_region_popup(C);
+  return region_active_but_dynoverride_target_prop_get(
       region_popup ? region_popup : CTX_wm_region(C), r_ptr, r_prop, r_index);
 }
 
@@ -10252,7 +10284,7 @@ void context_update_anim_flag(const bContext *C)
     for (Block &block : region->runtime->uiblocks) {
       for (Button &but : block.buttons()) {
         button_anim_flag(&but, &anim_eval_context);
-        button_override_flag(CTX_data_main(C), &but);
+        button_override_flag(but);
         if (button_is_decorator(&but)) {
           button_anim_decorate_update_from_flag(static_cast<ButtonDecorator *>(&but));
         }
@@ -11898,7 +11930,9 @@ static int handle_menu_event(bContext *C,
             if (dy != 0.0f) {
               menu_scroll_apply_offset_y(region, block, dy);
 
-              if (but) {
+              /* Keep highlighted button active, othetwise it flickers every redraw during trackpad
+               * scrolling, see: #110834. */
+              if (but && but->active->state != BUTTON_STATE_HIGHLIGHT) {
                 but->active->cancel = true;
                 button_activate_exit(C, but, but->active, false, false);
               }

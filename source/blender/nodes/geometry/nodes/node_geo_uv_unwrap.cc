@@ -13,7 +13,7 @@ namespace blender::nodes::node_geo_uv_unwrap_cc {
 
 NODE_STORAGE_FUNCS(NodeGeometryUVUnwrap)
 
-static EnumPropertyItem method_items[] = {
+static const EnumPropertyItem method_items[] = {
     {GEO_NODE_UV_UNWRAP_METHOD_ANGLE_BASED,
      "ANGLE_BASED",
      0,
@@ -31,7 +31,6 @@ static EnumPropertyItem method_items[] = {
      N_("Minimum Stretch"),
      N_("Uses SLIM (Scalable Locally Injective Mapping). Minimizes distortion in areas and "
         "angles.")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -202,9 +201,9 @@ class UnwrapFieldInput final : public bke::MeshFieldInput {
   {
   }
 
-  GVArray get_varray_for_context(const Mesh &mesh,
-                                 const AttrDomain domain,
-                                 const IndexMask & /*mask*/) const final
+  fn::FieldInputValues get_values_for_context(const Mesh &mesh,
+                                              const AttrDomain domain,
+                                              const IndexMask & /*mask*/) const final
   {
     return construct_uv_gvarray(
         mesh, selection_, seam_, fill_holes_, margin_, method_, iterations_, no_flip_, domain);
@@ -255,8 +254,10 @@ static void node_register()
   ntype.enum_name_legacy = "UV_UNWRAP";
   ntype.nclass = NODE_CLASS_CONVERTER;
   ntype.initfunc = node_init;
-  bke::node_type_storage(
-      ntype, "NodeGeometryUVUnwrap", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeGeometryUVUnwrap",
+                         node_free_standard_storage<NodeGeometryUVUnwrap>,
+                         node_copy_standard_storage<NodeGeometryUVUnwrap>);
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
   bke::node_register_type(ntype);

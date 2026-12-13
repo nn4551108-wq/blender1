@@ -15,7 +15,7 @@ namespace blender::nodes::node_geo_merge_by_distance_cc {
 
 NODE_STORAGE_FUNCS(NodeGeometryMergeByDistance)
 
-static EnumPropertyItem mode_items[] = {
+static const EnumPropertyItem mode_items[] = {
     {GEO_NODE_MERGE_BY_DISTANCE_MODE_ALL,
      "ALL",
      0,
@@ -26,7 +26,6 @@ static EnumPropertyItem mode_items[] = {
      0,
      N_("Connected"),
      N_("Only merge mesh vertices along existing edges. This method can be much faster")},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void node_declare(NodeDeclarationBuilder &b)
@@ -156,8 +155,8 @@ static void node_register()
   ntype.initfunc = node_init;
   bke::node_type_storage(ntype,
                          "NodeGeometryMergeByDistance",
-                         node_free_standard_storage,
-                         node_copy_standard_storage);
+                         node_free_standard_storage<NodeGeometryMergeByDistance>,
+                         node_copy_standard_storage<NodeGeometryMergeByDistance>);
   ntype.declare = node_declare;
   ntype.geometry_node_execute = node_geo_exec;
   bke::node_register_type(ntype);

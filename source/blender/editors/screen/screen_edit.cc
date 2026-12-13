@@ -1178,7 +1178,7 @@ void ED_screen_set_active_region(bContext *C, wmWindow *win, const int xy[2])
 
 #ifdef WITH_INPUT_IME
   if (region_prev != screen->active_region) {
-    WM_window_IME_region_refresh(win, area, screen->active_region);
+    WM_window_IME_region_refresh(win, area, screen->active_region, false);
   }
 #endif
 }
@@ -1262,6 +1262,7 @@ static void screen_global_area_refresh(wmWindow *win,
 
   if (area) {
     screen_area_set_geometry_rect(area, rect);
+    screen->do_refresh = true;
   }
   else {
     area = screen_area_create_with_geometry(&win->global_areas, rect, space_type);

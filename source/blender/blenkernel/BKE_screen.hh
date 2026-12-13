@@ -145,6 +145,9 @@ struct SpaceType {
   /** Called after the regions of this area are redrawn. */
   void (*draw_post)(const bContext *C, ScrArea *area);
 
+  /** Called just after the area switched to this space type. */
+  void (*on_show)(ScrArea *area);
+
   /** After a spacedata copy, an init should result in exact same situation. */
   SpaceLink *(*duplicate)(SpaceLink *sl);
 
@@ -173,7 +176,7 @@ struct SpaceType {
 
   int (*space_subtype_get)(ScrArea *area);
   void (*space_subtype_set)(ScrArea *area, int value);
-  void (*space_subtype_item_extend)(bContext *C, EnumPropertyItem **item, int *totitem);
+  void (*space_subtype_item_extend)(bContext *C, Vector<EnumPropertyItem> &items);
 
   /** Return a custom name, based on subtype or other reason. */
   StringRefNull (*space_name_get)(const ScrArea *area);
