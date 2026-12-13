@@ -17,6 +17,7 @@
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_vector_types.hh"
 #include "BLI_set.hh"
+#include "BLI_span.hh"
 
 #include "DNA_customdata_types.h" /* for eCustomDataType */
 #include "DNA_image_types.h"
@@ -30,6 +31,7 @@ namespace blender {
 struct GHash;
 struct GPUMaterial;
 struct GPUInput;
+struct GPUNodeGraph;
 struct GPUNodeLink;
 struct GPUNodeStack;
 struct GPUPass;
@@ -407,6 +409,13 @@ const GPUUniformAttrList *GPU_material_uniform_attributes(const GPUMaterial *mat
 /* TODO: Move to its own header. */
 
 /**
+ * Returns the opaque intermediate shader node graph owned by #material.
+ * Generic graph construction functions operate on #GPUNodeGraph directly without requiring
+ * material-specific state.
+ */
+GPUNodeGraph &GPU_material_node_graph(GPUMaterial &material);
+
+/**
  * Held type matches GPUType when the socket stores a constant.
  * Otherwise, std::monostate is used as a placeholder.
  */
@@ -621,6 +630,33 @@ struct GPUCodegenOutput {
 
 GPUNodeLink *GPU_shading_data();
 GPUNodeLink *GPU_kernel_globals();
+
+/* Value-owned constant and uniform links (preferred over raw-pointer overloads). */
+GPUNodeLink *GPU_constant(float value);
+GPUNodeLink *GPU_constant(const float2 &value);
+GPUNodeLink *GPU_constant(const float3 &value);
+GPUNodeLink *GPU_constant(const float4 &value);
+GPUNodeLink *GPU_constant(const float3x3 &value);
+GPUNodeLink *GPU_constant(const float4x4 &value);
+GPUNodeLink *GPU_constant(int value);
+GPUNodeLink *GPU_constant(const int2 &value);
+GPUNodeLink *GPU_constant(const int3 &value);
+GPUNodeLink *GPU_constant(const int4 &value);
+GPUNodeLink *GPU_constant(bool value);
+
+GPUNodeLink *GPU_uniform(float value);
+GPUNodeLink *GPU_uniform(const float2 &value);
+GPUNodeLink *GPU_uniform(const float3 &value);
+GPUNodeLink *GPU_uniform(const float4 &value);
+GPUNodeLink *GPU_uniform(const float3x3 &value);
+GPUNodeLink *GPU_uniform(const float4x4 &value);
+GPUNodeLink *GPU_uniform(int value);
+GPUNodeLink *GPU_uniform(const int2 &value);
+GPUNodeLink *GPU_uniform(const int3 &value);
+GPUNodeLink *GPU_uniform(const int4 &value);
+GPUNodeLink *GPU_uniform(bool value);
+
+/* Legacy raw-pointer overloads (kept temporarily during caller migration). */
 GPUNodeLink *GPU_constant(const float *num);
 GPUNodeLink *GPU_uniform(const float *num);
 GPUNodeLink *GPU_constant(const int *num);
@@ -629,6 +665,23 @@ GPUNodeLink *GPU_constant(const bool *num);
 GPUNodeLink *GPU_uniform(const bool *num);
 GPUNodeLink *GPU_constant(const GPUNodeStack &stack);
 GPUNodeLink *GPU_uniform(const GPUNodeStack &stack);
+
+/* Non-variadic graph building API decoupled from #GPUMaterial. */
+bool GPU_node_graph_link(GPUNodeGraph &graph,
+                         const char *name,
+                         Span<GPUNodeLink *> inputs,
+                         Span<GPUNodeLink **> outputs = {});
+bool GPU_node_graph_stack_link(GPUNodeGraph &graph,
+                               const bNode *bnode,
+                               const char *name,
+                               GPUNodeStack *in,
+                               GPUNodeStack *out,
+                               Span<GPUNodeLink *> extra_inputs = {},
+                               Span<GPUNodeLink **> extra_outputs = {});
+GPUNodeLink *GPU_node_graph_attribute(GPUNodeGraph &graph,
+                                      eCustomDataType type,
+                                      const char *name);
+void GPU_node_graph_add_output_composite(GPUNodeGraph &graph, GPUNodeLink *link);
 GPUNodeLink *GPU_attribute(GPUMaterial *mat, eCustomDataType type, const char *name);
 /**
  * Add a GPU attribute that refers to the default color attribute on a geometry.

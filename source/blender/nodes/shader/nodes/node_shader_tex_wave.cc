@@ -108,20 +108,19 @@ static int node_shader_gpu_tex_wave(GPUMaterial *mat,
   node_shader_gpu_tex_mapping(mat, node, in, out);
 
   NodeTexWave *tex = static_cast<NodeTexWave *>(node->storage);
-  float wave_type = tex->wave_type;
-  float bands_direction = tex->bands_direction;
-  float rings_direction = tex->rings_direction;
-  float wave_profile = tex->wave_profile;
+  GPUNodeGraph &graph = GPU_material_node_graph(*mat);
 
-  return GPU_stack_link(mat,
-                        node,
-                        "node_tex_wave",
-                        in,
-                        out,
-                        GPU_constant(&wave_type),
-                        GPU_constant(&bands_direction),
-                        GPU_constant(&rings_direction),
-                        GPU_constant(&wave_profile));
+  return GPU_node_graph_stack_link(graph,
+                                   node,
+                                   "node_tex_wave",
+                                   in,
+                                   out,
+                                   {
+                                       GPU_constant(float(tex->wave_type)),
+                                       GPU_constant(float(tex->bands_direction)),
+                                       GPU_constant(float(tex->rings_direction)),
+                                       GPU_constant(float(tex->wave_profile)),
+                                   });
 }
 
 class WaveFunction : public mf::MultiFunction {
@@ -372,8 +371,10 @@ void register_node_type_sh_tex_wave()
   ntype.draw_buttons = file_ns::node_shader_buts_tex_wave;
   ntype.default_width = bke::NodeWidth::_160;
   ntype.initfunc = file_ns::node_shader_init_tex_wave;
-  bke::node_type_storage(
-      ntype, "NodeTexWave", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeTexWave",
+                         node_free_standard_storage<NodeTexWave>,
+                         node_copy_standard_storage<NodeTexWave>);
   ntype.gpu_fn = file_ns::node_shader_gpu_tex_wave;
   ntype.build_multi_function = file_ns::sh_node_wave_tex_build_multi_function;
   ntype.materialx_fn = file_ns::node_shader_materialx;
