@@ -2951,10 +2951,9 @@ static eHandlerActionFlag wm_handler_fileselect_do(bContext *C,
             continue;
           }
 
-          if (file_area->full) {
-            /* Users should not be able to maximize/full-screen an area in a temporary screen.
-             * So if there's a maximized file browser in a temporary screen,
-             * it was likely opened by #EVT_FILESELECT_FULL_OPEN. */
+          if (file_area->spacedata.first()->link_flag & SPACE_FLAG_TYPE_TEMPORARY) {
+            /* A maximized file browser opened by #EVT_FILESELECT_FULL_OPEN, on top of another
+             * editor in a temporary screen. Unlike a file browser window in Focus Mode. */
             continue;
           }
 
