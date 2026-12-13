@@ -408,6 +408,12 @@ class AttributeIter {
    * example, when an attribute is stored as a vertex group).
    */
   std::optional<GList::StorageType> storage_type;
+  /**
+   * The stored values, set together with #storage_type. Unlike #get, this doesn't read back values
+   * stored on the GPU, so it can be used to share the storage. It references the attribute in the
+   * geometry, so it's only valid until the attributes are changed; copy the list to keep it.
+   */
+  const GList *data = nullptr;
   bool is_builtin = false;
   mutable const AttributeAccessor *accessor = nullptr;
 
