@@ -656,18 +656,16 @@ static std::optional<gpu_field::ShaderFunctionCall> get_gpu_function_call(const 
 
 void nodes::gpu_field::add_vector_math_gpu_functions(StaticFunctionsGPUBuilder &builder)
 {
-  for (const EnumPropertyItem *item = rna_enum_node_vec_math_items; item->identifier != nullptr;
-       item++)
-  {
-    if (item->identifier[0] == '\0') {
+  for (const EnumPropertyItem &item : rna_enum_node_vec_math_items) {
+    if (item.identifier == nullptr || item.identifier[0] == '\0') {
       continue;
     }
     std::optional<ShaderFunctionCall> call = node_shader_vector_math_cc::get_gpu_function_call(
-        item->value);
+        item.value);
     if (!call) {
       continue;
     }
-    const FloatMathOperationInfo &info = *get_float3_math_operation_info(item->value);
+    const FloatMathOperationInfo &info = *get_float3_math_operation_info(item.value);
     builder.add(fn::multi_function::registry::lookup(info.multi_function_name), std::move(*call));
   }
 }

@@ -44,21 +44,28 @@ static GPUType gpu_type_from_data_type(const mf::DataType data_type)
   return GPU_NONE;
 }
 
-/** Material library function that makes a constant usable as a link, see #GPU_link. */
-static const char *set_function_for_gpu_type(const GPUType type)
+/** Value-owned zero constant for unused shader function parameters. */
+static GPUNodeLink *zero_constant_for_gpu_type(const GPUType type)
 {
   switch (type) {
     case GPU_FLOAT:
-      return "set_value";
+      return GPU_constant(0.0f);
     case GPU_VEC3:
-      return "set_rgb";
+      return GPU_constant(float3(0.0f));
     case GPU_VEC4:
-      return "set_rgba";
+      return GPU_constant(float4(0.0f));
     case GPU_INT:
-      return "set_int";
+      return GPU_constant(0);
+    case GPU_BOOL:
+      return GPU_constant(false);
     default:
       return nullptr;
   }
+}
+
+static bool gpu_type_supports_zero_constant(const GPUType type)
+{
+  return ELEM(type, GPU_FLOAT, GPU_VEC3, GPU_VEC4, GPU_INT, GPU_BOOL);
 }
 
 /**
@@ -84,7 +91,7 @@ static bool call_matches_signature(const mf::MultiFunction &fn, const ShaderFunc
   Array<int> input_uses(input_params.size(), 0);
   for (const ShaderFunctionCall::Input &input : call.inputs) {
     if (input.kind == ShaderFunctionCall::Input::Kind::Unused &&
-        !set_function_for_gpu_type(input.type))
+        !gpu_type_supports_zero_constant(input.type))
     {
       return false;
     }
@@ -120,56 +127,52 @@ static bool call_matches_signature(const mf::MultiFunction &fn, const ShaderFunc
 
 bool link_shader_function(const ShaderFunctionCall &call, MultiFunctionGPULinkParams &params)
 {
-  /* Like the GPU functions of shader nodes, the shader function is linked with node stacks, which
-   * are only used during the call. Every input is linked, so no node is needed for the values of
-   * unlinked sockets. */
-  Array<GPUNodeStack> in(call.inputs.size() + 1);
-  Array<GPUNodeStack> out(call.outputs.size() + 1);
-  in.last().end = true;
-  out.last().end = true;
-  for (const int i : call.inputs.index_range()) {
-    const ShaderFunctionCall::Input &input = call.inputs[i];
-    GPUNodeStack &stack = in[i];
-    stack.type = input.type;
-    switch (input.kind) {
-      case ShaderFunctionCall::Input::Kind::Parameter:
-        stack.link = params.inputs[input.index];
-        stack.hasinput = true;
-        break;
-      case ShaderFunctionCall::Input::Kind::Unused:
-        /* A set function makes the zero constant usable like a link, like for the unavailable
-         * sockets of nodes. */
-        stack.value = GPU_node_stack_default_value(stack.type);
-        GPU_link(params.material,
-                 set_function_for_gpu_type(stack.type),
-                 GPU_constant(stack),
-                 &stack.link);
-        break;
-      case ShaderFunctionCall::Input::Kind::Constant:
-        stack.link = GPU_constant(&input.value);
-        break;
-    }
-    if (!stack.link) {
+  /* Validate all parameter links before allocating temporary constant links to avoid leaking
+   * earlier temporaries on early return. */
+  for (const ShaderFunctionCall::Input &input : call.inputs) {
+    if (input.kind == ShaderFunctionCall::Input::Kind::Parameter &&
+        params.inputs[input.index] == nullptr)
+    {
       return false;
     }
   }
-  for (const int i : call.outputs.index_range()) {
-    out[i].type = call.outputs[i].type;
-    out[i].hasoutput = call.outputs[i].index != -1;
+
+  Vector<GPUNodeLink *, 12> inputs;
+  inputs.reserve(call.inputs.size());
+  for (const ShaderFunctionCall::Input &input : call.inputs) {
+    GPUNodeLink *link = nullptr;
+    switch (input.kind) {
+      case ShaderFunctionCall::Input::Kind::Parameter:
+        link = params.inputs[input.index];
+        break;
+      case ShaderFunctionCall::Input::Kind::Unused:
+        link = zero_constant_for_gpu_type(input.type);
+        break;
+      case ShaderFunctionCall::Input::Kind::Constant:
+        link = GPU_constant(input.value);
+        break;
+    }
+    BLI_assert(link != nullptr);
+    inputs.append(link);
   }
-  const bool same_inputs = call.same_inputs_name && call.inputs.size() >= 2 &&
-                           in[0].link == in[1].link;
-  if (!GPU_stack_link(params.material,
-                      nullptr,
-                      same_inputs ? call.same_inputs_name : call.name,
-                      in.data(),
-                      out.data()))
+
+  Array<GPUNodeLink *> out_links(call.outputs.size(), nullptr);
+  Vector<GPUNodeLink **, 8> outputs;
+  outputs.reserve(call.outputs.size());
+  for (const int i : call.outputs.index_range()) {
+    outputs.append(&out_links[i]);
+  }
+
+  const bool same_inputs = call.same_inputs_name && inputs.size() >= 2 && inputs[0] == inputs[1];
+  if (!GPU_node_graph_link(
+          params.graph, same_inputs ? call.same_inputs_name : call.name, inputs, outputs))
   {
     return false;
   }
+
   for (const int i : call.outputs.index_range()) {
     if (call.outputs[i].index != -1) {
-      params.outputs[call.outputs[i].index] = out[i].link;
+      params.outputs[call.outputs[i].index] = out_links[i];
     }
   }
   return true;
@@ -211,11 +214,11 @@ static void add_conversion_gpu_functions(StaticFunctionsGPUBuilder &builder)
               [](MultiFunctionGPULinkParams &params) {
                 float3 luminance_coefficients;
                 IMB_colormanagement_get_luminance_coefficients(luminance_coefficients);
-                return GPU_link(params.material,
-                                "color_to_float",
-                                params.inputs[0],
-                                GPU_constant(luminance_coefficients),
-                                &params.outputs[0]);
+                return GPU_node_graph_link(
+                    params.graph,
+                    "color_to_float",
+                    {params.inputs[0], GPU_constant(luminance_coefficients)},
+                    {&params.outputs[0]});
               });
 }
 

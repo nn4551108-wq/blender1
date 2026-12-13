@@ -35,9 +35,9 @@
 
 namespace blender::nodes::gpu_field {
 
-/** The links of one call of a multi-function in the graph of a GPU material. */
+/** The links of one call of a multi-function in a #GPUNodeGraph. */
 struct MultiFunctionGPULinkParams {
-  GPUMaterial *material;
+  GPUNodeGraph &graph;
   /** The link of every input parameter, in the order of the signature. */
   Span<GPUNodeLink *> inputs;
   /** The link of every output parameter, in the order of the signature, to be set. */

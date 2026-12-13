@@ -478,13 +478,13 @@ static bool operation_supports_gpu(const int operation)
 
 void nodes::gpu_field::add_math_gpu_functions(StaticFunctionsGPUBuilder &builder)
 {
-  for (const EnumPropertyItem *item = rna_enum_node_math_items; item->identifier != nullptr;
-       item++)
-  {
-    if (item->identifier[0] == '\0' || !node_shader_math_cc::operation_supports_gpu(item->value)) {
+  for (const EnumPropertyItem &item : rna_enum_node_math_items) {
+    if (item.identifier == nullptr || item.identifier[0] == '\0' ||
+        !node_shader_math_cc::operation_supports_gpu(item.value))
+    {
       continue;
     }
-    const FloatMathOperationInfo *info = get_float_math_operation_info(item->value);
+    const FloatMathOperationInfo *info = get_float_math_operation_info(item.value);
     if (!info || info->shader_name.is_empty()) {
       continue;
     }
