@@ -81,13 +81,6 @@ struct LineartIsecSingle {
   LineartTriangle *tri1, *tri2;
 };
 
-static void lineart_bounding_area_link_edge(LineartData *ld,
-                                            LineartBoundingArea *root_ba,
-                                            LineartEdge *e);
-
-static bool lineart_get_edge_bounding_areas(
-    LineartData *ld, LineartEdge *e, int *rowbegin, int *rowend, int *colbegin, int *colend);
-
 static bool lineart_triangle_edge_image_space_occlusion(const LineartTriangle *tri,
                                                         const LineartEdge *e,
                                                         const double *override_camera_loc,
@@ -4182,108 +4175,28 @@ static void lineart_free_bounding_area_memories(LineartData *ld)
   }
 }
 
-static void lineart_bounding_area_link_edge(LineartData *ld,
-                                            LineartBoundingArea *root_ba,
-                                            LineartEdge *e)
-{
-  if (root_ba->child == nullptr) {
-    lineart_bounding_area_line_add(root_ba, e);
-  }
-  else {
-    if (lineart_bounding_area_edge_intersect(
-            ld, e->v1->fbcoord, e->v2->fbcoord, &root_ba->child[0]))
-    {
-      lineart_bounding_area_link_edge(ld, &root_ba->child[0], e);
-    }
-    if (lineart_bounding_area_edge_intersect(
-            ld, e->v1->fbcoord, e->v2->fbcoord, &root_ba->child[1]))
-    {
-      lineart_bounding_area_link_edge(ld, &root_ba->child[1], e);
-    }
-    if (lineart_bounding_area_edge_intersect(
-            ld, e->v1->fbcoord, e->v2->fbcoord, &root_ba->child[2]))
-    {
-      lineart_bounding_area_link_edge(ld, &root_ba->child[2], e);
-    }
-    if (lineart_bounding_area_edge_intersect(
-            ld, e->v1->fbcoord, e->v2->fbcoord, &root_ba->child[3]))
-    {
-      lineart_bounding_area_link_edge(ld, &root_ba->child[3], e);
-    }
-  }
-}
-
+/* Chaining only looks for edges at their endpoints. Use the same tile lookup as chaining
+ * so that endpoints on tile boundaries are assigned to the same leaf. */
 static void lineart_main_link_lines(LineartData *ld)
 {
   LRT_ITER_ALL_LINES_BEGIN
   {
-    int r1, r2, c1, c2, row, col;
-    if (lineart_get_edge_bounding_areas(ld, e, &r1, &r2, &c1, &c2)) {
-      for (row = r1; row != r2 + 1; row++) {
-        for (col = c1; col != c2 + 1; col++) {
-          lineart_bounding_area_link_edge(
-              ld, &ld->qtree.initials[row * ld->qtree.count_x + col], e);
-        }
-      }
+    if (e->min_occ > ld->conf.max_occlusion_level || !e->v1 || !e->v2) {
+      continue;
+    }
+
+    LineartBoundingArea *ba1 = MOD_lineart_get_bounding_area(
+        ld, e->v1->fbcoord[0], e->v1->fbcoord[1]);
+    LineartBoundingArea *ba2 = MOD_lineart_get_bounding_area(
+        ld, e->v2->fbcoord[0], e->v2->fbcoord[1]);
+    if (ba1) {
+      lineart_bounding_area_line_add(ba1, e);
+    }
+    if (ba2 && ba2 != ba1) {
+      lineart_bounding_area_line_add(ba2, e);
     }
   }
   LRT_ITER_ALL_LINES_END
-}
-
-static void lineart_main_remove_unused_lines_recursive(LineartBoundingArea *ba,
-                                                       uint8_t max_occlusion)
-{
-  if (ba->child) {
-    for (int i = 0; i < 4; i++) {
-      lineart_main_remove_unused_lines_recursive(&ba->child[i], max_occlusion);
-    }
-    return;
-  }
-
-  if (!ba->line_count) {
-    return;
-  }
-
-  int usable_count = 0;
-  for (int i = 0; i < ba->line_count; i++) {
-    LineartEdge *e = ba->linked_lines[i];
-    if (e->min_occ > max_occlusion) {
-      continue;
-    }
-    usable_count++;
-  }
-
-  if (!usable_count) {
-    ba->line_count = 0;
-    return;
-  }
-
-  LineartEdge **new_array = MEM_new_array_zeroed<LineartEdge *>(usable_count,
-                                                                "cleaned lineart edge array");
-
-  int new_i = 0;
-  for (int i = 0; i < ba->line_count; i++) {
-    LineartEdge *e = ba->linked_lines[i];
-    if (e->min_occ > max_occlusion) {
-      continue;
-    }
-    new_array[new_i] = e;
-    new_i++;
-  }
-
-  MEM_delete(ba->linked_lines);
-  ba->linked_lines = new_array;
-  ba->max_line_count = ba->line_count = usable_count;
-}
-
-static void lineart_main_remove_unused_lines_from_tiles(LineartData *ld)
-{
-  for (int row = 0; row < ld->qtree.count_y; row++) {
-    for (int col = 0; col < ld->qtree.count_x; col++) {
-      lineart_main_remove_unused_lines_recursive(
-          &ld->qtree.initials[row * ld->qtree.count_x + col], ld->conf.max_occlusion_level);
-    }
-  }
 }
 
 static bool lineart_get_triangle_bounding_areas(
@@ -4318,51 +4231,6 @@ static bool lineart_get_triangle_bounding_areas(
   }
   *colbegin = std::max(*colbegin, 0);
   *rowbegin = std::max(*rowbegin, 0);
-
-  return true;
-}
-
-static bool lineart_get_edge_bounding_areas(
-    LineartData *ld, LineartEdge *e, int *rowbegin, int *rowend, int *colbegin, int *colend)
-{
-  double sp_w = ld->qtree.tile_width, sp_h = ld->qtree.tile_height;
-  double b[4];
-
-  if (!e->v1 || !e->v2) {
-    return false;
-  }
-
-  if (e->v1->fbcoord[0] != e->v1->fbcoord[0] || e->v2->fbcoord[0] != e->v2->fbcoord[0]) {
-    return false;
-  }
-
-  b[0] = std::min(e->v1->fbcoord[0], e->v2->fbcoord[0]);
-  b[1] = std::max(e->v1->fbcoord[0], e->v2->fbcoord[0]);
-  b[2] = std::min(e->v1->fbcoord[1], e->v2->fbcoord[1]);
-  b[3] = std::max(e->v1->fbcoord[1], e->v2->fbcoord[1]);
-
-  if (b[0] > 1 || b[1] < -1 || b[2] > 1 || b[3] < -1) {
-    return false;
-  }
-
-  (*colbegin) = int((b[0] + 1.0) / sp_w);
-  (*colend) = int((b[1] + 1.0) / sp_w);
-  (*rowend) = ld->qtree.count_y - int((b[2] + 1.0) / sp_h) - 1;
-  (*rowbegin) = ld->qtree.count_y - int((b[3] + 1.0) / sp_h) - 1;
-
-  /* It's possible that the line stretches too much out to the side, resulting negative value. */
-  if ((*rowend) < (*rowbegin)) {
-    (*rowend) = ld->qtree.count_y - 1;
-  }
-
-  if ((*colend) < (*colbegin)) {
-    (*colend) = ld->qtree.count_x - 1;
-  }
-
-  CLAMP((*colbegin), 0, ld->qtree.count_x - 1);
-  CLAMP((*rowbegin), 0, ld->qtree.count_y - 1);
-  CLAMP((*colend), 0, ld->qtree.count_x - 1);
-  CLAMP((*rowend), 0, ld->qtree.count_y - 1);
 
   return true;
 }
@@ -4430,8 +4298,8 @@ static LineartBoundingArea *lineart_get_bounding_area(LineartData *ld, double x,
 
 LineartBoundingArea *MOD_lineart_get_bounding_area(LineartData *ld, double x, double y)
 {
-  LineartBoundingArea *ba;
-  if ((ba = MOD_lineart_get_parent_bounding_area(ld, x, y)) != nullptr) {
+  /* Only accept in-screen and non-NaN coordinates. */
+  if (x >= -1 && x <= 1 && y >= -1 && y <= 1) {
     return lineart_get_bounding_area(ld, x, y);
   }
   return nullptr;
@@ -5003,11 +4871,6 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
    * adjacent info. */
   lineart_main_bounding_areas_connect_post(ld);
 
-  /* Link lines to acceleration structure, this can only be done after perspective division, if
-   * we do it after triangles being added, the acceleration structure has already been
-   * subdivided, this way we do less list manipulations. */
-  lineart_main_link_lines(ld);
-
   /* "intersection_only" is preserved for being called in a standalone fashion.
    * If so the data will already be available at the stage. Otherwise we do the occlusion and
    * chaining etc. */
@@ -5019,7 +4882,7 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
 
     lineart_main_make_enclosed_shapes(ld, shadow_rb);
 
-    lineart_main_remove_unused_lines_from_tiles(ld);
+    lineart_main_link_lines(ld);
 
     /* Chaining is all single threaded. See `lineart_chain.cc`.
      * In this particular call, only lines that are geometrically connected (share the _exact_
