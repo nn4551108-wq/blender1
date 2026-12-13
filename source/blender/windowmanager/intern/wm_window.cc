@@ -552,6 +552,17 @@ void wm_window_close(bContext *C, wmWindowManager *wm, wmWindow *win)
     Main *bmain = CTX_data_main(C);
 
     BLI_assert(BKE_workspace_layout_screen_get(layout) == screen);
+
+    /* A maximized area or Focus Mode keeps the screen to restore, delete it too. */
+    for (ScrArea &area : screen->areabase) {
+      if (area.full) {
+        if (WorkSpaceLayout *layout_full = BKE_workspace_layout_find(workspace, area.full)) {
+          BKE_workspace_layout_remove(bmain, workspace, layout_full);
+        }
+        break;
+      }
+    }
+
     BKE_workspace_layout_remove(bmain, workspace, layout);
     WM_event_add_notifier(C, NC_SCREEN | ND_LAYOUTDELETE, nullptr);
   }
