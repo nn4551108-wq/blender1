@@ -6,8 +6,6 @@
  * \ingroup bke
  */
 
-#include <atomic>
-
 #include "CLG_log.h"
 
 #include "BLI_generic_array.hh"
@@ -140,8 +138,6 @@ const GList::ArrayData *GList::GPUArrayOwner::cached_cpu_array() const
   if (!cpu_array_mutex_.is_cached()) {
     return nullptr;
   }
-  /* Synchronize with filling the cache on another thread. */
-  std::atomic_thread_fence(std::memory_order_acquire);
   return &cpu_array_;
 }
 
