@@ -65,10 +65,7 @@ class MTLVertBuf : public VertBuf {
   void flag_used();
 
   bool update_sub(uint start, uint len, const void *data) override;
-  void copy_sub(VertBuf &source_buf,
-                uint source_first_vertex,
-                uint dest_first_vertex,
-                uint vertex_len) override;
+  void copy_sub(VertBuf &source_buf, Span<VertBufCopyRange> ranges) override;
 
   bool read(void *data) const override;
 

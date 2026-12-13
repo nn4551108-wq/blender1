@@ -158,14 +158,18 @@ static void node_rna(StructRNA *srna)
                     rna_enum_node_socket_data_type_items,
                     NOD_storage_enum_accessors(socket_type),
                     SOCK_FLOAT,
-                    [](bContext * /*C*/, PointerRNA *ptr, PropertyRNA * /*prop*/, bool *r_free) {
-                      *r_free = true;
+                    [](bContext * /*C*/,
+                       PointerRNA *ptr,
+                       PropertyRNA * /*prop*/,
+                       Vector<EnumPropertyItem> &r_items) -> Span<EnumPropertyItem> {
                       const bNodeTree &ntree = *id_cast<const bNodeTree *>(ptr->owner_id);
-                      return enum_items_filter(rna_enum_node_socket_data_type_items,
-                                               [&](const EnumPropertyItem &item) -> bool {
-                                                 return socket_type_supported_in_bundle(
-                                                     eNodeSocketDatatype(item.value), ntree.type);
-                                               });
+                      return enum_items_filter(
+                          rna_enum_node_socket_data_type_items,
+                          [&](const EnumPropertyItem &item) -> bool {
+                            return socket_type_supported_in_bundle(eNodeSocketDatatype(item.value),
+                                                                   ntree.type);
+                          },
+                          r_items);
                     });
   RNA_def_node_enum(srna,
                     "structure_type",
@@ -189,8 +193,10 @@ static void node_register()
   ntype.draw_buttons = node_layout;
   ntype.draw_buttons_ex = node_layout_ex;
   ntype.get_compositor_operation = get_compositor_operation;
-  bke::node_type_storage(
-      ntype, "NodeStoreBundleItem", node_free_standard_storage, node_copy_standard_storage);
+  bke::node_type_storage(ntype,
+                         "NodeStoreBundleItem",
+                         node_free_standard_storage<NodeStoreBundleItem>,
+                         node_copy_standard_storage<NodeStoreBundleItem>);
   bke::node_register_type(ntype);
 
   node_rna(ntype.rna_ext.srna);

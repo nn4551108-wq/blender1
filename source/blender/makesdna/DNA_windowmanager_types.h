@@ -100,7 +100,6 @@ enum eWM_OutlinerSyncSelectDirty : short {
   WM_OUTLINER_SYNC_SELECT_FROM_EDIT_BONE = (1 << 1),
   WM_OUTLINER_SYNC_SELECT_FROM_POSE_BONE = (1 << 2),
   WM_OUTLINER_SYNC_SELECT_FROM_SEQUENCE = (1 << 3),
-  WM_OUTLINER_SYNC_SELECT_FROM_COLLECTION = (1 << 4),
 };
 ENUM_OPERATORS(eWM_OutlinerSyncSelectDirty)
 
@@ -440,8 +439,10 @@ struct wmKeyMap {
   bool (*poll)(struct bContext *);
   bool (*poll_modal_item)(const struct wmOperator *op, int value) = {};
 
-  /** For modal, #EnumPropertyItem for now. */
+  /** For modal, #EnumPropertyItem array, see #WM_modalkeymap_items. */
   const void *modal_items = nullptr;
+  int modal_items_num = 0;
+  char _pad1[4] = {};
 };
 
 /**
