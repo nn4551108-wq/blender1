@@ -1,3 +1,4 @@
 Referenced by issue #150938, Black or glitching surfaces in eevee on vulkan
 Referenced by issue #150889, Debug build crash with file browser window
 Referenced by issue #150877, Showing overlays in 3d viewport immediately crashes Blender
+Referenced by issue #148939, Assertion: `!lines.contains(uint2(std::numeric_limits<uint32_t>::min()))` in edit mode
