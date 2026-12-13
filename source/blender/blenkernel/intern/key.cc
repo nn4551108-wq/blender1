@@ -42,6 +42,7 @@
 #include "BKE_curve.hh"
 #include "BKE_customdata.hh"
 #include "BKE_deform.hh"
+#include "BKE_dynamic_override.hh"
 #include "BKE_editmesh.hh"
 #include "BKE_global.hh"
 #include "BKE_idtype.hh"
@@ -75,9 +76,7 @@ static void shapekey_copy_data(Main * /*bmain*/,
   for (kb_src = key_src->block.first(), kb_dst = key_dst->block.first(); kb_dst;
        kb_src = kb_src->next, kb_dst = kb_dst->next)
   {
-    if (kb_dst->data) {
-      kb_dst->data = MEM_dupalloc_void(kb_dst->data);
-    }
+    kb_dst->data = BKE_keyblock_data_copy(*kb_src);
     if (kb_src == key_src->refkey) {
       key_dst->refkey = kb_dst;
     }
@@ -87,10 +86,8 @@ static void shapekey_copy_data(Main * /*bmain*/,
 static void shapekey_free_data(ID *id)
 {
   Key *key = id_cast<Key *>(id);
-  while (KeyBlock *kb = static_cast<KeyBlock *>(BLI_pophead(&key->block))) {
-    if (kb->data) {
-      MEM_delete_void(kb->data);
-    }
+  while (KeyBlock *kb = BLI_pophead(&key->block)) {
+    MEM_delete(static_cast<float3 *>(kb->data));
     MEM_delete(kb);
   }
 }
@@ -150,7 +147,7 @@ static void shapekey_blend_read_data(BlendDataReader *reader, ID *id)
   Key *key = id_cast<Key *>(id);
   BLO_read_struct_list(reader, KeyBlock, &(key->block));
 
-  BLO_read_struct(reader, KeyBlock, &key->refkey);
+  BLO_read_struct_multi_users(reader, KeyBlock, &key->refkey);
 
   for (KeyBlock &kb : key->block) {
     BLO_read_array_and_validate_size(
@@ -186,6 +183,7 @@ IDTypeInfo IDType_ID_KE = {
     .init_data = nullptr,
     .copy_data = shapekey_copy_data,
     .free_data = shapekey_free_data,
+    .sanitize_data = nullptr,
     .make_local = nullptr,
     .foreach_id = shapekey_foreach_id,
     .foreach_cache = nullptr,
@@ -218,10 +216,8 @@ struct WeightsArrayCache {
 
 void BKE_key_free_nolib(Key *key)
 {
-  while (KeyBlock *kb = static_cast<KeyBlock *>(BLI_pophead(&key->block))) {
-    if (kb->data) {
-      MEM_delete_void(kb->data);
-    }
+  while (KeyBlock *kb = BLI_pophead(&key->block)) {
+    MEM_delete(static_cast<float3 *>(kb->data));
     MEM_delete(kb);
   }
 }
@@ -1370,12 +1366,22 @@ KeyBlock *BKE_keyblock_duplicate(Key *key, KeyBlock *kb_src)
   BLI_assert(BLI_findindex(&key->block, kb_src) != -1);
   KeyBlock *kb_dst = BKE_keyblock_add(key, kb_src->name);
   kb_dst->totelem = kb_src->totelem;
-  kb_dst->data = MEM_dupalloc_void(kb_src->data);
+  kb_dst->data = BKE_keyblock_data_copy(*kb_src);
   BLI_remlink(&key->block, kb_dst);
   BLI_insertlinkafter(&key->block, kb_src, kb_dst);
   BKE_keyblock_copy_settings(kb_dst, kb_src);
   kb_dst->flag = kb_src->flag;
   return kb_dst;
+}
+
+float3 *BKE_keyblock_data_copy(const KeyBlock &kb)
+{
+  if (!kb.data) {
+    return nullptr;
+  }
+  float3 *data = MEM_new_array_uninitialized<float3>(size_t(kb.totelem), __func__);
+  std::copy_n(static_cast<const float3 *>(kb.data), kb.totelem, data);
+  return data;
 }
 
 KeyBlock *BKE_keyblock_add_ctime(Key *key, const char *name, const bool do_force)
@@ -1498,7 +1504,7 @@ void BKE_keyblock_convert_from_lattice(const Lattice *lt, KeyBlock *kb)
     return;
   }
 
-  MEM_SAFE_DELETE_VOID(kb->data);
+  MEM_delete(static_cast<float3 *>(kb->data));
 
   kb->data = MEM_new_array_uninitialized(size_t(tot), size_t(lt->key->elemsize), __func__);
   kb->totelem = tot;
@@ -1620,7 +1626,7 @@ void BKE_keyblock_convert_from_curve(const Curve *cu, KeyBlock *kb, const ListBa
     return;
   }
 
-  MEM_SAFE_DELETE_VOID(kb->data);
+  MEM_delete(static_cast<float3 *>(kb->data));
 
   kb->data = MEM_new_array_uninitialized(size_t(tot), size_t(cu->key->elemsize), __func__);
   kb->totelem = tot;
@@ -1687,7 +1693,7 @@ void BKE_keyblock_convert_from_mesh(const Mesh *mesh, const Key *key, KeyBlock *
     return;
   }
 
-  MEM_SAFE_DELETE_VOID(kb->data);
+  MEM_delete(static_cast<float3 *>(kb->data));
 
   kb->data = MEM_new_array_uninitialized(size_t(len), size_t(key->elemsize), __func__);
   kb->totelem = len;
@@ -1931,12 +1937,23 @@ void BKE_keyblock_rename(Main &bmain, Key *key, KeyBlock *kb, const char *newnam
                  offsetof(KeyBlock, name),
                  sizeof(kb->name));
 
-  /* Fix all the animation data which may link to this. */
+  /* Fix all the animation data and dynoverrides which may link to this. */
+  const std::string old_infix = RNA_path_name_to_infix(oldname);
+  const std::string new_infix = RNA_path_name_to_infix(kb->name);
   BKE_animdata_fix_paths(key->id,
                          "key_blocks",
-                         RNA_path_name_to_infix(oldname),
-                         RNA_path_name_to_infix(kb->name),
+                         old_infix,
+                         new_infix,
                          /*verify_paths=*/true,
                          bmain);
+  bke::dynoverride::fix_rna_paths_rename(bmain,
+                                         key->id,
+                                         "key_blocks",
+                                         old_infix,
+                                         new_infix,
+                                         0,
+                                         0,
+                                         /*verify_paths=*/true,
+                                         /*infix_is_name=*/false);
 }
 }  // namespace blender

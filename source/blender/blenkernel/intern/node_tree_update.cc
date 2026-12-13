@@ -412,10 +412,11 @@ struct NodeTreeRelations {
 enum class ShaderNodeAncestorFlags {
   None = 0u,
   ShaderMaterialOutput = 1u << 0,
-  /** Any other output node socket (AOV, Volume, Displacement...). */
-  OtherOutput = 1u << 1,
-  ShaderToRGB = 1u << 2,
-  LightAccumulationColor = 1u << 3,
+  AOVOutput = 1u << 1,
+  /** Any other output node socket (Volume, Displacement...). */
+  OtherOutput = 1u << 2,
+  ShaderToRGB = 1u << 3,
+  LightAccumulationColor = 1u << 4,
 };
 ENUM_OPERATORS(ShaderNodeAncestorFlags);
 
@@ -1105,10 +1106,14 @@ class NodeTreeMainUpdater {
             socket.display_shape = get_socket_shape(
                 socket, item.structure_type == NodeSocketInterfaceStructureType::Auto);
           }
+          bNodeSocket &socket = *node->output_by_identifier("Bundle"_ustr);
+          socket.display_shape = get_socket_shape(socket);
           break;
         }
         case NODE_SEPARATE_BUNDLE: {
           const auto &storage = *static_cast<const NodeSeparateBundle *>(node->storage);
+          bNodeSocket &socket = *node->input_by_identifier("Bundle"_ustr);
+          socket.display_shape = get_socket_shape(socket);
           for (const int i : IndexRange(storage.items_num)) {
             const NodeSeparateBundleItem &item = storage.items[i];
             bNodeSocket &socket = node->output_socket(i);
@@ -1140,10 +1145,14 @@ class NodeTreeMainUpdater {
             socket.display_shape = get_socket_shape(
                 socket, item.structure_type == NodeSocketInterfaceStructureType::Auto);
           }
+          bNodeSocket &socket = *node->output_by_identifier("Closure"_ustr);
+          socket.display_shape = get_socket_shape(socket);
           break;
         }
         case NODE_EVALUATE_CLOSURE: {
           const auto &storage = *static_cast<const NodeEvaluateClosure *>(node->storage);
+          bNodeSocket &socket = *node->input_by_identifier("Closure"_ustr);
+          socket.display_shape = get_socket_shape(socket);
           for (const int i : IndexRange(storage.input_items.items_num)) {
             const NodeEvaluateClosureInputItem &item = storage.input_items.items[i];
             bNodeSocket &socket = node->input_socket(i + 1);
@@ -1511,8 +1520,7 @@ class NodeTreeMainUpdater {
       if (ELEM(node->type_legacy,
                SH_NODE_OUTPUT_MATERIAL,
                SH_NODE_OUTPUT_WORLD,
-               SH_NODE_OUTPUT_LIGHT,
-               SH_NODE_OUTPUT_AOV))
+               SH_NODE_OUTPUT_LIGHT))
       {
         for (const bNodeSocket *socket : node->input_sockets()) {
           input_ancestors[socket->index_in_all_inputs()] =
@@ -1520,6 +1528,12 @@ class NodeTreeMainUpdater {
                socket->identifier_ustr() == "Surface"_ustr) ?
                   ShaderNodeAncestorFlags::ShaderMaterialOutput :
                   ShaderNodeAncestorFlags::OtherOutput;
+        }
+        continue;
+      }
+      if (node->type_legacy == SH_NODE_OUTPUT_AOV) {
+        for (const bNodeSocket *socket : node->input_sockets()) {
+          input_ancestors[socket->index_in_all_inputs()] = ShaderNodeAncestorFlags::AOVOutput;
         }
         continue;
       }
@@ -1536,9 +1550,12 @@ class NodeTreeMainUpdater {
       if (node->type_legacy == SH_NODE_SHADERTORGB) {
         node_flags |= ShaderNodeAncestorFlags::ShaderToRGB;
       }
-      else if (node->type_legacy == SH_NODE_LIGHT_ACCUMULATION) {
+      else if (ELEM(node->type_legacy,
+                    SH_NODE_LIGHT_ACCUMULATION,
+                    SH_NODE_LIGHT_ITER_INTERNAL_OUTPUT))
+      {
         /* Reset. We only care about what a lighting node reaches before passing through
-         * LightAccumulation. */
+         * LightAccumulation/LightIter. */
         node_flags = ShaderNodeAncestorFlags::None;
       }
 

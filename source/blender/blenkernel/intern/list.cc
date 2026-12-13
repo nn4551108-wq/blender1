@@ -6,8 +6,6 @@
  * \ingroup bke
  */
 
-#include <atomic>
-
 #include "CLG_log.h"
 
 #include "BLI_generic_array.hh"
@@ -39,7 +37,7 @@ GList::ArrayData GList::ArrayData::ForValue(const GPointer &value, const int64_t
   const void *value_ptr = value.get();
 
   /* Prefer `calloc` to zeroing after allocation since it is faster. */
-  if (memory_is_zero(value_ptr, type.size)) {
+  if (type.is_trivial && memory_is_zero(value_ptr, type.size)) {
     void *buffer = MEM_new_array_zeroed_aligned(size, type.size, type.alignment, __func__);
     return array_data_from_garray(GArray<>(type, buffer, size));
   }
@@ -140,8 +138,6 @@ const GList::ArrayData *GList::GPUArrayOwner::cached_cpu_array() const
   if (!cpu_array_mutex_.is_cached()) {
     return nullptr;
   }
-  /* Synchronize with filling the cache on another thread. */
-  std::atomic_thread_fence(std::memory_order_acquire);
   return &cpu_array_;
 }
 
@@ -209,12 +205,13 @@ void GList::resize(const int64_t new_size)
   size_ = new_size;
 }
 
-void GList::ensure_array_storage()
+GSpan GList::ensure_array_storage()
 {
   ensure_cpu_storage(data_);
   if (const auto *single_data = std::get_if<SingleData>(&data_)) {
     data_ = ArrayData::ForValue(GPointer(*cpp_type_, single_data->value), size_);
   }
+  return {cpp_type_, std::get<ArrayData>(data_).data, size_};
 }
 
 GVArray GList::varray() const
@@ -324,6 +321,12 @@ std::variant<GMutableSpan, GMutablePointer> GList::values_for_write()
   }
   BLI_assert_unreachable();
   return {};
+}
+
+GMutableSpan GList::ensure_span_for_write()
+{
+  this->ensure_array_storage();
+  return std::get<ArrayData>(data_).span_for_write(*cpp_type_, size_);
 }
 
 GList::GList(const CPPType &type, DataVariant data, const int64_t size)

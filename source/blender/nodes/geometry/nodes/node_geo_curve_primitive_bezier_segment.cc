@@ -128,7 +128,6 @@ static void node_rna(StructRNA *srna)
        ICON_NONE,
        "Offset",
        "The start and end handles are offsets from the spline's control points"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   RNA_def_node_enum(srna,
@@ -153,8 +152,8 @@ static void node_register()
   ntype.initfunc = node_init;
   bke::node_type_storage(ntype,
                          "NodeGeometryCurvePrimitiveBezierSegment",
-                         node_free_standard_storage,
-                         node_copy_standard_storage);
+                         node_free_standard_storage<NodeGeometryCurvePrimitiveBezierSegment>,
+                         node_copy_standard_storage<NodeGeometryCurvePrimitiveBezierSegment>);
   ntype.declare = node_declare;
   ntype.draw_buttons = node_layout;
   ntype.geometry_node_execute = node_geo_exec;

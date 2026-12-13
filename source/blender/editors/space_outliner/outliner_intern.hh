@@ -177,7 +177,8 @@ struct TreeElementIcon {
         ID_MC, \
         ID_WS, \
         ID_MSK, \
-        ID_PC))
+        ID_PC, \
+        ID_OV))
 
 enum eOLDrawState {
   OL_DRAWSEL_NONE = 0,   /* inactive (regular black text) */
@@ -471,6 +472,7 @@ void outliner_set_coordinates(const ARegion *region, SpaceOutliner *space_outlin
  */
 void outliner_item_openclose(TreeElement *te, bool open, bool toggle_all);
 
+void outliner_scroll_to_element(SpaceOutliner *space_outliner, ARegion *region, TreeElement *te);
 void outliner_scroll_to_active(SpaceOutliner *space_outliner, ARegion *region, short idcode);
 
 /* `outliner_dragdrop.cc` */
