@@ -172,6 +172,9 @@ class SourceProcessor {
   void cleanup_line_directives(Parser &parser);
   /* Successive mutations can introduce a lot of unneeded blank lines. */
   void cleanup_empty_lines(Parser &parser);
+  /* Successive mutations can introduce a lot of unneeded trailing spaces.
+   * Reduce all space sequences after a token to a single space. */
+  void cleanup_trailing_spaces(Parser &parser);
 
   /* --- Parsing --- */
 
