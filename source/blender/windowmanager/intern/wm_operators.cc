@@ -2396,7 +2396,11 @@ static std::string wm_call_panel_get_description(bContext * /*C*/,
   char idname[BKE_ST_MAXNAME];
   RNA_string_get(ptr, "name", idname);
   PanelType *pt = WM_paneltype_find(idname, true);
-  if (!pt || !pt->description) {
+  if (!pt) {
+    return "";
+  }
+  if (!pt->description) {
+    CLOG_DEBUG(WM_LOG_OPERATORS, "Panel '%s' has no description, define 'bl_description'", idname);
     return "";
   }
   return CTX_TIP_(pt->translation_context, pt->description);
