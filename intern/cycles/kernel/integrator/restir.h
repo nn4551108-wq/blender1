@@ -1304,11 +1304,15 @@ ccl_debug_printf("POST-FOLD current->reservoir: W=%f L=%f M=%d\n",
   return added_neighbors > 0;
 }
 
-// !!!: The history's gather point x2 is a world-space position reused without re-tracing, so on
-// fast-moving geometry, it smears the object (a faint motion-blur look in the Indirect passes).
 /* Temporal reuse of the GI reservoir. Merges the previous frame's final reservoir at the
  * reprojected pixel into this sample's own reservoir, before the spatial stage. The history
- * sample is assumed visible from this pixel. */
+ * sample is assumed visible from this pixel.
+ *
+ * The history's gather point x2 is a world-space position reused without re-tracing, so on
+ * fast-moving geometry, it appears as a lag or smear of the indirect light,
+ * bounded by the sample's age. (a faint motion-blur look in the Indirect passes). 
+ * The result is ghosting of the indirect light behind objects for up to Max Age frames. */
+// TODO(Tri): trace x2 & discard history if the hit is no longer at that p? (would discard most of temporal gains)
 ccl_device_noinline void integrator_restir_temporal_gi(
     KernelGlobals kg,
     IntegratorState state,
@@ -1345,6 +1349,8 @@ ccl_device_noinline void integrator_restir_temporal_gi(
   const ReprojectionSurface previous_surface = reprojection_surface_unpack(
       kg->restir_prev_reprojection_surface +
       previous_pixel.z * RESTIR_REPROJECTION_SURFACE_STRIDE);
+
+  /* Checks reprojection's validity via normal & depth. */
   if (!TemporalReprojection::is_valid_reprojection(
           &current_surface,
           &previous_surface,
@@ -1446,7 +1452,8 @@ ccl_device_noinline void integrator_restir_temporal_gi(
   GlobalReservoir merged;
   global_reservoir_init(kg, &merged);
 
-  // !!!: The merged count must start at zero. foreach merged reservoir add 1
+  /* M=1 defautl is meant for a fresh path-sample. For a merge-accumulator, 
+   * the count must start at 0; each merged reservoir adds its own M to the count. */
   merged.M = 0;
 
   /* The canonical goes first, so it needs no random number.
@@ -1821,6 +1828,138 @@ ccl_device_noinline int streaming_pt_support_count(KernelGlobals kg,
   return support;
 }
 
+/* Pairwise MIS spatial merge of the gather samples of the neighbors with the canonical one
+ * (Falcor's pairwise RMIS). Neighbors are merged first, each weighted by its share against the
+ * canonical sample, and the canonical sample is merged last with the weight the neighbors left
+ * it. The weights already normalize the sum, so no sample-count division follows. */
+ccl_device_noinline void streaming_pt_pairwise(KernelGlobals kg,
+                                               IntegratorState state,
+                                               const ccl_private SpatialResampling *resampling,
+                                               ccl_private SpatialReservoir *receiver,
+                                               const ccl_private GlobalReservoir &canonical,
+                                               const float canonical_target,
+                                               ccl_private GlobalReservoir *reservoir,
+                                               const ccl_private RNGState *rng_state,
+                                               const int samples,
+                                               ccl_global float *ccl_restrict render_buffer)
+{
+  const int iteration = INTEGRATOR_STATE(state, path, spatial_iteration);
+  const bool read_prev = iteration % 2;
+  const bool check_visibility = kernel_data.integrator.restir_unbiased;
+  const float canonical_count = (float)max(min(canonical.M, RESTIR_GI_SPATIAL_M_CAP), 1);
+  const float neighbor_domains = (float)max(samples - 1, 1);
+
+  int valid_neighbors = 0;
+  float canonical_mis = 1.0f;
+
+  for (int i = 1; i < samples; i++) {
+    const float4 rand = path_branched_rng_4D(kg,
+                                             rng_state,
+                                             iteration * samples + i,
+                                             kernel_data.integrator.restir_spatial_iterations *
+                                                 samples,
+                                             PRNG_SPATIAL_RESAMPLING);
+
+    GlobalReservoir neighbor;
+    global_reservoir_init(kg, &neighbor);
+    float3 neighbor_x1 = zero_float3();
+    uint32_t neighbor_pixel = 0;
+    if (!restir_unpack_neighbor(kg, resampling, &receiver->sd, &neighbor, &neighbor_x1,
+                                &neighbor_pixel, i, float4_to_float3(rand), render_buffer,
+                                read_prev))
+    {
+      continue;
+    }
+    valid_neighbors++;
+
+    /* The neighbor's own surface, to evaluate targets as that pixel would. */
+    SpatialReservoir neighbor_receiver;
+    spatial_reservoir_init(kg, &neighbor_receiver);
+    if (!integrator_restir_unpack_shader(kg, &neighbor_receiver, neighbor_pixel, render_buffer)) {
+      canonical_mis += 1.0f;
+      continue;
+    }
+    shader_data_setup_from_restir(kg, state, &neighbor_receiver, render_buffer);
+
+    const float neighbor_count = (float)min(neighbor.M, RESTIR_GI_SPATIAL_M_CAP);
+
+    /* The canonical sample as the neighbor would see it. */
+    float canonical_at_neighbor = 0.0f;
+    const float canonical_jacobian = restir_gi_jacobian(kg,
+                                                        neighbor_receiver.sd.P,
+                                                        receiver->sd.P,
+                                                        canonical.x2_P,
+                                                        restir_unpack_normal(canonical.x2_N));
+    if (canonical_jacobian > 0.0f) {
+      canonical_at_neighbor = canonical_jacobian * restir_gi_target(kg,
+                                                                    state,
+                                                                    &neighbor_receiver.sd,
+                                                                    &canonical,
+                                                                    canonical.x2_P,
+                                                                    canonical.radiance,
+                                                                    check_visibility);
+    }
+    canonical_mis += 1.0f;
+    if (canonical_at_neighbor > 0.0f) {
+      const float share = neighbor_count * canonical_at_neighbor;
+      canonical_mis -= share / (share + canonical_count * canonical_target / neighbor_domains);
+    }
+
+    /* The neighbor's sample, as this pixel would see it. */
+    global_reservoir_finalize(&neighbor);
+    if (global_reservoir_is_empty(&neighbor)) {
+      continue;
+    }
+    const float jacobian = restir_gi_jacobian(kg,
+                                              receiver->sd.P,
+                                              neighbor_x1,
+                                              neighbor.x2_P,
+                                              restir_unpack_normal(neighbor.x2_N));
+    if (!(jacobian > 0.0f)) {
+      continue;
+    }
+    const float neighbor_target = restir_gi_target(kg,
+                                                   state,
+                                                   &receiver->sd,
+                                                   &neighbor,
+                                                   neighbor.x2_P,
+                                                   neighbor.radiance,
+                                                   check_visibility);
+    if (!(neighbor_target > 0.0f)) {
+      continue;
+    }
+    const float neighbor_at_neighbor = restir_gi_target(kg,
+                                                        state,
+                                                        &neighbor_receiver.sd,
+                                                        &neighbor,
+                                                        neighbor.x2_P,
+                                                        neighbor.radiance,
+                                                        false) / jacobian;
+    const float own = neighbor_at_neighbor * neighbor_count;
+    const float neighbor_mis = own / (own + neighbor_target * canonical_count / neighbor_domains);
+
+    global_reservoir_add_reservoir(
+        reservoir, neighbor, rand.w, neighbor_target, jacobian, neighbor_mis);
+  }
+
+  /* The canonical sample goes last, with what the neighbors left of its weight. It takes its
+   * own random number: index 0 of the iteration's block is unused by the neighbor loop. */
+  const float canonical_rand = path_branched_rng_1D(
+      kg,
+      rng_state,
+      iteration * samples,
+      kernel_data.integrator.restir_spatial_iterations * samples,
+      PRNG_SPATIAL_RESAMPLING);
+  global_reservoir_add_reservoir(
+      reservoir, canonical, canonical_rand, canonical_target, 1.0f, canonical_mis);
+
+  /* The MIS weights are not divided by the sample counts, 
+   * so cancel finalize's M division and apply 1 / (k + 1). */
+  reservoir->total_weight *= (float)max(reservoir->M, 1) / (float)(valid_neighbors + 1);
+}
+
+// MARK: - 
+
 // !!!: still compares only object/type, so exit and non-exit pixels can mix
 /* GI/PT spatial neighbor-combine step.
  * A reused sample keeps the radiance it had towards its original pixel; it is not re-evaluated
@@ -1874,36 +2013,43 @@ if (canonical.pdf > 0.0f) {
       (double)canonical.pdf);
 }
 
-  /* The canonical sample is merged first and always wins the first slot. */
-  global_reservoir_add_reservoir(reservoir, canonical, 0.0f, canonical_target);
+  /* Pairwise canonical merge. */
+  if (kernel_data.integrator.restir_pairwise) {
+    streaming_pt_pairwise(kg, state, resampling, &receiver, canonical, canonical_target,
+                          reservoir, rng_state, samples, render_buffer);
+  }
+  /* Unbiased canonical merge. */
+  else {
+    /* Sample-count weighting. The canonical is merged first and always wins the first slot. */
+    global_reservoir_add_reservoir(reservoir, canonical, 0.0f, canonical_target);
 
-  for (int i = 1; i < samples; i++) {
-    const float4 rand = path_branched_rng_4D(
-      kg,
-      rng_state,
-      INTEGRATOR_STATE(state, path, spatial_iteration) * samples + i,
-      kernel_data.integrator.restir_spatial_iterations * samples,
-      PRNG_SPATIAL_RESAMPLING);
+    for (int i = 1; i < samples; i++) {
+      const float4 rand = path_branched_rng_4D(
+        kg,
+        rng_state,
+        INTEGRATOR_STATE(state, path, spatial_iteration) * samples + i,
+        kernel_data.integrator.restir_spatial_iterations * samples,
+        PRNG_SPATIAL_RESAMPLING);
 
-    const float3 rand_neighbor = float4_to_float3(rand);
-    /* Use `rand.w` because `rand.z` was used for DI. */
-    const float rand_pick = rand.w;
+      const float3 rand_neighbor = float4_to_float3(rand);
+      /* Use `rand.w` because `rand.z` was used for DI. */
+      const float rand_pick = rand.w;
 
-    /* Unpack neighbor reservoir and shader data. */
-    GlobalReservoir neighbor;
-    global_reservoir_init(kg, &neighbor);
+      /* Unpack neighbor reservoir and shader data. */
+      GlobalReservoir neighbor;
+      global_reservoir_init(kg, &neighbor);
 
-    float3 neighbor_x1 = zero_float3();
-    uint32_t neighbor_pixel = 0;
+      float3 neighbor_x1 = zero_float3();
+      uint32_t neighbor_pixel = 0;
 
-    const bool is_unpacked = restir_unpack_neighbor(kg, resampling, &receiver.sd, &neighbor,
-                                                    &neighbor_x1, &neighbor_pixel, i,
-                                                    rand_neighbor, render_buffer, read_prev);
-    if (!is_unpacked)
-    {
-      ccl_debug_printf("streaming_pt_samples() is_unpacked=%d\n", is_unpacked);
-      continue;
-    }
+      const bool is_unpacked = restir_unpack_neighbor(kg, resampling, &receiver.sd, &neighbor,
+                                                      &neighbor_x1, &neighbor_pixel, i,
+                                                      rand_neighbor, render_buffer, read_prev);
+      if (!is_unpacked)
+      {
+        ccl_debug_printf("streaming_pt_samples() is_unpacked=%d\n", is_unpacked);
+        continue;
+      }
 
 ccl_debug_printf(
     "\n=== streaming_pt_samples: PT CANONICAL ===\n"
@@ -1918,19 +2064,19 @@ ccl_debug_printf(
     (double)canonical.radiance.y,
     (double)canonical.radiance.z);
 
-    /* A neighbor without light still counts in M, so it is merged in any case. */
-    global_reservoir_finalize(&neighbor);
-    const float jacobian = restir_gi_jacobian(
-        kg, receiver.sd.P, neighbor_x1, neighbor.x2_P, restir_unpack_normal(neighbor.x2_N));
-    /* A neighbor that found light but whose sample canNOT be mapped to this pixel is not a usable
-     * candidate. Skip it so its count does not dilute M. A neighbor without light still counts. */
-    if (!global_reservoir_is_empty(&neighbor) && !(jacobian > 0.0f)) {
-      continue;
-    }
+      /* A neighbor without light still counts in M, so it is merged in any case. */
+      global_reservoir_finalize(&neighbor);
+      const float jacobian = restir_gi_jacobian(
+          kg, receiver.sd.P, neighbor_x1, neighbor.x2_P, restir_unpack_normal(neighbor.x2_N));
+      /* A neighbor that found light but whose sample canNOT be mapped to this pixel is not a usable
+       * candidate. Skip it so its count does not dilute M. A neighbor without light still counts. */
+      if (!global_reservoir_is_empty(&neighbor) && !(jacobian > 0.0f)) {
+        continue;
+      }
 
-    const bool visibility = kernel_data.integrator.restir_unbiased;
-    const float target = restir_gi_target(
-        kg, state, &receiver.sd, reservoir, neighbor.x2_P, neighbor.radiance, visibility);
+      const bool visibility = kernel_data.integrator.restir_unbiased;
+      const float target = restir_gi_target(
+          kg, state, &receiver.sd, reservoir, neighbor.x2_P, neighbor.radiance, visibility);
 
 ccl_debug_printf(
     "streaming_pt_samples() GI: pixel=%u: neighbor=%d: jacobian=%f: neighbor_M=%d: "
@@ -1940,25 +2086,26 @@ ccl_debug_printf(
     (double)restir_unpack_normal(neighbor.x2_N).y,
     (double)restir_unpack_normal(neighbor.x2_N).z);
 
-    global_reservoir_add_reservoir(reservoir, neighbor, rand_pick, target, jacobian); // RIS
+      global_reservoir_add_reservoir(reservoir, neighbor, rand_pick, target, jacobian); // RIS
 
-  }
+    }
 
-  /* Normalize by pixels that could've produced the selected sample, 
-   * instead of by every merged pixel. */
-  if (!global_reservoir_is_empty(reservoir)) {
-    const int support = streaming_pt_support_count(kg,
-                                                   state,
-                                                   resampling,
-                                                   reservoir,
-                                                   canonical.M,
-                                                   &receiver.sd,
-                                                   rng_state,
-                                                   samples,
-                                                   render_buffer);
-    /* Finalize divides by M, so rescale the stored weight by `M / support`. */
-    reservoir->total_weight *= (float)max(reservoir->M, 1) / (float)max(support, 1);
-  }
+    /* Normalize by pixels that could've produced the selected sample, 
+     * instead of by every merged pixel. */
+    if (!global_reservoir_is_empty(reservoir)) {
+      const int support = streaming_pt_support_count(kg,
+                                                    state,
+                                                    resampling,
+                                                    reservoir,
+                                                    canonical.M,
+                                                    &receiver.sd,
+                                                    rng_state,
+                                                    samples,
+                                                    render_buffer);
+      /* Finalize divides by M, so rescale the stored weight by `M / support`. */
+      reservoir->total_weight *= (float)max(reservoir->M, 1) / (float)max(support, 1);
+    }
+  } /* Unbiased. */
 
   /* Cap the contribution weight W of the output. A reused sample whose Jacobian explodes (the
    * donor sees the gather point edge-on) would otherwise become a firefly. 0 disables. */
