@@ -13,13 +13,18 @@
 
 #include "MOD_lineart.hh"
 
+#include "BLI_array.hh"
 #include "BLI_bounds.hh"
+#include "BLI_enumerable_thread_specific.hh"
+#include "BLI_hash.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_geom_c.hh"
 #include "BLI_math_matrix.hh"
 #include "BLI_math_matrix_c.hh"
 #include "BLI_math_rotation_c.hh"
+#include "BLI_set.hh"
 #include "BLI_sort.hh"
+#include "BLI_task.hh"
 #include "BLI_task_c.hh"
 #include "BLI_time.hh"
 #include "BLI_utildefines.hh"
@@ -68,34 +73,12 @@ namespace blender {
 using namespace bke;
 using bke::mesh::corner_tri_get_real_edges;
 
+static constexpr int tile_split_triangle_limit = 256;
+static constexpr uint32_t tile_edge_count_initial = 32;
+
 struct LineartIsecSingle {
   double v1[3], v2[3];
   LineartTriangle *tri1, *tri2;
-};
-
-struct LineartIsecThread {
-  int thread_id;
-
-  /* Scheduled work range. */
-  LineartElementLinkNode *pending_from;
-  LineartElementLinkNode *pending_to;
-  int index_from;
-  int index_to;
-
-  /* Thread intersection result data. */
-  LineartIsecSingle *array;
-  int current;
-  int max;
-  int count_test;
-
-  /* For individual thread reference. */
-  LineartData *ld;
-};
-
-struct LineartIsecData {
-  LineartData *ld;
-  LineartIsecThread *threads;
-  int thread_count;
 };
 
 static void lineart_bounding_area_link_edge(LineartData *ld,
@@ -116,17 +99,6 @@ static bool lineart_triangle_edge_image_space_occlusion(const LineartTriangle *t
                                                         const float cam_shift_y,
                                                         double *from,
                                                         double *to);
-
-static void lineart_bounding_area_link_triangle(LineartData *ld,
-                                                LineartBoundingArea *root_ba,
-                                                LineartTriangle *tri,
-                                                double l_r_u_b[4],
-                                                int recursive,
-                                                int recursive_level,
-                                                bool do_intersection,
-                                                LineartIsecThread *th);
-
-static void lineart_free_bounding_area_memory(LineartBoundingArea *ba, bool recursive);
 
 static void lineart_free_bounding_area_memories(LineartData *ld);
 
@@ -389,41 +361,6 @@ BLI_INLINE bool lineart_occlusion_is_adjacent_intersection(LineartEdge *e, Linea
           (((e->target_reference >> 32) & LRT_LIGHT_CONTOUR_TARGET) == tri->target_reference));
 }
 
-/* Single precision (conservative, rounded outwards) triangle bounds. */
-struct TriangleBounds {
-  float min[3];
-  float max[3];
-};
-
-/* Allocate linked_triangles and optionally linked_triangle_bounds arrays.
- * Both are in a single allocation, starting at linked_triangles. */
-static void lineart_bounding_area_triangle_arrays_alloc(LineartBoundingArea *ba,
-                                                        const uint32_t capacity,
-                                                        const bool with_bounds)
-{
-  const size_t item_size = sizeof(LineartTriangle *) + (with_bounds ? sizeof(TriangleBounds) : 0);
-  ba->linked_triangles = static_cast<LineartTriangle **>(
-      MEM_new_zeroed(item_size * capacity, "ba_linked_triangles"));
-  ba->linked_triangle_bounds = with_bounds ? reinterpret_cast<TriangleBounds *>(
-                                                 ba->linked_triangles + capacity) :
-                                             nullptr;
-  ba->max_triangle_count = capacity;
-}
-
-static void lineart_bounding_area_triangle_reallocate(LineartBoundingArea *ba)
-{
-  LineartTriangle **old_triangles = ba->linked_triangles;
-  const TriangleBounds *old_bounds = ba->linked_triangle_bounds;
-  const uint32_t old_capacity = ba->max_triangle_count;
-
-  lineart_bounding_area_triangle_arrays_alloc(ba, old_capacity * 2, old_bounds != nullptr);
-  std::copy_n(old_triangles, old_capacity, ba->linked_triangles);
-  if (old_bounds) {
-    std::copy_n(old_bounds, old_capacity, ba->linked_triangle_bounds);
-  }
-  MEM_delete(old_triangles);
-}
-
 static void lineart_bounding_area_line_add(LineartBoundingArea *ba, LineartEdge *e)
 {
   /* In case of too many lines concentrating in one point, do not add anymore, these lines will
@@ -432,7 +369,12 @@ static void lineart_bounding_area_line_add(LineartBoundingArea *ba, LineartEdge 
   if (ba->line_count >= 65535) {
     return;
   }
-  if (ba->line_count >= ba->max_line_count) {
+  if (!ba->linked_lines) {
+    ba->max_line_count = tile_edge_count_initial;
+    ba->linked_lines = MEM_new_array_uninitialized<LineartEdge *>(ba->max_line_count,
+                                                                  "ba_linked_lines");
+  }
+  else if (ba->line_count >= ba->max_line_count) {
     LineartEdge **new_array = MEM_new_array_uninitialized<LineartEdge *>(ba->max_line_count * 2,
                                                                          __func__);
     memcpy(new_array, ba->linked_lines, sizeof(LineartEdge *) * ba->max_line_count);
@@ -3384,107 +3326,25 @@ static bool lineart_triangle_intersect_math(LineartTriangle *tri,
   return false;
 }
 
-static void lineart_add_isec_thread(LineartIsecThread *th,
-                                    const double *v1,
-                                    const double *v2,
-                                    LineartTriangle *tri1,
-                                    LineartTriangle *tri2)
-{
-  if (th->current == th->max) {
+/* Single precision (conservative, rounded outwards) triangle bounds. */
+struct TriangleBounds {
+  float min[3];
+  float max[3];
+};
 
-    LineartIsecSingle *new_array = MEM_new_array_uninitialized<LineartIsecSingle>(
-        size_t(th->max) * 2, "LineartIsecSingle");
-    memcpy(new_array, th->array, sizeof(LineartIsecSingle) * th->max);
-    th->max *= 2;
-    MEM_delete(th->array);
-    th->array = new_array;
-  }
-  LineartIsecSingle *isec_single = &th->array[th->current];
-  copy_v3_v3_db(isec_single->v1, v1);
-  copy_v3_v3_db(isec_single->v2, v2);
-  isec_single->tri1 = tri1;
-  isec_single->tri2 = tri2;
-  if (tri1->target_reference > tri2->target_reference) {
-    std::swap(isec_single->tri1, isec_single->tri2);
-  }
-  th->current++;
-}
+/* Split results into independent partitions so duplicate pairs from different tiles
+ * can be removed in parallel. */
+static constexpr int intersection_partitions = 16;
 
-#define LRT_ISECT_TRIANGLE_PER_THREAD 4096
+static constexpr size_t tested_pairs_cache_size = 8192;
 
-static bool lineart_schedule_new_triangle_task(LineartIsecThread *th)
-{
-  LineartData *ld = th->ld;
-  int remaining = LRT_ISECT_TRIANGLE_PER_THREAD;
+struct TileBuildData {
+  Vector<TriangleBounds> bounds;
+  uint64_t tested_pairs_cache[tested_pairs_cache_size] = {};
+  Vector<LineartIsecSingle> intersections[intersection_partitions];
+};
 
-  BLI_spin_lock(&ld->lock_task);
-  LineartElementLinkNode *eln = ld->isect_scheduled_up_to;
-
-  if (!eln) {
-    BLI_spin_unlock(&ld->lock_task);
-    return false;
-  }
-
-  th->pending_from = eln;
-  th->index_from = ld->isect_scheduled_up_to_index;
-
-  while (remaining > 0 && eln) {
-    int remaining_this_eln = eln->element_count - ld->isect_scheduled_up_to_index;
-    int added_count = std::min(remaining, remaining_this_eln);
-    remaining -= added_count;
-    if (remaining || added_count == remaining_this_eln) {
-      eln = eln->next;
-      ld->isect_scheduled_up_to = eln;
-      ld->isect_scheduled_up_to_index = 0;
-    }
-    else {
-      ld->isect_scheduled_up_to_index += added_count;
-    }
-  }
-
-  th->pending_to = eln ? eln :
-
-                         ld->geom.triangle_buffer_pointers.last();
-  th->index_to = ld->isect_scheduled_up_to_index;
-
-  BLI_spin_unlock(&ld->lock_task);
-
-  return true;
-}
-
-/* This function initializes two things:
- * 1) Triangle array scheduling info, for each worker thread to get its chunk from the scheduler.
- * 2) Per-thread intersection result array. Does not store actual #LineartEdge, these results will
- * be finalized by #lineart_create_edges_from_isec_data
- */
-static void lineart_init_isec_thread(LineartIsecData *d, LineartData *ld, int thread_count)
-{
-  d->threads = MEM_new_array_zeroed<LineartIsecThread>(thread_count, "LineartIsecThread arr");
-  d->ld = ld;
-  d->thread_count = thread_count;
-
-  ld->isect_scheduled_up_to = static_cast<LineartElementLinkNode *>(
-      ld->geom.triangle_buffer_pointers.first_);
-  ld->isect_scheduled_up_to_index = 0;
-
-  for (int i = 0; i < thread_count; i++) {
-    LineartIsecThread *it = &d->threads[i];
-    it->array = MEM_new_array_uninitialized<LineartIsecSingle>(100, "LineartIsecSingle arr");
-    it->max = 100;
-    it->current = 0;
-    it->thread_id = i;
-    it->ld = ld;
-  }
-}
-
-static void lineart_destroy_isec_thread(LineartIsecData *d)
-{
-  for (int i = 0; i < d->thread_count; i++) {
-    LineartIsecThread *it = &d->threads[i];
-    MEM_delete(it->array);
-  }
-  MEM_delete(d->threads);
-}
+using TileBuildThreads = threading::EnumerableThreadSpecific<TileBuildData>;
 
 /* Round towards negative/positive infinity, so that float bounds always contain the double ones.
  *
@@ -3521,27 +3381,19 @@ static TriangleBounds triangle_bounds_get(const LineartTriangle *tri)
   return bounds;
 }
 
-static void lineart_triangle_intersect_in_bounding_area(LineartTriangle *tri,
-                                                        LineartBoundingArea *ba,
-                                                        LineartIsecThread *th,
+static void lineart_triangle_intersect_in_bounding_area(Span<LineartTriangle *> triangles,
+                                                        TileBuildData &data,
                                                         int up_to)
 {
-  BLI_assert(th != nullptr);
-
-  if (!th) {
-    return;
-  }
-
-  const void **testing = th->ld->triangle_testing_for_thread(th->thread_id);
+  LineartTriangle *tri = triangles[up_to];
   double *G0 = tri->v[0]->gloc, *G1 = tri->v[1]->gloc, *G2 = tri->v[2]->gloc;
 
-  /* Bounds of `tri` are at `up_to` index. */
-  const TriangleBounds tri_bounds = ba->linked_triangle_bounds[up_to];
+  const Span<TriangleBounds> all_bounds = data.bounds;
+  const TriangleBounds tri_bounds = all_bounds[up_to];
 
-  /* If this _is_ the smallest subdivision bounding area, then do the intersections there. */
   for (int i = 0; i < up_to; i++) {
     /* First do bounds rejection without touching triangle memory. */
-    const TriangleBounds &bounds = ba->linked_triangle_bounds[i];
+    const TriangleBounds &bounds = all_bounds[i];
     if (bounds.min[0] > tri_bounds.max[0] || bounds.max[0] < tri_bounds.min[0] ||
         bounds.min[1] > tri_bounds.max[1] || bounds.max[1] < tri_bounds.min[1] ||
         bounds.min[2] > tri_bounds.max[2] || bounds.max[2] < tri_bounds.min[2])
@@ -3549,10 +3401,7 @@ static void lineart_triangle_intersect_in_bounding_area(LineartTriangle *tri,
       continue;
     }
 
-    LineartTriangle *testing_triangle = ba->linked_triangles[i];
-    if (testing_triangle == tri) {
-      continue;
-    }
+    LineartTriangle *testing_triangle = triangles[i];
 
     if (!((testing_triangle->flags | tri->flags) & LRT_TRIANGLE_FORCE_INTERSECTION)) {
       if (((testing_triangle->flags | tri->flags) & LRT_TRIANGLE_NO_INTERSECTION) ||
@@ -3561,6 +3410,17 @@ static void lineart_triangle_intersect_in_bounding_area(LineartTriangle *tri,
         continue;
       }
     }
+
+    /* Neighboring leaves often contain the same triangle pairs, so use a small cache
+     * to skip recently tested pairs. The final pass still removes duplicates from hash
+     * collisions and different threads. */
+    const uint64_t key = (uint64_t(tri->index) << 32) | testing_triangle->index;
+    const uint64_t hash = get_default_hash(tri->index, testing_triangle->index);
+    uint64_t &last = data.tested_pairs_cache[hash % tested_pairs_cache_size];
+    if (last == key) {
+      continue;
+    }
+    last = key;
 
     double *RG0 = testing_triangle->v[0]->gloc, *RG1 = testing_triangle->v[1]->gloc,
            *RG2 = testing_triangle->v[2]->gloc;
@@ -3577,17 +3437,17 @@ static void lineart_triangle_intersect_in_bounding_area(LineartTriangle *tri,
       continue;
     }
 
-    /* Skip the pair if this thread already tested it in another tile. */
-    if (testing[testing_triangle->index] == tri) {
-      continue;
-    }
-    testing[testing_triangle->index] = tri;
-
-    /* If we do need to compute intersection, then finally do it. */
-
-    double iv1[3], iv2[3];
-    if (lineart_triangle_intersect_math(tri, testing_triangle, iv1, iv2)) {
-      lineart_add_isec_thread(th, iv1, iv2, tri, testing_triangle);
+    LineartIsecSingle isec;
+    if (lineart_triangle_intersect_math(tri, testing_triangle, isec.v1, isec.v2)) {
+      isec.tri1 = tri;
+      isec.tri2 = testing_triangle;
+      if (tri->target_reference > testing_triangle->target_reference) {
+        std::swap(isec.tri1, isec.tri2);
+      }
+      /* Keep nearby triangles together for locality during occlusion. */
+      const uint32_t partition = ((tri->index + testing_triangle->index) >> 8) %
+                                 intersection_partitions;
+      data.intersections[partition].append(isec);
     }
   }
 }
@@ -3622,16 +3482,6 @@ void lineart_main_get_view_vector(LineartData *ld)
   }
 }
 
-static void lineart_end_bounding_area_recursive(LineartBoundingArea *ba)
-{
-  BLI_spin_end(&ba->lock);
-  if (ba->child) {
-    for (int i = 0; i < 4; i++) {
-      lineart_end_bounding_area_recursive(&ba->child[i]);
-    }
-  }
-}
-
 void lineart_destroy_render_data_keep_init(LineartData *ld)
 {
   if (ld == nullptr) {
@@ -3649,9 +3499,6 @@ void lineart_destroy_render_data_keep_init(LineartData *ld)
     MEM_delete(ld->pending_edges.array);
   }
 
-  for (int i = 0; i < ld->qtree.initial_tile_count; i++) {
-    lineart_end_bounding_area_recursive(&ld->qtree.initials[i]);
-  }
   lineart_free_bounding_area_memories(ld);
 
   MEM_SAFE_DELETE(ld->triangle_testing);
@@ -3859,9 +3706,6 @@ static LineartData *lineart_create_render_buffer_v3(Scene *scene,
 
 void lineart_main_bounding_area_make_initial(LineartData *ld)
 {
-  /* Initial tile split is defined as 4 (subdivided as 4*4), increasing the value allows the
-   * algorithm to build the acceleration structure for bigger scenes a little faster but not as
-   * efficient at handling medium to small scenes. */
   int sp_w = LRT_BA_ROWS;
   int sp_h = LRT_BA_ROWS;
   int row, col;
@@ -3888,9 +3732,6 @@ void lineart_main_bounding_area_make_initial(LineartData *ld)
   ld->qtree.initial_tile_count = sp_w * sp_h;
   ld->qtree.initials = static_cast<LineartBoundingArea *>(lineart_mem_acquire(
       &ld->render_data_pool, sizeof(LineartBoundingArea) * ld->qtree.initial_tile_count));
-  for (int i = 0; i < ld->qtree.initial_tile_count; i++) {
-    BLI_spin_init(&ld->qtree.initials[i].lock);
-  }
 
   /* Initialize tiles. */
   for (row = 0; row < sp_h; row++) {
@@ -3905,15 +3746,6 @@ void lineart_main_bounding_area_make_initial(LineartData *ld)
 
       ba->cx = (ba->l + ba->r) / 2;
       ba->cy = (ba->u + ba->b) / 2;
-
-      /* Init linked_triangles array. */
-      lineart_bounding_area_triangle_arrays_alloc(
-          ba, LRT_TILE_SPLITTING_TRIANGLE_LIMIT, ld->conf.use_intersections);
-      ba->max_line_count = LRT_TILE_EDGE_COUNT_INITIAL;
-      ba->linked_lines = MEM_new_array_zeroed<LineartEdge *>(ba->max_line_count,
-                                                             "ba_linked_lines");
-
-      BLI_spin_init(&ba->lock);
     }
   }
 }
@@ -4119,13 +3951,7 @@ void lineart_main_bounding_areas_connect_post(LineartData *ld)
   }
 }
 
-/**
- * Subdivide a tile after one tile contains too many triangles, then re-link triangles into all the
- * child tiles.
- */
-static void lineart_bounding_area_split(LineartData *ld,
-                                        LineartBoundingArea *root,
-                                        int recursive_level)
+static void lineart_bounding_area_split(LineartData *ld, LineartBoundingArea *root)
 {
   LineartBoundingArea *ba = static_cast<LineartBoundingArea *>(
       lineart_mem_acquire_thread(&ld->render_data_pool, sizeof(LineartBoundingArea) * 4));
@@ -4157,47 +3983,6 @@ static void lineart_bounding_area_split(LineartData *ld,
   ba[3].cx = (ba[3].l + ba[3].r) / 2;
   ba[3].cy = (ba[3].u + ba[3].b) / 2;
 
-  /* Init linked_triangles array and locks. */
-  for (int i = 0; i < 4; i++) {
-    lineart_bounding_area_triangle_arrays_alloc(
-        &ba[i], LRT_TILE_SPLITTING_TRIANGLE_LIMIT, ld->conf.use_intersections);
-    ba[i].max_line_count = LRT_TILE_EDGE_COUNT_INITIAL;
-    ba[i].linked_lines = MEM_new_array_zeroed<LineartEdge *>(ba[i].max_line_count,
-                                                             "ba_linked_lines");
-    BLI_spin_init(&ba[i].lock);
-  }
-
-  for (uint32_t i = 0; i < root->triangle_count; i++) {
-    LineartTriangle *tri = root->linked_triangles[i];
-
-    double b[4];
-    b[0] = std::min({tri->v[0]->fbcoord[0], tri->v[1]->fbcoord[0], tri->v[2]->fbcoord[0]});
-    b[1] = std::max({tri->v[0]->fbcoord[0], tri->v[1]->fbcoord[0], tri->v[2]->fbcoord[0]});
-    b[2] = std::max({tri->v[0]->fbcoord[1], tri->v[1]->fbcoord[1], tri->v[2]->fbcoord[1]});
-    b[3] = std::min({tri->v[0]->fbcoord[1], tri->v[1]->fbcoord[1], tri->v[2]->fbcoord[1]});
-
-    /* Re-link triangles into child tiles, not doing intersection lines during this because this
-     * batch of triangles are all tested with each other for intersections. */
-    if (LRT_BOUND_AREA_CROSSES(b, &ba[0].l)) {
-      lineart_bounding_area_link_triangle(
-          ld, &ba[0], tri, b, 0, recursive_level + 1, false, nullptr);
-    }
-    if (LRT_BOUND_AREA_CROSSES(b, &ba[1].l)) {
-      lineart_bounding_area_link_triangle(
-          ld, &ba[1], tri, b, 0, recursive_level + 1, false, nullptr);
-    }
-    if (LRT_BOUND_AREA_CROSSES(b, &ba[2].l)) {
-      lineart_bounding_area_link_triangle(
-          ld, &ba[2], tri, b, 0, recursive_level + 1, false, nullptr);
-    }
-    if (LRT_BOUND_AREA_CROSSES(b, &ba[3].l)) {
-      lineart_bounding_area_link_triangle(
-          ld, &ba[3], tri, b, 0, recursive_level + 1, false, nullptr);
-    }
-  }
-
-  /* At this point the child tiles are fully initialized and it's safe for new triangles to be
-   * inserted, so assign root->child for #lineart_bounding_area_link_triangle to use. */
   root->child = ba;
 }
 
@@ -4286,134 +4071,114 @@ static bool lineart_bounding_area_triangle_intersect(LineartData *fb,
   return false;
 }
 
-/**
- * This function does two things:
- *
- * 1) Builds a quad-tree under ld->InitialBoundingAreas to achieve good geometry separation for
- * fast overlapping test between triangles and lines. This acceleration structure makes the
- * occlusion stage much faster.
- *
- * 2) Test triangles with other triangles that are previously linked into each tile
- * (#LineartBoundingArea) for intersection lines. When splitting the tile into 4 children and
- * re-linking triangles into the child tiles, intersections are inhibited so we don't get
- * duplicated intersection lines.
- */
-static void lineart_bounding_area_link_triangle(LineartData *ld,
-                                                LineartBoundingArea *root_ba,
-                                                LineartTriangle *tri,
-                                                double l_r_u_b[4],
-                                                int recursive,
-                                                int recursive_level,
-                                                bool do_intersection,
-                                                LineartIsecThread *th)
-{
-  bool triangle_vert_inside;
-  if (!lineart_bounding_area_triangle_intersect(ld, tri, root_ba, &triangle_vert_inside)) {
-    return;
-  }
+template<int InlineSize = 4> struct TriangleBin {
+  Vector<LineartTriangle *, InlineSize> triangles;
+  int insider_count = 0;
 
-  LineartBoundingArea *old_ba = root_ba;
-
-  if (old_ba->child) {
-    /* If old_ba->child is not nullptr, then tile splitting is fully finished, safe to directly
-     * insert into child tiles. */
-    double *B1 = l_r_u_b;
-    double b[4];
-    if (!l_r_u_b) {
-      b[0] = std::min({tri->v[0]->fbcoord[0], tri->v[1]->fbcoord[0], tri->v[2]->fbcoord[0]});
-      b[1] = std::max({tri->v[0]->fbcoord[0], tri->v[1]->fbcoord[0], tri->v[2]->fbcoord[0]});
-      b[2] = std::max({tri->v[0]->fbcoord[1], tri->v[1]->fbcoord[1], tri->v[2]->fbcoord[1]});
-      b[3] = std::min({tri->v[0]->fbcoord[1], tri->v[1]->fbcoord[1], tri->v[2]->fbcoord[1]});
-      B1 = b;
+  void add(LineartData *ld, LineartBoundingArea *ba, LineartTriangle *tri)
+  {
+    bool inside;
+    if (lineart_bounding_area_triangle_intersect(ld, tri, ba, &inside)) {
+      triangles.append(tri);
+      insider_count += inside;
     }
-    for (int iba = 0; iba < 4; iba++) {
-      if (LRT_BOUND_AREA_CROSSES(B1, &old_ba->child[iba].l)) {
-        lineart_bounding_area_link_triangle(
-            ld, &old_ba->child[iba], tri, B1, recursive, recursive_level + 1, do_intersection, th);
+  }
+};
+
+/* Each task owns a subtree. Split only if enough triangles have a vertex in the tile,
+ * since subdividing triangles covering the entire tile would only duplicate work. */
+static void lineart_build_subtree(LineartData *ld,
+                                  LineartBoundingArea *ba,
+                                  const Span<LineartTriangle *> triangles,
+                                  const int insider_count,
+                                  const int depth,
+                                  TileBuildThreads &threads)
+{
+  if (depth < ld->qtree.recursive_level && triangles.size() > tile_split_triangle_limit &&
+      insider_count >= tile_split_triangle_limit)
+  {
+    lineart_bounding_area_split(ld, ba);
+
+    /* Avoid allocating temporary arrays for the common splits near the leaves. */
+    TriangleBin<tile_split_triangle_limit> children[4];
+
+    for (auto &child : children) {
+      child.triangles.reserve(triangles.size() / 4);
+    }
+    for (LineartTriangle *tri : triangles) {
+      const double *v0 = tri->v[0]->fbcoord;
+      const double *v1 = tri->v[1]->fbcoord;
+      const double *v2 = tri->v[2]->fbcoord;
+
+      /* Include both sides on the split plane. Intersections are only tested at leaves. */
+      const bool left = std::min({v0[0], v1[0], v2[0]}) <= ba->cx;
+      const bool right = std::max({v0[0], v1[0], v2[0]}) >= ba->cx;
+      const bool lower = std::min({v0[1], v1[1], v2[1]}) <= ba->cy;
+      const bool upper = std::max({v0[1], v1[1], v2[1]}) >= ba->cy;
+      if (right && upper) {
+        children[0].add(ld, &ba->child[0], tri);
+      }
+      if (left && upper) {
+        children[1].add(ld, &ba->child[1], tri);
+      }
+      if (left && lower) {
+        children[2].add(ld, &ba->child[2], tri);
+      }
+      if (right && lower) {
+        children[3].add(ld, &ba->child[3], tri);
       }
     }
+
+    /* Only schedule separate tasks for large subtrees. */
+    const int grain_size = triangles.size() > 2048 ? 1 : 4;
+    threading::parallel_for(IndexRange(4), grain_size, [&](IndexRange range) {
+      for (const int i : range) {
+        lineart_build_subtree(ld,
+                              &ba->child[i],
+                              children[i].triangles,
+                              children[i].insider_count,
+                              depth + 1,
+                              threads);
+      }
+    });
     return;
   }
 
-  /* When splitting tiles, triangles are relinked into new tiles by a single thread, #th is nullptr
-   * in that situation. */
-  if (th) {
-    BLI_spin_lock(&old_ba->lock);
+  if (triangles.is_empty()) {
+    return;
   }
 
-  /* If there are still space left in this tile for insertion. */
-  if (old_ba->triangle_count < old_ba->max_triangle_count) {
-    const uint32_t old_tri_count = old_ba->triangle_count;
+  ba->triangle_count = triangles.size();
+  ba->linked_triangles = static_cast<LineartTriangle **>(lineart_mem_acquire_thread(
+      &ld->render_data_pool, sizeof(LineartTriangle *) * triangles.size()));
+  std::copy_n(triangles.data(), triangles.size(), ba->linked_triangles);
 
-    old_ba->linked_triangles[old_tri_count] = tri;
-    if (old_ba->linked_triangle_bounds) {
-      old_ba->linked_triangle_bounds[old_tri_count] = triangle_bounds_get(tri);
+  if (ld->conf.use_intersections) {
+    TileBuildData &data = threads.local();
+    data.bounds.resize(triangles.size());
+    for (const int i : triangles.index_range()) {
+      data.bounds[i] = triangle_bounds_get(triangles[i]);
+      lineart_triangle_intersect_in_bounding_area(triangles, data, i);
     }
-
-    if (triangle_vert_inside) {
-      old_ba->insider_triangle_count++;
-    }
-    old_ba->triangle_count++;
-
-    /* Do intersections in place. */
-    if (do_intersection && ld->conf.use_intersections) {
-      lineart_triangle_intersect_in_bounding_area(tri, old_ba, th, old_tri_count);
-    }
-
-    if (th) {
-      BLI_spin_unlock(&old_ba->lock);
-    }
-  }
-  else { /* We need to wait for either splitting or array extension to be done. */
-
-    if (recursive_level < ld->qtree.recursive_level &&
-        old_ba->insider_triangle_count >= LRT_TILE_SPLITTING_TRIANGLE_LIMIT)
-    {
-      if (!old_ba->child) {
-        /* old_ba->child==nullptr, means we are the thread that's doing the splitting. */
-        lineart_bounding_area_split(ld, old_ba, recursive_level);
-      } /* Otherwise other thread has completed the splitting process. */
-    }
-    else {
-      if (old_ba->triangle_count == old_ba->max_triangle_count) {
-        /* Means we are the thread that's doing the extension. */
-        lineart_bounding_area_triangle_reallocate(old_ba);
-      } /* Otherwise other thread has completed the extending the array. */
-    }
-
-    /* Unlock before going into recursive call. */
-    if (th) {
-      BLI_spin_unlock(&old_ba->lock);
-    }
-
-    /* Of course we still have our own triangle needs to be added. */
-    lineart_bounding_area_link_triangle(
-        ld, root_ba, tri, l_r_u_b, recursive, recursive_level, do_intersection, th);
   }
 }
 
-static void lineart_free_bounding_area_memory(LineartBoundingArea *ba, bool recursive)
+static void lineart_free_bounding_area_memory(LineartBoundingArea *ba)
 {
-  BLI_spin_end(&ba->lock);
   if (ba->linked_lines) {
     MEM_delete(ba->linked_lines);
   }
-  if (ba->linked_triangles) {
-    /* Also frees linked_triangle_bounds. */
-    MEM_delete(ba->linked_triangles);
-  }
-  if (recursive && ba->child) {
+  if (ba->child) {
     for (int i = 0; i < 4; i++) {
-      lineart_free_bounding_area_memory(&ba->child[i], recursive);
+      lineart_free_bounding_area_memory(&ba->child[i]);
     }
   }
 }
+
 static void lineart_free_bounding_area_memories(LineartData *ld)
 {
-  for (int i = 0; i < ld->qtree.count_y; i++) {
-    for (int j = 0; j < ld->qtree.count_x; j++) {
-      lineart_free_bounding_area_memory(&ld->qtree.initials[i * ld->qtree.count_x + j], true);
-    }
+  for (const int i : IndexRange(ld->qtree.initial_tile_count)) {
+    lineart_free_bounding_area_memory(&ld->qtree.initials[i]);
   }
 }
 
@@ -4672,68 +4437,101 @@ LineartBoundingArea *MOD_lineart_get_bounding_area(LineartData *ld, double x, do
   return nullptr;
 }
 
-static void lineart_add_triangles_worker(TaskPool *__restrict /*pool*/, LineartIsecThread *th)
+static void lineart_build_tree(LineartData *ld, TileBuildThreads &threads)
 {
-  LineartData *ld = th->ld;
-  // int _dir_control = 0; /* UNUSED */
-  while (lineart_schedule_new_triangle_task(th)) {
-    for (LineartElementLinkNode *eln = th->pending_from; eln != th->pending_to->next;
-         eln = eln->next)
-    {
-      int index_start = eln == th->pending_from ? th->index_from : 0;
-      int index_end = eln == th->pending_to ? th->index_to : eln->element_count;
-      LineartTriangle *tri_array = static_cast<LineartTriangle *>(eln->pointer);
-      for (int ei = index_start; ei < index_end; ei++) {
-        LineartTriangle *tri = &tri_array[ei];
-        int x1, x2, y1, y2;
-        int r, co;
-        if ((tri->flags & LRT_CULL_USED) || (tri->flags & LRT_CULL_DISCARD)) {
-          continue;
-        }
-        if (lineart_get_triangle_bounding_areas(ld, tri, &y1, &y2, &x1, &x2)) {
-          // _dir_control++;
-          for (co = x1; co <= x2; co++) {
-            for (r = y1; r <= y2; r++) {
-              lineart_bounding_area_link_triangle(ld,
-                                                  &ld->qtree.initials[r * ld->qtree.count_x + co],
-                                                  tri,
-                                                  nullptr,
-                                                  1,
-                                                  0,
-                                                  true,
-                                                  th);
-            }
-          }
-        } /* Else throw away. */
-      }
+  /* Split input triangle buffers into chunked spans so multiple threads can
+   * share the work of binning a large mesh without copying its triangles. */
+  Vector<MutableSpan<LineartTriangle>> chunks;
+  ld->triangle_count = 0;
+  for (LineartElementLinkNode &eln : ld->geom.triangle_buffer_pointers) {
+    MutableSpan<LineartTriangle> triangles(static_cast<LineartTriangle *>(eln.pointer),
+                                           eln.element_count);
+    for (LineartTriangle &tri : triangles) {
+      tri.index = ld->triangle_count++;
+    }
+    while (!triangles.is_empty()) {
+      const int size = std::min<int64_t>(triangles.size(), 4096);
+      chunks.append(triangles.take_front(size));
+      triangles = triangles.drop_front(size);
     }
   }
+
+  /* Each thread keeps one bin per initial tile across all its chunks. This lets threads
+   * add triangles to the same tile without locking. */
+  threading::EnumerableThreadSpecific<Array<TriangleBin<>>> bins_by_thread(
+      [&]() { return Array<TriangleBin<>>(ld->qtree.initial_tile_count); });
+
+  threading::parallel_for_each(chunks, [&](MutableSpan<LineartTriangle> chunk) {
+    Array<TriangleBin<>> &bins = bins_by_thread.local();
+    for (LineartTriangle &tri : chunk) {
+      int x1, x2, y1, y2;
+      if ((tri.flags & (LRT_CULL_USED | LRT_CULL_DISCARD)) ||
+          !lineart_get_triangle_bounding_areas(ld, &tri, &y1, &y2, &x1, &x2))
+      {
+        continue;
+      }
+      for (int y = y1; y <= y2; y++) {
+        for (int x = x1; x <= x2; x++) {
+          const int i = y * ld->qtree.count_x + x;
+          bins[i].add(ld, &ld->qtree.initials[i], &tri);
+        }
+      }
+    }
+  });
+
+  /* Now parallel over tiles: gather bin `i` from every thread to get the complete
+   * triangle list for tile `i` before deciding whether to subdivide it. */
+  threading::parallel_for_each(IndexRange(ld->qtree.initial_tile_count), [&](const int i) {
+    TriangleBin<> bin;
+    for (Array<TriangleBin<>> &bins : bins_by_thread) {
+      bin.triangles.extend(bins[i].triangles);
+      bin.insider_count += bins[i].insider_count;
+    }
+    lineart_build_subtree(
+        ld, &ld->qtree.initials[i], bin.triangles, bin.insider_count, 0, threads);
+  });
 }
 
-static void lineart_create_edges_from_isec_data(LineartIsecData *d)
+static void lineart_create_edges_from_isec_data(LineartData *ld, TileBuildThreads &threads)
 {
-  LineartData *ld = d->ld;
   double ZMax = ld->conf.far_clip;
   double ZMin = ld->conf.near_clip;
-  int total_lines = 0;
 
-  for (int i = 0; i < d->thread_count; i++) {
-    LineartIsecThread *th = &d->threads[i];
-    if (G.debug_value == 4000) {
-      printf("Thread %d isec generated %d lines.\n", i, th->current);
+  /* A pair can intersect in multiple leaves. Use the unique triangle indices for duplicate
+   * detection because clipped triangles can share a target reference. */
+  threading::parallel_for_each(IndexRange(intersection_partitions), [&](const int i) {
+    int count = 0;
+    for (TileBuildData &data : threads) {
+      count += data.intersections[i].size();
     }
-    if (!th->current) {
-      continue;
+    Set<std::pair<uint32_t, uint32_t>> pairs;
+    pairs.reserve(count);
+    for (TileBuildData &data : threads) {
+      data.intersections[i].remove_if([&](const LineartIsecSingle &isec) {
+        const uint32_t a = isec.tri1->index;
+        const uint32_t b = isec.tri2->index;
+        return !pairs.add({std::min(a, b), std::max(a, b)});
+      });
     }
-    total_lines += th->current;
+  });
+
+  int total_lines = 0;
+  Vector<Span<LineartIsecSingle>> batches;
+  for (TileBuildData &data : threads) {
+    for (const Vector<LineartIsecSingle> &batch : data.intersections) {
+      batches.append(batch);
+      total_lines += batch.size();
+    }
+  }
+  if (G.debug_value == 4000) {
+    printf("Line art generated %d intersection lines.\n", total_lines);
   }
 
   if (!total_lines) {
     return;
   }
 
-  /* We don't care about removing duplicated vert in this method, chaining can handle that,
-   * and it saves us from using locks and look up tables. */
+  /* Chaining handles coincident vertices, so each line can have its own endpoints. */
   LineartVert *v = static_cast<LineartVert *>(
       lineart_mem_acquire(ld->edge_data_pool, sizeof(LineartVert) * total_lines * 2));
   LineartEdge *e = static_cast<LineartEdge *>(
@@ -4751,18 +4549,12 @@ static void lineart_create_edges_from_isec_data(LineartIsecData *d)
   const Map<uint32_t, LineartElementLinkNode *> eln_by_obindex = lineart_eln_map_by_obindex(
       &ld->geom.line_buffer_pointers);
 
-  for (int i = 0; i < d->thread_count; i++) {
-    LineartIsecThread *th = &d->threads[i];
-    if (!th->current) {
-      continue;
-    }
-
-    for (int j = 0; j < th->current; j++) {
-      LineartIsecSingle *is = &th->array[j];
+  for (const Span<LineartIsecSingle> batch : batches) {
+    for (const LineartIsecSingle &isec : batch) {
       LineartVert *v1 = v;
       LineartVert *v2 = v + 1;
-      copy_v3_v3_db(v1->gloc, is->v1);
-      copy_v3_v3_db(v2->gloc, is->v2);
+      copy_v3_v3_db(v1->gloc, isec.v1);
+      copy_v3_v3_db(v2->gloc, isec.v2);
       /* The intersection line has been generated only in geometry space, so we need to transform
        * them as well. */
       mul_v4_m4v3_db(v1->fbcoord, ld->conf.view_projection, v1->gloc);
@@ -4783,12 +4575,12 @@ static void lineart_create_edges_from_isec_data(LineartIsecData *d)
       v2->fbcoord[2] = ZMin * ZMax / (ZMax - fabs(v2->fbcoord[2]) * (ZMax - ZMin));
       e->v1 = v1;
       e->v2 = v2;
-      e->t1 = is->tri1;
-      e->t2 = is->tri2;
+      e->t1 = isec.tri1;
+      e->t2 = isec.tri2;
       /* This is so we can also match intersection edges from shadow to later viewing stage. */
       e->edge_identifier = (uint64_t(e->t1->target_reference) << 32) | e->t2->target_reference;
       e->flags = MOD_LINEART_EDGE_FLAG_INTERSECTION;
-      e->intersection_mask = (is->tri1->intersection_mask | is->tri2->intersection_mask);
+      e->intersection_mask = (isec.tri1->intersection_mask | isec.tri2->intersection_mask);
       BLI_addtail(&e->segments, es);
 
       uint32_t obi1 = (e->t1->target_reference & LRT_OBINDEX_HIGHER);
@@ -4816,23 +4608,6 @@ static void lineart_create_edges_from_isec_data(LineartIsecData *d)
   }
 }
 
-/* Give every triangle its #LineartTriangle::index and allocate
- * #LineartData::triangle_testing. Called once all triangles exist, before any
- * stage uses the testing markers. */
-static void lineart_triangle_testing_init(LineartData *ld)
-{
-  uint32_t count = 0;
-  for (LineartElementLinkNode &eln : ld->geom.triangle_buffer_pointers) {
-    LineartTriangle *tri_array = static_cast<LineartTriangle *>(eln.pointer);
-    for (int i = 0; i < eln.element_count; i++) {
-      tri_array[i].index = count++;
-    }
-  }
-  ld->triangle_count = count;
-  ld->triangle_testing = MEM_new_array_zeroed<const void *>(size_t(count) * ld->thread_count,
-                                                            "LineartData triangle_testing");
-}
-
 void lineart_main_add_triangles(LineartData *ld)
 {
   double t_start;
@@ -4840,29 +4615,17 @@ void lineart_main_add_triangles(LineartData *ld)
     t_start = BLI_time_now_seconds();
   }
 
-  lineart_triangle_testing_init(ld);
-
-  /* Initialize per-thread data for thread task scheduling information and storing intersection
-   * results. */
-  LineartIsecData d = {nullptr};
-  lineart_init_isec_thread(&d, ld, ld->thread_count);
-
-  TaskPool *tp = BLI_task_pool_create(nullptr, TASK_PRIORITY_HIGH);
-  for (int i = 0; i < ld->thread_count; i++) {
-    BLI_task_pool_push(tp,
-                       reinterpret_cast<TaskRunFunction>(lineart_add_triangles_worker),
-                       &d.threads[i],
-                       false,
-                       nullptr);
-  }
-  BLI_task_pool_work_and_wait(tp);
-  BLI_task_pool_free(tp);
-
-  if (ld->conf.use_intersections) {
-    lineart_create_edges_from_isec_data(&d);
+  {
+    TileBuildThreads threads;
+    lineart_build_tree(ld, threads);
+    if (ld->conf.use_intersections) {
+      lineart_create_edges_from_isec_data(ld, threads);
+    }
   }
 
-  lineart_destroy_isec_thread(&d);
+  /* Allocate the occlusion markers after freeing temporary intersection buffers. */
+  ld->triangle_testing = MEM_new_array_zeroed<const void *>(
+      size_t(ld->triangle_count) * ld->thread_count, "LineartData triangle_testing");
 
   if (G.debug_value == 4000) {
     double t_elapsed = BLI_time_now_seconds() - t_start;
@@ -5230,9 +4993,7 @@ bool MOD_lineart_compute_feature_lines_v3(Depsgraph *depsgraph,
 
   lineart_main_discard_out_of_frame_edges(ld);
 
-  /* Triangle intersections are done here during sequential adding of them. Only after this,
-   * triangles and lines are all linked with acceleration structure, and the 2D occlusion stage
-   * can do its job. */
+  /* Build the tile hierarchy for occlusion and find intersections in its leaves. */
   lineart_main_add_triangles(ld);
 
   /* Add shadow cuts to intersection lines as well. */

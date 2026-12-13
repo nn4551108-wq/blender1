@@ -284,9 +284,6 @@ enum eLineArtTileRecursiveLimit {
   LRT_TILE_RECURSIVE_ORTHO = 10,
 };
 
-#define LRT_TILE_SPLITTING_TRIANGLE_LIMIT 192
-#define LRT_TILE_EDGE_COUNT_INITIAL 32
-
 enum eLineartShadowCameraType {
   LRT_SHADOW_CAMERA_DIRECTIONAL = 1,
   LRT_SHADOW_CAMERA_POINT = 2,
@@ -302,10 +299,9 @@ struct LineartData {
   int w, h;
   int thread_count;
 
-  /* Per-thread markers of which edge (or triangle in the intersection stage) a triangle
-   * was last tested against, so the same pair is not tested again when a triangle
-   * is used in several bounding areas. One block of #triangle_count entries for each
-   * thread, indexed by #LineartTriangle::index; each thread only uses its own block. */
+  /* Track the last edge tested against each triangle to avoid repeated tests across tiles.
+   * Each thread uses its own block of #triangle_count entries indexed by #LineartTriangle::index.
+   */
   const void **triangle_testing;
   int triangle_count;
   const void **triangle_testing_for_thread(const int thread_id)
@@ -431,9 +427,6 @@ struct LineartData {
     double view_vector_secondary[3]; /* For shadow. */
   } conf;
 
-  LineartElementLinkNode *isect_scheduled_up_to;
-  int isect_scheduled_up_to_index;
-
   /* NOTE: Data inside #pending_edges are allocated with MEM_xxx call instead of in pool. */
   struct LineartPendingEdges pending_edges;
   int scheduled_count;
@@ -541,8 +534,6 @@ struct LineartObjectLoadTaskInfo {
   const Map<uint32_t, LineartElementLinkNode *> *shadow_eln_by_obindex;
 };
 
-struct TriangleBounds;
-
 /**
  * Bounding area diagram:
  * \code{.txt}
@@ -574,26 +565,17 @@ struct LineartBoundingArea {
   /** 1,2,3,4 quadrant */
   LineartBoundingArea *child;
 
-  SpinLock lock;
-
   ListBaseT<LinkData> lp;
   ListBaseT<LinkData> rp;
   ListBaseT<LinkData> up;
   ListBaseT<LinkData> bp;
 
   uint32_t triangle_count;
-  uint32_t max_triangle_count;
   uint32_t line_count;
   uint32_t max_line_count;
-  uint32_t insider_triangle_count;
 
   /* Use array for speeding up multiple accesses. */
   LineartTriangle **linked_triangles;
-  /* Global space bounds of each triangle in #linked_triangles (same indices),
-   * for quick rejection in intersection tests without touching triangle or vertices. Only
-   * present when intersections are calculated. Shares one allocation with #linked_triangles.
-   */
-  TriangleBounds *linked_triangle_bounds;
   LineartEdge **linked_lines;
 
   /** Reserved for image space reduction && multi-thread chaining. */

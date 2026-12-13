@@ -84,9 +84,6 @@ void lineart_count_and_print_render_buffer_memory(struct LineartData *ld);
   } \
   }
 
-#define LRT_BOUND_AREA_CROSSES(b1, b2) \
-  ((b1)[0] < (b2)[1] && (b1)[1] > (b2)[0] && (b1)[3] < (b2)[2] && (b1)[2] > (b2)[3])
-
 /* Initial bounding area row/column count, setting 10 is tested to be relatively optimal for the
  * performance under current algorithm. */
 #define LRT_BA_ROWS 10
@@ -140,11 +137,10 @@ void lineart_main_load_geometries(struct Depsgraph *depsgraph,
 void lineart_main_get_view_vector(struct LineartData *ld);
 void lineart_main_bounding_area_make_initial(struct LineartData *ld);
 void lineart_main_bounding_areas_connect_post(struct LineartData *ld);
-/**
- * Sequentially add triangles into render buffer, intersection lines between those triangles will
- * also be computed at the same time.
- */
+
+/* Build the tile hierarchy and compute intersection lines in its leaves. */
 void lineart_main_add_triangles(struct LineartData *ld);
+
 /**
  * This call would internally duplicate #original_ld, override necessary configurations for shadow
  * computations. It will return:
