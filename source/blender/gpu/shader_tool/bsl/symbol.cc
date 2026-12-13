@@ -97,6 +97,16 @@ struct SymbolParser : NodeErrorHandler {
   {
     Node parent = node.parent();
 
+#ifdef WITH_GPU_SHADER_SOURCE_MINIFICATION
+    /* Function and class scopes get their own identifier generator. Other scopes don't push and
+     * reuse the enclosing generator, so that all identifiers of a function body (or of a class
+     * body) stay unique with respect to each other. */
+    optional<IdentifierStackGuard> id_guard;
+    if (parent.type() == NodeType::FuncDecl || parent.type() == NodeType::ClassDecl) {
+      id_guard.emplace(id_gen);
+    }
+#endif
+
     if (parent.parent().type() == NodeType::TemplateDecl) {
       parse_template_arguments(scope, parent.parent(), template_params);
     }
@@ -278,6 +288,25 @@ struct SymbolParser : NodeErrorHandler {
     return cls;
   }
 
+  /* Stack to deal minified identifiers. */
+  vector<SymbolIdentifierGenerator> id_gen;
+
+  /* RAII guard pushing a new generator for a function or class scope. Nested scopes reuse the
+   * top generator so that all identifiers declared inside a function (or class) stay unique,
+   * avoiding shadowing. */
+  struct IdentifierStackGuard {
+    vector<SymbolIdentifierGenerator> &stack;
+
+    IdentifierStackGuard(vector<SymbolIdentifierGenerator> &stack) : stack(stack)
+    {
+      stack.emplace_back();
+    }
+    ~IdentifierStackGuard()
+    {
+      stack.pop_back();
+    }
+  };
+
   /* Create declaration for each function argument so name lookup will work with these.
    * Also create declaration for `this_`. */
   void parse_function_arguments(SymbolScope &scope, FuncArgList arg_list)
@@ -301,6 +330,11 @@ struct SymbolParser : NodeErrorHandler {
       if (const char *builtin_id = resource_final_identifier(attr.res_type); builtin_id) {
         var.identifier = builtin_id;
       }
+#ifdef WITH_GPU_SHADER_SOURCE_MINIFICATION
+      if (var.is_minifiable() && !id_gen.empty()) {
+        var.identifier = id_gen.back().get_next_variable_id();
+      }
+#endif
 
       check_resource_argument(fn, attr, type, arg, var);
 
@@ -454,6 +488,11 @@ struct SymbolParser : NodeErrorHandler {
                sym.identifier);
           error(sym.loc.tok, Diag::Redefinition, sym.identifier);
         }
+#ifdef WITH_GPU_SHADER_SOURCE_MINIFICATION
+        if (sym.is_minifiable() && !id_gen.empty()) {
+          sym.identifier = id_gen.back().get_next_variable_id();
+        }
+#endif
       }
     }
   }
@@ -852,6 +891,12 @@ struct SymbolParser : NodeErrorHandler {
         break;
     }
 
+#ifdef WITH_GPU_SHADER_SOURCE_MINIFICATION
+    if (fn.is_minifiable() && !id_gen.empty()) {
+      fn.identifier = id_gen.back().get_next_function_id();
+    }
+#endif
+
     if (fn.fn_type == SymbolFunction::MEMBER) {
       link_virtual_overrides(fn, *fn.parent_class());
     }
@@ -994,6 +1039,14 @@ struct SymbolParser : NodeErrorHandler {
         fn->identifier = "_" + fn->identifier;
         break;
     }
+#ifdef WITH_GPU_SHADER_SOURCE_MINIFICATION
+    /* NOTE: Template instances are not renamed here. They are instantiated from arbitrary other
+     * scopes (their identifiers are kept mangled), except for the ADL compatibility path of
+     * member instances which is handled at the instantiation site. */
+    if (!is_template && fn->is_minifiable() && !id_gen.empty()) {
+      fn->identifier = id_gen.back().get_next_function_id();
+    }
+#endif
 
     if (fn->is_inline && fn->return_type != table.void_cls) {
       /* Create return variable instance. To be used during inlining. */
@@ -1222,6 +1275,11 @@ struct SymbolParser : NodeErrorHandler {
         if (fn.template_data->is_adl_possible()) {
           fn_inst->identifier = fn_inst->identifier.substr(
               0, fn_inst->identifier.size() - mangled.str.size());
+#ifdef WITH_GPU_SHADER_SOURCE_MINIFICATION
+          if (fn_inst->is_minifiable() && !id_gen.empty()) {
+            fn_inst->identifier = id_gen.back().get_next_function_id();
+          }
+#endif
         }
         fn.template_data->instances.emplace(mangled.str, fn_inst);
         /* Unmangled instances can collide with overloads declared before them. */
@@ -1292,6 +1350,11 @@ struct SymbolParser : NodeErrorHandler {
           spec->identifier = spec->identifier.substr(0,
                                                      spec->identifier.size() - mangled.str.size());
         }
+#ifdef WITH_GPU_SHADER_SOURCE_MINIFICATION
+        if (spec->is_minifiable() && !id_gen.empty()) {
+          spec->identifier = id_gen.back().get_next_function_id();
+        }
+#endif
         fn.template_data->instances.emplace(mangled.str, spec);
         /* Unmangled instances can collide with overloads declared before them. */
         if (fn.template_data->is_adl_possible() && !spec->is_entry_point()) {
@@ -1700,6 +1763,13 @@ struct SymbolParser : NodeErrorHandler {
           sym.identifier = prefix + sym.identifier;
         }
       }
+
+#ifdef WITH_GPU_SHADER_SOURCE_MINIFICATION
+      /* The identifier is set after registration, so symbol tables keep their original keys. */
+      if (sym.is_minifiable() && !id_gen.empty()) {
+        sym.identifier = id_gen.back().get_next_variable_id();
+      }
+#endif
 
       if (sym.is_constexpr) {
         if (sym.array_dimensions > 0) {

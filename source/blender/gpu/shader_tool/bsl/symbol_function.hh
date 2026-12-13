@@ -190,6 +190,21 @@ struct SymbolFunction : SymbolScope {
     return override_next;
   }
 
+  bool is_minifiable() const
+  {
+    if (this->is_entry_point() || this->is_builtin || this->is_error || this->is_inline) {
+      return false;
+    }
+    if (this->fn_type != MEMBER) {
+      /* Global and static functions are emitted with globally unique names, while methods are
+       * lowered to free functions carrying a typed 'this' first argument, which lets the
+       * back-end's overload resolution keep identically named methods apart. Renaming global or
+       * static functions would require a generator at their defining scope. */
+      return false;
+    }
+    return true;
+  }
+
   /* This uses GLSL rules for comparing signature: references and pointers are not taken into
    * account.
    * Note that we do not compare array extents as overloading based on them has different

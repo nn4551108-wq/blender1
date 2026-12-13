@@ -3613,13 +3613,8 @@ struct CodegenContext : NodeErrorHandler {
     }
 
     /* Note we only resolve static variable. */
-    if (var.is_static) {
-      builder.curr = id.back();
-      builder << var.identifier + trivia(id);
-    }
-    else {
-      builder << id;
-    }
+    builder.curr = id.back();
+    builder << var.identifier + trivia(id);
     return var;
   }
 

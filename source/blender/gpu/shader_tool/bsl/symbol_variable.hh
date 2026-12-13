@@ -104,6 +104,41 @@ struct SymbolVariable : Symbol {
   SymbolClass *parent_class();
 
   string value_str() const;
+
+  /* Whether the identifier can be replaced by a minified one. */
+  bool is_minifiable() const;
+};
+
+struct SymbolIdentifierGenerator {
+ private:
+  int id = 0;
+
+ public:
+  /* Variables and functions use different prefixes so that a minified variable name can never
+   * shadow a minified function name (which would turn function calls into call operator uses on
+   * an object for the back-end compilers). */
+  string get_next_variable_id()
+  {
+    return this->next_id('v');
+  }
+  string get_next_function_id()
+  {
+    return this->next_id('f');
+  }
+
+ private:
+  string next_id(char prefix)
+  {
+    string str;
+    do {
+      str = id_from_index(id++, prefix);
+    } while (is_reserved(str));
+    return str;
+  }
+
+  static string id_from_index(int index, char prefix);
+
+  static bool is_reserved(string &str);
 };
 
 }  // namespace bsl
