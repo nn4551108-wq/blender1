@@ -487,13 +487,11 @@ static const char *get_gpu_shader_name(const int operation, const FloatMathOpera
 
 void nodes::gpu_field::add_math_gpu_functions(StaticFunctionsGPUBuilder &builder)
 {
-  for (const EnumPropertyItem *item = rna_enum_node_math_items; item->identifier != nullptr;
-       item++)
-  {
-    if (item->identifier[0] == '\0') {
+  for (const EnumPropertyItem &item : rna_enum_node_math_items) {
+    if (item.identifier == nullptr || item.identifier[0] == '\0') {
       continue;
     }
-    const FloatMathOperationInfo *info = get_float_math_operation_info(item->value);
+    const FloatMathOperationInfo *info = get_float_math_operation_info(item.value);
     if (!info || info->shader_name.is_empty()) {
       continue;
     }
@@ -506,7 +504,7 @@ void nodes::gpu_field::add_math_gpu_functions(StaticFunctionsGPUBuilder &builder
       inputs.append(i < inputs_num ? ShaderFunctionCall::parameter(i, GPU_FLOAT) :
                                      ShaderFunctionCall::unused(GPU_FLOAT));
     }
-    const char *shader_name = node_shader_math_cc::get_gpu_shader_name(item->value, *info);
+    const char *shader_name = node_shader_math_cc::get_gpu_shader_name(item.value, *info);
     builder.add(fn, ShaderFunctionCall{shader_name, inputs, {{GPU_FLOAT, 0}}});
   }
 }

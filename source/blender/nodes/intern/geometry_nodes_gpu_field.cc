@@ -632,6 +632,27 @@ class FieldShaderBuilder {
     return true;
   }
 
+  static GPUNodeLink *zero_constant_for_gpu_type(const GPUType type)
+  {
+    switch (type) {
+      case GPU_FLOAT:
+        return GPU_constant(0.0f);
+      case GPU_VEC2:
+        return GPU_constant(float2(0.0f));
+      case GPU_VEC3:
+        return GPU_constant(float3(0.0f));
+      case GPU_VEC4:
+        return GPU_constant(float4(0.0f));
+      case GPU_INT:
+        return GPU_constant(0);
+      case GPU_BOOL:
+        return GPU_constant(false);
+      default:
+        BLI_assert_unreachable();
+        return GPU_constant(0.0f);
+    }
+  }
+
   static void construct_material_cb(void *thunk, GPUMaterial *material)
   {
     FieldShaderBuilder &builder = *static_cast<FieldShaderBuilder *>(thunk);
@@ -642,14 +663,17 @@ class FieldShaderBuilder {
       if (!link) {
         builder.failed_ = true;
         /* Still create a valid graph, it is just never used. */
-        static const float zero[4] = {0.0f};
-        link = GPU_constant(zero);
+        link = zero_constant_for_gpu_type(builder.output_types_[k].gpu_type);
       }
-      GPUNodeLink *store_link;
-      GPU_node_graph_link(graph,
-                          builder.output_types_[k].store_function,
-                          {link, GPU_constant(float(k)), GPU_shading_data()},
-                          {&store_link});
+      GPUNodeLink *store_link = nullptr;
+      if (!GPU_node_graph_link(graph,
+                               builder.output_types_[k].store_function,
+                               {link, GPU_constant(float(k)), GPU_shading_data()},
+                               {&store_link}))
+      {
+        builder.failed_ = true;
+        continue;
+      }
       GPU_node_graph_add_output_composite(graph, store_link);
     }
   }
@@ -679,8 +703,10 @@ class FieldShaderBuilder {
       }
       GPUNodeGraph &graph = GPU_material_node_graph(*material_);
       GPU_uniform_set_index(uniform, constant_index);
-      GPUNodeLink *link;
-      GPU_node_graph_link(graph, type_info->set_function, {uniform}, {&link});
+      GPUNodeLink *link = nullptr;
+      if (!GPU_node_graph_link(graph, type_info->set_function, {uniform}, {&link})) {
+        return nullptr;
+      }
       return link;
     }
     if (const auto *input = std::get_if<fn::GField::Input>(&field_ref.variant())) {
@@ -705,8 +731,10 @@ class FieldShaderBuilder {
     if (dynamic_cast<const fn::IndexFieldInput *>(&field_input) ||
         (!use_id_attribute_ && dynamic_cast<const bke::IDAttributeFieldInput *>(&field_input)))
     {
-      GPUNodeLink *link;
-      GPU_node_graph_link(graph, "node_geometry_field_index", {GPU_shading_data()}, {&link});
+      GPUNodeLink *link = nullptr;
+      if (!GPU_node_graph_link(graph, "node_geometry_field_index", {GPU_shading_data()}, {&link})) {
+        return nullptr;
+      }
       input_links_.add(&field_input, link);
       return link;
     }
@@ -714,11 +742,15 @@ class FieldShaderBuilder {
     if (!input) {
       return nullptr;
     }
-    GPUNodeLink *link;
-    GPU_node_graph_link(graph,
-                        type_info.set_function,
-                        {GPU_node_graph_attribute(graph, CD_AUTO_FROM_NAME, input->attribute_name.c_str())},
-                        {&link});
+    GPUNodeLink *link = nullptr;
+    if (!GPU_node_graph_link(
+            graph,
+            type_info.set_function,
+            {GPU_node_graph_attribute(graph, CD_AUTO_FROM_NAME, input->attribute_name.c_str())},
+            {&link}))
+    {
+      return nullptr;
+    }
     input_links_.add(&field_input, link);
     return link;
   }
@@ -763,7 +795,8 @@ class FieldShaderBuilder {
         const bke::GeometryFieldContext field_context(component_, domain_);
         ResourceScope scope;
         const IndexMask mask(domain_size_);
-        GVArray varray = field_input.get_varray_for_context(field_context, mask, scope);
+        GVArray varray = std::get<GVArray>(
+            field_input.get_values_for_context({field_context, mask, scope}));
         if (!varray) {
           /* A missing attribute has the default value, like in the CPU evaluation of fields. */
           varray = GVArray::from_single_default(field_input.cpp_type(), domain_size_);

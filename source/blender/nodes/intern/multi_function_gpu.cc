@@ -130,6 +130,16 @@ static bool call_matches_signature(const mf::MultiFunction &fn, const ShaderFunc
 
 bool link_shader_function(const ShaderFunctionCall &call, MultiFunctionGPULinkParams &params)
 {
+  /* Validate all parameter links before allocating temporary constant links to avoid leaking
+   * earlier temporaries on early return. */
+  for (const ShaderFunctionCall::Input &input : call.inputs) {
+    if (input.kind == ShaderFunctionCall::Input::Kind::Parameter &&
+        params.inputs[input.index] == nullptr)
+    {
+      return false;
+    }
+  }
+
   Vector<GPUNodeLink *, 12> inputs;
   inputs.reserve(call.inputs.size());
   for (const ShaderFunctionCall::Input &input : call.inputs) {
@@ -145,9 +155,7 @@ bool link_shader_function(const ShaderFunctionCall &call, MultiFunctionGPULinkPa
         link = GPU_constant(input.value);
         break;
     }
-    if (!link) {
-      return false;
-    }
+    BLI_assert(link != nullptr);
     inputs.append(link);
   }
 
