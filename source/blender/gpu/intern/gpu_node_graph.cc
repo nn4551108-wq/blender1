@@ -71,21 +71,119 @@ static bool gpu_constant_data_matches_type(const GPUInputConstantData &data, con
 
 static bool gpu_node_link_matches_param_type(const GPUNodeLink &link, const GPUType type)
 {
-  if (!ELEM(link.link_type, GPU_NODE_LINK_CONSTANT, GPU_NODE_LINK_UNIFORM) || type == GPU_CLOSURE)
-  {
+  if (!ELEM(link.link_type, GPU_NODE_LINK_CONSTANT, GPU_NODE_LINK_UNIFORM)) {
     return true;
+  }
+  if (type == GPU_CLOSURE) {
+    return link.link_type == GPU_NODE_LINK_CONSTANT;
   }
   if (const auto *owned = std::get_if<GPUInputConstantData>(&link.data)) {
     return gpu_constant_data_matches_type(*owned, type);
   }
-  return true;
+  switch (type) {
+    case GPU_FLOAT:
+    case GPU_VEC2:
+    case GPU_VEC3:
+    case GPU_VEC4:
+    case GPU_MAT3:
+    case GPU_MAT4: {
+      const auto *ptr = std::get_if<const float *>(&link.data);
+      return ptr != nullptr && *ptr != nullptr;
+    }
+    case GPU_INT:
+    case GPU_INT2:
+    case GPU_INT3:
+    case GPU_INT4: {
+      const auto *ptr = std::get_if<const int *>(&link.data);
+      return ptr != nullptr && *ptr != nullptr;
+    }
+    case GPU_BOOL: {
+      const auto *ptr = std::get_if<const bool *>(&link.data);
+      return ptr != nullptr && *ptr != nullptr;
+    }
+    default:
+      return false;
+  }
+}
+
+static bool gpu_node_link_is_consumable(const GPUNodeLink *link)
+{
+  return link != nullptr && link->link_type != GPU_NODE_LINK_OUTPUT && link->socket == nullptr;
+}
+
+static bool gpu_node_links_has_duplicate_consumable(const Span<GPUNodeLink *> links)
+{
+  for (const int64_t i : links.index_range()) {
+    const GPUNodeLink *link = links[i];
+    if (!gpu_node_link_is_consumable(link)) {
+      continue;
+    }
+    for (int64_t j = i + 1; j < links.size(); j++) {
+      if (links[j] == link) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 static void gpu_node_links_free_unconsumed(const Span<GPUNodeLink *> links)
 {
-  for (GPUNodeLink *link : links) {
-    if (link != nullptr && link->link_type != GPU_NODE_LINK_OUTPUT) {
-      MEM_delete(link);
+  for (const int64_t i : links.index_range()) {
+    GPUNodeLink *link = links[i];
+    if (!gpu_node_link_is_consumable(link)) {
+      continue;
+    }
+    /* Guard against duplicate pointers in invalid call sites. */
+    bool duplicate = false;
+    for (int64_t j = 0; j < i; j++) {
+      if (links[j] == link) {
+        duplicate = true;
+        break;
+      }
+    }
+    if (duplicate) {
+      continue;
+    }
+    switch (link->link_type) {
+      case GPU_NODE_LINK_ATTR:
+        if (link->attr != nullptr) {
+          link->attr->users--;
+        }
+        break;
+      case GPU_NODE_LINK_UNIFORM_ATTR:
+        if (link->uniform_attr != nullptr) {
+          link->uniform_attr->users--;
+        }
+        break;
+      case GPU_NODE_LINK_LAYER_ATTR:
+        if (link->layer_attr != nullptr) {
+          link->layer_attr->users--;
+        }
+        break;
+      case GPU_NODE_LINK_IMAGE:
+      case GPU_NODE_LINK_IMAGE_TILED:
+      case GPU_NODE_LINK_COLORBAND:
+      case GPU_NODE_LINK_IMAGE_SKY:
+        if (link->texture != nullptr) {
+          link->texture->users--;
+        }
+        break;
+      case GPU_NODE_LINK_IMAGE_TILED_MAPPING:
+        /* Already handled by GPU_NODE_LINK_IMAGE_TILED. */
+        break;
+      default:
+        break;
+    }
+    MEM_delete(link);
+  }
+}
+
+static void gpu_node_outputs_clear(const Span<GPUNodeLink **> outputs)
+{
+  for (GPUNodeLink **output : outputs) {
+    if (output != nullptr) {
+      *output = nullptr;
     }
   }
 }
@@ -613,7 +711,12 @@ static GPUNodeLink *gpu_uniformbuffer_link(GPUNodeGraph *graph,
   GPUNodeLink *link = GPU_uniform(*stack);
 
   if (in_out == SOCK_IN) {
-    GPU_node_graph_link(*graph, gpu_uniform_set_function_from_type(stack->type), {link}, {&stack->link});
+    if (!GPU_node_graph_link(
+            *graph, gpu_uniform_set_function_from_type(stack->type), {link}, {&stack->link}))
+    {
+      return nullptr;
+    }
+    return stack->link;
   }
 
   return link;
@@ -1168,6 +1271,17 @@ static bool gpu_node_graph_link_impl(GPUNodeGraph &graph,
             static_cast<long long>(inputs.size()),
             static_cast<long long>(outputs.size()));
     gpu_node_links_free_unconsumed(inputs);
+    gpu_node_outputs_clear(outputs);
+    return false;
+  }
+
+  if (gpu_node_links_has_duplicate_consumable(inputs)) {
+    BLI_assert_msg(false, "GPU_node_graph_link: duplicate consumable input link");
+    fprintf(stderr,
+            "GPU_node_graph_link: function '%s' received duplicate consumable input link\n",
+            name);
+    gpu_node_links_free_unconsumed(inputs);
+    gpu_node_outputs_clear(outputs);
     return false;
   }
 
@@ -1181,6 +1295,7 @@ static bool gpu_node_graph_link_impl(GPUNodeGraph &graph,
       BLI_assert_msg(false, "GPU_node_graph_link: null input link");
       fprintf(stderr, "GPU_node_graph_link: function '%s' received null input link\n", name);
       gpu_node_links_free_unconsumed(inputs);
+      gpu_node_outputs_clear(outputs);
       return false;
     }
     if (!gpu_node_link_matches_param_type(*link, function.paramtype[i])) {
@@ -1190,6 +1305,7 @@ static bool gpu_node_graph_link_impl(GPUNodeGraph &graph,
               name,
               static_cast<long long>(validate_input_index - 1));
       gpu_node_links_free_unconsumed(inputs);
+      gpu_node_outputs_clear(outputs);
       return false;
     }
   }
@@ -1254,6 +1370,18 @@ static bool gpu_node_graph_stack_link_impl(GPUNodeGraph &graph,
             static_cast<long long>(extra_inputs.size()),
             static_cast<long long>(extra_outputs.size()));
     gpu_node_links_free_unconsumed(extra_inputs);
+    gpu_node_outputs_clear(extra_outputs);
+    return false;
+  }
+
+  if (gpu_node_links_has_duplicate_consumable(extra_inputs)) {
+    BLI_assert_msg(false, "GPU_node_graph_stack_link: duplicate consumable extra input link");
+    fprintf(stderr,
+            "GPU_node_graph_stack_link: function '%s' received duplicate consumable extra input "
+            "link\n",
+            name);
+    gpu_node_links_free_unconsumed(extra_inputs);
+    gpu_node_outputs_clear(extra_outputs);
     return false;
   }
 
@@ -1274,6 +1402,7 @@ static bool gpu_node_graph_stack_link_impl(GPUNodeGraph &graph,
               "GPU_node_graph_stack_link: function '%s' received null extra input link\n",
               name);
       gpu_node_links_free_unconsumed(extra_inputs);
+      gpu_node_outputs_clear(extra_outputs);
       return false;
     }
     if (link->socket == nullptr &&
@@ -1285,6 +1414,7 @@ static bool gpu_node_graph_stack_link_impl(GPUNodeGraph &graph,
               name,
               static_cast<long long>(validate_extra_in_index - 1));
       gpu_node_links_free_unconsumed(extra_inputs);
+      gpu_node_outputs_clear(extra_outputs);
       return false;
     }
   }
@@ -1352,6 +1482,7 @@ bool GPU_node_graph_link(GPUNodeGraph &graph,
   if (!function) {
     fprintf(stderr, "GPU failed to find function %s\n", name);
     gpu_node_links_free_unconsumed(inputs);
+    gpu_node_outputs_clear(outputs);
     return false;
   }
 
@@ -1370,6 +1501,7 @@ bool GPU_node_graph_stack_link(GPUNodeGraph &graph,
   if (!function) {
     fprintf(stderr, "GPU failed to find function %s\n", name);
     gpu_node_links_free_unconsumed(extra_inputs);
+    gpu_node_outputs_clear(extra_outputs);
     return false;
   }
 
