@@ -80,6 +80,7 @@
 #include "ED_mask.hh"
 #include "ED_paint.hh"
 #include "ED_render.hh"
+#include "ED_scene.hh"
 #include "ED_screen.hh"
 #include "ED_undo.hh"
 #include "ED_util.hh"
@@ -4200,6 +4201,12 @@ static int frame_from_event(bContext *C, const wmEvent *event)
     ui::view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &viewx, &viewy);
 
     framenr = round_fl_to_int(viewx);
+  }
+
+  /* Only allow frames in the playback range, like animation editors. */
+  if (scene->r.flag & SCER_LOCK_FRAME_SELECTION) {
+    const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
+    framenr = std::clamp(framenr, playback_range.start_frame, playback_range.end_frame);
   }
 
   return framenr;

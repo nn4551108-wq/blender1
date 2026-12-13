@@ -1089,6 +1089,32 @@ static void rna_Scene_frame_current_set(PointerRNA *ptr, int value)
   data->r.cfra = value;
 }
 
+/* Dragging stays in the playback range with Lock Frame Selection, typing a frame does not. */
+static void rna_Scene_frame_current_range(
+    PointerRNA *ptr, int *min, int *max, int *softmin, int *softmax)
+{
+  const Scene *scene = static_cast<Scene *>(ptr->data);
+  *min = MINAFRAME;
+  *max = MAXFRAME;
+  *softmin = *min;
+  *softmax = *max;
+  if (scene->r.flag & SCER_LOCK_FRAME_SELECTION) {
+    *softmin = scene->playback_start();
+    *softmax = scene->playback_end();
+  }
+}
+
+static void rna_Scene_frame_float_range(
+    PointerRNA *ptr, float *min, float *max, float *softmin, float *softmax)
+{
+  int imin, imax, isoftmin, isoftmax;
+  rna_Scene_frame_current_range(ptr, &imin, &imax, &isoftmin, &isoftmax);
+  *min = float(imin);
+  *max = float(imax);
+  *softmin = float(isoftmin);
+  *softmax = float(isoftmax);
+}
+
 static float rna_Scene_frame_float_get(PointerRNA *ptr)
 {
   Scene *data = static_cast<Scene *>(ptr->data);
@@ -9512,7 +9538,7 @@ void RNA_def_scene(BlenderRNA *brna)
       .animatable(false)
       .sdna("r.cfra")
       .range(MINAFRAME, MAXFRAME)
-      .funcs(nullptr, "rna_Scene_frame_current_set")
+      .funcs(nullptr, "rna_Scene_frame_current_set", "rna_Scene_frame_current_range")
       .label("Current Frame")
       .description("Current frame, to update animation data from Python frame_set() instead")
       .context_update()
@@ -9535,7 +9561,8 @@ void RNA_def_scene(BlenderRNA *brna)
       .range(MINAFRAME, MAXFRAME)
       .step(0.1)
       .precision(2)
-      .funcs("rna_Scene_frame_float_get", "rna_Scene_frame_float_set")
+      .funcs(
+          "rna_Scene_frame_float_get", "rna_Scene_frame_float_set", "rna_Scene_frame_float_range")
       .update(NC_SCENE | ND_FRAME, "rna_Scene_frame_update");
 
   srna.add_int("frame_start", PROP_TIME)
