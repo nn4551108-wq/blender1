@@ -1,1 +1,2 @@
 Referenced by issue #136736, 4.4 Graph Editor. copy/pasting a single keyframe pastes on unselected curves when channels are collapsed
+Referenced by issue #168123, Copy and pasting keyframes to and from multiple objects sharing an action slot leads to both objects getting the same animation data
