@@ -2,3 +2,4 @@ Referenced by issue #158737, 44x increase in memory usage for geometry nodes + m
 Referenced by issue #155846, regression: mesh attributes are not initialized to zeros
 Referenced by issue #155828, When the “Face Smoothness” checkbox is selected, FreeStyle cannot render the output.
 Referenced by issue #153255, lite build fails
+Referenced by issue #168112, Python API: GPUTexture.mipmap_mode() always raises SystemError
