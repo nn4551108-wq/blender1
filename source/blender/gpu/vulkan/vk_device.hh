@@ -191,12 +191,6 @@ class VKDevice : public NonCopyable {
    * Must be externally synced by orphaned_data.mutex_get()
    */
   TimelineValue timeline_value_ = 0;
-  /**
-   * Highest submission timeline whose render graph resources have been dereferenced by the
-   * submission thread. Used together with `vk_timeline_semaphore_` to guarantee pooled staging
-   * buffers are idle on both GPU and CPU before reuse.
-   */
-  std::atomic<TimelineValue> last_dereffed_timeline_ = 0;
 
   VKSamplers samplers_;
   VKDescriptorSetLayouts descriptor_set_layouts_;
@@ -256,7 +250,6 @@ class VKDevice : public NonCopyable {
   /** Discard pool for resources that could still be used during rendering. */
   VKDiscardPool orphaned_data_render;
   VKDescriptorPools descriptor_pools;
-  VKStagingBufferPool staging_buffers;
   VKPipelinePool pipelines;
   VKVertexInputDescriptionPool vertex_input_descriptions;
 
@@ -429,27 +422,6 @@ class VKDevice : public NonCopyable {
         "been detected on QUALCOMM and NVIDIA drivers. The result code of the call is "
         "VK_SUCCESS.");
     return current_timeline;
-  }
-
-  /**
-   * Move any completed staging buffers from the device discard pool back to `staging_buffers`.
-   */
-  void reclaim_completed_staging_buffers()
-  {
-    if (vk_timeline_semaphore_ == VK_NULL_HANDLE || !orphaned_data.has_pending_staging_buffers()) {
-      return;
-    }
-    TimelineValue gpu_timeline = 0;
-    const VkResult result = functions.vkGetSemaphoreCounterValueKHR(
-        vk_device_, vk_timeline_semaphore_, &gpu_timeline);
-    if (result != VK_SUCCESS || gpu_timeline == UINT64_MAX) {
-      return;
-    }
-    const TimelineValue deref_timeline = last_dereffed_timeline_.load(std::memory_order_acquire);
-    const TimelineValue safe_timeline = std::min(gpu_timeline, deref_timeline);
-    if (safe_timeline > 0) {
-      orphaned_data.recycle_completed_staging_buffers(*this, safe_timeline);
-    }
   }
 
   /** \} */

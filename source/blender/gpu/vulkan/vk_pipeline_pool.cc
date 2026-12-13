@@ -108,15 +108,12 @@ VkPipeline VKPipelineMap<VKComputeInfo>::create(const VKComputeInfo &compute_inf
 
   double start_time = BLI_time_now_seconds();
   VkPipeline pipeline = VK_NULL_HANDLE;
-  const VkResult result = device.functions.vkCreateComputePipelines(
-      device.vk_handle(), vk_pipeline_cache, 1, &vk_compute_pipeline_create_info, nullptr, &pipeline);
-  if (result != VK_SUCCESS || pipeline == VK_NULL_HANDLE) {
-    CLOG_ERROR(&LOG,
-               "Unable to create compute pipeline [%s], Vulkan result %d",
-               name.c_str(),
-               int(result));
-    return VK_NULL_HANDLE;
-  }
+  device.functions.vkCreateComputePipelines(device.vk_handle(),
+                                            vk_pipeline_cache,
+                                            1,
+                                            &vk_compute_pipeline_create_info,
+                                            nullptr,
+                                            &pipeline);
   double end_time = BLI_time_now_seconds();
   debug::object_label(pipeline, name);
   CLOG_DEBUG(&LOG,

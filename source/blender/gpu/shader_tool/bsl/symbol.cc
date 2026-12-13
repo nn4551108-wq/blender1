@@ -882,6 +882,9 @@ struct SymbolParser : NodeErrorHandler {
 
     const bool is_template = !suffix.empty();
 
+    /* Default arguments of the forward declaration, which the definition doesn't repeat. */
+    vector<Expr> fwd_arg_defaults;
+
     bool is_overload = false;
     SymbolScope &scope = ns ? *ns : def_scope;
     if (auto [fdecl, fn_ptr] = scope.lookup_function_forward_decl(func);
@@ -890,6 +893,10 @@ struct SymbolParser : NodeErrorHandler {
         !is_template && fdecl.is_valid())
     {
       fn = fn_ptr;
+      /* Save arg defaults from the forward declaration since they are not repeated in the
+       * definition. */
+      fwd_arg_defaults = std::move(fn->arg_defaults);
+
       /* Modify symbol location if it is forward declared. */
       fn->loc = fdecl.front();
       fn->is_defined = true;
@@ -960,6 +967,13 @@ struct SymbolParser : NodeErrorHandler {
 
     parse_scope(*fn, func.body(), fn_prefix + fn->identifier + ns_sep, temp_params);
 
+    /* Merge forward declaration default arguments with the one on the definition.  */
+    for (size_t i = 0; i < fn->arg_defaults.size() && i < fwd_arg_defaults.size(); ++i) {
+      if (!fn->arg_defaults[i].is_valid() && fwd_arg_defaults[i].is_valid()) {
+        fn->arg_defaults[i] = fwd_arg_defaults[i];
+      }
+    }
+
     if (is_overload) {
       check_overload_validity(func.identifier(), *fn, scope);
     }
@@ -1017,10 +1031,16 @@ struct SymbolParser : NodeErrorHandler {
 
       if (overload != &fn) {
         if (overload->has_same_signature(fn)) {
-          ast::Node decl = overload->fwd.is_valid() ? overload->fwd.identifier() :
-                                                      overload->decl.identifier();
-          NOTE(decl, Diag::NotePreviousDefinition, id.str());
-          error(id, Diag::RedefinitionFunction, id.str());
+          if (overload->is_builtin) {
+            NOTE(id, Diag::NotePreviousDefinition, "Builtin Function");
+            error(id, Diag::RedefinitionFunction, id.str());
+          }
+          else {
+            ast::Node decl = overload->fwd.is_valid() ? overload->fwd.identifier() :
+                                                        overload->decl.identifier();
+            NOTE(decl, Diag::NotePreviousDefinition, id.str());
+            error(id, Diag::RedefinitionFunction, id.str());
+          }
         }
       }
     }
@@ -1081,6 +1101,7 @@ struct SymbolParser : NodeErrorHandler {
        * instantiation. */
       SymbolFunction *fn = &table.fun_arena.alloc(scope, *table.err_cls, fn_decl);
       fn->is_complete = false;
+      fn->decl = fn_decl;
 
       auto [existing, inserted] = scope.functions.emplace(fn);
       if (!inserted && existing->is_method() && scope.as_class() != existing->parent_class()) {
@@ -1101,9 +1122,15 @@ struct SymbolParser : NodeErrorHandler {
     else {
       SymbolClass &cls = table.cls_arena.alloc(scope, decl.decl());
       cls.template_data = &table.tmp_cls_arena.alloc(decl);
-      if (!scope.classes.emplace(&cls).second) {
-        ClassDecl cls_decl(decl.decl());
-        error(cls_decl.identifier(), Diag::Redefinition, cls_decl.identifier().str());
+      if (auto [cls_ptr, inserted] = scope.classes.emplace(&cls); !inserted) {
+        if (cls_ptr->parent == &scope) {
+          ClassDecl cls_decl(decl.decl());
+          error(cls_decl.identifier(), Diag::Redefinition, cls_decl.identifier().str());
+        }
+        else {
+          /* Inherited class subclass hiding. */
+          scope.classes.insert_override(&cls);
+        }
       }
     }
   }

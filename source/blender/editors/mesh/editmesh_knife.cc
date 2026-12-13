@@ -65,6 +65,7 @@
 #include "UI_resources.hh"
 
 #include "RNA_access.hh"
+#include "RNA_builder.hh"
 #include "RNA_define.hh"
 
 #include "DEG_depsgraph_query.hh"
@@ -460,10 +461,9 @@ static void knifetool_draw_visible_distances(const KnifeTool_OpData *kcd)
         numstr, cut_len, distance_precision, B_UNIT_LENGTH, unit, false, true);
   }
 
-  BLF_enable(blf_mono_font, BLF_ROTATION);
-  BLF_size(blf_mono_font, font_size * UI_SCALE_FAC);
-  BLF_rotation(blf_mono_font, 0.0f);
-  BLF_width_and_height(blf_mono_font, numstr, sizeof(numstr), &numstr_size[0], &numstr_size[1]);
+  BLFStyle font_style = BLF_default_mono_style();
+  font_style.size = font_size * UI_SCALE_FAC;
+  BLF_width_and_height(font_style, numstr, &numstr_size[0], &numstr_size[1]);
 
   /* Center text. */
   mid_v2_v2v2(posit, kcd->prev.mval, kcd->curr.mval);
@@ -487,10 +487,10 @@ static void knifetool_draw_visible_distances(const KnifeTool_OpData *kcd)
   uchar color_text[3];
   ui::theme::get_color_3ubv(TH_TEXT, color_text);
 
-  BLF_color3ubv(blf_mono_font, color_text);
-  BLF_position(blf_mono_font, posit[0], posit[1], 0.0f);
-  BLF_draw(blf_mono_font, numstr, sizeof(numstr));
-  BLF_disable(blf_mono_font, BLF_ROTATION);
+  BLFDrawParams params;
+  rgb_uchar_to_float(params.color, color_text);
+  params.position = float3(posit[0], posit[1], 0.0f);
+  BLF_draw(font_style, params, numstr);
 
   GPU_matrix_pop();
   GPU_matrix_pop_projection();
@@ -590,10 +590,9 @@ static void knifetool_draw_angle(const KnifeTool_OpData *kcd,
         numstr, double(angle), angle_precision, B_UNIT_ROTATION, unit, false, true);
   }
 
-  BLF_enable(blf_mono_font, BLF_ROTATION);
-  BLF_size(blf_mono_font, font_size * UI_SCALE_FAC);
-  BLF_rotation(blf_mono_font, 0.0f);
-  BLF_width_and_height(blf_mono_font, numstr, sizeof(numstr), &numstr_size[0], &numstr_size[1]);
+  BLFStyle font_style = BLF_default_mono_style();
+  font_style.size = font_size * UI_SCALE_FAC;
+  BLF_width_and_height(font_style, numstr, &numstr_size[0], &numstr_size[1]);
 
   posit[0] = mid_ss[0] + (cap_size * 2.0f);
   posit[1] = mid_ss[1] - (numstr_size[1] / 2.0f);
@@ -615,11 +614,10 @@ static void knifetool_draw_angle(const KnifeTool_OpData *kcd,
   uchar color_text[3];
   ui::theme::get_color_3ubv(TH_TEXT, color_text);
 
-  BLF_color3ubv(blf_mono_font, color_text);
-  BLF_position(blf_mono_font, posit[0], posit[1], 0.0f);
-  BLF_rotation(blf_mono_font, 0.0f);
-  BLF_draw(blf_mono_font, numstr, sizeof(numstr));
-  BLF_disable(blf_mono_font, BLF_ROTATION);
+  BLFDrawParams params;
+  rgb_uchar_to_float(params.color, color_text);
+  params.position = float3(posit[0], posit[1], 0.0f);
+  BLF_draw(font_style, params, numstr);
 
   GPU_matrix_pop();
   GPU_matrix_pop_projection();
@@ -4196,7 +4194,6 @@ wmKeyMap *knifetool_modal_keymap(wmKeyConfig *keyconf)
       {KNF_MODAL_X_AXIS, "X_AXIS", 0, "X Axis Locking", ""},
       {KNF_MODAL_Y_AXIS, "Y_AXIS", 0, "Y Axis Locking", ""},
       {KNF_MODAL_Z_AXIS, "Z_AXIS", 0, "Z Axis Locking", ""},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   wmKeyMap *keymap = WM_modalkeymap_find(keyconf, "Knife Tool Modal Map");
@@ -4675,13 +4672,11 @@ void MESH_OT_knife_tool(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_BLOCKING;
 
   /* Properties. */
-  PropertyRNA *prop;
   static const EnumPropertyItem visible_measurements_items[] = {
       {KNF_MEASUREMENT_NONE, "NONE", 0, "None", "Show no measurements"},
       {KNF_MEASUREMENT_BOTH, "BOTH", 0, "Both", "Show both distances and angles"},
       {KNF_MEASUREMENT_DISTANCE, "DISTANCE", 0, "Distance", "Show just distance measurements"},
       {KNF_MEASUREMENT_ANGLE, "ANGLE", 0, "Angle", "Show just angle measurements"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
   static const EnumPropertyItem angle_snapping_items[] = {
@@ -4692,46 +4687,43 @@ void MESH_OT_knife_tool(wmOperatorType *ot)
        0,
        "Relative",
        "Angle snapping relative to the previous cut edge"},
-      {0, nullptr, 0, nullptr, nullptr},
   };
 
-  RNA_def_boolean(ot->srna,
-                  "use_occlude_geometry",
-                  true,
-                  "Occlude Geometry",
-                  "Only cut the front most geometry");
-  RNA_def_boolean(ot->srna, "only_selected", false, "Only Selected", "Only cut selected geometry");
-  RNA_def_boolean(ot->srna, "xray", true, "X-Ray", "Show cuts hidden by geometry");
+  rna::StructBuilder srna = ot->srna;
+  srna.add_bool("use_occlude_geometry")
+      .label("Occlude Geometry")
+      .description("Only cut the front most geometry")
+      .default_value(true);
+  srna.add_bool("only_selected").label("Only Selected").description("Only cut selected geometry");
+  srna.add_bool("xray")
+      .label("X-Ray")
+      .description("Show cuts hidden by geometry")
+      .default_value(true);
 
-  prop = RNA_def_enum(ot->srna,
-                      "visible_measurements",
-                      visible_measurements_items,
-                      KNF_MEASUREMENT_NONE,
-                      "Measurements",
-                      "Visible distance and angle measurements");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MESH);
+  srna.add_enum("visible_measurements")
+      .label("Measurements")
+      .description("Visible distance and angle measurements")
+      .items(visible_measurements_items)
+      .default_value(KNF_MEASUREMENT_NONE)
+      .translation_context(BLT_I18NCONTEXT_ID_MESH);
 
-  prop = RNA_def_enum(ot->srna,
-                      "angle_snapping",
-                      angle_snapping_items,
-                      KNF_CONSTRAIN_ANGLE_MODE_NONE,
-                      "Angle Snapping",
-                      "Angle snapping mode");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MESH);
+  srna.add_enum("angle_snapping")
+      .label("Angle Snapping")
+      .description("Angle snapping mode")
+      .items(angle_snapping_items)
+      .default_value(KNF_CONSTRAIN_ANGLE_MODE_NONE)
+      .translation_context(BLT_I18NCONTEXT_ID_MESH);
 
-  prop = RNA_def_float(ot->srna,
-                       "angle_snapping_increment",
-                       DEG2RADF(KNIFE_DEFAULT_ANGLE_SNAPPING_INCREMENT),
-                       DEG2RADF(KNIFE_MIN_ANGLE_SNAPPING_INCREMENT),
-                       DEG2RADF(KNIFE_MAX_ANGLE_SNAPPING_INCREMENT),
-                       "Angle Snap Increment",
-                       "The angle snap increment used when in constrained angle mode",
-                       DEG2RADF(KNIFE_MIN_ANGLE_SNAPPING_INCREMENT),
-                       DEG2RADF(KNIFE_MAX_ANGLE_SNAPPING_INCREMENT));
-  RNA_def_property_subtype(prop, PROP_ANGLE);
+  srna.add_float("angle_snapping_increment")
+      .label("Angle Snap Increment")
+      .description("The angle snap increment used when in constrained angle mode")
+      .default_value(DEG2RADF(KNIFE_DEFAULT_ANGLE_SNAPPING_INCREMENT))
+      .range(DEG2RADF(KNIFE_MIN_ANGLE_SNAPPING_INCREMENT),
+             DEG2RADF(KNIFE_MAX_ANGLE_SNAPPING_INCREMENT))
+      .step(1)
+      .subtype(PROP_ANGLE);
 
-  prop = RNA_def_boolean(ot->srna, "wait_for_input", true, "Wait for Input", "");
-  RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
+  srna.add_bool("wait_for_input").label("Wait for Input").default_value(true).hidden().skip_save();
 }
 
 /** \} */

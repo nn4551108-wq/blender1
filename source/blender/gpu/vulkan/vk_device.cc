@@ -123,7 +123,6 @@ void VKDevice::deinit()
   }
   orphaned_data_render.deinit(*this);
   orphaned_data.deinit(*this);
-  staging_buffers.deinit(*this);
   descriptor_pools.deinit(*this);
   pipelines.write_to_disk();
   pipelines.free_data(*this);

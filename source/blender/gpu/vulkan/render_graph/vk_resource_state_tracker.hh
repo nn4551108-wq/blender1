@@ -289,12 +289,6 @@ class VKResourceStateTracker {
    */
   VkBuffer remove_buffer(ResourceHandle buffer_handle);
 
-  /**
-   * Unregister an idle buffer whose sole remaining owner reference is held by the caller
-   * (e.g. a recycled staging buffer being evicted or destroyed at device shutdown).
-   */
-  VkBuffer remove_owned_buffer(ResourceHandle buffer_handle);
-
   inline const VkImage get_vk_image(ResourceHandle image_handle)
   {
     std::scoped_lock lock(mutex);

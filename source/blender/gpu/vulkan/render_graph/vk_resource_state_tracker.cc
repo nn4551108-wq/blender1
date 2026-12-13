@@ -200,25 +200,6 @@ VkBuffer VKResourceStateTracker::remove_buffer(ResourceHandle buffer_handle)
   return vk_buffer;
 }
 
-VkBuffer VKResourceStateTracker::remove_owned_buffer(ResourceHandle buffer_handle)
-{
-  std::scoped_lock lock(mutex);
-  BLI_assert(resources_[buffer_handle].ref_count == 1);
-  BLI_assert(!discardable_handles_.contains(buffer_handle));
-  BLI_assert(resources_[buffer_handle].views.is_empty());
-  VkBuffer vk_buffer = get_buffer_resource(buffer_handle).buffer.vk_buffer;
-  resources_[buffer_handle] = {
-      .type = VKResourceType::NONE,
-      .buffer = {.vk_buffer = VK_NULL_HANDLE},
-      .ref_count = 0,
-      .stamp = 0,
-  };
-  allocations_[buffer_handle] = VK_NULL_HANDLE;
-  unused_handles_.append(buffer_handle);
-
-  return vk_buffer;
-}
-
 void VKResourceStateTracker::remove_image(ResourceHandle image_handle)
 {
   std::scoped_lock lock(mutex);

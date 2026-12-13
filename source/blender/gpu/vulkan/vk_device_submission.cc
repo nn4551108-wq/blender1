@@ -259,9 +259,6 @@ void VKDevice::submission_runner(VKDevice *device)
     /* Release the graph's references; zero-ref resources become discardable and are flushed
      * below. */
     render_graph.deref_resources();
-    if (submit_task->submit_to_device) {
-      device->last_dereffed_timeline_.store(submit_task->timeline, std::memory_order_release);
-    }
 
     /* Discard zero-ref resources, stamped with this submission's timeline: their last use is
      * in this task's commands. */
@@ -307,7 +304,6 @@ void VKDevice::init_submission_thread()
 {
   CLOG_TRACE(&LOG, "Create submission thread");
   submission_thread_should_exit_ = false;
-  last_dereffed_timeline_.store(0, std::memory_order_relaxed);
   submitted_render_graphs_ = BLI_thread_queue_init();
   unused_render_graphs_ = BLI_thread_queue_init();
 
@@ -340,7 +336,6 @@ void VKDevice::deinit_submission_thread()
 
   functions.vkDestroySemaphore(vk_device_, vk_timeline_semaphore_, nullptr);
   vk_timeline_semaphore_ = VK_NULL_HANDLE;
-  last_dereffed_timeline_.store(0, std::memory_order_relaxed);
 }
 
 /** \} */

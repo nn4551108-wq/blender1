@@ -787,6 +787,11 @@ class USDImportTest(AbstractUSDTest):
         ob_arm2_side_b = bpy.data.objects["side_b"]
         self.assertEqual(bpy.data.objects["Armature.001"].animation_data.action.name, "ArmatureAction_001")
 
+        arm2_side_a_mod = ob_arm2_side_a.modifiers[0]
+        arm2_side_b_mod = ob_arm2_side_b.modifiers[0]
+        self.assertFalse(arm2_side_a_mod.use_deform_preserve_volume)
+        self.assertTrue(arm2_side_b_mod.use_deform_preserve_volume)
+
         bpy.context.scene.frame_set(1)
         self.assertEqual(len(ob_xform.constraints), 1)
         self.assertEqual(len(ob_xform_child.constraints), 1)
@@ -1662,6 +1667,16 @@ class USDImportTest(AbstractUSDTest):
         check_image("test_normal_invertY.exr", 1, 128, False)
         check_image("color_0C0C0C.exr", 1, 1, False)
         check_materials()
+
+    def test_import_udim_search_path(self):
+        """Test importing a UDIM texture whose relative path has no leading './'."""
+
+        infile = str(self.testdir / "usd_udim_search_path.usda")
+        res = bpy.ops.wm.usd_import(filepath=infile)
+        self.assertEqual({'FINISHED'}, res, f"Unable to import USD file {infile}")
+
+        self.assertTrue("test_grid_<UDIM>.png" in bpy.data.images)
+        self.assertEqual(len(bpy.data.images["test_grid_<UDIM>.png"].tiles), 2)
 
     def test_get_prim_map_parent_xform_not_merged(self):
         bpy.utils.register_class(GetPrimMapUsdImportHook)

@@ -37,7 +37,7 @@ GList::ArrayData GList::ArrayData::ForValue(const GPointer &value, const int64_t
   const void *value_ptr = value.get();
 
   /* Prefer `calloc` to zeroing after allocation since it is faster. */
-  if (memory_is_zero(value_ptr, type.size)) {
+  if (type.is_trivial && memory_is_zero(value_ptr, type.size)) {
     void *buffer = MEM_new_array_zeroed_aligned(size, type.size, type.alignment, __func__);
     return array_data_from_garray(GArray<>(type, buffer, size));
   }
@@ -231,12 +231,13 @@ void GList::resize(const int64_t new_size)
   size_ = new_size;
 }
 
-void GList::ensure_array_storage()
+GSpan GList::ensure_array_storage()
 {
   ensure_cpu_storage(data_);
   if (const auto *single_data = std::get_if<SingleData>(&data_)) {
     data_ = ArrayData::ForValue(GPointer(*cpp_type_, single_data->value), size_);
   }
+  return {cpp_type_, std::get<ArrayData>(data_).data, size_};
 }
 
 GVArray GList::varray() const
@@ -346,6 +347,12 @@ std::variant<GMutableSpan, GMutablePointer> GList::values_for_write()
   }
   BLI_assert_unreachable();
   return {};
+}
+
+GMutableSpan GList::ensure_span_for_write()
+{
+  this->ensure_array_storage();
+  return std::get<ArrayData>(data_).span_for_write(*cpp_type_, size_);
 }
 
 GList::GList(const CPPType &type, DataVariant data, const int64_t size)
