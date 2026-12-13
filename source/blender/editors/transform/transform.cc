@@ -526,7 +526,7 @@ static void viewRedrawForce(const bContext *C, TransInfo *t)
   else if (t->spacetype == SPACE_VIEW3D) {
     if (t->options & CTX_PAINT_CURVE) {
       wmWindow *window = CTX_wm_window(C);
-      WM_paint_cursor_tag_redraw(window, t->region);
+      WM_cursor_overlay_tag_redraw(window, t->region);
     }
     else {
       /* Do we need more refined tags? */
@@ -572,7 +572,7 @@ static void viewRedrawForce(const bContext *C, TransInfo *t)
     }
     else if (t->options & CTX_PAINT_CURVE) {
       wmWindow *window = CTX_wm_window(C);
-      WM_paint_cursor_tag_redraw(window, t->region);
+      WM_cursor_overlay_tag_redraw(window, t->region);
     }
     else if (t->options & CTX_CURSOR) {
       ED_area_tag_redraw(t->area);
@@ -713,6 +713,12 @@ static bool transform_modal_item_poll(const wmOperator *op, int value)
       }
       break;
     }
+    case TFM_MODAL_PRECISION: {
+      if (t->mode_info == &TransMode_timetranslate) {
+        return false;
+      }
+      break;
+    }
     case TFM_MODAL_INSERTOFS_TOGGLE_DIR:
     case TFM_MODAL_NODE_ATTACH_ON:
     case TFM_MODAL_NODE_ATTACH_OFF:
@@ -817,6 +823,9 @@ static bool transform_modal_item_poll(const wmOperator *op, int value)
         return false;
       }
       if (t->data_type == &TransConvertType_SequencerRetiming) {
+        return false;
+      }
+      if (t->mode_info == &TransMode_timetranslate) {
         return false;
       }
       break;
@@ -1737,9 +1746,8 @@ static void drawAutoKeyWarning(TransInfo *t, ARegion *region)
     scene = t->scene;
   }
 
-  const int font_id = BLF_set_default();
-  BLF_width_and_height(
-      font_id, printable, BLF_DRAW_STR_DUMMY_MAX, &printable_size[0], &printable_size[1]);
+  const BLFStyle font_style = BLF_default_style();
+  BLF_width_and_height(font_style, printable, &printable_size[0], &printable_size[1]);
 
   /* Check to see if the Navigation Gizmo is enabled. */
   if ((t->spacetype != SPACE_VIEW3D) || (v3d == nullptr) ||
@@ -1777,11 +1785,15 @@ static void drawAutoKeyWarning(TransInfo *t, ARegion *region)
   }
   else {
     ui::theme::get_color_4fv(TH_TEXT_HI, text_color);
-    ui::theme::get_color_4fv(TH_BACK, text_color);
+    ui::theme::get_color_4fv(TH_BACK, shadow_color);
   }
-  BLF_color4fv(BLF_default(), text_color);
-  BLF_shadow(BLF_default(), FontShadowType::Outline, shadow_color);
-  BLF_draw_default(xco, yco, 0.0f, printable, BLF_DRAW_STR_DUMMY_MAX);
+  /* Outline for readability, like other viewport overlay text. */
+  BLFDrawParams params;
+  params.position = float3(xco, yco, 0.0f);
+  params.color = float4(text_color);
+  params.shadow = FontShadowType::Outline;
+  params.shadow_color = float4(shadow_color);
+  BLF_draw(font_style, params, printable);
 
   /* Auto-key recording icon. */
   GPU_blend(GPU_BLEND_ALPHA);
@@ -2134,7 +2146,7 @@ bool initTransform(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
           t->region->runtime->type, drawTransformView, t, REGION_DRAW_POST_VIEW);
       t->draw_handle_pixel = ED_region_draw_cb_activate(
           t->region->runtime->type, drawTransformPixel, t, REGION_DRAW_POST_PIXEL);
-      t->draw_handle_cursor = WM_paint_cursor_activate(
+      t->draw_handle_cursor = WM_cursor_overlay_activate(
           SPACE_TYPE_ANY, RGN_TYPE_ANY, transform_draw_cursor_poll, transform_draw_cursor_draw, t);
     }
     else if (ELEM(t->spacetype,
@@ -2147,7 +2159,7 @@ bool initTransform(bContext *C, TransInfo *t, wmOperator *op, const wmEvent *eve
     {
       t->draw_handle_view = ED_region_draw_cb_activate(
           t->region->runtime->type, drawTransformView, t, REGION_DRAW_POST_VIEW);
-      t->draw_handle_cursor = WM_paint_cursor_activate(
+      t->draw_handle_cursor = WM_cursor_overlay_activate(
           SPACE_TYPE_ANY, RGN_TYPE_ANY, transform_draw_cursor_poll, transform_draw_cursor_draw, t);
     }
   }

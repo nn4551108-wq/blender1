@@ -357,7 +357,7 @@ void ANIM_nla_mapping_apply_fcurve(AnimData *adt, FCurve *fcu, bool restore, boo
   if (adt == nullptr || adt->nla_tracks.is_empty()) {
     return;
   }
-  KeyframeEditData ked = {{nullptr}};
+  KeyframeEditData ked{};
   KeyframeEditFunc map_cb;
 
   /* init edit data
@@ -390,21 +390,65 @@ void ANIM_nla_mapping_apply_if_needed_fcurve(bAnimListElem *ale,
   ANIM_nla_mapping_apply_fcurve(ale->adt, fcu, restore, only_keys);
 }
 
+TimeMapping ANIM_nla_time_mapping_get(bAnimListElem &ale)
+{
+  if (!ANIM_nla_mapping_allowed(&ale)) {
+    return {};
+  }
+  AnimData *adt = ale.adt;
+  if ((adt == nullptr) || !(adt->flag & ADT_NLA_EDIT_ON) || (adt->flag & ADT_NLA_EDIT_NOMAP)) {
+    return {};
+  }
+  if (adt->act_track == nullptr) {
+    if (adt->actstrip) {
+      adt->act_track = BKE_nlatrack_find_tweaked(adt);
+    }
+    else {
+      adt->act_track = BKE_nlatrack_find_active(&adt->nla_tracks);
+    }
+  }
+  if (adt->actstrip == nullptr) {
+    adt->actstrip = BKE_nlastrip_find_active(adt->act_track);
+  }
+  NlaStrip *strip = adt->actstrip;
+  if (!strip || (strip->flag & NLASTRIP_FLAG_USR_TIME)) {
+    /* No strip or the strip is using a curve to define the time for which we cannot determine a
+     * linear mapping. */
+    return {};
+  }
+  TimeMapping time_mapping;
+  if (strip->flag & NLASTRIP_FLAG_REVERSE) {
+    time_mapping.scale = -strip->scale;
+    time_mapping.offset = strip->end;
+    time_mapping.scale_offset = strip->actstart;
+    return time_mapping;
+  }
+  time_mapping.scale = strip->scale;
+  time_mapping.offset = strip->start;
+  time_mapping.scale_offset = strip->actstart;
+  return time_mapping;
+}
+
 /* *************************************************** */
 /* UNITS CONVERSION MAPPING (required for drawing and editing keyframes) */
 
 short ANIM_get_normalization_flags(SpaceLink *space_link)
 {
   if (space_link->spacetype == SPACE_GRAPH) {
-    SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(space_link);
-    bool use_normalization = (sipo->flag & SIPO_NORMALIZE) != 0;
-    bool freeze_normalization = (sipo->flag & SIPO_NORMALIZE_FREEZE) != 0;
-    return use_normalization ? (ANIM_UNITCONV_NORMALIZE |
-                                (freeze_normalization ? ANIM_UNITCONV_NORMALIZE_FREEZE : 0)) :
-                               0;
+    const SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(space_link);
+    return ANIM_get_normalization_flags(sipo);
   }
 
   return 0;
+}
+
+short ANIM_get_normalization_flags(const SpaceGraph *space_graph)
+{
+  bool use_normalization = (space_graph->flag & SIPO_NORMALIZE) != 0;
+  bool freeze_normalization = (space_graph->flag & SIPO_NORMALIZE_FREEZE) != 0;
+  return use_normalization ? (ANIM_UNITCONV_NORMALIZE |
+                              (freeze_normalization ? ANIM_UNITCONV_NORMALIZE_FREEZE : 0)) :
+                             0;
 }
 
 static void fcurve_scene_coord_range_get(Scene *scene,
@@ -642,7 +686,7 @@ UnitMapping ANIM_unit_mapping_get(Scene *scene, ID *id, FCurve *fcu, short flag)
       break;
     /* Units that BKE_unit_value_scale() also scales by the scene's unit scale.
      * Assumption: BKE_unit_value_scale() is linear and zero maps to zero for these
-     * unit types, so the scaled value can be used as a scaler factor. */
+     * unit types, so the scaled value can be used as a scalar factor. */
     case PROP_UNIT_LENGTH:
     case PROP_UNIT_MASS: {
       unit_conversion = BKE_unit_preferred_conversion_get(scene->unit, b_unit);

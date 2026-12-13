@@ -209,6 +209,11 @@ class ShaderNode : public Node {
   {
     return false;
   }
+  /* If there is an implicit volume created by transmission depth. */
+  virtual bool has_implicit_volume()
+  {
+    return false;
+  }
   /* True if the node only multiplies or adds a constant values. */
   virtual bool is_linear_operation()
   {
@@ -342,6 +347,9 @@ class ShaderGraph : public NodeOwner {
   size_t num_node_ids;
   bool finalized;
   bool simplified;
+  /* If shader nodes has volume node created from a surface BSDF, and the surface output is already
+   * connected to the volume input. */
+  bool interior_medium_connected;
   string displacement_hash;
 
   ShaderGraph();
@@ -352,7 +360,7 @@ class ShaderGraph : public NodeOwner {
   void connect(ShaderOutput *from, ShaderInput *to);
   void disconnect(ShaderOutput *from);
   void disconnect(ShaderInput *to);
-  void relink(ShaderInput *from, ShaderInput *to);
+  void relink(ShaderInput *from, ShaderInput *to, const bool copy = true);
   void relink(ShaderOutput *from, ShaderOutput *to);
   void relink(ShaderNode *node, ShaderOutput *from, ShaderOutput *to);
 

@@ -1,9 +1,9 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: Blender 5.3.0 Release Candidate (b'f78a5e153839')\n"
+"Project-Id-Version: Blender 5.4.0 Alpha (b'b7e0de734d8e')\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-09 09:34+0000\n"
+"POT-Creation-Date: 2026-12-07 10:03+0000\n"
 "PO-Revision-Date: 2026-11-09 06:20+0000\n"
 "Last-Translator: Satoshi Yamasaki <yamyam@yo.rim.or.jp>\n"
 "Language-Team: Japanese <https://translate.blender.org/projects/blender-ui/ui/ja/>\n"
@@ -4070,48 +4070,24 @@ msgid "File path or URI of the OpenColorIO configuration currently in use"
 msgstr "現在使用中の OpenColorIO コンフィギュレーションのファイルパスまたは URI"
 
 
-msgid "OpenColorIO Configuration Source"
-msgstr "OpenColorIOコンフィギュレーションソース"
-
-
 msgid "Where the OpenColorIO configuration came from"
 msgstr "OpenColorIO コンフィギュレーションの由来"
-
-
-msgid "BLENDER_OCIO environment variable"
-msgstr "BLENDER_OCIO環境変数"
 
 
 msgid "The BLENDER_OCIO environment variable"
 msgstr "BLENDER_OCIO 環境変数"
 
 
-msgid "OCIO environment variable"
-msgstr "OCIO環境変数"
-
-
 msgid "The OCIO environment variable"
 msgstr "OCIO 環境変数"
-
-
-msgid "Project"
-msgstr "プロジェクト"
 
 
 msgid "The active project's OpenColorIO configuration setting"
 msgstr "アクティブプロジェクトの OpenColorIO コンフィギュレーション設定"
 
 
-msgid "Blender"
-msgstr "Blender"
-
-
 msgid "The OpenColorIO configuration bundled with Blender"
 msgstr "Blender 同梱の OpenColorIO コンフィギュレーション"
-
-
-msgid "Fallback"
-msgstr "フォールバック"
 
 
 msgid "The built-in fallback configuration, if loading other configurations failed"
@@ -4408,6 +4384,10 @@ msgstr "プロジェクト名"
 
 msgid "OpenColorIO configuration to use for this project"
 msgstr "このプロジェクトに使用する OpenColorIO コンフィギュレーション"
+
+
+msgid "Blender"
+msgstr "Blender"
 
 
 msgid "The default Blender OpenColorIO configuration. Works with both ACES workflows and Blender specific views and color spaces"
@@ -6772,32 +6752,16 @@ msgid "Factor used to mix vertex color to get final color"
 msgstr "頂点カラーとミックスし，最終カラーを得るのに使用する係数"
 
 
-msgid "Mode Type"
-msgstr "モードタイプ"
-
-
 msgid "Defines how vertex color affect to the strokes"
 msgstr "頂点カラーがストロークに影響する方法を設定します"
-
-
-msgid "Stroke"
-msgstr "ストローク"
 
 
 msgid "Painting affects only strokes, not fills"
 msgstr "ストロークのみペイントの影響を受け，フィルには作用しません"
 
 
-msgid "Fill"
-msgstr "フィル"
-
-
 msgid "Painting affects only fills, not strokes"
 msgstr "フィルのみペイントの影響を受け，ストロークには作用しません"
-
-
-msgid "Both"
-msgstr "両方"
 
 
 msgid "Painting affects both strokes and fills"
@@ -11312,6 +11276,10 @@ msgid "Shrink the location to the nearest target surface"
 msgstr "最も近いターゲット表面へ位置をシュリンクします"
 
 
+msgid "Project"
+msgstr "プロジェクト"
+
+
 msgid "Shrink the location to the nearest target surface along a given axis"
 msgstr "与えられた軸に沿って，最も近いターゲット表面へ引っ付けます"
 
@@ -13115,6 +13083,10 @@ msgid "RNA Path (from ID-block) to property used"
 msgstr "(IDブロックから)使用されるプロパティへのRNAパス"
 
 
+msgid "Fallback"
+msgstr "フォールバック"
+
+
 msgid "The value to use if the data path cannot be resolved"
 msgstr "データパスが解決できない時に使用する値"
 
@@ -14274,10 +14246,6 @@ msgstr "グラフエディター内のFカーブとそのキーフレームを�
 
 msgid "True if the curve contributes no animation due to lack of keyframes or useful modifiers, and should be deleted"
 msgstr "キーフレームや有効なモディファイアーが存在せず，そのカーブが何のアニメーションにも寄与しないため，削除すべき場合に True"
-
-
-msgid "False when F-Curve could not be evaluated in past, so should be skipped when evaluating"
-msgstr "以前に F カーブが評価できず，評価時にスキップされたと思われる場合に False"
 
 
 msgid "Keyframes"
@@ -18304,6 +18272,10 @@ msgid "Integer Vector"
 msgstr "整数ベクトル"
 
 
+msgid "Dynamic"
+msgstr "ダイナミック"
+
+
 msgid "Freestyle Line Set"
 msgstr "Freestyleラインセット"
 
@@ -19006,10 +18978,6 @@ msgstr "クロージャのリストアイテム化"
 
 msgid "Automatically detect a good structure type based on how the socket is used"
 msgstr "ソケットの使用方法を元に自動でいい構造タイプを探知します"
-
-
-msgid "Dynamic"
-msgstr "ダイナミック"
 
 
 msgid "Socket can work with different kinds of structures"
@@ -30601,6 +30569,10 @@ msgid "Sample rate of the audio in Hz"
 msgstr "音声のサンプルレート（Hz）"
 
 
+msgid "Track Index"
+msgstr "トラックインデックス"
+
+
 msgid "Caching"
 msgstr "キャッシュ"
 
@@ -37234,72 +37206,72 @@ msgid "Editor menu containing buttons"
 msgstr "ボタンを含むエディターメニュー"
 
 
-msgid "Enable Bone Options"
-msgstr "ボーンオプションを有効化"
-
-
-msgid "Disable Bone Options"
-msgstr "ボーンオプションを無効化"
-
-
-msgid "Mesh Select Mode"
-msgstr "メッシュ選択モード"
-
-
-msgid "Creative"
-msgstr "クリエイティブ"
-
-
-msgid "Face Data"
-msgstr "面データ"
-
-
-msgid "Select by Face Strength"
-msgstr "面の強さで選択"
-
-
-msgid "Set Face Strength"
-msgstr "面の強さを設定"
-
-
-msgid "Clean Up"
-msgstr "クリーンアップ"
-
-
-msgid "Merge"
-msgstr "マージ"
-
-
-msgid "Show/Hide"
-msgstr "表示/隠す"
-
-
-msgid "Special Characters"
-msgstr "特殊文字"
-
-
-msgid "Kerning"
-msgstr "カーニング"
+msgid "Gizmo"
+msgstr "ギズモ"
 
 
 msgid "Metaball"
 msgstr "メタボール"
 
 
+msgid "Instances"
+msgstr "インスタンス"
+
+
+msgid "Show/Hide"
+msgstr "表示/隠す"
+
+
+msgid "Read"
+msgstr "読込"
+
+
+msgid "Sample"
+msgstr "サンプル"
+
+
 msgid "Names"
 msgstr "名前"
+
+
+msgid "Write"
+msgstr "書込"
 
 
 msgid "Bone Roll"
 msgstr "ボーンロール"
 
 
-msgid "Math"
-msgstr "数式"
+msgid "Primitives"
+msgstr "プリミティブ"
+
+
+msgid "Import"
+msgstr "インポート"
+
+
+msgid "Clean Up"
+msgstr "クリーンアップ"
+
+
+msgid "Stroke"
+msgstr "ストローク"
 
 
 msgid "Utilities"
 msgstr "ユーティリティ"
+
+
+msgid "Deprecated"
+msgstr "廃止予定"
+
+
+msgid "Math"
+msgstr "数式"
+
+
+msgid "UV"
+msgstr "UV"
 
 
 msgid "Pivot Point"
@@ -37318,6 +37290,10 @@ msgid "Mask Edit"
 msgstr "マスク編集"
 
 
+msgid "Render Preview"
+msgstr "レンダープレビュー"
+
+
 msgid "Automasking"
 msgstr "自動マスク"
 
@@ -37330,32 +37306,8 @@ msgid "Vertex Group Locks"
 msgstr "頂点グループのロック"
 
 
-msgid "Read"
-msgstr "読込"
-
-
-msgid "Sample"
-msgstr "サンプル"
-
-
-msgid "Write"
-msgstr "書込"
-
-
-msgid "Primitives"
-msgstr "プリミティブ"
-
-
-msgid "Gizmo"
-msgstr "ギズモ"
-
-
 msgid "Mirror"
 msgstr "ミラー"
-
-
-msgid "Instances"
-msgstr "インスタンス"
 
 
 msgid "UV Mapping"
@@ -37378,10 +37330,6 @@ msgid "Align View"
 msgstr "視点を揃える"
 
 
-msgid "Import"
-msgstr "インポート"
-
-
 msgid "Align View to Active"
 msgstr "アクティブに視点を揃える"
 
@@ -37402,10 +37350,6 @@ msgid "Select All by Trait"
 msgstr "特徴で全選択"
 
 
-msgid "Deprecated"
-msgstr "廃止予定"
-
-
 msgid "Select Linked"
 msgstr "リンク選択"
 
@@ -37414,16 +37358,28 @@ msgid "Select Loops"
 msgstr "ループ選択"
 
 
-msgid "Render Preview"
-msgstr "レンダープレビュー"
+msgid "Linked"
+msgstr "リンク"
 
 
-msgid "UV"
-msgstr "UV"
+msgid "Layout"
+msgstr "レイアウト"
 
 
 msgid "Assign Material"
 msgstr "マテリアルを割り当て"
+
+
+msgid "Adjust"
+msgstr "調整"
+
+
+msgid "Keying"
+msgstr "キーイング"
+
+
+msgid "Tracking"
+msgstr "トラッキング"
 
 
 msgid "Light"
@@ -37432,6 +37388,10 @@ msgstr "ライト"
 
 msgid "Light Probe"
 msgstr "ライトプローブ"
+
+
+msgid "Creative"
+msgstr "クリエイティブ"
 
 
 msgid "Add Image"
@@ -37478,14 +37438,6 @@ msgid "Hooks"
 msgstr "フック"
 
 
-msgid "Linked"
-msgstr "リンク"
-
-
-msgid "Layout"
-msgstr "レイアウト"
-
-
 msgid "Trim/Add"
 msgstr "トリム/追加"
 
@@ -37506,10 +37458,6 @@ msgid "Clear Transform"
 msgstr "トランスフォームをクリア"
 
 
-msgid "Adjust"
-msgstr "調整"
-
-
 msgid "In-Betweens"
 msgstr "中間ポーズ"
 
@@ -37522,16 +37470,44 @@ msgid "Bone Collections"
 msgstr "ボーンコレクション"
 
 
-msgid "Keying"
-msgstr "キーイング"
-
-
-msgid "Tracking"
-msgstr "トラッキング"
-
-
 msgid "Toggle Bone Options"
 msgstr "ボーンオプションを切り替え"
+
+
+msgid "Enable Bone Options"
+msgstr "ボーンオプションを有効化"
+
+
+msgid "Disable Bone Options"
+msgstr "ボーンオプションを無効化"
+
+
+msgid "Mesh Select Mode"
+msgstr "メッシュ選択モード"
+
+
+msgid "Face Data"
+msgstr "面データ"
+
+
+msgid "Select by Face Strength"
+msgstr "面の強さで選択"
+
+
+msgid "Set Face Strength"
+msgstr "面の強さを設定"
+
+
+msgid "Merge"
+msgstr "マージ"
+
+
+msgid "Special Characters"
+msgstr "特殊文字"
+
+
+msgid "Kerning"
+msgstr "カーニング"
 
 
 msgid "Keyframe Insert Pie"
@@ -41471,6 +41447,10 @@ msgstr "フィルとストロークカラーを変更します"
 
 msgid "Modify stroke color only"
 msgstr "ストロークカラーのみ変更します"
+
+
+msgid "Fill"
+msgstr "フィル"
 
 
 msgid "Modify fill color only"
@@ -51862,6 +51842,10 @@ msgstr "ストロークのポイントの色と不透明度を設定します"
 
 msgid "Set the color and opacity for the stroke fills"
 msgstr "ストロークフィルの色と不透明度を設定します"
+
+
+msgid "Both"
+msgstr "両方"
 
 
 msgid "Set the color and opacity for stroke points and fills together"
@@ -70539,6 +70523,11 @@ msgid "Deselect linked strokes"
 msgstr "つながっているストロークを選択解除します"
 
 
+msgctxt "Operator"
+msgid "Select Linked Pick"
+msgstr "つながっている物を選択"
+
+
 msgid "Selects random points from the current strokes selection"
 msgstr "現在のストロークの選択からランダムにポイントを選択します"
 
@@ -76207,10 +76196,6 @@ msgid "Push action down onto the top of the NLA stack as a new strip"
 msgstr "アクションを NLA スタックの上に，新規ストリップとして追加します"
 
 
-msgid "Track Index"
-msgstr "トラックインデックス"
-
-
 msgid "Index of NLA action track to perform pushdown operation on"
 msgstr "ストリップ化する NLA アクショントラックのインデックス"
 
@@ -77832,17 +77817,9 @@ msgid "Join Geometry"
 msgstr "ジオメトリ統合"
 
 
-msgid "Join Geometry Mode"
-msgstr "ジオメトリ統合モード"
-
-
 msgctxt "NodeTree"
 msgid "Geometry to Instance"
 msgstr "ジオメトリのインスタンス化"
-
-
-msgid "Geometry to Instance Mode"
-msgstr "ジオメトリのインスタンス化モード"
 
 
 msgctxt "NodeTree"
@@ -77850,21 +77827,9 @@ msgid "Intersect"
 msgstr "交差"
 
 
-msgid "Intersect Mode"
-msgstr "交差モード"
-
-
 msgctxt "NodeTree"
 msgid "Union"
 msgstr "合成"
-
-
-msgid "Union Mode"
-msgstr "合成モード"
-
-
-msgid "Difference Mode"
-msgstr "差分モード"
 
 
 msgid "Add to End"
@@ -82106,8 +82071,8 @@ msgid "Nested"
 msgstr "入れ子"
 
 
-msgid "Add as child of selected collection"
-msgstr "選択中のコレクションの子を追加します"
+msgid "Rename"
+msgstr "名前を変更"
 
 
 msgctxt "Operator"
@@ -82304,10 +82269,6 @@ msgstr "未使用状態のデータブロックも保存されるようにしま
 
 msgid "Clear Fake User"
 msgstr "フェイクユーザーを解除"
-
-
-msgid "Rename"
-msgstr "名前を変更"
 
 
 msgid "Embed data-blocks into the .blend file"
@@ -82954,11 +82915,6 @@ msgstr "単一コーナーのみで接する面も選択解除します"
 
 msgid "Select linked faces"
 msgstr "つながった面を選択します"
-
-
-msgctxt "Operator"
-msgid "Select Linked Pick"
-msgstr "つながっている物を選択"
 
 
 msgid "Select linked faces under the cursor"
@@ -84538,10 +84494,6 @@ msgstr "選択したボーンの拡大縮小をデフォルト値にリセット
 msgctxt "Operator"
 msgid "Select Constraint Target"
 msgstr "コンストレイントターゲットを選択"
-
-
-msgid "Select bones used as targets for the currently selected bones"
-msgstr "現在選択しているボーンのターゲットに使うためのボーンを選択します"
 
 
 msgid "Select all visible bones grouped by similar properties"
@@ -94151,16 +94103,6 @@ msgstr ""
 "（オブジェクトとコレクションは除く）"
 
 
-msgid "Localize All"
-msgstr "すべてローカル化"
-
-
-msgid "Localize all appended data, including those indirectly linked from other libraries"
-msgstr ""
-"アペンドしたデータをすべてローカル化します\n"
-"（他のライブラリに間接的にリンクした物も含む）"
-
-
 msgid "Type of data to rename"
 msgstr "リネームするデータの種類"
 
@@ -94491,6 +94433,30 @@ msgid "Offset to apply to animation timestamps, in frames"
 msgstr "アニメーションタイムスタンプに適用するオフセット（フレーム数）"
 
 
+msgid "Positive X axis"
+msgstr "正の X 軸"
+
+
+msgid "Positive Y axis"
+msgstr "正の Y 軸"
+
+
+msgid "Positive Z axis"
+msgstr "正の Z 軸"
+
+
+msgid "Negative X axis"
+msgstr "負の X 軸"
+
+
+msgid "Negative Y axis"
+msgstr "負の Y 軸"
+
+
+msgid "Negative Z axis"
+msgstr "負の Z 軸"
+
+
 msgid "Vertex colors in the file are in sRGB color space"
 msgstr "ファイル内の頂点カラーは sRGB 色空間"
 
@@ -94810,30 +94776,6 @@ msgstr "頂点グループをエクスポート"
 
 msgid "Export the name of the vertex group of a face. It is approximated by choosing the vertex group with the most members among the vertices of a face"
 msgstr "面の頂点グループ名をエクスポートします．一つの面の頂点群の中で一番メンバーが多い頂点グループを選びます"
-
-
-msgid "Positive X axis"
-msgstr "正の X 軸"
-
-
-msgid "Positive Y axis"
-msgstr "正の Y 軸"
-
-
-msgid "Positive Z axis"
-msgstr "正の Z 軸"
-
-
-msgid "Negative X axis"
-msgstr "負の X 軸"
-
-
-msgid "Negative Y axis"
-msgstr "負の Y 軸"
-
-
-msgid "Negative Z axis"
-msgstr "負の Z 軸"
 
 
 msgid "Write filename only"
@@ -96155,10 +96097,6 @@ msgstr "スキーム＝なし．細分化後のメッシュをエクスポート
 
 msgid "Best Match"
 msgstr "ベストマッチ"
-
-
-msgid "Scheme = Catmull-Clark, when possible. Reverts to exporting the subdivided mesh for the Simple subdivision type"
-msgstr "可能ならスキーム＝カトマルクラーク，シンプルサブディビジョンタイプは細分化後のメッシュを元に戻してエクスポートします"
 
 
 msgid "Export Textures"
@@ -97716,6 +97654,18 @@ msgid "Panel containing UI elements"
 msgstr "UIの要素を含むパネル"
 
 
+msgid "glTF Material Variants"
+msgstr "glTFマテリアルバリアント"
+
+
+msgid "glTF"
+msgstr "glTF"
+
+
+msgid "glTF Animations"
+msgstr "glTFアニメーション"
+
+
 msgid "Active Tool"
 msgstr "アクティブツール"
 
@@ -97828,14 +97778,6 @@ msgid "Viewport Debug"
 msgstr "ビューポートデバッグ"
 
 
-msgid "glTF Variants"
-msgstr "glTFバリアント"
-
-
-msgid "glTF Material Variants"
-msgstr "glTFマテリアルバリアント"
-
-
 msgid "VR"
 msgstr "VR"
 
@@ -97844,12 +97786,8 @@ msgid "VR Info"
 msgstr "VR情報"
 
 
-msgid "glTF"
-msgstr "glTF"
-
-
-msgid "glTF Animations"
-msgstr "glTFアニメーション"
+msgid "glTF Variants"
+msgstr "glTFバリアント"
 
 
 msgid "Import Settings"
@@ -98980,6 +98918,10 @@ msgid "Text Rendering"
 msgstr "テキストレンダリング"
 
 
+msgid "Font Style"
+msgstr "フォントスタイル"
+
+
 msgctxt "WindowManager"
 msgid "Language"
 msgstr "言語"
@@ -99159,10 +99101,6 @@ msgstr "ツールバー/サイドバー"
 
 msgid "Sequencer Strip Color Tags"
 msgstr "シーケンサーストリップカラータグ"
-
-
-msgid "Text Style"
-msgstr "テキストスタイル"
 
 
 msgid "User Interface"
@@ -101147,6 +101085,10 @@ msgstr "自動オフセット"
 
 msgid "Automatically offset the following or previous nodes in a chain when inserting a new node"
 msgstr "新規ノード追加時，チェーンの後または前のノードとの距離を自動的に調節します"
+
+
+msgid "Noodle Curving"
+msgstr "リンク曲率"
 
 
 msgid "Align Object To"
@@ -103477,10 +103419,6 @@ msgid "English (UK)"
 msgstr "英語（UK）"
 
 
-msgid "Locale code: en_GB. Translation progress: 92%"
-msgstr "ロケールコード：en_GB．翻訳の進行状況: 92％"
-
-
 msgid "English (US)"
 msgstr "英語（US）"
 
@@ -103501,10 +103439,6 @@ msgid "Finnish - Suomi"
 msgstr "フィンランド語 - Suomi"
 
 
-msgid "Locale code: fi_FI. Translation progress: 10%"
-msgstr "ロケールコード：fi_FI．翻訳の進行状況: 10％"
-
-
 msgid "French - Français"
 msgstr "フランス語 - Français"
 
@@ -103515,10 +103449,6 @@ msgstr "ジョージア語 - ქართული"
 
 msgid "German - Deutsch"
 msgstr "ドイツ語 - Deutsch"
-
-
-msgid "Locale code: de_DE. Translation progress: 35%"
-msgstr "ロケールコード：de_DE．翻訳の進行状況: 35％"
 
 
 msgid "Greek - Ελληνικά"
@@ -103573,10 +103503,6 @@ msgid "Korean - 한국어"
 msgstr "韓国語 - 한국어"
 
 
-msgid "Locale code: ko_KR. Translation progress: 91%"
-msgstr "ロケールコード：ko_KR．翻訳の進行状況: 91％"
-
-
 msgid "Kyrgyz - Кыргыз тили"
 msgstr "キルギス語 - Кыргыз тили"
 
@@ -103613,10 +103539,6 @@ msgid "Persian - ﯽﺳﺭﺎﻓ"
 msgstr "ペルシア語 - ﯽﺳﺭﺎﻓ"
 
 
-msgid "Locale code: fa_IR. Translation progress: 3%"
-msgstr "ロケールコード：fa_IR．翻訳の進行状況: 3％"
-
-
 msgid "Polish - Polski"
 msgstr "ポーランド語 - Polski"
 
@@ -103635,10 +103557,6 @@ msgstr "ロケールコード：pt_BR．翻訳の進行状況: 40％"
 
 msgid "Portuguese (Portugal) - Português europeu"
 msgstr "ポルトガル語 - Português europeu"
-
-
-msgid "Locale code: pt_PT. Translation progress: 82%"
-msgstr "ロケールコード：pt_PT．翻訳の進行状況: 82％"
 
 
 msgid "Romanian - Român"
@@ -103709,10 +103627,6 @@ msgid "Swedish - Svenska"
 msgstr "スウェーデン語 - Svenska"
 
 
-msgid "Locale code: sv_SE. Translation progress: 100%"
-msgstr "ロケールコード：sv_SE．翻訳の進行状況: 100％"
-
-
 msgid "Tamil - தமிழ்"
 msgstr "タミル語 - தமிழ்"
 
@@ -103733,10 +103647,6 @@ msgid "Turkish - Türkçe"
 msgstr "トルコ語 - Türkçe"
 
 
-msgid "Locale code: tr_TR. Translation progress: 73%"
-msgstr "ロケールコード：tr_TR．翻訳の進行状況: 73％"
-
-
 msgid "Ukrainian - Українська"
 msgstr "ウクライナ語 - Українська"
 
@@ -103747,10 +103657,6 @@ msgstr "ロケールコード：uk_UA．翻訳の進行状況: 53％"
 
 msgid "Urdu - وُدرُا"
 msgstr "ウルドゥー語 - وُدرُا"
-
-
-msgid "Locale code: ur. Translation progress: 80%"
-msgstr "ロケールコード：ur．翻訳の進行状況: 80％"
 
 
 msgid "Vietnamese - Tiếng Việt"
@@ -115614,10 +115520,6 @@ msgid "Content Duration"
 msgstr "内容の期間"
 
 
-msgid "Length of the underlying strip source in frames, excluding handles"
-msgstr "ハンドルを除外したストリップソースの長さ（フレーム数）"
-
-
 msgid "Content End"
 msgstr "内容の終了"
 
@@ -116786,6 +116688,10 @@ msgid "Multiply the intensity of each pixel"
 msgstr "各ピクセルの明るさに乗算します"
 
 
+msgid "Release"
+msgstr "リリース"
+
+
 msgid "RGB curves modifier for sequence strip"
 msgstr "シーケンスストリップ用の RGB カーブモディファイアー"
 
@@ -117641,6 +117547,10 @@ msgid "Active Theme Area"
 msgstr "アクティブなテーマ領域"
 
 
+msgid "Text Style"
+msgstr "テキストスタイル"
+
+
 msgid "Theme Bone Color Set"
 msgstr "ボーンカラーセットのテーマ"
 
@@ -118073,10 +117983,6 @@ msgid "Overlay color on every other row"
 msgstr "一行ごとのオーバーレイカラー"
 
 
-msgid "Font Style"
-msgstr "フォントスタイル"
-
-
 msgid "Theme settings for Font"
 msgstr "フォント用のテーマ設定"
 
@@ -118091,38 +117997,6 @@ msgstr "文字のウェイト．100から900で，通常は400."
 
 msgid "Font size in points"
 msgstr "フォントサイズ（ポイント）"
-
-
-msgid "Shadow Size"
-msgstr "影のサイズ"
-
-
-msgid "Shadow type (0 none, 3, 5 blur, 6 outline)"
-msgstr "影のタイプ（０でなし，３，５でぼかし，６で枠を表示）"
-
-
-msgid "Shadow Alpha"
-msgstr "影のアルファ"
-
-
-msgid "Shadow X Offset"
-msgstr "影のXオフセット"
-
-
-msgid "Shadow offset in pixels"
-msgstr "影のオフセット．ピクセル単位"
-
-
-msgid "Shadow Y Offset"
-msgstr "影のYオフセット"
-
-
-msgid "Shadow Brightness"
-msgstr "影の輝度"
-
-
-msgid "Shadow color in gray value"
-msgstr "グレースケールでの影の色"
 
 
 msgid "Theme Background Color"
@@ -118529,14 +118403,6 @@ msgid "Node Selected"
 msgstr "選択ノード"
 
 
-msgid "Noodle Curving"
-msgstr "リンク曲率"
-
-
-msgid "Curving of the noodle"
-msgstr "リンクの曲率"
-
-
 msgid "Repeat Zone"
 msgstr "リピートゾーン"
 
@@ -118731,10 +118597,6 @@ msgstr "ストリップカラーのテーマ"
 
 msgid "Theme settings for strip colors"
 msgstr "ストリップカラー用のテーマ設定"
-
-
-msgid "Theme settings for style sets"
-msgstr "スタイルセット用のテーマ設定"
 
 
 msgid "Panel Title Font"
@@ -118967,6 +118829,10 @@ msgstr "パネルテキスト"
 
 msgid "Panel Title"
 msgstr "パネルタイトル"
+
+
+msgid "Shadow offset in pixels"
+msgstr "影のオフセット．ピクセル単位"
 
 
 msgid "Primary Color"
@@ -122928,10 +122794,6 @@ msgstr "押下"
 
 msgid "Apply haptics on button press"
 msgstr "ボタン押下にハプティックを適用します"
-
-
-msgid "Release"
-msgstr "リリース"
 
 
 msgid "Apply haptics on button release"
@@ -127146,6 +127008,10 @@ msgstr "旧アドオン"
 
 msgid "Legacy Add-on"
 msgstr "旧アドオン"
+
+
+msgid "Close"
+msgstr "閉鎖"
 
 
 msgid "The dropped extension comes from an unknown repository."
@@ -133815,8 +133681,8 @@ msgstr "補間モード"
 
 
 msgctxt "Operator"
-msgid "Easing Mode"
-msgstr "イージングモード"
+msgid "Easing Type"
+msgstr "イージングタイプ"
 
 
 msgctxt "Operator"
@@ -133953,11 +133819,6 @@ msgstr "並べ替え"
 
 msgid "Folders"
 msgstr "フォルダー"
-
-
-msgctxt "Operator"
-msgid "Cleanup"
-msgstr "クリーンアップ"
 
 
 msgctxt "Operator"
@@ -134160,11 +134021,6 @@ msgstr "スムーズ（ガウシアン）"
 msgctxt "Operator"
 msgid "Smooth (Legacy)"
 msgstr "スムーズ（旧）"
-
-
-msgctxt "Operator"
-msgid "Easing Type"
-msgstr "イージングタイプ"
 
 
 msgctxt "Operator"
@@ -134592,8 +134448,8 @@ msgstr "下に移動"
 
 
 msgctxt "Operator"
-msgid "Rename..."
-msgstr "名前を変更..."
+msgid "Rename Active Strip..."
+msgstr "アクティブストリップ名を変更..."
 
 
 msgctxt "Operator"
@@ -134604,11 +134460,6 @@ msgstr "トラックの順序"
 msgctxt "Operator"
 msgid "Add Above Selected"
 msgstr "選択の上に追加"
-
-
-msgctxt "Operator"
-msgid "Linked Duplicate"
-msgstr "リンク複製"
 
 
 msgctxt "Operator"
@@ -134677,6 +134528,11 @@ msgstr "グループ入力を統合"
 
 
 msgctxt "Operator"
+msgid "Rename Active Node..."
+msgstr "アクティブノード名を変更..."
+
+
+msgctxt "Operator"
 msgid "Mute"
 msgstr "ミュート"
 
@@ -134689,11 +134545,6 @@ msgstr "ノードオプション"
 msgctxt "Operator"
 msgid "Unconnected Sockets"
 msgstr "ソケットをリンク解除"
-
-
-msgctxt "Operator"
-msgid "Rename Active Node..."
-msgstr "アクティブノード名を変更..."
 
 
 msgid "Custom Label"
@@ -135009,10 +134860,6 @@ msgid "Float"
 msgstr "Float"
 
 
-msgid "Overridden by the {:s} environment variable"
-msgstr "環境変数「{:s}」でオーバーライドされました"
-
-
 msgctxt "Operator"
 msgid "Reload to Apply Changes"
 msgstr "変更を適用するため再読み込みしてください"
@@ -135170,11 +135017,6 @@ msgstr "インタラクティブミラー"
 
 
 msgctxt "Operator"
-msgid "Change Path/Files"
-msgstr "パス/ファイルを変更"
-
-
-msgctxt "Operator"
 msgid "Swap Data"
 msgstr "データを交換"
 
@@ -135192,6 +135034,11 @@ msgstr "リタイミングキーを表示"
 msgctxt "Operator"
 msgid "Ripple Delete"
 msgstr "リップル削除"
+
+
+msgctxt "Operator"
+msgid "Rename..."
+msgstr "名前を変更..."
 
 
 msgid "Raw"
@@ -135409,11 +135256,6 @@ msgid "Stretch To Fill"
 msgstr "ストレッチで全体表示"
 
 
-msgctxt "Operator"
-msgid "Rename Active Strip..."
-msgstr "アクティブストリップ名を変更..."
-
-
 msgctxt "Sequence"
 msgid "Split"
 msgstr "分割"
@@ -135484,17 +135326,17 @@ msgstr "ハード分割"
 
 
 msgctxt "Operator"
+msgid "Toggle Meta"
+msgstr "メタストリップを切り替え"
+
+
+msgctxt "Operator"
 msgid "Delete Strip & Data"
 msgstr "ストリップとデータを削除"
 
 
 msgid "Add Transition"
 msgstr "トランジションを追加"
-
-
-msgctxt "Operator"
-msgid "Toggle Meta"
-msgstr "メタストリップを切り替え"
 
 
 msgid "Custom Proxy"
@@ -136066,6 +135908,11 @@ msgid "Hinting"
 msgstr "ヒンティング"
 
 
+msgctxt "Text"
+msgid "Weight"
+msgstr "ウェイト"
+
+
 msgctxt "Preferences"
 msgid "Translate"
 msgstr "翻訳"
@@ -136303,15 +136150,6 @@ msgstr "ビューと平行"
 
 msgid "Toolbar Saturation"
 msgstr "ツールバー彩度"
-
-
-msgctxt "Text"
-msgid "Weight"
-msgstr "ウェイト"
-
-
-msgid "Shadow Offset X"
-msgstr "影のオフセット X"
 
 
 msgid "Temporary Files"
@@ -136686,11 +136524,6 @@ msgstr "パターン選択..."
 
 msgid "Bone Selection Set"
 msgstr "ボーン選択セット"
-
-
-msgctxt "Operator"
-msgid "Constraint Target"
-msgstr "コンストレイントターゲット"
 
 
 msgctxt "Operator"
@@ -137492,6 +137325,11 @@ msgstr "すべてのモーションパスを更新"
 
 
 msgctxt "Operator"
+msgid "Set Attribute..."
+msgstr "属性を設定..."
+
+
+msgctxt "Operator"
 msgid "Sort Elements"
 msgstr "要素をソート"
 
@@ -137669,11 +137507,6 @@ msgstr "タイプを変換"
 msgctxt "Operator"
 msgid "Set Resolution"
 msgstr "解像度を設定"
-
-
-msgctxt "Operator"
-msgid "Set Attribute..."
-msgstr "属性を設定..."
 
 
 msgctxt "Operator"
@@ -138196,16 +138029,6 @@ msgstr "フィルのみ"
 
 
 msgctxt "Operator"
-msgid "Delete Segment"
-msgstr "セグメントを削除"
-
-
-msgctxt "Operator"
-msgid "Delete Point"
-msgstr "ポイントを削除"
-
-
-msgctxt "Operator"
 msgid "Copyright ©"
 msgstr "コピーライト(©)"
 
@@ -138573,11 +138396,6 @@ msgstr "辺を削除"
 
 
 msgctxt "Operator"
-msgid "Bridge Faces"
-msgstr "面をブリッジ"
-
-
-msgctxt "Operator"
 msgid "Delete Faces"
 msgstr "面を削除"
 
@@ -138687,11 +138505,6 @@ msgstr "カメラの焦点距離: %.1fmm"
 
 msgid "Camera Focal Length: %.1f°"
 msgstr "カメラの焦点距離: %.1f°"
-
-
-msgctxt "Operator"
-msgid "DOF Distance (Pick)"
-msgstr "被写界深度（スポイト）"
 
 
 msgctxt "Operator"
@@ -138957,13 +138770,13 @@ msgstr "アセットを複製..."
 
 
 msgctxt "Operator"
-msgid "Delete Asset"
-msgstr "アセットを削除"
+msgid "Save As Asset..."
+msgstr "アセットとして保存..."
 
 
 msgctxt "Operator"
-msgid "Save As Asset..."
-msgstr "アセットとして保存..."
+msgid "Delete Asset"
+msgstr "アセットを削除"
 
 
 msgid "UV Map Needed"
@@ -140647,14 +140460,6 @@ msgstr "読み込みできません"
 
 msgid "Unable to open"
 msgstr "開くことができません"
-
-
-msgid "Data-block '%s' had an invalid embedded node group, which has not been read"
-msgstr "データブロック「%s」に無効な埋め込みが行われたノードグループがあり，読み込みできません"
-
-
-msgid "Scene '%s' had an invalid root collection, which has not been read"
-msgstr "シーン「%s」に無効なルートコレクションがあり，読み込みできません"
 
 
 msgid "Library '%s', '%s' had multiple instances, save and reload!"
@@ -142873,10 +142678,6 @@ msgid "There is no layer '%s'"
 msgstr "レイヤー「%s」がありません"
 
 
-msgid "'%s' Layer is locked"
-msgstr "レイヤー「%s」はロック中です"
-
-
 msgid "Copied %d selected curve(s)"
 msgstr "%d 個の選択カーブをコピーしました"
 
@@ -143229,10 +143030,6 @@ msgstr "リンクをコピー"
 
 msgid "Non-Keyboard Shortcut"
 msgstr "非キーボードショートカット"
-
-
-msgid "Search..."
-msgstr "検索..."
 
 
 msgid "Pin Panel"
@@ -145024,10 +144821,6 @@ msgid "No intersections found"
 msgstr "交点が見つかりません"
 
 
-msgid "Close"
-msgstr "閉鎖"
-
-
 msgid "Stop"
 msgstr "中止"
 
@@ -145338,14 +145131,6 @@ msgstr "メッシュ中の数より多くのポリゴンは削除できません
 
 msgid "Cannot add more than %i UV maps"
 msgstr "%i個以上のUV マップは追加できません"
-
-
-msgid "%d %s mirrored, %d failed"
-msgstr "%d 個の%sをミラー化，%d 個失敗しました"
-
-
-msgid "%d %s mirrored"
-msgstr "%d 個の%sをミラー化しました"
 
 
 msgid "Cannot join while in edit mode"
@@ -146045,6 +145830,10 @@ msgid "Could not find constraint data for ObjectSolver Set Inverse"
 msgstr "オブジェクトソルバーの逆補正用のコンストレイントデータがありません"
 
 
+msgid "Indices must be in range"
+msgstr "`indices` は範囲内にしてください"
+
+
 msgid "Applied constraint was not first, result may not be as expected"
 msgstr "適用したコンストレイントは一番上ではなかったため，望んだ結果ではないかもしれません"
 
@@ -146394,6 +146183,10 @@ msgstr "適用したモディファイアーは一番上ではなかったため
 
 msgid "Modifier is disabled"
 msgstr "モディファイアーは無効です"
+
+
+msgid "No frames to bake"
+msgstr "ベイクするフレームがありません"
 
 
 msgid "Modifiers cannot be added to object '%s'"
@@ -146970,10 +146763,6 @@ msgstr "ボリューム「%s」の読み込みに失敗：%s"
 
 msgid "Volume \"%s\" contains points, only voxel grids are supported"
 msgstr "ボリューム「%s」にポイントがあります．対応はボクセルグリッドのみです"
-
-
-msgid "No frames to bake"
-msgstr "ベイクするフレームがありません"
 
 
 msgid "Bake failed: no Dynamic Paint modifier found"
@@ -152256,14 +152045,6 @@ msgid "Synchronization"
 msgstr "同期"
 
 
-msgid "fps: %.2f"
-msgstr "FPS: %.2f"
-
-
-msgid "fps: %i"
-msgstr "FPS: %i"
-
-
 msgid "Create object instance from object-data"
 msgstr "オブジェクトデータからオブジェクトインスタンスを作成します"
 
@@ -153129,10 +152910,6 @@ msgid "Realized grease pencil has too many layers."
 msgstr "実体化後のグリースペンシルのレイヤーが多すぎです."
 
 
-msgid "Error writing frame"
-msgstr "フレーム保存エラー"
-
-
 msgid "No valid formats found"
 msgstr "有効なフォーマットがありません"
 
@@ -153871,10 +153648,6 @@ msgid "Mesh '%s', Attribute '%s' (domain %d, type %d) cannot be converted to USD
 msgstr "メッシュ「%s」の属性「%s」（ドメイン %d，タイプ %d）が USD に変換できません"
 
 
-msgid "USD export: Simple subdivision not supported, exporting subdivided mesh"
-msgstr "USDエクスポート：シンプルサブディビジョンは未対応です．細分化後のメッシュをエクスポートします"
-
-
 msgid "Instances number '%d' does not match transforms size '%d'"
 msgstr "インスタンスの数（%d）がトランスフォームのサイズ（%d）と合いません"
 
@@ -153921,10 +153694,6 @@ msgstr "リンクデータブロックはリネームできません"
 
 msgid "Built-in fonts cannot be renamed"
 msgstr "ビルトインフォントはリネームできません"
-
-
-msgid "Data-blocks not in global Main data-base cannot be renamed"
-msgstr "グローバルメインデータベースにないデータブロックはリネームできません"
 
 
 msgid "Cannot edit 'runtime' status of non-blendfile data-blocks, as they are by definition always runtime"
@@ -154493,10 +154262,6 @@ msgstr "格納されているカスタム法線属性を最終的な法線とし
 
 msgid "Curve sizes must be greater than zero"
 msgstr "`sizes` は０より大きくしてください"
-
-
-msgid "Indices must be in range"
-msgstr "`indices` は範囲内にしてください"
 
 
 msgid "Indices must be sorted in ascending order"
@@ -155092,14 +154857,6 @@ msgid "Unable to move sockets in built-in node"
 msgstr "ビルトインノードにはソケットを移動できません"
 
 
-msgid "Unable to locate item in node"
-msgstr "ノード内にアイテムが置けません"
-
-
-msgid "Unable to create item with this socket type"
-msgstr "このソケットタイプでアイテムを作成できませんでした"
-
-
 msgid "Registering node tree class: '%s' is too long, maximum length is %d"
 msgstr "ノードツリークラス登録:「%s」が長すぎです（最大長：%d）"
 
@@ -155162,6 +154919,14 @@ msgstr "ゾーン入力ノード「%s」と「%s」が同じゾーンタイプ�
 
 msgid "The output node %s is already paired with %s"
 msgstr "出力ノード「%s」はすでに「%s」とペアです"
+
+
+msgid "Unable to locate item in node"
+msgstr "ノード内にアイテムが置けません"
+
+
+msgid "Unable to create item with this socket type"
+msgstr "このソケットタイプでアイテムを作成できませんでした"
 
 
 msgid "Unable to locate item '%s' in node"
@@ -156954,12 +156719,6 @@ msgid "Fast Gaussian"
 msgstr "高速ガウシアン"
 
 
-msgid "Applies a recursive Gaussian blur that can be faster and more accurate in some cases, but less accurate in other cases"
-msgstr ""
-"再帰ガウシアンぼかしを適用．\n"
-"高速で一部のケースで精度が上がりますが，それ以外では下がります"
-
-
 msgid "Catrom"
 msgstr "Catrom"
 
@@ -157738,10 +157497,6 @@ msgstr "グレアの輝度を調整します"
 
 msgid "Adjusts the saturation of the glare"
 msgstr "グレアの彩度を調整します"
-
-
-msgid "Tints the glare. Consider desaturating the glare to more accurate tinting"
-msgstr "グレアに色付けします．色付けを正確にするにはグレアの彩度を減らしてください"
 
 
 msgid "The size of the glare relative to the image. 1 means the glare covers the entire image, 0.5 means the glare covers half the image, and so on"
@@ -159865,11 +159620,11 @@ msgid "Implicit type conversion when evaluating closure"
 msgstr "クロージャ評価時は暗黙的にタイプを変換します"
 
 
-msgid "Closure not have output: \"{}\""
+msgid "Closure does not have output: \"{}\""
 msgstr "クロージャに出力がありません:「{}」"
 
 
-msgid "Closure not have input: \"{}\""
+msgid "Closure does not have input: \"{}\""
 msgstr "クロージャに入力がありません:「{}」"
 
 
@@ -162804,14 +162559,6 @@ msgid "No named attributes used"
 msgstr "名前付き属性は未使用です"
 
 
-msgid "Closure does not have input: \"{}\""
-msgstr "クロージャに入力がありません:「{}」"
-
-
-msgid "Closure does not have output: \"{}\""
-msgstr "クロージャに出力がありません:「{}」"
-
-
 msgid "Input geometry has no elements in the iteration domain."
 msgstr "入力ジオメトリには繰り返すドメイン内に要素がありません."
 
@@ -163271,12 +163018,20 @@ msgstr ""
 "引き伸ばされたハイライトになります"
 
 
-msgid "Thin Wall"
-msgstr "薄壁"
+msgid "Transmission Weight"
+msgstr "伝播ウェイト"
 
 
-msgid "Diffuse Roughness"
-msgstr "ディフューズの粗さ"
+msgid "Transmission Depth"
+msgstr "伝播の深度"
+
+
+msgid "Transmission Dispersion Scale"
+msgstr "伝播分光スケール"
+
+
+msgid "Transmission Dispersion Abbe Number"
+msgstr "伝播分光アッベ数"
 
 
 msgid "Subsurface Weight"
@@ -163285,6 +163040,42 @@ msgstr "サブサーフェスウェイト"
 
 msgid "Subsurface Radius"
 msgstr "サブサーフェス半径"
+
+
+msgid "Coat Weight"
+msgstr "コートウェイト"
+
+
+msgid "Coat Roughness"
+msgstr "コート粗さ"
+
+
+msgid "Coat IOR"
+msgstr "コートIOR"
+
+
+msgid "Emission Color"
+msgstr "放射色"
+
+
+msgid "Abbe number of the base dielectric medium. Smaller number gives stronger dispersion"
+msgstr "ベース誘電体媒質のアッベ数．小さな値で分光が強くなります"
+
+
+msgid "Color of light emission from the surface"
+msgstr "表面から放射する光の色"
+
+
+msgid "Subsurface"
+msgstr "サブサーフェス"
+
+
+msgid "Thin Wall"
+msgstr "薄壁"
+
+
+msgid "Diffuse Roughness"
+msgstr "ディフューズの粗さ"
 
 
 msgid "Subsurface Scale"
@@ -163303,30 +163094,6 @@ msgid "Anisotropic Rotation"
 msgstr "異方性の回転"
 
 
-msgid "Transmission Weight"
-msgstr "伝播ウェイト"
-
-
-msgid "Transmission Dispersion Scale"
-msgstr "伝播分光スケール"
-
-
-msgid "Transmission Dispersion Abbe Number"
-msgstr "伝播分光アッベ数"
-
-
-msgid "Coat Weight"
-msgstr "コートウェイト"
-
-
-msgid "Coat Roughness"
-msgstr "コート粗さ"
-
-
-msgid "Coat IOR"
-msgstr "コートIOR"
-
-
 msgid "Coat Normal"
 msgstr "コート法線"
 
@@ -163337,10 +163104,6 @@ msgstr "シーンウェイト"
 
 msgid "Sheen Roughness"
 msgstr "シーン粗さ"
-
-
-msgid "Emission Color"
-msgstr "放射色"
 
 
 msgctxt "NodeTree"
@@ -163461,10 +163224,6 @@ msgid "Linearly scales the amount of dispersion"
 msgstr "分光の量を線形にスケーリングします"
 
 
-msgid "Abbe number of the base dielectric medium. Smaller number gives stronger dispersion"
-msgstr "ベース誘電体媒質のアッベ数．小さな値で分光が強くなります"
-
-
 msgid "Controls the intensity of the coat layer, both the reflection and the tinting. Typically should be zero or one for physically-based materials"
 msgstr ""
 "コートレイヤーの反射とチントの強さをコントロールします．\n"
@@ -163498,10 +163257,6 @@ msgid "Color of the sheen reflection"
 msgstr "シーン反射の色"
 
 
-msgid "Color of light emission from the surface"
-msgstr "表面から放射する光の色"
-
-
 msgid "Strength of the emitted light. A value of 1.0 ensures that the object in the image has the exact same color as the Emission Color"
 msgstr ""
 "放射する光の強さ．値が1.0で画像内での，このオブジェクトの色が\n"
@@ -163510,10 +163265,6 @@ msgstr ""
 
 msgid "IOR Level"
 msgstr "IORレベル"
-
-
-msgid "Subsurface"
-msgstr "サブサーフェス"
 
 
 msgid "Sheen"
@@ -163801,10 +163552,6 @@ msgstr "光沢の深度"
 
 msgid "Transparent Depth"
 msgstr "透過の深度"
-
-
-msgid "Transmission Depth"
-msgstr "伝播の深度"
 
 
 msgid "Portal Depth"
@@ -166724,6 +166471,10 @@ msgstr "スクリーン空間の[0, 1]の範囲の2D座標"
 
 msgid "Input 3D coordinates in world space"
 msgstr "ワールド空間の入力3D座標"
+
+
+msgid "Tints the glare. Consider desaturating the glare to more accurate tinting"
+msgstr "グレアに色付けします．色付けを正確にするにはグレアの彩度を減らしてください"
 
 
 msgid "Chromatic Aberration"

@@ -6,12 +6,11 @@
 
 #include "eevee_bxdf_types.bsl.hh"
 #include "eevee_ltc_lut_lib.bsl.hh"
-#include "eevee_sampling_lib.bsl.hh"
 #include "eevee_thickness_lib.bsl.hh"
-#include "gpu_shader_codegen_lib.glsl"
 #include "gpu_shader_math_base.bsl.hh"
 #include "gpu_shader_math_safe.bsl.hh"
 #include "gpu_shader_ray.bsl.hh"
+#include "gpu_shader_sampling.bsl.hh"
 
 /* -------------------------------------------------------------------- */
 /** \name Diffuse BSDF
@@ -38,8 +37,7 @@ struct BsdfDiffuse : BsdfClosure::Interface {
                     Thickness /*thickness*/) const final
   {
     BsdfSample samp;
-    samp.direction = sample_cos_hemisphere(rand_cylinder);
-    samp.pdf = samp.direction.z * M_1_PI;
+    samp.direction = sample_cos_hemisphere(rand_cylinder, samp.pdf);
     return samp;
   }
 
@@ -113,8 +111,7 @@ struct BsdfTranslucent : BsdfClosure::Interface {
 
     /* Inverted cosine distribution. */
     BsdfSample samp;
-    samp.direction = -sample_cos_hemisphere(rand_cylinder);
-    samp.pdf = -samp.direction.z * M_1_PI;
+    samp.direction = -sample_cos_hemisphere(rand_cylinder, samp.pdf);
     return samp;
   }
 
@@ -231,8 +228,7 @@ struct OrenNayar {
   BsdfSample bsdf_sample(float3 rand, float3 /*V*/) const
   {
     BsdfSample samp;
-    samp.direction = sample_cos_hemisphere(rand);
-    samp.pdf = samp.direction.z * M_1_PI;
+    samp.direction = sample_cos_hemisphere(rand, samp.pdf);
     return samp;
   }
 
