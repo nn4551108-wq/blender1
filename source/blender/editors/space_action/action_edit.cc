@@ -880,7 +880,6 @@ static const EnumPropertyItem prop_actkeys_insertkey_types[] = {
     {int(KeyInsertMode::SELECTED), "SEL", 0, "Only Selected Channels", ""},
     /* XXX not in all cases. */
     {int(KeyInsertMode::GROUP), "GROUP", 0, "In Active Group", ""},
-    {0, nullptr, 0, nullptr, nullptr},
 };
 
 static void insert_gpencil_key(bAnimContext *ac,
