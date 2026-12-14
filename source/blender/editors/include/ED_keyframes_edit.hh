@@ -13,6 +13,7 @@
 #include "BLI_math_vector_types.hh"
 
 #include "ED_anim_api.hh" /* for enum eAnimFilter_Flags */
+#include "ED_anim_filter.hh"
 
 #include "DNA_curve_types.h"
 #include "DNA_listBase.h"
@@ -555,6 +556,7 @@ void ANIM_fcurves_copybuf_free();
  *
  * \returns Whether anything was copied into the buffer.
  */
+bool copy_animedit_keys(ed::animfilter::ChannelArena &arena, float current_frame);
 bool copy_animedit_keys(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data);
 
 struct KeyframePasteContext {

@@ -592,7 +592,6 @@ void ACTION_OT_view_frame(wmOperatorType *ot)
  * \{ */
 
 /* NOTE: the backend code for this is shared with the graph editor */
-
 static bool copy_action_keys(bAnimContext *ac)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
@@ -679,39 +678,68 @@ static ed::greasepencil::KeyframeClipboard &get_grease_pencil_keyframe_clipboard
 
 static wmOperatorStatus actkeys_copy_exec(bContext *C, wmOperator *op)
 {
-  bAnimContext ac;
-
-  /* get editor data */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
-    return OPERATOR_CANCELLED;
-  }
-
-  /* copy keyframes */
-  if (ac.datatype == ANIMCONT_GPENCIL) {
-    if (ED_gpencil_anim_copybuf_copy(&ac) == false &&
-        ed::greasepencil::grease_pencil_copy_keyframes(
-            &ac, get_grease_pencil_keyframe_clipboard()) == false)
-    {
-      /* check if anything ended up in the buffer */
-      BKE_report(op->reports, RPT_ERROR, "No keyframes copied to the internal clipboard");
+  if (USER_EXPERIMENTAL_TEST(&U, use_new_animfilter)) {
+    using namespace ed::animfilter;
+    ChannelArenaMaybeOwner arena = get_summary_tree_for_context(*C);
+    if (!arena.has_value()) {
       return OPERATOR_CANCELLED;
     }
-  }
-  else if (ac.datatype == ANIMCONT_MASK) {
-    /* FIXME: support this case. */
-    BKE_report(op->reports, RPT_ERROR, "Keyframe pasting is not available for mask mode");
-    return OPERATOR_CANCELLED;
-  }
-  else {
-    /* Both copy function needs to be evaluated to account for mixed selection */
-    const bool kf_ok = copy_action_keys(&ac);
-    const bool gpf_ok = ED_gpencil_anim_copybuf_copy(&ac) ||
-                        ed::greasepencil::grease_pencil_copy_keyframes(
-                            &ac, get_grease_pencil_keyframe_clipboard());
+
+    const Scene *scene = CTX_data_scene(C);
+    float current_frame = 0.0;
+    if (scene != nullptr) {
+      current_frame = scene->r.cfra;
+    }
+
+    /* Unlike the old animfilter system, we don't care about editor mode and
+     * just handle all key types in one place. */
+    const bool kf_ok = copy_animedit_keys(*arena, current_frame);
+
+    const bool gpf_ok = false;  // TODO
+    // const bool gpf_ok = ED_gpencil_anim_copybuf_copy(&ac) ||
+    //                     ed::greasepencil::grease_pencil_copy_keyframes(
+    //                         &ac, get_grease_pencil_keyframe_clipboard());
 
     if (!kf_ok && !gpf_ok) {
       BKE_report(op->reports, RPT_ERROR, "No keyframes copied to the internal clipboard");
       return OPERATOR_CANCELLED;
+    }
+  }
+  else {
+    bAnimContext ac;
+
+    /* get editor data */
+    if (ANIM_animdata_get_context(C, &ac) == 0) {
+      return OPERATOR_CANCELLED;
+    }
+
+    /* copy keyframes */
+    if (ac.datatype == ANIMCONT_GPENCIL) {
+      if (ED_gpencil_anim_copybuf_copy(&ac) == false &&
+          ed::greasepencil::grease_pencil_copy_keyframes(
+              &ac, get_grease_pencil_keyframe_clipboard()) == false)
+      {
+        /* check if anything ended up in the buffer */
+        BKE_report(op->reports, RPT_ERROR, "No keyframes copied to the internal clipboard");
+        return OPERATOR_CANCELLED;
+      }
+    }
+    else if (ac.datatype == ANIMCONT_MASK) {
+      /* FIXME: support this case. */
+      BKE_report(op->reports, RPT_ERROR, "Keyframe pasting is not available for mask mode");
+      return OPERATOR_CANCELLED;
+    }
+    else {
+      /* Both copy function needs to be evaluated to account for mixed selection */
+      const bool kf_ok = copy_action_keys(&ac);
+      const bool gpf_ok = ED_gpencil_anim_copybuf_copy(&ac) ||
+                          ed::greasepencil::grease_pencil_copy_keyframes(
+                              &ac, get_grease_pencil_keyframe_clipboard());
+
+      if (!kf_ok && !gpf_ok) {
+        BKE_report(op->reports, RPT_ERROR, "No keyframes copied to the internal clipboard");
+        return OPERATOR_CANCELLED;
+      }
     }
   }
 

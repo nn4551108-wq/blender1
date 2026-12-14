@@ -37,6 +37,8 @@
 #include "RNA_enum_types.hh"
 #include "RNA_path.hh"
 
+#include "ED_anim_filter.hh"
+#include "ED_anim_filter_iter.hh"
 #include "ED_keyframes_edit.hh"
 
 #include "ANIM_action.hh"
@@ -1369,6 +1371,15 @@ void ANIM_fcurves_copybuf_free()
 
 /* ------------------- */
 
+static bool is_animating_bone(const ed::animfilter::DataChannel &data_channel)
+{
+  using namespace ed::animfilter;
+  BLI_assert(data_channel.data_type() == DataChannelType::FCURVE);
+
+  PointerRNA bone_ptr = data_channel.tags().source_of_first_tag(ChannelTagType::BONE);
+  return bone_ptr.data != nullptr;
+};
+
 static bool is_animating_bone(const bAnimListElem *ale)
 {
   BLI_assert(ale->datatype == ALE_FCURVE);
@@ -1435,6 +1446,74 @@ class SlotMapper {
   static constexpr animrig::slot_handle_t SLOTLESS_SLOT_HANDLE = 0;
 
   /**
+   * Ensure a Channelbag exists in the keyframe copy buffer for the F-Curve this DataChannel points
+   * to.
+   */
+  Channelbag &channelbag_for_data_channel(const ed::animfilter::DataChannel &data_channel)
+  {
+    using namespace ed::animfilter;
+
+    /* Slots really only exist with F-Curves from Actions. */
+    const Action *map_key_action;
+    const Slot *map_slot;
+    slot_handle_t map_key_handle;
+    if (data_channel.data_type() == DataChannelType::FCURVE) {
+      map_key_action = data_channel.tags().data_of_first_tag<Action>(ChannelTagType::ACTION);
+      map_slot = data_channel.tags().data_of_first_tag<Slot>(ChannelTagType::ACTION_SLOT);
+    }
+    else {
+      map_key_action = nullptr;
+      map_slot = nullptr;
+    }
+
+    if (map_slot == nullptr) {
+      map_key_handle = SLOTLESS_SLOT_HANDLE;
+    }
+    else {
+      map_key_handle = map_slot->handle;
+    }
+
+    const auto map_key = std::make_pair(map_key_action, map_key_handle);
+
+    if (const std::optional<slot_handle_t> opt_internal_slot_handle =
+            this->orig_to_buffer_slots.lookup_try(map_key))
+    {
+      /* There already is a slot for this, and that means there is a channelbag too. */
+      const slot_handle_t internal_slot_handle = *opt_internal_slot_handle;
+      BLI_assert(this->buffer.slot_identifiers.contains(internal_slot_handle));
+
+      Channelbag *channelbag = this->buffer.keyframe_data.channelbag_for_slot(
+          internal_slot_handle);
+      BLI_assert_msg(channelbag, "If the slot exists, so should the channelbag");
+
+      return *channelbag;
+    }
+
+    /* Create a new Channelbag for this F-Curve. */
+    const slot_handle_t internal_slot_handle = ++this->buffer.last_used_slot_handle;
+    Channelbag &channelbag = this->buffer.keyframe_data.channelbag_for_slot_add(
+        internal_slot_handle);
+    this->orig_to_buffer_slots.add_new(map_key, internal_slot_handle);
+
+    /* Determine the slot identifier. */
+    StringRef slot_identifier;
+    if (map_key_action && map_slot) {
+      slot_identifier = map_slot->identifier;
+    }
+    else {
+      slot_identifier = KeyframeCopyBuffer::SLOTLESS_SLOT_IDENTIFIER;
+    }
+    this->buffer.slot_identifiers.add(internal_slot_handle, slot_identifier);
+
+    /* Might be nullptr on unassigned slots. */
+    this->buffer.slot_animated_ids.add_new(
+        internal_slot_handle,
+        data_channel.tags().data_of_first_tag<ID>(ChannelTagType::ANIMATED_ID));
+
+    return channelbag;
+  }
+
+  /**
    * Ensure a Channelbag exists in the keyframe copy buffer for the F-Curve this 'ale' points to.
    */
   Channelbag &channelbag_for_ale(const bAnimListElem *ale)
@@ -1493,6 +1572,100 @@ class SlotMapper {
 };
 
 }  // namespace
+
+bool copy_animedit_keys(ed::animfilter::ChannelArena &arena, const float current_frame)
+{
+  using namespace ed::animfilter;
+
+  ANIM_fcurves_copybuf_reset();
+
+  SlotMapper slot_mapper{*keyframe_copy_buffer};
+
+  SummaryChannel *root = arena.root();
+  if (root == nullptr) {
+    return false;
+  }
+
+  const ChannelVisitRule visit_rule = ChannelVisitRule::DATACHANNEL;
+  foreach_channel(*root, visit_rule, [&](AnimationChannel &channel) {
+    BLI_assert(channel.type() == AnimationChannelType::DATA);
+    DataChannel &data_channel = static_cast<DataChannel &>(channel);
+    if (data_channel.data_type() != DataChannelType::FCURVE) {
+      return;
+    }
+
+    const FCurve *fcurve = data_channel.get_source<FCurve>();
+    if (fcurve == nullptr) {
+      BLI_assert_unreachable();
+      return;
+    }
+
+    /* Firstly, check if F-Curve has any selected keyframes. Skip if no selected
+     * keyframes found (so no need to create unnecessary copy-buffer data). This
+     * check should also eliminate any problems associated with using
+     * sample-data. */
+    if (ANIM_fcurve_keyframes_loop(
+            nullptr,
+            /* The const-cast is because I (Sybren) want to have `fcurve` as `const` in as much of
+             * this ListBaseT iterator as possible. The code is alternating between the
+             * to-be-copied F-Curve and the copy, and I want the compiler to help distinguish
+             * those. */
+            const_cast<FCurve *>(fcurve),
+            nullptr,
+            ANIM_editkeyframes_ok(BEZT_OK_SELECTED_KEY),
+            nullptr) == 0)
+    {
+      return;
+    }
+
+    Channelbag &channelbag = slot_mapper.channelbag_for_data_channel(data_channel);
+
+    /* Create an F-Curve on this ChannelBag. */
+    FCurve &fcurve_copy = *BKE_fcurve_create();
+    fcurve_copy.rna_path_set(fcurve->rna_path());
+    fcurve_copy.array_index = fcurve->array_index;
+    channelbag.fcurve_append(fcurve_copy);
+
+    if (fcurve->grp) {
+      bActionGroup &group = channelbag.channel_group_ensure(fcurve->grp->name);
+      channelbag.fcurve_assign_to_channel_group(fcurve_copy, group);
+    }
+
+    /* Detect if this is a bone. We do that here rather than during pasting
+     * because ID pointers will get invalidated on undo / loading another file. */
+    if (is_animating_bone(data_channel)) {
+      keyframe_copy_buffer->bone_fcurves.add(&fcurve_copy);
+    }
+
+    /* Add selected keyframes to the buffer F-Curve. */
+    int bezt_index = 0;
+    BezTriple *bezt = fcurve->bezt;
+    for (; bezt_index < fcurve->totvert; bezt_index++, bezt++) {
+      /* Don't copy if only a handle is selected. */
+      if (!BEZT_ISSEL_IDX(bezt, 1)) {
+        return;
+      }
+
+      /* Use INSERTKEY_FAST as that avoids recalculating handles. They should
+       * remain as-is in the buffer. */
+      animrig::insert_bezt_fcurve(&fcurve_copy, bezt, INSERTKEY_OVERWRITE_FULL | INSERTKEY_FAST);
+
+      /* Keep track of the extremities. */
+      const float bezt_frame = bezt->vec[1][0];
+      keyframe_copy_buffer->first_frame = std::min(keyframe_copy_buffer->first_frame, bezt_frame);
+      keyframe_copy_buffer->last_frame = std::max(keyframe_copy_buffer->last_frame, bezt_frame);
+    }
+  });
+
+  keyframe_copy_buffer->current_frame = current_frame;
+
+#ifndef NDEBUG
+  /* TODO: remove this call completely when slot-aware copy-pasting has been implemented. */
+  keyframe_copy_buffer->debug_print();
+#endif
+
+  return !keyframe_copy_buffer->is_empty();
+}
 
 bool copy_animedit_keys(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
 {
