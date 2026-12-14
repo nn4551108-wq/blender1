@@ -149,6 +149,127 @@ ccl_device_inline bool restir_volume_unpack(KernelGlobals kg, ccl_private Reserv
   return restir_unpack_reservoir(kg, res, p);
 }
 
+/* TODO(Tri): Talbot MIS (Fast Volume Rendering, Lin et al. 2021) is not ported; only the
+   pairwise variant is used. */ 
+/* TODO(Tri): Reuse is limited to homogeneous, distance-sampled volumes. Equiangular/MIS &
+   heterogeneous volumes use the legacy path... */
+ccl_device bool integrator_final_volume(KernelGlobals kg, IntegratorState state,
+                                        ccl_global float *ccl_restrict render_buffer,
+                                        const ccl_global float *r)
+{
+  const uint32_t px = INTEGRATOR_STATE(state, path, render_pixel_index);
+  const bool read_prev = INTEGRATOR_STATE(state, path, spatial_iteration) % 2;
+
+// ccl_debug_printf("VOLFINAL px=%u start\n", px);
+
+  Reservoir stored;
+  reservoir_init(kg, &stored);
+  float t_sel = 0.0f;
+  if (!restir_volume_unpack(kg, &stored, &t_sel, px, render_buffer, read_prev)) {
+    // ccl_debug_printf("VOLFINAL px=%u fail=unpack\n", px);
+    return false;
+  }
+
+// VolumeFinal
+// if ((px % 61) == 0) {
+//   ccl_debug_printf("integrator_final_volume() VF px=%u read_prev=%d t_sel=%f t_rec=%f seg=[%f,%f]\n",
+//       px, (int)read_prev, (double)t_sel, (double)r[28], (double)r[35], (double)r[36]);
+// }
+
+  /* Persist the final selected reservoir. */
+  if (kernel_data.film.pass_restir_volume_history != PASS_UNUSED) {
+    const ccl_global float *src = pixel_render_buffer(kg, px, render_buffer) +
+                                  (read_prev ? kernel_data.film.pass_restir_volume_previous_reservoir :
+                                               kernel_data.film.pass_restir_volume_reservoir);
+    ccl_global float *dst = pixel_render_buffer(kg, px, render_buffer) +
+                            kernel_data.film.pass_restir_volume_history;
+
+    for (int k = 0; k < RESTIR_VOLUME_RESERVOIR_STRIDE; k++) {
+      // !!!: Not clearing the pass in film_clear_pass_reservoir() for it to survive across samples
+      film_overwrite_pass_float(dst + k, src[k]);
+    }
+  }
+
+// !!!(Tri):
+  /* The selected sample may come from a neighbour. it must lie in this pixel's segment. */
+  if (t_sel < r[35] || t_sel > r[36]) {
+    return false;
+  }
+
+  const float3 wi = make_float3(r[1], r[2], r[3]);
+  /* Record P is at t_abs along the camera ray. move it to the selected distance. */
+  const float3 P = make_float3(r[5], r[6], r[7]) + wi * r[28] - wi * t_sel;
+  const Spectrum direct_T = rgb_to_spectrum(make_float3(r[8], r[9], r[10]));
+
+  const int object = (int)r[23];
+  const float time = r[24];
+  const uint32_t path_flag = (uint32_t)r[25];
+  const Spectrum sigma_t = rgb_to_spectrum(make_float3(r[29], r[30], r[31]));
+  const Spectrum sigma_s = rgb_to_spectrum(make_float3(r[32], r[33], r[34]));
+
+  /* Restore the volume stack for the shadow ray to see the same volumes. */
+  for (int i = 0; i < 4 && i < (int)kernel_data.volume_stack_size; i++) {
+    VolumeStack e;
+    e.object = (int)r[11 + 3 * i];
+    e.shader = (int)((uint)r[12 + 3 * i] | ((uint)r[13 + 3 * i] << 16));
+    integrator_state_write_volume_stack(state, i, e);
+
+    if (e.shader == SHADER_NONE) {
+      break;
+    }
+  }
+  INTEGRATOR_STATE_WRITE(state, path, visibility) = PATH_RAY_VISIBILITY_CAMERA;
+
+  ShaderData sd = {};
+  Ray ray = {};
+  ray.P = P;
+  ray.D = -wi;
+  ray.tmin = 0.0f;
+  ray.tmax = FLT_MAX;
+  ray.time = time;
+  shader_setup_from_volume(&sd, &ray, object);
+
+  ShaderVolumePhases phases;
+  phases.num_closure = 1;
+  phases.closure[0].weight = one_spectrum();
+  phases.closure[0].type = CLOSURE_VOLUME_HENYEY_GREENSTEIN_ID;
+  phases.closure[0].sample_weight = 1.0f;
+  phases.closure[0].param[0] = r[4];
+  phases.closure[0].param[1] = phases.closure[0].param[2] = 0.0f;
+
+  if (!light_sample_from_reference(kg, &stored.reference, P, zero_float3(), time,
+                                   SD_BSDF_HAS_TRANSMISSION, path_flag, &stored.light))
+  {
+    // ccl_debug_printf("VOLFINAL px=%u fail=lightref\n", px);
+    return false;
+  }
+
+  /* use_visibility=false since legacy shadow path applies occlusion and transmittance. */
+  volume_radiance_eval(
+      kg, state, &sd, &phases, &stored.light, &stored.radiance, &stored.reference, P, sigma_t, false);
+  /* Target = sigma_s * T(t_sel - tmin) * phase * L * G. The distance pdf is in the stored W. */
+  bsdf_eval_mul(&stored.radiance, sigma_s * volume_color_transmittance(sigma_t, t_sel - r[35]));
+
+  Reservoir out;
+  reservoir_init(kg, &out);
+  reservoir_add_reservoir(&out, stored, 0.0f); /* weight = stored W */
+  if (!reservoir_finalize(&out)) {
+    // ccl_debug_printf("VOLFINAL px=%u fail=finalize\n", px);
+    return false;
+  }
+
+  bsdf_eval_mul(&out.radiance, out.total_weight);
+
+  integrate_volume_create_shadow_path(kg, state, &sd, P, out.light, out.radiance, direct_T, true
+#  if defined(__PATH_GUIDING__)
+                                      , zero_spectrum()
+#  endif
+  );
+
+// ccl_debug_printf("VOLFINAL px=%u succeeded!\n\n", px);
+  return true;
+}
+
 // MARK: - Resample
 
 ccl_device void streaming_volume_samples(KernelGlobals kg,
