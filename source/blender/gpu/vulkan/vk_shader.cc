@@ -322,13 +322,13 @@ static void print_resource(std::ostream &os,
                            const ShaderCreateInfo::Resource &res,
                            const ShaderCreateInfo & /*info*/)
 {
-  if (res.bind_type == ShaderCreateInfo::Resource::BindType::BUFFER_DESCRIPTOR_ARRAY) {
+  if (res.bind_type == ShaderCreateInfo::Resource::BindType::BUFFER_BINDING_ARRAY) {
     /* Declare the reference type.
      * Declared as name_ref_t instead of type_ref_t to avoid redefinitions. */
     os << "layout(buffer_reference, scalar) ";
-    print_qualifier(os, res.buffer_descriptor_array.qualifiers);
-    os << "buffer " << res.buffer_descriptor_array.name << "_ref_t { "
-       << res.buffer_descriptor_array.type_name << " _ptr[]; }; ";
+    print_qualifier(os, res.buffer_binding_array.qualifiers);
+    os << "buffer " << res.buffer_binding_array.name << "_ref_t { "
+       << res.buffer_binding_array.type_name << " _ptr[]; }; ";
   }
 
   os << "layout(binding = " << uint32_t(location);
@@ -340,7 +340,7 @@ static void print_resource(std::ostream &os,
   }
   else if (ELEM(res.bind_type,
                 ShaderCreateInfo::Resource::BindType::STORAGE_BUFFER,
-                ShaderCreateInfo::Resource::BindType::BUFFER_DESCRIPTOR_ARRAY))
+                ShaderCreateInfo::Resource::BindType::BUFFER_BINDING_ARRAY))
   {
     os << ", std430";
   }
@@ -370,9 +370,9 @@ static void print_resource(std::ostream &os,
     case ShaderCreateInfo::Resource::BindType::ACCELERATION_STRUCTURE:
       os << "uniform accelerationStructureEXT " << res.acceleration_structure.name << ";";
       break;
-    case ShaderCreateInfo::Resource::BindType::BUFFER_DESCRIPTOR_ARRAY:
-      os << "restrict readonly buffer _" << res.buffer_descriptor_array.name << " { "
-         << res.buffer_descriptor_array.name << "_ref_t " << res.buffer_descriptor_array.name
+    case ShaderCreateInfo::Resource::BindType::BUFFER_BINDING_ARRAY:
+      os << "restrict readonly buffer _" << res.buffer_binding_array.name << " { "
+         << res.buffer_binding_array.name << "_ref_t " << res.buffer_binding_array.name
          << "[]; };";
       break;
   }

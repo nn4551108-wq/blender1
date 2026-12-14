@@ -303,7 +303,7 @@ void ShaderCreateInfo::set_resource_slot(Resource &res,
                                          int &ubos,
                                          int &ssbos,
                                          int &acceleration_structures,
-                                         int &buffer_descriptor_arrays) const
+                                         int &buffer_binding_arrays) const
 {
   switch (res.bind_type) {
     case Resource::BindType::UNIFORM_BUFFER:
@@ -321,8 +321,8 @@ void ShaderCreateInfo::set_resource_slot(Resource &res,
     case Resource::BindType::ACCELERATION_STRUCTURE:
       res.slot = acceleration_structures++;
       break;
-    case Resource::BindType::BUFFER_DESCRIPTOR_ARRAY:
-      res.slot = buffer_descriptor_arrays++;
+    case Resource::BindType::BUFFER_BINDING_ARRAY:
+      res.slot = buffer_binding_arrays++;
       break;
   }
 }
@@ -439,7 +439,7 @@ std::string ShaderCreateInfo::check_error() const
   }
 
   /* Check same bind-points usage. */
-  Set<int> images, samplers, ubos, ssbos, acceleration_structures, buffer_descriptor_arrays;
+  Set<int> images, samplers, ubos, ssbos, acceleration_structures, buffer_binding_arrays;
 
   auto register_resource = [&](const Resource &res) -> bool {
     switch (res.bind_type) {
@@ -453,8 +453,8 @@ std::string ShaderCreateInfo::check_error() const
         return images.add(res.slot);
       case Resource::BindType::ACCELERATION_STRUCTURE:
         return acceleration_structures.add(res.slot);
-      case Resource::BindType::BUFFER_DESCRIPTOR_ARRAY:
-        return buffer_descriptor_arrays.add(res.slot);
+      case Resource::BindType::BUFFER_BINDING_ARRAY:
+        return buffer_binding_arrays.add(res.slot);
       default:
         return false;
     }
@@ -478,8 +478,8 @@ std::string ShaderCreateInfo::check_error() const
         case Resource::BindType::ACCELERATION_STRUCTURE:
           error += "Acceleration Structure " + res.acceleration_structure.name;
           break;
-        case Resource::BindType::BUFFER_DESCRIPTOR_ARRAY:
-          error += "Buffer Descriptor Array " + res.buffer_descriptor_array.name;
+        case Resource::BindType::BUFFER_BINDING_ARRAY:
+          error += "Buffer Binding Array " + res.buffer_binding_array.name;
           break;
         default:
           error += "Unknown Type";
@@ -522,7 +522,7 @@ std::string ShaderCreateInfo::check_error() const
 void ShaderCreateInfo::validate_merge(const ShaderCreateInfo &other_info)
 {
   /* Check same bind-points usage in OGL. */
-  Set<int> images, samplers, ubos, ssbos, acceleration_structures, buffer_descriptor_arrays;
+  Set<int> images, samplers, ubos, ssbos, acceleration_structures, buffer_binding_arrays;
 
   auto register_resource = [&](const Resource &res) -> bool {
     switch (res.bind_type) {
@@ -536,8 +536,8 @@ void ShaderCreateInfo::validate_merge(const ShaderCreateInfo &other_info)
         return ssbos.add(res.slot);
       case Resource::BindType::ACCELERATION_STRUCTURE:
         return acceleration_structures.add(res.slot);
-      case Resource::BindType::BUFFER_DESCRIPTOR_ARRAY:
-        return buffer_descriptor_arrays.add(res.slot);
+      case Resource::BindType::BUFFER_BINDING_ARRAY:
+        return buffer_binding_arrays.add(res.slot);
       default:
         return false;
     }
@@ -561,8 +561,8 @@ void ShaderCreateInfo::validate_merge(const ShaderCreateInfo &other_info)
         case Resource::BindType::ACCELERATION_STRUCTURE:
           std::cout << "Acceleration Structure " << res.acceleration_structure.name;
           break;
-        case Resource::BindType::BUFFER_DESCRIPTOR_ARRAY:
-          std::cout << "Buffer Descriptor Array " << res.buffer_descriptor_array.name;
+        case Resource::BindType::BUFFER_BINDING_ARRAY:
+          std::cout << "Buffer Binding Array " << res.buffer_binding_array.name;
           break;
         default:
           std::cout << "Unknown Type";
@@ -939,9 +939,9 @@ bool gpu_shader_create_info_compile_all(const char *name_starts_with_filter)
               input = interface->acceleration_structure_get(res.slot);
               name = res.acceleration_structure.name;
               break;
-            case ShaderCreateInfo::Resource::BindType::BUFFER_DESCRIPTOR_ARRAY:
-              input = interface->buffer_descriptor_array_get(res.slot);
-              name = res.buffer_descriptor_array.name;
+            case ShaderCreateInfo::Resource::BindType::BUFFER_BINDING_ARRAY:
+              input = interface->buffer_binding_array_get(res.slot);
+              name = res.buffer_binding_array.name;
               break;
           }
 

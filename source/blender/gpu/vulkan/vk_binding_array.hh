@@ -8,19 +8,19 @@
 
 #pragma once
 
-#include "GPU_descriptor_array.hh"
+#include "GPU_binding_array.hh"
 
 #include "vk_common.hh"
 
 namespace blender::gpu {
 
-class VKBufferDescriptorArray : public BufferDescriptorArray {
+class VKBufferBindingArray : public BufferBindingArray {
  public:
   StorageBuf *storage_buffer;
   Vector<uint64_t> bdas;
 
-  VKBufferDescriptorArray(size_t size, const char *name);
-  ~VKBufferDescriptorArray() override;
+  VKBufferBindingArray(size_t size, const char *name);
+  ~VKBufferBindingArray() override;
 
   void bind(int slot) override;
   void unbind() override;

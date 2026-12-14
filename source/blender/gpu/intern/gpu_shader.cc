@@ -586,10 +586,10 @@ int GPU_shader_get_tlas_binding(gpu::Shader *shader, const char *name)
   return tlas ? tlas->location : -1;
 }
 
-int GPU_shader_get_buffer_descriptor_array_binding(gpu::Shader *shader, const char *name)
+int GPU_shader_get_buffer_binding_array_binding(gpu::Shader *shader, const char *name)
 {
   const ShaderInterface *interface = shader->interface;
-  const ShaderInput *array = interface->buffer_descriptor_array_get(name);
+  const ShaderInput *array = interface->buffer_binding_array_get(name);
   return array ? array->binding : -1;
 }
 

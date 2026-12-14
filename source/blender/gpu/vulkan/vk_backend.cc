@@ -25,8 +25,8 @@
 #include "gpu_validation.hh"
 
 #include "vk_batch.hh"
+#include "vk_binding_array.hh"
 #include "vk_context.hh"
-#include "vk_descriptor_array.hh"
 #include "vk_fence.hh"
 #include "vk_framebuffer.hh"
 #include "vk_ghost_api.hh"
@@ -849,9 +849,9 @@ StorageBuf *VKBackend::storagebuf_alloc(size_t size, GPUUsageType usage, const c
   return new VKStorageBuffer(size, usage, name);
 }
 
-BufferDescriptorArray *VKBackend::buffer_descriptor_array_alloc(size_t size, const char *name)
+BufferBindingArray *VKBackend::buffer_binding_array_alloc(size_t size, const char *name)
 {
-  return new VKBufferDescriptorArray(size, name);
+  return new VKBufferBindingArray(size, name);
 }
 
 VertBuf *VKBackend::vertbuf_alloc()

@@ -5,7 +5,7 @@
 /** \file
  * \ingroup gpu
  *
- * GPU Descriptor Arrays
+ * GPU Binding Arrays
  */
 
 #pragma once
@@ -21,20 +21,20 @@ namespace gpu {
 class StorageBuf;
 class VertBuf;
 class IndexBuf;
-class BufferDescriptorArray;
+class BufferBindingArray;
 }  // namespace gpu
 
-gpu::BufferDescriptorArray *GPU_buffer_descriptor_array_create(const char *name, size_t size);
+gpu::BufferBindingArray *GPU_buffer_binding_array_create(const char *name, size_t size);
 
-void GPU_buffer_descriptor_array_free(gpu::BufferDescriptorArray *&buffer_descriptor_array);
+void GPU_buffer_binding_array_free(gpu::BufferBindingArray *&buffer_binding_array);
 
 namespace gpu {
 
 /**
- * Implementation of Storage Descriptor Arrays.
+ * Implementation of Buffer Binding Arrays.
  * Base class which is then specialized for each implementation (VK, Metal).
  */
-class BufferDescriptorArray {
+class BufferBindingArray {
  public:
   using Buffer = std::variant<std::monostate, StorageBuf *, VertBuf *, IndexBuf *>;
 
@@ -43,10 +43,10 @@ class BufferDescriptorArray {
   const char *debug_name_;
   bool needs_update_ = false;
 
-  BufferDescriptorArray(size_t size, const char *name);
+  BufferBindingArray(size_t size, const char *name);
 
-  virtual ~BufferDescriptorArray();
-  friend void blender::GPU_buffer_descriptor_array_free(gpu::BufferDescriptorArray *&);
+  virtual ~BufferBindingArray();
+  friend void blender::GPU_buffer_binding_array_free(gpu::BufferBindingArray *&);
 
  public:
   virtual void resize(size_t new_size);
@@ -57,16 +57,15 @@ class BufferDescriptorArray {
   virtual void unbind() = 0;
 };
 
-class BufferDescriptorArrayDeleter {
+class BufferBindingArrayDeleter {
  public:
-  void operator()(BufferDescriptorArray *buffer_descriptor_array)
+  void operator()(BufferBindingArray *buffer_binding_array)
   {
-    GPU_buffer_descriptor_array_free(buffer_descriptor_array);
+    GPU_buffer_binding_array_free(buffer_binding_array);
   }
 };
 
-using BufferDescriptorArrayPtr =
-    std::unique_ptr<BufferDescriptorArray, BufferDescriptorArrayDeleter>;
+using BufferBindingArrayPtr = std::unique_ptr<BufferBindingArray, BufferBindingArrayDeleter>;
 
 }  // namespace gpu
 }  // namespace blender

@@ -24,7 +24,7 @@ class VKIndexBuffer;
 class VKContext;
 class VKDescriptorSetTracker;
 class VKTopLevelAS;
-class VKBufferDescriptorArray;
+class VKBufferBindingArray;
 
 /**
  * Offset when searching for bindings.
@@ -312,12 +312,12 @@ class BindSpaceTopLevelAS {
   }
 };
 
-/* Bind space for buffer descriptor arrays contents. */
-class BindSpaceBufferDescriptorArrays {
+/* Bind space for buffer binding arrays contents. */
+class BindSpaceBufferBindingArrays {
  public:
-  Vector<VKBufferDescriptorArray *> bound_resources;
+  Vector<VKBufferBindingArray *> bound_resources;
 
-  void bind(VKBufferDescriptorArray *resource, int binding)
+  void bind(VKBufferBindingArray *resource, int binding)
   {
     if (bound_resources.size() <= binding) {
       bound_resources.resize(binding + 1);
@@ -325,7 +325,7 @@ class BindSpaceBufferDescriptorArrays {
     bound_resources[binding] = resource;
   }
 
-  VKBufferDescriptorArray *get(int binding) const
+  VKBufferBindingArray *get(int binding) const
   {
     if (binding >= bound_resources.size()) {
       return nullptr;
@@ -357,7 +357,7 @@ class VKStateManager : public StateManager {
   BindSpaceUniformBuffers uniform_buffers_;
   BindSpaceStorageBuffers storage_buffers_;
   BindSpaceTopLevelAS acceleration_structures_;
-  BindSpaceBufferDescriptorArrays buffer_descriptor_arrays_;
+  BindSpaceBufferBindingArrays buffer_binding_arrays_;
 
  public:
   bool is_dirty = false;
@@ -428,7 +428,7 @@ class VKStateManager : public StateManager {
   void toplevelas_bind(VKTopLevelAS &tlas, int slot);
   void toplevelas_unbind(void *resource);
 
-  void buffer_descriptor_array_bind(VKBufferDescriptorArray &buffer_descriptor_array, int slot);
-  void buffer_descriptor_array_unbind(void *resource);
+  void buffer_binding_array_bind(VKBufferBindingArray &buffer_binding_array, int slot);
+  void buffer_binding_array_unbind(void *resource);
 };
 }  // namespace blender::gpu

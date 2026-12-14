@@ -83,7 +83,7 @@ class ShaderInterface {
 
   /**
    * Flat array. In this order: Attributes, UBOs, Uniforms, SSBOs, TLASes,
-   * Buffer Descriptor Arrays, Constants.
+   * Buffer Binding Arrays, Constants.
    */
   ShaderInput *inputs_ = nullptr;
   /** Buffer containing all inputs names separated by '\0'. */
@@ -94,7 +94,7 @@ class ShaderInterface {
   uint uniform_len_ = 0;
   uint ssbo_len_ = 0;
   uint tlas_len_ = 0;
-  uint buffer_descriptor_array_len_ = 0;
+  uint buffer_binding_array_len_ = 0;
   uint constant_len_ = 0;
   /** Enabled bind-points that needs to be fed with data. */
   uint16_t enabled_attr_mask_ = 0;
@@ -181,23 +181,23 @@ class ShaderInterface {
         inputs_ + attr_len_ + ubo_len_ + uniform_len_ + ssbo_len_, tlas_len_, binding);
   }
 
-  const ShaderInput *buffer_descriptor_array_get(const StringRefNull name) const
+  const ShaderInput *buffer_binding_array_get(const StringRefNull name) const
   {
     return input_lookup(inputs_ + attr_len_ + ubo_len_ + uniform_len_ + ssbo_len_ + tlas_len_,
-                        buffer_descriptor_array_len_,
+                        buffer_binding_array_len_,
                         name);
   }
-  const ShaderInput *buffer_descriptor_array_get(const int binding) const
+  const ShaderInput *buffer_binding_array_get(const int binding) const
   {
     return input_lookup(inputs_ + attr_len_ + ubo_len_ + uniform_len_ + ssbo_len_ + tlas_len_,
-                        buffer_descriptor_array_len_,
+                        buffer_binding_array_len_,
                         binding);
   }
 
   const ShaderInput *constant_get(const StringRefNull name) const
   {
     return input_lookup(inputs_ + attr_len_ + ubo_len_ + uniform_len_ + ssbo_len_ + tlas_len_ +
-                            buffer_descriptor_array_len_,
+                            buffer_binding_array_len_,
                         constant_len_,
                         name);
   }

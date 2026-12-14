@@ -60,8 +60,8 @@ std::string ParsedResource::serialize() const
     ss << res_condition_lambda << ")";
   }
   else if (res_type == "storage" && contains_pointer) {
-    /* Array of BDA pointers. Has to be bound using a buffer descriptor array. */
-    ss << ".buffer_descriptor_array(" << res_slot;
+    /* Array of BDA pointers. Has to be bound using a buffer binding array. */
+    ss << ".buffer_binding_array(" << res_slot;
     ss << ", Qualifier::" << res_qualifier;
     ss << ", \"" << var_type << "\"";
     ss << ", \"" << var_name << "\"";

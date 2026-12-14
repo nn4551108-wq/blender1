@@ -61,7 +61,7 @@ MTLShaderInterface::MTLShaderInterface(const char *name,
       case ShaderCreateInfo::Resource::BindType::ACCELERATION_STRUCTURE:
         tlas_len_++;
         break;
-      case ShaderCreateInfo::Resource::BindType::BUFFER_DESCRIPTOR_ARRAY:
+      case ShaderCreateInfo::Resource::BindType::BUFFER_BINDING_ARRAY:
         /* TODO */
         BLI_assert_unreachable();
         break;

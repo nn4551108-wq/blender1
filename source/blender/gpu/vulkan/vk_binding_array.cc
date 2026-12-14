@@ -6,7 +6,7 @@
  * \ingroup gpu
  */
 
-#include "vk_descriptor_array.hh"
+#include "vk_binding_array.hh"
 
 #include "GPU_storage_buffer.hh"
 #include "vk_context.hh"
@@ -17,19 +17,19 @@
 
 namespace blender::gpu {
 
-VKBufferDescriptorArray::VKBufferDescriptorArray(size_t size, const char *name)
-    : BufferDescriptorArray(size, name)
+VKBufferBindingArray::VKBufferBindingArray(size_t size, const char *name)
+    : BufferBindingArray(size, name)
 {
   storage_buffer = GPU_storagebuf_create_ex(
       size * sizeof(uint64_t), nullptr, GPU_USAGE_DYNAMIC, name);
 }
 
-VKBufferDescriptorArray::~VKBufferDescriptorArray()
+VKBufferBindingArray::~VKBufferBindingArray()
 {
   GPU_storagebuf_free(storage_buffer);
 }
 
-void VKBufferDescriptorArray::bind(int slot)
+void VKBufferBindingArray::bind(int slot)
 {
   if (needs_update_) {
     if (bdas.size() != buffers_.size()) {
@@ -53,10 +53,10 @@ void VKBufferDescriptorArray::bind(int slot)
   }
 
   VKContext &context = *VKContext::get();
-  context.state_manager_get().buffer_descriptor_array_bind(*this, slot);
+  context.state_manager_get().buffer_binding_array_bind(*this, slot);
 }
 
-VKBufferDescriptorArray::BufferInfo VKBufferDescriptorArray::buffer_info_get(const Buffer &buffer)
+VKBufferBindingArray::BufferInfo VKBufferBindingArray::buffer_info_get(const Buffer &buffer)
 {
   /// WARNING: Only vertex and index buffers request VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, and
   /// only if ray queries are supported.
@@ -83,11 +83,11 @@ VKBufferDescriptorArray::BufferInfo VKBufferDescriptorArray::buffer_info_get(con
   return {};
 }
 
-void VKBufferDescriptorArray::unbind()
+void VKBufferBindingArray::unbind()
 {
   VKContext *context = VKContext::get();
   if (context) {
-    context->state_manager_get().buffer_descriptor_array_unbind(this);
+    context->state_manager_get().buffer_binding_array_unbind(this);
   }
 }
 
