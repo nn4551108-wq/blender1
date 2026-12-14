@@ -821,7 +821,14 @@ void ExperimentalTexturePaintStroke::done(bool is_cancel, bool stroke_started)
     WM_event_add_notifier(this->evil_C, NC_OBJECT | ND_DRAW, &ob);
     WM_event_add_notifier(this->evil_C, NC_IMAGE | NA_PAINTING, image);
 
-    DEG_id_tag_update(&image->id, ID_RECALC_SYNC_TO_EVAL);
+    /* Images don't use copy-on-evaluation, so #ID_RECALC_SYNC_TO_EVAL would be ignored. The
+     * depsgraph update is needed for draw engines to reset their sample accumulation. */
+    DEG_id_tag_update(&image->id, 0);
+    /* In single image mode the image isn't part of the shader nodes, so the draw code is unaware
+     * of the image tag. See #150957. */
+    if (settings_->mode == IMAGEPAINT_MODE_IMAGE) {
+      DEG_id_tag_update(&ob.id, ID_RECALC_SHADING);
+    }
   }
 }
 
