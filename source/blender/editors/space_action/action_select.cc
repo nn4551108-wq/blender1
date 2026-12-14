@@ -34,6 +34,7 @@
 #include "BKE_fcurve.hh"
 #include "BKE_grease_pencil.hh"
 #include "BKE_nla.hh"
+#include "BKE_report.hh"
 
 #include "UI_view2d.hh"
 
@@ -2478,10 +2479,10 @@ void ACTION_OT_select_by_type(wmOperatorType *ot)
 /** \} */
 
 /* -------------------------------------------------------------------- */
-/** \name Select Flat Default Channels
+/** \name Select Non-Contributing Channels
  * \{ */
 
-static wmOperatorStatus anim_select_flat_default_channels(bContext *C, wmOperator * /*op*/)
+static wmOperatorStatus action_select_non_contributing_channels(bContext *C, wmOperator *op)
 {
   using namespace ed::animfilter;
 
@@ -2496,6 +2497,7 @@ static wmOperatorStatus anim_select_flat_default_channels(bContext *C, wmOperato
   }
 
   /* Select the 'static' F-Curves. */
+  int num_selected = 0;
   for (DataChannel *channel : channel_arena->data_channels) {
     if (channel->data_type() != DataChannelType::FCURVE) {
       continue;
@@ -2527,7 +2529,15 @@ static wmOperatorStatus anim_select_flat_default_channels(bContext *C, wmOperato
     /* Check the F-Curve values. */
     if (animrig::fcurve_has_constant_value(*fcurve, default_value)) {
       channel->set_selected(*C, /*is_selected=*/true, /*do_sync_to_secondary=*/false);
+      num_selected++;
     }
+  }
+
+  if (num_selected == 0) {
+    BKE_report(op->reports, RPT_WARNING, "No non-contributing channels found");
+  }
+  else {
+    BKE_reportf(op->reports, RPT_INFO, "Selected %d non-contributing channel(s)", num_selected);
   }
 
   WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_SELECTED, nullptr);
@@ -2543,7 +2553,7 @@ void ACTION_OT_select_non_contributing_channels(wmOperatorType *ot)
       "animate";
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ot->exec = anim_select_flat_default_channels;
+  ot->exec = action_select_non_contributing_channels;
   ot->poll = poll_graphedit_or_dopesheet;
 }
 
