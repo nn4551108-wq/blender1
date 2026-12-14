@@ -189,8 +189,10 @@ static int gpu_shader_math(GPUMaterial *mat,
     int ret = GPU_node_graph_stack_link(graph, node, name, in, out);
 
     if (ret && node->custom2 & SHD_MATH_CLAMP) {
-      GPU_node_graph_link(
-          graph, "clamp_value", {out[0].link, GPU_constant(0.0f), GPU_constant(1.0f)}, {&out[0].link});
+      GPU_node_graph_link(graph,
+                          "clamp_value",
+                          {out[0].link, GPU_constant(0.0f), GPU_constant(1.0f)},
+                          {&out[0].link});
     }
     return ret;
   }

@@ -717,9 +717,7 @@ bool GPU_node_graph_stack_link(GPUNodeGraph &graph,
  * Add an attribute input to #graph without updating material-specific flags (callers that need
  * material flags such as #GPU_MATFLAG_OBJECT_INFO for #CD_ORCO should use #GPU_attribute).
  */
-GPUNodeLink *GPU_node_graph_attribute(GPUNodeGraph &graph,
-                                      eCustomDataType type,
-                                      const char *name);
+GPUNodeLink *GPU_node_graph_attribute(GPUNodeGraph &graph, eCustomDataType type, const char *name);
 void GPU_node_graph_add_output_composite(GPUNodeGraph &graph, GPUNodeLink *link);
 GPUNodeLink *GPU_attribute(GPUMaterial *mat, eCustomDataType type, const char *name);
 /**
