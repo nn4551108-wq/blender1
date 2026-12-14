@@ -3,5 +3,5 @@ Referenced by issue #166969, VSE: Displacing a strip in the compositor with a tr
 Referenced by issue #167031, Geometry Nodes: Delauney Triangulation node doesn't propagate spline domain attributes
 Referenced by issue #167051, Vertex Paint: Broken Color randomization with Accumulate off
 Referenced by issue #167064, Python gpu shader parsing on openGL backend issue
-Referenced by issue #167066, Worked in previous versions of Blender, but Blender 5.4 is freezing if render.render is called during a frame change handler (requires killing from task manager).  Only happens if backdrop is visible or image editor is in 'viewer' mode.
+Referenced by issue #167066, Compositor: freeze if render.render is called during a frame change handler
 Referenced by issue #167087, Math node rounds input value incorrectly when clicking to edit a decimal value
