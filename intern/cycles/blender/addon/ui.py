@@ -611,7 +611,18 @@ class CYCLES_RENDER_PT_sampling_lights_restir_spatial(CyclesButtonsPanel, Panel)
         layout = self.layout
         layout.use_property_split = True
         layout.use_property_decorate = False
-        layout.active = cscene.use_restir
+        layout.active = cscene.use_restir and (cscene.restir_di or cscene.restir_gi)
+
+        col = layout.column(heading="Target", align=True)
+        row = col.row(align=True)
+
+        sub = row.row(align=True)
+        sub.active = cscene.restir_di
+        row.prop(cscene, "restir_di_spatial", text="DI", toggle=True) # TODO(Tri): Get rid of the H-spacing between DI & GI
+
+        sub = row.row(align=True)
+        sub.active = cscene.restir_gi
+        sub.prop(cscene, "restir_gi_spatial", text="GI", toggle=True)
 
         col = layout.column(align=True)
         col.active = cscene.use_spatial_resampling
@@ -645,7 +656,18 @@ class CYCLES_RENDER_PT_sampling_lights_restir_temporal(CyclesButtonsPanel, Panel
         layout = self.layout
         layout.use_property_split = True
         layout.use_property_decorate = False
-        layout.active = cscene.use_restir
+        layout.active = cscene.use_restir and (cscene.restir_di or cscene.restir_gi)
+
+        col = layout.column(heading="Target", align=True)
+        row = col.row(align=True)
+
+        sub = row.row(align=True)
+        sub.active = cscene.restir_di
+        sub.prop(cscene, "restir_di_temporal", text="DI", toggle=True) # TODO(Tri): Get rid of the H-spacing between DI & GI
+
+        sub = row.row(align=True)
+        sub.active = cscene.restir_gi
+        sub.prop(cscene, "restir_gi_temporal", text="GI", toggle=True)
 
         col = layout.column(align=True)
         col.prop(cscene, "restir_temporal_frame_count", text="Frames Limit")

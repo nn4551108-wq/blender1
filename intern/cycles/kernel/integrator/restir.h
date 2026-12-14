@@ -30,7 +30,7 @@ ccl_device_noinline void integrator_restir_temporal_gi(
 {
   if (!restir_gi_enabled(kg) || !kernel_data.integrator.use_temporal ||
       kg->restir_prev_pt_reservoir == nullptr || kg->restir_prev_reprojection_surface == nullptr ||
-      kg->restir_prev_surface_data == nullptr)
+      kg->restir_prev_surface_data == nullptr || !kernel_data.integrator.restir_gi_temporal)
   {
     return;
   }
@@ -208,7 +208,7 @@ ccl_device_noinline void integrator_restir_temporal_volume(
     ccl_global const KernelWorkTile *ccl_restrict tile,
     ccl_global float *ccl_restrict render_buffer)
 {
-  if (!kernel_data.integrator.use_temporal) {
+  if (!kernel_data.integrator.use_temporal || !kernel_data.integrator.restir_di_temporal) {
     return;
   }
 
@@ -285,7 +285,8 @@ if (dbg_sss) {
       render_pixel_index);
 }
 
-  const bool use_temporal = kernel_data.integrator.use_temporal;
+  const bool use_temporal = kernel_data.integrator.use_temporal &&
+                            kernel_data.integrator.restir_di_temporal;
 
   if (use_temporal) {
     TemporalReprojection reprojection(tile);
@@ -310,6 +311,8 @@ ccl_debug_printf("POST-FINALIZE: ok=%d W=%f L=%f\n",
   }
 
   const bool use_spatial = kernel_data.integrator.use_spatial_resampling &&
+                           (kernel_data.integrator.restir_di_spatial ||
+                            kernel_data.integrator.restir_gi_spatial) &&
                            kernel_data.integrator.restir_spatial_radius > 0 &&
                            kernel_data.integrator.restir_spatial_neighbors > 0 &&
                            kernel_data.integrator.restir_spatial_iterations > 0;
@@ -484,13 +487,14 @@ ccl_device_noinline void integrator_restir_volume(KernelGlobals kg,
   path_state_rng_load(state, &rng_v);
   const SpatialResampling sr_v(tile, kernel_data.integrator.restir_spatial_radius);
 
+  const int volume_samples = kernel_data.integrator.restir_di_spatial ?
+                                 kernel_data.integrator.restir_spatial_neighbors + 1 : 1;
+
   if (kernel_data.integrator.restir_volume_talbot) {
-    streaming_volume_samples_talbot(kg, state, &sr_v, &rng_v,
-                                    kernel_data.integrator.restir_spatial_neighbors + 1, render_buffer);
+    streaming_volume_samples_talbot(kg, state, &sr_v, &rng_v, volume_samples, render_buffer);
   }
   else {
-    streaming_volume_samples(kg, state, &sr_v, &rng_v,
-                             kernel_data.integrator.restir_spatial_neighbors + 1, render_buffer);
+    streaming_volume_samples(kg, state, &sr_v, &rng_v, volume_samples, render_buffer);
   }
 }
 
@@ -533,6 +537,14 @@ ccl_device_noinline bool integrator_restir_surface(KernelGlobals kg,
 
   const bool visibility = kernel_data.integrator.restir_unbiased; // !!!: power heuristics 
 
+  /* A disabled algorithm still runs the step with only the canonical sample, so its reservoir
+   * keeps following the ping-pong passes. */
+  const int di_samples = kernel_data.integrator.restir_di_spatial ? samples : 1;
+  const int gi_samples = kernel_data.integrator.restir_gi_spatial ? samples : 1;
+
+const uint32_t px = INTEGRATOR_STATE(state, path, render_pixel_index); // DEBUG ONLY
+const bool debug = (px % 61) == 0; // DEBUG ONLY
+
   // TODO(Tri): M is only incremented with spatial_iteration?
 
   if (restir_di_enabled(kg)) {
@@ -541,11 +553,13 @@ ccl_device_noinline bool integrator_restir_surface(KernelGlobals kg,
      * samples are used. */
     if (kernel_data.integrator.restir_pairwise) {
       streaming_di_samples(
-          kg, state, &spatial_resampling, &current, &rng_state, samples, visibility, render_buffer);
+          kg, state, &spatial_resampling, &current, &rng_state,
+          di_samples, visibility, render_buffer);
     }
     else {
       streaming_di_samples_balance(
-          kg, state, &spatial_resampling, &current, &rng_state, samples, visibility, render_buffer);
+          kg, state, &spatial_resampling, &current, &rng_state,
+          di_samples, visibility, render_buffer);
     }
   }
 
@@ -555,7 +569,7 @@ ccl_device_noinline bool integrator_restir_surface(KernelGlobals kg,
   /* GI spatial dispatch. */
   if (restir_gi_enabled(kg)) {
     streaming_pt_samples(
-        kg, state, &spatial_resampling, &current_pt, &rng_state, samples, render_buffer);
+        kg, state, &spatial_resampling, &current_pt, &rng_state, gi_samples, render_buffer);
   }
 
   const bool write_prev = (INTEGRATOR_STATE(state, path, spatial_iteration) + 1) % 2; // !!!: Read uses const bool read_prev = spatial_iteration % 2;

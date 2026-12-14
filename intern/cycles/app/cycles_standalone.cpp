@@ -49,6 +49,8 @@ struct RestirOptions {
   int restir_volume_visibility = -1;
   int restir_volume_talbot = -1;
 
+  int restir_di_spatial = -1;
+  int restir_gi_spatial = -1;
   int restir_light_samples = -1;
   int restir_spatial_radius = -1;
   int restir_spatial_neighbors = -1;
@@ -58,6 +60,8 @@ struct RestirOptions {
   float restir_temporal_normal_threshold = -1.0f;
   float restir_temporal_depth_threshold = -1.0f;
 
+  int restir_di_temporal = -1;
+  int restir_gi_temporal= -1;
   int restir_gi_temporal_max_samples = -1;
   int restir_gi_temporal_max_age = -1;
   int restir_gi_temporal_jacobian = -1;
@@ -196,6 +200,12 @@ static void scene_apply_options()
     integrator->set_restir_volume_talbot(restir.restir_volume_talbot != 0);
   }
 
+  if (restir.restir_di_spatial >= 0) {
+    integrator->set_restir_di_spatial(restir.restir_di_spatial != 0);
+  }
+  if (restir.restir_gi_spatial >= 0) {
+    integrator->set_restir_gi_spatial(restir.restir_gi_spatial != 0);
+  }
   if (restir.restir_light_samples >= 0) {
     integrator->set_restir_light_samples(restir.restir_light_samples);
   }
@@ -221,6 +231,12 @@ static void scene_apply_options()
         restir.restir_temporal_depth_threshold);
   }
 
+  if (restir.restir_di_temporal >= 0) {
+    integrator->set_restir_di_temporal(restir.restir_di_temporal != 0);
+  }
+  if (restir.restir_gi_temporal >= 0) {
+    integrator->set_restir_gi_temporal(restir.restir_gi_temporal != 0);
+  }
   if (restir.restir_gi_temporal_max_samples >= 1) {
     integrator->set_restir_gi_temporal_max_samples(
         restir.restir_gi_temporal_max_samples);
@@ -587,6 +603,12 @@ static void options_parse(const int argc, const char **argv)
     parse_int(argv, &options.restir.restir_volume_talbot);
   });
 
+  ap.arg("--restir-di-spatial %d:BOOL").help("Enable DI Spatial resampling").action([&](auto argv) {
+    parse_int(argv, &options.restir.restir_di_spatial);
+  });
+  ap.arg("--restir-gi-spatial %d:BOOL").help("Enable GI Spatial resampling").action([&](auto argv) {
+    parse_int(argv, &options.restir.restir_gi_spatial);
+  });
   ap.arg("--restir-light-samples %d:COUNT").help("Number of initial light candidates").action([&](auto argv) {
     parse_int(argv, &options.restir.restir_light_samples);
   });
@@ -610,6 +632,12 @@ static void options_parse(const int argc, const char **argv)
     parse_float(argv, &options.restir.restir_temporal_depth_threshold);
   });
 
+  ap.arg("--restir-di-temporal %d:BOOL").help("Enable DI Temporal resampling").action([&](auto argv) {
+    parse_int(argv, &options.restir.restir_di_temporal);
+  });
+  ap.arg("--restir-gi-temporal %d:BOOL").help("Enable GI Temporal resampling").action([&](auto argv) {
+    parse_int(argv, &options.restir.restir_gi_temporal);
+  });
   ap.arg("--restir-gi-temporal-max-samples %d:COUNT").help("Temporal Max Samples").action([&](auto argv) {
     parse_int(argv, &options.restir.restir_gi_temporal_max_samples);
   });
@@ -669,7 +697,11 @@ static void options_parse(const int argc, const char **argv)
       restir.restir_di,
       restir.restir_gi,
       restir.use_initial_resampling,
+      restir.restir_di_spatial,
+      restir.restir_gi_spatial,
       restir.use_spatial_resampling,
+      restir.restir_di_temporal,
+      restir.restir_gi_temporal,
       restir.use_temporal,
       restir.restir_pairwise,
       restir.restir_unbiased,

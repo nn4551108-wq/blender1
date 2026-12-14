@@ -119,10 +119,15 @@ class Integrator : public Node {
   NODE_SOCKET_API(bool, use_temporal)
   NODE_SOCKET_API(bool, use_spatial_resampling)
 
+  NODE_SOCKET_API(bool, restir_di_spatial)
+  NODE_SOCKET_API(bool, restir_gi_spatial)
   NODE_SOCKET_API(int, restir_light_samples)
   NODE_SOCKET_API(int, restir_spatial_radius)
   NODE_SOCKET_API(int, restir_spatial_neighbors)
   NODE_SOCKET_API(int, restir_spatial_iterations)
+  
+  NODE_SOCKET_API(bool, restir_di_temporal)
+  NODE_SOCKET_API(bool, restir_gi_temporal)
   NODE_SOCKET_API(int, restir_temporal_frame_count)
   NODE_SOCKET_API(float, restir_temporal_normal_threshold)
   NODE_SOCKET_API(float, restir_temporal_depth_threshold)

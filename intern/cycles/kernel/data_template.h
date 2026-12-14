@@ -270,10 +270,15 @@ KERNEL_STRUCT_MEMBER(integrator, int, use_initial_resampling)
 KERNEL_STRUCT_MEMBER(integrator, int, use_temporal)
 KERNEL_STRUCT_MEMBER(integrator, int, use_spatial_resampling)
 
+KERNEL_STRUCT_MEMBER(integrator, int, restir_di_spatial)
+KERNEL_STRUCT_MEMBER(integrator, int, restir_gi_spatial)
 KERNEL_STRUCT_MEMBER(integrator, int, restir_spatial_radius)
 KERNEL_STRUCT_MEMBER(integrator, int, restir_spatial_neighbors)
 KERNEL_STRUCT_MEMBER(integrator, int, restir_spatial_iterations)
 
+
+KERNEL_STRUCT_MEMBER(integrator, int, restir_di_temporal)
+KERNEL_STRUCT_MEMBER(integrator, int, restir_gi_temporal)
 KERNEL_STRUCT_MEMBER(integrator, int,   restir_temporal_frame_count)
 KERNEL_STRUCT_MEMBER(integrator, float, restir_temporal_normal_threshold)
 KERNEL_STRUCT_MEMBER(integrator, float, restir_temporal_depth_threshold)

@@ -643,6 +643,14 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         default=True
     )
 
+    restir_di_temporal: BoolProperty(
+        name="Temporal DI",
+        description="Reuse direct light samples from the previous frame",
+        default=True)
+    restir_gi_temporal: BoolProperty(
+        name="Temporal GI",
+        description="Reuse indirect light samples from the previous frame",
+        default=True)
     restir_temporal_frame_count: IntProperty(
         name="Frame History Limit",
         description="Maximum count of Frames to accumulate for temporal history. \n"
@@ -690,6 +698,15 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
                     "and reject those seen from behind. Off reuses them as they are",
     )
 
+
+    restir_di_spatial: BoolProperty(
+        name="Spatial DI",
+        description="Reuse direct light samples from neighboring pixels",
+        default=True)
+    restir_gi_spatial: BoolProperty(
+        name="Spatial GI",
+        description="Reuse indirect light samples from neighboring pixels",
+        default=True)
     restir_gi_spatial_max_samples: IntProperty(
         name="Spatial Max Samples",
         default=100, min=1, max=1000,

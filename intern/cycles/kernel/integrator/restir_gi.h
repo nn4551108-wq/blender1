@@ -436,6 +436,7 @@ ccl_device_noinline void streaming_pt_samples(KernelGlobals kg,
   integrator_restir_unpack_reservoir(kg, &canonical, render_pixel_index, render_buffer, read_prev);
   global_reservoir_finalize(&canonical);
 
+  // TODO(Tri): pass rgb_to_y directly instead of the neighbor res
   /* The canonical sample is merged first and always wins the first slot. Its own target is
    * evaluated like any other candidate's. */
   const float canonical_target = restir_gi_target(
@@ -518,6 +519,7 @@ ccl_debug_printf(
       }
 
       const bool visibility = kernel_data.integrator.restir_unbiased;
+      // TODO(Tri): pass rgb_to_y directly instead of the neighbor res
       const float target = restir_gi_target(
           kg, state, &receiver.sd, &neighbor, neighbor.x2_P, neighbor.radiance, visibility);
 

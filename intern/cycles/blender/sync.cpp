@@ -456,13 +456,17 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
   const bool restir_volume_visibility = get_boolean(cscene, "restir_volume_visibility");
   const bool restir_volume_talbot     = get_boolean(cscene, "restir_volume_talbot");
 
-  int restir_temporal_frame_count = get_int(cscene, "restir_temporal_frame_count");
-  float restir_temporal_normal_threshold = get_float(cscene, "restir_temporal_normal_threshold");
-  float restir_temporal_depth_threshold  = get_float(cscene, "restir_temporal_depth_threshold");
-
+  bool restir_di_spatial = get_boolean(cscene, "restir_di_spatial");
+  bool restir_gi_spatial = get_boolean(cscene, "restir_gi_spatial");
   const int restir_gi_temporal_max_samples = get_int(cscene, "restir_gi_temporal_max_samples");
   const int restir_gi_temporal_max_age = get_int(cscene, "restir_gi_temporal_max_age");
   const bool restir_gi_temporal_jacobian = get_boolean(cscene, "restir_gi_temporal_jacobian");
+
+  bool restir_di_temporal = get_boolean(cscene, "restir_di_temporal");
+  bool restir_gi_temporal = get_boolean(cscene, "restir_gi_temporal");
+  int restir_temporal_frame_count = get_int(cscene, "restir_temporal_frame_count");
+  float restir_temporal_normal_threshold = get_float(cscene, "restir_temporal_normal_threshold");
+  float restir_temporal_depth_threshold  = get_float(cscene, "restir_temporal_depth_threshold");
 
   const int restir_gi_spatial_max_samples = get_int(cscene, "restir_gi_spatial_max_samples");
   float restir_gi_spatial_weight_clamp = get_float(cscene, "restir_gi_spatial_weight_clamp");
@@ -510,14 +514,17 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
   integrator->set_restir_volume_talbot(restir_volume_talbot);
   integrator->set_restir_light_samples(light_samples);
 
+  integrator->set_restir_di_spatial(restir_di_spatial);
+  integrator->set_restir_gi_spatial(restir_gi_spatial);
   integrator->set_restir_spatial_radius(get_int(cscene, "restir_spatial_radius"));
   integrator->set_restir_spatial_neighbors(get_int(cscene, "restir_spatial_neighbors"));
-
   integrator->set_restir_spatial_iterations(
       use_spatial_resampling ? get_int(cscene, "restir_spatial_iterations") : 0);
+
+  integrator->set_restir_di_temporal(restir_di_temporal);
+  integrator->set_restir_gi_temporal(restir_gi_temporal);
   integrator->set_restir_temporal_frame_count(
       use_temporal ? restir_temporal_frame_count : 0);
-
   integrator->set_restir_temporal_normal_threshold(restir_temporal_normal_threshold);
   integrator->set_restir_temporal_depth_threshold(restir_temporal_depth_threshold);
 

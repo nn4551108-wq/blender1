@@ -109,10 +109,15 @@ NODE_DEFINE(Integrator)
   SOCKET_BOOLEAN(use_temporal, "Cross Frame Temporal Resampling", true);
   SOCKET_BOOLEAN(use_spatial_resampling, "Spatial Resampling", true);
 
+  SOCKET_BOOLEAN(restir_di_spatial, "DI Spatial", true);
+  SOCKET_BOOLEAN(restir_gi_spatial, "GI Spatial", true);
   SOCKET_INT(restir_light_samples, "Light", 4);
   SOCKET_INT(restir_spatial_radius, "Radius", 10);
   SOCKET_INT(restir_spatial_neighbors, "Samples", 6);
   SOCKET_INT(restir_spatial_iterations, "Iterations", 2);
+
+  SOCKET_BOOLEAN(restir_di_temporal, "DI Temporal", true);
+  SOCKET_BOOLEAN(restir_gi_temporal, "GI Temporal", true);
   SOCKET_INT(restir_temporal_frame_count, "Frames Limit", 4);
   SOCKET_FLOAT(restir_temporal_normal_threshold, "Normal cosine threshold for Spatiotemporal", 0.5f);
   SOCKET_FLOAT(restir_temporal_depth_threshold, "Relative depth threshold for Spatiotemporal", 0.1f);
@@ -432,6 +437,7 @@ void Integrator::device_update(Device *device, DeviceScene *dscene, Scene *scene
 
   /* ReSTIR. */
   kintegrator->use_restir = use_restir & 0b11; // !!!(Tri): Wrong?
+  kintegrator->restir_di = restir_di;
   kintegrator->restir_gi = restir_gi;
   kintegrator->use_initial_resampling = use_initial_resampling;
   kintegrator->use_temporal = use_temporal;
@@ -441,10 +447,15 @@ void Integrator::device_update(Device *device, DeviceScene *dscene, Scene *scene
   kintegrator->restir_volume_visibility = restir_volume_visibility;
   kintegrator->restir_volume_talbot = restir_volume_talbot;
 
+  kintegrator->restir_di_spatial = restir_di_spatial;
+  kintegrator->restir_gi_spatial = restir_gi_spatial;
   kintegrator->restir_light_samples = restir_light_samples;
   kintegrator->restir_spatial_radius = restir_spatial_radius;
   kintegrator->restir_spatial_neighbors = restir_spatial_neighbors;
   kintegrator->restir_spatial_iterations = restir_spatial_iterations;
+
+  kintegrator->restir_di_temporal = restir_di_temporal;
+  kintegrator->restir_gi_temporal = restir_gi_temporal;
   kintegrator->restir_temporal_frame_count = restir_temporal_frame_count;
   kintegrator->restir_temporal_normal_threshold= restir_temporal_normal_threshold;
   kintegrator->restir_temporal_depth_threshold= restir_temporal_depth_threshold;

@@ -224,6 +224,11 @@ ccl_device_noinline bool streaming_di_samples(KernelGlobals kg,
   int valid_neighbors = 1;
   const int neighbors = samples - 1;
 
+const uint32_t px = INTEGRATOR_STATE(state, path, render_pixel_index); // DEBUG ONLY
+const bool debug = (px % 61) == 0; // DEBUG ONLY
+
+if (debug) { ccl_debug_printf("streaming_di_samples() reached execution!\n"); }
+
   for (int i = 1; i < samples; i++) {
     const float3 rand = path_branched_rng_3D(
         kg,
@@ -340,9 +345,9 @@ ccl_device_noinline bool streaming_di_samples(KernelGlobals kg,
 
   const bool finalized = reservoir_finalize(&current->reservoir);
 
-ccl_debug_printf(
+ccl_debug_printf( // !!!: Doesn't print
     "streaming_di_samples(): pixel=%u: valid_neighbors=%d: canonical_M=%d: "
-    "canonical_mis_weight=%f: out_M=%d: out_weight=%f: finalized=%d\n",
+    "canonical_mis_weight=%f: out_M=%d: out_weight=%f: finalized=%d\n\n",
     INTEGRATOR_STATE(state, path, render_pixel_index),
     valid_neighbors,
     canonical.M,
@@ -354,7 +359,7 @@ ccl_debug_printf(
   return finalized;
 }
 
-// !!!(Tri): Fails for BG light: see integrator_restir_unpack_shader()
+// !!!(Tri): Fails for background lights; see integrator_restir_unpack_shader()
 /* Combines the progressive & cross-frame history into current's reservoir. */
 ccl_device_inline bool streaming_temporal_resample(KernelGlobals kg,
                                                    IntegratorState state,
