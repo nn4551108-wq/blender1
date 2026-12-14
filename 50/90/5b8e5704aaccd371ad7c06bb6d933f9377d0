@@ -1,2 +1,3 @@
 Referenced by issue #149784, 5.0: Candidates for corrective releases
 Referenced by issue #141871, Blender LTS: Maintenance Task 4.5
+Referenced by pull request #168160, Fix: Missing viewport update when using `Line` or `Curve` stroke mode
