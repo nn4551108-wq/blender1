@@ -391,10 +391,11 @@ void ShaderOperation::link_node_input_implicit(const bNodeSocket &input)
    * linked to a GPU node. */
   GPUNodeGraph &graph = GPU_material_node_graph(*material_);
   GPUNodeLink *attribute_link;
-  GPU_node_graph_link(graph,
-                      get_set_function_name(input_descriptor.type),
-                      {GPU_node_graph_attribute(graph, CD_AUTO_FROM_NAME, input_identifier.c_str())},
-                      {&attribute_link});
+  GPU_node_graph_link(
+      graph,
+      get_set_function_name(input_descriptor.type),
+      {GPU_node_graph_attribute(graph, CD_AUTO_FROM_NAME, input_identifier.c_str())},
+      {&attribute_link});
 
   /* Map the implicit input to the attribute that was created for it. */
   implicit_input_to_material_attribute_map_.add(implicit_input, attribute_link);
@@ -546,10 +547,11 @@ void ShaderOperation::declare_operation_input(const bNodeSocket &input_socket,
    * linked to a GPU node. */
   GPUNodeGraph &graph = GPU_material_node_graph(*material_);
   GPUNodeLink *attribute_link;
-  GPU_node_graph_link(graph,
-                      get_set_function_name(input_descriptor.type),
-                      {GPU_node_graph_attribute(graph, CD_AUTO_FROM_NAME, input_identifier.c_str())},
-                      {&attribute_link});
+  GPU_node_graph_link(
+      graph,
+      get_set_function_name(input_descriptor.type),
+      {GPU_node_graph_attribute(graph, CD_AUTO_FROM_NAME, input_identifier.c_str())},
+      {&attribute_link});
 
   /* Map the output socket to the attribute that was created for it. */
   output_to_material_attribute_map_.add(&output_socket, attribute_link);

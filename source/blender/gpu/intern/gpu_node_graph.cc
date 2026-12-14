@@ -1421,7 +1421,8 @@ static bool gpu_node_graph_stack_link_impl(GPUNodeGraph &graph,
       if (in[i].type != GPU_NONE && in[i].link != nullptr && in[i].link->socket == nullptr &&
           !gpu_node_link_matches_param_type(*in[i].link, in[i].type))
       {
-        BLI_assert_msg(false, "GPU_node_graph_stack_link: stack input constant/uniform type mismatch");
+        BLI_assert_msg(false,
+                       "GPU_node_graph_stack_link: stack input constant/uniform type mismatch");
         fprintf(stderr,
                 "GPU_node_graph_stack_link: function '%s' stack input %d type mismatch\n",
                 name,
@@ -1451,10 +1452,10 @@ static bool gpu_node_graph_stack_link_impl(GPUNodeGraph &graph,
       gpu_node_stack_cleanup_on_failure(in, out, extra_inputs, extra_outputs);
       return false;
     }
-    if (link->socket == nullptr &&
-        !gpu_node_link_matches_param_type(*link, function.paramtype[i]))
+    if (link->socket == nullptr && !gpu_node_link_matches_param_type(*link, function.paramtype[i]))
     {
-      BLI_assert_msg(false, "GPU_node_graph_stack_link: extra input constant/uniform type mismatch");
+      BLI_assert_msg(false,
+                     "GPU_node_graph_stack_link: extra input constant/uniform type mismatch");
       fprintf(stderr,
               "GPU_node_graph_stack_link: function '%s' extra input %lld type mismatch\n",
               name,
