@@ -21,8 +21,6 @@
 #include "DNA_workspace_types.h"
 #include "DNA_world_types.h"
 
-#include "GPU_matrix.hh"
-
 #include "DRW_gpu_wrapper.hh"
 #include "DRW_render.hh"
 #include "UI_resources.hh"
@@ -30,12 +28,9 @@
 #include "draw_meshlet.hh"
 #include "draw_pass.hh"
 #include "draw_view_data.hh"
-#include "gpu_shader_create_info.hh"
 
 #include "../select/select_instance.hh"
 #include "overlay_shader_shared.hh"
-
-#include "draw_common.hh"
 
 namespace blender {
 
@@ -719,6 +714,7 @@ struct Resources : public select::SelectMap {
     shaders->fluid_velocity_streamline.ensure_compile_async();
     shaders->grid.ensure_compile_async();
     shaders->gsplat_points.ensure_compile_async();
+    shaders->image_plane.ensure_compile_async();
     shaders->lattice.ensure_compile_async();
     shaders->lattice_points.ensure_compile_async();
     shaders->lattice_wire.ensure_compile_async();

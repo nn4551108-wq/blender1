@@ -2621,10 +2621,8 @@ static PyObject *BPy_IDArray_subscript(BPy_IDArray *self, PyObject *item)
     return nullptr;
   }
 
-  PyErr_Format(PyExc_TypeError,
-               "vector indices must be integers, not %.200s",
-               __func__,
-               Py_TYPE(item)->tp_name);
+  PyErr_Format(
+      PyExc_TypeError, "vector indices must be integers, not %.200s", Py_TYPE(item)->tp_name);
   return nullptr;
 }
 
@@ -2671,7 +2669,7 @@ static int BPy_IDArray_getbuffer(BPy_IDArray *self, Py_buffer *view, int flags)
   IDProperty *prop = self->prop;
   const IDP_ArrayTypeInfo &type_info = idp_array_subtype_info(self->prop->subtype);
   if (!type_info.is_valid) {
-    PyErr_Format(PyExc_RuntimeError, "%s: %s", __func__, type_info.invalid_type_info.c_str());
+    PyErr_Format(PyExc_BufferError, "%s: %s", __func__, type_info.invalid_type_info.c_str());
     view->obj = nullptr;
     return -1;
   }
