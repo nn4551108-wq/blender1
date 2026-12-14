@@ -200,6 +200,7 @@ void VKVertexBuffer::release_data()
 void VKVertexBuffer::upload_data_direct(const VKBuffer &host_buffer)
 {
   host_buffer.update_immediately(data_);
+  host_buffer.flush();
 }
 
 void VKVertexBuffer::upload_data_via_staging_buffer(VKContext &context)
@@ -238,6 +239,7 @@ void VKVertexBuffer::upload_data()
   if (flag & GPU_VERTBUF_DATA_DIRTY) {
     if (buffer_.is_mapped() && !data_uploaded_) {
       upload_data_direct(buffer_);
+      buffer_.tag_host_written();
     }
     else {
       VKContext &context = *VKContext::get();
@@ -268,7 +270,8 @@ void VKVertexBuffer::allocate()
   buffer_.create(size_alloc_get(),
                  vk_buffer_usage,
                  VMA_MEMORY_USAGE_AUTO,
-                 VmaAllocationCreateFlags(0),
+                 VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                     VMA_ALLOCATION_CREATE_HOST_ACCESS_ALLOW_TRANSFER_INSTEAD_BIT,
                  0.8f,
                  false,
                  "VertexBuffer");
