@@ -1,4 +1,4 @@
 Referenced by issue #165667, If you drag the “Install” button from the Blender Extension into Blender from any browser, both Blender and the browser will crash.
 Referenced by issue #165603, macOS: GPU compositor memory leak
 Referenced by issue #165600, "Adapt to Render Scale" does not apply to "Relative to Pixel" values in the viewport
-Referenced by issue #167066, Worked in previous versions of Blender, but Blender 5.4 is freezing if render.render is called during a frame change handler (requires killing from task manager).  Only happens if backdrop is visible or image editor is in 'viewer' mode.
+Referenced by issue #167066, Compositor: freeze if render.render is called during a frame change handler
