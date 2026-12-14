@@ -9664,8 +9664,14 @@ static void button_activate_state(bContext *C, Button *but, HandleButtonState st
     if (button_is_cursor_warp(but)) {
 
 #ifdef USE_CONT_MOUSE_CORRECT
-      /* stereo3d has issues with changing cursor location so rather avoid */
-      if (data->ungrab_mval[0] != FLT_MAX && !WM_stereo3d_enabled(data->window, false)) {
+      /* Side-by-side and top-bottom stereo3d remap the cursor coordinates (see
+       * #wm_stereo3d_mouse_offset_apply), so warping the cursor would put it at the wrong
+       * location. Other stereo3d modes don't, so warping works fine there. */
+      const bool stereo3d_mouse_remap = WM_stereo3d_enabled(data->window, false) &&
+                                        ELEM(data->window->stereo3d_format->display_mode,
+                                             S3D_DISPLAY_SIDEBYSIDE,
+                                             S3D_DISPLAY_TOPBOTTOM);
+      if (data->ungrab_mval[0] != FLT_MAX && !stereo3d_mouse_remap) {
         int mouse_ungrab_xy[2];
         block_to_window_fl(data->region, but->block, &data->ungrab_mval[0], &data->ungrab_mval[1]);
         mouse_ungrab_xy[0] = data->ungrab_mval[0];
