@@ -717,24 +717,19 @@ void PAINT_OT_clone_source_set(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_DEPENDS_ON_CURSOR;
 
-  RNA_def_float(ot->srna,
-                "mouse_x",
-                0.0f,
-                0.0f,
-                FLT_MAX,
-                "Mouse X",
-                "Region space position of the clone source",
-                0.0f,
-                10000.0f);
-  RNA_def_float(ot->srna,
-                "mouse_y",
-                0.0f,
-                0.0f,
-                FLT_MAX,
-                "Mouse Y",
-                "Region space position of the clone source",
-                0.0f,
-                10000.0f);
+  rna::StructBuilder srna = ot->srna;
+  srna.add_float("mouse_x")
+      .default_value(0.0f)
+      .range(0.0f, FLT_MAX)
+      .label("Mouse X")
+      .description("Region space position of the clone source")
+      .soft_range(0.0f, 10000.0f);
+  srna.add_float("mouse_y")
+      .default_value(0.0f)
+      .range(0.0f, FLT_MAX)
+      .label("Mouse Y")
+      .description("Region space position of the clone source")
+      .soft_range(0.0f, 10000.0f);
 }
 
 /** \} */
