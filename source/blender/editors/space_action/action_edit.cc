@@ -1235,13 +1235,11 @@ static bool delete_selected_keys(ed::animfilter::DataChannel &data_channel)
     }
     case DataChannelType::GREASE_PENCIL: {
       using namespace blender::bke::greasepencil;
-      const ChannelTag *id_tag = data_channel.tags().first_by_type(ChannelTagType::ANIMATED_ID);
-      if (!id_tag) {
-        BLI_assert_unreachable();
-        break;
-      }
-      Layer &layer = data_channel.get_source<GreasePencilLayer>()->wrap();
-      GreasePencil *grease_pencil = id_cast<GreasePencil *>(id_tag->source_data().owner_id);
+
+      const PointerRNA gp_layer_ptr = data_channel.source();
+      Layer &layer = gp_layer_ptr.data_as<GreasePencilLayer>()->wrap();
+      GreasePencil *grease_pencil = id_cast<GreasePencil *>(gp_layer_ptr.owner_id);
+
       changed = ed::greasepencil::remove_all_selected_frames(*grease_pencil, layer);
       if (changed) {
         DEG_id_tag_update(&grease_pencil->id, ID_RECALC_GEOMETRY);
