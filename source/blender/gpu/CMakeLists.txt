@@ -765,6 +765,7 @@ set(GLSL_TEST_SRC
   shaders/infos/gpu_shader_test_infos.hh
 
   tests/shaders/gpu_math_test.bsl.hh
+  tests/shaders/gpu_buffer_binding_array_test.glsl
   tests/shaders/gpu_buffer_texture_test.glsl
   tests/shaders/gpu_compute_1d_test.glsl
   tests/shaders/gpu_compute_2d_test.glsl
@@ -955,6 +956,7 @@ if(WITH_GTESTS)
 
   if(WITH_GPU_BACKEND_TESTS)
     list(APPEND TEST_SRC
+      tests/binding_array_test.cc
       tests/buffer_texture_test.cc
       tests/compute_test.cc
       tests/framebuffer_test.cc
