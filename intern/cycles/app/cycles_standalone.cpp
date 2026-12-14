@@ -58,9 +58,11 @@ struct RestirOptions {
   float restir_temporal_normal_threshold = -1.0f;
   float restir_temporal_depth_threshold = -1.0f;
 
+  int restir_gi_temporal_max_samples = -1;
   int restir_gi_temporal_max_age = -1;
   int restir_gi_temporal_jacobian = -1;
 
+  int restir_gi_spatial_max_samples = -1;
   float restir_gi_spatial_weight_clamp = -1.0f;
   float restir_gi_jacobian_clamp = -1.0f;
 };
@@ -219,15 +221,23 @@ static void scene_apply_options()
         restir.restir_temporal_depth_threshold);
   }
 
+  if (restir.restir_gi_temporal_max_samples >= 1) {
+    integrator->set_restir_gi_temporal_max_samples(
+        restir.restir_gi_temporal_max_samples);
+  }
   if (restir.restir_gi_temporal_max_age >= 1.0f) {
     integrator->set_restir_gi_temporal_max_age(
         restir.restir_gi_temporal_max_age);
   }
-  if (restir.restir_gi_temporal_jacobian >= 0.0f) {
+  if (restir.restir_gi_temporal_jacobian >= 0) {
     integrator->set_restir_gi_temporal_jacobian(
         restir.restir_gi_temporal_jacobian);
   }
 
+  if (restir.restir_gi_spatial_max_samples >= 0) {
+    integrator->set_restir_gi_spatial_max_samples(
+        restir.restir_gi_spatial_max_samples);
+  }
   if (restir.restir_gi_spatial_weight_clamp >= 0.0f) {
     integrator->set_restir_gi_spatial_weight_clamp(
         restir.restir_gi_spatial_weight_clamp);
@@ -600,13 +610,19 @@ static void options_parse(const int argc, const char **argv)
     parse_float(argv, &options.restir.restir_temporal_depth_threshold);
   });
 
-  ap.arg("--restir-gi-temporal-max-age %d:COUNT").help("Temporal Max Age").action([&](auto argv) {
-    parse_float(argv, &options.restir.restir_gi_temporal_max_age);
+  ap.arg("--restir-gi-temporal-max-samples %d:COUNT").help("Temporal Max Samples").action([&](auto argv) {
+    parse_int(argv, &options.restir.restir_gi_temporal_max_samples);
   });
-  ap.arg("--restir-gi-temporal-jacobian %d:COUNT").help("Temporal Jacobian").action([&](auto argv) {
-    parse_float(argv, &options.restir.restir_gi_temporal_jacobian);
+  ap.arg("--restir-gi-temporal-max-age %d:COUNT").help("Temporal Max Age").action([&](auto argv) {
+    parse_int(argv, &options.restir.restir_gi_temporal_max_age);
+  });
+  ap.arg("--restir-gi-temporal-jacobian %d:BOOL").help("Temporal Jacobian").action([&](auto argv) {
+    parse_int(argv, &options.restir.restir_gi_temporal_jacobian);
   });
 
+  ap.arg("--restir-gi-spatial-max-samples %d:COUNT").help("Spatial Max Samples").action([&](auto argv) {
+    parse_int(argv, &options.restir.restir_gi_spatial_max_samples);
+  });
   ap.arg("--restir-gi-spatial-weight-clamp %f:VALUE").help("Spatial Weight Clamp Threshold").action([&](auto argv) {
     parse_float(argv, &options.restir.restir_gi_spatial_weight_clamp);
   });
@@ -675,8 +691,10 @@ static void options_parse(const int argc, const char **argv)
       restir.restir_temporal_frame_count < -1 ||
       restir.restir_temporal_normal_threshold < -1.0f ||
       restir.restir_temporal_depth_threshold < -1.0f ||
-      restir.restir_gi_temporal_max_age < -1.0f ||
-      restir.restir_gi_temporal_jacobian < -1.0f ||
+      restir.restir_gi_temporal_max_samples < -1 ||
+      restir.restir_gi_temporal_max_age < -1 ||
+      restir.restir_gi_temporal_jacobian < -1 ||
+      restir.restir_gi_spatial_max_samples < -1 ||
       restir.restir_gi_spatial_weight_clamp < -1.0f ||
       restir.restir_gi_jacobian_clamp < -1.0f) {
     fprintf(stderr, "ReSTIR numeric options must be non-negative\n");

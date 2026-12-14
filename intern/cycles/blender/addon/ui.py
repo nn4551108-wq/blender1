@@ -619,6 +619,13 @@ class CYCLES_RENDER_PT_sampling_lights_restir_spatial(CyclesButtonsPanel, Panel)
         col.prop(cscene, "restir_spatial_neighbors")
         col.prop(cscene, "restir_spatial_iterations")
 
+        layout.separator()
+        col = layout.column(align=True)
+        col.active = cscene.restir_gi
+        col.label(text="Indirect Light")
+
+        col.prop(cscene, "restir_gi_spatial_max_samples", text="Max Samples")
+
 
 class CYCLES_RENDER_PT_sampling_lights_restir_temporal(CyclesButtonsPanel, Panel):
     bl_label = "Temporal Resampling"
@@ -647,6 +654,8 @@ class CYCLES_RENDER_PT_sampling_lights_restir_temporal(CyclesButtonsPanel, Panel
         col = layout.column(align=True)
         col.active = cscene.restir_gi
         col.label(text="Indirect Light")
+
+        col.prop(cscene, "restir_gi_temporal_max_samples", text="Max Samples")
         col.prop(cscene, "restir_gi_temporal_jacobian", text="Jacobian")
         col.prop(cscene, "restir_gi_temporal_max_age", text="Max Age")
 

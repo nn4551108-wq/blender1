@@ -213,7 +213,8 @@ ccl_device_noinline int streaming_pt_support_count(KernelGlobals kg,
 {
   const bool read_prev = INTEGRATOR_STATE(state, path, spatial_iteration) % 2;
 
-  int support = min(canonical_M, RESTIR_GI_SPATIAL_M_CAP);
+  const int spatial_max_samples = kernel_data.integrator.restir_gi_spatial_max_samples;
+  int support = min(canonical_M, spatial_max_samples);
 
   for (int i = 1; i < samples; i++) {
     const float4 rand = path_branched_rng_4D(
@@ -258,7 +259,7 @@ ccl_device_noinline int streaming_pt_support_count(KernelGlobals kg,
 
     /* Could this neighbor's own surface have produced the selected sample? */
     if (restir_gi_pixel_supports_sample(kg, state, neighbor_pixel, selected, render_buffer)) {
-      support += min(neighbor.M, RESTIR_GI_SPATIAL_M_CAP);
+      support += min(neighbor.M, spatial_max_samples);
     }
   }
 
@@ -283,7 +284,9 @@ ccl_device_noinline void streaming_pt_pairwise(KernelGlobals kg,
   const int iteration = INTEGRATOR_STATE(state, path, spatial_iteration);
   const bool read_prev = iteration % 2;
   const bool check_visibility = kernel_data.integrator.restir_unbiased;
-  const float canonical_count = (float)max(min(canonical.M, RESTIR_GI_SPATIAL_M_CAP), 1);
+
+  const int spatial_max_samples = kernel_data.integrator.restir_gi_spatial_max_samples;
+  const float canonical_count = (float)max(min(canonical.M, spatial_max_samples), 1);
   const float neighbor_domains = (float)max(samples - 1, 1);
 
   int valid_neighbors = 0;
@@ -318,7 +321,7 @@ ccl_device_noinline void streaming_pt_pairwise(KernelGlobals kg,
     }
     shader_data_setup_from_restir(kg, state, &neighbor_receiver, render_buffer);
 
-    const float neighbor_count = (float)min(neighbor.M, RESTIR_GI_SPATIAL_M_CAP);
+    const float neighbor_count = (float)min(neighbor.M, spatial_max_samples);
 
     /* The canonical sample as the neighbor would see it. */
     float canonical_at_neighbor = 0.0f;
@@ -376,7 +379,7 @@ ccl_device_noinline void streaming_pt_pairwise(KernelGlobals kg,
     const float neighbor_mis = own / (own + neighbor_target * canonical_count / neighbor_domains);
 
     global_reservoir_add_reservoir(
-        reservoir, neighbor, rand.w, neighbor_target, jacobian, neighbor_mis);
+        reservoir, neighbor, rand.w, neighbor_target, spatial_max_samples, jacobian, neighbor_mis);
   }
 
   /* The canonical sample goes last, with what the neighbors left of its weight. It takes its
@@ -457,8 +460,11 @@ if (canonical.pdf > 0.0f) {
   }
   /* Unbiased canonical merge. */
   else {
+    const int spatial_max_samples = kernel_data.integrator.restir_gi_spatial_max_samples;
+
     /* Sample-count weighting. The canonical is merged first and always wins the first slot. */
-    global_reservoir_add_reservoir(reservoir, canonical, 0.0f, canonical_target);
+    global_reservoir_add_reservoir(
+        reservoir, canonical, 0.0f, canonical_target, spatial_max_samples);
 
     for (int i = 1; i < samples; i++) {
       const float4 rand = path_branched_rng_4D(
@@ -523,7 +529,8 @@ ccl_debug_printf(
     (double)restir_unpack_normal(neighbor.x2_N).y,
     (double)restir_unpack_normal(neighbor.x2_N).z);
 
-      global_reservoir_add_reservoir(reservoir, neighbor, rand_pick, target, jacobian); // RIS
+      global_reservoir_add_reservoir(
+        reservoir, neighbor, rand_pick, target, spatial_max_samples, jacobian); // RIS
 
     }
 

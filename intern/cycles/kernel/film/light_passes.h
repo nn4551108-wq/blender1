@@ -624,14 +624,17 @@ ccl_device_inline void film_write_pass_reservoir_pt_at(
   film_overwrite_pass_float(ptr + RESTIR_PT_X2_P + 2, reservoir->x2_P.z);
   film_overwrite_pass_float(ptr + RESTIR_PT_X2_N, (float)reservoir->x2_N);
 
-  film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE,     gather_radiance.x);
+  film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE, gather_radiance.x);
   film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 1, gather_radiance.y);
   film_overwrite_pass_float(ptr + RESTIR_PT_GATHER_RADIANCE + 2, gather_radiance.z);
 
   film_overwrite_pass_float(ptr + RESTIR_PT_WEIGHT, reservoir->total_weight);
+
+  /* M and the age share one float (pass.cpp), so M is clamped to the 12 bits it has. */
   film_overwrite_pass_float(
       ptr + RESTIR_PT_MC,
-      (float)((uint32_t)reservoir->M | ((uint32_t)reservoir->age << RESTIR_PT_AGE_SHIFT)));
+      (float)((uint32_t)min(reservoir->M, (int)RESTIR_PT_M_MASK) |
+              ((uint32_t)reservoir->age << RESTIR_PT_AGE_SHIFT)));
 
   film_overwrite_pass_float(ptr + RESTIR_PT_FLAG, (float)reservoir->path_flag);
   /* Persist the winner's scatter pdf: zero would turn a gather sample into a finished

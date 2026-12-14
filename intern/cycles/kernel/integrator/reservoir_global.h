@@ -9,11 +9,6 @@
 
 CCL_NAMESPACE_BEGIN
 
-// MARK: - Must be user-faced?
-
-/* Cap on the sample count a merged reservoir may bring, so old samples cannot dominate. */
-#define RESTIR_GI_SPATIAL_M_CAP 100
-
 /* A pixel counts as support for the selected gather sample only if its own BSDF can produce
  * that direction. */
 #define RESTIR_GI_SUPPORT_USES_BSDF 1 // !!!(Tri): An addition beyond Falcor, for glossy lobes
@@ -193,11 +188,12 @@ ccl_device_inline void global_reservoir_add_reservoir(ccl_private GlobalReservoi
                                                       const ccl_private GlobalReservoir &other,
                                                       const float rand,
                                                       const float target,
+                                                      const int max_samples,
                                                       const float jacobian = 1.0f,
                                                       const float mis_weight = -1.0f)
 {
   /* Every merged reservoir counts its candidates, including those that found no light. */
-  const int other_M = min(other.M, RESTIR_GI_SPATIAL_M_CAP);
+  const int other_M = min(other.M, max_samples);
   reservoir->M += other_M;
 
   if (global_reservoir_is_empty(&other)) {

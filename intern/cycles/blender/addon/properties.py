@@ -652,22 +652,6 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         default=8,
     )
 
-    restir_gi_spatial_weight_clamp: FloatProperty(
-        name="Spatial Weight Clamp Threshold",
-        default=10.0,
-        min=0.0,
-        soft_max=1000.0,
-        description="Cap on the contribution weight of a spatially reused sample (0 disables)", 
-    )
-
-    restir_gi_jacobian_clamp: FloatProperty(
-        name="Jacobian Clamp Threshold",
-        default=0.0,
-        min=0.0,
-        soft_max=1000.0,
-        description="Cap on the Jacobian of a reused sample (0 disables)", 
-    )
-
     restir_temporal_normal_threshold: FloatProperty(
         name="Normal Cosine SpatioTemporal Threshold",
         default=0.5,
@@ -675,7 +659,6 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         soft_max=1.0,
         description="Normal Cosine Threshold for reusing temporal or spatial neighbor samples.", 
     )
-
     restir_temporal_depth_threshold: FloatProperty(
         name="Relative Depth SpatioTemporal Threshold",
         default=0.1,
@@ -684,6 +667,12 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         description="Relative Depth Threshold for reusing temporal or spatial neighbor samples.", 
     )
 
+    restir_gi_temporal_max_samples: IntProperty(
+        name="Temporal Max Samples",
+        default=30, min=1, max=1000,
+        description="Most previous-frame samples a reused indirect light sample may count for. "
+                    "Lower values adapt faster to changes but show more noise",
+    )
     restir_gi_temporal_max_age: IntProperty(
         name="Max Age",
         default=100,
@@ -692,7 +681,6 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
         description="Number of frames an indirect light sample may live before it is discarded. \n"
                     "Lower values reduce indirect light ghosting behind moving objects.",
     )
-
 # TODO(Tri): Seems unecessary to keep...
     restir_gi_temporal_jacobian: BoolProperty(
         name="Temporal Jacobian",
@@ -701,6 +689,28 @@ class CyclesRenderSettings(bpy.types.PropertyGroup):
                     "(which keeps its brightness accurate near corners and on curved surfaces) \n"
                     "and reject those seen from behind. Off reuses them as they are",
     )
+
+    restir_gi_spatial_max_samples: IntProperty(
+        name="Spatial Max Samples",
+        default=100, min=1, max=1000,
+        description="Most samples a neighboring pixel's indirect light sample may count for "
+                    "when it is reused. Lower values favor the pixel's own sample",
+    )
+    restir_gi_spatial_weight_clamp: FloatProperty(
+        name="Spatial Weight Clamp Threshold",
+        default=10.0,
+        min=0.0,
+        soft_max=1000.0,
+        description="Cap on the contribution weight of a spatially reused sample (0 disables)", 
+    )
+    restir_gi_jacobian_clamp: FloatProperty(
+        name="Jacobian Clamp Threshold",
+        default=0.0,
+        min=0.0,
+        soft_max=1000.0,
+        description="Cap on the Jacobian of a reused sample (0 disables)", 
+    )
+
 
     scrambling_distance: FloatProperty(
         name="Scrambling Distance",

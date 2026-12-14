@@ -114,10 +114,8 @@ ccl_device_noinline void integrator_restir_temporal_gi(
     return;
   }
 
-// TODO(Tri): GI borrows DI's Frames Limit here. Port the reSTIRGITemporalMaxSamples
-  history.M = min(history.M,
-                  (int)((float)max(canonical.M, 1) *
-                        kernel_data.integrator.restir_temporal_frame_count));
+  const int temporal_max_samples = kernel_data.integrator.restir_gi_temporal_max_samples;
+  history.M = min(history.M, temporal_max_samples);
 
   /* gi_temporal_jacobian off reuses the sample as it is, without the Jacobian and
    * the facing test. */
@@ -169,14 +167,15 @@ ccl_device_noinline void integrator_restir_temporal_gi(
    * canonical_mis as weight is only safe because the history_target > 0 early return
    * already guarantees a valid history. */
   global_reservoir_add_reservoir(
-      &merged, canonical, 0.0f, canonical_target, 1.0f, canonical_mis);
+      &merged, canonical, 0.0f, canonical_target, temporal_max_samples, 1.0f, canonical_mis);
 
   RNGState rng_state;
   path_state_rng_load(state, &rng_state);
   // const float rand = path_state_rng_1D(kg, &rng_state, PRNG_TEMPORAL_GI); // ???: Use value 15 for PRNG_TEMPORAL_GI instead of branched below?
   const float rand = path_branched_rng_1D(kg, &rng_state, 2, 3, PRNG_TEMPORAL_DI); /* Identical for both DI & GI. */
 
-  global_reservoir_add_reservoir(&merged, history, rand, history_target, jacobian, history_mis);
+  global_reservoir_add_reservoir(
+      &merged, history, rand, history_target, temporal_max_samples, jacobian, history_mis);
 
   /* Normalization. */
   if (kernel_data.integrator.restir_pairwise) {

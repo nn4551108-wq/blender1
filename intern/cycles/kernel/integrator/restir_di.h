@@ -354,7 +354,7 @@ ccl_debug_printf(
   return finalized;
 }
 
-// !!!(Tri): Fails for BG light
+// !!!(Tri): Fails for BG light: see integrator_restir_unpack_shader()
 /* Combines the progressive & cross-frame history into current's reservoir. */
 ccl_device_inline bool streaming_temporal_resample(KernelGlobals kg,
                                                    IntegratorState state,

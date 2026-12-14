@@ -460,11 +460,13 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
   float restir_temporal_normal_threshold = get_float(cscene, "restir_temporal_normal_threshold");
   float restir_temporal_depth_threshold  = get_float(cscene, "restir_temporal_depth_threshold");
 
-  const int restir_gi_temporal_max_age   = get_int(cscene, "restir_gi_temporal_max_age");
+  const int restir_gi_temporal_max_samples = get_int(cscene, "restir_gi_temporal_max_samples");
+  const int restir_gi_temporal_max_age = get_int(cscene, "restir_gi_temporal_max_age");
   const bool restir_gi_temporal_jacobian = get_boolean(cscene, "restir_gi_temporal_jacobian");
 
+  const int restir_gi_spatial_max_samples = get_int(cscene, "restir_gi_spatial_max_samples");
   float restir_gi_spatial_weight_clamp = get_float(cscene, "restir_gi_spatial_weight_clamp");
-  float restir_gi_jacobian_clamp       = get_float(cscene, "restir_gi_jacobian_clamp");
+  float restir_gi_jacobian_clamp = get_float(cscene, "restir_gi_jacobian_clamp");
 
   int light_samples = get_int(cscene, "restir_light_samples");
   int bsdf_samples  = 1;
@@ -519,9 +521,11 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
   integrator->set_restir_temporal_normal_threshold(restir_temporal_normal_threshold);
   integrator->set_restir_temporal_depth_threshold(restir_temporal_depth_threshold);
 
+  integrator->set_restir_gi_temporal_max_samples(restir_gi_temporal_max_samples);
   integrator->set_restir_gi_temporal_max_age(restir_gi_temporal_max_age);
   integrator->set_restir_gi_temporal_jacobian(restir_gi_temporal_jacobian);
 
+  integrator->set_restir_gi_spatial_max_samples(restir_gi_spatial_max_samples);
   integrator->set_restir_gi_spatial_weight_clamp(restir_gi_spatial_weight_clamp);
   integrator->set_restir_gi_jacobian_clamp(restir_gi_jacobian_clamp);
 

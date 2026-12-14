@@ -278,9 +278,11 @@ KERNEL_STRUCT_MEMBER(integrator, int,   restir_temporal_frame_count)
 KERNEL_STRUCT_MEMBER(integrator, float, restir_temporal_normal_threshold)
 KERNEL_STRUCT_MEMBER(integrator, float, restir_temporal_depth_threshold)
 
+KERNEL_STRUCT_MEMBER(integrator, int, restir_gi_temporal_max_samples)
 KERNEL_STRUCT_MEMBER(integrator, int, restir_gi_temporal_max_age)
 KERNEL_STRUCT_MEMBER(integrator, int, restir_gi_temporal_jacobian)
 
+KERNEL_STRUCT_MEMBER(integrator, int, restir_gi_spatial_max_samples)
 KERNEL_STRUCT_MEMBER(integrator, float, restir_gi_spatial_weight_clamp)
 KERNEL_STRUCT_MEMBER(integrator, float, restir_gi_jacobian_clamp)
 
