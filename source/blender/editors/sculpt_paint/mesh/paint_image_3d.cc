@@ -108,6 +108,22 @@ std::unique_ptr<ImageData> ImageData::init_mask_image(ImagePaintSettings &settin
   return image_data;
 }
 
+void ImageData::reset_after_restore()
+{
+  /* Restoring invalidates all undo tiles. Clear the mask so the next dab pushes the tiles it
+   * touches again, which validates them. Tiles only touched by earlier dabs stay invalid and are
+   * left out of the undo step, as their pixels are unchanged. */
+  for (MutableSpan<uint32_t> tile_pushed : this->undo_tile_pushed.values()) {
+    tile_pushed.fill(0);
+  }
+
+  for (StrokeTiles &tiles : this->stroke_tiles.values()) {
+    for (Vector<float4> &colors : tiles.colors) {
+      colors.fill(float4(0.0f));
+    }
+  }
+}
+
 static void fetch_image_buffers(ImageData &image_data,
                                 ImageData *mask_data,
                                 bke::pbvh::Node & /*node*/,

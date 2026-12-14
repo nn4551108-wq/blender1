@@ -140,6 +140,10 @@ struct ImageData : NonCopyable {
 
     return std::get<ImageUser>(image_user);
   }
+
+  /** Reset per-stroke state after the image was restored to its pre-stroke pixels. Used by e.g.
+   * the `Anchored` and `Drag Dots` stroke mode. */
+  void reset_after_restore();
 };
 
 void do_3d_image_paint_brush(const Depsgraph &depsgraph,
